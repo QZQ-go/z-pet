@@ -1,22 +1,15 @@
-import { invoke } from "@tauri-apps/api/core";
+import './styles.css';
+import petIdleUrl from './assets/pet-idle.png';
+import { renderPetStage } from './pet-stage';
+import { createPetState } from './pet-state';
 
-let greetInputEl: HTMLInputElement | null;
-let greetMsgEl: HTMLElement | null;
+const app = document.querySelector<HTMLDivElement>('#app');
 
-async function greet() {
-  if (greetMsgEl && greetInputEl) {
-    // Learn more about Tauri commands at https://tauri.app/develop/calling-rust/
-    greetMsgEl.textContent = await invoke("greet", {
-      name: greetInputEl.value,
-    });
-  }
+if (!app) {
+  throw new Error('App root #app was not found');
 }
 
-window.addEventListener("DOMContentLoaded", () => {
-  greetInputEl = document.querySelector("#greet-input");
-  greetMsgEl = document.querySelector("#greet-msg");
-  document.querySelector("#greet-form")?.addEventListener("submit", (e) => {
-    e.preventDefault();
-    greet();
-  });
+app.innerHTML = renderPetStage({
+  state: createPetState(),
+  assetUrl: petIdleUrl,
 });
