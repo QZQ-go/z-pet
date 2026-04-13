@@ -1,5 +1,5 @@
-import { getCurrentWindow } from '@tauri-apps/api/window';
 import { invoke } from '@tauri-apps/api/core';
+import { getCurrentWindow } from '@tauri-apps/api/window';
 
 export interface PhysicalPoint {
   x: number;
@@ -8,7 +8,9 @@ export interface PhysicalPoint {
 
 export interface PetWindowController {
   setInteractive(interactive: boolean): Promise<void>;
+  focusWindow(): Promise<void>;
   startDragging(): Promise<void>;
+  closeWindow(): Promise<void>;
   getCursorPosition(): Promise<PhysicalPoint | null>;
   getWindowOuterPosition(): Promise<PhysicalPoint | null>;
   getScaleFactor(): Promise<number>;
@@ -43,6 +45,18 @@ export function createPetWindowController(): PetWindowController {
         logWindowControllerError('set interactive state', error);
       }
     },
+    async focusWindow(): Promise<void> {
+      if (!currentWindow) {
+        window.focus();
+        return;
+      }
+
+      try {
+        await currentWindow.setFocus();
+      } catch (error) {
+        logWindowControllerError('focus window', error);
+      }
+    },
     async startDragging(): Promise<void> {
       if (!currentWindow) {
         return;
@@ -52,6 +66,18 @@ export function createPetWindowController(): PetWindowController {
         await currentWindow.startDragging();
       } catch (error) {
         logWindowControllerError('start dragging', error);
+      }
+    },
+    async closeWindow(): Promise<void> {
+      if (!currentWindow) {
+        window.close();
+        return;
+      }
+
+      try {
+        await currentWindow.close();
+      } catch (error) {
+        logWindowControllerError('close window', error);
       }
     },
     async getCursorPosition(): Promise<PhysicalPoint | null> {

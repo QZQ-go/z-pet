@@ -6,10 +6,11 @@ interface TauriCapabilityConfig {
 }
 
 describe('tauri capability config', () => {
-  it('allows the desktop pet to toggle click-through and start dragging', () => {
+  it('allows the desktop pet to toggle click-through, drag, and close its window', () => {
     const config = capabilityConfig as TauriCapabilityConfig;
 
     expect(config.permissions).toContain('core:window:allow-set-ignore-cursor-events');
     expect(config.permissions).toContain('core:window:allow-start-dragging');
+    expect(config.permissions).toContain('core:window:allow-close');
   });
 });
