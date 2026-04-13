@@ -94,13 +94,15 @@ describe('pet-hit-test', () => {
     expect(isAlphaHit(raster, { x: 0, y: 1 }, 128)).toBe(true);
   });
 
-  it('requests the rest-phone raster when the pet is resting with the phone pose', async () => {
+  it('loads only the requested rest-phone target raster', async () => {
     const tester = createAlphaHitTester({
-      idleAssetUrl: '/idle.png',
-      workingAssetUrl: '/working.png',
+      idleAssetUrl: '/idle.webp',
+      workingAssetUrl: '/working.webp',
       restPhoneAssetUrl: '/rest-phone.webp',
       restTiptoeAssetUrl: '/rest-tiptoe.webp',
     });
+
+    expect(imageLoadCalls).toEqual([]);
 
     await tester.isInteractiveAt({
       mode: 'rest-phone',
@@ -108,16 +110,18 @@ describe('pet-hit-test', () => {
       point: { x: 1, y: 1 },
     });
 
-    expect(imageLoadCalls).toContain('/rest-phone.webp');
+    expect(imageLoadCalls).toEqual(['/rest-phone.webp']);
   });
 
-  it('requests the rest-tiptoe raster when the pet is resting with the tiptoe pose', async () => {
+  it('loads only the requested rest-tiptoe target raster', async () => {
     const tester = createAlphaHitTester({
-      idleAssetUrl: '/idle.png',
-      workingAssetUrl: '/working.png',
+      idleAssetUrl: '/idle.webp',
+      workingAssetUrl: '/working.webp',
       restPhoneAssetUrl: '/rest-phone.webp',
       restTiptoeAssetUrl: '/rest-tiptoe.webp',
     });
+
+    expect(imageLoadCalls).toEqual([]);
 
     await tester.isInteractiveAt({
       mode: 'rest-tiptoe',
@@ -125,6 +129,44 @@ describe('pet-hit-test', () => {
       point: { x: 1, y: 1 },
     });
 
-    expect(imageLoadCalls).toContain('/rest-tiptoe.webp');
+    expect(imageLoadCalls).toEqual(['/rest-tiptoe.webp']);
+  });
+
+  it('loads only the requested idle target raster', async () => {
+    const tester = createAlphaHitTester({
+      idleAssetUrl: '/idle.webp',
+      workingAssetUrl: '/working.webp',
+      restPhoneAssetUrl: '/rest-phone.webp',
+      restTiptoeAssetUrl: '/rest-tiptoe.webp',
+    });
+
+    expect(imageLoadCalls).toEqual([]);
+
+    await tester.isInteractiveAt({
+      mode: 'idle',
+      cardRect: { left: 0, top: 0, right: 10, bottom: 10, width: 10, height: 10 },
+      point: { x: 1, y: 1 },
+    });
+
+    expect(imageLoadCalls).toEqual(['/idle.webp']);
+  });
+
+  it('loads only the requested working target raster', async () => {
+    const tester = createAlphaHitTester({
+      idleAssetUrl: '/idle.webp',
+      workingAssetUrl: '/working.webp',
+      restPhoneAssetUrl: '/rest-phone.webp',
+      restTiptoeAssetUrl: '/rest-tiptoe.webp',
+    });
+
+    expect(imageLoadCalls).toEqual([]);
+
+    await tester.isInteractiveAt({
+      mode: 'working',
+      cardRect: { left: 0, top: 0, right: 10, bottom: 10, width: 10, height: 10 },
+      point: { x: 1, y: 1 },
+    });
+
+    expect(imageLoadCalls).toEqual(['/working.webp']);
   });
 });

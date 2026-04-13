@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { createPetState, getPetModeClass, isRestMode, togglePetMode } from './pet-state';
+import {
+  createPetState,
+  getHitTestTargetMode,
+  getPetModeClass,
+  getToggleAxisMode,
+  isRestMode,
+  togglePetMode,
+} from './pet-state';
 
 describe('pet-state', () => {
   it('creates the default idle pet state', () => {
@@ -24,6 +31,20 @@ describe('pet-state', () => {
     expect(isRestMode('rest-tiptoe')).toBe(true);
     expect(isRestMode('idle')).toBe(false);
     expect(isRestMode('working')).toBe(false);
+  });
+
+  it('maps all modes onto the idle/working click-toggle axis', () => {
+    expect(getToggleAxisMode('idle')).toBe('idle');
+    expect(getToggleAxisMode('working')).toBe('working');
+    expect(getToggleAxisMode('rest-phone')).toBe('idle');
+    expect(getToggleAxisMode('rest-tiptoe')).toBe('idle');
+  });
+
+  it('keeps hit-testing aligned with the target pose mode', () => {
+    expect(getHitTestTargetMode('idle')).toBe('idle');
+    expect(getHitTestTargetMode('working')).toBe('working');
+    expect(getHitTestTargetMode('rest-phone')).toBe('rest-phone');
+    expect(getHitTestTargetMode('rest-tiptoe')).toBe('rest-tiptoe');
   });
 
   it('keeps click toggling on the idle and working axis', () => {

@@ -1,4 +1,4 @@
-import type { PetState } from './pet-state';
+import { getHitTestTargetMode, type PetState } from './pet-state';
 
 export interface ViewportPoint {
   x: number;
@@ -91,16 +91,29 @@ export function createAlphaHitTester({
   restTiptoeAssetUrl,
   alphaThreshold = DEFAULT_ALPHA_THRESHOLD,
 }: CreateAlphaHitTesterOptions): PetHitTester {
-  const rasterPromises: Record<PetState['mode'], Promise<AlphaRaster | null>> = {
-    idle: loadAlphaRaster(idleAssetUrl).catch(() => null),
-    working: loadAlphaRaster(workingAssetUrl).catch(() => null),
-    'rest-phone': loadAlphaRaster(restPhoneAssetUrl).catch(() => null),
-    'rest-tiptoe': loadAlphaRaster(restTiptoeAssetUrl).catch(() => null),
+  const assetUrls: Record<PetState['mode'], string> = {
+    idle: idleAssetUrl,
+    working: workingAssetUrl,
+    'rest-phone': restPhoneAssetUrl,
+    'rest-tiptoe': restTiptoeAssetUrl,
   };
+  const rasterPromises: Partial<Record<PetState['mode'], Promise<AlphaRaster | null>>> = {};
+
+  function getRasterPromise(mode: PetState['mode']): Promise<AlphaRaster | null> {
+    const existingRasterPromise = rasterPromises[mode];
+
+    if (existingRasterPromise) {
+      return existingRasterPromise;
+    }
+
+    const nextRasterPromise = loadAlphaRaster(assetUrls[mode]).catch(() => null);
+    rasterPromises[mode] = nextRasterPromise;
+    return nextRasterPromise;
+  }
 
   return {
     async isInteractiveAt({ mode, cardRect, point }: PetHitTestArgs): Promise<boolean> {
-      const raster = await rasterPromises[mode];
+      const raster = await getRasterPromise(getHitTestTargetMode(mode));
 
       if (!raster) {
         return point.x >= cardRect.left
