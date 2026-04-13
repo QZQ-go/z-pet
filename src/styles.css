@@ -2,6 +2,7 @@
   color-scheme: light;
   --pet-stage-width: min(88vw, 320px);
   --pet-stage-height: min(92vh, 440px);
+  --pet-scale: 1;
   --pet-breathe-duration: 4.8s;
   --pet-sway-duration: 5.6s;
   font-family: Inter, Avenir, Helvetica, Arial, sans-serif;
@@ -28,6 +29,7 @@ body {
 }
 
 .pet-shell {
+  position: relative;
   width: 100%;
   height: 100%;
   display: flex;
@@ -37,14 +39,47 @@ body {
 }
 
 .pet-stage {
-  width: var(--pet-stage-width);
-  height: var(--pet-stage-height);
+  width: calc(var(--pet-stage-width) * var(--pet-scale));
+  height: calc(var(--pet-stage-height) * var(--pet-scale));
   position: relative;
   display: flex;
   align-items: flex-end;
   justify-content: center;
   background: transparent;
   perspective: 1200px;
+}
+
+.pet-context-menu {
+  position: fixed;
+  z-index: 20;
+  display: flex;
+  min-width: 112px;
+  padding: 6px;
+  border: 1px solid rgba(17, 17, 17, 0.12);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.96);
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.16);
+}
+
+.pet-context-menu[hidden] {
+  display: none;
+}
+
+.pet-context-menu__action,
+.pet-resize-action {
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: #111;
+  padding: 8px 12px;
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+}
+
+.pet-context-menu__action:hover,
+.pet-resize-action:hover {
+  background: rgba(17, 17, 17, 0.08);
 }
 
 .pet-card {
@@ -60,6 +95,51 @@ body {
   -webkit-appearance: none;
   transform-style: preserve-3d;
   transition: transform 680ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.pet-resize-overlay {
+  position: absolute;
+  inset: 0;
+  border: 1px dashed rgba(255, 255, 255, 0.75);
+  border-radius: 16px;
+  pointer-events: none;
+}
+
+.pet-resize-overlay[hidden] {
+  display: none;
+}
+
+.pet-resize-actions {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 12px);
+  transform: translateX(-50%);
+  display: flex;
+  gap: 8px;
+  padding: 6px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.96);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.16);
+  pointer-events: auto;
+}
+
+.pet-resize-handle {
+  position: absolute;
+  right: -8px;
+  bottom: -8px;
+  width: 20px;
+  height: 20px;
+  border: 2px solid rgba(255, 255, 255, 0.95);
+  border-radius: 999px;
+  background: #4f46e5;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.2);
+  cursor: nwse-resize;
+  pointer-events: auto;
+}
+
+.pet-resize-handle[hidden],
+.pet-resize-action[hidden] {
+  display: none;
 }
 
 .pet-card:focus-visible {

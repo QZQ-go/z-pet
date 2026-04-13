@@ -31,4 +31,25 @@ describe('pet-stage', () => {
     expect(markup).toContain('class="pet-stage pet--working"');
     expect(markup).toContain('class="pet-card__face pet-card__face--front pet-card__face--hidden"');
   });
+
+  it('renders the resize menu and edit controls when enabled', () => {
+    const markup = renderPetStage({
+      state: createPetState(),
+      idleAssetUrl: '/src/assets/pet-idle.png',
+      workingAssetUrl: '/src/assets/pet-working.png',
+      petScale: 1.25,
+      resizeUi: {
+        isMenuOpen: true,
+        menuX: 24,
+        menuY: 36,
+        isEditing: true,
+      },
+    });
+
+    expect(markup).toContain('调整大小');
+    expect(markup).toContain('保存');
+    expect(markup).toContain('取消');
+    expect(markup).toContain('pet-resize-handle');
+    expect(markup).toContain('--pet-scale: 1.25');
+  });
 });
