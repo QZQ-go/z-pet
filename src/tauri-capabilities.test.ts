@@ -1,0 +1,15 @@
+import { describe, expect, it } from 'vitest';
+import capabilityConfig from '../src-tauri/capabilities/default.json';
+
+interface TauriCapabilityConfig {
+  permissions: string[];
+}
+
+describe('tauri capability config', () => {
+  it('allows the desktop pet to toggle click-through and start dragging', () => {
+    const config = capabilityConfig as TauriCapabilityConfig;
+
+    expect(config.permissions).toContain('core:window:allow-set-ignore-cursor-events');
+    expect(config.permissions).toContain('core:window:allow-start-dragging');
+  });
+});
