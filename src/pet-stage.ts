@@ -4,6 +4,8 @@ interface RenderPetStageOptions {
   state: PetState;
   idleAssetUrl: string;
   workingAssetUrl: string;
+  restPhoneAssetUrl: string;
+  restTiptoeAssetUrl: string;
   petScale?: number;
   resizeUi?: {
     isMenuOpen: boolean;
@@ -15,19 +17,33 @@ interface RenderPetStageOptions {
 
 const resizeCorners = ['top-left', 'top-right', 'bottom-left', 'bottom-right'] as const;
 
+function resolvePetAssetUrl({ state, idleAssetUrl, workingAssetUrl, restPhoneAssetUrl, restTiptoeAssetUrl }: RenderPetStageOptions): string {
+  switch (state.mode) {
+    case 'working':
+      return workingAssetUrl;
+    case 'rest-phone':
+      return restPhoneAssetUrl;
+    case 'rest-tiptoe':
+      return restTiptoeAssetUrl;
+    default:
+      return idleAssetUrl;
+  }
+}
+
 export function renderPetStage({
   state,
   idleAssetUrl,
   workingAssetUrl,
+  restPhoneAssetUrl,
+  restTiptoeAssetUrl,
   petScale = 1,
   resizeUi,
 }: RenderPetStageOptions): string {
-  const frontFaceClass = state.mode === 'working' ? 'pet-card__face pet-card__face--front pet-card__face--hidden' : 'pet-card__face pet-card__face--front';
-  const backFaceClass = state.mode === 'idle' ? 'pet-card__face pet-card__face--back pet-card__face--hidden' : 'pet-card__face pet-card__face--back';
   const isMenuOpen = resizeUi?.isMenuOpen ?? false;
   const isEditing = resizeUi?.isEditing ?? false;
   const menuX = resizeUi?.menuX ?? 0;
   const menuY = resizeUi?.menuY ?? 0;
+  const petAssetUrl = resolvePetAssetUrl({ state, idleAssetUrl, workingAssetUrl, restPhoneAssetUrl, restTiptoeAssetUrl, petScale, resizeUi });
 
   return `
     <div class="pet-shell">
@@ -37,12 +53,7 @@ export function renderPetStage({
       </div>
       <div class="pet-stage ${getPetModeClass(state)}" data-tauri-drag-region style="--pet-scale: ${petScale}">
         <button class="pet-card" type="button" aria-label="Toggle pet mode" data-tauri-drag-region="false">
-          <span class="${frontFaceClass}">
-            <img class="pet-image" src="${idleAssetUrl}" alt="Desktop pet" draggable="false" />
-          </span>
-          <span class="${backFaceClass}">
-            <img class="pet-image" src="${workingAssetUrl}" alt="Desktop pet" draggable="false" />
-          </span>
+          <img class="pet-image" src="${petAssetUrl}" alt="Desktop pet" draggable="false" />
         </button>
         <div class="pet-resize-overlay"${isEditing ? '' : ' hidden'}>
           <div class="pet-resize-actions">

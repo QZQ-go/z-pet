@@ -1,4 +1,4 @@
-export type PetMode = 'idle' | 'working';
+export type PetMode = 'idle' | 'working' | 'rest-phone' | 'rest-tiptoe';
 
 export interface PetState {
   mode: PetMode;
@@ -12,6 +12,10 @@ export function getPetModeClass(state: PetState): string {
   return `pet--${state.mode}`;
 }
 
+export function isRestMode(mode: PetMode): boolean {
+  return mode === 'rest-phone' || mode === 'rest-tiptoe';
+}
+
 export function togglePetMode(state: PetState): PetState {
-  return { mode: state.mode === 'idle' ? 'working' : 'idle' };
+  return { mode: state.mode === 'working' ? 'idle' : 'working' };
 }

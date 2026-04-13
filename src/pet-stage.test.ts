@@ -6,37 +6,69 @@ describe('pet-stage', () => {
   it('renders a draggable stage with the pet image and idle class', () => {
     const markup = renderPetStage({
       state: createPetState(),
-      idleAssetUrl: '/src/assets/pet-idle.png',
-      workingAssetUrl: '/src/assets/pet-working.png',
+      idleAssetUrl: '/src/assets/pet-idle.webp',
+      workingAssetUrl: '/src/assets/pet-working.webp',
+      restPhoneAssetUrl: '/src/assets/pet-rest-phone.webp',
+      restTiptoeAssetUrl: '/src/assets/pet-rest-tiptoe.webp',
     });
 
     expect(markup).toContain('data-tauri-drag-region');
     expect(markup).toContain('class="pet-stage pet--idle"');
     expect(markup).toContain('alt="Desktop pet"');
     expect(markup).toContain('class="pet-card"');
-    expect(markup).toContain('class="pet-card__face pet-card__face--front"');
-    expect(markup).toContain('class="pet-card__face pet-card__face--back pet-card__face--hidden"');
     expect(markup).toContain('data-tauri-drag-region="false"');
-    expect(markup).toContain('src="/src/assets/pet-idle.png"');
-    expect(markup).toContain('src="/src/assets/pet-working.png"');
+    expect(markup).toContain('src="/src/assets/pet-idle.webp"');
+    expect(markup).not.toContain('pet-card__face--front');
+    expect(markup).not.toContain('pet-card__face--back');
   });
 
   it('renders the working class when the pet is in working mode', () => {
     const markup = renderPetStage({
       state: { mode: 'working' },
-      idleAssetUrl: '/src/assets/pet-idle.png',
-      workingAssetUrl: '/src/assets/pet-working.png',
+      idleAssetUrl: '/src/assets/pet-idle.webp',
+      workingAssetUrl: '/src/assets/pet-working.webp',
+      restPhoneAssetUrl: '/src/assets/pet-rest-phone.webp',
+      restTiptoeAssetUrl: '/src/assets/pet-rest-tiptoe.webp',
     });
 
     expect(markup).toContain('class="pet-stage pet--working"');
-    expect(markup).toContain('class="pet-card__face pet-card__face--front pet-card__face--hidden"');
+    expect(markup).toContain('src="/src/assets/pet-working.webp"');
+  });
+
+  it('renders the rest-phone asset when the mode is rest-phone', () => {
+    const markup = renderPetStage({
+      state: { mode: 'rest-phone' },
+      idleAssetUrl: '/src/assets/pet-idle.webp',
+      workingAssetUrl: '/src/assets/pet-working.webp',
+      restPhoneAssetUrl: '/src/assets/pet-rest-phone.webp',
+      restTiptoeAssetUrl: '/src/assets/pet-rest-tiptoe.webp',
+    });
+
+    expect(markup).toContain('class="pet-stage pet--rest-phone"');
+    expect(markup).toContain('src="/src/assets/pet-rest-phone.webp"');
+    expect(markup).not.toContain('pet-card__face--front');
+  });
+
+  it('renders the rest-tiptoe asset when the mode is rest-tiptoe', () => {
+    const markup = renderPetStage({
+      state: { mode: 'rest-tiptoe' },
+      idleAssetUrl: '/src/assets/pet-idle.webp',
+      workingAssetUrl: '/src/assets/pet-working.webp',
+      restPhoneAssetUrl: '/src/assets/pet-rest-phone.webp',
+      restTiptoeAssetUrl: '/src/assets/pet-rest-tiptoe.webp',
+    });
+
+    expect(markup).toContain('class="pet-stage pet--rest-tiptoe"');
+    expect(markup).toContain('src="/src/assets/pet-rest-tiptoe.webp"');
   });
 
   it('renders the resize menu and edit controls when enabled', () => {
     const markup = renderPetStage({
       state: createPetState(),
-      idleAssetUrl: '/src/assets/pet-idle.png',
-      workingAssetUrl: '/src/assets/pet-working.png',
+      idleAssetUrl: '/src/assets/pet-idle.webp',
+      workingAssetUrl: '/src/assets/pet-working.webp',
+      restPhoneAssetUrl: '/src/assets/pet-rest-phone.webp',
+      restTiptoeAssetUrl: '/src/assets/pet-rest-tiptoe.webp',
       petScale: 1.25,
       resizeUi: {
         isMenuOpen: true,
