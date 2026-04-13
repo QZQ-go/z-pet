@@ -15,14 +15,19 @@ describe('pet-stage', () => {
     expect(markup).toContain('data-tauri-drag-region');
     expect(markup).toContain('class="pet-stage pet--idle"');
     expect(markup).toContain('alt="Desktop pet"');
-    expect(markup).toContain('class="pet-card"');
+    expect(markup).toContain('class="pet-card pet-card--idle pet-card--front-visible"');
     expect(markup).toContain('data-tauri-drag-region="false"');
+    expect(markup).toContain('class="pet-card__flip-layer"');
+    expect(markup).toContain('class="pet-card__face pet-card__face--front pet-card__face--idle"');
+    expect(markup).toContain('class="pet-card__face pet-card__face--back pet-card__face--working"');
+    expect(markup).not.toContain('pet-card--flipping');
+    expect(markup).not.toContain('pet-card--flipping-to-working');
+    expect(markup).not.toContain('pet-card--flipping-to-idle');
     expect(markup).toContain('src="/src/assets/pet-idle.webp"');
-    expect(markup).not.toContain('pet-card__face--front');
-    expect(markup).not.toContain('pet-card__face--back');
+    expect(markup).toContain('src="/src/assets/pet-working.webp"');
   });
 
-  it('renders the working class when the pet is in working mode', () => {
+  it('renders the working class with the same flip layer when the pet is in working mode', () => {
     const markup = renderPetStage({
       state: { mode: 'working' },
       idleAssetUrl: '/src/assets/pet-idle.webp',
@@ -32,10 +37,18 @@ describe('pet-stage', () => {
     });
 
     expect(markup).toContain('class="pet-stage pet--working"');
+    expect(markup).toContain('class="pet-card__flip-layer"');
+    expect(markup).toContain('class="pet-card pet-card--working pet-card--front-visible"');
+    expect(markup).toContain('class="pet-card__face pet-card__face--front pet-card__face--idle"');
+    expect(markup).toContain('class="pet-card__face pet-card__face--back pet-card__face--working"');
+    expect(markup).not.toContain('pet-card--flipping');
+    expect(markup).not.toContain('pet-card--flipping-to-working');
+    expect(markup).not.toContain('pet-card--flipping-to-idle');
+    expect(markup).toContain('src="/src/assets/pet-idle.webp"');
     expect(markup).toContain('src="/src/assets/pet-working.webp"');
   });
 
-  it('renders the rest-phone asset when the mode is rest-phone', () => {
+  it('renders the rest-phone asset on the shared flip layer when the mode is rest-phone', () => {
     const markup = renderPetStage({
       state: { mode: 'rest-phone' },
       idleAssetUrl: '/src/assets/pet-idle.webp',
@@ -46,10 +59,12 @@ describe('pet-stage', () => {
 
     expect(markup).toContain('class="pet-stage pet--rest-phone"');
     expect(markup).toContain('src="/src/assets/pet-rest-phone.webp"');
-    expect(markup).not.toContain('pet-card__face--front');
+    expect(markup).toContain('class="pet-card__flip-layer"');
+    expect(markup).toContain('class="pet-card__face pet-card__face--front pet-card__face--idle"');
+    expect(markup).toContain('class="pet-card__face pet-card__face--back pet-card__face--working"');
   });
 
-  it('renders the rest-tiptoe asset when the mode is rest-tiptoe', () => {
+  it('renders the rest-tiptoe asset on the shared flip layer when the mode is rest-tiptoe', () => {
     const markup = renderPetStage({
       state: { mode: 'rest-tiptoe' },
       idleAssetUrl: '/src/assets/pet-idle.webp',
@@ -60,6 +75,9 @@ describe('pet-stage', () => {
 
     expect(markup).toContain('class="pet-stage pet--rest-tiptoe"');
     expect(markup).toContain('src="/src/assets/pet-rest-tiptoe.webp"');
+    expect(markup).toContain('class="pet-card__flip-layer"');
+    expect(markup).toContain('class="pet-card__face pet-card__face--front pet-card__face--idle"');
+    expect(markup).toContain('class="pet-card__face pet-card__face--back pet-card__face--working"');
   });
 
   it('renders the resize menu and edit controls when enabled', () => {
