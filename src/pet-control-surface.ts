@@ -108,7 +108,7 @@ export function createPetControlSurface({
     contextMenuCloseTimeoutId = null;
   }
 
-  function closeContextMenu(): void {
+  function closeContextMenu(options: { refreshRestCycle: boolean } = { refreshRestCycle: true }): void {
     cancelScheduledContextMenuClose();
 
     if (!isContextMenuOpen && !isContextMenuHovered) {
@@ -119,6 +119,10 @@ export function createPetControlSurface({
     isContextMenuHovered = false;
     syncUi();
     void dispatchRuntimeCommand({ type: 'refresh-interactivity' });
+
+    if (options.refreshRestCycle && !isResizeEditing) {
+      void dispatchRuntimeCommand({ type: 'refresh-rest-cycle' });
+    }
   }
 
   function scheduleContextMenuClose(): void {
@@ -159,6 +163,7 @@ export function createPetControlSurface({
     syncUi();
     clampContextMenuPosition();
     syncUi();
+    void dispatchRuntimeCommand({ type: 'interrupt-rest-cycle' });
     void dispatchRuntimeCommand({ type: 'set-interactive', interactive: true });
   }
 
@@ -171,7 +176,12 @@ export function createPetControlSurface({
   }
 
   function handleWindowMouseUp(): void {
+    const shouldRefreshRestCycle = dragTriggered && !isContextMenuOpen && !isResizeEditing;
     resetDragTracking();
+
+    if (shouldRefreshRestCycle) {
+      void dispatchRuntimeCommand({ type: 'refresh-rest-cycle' });
+    }
   }
 
   function handleWindowMouseMove(event: MouseEvent): void {
@@ -197,6 +207,7 @@ export function createPetControlSurface({
 
     dragTriggered = true;
     suppressNextClick = true;
+    void dispatchRuntimeCommand({ type: 'interrupt-rest-cycle' });
     void windowController.startDragging();
   }
 
@@ -225,10 +236,11 @@ export function createPetControlSurface({
   }
 
   function enterResizeEditing(): void {
-    closeContextMenu();
+    closeContextMenu({ refreshRestCycle: false });
     isResizeEditing = true;
     draftPetScale = savedPetScale;
     syncUi();
+    void dispatchRuntimeCommand({ type: 'interrupt-rest-cycle' });
   }
 
   function saveResizeEditing(): void {
@@ -236,12 +248,14 @@ export function createPetControlSurface({
     savePetPreferences(preferencesStorage, { petScale: savedPetScale });
     isResizeEditing = false;
     syncUi();
+    void dispatchRuntimeCommand({ type: 'refresh-rest-cycle' });
   }
 
   function cancelResizeEditing(): void {
     draftPetScale = savedPetScale;
     isResizeEditing = false;
     syncUi();
+    void dispatchRuntimeCommand({ type: 'refresh-rest-cycle' });
   }
 
   function handleCloseWindow(): void {

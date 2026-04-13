@@ -140,6 +140,8 @@ describe('pet-control-surface', () => {
     expect(Number(elements.root.style.getPropertyValue('--pet-scale'))).toBeGreaterThan(1);
     expect(runtimeCommands).toContainEqual({ type: 'set-interactive', interactive: true });
     expect(runtimeCommands).toContainEqual({ type: 'refresh-interactivity' });
+    expect(runtimeCommands).toContainEqual({ type: 'interrupt-rest-cycle' });
+    expect(runtimeCommands).toContainEqual({ type: 'refresh-rest-cycle' });
   });
 
   it('suppresses the next card click after drag threshold triggers window dragging', () => {
@@ -204,5 +206,61 @@ describe('pet-control-surface', () => {
 
     expect(Number(elements.root.style.getPropertyValue('--pet-scale'))).toBe(1);
     expect(controlSurface.isResizeEditing()).toBe(false);
+  });
+
+  it('interrupts the rest cycle when the context menu opens', () => {
+    const elements = createElements();
+    const runtimeCommands: PetRuntimeCommand[] = [];
+
+    const controlSurface = createPetControlSurface({
+      ...elements,
+      initialPetScale: 1,
+      preferencesStorage: createStorageStub(),
+      windowController: createWindowControllerSpy(),
+      applyPetScale() {},
+      dispatchRuntimeCommand(command) {
+        runtimeCommands.push(command);
+      },
+    });
+
+    controlSurface.attach();
+
+    vi.spyOn(elements.contextMenu, 'getBoundingClientRect').mockReturnValue({
+      x: 0, y: 0, width: 80, height: 40, top: 0, right: 80, bottom: 40, left: 0, toJSON: () => ({}),
+    });
+
+    elements.card.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 80, clientY: 120 }));
+
+    expect(runtimeCommands).toContainEqual({ type: 'interrupt-rest-cycle' });
+  });
+
+  it('restarts idle waiting after resize editing closes', () => {
+    const elements = createElements();
+    const runtimeCommands: PetRuntimeCommand[] = [];
+
+    const controlSurface = createPetControlSurface({
+      ...elements,
+      initialPetScale: 1,
+      preferencesStorage: createStorageStub(),
+      windowController: createWindowControllerSpy(),
+      applyPetScale() {},
+      dispatchRuntimeCommand(command) {
+        runtimeCommands.push(command);
+      },
+    });
+
+    controlSurface.attach();
+
+    vi.spyOn(elements.contextMenu, 'getBoundingClientRect').mockReturnValue({
+      x: 0, y: 0, width: 80, height: 40, top: 0, right: 80, bottom: 40, left: 0, toJSON: () => ({}),
+    });
+
+    elements.card.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 80, clientY: 120 }));
+    elements.resizeAction.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    runtimeCommands.length = 0;
+
+    elements.saveResizeAction.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+
+    expect(runtimeCommands).toContainEqual({ type: 'refresh-rest-cycle' });
   });
 });
