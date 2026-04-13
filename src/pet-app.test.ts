@@ -3,6 +3,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mountPetApp } from './pet-app';
 import type { PetWindowController, PhysicalPoint } from './pet-window';
+import type { PetHitTester } from './pet-hit-test';
 
 function createWindowControllerSpy(): PetWindowController & {
   setInteractiveCalls: boolean[];
@@ -33,6 +34,23 @@ function createWindowControllerSpy(): PetWindowController & {
     },
     async getScaleFactor(): Promise<number> {
       return this.scaleFactor;
+    },
+  };
+}
+
+function createHitTesterSpy(): PetHitTester & {
+  calls: string[];
+  responses: Record<string, boolean>;
+} {
+  return {
+    calls: [],
+    responses: {
+      idle: false,
+      working: true,
+    },
+    async isInteractiveAt({ mode }): Promise<boolean> {
+      this.calls.push(mode);
+      return this.responses[mode];
     },
   };
 }
@@ -135,10 +153,19 @@ describe('pet-app', () => {
   it('enables interaction while the global cursor is inside the pet bounds and disables it outside', async () => {
     const root = document.createElement('div');
     const windowController = createWindowControllerSpy();
+    const hitTester: PetHitTester = {
+      async isInteractiveAt({ cardRect, point }): Promise<boolean> {
+        return point.x >= cardRect.left
+          && point.x <= cardRect.right
+          && point.y >= cardRect.top
+          && point.y <= cardRect.bottom;
+      },
+    };
 
     mountPetApp(root, {
       idleAssetUrl: '/src/assets/pet-idle.png',
       workingAssetUrl: '/src/assets/pet-working.png',
+      hitTester,
       windowController,
     });
 
@@ -172,5 +199,50 @@ describe('pet-app', () => {
     await vi.advanceTimersByTimeAsync(120);
 
     expect(windowController.setInteractiveCalls).toEqual([false, true, false]);
+  });
+
+  it('uses the current visible pet mode for hit testing instead of the whole card rectangle', async () => {
+    const root = document.createElement('div');
+    const windowController = createWindowControllerSpy();
+    const hitTester = createHitTesterSpy();
+
+    mountPetApp(root, {
+      idleAssetUrl: '/src/assets/pet-idle.png',
+      workingAssetUrl: '/src/assets/pet-working.png',
+      windowController,
+      hitTester,
+    });
+
+    const card = root.querySelector<HTMLElement>('.pet-card');
+
+    if (!card) {
+      throw new Error('Expected pet card to mount');
+    }
+
+    vi.spyOn(card, 'getBoundingClientRect').mockReturnValue({
+      x: 20,
+      y: 30,
+      width: 120,
+      height: 160,
+      top: 30,
+      right: 140,
+      bottom: 190,
+      left: 20,
+      toJSON: () => ({}),
+    });
+
+    await vi.runOnlyPendingTimersAsync();
+
+    windowController.cursorPosition = { x: 60, y: 80 };
+    await vi.advanceTimersByTimeAsync(120);
+
+    expect(hitTester.calls).toContain('idle');
+    expect(windowController.setInteractiveCalls).toEqual([false]);
+
+    card.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    await vi.advanceTimersByTimeAsync(120);
+
+    expect(hitTester.calls).toContain('working');
+    expect(windowController.setInteractiveCalls).toEqual([false, true]);
   });
 });

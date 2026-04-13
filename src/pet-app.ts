@@ -1,18 +1,27 @@
 import { renderPetStage } from './pet-stage';
+import { createAlphaHitTester, type PetHitTester } from './pet-hit-test';
 import { createPetState, getPetModeClass, togglePetMode, type PetState } from './pet-state';
 import { createPetWindowController, type PetWindowController } from './pet-window';
 
 interface MountPetAppOptions {
   idleAssetUrl: string;
   workingAssetUrl: string;
+  hitTester?: PetHitTester;
   windowController?: PetWindowController;
 }
 
 const DRAG_THRESHOLD_PX = 8;
 const CURSOR_POLL_INTERVAL_MS = 100;
-const INTERACTION_HYSTERESIS_PX = 12;
 
-export function mountPetApp(root: HTMLElement, { idleAssetUrl, workingAssetUrl, windowController = createPetWindowController() }: MountPetAppOptions): void {
+export function mountPetApp(
+  root: HTMLElement,
+  {
+    idleAssetUrl,
+    workingAssetUrl,
+    hitTester = createAlphaHitTester({ idleAssetUrl, workingAssetUrl }),
+    windowController = createPetWindowController(),
+  }: MountPetAppOptions,
+): void {
   let state: PetState = createPetState();
   let dragStartPosition: { x: number; y: number } | null = null;
   let suppressNextClick = false;
@@ -78,16 +87,16 @@ export function mountPetApp(root: HTMLElement, { idleAssetUrl, workingAssetUrl, 
         return;
       }
 
-      const bounds = mountedCard.getBoundingClientRect();
-      const hysteresis = (isInteractive ? INTERACTION_HYSTERESIS_PX : 0) * scaleFactor;
-      const left = windowOuterPosition.x + (bounds.left * scaleFactor) - hysteresis;
-      const top = windowOuterPosition.y + (bounds.top * scaleFactor) - hysteresis;
-      const right = windowOuterPosition.x + (bounds.right * scaleFactor) + hysteresis;
-      const bottom = windowOuterPosition.y + (bounds.bottom * scaleFactor) + hysteresis;
-      const cursorInsidePet = cursorPosition.x >= left
-        && cursorPosition.x <= right
-        && cursorPosition.y >= top
-        && cursorPosition.y <= bottom;
+      const viewportPoint = {
+        x: (cursorPosition.x - windowOuterPosition.x) / scaleFactor,
+        y: (cursorPosition.y - windowOuterPosition.y) / scaleFactor,
+      };
+
+      const cursorInsidePet = await hitTester.isInteractiveAt({
+        mode: state.mode,
+        cardRect: mountedCard.getBoundingClientRect(),
+        point: viewportPoint,
+      });
 
       await setInteractiveState(cursorInsidePet);
     } finally {
