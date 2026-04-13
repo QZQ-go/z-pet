@@ -14,8 +14,6 @@ interface MountPetAppOptions {
 
 const DRAG_THRESHOLD_PX = 8;
 const CURSOR_POLL_INTERVAL_MS = 100;
-const CONTEXT_MENU_WIDTH_PX = 124;
-const CONTEXT_MENU_HEIGHT_PX = 52;
 
 function createFallbackStorage(): Pick<Storage, 'getItem' | 'setItem'> {
   const map = new Map<string, string>();
@@ -64,6 +62,7 @@ export function mountPetApp(
   let savedPetScale = loadPetPreferences(preferencesStorage).petScale;
   let draftPetScale = savedPetScale;
   let isContextMenuOpen = false;
+  let isContextMenuHovered = false;
   let isResizeEditing = false;
   let contextMenuPosition = { x: 0, y: 0 };
   let resizeDragStart: { x: number; y: number; scale: number } | null = null;
@@ -147,7 +146,7 @@ export function mountPetApp(
     cursorPollInFlight = true;
 
     try {
-      if (isResizeEditing || resizeDragStart || dragStartPosition || dragTriggered) {
+      if (isContextMenuOpen || isContextMenuHovered || isResizeEditing || resizeDragStart || dragStartPosition || dragTriggered) {
         await setInteractiveState(true);
         return;
       }
@@ -216,6 +215,36 @@ export function mountPetApp(
     void windowController.startDragging();
   }
 
+  function closeContextMenu(): void {
+    if (!isContextMenuOpen && !isContextMenuHovered) {
+      return;
+    }
+
+    isContextMenuOpen = false;
+    isContextMenuHovered = false;
+    syncResizeUi();
+    void syncInteractivityFromCursor();
+  }
+
+  function clampContextMenuPosition(): void {
+    const menuRect = mountedContextMenu.getBoundingClientRect();
+
+    contextMenuPosition = {
+      x: Math.max(0, Math.min(contextMenuPosition.x, window.innerWidth - menuRect.width)),
+      y: Math.max(0, Math.min(contextMenuPosition.y, window.innerHeight - menuRect.height)),
+    };
+  }
+
+  function openContextMenuAt(position: { x: number; y: number }): void {
+    contextMenuPosition = position;
+    isContextMenuOpen = true;
+    isContextMenuHovered = true;
+    syncResizeUi();
+    clampContextMenuPosition();
+    syncResizeUi();
+    void setInteractiveState(true);
+  }
+
   function openContextMenu(event: MouseEvent): void {
     event.preventDefault();
 
@@ -223,16 +252,14 @@ export function mountPetApp(
       return;
     }
 
-    contextMenuPosition = {
-      x: Math.max(0, Math.min(event.clientX, window.innerWidth - CONTEXT_MENU_WIDTH_PX)),
-      y: Math.max(0, Math.min(event.clientY, window.innerHeight - CONTEXT_MENU_HEIGHT_PX)),
-    };
-    isContextMenuOpen = true;
-    syncResizeUi();
+    openContextMenuAt({
+      x: event.clientX,
+      y: event.clientY,
+    });
   }
 
   function enterResizeEditing(): void {
-    isContextMenuOpen = false;
+    closeContextMenu();
     isResizeEditing = true;
     draftPetScale = savedPetScale;
     syncResizeUi();
@@ -255,6 +282,12 @@ export function mountPetApp(
   syncResizeUi();
 
   void setInteractiveState(false);
+  void windowController.onFocusChanged((focused) => {
+    if (!focused) {
+      closeContextMenu();
+    }
+  });
+
   window.setInterval(() => {
     void syncInteractivityFromCursor();
   }, CURSOR_POLL_INTERVAL_MS);
@@ -292,6 +325,14 @@ export function mountPetApp(
   });
 
   mountedCard.addEventListener('contextmenu', openContextMenu);
+  mountedContextMenu.addEventListener('mouseenter', () => {
+    isContextMenuHovered = true;
+    void setInteractiveState(true);
+  });
+  mountedContextMenu.addEventListener('mouseleave', () => {
+    isContextMenuHovered = false;
+    closeContextMenu();
+  });
 
   mountedResizeAction.addEventListener('click', enterResizeEditing);
   mountedSaveResizeAction.addEventListener('click', saveResizeEditing);
@@ -313,12 +354,11 @@ export function mountPetApp(
     window.addEventListener('mouseup', handleDragEnd);
   });
 
-  root.addEventListener('click', (event) => {
+  document.addEventListener('mousedown', (event) => {
     const target = event.target;
 
     if (isContextMenuOpen && target instanceof Node && !mountedContextMenu.contains(target)) {
-      isContextMenuOpen = false;
-      syncResizeUi();
+      closeContextMenu();
     }
   });
 }

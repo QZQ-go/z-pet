@@ -36,8 +36,10 @@ function createWindowControllerSpy(): PetWindowController & {
   cursorPosition: PhysicalPoint | null;
   windowOuterPosition: PhysicalPoint | null;
   scaleFactor: number;
+  triggerFocusChange: (focused: boolean) => Promise<void>;
 } {
   const setInteractiveCalls: boolean[] = [];
+  const focusChangeHandlers = new Set<(focused: boolean) => void | Promise<void>>();
 
   return {
     setInteractiveCalls,
@@ -60,6 +62,18 @@ function createWindowControllerSpy(): PetWindowController & {
     async getScaleFactor(): Promise<number> {
       return this.scaleFactor;
     },
+    async onFocusChanged(handler: (focused: boolean) => void | Promise<void>): Promise<() => void> {
+      focusChangeHandlers.add(handler);
+
+      return () => {
+        focusChangeHandlers.delete(handler);
+      };
+    },
+    async triggerFocusChange(focused: boolean): Promise<void> {
+      for (const handler of focusChangeHandlers) {
+        await handler(focused);
+      }
+    },
   };
 }
 
@@ -80,6 +94,25 @@ function createHitTesterSpy(): PetHitTester & {
   };
 }
 
+function openContextMenu(root: HTMLElement): HTMLElement {
+  const card = root.querySelector<HTMLElement>('.pet-card');
+
+  card?.dispatchEvent(new MouseEvent('contextmenu', {
+    bubbles: true,
+    cancelable: true,
+    clientX: 80,
+    clientY: 120,
+  }));
+
+  const menu = root.querySelector<HTMLElement>('.pet-context-menu');
+
+  if (!menu) {
+    throw new Error('Expected context menu to mount');
+  }
+
+  return menu;
+}
+
 describe('pet-app', () => {
   beforeEach(() => {
     vi.useFakeTimers();
@@ -89,11 +122,11 @@ describe('pet-app', () => {
     vi.useRealTimers();
   });
 
-  it('toggles the mounted stage class in place when the pet card is clicked', () => {
+  it('toggles the mounted stage class in place when the pet card is clicked', async () => {
     const root = document.createElement('div');
     const windowController = createWindowControllerSpy();
 
-    mountPetApp(root, {
+    await mountPetApp(root, {
       idleAssetUrl: '/src/assets/pet-idle.png',
       workingAssetUrl: '/src/assets/pet-working.png',
       windowController,
@@ -127,11 +160,11 @@ describe('pet-app', () => {
     expect(windowController.setInteractiveCalls).toEqual([false]);
   });
 
-  it('starts dragging from the pet card without flipping when movement crosses the drag threshold', () => {
+  it('starts dragging from the pet card without flipping when movement crosses the drag threshold', async () => {
     const root = document.createElement('div');
     const windowController = createWindowControllerSpy();
 
-    mountPetApp(root, {
+    await mountPetApp(root, {
       idleAssetUrl: '/src/assets/pet-idle.png',
       workingAssetUrl: '/src/assets/pet-working.png',
       windowController,
@@ -151,11 +184,11 @@ describe('pet-app', () => {
     expect(stage?.className).toBe('pet-stage pet--idle');
   });
 
-  it('keeps click-to-flip when movement stays below the drag threshold', () => {
+  it('keeps click-to-flip when movement stays below the drag threshold', async () => {
     const root = document.createElement('div');
     const windowController = createWindowControllerSpy();
 
-    mountPetApp(root, {
+    await mountPetApp(root, {
       idleAssetUrl: '/src/assets/pet-idle.png',
       workingAssetUrl: '/src/assets/pet-working.png',
       windowController,
@@ -187,7 +220,7 @@ describe('pet-app', () => {
       },
     };
 
-    mountPetApp(root, {
+    await mountPetApp(root, {
       idleAssetUrl: '/src/assets/pet-idle.png',
       workingAssetUrl: '/src/assets/pet-working.png',
       hitTester,
@@ -231,7 +264,7 @@ describe('pet-app', () => {
     const windowController = createWindowControllerSpy();
     const hitTester = createHitTesterSpy();
 
-    mountPetApp(root, {
+    await mountPetApp(root, {
       idleAssetUrl: '/src/assets/pet-idle.png',
       workingAssetUrl: '/src/assets/pet-working.png',
       windowController,
@@ -271,11 +304,11 @@ describe('pet-app', () => {
     expect(windowController.setInteractiveCalls).toEqual([false, true]);
   });
 
-  it('opens the custom menu on right click and enters resize mode', () => {
+  it('opens the custom menu on right click and enters resize mode', async () => {
     const root = document.createElement('div');
     const windowController = createWindowControllerSpy();
 
-    mountPetApp(root, {
+    await mountPetApp(root, {
       idleAssetUrl: '/src/assets/pet-idle.png',
       workingAssetUrl: '/src/assets/pet-working.png',
       storage: createStorageStub(),
@@ -305,10 +338,10 @@ describe('pet-app', () => {
     expect(cancelButton?.hidden).toBe(false);
   });
 
-  it('keeps the context menu inside the viewport bounds', () => {
+  it('keeps the context menu inside the viewport bounds', async () => {
     const root = document.createElement('div');
 
-    mountPetApp(root, {
+    await mountPetApp(root, {
       idleAssetUrl: '/src/assets/pet-idle.png',
       workingAssetUrl: '/src/assets/pet-working.png',
       storage: createStorageStub(),
@@ -318,6 +351,22 @@ describe('pet-app', () => {
     const card = root.querySelector<HTMLElement>('.pet-card');
     const menu = root.querySelector<HTMLElement>('.pet-context-menu');
 
+    if (!menu) {
+      throw new Error('Expected context menu to mount');
+    }
+
+    vi.spyOn(menu, 'getBoundingClientRect').mockReturnValue({
+      x: 0,
+      y: 0,
+      width: 108,
+      height: 44,
+      top: 0,
+      right: 108,
+      bottom: 44,
+      left: 0,
+      toJSON: () => ({}),
+    });
+
     card?.dispatchEvent(new MouseEvent('contextmenu', {
       bubbles: true,
       cancelable: true,
@@ -325,16 +374,101 @@ describe('pet-app', () => {
       clientY: window.innerHeight + 200,
     }));
 
-    expect(Number.parseFloat(menu?.style.left ?? '0')).toBeLessThanOrEqual(window.innerWidth);
-    expect(Number.parseFloat(menu?.style.top ?? '0')).toBeLessThanOrEqual(window.innerHeight);
+    expect(Number.parseFloat(menu.style.left)).toBeLessThanOrEqual(window.innerWidth - 108);
+    expect(Number.parseFloat(menu.style.top)).toBeLessThanOrEqual(window.innerHeight - 44);
   });
 
-  it('saves a resized scale and restores it on remount', () => {
+  it('dismisses the custom menu when clicking elsewhere in the document', async () => {
+    const root = document.createElement('div');
+
+    await mountPetApp(root, {
+      idleAssetUrl: '/src/assets/pet-idle.png',
+      workingAssetUrl: '/src/assets/pet-working.png',
+      storage: createStorageStub(),
+      windowController: createWindowControllerSpy(),
+    });
+
+    const menu = openContextMenu(root);
+    expect(menu.hidden).toBe(false);
+
+    document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+
+    expect(menu.hidden).toBe(true);
+  });
+
+  it('dismisses the custom menu when the pointer leaves it', async () => {
+    const root = document.createElement('div');
+
+    await mountPetApp(root, {
+      idleAssetUrl: '/src/assets/pet-idle.png',
+      workingAssetUrl: '/src/assets/pet-working.png',
+      storage: createStorageStub(),
+      windowController: createWindowControllerSpy(),
+    });
+
+    const menu = openContextMenu(root);
+    expect(menu.hidden).toBe(false);
+
+    menu.dispatchEvent(new MouseEvent('mouseleave', { bubbles: true }));
+
+    expect(menu.hidden).toBe(true);
+  });
+
+  it('dismisses the custom menu when the pet window loses focus', async () => {
+    const root = document.createElement('div');
+    const windowController = createWindowControllerSpy();
+
+    await mountPetApp(root, {
+      idleAssetUrl: '/src/assets/pet-idle.png',
+      workingAssetUrl: '/src/assets/pet-working.png',
+      storage: createStorageStub(),
+      windowController,
+    });
+
+    const menu = openContextMenu(root);
+    expect(menu.hidden).toBe(false);
+
+    await windowController.triggerFocusChange(false);
+
+    expect(menu.hidden).toBe(true);
+  });
+
+  it('keeps the window interactive while the custom menu is open', async () => {
+    const root = document.createElement('div');
+    const windowController = createWindowControllerSpy();
+    const hitTester = createHitTesterSpy();
+
+    await mountPetApp(root, {
+      idleAssetUrl: '/src/assets/pet-idle.png',
+      workingAssetUrl: '/src/assets/pet-working.png',
+      hitTester,
+      storage: createStorageStub(),
+      windowController,
+    });
+
+    await vi.runOnlyPendingTimersAsync();
+    expect(windowController.setInteractiveCalls).toEqual([false]);
+
+    openContextMenu(root);
+    expect(windowController.setInteractiveCalls).toEqual([false, true]);
+
+    windowController.cursorPosition = { x: window.innerWidth + 200, y: window.innerHeight + 200 };
+    await vi.advanceTimersByTimeAsync(120);
+
+    expect(windowController.setInteractiveCalls).toEqual([false, true]);
+
+    root.querySelector<HTMLElement>('.pet-context-menu')?.dispatchEvent(new MouseEvent('mouseleave', { bubbles: true }));
+    await vi.advanceTimersByTimeAsync(120);
+
+    expect(windowController.setInteractiveCalls).toEqual([false, true, false]);
+  });
+
+  it('saves a resized scale and restores it on remount', async () => {
     const storage = createStorageStub();
     const root = document.createElement('div');
     const windowController = createWindowControllerSpy();
 
-    mountPetApp(root, {
+    await mountPetApp(root, {
       idleAssetUrl: '/src/assets/pet-idle.png',
       workingAssetUrl: '/src/assets/pet-working.png',
       storage,
@@ -377,7 +511,7 @@ describe('pet-app', () => {
     expect(stage?.style.getPropertyValue('--pet-scale')).toBe(String(savedScale));
 
     const remountRoot = document.createElement('div');
-    mountPetApp(remountRoot, {
+    await mountPetApp(remountRoot, {
       idleAssetUrl: '/src/assets/pet-idle.png',
       workingAssetUrl: '/src/assets/pet-working.png',
       storage,
@@ -387,7 +521,7 @@ describe('pet-app', () => {
     expect(Number(remountRoot.style.getPropertyValue('--pet-scale'))).toBe(savedScale);
   });
 
-  it('applies the resized scale even when saving preferences throws', () => {
+  it('applies the resized scale even when saving preferences throws', async () => {
     const root = document.createElement('div');
     const storage = {
       getItem(): string | null {
@@ -398,7 +532,7 @@ describe('pet-app', () => {
       },
     } as unknown as Storage;
 
-    mountPetApp(root, {
+    await mountPetApp(root, {
       idleAssetUrl: '/src/assets/pet-idle.png',
       workingAssetUrl: '/src/assets/pet-working.png',
       storage,
@@ -439,12 +573,12 @@ describe('pet-app', () => {
     expect(Number(root.style.getPropertyValue('--pet-scale'))).toBeGreaterThan(1);
   });
 
-  it('cancels resize edits and restores the saved scale without flipping the pet', () => {
+  it('cancels resize edits and restores the saved scale without flipping the pet', async () => {
     const storage = createStorageStub();
     const root = document.createElement('div');
     const windowController = createWindowControllerSpy();
 
-    mountPetApp(root, {
+    await mountPetApp(root, {
       idleAssetUrl: '/src/assets/pet-idle.png',
       workingAssetUrl: '/src/assets/pet-working.png',
       storage,
