@@ -1,104 +1,104 @@
-# z-pet Architecture Overview
+# z-pet 架构总览
 
-## Purpose
+## 目标
 
-`z-pet` is a Tauri desktop pet project built around a specific product idea: the pet is not a traditional frame-by-frame animated mascot, but a 2D character system that uses single-image pseudo-animation and controlled state transitions to feel alive.
+`z-pet` 是一个基于 Tauri 的桌面宠物项目，它围绕一个明确的产品思路展开：桌宠不是传统意义上依赖逐帧动画的吉祥物，而是一套通过**单图伪动画**和**受控状态切换**来呈现生命感的 2D 角色系统。
 
-This matters because the project is trying to preserve three advantages at the same time:
+之所以这样设计，是因为项目希望同时保留三个优势：
 
-- low runtime cost compared with 3D or frame-heavy animation
-- flexible user customization through static transparent image assets
-- future AI-driven behavior without binding the entire app to one backend or one interface style
+- 相比 3D 或重帧动画，更低的运行成本
+- 基于透明静态图片素材的高自由度自定义能力
+- 面向未来 AI 驱动行为的扩展性，而不把整个应用绑死在某一个后端或某一种界面形态上
 
-The architecture should therefore treat the desktop pet as a long-lived runtime that reacts to explicit messages, rather than as a bundle of ad hoc UI interactions.
+因此，这套架构不应该把桌宠当成一堆临时拼接的 UI 交互，而应该把它视为一个能够持续运行、并对显式消息做出反应的长期运行时系统。
 
-## Current State
+## 当前状态
 
-At the moment, most runtime and UI orchestration is still concentrated in `src/pet-app.ts`.
+目前，大部分运行时逻辑和 UI 编排仍然集中在 `src/pet-app.ts` 中。
 
-Observed supporting modules already hint at future boundaries:
+不过，已有的辅助模块已经隐约体现出了未来边界：
 
-- `src/pet-stage.ts` renders the pet stage and related UI
-- `src/pet-state.ts` holds the current pet mode model
-- `src/pet-window.ts` wraps window-level behavior
-- `src/pet-preferences.ts` handles persisted pet preferences
-- `src/pet-hit-test.ts` handles alpha-based interaction rules
+- `src/pet-stage.ts`：负责渲染桌宠舞台和相关 UI
+- `src/pet-state.ts`：负责当前桌宠模式模型
+- `src/pet-window.ts`：封装窗口级别行为
+- `src/pet-preferences.ts`：处理持久化偏好设置
+- `src/pet-hit-test.ts`：处理基于透明度的交互命中逻辑
 
-This means the codebase already contains the raw pieces of the architecture, but not yet the final separation of responsibilities.
+这说明代码仓库里已经有了架构拆分所需的原材料，只是职责边界还没有真正落定。
 
-## Target Architecture
+## 目标架构
 
-The project should grow around three primary modules:
+项目后续应围绕三个一级模块演进：
 
-1. **Pet Runtime**
-2. **Control Surface**
-3. **AI Gateway**
+1. **Pet Runtime（桌宠运行时）**
+2. **Control Surface（控制面）**
+3. **AI Gateway（AI 接入层）**
 
-These modules should communicate through explicit commands, events, or message objects instead of direct cross-module mutation.
+这些模块之间应该通过明确的命令、事件或消息对象协作，而不是彼此直接修改内部状态。
 
-### Dependency Rules
+### 依赖规则
 
-- The **Control Surface** may request behavior changes from the **Pet Runtime**, but should not directly manipulate render internals or asset switching logic.
-- The **AI Gateway** may emit intents or behavior hints into the app, but should not directly own DOM updates, stage rendering, or window operations.
-- The **Pet Runtime** should be the single module that decides what the pet is currently expressing, showing, or transitioning into.
+- **Control Surface** 可以请求 **Pet Runtime** 改变行为，但不应直接操作渲染细节或素材切换逻辑。
+- **AI Gateway** 可以向系统发出意图或行为提示，但不应直接接管 DOM 更新、舞台渲染或窗口操作。
+- **Pet Runtime** 应该是唯一决定桌宠此刻“在表达什么、显示什么、要切换成什么”的模块。
 
-In short: **inputs come from outside, behavior is decided in the runtime, and rendering/control layers stay replaceable.**
+一句话总结就是：**输入来自外部，行为由运行时决定，而渲染层与控制层都应保持可替换。**
 
-## Module Summaries
+## 模块摘要
 
 ### Pet Runtime
 
-Owns the pet's internal behavior model:
+负责桌宠内部行为模型：
 
-- pet mode and action state
-- pseudo-animation selection
-- image-set switching
-- timed idle behavior
-- reaction to explicit external messages
+- 桌宠模式与动作状态
+- 伪动画策略选择
+- 图片套组切换
+- 静息态定时行为
+- 对外部显式消息的响应
 
-See `docs/architecture/pet-runtime.md`.
+详见 `docs/architecture/pet-runtime.md`。
 
 ### Control Surface
 
-Owns the ways users or the host environment control the pet:
+负责用户或宿主环境对桌宠的控制入口：
 
-- right-click menu
-- future menu bar integration
-- future management panel
-- preferences entry points
-- command dispatch into the runtime
+- 右键菜单
+- 未来菜单栏集成
+- 未来管理面板
+- 偏好设置入口
+- 向运行时分发命令
 
-See `docs/architecture/control-surface.md`.
+详见 `docs/architecture/control-surface.md`。
 
 ### AI Gateway
 
-Owns future AI-facing integration boundaries:
+负责未来 AI 相关的接入边界：
 
-- provider connection and backend abstraction
-- normalization of AI responses into app-level intents
-- mapping AI state into pet-facing signals
+- 后端连接与服务抽象
+- 将 AI 响应规范化为应用级意图
+- 将 AI 状态映射为桌宠可消费的行为信号
 
-See `docs/architecture/ai-gateway.md`.
+详见 `docs/architecture/ai-gateway.md`。
 
-## Design Principles
+## 设计原则
 
-### 1. 2D First
+### 1. 2D 优先
 
-The project is intentionally optimized for 2D character assets, not 3D simulation. The architecture should make single-image character packs a first-class concept.
+项目明确以 2D 角色素材为核心，而不是追求 3D 模拟。架构应把“单图角色包”视为一等公民。
 
-### 2. Pseudo-Animation Over Frame Animation
+### 2. 伪动画优先于逐帧动画
 
-The pet should feel expressive through lightweight transforms, small motions, and controlled transitions, rather than requiring large frame sequences.
+桌宠的表达力应该来自轻量变换、细微动作和受控切换，而不是依赖大规模逐帧序列。
 
-### 3. Message-Driven Behavior
+### 3. 行为由消息驱动
 
-Behavior changes should be driven by explicit requests such as "enter working", "return idle", or "play transition", not by scattered UI code directly swapping assets.
+行为切换应通过显式请求触发，例如“进入工作态”“回到静息态”“播放过渡动作”，而不是由零散 UI 代码直接去替换图片。
 
-### 4. Replaceable Integrations
+### 4. 集成层可替换
 
-Future AI, control surfaces, and host integrations should be swappable without forcing a rewrite of the pet behavior core.
+未来的 AI、控制界面和宿主集成都应当可以替换，而不必重写桌宠行为核心。
 
-## Documentation Map
+## 文档地图
 
 - `docs/architecture/overview.md`
 - `docs/architecture/pet-runtime.md`
@@ -106,6 +106,6 @@ Future AI, control surfaces, and host integrations should be swappable without f
 - `docs/architecture/ai-gateway.md`
 - `docs/architecture/roadmap.md`
 
-## Near-Term Goal
+## 短期目标
 
-The immediate goal is not to build every subsystem at once. It is to use these boundaries to guide the next refactors so that current logic in `src/pet-app.ts` can be extracted into clearer runtime, control, and integration seams over time.
+当前最重要的目标不是一次性把所有子系统都实现出来，而是用这些边界去约束接下来的重构方向，让目前集中在 `src/pet-app.ts` 里的逻辑，逐步沉淀为更清晰的运行时、控制层和集成层结构。
