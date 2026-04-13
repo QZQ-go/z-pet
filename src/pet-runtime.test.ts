@@ -3,7 +3,17 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PetHitTester } from './pet-hit-test';
 import { createPetRuntime } from './pet-runtime';
-import type { PetRuntimeCommand } from './pet-runtime-contract';
+import {
+  PET_FLIP_TO_IDLE_CLASS,
+  PET_FLIP_TO_WORKING_CLASS,
+  PET_FLIP_TRANSITION_CLASS,
+  PET_FLIP_TRANSITION_MS,
+  PET_IDLE_REST_DELAY_JITTER_MS,
+  PET_IDLE_REST_DELAY_MS,
+  PET_REST_DURATION_JITTER_MS,
+  PET_REST_DURATION_MS,
+  type PetRuntimeCommand,
+} from './pet-runtime-contract';
 import { createPetState } from './pet-state';
 import type { PetWindowController, PhysicalPoint } from './pet-window';
 
@@ -57,16 +67,22 @@ function createHitTesterSpy(): PetHitTester & {
 function createRuntimeHarness() {
   document.body.innerHTML = `
     <div class="pet-stage pet--idle">
-      <button class="pet-card" type="button"></button>
-      <img class="pet-image" alt="pet" src="/idle.png" />
-      <span class="pet-card__face pet-card__face--front"></span>
-      <span class="pet-card__face pet-card__face--back pet-card__face--hidden"></span>
+      <button class="pet-card pet-card--front-visible" type="button">
+        <div class="pet-card__flip-layer">
+          <span class="pet-card__face pet-card__face--front">
+            <img class="pet-image pet-card__image pet-card__image--front" alt="pet" src="/idle.png" />
+          </span>
+          <span class="pet-card__face pet-card__face--back">
+            <img class="pet-image pet-card__image pet-card__image--back" alt="pet" src="/idle.png" />
+          </span>
+        </div>
+      </button>
     </div>
   `;
 
   const stage = document.body.querySelector<HTMLElement>('.pet-stage');
   const card = document.body.querySelector<HTMLElement>('.pet-card');
-  const image = document.body.querySelector<HTMLImageElement>('.pet-image');
+  const image = document.body.querySelector<HTMLImageElement>('.pet-card__image--front');
   const frontFace = document.body.querySelector<HTMLElement>('.pet-card__face--front');
   const backFace = document.body.querySelector<HTMLElement>('.pet-card__face--back');
 
@@ -112,7 +128,7 @@ describe('pet-runtime', () => {
     vi.useFakeTimers();
   });
 
-  it('toggles mode classes and face visibility on card click', () => {
+  it('toggles mode classes and lands on the back side after an idle to working click', () => {
     const harness = createRuntimeHarness();
     const runtime = createPetRuntime({
       stage: harness.stage,
@@ -130,8 +146,188 @@ describe('pet-runtime', () => {
     harness.card.dispatchEvent(new MouseEvent('click', { bubbles: true }));
 
     expect(harness.stage.className).toBe('pet-stage pet--working');
-    expect(harness.frontFace.classList.contains('pet-card__face--hidden')).toBe(true);
-    expect(harness.backFace.classList.contains('pet-card__face--hidden')).toBe(false);
+    expect(harness.card.classList.contains('pet-card--back-visible')).toBe(true);
+  });
+
+  it('adds a transient working flip class and clears it after the transition window', async () => {
+    const harness = createRuntimeHarness();
+    const runtime = createPetRuntime({
+      stage: harness.stage,
+      card: harness.card,
+      image: harness.image,
+      frontFace: harness.frontFace,
+      backFace: harness.backFace,
+      controlSurface: harness.controlSurface,
+      hitTester: harness.hitTester,
+      windowController: harness.windowController,
+      state: harness.state,
+    });
+
+    runtime.attach();
+    harness.card.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+
+    expect(harness.stage.className).toBe('pet-stage pet--working');
+    expect(harness.card.classList.contains(PET_FLIP_TRANSITION_CLASS)).toBe(true);
+    expect(harness.card.classList.contains(PET_FLIP_TO_WORKING_CLASS)).toBe(true);
+    expect(harness.card.classList.contains(PET_FLIP_TO_IDLE_CLASS)).toBe(false);
+    expect(harness.card.classList.contains('pet-card--back-visible')).toBe(true);
+
+    await vi.advanceTimersByTimeAsync(PET_FLIP_TRANSITION_MS - 1);
+    expect(harness.card.classList.contains(PET_FLIP_TRANSITION_CLASS)).toBe(true);
+
+    await vi.advanceTimersByTimeAsync(1);
+    expect(harness.card.classList.contains(PET_FLIP_TRANSITION_CLASS)).toBe(false);
+    expect(harness.card.classList.contains(PET_FLIP_TO_WORKING_CLASS)).toBe(false);
+    expect(harness.card.classList.contains(PET_FLIP_TO_IDLE_CLASS)).toBe(false);
+    expect(harness.card.classList.contains('pet-card--back-visible')).toBe(true);
+  });
+
+  it('keeps the outgoing face asset until the flip lands on the next side', async () => {
+    const harness = createRuntimeHarness();
+    const runtime = createPetRuntime({
+      stage: harness.stage,
+      card: harness.card,
+      image: harness.image,
+      frontFace: harness.frontFace,
+      backFace: harness.backFace,
+      controlSurface: harness.controlSurface,
+      hitTester: harness.hitTester,
+      windowController: harness.windowController,
+      state: harness.state,
+      assetUrls: {
+        idleAssetUrl: '/idle.png',
+        workingAssetUrl: '/working.png',
+        restPhoneAssetUrl: '/rest-phone.webp',
+        restTiptoeAssetUrl: '/rest-tiptoe.webp',
+      },
+    });
+
+    const frontImage = harness.frontFace.querySelector<HTMLImageElement>('.pet-image');
+    const backImage = harness.backFace.querySelector<HTMLImageElement>('.pet-image');
+
+    if (!frontImage || !backImage) {
+      throw new Error('Expected both card face images to exist');
+    }
+
+    runtime.attach();
+    harness.card.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+
+    expect(harness.stage.className).toBe('pet-stage pet--working');
+    expect(harness.card.classList.contains(PET_FLIP_TRANSITION_CLASS)).toBe(true);
+    expect(harness.card.classList.contains('pet-card--back-visible')).toBe(true);
+    expect(frontImage.getAttribute('src')).toBe('/idle.png');
+    expect(backImage.getAttribute('src')).toBe('/working.png');
+
+    await vi.advanceTimersByTimeAsync(PET_FLIP_TRANSITION_MS);
+
+    expect(frontImage.getAttribute('src')).toBe('/working.png');
+    expect(backImage.getAttribute('src')).toBe('/working.png');
+  });
+
+  it('adds a transient idle flip class when returning from working', async () => {
+    const harness = createRuntimeHarness();
+    const runtime = createPetRuntime({
+      stage: harness.stage,
+      card: harness.card,
+      image: harness.image,
+      frontFace: harness.frontFace,
+      backFace: harness.backFace,
+      controlSurface: harness.controlSurface,
+      hitTester: harness.hitTester,
+      windowController: harness.windowController,
+      state: harness.state,
+    });
+
+    runtime.attach();
+    harness.card.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    await vi.advanceTimersByTimeAsync(PET_FLIP_TRANSITION_MS);
+    harness.card.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+
+    expect(harness.stage.className).toBe('pet-stage pet--idle');
+    expect(harness.card.classList.contains(PET_FLIP_TRANSITION_CLASS)).toBe(true);
+    expect(harness.card.classList.contains(PET_FLIP_TO_IDLE_CLASS)).toBe(true);
+    expect(harness.card.classList.contains(PET_FLIP_TO_WORKING_CLASS)).toBe(false);
+    expect(harness.card.classList.contains('pet-card--front-visible')).toBe(true);
+
+    await vi.advanceTimersByTimeAsync(PET_FLIP_TRANSITION_MS);
+    expect(harness.card.classList.contains(PET_FLIP_TRANSITION_CLASS)).toBe(false);
+    expect(harness.card.classList.contains(PET_FLIP_TO_IDLE_CLASS)).toBe(false);
+    expect(harness.card.classList.contains('pet-card--front-visible')).toBe(true);
+  });
+
+  it('uses the same flip transition when entering rest from idle and stays on the landed side', async () => {
+    const harness = createRuntimeHarness();
+    const random = vi.fn(() => 0);
+    const runtime = createPetRuntime({
+      stage: harness.stage,
+      card: harness.card,
+      image: harness.image,
+      frontFace: harness.frontFace,
+      backFace: harness.backFace,
+      controlSurface: harness.controlSurface,
+      hitTester: harness.hitTester,
+      windowController: harness.windowController,
+      state: harness.state,
+      assetUrls: {
+        idleAssetUrl: '/idle.png',
+        workingAssetUrl: '/working.png',
+        restPhoneAssetUrl: '/rest-phone.webp',
+        restTiptoeAssetUrl: '/rest-tiptoe.webp',
+      },
+      random,
+    });
+
+    runtime.attach();
+    await vi.advanceTimersByTimeAsync(PET_IDLE_REST_DELAY_MS - PET_IDLE_REST_DELAY_JITTER_MS);
+
+    expect(harness.stage.className).toBe('pet-stage pet--rest-phone');
+    expect(harness.card.classList.contains(PET_FLIP_TRANSITION_CLASS)).toBe(true);
+    expect(harness.card.classList.contains('pet-card--back-visible')).toBe(true);
+
+    await vi.advanceTimersByTimeAsync(PET_FLIP_TRANSITION_MS);
+
+    expect(harness.card.classList.contains(PET_FLIP_TRANSITION_CLASS)).toBe(false);
+    expect(harness.card.classList.contains('pet-card--back-visible')).toBe(true);
+  });
+
+  it('uses the same flip transition when returning from rest to idle and stays on the landed side', async () => {
+    const harness = createRuntimeHarness();
+    const random = vi.fn()
+      .mockReturnValueOnce(0)
+      .mockReturnValueOnce(0)
+      .mockReturnValueOnce(0)
+      .mockReturnValueOnce(0.5);
+    const runtime = createPetRuntime({
+      stage: harness.stage,
+      card: harness.card,
+      image: harness.image,
+      frontFace: harness.frontFace,
+      backFace: harness.backFace,
+      controlSurface: harness.controlSurface,
+      hitTester: harness.hitTester,
+      windowController: harness.windowController,
+      state: harness.state,
+      assetUrls: {
+        idleAssetUrl: '/idle.png',
+        workingAssetUrl: '/working.png',
+        restPhoneAssetUrl: '/rest-phone.webp',
+        restTiptoeAssetUrl: '/rest-tiptoe.webp',
+      },
+      random,
+    });
+
+    runtime.attach();
+    await vi.advanceTimersByTimeAsync(PET_IDLE_REST_DELAY_MS - PET_IDLE_REST_DELAY_JITTER_MS);
+    await vi.advanceTimersByTimeAsync(PET_REST_DURATION_MS - PET_REST_DURATION_JITTER_MS);
+
+    expect(harness.stage.className).toBe('pet-stage pet--idle');
+    expect(harness.card.classList.contains(PET_FLIP_TRANSITION_CLASS)).toBe(true);
+    expect(harness.card.classList.contains('pet-card--front-visible')).toBe(true);
+
+    await vi.advanceTimersByTimeAsync(PET_FLIP_TRANSITION_MS);
+
+    expect(harness.card.classList.contains(PET_FLIP_TRANSITION_CLASS)).toBe(false);
+    expect(harness.card.classList.contains('pet-card--front-visible')).toBe(true);
   });
 
   it('forces interaction on when a pointer gesture is active', async () => {
@@ -257,14 +453,15 @@ describe('pet-runtime', () => {
     });
 
     runtime.attach();
-    await vi.advanceTimersByTimeAsync(8_499);
+    await vi.advanceTimersByTimeAsync(PET_IDLE_REST_DELAY_MS - PET_IDLE_REST_DELAY_JITTER_MS - 1);
 
     expect(harness.stage.className).toBe('pet-stage pet--idle');
 
     await vi.advanceTimersByTimeAsync(1);
 
     expect(harness.stage.className).toBe('pet-stage pet--rest-phone');
-    expect(harness.image.getAttribute('src')).toBe('/rest-phone.webp');
+    expect(harness.frontFace.querySelector<HTMLImageElement>('.pet-image')?.getAttribute('src')).toBe('/idle.png');
+    expect(harness.backFace.querySelector<HTMLImageElement>('.pet-image')?.getAttribute('src')).toBe('/rest-phone.webp');
     expect(random).toHaveBeenCalledTimes(3);
   });
 
@@ -295,11 +492,11 @@ describe('pet-runtime', () => {
     });
 
     runtime.attach();
-    await vi.advanceTimersByTimeAsync(8_500);
+    await vi.advanceTimersByTimeAsync(PET_IDLE_REST_DELAY_MS - PET_IDLE_REST_DELAY_JITTER_MS);
 
     expect(harness.stage.className).toBe('pet-stage pet--rest-phone');
 
-    await vi.advanceTimersByTimeAsync(1_599);
+    await vi.advanceTimersByTimeAsync(PET_REST_DURATION_MS - PET_REST_DURATION_JITTER_MS - 1);
     expect(harness.stage.className).toBe('pet-stage pet--rest-phone');
 
     await vi.advanceTimersByTimeAsync(1);
@@ -307,6 +504,38 @@ describe('pet-runtime', () => {
     expect(harness.stage.className).toBe('pet-stage pet--idle');
     expect(harness.image.getAttribute('src')).toBe('/idle.png');
     expect(random).toHaveBeenCalledTimes(4);
+  });
+
+  it('does not enter rest if a pointer gesture starts after scheduling but before the idle timer fires', async () => {
+    const harness = createRuntimeHarness();
+    const random = vi.fn(() => 0);
+    const runtime = createPetRuntime({
+      stage: harness.stage,
+      card: harness.card,
+      image: harness.image,
+      frontFace: harness.frontFace,
+      backFace: harness.backFace,
+      controlSurface: harness.controlSurface,
+      hitTester: harness.hitTester,
+      windowController: harness.windowController,
+      state: harness.state,
+      assetUrls: {
+        idleAssetUrl: '/idle.png',
+        workingAssetUrl: '/working.png',
+        restPhoneAssetUrl: '/rest-phone.webp',
+        restTiptoeAssetUrl: '/rest-tiptoe.webp',
+      },
+      random,
+    });
+
+    runtime.attach();
+    harness.controlSurface.hasActivePointerGesture.mockReturnValue(true);
+
+    await vi.advanceTimersByTimeAsync(PET_IDLE_REST_DELAY_MS - PET_IDLE_REST_DELAY_JITTER_MS);
+
+    expect(harness.stage.className).toBe('pet-stage pet--idle');
+    expect(harness.image.getAttribute('src')).toBe('/idle.png');
+    expect(random).toHaveBeenCalledTimes(1);
   });
 
   it('does not schedule idle rest while working', async () => {
@@ -368,7 +597,7 @@ describe('pet-runtime', () => {
     });
 
     runtime.attach();
-    await vi.advanceTimersByTimeAsync(8_500);
+    await vi.advanceTimersByTimeAsync(PET_IDLE_REST_DELAY_MS - PET_IDLE_REST_DELAY_JITTER_MS);
 
     expect(harness.stage.className).toBe('pet-stage pet--rest-phone');
 
@@ -377,7 +606,7 @@ describe('pet-runtime', () => {
     expect(harness.stage.className).toBe('pet-stage pet--idle');
     expect(harness.image.getAttribute('src')).toBe('/idle.png');
 
-    await vi.advanceTimersByTimeAsync(11_499);
+    await vi.advanceTimersByTimeAsync(PET_IDLE_REST_DELAY_MS + PET_IDLE_REST_DELAY_JITTER_MS - 1);
     expect(harness.stage.className).toBe('pet-stage pet--idle');
 
     await vi.advanceTimersByTimeAsync(1);

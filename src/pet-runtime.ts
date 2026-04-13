@@ -1,14 +1,20 @@
 import type { PetHitTester } from './pet-hit-test';
-import type { PetRuntimeCommand } from './pet-runtime-contract';
+import {
+  PET_FLIP_TO_IDLE_CLASS,
+  PET_FLIP_TO_WORKING_CLASS,
+  PET_FLIP_TRANSITION_CLASS,
+  PET_FLIP_TRANSITION_MS,
+  PET_IDLE_REST_DELAY_JITTER_MS,
+  PET_IDLE_REST_DELAY_MS,
+  PET_REST_DURATION_JITTER_MS,
+  PET_REST_DURATION_MS,
+  type PetRuntimeCommand,
+} from './pet-runtime-contract';
 import { getPetModeClass, isRestMode, type PetMode, type PetState, togglePetMode } from './pet-state';
 import type { PetWindowController } from './pet-window';
 
-const IDLE_REST_DELAY_MS = 10_000;
-const IDLE_REST_JITTER_MS = 1_500;
-const REST_DURATION_MS = 2_000;
-const REST_DURATION_JITTER_MS = 400;
-
 const PET_MODE_CLASSES = ['pet--idle', 'pet--working', 'pet--rest-phone', 'pet--rest-tiptoe'] as const;
+const PET_FLIP_CLASSES = [PET_FLIP_TRANSITION_CLASS, PET_FLIP_TO_WORKING_CLASS, PET_FLIP_TO_IDLE_CLASS] as const;
 
 interface PetRuntimeControlSurface {
   hasActivePointerGesture(): boolean;
@@ -58,11 +64,18 @@ export function createPetRuntime({
   assetUrls,
   random = Math.random,
 }: CreatePetRuntimeOptions): PetRuntime {
+  type PetFaceSide = 'front' | 'back';
+
   let state = initialState;
   let isInteractive: boolean | null = null;
   let cursorPollInFlight = false;
   let idleRestTimeoutId: number | null = null;
   let restReturnTimeoutId: number | null = null;
+  let flipTransitionTimeoutId: number | null = null;
+  let visibleFaceSide: PetFaceSide = 'front';
+
+  const frontImage = frontFace?.querySelector<HTMLImageElement>('.pet-image') ?? image ?? null;
+  const backImage = backFace?.querySelector<HTMLImageElement>('.pet-image') ?? null;
 
   function clearIdleRestTimeout(): void {
     if (idleRestTimeoutId === null) {
@@ -87,6 +100,15 @@ export function createPetRuntime({
     clearRestReturnTimeout();
   }
 
+  function clearFlipTransitionTimeout(): void {
+    if (flipTransitionTimeoutId === null) {
+      return;
+    }
+
+    window.clearTimeout(flipTransitionTimeoutId);
+    flipTransitionTimeoutId = null;
+  }
+
   function clampRandomUnit(value: number): number {
     if (!Number.isFinite(value)) {
       return 0.5;
@@ -109,23 +131,30 @@ export function createPetRuntime({
     stage.classList.add(getPetModeClass(state));
   }
 
-  function syncFaceVisibility(): void {
-    if (!frontFace || !backFace) {
-      return;
-    }
-
-    const isWorking = state.mode === 'working';
-
-    frontFace.classList.toggle('pet-card__face--hidden', isWorking);
-    backFace.classList.toggle('pet-card__face--hidden', !isWorking);
+  function syncVisibleFaceClass(): void {
+    card.classList.toggle('pet-card--front-visible', visibleFaceSide === 'front');
+    card.classList.toggle('pet-card--back-visible', visibleFaceSide === 'back');
   }
 
-  function resolvePetAssetUrl(): string | null {
+  function getFaceImage(side: PetFaceSide): HTMLImageElement | null {
+    return side === 'front' ? frontImage : backImage;
+  }
+
+  function getHiddenFaceSide(): PetFaceSide {
+    return visibleFaceSide === 'front' ? 'back' : 'front';
+  }
+
+  function syncCardModeClass(): void {
+    card.classList.remove('pet-card--idle', 'pet-card--working');
+    card.classList.add(state.mode === 'working' ? 'pet-card--working' : 'pet-card--idle');
+  }
+
+  function resolvePetAssetUrl(mode: PetMode = state.mode): string | null {
     if (!assetUrls) {
       return null;
     }
 
-    switch (state.mode) {
+    switch (mode) {
       case 'working':
         return assetUrls.workingAssetUrl;
       case 'rest-phone':
@@ -139,41 +168,120 @@ export function createPetRuntime({
 
   function syncRenderedMode(): void {
     syncStageModeClass();
+    syncCardModeClass();
+    syncVisibleFaceClass();
 
     const nextAssetUrl = resolvePetAssetUrl();
 
-    if (image && nextAssetUrl) {
-      image.src = nextAssetUrl;
+    if (!nextAssetUrl) {
+      return;
     }
 
-    syncFaceVisibility();
+    const visibleImage = getFaceImage(visibleFaceSide);
+    const hiddenImage = getFaceImage(getHiddenFaceSide());
+
+    if (visibleImage) {
+      visibleImage.src = nextAssetUrl;
+    }
+
+    if (hiddenImage && flipTransitionTimeoutId === null) {
+      hiddenImage.src = nextAssetUrl;
+    }
+  }
+
+  function clearFlipClasses(): void {
+    card.classList.remove(...PET_FLIP_CLASSES);
+  }
+
+  function completeFlipTransition(): void {
+    const nextAssetUrl = resolvePetAssetUrl();
+
+    if (nextAssetUrl) {
+      const visibleImage = getFaceImage(visibleFaceSide);
+      const hiddenImage = getFaceImage(getHiddenFaceSide());
+
+      if (visibleImage) {
+        visibleImage.src = nextAssetUrl;
+      }
+
+      if (hiddenImage) {
+        hiddenImage.src = nextAssetUrl;
+      }
+    }
+
+    clearFlipClasses();
+  }
+
+  function startFlipTransition(nextMode: PetMode): void {
+    const nextAssetUrl = resolvePetAssetUrl(nextMode);
+    const nextVisibleFaceSide = getHiddenFaceSide();
+    const nextFlipClass = nextVisibleFaceSide === 'back' ? PET_FLIP_TO_WORKING_CLASS : PET_FLIP_TO_IDLE_CLASS;
+
+    const nextVisibleImage = getFaceImage(nextVisibleFaceSide);
+
+    if (nextVisibleImage && nextAssetUrl) {
+      nextVisibleImage.src = nextAssetUrl;
+    }
+
+    clearFlipTransitionTimeout();
+    clearFlipClasses();
+    visibleFaceSide = nextVisibleFaceSide;
+    syncVisibleFaceClass();
+    card.classList.add(PET_FLIP_TRANSITION_CLASS, nextFlipClass);
+    flipTransitionTimeoutId = window.setTimeout(() => {
+      flipTransitionTimeoutId = null;
+      completeFlipTransition();
+    }, PET_FLIP_TRANSITION_MS);
   }
 
   function setMode(nextMode: PetMode): void {
+    if (state.mode === nextMode) {
+      return;
+    }
+
+    const shouldAnimateFlip = Boolean(frontImage && backImage);
+
     state = { mode: nextMode };
+
+    if (shouldAnimateFlip) {
+      syncStageModeClass();
+      syncCardModeClass();
+      startFlipTransition(nextMode);
+      return;
+    }
+
     syncRenderedMode();
+  }
+
+  function isRestCycleEligible(): boolean {
+    if (state.mode !== 'idle') {
+      return false;
+    }
+
+    return !(controlSurface.hasActivePointerGesture() || controlSurface.isContextMenuOpen() || controlSurface.isResizeEditing());
   }
 
   function scheduleRestCycleIfEligible(): void {
     clearRestCycleTimeouts();
 
-    if (state.mode !== 'idle') {
-      return;
-    }
-
-    if (controlSurface.hasActivePointerGesture() || controlSurface.isContextMenuOpen() || controlSurface.isResizeEditing()) {
+    if (!isRestCycleEligible()) {
       return;
     }
 
     idleRestTimeoutId = window.setTimeout(() => {
       idleRestTimeoutId = null;
+
+      if (!isRestCycleEligible()) {
+        return;
+      }
+
       setMode(chooseRandomRestMode());
       restReturnTimeoutId = window.setTimeout(() => {
         restReturnTimeoutId = null;
         setMode('idle');
         scheduleRestCycleIfEligible();
-      }, getJitteredDelay(REST_DURATION_MS, REST_DURATION_JITTER_MS));
-    }, getJitteredDelay(IDLE_REST_DELAY_MS, IDLE_REST_JITTER_MS));
+      }, getJitteredDelay(PET_REST_DURATION_MS, PET_REST_DURATION_JITTER_MS));
+    }, getJitteredDelay(PET_IDLE_REST_DELAY_MS, PET_IDLE_REST_DELAY_JITTER_MS));
   }
 
   function interruptRestCycle({ refresh }: { refresh: boolean }): void {
