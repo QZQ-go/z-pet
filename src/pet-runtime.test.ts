@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { PetHitTester } from './pet-hit-test';
 import { createPetRuntime } from './pet-runtime';
 import type { PetRuntimeCommand } from './pet-runtime-contract';
 import { createPetState } from './pet-state';
-import type { PetHitTester } from './pet-hit-test';
 import type { PetWindowController, PhysicalPoint } from './pet-window';
 
 function createWindowControllerSpy(): Pick<PetWindowController, 'setInteractive' | 'getCursorPosition' | 'getWindowOuterPosition' | 'getScaleFactor'> & {
@@ -44,6 +44,8 @@ function createHitTesterSpy(): PetHitTester & {
     responses: {
       idle: false,
       working: true,
+      'rest-phone': true,
+      'rest-tiptoe': true,
     },
     async isInteractiveAt({ mode }): Promise<boolean> {
       this.calls.push(mode);
@@ -56,6 +58,7 @@ function createRuntimeHarness() {
   document.body.innerHTML = `
     <div class="pet-stage pet--idle">
       <button class="pet-card" type="button"></button>
+      <img class="pet-image" alt="pet" src="/idle.png" />
       <span class="pet-card__face pet-card__face--front"></span>
       <span class="pet-card__face pet-card__face--back pet-card__face--hidden"></span>
     </div>
@@ -63,10 +66,11 @@ function createRuntimeHarness() {
 
   const stage = document.body.querySelector<HTMLElement>('.pet-stage');
   const card = document.body.querySelector<HTMLElement>('.pet-card');
+  const image = document.body.querySelector<HTMLImageElement>('.pet-image');
   const frontFace = document.body.querySelector<HTMLElement>('.pet-card__face--front');
   const backFace = document.body.querySelector<HTMLElement>('.pet-card__face--back');
 
-  if (!stage || !card || !frontFace || !backFace) {
+  if (!stage || !card || !image || !frontFace || !backFace) {
     throw new Error('Failed to create runtime harness');
   }
 
@@ -93,6 +97,7 @@ function createRuntimeHarness() {
   return {
     stage,
     card,
+    image,
     frontFace,
     backFace,
     controlSurface,
@@ -112,6 +117,7 @@ describe('pet-runtime', () => {
     const runtime = createPetRuntime({
       stage: harness.stage,
       card: harness.card,
+      image: harness.image,
       frontFace: harness.frontFace,
       backFace: harness.backFace,
       controlSurface: harness.controlSurface,
@@ -135,6 +141,7 @@ describe('pet-runtime', () => {
     const runtime = createPetRuntime({
       stage: harness.stage,
       card: harness.card,
+      image: harness.image,
       frontFace: harness.frontFace,
       backFace: harness.backFace,
       controlSurface: harness.controlSurface,
@@ -157,6 +164,7 @@ describe('pet-runtime', () => {
     const runtime = createPetRuntime({
       stage: harness.stage,
       card: harness.card,
+      image: harness.image,
       frontFace: harness.frontFace,
       backFace: harness.backFace,
       controlSurface: harness.controlSurface,
@@ -182,6 +190,7 @@ describe('pet-runtime', () => {
     const runtime = createPetRuntime({
       stage: harness.stage,
       card: harness.card,
+      image: harness.image,
       frontFace: harness.frontFace,
       backFace: harness.backFace,
       controlSurface: harness.controlSurface,
@@ -203,6 +212,7 @@ describe('pet-runtime', () => {
     const runtime = createPetRuntime({
       stage: harness.stage,
       card: harness.card,
+      image: harness.image,
       frontFace: harness.frontFace,
       backFace: harness.backFace,
       controlSurface: harness.controlSurface,
@@ -222,5 +232,156 @@ describe('pet-runtime', () => {
     }
 
     expect(harness.windowController.setInteractiveCalls).toEqual([false, true]);
+  });
+
+  it('enters a random rest pose after the idle timeout elapses', async () => {
+    const harness = createRuntimeHarness();
+    const random = vi.fn(() => 0);
+    const runtime = createPetRuntime({
+      stage: harness.stage,
+      card: harness.card,
+      image: harness.image,
+      frontFace: harness.frontFace,
+      backFace: harness.backFace,
+      controlSurface: harness.controlSurface,
+      hitTester: harness.hitTester,
+      windowController: harness.windowController,
+      state: harness.state,
+      assetUrls: {
+        idleAssetUrl: '/idle.png',
+        workingAssetUrl: '/working.png',
+        restPhoneAssetUrl: '/rest-phone.webp',
+        restTiptoeAssetUrl: '/rest-tiptoe.webp',
+      },
+      random,
+    });
+
+    runtime.attach();
+    await vi.advanceTimersByTimeAsync(8_499);
+
+    expect(harness.stage.className).toBe('pet-stage pet--idle');
+
+    await vi.advanceTimersByTimeAsync(1);
+
+    expect(harness.stage.className).toBe('pet-stage pet--rest-phone');
+    expect(harness.image.getAttribute('src')).toBe('/rest-phone.webp');
+    expect(random).toHaveBeenCalledTimes(3);
+  });
+
+  it('returns to idle after the rest timeout elapses', async () => {
+    const harness = createRuntimeHarness();
+    const random = vi.fn()
+      .mockReturnValueOnce(0)
+      .mockReturnValueOnce(0)
+      .mockReturnValueOnce(0)
+      .mockReturnValueOnce(0.5);
+    const runtime = createPetRuntime({
+      stage: harness.stage,
+      card: harness.card,
+      image: harness.image,
+      frontFace: harness.frontFace,
+      backFace: harness.backFace,
+      controlSurface: harness.controlSurface,
+      hitTester: harness.hitTester,
+      windowController: harness.windowController,
+      state: harness.state,
+      assetUrls: {
+        idleAssetUrl: '/idle.png',
+        workingAssetUrl: '/working.png',
+        restPhoneAssetUrl: '/rest-phone.webp',
+        restTiptoeAssetUrl: '/rest-tiptoe.webp',
+      },
+      random,
+    });
+
+    runtime.attach();
+    await vi.advanceTimersByTimeAsync(8_500);
+
+    expect(harness.stage.className).toBe('pet-stage pet--rest-phone');
+
+    await vi.advanceTimersByTimeAsync(1_599);
+    expect(harness.stage.className).toBe('pet-stage pet--rest-phone');
+
+    await vi.advanceTimersByTimeAsync(1);
+
+    expect(harness.stage.className).toBe('pet-stage pet--idle');
+    expect(harness.image.getAttribute('src')).toBe('/idle.png');
+    expect(random).toHaveBeenCalledTimes(4);
+  });
+
+  it('does not schedule idle rest while working', async () => {
+    const harness = createRuntimeHarness();
+    const random = vi.fn(() => 0.75);
+    const runtime = createPetRuntime({
+      stage: harness.stage,
+      card: harness.card,
+      image: harness.image,
+      frontFace: harness.frontFace,
+      backFace: harness.backFace,
+      controlSurface: harness.controlSurface,
+      hitTester: harness.hitTester,
+      windowController: harness.windowController,
+      state: { mode: 'working' },
+      assetUrls: {
+        idleAssetUrl: '/idle.png',
+        workingAssetUrl: '/working.png',
+        restPhoneAssetUrl: '/rest-phone.webp',
+        restTiptoeAssetUrl: '/rest-tiptoe.webp',
+      },
+      random,
+    });
+
+    runtime.attach();
+    await vi.advanceTimersByTimeAsync(30_000);
+
+    expect(harness.stage.className).toBe('pet-stage pet--working');
+    expect(harness.image.getAttribute('src')).toBe('/working.png');
+    expect(random).not.toHaveBeenCalled();
+  });
+
+  it('interrupts rest immediately and refreshes idle scheduling', async () => {
+    const harness = createRuntimeHarness();
+    const random = vi.fn()
+      .mockReturnValueOnce(0)
+      .mockReturnValueOnce(0)
+      .mockReturnValueOnce(1)
+      .mockReturnValueOnce(1)
+      .mockReturnValueOnce(1)
+      .mockReturnValueOnce(0);
+    const runtime = createPetRuntime({
+      stage: harness.stage,
+      card: harness.card,
+      image: harness.image,
+      frontFace: harness.frontFace,
+      backFace: harness.backFace,
+      controlSurface: harness.controlSurface,
+      hitTester: harness.hitTester,
+      windowController: harness.windowController,
+      state: harness.state,
+      assetUrls: {
+        idleAssetUrl: '/idle.png',
+        workingAssetUrl: '/working.png',
+        restPhoneAssetUrl: '/rest-phone.webp',
+        restTiptoeAssetUrl: '/rest-tiptoe.webp',
+      },
+      random,
+    });
+
+    runtime.attach();
+    await vi.advanceTimersByTimeAsync(8_500);
+
+    expect(harness.stage.className).toBe('pet-stage pet--rest-phone');
+
+    await runtime.dispatch({ type: 'refresh-rest-cycle' });
+
+    expect(harness.stage.className).toBe('pet-stage pet--idle');
+    expect(harness.image.getAttribute('src')).toBe('/idle.png');
+
+    await vi.advanceTimersByTimeAsync(11_499);
+    expect(harness.stage.className).toBe('pet-stage pet--idle');
+
+    await vi.advanceTimersByTimeAsync(1);
+    expect(harness.stage.className).toBe('pet-stage pet--rest-tiptoe');
+    expect(random).toHaveBeenCalledTimes(6);
   });
 });
