@@ -1,0 +1,370 @@
+import { clampPetScale, savePetPreferences } from './pet-preferences';
+import type { PetRuntimeCommand } from './pet-runtime-contract';
+import type { PetWindowController } from './pet-window';
+
+const DRAG_THRESHOLD_PX = 8;
+const CONTEXT_MENU_CLOSE_DELAY_MS = 2000;
+const CONTEXT_MENU_GRACE_PX = 8;
+
+type ResizeCorner = 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right';
+
+const resizeCornerSigns: Record<ResizeCorner, { x: number; y: number }> = {
+  'top-left': { x: 1, y: 1 },
+  'top-right': { x: -1, y: 1 },
+  'bottom-left': { x: 1, y: -1 },
+  'bottom-right': { x: -1, y: -1 },
+};
+
+interface PetControlSurfaceElements {
+  card: HTMLElement;
+  contextMenu: HTMLElement;
+  resizeAction: HTMLElement;
+  closeWindowAction: HTMLElement;
+  resizeOverlay: HTMLElement;
+  saveResizeAction: HTMLElement;
+  cancelResizeAction: HTMLElement;
+  resizeHandles: HTMLElement[];
+}
+
+interface CreatePetControlSurfaceOptions extends PetControlSurfaceElements {
+  initialPetScale: number;
+  preferencesStorage: Pick<Storage, 'setItem'>;
+  windowController: Pick<PetWindowController, 'focusWindow' | 'startDragging' | 'closeWindow'>;
+  applyPetScale: (scale: number) => void;
+  dispatchRuntimeCommand: (command: PetRuntimeCommand) => void | Promise<void>;
+}
+
+export interface PetControlSurface {
+  attach(): void;
+  consumeSuppressedClick(): boolean;
+  hasActivePointerGesture(): boolean;
+  isContextMenuOpen(): boolean;
+  isResizeEditing(): boolean;
+  syncPointerProtection(pointer: { x: number; y: number; cursorInsidePet: boolean }): void;
+}
+
+function resolveResizeInwardDelta(xDelta: number, yDelta: number): number {
+  if (xDelta === 0) {
+    return yDelta;
+  }
+
+  if (yDelta === 0) {
+    return xDelta;
+  }
+
+  if (Math.sign(xDelta) === Math.sign(yDelta)) {
+    return (xDelta + yDelta) / 2;
+  }
+
+  return Math.abs(xDelta) >= Math.abs(yDelta) ? xDelta : yDelta;
+}
+
+export function createPetControlSurface({
+  card,
+  contextMenu,
+  resizeAction,
+  closeWindowAction,
+  resizeOverlay,
+  saveResizeAction,
+  cancelResizeAction,
+  resizeHandles,
+  initialPetScale,
+  preferencesStorage,
+  windowController,
+  applyPetScale,
+  dispatchRuntimeCommand,
+}: CreatePetControlSurfaceOptions): PetControlSurface {
+  let dragStartPosition: { x: number; y: number } | null = null;
+  let suppressNextClick = false;
+  let dragTriggered = false;
+  let savedPetScale = clampPetScale(initialPetScale);
+  let draftPetScale = savedPetScale;
+  let isContextMenuOpen = false;
+  let isContextMenuHovered = false;
+  let isResizeEditing = false;
+  let contextMenuPosition = { x: 0, y: 0 };
+  let contextMenuCloseTimeoutId: number | null = null;
+  let resizeDragStart: { x: number; y: number; scale: number; xSign: number; ySign: number } | null = null;
+
+  function syncUi(): void {
+    contextMenu.hidden = !isContextMenuOpen;
+    contextMenu.style.left = `${contextMenuPosition.x}px`;
+    contextMenu.style.top = `${contextMenuPosition.y}px`;
+    resizeOverlay.hidden = !isResizeEditing;
+    resizeHandles.forEach((handle) => {
+      handle.hidden = !isResizeEditing;
+    });
+    saveResizeAction.hidden = !isResizeEditing;
+    cancelResizeAction.hidden = !isResizeEditing;
+    applyPetScale(isResizeEditing ? draftPetScale : savedPetScale);
+  }
+
+  function cancelScheduledContextMenuClose(): void {
+    if (contextMenuCloseTimeoutId === null) {
+      return;
+    }
+
+    window.clearTimeout(contextMenuCloseTimeoutId);
+    contextMenuCloseTimeoutId = null;
+  }
+
+  function closeContextMenu(): void {
+    cancelScheduledContextMenuClose();
+
+    if (!isContextMenuOpen && !isContextMenuHovered) {
+      return;
+    }
+
+    isContextMenuOpen = false;
+    isContextMenuHovered = false;
+    syncUi();
+    void dispatchRuntimeCommand({ type: 'refresh-interactivity' });
+  }
+
+  function scheduleContextMenuClose(): void {
+    if (contextMenuCloseTimeoutId !== null || !isContextMenuOpen) {
+      return;
+    }
+
+    contextMenuCloseTimeoutId = window.setTimeout(() => {
+      contextMenuCloseTimeoutId = null;
+      closeContextMenu();
+    }, CONTEXT_MENU_CLOSE_DELAY_MS);
+  }
+
+  function isPointInsideContextMenuGraceRect(x: number, y: number): boolean {
+    const menuRect = contextMenu.getBoundingClientRect();
+
+    return x >= menuRect.left - CONTEXT_MENU_GRACE_PX
+      && x <= menuRect.right + CONTEXT_MENU_GRACE_PX
+      && y >= menuRect.top - CONTEXT_MENU_GRACE_PX
+      && y <= menuRect.bottom + CONTEXT_MENU_GRACE_PX;
+  }
+
+  function clampContextMenuPosition(): void {
+    const menuRect = contextMenu.getBoundingClientRect();
+
+    contextMenuPosition = {
+      x: Math.max(0, Math.min(contextMenuPosition.x, window.innerWidth - menuRect.width)),
+      y: Math.max(0, Math.min(contextMenuPosition.y, window.innerHeight - menuRect.height)),
+    };
+  }
+
+  function openContextMenuAt(position: { x: number; y: number }): void {
+    cancelScheduledContextMenuClose();
+    void windowController.focusWindow();
+    contextMenuPosition = position;
+    isContextMenuOpen = true;
+    isContextMenuHovered = true;
+    syncUi();
+    clampContextMenuPosition();
+    syncUi();
+    void dispatchRuntimeCommand({ type: 'set-interactive', interactive: true });
+  }
+
+  function resetDragTracking(): void {
+    dragStartPosition = null;
+    dragTriggered = false;
+    resizeDragStart = null;
+    window.removeEventListener('mousemove', handleWindowMouseMove);
+    window.removeEventListener('mouseup', handleWindowMouseUp);
+  }
+
+  function handleWindowMouseUp(): void {
+    resetDragTracking();
+  }
+
+  function handleWindowMouseMove(event: MouseEvent): void {
+    if (resizeDragStart) {
+      const deltaX = event.clientX - resizeDragStart.x;
+      const deltaY = event.clientY - resizeDragStart.y;
+      const inwardDelta = resolveResizeInwardDelta(deltaX * resizeDragStart.xSign, deltaY * resizeDragStart.ySign);
+      draftPetScale = clampPetScale(resizeDragStart.scale - (inwardDelta / 200));
+      syncUi();
+      return;
+    }
+
+    if (!dragStartPosition || dragTriggered) {
+      return;
+    }
+
+    const deltaX = event.clientX - dragStartPosition.x;
+    const deltaY = event.clientY - dragStartPosition.y;
+
+    if ((deltaX * deltaX) + (deltaY * deltaY) < DRAG_THRESHOLD_PX * DRAG_THRESHOLD_PX) {
+      return;
+    }
+
+    dragTriggered = true;
+    suppressNextClick = true;
+    void windowController.startDragging();
+  }
+
+  function handleCardMouseDown(event: MouseEvent): void {
+    if (isResizeEditing || event.button !== 0) {
+      return;
+    }
+
+    dragStartPosition = {
+      x: event.clientX,
+      y: event.clientY,
+    };
+    dragTriggered = false;
+    window.addEventListener('mousemove', handleWindowMouseMove);
+    window.addEventListener('mouseup', handleWindowMouseUp);
+  }
+
+  function handleCardContextMenu(event: MouseEvent): void {
+    event.preventDefault();
+
+    if (isResizeEditing) {
+      return;
+    }
+
+    openContextMenuAt({ x: event.clientX, y: event.clientY });
+  }
+
+  function enterResizeEditing(): void {
+    closeContextMenu();
+    isResizeEditing = true;
+    draftPetScale = savedPetScale;
+    syncUi();
+  }
+
+  function saveResizeEditing(): void {
+    savedPetScale = draftPetScale;
+    savePetPreferences(preferencesStorage, { petScale: savedPetScale });
+    isResizeEditing = false;
+    syncUi();
+  }
+
+  function cancelResizeEditing(): void {
+    draftPetScale = savedPetScale;
+    isResizeEditing = false;
+    syncUi();
+  }
+
+  function handleCloseWindow(): void {
+    closeContextMenu();
+    void windowController.closeWindow();
+  }
+
+  function handleContextMenuMouseEnter(): void {
+    isContextMenuHovered = true;
+    cancelScheduledContextMenuClose();
+    void dispatchRuntimeCommand({ type: 'set-interactive', interactive: true });
+  }
+
+  function handleContextMenuMouseLeave(): void {
+    isContextMenuHovered = false;
+    scheduleContextMenuClose();
+  }
+
+  function handleDocumentMouseDown(event: MouseEvent): void {
+    const target = event.target;
+
+    if (isContextMenuOpen && target instanceof Node && !contextMenu.contains(target)) {
+      closeContextMenu();
+    }
+  }
+
+  function handleDocumentMouseMove(event: MouseEvent): void {
+    if (!isContextMenuOpen || isResizeEditing) {
+      return;
+    }
+
+    const pointerInsideMenu = isPointInsideContextMenuGraceRect(event.clientX, event.clientY);
+
+    if (pointerInsideMenu) {
+      if (!isContextMenuHovered) {
+        isContextMenuHovered = true;
+      }
+
+      cancelScheduledContextMenuClose();
+      return;
+    }
+
+    isContextMenuHovered = false;
+    scheduleContextMenuClose();
+  }
+
+  function handleResizeHandleMouseDown(event: MouseEvent, handle: HTMLElement): void {
+    if (event.button !== 0) {
+      return;
+    }
+
+    const corner = handle.dataset.resizeCorner as ResizeCorner | undefined;
+
+    if (!corner) {
+      return;
+    }
+
+    event.preventDefault();
+    event.stopPropagation();
+    resizeDragStart = {
+      x: event.clientX,
+      y: event.clientY,
+      scale: draftPetScale,
+      xSign: resizeCornerSigns[corner].x,
+      ySign: resizeCornerSigns[corner].y,
+    };
+    window.addEventListener('mousemove', handleWindowMouseMove);
+    window.addEventListener('mouseup', handleWindowMouseUp);
+  }
+
+  syncUi();
+
+  return {
+    attach(): void {
+      card.addEventListener('mousedown', handleCardMouseDown);
+      card.addEventListener('contextmenu', handleCardContextMenu);
+      contextMenu.addEventListener('mouseenter', handleContextMenuMouseEnter);
+      contextMenu.addEventListener('mouseleave', handleContextMenuMouseLeave);
+      resizeAction.addEventListener('click', enterResizeEditing);
+      closeWindowAction.addEventListener('click', handleCloseWindow);
+      saveResizeAction.addEventListener('click', saveResizeEditing);
+      cancelResizeAction.addEventListener('click', cancelResizeEditing);
+      resizeHandles.forEach((handle) => {
+        handle.addEventListener('mousedown', (event) => {
+          handleResizeHandleMouseDown(event, handle);
+        });
+      });
+      document.addEventListener('mousedown', handleDocumentMouseDown);
+      document.addEventListener('mousemove', handleDocumentMouseMove);
+    },
+    consumeSuppressedClick(): boolean {
+      if (!suppressNextClick) {
+        return false;
+      }
+
+      suppressNextClick = false;
+      return true;
+    },
+    hasActivePointerGesture(): boolean {
+      return dragStartPosition !== null || dragTriggered || resizeDragStart !== null || isResizeEditing;
+    },
+    isContextMenuOpen(): boolean {
+      return isContextMenuOpen;
+    },
+    isResizeEditing(): boolean {
+      return isResizeEditing;
+    },
+    syncPointerProtection({ x, y, cursorInsidePet }): void {
+      if (!isContextMenuOpen) {
+        return;
+      }
+
+      const cursorInsideMenu = isPointInsideContextMenuGraceRect(x, y);
+      const cursorInsideProtectedRegion = cursorInsidePet || cursorInsideMenu;
+
+      isContextMenuHovered = cursorInsideMenu;
+
+      if (cursorInsideProtectedRegion) {
+        cancelScheduledContextMenuClose();
+        return;
+      }
+
+      scheduleContextMenuClose();
+    },
+  };
+}
