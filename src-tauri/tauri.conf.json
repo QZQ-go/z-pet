@@ -17,11 +17,11 @@
         "title": "z-pet",
         "width": 360,
         "height": 480,
-        "decorations": true,
-        "transparent": false,
-        "alwaysOnTop": false,
+        "decorations": false,
+        "transparent": true,
+        "alwaysOnTop": true,
         "resizable": false,
-        "shadow": true
+        "shadow": false
       }
     ],
     "security": {
