@@ -12,6 +12,7 @@ export interface PetWindowController {
   getCursorPosition(): Promise<PhysicalPoint | null>;
   getWindowOuterPosition(): Promise<PhysicalPoint | null>;
   getScaleFactor(): Promise<number>;
+  onFocusChanged(handler: (focused: boolean) => void | Promise<void>): Promise<() => void>;
 }
 
 export function createPetWindowController(): PetWindowController {
@@ -83,6 +84,31 @@ export function createPetWindowController(): PetWindowController {
       } catch (error) {
         logWindowControllerError('get scale factor', error);
         return window.devicePixelRatio || 1;
+      }
+    },
+    async onFocusChanged(handler: (focused: boolean) => void | Promise<void>): Promise<() => void> {
+      if (!currentWindow) {
+        const handleWindowBlur = () => {
+          void handler(false);
+        };
+        const handleWindowFocus = () => {
+          void handler(true);
+        };
+
+        window.addEventListener('blur', handleWindowBlur);
+        window.addEventListener('focus', handleWindowFocus);
+
+        return () => {
+          window.removeEventListener('blur', handleWindowBlur);
+          window.removeEventListener('focus', handleWindowFocus);
+        };
+      }
+
+      try {
+        return await currentWindow.onFocusChanged(({ payload: focused }) => handler(focused));
+      } catch (error) {
+        logWindowControllerError('listen for focus changes', error);
+        return () => {};
       }
     },
   };
