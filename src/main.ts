@@ -4,6 +4,7 @@ import petRestPhoneUrl from './assets/pet-rest-phone.webp';
 import petRestTiptoeUrl from './assets/pet-rest-tiptoe.webp';
 import petWorkingUrl from './assets/pet-working.webp';
 import { createDefaultPetAppearanceConfig } from './pet-appearance';
+import { mountPetConsoleApp } from './pet-console-app';
 import { mountPetApp } from './pet-app';
 
 const app = document.querySelector<HTMLDivElement>('#app');
@@ -19,6 +20,15 @@ void (async () => {
     'rest-phone': petRestPhoneUrl,
     'rest-tiptoe': petRestTiptoeUrl,
   });
+
+  const view = new URL(window.location.href).searchParams.get('view');
+
+  if (view === 'console') {
+    await mountPetConsoleApp(app, {
+      appearance,
+    });
+    return;
+  }
 
   await mountPetApp(app, {
     appearance,

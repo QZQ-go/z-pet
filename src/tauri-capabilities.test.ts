@@ -2,13 +2,20 @@ import { describe, expect, it } from 'vitest';
 import capabilityConfig from '../src-tauri/capabilities/default.json';
 
 interface TauriCapabilityConfig {
+  windows: string[];
   permissions: string[];
 }
 
 describe('tauri capability config', () => {
-  it('allows the desktop pet to toggle click-through, drag, and close its window', () => {
+  it('allows the desktop pet to toggle click-through, drag, close, and open the console window', () => {
     const config = capabilityConfig as TauriCapabilityConfig;
 
+    expect(config.windows).toContain('main');
+    expect(config.windows).toContain('pet-console');
+    expect(config.permissions).toContain('core:webview:allow-create-webview-window');
+    expect(config.permissions).toContain('core:window:allow-create');
+    expect(config.permissions).toContain('core:window:allow-show');
+    expect(config.permissions).toContain('core:window:allow-set-focus');
     expect(config.permissions).toContain('core:window:allow-set-ignore-cursor-events');
     expect(config.permissions).toContain('core:window:allow-set-position');
     expect(config.permissions).toContain('core:window:allow-set-size');

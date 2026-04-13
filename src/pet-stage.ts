@@ -1,4 +1,5 @@
 import type { PetStageVisualSnapshot } from './pet-appearance';
+import type { PetVisualSlot } from './pet-appearance';
 import { getPetModeClass, type PetMode } from './pet-state';
 
 interface RenderPetStageOptions {
@@ -10,9 +11,22 @@ interface RenderPetStageOptions {
     menuY: number;
     isEditing: boolean;
   };
+  settingsUi?: {
+    isOpen: boolean;
+    idleRestDelayMs: number;
+    restDurationMs: number;
+    appearancePreviewSources: Record<PetVisualSlot, string>;
+    customizedSlots: Partial<Record<PetVisualSlot, boolean>>;
+  };
 }
 
 const resizeCorners = ['top-left', 'top-right', 'bottom-left', 'bottom-right'] as const;
+const petVisualSlots: Array<{ slot: PetVisualSlot; label: string }> = [
+  { slot: 'idle', label: '待机' },
+  { slot: 'working', label: '工作' },
+  { slot: 'rest-phone', label: '摸鱼玩手机' },
+  { slot: 'rest-tiptoe', label: '摸鱼踮脚' },
+];
 
 function getPetCardClass(mode: PetMode): string {
   return mode === 'working'
@@ -20,25 +34,93 @@ function getPetCardClass(mode: PetMode): string {
     : 'pet-card pet-card--idle pet-card--front-visible';
 }
 
+function formatDurationLabel(durationMs: number): string {
+  const seconds = durationMs / 1000;
+  return Number.isInteger(seconds) ? `${seconds} 秒` : `${seconds.toFixed(1)} 秒`;
+}
+
 export function renderPetStage({
   visualSnapshot,
   petScale = 1,
   resizeUi,
+  settingsUi,
 }: RenderPetStageOptions): string {
   const isMenuOpen = resizeUi?.isMenuOpen ?? false;
   const isEditing = resizeUi?.isEditing ?? false;
   const menuX = resizeUi?.menuX ?? 0;
   const menuY = resizeUi?.menuY ?? 0;
+  const isSettingsOpen = settingsUi?.isOpen ?? false;
   const petCardClass = getPetCardClass(visualSnapshot.mode);
 
   return `
     <div class="pet-shell">
       <div class="pet-context-menu" role="menu" aria-label="Pet options"${isMenuOpen ? '' : ' hidden'} style="left: ${menuX}px; top: ${menuY}px;">
+        <button class="pet-context-menu__action" role="menuitem" type="button" data-action="open-settings">设置</button>
         <button class="pet-context-menu__action" role="menuitem" type="button" data-action="resize">调整大小</button>
         <div class="pet-context-menu__separator" role="separator" aria-hidden="true"></div>
         <button class="pet-context-menu__action" role="menuitem" type="button" data-action="close-window" data-destructive="true">关闭桌宠</button>
       </div>
       <div class="pet-stage ${getPetModeClass(visualSnapshot)}" data-tauri-drag-region style="--pet-scale: ${petScale}">
+        <section class="pet-settings-panel"${isSettingsOpen ? '' : ' hidden'}>
+          <div class="pet-settings-panel__header">
+            <div>
+              <p class="pet-settings-panel__eyebrow">PET STUDIO</p>
+              <h2 class="pet-settings-panel__title">桌宠设置</h2>
+            </div>
+            <button class="pet-settings-panel__done" type="button" data-action="close-settings">完成</button>
+          </div>
+          <section class="pet-settings-panel__section">
+            <div class="pet-settings-panel__section-copy">
+              <h3>摸鱼节奏</h3>
+              <p>调整桌宠多久进入休息，以及每次休息停留多久。</p>
+            </div>
+            <label class="pet-settings-field">
+              <span>空闲切换频率</span>
+              <span class="pet-settings-field__control">
+                <input data-setting="idle-rest-delay" type="range" min="5000" max="60000" step="1000" value="${settingsUi?.idleRestDelayMs ?? 20000}" />
+                <output data-setting-output="idle-rest-delay">${formatDurationLabel(settingsUi?.idleRestDelayMs ?? 20000)}</output>
+              </span>
+            </label>
+            <label class="pet-settings-field">
+              <span>摸鱼停留时长</span>
+              <span class="pet-settings-field__control">
+                <input data-setting="rest-duration" type="range" min="2000" max="20000" step="500" value="${settingsUi?.restDurationMs ?? 5000}" />
+                <output data-setting-output="rest-duration">${formatDurationLabel(settingsUi?.restDurationMs ?? 5000)}</output>
+              </span>
+            </label>
+          </section>
+          <section class="pet-settings-panel__section">
+            <div class="pet-settings-panel__section-copy">
+              <h3>角色素材</h3>
+              <p>支持按姿态替换桌宠图片，默认素材随时可以恢复。</p>
+            </div>
+            <div class="pet-settings-assets">
+              ${petVisualSlots.map(({ slot, label }) => `
+                <article class="pet-settings-asset-card">
+                  <img class="pet-settings-asset-card__preview" data-settings-preview="${slot}" src="${settingsUi?.appearancePreviewSources[slot] ?? ''}" alt="${label}" />
+                  <div class="pet-settings-asset-card__copy">
+                    <h4>${label}</h4>
+                    <p data-settings-status="${slot}">${settingsUi?.customizedSlots[slot] ? '已自定义素材' : '当前使用默认素材'}</p>
+                  </div>
+                  <label class="pet-settings-asset-card__upload">
+                    上传图片
+                    <input data-settings-input="${slot}" type="file" accept="image/*" />
+                  </label>
+                  <button
+                    class="pet-settings-asset-card__reset"
+                    type="button"
+                    data-action="reset-asset"
+                    data-slot="${slot}"${settingsUi?.customizedSlots[slot] ? '' : ' disabled'}
+                  >恢复默认</button>
+                </article>
+              `).join('')}
+            </div>
+          </section>
+          <div class="pet-settings-panel__footer">
+            <p>修改会立即生效，桌宠缩放和素材偏好都会在下次启动时保留。</p>
+            <button class="pet-settings-panel__ghost" type="button" data-action="reset-settings">恢复全部默认</button>
+          </div>
+        </section>
         <button class="${petCardClass}" type="button" aria-label="Toggle pet mode" data-tauri-drag-region="false">
           <div class="pet-card__flip-layer">
             <div class="pet-card__face pet-card__face--front pet-card__face--idle">
@@ -54,7 +136,9 @@ export function renderPetStage({
             <button class="pet-resize-action" type="button" data-action="save-resize"${isEditing ? '' : ' hidden'}>保存</button>
             <button class="pet-resize-action" type="button" data-action="cancel-resize"${isEditing ? '' : ' hidden'}>取消</button>
           </div>
-          ${resizeCorners.map((corner) => `<button class="pet-resize-handle" type="button" aria-label="调整桌宠大小" data-resize-corner="${corner}"${isEditing ? '' : ' hidden'}></button>`).join('')}
+          <div class="pet-visual-frame">
+            ${resizeCorners.map((corner) => `<button class="pet-resize-handle" type="button" aria-label="调整桌宠大小" data-resize-corner="${corner}"${isEditing ? '' : ' hidden'}></button>`).join('')}
+          </div>
         </div>
       </div>
     </div>

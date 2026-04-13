@@ -2,14 +2,25 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createDefaultPetAppearanceConfig } from './pet-appearance';
-import { mountPetApp } from './pet-app';
+import { DEFAULT_PET_REST_CONFIG } from './pet-runtime-contract';
+import { savePetPreferences } from './pet-preferences';
 import type { PetHitTester } from './pet-hit-test';
 import {
   PET_FLIP_TRANSITION_MS,
   PET_IDLE_REST_DELAY_JITTER_MS,
   PET_IDLE_REST_DELAY_MS,
 } from './pet-runtime-contract';
-import type { PetWindowController, PetWindowResizeAnchor, PhysicalPoint } from './pet-window';
+import type { LogicalPointValue, PetWindowController, PetWindowResizeAnchor, PhysicalPoint } from './pet-window';
+
+const { openPetConsoleWindowMock } = vi.hoisted(() => ({
+  openPetConsoleWindowMock: vi.fn(async () => undefined),
+}));
+
+vi.mock('./pet-console-window', () => ({
+  openPetConsoleWindow: openPetConsoleWindowMock,
+}));
+
+import { mountPetApp } from './pet-app';
 
 function createStorageStub(): Storage {
   const map = new Map<string, string>();
@@ -43,6 +54,7 @@ function createWindowControllerSpy(): PetWindowController & {
   closeWindowCalls: number;
   syncWindowSizeCalls: Array<{ width: number; height: number }>;
   syncWindowSizeAnchorCalls: PetWindowResizeAnchor[];
+  syncWindowSizePointCalls: Array<{ current: LogicalPointValue; next: LogicalPointValue }>;
   cursorPosition: PhysicalPoint | null;
   windowOuterPosition: PhysicalPoint | null;
   scaleFactor: number;
@@ -58,6 +70,7 @@ function createWindowControllerSpy(): PetWindowController & {
     closeWindowCalls: 0,
     syncWindowSizeCalls: [],
     syncWindowSizeAnchorCalls: [],
+    syncWindowSizePointCalls: [],
     cursorPosition: null,
     windowOuterPosition: { x: 0, y: 0 },
     scaleFactor: 1,
@@ -85,6 +98,13 @@ function createWindowControllerSpy(): PetWindowController & {
 
       this.syncWindowSizeCalls.push(size);
       this.syncWindowSizeAnchorCalls.push(anchor);
+    },
+    async syncWindowSizeKeepingPoint(size, anchor): Promise<void> {
+      this.syncWindowSizeCalls.push(size);
+      this.syncWindowSizePointCalls.push({
+        current: anchor.current,
+        next: anchor.next ?? anchor.current,
+      });
     },
     async getCursorPosition(): Promise<PhysicalPoint | null> {
       return this.cursorPosition;
@@ -162,8 +182,13 @@ function enterResizeMode(root: HTMLElement): void {
   root.querySelector<HTMLElement>('[data-action="resize"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
 }
 
-  function getResizeHandle(root: HTMLElement, corner: string): HTMLElement {
-    const handle = root.querySelector<HTMLElement>(`.pet-resize-handle[data-resize-corner="${corner}"]`);
+function openSettingsConsole(root: HTMLElement): void {
+  openContextMenu(root);
+  root.querySelector<HTMLElement>('[data-action="open-settings"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+}
+
+function getResizeHandle(root: HTMLElement, corner: string): HTMLElement {
+  const handle = root.querySelector<HTMLElement>(`.pet-resize-handle[data-resize-corner="${corner}"]`);
 
   if (!handle) {
     throw new Error(`Expected ${corner} resize handle to mount`);
@@ -214,6 +239,7 @@ function createDeferredPromise<T = void>(): {
 describe('pet-app', () => {
   beforeEach(() => {
     vi.useFakeTimers();
+    vi.clearAllMocks();
     Object.defineProperty(window.screen, 'availHeight', {
       configurable: true,
       value: 1600,
@@ -223,6 +249,7 @@ describe('pet-app', () => {
   afterEach(() => {
     vi.useRealTimers();
     vi.restoreAllMocks();
+    vi.unstubAllGlobals();
   });
 
   it('toggles the mounted stage class in place when the pet card is clicked', async () => {
@@ -467,6 +494,20 @@ describe('pet-app', () => {
     expect(cancelButton?.hidden).toBe(false);
   });
 
+  it('opens the management console from the custom menu', async () => {
+    const root = document.createElement('div');
+
+    await mountPetApp(root, {
+      appearance: createTestAppearance(),
+      storage: createStorageStub(),
+      windowController: createWindowControllerSpy(),
+    });
+
+    openSettingsConsole(root);
+
+    expect(openPetConsoleWindowMock).toHaveBeenCalledOnce();
+  });
+
   it('expands the transparent window for resize controls and larger draft scales', async () => {
     const root = document.createElement('div');
     const windowController = createWindowControllerSpy();
@@ -518,7 +559,7 @@ describe('pet-app', () => {
     });
   });
 
-  it('switches the live resize window anchor to the opposite corner of the dragged handle', async () => {
+  it('keeps the opposite visual corner fixed while the dragged handle resizes', async () => {
     const root = document.createElement('div');
     const windowController = createWindowControllerSpy();
 
@@ -549,7 +590,7 @@ describe('pet-app', () => {
     }));
 
     await vi.waitFor(() => {
-      expect(windowController.syncWindowSizeAnchorCalls).toContain('top-left');
+      expect(windowController.syncWindowSizePointCalls.some((call) => call.next.x < call.current.x && call.next.y < call.current.y)).toBe(true);
     });
   });
 
@@ -566,6 +607,7 @@ describe('pet-app', () => {
       return deferred.promise;
     };
     windowController.syncWindowSizeKeepingBottomCenter = syncWindowSize;
+    windowController.syncWindowSizeKeepingPoint = async (size): Promise<void> => syncWindowSize(size);
     windowController.syncWindowSizeKeepingAnchor = async (size): Promise<void> => syncWindowSize(size);
 
     await mountPetApp(root, {
@@ -980,6 +1022,58 @@ describe('pet-app', () => {
     });
 
     expect(Number(remountRoot.style.getPropertyValue('--pet-scale'))).toBe(savedScale);
+  });
+
+  it('syncs appearance updates pushed from the external console storage', async () => {
+    const storage = createStorageStub();
+    const root = document.createElement('div');
+
+    await mountPetApp(root, {
+      appearance: createTestAppearance(),
+      storage,
+      windowController: createWindowControllerSpy(),
+    });
+
+    savePetPreferences(storage, {
+      petScale: 1,
+      restConfig: {
+        ...DEFAULT_PET_REST_CONFIG,
+        idleRestDelayMs: 5000,
+        restDurationMs: 2500,
+      },
+      appearanceSources: {
+        idle: 'data:image/png;base64,custom-idle',
+      },
+    });
+
+    window.dispatchEvent(new StorageEvent('storage', {
+      key: 'z-pet:preferences',
+      newValue: storage.getItem('z-pet:preferences'),
+    }));
+    await flushMicrotasks(4);
+
+    expect(root.querySelector<HTMLImageElement>('.pet-card__face--front .pet-image')?.getAttribute('src')).toBe('data:image/png;base64,custom-idle');
+  });
+
+  it('restores custom sprite replacements on remount from persisted preferences', async () => {
+    const storage = createStorageStub();
+
+    savePetPreferences(storage, {
+      petScale: 1,
+      restConfig: DEFAULT_PET_REST_CONFIG,
+      appearanceSources: {
+        idle: 'data:image/png;base64,custom-idle',
+      },
+    });
+
+    const remountRoot = document.createElement('div');
+    await mountPetApp(remountRoot, {
+      appearance: createTestAppearance(),
+      storage,
+      windowController: createWindowControllerSpy(),
+    });
+
+    expect(remountRoot.querySelector<HTMLImageElement>('.pet-card__face--front .pet-image')?.getAttribute('src')).toBe('data:image/png;base64,custom-idle');
   });
 
   it.each([

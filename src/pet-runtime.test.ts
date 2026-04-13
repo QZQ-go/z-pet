@@ -5,6 +5,7 @@ import { createDefaultPetAppearanceConfig } from './pet-appearance';
 import type { PetHitTester } from './pet-hit-test';
 import { createPetRuntime } from './pet-runtime';
 import {
+  DEFAULT_PET_REST_CONFIG,
   PET_FLIP_TO_IDLE_CLASS,
   PET_FLIP_TO_WORKING_CLASS,
   PET_FLIP_TRANSITION_CLASS,
@@ -582,5 +583,71 @@ describe('pet-runtime', () => {
     await vi.advanceTimersByTimeAsync(1);
     expect(harness.stage.className).toBe('pet-stage pet--rest-tiptoe');
     expect(random).toHaveBeenCalledTimes(6);
+  });
+
+  it('reschedules the idle rest timer when the rest config changes', async () => {
+    const harness = createRuntimeHarness();
+    const random = vi.fn(() => 0);
+    const runtime = createPetRuntime({
+      stage: harness.stage,
+      card: harness.card,
+      image: harness.image,
+      frontFace: harness.frontFace,
+      backFace: harness.backFace,
+      controlSurface: harness.controlSurface,
+      hitTester: harness.hitTester,
+      windowController: harness.windowController,
+      state: harness.state,
+      appearance: createTestAppearance(),
+      random,
+    });
+
+    runtime.attach();
+    await runtime.dispatch({
+      type: 'update-rest-config',
+      restConfig: {
+        ...DEFAULT_PET_REST_CONFIG,
+        idleRestDelayMs: 5_000,
+        idleRestDelayJitterMs: 0,
+        restDurationMs: 3_000,
+        restDurationJitterMs: 0,
+      },
+    });
+
+    await vi.advanceTimersByTimeAsync(4_999);
+    expect(harness.stage.className).toBe('pet-stage pet--idle');
+
+    await vi.advanceTimersByTimeAsync(1);
+    expect(harness.stage.className).toBe('pet-stage pet--rest-phone');
+  });
+
+  it('updates the rendered sprite immediately when the appearance changes', async () => {
+    const harness = createRuntimeHarness();
+    const runtime = createPetRuntime({
+      stage: harness.stage,
+      card: harness.card,
+      image: harness.image,
+      frontFace: harness.frontFace,
+      backFace: harness.backFace,
+      controlSurface: harness.controlSurface,
+      hitTester: harness.hitTester,
+      windowController: harness.windowController,
+      state: harness.state,
+      appearance: createTestAppearance(),
+    });
+
+    runtime.attach();
+    await runtime.dispatch({
+      type: 'update-appearance',
+      appearance: createDefaultPetAppearanceConfig({
+        idle: '/custom-idle.png',
+        working: '/working.png',
+        'rest-phone': '/rest-phone.webp',
+        'rest-tiptoe': '/rest-tiptoe.webp',
+      }),
+    });
+
+    expect(harness.frontFace.querySelector<HTMLImageElement>('.pet-image')?.getAttribute('src')).toBe('/custom-idle.png');
+    expect(harness.backFace.querySelector<HTMLImageElement>('.pet-image')?.getAttribute('src')).toBe('/custom-idle.png');
   });
 });

@@ -1,0 +1,119 @@
+export interface PetVisualBounds {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}
+
+const DEFAULT_ALPHA_THRESHOLD = 8;
+
+export const DEFAULT_PET_VISUAL_BOUNDS: PetVisualBounds = {
+  left: 316 / 1529,
+  top: 127 / 2048,
+  right: 1203 / 1529,
+  bottom: 1981 / 2048,
+};
+
+const boundsCache = new Map<string, Promise<PetVisualBounds | null>>();
+
+export function clampPetVisualBounds(bounds: PetVisualBounds): PetVisualBounds {
+  const left = Math.min(1, Math.max(0, bounds.left));
+  const top = Math.min(1, Math.max(0, bounds.top));
+  const right = Math.min(1, Math.max(left, bounds.right));
+  const bottom = Math.min(1, Math.max(top, bounds.bottom));
+
+  return { left, top, right, bottom };
+}
+
+export async function loadPetVisualBounds(
+  imageUrl: string,
+  alphaThreshold: number = DEFAULT_ALPHA_THRESHOLD,
+): Promise<PetVisualBounds | null> {
+  const cachedBounds = boundsCache.get(imageUrl);
+
+  if (cachedBounds) {
+    return cachedBounds;
+  }
+
+  const boundsPromise = computePetVisualBounds(imageUrl, alphaThreshold).catch(() => null);
+  boundsCache.set(imageUrl, boundsPromise);
+  return boundsPromise;
+}
+
+async function computePetVisualBounds(
+  imageUrl: string,
+  alphaThreshold: number,
+): Promise<PetVisualBounds | null> {
+  if (typeof window === 'undefined' || typeof document === 'undefined') {
+    return null;
+  }
+
+  const image = await loadImage(imageUrl);
+  const width = image.naturalWidth;
+  const height = image.naturalHeight;
+
+  if (width <= 0 || height <= 0) {
+    return null;
+  }
+
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+
+  const context = canvas.getContext('2d');
+
+  if (!context) {
+    return null;
+  }
+
+  context.drawImage(image, 0, 0);
+  const imageData = context.getImageData(0, 0, width, height);
+
+  let minX = width;
+  let minY = height;
+  let maxX = -1;
+  let maxY = -1;
+
+  for (let index = 3; index < imageData.data.length; index += 4) {
+    if (imageData.data[index] < alphaThreshold) {
+      continue;
+    }
+
+    const pixelIndex = (index - 3) / 4;
+    const x = pixelIndex % width;
+    const y = Math.floor(pixelIndex / width);
+
+    minX = Math.min(minX, x);
+    minY = Math.min(minY, y);
+    maxX = Math.max(maxX, x);
+    maxY = Math.max(maxY, y);
+  }
+
+  if (maxX < 0 || maxY < 0) {
+    return null;
+  }
+
+  return clampPetVisualBounds({
+    left: minX / width,
+    top: minY / height,
+    right: (maxX + 1) / width,
+    bottom: (maxY + 1) / height,
+  });
+}
+
+async function loadImage(imageUrl: string): Promise<HTMLImageElement> {
+  const image = new Image();
+  image.src = imageUrl;
+
+  if (typeof image.decode === 'function') {
+    await image.decode();
+    return image;
+  }
+
+  await new Promise<void>((resolve, reject) => {
+    image.addEventListener('load', () => resolve(), { once: true });
+    image.addEventListener('error', () => reject(new Error(`Failed to load image: ${imageUrl}`)), { once: true });
+  });
+
+  return image;
+}

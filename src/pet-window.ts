@@ -11,6 +11,11 @@ export interface LogicalSizeValue {
   height: number;
 }
 
+export interface LogicalPointValue {
+  x: number;
+  y: number;
+}
+
 export type PetWindowResizeAnchor = 'top-left' | 'top-right' | 'bottom-left' | 'bottom-center' | 'bottom-right';
 
 export interface PetWindowController {
@@ -19,6 +24,7 @@ export interface PetWindowController {
   startDragging(): Promise<void>;
   closeWindow(): Promise<void>;
   syncWindowSizeKeepingBottomCenter(size: LogicalSizeValue): Promise<void>;
+  syncWindowSizeKeepingPoint?(size: LogicalSizeValue, anchor: { current: LogicalPointValue; next?: LogicalPointValue }): Promise<void>;
   syncWindowSizeKeepingAnchor?(size: LogicalSizeValue, anchor: PetWindowResizeAnchor): Promise<void>;
   getCursorPosition(): Promise<PhysicalPoint | null>;
   getWindowOuterPosition(): Promise<PhysicalPoint | null>;
@@ -29,7 +35,29 @@ export interface PetWindowController {
 export function createPetWindowController(): PetWindowController {
   let currentWindow: ReturnType<typeof getCurrentWindow> | null = null;
 
-  async function syncWindowSize(size: LogicalSizeValue, anchor: PetWindowResizeAnchor): Promise<void> {
+  function resolveNamedAnchorPoint(size: LogicalSizeValue, anchor: PetWindowResizeAnchor): LogicalPointValue {
+    switch (anchor) {
+      case 'top-right':
+        return { x: size.width, y: 0 };
+      case 'bottom-left':
+        return { x: 0, y: size.height };
+      case 'bottom-center':
+        return { x: size.width / 2, y: size.height };
+      case 'bottom-right':
+        return { x: size.width, y: size.height };
+      case 'top-left':
+      default:
+        return { x: 0, y: 0 };
+    }
+  }
+
+  async function resizeWindow(
+    size: LogicalSizeValue,
+    resolveAnchorPoints: (currentSize: LogicalSizeValue, nextSize: LogicalSizeValue) => {
+      current: LogicalPointValue;
+      next: LogicalPointValue;
+    },
+  ): Promise<void> {
     if (!currentWindow) {
       return;
     }
@@ -44,6 +72,8 @@ export function createPetWindowController(): PetWindowController {
       const currentHeight = outerSize.height / scaleFactor;
       const nextWidth = Math.max(1, Math.round(size.width));
       const nextHeight = Math.max(1, Math.round(size.height));
+      const currentSize = { width: currentWidth, height: currentHeight };
+      const nextSize = { width: nextWidth, height: nextHeight };
 
       if (nextWidth === Math.round(currentWidth) && nextHeight === Math.round(currentHeight)) {
         return;
@@ -51,30 +81,23 @@ export function createPetWindowController(): PetWindowController {
 
       const currentX = outerPosition.x / scaleFactor;
       const currentY = outerPosition.y / scaleFactor;
-      let nextX = currentX;
-      let nextY = currentY;
+      const { current: currentAnchor, next: nextAnchor } = resolveAnchorPoints(currentSize, nextSize);
+      const nextX = currentX + currentAnchor.x - nextAnchor.x;
+      const nextY = currentY + currentAnchor.y - nextAnchor.y;
+      const roundedNextX = Math.round(nextX);
+      const roundedNextY = Math.round(nextY);
+      const roundedCurrentX = Math.round(currentX);
+      const roundedCurrentY = Math.round(currentY);
+      const positionChanged = roundedNextX !== roundedCurrentX || roundedNextY !== roundedCurrentY;
 
-      switch (anchor) {
-        case 'top-right':
-          nextX = currentX + currentWidth - nextWidth;
-          break;
-        case 'bottom-left':
-          nextY = currentY + currentHeight - nextHeight;
-          break;
-        case 'bottom-center':
-          nextX = currentX - ((nextWidth - currentWidth) / 2);
-          nextY = currentY - (nextHeight - currentHeight);
-          break;
-        case 'bottom-right':
-          nextX = currentX + currentWidth - nextWidth;
-          nextY = currentY + currentHeight - nextHeight;
-          break;
-        case 'top-left':
-          break;
+      if (positionChanged) {
+        await currentWindow.setPosition(new LogicalPosition(roundedNextX, roundedNextY));
+        await currentWindow.setSize(new LogicalSize(nextWidth, nextHeight));
+        return;
       }
 
       await currentWindow.setSize(new LogicalSize(nextWidth, nextHeight));
-      await currentWindow.setPosition(new LogicalPosition(Math.round(nextX), Math.round(nextY)));
+      await currentWindow.setPosition(new LogicalPosition(roundedNextX, roundedNextY));
     } catch (error) {
       logWindowControllerError('sync window size', error);
     }
@@ -141,10 +164,22 @@ export function createPetWindowController(): PetWindowController {
       }
     },
     async syncWindowSizeKeepingBottomCenter(size: LogicalSizeValue): Promise<void> {
-      await syncWindowSize(size, 'bottom-center');
+      await resizeWindow(size, (currentSize, nextSize) => ({
+        current: resolveNamedAnchorPoint(currentSize, 'bottom-center'),
+        next: resolveNamedAnchorPoint(nextSize, 'bottom-center'),
+      }));
+    },
+    async syncWindowSizeKeepingPoint(size: LogicalSizeValue, anchor: { current: LogicalPointValue; next?: LogicalPointValue }): Promise<void> {
+      await resizeWindow(size, () => ({
+        current: anchor.current,
+        next: anchor.next ?? anchor.current,
+      }));
     },
     async syncWindowSizeKeepingAnchor(size: LogicalSizeValue, anchor: PetWindowResizeAnchor): Promise<void> {
-      await syncWindowSize(size, anchor);
+      await resizeWindow(size, (currentSize, nextSize) => ({
+        current: resolveNamedAnchorPoint(currentSize, anchor),
+        next: resolveNamedAnchorPoint(nextSize, anchor),
+      }));
     },
     async getCursorPosition(): Promise<PhysicalPoint | null> {
       try {

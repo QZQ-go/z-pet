@@ -24,6 +24,13 @@ describe('styles', () => {
     expect(styles).toMatch(/\.pet-resize-action\s*{[\s\S]*flex:\s*0\s+0\s+auto;[\s\S]*white-space:\s*nowrap;/);
   });
 
+  it('styles the separate console window with a split layout and asset cards', () => {
+    expect(styles).toMatch(/\.pet-console-shell\s*{[\s\S]*display:\s*grid;[\s\S]*grid-template-columns:\s*280px\s+minmax\(0,\s*1fr\);/);
+    expect(styles).toMatch(/\.pet-console-slider-grid\s*{[\s\S]*grid-template-columns:\s*repeat\(2,\s*minmax\(0,\s*1fr\)\);/);
+    expect(styles).toMatch(/\.pet-console-asset-grid\s*{[\s\S]*grid-template-columns:\s*repeat\(2,\s*minmax\(0,\s*1fr\)\);/);
+    expect(styles).toMatch(/\.pet-console-button--primary\s*{[\s\S]*position:\s*relative;[\s\S]*overflow:\s*hidden;/);
+  });
+
   it('uses a dedicated flip layer with transient card classes instead of mode-tied rotation', () => {
     expect(styles).toMatch(/\.pet-card--front-visible\s*{[\s\S]*--pet-card-flip-rotation:\s*0deg;/);
     expect(styles).toMatch(/\.pet-card--back-visible\s*{[\s\S]*--pet-card-flip-rotation:\s*180deg;/);

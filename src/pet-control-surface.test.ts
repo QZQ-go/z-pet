@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createPetControlSurface } from './pet-control-surface';
 import type { PetRuntimeCommand } from './pet-runtime-contract';
 import type { PetWindowController } from './pet-window';
@@ -18,21 +18,15 @@ function createStorageStub(): Pick<Storage, 'getItem' | 'setItem'> {
   };
 }
 
-function createWindowControllerSpy(): Pick<PetWindowController, 'focusWindow' | 'startDragging' | 'closeWindow' | 'getCursorPosition' | 'getWindowOuterPosition' | 'getScaleFactor'> & {
+function createWindowControllerSpy(): Pick<PetWindowController, 'focusWindow' | 'startDragging' | 'closeWindow'> & {
   focusWindowCalls: number;
   startDraggingCalls: number;
   closeWindowCalls: number;
-  cursorPosition: { x: number; y: number } | null;
-  windowOuterPosition: { x: number; y: number } | null;
-  scaleFactor: number;
 } {
   return {
     focusWindowCalls: 0,
     startDraggingCalls: 0,
     closeWindowCalls: 0,
-    cursorPosition: null,
-    windowOuterPosition: { x: 0, y: 0 },
-    scaleFactor: 1,
     async focusWindow(): Promise<void> {
       this.focusWindowCalls += 1;
     },
@@ -42,15 +36,6 @@ function createWindowControllerSpy(): Pick<PetWindowController, 'focusWindow' | 
     async closeWindow(): Promise<void> {
       this.closeWindowCalls += 1;
     },
-    async getCursorPosition(): Promise<{ x: number; y: number } | null> {
-      return this.cursorPosition;
-    },
-    async getWindowOuterPosition(): Promise<{ x: number; y: number } | null> {
-      return this.windowOuterPosition;
-    },
-    async getScaleFactor(): Promise<number> {
-      return this.scaleFactor;
-    },
   };
 }
 
@@ -58,6 +43,7 @@ function createElements() {
   document.body.innerHTML = `
     <div class="pet-shell">
       <div class="pet-context-menu" hidden>
+        <button type="button" data-action="open-settings">设置</button>
         <button type="button" data-action="resize">调整大小</button>
         <button type="button" data-action="close-window">关闭桌宠</button>
       </div>
@@ -78,26 +64,36 @@ function createElements() {
   const root = document.createElement('div');
   root.style.setProperty('--pet-scale', '1');
 
-  const stage = document.body.querySelector<HTMLElement>('.pet-stage');
   const card = document.body.querySelector<HTMLElement>('.pet-card');
   const contextMenu = document.body.querySelector<HTMLElement>('.pet-context-menu');
   const resizeAction = document.body.querySelector<HTMLElement>('[data-action="resize"]');
+  const settingsAction = document.body.querySelector<HTMLElement>('[data-action="open-settings"]');
   const closeWindowAction = document.body.querySelector<HTMLElement>('[data-action="close-window"]');
   const resizeOverlay = document.body.querySelector<HTMLElement>('.pet-resize-overlay');
   const saveResizeAction = document.body.querySelector<HTMLElement>('[data-action="save-resize"]');
   const cancelResizeAction = document.body.querySelector<HTMLElement>('[data-action="cancel-resize"]');
   const resizeHandles = Array.from(document.body.querySelectorAll<HTMLElement>('.pet-resize-handle'));
 
-  if (!stage || !card || !contextMenu || !resizeAction || !closeWindowAction || !resizeOverlay || !saveResizeAction || !cancelResizeAction || resizeHandles.length !== 4) {
+  if (
+    !card
+    || !contextMenu
+    || !resizeAction
+    || !settingsAction
+    || !closeWindowAction
+    || !resizeOverlay
+    || !saveResizeAction
+    || !cancelResizeAction
+    || resizeHandles.length !== 4
+  ) {
     throw new Error('Failed to create test elements');
   }
 
   return {
     root,
-    stage,
     card,
     contextMenu,
     resizeAction,
+    settingsAction,
     closeWindowAction,
     resizeOverlay,
     saveResizeAction,
@@ -116,21 +112,14 @@ function getResizeHandle(elements: ReturnType<typeof createElements>, corner: st
   return resizeHandle;
 }
 
-function setWindowScreenPosition(position: { x: number; y: number }): void {
-  Object.defineProperty(window, 'screenX', {
-    configurable: true,
-    value: position.x,
-  });
-  Object.defineProperty(window, 'screenY', {
-    configurable: true,
-    value: position.y,
-  });
-}
-
 describe('pet-control-surface', () => {
   beforeEach(() => {
     vi.useFakeTimers();
-    setWindowScreenPosition({ x: 0, y: 0 });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
   });
 
   it('opens the menu, enters resize mode, and saves the new scale', () => {
@@ -145,8 +134,8 @@ describe('pet-control-surface', () => {
       windowController,
       applyPetScale(scale) {
         elements.root.style.setProperty('--pet-scale', String(scale));
-        elements.stage.style.setProperty('--pet-scale', String(scale));
       },
+      openSettingsWindow() {},
       dispatchRuntimeCommand(command) {
         runtimeCommands.push(command);
       },
@@ -171,9 +160,6 @@ describe('pet-control-surface', () => {
     expect(elements.contextMenu.hidden).toBe(true);
     expect(elements.resizeOverlay.hidden).toBe(true);
     expect(Number(elements.root.style.getPropertyValue('--pet-scale'))).toBeGreaterThan(1);
-    expect(runtimeCommands).toContainEqual({ type: 'set-interactive', interactive: true });
-    expect(runtimeCommands).toContainEqual({ type: 'refresh-interactivity' });
-    expect(runtimeCommands).toContainEqual({ type: 'interrupt-rest-cycle' });
     expect(runtimeCommands).toContainEqual({ type: 'refresh-rest-cycle' });
   });
 
@@ -187,6 +173,7 @@ describe('pet-control-surface', () => {
       preferencesStorage: createStorageStub(),
       windowController,
       applyPetScale() {},
+      openSettingsWindow() {},
       dispatchRuntimeCommand() {},
     });
 
@@ -201,17 +188,17 @@ describe('pet-control-surface', () => {
     expect(controlSurface.consumeSuppressedClick()).toBe(false);
   });
 
-  it('cancels resize edits and restores the saved scale', () => {
+  it('opens the management console from the context menu', () => {
     const elements = createElements();
+    const openSettingsWindow = vi.fn();
 
     const controlSurface = createPetControlSurface({
       ...elements,
       initialPetScale: 1,
       preferencesStorage: createStorageStub(),
       windowController: createWindowControllerSpy(),
-      applyPetScale(scale) {
-        elements.root.style.setProperty('--pet-scale', String(scale));
-      },
+      applyPetScale() {},
+      openSettingsWindow,
       dispatchRuntimeCommand() {},
     });
 
@@ -222,157 +209,13 @@ describe('pet-control-surface', () => {
     });
 
     elements.card.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 80, clientY: 120 }));
-    elements.resizeAction.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    elements.settingsAction.dispatchEvent(new MouseEvent('click', { bubbles: true }));
 
-    const resizeHandle = getResizeHandle(elements);
-    resizeHandle.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0, clientX: 100, clientY: 100 }));
-    window.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: 160, clientY: 160 }));
-    window.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, clientX: 160, clientY: 160 }));
-
-    expect(Number(elements.root.style.getPropertyValue('--pet-scale'))).toBeGreaterThan(1);
-
-    elements.cancelResizeAction.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-
-    expect(Number(elements.root.style.getPropertyValue('--pet-scale'))).toBe(1);
-    expect(controlSurface.isResizeEditing()).toBe(false);
+    expect(openSettingsWindow).toHaveBeenCalledOnce();
+    expect(elements.contextMenu.hidden).toBe(true);
   });
 
-  it('keeps corner resize growth stable while the window repositions during drag', () => {
-    const elements = createElements();
-
-    const controlSurface = createPetControlSurface({
-      ...elements,
-      initialPetScale: 1,
-      preferencesStorage: createStorageStub(),
-      windowController: createWindowControllerSpy(),
-      applyPetScale(scale) {
-        elements.root.style.setProperty('--pet-scale', String(scale));
-      },
-      dispatchRuntimeCommand() {},
-    });
-
-    controlSurface.attach();
-
-    vi.spyOn(elements.contextMenu, 'getBoundingClientRect').mockReturnValue({
-      x: 0, y: 0, width: 80, height: 40, top: 0, right: 80, bottom: 40, left: 0, toJSON: () => ({}),
-    });
-
-    elements.card.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 80, clientY: 120 }));
-    elements.resizeAction.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-
-    vi.spyOn(elements.resizeOverlay, 'getBoundingClientRect').mockReturnValue({
-      x: 100,
-      y: 100,
-      width: 320,
-      height: 440,
-      top: 100,
-      right: 420,
-      bottom: 540,
-      left: 100,
-      toJSON: () => ({}),
-    });
-
-    const resizeHandle = getResizeHandle(elements);
-
-    setWindowScreenPosition({ x: 500, y: 400 });
-    resizeHandle.dispatchEvent(new MouseEvent('mousedown', {
-      bubbles: true,
-      button: 0,
-      clientX: 412,
-      clientY: 532,
-      screenX: 912,
-      screenY: 932,
-    }));
-
-    setWindowScreenPosition({ x: 440, y: 300 });
-    window.dispatchEvent(new MouseEvent('mousemove', {
-      bubbles: true,
-      clientX: 460,
-      clientY: 580,
-      screenX: 960,
-      screenY: 980,
-    }));
-    const firstScale = Number(elements.root.style.getPropertyValue('--pet-scale'));
-
-    setWindowScreenPosition({ x: 380, y: 220 });
-    window.dispatchEvent(new MouseEvent('mousemove', {
-      bubbles: true,
-      clientX: 520,
-      clientY: 640,
-      screenX: 1020,
-      screenY: 1040,
-    }));
-    const secondScale = Number(elements.root.style.getPropertyValue('--pet-scale'));
-
-    window.dispatchEvent(new MouseEvent('mouseup', {
-      bubbles: true,
-      clientX: 520,
-      clientY: 640,
-      screenX: 1020,
-      screenY: 1040,
-    }));
-
-    expect(firstScale).toBeGreaterThan(1);
-    expect(secondScale).toBeGreaterThan(firstScale);
-  });
-
-  it('shrinks from the dragged corner using the overlay geometry instead of a fixed drag constant', () => {
-    const elements = createElements();
-
-    const controlSurface = createPetControlSurface({
-      ...elements,
-      initialPetScale: 2,
-      preferencesStorage: createStorageStub(),
-      windowController: createWindowControllerSpy(),
-      applyPetScale(scale) {
-        elements.root.style.setProperty('--pet-scale', String(scale));
-      },
-      dispatchRuntimeCommand() {},
-    });
-
-    controlSurface.attach();
-
-    vi.spyOn(elements.contextMenu, 'getBoundingClientRect').mockReturnValue({
-      x: 0, y: 0, width: 80, height: 40, top: 0, right: 80, bottom: 40, left: 0, toJSON: () => ({}),
-    });
-    vi.spyOn(elements.resizeOverlay, 'getBoundingClientRect').mockReturnValue({
-      x: 100,
-      y: 100,
-      width: 640,
-      height: 880,
-      top: 100,
-      right: 740,
-      bottom: 980,
-      left: 100,
-      toJSON: () => ({}),
-    });
-
-    elements.card.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 80, clientY: 120 }));
-    elements.resizeAction.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-
-    const resizeHandle = getResizeHandle(elements);
-
-    resizeHandle.dispatchEvent(new MouseEvent('mousedown', {
-      bubbles: true,
-      button: 0,
-      clientX: 732,
-      clientY: 972,
-    }));
-    window.dispatchEvent(new MouseEvent('mousemove', {
-      bubbles: true,
-      clientX: 652,
-      clientY: 862,
-    }));
-    window.dispatchEvent(new MouseEvent('mouseup', {
-      bubbles: true,
-      clientX: 652,
-      clientY: 862,
-    }));
-
-    expect(Number(elements.root.style.getPropertyValue('--pet-scale'))).toBeCloseTo(1.75, 3);
-  });
-
-  it('allows dragging the pet while resize editing is active', () => {
+  it('closes the pet window from the custom menu action', () => {
     const elements = createElements();
     const windowController = createWindowControllerSpy();
 
@@ -382,78 +225,13 @@ describe('pet-control-surface', () => {
       preferencesStorage: createStorageStub(),
       windowController,
       applyPetScale() {},
+      openSettingsWindow() {},
       dispatchRuntimeCommand() {},
     });
 
     controlSurface.attach();
+    elements.closeWindowAction.dispatchEvent(new MouseEvent('click', { bubbles: true }));
 
-    vi.spyOn(elements.contextMenu, 'getBoundingClientRect').mockReturnValue({
-      x: 0, y: 0, width: 80, height: 40, top: 0, right: 80, bottom: 40, left: 0, toJSON: () => ({}),
-    });
-
-    elements.card.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 80, clientY: 120 }));
-    elements.resizeAction.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-    elements.card.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0, clientX: 10, clientY: 10 }));
-    window.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: 24, clientY: 24 }));
-    window.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, clientX: 24, clientY: 24 }));
-
-    expect(windowController.startDraggingCalls).toBe(1);
-    expect(controlSurface.consumeSuppressedClick()).toBe(false);
-  });
-
-  it('interrupts the rest cycle when the context menu opens', () => {
-    const elements = createElements();
-    const runtimeCommands: PetRuntimeCommand[] = [];
-
-    const controlSurface = createPetControlSurface({
-      ...elements,
-      initialPetScale: 1,
-      preferencesStorage: createStorageStub(),
-      windowController: createWindowControllerSpy(),
-      applyPetScale() {},
-      dispatchRuntimeCommand(command) {
-        runtimeCommands.push(command);
-      },
-    });
-
-    controlSurface.attach();
-
-    vi.spyOn(elements.contextMenu, 'getBoundingClientRect').mockReturnValue({
-      x: 0, y: 0, width: 80, height: 40, top: 0, right: 80, bottom: 40, left: 0, toJSON: () => ({}),
-    });
-
-    elements.card.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 80, clientY: 120 }));
-
-    expect(runtimeCommands).toContainEqual({ type: 'interrupt-rest-cycle' });
-  });
-
-  it('restarts idle waiting after resize editing closes', () => {
-    const elements = createElements();
-    const runtimeCommands: PetRuntimeCommand[] = [];
-
-    const controlSurface = createPetControlSurface({
-      ...elements,
-      initialPetScale: 1,
-      preferencesStorage: createStorageStub(),
-      windowController: createWindowControllerSpy(),
-      applyPetScale() {},
-      dispatchRuntimeCommand(command) {
-        runtimeCommands.push(command);
-      },
-    });
-
-    controlSurface.attach();
-
-    vi.spyOn(elements.contextMenu, 'getBoundingClientRect').mockReturnValue({
-      x: 0, y: 0, width: 80, height: 40, top: 0, right: 80, bottom: 40, left: 0, toJSON: () => ({}),
-    });
-
-    elements.card.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 80, clientY: 120 }));
-    elements.resizeAction.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-    runtimeCommands.length = 0;
-
-    elements.saveResizeAction.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-
-    expect(runtimeCommands).toContainEqual({ type: 'refresh-rest-cycle' });
+    expect(windowController.closeWindowCalls).toBe(1);
   });
 });

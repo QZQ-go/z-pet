@@ -2,14 +2,12 @@ import type { PetAppearanceConfig } from './pet-appearance';
 import { resolveAssetForSlot } from './pet-appearance';
 import type { PetHitTester } from './pet-hit-test';
 import {
+  DEFAULT_PET_REST_CONFIG,
   PET_FLIP_TO_IDLE_CLASS,
   PET_FLIP_TO_WORKING_CLASS,
   PET_FLIP_TRANSITION_CLASS,
   PET_FLIP_TRANSITION_MS,
-  PET_IDLE_REST_DELAY_JITTER_MS,
-  PET_IDLE_REST_DELAY_MS,
-  PET_REST_DURATION_JITTER_MS,
-  PET_REST_DURATION_MS,
+  type PetRuntimeRestConfig,
   type PetRuntimeCommand,
 } from './pet-runtime-contract';
 import { getPetModeClass, isRestMode, type PetMode, type PetState, togglePetMode } from './pet-state';
@@ -37,6 +35,8 @@ interface CreatePetRuntimeOptions {
   windowController: Pick<PetWindowController, 'setInteractive' | 'getCursorPosition' | 'getWindowOuterPosition' | 'getScaleFactor'>;
   state: PetState;
   appearance?: PetAppearanceConfig;
+  restConfig?: PetRuntimeRestConfig;
+  onModeChanged?: (mode: PetMode) => void;
   random?: () => number;
 }
 
@@ -57,11 +57,15 @@ export function createPetRuntime({
   windowController,
   state: initialState,
   appearance,
+  restConfig: initialRestConfig = DEFAULT_PET_REST_CONFIG,
+  onModeChanged,
   random = Math.random,
 }: CreatePetRuntimeOptions): PetRuntime {
   type PetFaceSide = 'front' | 'back';
 
   let state = initialState;
+  let activeAppearance = appearance;
+  let restConfig = { ...initialRestConfig };
   let isInteractive: boolean | null = null;
   let cursorPollInFlight = false;
   let idleRestTimeoutId: number | null = null;
@@ -144,11 +148,11 @@ export function createPetRuntime({
   }
 
   function resolvePetAssetUrl(mode: PetMode = state.mode): string | null {
-    if (!appearance) {
+    if (!activeAppearance) {
       return null;
     }
 
-    return resolveAssetForSlot(appearance, mode).src;
+    return resolveAssetForSlot(activeAppearance, mode).src;
   }
 
   function syncRenderedMode(): void {
@@ -227,6 +231,7 @@ export function createPetRuntime({
     const shouldAnimateFlip = Boolean(frontImage && backImage);
 
     state = { mode: nextMode };
+    onModeChanged?.(state.mode);
 
     if (shouldAnimateFlip) {
       syncStageModeClass();
@@ -265,8 +270,27 @@ export function createPetRuntime({
         restReturnTimeoutId = null;
         setMode('idle');
         scheduleRestCycleIfEligible();
-      }, getJitteredDelay(PET_REST_DURATION_MS, PET_REST_DURATION_JITTER_MS));
-    }, getJitteredDelay(PET_IDLE_REST_DELAY_MS, PET_IDLE_REST_DELAY_JITTER_MS));
+      }, getJitteredDelay(restConfig.restDurationMs, restConfig.restDurationJitterMs));
+    }, getJitteredDelay(restConfig.idleRestDelayMs, restConfig.idleRestDelayJitterMs));
+  }
+
+  function rescheduleRestCycle(): void {
+    clearRestCycleTimeouts();
+
+    if (state.mode === 'idle') {
+      scheduleRestCycleIfEligible();
+      return;
+    }
+
+    if (!isRestMode(state.mode)) {
+      return;
+    }
+
+    restReturnTimeoutId = window.setTimeout(() => {
+      restReturnTimeoutId = null;
+      setMode('idle');
+      scheduleRestCycleIfEligible();
+    }, getJitteredDelay(restConfig.restDurationMs, restConfig.restDurationJitterMs));
   }
 
   function interruptRestCycle({ refresh }: { refresh: boolean }): void {
@@ -341,7 +365,7 @@ export function createPetRuntime({
   }
 
   function handleCardClick(event: MouseEvent): void {
-    if (controlSurface.isResizeEditing()) {
+    if (controlSurface.isResizeEditing() || controlSurface.hasActivePointerGesture()) {
       event.preventDefault();
       return;
     }
@@ -360,6 +384,7 @@ export function createPetRuntime({
   }
 
   syncRenderedMode();
+  onModeChanged?.(state.mode);
 
   return {
     attach(): void {
@@ -378,6 +403,18 @@ export function createPetRuntime({
 
       if (command.type === 'refresh-rest-cycle') {
         interruptRestCycle({ refresh: true });
+        return Promise.resolve();
+      }
+
+      if (command.type === 'update-rest-config') {
+        restConfig = { ...command.restConfig };
+        rescheduleRestCycle();
+        return Promise.resolve();
+      }
+
+      if (command.type === 'update-appearance') {
+        activeAppearance = command.appearance;
+        syncRenderedMode();
         return Promise.resolve();
       }
 

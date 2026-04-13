@@ -79,6 +79,7 @@ describe('pet-stage', () => {
       },
     });
 
+    expect(markup).toContain('设置');
     expect(markup).toContain('调整大小');
     expect(markup).toContain('关闭桌宠');
     expect(markup).toContain('pet-context-menu__separator');

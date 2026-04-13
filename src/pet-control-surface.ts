@@ -1,5 +1,15 @@
-import { clampPetScale, savePetPreferences } from './pet-preferences';
-import type { PetRuntimeCommand } from './pet-runtime-contract';
+import type { PetVisualSlot } from './pet-appearance';
+import {
+  clampIdleRestDelayMs,
+  clampPetScale,
+  clampRestDurationMs,
+  savePetPreferences,
+} from './pet-preferences';
+import {
+  DEFAULT_PET_REST_CONFIG,
+  type PetRuntimeCommand,
+  type PetRuntimeRestConfig,
+} from './pet-runtime-contract';
 import type { PetWindowController } from './pet-window';
 
 const DRAG_THRESHOLD_PX = 8;
@@ -19,20 +29,45 @@ interface PetControlSurfaceElements {
   card: HTMLElement;
   contextMenu: HTMLElement;
   resizeAction: HTMLElement;
+  settingsAction?: HTMLElement;
   closeWindowAction: HTMLElement;
   resizeOverlay: HTMLElement;
   saveResizeAction: HTMLElement;
   cancelResizeAction: HTMLElement;
   resizeHandles: HTMLElement[];
+  settingsPanel?: HTMLElement;
+  closeSettingsAction?: HTMLElement;
+  resetSettingsAction?: HTMLElement;
+  idleRestDelayInput?: HTMLInputElement;
+  idleRestDelayOutput?: HTMLOutputElement;
+  restDurationInput?: HTMLInputElement;
+  restDurationOutput?: HTMLOutputElement;
+  appearancePreviews?: Partial<Record<PetVisualSlot, HTMLImageElement>>;
+  appearanceStatusTexts?: Partial<Record<PetVisualSlot, HTMLElement>>;
+  appearanceInputs?: Partial<Record<PetVisualSlot, HTMLInputElement>>;
+  appearanceResetActions?: Partial<Record<PetVisualSlot, HTMLElement>>;
 }
 
 interface CreatePetControlSurfaceOptions extends PetControlSurfaceElements {
   initialPetScale: number;
+  initialRestConfig?: PetRuntimeRestConfig;
+  initialAppearanceSources?: Partial<Record<PetVisualSlot, string>>;
+  initialAppearancePreviewSources?: Partial<Record<PetVisualSlot, string>>;
   maxPetScale?: number;
   preferencesStorage: Pick<Storage, 'setItem'>;
-  windowController: Pick<PetWindowController, 'focusWindow' | 'startDragging' | 'closeWindow' | 'getCursorPosition' | 'getWindowOuterPosition' | 'getScaleFactor'>;
+  windowController: Pick<PetWindowController, 'focusWindow' | 'startDragging' | 'closeWindow'>;
   applyPetScale: (scale: number) => void;
-  syncWindowLayout?: (layout: { petScale: number; isEditing: boolean; activeResizeCorner: ResizeCorner | null }) => void;
+  syncWindowLayout?: (layout: {
+    petScale: number;
+    previousPetScale: number;
+    isEditing: boolean;
+    wasEditing: boolean;
+    activeResizeCorner: ResizeCorner | null;
+  }) => void;
+  applyRestConfig?: (restConfig: PetRuntimeRestConfig) => void;
+  applyAppearanceSource?: (slot: PetVisualSlot, source: string | null) => void;
+  resetSettings?: () => void;
+  openSettingsWindow?: () => void | Promise<void>;
   dispatchRuntimeCommand: (command: PetRuntimeCommand) => void | Promise<void>;
 }
 
@@ -44,6 +79,26 @@ export interface PetControlSurface {
   isResizeEditing(): boolean;
   syncPointerProtection(pointer: { x: number; y: number; cursorInsidePet: boolean }): void;
 }
+
+interface ResizeGeometryDragStart {
+  corner: ResizeCorner;
+  originScale: number;
+  baseWidth: number;
+  baseHeight: number;
+  offsetX: number;
+  offsetY: number;
+  fixedLeft: number | null;
+  fixedRight: number | null;
+  fixedTop: number | null;
+  fixedBottom: number | null;
+}
+
+interface UiStateSnapshot {
+  activeScale: number;
+  isResizeEditing: boolean;
+}
+
+const supportedVisualSlots: PetVisualSlot[] = ['idle', 'working', 'rest-phone', 'rest-tiptoe'];
 
 function resolveResizeInwardDelta(xDelta: number, yDelta: number): number {
   if (xDelta === 0) {
@@ -59,26 +114,6 @@ function resolveResizeInwardDelta(xDelta: number, yDelta: number): number {
   }
 
   return Math.abs(xDelta) >= Math.abs(yDelta) ? xDelta : yDelta;
-}
-
-function resolveElementViewportRect(element: HTMLElement): {
-  left: number;
-  right: number;
-  top: number;
-  bottom: number;
-  width: number;
-  height: number;
-} {
-  const rect = element.getBoundingClientRect();
-
-  return {
-    left: rect.left,
-    right: rect.right,
-    top: rect.top,
-    bottom: rect.bottom,
-    width: rect.width,
-    height: rect.height,
-  };
 }
 
 function resolveResizeScaleFromCorners(
@@ -112,36 +147,41 @@ function resolveResizeScaleFromCorners(
   return Math.abs(deltaX) >= Math.abs(deltaY) ? scaleFromX : scaleFromY;
 }
 
-interface ResizeGeometryDragStart {
-  corner: ResizeCorner;
-  originScale: number;
-  baseWidth: number;
-  baseHeight: number;
-  offsetX: number;
-  offsetY: number;
-  fixedLeft: number | null;
-  fixedRight: number | null;
-  fixedTop: number | null;
-  fixedBottom: number | null;
+function resolveElementViewportRect(element: HTMLElement) {
+  const rect = element.getBoundingClientRect();
+
+  return {
+    left: rect.left,
+    right: rect.right,
+    top: rect.top,
+    bottom: rect.bottom,
+    width: rect.width,
+    height: rect.height,
+  };
+}
+
+function resolveResizeReferenceElement(handle: HTMLElement, overlay: HTMLElement): HTMLElement {
+  const visualFrame = handle.closest<HTMLElement>('.pet-visual-frame');
+  return visualFrame ?? overlay;
 }
 
 function createResizeGeometryDragStart(
   corner: ResizeCorner,
   scale: number,
-  overlay: HTMLElement,
+  referenceElement: HTMLElement,
   pointerPosition: { x: number; y: number },
 ): ResizeGeometryDragStart | null {
   if (!Number.isFinite(scale) || scale <= 0) {
     return null;
   }
 
-  const overlayRect = resolveElementViewportRect(overlay);
+  const referenceRect = resolveElementViewportRect(referenceElement);
 
   if (
-    !Number.isFinite(overlayRect.width)
-    || !Number.isFinite(overlayRect.height)
-    || overlayRect.width <= 0
-    || overlayRect.height <= 0
+    !Number.isFinite(referenceRect.width)
+    || !Number.isFinite(referenceRect.height)
+    || referenceRect.width <= 0
+    || referenceRect.height <= 0
   ) {
     return null;
   }
@@ -149,18 +189,18 @@ function createResizeGeometryDragStart(
   return {
     corner,
     originScale: scale,
-    baseWidth: overlayRect.width / scale,
-    baseHeight: overlayRect.height / scale,
+    baseWidth: referenceRect.width / scale,
+    baseHeight: referenceRect.height / scale,
     offsetX: corner.endsWith('left')
-      ? pointerPosition.x - overlayRect.left
-      : overlayRect.right - pointerPosition.x,
+      ? pointerPosition.x - referenceRect.left
+      : referenceRect.right - pointerPosition.x,
     offsetY: corner.startsWith('top')
-      ? pointerPosition.y - overlayRect.top
-      : overlayRect.bottom - pointerPosition.y,
-    fixedLeft: corner.endsWith('right') ? overlayRect.left : null,
-    fixedRight: corner.endsWith('left') ? overlayRect.right : null,
-    fixedTop: corner.startsWith('bottom') ? overlayRect.top : null,
-    fixedBottom: corner.startsWith('top') ? overlayRect.bottom : null,
+      ? pointerPosition.y - referenceRect.top
+      : referenceRect.bottom - pointerPosition.y,
+    fixedLeft: corner.endsWith('right') ? referenceRect.left : null,
+    fixedRight: corner.endsWith('left') ? referenceRect.right : null,
+    fixedTop: corner.startsWith('bottom') ? referenceRect.top : null,
+    fixedBottom: corner.startsWith('top') ? referenceRect.bottom : null,
   };
 }
 
@@ -200,21 +240,62 @@ function resolveResizeScaleFromGeometry(
   return resolveResizeScaleFromCorners(scaleFromX, scaleFromY, dragStart.originScale);
 }
 
+function formatDurationLabel(durationMs: number): string {
+  const seconds = durationMs / 1000;
+  return Number.isInteger(seconds) ? `${seconds} 秒` : `${seconds.toFixed(1)} 秒`;
+}
+
+function readFileAsDataUrl(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+
+    reader.addEventListener('load', () => {
+      if (typeof reader.result === 'string') {
+        resolve(reader.result);
+        return;
+      }
+
+      reject(new Error('Unsupported file reader result'));
+    }, { once: true });
+    reader.addEventListener('error', () => reject(new Error(`Failed to read file: ${file.name}`)), { once: true });
+    reader.readAsDataURL(file);
+  });
+}
+
 export function createPetControlSurface({
   card,
   contextMenu,
   resizeAction,
+  settingsAction,
   closeWindowAction,
   resizeOverlay,
   saveResizeAction,
   cancelResizeAction,
   resizeHandles,
+  settingsPanel,
+  closeSettingsAction,
+  resetSettingsAction,
+  idleRestDelayInput,
+  idleRestDelayOutput,
+  restDurationInput,
+  restDurationOutput,
+  appearancePreviews = {},
+  appearanceStatusTexts = {},
+  appearanceInputs = {},
+  appearanceResetActions = {},
   initialPetScale,
+  initialRestConfig = DEFAULT_PET_REST_CONFIG,
+  initialAppearanceSources = {},
+  initialAppearancePreviewSources = {},
   maxPetScale,
   preferencesStorage,
   windowController,
   applyPetScale,
   syncWindowLayout,
+  applyRestConfig,
+  applyAppearanceSource,
+  resetSettings,
+  openSettingsWindow,
   dispatchRuntimeCommand,
 }: CreatePetControlSurfaceOptions): PetControlSurface {
   let dragStartPosition: { x: number; y: number } | null = null;
@@ -225,6 +306,7 @@ export function createPetControlSurface({
   let isContextMenuOpen = false;
   let isContextMenuHovered = false;
   let isResizeEditing = false;
+  let isSettingsOpen = false;
   let contextMenuPosition = { x: 0, y: 0 };
   let contextMenuCloseTimeoutId: number | null = null;
   let lastResizePointerPosition: { x: number; y: number } | null = null;
@@ -237,9 +319,60 @@ export function createPetControlSurface({
     corner: ResizeCorner;
     geometry: ResizeGeometryDragStart | null;
   } | null = null;
+  let activeRestConfig: PetRuntimeRestConfig = { ...initialRestConfig };
+  let activeAppearanceSources: Partial<Record<PetVisualSlot, string>> = { ...initialAppearanceSources };
+  let currentAppearancePreviewSources: Partial<Record<PetVisualSlot, string>> = { ...initialAppearancePreviewSources };
 
-  function syncUi(): void {
-    const activeScale = isResizeEditing ? draftPetScale : savedPetScale;
+  function getActiveScale(): number {
+    return isResizeEditing ? draftPetScale : savedPetScale;
+  }
+
+  function captureUiState(): UiStateSnapshot {
+    return {
+      activeScale: getActiveScale(),
+      isResizeEditing,
+    };
+  }
+
+  function syncSettingsUi(): void {
+    settingsPanel?.toggleAttribute('hidden', !isSettingsOpen);
+
+    if (idleRestDelayInput) {
+      idleRestDelayInput.value = String(activeRestConfig.idleRestDelayMs);
+    }
+
+    if (idleRestDelayOutput) {
+      idleRestDelayOutput.textContent = formatDurationLabel(activeRestConfig.idleRestDelayMs);
+    }
+
+    if (restDurationInput) {
+      restDurationInput.value = String(activeRestConfig.restDurationMs);
+    }
+
+    if (restDurationOutput) {
+      restDurationOutput.textContent = formatDurationLabel(activeRestConfig.restDurationMs);
+    }
+
+    supportedVisualSlots.forEach((slot) => {
+      const previewSource = currentAppearancePreviewSources[slot] ?? initialAppearancePreviewSources[slot] ?? '';
+      const isCustomized = Boolean(activeAppearanceSources[slot]);
+
+      if (appearancePreviews[slot]) {
+        appearancePreviews[slot]?.setAttribute('src', previewSource);
+      }
+
+      if (appearanceStatusTexts[slot]) {
+        appearanceStatusTexts[slot]!.textContent = isCustomized ? '已自定义素材' : '当前使用默认素材';
+      }
+
+      if (appearanceResetActions[slot]) {
+        (appearanceResetActions[slot] as HTMLButtonElement).disabled = !isCustomized;
+      }
+    });
+  }
+
+  function syncUi(previousState: UiStateSnapshot = captureUiState()): void {
+    const nextScale = getActiveScale();
 
     contextMenu.hidden = !isContextMenuOpen;
     contextMenu.style.left = `${contextMenuPosition.x}px`;
@@ -250,10 +383,13 @@ export function createPetControlSurface({
     });
     saveResizeAction.hidden = !isResizeEditing;
     cancelResizeAction.hidden = !isResizeEditing;
-    applyPetScale(activeScale);
+    syncSettingsUi();
+    applyPetScale(nextScale);
     syncWindowLayout?.({
-      petScale: activeScale,
+      petScale: nextScale,
+      previousPetScale: previousState.activeScale,
       isEditing: isResizeEditing,
+      wasEditing: previousState.isResizeEditing,
       activeResizeCorner: resizeDragStart?.corner ?? null,
     });
   }
@@ -279,7 +415,7 @@ export function createPetControlSurface({
     syncUi();
     void dispatchRuntimeCommand({ type: 'refresh-interactivity' });
 
-    if (options.refreshRestCycle && !isResizeEditing) {
+    if (options.refreshRestCycle && !isResizeEditing && !isSettingsOpen) {
       void dispatchRuntimeCommand({ type: 'refresh-rest-cycle' });
     }
   }
@@ -349,7 +485,7 @@ export function createPetControlSurface({
     }
 
     lastResizePointerPosition = pointerPosition;
-
+    const previousState = captureUiState();
     const geometryScale = resizeDragStart.geometry
       ? resolveResizeScaleFromGeometry(resizeDragStart.geometry, pointerPosition)
       : null;
@@ -359,16 +495,128 @@ export function createPetControlSurface({
     } else {
       const deltaX = pointerPosition.x - resizeDragStart.x;
       const deltaY = pointerPosition.y - resizeDragStart.y;
-      const inwardDelta = resolveResizeInwardDelta(deltaX * resizeDragStart.xSign, deltaY * resizeDragStart.ySign);
+      const inwardDelta = resolveResizeInwardDelta(
+        deltaX * resizeDragStart.xSign,
+        deltaY * resizeDragStart.ySign,
+      );
       draftPetScale = clampPetScale(resizeDragStart.scale - (inwardDelta / 200), { max: maxPetScale });
     }
 
-    syncUi();
+    syncUi(previousState);
   }
 
+  function persistPreferences(): void {
+    savePetPreferences(preferencesStorage, {
+      petScale: savedPetScale,
+      restConfig: activeRestConfig,
+      appearanceSources: activeAppearanceSources,
+    });
+  }
+
+  function enterResizeEditing(): void {
+    const previousState = captureUiState();
+    closeContextMenu({ refreshRestCycle: false });
+    isSettingsOpen = false;
+    isResizeEditing = true;
+    draftPetScale = savedPetScale;
+    syncUi(previousState);
+    void dispatchRuntimeCommand({ type: 'interrupt-rest-cycle' });
+  }
+
+  function saveResizeEditing(): void {
+    const previousState = captureUiState();
+    savedPetScale = draftPetScale;
+    isResizeEditing = false;
+    persistPreferences();
+    syncUi(previousState);
+    void dispatchRuntimeCommand({ type: 'refresh-rest-cycle' });
+  }
+
+  function cancelResizeEditing(): void {
+    const previousState = captureUiState();
+    draftPetScale = savedPetScale;
+    isResizeEditing = false;
+    syncUi(previousState);
+    void dispatchRuntimeCommand({ type: 'refresh-rest-cycle' });
+  }
+
+  function openLocalSettingsPanel(): void {
+    const previousState = captureUiState();
+    closeContextMenu({ refreshRestCycle: false });
+    isResizeEditing = false;
+    isSettingsOpen = true;
+    syncUi(previousState);
+    void dispatchRuntimeCommand({ type: 'interrupt-rest-cycle' });
+  }
+
+  function closeLocalSettingsPanel(): void {
+    if (!isSettingsOpen) {
+      return;
+    }
+
+    const previousState = captureUiState();
+    isSettingsOpen = false;
+    syncUi(previousState);
+    void dispatchRuntimeCommand({ type: 'refresh-rest-cycle' });
+  }
+
+  function handleSettingsAction(): void {
+    if (settingsPanel) {
+      openLocalSettingsPanel();
+      return;
+    }
+
+    closeContextMenu();
+    void openSettingsWindow?.();
+  }
+
+  function handleCloseWindow(): void {
+    closeContextMenu();
+    closeLocalSettingsPanel();
+    void windowController.closeWindow();
+  }
+
+  function handleContextMenuMouseEnter(): void {
+    isContextMenuHovered = true;
+    cancelScheduledContextMenuClose();
+    void dispatchRuntimeCommand({ type: 'set-interactive', interactive: true });
+  }
+
+  function handleContextMenuMouseLeave(): void {
+    isContextMenuHovered = false;
+    scheduleContextMenuClose();
+  }
+
+  function handleDocumentMouseDown(event: MouseEvent): void {
+    const target = event.target;
+
+    if (isContextMenuOpen && target instanceof Node && !contextMenu.contains(target)) {
+      closeContextMenu();
+    }
+  }
+
+  function handleDocumentMouseMove(event: MouseEvent): void {
+    if (!isContextMenuOpen || isResizeEditing || isSettingsOpen) {
+      return;
+    }
+
+    const pointerInsideMenu = isPointInsideContextMenuGraceRect(event.clientX, event.clientY);
+
+    if (pointerInsideMenu) {
+      if (!isContextMenuHovered) {
+        isContextMenuHovered = true;
+      }
+
+      cancelScheduledContextMenuClose();
+      return;
+    }
+
+    isContextMenuHovered = false;
+    scheduleContextMenuClose();
+  }
 
   function handleWindowMouseUp(): void {
-    const shouldRefreshRestCycle = dragTriggered && !isContextMenuOpen && !isResizeEditing;
+    const shouldRefreshRestCycle = dragTriggered && !isContextMenuOpen && !isResizeEditing && !isSettingsOpen;
     resetDragTracking();
 
     if (shouldRefreshRestCycle) {
@@ -419,78 +667,11 @@ export function createPetControlSurface({
   function handleCardContextMenu(event: MouseEvent): void {
     event.preventDefault();
 
-    if (isResizeEditing) {
+    if (isResizeEditing || isSettingsOpen) {
       return;
     }
 
     openContextMenuAt({ x: event.clientX, y: event.clientY });
-  }
-
-  function enterResizeEditing(): void {
-    closeContextMenu({ refreshRestCycle: false });
-    isResizeEditing = true;
-    draftPetScale = savedPetScale;
-    syncUi();
-    void dispatchRuntimeCommand({ type: 'interrupt-rest-cycle' });
-  }
-
-  function saveResizeEditing(): void {
-    savedPetScale = draftPetScale;
-    savePetPreferences(preferencesStorage, { petScale: savedPetScale });
-    isResizeEditing = false;
-    syncUi();
-    void dispatchRuntimeCommand({ type: 'refresh-rest-cycle' });
-  }
-
-  function cancelResizeEditing(): void {
-    draftPetScale = savedPetScale;
-    isResizeEditing = false;
-    syncUi();
-    void dispatchRuntimeCommand({ type: 'refresh-rest-cycle' });
-  }
-
-  function handleCloseWindow(): void {
-    closeContextMenu();
-    void windowController.closeWindow();
-  }
-
-  function handleContextMenuMouseEnter(): void {
-    isContextMenuHovered = true;
-    cancelScheduledContextMenuClose();
-    void dispatchRuntimeCommand({ type: 'set-interactive', interactive: true });
-  }
-
-  function handleContextMenuMouseLeave(): void {
-    isContextMenuHovered = false;
-    scheduleContextMenuClose();
-  }
-
-  function handleDocumentMouseDown(event: MouseEvent): void {
-    const target = event.target;
-
-    if (isContextMenuOpen && target instanceof Node && !contextMenu.contains(target)) {
-      closeContextMenu();
-    }
-  }
-
-  function handleDocumentMouseMove(event: MouseEvent): void {
-    if (!isContextMenuOpen || isResizeEditing) {
-      return;
-    }
-
-    const pointerInsideMenu = isPointInsideContextMenuGraceRect(event.clientX, event.clientY);
-
-    if (pointerInsideMenu) {
-      if (!isContextMenuHovered) {
-        isContextMenuHovered = true;
-      }
-
-      cancelScheduledContextMenuClose();
-      return;
-    }
-
-    isContextMenuHovered = false;
-    scheduleContextMenuClose();
   }
 
   function handleResizeHandleMouseDown(event: MouseEvent, handle: HTMLElement): void {
@@ -506,10 +687,12 @@ export function createPetControlSurface({
 
     event.preventDefault();
     event.stopPropagation();
+
     const pointerPosition = {
       x: event.clientX,
       y: event.clientY,
     };
+
     resizeDragStart = {
       x: pointerPosition.x,
       y: pointerPosition.y,
@@ -517,11 +700,65 @@ export function createPetControlSurface({
       xSign: resizeCornerSigns[corner].x,
       ySign: resizeCornerSigns[corner].y,
       corner,
-      geometry: createResizeGeometryDragStart(corner, draftPetScale, resizeOverlay, pointerPosition),
+      geometry: createResizeGeometryDragStart(
+        corner,
+        draftPetScale,
+        resolveResizeReferenceElement(handle, resizeOverlay),
+        pointerPosition,
+      ),
     };
     lastResizePointerPosition = pointerPosition;
     window.addEventListener('mousemove', handleWindowMouseMove);
     window.addEventListener('mouseup', handleWindowMouseUp);
+  }
+
+  function updateRestConfig(partialConfig: Partial<PetRuntimeRestConfig>): void {
+    activeRestConfig = {
+      ...activeRestConfig,
+      ...partialConfig,
+    };
+    syncSettingsUi();
+    applyRestConfig?.(activeRestConfig);
+  }
+
+  function resetLocalSettingsState(): void {
+    activeRestConfig = { ...DEFAULT_PET_REST_CONFIG };
+    activeAppearanceSources = {};
+    currentAppearancePreviewSources = { ...initialAppearancePreviewSources };
+    syncSettingsUi();
+  }
+
+  async function handleAppearanceInputChange(slot: PetVisualSlot): Promise<void> {
+    const input = appearanceInputs[slot];
+    const file = input?.files?.[0];
+
+    if (!file) {
+      return;
+    }
+
+    const dataUrl = await readFileAsDataUrl(file);
+    activeAppearanceSources = {
+      ...activeAppearanceSources,
+      [slot]: dataUrl,
+    };
+    currentAppearancePreviewSources = {
+      ...currentAppearancePreviewSources,
+      [slot]: dataUrl,
+    };
+    syncSettingsUi();
+    applyAppearanceSource?.(slot, dataUrl);
+  }
+
+  function handleAppearanceReset(slot: PetVisualSlot): void {
+    activeAppearanceSources = Object.fromEntries(
+      Object.entries(activeAppearanceSources).filter(([currentSlot]) => currentSlot !== slot),
+    ) as Partial<Record<PetVisualSlot, string>>;
+    currentAppearancePreviewSources = {
+      ...currentAppearancePreviewSources,
+      [slot]: initialAppearancePreviewSources[slot] ?? '',
+    };
+    syncSettingsUi();
+    applyAppearanceSource?.(slot, null);
   }
 
   syncUi();
@@ -533,9 +770,29 @@ export function createPetControlSurface({
       contextMenu.addEventListener('mouseenter', handleContextMenuMouseEnter);
       contextMenu.addEventListener('mouseleave', handleContextMenuMouseLeave);
       resizeAction.addEventListener('click', enterResizeEditing);
+      settingsAction?.addEventListener('click', handleSettingsAction);
       closeWindowAction.addEventListener('click', handleCloseWindow);
       saveResizeAction.addEventListener('click', saveResizeEditing);
       cancelResizeAction.addEventListener('click', cancelResizeEditing);
+      closeSettingsAction?.addEventListener('click', closeLocalSettingsPanel);
+      resetSettingsAction?.addEventListener('click', () => {
+        resetLocalSettingsState();
+        resetSettings?.();
+      });
+      idleRestDelayInput?.addEventListener('input', () => {
+        updateRestConfig({ idleRestDelayMs: clampIdleRestDelayMs(Number(idleRestDelayInput.value)) });
+      });
+      restDurationInput?.addEventListener('input', () => {
+        updateRestConfig({ restDurationMs: clampRestDurationMs(Number(restDurationInput.value)) });
+      });
+      supportedVisualSlots.forEach((slot) => {
+        appearanceInputs[slot]?.addEventListener('change', () => {
+          void handleAppearanceInputChange(slot);
+        });
+        appearanceResetActions[slot]?.addEventListener('click', () => {
+          handleAppearanceReset(slot);
+        });
+      });
       resizeHandles.forEach((handle) => {
         handle.addEventListener('mousedown', (event) => {
           handleResizeHandleMouseDown(event, handle);
@@ -553,7 +810,7 @@ export function createPetControlSurface({
       return true;
     },
     hasActivePointerGesture(): boolean {
-      return dragStartPosition !== null || dragTriggered || resizeDragStart !== null || isResizeEditing;
+      return dragStartPosition !== null || dragTriggered || resizeDragStart !== null || isResizeEditing || isSettingsOpen;
     },
     isContextMenuOpen(): boolean {
       return isContextMenuOpen;
