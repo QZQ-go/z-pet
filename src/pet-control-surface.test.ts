@@ -249,17 +249,42 @@ describe('pet-control-surface', () => {
     }
 
     setWindowScreenPosition({ x: 500, y: 400 });
-    resizeHandle.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0, clientX: 100, clientY: 100 }));
+    resizeHandle.dispatchEvent(new MouseEvent('mousedown', {
+      bubbles: true,
+      button: 0,
+      clientX: 100,
+      clientY: 100,
+      screenX: 600,
+      screenY: 500,
+    }));
 
-    setWindowScreenPosition({ x: 480, y: 360 });
-    window.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: 80, clientY: 100 }));
+    setWindowScreenPosition({ x: 440, y: 300 });
+    window.dispatchEvent(new MouseEvent('mousemove', {
+      bubbles: true,
+      clientX: 20,
+      clientY: 200,
+      screenX: 560,
+      screenY: 500,
+    }));
     const firstScale = Number(elements.root.style.getPropertyValue('--pet-scale'));
 
-    setWindowScreenPosition({ x: 450, y: 320 });
-    window.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: 90, clientY: 120 }));
+    setWindowScreenPosition({ x: 380, y: 220 });
+    window.dispatchEvent(new MouseEvent('mousemove', {
+      bubbles: true,
+      clientX: 250,
+      clientY: 380,
+      screenX: 530,
+      screenY: 480,
+    }));
     const secondScale = Number(elements.root.style.getPropertyValue('--pet-scale'));
 
-    window.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, clientX: 90, clientY: 120 }));
+    window.dispatchEvent(new MouseEvent('mouseup', {
+      bubbles: true,
+      clientX: 250,
+      clientY: 380,
+      screenX: 530,
+      screenY: 480,
+    }));
 
     expect(firstScale).toBeGreaterThan(1);
     expect(secondScale).toBeGreaterThan(firstScale);

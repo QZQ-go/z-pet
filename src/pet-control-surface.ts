@@ -72,6 +72,17 @@ function resolveWindowScreenOffset(): { x: number; y: number } {
 }
 
 function resolveStableResizePointerPosition(event: MouseEvent): { x: number; y: number } {
+  if (
+    Number.isFinite(event.screenX)
+    && Number.isFinite(event.screenY)
+    && (event.screenX !== 0 || event.screenY !== 0 || (event.clientX === 0 && event.clientY === 0))
+  ) {
+    return {
+      x: event.screenX,
+      y: event.screenY,
+    };
+  }
+
   const windowScreenOffset = resolveWindowScreenOffset();
 
   return {

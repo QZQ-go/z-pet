@@ -72,6 +72,10 @@ function resolveMaxPetScaleForScreenHeight(screenHeight: number): number {
   return Math.min(MAX_PET_SCALE, Math.max(MIN_PET_SCALE, maxScaleFromScreen));
 }
 
+function areLogicalSizesEqual(left: LogicalSizeValue | null, right: LogicalSizeValue | null): boolean {
+  return left?.width === right?.width && left?.height === right?.height;
+}
+
 export function mountPetApp(
   root: HTMLElement,
   {
@@ -129,25 +133,48 @@ export function mountPetApp(
   const mountedSaveResizeAction = saveResizeAction;
   const mountedCancelResizeAction = cancelResizeAction;
   const mountedResizeHandles = resizeHandles;
-  let lastWindowLayout: LogicalSizeValue | null = null;
-  let windowLayoutSync = Promise.resolve();
+  let lastAppliedWindowLayout: LogicalSizeValue | null = null;
+  let pendingWindowLayout: LogicalSizeValue | null = null;
+  let activeWindowLayoutSync: Promise<void> | null = null;
 
   function applyPetScale(scale: number): void {
     root.style.setProperty('--pet-scale', String(scale));
     mountedStage.style.setProperty('--pet-scale', String(scale));
   }
 
-  function syncWindowLayout({ petScale, isEditing }: { petScale: number; isEditing: boolean }): void {
-    const nextLayout = resolvePetWindowLayout(petScale, isEditing);
-
-    if (lastWindowLayout && lastWindowLayout.width === nextLayout.width && lastWindowLayout.height === nextLayout.height) {
+  function flushWindowLayoutSync(): void {
+    if (activeWindowLayoutSync || !pendingWindowLayout) {
       return;
     }
 
-    lastWindowLayout = nextLayout;
-    windowLayoutSync = windowLayoutSync
+    const nextLayout = pendingWindowLayout;
+    pendingWindowLayout = null;
+
+    if (areLogicalSizesEqual(lastAppliedWindowLayout, nextLayout)) {
+      flushWindowLayoutSync();
+      return;
+    }
+
+    activeWindowLayoutSync = windowController.syncWindowSizeKeepingBottomCenter(nextLayout)
       .catch(() => {})
-      .then(() => windowController.syncWindowSizeKeepingBottomCenter(nextLayout));
+      .then(() => {
+        lastAppliedWindowLayout = nextLayout;
+      })
+      .finally(() => {
+        activeWindowLayoutSync = null;
+        flushWindowLayoutSync();
+      });
+  }
+
+  function syncWindowLayout({ petScale, isEditing }: { petScale: number; isEditing: boolean }): void {
+    const nextLayout = resolvePetWindowLayout(petScale, isEditing);
+
+    if (areLogicalSizesEqual(pendingWindowLayout, nextLayout) || areLogicalSizesEqual(lastAppliedWindowLayout, nextLayout)) {
+      return;
+    }
+
+    pendingWindowLayout = nextLayout;
+    flushWindowLayoutSync();
   }
 
   const runtime = createPetRuntime({

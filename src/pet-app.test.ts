@@ -174,6 +174,21 @@ function getLastItem<T>(items: T[]): T | undefined {
   return items[items.length - 1];
 }
 
+function createDeferredPromise<T = void>(): {
+  promise: Promise<T>;
+  resolve: (value: T | PromiseLike<T>) => void;
+  reject: (reason?: unknown) => void;
+} {
+  let resolve!: (value: T | PromiseLike<T>) => void;
+  let reject!: (reason?: unknown) => void;
+  const promise = new Promise<T>((promiseResolve, promiseReject) => {
+    resolve = promiseResolve;
+    reject = promiseReject;
+  });
+
+  return { promise, resolve, reject };
+}
+
 describe('pet-app', () => {
   beforeEach(() => {
     vi.useFakeTimers();
@@ -503,6 +518,80 @@ describe('pet-app', () => {
       expect(grownLayout.width).toBeGreaterThan(editLayout.width);
       expect(grownLayout.height).toBeGreaterThan(editLayout.height);
     });
+  });
+
+  it('coalesces queued window resize syncs to the latest drag layout', async () => {
+    const root = document.createElement('div');
+    const syncWindowSizeCalls: Array<{ width: number; height: number }> = [];
+    const pendingSyncs: Array<ReturnType<typeof createDeferredPromise>> = [];
+    const windowController = createWindowControllerSpy();
+
+    windowController.syncWindowSizeKeepingBottomCenter = async (size): Promise<void> => {
+      syncWindowSizeCalls.push(size);
+      const deferred = createDeferredPromise();
+      pendingSyncs.push(deferred);
+      return deferred.promise;
+    };
+
+    await mountPetApp(root, {
+      idleAssetUrl: '/src/assets/pet-idle.webp',
+      workingAssetUrl: '/src/assets/pet-working.webp',
+      restPhoneAssetUrl: '/src/assets/pet-rest-phone.webp',
+      restTiptoeAssetUrl: '/src/assets/pet-rest-tiptoe.webp',
+      storage: createStorageStub(),
+      windowController,
+    });
+
+    expect(syncWindowSizeCalls).toEqual([{ width: 360, height: 480 }]);
+
+    enterResizeMode(root);
+    await flushMicrotasks();
+    expect(syncWindowSizeCalls).toEqual([{ width: 360, height: 480 }]);
+
+    const resizeHandle = getResizeHandle(root, 'top-left');
+    resizeHandle.dispatchEvent(new MouseEvent('mousedown', {
+      bubbles: true,
+      button: 0,
+      clientX: 100,
+      clientY: 100,
+      screenX: 600,
+      screenY: 500,
+    }));
+
+    window.dispatchEvent(new MouseEvent('mousemove', {
+      bubbles: true,
+      clientX: 60,
+      clientY: 60,
+      screenX: 560,
+      screenY: 460,
+    }));
+    window.dispatchEvent(new MouseEvent('mousemove', {
+      bubbles: true,
+      clientX: 30,
+      clientY: 30,
+      screenX: 530,
+      screenY: 430,
+    }));
+    window.dispatchEvent(new MouseEvent('mouseup', {
+      bubbles: true,
+      clientX: 30,
+      clientY: 30,
+      screenX: 530,
+      screenY: 430,
+    }));
+
+    await flushMicrotasks();
+    expect(syncWindowSizeCalls).toEqual([{ width: 360, height: 480 }]);
+
+    pendingSyncs.shift()?.resolve();
+    await flushMicrotasks(4);
+
+    expect(syncWindowSizeCalls).toHaveLength(2);
+    expect(syncWindowSizeCalls[1].width).toBeGreaterThan(360);
+    expect(syncWindowSizeCalls[1].height).toBeGreaterThan(556);
+
+    pendingSyncs.shift()?.resolve();
+    await flushMicrotasks(4);
   });
 
   it('caps resize growth so the pet stage never exceeds half the screen height', async () => {
