@@ -38,6 +38,8 @@ export interface PetHitTester {
 interface CreateAlphaHitTesterOptions {
   idleAssetUrl: string;
   workingAssetUrl: string;
+  restPhoneAssetUrl: string;
+  restTiptoeAssetUrl: string;
   alphaThreshold?: number;
 }
 
@@ -85,11 +87,15 @@ export function isAlphaHit(raster: AlphaRaster, pixel: ImagePixel | null, alphaT
 export function createAlphaHitTester({
   idleAssetUrl,
   workingAssetUrl,
+  restPhoneAssetUrl,
+  restTiptoeAssetUrl,
   alphaThreshold = DEFAULT_ALPHA_THRESHOLD,
 }: CreateAlphaHitTesterOptions): PetHitTester {
   const rasterPromises: Record<PetState['mode'], Promise<AlphaRaster | null>> = {
     idle: loadAlphaRaster(idleAssetUrl).catch(() => null),
     working: loadAlphaRaster(workingAssetUrl).catch(() => null),
+    'rest-phone': loadAlphaRaster(restPhoneAssetUrl).catch(() => null),
+    'rest-tiptoe': loadAlphaRaster(restTiptoeAssetUrl).catch(() => null),
   };
 
   return {
