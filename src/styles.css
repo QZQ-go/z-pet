@@ -194,10 +194,6 @@ body {
   outline-offset: 4px;
 }
 
-.pet--working .pet-card {
-  transform: rotateY(180deg);
-}
-
 .pet-card__face {
   position: absolute;
   inset: 0;
