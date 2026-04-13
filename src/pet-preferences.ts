@@ -8,12 +8,20 @@ export const MAX_PET_SCALE = 2;
 
 const PREFERENCES_KEY = 'z-pet:preferences';
 
-export function clampPetScale(value: unknown): number {
+interface ClampPetScaleOptions {
+  max?: number;
+}
+
+export function clampPetScale(value: unknown, options: ClampPetScaleOptions = {}): number {
   if (typeof value !== 'number' || Number.isNaN(value)) {
     return DEFAULT_PET_SCALE;
   }
 
-  return Math.min(MAX_PET_SCALE, Math.max(MIN_PET_SCALE, value));
+  const effectiveMax = typeof options.max === 'number' && Number.isFinite(options.max)
+    ? Math.min(MAX_PET_SCALE, Math.max(MIN_PET_SCALE, options.max))
+    : MAX_PET_SCALE;
+
+  return Math.min(effectiveMax, Math.max(MIN_PET_SCALE, value));
 }
 
 export function loadPetPreferences(storage: Pick<Storage, 'getItem'>): PetPreferences {

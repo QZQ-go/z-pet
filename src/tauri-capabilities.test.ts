@@ -10,6 +10,8 @@ describe('tauri capability config', () => {
     const config = capabilityConfig as TauriCapabilityConfig;
 
     expect(config.permissions).toContain('core:window:allow-set-ignore-cursor-events');
+    expect(config.permissions).toContain('core:window:allow-set-position');
+    expect(config.permissions).toContain('core:window:allow-set-size');
     expect(config.permissions).toContain('core:window:allow-start-dragging');
     expect(config.permissions).toContain('core:window:allow-close');
   });
