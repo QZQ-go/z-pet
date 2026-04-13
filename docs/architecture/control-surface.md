@@ -1,103 +1,103 @@
-# Control Surface Boundary
+# Control Surface 边界定义
 
-## Responsibility
+## 职责
 
-The Control Surface owns how users and host-level interactions send instructions into the pet system.
+Control Surface 负责管理“用户和宿主环境如何向桌宠系统发出指令”这件事。
 
-It includes present and future control entry points such as:
+它包含当前和未来可能存在的控制入口，例如：
 
-- the right-click context menu
-- future menu bar actions
-- future management panel flows
-- preference-related user actions
-- host or system-level commands that should affect pet behavior
+- 右键上下文菜单
+- 未来菜单栏动作
+- 未来管理面板流程
+- 与偏好设置相关的用户操作
+- 会影响桌宠行为的宿主或系统级命令
 
-Its job is not to decide pet behavior internally. Its job is to turn user or host intent into explicit commands for the runtime and supporting services.
+它的职责不是在内部决定桌宠该怎么表现，而是把用户或宿主的意图转换成明确的命令，交给运行时或其他支持服务处理。
 
-## Why This Module Exists
+## 为什么要有这个模块
 
-Current control behavior is still largely embedded in `src/pet-app.ts`. That is acceptable for early prototyping, but it does not scale once the project gains more entry points.
+当前很多控制相关行为仍然被直接写在 `src/pet-app.ts` 中。对于原型阶段来说这很正常，但一旦项目拥有更多入口，这种写法就会迅速失控。
 
-Current relevant files:
+当前相关文件包括：
 
 - `src/pet-app.ts`
 - `src/pet-window.ts`
 - `src/pet-preferences.ts`
 
-The architecture should separate control concerns from pet behavior concerns so that adding a menu bar or management panel does not require rewriting core runtime logic.
+因此，架构上必须把“控制相关职责”和“桌宠行为职责”分开，否则以后每增加一个菜单栏动作或管理面板入口，都要去改核心运行时逻辑。
 
-## What the Control Surface Owns
+## 控制面应当拥有的内容
 
-### User Interaction Entry Points
+### 用户交互入口
 
-The control surface owns the presentation and handling of interactions such as:
+控制面负责以下交互的展示与处理：
 
-- opening and closing context menus
-- dispatching menu actions
-- exposing preference actions
-- entering future management flows
-- mediating system-level triggers into app commands
+- 打开和关闭上下文菜单
+- 分发菜单动作
+- 暴露偏好设置入口
+- 进入未来的管理流程
+- 把系统级触发转成应用命令
 
-### Command Translation
+### 命令翻译
 
-The control surface should translate raw user intent into explicit app commands. For example:
+控制面的一个关键职责，是把原始用户意图翻译为明确的应用级命令。例如：
 
-- user clicks “switch to working”
-- user saves a preference change
-- user chooses a pet asset pack
-- future management panel changes a runtime rule
+- 用户点击“切换到工作态”
+- 用户保存偏好设置修改
+- 用户选择某个桌宠素材包
+- 未来管理面板修改某项运行时规则
 
-The control surface should translate those actions into a stable call or message into the runtime or another dedicated service.
+这些动作不应直接改内部状态，而应被翻译为稳定的调用或消息，再传给运行时或其他专门服务。
 
-### Preference Entry and Application
+### 偏好设置入口与应用
 
-Preference-related flows belong here at the UX level. The control surface decides when a user may edit or apply a preference. A lower-level persistence module may still perform the actual save/load work.
+从 UX 角度看，偏好设置相关流程应归属控制面。控制面决定用户何时可以修改设置、何时应用设置。至于真正的读写落地，则可以交给更底层的持久化模块。
 
-## What the Control Surface Does Not Own
+## 控制面不应拥有的内容
 
-The control surface should not own:
+控制面不应该直接负责：
 
-- the pet's internal behavior rules
-- animation policy
-- runtime timing rules
-- direct AI provider communication
-- image transition semantics beyond choosing a high-level command
+- 桌宠内部行为规则
+- 动画策略
+- 运行时定时规则
+- AI 提供方通信逻辑
+- 除了选择高层命令之外的图片切换语义
 
-It can request those outcomes, but it should not implement them.
+它可以请求这些结果，但不应自己实现它们。
 
-## Current Code Mapping
+## 当前代码映射
 
 ### `src/pet-app.ts`
 
-This is the current control center for much of the app. It handles menu behavior, window interaction coordination, and some preference wiring. It is the main file that should eventually be decomposed.
+这个文件目前仍然是应用的大控制器，菜单行为、窗口交互协调和部分偏好设置串联都在这里。它正是未来最需要被拆解的文件之一。
 
 ### `src/pet-window.ts`
 
-This file wraps window-level integration points. It belongs close to the control surface because window operations are part of host interaction, not pet behavior semantics.
+这个文件封装了窗口层的集成点。由于窗口操作属于宿主交互，而不属于桌宠行为语义，所以它天然更接近控制面。
 
 ### `src/pet-preferences.ts`
 
-This file is currently a small persistence-focused module. In the future architecture, it supports the control surface, but should not itself become the owner of interaction workflows.
+这个文件现在是一个偏持久化的小模块。未来架构中，它应作为控制面的支持模块存在，而不是自己去拥有完整的交互流程。
 
-## Communication Rule
+## 通信规则
 
-The control surface should communicate with the Pet Runtime through explicit commands or messages rather than through shared ad hoc DOM logic.
+Control Surface 与 Pet Runtime 之间的通信，应通过明确的命令或消息进行，而不是靠共享的临时 DOM 逻辑。
 
-Examples of good boundaries:
+一个合理的边界例子如下：
 
 - `dispatchCommand({ type: 'set-mode', mode: 'working' })`
 - `dispatchCommand({ type: 'resume-idle', strategy: 'randomized' })`
 - `dispatchCommand({ type: 'play-action', action: 'flip' })`
 
-The exact mechanism can be a function call, event bus, command dispatcher, or typed message channel. What matters is that the control layer expresses intent and the runtime owns interpretation.
+具体机制可以是函数调用、事件总线、命令分发器，或者类型化消息通道。关键不在形式，而在边界：控制层表达意图，运行时解释意图。
 
-## Future Direction
+## 未来方向
 
-As the project grows, the control surface should be able to add new shells without changing the runtime contract:
+随着项目成长，控制面应该能够不断增加新壳层，而不需要改动运行时契约本身，例如：
 
-- a richer right-click menu
-- a menu bar integration
-- a management panel
-- automation or scripting entry points
+- 更丰富的右键菜单
+- 菜单栏集成
+- 管理面板
+- 自动化或脚本化入口
 
-That flexibility is the main reason to keep this boundary clean now.
+也正因为如此，现在就必须把这个边界保持干净。

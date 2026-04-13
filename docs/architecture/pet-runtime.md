@@ -1,60 +1,60 @@
-# Pet Runtime Boundary
+# Pet Runtime 边界定义
 
-## Responsibility
+## 职责
 
-The Pet Runtime is the module that decides what the pet is doing, how it should look, and when it should transition between visible behaviors.
+Pet Runtime 是决定桌宠“正在做什么、应该呈现成什么样、以及何时切换到下一种可见行为”的核心模块。
 
-It should become the single source of truth for:
+它应当成为以下内容的单一事实来源：
 
-- pet mode, such as `idle` and `working`
-- action-level behavior, such as breathing, swaying, flipping, or other lightweight pseudo-animations
-- which asset set is active for the current mode
-- timing rules for random idle behavior and automatic return behavior
-- translation of external messages into internal runtime state changes
+- 桌宠模式，例如 `idle`、`working`
+- 动作级行为，例如呼吸、轻摆、翻转等轻量伪动画
+- 当前模式下启用的素材套组
+- 静息随机行为与自动回退的时间规则
+- 把外部消息翻译为内部运行时状态变化
 
-If another part of the system wants the pet to behave differently, it should ask the runtime through an explicit command or message.
+如果系统中的其他部分想改变桌宠行为，就应该通过明确的命令或消息去请求运行时，而不是绕过它直接改界面。
 
-## Why This Module Exists
+## 为什么要有这个模块
 
-Today, the project already has the beginnings of a runtime model, but the logic is still distributed through UI orchestration code.
+现在项目里其实已经有了运行时模型的雏形，但相关逻辑仍然分散在 UI 编排代码中。
 
-Current relevant files:
+当前相关文件包括：
 
 - `src/pet-app.ts`
 - `src/pet-stage.ts`
 - `src/pet-state.ts`
 - `src/pet-hit-test.ts`
 
-The architecture direction is to make the runtime a real domain module instead of leaving behavior decisions embedded in app wiring.
+架构上的目标，是把运行时变成真正的领域模块，而不是把行为决策长期埋在应用装配逻辑里。
 
-## What the Runtime Owns
+## 运行时应当拥有的内容
 
-### Behavior State
+### 行为状态
 
-The runtime owns the pet's current behavior-facing state, including:
+运行时负责桌宠当前面向行为层的状态，包括：
 
-- current mode
-- current visible action
-- current transition in progress
-- current active asset pack or image pair
-- runtime timers for delayed or random behavior
+- 当前模式
+- 当前可见动作
+- 当前是否处于过渡中
+- 当前启用的素材套组或图片组合
+- 与延迟行为、随机行为相关的运行时定时器
 
-This should evolve beyond the current simple `idle` / `working` model when the product needs it, but the ownership boundary should remain here.
+随着产品演进，它一定会超出现在简单的 `idle / working` 模型，但这个所有权边界应始终留在这里。
 
-### Pseudo-Animation Model
+### 伪动画模型
 
-The project vision depends on making static images feel alive without heavy frame animation. The runtime should therefore own the semantic animation layer, such as:
+项目的产品方向就是让静态图片在不依赖逐帧动画的情况下也具有生命感，因此运行时应当拥有语义层的动画选择权，例如：
 
-- idle breathing
-- subtle sway or bounce
-- card-flip style transitions between forms
-- one-shot reaction actions triggered by app events
+- 静息呼吸
+- 轻微摆动或弹跳
+- 不同形态间的卡片翻转切换
+- 由系统事件触发的一次性反应动作
 
-The runtime decides **which behavior is active**. Rendering details can still be implemented elsewhere, but runtime decides intent and timing.
+运行时负责决定**当前激活的是哪一种行为**。至于具体怎么渲染，可以由其他层实现，但“要播放什么、何时播放、播放多久”应由运行时决定。
 
-### Message-Driven State Changes
+### 由消息驱动的状态变化
 
-The runtime should accept explicit external requests, for example:
+运行时应当能够接受来自外部的显式请求，例如：
 
 - `SetMode(idle)`
 - `SetMode(working)`
@@ -62,62 +62,62 @@ The runtime should accept explicit external requests, for example:
 - `ResumeIdle(randomized)`
 - `ApplyBehaviorHint(chatting)`
 
-The exact type system can evolve later. What matters is the rule: external systems ask for behavior through a stable runtime-facing contract.
+这些接口以后可以继续演进成更正式的类型系统，但核心规则不应变化：外部系统通过稳定的运行时契约来请求行为，而不是直接干预内部状态。
 
-## What the Runtime Does Not Own
+## 运行时不应拥有的内容
 
-The runtime should not own:
+运行时不应该直接负责：
 
-- right-click menu presentation
-- future menu bar UI
-- management panel UI
-- direct window API control
-- backend/provider logic for AI services
-- persistence UX decisions
+- 右键菜单展示
+- 未来菜单栏 UI
+- 管理面板 UI
+- 直接操作窗口 API
+- AI 服务的后端接入逻辑
+- 偏好设置的交互流程
 
-It may expose state that those systems consume, but it should not become a host UI dumping ground.
+它可以暴露状态给这些系统消费，但不应该退化成一个无边界的宿主 UI 杂物箱。
 
-## Current Code Mapping
+## 当前代码映射
 
 ### `src/pet-state.ts`
 
-This is the clearest seed of the runtime model today. It currently represents a small pet mode model and should remain part of runtime concerns.
+这是当前最接近运行时模型核心的地方。它目前只表示一个很小的桌宠模式模型，后续仍然应该属于运行时职责范围。
 
 ### `src/pet-stage.ts`
 
-This file currently renders the stage. It should remain a rendering-oriented layer, but the data it renders should increasingly come from runtime-controlled state.
+这个文件当前负责舞台渲染。未来它仍然可以作为偏渲染层的实现，但它所渲染的数据应越来越多地来自运行时控制的状态。
 
 ### `src/pet-hit-test.ts`
 
-Hit testing is tied to visible pet shape and interaction behavior. It is closely related to runtime representation, though not necessarily to high-level mode logic.
+命中检测与桌宠的可见形态和交互边界密切相关。它与运行时表达层关系很近，但不一定属于高层模式逻辑本身。
 
 ### `src/pet-app.ts`
 
-This file currently mixes runtime decisions with UI and host orchestration. Over time, runtime-specific behavior decisions should be extracted out of it.
+这个文件现在同时混合了运行时决策、UI 编排和宿主交互。后续应逐步把真正属于运行时的行为判断从这里抽出去。
 
-## Inbound and Outbound Contract
+## 输入与输出契约
 
-### Inbound
+### 输入
 
-The runtime should accept commands or messages from:
+运行时应当接受来自以下来源的命令或消息：
 
-- control UI
-- future AI systems
-- host integrations
-- scheduled timers
+- 控制 UI
+- 未来 AI 系统
+- 宿主集成
+- 定时调度器
 
-### Outbound
+### 输出
 
-The runtime should expose state or events such as:
+运行时应对外暴露类似这样的状态或事件：
 
-- current mode changed
-- action started
-- action finished
-- return-to-idle scheduled
-- current visual state snapshot
+- 当前模式已变更
+- 动作开始
+- 动作结束
+- 已安排回到静息态
+- 当前视觉状态快照
 
-That outbound interface is what lets control and AI layers remain loosely coupled.
+正是这套输出接口，才能让控制层和 AI 层在不强耦合的前提下协作。
 
-## Future Direction
+## 未来方向
 
-This module is the architectural center of the product. If the project succeeds at making the pet a reusable runtime that responds to messages, then menu systems, management panels, and AI backends can all evolve independently around it.
+这个模块是整个产品架构的中心。如果项目最终能够把桌宠做成一个真正可复用、能够响应消息的运行时，那么菜单系统、管理面板和 AI 后端就都能围绕它独立演进，而不会互相拖累。
