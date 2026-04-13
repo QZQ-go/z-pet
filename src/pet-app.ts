@@ -1,7 +1,7 @@
-import { renderPetStage } from './pet-stage';
 import { createAlphaHitTester, type PetHitTester } from './pet-hit-test';
-import { createPetState, getPetModeClass, togglePetMode, type PetState } from './pet-state';
 import { clampPetScale, loadPetPreferences, savePetPreferences } from './pet-preferences';
+import { renderPetStage } from './pet-stage';
+import { createPetState, getPetModeClass, togglePetMode, type PetState } from './pet-state';
 import { createPetWindowController, type PetWindowController } from './pet-window';
 
 interface MountPetAppOptions {
@@ -16,6 +16,31 @@ const DRAG_THRESHOLD_PX = 8;
 const CURSOR_POLL_INTERVAL_MS = 100;
 const CONTEXT_MENU_CLOSE_DELAY_MS = 2000;
 const CONTEXT_MENU_GRACE_PX = 8;
+
+type ResizeCorner = 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right';
+
+const resizeCornerSigns: Record<ResizeCorner, { x: number; y: number }> = {
+  'top-left': { x: 1, y: 1 },
+  'top-right': { x: -1, y: 1 },
+  'bottom-left': { x: 1, y: -1 },
+  'bottom-right': { x: -1, y: -1 },
+};
+
+function resolveResizeInwardDelta(xDelta: number, yDelta: number): number {
+  if (xDelta === 0) {
+    return yDelta;
+  }
+
+  if (yDelta === 0) {
+    return xDelta;
+  }
+
+  if (Math.sign(xDelta) === Math.sign(yDelta)) {
+    return (xDelta + yDelta) / 2;
+  }
+
+  return Math.abs(xDelta) >= Math.abs(yDelta) ? xDelta : yDelta;
+}
 
 function createFallbackStorage(): Pick<Storage, 'getItem' | 'setItem'> {
   const map = new Map<string, string>();
@@ -68,7 +93,7 @@ export function mountPetApp(
   let isResizeEditing = false;
   let contextMenuPosition = { x: 0, y: 0 };
   let contextMenuCloseTimeoutId: number | null = null;
-  let resizeDragStart: { x: number; y: number; scale: number } | null = null;
+  let resizeDragStart: { x: number; y: number; scale: number; xSign: number; ySign: number } | null = null;
 
   root.innerHTML = renderPetStage({
     state,
@@ -93,9 +118,9 @@ export function mountPetApp(
   const resizeOverlay = root.querySelector<HTMLElement>('.pet-resize-overlay');
   const saveResizeAction = root.querySelector<HTMLElement>('[data-action="save-resize"]');
   const cancelResizeAction = root.querySelector<HTMLElement>('[data-action="cancel-resize"]');
-  const resizeHandle = root.querySelector<HTMLElement>('.pet-resize-handle');
+  const resizeHandles = Array.from(root.querySelectorAll<HTMLElement>('.pet-resize-handle'));
 
-  if (!stage || !card || !frontFace || !backFace || !contextMenu || !resizeAction || !closeWindowAction || !resizeOverlay || !saveResizeAction || !cancelResizeAction || !resizeHandle) {
+  if (!stage || !card || !frontFace || !backFace || !contextMenu || !resizeAction || !closeWindowAction || !resizeOverlay || !saveResizeAction || !cancelResizeAction || resizeHandles.length !== 4) {
     throw new Error('Pet stage failed to mount');
   }
 
@@ -109,7 +134,7 @@ export function mountPetApp(
   const mountedCloseWindowAction = closeWindowAction;
   const mountedSaveResizeAction = saveResizeAction;
   const mountedCancelResizeAction = cancelResizeAction;
-  const mountedResizeHandle = resizeHandle;
+  const mountedResizeHandles = resizeHandles;
 
   function applyPetScale(scale: number): void {
     root.style.setProperty('--pet-scale', String(scale));
@@ -128,7 +153,9 @@ export function mountPetApp(
     mountedContextMenu.style.left = `${contextMenuPosition.x}px`;
     mountedContextMenu.style.top = `${contextMenuPosition.y}px`;
     mountedResizeOverlay.hidden = !isResizeEditing;
-    mountedResizeHandle.hidden = !isResizeEditing;
+    mountedResizeHandles.forEach((handle) => {
+      handle.hidden = !isResizeEditing;
+    });
     mountedSaveResizeAction.hidden = !isResizeEditing;
     mountedCancelResizeAction.hidden = !isResizeEditing;
     applyPetScale(isResizeEditing ? draftPetScale : savedPetScale);
@@ -215,7 +242,8 @@ export function mountPetApp(
     if (resizeDragStart) {
       const deltaX = event.clientX - resizeDragStart.x;
       const deltaY = event.clientY - resizeDragStart.y;
-      draftPetScale = clampPetScale(resizeDragStart.scale - (((deltaX + deltaY) / 2) / 200));
+      const inwardDelta = resolveResizeInwardDelta(deltaX * resizeDragStart.xSign, deltaY * resizeDragStart.ySign);
+      draftPetScale = clampPetScale(resizeDragStart.scale - (inwardDelta / 200));
       syncResizeUi();
       return;
     }
@@ -421,20 +449,30 @@ export function mountPetApp(
   mountedSaveResizeAction.addEventListener('click', saveResizeEditing);
   mountedCancelResizeAction.addEventListener('click', cancelResizeEditing);
 
-  mountedResizeHandle.addEventListener('mousedown', (event) => {
-    if (event.button !== 0) {
-      return;
-    }
+  mountedResizeHandles.forEach((handle) => {
+    handle.addEventListener('mousedown', (event) => {
+      if (event.button !== 0) {
+        return;
+      }
 
-    event.preventDefault();
-    event.stopPropagation();
-    resizeDragStart = {
-      x: event.clientX,
-      y: event.clientY,
-      scale: draftPetScale,
-    };
-    window.addEventListener('mousemove', handleDragMove);
-    window.addEventListener('mouseup', handleDragEnd);
+      const corner = handle.dataset.resizeCorner as ResizeCorner | undefined;
+
+      if (!corner) {
+        return;
+      }
+
+      event.preventDefault();
+      event.stopPropagation();
+      resizeDragStart = {
+        x: event.clientX,
+        y: event.clientY,
+        scale: draftPetScale,
+        xSign: resizeCornerSigns[corner].x,
+        ySign: resizeCornerSigns[corner].y,
+      };
+      window.addEventListener('mousemove', handleDragMove);
+      window.addEventListener('mouseup', handleDragEnd);
+    });
   });
 
   document.addEventListener('mousedown', (event) => {

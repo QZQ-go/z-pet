@@ -2,8 +2,8 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mountPetApp } from './pet-app';
-import type { PetWindowController, PhysicalPoint } from './pet-window';
 import type { PetHitTester } from './pet-hit-test';
+import type { PetWindowController, PhysicalPoint } from './pet-window';
 
 function createStorageStub(): Storage {
   const map = new Map<string, string>();
@@ -697,6 +697,39 @@ describe('pet-app', () => {
     }));
 
     expect(Number(root.style.getPropertyValue('--pet-scale'))).toBeGreaterThan(1);
+  });
+
+  it('keeps growing from the dominant outward axis on an imperfect top-left corner drag', async () => {
+    const root = document.createElement('div');
+
+    await mountPetApp(root, {
+      idleAssetUrl: '/src/assets/pet-idle.png',
+      workingAssetUrl: '/src/assets/pet-working.png',
+      storage: createStorageStub(),
+      windowController: createWindowControllerSpy(),
+    });
+
+    enterResizeMode(root);
+
+    const resizeHandle = getResizeHandle(root, 'top-left');
+    resizeHandle.dispatchEvent(new MouseEvent('mousedown', {
+      bubbles: true,
+      button: 0,
+      clientX: 100,
+      clientY: 100,
+    }));
+    window.dispatchEvent(new MouseEvent('mousemove', {
+      bubbles: true,
+      clientX: 40,
+      clientY: 140,
+    }));
+    window.dispatchEvent(new MouseEvent('mouseup', {
+      bubbles: true,
+      clientX: 40,
+      clientY: 140,
+    }));
+
+    expect(Number(root.style.getPropertyValue('--pet-scale'))).toBeGreaterThan(1.2);
   });
 
   it.each([
