@@ -1,50 +1,50 @@
 # z-pet
 
-A Tauri desktop pet prototype built with Vanilla TypeScript.
+一个使用 Vanilla TypeScript 构建的 Tauri 桌面宠物原型项目。
 
-## Requirements
+## 环境要求
 
 - Node.js 20+
-- Rust toolchain
-- Tauri prerequisites for your platform
+- Rust 工具链
+- 当前平台所需的 Tauri 依赖环境
 
-## Install
+## 安装依赖
 
 ```bash
 npm install
 ```
 
-## Run the app
+## 运行项目
 
-### Frontend-only preview
+### 仅预览前端页面
 
-Use this when you only want to inspect the Vite page in a browser.
+当你只想在浏览器中查看 Vite 页面效果时，使用下面的命令：
 
 ```bash
 npm run dev
 ```
 
-### Tauri desktop app
+### 运行 Tauri 桌面应用
 
-Use this for normal local development.
+正常进行本地开发时，使用下面的命令：
 
 ```bash
 npm run tauri dev
 ```
 
-## Debugging notes
+## 调试说明
 
-- The current `tauri.conf.json` uses a **visible development window** (`transparent: false`, `decorations: true`) so the pet is easier to debug on macOS.
-- Once the desktop pet behavior is stable, you can switch the window back to the transparent desktop-pet configuration.
-- If the app window opens but the pet does not look right, first run `npm run dev` and verify the frontend in the browser before debugging the Tauri shell.
+- 当前 `tauri.conf.json` 使用的是**可见的开发窗口**（`transparent: false`、`decorations: true`），这样在 macOS 上调试桌宠会更方便。
+- 等桌宠的核心行为稳定后，可以再把窗口切回透明桌宠配置。
+- 如果应用窗口能够打开，但桌宠显示效果不对，建议先运行 `npm run dev`，在浏览器里确认前端页面正常，再继续排查 Tauri 壳层问题。
 
-## Verification
+## 验证命令
 
 ```bash
 npm test
 npm run build
 ```
 
-## Recommended IDE Setup
+## 推荐 IDE 配置
 
 - [VS Code](https://code.visualstudio.com/) + [Tauri](https://marketplace.visualstudio.com/items?itemName=tauri-apps.tauri-vscode) + [rust-analyzer](https://marketplace.visualstudio.com/items?itemName=rust-lang.rust-analyzer)
