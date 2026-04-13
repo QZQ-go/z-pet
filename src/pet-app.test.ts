@@ -396,7 +396,7 @@ describe('pet-app', () => {
     expect(menu.hidden).toBe(true);
   });
 
-  it('dismisses the custom menu when the pointer leaves it', async () => {
+  it('dismisses the custom menu shortly after the pointer leaves it', async () => {
     const root = document.createElement('div');
 
     await mountPetApp(root, {
@@ -411,7 +411,117 @@ describe('pet-app', () => {
 
     menu.dispatchEvent(new MouseEvent('mouseleave', { bubbles: true }));
 
+    expect(menu.hidden).toBe(false);
+
+    await vi.advanceTimersByTimeAsync(120);
     expect(menu.hidden).toBe(true);
+  });
+
+  it('waits briefly before dismissing when the pointer moves away without ever entering the menu box', async () => {
+    const root = document.createElement('div');
+
+    await mountPetApp(root, {
+      idleAssetUrl: '/src/assets/pet-idle.png',
+      workingAssetUrl: '/src/assets/pet-working.png',
+      storage: createStorageStub(),
+      windowController: createWindowControllerSpy(),
+    });
+
+    const card = root.querySelector<HTMLElement>('.pet-card');
+    const menu = root.querySelector<HTMLElement>('.pet-context-menu');
+
+    if (!menu) {
+      throw new Error('Expected context menu to mount');
+    }
+
+    vi.spyOn(menu, 'getBoundingClientRect').mockReturnValue({
+      x: 140,
+      y: 120,
+      width: 108,
+      height: 44,
+      top: 120,
+      right: 248,
+      bottom: 164,
+      left: 140,
+      toJSON: () => ({}),
+    });
+
+    card?.dispatchEvent(new MouseEvent('contextmenu', {
+      bubbles: true,
+      cancelable: true,
+      clientX: 80,
+      clientY: 120,
+    }));
+
+    expect(menu.hidden).toBe(false);
+
+    document.dispatchEvent(new MouseEvent('mousemove', {
+      bubbles: true,
+      clientX: 32,
+      clientY: 120,
+    }));
+
+    expect(menu.hidden).toBe(false);
+
+    await vi.advanceTimersByTimeAsync(119);
+    expect(menu.hidden).toBe(false);
+
+    await vi.advanceTimersByTimeAsync(1);
+    expect(menu.hidden).toBe(true);
+  });
+
+  it('keeps the custom menu open when the pointer returns during the close grace period', async () => {
+    const root = document.createElement('div');
+
+    await mountPetApp(root, {
+      idleAssetUrl: '/src/assets/pet-idle.png',
+      workingAssetUrl: '/src/assets/pet-working.png',
+      storage: createStorageStub(),
+      windowController: createWindowControllerSpy(),
+    });
+
+    const card = root.querySelector<HTMLElement>('.pet-card');
+    const menu = root.querySelector<HTMLElement>('.pet-context-menu');
+
+    if (!menu) {
+      throw new Error('Expected context menu to mount');
+    }
+
+    vi.spyOn(menu, 'getBoundingClientRect').mockReturnValue({
+      x: 140,
+      y: 120,
+      width: 108,
+      height: 44,
+      top: 120,
+      right: 248,
+      bottom: 164,
+      left: 140,
+      toJSON: () => ({}),
+    });
+
+    card?.dispatchEvent(new MouseEvent('contextmenu', {
+      bubbles: true,
+      cancelable: true,
+      clientX: 80,
+      clientY: 120,
+    }));
+
+    document.dispatchEvent(new MouseEvent('mousemove', {
+      bubbles: true,
+      clientX: 32,
+      clientY: 120,
+    }));
+
+    await vi.advanceTimersByTimeAsync(60);
+
+    document.dispatchEvent(new MouseEvent('mousemove', {
+      bubbles: true,
+      clientX: 144,
+      clientY: 124,
+    }));
+
+    await vi.advanceTimersByTimeAsync(120);
+    expect(menu.hidden).toBe(false);
   });
 
   it('dismisses the custom menu when the pet window loses focus', async () => {

@@ -14,6 +14,8 @@ interface MountPetAppOptions {
 
 const DRAG_THRESHOLD_PX = 8;
 const CURSOR_POLL_INTERVAL_MS = 100;
+const CONTEXT_MENU_CLOSE_DELAY_MS = 120;
+const CONTEXT_MENU_GRACE_PX = 8;
 
 function createFallbackStorage(): Pick<Storage, 'getItem' | 'setItem'> {
   const map = new Map<string, string>();
@@ -65,6 +67,7 @@ export function mountPetApp(
   let isContextMenuHovered = false;
   let isResizeEditing = false;
   let contextMenuPosition = { x: 0, y: 0 };
+  let contextMenuCloseTimeoutId: number | null = null;
   let resizeDragStart: { x: number; y: number; scale: number } | null = null;
 
   root.innerHTML = renderPetStage({
@@ -216,6 +219,11 @@ export function mountPetApp(
   }
 
   function closeContextMenu(): void {
+    if (contextMenuCloseTimeoutId !== null) {
+      window.clearTimeout(contextMenuCloseTimeoutId);
+      contextMenuCloseTimeoutId = null;
+    }
+
     if (!isContextMenuOpen && !isContextMenuHovered) {
       return;
     }
@@ -224,6 +232,35 @@ export function mountPetApp(
     isContextMenuHovered = false;
     syncResizeUi();
     void syncInteractivityFromCursor();
+  }
+
+  function scheduleContextMenuClose(): void {
+    if (contextMenuCloseTimeoutId !== null || !isContextMenuOpen) {
+      return;
+    }
+
+    contextMenuCloseTimeoutId = window.setTimeout(() => {
+      contextMenuCloseTimeoutId = null;
+      closeContextMenu();
+    }, CONTEXT_MENU_CLOSE_DELAY_MS);
+  }
+
+  function cancelScheduledContextMenuClose(): void {
+    if (contextMenuCloseTimeoutId === null) {
+      return;
+    }
+
+    window.clearTimeout(contextMenuCloseTimeoutId);
+    contextMenuCloseTimeoutId = null;
+  }
+
+  function isPointInsideContextMenuGraceRect(x: number, y: number): boolean {
+    const menuRect = mountedContextMenu.getBoundingClientRect();
+
+    return x >= menuRect.left - CONTEXT_MENU_GRACE_PX
+      && x <= menuRect.right + CONTEXT_MENU_GRACE_PX
+      && y >= menuRect.top - CONTEXT_MENU_GRACE_PX
+      && y <= menuRect.bottom + CONTEXT_MENU_GRACE_PX;
   }
 
   function clampContextMenuPosition(): void {
@@ -236,6 +273,7 @@ export function mountPetApp(
   }
 
   function openContextMenuAt(position: { x: number; y: number }): void {
+    cancelScheduledContextMenuClose();
     contextMenuPosition = position;
     isContextMenuOpen = true;
     isContextMenuHovered = true;
@@ -256,6 +294,27 @@ export function mountPetApp(
       x: event.clientX,
       y: event.clientY,
     });
+  }
+
+  function handleContextMenuPointerMove(event: MouseEvent): void {
+    if (!isContextMenuOpen || isResizeEditing) {
+      return;
+    }
+
+    const pointerInsideMenu = isPointInsideContextMenuGraceRect(event.clientX, event.clientY);
+
+    if (pointerInsideMenu) {
+      if (!isContextMenuHovered) {
+        isContextMenuHovered = true;
+      }
+
+      cancelScheduledContextMenuClose();
+
+      return;
+    }
+
+    isContextMenuHovered = false;
+    scheduleContextMenuClose();
   }
 
   function enterResizeEditing(): void {
@@ -327,11 +386,12 @@ export function mountPetApp(
   mountedCard.addEventListener('contextmenu', openContextMenu);
   mountedContextMenu.addEventListener('mouseenter', () => {
     isContextMenuHovered = true;
+    cancelScheduledContextMenuClose();
     void setInteractiveState(true);
   });
   mountedContextMenu.addEventListener('mouseleave', () => {
     isContextMenuHovered = false;
-    closeContextMenu();
+    scheduleContextMenuClose();
   });
 
   mountedResizeAction.addEventListener('click', enterResizeEditing);
@@ -361,4 +421,5 @@ export function mountPetApp(
       closeContextMenu();
     }
   });
+  document.addEventListener('mousemove', handleContextMenuPointerMove);
 }
