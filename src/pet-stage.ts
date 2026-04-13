@@ -13,6 +13,8 @@ interface RenderPetStageOptions {
   };
 }
 
+const resizeCorners = ['top-left', 'top-right', 'bottom-left', 'bottom-right'] as const;
+
 export function renderPetStage({
   state,
   idleAssetUrl,
@@ -47,7 +49,7 @@ export function renderPetStage({
             <button class="pet-resize-action" type="button" data-action="save-resize"${isEditing ? '' : ' hidden'}>保存</button>
             <button class="pet-resize-action" type="button" data-action="cancel-resize"${isEditing ? '' : ' hidden'}>取消</button>
           </div>
-          <button class="pet-resize-handle" type="button" aria-label="Resize pet"${isEditing ? '' : ' hidden'}></button>
+          ${resizeCorners.map((corner) => `<button class="pet-resize-handle" type="button" aria-label="Resize pet" data-resize-corner="${corner}"${isEditing ? '' : ' hidden'}></button>`).join('')}
         </div>
       </div>
     </div>
