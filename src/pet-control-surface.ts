@@ -61,6 +61,25 @@ function resolveResizeInwardDelta(xDelta: number, yDelta: number): number {
   return Math.abs(xDelta) >= Math.abs(yDelta) ? xDelta : yDelta;
 }
 
+function resolveWindowScreenOffset(): { x: number; y: number } {
+  const screenX = Number.isFinite(window.screenX) ? window.screenX : window.screenLeft;
+  const screenY = Number.isFinite(window.screenY) ? window.screenY : window.screenTop;
+
+  return {
+    x: Number.isFinite(screenX) ? screenX : 0,
+    y: Number.isFinite(screenY) ? screenY : 0,
+  };
+}
+
+function resolveStableResizePointerPosition(event: MouseEvent): { x: number; y: number } {
+  const windowScreenOffset = resolveWindowScreenOffset();
+
+  return {
+    x: windowScreenOffset.x + event.clientX,
+    y: windowScreenOffset.y + event.clientY,
+  };
+}
+
 export function createPetControlSurface({
   card,
   contextMenu,
@@ -193,8 +212,9 @@ export function createPetControlSurface({
 
   function handleWindowMouseMove(event: MouseEvent): void {
     if (resizeDragStart) {
-      const deltaX = event.clientX - resizeDragStart.x;
-      const deltaY = event.clientY - resizeDragStart.y;
+      const pointerPosition = resolveStableResizePointerPosition(event);
+      const deltaX = pointerPosition.x - resizeDragStart.x;
+      const deltaY = pointerPosition.y - resizeDragStart.y;
       const inwardDelta = resolveResizeInwardDelta(deltaX * resizeDragStart.xSign, deltaY * resizeDragStart.ySign);
       draftPetScale = clampPetScale(resizeDragStart.scale - (inwardDelta / 200), { max: maxPetScale });
       syncUi();
@@ -322,9 +342,10 @@ export function createPetControlSurface({
 
     event.preventDefault();
     event.stopPropagation();
+    const pointerPosition = resolveStableResizePointerPosition(event);
     resizeDragStart = {
-      x: event.clientX,
-      y: event.clientY,
+      x: pointerPosition.x,
+      y: pointerPosition.y,
       scale: draftPetScale,
       xSign: resizeCornerSigns[corner].x,
       ySign: resizeCornerSigns[corner].y,

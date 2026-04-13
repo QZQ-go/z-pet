@@ -91,9 +91,21 @@ function createElements() {
   };
 }
 
+function setWindowScreenPosition(position: { x: number; y: number }): void {
+  Object.defineProperty(window, 'screenX', {
+    configurable: true,
+    value: position.x,
+  });
+  Object.defineProperty(window, 'screenY', {
+    configurable: true,
+    value: position.y,
+  });
+}
+
 describe('pet-control-surface', () => {
   beforeEach(() => {
     vi.useFakeTimers();
+    setWindowScreenPosition({ x: 0, y: 0 });
   });
 
   it('opens the menu, enters resize mode, and saves the new scale', () => {
@@ -206,6 +218,51 @@ describe('pet-control-surface', () => {
 
     expect(Number(elements.root.style.getPropertyValue('--pet-scale'))).toBe(1);
     expect(controlSurface.isResizeEditing()).toBe(false);
+  });
+
+  it('keeps top-corner resize growth stable while the window repositions during drag', () => {
+    const elements = createElements();
+
+    const controlSurface = createPetControlSurface({
+      ...elements,
+      initialPetScale: 1,
+      preferencesStorage: createStorageStub(),
+      windowController: createWindowControllerSpy(),
+      applyPetScale(scale) {
+        elements.root.style.setProperty('--pet-scale', String(scale));
+      },
+      dispatchRuntimeCommand() {},
+    });
+
+    controlSurface.attach();
+
+    vi.spyOn(elements.contextMenu, 'getBoundingClientRect').mockReturnValue({
+      x: 0, y: 0, width: 80, height: 40, top: 0, right: 80, bottom: 40, left: 0, toJSON: () => ({}),
+    });
+
+    elements.card.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 80, clientY: 120 }));
+    elements.resizeAction.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+
+    const resizeHandle = elements.resizeHandles.find((handle) => handle.dataset.resizeCorner === 'top-left');
+    if (!resizeHandle) {
+      throw new Error('Expected top-left handle');
+    }
+
+    setWindowScreenPosition({ x: 500, y: 400 });
+    resizeHandle.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0, clientX: 100, clientY: 100 }));
+
+    setWindowScreenPosition({ x: 480, y: 360 });
+    window.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: 80, clientY: 100 }));
+    const firstScale = Number(elements.root.style.getPropertyValue('--pet-scale'));
+
+    setWindowScreenPosition({ x: 450, y: 320 });
+    window.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: 90, clientY: 120 }));
+    const secondScale = Number(elements.root.style.getPropertyValue('--pet-scale'));
+
+    window.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, clientX: 90, clientY: 120 }));
+
+    expect(firstScale).toBeGreaterThan(1);
+    expect(secondScale).toBeGreaterThan(firstScale);
   });
 
   it('allows dragging the pet while resize editing is active', () => {
