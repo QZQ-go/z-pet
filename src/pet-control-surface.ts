@@ -5,8 +5,6 @@ import type { PetWindowController } from './pet-window';
 const DRAG_THRESHOLD_PX = 8;
 const CONTEXT_MENU_CLOSE_DELAY_MS = 2000;
 const CONTEXT_MENU_GRACE_PX = 8;
-const RESIZE_POINTER_POLL_INTERVAL_MS = 32;
-const RESIZE_POINTER_POLL_FALLBACK_DELAY_MS = 48;
 
 export type ResizeCorner = 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right';
 
@@ -229,10 +227,7 @@ export function createPetControlSurface({
   let isResizeEditing = false;
   let contextMenuPosition = { x: 0, y: 0 };
   let contextMenuCloseTimeoutId: number | null = null;
-  let resizePointerPollIntervalId: number | null = null;
-  let resizePointerPollInFlight = false;
   let lastResizePointerPosition: { x: number; y: number } | null = null;
-  let lastResizePointerEventTimestamp = 0;
   let resizeDragStart: {
     x: number;
     y: number;
@@ -336,12 +331,6 @@ export function createPetControlSurface({
     dragTriggered = false;
     resizeDragStart = null;
     lastResizePointerPosition = null;
-    lastResizePointerEventTimestamp = 0;
-    resizePointerPollInFlight = false;
-    if (resizePointerPollIntervalId !== null) {
-      window.clearInterval(resizePointerPollIntervalId);
-      resizePointerPollIntervalId = null;
-    }
     window.removeEventListener('mousemove', handleWindowMouseMove);
     window.removeEventListener('mouseup', handleWindowMouseUp);
   }
@@ -377,36 +366,6 @@ export function createPetControlSurface({
     syncUi();
   }
 
-  async function pollResizePointerPosition(): Promise<void> {
-    if (!resizeDragStart || resizePointerPollInFlight) {
-      return;
-    }
-
-    if ((Date.now() - lastResizePointerEventTimestamp) < RESIZE_POINTER_POLL_FALLBACK_DELAY_MS) {
-      return;
-    }
-
-    resizePointerPollInFlight = true;
-
-    try {
-      const [cursorPosition, windowOuterPosition, scaleFactor] = await Promise.all([
-        windowController.getCursorPosition(),
-        windowController.getWindowOuterPosition(),
-        windowController.getScaleFactor(),
-      ]);
-
-      if (!cursorPosition || !windowOuterPosition || !Number.isFinite(scaleFactor) || scaleFactor <= 0) {
-        return;
-      }
-
-      updateResizeDraftFromPointer({
-        x: (cursorPosition.x - windowOuterPosition.x) / scaleFactor,
-        y: (cursorPosition.y - windowOuterPosition.y) / scaleFactor,
-      });
-    } finally {
-      resizePointerPollInFlight = false;
-    }
-  }
 
   function handleWindowMouseUp(): void {
     const shouldRefreshRestCycle = dragTriggered && !isContextMenuOpen && !isResizeEditing;
@@ -419,7 +378,6 @@ export function createPetControlSurface({
 
   function handleWindowMouseMove(event: MouseEvent): void {
     if (resizeDragStart) {
-      lastResizePointerEventTimestamp = Date.now();
       updateResizeDraftFromPointer({
         x: event.clientX,
         y: event.clientY,
@@ -562,14 +520,8 @@ export function createPetControlSurface({
       geometry: createResizeGeometryDragStart(corner, draftPetScale, resizeOverlay, pointerPosition),
     };
     lastResizePointerPosition = pointerPosition;
-    lastResizePointerEventTimestamp = Date.now();
     window.addEventListener('mousemove', handleWindowMouseMove);
     window.addEventListener('mouseup', handleWindowMouseUp);
-    if (resizePointerPollIntervalId === null) {
-      resizePointerPollIntervalId = window.setInterval(() => {
-        void pollResizePointerPosition();
-      }, RESIZE_POINTER_POLL_INTERVAL_MS);
-    }
   }
 
   syncUi();

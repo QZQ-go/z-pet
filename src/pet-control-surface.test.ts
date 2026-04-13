@@ -372,64 +372,6 @@ describe('pet-control-surface', () => {
     expect(Number(elements.root.style.getPropertyValue('--pet-scale'))).toBeCloseTo(1.75, 3);
   });
 
-  it('keeps updating the resize draft from the global cursor when mousemove events pause during shrink', async () => {
-    const elements = createElements();
-    const windowController = createWindowControllerSpy();
-
-    const controlSurface = createPetControlSurface({
-      ...elements,
-      initialPetScale: 2,
-      preferencesStorage: createStorageStub(),
-      windowController,
-      applyPetScale(scale) {
-        elements.root.style.setProperty('--pet-scale', String(scale));
-      },
-      dispatchRuntimeCommand() {},
-    });
-
-    controlSurface.attach();
-
-    vi.spyOn(elements.contextMenu, 'getBoundingClientRect').mockReturnValue({
-      x: 0, y: 0, width: 80, height: 40, top: 0, right: 80, bottom: 40, left: 0, toJSON: () => ({}),
-    });
-    vi.spyOn(elements.resizeOverlay, 'getBoundingClientRect').mockReturnValue({
-      x: 100,
-      y: 100,
-      width: 640,
-      height: 880,
-      top: 100,
-      right: 740,
-      bottom: 980,
-      left: 100,
-      toJSON: () => ({}),
-    });
-
-    elements.card.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 80, clientY: 120 }));
-    elements.resizeAction.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-
-    const resizeHandle = getResizeHandle(elements);
-    resizeHandle.dispatchEvent(new MouseEvent('mousedown', {
-      bubbles: true,
-      button: 0,
-      clientX: 732,
-      clientY: 972,
-    }));
-
-    windowController.cursorPosition = { x: 652, y: 862 };
-    windowController.windowOuterPosition = { x: 0, y: 0 };
-    await vi.advanceTimersByTimeAsync(80);
-    await Promise.resolve();
-    await Promise.resolve();
-
-    window.dispatchEvent(new MouseEvent('mouseup', {
-      bubbles: true,
-      clientX: 652,
-      clientY: 862,
-    }));
-
-    expect(Number(elements.root.style.getPropertyValue('--pet-scale'))).toBeCloseTo(1.75, 3);
-  });
-
   it('allows dragging the pet while resize editing is active', () => {
     const elements = createElements();
     const windowController = createWindowControllerSpy();
