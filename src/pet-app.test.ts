@@ -5,6 +5,31 @@ import { mountPetApp } from './pet-app';
 import type { PetWindowController, PhysicalPoint } from './pet-window';
 import type { PetHitTester } from './pet-hit-test';
 
+function createStorageStub(): Storage {
+  const map = new Map<string, string>();
+
+  return {
+    get length() {
+      return map.size;
+    },
+    clear() {
+      map.clear();
+    },
+    getItem(key: string) {
+      return map.get(key) ?? null;
+    },
+    key(index: number) {
+      return Array.from(map.keys())[index] ?? null;
+    },
+    removeItem(key: string) {
+      map.delete(key);
+    },
+    setItem(key: string, value: string) {
+      map.set(key, value);
+    },
+  };
+}
+
 function createWindowControllerSpy(): PetWindowController & {
   setInteractiveCalls: boolean[];
   startDraggingCalls: number;
@@ -244,5 +269,226 @@ describe('pet-app', () => {
 
     expect(hitTester.calls).toContain('working');
     expect(windowController.setInteractiveCalls).toEqual([false, true]);
+  });
+
+  it('opens the custom menu on right click and enters resize mode', () => {
+    const root = document.createElement('div');
+    const windowController = createWindowControllerSpy();
+
+    mountPetApp(root, {
+      idleAssetUrl: '/src/assets/pet-idle.png',
+      workingAssetUrl: '/src/assets/pet-working.png',
+      storage: createStorageStub(),
+      windowController,
+    });
+
+    const card = root.querySelector<HTMLElement>('.pet-card');
+
+    card?.dispatchEvent(new MouseEvent('contextmenu', {
+      bubbles: true,
+      cancelable: true,
+      clientX: 80,
+      clientY: 120,
+    }));
+
+    const resizeAction = root.querySelector<HTMLElement>('[data-action="resize"]');
+    expect(resizeAction).not.toBeNull();
+
+    resizeAction?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+
+    const resizeHandle = root.querySelector<HTMLElement>('.pet-resize-handle');
+    const saveButton = root.querySelector<HTMLElement>('[data-action="save-resize"]');
+    const cancelButton = root.querySelector<HTMLElement>('[data-action="cancel-resize"]');
+
+    expect(resizeHandle?.hidden).toBe(false);
+    expect(saveButton?.hidden).toBe(false);
+    expect(cancelButton?.hidden).toBe(false);
+  });
+
+  it('keeps the context menu inside the viewport bounds', () => {
+    const root = document.createElement('div');
+
+    mountPetApp(root, {
+      idleAssetUrl: '/src/assets/pet-idle.png',
+      workingAssetUrl: '/src/assets/pet-working.png',
+      storage: createStorageStub(),
+      windowController: createWindowControllerSpy(),
+    });
+
+    const card = root.querySelector<HTMLElement>('.pet-card');
+    const menu = root.querySelector<HTMLElement>('.pet-context-menu');
+
+    card?.dispatchEvent(new MouseEvent('contextmenu', {
+      bubbles: true,
+      cancelable: true,
+      clientX: window.innerWidth + 200,
+      clientY: window.innerHeight + 200,
+    }));
+
+    expect(Number.parseFloat(menu?.style.left ?? '0')).toBeLessThanOrEqual(window.innerWidth);
+    expect(Number.parseFloat(menu?.style.top ?? '0')).toBeLessThanOrEqual(window.innerHeight);
+  });
+
+  it('saves a resized scale and restores it on remount', () => {
+    const storage = createStorageStub();
+    const root = document.createElement('div');
+    const windowController = createWindowControllerSpy();
+
+    mountPetApp(root, {
+      idleAssetUrl: '/src/assets/pet-idle.png',
+      workingAssetUrl: '/src/assets/pet-working.png',
+      storage,
+      windowController,
+    });
+
+    const card = root.querySelector<HTMLElement>('.pet-card');
+    card?.dispatchEvent(new MouseEvent('contextmenu', {
+      bubbles: true,
+      cancelable: true,
+      clientX: 60,
+      clientY: 90,
+    }));
+
+    root.querySelector<HTMLElement>('[data-action="resize"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+
+    const resizeHandle = root.querySelector<HTMLElement>('.pet-resize-handle');
+    resizeHandle?.dispatchEvent(new MouseEvent('mousedown', {
+      bubbles: true,
+      button: 0,
+      clientX: 100,
+      clientY: 100,
+    }));
+    window.dispatchEvent(new MouseEvent('mousemove', {
+      bubbles: true,
+      clientX: 180,
+      clientY: 180,
+    }));
+    window.dispatchEvent(new MouseEvent('mouseup', {
+      bubbles: true,
+      clientX: 180,
+      clientY: 180,
+    }));
+
+    root.querySelector<HTMLElement>('[data-action="save-resize"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+
+    const savedScale = Number(root.style.getPropertyValue('--pet-scale'));
+    const stage = root.querySelector<HTMLElement>('.pet-stage');
+    expect(savedScale).toBeGreaterThan(1);
+    expect(stage?.style.getPropertyValue('--pet-scale')).toBe(String(savedScale));
+
+    const remountRoot = document.createElement('div');
+    mountPetApp(remountRoot, {
+      idleAssetUrl: '/src/assets/pet-idle.png',
+      workingAssetUrl: '/src/assets/pet-working.png',
+      storage,
+      windowController: createWindowControllerSpy(),
+    });
+
+    expect(Number(remountRoot.style.getPropertyValue('--pet-scale'))).toBe(savedScale);
+  });
+
+  it('applies the resized scale even when saving preferences throws', () => {
+    const root = document.createElement('div');
+    const storage = {
+      getItem(): string | null {
+        return null;
+      },
+      setItem(): void {
+        throw new Error('quota exceeded');
+      },
+    } as unknown as Storage;
+
+    mountPetApp(root, {
+      idleAssetUrl: '/src/assets/pet-idle.png',
+      workingAssetUrl: '/src/assets/pet-working.png',
+      storage,
+      windowController: createWindowControllerSpy(),
+    });
+
+    const card = root.querySelector<HTMLElement>('.pet-card');
+    card?.dispatchEvent(new MouseEvent('contextmenu', {
+      bubbles: true,
+      cancelable: true,
+      clientX: 60,
+      clientY: 90,
+    }));
+    root.querySelector<HTMLElement>('[data-action="resize"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+
+    const resizeHandle = root.querySelector<HTMLElement>('.pet-resize-handle');
+    resizeHandle?.dispatchEvent(new MouseEvent('mousedown', {
+      bubbles: true,
+      button: 0,
+      clientX: 100,
+      clientY: 100,
+    }));
+    window.dispatchEvent(new MouseEvent('mousemove', {
+      bubbles: true,
+      clientX: 180,
+      clientY: 180,
+    }));
+    window.dispatchEvent(new MouseEvent('mouseup', {
+      bubbles: true,
+      clientX: 180,
+      clientY: 180,
+    }));
+
+    expect(() => {
+      root.querySelector<HTMLElement>('[data-action="save-resize"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    }).not.toThrow();
+
+    expect(Number(root.style.getPropertyValue('--pet-scale'))).toBeGreaterThan(1);
+  });
+
+  it('cancels resize edits and restores the saved scale without flipping the pet', () => {
+    const storage = createStorageStub();
+    const root = document.createElement('div');
+    const windowController = createWindowControllerSpy();
+
+    mountPetApp(root, {
+      idleAssetUrl: '/src/assets/pet-idle.png',
+      workingAssetUrl: '/src/assets/pet-working.png',
+      storage,
+      windowController,
+    });
+
+    const card = root.querySelector<HTMLElement>('.pet-card');
+    const stage = root.querySelector<HTMLElement>('.pet-stage');
+
+    card?.dispatchEvent(new MouseEvent('contextmenu', {
+      bubbles: true,
+      cancelable: true,
+      clientX: 50,
+      clientY: 70,
+    }));
+    root.querySelector<HTMLElement>('[data-action="resize"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+
+    const resizeHandle = root.querySelector<HTMLElement>('.pet-resize-handle');
+    resizeHandle?.dispatchEvent(new MouseEvent('mousedown', {
+      bubbles: true,
+      button: 0,
+      clientX: 100,
+      clientY: 100,
+    }));
+    window.dispatchEvent(new MouseEvent('mousemove', {
+      bubbles: true,
+      clientX: 160,
+      clientY: 160,
+    }));
+    window.dispatchEvent(new MouseEvent('mouseup', {
+      bubbles: true,
+      clientX: 160,
+      clientY: 160,
+    }));
+
+    const draftScale = Number(root.style.getPropertyValue('--pet-scale'));
+    expect(draftScale).toBeGreaterThan(1);
+
+    card?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    expect(stage?.className).toBe('pet-stage pet--idle');
+
+    root.querySelector<HTMLElement>('[data-action="cancel-resize"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+
+    expect(Number(root.style.getPropertyValue('--pet-scale'))).toBe(1);
+    expect(stage?.className).toBe('pet-stage pet--idle');
   });
 });
