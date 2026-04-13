@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createDefaultPetAppearanceConfig } from './pet-appearance';
 import { mountPetApp } from './pet-app';
 import type { PetHitTester } from './pet-hit-test';
 import {
@@ -8,7 +9,7 @@ import {
   PET_IDLE_REST_DELAY_JITTER_MS,
   PET_IDLE_REST_DELAY_MS,
 } from './pet-runtime-contract';
-import type { PetWindowController, PhysicalPoint } from './pet-window';
+import type { PetWindowController, PetWindowResizeAnchor, PhysicalPoint } from './pet-window';
 
 function createStorageStub(): Storage {
   const map = new Map<string, string>();
@@ -41,6 +42,7 @@ function createWindowControllerSpy(): PetWindowController & {
   startDraggingCalls: number;
   closeWindowCalls: number;
   syncWindowSizeCalls: Array<{ width: number; height: number }>;
+  syncWindowSizeAnchorCalls: PetWindowResizeAnchor[];
   cursorPosition: PhysicalPoint | null;
   windowOuterPosition: PhysicalPoint | null;
   scaleFactor: number;
@@ -55,6 +57,7 @@ function createWindowControllerSpy(): PetWindowController & {
     startDraggingCalls: 0,
     closeWindowCalls: 0,
     syncWindowSizeCalls: [],
+    syncWindowSizeAnchorCalls: [],
     cursorPosition: null,
     windowOuterPosition: { x: 0, y: 0 },
     scaleFactor: 1,
@@ -72,6 +75,16 @@ function createWindowControllerSpy(): PetWindowController & {
     },
     async syncWindowSizeKeepingBottomCenter(size): Promise<void> {
       this.syncWindowSizeCalls.push(size);
+      this.syncWindowSizeAnchorCalls.push('bottom-center');
+    },
+    async syncWindowSizeKeepingAnchor(size, anchor): Promise<void> {
+      if (anchor === 'bottom-center') {
+        await this.syncWindowSizeKeepingBottomCenter(size);
+        return;
+      }
+
+      this.syncWindowSizeCalls.push(size);
+      this.syncWindowSizeAnchorCalls.push(anchor);
     },
     async getCursorPosition(): Promise<PhysicalPoint | null> {
       return this.cursorPosition;
@@ -116,6 +129,15 @@ function createHitTesterSpy(): PetHitTester & {
   };
 }
 
+function createTestAppearance() {
+  return createDefaultPetAppearanceConfig({
+    idle: '/src/assets/pet-idle.webp',
+    working: '/src/assets/pet-working.webp',
+    'rest-phone': '/src/assets/pet-rest-phone.webp',
+    'rest-tiptoe': '/src/assets/pet-rest-tiptoe.webp',
+  });
+}
+
 function openContextMenu(root: HTMLElement): HTMLElement {
   const card = root.querySelector<HTMLElement>('.pet-card');
 
@@ -140,8 +162,8 @@ function enterResizeMode(root: HTMLElement): void {
   root.querySelector<HTMLElement>('[data-action="resize"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
 }
 
-function getResizeHandle(root: HTMLElement, corner: string): HTMLElement {
-  const handle = root.querySelector<HTMLElement>(`.pet-resize-handle[data-resize-corner="${corner}"]`);
+  function getResizeHandle(root: HTMLElement, corner: string): HTMLElement {
+    const handle = root.querySelector<HTMLElement>(`.pet-resize-handle[data-resize-corner="${corner}"]`);
 
   if (!handle) {
     throw new Error(`Expected ${corner} resize handle to mount`);
@@ -208,10 +230,7 @@ describe('pet-app', () => {
     const windowController = createWindowControllerSpy();
 
     await mountPetApp(root, {
-      idleAssetUrl: '/src/assets/pet-idle.webp',
-      workingAssetUrl: '/src/assets/pet-working.webp',
-      restPhoneAssetUrl: '/src/assets/pet-rest-phone.webp',
-      restTiptoeAssetUrl: '/src/assets/pet-rest-tiptoe.webp',
+      appearance: createTestAppearance(),
       windowController,
     });
 
@@ -260,10 +279,7 @@ describe('pet-app', () => {
     const root = document.createElement('div');
 
     await mountPetApp(root, {
-      idleAssetUrl: '/src/assets/pet-idle.webp',
-      workingAssetUrl: '/src/assets/pet-working.webp',
-      restPhoneAssetUrl: '/src/assets/pet-rest-phone.webp',
-      restTiptoeAssetUrl: '/src/assets/pet-rest-tiptoe.webp',
+      appearance: createTestAppearance(),
       windowController: createWindowControllerSpy(),
     });
 
@@ -288,10 +304,7 @@ describe('pet-app', () => {
     const windowController = createWindowControllerSpy();
 
     await mountPetApp(root, {
-      idleAssetUrl: '/src/assets/pet-idle.webp',
-      workingAssetUrl: '/src/assets/pet-working.webp',
-      restPhoneAssetUrl: '/src/assets/pet-rest-phone.webp',
-      restTiptoeAssetUrl: '/src/assets/pet-rest-tiptoe.webp',
+      appearance: createTestAppearance(),
       windowController,
     });
 
@@ -314,10 +327,7 @@ describe('pet-app', () => {
     const windowController = createWindowControllerSpy();
 
     await mountPetApp(root, {
-      idleAssetUrl: '/src/assets/pet-idle.webp',
-      workingAssetUrl: '/src/assets/pet-working.webp',
-      restPhoneAssetUrl: '/src/assets/pet-rest-phone.webp',
-      restTiptoeAssetUrl: '/src/assets/pet-rest-tiptoe.webp',
+      appearance: createTestAppearance(),
       windowController,
     });
 
@@ -348,10 +358,7 @@ describe('pet-app', () => {
     };
 
     await mountPetApp(root, {
-      idleAssetUrl: '/src/assets/pet-idle.webp',
-      workingAssetUrl: '/src/assets/pet-working.webp',
-      restPhoneAssetUrl: '/src/assets/pet-rest-phone.webp',
-      restTiptoeAssetUrl: '/src/assets/pet-rest-tiptoe.webp',
+      appearance: createTestAppearance(),
       hitTester,
       windowController,
     });
@@ -394,10 +401,7 @@ describe('pet-app', () => {
     const hitTester = createHitTesterSpy();
 
     await mountPetApp(root, {
-      idleAssetUrl: '/src/assets/pet-idle.webp',
-      workingAssetUrl: '/src/assets/pet-working.webp',
-      restPhoneAssetUrl: '/src/assets/pet-rest-phone.webp',
-      restTiptoeAssetUrl: '/src/assets/pet-rest-tiptoe.webp',
+      appearance: createTestAppearance(),
       windowController,
       hitTester,
     });
@@ -440,10 +444,7 @@ describe('pet-app', () => {
     const windowController = createWindowControllerSpy();
 
     await mountPetApp(root, {
-      idleAssetUrl: '/src/assets/pet-idle.webp',
-      workingAssetUrl: '/src/assets/pet-working.webp',
-      restPhoneAssetUrl: '/src/assets/pet-rest-phone.webp',
-      restTiptoeAssetUrl: '/src/assets/pet-rest-tiptoe.webp',
+      appearance: createTestAppearance(),
       storage: createStorageStub(),
       windowController,
     });
@@ -471,10 +472,7 @@ describe('pet-app', () => {
     const windowController = createWindowControllerSpy();
 
     await mountPetApp(root, {
-      idleAssetUrl: '/src/assets/pet-idle.webp',
-      workingAssetUrl: '/src/assets/pet-working.webp',
-      restPhoneAssetUrl: '/src/assets/pet-rest-phone.webp',
-      restTiptoeAssetUrl: '/src/assets/pet-rest-tiptoe.webp',
+      appearance: createTestAppearance(),
       storage: createStorageStub(),
       windowController,
     });
@@ -490,7 +488,7 @@ describe('pet-app', () => {
     const editLayout = getLastItem(windowController.syncWindowSizeCalls);
     expect(editLayout).toEqual({ width: 360, height: 556 });
 
-    const resizeHandle = getResizeHandle(root, 'bottom-right');
+    const resizeHandle = getResizeHandle(root, 'top-left');
     resizeHandle.dispatchEvent(new MouseEvent('mousedown', {
       bubbles: true,
       button: 0,
@@ -499,13 +497,13 @@ describe('pet-app', () => {
     }));
     window.dispatchEvent(new MouseEvent('mousemove', {
       bubbles: true,
-      clientX: 160,
-      clientY: 160,
+      clientX: 40,
+      clientY: 40,
     }));
     window.dispatchEvent(new MouseEvent('mouseup', {
       bubbles: true,
-      clientX: 160,
-      clientY: 160,
+      clientX: 40,
+      clientY: 40,
     }));
 
     await vi.waitFor(() => {
@@ -520,24 +518,58 @@ describe('pet-app', () => {
     });
   });
 
+  it('switches the live resize window anchor to the opposite corner of the dragged handle', async () => {
+    const root = document.createElement('div');
+    const windowController = createWindowControllerSpy();
+
+    await mountPetApp(root, {
+      appearance: createTestAppearance(),
+      storage: createStorageStub(),
+      windowController,
+    });
+
+    enterResizeMode(root);
+
+    const resizeHandle = getResizeHandle(root, 'bottom-right');
+    resizeHandle.dispatchEvent(new MouseEvent('mousedown', {
+      bubbles: true,
+      button: 0,
+      clientX: 100,
+      clientY: 100,
+    }));
+    window.dispatchEvent(new MouseEvent('mousemove', {
+      bubbles: true,
+      clientX: 60,
+      clientY: 60,
+    }));
+    window.dispatchEvent(new MouseEvent('mouseup', {
+      bubbles: true,
+      clientX: 60,
+      clientY: 60,
+    }));
+
+    await vi.waitFor(() => {
+      expect(windowController.syncWindowSizeAnchorCalls).toContain('top-left');
+    });
+  });
+
   it('coalesces queued window resize syncs to the latest drag layout', async () => {
     const root = document.createElement('div');
     const syncWindowSizeCalls: Array<{ width: number; height: number }> = [];
-    const pendingSyncs: Array<ReturnType<typeof createDeferredPromise>> = [];
+    const pendingSyncs: Array<ReturnType<typeof createDeferredPromise<void>>> = [];
     const windowController = createWindowControllerSpy();
 
-    windowController.syncWindowSizeKeepingBottomCenter = async (size): Promise<void> => {
+    const syncWindowSize = async (size: { width: number; height: number }): Promise<void> => {
       syncWindowSizeCalls.push(size);
-      const deferred = createDeferredPromise();
+      const deferred = createDeferredPromise<void>();
       pendingSyncs.push(deferred);
       return deferred.promise;
     };
+    windowController.syncWindowSizeKeepingBottomCenter = syncWindowSize;
+    windowController.syncWindowSizeKeepingAnchor = async (size): Promise<void> => syncWindowSize(size);
 
     await mountPetApp(root, {
-      idleAssetUrl: '/src/assets/pet-idle.webp',
-      workingAssetUrl: '/src/assets/pet-working.webp',
-      restPhoneAssetUrl: '/src/assets/pet-rest-phone.webp',
-      restTiptoeAssetUrl: '/src/assets/pet-rest-tiptoe.webp',
+      appearance: createTestAppearance(),
       storage: createStorageStub(),
       windowController,
     });
@@ -548,7 +580,7 @@ describe('pet-app', () => {
     await flushMicrotasks();
     expect(syncWindowSizeCalls).toEqual([{ width: 360, height: 480 }]);
 
-    const resizeHandle = getResizeHandle(root, 'top-left');
+    const resizeHandle = getResizeHandle(root, 'bottom-right');
     resizeHandle.dispatchEvent(new MouseEvent('mousedown', {
       bubbles: true,
       button: 0,
@@ -560,37 +592,37 @@ describe('pet-app', () => {
 
     window.dispatchEvent(new MouseEvent('mousemove', {
       bubbles: true,
-      clientX: 60,
-      clientY: 60,
-      screenX: 560,
-      screenY: 460,
+      clientX: 140,
+      clientY: 140,
+      screenX: 640,
+      screenY: 540,
     }));
     window.dispatchEvent(new MouseEvent('mousemove', {
       bubbles: true,
-      clientX: 30,
-      clientY: 30,
-      screenX: 530,
-      screenY: 430,
+      clientX: 170,
+      clientY: 170,
+      screenX: 670,
+      screenY: 570,
     }));
     window.dispatchEvent(new MouseEvent('mouseup', {
       bubbles: true,
-      clientX: 30,
-      clientY: 30,
-      screenX: 530,
-      screenY: 430,
+      clientX: 170,
+      clientY: 170,
+      screenX: 670,
+      screenY: 570,
     }));
 
     await flushMicrotasks();
     expect(syncWindowSizeCalls).toEqual([{ width: 360, height: 480 }]);
 
-    pendingSyncs.shift()?.resolve();
+    pendingSyncs.shift()?.resolve(undefined);
     await flushMicrotasks(4);
 
     expect(syncWindowSizeCalls).toHaveLength(2);
     expect(syncWindowSizeCalls[1].width).toBeGreaterThan(360);
     expect(syncWindowSizeCalls[1].height).toBeGreaterThan(556);
 
-    pendingSyncs.shift()?.resolve();
+    pendingSyncs.shift()?.resolve(undefined);
     await flushMicrotasks(4);
   });
 
@@ -603,10 +635,7 @@ describe('pet-app', () => {
     const root = document.createElement('div');
 
     await mountPetApp(root, {
-      idleAssetUrl: '/src/assets/pet-idle.webp',
-      workingAssetUrl: '/src/assets/pet-working.webp',
-      restPhoneAssetUrl: '/src/assets/pet-rest-phone.webp',
-      restTiptoeAssetUrl: '/src/assets/pet-rest-tiptoe.webp',
+      appearance: createTestAppearance(),
       storage: createStorageStub(),
       windowController: createWindowControllerSpy(),
     });
@@ -642,10 +671,7 @@ describe('pet-app', () => {
     vi.spyOn(Math, 'random').mockReturnValue(0);
 
     await mountPetApp(root, {
-      idleAssetUrl: '/src/assets/pet-idle.webp',
-      workingAssetUrl: '/src/assets/pet-working.webp',
-      restPhoneAssetUrl: '/src/assets/pet-rest-phone.webp',
-      restTiptoeAssetUrl: '/src/assets/pet-rest-tiptoe.webp',
+      appearance: createTestAppearance(),
       storage: createStorageStub(),
       windowController,
     });
@@ -667,10 +693,7 @@ describe('pet-app', () => {
     const root = document.createElement('div');
 
     await mountPetApp(root, {
-      idleAssetUrl: '/src/assets/pet-idle.webp',
-      workingAssetUrl: '/src/assets/pet-working.webp',
-      restPhoneAssetUrl: '/src/assets/pet-rest-phone.webp',
-      restTiptoeAssetUrl: '/src/assets/pet-rest-tiptoe.webp',
+      appearance: createTestAppearance(),
       storage: createStorageStub(),
       windowController: createWindowControllerSpy(),
     });
@@ -709,10 +732,7 @@ describe('pet-app', () => {
     const root = document.createElement('div');
 
     await mountPetApp(root, {
-      idleAssetUrl: '/src/assets/pet-idle.webp',
-      workingAssetUrl: '/src/assets/pet-working.webp',
-      restPhoneAssetUrl: '/src/assets/pet-rest-phone.webp',
-      restTiptoeAssetUrl: '/src/assets/pet-rest-tiptoe.webp',
+      appearance: createTestAppearance(),
       storage: createStorageStub(),
       windowController: createWindowControllerSpy(),
     });
@@ -729,10 +749,7 @@ describe('pet-app', () => {
     const root = document.createElement('div');
 
     await mountPetApp(root, {
-      idleAssetUrl: '/src/assets/pet-idle.webp',
-      workingAssetUrl: '/src/assets/pet-working.webp',
-      restPhoneAssetUrl: '/src/assets/pet-rest-phone.webp',
-      restTiptoeAssetUrl: '/src/assets/pet-rest-tiptoe.webp',
+      appearance: createTestAppearance(),
       storage: createStorageStub(),
       windowController: createWindowControllerSpy(),
     });
@@ -784,10 +801,7 @@ describe('pet-app', () => {
     const root = document.createElement('div');
 
     await mountPetApp(root, {
-      idleAssetUrl: '/src/assets/pet-idle.webp',
-      workingAssetUrl: '/src/assets/pet-working.webp',
-      restPhoneAssetUrl: '/src/assets/pet-rest-phone.webp',
-      restTiptoeAssetUrl: '/src/assets/pet-rest-tiptoe.webp',
+      appearance: createTestAppearance(),
       storage: createStorageStub(),
       windowController: createWindowControllerSpy(),
     });
@@ -841,10 +855,7 @@ describe('pet-app', () => {
     const windowController = createWindowControllerSpy();
 
     await mountPetApp(root, {
-      idleAssetUrl: '/src/assets/pet-idle.webp',
-      workingAssetUrl: '/src/assets/pet-working.webp',
-      restPhoneAssetUrl: '/src/assets/pet-rest-phone.webp',
-      restTiptoeAssetUrl: '/src/assets/pet-rest-tiptoe.webp',
+      appearance: createTestAppearance(),
       storage: createStorageStub(),
       windowController,
     });
@@ -862,10 +873,7 @@ describe('pet-app', () => {
     const windowController = createWindowControllerSpy();
 
     await mountPetApp(root, {
-      idleAssetUrl: '/src/assets/pet-idle.webp',
-      workingAssetUrl: '/src/assets/pet-working.webp',
-      restPhoneAssetUrl: '/src/assets/pet-rest-phone.webp',
-      restTiptoeAssetUrl: '/src/assets/pet-rest-tiptoe.webp',
+      appearance: createTestAppearance(),
       storage: createStorageStub(),
       windowController,
     });
@@ -881,10 +889,7 @@ describe('pet-app', () => {
     const windowController = createWindowControllerSpy();
 
     await mountPetApp(root, {
-      idleAssetUrl: '/src/assets/pet-idle.webp',
-      workingAssetUrl: '/src/assets/pet-working.webp',
-      restPhoneAssetUrl: '/src/assets/pet-rest-phone.webp',
-      restTiptoeAssetUrl: '/src/assets/pet-rest-tiptoe.webp',
+      appearance: createTestAppearance(),
       storage: createStorageStub(),
       windowController,
     });
@@ -906,10 +911,7 @@ describe('pet-app', () => {
     const hitTester = createHitTesterSpy();
 
     await mountPetApp(root, {
-      idleAssetUrl: '/src/assets/pet-idle.webp',
-      workingAssetUrl: '/src/assets/pet-working.webp',
-      restPhoneAssetUrl: '/src/assets/pet-rest-phone.webp',
-      restTiptoeAssetUrl: '/src/assets/pet-rest-tiptoe.webp',
+      appearance: createTestAppearance(),
       hitTester,
       storage: createStorageStub(),
       windowController,
@@ -938,10 +940,7 @@ describe('pet-app', () => {
     const windowController = createWindowControllerSpy();
 
     await mountPetApp(root, {
-      idleAssetUrl: '/src/assets/pet-idle.webp',
-      workingAssetUrl: '/src/assets/pet-working.webp',
-      restPhoneAssetUrl: '/src/assets/pet-rest-phone.webp',
-      restTiptoeAssetUrl: '/src/assets/pet-rest-tiptoe.webp',
+      appearance: createTestAppearance(),
       storage,
       windowController,
     });
@@ -975,10 +974,7 @@ describe('pet-app', () => {
 
     const remountRoot = document.createElement('div');
     await mountPetApp(remountRoot, {
-      idleAssetUrl: '/src/assets/pet-idle.webp',
-      workingAssetUrl: '/src/assets/pet-working.webp',
-      restPhoneAssetUrl: '/src/assets/pet-rest-phone.webp',
-      restTiptoeAssetUrl: '/src/assets/pet-rest-tiptoe.webp',
+      appearance: createTestAppearance(),
       storage,
       windowController: createWindowControllerSpy(),
     });
@@ -991,14 +987,11 @@ describe('pet-app', () => {
     ['top-right', { x: 160, y: 40 }],
     ['bottom-left', { x: 40, y: 160 }],
     ['bottom-right', { x: 160, y: 160 }],
-  ])('grows the pet when the %s resize handle is dragged outward', async (corner, endPoint) => {
+  ])('grows the pet when the %s resize grip is dragged outward', async (corner, endPoint) => {
     const root = document.createElement('div');
 
     await mountPetApp(root, {
-      idleAssetUrl: '/src/assets/pet-idle.webp',
-      workingAssetUrl: '/src/assets/pet-working.webp',
-      restPhoneAssetUrl: '/src/assets/pet-rest-phone.webp',
-      restTiptoeAssetUrl: '/src/assets/pet-rest-tiptoe.webp',
+      appearance: createTestAppearance(),
       storage: createStorageStub(),
       windowController: createWindowControllerSpy(),
     });
@@ -1030,10 +1023,7 @@ describe('pet-app', () => {
     const root = document.createElement('div');
 
     await mountPetApp(root, {
-      idleAssetUrl: '/src/assets/pet-idle.webp',
-      workingAssetUrl: '/src/assets/pet-working.webp',
-      restPhoneAssetUrl: '/src/assets/pet-rest-phone.webp',
-      restTiptoeAssetUrl: '/src/assets/pet-rest-tiptoe.webp',
+      appearance: createTestAppearance(),
       storage: createStorageStub(),
       windowController: createWindowControllerSpy(),
     });
@@ -1066,14 +1056,11 @@ describe('pet-app', () => {
     ['top-right', { x: 40, y: 160 }],
     ['bottom-left', { x: 160, y: 40 }],
     ['bottom-right', { x: 40, y: 40 }],
-  ])('shrinks the pet when the %s resize handle is dragged inward', async (corner, endPoint) => {
+  ])('shrinks the pet when the %s resize grip is dragged inward', async (corner, endPoint) => {
     const root = document.createElement('div');
 
     await mountPetApp(root, {
-      idleAssetUrl: '/src/assets/pet-idle.webp',
-      workingAssetUrl: '/src/assets/pet-working.webp',
-      restPhoneAssetUrl: '/src/assets/pet-rest-phone.webp',
-      restTiptoeAssetUrl: '/src/assets/pet-rest-tiptoe.webp',
+      appearance: createTestAppearance(),
       storage: createStorageStub(),
       windowController: createWindowControllerSpy(),
     });
@@ -1113,10 +1100,7 @@ describe('pet-app', () => {
     } as unknown as Storage;
 
     await mountPetApp(root, {
-      idleAssetUrl: '/src/assets/pet-idle.webp',
-      workingAssetUrl: '/src/assets/pet-working.webp',
-      restPhoneAssetUrl: '/src/assets/pet-rest-phone.webp',
-      restTiptoeAssetUrl: '/src/assets/pet-rest-tiptoe.webp',
+      appearance: createTestAppearance(),
       storage,
       windowController: createWindowControllerSpy(),
     });
@@ -1154,10 +1138,7 @@ describe('pet-app', () => {
     const windowController = createWindowControllerSpy();
 
     await mountPetApp(root, {
-      idleAssetUrl: '/src/assets/pet-idle.webp',
-      workingAssetUrl: '/src/assets/pet-working.webp',
-      restPhoneAssetUrl: '/src/assets/pet-rest-phone.webp',
-      restTiptoeAssetUrl: '/src/assets/pet-rest-tiptoe.webp',
+      appearance: createTestAppearance(),
       storage,
       windowController,
     });

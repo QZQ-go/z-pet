@@ -1,3 +1,5 @@
+import type { PetAppearanceConfig, PetAssetKey } from './pet-appearance';
+import { resolveAssetForSlot } from './pet-appearance';
 import { getHitTestTargetMode, type PetState } from './pet-state';
 
 export interface ViewportPoint {
@@ -36,10 +38,7 @@ export interface PetHitTester {
 }
 
 interface CreateAlphaHitTesterOptions {
-  idleAssetUrl: string;
-  workingAssetUrl: string;
-  restPhoneAssetUrl: string;
-  restTiptoeAssetUrl: string;
+  appearance: PetAppearanceConfig;
   alphaThreshold?: number;
 }
 
@@ -85,29 +84,21 @@ export function isAlphaHit(raster: AlphaRaster, pixel: ImagePixel | null, alphaT
 }
 
 export function createAlphaHitTester({
-  idleAssetUrl,
-  workingAssetUrl,
-  restPhoneAssetUrl,
-  restTiptoeAssetUrl,
+  appearance,
   alphaThreshold = DEFAULT_ALPHA_THRESHOLD,
 }: CreateAlphaHitTesterOptions): PetHitTester {
-  const assetUrls: Record<PetState['mode'], string> = {
-    idle: idleAssetUrl,
-    working: workingAssetUrl,
-    'rest-phone': restPhoneAssetUrl,
-    'rest-tiptoe': restTiptoeAssetUrl,
-  };
-  const rasterPromises: Partial<Record<PetState['mode'], Promise<AlphaRaster | null>>> = {};
+  const rasterPromises = new Map<PetAssetKey, Promise<AlphaRaster | null>>();
 
   function getRasterPromise(mode: PetState['mode']): Promise<AlphaRaster | null> {
-    const existingRasterPromise = rasterPromises[mode];
+    const resolvedAsset = resolveAssetForSlot(appearance, getHitTestTargetMode(mode));
+    const existingRasterPromise = rasterPromises.get(resolvedAsset.key);
 
     if (existingRasterPromise) {
       return existingRasterPromise;
     }
 
-    const nextRasterPromise = loadAlphaRaster(assetUrls[mode]).catch(() => null);
-    rasterPromises[mode] = nextRasterPromise;
+    const nextRasterPromise = loadAlphaRaster(resolvedAsset.hitTestSrc).catch(() => null);
+    rasterPromises.set(resolvedAsset.key, nextRasterPromise);
     return nextRasterPromise;
   }
 

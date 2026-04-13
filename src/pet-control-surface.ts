@@ -5,8 +5,10 @@ import type { PetWindowController } from './pet-window';
 const DRAG_THRESHOLD_PX = 8;
 const CONTEXT_MENU_CLOSE_DELAY_MS = 2000;
 const CONTEXT_MENU_GRACE_PX = 8;
+const RESIZE_POINTER_POLL_INTERVAL_MS = 32;
+const RESIZE_POINTER_POLL_FALLBACK_DELAY_MS = 48;
 
-type ResizeCorner = 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right';
+export type ResizeCorner = 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right';
 
 const resizeCornerSigns: Record<ResizeCorner, { x: number; y: number }> = {
   'top-left': { x: 1, y: 1 },
@@ -30,9 +32,9 @@ interface CreatePetControlSurfaceOptions extends PetControlSurfaceElements {
   initialPetScale: number;
   maxPetScale?: number;
   preferencesStorage: Pick<Storage, 'setItem'>;
-  windowController: Pick<PetWindowController, 'focusWindow' | 'startDragging' | 'closeWindow'>;
+  windowController: Pick<PetWindowController, 'focusWindow' | 'startDragging' | 'closeWindow' | 'getCursorPosition' | 'getWindowOuterPosition' | 'getScaleFactor'>;
   applyPetScale: (scale: number) => void;
-  syncWindowLayout?: (layout: { petScale: number; isEditing: boolean }) => void;
+  syncWindowLayout?: (layout: { petScale: number; isEditing: boolean; activeResizeCorner: ResizeCorner | null }) => void;
   dispatchRuntimeCommand: (command: PetRuntimeCommand) => void | Promise<void>;
 }
 
@@ -61,34 +63,143 @@ function resolveResizeInwardDelta(xDelta: number, yDelta: number): number {
   return Math.abs(xDelta) >= Math.abs(yDelta) ? xDelta : yDelta;
 }
 
-function resolveWindowScreenOffset(): { x: number; y: number } {
-  const screenX = Number.isFinite(window.screenX) ? window.screenX : window.screenLeft;
-  const screenY = Number.isFinite(window.screenY) ? window.screenY : window.screenTop;
+function resolveElementViewportRect(element: HTMLElement): {
+  left: number;
+  right: number;
+  top: number;
+  bottom: number;
+  width: number;
+  height: number;
+} {
+  const rect = element.getBoundingClientRect();
 
   return {
-    x: Number.isFinite(screenX) ? screenX : 0,
-    y: Number.isFinite(screenY) ? screenY : 0,
+    left: rect.left,
+    right: rect.right,
+    top: rect.top,
+    bottom: rect.bottom,
+    width: rect.width,
+    height: rect.height,
   };
 }
 
-function resolveStableResizePointerPosition(event: MouseEvent): { x: number; y: number } {
-  if (
-    Number.isFinite(event.screenX)
-    && Number.isFinite(event.screenY)
-    && (event.screenX !== 0 || event.screenY !== 0 || (event.clientX === 0 && event.clientY === 0))
-  ) {
-    return {
-      x: event.screenX,
-      y: event.screenY,
-    };
+function resolveResizeScaleFromCorners(
+  scaleFromX: number | null,
+  scaleFromY: number | null,
+  originScale: number,
+): number | null {
+  if (scaleFromX === null) {
+    return scaleFromY;
   }
 
-  const windowScreenOffset = resolveWindowScreenOffset();
+  if (scaleFromY === null) {
+    return scaleFromX;
+  }
+
+  const deltaX = scaleFromX - originScale;
+  const deltaY = scaleFromY - originScale;
+
+  if (deltaX === 0) {
+    return scaleFromY;
+  }
+
+  if (deltaY === 0) {
+    return scaleFromX;
+  }
+
+  if (Math.sign(deltaX) === Math.sign(deltaY)) {
+    return (scaleFromX + scaleFromY) / 2;
+  }
+
+  return Math.abs(deltaX) >= Math.abs(deltaY) ? scaleFromX : scaleFromY;
+}
+
+interface ResizeGeometryDragStart {
+  corner: ResizeCorner;
+  originScale: number;
+  baseWidth: number;
+  baseHeight: number;
+  offsetX: number;
+  offsetY: number;
+  fixedLeft: number | null;
+  fixedRight: number | null;
+  fixedTop: number | null;
+  fixedBottom: number | null;
+}
+
+function createResizeGeometryDragStart(
+  corner: ResizeCorner,
+  scale: number,
+  overlay: HTMLElement,
+  pointerPosition: { x: number; y: number },
+): ResizeGeometryDragStart | null {
+  if (!Number.isFinite(scale) || scale <= 0) {
+    return null;
+  }
+
+  const overlayRect = resolveElementViewportRect(overlay);
+
+  if (
+    !Number.isFinite(overlayRect.width)
+    || !Number.isFinite(overlayRect.height)
+    || overlayRect.width <= 0
+    || overlayRect.height <= 0
+  ) {
+    return null;
+  }
 
   return {
-    x: windowScreenOffset.x + event.clientX,
-    y: windowScreenOffset.y + event.clientY,
+    corner,
+    originScale: scale,
+    baseWidth: overlayRect.width / scale,
+    baseHeight: overlayRect.height / scale,
+    offsetX: corner.endsWith('left')
+      ? pointerPosition.x - overlayRect.left
+      : overlayRect.right - pointerPosition.x,
+    offsetY: corner.startsWith('top')
+      ? pointerPosition.y - overlayRect.top
+      : overlayRect.bottom - pointerPosition.y,
+    fixedLeft: corner.endsWith('right') ? overlayRect.left : null,
+    fixedRight: corner.endsWith('left') ? overlayRect.right : null,
+    fixedTop: corner.startsWith('bottom') ? overlayRect.top : null,
+    fixedBottom: corner.startsWith('top') ? overlayRect.bottom : null,
   };
+}
+
+function resolveResizeScaleFromGeometry(
+  dragStart: ResizeGeometryDragStart,
+  pointerPosition: { x: number; y: number },
+): number | null {
+  const draggedLeft = dragStart.corner.endsWith('left')
+    ? pointerPosition.x - dragStart.offsetX
+    : null;
+  const draggedRight = dragStart.corner.endsWith('right')
+    ? pointerPosition.x + dragStart.offsetX
+    : null;
+  const draggedTop = dragStart.corner.startsWith('top')
+    ? pointerPosition.y - dragStart.offsetY
+    : null;
+  const draggedBottom = dragStart.corner.startsWith('bottom')
+    ? pointerPosition.y + dragStart.offsetY
+    : null;
+  const width = draggedLeft !== null && dragStart.fixedRight !== null
+    ? dragStart.fixedRight - draggedLeft
+    : draggedRight !== null && dragStart.fixedLeft !== null
+      ? draggedRight - dragStart.fixedLeft
+      : NaN;
+  const height = draggedTop !== null && dragStart.fixedBottom !== null
+    ? dragStart.fixedBottom - draggedTop
+    : draggedBottom !== null && dragStart.fixedTop !== null
+      ? draggedBottom - dragStart.fixedTop
+      : NaN;
+  const scaleFromX = Number.isFinite(width) && width > 0 && dragStart.baseWidth > 0
+    ? width / dragStart.baseWidth
+    : null;
+  const scaleFromY = Number.isFinite(height) && height > 0 && dragStart.baseHeight > 0
+    ? height / dragStart.baseHeight
+    : null;
+
+  return resolveResizeScaleFromCorners(scaleFromX, scaleFromY, dragStart.originScale);
 }
 
 export function createPetControlSurface({
@@ -118,7 +229,19 @@ export function createPetControlSurface({
   let isResizeEditing = false;
   let contextMenuPosition = { x: 0, y: 0 };
   let contextMenuCloseTimeoutId: number | null = null;
-  let resizeDragStart: { x: number; y: number; scale: number; xSign: number; ySign: number } | null = null;
+  let resizePointerPollIntervalId: number | null = null;
+  let resizePointerPollInFlight = false;
+  let lastResizePointerPosition: { x: number; y: number } | null = null;
+  let lastResizePointerEventTimestamp = 0;
+  let resizeDragStart: {
+    x: number;
+    y: number;
+    scale: number;
+    xSign: number;
+    ySign: number;
+    corner: ResizeCorner;
+    geometry: ResizeGeometryDragStart | null;
+  } | null = null;
 
   function syncUi(): void {
     const activeScale = isResizeEditing ? draftPetScale : savedPetScale;
@@ -133,7 +256,11 @@ export function createPetControlSurface({
     saveResizeAction.hidden = !isResizeEditing;
     cancelResizeAction.hidden = !isResizeEditing;
     applyPetScale(activeScale);
-    syncWindowLayout?.({ petScale: activeScale, isEditing: isResizeEditing });
+    syncWindowLayout?.({
+      petScale: activeScale,
+      isEditing: isResizeEditing,
+      activeResizeCorner: resizeDragStart?.corner ?? null,
+    });
   }
 
   function cancelScheduledContextMenuClose(): void {
@@ -208,8 +335,77 @@ export function createPetControlSurface({
     dragStartPosition = null;
     dragTriggered = false;
     resizeDragStart = null;
+    lastResizePointerPosition = null;
+    lastResizePointerEventTimestamp = 0;
+    resizePointerPollInFlight = false;
+    if (resizePointerPollIntervalId !== null) {
+      window.clearInterval(resizePointerPollIntervalId);
+      resizePointerPollIntervalId = null;
+    }
     window.removeEventListener('mousemove', handleWindowMouseMove);
     window.removeEventListener('mouseup', handleWindowMouseUp);
+  }
+
+  function updateResizeDraftFromPointer(pointerPosition: { x: number; y: number }): void {
+    if (!resizeDragStart) {
+      return;
+    }
+
+    if (
+      lastResizePointerPosition
+      && Math.abs(lastResizePointerPosition.x - pointerPosition.x) < 0.5
+      && Math.abs(lastResizePointerPosition.y - pointerPosition.y) < 0.5
+    ) {
+      return;
+    }
+
+    lastResizePointerPosition = pointerPosition;
+
+    const geometryScale = resizeDragStart.geometry
+      ? resolveResizeScaleFromGeometry(resizeDragStart.geometry, pointerPosition)
+      : null;
+
+    if (geometryScale !== null) {
+      draftPetScale = clampPetScale(geometryScale, { max: maxPetScale });
+    } else {
+      const deltaX = pointerPosition.x - resizeDragStart.x;
+      const deltaY = pointerPosition.y - resizeDragStart.y;
+      const inwardDelta = resolveResizeInwardDelta(deltaX * resizeDragStart.xSign, deltaY * resizeDragStart.ySign);
+      draftPetScale = clampPetScale(resizeDragStart.scale - (inwardDelta / 200), { max: maxPetScale });
+    }
+
+    syncUi();
+  }
+
+  async function pollResizePointerPosition(): Promise<void> {
+    if (!resizeDragStart || resizePointerPollInFlight) {
+      return;
+    }
+
+    if ((Date.now() - lastResizePointerEventTimestamp) < RESIZE_POINTER_POLL_FALLBACK_DELAY_MS) {
+      return;
+    }
+
+    resizePointerPollInFlight = true;
+
+    try {
+      const [cursorPosition, windowOuterPosition, scaleFactor] = await Promise.all([
+        windowController.getCursorPosition(),
+        windowController.getWindowOuterPosition(),
+        windowController.getScaleFactor(),
+      ]);
+
+      if (!cursorPosition || !windowOuterPosition || !Number.isFinite(scaleFactor) || scaleFactor <= 0) {
+        return;
+      }
+
+      updateResizeDraftFromPointer({
+        x: (cursorPosition.x - windowOuterPosition.x) / scaleFactor,
+        y: (cursorPosition.y - windowOuterPosition.y) / scaleFactor,
+      });
+    } finally {
+      resizePointerPollInFlight = false;
+    }
   }
 
   function handleWindowMouseUp(): void {
@@ -223,12 +419,11 @@ export function createPetControlSurface({
 
   function handleWindowMouseMove(event: MouseEvent): void {
     if (resizeDragStart) {
-      const pointerPosition = resolveStableResizePointerPosition(event);
-      const deltaX = pointerPosition.x - resizeDragStart.x;
-      const deltaY = pointerPosition.y - resizeDragStart.y;
-      const inwardDelta = resolveResizeInwardDelta(deltaX * resizeDragStart.xSign, deltaY * resizeDragStart.ySign);
-      draftPetScale = clampPetScale(resizeDragStart.scale - (inwardDelta / 200), { max: maxPetScale });
-      syncUi();
+      lastResizePointerEventTimestamp = Date.now();
+      updateResizeDraftFromPointer({
+        x: event.clientX,
+        y: event.clientY,
+      });
       return;
     }
 
@@ -353,16 +548,28 @@ export function createPetControlSurface({
 
     event.preventDefault();
     event.stopPropagation();
-    const pointerPosition = resolveStableResizePointerPosition(event);
+    const pointerPosition = {
+      x: event.clientX,
+      y: event.clientY,
+    };
     resizeDragStart = {
       x: pointerPosition.x,
       y: pointerPosition.y,
       scale: draftPetScale,
       xSign: resizeCornerSigns[corner].x,
       ySign: resizeCornerSigns[corner].y,
+      corner,
+      geometry: createResizeGeometryDragStart(corner, draftPetScale, resizeOverlay, pointerPosition),
     };
+    lastResizePointerPosition = pointerPosition;
+    lastResizePointerEventTimestamp = Date.now();
     window.addEventListener('mousemove', handleWindowMouseMove);
     window.addEventListener('mouseup', handleWindowMouseUp);
+    if (resizePointerPollIntervalId === null) {
+      resizePointerPollIntervalId = window.setInterval(() => {
+        void pollResizePointerPosition();
+      }, RESIZE_POINTER_POLL_INTERVAL_MS);
+    }
   }
 
   syncUi();

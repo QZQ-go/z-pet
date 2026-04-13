@@ -18,15 +18,21 @@ function createStorageStub(): Pick<Storage, 'getItem' | 'setItem'> {
   };
 }
 
-function createWindowControllerSpy(): Pick<PetWindowController, 'focusWindow' | 'startDragging' | 'closeWindow'> & {
+function createWindowControllerSpy(): Pick<PetWindowController, 'focusWindow' | 'startDragging' | 'closeWindow' | 'getCursorPosition' | 'getWindowOuterPosition' | 'getScaleFactor'> & {
   focusWindowCalls: number;
   startDraggingCalls: number;
   closeWindowCalls: number;
+  cursorPosition: { x: number; y: number } | null;
+  windowOuterPosition: { x: number; y: number } | null;
+  scaleFactor: number;
 } {
   return {
     focusWindowCalls: 0,
     startDraggingCalls: 0,
     closeWindowCalls: 0,
+    cursorPosition: null,
+    windowOuterPosition: { x: 0, y: 0 },
+    scaleFactor: 1,
     async focusWindow(): Promise<void> {
       this.focusWindowCalls += 1;
     },
@@ -35,6 +41,15 @@ function createWindowControllerSpy(): Pick<PetWindowController, 'focusWindow' | 
     },
     async closeWindow(): Promise<void> {
       this.closeWindowCalls += 1;
+    },
+    async getCursorPosition(): Promise<{ x: number; y: number } | null> {
+      return this.cursorPosition;
+    },
+    async getWindowOuterPosition(): Promise<{ x: number; y: number } | null> {
+      return this.windowOuterPosition;
+    },
+    async getScaleFactor(): Promise<number> {
+      return this.scaleFactor;
     },
   };
 }
@@ -91,6 +106,16 @@ function createElements() {
   };
 }
 
+function getResizeHandle(elements: ReturnType<typeof createElements>, corner: string = 'bottom-right'): HTMLElement {
+  const resizeHandle = elements.resizeHandles.find((handle) => handle.dataset.resizeCorner === corner);
+
+  if (!resizeHandle) {
+    throw new Error(`Expected ${corner} handle`);
+  }
+
+  return resizeHandle;
+}
+
 function setWindowScreenPosition(position: { x: number; y: number }): void {
   Object.defineProperty(window, 'screenX', {
     configurable: true,
@@ -136,11 +161,7 @@ describe('pet-control-surface', () => {
     elements.card.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 80, clientY: 120 }));
     elements.resizeAction.dispatchEvent(new MouseEvent('click', { bubbles: true }));
 
-    const resizeHandle = elements.resizeHandles.find((handle) => handle.dataset.resizeCorner === 'bottom-right');
-    if (!resizeHandle) {
-      throw new Error('Expected bottom-right handle');
-    }
-
+    const resizeHandle = getResizeHandle(elements);
     resizeHandle.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0, clientX: 100, clientY: 100 }));
     window.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: 160, clientY: 160 }));
     window.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, clientX: 160, clientY: 160 }));
@@ -203,11 +224,7 @@ describe('pet-control-surface', () => {
     elements.card.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 80, clientY: 120 }));
     elements.resizeAction.dispatchEvent(new MouseEvent('click', { bubbles: true }));
 
-    const resizeHandle = elements.resizeHandles.find((handle) => handle.dataset.resizeCorner === 'bottom-right');
-    if (!resizeHandle) {
-      throw new Error('Expected bottom-right handle');
-    }
-
+    const resizeHandle = getResizeHandle(elements);
     resizeHandle.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0, clientX: 100, clientY: 100 }));
     window.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: 160, clientY: 160 }));
     window.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, clientX: 160, clientY: 160 }));
@@ -220,7 +237,7 @@ describe('pet-control-surface', () => {
     expect(controlSurface.isResizeEditing()).toBe(false);
   });
 
-  it('keeps top-corner resize growth stable while the window repositions during drag', () => {
+  it('keeps corner resize growth stable while the window repositions during drag', () => {
     const elements = createElements();
 
     const controlSurface = createPetControlSurface({
@@ -243,51 +260,174 @@ describe('pet-control-surface', () => {
     elements.card.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 80, clientY: 120 }));
     elements.resizeAction.dispatchEvent(new MouseEvent('click', { bubbles: true }));
 
-    const resizeHandle = elements.resizeHandles.find((handle) => handle.dataset.resizeCorner === 'top-left');
-    if (!resizeHandle) {
-      throw new Error('Expected top-left handle');
-    }
+    vi.spyOn(elements.resizeOverlay, 'getBoundingClientRect').mockReturnValue({
+      x: 100,
+      y: 100,
+      width: 320,
+      height: 440,
+      top: 100,
+      right: 420,
+      bottom: 540,
+      left: 100,
+      toJSON: () => ({}),
+    });
+
+    const resizeHandle = getResizeHandle(elements);
 
     setWindowScreenPosition({ x: 500, y: 400 });
     resizeHandle.dispatchEvent(new MouseEvent('mousedown', {
       bubbles: true,
       button: 0,
-      clientX: 100,
-      clientY: 100,
-      screenX: 600,
-      screenY: 500,
+      clientX: 412,
+      clientY: 532,
+      screenX: 912,
+      screenY: 932,
     }));
 
     setWindowScreenPosition({ x: 440, y: 300 });
     window.dispatchEvent(new MouseEvent('mousemove', {
       bubbles: true,
-      clientX: 20,
-      clientY: 200,
-      screenX: 560,
-      screenY: 500,
+      clientX: 460,
+      clientY: 580,
+      screenX: 960,
+      screenY: 980,
     }));
     const firstScale = Number(elements.root.style.getPropertyValue('--pet-scale'));
 
     setWindowScreenPosition({ x: 380, y: 220 });
     window.dispatchEvent(new MouseEvent('mousemove', {
       bubbles: true,
-      clientX: 250,
-      clientY: 380,
-      screenX: 530,
-      screenY: 480,
+      clientX: 520,
+      clientY: 640,
+      screenX: 1020,
+      screenY: 1040,
     }));
     const secondScale = Number(elements.root.style.getPropertyValue('--pet-scale'));
 
     window.dispatchEvent(new MouseEvent('mouseup', {
       bubbles: true,
-      clientX: 250,
-      clientY: 380,
-      screenX: 530,
-      screenY: 480,
+      clientX: 520,
+      clientY: 640,
+      screenX: 1020,
+      screenY: 1040,
     }));
 
     expect(firstScale).toBeGreaterThan(1);
     expect(secondScale).toBeGreaterThan(firstScale);
+  });
+
+  it('shrinks from the dragged corner using the overlay geometry instead of a fixed drag constant', () => {
+    const elements = createElements();
+
+    const controlSurface = createPetControlSurface({
+      ...elements,
+      initialPetScale: 2,
+      preferencesStorage: createStorageStub(),
+      windowController: createWindowControllerSpy(),
+      applyPetScale(scale) {
+        elements.root.style.setProperty('--pet-scale', String(scale));
+      },
+      dispatchRuntimeCommand() {},
+    });
+
+    controlSurface.attach();
+
+    vi.spyOn(elements.contextMenu, 'getBoundingClientRect').mockReturnValue({
+      x: 0, y: 0, width: 80, height: 40, top: 0, right: 80, bottom: 40, left: 0, toJSON: () => ({}),
+    });
+    vi.spyOn(elements.resizeOverlay, 'getBoundingClientRect').mockReturnValue({
+      x: 100,
+      y: 100,
+      width: 640,
+      height: 880,
+      top: 100,
+      right: 740,
+      bottom: 980,
+      left: 100,
+      toJSON: () => ({}),
+    });
+
+    elements.card.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 80, clientY: 120 }));
+    elements.resizeAction.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+
+    const resizeHandle = getResizeHandle(elements);
+
+    resizeHandle.dispatchEvent(new MouseEvent('mousedown', {
+      bubbles: true,
+      button: 0,
+      clientX: 732,
+      clientY: 972,
+    }));
+    window.dispatchEvent(new MouseEvent('mousemove', {
+      bubbles: true,
+      clientX: 652,
+      clientY: 862,
+    }));
+    window.dispatchEvent(new MouseEvent('mouseup', {
+      bubbles: true,
+      clientX: 652,
+      clientY: 862,
+    }));
+
+    expect(Number(elements.root.style.getPropertyValue('--pet-scale'))).toBeCloseTo(1.75, 3);
+  });
+
+  it('keeps updating the resize draft from the global cursor when mousemove events pause during shrink', async () => {
+    const elements = createElements();
+    const windowController = createWindowControllerSpy();
+
+    const controlSurface = createPetControlSurface({
+      ...elements,
+      initialPetScale: 2,
+      preferencesStorage: createStorageStub(),
+      windowController,
+      applyPetScale(scale) {
+        elements.root.style.setProperty('--pet-scale', String(scale));
+      },
+      dispatchRuntimeCommand() {},
+    });
+
+    controlSurface.attach();
+
+    vi.spyOn(elements.contextMenu, 'getBoundingClientRect').mockReturnValue({
+      x: 0, y: 0, width: 80, height: 40, top: 0, right: 80, bottom: 40, left: 0, toJSON: () => ({}),
+    });
+    vi.spyOn(elements.resizeOverlay, 'getBoundingClientRect').mockReturnValue({
+      x: 100,
+      y: 100,
+      width: 640,
+      height: 880,
+      top: 100,
+      right: 740,
+      bottom: 980,
+      left: 100,
+      toJSON: () => ({}),
+    });
+
+    elements.card.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 80, clientY: 120 }));
+    elements.resizeAction.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+
+    const resizeHandle = getResizeHandle(elements);
+    resizeHandle.dispatchEvent(new MouseEvent('mousedown', {
+      bubbles: true,
+      button: 0,
+      clientX: 732,
+      clientY: 972,
+    }));
+
+    windowController.cursorPosition = { x: 652, y: 862 };
+    windowController.windowOuterPosition = { x: 0, y: 0 };
+    await vi.advanceTimersByTimeAsync(80);
+    await Promise.resolve();
+    await Promise.resolve();
+
+    window.dispatchEvent(new MouseEvent('mouseup', {
+      bubbles: true,
+      clientX: 652,
+      clientY: 862,
+    }));
+
+    expect(Number(elements.root.style.getPropertyValue('--pet-scale'))).toBeCloseTo(1.75, 3);
   });
 
   it('allows dragging the pet while resize editing is active', () => {

@@ -1,3 +1,5 @@
+import type { PetAppearanceConfig } from './pet-appearance';
+import { resolveAssetForSlot } from './pet-appearance';
 import type { PetHitTester } from './pet-hit-test';
 import {
   PET_FLIP_TO_IDLE_CLASS,
@@ -24,13 +26,6 @@ interface PetRuntimeControlSurface {
   syncPointerProtection(pointer: { x: number; y: number; cursorInsidePet: boolean }): void;
 }
 
-interface PetAssetUrls {
-  idleAssetUrl: string;
-  workingAssetUrl: string;
-  restPhoneAssetUrl: string;
-  restTiptoeAssetUrl: string;
-}
-
 interface CreatePetRuntimeOptions {
   stage: HTMLElement;
   card: HTMLElement;
@@ -41,7 +36,7 @@ interface CreatePetRuntimeOptions {
   hitTester: PetHitTester;
   windowController: Pick<PetWindowController, 'setInteractive' | 'getCursorPosition' | 'getWindowOuterPosition' | 'getScaleFactor'>;
   state: PetState;
-  assetUrls?: PetAssetUrls;
+  appearance?: PetAppearanceConfig;
   random?: () => number;
 }
 
@@ -61,7 +56,7 @@ export function createPetRuntime({
   hitTester,
   windowController,
   state: initialState,
-  assetUrls,
+  appearance,
   random = Math.random,
 }: CreatePetRuntimeOptions): PetRuntime {
   type PetFaceSide = 'front' | 'back';
@@ -73,7 +68,6 @@ export function createPetRuntime({
   let restReturnTimeoutId: number | null = null;
   let flipTransitionTimeoutId: number | null = null;
   let visibleFaceSide: PetFaceSide = 'front';
-
   const frontImage = frontFace?.querySelector<HTMLImageElement>('.pet-image') ?? image ?? null;
   const backImage = backFace?.querySelector<HTMLImageElement>('.pet-image') ?? null;
 
@@ -150,20 +144,11 @@ export function createPetRuntime({
   }
 
   function resolvePetAssetUrl(mode: PetMode = state.mode): string | null {
-    if (!assetUrls) {
+    if (!appearance) {
       return null;
     }
 
-    switch (mode) {
-      case 'working':
-        return assetUrls.workingAssetUrl;
-      case 'rest-phone':
-        return assetUrls.restPhoneAssetUrl;
-      case 'rest-tiptoe':
-        return assetUrls.restTiptoeAssetUrl;
-      default:
-        return assetUrls.idleAssetUrl;
-    }
+    return resolveAssetForSlot(appearance, mode).src;
   }
 
   function syncRenderedMode(): void {

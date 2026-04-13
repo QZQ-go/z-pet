@@ -4,17 +4,19 @@ import { describe, expect, it } from 'vitest';
 const styles = readFileSync(new URL('./styles.css', import.meta.url), 'utf8');
 
 describe('styles', () => {
-  it('centers context menu labels with balanced spacing', () => {
-    expect(styles).toMatch(/\.pet-context-menu\s*{[\s\S]*flex-direction:\s*column;[\s\S]*min-width:\s*124px;[\s\S]*padding:\s*6px;[\s\S]*gap:\s*2px;/);
-    expect(styles).toMatch(/\.pet-context-menu__action\s*{[\s\S]*width:\s*100%;[\s\S]*justify-content:\s*center;[\s\S]*padding:\s*8px\s+14px;[\s\S]*text-align:\s*center;/);
+  it('styles the context menu like a compact macOS-style popup', () => {
+    expect(styles).toMatch(/\.pet-context-menu\s*{[\s\S]*min-width:\s*148px;[\s\S]*padding:\s*5px;[\s\S]*backdrop-filter:\s*blur\(24px\)\s+saturate\(160%\);/);
+    expect(styles).toMatch(/\.pet-context-menu__action\s*{[\s\S]*justify-content:\s*center;[\s\S]*min-height:\s*28px;[\s\S]*padding:\s*7px\s+16px;[\s\S]*text-align:\s*center;/);
+    expect(styles).toMatch(/\.pet-context-menu__separator\s*{[\s\S]*height:\s*1px;[\s\S]*margin:\s*4px\s+7px;/);
   });
 
-  it('positions square resize handles at all four overlay corners', () => {
-    expect(styles).toMatch(/\.pet-resize-handle\s*{[\s\S]*border-radius:\s*4px;/);
-    expect(styles).toMatch(/\.pet-resize-handle\[data-resize-corner="top-left"\]\s*{[\s\S]*top:\s*8px;[\s\S]*left:\s*8px;[\s\S]*cursor:\s*nwse-resize;/);
-    expect(styles).toMatch(/\.pet-resize-handle\[data-resize-corner="top-right"\]\s*{[\s\S]*top:\s*8px;[\s\S]*right:\s*8px;[\s\S]*cursor:\s*nesw-resize;/);
-    expect(styles).toMatch(/\.pet-resize-handle\[data-resize-corner="bottom-left"\]\s*{[\s\S]*bottom:\s*8px;[\s\S]*left:\s*8px;[\s\S]*cursor:\s*nesw-resize;/);
-    expect(styles).toMatch(/\.pet-resize-handle\[data-resize-corner="bottom-right"\]\s*{[\s\S]*right:\s*8px;[\s\S]*bottom:\s*8px;[\s\S]*cursor:\s*nwse-resize;/);
+  it('keeps only subtle corner grips for resizing without a visible frame', () => {
+    expect(styles).not.toMatch(/\.pet-resize-overlay\s*{[\s\S]*border:\s*1px\s+dashed/);
+    expect(styles).toMatch(/\.pet-resize-handle\s*{[\s\S]*width:\s*22px;[\s\S]*height:\s*22px;[\s\S]*background-color:\s*transparent;[\s\S]*background-image:/);
+    expect(styles).toMatch(/\.pet-resize-handle\[data-resize-corner="top-left"\]\s*{[\s\S]*top:\s*6px;[\s\S]*left:\s*6px;[\s\S]*cursor:\s*nwse-resize;/);
+    expect(styles).toMatch(/\.pet-resize-handle\[data-resize-corner="top-right"\]\s*{[\s\S]*top:\s*6px;[\s\S]*right:\s*6px;[\s\S]*cursor:\s*nesw-resize;/);
+    expect(styles).toMatch(/\.pet-resize-handle\[data-resize-corner="bottom-left"\]\s*{[\s\S]*bottom:\s*6px;[\s\S]*left:\s*6px;[\s\S]*cursor:\s*nesw-resize;/);
+    expect(styles).toMatch(/\.pet-resize-handle\[data-resize-corner="bottom-right"\]\s*{[\s\S]*right:\s*6px;[\s\S]*bottom:\s*6px;[\s\S]*cursor:\s*nwse-resize;/);
   });
 
   it('keeps the resize action bar at a fixed content width without wrapping labels', () => {

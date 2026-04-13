@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createDefaultPetAppearanceConfig, replacePetAssetSource } from './pet-appearance';
 import { type AlphaRaster, createAlphaHitTester, isAlphaHit, mapViewportPointToImagePixel } from './pet-hit-test';
 
 const imageLoadCalls: string[] = [];
@@ -14,6 +15,15 @@ class MockImage {
   }
 
   async decode(): Promise<void> {}
+}
+
+function createTestAppearance() {
+  return createDefaultPetAppearanceConfig({
+    idle: '/idle.webp',
+    working: '/working.webp',
+    'rest-phone': '/rest-phone.webp',
+    'rest-tiptoe': '/rest-tiptoe.webp',
+  });
 }
 
 describe('pet-hit-test', () => {
@@ -96,10 +106,7 @@ describe('pet-hit-test', () => {
 
   it('loads only the requested rest-phone target raster', async () => {
     const tester = createAlphaHitTester({
-      idleAssetUrl: '/idle.webp',
-      workingAssetUrl: '/working.webp',
-      restPhoneAssetUrl: '/rest-phone.webp',
-      restTiptoeAssetUrl: '/rest-tiptoe.webp',
+      appearance: createTestAppearance(),
     });
 
     expect(imageLoadCalls).toEqual([]);
@@ -115,10 +122,7 @@ describe('pet-hit-test', () => {
 
   it('loads only the requested rest-tiptoe target raster', async () => {
     const tester = createAlphaHitTester({
-      idleAssetUrl: '/idle.webp',
-      workingAssetUrl: '/working.webp',
-      restPhoneAssetUrl: '/rest-phone.webp',
-      restTiptoeAssetUrl: '/rest-tiptoe.webp',
+      appearance: createTestAppearance(),
     });
 
     expect(imageLoadCalls).toEqual([]);
@@ -134,10 +138,7 @@ describe('pet-hit-test', () => {
 
   it('loads only the requested idle target raster', async () => {
     const tester = createAlphaHitTester({
-      idleAssetUrl: '/idle.webp',
-      workingAssetUrl: '/working.webp',
-      restPhoneAssetUrl: '/rest-phone.webp',
-      restTiptoeAssetUrl: '/rest-tiptoe.webp',
+      appearance: createTestAppearance(),
     });
 
     expect(imageLoadCalls).toEqual([]);
@@ -153,10 +154,7 @@ describe('pet-hit-test', () => {
 
   it('loads only the requested working target raster', async () => {
     const tester = createAlphaHitTester({
-      idleAssetUrl: '/idle.webp',
-      workingAssetUrl: '/working.webp',
-      restPhoneAssetUrl: '/rest-phone.webp',
-      restTiptoeAssetUrl: '/rest-tiptoe.webp',
+      appearance: createTestAppearance(),
     });
 
     expect(imageLoadCalls).toEqual([]);
@@ -168,5 +166,22 @@ describe('pet-hit-test', () => {
     });
 
     expect(imageLoadCalls).toEqual(['/working.webp']);
+  });
+
+  it('uses the dedicated hit test source when one is configured', async () => {
+    const tester = createAlphaHitTester({
+      appearance: replacePetAssetSource(createTestAppearance(), 'working', {
+        src: '/working.webp',
+        hitTestSrc: '/working-mask.webp',
+      }),
+    });
+
+    await tester.isInteractiveAt({
+      mode: 'working',
+      cardRect: { left: 0, top: 0, right: 10, bottom: 10, width: 10, height: 10 },
+      point: { x: 1, y: 1 },
+    });
+
+    expect(imageLoadCalls).toEqual(['/working-mask.webp']);
   });
 });

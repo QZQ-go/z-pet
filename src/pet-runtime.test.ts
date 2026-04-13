@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { createDefaultPetAppearanceConfig } from './pet-appearance';
 import type { PetHitTester } from './pet-hit-test';
 import { createPetRuntime } from './pet-runtime';
 import {
@@ -62,6 +63,15 @@ function createHitTesterSpy(): PetHitTester & {
       return this.responses[mode];
     },
   };
+}
+
+function createTestAppearance() {
+  return createDefaultPetAppearanceConfig({
+    idle: '/idle.png',
+    working: '/working.png',
+    'rest-phone': '/rest-phone.webp',
+    'rest-tiptoe': '/rest-tiptoe.webp',
+  });
 }
 
 function createRuntimeHarness() {
@@ -194,12 +204,7 @@ describe('pet-runtime', () => {
       hitTester: harness.hitTester,
       windowController: harness.windowController,
       state: harness.state,
-      assetUrls: {
-        idleAssetUrl: '/idle.png',
-        workingAssetUrl: '/working.png',
-        restPhoneAssetUrl: '/rest-phone.webp',
-        restTiptoeAssetUrl: '/rest-tiptoe.webp',
-      },
+      appearance: createTestAppearance(),
     });
 
     const frontImage = harness.frontFace.querySelector<HTMLImageElement>('.pet-image');
@@ -268,12 +273,7 @@ describe('pet-runtime', () => {
       hitTester: harness.hitTester,
       windowController: harness.windowController,
       state: harness.state,
-      assetUrls: {
-        idleAssetUrl: '/idle.png',
-        workingAssetUrl: '/working.png',
-        restPhoneAssetUrl: '/rest-phone.webp',
-        restTiptoeAssetUrl: '/rest-tiptoe.webp',
-      },
+      appearance: createTestAppearance(),
       random,
     });
 
@@ -307,12 +307,7 @@ describe('pet-runtime', () => {
       hitTester: harness.hitTester,
       windowController: harness.windowController,
       state: harness.state,
-      assetUrls: {
-        idleAssetUrl: '/idle.png',
-        workingAssetUrl: '/working.png',
-        restPhoneAssetUrl: '/rest-phone.webp',
-        restTiptoeAssetUrl: '/rest-tiptoe.webp',
-      },
+      appearance: createTestAppearance(),
       random,
     });
 
@@ -443,12 +438,7 @@ describe('pet-runtime', () => {
       hitTester: harness.hitTester,
       windowController: harness.windowController,
       state: harness.state,
-      assetUrls: {
-        idleAssetUrl: '/idle.png',
-        workingAssetUrl: '/working.png',
-        restPhoneAssetUrl: '/rest-phone.webp',
-        restTiptoeAssetUrl: '/rest-tiptoe.webp',
-      },
+      appearance: createTestAppearance(),
       random,
     });
 
@@ -482,12 +472,7 @@ describe('pet-runtime', () => {
       hitTester: harness.hitTester,
       windowController: harness.windowController,
       state: harness.state,
-      assetUrls: {
-        idleAssetUrl: '/idle.png',
-        workingAssetUrl: '/working.png',
-        restPhoneAssetUrl: '/rest-phone.webp',
-        restTiptoeAssetUrl: '/rest-tiptoe.webp',
-      },
+      appearance: createTestAppearance(),
       random,
     });
 
@@ -519,12 +504,7 @@ describe('pet-runtime', () => {
       hitTester: harness.hitTester,
       windowController: harness.windowController,
       state: harness.state,
-      assetUrls: {
-        idleAssetUrl: '/idle.png',
-        workingAssetUrl: '/working.png',
-        restPhoneAssetUrl: '/rest-phone.webp',
-        restTiptoeAssetUrl: '/rest-tiptoe.webp',
-      },
+      appearance: createTestAppearance(),
       random,
     });
 
@@ -551,12 +531,7 @@ describe('pet-runtime', () => {
       hitTester: harness.hitTester,
       windowController: harness.windowController,
       state: { mode: 'working' },
-      assetUrls: {
-        idleAssetUrl: '/idle.png',
-        workingAssetUrl: '/working.png',
-        restPhoneAssetUrl: '/rest-phone.webp',
-        restTiptoeAssetUrl: '/rest-tiptoe.webp',
-      },
+      appearance: createTestAppearance(),
       random,
     });
 
@@ -587,12 +562,7 @@ describe('pet-runtime', () => {
       hitTester: harness.hitTester,
       windowController: harness.windowController,
       state: harness.state,
-      assetUrls: {
-        idleAssetUrl: '/idle.png',
-        workingAssetUrl: '/working.png',
-        restPhoneAssetUrl: '/rest-phone.webp',
-        restTiptoeAssetUrl: '/rest-tiptoe.webp',
-      },
+      appearance: createTestAppearance(),
       random,
     });
 
