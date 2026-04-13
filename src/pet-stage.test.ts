@@ -6,11 +6,29 @@ describe('pet-stage', () => {
   it('renders a draggable stage with the pet image and idle class', () => {
     const markup = renderPetStage({
       state: createPetState(),
-      assetUrl: '/src/assets/pet-idle.png',
+      idleAssetUrl: '/src/assets/pet-idle.png',
+      workingAssetUrl: '/src/assets/pet-working.png',
     });
 
     expect(markup).toContain('data-tauri-drag-region');
     expect(markup).toContain('class="pet-stage pet--idle"');
     expect(markup).toContain('alt="Desktop pet"');
+    expect(markup).toContain('class="pet-card"');
+    expect(markup).toContain('class="pet-card__face pet-card__face--front"');
+    expect(markup).toContain('class="pet-card__face pet-card__face--back pet-card__face--hidden"');
+    expect(markup).toContain('data-tauri-drag-region="false"');
+    expect(markup).toContain('src="/src/assets/pet-idle.png"');
+    expect(markup).toContain('src="/src/assets/pet-working.png"');
+  });
+
+  it('renders the working class when the pet is in working mode', () => {
+    const markup = renderPetStage({
+      state: { mode: 'working' },
+      idleAssetUrl: '/src/assets/pet-idle.png',
+      workingAssetUrl: '/src/assets/pet-working.png',
+    });
+
+    expect(markup).toContain('class="pet-stage pet--working"');
+    expect(markup).toContain('class="pet-card__face pet-card__face--front pet-card__face--hidden"');
   });
 });
