@@ -9,7 +9,9 @@ if (!app) {
   throw new Error('App root #app was not found');
 }
 
-mountPetApp(app, {
-  idleAssetUrl: petIdleUrl,
-  workingAssetUrl: petWorkingUrl,
-});
+void (async () => {
+  await mountPetApp(app, {
+    idleAssetUrl: petIdleUrl,
+    workingAssetUrl: petWorkingUrl,
+  });
+})();

@@ -27,6 +27,7 @@ fn cursor_position(app_handle: tauri::AppHandle) -> Result<CursorPosition, Strin
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_store::Builder::default().build())
         .invoke_handler(tauri::generate_handler![greet, cursor_position])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
