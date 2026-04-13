@@ -1,5 +1,10 @@
 use serde::Serialize;
 
+#[cfg(target_os = "macos")]
+use objc2::MainThreadMarker;
+#[cfg(target_os = "macos")]
+use objc2_app_kit::NSApplication;
+
 #[tauri::command]
 fn greet(name: &str) -> String {
     format!("Hello, {}! You've been greeted from Rust!", name)
@@ -23,12 +28,32 @@ fn cursor_position(app_handle: tauri::AppHandle) -> Result<CursorPosition, Strin
     })
 }
 
+#[tauri::command]
+fn activate_native_app(app_handle: tauri::AppHandle) -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    app_handle
+        .run_on_main_thread(|| {
+            let mtm = MainThreadMarker::new()
+                .expect("run_on_main_thread should execute on the main thread");
+            let app = NSApplication::sharedApplication(mtm);
+            #[allow(deprecated)]
+            app.activateIgnoringOtherApps(true);
+        })
+        .map_err(|error| error.to_string())?;
+
+    Ok(())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_store::Builder::default().build())
-        .invoke_handler(tauri::generate_handler![greet, cursor_position])
+        .invoke_handler(tauri::generate_handler![
+            greet,
+            cursor_position,
+            activate_native_app
+        ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }

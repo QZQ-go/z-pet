@@ -14,7 +14,7 @@ interface MountPetAppOptions {
 
 const DRAG_THRESHOLD_PX = 8;
 const CURSOR_POLL_INTERVAL_MS = 100;
-const CONTEXT_MENU_CLOSE_DELAY_MS = 120;
+const CONTEXT_MENU_CLOSE_DELAY_MS = 2000;
 const CONTEXT_MENU_GRACE_PX = 8;
 
 function createFallbackStorage(): Pick<Storage, 'getItem' | 'setItem'> {
@@ -89,12 +89,13 @@ export function mountPetApp(
   const backFace = root.querySelector<HTMLElement>('.pet-card__face--back');
   const contextMenu = root.querySelector<HTMLElement>('.pet-context-menu');
   const resizeAction = root.querySelector<HTMLElement>('[data-action="resize"]');
+  const closeWindowAction = root.querySelector<HTMLElement>('[data-action="close-window"]');
   const resizeOverlay = root.querySelector<HTMLElement>('.pet-resize-overlay');
   const saveResizeAction = root.querySelector<HTMLElement>('[data-action="save-resize"]');
   const cancelResizeAction = root.querySelector<HTMLElement>('[data-action="cancel-resize"]');
   const resizeHandle = root.querySelector<HTMLElement>('.pet-resize-handle');
 
-  if (!stage || !card || !frontFace || !backFace || !contextMenu || !resizeAction || !resizeOverlay || !saveResizeAction || !cancelResizeAction || !resizeHandle) {
+  if (!stage || !card || !frontFace || !backFace || !contextMenu || !resizeAction || !closeWindowAction || !resizeOverlay || !saveResizeAction || !cancelResizeAction || !resizeHandle) {
     throw new Error('Pet stage failed to mount');
   }
 
@@ -105,6 +106,7 @@ export function mountPetApp(
   const mountedContextMenu = contextMenu;
   const mountedResizeOverlay = resizeOverlay;
   const mountedResizeAction = resizeAction;
+  const mountedCloseWindowAction = closeWindowAction;
   const mountedSaveResizeAction = saveResizeAction;
   const mountedCancelResizeAction = cancelResizeAction;
   const mountedResizeHandle = resizeHandle;
@@ -149,7 +151,7 @@ export function mountPetApp(
     cursorPollInFlight = true;
 
     try {
-      if (isContextMenuOpen || isContextMenuHovered || isResizeEditing || resizeDragStart || dragStartPosition || dragTriggered) {
+      if (isResizeEditing || resizeDragStart || dragStartPosition || dragTriggered) {
         await setInteractiveState(true);
         return;
       }
@@ -175,6 +177,22 @@ export function mountPetApp(
         point: viewportPoint,
       });
 
+      if (isContextMenuOpen) {
+        const cursorInsideMenu = isPointInsideContextMenuGraceRect(viewportPoint.x, viewportPoint.y);
+        const cursorInsideProtectedRegion = cursorInsidePet || cursorInsideMenu;
+
+        isContextMenuHovered = cursorInsideMenu;
+
+        if (cursorInsideProtectedRegion) {
+          cancelScheduledContextMenuClose();
+        } else {
+          scheduleContextMenuClose();
+        }
+
+        await setInteractiveState(true);
+        return;
+      }
+
       await setInteractiveState(cursorInsidePet);
     } finally {
       cursorPollInFlight = false;
@@ -197,7 +215,7 @@ export function mountPetApp(
     if (resizeDragStart) {
       const deltaX = event.clientX - resizeDragStart.x;
       const deltaY = event.clientY - resizeDragStart.y;
-      draftPetScale = clampPetScale(resizeDragStart.scale + (((deltaX + deltaY) / 2) / 200));
+      draftPetScale = clampPetScale(resizeDragStart.scale - (((deltaX + deltaY) / 2) / 200));
       syncResizeUi();
       return;
     }
@@ -274,6 +292,7 @@ export function mountPetApp(
 
   function openContextMenuAt(position: { x: number; y: number }): void {
     cancelScheduledContextMenuClose();
+    void windowController.focusWindow();
     contextMenuPosition = position;
     isContextMenuOpen = true;
     isContextMenuHovered = true;
@@ -331,6 +350,11 @@ export function mountPetApp(
     syncResizeUi();
   }
 
+  async function closePetWindow(): Promise<void> {
+    closeContextMenu();
+    await windowController.closeWindow();
+  }
+
   function cancelResizeEditing(): void {
     draftPetScale = savedPetScale;
     isResizeEditing = false;
@@ -341,11 +365,7 @@ export function mountPetApp(
   syncResizeUi();
 
   void setInteractiveState(false);
-  void windowController.onFocusChanged((focused) => {
-    if (!focused) {
-      closeContextMenu();
-    }
-  });
+  void windowController.onFocusChanged(() => {});
 
   window.setInterval(() => {
     void syncInteractivityFromCursor();
@@ -395,6 +415,9 @@ export function mountPetApp(
   });
 
   mountedResizeAction.addEventListener('click', enterResizeEditing);
+  mountedCloseWindowAction.addEventListener('click', () => {
+    void closePetWindow();
+  });
   mountedSaveResizeAction.addEventListener('click', saveResizeEditing);
   mountedCancelResizeAction.addEventListener('click', cancelResizeEditing);
 

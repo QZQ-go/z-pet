@@ -32,7 +32,9 @@ function createStorageStub(): Storage {
 
 function createWindowControllerSpy(): PetWindowController & {
   setInteractiveCalls: boolean[];
+  focusWindowCalls: number;
   startDraggingCalls: number;
+  closeWindowCalls: number;
   cursorPosition: PhysicalPoint | null;
   windowOuterPosition: PhysicalPoint | null;
   scaleFactor: number;
@@ -43,15 +45,23 @@ function createWindowControllerSpy(): PetWindowController & {
 
   return {
     setInteractiveCalls,
+    focusWindowCalls: 0,
     startDraggingCalls: 0,
+    closeWindowCalls: 0,
     cursorPosition: null,
     windowOuterPosition: { x: 0, y: 0 },
     scaleFactor: 1,
     async setInteractive(interactive: boolean): Promise<void> {
       setInteractiveCalls.push(interactive);
     },
+    async focusWindow(): Promise<void> {
+      this.focusWindowCalls += 1;
+    },
     async startDragging(): Promise<void> {
       this.startDraggingCalls += 1;
+    },
+    async closeWindow(): Promise<void> {
+      this.closeWindowCalls += 1;
     },
     async getCursorPosition(): Promise<PhysicalPoint | null> {
       return this.cursorPosition;
@@ -111,6 +121,21 @@ function openContextMenu(root: HTMLElement): HTMLElement {
   }
 
   return menu;
+}
+
+function enterResizeMode(root: HTMLElement): void {
+  openContextMenu(root);
+  root.querySelector<HTMLElement>('[data-action="resize"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+}
+
+function getResizeHandle(root: HTMLElement, corner: string): HTMLElement {
+  const handle = root.querySelector<HTMLElement>(`.pet-resize-handle[data-resize-corner="${corner}"]`);
+
+  if (!handle) {
+    throw new Error(`Expected ${corner} resize handle to mount`);
+  }
+
+  return handle;
 }
 
 describe('pet-app', () => {
@@ -315,25 +340,20 @@ describe('pet-app', () => {
       windowController,
     });
 
-    const card = root.querySelector<HTMLElement>('.pet-card');
+    enterResizeMode(root);
 
-    card?.dispatchEvent(new MouseEvent('contextmenu', {
-      bubbles: true,
-      cancelable: true,
-      clientX: 80,
-      clientY: 120,
-    }));
-
-    const resizeAction = root.querySelector<HTMLElement>('[data-action="resize"]');
-    expect(resizeAction).not.toBeNull();
-
-    resizeAction?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-
-    const resizeHandle = root.querySelector<HTMLElement>('.pet-resize-handle');
+    const resizeHandles = Array.from(root.querySelectorAll<HTMLElement>('.pet-resize-handle'));
     const saveButton = root.querySelector<HTMLElement>('[data-action="save-resize"]');
     const cancelButton = root.querySelector<HTMLElement>('[data-action="cancel-resize"]');
 
-    expect(resizeHandle?.hidden).toBe(false);
+    expect(resizeHandles).toHaveLength(4);
+    expect(resizeHandles.map((handle) => handle.dataset.resizeCorner)).toEqual([
+      'top-left',
+      'top-right',
+      'bottom-left',
+      'bottom-right',
+    ]);
+    expect(resizeHandles.every((handle) => !handle.hidden)).toBe(true);
     expect(saveButton?.hidden).toBe(false);
     expect(cancelButton?.hidden).toBe(false);
   });
@@ -396,27 +416,6 @@ describe('pet-app', () => {
     expect(menu.hidden).toBe(true);
   });
 
-  it('dismisses the custom menu shortly after the pointer leaves it', async () => {
-    const root = document.createElement('div');
-
-    await mountPetApp(root, {
-      idleAssetUrl: '/src/assets/pet-idle.png',
-      workingAssetUrl: '/src/assets/pet-working.png',
-      storage: createStorageStub(),
-      windowController: createWindowControllerSpy(),
-    });
-
-    const menu = openContextMenu(root);
-    expect(menu.hidden).toBe(false);
-
-    menu.dispatchEvent(new MouseEvent('mouseleave', { bubbles: true }));
-
-    expect(menu.hidden).toBe(false);
-
-    await vi.advanceTimersByTimeAsync(120);
-    expect(menu.hidden).toBe(true);
-  });
-
   it('waits briefly before dismissing when the pointer moves away without ever entering the menu box', async () => {
     const root = document.createElement('div');
 
@@ -463,7 +462,7 @@ describe('pet-app', () => {
 
     expect(menu.hidden).toBe(false);
 
-    await vi.advanceTimersByTimeAsync(119);
+    await vi.advanceTimersByTimeAsync(1999);
     expect(menu.hidden).toBe(false);
 
     await vi.advanceTimersByTimeAsync(1);
@@ -512,7 +511,7 @@ describe('pet-app', () => {
       clientY: 120,
     }));
 
-    await vi.advanceTimersByTimeAsync(60);
+    await vi.advanceTimersByTimeAsync(1000);
 
     document.dispatchEvent(new MouseEvent('mousemove', {
       bubbles: true,
@@ -520,11 +519,11 @@ describe('pet-app', () => {
       clientY: 124,
     }));
 
-    await vi.advanceTimersByTimeAsync(120);
+    await vi.advanceTimersByTimeAsync(2000);
     expect(menu.hidden).toBe(false);
   });
 
-  it('dismisses the custom menu when the pet window loses focus', async () => {
+  it('keeps the custom menu open when the pet window loses focus', async () => {
     const root = document.createElement('div');
     const windowController = createWindowControllerSpy();
 
@@ -540,6 +539,45 @@ describe('pet-app', () => {
 
     await windowController.triggerFocusChange(false);
 
+    expect(menu.hidden).toBe(false);
+  });
+
+  it('activates the pet window before opening the custom menu', async () => {
+    const root = document.createElement('div');
+    const windowController = createWindowControllerSpy();
+
+    await mountPetApp(root, {
+      idleAssetUrl: '/src/assets/pet-idle.png',
+      workingAssetUrl: '/src/assets/pet-working.png',
+      storage: createStorageStub(),
+      windowController,
+    });
+
+    const menu = openContextMenu(root);
+
+    expect(windowController.focusWindowCalls).toBe(1);
+    expect(menu.hidden).toBe(false);
+  });
+
+  it('closes the pet window from the custom menu action', async () => {
+    const root = document.createElement('div');
+    const windowController = createWindowControllerSpy();
+
+    await mountPetApp(root, {
+      idleAssetUrl: '/src/assets/pet-idle.png',
+      workingAssetUrl: '/src/assets/pet-working.png',
+      storage: createStorageStub(),
+      windowController,
+    });
+
+    const menu = openContextMenu(root);
+    const closeAction = root.querySelector<HTMLElement>('[data-action="close-window"]');
+
+    expect(closeAction?.textContent).toBe('关闭桌宠');
+
+    closeAction?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+
+    expect(windowController.closeWindowCalls).toBe(1);
     expect(menu.hidden).toBe(true);
   });
 
@@ -568,7 +606,7 @@ describe('pet-app', () => {
     expect(windowController.setInteractiveCalls).toEqual([false, true]);
 
     root.querySelector<HTMLElement>('.pet-context-menu')?.dispatchEvent(new MouseEvent('mouseleave', { bubbles: true }));
-    await vi.advanceTimersByTimeAsync(120);
+    await vi.advanceTimersByTimeAsync(2000);
 
     expect(windowController.setInteractiveCalls).toEqual([false, true, false]);
   });
@@ -585,17 +623,9 @@ describe('pet-app', () => {
       windowController,
     });
 
-    const card = root.querySelector<HTMLElement>('.pet-card');
-    card?.dispatchEvent(new MouseEvent('contextmenu', {
-      bubbles: true,
-      cancelable: true,
-      clientX: 60,
-      clientY: 90,
-    }));
+    enterResizeMode(root);
 
-    root.querySelector<HTMLElement>('[data-action="resize"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-
-    const resizeHandle = root.querySelector<HTMLElement>('.pet-resize-handle');
+    const resizeHandle = getResizeHandle(root, 'bottom-right');
     resizeHandle?.dispatchEvent(new MouseEvent('mousedown', {
       bubbles: true,
       button: 0,
@@ -604,13 +634,13 @@ describe('pet-app', () => {
     }));
     window.dispatchEvent(new MouseEvent('mousemove', {
       bubbles: true,
-      clientX: 180,
-      clientY: 180,
+      clientX: 160,
+      clientY: 160,
     }));
     window.dispatchEvent(new MouseEvent('mouseup', {
       bubbles: true,
-      clientX: 180,
-      clientY: 180,
+      clientX: 160,
+      clientY: 160,
     }));
 
     root.querySelector<HTMLElement>('[data-action="save-resize"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
@@ -631,6 +661,82 @@ describe('pet-app', () => {
     expect(Number(remountRoot.style.getPropertyValue('--pet-scale'))).toBe(savedScale);
   });
 
+  it.each([
+    ['top-left', { x: 40, y: 40 }],
+    ['top-right', { x: 160, y: 40 }],
+    ['bottom-left', { x: 40, y: 160 }],
+    ['bottom-right', { x: 160, y: 160 }],
+  ])('grows the pet when the %s resize handle is dragged outward', async (corner, endPoint) => {
+    const root = document.createElement('div');
+
+    await mountPetApp(root, {
+      idleAssetUrl: '/src/assets/pet-idle.png',
+      workingAssetUrl: '/src/assets/pet-working.png',
+      storage: createStorageStub(),
+      windowController: createWindowControllerSpy(),
+    });
+
+    enterResizeMode(root);
+
+    const resizeHandle = getResizeHandle(root, corner);
+    resizeHandle.dispatchEvent(new MouseEvent('mousedown', {
+      bubbles: true,
+      button: 0,
+      clientX: 100,
+      clientY: 100,
+    }));
+    window.dispatchEvent(new MouseEvent('mousemove', {
+      bubbles: true,
+      clientX: endPoint.x,
+      clientY: endPoint.y,
+    }));
+    window.dispatchEvent(new MouseEvent('mouseup', {
+      bubbles: true,
+      clientX: endPoint.x,
+      clientY: endPoint.y,
+    }));
+
+    expect(Number(root.style.getPropertyValue('--pet-scale'))).toBeGreaterThan(1);
+  });
+
+  it.each([
+    ['top-left', { x: 160, y: 160 }],
+    ['top-right', { x: 40, y: 160 }],
+    ['bottom-left', { x: 160, y: 40 }],
+    ['bottom-right', { x: 40, y: 40 }],
+  ])('shrinks the pet when the %s resize handle is dragged inward', async (corner, endPoint) => {
+    const root = document.createElement('div');
+
+    await mountPetApp(root, {
+      idleAssetUrl: '/src/assets/pet-idle.png',
+      workingAssetUrl: '/src/assets/pet-working.png',
+      storage: createStorageStub(),
+      windowController: createWindowControllerSpy(),
+    });
+
+    enterResizeMode(root);
+
+    const resizeHandle = getResizeHandle(root, corner);
+    resizeHandle.dispatchEvent(new MouseEvent('mousedown', {
+      bubbles: true,
+      button: 0,
+      clientX: 100,
+      clientY: 100,
+    }));
+    window.dispatchEvent(new MouseEvent('mousemove', {
+      bubbles: true,
+      clientX: endPoint.x,
+      clientY: endPoint.y,
+    }));
+    window.dispatchEvent(new MouseEvent('mouseup', {
+      bubbles: true,
+      clientX: endPoint.x,
+      clientY: endPoint.y,
+    }));
+
+    expect(Number(root.style.getPropertyValue('--pet-scale'))).toBeLessThan(1);
+  });
+
   it('applies the resized scale even when saving preferences throws', async () => {
     const root = document.createElement('div');
     const storage = {
@@ -649,16 +755,9 @@ describe('pet-app', () => {
       windowController: createWindowControllerSpy(),
     });
 
-    const card = root.querySelector<HTMLElement>('.pet-card');
-    card?.dispatchEvent(new MouseEvent('contextmenu', {
-      bubbles: true,
-      cancelable: true,
-      clientX: 60,
-      clientY: 90,
-    }));
-    root.querySelector<HTMLElement>('[data-action="resize"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    enterResizeMode(root);
 
-    const resizeHandle = root.querySelector<HTMLElement>('.pet-resize-handle');
+    const resizeHandle = getResizeHandle(root, 'bottom-right');
     resizeHandle?.dispatchEvent(new MouseEvent('mousedown', {
       bubbles: true,
       button: 0,
@@ -667,13 +766,13 @@ describe('pet-app', () => {
     }));
     window.dispatchEvent(new MouseEvent('mousemove', {
       bubbles: true,
-      clientX: 180,
-      clientY: 180,
+      clientX: 160,
+      clientY: 160,
     }));
     window.dispatchEvent(new MouseEvent('mouseup', {
       bubbles: true,
-      clientX: 180,
-      clientY: 180,
+      clientX: 160,
+      clientY: 160,
     }));
 
     expect(() => {
@@ -698,15 +797,9 @@ describe('pet-app', () => {
     const card = root.querySelector<HTMLElement>('.pet-card');
     const stage = root.querySelector<HTMLElement>('.pet-stage');
 
-    card?.dispatchEvent(new MouseEvent('contextmenu', {
-      bubbles: true,
-      cancelable: true,
-      clientX: 50,
-      clientY: 70,
-    }));
-    root.querySelector<HTMLElement>('[data-action="resize"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    enterResizeMode(root);
 
-    const resizeHandle = root.querySelector<HTMLElement>('.pet-resize-handle');
+    const resizeHandle = getResizeHandle(root, 'bottom-right');
     resizeHandle?.dispatchEvent(new MouseEvent('mousedown', {
       bubbles: true,
       button: 0,
