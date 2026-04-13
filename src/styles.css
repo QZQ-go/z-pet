@@ -53,8 +53,10 @@ body {
   position: fixed;
   z-index: 20;
   display: flex;
-  min-width: 108px;
-  padding: 4px;
+  flex-direction: column;
+  min-width: 124px;
+  padding: 6px;
+  gap: 2px;
   border: 1px solid rgba(17, 17, 17, 0.08);
   border-radius: 14px;
   background: rgba(255, 255, 255, 0.98);
@@ -72,8 +74,6 @@ body {
   border-radius: 10px;
   background: transparent;
   color: #111;
-  padding: 7px 10px;
-  text-align: left;
   font: inherit;
   font-size: 13px;
   font-weight: 600;
@@ -81,6 +81,22 @@ body {
   letter-spacing: 0.01em;
   cursor: pointer;
   transition: background-color 140ms ease, color 140ms ease, transform 140ms ease;
+}
+
+.pet-context-menu__action {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 8px 14px;
+  text-align: center;
+}
+
+.pet-resize-action {
+  flex: 0 0 auto;
+  padding: 7px 10px;
+  text-align: left;
+  white-space: nowrap;
 }
 
 .pet-context-menu__action:hover,
@@ -123,6 +139,8 @@ body {
   bottom: calc(100% + 12px);
   transform: translateX(-50%);
   display: flex;
+  width: max-content;
+  max-width: none;
   gap: 8px;
   padding: 6px;
   border-radius: 14px;
@@ -133,8 +151,8 @@ body {
 
 .pet-resize-handle {
   position: absolute;
-  right: -8px;
-  bottom: -8px;
+  top: 8px;
+  left: 8px;
   width: 20px;
   height: 20px;
   border: 2px solid rgba(255, 255, 255, 0.95);

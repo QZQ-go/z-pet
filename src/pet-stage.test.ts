@@ -47,9 +47,13 @@ describe('pet-stage', () => {
     });
 
     expect(markup).toContain('调整大小');
+    expect(markup).toContain('关闭桌宠');
     expect(markup).toContain('保存');
     expect(markup).toContain('取消');
-    expect(markup).toContain('pet-resize-handle');
+    expect(markup).toContain('data-resize-corner="top-left"');
+    expect(markup).toContain('data-resize-corner="top-right"');
+    expect(markup).toContain('data-resize-corner="bottom-left"');
+    expect(markup).toContain('data-resize-corner="bottom-right"');
     expect(markup).toContain('--pet-scale: 1.25');
   });
 });
