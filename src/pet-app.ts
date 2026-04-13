@@ -9,6 +9,8 @@ import { createPetWindowController, type PetWindowController } from './pet-windo
 interface MountPetAppOptions {
   idleAssetUrl: string;
   workingAssetUrl: string;
+  restPhoneAssetUrl: string;
+  restTiptoeAssetUrl: string;
   hitTester?: PetHitTester;
   windowController?: PetWindowController;
   storage?: Storage;
@@ -48,7 +50,9 @@ export function mountPetApp(
   {
     idleAssetUrl,
     workingAssetUrl,
-    hitTester = createAlphaHitTester({ idleAssetUrl, workingAssetUrl }),
+    restPhoneAssetUrl,
+    restTiptoeAssetUrl,
+    hitTester = createAlphaHitTester({ idleAssetUrl, workingAssetUrl, restPhoneAssetUrl, restTiptoeAssetUrl }),
     windowController = createPetWindowController(),
     storage,
   }: MountPetAppOptions,
@@ -61,6 +65,8 @@ export function mountPetApp(
     state,
     idleAssetUrl,
     workingAssetUrl,
+    restPhoneAssetUrl,
+    restTiptoeAssetUrl,
     petScale: initialPetScale,
     resizeUi: {
       isMenuOpen: false,
@@ -72,8 +78,7 @@ export function mountPetApp(
 
   const stage = root.querySelector<HTMLElement>('.pet-stage');
   const card = root.querySelector<HTMLElement>('.pet-card');
-  const frontFace = root.querySelector<HTMLElement>('.pet-card__face--front');
-  const backFace = root.querySelector<HTMLElement>('.pet-card__face--back');
+  const image = root.querySelector<HTMLImageElement>('.pet-image');
   const contextMenu = root.querySelector<HTMLElement>('.pet-context-menu');
   const resizeAction = root.querySelector<HTMLElement>('[data-action="resize"]');
   const closeWindowAction = root.querySelector<HTMLElement>('[data-action="close-window"]');
@@ -82,12 +87,11 @@ export function mountPetApp(
   const cancelResizeAction = root.querySelector<HTMLElement>('[data-action="cancel-resize"]');
   const resizeHandles = Array.from(root.querySelectorAll<HTMLElement>('.pet-resize-handle'));
 
-  if (!stage || !card || !frontFace || !backFace || !contextMenu || !resizeAction || !closeWindowAction || !resizeOverlay || !saveResizeAction || !cancelResizeAction || resizeHandles.length !== 4) {
+  if (!stage || !card || !image || !contextMenu || !resizeAction || !closeWindowAction || !resizeOverlay || !saveResizeAction || !cancelResizeAction || resizeHandles.length !== 4) {
     throw new Error('Pet stage failed to mount');
   }
 
-  const mountedFrontFace = frontFace;
-  const mountedBackFace = backFace;
+  const mountedImage = image;
   const mountedStage = stage;
   const mountedCard = card;
   const mountedContextMenu = contextMenu;
@@ -106,8 +110,7 @@ export function mountPetApp(
   const runtime = createPetRuntime({
     stage: mountedStage,
     card: mountedCard,
-    frontFace: mountedFrontFace,
-    backFace: mountedBackFace,
+    image: mountedImage,
     controlSurface: {
       hasActivePointerGesture: () => controlSurface.hasActivePointerGesture(),
       isContextMenuOpen: () => controlSurface.isContextMenuOpen(),
@@ -118,6 +121,12 @@ export function mountPetApp(
     hitTester,
     windowController,
     state,
+    assetUrls: {
+      idleAssetUrl,
+      workingAssetUrl,
+      restPhoneAssetUrl,
+      restTiptoeAssetUrl,
+    },
   });
 
   const controlSurface = createPetControlSurface({

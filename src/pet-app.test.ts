@@ -96,6 +96,8 @@ function createHitTesterSpy(): PetHitTester & {
     responses: {
       idle: false,
       working: true,
+      'rest-phone': true,
+      'rest-tiptoe': true,
     },
     async isInteractiveAt({ mode }): Promise<boolean> {
       this.calls.push(mode);
@@ -145,6 +147,7 @@ describe('pet-app', () => {
 
   afterEach(() => {
     vi.useRealTimers();
+    vi.restoreAllMocks();
   });
 
   it('toggles the mounted stage class in place when the pet card is clicked', async () => {
@@ -152,35 +155,34 @@ describe('pet-app', () => {
     const windowController = createWindowControllerSpy();
 
     await mountPetApp(root, {
-      idleAssetUrl: '/src/assets/pet-idle.png',
-      workingAssetUrl: '/src/assets/pet-working.png',
+      idleAssetUrl: '/src/assets/pet-idle.webp',
+      workingAssetUrl: '/src/assets/pet-working.webp',
+      restPhoneAssetUrl: '/src/assets/pet-rest-phone.webp',
+      restTiptoeAssetUrl: '/src/assets/pet-rest-tiptoe.webp',
       windowController,
     });
 
     const stage = root.querySelector<HTMLElement>('.pet-stage');
     const card = root.querySelector<HTMLElement>('.pet-card');
-    const frontFace = root.querySelector<HTMLElement>('.pet-card__face--front');
-    const backFace = root.querySelector<HTMLElement>('.pet-card__face--back');
+    const image = root.querySelector<HTMLImageElement>('.pet-image');
 
-    vi.runOnlyPendingTimers();
+    await Promise.resolve();
 
     expect(windowController.setInteractiveCalls).toEqual([false]);
     expect(stage?.className).toBe('pet-stage pet--idle');
-    expect(frontFace?.classList.contains('pet-card__face--hidden')).toBe(false);
-    expect(backFace?.classList.contains('pet-card__face--hidden')).toBe(true);
+    expect(root.querySelectorAll('.pet-image')).toHaveLength(1);
+    expect(image?.getAttribute('src')).toBe('/src/assets/pet-idle.webp');
 
     card?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
 
     expect(root.querySelector('.pet-stage')).toBe(stage);
     expect(stage?.className).toBe('pet-stage pet--working');
-    expect(frontFace?.classList.contains('pet-card__face--hidden')).toBe(true);
-    expect(backFace?.classList.contains('pet-card__face--hidden')).toBe(false);
+    expect(image?.getAttribute('src')).toBe('/src/assets/pet-working.webp');
 
     card?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
 
     expect(stage?.className).toBe('pet-stage pet--idle');
-    expect(frontFace?.classList.contains('pet-card__face--hidden')).toBe(false);
-    expect(backFace?.classList.contains('pet-card__face--hidden')).toBe(true);
+    expect(image?.getAttribute('src')).toBe('/src/assets/pet-idle.webp');
 
     expect(windowController.setInteractiveCalls).toEqual([false]);
   });
@@ -190,15 +192,17 @@ describe('pet-app', () => {
     const windowController = createWindowControllerSpy();
 
     await mountPetApp(root, {
-      idleAssetUrl: '/src/assets/pet-idle.png',
-      workingAssetUrl: '/src/assets/pet-working.png',
+      idleAssetUrl: '/src/assets/pet-idle.webp',
+      workingAssetUrl: '/src/assets/pet-working.webp',
+      restPhoneAssetUrl: '/src/assets/pet-rest-phone.webp',
+      restTiptoeAssetUrl: '/src/assets/pet-rest-tiptoe.webp',
       windowController,
     });
 
     const stage = root.querySelector<HTMLElement>('.pet-stage');
     const card = root.querySelector<HTMLElement>('.pet-card');
 
-    vi.runOnlyPendingTimers();
+    await Promise.resolve();
 
     card?.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0, clientX: 10, clientY: 10 }));
     window.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: 24, clientY: 24 }));
@@ -214,15 +218,17 @@ describe('pet-app', () => {
     const windowController = createWindowControllerSpy();
 
     await mountPetApp(root, {
-      idleAssetUrl: '/src/assets/pet-idle.png',
-      workingAssetUrl: '/src/assets/pet-working.png',
+      idleAssetUrl: '/src/assets/pet-idle.webp',
+      workingAssetUrl: '/src/assets/pet-working.webp',
+      restPhoneAssetUrl: '/src/assets/pet-rest-phone.webp',
+      restTiptoeAssetUrl: '/src/assets/pet-rest-tiptoe.webp',
       windowController,
     });
 
     const stage = root.querySelector<HTMLElement>('.pet-stage');
     const card = root.querySelector<HTMLElement>('.pet-card');
 
-    vi.runOnlyPendingTimers();
+    await Promise.resolve();
 
     card?.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0, clientX: 10, clientY: 10 }));
     window.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: 13, clientY: 13 }));
@@ -246,8 +252,10 @@ describe('pet-app', () => {
     };
 
     await mountPetApp(root, {
-      idleAssetUrl: '/src/assets/pet-idle.png',
-      workingAssetUrl: '/src/assets/pet-working.png',
+      idleAssetUrl: '/src/assets/pet-idle.webp',
+      workingAssetUrl: '/src/assets/pet-working.webp',
+      restPhoneAssetUrl: '/src/assets/pet-rest-phone.webp',
+      restTiptoeAssetUrl: '/src/assets/pet-rest-tiptoe.webp',
       hitTester,
       windowController,
     });
@@ -270,7 +278,7 @@ describe('pet-app', () => {
       toJSON: () => ({}),
     });
 
-    await vi.runOnlyPendingTimersAsync();
+    await Promise.resolve();
     expect(windowController.setInteractiveCalls).toEqual([false]);
 
     windowController.cursorPosition = { x: 60, y: 80 };
@@ -290,8 +298,10 @@ describe('pet-app', () => {
     const hitTester = createHitTesterSpy();
 
     await mountPetApp(root, {
-      idleAssetUrl: '/src/assets/pet-idle.png',
-      workingAssetUrl: '/src/assets/pet-working.png',
+      idleAssetUrl: '/src/assets/pet-idle.webp',
+      workingAssetUrl: '/src/assets/pet-working.webp',
+      restPhoneAssetUrl: '/src/assets/pet-rest-phone.webp',
+      restTiptoeAssetUrl: '/src/assets/pet-rest-tiptoe.webp',
       windowController,
       hitTester,
     });
@@ -314,7 +324,7 @@ describe('pet-app', () => {
       toJSON: () => ({}),
     });
 
-    await vi.runOnlyPendingTimersAsync();
+    await Promise.resolve();
 
     windowController.cursorPosition = { x: 60, y: 80 };
     await vi.advanceTimersByTimeAsync(120);
@@ -334,8 +344,10 @@ describe('pet-app', () => {
     const windowController = createWindowControllerSpy();
 
     await mountPetApp(root, {
-      idleAssetUrl: '/src/assets/pet-idle.png',
-      workingAssetUrl: '/src/assets/pet-working.png',
+      idleAssetUrl: '/src/assets/pet-idle.webp',
+      workingAssetUrl: '/src/assets/pet-working.webp',
+      restPhoneAssetUrl: '/src/assets/pet-rest-phone.webp',
+      restTiptoeAssetUrl: '/src/assets/pet-rest-tiptoe.webp',
       storage: createStorageStub(),
       windowController,
     });
@@ -358,12 +370,41 @@ describe('pet-app', () => {
     expect(cancelButton?.hidden).toBe(false);
   });
 
+  it('refreshes the idle rest cycle after resize mode closes without flipping the pet', async () => {
+    const root = document.createElement('div');
+    const windowController = createWindowControllerSpy();
+    vi.spyOn(Math, 'random').mockReturnValue(0);
+
+    await mountPetApp(root, {
+      idleAssetUrl: '/src/assets/pet-idle.webp',
+      workingAssetUrl: '/src/assets/pet-working.webp',
+      restPhoneAssetUrl: '/src/assets/pet-rest-phone.webp',
+      restTiptoeAssetUrl: '/src/assets/pet-rest-tiptoe.webp',
+      storage: createStorageStub(),
+      windowController,
+    });
+
+    const stage = root.querySelector<HTMLElement>('.pet-stage');
+
+    enterResizeMode(root);
+    root.querySelector<HTMLElement>('[data-action="save-resize"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    await vi.advanceTimersByTimeAsync(8_499);
+
+    expect(stage?.className).toBe('pet-stage pet--idle');
+
+    await vi.advanceTimersByTimeAsync(1);
+
+    expect(stage?.className).toBe('pet-stage pet--rest-phone');
+  });
+
   it('keeps the context menu inside the viewport bounds', async () => {
     const root = document.createElement('div');
 
     await mountPetApp(root, {
-      idleAssetUrl: '/src/assets/pet-idle.png',
-      workingAssetUrl: '/src/assets/pet-working.png',
+      idleAssetUrl: '/src/assets/pet-idle.webp',
+      workingAssetUrl: '/src/assets/pet-working.webp',
+      restPhoneAssetUrl: '/src/assets/pet-rest-phone.webp',
+      restTiptoeAssetUrl: '/src/assets/pet-rest-tiptoe.webp',
       storage: createStorageStub(),
       windowController: createWindowControllerSpy(),
     });
@@ -402,8 +443,10 @@ describe('pet-app', () => {
     const root = document.createElement('div');
 
     await mountPetApp(root, {
-      idleAssetUrl: '/src/assets/pet-idle.png',
-      workingAssetUrl: '/src/assets/pet-working.png',
+      idleAssetUrl: '/src/assets/pet-idle.webp',
+      workingAssetUrl: '/src/assets/pet-working.webp',
+      restPhoneAssetUrl: '/src/assets/pet-rest-phone.webp',
+      restTiptoeAssetUrl: '/src/assets/pet-rest-tiptoe.webp',
       storage: createStorageStub(),
       windowController: createWindowControllerSpy(),
     });
@@ -420,8 +463,10 @@ describe('pet-app', () => {
     const root = document.createElement('div');
 
     await mountPetApp(root, {
-      idleAssetUrl: '/src/assets/pet-idle.png',
-      workingAssetUrl: '/src/assets/pet-working.png',
+      idleAssetUrl: '/src/assets/pet-idle.webp',
+      workingAssetUrl: '/src/assets/pet-working.webp',
+      restPhoneAssetUrl: '/src/assets/pet-rest-phone.webp',
+      restTiptoeAssetUrl: '/src/assets/pet-rest-tiptoe.webp',
       storage: createStorageStub(),
       windowController: createWindowControllerSpy(),
     });
@@ -473,8 +518,10 @@ describe('pet-app', () => {
     const root = document.createElement('div');
 
     await mountPetApp(root, {
-      idleAssetUrl: '/src/assets/pet-idle.png',
-      workingAssetUrl: '/src/assets/pet-working.png',
+      idleAssetUrl: '/src/assets/pet-idle.webp',
+      workingAssetUrl: '/src/assets/pet-working.webp',
+      restPhoneAssetUrl: '/src/assets/pet-rest-phone.webp',
+      restTiptoeAssetUrl: '/src/assets/pet-rest-tiptoe.webp',
       storage: createStorageStub(),
       windowController: createWindowControllerSpy(),
     });
@@ -528,8 +575,10 @@ describe('pet-app', () => {
     const windowController = createWindowControllerSpy();
 
     await mountPetApp(root, {
-      idleAssetUrl: '/src/assets/pet-idle.png',
-      workingAssetUrl: '/src/assets/pet-working.png',
+      idleAssetUrl: '/src/assets/pet-idle.webp',
+      workingAssetUrl: '/src/assets/pet-working.webp',
+      restPhoneAssetUrl: '/src/assets/pet-rest-phone.webp',
+      restTiptoeAssetUrl: '/src/assets/pet-rest-tiptoe.webp',
       storage: createStorageStub(),
       windowController,
     });
@@ -547,8 +596,10 @@ describe('pet-app', () => {
     const windowController = createWindowControllerSpy();
 
     await mountPetApp(root, {
-      idleAssetUrl: '/src/assets/pet-idle.png',
-      workingAssetUrl: '/src/assets/pet-working.png',
+      idleAssetUrl: '/src/assets/pet-idle.webp',
+      workingAssetUrl: '/src/assets/pet-working.webp',
+      restPhoneAssetUrl: '/src/assets/pet-rest-phone.webp',
+      restTiptoeAssetUrl: '/src/assets/pet-rest-tiptoe.webp',
       storage: createStorageStub(),
       windowController,
     });
@@ -564,8 +615,10 @@ describe('pet-app', () => {
     const windowController = createWindowControllerSpy();
 
     await mountPetApp(root, {
-      idleAssetUrl: '/src/assets/pet-idle.png',
-      workingAssetUrl: '/src/assets/pet-working.png',
+      idleAssetUrl: '/src/assets/pet-idle.webp',
+      workingAssetUrl: '/src/assets/pet-working.webp',
+      restPhoneAssetUrl: '/src/assets/pet-rest-phone.webp',
+      restTiptoeAssetUrl: '/src/assets/pet-rest-tiptoe.webp',
       storage: createStorageStub(),
       windowController,
     });
@@ -587,14 +640,16 @@ describe('pet-app', () => {
     const hitTester = createHitTesterSpy();
 
     await mountPetApp(root, {
-      idleAssetUrl: '/src/assets/pet-idle.png',
-      workingAssetUrl: '/src/assets/pet-working.png',
+      idleAssetUrl: '/src/assets/pet-idle.webp',
+      workingAssetUrl: '/src/assets/pet-working.webp',
+      restPhoneAssetUrl: '/src/assets/pet-rest-phone.webp',
+      restTiptoeAssetUrl: '/src/assets/pet-rest-tiptoe.webp',
       hitTester,
       storage: createStorageStub(),
       windowController,
     });
 
-    await vi.runOnlyPendingTimersAsync();
+    await Promise.resolve();
     expect(windowController.setInteractiveCalls).toEqual([false]);
 
     openContextMenu(root);
@@ -617,8 +672,10 @@ describe('pet-app', () => {
     const windowController = createWindowControllerSpy();
 
     await mountPetApp(root, {
-      idleAssetUrl: '/src/assets/pet-idle.png',
-      workingAssetUrl: '/src/assets/pet-working.png',
+      idleAssetUrl: '/src/assets/pet-idle.webp',
+      workingAssetUrl: '/src/assets/pet-working.webp',
+      restPhoneAssetUrl: '/src/assets/pet-rest-phone.webp',
+      restTiptoeAssetUrl: '/src/assets/pet-rest-tiptoe.webp',
       storage,
       windowController,
     });
@@ -652,8 +709,10 @@ describe('pet-app', () => {
 
     const remountRoot = document.createElement('div');
     await mountPetApp(remountRoot, {
-      idleAssetUrl: '/src/assets/pet-idle.png',
-      workingAssetUrl: '/src/assets/pet-working.png',
+      idleAssetUrl: '/src/assets/pet-idle.webp',
+      workingAssetUrl: '/src/assets/pet-working.webp',
+      restPhoneAssetUrl: '/src/assets/pet-rest-phone.webp',
+      restTiptoeAssetUrl: '/src/assets/pet-rest-tiptoe.webp',
       storage,
       windowController: createWindowControllerSpy(),
     });
@@ -670,8 +729,10 @@ describe('pet-app', () => {
     const root = document.createElement('div');
 
     await mountPetApp(root, {
-      idleAssetUrl: '/src/assets/pet-idle.png',
-      workingAssetUrl: '/src/assets/pet-working.png',
+      idleAssetUrl: '/src/assets/pet-idle.webp',
+      workingAssetUrl: '/src/assets/pet-working.webp',
+      restPhoneAssetUrl: '/src/assets/pet-rest-phone.webp',
+      restTiptoeAssetUrl: '/src/assets/pet-rest-tiptoe.webp',
       storage: createStorageStub(),
       windowController: createWindowControllerSpy(),
     });
@@ -703,8 +764,10 @@ describe('pet-app', () => {
     const root = document.createElement('div');
 
     await mountPetApp(root, {
-      idleAssetUrl: '/src/assets/pet-idle.png',
-      workingAssetUrl: '/src/assets/pet-working.png',
+      idleAssetUrl: '/src/assets/pet-idle.webp',
+      workingAssetUrl: '/src/assets/pet-working.webp',
+      restPhoneAssetUrl: '/src/assets/pet-rest-phone.webp',
+      restTiptoeAssetUrl: '/src/assets/pet-rest-tiptoe.webp',
       storage: createStorageStub(),
       windowController: createWindowControllerSpy(),
     });
@@ -741,8 +804,10 @@ describe('pet-app', () => {
     const root = document.createElement('div');
 
     await mountPetApp(root, {
-      idleAssetUrl: '/src/assets/pet-idle.png',
-      workingAssetUrl: '/src/assets/pet-working.png',
+      idleAssetUrl: '/src/assets/pet-idle.webp',
+      workingAssetUrl: '/src/assets/pet-working.webp',
+      restPhoneAssetUrl: '/src/assets/pet-rest-phone.webp',
+      restTiptoeAssetUrl: '/src/assets/pet-rest-tiptoe.webp',
       storage: createStorageStub(),
       windowController: createWindowControllerSpy(),
     });
@@ -782,8 +847,10 @@ describe('pet-app', () => {
     } as unknown as Storage;
 
     await mountPetApp(root, {
-      idleAssetUrl: '/src/assets/pet-idle.png',
-      workingAssetUrl: '/src/assets/pet-working.png',
+      idleAssetUrl: '/src/assets/pet-idle.webp',
+      workingAssetUrl: '/src/assets/pet-working.webp',
+      restPhoneAssetUrl: '/src/assets/pet-rest-phone.webp',
+      restTiptoeAssetUrl: '/src/assets/pet-rest-tiptoe.webp',
       storage,
       windowController: createWindowControllerSpy(),
     });
@@ -821,8 +888,10 @@ describe('pet-app', () => {
     const windowController = createWindowControllerSpy();
 
     await mountPetApp(root, {
-      idleAssetUrl: '/src/assets/pet-idle.png',
-      workingAssetUrl: '/src/assets/pet-working.png',
+      idleAssetUrl: '/src/assets/pet-idle.webp',
+      workingAssetUrl: '/src/assets/pet-working.webp',
+      restPhoneAssetUrl: '/src/assets/pet-rest-phone.webp',
+      restTiptoeAssetUrl: '/src/assets/pet-rest-tiptoe.webp',
       storage,
       windowController,
     });
