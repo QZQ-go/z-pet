@@ -3,6 +3,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mountPetApp } from './pet-app';
 import type { PetHitTester } from './pet-hit-test';
+import {
+  PET_FLIP_TRANSITION_MS,
+  PET_IDLE_REST_DELAY_JITTER_MS,
+  PET_IDLE_REST_DELAY_MS,
+} from './pet-runtime-contract';
 import type { PetWindowController, PhysicalPoint } from './pet-window';
 
 function createStorageStub(): Storage {
@@ -35,6 +40,7 @@ function createWindowControllerSpy(): PetWindowController & {
   focusWindowCalls: number;
   startDraggingCalls: number;
   closeWindowCalls: number;
+  syncWindowSizeCalls: Array<{ width: number; height: number }>;
   cursorPosition: PhysicalPoint | null;
   windowOuterPosition: PhysicalPoint | null;
   scaleFactor: number;
@@ -48,6 +54,7 @@ function createWindowControllerSpy(): PetWindowController & {
     focusWindowCalls: 0,
     startDraggingCalls: 0,
     closeWindowCalls: 0,
+    syncWindowSizeCalls: [],
     cursorPosition: null,
     windowOuterPosition: { x: 0, y: 0 },
     scaleFactor: 1,
@@ -62,6 +69,9 @@ function createWindowControllerSpy(): PetWindowController & {
     },
     async closeWindow(): Promise<void> {
       this.closeWindowCalls += 1;
+    },
+    async syncWindowSizeKeepingBottomCenter(size): Promise<void> {
+      this.syncWindowSizeCalls.push(size);
     },
     async getCursorPosition(): Promise<PhysicalPoint | null> {
       return this.cursorPosition;
@@ -140,9 +150,37 @@ function getResizeHandle(root: HTMLElement, corner: string): HTMLElement {
   return handle;
 }
 
+function getVisiblePetImage(root: HTMLElement): HTMLImageElement | null {
+  const card = root.querySelector<HTMLElement>('.pet-card');
+
+  if (!card) {
+    return null;
+  }
+
+  const selector = card.classList.contains('pet-card--back-visible')
+    ? '.pet-card__face--back .pet-image'
+    : '.pet-card__face--front .pet-image';
+
+  return root.querySelector<HTMLImageElement>(selector);
+}
+
+async function flushMicrotasks(times = 2): Promise<void> {
+  for (let index = 0; index < times; index += 1) {
+    await Promise.resolve();
+  }
+}
+
+function getLastItem<T>(items: T[]): T | undefined {
+  return items[items.length - 1];
+}
+
 describe('pet-app', () => {
   beforeEach(() => {
     vi.useFakeTimers();
+    Object.defineProperty(window.screen, 'availHeight', {
+      configurable: true,
+      value: 1600,
+    });
   });
 
   afterEach(() => {
@@ -164,27 +202,70 @@ describe('pet-app', () => {
 
     const stage = root.querySelector<HTMLElement>('.pet-stage');
     const card = root.querySelector<HTMLElement>('.pet-card');
-    const image = root.querySelector<HTMLImageElement>('.pet-image');
+    const frontImage = root.querySelector<HTMLImageElement>('.pet-card__face--front .pet-image');
+    const backImage = root.querySelector<HTMLImageElement>('.pet-card__face--back .pet-image');
 
-    await Promise.resolve();
+    await flushMicrotasks();
 
     expect(windowController.setInteractiveCalls).toEqual([false]);
     expect(stage?.className).toBe('pet-stage pet--idle');
-    expect(root.querySelectorAll('.pet-image')).toHaveLength(1);
-    expect(image?.getAttribute('src')).toBe('/src/assets/pet-idle.webp');
+    expect(root.querySelectorAll('.pet-image')).toHaveLength(2);
+    expect(frontImage?.getAttribute('src')).toBe('/src/assets/pet-idle.webp');
+    expect(backImage?.getAttribute('src')).toBe('/src/assets/pet-idle.webp');
 
     card?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
 
     expect(root.querySelector('.pet-stage')).toBe(stage);
     expect(stage?.className).toBe('pet-stage pet--working');
-    expect(image?.getAttribute('src')).toBe('/src/assets/pet-working.webp');
+    expect(card?.classList.contains('pet-card--back-visible')).toBe(true);
+    expect(frontImage?.getAttribute('src')).toBe('/src/assets/pet-idle.webp');
+    expect(backImage?.getAttribute('src')).toBe('/src/assets/pet-working.webp');
+
+    await vi.advanceTimersByTimeAsync(PET_FLIP_TRANSITION_MS);
+
+    expect(frontImage?.getAttribute('src')).toBe('/src/assets/pet-working.webp');
+    expect(backImage?.getAttribute('src')).toBe('/src/assets/pet-working.webp');
 
     card?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
 
     expect(stage?.className).toBe('pet-stage pet--idle');
-    expect(image?.getAttribute('src')).toBe('/src/assets/pet-idle.webp');
+    expect(card?.classList.contains('pet-card--front-visible')).toBe(true);
+    expect(frontImage?.getAttribute('src')).toBe('/src/assets/pet-idle.webp');
+    expect(backImage?.getAttribute('src')).toBe('/src/assets/pet-working.webp');
+
+    await vi.advanceTimersByTimeAsync(PET_FLIP_TRANSITION_MS);
+
+    expect(frontImage?.getAttribute('src')).toBe('/src/assets/pet-idle.webp');
+    expect(backImage?.getAttribute('src')).toBe('/src/assets/pet-idle.webp');
 
     expect(windowController.setInteractiveCalls).toEqual([false]);
+  });
+
+  it('keeps the mounted card on a stable final side after the flip completes instead of disappearing', async () => {
+    const root = document.createElement('div');
+
+    await mountPetApp(root, {
+      idleAssetUrl: '/src/assets/pet-idle.webp',
+      workingAssetUrl: '/src/assets/pet-working.webp',
+      restPhoneAssetUrl: '/src/assets/pet-rest-phone.webp',
+      restTiptoeAssetUrl: '/src/assets/pet-rest-tiptoe.webp',
+      windowController: createWindowControllerSpy(),
+    });
+
+    const stage = root.querySelector<HTMLElement>('.pet-stage');
+    const card = root.querySelector<HTMLElement>('.pet-card');
+
+    await flushMicrotasks();
+    card?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+
+    expect(stage?.className).toBe('pet-stage pet--working');
+    expect(card?.classList.contains('pet-card--back-visible')).toBe(true);
+
+    await vi.advanceTimersByTimeAsync(PET_FLIP_TRANSITION_MS);
+
+    expect(card?.classList.contains('pet-card--flipping')).toBe(false);
+    expect(card?.classList.contains('pet-card--back-visible')).toBe(true);
+    expect(getVisiblePetImage(root)?.getAttribute('src')).toBe('/src/assets/pet-working.webp');
   });
 
   it('starts dragging from the pet card without flipping when movement crosses the drag threshold', async () => {
@@ -370,6 +451,102 @@ describe('pet-app', () => {
     expect(cancelButton?.hidden).toBe(false);
   });
 
+  it('expands the transparent window for resize controls and larger draft scales', async () => {
+    const root = document.createElement('div');
+    const windowController = createWindowControllerSpy();
+
+    await mountPetApp(root, {
+      idleAssetUrl: '/src/assets/pet-idle.webp',
+      workingAssetUrl: '/src/assets/pet-working.webp',
+      restPhoneAssetUrl: '/src/assets/pet-rest-phone.webp',
+      restTiptoeAssetUrl: '/src/assets/pet-rest-tiptoe.webp',
+      storage: createStorageStub(),
+      windowController,
+    });
+
+    await flushMicrotasks();
+    expect(getLastItem(windowController.syncWindowSizeCalls)).toEqual({ width: 360, height: 480 });
+
+    enterResizeMode(root);
+    await vi.waitFor(() => {
+      expect(windowController.syncWindowSizeCalls).toContainEqual({ width: 360, height: 556 });
+    });
+
+    const editLayout = getLastItem(windowController.syncWindowSizeCalls);
+    expect(editLayout).toEqual({ width: 360, height: 556 });
+
+    const resizeHandle = getResizeHandle(root, 'bottom-right');
+    resizeHandle.dispatchEvent(new MouseEvent('mousedown', {
+      bubbles: true,
+      button: 0,
+      clientX: 100,
+      clientY: 100,
+    }));
+    window.dispatchEvent(new MouseEvent('mousemove', {
+      bubbles: true,
+      clientX: 160,
+      clientY: 160,
+    }));
+    window.dispatchEvent(new MouseEvent('mouseup', {
+      bubbles: true,
+      clientX: 160,
+      clientY: 160,
+    }));
+
+    await vi.waitFor(() => {
+      const grownLayout = getLastItem(windowController.syncWindowSizeCalls);
+
+      if (!editLayout || !grownLayout) {
+        throw new Error('Expected window layout sync calls during resize editing');
+      }
+
+      expect(grownLayout.width).toBeGreaterThan(editLayout.width);
+      expect(grownLayout.height).toBeGreaterThan(editLayout.height);
+    });
+  });
+
+  it('caps resize growth so the pet stage never exceeds half the screen height', async () => {
+    Object.defineProperty(window.screen, 'availHeight', {
+      configurable: true,
+      value: 1200,
+    });
+
+    const root = document.createElement('div');
+
+    await mountPetApp(root, {
+      idleAssetUrl: '/src/assets/pet-idle.webp',
+      workingAssetUrl: '/src/assets/pet-working.webp',
+      restPhoneAssetUrl: '/src/assets/pet-rest-phone.webp',
+      restTiptoeAssetUrl: '/src/assets/pet-rest-tiptoe.webp',
+      storage: createStorageStub(),
+      windowController: createWindowControllerSpy(),
+    });
+
+    enterResizeMode(root);
+
+    const resizeHandle = getResizeHandle(root, 'bottom-right');
+    resizeHandle.dispatchEvent(new MouseEvent('mousedown', {
+      bubbles: true,
+      button: 0,
+      clientX: 100,
+      clientY: 100,
+    }));
+    window.dispatchEvent(new MouseEvent('mousemove', {
+      bubbles: true,
+      clientX: 500,
+      clientY: 500,
+    }));
+    window.dispatchEvent(new MouseEvent('mouseup', {
+      bubbles: true,
+      clientX: 500,
+      clientY: 500,
+    }));
+
+    const scale = Number(root.style.getPropertyValue('--pet-scale'));
+    expect(scale).toBeCloseTo(1200 / 2 / 440, 3);
+    expect((440 * scale)).toBeLessThanOrEqual(600);
+  });
+
   it('refreshes the idle rest cycle after resize mode closes without flipping the pet', async () => {
     const root = document.createElement('div');
     const windowController = createWindowControllerSpy();
@@ -388,7 +565,7 @@ describe('pet-app', () => {
 
     enterResizeMode(root);
     root.querySelector<HTMLElement>('[data-action="save-resize"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-    await vi.advanceTimersByTimeAsync(8_499);
+    await vi.advanceTimersByTimeAsync(PET_IDLE_REST_DELAY_MS - PET_IDLE_REST_DELAY_JITTER_MS - 1);
 
     expect(stage?.className).toBe('pet-stage pet--idle');
 

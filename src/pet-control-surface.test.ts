@@ -208,6 +208,35 @@ describe('pet-control-surface', () => {
     expect(controlSurface.isResizeEditing()).toBe(false);
   });
 
+  it('allows dragging the pet while resize editing is active', () => {
+    const elements = createElements();
+    const windowController = createWindowControllerSpy();
+
+    const controlSurface = createPetControlSurface({
+      ...elements,
+      initialPetScale: 1,
+      preferencesStorage: createStorageStub(),
+      windowController,
+      applyPetScale() {},
+      dispatchRuntimeCommand() {},
+    });
+
+    controlSurface.attach();
+
+    vi.spyOn(elements.contextMenu, 'getBoundingClientRect').mockReturnValue({
+      x: 0, y: 0, width: 80, height: 40, top: 0, right: 80, bottom: 40, left: 0, toJSON: () => ({}),
+    });
+
+    elements.card.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 80, clientY: 120 }));
+    elements.resizeAction.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    elements.card.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0, clientX: 10, clientY: 10 }));
+    window.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: 24, clientY: 24 }));
+    window.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, clientX: 24, clientY: 24 }));
+
+    expect(windowController.startDraggingCalls).toBe(1);
+    expect(controlSurface.consumeSuppressedClick()).toBe(false);
+  });
+
   it('interrupts the rest cycle when the context menu opens', () => {
     const elements = createElements();
     const runtimeCommands: PetRuntimeCommand[] = [];

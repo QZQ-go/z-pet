@@ -28,9 +28,11 @@ interface PetControlSurfaceElements {
 
 interface CreatePetControlSurfaceOptions extends PetControlSurfaceElements {
   initialPetScale: number;
+  maxPetScale?: number;
   preferencesStorage: Pick<Storage, 'setItem'>;
   windowController: Pick<PetWindowController, 'focusWindow' | 'startDragging' | 'closeWindow'>;
   applyPetScale: (scale: number) => void;
+  syncWindowLayout?: (layout: { petScale: number; isEditing: boolean }) => void;
   dispatchRuntimeCommand: (command: PetRuntimeCommand) => void | Promise<void>;
 }
 
@@ -69,15 +71,17 @@ export function createPetControlSurface({
   cancelResizeAction,
   resizeHandles,
   initialPetScale,
+  maxPetScale,
   preferencesStorage,
   windowController,
   applyPetScale,
+  syncWindowLayout,
   dispatchRuntimeCommand,
 }: CreatePetControlSurfaceOptions): PetControlSurface {
   let dragStartPosition: { x: number; y: number } | null = null;
   let suppressNextClick = false;
   let dragTriggered = false;
-  let savedPetScale = clampPetScale(initialPetScale);
+  let savedPetScale = clampPetScale(initialPetScale, { max: maxPetScale });
   let draftPetScale = savedPetScale;
   let isContextMenuOpen = false;
   let isContextMenuHovered = false;
@@ -87,6 +91,8 @@ export function createPetControlSurface({
   let resizeDragStart: { x: number; y: number; scale: number; xSign: number; ySign: number } | null = null;
 
   function syncUi(): void {
+    const activeScale = isResizeEditing ? draftPetScale : savedPetScale;
+
     contextMenu.hidden = !isContextMenuOpen;
     contextMenu.style.left = `${contextMenuPosition.x}px`;
     contextMenu.style.top = `${contextMenuPosition.y}px`;
@@ -96,7 +102,8 @@ export function createPetControlSurface({
     });
     saveResizeAction.hidden = !isResizeEditing;
     cancelResizeAction.hidden = !isResizeEditing;
-    applyPetScale(isResizeEditing ? draftPetScale : savedPetScale);
+    applyPetScale(activeScale);
+    syncWindowLayout?.({ petScale: activeScale, isEditing: isResizeEditing });
   }
 
   function cancelScheduledContextMenuClose(): void {
@@ -189,7 +196,7 @@ export function createPetControlSurface({
       const deltaX = event.clientX - resizeDragStart.x;
       const deltaY = event.clientY - resizeDragStart.y;
       const inwardDelta = resolveResizeInwardDelta(deltaX * resizeDragStart.xSign, deltaY * resizeDragStart.ySign);
-      draftPetScale = clampPetScale(resizeDragStart.scale - (inwardDelta / 200));
+      draftPetScale = clampPetScale(resizeDragStart.scale - (inwardDelta / 200), { max: maxPetScale });
       syncUi();
       return;
     }
@@ -206,13 +213,13 @@ export function createPetControlSurface({
     }
 
     dragTriggered = true;
-    suppressNextClick = true;
+    suppressNextClick = !isResizeEditing;
     void dispatchRuntimeCommand({ type: 'interrupt-rest-cycle' });
     void windowController.startDragging();
   }
 
   function handleCardMouseDown(event: MouseEvent): void {
-    if (isResizeEditing || event.button !== 0) {
+    if (event.button !== 0) {
       return;
     }
 

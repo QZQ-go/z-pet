@@ -1,10 +1,10 @@
 import { createPetControlSurface } from './pet-control-surface';
 import { createAlphaHitTester, type PetHitTester } from './pet-hit-test';
-import { loadPetPreferences } from './pet-preferences';
+import { clampPetScale, loadPetPreferences, MAX_PET_SCALE, MIN_PET_SCALE } from './pet-preferences';
 import { createPetRuntime } from './pet-runtime';
 import { renderPetStage } from './pet-stage';
 import { createPetState } from './pet-state';
-import { createPetWindowController, type PetWindowController } from './pet-window';
+import { createPetWindowController, type LogicalSizeValue, type PetWindowController } from './pet-window';
 
 interface MountPetAppOptions {
   idleAssetUrl: string;
@@ -17,6 +17,13 @@ interface MountPetAppOptions {
 }
 
 const CURSOR_POLL_INTERVAL_MS = 100;
+const PET_STAGE_BASE_WIDTH_PX = 320;
+const PET_STAGE_BASE_HEIGHT_PX = 440;
+const PET_WINDOW_BASE_WIDTH_PX = 360;
+const PET_WINDOW_BASE_HEIGHT_PX = 480;
+const PET_WINDOW_RESIZE_EDIT_TOP_CLEARANCE_PX = 76;
+const PET_WINDOW_HORIZONTAL_MARGIN_PX = PET_WINDOW_BASE_WIDTH_PX - PET_STAGE_BASE_WIDTH_PX;
+const PET_WINDOW_TOP_MARGIN_PX = PET_WINDOW_BASE_HEIGHT_PX - PET_STAGE_BASE_HEIGHT_PX;
 
 function createFallbackStorage(): Pick<Storage, 'getItem' | 'setItem'> {
   const map = new Map<string, string>();
@@ -45,6 +52,26 @@ function resolveStorage(candidate: Storage | undefined): Pick<Storage, 'getItem'
   return createFallbackStorage();
 }
 
+function resolvePetWindowLayout(petScale: number, isEditing: boolean): LogicalSizeValue {
+  return {
+    width: Math.round((PET_STAGE_BASE_WIDTH_PX * petScale) + PET_WINDOW_HORIZONTAL_MARGIN_PX),
+    height: Math.round(
+      (PET_STAGE_BASE_HEIGHT_PX * petScale)
+        + PET_WINDOW_TOP_MARGIN_PX
+        + (isEditing ? PET_WINDOW_RESIZE_EDIT_TOP_CLEARANCE_PX : 0),
+    ),
+  };
+}
+
+function resolveMaxPetScaleForScreenHeight(screenHeight: number): number {
+  if (!Number.isFinite(screenHeight) || screenHeight <= 0) {
+    return MAX_PET_SCALE;
+  }
+
+  const maxScaleFromScreen = (screenHeight / 2) / PET_STAGE_BASE_HEIGHT_PX;
+  return Math.min(MAX_PET_SCALE, Math.max(MIN_PET_SCALE, maxScaleFromScreen));
+}
+
 export function mountPetApp(
   root: HTMLElement,
   {
@@ -59,7 +86,8 @@ export function mountPetApp(
 ): void {
   const preferencesStorage = resolveStorage(storage);
   const state = createPetState();
-  const initialPetScale = loadPetPreferences(preferencesStorage).petScale;
+  const maxPetScale = resolveMaxPetScaleForScreenHeight(window.screen?.availHeight ?? 0);
+  const initialPetScale = clampPetScale(loadPetPreferences(preferencesStorage).petScale, { max: maxPetScale });
 
   root.innerHTML = renderPetStage({
     state,
@@ -78,7 +106,8 @@ export function mountPetApp(
 
   const stage = root.querySelector<HTMLElement>('.pet-stage');
   const card = root.querySelector<HTMLElement>('.pet-card');
-  const image = root.querySelector<HTMLImageElement>('.pet-image');
+  const frontFace = root.querySelector<HTMLElement>('.pet-card__face--front');
+  const backFace = root.querySelector<HTMLElement>('.pet-card__face--back');
   const contextMenu = root.querySelector<HTMLElement>('.pet-context-menu');
   const resizeAction = root.querySelector<HTMLElement>('[data-action="resize"]');
   const closeWindowAction = root.querySelector<HTMLElement>('[data-action="close-window"]');
@@ -87,11 +116,10 @@ export function mountPetApp(
   const cancelResizeAction = root.querySelector<HTMLElement>('[data-action="cancel-resize"]');
   const resizeHandles = Array.from(root.querySelectorAll<HTMLElement>('.pet-resize-handle'));
 
-  if (!stage || !card || !image || !contextMenu || !resizeAction || !closeWindowAction || !resizeOverlay || !saveResizeAction || !cancelResizeAction || resizeHandles.length !== 4) {
+  if (!stage || !card || !contextMenu || !resizeAction || !closeWindowAction || !resizeOverlay || !saveResizeAction || !cancelResizeAction || resizeHandles.length !== 4) {
     throw new Error('Pet stage failed to mount');
   }
 
-  const mountedImage = image;
   const mountedStage = stage;
   const mountedCard = card;
   const mountedContextMenu = contextMenu;
@@ -101,16 +129,32 @@ export function mountPetApp(
   const mountedSaveResizeAction = saveResizeAction;
   const mountedCancelResizeAction = cancelResizeAction;
   const mountedResizeHandles = resizeHandles;
+  let lastWindowLayout: LogicalSizeValue | null = null;
+  let windowLayoutSync = Promise.resolve();
 
   function applyPetScale(scale: number): void {
     root.style.setProperty('--pet-scale', String(scale));
     mountedStage.style.setProperty('--pet-scale', String(scale));
   }
 
+  function syncWindowLayout({ petScale, isEditing }: { petScale: number; isEditing: boolean }): void {
+    const nextLayout = resolvePetWindowLayout(petScale, isEditing);
+
+    if (lastWindowLayout && lastWindowLayout.width === nextLayout.width && lastWindowLayout.height === nextLayout.height) {
+      return;
+    }
+
+    lastWindowLayout = nextLayout;
+    windowLayoutSync = windowLayoutSync
+      .catch(() => {})
+      .then(() => windowController.syncWindowSizeKeepingBottomCenter(nextLayout));
+  }
+
   const runtime = createPetRuntime({
     stage: mountedStage,
     card: mountedCard,
-    image: mountedImage,
+    frontFace: frontFace ?? undefined,
+    backFace: backFace ?? undefined,
     controlSurface: {
       hasActivePointerGesture: () => controlSurface.hasActivePointerGesture(),
       isContextMenuOpen: () => controlSurface.isContextMenuOpen(),
@@ -139,9 +183,11 @@ export function mountPetApp(
     cancelResizeAction: mountedCancelResizeAction,
     resizeHandles: mountedResizeHandles,
     initialPetScale,
+    maxPetScale,
     preferencesStorage,
     windowController,
     applyPetScale,
+    syncWindowLayout,
     dispatchRuntimeCommand(command) {
       void runtime.dispatch(command);
     },
