@@ -29,8 +29,8 @@ export function renderPetStage({
 
   return `
     <div class="pet-shell">
-      <div class="pet-context-menu"${isMenuOpen ? '' : ' hidden'} style="left: ${menuX}px; top: ${menuY}px;">
-        <button class="pet-context-menu__action" type="button" data-action="resize">调整大小</button>
+      <div class="pet-context-menu" role="menu" aria-label="Pet options"${isMenuOpen ? '' : ' hidden'} style="left: ${menuX}px; top: ${menuY}px;">
+        <button class="pet-context-menu__action" role="menuitem" type="button" data-action="resize">调整大小</button>
       </div>
       <div class="pet-stage ${getPetModeClass(state)}" data-tauri-drag-region style="--pet-scale: ${petScale}">
         <button class="pet-card" type="button" aria-label="Toggle pet mode" data-tauri-drag-region="false">
