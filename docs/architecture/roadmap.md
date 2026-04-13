@@ -1,95 +1,95 @@
-# Architecture Roadmap
+# 架构演进路线图
 
-## Goal
+## 目标
 
-This roadmap describes how `z-pet` should move from its current centralized orchestration model toward the documented architecture boundaries:
+这份路线图描述了 `z-pet` 应该如何从当前高度集中的编排模型，逐步演进到文档中定义的三大架构边界：
 
 - Pet Runtime
 - Control Surface
 - AI Gateway
 
-The main constraint is that current logic is still concentrated in `src/pet-app.ts`, so the roadmap should favor low-risk seam extraction over large rewrites.
+当前最重要的约束是：大量逻辑仍然集中在 `src/pet-app.ts` 中，因此后续演进应该优先选择低风险的接缝式抽取，而不是一次性大重写。
 
-## Phase 1: Stabilize the Current Boundary Language
+## 阶段一：先稳定边界语言
 
-Before major refactors, the project should align on the architectural vocabulary introduced in this folder.
+在做大规模重构之前，团队需要先统一本目录中提出的架构词汇。
 
-Immediate outcome:
+这一阶段的直接产出应该是：
 
-- the team shares one definition of runtime, control surface, and AI gateway
-- future feature work can be discussed in terms of module ownership
-- new code can stop deepening the current monolithic app wiring by accident
+- 团队对 runtime、control surface、AI gateway 的定义达成一致
+- 后续功能讨论可以直接基于模块所有权展开
+- 新代码不再无意中继续加深当前单体式 `pet-app` 编排
 
-## Phase 2: Extract the Pet Runtime First
+## 阶段二：优先抽出 Pet Runtime
 
-The first meaningful extraction should focus on behavior ownership, because this is the center of the product.
+第一个真正值得做的抽取方向，是先把行为所有权拿出来，因为它才是产品中心。
 
-Priority work:
+优先事项包括：
 
-- move behavior decisions out of raw UI orchestration
-- define a runtime-facing command/event contract
-- expand beyond a hardcoded `idle` / `working` toggle toward a more expressive state model
-- prepare for timed idle behavior and controlled action transitions
+- 把行为决策从原始 UI 编排中迁出
+- 定义面向运行时的命令 / 事件契约
+- 把现在硬编码的 `idle` / `working` 模式扩展为更有表达力的状态模型
+- 为静息随机行为和受控动作切换做好准备
 
-Why first:
+之所以先做它，是因为：
 
-- it establishes the stable core that all future shells and integrations will target
-- it prevents menu and AI code from inventing their own pet-state shortcuts
+- 它会形成所有未来壳层和集成层都要依赖的稳定核心
+- 它可以阻止菜单层和 AI 层各自发明一套桌宠状态捷径
 
-## Phase 3: Cleanly Separate the Control Surface
+## 阶段三：干净地分离 Control Surface
 
-Once runtime boundaries exist, control flows should stop reaching directly into behavior internals.
+一旦运行时边界建立起来，控制流就不应该继续直接操作行为内部实现。
 
-Priority work:
+优先事项包括：
 
-- isolate context menu and host interaction logic
-- route user actions through explicit runtime commands
-- separate preference workflows from behavior logic
-- prepare for future menu bar and management panel additions
+- 把上下文菜单和宿主交互逻辑隔离出去
+- 让用户动作统一通过明确的运行时命令传入
+- 把偏好设置流程从行为逻辑里分离出来
+- 为未来菜单栏和管理面板预留空间
 
-Why second:
+之所以第二步做它，是因为：
 
-- it reduces the pressure on `src/pet-app.ts`
-- it gives the project room to add new UI surfaces without reworking the runtime every time
+- 它能显著减轻 `src/pet-app.ts` 的压力
+- 它能让项目增加新 UI 壳层时，不必每次都重写运行时
 
-## Phase 4: Introduce the AI Gateway as a Dedicated Seam
+## 阶段四：把 AI Gateway 作为独立接缝接入
 
-AI integration should come after runtime and control boundaries are clear enough to receive it.
+AI 集成应当放在运行时和控制层边界足够清晰之后再引入。
 
-Priority work:
+优先事项包括：
 
-- define backend/provider abstraction
-- normalize provider output into app-level intents
-- connect AI state to the runtime through the same command or message contract used by other systems
+- 定义后端 / provider 抽象
+- 将 provider 输出规范化为应用级意图
+- 通过与其他系统一致的命令或消息契约，把 AI 状态接入运行时
 
-Why third:
+之所以第三步再做它，是因为：
 
-- it keeps provider complexity from leaking into early refactors
-- it avoids coupling AI implementation details to a still-moving app core
+- 它可以防止 provider 复杂性过早污染核心重构
+- 它能避免 AI 实现细节与仍在变化的应用核心直接耦合
 
-## Suggested Extraction Order From `src/pet-app.ts`
+## 从 `src/pet-app.ts` 抽取的建议顺序
 
-1. Clarify and extract runtime-facing state and behavior rules
-2. Reduce `src/pet-app.ts` to orchestration and control wiring
-3. Separate control-entry concerns from runtime decisions
-4. Introduce a formal command/message seam between modules
-5. Add AI integration only through that seam
+1. 先澄清并抽出面向运行时的状态与行为规则
+2. 把 `src/pet-app.ts` 压缩回“装配与控制串联层”
+3. 把控制入口相关逻辑与运行时决策拆开
+4. 引入正式的命令 / 消息边界
+5. 只允许 AI 通过这条边界接入
 
-## Near-Term Non-Goals
+## 近期非目标
 
-To keep the roadmap focused, the following should remain out of scope for the first architecture pass:
+为了让路线图保持聚焦，第一轮架构演进应明确不做以下内容：
 
-- fully generalized animation editors
-- large plugin ecosystems
-- backend-specific AI coupling in UI code
-- premature native shell proliferation before the runtime contract is stable
+- 通用化动画编辑器
+- 大规模插件生态
+- 在 UI 代码里直接耦合某个具体 AI 后端
+- 在运行时契约稳定前，过早扩展太多原生壳层入口
 
-## Success Condition
+## 成功判断标准
 
-This roadmap is succeeding when new features can answer three questions clearly:
+如果后续每个新功能都能清楚回答下面三个问题，这条路线图就算走在正确方向上：
 
-1. Is this runtime behavior, control surface behavior, or AI gateway behavior?
-2. What command or message crosses the boundary?
-3. Does the change strengthen the architecture, or push more logic back into `src/pet-app.ts`?
+1. 它属于 runtime、control surface，还是 AI gateway？
+2. 它跨边界时传递的命令或消息是什么？
+3. 这次改动是在增强架构，还是又把逻辑塞回 `src/pet-app.ts`？
 
-If the team keeps using those questions, the current prototype can evolve into a cleaner long-lived architecture without a disruptive rewrite.
+只要团队持续用这三个问题来约束开发，这个原型项目就有机会在不经历灾难性重写的前提下，逐步演进成一套更干净、可长期维护的架构。

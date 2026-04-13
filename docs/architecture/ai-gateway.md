@@ -1,42 +1,42 @@
-# AI Gateway Boundary
+# AI Gateway 边界定义
 
-## Responsibility
+## 职责
 
-The AI Gateway is the future integration layer between external AI systems and the desktop pet application.
+AI Gateway 是未来外部 AI 系统与桌面宠物应用之间的接入层。
 
-Its purpose is to let the project adopt different AI backends without coupling the rest of the app to one provider, one protocol, or one deployment model.
+它存在的目的，是让项目能够接入不同 AI 后端，同时又不把整个应用绑死在某一个提供方、某一种协议或某一种部署方式上。
 
-This layer may eventually talk to:
+这一层未来可能会连接到：
 
-- OpenClaw or a similar external agent runtime
-- a self-hosted backend
-- a local model orchestration layer
-- future provider adapters
+- OpenClaw 或类似的外部 Agent 运行时
+- 自托管后端
+- 本地模型编排层
+- 后续新增的 provider 适配器
 
-## Why This Module Exists
+## 为什么要有这个模块
 
-The project direction is not just “show a pet on screen.” It is to build a desktop pet that can eventually behave like an AI agent interface with personality and reactive state.
+这个项目的方向从来不只是“在桌面上显示一个宠物”，而是要逐步演进为一个具备人格化和可反应状态的 AI Agent 桌宠界面。
 
-That means the architecture needs a boundary where AI-specific concerns can live without leaking into stage rendering or window control.
+这意味着架构里必须预留一个边界，让所有 AI 专属问题都能待在自己的模块里，而不是污染舞台渲染或窗口控制。
 
-There is no dedicated AI module in the codebase yet. This document exists to reserve and define that future seam before implementation starts.
+目前代码仓库里还没有真正的 AI 模块。写这份文档的意义，就是在正式实现之前先把这个未来接缝定义清楚。
 
-## What the AI Gateway Owns
+## AI Gateway 应当拥有的内容
 
-### Provider Abstraction
+### Provider 抽象
 
-The gateway owns how the app communicates with a backend or agent system, including:
+AI Gateway 负责应用与后端或 Agent 系统之间的通信方式，包括：
 
-- provider connection details
-- request and response normalization
-- adapter-specific quirks
-- retry and transport-level failure handling
+- 提供方连接细节
+- 请求和响应的规范化
+- 适配器特有的兼容逻辑
+- 传输层失败重试与错误处理
 
-### Intent Normalization
+### 意图规范化
 
-The gateway should translate AI outputs into app-level signals that the rest of the application can understand.
+AI Gateway 应把 AI 输出转换成应用其他模块能够理解的信号。
 
-Examples:
+例如：
 
 - `busy`
 - `responding`
@@ -45,49 +45,49 @@ Examples:
 - `action-hint`
 - `switch-to-working`
 
-This keeps the rest of the app from depending on raw backend payloads.
+这样应用的其余部分就不需要依赖原始后端 payload。
 
-### Integration Contract With the Pet System
+### 与桌宠系统之间的集成契约
 
-The gateway should not be responsible for deciding visual implementation details. Instead, it should emit high-level intents or messages that other modules consume.
+AI Gateway 不应负责具体视觉实现。它应该发出高层意图或消息，由别的模块消费。
 
-For example:
+例如：
 
-- AI starts a task → emit a working-state intent
-- AI finishes a task → emit a return-to-idle intent
-- AI detects a conversational tone → emit a mood or action hint
+- AI 开始执行任务 → 发出进入工作态的意图
+- AI 完成任务 → 发出回到静息态的意图
+- AI 检测到某种对话情绪 → 发出情绪或动作提示
 
-## What the AI Gateway Does Not Own
+## AI Gateway 不应拥有的内容
 
-The AI Gateway should not directly own:
+AI Gateway 不应该直接负责：
 
-- DOM mutation
-- stage rendering
-- menu presentation
-- window movement or interactivity
-- direct pet asset swapping in UI code
+- DOM 修改
+- 舞台渲染
+- 菜单展示
+- 窗口移动或交互状态
+- 在 UI 代码里直接切换桌宠图片素材
 
-In other words, AI should influence the pet through runtime-facing messages, not by reaching into frontend internals.
+换句话说，AI 应当通过“面向运行时的消息”去影响桌宠，而不是直接伸手修改前端内部结构。
 
-## Relationship to Product Direction
+## 与产品方向的关系
 
-Your original product direction strongly implies that AI state should feel embodied through the pet, but not fused to the rendering layer.
+你最初的产品方向实际上已经很清楚地指向了这一点：AI 状态应该通过桌宠被“具象化”，但它不应该和渲染层融成一团。
 
-That means the gateway should produce behavior-facing signals such as:
+这意味着 AI Gateway 输出的应该是类似下面这种“面向行为”的信号：
 
-- work has started
-- chat is active
-- the pet should look attentive
-- the pet should return to a calm idle loop
+- 工作开始了
+- 聊天正在进行中
+- 桌宠应该显得更专注
+- 桌宠应该回到平静的静息循环
 
-The Pet Runtime then decides how those signals appear in motion, transition, and assets.
+随后由 Pet Runtime 决定这些信号在动作、切换和素材层面如何被表现出来。
 
-## Future Direction
+## 未来方向
 
-This module should make it possible to support different backends over time:
+如果这个边界保持干净，项目未来就可以在不同后端之间切换，而不需要反复重写控制层或运行时层：
 
-- begin with one adapter
-- replace or add adapters later
-- keep the pet behavior contract stable
+- 先支持一个适配器
+- 后面再替换或新增适配器
+- 始终保持桌宠行为契约稳定
 
-If this boundary is held cleanly, the project can evolve its AI stack without rewriting control surface or runtime code.
+这正是长期架构中 AI Gateway 的核心价值。
