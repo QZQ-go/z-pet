@@ -11,16 +11,17 @@
   },
   "app": {
     "withGlobalTauri": true,
+    "macOSPrivateApi": true,
     "windows": [
       {
         "title": "z-pet",
         "width": 360,
         "height": 480,
-        "decorations": false,
-        "transparent": true,
-        "alwaysOnTop": true,
+        "decorations": true,
+        "transparent": false,
+        "alwaysOnTop": false,
         "resizable": false,
-        "shadow": false
+        "shadow": true
       }
     ],
     "security": {
