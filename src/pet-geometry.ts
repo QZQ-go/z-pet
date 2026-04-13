@@ -5,6 +5,16 @@ export interface PetVisualBounds {
   bottom: number;
 }
 
+export interface PetImageSize {
+  width: number;
+  height: number;
+}
+
+export interface PetVisualGeometry {
+  bounds: PetVisualBounds;
+  imageSize: PetImageSize;
+}
+
 const DEFAULT_ALPHA_THRESHOLD = 8;
 
 export const DEFAULT_PET_VISUAL_BOUNDS: PetVisualBounds = {
@@ -14,7 +24,17 @@ export const DEFAULT_PET_VISUAL_BOUNDS: PetVisualBounds = {
   bottom: 1981 / 2048,
 };
 
-const boundsCache = new Map<string, Promise<PetVisualBounds | null>>();
+export const DEFAULT_PET_IMAGE_SIZE: PetImageSize = {
+  width: 1529,
+  height: 2048,
+};
+
+export const DEFAULT_PET_VISUAL_GEOMETRY: PetVisualGeometry = {
+  bounds: DEFAULT_PET_VISUAL_BOUNDS,
+  imageSize: DEFAULT_PET_IMAGE_SIZE,
+};
+
+const geometryCache = new Map<string, Promise<PetVisualGeometry | null>>();
 
 export function clampPetVisualBounds(bounds: PetVisualBounds): PetVisualBounds {
   const left = Math.min(1, Math.max(0, bounds.left));
@@ -29,21 +49,64 @@ export async function loadPetVisualBounds(
   imageUrl: string,
   alphaThreshold: number = DEFAULT_ALPHA_THRESHOLD,
 ): Promise<PetVisualBounds | null> {
-  const cachedBounds = boundsCache.get(imageUrl);
-
-  if (cachedBounds) {
-    return cachedBounds;
-  }
-
-  const boundsPromise = computePetVisualBounds(imageUrl, alphaThreshold).catch(() => null);
-  boundsCache.set(imageUrl, boundsPromise);
-  return boundsPromise;
+  const geometry = await loadPetVisualGeometry(imageUrl, alphaThreshold);
+  return geometry?.bounds ?? null;
 }
 
-async function computePetVisualBounds(
+export async function loadPetVisualGeometry(
   imageUrl: string,
   alphaThreshold: number,
-): Promise<PetVisualBounds | null> {
+): Promise<PetVisualGeometry | null> {
+  const cachedGeometry = geometryCache.get(imageUrl);
+
+  if (cachedGeometry) {
+    return cachedGeometry;
+  }
+
+  const geometryPromise = computePetVisualGeometry(imageUrl, alphaThreshold).catch(() => null);
+  geometryCache.set(imageUrl, geometryPromise);
+  return geometryPromise;
+}
+
+export function resolveContainedImageRect(
+  containerSize: PetImageSize,
+  imageSize: PetImageSize,
+): {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+} {
+  if (
+    containerSize.width <= 0
+    || containerSize.height <= 0
+    || imageSize.width <= 0
+    || imageSize.height <= 0
+  ) {
+    return {
+      left: 0,
+      top: 0,
+      width: 0,
+      height: 0,
+    };
+  }
+
+  const scale = Math.min(containerSize.width / imageSize.width, containerSize.height / imageSize.height);
+  const width = imageSize.width * scale;
+  const height = imageSize.height * scale;
+
+  return {
+    left: (containerSize.width - width) / 2,
+    top: containerSize.height - height,
+    width,
+    height,
+  };
+}
+
+async function computePetVisualGeometry(
+  imageUrl: string,
+  alphaThreshold: number,
+): Promise<PetVisualGeometry | null> {
   if (typeof window === 'undefined' || typeof document === 'undefined') {
     return null;
   }
@@ -93,12 +156,18 @@ async function computePetVisualBounds(
     return null;
   }
 
-  return clampPetVisualBounds({
-    left: minX / width,
-    top: minY / height,
-    right: (maxX + 1) / width,
-    bottom: (maxY + 1) / height,
-  });
+  return {
+    bounds: clampPetVisualBounds({
+      left: minX / width,
+      top: minY / height,
+      right: (maxX + 1) / width,
+      bottom: (maxY + 1) / height,
+    }),
+    imageSize: {
+      width,
+      height,
+    },
+  };
 }
 
 async function loadImage(imageUrl: string): Promise<HTMLImageElement> {

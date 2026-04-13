@@ -21,9 +21,11 @@ import {
   type PetWindowResizeAnchor,
 } from './pet-window';
 import {
-  DEFAULT_PET_VISUAL_BOUNDS,
-  loadPetVisualBounds,
+  DEFAULT_PET_VISUAL_GEOMETRY,
+  loadPetVisualGeometry,
+  resolveContainedImageRect,
   type PetVisualBounds,
+  type PetVisualGeometry,
 } from './pet-geometry';
 
 interface MountPetAppOptions {
@@ -39,6 +41,7 @@ const PET_STAGE_BASE_HEIGHT_PX = 440;
 const PET_WINDOW_BASE_WIDTH_PX = 360;
 const PET_WINDOW_BASE_HEIGHT_PX = 480;
 const PET_WINDOW_RESIZE_EDIT_TOP_CLEARANCE_PX = 76;
+const PET_WINDOW_RESIZE_EDIT_TOP_CLEARANCE_MIN_PX = 44;
 const PET_WINDOW_HORIZONTAL_MARGIN_PX = PET_WINDOW_BASE_WIDTH_PX - PET_STAGE_BASE_WIDTH_PX;
 const PET_WINDOW_TOP_MARGIN_PX = PET_WINDOW_BASE_HEIGHT_PX - PET_STAGE_BASE_HEIGHT_PX;
 
@@ -77,13 +80,16 @@ function resolveStorage(candidate: Storage | undefined): Pick<Storage, 'getItem'
 function resolvePetWindowLayout(petScale: number, isEditing: boolean): LogicalSizeValue {
   const scaledHorizontalMargin = PET_WINDOW_HORIZONTAL_MARGIN_PX * petScale;
   const scaledTopMargin = PET_WINDOW_TOP_MARGIN_PX * petScale;
+  const scaledResizeEditTopClearance = isEditing
+    ? Math.max(PET_WINDOW_RESIZE_EDIT_TOP_CLEARANCE_MIN_PX, Math.round(PET_WINDOW_RESIZE_EDIT_TOP_CLEARANCE_PX * petScale))
+    : 0;
 
   return {
     width: Math.round((PET_STAGE_BASE_WIDTH_PX * petScale) + scaledHorizontalMargin),
     height: Math.round(
       (PET_STAGE_BASE_HEIGHT_PX * petScale)
         + scaledTopMargin
-        + (isEditing ? PET_WINDOW_RESIZE_EDIT_TOP_CLEARANCE_PX : 0),
+        + scaledResizeEditTopClearance,
     ),
   };
 }
@@ -155,16 +161,17 @@ function resolveAnchorRatios(bounds: PetVisualBounds, activeResizeCorner: Resize
 function resolveWindowAnchorPoint(
   layout: LogicalSizeValue,
   petScale: number,
-  bounds: PetVisualBounds,
+  geometry: PetVisualGeometry,
   activeResizeCorner: ResizeCorner | null,
 ): LogicalPointValue {
   const stageSize = resolveStageLogicalSize(petScale);
   const stageOrigin = resolveStageOrigin(layout, petScale);
-  const anchorRatios = resolveAnchorRatios(bounds, activeResizeCorner);
+  const anchorRatios = resolveAnchorRatios(geometry.bounds, activeResizeCorner);
+  const renderedImageRect = resolveContainedImageRect(stageSize, geometry.imageSize);
 
   return {
-    x: stageOrigin.x + (stageSize.width * anchorRatios.x),
-    y: stageOrigin.y + (stageSize.height * anchorRatios.y),
+    x: stageOrigin.x + renderedImageRect.left + (renderedImageRect.width * anchorRatios.x),
+    y: stageOrigin.y + renderedImageRect.top + (renderedImageRect.height * anchorRatios.y),
   };
 }
 
@@ -204,7 +211,10 @@ export function mountPetApp(
   let activeHitTester = hitTester ?? createAlphaHitTester({ appearance: activeAppearance });
   let currentPetScale = initialPetScale;
   let currentMode: PetMode = state.mode;
-  let currentVisualBounds: PetVisualBounds = { ...DEFAULT_PET_VISUAL_BOUNDS };
+  let currentVisualGeometry: PetVisualGeometry = {
+    bounds: { ...DEFAULT_PET_VISUAL_GEOMETRY.bounds },
+    imageSize: { ...DEFAULT_PET_VISUAL_GEOMETRY.imageSize },
+  };
   let visualBoundsRequestId = 0;
   const initialAsset = resolveAssetForSlot(activeAppearance, state.mode);
 
@@ -275,14 +285,21 @@ export function mountPetApp(
     mountedStage.style.setProperty('--pet-scale', String(scale));
   }
 
-  function applyVisualBounds(bounds: PetVisualBounds): void {
-    currentVisualBounds = bounds;
+  function applyVisualGeometry(geometry: PetVisualGeometry): void {
+    currentVisualGeometry = geometry;
+    const renderedImageRect = resolveContainedImageRect(
+      {
+        width: PET_STAGE_BASE_WIDTH_PX,
+        height: PET_STAGE_BASE_HEIGHT_PX,
+      },
+      geometry.imageSize,
+    );
 
     const visualRatioProperties: Array<[string, number]> = [
-      ['--pet-visual-left-ratio', bounds.left],
-      ['--pet-visual-top-ratio', bounds.top],
-      ['--pet-visual-right-ratio', bounds.right],
-      ['--pet-visual-bottom-ratio', bounds.bottom],
+      ['--pet-visual-left-ratio', (renderedImageRect.left + (renderedImageRect.width * geometry.bounds.left)) / PET_STAGE_BASE_WIDTH_PX],
+      ['--pet-visual-top-ratio', (renderedImageRect.top + (renderedImageRect.height * geometry.bounds.top)) / PET_STAGE_BASE_HEIGHT_PX],
+      ['--pet-visual-right-ratio', (renderedImageRect.left + (renderedImageRect.width * geometry.bounds.right)) / PET_STAGE_BASE_WIDTH_PX],
+      ['--pet-visual-bottom-ratio', (renderedImageRect.top + (renderedImageRect.height * geometry.bounds.bottom)) / PET_STAGE_BASE_HEIGHT_PX],
     ];
 
     visualRatioProperties.forEach(([property, value]) => {
@@ -297,12 +314,12 @@ export function mountPetApp(
     visualBoundsRequestId = requestId;
     const resolvedAsset = resolveAssetForSlot(activeAppearance, mode);
 
-    void loadPetVisualBounds(resolvedAsset.hitTestSrc).then((bounds) => {
+    void loadPetVisualGeometry(resolvedAsset.hitTestSrc, 8).then((geometry) => {
       if (requestId !== visualBoundsRequestId) {
         return;
       }
 
-      applyVisualBounds(bounds ?? DEFAULT_PET_VISUAL_BOUNDS);
+      applyVisualGeometry(geometry ?? DEFAULT_PET_VISUAL_GEOMETRY);
     });
   }
 
@@ -363,8 +380,8 @@ export function mountPetApp(
     const effectiveResizeCorner = nextState.isEditing ? activeResizeCorner : null;
     const fallbackAnchor = resolveResizeWindowAnchor(activeResizeCorner, isEditing);
     const anchorPoint = {
-      current: resolveWindowAnchorPoint(previousLayout, previousState.petScale, currentVisualBounds, effectiveResizeCorner),
-      next: resolveWindowAnchorPoint(nextLayout, nextState.petScale, currentVisualBounds, effectiveResizeCorner),
+      current: resolveWindowAnchorPoint(previousLayout, previousState.petScale, currentVisualGeometry, effectiveResizeCorner),
+      next: resolveWindowAnchorPoint(nextLayout, nextState.petScale, currentVisualGeometry, effectiveResizeCorner),
     };
 
     if (
@@ -463,7 +480,7 @@ export function mountPetApp(
 
   runtime.attach();
   controlSurface.attach();
-  applyVisualBounds(DEFAULT_PET_VISUAL_BOUNDS);
+  applyVisualGeometry(DEFAULT_PET_VISUAL_GEOMETRY);
   refreshVisualBounds(currentMode);
 
   void runtime.dispatch({ type: 'set-interactive', interactive: false });
