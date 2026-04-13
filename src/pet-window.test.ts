@@ -6,6 +6,18 @@ const { getCurrentWindowMock } = vi.hoisted(() => ({
 
 vi.mock('@tauri-apps/api/window', () => ({
   getCurrentWindow: getCurrentWindowMock,
+  LogicalSize: class LogicalSize {
+    constructor(
+      public width: number,
+      public height: number,
+    ) {}
+  },
+  LogicalPosition: class LogicalPosition {
+    constructor(
+      public x: number,
+      public y: number,
+    ) {}
+  },
 }));
 
 import { createPetWindowController } from './pet-window';
@@ -33,5 +45,36 @@ describe('pet-window', () => {
     await controller.closeWindow();
 
     expect(close).toHaveBeenCalledOnce();
+  });
+
+  it('expands the window upward while keeping the bottom center anchored', async () => {
+    const setSize = vi.fn(async () => undefined);
+    const setPosition = vi.fn(async () => undefined);
+
+    getCurrentWindowMock.mockReturnValue({
+      close: vi.fn(async () => undefined),
+      setIgnoreCursorEvents: vi.fn(async () => undefined),
+      setFocus: vi.fn(async () => undefined),
+      startDragging: vi.fn(async () => undefined),
+      setSize,
+      setPosition,
+      outerPosition: vi.fn(async () => ({ x: 300, y: 500 })),
+      outerSize: vi.fn(async () => ({ width: 360, height: 480 })),
+      scaleFactor: vi.fn(async () => 1),
+      onFocusChanged: vi.fn(async () => () => {}),
+    });
+
+    const controller = createPetWindowController();
+
+    await controller.syncWindowSizeKeepingBottomCenter({ width: 420, height: 620 });
+
+    expect(setSize).toHaveBeenCalledOnce();
+    expect(setPosition).toHaveBeenCalledOnce();
+
+    const firstCall = setPosition.mock.calls[0] as unknown;
+    const position = Array.isArray(firstCall) ? firstCall[0] : undefined;
+
+    expect(position).toBeDefined();
+    expect(position).toMatchObject({ x: 270, y: 360 });
   });
 });

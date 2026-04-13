@@ -1,9 +1,14 @@
 import { invoke } from '@tauri-apps/api/core';
-import { getCurrentWindow } from '@tauri-apps/api/window';
+import { getCurrentWindow, LogicalPosition, LogicalSize } from '@tauri-apps/api/window';
 
 export interface PhysicalPoint {
   x: number;
   y: number;
+}
+
+export interface LogicalSizeValue {
+  width: number;
+  height: number;
 }
 
 export interface PetWindowController {
@@ -11,6 +16,7 @@ export interface PetWindowController {
   focusWindow(): Promise<void>;
   startDragging(): Promise<void>;
   closeWindow(): Promise<void>;
+  syncWindowSizeKeepingBottomCenter(size: LogicalSizeValue): Promise<void>;
   getCursorPosition(): Promise<PhysicalPoint | null>;
   getWindowOuterPosition(): Promise<PhysicalPoint | null>;
   getScaleFactor(): Promise<number>;
@@ -78,6 +84,37 @@ export function createPetWindowController(): PetWindowController {
         await currentWindow.close();
       } catch (error) {
         logWindowControllerError('close window', error);
+      }
+    },
+    async syncWindowSizeKeepingBottomCenter(size: LogicalSizeValue): Promise<void> {
+      if (!currentWindow) {
+        return;
+      }
+
+      try {
+        const [scaleFactor, outerPosition, outerSize] = await Promise.all([
+          currentWindow.scaleFactor(),
+          currentWindow.outerPosition(),
+          currentWindow.outerSize(),
+        ]);
+        const currentWidth = outerSize.width / scaleFactor;
+        const currentHeight = outerSize.height / scaleFactor;
+        const nextWidth = Math.max(1, Math.round(size.width));
+        const nextHeight = Math.max(1, Math.round(size.height));
+
+        if (nextWidth === Math.round(currentWidth) && nextHeight === Math.round(currentHeight)) {
+          return;
+        }
+
+        const currentX = outerPosition.x / scaleFactor;
+        const currentY = outerPosition.y / scaleFactor;
+        const nextX = Math.round(currentX - ((nextWidth - currentWidth) / 2));
+        const nextY = Math.round(currentY - (nextHeight - currentHeight));
+
+        await currentWindow.setSize(new LogicalSize(nextWidth, nextHeight));
+        await currentWindow.setPosition(new LogicalPosition(nextX, nextY));
+      } catch (error) {
+        logWindowControllerError('sync window size', error);
       }
     },
     async getCursorPosition(): Promise<PhysicalPoint | null> {
