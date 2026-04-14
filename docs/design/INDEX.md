@@ -2,6 +2,15 @@
 
 这个索引页用于说明 `docs/design/` 目录下各篇文档分别约束哪个组件，以及这些文档应该写到什么边界为止。
 
+## 先看这里
+
+如果你是从产品叫法进入文档，可以先按下面这组对应关系找：
+
+- 右键菜单：对应 `context-menu-ui-design.md`
+- 控制面板：对应 `control-console-ui-design.md`，这里特指从右键菜单点 `Settings` 后打开的那个独立窗口
+- 桌宠调度器：对应 `pet-scheduler-design.md`
+- 桌宠编排器：对应 `pet-orchestrator-design.md`
+- 桌宠图片管理器：对应 `pet-image-manager-design.md`
 ## 目录用途
 
 `design/` 只记录组件级设计规范，重点是：
@@ -16,7 +25,7 @@
 - 状态触发条件与编排时机
 - 面向某次需求的实现步骤
 
-如果一段内容开始讨论“什么时候进入某状态”“某条自动流程怎么跑”“这次需求具体怎么落地”，通常更适合放在 `architecture/` 或 `superpowers/`，而不是 `design/`。
+如果一段内容开始讨论“什么时候进入某状态”“某条自动流程怎么跑”“这次需求具体怎么落地”，通常更适合放在 `architecture/` 或 `superpowers/`，而不是 `design/`。在当前仓库里，这些 `design` 文档更适合沉淀三类组件的长期边界：调度器、编排器、图片管理器。
 
 ## 文档索引
 
@@ -30,15 +39,36 @@
 - 定义双面翻牌结构的长期稳定形态
 - 说明视觉结果与 hit-test 必须如何保持一致
 
-### [pet-appearance-design.md](/Users/qzq/Project/z-pet/docs/design/pet-appearance-design.md)
+### [pet-scheduler-design.md](/Users/qzq/Project/z-pet/docs/design/pet-scheduler-design.md)
 
-桌宠外观层的素材抽象与解析规范。
+桌宠调度器的设计规范。
+
+主要内容：
+
+- 定义自动行为的触发、持续、取消与重排边界
+- 说明调度层如何负责打断、抢占、切换资格与触发意图
+- 明确它与编排器、图片管理器的职责分工
+
+### [pet-orchestrator-design.md](/Users/qzq/Project/z-pet/docs/design/pet-orchestrator-design.md)
+
+桌宠编排器的设计规范。
+
+主要内容：
+
+- 定义行为态、动作组与回退上下文的长期边界
+- 说明过渡动画、目标动作组与回退语义如何被组织
+- 明确它位于调度器与图片管理器之间的表演中枢位置
+
+### [pet-image-manager-design.md](/Users/qzq/Project/z-pet/docs/design/pet-image-manager-design.md)
+
+桌宠图片管理器的素材抽象、解析，以及它如何承接编排器输出的行为语义。
 
 主要内容：
 
 - 定义语义槽位、素材条目、绑定关系之间的职责划分
-- 约束渲染与交互如何共享同一份外观事实来源
-- 说明外观配置应如何保持可替换、可扩展
+- 约束渲染与交互如何共享同一份图片事实来源
+- 说明图片配置应如何保持可替换、可扩展
+- 说明它与桌宠编排器之间的职责边界
 
 ### [control-console-ui-design.md](/Users/qzq/Project/z-pet/docs/design/control-console-ui-design.md)
 
@@ -84,4 +114,5 @@
 如果你同时涉及桌宠视觉表现和素材结构，建议再读：
 
 1. `desktop-pet-ui-design.md`：先确认桌宠卡片本身应该如何呈现
-2. `pet-appearance-design.md`：再确认卡片所消费的外观数据应该如何组织
+2. `pet-orchestrator-design.md`：再确认行为语义如何被组织
+3. `pet-image-manager-design.md`：再确认卡片所消费的图片数据应该如何组织
