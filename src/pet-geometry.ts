@@ -103,6 +103,48 @@ export function resolveContainedImageRect(
   };
 }
 
+export function resolvePetVisualBoundsFromImageData(
+  imageData: Uint8ClampedArray,
+  width: number,
+  height: number,
+  alphaThreshold: number,
+): PetVisualBounds | null {
+  if (width <= 0 || height <= 0 || imageData.length < width * height * 4) {
+    return null;
+  }
+
+  let minX = width;
+  let minY = height;
+  let maxX = -1;
+  let maxY = -1;
+
+  for (let index = 3; index < imageData.length; index += 4) {
+    if (imageData[index] < alphaThreshold) {
+      continue;
+    }
+
+    const pixelIndex = (index - 3) / 4;
+    const x = pixelIndex % width;
+    const y = Math.floor(pixelIndex / width);
+
+    minX = Math.min(minX, x);
+    minY = Math.min(minY, y);
+    maxX = Math.max(maxX, x);
+    maxY = Math.max(maxY, y);
+  }
+
+  if (maxX < 0 || maxY < 0) {
+    return null;
+  }
+
+  return clampPetVisualBounds({
+    left: minX / width,
+    top: minY / height,
+    right: (maxX + 1) / width,
+    bottom: (maxY + 1) / height,
+  });
+}
+
 async function computePetVisualGeometry(
   imageUrl: string,
   alphaThreshold: number,
@@ -132,37 +174,14 @@ async function computePetVisualGeometry(
   context.drawImage(image, 0, 0);
   const imageData = context.getImageData(0, 0, width, height);
 
-  let minX = width;
-  let minY = height;
-  let maxX = -1;
-  let maxY = -1;
+  const bounds = resolvePetVisualBoundsFromImageData(imageData.data, width, height, alphaThreshold);
 
-  for (let index = 3; index < imageData.data.length; index += 4) {
-    if (imageData.data[index] < alphaThreshold) {
-      continue;
-    }
-
-    const pixelIndex = (index - 3) / 4;
-    const x = pixelIndex % width;
-    const y = Math.floor(pixelIndex / width);
-
-    minX = Math.min(minX, x);
-    minY = Math.min(minY, y);
-    maxX = Math.max(maxX, x);
-    maxY = Math.max(maxY, y);
-  }
-
-  if (maxX < 0 || maxY < 0) {
+  if (!bounds) {
     return null;
   }
 
   return {
-    bounds: clampPetVisualBounds({
-      left: minX / width,
-      top: minY / height,
-      right: (maxX + 1) / width,
-      bottom: (maxY + 1) / height,
-    }),
+    bounds,
     imageSize: {
       width,
       height,

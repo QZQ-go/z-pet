@@ -54,6 +54,19 @@ const PET_STAGE_BASE_HEIGHT_PX = 440;
 const PET_LAYOUT_SAFE_INSET_PX = 72;
 const PET_WINDOW_RESIZE_EDIT_TOP_CLEARANCE_PX = 76;
 const PET_WINDOW_RESIZE_EDIT_TOP_CLEARANCE_MIN_PX = 44;
+export const PET_VISUAL_FRAME_ALPHA_THRESHOLD = 96;
+const PET_VISUAL_PIXEL_PROPERTIES = [
+  '--pet-visual-left-px',
+  '--pet-visual-top-px',
+  '--pet-visual-right-px',
+  '--pet-visual-bottom-px',
+] as const;
+const PET_VISUAL_RATIO_PROPERTIES = [
+  '--pet-visual-left-ratio',
+  '--pet-visual-top-ratio',
+  '--pet-visual-right-ratio',
+  '--pet-visual-bottom-ratio',
+] as const;
 
 function createFallbackStorage(): Pick<Storage, 'getItem' | 'setItem'> {
   const map = new Map<string, string>();
@@ -187,6 +200,9 @@ export function mountPetApp(
   let activeHitTester = hitTester ?? createAlphaHitTester({ appearance: activeAppearance });
   let currentPetScale = initialPetScale;
   let currentMode: PetMode = state.mode;
+  let currentVisualGeometry: PetVisualGeometry = DEFAULT_PET_VISUAL_GEOMETRY;
+  let isVisualGeometryPending = false;
+  let isVisualGeometryAvailable = true;
   let visualBoundsRequestId = 0;
   const initialAsset = resolveAssetForSlot(activeAppearance, state.mode);
 
@@ -208,8 +224,11 @@ export function mountPetApp(
 
   const stage = root.querySelector<HTMLElement>('.pet-stage');
   const card = root.querySelector<HTMLElement>('.pet-card');
+  const subjectFrame = root.querySelector<HTMLElement>('[data-pet-subject-frame]');
   const frontFace = root.querySelector<HTMLElement>('.pet-card__face--front');
   const backFace = root.querySelector<HTMLElement>('.pet-card__face--back');
+  const frontImage = frontFace?.querySelector<HTMLImageElement>('.pet-image') ?? null;
+  const backImage = backFace?.querySelector<HTMLImageElement>('.pet-image') ?? null;
   const contextMenu = root.querySelector<HTMLElement>('.pet-context-menu');
   const resizeAction = root.querySelector<HTMLElement>('[data-action="resize"]');
   const settingsAction = root.querySelector<HTMLElement>('[data-action="open-settings"]');
@@ -223,6 +242,7 @@ export function mountPetApp(
   if (
     !stage
     || !card
+    || !subjectFrame
     || !contextMenu
     || !resizeAction
     || !settingsAction
@@ -238,6 +258,9 @@ export function mountPetApp(
 
   const mountedStage = stage;
   const mountedCard = card;
+  const mountedSubjectFrame = subjectFrame;
+  const mountedFrontImage = frontImage;
+  const mountedBackImage = backImage;
   const mountedContextMenu = contextMenu;
   const mountedResizeOverlay = resizeOverlay;
   const mountedResizeAction = resizeAction;
@@ -261,14 +284,125 @@ export function mountPetApp(
     });
   }
 
+  function applySharedStyleProperty(property: string, value: string): void {
+    root.style.setProperty(property, value);
+    mountedStage.style.setProperty(property, value);
+  }
+
+  function clearVisualPixelProperties(): void {
+    PET_VISUAL_PIXEL_PROPERTIES.forEach((property) => {
+      root.style.removeProperty(property);
+      mountedStage.style.removeProperty(property);
+    });
+  }
+
+  function clearVisualRatioProperties(): void {
+    PET_VISUAL_RATIO_PROPERTIES.forEach((property) => {
+      root.style.removeProperty(property);
+      mountedStage.style.removeProperty(property);
+    });
+  }
+
+  function setVisualGeometryAvailability(available: boolean): void {
+    isVisualGeometryAvailable = available;
+
+    if (available) {
+      mountedResizeOverlay.removeAttribute('data-visual-geometry-unavailable');
+      return;
+    }
+
+    mountedResizeOverlay.setAttribute('data-visual-geometry-unavailable', 'true');
+    clearVisualPixelProperties();
+    clearVisualRatioProperties();
+  }
+
+  function setVisualGeometryPending(pending: boolean): void {
+    isVisualGeometryPending = pending;
+
+    if (pending) {
+      mountedResizeOverlay.setAttribute('data-visual-geometry-pending', 'true');
+      clearVisualPixelProperties();
+      return;
+    }
+
+    mountedResizeOverlay.removeAttribute('data-visual-geometry-pending');
+  }
+
+  function getVisiblePetImage(): HTMLImageElement | null {
+    if (mountedCard.classList.contains('pet-card--back-visible')) {
+      return mountedBackImage ?? mountedFrontImage;
+    }
+
+    return mountedFrontImage ?? mountedBackImage;
+  }
+
+  function applyMeasuredVisualFrame(geometry: PetVisualGeometry = currentVisualGeometry): void {
+    if (isVisualGeometryPending || !isVisualGeometryAvailable) {
+      clearVisualPixelProperties();
+      return;
+    }
+
+    const visibleImage = getVisiblePetImage();
+
+    if (!visibleImage) {
+      clearVisualPixelProperties();
+      return;
+    }
+
+    const subjectFrameRect = mountedSubjectFrame.getBoundingClientRect();
+    const imageRect = visibleImage.getBoundingClientRect();
+
+    if (
+      subjectFrameRect.width <= 0
+      || subjectFrameRect.height <= 0
+      || imageRect.width <= 0
+      || imageRect.height <= 0
+    ) {
+      clearVisualPixelProperties();
+      return;
+    }
+
+    const containedRect = resolveContainedImageRect(
+      {
+        width: imageRect.width,
+        height: imageRect.height,
+      },
+      geometry.imageSize,
+    );
+
+    if (containedRect.width <= 0 || containedRect.height <= 0) {
+      clearVisualPixelProperties();
+      return;
+    }
+
+    const imageOffsetLeft = imageRect.left - subjectFrameRect.left;
+    const imageOffsetTop = imageRect.top - subjectFrameRect.top;
+    const clampHorizontal = (value: number): number => Math.min(subjectFrameRect.width, Math.max(0, value));
+    const clampVertical = (value: number): number => Math.min(subjectFrameRect.height, Math.max(0, value));
+
+    const pixelProperties: Array<[typeof PET_VISUAL_PIXEL_PROPERTIES[number], number]> = [
+      ['--pet-visual-left-px', clampHorizontal(imageOffsetLeft + containedRect.left + (containedRect.width * geometry.bounds.left))],
+      ['--pet-visual-top-px', clampVertical(imageOffsetTop + containedRect.top + (containedRect.height * geometry.bounds.top))],
+      ['--pet-visual-right-px', clampHorizontal(imageOffsetLeft + containedRect.left + (containedRect.width * geometry.bounds.right))],
+      ['--pet-visual-bottom-px', clampVertical(imageOffsetTop + containedRect.top + (containedRect.height * geometry.bounds.bottom))],
+    ];
+
+    pixelProperties.forEach(([property, value]) => {
+      applySharedStyleProperty(property, `${value.toFixed(6)}px`);
+    });
+  }
+
   function applyPetScale(scale: number): void {
     currentPetScale = scale;
-    root.style.setProperty('--pet-scale', String(scale));
-    mountedStage.style.setProperty('--pet-scale', String(scale));
+    applySharedStyleProperty('--pet-scale', String(scale));
     applySubjectFrameSize(scale);
+    applyMeasuredVisualFrame();
   }
 
   function applyVisualGeometry(geometry: PetVisualGeometry): void {
+    currentVisualGeometry = geometry;
+    setVisualGeometryPending(false);
+    setVisualGeometryAvailability(true);
     const renderedImageRect = resolveContainedImageRect(
       {
         width: PET_STAGE_BASE_WIDTH_PX,
@@ -286,22 +420,30 @@ export function mountPetApp(
 
     visualRatioProperties.forEach(([property, value]) => {
       const serializedValue = Number(value).toFixed(6);
-      root.style.setProperty(property, serializedValue);
-      mountedStage.style.setProperty(property, serializedValue);
+      applySharedStyleProperty(property, serializedValue);
     });
+
+    applyMeasuredVisualFrame(geometry);
   }
 
   function refreshVisualBounds(mode: PetMode = currentMode): void {
     const requestId = visualBoundsRequestId + 1;
     visualBoundsRequestId = requestId;
     const resolvedAsset = resolveAssetForSlot(activeAppearance, mode);
+    setVisualGeometryPending(true);
 
-    void loadPetVisualGeometry(resolvedAsset.hitTestSrc, 8).then((geometry) => {
+    void loadPetVisualGeometry(resolvedAsset.hitTestSrc, PET_VISUAL_FRAME_ALPHA_THRESHOLD).then((geometry) => {
       if (requestId !== visualBoundsRequestId) {
         return;
       }
 
-      applyVisualGeometry(geometry ?? DEFAULT_PET_VISUAL_GEOMETRY);
+      if (!geometry) {
+        setVisualGeometryPending(false);
+        setVisualGeometryAvailability(false);
+        return;
+      }
+
+      applyVisualGeometry(geometry);
     });
   }
 
