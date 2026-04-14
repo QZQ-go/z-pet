@@ -50,6 +50,16 @@
 - 约束控制面板应保持简约、明亮、柔和的整体方向
 - 说明这份参考目前只适用于菜单中 Settings 打开的独立控制面板
 
+### [context-menu-ui-design.md](/Users/qzq/Project/z-pet/docs/design/context-menu-ui-design.md)
+
+主桌宠窗口右键菜单的 UI 设计规范。
+
+主要内容：
+
+- 定义右键菜单应保持为轻量快捷入口，而不是迷你控制面板
+- 约束菜单采用 Chrome-like 半透明紧凑系统菜单语言，以及其动作分组、打开/关闭与编辑态衔接方式
+- 明确它与桌宠本体、缩放编辑层、独立控制台之间的设计边界
+
 ### [cursor/](/Users/qzq/Project/z-pet/docs/design/cursor)
 
 控制面板 UI 当前直接引用的原始设计参考目录。
@@ -65,6 +75,11 @@
 
 1. `control-console-ui-design.md`：先确认当前控制面板采用哪一份参考，以及适用范围
 2. `cursor/`：再回看原始设计资料本身
+
+如果你涉及主桌宠窗口右键菜单，建议先读：
+
+1. `context-menu-ui-design.md`：先确认菜单应保持的定位、层级与交互边界
+2. `cursor/`：再回看原始视觉语言参考
 
 如果你同时涉及桌宠视觉表现和素材结构，建议再读：
 
