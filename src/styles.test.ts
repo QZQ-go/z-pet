@@ -31,6 +31,12 @@ describe('styles', () => {
     expect(styles).toMatch(/\.pet-console-button--primary\s*{[\s\S]*position:\s*relative;[\s\S]*overflow:\s*hidden;/);
   });
 
+  it('keeps the console content scrollable inside the fixed window shell', () => {
+    expect(styles).toMatch(/\.pet-console-shell\s*{[\s\S]*height:\s*100%;[\s\S]*overflow:\s*hidden;/);
+    expect(styles).toMatch(/\.pet-console-sidebar\s*{[\s\S]*overflow:\s*auto;/);
+    expect(styles).toMatch(/\.pet-console-main\s*{[\s\S]*min-height:\s*0;[\s\S]*overflow:\s*auto;/);
+  });
+
   it('uses a dedicated flip layer with transient card classes instead of mode-tied rotation', () => {
     expect(styles).toMatch(/\.pet-card--front-visible\s*{[\s\S]*--pet-card-flip-rotation:\s*0deg;/);
     expect(styles).toMatch(/\.pet-card--back-visible\s*{[\s\S]*--pet-card-flip-rotation:\s*180deg;/);
