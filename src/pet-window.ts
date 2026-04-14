@@ -17,19 +17,36 @@ export interface LogicalPointValue {
 }
 
 export type PetWindowResizeAnchor = 'top-left' | 'top-right' | 'bottom-left' | 'bottom-center' | 'bottom-right';
+export type PetWindowResizeCorner = Exclude<PetWindowResizeAnchor, 'bottom-center'>;
 
 export interface PetWindowController {
   setInteractive(interactive: boolean): Promise<void>;
   focusWindow(): Promise<void>;
   startDragging(): Promise<void>;
+  startResizing?(corner: PetWindowResizeCorner): Promise<boolean>;
   closeWindow(): Promise<void>;
   syncWindowSizeKeepingBottomCenter(size: LogicalSizeValue): Promise<void>;
   syncWindowSizeKeepingPoint?(size: LogicalSizeValue, anchor: { current: LogicalPointValue; next?: LogicalPointValue }): Promise<void>;
   syncWindowSizeKeepingAnchor?(size: LogicalSizeValue, anchor: PetWindowResizeAnchor): Promise<void>;
+  getWindowOuterSize?(): Promise<LogicalSizeValue | null>;
   getCursorPosition(): Promise<PhysicalPoint | null>;
   getWindowOuterPosition(): Promise<PhysicalPoint | null>;
   getScaleFactor(): Promise<number>;
   onFocusChanged(handler: (focused: boolean) => void | Promise<void>): Promise<() => void>;
+  onResized?(handler: (size: LogicalSizeValue) => void | Promise<void>): Promise<() => void>;
+}
+
+function resolveResizeDirection(corner: PetWindowResizeCorner): 'NorthWest' | 'NorthEast' | 'SouthWest' | 'SouthEast' {
+  switch (corner) {
+    case 'top-left':
+      return 'NorthWest';
+    case 'top-right':
+      return 'NorthEast';
+    case 'bottom-left':
+      return 'SouthWest';
+    case 'bottom-right':
+      return 'SouthEast';
+  }
 }
 
 export function createPetWindowController(): PetWindowController {
@@ -46,7 +63,6 @@ export function createPetWindowController(): PetWindowController {
       case 'bottom-right':
         return { x: size.width, y: size.height };
       case 'top-left':
-      default:
         return { x: 0, y: 0 };
     }
   }
@@ -151,6 +167,19 @@ export function createPetWindowController(): PetWindowController {
         logWindowControllerError('start dragging', error);
       }
     },
+    async startResizing(corner: PetWindowResizeCorner): Promise<boolean> {
+      if (!currentWindow) {
+        return false;
+      }
+
+      try {
+        await currentWindow.startResizeDragging(resolveResizeDirection(corner));
+        return true;
+      } catch (error) {
+        logWindowControllerError('start resizing', error);
+        return false;
+      }
+    },
     async closeWindow(): Promise<void> {
       if (!currentWindow) {
         window.close();
@@ -180,6 +209,29 @@ export function createPetWindowController(): PetWindowController {
         current: resolveNamedAnchorPoint(currentSize, anchor),
         next: resolveNamedAnchorPoint(nextSize, anchor),
       }));
+    },
+    async getWindowOuterSize(): Promise<LogicalSizeValue | null> {
+      if (!currentWindow) {
+        return {
+          width: window.outerWidth,
+          height: window.outerHeight,
+        };
+      }
+
+      try {
+        const [outerSize, scaleFactor] = await Promise.all([
+          currentWindow.outerSize(),
+          currentWindow.scaleFactor(),
+        ]);
+
+        return {
+          width: outerSize.width / scaleFactor,
+          height: outerSize.height / scaleFactor,
+        };
+      } catch (error) {
+        logWindowControllerError('get window outer size', error);
+        return null;
+      }
     },
     async getCursorPosition(): Promise<PhysicalPoint | null> {
       try {
@@ -235,6 +287,26 @@ export function createPetWindowController(): PetWindowController {
         return await currentWindow.onFocusChanged(({ payload: focused }) => handler(focused));
       } catch (error) {
         logWindowControllerError('listen for focus changes', error);
+        return () => {};
+      }
+    },
+    async onResized(handler: (size: LogicalSizeValue) => void | Promise<void>): Promise<() => void> {
+      if (!currentWindow) {
+        return () => {};
+      }
+
+      try {
+        const activeWindow = currentWindow;
+
+        return await activeWindow.onResized(async ({ payload }) => {
+          const scaleFactor = await activeWindow.scaleFactor();
+          await handler({
+            width: payload.width / scaleFactor,
+            height: payload.height / scaleFactor,
+          });
+        });
+      } catch (error) {
+        logWindowControllerError('listen for resize changes', error);
         return () => {};
       }
     },
