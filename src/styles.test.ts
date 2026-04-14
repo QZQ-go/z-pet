@@ -36,9 +36,9 @@ describe('styles', () => {
 
   it('anchors the resize overlay and action bar to the centered subject frame', () => {
     expect(styles).toMatch(/\.pet-resize-overlay\s*{[^}]*inset:\s*0;[^}]*width:\s*var\(--pet-subject-frame-width,\s*var\(--pet-stage-width\)\);[^}]*height:\s*var\(--pet-subject-frame-height,\s*var\(--pet-stage-height\)\);[^}]*margin:\s*auto;[^}]*display:\s*grid;[^}]*place-items:\s*center;[^}]*overflow:\s*visible;[^}]*pointer-events:\s*none;/);
-    expect(styles).toMatch(/\.pet-resize-actions\s*{[^}]*left:\s*50%;[^}]*top:\s*calc\(100%\s*\+\s*18px\);[^}]*bottom:\s*auto;[^}]*transform:\s*translateX\(-50%\);[^}]*display:\s*flex;[^}]*align-items:\s*center;[^}]*width:\s*max-content;[^}]*max-width:\s*none;[^}]*gap:\s*2px;[^}]*padding:\s*4px;[^}]*border:\s*1px\s+solid\s+var\(--pet-context-menu-border\);[^}]*border-radius:\s*12px;[^}]*background:\s*[\s\S]*var\(--pet-context-menu-fill\);[^}]*box-shadow:\s*var\(--pet-context-menu-shadow\);[^}]*backdrop-filter:\s*blur\(16px\)\s+saturate\(135%\);/);
-    expect(styles).not.toMatch(/\.pet-resize-actions\s*{[^}]*var\(--pet-visual-bottom-ratio/);
-    expect(styles).toMatch(/\.pet-resize-action\s*{[^}]*min-height:\s*28px;[^}]*padding:\s*4px\s+9px;[^}]*border-radius:\s*8px;[^}]*color:\s*var\(--pet-context-menu-text\);[^}]*font-size:\s*13px;[^}]*font-weight:\s*500;[^}]*line-height:\s*1\.2;[^}]*letter-spacing:\s*0;[^}]*white-space:\s*nowrap;/);
+    expect(styles).toMatch(/\.pet-resize-overlay\[data-visual-geometry-pending="true"\]\s+\.pet-visual-frame,\s*\.pet-resize-overlay\[data-visual-geometry-pending="true"\]\s+\.pet-resize-actions\s*{[^}]*opacity:\s*0;[^}]*pointer-events:\s*none;/);
+    expect(styles).toMatch(/\.pet-resize-actions\s*{[^}]*left:\s*calc\(\(var\(--pet-visual-left-px,\s*calc\(var\(--pet-subject-frame-width,\s*var\(--pet-stage-width\)\)\s*\*\s*var\(--pet-visual-left-ratio,[^)]+\)\)\)\s*\+\s*var\(--pet-visual-right-px,\s*calc\(var\(--pet-subject-frame-width,\s*var\(--pet-stage-width\)\)\s*\*\s*var\(--pet-visual-right-ratio,[^)]+\)\)\)\)\s*\/\s*2\);[^}]*top:\s*calc\(var\(--pet-visual-bottom-px,\s*calc\(var\(--pet-subject-frame-height,\s*var\(--pet-stage-height\)\)\s*\*\s*var\(--pet-visual-bottom-ratio,[^)]+\)\)\)\s*\+\s*var\(--pet-resize-frame-padding\)\s*\+\s*18px\);[^}]*bottom:\s*auto;[^}]*transform:\s*translateX\(-50%\);[^}]*display:\s*flex;[^}]*align-items:\s*center;[^}]*width:\s*max-content;[^}]*max-width:\s*none;[^}]*gap:\s*2px;[^}]*padding:\s*4px;[^}]*border:\s*1px\s+solid\s+var\(--pet-context-menu-border\);[^}]*border-radius:\s*12px;[^}]*background:\s*[\s\S]*var\(--pet-context-menu-fill\);[^}]*box-shadow:\s*var\(--pet-context-menu-shadow\);[^}]*backdrop-filter:\s*blur\(16px\)\s+saturate\(135%\);/);
+  expect(styles).toMatch(/\.pet-resize-action\s*{[^}]*min-height:\s*28px;[^}]*padding:\s*4px\s+9px;[^}]*border-radius:\s*8px;[^}]*color:\s*var\(--pet-context-menu-text\);[^}]*font-size:\s*13px;[^}]*font-weight:\s*500;[^}]*line-height:\s*1\.2;[^}]*letter-spacing:\s*0;[^}]*white-space:\s*nowrap;/);
     expect(styles).toMatch(/\.pet-resize-action:hover\s*{[^}]*background:\s*var\(--pet-context-menu-hover-fill\);[^}]*color:\s*var\(--pet-context-menu-text\);[^}]*border-color:\s*transparent;/);
     expect(styles).toMatch(/\.pet-resize-action:focus-visible\s*{[^}]*background:\s*rgba\(15,\s*23,\s*42,\s*0\.08\);[^}]*border-color:\s*var\(--pet-context-menu-border-strong\);[^}]*box-shadow:\s*0\s+0\s+0\s+1px\s+rgba\(15,\s*23,\s*42,\s*0\.12\);/);
     expect(styles).toMatch(/\.pet-resize-scale-label\s*{[^}]*position:\s*static;[^}]*min-height:\s*28px;[^}]*transform:\s*none;[^}]*gap:\s*8px;[^}]*padding:\s*4px\s+6px\s+4px\s+9px;[^}]*border:\s*0;[^}]*background:\s*transparent;[^}]*color:\s*var\(--pet-context-menu-text\);[^}]*font-size:\s*13px;[^}]*font-weight:\s*500;[^}]*line-height:\s*1\.2;[^}]*letter-spacing:\s*0;[^}]*pointer-events:\s*none;/);
@@ -54,10 +54,10 @@ describe('styles', () => {
     expect(styles).toMatch(/\.pet-resize-handle\[data-resize-corner="bottom-right"\]\s*{[^}]*right:\s*-7px;[^}]*bottom:\s*-7px;[^}]*cursor:\s*nwse-resize;/);
   });
 
-  it('expands the visual frame outward so it stays centered on the subject frame', () => {
-    expect(styles).toMatch(/\.pet-visual-frame\s*{[^}]*position:\s*absolute;[^}]*inset:\s*0;[^}]*border-radius:\s*20px;/);
+  it('expands the visual frame outward so it stays centered on the rendered image bounds', () => {
+    expect(styles).toMatch(/--pet-resize-frame-padding:\s*10px;/);
+    expect(styles).toMatch(/\.pet-visual-frame\s*{[^}]*position:\s*absolute;[^}]*left:\s*calc\(var\(--pet-visual-left-px,\s*calc\(var\(--pet-subject-frame-width,\s*var\(--pet-stage-width\)\)\s*\*\s*var\(--pet-visual-left-ratio,[^)]+\)\)\)\s*-\s*var\(--pet-resize-frame-padding\)\);[^}]*top:\s*calc\(var\(--pet-visual-top-px,\s*calc\(var\(--pet-subject-frame-height,\s*var\(--pet-stage-height\)\)\s*\*\s*var\(--pet-visual-top-ratio,[^)]+\)\)\)\s*-\s*var\(--pet-resize-frame-padding\)\);[^}]*right:\s*calc\(\(var\(--pet-subject-frame-width,\s*var\(--pet-stage-width\)\)\s*-\s*var\(--pet-visual-right-px,\s*calc\(var\(--pet-subject-frame-width,\s*var\(--pet-stage-width\)\)\s*\*\s*var\(--pet-visual-right-ratio,[^)]+\)\)\)\)\s*-\s*var\(--pet-resize-frame-padding\)\);[^}]*bottom:\s*calc\(\(var\(--pet-subject-frame-height,\s*var\(--pet-stage-height\)\)\s*-\s*var\(--pet-visual-bottom-px,\s*calc\(var\(--pet-subject-frame-height,\s*var\(--pet-stage-height\)\)\s*\*\s*var\(--pet-visual-bottom-ratio,[^)]+\)\)\)\)\s*-\s*var\(--pet-resize-frame-padding\)\);[^}]*border-radius:\s*20px;/);
     expect(styles).toMatch(/\.pet-visual-frame\s*{[^}]*box-shadow:\s*[^;]*inset\s+0\s+0\s+0\s+1\.5px\s+rgba\(104,\s*81,\s*61,\s*0\.34\),\s*0\s+0\s+0\s+1px\s+rgba\(255,\s*255,\s*255,\s*0\.58\),\s*0\s+12px\s+28px\s+rgba\(38,\s*37,\s*30,\s*0\.05\);/);
-    expect(styles).not.toMatch(/\.pet-visual-frame\s*{[^}]*var\(--pet-visual-left-ratio/);
   });
 
   it('keeps the resize action bar at a fixed content width without wrapping labels', () => {
@@ -66,17 +66,44 @@ describe('styles', () => {
     expect(styles).toMatch(/\.pet-resize-scale-label\s*{[\s\S]*white-space:\s*nowrap;/);
   });
 
-  it('styles the separate console window with a split layout and asset cards', () => {
-    expect(styles).toMatch(/\.pet-console-shell\s*{[\s\S]*display:\s*grid;[\s\S]*grid-template-columns:\s*280px\s+minmax\(0,\s*1fr\);/);
-    expect(styles).toMatch(/\.pet-console-slider-grid\s*{[\s\S]*grid-template-columns:\s*repeat\(2,\s*minmax\(0,\s*1fr\)\);/);
-    expect(styles).toMatch(/\.pet-console-asset-grid\s*{[\s\S]*grid-template-columns:\s*repeat\(2,\s*minmax\(0,\s*1fr\)\);/);
-    expect(styles).toMatch(/\.pet-console-button--primary\s*{[\s\S]*position:\s*relative;[\s\S]*overflow:\s*hidden;/);
+  it('styles the console as a warm Cursor-inspired split workspace with a fixed left rail', () => {
+    expect(styles).toMatch(/--pet-console-bg:\s*#f2f1ed;/);
+    expect(styles).toMatch(/--pet-console-sidebar-bg:\s*#ebeae5;/);
+    expect(styles).toMatch(/--pet-console-surface:\s*#e6e5e0;/);
+    expect(styles).toMatch(/--pet-console-surface-strong:\s*#e1e0db;/);
+    expect(styles).toMatch(/--pet-console-surface-soft:\s*#f7f7f4;/);
+    expect(styles).toMatch(/--pet-console-border:\s*(?:oklab\(0\.263084\s+-0\.00230259\s+0\.0124794\s*\/\s*0\.1\)|rgba\(38,\s*37,\s*30,\s*0\.1\));/);
+    expect(styles).toMatch(/--pet-console-border-strong:\s*rgba\(38,\s*37,\s*30,\s*0\.2\);/);
+    expect(styles).toMatch(/--pet-console-text:\s*#26251e;/);
+    expect(styles).toMatch(/--pet-console-muted:\s*rgba\(38,\s*37,\s*30,\s*0\.55\);/);
+    expect(styles).toMatch(/--pet-console-subtle:\s*rgba\(38,\s*37,\s*30,\s*0\.6\);/);
+    expect(styles).toMatch(/--pet-console-accent:\s*#f54e00;/);
+    expect(styles).toMatch(/--pet-console-hover:\s*#cf2d56;/);
+    expect(styles).toMatch(/\.pet-console-shell\s*{[\s\S]*display:\s*grid;/);
+    expect(styles).toMatch(/\.pet-console-shell\s*{[\s\S]*grid-template-columns:\s*248px\s+minmax\(0,\s*1fr\);/);
+    expect(styles).toMatch(/\.pet-console-shell\s*{[\s\S]*height:\s*100%;/);
+    expect(styles).toMatch(/\.pet-console-shell\s*{[\s\S]*overflow:\s*hidden;/);
+    expect(styles).toMatch(/\.pet-console-shell\s*{[\s\S]*background:\s*var\(--pet-console-bg\);/);
+    expect(styles).toMatch(/\.pet-console-sidebar\s*{[\s\S]*position:\s*sticky;[\s\S]*top:\s*0;[\s\S]*height:\s*100%;[\s\S]*border-right:\s*1px\s+solid\s+var\(--pet-console-border\);[\s\S]*overflow:\s*auto;/);
+    expect(styles).toMatch(/\.pet-console-main\s*{[\s\S]*min-height:\s*0;[\s\S]*overflow:\s*auto;/);
+    expect(styles).toMatch(/\.pet-console-sidebar__title\s*{[\s\S]*font-size:\s*30px;[\s\S]*line-height:\s*1\.1;[\s\S]*letter-spacing:\s*-0\.03em;[\s\S]*font-weight:\s*500;/);
+    expect(styles).toMatch(/\.pet-console-panel\s+h2\s*{[\s\S]*font-size:\s*34px;[\s\S]*line-height:\s*1\.12;[\s\S]*letter-spacing:\s*-0\.04em;[\s\S]*font-weight:\s*500;/);
   });
 
-  it('keeps the console content scrollable inside the fixed window shell', () => {
-    expect(styles).toMatch(/\.pet-console-shell\s*{[\s\S]*height:\s*100%;[\s\S]*overflow:\s*hidden;/);
-    expect(styles).toMatch(/\.pet-console-sidebar\s*{[\s\S]*overflow:\s*auto;/);
-    expect(styles).toMatch(/\.pet-console-main\s*{[\s\S]*min-height:\s*0;[\s\S]*overflow:\s*auto;/);
+  it('defines warm pills, cards, and restrained overview entry treatments for the console home', () => {
+    expect(styles).toMatch(/\.pet-console-nav\s*{[\s\S]*display:\s*flex;[\s\S]*flex-direction:\s*column;[\s\S]*gap:\s*6px;/);
+    expect(styles).toMatch(/\.pet-console-nav__action\s*{[\s\S]*display:\s*flex;[\s\S]*align-items:\s*center;[\s\S]*justify-content:\s*space-between;[\s\S]*min-height:\s*40px;[\s\S]*padding:\s*10px\s+12px;[\s\S]*border:\s*1px\s+solid\s+transparent;[\s\S]*border-radius:\s*9999px;[\s\S]*background:\s*transparent;[\s\S]*color:\s*var\(--pet-console-muted\);/);
+    expect(styles).toMatch(/\.pet-console-nav__action\s+small\s*{[\s\S]*font-size:\s*11px;[\s\S]*font-weight:\s*500;[\s\S]*letter-spacing:\s*0\.12em;[\s\S]*text-transform:\s*uppercase;/);
+    expect(styles).toMatch(/\.pet-console-nav__action:hover,[\s\S]*\.pet-console-nav__action:focus-visible\s*{[\s\S]*color:\s*var\(--pet-console-hover\);[\s\S]*border-color:\s*var\(--pet-console-border\);[\s\S]*background:\s*var\(--pet-console-surface\);/);
+    expect(styles).toMatch(/\.pet-console-nav__action\[aria-current="page"\]\s*{[\s\S]*background:\s*var\(--pet-console-surface-strong\);[\s\S]*border-color:\s*var\(--pet-console-border\);[\s\S]*color:\s*var\(--pet-console-text\);/);
+    expect(styles).toMatch(/\.pet-console-overview-grid\s*{[\s\S]*display:\s*grid;[\s\S]*grid-template-columns:\s*repeat\(3,\s*minmax\(0,\s*1fr\)\);/);
+    expect(styles).toMatch(/\.pet-console-overview-card\s*{[\s\S]*display:\s*flex;[\s\S]*flex-direction:\s*column;[\s\S]*justify-content:\s*space-between;[\s\S]*min-height:\s*180px;[\s\S]*border:\s*1px\s+solid\s+var\(--pet-console-border\);[\s\S]*border-radius:\s*8px;[\s\S]*background:\s*var\(--pet-console-surface\);[\s\S]*color:\s*var\(--pet-console-text\);/);
+    expect(styles).toMatch(/\.pet-console-overview-card:hover,[\s\S]*\.pet-console-overview-card:focus-visible\s*{[\s\S]*border-color:\s*var\(--pet-console-border-strong\);[\s\S]*box-shadow:\s*var\(--pet-console-shadow\);/);
+    expect(styles).toMatch(/\.pet-console-overview-card__copy\s+h3\s*{[\s\S]*font-size:\s*22px;[\s\S]*line-height:\s*1\.2;[\s\S]*letter-spacing:\s*-0\.02em;[\s\S]*font-weight:\s*500;/);
+    expect(styles).toMatch(/\.pet-console-button\s*{[\s\S]*min-height:\s*42px;[\s\S]*border-radius:\s*8px;[\s\S]*font-size:\s*14px;[\s\S]*font-weight:\s*500;/);
+    expect(styles).toMatch(/\.pet-console-button:hover\s*{[\s\S]*color:\s*var\(--pet-console-hover\);[\s\S]*border-color:\s*var\(--pet-console-border\);/);
+    expect(styles).toMatch(/\.pet-console-button--primary\s*{[\s\S]*position:\s*relative;[\s\S]*overflow:\s*hidden;[\s\S]*background:\s*var\(--pet-console-surface-strong\);[\s\S]*border-color:\s*var\(--pet-console-border\);/);
+    expect(styles).toMatch(/\.pet-console-button--ghost\s*{[\s\S]*padding:\s*0\s+16px;[\s\S]*color:\s*var\(--pet-console-muted\);[\s\S]*background:\s*var\(--pet-console-bg\);[\s\S]*border-color:\s*var\(--pet-console-border\);/);
   });
 
   it('uses a dedicated flip layer with transient card classes instead of mode-tied rotation', () => {
