@@ -3,8 +3,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createDefaultPetAppearanceConfig } from './pet-appearance';
 import { mountPetConsoleApp } from './pet-console-app';
-import { DEFAULT_PET_REST_CONFIG, } from './pet-runtime-contract';
 import { loadPetPreferences, savePetPreferences } from './pet-preferences';
+import { DEFAULT_PET_REST_CONFIG } from './pet-runtime-contract';
 
 function createStorageStub(): Storage {
   const map = new Map<string, string>();
@@ -46,7 +46,7 @@ describe('pet-console-app', () => {
     vi.unstubAllGlobals();
   });
 
-  it('renders the console with persisted metrics and previews', () => {
+  it('defaults to the overview dashboard with exactly three navigation sections', () => {
     const root = document.createElement('div');
     const storage = createStorageStub();
 
@@ -67,20 +67,48 @@ describe('pet-console-app', () => {
       storage,
     });
 
-    expect(root.textContent).toContain('Control Console');
-    expect(root.querySelector('[data-console-metric="scale"]')?.textContent).toBe('1.50x');
-    expect(root.querySelector('[data-console-metric="idle-rest-delay"]')?.textContent).toBe('12s');
-    expect(root.querySelector<HTMLImageElement>('[data-settings-preview="idle"]')?.getAttribute('src')).toBe('data:image/png;base64,idle');
+    const navItems = Array.from(root.querySelectorAll<HTMLElement>('[data-console-nav]'));
+
+    expect(navItems).toHaveLength(3);
+    expect(
+      navItems.map((item) => item.querySelector('[data-console-nav-label]')?.textContent?.trim()),
+    ).toEqual(['概览', '图片管理', '参数管理']);
+    expect(root.querySelector('[data-console-nav="overview"]')?.getAttribute('aria-current')).toBe('page');
+    expect(root.querySelector('[data-console-panel="overview"]')).not.toBeNull();
+    expect(root.querySelector('[data-console-panel="assets"]')).toBeNull();
+    expect(root.querySelector('[data-console-panel="parameters"]')).toBeNull();
+    expect(root.textContent).toContain('欢迎使用控制台');
+    expect(root.querySelectorAll('[data-console-entry]').length).toBe(3);
   });
 
-  it('persists runtime timing changes through the console sliders', () => {
+  it('switches to parameter management and renders the persisted runtime metrics and sliders', () => {
     const root = document.createElement('div');
     const storage = createStorageStub();
+
+    savePetPreferences(storage, {
+      petScale: 1.5,
+      restConfig: {
+        ...DEFAULT_PET_REST_CONFIG,
+        idleRestDelayMs: 12_000,
+        restDurationMs: 4_500,
+      },
+      appearanceSources: {
+        idle: 'data:image/png;base64,idle',
+      },
+    });
 
     mountPetConsoleApp(root, {
       appearance: createTestAppearance(),
       storage,
     });
+
+    root.querySelector<HTMLElement>('[data-console-nav="parameters"]')?.click();
+
+    expect(root.querySelector('[data-console-nav="parameters"]')?.getAttribute('aria-current')).toBe('page');
+    expect(root.querySelector('[data-console-panel="parameters"]')).not.toBeNull();
+    expect(root.querySelector('[data-console-panel="overview"]')).toBeNull();
+    expect(root.querySelector('[data-console-metric="scale"]')?.textContent).toBe('1.50x');
+    expect(root.querySelector('[data-console-metric="idle-rest-delay"]')?.textContent).toBe('12s');
 
     const idleRestDelayInput = root.querySelector<HTMLInputElement>('[data-setting="idle-rest-delay"]');
     const restDurationInput = root.querySelector<HTMLInputElement>('[data-setting="rest-duration"]');
@@ -98,6 +126,32 @@ describe('pet-console-app', () => {
       idleRestDelayMs: 5000,
       restDurationMs: 2500,
     });
+  });
+
+  it('keeps the active parameter section after a slider-driven rerender', () => {
+    const root = document.createElement('div');
+    const storage = createStorageStub();
+
+    mountPetConsoleApp(root, {
+      appearance: createTestAppearance(),
+      storage,
+    });
+
+    root.querySelector<HTMLElement>('[data-console-nav="parameters"]')?.click();
+
+    const idleRestDelayInput = root.querySelector<HTMLInputElement>('[data-setting="idle-rest-delay"]');
+
+    if (!idleRestDelayInput) {
+      throw new Error('Expected idle rest delay slider to mount');
+    }
+
+    idleRestDelayInput.value = '5000';
+    idleRestDelayInput.dispatchEvent(new Event('input', { bubbles: true }));
+
+    expect(root.querySelector('[data-console-nav="parameters"]')?.getAttribute('aria-current')).toBe('page');
+    expect(root.querySelector('[data-console-panel="parameters"]')).not.toBeNull();
+    expect(root.querySelector('[data-console-panel="overview"]')).toBeNull();
+    expect(root.querySelector('[data-setting="idle-rest-delay"]')).not.toBeNull();
   });
 
   it('imports a custom asset and updates the preview', async () => {
@@ -129,6 +183,8 @@ describe('pet-console-app', () => {
       storage,
     });
 
+    root.querySelector<HTMLElement>('[data-console-nav="assets"]')?.click();
+
     const input = root.querySelector<HTMLInputElement>('[data-settings-input="idle"]');
 
     if (!input) {
@@ -147,5 +203,8 @@ describe('pet-console-app', () => {
     expect(loadPetPreferences(storage).appearanceSources.idle).toBe('data:image/png;base64,console-idle');
     expect(root.querySelector<HTMLImageElement>('[data-settings-preview="idle"]')?.getAttribute('src')).toBe('data:image/png;base64,console-idle');
     expect(root.querySelector('[data-console-metric="override-count"]')?.textContent).toBe('1');
+    expect(root.querySelector('[data-console-nav="assets"]')?.getAttribute('aria-current')).toBe('page');
+    expect(root.querySelector('[data-console-panel="assets"]')).not.toBeNull();
+    expect(root.querySelector('[data-console-panel="overview"]')).toBeNull();
   });
 });
