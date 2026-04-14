@@ -70,8 +70,8 @@ body {
 }
 
 .pet-stage {
-  width: var(--pet-stage-width);
-  height: var(--pet-stage-height);
+  width: var(--pet-subject-frame-width, var(--pet-stage-width));
+  height: var(--pet-subject-frame-height, var(--pet-stage-height));
   position: relative;
   display: grid;
   place-items: center;
@@ -89,8 +89,8 @@ body {
 
 .pet-subject-frame {
   position: relative;
-  width: calc(var(--pet-subject-base-width) * var(--pet-scale));
-  height: calc(var(--pet-subject-base-height) * var(--pet-scale));
+  width: var(--pet-subject-frame-width, var(--pet-stage-width));
+  height: var(--pet-subject-frame-height, var(--pet-stage-height));
 }
 
 .pet-settings-panel {
@@ -473,6 +473,12 @@ body {
 
 .pet-resize-overlay[data-visual-geometry-pending="true"] .pet-visual-frame,
 .pet-resize-overlay[data-visual-geometry-pending="true"] .pet-resize-actions {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.pet-resize-overlay[data-visual-geometry-unavailable="true"] .pet-visual-frame,
+.pet-resize-overlay[data-visual-geometry-unavailable="true"] .pet-resize-actions {
   opacity: 0;
   pointer-events: none;
 }

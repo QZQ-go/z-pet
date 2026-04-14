@@ -27,6 +27,8 @@ const petVisualSlots: Array<{ slot: PetVisualSlot; label: string }> = [
   { slot: 'rest-phone', label: '摸鱼玩手机' },
   { slot: 'rest-tiptoe', label: '摸鱼踮脚' },
 ];
+const PET_STAGE_BASE_WIDTH_PX = 320;
+const PET_STAGE_BASE_HEIGHT_PX = 440;
 
 function getPetCardClass(mode: PetMode): string {
   return mode === 'working'
@@ -52,6 +54,9 @@ export function renderPetStage({
   const scaleLabel = resizeUi?.scaleLabel ?? '';
   const isSettingsOpen = settingsUi?.isOpen ?? false;
   const petCardClass = getPetCardClass(visualSnapshot.mode);
+  const subjectFrameWidth = Math.round(PET_STAGE_BASE_WIDTH_PX * petScale);
+  const subjectFrameHeight = Math.round(PET_STAGE_BASE_HEIGHT_PX * petScale);
+  const stageStyle = `--pet-scale: ${petScale}; --pet-subject-frame-width: ${subjectFrameWidth}px; --pet-subject-frame-height: ${subjectFrameHeight}px;`;
 
   return `
     <div class="pet-shell">
@@ -65,7 +70,7 @@ export function renderPetStage({
           <button class="pet-context-menu__action" role="menuitem" type="button" data-action="close-window" data-destructive="true">关闭桌宠</button>
         </div>
       </div>
-      <div class="pet-stage ${getPetModeClass(visualSnapshot)}" data-tauri-drag-region style="--pet-scale: ${petScale}">
+      <div class="pet-stage ${getPetModeClass(visualSnapshot)}" data-tauri-drag-region style="${stageStyle}">
         <section class="pet-settings-panel"${isSettingsOpen ? '' : ' hidden'}>
           <div class="pet-settings-panel__header">
             <div>
