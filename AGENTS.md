@@ -1,0 +1,31 @@
+# 仓库指南
+
+## 常用命令
+- 安装依赖：`npm install`
+- 仅在浏览器中启动前端开发：`npm run dev`
+- 启动完整桌面应用开发环境：`npm run tauri dev`
+- 运行完整测试：`npm test`
+- 运行单个测试文件：`npx vitest run src/tauri-config.test.ts`
+- 生产构建前端：`npm run build`
+
+## 仓库结构
+- 这是一个单包仓库，根目录只有一个 `package.json`，没有 workspace 或 monorepo 配置。
+- 运行时代码分为两部分：`src/` 是基于 Vite 的原生 TypeScript 前端，`src-tauri/` 是 Rust/Tauri 壳层。
+- 前端入口链路是 `index.html` -> `src/main.ts`。
+- 其他代码结构请按需查阅 docs/architecture
+
+## 测试与验证
+- 测试文件与源码共置，位于 `src/*.test.ts`；依赖 DOM 的测试通过文件内的 `// @vitest-environment jsdom` pragma 指定环境，而不是单独维护 Vitest 配置。
+- `npm run build` 实际执行的是 `tsc && vite build`，应视为必须通过的类型检查与构建验证步骤。
+
+## Tauri 与配置注意事项
+- `src-tauri/tauri.conf.json` 是 shell 行为的最终事实来源。当前它会从 `../dist` 读取前端构建产物，在 Tauri 钩子中运行 `npm run dev` / `npm run build`，并把开发地址指向 `http://localhost:1420`。
+- `vite.config.ts` 将开发服务器固定在 `1420` 端口，启用了严格端口模式，并忽略 `src-tauri/**` 的文件监听。
+- `README.md` 中关于“使用可见调试窗口”的说明已经过时；当前提交中的 Tauri 配置以及 `src/tauri-config.test.ts` 实际要求的是无边框、透明、置顶窗口。
+
+## 生成与输出目录
+- `dist/` 是前端构建产物目录。
+- `src-tauri/target` 和 `src-tauri/gen/schemas` 是 Rust/Tauri 生成的产物，不应手动修改。
+
+## 工作流规范
+- 在写代码前都需要阅读 docs/README.md 文件，然后根据指示或者需要先阅读需要的材料再进行实际代码工作

@@ -44,7 +44,3 @@ npm run tauri dev
 npm test
 npm run build
 ```
-
-## 推荐 IDE 配置
-
-- [VS Code](https://code.visualstudio.com/) + [Tauri](https://marketplace.visualstudio.com/items?itemName=tauri-apps.tauri-vscode) + [rust-analyzer](https://marketplace.visualstudio.com/items?itemName=rust-lang.rust-analyzer)
