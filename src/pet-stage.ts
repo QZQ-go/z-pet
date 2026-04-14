@@ -126,16 +126,20 @@ export function renderPetStage({
             <button class="pet-settings-panel__ghost" type="button" data-action="reset-settings">恢复全部默认</button>
           </div>
         </section>
-        <button class="${petCardClass}" type="button" aria-label="Toggle pet mode" data-tauri-drag-region="false">
-          <div class="pet-card__flip-layer">
-            <div class="pet-card__face pet-card__face--front pet-card__face--idle">
-              <img class="pet-image pet-card__image pet-card__image--front" src="${visualSnapshot.frontAssetSrc}" alt="Desktop pet" draggable="false" />
-            </div>
-            <div class="pet-card__face pet-card__face--back pet-card__face--working">
-              <img class="pet-image pet-card__image pet-card__image--back" src="${visualSnapshot.backAssetSrc}" alt="Desktop pet" draggable="false" />
-            </div>
+        <div class="pet-central-stage">
+          <div class="pet-subject-frame" data-pet-subject-frame>
+            <button class="${petCardClass}" type="button" aria-label="Toggle pet mode" data-tauri-drag-region="false">
+              <div class="pet-card__flip-layer">
+                <div class="pet-card__face pet-card__face--front pet-card__face--idle">
+                  <img class="pet-image pet-card__image pet-card__image--front" src="${visualSnapshot.frontAssetSrc}" alt="Desktop pet" draggable="false" />
+                </div>
+                <div class="pet-card__face pet-card__face--back pet-card__face--working">
+                  <img class="pet-image pet-card__image pet-card__image--back" src="${visualSnapshot.backAssetSrc}" alt="Desktop pet" draggable="false" />
+                </div>
+              </div>
+            </button>
           </div>
-        </button>
+        </div>
         <div class="pet-resize-overlay"${isEditing ? '' : ' hidden'}>
           <div class="pet-visual-frame">
             ${resizeCorners.map((corner) => `<button class="pet-resize-handle" type="button" aria-label="调整桌宠大小" data-resize-corner="${corner}"${isEditing ? '' : ' hidden'}></button>`).join('')}
