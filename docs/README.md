@@ -26,7 +26,9 @@
 当前示例：
 
 - `desktop-pet-ui-design.md`：桌宠 UI 设计
-- `pet-appearance-design.md`：桌宠外观设计
+- `pet-scheduler-design.md`：桌宠调度器设计
+- `pet-orchestrator-design.md`：桌宠编排器设计
+- `pet-image-manager-design.md`：桌宠图片管理器设计
 
 ### `superpowers/`
 
