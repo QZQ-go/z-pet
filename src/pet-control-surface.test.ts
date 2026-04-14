@@ -18,20 +18,29 @@ function createStorageStub(): Pick<Storage, 'getItem' | 'setItem'> {
   };
 }
 
-function createWindowControllerSpy(): Pick<PetWindowController, 'focusWindow' | 'startDragging' | 'closeWindow'> & {
+function createWindowControllerSpy(nativeResizeResult = true): Pick<PetWindowController, 'focusWindow' | 'startDragging' | 'startResizing' | 'getWindowOuterSize' | 'closeWindow'> & {
   focusWindowCalls: number;
   startDraggingCalls: number;
+  startResizingCalls: string[];
   closeWindowCalls: number;
 } {
   return {
     focusWindowCalls: 0,
     startDraggingCalls: 0,
+    startResizingCalls: [],
     closeWindowCalls: 0,
     async focusWindow(): Promise<void> {
       this.focusWindowCalls += 1;
     },
     async startDragging(): Promise<void> {
       this.startDraggingCalls += 1;
+    },
+    async startResizing(corner): Promise<boolean> {
+      this.startResizingCalls.push(corner);
+      return nativeResizeResult;
+    },
+    async getWindowOuterSize(): Promise<{ width: number; height: number }> {
+      return { width: 360, height: 556 };
     },
     async closeWindow(): Promise<void> {
       this.closeWindowCalls += 1;
@@ -152,11 +161,11 @@ describe('pet-control-surface', () => {
 
     const resizeHandle = getResizeHandle(elements);
     resizeHandle.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0, clientX: 100, clientY: 100 }));
-    window.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: 160, clientY: 160 }));
-    window.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, clientX: 160, clientY: 160 }));
+    controlSurface.syncResizePreviewScale(1.5);
     elements.saveResizeAction.dispatchEvent(new MouseEvent('click', { bubbles: true }));
 
     expect(windowController.focusWindowCalls).toBe(1);
+    expect(windowController.startResizingCalls).toEqual(['bottom-right']);
     expect(elements.contextMenu.hidden).toBe(true);
     expect(elements.resizeOverlay.hidden).toBe(true);
     expect(Number(elements.root.style.getPropertyValue('--pet-scale'))).toBeGreaterThan(1);
@@ -186,6 +195,101 @@ describe('pet-control-surface', () => {
     expect(windowController.startDraggingCalls).toBe(1);
     expect(controlSurface.consumeSuppressedClick()).toBe(true);
     expect(controlSurface.consumeSuppressedClick()).toBe(false);
+  });
+
+  it('falls back to manual screen-space resize when native resize is unavailable', async () => {
+    const elements = createElements();
+    const windowController = createWindowControllerSpy(false);
+
+    const controlSurface = createPetControlSurface({
+      ...elements,
+      initialPetScale: 1,
+      preferencesStorage: createStorageStub(),
+      windowController,
+      applyPetScale(scale) {
+        elements.root.style.setProperty('--pet-scale', String(scale));
+      },
+      openSettingsWindow() {},
+      dispatchRuntimeCommand() {},
+    });
+
+    controlSurface.attach();
+    elements.resizeAction.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+
+    const resizeHandle = getResizeHandle(elements, 'bottom-right');
+    resizeHandle.dispatchEvent(new MouseEvent('mousedown', {
+      bubbles: true,
+      button: 0,
+      screenX: 600,
+      screenY: 500,
+    }));
+    await Promise.resolve();
+
+    window.dispatchEvent(new MouseEvent('mousemove', {
+      bubbles: true,
+      screenX: 720,
+      screenY: 620,
+    }));
+
+    expect(windowController.startResizingCalls).toEqual(['bottom-right']);
+    expect(Number(elements.root.style.getPropertyValue('--pet-scale'))).toBeGreaterThan(1);
+  });
+
+  it('uses manual screen-space resize immediately on macOS without invoking native resize', () => {
+    const elements = createElements();
+    const windowController = createWindowControllerSpy(true);
+    const originalUserAgent = navigator.userAgent;
+    const tauriInternalsDescriptor = Object.getOwnPropertyDescriptor(window, '__TAURI_INTERNALS__');
+
+    Object.defineProperty(window.navigator, 'userAgent', {
+      configurable: true,
+      value: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0) AppleWebKit/537.36',
+    });
+    Object.defineProperty(window, '__TAURI_INTERNALS__', {
+      configurable: true,
+      value: {},
+    });
+
+    const controlSurface = createPetControlSurface({
+      ...elements,
+      initialPetScale: 1,
+      preferencesStorage: createStorageStub(),
+      windowController,
+      applyPetScale(scale) {
+        elements.root.style.setProperty('--pet-scale', String(scale));
+      },
+      openSettingsWindow() {},
+      dispatchRuntimeCommand() {},
+    });
+
+    controlSurface.attach();
+    elements.resizeAction.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+
+    const resizeHandle = getResizeHandle(elements, 'bottom-right');
+    resizeHandle.dispatchEvent(new MouseEvent('mousedown', {
+      bubbles: true,
+      button: 0,
+      screenX: 600,
+      screenY: 500,
+    }));
+    window.dispatchEvent(new MouseEvent('mousemove', {
+      bubbles: true,
+      screenX: 720,
+      screenY: 620,
+    }));
+
+    expect(windowController.startResizingCalls).toEqual([]);
+    expect(Number(elements.root.style.getPropertyValue('--pet-scale'))).toBeGreaterThan(1);
+
+    Object.defineProperty(window.navigator, 'userAgent', {
+      configurable: true,
+      value: originalUserAgent,
+    });
+    if (tauriInternalsDescriptor) {
+      Object.defineProperty(window, '__TAURI_INTERNALS__', tauriInternalsDescriptor);
+    } else {
+      delete (window as Window & { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__;
+    }
   });
 
   it('opens the management console from the context menu', () => {
