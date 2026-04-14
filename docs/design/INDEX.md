@@ -40,9 +40,33 @@
 - 约束渲染与交互如何共享同一份外观事实来源
 - 说明外观配置应如何保持可替换、可扩展
 
+### [control-console-ui-design.md](/Users/qzq/Project/z-pet/docs/design/control-console-ui-design.md)
+
+独立控制面板窗口的 UI 参考说明。
+
+主要内容：
+
+- 说明控制面板当前直接引用 `docs/design/cursor/` 作为视觉参考来源
+- 约束控制面板应保持简约、明亮、柔和的整体方向
+- 说明这份参考目前只适用于菜单中 Settings 打开的独立控制面板
+
+### [cursor/](/Users/qzq/Project/z-pet/docs/design/cursor)
+
+控制面板 UI 当前直接引用的原始设计参考目录。
+
+主要内容：
+
+- 保存原始参考资料，作为控制面板视觉语言的事实来源
+- 用于回查配色、氛围、层级和组件气质
+
 ## 建议阅读顺序
 
-如果你同时涉及视觉表现和素材结构，建议先读：
+如果你涉及控制面板 UI，建议先读：
+
+1. `control-console-ui-design.md`：先确认当前控制面板采用哪一份参考，以及适用范围
+2. `cursor/`：再回看原始设计资料本身
+
+如果你同时涉及桌宠视觉表现和素材结构，建议再读：
 
 1. `desktop-pet-ui-design.md`：先确认桌宠卡片本身应该如何呈现
 2. `pet-appearance-design.md`：再确认卡片所消费的外观数据应该如何组织
