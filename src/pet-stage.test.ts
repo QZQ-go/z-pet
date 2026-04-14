@@ -3,6 +3,32 @@ import { createPetStageVisualSnapshot } from './pet-appearance';
 import { renderPetStage } from './pet-stage';
 
 describe('pet-stage', () => {
+  it('renders the pet card inside a centered subject frame within the stage', () => {
+    const markup = renderPetStage({
+      visualSnapshot: createPetStageVisualSnapshot({
+        mode: 'idle',
+        frontAssetSrc: '/src/assets/pet-idle.webp',
+        backAssetSrc: '/src/assets/pet-working.webp',
+      }),
+    });
+
+    const settingsPanelIndex = markup.indexOf('class="pet-settings-panel" hidden');
+    const centralStageIndex = markup.indexOf('class="pet-central-stage"');
+    const subjectFrameIndex = markup.indexOf('class="pet-subject-frame" data-pet-subject-frame');
+    const petCardIndex = markup.indexOf('class="pet-card pet-card--idle pet-card--front-visible"');
+    const resizeOverlayIndex = markup.indexOf('class="pet-resize-overlay" hidden');
+
+    expect(markup).toContain('class="pet-shell"');
+    expect(markup).toContain('class="pet-stage pet--idle"');
+    expect(markup).toContain('class="pet-central-stage"');
+    expect(markup).toContain('class="pet-subject-frame" data-pet-subject-frame');
+    expect(settingsPanelIndex).toBeGreaterThan(-1);
+    expect(centralStageIndex).toBeGreaterThan(settingsPanelIndex);
+    expect(subjectFrameIndex).toBeGreaterThan(centralStageIndex);
+    expect(petCardIndex).toBeGreaterThan(subjectFrameIndex);
+    expect(resizeOverlayIndex).toBeGreaterThan(centralStageIndex);
+  });
+
   it('renders a draggable stage with the provided idle snapshot', () => {
     const markup = renderPetStage({
       visualSnapshot: createPetStageVisualSnapshot({

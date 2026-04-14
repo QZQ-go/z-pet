@@ -151,6 +151,14 @@ function readFileAsDataUrl(file: File): Promise<string> {
   });
 }
 
+function resolveDragOriginElement(card: HTMLElement): HTMLElement | null {
+  if (card.matches('.pet-card')) {
+    return card;
+  }
+
+  return card.querySelector<HTMLElement>('.pet-card');
+}
+
 export function createPetControlSurface({
   card,
   contextMenu,
@@ -267,6 +275,8 @@ export function createPetControlSurface({
   ): void {
     const nextScale = getActiveScale();
 
+    applyPetScale(nextScale);
+
     contextMenu.hidden = !isContextMenuOpen;
     contextMenu.style.left = `${contextMenuPosition.x}px`;
     contextMenu.style.top = `${contextMenuPosition.y}px`;
@@ -281,7 +291,6 @@ export function createPetControlSurface({
     saveResizeAction.hidden = !isResizeEditing;
     cancelResizeAction.hidden = !isResizeEditing;
     syncSettingsUi();
-    applyPetScale(nextScale);
 
     if (options.syncWindow !== false) {
       syncWindowLayout?.({
@@ -558,6 +567,13 @@ export function createPetControlSurface({
 
   function handleCardMouseDown(event: MouseEvent): void {
     if (event.button !== 0) {
+      return;
+    }
+
+    const dragOriginElement = resolveDragOriginElement(card);
+    const target = event.target;
+
+    if (!dragOriginElement || !(target instanceof Node) || !dragOriginElement.contains(target)) {
       return;
     }
 

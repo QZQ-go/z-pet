@@ -1,7 +1,10 @@
 :root {
   color-scheme: light;
-  --pet-stage-width: min(88vw, 320px);
-  --pet-stage-height: min(92vh, 440px);
+  --pet-safe-inset: 72px;
+  --pet-subject-base-width: min(calc(100vw - var(--pet-safe-inset) * 2), 320px);
+  --pet-subject-base-height: min(calc(100vh - var(--pet-safe-inset) * 2), 440px);
+  --pet-stage-width: calc(var(--pet-subject-base-width) * var(--pet-scale));
+  --pet-stage-height: calc(var(--pet-subject-base-height) * var(--pet-scale));
   --pet-scale: 1;
   --pet-breathe-duration: 4.8s;
   --pet-sway-duration: 5.6s;
@@ -54,26 +57,35 @@ body {
   position: relative;
   width: 100%;
   height: 100%;
-  display: flex;
-  align-items: flex-end;
-  justify-content: center;
-  background: transparent;
-}
-
-.pet-shell:has(.pet-resize-overlay:not([hidden])) {
+  display: grid;
+  place-items: center;
+  padding: var(--pet-safe-inset);
   box-sizing: border-box;
-  padding-bottom: 72px;
+  background: transparent;
 }
 
 .pet-stage {
-  width: calc(var(--pet-stage-width) * var(--pet-scale));
-  height: calc(var(--pet-stage-height) * var(--pet-scale));
+  width: var(--pet-stage-width);
+  height: var(--pet-stage-height);
   position: relative;
-  display: flex;
-  align-items: flex-end;
-  justify-content: center;
+  display: grid;
+  place-items: center;
   background: transparent;
   perspective: 1200px;
+}
+
+.pet-central-stage {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  display: grid;
+  place-items: center;
+}
+
+.pet-subject-frame {
+  position: relative;
+  width: calc(var(--pet-subject-base-width) * var(--pet-scale));
+  height: calc(var(--pet-subject-base-height) * var(--pet-scale));
 }
 
 .pet-settings-panel {
@@ -441,6 +453,11 @@ body {
 .pet-resize-overlay {
   position: absolute;
   inset: 0;
+  width: var(--pet-subject-frame-width, var(--pet-stage-width));
+  height: var(--pet-subject-frame-height, var(--pet-stage-height));
+  margin: auto;
+  display: grid;
+  place-items: center;
   overflow: visible;
   pointer-events: none;
 }
@@ -452,7 +469,7 @@ body {
 .pet-resize-actions {
   position: absolute;
   left: 50%;
-  top: calc(var(--pet-visual-bottom-ratio, 0.967) * 100% + 18px);
+  top: calc(100% + 18px);
   bottom: auto;
   transform: translateX(-50%);
   display: flex;
@@ -474,10 +491,7 @@ body {
 
 .pet-visual-frame {
   position: absolute;
-  left: calc(var(--pet-visual-left-ratio, 0.207) * 100% - 6px);
-  top: calc(var(--pet-visual-top-ratio, 0.062) * 100% - 6px);
-  right: calc((1 - var(--pet-visual-right-ratio, 0.787)) * 100% - 6px);
-  bottom: calc((1 - var(--pet-visual-bottom-ratio, 0.967)) * 100% - 6px);
+  inset: 0;
   border-radius: 20px;
   box-shadow:
     inset 0 0 0 1.5px rgba(104, 81, 61, 0.34),
@@ -576,7 +590,7 @@ body {
   position: absolute;
   inset: 0;
   display: flex;
-  align-items: flex-end;
+  align-items: center;
   justify-content: center;
   backface-visibility: hidden;
   -webkit-backface-visibility: hidden;
@@ -599,9 +613,9 @@ body {
   height: 100%;
   display: block;
   object-fit: contain;
-  object-position: center bottom;
+  object-position: center;
   pointer-events: none;
-  transform-origin: center bottom;
+  transform-origin: center;
 }
 
 .pet-image {

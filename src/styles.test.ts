@@ -16,9 +16,28 @@ describe('styles', () => {
     expect(styles).toMatch(/\.pet-context-menu__separator\s*{[\s\S]*height:\s*1px;[\s\S]*margin:\s*3px\s+6px;[\s\S]*background:\s*rgba\(15,\s*23,\s*42,\s*0\.08\);/);
   });
 
-  it('gives resize edit mode a bottom safe area and styles actions like a horizontal context menu', () => {
-    expect(styles).toMatch(/\.pet-shell:has\(\.pet-resize-overlay:not\(\[hidden\]\)\)\s*{[^}]*box-sizing:\s*border-box;[^}]*padding-bottom:\s*72px;/);
-    expect(styles).toMatch(/\.pet-resize-actions\s*{[^}]*top:\s*calc\(var\(--pet-visual-bottom-ratio,\s*0\.967\)\s*\*\s*100%\s*\+\s*18px\);[^}]*bottom:\s*auto;[^}]*display:\s*flex;[^}]*align-items:\s*center;[^}]*width:\s*max-content;[^}]*max-width:\s*none;[^}]*gap:\s*2px;[^}]*padding:\s*4px;[^}]*border:\s*1px\s+solid\s+var\(--pet-context-menu-border\);[^}]*border-radius:\s*12px;[^}]*background:\s*[\s\S]*var\(--pet-context-menu-fill\);[^}]*box-shadow:\s*var\(--pet-context-menu-shadow\);[^}]*backdrop-filter:\s*blur\(16px\)\s+saturate\(135%\);/);
+  it('defines a centered safe-area layout contract for the stage and subject frame', () => {
+    expect(styles).toMatch(/--pet-safe-inset:\s*72px;/);
+    expect(styles).toMatch(/--pet-subject-base-width:\s*min\(calc\(100vw\s*-\s*var\(--pet-safe-inset\)\s*\*\s*2\),\s*320px\);/);
+    expect(styles).toMatch(/--pet-subject-base-height:\s*min\(calc\(100vh\s*-\s*var\(--pet-safe-inset\)\s*\*\s*2\),\s*440px\);/);
+    expect(styles).toMatch(/--pet-stage-width:\s*calc\(var\(--pet-subject-base-width\)\s*\*\s*var\(--pet-scale\)\);/);
+    expect(styles).toMatch(/--pet-stage-height:\s*calc\(var\(--pet-subject-base-height\)\s*\*\s*var\(--pet-scale\)\);/);
+    expect(styles).not.toMatch(/--pet-subject-base-width:\s*min\(88vw,\s*320px\);/);
+    expect(styles).not.toMatch(/--pet-subject-base-height:\s*min\(92vh,\s*440px\);/);
+    expect(styles).toMatch(/\.pet-shell\s*{[^}]*display:\s*grid;[^}]*place-items:\s*center;[^}]*padding:\s*var\(--pet-safe-inset\);[^}]*box-sizing:\s*border-box;/);
+    expect(styles).toMatch(/\.pet-stage\s*{[^}]*width:\s*var\(--pet-stage-width\);[^}]*height:\s*var\(--pet-stage-height\);/);
+    expect(styles).toMatch(/\.pet-stage\s*{[^}]*display:\s*grid;[^}]*place-items:\s*center;/);
+    expect(styles).toMatch(/\.pet-central-stage\s*{[^}]*display:\s*grid;[^}]*place-items:\s*center;/);
+    expect(styles).toMatch(/\.pet-subject-frame\s*{[^}]*position:\s*relative;[^}]*width:\s*calc\(var\(--pet-subject-base-width\)\s*\*\s*var\(--pet-scale\)\);[^}]*height:\s*calc\(var\(--pet-subject-base-height\)\s*\*\s*var\(--pet-scale\)\);/);
+    expect(styles).not.toMatch(/\.pet-shell\s*{[^}]*align-items:\s*flex-end;/);
+    expect(styles).not.toMatch(/\.pet-stage\s*{[^}]*align-items:\s*flex-end;/);
+    expect(styles).not.toMatch(/\.pet-shell:has\(\.pet-resize-overlay:not\(\[hidden\]\)\)\s*{[^}]*padding-bottom:\s*72px;/);
+  });
+
+  it('anchors the resize overlay and action bar to the centered subject frame', () => {
+    expect(styles).toMatch(/\.pet-resize-overlay\s*{[^}]*inset:\s*0;[^}]*width:\s*var\(--pet-subject-frame-width,\s*var\(--pet-stage-width\)\);[^}]*height:\s*var\(--pet-subject-frame-height,\s*var\(--pet-stage-height\)\);[^}]*margin:\s*auto;[^}]*display:\s*grid;[^}]*place-items:\s*center;[^}]*overflow:\s*visible;[^}]*pointer-events:\s*none;/);
+    expect(styles).toMatch(/\.pet-resize-actions\s*{[^}]*left:\s*50%;[^}]*top:\s*calc\(100%\s*\+\s*18px\);[^}]*bottom:\s*auto;[^}]*transform:\s*translateX\(-50%\);[^}]*display:\s*flex;[^}]*align-items:\s*center;[^}]*width:\s*max-content;[^}]*max-width:\s*none;[^}]*gap:\s*2px;[^}]*padding:\s*4px;[^}]*border:\s*1px\s+solid\s+var\(--pet-context-menu-border\);[^}]*border-radius:\s*12px;[^}]*background:\s*[\s\S]*var\(--pet-context-menu-fill\);[^}]*box-shadow:\s*var\(--pet-context-menu-shadow\);[^}]*backdrop-filter:\s*blur\(16px\)\s+saturate\(135%\);/);
+    expect(styles).not.toMatch(/\.pet-resize-actions\s*{[^}]*var\(--pet-visual-bottom-ratio/);
     expect(styles).toMatch(/\.pet-resize-action\s*{[^}]*min-height:\s*28px;[^}]*padding:\s*4px\s+9px;[^}]*border-radius:\s*8px;[^}]*color:\s*var\(--pet-context-menu-text\);[^}]*font-size:\s*13px;[^}]*font-weight:\s*500;[^}]*line-height:\s*1\.2;[^}]*letter-spacing:\s*0;[^}]*white-space:\s*nowrap;/);
     expect(styles).toMatch(/\.pet-resize-action:hover\s*{[^}]*background:\s*var\(--pet-context-menu-hover-fill\);[^}]*color:\s*var\(--pet-context-menu-text\);[^}]*border-color:\s*transparent;/);
     expect(styles).toMatch(/\.pet-resize-action:focus-visible\s*{[^}]*background:\s*rgba\(15,\s*23,\s*42,\s*0\.08\);[^}]*border-color:\s*var\(--pet-context-menu-border-strong\);[^}]*box-shadow:\s*0\s+0\s+0\s+1px\s+rgba\(15,\s*23,\s*42,\s*0\.12\);/);
@@ -35,10 +54,10 @@ describe('styles', () => {
     expect(styles).toMatch(/\.pet-resize-handle\[data-resize-corner="bottom-right"\]\s*{[^}]*right:\s*-7px;[^}]*bottom:\s*-7px;[^}]*cursor:\s*nwse-resize;/);
   });
 
-  it('expands the visual frame outward so it does not hug the pet body', () => {
-    expect(styles).toMatch(/\.pet-visual-frame\s*{[^}]*left:\s*calc\(var\(--pet-visual-left-ratio,\s*0\.207\)\s*\*\s*100%\s*-\s*6px\);[^}]*top:\s*calc\(var\(--pet-visual-top-ratio,\s*0\.062\)\s*\*\s*100%\s*-\s*6px\);/);
-    expect(styles).toMatch(/\.pet-visual-frame\s*{[^}]*right:\s*calc\(\(1\s*-\s*var\(--pet-visual-right-ratio,\s*0\.787\)\)\s*\*\s*100%\s*-\s*6px\);[^}]*bottom:\s*calc\(\(1\s*-\s*var\(--pet-visual-bottom-ratio,\s*0\.967\)\)\s*\*\s*100%\s*-\s*6px\);[^}]*border-radius:\s*20px;/);
+  it('expands the visual frame outward so it stays centered on the subject frame', () => {
+    expect(styles).toMatch(/\.pet-visual-frame\s*{[^}]*position:\s*absolute;[^}]*inset:\s*0;[^}]*border-radius:\s*20px;/);
     expect(styles).toMatch(/\.pet-visual-frame\s*{[^}]*box-shadow:\s*[^;]*inset\s+0\s+0\s+0\s+1\.5px\s+rgba\(104,\s*81,\s*61,\s*0\.34\),\s*0\s+0\s+0\s+1px\s+rgba\(255,\s*255,\s*255,\s*0\.58\),\s*0\s+12px\s+28px\s+rgba\(38,\s*37,\s*30,\s*0\.05\);/);
+    expect(styles).not.toMatch(/\.pet-visual-frame\s*{[^}]*var\(--pet-visual-left-ratio/);
   });
 
   it('keeps the resize action bar at a fixed content width without wrapping labels', () => {
@@ -70,10 +89,14 @@ describe('styles', () => {
   });
 
   it('keeps the front and back faces on the shared flip layer for every material switch', () => {
-    expect(styles).toMatch(/\.pet-card__face\s*{[\s\S]*position:\s*absolute;[\s\S]*backface-visibility:\s*hidden;/);
+    expect(styles).toMatch(/\.pet-card__face\s*{[^}]*position:\s*absolute;[^}]*align-items:\s*center;[^}]*justify-content:\s*center;[^}]*backface-visibility:\s*hidden;/);
     expect(styles).toMatch(/\.pet-card__face--idle\s*{[\s\S]*z-index:\s*2;/);
     expect(styles).toMatch(/\.pet-card__face--working\s*{[\s\S]*z-index:\s*1;/);
     expect(styles).toMatch(/\.pet-card__face--back\s*{[\s\S]*transform:\s*rotateY\(180deg\);/);
+    expect(styles).toMatch(/\.pet-image\s*{[^}]*object-position:\s*center;[^}]*transform-origin:\s*center;/);
+    expect(styles).not.toMatch(/\.pet-card__face\s*{[^}]*align-items:\s*flex-end;/);
+    expect(styles).not.toMatch(/\.pet-image\s*{[^}]*object-position:\s*center\s+bottom;/);
+    expect(styles).not.toMatch(/\.pet-image\s*{[^}]*transform-origin:\s*center\s+bottom;/);
     expect(styles).not.toMatch(/\.pet-card__face--hidden\s*{/);
   });
 });

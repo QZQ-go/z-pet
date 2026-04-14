@@ -1,5 +1,6 @@
 import type { PetAppearanceConfig, PetAssetKey } from './pet-appearance';
 import { resolveAssetForSlot } from './pet-appearance';
+import { resolveContainedImageRect } from './pet-geometry';
 import { getHitTestTargetMode, type PetState } from './pet-state';
 
 export interface ViewportPoint {
@@ -53,17 +54,21 @@ export function mapViewportPointToImagePixel(
     return null;
   }
 
-  const scale = Math.min(cardRect.width / imageSize.width, cardRect.height / imageSize.height);
-  const renderedWidth = imageSize.width * scale;
-  const renderedHeight = imageSize.height * scale;
-  const renderedLeft = cardRect.left + ((cardRect.width - renderedWidth) / 2);
-  const renderedTop = cardRect.top + (cardRect.height - renderedHeight);
+  const renderedRect = resolveContainedImageRect(cardRect, imageSize);
+
+  if (renderedRect.width <= 0 || renderedRect.height <= 0) {
+    return null;
+  }
+
+  const renderedLeft = cardRect.left + renderedRect.left;
+  const renderedTop = cardRect.top + renderedRect.top;
+  const scale = renderedRect.width / imageSize.width;
 
   if (
     point.x < renderedLeft
-    || point.x > renderedLeft + renderedWidth
+    || point.x > renderedLeft + renderedRect.width
     || point.y < renderedTop
-    || point.y > renderedTop + renderedHeight
+    || point.y > renderedTop + renderedRect.height
   ) {
     return null;
   }

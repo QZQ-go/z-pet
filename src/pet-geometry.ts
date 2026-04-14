@@ -97,7 +97,7 @@ export function resolveContainedImageRect(
 
   return {
     left: (containerSize.width - width) / 2,
-    top: containerSize.height - height,
+    top: (containerSize.height - height) / 2,
     width,
     height,
   };

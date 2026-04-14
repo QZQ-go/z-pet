@@ -15,12 +15,13 @@ import {
   type PetVisualGeometry,
 } from './pet-geometry';
 import { createAlphaHitTester, type PetHitTester } from './pet-hit-test';
-import { MAX_PET_SCALE, MIN_PET_SCALE, PREFERENCES_KEY, clampPetScale, loadPetPreferences } from './pet-preferences';
+import { clampPetScale, loadPetPreferences, MAX_PET_SCALE, MIN_PET_SCALE, PREFERENCES_KEY } from './pet-preferences';
 import { createPetRuntime } from './pet-runtime';
-import { renderPetStage } from './pet-stage';
 import { createPetState, type PetMode } from './pet-state';
+import { renderPetStage } from './pet-stage';
 import {
   createPetWindowController,
+  type LogicalPointValue,
   type LogicalSizeValue,
   type PetWindowController,
   type PetWindowResizeAnchor,
@@ -33,15 +34,27 @@ interface MountPetAppOptions {
   storage?: Storage;
 }
 
+export interface PetLayoutContract {
+  safeInsets: {
+    top: number;
+    right: number;
+    bottom: number;
+    left: number;
+  };
+  controlAllowance: LogicalSizeValue;
+  subjectFrameSize: LogicalSizeValue;
+  subjectFrameOffset: LogicalPointValue;
+  subjectFrameCenter: LogicalPointValue;
+  windowSize: LogicalSizeValue;
+}
+
 const CURSOR_POLL_INTERVAL_MS = 100;
 const PET_STAGE_BASE_WIDTH_PX = 320;
 const PET_STAGE_BASE_HEIGHT_PX = 440;
+const PET_LAYOUT_SAFE_INSET_PX = 72;
 const PET_WINDOW_BASE_WIDTH_PX = 360;
-const PET_WINDOW_BASE_HEIGHT_PX = 480;
 const PET_WINDOW_RESIZE_EDIT_TOP_CLEARANCE_PX = 76;
 const PET_WINDOW_RESIZE_EDIT_TOP_CLEARANCE_MIN_PX = 44;
-const PET_WINDOW_HORIZONTAL_MARGIN_PX = PET_WINDOW_BASE_WIDTH_PX - PET_STAGE_BASE_WIDTH_PX;
-const PET_WINDOW_TOP_MARGIN_PX = PET_WINDOW_BASE_HEIGHT_PX - PET_STAGE_BASE_HEIGHT_PX;
 
 function createFallbackStorage(): Pick<Storage, 'getItem' | 'setItem'> {
   const map = new Map<string, string>();
@@ -70,21 +83,46 @@ function resolveStorage(candidate: Storage | undefined): Pick<Storage, 'getItem'
   return createFallbackStorage();
 }
 
-function resolvePetWindowLayout(petScale: number, isEditing: boolean): LogicalSizeValue {
-  const scaledHorizontalMargin = PET_WINDOW_HORIZONTAL_MARGIN_PX * petScale;
-  const scaledTopMargin = PET_WINDOW_TOP_MARGIN_PX * petScale;
-  const scaledResizeEditTopClearance = isEditing
-    ? Math.max(PET_WINDOW_RESIZE_EDIT_TOP_CLEARANCE_MIN_PX, Math.round(PET_WINDOW_RESIZE_EDIT_TOP_CLEARANCE_PX * petScale))
-    : 0;
+export function resolvePetLayoutContract(petScale: number, isEditing: boolean): PetLayoutContract {
+  const subjectFrameSize = {
+    width: Math.round(PET_STAGE_BASE_WIDTH_PX * petScale),
+    height: Math.round(PET_STAGE_BASE_HEIGHT_PX * petScale),
+  } satisfies LogicalSizeValue;
+  const controlAllowance = {
+    width: 0,
+    height: isEditing
+      ? Math.max(PET_WINDOW_RESIZE_EDIT_TOP_CLEARANCE_MIN_PX, Math.round(PET_WINDOW_RESIZE_EDIT_TOP_CLEARANCE_PX * petScale))
+      : 0,
+  } satisfies LogicalSizeValue;
+  const windowSize = {
+    width: subjectFrameSize.width + (PET_LAYOUT_SAFE_INSET_PX * 2) + controlAllowance.width,
+    height: subjectFrameSize.height + (PET_LAYOUT_SAFE_INSET_PX * 2) + controlAllowance.height,
+  } satisfies LogicalSizeValue;
+  const subjectFrameOffset = {
+    x: (windowSize.width - subjectFrameSize.width) / 2,
+    y: (windowSize.height - subjectFrameSize.height - controlAllowance.height) / 2,
+  } satisfies LogicalPointValue;
 
   return {
-    width: Math.round((PET_STAGE_BASE_WIDTH_PX * petScale) + scaledHorizontalMargin),
-    height: Math.round(
-      (PET_STAGE_BASE_HEIGHT_PX * petScale)
-        + scaledTopMargin
-        + scaledResizeEditTopClearance,
-    ),
+    safeInsets: {
+      top: PET_LAYOUT_SAFE_INSET_PX,
+      right: PET_LAYOUT_SAFE_INSET_PX,
+      bottom: PET_LAYOUT_SAFE_INSET_PX,
+      left: PET_LAYOUT_SAFE_INSET_PX,
+    },
+    controlAllowance,
+    subjectFrameSize,
+    subjectFrameOffset,
+    subjectFrameCenter: {
+      x: subjectFrameOffset.x + (subjectFrameSize.width / 2),
+      y: subjectFrameOffset.y + (subjectFrameSize.height / 2),
+    },
+    windowSize,
   };
+}
+
+function resolvePetWindowLayout(petScale: number, isEditing: boolean): LogicalSizeValue {
+  return resolvePetLayoutContract(petScale, isEditing).windowSize;
 }
 
 function resolveMaxPetScaleForScreenHeight(screenHeight: number): number {
@@ -205,10 +243,24 @@ export function mountPetApp(
   const mountedResizeHandles = resizeHandles;
   let lastAppliedWindowLayout: LogicalSizeValue | null = null;
 
+  function applySubjectFrameSize(scale: number): void {
+    const { subjectFrameSize } = resolvePetLayoutContract(scale, false);
+    const frameProperties: Array<[string, string]> = [
+      ['--pet-subject-frame-width', `${subjectFrameSize.width}px`],
+      ['--pet-subject-frame-height', `${subjectFrameSize.height}px`],
+    ];
+
+    frameProperties.forEach(([property, value]) => {
+      root.style.setProperty(property, value);
+      mountedStage.style.setProperty(property, value);
+    });
+  }
+
   function applyPetScale(scale: number): void {
     currentPetScale = scale;
     root.style.setProperty('--pet-scale', String(scale));
     mountedStage.style.setProperty('--pet-scale', String(scale));
+    applySubjectFrameSize(scale);
   }
 
   function applyVisualGeometry(geometry: PetVisualGeometry): void {
@@ -265,7 +317,8 @@ export function mountPetApp(
 
     const resizePromise = isEditing && activeResizeCorner && windowController.syncWindowSizeKeepingAnchor
       ? windowController.syncWindowSizeKeepingAnchor(nextLayout, activeResizeCorner)
-      : windowController.syncWindowSizeKeepingBottomCenter(nextLayout);
+      : windowController.syncWindowSizeKeepingCenter?.(nextLayout)
+        ?? windowController.syncWindowSizeKeepingBottomCenter(nextLayout);
 
     void resizePromise
       .catch(() => {})
@@ -375,7 +428,8 @@ export function mountPetApp(
     const activeResizeCorner = controlSurface.getActiveResizeCorner();
     const correction = activeResizeCorner && windowController.syncWindowSizeKeepingAnchor
       ? windowController.syncWindowSizeKeepingAnchor(expectedLayout, activeResizeCorner as PetWindowResizeAnchor)
-      : windowController.syncWindowSizeKeepingBottomCenter(expectedLayout);
+      : windowController.syncWindowSizeKeepingCenter?.(expectedLayout)
+        ?? windowController.syncWindowSizeKeepingBottomCenter(expectedLayout);
 
     void correction.catch(() => {}).then(() => {
       lastAppliedWindowLayout = expectedLayout;

@@ -26,6 +26,7 @@ export interface PetWindowController {
   startResizing?(corner: PetWindowResizeCorner): Promise<boolean>;
   closeWindow(): Promise<void>;
   syncWindowSizeKeepingBottomCenter(size: LogicalSizeValue): Promise<void>;
+  syncWindowSizeKeepingCenter?(size: LogicalSizeValue): Promise<void>;
   syncWindowSizeKeepingPoint?(size: LogicalSizeValue, anchor: { current: LogicalPointValue; next?: LogicalPointValue }): Promise<void>;
   syncWindowSizeKeepingAnchor?(size: LogicalSizeValue, anchor: PetWindowResizeAnchor): Promise<void>;
   getWindowOuterSize?(): Promise<LogicalSizeValue | null>;
@@ -196,6 +197,18 @@ export function createPetWindowController(): PetWindowController {
       await resizeWindow(size, (currentSize, nextSize) => ({
         current: resolveNamedAnchorPoint(currentSize, 'bottom-center'),
         next: resolveNamedAnchorPoint(nextSize, 'bottom-center'),
+      }));
+    },
+    async syncWindowSizeKeepingCenter(size: LogicalSizeValue): Promise<void> {
+      await resizeWindow(size, (currentSize, nextSize) => ({
+        current: {
+          x: currentSize.width / 2,
+          y: currentSize.height / 2,
+        },
+        next: {
+          x: nextSize.width / 2,
+          y: nextSize.height / 2,
+        },
       }));
     },
     async syncWindowSizeKeepingPoint(size: LogicalSizeValue, anchor: { current: LogicalPointValue; next?: LogicalPointValue }): Promise<void> {

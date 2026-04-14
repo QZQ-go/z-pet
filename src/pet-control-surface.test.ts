@@ -63,7 +63,11 @@ function createElements() {
         </div>
       </div>
       <div class="pet-stage" style="--pet-scale: 1">
-        <button class="pet-card" type="button"></button>
+        <div class="pet-central-stage">
+          <div class="pet-subject-frame" data-pet-subject-frame>
+            <button class="pet-card" type="button"></button>
+          </div>
+        </div>
         <div class="pet-resize-overlay" hidden>
           <div class="pet-visual-frame">
           </div>
@@ -84,6 +88,8 @@ function createElements() {
   const root = document.createElement('div');
   root.style.setProperty('--pet-scale', '1');
 
+  const centralStage = document.body.querySelector<HTMLElement>('.pet-central-stage');
+  const subjectFrame = document.body.querySelector<HTMLElement>('.pet-subject-frame');
   const card = document.body.querySelector<HTMLElement>('.pet-card');
   const contextMenu = document.body.querySelector<HTMLElement>('.pet-context-menu');
   const resizeAction = document.body.querySelector<HTMLElement>('[data-action="resize"]');
@@ -96,7 +102,9 @@ function createElements() {
   const resizeHandles = Array.from(document.body.querySelectorAll<HTMLElement>('.pet-resize-handle'));
 
   if (
-    !card
+    !centralStage
+    || !subjectFrame
+    || !card
     || !contextMenu
     || !resizeAction
     || !settingsAction
@@ -112,6 +120,8 @@ function createElements() {
 
   return {
     root,
+    centralStage,
+    subjectFrame,
     card,
     contextMenu,
     resizeAction,
@@ -197,6 +207,37 @@ describe('pet-control-surface', () => {
     expect(runtimeCommands).toContainEqual({ type: 'refresh-rest-cycle' });
   });
 
+  it('applies the current scale before revealing centered resize edit mode', () => {
+    const elements = createElements();
+    const overlayHiddenWhenScaleApplied: boolean[] = [];
+
+    const controlSurface = createPetControlSurface({
+      ...elements,
+      initialPetScale: 1,
+      preferencesStorage: createStorageStub(),
+      windowController: createWindowControllerSpy(),
+      applyPetScale(scale) {
+        overlayHiddenWhenScaleApplied.push(elements.resizeOverlay.hidden);
+        elements.root.style.setProperty('--pet-scale', String(scale));
+      },
+      openSettingsWindow() {},
+      dispatchRuntimeCommand() {},
+    });
+
+    const initialApplyCount = overlayHiddenWhenScaleApplied.length;
+
+    controlSurface.attach();
+    elements.resizeAction.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+
+    expect(overlayHiddenWhenScaleApplied).toHaveLength(initialApplyCount + 1);
+    expect(overlayHiddenWhenScaleApplied[overlayHiddenWhenScaleApplied.length - 1]).toBe(true);
+    expect(elements.resizeOverlay.hidden).toBe(false);
+    expect(elements.resizeScaleLabel.hidden).toBe(false);
+    expect(elements.saveResizeAction.hidden).toBe(false);
+    expect(elements.cancelResizeAction.hidden).toBe(false);
+    expect(elements.resizeHandles.every((handle) => !handle.hidden)).toBe(true);
+  });
+
   it('suppresses the next card click after drag threshold triggers window dragging', () => {
     const elements = createElements();
     const windowController = createWindowControllerSpy();
@@ -220,6 +261,38 @@ describe('pet-control-surface', () => {
     expect(windowController.startDraggingCalls).toBe(1);
     expect(controlSurface.consumeSuppressedClick()).toBe(true);
     expect(controlSurface.consumeSuppressedClick()).toBe(false);
+  });
+
+  it('limits drag arming to the nested pet card instead of centered whitespace on a broader subject frame', () => {
+    const elements = createElements();
+    const windowController = createWindowControllerSpy();
+
+    const controlSurface = createPetControlSurface({
+      ...elements,
+      card: elements.subjectFrame,
+      initialPetScale: 1,
+      preferencesStorage: createStorageStub(),
+      windowController,
+      applyPetScale() {},
+      openSettingsWindow() {},
+      dispatchRuntimeCommand() {},
+    });
+
+    controlSurface.attach();
+
+    elements.subjectFrame.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0, clientX: 10, clientY: 10 }));
+    window.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: 24, clientY: 24 }));
+    window.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, clientX: 24, clientY: 24 }));
+
+    expect(windowController.startDraggingCalls).toBe(0);
+    expect(controlSurface.consumeSuppressedClick()).toBe(false);
+
+    elements.card.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0, clientX: 30, clientY: 30 }));
+    window.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: 44, clientY: 44 }));
+    window.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, clientX: 44, clientY: 44 }));
+
+    expect(windowController.startDraggingCalls).toBe(1);
+    expect(controlSurface.consumeSuppressedClick()).toBe(true);
   });
 
   it('falls back to manual screen-space resize when native resize is unavailable', async () => {
