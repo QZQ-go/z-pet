@@ -2,6 +2,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createDefaultPetAppearanceConfig, replacePetAssetSource } from './pet-appearance';
+import { resolveContainedImageRect } from './pet-geometry';
 import { type AlphaRaster, createAlphaHitTester, isAlphaHit, mapViewportPointToImagePixel } from './pet-hit-test';
 
 const imageLoadCalls: string[] = [];
@@ -58,7 +59,24 @@ describe('pet-hit-test', () => {
     vi.unstubAllGlobals();
   });
 
-  it('returns null when the point is inside the card but outside the rendered image bounds', () => {
+  it('centers the contained image rect inside a taller subject frame', () => {
+    const containedRect = resolveContainedImageRect({
+      width: 100,
+      height: 200,
+    }, {
+      width: 100,
+      height: 100,
+    });
+
+    expect(containedRect).toEqual({
+      left: 0,
+      top: 50,
+      width: 100,
+      height: 100,
+    });
+  });
+
+  it('returns null when the point is inside the card but outside the centered rendered image bounds', () => {
     const pixel = mapViewportPointToImagePixel({ x: 20, y: 20 }, {
       left: 0,
       top: 0,
@@ -74,7 +92,7 @@ describe('pet-hit-test', () => {
     expect(pixel).toBeNull();
   });
 
-  it('maps a viewport point to the correct source pixel in a bottom-aligned contained image', () => {
+  it('maps a viewport point to the correct source pixel in a centered contained image', () => {
     const pixel = mapViewportPointToImagePixel({ x: 50, y: 150 }, {
       left: 0,
       top: 0,
@@ -87,7 +105,7 @@ describe('pet-hit-test', () => {
       height: 100,
     });
 
-    expect(pixel).toEqual({ x: 50, y: 50 });
+    expect(pixel).toEqual({ x: 50, y: 99 });
   });
 
   it('treats only pixels above the alpha threshold as interactive', () => {
