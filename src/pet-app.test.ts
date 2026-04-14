@@ -20,7 +20,7 @@ vi.mock('./pet-console-window', () => ({
   openPetConsoleWindow: openPetConsoleWindowMock,
 }));
 
-import { mountPetApp } from './pet-app';
+import { mountPetApp, resolvePetLayoutContract } from './pet-app';
 
 function createStorageStub(): Storage {
   const map = new Map<string, string>();
@@ -54,6 +54,8 @@ function createWindowControllerSpy(): PetWindowController & {
   startResizingCalls: string[];
   closeWindowCalls: number;
   syncWindowSizeCalls: Array<{ width: number; height: number }>;
+  syncWindowSizeCenterCalls: Array<{ width: number; height: number }>;
+  syncWindowSizeBottomCenterCalls: Array<{ width: number; height: number }>;
   syncWindowSizeAnchorCalls: PetWindowResizeAnchor[];
   syncWindowSizePointCalls: Array<{ current: LogicalPointValue; next: LogicalPointValue }>;
   cursorPosition: PhysicalPoint | null;
@@ -74,6 +76,8 @@ function createWindowControllerSpy(): PetWindowController & {
     startResizingCalls: [],
     closeWindowCalls: 0,
     syncWindowSizeCalls: [],
+    syncWindowSizeCenterCalls: [],
+    syncWindowSizeBottomCenterCalls: [],
     syncWindowSizeAnchorCalls: [],
     syncWindowSizePointCalls: [],
     cursorPosition: null,
@@ -98,7 +102,13 @@ function createWindowControllerSpy(): PetWindowController & {
     },
     async syncWindowSizeKeepingBottomCenter(size): Promise<void> {
       this.syncWindowSizeCalls.push(size);
+      this.syncWindowSizeBottomCenterCalls.push(size);
       this.syncWindowSizeAnchorCalls.push('bottom-center');
+      this.windowOuterSize = size;
+    },
+    async syncWindowSizeKeepingCenter(size): Promise<void> {
+      this.syncWindowSizeCalls.push(size);
+      this.syncWindowSizeCenterCalls.push(size);
       this.windowOuterSize = size;
     },
     async syncWindowSizeKeepingAnchor(size, anchor): Promise<void> {
@@ -251,6 +261,78 @@ function getLastItem<T>(items: T[]): T | undefined {
 }
 
 describe('pet-app', () => {
+  describe('resolvePetLayoutContract', () => {
+    it('returns the centered default layout contract at scale 1', () => {
+      expect(resolvePetLayoutContract(1, false)).toEqual({
+        safeInsets: {
+          top: 72,
+          right: 72,
+          bottom: 72,
+          left: 72,
+        },
+        controlAllowance: {
+          width: 0,
+          height: 0,
+        },
+        subjectFrameSize: {
+          width: 320,
+          height: 440,
+        },
+        subjectFrameOffset: {
+          x: 72,
+          y: 72,
+        },
+        subjectFrameCenter: {
+          x: 232,
+          y: 292,
+        },
+        windowSize: {
+          width: 464,
+          height: 584,
+        },
+      });
+    });
+
+    it('adds edit-mode control allowance as reserved space below a stable subject frame', () => {
+      const restingContract = resolvePetLayoutContract(1.5, false);
+      const editingContract = resolvePetLayoutContract(1.5, true);
+
+      expect(editingContract.safeInsets).toEqual({
+        top: 72,
+        right: 72,
+        bottom: 72,
+        left: 72,
+      });
+      expect(editingContract.controlAllowance).toEqual({
+        width: 0,
+        height: 114,
+      });
+      expect(editingContract.windowSize).toEqual({
+        width: 624,
+        height: 918,
+      });
+      expect(editingContract.windowSize.height).toBeGreaterThan(restingContract.windowSize.height);
+      expect(editingContract.subjectFrameSize).toEqual({
+        width: 480,
+        height: 660,
+      });
+      expect(editingContract.subjectFrameOffset).toEqual({
+        x: (editingContract.windowSize.width - editingContract.subjectFrameSize.width) / 2,
+        y: editingContract.safeInsets.top,
+      });
+      expect(editingContract.subjectFrameCenter).toEqual({
+        x: restingContract.subjectFrameCenter.x,
+        y: restingContract.subjectFrameCenter.y,
+      });
+      expect(editingContract.subjectFrameOffset.x).toBe(restingContract.subjectFrameOffset.x);
+      expect(editingContract.subjectFrameOffset.y).toBe(restingContract.subjectFrameOffset.y);
+      expect(
+        editingContract.windowSize.height
+          - (editingContract.subjectFrameOffset.y + editingContract.subjectFrameSize.height + editingContract.safeInsets.bottom),
+      ).toBe(editingContract.controlAllowance.height);
+    });
+  });
+
   beforeEach(() => {
     vi.useFakeTimers();
     vi.clearAllMocks();
@@ -361,6 +443,53 @@ describe('pet-app', () => {
 
     expect(windowController.startDraggingCalls).toBe(1);
     expect(stage?.className).toBe('pet-stage pet--idle');
+  });
+
+  it('does not start dragging from centered stage whitespace when movement crosses the drag threshold', async () => {
+    const root = document.createElement('div');
+    const windowController = createWindowControllerSpy();
+
+    await mountPetApp(root, {
+      appearance: createTestAppearance(),
+      windowController,
+    });
+
+    const stage = root.querySelector<HTMLElement>('.pet-stage');
+    const centralStage = root.querySelector<HTMLElement>('.pet-central-stage');
+
+    await Promise.resolve();
+
+    centralStage?.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0, clientX: 10, clientY: 10 }));
+    window.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: 24, clientY: 24 }));
+    window.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, clientX: 24, clientY: 24 }));
+
+    expect(windowController.startDraggingCalls).toBe(0);
+    expect(stage?.className).toBe('pet-stage pet--idle');
+  });
+
+  it('does not start dragging from resize overlay whitespace when movement crosses the drag threshold', async () => {
+    const root = document.createElement('div');
+    const windowController = createWindowControllerSpy();
+
+    await mountPetApp(root, {
+      appearance: createTestAppearance(),
+      storage: createStorageStub(),
+      windowController,
+    });
+
+    enterResizeMode(root);
+
+    const resizeOverlay = root.querySelector<HTMLElement>('.pet-resize-overlay');
+    const visualFrame = root.querySelector<HTMLElement>('.pet-visual-frame');
+
+    await Promise.resolve();
+
+    visualFrame?.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0, clientX: 10, clientY: 10 }));
+    window.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: 24, clientY: 24 }));
+    window.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, clientX: 24, clientY: 24 }));
+
+    expect(resizeOverlay?.hidden).toBe(false);
+    expect(windowController.startDraggingCalls).toBe(0);
   });
 
   it('keeps click-to-flip when movement stays below the drag threshold', async () => {
@@ -535,6 +664,8 @@ describe('pet-app', () => {
   it('expands the transparent window for resize controls without starting a resize feedback loop', async () => {
     const root = document.createElement('div');
     const windowController = createWindowControllerSpy();
+    const restingWindowSize = resolvePetLayoutContract(1, false).windowSize;
+    const editingWindowSize = resolvePetLayoutContract(1, true).windowSize;
 
     await mountPetApp(root, {
       appearance: createTestAppearance(),
@@ -543,15 +674,15 @@ describe('pet-app', () => {
     });
 
     await flushMicrotasks();
-    expect(getLastItem(windowController.syncWindowSizeCalls)).toEqual({ width: 360, height: 480 });
+    expect(getLastItem(windowController.syncWindowSizeCalls)).toEqual(restingWindowSize);
 
     enterResizeMode(root);
     await vi.waitFor(() => {
-      expect(windowController.syncWindowSizeCalls).toContainEqual({ width: 360, height: 556 });
+      expect(windowController.syncWindowSizeCalls).toContainEqual(editingWindowSize);
     });
 
     const editLayout = getLastItem(windowController.syncWindowSizeCalls);
-    expect(editLayout).toEqual({ width: 360, height: 556 });
+    expect(editLayout).toEqual(editingWindowSize);
 
     const resizeHandle = getResizeHandle(root, 'top-left');
     resizeHandle.dispatchEvent(new MouseEvent('mousedown', {
@@ -569,6 +700,65 @@ describe('pet-app', () => {
     expect(windowController.startResizingCalls).toEqual(['top-left']);
     expect(getLastItem(windowController.syncWindowSizeCalls)).toEqual(editLayout);
     expect(Number(root.style.getPropertyValue('--pet-scale'))).toBe(1);
+  });
+
+  it('uses center-stable window syncing for centered-layout resizes outside explicit corner drags', async () => {
+    const root = document.createElement('div');
+    const windowController = createWindowControllerSpy();
+    const restingWindowSize = resolvePetLayoutContract(1, false).windowSize;
+    const editingWindowSize = resolvePetLayoutContract(1, true).windowSize;
+
+    await mountPetApp(root, {
+      appearance: createTestAppearance(),
+      storage: createStorageStub(),
+      windowController,
+    });
+
+    await flushMicrotasks();
+    expect(windowController.syncWindowSizeCenterCalls).toContainEqual(restingWindowSize);
+    expect(windowController.syncWindowSizeBottomCenterCalls).toEqual([]);
+
+    enterResizeMode(root);
+    await vi.waitFor(() => {
+      expect(windowController.syncWindowSizeCenterCalls).toContainEqual(editingWindowSize);
+    });
+
+    expect(windowController.syncWindowSizeBottomCenterCalls).toEqual([]);
+    expect(windowController.syncWindowSizeAnchorCalls).toEqual([]);
+  });
+
+  it('uses center-stable correction after native resize events when no resize corner is active', async () => {
+    const root = document.createElement('div');
+    const windowController = createWindowControllerSpy();
+    const editingWindowSize = resolvePetLayoutContract(1, true).windowSize;
+    const nativeResizeSize = {
+      width: editingWindowSize.width + 24,
+      height: editingWindowSize.height + 12,
+    };
+
+    await mountPetApp(root, {
+      appearance: createTestAppearance(),
+      storage: createStorageStub(),
+      windowController,
+    });
+
+    enterResizeMode(root);
+    await vi.waitFor(() => {
+      expect(windowController.syncWindowSizeCenterCalls).toContainEqual(editingWindowSize);
+    });
+
+    const centerCallCountBeforeCorrection = windowController.syncWindowSizeCenterCalls.length;
+
+    await windowController.triggerResize(nativeResizeSize);
+
+    await vi.waitFor(() => {
+      expect(windowController.syncWindowSizeCenterCalls).toHaveLength(centerCallCountBeforeCorrection + 1);
+    });
+
+    expect(getLastItem(windowController.syncWindowSizeCenterCalls)).not.toEqual(nativeResizeSize);
+    expect(getLastItem(windowController.syncWindowSizeCenterCalls)).toEqual(windowController.windowOuterSize);
+    expect(windowController.syncWindowSizeBottomCenterCalls).toEqual([]);
+    expect(windowController.syncWindowSizeAnchorCalls).toEqual([]);
   });
 
   it('updates the preview scale from native resize events instead of pointer geometry', async () => {
@@ -607,6 +797,8 @@ describe('pet-app', () => {
   it('starts native resize dragging from the handle instead of queuing manual window syncs', async () => {
     const root = document.createElement('div');
     const windowController = createWindowControllerSpy();
+    const restingWindowSize = resolvePetLayoutContract(1, false).windowSize;
+    const editingWindowSize = resolvePetLayoutContract(1, true).windowSize;
 
     await mountPetApp(root, {
       appearance: createTestAppearance(),
@@ -614,12 +806,12 @@ describe('pet-app', () => {
       windowController,
     });
 
-    expect(getLastItem(windowController.syncWindowSizeCalls)).toEqual({ width: 360, height: 480 });
+    expect(getLastItem(windowController.syncWindowSizeCalls)).toEqual(restingWindowSize);
 
     enterResizeMode(root);
     await flushMicrotasks();
     const syncCallCountBeforeResize = windowController.syncWindowSizeCalls.length;
-    expect(getLastItem(windowController.syncWindowSizeCalls)).toEqual({ width: 360, height: 556 });
+    expect(getLastItem(windowController.syncWindowSizeCalls)).toEqual(editingWindowSize);
 
     const resizeHandle = getResizeHandle(root, 'bottom-right');
     resizeHandle.dispatchEvent(new MouseEvent('mousedown', {
@@ -1135,5 +1327,6 @@ describe('pet-app', () => {
 
     expect(Number(root.style.getPropertyValue('--pet-scale'))).toBe(1);
     expect(stage?.className).toBe('pet-stage pet--idle');
+    expect(getLastItem(windowController.syncWindowSizeCalls)).toEqual(resolvePetLayoutContract(1, false).windowSize);
   });
 });

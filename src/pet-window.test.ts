@@ -78,6 +78,37 @@ describe('pet-window', () => {
     expect(position).toMatchObject({ x: 270, y: 360 });
   });
 
+  it('resizes the window while keeping the center stable', async () => {
+    const setSize = vi.fn(async () => undefined);
+    const setPosition = vi.fn(async () => undefined);
+
+    getCurrentWindowMock.mockReturnValue({
+      close: vi.fn(async () => undefined),
+      setIgnoreCursorEvents: vi.fn(async () => undefined),
+      setFocus: vi.fn(async () => undefined),
+      startDragging: vi.fn(async () => undefined),
+      setSize,
+      setPosition,
+      outerPosition: vi.fn(async () => ({ x: 300, y: 500 })),
+      outerSize: vi.fn(async () => ({ width: 360, height: 480 })),
+      scaleFactor: vi.fn(async () => 1),
+      onFocusChanged: vi.fn(async () => () => {}),
+    });
+
+    const controller = createPetWindowController();
+
+    await controller.syncWindowSizeKeepingCenter?.({ width: 420, height: 620 });
+
+    expect(setSize).toHaveBeenCalledOnce();
+    expect(setPosition).toHaveBeenCalledOnce();
+
+    const firstCall = setPosition.mock.calls[0] as unknown;
+    const position = Array.isArray(firstCall) ? firstCall[0] : undefined;
+
+    expect(position).toBeDefined();
+    expect(position).toMatchObject({ x: 270, y: 430 });
+  });
+
   it('can keep the top-left corner anchored while resizing', async () => {
     const setSize = vi.fn(async () => undefined);
     const setPosition = vi.fn(async () => undefined);
