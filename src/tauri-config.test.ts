@@ -20,7 +20,7 @@ describe('tauri window config', () => {
       decorations: false,
       transparent: true,
       alwaysOnTop: true,
-      resizable: false,
+      resizable: true,
       shadow: false,
     });
   });
