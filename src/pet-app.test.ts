@@ -2,10 +2,10 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createDefaultPetAppearanceConfig } from './pet-appearance';
-import { DEFAULT_PET_REST_CONFIG } from './pet-runtime-contract';
-import { savePetPreferences } from './pet-preferences';
 import type { PetHitTester } from './pet-hit-test';
+import { savePetPreferences } from './pet-preferences';
 import {
+  DEFAULT_PET_REST_CONFIG,
   PET_FLIP_TRANSITION_MS,
   PET_IDLE_REST_DELAY_JITTER_MS,
   PET_IDLE_REST_DELAY_MS,
@@ -484,6 +484,11 @@ describe('pet-app', () => {
     const root = document.createElement('div');
     const windowController = createWindowControllerSpy();
 
+    Object.defineProperty(window.screen, 'availHeight', {
+      configurable: true,
+      value: 1320,
+    });
+
     await mountPetApp(root, {
       appearance: createTestAppearance(),
       storage: createStorageStub(),
@@ -493,6 +498,8 @@ describe('pet-app', () => {
     enterResizeMode(root);
 
     const resizeHandles = Array.from(root.querySelectorAll<HTMLElement>('.pet-resize-handle'));
+    const menu = root.querySelector<HTMLElement>('.pet-context-menu');
+    const scaleLabel = root.querySelector<HTMLElement>('[data-resize-scale-label]');
     const saveButton = root.querySelector<HTMLElement>('[data-action="save-resize"]');
     const cancelButton = root.querySelector<HTMLElement>('[data-action="cancel-resize"]');
 
@@ -503,7 +510,10 @@ describe('pet-app', () => {
       'bottom-left',
       'bottom-right',
     ]);
+    expect(menu?.hidden).toBe(true);
     expect(resizeHandles.every((handle) => !handle.hidden)).toBe(true);
+    expect(scaleLabel?.hidden).toBe(false);
+    expect(scaleLabel?.textContent).toBe('53%');
     expect(saveButton?.hidden).toBe(false);
     expect(cancelButton?.hidden).toBe(false);
   });
@@ -565,6 +575,11 @@ describe('pet-app', () => {
     const root = document.createElement('div');
     const windowController = createWindowControllerSpy();
 
+    Object.defineProperty(window.screen, 'availHeight', {
+      configurable: true,
+      value: 1320,
+    });
+
     await mountPetApp(root, {
       appearance: createTestAppearance(),
       storage: createStorageStub(),
@@ -572,6 +587,8 @@ describe('pet-app', () => {
     });
 
     enterResizeMode(root);
+
+    const scaleLabel = root.querySelector<HTMLElement>('[data-resize-scale-label]');
 
     const resizeHandle = getResizeHandle(root, 'bottom-right');
     resizeHandle.dispatchEvent(new MouseEvent('mousedown', {
@@ -584,6 +601,7 @@ describe('pet-app', () => {
     await windowController.triggerResize({ width: 540, height: 720 });
 
     expect(Number(root.style.getPropertyValue('--pet-scale'))).toBeCloseTo(1.5, 3);
+    expect(scaleLabel?.textContent).toBe('100%');
   });
 
   it('starts native resize dragging from the handle instead of queuing manual window syncs', async () => {
@@ -673,7 +691,7 @@ describe('pet-app', () => {
     expect(stage?.className).toBe('pet-stage pet--rest-phone');
   });
 
-  it('keeps the context menu inside the viewport bounds', async () => {
+  it('keeps the context menu inside the viewport bounds with shadow-safe insets', async () => {
     const root = document.createElement('div');
 
     await mountPetApp(root, {
@@ -708,8 +726,18 @@ describe('pet-app', () => {
       clientY: window.innerHeight + 200,
     }));
 
-    expect(Number.parseFloat(menu.style.left)).toBeLessThanOrEqual(window.innerWidth - 108);
-    expect(Number.parseFloat(menu.style.top)).toBeLessThanOrEqual(window.innerHeight - 44);
+    expect(Number.parseFloat(menu.style.left)).toBeLessThanOrEqual(window.innerWidth - 108 - 18);
+    expect(Number.parseFloat(menu.style.top)).toBeLessThanOrEqual(window.innerHeight - 44 - 18);
+
+    card?.dispatchEvent(new MouseEvent('contextmenu', {
+      bubbles: true,
+      cancelable: true,
+      clientX: 0,
+      clientY: 0,
+    }));
+
+    expect(Number.parseFloat(menu.style.left)).toBeGreaterThanOrEqual(18);
+    expect(Number.parseFloat(menu.style.top)).toBeGreaterThanOrEqual(18);
   });
 
   it('dismisses the custom menu when clicking elsewhere in the document', async () => {

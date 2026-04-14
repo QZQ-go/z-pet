@@ -2,6 +2,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createPetControlSurface } from './pet-control-surface';
+import { MIN_PET_SCALE } from './pet-preferences';
 import type { PetRuntimeCommand } from './pet-runtime-contract';
 import type { PetWindowController } from './pet-window';
 
@@ -52,15 +53,25 @@ function createElements() {
   document.body.innerHTML = `
     <div class="pet-shell">
       <div class="pet-context-menu" hidden>
-        <button type="button" data-action="open-settings">设置</button>
-        <button type="button" data-action="resize">调整大小</button>
-        <button type="button" data-action="close-window">关闭桌宠</button>
+        <div class="pet-context-menu__group" role="group" aria-label="Pet controls">
+          <button type="button" data-action="open-settings">设置</button>
+          <button type="button" data-action="resize">调整大小</button>
+        </div>
+        <div class="pet-context-menu__separator" role="separator" aria-hidden="true"></div>
+        <div class="pet-context-menu__group pet-context-menu__group--danger" role="group" aria-label="Session exit">
+          <button type="button" data-action="close-window">关闭桌宠</button>
+        </div>
       </div>
       <div class="pet-stage" style="--pet-scale: 1">
         <button class="pet-card" type="button"></button>
         <div class="pet-resize-overlay" hidden>
-          <button type="button" data-action="save-resize" hidden>保存</button>
-          <button type="button" data-action="cancel-resize" hidden>取消</button>
+          <div class="pet-visual-frame">
+          </div>
+          <div class="pet-resize-actions">
+            <div class="pet-resize-scale-label" data-resize-scale-label hidden>100%</div>
+            <button type="button" data-action="save-resize" hidden>保存</button>
+            <button type="button" data-action="cancel-resize" hidden>取消</button>
+          </div>
           <button class="pet-resize-handle" type="button" data-resize-corner="top-left" hidden></button>
           <button class="pet-resize-handle" type="button" data-resize-corner="top-right" hidden></button>
           <button class="pet-resize-handle" type="button" data-resize-corner="bottom-left" hidden></button>
@@ -79,6 +90,7 @@ function createElements() {
   const settingsAction = document.body.querySelector<HTMLElement>('[data-action="open-settings"]');
   const closeWindowAction = document.body.querySelector<HTMLElement>('[data-action="close-window"]');
   const resizeOverlay = document.body.querySelector<HTMLElement>('.pet-resize-overlay');
+  const resizeScaleLabel = document.body.querySelector<HTMLElement>('[data-resize-scale-label]');
   const saveResizeAction = document.body.querySelector<HTMLElement>('[data-action="save-resize"]');
   const cancelResizeAction = document.body.querySelector<HTMLElement>('[data-action="cancel-resize"]');
   const resizeHandles = Array.from(document.body.querySelectorAll<HTMLElement>('.pet-resize-handle'));
@@ -90,6 +102,7 @@ function createElements() {
     || !settingsAction
     || !closeWindowAction
     || !resizeOverlay
+    || !resizeScaleLabel
     || !saveResizeAction
     || !cancelResizeAction
     || resizeHandles.length !== 4
@@ -105,6 +118,7 @@ function createElements() {
     settingsAction,
     closeWindowAction,
     resizeOverlay,
+    resizeScaleLabel,
     saveResizeAction,
     cancelResizeAction,
     resizeHandles,
@@ -138,7 +152,8 @@ describe('pet-control-surface', () => {
 
     const controlSurface = createPetControlSurface({
       ...elements,
-      initialPetScale: 1,
+      initialPetScale: MIN_PET_SCALE,
+      maxPetScale: 1.5,
       preferencesStorage: createStorageStub(),
       windowController,
       applyPetScale(scale) {
@@ -157,18 +172,28 @@ describe('pet-control-surface', () => {
     });
 
     elements.card.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 80, clientY: 120 }));
+    expect(elements.contextMenu.hidden).toBe(false);
+
     elements.resizeAction.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    expect(elements.contextMenu.hidden).toBe(true);
+    expect(elements.resizeOverlay.hidden).toBe(false);
+    expect(elements.resizeScaleLabel.hidden).toBe(false);
+    expect(elements.resizeScaleLabel.textContent).toBe('5%');
 
     const resizeHandle = getResizeHandle(elements);
     resizeHandle.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0, clientX: 100, clientY: 100 }));
+    controlSurface.syncResizePreviewScale(1);
+    expect(elements.resizeScaleLabel.textContent).toBe('53%');
     controlSurface.syncResizePreviewScale(1.5);
+    expect(elements.resizeScaleLabel.textContent).toBe('100%');
     elements.saveResizeAction.dispatchEvent(new MouseEvent('click', { bubbles: true }));
 
     expect(windowController.focusWindowCalls).toBe(1);
     expect(windowController.startResizingCalls).toEqual(['bottom-right']);
     expect(elements.contextMenu.hidden).toBe(true);
     expect(elements.resizeOverlay.hidden).toBe(true);
-    expect(Number(elements.root.style.getPropertyValue('--pet-scale'))).toBeGreaterThan(1);
+    expect(elements.resizeScaleLabel.hidden).toBe(true);
+    expect(Number(elements.root.style.getPropertyValue('--pet-scale'))).toBe(1.5);
     expect(runtimeCommands).toContainEqual({ type: 'refresh-rest-cycle' });
   });
 
@@ -317,6 +342,46 @@ describe('pet-control-surface', () => {
 
     expect(openSettingsWindow).toHaveBeenCalledOnce();
     expect(elements.contextMenu.hidden).toBe(true);
+  });
+
+  it('keeps the context menu inset from viewport edges so its shadow is not clipped', () => {
+    const elements = createElements();
+
+    const controlSurface = createPetControlSurface({
+      ...elements,
+      initialPetScale: 1,
+      preferencesStorage: createStorageStub(),
+      windowController: createWindowControllerSpy(),
+      applyPetScale() {},
+      openSettingsWindow() {},
+      dispatchRuntimeCommand() {},
+    });
+
+    controlSurface.attach();
+
+    vi.spyOn(elements.contextMenu, 'getBoundingClientRect').mockReturnValue({
+      x: 0, y: 0, width: 108, height: 44, top: 0, right: 108, bottom: 44, left: 0, toJSON: () => ({}),
+    });
+
+    elements.card.dispatchEvent(new MouseEvent('contextmenu', {
+      bubbles: true,
+      cancelable: true,
+      clientX: window.innerWidth + 100,
+      clientY: window.innerHeight + 100,
+    }));
+
+    expect(Number.parseFloat(elements.contextMenu.style.left)).toBeLessThanOrEqual(window.innerWidth - 108 - 18);
+    expect(Number.parseFloat(elements.contextMenu.style.top)).toBeLessThanOrEqual(window.innerHeight - 44 - 18);
+
+    elements.card.dispatchEvent(new MouseEvent('contextmenu', {
+      bubbles: true,
+      cancelable: true,
+      clientX: 0,
+      clientY: 0,
+    }));
+
+    expect(Number.parseFloat(elements.contextMenu.style.left)).toBeGreaterThanOrEqual(18);
+    expect(Number.parseFloat(elements.contextMenu.style.top)).toBeGreaterThanOrEqual(18);
   });
 
   it('closes the pet window from the custom menu action', () => {

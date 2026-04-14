@@ -3,6 +3,8 @@ import {
   clampIdleRestDelayMs,
   clampPetScale,
   clampRestDurationMs,
+  MAX_PET_SCALE,
+  MIN_PET_SCALE,
   savePetPreferences,
 } from './pet-preferences';
 import {
@@ -15,6 +17,7 @@ import type { PetWindowController } from './pet-window';
 const DRAG_THRESHOLD_PX = 8;
 const CONTEXT_MENU_CLOSE_DELAY_MS = 2000;
 const CONTEXT_MENU_GRACE_PX = 8;
+const CONTEXT_MENU_SHADOW_SAFE_INSET_PX = 18;
 
 export type ResizeCorner = 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right';
 
@@ -40,6 +43,7 @@ interface PetControlSurfaceElements {
   settingsAction?: HTMLElement;
   closeWindowAction: HTMLElement;
   resizeOverlay: HTMLElement;
+  resizeScaleLabel?: HTMLElement;
   saveResizeAction: HTMLElement;
   cancelResizeAction: HTMLElement;
   resizeHandles: HTMLElement[];
@@ -103,6 +107,33 @@ function formatDurationLabel(durationMs: number): string {
   return Number.isInteger(seconds) ? `${seconds} 秒` : `${seconds.toFixed(1)} 秒`;
 }
 
+function formatResizeScaleLabel(scale: number, maxScale: number): string {
+  const effectiveMaxScale = Math.min(MAX_PET_SCALE, Math.max(MIN_PET_SCALE, maxScale));
+  const labelRange = effectiveMaxScale - MIN_PET_SCALE;
+
+  if (labelRange <= 0) {
+    return '100%';
+  }
+
+  const normalizedScale = (scale - MIN_PET_SCALE) / labelRange;
+  const clampedPercentage = Math.max(0, Math.min(1, normalizedScale));
+  const displayPercentage = 5 + (clampedPercentage * 95);
+
+  return `${Math.round(displayPercentage)}%`;
+}
+
+function clampContextMenuAxis(position: number, size: number, viewportSize: number): number {
+  const shadowSafeInset = Math.min(CONTEXT_MENU_SHADOW_SAFE_INSET_PX, Math.max(0, (viewportSize - size) / 2));
+  const minPosition = shadowSafeInset;
+  const maxPosition = viewportSize - size - shadowSafeInset;
+
+  if (maxPosition < minPosition) {
+    return Math.max(0, Math.min(position, viewportSize - size));
+  }
+
+  return Math.max(minPosition, Math.min(position, maxPosition));
+}
+
 function readFileAsDataUrl(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
@@ -127,6 +158,7 @@ export function createPetControlSurface({
   settingsAction,
   closeWindowAction,
   resizeOverlay,
+  resizeScaleLabel,
   saveResizeAction,
   cancelResizeAction,
   resizeHandles,
@@ -177,6 +209,9 @@ export function createPetControlSurface({
   let activeRestConfig: PetRuntimeRestConfig = { ...initialRestConfig };
   let activeAppearanceSources: Partial<Record<PetVisualSlot, string>> = { ...initialAppearanceSources };
   let currentAppearancePreviewSources: Partial<Record<PetVisualSlot, string>> = { ...initialAppearancePreviewSources };
+  const effectiveMaxPetScale = typeof maxPetScale === 'number'
+    ? Math.min(MAX_PET_SCALE, Math.max(MIN_PET_SCALE, maxPetScale))
+    : MAX_PET_SCALE;
 
   function getActiveScale(): number {
     return isResizeEditing ? draftPetScale : savedPetScale;
@@ -236,6 +271,10 @@ export function createPetControlSurface({
     contextMenu.style.left = `${contextMenuPosition.x}px`;
     contextMenu.style.top = `${contextMenuPosition.y}px`;
     resizeOverlay.hidden = !isResizeEditing;
+    if (resizeScaleLabel) {
+      resizeScaleLabel.hidden = !isResizeEditing;
+      resizeScaleLabel.textContent = formatResizeScaleLabel(nextScale, effectiveMaxPetScale);
+    }
     resizeHandles.forEach((handle) => {
       handle.hidden = !isResizeEditing;
     });
@@ -305,8 +344,8 @@ export function createPetControlSurface({
     const menuRect = contextMenu.getBoundingClientRect();
 
     contextMenuPosition = {
-      x: Math.max(0, Math.min(contextMenuPosition.x, window.innerWidth - menuRect.width)),
-      y: Math.max(0, Math.min(contextMenuPosition.y, window.innerHeight - menuRect.height)),
+      x: clampContextMenuAxis(contextMenuPosition.x, menuRect.width, window.innerWidth),
+      y: clampContextMenuAxis(contextMenuPosition.y, menuRect.height, window.innerHeight),
     };
   }
 
