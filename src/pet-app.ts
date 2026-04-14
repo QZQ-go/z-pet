@@ -15,7 +15,6 @@ import { renderPetStage } from './pet-stage';
 import { createPetState, type PetMode } from './pet-state';
 import {
   createPetWindowController,
-  type LogicalPointValue,
   type LogicalSizeValue,
   type PetWindowController,
   type PetWindowResizeAnchor,
@@ -24,7 +23,6 @@ import {
   DEFAULT_PET_VISUAL_GEOMETRY,
   loadPetVisualGeometry,
   resolveContainedImageRect,
-  type PetVisualBounds,
   type PetVisualGeometry,
 } from './pet-geometry';
 
@@ -44,11 +42,6 @@ const PET_WINDOW_RESIZE_EDIT_TOP_CLEARANCE_PX = 76;
 const PET_WINDOW_RESIZE_EDIT_TOP_CLEARANCE_MIN_PX = 44;
 const PET_WINDOW_HORIZONTAL_MARGIN_PX = PET_WINDOW_BASE_WIDTH_PX - PET_STAGE_BASE_WIDTH_PX;
 const PET_WINDOW_TOP_MARGIN_PX = PET_WINDOW_BASE_HEIGHT_PX - PET_STAGE_BASE_HEIGHT_PX;
-
-interface PetLayoutState {
-  petScale: number;
-  isEditing: boolean;
-}
 
 function createFallbackStorage(): Pick<Storage, 'getItem' | 'setItem'> {
   const map = new Map<string, string>();
@@ -94,22 +87,6 @@ function resolvePetWindowLayout(petScale: number, isEditing: boolean): LogicalSi
   };
 }
 
-function resolveStageLogicalSize(petScale: number): LogicalSizeValue {
-  return {
-    width: PET_STAGE_BASE_WIDTH_PX * petScale,
-    height: PET_STAGE_BASE_HEIGHT_PX * petScale,
-  };
-}
-
-function resolveStageOrigin(layout: LogicalSizeValue, petScale: number): LogicalPointValue {
-  const stageSize = resolveStageLogicalSize(petScale);
-
-  return {
-    x: (layout.width - stageSize.width) / 2,
-    y: layout.height - stageSize.height,
-  };
-}
-
 function resolveMaxPetScaleForScreenHeight(screenHeight: number): number {
   if (!Number.isFinite(screenHeight) || screenHeight <= 0) {
     return MAX_PET_SCALE;
@@ -123,56 +100,12 @@ function areLogicalSizesEqual(left: LogicalSizeValue | null, right: LogicalSizeV
   return left?.width === right?.width && left?.height === right?.height;
 }
 
-function resolveResizeWindowAnchor(activeResizeCorner: ResizeCorner | null, isEditing: boolean): PetWindowResizeAnchor {
-  if (!isEditing || !activeResizeCorner) {
-    return 'bottom-center';
+function resolvePetScaleFromWindowWidth(width: number, maxPetScale: number): number {
+  if (!Number.isFinite(width) || width <= 0) {
+    return 1;
   }
 
-  switch (activeResizeCorner) {
-    case 'top-left':
-      return 'bottom-right';
-    case 'top-right':
-      return 'bottom-left';
-    case 'bottom-left':
-      return 'top-right';
-    case 'bottom-right':
-      return 'top-left';
-  }
-}
-
-function resolveAnchorRatios(bounds: PetVisualBounds, activeResizeCorner: ResizeCorner | null): { x: number; y: number } {
-  switch (activeResizeCorner) {
-    case 'top-left':
-      return { x: bounds.right, y: bounds.bottom };
-    case 'top-right':
-      return { x: bounds.left, y: bounds.bottom };
-    case 'bottom-left':
-      return { x: bounds.right, y: bounds.top };
-    case 'bottom-right':
-      return { x: bounds.left, y: bounds.top };
-    default:
-      return {
-        x: (bounds.left + bounds.right) / 2,
-        y: bounds.bottom,
-      };
-  }
-}
-
-function resolveWindowAnchorPoint(
-  layout: LogicalSizeValue,
-  petScale: number,
-  geometry: PetVisualGeometry,
-  activeResizeCorner: ResizeCorner | null,
-): LogicalPointValue {
-  const stageSize = resolveStageLogicalSize(petScale);
-  const stageOrigin = resolveStageOrigin(layout, petScale);
-  const anchorRatios = resolveAnchorRatios(geometry.bounds, activeResizeCorner);
-  const renderedImageRect = resolveContainedImageRect(stageSize, geometry.imageSize);
-
-  return {
-    x: stageOrigin.x + renderedImageRect.left + (renderedImageRect.width * anchorRatios.x),
-    y: stageOrigin.y + renderedImageRect.top + (renderedImageRect.height * anchorRatios.y),
-  };
+  return clampPetScale(width / PET_WINDOW_BASE_WIDTH_PX, { max: maxPetScale });
 }
 
 function applySavedAppearanceSources(
@@ -211,10 +144,6 @@ export function mountPetApp(
   let activeHitTester = hitTester ?? createAlphaHitTester({ appearance: activeAppearance });
   let currentPetScale = initialPetScale;
   let currentMode: PetMode = state.mode;
-  let currentVisualGeometry: PetVisualGeometry = {
-    bounds: { ...DEFAULT_PET_VISUAL_GEOMETRY.bounds },
-    imageSize: { ...DEFAULT_PET_VISUAL_GEOMETRY.imageSize },
-  };
   let visualBoundsRequestId = 0;
   const initialAsset = resolveAssetForSlot(activeAppearance, state.mode);
 
@@ -272,12 +201,6 @@ export function mountPetApp(
   const mountedCancelResizeAction = cancelResizeAction;
   const mountedResizeHandles = resizeHandles;
   let lastAppliedWindowLayout: LogicalSizeValue | null = null;
-  let pendingWindowLayoutRequest: {
-    size: LogicalSizeValue;
-    anchorPoint: { current: LogicalPointValue; next: LogicalPointValue } | null;
-    fallbackAnchor: PetWindowResizeAnchor;
-  } | null = null;
-  let activeWindowLayoutSync: Promise<void> | null = null;
 
   function applyPetScale(scale: number): void {
     currentPetScale = scale;
@@ -286,7 +209,6 @@ export function mountPetApp(
   }
 
   function applyVisualGeometry(geometry: PetVisualGeometry): void {
-    currentVisualGeometry = geometry;
     const renderedImageRect = resolveContainedImageRect(
       {
         width: PET_STAGE_BASE_WIDTH_PX,
@@ -323,80 +245,30 @@ export function mountPetApp(
     });
   }
 
-  function flushWindowLayoutSync(): void {
-    if (activeWindowLayoutSync || !pendingWindowLayoutRequest) {
-      return;
-    }
-
-    const nextRequest = pendingWindowLayoutRequest;
-    pendingWindowLayoutRequest = null;
-    const nextLayout = nextRequest.size;
-
-    if (areLogicalSizesEqual(lastAppliedWindowLayout, nextLayout)) {
-      flushWindowLayoutSync();
-      return;
-    }
-
-    activeWindowLayoutSync = (
-      nextRequest.anchorPoint && windowController.syncWindowSizeKeepingPoint
-        ? windowController.syncWindowSizeKeepingPoint(nextLayout, nextRequest.anchorPoint)
-        : windowController.syncWindowSizeKeepingAnchor
-          ? windowController.syncWindowSizeKeepingAnchor(nextLayout, nextRequest.fallbackAnchor)
-          : windowController.syncWindowSizeKeepingBottomCenter(nextLayout)
-    )
-      .catch(() => {})
-      .then(() => {
-        lastAppliedWindowLayout = nextLayout;
-      })
-      .finally(() => {
-        activeWindowLayoutSync = null;
-        flushWindowLayoutSync();
-      });
-  }
-
   function syncWindowLayout({
     petScale,
-    previousPetScale,
     isEditing,
-    wasEditing,
     activeResizeCorner,
   }: {
     petScale: number;
-    previousPetScale: number;
     isEditing: boolean;
-    wasEditing: boolean;
     activeResizeCorner: ResizeCorner | null;
   }): void {
-    const previousState: PetLayoutState = {
-      petScale: previousPetScale,
-      isEditing: wasEditing,
-    };
-    const nextState: PetLayoutState = {
-      petScale,
-      isEditing,
-    };
-    const nextLayout = resolvePetWindowLayout(nextState.petScale, nextState.isEditing);
-    const previousLayout = resolvePetWindowLayout(previousState.petScale, previousState.isEditing);
-    const effectiveResizeCorner = nextState.isEditing ? activeResizeCorner : null;
-    const fallbackAnchor = resolveResizeWindowAnchor(activeResizeCorner, isEditing);
-    const anchorPoint = {
-      current: resolveWindowAnchorPoint(previousLayout, previousState.petScale, currentVisualGeometry, effectiveResizeCorner),
-      next: resolveWindowAnchorPoint(nextLayout, nextState.petScale, currentVisualGeometry, effectiveResizeCorner),
-    };
+    const nextLayout = resolvePetWindowLayout(petScale, isEditing);
 
-    if (
-      areLogicalSizesEqual(pendingWindowLayoutRequest?.size ?? null, nextLayout)
-      || areLogicalSizesEqual(lastAppliedWindowLayout, nextLayout)
-    ) {
+    if (areLogicalSizesEqual(lastAppliedWindowLayout, nextLayout)) {
       return;
     }
 
-    pendingWindowLayoutRequest = {
-      size: nextLayout,
-      anchorPoint,
-      fallbackAnchor,
-    };
-    flushWindowLayoutSync();
+    const resizePromise = isEditing && activeResizeCorner && windowController.syncWindowSizeKeepingAnchor
+      ? windowController.syncWindowSizeKeepingAnchor(nextLayout, activeResizeCorner)
+      : windowController.syncWindowSizeKeepingBottomCenter(nextLayout);
+
+    void resizePromise
+      .catch(() => {})
+      .then(() => {
+        lastAppliedWindowLayout = nextLayout;
+      });
   }
 
   const runtime = createPetRuntime({
@@ -442,13 +314,10 @@ export function mountPetApp(
 
     const nextScale = clampPetScale(nextPreferences.petScale, { max: maxPetScale });
     if (Math.abs(nextScale - currentPetScale) > 0.0001) {
-      const previousPetScale = currentPetScale;
       applyPetScale(nextScale);
       syncWindowLayout({
         petScale: nextScale,
-        previousPetScale,
         isEditing: false,
-        wasEditing: false,
         activeResizeCorner: null,
       });
     }
@@ -485,6 +354,29 @@ export function mountPetApp(
 
   void runtime.dispatch({ type: 'set-interactive', interactive: false });
   void windowController.onFocusChanged(() => {});
+  void windowController.onResized?.((size) => {
+    if (!controlSurface.isResizeEditing()) {
+      return;
+    }
+
+    const nextScale = resolvePetScaleFromWindowWidth(size.width, maxPetScale);
+    controlSurface.syncResizePreviewScale(nextScale);
+
+    const expectedLayout = resolvePetWindowLayout(nextScale, true);
+    if (areLogicalSizesEqual(size, expectedLayout)) {
+      lastAppliedWindowLayout = expectedLayout;
+      return;
+    }
+
+    const activeResizeCorner = controlSurface.getActiveResizeCorner();
+    const correction = activeResizeCorner && windowController.syncWindowSizeKeepingAnchor
+      ? windowController.syncWindowSizeKeepingAnchor(expectedLayout, activeResizeCorner as PetWindowResizeAnchor)
+      : windowController.syncWindowSizeKeepingBottomCenter(expectedLayout);
+
+    void correction.catch(() => {}).then(() => {
+      lastAppliedWindowLayout = expectedLayout;
+    });
+  });
 
   window.addEventListener('storage', (event) => {
     if (event.key && event.key !== PREFERENCES_KEY) {

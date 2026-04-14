@@ -51,28 +51,34 @@ function createWindowControllerSpy(): PetWindowController & {
   setInteractiveCalls: boolean[];
   focusWindowCalls: number;
   startDraggingCalls: number;
+  startResizingCalls: string[];
   closeWindowCalls: number;
   syncWindowSizeCalls: Array<{ width: number; height: number }>;
   syncWindowSizeAnchorCalls: PetWindowResizeAnchor[];
   syncWindowSizePointCalls: Array<{ current: LogicalPointValue; next: LogicalPointValue }>;
   cursorPosition: PhysicalPoint | null;
   windowOuterPosition: PhysicalPoint | null;
+  windowOuterSize: { width: number; height: number };
   scaleFactor: number;
   triggerFocusChange: (focused: boolean) => Promise<void>;
+  triggerResize: (size: { width: number; height: number }) => Promise<void>;
 } {
   const setInteractiveCalls: boolean[] = [];
   const focusChangeHandlers = new Set<(focused: boolean) => void | Promise<void>>();
+  const resizeHandlers = new Set<(size: { width: number; height: number }) => void | Promise<void>>();
 
   return {
     setInteractiveCalls,
     focusWindowCalls: 0,
     startDraggingCalls: 0,
+    startResizingCalls: [],
     closeWindowCalls: 0,
     syncWindowSizeCalls: [],
     syncWindowSizeAnchorCalls: [],
     syncWindowSizePointCalls: [],
     cursorPosition: null,
     windowOuterPosition: { x: 0, y: 0 },
+    windowOuterSize: { width: 360, height: 480 },
     scaleFactor: 1,
     async setInteractive(interactive: boolean): Promise<void> {
       setInteractiveCalls.push(interactive);
@@ -83,12 +89,17 @@ function createWindowControllerSpy(): PetWindowController & {
     async startDragging(): Promise<void> {
       this.startDraggingCalls += 1;
     },
+    async startResizing(corner: Parameters<NonNullable<PetWindowController['startResizing']>>[0]): Promise<boolean> {
+      this.startResizingCalls.push(corner);
+      return true;
+    },
     async closeWindow(): Promise<void> {
       this.closeWindowCalls += 1;
     },
     async syncWindowSizeKeepingBottomCenter(size): Promise<void> {
       this.syncWindowSizeCalls.push(size);
       this.syncWindowSizeAnchorCalls.push('bottom-center');
+      this.windowOuterSize = size;
     },
     async syncWindowSizeKeepingAnchor(size, anchor): Promise<void> {
       if (anchor === 'bottom-center') {
@@ -98,6 +109,7 @@ function createWindowControllerSpy(): PetWindowController & {
 
       this.syncWindowSizeCalls.push(size);
       this.syncWindowSizeAnchorCalls.push(anchor);
+      this.windowOuterSize = size;
     },
     async syncWindowSizeKeepingPoint(size, anchor): Promise<void> {
       this.syncWindowSizeCalls.push(size);
@@ -105,6 +117,10 @@ function createWindowControllerSpy(): PetWindowController & {
         current: anchor.current,
         next: anchor.next ?? anchor.current,
       });
+      this.windowOuterSize = size;
+    },
+    async getWindowOuterSize(): Promise<{ width: number; height: number }> {
+      return this.windowOuterSize;
     },
     async getCursorPosition(): Promise<PhysicalPoint | null> {
       return this.cursorPosition;
@@ -125,6 +141,19 @@ function createWindowControllerSpy(): PetWindowController & {
     async triggerFocusChange(focused: boolean): Promise<void> {
       for (const handler of focusChangeHandlers) {
         await handler(focused);
+      }
+    },
+    async onResized(handler: (size: { width: number; height: number }) => void | Promise<void>): Promise<() => void> {
+      resizeHandlers.add(handler);
+
+      return () => {
+        resizeHandlers.delete(handler);
+      };
+    },
+    async triggerResize(size: { width: number; height: number }): Promise<void> {
+      this.windowOuterSize = size;
+      for (const handler of resizeHandlers) {
+        await handler(size);
       }
     },
   };
@@ -219,21 +248,6 @@ async function flushMicrotasks(times = 2): Promise<void> {
 
 function getLastItem<T>(items: T[]): T | undefined {
   return items[items.length - 1];
-}
-
-function createDeferredPromise<T = void>(): {
-  promise: Promise<T>;
-  resolve: (value: T | PromiseLike<T>) => void;
-  reject: (reason?: unknown) => void;
-} {
-  let resolve!: (value: T | PromiseLike<T>) => void;
-  let reject!: (reason?: unknown) => void;
-  const promise = new Promise<T>((promiseResolve, promiseReject) => {
-    resolve = promiseResolve;
-    reject = promiseReject;
-  });
-
-  return { promise, resolve, reject };
 }
 
 describe('pet-app', () => {
@@ -508,7 +522,7 @@ describe('pet-app', () => {
     expect(openPetConsoleWindowMock).toHaveBeenCalledOnce();
   });
 
-  it('expands the transparent window for resize controls and larger draft scales', async () => {
+  it('expands the transparent window for resize controls without starting a resize feedback loop', async () => {
     const root = document.createElement('div');
     const windowController = createWindowControllerSpy();
 
@@ -541,25 +555,13 @@ describe('pet-app', () => {
       clientX: 40,
       clientY: 40,
     }));
-    window.dispatchEvent(new MouseEvent('mouseup', {
-      bubbles: true,
-      clientX: 40,
-      clientY: 40,
-    }));
 
-    await vi.waitFor(() => {
-      const grownLayout = getLastItem(windowController.syncWindowSizeCalls);
-
-      if (!editLayout || !grownLayout) {
-        throw new Error('Expected window layout sync calls during resize editing');
-      }
-
-      expect(grownLayout.width).toBeGreaterThan(editLayout.width);
-      expect(grownLayout.height).toBeGreaterThan(editLayout.height);
-    });
+    expect(windowController.startResizingCalls).toEqual(['top-left']);
+    expect(getLastItem(windowController.syncWindowSizeCalls)).toEqual(editLayout);
+    expect(Number(root.style.getPropertyValue('--pet-scale'))).toBe(1);
   });
 
-  it('keeps the opposite visual corner fixed while the dragged handle resizes', async () => {
+  it('updates the preview scale from native resize events instead of pointer geometry', async () => {
     const root = document.createElement('div');
     const windowController = createWindowControllerSpy();
 
@@ -578,37 +580,15 @@ describe('pet-app', () => {
       clientX: 100,
       clientY: 100,
     }));
-    window.dispatchEvent(new MouseEvent('mousemove', {
-      bubbles: true,
-      clientX: 60,
-      clientY: 60,
-    }));
-    window.dispatchEvent(new MouseEvent('mouseup', {
-      bubbles: true,
-      clientX: 60,
-      clientY: 60,
-    }));
 
-    await vi.waitFor(() => {
-      expect(windowController.syncWindowSizePointCalls.some((call) => call.next.x < call.current.x && call.next.y < call.current.y)).toBe(true);
-    });
+    await windowController.triggerResize({ width: 540, height: 720 });
+
+    expect(Number(root.style.getPropertyValue('--pet-scale'))).toBeCloseTo(1.5, 3);
   });
 
-  it('coalesces queued window resize syncs to the latest drag layout', async () => {
+  it('starts native resize dragging from the handle instead of queuing manual window syncs', async () => {
     const root = document.createElement('div');
-    const syncWindowSizeCalls: Array<{ width: number; height: number }> = [];
-    const pendingSyncs: Array<ReturnType<typeof createDeferredPromise<void>>> = [];
     const windowController = createWindowControllerSpy();
-
-    const syncWindowSize = async (size: { width: number; height: number }): Promise<void> => {
-      syncWindowSizeCalls.push(size);
-      const deferred = createDeferredPromise<void>();
-      pendingSyncs.push(deferred);
-      return deferred.promise;
-    };
-    windowController.syncWindowSizeKeepingBottomCenter = syncWindowSize;
-    windowController.syncWindowSizeKeepingPoint = async (size): Promise<void> => syncWindowSize(size);
-    windowController.syncWindowSizeKeepingAnchor = async (size): Promise<void> => syncWindowSize(size);
 
     await mountPetApp(root, {
       appearance: createTestAppearance(),
@@ -616,11 +596,12 @@ describe('pet-app', () => {
       windowController,
     });
 
-    expect(syncWindowSizeCalls).toEqual([{ width: 360, height: 480 }]);
+    expect(getLastItem(windowController.syncWindowSizeCalls)).toEqual({ width: 360, height: 480 });
 
     enterResizeMode(root);
     await flushMicrotasks();
-    expect(syncWindowSizeCalls).toEqual([{ width: 360, height: 480 }]);
+    const syncCallCountBeforeResize = windowController.syncWindowSizeCalls.length;
+    expect(getLastItem(windowController.syncWindowSizeCalls)).toEqual({ width: 360, height: 556 });
 
     const resizeHandle = getResizeHandle(root, 'bottom-right');
     resizeHandle.dispatchEvent(new MouseEvent('mousedown', {
@@ -632,54 +613,23 @@ describe('pet-app', () => {
       screenY: 500,
     }));
 
-    window.dispatchEvent(new MouseEvent('mousemove', {
-      bubbles: true,
-      clientX: 140,
-      clientY: 140,
-      screenX: 640,
-      screenY: 540,
-    }));
-    window.dispatchEvent(new MouseEvent('mousemove', {
-      bubbles: true,
-      clientX: 170,
-      clientY: 170,
-      screenX: 670,
-      screenY: 570,
-    }));
-    window.dispatchEvent(new MouseEvent('mouseup', {
-      bubbles: true,
-      clientX: 170,
-      clientY: 170,
-      screenX: 670,
-      screenY: 570,
-    }));
-
-    await flushMicrotasks();
-    expect(syncWindowSizeCalls).toEqual([{ width: 360, height: 480 }]);
-
-    pendingSyncs.shift()?.resolve(undefined);
-    await flushMicrotasks(4);
-
-    expect(syncWindowSizeCalls).toHaveLength(2);
-    expect(syncWindowSizeCalls[1].width).toBeGreaterThan(360);
-    expect(syncWindowSizeCalls[1].height).toBeGreaterThan(556);
-
-    pendingSyncs.shift()?.resolve(undefined);
-    await flushMicrotasks(4);
+    expect(windowController.startResizingCalls).toEqual(['bottom-right']);
+    expect(windowController.syncWindowSizeCalls).toHaveLength(syncCallCountBeforeResize);
   });
 
-  it('caps resize growth so the pet stage never exceeds half the screen height', async () => {
+  it('caps native resize growth so the pet stage never exceeds half the screen height', async () => {
     Object.defineProperty(window.screen, 'availHeight', {
       configurable: true,
       value: 1200,
     });
 
     const root = document.createElement('div');
+    const windowController = createWindowControllerSpy();
 
     await mountPetApp(root, {
       appearance: createTestAppearance(),
       storage: createStorageStub(),
-      windowController: createWindowControllerSpy(),
+      windowController,
     });
 
     enterResizeMode(root);
@@ -691,16 +641,8 @@ describe('pet-app', () => {
       clientX: 100,
       clientY: 100,
     }));
-    window.dispatchEvent(new MouseEvent('mousemove', {
-      bubbles: true,
-      clientX: 500,
-      clientY: 500,
-    }));
-    window.dispatchEvent(new MouseEvent('mouseup', {
-      bubbles: true,
-      clientX: 500,
-      clientY: 500,
-    }));
+
+    await windowController.triggerResize({ width: 1000, height: 1300 });
 
     const scale = Number(root.style.getPropertyValue('--pet-scale'));
     expect(scale).toBeCloseTo(1200 / 2 / 440, 3);
@@ -996,16 +938,7 @@ describe('pet-app', () => {
       clientX: 100,
       clientY: 100,
     }));
-    window.dispatchEvent(new MouseEvent('mousemove', {
-      bubbles: true,
-      clientX: 160,
-      clientY: 160,
-    }));
-    window.dispatchEvent(new MouseEvent('mouseup', {
-      bubbles: true,
-      clientX: 160,
-      clientY: 160,
-    }));
+    await windowController.triggerResize({ width: 540, height: 720 });
 
     root.querySelector<HTMLElement>('[data-action="save-resize"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
 
@@ -1077,17 +1010,18 @@ describe('pet-app', () => {
   });
 
   it.each([
-    ['top-left', { x: 40, y: 40 }],
-    ['top-right', { x: 160, y: 40 }],
-    ['bottom-left', { x: 40, y: 160 }],
-    ['bottom-right', { x: 160, y: 160 }],
-  ])('grows the pet when the %s resize grip is dragged outward', async (corner, endPoint) => {
+    ['top-left'],
+    ['top-right'],
+    ['bottom-left'],
+    ['bottom-right'],
+  ])('starts native resize dragging when the %s resize grip is pressed', async (corner) => {
     const root = document.createElement('div');
+    const windowController = createWindowControllerSpy();
 
     await mountPetApp(root, {
       appearance: createTestAppearance(),
       storage: createStorageStub(),
-      windowController: createWindowControllerSpy(),
+      windowController,
     });
 
     enterResizeMode(root);
@@ -1099,91 +1033,12 @@ describe('pet-app', () => {
       clientX: 100,
       clientY: 100,
     }));
-    window.dispatchEvent(new MouseEvent('mousemove', {
-      bubbles: true,
-      clientX: endPoint.x,
-      clientY: endPoint.y,
-    }));
-    window.dispatchEvent(new MouseEvent('mouseup', {
-      bubbles: true,
-      clientX: endPoint.x,
-      clientY: endPoint.y,
-    }));
-
-    expect(Number(root.style.getPropertyValue('--pet-scale'))).toBeGreaterThan(1);
-  });
-
-  it('keeps growing from the dominant outward axis on an imperfect top-left corner drag', async () => {
-    const root = document.createElement('div');
-
-    await mountPetApp(root, {
-      appearance: createTestAppearance(),
-      storage: createStorageStub(),
-      windowController: createWindowControllerSpy(),
-    });
-
-    enterResizeMode(root);
-
-    const resizeHandle = getResizeHandle(root, 'top-left');
-    resizeHandle.dispatchEvent(new MouseEvent('mousedown', {
-      bubbles: true,
-      button: 0,
-      clientX: 100,
-      clientY: 100,
-    }));
-    window.dispatchEvent(new MouseEvent('mousemove', {
-      bubbles: true,
-      clientX: 40,
-      clientY: 140,
-    }));
-    window.dispatchEvent(new MouseEvent('mouseup', {
-      bubbles: true,
-      clientX: 40,
-      clientY: 140,
-    }));
-
-    expect(Number(root.style.getPropertyValue('--pet-scale'))).toBeGreaterThan(1.2);
-  });
-
-  it.each([
-    ['top-left', { x: 160, y: 160 }],
-    ['top-right', { x: 40, y: 160 }],
-    ['bottom-left', { x: 160, y: 40 }],
-    ['bottom-right', { x: 40, y: 40 }],
-  ])('shrinks the pet when the %s resize grip is dragged inward', async (corner, endPoint) => {
-    const root = document.createElement('div');
-
-    await mountPetApp(root, {
-      appearance: createTestAppearance(),
-      storage: createStorageStub(),
-      windowController: createWindowControllerSpy(),
-    });
-
-    enterResizeMode(root);
-
-    const resizeHandle = getResizeHandle(root, corner);
-    resizeHandle.dispatchEvent(new MouseEvent('mousedown', {
-      bubbles: true,
-      button: 0,
-      clientX: 100,
-      clientY: 100,
-    }));
-    window.dispatchEvent(new MouseEvent('mousemove', {
-      bubbles: true,
-      clientX: endPoint.x,
-      clientY: endPoint.y,
-    }));
-    window.dispatchEvent(new MouseEvent('mouseup', {
-      bubbles: true,
-      clientX: endPoint.x,
-      clientY: endPoint.y,
-    }));
-
-    expect(Number(root.style.getPropertyValue('--pet-scale'))).toBeLessThan(1);
+    expect(windowController.startResizingCalls).toEqual([corner]);
   });
 
   it('applies the resized scale even when saving preferences throws', async () => {
     const root = document.createElement('div');
+    const windowController = createWindowControllerSpy();
     const storage = {
       getItem(): string | null {
         return null;
@@ -1196,7 +1051,7 @@ describe('pet-app', () => {
     await mountPetApp(root, {
       appearance: createTestAppearance(),
       storage,
-      windowController: createWindowControllerSpy(),
+      windowController,
     });
 
     enterResizeMode(root);
@@ -1208,16 +1063,7 @@ describe('pet-app', () => {
       clientX: 100,
       clientY: 100,
     }));
-    window.dispatchEvent(new MouseEvent('mousemove', {
-      bubbles: true,
-      clientX: 160,
-      clientY: 160,
-    }));
-    window.dispatchEvent(new MouseEvent('mouseup', {
-      bubbles: true,
-      clientX: 160,
-      clientY: 160,
-    }));
+    await windowController.triggerResize({ width: 540, height: 720 });
 
     expect(() => {
       root.querySelector<HTMLElement>('[data-action="save-resize"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
@@ -1249,16 +1095,7 @@ describe('pet-app', () => {
       clientX: 100,
       clientY: 100,
     }));
-    window.dispatchEvent(new MouseEvent('mousemove', {
-      bubbles: true,
-      clientX: 160,
-      clientY: 160,
-    }));
-    window.dispatchEvent(new MouseEvent('mouseup', {
-      bubbles: true,
-      clientX: 160,
-      clientY: 160,
-    }));
+    await windowController.triggerResize({ width: 540, height: 720 });
 
     const draftScale = Number(root.style.getPropertyValue('--pet-scale'));
     expect(draftScale).toBeGreaterThan(1);
