@@ -52,7 +52,6 @@ const CURSOR_POLL_INTERVAL_MS = 100;
 const PET_STAGE_BASE_WIDTH_PX = 320;
 const PET_STAGE_BASE_HEIGHT_PX = 440;
 const PET_LAYOUT_SAFE_INSET_PX = 72;
-const PET_WINDOW_BASE_WIDTH_PX = 360;
 const PET_WINDOW_RESIZE_EDIT_TOP_CLEARANCE_PX = 76;
 const PET_WINDOW_RESIZE_EDIT_TOP_CLEARANCE_MIN_PX = 44;
 
@@ -143,7 +142,13 @@ function resolvePetScaleFromWindowWidth(width: number, maxPetScale: number): num
     return 1;
   }
 
-  return clampPetScale(width / PET_WINDOW_BASE_WIDTH_PX, { max: maxPetScale });
+  const subjectFrameWidth = width - (PET_LAYOUT_SAFE_INSET_PX * 2);
+
+  if (subjectFrameWidth <= 0) {
+    return 1;
+  }
+
+  return clampPetScale(subjectFrameWidth / PET_STAGE_BASE_WIDTH_PX, { max: maxPetScale });
 }
 
 function applySavedAppearanceSources(

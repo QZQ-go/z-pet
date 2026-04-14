@@ -16,7 +16,7 @@ describe('pet-stage', () => {
     const centralStageIndex = markup.indexOf('class="pet-central-stage"');
     const subjectFrameIndex = markup.indexOf('class="pet-subject-frame" data-pet-subject-frame');
     const petCardIndex = markup.indexOf('class="pet-card pet-card--idle pet-card--front-visible"');
-    const resizeOverlayIndex = markup.indexOf('class="pet-resize-overlay" hidden');
+    const resizeOverlayIndex = markup.indexOf('class="pet-resize-overlay"');
 
     expect(markup).toContain('class="pet-shell"');
     expect(markup).toContain('class="pet-stage pet--idle"');
@@ -152,6 +152,11 @@ describe('pet-stage', () => {
     expect(markup).toContain('data-resize-corner="top-right"');
     expect(markup).toContain('data-resize-corner="bottom-left"');
     expect(markup).toContain('data-resize-corner="bottom-right"');
+    expect(markup).toContain('class="pet-resize-overlay" data-tauri-drag-region="false"');
+    expect(markup).toContain('class="pet-visual-frame" data-tauri-drag-region="false"');
+    expect(markup).toContain('data-resize-corner="top-left" data-tauri-drag-region="false"');
+    expect(markup).toContain('data-action="save-resize" data-tauri-drag-region="false"');
+    expect(markup).toContain('data-action="cancel-resize" data-tauri-drag-region="false"');
     expect(markup).toContain('--pet-scale: 1.25');
     expect(visualFrameIndex).toBeGreaterThan(-1);
     expect(resizeActionsIndex).toBeGreaterThan(visualFrameIndex);
@@ -174,7 +179,7 @@ describe('pet-stage', () => {
       },
     });
 
-    expect(markup).toContain('<div class="pet-resize-overlay" hidden>');
+    expect(markup).toContain('<div class="pet-resize-overlay" data-tauri-drag-region="false" hidden>');
     expect(markup).toContain('pet-resize-scale-label');
     expect(markup).toContain('data-resize-scale-label hidden');
   });

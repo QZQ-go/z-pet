@@ -140,14 +140,14 @@ export function renderPetStage({
             </button>
           </div>
         </div>
-        <div class="pet-resize-overlay"${isEditing ? '' : ' hidden'}>
-          <div class="pet-visual-frame">
-            ${resizeCorners.map((corner) => `<button class="pet-resize-handle" type="button" aria-label="调整桌宠大小" data-resize-corner="${corner}"${isEditing ? '' : ' hidden'}></button>`).join('')}
+        <div class="pet-resize-overlay" data-tauri-drag-region="false"${isEditing ? '' : ' hidden'}>
+          <div class="pet-visual-frame" data-tauri-drag-region="false">
+            ${resizeCorners.map((corner) => `<button class="pet-resize-handle" type="button" aria-label="调整桌宠大小" data-resize-corner="${corner}" data-tauri-drag-region="false"${isEditing ? '' : ' hidden'}></button>`).join('')}
           </div>
           <div class="pet-resize-actions">
             <div class="pet-resize-scale-label" data-resize-scale-label${isEditing ? '' : ' hidden'}>${scaleLabel}</div>
-            <button class="pet-resize-action" type="button" data-action="save-resize"${isEditing ? '' : ' hidden'}>保存</button>
-            <button class="pet-resize-action" type="button" data-action="cancel-resize"${isEditing ? '' : ' hidden'}>取消</button>
+            <button class="pet-resize-action" type="button" data-action="save-resize" data-tauri-drag-region="false"${isEditing ? '' : ' hidden'}>保存</button>
+            <button class="pet-resize-action" type="button" data-action="cancel-resize" data-tauri-drag-region="false"${isEditing ? '' : ' hidden'}>取消</button>
           </div>
         </div>
       </div>

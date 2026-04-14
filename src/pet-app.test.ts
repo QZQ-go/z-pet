@@ -761,6 +761,25 @@ describe('pet-app', () => {
     expect(windowController.syncWindowSizeAnchorCalls).toEqual([]);
   });
 
+  it('keeps the existing pet scale when the edit-mode layout resize event is reported back', async () => {
+    const root = document.createElement('div');
+    const windowController = createWindowControllerSpy();
+    const editingWindowSize = resolvePetLayoutContract(1, true).windowSize;
+
+    await mountPetApp(root, {
+      appearance: createTestAppearance(),
+      storage: createStorageStub(),
+      windowController,
+    });
+
+    enterResizeMode(root);
+    const scaleLabelBeforeResizeEvent = root.querySelector<HTMLElement>('[data-resize-scale-label]')?.textContent;
+    await windowController.triggerResize(editingWindowSize);
+
+    expect(Number(root.style.getPropertyValue('--pet-scale'))).toBeCloseTo(1, 3);
+    expect(root.querySelector<HTMLElement>('[data-resize-scale-label]')?.textContent).toBe(scaleLabelBeforeResizeEvent);
+  });
+
   it('updates the preview scale from native resize events instead of pointer geometry', async () => {
     const root = document.createElement('div');
     const windowController = createWindowControllerSpy();
@@ -790,8 +809,8 @@ describe('pet-app', () => {
 
     await windowController.triggerResize({ width: 540, height: 720 });
 
-    expect(Number(root.style.getPropertyValue('--pet-scale'))).toBeCloseTo(1.5, 3);
-    expect(scaleLabel?.textContent).toBe('100%');
+    expect(Number(root.style.getPropertyValue('--pet-scale'))).toBeCloseTo((540 - (72 * 2)) / 320, 3);
+    expect(scaleLabel?.textContent).toBe('75%');
   });
 
   it('starts native resize dragging from the handle instead of queuing manual window syncs', async () => {
