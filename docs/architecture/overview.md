@@ -1,111 +1,110 @@
 # z-pet 架构总览
 
-## 目标
+> 状态：active
+> 维护人：qzq
+> 最后更新：2026-04-14
+> 更新触发：入口链路、核心模块边界、主装配文件或 Tauri 壳层接缝变化
 
-`z-pet` 是一个基于 Tauri 的桌面宠物项目，它围绕一个明确的产品思路展开：桌宠不是传统意义上依赖逐帧动画的吉祥物，而是一套通过**单图伪动画**和**受控状态切换**来呈现生命感的 2D 角色系统。
+## 一句话概括
 
-之所以这样设计，是因为项目希望同时保留三个优势：
+`z-pet` 是一个基于 Tauri 的桌面宠物应用：同一套前端代码提供主桌宠视图和独立控制台视图，桌宠行为由前端运行时驱动，原生窗口能力由 Tauri 壳层提供。
 
-- 相比 3D 或重帧动画，更低的运行成本
-- 基于透明静态图片素材的高自由度自定义能力
-- 面向未来 AI 驱动行为的扩展性，而不把整个应用绑死在某一个后端或某一种界面形态上
+## 当前整体结构
 
-因此，这套架构不应该把桌宠当成一堆临时拼接的 UI 交互，而应该把它视为一个能够持续运行、并对显式消息做出反应的长期运行时系统。
+当前代码可以分成四层：
 
-## 当前状态
+1. 入口装配层：决定当前启动主桌宠还是控制台
+2. 桌宠运行时：决定桌宠当前行为、动作节奏和素材切换
+3. 控制面：把用户操作或宿主操作翻译为命令
+4. Tauri 壳层：提供窗口和原生命令能力
 
-目前，大部分运行时逻辑和 UI 编排仍然集中在 `src/pet-app.ts` 中。
+## 主链路
 
-不过，已有的辅助模块已经隐约体现出了未来边界：
+`index.html` -> `src/main.ts` -> 根据 `view` 参数选择：
 
-- `src/pet-stage.ts`：负责渲染桌宠舞台和相关 UI
-- `src/pet-state.ts`：负责当前桌宠模式模型
-- `src/pet-window.ts`：封装窗口级别行为
-- `src/pet-preferences.ts`：处理持久化偏好设置
-- `src/pet-hit-test.ts`：处理基于透明度的交互命中逻辑
+- `src/pet-app.ts`：主桌宠窗口装配入口
+- `src/pet-console-app.ts`：独立控制台窗口装配入口
 
-这说明代码仓库里已经有了架构拆分所需的原材料，只是职责边界还没有真正落定。
+主桌宠窗口内部再把运行时、控制面、窗口控制器和舞台渲染组合起来。
 
-## 目标架构
-
-项目后续应围绕三个一级模块演进：
-
-1. **Pet Runtime（桌宠运行时）**
-2. **Control Surface（控制面）**
-3. **AI Gateway（AI 接入层）**
-
-这些模块之间应该通过明确的命令、事件或消息对象协作，而不是彼此直接修改内部状态。
-
-### 依赖规则
-
-- **Control Surface** 可以请求 **Pet Runtime** 改变行为，但不应直接操作渲染细节或素材切换逻辑。
-- **AI Gateway** 可以向系统发出意图或行为提示，但不应直接接管 DOM 更新、舞台渲染或窗口操作。
-- **Pet Runtime** 应该是唯一决定桌宠此刻“在表达什么、显示什么、要切换成什么”的模块。
-
-一句话总结就是：**输入来自外部，行为由运行时决定，而渲染层与控制层都应保持可替换。**
-
-## 模块摘要
+## 核心模块
 
 ### Pet Runtime
 
-负责桌宠内部行为模型：
+负责“桌宠现在应该表现成什么样”。
 
-- 桌宠模式与动作状态
-- 伪动画策略选择
-- 图片套组切换
-- 静息态定时行为
-- 对外部显式消息的响应
+当前主要代码位置：
 
-详见 `docs/architecture/pet-runtime.md`。
+- `src/pet-runtime.ts`
+- `src/pet-runtime-contract.ts`
+- `src/pet-state.ts`
+- `src/pet-appearance.ts`
+- `src/pet-stage.ts`
 
 ### Control Surface
 
-负责用户或宿主环境对桌宠的控制入口：
+负责“外部怎么向桌宠发命令”。
 
-- 右键菜单
-- 未来菜单栏集成
-- 未来管理面板
-- 偏好设置入口
-- 向运行时分发命令
+当前主要代码位置：
 
-详见 `docs/architecture/control-surface.md`。
+- `src/pet-control-surface.ts`
+- `src/pet-console-app.ts`
+- `src/pet-console-window.ts`
+- `src/pet-preferences.ts`
+- `src/pet-app.ts`
+
+### Host Shell
+
+负责“前端怎么获得桌面窗口能力”。
+
+当前主要代码位置：
+
+- `src/pet-window.ts`
+- `src-tauri/src/lib.rs`
+- `src-tauri/capabilities/default.json`
 
 ### AI Gateway
 
-负责未来 AI 相关的接入边界：
+负责未来 AI 接入边界。当前尚未落地实现，但必须保持独立，避免 AI 逻辑直接混入运行时和窗口层。
 
-- 后端连接与服务抽象
-- 将 AI 响应规范化为应用级意图
-- 将 AI 状态映射为桌宠可消费的行为信号
+## 关键依赖规则
 
-详见 `docs/architecture/ai-gateway.md`。
+- `src/main.ts` 只负责入口选择，不承担业务决策
+- `Pet Runtime` 决定模式、动作、休息循环和素材切换
+- `Control Surface` 只表达命令，不直接决定桌宠内部行为
+- `Host Shell` 只暴露窗口与原生命令，不承载桌宠领域逻辑
+- 未来 `AI Gateway` 只输出应用级意图，不直接改 DOM 或窗口
 
-## 设计原则
+## 当前代码地图
 
-### 1. 2D 优先
+### 入口与装配
 
-项目明确以 2D 角色素材为核心，而不是追求 3D 模拟。架构应把“单图角色包”视为一等公民。
+- `src/main.ts`：按 `view=console` 切换主桌宠与控制台
+- `src/pet-app.ts`：主桌宠的组合根，串起运行时、控制面、窗口控制与渲染
+- `src/pet-console-app.ts`：控制台界面，负责调节节奏参数和素材覆写
 
-### 2. 伪动画优先于逐帧动画
+### 运行时与渲染
 
-桌宠的表达力应该来自轻量变换、细微动作和受控切换，而不是依赖大规模逐帧序列。
+- `src/pet-runtime.ts`：运行时核心，处理模式切换、休息循环、交互性同步
+- `src/pet-runtime-contract.ts`：运行时命令与默认节奏配置
+- `src/pet-state.ts`：桌宠模式模型
+- `src/pet-stage.ts`：舞台 DOM 渲染
+- `src/pet-hit-test.ts`、`src/pet-geometry.ts`：命中区域与视觉几何辅助
 
-### 3. 行为由消息驱动
+### 控制与偏好
 
-行为切换应通过显式请求触发，例如“进入工作态”“回到静息态”“播放过渡动作”，而不是由零散 UI 代码直接去替换图片。
+- `src/pet-control-surface.ts`：右键菜单、缩放编辑、设置动作分发
+- `src/pet-console-window.ts`：打开或聚焦独立控制台窗口
+- `src/pet-preferences.ts`：偏好读取、约束与保存
 
-### 4. 集成层可替换
+### Tauri 壳层
 
-未来的 AI、控制界面和宿主集成都应当可以替换，而不必重写桌宠行为核心。
+- `src/pet-window.ts`：前端侧窗口控制器封装
+- `src-tauri/src/lib.rs`：Tauri 命令注册与原生 app 激活逻辑
+- `src-tauri/capabilities/default.json`：`main` 与 `pet-console` 窗口能力声明
 
-## 文档地图
+## 当前架构判断
 
-- `docs/architecture/overview.md`
-- `docs/architecture/pet-runtime.md`
-- `docs/architecture/control-surface.md`
-- `docs/architecture/ai-gateway.md`
-- `docs/architecture/roadmap.md`
+当前项目已经不再是“全部堆在 `src/pet-app.ts` 里”的原型形态，而是进入了“已有边界、仍需持续收紧”的阶段。
 
-## 短期目标
-
-当前最重要的目标不是一次性把所有子系统都实现出来，而是用这些边界去约束接下来的重构方向，让目前集中在 `src/pet-app.ts` 里的逻辑，逐步沉淀为更清晰的运行时、控制层和集成层结构。
+最重要的维护原则是：新的行为规则进运行时，新的控制入口进控制面，新的桌面能力进 Tauri 壳层；不要重新把职责揉回到装配文件里。
