@@ -1,5 +1,4 @@
-import type { PetStageVisualSnapshot } from './pet-appearance';
-import type { PetVisualSlot } from './pet-appearance';
+import type { PetStageVisualSnapshot, PetVisualSlot } from './pet-appearance';
 import { getPetModeClass, type PetMode } from './pet-state';
 
 interface RenderPetStageOptions {
@@ -10,6 +9,7 @@ interface RenderPetStageOptions {
     menuX: number;
     menuY: number;
     isEditing: boolean;
+    scaleLabel: string;
   };
   settingsUi?: {
     isOpen: boolean;
@@ -45,20 +45,25 @@ export function renderPetStage({
   resizeUi,
   settingsUi,
 }: RenderPetStageOptions): string {
-  const isMenuOpen = resizeUi?.isMenuOpen ?? false;
   const isEditing = resizeUi?.isEditing ?? false;
+  const isMenuOpen = (resizeUi?.isMenuOpen ?? false) && !isEditing;
   const menuX = resizeUi?.menuX ?? 0;
   const menuY = resizeUi?.menuY ?? 0;
+  const scaleLabel = resizeUi?.scaleLabel ?? '';
   const isSettingsOpen = settingsUi?.isOpen ?? false;
   const petCardClass = getPetCardClass(visualSnapshot.mode);
 
   return `
     <div class="pet-shell">
-      <div class="pet-context-menu" role="menu" aria-label="Pet options"${isMenuOpen ? '' : ' hidden'} style="left: ${menuX}px; top: ${menuY}px;">
-        <button class="pet-context-menu__action" role="menuitem" type="button" data-action="open-settings">设置</button>
-        <button class="pet-context-menu__action" role="menuitem" type="button" data-action="resize">调整大小</button>
+      <div class="pet-context-menu" role="menu" aria-label="Pet options" aria-orientation="vertical"${isMenuOpen ? '' : ' hidden'} style="left: ${menuX}px; top: ${menuY}px;">
+        <div class="pet-context-menu__group" role="group" aria-label="Pet controls">
+          <button class="pet-context-menu__action" role="menuitem" type="button" data-action="open-settings">设置</button>
+          <button class="pet-context-menu__action" role="menuitem" type="button" data-action="resize">调整大小</button>
+        </div>
         <div class="pet-context-menu__separator" role="separator" aria-hidden="true"></div>
-        <button class="pet-context-menu__action" role="menuitem" type="button" data-action="close-window" data-destructive="true">关闭桌宠</button>
+        <div class="pet-context-menu__group pet-context-menu__group--danger" role="group" aria-label="Session exit">
+          <button class="pet-context-menu__action" role="menuitem" type="button" data-action="close-window" data-destructive="true">关闭桌宠</button>
+        </div>
       </div>
       <div class="pet-stage ${getPetModeClass(visualSnapshot)}" data-tauri-drag-region style="--pet-scale: ${petScale}">
         <section class="pet-settings-panel"${isSettingsOpen ? '' : ' hidden'}>
@@ -132,12 +137,13 @@ export function renderPetStage({
           </div>
         </button>
         <div class="pet-resize-overlay"${isEditing ? '' : ' hidden'}>
-          <div class="pet-resize-actions">
-            <button class="pet-resize-action" type="button" data-action="save-resize"${isEditing ? '' : ' hidden'}>保存</button>
-            <button class="pet-resize-action" type="button" data-action="cancel-resize"${isEditing ? '' : ' hidden'}>取消</button>
-          </div>
           <div class="pet-visual-frame">
             ${resizeCorners.map((corner) => `<button class="pet-resize-handle" type="button" aria-label="调整桌宠大小" data-resize-corner="${corner}"${isEditing ? '' : ' hidden'}></button>`).join('')}
+          </div>
+          <div class="pet-resize-actions">
+            <div class="pet-resize-scale-label" data-resize-scale-label${isEditing ? '' : ' hidden'}>${scaleLabel}</div>
+            <button class="pet-resize-action" type="button" data-action="save-resize"${isEditing ? '' : ' hidden'}>保存</button>
+            <button class="pet-resize-action" type="button" data-action="cancel-resize"${isEditing ? '' : ' hidden'}>取消</button>
           </div>
         </div>
       </div>

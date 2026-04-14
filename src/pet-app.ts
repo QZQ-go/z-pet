@@ -8,8 +8,14 @@ import {
 } from './pet-appearance';
 import { openPetConsoleWindow } from './pet-console-window';
 import { createPetControlSurface, type ResizeCorner } from './pet-control-surface';
+import {
+  DEFAULT_PET_VISUAL_GEOMETRY,
+  loadPetVisualGeometry,
+  resolveContainedImageRect,
+  type PetVisualGeometry,
+} from './pet-geometry';
 import { createAlphaHitTester, type PetHitTester } from './pet-hit-test';
-import { clampPetScale, loadPetPreferences, MAX_PET_SCALE, MIN_PET_SCALE, PREFERENCES_KEY } from './pet-preferences';
+import { MAX_PET_SCALE, MIN_PET_SCALE, PREFERENCES_KEY, clampPetScale, loadPetPreferences } from './pet-preferences';
 import { createPetRuntime } from './pet-runtime';
 import { renderPetStage } from './pet-stage';
 import { createPetState, type PetMode } from './pet-state';
@@ -19,12 +25,6 @@ import {
   type PetWindowController,
   type PetWindowResizeAnchor,
 } from './pet-window';
-import {
-  DEFAULT_PET_VISUAL_GEOMETRY,
-  loadPetVisualGeometry,
-  resolveContainedImageRect,
-  type PetVisualGeometry,
-} from './pet-geometry';
 
 interface MountPetAppOptions {
   appearance: PetAppearanceConfig;
@@ -159,6 +159,7 @@ export function mountPetApp(
       menuX: 0,
       menuY: 0,
       isEditing: false,
+      scaleLabel: '100%',
     },
   });
 
@@ -171,6 +172,7 @@ export function mountPetApp(
   const settingsAction = root.querySelector<HTMLElement>('[data-action="open-settings"]');
   const closeWindowAction = root.querySelector<HTMLElement>('[data-action="close-window"]');
   const resizeOverlay = root.querySelector<HTMLElement>('.pet-resize-overlay');
+  const resizeScaleLabel = root.querySelector<HTMLElement>('[data-resize-scale-label]');
   const saveResizeAction = root.querySelector<HTMLElement>('[data-action="save-resize"]');
   const cancelResizeAction = root.querySelector<HTMLElement>('[data-action="cancel-resize"]');
   const resizeHandles = Array.from(root.querySelectorAll<HTMLElement>('.pet-resize-handle'));
@@ -183,6 +185,7 @@ export function mountPetApp(
     || !settingsAction
     || !closeWindowAction
     || !resizeOverlay
+    || !resizeScaleLabel
     || !saveResizeAction
     || !cancelResizeAction
     || resizeHandles.length === 0
@@ -330,6 +333,7 @@ export function mountPetApp(
     settingsAction: mountedSettingsAction,
     closeWindowAction: mountedCloseWindowAction,
     resizeOverlay: mountedResizeOverlay,
+    resizeScaleLabel,
     saveResizeAction: mountedSaveResizeAction,
     cancelResizeAction: mountedCancelResizeAction,
     resizeHandles: mountedResizeHandles,

@@ -63,7 +63,36 @@ describe('pet-stage', () => {
     expect(markup).toContain('class="pet-card__face pet-card__face--back pet-card__face--working"');
   });
 
-  it('renders the resize menu and edit controls when enabled', () => {
+  it('renders the grouped context menu when the menu is open outside edit mode', () => {
+    const markup = renderPetStage({
+      visualSnapshot: createPetStageVisualSnapshot({
+        mode: 'idle',
+        frontAssetSrc: '/src/assets/pet-idle.webp',
+        backAssetSrc: '/src/assets/pet-idle.webp',
+      }),
+      petScale: 1.25,
+      resizeUi: {
+        isMenuOpen: true,
+        menuX: 24,
+        menuY: 36,
+        isEditing: false,
+        scaleLabel: '100%',
+      },
+    });
+
+    expect(markup).toContain('class="pet-context-menu" role="menu" aria-label="Pet options" aria-orientation="vertical"');
+    expect(markup).toContain('class="pet-context-menu__group" role="group" aria-label="Pet controls"');
+    expect(markup).toContain('class="pet-context-menu__group pet-context-menu__group--danger" role="group" aria-label="Session exit"');
+    expect(markup).toContain('设置');
+    expect(markup).toContain('调整大小');
+    expect(markup).toContain('关闭桌宠');
+    expect(markup).toContain('pet-context-menu__separator');
+    expect(markup.indexOf('data-action="open-settings"')).toBeLessThan(markup.indexOf('data-action="resize"'));
+    expect(markup.indexOf('data-action="resize"')).toBeLessThan(markup.indexOf('data-action="close-window"'));
+    expect(markup).not.toContain('class="pet-context-menu" role="menu" aria-label="Pet options" aria-orientation="vertical" hidden');
+  });
+
+  it('renders the updated edit controls without showing the menu during edit mode', () => {
     const markup = renderPetStage({
       visualSnapshot: createPetStageVisualSnapshot({
         mode: 'idle',
@@ -76,13 +105,21 @@ describe('pet-stage', () => {
         menuX: 24,
         menuY: 36,
         isEditing: true,
+        scaleLabel: '125%',
       },
     });
 
-    expect(markup).toContain('设置');
-    expect(markup).toContain('调整大小');
-    expect(markup).toContain('关闭桌宠');
-    expect(markup).toContain('pet-context-menu__separator');
+    const visualFrameIndex = markup.indexOf('class="pet-visual-frame"');
+    const resizeActionsIndex = markup.indexOf('class="pet-resize-actions"');
+    const scaleLabelIndex = markup.indexOf('class="pet-resize-scale-label"');
+
+    expect(markup).toContain('class="pet-context-menu" role="menu" aria-label="Pet options" aria-orientation="vertical" hidden');
+    expect(markup).toContain('pet-resize-scale-label');
+    expect(markup).toContain('data-resize-scale-label');
+    expect(markup).toContain('>125%</div>');
+    expect(markup).toContain('pet-resize-actions');
+    expect(markup).toContain('pet-visual-frame');
+    expect(markup).toContain('class="pet-resize-actions">\n            <div class="pet-resize-scale-label" data-resize-scale-label>125%</div>');
     expect(markup).toContain('保存');
     expect(markup).toContain('取消');
     expect(markup).toContain('data-resize-corner="top-left"');
@@ -90,5 +127,29 @@ describe('pet-stage', () => {
     expect(markup).toContain('data-resize-corner="bottom-left"');
     expect(markup).toContain('data-resize-corner="bottom-right"');
     expect(markup).toContain('--pet-scale: 1.25');
+    expect(visualFrameIndex).toBeGreaterThan(-1);
+    expect(resizeActionsIndex).toBeGreaterThan(visualFrameIndex);
+    expect(scaleLabelIndex).toBeGreaterThan(resizeActionsIndex);
+  });
+
+  it('keeps the resize overlay hidden when edit mode is off', () => {
+    const markup = renderPetStage({
+      visualSnapshot: createPetStageVisualSnapshot({
+        mode: 'idle',
+        frontAssetSrc: '/src/assets/pet-idle.webp',
+        backAssetSrc: '/src/assets/pet-idle.webp',
+      }),
+      resizeUi: {
+        isMenuOpen: false,
+        menuX: 0,
+        menuY: 0,
+        isEditing: false,
+        scaleLabel: '100%',
+      },
+    });
+
+    expect(markup).toContain('<div class="pet-resize-overlay" hidden>');
+    expect(markup).toContain('pet-resize-scale-label');
+    expect(markup).toContain('data-resize-scale-label hidden');
   });
 });
