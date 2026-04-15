@@ -2,8 +2,8 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createPetControlSurface } from './pet-control-surface';
-import { MIN_PET_SCALE } from './pet-preferences';
-import type { PetRuntimeCommand } from './pet-runtime-contract';
+import { loadPetPreferences, MIN_PET_SCALE } from './pet-preferences';
+import { DEFAULT_PET_REST_CONFIG, type PetRuntimeCommand } from './pet-runtime-contract';
 import type { PetWindowController } from './pet-window';
 
 function createStorageStub(): Pick<Storage, 'getItem' | 'setItem'> {
@@ -68,6 +68,17 @@ function createElements() {
             <button class="pet-card" type="button"></button>
           </div>
         </div>
+        <section class="pet-settings-panel" hidden>
+          <button type="button" data-action="close-settings">完成</button>
+          <input data-setting="idle-rest-delay" type="range" min="5000" max="60000" step="1000" value="20000" />
+          <output data-setting-output="idle-rest-delay">20 秒</output>
+          <input data-setting="rest-duration" type="range" min="2000" max="20000" step="500" value="5000" />
+          <output data-setting-output="rest-duration">5 秒</output>
+          <input data-setting="divider-percent" type="range" min="0" max="100" step="1" value="50" />
+          <output data-setting-output="divider-head">头部区域：50%</output>
+          <output data-setting-output="divider-body">其他区域：50%</output>
+          <button type="button" data-action="reset-settings">恢复全部默认</button>
+        </section>
         <div class="pet-resize-overlay" hidden>
           <div class="pet-visual-frame">
           </div>
@@ -100,6 +111,16 @@ function createElements() {
   const saveResizeAction = document.body.querySelector<HTMLElement>('[data-action="save-resize"]');
   const cancelResizeAction = document.body.querySelector<HTMLElement>('[data-action="cancel-resize"]');
   const resizeHandles = Array.from(document.body.querySelectorAll<HTMLElement>('.pet-resize-handle'));
+  const settingsPanel = document.body.querySelector<HTMLElement>('.pet-settings-panel');
+  const closeSettingsAction = document.body.querySelector<HTMLElement>('[data-action="close-settings"]');
+  const resetSettingsAction = document.body.querySelector<HTMLElement>('[data-action="reset-settings"]');
+  const idleRestDelayInput = document.body.querySelector<HTMLInputElement>('[data-setting="idle-rest-delay"]');
+  const idleRestDelayOutput = document.body.querySelector<HTMLOutputElement>('[data-setting-output="idle-rest-delay"]');
+  const restDurationInput = document.body.querySelector<HTMLInputElement>('[data-setting="rest-duration"]');
+  const restDurationOutput = document.body.querySelector<HTMLOutputElement>('[data-setting-output="rest-duration"]');
+  const dividerPercentInput = document.body.querySelector<HTMLInputElement>('[data-setting="divider-percent"]');
+  const dividerHeadOutput = document.body.querySelector<HTMLOutputElement>('[data-setting-output="divider-head"]');
+  const dividerBodyOutput = document.body.querySelector<HTMLOutputElement>('[data-setting-output="divider-body"]');
 
   if (
     !centralStage
@@ -113,6 +134,16 @@ function createElements() {
     || !resizeScaleLabel
     || !saveResizeAction
     || !cancelResizeAction
+    || !settingsPanel
+    || !closeSettingsAction
+    || !resetSettingsAction
+    || !idleRestDelayInput
+    || !idleRestDelayOutput
+    || !restDurationInput
+    || !restDurationOutput
+    || !dividerPercentInput
+    || !dividerHeadOutput
+    || !dividerBodyOutput
     || resizeHandles.length !== 4
   ) {
     throw new Error('Failed to create test elements');
@@ -132,6 +163,16 @@ function createElements() {
     saveResizeAction,
     cancelResizeAction,
     resizeHandles,
+    settingsPanel,
+    closeSettingsAction,
+    resetSettingsAction,
+    idleRestDelayInput,
+    idleRestDelayOutput,
+    restDurationInput,
+    restDurationOutput,
+    dividerPercentInput,
+    dividerHeadOutput,
+    dividerBodyOutput,
   };
 }
 
@@ -396,6 +437,7 @@ describe('pet-control-surface', () => {
 
     const controlSurface = createPetControlSurface({
       ...elements,
+      settingsPanel: undefined,
       initialPetScale: 1,
       preferencesStorage: createStorageStub(),
       windowController: createWindowControllerSpy(),
@@ -415,6 +457,59 @@ describe('pet-control-surface', () => {
 
     expect(openSettingsWindow).toHaveBeenCalledOnce();
     expect(elements.contextMenu.hidden).toBe(true);
+  });
+
+  it('opens the local settings panel, updates divider labels, and persists the divider preference immediately', () => {
+    const elements = createElements();
+    const storage = createStorageStub();
+
+    const controlSurface = createPetControlSurface({
+      ...elements,
+      initialPetScale: 1,
+      initialRestConfig: DEFAULT_PET_REST_CONFIG,
+      initialDividerPercent: 50,
+      preferencesStorage: storage,
+      windowController: createWindowControllerSpy(),
+      applyPetScale() {},
+      dispatchRuntimeCommand() {},
+    });
+
+    controlSurface.attach();
+    elements.settingsAction.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+
+    expect(elements.settingsPanel.hidden).toBe(false);
+
+    elements.dividerPercentInput.value = '35';
+    elements.dividerPercentInput.dispatchEvent(new Event('input', { bubbles: true }));
+
+    expect(elements.dividerHeadOutput.textContent).toBe('头部区域：35%');
+    expect(elements.dividerBodyOutput.textContent).toBe('其他区域：65%');
+    expect(loadPetPreferences(storage as Storage).dividerPercent).toBe(35);
+  });
+
+  it('restores the default divider percentage when reset settings is clicked', () => {
+    const elements = createElements();
+    const storage = createStorageStub();
+
+    const controlSurface = createPetControlSurface({
+      ...elements,
+      initialPetScale: 1,
+      initialRestConfig: DEFAULT_PET_REST_CONFIG,
+      initialDividerPercent: 35,
+      preferencesStorage: storage,
+      windowController: createWindowControllerSpy(),
+      applyPetScale() {},
+      dispatchRuntimeCommand() {},
+    });
+
+    controlSurface.attach();
+    elements.settingsAction.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    elements.resetSettingsAction.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+
+    expect(elements.dividerPercentInput.value).toBe('50');
+    expect(elements.dividerHeadOutput.textContent).toBe('头部区域：50%');
+    expect(elements.dividerBodyOutput.textContent).toBe('其他区域：50%');
+    expect(loadPetPreferences(storage as Storage).dividerPercent).toBe(50);
   });
 
   it('keeps the context menu inset from viewport edges so its shadow is not clipped', () => {

@@ -1,8 +1,10 @@
 import type { PetVisualSlot } from './pet-appearance';
 import {
+  clampDividerPercent,
   clampIdleRestDelayMs,
   clampPetScale,
   clampRestDurationMs,
+  DEFAULT_DIVIDER_PERCENT,
   MAX_PET_SCALE,
   MIN_PET_SCALE,
   savePetPreferences,
@@ -54,6 +56,9 @@ interface PetControlSurfaceElements {
   idleRestDelayOutput?: HTMLOutputElement;
   restDurationInput?: HTMLInputElement;
   restDurationOutput?: HTMLOutputElement;
+  dividerPercentInput?: HTMLInputElement;
+  dividerHeadOutput?: HTMLOutputElement;
+  dividerBodyOutput?: HTMLOutputElement;
   appearancePreviews?: Partial<Record<PetVisualSlot, HTMLImageElement>>;
   appearanceStatusTexts?: Partial<Record<PetVisualSlot, HTMLElement>>;
   appearanceInputs?: Partial<Record<PetVisualSlot, HTMLInputElement>>;
@@ -63,6 +68,7 @@ interface PetControlSurfaceElements {
 interface CreatePetControlSurfaceOptions extends PetControlSurfaceElements {
   initialPetScale: number;
   initialRestConfig?: PetRuntimeRestConfig;
+  initialDividerPercent?: number;
   initialAppearanceSources?: Partial<Record<PetVisualSlot, string>>;
   initialAppearancePreviewSources?: Partial<Record<PetVisualSlot, string>>;
   maxPetScale?: number;
@@ -105,6 +111,10 @@ const supportedVisualSlots: PetVisualSlot[] = ['idle', 'working', 'rest-phone', 
 function formatDurationLabel(durationMs: number): string {
   const seconds = durationMs / 1000;
   return Number.isInteger(seconds) ? `${seconds} 秒` : `${seconds.toFixed(1)} 秒`;
+}
+
+function formatDividerPercentLabel(label: string, value: number): string {
+  return `${label}：${value}%`;
 }
 
 function formatResizeScaleLabel(scale: number, maxScale: number): string {
@@ -177,12 +187,16 @@ export function createPetControlSurface({
   idleRestDelayOutput,
   restDurationInput,
   restDurationOutput,
+  dividerPercentInput,
+  dividerHeadOutput,
+  dividerBodyOutput,
   appearancePreviews = {},
   appearanceStatusTexts = {},
   appearanceInputs = {},
   appearanceResetActions = {},
   initialPetScale,
   initialRestConfig = DEFAULT_PET_REST_CONFIG,
+  initialDividerPercent = DEFAULT_DIVIDER_PERCENT,
   initialAppearanceSources = {},
   initialAppearancePreviewSources = {},
   maxPetScale,
@@ -215,6 +229,7 @@ export function createPetControlSurface({
     startScale: number;
   } | null = null;
   let activeRestConfig: PetRuntimeRestConfig = { ...initialRestConfig };
+  let activeDividerPercent = clampDividerPercent(initialDividerPercent);
   let activeAppearanceSources: Partial<Record<PetVisualSlot, string>> = { ...initialAppearanceSources };
   let currentAppearancePreviewSources: Partial<Record<PetVisualSlot, string>> = { ...initialAppearancePreviewSources };
   const effectiveMaxPetScale = typeof maxPetScale === 'number'
@@ -249,6 +264,18 @@ export function createPetControlSurface({
 
     if (restDurationOutput) {
       restDurationOutput.textContent = formatDurationLabel(activeRestConfig.restDurationMs);
+    }
+
+    if (dividerPercentInput) {
+      dividerPercentInput.value = String(activeDividerPercent);
+    }
+
+    if (dividerHeadOutput) {
+      dividerHeadOutput.textContent = formatDividerPercentLabel('头部区域', activeDividerPercent);
+    }
+
+    if (dividerBodyOutput) {
+      dividerBodyOutput.textContent = formatDividerPercentLabel('其他区域', 100 - activeDividerPercent);
     }
 
     supportedVisualSlots.forEach((slot) => {
@@ -417,6 +444,7 @@ export function createPetControlSurface({
       petScale: savedPetScale,
       restConfig: activeRestConfig,
       appearanceSources: activeAppearanceSources,
+      dividerPercent: activeDividerPercent,
     });
   }
 
@@ -630,13 +658,22 @@ export function createPetControlSurface({
     };
     syncSettingsUi();
     applyRestConfig?.(activeRestConfig);
+    persistPreferences();
+  }
+
+  function updateDividerPercent(value: number): void {
+    activeDividerPercent = clampDividerPercent(value);
+    syncSettingsUi();
+    persistPreferences();
   }
 
   function resetLocalSettingsState(): void {
     activeRestConfig = { ...DEFAULT_PET_REST_CONFIG };
+    activeDividerPercent = DEFAULT_DIVIDER_PERCENT;
     activeAppearanceSources = {};
     currentAppearancePreviewSources = { ...initialAppearancePreviewSources };
     syncSettingsUi();
+    persistPreferences();
   }
 
   async function handleAppearanceInputChange(slot: PetVisualSlot): Promise<void> {
@@ -658,6 +695,7 @@ export function createPetControlSurface({
     };
     syncSettingsUi();
     applyAppearanceSource?.(slot, dataUrl);
+    persistPreferences();
   }
 
   function handleAppearanceReset(slot: PetVisualSlot): void {
@@ -670,6 +708,7 @@ export function createPetControlSurface({
     };
     syncSettingsUi();
     applyAppearanceSource?.(slot, null);
+    persistPreferences();
   }
 
   syncUi();
@@ -695,6 +734,9 @@ export function createPetControlSurface({
       });
       restDurationInput?.addEventListener('input', () => {
         updateRestConfig({ restDurationMs: clampRestDurationMs(Number(restDurationInput.value)) });
+      });
+      dividerPercentInput?.addEventListener('input', () => {
+        updateDividerPercent(Number(dividerPercentInput.value));
       });
       supportedVisualSlots.forEach((slot) => {
         appearanceInputs[slot]?.addEventListener('change', () => {
