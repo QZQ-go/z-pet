@@ -255,6 +255,33 @@ describe('styles', () => {
     ]);
   });
 
+  it('styles the gallery as a quiet two-shelf library with soft management affordances', () => {
+    expectRuleContains('.pet-gallery-section-grid', [
+      /display:\s*flex;/,
+      /flex-direction:\s*column;/,
+      /gap:\s*24px;/,
+    ]);
+    expectRuleContains('.pet-gallery-shelf', [
+      /display:\s*flex;/,
+      /flex-direction:\s*column;/,
+      /gap:\s*16px;/,
+      /padding:\s*20px;/,
+      /border:\s*1px\s+solid\s+var\(--pet-console-border\);/,
+      /border-radius:\s*20px;/,
+      /background:\s*color-mix\(in srgb,\s*var\(--pet-console-surface\)\s*94%,\s*var\(--pet-console-surface-soft\)\);/,
+    ]);
+    expectRuleContains('.pet-gallery-shelf__copy h3', [
+      /font-family:\s*var\(--pet-console-font-display\);/,
+      /font-size:\s*21px;/,
+      /line-height:\s*1\.19;/,
+      /font-weight:\s*500;/,
+    ]);
+    expect(styles).toMatch(/\.pet-gallery-empty\s*{[^}]*padding:\s*18px\s+20px;[^}]*border:\s*1px\s+solid\s+var\(--pet-console-border\);[^}]*border-radius:\s*16px;[^}]*background:\s*color-mix\(in srgb,\s*var\(--pet-console-surface-soft\)\s*82%,\s*var\(--pet-console-surface\)\);/);
+    expectRuleContains('.pet-gallery-shelf__upload', [
+      /flex:\s*0\s+0\s+auto;/,
+    ]);
+  });
+
   it('keeps the divider preview surface and labels available inside the advanced section', () => {
     expectRuleContains('.pet-console-divider-grid', [
       /display:\s*grid;/,
