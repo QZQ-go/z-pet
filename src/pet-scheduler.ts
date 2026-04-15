@@ -3,7 +3,7 @@ import { isRestMode, type PetMode } from './pet-state';
 
 export type PetSchedulerIntent =
   | { type: 'request-enter-rest'; target: 'rest-phone' | 'rest-tiptoe' }
-  | { type: 'request-return-idle' };
+  | { type: 'request-return' };
 
 interface CreatePetSchedulerOptions {
   getMode: () => PetMode;
@@ -86,7 +86,7 @@ export function createPetScheduler({
         return;
       }
 
-      onIntent({ type: 'request-return-idle' });
+      onIntent({ type: 'request-return' });
     }, getJitteredDelay(restConfig.restDurationMs, restConfig.restDurationJitterMs));
   }
 
@@ -109,6 +109,16 @@ export function createPetScheduler({
     clearAll();
   }
 
+  function interruptAndReturn(): void {
+    const shouldReturn = isRestMode(getMode());
+
+    clearAll();
+
+    if (shouldReturn) {
+      onIntent({ type: 'request-return' });
+    }
+  }
+
   function updateConfig(nextConfig: PetRuntimeRestConfig): void {
     restConfig = { ...nextConfig };
     refresh();
@@ -117,6 +127,7 @@ export function createPetScheduler({
   return {
     refresh,
     interrupt,
+    interruptAndReturn,
     updateConfig,
   };
 }
