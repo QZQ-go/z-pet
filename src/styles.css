@@ -1265,16 +1265,18 @@ body {
 .pet-terminal-action-group__body {
   display: grid;
   grid-template-columns: minmax(180px, 220px) minmax(0, 1fr);
+  align-items: start;
   gap: 16px;
   padding: 0 18px 18px;
 }
 
 .pet-terminal-action-group__preview-wrap {
-  min-height: 100%;
+  align-self: start;
 }
 
 .pet-terminal-action-group__preview {
   height: 180px;
+  object-position: center;
 }
 
 .pet-terminal-action-group__controls {

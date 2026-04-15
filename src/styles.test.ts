@@ -309,6 +309,31 @@ describe('styles', () => {
     expect(styles).not.toMatch(/\.pet-terminal-state-group-card__stats\s*\{/);
   });
 
+  it('keeps the action-group preview naturally centered without changing shared preview rules', () => {
+    expectRuleContains('.pet-terminal-action-group__body', [
+      /display:\s*grid;/,
+      /grid-template-columns:\s*minmax\(180px,\s*220px\)\s+minmax\(0,\s*1fr\);/,
+      /align-items:\s*start;/,
+      /padding:\s*0\s+18px\s+18px;/,
+    ]);
+    expectRuleContains('.pet-terminal-action-group__preview-wrap', [
+      /align-self:\s*start;/,
+    ]);
+    expectRuleContains('.pet-terminal-action-group__preview', [
+      /height:\s*180px;/,
+      /object-position:\s*center;/,
+    ]);
+    expectRuleContains('.pet-console-asset-card__preview-wrap', [
+      /padding:\s*12px;/,
+    ]);
+    expectRuleContains('.pet-console-asset-card__preview', [
+      /height:\s*136px;/,
+      /object-position:\s*center\s+bottom;/,
+    ]);
+    expect(styles).not.toMatch(/\.pet-terminal-action-group__preview-wrap\s*\{[^}]*min-height:\s*100%;/);
+    expect(styles).not.toMatch(/\.pet-terminal-action-group__preview-wrap\s*\{[^}]*padding-bottom:\s*18px;/);
+  });
+
   it('uses a dedicated flip layer with transient card classes instead of mode-tied rotation', () => {
     expect(styles).toMatch(/\.pet-card--front-visible\s*{[\s\S]*--pet-card-flip-rotation:\s*0deg;/);
     expect(styles).toMatch(/\.pet-card--back-visible\s*{[\s\S]*--pet-card-flip-rotation:\s*180deg;/);
