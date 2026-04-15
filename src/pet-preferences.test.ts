@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_PET_SCALE, MAX_PET_SCALE, loadPetPreferences, savePetPreferences } from './pet-preferences';
+import {
+  DEFAULT_DIVIDER_PERCENT,
+  DEFAULT_PET_SCALE,
+  MAX_DIVIDER_PERCENT,
+  MAX_PET_SCALE,
+  loadPetPreferences,
+  savePetPreferences,
+} from './pet-preferences';
 import { DEFAULT_PET_REST_CONFIG } from './pet-runtime-contract';
 
 function createStorageStub(): Storage {
@@ -33,6 +40,7 @@ describe('pet-preferences', () => {
       petScale: DEFAULT_PET_SCALE,
       restConfig: DEFAULT_PET_REST_CONFIG,
       appearanceSources: {},
+      dividerPercent: DEFAULT_DIVIDER_PERCENT,
     });
   });
 
@@ -40,6 +48,7 @@ describe('pet-preferences', () => {
     const storage = createStorageStub();
     storage.setItem('z-pet:preferences', JSON.stringify({
       petScale: 99,
+      dividerPercent: 999,
       restConfig: {
         idleRestDelayMs: 999_999,
         restDurationMs: 100,
@@ -61,10 +70,11 @@ describe('pet-preferences', () => {
       appearanceSources: {
         idle: '/custom-idle.png',
       },
+      dividerPercent: MAX_DIVIDER_PERCENT,
     });
   });
 
-  it('saves and reloads a valid scale value', () => {
+  it('saves and reloads a valid divider percentage', () => {
     const storage = createStorageStub();
     savePetPreferences(storage, {
       petScale: 1.25,
@@ -76,6 +86,7 @@ describe('pet-preferences', () => {
       appearanceSources: {
         working: 'data:image/png;base64,abc',
       },
+      dividerPercent: 35,
     });
 
     expect(loadPetPreferences(storage)).toEqual({
@@ -89,6 +100,7 @@ describe('pet-preferences', () => {
       appearanceSources: {
         working: 'data:image/png;base64,abc',
       },
+      dividerPercent: 35,
     });
   });
 });

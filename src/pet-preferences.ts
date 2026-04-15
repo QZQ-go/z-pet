@@ -8,11 +8,15 @@ export interface PetPreferences {
   petScale: number;
   restConfig: PetRuntimeRestConfig;
   appearanceSources: Partial<Record<PetVisualSlot, string>>;
+  dividerPercent: number;
 }
 
 export const DEFAULT_PET_SCALE = 1;
 export const MIN_PET_SCALE = 0.5;
 export const MAX_PET_SCALE = 2;
+export const DEFAULT_DIVIDER_PERCENT = 50;
+export const MIN_DIVIDER_PERCENT = 0;
+export const MAX_DIVIDER_PERCENT = 100;
 export const MIN_IDLE_REST_DELAY_MS = 5_000;
 export const MAX_IDLE_REST_DELAY_MS = 60_000;
 export const MIN_REST_DURATION_MS = 2_000;
@@ -50,6 +54,14 @@ export function clampRestDurationMs(value: unknown): number {
   }
 
   return Math.min(MAX_REST_DURATION_MS, Math.max(MIN_REST_DURATION_MS, Math.round(value)));
+}
+
+export function clampDividerPercent(value: unknown): number {
+  if (typeof value !== 'number' || Number.isNaN(value)) {
+    return DEFAULT_DIVIDER_PERCENT;
+  }
+
+  return Math.min(MAX_DIVIDER_PERCENT, Math.max(MIN_DIVIDER_PERCENT, Math.round(value)));
 }
 
 export function sanitizeRestConfig(value: unknown): PetRuntimeRestConfig {
@@ -92,6 +104,7 @@ export function loadPetPreferences(storage: Pick<Storage, 'getItem'>): PetPrefer
       petScale: DEFAULT_PET_SCALE,
       restConfig: { ...DEFAULT_PET_REST_CONFIG },
       appearanceSources: {},
+      dividerPercent: DEFAULT_DIVIDER_PERCENT,
     };
   }
 
@@ -102,6 +115,7 @@ export function loadPetPreferences(storage: Pick<Storage, 'getItem'>): PetPrefer
       idleRestDelayMs?: unknown;
       restDurationMs?: unknown;
       appearanceSources?: unknown;
+      dividerPercent?: unknown;
     };
 
     return {
@@ -113,12 +127,14 @@ export function loadPetPreferences(storage: Pick<Storage, 'getItem'>): PetPrefer
         },
       ),
       appearanceSources: sanitizeAppearanceSources(parsed.appearanceSources),
+      dividerPercent: clampDividerPercent(parsed.dividerPercent),
     };
   } catch {
     return {
       petScale: DEFAULT_PET_SCALE,
       restConfig: { ...DEFAULT_PET_REST_CONFIG },
       appearanceSources: {},
+      dividerPercent: DEFAULT_DIVIDER_PERCENT,
     };
   }
 }
@@ -132,6 +148,7 @@ export function savePetPreferences(
       petScale: clampPetScale(preferences.petScale),
       restConfig: sanitizeRestConfig(preferences.restConfig),
       appearanceSources: sanitizeAppearanceSources(preferences.appearanceSources),
+      dividerPercent: clampDividerPercent(preferences.dividerPercent),
     }));
   } catch {
     // Persisting preferences is best-effort; runtime state should still update.
