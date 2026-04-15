@@ -446,6 +446,7 @@ export function mountPetConsoleApp(
 					petScale: currentScale,
 					restConfig: { ...DEFAULT_PET_REST_CONFIG },
 					appearanceSources: {},
+					dividerPercent: preferences.dividerPercent,
 				};
 				appearanceConfig = appearance;
 				persist();

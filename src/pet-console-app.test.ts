@@ -60,6 +60,7 @@ describe('pet-console-app', () => {
       appearanceSources: {
         idle: 'data:image/png;base64,idle',
       },
+      dividerPercent: 50,
     });
 
     mountPetConsoleApp(root, {
@@ -95,6 +96,7 @@ describe('pet-console-app', () => {
       appearanceSources: {
         idle: 'data:image/png;base64,idle',
       },
+      dividerPercent: 50,
     });
 
     mountPetConsoleApp(root, {
