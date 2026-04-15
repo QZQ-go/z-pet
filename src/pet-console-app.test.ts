@@ -161,7 +161,7 @@ it('defaults to the overview dashboard with exactly four navigation sections inc
     expect(root.querySelector('[data-setting="idle-rest-delay"]')).not.toBeNull();
   });
 
-  it('switches to the divider page and renders the persisted divider percentage', () => {
+  it('switches to the divider page and renders the persisted divider preview around the idle asset', () => {
     const root = document.createElement('div');
     const storage = createStorageStub();
 
@@ -182,11 +182,15 @@ it('defaults to the overview dashboard with exactly four navigation sections inc
     expect(root.querySelector('[data-console-panel="divider"]')).not.toBeNull();
     expect(root.querySelector('[data-console-panel="overview"]')).toBeNull();
     expect(root.querySelector<HTMLInputElement>('[data-setting="divider-percent"]')?.value).toBe('35');
-    expect(root.querySelector<HTMLOutputElement>('[data-setting-output="divider-head"]')?.textContent).toBe('头部区域：35%');
-    expect(root.querySelector<HTMLOutputElement>('[data-setting-output="divider-body"]')?.textContent).toBe('其他区域：65%');
+    expect(root.querySelector<HTMLElement>('[data-divider-preview]')?.style.getPropertyValue('--divider-percent')).toBe('35');
+    expect(root.querySelector<HTMLImageElement>('[data-divider-preview-image]')?.getAttribute('src')).toBe('/idle.webp');
+    expect(root.querySelector<HTMLElement>('[data-divider-preview-head]')?.textContent).toContain('Head pat');
+    expect(root.querySelector<HTMLElement>('[data-divider-preview-head]')?.textContent).toContain('35%');
+    expect(root.querySelector<HTMLOutputElement>('[data-setting-output="divider-head"]')?.textContent).toBe('Head area 35%');
+    expect(root.querySelector<HTMLOutputElement>('[data-setting-output="divider-body"]')?.textContent).toBe('Shy area 65%');
   });
 
-  it('persists divider changes and keeps the divider page active after rerender', () => {
+  it('persists divider changes, updates the preview, and keeps the divider page active after rerender', () => {
     const root = document.createElement('div');
     const storage = createStorageStub();
 
@@ -209,8 +213,33 @@ it('defaults to the overview dashboard with exactly four navigation sections inc
     expect(loadPetPreferences(storage).dividerPercent).toBe(35);
     expect(root.querySelector('[data-console-nav="divider"]')?.getAttribute('aria-current')).toBe('page');
     expect(root.querySelector('[data-console-panel="divider"]')).not.toBeNull();
-    expect(root.querySelector<HTMLOutputElement>('[data-setting-output="divider-head"]')?.textContent).toBe('头部区域：35%');
-    expect(root.querySelector<HTMLOutputElement>('[data-setting-output="divider-body"]')?.textContent).toBe('其他区域：65%');
+    expect(root.querySelector<HTMLElement>('[data-divider-preview]')?.style.getPropertyValue('--divider-percent')).toBe('35');
+    expect(root.querySelector<HTMLOutputElement>('[data-setting-output="divider-head"]')?.textContent).toBe('Head area 35%');
+    expect(root.querySelector<HTMLOutputElement>('[data-setting-output="divider-body"]')?.textContent).toBe('Shy area 65%');
+  });
+
+  it('does not replace the active divider slider node while dragging', () => {
+    const root = document.createElement('div');
+    const storage = createStorageStub();
+
+    mountPetConsoleApp(root, {
+      appearance: createTestAppearance(),
+      storage,
+    });
+
+    root.querySelector<HTMLElement>('[data-console-nav="divider"]')?.click();
+
+    const input = root.querySelector<HTMLInputElement>('[data-setting="divider-percent"]');
+
+    if (!input) {
+      throw new Error('Expected divider slider to mount');
+    }
+
+    input.value = '35';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+
+    expect(root.querySelector('[data-setting="divider-percent"]')).toBe(input);
+    expect(root.contains(input)).toBe(true);
   });
 
   it('imports a custom asset and updates the preview', async () => {

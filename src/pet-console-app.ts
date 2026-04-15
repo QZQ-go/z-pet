@@ -222,6 +222,8 @@ function renderConsoleMarkup({
 		restDurationMs,
 		customizedCount,
 	});
+	const idlePreviewSrc = resolveAssetForSlot(appearance, "idle").src;
+	const shyAreaPercent = 100 - dividerPercent;
 	const panelMarkup =
 		activeSection === "overview"
 			? `
@@ -349,19 +351,43 @@ function renderConsoleMarkup({
 								<div class="pet-console-section__heading">
 									<p class="pet-console-section__eyebrow">Settings</p>
 									<h2>分割线调整</h2>
-									<p class="pet-console-section__caption">定义桌宠头部与其他区域的分界比例。当前仅保存本地设置，暂未接入其他逻辑。</p>
+									<p class="pet-console-section__caption">定义桌宠头部与其他区域的分界比例，并在待机缩略图上预览水平分割线位置。</p>
 								</div>
 							</div>
-							<div class="pet-console-slider-grid">
-								<label class="pet-console-field" for="console-divider-percent">
-									<div class="pet-console-field__header">
-										<span class="pet-console-field__title">分割线位置</span>
-										<output data-setting-output="divider-head">头部区域：${dividerPercent}%</output>
+							<div class="pet-console-divider-grid">
+								<div class="pet-console-divider-preview" data-divider-preview style="--divider-percent: ${dividerPercent}">
+									<p class="pet-console-asset-card__preview-label">Idle preview</p>
+									<div class="pet-console-divider-preview__frame">
+										<div class="pet-console-divider-preview__zone pet-console-divider-preview__zone--head" aria-hidden="true"></div>
+										<div class="pet-console-divider-preview__zone pet-console-divider-preview__zone--body" aria-hidden="true"></div>
+										<img
+											class="pet-console-divider-preview__image"
+											data-divider-preview-image
+											src="${idlePreviewSrc}"
+											alt="Idle divider preview"
+										/>
+										<div class="pet-console-divider-preview__line" aria-hidden="true"></div>
+										<div class="pet-console-divider-preview__copy pet-console-divider-preview__copy--head" data-divider-preview-head>
+											<span>Head pat</span>
+											<strong>${dividerPercent}%</strong>
+										</div>
+										<div class="pet-console-divider-preview__copy pet-console-divider-preview__copy--body">
+											<span>Shy zone</span>
+											<strong>${shyAreaPercent}%</strong>
+										</div>
 									</div>
-									<input id="console-divider-percent" data-setting="divider-percent" type="range" min="0" max="100" step="1" value="${dividerPercent}" />
-									<span class="pet-console-field__hint">其他区域：${100 - dividerPercent}%</span>
-									<output data-setting-output="divider-body">其他区域：${100 - dividerPercent}%</output>
-								</label>
+								</div>
+								<div class="pet-console-slider-grid pet-console-slider-grid--single">
+									<label class="pet-console-field" for="console-divider-percent">
+										<div class="pet-console-field__header">
+											<span class="pet-console-field__title">分割线位置</span>
+											<output data-setting-output="divider-head">Head area ${dividerPercent}%</output>
+										</div>
+										<input id="console-divider-percent" data-setting="divider-percent" type="range" min="0" max="100" step="1" value="${dividerPercent}" />
+										<span class="pet-console-field__hint">Drag the split to preview the head-pat zone against the shy zone on the idle thumbnail.</span>
+										<output data-setting-output="divider-body">Shy area ${shyAreaPercent}%</output>
+									</label>
+								</div>
 							</div>
 						</section>
 					`.trim();
@@ -422,6 +448,46 @@ export function mountPetConsoleApp(
 
 	function persist(): void {
 		savePetPreferences(preferencesStorage, preferences);
+	}
+
+	function syncDividerPanel(): void {
+		const dividerPreview = root.querySelector<HTMLElement>(
+			"[data-divider-preview]",
+		);
+		const dividerHeadOutput = root.querySelector<HTMLOutputElement>(
+			'[data-setting-output="divider-head"]',
+		);
+		const dividerBodyOutput = root.querySelector<HTMLOutputElement>(
+			'[data-setting-output="divider-body"]',
+		);
+		const dividerHeadLabel = root.querySelector<HTMLElement>(
+			"[data-divider-preview-head] strong",
+		);
+		const dividerBodyLabel = root.querySelector<HTMLElement>(
+			".pet-console-divider-preview__copy--body strong",
+		);
+		const shyAreaPercent = 100 - preferences.dividerPercent;
+
+		dividerPreview?.style.setProperty(
+			"--divider-percent",
+			String(preferences.dividerPercent),
+		);
+
+		if (dividerHeadOutput) {
+			dividerHeadOutput.textContent = `Head area ${preferences.dividerPercent}%`;
+		}
+
+		if (dividerBodyOutput) {
+			dividerBodyOutput.textContent = `Shy area ${shyAreaPercent}%`;
+		}
+
+		if (dividerHeadLabel) {
+			dividerHeadLabel.textContent = `${preferences.dividerPercent}%`;
+		}
+
+		if (dividerBodyLabel) {
+			dividerBodyLabel.textContent = `${shyAreaPercent}%`;
+		}
 	}
 
 	function syncMarkup(): void {
@@ -516,7 +582,7 @@ export function mountPetConsoleApp(
 					dividerPercent: clampDividerPercent(Number(dividerInput.value)),
 				};
 				persist();
-				syncMarkup();
+				syncDividerPanel();
 			});
 		}
 
