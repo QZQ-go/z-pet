@@ -3,7 +3,7 @@ import type { PetMode } from './pet-state';
 export type PetOrchestratorIntent =
   | { type: 'toggle-working' }
   | { type: 'scheduler-enter-rest'; target: 'rest-phone' | 'rest-tiptoe' }
-  | { type: 'scheduler-return-idle' };
+  | { type: 'scheduler-return' };
 
 export interface PetTransitionPlan {
   from: PetMode;
@@ -15,6 +15,7 @@ export interface PetTransitionPlan {
 
 export function createPetOrchestrator({ initialMode }: { initialMode: PetMode }) {
   let mode = initialMode;
+  let returnMode: PetMode | null = null;
 
   function buildPlan(nextMode: PetMode, returnTo: PetMode | null): PetTransitionPlan {
     const plan: PetTransitionPlan = {
@@ -26,6 +27,7 @@ export function createPetOrchestrator({ initialMode }: { initialMode: PetMode })
     };
 
     mode = nextMode;
+    returnMode = returnTo;
     return plan;
   }
 
@@ -40,10 +42,10 @@ export function createPetOrchestrator({ initialMode }: { initialMode: PetMode })
       }
 
       if (intent.type === 'scheduler-enter-rest') {
-        return buildPlan(intent.target, 'idle');
+        return buildPlan(intent.target, mode);
       }
 
-      return buildPlan('idle', null);
+      return buildPlan(returnMode ?? 'idle', null);
     },
   };
 }
