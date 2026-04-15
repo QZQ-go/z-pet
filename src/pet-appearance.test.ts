@@ -15,8 +15,10 @@ function createTestAppearance() {
 		"rest-phone": "/rest-phone.webp",
 		"rest-tiptoe": "/rest-tiptoe.webp",
 		"rest-popsicle": "/rest-popsicle.webp",
+		"rest-looking": "/rest-looking.webp",
 		"feedback-head-pat": "/feedback-head-pat.webp",
 		"feedback-shy": "/feedback-shy.webp",
+		"feedback-phone-call": "/feedback-phone-call.webp",
 	});
 }
 
@@ -48,9 +50,22 @@ describe("pet-appearance", () => {
 			"rest-phone",
 			"rest-tiptoe",
 			"rest-popsicle",
+			"rest-looking",
 			"feedback-head-pat",
 			"feedback-shy",
+			"feedback-phone-call",
 		]);
+	});
+
+	it("registers the new looking and phone-call slots", () => {
+		const appearance = createTestAppearance();
+
+		expect(resolveAssetForSlot(appearance, "rest-looking").src).toBe(
+			"/rest-looking.webp",
+		);
+		expect(resolveAssetForSlot(appearance, "feedback-phone-call").src).toBe(
+			"/feedback-phone-call.webp",
+		);
 	});
 
 	it("rebinds a visual slot to a different asset key", () => {

@@ -4,8 +4,10 @@ export type PetMode =
   | 'rest-phone'
   | 'rest-tiptoe'
   | 'rest-popsicle'
+  | 'rest-looking'
   | 'feedback-head-pat'
-  | 'feedback-shy';
+  | 'feedback-shy'
+  | 'feedback-phone-call';
 
 export type PetMainlineMode = 'idle';
 
@@ -22,7 +24,7 @@ export function isMainlineMode(mode: PetMode): mode is PetMainlineMode {
 }
 
 export function isTemporaryMode(mode: PetMode): boolean {
-  return isRestMode(mode) || mode === 'feedback-head-pat' || mode === 'feedback-shy';
+  return isRestMode(mode) || mode === 'feedback-head-pat' || mode === 'feedback-shy' || mode === 'feedback-phone-call';
 }
 
 export function getMainlineMode(_mode: PetMode): PetMainlineMode {
@@ -34,7 +36,7 @@ export function getPetModeClass(state: PetState): string {
 }
 
 export function isRestMode(mode: PetMode): boolean {
-  return mode === 'rest-phone' || mode === 'rest-tiptoe' || mode === 'rest-popsicle';
+  return mode === 'rest-phone' || mode === 'rest-tiptoe' || mode === 'rest-popsicle' || mode === 'rest-looking';
 }
 
 export function getToggleAxisMode(mode: PetMode): 'idle' | 'working' {
