@@ -6,6 +6,7 @@ import {
 	resolveAssetForSlot,
 } from "./pet-appearance";
 import {
+	clampDividerPercent,
 	clampIdleRestDelayMs,
 	clampRestDurationMs,
 	loadPetPreferences,
@@ -37,6 +38,7 @@ const PET_CONSOLE_SECTIONS = [
 	{ id: "overview", title: "概览", eyebrow: "Home" },
 	{ id: "assets", title: "图片管理", eyebrow: "Assets" },
 	{ id: "parameters", title: "参数管理", eyebrow: "Runtime" },
+	{ id: "divider", title: "分割线调整", eyebrow: "Settings" },
 ] as const;
 
 type PetConsoleSection = (typeof PET_CONSOLE_SECTIONS)[number]["id"];
@@ -178,6 +180,7 @@ function renderConsoleMarkup({
 	petScale,
 	idleRestDelayMs,
 	restDurationMs,
+	dividerPercent,
 	appearance,
 	appearanceSources,
 	activeSection,
@@ -185,6 +188,7 @@ function renderConsoleMarkup({
 	petScale: number;
 	idleRestDelayMs: number;
 	restDurationMs: number;
+	dividerPercent: number;
 	appearance: PetAppearanceConfig;
 	appearanceSources: Partial<Record<PetVisualSlot, string>>;
 	activeSection: PetConsoleSection;
@@ -231,7 +235,9 @@ function renderConsoleMarkup({
 												? "回到控制台首页，快速查看入口与当前状态。"
 												: section.id === "assets"
 													? "上传、预览并按槽位恢复默认素材。"
-													: "调整休息节奏，并恢复整套默认配置。"
+													: section.id === "parameters"
+														? "调整休息节奏，并恢复整套默认配置。"
+														: "设置桌宠头部与其他区域的分界比例。"
 										}</p>
 									</div>
 									<span class="pet-console-overview-card__meta">${
@@ -239,7 +245,9 @@ function renderConsoleMarkup({
 											? overrideSummary
 											: section.id === "parameters"
 												? `Idle ${formatDuration(idleRestDelayMs)} · Break ${formatDuration(restDurationMs)}`
-												: `Scale ${petScale.toFixed(2)}x`
+												: section.id === "divider"
+													? `Head ${dividerPercent}% · Other ${100 - dividerPercent}%`
+													: `Scale ${petScale.toFixed(2)}x`
 									}</span>
 								</button>
 							`,
@@ -288,7 +296,8 @@ function renderConsoleMarkup({
 						</div>
 					</section>
 				`.trim()
-				: `
+				: activeSection === "parameters"
+					? `
 					<section class="pet-console-panel" data-console-panel="parameters">
 						<div class="pet-console-section__header">
 							<div class="pet-console-section__heading">
@@ -318,7 +327,29 @@ function renderConsoleMarkup({
 							</label>
 						</div>
 					</section>
-				`.trim();
+				`.trim()
+					: `
+						<section class="pet-console-panel" data-console-panel="divider">
+							<div class="pet-console-section__header">
+								<div class="pet-console-section__heading">
+									<p class="pet-console-section__eyebrow">Settings</p>
+									<h2>分割线调整</h2>
+									<p class="pet-console-section__caption">定义桌宠头部与其他区域的分界比例。当前仅保存本地设置，暂未接入其他逻辑。</p>
+								</div>
+							</div>
+							<div class="pet-console-slider-grid">
+								<label class="pet-console-field" for="console-divider-percent">
+									<div class="pet-console-field__header">
+										<span class="pet-console-field__title">分割线位置</span>
+										<output data-setting-output="divider-head">头部区域：${dividerPercent}%</output>
+									</div>
+									<input id="console-divider-percent" data-setting="divider-percent" type="range" min="0" max="100" step="1" value="${dividerPercent}" />
+									<span class="pet-console-field__hint">其他区域：${100 - dividerPercent}%</span>
+									<output data-setting-output="divider-body">其他区域：${100 - dividerPercent}%</output>
+								</label>
+							</div>
+						</section>
+					`.trim();
 
 	return `
 	    <div class="pet-console-shell">
@@ -383,6 +414,7 @@ export function mountPetConsoleApp(
 			petScale: preferences.petScale,
 			idleRestDelayMs: preferences.restConfig.idleRestDelayMs,
 			restDurationMs: preferences.restConfig.restDurationMs,
+			dividerPercent: preferences.dividerPercent,
 			appearance: appearanceConfig,
 			appearanceSources: preferences.appearanceSources,
 			activeSection,
@@ -449,6 +481,25 @@ export function mountPetConsoleApp(
 					dividerPercent: preferences.dividerPercent,
 				};
 				appearanceConfig = appearance;
+				persist();
+				syncMarkup();
+			});
+		}
+
+		if (activeSection === "divider") {
+			const dividerInput = root.querySelector<HTMLInputElement>(
+				'[data-setting="divider-percent"]',
+			);
+
+			if (!dividerInput) {
+				throw new Error("Console divider controls failed to mount");
+			}
+
+			dividerInput.addEventListener("input", () => {
+				preferences = {
+					...preferences,
+					dividerPercent: clampDividerPercent(Number(dividerInput.value)),
+				};
 				persist();
 				syncMarkup();
 			});
