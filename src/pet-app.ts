@@ -891,7 +891,7 @@ export function mountPetApp(
 			refreshVisualBounds(currentMode);
 		},
 		openSettingsWindow() {
-			return openPetConsoleWindow();
+			return openPetConsoleWindow({ section: "gallery" });
 		},
 		dispatchRuntimeCommand(command) {
 			void runtime.dispatch(command);

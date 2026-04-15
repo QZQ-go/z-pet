@@ -714,6 +714,7 @@ describe('pet-app', () => {
     openSettingsConsole(root);
 
     expect(openPetConsoleWindowMock).toHaveBeenCalledTimes(1);
+    expect(openPetConsoleWindowMock).toHaveBeenCalledWith({ section: 'gallery' });
     expect(root.querySelector<HTMLElement>('.pet-settings-panel')?.hidden).toBe(true);
   });
 
