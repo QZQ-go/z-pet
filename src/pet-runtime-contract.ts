@@ -5,6 +5,7 @@ export const PET_IDLE_REST_DELAY_JITTER_MS = 2_000;
 export const PET_REST_DURATION_MS = 5_000;
 export const PET_REST_DURATION_JITTER_MS = 800;
 export const PET_FEEDBACK_DURATION_MS = 2_000;
+export const PET_CONTEXT_MENU_POSE_RETURN_DELAY_MS = 1_000;
 
 export const PET_FLIP_TRANSITION_MS = 680;
 export const PET_FLIP_TRANSITION_CLASS = 'pet-card--flipping';
@@ -30,6 +31,8 @@ export type PetRuntimeCommand =
   | { type: 'refresh-interactivity' }
   | { type: 'interrupt-rest-cycle' }
   | { type: 'refresh-rest-cycle' }
+  | { type: 'open-context-menu-pose' }
+  | { type: 'close-context-menu-pose'; delayMs: number }
   | { type: 'update-rest-config'; restConfig: PetRuntimeRestConfig }
   | { type: 'update-divider-percent'; dividerPercent: number }
   | { type: 'update-appearance'; appearance: PetAppearanceConfig };

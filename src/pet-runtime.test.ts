@@ -61,8 +61,10 @@ function createHitTesterSpy(): PetHitTester & {
       'rest-phone': true,
       'rest-tiptoe': true,
       'rest-popsicle': true,
+      'rest-looking': true,
       'feedback-head-pat': true,
       'feedback-shy': true,
+      'feedback-phone-call': true,
     },
     async isInteractiveAt({ mode }): Promise<boolean> {
       this.calls.push(mode);
@@ -78,8 +80,10 @@ function createTestAppearance() {
     'rest-phone': '/rest-phone.webp',
     'rest-tiptoe': '/rest-tiptoe.webp',
     'rest-popsicle': '/rest-popsicle.webp',
+    'rest-looking': '/rest-looking.webp',
     'feedback-head-pat': '/feedback-head-pat.webp',
     'feedback-shy': '/feedback-shy.webp',
+    'feedback-phone-call': '/feedback-phone-call.webp',
   });
 }
 
@@ -241,6 +245,35 @@ describe('pet-runtime', () => {
     expect(backImage.getAttribute('src')).toBe('/idle.png');
   });
 
+  it('enters the phone-call feedback pose when the context menu opens and returns after a delayed close', async () => {
+    const harness = createRuntimeHarness();
+    const runtime = createPetRuntime({
+      stage: harness.stage,
+      card: harness.card,
+      image: harness.image,
+      frontFace: harness.frontFace,
+      backFace: harness.backFace,
+      controlSurface: harness.controlSurface,
+      hitTester: harness.hitTester,
+      windowController: harness.windowController,
+      state: harness.state,
+      appearance: createTestAppearance(),
+    });
+
+    runtime.attach();
+    await runtime.dispatch({ type: 'open-context-menu-pose' });
+
+    expect(harness.stage.className).toBe('pet-stage pet--feedback-phone-call');
+    expect(harness.backFace.querySelector<HTMLImageElement>('.pet-image')?.getAttribute('src')).toBe('/feedback-phone-call.webp');
+
+    await runtime.dispatch({ type: 'close-context-menu-pose', delayMs: 1000 });
+    await vi.advanceTimersByTimeAsync(999);
+    expect(harness.stage.className).toBe('pet-stage pet--feedback-phone-call');
+
+    await vi.advanceTimersByTimeAsync(1);
+    expect(harness.stage.className).toBe('pet-stage pet--idle');
+  });
+
   it('returns to idle when a second temporary feedback interrupts the first one', async () => {
     const harness = createRuntimeHarness();
     const runtime = createPetRuntime({
@@ -276,7 +309,7 @@ describe('pet-runtime', () => {
     const harness = createRuntimeHarness();
     const random = vi.fn()
       .mockReturnValueOnce(1)
-      .mockReturnValueOnce(1)
+      .mockReturnValueOnce(0.7)
       .mockReturnValueOnce(1);
     const runtime = createPetRuntime({
       stage: harness.stage,
@@ -390,12 +423,14 @@ describe('pet-runtime', () => {
     const nextAppearance = createDefaultPetAppearanceConfig({
       idle: '/idle-custom.png',
       working: '/working-custom.png',
-        'rest-phone': '/rest-phone-custom.png',
-        'rest-tiptoe': '/rest-tiptoe-custom.png',
-        'rest-popsicle': '/rest-popsicle-custom.png',
-        'feedback-head-pat': '/feedback-head-pat-custom.png',
-        'feedback-shy': '/feedback-shy-custom.png',
-      });
+      'rest-phone': '/rest-phone-custom.png',
+      'rest-tiptoe': '/rest-tiptoe-custom.png',
+      'rest-popsicle': '/rest-popsicle-custom.png',
+      'rest-looking': '/rest-looking-custom.png',
+      'feedback-head-pat': '/feedback-head-pat-custom.png',
+      'feedback-shy': '/feedback-shy-custom.png',
+      'feedback-phone-call': '/feedback-phone-call-custom.png',
+    });
     imageManager.updateAppearance(nextAppearance);
 
     await runtime.dispatch({ type: 'update-appearance', appearance: nextAppearance });
@@ -536,7 +571,7 @@ describe('pet-runtime', () => {
 
   it('can enter the new popsicle rest pose from the rest cycle chooser', async () => {
     const harness = createRuntimeHarness();
-    const random = vi.fn(() => 1);
+    const random = vi.fn(() => 0.7);
     const runtime = createPetRuntime({
       stage: harness.stage,
       card: harness.card,
@@ -556,6 +591,30 @@ describe('pet-runtime', () => {
 
     expect(harness.stage.className).toBe('pet-stage pet--rest-popsicle');
     expect(harness.backFace.querySelector<HTMLImageElement>('.pet-image')?.getAttribute('src')).toBe('/rest-popsicle.webp');
+  });
+
+  it('can enter the new looking rest pose from the rest cycle chooser', async () => {
+    const harness = createRuntimeHarness();
+    const random = vi.fn(() => 1);
+    const runtime = createPetRuntime({
+      stage: harness.stage,
+      card: harness.card,
+      image: harness.image,
+      frontFace: harness.frontFace,
+      backFace: harness.backFace,
+      controlSurface: harness.controlSurface,
+      hitTester: harness.hitTester,
+      windowController: harness.windowController,
+      state: harness.state,
+      appearance: createTestAppearance(),
+      random,
+    });
+
+    runtime.attach();
+    await vi.advanceTimersByTimeAsync(PET_IDLE_REST_DELAY_MS + PET_IDLE_REST_DELAY_JITTER_MS);
+
+    expect(harness.stage.className).toBe('pet-stage pet--rest-looking');
+    expect(harness.backFace.querySelector<HTMLImageElement>('.pet-image')?.getAttribute('src')).toBe('/rest-looking.webp');
   });
 
   it('returns to idle after the rest timeout elapses', async () => {
@@ -653,8 +712,8 @@ describe('pet-runtime', () => {
       .mockReturnValueOnce(0)
       .mockReturnValueOnce(1)
       .mockReturnValueOnce(1)
-      .mockReturnValueOnce(1)
-      .mockReturnValueOnce(0);
+      .mockReturnValueOnce(0.7)
+      .mockReturnValueOnce(1);
     const runtime = createPetRuntime({
       stage: harness.stage,
       card: harness.card,
@@ -747,8 +806,10 @@ describe('pet-runtime', () => {
         'rest-phone': '/rest-phone.webp',
         'rest-tiptoe': '/rest-tiptoe.webp',
         'rest-popsicle': '/rest-popsicle.webp',
+        'rest-looking': '/rest-looking.webp',
         'feedback-head-pat': '/feedback-head-pat.webp',
         'feedback-shy': '/feedback-shy.webp',
+        'feedback-phone-call': '/feedback-phone-call.webp',
       }),
     });
 

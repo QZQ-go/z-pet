@@ -14,7 +14,7 @@ import {
   type PetRuntimeRestConfig,
 } from './pet-runtime-contract';
 import { createPetScheduler } from './pet-scheduler';
-import { getPetModeClass, isRestMode, type PetMode, type PetState } from './pet-state';
+import { getPetModeClass, isTemporaryMode, type PetMode, type PetState } from './pet-state';
 import type { PetWindowController } from './pet-window';
 
 const PET_MODE_CLASSES = [
@@ -23,8 +23,10 @@ const PET_MODE_CLASSES = [
   'pet--rest-phone',
   'pet--rest-tiptoe',
   'pet--rest-popsicle',
+  'pet--rest-looking',
   'pet--feedback-head-pat',
   'pet--feedback-shy',
+  'pet--feedback-phone-call',
 ] as const;
 const PET_FLIP_CLASSES = [PET_FLIP_TRANSITION_CLASS, PET_FLIP_TO_WORKING_CLASS, PET_FLIP_TO_IDLE_CLASS] as const;
 interface PetRuntimeControlSurface {
@@ -83,6 +85,7 @@ export function createPetRuntime({
   let cursorPollInFlight = false;
   let flipTransitionTimeoutId: number | null = null;
   let feedbackReturnTimeoutId: number | null = null;
+  let contextMenuPoseReturnTimeoutId: number | null = null;
   let visibleFaceSide: PetFaceSide = 'front';
   let dividerPercent = clampDividerPercent(initialDividerPercent);
   const frontImage = frontFace?.querySelector<HTMLImageElement>('.pet-image') ?? image ?? null;
@@ -148,6 +151,15 @@ export function createPetRuntime({
 
     window.clearTimeout(feedbackReturnTimeoutId);
     feedbackReturnTimeoutId = null;
+  }
+
+  function clearContextMenuPoseReturnTimeout(): void {
+    if (contextMenuPoseReturnTimeoutId === null) {
+      return;
+    }
+
+    window.clearTimeout(contextMenuPoseReturnTimeoutId);
+    contextMenuPoseReturnTimeoutId = null;
   }
 
   function syncStageModeClass(): void {
@@ -318,6 +330,7 @@ export function createPetRuntime({
     }
 
     clearFeedbackReturnTimeout();
+    clearContextMenuPoseReturnTimeout();
     scheduler.interrupt();
 
     const cardRect = card.getBoundingClientRect();
@@ -351,24 +364,55 @@ export function createPetRuntime({
 
       if (command.type === 'interrupt-rest-cycle') {
         clearFeedbackReturnTimeout();
-        scheduler.interruptAndReturn();
-        return Promise.resolve();
-      }
+        clearContextMenuPoseReturnTimeout();
+        const shouldReturn = isTemporaryMode(state.mode);
+        scheduler.interrupt();
 
-      if (command.type === 'refresh-rest-cycle') {
-        clearFeedbackReturnTimeout();
-        const wasRestMode = isRestMode(state.mode);
-        scheduler.interruptAndReturn();
-
-        if (!wasRestMode) {
-          scheduler.refresh();
+        if (shouldReturn) {
+          applyTransitionPlan(orchestrator.handleIntent({ type: 'scheduler-return' }));
         }
 
         return Promise.resolve();
       }
 
+      if (command.type === 'refresh-rest-cycle') {
+        clearFeedbackReturnTimeout();
+        clearContextMenuPoseReturnTimeout();
+        const wasTemporaryMode = isTemporaryMode(state.mode);
+        scheduler.interrupt();
+
+        if (wasTemporaryMode) {
+          applyTransitionPlan(orchestrator.handleIntent({ type: 'scheduler-return' }));
+        }
+
+        scheduler.refresh();
+        void syncInteractivityFromCursor();
+
+        return Promise.resolve();
+      }
+
+      if (command.type === 'open-context-menu-pose') {
+        clearFeedbackReturnTimeout();
+        clearContextMenuPoseReturnTimeout();
+        scheduler.interrupt();
+        applyTransitionPlan(orchestrator.handleIntent({ type: 'user-feedback', target: 'feedback-phone-call' }));
+        return Promise.resolve();
+      }
+
+      if (command.type === 'close-context-menu-pose') {
+        clearContextMenuPoseReturnTimeout();
+        contextMenuPoseReturnTimeoutId = window.setTimeout(() => {
+          contextMenuPoseReturnTimeoutId = null;
+          applyTransitionPlan(orchestrator.handleIntent({ type: 'scheduler-return' }));
+          scheduler.refresh();
+          void syncInteractivityFromCursor();
+        }, command.delayMs);
+        return Promise.resolve();
+      }
+
       if (command.type === 'update-rest-config') {
         clearFeedbackReturnTimeout();
+        clearContextMenuPoseReturnTimeout();
         scheduler.updateConfig(command.restConfig);
         return Promise.resolve();
       }
