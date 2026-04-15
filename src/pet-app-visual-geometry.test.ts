@@ -53,6 +53,9 @@ function createTestAppearance() {
     working: '/src/assets/pet-working.webp',
     'rest-phone': '/src/assets/pet-rest-phone.webp',
     'rest-tiptoe': '/src/assets/pet-rest-tiptoe.webp',
+    'rest-popsicle': '/src/assets/pet-rest-popsicle.webp',
+    'feedback-head-pat': '/src/assets/pet-feedback-head-pat.webp',
+    'feedback-shy': '/src/assets/pet-feedback-shy.webp',
   });
 }
 
@@ -295,11 +298,11 @@ describe('pet-app visual geometry', () => {
         height: 100,
       },
     } satisfies PetVisualGeometry;
-    const workingGeometryDeferred = createDeferred<PetVisualGeometry | null>();
+    const feedbackGeometryDeferred = createDeferred<PetVisualGeometry | null>();
 
     loadPetVisualGeometryMock.mockImplementation(async (src: string) => {
-      if (src.includes('pet-working')) {
-        return await workingGeometryDeferred.promise;
+      if (src.includes('pet-feedback-head-pat')) {
+        return await feedbackGeometryDeferred.promise;
       }
 
       return idleGeometry;
@@ -322,11 +325,12 @@ describe('pet-app visual geometry', () => {
     vi.spyOn(subjectFrame, 'getBoundingClientRect').mockReturnValue(createRect(100, 200, 320, 440));
     vi.spyOn(frontImage, 'getBoundingClientRect').mockReturnValue(createRect(130, 210, 60, 220));
     vi.spyOn(backImage, 'getBoundingClientRect').mockReturnValue(createRect(200, 250, 180, 140));
+    vi.spyOn(card, 'getBoundingClientRect').mockReturnValue(createRect(100, 200, 320, 440));
 
     await flushMicrotasks();
     expect(root.style.getPropertyValue('--pet-visual-left-px')).toBe('36.000000px');
 
-    card.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    card.dispatchEvent(new MouseEvent('click', { bubbles: true, clientY: 10 }));
     await flushMicrotasks();
 
     expect(card.classList.contains('pet-card--back-visible')).toBe(true);

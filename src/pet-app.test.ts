@@ -180,6 +180,9 @@ function createHitTesterSpy(): PetHitTester & {
       working: true,
       'rest-phone': true,
       'rest-tiptoe': true,
+      'rest-popsicle': true,
+      'feedback-head-pat': true,
+      'feedback-shy': true,
     },
     async isInteractiveAt({ mode }): Promise<boolean> {
       this.calls.push(mode);
@@ -194,6 +197,9 @@ function createTestAppearance() {
     working: '/src/assets/pet-working.webp',
     'rest-phone': '/src/assets/pet-rest-phone.webp',
     'rest-tiptoe': '/src/assets/pet-rest-tiptoe.webp',
+    'rest-popsicle': '/src/assets/pet-rest-popsicle.webp',
+    'feedback-head-pat': '/src/assets/pet-feedback-head-pat.webp',
+    'feedback-shy': '/src/assets/pet-feedback-shy.webp',
   });
 }
 
@@ -348,7 +354,7 @@ describe('pet-app', () => {
     vi.unstubAllGlobals();
   });
 
-  it('toggles the mounted stage class in place when the pet card is clicked', async () => {
+  it('enters the head-pat feedback pose when the mounted pet card is clicked in the top third', async () => {
     const root = document.createElement('div');
     const windowController = createWindowControllerSpy();
 
@@ -362,6 +368,18 @@ describe('pet-app', () => {
     const frontImage = root.querySelector<HTMLImageElement>('.pet-card__face--front .pet-image');
     const backImage = root.querySelector<HTMLImageElement>('.pet-card__face--back .pet-image');
 
+    vi.spyOn(card!, 'getBoundingClientRect').mockReturnValue({
+      x: 0,
+      y: 0,
+      width: 120,
+      height: 300,
+      top: 0,
+      right: 120,
+      bottom: 300,
+      left: 0,
+      toJSON: () => ({}),
+    });
+
     await flushMicrotasks();
 
     expect(windowController.setInteractiveCalls).toEqual([false]);
@@ -370,35 +388,23 @@ describe('pet-app', () => {
     expect(frontImage?.getAttribute('src')).toBe('/src/assets/pet-idle.webp');
     expect(backImage?.getAttribute('src')).toBe('/src/assets/pet-idle.webp');
 
-    card?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    card?.dispatchEvent(new MouseEvent('click', { bubbles: true, clientY: 10 }));
 
     expect(root.querySelector('.pet-stage')).toBe(stage);
-    expect(stage?.className).toBe('pet-stage pet--working');
+    expect(stage?.className).toBe('pet-stage pet--feedback-head-pat');
     expect(card?.classList.contains('pet-card--back-visible')).toBe(true);
     expect(frontImage?.getAttribute('src')).toBe('/src/assets/pet-idle.webp');
-    expect(backImage?.getAttribute('src')).toBe('/src/assets/pet-working.webp');
+    expect(backImage?.getAttribute('src')).toBe('/src/assets/pet-feedback-head-pat.webp');
 
     await vi.advanceTimersByTimeAsync(PET_FLIP_TRANSITION_MS);
 
-    expect(frontImage?.getAttribute('src')).toBe('/src/assets/pet-working.webp');
-    expect(backImage?.getAttribute('src')).toBe('/src/assets/pet-working.webp');
-
-    card?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-
-    expect(stage?.className).toBe('pet-stage pet--idle');
-    expect(card?.classList.contains('pet-card--front-visible')).toBe(true);
-    expect(frontImage?.getAttribute('src')).toBe('/src/assets/pet-idle.webp');
-    expect(backImage?.getAttribute('src')).toBe('/src/assets/pet-working.webp');
-
-    await vi.advanceTimersByTimeAsync(PET_FLIP_TRANSITION_MS);
-
-    expect(frontImage?.getAttribute('src')).toBe('/src/assets/pet-idle.webp');
-    expect(backImage?.getAttribute('src')).toBe('/src/assets/pet-idle.webp');
+    expect(frontImage?.getAttribute('src')).toBe('/src/assets/pet-feedback-head-pat.webp');
+    expect(backImage?.getAttribute('src')).toBe('/src/assets/pet-feedback-head-pat.webp');
 
     expect(windowController.setInteractiveCalls).toEqual([false]);
   });
 
-  it('keeps the mounted card on a stable final side after the flip completes instead of disappearing', async () => {
+  it('enters the shy feedback pose when the mounted pet card is clicked in the lower two thirds', async () => {
     const root = document.createElement('div');
 
     await mountPetApp(root, {
@@ -409,17 +415,29 @@ describe('pet-app', () => {
     const stage = root.querySelector<HTMLElement>('.pet-stage');
     const card = root.querySelector<HTMLElement>('.pet-card');
 
-    await flushMicrotasks();
-    card?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    vi.spyOn(card!, 'getBoundingClientRect').mockReturnValue({
+      x: 0,
+      y: 0,
+      width: 120,
+      height: 300,
+      top: 0,
+      right: 120,
+      bottom: 300,
+      left: 0,
+      toJSON: () => ({}),
+    });
 
-    expect(stage?.className).toBe('pet-stage pet--working');
+    await flushMicrotasks();
+    card?.dispatchEvent(new MouseEvent('click', { bubbles: true, clientY: 220 }));
+
+    expect(stage?.className).toBe('pet-stage pet--feedback-shy');
     expect(card?.classList.contains('pet-card--back-visible')).toBe(true);
 
     await vi.advanceTimersByTimeAsync(PET_FLIP_TRANSITION_MS);
 
     expect(card?.classList.contains('pet-card--flipping')).toBe(false);
     expect(card?.classList.contains('pet-card--back-visible')).toBe(true);
-    expect(getVisiblePetImage(root)?.getAttribute('src')).toBe('/src/assets/pet-working.webp');
+    expect(getVisiblePetImage(root)?.getAttribute('src')).toBe('/src/assets/pet-feedback-shy.webp');
   });
 
   it('starts dragging from the pet card without flipping when movement crosses the drag threshold', async () => {
@@ -433,6 +451,18 @@ describe('pet-app', () => {
 
     const stage = root.querySelector<HTMLElement>('.pet-stage');
     const card = root.querySelector<HTMLElement>('.pet-card');
+
+    vi.spyOn(card!, 'getBoundingClientRect').mockReturnValue({
+      x: 0,
+      y: 0,
+      width: 120,
+      height: 300,
+      top: 0,
+      right: 120,
+      bottom: 300,
+      left: 0,
+      toJSON: () => ({}),
+    });
 
     await Promise.resolve();
 
@@ -492,7 +522,7 @@ describe('pet-app', () => {
     expect(windowController.startDraggingCalls).toBe(0);
   });
 
-  it('keeps click-to-flip when movement stays below the drag threshold', async () => {
+  it('keeps click-to-feedback when movement stays below the drag threshold', async () => {
     const root = document.createElement('div');
     const windowController = createWindowControllerSpy();
 
@@ -504,15 +534,27 @@ describe('pet-app', () => {
     const stage = root.querySelector<HTMLElement>('.pet-stage');
     const card = root.querySelector<HTMLElement>('.pet-card');
 
+    vi.spyOn(card!, 'getBoundingClientRect').mockReturnValue({
+      x: 0,
+      y: 0,
+      width: 120,
+      height: 300,
+      top: 0,
+      right: 120,
+      bottom: 300,
+      left: 0,
+      toJSON: () => ({}),
+    });
+
     await Promise.resolve();
 
     card?.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0, clientX: 10, clientY: 10 }));
     window.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: 13, clientY: 13 }));
     window.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, clientX: 13, clientY: 13 }));
-    card?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    card?.dispatchEvent(new MouseEvent('click', { bubbles: true, clientY: 10 }));
 
     expect(windowController.startDraggingCalls).toBe(0);
-    expect(stage?.className).toBe('pet-stage pet--working');
+    expect(stage?.className).toBe('pet-stage pet--feedback-head-pat');
   });
 
   it('enables interaction while the global cursor is inside the pet bounds and disables it outside', async () => {
@@ -602,10 +644,10 @@ describe('pet-app', () => {
     expect(hitTester.calls).toContain('idle');
     expect(windowController.setInteractiveCalls).toEqual([false]);
 
-    card.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    card.dispatchEvent(new MouseEvent('click', { bubbles: true, clientY: 40 }));
     await vi.advanceTimersByTimeAsync(120);
 
-    expect(hitTester.calls).toContain('working');
+    expect(hitTester.calls).toContain('feedback-head-pat');
     expect(windowController.setInteractiveCalls).toEqual([false, true]);
   });
 

@@ -82,6 +82,9 @@ const PET_VISUAL_SLOTS: PetVisualSlot[] = [
 	"working",
 	"rest-phone",
 	"rest-tiptoe",
+	"rest-popsicle",
+	"feedback-head-pat",
+	"feedback-shy",
 ];
 
 function createFallbackStorage(): Pick<Storage, "getItem" | "setItem"> {
@@ -253,6 +256,9 @@ function createAppearancePreviewSources(
 			working: "",
 			"rest-phone": "",
 			"rest-tiptoe": "",
+			"rest-popsicle": "",
+			"feedback-head-pat": "",
+			"feedback-shy": "",
 		},
 	);
 }
