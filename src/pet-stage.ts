@@ -15,7 +15,6 @@ interface RenderPetStageOptions {
     isOpen: boolean;
     idleRestDelayMs: number;
     restDurationMs: number;
-    dividerPercent: number;
     appearancePreviewSources: Record<PetVisualSlot, string>;
     customizedSlots: Partial<Record<PetVisualSlot, boolean>>;
   };
@@ -40,10 +39,6 @@ function getPetCardClass(mode: PetMode): string {
 function formatDurationLabel(durationMs: number): string {
   const seconds = durationMs / 1000;
   return Number.isInteger(seconds) ? `${seconds} 秒` : `${seconds.toFixed(1)} 秒`;
-}
-
-function formatDividerPercentLabel(label: string, value: number): string {
-  return `${label}：${value}%`;
 }
 
 export function renderPetStage({
@@ -101,20 +96,6 @@ export function renderPetStage({
               <span class="pet-settings-field__control">
                 <input data-setting="rest-duration" type="range" min="2000" max="20000" step="500" value="${settingsUi?.restDurationMs ?? 5000}" />
                 <output data-setting-output="rest-duration">${formatDurationLabel(settingsUi?.restDurationMs ?? 5000)}</output>
-              </span>
-            </label>
-          </section>
-          <section class="pet-settings-panel__section">
-            <div class="pet-settings-panel__section-copy">
-              <h3>分割线调整</h3>
-              <p>调整桌宠身上的分割线位置。当前仅保存本地设置，暂未接入其他功能。</p>
-            </div>
-            <label class="pet-settings-field">
-              <span>分割线位置</span>
-              <span class="pet-settings-field__control">
-                <input data-setting="divider-percent" type="range" min="0" max="100" step="1" value="${settingsUi?.dividerPercent ?? 50}" />
-                <output data-setting-output="divider-head">${formatDividerPercentLabel('头部区域', settingsUi?.dividerPercent ?? 50)}</output>
-                <output data-setting-output="divider-body">${formatDividerPercentLabel('其他区域', 100 - (settingsUi?.dividerPercent ?? 50))}</output>
               </span>
             </label>
           </section>

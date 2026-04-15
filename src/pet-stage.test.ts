@@ -163,7 +163,7 @@ describe('pet-stage', () => {
     expect(scaleLabelIndex).toBeGreaterThan(resizeActionsIndex);
   });
 
-  it('renders the divider adjustment section between rest controls and asset controls', () => {
+  it('keeps the embedded settings panel focused on rest controls and assets without divider controls', () => {
     const markup = renderPetStage({
       visualSnapshot: createPetStageVisualSnapshot({
         mode: 'idle',
@@ -174,7 +174,6 @@ describe('pet-stage', () => {
         isOpen: true,
         idleRestDelayMs: 20_000,
         restDurationMs: 5_000,
-        dividerPercent: 35,
         appearancePreviewSources: {
           idle: '/src/assets/pet-idle.webp',
           working: '/src/assets/pet-working.webp',
@@ -189,14 +188,15 @@ describe('pet-stage', () => {
     const dividerIndex = markup.indexOf('<h3>分割线调整</h3>');
     const assetsIndex = markup.indexOf('<h3>角色素材</h3>');
 
-    expect(dividerIndex).toBeGreaterThan(restIndex);
-    expect(assetsIndex).toBeGreaterThan(dividerIndex);
-    expect(markup).toContain('data-setting="divider-percent"');
-    expect(markup).toContain('data-setting-output="divider-head"');
-    expect(markup).toContain('data-setting-output="divider-body"');
-    expect(markup).toContain('头部区域：35%');
-    expect(markup).toContain('其他区域：65%');
-    expect(markup).toContain('当前仅保存本地设置');
+    expect(restIndex).toBeGreaterThan(-1);
+    expect(dividerIndex).toBe(-1);
+    expect(assetsIndex).toBeGreaterThan(restIndex);
+    expect(markup).not.toContain('data-setting="divider-percent"');
+    expect(markup).not.toContain('data-setting-output="divider-head"');
+    expect(markup).not.toContain('data-setting-output="divider-body"');
+    expect(markup).not.toContain('头部区域：35%');
+    expect(markup).not.toContain('其他区域：65%');
+    expect(markup).not.toContain('当前仅保存本地设置');
   });
 
   it('keeps the resize overlay hidden when edit mode is off', () => {
