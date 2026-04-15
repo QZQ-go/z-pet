@@ -41,7 +41,20 @@ describe('createPetOrchestrator', () => {
     expect(orchestrator.getMode()).toBe('rest-tiptoe');
   });
 
-  it('remembers the current mode as the return target for temporary behavior', () => {
+  it('supports the new popsicle rest pose in the scheduler cycle', () => {
+    const orchestrator = createPetOrchestrator({ initialMode: 'idle' });
+
+    expect(orchestrator.handleIntent({ type: 'scheduler-enter-rest', target: 'rest-popsicle' })).toEqual({
+      from: 'idle',
+      to: 'rest-popsicle',
+      visualSlot: 'rest-popsicle',
+      animateFlip: true,
+      returnTo: 'idle',
+    });
+    expect(orchestrator.getMode()).toBe('rest-popsicle');
+  });
+
+  it('anchors temporary rest behavior to the idle mainline state', () => {
     const orchestrator = createPetOrchestrator({ initialMode: 'working' });
 
     expect(orchestrator.handleIntent({ type: 'scheduler-enter-rest', target: 'rest-phone' })).toEqual({
@@ -49,24 +62,24 @@ describe('createPetOrchestrator', () => {
       to: 'rest-phone',
       visualSlot: 'rest-phone',
       animateFlip: true,
-      returnTo: 'working',
+      returnTo: 'idle',
     });
     expect(orchestrator.getMode()).toBe('rest-phone');
   });
 
-  it('returns to the remembered mode when the scheduler requests return', () => {
+  it('returns to idle when the scheduler requests return from a temporary rest state', () => {
     const orchestrator = createPetOrchestrator({ initialMode: 'working' });
 
     orchestrator.handleIntent({ type: 'scheduler-enter-rest', target: 'rest-phone' });
 
     expect(orchestrator.handleIntent({ type: 'scheduler-return' })).toEqual({
       from: 'rest-phone',
-      to: 'working',
-      visualSlot: 'working',
+      to: 'idle',
+      visualSlot: 'idle',
       animateFlip: true,
       returnTo: null,
     });
-    expect(orchestrator.getMode()).toBe('working');
+    expect(orchestrator.getMode()).toBe('idle');
   });
 
   it('returns to idle when no remembered return target exists', () => {
@@ -74,6 +87,63 @@ describe('createPetOrchestrator', () => {
 
     expect(orchestrator.handleIntent({ type: 'scheduler-return' })).toEqual({
       from: 'rest-phone',
+      to: 'idle',
+      visualSlot: 'idle',
+      animateFlip: true,
+      returnTo: null,
+    });
+    expect(orchestrator.getMode()).toBe('idle');
+  });
+
+  it('enters a head-pat feedback pose and remembers the idle mainline state', () => {
+    const orchestrator = createPetOrchestrator({ initialMode: 'rest-popsicle' });
+
+    expect(orchestrator.handleIntent({ type: 'user-feedback', target: 'feedback-head-pat' })).toEqual({
+      from: 'rest-popsicle',
+      to: 'feedback-head-pat',
+      visualSlot: 'feedback-head-pat',
+      animateFlip: true,
+      returnTo: 'idle',
+    });
+    expect(orchestrator.getMode()).toBe('feedback-head-pat');
+  });
+
+  it('returns from a feedback pose back to the idle mainline state', () => {
+    const orchestrator = createPetOrchestrator({ initialMode: 'working' });
+
+    orchestrator.handleIntent({ type: 'user-feedback', target: 'feedback-shy' });
+
+    expect(orchestrator.handleIntent({ type: 'scheduler-return' })).toEqual({
+      from: 'feedback-shy',
+      to: 'idle',
+      visualSlot: 'idle',
+      animateFlip: true,
+      returnTo: null,
+    });
+    expect(orchestrator.getMode()).toBe('idle');
+  });
+
+  it('keeps feedback return anchored to idle when one temporary feedback interrupts another', () => {
+    const orchestrator = createPetOrchestrator({ initialMode: 'idle' });
+
+    expect(orchestrator.handleIntent({ type: 'user-feedback', target: 'feedback-head-pat' })).toEqual({
+      from: 'idle',
+      to: 'feedback-head-pat',
+      visualSlot: 'feedback-head-pat',
+      animateFlip: true,
+      returnTo: 'idle',
+    });
+
+    expect(orchestrator.handleIntent({ type: 'user-feedback', target: 'feedback-shy' })).toEqual({
+      from: 'feedback-head-pat',
+      to: 'feedback-shy',
+      visualSlot: 'feedback-shy',
+      animateFlip: true,
+      returnTo: 'idle',
+    });
+
+    expect(orchestrator.handleIntent({ type: 'scheduler-return' })).toEqual({
+      from: 'feedback-shy',
       to: 'idle',
       visualSlot: 'idle',
       animateFlip: true,

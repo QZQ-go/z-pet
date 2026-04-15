@@ -1,8 +1,9 @@
-import type { PetMode } from './pet-state';
+import { getMainlineMode, type PetMainlineMode, type PetMode } from './pet-state';
 
 export type PetOrchestratorIntent =
   | { type: 'toggle-working' }
-  | { type: 'scheduler-enter-rest'; target: 'rest-phone' | 'rest-tiptoe' }
+  | { type: 'scheduler-enter-rest'; target: 'rest-phone' | 'rest-tiptoe' | 'rest-popsicle' }
+  | { type: 'user-feedback'; target: 'feedback-head-pat' | 'feedback-shy' }
   | { type: 'scheduler-return' };
 
 export interface PetTransitionPlan {
@@ -15,7 +16,7 @@ export interface PetTransitionPlan {
 
 export function createPetOrchestrator({ initialMode }: { initialMode: PetMode }) {
   let mode = initialMode;
-  let returnMode: PetMode | null = null;
+  let mainlineMode: PetMainlineMode = getMainlineMode(initialMode);
 
   function buildPlan(nextMode: PetMode, returnTo: PetMode | null): PetTransitionPlan {
     const plan: PetTransitionPlan = {
@@ -27,7 +28,9 @@ export function createPetOrchestrator({ initialMode }: { initialMode: PetMode })
     };
 
     mode = nextMode;
-    returnMode = returnTo;
+
+    mainlineMode = getMainlineMode(nextMode);
+
     return plan;
   }
 
@@ -42,10 +45,14 @@ export function createPetOrchestrator({ initialMode }: { initialMode: PetMode })
       }
 
       if (intent.type === 'scheduler-enter-rest') {
-        return buildPlan(intent.target, mode);
+        return buildPlan(intent.target, mainlineMode);
       }
 
-      return buildPlan(returnMode ?? 'idle', null);
+      if (intent.type === 'user-feedback') {
+        return buildPlan(intent.target, mainlineMode);
+      }
+
+      return buildPlan(mainlineMode, null);
     },
   };
 }
