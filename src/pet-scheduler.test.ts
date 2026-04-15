@@ -19,7 +19,7 @@ describe('createPetScheduler', () => {
       onIntent,
       random: vi.fn()
         .mockReturnValueOnce(0)
-        .mockReturnValueOnce(0.75),
+        .mockReturnValueOnce(0.7),
     });
 
     scheduler.refresh();
@@ -30,6 +30,24 @@ describe('createPetScheduler', () => {
     vi.advanceTimersByTime(1);
 
     expect(onIntent).toHaveBeenCalledWith({ type: 'request-enter-rest', target: 'rest-popsicle' });
+  });
+
+  it('can choose the new looking rest target from the idle rest cycle', () => {
+    const onIntent = vi.fn();
+    const scheduler = createPetScheduler({
+      getMode: () => 'idle',
+      isEligibleForRest: () => true,
+      onIntent,
+      random: vi.fn()
+        .mockReturnValueOnce(0)
+        .mockReturnValueOnce(0.95),
+    });
+
+    scheduler.refresh();
+
+    vi.advanceTimersByTime(DEFAULT_PET_REST_CONFIG.idleRestDelayMs - DEFAULT_PET_REST_CONFIG.idleRestDelayJitterMs);
+
+    expect(onIntent).toHaveBeenCalledWith({ type: 'request-enter-rest', target: 'rest-looking' });
   });
 
   it('requests return after the jittered rest duration when a rest mode is active', () => {
@@ -72,7 +90,7 @@ describe('createPetScheduler', () => {
 
   it('ignores a stale rest-return callback after mode changes out of rest', () => {
     const onIntent = vi.fn();
-    let mode: 'idle' | 'working' | 'rest-phone' | 'rest-tiptoe' | 'rest-popsicle' = 'rest-phone';
+    let mode: 'idle' | 'working' | 'rest-phone' | 'rest-tiptoe' | 'rest-popsicle' | 'rest-looking' = 'rest-phone';
     const scheduler = createPetScheduler({
       getMode: () => mode,
       isEligibleForRest: () => true,

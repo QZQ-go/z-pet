@@ -2,7 +2,7 @@ import { DEFAULT_PET_REST_CONFIG, type PetRuntimeRestConfig } from './pet-runtim
 import { isRestMode, type PetMode } from './pet-state';
 
 export type PetSchedulerIntent =
-  | { type: 'request-enter-rest'; target: 'rest-phone' | 'rest-tiptoe' | 'rest-popsicle' }
+  | { type: 'request-enter-rest'; target: 'rest-phone' | 'rest-tiptoe' | 'rest-popsicle' | 'rest-looking' }
   | { type: 'request-return' };
 
 interface CreatePetSchedulerOptions {
@@ -39,18 +39,22 @@ export function createPetScheduler({
     return Math.round(baseMs + ((randomUnit * 2 * jitterMs) - jitterMs));
   }
 
-  function chooseRestTarget(): 'rest-phone' | 'rest-tiptoe' | 'rest-popsicle' {
+  function chooseRestTarget(): 'rest-phone' | 'rest-tiptoe' | 'rest-popsicle' | 'rest-looking' {
     const randomUnit = clampRandomUnit(random());
 
-    if (randomUnit < 1 / 3) {
+    if (randomUnit < 1 / 4) {
       return 'rest-phone';
     }
 
-    if (randomUnit < 2 / 3) {
+    if (randomUnit < 2 / 4) {
       return 'rest-tiptoe';
     }
 
-    return 'rest-popsicle';
+    if (randomUnit < 3 / 4) {
+      return 'rest-popsicle';
+    }
+
+    return 'rest-looking';
   }
 
   function clearIdleRestTimeout(): void {

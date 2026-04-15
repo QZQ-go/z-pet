@@ -2,8 +2,8 @@ import { getMainlineMode, type PetMainlineMode, type PetMode } from './pet-state
 
 export type PetOrchestratorIntent =
   | { type: 'toggle-working' }
-  | { type: 'scheduler-enter-rest'; target: 'rest-phone' | 'rest-tiptoe' | 'rest-popsicle' }
-  | { type: 'user-feedback'; target: 'feedback-head-pat' | 'feedback-shy' }
+  | { type: 'scheduler-enter-rest'; target: 'rest-phone' | 'rest-tiptoe' | 'rest-popsicle' | 'rest-looking' }
+  | { type: 'user-feedback'; target: 'feedback-head-pat' | 'feedback-shy' | 'feedback-phone-call' }
   | { type: 'scheduler-return' };
 
 export interface PetTransitionPlan {
