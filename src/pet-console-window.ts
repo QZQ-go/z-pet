@@ -2,7 +2,11 @@ import { WebviewWindow } from '@tauri-apps/api/webviewWindow';
 
 export const PET_CONSOLE_WINDOW_LABEL = 'pet-console';
 
-export async function openPetConsoleWindow(): Promise<void> {
+export interface OpenPetConsoleWindowOptions {
+  section?: 'overview' | 'assets' | 'gallery' | 'parameters' | 'divider';
+}
+
+export async function openPetConsoleWindow(options: OpenPetConsoleWindowOptions = {}): Promise<void> {
   try {
     const existingWindow = await WebviewWindow.getByLabel(PET_CONSOLE_WINDOW_LABEL);
 
@@ -14,6 +18,9 @@ export async function openPetConsoleWindow(): Promise<void> {
 
     const consoleUrl = new URL(window.location.href);
     consoleUrl.searchParams.set('view', 'console');
+    if (options.section) {
+      consoleUrl.searchParams.set('section', options.section);
+    }
 
     const consoleWindow = new WebviewWindow(PET_CONSOLE_WINDOW_LABEL, {
       url: consoleUrl.toString(),
@@ -32,6 +39,11 @@ export async function openPetConsoleWindow(): Promise<void> {
     consoleWindow.once('tauri://created', () => {});
     consoleWindow.once('tauri://error', () => {});
   } catch {
-    window.open(new URL('?view=console', window.location.href).toString(), '_blank', 'noopener,noreferrer');
+    const fallbackUrl = new URL(window.location.href);
+    fallbackUrl.searchParams.set('view', 'console');
+    if (options.section) {
+      fallbackUrl.searchParams.set('section', options.section);
+    }
+    window.open(fallbackUrl.toString(), '_blank', 'noopener,noreferrer');
   }
 }

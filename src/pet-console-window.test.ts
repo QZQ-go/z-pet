@@ -60,4 +60,15 @@ describe('pet-console-window', () => {
       center: true,
     });
   });
+
+  it('opens the console directly to a requested section', async () => {
+    getByLabelMock.mockResolvedValue(null);
+
+    await openPetConsoleWindow({ section: 'gallery' });
+
+    expect(webviewWindowConstructorMock).toHaveBeenCalledOnce();
+    expect(webviewWindowConstructorMock.mock.calls[0]?.[1]).toMatchObject({
+      url: 'http://localhost:3000/?view=console&section=gallery',
+    });
+  });
 });
