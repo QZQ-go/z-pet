@@ -1,6 +1,9 @@
 import "./styles.css";
 import petIdleUrl from "./assets/pet-idle.webp";
+import petFeedbackHeadPatUrl from "./assets/pet-feedback-head-pat.webp";
+import petFeedbackShyUrl from "./assets/pet-feedback-shy.webp";
 import petRestPhoneUrl from "./assets/pet-rest-phone.webp";
+import petRestPopsicleUrl from "./assets/pet-rest-popsicle.webp";
 import petRestTiptoeUrl from "./assets/pet-rest-tiptoe.webp";
 import petWorkingUrl from "./assets/pet-working.webp";
 import { mountPetApp } from "./pet-app";
@@ -19,6 +22,9 @@ void (async () => {
 		working: petWorkingUrl,
 		"rest-phone": petRestPhoneUrl,
 		"rest-tiptoe": petRestTiptoeUrl,
+		"rest-popsicle": petRestPopsicleUrl,
+		"feedback-head-pat": petFeedbackHeadPatUrl,
+		"feedback-shy": petFeedbackShyUrl,
 	});
 
 	const view = new URL(window.location.href).searchParams.get("view");
