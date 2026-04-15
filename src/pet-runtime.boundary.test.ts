@@ -1,0 +1,259 @@
+// @vitest-environment jsdom
+
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createDefaultPetAppearanceConfig, type PetAppearanceConfig, resolveAssetForSlot } from './pet-appearance';
+import type { PetRuntimeRestConfig } from './pet-runtime-contract';
+import type { PhysicalPoint } from './pet-window';
+
+function createRuntimeHarness() {
+  document.body.innerHTML = `
+    <div class="pet-stage pet--idle">
+      <button class="pet-card pet-card--front-visible" type="button">
+        <div class="pet-card__flip-layer">
+          <span class="pet-card__face pet-card__face--front">
+            <img class="pet-image pet-card__image pet-card__image--front" alt="pet" src="/idle.png" />
+          </span>
+          <span class="pet-card__face pet-card__face--back">
+            <img class="pet-image pet-card__image pet-card__image--back" alt="pet" src="/idle.png" />
+          </span>
+        </div>
+      </button>
+    </div>
+  `;
+
+  const stage = document.body.querySelector<HTMLElement>('.pet-stage');
+  const card = document.body.querySelector<HTMLElement>('.pet-card');
+  const image = document.body.querySelector<HTMLImageElement>('.pet-card__image--front');
+  const frontFace = document.body.querySelector<HTMLElement>('.pet-card__face--front');
+  const backFace = document.body.querySelector<HTMLElement>('.pet-card__face--back');
+
+  if (!stage || !card || !image || !frontFace || !backFace) {
+    throw new Error('Failed to create runtime harness');
+  }
+
+  vi.spyOn(card, 'getBoundingClientRect').mockReturnValue({
+    x: 20,
+    y: 30,
+    width: 120,
+    height: 160,
+    top: 30,
+    right: 140,
+    bottom: 190,
+    left: 20,
+    toJSON: () => ({}),
+  });
+
+  const controlSurface = {
+    hasActivePointerGesture: vi.fn(() => false),
+    isContextMenuOpen: vi.fn(() => false),
+    isResizeEditing: vi.fn(() => false),
+    consumeSuppressedClick: vi.fn(() => false),
+    syncPointerProtection: vi.fn(),
+  };
+
+  const windowController = {
+    setInteractiveCalls: [] as boolean[],
+    cursorPosition: null as PhysicalPoint | null,
+    windowOuterPosition: { x: 0, y: 0 },
+    scaleFactor: 1,
+    async setInteractive(interactive: boolean): Promise<void> {
+      this.setInteractiveCalls.push(interactive);
+    },
+    async getCursorPosition(): Promise<PhysicalPoint | null> {
+      return this.cursorPosition;
+    },
+    async getWindowOuterPosition(): Promise<PhysicalPoint | null> {
+      return this.windowOuterPosition;
+    },
+    async getScaleFactor(): Promise<number> {
+      return this.scaleFactor;
+    },
+  };
+
+  return {
+    stage,
+    card,
+    image,
+    frontFace,
+    backFace,
+    controlSurface,
+    hitTester: {
+      async isInteractiveAt(): Promise<boolean> {
+        return false;
+      },
+    },
+    windowController,
+  };
+}
+
+function createAppearance(overrides: Partial<Record<'idle' | 'working' | 'rest-phone' | 'rest-tiptoe', string>> = {}) {
+  return createDefaultPetAppearanceConfig({
+    idle: overrides.idle ?? '/idle.png',
+    working: overrides.working ?? '/working.png',
+    'rest-phone': overrides['rest-phone'] ?? '/rest-phone.webp',
+    'rest-tiptoe': overrides['rest-tiptoe'] ?? '/rest-tiptoe.webp',
+  });
+}
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.resetModules();
+  vi.unmock('./pet-scheduler');
+  vi.unmock('./pet-orchestrator');
+  vi.unmock('./pet-image-manager');
+});
+
+describe('pet-runtime boundary composition', () => {
+  it('applies scheduler rest intents through orchestrator plans and image-manager snapshots', async () => {
+    const harness = createRuntimeHarness();
+    const appearance = createAppearance();
+    type SchedulerIntent =
+      | { type: 'request-enter-rest'; target: 'rest-phone' | 'rest-tiptoe' }
+      | { type: 'request-return-idle' };
+
+    let onIntent!: (intent: SchedulerIntent) => void;
+
+    const scheduler = {
+      refresh: vi.fn(),
+      interrupt: vi.fn(),
+      updateConfig: vi.fn((_restConfig: PetRuntimeRestConfig) => undefined),
+    };
+    const orchestrator = {
+      getMode: vi.fn(() => 'idle' as const),
+      handleIntent: vi.fn((intent: { type: 'scheduler-enter-rest'; target: 'rest-phone' | 'rest-tiptoe' } | { type: 'scheduler-return-idle' } | { type: 'toggle-working' }) => {
+        if (intent.type === 'scheduler-enter-rest') {
+          return {
+            from: 'idle' as const,
+            to: intent.target,
+            visualSlot: intent.target,
+            animateFlip: true,
+            returnTo: 'idle' as const,
+          };
+        }
+
+        return {
+          from: 'rest-phone' as const,
+          to: 'idle' as const,
+          visualSlot: 'idle' as const,
+          animateFlip: true,
+          returnTo: null,
+        };
+      }),
+    };
+
+    vi.doMock('./pet-scheduler', () => ({
+      createPetScheduler: vi.fn((options: { onIntent: (intent: SchedulerIntent) => void }) => {
+        onIntent = options.onIntent;
+        return scheduler;
+      }),
+    }));
+    vi.doMock('./pet-orchestrator', () => ({
+      createPetOrchestrator: vi.fn(() => orchestrator),
+    }));
+    vi.doMock('./pet-image-manager', () => ({
+      createPetImageManager: vi.fn(({ appearance: currentAppearance }: { appearance: PetAppearanceConfig }) => ({
+        updateAppearance: vi.fn(),
+        getAppearance: vi.fn(() => currentAppearance),
+        resolveSnapshot: vi.fn((slot: 'idle' | 'working' | 'rest-phone' | 'rest-tiptoe') => {
+          const asset = resolveAssetForSlot(currentAppearance, slot);
+          return {
+            slot,
+            assetKey: asset.key,
+            src: asset.src,
+            hitTestSrc: asset.hitTestSrc,
+          };
+        }),
+      })),
+    }));
+
+    const { createPetRuntime } = await import('./pet-runtime');
+    const runtime = createPetRuntime({
+      stage: harness.stage,
+      card: harness.card,
+      image: harness.image,
+      frontFace: harness.frontFace,
+      backFace: harness.backFace,
+      controlSurface: harness.controlSurface,
+      hitTester: harness.hitTester,
+      windowController: harness.windowController,
+      state: { mode: 'idle' },
+      appearance,
+    });
+
+    runtime.attach();
+    expect(scheduler.refresh).toHaveBeenCalledTimes(1);
+
+    onIntent({ type: 'request-enter-rest', target: 'rest-phone' });
+
+    expect(orchestrator.handleIntent).toHaveBeenCalledWith({ type: 'scheduler-enter-rest', target: 'rest-phone' });
+    expect(harness.stage.className).toBe('pet-stage pet--rest-phone');
+    expect(harness.backFace.querySelector<HTMLImageElement>('.pet-image')?.getAttribute('src')).toBe('/rest-phone.webp');
+  });
+
+  it('keeps update-appearance on the runtime contract while routing rerenders through the image manager', async () => {
+    const harness = createRuntimeHarness();
+    const initialAppearance = createAppearance();
+    const nextAppearance = createAppearance({ idle: '/custom-idle.png' });
+    let currentAppearance = initialAppearance;
+    const updateAppearance = vi.fn((appearance: PetAppearanceConfig) => {
+      currentAppearance = appearance;
+    });
+    const resolveSnapshot = vi.fn((slot: 'idle' | 'working' | 'rest-phone' | 'rest-tiptoe') => {
+      const asset = resolveAssetForSlot(currentAppearance, slot);
+      return {
+        slot,
+        assetKey: asset.key,
+        src: asset.src,
+        hitTestSrc: asset.hitTestSrc,
+      };
+    });
+
+    vi.doMock('./pet-scheduler', () => ({
+      createPetScheduler: vi.fn(() => ({
+        refresh: vi.fn(),
+        interrupt: vi.fn(),
+        updateConfig: vi.fn(),
+      })),
+    }));
+    vi.doMock('./pet-orchestrator', () => ({
+      createPetOrchestrator: vi.fn(() => ({
+        getMode: vi.fn(() => 'idle' as const),
+        handleIntent: vi.fn(() => ({
+          from: 'idle' as const,
+          to: 'idle' as const,
+          visualSlot: 'idle' as const,
+          animateFlip: true,
+          returnTo: null,
+        })),
+      })),
+    }));
+    vi.doMock('./pet-image-manager', () => ({
+      createPetImageManager: vi.fn(() => ({
+        updateAppearance,
+        getAppearance: vi.fn(() => currentAppearance),
+        resolveSnapshot,
+      })),
+    }));
+
+    const { createPetRuntime } = await import('./pet-runtime');
+    const runtime = createPetRuntime({
+      stage: harness.stage,
+      card: harness.card,
+      image: harness.image,
+      frontFace: harness.frontFace,
+      backFace: harness.backFace,
+      controlSurface: harness.controlSurface,
+      hitTester: harness.hitTester,
+      windowController: harness.windowController,
+      state: { mode: 'idle' },
+      appearance: initialAppearance,
+    });
+
+    await runtime.dispatch({ type: 'update-appearance', appearance: nextAppearance });
+
+    expect(updateAppearance).toHaveBeenCalledWith(nextAppearance);
+    expect(resolveSnapshot).toHaveBeenLastCalledWith('idle');
+    expect(harness.frontFace.querySelector<HTMLImageElement>('.pet-image')?.getAttribute('src')).toBe('/custom-idle.png');
+    expect(harness.backFace.querySelector<HTMLImageElement>('.pet-image')?.getAttribute('src')).toBe('/custom-idle.png');
+  });
+});

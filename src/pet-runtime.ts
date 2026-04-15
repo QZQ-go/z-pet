@@ -1,16 +1,18 @@
 import type { PetAppearanceConfig } from './pet-appearance';
-import { resolveAssetForSlot } from './pet-appearance';
 import type { PetHitTester } from './pet-hit-test';
+import { createPetImageManager, type PetResolvedAppearanceSnapshot } from './pet-image-manager';
+import { createPetOrchestrator, type PetTransitionPlan } from './pet-orchestrator';
 import {
   DEFAULT_PET_REST_CONFIG,
   PET_FLIP_TO_IDLE_CLASS,
   PET_FLIP_TO_WORKING_CLASS,
   PET_FLIP_TRANSITION_CLASS,
   PET_FLIP_TRANSITION_MS,
-  type PetRuntimeRestConfig,
   type PetRuntimeCommand,
+  type PetRuntimeRestConfig,
 } from './pet-runtime-contract';
-import { getPetModeClass, isRestMode, type PetMode, type PetState, togglePetMode } from './pet-state';
+import { createPetScheduler } from './pet-scheduler';
+import { getPetModeClass, isRestMode, type PetMode, type PetState } from './pet-state';
 import type { PetWindowController } from './pet-window';
 
 const PET_MODE_CLASSES = ['pet--idle', 'pet--working', 'pet--rest-phone', 'pet--rest-tiptoe'] as const;
@@ -64,39 +66,56 @@ export function createPetRuntime({
   type PetFaceSide = 'front' | 'back';
 
   let state = initialState;
-  let activeAppearance = appearance;
-  let restConfig = { ...initialRestConfig };
   let isInteractive: boolean | null = null;
   let cursorPollInFlight = false;
-  let idleRestTimeoutId: number | null = null;
-  let restReturnTimeoutId: number | null = null;
   let flipTransitionTimeoutId: number | null = null;
   let visibleFaceSide: PetFaceSide = 'front';
   const frontImage = frontFace?.querySelector<HTMLImageElement>('.pet-image') ?? image ?? null;
   const backImage = backFace?.querySelector<HTMLImageElement>('.pet-image') ?? null;
+  const shouldAnimateFlip = Boolean(frontImage && backImage);
+  const imageManager = appearance ? createPetImageManager({ appearance }) : null;
+  const orchestrator = createPetOrchestrator({ initialMode: initialState.mode });
 
-  function clearIdleRestTimeout(): void {
-    if (idleRestTimeoutId === null) {
+  function isRestCycleEligible(): boolean {
+    if (state.mode !== 'idle') {
+      return false;
+    }
+
+    return !(controlSurface.hasActivePointerGesture() || controlSurface.isContextMenuOpen() || controlSurface.isResizeEditing());
+  }
+
+  function applyTransitionPlan(plan: PetTransitionPlan): void {
+    state = { mode: plan.to };
+    onModeChanged?.(state.mode);
+
+    const snapshot = resolveSnapshot(plan.visualSlot);
+
+    if (plan.animateFlip && shouldAnimateFlip && plan.from !== plan.to) {
+      syncStageModeClass();
+      syncCardModeClass();
+      startFlipTransition(snapshot);
       return;
     }
 
-    window.clearTimeout(idleRestTimeoutId);
-    idleRestTimeoutId = null;
+    syncRenderedMode(plan.visualSlot);
   }
 
-  function clearRestReturnTimeout(): void {
-    if (restReturnTimeoutId === null) {
-      return;
-    }
+  const scheduler = createPetScheduler({
+    getMode: () => orchestrator.getMode(),
+    isEligibleForRest: () => isRestCycleEligible(),
+    onIntent(intent) {
+      const plan = orchestrator.handleIntent(
+        intent.type === 'request-enter-rest'
+          ? { type: 'scheduler-enter-rest', target: intent.target }
+          : { type: 'scheduler-return-idle' },
+      );
 
-    window.clearTimeout(restReturnTimeoutId);
-    restReturnTimeoutId = null;
-  }
-
-  function clearRestCycleTimeouts(): void {
-    clearIdleRestTimeout();
-    clearRestReturnTimeout();
-  }
+      applyTransitionPlan(plan);
+      scheduler.refresh();
+    },
+    random,
+    restConfig: initialRestConfig,
+  });
 
   function clearFlipTransitionTimeout(): void {
     if (flipTransitionTimeoutId === null) {
@@ -105,23 +124,6 @@ export function createPetRuntime({
 
     window.clearTimeout(flipTransitionTimeoutId);
     flipTransitionTimeoutId = null;
-  }
-
-  function clampRandomUnit(value: number): number {
-    if (!Number.isFinite(value)) {
-      return 0.5;
-    }
-
-    return Math.min(1, Math.max(0, value));
-  }
-
-  function getJitteredDelay(baseMs: number, jitterMs: number): number {
-    const randomUnit = clampRandomUnit(random());
-    return Math.round(baseMs + ((randomUnit * 2 * jitterMs) - jitterMs));
-  }
-
-  function chooseRandomRestMode(): PetMode {
-    return clampRandomUnit(random()) < 0.5 ? 'rest-phone' : 'rest-tiptoe';
   }
 
   function syncStageModeClass(): void {
@@ -147,22 +149,22 @@ export function createPetRuntime({
     card.classList.add(state.mode === 'working' ? 'pet-card--working' : 'pet-card--idle');
   }
 
-  function resolvePetAssetUrl(mode: PetMode = state.mode): string | null {
-    if (!activeAppearance) {
+  function resolveSnapshot(slot: PetMode = state.mode): PetResolvedAppearanceSnapshot | null {
+    if (!imageManager) {
       return null;
     }
 
-    return resolveAssetForSlot(activeAppearance, mode).src;
+    return imageManager.resolveSnapshot(slot);
   }
 
-  function syncRenderedMode(): void {
+  function syncRenderedMode(slot: PetMode = state.mode): void {
     syncStageModeClass();
     syncCardModeClass();
     syncVisibleFaceClass();
 
-    const nextAssetUrl = resolvePetAssetUrl();
+    const snapshot = resolveSnapshot(slot);
 
-    if (!nextAssetUrl) {
+    if (!snapshot) {
       return;
     }
 
@@ -170,11 +172,11 @@ export function createPetRuntime({
     const hiddenImage = getFaceImage(getHiddenFaceSide());
 
     if (visibleImage) {
-      visibleImage.src = nextAssetUrl;
+      visibleImage.src = snapshot.src;
     }
 
     if (hiddenImage && flipTransitionTimeoutId === null) {
-      hiddenImage.src = nextAssetUrl;
+      hiddenImage.src = snapshot.src;
     }
   }
 
@@ -183,33 +185,31 @@ export function createPetRuntime({
   }
 
   function completeFlipTransition(): void {
-    const nextAssetUrl = resolvePetAssetUrl();
+    const snapshot = resolveSnapshot();
 
-    if (nextAssetUrl) {
+    if (snapshot) {
       const visibleImage = getFaceImage(visibleFaceSide);
       const hiddenImage = getFaceImage(getHiddenFaceSide());
 
       if (visibleImage) {
-        visibleImage.src = nextAssetUrl;
+        visibleImage.src = snapshot.src;
       }
 
       if (hiddenImage) {
-        hiddenImage.src = nextAssetUrl;
+        hiddenImage.src = snapshot.src;
       }
     }
 
     clearFlipClasses();
   }
 
-  function startFlipTransition(nextMode: PetMode): void {
-    const nextAssetUrl = resolvePetAssetUrl(nextMode);
+  function startFlipTransition(snapshot: PetResolvedAppearanceSnapshot | null): void {
     const nextVisibleFaceSide = getHiddenFaceSide();
     const nextFlipClass = nextVisibleFaceSide === 'back' ? PET_FLIP_TO_WORKING_CLASS : PET_FLIP_TO_IDLE_CLASS;
-
     const nextVisibleImage = getFaceImage(nextVisibleFaceSide);
 
-    if (nextVisibleImage && nextAssetUrl) {
-      nextVisibleImage.src = nextAssetUrl;
+    if (nextVisibleImage && snapshot) {
+      nextVisibleImage.src = snapshot.src;
     }
 
     clearFlipTransitionTimeout();
@@ -223,86 +223,12 @@ export function createPetRuntime({
     }, PET_FLIP_TRANSITION_MS);
   }
 
-  function setMode(nextMode: PetMode): void {
-    if (state.mode === nextMode) {
-      return;
-    }
-
-    const shouldAnimateFlip = Boolean(frontImage && backImage);
-
-    state = { mode: nextMode };
-    onModeChanged?.(state.mode);
-
-    if (shouldAnimateFlip) {
-      syncStageModeClass();
-      syncCardModeClass();
-      startFlipTransition(nextMode);
-      return;
-    }
-
-    syncRenderedMode();
-  }
-
-  function isRestCycleEligible(): boolean {
-    if (state.mode !== 'idle') {
-      return false;
-    }
-
-    return !(controlSurface.hasActivePointerGesture() || controlSurface.isContextMenuOpen() || controlSurface.isResizeEditing());
-  }
-
-  function scheduleRestCycleIfEligible(): void {
-    clearRestCycleTimeouts();
-
-    if (!isRestCycleEligible()) {
-      return;
-    }
-
-    idleRestTimeoutId = window.setTimeout(() => {
-      idleRestTimeoutId = null;
-
-      if (!isRestCycleEligible()) {
-        return;
-      }
-
-      setMode(chooseRandomRestMode());
-      restReturnTimeoutId = window.setTimeout(() => {
-        restReturnTimeoutId = null;
-        setMode('idle');
-        scheduleRestCycleIfEligible();
-      }, getJitteredDelay(restConfig.restDurationMs, restConfig.restDurationJitterMs));
-    }, getJitteredDelay(restConfig.idleRestDelayMs, restConfig.idleRestDelayJitterMs));
-  }
-
-  function rescheduleRestCycle(): void {
-    clearRestCycleTimeouts();
-
-    if (state.mode === 'idle') {
-      scheduleRestCycleIfEligible();
-      return;
-    }
-
+  function restoreIdleFromRest(): void {
     if (!isRestMode(state.mode)) {
       return;
     }
 
-    restReturnTimeoutId = window.setTimeout(() => {
-      restReturnTimeoutId = null;
-      setMode('idle');
-      scheduleRestCycleIfEligible();
-    }, getJitteredDelay(restConfig.restDurationMs, restConfig.restDurationJitterMs));
-  }
-
-  function interruptRestCycle({ refresh }: { refresh: boolean }): void {
-    clearRestCycleTimeouts();
-
-    if (isRestMode(state.mode)) {
-      setMode('idle');
-    }
-
-    if (refresh && state.mode === 'idle') {
-      scheduleRestCycleIfEligible();
-    }
+    applyTransitionPlan(orchestrator.handleIntent({ type: 'scheduler-return-idle' }));
   }
 
   async function setInteractiveState(nextInteractive: boolean): Promise<void> {
@@ -375,12 +301,10 @@ export function createPetRuntime({
       return;
     }
 
-    interruptRestCycle({ refresh: false });
-    setMode(togglePetMode(state).mode);
-
-    if (state.mode === 'idle') {
-      scheduleRestCycleIfEligible();
-    }
+    scheduler.interrupt();
+    restoreIdleFromRest();
+    applyTransitionPlan(orchestrator.handleIntent({ type: 'toggle-working' }));
+    scheduler.refresh();
   }
 
   syncRenderedMode();
@@ -389,7 +313,7 @@ export function createPetRuntime({
   return {
     attach(): void {
       card.addEventListener('click', handleCardClick);
-      scheduleRestCycleIfEligible();
+      scheduler.refresh();
     },
     dispatch(command: PetRuntimeCommand): Promise<void> {
       if (command.type === 'set-interactive') {
@@ -397,23 +321,25 @@ export function createPetRuntime({
       }
 
       if (command.type === 'interrupt-rest-cycle') {
-        interruptRestCycle({ refresh: false });
+        scheduler.interrupt();
+        restoreIdleFromRest();
         return Promise.resolve();
       }
 
       if (command.type === 'refresh-rest-cycle') {
-        interruptRestCycle({ refresh: true });
+        scheduler.interrupt();
+        restoreIdleFromRest();
+        scheduler.refresh();
         return Promise.resolve();
       }
 
       if (command.type === 'update-rest-config') {
-        restConfig = { ...command.restConfig };
-        rescheduleRestCycle();
+        scheduler.updateConfig(command.restConfig);
         return Promise.resolve();
       }
 
       if (command.type === 'update-appearance') {
-        activeAppearance = command.appearance;
+        imageManager?.updateAppearance(command.appearance);
         syncRenderedMode();
         return Promise.resolve();
       }
