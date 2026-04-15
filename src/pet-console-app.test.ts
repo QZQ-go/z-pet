@@ -49,7 +49,7 @@ describe('pet-console-app', () => {
     vi.unstubAllGlobals();
   });
 
-it('defaults to the overview dashboard with exactly four navigation sections including divider adjustment', () => {
+  it('renders a summary-first overview with lightweight navigation and keeps divider access in the advanced section', () => {
 		const root = document.createElement('div');
 		const storage = createStorageStub();
 
@@ -76,15 +76,75 @@ it('defaults to the overview dashboard with exactly four navigation sections inc
 		expect(navItems).toHaveLength(4);
 		expect(
 			navItems.map((item) => item.querySelector('[data-console-nav-label]')?.textContent?.trim()),
-		).toEqual(['概览', '图片管理', '参数管理', '分割线调整']);
+		).toEqual(['概览', '图片管理', '节奏控制', '高级设置']);
 		expect(root.querySelector('[data-console-nav="overview"]')?.getAttribute('aria-current')).toBe('page');
 		expect(root.querySelector('[data-console-panel="overview"]')).not.toBeNull();
 		expect(root.querySelector('[data-console-panel="assets"]')).toBeNull();
 		expect(root.querySelector('[data-console-panel="parameters"]')).toBeNull();
 		expect(root.querySelector('[data-console-panel="divider"]')).toBeNull();
-		expect(root.textContent).toContain('欢迎使用控制台');
-		expect(root.querySelectorAll('[data-console-entry]')).toHaveLength(4);
-		expect(root.textContent).toContain('分割线调整');
+		expect(root.querySelector('[data-console-summary="hero"]')).not.toBeNull();
+		expect(root.querySelectorAll('[data-console-summary-row]')).toHaveLength(4);
+		expect(root.querySelector('[data-console-overview-grid]')).toBeNull();
+		expect(root.textContent).toContain('Control Panel');
+	});
+
+	it('opens the intended panel when clicking an overview summary row', () => {
+		const root = document.createElement('div');
+		const storage = createStorageStub();
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+
+		const assetsSummaryRow = root.querySelector<HTMLElement>(
+			'[data-console-summary-row][data-console-target="assets"]',
+		);
+
+		if (!assetsSummaryRow) {
+			throw new Error('Expected overview summary row for assets to mount');
+		}
+
+		assetsSummaryRow.click();
+
+		expect(root.querySelector('[data-console-nav="assets"]')?.getAttribute('aria-current')).toBe('page');
+		expect(root.querySelector('[data-console-panel="assets"]')).not.toBeNull();
+		expect(root.querySelector('[data-console-panel="overview"]')).toBeNull();
+	});
+
+	it('shows rhythm controls first and keeps advanced actions inside collapsed details', () => {
+		const root = document.createElement('div');
+		const storage = createStorageStub();
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+
+		root.querySelector<HTMLElement>('[data-console-nav="parameters"]')?.click();
+
+		const panel = root.querySelector<HTMLElement>('[data-console-panel="parameters"]');
+		const primaryControls = root.querySelector<HTMLElement>('[data-console-primary-controls="parameters"]');
+		const summary = root.querySelector<HTMLElement>('[data-console-summary="parameters"]');
+
+		expect(panel).not.toBeNull();
+		expect(primaryControls).not.toBeNull();
+		expect(summary).not.toBeNull();
+
+		if (!summary || !primaryControls) {
+			throw new Error('Expected parameter summary and primary controls to mount');
+		}
+
+		expect(summary.compareDocumentPosition(primaryControls) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+		const advanced = root.querySelector<HTMLDetailsElement>('[data-console-advanced="parameters"]');
+		const resetAllAction = root.querySelector<HTMLElement>('[data-action="reset-all"]');
+
+		expect(advanced).not.toBeNull();
+		expect(advanced?.open).toBe(false);
+		expect(advanced?.querySelector('summary')).not.toBeNull();
+		expect(resetAllAction).not.toBeNull();
+		expect(advanced?.contains(resetAllAction as Node)).toBe(true);
 	});
 
   it('switches to parameter management and renders the persisted runtime metrics and sliders', () => {
@@ -161,6 +221,49 @@ it('defaults to the overview dashboard with exactly four navigation sections inc
     expect(root.querySelector('[data-setting="idle-rest-delay"]')).not.toBeNull();
   });
 
+	it('reset-all clears asset overrides and rest config while preserving scale and divider percent', () => {
+		const root = document.createElement('div');
+		const storage = createStorageStub();
+
+		savePetPreferences(storage, {
+			petScale: 1.5,
+			restConfig: {
+				...DEFAULT_PET_REST_CONFIG,
+				idleRestDelayMs: 12_000,
+				restDurationMs: 4_500,
+			},
+			appearanceSources: {
+				idle: 'data:image/png;base64,idle',
+				working: 'data:image/png;base64,working',
+			},
+			dividerPercent: 35,
+		});
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+
+		root.querySelector<HTMLElement>('[data-console-nav="parameters"]')?.click();
+
+		const advanced = root.querySelector<HTMLDetailsElement>('[data-console-advanced="parameters"]');
+		const resetAllButton = root.querySelector<HTMLButtonElement>('[data-action="reset-all"]');
+
+		if (!advanced || !resetAllButton) {
+			throw new Error('Expected advanced reset controls to mount');
+		}
+
+		advanced.open = true;
+		resetAllButton.click();
+
+		expect(loadPetPreferences(storage)).toEqual({
+			petScale: 1.5,
+			restConfig: DEFAULT_PET_REST_CONFIG,
+			appearanceSources: {},
+			dividerPercent: 35,
+		});
+	});
+
   it('switches to the divider page and renders the persisted divider preview around the idle asset', () => {
     const root = document.createElement('div');
     const storage = createStorageStub();
@@ -181,6 +284,7 @@ it('defaults to the overview dashboard with exactly four navigation sections inc
 
     expect(root.querySelector('[data-console-panel="divider"]')).not.toBeNull();
     expect(root.querySelector('[data-console-panel="overview"]')).toBeNull();
+		expect(root.querySelector('[data-console-panel-tone="advanced"]')).not.toBeNull();
     expect(root.querySelector<HTMLInputElement>('[data-setting="divider-percent"]')?.value).toBe('35');
     expect(root.querySelector<HTMLElement>('[data-divider-preview]')?.style.getPropertyValue('--divider-percent')).toBe('35');
     expect(root.querySelector<HTMLImageElement>('[data-divider-preview-image]')?.getAttribute('src')).toBe('/idle.webp');
@@ -266,14 +370,26 @@ it('defaults to the overview dashboard with exactly four navigation sections inc
 
     vi.stubGlobal('FileReader', MockFileReader);
 
-    mountPetConsoleApp(root, {
-      appearance: createTestAppearance(),
-      storage,
-    });
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
 
-    root.querySelector<HTMLElement>('[data-console-nav="assets"]')?.click();
+		root.querySelector<HTMLElement>('[data-console-nav="assets"]')?.click();
 
-    const input = root.querySelector<HTMLInputElement>('[data-settings-input="idle"]');
+		const assetsSummary = root.querySelector<HTMLElement>('[data-console-summary="assets"]');
+		const assetGrid = root.querySelector<HTMLElement>('.pet-console-asset-grid');
+
+		expect(assetsSummary).not.toBeNull();
+		expect(assetGrid).not.toBeNull();
+
+		if (!assetsSummary || !assetGrid) {
+			throw new Error('Expected asset summary and grid to mount');
+		}
+
+		expect(assetsSummary.compareDocumentPosition(assetGrid) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+		const input = root.querySelector<HTMLInputElement>('[data-settings-input="idle"]');
 
     if (!input) {
       throw new Error('Expected asset input to mount');

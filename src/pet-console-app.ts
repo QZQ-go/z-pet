@@ -50,10 +50,30 @@ const PET_VISUAL_SLOTS: Array<{
 ];
 
 const PET_CONSOLE_SECTIONS = [
-	{ id: "overview", title: "概览", eyebrow: "Home" },
-	{ id: "assets", title: "图片管理", eyebrow: "Assets" },
-	{ id: "parameters", title: "参数管理", eyebrow: "Runtime" },
-	{ id: "divider", title: "分割线调整", eyebrow: "Settings" },
+	{
+		id: "overview",
+		title: "概览",
+		eyebrow: "Overview",
+		summary: "当前状态、覆盖情况与关键入口。",
+	},
+	{
+		id: "assets",
+		title: "图片管理",
+		eyebrow: "Assets",
+		summary: "管理素材覆盖与恢复默认。",
+	},
+	{
+		id: "parameters",
+		title: "节奏控制",
+		eyebrow: "Rhythm",
+		summary: "调整待机与摸鱼节奏。",
+	},
+	{
+		id: "divider",
+		title: "高级设置",
+		eyebrow: "Advanced",
+		summary: "低频技术项与分割线调整。",
+	},
 ] as const;
 
 type PetConsoleSection = (typeof PET_CONSOLE_SECTIONS)[number]["id"];
@@ -213,9 +233,6 @@ function renderConsoleMarkup({
 		customizedCount === 0
 			? "Ready with default kit"
 			: `${customizedCount} custom asset${customizedCount === 1 ? "" : "s"} active`;
-	const activeSectionTitle =
-		PET_CONSOLE_SECTIONS.find((section) => section.id === activeSection)?.title ??
-		"概览";
 	const metricsMarkup = renderConsoleMetrics({
 		petScale,
 		idleRestDelayMs,
@@ -224,51 +241,42 @@ function renderConsoleMarkup({
 	});
 	const idlePreviewSrc = resolveAssetForSlot(appearance, "idle").src;
 	const shyAreaPercent = 100 - dividerPercent;
+	const overviewSummaryRows = PET_CONSOLE_SECTIONS.map((section) => {
+		const summaryMeta =
+			section.id === "assets"
+				? overrideSummary
+				: section.id === "parameters"
+					? `Idle ${formatDuration(idleRestDelayMs)} · Break ${formatDuration(restDurationMs)}`
+					: section.id === "divider"
+						? `Head ${dividerPercent}% · Other ${100 - dividerPercent}%`
+						: `Scale ${petScale.toFixed(2)}x`;
+
+		return `
+			<button
+				class="pet-console-summary-row"
+				type="button"
+				data-console-target="${section.id}"
+				data-console-summary-row
+			>
+				<span class="pet-console-summary-row__copy">
+					<strong>${section.title}</strong>
+					<small>${section.summary}</small>
+				</span>
+				<span class="pet-console-summary-row__meta">${summaryMeta}</span>
+			</button>
+		`;
+	}).join("");
 	const panelMarkup =
 		activeSection === "overview"
 			? `
 				<section class="pet-console-panel pet-console-panel--overview" data-console-panel="overview">
-					<div class="pet-console-panel__header pet-console-panel__header--stacked">
-						<div class="pet-console-section__heading">
-							<p class="pet-console-section__eyebrow">Overview</p>
-							<h2>欢迎使用控制台</h2>
-							<p class="pet-console-section__caption">左侧保持固定导航，右侧只承载当前任务。先从概览进入，再进入图片或参数管理。</p>
-						</div>
+					<div class="pet-console-summary-hero" data-console-summary="hero">
+						<p class="pet-console-section__eyebrow">Overview</p>
+						<h2>Control Panel</h2>
+						<p class="pet-console-section__caption">先看当前状态，再进入图片、节奏或高级设置。</p>
 					</div>
-					<div class="pet-console-overview-grid">
-						${PET_CONSOLE_SECTIONS.map(
-							(section) => `
-								<button
-									class="pet-console-overview-card"
-									type="button"
-									data-console-entry="${section.id}"
-									data-console-target="${section.id}"
-								>
-									<div class="pet-console-overview-card__copy">
-										<p class="pet-console-overview-card__eyebrow">${section.eyebrow}</p>
-										<h3>${section.title}</h3>
-										<p>${
-											section.id === "overview"
-												? "回到控制台首页，快速查看入口与当前状态。"
-												: section.id === "assets"
-													? "上传、预览并按槽位恢复默认素材。"
-													: section.id === "parameters"
-														? "调整休息节奏，并恢复整套默认配置。"
-														: "设置桌宠头部与其他区域的分界比例。"
-										}</p>
-									</div>
-									<span class="pet-console-overview-card__meta">${
-										section.id === "assets"
-											? overrideSummary
-											: section.id === "parameters"
-												? `Idle ${formatDuration(idleRestDelayMs)} · Break ${formatDuration(restDurationMs)}`
-												: section.id === "divider"
-													? `Head ${dividerPercent}% · Other ${100 - dividerPercent}%`
-													: `Scale ${petScale.toFixed(2)}x`
-									}</span>
-								</button>
-							`,
-						).join("")}
+					<div class="pet-console-summary-list" aria-label="Current configuration summary">
+						${overviewSummaryRows}
 					</div>
 				</section>
 			`.trim()
@@ -283,6 +291,9 @@ function renderConsoleMarkup({
 							</div>
 						</div>
 						${metricsMarkup}
+						<div class="pet-console-section__summary" data-console-summary="assets">
+							<p>当前已覆盖 ${customizedCount} 个素材槽位；上传会立即持久化，恢复默认只影响对应卡片。</p>
+						</div>
 						<div class="pet-console-asset-grid">
 							${PET_VISUAL_SLOTS.map(
 								({ slot, title, description }) => `
@@ -318,14 +329,16 @@ function renderConsoleMarkup({
 					<section class="pet-console-panel" data-console-panel="parameters">
 						<div class="pet-console-section__header">
 							<div class="pet-console-section__heading">
-								<p class="pet-console-section__eyebrow">Runtime</p>
-								<h2>参数管理</h2>
+								<p class="pet-console-section__eyebrow">Rhythm</p>
+								<h2>节奏控制</h2>
 								<p class="pet-console-section__caption">微调桌宠何时进入摸鱼状态，以及每次停留多久后回到待机。</p>
 							</div>
-							<button class="pet-console-button pet-console-button--ghost" type="button" data-action="reset-all">恢复默认</button>
 						</div>
 						${metricsMarkup}
-						<div class="pet-console-slider-grid">
+						<div class="pet-console-section__summary" data-console-summary="parameters">
+							<p>先调整两条核心节奏滑杆；重置全部属于低频操作，收纳在下方高级设置中。</p>
+						</div>
+						<div class="pet-console-slider-grid" data-console-primary-controls="parameters">
 							<label class="pet-console-field" for="console-idle-rest-delay">
 								<div class="pet-console-field__header">
 									<span class="pet-console-field__title">空闲切换频率</span>
@@ -343,16 +356,24 @@ function renderConsoleMarkup({
 								<span class="pet-console-field__hint">决定每次摸鱼动作维持多久后再回到待机姿态。</span>
 							</label>
 						</div>
+						<details data-console-advanced="parameters">
+							<summary>高级操作</summary>
+							<p>恢复默认会清空所有素材覆盖，并将休息节奏恢复为预设值，同时保留当前缩放与分割线设置。</p>
+							<button class="pet-console-button pet-console-button--ghost" type="button" data-action="reset-all">恢复默认</button>
+						</details>
 					</section>
 				`.trim()
 					: `
-						<section class="pet-console-panel" data-console-panel="divider">
+						<section class="pet-console-panel" data-console-panel="divider" data-console-panel-tone="advanced">
 							<div class="pet-console-section__header">
 								<div class="pet-console-section__heading">
-									<p class="pet-console-section__eyebrow">Settings</p>
-									<h2>分割线调整</h2>
-									<p class="pet-console-section__caption">定义桌宠头部与其他区域的分界比例，并在待机缩略图上预览水平分割线位置。</p>
+									<p class="pet-console-section__eyebrow">Advanced</p>
+									<h2>高级设置</h2>
+									<p class="pet-console-section__caption">这里收纳低频技术项。当前保留分割线位置调节，并继续提供实时预览、输出标签与本地持久化。</p>
 								</div>
+							</div>
+							<div class="pet-console-section__summary" data-console-summary="divider">
+								<p>拖动滑杆时会保持当前输入节点稳定，并同步更新待机预览中的分割线、Head pat 标签与 Shy zone 标签。</p>
 							</div>
 							<div class="pet-console-divider-grid">
 								<div class="pet-console-divider-preview" data-divider-preview style="--divider-percent: ${dividerPercent}">
@@ -397,15 +418,10 @@ function renderConsoleMarkup({
 	      <aside class="pet-console-sidebar">
 	        <div class="pet-console-sidebar__intro">
 	          <p class="pet-console-sidebar__eyebrow">z-pet</p>
-	          <h1 class="pet-console-sidebar__title">Control Console</h1>
-	          <p class="pet-console-sidebar__lead">固定左侧导航，右侧只保留当前工作区域，避免在一个长页面里来回滚动。</p>
+	          <h1 class="pet-console-sidebar__title">Control Panel</h1>
+	          <p class="pet-console-sidebar__lead">轻量导航，只负责在各设置区之间跳转。</p>
 	        </div>
-	        <section class="pet-console-sidebar__highlight" aria-label="Current console summary">
-	          <p class="pet-console-sidebar__highlight-label">Current view</p>
-	          <p class="pet-console-sidebar__highlight-value">${activeSectionTitle}</p>
-	          <p class="pet-console-sidebar__highlight-copy">${overrideSummary}</p>
-	        </section>
-	        <nav class="pet-console-nav" aria-label="Console sections">
+	        <nav class="pet-console-nav" aria-label="Control panel sections">
 	          ${PET_CONSOLE_SECTIONS.map(
 					(section) => `
 						<button
@@ -416,16 +432,10 @@ function renderConsoleMarkup({
 							aria-current="${activeSection === section.id ? "page" : "false"}"
 						>
 							<span data-console-nav-label>${section.title}</span>
-							<small>${section.eyebrow}</small>
 						</button>
 					`,
 				).join("")}
 	        </nav>
-	        <section class="pet-console-sidebar__highlight pet-console-sidebar__highlight--compact" aria-label="Current console status">
-	          <p class="pet-console-sidebar__highlight-label">Shared preferences</p>
-	          <p class="pet-console-sidebar__highlight-value">${overrideSummary}</p>
-	          <p class="pet-console-sidebar__highlight-copy">所有调整会立即写入偏好设置，并同步到当前桌宠窗口。</p>
-	        </section>
 	      </aside>
 	      <main class="pet-console-main">
 	        ${panelMarkup}
