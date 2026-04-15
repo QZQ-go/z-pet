@@ -3,6 +3,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createDefaultPetAppearanceConfig } from './pet-appearance';
 import type { PetHitTester } from './pet-hit-test';
+import { createPetImageManager } from './pet-image-manager';
 import { createPetRuntime } from './pet-runtime';
 import {
   DEFAULT_PET_REST_CONFIG,
@@ -324,6 +325,38 @@ describe('pet-runtime', () => {
 
     expect(harness.card.classList.contains(PET_FLIP_TRANSITION_CLASS)).toBe(false);
     expect(harness.card.classList.contains('pet-card--front-visible')).toBe(true);
+  });
+
+  it('can render from a shared image manager without owning a second image manager', async () => {
+    const harness = createRuntimeHarness();
+    const imageManager = createPetImageManager({ appearance: createTestAppearance() });
+    const runtime = createPetRuntime({
+      stage: harness.stage,
+      card: harness.card,
+      image: harness.image,
+      frontFace: harness.frontFace,
+      backFace: harness.backFace,
+      controlSurface: harness.controlSurface,
+      hitTester: harness.hitTester,
+      windowController: harness.windowController,
+      state: harness.state,
+      imageManager,
+    });
+
+    runtime.attach();
+
+    const nextAppearance = createDefaultPetAppearanceConfig({
+      idle: '/idle-custom.png',
+      working: '/working-custom.png',
+      'rest-phone': '/rest-phone-custom.png',
+      'rest-tiptoe': '/rest-tiptoe-custom.png',
+    });
+    imageManager.updateAppearance(nextAppearance);
+
+    await runtime.dispatch({ type: 'update-appearance', appearance: nextAppearance });
+
+    expect(harness.frontFace.querySelector<HTMLImageElement>('.pet-image')?.getAttribute('src')).toBe('/idle-custom.png');
+    expect(harness.backFace.querySelector<HTMLImageElement>('.pet-image')?.getAttribute('src')).toBe('/idle-custom.png');
   });
 
   it('forces interaction on when a pointer gesture is active', async () => {

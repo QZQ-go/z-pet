@@ -109,18 +109,19 @@ describe('pet-runtime boundary composition', () => {
     const appearance = createAppearance();
     type SchedulerIntent =
       | { type: 'request-enter-rest'; target: 'rest-phone' | 'rest-tiptoe' }
-      | { type: 'request-return-idle' };
+      | { type: 'request-return' };
 
     let onIntent!: (intent: SchedulerIntent) => void;
 
     const scheduler = {
       refresh: vi.fn(),
       interrupt: vi.fn(),
+      interruptAndReturn: vi.fn(),
       updateConfig: vi.fn((_restConfig: PetRuntimeRestConfig) => undefined),
     };
     const orchestrator = {
       getMode: vi.fn(() => 'idle' as const),
-      handleIntent: vi.fn((intent: { type: 'scheduler-enter-rest'; target: 'rest-phone' | 'rest-tiptoe' } | { type: 'scheduler-return-idle' } | { type: 'toggle-working' }) => {
+      handleIntent: vi.fn((intent: { type: 'scheduler-enter-rest'; target: 'rest-phone' | 'rest-tiptoe' } | { type: 'scheduler-return' } | { type: 'toggle-working' }) => {
         if (intent.type === 'scheduler-enter-rest') {
           return {
             from: 'idle' as const,
@@ -212,6 +213,7 @@ describe('pet-runtime boundary composition', () => {
       createPetScheduler: vi.fn(() => ({
         refresh: vi.fn(),
         interrupt: vi.fn(),
+        interruptAndReturn: vi.fn(),
         updateConfig: vi.fn(),
       })),
     }));
@@ -255,5 +257,51 @@ describe('pet-runtime boundary composition', () => {
     expect(resolveSnapshot).toHaveBeenLastCalledWith('idle');
     expect(harness.frontFace.querySelector<HTMLImageElement>('.pet-image')?.getAttribute('src')).toBe('/custom-idle.png');
     expect(harness.backFace.querySelector<HTMLImageElement>('.pet-image')?.getAttribute('src')).toBe('/custom-idle.png');
+  });
+
+  it('routes interrupt-rest-cycle through the scheduler instead of hardcoded return logic', async () => {
+    const harness = createRuntimeHarness();
+    const scheduler = {
+      refresh: vi.fn(),
+      interrupt: vi.fn(),
+      interruptAndReturn: vi.fn(),
+      updateConfig: vi.fn(),
+    };
+    const orchestrator = {
+      getMode: vi.fn(() => 'rest-phone' as const),
+      handleIntent: vi.fn(() => ({
+        from: 'rest-phone' as const,
+        to: 'idle' as const,
+        visualSlot: 'idle' as const,
+        animateFlip: true,
+        returnTo: null,
+      })),
+    };
+
+    vi.doMock('./pet-scheduler', () => ({
+      createPetScheduler: vi.fn(() => scheduler),
+    }));
+    vi.doMock('./pet-orchestrator', () => ({
+      createPetOrchestrator: vi.fn(() => orchestrator),
+    }));
+
+    const { createPetRuntime } = await import('./pet-runtime');
+    const runtime = createPetRuntime({
+      stage: harness.stage,
+      card: harness.card,
+      image: harness.image,
+      frontFace: harness.frontFace,
+      backFace: harness.backFace,
+      controlSurface: harness.controlSurface,
+      hitTester: harness.hitTester,
+      windowController: harness.windowController,
+      state: { mode: 'rest-phone' },
+      appearance: createAppearance(),
+    });
+
+    await runtime.dispatch({ type: 'interrupt-rest-cycle' });
+
+    expect(scheduler.interruptAndReturn).toHaveBeenCalledTimes(1);
+    expect(orchestrator.handleIntent).not.toHaveBeenCalled();
   });
 });

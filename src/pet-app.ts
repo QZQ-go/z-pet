@@ -13,8 +13,8 @@ import {
   resolveContainedImageRect,
   type PetVisualGeometry,
 } from './pet-geometry';
-import { createAlphaHitTester, type PetHitTester } from './pet-hit-test';
 import { createPetImageManager } from './pet-image-manager';
+import { createAlphaHitTester, type PetHitTester } from './pet-hit-test';
 import { clampPetScale, loadPetPreferences, MAX_PET_SCALE, MIN_PET_SCALE, PREFERENCES_KEY } from './pet-preferences';
 import { createPetRuntime } from './pet-runtime';
 import { DEFAULT_PET_REST_CONFIG } from './pet-runtime-contract';
@@ -233,7 +233,7 @@ export function mountPetApp(
   let isVisualGeometryPending = false;
   let isVisualGeometryAvailable = true;
   let visualBoundsRequestId = 0;
-  const initialAsset = resolveAssetForSlot(activeAppearance, state.mode);
+  const initialAsset = activeImageManager.resolveSnapshot(state.mode);
 
   root.innerHTML = renderPetStage({
     visualSnapshot: createPetStageVisualSnapshot({
@@ -488,7 +488,7 @@ export function mountPetApp(
   function refreshVisualBounds(mode: PetMode = currentMode): void {
     const requestId = visualBoundsRequestId + 1;
     visualBoundsRequestId = requestId;
-    const resolvedAsset = resolveAssetForSlot(activeAppearance, mode);
+    const resolvedAsset = activeImageManager.resolveSnapshot(mode);
     setVisualGeometryPending(true);
 
     void loadPetVisualGeometry(resolvedAsset.hitTestSrc, PET_VISUAL_FRAME_ALPHA_THRESHOLD).then((geometry) => {
@@ -552,7 +552,7 @@ export function mountPetApp(
     },
     windowController,
     state,
-    appearance: activeAppearance,
+    imageManager: activeImageManager,
     restConfig: activeRestConfig,
     onModeChanged(mode) {
       currentMode = mode;
