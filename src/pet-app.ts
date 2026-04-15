@@ -6,6 +6,7 @@ import {
   type PetAppearanceConfig,
   type PetVisualSlot,
 } from './pet-appearance';
+import { openPetConsoleWindow } from './pet-console-window';
 import { createPetControlSurface, type ResizeCorner } from './pet-control-surface';
 import {
   DEFAULT_PET_VISUAL_GEOMETRY,
@@ -246,7 +247,6 @@ export function mountPetApp(
       isOpen: false,
       idleRestDelayMs: activeRestConfig.idleRestDelayMs,
       restDurationMs: activeRestConfig.restDurationMs,
-      dividerPercent: initialPreferences.dividerPercent,
       appearancePreviewSources: createAppearancePreviewSources(activeAppearance),
       customizedSlots: createCustomizedSlots(activeAppearanceSources),
     },
@@ -282,9 +282,6 @@ export function mountPetApp(
   const idleRestDelayOutput = root.querySelector<HTMLOutputElement>('[data-setting-output="idle-rest-delay"]');
   const restDurationInput = root.querySelector<HTMLInputElement>('[data-setting="rest-duration"]');
   const restDurationOutput = root.querySelector<HTMLOutputElement>('[data-setting-output="rest-duration"]');
-  const dividerPercentInput = root.querySelector<HTMLInputElement>('[data-setting="divider-percent"]');
-  const dividerHeadOutput = root.querySelector<HTMLOutputElement>('[data-setting-output="divider-head"]');
-  const dividerBodyOutput = root.querySelector<HTMLOutputElement>('[data-setting-output="divider-body"]');
   const appearancePreviews = Object.fromEntries(
     PET_VISUAL_SLOTS.map((slot) => [slot, root.querySelector<HTMLImageElement>(`[data-settings-preview="${slot}"]`)]),
   ) as Partial<Record<PetVisualSlot, HTMLImageElement>>;
@@ -608,16 +605,12 @@ export function mountPetApp(
     idleRestDelayOutput: idleRestDelayOutput ?? undefined,
     restDurationInput: restDurationInput ?? undefined,
     restDurationOutput: restDurationOutput ?? undefined,
-    dividerPercentInput: dividerPercentInput ?? undefined,
-    dividerHeadOutput: dividerHeadOutput ?? undefined,
-    dividerBodyOutput: dividerBodyOutput ?? undefined,
     appearancePreviews,
     appearanceStatusTexts,
     appearanceInputs,
     appearanceResetActions,
     initialPetScale,
     initialRestConfig: activeRestConfig,
-    initialDividerPercent: initialPreferences.dividerPercent,
     initialAppearanceSources: activeAppearanceSources,
     initialAppearancePreviewSources: createAppearancePreviewSources(activeAppearance),
     maxPetScale,
@@ -666,6 +659,9 @@ export function mountPetApp(
       void runtime.dispatch({ type: 'update-rest-config', restConfig: activeRestConfig });
       void runtime.dispatch({ type: 'update-appearance', appearance: activeAppearance });
       refreshVisualBounds(currentMode);
+    },
+    openSettingsWindow() {
+      return openPetConsoleWindow();
     },
     dispatchRuntimeCommand(command) {
       void runtime.dispatch(command);
