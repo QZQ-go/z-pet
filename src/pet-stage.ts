@@ -27,8 +27,10 @@ const petVisualSlots: Array<{ slot: PetVisualSlot; label: string }> = [
   { slot: 'rest-phone', label: '摸鱼玩手机' },
   { slot: 'rest-tiptoe', label: '摸鱼踮脚' },
   { slot: 'rest-popsicle', label: '摸鱼吃冰棍' },
+  { slot: 'rest-looking', label: '摸鱼张望' },
   { slot: 'feedback-head-pat', label: '触发摸头' },
   { slot: 'feedback-shy', label: '触发害羞' },
+  { slot: 'feedback-phone-call', label: '触发打电话' },
 ];
 const PET_STAGE_BASE_WIDTH_PX = 320;
 const PET_STAGE_BASE_HEIGHT_PX = 440;
