@@ -38,6 +38,11 @@ const PET_VISUAL_SLOTS: Array<{
 		description: "空闲后停下来吃冰棍",
 	},
 	{
+		slot: "rest-looking",
+		title: "Break / Looking",
+		description: "空闲后左右张望",
+	},
+	{
 		slot: "feedback-head-pat",
 		title: "Feedback / Head Pat",
 		description: "点击头部时触发的摸头反馈",
@@ -46,6 +51,11 @@ const PET_VISUAL_SLOTS: Array<{
 		slot: "feedback-shy",
 		title: "Feedback / Shy",
 		description: "点击其他区域时触发的害羞反馈",
+	},
+	{
+		slot: "feedback-phone-call",
+		title: "Feedback / Phone Call",
+		description: "右键菜单唤起时触发的打电话反馈",
 	},
 ];
 
