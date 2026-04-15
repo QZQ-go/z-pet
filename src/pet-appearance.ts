@@ -62,12 +62,27 @@ export function createDefaultPetAppearanceConfig(assetSources: Record<PetVisualS
         key: 'rest-tiptoe',
         src: assetSources['rest-tiptoe'],
       },
+      'rest-popsicle': {
+        key: 'rest-popsicle',
+        src: assetSources['rest-popsicle'],
+      },
+      'feedback-head-pat': {
+        key: 'feedback-head-pat',
+        src: assetSources['feedback-head-pat'],
+      },
+      'feedback-shy': {
+        key: 'feedback-shy',
+        src: assetSources['feedback-shy'],
+      },
     },
     slotBindings: {
       idle: 'idle',
       working: 'working',
       'rest-phone': 'rest-phone',
       'rest-tiptoe': 'rest-tiptoe',
+      'rest-popsicle': 'rest-popsicle',
+      'feedback-head-pat': 'feedback-head-pat',
+      'feedback-shy': 'feedback-shy',
     },
   });
 }
