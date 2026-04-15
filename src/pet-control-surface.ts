@@ -416,13 +416,14 @@ export function createPetControlSurface({
   }
 
   function persistPreferences(): void {
-    const persistedDividerPercent = loadPetPreferences(preferencesStorage).dividerPercent;
+    const persistedPreferences = loadPetPreferences(preferencesStorage);
 
     savePetPreferences(preferencesStorage, {
       petScale: savedPetScale,
       restConfig: activeRestConfig,
       appearanceSources: activeAppearanceSources,
-      dividerPercent: persistedDividerPercent,
+      terminalActionGroupSettings: persistedPreferences.terminalActionGroupSettings,
+      dividerPercent: persistedPreferences.dividerPercent,
     });
   }
 

@@ -5,6 +5,7 @@ import {
 	loadPetPreferences,
 	MAX_DIVIDER_PERCENT,
 	MAX_PET_SCALE,
+	PREFERENCES_KEY,
 	savePetPreferences,
 } from "./pet-preferences";
 import { DEFAULT_PET_REST_CONFIG } from "./pet-runtime-contract";
@@ -40,6 +41,7 @@ describe("pet-preferences", () => {
 			petScale: DEFAULT_PET_SCALE,
 			restConfig: DEFAULT_PET_REST_CONFIG,
 			appearanceSources: {},
+			terminalActionGroupSettings: {},
 			dividerPercent: DEFAULT_DIVIDER_PERCENT,
 		});
 	});
@@ -47,7 +49,7 @@ describe("pet-preferences", () => {
 	it("clamps invalid stored values back into the safe range", () => {
 		const storage = createStorageStub();
 		storage.setItem(
-			"z-pet:preferences",
+			PREFERENCES_KEY,
 			JSON.stringify({
 				petScale: 99,
 				dividerPercent: 999,
@@ -59,6 +61,20 @@ describe("pet-preferences", () => {
 					idle: "/custom-idle.png",
 					unknown: "/ignored.png",
 				},
+				terminalActionGroupSettings: {
+					"rest-phone": {
+						durationMs: 6500,
+						actionType: "sway",
+					},
+				working: {
+					durationMs: 999_999,
+					actionType: "sway",
+				},
+				"feedback-shy": {
+					durationMs: 0,
+					actionType: "sway",
+				},
+			},
 			}),
 		);
 
@@ -73,7 +89,79 @@ describe("pet-preferences", () => {
 			appearanceSources: {
 				idle: "/custom-idle.png",
 			},
+			terminalActionGroupSettings: {
+				"rest-phone": {
+					durationMs: 6500,
+					actionType: "sway",
+				},
+				working: {
+					durationMs: 20_000,
+					actionType: "sway",
+				},
+				"feedback-shy": {
+					durationMs: 2_000,
+					actionType: "sway",
+				},
+			},
 			dividerPercent: MAX_DIVIDER_PERCENT,
+		});
+	});
+
+	it("loads legacy stored preferences without terminal metadata", () => {
+		const storage = createStorageStub();
+		storage.setItem(
+			PREFERENCES_KEY,
+			JSON.stringify({
+				petScale: 1.5,
+				restConfig: {
+					...DEFAULT_PET_REST_CONFIG,
+					idleRestDelayMs: 12_000,
+					restDurationMs: 4_500,
+				},
+				appearanceSources: {
+					working: "data:image/png;base64,abc",
+				},
+				dividerPercent: 35,
+			}),
+		);
+
+		expect(loadPetPreferences(storage)).toEqual({
+			petScale: 1.5,
+			restConfig: {
+				idleRestDelayMs: 12_000,
+				idleRestDelayJitterMs: DEFAULT_PET_REST_CONFIG.idleRestDelayJitterMs,
+				restDurationMs: 4_500,
+				restDurationJitterMs: DEFAULT_PET_REST_CONFIG.restDurationJitterMs,
+			},
+			appearanceSources: {
+				working: "data:image/png;base64,abc",
+			},
+			terminalActionGroupSettings: {},
+			dividerPercent: 35,
+		});
+	});
+
+	it("saves legacy preference payloads without terminal metadata as empty settings", () => {
+		const storage = createStorageStub();
+
+		savePetPreferences(storage, {
+			petScale: 1,
+			restConfig: {
+				...DEFAULT_PET_REST_CONFIG,
+				idleRestDelayMs: 12_000,
+				restDurationMs: 4_500,
+			},
+			appearanceSources: {
+				idle: "data:image/png;base64,legacy-idle",
+			},
+			dividerPercent: 50,
+		});
+
+		expect(loadPetPreferences(storage)).toMatchObject({
+			appearanceSources: {
+				idle: "data:image/png;base64,legacy-idle",
+			},
+			terminalActionGroupSettings: {},
 		});
 	});
 
@@ -89,7 +177,38 @@ describe("pet-preferences", () => {
 			appearanceSources: {
 				working: "data:image/png;base64,abc",
 			},
+			terminalActionGroupSettings: {
+				"rest-phone": {
+					durationMs: 6500.2,
+					actionType: "sway",
+				},
+				working: {
+					durationMs: 999_999,
+					actionType: "sway",
+				},
+				"feedback-phone-call": {
+					durationMs: 2500,
+					actionType: "sway",
+				},
+			},
 			dividerPercent: 35,
+		});
+
+		expect(JSON.parse(storage.getItem(PREFERENCES_KEY) ?? "{}")).toMatchObject({
+			terminalActionGroupSettings: {
+				"rest-phone": {
+					durationMs: 6500,
+					actionType: "sway",
+				},
+				working: {
+					durationMs: 20_000,
+					actionType: "sway",
+				},
+				"feedback-phone-call": {
+					durationMs: 2500,
+					actionType: "sway",
+				},
+			},
 		});
 
 		expect(loadPetPreferences(storage)).toEqual({
@@ -102,6 +221,20 @@ describe("pet-preferences", () => {
 			},
 			appearanceSources: {
 				working: "data:image/png;base64,abc",
+			},
+			terminalActionGroupSettings: {
+				"rest-phone": {
+					durationMs: 6500,
+					actionType: "sway",
+				},
+				working: {
+					durationMs: 20_000,
+					actionType: "sway",
+				},
+				"feedback-phone-call": {
+					durationMs: 2500,
+					actionType: "sway",
+				},
 			},
 			dividerPercent: 35,
 		});

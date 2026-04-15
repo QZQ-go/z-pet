@@ -3,13 +3,19 @@ import {
   DEFAULT_PET_REST_CONFIG,
   type PetRuntimeRestConfig,
 } from './pet-runtime-contract';
+import type { PetActionGroupSetting, PetActionType } from './pet-terminal-model';
 
 export interface PetPreferences {
   petScale: number;
   restConfig: PetRuntimeRestConfig;
   appearanceSources: Partial<Record<PetVisualSlot, string>>;
+  terminalActionGroupSettings: Partial<Record<PetVisualSlot, PetActionGroupSetting>>;
   dividerPercent: number;
 }
+
+export type PetPreferencesInput = Omit<PetPreferences, 'terminalActionGroupSettings'> & {
+  terminalActionGroupSettings?: Partial<Record<PetVisualSlot, PetActionGroupSetting>>;
+};
 
 export const DEFAULT_PET_SCALE = 1;
 export const MIN_PET_SCALE = 0.5;
@@ -23,6 +29,20 @@ export const MIN_REST_DURATION_MS = 2_000;
 export const MAX_REST_DURATION_MS = 20_000;
 
 export const PREFERENCES_KEY = 'z-pet:preferences';
+
+const SUPPORTED_PET_VISUAL_SLOTS = [
+  'idle',
+  'working',
+  'rest-phone',
+  'rest-tiptoe',
+  'rest-popsicle',
+  'rest-looking',
+  'feedback-head-pat',
+  'feedback-shy',
+  'feedback-phone-call',
+] as const satisfies readonly PetVisualSlot[];
+
+const SUPPORTED_TERMINAL_ACTION_TYPES: readonly PetActionType[] = ['sway'];
 
 interface ClampPetScaleOptions {
   max?: number;
@@ -83,19 +103,7 @@ export function sanitizeAppearanceSources(value: unknown): Partial<Record<PetVis
   }
 
   const candidate = value as Partial<Record<PetVisualSlot, unknown>>;
-  const supportedSlots: PetVisualSlot[] = [
-    'idle',
-    'working',
-    'rest-phone',
-    'rest-tiptoe',
-    'rest-popsicle',
-    'rest-looking',
-    'feedback-head-pat',
-    'feedback-shy',
-    'feedback-phone-call',
-  ];
-
-  return supportedSlots.reduce<Partial<Record<PetVisualSlot, string>>>((sources, slot) => {
+  return SUPPORTED_PET_VISUAL_SLOTS.reduce<Partial<Record<PetVisualSlot, string>>>((sources, slot) => {
     const source = candidate[slot];
 
     if (typeof source === 'string' && source.length > 0) {
@@ -103,6 +111,47 @@ export function sanitizeAppearanceSources(value: unknown): Partial<Record<PetVis
     }
 
     return sources;
+  }, {});
+}
+
+function sanitizeTerminalActionGroupSetting(value: unknown): PetActionGroupSetting | undefined {
+  if (typeof value !== 'object' || value === null) {
+    return undefined;
+  }
+
+  const candidate = value as Partial<PetActionGroupSetting>;
+
+  if (typeof candidate.durationMs !== 'number' || !Number.isFinite(candidate.durationMs)) {
+    return undefined;
+  }
+
+  if (!SUPPORTED_TERMINAL_ACTION_TYPES.includes(candidate.actionType as PetActionType)) {
+    return undefined;
+  }
+
+  return {
+    durationMs: clampRestDurationMs(candidate.durationMs),
+    actionType: candidate.actionType as PetActionType,
+  };
+}
+
+export function sanitizeTerminalActionGroupSettings(
+  value: unknown,
+): Partial<Record<PetVisualSlot, PetActionGroupSetting>> {
+  if (typeof value !== 'object' || value === null) {
+    return {};
+  }
+
+  const candidate = value as Partial<Record<PetVisualSlot, unknown>>;
+
+  return SUPPORTED_PET_VISUAL_SLOTS.reduce<Partial<Record<PetVisualSlot, PetActionGroupSetting>>>((settings, slot) => {
+    const sanitizedSetting = sanitizeTerminalActionGroupSetting(candidate[slot]);
+
+    if (sanitizedSetting) {
+      settings[slot] = sanitizedSetting;
+    }
+
+    return settings;
   }, {});
 }
 
@@ -114,6 +163,7 @@ export function loadPetPreferences(storage: Pick<Storage, 'getItem'>): PetPrefer
       petScale: DEFAULT_PET_SCALE,
       restConfig: { ...DEFAULT_PET_REST_CONFIG },
       appearanceSources: {},
+      terminalActionGroupSettings: {},
       dividerPercent: DEFAULT_DIVIDER_PERCENT,
     };
   }
@@ -125,6 +175,7 @@ export function loadPetPreferences(storage: Pick<Storage, 'getItem'>): PetPrefer
       idleRestDelayMs?: unknown;
       restDurationMs?: unknown;
       appearanceSources?: unknown;
+      terminalActionGroupSettings?: unknown;
       dividerPercent?: unknown;
     };
 
@@ -135,8 +186,9 @@ export function loadPetPreferences(storage: Pick<Storage, 'getItem'>): PetPrefer
           idleRestDelayMs: parsed.idleRestDelayMs,
           restDurationMs: parsed.restDurationMs,
         },
-      ),
+        ),
       appearanceSources: sanitizeAppearanceSources(parsed.appearanceSources),
+      terminalActionGroupSettings: sanitizeTerminalActionGroupSettings(parsed.terminalActionGroupSettings),
       dividerPercent: clampDividerPercent(parsed.dividerPercent),
     };
   } catch {
@@ -144,6 +196,7 @@ export function loadPetPreferences(storage: Pick<Storage, 'getItem'>): PetPrefer
       petScale: DEFAULT_PET_SCALE,
       restConfig: { ...DEFAULT_PET_REST_CONFIG },
       appearanceSources: {},
+      terminalActionGroupSettings: {},
       dividerPercent: DEFAULT_DIVIDER_PERCENT,
     };
   }
@@ -151,13 +204,14 @@ export function loadPetPreferences(storage: Pick<Storage, 'getItem'>): PetPrefer
 
 export function savePetPreferences(
   storage: Pick<Storage, 'setItem'>,
-  preferences: PetPreferences,
+  preferences: PetPreferencesInput,
 ): void {
   try {
     storage.setItem(PREFERENCES_KEY, JSON.stringify({
       petScale: clampPetScale(preferences.petScale),
       restConfig: sanitizeRestConfig(preferences.restConfig),
       appearanceSources: sanitizeAppearanceSources(preferences.appearanceSources),
+      terminalActionGroupSettings: sanitizeTerminalActionGroupSettings(preferences.terminalActionGroupSettings),
       dividerPercent: clampDividerPercent(preferences.dividerPercent),
     }));
   } catch {

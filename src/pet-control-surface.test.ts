@@ -574,6 +574,51 @@ describe('pet-control-surface', () => {
     expect(loadPetPreferences(storage as Storage).dividerPercent).toBe(35);
   });
 
+  it('preserves terminal action-group settings when embedded settings save unrelated preferences', () => {
+    const elements = createElements();
+    const storage = createStorageStub();
+    const customRestConfig = {
+      ...DEFAULT_PET_REST_CONFIG,
+      idleRestDelayMs: 12_000,
+      restDurationMs: 4_500,
+    };
+
+    savePetPreferences(storage, {
+      petScale: 1,
+      restConfig: customRestConfig,
+      appearanceSources: {},
+      terminalActionGroupSettings: {
+        'rest-phone': {
+          durationMs: 6_500,
+          actionType: 'sway',
+        },
+      },
+      dividerPercent: 35,
+    });
+
+    const controlSurface = createPetControlSurface({
+      ...elements,
+      initialPetScale: 1,
+      initialRestConfig: customRestConfig,
+      preferencesStorage: storage,
+      windowController: createWindowControllerSpy(),
+      applyPetScale() {},
+      dispatchRuntimeCommand() {},
+    });
+
+    controlSurface.attach();
+    elements.settingsAction.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    elements.restDurationInput.value = '5000';
+    elements.restDurationInput.dispatchEvent(new Event('input', { bubbles: true }));
+
+    expect(loadPetPreferences(storage as Storage).terminalActionGroupSettings).toEqual({
+      'rest-phone': {
+        durationMs: 6_500,
+        actionType: 'sway',
+      },
+    });
+  });
+
   it('keeps the context menu inset from viewport edges so its shadow is not clipped', () => {
     const elements = createElements();
 
