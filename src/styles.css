@@ -1150,6 +1150,40 @@ body {
   display: flex;
   flex-direction: column;
   gap: 10px;
+  align-items: flex-start;
+}
+
+.pet-terminal-state-group-detail__header > .pet-console-section__heading {
+  align-self: stretch;
+}
+
+.pet-terminal-state-group-detail__back {
+  flex: 0 0 auto;
+  min-width: 30px;
+  padding: 0;
+  border-color: var(--pet-context-menu-border);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--pet-context-menu-fill) 88%, var(--pet-console-surface) 12%);
+  color: var(--pet-console-muted);
+}
+
+.pet-terminal-state-group-detail__back:hover,
+.pet-terminal-state-group-detail__back:focus-visible {
+  color: var(--pet-console-text);
+  border-color: var(--pet-context-menu-border-strong);
+  background: color-mix(in srgb, var(--pet-context-menu-fill) 96%, var(--pet-context-menu-hover-fill));
+  box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.08);
+}
+
+.pet-terminal-state-group-detail__back svg {
+  width: 14px;
+  height: 14px;
+  display: block;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  fill: none;
 }
 
 .pet-terminal-state-group-entry__description,

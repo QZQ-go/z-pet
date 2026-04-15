@@ -212,7 +212,17 @@ function renderTerminalStateGroupDetail({
 	return `
 		<div class="pet-terminal-state-group-detail" data-terminal-state-group-detail="${group.id}">
 			<div class="pet-terminal-state-group-detail__header">
-				<button class="pet-console-button pet-console-button--ghost" type="button" data-terminal-back>返回状态组</button>
+				<button
+					class="pet-console-button pet-terminal-state-group-detail__back"
+					type="button"
+					data-terminal-back
+					aria-label="返回状态组"
+					title="返回状态组"
+				>
+					<svg viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+						<path d="M10.5 3.5 6 8l4.5 4.5" />
+					</svg>
+				</button>
 				<div class="pet-console-section__heading">
 					<p class="pet-console-section__eyebrow">Terminal / ${group.id}</p>
 					<h2>${group.name}</h2>
