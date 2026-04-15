@@ -40,4 +40,4 @@
 存放一些攻关疑难杂症的成功经验供后续参考
 
 ### 额外要求
-如无特殊要求，项目的UI设计首先读取 docs/design/cursor/DESIGN.md 遵从该文件的设计理念
+如无特殊要求，项目的 UI 设计首先读取 `docs/design/DESIGN.md`，遵从该文件的设计理念；若是控制面板，再补充阅读 `docs/design/control-console-ui-design.md` 确认适用范围。

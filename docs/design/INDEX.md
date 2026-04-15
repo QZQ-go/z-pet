@@ -77,8 +77,8 @@
 
 主要内容：
 
-- 说明控制面板当前直接引用 `docs/design/cursor/` 作为视觉参考来源
-- 约束控制面板应保持简约、明亮、柔和的整体方向
+- 说明控制面板当前直接引用 `docs/design/DESIGN.md` 作为视觉参考来源
+- 约束控制面板应保持 Apple-leaning、低噪音、summary-first 的整体方向
 - 说明这份参考目前只适用于菜单中 Settings 打开的独立控制面板
 
 ### [context-menu-ui-design.md](/Users/qzq/Project/z-pet/docs/design/context-menu-ui-design.md)
@@ -91,26 +91,26 @@
 - 约束菜单采用 Chrome-like 半透明紧凑系统菜单语言，以及其动作分组、打开/关闭与编辑态衔接方式
 - 明确它与桌宠本体、缩放编辑层、独立控制台之间的设计边界
 
-### [cursor/](/Users/qzq/Project/z-pet/docs/design/cursor)
+### [DESIGN.md](/Users/qzq/Project/z-pet/docs/design/DESIGN.md)
 
-控制面板 UI 当前直接引用的原始设计参考目录。
+当前项目内收口后的通用视觉参考文档。
 
 主要内容：
 
-- 保存原始参考资料，作为控制面板视觉语言的事实来源
-- 用于回查配色、氛围、层级和组件气质
+- 保存当前采用的 Apple-inspired 设计语言，作为控制面板视觉语言的事实来源
+- 用于回查配色、氛围、层级、排版与组件气质
 
 ## 建议阅读顺序
 
 如果你涉及控制面板 UI，建议先读：
 
 1. `control-console-ui-design.md`：先确认当前控制面板采用哪一份参考，以及适用范围
-2. `cursor/`：再回看原始设计资料本身
+2. `DESIGN.md`：再回看当前收口后的设计资料本身
 
 如果你涉及主桌宠窗口右键菜单，建议先读：
 
 1. `context-menu-ui-design.md`：先确认菜单应保持的定位、层级与交互边界
-2. `cursor/`：再回看原始视觉语言参考
+2. `DESIGN.md`：如需统一整体气质，再回看当前视觉参考
 
 如果你同时涉及桌宠视觉表现和素材结构，建议再读：
 

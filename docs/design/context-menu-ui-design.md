@@ -257,7 +257,7 @@
 
 ### 8.3 With the Control Console
 
-`Settings` 打开的独立控制台窗口继续使用更完整的 Cursor 风格轻面板语言，但右键菜单不再直接复用这套视觉语言。
+`Settings` 打开的独立控制台窗口继续使用更完整的独立控制面板语言；当前参考来源见 `docs/design/control-console-ui-design.md` 与 `docs/design/DESIGN.md`。右键菜单不直接复用这套更完整的控制面板语言。
 
 两者关系应理解为：控制台是产品内面板，右键菜单是更接近系统菜单的快捷入口。前者更完整、更可停留；后者更紧凑、更即时、更少设计存在感。
 
