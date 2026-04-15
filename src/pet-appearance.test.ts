@@ -1,90 +1,100 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from "vitest";
 import {
-  createDefaultPetAppearanceConfig,
-  listPetAssets,
-  replacePetAssetSource,
-  replacePetSlotBinding,
-  resolveAssetForSlot,
-} from './pet-appearance';
-import type { PetAppearanceConfig } from './pet-appearance';
+	createDefaultPetAppearanceConfig,
+	listPetAssets,
+	type PetAppearanceConfig,
+	replacePetAssetSource,
+	replacePetSlotBinding,
+	resolveAssetForSlot,
+} from "./pet-appearance";
 
 function createTestAppearance() {
-  return createDefaultPetAppearanceConfig({
-    idle: '/idle.webp',
-    working: '/working.webp',
-    'rest-phone': '/rest-phone.webp',
-    'rest-tiptoe': '/rest-tiptoe.webp',
-  });
+	return createDefaultPetAppearanceConfig({
+		idle: "/idle.webp",
+		working: "/working.webp",
+		"rest-phone": "/rest-phone.webp",
+		"rest-tiptoe": "/rest-tiptoe.webp",
+	});
 }
 
-describe('pet-appearance', () => {
-  it('resolves a slot to the bound asset entry', () => {
-    const appearance = createTestAppearance();
+describe("pet-appearance", () => {
+	it("resolves a slot to the bound asset entry", () => {
+		const appearance = createTestAppearance();
 
-    expect(resolveAssetForSlot(appearance, 'working')).toEqual({
-      key: 'working',
-      src: '/working.webp',
-      hitTestSrc: '/working.webp',
-    });
-  });
+		expect(resolveAssetForSlot(appearance, "working")).toEqual({
+			key: "working",
+			src: "/working.webp",
+			hitTestSrc: "/working.webp",
+		});
+	});
 
-  it('falls back to the display source when hit test source is omitted', () => {
-    const appearance = createTestAppearance();
+	it("falls back to the display source when hit test source is omitted", () => {
+		const appearance = createTestAppearance();
 
-    expect(resolveAssetForSlot(appearance, 'rest-phone').hitTestSrc).toBe('/rest-phone.webp');
-  });
+		expect(resolveAssetForSlot(appearance, "rest-phone").hitTestSrc).toBe(
+			"/rest-phone.webp",
+		);
+	});
 
-  it('lists the registered assets for management surfaces', () => {
-    const appearance = createTestAppearance();
+	it("lists the registered assets for management surfaces", () => {
+		const appearance = createTestAppearance();
 
-    expect(listPetAssets(appearance).map((asset) => asset.key)).toEqual([
-      'idle',
-      'working',
-      'rest-phone',
-      'rest-tiptoe',
-    ]);
-  });
+		expect(listPetAssets(appearance).map((asset) => asset.key)).toEqual([
+			"idle",
+			"working",
+			"rest-phone",
+			"rest-tiptoe",
+		]);
+	});
 
-  it('rebinds a visual slot to a different asset key', () => {
-    const appearance = replacePetSlotBinding(createTestAppearance(), 'working', 'idle');
+	it("rebinds a visual slot to a different asset key", () => {
+		const appearance = replacePetSlotBinding(
+			createTestAppearance(),
+			"working",
+			"idle",
+		);
 
-    expect(resolveAssetForSlot(appearance, 'working')).toEqual({
-      key: 'idle',
-      src: '/idle.webp',
-      hitTestSrc: '/idle.webp',
-    });
-  });
+		expect(resolveAssetForSlot(appearance, "working")).toEqual({
+			key: "idle",
+			src: "/idle.webp",
+			hitTestSrc: "/idle.webp",
+		});
+	});
 
-  it('updates a registered asset source without changing its key', () => {
-    const appearance = replacePetAssetSource(createTestAppearance(), 'idle', {
-      src: '/idle-v2.webp',
-      hitTestSrc: '/idle-mask.webp',
-    });
+	it("updates a registered asset source without changing its key", () => {
+		const appearance = replacePetAssetSource(createTestAppearance(), "idle", {
+			src: "/idle-v2.webp",
+			hitTestSrc: "/idle-mask.webp",
+		});
 
-    expect(resolveAssetForSlot(appearance, 'idle')).toEqual({
-      key: 'idle',
-      src: '/idle-v2.webp',
-      hitTestSrc: '/idle-mask.webp',
-    });
-  });
+		expect(resolveAssetForSlot(appearance, "idle")).toEqual({
+			key: "idle",
+			src: "/idle-v2.webp",
+			hitTestSrc: "/idle-mask.webp",
+		});
+	});
 
-  it('fails fast when a slot binding is missing', () => {
-    const appearance = {
-      ...createTestAppearance(),
-      slotBindings: {
-        idle: 'idle',
-        'rest-phone': 'rest-phone',
-        'rest-tiptoe': 'rest-tiptoe',
-      },
-    } as PetAppearanceConfig;
+	it("fails fast when a slot binding is missing", () => {
+		const appearance = {
+			...createTestAppearance(),
+			slotBindings: {
+				idle: "idle",
+				"rest-phone": "rest-phone",
+				"rest-tiptoe": "rest-tiptoe",
+			},
+		} as PetAppearanceConfig;
 
-    expect(() => resolveAssetForSlot(appearance, 'working')).toThrow('slot binding for "working"');
-  });
+		expect(() => resolveAssetForSlot(appearance, "working")).toThrow(
+			'slot binding for "working"',
+		);
+	});
 
-  it('fails fast when a slot points to an unknown asset key', () => {
-    const appearance = createTestAppearance();
-    appearance.slotBindings.working = 'missing';
+	it("fails fast when a slot points to an unknown asset key", () => {
+		const appearance = createTestAppearance();
+		appearance.slotBindings.working = "missing";
 
-    expect(() => resolveAssetForSlot(appearance, 'working')).toThrow('references missing asset "missing"');
-  });
+		expect(() => resolveAssetForSlot(appearance, "working")).toThrow(
+			'references missing asset "missing"',
+		);
+	});
 });

@@ -1,8 +1,8 @@
+import type { PetVisualSlot } from './pet-appearance';
 import {
   DEFAULT_PET_REST_CONFIG,
   type PetRuntimeRestConfig,
 } from './pet-runtime-contract';
-import type { PetVisualSlot } from './pet-appearance';
 
 export interface PetPreferences {
   petScale: number;
