@@ -1,6 +1,5 @@
-import type { PetAppearanceConfig, PetAssetKey } from './pet-appearance';
-import { resolveAssetForSlot } from './pet-appearance';
 import { resolveContainedImageRect } from './pet-geometry';
+import type { PetResolvedAppearanceSnapshot } from './pet-image-manager';
 import { getHitTestTargetMode, type PetState } from './pet-state';
 
 export interface ViewportPoint {
@@ -39,7 +38,7 @@ export interface PetHitTester {
 }
 
 interface CreateAlphaHitTesterOptions {
-  appearance: PetAppearanceConfig;
+  resolveSnapshot: (slot: PetState['mode']) => Pick<PetResolvedAppearanceSnapshot, 'assetKey' | 'hitTestSrc'>;
   alphaThreshold?: number;
 }
 
@@ -89,21 +88,26 @@ export function isAlphaHit(raster: AlphaRaster, pixel: ImagePixel | null, alphaT
 }
 
 export function createAlphaHitTester({
-  appearance,
+  resolveSnapshot,
   alphaThreshold = DEFAULT_ALPHA_THRESHOLD,
 }: CreateAlphaHitTesterOptions): PetHitTester {
-  const rasterPromises = new Map<PetAssetKey, Promise<AlphaRaster | null>>();
+  const rasterPromises = new Map<string, Promise<AlphaRaster | null>>();
+
+  function getRasterCacheKey(snapshot: Pick<PetResolvedAppearanceSnapshot, 'assetKey' | 'hitTestSrc'>): string {
+    return `${snapshot.assetKey}::${snapshot.hitTestSrc}`;
+  }
 
   function getRasterPromise(mode: PetState['mode']): Promise<AlphaRaster | null> {
-    const resolvedAsset = resolveAssetForSlot(appearance, getHitTestTargetMode(mode));
-    const existingRasterPromise = rasterPromises.get(resolvedAsset.key);
+    const snapshot = resolveSnapshot(getHitTestTargetMode(mode));
+    const cacheKey = getRasterCacheKey(snapshot);
+    const existingRasterPromise = rasterPromises.get(cacheKey);
 
     if (existingRasterPromise) {
       return existingRasterPromise;
     }
 
-    const nextRasterPromise = loadAlphaRaster(resolvedAsset.hitTestSrc).catch(() => null);
-    rasterPromises.set(resolvedAsset.key, nextRasterPromise);
+    const nextRasterPromise = loadAlphaRaster(snapshot.hitTestSrc).catch(() => null);
+    rasterPromises.set(cacheKey, nextRasterPromise);
     return nextRasterPromise;
   }
 

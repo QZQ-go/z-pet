@@ -15,6 +15,7 @@ import {
   type PetVisualGeometry,
 } from './pet-geometry';
 import { createAlphaHitTester, type PetHitTester } from './pet-hit-test';
+import { createPetImageManager } from './pet-image-manager';
 import { clampPetScale, loadPetPreferences, MAX_PET_SCALE, MIN_PET_SCALE, PREFERENCES_KEY } from './pet-preferences';
 import { createPetRuntime } from './pet-runtime';
 import { createPetState, type PetMode } from './pet-state';
@@ -197,7 +198,10 @@ export function mountPetApp(
   const maxPetScale = resolveMaxPetScaleForScreenHeight(window.screen?.availHeight ?? 0);
   const initialPetScale = clampPetScale(initialPreferences.petScale, { max: maxPetScale });
   let activeAppearance = applySavedAppearanceSources(appearance, initialPreferences.appearanceSources);
-  let activeHitTester = hitTester ?? createAlphaHitTester({ appearance: activeAppearance });
+  const activeImageManager = createPetImageManager({ appearance: activeAppearance });
+  let activeHitTester = hitTester ?? createAlphaHitTester({
+    resolveSnapshot: (slot) => activeImageManager.resolveSnapshot(slot),
+  });
   let currentPetScale = initialPetScale;
   let currentMode: PetMode = state.mode;
   let currentVisualGeometry: PetVisualGeometry = DEFAULT_PET_VISUAL_GEOMETRY;
@@ -506,9 +510,12 @@ export function mountPetApp(
     const nextAppearance = applySavedAppearanceSources(appearance, nextPreferences.appearanceSources);
 
     activeAppearance = nextAppearance;
+    activeImageManager.updateAppearance(nextAppearance);
 
     if (!hitTester) {
-      activeHitTester = createAlphaHitTester({ appearance: nextAppearance });
+      activeHitTester = createAlphaHitTester({
+        resolveSnapshot: (slot) => activeImageManager.resolveSnapshot(slot),
+      });
     }
 
     void runtime.dispatch({ type: 'update-rest-config', restConfig: nextPreferences.restConfig });

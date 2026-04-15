@@ -4,8 +4,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createDefaultPetAppearanceConfig, replacePetAssetSource } from './pet-appearance';
 import { resolveContainedImageRect } from './pet-geometry';
 import { type AlphaRaster, createAlphaHitTester, isAlphaHit, mapViewportPointToImagePixel } from './pet-hit-test';
+import { createPetImageManager } from './pet-image-manager';
 
 const imageLoadCalls: string[] = [];
+let originalCreateElement: typeof document.createElement;
 
 class MockImage {
   naturalWidth = 2;
@@ -27,13 +29,22 @@ function createTestAppearance() {
   });
 }
 
+function createSnapshotResolver() {
+  const imageManager = createPetImageManager({
+    appearance: createTestAppearance(),
+  });
+
+  return (slot: 'idle' | 'working' | 'rest-phone' | 'rest-tiptoe') => imageManager.resolveSnapshot(slot);
+}
+
 describe('pet-hit-test', () => {
   beforeEach(() => {
     imageLoadCalls.length = 0;
+    originalCreateElement = document.createElement.bind(document);
     vi.stubGlobal('Image', MockImage);
     vi.spyOn(document, 'createElement').mockImplementation((tagName: string) => {
       if (tagName !== 'canvas') {
-        return document.createElement(tagName);
+        return originalCreateElement(tagName);
       }
 
       return {
@@ -124,7 +135,7 @@ describe('pet-hit-test', () => {
 
   it('loads only the requested rest-phone target raster', async () => {
     const tester = createAlphaHitTester({
-      appearance: createTestAppearance(),
+      resolveSnapshot: createSnapshotResolver(),
     });
 
     expect(imageLoadCalls).toEqual([]);
@@ -140,7 +151,7 @@ describe('pet-hit-test', () => {
 
   it('loads only the requested rest-tiptoe target raster', async () => {
     const tester = createAlphaHitTester({
-      appearance: createTestAppearance(),
+      resolveSnapshot: createSnapshotResolver(),
     });
 
     expect(imageLoadCalls).toEqual([]);
@@ -156,7 +167,7 @@ describe('pet-hit-test', () => {
 
   it('loads only the requested idle target raster', async () => {
     const tester = createAlphaHitTester({
-      appearance: createTestAppearance(),
+      resolveSnapshot: createSnapshotResolver(),
     });
 
     expect(imageLoadCalls).toEqual([]);
@@ -172,7 +183,7 @@ describe('pet-hit-test', () => {
 
   it('loads only the requested working target raster', async () => {
     const tester = createAlphaHitTester({
-      appearance: createTestAppearance(),
+      resolveSnapshot: createSnapshotResolver(),
     });
 
     expect(imageLoadCalls).toEqual([]);
@@ -187,11 +198,14 @@ describe('pet-hit-test', () => {
   });
 
   it('uses the dedicated hit test source when one is configured', async () => {
-    const tester = createAlphaHitTester({
+    const imageManager = createPetImageManager({
       appearance: replacePetAssetSource(createTestAppearance(), 'working', {
         src: '/working.webp',
         hitTestSrc: '/working-mask.webp',
       }),
+    });
+    const tester = createAlphaHitTester({
+      resolveSnapshot: (slot) => imageManager.resolveSnapshot(slot),
     });
 
     await tester.isInteractiveAt({
@@ -201,5 +215,115 @@ describe('pet-hit-test', () => {
     });
 
     expect(imageLoadCalls).toEqual(['/working-mask.webp']);
+  });
+
+  it('uses the shared resolved snapshot hitTestSrc rather than resolving assets ad hoc', async () => {
+    const resolveSnapshot = vi.fn().mockReturnValue({
+      slot: 'idle',
+      assetKey: 'idle',
+      src: '/idle.webp',
+      hitTestSrc: '/idle-hit.webp',
+    });
+
+    const tester = createAlphaHitTester({ resolveSnapshot });
+
+    await tester.isInteractiveAt({
+      mode: 'idle',
+      cardRect: { left: 0, top: 0, right: 10, bottom: 10, width: 10, height: 10 },
+      point: { x: 1, y: 1 },
+    });
+
+    expect(resolveSnapshot).toHaveBeenCalledWith('idle');
+    expect(imageLoadCalls).toEqual(['/idle-hit.webp']);
+  });
+
+  it('reuses cached rasters for repeated resolved asset keys', async () => {
+    const resolveSnapshot = vi.fn((slot: 'idle' | 'working' | 'rest-phone' | 'rest-tiptoe') => ({
+      slot,
+      assetKey: 'shared-mask',
+      src: `/${slot}.webp`,
+      hitTestSrc: '/shared-mask.webp',
+    }));
+    const tester = createAlphaHitTester({ resolveSnapshot });
+
+    await tester.isInteractiveAt({
+      mode: 'idle',
+      cardRect: { left: 0, top: 0, right: 10, bottom: 10, width: 10, height: 10 },
+      point: { x: 1, y: 1 },
+    });
+    await tester.isInteractiveAt({
+      mode: 'working',
+      cardRect: { left: 0, top: 0, right: 10, bottom: 10, width: 10, height: 10 },
+      point: { x: 1, y: 1 },
+    });
+
+    expect(imageLoadCalls).toEqual(['/shared-mask.webp']);
+  });
+
+  it('reloads the raster when the same asset key resolves to a different hit test source', async () => {
+    const resolveSnapshot = vi.fn()
+      .mockReturnValueOnce({
+        slot: 'idle',
+        assetKey: 'shared-mask',
+        src: '/idle.webp',
+        hitTestSrc: '/shared-mask-a.webp',
+      })
+      .mockReturnValueOnce({
+        slot: 'idle',
+        assetKey: 'shared-mask',
+        src: '/idle.webp',
+        hitTestSrc: '/shared-mask-b.webp',
+      });
+    const tester = createAlphaHitTester({ resolveSnapshot });
+
+    await tester.isInteractiveAt({
+      mode: 'idle',
+      cardRect: { left: 0, top: 0, right: 10, bottom: 10, width: 10, height: 10 },
+      point: { x: 1, y: 1 },
+    });
+    await tester.isInteractiveAt({
+      mode: 'idle',
+      cardRect: { left: 0, top: 0, right: 10, bottom: 10, width: 10, height: 10 },
+      point: { x: 1, y: 1 },
+    });
+
+    expect(imageLoadCalls).toEqual(['/shared-mask-a.webp', '/shared-mask-b.webp']);
+  });
+
+  it('keeps non-canvas createElement calls usable in the test environment', () => {
+    const button = document.createElement('button');
+
+    expect(button.tagName).toBe('BUTTON');
+  });
+
+  it('falls back to card bounds when the resolved raster cannot be loaded', async () => {
+    class RejectingImage extends MockImage {
+      async decode(): Promise<void> {
+        throw new Error('decode failed');
+      }
+    }
+
+    vi.stubGlobal('Image', RejectingImage);
+
+    const tester = createAlphaHitTester({
+      resolveSnapshot: vi.fn().mockReturnValue({
+        slot: 'idle',
+        assetKey: 'idle',
+        src: '/idle.webp',
+        hitTestSrc: '/broken-hit.webp',
+      }),
+    });
+
+    await expect(tester.isInteractiveAt({
+      mode: 'idle',
+      cardRect: { left: 0, top: 0, right: 10, bottom: 10, width: 10, height: 10 },
+      point: { x: 5, y: 5 },
+    })).resolves.toBe(true);
+
+    await expect(tester.isInteractiveAt({
+      mode: 'idle',
+      cardRect: { left: 0, top: 0, right: 10, bottom: 10, width: 10, height: 10 },
+      point: { x: 15, y: 15 },
+    })).resolves.toBe(false);
   });
 });
