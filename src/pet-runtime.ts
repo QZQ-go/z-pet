@@ -2,6 +2,7 @@ import type { PetAppearanceConfig } from './pet-appearance';
 import type { PetHitTester } from './pet-hit-test';
 import { createPetImageManager, type PetResolvedAppearanceSnapshot } from './pet-image-manager';
 import { createPetOrchestrator, type PetTransitionPlan } from './pet-orchestrator';
+import { clampDividerPercent, DEFAULT_DIVIDER_PERCENT } from './pet-preferences';
 import {
   DEFAULT_PET_REST_CONFIG,
   PET_FEEDBACK_DURATION_MS,
@@ -26,8 +27,6 @@ const PET_MODE_CLASSES = [
   'pet--feedback-shy',
 ] as const;
 const PET_FLIP_CLASSES = [PET_FLIP_TRANSITION_CLASS, PET_FLIP_TO_WORKING_CLASS, PET_FLIP_TO_IDLE_CLASS] as const;
-const PET_HEAD_REGION_RATIO = 1 / 3;
-
 interface PetRuntimeControlSurface {
   hasActivePointerGesture(): boolean;
   isContextMenuOpen(): boolean;
@@ -49,6 +48,7 @@ interface CreatePetRuntimeOptions {
   appearance?: PetAppearanceConfig;
   imageManager?: Pick<ReturnType<typeof createPetImageManager>, 'updateAppearance' | 'resolveSnapshot'>;
   restConfig?: PetRuntimeRestConfig;
+  dividerPercent?: number;
   onModeChanged?: (mode: PetMode) => void;
   random?: () => number;
 }
@@ -72,6 +72,7 @@ export function createPetRuntime({
   appearance,
   imageManager: providedImageManager,
   restConfig: initialRestConfig = DEFAULT_PET_REST_CONFIG,
+  dividerPercent: initialDividerPercent = DEFAULT_DIVIDER_PERCENT,
   onModeChanged,
   random = Math.random,
 }: CreatePetRuntimeOptions): PetRuntime {
@@ -83,6 +84,7 @@ export function createPetRuntime({
   let flipTransitionTimeoutId: number | null = null;
   let feedbackReturnTimeoutId: number | null = null;
   let visibleFaceSide: PetFaceSide = 'front';
+  let dividerPercent = clampDividerPercent(initialDividerPercent);
   const frontImage = frontFace?.querySelector<HTMLImageElement>('.pet-image') ?? image ?? null;
   const backImage = backFace?.querySelector<HTMLImageElement>('.pet-image') ?? null;
   const shouldAnimateFlip = Boolean(frontImage && backImage);
@@ -320,7 +322,8 @@ export function createPetRuntime({
 
     const cardRect = card.getBoundingClientRect();
     const clickOffsetY = event.clientY - cardRect.top;
-    const target = clickOffsetY <= cardRect.height * PET_HEAD_REGION_RATIO
+    const headRegionRatio = dividerPercent / 100;
+    const target = clickOffsetY <= cardRect.height * headRegionRatio
       ? 'feedback-head-pat'
       : 'feedback-shy';
 
@@ -367,6 +370,11 @@ export function createPetRuntime({
       if (command.type === 'update-rest-config') {
         clearFeedbackReturnTimeout();
         scheduler.updateConfig(command.restConfig);
+        return Promise.resolve();
+      }
+
+      if (command.type === 'update-divider-percent') {
+        dividerPercent = clampDividerPercent(command.dividerPercent);
         return Promise.resolve();
       }
 

@@ -147,7 +147,7 @@ describe('pet-runtime', () => {
     vi.useFakeTimers();
   });
 
-  it('triggers the head-pat feedback pose when the click lands in the top third', () => {
+  it('triggers the head-pat feedback pose when the click lands within the configured head area', () => {
     const harness = createRuntimeHarness();
     const runtime = createPetRuntime({
       stage: harness.stage,
@@ -159,6 +159,7 @@ describe('pet-runtime', () => {
       hitTester: harness.hitTester,
       windowController: harness.windowController,
       state: harness.state,
+      dividerPercent: 40,
     });
 
     runtime.attach();
@@ -168,7 +169,7 @@ describe('pet-runtime', () => {
     expect(harness.card.classList.contains('pet-card--back-visible')).toBe(true);
   });
 
-  it('triggers the shy feedback pose when the click lands in the lower two thirds', async () => {
+  it('triggers the shy feedback pose when the click lands below the configured head area', async () => {
     const harness = createRuntimeHarness();
     const runtime = createPetRuntime({
       stage: harness.stage,
@@ -180,10 +181,11 @@ describe('pet-runtime', () => {
       hitTester: harness.hitTester,
       windowController: harness.windowController,
       state: harness.state,
+      dividerPercent: 20,
     });
 
     runtime.attach();
-    harness.card.dispatchEvent(new MouseEvent('click', { bubbles: true, clientY: 140 }));
+    harness.card.dispatchEvent(new MouseEvent('click', { bubbles: true, clientY: 70 }));
 
     expect(harness.stage.className).toBe('pet-stage pet--feedback-shy');
     expect(harness.card.classList.contains(PET_FLIP_TRANSITION_CLASS)).toBe(true);

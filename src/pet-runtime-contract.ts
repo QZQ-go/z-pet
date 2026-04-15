@@ -31,4 +31,5 @@ export type PetRuntimeCommand =
   | { type: 'interrupt-rest-cycle' }
   | { type: 'refresh-rest-cycle' }
   | { type: 'update-rest-config'; restConfig: PetRuntimeRestConfig }
+  | { type: 'update-divider-percent'; dividerPercent: number }
   | { type: 'update-appearance'; appearance: PetAppearanceConfig };
