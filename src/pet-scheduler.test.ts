@@ -29,7 +29,7 @@ describe('createPetScheduler', () => {
 
     vi.advanceTimersByTime(1);
 
-    expect(onIntent).toHaveBeenCalledWith({ type: 'request-enter-rest', target: 'rest-tiptoe' });
+    expect(onIntent).toHaveBeenCalledWith({ type: 'request-enter-rest', target: 'rest-popsicle' });
   });
 
   it('requests return after the jittered rest duration when a rest mode is active', () => {
@@ -72,7 +72,7 @@ describe('createPetScheduler', () => {
 
   it('ignores a stale rest-return callback after mode changes out of rest', () => {
     const onIntent = vi.fn();
-    let mode: 'idle' | 'working' | 'rest-phone' | 'rest-tiptoe' = 'rest-phone';
+    let mode: 'idle' | 'working' | 'rest-phone' | 'rest-tiptoe' | 'rest-popsicle' = 'rest-phone';
     const scheduler = createPetScheduler({
       getMode: () => mode,
       isEligibleForRest: () => true,
