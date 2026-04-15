@@ -4,6 +4,7 @@ import { createPetImageManager, type PetResolvedAppearanceSnapshot } from './pet
 import { createPetOrchestrator, type PetTransitionPlan } from './pet-orchestrator';
 import {
   DEFAULT_PET_REST_CONFIG,
+  PET_FEEDBACK_DURATION_MS,
   PET_FLIP_TO_IDLE_CLASS,
   PET_FLIP_TO_WORKING_CLASS,
   PET_FLIP_TRANSITION_CLASS,
@@ -15,8 +16,17 @@ import { createPetScheduler } from './pet-scheduler';
 import { getPetModeClass, isRestMode, type PetMode, type PetState } from './pet-state';
 import type { PetWindowController } from './pet-window';
 
-const PET_MODE_CLASSES = ['pet--idle', 'pet--working', 'pet--rest-phone', 'pet--rest-tiptoe'] as const;
+const PET_MODE_CLASSES = [
+  'pet--idle',
+  'pet--working',
+  'pet--rest-phone',
+  'pet--rest-tiptoe',
+  'pet--rest-popsicle',
+  'pet--feedback-head-pat',
+  'pet--feedback-shy',
+] as const;
 const PET_FLIP_CLASSES = [PET_FLIP_TRANSITION_CLASS, PET_FLIP_TO_WORKING_CLASS, PET_FLIP_TO_IDLE_CLASS] as const;
+const PET_HEAD_REGION_RATIO = 1 / 3;
 
 interface PetRuntimeControlSurface {
   hasActivePointerGesture(): boolean;
@@ -71,6 +81,7 @@ export function createPetRuntime({
   let isInteractive: boolean | null = null;
   let cursorPollInFlight = false;
   let flipTransitionTimeoutId: number | null = null;
+  let feedbackReturnTimeoutId: number | null = null;
   let visibleFaceSide: PetFaceSide = 'front';
   const frontImage = frontFace?.querySelector<HTMLImageElement>('.pet-image') ?? image ?? null;
   const backImage = backFace?.querySelector<HTMLImageElement>('.pet-image') ?? null;
@@ -126,6 +137,15 @@ export function createPetRuntime({
 
     window.clearTimeout(flipTransitionTimeoutId);
     flipTransitionTimeoutId = null;
+  }
+
+  function clearFeedbackReturnTimeout(): void {
+    if (feedbackReturnTimeoutId === null) {
+      return;
+    }
+
+    window.clearTimeout(feedbackReturnTimeoutId);
+    feedbackReturnTimeoutId = null;
   }
 
   function syncStageModeClass(): void {
@@ -295,8 +315,21 @@ export function createPetRuntime({
       return;
     }
 
-    scheduler.interruptAndReturn();
-    applyTransitionPlan(orchestrator.handleIntent({ type: 'toggle-working' }));
+    clearFeedbackReturnTimeout();
+    scheduler.interrupt();
+
+    const cardRect = card.getBoundingClientRect();
+    const clickOffsetY = event.clientY - cardRect.top;
+    const target = clickOffsetY <= cardRect.height * PET_HEAD_REGION_RATIO
+      ? 'feedback-head-pat'
+      : 'feedback-shy';
+
+    applyTransitionPlan(orchestrator.handleIntent({ type: 'user-feedback', target }));
+    feedbackReturnTimeoutId = window.setTimeout(() => {
+      feedbackReturnTimeoutId = null;
+      applyTransitionPlan(orchestrator.handleIntent({ type: 'scheduler-return' }));
+      scheduler.refresh();
+    }, PET_FEEDBACK_DURATION_MS);
     scheduler.refresh();
   }
 
@@ -314,11 +347,13 @@ export function createPetRuntime({
       }
 
       if (command.type === 'interrupt-rest-cycle') {
+        clearFeedbackReturnTimeout();
         scheduler.interruptAndReturn();
         return Promise.resolve();
       }
 
       if (command.type === 'refresh-rest-cycle') {
+        clearFeedbackReturnTimeout();
         const wasRestMode = isRestMode(state.mode);
         scheduler.interruptAndReturn();
 
@@ -330,6 +365,7 @@ export function createPetRuntime({
       }
 
       if (command.type === 'update-rest-config') {
+        clearFeedbackReturnTimeout();
         scheduler.updateConfig(command.restConfig);
         return Promise.resolve();
       }

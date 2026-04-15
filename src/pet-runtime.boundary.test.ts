@@ -86,12 +86,15 @@ function createRuntimeHarness() {
   };
 }
 
-function createAppearance(overrides: Partial<Record<'idle' | 'working' | 'rest-phone' | 'rest-tiptoe', string>> = {}) {
+function createAppearance(overrides: Partial<Record<'idle' | 'working' | 'rest-phone' | 'rest-tiptoe' | 'rest-popsicle' | 'feedback-head-pat' | 'feedback-shy', string>> = {}) {
   return createDefaultPetAppearanceConfig({
     idle: overrides.idle ?? '/idle.png',
     working: overrides.working ?? '/working.png',
     'rest-phone': overrides['rest-phone'] ?? '/rest-phone.webp',
     'rest-tiptoe': overrides['rest-tiptoe'] ?? '/rest-tiptoe.webp',
+    'rest-popsicle': overrides['rest-popsicle'] ?? '/rest-popsicle.webp',
+    'feedback-head-pat': overrides['feedback-head-pat'] ?? '/feedback-head-pat.webp',
+    'feedback-shy': overrides['feedback-shy'] ?? '/feedback-shy.webp',
   });
 }
 

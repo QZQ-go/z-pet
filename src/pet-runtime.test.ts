@@ -7,6 +7,7 @@ import { createPetImageManager } from './pet-image-manager';
 import { createPetRuntime } from './pet-runtime';
 import {
   DEFAULT_PET_REST_CONFIG,
+  PET_FEEDBACK_DURATION_MS,
   PET_FLIP_TO_IDLE_CLASS,
   PET_FLIP_TO_WORKING_CLASS,
   PET_FLIP_TRANSITION_CLASS,
@@ -59,6 +60,9 @@ function createHitTesterSpy(): PetHitTester & {
       working: true,
       'rest-phone': true,
       'rest-tiptoe': true,
+      'rest-popsicle': true,
+      'feedback-head-pat': true,
+      'feedback-shy': true,
     },
     async isInteractiveAt({ mode }): Promise<boolean> {
       this.calls.push(mode);
@@ -73,6 +77,9 @@ function createTestAppearance() {
     working: '/working.png',
     'rest-phone': '/rest-phone.webp',
     'rest-tiptoe': '/rest-tiptoe.webp',
+    'rest-popsicle': '/rest-popsicle.webp',
+    'feedback-head-pat': '/feedback-head-pat.webp',
+    'feedback-shy': '/feedback-shy.webp',
   });
 }
 
@@ -140,7 +147,7 @@ describe('pet-runtime', () => {
     vi.useFakeTimers();
   });
 
-  it('toggles mode classes and lands on the back side after an idle to working click', () => {
+  it('triggers the head-pat feedback pose when the click lands in the top third', () => {
     const harness = createRuntimeHarness();
     const runtime = createPetRuntime({
       stage: harness.stage,
@@ -155,13 +162,13 @@ describe('pet-runtime', () => {
     });
 
     runtime.attach();
-    harness.card.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    harness.card.dispatchEvent(new MouseEvent('click', { bubbles: true, clientY: 40 }));
 
-    expect(harness.stage.className).toBe('pet-stage pet--working');
+    expect(harness.stage.className).toBe('pet-stage pet--feedback-head-pat');
     expect(harness.card.classList.contains('pet-card--back-visible')).toBe(true);
   });
 
-  it('adds a transient working flip class and clears it after the transition window', async () => {
+  it('triggers the shy feedback pose when the click lands in the lower two thirds', async () => {
     const harness = createRuntimeHarness();
     const runtime = createPetRuntime({
       stage: harness.stage,
@@ -176,9 +183,9 @@ describe('pet-runtime', () => {
     });
 
     runtime.attach();
-    harness.card.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    harness.card.dispatchEvent(new MouseEvent('click', { bubbles: true, clientY: 140 }));
 
-    expect(harness.stage.className).toBe('pet-stage pet--working');
+    expect(harness.stage.className).toBe('pet-stage pet--feedback-shy');
     expect(harness.card.classList.contains(PET_FLIP_TRANSITION_CLASS)).toBe(true);
     expect(harness.card.classList.contains(PET_FLIP_TO_WORKING_CLASS)).toBe(true);
     expect(harness.card.classList.contains(PET_FLIP_TO_IDLE_CLASS)).toBe(false);
@@ -194,7 +201,7 @@ describe('pet-runtime', () => {
     expect(harness.card.classList.contains('pet-card--back-visible')).toBe(true);
   });
 
-  it('keeps the outgoing face asset until the flip lands on the next side', async () => {
+  it('returns from the feedback pose back to the previous idle mode after the fixed duration', async () => {
     const harness = createRuntimeHarness();
     const runtime = createPetRuntime({
       stage: harness.stage,
@@ -217,21 +224,22 @@ describe('pet-runtime', () => {
     }
 
     runtime.attach();
-    harness.card.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    harness.card.dispatchEvent(new MouseEvent('click', { bubbles: true, clientY: 40 }));
 
-    expect(harness.stage.className).toBe('pet-stage pet--working');
-    expect(harness.card.classList.contains(PET_FLIP_TRANSITION_CLASS)).toBe(true);
-    expect(harness.card.classList.contains('pet-card--back-visible')).toBe(true);
+    expect(harness.stage.className).toBe('pet-stage pet--feedback-head-pat');
     expect(frontImage.getAttribute('src')).toBe('/idle.png');
-    expect(backImage.getAttribute('src')).toBe('/working.png');
+    expect(backImage.getAttribute('src')).toBe('/feedback-head-pat.webp');
 
+    await vi.advanceTimersByTimeAsync(PET_FEEDBACK_DURATION_MS);
+
+    expect(harness.stage.className).toBe('pet-stage pet--idle');
     await vi.advanceTimersByTimeAsync(PET_FLIP_TRANSITION_MS);
 
-    expect(frontImage.getAttribute('src')).toBe('/working.png');
-    expect(backImage.getAttribute('src')).toBe('/working.png');
+    expect(frontImage.getAttribute('src')).toBe('/idle.png');
+    expect(backImage.getAttribute('src')).toBe('/idle.png');
   });
 
-  it('adds a transient idle flip class when returning from working', async () => {
+  it('returns to idle when a second temporary feedback interrupts the first one', async () => {
     const harness = createRuntimeHarness();
     const runtime = createPetRuntime({
       stage: harness.stage,
@@ -243,23 +251,55 @@ describe('pet-runtime', () => {
       hitTester: harness.hitTester,
       windowController: harness.windowController,
       state: harness.state,
+      appearance: createTestAppearance(),
     });
 
     runtime.attach();
-    harness.card.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-    await vi.advanceTimersByTimeAsync(PET_FLIP_TRANSITION_MS);
-    harness.card.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    harness.card.dispatchEvent(new MouseEvent('click', { bubbles: true, clientY: 40 }));
+    expect(harness.stage.className).toBe('pet-stage pet--feedback-head-pat');
+
+    harness.card.dispatchEvent(new MouseEvent('click', { bubbles: true, clientY: 140 }));
+    expect(harness.stage.className).toBe('pet-stage pet--feedback-shy');
+
+    await vi.advanceTimersByTimeAsync(PET_FEEDBACK_DURATION_MS);
 
     expect(harness.stage.className).toBe('pet-stage pet--idle');
-    expect(harness.card.classList.contains(PET_FLIP_TRANSITION_CLASS)).toBe(true);
-    expect(harness.card.classList.contains(PET_FLIP_TO_IDLE_CLASS)).toBe(true);
-    expect(harness.card.classList.contains(PET_FLIP_TO_WORKING_CLASS)).toBe(false);
-    expect(harness.card.classList.contains('pet-card--front-visible')).toBe(true);
-
     await vi.advanceTimersByTimeAsync(PET_FLIP_TRANSITION_MS);
-    expect(harness.card.classList.contains(PET_FLIP_TRANSITION_CLASS)).toBe(false);
-    expect(harness.card.classList.contains(PET_FLIP_TO_IDLE_CLASS)).toBe(false);
-    expect(harness.card.classList.contains('pet-card--front-visible')).toBe(true);
+
+    expect(harness.frontFace.querySelector<HTMLImageElement>('.pet-image')?.getAttribute('src')).toBe('/idle.png');
+    expect(harness.backFace.querySelector<HTMLImageElement>('.pet-image')?.getAttribute('src')).toBe('/idle.png');
+  });
+
+  it('returns from the feedback pose back to idle even if it was triggered during a rest pose', async () => {
+    const harness = createRuntimeHarness();
+    const random = vi.fn()
+      .mockReturnValueOnce(1)
+      .mockReturnValueOnce(1)
+      .mockReturnValueOnce(1);
+    const runtime = createPetRuntime({
+      stage: harness.stage,
+      card: harness.card,
+      image: harness.image,
+      frontFace: harness.frontFace,
+      backFace: harness.backFace,
+      controlSurface: harness.controlSurface,
+      hitTester: harness.hitTester,
+      windowController: harness.windowController,
+      state: harness.state,
+      appearance: createTestAppearance(),
+      random,
+    });
+
+    runtime.attach();
+    await vi.advanceTimersByTimeAsync(PET_IDLE_REST_DELAY_MS + PET_IDLE_REST_DELAY_JITTER_MS);
+    expect(harness.stage.className).toBe('pet-stage pet--rest-popsicle');
+
+    harness.card.dispatchEvent(new MouseEvent('click', { bubbles: true, clientY: 40 }));
+    expect(harness.stage.className).toBe('pet-stage pet--feedback-head-pat');
+
+    await vi.advanceTimersByTimeAsync(PET_FEEDBACK_DURATION_MS);
+
+    expect(harness.stage.className).toBe('pet-stage pet--idle');
   });
 
   it('uses the same flip transition when entering rest from idle and stays on the landed side', async () => {
@@ -348,9 +388,12 @@ describe('pet-runtime', () => {
     const nextAppearance = createDefaultPetAppearanceConfig({
       idle: '/idle-custom.png',
       working: '/working-custom.png',
-      'rest-phone': '/rest-phone-custom.png',
-      'rest-tiptoe': '/rest-tiptoe-custom.png',
-    });
+        'rest-phone': '/rest-phone-custom.png',
+        'rest-tiptoe': '/rest-tiptoe-custom.png',
+        'rest-popsicle': '/rest-popsicle-custom.png',
+        'feedback-head-pat': '/feedback-head-pat-custom.png',
+        'feedback-shy': '/feedback-shy-custom.png',
+      });
     imageManager.updateAppearance(nextAppearance);
 
     await runtime.dispatch({ type: 'update-appearance', appearance: nextAppearance });
@@ -426,10 +469,10 @@ describe('pet-runtime', () => {
 
     runtime.attach();
     await runtime.syncInteractivityFromCursor();
-    harness.card.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    harness.card.dispatchEvent(new MouseEvent('click', { bubbles: true, clientY: 40 }));
     await runtime.syncInteractivityFromCursor();
 
-    expect(harness.hitTester.calls).toEqual(['idle', 'working']);
+    expect(harness.hitTester.calls).toEqual(['idle', 'feedback-head-pat']);
   });
 
   it('dispatches explicit interactive commands without reapplying duplicate state', async () => {
@@ -487,6 +530,30 @@ describe('pet-runtime', () => {
     expect(harness.frontFace.querySelector<HTMLImageElement>('.pet-image')?.getAttribute('src')).toBe('/idle.png');
     expect(harness.backFace.querySelector<HTMLImageElement>('.pet-image')?.getAttribute('src')).toBe('/rest-phone.webp');
     expect(random).toHaveBeenCalledTimes(3);
+  });
+
+  it('can enter the new popsicle rest pose from the rest cycle chooser', async () => {
+    const harness = createRuntimeHarness();
+    const random = vi.fn(() => 1);
+    const runtime = createPetRuntime({
+      stage: harness.stage,
+      card: harness.card,
+      image: harness.image,
+      frontFace: harness.frontFace,
+      backFace: harness.backFace,
+      controlSurface: harness.controlSurface,
+      hitTester: harness.hitTester,
+      windowController: harness.windowController,
+      state: harness.state,
+      appearance: createTestAppearance(),
+      random,
+    });
+
+    runtime.attach();
+    await vi.advanceTimersByTimeAsync(PET_IDLE_REST_DELAY_MS + PET_IDLE_REST_DELAY_JITTER_MS);
+
+    expect(harness.stage.className).toBe('pet-stage pet--rest-popsicle');
+    expect(harness.backFace.querySelector<HTMLImageElement>('.pet-image')?.getAttribute('src')).toBe('/rest-popsicle.webp');
   });
 
   it('returns to idle after the rest timeout elapses', async () => {
@@ -614,7 +681,7 @@ describe('pet-runtime', () => {
     expect(harness.stage.className).toBe('pet-stage pet--idle');
 
     await vi.advanceTimersByTimeAsync(1);
-    expect(harness.stage.className).toBe('pet-stage pet--rest-tiptoe');
+    expect(harness.stage.className).toBe('pet-stage pet--rest-popsicle');
     expect(random).toHaveBeenCalledTimes(6);
   });
 
@@ -677,6 +744,9 @@ describe('pet-runtime', () => {
         working: '/working.png',
         'rest-phone': '/rest-phone.webp',
         'rest-tiptoe': '/rest-tiptoe.webp',
+        'rest-popsicle': '/rest-popsicle.webp',
+        'feedback-head-pat': '/feedback-head-pat.webp',
+        'feedback-shy': '/feedback-shy.webp',
       }),
     });
 
