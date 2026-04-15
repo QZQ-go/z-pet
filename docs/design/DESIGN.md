@@ -137,6 +137,17 @@ The color story is starkly binary. Product sections alternate between pure black
 - Focus: `2px solid var(--sk-focus-color, #0071e3)` outline, white bg, black text
 - Use: Play/pause, carousel arrows
 
+**Control Panel Menu Button**
+- Background: transparent by default; current/selected state uses `#ededf2` gray framed fill
+- Text: `#1d1d1f` active, `rgba(29, 29, 31, 0.68)` idle
+- Padding: 4px 10px
+- Radius: 8px
+- Border: 1px solid transparent by default; current/selected state upgrades to `rgba(29, 29, 31, 0.14)`
+- Font: SF Pro Text/Display UI stack, 13px, weight 500
+- Hover: soft menu-like fill derived from translucent menu surface, no heavy shadow
+- Focus: subtle border + ring treatment, not a saturated filled state
+- Use: Control panel sidebar navigation, compact utility actions, and secondary settings actions that should read like menu commands rather than pill CTAs
+
 ### Cards & Containers
 - Background: `#f5f5f7` (light) or `#272729`-`#2a2a2d` (dark)
 - Border: none (borders are rare in Apple's system)
@@ -153,6 +164,7 @@ The color story is starkly binary. Product sections alternate between pure black
 - Logo: Apple logomark (SVG) centered or left-aligned, 17x48px viewport
 - Mobile: collapses to hamburger with full-screen overlay menu
 - The nav floats above content, maintaining its dark translucent glass regardless of section background
+- Control panel side navigation is a separate pattern: keep it light-surface, compact, and use a gray framed selected state rather than blue emphasis
 
 ### Image Treatment
 - Products on solid-color fields (black or white) — no backgrounds, no context, just the object
