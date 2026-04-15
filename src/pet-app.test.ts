@@ -354,7 +354,7 @@ describe('pet-app', () => {
     vi.unstubAllGlobals();
   });
 
-  it('enters the head-pat feedback pose when the mounted pet card is clicked in the top third', async () => {
+  it('enters the head-pat feedback pose when the mounted pet card is clicked within the configured head area', async () => {
     const root = document.createElement('div');
     const windowController = createWindowControllerSpy();
 
@@ -404,11 +404,20 @@ describe('pet-app', () => {
     expect(windowController.setInteractiveCalls).toEqual([false]);
   });
 
-  it('enters the shy feedback pose when the mounted pet card is clicked in the lower two thirds', async () => {
+  it('enters the shy feedback pose when the mounted pet card is clicked below the configured head area from preferences', async () => {
     const root = document.createElement('div');
+    const storage = createStorageStub();
+
+    savePetPreferences(storage, {
+      petScale: 1,
+      restConfig: DEFAULT_PET_REST_CONFIG,
+      appearanceSources: {},
+      dividerPercent: 20,
+    });
 
     await mountPetApp(root, {
       appearance: createTestAppearance(),
+      storage,
       windowController: createWindowControllerSpy(),
     });
 
@@ -428,7 +437,7 @@ describe('pet-app', () => {
     });
 
     await flushMicrotasks();
-    card?.dispatchEvent(new MouseEvent('click', { bubbles: true, clientY: 220 }));
+    card?.dispatchEvent(new MouseEvent('click', { bubbles: true, clientY: 80 }));
 
     expect(stage?.className).toBe('pet-stage pet--feedback-shy');
     expect(card?.classList.contains('pet-card--back-visible')).toBe(true);

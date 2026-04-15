@@ -746,6 +746,7 @@ export function mountPetApp(
 		state,
 		imageManager: activeImageManager,
 		restConfig: activeRestConfig,
+		dividerPercent: initialPreferences.dividerPercent,
 		onModeChanged(mode) {
 			currentMode = mode;
 			refreshVisualBounds(mode);
@@ -773,6 +774,10 @@ export function mountPetApp(
 		void runtime.dispatch({
 			type: "update-rest-config",
 			restConfig: nextPreferences.restConfig,
+		});
+		void runtime.dispatch({
+			type: "update-divider-percent",
+			dividerPercent: nextPreferences.dividerPercent,
 		});
 		void runtime.dispatch({
 			type: "update-appearance",
