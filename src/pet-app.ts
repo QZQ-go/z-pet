@@ -6,7 +6,6 @@ import {
   type PetAppearanceConfig,
   type PetVisualSlot,
 } from './pet-appearance';
-import { openPetConsoleWindow } from './pet-console-window';
 import { createPetControlSurface, type ResizeCorner } from './pet-control-surface';
 import {
   DEFAULT_PET_VISUAL_GEOMETRY,
@@ -17,6 +16,7 @@ import {
 import { createAlphaHitTester, type PetHitTester } from './pet-hit-test';
 import { clampPetScale, loadPetPreferences, MAX_PET_SCALE, MIN_PET_SCALE, PREFERENCES_KEY } from './pet-preferences';
 import { createPetRuntime } from './pet-runtime';
+import { DEFAULT_PET_REST_CONFIG } from './pet-runtime-contract';
 import { createPetState, type PetMode } from './pet-state';
 import { renderPetStage } from './pet-stage';
 import {
@@ -67,6 +67,7 @@ const PET_VISUAL_RATIO_PROPERTIES = [
   '--pet-visual-right-ratio',
   '--pet-visual-bottom-ratio',
 ] as const;
+const PET_VISUAL_SLOTS: PetVisualSlot[] = ['idle', 'working', 'rest-phone', 'rest-tiptoe'];
 
 function createFallbackStorage(): Pick<Storage, 'getItem' | 'setItem'> {
   const map = new Map<string, string>();
@@ -182,6 +183,28 @@ function applySavedAppearanceSources(
   }, baseAppearance);
 }
 
+function createAppearancePreviewSources(appearance: PetAppearanceConfig): Record<PetVisualSlot, string> {
+  return PET_VISUAL_SLOTS.reduce<Record<PetVisualSlot, string>>((sources, slot) => {
+    sources[slot] = resolveAssetForSlot(appearance, slot).src;
+    return sources;
+  }, {
+    idle: '',
+    working: '',
+    'rest-phone': '',
+    'rest-tiptoe': '',
+  });
+}
+
+function createCustomizedSlots(appearanceSources: Partial<Record<PetVisualSlot, string>>): Partial<Record<PetVisualSlot, boolean>> {
+  return PET_VISUAL_SLOTS.reduce<Partial<Record<PetVisualSlot, boolean>>>((customizedSlots, slot) => {
+    if (appearanceSources[slot]) {
+      customizedSlots[slot] = true;
+    }
+
+    return customizedSlots;
+  }, {});
+}
+
 export function mountPetApp(
   root: HTMLElement,
   {
@@ -196,7 +219,9 @@ export function mountPetApp(
   const state = createPetState();
   const maxPetScale = resolveMaxPetScaleForScreenHeight(window.screen?.availHeight ?? 0);
   const initialPetScale = clampPetScale(initialPreferences.petScale, { max: maxPetScale });
-  let activeAppearance = applySavedAppearanceSources(appearance, initialPreferences.appearanceSources);
+  let activeRestConfig = { ...initialPreferences.restConfig };
+  let activeAppearanceSources = { ...initialPreferences.appearanceSources };
+  let activeAppearance = applySavedAppearanceSources(appearance, activeAppearanceSources);
   let activeHitTester = hitTester ?? createAlphaHitTester({ appearance: activeAppearance });
   let currentPetScale = initialPetScale;
   let currentMode: PetMode = state.mode;
@@ -213,6 +238,14 @@ export function mountPetApp(
       backAssetSrc: initialAsset.src,
     }),
     petScale: initialPetScale,
+    settingsUi: {
+      isOpen: false,
+      idleRestDelayMs: activeRestConfig.idleRestDelayMs,
+      restDurationMs: activeRestConfig.restDurationMs,
+      dividerPercent: initialPreferences.dividerPercent,
+      appearancePreviewSources: createAppearancePreviewSources(activeAppearance),
+      customizedSlots: createCustomizedSlots(activeAppearanceSources),
+    },
     resizeUi: {
       isMenuOpen: false,
       menuX: 0,
@@ -238,6 +271,28 @@ export function mountPetApp(
   const saveResizeAction = root.querySelector<HTMLElement>('[data-action="save-resize"]');
   const cancelResizeAction = root.querySelector<HTMLElement>('[data-action="cancel-resize"]');
   const resizeHandles = Array.from(root.querySelectorAll<HTMLElement>('.pet-resize-handle'));
+  const settingsPanel = root.querySelector<HTMLElement>('.pet-settings-panel');
+  const closeSettingsAction = root.querySelector<HTMLElement>('[data-action="close-settings"]');
+  const resetSettingsAction = root.querySelector<HTMLElement>('[data-action="reset-settings"]');
+  const idleRestDelayInput = root.querySelector<HTMLInputElement>('[data-setting="idle-rest-delay"]');
+  const idleRestDelayOutput = root.querySelector<HTMLOutputElement>('[data-setting-output="idle-rest-delay"]');
+  const restDurationInput = root.querySelector<HTMLInputElement>('[data-setting="rest-duration"]');
+  const restDurationOutput = root.querySelector<HTMLOutputElement>('[data-setting-output="rest-duration"]');
+  const dividerPercentInput = root.querySelector<HTMLInputElement>('[data-setting="divider-percent"]');
+  const dividerHeadOutput = root.querySelector<HTMLOutputElement>('[data-setting-output="divider-head"]');
+  const dividerBodyOutput = root.querySelector<HTMLOutputElement>('[data-setting-output="divider-body"]');
+  const appearancePreviews = Object.fromEntries(
+    PET_VISUAL_SLOTS.map((slot) => [slot, root.querySelector<HTMLImageElement>(`[data-settings-preview="${slot}"]`)]),
+  ) as Partial<Record<PetVisualSlot, HTMLImageElement>>;
+  const appearanceStatusTexts = Object.fromEntries(
+    PET_VISUAL_SLOTS.map((slot) => [slot, root.querySelector<HTMLElement>(`[data-settings-status="${slot}"]`)]),
+  ) as Partial<Record<PetVisualSlot, HTMLElement>>;
+  const appearanceInputs = Object.fromEntries(
+    PET_VISUAL_SLOTS.map((slot) => [slot, root.querySelector<HTMLInputElement>(`[data-settings-input="${slot}"]`)]),
+  ) as Partial<Record<PetVisualSlot, HTMLInputElement>>;
+  const appearanceResetActions = Object.fromEntries(
+    PET_VISUAL_SLOTS.map((slot) => [slot, root.querySelector<HTMLElement>(`[data-action="reset-asset"][data-slot="${slot}"]`)]),
+  ) as Partial<Record<PetVisualSlot, HTMLElement>>;
 
   if (
     !stage
@@ -494,7 +549,7 @@ export function mountPetApp(
     windowController,
     state,
     appearance: activeAppearance,
-    restConfig: initialPreferences.restConfig,
+    restConfig: activeRestConfig,
     onModeChanged(mode) {
       currentMode = mode;
       refreshVisualBounds(mode);
@@ -503,6 +558,8 @@ export function mountPetApp(
 
   function refreshPreferencesFromStorage(): void {
     const nextPreferences = loadPetPreferences(preferencesStorage);
+    activeRestConfig = { ...nextPreferences.restConfig };
+    activeAppearanceSources = { ...nextPreferences.appearanceSources };
     const nextAppearance = applySavedAppearanceSources(appearance, nextPreferences.appearanceSources);
 
     activeAppearance = nextAppearance;
@@ -537,14 +594,65 @@ export function mountPetApp(
     saveResizeAction: mountedSaveResizeAction,
     cancelResizeAction: mountedCancelResizeAction,
     resizeHandles: mountedResizeHandles,
+    settingsPanel: settingsPanel ?? undefined,
+    closeSettingsAction: closeSettingsAction ?? undefined,
+    resetSettingsAction: resetSettingsAction ?? undefined,
+    idleRestDelayInput: idleRestDelayInput ?? undefined,
+    idleRestDelayOutput: idleRestDelayOutput ?? undefined,
+    restDurationInput: restDurationInput ?? undefined,
+    restDurationOutput: restDurationOutput ?? undefined,
+    dividerPercentInput: dividerPercentInput ?? undefined,
+    dividerHeadOutput: dividerHeadOutput ?? undefined,
+    dividerBodyOutput: dividerBodyOutput ?? undefined,
+    appearancePreviews,
+    appearanceStatusTexts,
+    appearanceInputs,
+    appearanceResetActions,
     initialPetScale,
+    initialRestConfig: activeRestConfig,
+    initialDividerPercent: initialPreferences.dividerPercent,
+    initialAppearanceSources: activeAppearanceSources,
+    initialAppearancePreviewSources: createAppearancePreviewSources(activeAppearance),
     maxPetScale,
     preferencesStorage,
     windowController,
     applyPetScale,
     syncWindowLayout,
-    openSettingsWindow() {
-      return openPetConsoleWindow();
+    applyRestConfig(restConfig) {
+      activeRestConfig = { ...restConfig };
+      void runtime.dispatch({ type: 'update-rest-config', restConfig });
+    },
+    applyAppearanceSource(slot, source) {
+      activeAppearanceSources = source
+        ? {
+          ...activeAppearanceSources,
+          [slot]: source,
+        }
+        : Object.fromEntries(
+          Object.entries(activeAppearanceSources).filter(([currentSlot]) => currentSlot !== slot),
+        ) as Partial<Record<PetVisualSlot, string>>;
+
+      activeAppearance = applySavedAppearanceSources(appearance, activeAppearanceSources);
+
+      if (!hitTester) {
+        activeHitTester = createAlphaHitTester({ appearance: activeAppearance });
+      }
+
+      void runtime.dispatch({ type: 'update-appearance', appearance: activeAppearance });
+      refreshVisualBounds(currentMode);
+    },
+    resetSettings() {
+      activeRestConfig = { ...DEFAULT_PET_REST_CONFIG };
+      activeAppearanceSources = {};
+      activeAppearance = appearance;
+
+      if (!hitTester) {
+        activeHitTester = createAlphaHitTester({ appearance: activeAppearance });
+      }
+
+      void runtime.dispatch({ type: 'update-rest-config', restConfig: activeRestConfig });
+      void runtime.dispatch({ type: 'update-appearance', appearance: activeAppearance });
+      refreshVisualBounds(currentMode);
     },
     dispatchRuntimeCommand(command) {
       void runtime.dispatch(command);
