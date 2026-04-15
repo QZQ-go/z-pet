@@ -345,6 +345,7 @@ describe('pet-app visual geometry', () => {
       appearanceSources: {
         idle: 'data:image/png;base64,custom-idle',
       },
+      dividerPercent: 50,
     });
     loadPetVisualGeometryMock.mockResolvedValue(null);
 

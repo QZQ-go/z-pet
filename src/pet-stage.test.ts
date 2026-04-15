@@ -163,6 +163,42 @@ describe('pet-stage', () => {
     expect(scaleLabelIndex).toBeGreaterThan(resizeActionsIndex);
   });
 
+  it('renders the divider adjustment section between rest controls and asset controls', () => {
+    const markup = renderPetStage({
+      visualSnapshot: createPetStageVisualSnapshot({
+        mode: 'idle',
+        frontAssetSrc: '/src/assets/pet-idle.webp',
+        backAssetSrc: '/src/assets/pet-working.webp',
+      }),
+      settingsUi: {
+        isOpen: true,
+        idleRestDelayMs: 20_000,
+        restDurationMs: 5_000,
+        dividerPercent: 35,
+        appearancePreviewSources: {
+          idle: '/src/assets/pet-idle.webp',
+          working: '/src/assets/pet-working.webp',
+          'rest-phone': '/src/assets/pet-rest-phone.webp',
+          'rest-tiptoe': '/src/assets/pet-rest-tiptoe.webp',
+        },
+        customizedSlots: {},
+      },
+    });
+
+    const restIndex = markup.indexOf('<h3>摸鱼节奏</h3>');
+    const dividerIndex = markup.indexOf('<h3>分割线调整</h3>');
+    const assetsIndex = markup.indexOf('<h3>角色素材</h3>');
+
+    expect(dividerIndex).toBeGreaterThan(restIndex);
+    expect(assetsIndex).toBeGreaterThan(dividerIndex);
+    expect(markup).toContain('data-setting="divider-percent"');
+    expect(markup).toContain('data-setting-output="divider-head"');
+    expect(markup).toContain('data-setting-output="divider-body"');
+    expect(markup).toContain('头部区域：35%');
+    expect(markup).toContain('其他区域：65%');
+    expect(markup).toContain('当前仅保存本地设置');
+  });
+
   it('keeps the resize overlay hidden when edit mode is off', () => {
     const markup = renderPetStage({
       visualSnapshot: createPetStageVisualSnapshot({

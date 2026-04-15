@@ -647,7 +647,7 @@ describe('pet-app', () => {
     expect(cancelButton?.hidden).toBe(false);
   });
 
-  it('opens the management console from the custom menu', async () => {
+  it('opens the embedded settings panel from the custom menu instead of opening the console window', async () => {
     const root = document.createElement('div');
 
     await mountPetApp(root, {
@@ -658,7 +658,40 @@ describe('pet-app', () => {
 
     openSettingsConsole(root);
 
-    expect(openPetConsoleWindowMock).toHaveBeenCalledOnce();
+    expect(root.querySelector<HTMLElement>('.pet-settings-panel')?.hidden).toBe(false);
+    expect(openPetConsoleWindowMock).not.toHaveBeenCalled();
+  });
+
+  it('renders the saved divider percentage inside the embedded settings panel on mount', async () => {
+    const root = document.createElement('div');
+    const storage = createStorageStub();
+
+    savePetPreferences(storage, {
+      petScale: 1,
+      restConfig: {
+        ...DEFAULT_PET_REST_CONFIG,
+        idleRestDelayMs: 12_000,
+        restDurationMs: 4_500,
+      },
+      appearanceSources: {},
+      dividerPercent: 35,
+    });
+
+    await mountPetApp(root, {
+      appearance: createTestAppearance(),
+      storage,
+      windowController: createWindowControllerSpy(),
+    });
+
+    const settingsPanel = root.querySelector<HTMLElement>('.pet-settings-panel');
+    const dividerPercentInput = root.querySelector<HTMLInputElement>('[data-setting="divider-percent"]');
+    const dividerHeadOutput = root.querySelector<HTMLOutputElement>('[data-setting-output="divider-head"]');
+    const dividerBodyOutput = root.querySelector<HTMLOutputElement>('[data-setting-output="divider-body"]');
+
+    expect(settingsPanel?.hidden).toBe(true);
+    expect(dividerPercentInput?.value).toBe('35');
+    expect(dividerHeadOutput?.textContent).toBe('头部区域：35%');
+    expect(dividerBodyOutput?.textContent).toBe('其他区域：65%');
   });
 
   it('expands the transparent window for resize controls without starting a resize feedback loop', async () => {
@@ -1216,6 +1249,7 @@ describe('pet-app', () => {
       appearanceSources: {
         idle: 'data:image/png;base64,custom-idle',
       },
+      dividerPercent: 50,
     });
 
     window.dispatchEvent(new StorageEvent('storage', {
@@ -1236,6 +1270,7 @@ describe('pet-app', () => {
       appearanceSources: {
         idle: 'data:image/png;base64,custom-idle',
       },
+      dividerPercent: 50,
     });
 
     const remountRoot = document.createElement('div');
