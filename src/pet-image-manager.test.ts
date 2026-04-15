@@ -11,8 +11,10 @@ describe('createPetImageManager', () => {
         'rest-phone': '/phone.png',
         'rest-tiptoe': '/tiptoe.png',
         'rest-popsicle': '/popsicle.png',
+        'rest-looking': '/looking.png',
         'feedback-head-pat': '/head-pat.png',
         'feedback-shy': '/shy.png',
+        'feedback-phone-call': '/phone-call.png',
       }),
     });
 
@@ -31,8 +33,10 @@ describe('createPetImageManager', () => {
       'rest-phone': '/phone.png',
       'rest-tiptoe': '/tiptoe.png',
       'rest-popsicle': '/popsicle.png',
+      'rest-looking': '/looking.png',
       'feedback-head-pat': '/head-pat.png',
       'feedback-shy': '/shy.png',
+      'feedback-phone-call': '/phone-call.png',
     });
     const manager = createPetImageManager({ appearance });
 
@@ -51,8 +55,10 @@ describe('createPetImageManager', () => {
         'rest-phone': '/phone.png',
         'rest-tiptoe': '/tiptoe.png',
         'rest-popsicle': '/popsicle.png',
+        'rest-looking': '/looking.png',
         'feedback-head-pat': '/head-pat.png',
         'feedback-shy': '/shy.png',
+        'feedback-phone-call': '/phone-call.png',
       }),
     });
 
@@ -62,8 +68,10 @@ describe('createPetImageManager', () => {
       'rest-phone': '/phone-2.png',
       'rest-tiptoe': '/tiptoe-2.png',
       'rest-popsicle': '/popsicle-2.png',
+      'rest-looking': '/looking-2.png',
       'feedback-head-pat': '/head-pat-2.png',
       'feedback-shy': '/shy-2.png',
+      'feedback-phone-call': '/phone-call-2.png',
     });
 
     manager.updateAppearance(nextAppearance);

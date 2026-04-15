@@ -27,8 +27,10 @@ function createTestAppearance() {
     'rest-phone': '/rest-phone.webp',
     'rest-tiptoe': '/rest-tiptoe.webp',
     'rest-popsicle': '/rest-popsicle.webp',
+    'rest-looking': '/rest-looking.webp',
     'feedback-head-pat': '/feedback-head-pat.webp',
     'feedback-shy': '/feedback-shy.webp',
+    'feedback-phone-call': '/feedback-phone-call.webp',
   });
 }
 
@@ -37,7 +39,7 @@ function createSnapshotResolver() {
     appearance: createTestAppearance(),
   });
 
-  return (slot: 'idle' | 'working' | 'rest-phone' | 'rest-tiptoe' | 'rest-popsicle' | 'feedback-head-pat' | 'feedback-shy') => imageManager.resolveSnapshot(slot);
+  return (slot: PetMode) => imageManager.resolveSnapshot(slot);
 }
 
 describe('pet-hit-test', () => {
@@ -241,7 +243,7 @@ describe('pet-hit-test', () => {
   });
 
   it('reuses cached rasters for repeated resolved asset keys', async () => {
-    const resolveSnapshot = vi.fn((slot: 'idle' | 'working' | 'rest-phone' | 'rest-tiptoe' | 'rest-popsicle' | 'feedback-head-pat' | 'feedback-shy') => ({
+    const resolveSnapshot = vi.fn((slot: PetMode) => ({
       slot,
       assetKey: 'shared-mask',
       src: `/${slot}.webp`,
@@ -330,3 +332,4 @@ describe('pet-hit-test', () => {
     })).resolves.toBe(false);
   });
 });
+import type { PetMode } from './pet-state';
