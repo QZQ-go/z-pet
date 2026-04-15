@@ -54,8 +54,10 @@ function createTestAppearance() {
     'rest-phone': '/src/assets/pet-rest-phone.webp',
     'rest-tiptoe': '/src/assets/pet-rest-tiptoe.webp',
     'rest-popsicle': '/src/assets/pet-rest-popsicle.webp',
+    'rest-looking': '/src/assets/pet-rest-looking.webp',
     'feedback-head-pat': '/src/assets/pet-feedback-head-pat.webp',
     'feedback-shy': '/src/assets/pet-feedback-shy.webp',
+    'feedback-phone-call': '/src/assets/pet-feedback-phone-call.webp',
   });
 }
 

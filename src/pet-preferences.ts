@@ -89,8 +89,10 @@ export function sanitizeAppearanceSources(value: unknown): Partial<Record<PetVis
     'rest-phone',
     'rest-tiptoe',
     'rest-popsicle',
+    'rest-looking',
     'feedback-head-pat',
     'feedback-shy',
+    'feedback-phone-call',
   ];
 
   return supportedSlots.reduce<Partial<Record<PetVisualSlot, string>>>((sources, slot) => {
