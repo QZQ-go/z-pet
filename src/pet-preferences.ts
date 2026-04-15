@@ -83,7 +83,15 @@ export function sanitizeAppearanceSources(value: unknown): Partial<Record<PetVis
   }
 
   const candidate = value as Partial<Record<PetVisualSlot, unknown>>;
-  const supportedSlots: PetVisualSlot[] = ['idle', 'working', 'rest-phone', 'rest-tiptoe'];
+  const supportedSlots: PetVisualSlot[] = [
+    'idle',
+    'working',
+    'rest-phone',
+    'rest-tiptoe',
+    'rest-popsicle',
+    'feedback-head-pat',
+    'feedback-shy',
+  ];
 
   return supportedSlots.reduce<Partial<Record<PetVisualSlot, string>>>((sources, slot) => {
     const source = candidate[slot];

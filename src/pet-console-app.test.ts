@@ -37,6 +37,9 @@ function createTestAppearance() {
     working: '/working.webp',
     'rest-phone': '/rest-phone.webp',
     'rest-tiptoe': '/rest-tiptoe.webp',
+    'rest-popsicle': '/rest-popsicle.webp',
+    'feedback-head-pat': '/feedback-head-pat.webp',
+    'feedback-shy': '/feedback-shy.webp',
   });
 }
 

@@ -31,6 +31,21 @@ const PET_VISUAL_SLOTS: Array<{
 		title: "Break / Tiptoe",
 		description: "空闲后踮脚张望",
 	},
+	{
+		slot: "rest-popsicle",
+		title: "Break / Popsicle",
+		description: "空闲后停下来吃冰棍",
+	},
+	{
+		slot: "feedback-head-pat",
+		title: "Feedback / Head Pat",
+		description: "点击头部时触发的摸头反馈",
+	},
+	{
+		slot: "feedback-shy",
+		title: "Feedback / Shy",
+		description: "点击其他区域时触发的害羞反馈",
+	},
 ];
 
 const PET_CONSOLE_SECTIONS = [
