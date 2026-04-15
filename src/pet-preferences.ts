@@ -10,11 +10,19 @@ export interface PetPreferences {
   restConfig: PetRuntimeRestConfig;
   appearanceSources: Partial<Record<PetVisualSlot, string>>;
   terminalActionGroupSettings: Partial<Record<PetVisualSlot, PetActionGroupSetting>>;
+  galleryItems: PetGalleryItem[];
   dividerPercent: number;
 }
 
-export type PetPreferencesInput = Omit<PetPreferences, 'terminalActionGroupSettings'> & {
+export interface PetGalleryItem {
+  id: string;
+  name: string;
+  src: string;
+}
+
+export type PetPreferencesInput = Omit<PetPreferences, 'terminalActionGroupSettings' | 'galleryItems'> & {
   terminalActionGroupSettings?: Partial<Record<PetVisualSlot, PetActionGroupSetting>>;
+  galleryItems?: PetGalleryItem[];
 };
 
 export const DEFAULT_PET_SCALE = 1;
@@ -155,6 +163,39 @@ export function sanitizeTerminalActionGroupSettings(
   }, {});
 }
 
+export function sanitizeGalleryItems(value: unknown): PetGalleryItem[] {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+
+  return value.reduce<PetGalleryItem[]>((items, candidate) => {
+    if (typeof candidate !== 'object' || candidate === null) {
+      return items;
+    }
+
+    const entry = candidate as Partial<PetGalleryItem>;
+
+    if (
+      typeof entry.id !== 'string' ||
+      entry.id.length === 0 ||
+      typeof entry.src !== 'string' ||
+      entry.src.length === 0
+    ) {
+      return items;
+    }
+
+    items.push({
+      id: entry.id,
+      name: typeof entry.name === 'string' && entry.name.length > 0
+        ? entry.name
+        : 'Uploaded image',
+      src: entry.src,
+    });
+
+    return items;
+  }, []);
+}
+
 export function loadPetPreferences(storage: Pick<Storage, 'getItem'>): PetPreferences {
   const rawValue = storage.getItem(PREFERENCES_KEY);
 
@@ -164,6 +205,7 @@ export function loadPetPreferences(storage: Pick<Storage, 'getItem'>): PetPrefer
       restConfig: { ...DEFAULT_PET_REST_CONFIG },
       appearanceSources: {},
       terminalActionGroupSettings: {},
+      galleryItems: [],
       dividerPercent: DEFAULT_DIVIDER_PERCENT,
     };
   }
@@ -174,10 +216,11 @@ export function loadPetPreferences(storage: Pick<Storage, 'getItem'>): PetPrefer
       restConfig?: unknown;
       idleRestDelayMs?: unknown;
       restDurationMs?: unknown;
-      appearanceSources?: unknown;
-      terminalActionGroupSettings?: unknown;
-      dividerPercent?: unknown;
-    };
+       appearanceSources?: unknown;
+       terminalActionGroupSettings?: unknown;
+       galleryItems?: unknown;
+       dividerPercent?: unknown;
+     };
 
     return {
       petScale: clampPetScale(parsed.petScale),
@@ -186,20 +229,22 @@ export function loadPetPreferences(storage: Pick<Storage, 'getItem'>): PetPrefer
           idleRestDelayMs: parsed.idleRestDelayMs,
           restDurationMs: parsed.restDurationMs,
         },
-        ),
-      appearanceSources: sanitizeAppearanceSources(parsed.appearanceSources),
-      terminalActionGroupSettings: sanitizeTerminalActionGroupSettings(parsed.terminalActionGroupSettings),
-      dividerPercent: clampDividerPercent(parsed.dividerPercent),
-    };
-  } catch {
+       ),
+       appearanceSources: sanitizeAppearanceSources(parsed.appearanceSources),
+       terminalActionGroupSettings: sanitizeTerminalActionGroupSettings(parsed.terminalActionGroupSettings),
+       galleryItems: sanitizeGalleryItems(parsed.galleryItems),
+       dividerPercent: clampDividerPercent(parsed.dividerPercent),
+     };
+   } catch {
     return {
       petScale: DEFAULT_PET_SCALE,
-      restConfig: { ...DEFAULT_PET_REST_CONFIG },
-      appearanceSources: {},
-      terminalActionGroupSettings: {},
-      dividerPercent: DEFAULT_DIVIDER_PERCENT,
-    };
-  }
+       restConfig: { ...DEFAULT_PET_REST_CONFIG },
+       appearanceSources: {},
+       terminalActionGroupSettings: {},
+       galleryItems: [],
+       dividerPercent: DEFAULT_DIVIDER_PERCENT,
+     };
+   }
 }
 
 export function savePetPreferences(
@@ -212,6 +257,7 @@ export function savePetPreferences(
       restConfig: sanitizeRestConfig(preferences.restConfig),
       appearanceSources: sanitizeAppearanceSources(preferences.appearanceSources),
       terminalActionGroupSettings: sanitizeTerminalActionGroupSettings(preferences.terminalActionGroupSettings),
+      galleryItems: sanitizeGalleryItems(preferences.galleryItems),
       dividerPercent: clampDividerPercent(preferences.dividerPercent),
     }));
   } catch {

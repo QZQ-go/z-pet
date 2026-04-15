@@ -42,6 +42,7 @@ describe("pet-preferences", () => {
 			restConfig: DEFAULT_PET_REST_CONFIG,
 			appearanceSources: {},
 			terminalActionGroupSettings: {},
+			galleryItems: [],
 			dividerPercent: DEFAULT_DIVIDER_PERCENT,
 		});
 	});
@@ -70,17 +71,38 @@ describe("pet-preferences", () => {
 					durationMs: 999_999,
 					actionType: "sway",
 				},
-				"feedback-shy": {
-					durationMs: 0,
-					actionType: "sway",
+					"feedback-shy": {
+						durationMs: 0,
+						actionType: "sway",
+					},
 				},
-			},
+				galleryItems: [
+					{
+						id: "gallery-1",
+						src: "data:image/png;base64,one",
+					},
+					{
+						id: "",
+						name: "Ignored",
+						src: "data:image/png;base64,missing-id",
+					},
+					{
+						id: "gallery-2",
+						name: "",
+						src: "data:image/png;base64,two",
+					},
+					{
+						id: "gallery-3",
+						name: "Broken",
+						src: "",
+					},
+				],
 			}),
 		);
 
-		expect(loadPetPreferences(storage)).toEqual({
-			petScale: MAX_PET_SCALE,
-			restConfig: {
+			expect(loadPetPreferences(storage)).toEqual({
+				petScale: MAX_PET_SCALE,
+				restConfig: {
 				idleRestDelayMs: 60_000,
 				idleRestDelayJitterMs: DEFAULT_PET_REST_CONFIG.idleRestDelayJitterMs,
 				restDurationMs: 2_000,
@@ -98,14 +120,26 @@ describe("pet-preferences", () => {
 					durationMs: 20_000,
 					actionType: "sway",
 				},
-				"feedback-shy": {
-					durationMs: 2_000,
-					actionType: "sway",
+					"feedback-shy": {
+						durationMs: 2_000,
+						actionType: "sway",
+					},
 				},
-			},
-			dividerPercent: MAX_DIVIDER_PERCENT,
+				galleryItems: [
+					{
+						id: "gallery-1",
+						name: "Uploaded image",
+						src: "data:image/png;base64,one",
+					},
+					{
+						id: "gallery-2",
+						name: "Uploaded image",
+						src: "data:image/png;base64,two",
+					},
+				],
+				dividerPercent: MAX_DIVIDER_PERCENT,
+			});
 		});
-	});
 
 	it("loads legacy stored preferences without terminal metadata", () => {
 		const storage = createStorageStub();
@@ -137,6 +171,7 @@ describe("pet-preferences", () => {
 				working: "data:image/png;base64,abc",
 			},
 			terminalActionGroupSettings: {},
+			galleryItems: [],
 			dividerPercent: 35,
 		});
 	});
@@ -162,6 +197,7 @@ describe("pet-preferences", () => {
 				idle: "data:image/png;base64,legacy-idle",
 			},
 			terminalActionGroupSettings: {},
+			galleryItems: [],
 		});
 	});
 
@@ -191,6 +227,18 @@ describe("pet-preferences", () => {
 					actionType: "sway",
 				},
 			},
+			galleryItems: [
+				{
+					id: "gallery-saved",
+					name: "Quiet idle",
+					src: "data:image/png;base64,gallery-saved",
+				},
+				{
+					id: "gallery-fallback-name",
+					name: "",
+					src: "data:image/png;base64,gallery-fallback",
+				},
+			],
 			dividerPercent: 35,
 		});
 
@@ -209,11 +257,23 @@ describe("pet-preferences", () => {
 					actionType: "sway",
 				},
 			},
+			galleryItems: [
+				{
+					id: "gallery-saved",
+					name: "Quiet idle",
+					src: "data:image/png;base64,gallery-saved",
+				},
+				{
+					id: "gallery-fallback-name",
+					name: "Uploaded image",
+					src: "data:image/png;base64,gallery-fallback",
+				},
+			],
 		});
 
-		expect(loadPetPreferences(storage)).toEqual({
-			petScale: 1.25,
-			restConfig: {
+			expect(loadPetPreferences(storage)).toEqual({
+				petScale: 1.25,
+				restConfig: {
 				idleRestDelayMs: 12_000,
 				idleRestDelayJitterMs: DEFAULT_PET_REST_CONFIG.idleRestDelayJitterMs,
 				restDurationMs: 4_500,
@@ -236,6 +296,18 @@ describe("pet-preferences", () => {
 					actionType: "sway",
 				},
 			},
+			galleryItems: [
+				{
+					id: "gallery-saved",
+					name: "Quiet idle",
+					src: "data:image/png;base64,gallery-saved",
+				},
+				{
+					id: "gallery-fallback-name",
+					name: "Uploaded image",
+					src: "data:image/png;base64,gallery-fallback",
+				},
+			],
 			dividerPercent: 35,
 		});
 	});

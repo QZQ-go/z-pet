@@ -423,6 +423,7 @@ export function createPetControlSurface({
       restConfig: activeRestConfig,
       appearanceSources: activeAppearanceSources,
       terminalActionGroupSettings: persistedPreferences.terminalActionGroupSettings,
+      galleryItems: persistedPreferences.galleryItems,
       dividerPercent: persistedPreferences.dividerPercent,
     });
   }
