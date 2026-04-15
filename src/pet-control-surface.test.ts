@@ -212,6 +212,8 @@ describe('pet-control-surface', () => {
 
     elements.card.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 80, clientY: 120 }));
     expect(elements.contextMenu.hidden).toBe(false);
+    expect(runtimeCommands).toContainEqual({ type: 'open-context-menu-pose' });
+    expect(runtimeCommands).not.toContainEqual({ type: 'interrupt-rest-cycle' });
 
     elements.resizeAction.dispatchEvent(new MouseEvent('click', { bubbles: true }));
     expect(elements.contextMenu.hidden).toBe(true);
@@ -234,6 +236,34 @@ describe('pet-control-surface', () => {
     expect(elements.resizeScaleLabel.hidden).toBe(true);
     expect(Number(elements.root.style.getPropertyValue('--pet-scale'))).toBe(1.5);
     expect(runtimeCommands).toContainEqual({ type: 'refresh-rest-cycle' });
+  });
+
+  it('dispatches a delayed phone-call close command when the context menu closes', () => {
+    const elements = createElements();
+    const runtimeCommands: PetRuntimeCommand[] = [];
+
+    const controlSurface = createPetControlSurface({
+      ...elements,
+      initialPetScale: 1,
+      preferencesStorage: createStorageStub(),
+      windowController: createWindowControllerSpy(),
+      applyPetScale() {},
+      openSettingsWindow() {},
+      dispatchRuntimeCommand(command) {
+        runtimeCommands.push(command);
+      },
+    });
+
+    controlSurface.attach();
+
+    vi.spyOn(elements.contextMenu, 'getBoundingClientRect').mockReturnValue({
+      x: 0, y: 0, width: 80, height: 40, top: 0, right: 80, bottom: 40, left: 0, toJSON: () => ({}),
+    });
+
+    elements.card.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 80, clientY: 120 }));
+    document.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, clientX: 10, clientY: 10 }));
+
+    expect(runtimeCommands).toContainEqual({ type: 'close-context-menu-pose', delayMs: 1000 });
   });
 
   it('applies the current scale before revealing centered resize edit mode', () => {

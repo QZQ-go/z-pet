@@ -181,8 +181,10 @@ function createHitTesterSpy(): PetHitTester & {
       'rest-phone': true,
       'rest-tiptoe': true,
       'rest-popsicle': true,
+      'rest-looking': true,
       'feedback-head-pat': true,
       'feedback-shy': true,
+      'feedback-phone-call': true,
     },
     async isInteractiveAt({ mode }): Promise<boolean> {
       this.calls.push(mode);
@@ -198,8 +200,10 @@ function createTestAppearance() {
     'rest-phone': '/src/assets/pet-rest-phone.webp',
     'rest-tiptoe': '/src/assets/pet-rest-tiptoe.webp',
     'rest-popsicle': '/src/assets/pet-rest-popsicle.webp',
+    'rest-looking': '/src/assets/pet-rest-looking.webp',
     'feedback-head-pat': '/src/assets/pet-feedback-head-pat.webp',
     'feedback-shy': '/src/assets/pet-feedback-shy.webp',
+    'feedback-phone-call': '/src/assets/pet-feedback-phone-call.webp',
   });
 }
 
@@ -1221,7 +1225,7 @@ describe('pet-app', () => {
     root.querySelector<HTMLElement>('.pet-context-menu')?.dispatchEvent(new MouseEvent('mouseleave', { bubbles: true }));
     await vi.advanceTimersByTimeAsync(2000);
 
-    expect(windowController.setInteractiveCalls).toEqual([false, true, false]);
+    expect(windowController.setInteractiveCalls).toEqual([false, true]);
   });
 
   it('saves a resized scale and restores it on remount', async () => {

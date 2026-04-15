@@ -10,6 +10,7 @@ import {
 } from './pet-preferences';
 import {
   DEFAULT_PET_REST_CONFIG,
+  PET_CONTEXT_MENU_POSE_RETURN_DELAY_MS,
   type PetRuntimeCommand,
   type PetRuntimeRestConfig,
 } from './pet-runtime-contract';
@@ -100,7 +101,7 @@ interface UiStateSnapshot {
   isResizeEditing: boolean;
 }
 
-const supportedVisualSlots: PetVisualSlot[] = ['idle', 'working', 'rest-phone', 'rest-tiptoe'];
+const supportedVisualSlots: PetVisualSlot[] = ['idle', 'working', 'rest-phone', 'rest-tiptoe', 'rest-popsicle', 'rest-looking', 'feedback-head-pat', 'feedback-shy', 'feedback-phone-call'];
 
 
 function formatDurationLabel(durationMs: number): string {
@@ -324,6 +325,7 @@ export function createPetControlSurface({
     isContextMenuHovered = false;
     syncUi();
     void dispatchRuntimeCommand({ type: 'refresh-interactivity' });
+    void dispatchRuntimeCommand({ type: 'close-context-menu-pose', delayMs: PET_CONTEXT_MENU_POSE_RETURN_DELAY_MS });
 
     if (options.refreshRestCycle && !isResizeEditing && !isSettingsOpen) {
       void dispatchRuntimeCommand({ type: 'refresh-rest-cycle' });
@@ -368,7 +370,7 @@ export function createPetControlSurface({
     syncUi();
     clampContextMenuPosition();
     syncUi();
-    void dispatchRuntimeCommand({ type: 'interrupt-rest-cycle' });
+    void dispatchRuntimeCommand({ type: 'open-context-menu-pose' });
     void dispatchRuntimeCommand({ type: 'set-interactive', interactive: true });
   }
 
