@@ -49,6 +49,7 @@ describe('pet-console-app', () => {
   afterEach(() => {
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
+    window.history.replaceState({}, '', 'http://localhost:3000/');
   });
 
   it('renders a summary-first overview with lightweight navigation and keeps divider access in the advanced section', () => {
@@ -113,6 +114,22 @@ describe('pet-console-app', () => {
 
 		expect(root.querySelector('[data-console-nav="assets"]')?.getAttribute('aria-current')).toBe('page');
 		expect(root.querySelector('[data-console-panel="assets"]')).not.toBeNull();
+		expect(root.querySelector('[data-console-panel="overview"]')).toBeNull();
+	});
+
+	it('honors the requested console section from the url', () => {
+		const root = document.createElement('div');
+		const storage = createStorageStub();
+
+		window.history.replaceState({}, '', 'http://localhost:3000/?view=console&section=gallery');
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+
+		expect(root.querySelector('[data-console-nav="gallery"]')?.getAttribute('aria-current')).toBe('page');
+		expect(root.querySelector('[data-console-panel="gallery"]')).not.toBeNull();
 		expect(root.querySelector('[data-console-panel="overview"]')).toBeNull();
 	});
 

@@ -763,12 +763,16 @@ export function mountPetConsoleApp(
 	{ appearance, storage }: MountPetConsoleAppOptions,
 ): () => void {
 	const preferencesStorage = resolveStorage(storage);
+	const initialSection =
+		new URL(window.location.href).searchParams.get("section") ?? undefined;
 	let preferences = loadPetPreferences(preferencesStorage);
 	let appearanceConfig = applySavedAppearanceSources(
 		appearance,
 		preferences.appearanceSources,
 	);
-	let activeSection: PetConsoleSection = "overview";
+	let activeSection: PetConsoleSection = isPetConsoleSection(initialSection)
+		? initialSection
+		: "overview";
 	let activeTerminalGroupId: PetTerminalStateGroupId | null = null;
 	let expandedTerminalActionGroups = new Set<PetVisualSlot>();
 
