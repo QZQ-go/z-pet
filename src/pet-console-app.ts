@@ -10,6 +10,7 @@ import {
 	clampIdleRestDelayMs,
 	clampRestDurationMs,
 	loadPetPreferences,
+	type PetGalleryItem,
 	PREFERENCES_KEY,
 	savePetPreferences,
 } from "./pet-preferences";
@@ -42,6 +43,12 @@ const PET_CONSOLE_SECTIONS = [
 		summary: "按状态组查看并编辑动作组。",
 	},
 	{
+		id: "gallery",
+		title: "图片库",
+		eyebrow: "Gallery",
+		summary: "浏览系统图片，并管理上传图库。",
+	},
+	{
 		id: "parameters",
 		title: "节奏控制",
 		eyebrow: "Rhythm",
@@ -55,7 +62,56 @@ const PET_CONSOLE_SECTIONS = [
 	},
 ] as const;
 
+const PET_GALLERY_SYSTEM_COPY: Record<
+	PetVisualSlot,
+	{ title: string; description: string }
+> = {
+	idle: {
+		title: "待机默认",
+		description: "系统默认的静息姿态。",
+	},
+	working: {
+		title: "工作状态",
+		description: "系统工作中的展示素材。",
+	},
+	"rest-phone": {
+		title: "自由活动 · 手机",
+		description: "系统自由活动中的拿手机动作。",
+	},
+	"rest-tiptoe": {
+		title: "自由活动 · 踮脚",
+		description: "系统自由活动中的踮脚动作。",
+	},
+	"rest-popsicle": {
+		title: "自由活动 · 冰棍",
+		description: "系统自由活动中的吃冰棍动作。",
+	},
+	"rest-looking": {
+		title: "自由活动 · 张望",
+		description: "系统自由活动中的张望动作。",
+	},
+	"feedback-head-pat": {
+		title: "交互反馈 · 摸头",
+		description: "系统保留的摸头反馈素材。",
+	},
+	"feedback-shy": {
+		title: "交互反馈 · 害羞",
+		description: "系统保留的害羞反馈素材。",
+	},
+	"feedback-phone-call": {
+		title: "交互反馈 · 电话",
+		description: "系统保留的电话反馈素材。",
+	},
+};
+
 type PetConsoleSection = (typeof PET_CONSOLE_SECTIONS)[number]["id"];
+
+interface PetSystemGalleryItem {
+	id: PetVisualSlot;
+	title: string;
+	description: string;
+	src: string;
+}
 
 interface MountPetConsoleAppOptions {
 	appearance: PetAppearanceConfig;
@@ -153,6 +209,43 @@ function formatDuration(milliseconds: number): string {
 		: `${seconds.toFixed(1)}s`;
 }
 
+function escapeHtml(value: string): string {
+	return value
+		.replace(/&/g, "&amp;")
+		.replace(/</g, "&lt;")
+		.replace(/>/g, "&gt;")
+		.replace(/"/g, "&quot;")
+		.replace(/'/g, "&#39;");
+}
+
+function createGalleryItemId(): string {
+	return `gallery-${Date.now()}-${Math.random().toString(16).slice(2, 10)}`;
+}
+
+function formatGalleryItemName(fileName: string): string {
+	const normalizedName = fileName.replace(/\.[^.]+$/, "").trim();
+
+	return normalizedName.length > 0 ? normalizedName : "Uploaded image";
+}
+
+function createSystemGalleryItems(
+	appearance: PetAppearanceConfig,
+): PetSystemGalleryItem[] {
+	const slotBindings = getPetSlotBindings(appearance);
+
+	return Object.keys(slotBindings).map((slot) => {
+		const visualSlot = slot as PetVisualSlot;
+		const copy = PET_GALLERY_SYSTEM_COPY[visualSlot];
+
+		return {
+			id: visualSlot,
+			title: copy.title,
+			description: copy.description,
+			src: resolveAssetForSlot(appearance, visualSlot).src,
+		};
+	});
+}
+
 function isPetConsoleSection(value: string | undefined): value is PetConsoleSection {
 	return PET_CONSOLE_SECTIONS.some((section) => section.id === value);
 }
@@ -161,6 +254,112 @@ function isPetTerminalStateGroupId(
 	value: string | undefined,
 ): value is PetTerminalStateGroupId {
 	return PET_TERMINAL_STATE_GROUP_IDS.some((groupId) => groupId === value);
+}
+
+function renderGalleryCards({
+	items,
+	origin,
+}: {
+	items: readonly (PetGalleryItem | PetSystemGalleryItem)[];
+	origin: "system" | "user";
+}): string {
+	return items
+		.map((item) => {
+			const title = escapeHtml("name" in item ? item.name : item.title);
+			const description = escapeHtml(
+				"name" in item
+					? "单独保存在图库中，当前不会立即替换桌宠外观。"
+					: item.description,
+			);
+			const badge = origin === "user" ? "User" : "System";
+			const previewLabel = origin === "user" ? "Uploaded" : "Built-in";
+
+			return `
+				<article class="pet-console-asset-card pet-gallery-card" data-gallery-card data-gallery-origin="${origin}">
+					<div class="pet-console-asset-card__preview-wrap">
+						<p class="pet-console-asset-card__preview-label">${previewLabel}</p>
+						<img class="pet-console-asset-card__preview" src="${item.src}" alt="${title}" />
+					</div>
+					<div class="pet-console-asset-card__body">
+						<div class="pet-console-asset-card__copy">
+							<div class="pet-console-asset-card__copy-head">
+								<h3>${title}</h3>
+								<strong>${badge}</strong>
+							</div>
+							<p>${description}</p>
+						</div>
+						${origin === "user"
+							? `
+								<div class="pet-console-asset-card__actions">
+									<button class="pet-console-button pet-console-button--ghost" type="button" data-gallery-delete="${item.id}">删除图片</button>
+								</div>
+							`.trim()
+							: ""}
+					</div>
+				</article>
+			`.trim();
+		})
+		.join("");
+}
+
+function renderGalleryPanel({
+	systemItems,
+	galleryItems,
+}: {
+	systemItems: readonly PetSystemGalleryItem[];
+	galleryItems: readonly PetGalleryItem[];
+}): string {
+	const userSummary =
+		galleryItems.length === 0
+			? "还没有上传图片。上传内容会单独保存在图库里，不会立刻影响当前桌宠。"
+			: `当前保留 ${galleryItems.length} 张上传图片；它们只存在于图库，不会直接写入运行中的外观覆盖。`;
+
+	return `
+		<section class="pet-console-panel" data-console-panel="gallery">
+			<div class="pet-console-section__header">
+				<div class="pet-console-section__heading">
+					<p class="pet-console-section__eyebrow">Gallery</p>
+					<h2>图片库</h2>
+					<p class="pet-console-section__caption">系统图片可浏览不可删；用户上传单独保存在图库中，方便后续挑选，不会立刻改变当前桌宠显示。</p>
+				</div>
+			</div>
+			<div class="pet-console-section__summary" data-console-summary="gallery">
+				<p>系统图片直接来自当前默认外观配置，保持只读展示。上传区沿用控制台里的图片导入方式，但落点改为独立图库，而不是运行中的 appearanceSources。</p>
+			</div>
+			<div class="pet-gallery-section-grid">
+				<section class="pet-gallery-shelf" data-gallery-shelf="user">
+					<div class="pet-gallery-shelf__header">
+						<div class="pet-gallery-shelf__copy">
+							<p class="pet-console-section__eyebrow">My uploads</p>
+							<h3>上传图库</h3>
+							<p>${userSummary}</p>
+						</div>
+						<label class="pet-console-button pet-console-button--primary pet-gallery-shelf__upload">
+							<span>上传图片</span>
+							<input data-gallery-upload type="file" accept="image/*" multiple />
+						</label>
+					</div>
+					${galleryItems.length > 0
+						? `<div class="pet-console-asset-grid">${renderGalleryCards({ items: galleryItems, origin: "user" })}</div>`
+						: `
+							<div class="pet-gallery-empty" data-gallery-empty="user">
+								<p>上传后会出现在这里，供你集中管理。</p>
+							</div>
+						`.trim()}
+				</section>
+				<section class="pet-gallery-shelf" data-gallery-shelf="system">
+					<div class="pet-gallery-shelf__header">
+						<div class="pet-gallery-shelf__copy">
+							<p class="pet-console-section__eyebrow">System</p>
+							<h3>系统图片</h3>
+							<p>${systemItems.length} 张内置图片，全部来自默认外观配置，只读展示，不提供删除操作。</p>
+						</div>
+					</div>
+					<div class="pet-console-asset-grid">${renderGalleryCards({ items: systemItems, origin: "system" })}</div>
+				</section>
+			</div>
+		</section>
+	`.trim();
 }
 
 function renderTerminalOverview({
@@ -328,8 +527,10 @@ function renderConsoleMarkup({
 	idleRestDelayMs,
 	restDurationMs,
 	dividerPercent,
+	baseAppearance,
 	appearance,
 	appearanceSources,
+	galleryItems,
 	terminalActionGroupSettings,
 	activeSection,
 	activeTerminalGroupId,
@@ -339,14 +540,17 @@ function renderConsoleMarkup({
 	idleRestDelayMs: number;
 	restDurationMs: number;
 	dividerPercent: number;
+	baseAppearance: PetAppearanceConfig;
 	appearance: PetAppearanceConfig;
 	appearanceSources: Partial<Record<PetVisualSlot, string>>;
+	galleryItems: PetGalleryItem[];
 	terminalActionGroupSettings: Partial<Record<PetVisualSlot, { durationMs: number; actionType: "sway" }>>;
 	activeSection: PetConsoleSection;
 	activeTerminalGroupId: PetTerminalStateGroupId | null;
 	expandedActionGroups: ReadonlySet<PetVisualSlot>;
 }): string {
 	const customizedCount = Object.keys(appearanceSources).length;
+	const systemGalleryItems = createSystemGalleryItems(baseAppearance);
 	const terminalModel = createDesktopPetTerminalModel({
 		appearanceSources,
 		actionGroupSettings: terminalActionGroupSettings,
@@ -372,6 +576,8 @@ function renderConsoleMarkup({
 		const summaryMeta =
 			section.id === "assets"
 				? overrideSummary
+				: section.id === "gallery"
+					? `System ${systemGalleryItems.length} · User ${galleryItems.length}`
 				: section.id === "parameters"
 					? `Idle ${formatDuration(idleRestDelayMs)} · Break ${formatDuration(restDurationMs)}`
 					: section.id === "divider"
@@ -400,7 +606,7 @@ function renderConsoleMarkup({
 					<div class="pet-console-summary-hero" data-console-summary="hero">
 						<p class="pet-console-section__eyebrow">Overview</p>
 						<h2>Control Panel</h2>
-						<p class="pet-console-section__caption">先看当前状态，再进入图片、节奏或高级设置。</p>
+						<p class="pet-console-section__caption">先看当前状态，再进入终端、图库、节奏或高级设置。</p>
 					</div>
 					<div class="pet-console-summary-list" aria-label="Current configuration summary">
 						${overviewSummaryRows}
@@ -427,6 +633,11 @@ function renderConsoleMarkup({
 							: renderTerminalOverview({ stateGroups: terminalModel.stateGroups })}
 					</section>
 				`.trim()
+				: activeSection === "gallery"
+					? renderGalleryPanel({
+						systemItems: systemGalleryItems,
+						galleryItems,
+					})
 				: activeSection === "parameters"
 					? `
 					<section class="pet-console-panel" data-console-panel="parameters">
@@ -461,7 +672,7 @@ function renderConsoleMarkup({
 						</div>
 						<details data-console-advanced="parameters">
 							<summary>高级操作</summary>
-							<p>恢复默认会清空所有素材覆盖，并将休息节奏恢复为预设值，同时保留当前缩放与分割线设置。</p>
+							<p>恢复默认会清空当前运行中的素材覆盖，并将休息节奏恢复为预设值，同时保留当前缩放、分割线与图库内容。</p>
 							<button class="pet-console-button pet-console-button--ghost" type="button" data-action="reset-all">恢复默认</button>
 						</details>
 					</section>
@@ -708,8 +919,10 @@ export function mountPetConsoleApp(
 			idleRestDelayMs: preferences.restConfig.idleRestDelayMs,
 			restDurationMs: preferences.restConfig.restDurationMs,
 			dividerPercent: preferences.dividerPercent,
+			baseAppearance: appearance,
 			appearance: appearanceConfig,
 			appearanceSources: preferences.appearanceSources,
+			galleryItems: preferences.galleryItems,
 			terminalActionGroupSettings: preferences.terminalActionGroupSettings,
 			activeSection,
 			activeTerminalGroupId,
@@ -779,11 +992,68 @@ export function mountPetConsoleApp(
 					restConfig: { ...DEFAULT_PET_REST_CONFIG },
 					appearanceSources: {},
 					terminalActionGroupSettings: {},
+					galleryItems: preferences.galleryItems,
 					dividerPercent: preferences.dividerPercent,
 				};
 				appearanceConfig = appearance;
 				persist();
 				syncMarkup();
+			});
+		}
+
+		if (activeSection === "gallery") {
+			const galleryUploadInput = root.querySelector<HTMLInputElement>(
+				"[data-gallery-upload]",
+			);
+			const galleryDeleteActions = Array.from(
+				root.querySelectorAll<HTMLButtonElement>("[data-gallery-delete]"),
+			);
+
+			if (!galleryUploadInput) {
+				throw new Error("Console gallery controls failed to mount");
+			}
+
+			galleryUploadInput.addEventListener("change", async () => {
+				const files = Array.from(galleryUploadInput.files ?? []);
+
+				if (files.length === 0) {
+					return;
+				}
+
+				const nextGalleryItems = await Promise.all(
+					files.map(async (file) => ({
+						id: createGalleryItemId(),
+						name: formatGalleryItemName(file.name),
+						src: await readFileAsDataUrl(file),
+					})),
+				);
+
+				preferences = {
+					...preferences,
+					galleryItems: [...preferences.galleryItems, ...nextGalleryItems],
+				};
+				galleryUploadInput.value = "";
+				persist();
+				syncMarkup();
+			});
+
+			galleryDeleteActions.forEach((action) => {
+				action.addEventListener("click", () => {
+					const targetId = action.dataset.galleryDelete;
+
+					if (!targetId) {
+						return;
+					}
+
+					preferences = {
+						...preferences,
+						galleryItems: preferences.galleryItems.filter(
+							(item) => item.id !== targetId,
+						),
+					};
+					persist();
+					syncMarkup();
+				});
 			});
 		}
 

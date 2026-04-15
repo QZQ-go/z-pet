@@ -76,17 +76,18 @@ describe('pet-console-app', () => {
 
 		const navItems = Array.from(root.querySelectorAll<HTMLElement>('[data-console-nav]'));
 
-		expect(navItems).toHaveLength(4);
+		expect(navItems).toHaveLength(5);
 		expect(
 			navItems.map((item) => item.querySelector('[data-console-nav-label]')?.textContent?.trim()),
-		).toEqual(['概览', '桌宠终端', '节奏控制', '高级设置']);
+		).toEqual(['概览', '桌宠终端', '图片库', '节奏控制', '高级设置']);
 		expect(root.querySelector('[data-console-nav="overview"]')?.getAttribute('aria-current')).toBe('page');
 		expect(root.querySelector('[data-console-panel="overview"]')).not.toBeNull();
 		expect(root.querySelector('[data-console-panel="assets"]')).toBeNull();
+		expect(root.querySelector('[data-console-panel="gallery"]')).toBeNull();
 		expect(root.querySelector('[data-console-panel="parameters"]')).toBeNull();
 		expect(root.querySelector('[data-console-panel="divider"]')).toBeNull();
 		expect(root.querySelector('[data-console-summary="hero"]')).not.toBeNull();
-		expect(root.querySelectorAll('[data-console-summary-row]')).toHaveLength(4);
+		expect(root.querySelectorAll('[data-console-summary-row]')).toHaveLength(5);
 		expect(root.querySelector('[data-console-overview-grid]')).toBeNull();
 		expect(root.textContent).toContain('Control Panel');
 	});
@@ -267,6 +268,13 @@ describe('pet-console-app', () => {
 				working: 'data:image/png;base64,working',
 			},
 			terminalActionGroupSettings: {},
+			galleryItems: [
+				{
+					id: 'gallery-1',
+					name: 'Quiet idle',
+					src: 'data:image/png;base64,gallery-idle',
+				},
+			],
 			dividerPercent: 35,
 		});
 
@@ -292,8 +300,88 @@ describe('pet-console-app', () => {
 			restConfig: DEFAULT_PET_REST_CONFIG,
 			appearanceSources: {},
 			terminalActionGroupSettings: {},
+			galleryItems: [
+				{
+					id: 'gallery-1',
+					name: 'Quiet idle',
+					src: 'data:image/png;base64,gallery-idle',
+				},
+			],
 			dividerPercent: 35,
 		});
+	});
+
+	it('manages gallery uploads separately from active appearance overrides and keeps system images read-only', async () => {
+		const root = document.createElement('div');
+		const storage = createStorageStub();
+
+		class MockFileReader {
+			result: string | ArrayBuffer | null = null;
+			private listeners = new Map<string, Array<() => void>>();
+
+			addEventListener(type: string, listener: () => void): void {
+				const existing = this.listeners.get(type) ?? [];
+				existing.push(listener);
+				this.listeners.set(type, existing);
+			}
+
+			readAsDataURL(): void {
+				this.result = 'data:image/png;base64,gallery-upload';
+				for (const listener of this.listeners.get('load') ?? []) {
+					listener();
+				}
+			}
+		}
+
+		vi.stubGlobal('FileReader', MockFileReader);
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+
+		root.querySelector<HTMLElement>('[data-console-nav="gallery"]')?.click();
+
+		expect(root.querySelector('[data-console-panel="gallery"]')).not.toBeNull();
+		expect(root.querySelector('[data-console-panel="overview"]')).toBeNull();
+		expect(root.querySelectorAll('[data-gallery-card][data-gallery-origin="system"]')).toHaveLength(9);
+		expect(root.querySelectorAll('[data-gallery-card][data-gallery-origin="system"] [data-gallery-delete]')).toHaveLength(0);
+		expect(root.querySelector('[data-gallery-empty="user"]')).not.toBeNull();
+
+		const uploadInput = root.querySelector<HTMLInputElement>('[data-gallery-upload]');
+
+		if (!uploadInput) {
+			throw new Error('Expected gallery upload input to mount');
+		}
+
+		Object.defineProperty(uploadInput, 'files', {
+			configurable: true,
+			value: [new File(['gallery'], 'quiet-room.png', { type: 'image/png' })],
+		});
+
+		uploadInput.dispatchEvent(new Event('change', { bubbles: true }));
+		await new Promise((resolve) => setTimeout(resolve, 0));
+		await Promise.resolve();
+		await Promise.resolve();
+
+		const uploadedPreferences = loadPetPreferences(storage);
+
+		expect(uploadedPreferences.appearanceSources).toEqual({});
+		expect(uploadedPreferences.galleryItems).toHaveLength(1);
+		expect(uploadedPreferences.galleryItems[0]).toMatchObject({
+			name: 'quiet-room',
+			src: 'data:image/png;base64,gallery-upload',
+		});
+		expect(root.querySelector('[data-console-nav="gallery"]')?.getAttribute('aria-current')).toBe('page');
+		expect(root.querySelectorAll('[data-gallery-card][data-gallery-origin="user"]')).toHaveLength(1);
+		expect(root.querySelectorAll('[data-gallery-delete]')).toHaveLength(1);
+
+		root.querySelector<HTMLButtonElement>('[data-gallery-delete]')?.click();
+
+		expect(loadPetPreferences(storage).galleryItems).toEqual([]);
+		expect(loadPetPreferences(storage).appearanceSources).toEqual({});
+		expect(root.querySelector('[data-gallery-empty="user"]')).not.toBeNull();
+		expect(root.querySelector('[data-console-nav="gallery"]')?.getAttribute('aria-current')).toBe('page');
 	});
 
   it('switches to the divider page and renders the persisted divider preview around the idle asset', () => {
