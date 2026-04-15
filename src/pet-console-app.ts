@@ -14,49 +14,18 @@ import {
 	savePetPreferences,
 } from "./pet-preferences";
 import { DEFAULT_PET_REST_CONFIG } from "./pet-runtime-contract";
+import {
+	createDesktopPetTerminalModel,
+	type PetTerminalStateGroup,
+} from "./pet-terminal-model";
 
-const PET_VISUAL_SLOTS: Array<{
-	slot: PetVisualSlot;
-	title: string;
-	description: string;
-}> = [
-	{ slot: "idle", title: "Idle", description: "待机基准姿态" },
-	{ slot: "working", title: "Work", description: "被点击后的工作状态" },
-	{
-		slot: "rest-phone",
-		title: "Break / Phone",
-		description: "空闲后摸鱼刷手机",
-	},
-	{
-		slot: "rest-tiptoe",
-		title: "Break / Tiptoe",
-		description: "空闲后踮脚张望",
-	},
-	{
-		slot: "rest-popsicle",
-		title: "Break / Popsicle",
-		description: "空闲后停下来吃冰棍",
-	},
-	{
-		slot: "rest-looking",
-		title: "Break / Looking",
-		description: "空闲后左右张望",
-	},
-	{
-		slot: "feedback-head-pat",
-		title: "Feedback / Head Pat",
-		description: "点击头部时触发的摸头反馈",
-	},
-	{
-		slot: "feedback-shy",
-		title: "Feedback / Shy",
-		description: "点击其他区域时触发的害羞反馈",
-	},
-	{
-		slot: "feedback-phone-call",
-		title: "Feedback / Phone Call",
-		description: "右键菜单唤起时触发的打电话反馈",
-	},
+type PetTerminalStateGroupId = PetTerminalStateGroup["id"];
+
+const PET_TERMINAL_STATE_GROUP_IDS: readonly PetTerminalStateGroupId[] = [
+	"idle",
+	"free-activity",
+	"user-feedback",
+	"working",
 ];
 
 const PET_CONSOLE_SECTIONS = [
@@ -68,9 +37,9 @@ const PET_CONSOLE_SECTIONS = [
 	},
 	{
 		id: "assets",
-		title: "图片管理",
+		title: "桌宠终端",
 		eyebrow: "Assets",
-		summary: "管理素材覆盖与恢复默认。",
+		summary: "按状态组查看并编辑动作组。",
 	},
 	{
 		id: "parameters",
@@ -188,6 +157,129 @@ function isPetConsoleSection(value: string | undefined): value is PetConsoleSect
 	return PET_CONSOLE_SECTIONS.some((section) => section.id === value);
 }
 
+function isPetTerminalStateGroupId(
+	value: string | undefined,
+): value is PetTerminalStateGroupId {
+	return PET_TERMINAL_STATE_GROUP_IDS.some((groupId) => groupId === value);
+}
+
+function renderTerminalOverview({
+	stateGroups,
+}: {
+	stateGroups: PetTerminalStateGroup[];
+}): string {
+	return `
+		<div class="pet-terminal-state-group-list" aria-label="Terminal state groups">
+			${stateGroups
+				.map(
+					(group) => `
+						<button
+							class="pet-terminal-state-group-entry"
+							type="button"
+							data-terminal-state-group-entry="${group.id}"
+							data-terminal-open-group="${group.id}"
+						>
+							<span class="pet-terminal-state-group-entry__copy">
+								<span class="pet-terminal-state-group-entry__head">
+									<span class="pet-console-section__eyebrow">${group.id}</span>
+									<strong>${group.name}</strong>
+								</span>
+								<span class="pet-terminal-state-group-entry__description">${group.description}</span>
+							</span>
+							<span class="pet-terminal-state-group-entry__meta" aria-hidden="true">
+								<span>${group.actionGroupCount} 个动作组</span>
+								<span>${group.resourceOverrideCount === 0 ? "默认素材" : `${group.resourceOverrideCount} 个覆盖`}</span>
+							</span>
+						</button>
+					`,
+				)
+				.join("")}
+		</div>
+	`.trim();
+}
+
+function renderTerminalStateGroupDetail({
+	group,
+	appearance,
+	appearanceSources,
+	expandedActionGroups,
+}: {
+	group: PetTerminalStateGroup;
+	appearance: PetAppearanceConfig;
+	appearanceSources: Partial<Record<PetVisualSlot, string>>;
+	expandedActionGroups: ReadonlySet<PetVisualSlot>;
+}): string {
+	return `
+		<div class="pet-terminal-state-group-detail" data-terminal-state-group-detail="${group.id}">
+			<div class="pet-terminal-state-group-detail__header">
+				<button class="pet-console-button pet-console-button--ghost" type="button" data-terminal-back>返回状态组</button>
+				<div class="pet-console-section__heading">
+					<p class="pet-console-section__eyebrow">Terminal / ${group.id}</p>
+					<h2>${group.name}</h2>
+					<p class="pet-console-section__caption">${group.description} 当前仍保持两层结构：状态组外层浏览，动作组在详情页内折叠编辑。</p>
+				</div>
+			</div>
+			<div class="pet-terminal-action-group-list">
+				${group.actionGroups
+					.map((actionGroup) => {
+						const previewSrc = resolveAssetForSlot(appearance, actionGroup.slot).src;
+						const statusLabel = appearanceSources[actionGroup.slot]
+							? "Custom"
+							: "Default";
+
+						return `
+							<details class="pet-terminal-action-group" data-terminal-action-group="${actionGroup.slot}"${expandedActionGroups.has(actionGroup.slot) ? " open" : ""}>
+								<summary>
+									<span class="pet-terminal-action-group__summary-copy">
+										<strong>${actionGroup.name}</strong>
+										<small>${actionGroup.description}</small>
+									</span>
+									<span class="pet-terminal-action-group__summary-meta">${formatDuration(actionGroup.durationMs)} · ${actionGroup.actionType} · ${statusLabel}</span>
+								</summary>
+								<div class="pet-terminal-action-group__body">
+									<div class="pet-console-asset-card__preview-wrap pet-terminal-action-group__preview-wrap">
+										<p class="pet-console-asset-card__preview-label">Preview</p>
+										<img class="pet-console-asset-card__preview pet-terminal-action-group__preview" data-settings-preview="${actionGroup.slot}" src="${previewSrc}" alt="${actionGroup.name}" />
+									</div>
+									<div class="pet-terminal-action-group__controls">
+										<div class="pet-terminal-action-group__toolbar">
+											<strong data-settings-status="${actionGroup.slot}">${statusLabel}</strong>
+											<label class="pet-console-button pet-console-button--primary">
+												<span>导入图片</span>
+												<input data-settings-input="${actionGroup.slot}" type="file" accept="image/*" />
+											</label>
+											<button class="pet-console-button pet-console-button--ghost" type="button" data-action="reset-terminal-asset" data-slot="${actionGroup.slot}"${appearanceSources[actionGroup.slot] ? "" : " disabled"}>恢复默认</button>
+										</div>
+										<div class="pet-terminal-action-group__field-grid">
+											<label class="pet-console-field" for="terminal-duration-${actionGroup.slot}">
+												<div class="pet-console-field__header">
+													<span class="pet-console-field__title">停留时长</span>
+													<output data-terminal-duration-output="${actionGroup.slot}">${formatDuration(actionGroup.durationMs)}</output>
+												</div>
+												<input id="terminal-duration-${actionGroup.slot}" data-terminal-duration="${actionGroup.slot}" type="range" min="2000" max="20000" step="500" value="${actionGroup.durationMs}" />
+												<span class="pet-console-field__hint">v1 里先写入终端偏好，保留当前运行时的共享节奏契约。</span>
+											</label>
+											<label class="pet-console-field" for="terminal-action-type-${actionGroup.slot}">
+												<div class="pet-console-field__header">
+													<span class="pet-console-field__title">动作类型</span>
+												</div>
+												<select id="terminal-action-type-${actionGroup.slot}" class="pet-terminal-action-group__select" data-terminal-action-type="${actionGroup.slot}">
+													<option value="sway"${actionGroup.actionType === "sway" ? " selected" : ""}>Sway</option>
+												</select>
+												<span class="pet-console-field__hint">当前批准的动作类型只有 sway，先把结构固定下来。</span>
+											</label>
+										</div>
+									</div>
+								</div>
+							</details>
+						`;
+					})
+					.join("")}
+			</div>
+		</div>
+	`.trim();
+}
+
 function renderConsoleMetrics({
 	petScale,
 	idleRestDelayMs,
@@ -228,7 +320,10 @@ function renderConsoleMarkup({
 	dividerPercent,
 	appearance,
 	appearanceSources,
+	terminalActionGroupSettings,
 	activeSection,
+	activeTerminalGroupId,
+	expandedActionGroups,
 }: {
 	petScale: number;
 	idleRestDelayMs: number;
@@ -236,13 +331,25 @@ function renderConsoleMarkup({
 	dividerPercent: number;
 	appearance: PetAppearanceConfig;
 	appearanceSources: Partial<Record<PetVisualSlot, string>>;
+	terminalActionGroupSettings: Partial<Record<PetVisualSlot, { durationMs: number; actionType: "sway" }>>;
 	activeSection: PetConsoleSection;
+	activeTerminalGroupId: PetTerminalStateGroupId | null;
+	expandedActionGroups: ReadonlySet<PetVisualSlot>;
 }): string {
 	const customizedCount = Object.keys(appearanceSources).length;
+	const terminalModel = createDesktopPetTerminalModel({
+		appearanceSources,
+		actionGroupSettings: terminalActionGroupSettings,
+	});
+	const terminalOverrideSummary = `${terminalModel.stateGroups.length} 组 · ${customizedCount} 个图片覆盖`;
+	const activeTerminalGroup =
+		activeTerminalGroupId === null
+			? null
+			: terminalModel.stateGroups.find((group) => group.id === activeTerminalGroupId) ?? null;
 	const overrideSummary =
 		customizedCount === 0
 			? "Ready with default kit"
-			: `${customizedCount} custom asset${customizedCount === 1 ? "" : "s"} active`;
+			: terminalOverrideSummary;
 	const metricsMarkup = renderConsoleMetrics({
 		petScale,
 		idleRestDelayMs,
@@ -296,42 +403,18 @@ function renderConsoleMarkup({
 						<div class="pet-console-section__header">
 							<div class="pet-console-section__heading">
 								<p class="pet-console-section__eyebrow">Assets</p>
-								<h2>图片管理</h2>
-								<p class="pet-console-section__caption">上传后立即写入偏好设置并同步到当前桌宠。每个槽位都可以单独恢复默认。</p>
+								<h2>桌宠终端</h2>
+								<p class="pet-console-section__caption">先看状态组，再在详情页里折叠编辑动作组。图片覆盖继续即时写入偏好并同步到当前桌宠外观。</p>
 							</div>
 						</div>
-						${metricsMarkup}
-						<div class="pet-console-section__summary" data-console-summary="assets">
-							<p>当前已覆盖 ${customizedCount} 个素材槽位；上传会立即持久化，恢复默认只影响对应卡片。</p>
-						</div>
-						<div class="pet-console-asset-grid">
-							${PET_VISUAL_SLOTS.map(
-								({ slot, title, description }) => `
-									<article class="pet-console-asset-card">
-										<div class="pet-console-asset-card__preview-wrap">
-											<p class="pet-console-asset-card__preview-label">Preview</p>
-											<img class="pet-console-asset-card__preview" data-settings-preview="${slot}" src="${resolveAssetForSlot(appearance, slot).src}" alt="${title}" />
-										</div>
-										<div class="pet-console-asset-card__body">
-											<div class="pet-console-asset-card__copy">
-												<div class="pet-console-asset-card__copy-head">
-													<h3>${title}</h3>
-													<strong data-settings-status="${slot}">${appearanceSources[slot] ? "Custom" : "Default"}</strong>
-												</div>
-												<p>${description}</p>
-											</div>
-											<div class="pet-console-asset-card__actions">
-												<label class="pet-console-button pet-console-button--primary">
-													<span>导入图片</span>
-													<input data-settings-input="${slot}" type="file" accept="image/*" />
-												</label>
-												<button class="pet-console-button pet-console-button--ghost" type="button" data-action="reset-asset" data-slot="${slot}"${appearanceSources[slot] ? "" : " disabled"}>恢复默认</button>
-											</div>
-										</div>
-									</article>
-								`,
-							).join("")}
-						</div>
+						${activeTerminalGroup
+							? renderTerminalStateGroupDetail({
+								group: activeTerminalGroup,
+								appearance,
+								appearanceSources,
+								expandedActionGroups,
+							})
+							: renderTerminalOverview({ stateGroups: terminalModel.stateGroups })}
 					</section>
 				`.trim()
 				: activeSection === "parameters"
@@ -402,7 +485,7 @@ function renderConsoleMarkup({
 											<span>Head pat</span>
 											<strong>${dividerPercent}%</strong>
 										</div>
-										<div class="pet-console-divider-preview__copy pet-console-divider-preview__copy--body">
+										<div class="pet-console-divider-preview__copy pet-console-divider-preview__copy--body" data-divider-preview-body>
 											<span>Shy zone</span>
 											<strong>${shyAreaPercent}%</strong>
 										</div>
@@ -457,7 +540,7 @@ function renderConsoleMarkup({
 export function mountPetConsoleApp(
 	root: HTMLElement,
 	{ appearance, storage }: MountPetConsoleAppOptions,
-): void {
+): () => void {
 	const preferencesStorage = resolveStorage(storage);
 	let preferences = loadPetPreferences(preferencesStorage);
 	let appearanceConfig = applySavedAppearanceSources(
@@ -465,9 +548,108 @@ export function mountPetConsoleApp(
 		preferences.appearanceSources,
 	);
 	let activeSection: PetConsoleSection = "overview";
+	let activeTerminalGroupId: PetTerminalStateGroupId | null = null;
+	let expandedTerminalActionGroups = new Set<PetVisualSlot>();
 
 	function persist(): void {
 		savePetPreferences(preferencesStorage, preferences);
+	}
+
+	function syncConsoleMetrics(): void {
+		const scaleMetric = root.querySelector<HTMLElement>('[data-console-metric="scale"]');
+		const idleRestDelayMetric = root.querySelector<HTMLElement>(
+			'[data-console-metric="idle-rest-delay"]',
+		);
+		const restDurationMetric = root.querySelector<HTMLElement>(
+			'[data-console-metric="rest-duration"]',
+		);
+		const overrideCountMetric = root.querySelector<HTMLElement>(
+			'[data-console-metric="override-count"]',
+		);
+
+		if (scaleMetric) {
+			scaleMetric.textContent = `${preferences.petScale.toFixed(2)}x`;
+		}
+
+		if (idleRestDelayMetric) {
+			idleRestDelayMetric.textContent = formatDuration(
+				preferences.restConfig.idleRestDelayMs,
+			);
+		}
+
+		if (restDurationMetric) {
+			restDurationMetric.textContent = formatDuration(
+				preferences.restConfig.restDurationMs,
+			);
+		}
+
+		if (overrideCountMetric) {
+			overrideCountMetric.textContent = String(
+				Object.keys(preferences.appearanceSources).length,
+			);
+		}
+	}
+
+	function syncParameterPanel(): void {
+		const idleRestDelayOutput = root.querySelector<HTMLOutputElement>(
+			'[data-setting-output="idle-rest-delay"]',
+		);
+		const restDurationOutput = root.querySelector<HTMLOutputElement>(
+			'[data-setting-output="rest-duration"]',
+		);
+
+		if (idleRestDelayOutput) {
+			idleRestDelayOutput.textContent = formatDuration(
+				preferences.restConfig.idleRestDelayMs,
+			);
+		}
+
+		if (restDurationOutput) {
+			restDurationOutput.textContent = formatDuration(
+				preferences.restConfig.restDurationMs,
+			);
+		}
+
+		syncConsoleMetrics();
+	}
+
+	function syncTerminalActionGroupPanel(slot: PetVisualSlot): void {
+		const actionType =
+			preferences.terminalActionGroupSettings[slot]?.actionType === "sway"
+				? "sway"
+				: "sway";
+		const durationMs = clampRestDurationMs(
+			preferences.terminalActionGroupSettings[slot]?.durationMs,
+		);
+		const statusLabel = preferences.appearanceSources[slot] ? "Custom" : "Default";
+		const summaryMeta = root.querySelector<HTMLElement>(
+			`[data-terminal-action-group="${slot}"] .pet-terminal-action-group__summary-meta`,
+		);
+		const durationOutput = root.querySelector<HTMLOutputElement>(
+			`[data-terminal-duration-output="${slot}"]`,
+		);
+		const durationInput = root.querySelector<HTMLInputElement>(
+			`[data-terminal-duration="${slot}"]`,
+		);
+		const actionTypeSelect = root.querySelector<HTMLSelectElement>(
+			`[data-terminal-action-type="${slot}"]`,
+		);
+
+		if (summaryMeta) {
+			summaryMeta.textContent = `${formatDuration(durationMs)} · ${actionType} · ${statusLabel}`;
+		}
+
+		if (durationOutput) {
+			durationOutput.textContent = formatDuration(durationMs);
+		}
+
+		if (durationInput) {
+			durationInput.value = String(durationMs);
+		}
+
+		if (actionTypeSelect) {
+			actionTypeSelect.value = actionType;
+		}
 	}
 
 	function syncDividerPanel(): void {
@@ -484,7 +666,7 @@ export function mountPetConsoleApp(
 			"[data-divider-preview-head] strong",
 		);
 		const dividerBodyLabel = root.querySelector<HTMLElement>(
-			".pet-console-divider-preview__copy--body strong",
+			"[data-divider-preview-body] strong",
 		);
 		const shyAreaPercent = 100 - preferences.dividerPercent;
 
@@ -518,7 +700,10 @@ export function mountPetConsoleApp(
 			dividerPercent: preferences.dividerPercent,
 			appearance: appearanceConfig,
 			appearanceSources: preferences.appearanceSources,
+			terminalActionGroupSettings: preferences.terminalActionGroupSettings,
 			activeSection,
+			activeTerminalGroupId,
+			expandedActionGroups: expandedTerminalActionGroups,
 		});
 
 		const sectionActions = Array.from(
@@ -534,6 +719,10 @@ export function mountPetConsoleApp(
 				}
 
 				activeSection = target;
+				if (target === "assets") {
+					activeTerminalGroupId = null;
+					expandedTerminalActionGroups = new Set<PetVisualSlot>();
+				}
 				syncMarkup();
 			});
 		});
@@ -567,7 +756,7 @@ export function mountPetConsoleApp(
 					},
 				};
 				persist();
-				syncMarkup();
+				syncParameterPanel();
 			};
 
 			idleRestDelayInput.addEventListener("input", handleRestConfigChange);
@@ -579,6 +768,7 @@ export function mountPetConsoleApp(
 					petScale: currentScale,
 					restConfig: { ...DEFAULT_PET_REST_CONFIG },
 					appearanceSources: {},
+					terminalActionGroupSettings: {},
 					dividerPercent: preferences.dividerPercent,
 				};
 				appearanceConfig = appearance;
@@ -607,64 +797,126 @@ export function mountPetConsoleApp(
 		}
 
 		if (activeSection === "assets") {
-			PET_VISUAL_SLOTS.forEach(({ slot }) => {
-				const input = root.querySelector<HTMLInputElement>(
-					`[data-settings-input="${slot}"]`,
-				);
-				const resetAction = root.querySelector<HTMLButtonElement>(
-					`[data-action="reset-asset"][data-slot="${slot}"]`,
+			if (activeTerminalGroupId === null) {
+				const openGroupActions = Array.from(
+					root.querySelectorAll<HTMLElement>("[data-terminal-open-group]"),
 				);
 
-				if (!input || !resetAction) {
-					throw new Error(`Console asset controls for ${slot} failed to mount`);
-				}
+				openGroupActions.forEach((action) => {
+					action.addEventListener("click", () => {
+						const target = action.dataset.terminalOpenGroup;
 
-				input.addEventListener("change", async () => {
-					const file = input.files?.[0];
+						if (!isPetTerminalStateGroupId(target)) {
+							return;
+						}
 
-					if (!file) {
+						activeTerminalGroupId = target;
+						expandedTerminalActionGroups = new Set<PetVisualSlot>();
+						syncMarkup();
+					});
+				});
+			} else {
+				const backAction = root.querySelector<HTMLElement>("[data-terminal-back]");
+				const actionGroups = Array.from(
+					root.querySelectorAll<HTMLDetailsElement>("[data-terminal-action-group]"),
+				);
+
+				backAction?.addEventListener("click", () => {
+					activeTerminalGroupId = null;
+					expandedTerminalActionGroups = new Set<PetVisualSlot>();
+					syncMarkup();
+				});
+
+				actionGroups.forEach((actionGroup) => {
+					const slot = actionGroup.dataset.terminalActionGroup as PetVisualSlot | undefined;
+
+					if (!slot) {
 						return;
 					}
 
-					const dataUrl = await readFileAsDataUrl(file);
-					preferences = {
-						...preferences,
-						appearanceSources: {
-							...preferences.appearanceSources,
-							[slot]: dataUrl,
-						},
-					};
-					appearanceConfig = applySavedAppearanceSources(
-						appearance,
-						preferences.appearanceSources,
-					);
-					persist();
-					syncMarkup();
-				});
+					const input = root.querySelector<HTMLInputElement>(`[data-settings-input="${slot}"]`);
+					const resetAction = root.querySelector<HTMLButtonElement>(`[data-action="reset-terminal-asset"][data-slot="${slot}"]`);
+					const durationInput = root.querySelector<HTMLInputElement>(`[data-terminal-duration="${slot}"]`);
+					const actionTypeSelect = root.querySelector<HTMLSelectElement>(`[data-terminal-action-type="${slot}"]`);
 
-				resetAction.addEventListener("click", () => {
-					preferences = {
-						...preferences,
-						appearanceSources: Object.fromEntries(
-							Object.entries(preferences.appearanceSources).filter(
-								([currentSlot]) => currentSlot !== slot,
-							),
-						) as Partial<Record<PetVisualSlot, string>>,
+					if (!input || !resetAction || !durationInput || !actionTypeSelect) {
+						throw new Error(`Console terminal controls for ${slot} failed to mount`);
+					}
+
+					actionGroup.addEventListener("toggle", () => {
+						if (actionGroup.open) {
+							expandedTerminalActionGroups.add(slot);
+							return;
+						}
+
+						expandedTerminalActionGroups.delete(slot);
+					});
+
+					const persistActionGroupSettings = (): void => {
+						preferences = {
+							...preferences,
+							terminalActionGroupSettings: {
+								...preferences.terminalActionGroupSettings,
+								[slot]: {
+									durationMs: clampRestDurationMs(Number(durationInput.value)),
+									actionType: actionTypeSelect.value === "sway" ? "sway" : "sway",
+								},
+							},
+						};
+						persist();
+						syncTerminalActionGroupPanel(slot);
 					};
-					appearanceConfig = applySavedAppearanceSources(
-						appearance,
-						preferences.appearanceSources,
-					);
-					persist();
-					syncMarkup();
+
+					input.addEventListener("change", async () => {
+						const file = input.files?.[0];
+
+						if (!file) {
+							return;
+						}
+
+						const dataUrl = await readFileAsDataUrl(file);
+						preferences = {
+							...preferences,
+							appearanceSources: {
+								...preferences.appearanceSources,
+								[slot]: dataUrl,
+							},
+						};
+						appearanceConfig = applySavedAppearanceSources(
+							appearance,
+							preferences.appearanceSources,
+						);
+						persist();
+						syncMarkup();
+					});
+
+					resetAction.addEventListener("click", () => {
+						preferences = {
+							...preferences,
+							appearanceSources: Object.fromEntries(
+								Object.entries(preferences.appearanceSources).filter(
+									([currentSlot]) => currentSlot !== slot,
+								),
+							) as Partial<Record<PetVisualSlot, string>>,
+						};
+						appearanceConfig = applySavedAppearanceSources(
+							appearance,
+							preferences.appearanceSources,
+						);
+						persist();
+						syncMarkup();
+					});
+
+					durationInput.addEventListener("input", persistActionGroupSettings);
+					actionTypeSelect.addEventListener("change", persistActionGroupSettings);
 				});
-			});
+			}
 		}
 	}
 
 	syncMarkup();
 
-	window.addEventListener("storage", (event) => {
+	const handleStorage = (event: StorageEvent): void => {
 		if (event.key && event.key !== PREFERENCES_KEY) {
 			return;
 		}
@@ -675,5 +927,11 @@ export function mountPetConsoleApp(
 			preferences.appearanceSources,
 		);
 		syncMarkup();
-	});
+	};
+
+	window.addEventListener("storage", handleStorage);
+
+	return () => {
+		window.removeEventListener("storage", handleStorage);
+	};
 }

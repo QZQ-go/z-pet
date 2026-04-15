@@ -286,6 +286,29 @@ describe('styles', () => {
     ]);
   });
 
+  it('uses a compact terminal state-group entry list instead of overview cards', () => {
+    expectRuleContains('.pet-terminal-state-group-list', [
+      /display:\s*grid;/,
+      /gap:\s*8px;/,
+    ]);
+    expectRuleContains('.pet-terminal-state-group-entry', [
+      /display:\s*grid;/,
+      /grid-template-columns:\s*minmax\(0,\s*1fr\)\s+auto;/,
+      /gap:\s*12px;/,
+      /padding:\s*12px\s+14px;/,
+      /border:\s*1px\s+solid\s+var\(--pet-context-menu-border\);/,
+      /border-radius:\s*12px;/,
+      /background:\s*color-mix\(in srgb,\s*var\(--pet-context-menu-fill\)\s*88%,\s*transparent\);/,
+    ]);
+    expectRuleContains('.pet-terminal-state-group-entry:hover,\n.pet-terminal-state-group-entry:focus-visible', [
+      /border-color:\s*var\(--pet-context-menu-border-strong\);/,
+      /background:\s*color-mix\(in srgb,\s*var\(--pet-context-menu-fill\)\s*96%,\s*var\(--pet-context-menu-hover-fill\)\);/,
+      /outline:\s*none;/,
+    ]);
+    expect(styles).not.toMatch(/\.pet-terminal-state-group-card\s*\{/);
+    expect(styles).not.toMatch(/\.pet-terminal-state-group-card__stats\s*\{/);
+  });
+
   it('uses a dedicated flip layer with transient card classes instead of mode-tied rotation', () => {
     expect(styles).toMatch(/\.pet-card--front-visible\s*{[\s\S]*--pet-card-flip-rotation:\s*0deg;/);
     expect(styles).toMatch(/\.pet-card--back-visible\s*{[\s\S]*--pet-card-flip-rotation:\s*180deg;/);

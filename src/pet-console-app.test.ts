@@ -65,6 +65,7 @@ describe('pet-console-app', () => {
       appearanceSources: {
         idle: 'data:image/png;base64,idle',
       },
+      terminalActionGroupSettings: {},
       dividerPercent: 50,
     });
 
@@ -78,7 +79,7 @@ describe('pet-console-app', () => {
 		expect(navItems).toHaveLength(4);
 		expect(
 			navItems.map((item) => item.querySelector('[data-console-nav-label]')?.textContent?.trim()),
-		).toEqual(['概览', '图片管理', '节奏控制', '高级设置']);
+		).toEqual(['概览', '桌宠终端', '节奏控制', '高级设置']);
 		expect(root.querySelector('[data-console-nav="overview"]')?.getAttribute('aria-current')).toBe('page');
 		expect(root.querySelector('[data-console-panel="overview"]')).not.toBeNull();
 		expect(root.querySelector('[data-console-panel="assets"]')).toBeNull();
@@ -163,6 +164,7 @@ describe('pet-console-app', () => {
       appearanceSources: {
         idle: 'data:image/png;base64,idle',
       },
+      terminalActionGroupSettings: {},
       dividerPercent: 50,
     });
 
@@ -223,6 +225,32 @@ describe('pet-console-app', () => {
     expect(root.querySelector('[data-setting="idle-rest-delay"]')).not.toBeNull();
   });
 
+  it('does not replace the active parameter slider node while dragging', () => {
+    const root = document.createElement('div');
+    const storage = createStorageStub();
+    document.body.append(root);
+
+    mountPetConsoleApp(root, {
+      appearance: createTestAppearance(),
+      storage,
+    });
+
+    root.querySelector<HTMLElement>('[data-console-nav="parameters"]')?.click();
+
+    const idleRestDelayInput = root.querySelector<HTMLInputElement>('[data-setting="idle-rest-delay"]');
+
+    if (!idleRestDelayInput) {
+      throw new Error('Expected idle rest delay slider to mount');
+    }
+
+    idleRestDelayInput.focus();
+    idleRestDelayInput.value = '5000';
+    idleRestDelayInput.dispatchEvent(new Event('input', { bubbles: true }));
+
+    expect(root.querySelector('[data-setting="idle-rest-delay"]')).toBe(idleRestDelayInput);
+    expect(document.activeElement).toBe(idleRestDelayInput);
+  });
+
 	it('reset-all clears asset overrides and rest config while preserving scale and divider percent', () => {
 		const root = document.createElement('div');
 		const storage = createStorageStub();
@@ -238,6 +266,7 @@ describe('pet-console-app', () => {
 				idle: 'data:image/png;base64,idle',
 				working: 'data:image/png;base64,working',
 			},
+			terminalActionGroupSettings: {},
 			dividerPercent: 35,
 		});
 
@@ -262,6 +291,7 @@ describe('pet-console-app', () => {
 			petScale: 1.5,
 			restConfig: DEFAULT_PET_REST_CONFIG,
 			appearanceSources: {},
+			terminalActionGroupSettings: {},
 			dividerPercent: 35,
 		});
 	});
@@ -274,6 +304,7 @@ describe('pet-console-app', () => {
       petScale: 1,
       restConfig: DEFAULT_PET_REST_CONFIG,
       appearanceSources: {},
+      terminalActionGroupSettings: {},
       dividerPercent: 35,
     });
 
@@ -294,6 +325,7 @@ describe('pet-console-app', () => {
     expect(root.querySelector<HTMLElement>('[data-divider-preview-head]')?.textContent).toContain('35%');
     expect(root.querySelector<HTMLOutputElement>('[data-setting-output="divider-head"]')?.textContent).toBe('Head area 35%');
     expect(root.querySelector<HTMLOutputElement>('[data-setting-output="divider-body"]')?.textContent).toBe('Shy area 65%');
+    expect(root.querySelector<HTMLElement>('[data-divider-preview-body]')?.textContent).toContain('65%');
   });
 
   it('persists divider changes, updates the preview, and keeps the divider page active after rerender', () => {
@@ -348,7 +380,45 @@ describe('pet-console-app', () => {
     expect(root.contains(input)).toBe(true);
   });
 
-  it('imports a custom asset and updates the preview', async () => {
+  it('renders 桌宠终端 as a compact state-group entry list without the helper summary strip', () => {
+    const root = document.createElement('div');
+    const storage = createStorageStub();
+
+    mountPetConsoleApp(root, {
+      appearance: createTestAppearance(),
+      storage,
+    });
+
+    root.querySelector<HTMLElement>('[data-console-summary-row][data-console-target="assets"]')?.click();
+
+    expect(root.textContent).toContain('桌宠终端');
+    expect(root.querySelector('[data-console-summary="assets"]')).toBeNull();
+    expect(root.querySelectorAll('[data-terminal-state-group-entry]')).toHaveLength(4);
+    expect(root.querySelector('[data-terminal-open-group="free-activity"]')).not.toBeNull();
+    expect(root.textContent).not.toContain('当前共有 4 个状态组；先从概览进入，再按动作组逐项编辑。');
+    expect(root.querySelector('[data-terminal-state-group-card]')).toBeNull();
+    expect(root.querySelector('[data-terminal-flat-slot-grid]')).toBeNull();
+  });
+
+  it('opens a state-group detail page with collapsible action groups', () => {
+    const root = document.createElement('div');
+    const storage = createStorageStub();
+
+    mountPetConsoleApp(root, {
+      appearance: createTestAppearance(),
+      storage,
+    });
+
+    root.querySelector<HTMLElement>('[data-console-nav="assets"]')?.click();
+    root.querySelector<HTMLElement>('[data-terminal-open-group="free-activity"]')?.click();
+
+    expect(root.querySelector('[data-console-summary="assets"]')).toBeNull();
+    expect(root.querySelector('[data-terminal-state-group-detail="free-activity"]')).not.toBeNull();
+    expect(root.querySelectorAll('[data-terminal-action-group]')).toHaveLength(4);
+    expect(root.querySelector('[data-terminal-action-group][open]')).toBeNull();
+  });
+
+  it('persists image, duration, and action type edits for an action group', async () => {
     const root = document.createElement('div');
     const storage = createStorageStub();
 
@@ -378,39 +448,94 @@ describe('pet-console-app', () => {
 		});
 
 		root.querySelector<HTMLElement>('[data-console-nav="assets"]')?.click();
+		root.querySelector<HTMLElement>('[data-terminal-open-group="free-activity"]')?.click();
 
-		const assetsSummary = root.querySelector<HTMLElement>('[data-console-summary="assets"]');
-		const assetGrid = root.querySelector<HTMLElement>('.pet-console-asset-grid');
+		const actionGroup = root.querySelector<HTMLDetailsElement>('[data-terminal-action-group="rest-phone"]');
+		const input = root.querySelector<HTMLInputElement>('[data-settings-input="rest-phone"]');
+		const durationInput = root.querySelector<HTMLInputElement>('[data-terminal-duration="rest-phone"]');
+		const actionTypeSelect = root.querySelector<HTMLSelectElement>('[data-terminal-action-type="rest-phone"]');
 
-		expect(assetsSummary).not.toBeNull();
-		expect(assetGrid).not.toBeNull();
-
-		if (!assetsSummary || !assetGrid) {
-			throw new Error('Expected asset summary and grid to mount');
-		}
-
-		expect(assetsSummary.compareDocumentPosition(assetGrid) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-
-		const input = root.querySelector<HTMLInputElement>('[data-settings-input="idle"]');
-
-    if (!input) {
-      throw new Error('Expected asset input to mount');
+    if (!actionGroup || !input || !durationInput || !actionTypeSelect) {
+      throw new Error('Expected terminal action-group controls to mount');
     }
+
+    actionGroup.open = true;
 
     Object.defineProperty(input, 'files', {
       configurable: true,
-      value: [new File(['pet'], 'idle.png', { type: 'image/png' })],
+      value: [new File(['pet'], 'rest-phone.png', { type: 'image/png' })],
     });
 
     input.dispatchEvent(new Event('change', { bubbles: true }));
     await Promise.resolve();
     await Promise.resolve();
 
-    expect(loadPetPreferences(storage).appearanceSources.idle).toBe('data:image/png;base64,console-idle');
-    expect(root.querySelector<HTMLImageElement>('[data-settings-preview="idle"]')?.getAttribute('src')).toBe('data:image/png;base64,console-idle');
-    expect(root.querySelector('[data-console-metric="override-count"]')?.textContent).toBe('1');
-    expect(root.querySelector('[data-console-nav="assets"]')?.getAttribute('aria-current')).toBe('page');
-    expect(root.querySelector('[data-console-panel="assets"]')).not.toBeNull();
-    expect(root.querySelector('[data-console-panel="overview"]')).toBeNull();
+    durationInput.value = '6500';
+    durationInput.dispatchEvent(new Event('input', { bubbles: true }));
+    actionTypeSelect.value = 'sway';
+    actionTypeSelect.dispatchEvent(new Event('change', { bubbles: true }));
+
+    expect(loadPetPreferences(storage).appearanceSources['rest-phone']).toBe('data:image/png;base64,console-idle');
+			expect(loadPetPreferences(storage).terminalActionGroupSettings['rest-phone']).toEqual({
+				durationMs: 6500,
+				actionType: 'sway',
+			});
+			expect(root.querySelector<HTMLImageElement>('[data-settings-preview="rest-phone"]')?.getAttribute('src')).toBe('data:image/png;base64,console-idle');
+			expect(root.querySelector('[data-console-metric="override-count"]')).toBeNull();
+			expect(root.querySelector('[data-console-nav="assets"]')?.getAttribute('aria-current')).toBe('page');
+			expect(root.querySelector('[data-console-panel="assets"]')).not.toBeNull();
+			expect(root.querySelector('[data-console-panel="overview"]')).toBeNull();
+			expect(root.querySelector('[data-terminal-state-group-detail="free-activity"]')).not.toBeNull();
+  });
+
+  it('keeps the active terminal action-group duration control mounted while editing', () => {
+    const root = document.createElement('div');
+    const storage = createStorageStub();
+    document.body.append(root);
+
+    mountPetConsoleApp(root, {
+      appearance: createTestAppearance(),
+      storage,
+    });
+
+    root.querySelector<HTMLElement>('[data-console-nav="assets"]')?.click();
+    root.querySelector<HTMLElement>('[data-terminal-open-group="free-activity"]')?.click();
+
+    const actionGroup = root.querySelector<HTMLDetailsElement>('[data-terminal-action-group="rest-phone"]');
+    const durationInput = root.querySelector<HTMLInputElement>('[data-terminal-duration="rest-phone"]');
+
+    if (!actionGroup || !durationInput) {
+      throw new Error('Expected terminal duration control to mount');
+    }
+
+    actionGroup.open = true;
+    durationInput.focus();
+    durationInput.value = '6500';
+    durationInput.dispatchEvent(new Event('input', { bubbles: true }));
+
+    expect(root.querySelector('[data-terminal-duration="rest-phone"]')).toBe(durationInput);
+    expect(document.activeElement).toBe(durationInput);
+    expect(root.querySelector('[data-terminal-action-group="rest-phone"]')).toBe(actionGroup);
+    expect(actionGroup.open).toBe(true);
+  });
+
+  it('returns a cleanup function that unregisters the storage listener', () => {
+    const root = document.createElement('div');
+    const storage = createStorageStub();
+    const addEventListenerSpy = vi.spyOn(window, 'addEventListener');
+    const removeEventListenerSpy = vi.spyOn(window, 'removeEventListener');
+
+    const cleanup = mountPetConsoleApp(root, {
+      appearance: createTestAppearance(),
+      storage,
+    });
+
+    expect(typeof cleanup).toBe('function');
+
+    cleanup?.();
+
+    const storageListener = addEventListenerSpy.mock.calls.find(([type]) => type === 'storage')?.[1];
+    expect(storageListener).toBeTypeOf('function');
+    expect(removeEventListenerSpy).toHaveBeenCalledWith('storage', storageListener);
   });
 });

@@ -1085,6 +1085,208 @@ body {
   line-height: 1.6;
 }
 
+.pet-terminal-state-group-list {
+  display: grid;
+  gap: 8px;
+}
+
+.pet-terminal-action-group-list {
+  display: grid;
+  gap: 16px;
+}
+
+.pet-terminal-action-group {
+  border: 1px solid var(--pet-console-border);
+  border-radius: 18px;
+  background: var(--pet-console-surface);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+}
+
+.pet-terminal-state-group-entry {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 12px;
+  width: 100%;
+  padding: 12px 14px;
+  border: 1px solid var(--pet-context-menu-border);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--pet-context-menu-fill) 88%, transparent);
+  color: var(--pet-console-text);
+  text-align: left;
+  cursor: pointer;
+  transition: color 140ms ease, border-color 140ms ease, background-color 140ms ease, box-shadow 140ms ease;
+  backdrop-filter: blur(14px) saturate(130%);
+  -webkit-backdrop-filter: blur(14px) saturate(130%);
+}
+
+.pet-terminal-state-group-entry:hover,
+.pet-terminal-state-group-entry:focus-visible {
+  color: var(--pet-console-text);
+  border-color: var(--pet-context-menu-border-strong);
+  background: color-mix(in srgb, var(--pet-context-menu-fill) 96%, var(--pet-context-menu-hover-fill));
+  box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.08);
+  outline: none;
+}
+
+.pet-terminal-state-group-entry__copy,
+.pet-terminal-state-group-detail,
+.pet-terminal-action-group__controls {
+  display: flex;
+  flex-direction: column;
+}
+
+.pet-terminal-state-group-entry__copy,
+.pet-terminal-state-group-detail {
+  gap: 10px;
+}
+
+.pet-terminal-state-group-entry__head {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.pet-terminal-state-group-detail__header {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.pet-terminal-state-group-entry__description,
+.pet-terminal-action-group__summary-copy small {
+  margin: 0;
+  color: var(--pet-console-muted);
+  font-family: var(--pet-console-font-body);
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.pet-terminal-state-group-entry__copy strong {
+  font-family: var(--pet-console-font-display);
+  font-size: 18px;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+  font-weight: 600;
+}
+
+.pet-terminal-state-group-entry__meta {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 2px;
+  color: var(--pet-console-subtle);
+  font-family: var(--pet-console-font-body);
+  font-size: 12px;
+  line-height: 1.5;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.pet-terminal-action-group {
+  overflow: hidden;
+  transition: box-shadow 140ms ease, border-color 140ms ease;
+}
+
+.pet-terminal-action-group[open] {
+  border-color: var(--pet-console-border-strong);
+  box-shadow: var(--pet-console-shadow);
+}
+
+.pet-terminal-action-group > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 16px 18px;
+  cursor: pointer;
+  list-style: none;
+}
+
+.pet-terminal-action-group > summary::-webkit-details-marker {
+  display: none;
+}
+
+.pet-terminal-action-group__summary-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.pet-terminal-action-group__summary-copy strong {
+  font-family: var(--pet-console-font-display);
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.pet-terminal-action-group__summary-meta {
+  color: var(--pet-console-subtle);
+  font-family: var(--pet-console-font-mono);
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  text-align: right;
+}
+
+.pet-terminal-action-group__body {
+  display: grid;
+  grid-template-columns: minmax(180px, 220px) minmax(0, 1fr);
+  gap: 16px;
+  padding: 0 18px 18px;
+}
+
+.pet-terminal-action-group__preview-wrap {
+  min-height: 100%;
+}
+
+.pet-terminal-action-group__preview {
+  height: 180px;
+}
+
+.pet-terminal-action-group__controls {
+  gap: 14px;
+}
+
+.pet-terminal-action-group__toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.pet-terminal-action-group__toolbar strong,
+.pet-console-asset-card__copy strong {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 3px 8px;
+  border-radius: 9999px;
+  background: var(--pet-console-surface-strong);
+  color: var(--pet-console-subtle);
+  font-family: var(--pet-console-font-display);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+
+.pet-terminal-action-group__field-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.pet-terminal-action-group__select {
+  width: 100%;
+  min-height: 38px;
+  padding: 0 12px;
+  border: 1px solid var(--pet-console-border);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--pet-console-surface) 88%, transparent);
+  color: var(--pet-console-text);
+  font: inherit;
+}
+
 .pet-console-asset-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1149,21 +1351,6 @@ body {
   font-family: var(--pet-console-font-display);
   font-size: 18px;
   font-weight: 500;
-}
-
-.pet-console-asset-card__copy strong {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: 3px 8px;
-  border-radius: 9999px;
-  background: var(--pet-console-surface-strong);
-  color: var(--pet-console-subtle);
-  font-family: var(--pet-console-font-display);
-  font-size: 11px;
-  font-weight: 500;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
 }
 
 .pet-console-asset-card__actions {
@@ -1298,11 +1485,23 @@ details[data-console-advanced] > p {
 
   .pet-console-slider-grid,
   .pet-console-metrics,
-  .pet-console-asset-grid {
+  .pet-console-asset-grid,
+  .pet-terminal-action-group__field-grid {
     grid-template-columns: 1fr;
   }
 
-  .pet-console-divider-grid {
+  .pet-terminal-state-group-entry {
+    grid-template-columns: 1fr;
+  }
+
+  .pet-terminal-state-group-entry__meta {
+    align-items: flex-start;
+    text-align: left;
+    white-space: normal;
+  }
+
+  .pet-console-divider-grid,
+  .pet-terminal-action-group__body {
     grid-template-columns: 1fr;
   }
 
