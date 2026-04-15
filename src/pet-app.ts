@@ -6,6 +6,7 @@ import {
 	replacePetAssetSource,
 	resolveAssetForSlot,
 } from "./pet-appearance";
+import { openPetConsoleWindow } from "./pet-console-window";
 import {
 	createPetControlSurface,
 	type ResizeCorner,
@@ -329,7 +330,6 @@ export function mountPetApp(
 			isOpen: false,
 			idleRestDelayMs: activeRestConfig.idleRestDelayMs,
 			restDurationMs: activeRestConfig.restDurationMs,
-			dividerPercent: initialPreferences.dividerPercent,
 			appearancePreviewSources:
 				createAppearancePreviewSources(activeAppearance),
 			customizedSlots: createCustomizedSlots(activeAppearanceSources),
@@ -395,15 +395,6 @@ export function mountPetApp(
 	);
 	const restDurationOutput = root.querySelector<HTMLOutputElement>(
 		'[data-setting-output="rest-duration"]',
-	);
-	const dividerPercentInput = root.querySelector<HTMLInputElement>(
-		'[data-setting="divider-percent"]',
-	);
-	const dividerHeadOutput = root.querySelector<HTMLOutputElement>(
-		'[data-setting-output="divider-head"]',
-	);
-	const dividerBodyOutput = root.querySelector<HTMLOutputElement>(
-		'[data-setting-output="divider-body"]',
 	);
 	const appearancePreviews = Object.fromEntries(
 		PET_VISUAL_SLOTS.map((slot) => [
@@ -820,16 +811,12 @@ export function mountPetApp(
 		idleRestDelayOutput: idleRestDelayOutput ?? undefined,
 		restDurationInput: restDurationInput ?? undefined,
 		restDurationOutput: restDurationOutput ?? undefined,
-		dividerPercentInput: dividerPercentInput ?? undefined,
-		dividerHeadOutput: dividerHeadOutput ?? undefined,
-		dividerBodyOutput: dividerBodyOutput ?? undefined,
 		appearancePreviews,
 		appearanceStatusTexts,
 		appearanceInputs,
 		appearanceResetActions,
 		initialPetScale,
 		initialRestConfig: activeRestConfig,
-		initialDividerPercent: initialPreferences.dividerPercent,
 		initialAppearanceSources: activeAppearanceSources,
 		initialAppearancePreviewSources:
 			createAppearancePreviewSources(activeAppearance),
@@ -893,6 +880,9 @@ export function mountPetApp(
 				appearance: activeAppearance,
 			});
 			refreshVisualBounds(currentMode);
+		},
+		openSettingsWindow() {
+			return openPetConsoleWindow();
 		},
 		dispatchRuntimeCommand(command) {
 			void runtime.dispatch(command);

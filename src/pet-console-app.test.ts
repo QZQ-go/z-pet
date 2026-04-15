@@ -49,9 +49,9 @@ describe('pet-console-app', () => {
     vi.unstubAllGlobals();
   });
 
-  it('defaults to the overview dashboard with exactly three navigation sections', () => {
-    const root = document.createElement('div');
-    const storage = createStorageStub();
+it('defaults to the overview dashboard with exactly four navigation sections including divider adjustment', () => {
+		const root = document.createElement('div');
+		const storage = createStorageStub();
 
     savePetPreferences(storage, {
       petScale: 1.5,
@@ -71,19 +71,21 @@ describe('pet-console-app', () => {
       storage,
     });
 
-    const navItems = Array.from(root.querySelectorAll<HTMLElement>('[data-console-nav]'));
+		const navItems = Array.from(root.querySelectorAll<HTMLElement>('[data-console-nav]'));
 
-    expect(navItems).toHaveLength(3);
-    expect(
-      navItems.map((item) => item.querySelector('[data-console-nav-label]')?.textContent?.trim()),
-    ).toEqual(['概览', '图片管理', '参数管理']);
-    expect(root.querySelector('[data-console-nav="overview"]')?.getAttribute('aria-current')).toBe('page');
-    expect(root.querySelector('[data-console-panel="overview"]')).not.toBeNull();
-    expect(root.querySelector('[data-console-panel="assets"]')).toBeNull();
-    expect(root.querySelector('[data-console-panel="parameters"]')).toBeNull();
-    expect(root.textContent).toContain('欢迎使用控制台');
-    expect(root.querySelectorAll('[data-console-entry]').length).toBe(3);
-  });
+		expect(navItems).toHaveLength(4);
+		expect(
+			navItems.map((item) => item.querySelector('[data-console-nav-label]')?.textContent?.trim()),
+		).toEqual(['概览', '图片管理', '参数管理', '分割线调整']);
+		expect(root.querySelector('[data-console-nav="overview"]')?.getAttribute('aria-current')).toBe('page');
+		expect(root.querySelector('[data-console-panel="overview"]')).not.toBeNull();
+		expect(root.querySelector('[data-console-panel="assets"]')).toBeNull();
+		expect(root.querySelector('[data-console-panel="parameters"]')).toBeNull();
+		expect(root.querySelector('[data-console-panel="divider"]')).toBeNull();
+		expect(root.textContent).toContain('欢迎使用控制台');
+		expect(root.querySelectorAll('[data-console-entry]')).toHaveLength(4);
+		expect(root.textContent).toContain('分割线调整');
+	});
 
   it('switches to parameter management and renders the persisted runtime metrics and sliders', () => {
     const root = document.createElement('div');
@@ -157,6 +159,58 @@ describe('pet-console-app', () => {
     expect(root.querySelector('[data-console-panel="parameters"]')).not.toBeNull();
     expect(root.querySelector('[data-console-panel="overview"]')).toBeNull();
     expect(root.querySelector('[data-setting="idle-rest-delay"]')).not.toBeNull();
+  });
+
+  it('switches to the divider page and renders the persisted divider percentage', () => {
+    const root = document.createElement('div');
+    const storage = createStorageStub();
+
+    savePetPreferences(storage, {
+      petScale: 1,
+      restConfig: DEFAULT_PET_REST_CONFIG,
+      appearanceSources: {},
+      dividerPercent: 35,
+    });
+
+    mountPetConsoleApp(root, {
+      appearance: createTestAppearance(),
+      storage,
+    });
+
+    root.querySelector<HTMLElement>('[data-console-nav="divider"]')?.click();
+
+    expect(root.querySelector('[data-console-panel="divider"]')).not.toBeNull();
+    expect(root.querySelector('[data-console-panel="overview"]')).toBeNull();
+    expect(root.querySelector<HTMLInputElement>('[data-setting="divider-percent"]')?.value).toBe('35');
+    expect(root.querySelector<HTMLOutputElement>('[data-setting-output="divider-head"]')?.textContent).toBe('头部区域：35%');
+    expect(root.querySelector<HTMLOutputElement>('[data-setting-output="divider-body"]')?.textContent).toBe('其他区域：65%');
+  });
+
+  it('persists divider changes and keeps the divider page active after rerender', () => {
+    const root = document.createElement('div');
+    const storage = createStorageStub();
+
+    mountPetConsoleApp(root, {
+      appearance: createTestAppearance(),
+      storage,
+    });
+
+    root.querySelector<HTMLElement>('[data-console-nav="divider"]')?.click();
+
+    const input = root.querySelector<HTMLInputElement>('[data-setting="divider-percent"]');
+
+    if (!input) {
+      throw new Error('Expected divider slider to mount');
+    }
+
+    input.value = '35';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+
+    expect(loadPetPreferences(storage).dividerPercent).toBe(35);
+    expect(root.querySelector('[data-console-nav="divider"]')?.getAttribute('aria-current')).toBe('page');
+    expect(root.querySelector('[data-console-panel="divider"]')).not.toBeNull();
+    expect(root.querySelector<HTMLOutputElement>('[data-setting-output="divider-head"]')?.textContent).toBe('头部区域：35%');
+    expect(root.querySelector<HTMLOutputElement>('[data-setting-output="divider-body"]')?.textContent).toBe('其他区域：65%');
   });
 
   it('imports a custom asset and updates the preview', async () => {

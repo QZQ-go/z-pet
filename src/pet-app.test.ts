@@ -689,7 +689,7 @@ describe('pet-app', () => {
     expect(cancelButton?.hidden).toBe(false);
   });
 
-  it('opens the embedded settings panel from the custom menu instead of opening the console window', async () => {
+  it('opens the control console from the custom menu settings action', async () => {
     const root = document.createElement('div');
 
     await mountPetApp(root, {
@@ -700,40 +700,23 @@ describe('pet-app', () => {
 
     openSettingsConsole(root);
 
-    expect(root.querySelector<HTMLElement>('.pet-settings-panel')?.hidden).toBe(false);
-    expect(openPetConsoleWindowMock).not.toHaveBeenCalled();
+    expect(openPetConsoleWindowMock).toHaveBeenCalledTimes(1);
+    expect(root.querySelector<HTMLElement>('.pet-settings-panel')?.hidden).toBe(true);
   });
 
-  it('renders the saved divider percentage inside the embedded settings panel on mount', async () => {
+  it('does not render embedded divider controls in the mounted stage settings panel', async () => {
     const root = document.createElement('div');
-    const storage = createStorageStub();
-
-    savePetPreferences(storage, {
-      petScale: 1,
-      restConfig: {
-        ...DEFAULT_PET_REST_CONFIG,
-        idleRestDelayMs: 12_000,
-        restDurationMs: 4_500,
-      },
-      appearanceSources: {},
-      dividerPercent: 35,
-    });
 
     await mountPetApp(root, {
       appearance: createTestAppearance(),
-      storage,
+      storage: createStorageStub(),
       windowController: createWindowControllerSpy(),
     });
 
-    const settingsPanel = root.querySelector<HTMLElement>('.pet-settings-panel');
-    const dividerPercentInput = root.querySelector<HTMLInputElement>('[data-setting="divider-percent"]');
-    const dividerHeadOutput = root.querySelector<HTMLOutputElement>('[data-setting-output="divider-head"]');
-    const dividerBodyOutput = root.querySelector<HTMLOutputElement>('[data-setting-output="divider-body"]');
-
-    expect(settingsPanel?.hidden).toBe(true);
-    expect(dividerPercentInput?.value).toBe('35');
-    expect(dividerHeadOutput?.textContent).toBe('头部区域：35%');
-    expect(dividerBodyOutput?.textContent).toBe('其他区域：65%');
+    expect(root.querySelector('[data-setting="divider-percent"]')).toBeNull();
+    expect(root.querySelector('[data-setting-output="divider-head"]')).toBeNull();
+    expect(root.querySelector('[data-setting-output="divider-body"]')).toBeNull();
+    expect(root.textContent).not.toContain('分割线调整');
   });
 
   it('expands the transparent window for resize controls without starting a resize feedback loop', async () => {
