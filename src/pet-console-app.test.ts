@@ -328,7 +328,198 @@ describe('pet-console-app', () => {
 		});
 	});
 
-	it('manages gallery uploads separately from active appearance overrides and keeps system images read-only', async () => {
+	it('renders the gallery as a flat image-first grid with inert previews and read-only system menus', () => {
+		const root = document.createElement('div');
+		const storage = createStorageStub();
+
+		savePetPreferences(storage, {
+			petScale: 1,
+			restConfig: DEFAULT_PET_REST_CONFIG,
+			appearanceSources: {},
+			terminalActionGroupSettings: {},
+			galleryItems: [
+				{
+					id: 'gallery-1',
+					name: 'Quiet idle',
+					src: 'data:image/png;base64,gallery-idle',
+				},
+			],
+			dividerPercent: 50,
+		});
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+
+		root.querySelector<HTMLElement>('[data-console-nav="gallery"]')?.click();
+
+		const galleryPanel = root.querySelector<HTMLElement>('[data-console-panel="gallery"]');
+		const galleryToolbar = root.querySelector<HTMLElement>('[data-gallery-toolbar]');
+		const galleryGrid = root.querySelector<HTMLElement>('[data-gallery-grid]');
+		const idleMenuTrigger = root.querySelector<HTMLButtonElement>('[data-gallery-menu-trigger="idle"]');
+		const userPreview = root.querySelector<HTMLButtonElement>('[data-gallery-preview="gallery-1"]');
+		const userMenuTrigger = root.querySelector<HTMLButtonElement>('[data-gallery-menu-trigger="gallery-1"]');
+
+		expect(galleryPanel).not.toBeNull();
+		expect(root.querySelector('[data-console-panel="overview"]')).toBeNull();
+		expect(galleryToolbar).not.toBeNull();
+		expect(galleryGrid).not.toBeNull();
+		expect(root.querySelector('[data-gallery-actions]')).toBeNull();
+		expect(root.querySelector('[data-gallery-content]')).toBeNull();
+		expect(root.querySelectorAll('[data-gallery-card]')).toHaveLength(10);
+		expect(root.querySelectorAll('[data-gallery-origin="user"]')).toHaveLength(1);
+		expect(root.querySelectorAll('[data-gallery-origin="system"]')).toHaveLength(9);
+		expect(root.querySelectorAll('[data-gallery-system-badge]')).toHaveLength(9);
+		expect(root.querySelectorAll('[data-gallery-menu-trigger]')).toHaveLength(10);
+		expect(root.querySelectorAll('[data-gallery-preview]')).toHaveLength(10);
+		expect(root.querySelector('[data-gallery-delete]')).toBeNull();
+		expect(root.querySelector('.pet-gallery-card__meta')).toBeNull();
+		expect(root.querySelector('.pet-gallery-card__status')).toBeNull();
+		expect(
+			root.querySelector('[data-gallery-origin="user"] [data-gallery-system-badge]'),
+		).toBeNull();
+
+		if (!idleMenuTrigger || !userPreview || !userMenuTrigger) {
+			throw new Error('Expected gallery preview and menu triggers to mount');
+		}
+
+		idleMenuTrigger.click();
+
+		const idleMenu = root.querySelector<HTMLElement>('[data-gallery-menu="idle"]');
+
+		expect(idleMenu).not.toBeNull();
+		expect(idleMenu?.hidden).toBe(false);
+		expect(root.querySelector('[data-gallery-action="details"][data-gallery-item-id="idle"]')).not.toBeNull();
+		expect(root.querySelector('[data-gallery-action="delete"][data-gallery-item-id="idle"]')).toBeNull();
+
+		const preferencesBeforePreview = loadPetPreferences(storage);
+
+		userPreview.click();
+
+		expect(loadPetPreferences(storage)).toEqual(preferencesBeforePreview);
+		expect(root.querySelector('[data-gallery-feedback]')?.textContent).toContain('预览功能即将推出');
+
+		userMenuTrigger.click();
+
+		const deleteAction = root.querySelector<HTMLButtonElement>(
+			'[data-gallery-action="delete"][data-gallery-item-id="gallery-1"]',
+		);
+
+		expect(root.querySelector('[data-gallery-action="details"][data-gallery-item-id="gallery-1"]')).not.toBeNull();
+		expect(deleteAction).not.toBeNull();
+
+		deleteAction?.click();
+
+		expect(loadPetPreferences(storage).galleryItems).toHaveLength(1);
+		expect(loadPetPreferences(storage).appearanceSources).toEqual({});
+		expect(root.querySelector('[data-gallery-feedback]')?.textContent).toContain('删除功能即将推出');
+	});
+
+	it('dismisses an open gallery menu on outside click and Escape', () => {
+		const root = document.createElement('div');
+		const storage = createStorageStub();
+		document.body.append(root);
+
+		savePetPreferences(storage, {
+			petScale: 1,
+			restConfig: DEFAULT_PET_REST_CONFIG,
+			appearanceSources: {},
+			terminalActionGroupSettings: {},
+			galleryItems: [
+				{
+					id: 'gallery-1',
+					name: 'Quiet idle',
+					src: 'data:image/png;base64,gallery-idle',
+				},
+			],
+			dividerPercent: 50,
+		});
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+
+		root.querySelector<HTMLElement>('[data-console-nav="gallery"]')?.click();
+
+		const userMenuTrigger = root.querySelector<HTMLButtonElement>('[data-gallery-menu-trigger="gallery-1"]');
+
+		if (!userMenuTrigger) {
+			throw new Error('Expected user gallery menu trigger to mount');
+		}
+
+		userMenuTrigger.click();
+		expect(root.querySelector<HTMLElement>('[data-gallery-menu="gallery-1"]')?.hidden).toBe(false);
+
+		root.querySelector<HTMLElement>('.pet-console-sidebar__intro')?.click();
+		expect(root.querySelector<HTMLElement>('[data-gallery-menu="gallery-1"]')?.hidden).toBe(true);
+
+		root.querySelector<HTMLButtonElement>('[data-gallery-menu-trigger="gallery-1"]')?.click();
+		expect(root.querySelector<HTMLElement>('[data-gallery-menu="gallery-1"]')?.hidden).toBe(false);
+
+		root.querySelector<HTMLButtonElement>('[data-gallery-menu-trigger="gallery-1"]')?.dispatchEvent(
+			new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
+		);
+		expect(root.querySelector<HTMLElement>('[data-gallery-menu="gallery-1"]')?.hidden).toBe(true);
+	});
+
+	it('toggles gallery menus without rebuilding the gallery DOM', () => {
+		const root = document.createElement('div');
+		const storage = createStorageStub();
+		document.body.append(root);
+
+		savePetPreferences(storage, {
+			petScale: 1,
+			restConfig: DEFAULT_PET_REST_CONFIG,
+			appearanceSources: {},
+			terminalActionGroupSettings: {},
+			galleryItems: [
+				{
+					id: 'gallery-1',
+					name: 'Quiet idle',
+					src: 'data:image/png;base64,gallery-idle',
+				},
+			],
+			dividerPercent: 50,
+		});
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+
+		root.querySelector<HTMLElement>('[data-console-nav="gallery"]')?.click();
+
+		const galleryGrid = root.querySelector<HTMLElement>('[data-gallery-grid]');
+		const galleryCard = root.querySelector<HTMLElement>('[data-gallery-item-id="gallery-1"]');
+		const galleryMenu = root.querySelector<HTMLElement>('[data-gallery-menu="gallery-1"]');
+		const galleryTrigger = root.querySelector<HTMLButtonElement>('[data-gallery-menu-trigger="gallery-1"]');
+
+		if (!galleryGrid || !galleryCard || !galleryMenu || !galleryTrigger) {
+			throw new Error('Expected gallery DOM nodes to mount');
+		}
+
+		galleryTrigger.click();
+
+		expect(root.querySelector('[data-gallery-grid]')).toBe(galleryGrid);
+		expect(root.querySelector('[data-gallery-item-id="gallery-1"]')).toBe(galleryCard);
+		expect(root.querySelector('[data-gallery-menu="gallery-1"]')).toBe(galleryMenu);
+		expect(root.querySelector('[data-gallery-menu-trigger="gallery-1"]')).toBe(galleryTrigger);
+		expect(galleryMenu.hidden).toBe(false);
+		expect(galleryTrigger.getAttribute('aria-expanded')).toBe('true');
+
+		root.querySelector<HTMLElement>('.pet-console-sidebar__intro')?.click();
+
+		expect(root.querySelector('[data-gallery-grid]')).toBe(galleryGrid);
+		expect(root.querySelector('[data-gallery-item-id="gallery-1"]')).toBe(galleryCard);
+		expect(root.querySelector('[data-gallery-menu="gallery-1"]')).toBe(galleryMenu);
+		expect(root.querySelector('[data-gallery-menu-trigger="gallery-1"]')).toBe(galleryTrigger);
+		expect(galleryMenu.hidden).toBe(true);
+		expect(galleryTrigger.getAttribute('aria-expanded')).toBe('false');
+	});
+
+	it('keeps upload persistence in the gallery and routes new actions through placeholder menus', async () => {
 		const root = document.createElement('div');
 		const storage = createStorageStub();
 
@@ -360,30 +551,26 @@ describe('pet-console-app', () => {
 		root.querySelector<HTMLElement>('[data-console-nav="gallery"]')?.click();
 
 		const galleryPanel = root.querySelector<HTMLElement>('[data-console-panel="gallery"]');
-		const galleryHeader = root.querySelector<HTMLElement>('[data-console-panel="gallery"] .pet-console-section__header');
-		const galleryActions = root.querySelector<HTMLElement>('[data-gallery-actions]');
-		const galleryContent = root.querySelector<HTMLElement>('[data-gallery-content]');
+		const galleryHeader = root.querySelector<HTMLElement>('[data-gallery-toolbar]');
+		const galleryGrid = root.querySelector<HTMLElement>('[data-gallery-grid]');
 
 		expect(galleryPanel).not.toBeNull();
 		expect(root.querySelector('[data-console-panel="overview"]')).toBeNull();
 		expect(galleryPanel?.textContent).toContain('Gallery');
 		expect(galleryPanel?.textContent).toContain('图片库');
 		expect(root.querySelector('[data-console-summary="gallery"]')).toBeNull();
-		expect(root.querySelector('[data-gallery-shelf="user"]')).toBeNull();
-		expect(root.querySelector('[data-gallery-shelf="system"]')).toBeNull();
 		expect(galleryHeader).not.toBeNull();
-		expect(galleryActions).not.toBeNull();
-		expect(galleryContent).not.toBeNull();
-		expect(root.querySelectorAll('[data-gallery-grid="system"] [data-gallery-card][data-gallery-origin="system"]')).toHaveLength(9);
-		expect(root.querySelectorAll('[data-gallery-grid="system"] [data-gallery-delete]')).toHaveLength(0);
-		expect(root.querySelector('[data-gallery-empty="user"]')).toBeNull();
+		expect(galleryGrid).not.toBeNull();
+		expect(root.querySelector('[data-gallery-actions]')).toBeNull();
+		expect(root.querySelector('[data-gallery-content]')).toBeNull();
+		expect(root.querySelectorAll('[data-gallery-origin="system"]')).toHaveLength(9);
+		expect(root.querySelectorAll('[data-gallery-system-badge]')).toHaveLength(9);
+		expect(root.querySelectorAll('[data-gallery-menu-trigger]')).toHaveLength(9);
+		expect(root.querySelector('.pet-gallery-card__meta')).toBeNull();
 
-		if (!galleryHeader || !galleryActions || !galleryContent) {
-			throw new Error('Expected gallery header, actions, and content to mount');
+		if (!galleryHeader || !galleryGrid) {
+			throw new Error('Expected gallery toolbar and grid to mount');
 		}
-
-		expect(galleryHeader.compareDocumentPosition(galleryActions) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-		expect(galleryActions.compareDocumentPosition(galleryContent) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 
 		const uploadInput = root.querySelector<HTMLInputElement>('[data-gallery-upload]');
 
@@ -410,15 +597,30 @@ describe('pet-console-app', () => {
 			src: 'data:image/png;base64,gallery-upload',
 		});
 		expect(root.querySelector('[data-console-nav="gallery"]')?.getAttribute('aria-current')).toBe('page');
-		expect(root.querySelectorAll('[data-gallery-grid="user"] [data-gallery-card][data-gallery-origin="user"]')).toHaveLength(1);
-		expect(root.querySelectorAll('[data-gallery-grid="system"] [data-gallery-card][data-gallery-origin="system"]')).toHaveLength(9);
-		expect(root.querySelectorAll('[data-gallery-delete]')).toHaveLength(1);
+		expect(root.querySelectorAll('[data-gallery-card][data-gallery-origin="user"]')).toHaveLength(1);
+		expect(root.querySelectorAll('[data-gallery-card][data-gallery-origin="system"]')).toHaveLength(9);
+		expect(root.querySelector('[data-gallery-meta]')?.textContent).toContain('System 9 · User 1');
+		expect(root.querySelector('[data-gallery-delete]')).toBeNull();
 
-		root.querySelector<HTMLButtonElement>('[data-gallery-delete]')?.click();
+		const uploadedItemId = uploadedPreferences.galleryItems[0]?.id;
 
-		expect(loadPetPreferences(storage).galleryItems).toEqual([]);
+		if (!uploadedItemId) {
+			throw new Error('Expected uploaded gallery item to have an id');
+		}
+
+		root.querySelector<HTMLButtonElement>(`[data-gallery-menu-trigger="${uploadedItemId}"]`)?.click();
+
+		const detailsAction = root.querySelector<HTMLButtonElement>(
+			`[data-gallery-action="details"][data-gallery-item-id="${uploadedItemId}"]`,
+		);
+
+		expect(detailsAction).not.toBeNull();
+
+		detailsAction?.click();
+
+		expect(loadPetPreferences(storage).galleryItems).toHaveLength(1);
 		expect(loadPetPreferences(storage).appearanceSources).toEqual({});
-		expect(root.querySelector('[data-gallery-empty="user"]')).toBeNull();
+		expect(root.querySelector('[data-gallery-feedback]')?.textContent).toContain('详情功能即将推出');
 		expect(root.querySelector('[data-console-nav="gallery"]')?.getAttribute('aria-current')).toBe('page');
 	});
 

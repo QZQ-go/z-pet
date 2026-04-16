@@ -21,6 +21,9 @@ import {
 } from "./pet-terminal-model";
 
 type PetTerminalStateGroupId = PetTerminalStateGroup["id"];
+type PetGalleryOrigin = "system" | "user";
+
+const DEFAULT_GALLERY_FEEDBACK = "轻点图片可查看预览占位；更多操作暂为 UI 占位。";
 
 const PET_TERMINAL_STATE_GROUP_IDS: readonly PetTerminalStateGroupId[] = [
 	"idle",
@@ -259,42 +262,79 @@ function isPetTerminalStateGroupId(
 function renderGalleryCards({
 	items,
 	origin,
+	openMenuId,
 }: {
 	items: readonly (PetGalleryItem | PetSystemGalleryItem)[];
-	origin: "system" | "user";
+	origin: PetGalleryOrigin;
+	openMenuId: string | null;
 }): string {
 	return items
 		.map((item) => {
+			const itemId = escapeHtml(item.id);
 			const title = escapeHtml("name" in item ? item.name : item.title);
-			const description = escapeHtml(
-				"name" in item
-					? "单独保存在图库中，当前不会立即替换桌宠外观。"
-					: item.description,
-			);
-			const badge = origin === "user" ? "User" : "System";
-			const previewLabel = origin === "user" ? "Uploaded" : "Built-in";
+			const isMenuOpen = openMenuId === item.id;
 
 			return `
-				<article class="pet-console-asset-card pet-gallery-card" data-gallery-card data-gallery-origin="${origin}">
-					<div class="pet-console-asset-card__preview-wrap">
-						<p class="pet-console-asset-card__preview-label">${previewLabel}</p>
-						<img class="pet-console-asset-card__preview" src="${item.src}" alt="${title}" />
-					</div>
-					<div class="pet-console-asset-card__body">
-						<div class="pet-console-asset-card__copy">
-							<div class="pet-console-asset-card__copy-head">
-								<h3>${title}</h3>
-								<strong>${badge}</strong>
-							</div>
-							<p>${description}</p>
-						</div>
-						${origin === "user"
-							? `
-								<div class="pet-console-asset-card__actions">
-									<button class="pet-console-button pet-console-button--ghost" type="button" data-gallery-delete="${item.id}">删除图片</button>
-								</div>
-							`.trim()
+				<article
+					class="pet-gallery-card"
+					data-gallery-card
+					data-gallery-origin="${origin}"
+					data-gallery-item-id="${itemId}"
+				>
+					<div class="pet-gallery-card__preview">
+						${origin === "system"
+							? '<span class="pet-gallery-card__system-badge" data-gallery-system-badge>system</span>'
 							: ""}
+						<button
+							class="pet-gallery-card__preview-button"
+							type="button"
+							data-gallery-preview="${itemId}"
+							aria-describedby="gallery-preview-hint-${itemId}"
+						>
+							<img class="pet-gallery-card__image" src="${item.src}" alt="${title}" />
+							<span class="pet-gallery-card__preview-hint" id="gallery-preview-hint-${itemId}">预览即将推出</span>
+						</button>
+						<button
+							class="pet-console-button pet-gallery-card__menu-trigger"
+							type="button"
+							data-gallery-menu-trigger="${itemId}"
+							aria-haspopup="menu"
+							aria-controls="gallery-menu-${itemId}"
+							aria-expanded="${isMenuOpen ? "true" : "false"}"
+							aria-label="更多操作"
+						>
+							⋯
+						</button>
+						<div
+							class="pet-gallery-card__menu"
+							id="gallery-menu-${itemId}"
+							data-gallery-menu="${itemId}"
+							role="menu"
+							${isMenuOpen ? "" : "hidden"}
+						>
+							<button
+								class="pet-context-menu__action"
+								type="button"
+								data-gallery-action="details"
+								data-gallery-item-id="${itemId}"
+								role="menuitem"
+							>
+								查看详情
+							</button>
+							${origin === "user"
+								? `
+									<button
+										class="pet-context-menu__action"
+										type="button"
+										data-gallery-action="delete"
+										data-gallery-item-id="${itemId}"
+										role="menuitem"
+									>
+										删除
+									</button>
+								`.trim()
+								: ""}
+						</div>
 					</div>
 				</article>
 			`.trim();
@@ -305,30 +345,48 @@ function renderGalleryCards({
 function renderGalleryPanel({
 	systemItems,
 	galleryItems,
+	openMenuId,
+	feedbackMessage,
 }: {
 	systemItems: readonly PetSystemGalleryItem[];
 	galleryItems: readonly PetGalleryItem[];
+	openMenuId: string | null;
+	feedbackMessage: string;
 }): string {
+	const combinedItems = [
+		...galleryItems.map((item) => ({ item, origin: "user" as const })),
+		...systemItems.map((item) => ({ item, origin: "system" as const })),
+	];
+	const countsLabel = `System ${systemItems.length} · User ${galleryItems.length}`;
+
 	return `
 		<section class="pet-console-panel" data-console-panel="gallery">
-			<div class="pet-console-section__header">
+			<div class="pet-gallery-panel__toolbar" data-gallery-toolbar>
 				<div class="pet-console-section__heading">
 					<p class="pet-console-section__eyebrow">Gallery</p>
 					<h2>图片库</h2>
-					<p class="pet-console-section__caption">系统图片可浏览不可删；用户上传单独保存在图库中，方便后续挑选，不会立刻改变当前桌宠显示。</p>
+					<p class="pet-console-section__caption">系统图片保持只读，用户上传继续本地持久化；当前只提供轻量浏览与占位操作。</p>
 				</div>
-			</div>
-			<div class="pet-gallery-panel__actions" data-gallery-actions>
 				<label class="pet-console-button pet-console-button--primary">
 					<span>上传图片</span>
 					<input data-gallery-upload type="file" accept="image/*" multiple />
 				</label>
 			</div>
-			<div class="pet-gallery-panel__content" data-gallery-content>
-					${galleryItems.length > 0
-						? `<div class="pet-console-asset-grid" data-gallery-grid="user">${renderGalleryCards({ items: galleryItems, origin: "user" })}</div>`
-						: ""}
-				<div class="pet-console-asset-grid" data-gallery-grid="system">${renderGalleryCards({ items: systemItems, origin: "system" })}</div>
+			<div class="pet-gallery-panel__meta" data-gallery-meta>
+				<span>${countsLabel}</span>
+				<span>统一平铺浏览 · 操作暂为占位</span>
+			</div>
+			<p class="pet-gallery-feedback" data-gallery-feedback aria-live="polite">${escapeHtml(feedbackMessage)}</p>
+			<div class="pet-gallery-grid" data-gallery-grid>
+				${combinedItems
+					.map(({ item, origin }) =>
+						renderGalleryCards({
+							items: [item],
+							origin,
+							openMenuId,
+						}),
+					)
+					.join("")}
 			</div>
 		</section>
 	`.trim();
@@ -507,6 +565,8 @@ function renderConsoleMarkup({
 	activeSection,
 	activeTerminalGroupId,
 	expandedActionGroups,
+	openGalleryMenuId,
+	galleryFeedbackMessage,
 }: {
 	petScale: number;
 	idleRestDelayMs: number;
@@ -520,6 +580,8 @@ function renderConsoleMarkup({
 	activeSection: PetConsoleSection;
 	activeTerminalGroupId: PetTerminalStateGroupId | null;
 	expandedActionGroups: ReadonlySet<PetVisualSlot>;
+	openGalleryMenuId: string | null;
+	galleryFeedbackMessage: string;
 }): string {
 	const customizedCount = Object.keys(appearanceSources).length;
 	const systemGalleryItems = createSystemGalleryItems(baseAppearance);
@@ -609,6 +671,8 @@ function renderConsoleMarkup({
 					? renderGalleryPanel({
 						systemItems: systemGalleryItems,
 						galleryItems,
+						openMenuId: openGalleryMenuId,
+						feedbackMessage: galleryFeedbackMessage,
 					})
 				: activeSection === "parameters"
 					? `
@@ -747,6 +811,9 @@ export function mountPetConsoleApp(
 		: "overview";
 	let activeTerminalGroupId: PetTerminalStateGroupId | null = null;
 	let expandedTerminalActionGroups = new Set<PetVisualSlot>();
+	let openGalleryMenuId: string | null = null;
+	let galleryFeedbackMessage = DEFAULT_GALLERY_FEEDBACK;
+	let galleryRootEventsController: AbortController | null = null;
 
 	function persist(): void {
 		savePetPreferences(preferencesStorage, preferences);
@@ -890,6 +957,9 @@ export function mountPetConsoleApp(
 	}
 
 	function syncMarkup(): void {
+		galleryRootEventsController?.abort();
+		galleryRootEventsController = null;
+
 		root.innerHTML = renderConsoleMarkup({
 			petScale: preferences.petScale,
 			idleRestDelayMs: preferences.restConfig.idleRestDelayMs,
@@ -903,6 +973,8 @@ export function mountPetConsoleApp(
 			activeSection,
 			activeTerminalGroupId,
 			expandedActionGroups: expandedTerminalActionGroups,
+			openGalleryMenuId,
+			galleryFeedbackMessage,
 		});
 
 		const sectionActions = Array.from(
@@ -918,6 +990,7 @@ export function mountPetConsoleApp(
 				}
 
 				activeSection = target;
+				openGalleryMenuId = null;
 				if (target === "assets") {
 					activeTerminalGroupId = null;
 					expandedTerminalActionGroups = new Set<PetVisualSlot>();
@@ -978,16 +1051,79 @@ export function mountPetConsoleApp(
 		}
 
 		if (activeSection === "gallery") {
+			const galleryPanel = root.querySelector<HTMLElement>(
+				'[data-console-panel="gallery"]',
+			);
+			const galleryFeedback = root.querySelector<HTMLElement>(
+				"[data-gallery-feedback]",
+			);
 			const galleryUploadInput = root.querySelector<HTMLInputElement>(
 				"[data-gallery-upload]",
 			);
-			const galleryDeleteActions = Array.from(
-				root.querySelectorAll<HTMLButtonElement>("[data-gallery-delete]"),
+			const galleryPreviewActions = Array.from(
+				root.querySelectorAll<HTMLButtonElement>("[data-gallery-preview]"),
+			);
+			const galleryMenuTriggers = Array.from(
+				root.querySelectorAll<HTMLButtonElement>("[data-gallery-menu-trigger]"),
+			);
+			const galleryMenus = Array.from(
+				root.querySelectorAll<HTMLElement>("[data-gallery-menu]"),
+			);
+			const galleryMenuActions = Array.from(
+				root.querySelectorAll<HTMLButtonElement>("[data-gallery-action]"),
 			);
 
-			if (!galleryUploadInput) {
+			if (!galleryPanel || !galleryFeedback || !galleryUploadInput) {
 				throw new Error("Console gallery controls failed to mount");
 			}
+
+			const syncGalleryMenuState = (): void => {
+				galleryMenuTriggers.forEach((trigger) => {
+					const targetId = trigger.dataset.galleryMenuTrigger;
+					trigger.setAttribute(
+						"aria-expanded",
+						targetId && openGalleryMenuId === targetId ? "true" : "false",
+					);
+				});
+
+				galleryMenus.forEach((menu) => {
+					menu.hidden = menu.dataset.galleryMenu !== openGalleryMenuId;
+				});
+			};
+
+			const syncGalleryFeedback = (): void => {
+				galleryFeedback.textContent = galleryFeedbackMessage;
+			};
+
+			galleryRootEventsController = new AbortController();
+			const galleryRootSignal = galleryRootEventsController.signal;
+
+			root.addEventListener("click", (event) => {
+				const target = event.target;
+
+				if (!(target instanceof Element) || openGalleryMenuId === null) {
+					return;
+				}
+
+				if (
+					target.closest("[data-gallery-menu]") ||
+					target.closest("[data-gallery-menu-trigger]")
+				) {
+					return;
+				}
+
+				openGalleryMenuId = null;
+				syncGalleryMenuState();
+			}, { signal: galleryRootSignal });
+
+			root.addEventListener("keydown", (event) => {
+				if (event.key !== "Escape" || openGalleryMenuId === null) {
+					return;
+				}
+
+				openGalleryMenuId = null;
+				syncGalleryMenuState();
+			}, { signal: galleryRootSignal });
 
 			galleryUploadInput.addEventListener("change", async () => {
 				const files = Array.from(galleryUploadInput.files ?? []);
@@ -1008,27 +1144,45 @@ export function mountPetConsoleApp(
 					...preferences,
 					galleryItems: [...preferences.galleryItems, ...nextGalleryItems],
 				};
+				openGalleryMenuId = null;
 				galleryUploadInput.value = "";
 				persist();
 				syncMarkup();
 			});
 
-			galleryDeleteActions.forEach((action) => {
+			galleryPreviewActions.forEach((action) => {
 				action.addEventListener("click", () => {
-					const targetId = action.dataset.galleryDelete;
+					openGalleryMenuId = null;
+					galleryFeedbackMessage = "预览功能即将推出";
+					syncGalleryMenuState();
+					syncGalleryFeedback();
+				});
+			});
+
+			galleryMenuTriggers.forEach((trigger) => {
+				trigger.addEventListener("click", () => {
+					const targetId = trigger.dataset.galleryMenuTrigger;
 
 					if (!targetId) {
 						return;
 					}
 
-					preferences = {
-						...preferences,
-						galleryItems: preferences.galleryItems.filter(
-							(item) => item.id !== targetId,
-						),
-					};
-					persist();
-					syncMarkup();
+					openGalleryMenuId = openGalleryMenuId === targetId ? null : targetId;
+					syncGalleryMenuState();
+				});
+			});
+
+			galleryMenuActions.forEach((action) => {
+					action.addEventListener("click", () => {
+					const actionType = action.dataset.galleryAction;
+
+					openGalleryMenuId = null;
+					galleryFeedbackMessage =
+						actionType === "delete"
+							? "删除功能即将推出"
+							: "详情功能即将推出";
+					syncGalleryMenuState();
+					syncGalleryFeedback();
 				});
 			});
 		}
@@ -1188,6 +1342,7 @@ export function mountPetConsoleApp(
 	window.addEventListener("storage", handleStorage);
 
 	return () => {
+		galleryRootEventsController?.abort();
 		window.removeEventListener("storage", handleStorage);
 	};
 }
