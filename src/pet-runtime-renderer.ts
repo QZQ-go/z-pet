@@ -1,0 +1,166 @@
+import type { PetResolvedAppearanceSnapshot } from './pet-image-manager';
+import {
+	PET_FLIP_TO_IDLE_CLASS,
+	PET_FLIP_TO_WORKING_CLASS,
+	PET_FLIP_TRANSITION_CLASS,
+	PET_FLIP_TRANSITION_MS,
+} from './pet-runtime-contract';
+import type { PetMode } from './pet-state';
+
+type PetFaceSide = 'front' | 'back';
+
+interface RenderPetRuntimeOptions {
+	mode: PetMode;
+	visualSlot: PetMode;
+	animateFlip: boolean;
+	from: PetMode;
+}
+
+interface CreatePetRuntimeRendererOptions {
+	stage: HTMLElement;
+	card: HTMLElement;
+	image?: HTMLImageElement;
+	frontFace?: HTMLElement;
+	backFace?: HTMLElement;
+	getModeClass: (mode: PetMode) => string;
+	resolveSnapshot: (slot: PetMode) => PetResolvedAppearanceSnapshot | null;
+	getCurrentMode: () => PetMode;
+}
+
+export function createPetRuntimeRenderer({
+	stage,
+	card,
+	image,
+	frontFace,
+	backFace,
+	getModeClass,
+	resolveSnapshot,
+	getCurrentMode,
+}: CreatePetRuntimeRendererOptions) {
+	const frontImage = frontFace?.querySelector<HTMLImageElement>('.pet-image') ?? image ?? null;
+	const backImage = backFace?.querySelector<HTMLImageElement>('.pet-image') ?? null;
+	const shouldAnimateFlip = Boolean(frontImage && backImage);
+	let visibleFaceSide: PetFaceSide = 'front';
+	let flipTransitionTimeoutId: number | null = null;
+
+	function getFaceImage(side: PetFaceSide): HTMLImageElement | null {
+		return side === 'front' ? frontImage : backImage;
+	}
+
+	function getHiddenFaceSide(): PetFaceSide {
+		return visibleFaceSide === 'front' ? 'back' : 'front';
+	}
+
+	function syncStageModeClass(mode: PetMode): void {
+		stage.className = `pet-stage ${getModeClass(mode)}`;
+	}
+
+	function syncVisibleFaceClass(): void {
+		card.classList.toggle('pet-card--front-visible', visibleFaceSide === 'front');
+		card.classList.toggle('pet-card--back-visible', visibleFaceSide === 'back');
+	}
+
+	function syncCardModeClass(mode: PetMode): void {
+		card.classList.remove('pet-card--idle', 'pet-card--working');
+		card.classList.add(mode === 'working' ? 'pet-card--working' : 'pet-card--idle');
+	}
+
+	function clearFlipClasses(): void {
+		card.classList.remove(
+			PET_FLIP_TRANSITION_CLASS,
+			PET_FLIP_TO_WORKING_CLASS,
+			PET_FLIP_TO_IDLE_CLASS,
+		);
+	}
+
+	function clearFlipTransitionTimeout(): void {
+		if (flipTransitionTimeoutId === null) {
+			return;
+		}
+
+		window.clearTimeout(flipTransitionTimeoutId);
+		flipTransitionTimeoutId = null;
+	}
+
+	function syncRenderedMode(mode: PetMode, slot: PetMode = mode): void {
+		syncStageModeClass(mode);
+		syncCardModeClass(mode);
+		syncVisibleFaceClass();
+
+		const snapshot = resolveSnapshot(slot);
+
+		if (!snapshot) {
+			return;
+		}
+
+		const visibleImage = getFaceImage(visibleFaceSide);
+		const hiddenImage = getFaceImage(getHiddenFaceSide());
+
+		if (visibleImage) {
+			visibleImage.src = snapshot.src;
+		}
+
+		if (hiddenImage && flipTransitionTimeoutId === null) {
+			hiddenImage.src = snapshot.src;
+		}
+	}
+
+	function completeFlipTransition(): void {
+		const snapshot = resolveSnapshot(getCurrentMode());
+
+		if (snapshot) {
+			const visibleImage = getFaceImage(visibleFaceSide);
+			const hiddenImage = getFaceImage(getHiddenFaceSide());
+
+			if (visibleImage) {
+				visibleImage.src = snapshot.src;
+			}
+
+			if (hiddenImage) {
+				hiddenImage.src = snapshot.src;
+			}
+		}
+
+		clearFlipClasses();
+	}
+
+	function startFlipTransition(snapshot: PetResolvedAppearanceSnapshot | null): void {
+		const nextVisibleFaceSide = getHiddenFaceSide();
+		const nextFlipClass = nextVisibleFaceSide === 'back'
+			? PET_FLIP_TO_WORKING_CLASS
+			: PET_FLIP_TO_IDLE_CLASS;
+		const nextVisibleImage = getFaceImage(nextVisibleFaceSide);
+
+		if (nextVisibleImage && snapshot) {
+			nextVisibleImage.src = snapshot.src;
+		}
+
+		clearFlipTransitionTimeout();
+		clearFlipClasses();
+		visibleFaceSide = nextVisibleFaceSide;
+		syncVisibleFaceClass();
+		card.classList.add(PET_FLIP_TRANSITION_CLASS, nextFlipClass);
+		flipTransitionTimeoutId = window.setTimeout(() => {
+			flipTransitionTimeoutId = null;
+			completeFlipTransition();
+		}, PET_FLIP_TRANSITION_MS);
+	}
+
+	return {
+		shouldAnimateFlip(): boolean {
+			return shouldAnimateFlip;
+		},
+		render({ mode, visualSlot, animateFlip, from }: RenderPetRuntimeOptions): void {
+			const snapshot = resolveSnapshot(visualSlot);
+
+			if (animateFlip && shouldAnimateFlip && from !== mode) {
+				syncStageModeClass(mode);
+				syncCardModeClass(mode);
+				startFlipTransition(snapshot);
+				return;
+			}
+
+			syncRenderedMode(mode, visualSlot);
+		},
+	};
+}

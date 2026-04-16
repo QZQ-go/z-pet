@@ -1,0 +1,107 @@
+// @vitest-environment jsdom
+
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { createPetRuntimeRenderer } from './pet-runtime-renderer';
+import {
+	PET_FLIP_TO_IDLE_CLASS,
+	PET_FLIP_TO_WORKING_CLASS,
+	PET_FLIP_TRANSITION_CLASS,
+	PET_FLIP_TRANSITION_MS,
+} from './pet-runtime-contract';
+
+function createRendererHarness() {
+	document.body.innerHTML = `
+		<div class="pet-stage pet--idle">
+			<button class="pet-card pet-card--front-visible pet-card--idle" type="button">
+				<span class="pet-card__face pet-card__face--front">
+					<img class="pet-image" alt="front" src="/idle.png" />
+				</span>
+				<span class="pet-card__face pet-card__face--back">
+					<img class="pet-image" alt="back" src="/idle.png" />
+				</span>
+			</button>
+		</div>
+	`;
+
+	const stage = document.querySelector<HTMLElement>('.pet-stage');
+	const card = document.querySelector<HTMLElement>('.pet-card');
+	const frontFace = document.querySelector<HTMLElement>('.pet-card__face--front');
+	const backFace = document.querySelector<HTMLElement>('.pet-card__face--back');
+
+	if (!stage || !card || !frontFace || !backFace) {
+		throw new Error('Renderer harness failed to mount');
+	}
+
+	return { stage, card, frontFace, backFace };
+}
+
+describe('pet-runtime-renderer', () => {
+	beforeEach(() => {
+		vi.useFakeTimers();
+	});
+
+	it('renders a stable non-flip mode immediately onto both faces', () => {
+		const harness = createRendererHarness();
+		const renderer = createPetRuntimeRenderer({
+			stage: harness.stage,
+			card: harness.card,
+			frontFace: harness.frontFace,
+			backFace: harness.backFace,
+			getModeClass: (mode) => `pet--${mode}`,
+			resolveSnapshot: (slot) => ({
+				slot,
+				assetKey: slot,
+				src: `/${slot}.png`,
+				hitTestSrc: `/${slot}.png`,
+			}),
+			getCurrentMode: () => 'working',
+		});
+
+		renderer.render({ mode: 'working', visualSlot: 'working', animateFlip: false, from: 'idle' });
+
+		expect(harness.stage.className).toBe('pet-stage pet--working');
+		expect(harness.card.classList.contains('pet-card--working')).toBe(true);
+		expect(harness.card.classList.contains('pet-card--front-visible')).toBe(true);
+		expect(harness.frontFace.querySelector('img')?.getAttribute('src')).toBe('/working.png');
+		expect(harness.backFace.querySelector('img')?.getAttribute('src')).toBe('/working.png');
+	});
+
+	it('preloads the hidden face and completes a flip transition onto the landed side', async () => {
+		const harness = createRendererHarness();
+		let currentMode: 'idle' | 'feedback-head-pat' = 'feedback-head-pat';
+		const renderer = createPetRuntimeRenderer({
+			stage: harness.stage,
+			card: harness.card,
+			frontFace: harness.frontFace,
+			backFace: harness.backFace,
+			getModeClass: (mode) => `pet--${mode}`,
+			resolveSnapshot: (slot) => ({
+				slot,
+				assetKey: slot,
+				src: `/${slot}.png`,
+				hitTestSrc: `/${slot}.png`,
+			}),
+			getCurrentMode: () => currentMode,
+		});
+
+		renderer.render({
+			mode: 'feedback-head-pat',
+			visualSlot: 'feedback-head-pat',
+			animateFlip: true,
+			from: 'idle',
+		});
+
+		expect(harness.card.classList.contains(PET_FLIP_TRANSITION_CLASS)).toBe(true);
+		expect(harness.card.classList.contains(PET_FLIP_TO_WORKING_CLASS)).toBe(true);
+		expect(harness.card.classList.contains(PET_FLIP_TO_IDLE_CLASS)).toBe(false);
+		expect(harness.card.classList.contains('pet-card--back-visible')).toBe(true);
+		expect(harness.backFace.querySelector('img')?.getAttribute('src')).toBe('/feedback-head-pat.png');
+
+		currentMode = 'feedback-head-pat';
+		await vi.advanceTimersByTimeAsync(PET_FLIP_TRANSITION_MS);
+
+		expect(harness.card.classList.contains(PET_FLIP_TRANSITION_CLASS)).toBe(false);
+		expect(harness.frontFace.querySelector('img')?.getAttribute('src')).toBe('/feedback-head-pat.png');
+		expect(harness.backFace.querySelector('img')?.getAttribute('src')).toBe('/feedback-head-pat.png');
+	});
+});

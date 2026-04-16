@@ -1,34 +1,20 @@
 import type { PetAppearanceConfig } from './pet-appearance';
+import { resolvePetFeedbackTarget } from './pet-feedback-target';
 import type { PetHitTester } from './pet-hit-test';
 import { createPetImageManager, type PetResolvedAppearanceSnapshot } from './pet-image-manager';
 import { createPetOrchestrator, type PetTransitionPlan } from './pet-orchestrator';
 import { clampDividerPercent, DEFAULT_DIVIDER_PERCENT } from './pet-preferences';
 import {
-  DEFAULT_PET_REST_CONFIG,
-  PET_FEEDBACK_DURATION_MS,
-  PET_FLIP_TO_IDLE_CLASS,
-  PET_FLIP_TO_WORKING_CLASS,
-  PET_FLIP_TRANSITION_CLASS,
-  PET_FLIP_TRANSITION_MS,
-  type PetRuntimeCommand,
-  type PetRuntimeRestConfig,
+	DEFAULT_PET_REST_CONFIG,
+	PET_FEEDBACK_DURATION_MS,
+	type PetRuntimeCommand,
+	type PetRuntimeRestConfig,
 } from './pet-runtime-contract';
+import { createPetRuntimeRenderer } from './pet-runtime-renderer';
 import { createPetScheduler } from './pet-scheduler';
 import { getPetModeClass, isTemporaryMode, type PetMode, type PetState } from './pet-state';
 import type { PetWindowController } from './pet-window';
 
-const PET_MODE_CLASSES = [
-  'pet--idle',
-  'pet--working',
-  'pet--rest-phone',
-  'pet--rest-tiptoe',
-  'pet--rest-popsicle',
-  'pet--rest-looking',
-  'pet--feedback-head-pat',
-  'pet--feedback-shy',
-  'pet--feedback-phone-call',
-] as const;
-const PET_FLIP_CLASSES = [PET_FLIP_TRANSITION_CLASS, PET_FLIP_TO_WORKING_CLASS, PET_FLIP_TO_IDLE_CLASS] as const;
 interface PetRuntimeControlSurface {
   hasActivePointerGesture(): boolean;
   isContextMenuOpen(): boolean;
@@ -78,21 +64,33 @@ export function createPetRuntime({
   onModeChanged,
   random = Math.random,
 }: CreatePetRuntimeOptions): PetRuntime {
-  type PetFaceSide = 'front' | 'back';
+	let state = initialState;
+	let isInteractive: boolean | null = null;
+	let cursorPollInFlight = false;
+	let feedbackReturnTimeoutId: number | null = null;
+	let contextMenuPoseReturnTimeoutId: number | null = null;
+	let dividerPercent = clampDividerPercent(initialDividerPercent);
+	const imageManager = providedImageManager ?? (appearance ? createPetImageManager({ appearance }) : null);
+	const orchestrator = createPetOrchestrator({ initialMode: initialState.mode });
 
-  let state = initialState;
-  let isInteractive: boolean | null = null;
-  let cursorPollInFlight = false;
-  let flipTransitionTimeoutId: number | null = null;
-  let feedbackReturnTimeoutId: number | null = null;
-  let contextMenuPoseReturnTimeoutId: number | null = null;
-  let visibleFaceSide: PetFaceSide = 'front';
-  let dividerPercent = clampDividerPercent(initialDividerPercent);
-  const frontImage = frontFace?.querySelector<HTMLImageElement>('.pet-image') ?? image ?? null;
-  const backImage = backFace?.querySelector<HTMLImageElement>('.pet-image') ?? null;
-  const shouldAnimateFlip = Boolean(frontImage && backImage);
-  const imageManager = providedImageManager ?? (appearance ? createPetImageManager({ appearance }) : null);
-  const orchestrator = createPetOrchestrator({ initialMode: initialState.mode });
+	function resolveSnapshot(slot: PetMode = state.mode): PetResolvedAppearanceSnapshot | null {
+		if (!imageManager) {
+			return null;
+		}
+
+		return imageManager.resolveSnapshot(slot) ?? null;
+	}
+
+	const renderer = createPetRuntimeRenderer({
+		stage,
+		card,
+		image,
+		frontFace,
+		backFace,
+		getModeClass: (mode) => getPetModeClass({ mode }),
+		resolveSnapshot,
+		getCurrentMode: () => state.mode,
+	});
 
   function isRestCycleEligible(): boolean {
     if (state.mode !== 'idle') {
@@ -102,21 +100,16 @@ export function createPetRuntime({
     return !(controlSurface.hasActivePointerGesture() || controlSurface.isContextMenuOpen() || controlSurface.isResizeEditing());
   }
 
-  function applyTransitionPlan(plan: PetTransitionPlan): void {
-    state = { mode: plan.to };
-    onModeChanged?.(state.mode);
-
-    const snapshot = resolveSnapshot(plan.visualSlot);
-
-    if (plan.animateFlip && shouldAnimateFlip && plan.from !== plan.to) {
-      syncStageModeClass();
-      syncCardModeClass();
-      startFlipTransition(snapshot);
-      return;
-    }
-
-    syncRenderedMode(plan.visualSlot);
-  }
+	function applyTransitionPlan(plan: PetTransitionPlan): void {
+		state = { mode: plan.to };
+		onModeChanged?.(state.mode);
+		renderer.render({
+			mode: state.mode,
+			visualSlot: plan.visualSlot,
+			animateFlip: plan.animateFlip,
+			from: plan.from,
+		});
+	}
 
   const scheduler = createPetScheduler({
     getMode: () => orchestrator.getMode(),
@@ -135,16 +128,7 @@ export function createPetRuntime({
     restConfig: initialRestConfig,
   });
 
-  function clearFlipTransitionTimeout(): void {
-    if (flipTransitionTimeoutId === null) {
-      return;
-    }
-
-    window.clearTimeout(flipTransitionTimeoutId);
-    flipTransitionTimeoutId = null;
-  }
-
-  function clearFeedbackReturnTimeout(): void {
+	function clearFeedbackReturnTimeout(): void {
     if (feedbackReturnTimeoutId === null) {
       return;
     }
@@ -162,104 +146,7 @@ export function createPetRuntime({
     contextMenuPoseReturnTimeoutId = null;
   }
 
-  function syncStageModeClass(): void {
-    stage.classList.remove(...PET_MODE_CLASSES);
-    stage.classList.add(getPetModeClass(state));
-  }
-
-  function syncVisibleFaceClass(): void {
-    card.classList.toggle('pet-card--front-visible', visibleFaceSide === 'front');
-    card.classList.toggle('pet-card--back-visible', visibleFaceSide === 'back');
-  }
-
-  function getFaceImage(side: PetFaceSide): HTMLImageElement | null {
-    return side === 'front' ? frontImage : backImage;
-  }
-
-  function getHiddenFaceSide(): PetFaceSide {
-    return visibleFaceSide === 'front' ? 'back' : 'front';
-  }
-
-  function syncCardModeClass(): void {
-    card.classList.remove('pet-card--idle', 'pet-card--working');
-    card.classList.add(state.mode === 'working' ? 'pet-card--working' : 'pet-card--idle');
-  }
-
-  function resolveSnapshot(slot: PetMode = state.mode): PetResolvedAppearanceSnapshot | null {
-    if (!imageManager) {
-      return null;
-    }
-
-    return imageManager?.resolveSnapshot(slot) ?? null;
-  }
-
-  function syncRenderedMode(slot: PetMode = state.mode): void {
-    syncStageModeClass();
-    syncCardModeClass();
-    syncVisibleFaceClass();
-
-    const snapshot = resolveSnapshot(slot);
-
-    if (!snapshot) {
-      return;
-    }
-
-    const visibleImage = getFaceImage(visibleFaceSide);
-    const hiddenImage = getFaceImage(getHiddenFaceSide());
-
-    if (visibleImage) {
-      visibleImage.src = snapshot.src;
-    }
-
-    if (hiddenImage && flipTransitionTimeoutId === null) {
-      hiddenImage.src = snapshot.src;
-    }
-  }
-
-  function clearFlipClasses(): void {
-    card.classList.remove(...PET_FLIP_CLASSES);
-  }
-
-  function completeFlipTransition(): void {
-    const snapshot = resolveSnapshot();
-
-    if (snapshot) {
-      const visibleImage = getFaceImage(visibleFaceSide);
-      const hiddenImage = getFaceImage(getHiddenFaceSide());
-
-      if (visibleImage) {
-        visibleImage.src = snapshot.src;
-      }
-
-      if (hiddenImage) {
-        hiddenImage.src = snapshot.src;
-      }
-    }
-
-    clearFlipClasses();
-  }
-
-  function startFlipTransition(snapshot: PetResolvedAppearanceSnapshot | null): void {
-    const nextVisibleFaceSide = getHiddenFaceSide();
-    const nextFlipClass = nextVisibleFaceSide === 'back' ? PET_FLIP_TO_WORKING_CLASS : PET_FLIP_TO_IDLE_CLASS;
-    const nextVisibleImage = getFaceImage(nextVisibleFaceSide);
-
-    if (nextVisibleImage && snapshot) {
-      nextVisibleImage.src = snapshot.src;
-    }
-
-    clearFlipTransitionTimeout();
-    clearFlipClasses();
-    visibleFaceSide = nextVisibleFaceSide;
-    syncVisibleFaceClass();
-    card.classList.add(PET_FLIP_TRANSITION_CLASS, nextFlipClass);
-    flipTransitionTimeoutId = window.setTimeout(() => {
-      flipTransitionTimeoutId = null;
-      completeFlipTransition();
-    }, PET_FLIP_TRANSITION_MS);
-  }
-
-  async function setInteractiveState(nextInteractive: boolean): Promise<void> {
+	async function setInteractiveState(nextInteractive: boolean): Promise<void> {
     if (nextInteractive === isInteractive) {
       return;
     }
@@ -318,7 +205,7 @@ export function createPetRuntime({
     }
   }
 
-  function handleCardClick(event: MouseEvent): void {
+	function handleCardClick(event: MouseEvent): void {
     if (controlSurface.isResizeEditing() || controlSurface.hasActivePointerGesture()) {
       event.preventDefault();
       return;
@@ -331,14 +218,13 @@ export function createPetRuntime({
 
     clearFeedbackReturnTimeout();
     clearContextMenuPoseReturnTimeout();
-    scheduler.interrupt();
+		scheduler.interrupt();
 
-    const cardRect = card.getBoundingClientRect();
-    const clickOffsetY = event.clientY - cardRect.top;
-    const headRegionRatio = dividerPercent / 100;
-    const target = clickOffsetY <= cardRect.height * headRegionRatio
-      ? 'feedback-head-pat'
-      : 'feedback-shy';
+		const target = resolvePetFeedbackTarget({
+			cardRect: card.getBoundingClientRect(),
+			clientY: event.clientY,
+			dividerPercent,
+		});
 
     applyTransitionPlan(orchestrator.handleIntent({ type: 'user-feedback', target }));
     feedbackReturnTimeoutId = window.setTimeout(() => {
@@ -349,8 +235,13 @@ export function createPetRuntime({
     scheduler.refresh();
   }
 
-  syncRenderedMode();
-  onModeChanged?.(state.mode);
+	renderer.render({
+		mode: state.mode,
+		visualSlot: state.mode,
+		animateFlip: false,
+		from: state.mode,
+	});
+	onModeChanged?.(state.mode);
 
   return {
     attach(): void {
@@ -422,11 +313,16 @@ export function createPetRuntime({
         return Promise.resolve();
       }
 
-      if (command.type === 'update-appearance') {
-        imageManager?.updateAppearance(command.appearance);
-        syncRenderedMode();
-        return Promise.resolve();
-      }
+		if (command.type === 'update-appearance') {
+			imageManager?.updateAppearance(command.appearance);
+			renderer.render({
+				mode: state.mode,
+				visualSlot: state.mode,
+				animateFlip: false,
+				from: state.mode,
+			});
+			return Promise.resolve();
+		}
 
       return syncInteractivityFromCursor();
     },
