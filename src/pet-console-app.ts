@@ -22,6 +22,20 @@ import {
 
 type PetTerminalStateGroupId = PetTerminalStateGroup["id"];
 
+interface GalleryPreviewState {
+	src: string | null;
+	title: string;
+	description: string;
+	scale: number;
+	offsetX: number;
+	offsetY: number;
+	isDragging: boolean;
+	dragStartX: number;
+	dragStartY: number;
+	dragOriginX: number;
+	dragOriginY: number;
+}
+
 const PET_TERMINAL_STATE_GROUP_IDS: readonly PetTerminalStateGroupId[] = [
 	"idle",
 	"free-activity",
@@ -61,6 +75,12 @@ const PET_CONSOLE_SECTIONS = [
 		summary: "低频技术项与分割线调整。",
 	},
 ] as const;
+
+const GALLERY_PREVIEW_MIN_SCALE = 1;
+const GALLERY_PREVIEW_MAX_SCALE = 4;
+const GALLERY_PREVIEW_SCALE_STEP = 0.1;
+const GALLERY_PREVIEW_FALLBACK_STAGE_WIDTH = 640;
+const GALLERY_PREVIEW_FALLBACK_STAGE_HEIGHT = 520;
 
 const PET_GALLERY_SYSTEM_COPY: Record<
 	PetVisualSlot,
@@ -246,6 +266,53 @@ function createSystemGalleryItems(
 	});
 }
 
+function createGalleryPreviewState(): GalleryPreviewState {
+	return {
+		src: null,
+		title: "",
+		description: "",
+		scale: GALLERY_PREVIEW_MIN_SCALE,
+		offsetX: 0,
+		offsetY: 0,
+		isDragging: false,
+		dragStartX: 0,
+		dragStartY: 0,
+		dragOriginX: 0,
+		dragOriginY: 0,
+	};
+}
+
+function clampGalleryPreviewScale(value: number): number {
+	return Math.max(
+		GALLERY_PREVIEW_MIN_SCALE,
+		Math.min(GALLERY_PREVIEW_MAX_SCALE, Number(value.toFixed(2))),
+	);
+}
+
+function clampGalleryPreviewOffset(
+	offset: number,
+	scale: number,
+	stageSize: number,
+): number {
+	if (scale <= GALLERY_PREVIEW_MIN_SCALE) {
+		return 0;
+	}
+
+	const measuredStageSize =
+		stageSize > 0 ? stageSize : GALLERY_PREVIEW_FALLBACK_STAGE_WIDTH;
+	const maxOffset = ((scale - 1) * measuredStageSize) / 2;
+
+	return Math.max(-maxOffset, Math.min(maxOffset, offset));
+}
+
+function formatGalleryPreviewTransform({
+	offsetX,
+	offsetY,
+	scale,
+}: Pick<GalleryPreviewState, "offsetX" | "offsetY" | "scale">): string {
+	return `translate(${offsetX}px, ${offsetY}px) scale(${scale})`;
+}
+
 function isPetConsoleSection(value: string | undefined): value is PetConsoleSection {
 	return PET_CONSOLE_SECTIONS.some((section) => section.id === value);
 }
@@ -273,13 +340,24 @@ function renderGalleryCards({
 			);
 			const badge = origin === "user" ? "User" : "System";
 			const previewLabel = origin === "user" ? "Uploaded" : "Built-in";
+			const src = escapeHtml(item.src);
 
 			return `
 				<article class="pet-console-asset-card pet-gallery-card" data-gallery-card data-gallery-origin="${origin}">
-					<div class="pet-console-asset-card__preview-wrap">
+					<button
+						class="pet-console-asset-card__preview-button"
+						type="button"
+						data-gallery-preview-open="${item.id}"
+						data-gallery-preview-src="${src}"
+						data-gallery-preview-name="${title}"
+						data-gallery-preview-description="${description}"
+						aria-label="预览 ${title}"
+					>
+						<span class="pet-console-asset-card__preview-wrap">
 						<p class="pet-console-asset-card__preview-label">${previewLabel}</p>
-						<img class="pet-console-asset-card__preview" src="${item.src}" alt="${title}" />
-					</div>
+						<img class="pet-console-asset-card__preview" src="${src}" alt="${title}" />
+						</span>
+					</button>
 					<div class="pet-console-asset-card__body">
 						<div class="pet-console-asset-card__copy">
 							<div class="pet-console-asset-card__copy-head">
@@ -330,6 +408,25 @@ function renderGalleryPanel({
 						: ""}
 				<div class="pet-console-asset-grid" data-gallery-grid="system">${renderGalleryCards({ items: systemItems, origin: "system" })}</div>
 			</div>
+			<section class="pet-gallery-preview" data-gallery-preview-overlay hidden>
+				<div class="pet-gallery-preview__backdrop" data-gallery-preview-backdrop>
+					<div class="pet-gallery-preview__dialog" role="dialog" aria-modal="true" aria-labelledby="pet-gallery-preview-title">
+						<div class="pet-gallery-preview__header">
+							<div class="pet-gallery-preview__copy">
+								<p class="pet-console-section__eyebrow">Preview</p>
+								<h3 id="pet-gallery-preview-title" data-gallery-preview-title></h3>
+								<p class="pet-console-section__caption" data-gallery-preview-description></p>
+							</div>
+							<button class="pet-console-button pet-console-button--ghost" type="button" data-gallery-preview-close>关闭</button>
+						</div>
+						<div class="pet-gallery-preview__viewport">
+							<div class="pet-gallery-preview__stage" data-gallery-preview-stage tabindex="0">
+								<img class="pet-gallery-preview__image" data-gallery-preview-image src="" alt="" draggable="false" />
+							</div>
+						</div>
+					</div>
+				</div>
+			</section>
 		</section>
 	`.trim();
 }
@@ -747,6 +844,7 @@ export function mountPetConsoleApp(
 		: "overview";
 	let activeTerminalGroupId: PetTerminalStateGroupId | null = null;
 	let expandedTerminalActionGroups = new Set<PetVisualSlot>();
+	let galleryPreview = createGalleryPreviewState();
 
 	function persist(): void {
 		savePetPreferences(preferencesStorage, preferences);
@@ -889,6 +987,203 @@ export function mountPetConsoleApp(
 		}
 	}
 
+	function resolveGalleryPreviewElements(): {
+		overlay: HTMLElement;
+		backdrop: HTMLElement;
+		closeButton: HTMLButtonElement;
+		stage: HTMLElement;
+		image: HTMLImageElement;
+		title: HTMLElement;
+		description: HTMLElement;
+	} | null {
+		const overlay = root.querySelector<HTMLElement>("[data-gallery-preview-overlay]");
+		const backdrop = root.querySelector<HTMLElement>("[data-gallery-preview-backdrop]");
+		const closeButton = root.querySelector<HTMLButtonElement>(
+			"[data-gallery-preview-close]",
+		);
+		const stage = root.querySelector<HTMLElement>("[data-gallery-preview-stage]");
+		const image = root.querySelector<HTMLImageElement>("[data-gallery-preview-image]");
+		const title = root.querySelector<HTMLElement>("[data-gallery-preview-title]");
+		const description = root.querySelector<HTMLElement>(
+			"[data-gallery-preview-description]",
+		);
+
+		if (
+			!overlay ||
+			!backdrop ||
+			!closeButton ||
+			!stage ||
+			!image ||
+			!title ||
+			!description
+		) {
+			return null;
+		}
+
+		return {
+			overlay,
+			backdrop,
+			closeButton,
+			stage,
+			image,
+			title,
+			description,
+		};
+	}
+
+	function syncGalleryPreview(): void {
+		const elements = resolveGalleryPreviewElements();
+
+		if (!elements) {
+			return;
+		}
+
+		const isOpen = galleryPreview.src !== null;
+
+		elements.overlay.hidden = !isOpen;
+		elements.overlay.setAttribute("aria-hidden", isOpen ? "false" : "true");
+		elements.title.textContent = galleryPreview.title;
+		elements.description.textContent = galleryPreview.description;
+		elements.image.src = galleryPreview.src ?? "";
+		elements.image.alt = galleryPreview.title;
+		elements.image.style.transform = formatGalleryPreviewTransform(galleryPreview);
+		elements.stage.dataset.galleryPreviewZoomed =
+			galleryPreview.scale > GALLERY_PREVIEW_MIN_SCALE ? "true" : "false";
+		elements.stage.style.cursor =
+			galleryPreview.scale > GALLERY_PREVIEW_MIN_SCALE
+				? galleryPreview.isDragging
+					? "grabbing"
+					: "grab"
+				: "default";
+	}
+
+	function closeGalleryPreview(): void {
+		galleryPreview = createGalleryPreviewState();
+		syncGalleryPreview();
+	}
+
+	function openGalleryPreview({
+		src,
+		title,
+		description,
+	}: {
+		src: string;
+		title: string;
+		description: string;
+	}): void {
+		galleryPreview = {
+			...createGalleryPreviewState(),
+			src,
+			title,
+			description,
+		};
+		syncGalleryPreview();
+		resolveGalleryPreviewElements()?.stage.focus();
+	}
+
+	function handleGalleryPreviewWheel(event: WheelEvent): void {
+		if (galleryPreview.src === null) {
+			return;
+		}
+
+		event.preventDefault();
+
+		const direction = event.deltaY < 0 ? 1 : -1;
+		const nextScale = clampGalleryPreviewScale(
+			galleryPreview.scale + direction * GALLERY_PREVIEW_SCALE_STEP,
+		);
+
+		if (nextScale === galleryPreview.scale) {
+			return;
+		}
+
+		const elements = resolveGalleryPreviewElements();
+		const stageWidth =
+			elements?.stage.clientWidth ?? GALLERY_PREVIEW_FALLBACK_STAGE_WIDTH;
+		const stageHeight =
+			elements?.stage.clientHeight ?? GALLERY_PREVIEW_FALLBACK_STAGE_HEIGHT;
+
+		galleryPreview.scale = nextScale;
+		galleryPreview.offsetX = clampGalleryPreviewOffset(
+			galleryPreview.offsetX,
+			nextScale,
+			stageWidth,
+		);
+		galleryPreview.offsetY = clampGalleryPreviewOffset(
+			galleryPreview.offsetY,
+			nextScale,
+			stageHeight,
+		);
+
+		if (nextScale === GALLERY_PREVIEW_MIN_SCALE) {
+			galleryPreview.offsetX = 0;
+			galleryPreview.offsetY = 0;
+		}
+
+		syncGalleryPreview();
+	}
+
+	function handleGalleryPreviewMouseDown(event: MouseEvent): void {
+		if (
+			galleryPreview.src === null ||
+			galleryPreview.scale <= GALLERY_PREVIEW_MIN_SCALE ||
+			event.button !== 0
+		) {
+			return;
+		}
+
+		event.preventDefault();
+		galleryPreview.isDragging = true;
+		galleryPreview.dragStartX = event.clientX;
+		galleryPreview.dragStartY = event.clientY;
+		galleryPreview.dragOriginX = galleryPreview.offsetX;
+		galleryPreview.dragOriginY = galleryPreview.offsetY;
+		syncGalleryPreview();
+	}
+
+	function handleWindowMouseMove(event: MouseEvent): void {
+		if (!galleryPreview.isDragging) {
+			return;
+		}
+
+		const elements = resolveGalleryPreviewElements();
+		const stageWidth =
+			elements?.stage.clientWidth ?? GALLERY_PREVIEW_FALLBACK_STAGE_WIDTH;
+		const stageHeight =
+			elements?.stage.clientHeight ?? GALLERY_PREVIEW_FALLBACK_STAGE_HEIGHT;
+		const deltaX = event.clientX - galleryPreview.dragStartX;
+		const deltaY = event.clientY - galleryPreview.dragStartY;
+
+		galleryPreview.offsetX = clampGalleryPreviewOffset(
+			galleryPreview.dragOriginX + deltaX,
+			galleryPreview.scale,
+			stageWidth,
+		);
+		galleryPreview.offsetY = clampGalleryPreviewOffset(
+			galleryPreview.dragOriginY + deltaY,
+			galleryPreview.scale,
+			stageHeight,
+		);
+		syncGalleryPreview();
+	}
+
+	function handleWindowMouseUp(): void {
+		if (!galleryPreview.isDragging) {
+			return;
+		}
+
+		galleryPreview.isDragging = false;
+		syncGalleryPreview();
+	}
+
+	function handleWindowKeyDown(event: KeyboardEvent): void {
+		if (event.key !== "Escape" || galleryPreview.src === null) {
+			return;
+		}
+
+		closeGalleryPreview();
+	}
+
 	function syncMarkup(): void {
 		root.innerHTML = renderConsoleMarkup({
 			petScale: preferences.petScale,
@@ -915,6 +1210,10 @@ export function mountPetConsoleApp(
 
 				if (!isPetConsoleSection(target) || target === activeSection) {
 					return;
+				}
+
+				if (target !== "gallery") {
+					galleryPreview = createGalleryPreviewState();
 				}
 
 				activeSection = target;
@@ -981,6 +1280,9 @@ export function mountPetConsoleApp(
 			const galleryUploadInput = root.querySelector<HTMLInputElement>(
 				"[data-gallery-upload]",
 			);
+			const galleryPreviewActions = Array.from(
+				root.querySelectorAll<HTMLButtonElement>("[data-gallery-preview-open]"),
+			);
 			const galleryDeleteActions = Array.from(
 				root.querySelectorAll<HTMLButtonElement>("[data-gallery-delete]"),
 			);
@@ -988,6 +1290,48 @@ export function mountPetConsoleApp(
 			if (!galleryUploadInput) {
 				throw new Error("Console gallery controls failed to mount");
 			}
+
+			syncGalleryPreview();
+
+			galleryPreviewActions.forEach((action) => {
+				action.addEventListener("click", () => {
+					const src = action.dataset.galleryPreviewSrc;
+					const title = action.dataset.galleryPreviewName;
+					const description = action.dataset.galleryPreviewDescription;
+
+					if (!src || !title || !description) {
+						return;
+					}
+
+					openGalleryPreview({
+						src,
+						title,
+						description,
+					});
+				});
+			});
+
+			const galleryPreviewElements = resolveGalleryPreviewElements();
+
+			galleryPreviewElements?.closeButton.addEventListener("click", () => {
+				closeGalleryPreview();
+			});
+
+			galleryPreviewElements?.backdrop.addEventListener("click", (event) => {
+				if (event.target !== galleryPreviewElements.backdrop) {
+					return;
+				}
+
+				closeGalleryPreview();
+			});
+
+			galleryPreviewElements?.stage.addEventListener("wheel", handleGalleryPreviewWheel, {
+				passive: false,
+			});
+			galleryPreviewElements?.stage.addEventListener(
+				"mousedown",
+				handleGalleryPreviewMouseDown,
+			);
 
 			galleryUploadInput.addEventListener("change", async () => {
 				const files = Array.from(galleryUploadInput.files ?? []);
@@ -1171,6 +1515,9 @@ export function mountPetConsoleApp(
 	}
 
 	syncMarkup();
+	window.addEventListener("keydown", handleWindowKeyDown);
+	window.addEventListener("mousemove", handleWindowMouseMove);
+	window.addEventListener("mouseup", handleWindowMouseUp);
 
 	const handleStorage = (event: StorageEvent): void => {
 		if (event.key && event.key !== PREFERENCES_KEY) {
@@ -1188,6 +1535,9 @@ export function mountPetConsoleApp(
 	window.addEventListener("storage", handleStorage);
 
 	return () => {
+		window.removeEventListener("keydown", handleWindowKeyDown);
+		window.removeEventListener("mousemove", handleWindowMouseMove);
+		window.removeEventListener("mouseup", handleWindowMouseUp);
 		window.removeEventListener("storage", handleStorage);
 	};
 }
