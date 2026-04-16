@@ -2,9 +2,9 @@ import {
 	getPetSlotBindings,
 	type PetAppearanceConfig,
 	type PetVisualSlot,
-	replacePetAssetSource,
 	resolveAssetForSlot,
 } from "./pet-appearance";
+import { applySavedAppearanceSources } from "./pet-appearance-preferences";
 import type { BundledSystemGalleryItem } from "./pet-bundled-assets";
 import { openPetGalleryPreviewWindow } from "./pet-gallery-preview-window";
 import {
@@ -157,32 +157,6 @@ function resolveStorage(
 
 	return createFallbackStorage();
 }
-
-function applySavedAppearanceSources(
-	baseAppearance: PetAppearanceConfig,
-	appearanceSources: Partial<Record<PetVisualSlot, string>>,
-): PetAppearanceConfig {
-	const slotBindings = getPetSlotBindings(baseAppearance);
-
-	return Object.entries(appearanceSources).reduce(
-		(appearanceConfig, [slot, source]) => {
-			if (!source) {
-				return appearanceConfig;
-			}
-
-			return replacePetAssetSource(
-				appearanceConfig,
-				slotBindings[slot as PetVisualSlot],
-				{
-					src: source,
-					hitTestSrc: source,
-				},
-			);
-		},
-		baseAppearance,
-	);
-}
-
 function readFileAsDataUrl(file: File): Promise<string> {
 	return new Promise((resolve, reject) => {
 		const reader = new FileReader();
