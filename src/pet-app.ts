@@ -964,41 +964,17 @@ export function mountPetApp(
 			return;
 		}
 
-		const minimumEditingLayout = resolvePetWindowLayout(MIN_PET_SCALE, true);
+		const activeResizeCorner = controlSurface.getActiveResizeCorner();
+		if (shouldDeferNativeResizeCorrection && activeResizeCorner) {
+			return;
+		}
+
 		const nextScale = resolvePetScaleFromWindowSize(size, maxPetScale, true);
 		controlSurface.syncResizePreviewScale(nextScale);
 
 		const expectedLayout = resolvePetWindowLayout(nextScale, true);
 		if (areLogicalSizesEqual(size, expectedLayout)) {
 			lastAppliedWindowLayout = expectedLayout;
-			return;
-		}
-
-		const activeResizeCorner = controlSurface.getActiveResizeCorner();
-		if (shouldDeferNativeResizeCorrection && activeResizeCorner) {
-			if (
-				size.width >= minimumEditingLayout.width &&
-				size.height >= minimumEditingLayout.height
-			) {
-				lastAppliedWindowLayout = size;
-				return;
-			}
-
-			const minimumCorrection =
-				windowController.syncWindowSizeKeepingAnchor?.(
-					minimumEditingLayout,
-					activeResizeCorner as PetWindowResizeAnchor,
-				) ??
-				windowController.syncWindowSizeKeepingBottomCenter(
-					minimumEditingLayout,
-				);
-
-			void minimumCorrection
-				.catch(() => {})
-				.then(() => {
-					lastAppliedWindowLayout = minimumEditingLayout;
-				});
-			lastAppliedWindowLayout = size;
 			return;
 		}
 

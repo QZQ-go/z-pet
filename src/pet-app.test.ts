@@ -989,6 +989,55 @@ describe('pet-app', () => {
     expect(expectedLayout.width).toBeLessThanOrEqual(nativeResizeSize.width);
   });
 
+  it('suppresses echoed native resize feedback after a Windows manual resize drag begins', async () => {
+    vi.stubGlobal('__TAURI_INTERNALS__', {});
+    vi.spyOn(window.navigator, 'platform', 'get').mockReturnValue('Win32');
+    vi.spyOn(window.navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 (Windows NT 10.0; Win64; x64)');
+
+    const root = document.createElement('div');
+    const windowController = createWindowControllerSpy();
+    const echoedNativeScale = 1.1;
+    const echoedNativeResizeSize = resolvePetLayoutContract(echoedNativeScale, true).windowSize;
+
+    Object.defineProperty(window.screen, 'availHeight', {
+      configurable: true,
+      value: 1320,
+    });
+
+    await mountPetApp(root, {
+      appearance: createTestAppearance(),
+      storage: createStorageStub(),
+      windowController,
+    });
+
+    enterResizeMode(root);
+    await flushMicrotasks();
+
+    const resizeHandle = getResizeHandle(root, 'bottom-right');
+    resizeHandle.dispatchEvent(new MouseEvent('mousedown', {
+      bubbles: true,
+      button: 0,
+      screenX: 600,
+      screenY: 500,
+    }));
+    window.dispatchEvent(new MouseEvent('mousemove', {
+      bubbles: true,
+      screenX: 540,
+      screenY: 536,
+    }));
+
+    const previewScaleBeforeEcho = Number(root.style.getPropertyValue('--pet-scale'));
+    const scaleLabelBeforeEcho = root.querySelector<HTMLElement>('[data-resize-scale-label]')?.textContent;
+    const syncCallCountBeforeEcho = windowController.syncWindowSizeCalls.length;
+
+    await windowController.triggerResize(echoedNativeResizeSize);
+
+    expect(Number(root.style.getPropertyValue('--pet-scale'))).toBeCloseTo(previewScaleBeforeEcho, 3);
+    expect(root.querySelector<HTMLElement>('[data-resize-scale-label]')?.textContent).toBe(scaleLabelBeforeEcho);
+    expect(windowController.syncWindowSizeCalls).toHaveLength(syncCallCountBeforeEcho);
+    expect(getLastItem(windowController.syncWindowSizeCalls)).not.toEqual(echoedNativeResizeSize);
+  });
+
   it('starts native resize dragging from the handle instead of queuing manual window syncs', async () => {
     const root = document.createElement('div');
     const windowController = createWindowControllerSpy();
