@@ -1,0 +1,109 @@
+// @vitest-environment jsdom
+
+import { describe, expect, it, vi } from 'vitest';
+import type { PetVisualGeometry } from './pet-geometry';
+import { createPetVisualFrameController } from './pet-visual-frame';
+
+function createRect(left: number, top: number, width: number, height: number): DOMRect {
+	return {
+		x: left,
+		y: top,
+		left,
+		top,
+		width,
+		height,
+		right: left + width,
+		bottom: top + height,
+		toJSON: () => ({}),
+	} as DOMRect;
+}
+
+describe('pet-visual-frame', () => {
+	it('applies overlay pixel vars from the currently visible image box', () => {
+		document.body.innerHTML = `
+			<div id="root"></div>
+			<div class="pet-stage"></div>
+			<div class="pet-resize-overlay"></div>
+			<div data-pet-subject-frame></div>
+			<div class="pet-card pet-card--front-visible">
+				<div class="pet-card__face pet-card__face--front"><img class="pet-image" src="/idle.webp" /></div>
+				<div class="pet-card__face pet-card__face--back"><img class="pet-image" src="/idle.webp" /></div>
+			</div>
+		`;
+
+		const root = document.querySelector<HTMLElement>('#root');
+		const stage = document.querySelector<HTMLElement>('.pet-stage');
+		const overlay = document.querySelector<HTMLElement>('.pet-resize-overlay');
+		const subjectFrame = document.querySelector<HTMLElement>('[data-pet-subject-frame]');
+		const card = document.querySelector<HTMLElement>('.pet-card');
+		const frontImage = document.querySelector<HTMLImageElement>('.pet-card__face--front .pet-image');
+
+		if (!root || !stage || !overlay || !subjectFrame || !card || !frontImage) {
+			throw new Error('Expected visual-frame harness to mount');
+		}
+
+		const geometry: PetVisualGeometry = {
+			bounds: {
+				left: 0.1,
+				top: 0.2,
+				right: 0.9,
+				bottom: 0.8,
+			},
+			imageSize: {
+				width: 100,
+				height: 100,
+			},
+		};
+
+		vi.spyOn(subjectFrame, 'getBoundingClientRect').mockReturnValue(createRect(100, 200, 320, 440));
+		vi.spyOn(frontImage, 'getBoundingClientRect').mockReturnValue(createRect(130, 210, 60, 220));
+
+		const controller = createPetVisualFrameController({
+			root,
+			stage,
+			resizeOverlay: overlay,
+			subjectFrame,
+			getVisibleImage: () => frontImage,
+		});
+
+		controller.applyVisualGeometry(geometry);
+
+		expect(root.style.getPropertyValue('--pet-visual-left-px')).toBe('36.000000px');
+		expect(root.style.getPropertyValue('--pet-visual-top-px')).toBe('102.000000px');
+		expect(root.style.getPropertyValue('--pet-visual-right-px')).toBe('84.000000px');
+		expect(root.style.getPropertyValue('--pet-visual-bottom-px')).toBe('138.000000px');
+	});
+
+	it('clears pixel vars while the next geometry is pending', () => {
+		document.body.innerHTML = `
+			<div id="root"></div>
+			<div class="pet-stage"></div>
+			<div class="pet-resize-overlay"></div>
+			<div data-pet-subject-frame></div>
+		`;
+
+		const root = document.querySelector<HTMLElement>('#root');
+		const stage = document.querySelector<HTMLElement>('.pet-stage');
+		const overlay = document.querySelector<HTMLElement>('.pet-resize-overlay');
+		const subjectFrame = document.querySelector<HTMLElement>('[data-pet-subject-frame]');
+
+		if (!root || !stage || !overlay || !subjectFrame) {
+			throw new Error('Expected visual-frame harness to mount');
+		}
+
+		root.style.setProperty('--pet-visual-left-px', '36.000000px');
+
+		const controller = createPetVisualFrameController({
+			root,
+			stage,
+			resizeOverlay: overlay,
+			subjectFrame,
+			getVisibleImage: () => null,
+		});
+
+		controller.setVisualGeometryPending(true);
+
+		expect(root.style.getPropertyValue('--pet-visual-left-px')).toBe('');
+		expect(overlay.getAttribute('data-visual-geometry-pending')).toBe('true');
+	});
+});

@@ -1,28 +1,37 @@
 import {
-	createPetStageVisualSnapshot,
-	getPetSlotBindings,
-	type PetAppearanceConfig,
 	type PetVisualSlot,
-	replacePetAssetSource,
-	resolveAssetForSlot,
+	createPetStageVisualSnapshot,
+	type PetAppearanceConfig,
 } from "./pet-appearance";
+import {
+	applySavedAppearanceSources,
+	createAppearancePreviewSources,
+	createCustomizedSlots,
+	PET_VISUAL_SLOTS,
+} from "./pet-appearance-preferences";
 import { openPetConsoleWindow } from "./pet-console-window";
 import {
 	createPetControlSurface,
 	type ResizeCorner,
 } from "./pet-control-surface";
 import {
+	areLogicalSizesEqual,
+	PET_STAGE_BASE_HEIGHT_PX,
+	PET_STAGE_BASE_WIDTH_PX,
+	resolveMaxPetScaleForScreenHeight,
+	resolvePetLayoutContract,
+	resolvePetScaleFromWindowSize,
+	resolvePetWindowLayout,
+} from "./pet-layout";
+import {
 	DEFAULT_PET_VISUAL_GEOMETRY,
 	loadPetVisualGeometry,
-	type PetVisualGeometry,
-	resolveContainedImageRect,
 } from "./pet-geometry";
 import { createAlphaHitTester, type PetHitTester } from "./pet-hit-test";
 import { createPetImageManager } from "./pet-image-manager";
 import {
 	clampPetScale,
 	loadPetPreferences,
-	MAX_PET_SCALE,
 	MIN_PET_SCALE,
 	PREFERENCES_KEY,
 } from "./pet-preferences";
@@ -30,9 +39,9 @@ import { createPetRuntime } from "./pet-runtime";
 import { DEFAULT_PET_REST_CONFIG } from "./pet-runtime-contract";
 import { renderPetStage } from "./pet-stage";
 import { createPetState, type PetMode } from "./pet-state";
+import { createPetVisualFrameController } from "./pet-visual-frame";
 import {
 	createPetWindowController,
-	type LogicalPointValue,
 	type LogicalSizeValue,
 	type PetWindowController,
 	type PetWindowResizeAnchor,
@@ -45,50 +54,10 @@ interface MountPetAppOptions {
 	storage?: Storage;
 }
 
-export interface PetLayoutContract {
-	safeInsets: {
-		top: number;
-		right: number;
-		bottom: number;
-		left: number;
-	};
-	controlAllowance: LogicalSizeValue;
-	subjectFrameSize: LogicalSizeValue;
-	subjectFrameOffset: LogicalPointValue;
-	subjectFrameCenter: LogicalPointValue;
-	windowSize: LogicalSizeValue;
-}
+export { resolvePetLayoutContract } from "./pet-layout";
 
 const CURSOR_POLL_INTERVAL_MS = 100;
-const PET_STAGE_BASE_WIDTH_PX = 320;
-const PET_STAGE_BASE_HEIGHT_PX = 440;
-const PET_LAYOUT_SAFE_INSET_PX = 72;
-const PET_WINDOW_RESIZE_EDIT_TOP_CLEARANCE_PX = 76;
-const PET_WINDOW_RESIZE_EDIT_TOP_CLEARANCE_MIN_PX = 44;
 export const PET_VISUAL_FRAME_ALPHA_THRESHOLD = 96;
-const PET_VISUAL_PIXEL_PROPERTIES = [
-	"--pet-visual-left-px",
-	"--pet-visual-top-px",
-	"--pet-visual-right-px",
-	"--pet-visual-bottom-px",
-] as const;
-const PET_VISUAL_RATIO_PROPERTIES = [
-	"--pet-visual-left-ratio",
-	"--pet-visual-top-ratio",
-	"--pet-visual-right-ratio",
-	"--pet-visual-bottom-ratio",
-] as const;
-const PET_VISUAL_SLOTS: PetVisualSlot[] = [
-	"idle",
-	"working",
-	"rest-phone",
-	"rest-tiptoe",
-	"rest-popsicle",
-	"rest-looking",
-	"feedback-head-pat",
-	"feedback-shy",
-	"feedback-phone-call",
-];
 
 function createFallbackStorage(): Pick<Storage, "getItem" | "setItem"> {
 	const map = new Map<string, string>();
@@ -126,75 +95,6 @@ function resolveStorage(
 
 	return createFallbackStorage();
 }
-
-export function resolvePetLayoutContract(
-	petScale: number,
-	isEditing: boolean,
-): PetLayoutContract {
-	const subjectFrameSize = {
-		width: Math.round(PET_STAGE_BASE_WIDTH_PX * petScale),
-		height: Math.round(PET_STAGE_BASE_HEIGHT_PX * petScale),
-	} satisfies LogicalSizeValue;
-	const controlAllowance = {
-		width: 0,
-		height: isEditing
-			? Math.max(
-					PET_WINDOW_RESIZE_EDIT_TOP_CLEARANCE_MIN_PX,
-					Math.round(PET_WINDOW_RESIZE_EDIT_TOP_CLEARANCE_PX * petScale),
-				)
-			: 0,
-	} satisfies LogicalSizeValue;
-	const windowSize = {
-		width:
-			subjectFrameSize.width +
-			PET_LAYOUT_SAFE_INSET_PX * 2 +
-			controlAllowance.width,
-		height:
-			subjectFrameSize.height +
-			PET_LAYOUT_SAFE_INSET_PX * 2 +
-			controlAllowance.height,
-	} satisfies LogicalSizeValue;
-	const subjectFrameOffset = {
-		x: (windowSize.width - subjectFrameSize.width) / 2,
-		y:
-			(windowSize.height - subjectFrameSize.height - controlAllowance.height) /
-			2,
-	} satisfies LogicalPointValue;
-
-	return {
-		safeInsets: {
-			top: PET_LAYOUT_SAFE_INSET_PX,
-			right: PET_LAYOUT_SAFE_INSET_PX,
-			bottom: PET_LAYOUT_SAFE_INSET_PX,
-			left: PET_LAYOUT_SAFE_INSET_PX,
-		},
-		controlAllowance,
-		subjectFrameSize,
-		subjectFrameOffset,
-		subjectFrameCenter: {
-			x: subjectFrameOffset.x + subjectFrameSize.width / 2,
-			y: subjectFrameOffset.y + subjectFrameSize.height / 2,
-		},
-		windowSize,
-	};
-}
-
-function resolvePetWindowLayout(
-	petScale: number,
-	isEditing: boolean,
-): LogicalSizeValue {
-	return resolvePetLayoutContract(petScale, isEditing).windowSize;
-}
-
-function resolveMaxPetScaleForScreenHeight(screenHeight: number): number {
-	if (!Number.isFinite(screenHeight) || screenHeight <= 0) {
-		return MAX_PET_SCALE;
-	}
-
-	const maxScaleFromScreen = screenHeight / 2 / PET_STAGE_BASE_HEIGHT_PX;
-	return Math.min(MAX_PET_SCALE, Math.max(MIN_PET_SCALE, maxScaleFromScreen));
-}
-
 function isWindowsTauriRuntime(): boolean {
 	if (typeof window === "undefined" || typeof navigator === "undefined") {
 		return false;
@@ -209,121 +109,6 @@ function isWindowsTauriRuntime(): boolean {
 	const userAgent = navigator.userAgent || "";
 	const platform = navigator.platform || "";
 	return /win/i.test(userAgent) || /win/i.test(platform);
-}
-
-function areLogicalSizesEqual(
-	left: LogicalSizeValue | null,
-	right: LogicalSizeValue | null,
-): boolean {
-	return left?.width === right?.width && left?.height === right?.height;
-}
-
-function resolvePetScaleFromWindowSize(
-	size: LogicalSizeValue,
-	maxPetScale: number,
-	isEditing: boolean,
-): number {
-	if (!Number.isFinite(size.width) || size.width <= 0) {
-		return 1;
-	}
-
-	const subjectFrameWidth = size.width - PET_LAYOUT_SAFE_INSET_PX * 2;
-
-	if (subjectFrameWidth <= 0) {
-		return 1;
-	}
-
-	const widthBoundScale = clampPetScale(
-		subjectFrameWidth / PET_STAGE_BASE_WIDTH_PX,
-		{
-			max: maxPetScale,
-		},
-	);
-
-	if (!isEditing || !Number.isFinite(size.height) || size.height <= 0) {
-		return widthBoundScale;
-	}
-
-	let minimumScale = MIN_PET_SCALE;
-	let maximumScale = widthBoundScale;
-
-	for (let iteration = 0; iteration < 24; iteration += 1) {
-		const candidateScale = (minimumScale + maximumScale) / 2;
-		const candidateLayout = resolvePetWindowLayout(candidateScale, true);
-
-		if (candidateLayout.height <= size.height) {
-			minimumScale = candidateScale;
-			continue;
-		}
-
-		maximumScale = candidateScale;
-	}
-
-	return clampPetScale(minimumScale, {
-		max: Math.min(maxPetScale, widthBoundScale),
-	});
-}
-
-function applySavedAppearanceSources(
-	baseAppearance: PetAppearanceConfig,
-	appearanceSources: Partial<Record<PetVisualSlot, string>>,
-): PetAppearanceConfig {
-	const slotBindings = getPetSlotBindings(baseAppearance);
-
-	return Object.entries(appearanceSources).reduce(
-		(appearanceConfig, [slot, source]) => {
-			if (!source) {
-				return appearanceConfig;
-			}
-
-			return replacePetAssetSource(
-				appearanceConfig,
-				slotBindings[slot as PetVisualSlot],
-				{
-					src: source,
-					hitTestSrc: source,
-				},
-			);
-		},
-		baseAppearance,
-	);
-}
-
-function createAppearancePreviewSources(
-	appearance: PetAppearanceConfig,
-): Record<PetVisualSlot, string> {
-	return PET_VISUAL_SLOTS.reduce<Record<PetVisualSlot, string>>(
-		(sources, slot) => {
-			sources[slot] = resolveAssetForSlot(appearance, slot).src;
-			return sources;
-		},
-		{
-			idle: "",
-			working: "",
-			"rest-phone": "",
-			"rest-tiptoe": "",
-			"rest-popsicle": "",
-			"rest-looking": "",
-			"feedback-head-pat": "",
-			"feedback-shy": "",
-			"feedback-phone-call": "",
-		},
-	);
-}
-
-function createCustomizedSlots(
-	appearanceSources: Partial<Record<PetVisualSlot, string>>,
-): Partial<Record<PetVisualSlot, boolean>> {
-	return PET_VISUAL_SLOTS.reduce<Partial<Record<PetVisualSlot, boolean>>>(
-		(customizedSlots, slot) => {
-			if (appearanceSources[slot]) {
-				customizedSlots[slot] = true;
-			}
-
-			return customizedSlots;
-		},
-		{},
-	);
 }
 
 function resolveResizeAnchorFromActiveCorner(
@@ -376,10 +161,6 @@ export function mountPetApp(
 		});
 	let currentPetScale = initialPetScale;
 	let currentMode: PetMode = state.mode;
-	let currentVisualGeometry: PetVisualGeometry = DEFAULT_PET_VISUAL_GEOMETRY;
-	let isVisualGeometryPending = false;
-	let isVisualGeometryAvailable = true;
-	let visualBoundsRequestId = 0;
 	const initialAsset = activeImageManager.resolveSnapshot(state.mode);
 
 	root.innerHTML = renderPetStage({
@@ -517,6 +298,13 @@ export function mountPetApp(
 	const mountedCancelResizeAction = cancelResizeAction;
 	const mountedResizeHandles = resizeHandles;
 	let lastAppliedWindowLayout: LogicalSizeValue | null = null;
+	const visualFrameController = createPetVisualFrameController({
+		root,
+		stage: mountedStage,
+		resizeOverlay: mountedResizeOverlay,
+		subjectFrame: mountedSubjectFrame,
+		getVisibleImage: getVisiblePetImage,
+	});
 
 	function applySubjectFrameSize(scale: number): void {
 		const { subjectFrameSize } = resolvePetLayoutContract(scale, false);
@@ -536,48 +324,6 @@ export function mountPetApp(
 		mountedStage.style.setProperty(property, value);
 	}
 
-	function clearVisualPixelProperties(): void {
-		PET_VISUAL_PIXEL_PROPERTIES.forEach((property) => {
-			root.style.removeProperty(property);
-			mountedStage.style.removeProperty(property);
-		});
-	}
-
-	function clearVisualRatioProperties(): void {
-		PET_VISUAL_RATIO_PROPERTIES.forEach((property) => {
-			root.style.removeProperty(property);
-			mountedStage.style.removeProperty(property);
-		});
-	}
-
-	function setVisualGeometryAvailability(available: boolean): void {
-		isVisualGeometryAvailable = available;
-
-		if (available) {
-			mountedResizeOverlay.removeAttribute("data-visual-geometry-unavailable");
-			return;
-		}
-
-		mountedResizeOverlay.setAttribute(
-			"data-visual-geometry-unavailable",
-			"true",
-		);
-		clearVisualPixelProperties();
-		clearVisualRatioProperties();
-	}
-
-	function setVisualGeometryPending(pending: boolean): void {
-		isVisualGeometryPending = pending;
-
-		if (pending) {
-			mountedResizeOverlay.setAttribute("data-visual-geometry-pending", "true");
-			clearVisualPixelProperties();
-			return;
-		}
-
-		mountedResizeOverlay.removeAttribute("data-visual-geometry-pending");
-	}
-
 	function getVisiblePetImage(): HTMLImageElement | null {
 		if (mountedCard.classList.contains("pet-card--back-visible")) {
 			return mountedBackImage ?? mountedFrontImage;
@@ -586,171 +332,23 @@ export function mountPetApp(
 		return mountedFrontImage ?? mountedBackImage;
 	}
 
-	function applyMeasuredVisualFrame(
-		geometry: PetVisualGeometry = currentVisualGeometry,
-	): void {
-		if (isVisualGeometryPending || !isVisualGeometryAvailable) {
-			clearVisualPixelProperties();
-			return;
-		}
-
-		const visibleImage = getVisiblePetImage();
-
-		if (!visibleImage) {
-			clearVisualPixelProperties();
-			return;
-		}
-
-		const subjectFrameRect = mountedSubjectFrame.getBoundingClientRect();
-		const imageRect = visibleImage.getBoundingClientRect();
-
-		if (
-			subjectFrameRect.width <= 0 ||
-			subjectFrameRect.height <= 0 ||
-			imageRect.width <= 0 ||
-			imageRect.height <= 0
-		) {
-			clearVisualPixelProperties();
-			return;
-		}
-
-		const containedRect = resolveContainedImageRect(
-			{
-				width: imageRect.width,
-				height: imageRect.height,
-			},
-			geometry.imageSize,
-		);
-
-		if (containedRect.width <= 0 || containedRect.height <= 0) {
-			clearVisualPixelProperties();
-			return;
-		}
-
-		const imageOffsetLeft = imageRect.left - subjectFrameRect.left;
-		const imageOffsetTop = imageRect.top - subjectFrameRect.top;
-		const clampHorizontal = (value: number): number =>
-			Math.min(subjectFrameRect.width, Math.max(0, value));
-		const clampVertical = (value: number): number =>
-			Math.min(subjectFrameRect.height, Math.max(0, value));
-
-		const pixelProperties: Array<
-			[(typeof PET_VISUAL_PIXEL_PROPERTIES)[number], number]
-		> = [
-			[
-				"--pet-visual-left-px",
-				clampHorizontal(
-					imageOffsetLeft +
-						containedRect.left +
-						containedRect.width * geometry.bounds.left,
-				),
-			],
-			[
-				"--pet-visual-top-px",
-				clampVertical(
-					imageOffsetTop +
-						containedRect.top +
-						containedRect.height * geometry.bounds.top,
-				),
-			],
-			[
-				"--pet-visual-right-px",
-				clampHorizontal(
-					imageOffsetLeft +
-						containedRect.left +
-						containedRect.width * geometry.bounds.right,
-				),
-			],
-			[
-				"--pet-visual-bottom-px",
-				clampVertical(
-					imageOffsetTop +
-						containedRect.top +
-						containedRect.height * geometry.bounds.bottom,
-				),
-			],
-		];
-
-		pixelProperties.forEach(([property, value]) => {
-			applySharedStyleProperty(property, `${value.toFixed(6)}px`);
-		});
-	}
-
 	function applyPetScale(scale: number): void {
 		currentPetScale = scale;
 		applySharedStyleProperty("--pet-scale", String(scale));
 		applySubjectFrameSize(scale);
-		applyMeasuredVisualFrame();
-	}
-
-	function applyVisualGeometry(geometry: PetVisualGeometry): void {
-		currentVisualGeometry = geometry;
-		setVisualGeometryPending(false);
-		setVisualGeometryAvailability(true);
-		const renderedImageRect = resolveContainedImageRect(
-			{
-				width: PET_STAGE_BASE_WIDTH_PX,
-				height: PET_STAGE_BASE_HEIGHT_PX,
-			},
-			geometry.imageSize,
-		);
-
-		const visualRatioProperties: Array<[string, number]> = [
-			[
-				"--pet-visual-left-ratio",
-				(renderedImageRect.left +
-					renderedImageRect.width * geometry.bounds.left) /
-					PET_STAGE_BASE_WIDTH_PX,
-			],
-			[
-				"--pet-visual-top-ratio",
-				(renderedImageRect.top +
-					renderedImageRect.height * geometry.bounds.top) /
-					PET_STAGE_BASE_HEIGHT_PX,
-			],
-			[
-				"--pet-visual-right-ratio",
-				(renderedImageRect.left +
-					renderedImageRect.width * geometry.bounds.right) /
-					PET_STAGE_BASE_WIDTH_PX,
-			],
-			[
-				"--pet-visual-bottom-ratio",
-				(renderedImageRect.top +
-					renderedImageRect.height * geometry.bounds.bottom) /
-					PET_STAGE_BASE_HEIGHT_PX,
-			],
-		];
-
-		visualRatioProperties.forEach(([property, value]) => {
-			const serializedValue = Number(value).toFixed(6);
-			applySharedStyleProperty(property, serializedValue);
-		});
-
-		applyMeasuredVisualFrame(geometry);
+		visualFrameController.applyMeasuredVisualFrame();
 	}
 
 	function refreshVisualBounds(mode: PetMode = currentMode): void {
-		const requestId = visualBoundsRequestId + 1;
-		visualBoundsRequestId = requestId;
-		const resolvedAsset = activeImageManager.resolveSnapshot(mode);
-		setVisualGeometryPending(true);
-
-		void loadPetVisualGeometry(
-			resolvedAsset.hitTestSrc,
-			PET_VISUAL_FRAME_ALPHA_THRESHOLD,
-		).then((geometry) => {
-			if (requestId !== visualBoundsRequestId) {
-				return;
-			}
-
-			if (!geometry) {
-				setVisualGeometryPending(false);
-				setVisualGeometryAvailability(false);
-				return;
-			}
-
-			applyVisualGeometry(geometry);
+		visualFrameController.refreshVisualBounds({
+			mode,
+			resolveSnapshot: (nextMode) => activeImageManager.resolveSnapshot(nextMode),
+			alphaThreshold: PET_VISUAL_FRAME_ALPHA_THRESHOLD,
+			loadVisualGeometry: loadPetVisualGeometry,
+			stageBaseSize: {
+				width: PET_STAGE_BASE_WIDTH_PX,
+				height: PET_STAGE_BASE_HEIGHT_PX,
+			},
 		});
 	}
 
@@ -969,7 +567,10 @@ export function mountPetApp(
 
 	runtime.attach();
 	controlSurface.attach();
-	applyVisualGeometry(DEFAULT_PET_VISUAL_GEOMETRY);
+	visualFrameController.applyVisualGeometry(DEFAULT_PET_VISUAL_GEOMETRY, {
+		width: PET_STAGE_BASE_WIDTH_PX,
+		height: PET_STAGE_BASE_HEIGHT_PX,
+	});
 	refreshVisualBounds(currentMode);
 
 	void runtime.dispatch({ type: "set-interactive", interactive: false });
