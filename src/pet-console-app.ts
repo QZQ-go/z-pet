@@ -229,6 +229,25 @@ function createSystemGalleryItems(
 	return [...slotItems, ...bundledGalleryItems.map((item) => ({ ...item }))];
 }
 
+function resolveGallerySourceForItem({
+	itemId,
+	systemItems,
+	galleryItems,
+}: {
+	itemId: string;
+	systemItems: readonly PetSystemGalleryItem[];
+	galleryItems: readonly PetGalleryItem[];
+}): string | null {
+	const systemMatch = systemItems.find((item) => item.id === itemId);
+
+	if (systemMatch) {
+		return systemMatch.src;
+	}
+
+	const userMatch = galleryItems.find((item) => item.id === itemId);
+	return userMatch?.src ?? null;
+}
+
 function isPetConsoleSection(value: string | undefined): value is PetConsoleSection {
 	return PET_CONSOLE_SECTIONS.some((section) => section.id === value);
 }
@@ -243,20 +262,17 @@ function renderGalleryCards({
 	items,
 	origin,
 	openMenuId,
+	activeTerminalLibrarySlot,
 }: {
 	items: readonly (PetGalleryItem | PetSystemGalleryItem)[];
 	origin: PetGalleryOrigin;
 	openMenuId: string | null;
+	activeTerminalLibrarySlot: PetVisualSlot | null;
 }): string {
 	return items
 		.map((item) => {
 			const itemId = escapeHtml(item.id);
 			const title = escapeHtml("name" in item ? item.name : item.title);
-			const description = escapeHtml(
-				"name" in item
-					? "单独保存在图库中，当前不会立即替换桌宠外观。"
-					: item.description,
-			);
 			const isMenuOpen = openMenuId === item.id;
 			const src = escapeHtml(item.src);
 
@@ -277,7 +293,6 @@ function renderGalleryCards({
 							data-gallery-preview-open="${itemId}"
 							data-gallery-item-src="${src}"
 							data-gallery-item-title="${title}"
-							data-gallery-item-copy="${description}"
 							aria-label="预览 ${title}"
 						>
 							<img class="pet-gallery-card__image" src="${src}" alt="${title}" />
@@ -293,6 +308,17 @@ function renderGalleryCards({
 						>
 							⋯
 						</button>
+						${activeTerminalLibrarySlot !== null
+							? `
+								<button
+									class="pet-console-button pet-console-button--ghost"
+									type="button"
+									data-gallery-apply="${itemId}"
+								>
+									应用到当前槽位
+								</button>
+							`.trim()
+							: ""}
 						<div
 							class="pet-gallery-card__menu"
 							id="gallery-menu-${itemId}"
@@ -335,17 +361,26 @@ function renderGalleryPanel({
 	galleryItems,
 	openMenuId,
 	feedbackMessage,
+	activeTerminalLibrarySlot,
 }: {
 	systemItems: readonly PetSystemGalleryItem[];
 	galleryItems: readonly PetGalleryItem[];
 	openMenuId: string | null;
 	feedbackMessage: string;
+	activeTerminalLibrarySlot: PetVisualSlot | null;
 }): string {
 	const combinedItems = [
 		...galleryItems.map((item) => ({ item, origin: "user" as const })),
 		...systemItems.map((item) => ({ item, origin: "system" as const })),
 	];
 	const countsLabel = `System ${systemItems.length} · User ${galleryItems.length}`;
+	const isTerminalSelectionMode = activeTerminalLibrarySlot !== null;
+	const caption = isTerminalSelectionMode
+		? "当前正在为终端槽位选择图片，可直接应用到当前槽位。"
+		: "系统图片保持只读，用户上传继续本地持久化；当前只提供轻量浏览与占位操作。";
+	const metaSummary = isTerminalSelectionMode
+		? "选择图片后会立即写回当前终端槽位"
+		: "统一平铺浏览 · 操作暂为占位";
 
 	return `
 		<section class="pet-console-panel" data-console-panel="gallery">
@@ -353,16 +388,18 @@ function renderGalleryPanel({
 				<div class="pet-console-section__heading">
 					<p class="pet-console-section__eyebrow">Gallery</p>
 					<h2>图片库</h2>
-					<p class="pet-console-section__caption">系统图片保持只读，用户上传继续本地持久化；当前只提供轻量浏览与占位操作。</p>
+					<p class="pet-console-section__caption">${caption}</p>
+					${activeTerminalLibrarySlot !== null
+						? `<p class="pet-gallery-panel__selection" data-gallery-selection-slot>当前替换槽位：${escapeHtml(activeTerminalLibrarySlot)}</p>`
+						: ""}
 				</div>
-				<label class="pet-console-button pet-console-button--primary">
-					<span>上传图片</span>
-					<input data-gallery-upload type="file" accept="image/*" multiple />
-				</label>
+				${isTerminalSelectionMode
+					? ""
+					: `<label class="pet-console-button pet-console-button--primary"><span>上传图片</span><input data-gallery-upload type="file" accept="image/*" multiple /></label>`}
 			</div>
 			<div class="pet-gallery-panel__meta" data-gallery-meta>
 				<span>${countsLabel}</span>
-				<span>统一平铺浏览 · 操作暂为占位</span>
+				<span>${metaSummary}</span>
 			</div>
 			<p class="pet-gallery-feedback" data-gallery-feedback aria-live="polite">${escapeHtml(feedbackMessage)}</p>
 			<div class="pet-gallery-grid" data-gallery-grid>
@@ -372,6 +409,7 @@ function renderGalleryPanel({
 							items: [item],
 							origin,
 							openMenuId,
+							activeTerminalLibrarySlot,
 						}),
 					)
 					.join("")}
@@ -471,12 +509,10 @@ function renderTerminalStateGroupDetail({
 									<div class="pet-terminal-action-group__controls">
 										<div class="pet-terminal-action-group__toolbar">
 											<strong data-settings-status="${actionGroup.slot}">${statusLabel}</strong>
-											<label class="pet-console-button pet-console-button--primary">
-												<span>导入图片</span>
-												<input data-settings-input="${actionGroup.slot}" type="file" accept="image/*" />
-											</label>
+											<button class="pet-console-button pet-console-button--primary" type="button" data-terminal-choose-library="${actionGroup.slot}">从图片库选择</button>
 											<button class="pet-console-button pet-console-button--ghost" type="button" data-action="reset-terminal-asset" data-slot="${actionGroup.slot}"${appearanceSources[actionGroup.slot] ? "" : " disabled"}>恢复默认</button>
 										</div>
+										<p class="pet-terminal-action-group__hint" data-terminal-library-hint>当前仅支持从图片库替换素材</p>
 										<div class="pet-terminal-action-group__field-grid">
 											<label class="pet-console-field" for="terminal-duration-${actionGroup.slot}">
 												<div class="pet-console-field__header">
@@ -556,6 +592,7 @@ function renderConsoleMarkup({
 	expandedActionGroups,
 	openGalleryMenuId,
 	galleryFeedbackMessage,
+	activeTerminalLibrarySlot,
 }: {
 	petScale: number;
 	idleRestDelayMs: number;
@@ -571,6 +608,7 @@ function renderConsoleMarkup({
 	expandedActionGroups: ReadonlySet<PetVisualSlot>;
 	openGalleryMenuId: string | null;
 	galleryFeedbackMessage: string;
+	activeTerminalLibrarySlot: PetVisualSlot | null;
 	bundledGalleryItems: readonly BundledSystemGalleryItem[];
 }): string {
 	const customizedCount = Object.keys(appearanceSources).length;
@@ -666,6 +704,7 @@ function renderConsoleMarkup({
 						galleryItems,
 						openMenuId: openGalleryMenuId,
 						feedbackMessage: galleryFeedbackMessage,
+						activeTerminalLibrarySlot,
 					})
 				: activeSection === "parameters"
 					? `
@@ -804,6 +843,7 @@ export function mountPetConsoleApp(
 		: "overview";
 	let activeTerminalGroupId: PetTerminalStateGroupId | null = null;
 	let expandedTerminalActionGroups = new Set<PetVisualSlot>();
+	let activeTerminalLibrarySlot: PetVisualSlot | null = null;
 	let openGalleryMenuId: string | null = null;
 	let galleryFeedbackMessage = DEFAULT_GALLERY_FEEDBACK;
 	let galleryRootEventsController: AbortController | null = null;
@@ -969,6 +1009,7 @@ export function mountPetConsoleApp(
 			expandedActionGroups: expandedTerminalActionGroups,
 			openGalleryMenuId,
 			galleryFeedbackMessage,
+			activeTerminalLibrarySlot,
 		});
 
 		const sectionActions = Array.from(
@@ -985,6 +1026,7 @@ export function mountPetConsoleApp(
 
 				activeSection = target;
 				openGalleryMenuId = null;
+				activeTerminalLibrarySlot = null;
 				if (target === "assets") {
 					activeTerminalGroupId = null;
 					expandedTerminalActionGroups = new Set<PetVisualSlot>();
@@ -1057,6 +1099,9 @@ export function mountPetConsoleApp(
 			const galleryPreviewActions = Array.from(
 				root.querySelectorAll<HTMLButtonElement>("[data-gallery-preview-open]"),
 			);
+			const galleryApplyActions = Array.from(
+				root.querySelectorAll<HTMLButtonElement>("[data-gallery-apply]"),
+			);
 			const galleryMenuTriggers = Array.from(
 				root.querySelectorAll<HTMLButtonElement>("[data-gallery-menu-trigger]"),
 			);
@@ -1066,9 +1111,11 @@ export function mountPetConsoleApp(
 			const galleryMenuActions = Array.from(
 				root.querySelectorAll<HTMLButtonElement>("[data-gallery-action]"),
 			);
-			if (!galleryPanel || !galleryFeedback || !galleryUploadInput) {
+			if (!galleryPanel || !galleryFeedback) {
 				throw new Error("Console gallery controls failed to mount");
 			}
+
+			const systemGalleryItems = createSystemGalleryItems(appearance, bundledGalleryItems);
 
 			const syncGalleryMenuState = (): void => {
 				galleryMenuTriggers.forEach((trigger) => {
@@ -1136,7 +1183,7 @@ export function mountPetConsoleApp(
 					});
 				});
 
-			galleryUploadInput.addEventListener("change", async () => {
+			galleryUploadInput?.addEventListener("change", async () => {
 				const files = Array.from(galleryUploadInput.files ?? []);
 
 				if (files.length === 0) {
@@ -1185,6 +1232,42 @@ export function mountPetConsoleApp(
 							: "详情功能即将推出";
 					syncGalleryMenuState();
 					syncGalleryFeedback();
+				});
+			});
+
+			galleryApplyActions.forEach((action) => {
+				action.addEventListener("click", () => {
+					const itemId = action.dataset.galleryApply;
+					const source = itemId
+						? resolveGallerySourceForItem({
+							itemId,
+							systemItems: systemGalleryItems,
+							galleryItems: preferences.galleryItems,
+						})
+						: null;
+
+					if (!activeTerminalLibrarySlot || !source) {
+						galleryFeedbackMessage = "应用失败，请稍后重试";
+						syncGalleryFeedback();
+						return;
+					}
+
+					preferences = {
+						...preferences,
+						appearanceSources: {
+							...preferences.appearanceSources,
+							[activeTerminalLibrarySlot]: source,
+						},
+					};
+					appearanceConfig = applySavedAppearanceSources(
+						appearance,
+						preferences.appearanceSources,
+					);
+					activeTerminalLibrarySlot = null;
+					activeSection = "assets";
+					galleryFeedbackMessage = DEFAULT_GALLERY_FEEDBACK;
+					persist();
+					syncMarkup();
 				});
 			});
 		}
@@ -1246,12 +1329,12 @@ export function mountPetConsoleApp(
 						return;
 					}
 
-					const input = root.querySelector<HTMLInputElement>(`[data-settings-input="${slot}"]`);
+					const chooseLibraryAction = root.querySelector<HTMLButtonElement>(`[data-terminal-choose-library="${slot}"]`);
 					const resetAction = root.querySelector<HTMLButtonElement>(`[data-action="reset-terminal-asset"][data-slot="${slot}"]`);
 					const durationInput = root.querySelector<HTMLInputElement>(`[data-terminal-duration="${slot}"]`);
 					const actionTypeSelect = root.querySelector<HTMLSelectElement>(`[data-terminal-action-type="${slot}"]`);
 
-					if (!input || !resetAction || !durationInput || !actionTypeSelect) {
+					if (!chooseLibraryAction || !resetAction || !durationInput || !actionTypeSelect) {
 						throw new Error(`Console terminal controls for ${slot} failed to mount`);
 					}
 
@@ -1279,26 +1362,11 @@ export function mountPetConsoleApp(
 						syncTerminalActionGroupPanel(slot);
 					};
 
-					input.addEventListener("change", async () => {
-						const file = input.files?.[0];
-
-						if (!file) {
-							return;
-						}
-
-						const dataUrl = await readFileAsDataUrl(file);
-						preferences = {
-							...preferences,
-							appearanceSources: {
-								...preferences.appearanceSources,
-								[slot]: dataUrl,
-							},
-						};
-						appearanceConfig = applySavedAppearanceSources(
-							appearance,
-							preferences.appearanceSources,
-						);
-						persist();
+					chooseLibraryAction.addEventListener("click", () => {
+						activeTerminalLibrarySlot = slot;
+						activeSection = "gallery";
+						openGalleryMenuId = null;
+						galleryFeedbackMessage = DEFAULT_GALLERY_FEEDBACK;
 						syncMarkup();
 					});
 

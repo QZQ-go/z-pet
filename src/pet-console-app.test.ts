@@ -840,29 +840,9 @@ describe('pet-console-app', () => {
     expect(root.querySelector('[data-terminal-action-group][open]')).toBeNull();
   });
 
-  it('persists image, duration, and action type edits for an action group', async () => {
-    const root = document.createElement('div');
-    const storage = createStorageStub();
-
-    class MockFileReader {
-      result: string | ArrayBuffer | null = null;
-      private listeners = new Map<string, Array<() => void>>();
-
-      addEventListener(type: string, listener: () => void): void {
-        const existing = this.listeners.get(type) ?? [];
-        existing.push(listener);
-        this.listeners.set(type, existing);
-      }
-
-      readAsDataURL(): void {
-        this.result = 'data:image/png;base64,console-idle';
-        for (const listener of this.listeners.get('load') ?? []) {
-          listener();
-        }
-      }
-    }
-
-    vi.stubGlobal('FileReader', MockFileReader);
+	it('exposes a library-selection action for terminal replacement and keeps duration and action type edits', () => {
+		const root = document.createElement('div');
+		const storage = createStorageStub();
 
 		mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
@@ -873,42 +853,189 @@ describe('pet-console-app', () => {
 		root.querySelector<HTMLElement>('[data-terminal-open-group="free-activity"]')?.click();
 
 		const actionGroup = root.querySelector<HTMLDetailsElement>('[data-terminal-action-group="rest-phone"]');
-		const input = root.querySelector<HTMLInputElement>('[data-settings-input="rest-phone"]');
+		const chooseButton = root.querySelector<HTMLButtonElement>('[data-terminal-choose-library="rest-phone"]');
 		const durationInput = root.querySelector<HTMLInputElement>('[data-terminal-duration="rest-phone"]');
 		const actionTypeSelect = root.querySelector<HTMLSelectElement>('[data-terminal-action-type="rest-phone"]');
 
-    if (!actionGroup || !input || !durationInput || !actionTypeSelect) {
-      throw new Error('Expected terminal action-group controls to mount');
-    }
+		expect(root.querySelector('[data-settings-input="rest-phone"]')).toBeNull();
+		expect(chooseButton?.textContent).toContain('从图片库选择');
 
-    actionGroup.open = true;
+		if (!actionGroup || !chooseButton || !durationInput || !actionTypeSelect) {
+			throw new Error('Expected terminal action-group controls to mount');
+		}
 
-    Object.defineProperty(input, 'files', {
-      configurable: true,
-      value: [new File(['pet'], 'rest-phone.png', { type: 'image/png' })],
-    });
+		actionGroup.open = true;
 
-    input.dispatchEvent(new Event('change', { bubbles: true }));
-    await Promise.resolve();
-    await Promise.resolve();
+		durationInput.value = '6500';
+		durationInput.dispatchEvent(new Event('input', { bubbles: true }));
+		actionTypeSelect.value = 'sway';
+		actionTypeSelect.dispatchEvent(new Event('change', { bubbles: true }));
 
-    durationInput.value = '6500';
-    durationInput.dispatchEvent(new Event('input', { bubbles: true }));
-    actionTypeSelect.value = 'sway';
-    actionTypeSelect.dispatchEvent(new Event('change', { bubbles: true }));
+		expect(loadPetPreferences(storage).terminalActionGroupSettings['rest-phone']).toEqual({
+			durationMs: 6500,
+			actionType: 'sway',
+		});
+		expect(root.querySelector('[data-terminal-state-group-detail="free-activity"]')).not.toBeNull();
+	});
 
-    expect(loadPetPreferences(storage).appearanceSources['rest-phone']).toBe('data:image/png;base64,console-idle');
-			expect(loadPetPreferences(storage).terminalActionGroupSettings['rest-phone']).toEqual({
-				durationMs: 6500,
-				actionType: 'sway',
-			});
-			expect(root.querySelector<HTMLImageElement>('[data-settings-preview="rest-phone"]')?.getAttribute('src')).toBe('data:image/png;base64,console-idle');
-			expect(root.querySelector('[data-console-metric="override-count"]')).toBeNull();
-			expect(root.querySelector('[data-console-nav="assets"]')?.getAttribute('aria-current')).toBe('page');
-			expect(root.querySelector('[data-console-panel="assets"]')).not.toBeNull();
-			expect(root.querySelector('[data-console-panel="overview"]')).toBeNull();
-			expect(root.querySelector('[data-terminal-state-group-detail="free-activity"]')).not.toBeNull();
-  });
+	it('writes a library apply back into the active terminal slot', () => {
+		const root = document.createElement('div');
+		const storage = createStorageStub();
+
+		savePetPreferences(storage, {
+			petScale: 1,
+			restConfig: DEFAULT_PET_REST_CONFIG,
+			appearanceSources: {},
+			terminalActionGroupSettings: {},
+			galleryItems: [
+				{
+					id: 'gallery-1',
+					name: 'Quiet idle',
+					src: 'data:image/png;base64,gallery-idle',
+				},
+			],
+			dividerPercent: 50,
+		});
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+
+		root.querySelector<HTMLElement>('[data-console-nav="assets"]')?.click();
+		root.querySelector<HTMLElement>('[data-terminal-open-group="free-activity"]')?.click();
+		root.querySelector<HTMLButtonElement>('[data-terminal-choose-library="rest-phone"]')?.click();
+
+		expect(root.querySelector('[data-console-panel="gallery"]')).not.toBeNull();
+		expect(root.querySelector('[data-gallery-selection-slot]')?.textContent).toContain('rest-phone');
+		expect(root.querySelector('[data-gallery-upload]')).toBeNull();
+		expect(root.querySelector('[data-gallery-toolbar]')?.textContent).toContain('当前正在为终端槽位选择图片，可直接应用到当前槽位。');
+		expect(root.querySelector('[data-gallery-meta]')?.textContent).toContain('选择图片后会立即写回当前终端槽位');
+		expect(root.querySelector('[data-gallery-meta]')?.textContent).not.toContain('操作暂为占位');
+
+		root.querySelector<HTMLButtonElement>('[data-gallery-apply="gallery-1"]')?.click();
+
+		expect(loadPetPreferences(storage).appearanceSources['rest-phone']).toBe('data:image/png;base64,gallery-idle');
+		expect(root.querySelector('[data-terminal-state-group-detail="free-activity"]')).not.toBeNull();
+		expect(root.querySelector('[data-gallery-selection-slot]')).toBeNull();
+	});
+
+	it('writes the system gallery idle asset back into the active terminal slot', () => {
+		const root = document.createElement('div');
+		const storage = createStorageStub();
+
+		savePetPreferences(storage, {
+			petScale: 1,
+			restConfig: DEFAULT_PET_REST_CONFIG,
+			appearanceSources: {},
+			terminalActionGroupSettings: {},
+			dividerPercent: 50,
+		});
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+
+		root.querySelector<HTMLElement>('[data-console-nav="assets"]')?.click();
+		root.querySelector<HTMLElement>('[data-terminal-open-group="free-activity"]')?.click();
+		root.querySelector<HTMLButtonElement>('[data-terminal-choose-library="rest-phone"]')?.click();
+
+		const idleApply = root.querySelector<HTMLButtonElement>('[data-gallery-apply="idle"]');
+
+		expect(idleApply).not.toBeNull();
+
+		idleApply?.click();
+
+		expect(loadPetPreferences(storage).appearanceSources['rest-phone']).toBe('/idle.webp');
+		expect(root.querySelector('[data-terminal-state-group-detail="free-activity"]')).not.toBeNull();
+		expect(root.querySelector('[data-gallery-selection-slot]')).toBeNull();
+	});
+
+	it('clears terminal library selection mode on ordinary sidebar navigation', () => {
+		const root = document.createElement('div');
+		const storage = createStorageStub();
+
+		savePetPreferences(storage, {
+			petScale: 1,
+			restConfig: DEFAULT_PET_REST_CONFIG,
+			appearanceSources: {},
+			terminalActionGroupSettings: {},
+			galleryItems: [
+				{
+					id: 'gallery-1',
+					name: 'Quiet idle',
+					src: 'data:image/png;base64,gallery-idle',
+				},
+			],
+			dividerPercent: 50,
+		});
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+
+		root.querySelector<HTMLElement>('[data-console-nav="assets"]')?.click();
+		root.querySelector<HTMLElement>('[data-terminal-open-group="free-activity"]')?.click();
+		root.querySelector<HTMLButtonElement>('[data-terminal-choose-library="rest-phone"]')?.click();
+
+		expect(root.querySelector('[data-gallery-selection-slot]')?.textContent).toContain('rest-phone');
+
+		root.querySelector<HTMLElement>('[data-console-nav="parameters"]')?.click();
+		root.querySelector<HTMLElement>('[data-console-nav="gallery"]')?.click();
+
+		expect(root.querySelector('[data-console-panel="gallery"]')).not.toBeNull();
+		expect(root.querySelector('[data-gallery-selection-slot]')).toBeNull();
+		expect(root.querySelector('[data-gallery-apply]')).toBeNull();
+	});
+
+	it('leaves state untouched and shows 应用失败 when gallery apply misses its target', () => {
+		const root = document.createElement('div');
+		const storage = createStorageStub();
+
+		savePetPreferences(storage, {
+			petScale: 1,
+			restConfig: DEFAULT_PET_REST_CONFIG,
+			appearanceSources: {
+				'rest-phone': '/rest-phone.webp',
+			},
+			terminalActionGroupSettings: {
+				'rest-phone': {
+					durationMs: 6500,
+					actionType: 'sway',
+				},
+			},
+			galleryItems: [
+				{
+					id: 'gallery-1',
+					name: 'Quiet idle',
+					src: 'data:image/png;base64,gallery-idle',
+				},
+			],
+			dividerPercent: 50,
+		});
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+
+		root.querySelector<HTMLElement>('[data-console-nav="assets"]')?.click();
+		root.querySelector<HTMLElement>('[data-terminal-open-group="free-activity"]')?.click();
+		root.querySelector<HTMLButtonElement>('[data-terminal-choose-library="rest-phone"]')?.click();
+
+		const before = loadPetPreferences(storage);
+		const missingApply = root.querySelector<HTMLButtonElement>('[data-gallery-apply="gallery-1"]');
+
+		expect(missingApply).not.toBeNull();
+
+		missingApply?.setAttribute('data-gallery-apply', 'missing-item');
+		missingApply?.click();
+
+		expect(loadPetPreferences(storage)).toEqual(before);
+		expect(root.querySelector('[data-gallery-feedback]')?.textContent).toContain('应用失败');
+	});
 
   it('keeps the active terminal action-group duration control mounted while editing', () => {
     const root = document.createElement('div');
