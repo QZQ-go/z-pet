@@ -1292,21 +1292,13 @@ export function mountPetConsoleApp(
 						return;
 					}
 
-					preferences = {
-						...preferences,
-						appearanceSources: {
-							...preferences.appearanceSources,
-							[activeTerminalLibrarySlot]: source,
-						},
-					};
-					appearanceConfig = applySavedAppearanceSources(
-						appearance,
-						preferences.appearanceSources,
+					const targetSlot = activeTerminalLibrarySlot;
+					applyLocalPreferenceUpdate(() =>
+						preferencesService.setAppearanceSource(targetSlot, source),
 					);
 					activeTerminalLibrarySlot = null;
 					activeSection = "assets";
 					galleryFeedbackMessage = DEFAULT_GALLERY_FEEDBACK;
-					persist();
 					syncMarkup();
 				});
 			});
