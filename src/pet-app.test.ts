@@ -944,6 +944,49 @@ describe('pet-app', () => {
     expect(windowController.syncWindowSizeCalls).toHaveLength(syncCallCountAtMinimum);
   });
 
+  it.each([
+    ['top-left', 'bottom-right'],
+    ['top-right', 'bottom-left'],
+    ['bottom-left', 'top-right'],
+    ['bottom-right', 'top-left'],
+  ] as const)('keeps the opposite corner fixed during Windows manual resize drags from %s', async (corner, expectedAnchor) => {
+    vi.stubGlobal('__TAURI_INTERNALS__', {});
+    vi.spyOn(window.navigator, 'platform', 'get').mockReturnValue('Win32');
+    vi.spyOn(window.navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 (Windows NT 10.0; Win64; x64)');
+
+    const root = document.createElement('div');
+    const windowController = createWindowControllerSpy();
+
+    Object.defineProperty(window.screen, 'availHeight', {
+      configurable: true,
+      value: 1320,
+    });
+
+    await mountPetApp(root, {
+      appearance: createTestAppearance(),
+      storage: createStorageStub(),
+      windowController,
+    });
+
+    enterResizeMode(root);
+    await flushMicrotasks();
+
+    const resizeHandle = getResizeHandle(root, corner);
+    resizeHandle.dispatchEvent(new MouseEvent('mousedown', {
+      bubbles: true,
+      button: 0,
+      screenX: 600,
+      screenY: 500,
+    }));
+    window.dispatchEvent(new MouseEvent('mousemove', {
+      bubbles: true,
+      screenX: corner.includes('left') ? 540 : 660,
+      screenY: corner.includes('top') ? 440 : 560,
+    }));
+
+    expect(getLastItem(windowController.syncWindowSizeAnchorCalls)).toBe(expectedAnchor);
+  });
+
   it('keeps the preview scale inside the available window height during manual Windows resize drags', async () => {
     vi.stubGlobal('__TAURI_INTERNALS__', {});
     vi.spyOn(window.navigator, 'platform', 'get').mockReturnValue('Win32');
@@ -1036,6 +1079,41 @@ describe('pet-app', () => {
     expect(root.querySelector<HTMLElement>('[data-resize-scale-label]')?.textContent).toBe(scaleLabelBeforeEcho);
     expect(windowController.syncWindowSizeCalls).toHaveLength(syncCallCountBeforeEcho);
     expect(getLastItem(windowController.syncWindowSizeCalls)).not.toEqual(echoedNativeResizeSize);
+  });
+
+  it('keeps the opposite corner fixed when correcting a native resize while a left-bottom drag is active', async () => {
+    const root = document.createElement('div');
+    const windowController = createWindowControllerSpy();
+    const editingWindowSize = resolvePetLayoutContract(1, true).windowSize;
+    const nativeResizeSize = {
+      width: editingWindowSize.width + 24,
+      height: editingWindowSize.height + 12,
+    };
+
+    Object.defineProperty(window.screen, 'availHeight', {
+      configurable: true,
+      value: 1320,
+    });
+
+    await mountPetApp(root, {
+      appearance: createTestAppearance(),
+      storage: createStorageStub(),
+      windowController,
+    });
+
+    enterResizeMode(root);
+
+    const resizeHandle = getResizeHandle(root, 'bottom-left');
+    resizeHandle.dispatchEvent(new MouseEvent('mousedown', {
+      bubbles: true,
+      button: 0,
+      clientX: 100,
+      clientY: 100,
+    }));
+
+    await windowController.triggerResize(nativeResizeSize);
+
+    expect(getLastItem(windowController.syncWindowSizeAnchorCalls)).toBe('top-right');
   });
 
   it('starts native resize dragging from the handle instead of queuing manual window syncs', async () => {

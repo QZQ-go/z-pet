@@ -326,6 +326,21 @@ function createCustomizedSlots(
 	);
 }
 
+function resolveResizeAnchorFromActiveCorner(
+	corner: ResizeCorner,
+): PetWindowResizeAnchor {
+	switch (corner) {
+		case "top-left":
+			return "bottom-right";
+		case "top-right":
+			return "bottom-left";
+		case "bottom-left":
+			return "top-right";
+		case "bottom-right":
+			return "top-left";
+	}
+}
+
 export function mountPetApp(
 	root: HTMLElement,
 	{
@@ -769,7 +784,7 @@ export function mountPetApp(
 			windowController.syncWindowSizeKeepingAnchor
 				? windowController.syncWindowSizeKeepingAnchor(
 						nextLayout,
-						activeResizeCorner,
+						resolveResizeAnchorFromActiveCorner(activeResizeCorner),
 					)
 				: (windowController.syncWindowSizeKeepingCenter?.(nextLayout) ??
 					windowController.syncWindowSizeKeepingBottomCenter(nextLayout));
@@ -982,7 +997,7 @@ export function mountPetApp(
 			activeResizeCorner && windowController.syncWindowSizeKeepingAnchor
 				? windowController.syncWindowSizeKeepingAnchor(
 						expectedLayout,
-						activeResizeCorner as PetWindowResizeAnchor,
+						resolveResizeAnchorFromActiveCorner(activeResizeCorner),
 					)
 				: (windowController.syncWindowSizeKeepingCenter?.(expectedLayout) ??
 					windowController.syncWindowSizeKeepingBottomCenter(expectedLayout));
