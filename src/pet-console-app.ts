@@ -24,7 +24,7 @@ import { openPetGalleryPreviewWindow } from "./pet-gallery-preview-window";
 type PetTerminalStateGroupId = PetTerminalStateGroup["id"];
 type PetGalleryOrigin = "system" | "user";
 
-const DEFAULT_GALLERY_FEEDBACK = "轻点图片可查看预览；更多操作暂为 UI 占位。";
+const DEFAULT_GALLERY_FEEDBACK = "";
 
 const PET_TERMINAL_STATE_GROUP_IDS: readonly PetTerminalStateGroupId[] = [
 	"idle",
@@ -299,11 +299,9 @@ function renderGalleryCards({
 							data-gallery-item-src="${src}"
 							data-gallery-item-title="${title}"
 							data-gallery-item-copy="${description}"
-							aria-describedby="gallery-preview-hint-${itemId}"
 							aria-label="预览 ${title}"
 						>
 							<img class="pet-gallery-card__image" src="${src}" alt="${title}" />
-							<span class="pet-gallery-card__preview-hint" id="gallery-preview-hint-${itemId}">点击预览</span>
 						</button>
 						<button
 							class="pet-console-button pet-gallery-card__menu-trigger"

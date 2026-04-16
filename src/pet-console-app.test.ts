@@ -382,6 +382,8 @@ describe('pet-console-app', () => {
 
 		const galleryPanel = root.querySelector<HTMLElement>('[data-console-panel="gallery"]');
 		const galleryToolbar = root.querySelector<HTMLElement>('[data-gallery-toolbar]');
+		const galleryToolbarSummary = root.querySelector<HTMLElement>('[data-gallery-toolbar-summary]');
+		const galleryMeta = root.querySelector<HTMLElement>('[data-gallery-meta]');
 		const galleryGrid = root.querySelector<HTMLElement>('[data-gallery-grid]');
 		const idleMenuTrigger = root.querySelector<HTMLButtonElement>('[data-gallery-menu-trigger="idle"]');
 		const userPreview = root.querySelector<HTMLButtonElement>('[data-gallery-preview-open="gallery-1"]');
@@ -390,6 +392,8 @@ describe('pet-console-app', () => {
 		expect(galleryPanel).not.toBeNull();
 		expect(root.querySelector('[data-console-panel="overview"]')).toBeNull();
 		expect(galleryToolbar).not.toBeNull();
+		expect(galleryToolbarSummary).toBeNull();
+		expect(galleryMeta).not.toBeNull();
 		expect(galleryGrid).not.toBeNull();
 		expect(root.querySelector('[data-gallery-actions]')).toBeNull();
 		expect(root.querySelector('[data-gallery-content]')).toBeNull();
@@ -399,9 +403,17 @@ describe('pet-console-app', () => {
 		expect(root.querySelectorAll('[data-gallery-system-badge]')).toHaveLength(9);
 		expect(root.querySelectorAll('[data-gallery-menu-trigger]')).toHaveLength(10);
 		expect(root.querySelectorAll('[data-gallery-preview-open]')).toHaveLength(10);
+		expect(root.querySelectorAll('.pet-gallery-card__preview-hint')).toHaveLength(0);
+		expect(userPreview?.hasAttribute('aria-describedby')).toBe(false);
 		expect(root.querySelector('[data-gallery-delete]')).toBeNull();
 		expect(root.querySelector('.pet-gallery-card__meta')).toBeNull();
 		expect(root.querySelector('.pet-gallery-card__status')).toBeNull();
+		expect(galleryMeta?.textContent).toContain('System 9 · User 1');
+		expect(galleryToolbar?.textContent).toContain('系统图片保持只读，用户上传继续本地持久化；当前只提供轻量浏览与占位操作。');
+		expect(galleryToolbar?.textContent).toContain('上传图片');
+		expect(root.textContent).not.toContain('轻点图片可查看预览；更多操作暂为 UI 占位。');
+		expect(root.textContent).not.toContain('点击预览');
+		expect(root.textContent).toContain('统一平铺浏览 · 操作暂为占位');
 		expect(
 			root.querySelector('[data-gallery-origin="user"] [data-gallery-system-badge]'),
 		).toBeNull();
