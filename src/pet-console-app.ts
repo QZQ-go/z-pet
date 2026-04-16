@@ -5,6 +5,8 @@ import {
 	replacePetAssetSource,
 	resolveAssetForSlot,
 } from "./pet-appearance";
+import type { BundledSystemGalleryItem } from "./pet-bundled-assets";
+import { openPetGalleryPreviewWindow } from "./pet-gallery-preview-window";
 import {
 	clampDividerPercent,
 	clampIdleRestDelayMs,
@@ -19,7 +21,6 @@ import {
 	createDesktopPetTerminalModel,
 	type PetTerminalStateGroup,
 } from "./pet-terminal-model";
-import { openPetGalleryPreviewWindow } from "./pet-gallery-preview-window";
 
 type PetTerminalStateGroupId = PetTerminalStateGroup["id"];
 type PetGalleryOrigin = "system" | "user";
@@ -111,7 +112,7 @@ const PET_GALLERY_SYSTEM_COPY: Record<
 type PetConsoleSection = (typeof PET_CONSOLE_SECTIONS)[number]["id"];
 
 interface PetSystemGalleryItem {
-	id: PetVisualSlot;
+	id: string;
 	title: string;
 	description: string;
 	src: string;
@@ -120,6 +121,7 @@ interface PetSystemGalleryItem {
 interface MountPetConsoleAppOptions {
 	appearance: PetAppearanceConfig;
 	storage?: Storage;
+	bundledGalleryItems?: readonly BundledSystemGalleryItem[];
 }
 
 function createFallbackStorage(): Pick<Storage, "getItem" | "setItem"> {
@@ -234,10 +236,11 @@ function formatGalleryItemName(fileName: string): string {
 
 function createSystemGalleryItems(
 	appearance: PetAppearanceConfig,
+	bundledGalleryItems: readonly BundledSystemGalleryItem[] = [],
 ): PetSystemGalleryItem[] {
 	const slotBindings = getPetSlotBindings(appearance);
 
-	return Object.keys(slotBindings).map((slot) => {
+	const slotItems = Object.keys(slotBindings).map((slot) => {
 		const visualSlot = slot as PetVisualSlot;
 		const copy = PET_GALLERY_SYSTEM_COPY[visualSlot];
 
@@ -248,6 +251,8 @@ function createSystemGalleryItems(
 			src: resolveAssetForSlot(appearance, visualSlot).src,
 		};
 	});
+
+	return [...slotItems, ...bundledGalleryItems.map((item) => ({ ...item }))];
 }
 
 function isPetConsoleSection(value: string | undefined): value is PetConsoleSection {
@@ -571,6 +576,7 @@ function renderConsoleMarkup({
 	appearanceSources,
 	galleryItems,
 	terminalActionGroupSettings,
+	bundledGalleryItems,
 	activeSection,
 	activeTerminalGroupId,
 	expandedActionGroups,
@@ -591,9 +597,13 @@ function renderConsoleMarkup({
 	expandedActionGroups: ReadonlySet<PetVisualSlot>;
 	openGalleryMenuId: string | null;
 	galleryFeedbackMessage: string;
+	bundledGalleryItems: readonly BundledSystemGalleryItem[];
 }): string {
 	const customizedCount = Object.keys(appearanceSources).length;
-	const systemGalleryItems = createSystemGalleryItems(baseAppearance);
+	const systemGalleryItems = createSystemGalleryItems(
+		baseAppearance,
+		bundledGalleryItems,
+	);
 	const terminalModel = createDesktopPetTerminalModel({
 		appearanceSources,
 		actionGroupSettings: terminalActionGroupSettings,
@@ -805,7 +815,7 @@ function renderConsoleMarkup({
 
 export function mountPetConsoleApp(
 	root: HTMLElement,
-	{ appearance, storage }: MountPetConsoleAppOptions,
+	{ appearance, storage, bundledGalleryItems = [] }: MountPetConsoleAppOptions,
 ): () => void {
 	const preferencesStorage = resolveStorage(storage);
 	const initialSection =
@@ -979,6 +989,7 @@ export function mountPetConsoleApp(
 			appearanceSources: preferences.appearanceSources,
 			galleryItems: preferences.galleryItems,
 			terminalActionGroupSettings: preferences.terminalActionGroupSettings,
+			bundledGalleryItems,
 			activeSection,
 			activeTerminalGroupId,
 			expandedActionGroups: expandedTerminalActionGroups,

@@ -458,6 +458,36 @@ describe('pet-console-app', () => {
 		expect(root.querySelector('[data-gallery-feedback]')?.textContent).toContain('删除功能即将推出');
 	});
 
+	it('renders bundled gallery-only system images without binding them to runtime slots', () => {
+		const root = document.createElement('div');
+		const storage = createStorageStub();
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+			bundledGalleryItems: [
+				{
+					id: 'bundled-greeting-phone-call',
+					title: 'Q版小舞（触发态-打电话）',
+					description: '导入到系统图库，暂不接入运行时。',
+					src: '/bundled-phone-call.webp',
+				},
+			],
+		});
+
+		openGalleryPanel(root);
+
+		expect(root.querySelectorAll('[data-gallery-origin="system"]')).toHaveLength(10);
+		expect(root.querySelectorAll('[data-gallery-card]')).toHaveLength(10);
+		expect(root.querySelector('[data-gallery-preview-open="bundled-greeting-phone-call"]')).not.toBeNull();
+		expect(root.querySelector('[data-gallery-menu-trigger="bundled-greeting-phone-call"]')).not.toBeNull();
+		expect(root.querySelector('[data-gallery-action="delete"][data-gallery-item-id="bundled-greeting-phone-call"]')).toBeNull();
+		expect(root.querySelector('[data-gallery-meta]')?.textContent).toContain('System 10 · User 0');
+		expect(
+			root.querySelector<HTMLImageElement>('[data-gallery-item-id="bundled-greeting-phone-call"] .pet-gallery-card__image')?.alt,
+		).toBe('Q版小舞（触发态-打电话）');
+	});
+
 	it('dismisses an open gallery menu on outside click and Escape', () => {
 		const root = document.createElement('div');
 		const storage = createStorageStub();
