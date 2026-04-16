@@ -11,6 +11,7 @@ import petWorkingUrl from "./assets/pet-working.webp";
 import { mountPetApp } from "./pet-app";
 import { createDefaultPetAppearanceConfig } from "./pet-appearance";
 import { mountPetConsoleApp } from "./pet-console-app";
+import { mountPetGalleryPreviewApp } from "./pet-gallery-preview-app";
 
 const app = document.querySelector<HTMLDivElement>("#app");
 
@@ -37,6 +38,11 @@ void (async () => {
 		await mountPetConsoleApp(app, {
 			appearance,
 		});
+		return;
+	}
+
+	if (view === "gallery-preview") {
+		mountPetGalleryPreviewApp(app);
 		return;
 	}
 
