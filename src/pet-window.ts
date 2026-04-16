@@ -24,6 +24,7 @@ export interface PetWindowController {
   focusWindow(): Promise<void>;
   startDragging(): Promise<void>;
   startResizing?(corner: PetWindowResizeCorner): Promise<boolean>;
+  setMinWindowSize?(size: LogicalSizeValue | null): Promise<void>;
   closeWindow(): Promise<void>;
   syncWindowSizeKeepingBottomCenter(size: LogicalSizeValue): Promise<void>;
   syncWindowSizeKeepingCenter?(size: LogicalSizeValue): Promise<void>;
@@ -179,6 +180,24 @@ export function createPetWindowController(): PetWindowController {
       } catch (error) {
         logWindowControllerError('start resizing', error);
         return false;
+      }
+    },
+    async setMinWindowSize(size: LogicalSizeValue | null): Promise<void> {
+      if (!currentWindow) {
+        return;
+      }
+
+      try {
+        await currentWindow.setMinSize(
+          size
+            ? new LogicalSize(
+                Math.max(1, Math.round(size.width)),
+                Math.max(1, Math.round(size.height)),
+              )
+            : null,
+        );
+      } catch (error) {
+        logWindowControllerError('set minimum window size', error);
       }
     },
     async closeWindow(): Promise<void> {

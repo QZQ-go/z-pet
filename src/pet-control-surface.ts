@@ -38,6 +38,25 @@ function isMacOSRuntime(): boolean {
   return /mac/i.test(userAgent) || /mac/i.test(platform);
 }
 
+function isWindowsTauriRuntime(): boolean {
+  if (typeof window === 'undefined' || typeof navigator === 'undefined') {
+    return false;
+  }
+
+  const tauriRuntimePresent = '__TAURI_INTERNALS__' in window || '__TAURI__' in window;
+  if (!tauriRuntimePresent) {
+    return false;
+  }
+
+  const userAgent = navigator.userAgent || '';
+  const platform = navigator.platform || '';
+  return /win/i.test(userAgent) || /win/i.test(platform);
+}
+
+function shouldUseManualResize(): boolean {
+  return isMacOSRuntime() || isWindowsTauriRuntime();
+}
+
 interface PetControlSurfaceElements {
   card: HTMLElement;
   contextMenu: HTMLElement;
@@ -621,7 +640,7 @@ export function createPetControlSurface({
     event.stopPropagation();
     activeResizeCorner = corner;
 
-    if (isMacOSRuntime()) {
+    if (shouldUseManualResize()) {
       startManualResizeSession(corner, event);
       return;
     }
