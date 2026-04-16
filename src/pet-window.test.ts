@@ -173,6 +173,32 @@ describe('pet-window', () => {
     expect(startResizeDragging).toHaveBeenNthCalledWith(2, 'SouthEast');
   });
 
+  it('can set and clear the minimum logical window size', async () => {
+    const setMinSize = vi.fn(async () => undefined);
+
+    getCurrentWindowMock.mockReturnValue({
+      close: vi.fn(async () => undefined),
+      setIgnoreCursorEvents: vi.fn(async () => undefined),
+      setFocus: vi.fn(async () => undefined),
+      startDragging: vi.fn(async () => undefined),
+      startResizeDragging: vi.fn(async () => undefined),
+      setMinSize,
+      outerPosition: vi.fn(async () => ({ x: 0, y: 0 })),
+      outerSize: vi.fn(async () => ({ width: 360, height: 480 })),
+      scaleFactor: vi.fn(async () => 1),
+      onFocusChanged: vi.fn(async () => () => {}),
+      onResized: vi.fn(async () => () => {}),
+    });
+
+    const controller = createPetWindowController();
+
+    await controller.setMinWindowSize?.({ width: 233.6, height: 338.4 });
+    await controller.setMinWindowSize?.(null);
+
+    expect(setMinSize).toHaveBeenNthCalledWith(1, expect.objectContaining({ width: 234, height: 338 }));
+    expect(setMinSize).toHaveBeenNthCalledWith(2, null);
+  });
+
   it('returns logical outer size for the current window', async () => {
     getCurrentWindowMock.mockReturnValue({
       close: vi.fn(async () => undefined),

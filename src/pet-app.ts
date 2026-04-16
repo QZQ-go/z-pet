@@ -195,6 +195,22 @@ function resolveMaxPetScaleForScreenHeight(screenHeight: number): number {
 	return Math.min(MAX_PET_SCALE, Math.max(MIN_PET_SCALE, maxScaleFromScreen));
 }
 
+function isWindowsTauriRuntime(): boolean {
+	if (typeof window === "undefined" || typeof navigator === "undefined") {
+		return false;
+	}
+
+	const tauriRuntimePresent =
+		"__TAURI_INTERNALS__" in window || "__TAURI__" in window;
+	if (!tauriRuntimePresent) {
+		return false;
+	}
+
+	const userAgent = navigator.userAgent || "";
+	const platform = navigator.platform || "";
+	return /win/i.test(userAgent) || /win/i.test(platform);
+}
+
 function areLogicalSizesEqual(
 	left: LogicalSizeValue | null,
 	right: LogicalSizeValue | null,
@@ -202,22 +218,49 @@ function areLogicalSizesEqual(
 	return left?.width === right?.width && left?.height === right?.height;
 }
 
-function resolvePetScaleFromWindowWidth(
-	width: number,
+function resolvePetScaleFromWindowSize(
+	size: LogicalSizeValue,
 	maxPetScale: number,
+	isEditing: boolean,
 ): number {
-	if (!Number.isFinite(width) || width <= 0) {
+	if (!Number.isFinite(size.width) || size.width <= 0) {
 		return 1;
 	}
 
-	const subjectFrameWidth = width - PET_LAYOUT_SAFE_INSET_PX * 2;
+	const subjectFrameWidth = size.width - PET_LAYOUT_SAFE_INSET_PX * 2;
 
 	if (subjectFrameWidth <= 0) {
 		return 1;
 	}
 
-	return clampPetScale(subjectFrameWidth / PET_STAGE_BASE_WIDTH_PX, {
-		max: maxPetScale,
+	const widthBoundScale = clampPetScale(
+		subjectFrameWidth / PET_STAGE_BASE_WIDTH_PX,
+		{
+			max: maxPetScale,
+		},
+	);
+
+	if (!isEditing || !Number.isFinite(size.height) || size.height <= 0) {
+		return widthBoundScale;
+	}
+
+	let minimumScale = MIN_PET_SCALE;
+	let maximumScale = widthBoundScale;
+
+	for (let iteration = 0; iteration < 24; iteration += 1) {
+		const candidateScale = (minimumScale + maximumScale) / 2;
+		const candidateLayout = resolvePetWindowLayout(candidateScale, true);
+
+		if (candidateLayout.height <= size.height) {
+			minimumScale = candidateScale;
+			continue;
+		}
+
+		maximumScale = candidateScale;
+	}
+
+	return clampPetScale(minimumScale, {
+		max: Math.min(maxPetScale, widthBoundScale),
 	});
 }
 
@@ -298,6 +341,7 @@ export function mountPetApp(
 	const maxPetScale = resolveMaxPetScaleForScreenHeight(
 		window.screen?.availHeight ?? 0,
 	);
+	const shouldDeferNativeResizeCorrection = isWindowsTauriRuntime();
 	const initialPetScale = clampPetScale(initialPreferences.petScale, {
 		max: maxPetScale,
 	});
@@ -698,17 +742,26 @@ export function mountPetApp(
 	function syncWindowLayout({
 		petScale,
 		isEditing,
+		wasEditing,
 		activeResizeCorner,
 	}: {
 		petScale: number;
 		isEditing: boolean;
+		wasEditing: boolean;
 		activeResizeCorner: ResizeCorner | null;
 	}): void {
 		const nextLayout = resolvePetWindowLayout(petScale, isEditing);
+		if (isEditing !== wasEditing) {
+			void windowController.setMinWindowSize?.(
+				isEditing ? resolvePetWindowLayout(MIN_PET_SCALE, true) : null,
+			);
+		}
 
 		if (areLogicalSizesEqual(lastAppliedWindowLayout, nextLayout)) {
 			return;
 		}
+
+		lastAppliedWindowLayout = nextLayout;
 
 		const resizePromise =
 			isEditing &&
@@ -797,6 +850,7 @@ export function mountPetApp(
 			syncWindowLayout({
 				petScale: nextScale,
 				isEditing: false,
+				wasEditing: false,
 				activeResizeCorner: null,
 			});
 		}
@@ -910,7 +964,8 @@ export function mountPetApp(
 			return;
 		}
 
-		const nextScale = resolvePetScaleFromWindowWidth(size.width, maxPetScale);
+		const minimumEditingLayout = resolvePetWindowLayout(MIN_PET_SCALE, true);
+		const nextScale = resolvePetScaleFromWindowSize(size, maxPetScale, true);
 		controlSurface.syncResizePreviewScale(nextScale);
 
 		const expectedLayout = resolvePetWindowLayout(nextScale, true);
@@ -920,6 +975,33 @@ export function mountPetApp(
 		}
 
 		const activeResizeCorner = controlSurface.getActiveResizeCorner();
+		if (shouldDeferNativeResizeCorrection && activeResizeCorner) {
+			if (
+				size.width >= minimumEditingLayout.width &&
+				size.height >= minimumEditingLayout.height
+			) {
+				lastAppliedWindowLayout = size;
+				return;
+			}
+
+			const minimumCorrection =
+				windowController.syncWindowSizeKeepingAnchor?.(
+					minimumEditingLayout,
+					activeResizeCorner as PetWindowResizeAnchor,
+				) ??
+				windowController.syncWindowSizeKeepingBottomCenter(
+					minimumEditingLayout,
+				);
+
+			void minimumCorrection
+				.catch(() => {})
+				.then(() => {
+					lastAppliedWindowLayout = minimumEditingLayout;
+				});
+			lastAppliedWindowLayout = size;
+			return;
+		}
+
 		const correction =
 			activeResizeCorner && windowController.syncWindowSizeKeepingAnchor
 				? windowController.syncWindowSizeKeepingAnchor(
