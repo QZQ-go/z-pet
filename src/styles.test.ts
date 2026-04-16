@@ -114,9 +114,10 @@ describe('styles', () => {
       /overflow:\s*auto;/,
     ]);
     expectRuleContains('.pet-console-nav__action', [
+      /position:\s*relative;/,
       /justify-content:\s*flex-start;/,
       /min-height:\s*30px;/,
-      /padding:\s*4px\s+10px;/,
+      /padding:\s*4px\s+10px\s+4px\s+16px;/,
       /border-radius:\s*8px;/,
       /background:\s*transparent;/,
       /font-size:\s*13px;/,
@@ -132,10 +133,24 @@ describe('styles', () => {
       /outline:\s*none;/,
     ]);
      expectRuleContains('.pet-console-nav__action[aria-current="page"]', [
-      /border-color:\s*var\(--pet-console-border-strong\);/,
-      /background:\s*var\(--pet-console-surface-strong\);/,
+      /border-color:\s*transparent;/,
+      /background:\s*color-mix\(in srgb,\s*var\(--pet-console-surface\)\s*84%,\s*var\(--pet-console-surface-soft\)\s*16%\);/,
       /color:\s*var\(--pet-console-text\);/,
       /box-shadow:\s*none;/,
+    ]);
+    expectRuleContains('.pet-console-nav__action::before', [
+      /content:\s*"";/,
+      /position:\s*absolute;/,
+      /top:\s*6px;/,
+      /bottom:\s*6px;/,
+      /left:\s*8px;/,
+      /width:\s*3px;/,
+      /border-radius:\s*999px;/,
+      /background:\s*var\(--pet-console-text\);/,
+      /opacity:\s*0;/,
+    ]);
+    expectRuleContains('.pet-console-nav__action[aria-current="page"]::before', [
+      /opacity:\s*1;/,
     ]);
     expectRuleContains('.pet-console-main', [
       /padding:\s*40px;/,
@@ -150,8 +165,23 @@ describe('styles', () => {
       /box-shadow:\s*none;/,
     ]);
     expect(styles).not.toMatch(/--pet-console-accent:\s*#f54e00;/);
+    expect(styles).not.toMatch(/--pet-console-demo-highlight:/);
     expect(styles).not.toMatch(/\.pet-console-shell\s*{[^}]*grid-template-columns:\s*248px\s+minmax\(0,\s*1fr\);/);
   });
+
+	it('uses the Leading rail state as the default console nav selection and removes compare-mode styles', () => {
+		expect(styles).not.toMatch(/\.pet-console-shell--demo\s*\{/);
+		expect(styles).not.toMatch(/\.pet-console-main--demo\s*\{/);
+		expect(styles).not.toMatch(/\.pet-console-demo-grid\s*\{/);
+		expect(styles).not.toMatch(/\.pet-console-demo-card\s*\{/);
+		expect(styles).not.toMatch(/\.pet-console-demo-card__header\s*\{/);
+		expect(styles).not.toMatch(/\.pet-console-demo-card__title\s*\{/);
+		expect(styles).not.toMatch(/\.pet-console-demo-card__copy\s*\{/);
+		expect(styles).not.toMatch(/\.pet-console-demo-card__preview\s*\{/);
+		expect(styles).not.toMatch(/\.pet-console-sidebar--demo\s*\{/);
+		expect(styles).not.toMatch(/\.pet-console-nav--demo-rail/);
+		expect(styles).not.toMatch(/\.pet-console-nav--demo-inset/);
+	});
 
   it('adds summary-first, section-summary, and advanced-disclosure primitives for the current console markup', () => {
     expectRuleContains('.pet-console-summary-hero', [
