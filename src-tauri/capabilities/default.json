@@ -2,7 +2,7 @@
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
   "description": "Capability for the main window",
-  "windows": ["main", "pet-console"],
+  "windows": ["main", "pet-console", "pet-gallery-preview"],
   "permissions": [
     "core:default",
     "core:webview:allow-create-webview-window",

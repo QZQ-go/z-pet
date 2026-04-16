@@ -19,11 +19,12 @@ import {
 	createDesktopPetTerminalModel,
 	type PetTerminalStateGroup,
 } from "./pet-terminal-model";
+import { openPetGalleryPreviewWindow } from "./pet-gallery-preview-window";
 
 type PetTerminalStateGroupId = PetTerminalStateGroup["id"];
 type PetGalleryOrigin = "system" | "user";
 
-const DEFAULT_GALLERY_FEEDBACK = "轻点图片可查看预览占位；更多操作暂为 UI 占位。";
+const DEFAULT_GALLERY_FEEDBACK = "轻点图片可查看预览；更多操作暂为 UI 占位。";
 
 const PET_TERMINAL_STATE_GROUP_IDS: readonly PetTerminalStateGroupId[] = [
 	"idle",
@@ -272,7 +273,13 @@ function renderGalleryCards({
 		.map((item) => {
 			const itemId = escapeHtml(item.id);
 			const title = escapeHtml("name" in item ? item.name : item.title);
+			const description = escapeHtml(
+				"name" in item
+					? "单独保存在图库中，当前不会立即替换桌宠外观。"
+					: item.description,
+			);
 			const isMenuOpen = openMenuId === item.id;
+			const src = escapeHtml(item.src);
 
 			return `
 				<article
@@ -288,11 +295,15 @@ function renderGalleryCards({
 						<button
 							class="pet-gallery-card__preview-button"
 							type="button"
-							data-gallery-preview="${itemId}"
+							data-gallery-preview-open="${itemId}"
+							data-gallery-item-src="${src}"
+							data-gallery-item-title="${title}"
+							data-gallery-item-copy="${description}"
 							aria-describedby="gallery-preview-hint-${itemId}"
+							aria-label="预览 ${title}"
 						>
-							<img class="pet-gallery-card__image" src="${item.src}" alt="${title}" />
-							<span class="pet-gallery-card__preview-hint" id="gallery-preview-hint-${itemId}">预览即将推出</span>
+							<img class="pet-gallery-card__image" src="${src}" alt="${title}" />
+							<span class="pet-gallery-card__preview-hint" id="gallery-preview-hint-${itemId}">点击预览</span>
 						</button>
 						<button
 							class="pet-console-button pet-gallery-card__menu-trigger"
@@ -1061,7 +1072,7 @@ export function mountPetConsoleApp(
 				"[data-gallery-upload]",
 			);
 			const galleryPreviewActions = Array.from(
-				root.querySelectorAll<HTMLButtonElement>("[data-gallery-preview]"),
+				root.querySelectorAll<HTMLButtonElement>("[data-gallery-preview-open]"),
 			);
 			const galleryMenuTriggers = Array.from(
 				root.querySelectorAll<HTMLButtonElement>("[data-gallery-menu-trigger]"),
@@ -1072,7 +1083,6 @@ export function mountPetConsoleApp(
 			const galleryMenuActions = Array.from(
 				root.querySelectorAll<HTMLButtonElement>("[data-gallery-action]"),
 			);
-
 			if (!galleryPanel || !galleryFeedback || !galleryUploadInput) {
 				throw new Error("Console gallery controls failed to mount");
 			}
@@ -1125,6 +1135,24 @@ export function mountPetConsoleApp(
 				syncGalleryMenuState();
 			}, { signal: galleryRootSignal });
 
+				galleryPreviewActions.forEach((action) => {
+					action.addEventListener("click", async () => {
+						const src = action.dataset.galleryItemSrc;
+						const title = action.dataset.galleryItemTitle;
+
+						if (!src || !title) {
+							return;
+						}
+
+						openGalleryMenuId = null;
+						syncGalleryMenuState();
+						await openPetGalleryPreviewWindow({
+							src,
+							title,
+						});
+					});
+				});
+
 			galleryUploadInput.addEventListener("change", async () => {
 				const files = Array.from(galleryUploadInput.files ?? []);
 
@@ -1150,16 +1178,7 @@ export function mountPetConsoleApp(
 				syncMarkup();
 			});
 
-			galleryPreviewActions.forEach((action) => {
-				action.addEventListener("click", () => {
-					openGalleryMenuId = null;
-					galleryFeedbackMessage = "预览功能即将推出";
-					syncGalleryMenuState();
-					syncGalleryFeedback();
-				});
-			});
-
-			galleryMenuTriggers.forEach((trigger) => {
+				galleryMenuTriggers.forEach((trigger) => {
 				trigger.addEventListener("click", () => {
 					const targetId = trigger.dataset.galleryMenuTrigger;
 

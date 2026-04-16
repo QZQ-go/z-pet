@@ -6,6 +6,14 @@ import { mountPetConsoleApp } from './pet-console-app';
 import { loadPetPreferences, savePetPreferences } from './pet-preferences';
 import { DEFAULT_PET_REST_CONFIG } from './pet-runtime-contract';
 
+const { openPetGalleryPreviewWindowMock } = vi.hoisted(() => ({
+	openPetGalleryPreviewWindowMock: vi.fn(async () => undefined),
+}));
+
+vi.mock('./pet-gallery-preview-window', () => ({
+	openPetGalleryPreviewWindow: openPetGalleryPreviewWindowMock,
+}));
+
 function createStorageStub(): Storage {
   const map = new Map<string, string>();
 
@@ -45,10 +53,28 @@ function createTestAppearance() {
   });
 }
 
+function openGalleryPanel(root: HTMLElement): void {
+  root.querySelector<HTMLElement>('[data-console-nav="gallery"]')?.click();
+}
+
+function openSystemGalleryPreview(root: HTMLElement, slot = 'idle'): HTMLButtonElement {
+	const trigger = root.querySelector<HTMLButtonElement>(
+		`[data-gallery-origin="system"] [data-gallery-preview-open="${slot}"]`,
+	);
+
+  if (!trigger) {
+    throw new Error(`Expected gallery preview trigger for ${slot} to mount`);
+  }
+
+  trigger.click();
+  return trigger;
+}
+
 describe('pet-console-app', () => {
   afterEach(() => {
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
+		openPetGalleryPreviewWindowMock.mockReset();
     window.history.replaceState({}, '', 'http://localhost:3000/');
   });
 
@@ -358,7 +384,7 @@ describe('pet-console-app', () => {
 		const galleryToolbar = root.querySelector<HTMLElement>('[data-gallery-toolbar]');
 		const galleryGrid = root.querySelector<HTMLElement>('[data-gallery-grid]');
 		const idleMenuTrigger = root.querySelector<HTMLButtonElement>('[data-gallery-menu-trigger="idle"]');
-		const userPreview = root.querySelector<HTMLButtonElement>('[data-gallery-preview="gallery-1"]');
+		const userPreview = root.querySelector<HTMLButtonElement>('[data-gallery-preview-open="gallery-1"]');
 		const userMenuTrigger = root.querySelector<HTMLButtonElement>('[data-gallery-menu-trigger="gallery-1"]');
 
 		expect(galleryPanel).not.toBeNull();
@@ -372,7 +398,7 @@ describe('pet-console-app', () => {
 		expect(root.querySelectorAll('[data-gallery-origin="system"]')).toHaveLength(9);
 		expect(root.querySelectorAll('[data-gallery-system-badge]')).toHaveLength(9);
 		expect(root.querySelectorAll('[data-gallery-menu-trigger]')).toHaveLength(10);
-		expect(root.querySelectorAll('[data-gallery-preview]')).toHaveLength(10);
+		expect(root.querySelectorAll('[data-gallery-preview-open]')).toHaveLength(10);
 		expect(root.querySelector('[data-gallery-delete]')).toBeNull();
 		expect(root.querySelector('.pet-gallery-card__meta')).toBeNull();
 		expect(root.querySelector('.pet-gallery-card__status')).toBeNull();
@@ -398,7 +424,11 @@ describe('pet-console-app', () => {
 		userPreview.click();
 
 		expect(loadPetPreferences(storage)).toEqual(preferencesBeforePreview);
-		expect(root.querySelector('[data-gallery-feedback]')?.textContent).toContain('预览功能即将推出');
+		expect(openPetGalleryPreviewWindowMock).toHaveBeenCalledWith({
+			src: 'data:image/png;base64,gallery-idle',
+			title: 'Quiet idle',
+		});
+		expect(root.querySelector('[data-gallery-preview-overlay]')).toBeNull();
 
 		userMenuTrigger.click();
 
@@ -622,6 +652,28 @@ describe('pet-console-app', () => {
 		expect(loadPetPreferences(storage).appearanceSources).toEqual({});
 		expect(root.querySelector('[data-gallery-feedback]')?.textContent).toContain('详情功能即将推出');
 		expect(root.querySelector('[data-console-nav="gallery"]')?.getAttribute('aria-current')).toBe('page');
+	});
+
+	it('opens a system gallery image preview in a standalone window', () => {
+		const root = document.createElement('div');
+		const storage = createStorageStub();
+		const preferencesBeforePreview = loadPetPreferences(storage);
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+
+		openGalleryPanel(root);
+
+		openSystemGalleryPreview(root);
+
+		expect(openPetGalleryPreviewWindowMock).toHaveBeenCalledWith({
+			src: '/idle.webp',
+			title: '待机默认',
+		});
+		expect(loadPetPreferences(storage)).toEqual(preferencesBeforePreview);
+		expect(root.querySelector('[data-gallery-preview-overlay]')).toBeNull();
 	});
 
   it('switches to the divider page and renders the persisted divider preview around the idle asset', () => {

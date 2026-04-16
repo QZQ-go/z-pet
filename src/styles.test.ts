@@ -255,7 +255,7 @@ describe('styles', () => {
     ]);
   });
 
-	  it('styles the gallery as a flat tiled library with lightweight overflow actions', () => {
+  it('styles the gallery as a flat tiled library with lightweight overflow actions', () => {
 	    expectRuleContains('.pet-gallery-panel__toolbar', [
 	      /display:\s*flex;/,
 	      /align-items:\s*flex-start;/,
@@ -362,6 +362,50 @@ describe('styles', () => {
       /text-transform:\s*uppercase;/,
     ]);
   });
+
+	it('styles the standalone preview window as a native-feeling light canvas without in-window controls', () => {
+		expectRuleContains('.pet-gallery-preview-window', [
+			/position:\s*fixed;/,
+			/inset:\s*0;/,
+			/background:\s*#f5f5f7;/,
+		]);
+		expectRuleContains('.pet-gallery-preview-window__viewport', [
+			/flex:\s*1;/,
+			/min-height:\s*0;/,
+			/padding:\s*24px;/,
+			/box-sizing:\s*border-box;/,
+			/overflow:\s*hidden;/,
+		]);
+		expectRuleContains('.pet-gallery-preview-window__stage', [
+			/(^|\n)\s*display:\s*flex;/,
+			/(^|\n)\s*align-items:\s*center;/,
+			/(^|\n)\s*justify-content:\s*center;/,
+			/min-width:\s*0;/,
+			/min-height:\s*0;/,
+			/padding:\s*24px;/,
+			/border-radius:\s*18px;/,
+			/background:\s*rgba\(255,\s*255,\s*255,\s*0\.72\);/,
+			/box-shadow:\s*inset\s+0\s+0\s+0\s+1px\s+rgba\(29,\s*29,\s*31,\s*0\.08\);/,
+			/cursor:\s*zoom-in;/,
+		]);
+		expectRuleContains('.pet-gallery-preview-window__image', [
+			/(^|\n)\s*width:\s*auto;/,
+			/(^|\n)\s*height:\s*auto;/,
+			/(^|\n)\s*max-width:\s*100%;/,
+			/(^|\n)\s*max-height:\s*100%;/,
+			/(^|\n)\s*object-fit:\s*contain;/,
+			/(^|\n)\s*object-position:\s*center;/,
+		]);
+		expectRuleContains('.pet-gallery-preview-window__stage:focus-visible', [
+			/box-shadow:\s*inset\s+0\s+0\s+0\s+1px\s+rgba\(29,\s*29,\s*31,\s*0\.08\),\s*inset\s+0\s+0\s+0\s+3px\s+rgba\(0,\s*113,\s*227,\s*0\.16\);/,
+		]);
+		expect(styles).not.toMatch(/\.pet-gallery-preview-window__stage\s*{[^}]*display:\s*grid;/);
+		expect(styles).not.toMatch(/\.pet-gallery-preview-window__stage\s*{[^}]*place-items:\s*center;/);
+		expect(styles).not.toMatch(/\.pet-gallery-preview-window__viewport\s*{[^}]*height:\s*calc\(100vh\s*-\s*32px\);/);
+		expect(styles).not.toMatch(/\.pet-gallery-preview-window__copy\s*\{/);
+		expect(styles).not.toMatch(/\.pet-gallery-preview-window__toolbar\s*\{/);
+		expect(styles).not.toMatch(/\.pet-gallery-preview-window__close\s*\{/);
+	});
 
   it('uses a compact terminal state-group entry list instead of overview cards', () => {
     expectRuleContains('.pet-terminal-state-group-list', [
