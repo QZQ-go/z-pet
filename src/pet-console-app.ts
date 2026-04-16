@@ -11,12 +11,10 @@ import {
 	clampDividerPercent,
 	clampIdleRestDelayMs,
 	clampRestDurationMs,
-	loadPetPreferences,
 	type PetGalleryItem,
 	PREFERENCES_KEY,
-	savePetPreferences,
 } from "./pet-preferences";
-import { DEFAULT_PET_REST_CONFIG } from "./pet-runtime-contract";
+import { createPetPreferencesService } from "./pet-preferences-service";
 import {
 	createDesktopPetTerminalModel,
 	type PetTerminalStateGroup,
@@ -792,9 +790,12 @@ export function mountPetConsoleApp(
 	{ appearance, storage, bundledGalleryItems = [] }: MountPetConsoleAppOptions,
 ): () => void {
 	const preferencesStorage = resolveStorage(storage);
+	const preferencesService = createPetPreferencesService({
+		storage: preferencesStorage,
+	});
 	const initialSection =
 		new URL(window.location.href).searchParams.get("section") ?? undefined;
-	let preferences = loadPetPreferences(preferencesStorage);
+	let preferences = preferencesService.getSnapshot();
 	let appearanceConfig = applySavedAppearanceSources(
 		appearance,
 		preferences.appearanceSources,
@@ -807,9 +808,37 @@ export function mountPetConsoleApp(
 	let openGalleryMenuId: string | null = null;
 	let galleryFeedbackMessage = DEFAULT_GALLERY_FEEDBACK;
 	let galleryRootEventsController: AbortController | null = null;
+	let isApplyingLocalPreferenceWrite = false;
 
-	function persist(): void {
-		savePetPreferences(preferencesStorage, preferences);
+	function syncPreferencesSnapshot(nextPreferences: typeof preferences): void {
+		preferences = nextPreferences;
+		appearanceConfig = applySavedAppearanceSources(
+			appearance,
+			preferences.appearanceSources,
+		);
+	}
+
+	const unsubscribePreferences = preferencesService.subscribe((nextPreferences) => {
+		syncPreferencesSnapshot(nextPreferences);
+
+		if (isApplyingLocalPreferenceWrite) {
+			return;
+		}
+
+		syncMarkup();
+	});
+
+	function applyLocalPreferenceUpdate(
+		update: () => typeof preferences,
+	): typeof preferences {
+		isApplyingLocalPreferenceWrite = true;
+		try {
+			const nextPreferences = update();
+			syncPreferencesSnapshot(nextPreferences);
+			return nextPreferences;
+		} finally {
+			isApplyingLocalPreferenceWrite = false;
+		}
 	}
 
 	function syncConsoleMetrics(): void {
@@ -1009,9 +1038,8 @@ export function mountPetConsoleApp(
 			}
 
 			const handleRestConfigChange = (): void => {
-				preferences = {
-					...preferences,
-					restConfig: {
+				applyLocalPreferenceUpdate(() =>
+					preferencesService.setRestConfig({
 						...preferences.restConfig,
 						idleRestDelayMs: clampIdleRestDelayMs(
 							Number(idleRestDelayInput.value),
@@ -1019,9 +1047,8 @@ export function mountPetConsoleApp(
 						restDurationMs: clampRestDurationMs(
 							Number(restDurationInput.value),
 						),
-					},
-				};
-				persist();
+					}),
+				);
 				syncParameterPanel();
 			};
 
@@ -1029,17 +1056,9 @@ export function mountPetConsoleApp(
 			restDurationInput.addEventListener("input", handleRestConfigChange);
 
 			resetAllAction.addEventListener("click", () => {
-				const currentScale = preferences.petScale;
-				preferences = {
-					petScale: currentScale,
-					restConfig: { ...DEFAULT_PET_REST_CONFIG },
-					appearanceSources: {},
-					terminalActionGroupSettings: {},
-					galleryItems: preferences.galleryItems,
-					dividerPercent: preferences.dividerPercent,
-				};
-				appearanceConfig = appearance;
-				persist();
+				applyLocalPreferenceUpdate(() =>
+					preferencesService.resetSurfaceEditablePreferences(),
+				);
 				syncMarkup();
 			});
 		}
@@ -1151,13 +1170,14 @@ export function mountPetConsoleApp(
 					})),
 				);
 
-				preferences = {
-					...preferences,
-					galleryItems: [...preferences.galleryItems, ...nextGalleryItems],
-				};
+				applyLocalPreferenceUpdate(() =>
+					preferencesService.setGalleryItems([
+						...preferences.galleryItems,
+						...nextGalleryItems,
+					]),
+				);
 				openGalleryMenuId = null;
 				galleryUploadInput.value = "";
-				persist();
 				syncMarkup();
 			});
 
@@ -1199,11 +1219,11 @@ export function mountPetConsoleApp(
 			}
 
 			dividerInput.addEventListener("input", () => {
-				preferences = {
-					...preferences,
-					dividerPercent: clampDividerPercent(Number(dividerInput.value)),
-				};
-				persist();
+				applyLocalPreferenceUpdate(() =>
+					preferencesService.setDividerPercent(
+						clampDividerPercent(Number(dividerInput.value)),
+					),
+				);
 				syncDividerPanel();
 			});
 		}
@@ -1265,17 +1285,12 @@ export function mountPetConsoleApp(
 					});
 
 					const persistActionGroupSettings = (): void => {
-						preferences = {
-							...preferences,
-							terminalActionGroupSettings: {
-								...preferences.terminalActionGroupSettings,
-								[slot]: {
-									durationMs: clampRestDurationMs(Number(durationInput.value)),
-									actionType: actionTypeSelect.value === "sway" ? "sway" : "sway",
-								},
-							},
-						};
-						persist();
+						applyLocalPreferenceUpdate(() =>
+							preferencesService.setTerminalActionGroupSetting(slot, {
+								durationMs: clampRestDurationMs(Number(durationInput.value)),
+								actionType: actionTypeSelect.value === "sway" ? "sway" : "sway",
+							}),
+						);
 						syncTerminalActionGroupPanel(slot);
 					};
 
@@ -1287,35 +1302,16 @@ export function mountPetConsoleApp(
 						}
 
 						const dataUrl = await readFileAsDataUrl(file);
-						preferences = {
-							...preferences,
-							appearanceSources: {
-								...preferences.appearanceSources,
-								[slot]: dataUrl,
-							},
-						};
-						appearanceConfig = applySavedAppearanceSources(
-							appearance,
-							preferences.appearanceSources,
+						applyLocalPreferenceUpdate(() =>
+							preferencesService.setAppearanceSource(slot, dataUrl),
 						);
-						persist();
 						syncMarkup();
 					});
 
 					resetAction.addEventListener("click", () => {
-						preferences = {
-							...preferences,
-							appearanceSources: Object.fromEntries(
-								Object.entries(preferences.appearanceSources).filter(
-									([currentSlot]) => currentSlot !== slot,
-								),
-							) as Partial<Record<PetVisualSlot, string>>,
-						};
-						appearanceConfig = applySavedAppearanceSources(
-							appearance,
-							preferences.appearanceSources,
+						applyLocalPreferenceUpdate(() =>
+							preferencesService.resetAppearanceSource(slot),
 						);
-						persist();
 						syncMarkup();
 					});
 
@@ -1333,18 +1329,14 @@ export function mountPetConsoleApp(
 			return;
 		}
 
-		preferences = loadPetPreferences(preferencesStorage);
-		appearanceConfig = applySavedAppearanceSources(
-			appearance,
-			preferences.appearanceSources,
-		);
-		syncMarkup();
+		preferencesService.reloadFromStorage();
 	};
 
 	window.addEventListener("storage", handleStorage);
 
 	return () => {
 		galleryRootEventsController?.abort();
+		unsubscribePreferences();
 		window.removeEventListener("storage", handleStorage);
 	};
 }
