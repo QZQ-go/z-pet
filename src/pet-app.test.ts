@@ -1532,6 +1532,51 @@ describe('pet-app', () => {
     expect(root.querySelector<HTMLImageElement>('.pet-card__face--front .pet-image')?.getAttribute('src')).toBe('data:image/png;base64,custom-idle');
   });
 
+  it('keeps externally reloaded scale as the resize baseline after preferences service updates', async () => {
+    const storage = createStorageStub();
+    const root = document.createElement('div');
+    const windowController = createWindowControllerSpy();
+    const externallyUpdatedScale = 1.25;
+
+    await mountPetApp(root, {
+      appearance: createTestAppearance(),
+      storage,
+      windowController,
+    });
+
+    savePetPreferences(storage, {
+      petScale: externallyUpdatedScale,
+      restConfig: DEFAULT_PET_REST_CONFIG,
+      appearanceSources: {},
+      dividerPercent: 50,
+    });
+
+    window.dispatchEvent(new StorageEvent('storage', {
+      key: 'z-pet:preferences',
+      newValue: storage.getItem('z-pet:preferences'),
+    }));
+    await flushMicrotasks(4);
+
+    expect(Number(root.style.getPropertyValue('--pet-scale'))).toBe(externallyUpdatedScale);
+    expect(getLastItem(windowController.syncWindowSizeCalls)).toEqual(
+      resolvePetLayoutContract(externallyUpdatedScale, false).windowSize,
+    );
+
+    enterResizeMode(root);
+
+    expect(Number(root.style.getPropertyValue('--pet-scale'))).toBe(externallyUpdatedScale);
+    expect(getLastItem(windowController.syncWindowSizeCalls)).toEqual(
+      resolvePetLayoutContract(externallyUpdatedScale, true).windowSize,
+    );
+
+    root.querySelector<HTMLElement>('[data-action="cancel-resize"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+
+    expect(Number(root.style.getPropertyValue('--pet-scale'))).toBe(externallyUpdatedScale);
+    expect(getLastItem(windowController.syncWindowSizeCalls)).toEqual(
+      resolvePetLayoutContract(externallyUpdatedScale, false).windowSize,
+    );
+  });
+
   it('restores custom sprite replacements on remount from persisted preferences', async () => {
     const storage = createStorageStub();
 

@@ -31,12 +31,11 @@ import { createAlphaHitTester, type PetHitTester } from "./pet-hit-test";
 import { createPetImageManager } from "./pet-image-manager";
 import {
 	clampPetScale,
-	loadPetPreferences,
 	MIN_PET_SCALE,
 	PREFERENCES_KEY,
 } from "./pet-preferences";
+import { createPetPreferencesService } from "./pet-preferences-service";
 import { createPetRuntime } from "./pet-runtime";
-import { DEFAULT_PET_REST_CONFIG } from "./pet-runtime-contract";
 import { renderPetStage } from "./pet-stage";
 import { createPetState, type PetMode } from "./pet-state";
 import { createPetVisualFrameController } from "./pet-visual-frame";
@@ -136,7 +135,10 @@ export function mountPetApp(
 	}: MountPetAppOptions,
 ): void {
 	const preferencesStorage = resolveStorage(storage);
-	const initialPreferences = loadPetPreferences(preferencesStorage);
+	const preferencesService = createPetPreferencesService({
+		storage: preferencesStorage,
+	});
+	const initialPreferences = preferencesService.getSnapshot();
 	const state = createPetState();
 	const maxPetScale = resolveMaxPetScaleForScreenHeight(
 		window.screen?.availHeight ?? 0,
@@ -423,8 +425,7 @@ export function mountPetApp(
 		},
 	});
 
-	function refreshPreferencesFromStorage(): void {
-		const nextPreferences = loadPetPreferences(preferencesStorage);
+	function applyPreferencesSnapshot(nextPreferences: typeof initialPreferences): void {
 		activeRestConfig = { ...nextPreferences.restConfig };
 		activeAppearanceSources = { ...nextPreferences.appearanceSources };
 		const nextAppearance = applySavedAppearanceSources(
@@ -469,6 +470,10 @@ export function mountPetApp(
 		}
 	}
 
+	preferencesService.subscribe((nextPreferences) => {
+		applyPreferencesSnapshot(nextPreferences);
+	});
+
 	const controlSurface = createPetControlSurface({
 		card: mountedCard,
 		contextMenu: mountedContextMenu,
@@ -492,71 +497,14 @@ export function mountPetApp(
 		appearanceInputs,
 		appearanceResetActions,
 		initialPetScale,
-		initialRestConfig: activeRestConfig,
-		initialAppearanceSources: activeAppearanceSources,
-		initialAppearancePreviewSources:
-			createAppearancePreviewSources(activeAppearance),
+		resolveAppearancePreviewSources() {
+			return createAppearancePreviewSources(activeAppearance);
+		},
 		maxPetScale,
-		preferencesStorage,
+		preferencesService,
 		windowController,
 		applyPetScale,
 		syncWindowLayout,
-		applyRestConfig(restConfig) {
-			activeRestConfig = { ...restConfig };
-			void runtime.dispatch({ type: "update-rest-config", restConfig });
-		},
-		applyAppearanceSource(slot, source) {
-			activeAppearanceSources = source
-				? {
-						...activeAppearanceSources,
-						[slot]: source,
-					}
-				: (Object.fromEntries(
-						Object.entries(activeAppearanceSources).filter(
-							([currentSlot]) => currentSlot !== slot,
-						),
-					) as Partial<Record<PetVisualSlot, string>>);
-
-			activeAppearance = applySavedAppearanceSources(
-				appearance,
-				activeAppearanceSources,
-			);
-			activeImageManager.updateAppearance(activeAppearance);
-
-			if (!hitTester) {
-				activeHitTester = createAlphaHitTester({
-					resolveSnapshot: (slot) => activeImageManager.resolveSnapshot(slot),
-				});
-			}
-
-			void runtime.dispatch({
-				type: "update-appearance",
-				appearance: activeAppearance,
-			});
-			refreshVisualBounds(currentMode);
-		},
-		resetSettings() {
-			activeRestConfig = { ...DEFAULT_PET_REST_CONFIG };
-			activeAppearanceSources = {};
-			activeAppearance = appearance;
-			activeImageManager.updateAppearance(activeAppearance);
-
-			if (!hitTester) {
-				activeHitTester = createAlphaHitTester({
-					resolveSnapshot: (slot) => activeImageManager.resolveSnapshot(slot),
-				});
-			}
-
-			void runtime.dispatch({
-				type: "update-rest-config",
-				restConfig: activeRestConfig,
-			});
-			void runtime.dispatch({
-				type: "update-appearance",
-				appearance: activeAppearance,
-			});
-			refreshVisualBounds(currentMode);
-		},
 		openSettingsWindow() {
 			return openPetConsoleWindow();
 		},
@@ -615,7 +563,7 @@ export function mountPetApp(
 			return;
 		}
 
-		refreshPreferencesFromStorage();
+		preferencesService.reloadFromStorage();
 	});
 
 	window.setInterval(() => {
