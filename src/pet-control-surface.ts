@@ -1,12 +1,11 @@
 import type { PetVisualSlot } from './pet-appearance';
+import { createPetControlSurfaceSettings } from './pet-control-surface-settings';
 import {
-  clampIdleRestDelayMs,
-  clampPetScale,
-  clampRestDurationMs,
-  loadPetPreferences,
-  MAX_PET_SCALE,
-  MIN_PET_SCALE,
-  savePetPreferences,
+	clampIdleRestDelayMs,
+	clampPetScale,
+	clampRestDurationMs,
+	MAX_PET_SCALE,
+	MIN_PET_SCALE,
 } from './pet-preferences';
 import {
   DEFAULT_PET_REST_CONFIG,
@@ -225,22 +224,25 @@ export function createPetControlSurface({
   let isContextMenuOpen = false;
   let isContextMenuHovered = false;
   let isResizeEditing = false;
-  let isSettingsOpen = false;
-  let contextMenuPosition = { x: 0, y: 0 };
-  let contextMenuCloseTimeoutId: number | null = null;
-  let activeResizeCorner: ResizeCorner | null = null;
-  let manualResizeSession: {
+	let isSettingsOpen = false;
+	let contextMenuPosition = { x: 0, y: 0 };
+	let contextMenuCloseTimeoutId: number | null = null;
+	let activeResizeCorner: ResizeCorner | null = null;
+	let manualResizeSession: {
     corner: ResizeCorner;
     startScreenX: number;
-    startScreenY: number;
-    startScale: number;
-  } | null = null;
-  let activeRestConfig: PetRuntimeRestConfig = { ...initialRestConfig };
-  let activeAppearanceSources: Partial<Record<PetVisualSlot, string>> = { ...initialAppearanceSources };
-  let currentAppearancePreviewSources: Partial<Record<PetVisualSlot, string>> = { ...initialAppearancePreviewSources };
-  const effectiveMaxPetScale = typeof maxPetScale === 'number'
-    ? Math.min(MAX_PET_SCALE, Math.max(MIN_PET_SCALE, maxPetScale))
-    : MAX_PET_SCALE;
+		startScreenY: number;
+		startScale: number;
+	} | null = null;
+	const effectiveMaxPetScale = typeof maxPetScale === 'number'
+		? Math.min(MAX_PET_SCALE, Math.max(MIN_PET_SCALE, maxPetScale))
+		: MAX_PET_SCALE;
+	const settings = createPetControlSurfaceSettings({
+		preferencesStorage,
+		initialRestConfig,
+		initialAppearanceSources,
+		initialAppearancePreviewSources,
+	});
 
   function getActiveScale(): number {
     return isResizeEditing ? draftPetScale : savedPetScale;
@@ -253,8 +255,13 @@ export function createPetControlSurface({
     };
   }
 
-  function syncSettingsUi(): void {
-    settingsPanel?.toggleAttribute('hidden', !isSettingsOpen);
+	function syncSettingsUi(): void {
+		const activeRestConfig = settings.getRestConfig();
+		const activeAppearanceSources = settings.getAppearanceSources();
+		const currentAppearancePreviewSources =
+			settings.getAppearancePreviewSources();
+
+		settingsPanel?.toggleAttribute('hidden', !isSettingsOpen);
 
     if (idleRestDelayInput) {
       idleRestDelayInput.value = String(activeRestConfig.idleRestDelayMs);
@@ -434,20 +441,7 @@ export function createPetControlSurface({
     window.addEventListener('mouseup', handleWindowMouseUp);
   }
 
-  function persistPreferences(): void {
-    const persistedPreferences = loadPetPreferences(preferencesStorage);
-
-    savePetPreferences(preferencesStorage, {
-      petScale: savedPetScale,
-      restConfig: activeRestConfig,
-      appearanceSources: activeAppearanceSources,
-      terminalActionGroupSettings: persistedPreferences.terminalActionGroupSettings,
-      galleryItems: persistedPreferences.galleryItems,
-      dividerPercent: persistedPreferences.dividerPercent,
-    });
-  }
-
-  function enterResizeEditing(): void {
+	function enterResizeEditing(): void {
     const previousState = captureUiState();
     closeContextMenu({ refreshRestCycle: false });
     isSettingsOpen = false;
@@ -461,13 +455,13 @@ export function createPetControlSurface({
   function saveResizeEditing(): void {
     const previousState = captureUiState();
     savedPetScale = draftPetScale;
-    isResizeEditing = false;
-    activeResizeCorner = null;
-    manualResizeSession = null;
-    persistPreferences();
-    syncUi(previousState);
-    void dispatchRuntimeCommand({ type: 'refresh-rest-cycle' });
-  }
+		isResizeEditing = false;
+		activeResizeCorner = null;
+		manualResizeSession = null;
+		settings.persistScale(savedPetScale);
+		syncUi(previousState);
+		void dispatchRuntimeCommand({ type: 'refresh-rest-cycle' });
+	}
 
   function cancelResizeEditing(): void {
     const previousState = captureUiState();
@@ -652,23 +646,20 @@ export function createPetControlSurface({
     });
   }
 
-  function updateRestConfig(partialConfig: Partial<PetRuntimeRestConfig>): void {
-    activeRestConfig = {
-      ...activeRestConfig,
-      ...partialConfig,
-    };
-    syncSettingsUi();
-    applyRestConfig?.(activeRestConfig);
-    persistPreferences();
-  }
+	function updateRestConfig(partialConfig: Partial<PetRuntimeRestConfig>): void {
+		const nextRestConfig = {
+			...settings.getRestConfig(),
+			...partialConfig,
+		};
+		settings.updateRestConfig(nextRestConfig);
+		syncSettingsUi();
+		applyRestConfig?.(nextRestConfig);
+	}
 
-  function resetLocalSettingsState(): void {
-    activeRestConfig = { ...DEFAULT_PET_REST_CONFIG };
-    activeAppearanceSources = {};
-    currentAppearancePreviewSources = { ...initialAppearancePreviewSources };
-    syncSettingsUi();
-    persistPreferences();
-  }
+	function resetLocalSettingsState(): void {
+		settings.reset();
+		syncSettingsUi();
+	}
 
   async function handleAppearanceInputChange(slot: PetVisualSlot): Promise<void> {
     const input = appearanceInputs[slot];
@@ -678,32 +669,17 @@ export function createPetControlSurface({
       return;
     }
 
-    const dataUrl = await readFileAsDataUrl(file);
-    activeAppearanceSources = {
-      ...activeAppearanceSources,
-      [slot]: dataUrl,
-    };
-    currentAppearancePreviewSources = {
-      ...currentAppearancePreviewSources,
-      [slot]: dataUrl,
-    };
-    syncSettingsUi();
-    applyAppearanceSource?.(slot, dataUrl);
-    persistPreferences();
-  }
+		const dataUrl = await readFileAsDataUrl(file);
+		settings.setAppearanceSource(slot, dataUrl);
+		syncSettingsUi();
+		applyAppearanceSource?.(slot, dataUrl);
+	}
 
-  function handleAppearanceReset(slot: PetVisualSlot): void {
-    activeAppearanceSources = Object.fromEntries(
-      Object.entries(activeAppearanceSources).filter(([currentSlot]) => currentSlot !== slot),
-    ) as Partial<Record<PetVisualSlot, string>>;
-    currentAppearancePreviewSources = {
-      ...currentAppearancePreviewSources,
-      [slot]: initialAppearancePreviewSources[slot] ?? '',
-    };
-    syncSettingsUi();
-    applyAppearanceSource?.(slot, null);
-    persistPreferences();
-  }
+	function handleAppearanceReset(slot: PetVisualSlot): void {
+		settings.resetAppearanceSource(slot);
+		syncSettingsUi();
+		applyAppearanceSource?.(slot, null);
+	}
 
   syncUi();
 
