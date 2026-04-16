@@ -2,12 +2,12 @@
 
 > 状态：active
 > 维护人：qzq
-> 最后更新：2026-04-14
+> 最后更新：2026-04-16
 > 更新触发：入口链路、核心模块边界、主装配文件或 Tauri 壳层接缝变化
 
 ## 一句话概括
 
-`z-pet` 是一个基于 Tauri 的桌面宠物应用：同一套前端代码提供主桌宠视图和独立控制台视图，桌宠行为由前端运行时驱动，原生窗口能力由 Tauri 壳层提供。
+`z-pet` 是一个基于 Tauri 的桌面宠物应用：同一套前端代码提供主桌宠视图、独立控制台视图与图库预览视图，桌宠行为由前端运行时驱动，原生窗口能力由 Tauri 壳层提供。
 
 ## 当前整体结构
 
@@ -24,8 +24,9 @@
 
 - `src/pet-app.ts`：主桌宠窗口装配入口
 - `src/pet-console-app.ts`：独立控制台窗口装配入口
+- `src/pet-gallery-preview-app.ts`：独立图库预览入口
 
-主桌宠窗口内部再把运行时、控制面、窗口控制器和舞台渲染组合起来。
+主桌宠窗口内部再把运行时、运行时渲染器、控制面、窗口控制器与视觉框架控制器组合起来。
 
 ## 核心模块
 
@@ -36,6 +37,7 @@
 当前主要代码位置：
 
 - `src/pet-runtime.ts`
+- `src/pet-runtime-renderer.ts`
 - `src/pet-runtime-contract.ts`
 - `src/pet-state.ts`
 - `src/pet-appearance.ts`
@@ -48,6 +50,7 @@
 当前主要代码位置：
 
 - `src/pet-control-surface.ts`
+- `src/pet-control-surface-settings.ts`
 - `src/pet-console-app.ts`
 - `src/pet-console-window.ts`
 - `src/pet-preferences.ts`
@@ -79,23 +82,30 @@
 
 ### 入口与装配
 
-- `src/main.ts`：按 `view=console` 切换主桌宠与控制台
-- `src/pet-app.ts`：主桌宠的组合根，串起运行时、控制面、窗口控制与渲染
+- `src/main.ts`：按 `view` 切换主桌宠、控制台与图库预览
+- `src/pet-app.ts`：主桌宠的组合根，负责创建并连接运行时、控制面、窗口控制、视觉框架控制器与素材更新流
 - `src/pet-console-app.ts`：控制台界面，负责调节节奏参数和素材覆写
+- `src/pet-gallery-preview-app.ts`：独立图库预览界面
 
 ### 运行时与渲染
 
-- `src/pet-runtime.ts`：运行时核心，处理模式切换、休息循环、交互性同步
+- `src/pet-runtime.ts`：运行时核心，处理模式切换、休息循环、交互性同步与运行时命令
+- `src/pet-runtime-renderer.ts`：运行时渲染器，负责舞台 class、双面翻牌与当前可见素材同步
 - `src/pet-runtime-contract.ts`：运行时命令与默认节奏配置
 - `src/pet-state.ts`：桌宠模式模型
 - `src/pet-stage.ts`：舞台 DOM 渲染
 - `src/pet-hit-test.ts`、`src/pet-geometry.ts`：命中区域与视觉几何辅助
+- `src/pet-feedback-target.ts`：把点击位置翻译为反馈语义目标
+- `src/pet-visual-frame.ts`：管理视觉边界异步加载与 resize overlay 对齐
 
 ### 控制与偏好
 
-- `src/pet-control-surface.ts`：右键菜单、缩放编辑、设置动作分发
+- `src/pet-control-surface.ts`：右键菜单、缩放编辑、设置 UI 与动作分发
+- `src/pet-control-surface-settings.ts`：主窗口内嵌设置的持久化与素材/节奏状态编排
 - `src/pet-console-window.ts`：打开或聚焦独立控制台窗口
 - `src/pet-preferences.ts`：偏好读取、约束与保存
+- `src/pet-appearance-preferences.ts`：主窗口与控制台共享的素材覆写辅助
+- `src/pet-layout.ts`：主窗口布局合同与窗口尺寸推导
 
 ### Tauri 壳层
 
@@ -105,6 +115,6 @@
 
 ## 当前架构判断
 
-当前项目已经不再是“全部堆在 `src/pet-app.ts` 里”的原型形态，而是进入了“已有边界、仍需持续收紧”的阶段。
+当前项目已经不再是“全部堆在 `src/pet-app.ts` 里”的原型形态，而是进入了“已有边界、持续把职责从组合根抽回协作者”的阶段。
 
-最重要的维护原则是：新的行为规则进运行时，新的控制入口进控制面，新的桌面能力进 Tauri 壳层；不要重新把职责揉回到装配文件里。
+最重要的维护原则是：新的行为规则进运行时，新的渲染细节进运行时渲染器，新的控制入口进控制面，新的设置持久化细节进控制面协作者，新的桌面能力进 Tauri 壳层；不要重新把职责揉回到装配文件里。
