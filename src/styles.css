@@ -1424,8 +1424,8 @@ body {
 
 .pet-gallery-panel__meta {
   display: flex;
-  align-items: center;
   gap: 8px;
+  align-items: center;
   flex-wrap: wrap;
   color: var(--pet-console-subtle);
   font-family: var(--pet-console-font-body);
@@ -1487,34 +1487,6 @@ body {
   display: block;
   object-fit: contain;
   object-position: center bottom;
-}
-
-.pet-gallery-card__preview-hint {
-  position: absolute;
-  left: 10px;
-  right: 10px;
-  bottom: 10px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 22px;
-  padding: 0 10px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.8);
-  color: var(--pet-console-subtle);
-  font-family: var(--pet-console-font-body);
-  font-size: 11px;
-  line-height: 1.4;
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity 140ms ease;
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
-}
-
-.pet-gallery-card__preview:hover .pet-gallery-card__preview-hint,
-.pet-gallery-card__preview:focus-within .pet-gallery-card__preview-hint {
-  opacity: 1;
 }
 
 .pet-gallery-card__system-badge {

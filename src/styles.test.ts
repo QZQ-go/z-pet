@@ -267,6 +267,7 @@ describe('styles', () => {
 	      /align-items:\s*center;/,
 	      /gap:\s*8px;/,
 	      /font-size:\s*12px;/,
+	      /color:\s*var\(--pet-console-subtle\);/,
 	    ]);
 	    expectRuleContains('.pet-gallery-grid', [
 	      /display:\s*grid;/,
@@ -286,14 +287,6 @@ describe('styles', () => {
 	      /aspect-ratio:\s*1\s*\/\s*1;/,
 	      /overflow:\s*hidden;/,
 	      /border-radius:\s*14px;/,
-	    ]);
-	    expectRuleContains('.pet-gallery-card__preview-hint', [
-	      /opacity:\s*0;/,
-	      /pointer-events:\s*none;/,
-	      /transition:\s*opacity\s+140ms\s+ease;/,
-	    ]);
-	    expectRuleContains('.pet-gallery-card__preview:hover .pet-gallery-card__preview-hint,\n.pet-gallery-card__preview:focus-within .pet-gallery-card__preview-hint', [
-	      /opacity:\s*1;/,
 	    ]);
 	    expectRuleContains('.pet-gallery-card__system-badge', [
 	      /position:\s*absolute;/,
@@ -326,6 +319,10 @@ describe('styles', () => {
 	      /font-size:\s*12px;/,
 	      /color:\s*var\(--pet-console-subtle\);/,
 	    ]);
+	    expect(styles).not.toMatch(/\.pet-gallery-panel__toolbar-summary\s*\{/);
+	    expect(styles).not.toMatch(/\.pet-gallery-panel__toolbar-meta\s*\{/);
+	    expect(styles).not.toMatch(/\.pet-gallery-card__preview-hint\s*\{/);
+	    expect(styles).not.toMatch(/\.pet-gallery-card__preview:hover\s+\.pet-gallery-card__preview-hint/);
 	    expect(styles).not.toMatch(/\.pet-gallery-card__meta\s*\{/);
 	    expect(styles).not.toMatch(/\.pet-gallery-card__status\s*\{/);
 	    expect(styles).not.toMatch(/\.pet-gallery-panel__actions\s*\{/);
