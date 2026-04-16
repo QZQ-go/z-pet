@@ -702,7 +702,7 @@ describe('pet-app', () => {
     expect(cancelButton?.hidden).toBe(false);
   });
 
-  it('opens the control console from the custom menu settings action', async () => {
+  it('opens the control console overview from the custom menu settings action', async () => {
     const root = document.createElement('div');
 
     await mountPetApp(root, {
@@ -714,7 +714,7 @@ describe('pet-app', () => {
     openSettingsConsole(root);
 
     expect(openPetConsoleWindowMock).toHaveBeenCalledTimes(1);
-    expect(openPetConsoleWindowMock).toHaveBeenCalledWith({ section: 'gallery' });
+    expect(openPetConsoleWindowMock).toHaveBeenCalledWith();
     expect(root.querySelector<HTMLElement>('.pet-settings-panel')?.hidden).toBe(true);
   });
 
