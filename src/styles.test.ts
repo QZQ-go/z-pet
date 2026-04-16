@@ -255,24 +255,81 @@ describe('styles', () => {
     ]);
   });
 
-	  it('styles the gallery as a quiet header-led library without the old shelf cards', () => {
-	    expectRuleContains('.pet-gallery-panel__actions', [
+	  it('styles the gallery as a flat tiled library with lightweight overflow actions', () => {
+	    expectRuleContains('.pet-gallery-panel__toolbar', [
 	      /display:\s*flex;/,
-	      /flex-direction:\s*column;/,
 	      /align-items:\s*flex-start;/,
-	      /gap:\s*12px;/,
+	      /justify-content:\s*space-between;/,
+	      /gap:\s*16px;/,
 	    ]);
-	    expectRuleContains('.pet-gallery-panel__content', [
+	    expectRuleContains('.pet-gallery-panel__meta', [
 	      /display:\s*flex;/,
-	      /flex-direction:\s*column;/,
-	      /gap:\s*20px;/,
+	      /align-items:\s*center;/,
+	      /gap:\s*8px;/,
+	      /font-size:\s*12px;/,
 	    ]);
-	    expect(styles).not.toMatch(/\.pet-gallery-empty\s*\{/);
-	    expect(styles).not.toMatch(/\.pet-gallery-empty\s+p\s*\{/);
-	    expect(styles).not.toMatch(/\.pet-gallery-section-grid\s*\{/);
-	    expect(styles).not.toMatch(/\.pet-gallery-shelf\s*\{/);
-	    expect(styles).not.toMatch(/\.pet-gallery-shelf__copy\s*h3\s*\{/);
-	    expect(styles).not.toMatch(/\.pet-gallery-shelf__upload\s*\{/);
+	    expectRuleContains('.pet-gallery-grid', [
+	      /display:\s*grid;/,
+	      /grid-template-columns:\s*repeat\(auto-fill,\s*minmax\(180px,\s*1fr\)\);/,
+	      /gap:\s*16px;/,
+	    ]);
+	    expectRuleContains('.pet-gallery-card', [
+	      /position:\s*relative;/,
+	      /padding:\s*0;/,
+	      /border:\s*0;/,
+	      /border-radius:\s*0;/,
+	      /background:\s*transparent;/,
+	      /box-shadow:\s*none;/,
+	    ]);
+	    expectRuleContains('.pet-gallery-card__preview', [
+	      /position:\s*relative;/,
+	      /aspect-ratio:\s*1\s*\/\s*1;/,
+	      /overflow:\s*hidden;/,
+	      /border-radius:\s*14px;/,
+	    ]);
+	    expectRuleContains('.pet-gallery-card__preview-hint', [
+	      /opacity:\s*0;/,
+	      /pointer-events:\s*none;/,
+	      /transition:\s*opacity\s+140ms\s+ease;/,
+	    ]);
+	    expectRuleContains('.pet-gallery-card__preview:hover .pet-gallery-card__preview-hint,\n.pet-gallery-card__preview:focus-within .pet-gallery-card__preview-hint', [
+	      /opacity:\s*1;/,
+	    ]);
+	    expectRuleContains('.pet-gallery-card__system-badge', [
+	      /position:\s*absolute;/,
+	      /top:\s*8px;/,
+	      /left:\s*8px;/,
+	      /min-height:\s*30px;/,
+	      /padding:\s*0;/,
+	      /border:\s*0;/,
+	      /background:\s*transparent;/,
+	      /font-size:\s*9px;/,
+	      /backdrop-filter:\s*none;/,
+	      /text-transform:\s*uppercase;/,
+	    ]);
+	    expectRuleContains('.pet-gallery-card__menu-trigger', [
+	      /position:\s*absolute;/,
+	      /top:\s*8px;/,
+	      /right:\s*8px;/,
+	      /width:\s*30px;/,
+	      /min-height:\s*30px;/,
+	    ]);
+	    expectRuleContains('.pet-gallery-card__menu', [
+	      /position:\s*absolute;/,
+	      /top:\s*44px;/,
+	      /right:\s*8px;/,
+	      /min-width:\s*132px;/,
+	      /padding:\s*4px;/,
+	    ]);
+	    expectRuleContains('.pet-gallery-feedback', [
+	      /min-height:\s*18px;/,
+	      /font-size:\s*12px;/,
+	      /color:\s*var\(--pet-console-subtle\);/,
+	    ]);
+	    expect(styles).not.toMatch(/\.pet-gallery-card__meta\s*\{/);
+	    expect(styles).not.toMatch(/\.pet-gallery-card__status\s*\{/);
+	    expect(styles).not.toMatch(/\.pet-gallery-panel__actions\s*\{/);
+	    expect(styles).not.toMatch(/\.pet-gallery-panel__content\s*\{/);
 	  });
 
   it('keeps the divider preview surface and labels available inside the advanced section', () => {
