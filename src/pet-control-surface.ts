@@ -7,8 +7,8 @@ import {
 	MAX_PET_SCALE,
 	MIN_PET_SCALE,
 } from './pet-preferences';
+import type { PetPreferencesService } from './pet-preferences-service';
 import {
-  DEFAULT_PET_REST_CONFIG,
   PET_CONTEXT_MENU_POSE_RETURN_DELAY_MS,
   type PetRuntimeCommand,
   type PetRuntimeRestConfig,
@@ -82,11 +82,9 @@ interface PetControlSurfaceElements {
 
 interface CreatePetControlSurfaceOptions extends PetControlSurfaceElements {
   initialPetScale: number;
-  initialRestConfig?: PetRuntimeRestConfig;
-  initialAppearanceSources?: Partial<Record<PetVisualSlot, string>>;
-  initialAppearancePreviewSources?: Partial<Record<PetVisualSlot, string>>;
+  resolveAppearancePreviewSources?: () => Partial<Record<PetVisualSlot, string>>;
   maxPetScale?: number;
-  preferencesStorage: Pick<Storage, 'getItem' | 'setItem'>;
+  preferencesService: PetPreferencesService;
   windowController: Pick<PetWindowController, 'focusWindow' | 'startDragging' | 'startResizing' | 'getWindowOuterSize' | 'closeWindow'>;
   applyPetScale: (scale: number) => void;
   syncWindowLayout?: (layout: {
@@ -96,9 +94,6 @@ interface CreatePetControlSurfaceOptions extends PetControlSurfaceElements {
     wasEditing: boolean;
     activeResizeCorner: ResizeCorner | null;
   }) => void;
-  applyRestConfig?: (restConfig: PetRuntimeRestConfig) => void;
-  applyAppearanceSource?: (slot: PetVisualSlot, source: string | null) => void;
-  resetSettings?: () => void;
   openSettingsWindow?: () => void | Promise<void>;
   dispatchRuntimeCommand: (command: PetRuntimeCommand) => void | Promise<void>;
 }
@@ -202,17 +197,12 @@ export function createPetControlSurface({
   appearanceInputs = {},
   appearanceResetActions = {},
   initialPetScale,
-  initialRestConfig = DEFAULT_PET_REST_CONFIG,
-  initialAppearanceSources = {},
-  initialAppearancePreviewSources = {},
+  resolveAppearancePreviewSources = () => ({}),
   maxPetScale,
-  preferencesStorage,
+  preferencesService,
   windowController,
   applyPetScale,
   syncWindowLayout,
-  applyRestConfig,
-  applyAppearanceSource,
-  resetSettings,
   openSettingsWindow,
   dispatchRuntimeCommand,
 }: CreatePetControlSurfaceOptions): PetControlSurface {
@@ -238,10 +228,16 @@ export function createPetControlSurface({
 		? Math.min(MAX_PET_SCALE, Math.max(MIN_PET_SCALE, maxPetScale))
 		: MAX_PET_SCALE;
 	const settings = createPetControlSurfaceSettings({
-		preferencesStorage,
-		initialRestConfig,
-		initialAppearanceSources,
-		initialAppearancePreviewSources,
+		preferencesService,
+		resolveAppearancePreviewSources,
+	});
+	preferencesService.subscribe((snapshot) => {
+		savedPetScale = clampPetScale(snapshot.petScale, { max: maxPetScale });
+		if (!isResizeEditing) {
+			draftPetScale = savedPetScale;
+		}
+
+		syncSettingsUi();
 	});
 
   function getActiveScale(): number {
@@ -280,7 +276,7 @@ export function createPetControlSurface({
     }
 
     supportedVisualSlots.forEach((slot) => {
-      const previewSource = currentAppearancePreviewSources[slot] ?? initialAppearancePreviewSources[slot] ?? '';
+      const previewSource = currentAppearancePreviewSources[slot] ?? '';
       const isCustomized = Boolean(activeAppearanceSources[slot]);
 
       if (appearancePreviews[slot]) {
@@ -652,13 +648,10 @@ export function createPetControlSurface({
 			...partialConfig,
 		};
 		settings.updateRestConfig(nextRestConfig);
-		syncSettingsUi();
-		applyRestConfig?.(nextRestConfig);
 	}
 
 	function resetLocalSettingsState(): void {
 		settings.reset();
-		syncSettingsUi();
 	}
 
   async function handleAppearanceInputChange(slot: PetVisualSlot): Promise<void> {
@@ -671,14 +664,10 @@ export function createPetControlSurface({
 
 		const dataUrl = await readFileAsDataUrl(file);
 		settings.setAppearanceSource(slot, dataUrl);
-		syncSettingsUi();
-		applyAppearanceSource?.(slot, dataUrl);
 	}
 
 	function handleAppearanceReset(slot: PetVisualSlot): void {
 		settings.resetAppearanceSource(slot);
-		syncSettingsUi();
-		applyAppearanceSource?.(slot, null);
 	}
 
   syncUi();
@@ -697,7 +686,6 @@ export function createPetControlSurface({
       closeSettingsAction?.addEventListener('click', closeLocalSettingsPanel);
       resetSettingsAction?.addEventListener('click', () => {
         resetLocalSettingsState();
-        resetSettings?.();
       });
       idleRestDelayInput?.addEventListener('input', () => {
         updateRestConfig({ idleRestDelayMs: clampIdleRestDelayMs(Number(idleRestDelayInput.value)) });
