@@ -292,6 +292,64 @@ function openSystemGalleryPreview(root: HTMLElement, slot = 'idle'): HTMLButtonE
     expect(root.querySelector('[data-setting="idle-rest-delay"]')).not.toBeNull();
   });
 
+	it('preserves externally written shared preferences when the console updates only rest settings', () => {
+		const root = document.createElement('div');
+		const storage = createStorageStub();
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+
+		root.querySelector<HTMLElement>('[data-console-nav="parameters"]')?.click();
+
+		savePetPreferences(storage, {
+			petScale: 1,
+			restConfig: DEFAULT_PET_REST_CONFIG,
+			appearanceSources: {},
+			terminalActionGroupSettings: {},
+			galleryItems: [
+				{
+					id: 'gallery-1',
+					name: 'Quiet idle',
+					src: 'data:image/png;base64,gallery-idle',
+				},
+			],
+			dividerPercent: 35,
+		});
+
+		const idleRestDelayInput = root.querySelector<HTMLInputElement>('[data-setting="idle-rest-delay"]');
+		const restDurationInput = root.querySelector<HTMLInputElement>('[data-setting="rest-duration"]');
+
+		if (!idleRestDelayInput || !restDurationInput) {
+			throw new Error('Expected console sliders to mount');
+		}
+
+		idleRestDelayInput.value = '5000';
+		idleRestDelayInput.dispatchEvent(new Event('input', { bubbles: true }));
+		restDurationInput.value = '2500';
+		restDurationInput.dispatchEvent(new Event('input', { bubbles: true }));
+
+		expect(loadPetPreferences(storage)).toEqual({
+			petScale: 1,
+			restConfig: {
+				...DEFAULT_PET_REST_CONFIG,
+				idleRestDelayMs: 5000,
+				restDurationMs: 2500,
+			},
+			appearanceSources: {},
+			terminalActionGroupSettings: {},
+			galleryItems: [
+				{
+					id: 'gallery-1',
+					name: 'Quiet idle',
+					src: 'data:image/png;base64,gallery-idle',
+				},
+			],
+			dividerPercent: 35,
+		});
+	});
+
   it('does not replace the active parameter slider node while dragging', () => {
     const root = document.createElement('div');
     const storage = createStorageStub();
@@ -318,7 +376,7 @@ function openSystemGalleryPreview(root: HTMLElement, slot = 'idle'): HTMLButtonE
     expect(document.activeElement).toBe(idleRestDelayInput);
   });
 
-	it('reset-all clears asset overrides and rest config while preserving scale and divider percent', () => {
+	it('reset-all clears asset overrides and rest config while preserving scale, divider percent, gallery items, and terminal action-group settings', () => {
 		const root = document.createElement('div');
 		const storage = createStorageStub();
 
@@ -333,7 +391,12 @@ function openSystemGalleryPreview(root: HTMLElement, slot = 'idle'): HTMLButtonE
 				idle: 'data:image/png;base64,idle',
 				working: 'data:image/png;base64,working',
 			},
-			terminalActionGroupSettings: {},
+			terminalActionGroupSettings: {
+				working: {
+					durationMs: 6_500,
+					actionType: 'sway',
+				},
+			},
 			galleryItems: [
 				{
 					id: 'gallery-1',
@@ -365,7 +428,12 @@ function openSystemGalleryPreview(root: HTMLElement, slot = 'idle'): HTMLButtonE
 			petScale: 1.5,
 			restConfig: DEFAULT_PET_REST_CONFIG,
 			appearanceSources: {},
-			terminalActionGroupSettings: {},
+			terminalActionGroupSettings: {
+				working: {
+					durationMs: 6_500,
+					actionType: 'sway',
+				},
+			},
 			galleryItems: [
 				{
 					id: 'gallery-1',
