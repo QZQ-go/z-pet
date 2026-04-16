@@ -80,6 +80,7 @@
 - 说明控制面板当前直接引用 `docs/design/DESIGN.md` 作为视觉参考来源
 - 约束控制面板应保持 Apple-leaning、低噪音、summary-first 的整体方向
 - 说明这份参考目前只适用于菜单中 Settings 打开的独立控制面板
+- 明确这份文档只负责控制台的视觉与信息组织，不负责偏好设置的持久化边界
 
 ### [context-menu-ui-design.md](/Users/qzq/Project/z-pet/docs/design/context-menu-ui-design.md)
 
@@ -90,6 +91,7 @@
 - 定义右键菜单应保持为轻量快捷入口，而不是迷你控制面板
 - 约束菜单采用 Chrome-like 半透明紧凑系统菜单语言，以及其动作分组、打开/关闭与编辑态衔接方式
 - 明确它与桌宠本体、缩放编辑层、独立控制台之间的设计边界
+- 明确 `Settings` 应路由到独立控制台，而不是和局部重设置面板竞争
 
 ### [DESIGN.md](/Users/qzq/Project/z-pet/docs/design/DESIGN.md)
 
