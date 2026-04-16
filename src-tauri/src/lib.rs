@@ -29,9 +29,9 @@ fn cursor_position(app_handle: tauri::AppHandle) -> Result<CursorPosition, Strin
 }
 
 #[tauri::command]
-fn activate_native_app(app_handle: tauri::AppHandle) -> Result<(), String> {
+fn activate_native_app(_app_handle: tauri::AppHandle) -> Result<(), String> {
     #[cfg(target_os = "macos")]
-    app_handle
+    _app_handle
         .run_on_main_thread(|| {
             let mtm = MainThreadMarker::new()
                 .expect("run_on_main_thread should execute on the main thread");
