@@ -70,17 +70,40 @@ function openSystemGalleryPreview(root: HTMLElement, slot = 'idle'): HTMLButtonE
   return trigger;
 }
 
-describe('pet-console-app', () => {
-  afterEach(() => {
-    vi.restoreAllMocks();
-    vi.unstubAllGlobals();
+	describe('pet-console-app', () => {
+	  afterEach(() => {
+	    vi.restoreAllMocks();
+	    vi.unstubAllGlobals();
 		openPetGalleryPreviewWindowMock.mockReset();
-    window.history.replaceState({}, '', 'http://localhost:3000/');
-  });
+	    window.history.replaceState({}, '', 'http://localhost:3000/');
+	  });
 
-  it('renders a summary-first overview with lightweight navigation and keeps divider access in the advanced section', () => {
-		const root = document.createElement('div');
-		const storage = createStorageStub();
+		it('ignores the removed nav active style demo query and renders the normal console shell', () => {
+			const root = document.createElement('div');
+			const storage = createStorageStub();
+
+			window.history.replaceState(
+				{},
+				'',
+				'http://localhost:3000/?view=console&demo=nav-active-styles',
+			);
+
+			mountPetConsoleApp(root, {
+				appearance: createTestAppearance(),
+				storage,
+			});
+
+			expect(root.querySelector('[data-console-demo="nav-active-styles"]')).toBeNull();
+			expect(root.querySelector('[data-console-panel="overview"]')).not.toBeNull();
+			expect(root.querySelector('[data-console-summary="hero"]')).not.toBeNull();
+			expect(root.querySelectorAll('[data-console-nav]')).toHaveLength(5);
+			expect(root.querySelector('[data-console-nav="overview"]')?.getAttribute('aria-current')).toBe('page');
+			expect(root.textContent).toContain('Control Panel');
+		});
+
+	  it('renders a summary-first overview with lightweight navigation and keeps divider access in the advanced section', () => {
+			const root = document.createElement('div');
+			const storage = createStorageStub();
 
     savePetPreferences(storage, {
       petScale: 1.5,

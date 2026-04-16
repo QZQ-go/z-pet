@@ -239,6 +239,47 @@ function isPetTerminalStateGroupId(
 	return PET_TERMINAL_STATE_GROUP_IDS.some((groupId) => groupId === value);
 }
 
+function renderConsoleNav({
+	activeSection,
+}: {
+	activeSection: PetConsoleSection;
+}): string {
+	return `
+		<nav class="pet-console-nav" aria-label="Control panel sections">
+			${PET_CONSOLE_SECTIONS.map(
+				(section) => `
+					<button
+						class="pet-console-nav__action"
+						type="button"
+						data-console-nav="${section.id}"
+						data-console-target="${section.id}"
+						aria-current="${activeSection === section.id ? "page" : "false"}"
+					>
+						<span data-console-nav-label>${section.title}</span>
+					</button>
+				`,
+			).join("")}
+		</nav>
+	`.trim();
+}
+
+function renderConsoleSidebar({
+	activeSection,
+}: {
+	activeSection: PetConsoleSection;
+}): string {
+	return `
+		<aside class="pet-console-sidebar">
+			<div class="pet-console-sidebar__intro">
+				<p class="pet-console-sidebar__eyebrow">z-pet</p>
+				<h1 class="pet-console-sidebar__title">Control Panel</h1>
+				<p class="pet-console-sidebar__lead">轻量导航，只负责在各设置区之间跳转。</p>
+			</div>
+			${renderConsoleNav({ activeSection })}
+		</aside>
+	`.trim();
+}
+
 function renderGalleryCards({
 	items,
 	origin,
@@ -758,28 +799,7 @@ function renderConsoleMarkup({
 
 	return `
 	    <div class="pet-console-shell">
-	      <aside class="pet-console-sidebar">
-	        <div class="pet-console-sidebar__intro">
-	          <p class="pet-console-sidebar__eyebrow">z-pet</p>
-	          <h1 class="pet-console-sidebar__title">Control Panel</h1>
-	          <p class="pet-console-sidebar__lead">轻量导航，只负责在各设置区之间跳转。</p>
-	        </div>
-	        <nav class="pet-console-nav" aria-label="Control panel sections">
-	          ${PET_CONSOLE_SECTIONS.map(
-					(section) => `
-						<button
-							class="pet-console-nav__action"
-							type="button"
-							data-console-nav="${section.id}"
-							data-console-target="${section.id}"
-							aria-current="${activeSection === section.id ? "page" : "false"}"
-						>
-							<span data-console-nav-label>${section.title}</span>
-						</button>
-					`,
-				).join("")}
-	        </nav>
-	      </aside>
+	      ${renderConsoleSidebar({ activeSection })}
 	      <main class="pet-console-main">
 	        ${panelMarkup}
 	      </main>
@@ -791,9 +811,9 @@ export function mountPetConsoleApp(
 	root: HTMLElement,
 	{ appearance, storage, bundledGalleryItems = [] }: MountPetConsoleAppOptions,
 ): () => void {
+	const url = new URL(window.location.href);
 	const preferencesStorage = resolveStorage(storage);
-	const initialSection =
-		new URL(window.location.href).searchParams.get("section") ?? undefined;
+	const initialSection = url.searchParams.get("section") ?? undefined;
 	let preferences = loadPetPreferences(preferencesStorage);
 	let appearanceConfig = applySavedAppearanceSources(
 		appearance,
