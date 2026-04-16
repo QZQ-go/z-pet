@@ -15,8 +15,9 @@
 存放项目架构：
 
 - `overview.md`：项目整体架构概览
+- `preferences-state.md`：共享偏好设置、应用状态与设置表面边界
 - `pet-runtime.md`：桌宠运行时相关设计，负责桌宠一切美术表现相关调度
-- `control-surface.md`：控制面或交互入口设计，在本项目中主要指右键菜单栏与控制面板
+- `control-surface.md`：控制面或交互入口设计，在本项目中主要指右键菜单栏、控制台入口与临时编辑表面
 - `ai-gateway.md`：AI 接入层相关设计，暂时未开发
 
 ### `design/`

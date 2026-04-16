@@ -3,20 +3,23 @@
 > 状态：active
 > 维护人：qzq
 > 最后更新：2026-04-16
-> 更新触发：入口链路、核心模块边界、主装配文件或 Tauri 壳层接缝变化
+> 更新触发：入口链路、核心模块边界、主装配文件、偏好设置边界或 Tauri 壳层接缝变化
 
 ## 一句话概括
 
-`z-pet` 是一个基于 Tauri 的桌面宠物应用：同一套前端代码提供主桌宠视图、独立控制台视图与图库预览视图，桌宠行为由前端运行时驱动，原生窗口能力由 Tauri 壳层提供。
+`z-pet` 是一个基于 Tauri 的桌面宠物应用：同一套前端代码承载主桌宠视图、独立控制台视图与图库预览视图；桌宠行为由前端运行时驱动；跨窗口共享的用户配置由应用状态 / 偏好设置边界统一承接；原生窗口能力由 Tauri 壳层提供。
 
 ## 当前整体结构
 
-当前代码可以分成四层：
+当前代码可以分成五层：
 
-1. 入口装配层：决定当前启动主桌宠还是控制台
-2. 桌宠运行时：决定桌宠当前行为、动作节奏和素材切换
-3. 控制面：把用户操作或宿主操作翻译为命令
-4. Tauri 壳层：提供窗口和原生命令能力
+1. 入口装配层：决定当前启动主桌宠、控制台还是图库预览
+2. 应用状态 / 偏好设置层：负责持久化配置、默认值、约束与跨窗口共享
+3. 桌宠运行时：决定桌宠当前行为、动作节奏和素材切换
+4. 控制面：把用户操作或宿主操作翻译为命令与导航入口
+5. Tauri 壳层：提供窗口和原生命令能力
+
+未来 `AI Gateway` 仍然是独立扩展边界，但当前未落地，不算主运行链路的一层。
 
 ## 主链路
 
@@ -26,9 +29,27 @@
 - `src/pet-console-app.ts`：独立控制台窗口装配入口
 - `src/pet-gallery-preview-app.ts`：独立图库预览入口
 
-主桌宠窗口内部再把运行时、运行时渲染器、控制面、窗口控制器与视觉框架控制器组合起来。
+主桌宠窗口内部会把控制入口、应用状态、运行时、窗口控制器与视觉框架控制器组合起来；控制台窗口则以同一份偏好设置为共享配置来源，负责参数编辑与资产管理。
 
 ## 核心模块
+
+### App State / Preferences
+
+负责“哪些用户配置会被保存、如何被约束、如何在多个界面之间共享”。
+
+当前主要代码位置：
+
+- `src/pet-preferences.ts`
+- `src/pet-appearance-preferences.ts`
+- `src/pet-app.ts`
+- `src/pet-console-app.ts`
+- `src/pet-control-surface-settings.ts`
+
+长期目标不是让这些文件继续共同拥有整份配置对象，而是逐步收敛成：
+
+- 持久化编解码边界
+- 默认值 / sanitize / migration 边界
+- 应用内订阅与更新边界
 
 ### Pet Runtime
 
@@ -43,18 +64,20 @@
 - `src/pet-appearance.ts`
 - `src/pet-stage.ts`
 
+运行时只消费已经整理好的配置，不直接拥有偏好设置的存储流程。
+
 ### Control Surface
 
-负责“外部怎么向桌宠发命令”。
+负责“外部怎么向桌宠发命令或进入某个控制界面”。
 
 当前主要代码位置：
 
 - `src/pet-control-surface.ts`
-- `src/pet-control-surface-settings.ts`
 - `src/pet-console-app.ts`
 - `src/pet-console-window.ts`
-- `src/pet-preferences.ts`
 - `src/pet-app.ts`
+
+控制面负责菜单、控制台导航、临时编辑入口与动作分发；不应再承担整份偏好设置对象的长期所有权。
 
 ### Host Shell
 
@@ -68,24 +91,32 @@
 
 ### AI Gateway
 
-负责未来 AI 接入边界。当前尚未落地实现，但必须保持独立，避免 AI 逻辑直接混入运行时和窗口层。
+负责未来 AI 接入边界。当前尚未落地实现，但必须保持独立，避免 AI 逻辑直接混入运行时、偏好设置层和窗口层。
 
 ## 关键依赖规则
 
 - `src/main.ts` 只负责入口选择，不承担业务决策
+- `App State / Preferences` 负责共享配置的读写、默认值与跨窗口同步边界
 - `Pet Runtime` 决定模式、动作、休息循环和素材切换
-- `Control Surface` 只表达命令，不直接决定桌宠内部行为
+- `Control Surface` 只表达命令、导航和编辑入口，不直接决定桌宠内部行为
 - `Host Shell` 只暴露窗口与原生命令，不承载桌宠领域逻辑
-- 未来 `AI Gateway` 只输出应用级意图，不直接改 DOM 或窗口
+- 未来 `AI Gateway` 只输出应用级意图，不直接改 DOM、窗口或配置存储
 
 ## 当前代码地图
 
 ### 入口与装配
 
 - `src/main.ts`：按 `view` 切换主桌宠、控制台与图库预览
-- `src/pet-app.ts`：主桌宠的组合根，负责创建并连接运行时、控制面、窗口控制、视觉框架控制器与素材更新流
-- `src/pet-console-app.ts`：控制台界面，负责调节节奏参数和素材覆写
+- `src/pet-app.ts`：主桌宠的组合根，负责连接运行时、控制入口、窗口控制、视觉框架控制器与偏好设置回流
+- `src/pet-console-app.ts`：控制台界面，负责参数编辑、资产管理和对共享偏好设置的写回
 - `src/pet-gallery-preview-app.ts`：独立图库预览界面
+
+### 应用状态与偏好设置
+
+- `src/pet-preferences.ts`：偏好设置的持久化编解码、默认值与 sanitize 边界
+- `src/pet-appearance-preferences.ts`：主窗口与控制台共享的素材覆写辅助
+- `src/pet-control-surface-settings.ts`：主窗口内嵌设置残留路径的状态编排桥接
+- `src/pet-layout.ts`：主窗口布局合同与窗口尺寸推导
 
 ### 运行时与渲染
 
@@ -98,23 +129,29 @@
 - `src/pet-feedback-target.ts`：把点击位置翻译为反馈语义目标
 - `src/pet-visual-frame.ts`：管理视觉边界异步加载与 resize overlay 对齐
 
-### 控制与偏好
+### 控制与导航入口
 
-- `src/pet-control-surface.ts`：右键菜单、缩放编辑、设置 UI 与动作分发
-- `src/pet-control-surface-settings.ts`：主窗口内嵌设置的持久化与素材/节奏状态编排
+- `src/pet-control-surface.ts`：右键菜单、缩放编辑、设置入口与动作分发
 - `src/pet-console-window.ts`：打开或聚焦独立控制台窗口
-- `src/pet-preferences.ts`：偏好读取、约束与保存
-- `src/pet-appearance-preferences.ts`：主窗口与控制台共享的素材覆写辅助
-- `src/pet-layout.ts`：主窗口布局合同与窗口尺寸推导
+- `src/pet-app.ts`：把主窗口控制入口接到运行时与共享配置
+- `src/pet-console-app.ts`：独立控制台窗口的配置编辑界面
 
 ### Tauri 壳层
 
 - `src/pet-window.ts`：前端侧窗口控制器封装
 - `src-tauri/src/lib.rs`：Tauri 命令注册与原生 app 激活逻辑
-- `src-tauri/capabilities/default.json`：`main` 与 `pet-console` 窗口能力声明
+- `src-tauri/capabilities/default.json`：`main`、`pet-console` 与 `pet-gallery-preview` 窗口能力声明
 
 ## 当前架构判断
 
 当前项目已经不再是“全部堆在 `src/pet-app.ts` 里”的原型形态，而是进入了“已有边界、持续把职责从组合根抽回协作者”的阶段。
 
-最重要的维护原则是：新的行为规则进运行时，新的渲染细节进运行时渲染器，新的控制入口进控制面，新的设置持久化细节进控制面协作者，新的桌面能力进 Tauri 壳层；不要重新把职责揉回到装配文件里。
+当前最需要守住的维护原则是：
+
+- 新的行为规则进运行时
+- 新的渲染细节进运行时渲染器或图像相关协作者
+- 新的控制入口进控制面
+- 新的偏好设置结构、迁移与共享逻辑进应用状态 / 偏好设置层
+- 新的桌面能力进 Tauri 壳层
+
+不要重新把职责揉回装配文件，也不要再把“控制入口”“偏好设置存储”“运行时配置消费”混写成同一层。
