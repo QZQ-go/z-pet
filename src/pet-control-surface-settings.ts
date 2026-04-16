@@ -1,88 +1,51 @@
 import type { PetVisualSlot } from './pet-appearance';
-import {
-	DEFAULT_PET_REST_CONFIG,
-	type PetRuntimeRestConfig,
-} from './pet-runtime-contract';
-import {
-	loadPetPreferences,
-	savePetPreferences,
-} from './pet-preferences';
+import type { PetRuntimeRestConfig } from './pet-runtime-contract';
+import type { PetPreferencesService } from './pet-preferences-service';
 
 interface CreatePetControlSurfaceSettingsOptions {
-	preferencesStorage: Pick<Storage, 'getItem' | 'setItem'>;
-	initialRestConfig: PetRuntimeRestConfig;
-	initialAppearanceSources: Partial<Record<PetVisualSlot, string>>;
-	initialAppearancePreviewSources: Partial<Record<PetVisualSlot, string>>;
+	preferencesService: PetPreferencesService;
+	resolveAppearancePreviewSources: () => Partial<Record<PetVisualSlot, string>>;
 }
 
 export function createPetControlSurfaceSettings({
-	preferencesStorage,
-	initialRestConfig,
-	initialAppearanceSources,
-	initialAppearancePreviewSources,
+	preferencesService,
+	resolveAppearancePreviewSources,
 }: CreatePetControlSurfaceSettingsOptions) {
-	let activeRestConfig: PetRuntimeRestConfig = { ...initialRestConfig };
-	let activeAppearanceSources: Partial<Record<PetVisualSlot, string>> = { ...initialAppearanceSources };
-	let currentAppearancePreviewSources: Partial<Record<PetVisualSlot, string>> = { ...initialAppearancePreviewSources };
+	function getSnapshot() {
+		return preferencesService.getSnapshot();
+	}
 
-	function persist(petScale?: number): void {
-		const persistedPreferences = loadPetPreferences(preferencesStorage);
-
-		savePetPreferences(preferencesStorage, {
-			petScale: petScale ?? persistedPreferences.petScale,
-			restConfig: activeRestConfig,
-			appearanceSources: activeAppearanceSources,
-			terminalActionGroupSettings: persistedPreferences.terminalActionGroupSettings,
-			galleryItems: persistedPreferences.galleryItems,
-			dividerPercent: persistedPreferences.dividerPercent,
-		});
+	function persistScale(petScale: number): void {
+		preferencesService.setPetScale(petScale);
 	}
 
 	return {
 		getRestConfig(): PetRuntimeRestConfig {
-			return { ...activeRestConfig };
+			return { ...getSnapshot().restConfig };
 		},
 		getAppearanceSources(): Partial<Record<PetVisualSlot, string>> {
-			return { ...activeAppearanceSources };
+			return { ...getSnapshot().appearanceSources };
 		},
 		getAppearancePreviewSources(): Partial<Record<PetVisualSlot, string>> {
-			return { ...currentAppearancePreviewSources };
+			return {
+				...resolveAppearancePreviewSources(),
+				...getSnapshot().appearanceSources,
+			};
 		},
 		persistScale(petScale: number): void {
-			persist(petScale);
+			persistScale(petScale);
 		},
 		updateRestConfig(restConfig: PetRuntimeRestConfig): void {
-			activeRestConfig = { ...restConfig };
-			persist();
+			preferencesService.setRestConfig(restConfig);
 		},
 		setAppearanceSource(slot: PetVisualSlot, source: string): void {
-			activeAppearanceSources = {
-				...activeAppearanceSources,
-				[slot]: source,
-			};
-			currentAppearancePreviewSources = {
-				...currentAppearancePreviewSources,
-				[slot]: source,
-			};
-			persist();
+			preferencesService.setAppearanceSource(slot, source);
 		},
 		resetAppearanceSource(slot: PetVisualSlot): void {
-			activeAppearanceSources = Object.fromEntries(
-				Object.entries(activeAppearanceSources).filter(
-					([currentSlot]) => currentSlot !== slot,
-				),
-			) as Partial<Record<PetVisualSlot, string>>;
-			currentAppearancePreviewSources = {
-				...currentAppearancePreviewSources,
-				[slot]: initialAppearancePreviewSources[slot] ?? '',
-			};
-			persist();
+			preferencesService.resetAppearanceSource(slot);
 		},
 		reset(): void {
-			activeRestConfig = { ...DEFAULT_PET_REST_CONFIG };
-			activeAppearanceSources = {};
-			currentAppearancePreviewSources = { ...initialAppearancePreviewSources };
-			persist();
+			preferencesService.resetSurfaceEditablePreferences();
 		},
 	};
 }
