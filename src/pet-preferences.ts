@@ -25,6 +25,15 @@ export type PetPreferencesInput = Omit<PetPreferences, 'terminalActionGroupSetti
   galleryItems?: PetGalleryItem[];
 };
 
+interface PetPreferencesCandidate {
+  petScale?: unknown;
+  restConfig?: unknown;
+  appearanceSources?: unknown;
+  terminalActionGroupSettings?: unknown;
+  galleryItems?: unknown;
+  dividerPercent?: unknown;
+}
+
 export const DEFAULT_PET_SCALE = 1;
 export const MIN_PET_SCALE = 0.5;
 export const MAX_PET_SCALE = 2;
@@ -200,14 +209,7 @@ export function loadPetPreferences(storage: Pick<Storage, 'getItem'>): PetPrefer
   const rawValue = storage.getItem(PREFERENCES_KEY);
 
   if (!rawValue) {
-    return {
-      petScale: DEFAULT_PET_SCALE,
-      restConfig: { ...DEFAULT_PET_REST_CONFIG },
-      appearanceSources: {},
-      terminalActionGroupSettings: {},
-      galleryItems: [],
-      dividerPercent: DEFAULT_DIVIDER_PERCENT,
-    };
+    return createDefaultPetPreferences();
   }
 
   try {
@@ -222,45 +224,53 @@ export function loadPetPreferences(storage: Pick<Storage, 'getItem'>): PetPrefer
        dividerPercent?: unknown;
      };
 
-    return {
-      petScale: clampPetScale(parsed.petScale),
-      restConfig: sanitizeRestConfig(
-        parsed.restConfig ?? {
-          idleRestDelayMs: parsed.idleRestDelayMs,
-          restDurationMs: parsed.restDurationMs,
-        },
-       ),
-       appearanceSources: sanitizeAppearanceSources(parsed.appearanceSources),
-       terminalActionGroupSettings: sanitizeTerminalActionGroupSettings(parsed.terminalActionGroupSettings),
-       galleryItems: sanitizeGalleryItems(parsed.galleryItems),
-       dividerPercent: clampDividerPercent(parsed.dividerPercent),
-     };
-   } catch {
-    return {
-      petScale: DEFAULT_PET_SCALE,
-       restConfig: { ...DEFAULT_PET_REST_CONFIG },
-       appearanceSources: {},
-       terminalActionGroupSettings: {},
-       galleryItems: [],
-       dividerPercent: DEFAULT_DIVIDER_PERCENT,
-     };
-   }
+    return sanitizePetPreferences({
+      petScale: parsed.petScale,
+      restConfig: parsed.restConfig ?? {
+        idleRestDelayMs: parsed.idleRestDelayMs,
+        restDurationMs: parsed.restDurationMs,
+      },
+      appearanceSources: parsed.appearanceSources,
+      terminalActionGroupSettings: parsed.terminalActionGroupSettings,
+      galleryItems: parsed.galleryItems,
+      dividerPercent: parsed.dividerPercent,
+    });
+  } catch {
+    return createDefaultPetPreferences();
+  }
+}
+
+export function sanitizePetPreferences(preferences: PetPreferencesCandidate): PetPreferences {
+  return {
+    petScale: clampPetScale(preferences.petScale),
+    restConfig: sanitizeRestConfig(preferences.restConfig),
+    appearanceSources: sanitizeAppearanceSources(preferences.appearanceSources),
+    terminalActionGroupSettings: sanitizeTerminalActionGroupSettings(preferences.terminalActionGroupSettings),
+    galleryItems: sanitizeGalleryItems(preferences.galleryItems),
+    dividerPercent: clampDividerPercent(preferences.dividerPercent),
+  };
 }
 
 export function savePetPreferences(
   storage: Pick<Storage, 'setItem'>,
   preferences: PetPreferencesInput,
 ): void {
+  const sanitizedPreferences = sanitizePetPreferences(preferences);
+
   try {
-    storage.setItem(PREFERENCES_KEY, JSON.stringify({
-      petScale: clampPetScale(preferences.petScale),
-      restConfig: sanitizeRestConfig(preferences.restConfig),
-      appearanceSources: sanitizeAppearanceSources(preferences.appearanceSources),
-      terminalActionGroupSettings: sanitizeTerminalActionGroupSettings(preferences.terminalActionGroupSettings),
-      galleryItems: sanitizeGalleryItems(preferences.galleryItems),
-      dividerPercent: clampDividerPercent(preferences.dividerPercent),
-    }));
+    storage.setItem(PREFERENCES_KEY, JSON.stringify(sanitizedPreferences));
   } catch {
     // Persisting preferences is best-effort; runtime state should still update.
   }
+}
+
+function createDefaultPetPreferences(): PetPreferences {
+  return {
+    petScale: DEFAULT_PET_SCALE,
+    restConfig: { ...DEFAULT_PET_REST_CONFIG },
+    appearanceSources: {},
+    terminalActionGroupSettings: {},
+    galleryItems: [],
+    dividerPercent: DEFAULT_DIVIDER_PERCENT,
+  };
 }
