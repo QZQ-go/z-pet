@@ -359,11 +359,31 @@ describe('pet-console-app', () => {
 
 		root.querySelector<HTMLElement>('[data-console-nav="gallery"]')?.click();
 
-		expect(root.querySelector('[data-console-panel="gallery"]')).not.toBeNull();
+		const galleryPanel = root.querySelector<HTMLElement>('[data-console-panel="gallery"]');
+		const galleryHeader = root.querySelector<HTMLElement>('[data-console-panel="gallery"] .pet-console-section__header');
+		const galleryActions = root.querySelector<HTMLElement>('[data-gallery-actions]');
+		const galleryContent = root.querySelector<HTMLElement>('[data-gallery-content]');
+
+		expect(galleryPanel).not.toBeNull();
 		expect(root.querySelector('[data-console-panel="overview"]')).toBeNull();
-		expect(root.querySelectorAll('[data-gallery-card][data-gallery-origin="system"]')).toHaveLength(9);
-		expect(root.querySelectorAll('[data-gallery-card][data-gallery-origin="system"] [data-gallery-delete]')).toHaveLength(0);
-		expect(root.querySelector('[data-gallery-empty="user"]')).not.toBeNull();
+		expect(galleryPanel?.textContent).toContain('Gallery');
+		expect(galleryPanel?.textContent).toContain('图片库');
+		expect(root.querySelector('[data-console-summary="gallery"]')).toBeNull();
+		expect(root.querySelector('[data-gallery-shelf="user"]')).toBeNull();
+		expect(root.querySelector('[data-gallery-shelf="system"]')).toBeNull();
+		expect(galleryHeader).not.toBeNull();
+		expect(galleryActions).not.toBeNull();
+		expect(galleryContent).not.toBeNull();
+		expect(root.querySelectorAll('[data-gallery-grid="system"] [data-gallery-card][data-gallery-origin="system"]')).toHaveLength(9);
+		expect(root.querySelectorAll('[data-gallery-grid="system"] [data-gallery-delete]')).toHaveLength(0);
+		expect(root.querySelector('[data-gallery-empty="user"]')).toBeNull();
+
+		if (!galleryHeader || !galleryActions || !galleryContent) {
+			throw new Error('Expected gallery header, actions, and content to mount');
+		}
+
+		expect(galleryHeader.compareDocumentPosition(galleryActions) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+		expect(galleryActions.compareDocumentPosition(galleryContent) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 
 		const uploadInput = root.querySelector<HTMLInputElement>('[data-gallery-upload]');
 
@@ -390,14 +410,15 @@ describe('pet-console-app', () => {
 			src: 'data:image/png;base64,gallery-upload',
 		});
 		expect(root.querySelector('[data-console-nav="gallery"]')?.getAttribute('aria-current')).toBe('page');
-		expect(root.querySelectorAll('[data-gallery-card][data-gallery-origin="user"]')).toHaveLength(1);
+		expect(root.querySelectorAll('[data-gallery-grid="user"] [data-gallery-card][data-gallery-origin="user"]')).toHaveLength(1);
+		expect(root.querySelectorAll('[data-gallery-grid="system"] [data-gallery-card][data-gallery-origin="system"]')).toHaveLength(9);
 		expect(root.querySelectorAll('[data-gallery-delete]')).toHaveLength(1);
 
 		root.querySelector<HTMLButtonElement>('[data-gallery-delete]')?.click();
 
 		expect(loadPetPreferences(storage).galleryItems).toEqual([]);
 		expect(loadPetPreferences(storage).appearanceSources).toEqual({});
-		expect(root.querySelector('[data-gallery-empty="user"]')).not.toBeNull();
+		expect(root.querySelector('[data-gallery-empty="user"]')).toBeNull();
 		expect(root.querySelector('[data-console-nav="gallery"]')?.getAttribute('aria-current')).toBe('page');
 	});
 

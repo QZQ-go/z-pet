@@ -309,11 +309,6 @@ function renderGalleryPanel({
 	systemItems: readonly PetSystemGalleryItem[];
 	galleryItems: readonly PetGalleryItem[];
 }): string {
-	const userSummary =
-		galleryItems.length === 0
-			? "还没有上传图片。上传内容会单独保存在图库里，不会立刻影响当前桌宠。"
-			: `当前保留 ${galleryItems.length} 张上传图片；它们只存在于图库，不会直接写入运行中的外观覆盖。`;
-
 	return `
 		<section class="pet-console-panel" data-console-panel="gallery">
 			<div class="pet-console-section__header">
@@ -323,40 +318,17 @@ function renderGalleryPanel({
 					<p class="pet-console-section__caption">系统图片可浏览不可删；用户上传单独保存在图库中，方便后续挑选，不会立刻改变当前桌宠显示。</p>
 				</div>
 			</div>
-			<div class="pet-console-section__summary" data-console-summary="gallery">
-				<p>系统图片直接来自当前默认外观配置，保持只读展示。上传区沿用控制台里的图片导入方式，但落点改为独立图库，而不是运行中的 appearanceSources。</p>
+			<div class="pet-gallery-panel__actions" data-gallery-actions>
+				<label class="pet-console-button pet-console-button--primary">
+					<span>上传图片</span>
+					<input data-gallery-upload type="file" accept="image/*" multiple />
+				</label>
 			</div>
-			<div class="pet-gallery-section-grid">
-				<section class="pet-gallery-shelf" data-gallery-shelf="user">
-					<div class="pet-gallery-shelf__header">
-						<div class="pet-gallery-shelf__copy">
-							<p class="pet-console-section__eyebrow">My uploads</p>
-							<h3>上传图库</h3>
-							<p>${userSummary}</p>
-						</div>
-						<label class="pet-console-button pet-console-button--primary pet-gallery-shelf__upload">
-							<span>上传图片</span>
-							<input data-gallery-upload type="file" accept="image/*" multiple />
-						</label>
-					</div>
+			<div class="pet-gallery-panel__content" data-gallery-content>
 					${galleryItems.length > 0
-						? `<div class="pet-console-asset-grid">${renderGalleryCards({ items: galleryItems, origin: "user" })}</div>`
-						: `
-							<div class="pet-gallery-empty" data-gallery-empty="user">
-								<p>上传后会出现在这里，供你集中管理。</p>
-							</div>
-						`.trim()}
-				</section>
-				<section class="pet-gallery-shelf" data-gallery-shelf="system">
-					<div class="pet-gallery-shelf__header">
-						<div class="pet-gallery-shelf__copy">
-							<p class="pet-console-section__eyebrow">System</p>
-							<h3>系统图片</h3>
-							<p>${systemItems.length} 张内置图片，全部来自默认外观配置，只读展示，不提供删除操作。</p>
-						</div>
-					</div>
-					<div class="pet-console-asset-grid">${renderGalleryCards({ items: systemItems, origin: "system" })}</div>
-				</section>
+						? `<div class="pet-console-asset-grid" data-gallery-grid="user">${renderGalleryCards({ items: galleryItems, origin: "user" })}</div>`
+						: ""}
+				<div class="pet-console-asset-grid" data-gallery-grid="system">${renderGalleryCards({ items: systemItems, origin: "system" })}</div>
 			</div>
 		</section>
 	`.trim();
