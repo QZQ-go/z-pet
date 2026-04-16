@@ -8,6 +8,9 @@
     "build": "tsc && vite build",
     "preview": "vite preview",
     "tauri": "tauri",
+    "tauri:build": "tauri build",
+    "tauri:build:macos": "npm run tauri:build -- --bundles app,dmg",
+    "tauri:build:windows": "npm run tauri:build -- --bundles nsis",
     "test": "vitest run"
   },
   "dependencies": {
