@@ -9,10 +9,16 @@ interface TauriWindowConfig {
   shadow: boolean;
 }
 
+interface TauriBundleConfig {
+  active: boolean;
+  targets: string[];
+}
+
 describe('tauri window config', () => {
   it('uses a frameless transparent always-on-top shell for the desktop pet', () => {
     const config = tauriConfig as {
       app: { windows: TauriWindowConfig[] };
+      bundle: TauriBundleConfig;
     };
 
     expect(config.app.windows).toHaveLength(1);
@@ -23,5 +29,8 @@ describe('tauri window config', () => {
       resizable: true,
       shadow: false,
     });
+
+    expect(config.bundle.active).toBe(true);
+    expect(config.bundle.targets).toEqual(['app', 'dmg', 'nsis']);
   });
 });
