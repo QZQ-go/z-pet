@@ -262,6 +262,12 @@ describe('styles', () => {
 	      /justify-content:\s*space-between;/,
 	      /gap:\s*16px;/,
 	    ]);
+	    expectRuleContains('.pet-gallery-panel__selection', [
+	      /padding-left:\s*10px;/,
+	      /border-left:\s*1px\s+solid\s+var\(--pet-console-border\);/,
+	      /color:\s*var\(--pet-console-subtle\);/,
+	      /font-size:\s*12px;/,
+	    ]);
 	    expectRuleContains('.pet-gallery-panel__meta', [
 	      /display:\s*flex;/,
 	      /align-items:\s*center;/,
@@ -433,6 +439,11 @@ describe('styles', () => {
       /grid-template-columns:\s*minmax\(180px,\s*220px\)\s+minmax\(0,\s*1fr\);/,
       /align-items:\s*start;/,
       /padding:\s*0\s+18px\s+18px;/,
+    ]);
+    expectRuleContains('.pet-terminal-action-group__hint', [
+      /margin:\s*0;/,
+      /color:\s*var\(--pet-console-subtle\);/,
+	      /font-size:\s*12px;/,
     ]);
     expectRuleContains('.pet-terminal-action-group__preview-wrap', [
       /align-self:\s*start;/,
