@@ -1,7 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { getCurrentWindowMock } = vi.hoisted(() => ({
+const { getCurrentWindowMock, invokeMock } = vi.hoisted(() => ({
   getCurrentWindowMock: vi.fn(),
+  invokeMock: vi.fn(),
+}));
+
+vi.mock('@tauri-apps/api/core', () => ({
+  invoke: invokeMock,
 }));
 
 vi.mock('@tauri-apps/api/window', () => ({
@@ -27,8 +32,9 @@ describe('pet-window', () => {
     vi.resetAllMocks();
   });
 
-  it('closes the current tauri window when requested', async () => {
+  it('exits the tauri app when requested from the pet window controller', async () => {
     const close = vi.fn(async () => undefined);
+    invokeMock.mockResolvedValue(undefined);
 
     getCurrentWindowMock.mockReturnValue({
       close,
@@ -44,7 +50,9 @@ describe('pet-window', () => {
 
     await controller.closeWindow();
 
-    expect(close).toHaveBeenCalledOnce();
+    expect(invokeMock).toHaveBeenCalledOnce();
+    expect(invokeMock).toHaveBeenCalledWith('exit_app');
+    expect(close).not.toHaveBeenCalled();
   });
 
   it('expands the window upward while keeping the bottom center anchored', async () => {

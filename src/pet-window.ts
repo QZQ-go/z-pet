@@ -188,9 +188,9 @@ export function createPetWindowController(): PetWindowController {
       }
 
       try {
-        await currentWindow.close();
+        await invoke('exit_app');
       } catch (error) {
-        logWindowControllerError('close window', error);
+        logWindowControllerError('exit app', error);
       }
     },
     async syncWindowSizeKeepingBottomCenter(size: LogicalSizeValue): Promise<void> {
