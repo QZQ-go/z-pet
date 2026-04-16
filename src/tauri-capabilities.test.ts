@@ -10,8 +10,9 @@ describe('tauri capability config', () => {
   it('allows the desktop pet to toggle click-through, drag, resize, close, and open the console window', () => {
     const config = capabilityConfig as TauriCapabilityConfig;
 
-    expect(config.windows).toContain('main');
-    expect(config.windows).toContain('pet-console');
+		expect(config.windows).toContain('main');
+		expect(config.windows).toContain('pet-console');
+		expect(config.windows).toContain('pet-gallery-preview');
     expect(config.permissions).toContain('core:webview:allow-create-webview-window');
     expect(config.permissions).toContain('core:window:allow-create');
     expect(config.permissions).toContain('core:window:allow-show');
