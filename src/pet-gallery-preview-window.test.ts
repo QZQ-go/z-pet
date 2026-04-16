@@ -1,0 +1,215 @@
+// @vitest-environment jsdom
+
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+interface MockImageDimensions {
+	width: number;
+	height: number;
+}
+
+function createStorageStub(): Storage {
+	const map = new Map<string, string>();
+
+	return {
+		get length() {
+			return map.size;
+		},
+		clear() {
+			map.clear();
+		},
+		getItem(key: string) {
+			return map.get(key) ?? null;
+		},
+		key(index: number) {
+			return Array.from(map.keys())[index] ?? null;
+		},
+		removeItem(key: string) {
+			map.delete(key);
+		},
+		setItem(key: string, value: string) {
+			map.set(key, value);
+		},
+	};
+}
+
+const {
+	getByLabelMock,
+	imageDimensionsBySrc,
+	setFocusMock,
+	setMinSizeMock,
+	setSizeMock,
+	showMock,
+	webviewWindowConstructorMock,
+} = vi.hoisted(() => ({
+	getByLabelMock: vi.fn(),
+	imageDimensionsBySrc: new Map<string, MockImageDimensions>(),
+	setFocusMock: vi.fn(async () => undefined),
+	setMinSizeMock: vi.fn(async (_size: unknown) => undefined),
+	setSizeMock: vi.fn(async (_size: unknown) => undefined),
+	showMock: vi.fn(async () => undefined),
+	webviewWindowConstructorMock: vi.fn(),
+}));
+
+class MockImage {
+	onload: ((event: Event) => void) | null = null;
+	onerror: ((event: Event) => void) | null = null;
+	naturalWidth = 0;
+	naturalHeight = 0;
+	width = 0;
+	height = 0;
+	#src = '';
+
+	get src(): string {
+		return this.#src;
+	}
+
+	set src(value: string) {
+		this.#src = value;
+		const dimensions = imageDimensionsBySrc.get(value);
+
+		void Promise.resolve().then(() => {
+			if (dimensions) {
+				this.naturalWidth = dimensions.width;
+				this.naturalHeight = dimensions.height;
+				this.width = dimensions.width;
+				this.height = dimensions.height;
+				this.onload?.(new Event('load'));
+				return;
+			}
+
+			this.onerror?.(new Event('error'));
+		});
+	}
+}
+
+vi.mock('@tauri-apps/api/webviewWindow', () => ({
+	WebviewWindow: class MockWebviewWindow {
+		static getByLabel = getByLabelMock;
+		once = vi.fn();
+
+		constructor(label: string, options: unknown) {
+			webviewWindowConstructorMock(label, options);
+		}
+	},
+}));
+
+import {
+	openPetGalleryPreviewWindow,
+	PET_GALLERY_PREVIEW_STORAGE_KEY,
+	PET_GALLERY_PREVIEW_WINDOW_LABEL,
+} from './pet-gallery-preview-window';
+
+	describe('pet-gallery-preview-window', () => {
+	beforeEach(() => {
+		vi.stubGlobal('localStorage', createStorageStub());
+		vi.stubGlobal('Image', MockImage as unknown as typeof Image);
+		imageDimensionsBySrc.clear();
+		vi.resetAllMocks();
+		window.history.replaceState({}, '', 'http://localhost:3000/?view=console&section=gallery');
+	});
+
+	it('focuses an existing preview window, updates its payload, and resizes it to portrait bounds', async () => {
+		imageDimensionsBySrc.set('/portrait.webp', {
+			width: 900,
+			height: 1200,
+		});
+
+		getByLabelMock.mockResolvedValue({
+			show: showMock,
+			setFocus: setFocusMock,
+			setMinSize: setMinSizeMock,
+			setSize: setSizeMock,
+		});
+
+		await openPetGalleryPreviewWindow({
+			src: '/portrait.webp',
+			title: '竖图默认',
+		});
+
+		expect(getByLabelMock).toHaveBeenCalledWith(PET_GALLERY_PREVIEW_WINDOW_LABEL);
+		expect(setMinSizeMock).toHaveBeenCalledOnce();
+		expect(setMinSizeMock.mock.calls[0]?.[0]).toMatchObject({
+			type: 'Logical',
+			width: 360,
+			height: 480,
+		});
+		expect(setSizeMock).toHaveBeenCalledOnce();
+		expect(setSizeMock.mock.calls[0]?.[0]).toMatchObject({
+			type: 'Logical',
+			width: 720,
+			height: 960,
+		});
+		expect(showMock).toHaveBeenCalledOnce();
+		expect(setFocusMock).toHaveBeenCalledOnce();
+		expect(webviewWindowConstructorMock).not.toHaveBeenCalled();
+		expect(JSON.parse(localStorage.getItem(PET_GALLERY_PREVIEW_STORAGE_KEY) ?? '{}')).toEqual({
+			src: '/portrait.webp',
+			title: '竖图默认',
+		});
+	});
+
+	it('creates a portrait preview window when the image is portrait-oriented', async () => {
+		imageDimensionsBySrc.set('/portrait.webp', {
+			width: 900,
+			height: 1200,
+		});
+		getByLabelMock.mockResolvedValue(null);
+
+		await openPetGalleryPreviewWindow({
+			src: '/portrait.webp',
+			title: '竖图默认',
+		});
+
+		expect(webviewWindowConstructorMock).toHaveBeenCalledOnce();
+		expect(webviewWindowConstructorMock.mock.calls[0]?.[0]).toBe(PET_GALLERY_PREVIEW_WINDOW_LABEL);
+		expect(webviewWindowConstructorMock.mock.calls[0]?.[1]).toMatchObject({
+			url: 'http://localhost:3000/?view=gallery-preview',
+			title: '竖图默认',
+			width: 720,
+			height: 960,
+			minWidth: 360,
+			minHeight: 480,
+			center: true,
+		});
+	});
+
+	it('fits a wide landscape image into the landscape preview bounds while preserving its ratio', async () => {
+		imageDimensionsBySrc.set('/wide.webp', {
+			width: 1600,
+			height: 900,
+		});
+		getByLabelMock.mockResolvedValue(null);
+
+		await openPetGalleryPreviewWindow({
+			src: '/wide.webp',
+			title: '宽图默认',
+		});
+
+		expect(webviewWindowConstructorMock).toHaveBeenCalledOnce();
+		expect(webviewWindowConstructorMock.mock.calls[0]?.[1]).toMatchObject({
+			width: 960,
+			height: 540,
+			minWidth: 480,
+			minHeight: 270,
+		});
+	});
+
+	it('creates the preview window with gallery-preview routing when it does not exist yet', async () => {
+		getByLabelMock.mockResolvedValue(null);
+
+		await openPetGalleryPreviewWindow({
+			src: '/idle.webp',
+			title: '待机默认',
+		});
+
+		expect(webviewWindowConstructorMock).toHaveBeenCalledOnce();
+		expect(webviewWindowConstructorMock.mock.calls[0]?.[0]).toBe(PET_GALLERY_PREVIEW_WINDOW_LABEL);
+		expect(webviewWindowConstructorMock.mock.calls[0]?.[1]).toMatchObject({
+			url: 'http://localhost:3000/?view=gallery-preview',
+			title: '待机默认',
+			width: 960,
+			height: 720,
+			center: true,
+		});
+	});
+});

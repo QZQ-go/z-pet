@@ -6,6 +6,14 @@ import { mountPetConsoleApp } from './pet-console-app';
 import { loadPetPreferences, savePetPreferences } from './pet-preferences';
 import { DEFAULT_PET_REST_CONFIG } from './pet-runtime-contract';
 
+const { openPetGalleryPreviewWindowMock } = vi.hoisted(() => ({
+	openPetGalleryPreviewWindowMock: vi.fn(async () => undefined),
+}));
+
+vi.mock('./pet-gallery-preview-window', () => ({
+	openPetGalleryPreviewWindow: openPetGalleryPreviewWindowMock,
+}));
+
 function createStorageStub(): Storage {
   const map = new Map<string, string>();
 
@@ -49,36 +57,6 @@ function openGalleryPanel(root: HTMLElement): void {
   root.querySelector<HTMLElement>('[data-console-nav="gallery"]')?.click();
 }
 
-function getGalleryPreviewOverlay(root: HTMLElement): HTMLElement {
-  const overlay = root.querySelector<HTMLElement>('[data-gallery-preview-overlay]');
-
-  if (!overlay) {
-    throw new Error('Expected gallery preview overlay to mount');
-  }
-
-  return overlay;
-}
-
-function getGalleryPreviewImage(root: HTMLElement): HTMLImageElement {
-  const image = root.querySelector<HTMLImageElement>('[data-gallery-preview-image]');
-
-  if (!image) {
-    throw new Error('Expected gallery preview image to mount');
-  }
-
-  return image;
-}
-
-function getGalleryPreviewStage(root: HTMLElement): HTMLElement {
-  const stage = root.querySelector<HTMLElement>('[data-gallery-preview-stage]');
-
-  if (!stage) {
-    throw new Error('Expected gallery preview stage to mount');
-  }
-
-  return stage;
-}
-
 function openSystemGalleryPreview(root: HTMLElement, slot = 'idle'): HTMLButtonElement {
 	const trigger = root.querySelector<HTMLButtonElement>(
 		`[data-gallery-origin="system"] [data-gallery-preview-open="${slot}"]`,
@@ -96,6 +74,7 @@ describe('pet-console-app', () => {
   afterEach(() => {
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
+		openPetGalleryPreviewWindowMock.mockReset();
     window.history.replaceState({}, '', 'http://localhost:3000/');
   });
 
@@ -445,8 +424,11 @@ describe('pet-console-app', () => {
 		userPreview.click();
 
 		expect(loadPetPreferences(storage)).toEqual(preferencesBeforePreview);
-		expect(getGalleryPreviewOverlay(root).hidden).toBe(false);
-		expect(root.querySelector('[data-gallery-preview-title]')?.textContent).toBe('Quiet idle');
+		expect(openPetGalleryPreviewWindowMock).toHaveBeenCalledWith({
+			src: 'data:image/png;base64,gallery-idle',
+			title: 'Quiet idle',
+		});
+		expect(root.querySelector('[data-gallery-preview-overlay]')).toBeNull();
 
 		userMenuTrigger.click();
 
@@ -672,9 +654,10 @@ describe('pet-console-app', () => {
 		expect(root.querySelector('[data-console-nav="gallery"]')?.getAttribute('aria-current')).toBe('page');
 	});
 
-	it('opens a gallery image preview overlay and closes it with the close button', () => {
+	it('opens a system gallery image preview in a standalone window', () => {
 		const root = document.createElement('div');
 		const storage = createStorageStub();
+		const preferencesBeforePreview = loadPetPreferences(storage);
 
 		mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
@@ -682,197 +665,15 @@ describe('pet-console-app', () => {
 		});
 
 		openGalleryPanel(root);
-
-		const overlay = getGalleryPreviewOverlay(root);
-
-		expect(overlay.hidden).toBe(true);
 
 		openSystemGalleryPreview(root);
 
-		const image = getGalleryPreviewImage(root);
-		const title = root.querySelector<HTMLElement>('[data-gallery-preview-title]');
-		const closeButton = root.querySelector<HTMLButtonElement>('[data-gallery-preview-close]');
-
-		expect(overlay.hidden).toBe(false);
-		expect(image.getAttribute('src')).toBe('/idle.webp');
-		expect(image.getAttribute('alt')).toBe('待机默认');
-		expect(title?.textContent).toContain('待机默认');
-
-		if (!closeButton) {
-			throw new Error('Expected gallery preview close button to mount');
-		}
-
-		closeButton.click();
-
-		expect(overlay.hidden).toBe(true);
-	});
-
-	it('closes the gallery image preview overlay when escape is pressed', () => {
-		const root = document.createElement('div');
-		const storage = createStorageStub();
-
-		mountPetConsoleApp(root, {
-			appearance: createTestAppearance(),
-			storage,
+		expect(openPetGalleryPreviewWindowMock).toHaveBeenCalledWith({
+			src: '/idle.webp',
+			title: '待机默认',
 		});
-
-		openGalleryPanel(root);
-		openSystemGalleryPreview(root, 'working');
-
-		const overlay = getGalleryPreviewOverlay(root);
-
-		expect(overlay.hidden).toBe(false);
-
-		window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-
-		expect(overlay.hidden).toBe(true);
-	});
-
-	it('zooms the gallery preview with the mouse wheel without replacing active preview nodes', () => {
-		const root = document.createElement('div');
-		const storage = createStorageStub();
-		document.body.append(root);
-
-		mountPetConsoleApp(root, {
-			appearance: createTestAppearance(),
-			storage,
-		});
-
-		openGalleryPanel(root);
-		openSystemGalleryPreview(root);
-
-		const stage = getGalleryPreviewStage(root);
-		const image = getGalleryPreviewImage(root);
-
-		stage.focus();
-		stage.dispatchEvent(
-			new WheelEvent('wheel', {
-				deltaY: -120,
-				bubbles: true,
-				cancelable: true,
-			}),
-		);
-
-		expect(root.querySelector('[data-gallery-preview-stage]')).toBe(stage);
-		expect(root.querySelector('[data-gallery-preview-image]')).toBe(image);
-		expect(document.activeElement).toBe(stage);
-		expect(image.style.transform).toContain('scale(1.1)');
-	});
-
-	it('pans the gallery preview after zoom and closes it when the backdrop is clicked', () => {
-		const root = document.createElement('div');
-		const storage = createStorageStub();
-
-		mountPetConsoleApp(root, {
-			appearance: createTestAppearance(),
-			storage,
-		});
-
-		openGalleryPanel(root);
-		openSystemGalleryPreview(root);
-
-		const stage = getGalleryPreviewStage(root);
-		const image = getGalleryPreviewImage(root);
-		const backdrop = root.querySelector<HTMLElement>('[data-gallery-preview-backdrop]');
-
-		if (!backdrop) {
-			throw new Error('Expected gallery preview backdrop to mount');
-		}
-
-		stage.dispatchEvent(
-			new WheelEvent('wheel', {
-				deltaY: -120,
-				bubbles: true,
-				cancelable: true,
-			}),
-		);
-		stage.dispatchEvent(
-			new MouseEvent('mousedown', {
-				button: 0,
-				buttons: 1,
-				clientX: 120,
-				clientY: 90,
-				bubbles: true,
-			}),
-		);
-		window.dispatchEvent(
-			new MouseEvent('mousemove', {
-				buttons: 1,
-				clientX: 152,
-				clientY: 114,
-				bubbles: true,
-			}),
-		);
-		window.dispatchEvent(
-			new MouseEvent('mouseup', {
-				button: 0,
-				clientX: 152,
-				clientY: 114,
-				bubbles: true,
-			}),
-		);
-
-		expect(image.style.transform).toContain('translate(32px, 24px)');
-
-		backdrop.click();
-
-		expect(getGalleryPreviewOverlay(root).hidden).toBe(true);
-	});
-
-	it('resets gallery preview zoom and pan state after closing and reopening', () => {
-		const root = document.createElement('div');
-		const storage = createStorageStub();
-
-		mountPetConsoleApp(root, {
-			appearance: createTestAppearance(),
-			storage,
-		});
-
-		openGalleryPanel(root);
-
-		const trigger = openSystemGalleryPreview(root);
-		const stage = getGalleryPreviewStage(root);
-		const image = getGalleryPreviewImage(root);
-
-		stage.dispatchEvent(
-			new WheelEvent('wheel', {
-				deltaY: -120,
-				bubbles: true,
-				cancelable: true,
-			}),
-		);
-		stage.dispatchEvent(
-			new MouseEvent('mousedown', {
-				button: 0,
-				buttons: 1,
-				clientX: 120,
-				clientY: 90,
-				bubbles: true,
-			}),
-		);
-		window.dispatchEvent(
-			new MouseEvent('mousemove', {
-				buttons: 1,
-				clientX: 140,
-				clientY: 108,
-				bubbles: true,
-			}),
-		);
-		window.dispatchEvent(
-			new MouseEvent('mouseup', {
-				button: 0,
-				clientX: 140,
-				clientY: 108,
-				bubbles: true,
-			}),
-		);
-
-		expect(image.style.transform).not.toBe('translate(0px, 0px) scale(1)');
-
-		root.querySelector<HTMLButtonElement>('[data-gallery-preview-close]')?.click();
-		trigger.click();
-
-		expect(getGalleryPreviewImage(root).style.transform).toBe('translate(0px, 0px) scale(1)');
+		expect(loadPetPreferences(storage)).toEqual(preferencesBeforePreview);
+		expect(root.querySelector('[data-gallery-preview-overlay]')).toBeNull();
 	});
 
   it('switches to the divider page and renders the persisted divider preview around the idle asset', () => {
