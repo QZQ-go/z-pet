@@ -605,7 +605,7 @@ describe('styles', () => {
 	it('applies the Floating Glass shell and Quiet Search row contract to the embedded terminal picker', () => {
 		expectRuleContains('[data-terminal-picker]', [
 			/display:\s*grid;/,
-			/gap:\s*14px;/,
+			/gap:\s*20px;/,
 			/padding:\s*16px;/,
 			/border:\s*1px\s+solid\s+var\(--pet-context-menu-border\);/,
 			/border-radius:\s*24px;/,
@@ -615,25 +615,37 @@ describe('styles', () => {
 		expect(styles).not.toMatch(/\[data-terminal-picker-preview\]\s*\{/);
 		expectRuleContains('.pet-terminal-picker .pet-console-field', [
 			/display:\s*flex;/,
-			/flex-direction:\s*column;/,
-			/align-items:\s*flex-start;/,
-			/gap:\s*8px;/,
-			/width:\s*min\(100%,\s*320px\);/,
-			/padding:\s*10px\s+12px;/,
+			/flex-direction:\s*row;/,
+			/align-items:\s*center;/,
+			/gap:\s*10px;/,
+			/width:\s*100%;/,
+			/box-sizing:\s*border-box;/,
+			/min-height:\s*44px;/,
+			/padding:\s*0\s+14px;/,
 			/border-radius:\s*14px;/,
 			/background:\s*color-mix\(in srgb,\s*var\(--pet-context-menu-fill\)\s*90%,\s*transparent\);/,
 		]);
-		expectRuleContains('.pet-terminal-picker .pet-console-field__header', [
-			/width:\s*100%;/,
-			/justify-content:\s*flex-start;/,
+		expectRuleContains('.pet-terminal-picker__search-icon', [
+			/flex:\s*0\s+0\s+auto;/,
+			/width:\s*18px;/,
+			/height:\s*18px;/,
+			/color:\s*var\(--pet-console-subtle\);/,
 		]);
 		expectRuleContains('.pet-terminal-picker [data-terminal-picker-search]', [
-			/width:\s*100%;/,
-			/min-height:\s*30px;/,
+			/flex:\s*1\s+1\s+auto;/,
+			/min-width:\s*0;/,
+			/min-height:\s*24px;/,
+			/appearance:\s*none;/,
+			/-webkit-appearance:\s*none;/,
 			/padding:\s*0;/,
 			/border:\s*0;/,
 			/background:\s*transparent;/,
 		]);
+		expectRuleContains('.pet-terminal-picker \[data-terminal-picker-feedback\]:empty', [
+			/display:\s*none;/,
+		]);
+		expect(styles).not.toMatch(/\.pet-terminal-picker\s+\.pet-console-field__header\s*\{/);
+		expect(styles).not.toMatch(/\.pet-terminal-picker\s+\.pet-console-field__title\s*\{/);
 		expectRuleContains('.pet-terminal-picker__grid', [
 			/display:\s*grid;/,
 			/grid-template-columns:\s*repeat\(auto-fill,\s*minmax\(132px,\s*1fr\)\);/,
