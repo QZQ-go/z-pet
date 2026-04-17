@@ -129,17 +129,47 @@ describe("pet-preferences", () => {
 					{
 						id: "gallery-1",
 						name: "Uploaded image",
+						originalImageName: "Uploaded image",
+						userImageName: "",
 						src: "data:image/png;base64,one",
 					},
 					{
 						id: "gallery-2",
 						name: "Uploaded image",
+						originalImageName: "Uploaded image",
+						userImageName: "",
 						src: "data:image/png;base64,two",
 					},
 				],
 				dividerPercent: MAX_DIVIDER_PERCENT,
 			});
 		});
+
+	it("maps legacy gallery items into the expanded metadata shape", () => {
+		const storage = createStorageStub();
+		storage.setItem(
+			PREFERENCES_KEY,
+			JSON.stringify({
+				galleryItems: [
+					{
+						id: "gallery-legacy",
+						name: "Quiet idle",
+						src: "data:image/png;base64,legacy",
+					},
+				],
+			}),
+		);
+
+		expect(loadPetPreferences(storage).galleryItems).toEqual([
+			{
+				id: "gallery-legacy",
+				name: "Quiet idle",
+				originalImageName: "Quiet idle",
+				userImageName: "",
+				src: "data:image/png;base64,legacy",
+			},
+		]);
+	});
 
 	it("loads legacy stored preferences without terminal metadata", () => {
 		const storage = createStorageStub();
@@ -231,18 +261,22 @@ describe("pet-preferences", () => {
 				{
 					id: "gallery-saved",
 					name: "Quiet idle",
+					originalImageName: "quiet-idle.png",
+					userImageName: "休息室待机",
 					src: "data:image/png;base64,gallery-saved",
 				},
 				{
 					id: "gallery-fallback-name",
 					name: "",
+					originalImageName: "",
+					userImageName: "",
 					src: "data:image/png;base64,gallery-fallback",
 				},
 			],
 			dividerPercent: 35,
 		});
 
-		expect(JSON.parse(storage.getItem(PREFERENCES_KEY) ?? "{}")).toMatchObject({
+			expect(JSON.parse(storage.getItem(PREFERENCES_KEY) ?? "{}")).toMatchObject({
 			terminalActionGroupSettings: {
 				"rest-phone": {
 					durationMs: 6500,
@@ -257,19 +291,23 @@ describe("pet-preferences", () => {
 					actionType: "sway",
 				},
 			},
-			galleryItems: [
-				{
-					id: "gallery-saved",
-					name: "Quiet idle",
-					src: "data:image/png;base64,gallery-saved",
-				},
-				{
-					id: "gallery-fallback-name",
-					name: "Uploaded image",
-					src: "data:image/png;base64,gallery-fallback",
-				},
-			],
-		});
+				galleryItems: [
+					{
+						id: "gallery-saved",
+						name: "Quiet idle",
+						originalImageName: "quiet-idle.png",
+						userImageName: "休息室待机",
+						src: "data:image/png;base64,gallery-saved",
+					},
+					{
+						id: "gallery-fallback-name",
+						name: "Uploaded image",
+						originalImageName: "Uploaded image",
+						userImageName: "",
+						src: "data:image/png;base64,gallery-fallback",
+					},
+				],
+			});
 
 			expect(loadPetPreferences(storage)).toEqual({
 				petScale: 1.25,
@@ -300,11 +338,15 @@ describe("pet-preferences", () => {
 				{
 					id: "gallery-saved",
 					name: "Quiet idle",
+					originalImageName: "quiet-idle.png",
+					userImageName: "休息室待机",
 					src: "data:image/png;base64,gallery-saved",
 				},
 				{
 					id: "gallery-fallback-name",
 					name: "Uploaded image",
+					originalImageName: "Uploaded image",
+					userImageName: "",
 					src: "data:image/png;base64,gallery-fallback",
 				},
 			],

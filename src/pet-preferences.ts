@@ -17,6 +17,8 @@ export interface PetPreferences {
 export interface PetGalleryItem {
   id: string;
   name: string;
+  originalImageName: string;
+  userImageName: string;
   src: string;
 }
 
@@ -198,6 +200,14 @@ export function sanitizeGalleryItems(value: unknown): PetGalleryItem[] {
       name: typeof entry.name === 'string' && entry.name.length > 0
         ? entry.name
         : 'Uploaded image',
+      originalImageName: typeof entry.originalImageName === 'string' && entry.originalImageName.length > 0
+        ? entry.originalImageName
+        : typeof entry.name === 'string' && entry.name.length > 0
+          ? entry.name
+          : 'Uploaded image',
+      userImageName: typeof entry.userImageName === 'string'
+        ? entry.userImageName
+        : '',
       src: entry.src,
     });
 
