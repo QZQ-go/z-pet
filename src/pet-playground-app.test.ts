@@ -14,9 +14,24 @@ describe('pet-playground-app', () => {
 		mountPetPlaygroundApp(root);
 
 		expect(root.querySelector('[data-playground-shell]')).not.toBeNull();
-		expect(root.querySelectorAll('[data-playground-demo-nav]').length).toBe(1);
+		expect(root.querySelectorAll('[data-playground-demo-nav]').length).toBe(2);
 		expect(root.querySelector('[data-playground-demo-stage]')?.textContent).toContain('Local counter');
 		expect(root.querySelector('[data-playground-counter-value]')?.textContent).toBe('0');
+	});
+
+	it('selects the gallery detail demo from the query string when the demo id is registered', () => {
+		const root = document.createElement('div');
+
+		window.history.replaceState(
+			{},
+			'',
+			'http://localhost:3000/?view=playground&demo=gallery-image-detail-window',
+		);
+		mountPetPlaygroundApp(root);
+
+		expect(root.querySelector('[data-playground-gallery-detail-root]')).not.toBeNull();
+		expect(root.querySelector('[data-playground-gallery-detail-preview-pane]')).not.toBeNull();
+		expect(root.querySelector('[data-playground-gallery-detail-inspector]')).not.toBeNull();
 	});
 
 	it('uses the demo query when it matches a registered demo and falls back when it does not', () => {

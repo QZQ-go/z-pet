@@ -1,3 +1,5 @@
+import { petPlaygroundGalleryImageDetailWindowDemo } from './pet-playground-gallery-image-detail-window-demo';
+
 export interface PetPlaygroundDemoDefinition {
 	id: string;
 	label: string;
@@ -45,6 +47,7 @@ export const PET_PLAYGROUND_DEMOS: PetPlaygroundDemoDefinition[] = [
 			};
 		},
 	},
+	petPlaygroundGalleryImageDetailWindowDemo,
 ];
 
 export function getPetPlaygroundDemoById(id: string | null): PetPlaygroundDemoDefinition | undefined {
