@@ -532,6 +532,75 @@ describe('styles', () => {
     expect(styles).not.toMatch(/\.pet-terminal-action-group__preview-wrap\s*\{[^}]*padding-bottom:\s*18px;/);
   });
 
+	it('applies the Floating Glass shell and Quiet Search row contract to the embedded terminal picker', () => {
+		expectRuleContains('[data-terminal-picker]', [
+			/display:\s*grid;/,
+			/gap:\s*16px;/,
+			/padding:\s*18px;/,
+			/border:\s*1px\s+solid\s+var\(--pet-context-menu-border\);/,
+			/border-radius:\s*24px;/,
+			/background:\s*[\s\S]*var\(--pet-context-menu-fill\);/,
+			/backdrop-filter:\s*blur\(24px\)\s+saturate\(160%\);/,
+		]);
+		expectRuleContains('[data-terminal-picker-preview]', [
+			/display:\s*grid;/,
+			/grid-template-columns:\s*minmax\(220px,\s*240px\)\s+minmax\(0,\s*1fr\);/,
+			/align-items:\s*center;/,
+			/min-height:\s*240px;/,
+			/border-radius:\s*20px;/,
+		]);
+		expectRuleContains('[data-terminal-picker-preview][data-terminal-picker-preview-mode="applied"]', [
+			/border-color:\s*rgba\(0,\s*113,\s*227,\s*0\.18\);/,
+		]);
+		expectRuleContains('.pet-terminal-picker .pet-console-field', [
+			/display:\s*grid;/,
+			/grid-template-columns:\s*auto\s+minmax\(0,\s*1fr\);/,
+			/align-items:\s*center;/,
+			/padding:\s*12px\s+14px;/,
+			/border-radius:\s*16px;/,
+			/background:\s*color-mix\(in srgb,\s*var\(--pet-context-menu-fill\)\s*90%,\s*transparent\);/,
+		]);
+		expectRuleContains('.pet-terminal-picker [data-terminal-picker-search]', [
+			/width:\s*100%;/,
+			/min-height:\s*36px;/,
+			/padding:\s*0;/,
+			/border:\s*0;/,
+			/background:\s*transparent;/,
+		]);
+		expectRuleContains('.pet-terminal-picker__grid', [
+			/display:\s*grid;/,
+			/grid-template-columns:\s*repeat\(auto-fill,\s*minmax\(132px,\s*1fr\)\);/,
+			/gap:\s*12px;/,
+		]);
+		expectRuleContains('[data-terminal-picker-item]', [
+			/display:\s*flex;/,
+			/flex-direction:\s*column;/,
+			/gap:\s*10px;/,
+			/padding:\s*10px;/,
+			/border:\s*1px\s+solid\s+var\(--pet-context-menu-border\);/,
+			/border-radius:\s*18px;/,
+			/background:\s*color-mix\(in srgb,\s*var\(--pet-context-menu-fill\)\s*88%,\s*transparent\);/,
+			/font-family:\s*var\(--pet-console-font-display\);/,
+			/font-size:\s*13px;/,
+			/font-weight:\s*500;/,
+			/line-height:\s*1\.2;/,
+			/cursor:\s*pointer;/,
+			/backdrop-filter:\s*blur\(16px\)\s+saturate\(140%\);/,
+		]);
+		expectRuleContains('[data-terminal-picker-item-current="true"]', [
+			/border-color:\s*var\(--pet-context-menu-border-strong\);/,
+			/background:\s*color-mix\(in srgb,\s*var\(--pet-context-menu-fill\)\s*96%,\s*var\(--pet-context-menu-hover-fill\)\);/,
+			/box-shadow:\s*0\s+12px\s+28px\s+rgba\(15,\s*23,\s*42,\s*0\.08\);/,
+		]);
+			expectRuleContains('[data-terminal-picker-item-applied="true"]', [
+			/border-color:\s*rgba\(0,\s*113,\s*227,\s*0\.16\);/,
+			/box-shadow:\s*inset\s+0\s+0\s+0\s+1px\s+rgba\(0,\s*113,\s*227,\s*0\.08\);/,
+		]);
+		expect(styles).not.toMatch(/\.pet-console-button[^\{]*\[data-terminal-picker-item\]\s*\{/);
+		expect(styles).not.toMatch(/\.pet-console-button--ghost[^\{]*\[data-terminal-picker-item\]\s*\{/);
+		expect(styles).toMatch(/\[data-terminal-picker-item\]:hover,\s*\[data-terminal-picker-item\]:focus-visible\s*\{[\s\S]*border-color:\s*var\(--pet-context-menu-border-strong\);[\s\S]*outline:\s*none;/);
+	});
+
   it('uses a dedicated flip layer with transient card classes instead of mode-tied rotation', () => {
     expect(styles).toMatch(/\.pet-card--front-visible\s*{[\s\S]*--pet-card-flip-rotation:\s*0deg;/);
     expect(styles).toMatch(/\.pet-card--back-visible\s*{[\s\S]*--pet-card-flip-rotation:\s*180deg;/);
