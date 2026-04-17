@@ -6,8 +6,10 @@ import {
   savePetPreferences,
   sanitizePetPreferences,
 } from './pet-preferences';
-import type { PetRuntimeRestConfig } from './pet-runtime-contract';
-import { DEFAULT_PET_REST_CONFIG } from './pet-runtime-contract';
+import {
+  DEFAULT_PET_REST_CONFIG,
+  type PetRuntimeRestConfig,
+} from './pet-runtime-contract';
 import type { PetActionGroupSetting } from './pet-terminal-model';
 
 export interface PetPreferencesService {
@@ -22,6 +24,8 @@ export interface PetPreferencesService {
   setTerminalActionGroupSetting(slot: PetVisualSlot, setting: PetActionGroupSetting): PetPreferences;
   resetTerminalActionGroupSetting(slot: PetVisualSlot): PetPreferences;
   setGalleryItems(galleryItems: PetGalleryItem[]): PetPreferences;
+  setGalleryItemUserImageName(itemId: string, userImageName: string): PetPreferences;
+  setGallerySystemItemName(itemId: string, name: string): PetPreferences;
   resetSurfaceEditablePreferences(): PetPreferences;
 }
 
@@ -121,6 +125,36 @@ export function createPetPreferencesService({
         galleryItems: [...galleryItems],
       }));
     },
+    setGalleryItemUserImageName(itemId, userImageName) {
+      return commit((currentSnapshot) => ({
+        ...currentSnapshot,
+        galleryItems: currentSnapshot.galleryItems.map((item) =>
+          item.id === itemId
+            ? {
+                ...item,
+                userImageName,
+              }
+          : item,
+        ),
+      }));
+    },
+    setGallerySystemItemName(itemId, name) {
+      return commit((currentSnapshot) => {
+        const nextGallerySystemItemNames = { ...currentSnapshot.gallerySystemItemNames };
+        const normalizedName = name.trim();
+
+        if (normalizedName.length === 0) {
+          delete nextGallerySystemItemNames[itemId];
+        } else {
+          nextGallerySystemItemNames[itemId] = normalizedName;
+        }
+
+        return {
+          ...currentSnapshot,
+          gallerySystemItemNames: nextGallerySystemItemNames,
+        };
+      });
+    },
     resetSurfaceEditablePreferences() {
       return commit((currentSnapshot) => ({
         ...currentSnapshot,
@@ -138,5 +172,6 @@ function clonePreferences(preferences: PetPreferences): PetPreferences {
     appearanceSources: { ...preferences.appearanceSources },
     terminalActionGroupSettings: { ...preferences.terminalActionGroupSettings },
     galleryItems: preferences.galleryItems.map((item) => ({ ...item })),
+    gallerySystemItemNames: { ...preferences.gallerySystemItemNames },
   };
 }

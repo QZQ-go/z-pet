@@ -36,15 +36,16 @@ describe('createPetPreferencesService', () => {
       storage: createStorageStub(),
     });
 
-    expect(service.getSnapshot()).toEqual({
-      petScale: 1,
-      restConfig: DEFAULT_PET_REST_CONFIG,
-      appearanceSources: {},
-      terminalActionGroupSettings: {},
-      galleryItems: [],
-      dividerPercent: 50,
-    });
-  });
+		expect(service.getSnapshot()).toEqual({
+			petScale: 1,
+			restConfig: DEFAULT_PET_REST_CONFIG,
+			appearanceSources: {},
+			terminalActionGroupSettings: {},
+			galleryItems: [],
+			gallerySystemItemNames: {},
+			dividerPercent: 50,
+		});
+	});
 
   it('notifies subscribers after targeted writes while preserving unrelated fields', () => {
     const storage = createStorageStub();
@@ -155,6 +156,72 @@ describe('createPetPreferencesService', () => {
       dividerPercent: 35,
     });
   });
+
+	it('updates one gallery item user name without rewriting immutable or unrelated fields', () => {
+    const storage = createStorageStub();
+    const service = createPetPreferencesService({ storage });
+
+    service.setGalleryItems([
+      {
+        id: 'gallery-1',
+        name: 'Quiet idle',
+        originalImageName: 'quiet-idle.png',
+        userImageName: '安静待机',
+        src: 'data:image/png;base64,gallery-idle',
+      },
+      {
+        id: 'gallery-2',
+        name: 'Happy pose',
+        originalImageName: 'happy-pose.png',
+        userImageName: '',
+        src: 'data:image/png;base64,gallery-happy',
+      },
+    ]);
+
+    const renameGalleryItem = (
+      service as PetPreferencesService & {
+        setGalleryItemUserImageName?: (itemId: string, userImageName: string) => ReturnType<PetPreferencesService['getSnapshot']>;
+      }
+    ).setGalleryItemUserImageName;
+
+    expect(renameGalleryItem).toBeTypeOf('function');
+
+    if (typeof renameGalleryItem !== 'function') {
+      return;
+    }
+
+    renameGalleryItem('gallery-2', '快乐姿势');
+
+    expect(service.getSnapshot().galleryItems).toEqual([
+      {
+        id: 'gallery-1',
+        name: 'Quiet idle',
+        originalImageName: 'quiet-idle.png',
+        userImageName: '安静待机',
+        src: 'data:image/png;base64,gallery-idle',
+      },
+      {
+        id: 'gallery-2',
+        name: 'Happy pose',
+        originalImageName: 'happy-pose.png',
+        userImageName: '快乐姿势',
+        src: 'data:image/png;base64,gallery-happy',
+      },
+		]);
+	});
+
+	it('updates one system gallery item name and removes the override when saved as empty', () => {
+		const storage = createStorageStub();
+		const service = createPetPreferencesService({ storage });
+
+		service.setGallerySystemItemName('idle', '默认待机');
+		expect(service.getSnapshot().gallerySystemItemNames).toEqual({
+			idle: '默认待机',
+		});
+
+		service.setGallerySystemItemName('idle', '   ');
+		expect(service.getSnapshot().gallerySystemItemNames).toEqual({});
+	});
 
   it('preserves terminal action-group settings when resetting only surface-editable preferences', () => {
     const service = createSeededService();

@@ -11,6 +11,7 @@ export interface PetPreferences {
   appearanceSources: Partial<Record<PetVisualSlot, string>>;
   terminalActionGroupSettings: Partial<Record<PetVisualSlot, PetActionGroupSetting>>;
   galleryItems: PetGalleryItem[];
+  gallerySystemItemNames: Record<string, string>;
   dividerPercent: number;
 }
 
@@ -22,9 +23,10 @@ export interface PetGalleryItem {
   src: string;
 }
 
-export type PetPreferencesInput = Omit<PetPreferences, 'terminalActionGroupSettings' | 'galleryItems'> & {
+export type PetPreferencesInput = Omit<PetPreferences, 'terminalActionGroupSettings' | 'galleryItems' | 'gallerySystemItemNames'> & {
   terminalActionGroupSettings?: Partial<Record<PetVisualSlot, PetActionGroupSetting>>;
   galleryItems?: PetGalleryItem[];
+  gallerySystemItemNames?: Record<string, string>;
 };
 
 interface PetPreferencesCandidate {
@@ -33,6 +35,7 @@ interface PetPreferencesCandidate {
   appearanceSources?: unknown;
   terminalActionGroupSettings?: unknown;
   galleryItems?: unknown;
+  gallerySystemItemNames?: unknown;
   dividerPercent?: unknown;
 }
 
@@ -215,6 +218,28 @@ export function sanitizeGalleryItems(value: unknown): PetGalleryItem[] {
   }, []);
 }
 
+export function sanitizeGallerySystemItemNames(value: unknown): Record<string, string> {
+  if (typeof value !== 'object' || value === null) {
+    return {};
+  }
+
+  return Object.entries(value).reduce<Record<string, string>>((names, [itemId, rawName]) => {
+    if (typeof rawName !== 'string') {
+      return names;
+    }
+
+    const normalizedItemId = itemId.trim();
+    const normalizedName = rawName.trim();
+
+    if (normalizedItemId.length === 0 || normalizedName.length === 0) {
+      return names;
+    }
+
+    names[normalizedItemId] = normalizedName;
+    return names;
+  }, {});
+}
+
 export function loadPetPreferences(storage: Pick<Storage, 'getItem'>): PetPreferences {
   const rawValue = storage.getItem(PREFERENCES_KEY);
 
@@ -228,11 +253,12 @@ export function loadPetPreferences(storage: Pick<Storage, 'getItem'>): PetPrefer
       restConfig?: unknown;
       idleRestDelayMs?: unknown;
       restDurationMs?: unknown;
-       appearanceSources?: unknown;
-       terminalActionGroupSettings?: unknown;
-       galleryItems?: unknown;
-       dividerPercent?: unknown;
-     };
+        appearanceSources?: unknown;
+        terminalActionGroupSettings?: unknown;
+        galleryItems?: unknown;
+        gallerySystemItemNames?: unknown;
+        dividerPercent?: unknown;
+      };
 
     return sanitizePetPreferences({
       petScale: parsed.petScale,
@@ -243,6 +269,7 @@ export function loadPetPreferences(storage: Pick<Storage, 'getItem'>): PetPrefer
       appearanceSources: parsed.appearanceSources,
       terminalActionGroupSettings: parsed.terminalActionGroupSettings,
       galleryItems: parsed.galleryItems,
+      gallerySystemItemNames: parsed.gallerySystemItemNames,
       dividerPercent: parsed.dividerPercent,
     });
   } catch {
@@ -257,6 +284,7 @@ export function sanitizePetPreferences(preferences: PetPreferencesCandidate): Pe
     appearanceSources: sanitizeAppearanceSources(preferences.appearanceSources),
     terminalActionGroupSettings: sanitizeTerminalActionGroupSettings(preferences.terminalActionGroupSettings),
     galleryItems: sanitizeGalleryItems(preferences.galleryItems),
+    gallerySystemItemNames: sanitizeGallerySystemItemNames(preferences.gallerySystemItemNames),
     dividerPercent: clampDividerPercent(preferences.dividerPercent),
   };
 }
@@ -281,6 +309,7 @@ function createDefaultPetPreferences(): PetPreferences {
     appearanceSources: {},
     terminalActionGroupSettings: {},
     galleryItems: [],
+    gallerySystemItemNames: {},
     dividerPercent: DEFAULT_DIVIDER_PERCENT,
   };
 }

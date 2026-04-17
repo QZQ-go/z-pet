@@ -43,6 +43,7 @@ describe("pet-preferences", () => {
 			appearanceSources: {},
 			terminalActionGroupSettings: {},
 			galleryItems: [],
+			gallerySystemItemNames: {},
 			dividerPercent: DEFAULT_DIVIDER_PERCENT,
 		});
 	});
@@ -141,6 +142,7 @@ describe("pet-preferences", () => {
 						src: "data:image/png;base64,two",
 					},
 				],
+				gallerySystemItemNames: {},
 				dividerPercent: MAX_DIVIDER_PERCENT,
 			});
 		});
@@ -202,6 +204,7 @@ describe("pet-preferences", () => {
 			},
 			terminalActionGroupSettings: {},
 			galleryItems: [],
+			gallerySystemItemNames: {},
 			dividerPercent: 35,
 		});
 	});
@@ -228,6 +231,7 @@ describe("pet-preferences", () => {
 			},
 			terminalActionGroupSettings: {},
 			galleryItems: [],
+			gallerySystemItemNames: {},
 		});
 	});
 
@@ -303,11 +307,12 @@ describe("pet-preferences", () => {
 						id: "gallery-fallback-name",
 						name: "Uploaded image",
 						originalImageName: "Uploaded image",
-						userImageName: "",
-						src: "data:image/png;base64,gallery-fallback",
-					},
-				],
-			});
+					userImageName: "",
+					src: "data:image/png;base64,gallery-fallback",
+				},
+			],
+			gallerySystemItemNames: {},
+		});
 
 			expect(loadPetPreferences(storage)).toEqual({
 				petScale: 1.25,
@@ -350,6 +355,7 @@ describe("pet-preferences", () => {
 					src: "data:image/png;base64,gallery-fallback",
 				},
 			],
+			gallerySystemItemNames: {},
 			dividerPercent: 35,
 		});
 	});
