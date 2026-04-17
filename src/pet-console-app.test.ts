@@ -312,6 +312,8 @@ function openSystemGalleryPreview(root: HTMLElement, slot = 'idle'): HTMLButtonE
 				{
 					id: 'gallery-1',
 					name: 'Quiet idle',
+					originalImageName: 'quiet-idle.png',
+					userImageName: '',
 					src: 'data:image/png;base64,gallery-idle',
 				},
 			],
@@ -343,6 +345,8 @@ function openSystemGalleryPreview(root: HTMLElement, slot = 'idle'): HTMLButtonE
 				{
 					id: 'gallery-1',
 					name: 'Quiet idle',
+					originalImageName: 'quiet-idle.png',
+					userImageName: '',
 					src: 'data:image/png;base64,gallery-idle',
 				},
 			],
@@ -401,6 +405,8 @@ function openSystemGalleryPreview(root: HTMLElement, slot = 'idle'): HTMLButtonE
 				{
 					id: 'gallery-1',
 					name: 'Quiet idle',
+					originalImageName: 'quiet-idle.png',
+					userImageName: '安静待机',
 					src: 'data:image/png;base64,gallery-idle',
 				},
 			],
@@ -438,6 +444,8 @@ function openSystemGalleryPreview(root: HTMLElement, slot = 'idle'): HTMLButtonE
 				{
 					id: 'gallery-1',
 					name: 'Quiet idle',
+					originalImageName: 'quiet-idle.png',
+					userImageName: '安静待机',
 					src: 'data:image/png;base64,gallery-idle',
 				},
 			],
@@ -445,7 +453,7 @@ function openSystemGalleryPreview(root: HTMLElement, slot = 'idle'): HTMLButtonE
 		});
 	});
 
-	it('renders the gallery as a flat image-first grid with inert previews and read-only system menus', () => {
+	it('renders the gallery as a flat image-first grid with centered captions and read-only system menus', () => {
 		const root = document.createElement('div');
 		const storage = createStorageStub();
 
@@ -458,6 +466,8 @@ function openSystemGalleryPreview(root: HTMLElement, slot = 'idle'): HTMLButtonE
 				{
 					id: 'gallery-1',
 					name: 'Quiet idle',
+					originalImageName: 'quiet-idle.png',
+					userImageName: '安静待机',
 					src: 'data:image/png;base64,gallery-idle',
 				},
 			],
@@ -489,6 +499,7 @@ function openSystemGalleryPreview(root: HTMLElement, slot = 'idle'): HTMLButtonE
 		expect(root.querySelector('[data-gallery-actions]')).toBeNull();
 		expect(root.querySelector('[data-gallery-content]')).toBeNull();
 		expect(root.querySelectorAll('[data-gallery-card]')).toHaveLength(10);
+		expect(root.querySelectorAll('[data-gallery-caption]')).toHaveLength(10);
 		expect(root.querySelectorAll('[data-gallery-origin="user"]')).toHaveLength(1);
 		expect(root.querySelectorAll('[data-gallery-origin="system"]')).toHaveLength(9);
 		expect(root.querySelectorAll('[data-gallery-system-badge]')).toHaveLength(9);
@@ -496,8 +507,15 @@ function openSystemGalleryPreview(root: HTMLElement, slot = 'idle'): HTMLButtonE
 		expect(root.querySelectorAll('[data-gallery-preview-open]')).toHaveLength(10);
 		expect(root.querySelectorAll('.pet-gallery-card__preview-hint')).toHaveLength(0);
 		expect(userPreview?.hasAttribute('aria-describedby')).toBe(false);
+		expect(root.querySelector('[data-gallery-reimport]')).toBeNull();
 		expect(root.querySelector('[data-gallery-delete]')).toBeNull();
-		expect(root.querySelector('.pet-gallery-card__meta')).toBeNull();
+		const userCaption = root.querySelector<HTMLElement>('[data-gallery-item-id="gallery-1"] [data-gallery-caption]');
+		expect(userCaption).not.toBeNull();
+		expect(userCaption?.textContent).toBe('安静待机');
+		expect(
+			root.querySelector<HTMLElement>('[data-gallery-item-id="idle"] [data-gallery-caption]')?.textContent,
+		).toBe('待机默认');
+		expect(userPreview?.getAttribute('aria-label')).toBe('预览 安静待机');
 		expect(root.querySelector('.pet-gallery-card__status')).toBeNull();
 		expect(galleryMeta?.textContent).toContain('System 9 · User 1');
 		expect(galleryToolbar?.textContent).toContain('系统图片保持只读，用户上传继续本地持久化；当前只提供轻量浏览与占位操作。');
@@ -529,7 +547,7 @@ function openSystemGalleryPreview(root: HTMLElement, slot = 'idle'): HTMLButtonE
 		expect(loadPetPreferences(storage)).toEqual(preferencesBeforePreview);
 		expect(openPetGalleryPreviewWindowMock).toHaveBeenCalledWith({
 			src: 'data:image/png;base64,gallery-idle',
-			title: 'Quiet idle',
+			title: '安静待机',
 		});
 		expect(root.querySelector('[data-gallery-preview-overlay]')).toBeNull();
 
@@ -547,6 +565,82 @@ function openSystemGalleryPreview(root: HTMLElement, slot = 'idle'): HTMLButtonE
 		expect(loadPetPreferences(storage).galleryItems).toHaveLength(1);
 		expect(loadPetPreferences(storage).appearanceSources).toEqual({});
 		expect(root.querySelector('[data-gallery-feedback]')?.textContent).toContain('删除功能即将推出');
+	});
+
+	it('prefers user-defined, then original, then legacy names for gallery captions and preview labels', () => {
+		const root = document.createElement('div');
+		const storage = createStorageStub();
+
+		savePetPreferences(storage, {
+			petScale: 1,
+			restConfig: DEFAULT_PET_REST_CONFIG,
+			appearanceSources: {},
+			terminalActionGroupSettings: {},
+			galleryItems: [
+				{
+					id: 'gallery-user-name',
+					name: 'Legacy name',
+					originalImageName: 'original-name.webp',
+					userImageName: '用户命名',
+					src: 'data:image/png;base64,user-name',
+				},
+				{
+					id: 'gallery-original-name',
+					name: 'Legacy fallback',
+					originalImageName: 'camera-roll.webp',
+					userImageName: '',
+					src: 'data:image/png;base64,original-name',
+				},
+				{
+					id: 'gallery-legacy-name',
+					name: 'Only legacy',
+					originalImageName: '',
+					userImageName: '',
+					src: 'data:image/png;base64,legacy-name',
+				},
+			],
+			dividerPercent: 50,
+		});
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+
+		openGalleryPanel(root);
+
+		expect(
+			root.querySelector<HTMLElement>('[data-gallery-item-id="gallery-user-name"] [data-gallery-caption]')?.textContent,
+		).toBe('用户命名');
+		expect(
+			root.querySelector<HTMLElement>('[data-gallery-item-id="gallery-original-name"] [data-gallery-caption]')?.textContent,
+		).toBe('Legacy fallback');
+		expect(
+			root.querySelector<HTMLElement>('[data-gallery-item-id="gallery-legacy-name"] [data-gallery-caption]')?.textContent,
+		).toBe('Only legacy');
+		expect(
+			root.querySelector<HTMLButtonElement>('[data-gallery-preview-open="gallery-user-name"]')?.getAttribute('aria-label'),
+		).toBe('预览 用户命名');
+		expect(
+			root.querySelector<HTMLImageElement>('[data-gallery-item-id="gallery-original-name"] .pet-gallery-card__image')?.alt,
+		).toBe('Legacy fallback');
+
+		root.querySelector<HTMLButtonElement>('[data-gallery-preview-open="gallery-user-name"]')?.click();
+		root.querySelector<HTMLButtonElement>('[data-gallery-preview-open="gallery-original-name"]')?.click();
+		root.querySelector<HTMLButtonElement>('[data-gallery-preview-open="gallery-legacy-name"]')?.click();
+
+		expect(openPetGalleryPreviewWindowMock).toHaveBeenNthCalledWith(1, {
+			src: 'data:image/png;base64,user-name',
+			title: '用户命名',
+		});
+		expect(openPetGalleryPreviewWindowMock).toHaveBeenNthCalledWith(2, {
+			src: 'data:image/png;base64,original-name',
+			title: 'Legacy fallback',
+		});
+		expect(openPetGalleryPreviewWindowMock).toHaveBeenNthCalledWith(3, {
+			src: 'data:image/png;base64,legacy-name',
+			title: 'Only legacy',
+		});
 	});
 
 	it('renders bundled gallery-only system images without binding them to runtime slots', () => {
@@ -577,6 +671,9 @@ function openSystemGalleryPreview(root: HTMLElement, slot = 'idle'): HTMLButtonE
 		expect(
 			root.querySelector<HTMLImageElement>('[data-gallery-item-id="bundled-greeting-phone-call"] .pet-gallery-card__image')?.alt,
 		).toBe('Q版小舞（触发态-打电话）');
+		expect(
+			root.querySelector<HTMLElement>('[data-gallery-item-id="bundled-greeting-phone-call"] [data-gallery-caption]')?.textContent,
+		).toBe('Q版小舞（触发态-打电话）');
 	});
 
 	it('dismisses an open gallery menu on outside click and Escape', () => {
@@ -593,6 +690,8 @@ function openSystemGalleryPreview(root: HTMLElement, slot = 'idle'): HTMLButtonE
 				{
 					id: 'gallery-1',
 					name: 'Quiet idle',
+					originalImageName: 'quiet-idle.png',
+					userImageName: '安静待机',
 					src: 'data:image/png;base64,gallery-idle',
 				},
 			],
@@ -641,6 +740,8 @@ function openSystemGalleryPreview(root: HTMLElement, slot = 'idle'): HTMLButtonE
 				{
 					id: 'gallery-1',
 					name: 'Quiet idle',
+					originalImageName: 'quiet-idle.png',
+					userImageName: '',
 					src: 'data:image/png;base64,gallery-idle',
 				},
 			],
@@ -729,7 +830,7 @@ function openSystemGalleryPreview(root: HTMLElement, slot = 'idle'): HTMLButtonE
 		expect(root.querySelectorAll('[data-gallery-origin="system"]')).toHaveLength(9);
 		expect(root.querySelectorAll('[data-gallery-system-badge]')).toHaveLength(9);
 		expect(root.querySelectorAll('[data-gallery-menu-trigger]')).toHaveLength(9);
-		expect(root.querySelector('.pet-gallery-card__meta')).toBeNull();
+		expect(root.querySelector('[data-gallery-caption]')).not.toBeNull();
 
 		if (!galleryHeader || !galleryGrid) {
 			throw new Error('Expected gallery toolbar and grid to mount');
@@ -757,8 +858,13 @@ function openSystemGalleryPreview(root: HTMLElement, slot = 'idle'): HTMLButtonE
 		expect(uploadedPreferences.galleryItems).toHaveLength(1);
 		expect(uploadedPreferences.galleryItems[0]).toMatchObject({
 			name: 'quiet-room',
+			originalImageName: 'quiet-room.png',
+			userImageName: '',
 			src: 'data:image/png;base64,gallery-upload',
 		});
+		expect(
+			root.querySelector<HTMLElement>(`[data-gallery-item-id="${uploadedPreferences.galleryItems[0]?.id}"] [data-gallery-caption]`)?.textContent,
+		).toBe('quiet-room');
 		expect(root.querySelector('[data-console-nav="gallery"]')?.getAttribute('aria-current')).toBe('page');
 		expect(root.querySelectorAll('[data-gallery-card][data-gallery-origin="user"]')).toHaveLength(1);
 		expect(root.querySelectorAll('[data-gallery-card][data-gallery-origin="system"]')).toHaveLength(9);
@@ -982,6 +1088,8 @@ function openSystemGalleryPreview(root: HTMLElement, slot = 'idle'): HTMLButtonE
 				{
 					id: 'gallery-1',
 					name: 'Quiet idle',
+					originalImageName: 'quiet-idle.png',
+					userImageName: '',
 					src: 'data:image/png;base64,gallery-idle',
 				},
 			],
@@ -1056,6 +1164,8 @@ function openSystemGalleryPreview(root: HTMLElement, slot = 'idle'): HTMLButtonE
 				{
 					id: 'gallery-1',
 					name: 'Quiet idle',
+					originalImageName: 'quiet-idle.png',
+					userImageName: '',
 					src: 'data:image/png;base64,gallery-idle',
 				},
 			],
@@ -1101,6 +1211,8 @@ function openSystemGalleryPreview(root: HTMLElement, slot = 'idle'): HTMLButtonE
 				{
 					id: 'gallery-1',
 					name: 'Quiet idle',
+					originalImageName: 'quiet-idle.png',
+					userImageName: '',
 					src: 'data:image/png;base64,gallery-idle',
 				},
 			],

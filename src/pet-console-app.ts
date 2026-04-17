@@ -196,6 +196,45 @@ function escapeHtml(value: string): string {
 		.replace(/'/g, "&#39;");
 }
 
+function resolveFirstNonEmptyGalleryLabel(...values: unknown[]): string | null {
+	for (const value of values) {
+		if (typeof value !== "string") {
+			continue;
+		}
+
+		const normalizedValue = value.trim();
+
+		if (normalizedValue.length > 0) {
+			return normalizedValue;
+		}
+	}
+
+	return null;
+}
+
+function resolveUserGalleryItemLabel(item: PetGalleryItem): string {
+	const candidate = item as PetGalleryItem & {
+		imageName?: unknown;
+		userImageName?: unknown;
+		originalImageName?: unknown;
+	};
+
+	return (
+		resolveFirstNonEmptyGalleryLabel(
+			candidate.userImageName,
+			candidate.imageName,
+			candidate.name,
+			candidate.originalImageName,
+		) ?? "Uploaded image"
+	);
+}
+
+function resolveGalleryItemLabel(
+	item: PetGalleryItem | PetSystemGalleryItem,
+): string {
+	return "title" in item ? item.title : resolveUserGalleryItemLabel(item);
+}
+
 function createGalleryItemId(): string {
 	return `gallery-${Date.now()}-${Math.random().toString(16).slice(2, 10)}`;
 }
@@ -311,7 +350,7 @@ function renderGalleryCards({
 	return items
 		.map((item) => {
 			const itemId = escapeHtml(item.id);
-			const title = escapeHtml("name" in item ? item.name : item.title);
+			const title = escapeHtml(resolveGalleryItemLabel(item));
 			const isMenuOpen = openMenuId === item.id;
 			const src = escapeHtml(item.src);
 
@@ -389,6 +428,7 @@ function renderGalleryCards({
 								: ""}
 						</div>
 					</div>
+					<p class="pet-gallery-card__caption" data-gallery-caption title="${title}">${title}</p>
 				</article>
 			`.trim();
 		})
@@ -1233,6 +1273,8 @@ export function mountPetConsoleApp(
 					files.map(async (file) => ({
 						id: createGalleryItemId(),
 						name: formatGalleryItemName(file.name),
+						originalImageName: file.name.trim().length > 0 ? file.name.trim() : "Uploaded image",
+						userImageName: "",
 						src: await readFileAsDataUrl(file),
 					})),
 				);
