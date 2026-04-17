@@ -7,6 +7,15 @@ interface MockImageDimensions {
 	height: number;
 }
 
+interface GalleryDetailWindowOptions {
+	itemId: string | null;
+	src: string;
+	title: string;
+	fallbackTitle: string;
+	originalImageName: string;
+	editable: boolean;
+}
+
 function createStorageStub(): Storage {
 	const map = new Map<string, string>();
 
@@ -99,6 +108,10 @@ import {
 	PET_GALLERY_PREVIEW_WINDOW_LABEL,
 } from './pet-gallery-preview-window';
 
+function openGalleryDetailWindow(options: GalleryDetailWindowOptions): Promise<void> {
+	return (openPetGalleryPreviewWindow as (options: GalleryDetailWindowOptions) => Promise<void>)(options);
+}
+
 	describe('pet-gallery-preview-window', () => {
 	beforeEach(() => {
 		vi.stubGlobal('localStorage', createStorageStub());
@@ -121,30 +134,38 @@ import {
 			setSize: setSizeMock,
 		});
 
-		await openPetGalleryPreviewWindow({
+		await openGalleryDetailWindow({
+			itemId: 'gallery-portrait',
 			src: '/portrait.webp',
 			title: '竖图默认',
+			fallbackTitle: '竖图默认',
+			originalImageName: 'portrait.webp',
+			editable: true,
 		});
 
 		expect(getByLabelMock).toHaveBeenCalledWith(PET_GALLERY_PREVIEW_WINDOW_LABEL);
 		expect(setMinSizeMock).toHaveBeenCalledOnce();
 		expect(setMinSizeMock.mock.calls[0]?.[0]).toMatchObject({
 			type: 'Logical',
-			width: 360,
+			width: 752,
 			height: 480,
 		});
 		expect(setSizeMock).toHaveBeenCalledOnce();
 		expect(setSizeMock.mock.calls[0]?.[0]).toMatchObject({
 			type: 'Logical',
-			width: 720,
+			width: 1112,
 			height: 960,
 		});
 		expect(showMock).toHaveBeenCalledOnce();
 		expect(setFocusMock).toHaveBeenCalledOnce();
 		expect(webviewWindowConstructorMock).not.toHaveBeenCalled();
 		expect(JSON.parse(localStorage.getItem(PET_GALLERY_PREVIEW_STORAGE_KEY) ?? '{}')).toEqual({
+			itemId: 'gallery-portrait',
 			src: '/portrait.webp',
 			title: '竖图默认',
+			fallbackTitle: '竖图默认',
+			originalImageName: 'portrait.webp',
+			editable: true,
 		});
 	});
 
@@ -155,9 +176,13 @@ import {
 		});
 		getByLabelMock.mockResolvedValue(null);
 
-		await openPetGalleryPreviewWindow({
+		await openGalleryDetailWindow({
+			itemId: 'gallery-portrait',
 			src: '/portrait.webp',
 			title: '竖图默认',
+			fallbackTitle: '竖图默认',
+			originalImageName: 'portrait.webp',
+			editable: true,
 		});
 
 		expect(webviewWindowConstructorMock).toHaveBeenCalledOnce();
@@ -165,9 +190,9 @@ import {
 		expect(webviewWindowConstructorMock.mock.calls[0]?.[1]).toMatchObject({
 			url: 'http://localhost:3000/?view=gallery-preview',
 			title: '竖图默认',
-			width: 720,
+			width: 1112,
 			height: 960,
-			minWidth: 360,
+			minWidth: 752,
 			minHeight: 480,
 			center: true,
 		});
@@ -180,16 +205,20 @@ import {
 		});
 		getByLabelMock.mockResolvedValue(null);
 
-		await openPetGalleryPreviewWindow({
+		await openGalleryDetailWindow({
+			itemId: 'gallery-wide',
 			src: '/wide.webp',
 			title: '宽图默认',
+			fallbackTitle: '宽图默认',
+			originalImageName: 'wide.webp',
+			editable: true,
 		});
 
 		expect(webviewWindowConstructorMock).toHaveBeenCalledOnce();
 		expect(webviewWindowConstructorMock.mock.calls[0]?.[1]).toMatchObject({
-			width: 960,
+			width: 1352,
 			height: 540,
-			minWidth: 480,
+			minWidth: 872,
 			minHeight: 270,
 		});
 	});
@@ -197,9 +226,13 @@ import {
 	it('creates the preview window with gallery-preview routing when it does not exist yet', async () => {
 		getByLabelMock.mockResolvedValue(null);
 
-		await openPetGalleryPreviewWindow({
+		await openGalleryDetailWindow({
+			itemId: 'idle',
 			src: '/idle.webp',
 			title: '待机默认',
+			fallbackTitle: '待机默认',
+			originalImageName: 'idle.webp',
+			editable: true,
 		});
 
 		expect(webviewWindowConstructorMock).toHaveBeenCalledOnce();
@@ -207,7 +240,7 @@ import {
 		expect(webviewWindowConstructorMock.mock.calls[0]?.[1]).toMatchObject({
 			url: 'http://localhost:3000/?view=gallery-preview',
 			title: '待机默认',
-			width: 960,
+			width: 1352,
 			height: 720,
 			center: true,
 		});

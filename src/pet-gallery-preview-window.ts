@@ -5,8 +5,12 @@ export const PET_GALLERY_PREVIEW_WINDOW_LABEL = 'pet-gallery-preview';
 export const PET_GALLERY_PREVIEW_STORAGE_KEY = 'z-pet.gallery-preview';
 
 export interface OpenPetGalleryPreviewWindowOptions {
+	itemId: string | null;
 	src: string;
 	title: string;
+	fallbackTitle: string;
+	originalImageName: string;
+	editable: boolean;
 }
 
 interface PetGalleryPreviewBounds {
@@ -34,6 +38,19 @@ const PORTRAIT_PREVIEW_BOUNDS: PetGalleryPreviewBounds = {
 	minWidth: 360,
 	minHeight: 480,
 };
+
+const DETAIL_WINDOW_INSPECTOR_WIDTH = 320;
+const DETAIL_WINDOW_LAYOUT_GAP = 24;
+const DETAIL_WINDOW_HORIZONTAL_PADDING = 48;
+
+function expandPreviewBoundsToDetailWindow(bounds: PetGalleryPreviewBounds): PetGalleryPreviewBounds {
+	return {
+		width: bounds.width + DETAIL_WINDOW_INSPECTOR_WIDTH + DETAIL_WINDOW_LAYOUT_GAP + DETAIL_WINDOW_HORIZONTAL_PADDING,
+		height: bounds.height,
+		minWidth: bounds.minWidth + DETAIL_WINDOW_INSPECTOR_WIDTH + DETAIL_WINDOW_LAYOUT_GAP + DETAIL_WINDOW_HORIZONTAL_PADDING,
+		minHeight: bounds.minHeight,
+	};
+}
 
 function buildPetGalleryPreviewUrl(): string {
 	const previewUrl = new URL(window.location.href);
@@ -101,7 +118,7 @@ async function resolvePetGalleryPreviewBounds(src: string): Promise<PetGalleryPr
 	const dimensions = await loadImageDimensions(src);
 
 	if (!dimensions) {
-		return LANDSCAPE_PREVIEW_BOUNDS;
+		return expandPreviewBoundsToDetailWindow(LANDSCAPE_PREVIEW_BOUNDS);
 	}
 
 	const aspectRatio = dimensions.width / dimensions.height;
@@ -114,12 +131,12 @@ async function resolvePetGalleryPreviewBounds(src: string): Promise<PetGalleryPr
 		height: baseBounds.minHeight,
 	});
 
-	return {
+	return expandPreviewBoundsToDetailWindow({
 		width: previewSize.width,
 		height: previewSize.height,
 		minWidth: minPreviewSize.width,
 		minHeight: minPreviewSize.height,
-	};
+	});
 }
 
 export async function openPetGalleryPreviewWindow(
@@ -135,6 +152,9 @@ export async function openPetGalleryPreviewWindow(
 			await existingWindow.setMinSize(
 				new LogicalSize(previewBounds.minWidth, previewBounds.minHeight),
 			);
+			if ('setTitle' in existingWindow && typeof existingWindow.setTitle === 'function') {
+				await existingWindow.setTitle(options.title);
+			}
 			await existingWindow.setSize(new LogicalSize(previewBounds.width, previewBounds.height));
 			await existingWindow.show();
 			await existingWindow.setFocus();
