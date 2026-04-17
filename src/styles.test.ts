@@ -285,6 +285,45 @@ describe('styles', () => {
     ]);
   });
 
+	it('adds isolated playground selectors for the merged gallery detail demo surface', () => {
+		expectRuleContains('.pet-playground-gallery-detail', [
+			/width:\s*min\(100%,\s*1180px\);/,
+			/gap:\s*24px;/,
+		]);
+		expectRuleContains('.pet-playground-gallery-detail__layout', [
+			/display:\s*grid;/,
+			/grid-template-columns:\s*minmax\(0,\s*1\.5fr\)\s*minmax\(320px,\s*380px\);/,
+			/gap:\s*24px;/,
+		]);
+		expectRuleContains('.pet-playground-gallery-detail__preview-pane', [
+			/padding:\s*24px;/,
+			/border:\s*1px\s+solid\s+var\(--pet-console-border\);/,
+			/border-radius:\s*24px;/,
+			/background:\s*color-mix\(in srgb,\s*var\(--pet-console-surface\)\s*88%,\s*transparent\);/,
+		]);
+		expectRuleContains('.pet-playground-gallery-detail__preview-stage', [
+			/cursor:\s*zoom-in;/,
+			/overflow:\s*hidden;/,
+			/border-radius:\s*20px;/,
+		]);
+		expectRuleContains('.pet-playground-gallery-detail__inspector', [
+			/padding:\s*28px\s+24px;/,
+			/background:\s*color-mix\(in srgb,\s*var\(--pet-console-surface\)\s*92%,\s*transparent\);/,
+			/color:\s*var\(--pet-console-text\);/,
+		]);
+		expectRuleContains('.pet-playground-gallery-detail__mode-action', [
+			/min-height:\s*30px;/,
+			/padding:\s*4px\s+10px;/,
+			/border-radius:\s*8px;/,
+		]);
+		expectRuleContains('.pet-playground-gallery-detail__name-input', [
+			/min-height:\s*36px;/,
+			/padding:\s*0\s+12px;/,
+			/border:\s*1px\s+solid\s+var\(--pet-console-border\);/,
+		]);
+		expect(styles).not.toMatch(/\.pet-playground-gallery-detail[^\n]*pet-gallery-preview-window__/);
+	});
+
   it('styles the gallery as a flat tiled library with lightweight overflow actions', () => {
 	    expectRuleContains('.pet-gallery-panel__toolbar', [
 	      /display:\s*flex;/,
