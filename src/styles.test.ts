@@ -312,6 +312,10 @@ describe('styles', () => {
 	    ]);
 	    expectRuleContains('.pet-gallery-card', [
 	      /position:\s*relative;/,
+	      /display:\s*flex;/,
+	      /flex-direction:\s*column;/,
+	      /gap:\s*8px;/,
+	      /min-width:\s*0;/,
 	      /padding:\s*0;/,
 	      /border:\s*0;/,
 	      /border-radius:\s*0;/,
@@ -349,6 +353,18 @@ describe('styles', () => {
 	      /right:\s*8px;/,
 	      /min-width:\s*132px;/,
 	      /padding:\s*4px;/,
+	    ]);
+	    expectRuleContains('.pet-gallery-card__caption', [
+	      /margin:\s*0;/,
+	      /padding:\s*0\s+4px;/,
+	      /color:\s*var\(--pet-console-subtle\);/,
+	      /font-family:\s*var\(--pet-console-font-body\);/,
+	      /overflow:\s*hidden;/,
+	      /white-space:\s*nowrap;/,
+	      /text-overflow:\s*ellipsis;/,
+	      /text-align:\s*center;/,
+	      /font-size:\s*12px;/,
+	      /line-height:\s*1\.5;/,
 	    ]);
 	    expectRuleContains('.pet-gallery-feedback', [
 	      /min-height:\s*18px;/,

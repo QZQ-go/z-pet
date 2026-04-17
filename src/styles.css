@@ -1486,6 +1486,10 @@ body {
 
 .pet-gallery-card {
   position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
   padding: 0;
   border: 0;
   border-radius: 0;
@@ -1586,6 +1590,19 @@ body {
 
 .pet-gallery-card__menu[hidden] {
   display: none;
+}
+
+.pet-gallery-card__caption {
+  margin: 0;
+  padding: 0 4px;
+  color: var(--pet-console-subtle);
+  font-family: var(--pet-console-font-body);
+  font-size: 12px;
+  line-height: 1.5;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .pet-gallery-preview-window {
