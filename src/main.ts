@@ -7,6 +7,7 @@ import {
 } from "./pet-bundled-assets";
 import { mountPetConsoleApp } from "./pet-console-app";
 import { mountPetGalleryPreviewApp } from "./pet-gallery-preview-app";
+import { mountPetPlaygroundApp } from "./pet-playground-app";
 
 const app = document.querySelector<HTMLDivElement>("#app");
 
@@ -15,22 +16,27 @@ if (!app) {
 }
 
 void (async () => {
+	const view = new URL(window.location.href).searchParams.get("view");
+
+	if (view === "playground") {
+		mountPetPlaygroundApp(app);
+		return;
+	}
+
+	if (view === "gallery-preview") {
+		mountPetGalleryPreviewApp(app);
+		return;
+	}
+
 	const appearance = createDefaultPetAppearanceConfig({
 		...DEFAULT_BUNDLED_PET_ASSET_SOURCES,
 	});
-
-	const view = new URL(window.location.href).searchParams.get("view");
 
 	if (view === "console") {
 		await mountPetConsoleApp(app, {
 			appearance,
 			bundledGalleryItems: BUNDLED_SYSTEM_GALLERY_ITEMS,
 		});
-		return;
-	}
-
-	if (view === "gallery-preview") {
-		mountPetGalleryPreviewApp(app);
 		return;
 	}
 
