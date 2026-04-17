@@ -381,6 +381,29 @@ describe('styles', () => {
 	    expect(styles).not.toMatch(/\.pet-gallery-panel__content\s*\{/);
 	  });
 
+	it('styles the playground as a restrained light-surface demo shell', () => {
+		expectRuleContains('.pet-playground-shell', [
+			/display:\s*grid;/,
+			/grid-template-columns:\s*280px\s+minmax\(0,\s*1fr\);/,
+			/background:\s*#f5f5f7;/,
+			/color:\s*#1d1d1f;/,
+		]);
+
+		expectRuleContains('.pet-playground-nav__action', [
+			/min-height:\s*64px;/,
+			/border-radius:\s*12px;/,
+			/background:\s*#ffffff;/,
+		]);
+
+		expectRuleContains('.pet-playground-stage', [
+			/display:\s*grid;/,
+			/place-items:\s*center;/,
+			/padding:\s*40px;/,
+		]);
+
+		expect(styles).not.toMatch(/\.pet-playground-toolbar\s*\{/);
+	});
+
   it('keeps the divider preview surface and labels available inside the advanced section', () => {
     expectRuleContains('.pet-console-divider-grid', [
       /display:\s*grid;/,

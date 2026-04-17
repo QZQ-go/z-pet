@@ -1605,6 +1605,177 @@ body {
   text-overflow: ellipsis;
 }
 
+.pet-playground-shell {
+	display: grid;
+	grid-template-columns: 280px minmax(0, 1fr);
+	min-height: 100vh;
+	height: 100%;
+	background: #f5f5f7;
+	color: #1d1d1f;
+	font-family: "SF Pro Text", "SF Pro Display", -apple-system, BlinkMacSystemFont, sans-serif;
+}
+
+.pet-playground-nav {
+	display: flex;
+	flex-direction: column;
+	gap: 20px;
+	min-height: 0;
+	padding: 32px 20px;
+	border-right: 1px solid rgba(29, 29, 31, 0.08);
+	background: #fbfbfd;
+	overflow: auto;
+}
+
+.pet-playground-nav__header,
+.pet-playground-demo {
+	display: flex;
+	flex-direction: column;
+}
+
+.pet-playground-nav__header {
+	gap: 8px;
+}
+
+.pet-playground-nav__eyebrow,
+.pet-playground-demo__eyebrow {
+	margin: 0;
+	color: #0071e3;
+	font-family: "SF Pro Display", "SF Pro Text", -apple-system, BlinkMacSystemFont, sans-serif;
+	font-size: 11px;
+	font-weight: 600;
+	letter-spacing: 0.16em;
+	text-transform: uppercase;
+}
+
+.pet-playground-nav__title,
+.pet-playground-demo__title {
+	margin: 0;
+	font-family: "SF Pro Display", "SF Pro Text", -apple-system, BlinkMacSystemFont, sans-serif;
+	color: #1d1d1f;
+}
+
+.pet-playground-nav__title {
+	font-size: 28px;
+	line-height: 1.08;
+	letter-spacing: -0.03em;
+	font-weight: 600;
+}
+
+.pet-playground-nav__intro,
+.pet-playground-nav__copy,
+.pet-playground-demo__copy {
+	margin: 0;
+	color: rgba(29, 29, 31, 0.68);
+	font-size: 13px;
+	line-height: 1.55;
+}
+
+.pet-playground-nav__list {
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+}
+
+.pet-playground-nav__action {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: 6px;
+	min-height: 64px;
+	padding: 14px 16px;
+	border: 1px solid rgba(29, 29, 31, 0.08);
+	border-radius: 12px;
+	background: #ffffff;
+	color: inherit;
+	text-align: left;
+	font: inherit;
+	cursor: pointer;
+	transition: border-color 140ms ease, background-color 140ms ease, box-shadow 140ms ease;
+}
+
+.pet-playground-nav__action:hover,
+.pet-playground-nav__action:focus-visible {
+	border-color: rgba(29, 29, 31, 0.14);
+	background: #ffffff;
+	box-shadow: 0 0 0 1px rgba(0, 113, 227, 0.08);
+	outline: none;
+}
+
+.pet-playground-nav__action[aria-pressed="true"] {
+	border-color: transparent;
+	background: #ededf2;
+	box-shadow: none;
+}
+
+.pet-playground-nav__label {
+	font-family: "SF Pro Display", "SF Pro Text", -apple-system, BlinkMacSystemFont, sans-serif;
+	font-size: 17px;
+	line-height: 1.24;
+	letter-spacing: -0.02em;
+	font-weight: 600;
+}
+
+.pet-playground-stage {
+	display: grid;
+	place-items: center;
+	min-height: 0;
+	padding: 40px;
+	overflow: auto;
+}
+
+.pet-playground-demo {
+	gap: 18px;
+	width: min(100%, 520px);
+}
+
+.pet-playground-demo__title {
+	font-size: 32px;
+	line-height: 1.1;
+	letter-spacing: -0.04em;
+	font-weight: 600;
+}
+
+.pet-playground-demo__card {
+	display: grid;
+	gap: 16px;
+	padding: 24px;
+	border: 1px solid rgba(29, 29, 31, 0.08);
+	border-radius: 20px;
+	background: #ffffff;
+	box-shadow: rgba(0, 0, 0, 0.08) 0 12px 32px;
+}
+
+.pet-playground-demo__value {
+	margin: 0;
+	font-family: "SF Pro Display", "SF Pro Text", -apple-system, BlinkMacSystemFont, sans-serif;
+	font-size: 48px;
+	line-height: 1;
+	letter-spacing: -0.05em;
+	font-weight: 600;
+}
+
+.pet-playground-demo__button {
+	justify-self: start;
+	padding: 10px 14px;
+	border: 1px solid transparent;
+	border-radius: 999px;
+	background: #0071e3;
+	color: #ffffff;
+	font: inherit;
+	font-size: 14px;
+	font-weight: 500;
+	cursor: pointer;
+}
+
+.pet-playground-demo__button:hover {
+	background: #0066cc;
+}
+
+.pet-playground-demo__button:focus-visible {
+	outline: 2px solid #0071e3;
+	outline-offset: 2px;
+}
+
 .pet-gallery-preview-window {
   position: fixed;
   inset: 0;
