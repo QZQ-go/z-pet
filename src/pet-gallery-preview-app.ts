@@ -1,8 +1,24 @@
+import {
+	type PetGalleryItem,
+	type PetPreferences,
+	PREFERENCES_KEY,
+} from './pet-preferences';
+import { createPetPreferencesService } from './pet-preferences-service';
 import { PET_GALLERY_PREVIEW_STORAGE_KEY } from './pet-gallery-preview-window';
 
 interface GalleryPreviewPayload {
+	itemId: string | null;
 	src: string;
 	title: string;
+	fallbackTitle: string;
+	originalImageName: string;
+	editable: boolean;
+}
+
+interface GalleryPreviewMetadata {
+	resolution: string;
+	fileType: string;
+	fileSize: string;
 }
 
 interface GalleryPreviewState extends GalleryPreviewPayload {
@@ -14,6 +30,9 @@ interface GalleryPreviewState extends GalleryPreviewPayload {
 	dragStartY: number;
 	dragOriginX: number;
 	dragOriginY: number;
+	isEditing: boolean;
+	draftName: string;
+	metadata: GalleryPreviewMetadata;
 }
 
 const GALLERY_PREVIEW_MIN_SCALE = 1;
@@ -21,6 +40,32 @@ const GALLERY_PREVIEW_MAX_SCALE = 4;
 const GALLERY_PREVIEW_SCALE_STEP = 0.1;
 const GALLERY_PREVIEW_FALLBACK_STAGE_WIDTH = 640;
 const GALLERY_PREVIEW_FALLBACK_STAGE_HEIGHT = 520;
+
+function createFallbackStorage(): Pick<Storage, 'getItem' | 'setItem'> {
+	const map = new Map<string, string>();
+
+	return {
+		getItem(key: string): string | null {
+			return map.get(key) ?? null;
+		},
+		setItem(key: string, value: string): void {
+			map.set(key, value);
+		},
+	};
+}
+
+function resolveStorage(): Pick<Storage, 'getItem' | 'setItem'> {
+	if (
+		typeof window !== 'undefined' &&
+		window.localStorage &&
+		typeof window.localStorage.getItem === 'function' &&
+		typeof window.localStorage.setItem === 'function'
+	) {
+		return window.localStorage;
+	}
+
+	return createFallbackStorage();
+}
 
 function clampGalleryPreviewScale(value: number): number {
 	return Math.max(
@@ -44,6 +89,23 @@ function formatGalleryPreviewTransform(state: Pick<GalleryPreviewState, 'offsetX
 	return `translate(${state.offsetX}px, ${state.offsetY}px) scale(${state.scale})`;
 }
 
+function escapeHtml(value: string): string {
+	return value
+		.replace(/&/g, '&amp;')
+		.replace(/</g, '&lt;')
+		.replace(/>/g, '&gt;')
+		.replace(/"/g, '&quot;')
+		.replace(/'/g, '&#39;');
+}
+
+function resolveInitialMetadata(payload: GalleryPreviewPayload): GalleryPreviewMetadata {
+	return {
+		resolution: '读取中',
+		fileType: resolveFileTypeLabel(payload),
+		fileSize: resolveFileSizeLabel(payload.src),
+	};
+}
+
 function createGalleryPreviewState(payload: GalleryPreviewPayload): GalleryPreviewState {
 	return {
 		...payload,
@@ -55,6 +117,9 @@ function createGalleryPreviewState(payload: GalleryPreviewPayload): GalleryPrevi
 		dragStartY: 0,
 		dragOriginX: 0,
 		dragOriginY: 0,
+		isEditing: false,
+		draftName: payload.title,
+		metadata: resolveInitialMetadata(payload),
 	};
 }
 
@@ -68,49 +133,224 @@ function parsePayload(value: string | null): GalleryPreviewPayload | null {
 		if (typeof parsed.src !== 'string' || parsed.src.length === 0 || typeof parsed.title !== 'string') {
 			return null;
 		}
+
 		return {
+			itemId: typeof parsed.itemId === 'string' ? parsed.itemId : null,
 			src: parsed.src,
 			title: parsed.title,
+			fallbackTitle:
+				typeof parsed.fallbackTitle === 'string' && parsed.fallbackTitle.trim().length > 0
+					? parsed.fallbackTitle.trim()
+					: parsed.title,
+			originalImageName:
+				typeof parsed.originalImageName === 'string' && parsed.originalImageName.trim().length > 0
+					? parsed.originalImageName.trim()
+					: parsed.title,
+			editable: parsed.editable === true,
 		};
 	} catch {
 		return null;
 	}
 }
 
-function resolveInitialPayload(): GalleryPreviewPayload {
+function resolveDisplayName(item: PetGalleryItem | null, fallbackTitle: string): string {
+	if (!item) {
+		return fallbackTitle;
+	}
+
+	const candidates = [item.userImageName, item.name, item.originalImageName, fallbackTitle];
+
+	for (const candidate of candidates) {
+		if (typeof candidate !== 'string') {
+			continue;
+		}
+
+		const normalizedCandidate = candidate.trim();
+
+		if (normalizedCandidate.length > 0) {
+			return normalizedCandidate;
+		}
+	}
+
+	return fallbackTitle;
+}
+
+function resolveSystemDisplayName(
+	snapshot: PetPreferences,
+	itemId: string | null,
+	fallbackTitle: string,
+): string {
+	if (!itemId) {
+		return fallbackTitle;
+	}
+
+	const systemName = snapshot.gallerySystemItemNames[itemId];
+	return typeof systemName === 'string' && systemName.trim().length > 0
+		? systemName.trim()
+		: fallbackTitle;
+}
+
+function resolveGalleryDisplayName(
+	snapshot: PetPreferences,
+	itemId: string | null,
+	fallbackTitle: string,
+): string {
+	const galleryItem = findGalleryItem(snapshot, itemId);
+	return galleryItem
+		? resolveDisplayName(galleryItem, fallbackTitle)
+		: resolveSystemDisplayName(snapshot, itemId, fallbackTitle);
+}
+
+function findGalleryItem(snapshot: PetPreferences, itemId: string | null): PetGalleryItem | null {
+	if (!itemId) {
+		return null;
+	}
+
+	return snapshot.galleryItems.find((item) => item.id === itemId) ?? null;
+}
+
+function resolveInitialPayload(storage: Pick<Storage, 'getItem'>): GalleryPreviewPayload {
 	const url = new URL(window.location.href);
 	const src = url.searchParams.get('src');
 	const title = url.searchParams.get('title');
 
 	if (src && title) {
-		return { src, title };
+		return {
+			itemId: null,
+			src,
+			title,
+			fallbackTitle: title,
+			originalImageName: url.searchParams.get('originalImageName') ?? title,
+			editable: url.searchParams.get('editable') === 'true',
+		};
 	}
 
-	return parsePayload(localStorage.getItem(PET_GALLERY_PREVIEW_STORAGE_KEY)) ?? {
+	return parsePayload(storage.getItem(PET_GALLERY_PREVIEW_STORAGE_KEY)) ?? {
+		itemId: null,
 		src: '',
-		title: '图片预览',
+		title: '图片详情',
+		fallbackTitle: '图片详情',
+		originalImageName: '图片详情',
+		editable: false,
 	};
+}
+
+function reconcileInitialPayload(
+	payload: GalleryPreviewPayload,
+	snapshot: PetPreferences,
+): GalleryPreviewPayload {
+	const galleryItem = findGalleryItem(snapshot, payload.itemId);
+
+	return {
+		...payload,
+		title: resolveGalleryDisplayName(snapshot, payload.itemId, payload.fallbackTitle),
+		originalImageName: galleryItem
+			? galleryItem.originalImageName.trim().length > 0
+				? galleryItem.originalImageName
+				: payload.originalImageName
+			: payload.originalImageName,
+	};
+}
+
+function resolveFileTypeLabel(payload: Pick<GalleryPreviewPayload, 'originalImageName' | 'src'>): string {
+	const dataUrlMatch = /^data:image\/([a-zA-Z0-9.+-]+);/u.exec(payload.src);
+
+	if (dataUrlMatch?.[1]) {
+		return dataUrlMatch[1].toUpperCase();
+	}
+
+	const extensionMatch = /\.([a-zA-Z0-9]+)$/u.exec(payload.originalImageName);
+
+	if (extensionMatch?.[1]) {
+		return extensionMatch[1].toUpperCase();
+	}
+
+	return '未知';
+}
+
+function resolveFileSizeLabel(src: string): string {
+	const dataPrefixIndex = src.indexOf('base64,');
+
+	if (dataPrefixIndex === -1) {
+		return '—';
+	}
+
+	const base64Value = src.slice(dataPrefixIndex + 'base64,'.length);
+	const paddingLength = base64Value.endsWith('==') ? 2 : base64Value.endsWith('=') ? 1 : 0;
+	const byteLength = Math.max(0, Math.floor((base64Value.length * 3) / 4) - paddingLength);
+
+	if (byteLength >= 1024 * 1024) {
+		return `${(byteLength / (1024 * 1024)).toFixed(1)} MB`;
+	}
+
+	if (byteLength >= 1024) {
+		return `${Math.round(byteLength / 1024)} KB`;
+	}
+
+	return `${byteLength} B`;
+}
+
+function loadImageResolution(src: string): Promise<string> {
+	if (typeof Image === 'undefined') {
+		return Promise.resolve('—');
+	}
+
+	return new Promise((resolve) => {
+		const image = new Image();
+
+		const finalize = (resolution: string): void => {
+			image.onload = null;
+			image.onerror = null;
+			resolve(resolution);
+		};
+
+		image.onload = () => {
+			const width = image.naturalWidth || image.width;
+			const height = image.naturalHeight || image.height;
+
+			if (width > 0 && height > 0) {
+				finalize(`${width} × ${height}`);
+				return;
+			}
+
+			finalize('—');
+		};
+
+		image.onerror = () => {
+			finalize('—');
+		};
+
+		image.src = src;
+	});
 }
 
 export { PET_GALLERY_PREVIEW_STORAGE_KEY };
 
 export function mountPetGalleryPreviewApp(root: HTMLElement): () => void {
-	let previewState = createGalleryPreviewState(resolveInitialPayload());
+	const storage = resolveStorage();
+	const preferencesService = createPetPreferencesService({ storage });
+	let previewState = createGalleryPreviewState(
+		reconcileInitialPayload(resolveInitialPayload(storage), preferencesService.getSnapshot()),
+	);
 
 	root.innerHTML = `
-		<div class="pet-gallery-preview-window" data-gallery-preview-window>
-			<div class="pet-gallery-preview-window__viewport">
-				<div class="pet-gallery-preview-window__stage" data-gallery-preview-window-stage tabindex="0">
-					<img class="pet-gallery-preview-window__image" data-gallery-preview-window-image src="" alt="" draggable="false" />
+		<div class="pet-gallery-preview-window" data-gallery-detail-window>
+			<section class="pet-gallery-preview-window__preview-pane" data-gallery-detail-preview-pane>
+				<div class="pet-gallery-preview-window__viewport">
+					<div class="pet-gallery-preview-window__stage" data-gallery-preview-window-stage tabindex="0">
+						<img class="pet-gallery-preview-window__image" data-gallery-preview-window-image src="" alt="" draggable="false" />
+					</div>
 				</div>
-			</div>
+			</section>
+			<aside class="pet-gallery-preview-window__inspector-pane" data-gallery-detail-inspector-pane></aside>
 		</div>
 	`.trim();
 
 	const stage = root.querySelector<HTMLElement>('[data-gallery-preview-window-stage]');
 	const image = root.querySelector<HTMLImageElement>('[data-gallery-preview-window-image]');
+	const inspectorPane = root.querySelector<HTMLElement>('[data-gallery-detail-inspector-pane]');
 
-	if (!stage || !image) {
+	if (!stage || !image || !inspectorPane) {
 		throw new Error('Gallery preview window failed to mount');
 	}
 
@@ -126,12 +366,151 @@ export function mountPetGalleryPreviewApp(root: HTMLElement): () => void {
 					? 'grabbing'
 					: 'grab'
 				: 'zoom-in';
-		document.title = previewState.title ? `${previewState.title} · Preview` : '图片预览';
+		document.title = previewState.title ? `${previewState.title} · 图片详情` : '图片详情';
+	};
+
+	const syncInspector = (): void => {
+		const displayName = escapeHtml(previewState.title);
+		const originalImageName = escapeHtml(previewState.originalImageName || '—');
+		const resolution = escapeHtml(previewState.metadata.resolution);
+		const fileType = escapeHtml(previewState.metadata.fileType);
+		const fileSize = escapeHtml(previewState.metadata.fileSize);
+		const draftName = escapeHtml(previewState.draftName);
+
+		inspectorPane.innerHTML = `
+			<div class="pet-gallery-preview-window__inspector-header">
+				<div class="pet-gallery-preview-window__inspector-copy">
+					<p class="pet-gallery-preview-window__eyebrow">图片详情</p>
+					<h1 class="pet-gallery-preview-window__title" data-gallery-detail-display-name>${displayName}</h1>
+					<p class="pet-gallery-preview-window__subtitle">预览在左侧保持可缩放与拖拽，右侧仅承接轻量信息与命名编辑。</p>
+				</div>
+				<div class="pet-gallery-preview-window__actions">
+					${previewState.editable
+						? previewState.isEditing
+							? `
+								<button class="pet-console-button pet-console-button--primary" type="button" data-gallery-detail-action="save">保存</button>
+								<button class="pet-console-button pet-console-button--ghost" type="button" data-gallery-detail-action="cancel">取消</button>
+							`.trim()
+							: '<button class="pet-console-button pet-console-button--ghost" type="button" data-gallery-detail-action="edit">编辑</button>'
+						: ''}
+				</div>
+			</div>
+			<section class="pet-gallery-preview-window__section">
+				<div class="pet-gallery-preview-window__section-header">
+					<h2 class="pet-gallery-preview-window__section-title">基本信息</h2>
+				</div>
+				<div class="pet-gallery-preview-window__field-row">
+					<span class="pet-gallery-preview-window__field-label">显示名称</span>
+					${previewState.isEditing
+						? `<input class="pet-gallery-preview-window__name-input" data-gallery-detail-name-input type="text" value="${draftName}" />`
+						: `<span class="pet-gallery-preview-window__field-value">${displayName}</span>`}
+				</div>
+			</section>
+			<section class="pet-gallery-preview-window__section">
+				<div class="pet-gallery-preview-window__section-header">
+					<h2 class="pet-gallery-preview-window__section-title">元数据</h2>
+				</div>
+				<dl class="pet-gallery-preview-window__metadata">
+					<div class="pet-gallery-preview-window__metadata-row">
+						<dt>原始名称</dt>
+						<dd>${originalImageName}</dd>
+					</div>
+					<div class="pet-gallery-preview-window__metadata-row">
+						<dt>分辨率</dt>
+						<dd>${resolution}</dd>
+					</div>
+					<div class="pet-gallery-preview-window__metadata-row">
+						<dt>文件类型</dt>
+						<dd>${fileType}</dd>
+					</div>
+					<div class="pet-gallery-preview-window__metadata-row">
+						<dt>文件大小</dt>
+						<dd>${fileSize}</dd>
+					</div>
+				</dl>
+			</section>
+		`.trim();
+
+		const editAction = inspectorPane.querySelector<HTMLButtonElement>('[data-gallery-detail-action="edit"]');
+		const saveAction = inspectorPane.querySelector<HTMLButtonElement>('[data-gallery-detail-action="save"]');
+		const cancelAction = inspectorPane.querySelector<HTMLButtonElement>('[data-gallery-detail-action="cancel"]');
+		const nameInput = inspectorPane.querySelector<HTMLInputElement>('[data-gallery-detail-name-input]');
+
+		editAction?.addEventListener('click', () => {
+			previewState.isEditing = true;
+			previewState.draftName = previewState.title;
+			syncInspector();
+			inspectorPane.querySelector<HTMLInputElement>('[data-gallery-detail-name-input]')?.focus();
+		});
+
+		nameInput?.addEventListener('input', () => {
+			previewState.draftName = nameInput.value;
+		});
+
+		cancelAction?.addEventListener('click', () => {
+			previewState.isEditing = false;
+			previewState.draftName = previewState.title;
+			syncInspector();
+		});
+
+		saveAction?.addEventListener('click', () => {
+			if (!previewState.itemId) {
+				previewState.isEditing = false;
+				syncInspector();
+				return;
+			}
+
+			const nextDraftName = previewState.draftName.trim();
+			const nextSnapshot = findGalleryItem(preferencesService.getSnapshot(), previewState.itemId)
+				? preferencesService.setGalleryItemUserImageName(previewState.itemId, nextDraftName)
+				: preferencesService.setGallerySystemItemName(previewState.itemId, nextDraftName);
+			const updatedItem = findGalleryItem(nextSnapshot, previewState.itemId);
+			previewState.title = updatedItem
+				? resolveDisplayName(updatedItem, previewState.fallbackTitle)
+				: resolveSystemDisplayName(nextSnapshot, previewState.itemId, previewState.fallbackTitle);
+			previewState.originalImageName = updatedItem?.originalImageName || previewState.originalImageName;
+			previewState.draftName = previewState.title;
+			previewState.isEditing = false;
+			storage.setItem(
+				PET_GALLERY_PREVIEW_STORAGE_KEY,
+				JSON.stringify({
+					itemId: previewState.itemId,
+					src: previewState.src,
+					title: previewState.title,
+					fallbackTitle: previewState.fallbackTitle,
+					originalImageName: previewState.originalImageName,
+					editable: previewState.editable,
+				}),
+			);
+			syncPreview();
+			syncInspector();
+		});
+	};
+
+	const syncWindow = (): void => {
+		syncPreview();
+		syncInspector();
+	};
+
+	const refreshResolution = async (): Promise<void> => {
+		const targetSrc = previewState.src;
+		const resolution = await loadImageResolution(targetSrc);
+
+		if (previewState.src !== targetSrc) {
+			return;
+		}
+
+		previewState.metadata = {
+			...previewState.metadata,
+			resolution,
+		};
+		syncInspector();
 	};
 
 	const replacePayload = (payload: GalleryPreviewPayload): void => {
 		previewState = createGalleryPreviewState(payload);
-		syncPreview();
+		syncWindow();
+		void refreshResolution();
 		stage.focus();
 	};
 
@@ -212,10 +591,35 @@ export function mountPetGalleryPreviewApp(root: HTMLElement): () => void {
 			return;
 		}
 
+		if (previewState.isEditing) {
+			previewState.isEditing = false;
+			previewState.draftName = previewState.title;
+			syncInspector();
+			return;
+		}
+
 		window.close();
 	};
 
 	const handleStorage = (event: StorageEvent): void => {
+		if (event.key === PREFERENCES_KEY || event.key === null) {
+			const nextSnapshot = preferencesService.reloadFromStorage();
+			const updatedItem = findGalleryItem(nextSnapshot, previewState.itemId);
+			previewState.title = updatedItem
+				? resolveDisplayName(updatedItem, previewState.fallbackTitle)
+				: resolveSystemDisplayName(nextSnapshot, previewState.itemId, previewState.fallbackTitle);
+			previewState.originalImageName = updatedItem
+				? updatedItem.originalImageName.trim().length > 0
+					? updatedItem.originalImageName
+					: previewState.originalImageName
+				: previewState.originalImageName;
+			if (!previewState.isEditing) {
+				previewState.draftName = previewState.title;
+			}
+			syncWindow();
+			return;
+		}
+
 		if (event.key !== PET_GALLERY_PREVIEW_STORAGE_KEY) {
 			return;
 		}
@@ -233,7 +637,8 @@ export function mountPetGalleryPreviewApp(root: HTMLElement): () => void {
 	window.addEventListener('keydown', handleWindowKeyDown);
 	window.addEventListener('storage', handleStorage);
 
-	syncPreview();
+	syncWindow();
+	void refreshResolution();
 
 	return () => {
 		window.removeEventListener('mousemove', handleMouseMove);
