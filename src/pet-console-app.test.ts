@@ -66,8 +66,22 @@ function openSystemGalleryPreview(root: HTMLElement, slot = 'idle'): HTMLButtonE
     throw new Error(`Expected gallery preview trigger for ${slot} to mount`);
   }
 
-  trigger.click();
-  return trigger;
+	trigger.click();
+	return trigger;
+}
+
+function openRestPhoneTerminalPicker(root: HTMLElement): HTMLButtonElement {
+	root.querySelector<HTMLElement>('[data-console-nav="assets"]')?.click();
+	root.querySelector<HTMLElement>('[data-terminal-open-group="free-activity"]')?.click();
+
+	const trigger = root.querySelector<HTMLButtonElement>('[data-terminal-choose-library="rest-phone"]');
+
+	if (!trigger) {
+		throw new Error('Expected rest-phone terminal library trigger to mount');
+	}
+
+	trigger.click();
+	return trigger;
 }
 
 	describe('pet-console-app', () => {
@@ -1075,7 +1089,7 @@ function openSystemGalleryPreview(root: HTMLElement, slot = 'idle'): HTMLButtonE
 		expect(root.querySelector('[data-terminal-state-group-detail="free-activity"]')).not.toBeNull();
 	});
 
-	it('writes a library apply back into the active terminal slot', () => {
+	it('keeps the embedded terminal picker inside the terminal detail flow instead of switching to gallery selection mode', () => {
 		const root = document.createElement('div');
 		const storage = createStorageStub();
 
@@ -1101,33 +1115,43 @@ function openSystemGalleryPreview(root: HTMLElement, slot = 'idle'): HTMLButtonE
 			storage,
 		});
 
-		root.querySelector<HTMLElement>('[data-console-nav="assets"]')?.click();
-		root.querySelector<HTMLElement>('[data-terminal-open-group="free-activity"]')?.click();
-		root.querySelector<HTMLButtonElement>('[data-terminal-choose-library="rest-phone"]')?.click();
+		openRestPhoneTerminalPicker(root);
 
-		expect(root.querySelector('[data-console-panel="gallery"]')).not.toBeNull();
-		expect(root.querySelector('[data-gallery-selection-slot]')?.textContent).toContain('rest-phone');
-		expect(root.querySelector('[data-gallery-upload]')).toBeNull();
-		expect(root.querySelector('[data-gallery-toolbar]')?.textContent).toContain('当前正在为终端槽位选择图片，可直接应用到当前槽位。');
-		expect(root.querySelector('[data-gallery-meta]')?.textContent).toContain('选择图片后会立即写回当前终端槽位');
-		expect(root.querySelector('[data-gallery-meta]')?.textContent).not.toContain('操作暂为占位');
-
-		root.querySelector<HTMLButtonElement>('[data-gallery-apply="gallery-1"]')?.click();
-
-		expect(loadPetPreferences(storage).appearanceSources['rest-phone']).toBe('data:image/png;base64,gallery-idle');
-		expect(root.querySelector('[data-terminal-state-group-detail="free-activity"]')).not.toBeNull();
+		expect(root.querySelector('[data-terminal-picker]')).not.toBeNull();
+		expect(root.querySelector('[data-console-panel="gallery"]')).toBeNull();
 		expect(root.querySelector('[data-gallery-selection-slot]')).toBeNull();
+		expect(root.querySelector('[data-gallery-apply]')).toBeNull();
+		expect(loadPetPreferences(storage).appearanceSources['rest-phone']).toBeUndefined();
+		expect(root.querySelector('[data-terminal-state-group-detail="free-activity"]')).not.toBeNull();
 	});
 
-	it('writes the system gallery idle asset back into the active terminal slot', () => {
+	it('opens the embedded terminal picker with stable Task 2 hooks while keeping the terminal detail visible', () => {
 		const root = document.createElement('div');
 		const storage = createStorageStub();
 
 		savePetPreferences(storage, {
 			petScale: 1,
 			restConfig: DEFAULT_PET_REST_CONFIG,
-			appearanceSources: {},
+			appearanceSources: {
+				'rest-phone': '/rest-phone.webp',
+			},
 			terminalActionGroupSettings: {},
+			galleryItems: [
+				{
+					id: 'gallery-1',
+					name: 'Quiet idle',
+					originalImageName: 'quiet-idle.png',
+					userImageName: '',
+					src: 'data:image/png;base64,gallery-idle',
+				},
+				{
+					id: 'gallery-2',
+					name: 'Happy pose',
+					originalImageName: 'happy-pose.png',
+					userImageName: '',
+					src: 'data:image/png;base64,gallery-happy',
+				},
+			],
 			dividerPercent: 50,
 		});
 
@@ -1136,22 +1160,403 @@ function openSystemGalleryPreview(root: HTMLElement, slot = 'idle'): HTMLButtonE
 			storage,
 		});
 
-		root.querySelector<HTMLElement>('[data-console-nav="assets"]')?.click();
-		root.querySelector<HTMLElement>('[data-terminal-open-group="free-activity"]')?.click();
-		root.querySelector<HTMLButtonElement>('[data-terminal-choose-library="rest-phone"]')?.click();
+		openRestPhoneTerminalPicker(root);
 
-		const idleApply = root.querySelector<HTMLButtonElement>('[data-gallery-apply="idle"]');
+		const pickerItems = Array.from(
+			root.querySelectorAll<HTMLButtonElement>('[data-terminal-picker-item]'),
+		);
 
-		expect(idleApply).not.toBeNull();
-
-		idleApply?.click();
-
-		expect(loadPetPreferences(storage).appearanceSources['rest-phone']).toBe('/idle.webp');
+		expect(root.querySelector('[data-terminal-picker]')).not.toBeNull();
+		expect(root.querySelector('[data-terminal-picker-preview]')).not.toBeNull();
+		expect(root.querySelector('[data-terminal-picker-search]')).not.toBeNull();
+		expect(root.querySelector('[data-terminal-picker-feedback]')).not.toBeNull();
+		expect(pickerItems).not.toHaveLength(0);
+		for (const item of pickerItems) {
+			expect(item.classList.contains('pet-console-button')).toBe(false);
+			expect(item.classList.contains('pet-console-button--ghost')).toBe(false);
+		}
+		expect(root.querySelector('[data-console-panel="gallery"]')).toBeNull();
 		expect(root.querySelector('[data-terminal-state-group-detail="free-activity"]')).not.toBeNull();
-		expect(root.querySelector('[data-gallery-selection-slot]')).toBeNull();
 	});
 
-	it('clears terminal library selection mode on ordinary sidebar navigation', () => {
+	it('updates the lightweight picker preview on hover', () => {
+		const root = document.createElement('div');
+		const storage = createStorageStub();
+
+		savePetPreferences(storage, {
+			petScale: 1,
+			restConfig: DEFAULT_PET_REST_CONFIG,
+			appearanceSources: {
+				'rest-phone': '/rest-phone.webp',
+			},
+			terminalActionGroupSettings: {},
+			galleryItems: [
+				{
+					id: 'gallery-1',
+					name: 'Quiet idle',
+					originalImageName: 'quiet-idle.png',
+					userImageName: '',
+					src: 'data:image/png;base64,gallery-idle',
+				},
+				{
+					id: 'gallery-2',
+					name: 'Happy pose',
+					originalImageName: 'happy-pose.png',
+					userImageName: '',
+					src: 'data:image/png;base64,gallery-happy',
+				},
+			],
+			dividerPercent: 50,
+		});
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+
+		openRestPhoneTerminalPicker(root);
+
+		const preview = root.querySelector<HTMLElement>('[data-terminal-picker-preview]');
+		const item = root.querySelector<HTMLElement>('[data-terminal-picker-item="gallery-2"]');
+
+		if (!preview || !item) {
+			throw new Error('Expected terminal picker preview and items to mount');
+		}
+
+		const previewBeforeHover = preview.textContent;
+
+		item.dispatchEvent(new Event('mouseenter', { bubbles: true }));
+		const previewAfterHover = root.querySelector<HTMLElement>('[data-terminal-picker-preview]');
+
+		expect(previewAfterHover?.textContent).not.toBe(previewBeforeHover);
+		expect(previewAfterHover?.textContent).toContain('Happy pose');
+		expect(previewAfterHover?.getAttribute('data-terminal-picker-preview-item')).toBe('gallery-2');
+		expect(root.querySelector('[data-terminal-picker-item="gallery-2"]')?.getAttribute('data-terminal-picker-item-current')).toBe('true');
+	});
+
+	it('resets the lightweight picker preview to the applied item when hover ends', () => {
+		const root = document.createElement('div');
+		const storage = createStorageStub();
+
+		savePetPreferences(storage, {
+			petScale: 1,
+			restConfig: DEFAULT_PET_REST_CONFIG,
+			appearanceSources: {
+				'rest-phone': 'data:image/png;base64,gallery-idle',
+			},
+			terminalActionGroupSettings: {},
+			galleryItems: [
+				{
+					id: 'gallery-1',
+					name: 'Quiet idle',
+					originalImageName: 'quiet-idle.png',
+					userImageName: '',
+					src: 'data:image/png;base64,gallery-idle',
+				},
+				{
+					id: 'gallery-2',
+					name: 'Happy pose',
+					originalImageName: 'happy-pose.png',
+					userImageName: '',
+					src: 'data:image/png;base64,gallery-happy',
+				},
+			],
+			dividerPercent: 50,
+		});
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+
+		openRestPhoneTerminalPicker(root);
+
+		const preview = root.querySelector<HTMLElement>('[data-terminal-picker-preview]');
+		const hoveredItem = root.querySelector<HTMLElement>('[data-terminal-picker-item="gallery-2"]');
+		const appliedItem = root.querySelector<HTMLElement>('[data-terminal-picker-item="gallery-1"]');
+
+		if (!preview || !hoveredItem || !appliedItem) {
+			throw new Error('Expected terminal picker preview and items to mount');
+		}
+
+		hoveredItem.dispatchEvent(new Event('mouseenter', { bubbles: true }));
+		hoveredItem.dispatchEvent(new Event('mouseleave', { bubbles: true }));
+		const previewAfterLeave = root.querySelector<HTMLElement>('[data-terminal-picker-preview]');
+
+		expect(previewAfterLeave?.textContent).toContain('Quiet idle');
+		expect(previewAfterLeave?.getAttribute('data-terminal-picker-preview-item')).toBe('gallery-1');
+		expect(root.querySelector('[data-terminal-picker-item="gallery-1"]')?.getAttribute('data-terminal-picker-item-applied')).toBe('true');
+		expect(root.querySelector('[data-terminal-picker-item="gallery-1"]')?.getAttribute('data-terminal-picker-item-current')).toBe('true');
+		expect(root.querySelector('[data-terminal-picker-item="gallery-2"]')?.getAttribute('data-terminal-picker-item-current')).toBe('false');
+	});
+
+	it('updates the lightweight picker preview on keyboard focus and resets it on blur', () => {
+		const root = document.createElement('div');
+		const storage = createStorageStub();
+
+		savePetPreferences(storage, {
+			petScale: 1,
+			restConfig: DEFAULT_PET_REST_CONFIG,
+			appearanceSources: {
+				'rest-phone': 'data:image/png;base64,gallery-idle',
+			},
+			terminalActionGroupSettings: {},
+			galleryItems: [
+				{
+					id: 'gallery-1',
+					name: 'Quiet idle',
+					originalImageName: 'quiet-idle.png',
+					userImageName: '',
+					src: 'data:image/png;base64,gallery-idle',
+				},
+				{
+					id: 'gallery-2',
+					name: 'Happy pose',
+					originalImageName: 'happy-pose.png',
+					userImageName: '',
+					src: 'data:image/png;base64,gallery-happy',
+				},
+			],
+			dividerPercent: 50,
+		});
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+
+		openRestPhoneTerminalPicker(root);
+
+		const preview = root.querySelector<HTMLElement>('[data-terminal-picker-preview]');
+		const focusedItem = root.querySelector<HTMLElement>('[data-terminal-picker-item="gallery-2"]');
+
+		if (!preview || !focusedItem) {
+			throw new Error('Expected terminal picker preview and items to mount');
+		}
+
+		focusedItem.dispatchEvent(new FocusEvent('focus', { bubbles: true }));
+		const previewAfterFocus = root.querySelector<HTMLElement>('[data-terminal-picker-preview]');
+
+		expect(previewAfterFocus?.textContent).toContain('Happy pose');
+		expect(previewAfterFocus?.getAttribute('data-terminal-picker-preview-item')).toBe('gallery-2');
+
+		root.querySelector<HTMLElement>('[data-terminal-picker-item="gallery-2"]')?.dispatchEvent(new FocusEvent('blur', { bubbles: true }));
+		const previewAfterBlur = root.querySelector<HTMLElement>('[data-terminal-picker-preview]');
+
+		expect(previewAfterBlur?.textContent).toContain('Quiet idle');
+		expect(previewAfterBlur?.getAttribute('data-terminal-picker-preview-item')).toBe('gallery-1');
+	});
+
+	it('keeps terminal picker search focus and value while filtering results', () => {
+		const root = document.createElement('div');
+		const storage = createStorageStub();
+		document.body.append(root);
+
+		savePetPreferences(storage, {
+			petScale: 1,
+			restConfig: DEFAULT_PET_REST_CONFIG,
+			appearanceSources: {
+				'rest-phone': '/rest-phone.webp',
+			},
+			terminalActionGroupSettings: {},
+			galleryItems: [
+				{
+					id: 'gallery-1',
+					name: 'Quiet idle',
+					originalImageName: 'quiet-idle.png',
+					userImageName: '',
+					src: 'data:image/png;base64,gallery-idle',
+				},
+				{
+					id: 'gallery-2',
+					name: 'Happy pose',
+					originalImageName: 'happy-pose.png',
+					userImageName: '',
+					src: 'data:image/png;base64,gallery-happy',
+				},
+			],
+			dividerPercent: 50,
+		});
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+
+		openRestPhoneTerminalPicker(root);
+
+		const searchInput = root.querySelector<HTMLInputElement>('[data-terminal-picker-search]');
+
+		if (!searchInput) {
+			throw new Error('Expected terminal picker search input to mount');
+		}
+
+		searchInput.focus();
+		searchInput.value = 'Happy';
+		searchInput.dispatchEvent(new Event('input', { bubbles: true }));
+
+		expect(root.querySelector('[data-terminal-picker-search]')).toBe(searchInput);
+		expect(document.activeElement).toBe(searchInput);
+		expect(searchInput.value).toBe('Happy');
+		expect(root.querySelector('[data-terminal-picker-item="gallery-2"]')).not.toBeNull();
+		expect(root.querySelector('[data-terminal-picker-item="gallery-1"]')).toBeNull();
+		expect(root.querySelector('[data-terminal-picker-item="idle"]')).toBeNull();
+	});
+
+	it('keeps keyboard focus on the same picker item while preview updates on focus', () => {
+		const root = document.createElement('div');
+		const storage = createStorageStub();
+		document.body.append(root);
+
+		savePetPreferences(storage, {
+			petScale: 1,
+			restConfig: DEFAULT_PET_REST_CONFIG,
+			appearanceSources: {
+				'rest-phone': 'data:image/png;base64,gallery-idle',
+			},
+			terminalActionGroupSettings: {},
+			galleryItems: [
+				{
+					id: 'gallery-1',
+					name: 'Quiet idle',
+					originalImageName: 'quiet-idle.png',
+					userImageName: '',
+					src: 'data:image/png;base64,gallery-idle',
+				},
+				{
+					id: 'gallery-2',
+					name: 'Happy pose',
+					originalImageName: 'happy-pose.png',
+					userImageName: '',
+					src: 'data:image/png;base64,gallery-happy',
+				},
+			],
+			dividerPercent: 50,
+		});
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+
+		openRestPhoneTerminalPicker(root);
+
+		const pickerItem = root.querySelector<HTMLButtonElement>('[data-terminal-picker-item="gallery-2"]');
+
+		if (!pickerItem) {
+			throw new Error('Expected terminal picker item to mount');
+		}
+
+		pickerItem.focus();
+
+		expect(root.querySelector('[data-terminal-picker-item="gallery-2"]')).toBe(pickerItem);
+		expect(document.activeElement).toBe(pickerItem);
+		expect(root.querySelector('[data-terminal-picker-preview]')?.getAttribute('data-terminal-picker-preview-item')).toBe('gallery-2');
+		expect(root.querySelector('[data-terminal-picker-preview]')?.textContent).toContain('Happy pose');
+	});
+
+	it('writes the chosen thumbnail back into the active terminal slot and closes the picker', () => {
+		const root = document.createElement('div');
+		const storage = createStorageStub();
+
+			savePetPreferences(storage, {
+				petScale: 1,
+				restConfig: DEFAULT_PET_REST_CONFIG,
+				appearanceSources: {
+					'rest-phone': '/rest-phone.webp',
+				},
+				terminalActionGroupSettings: {},
+				galleryItems: [
+					{
+						id: 'gallery-1',
+						name: 'Quiet idle',
+						originalImageName: 'quiet-idle.png',
+						userImageName: '',
+						src: 'data:image/png;base64,gallery-idle',
+					},
+					{
+						id: 'gallery-2',
+						name: 'Happy pose',
+						originalImageName: 'happy-pose.png',
+						userImageName: '',
+						src: 'data:image/png;base64,gallery-happy',
+					},
+				],
+				dividerPercent: 50,
+			});
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+
+		openRestPhoneTerminalPicker(root);
+
+		const item = root.querySelector<HTMLElement>('[data-terminal-picker-item="gallery-2"]');
+
+		if (!item) {
+			throw new Error('Expected terminal picker item to mount');
+		}
+
+		item.click();
+
+		expect(loadPetPreferences(storage).appearanceSources['rest-phone']).toBe('data:image/png;base64,gallery-happy');
+		expect(root.querySelector('[data-terminal-picker]')).toBeNull();
+		expect(root.querySelector('[data-terminal-state-group-detail="free-activity"]')).not.toBeNull();
+	});
+
+	it('keeps the lightweight picker open when apply fails after an external preference change', () => {
+		const root = document.createElement('div');
+		const storage = createStorageStub();
+
+		savePetPreferences(storage, {
+			petScale: 1,
+			restConfig: DEFAULT_PET_REST_CONFIG,
+			appearanceSources: {
+				'rest-phone': '/rest-phone.webp',
+			},
+			terminalActionGroupSettings: {},
+			galleryItems: [
+				{
+					id: 'gallery-1',
+					name: 'Quiet idle',
+					originalImageName: 'quiet-idle.png',
+					userImageName: '',
+					src: 'data:image/png;base64,gallery-idle',
+				},
+			],
+			dividerPercent: 50,
+		});
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+
+		openRestPhoneTerminalPicker(root);
+
+		const item = root.querySelector<HTMLElement>('[data-terminal-picker-item="gallery-1"]');
+
+		if (!item) {
+			throw new Error('Expected terminal picker item to mount');
+		}
+
+		const before = loadPetPreferences(storage);
+
+		savePetPreferences(storage, {
+			...before,
+			galleryItems: [],
+		});
+
+		item.click();
+
+		expect(loadPetPreferences(storage).appearanceSources['rest-phone']).toBe(before.appearanceSources['rest-phone']);
+		expect(root.querySelector('[data-terminal-picker]')).not.toBeNull();
+		expect(root.querySelector('[data-terminal-picker-feedback]')?.textContent).toContain('应用失败');
+		expect(root.querySelector('[data-terminal-state-group-detail="free-activity"]')).not.toBeNull();
+	});
+
+	it('shows uploaded and system assets together inside the embedded terminal picker', () => {
 		const root = document.createElement('div');
 		const storage = createStorageStub();
 
@@ -1177,21 +1582,55 @@ function openSystemGalleryPreview(root: HTMLElement, slot = 'idle'): HTMLButtonE
 			storage,
 		});
 
-		root.querySelector<HTMLElement>('[data-console-nav="assets"]')?.click();
-		root.querySelector<HTMLElement>('[data-terminal-open-group="free-activity"]')?.click();
-		root.querySelector<HTMLButtonElement>('[data-terminal-choose-library="rest-phone"]')?.click();
+		openRestPhoneTerminalPicker(root);
 
-		expect(root.querySelector('[data-gallery-selection-slot]')?.textContent).toContain('rest-phone');
+		expect(root.querySelector('[data-terminal-picker-item="idle"]')).not.toBeNull();
+		expect(root.querySelector('[data-terminal-picker-item="gallery-1"]')).not.toBeNull();
+		expect(root.querySelector('[data-console-panel="gallery"]')).toBeNull();
+		expect(root.querySelector('[data-terminal-state-group-detail="free-activity"]')).not.toBeNull();
+	});
+
+	it('clears the embedded terminal picker state on ordinary sidebar navigation', () => {
+		const root = document.createElement('div');
+		const storage = createStorageStub();
+
+		savePetPreferences(storage, {
+			petScale: 1,
+			restConfig: DEFAULT_PET_REST_CONFIG,
+			appearanceSources: {},
+			terminalActionGroupSettings: {},
+			galleryItems: [
+				{
+					id: 'gallery-1',
+					name: 'Quiet idle',
+					originalImageName: 'quiet-idle.png',
+					userImageName: '',
+					src: 'data:image/png;base64,gallery-idle',
+				},
+			],
+			dividerPercent: 50,
+		});
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+
+		openRestPhoneTerminalPicker(root);
+
+		expect(root.querySelector('[data-terminal-picker]')).not.toBeNull();
 
 		root.querySelector<HTMLElement>('[data-console-nav="parameters"]')?.click();
 		root.querySelector<HTMLElement>('[data-console-nav="gallery"]')?.click();
 
 		expect(root.querySelector('[data-console-panel="gallery"]')).not.toBeNull();
+		expect(root.querySelector('[data-terminal-picker]')).toBeNull();
+		expect(root.querySelector('[data-gallery-upload]')).not.toBeNull();
 		expect(root.querySelector('[data-gallery-selection-slot]')).toBeNull();
 		expect(root.querySelector('[data-gallery-apply]')).toBeNull();
 	});
 
-	it('leaves state untouched and shows 应用失败 when gallery apply misses its target', () => {
+	it('renders a picker-specific feedback region for embedded terminal picker status', () => {
 		const root = document.createElement('div');
 		const storage = createStorageStub();
 
@@ -1224,20 +1663,13 @@ function openSystemGalleryPreview(root: HTMLElement, slot = 'idle'): HTMLButtonE
 			storage,
 		});
 
-		root.querySelector<HTMLElement>('[data-console-nav="assets"]')?.click();
-		root.querySelector<HTMLElement>('[data-terminal-open-group="free-activity"]')?.click();
-		root.querySelector<HTMLButtonElement>('[data-terminal-choose-library="rest-phone"]')?.click();
+		openRestPhoneTerminalPicker(root);
 
-		const before = loadPetPreferences(storage);
-		const missingApply = root.querySelector<HTMLButtonElement>('[data-gallery-apply="gallery-1"]');
+		const feedback = root.querySelector<HTMLElement>('[data-terminal-picker-feedback]');
 
-		expect(missingApply).not.toBeNull();
-
-		missingApply?.setAttribute('data-gallery-apply', 'missing-item');
-		missingApply?.click();
-
-		expect(loadPetPreferences(storage)).toEqual(before);
-		expect(root.querySelector('[data-gallery-feedback]')?.textContent).toContain('应用失败');
+		expect(feedback).not.toBeNull();
+		expect(feedback?.textContent).toBe('');
+		expect(root.querySelector('[data-gallery-feedback]')).toBeNull();
 	});
 
   it('keeps the active terminal action-group duration control mounted while editing', () => {
