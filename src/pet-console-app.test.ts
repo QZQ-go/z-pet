@@ -354,6 +354,7 @@ function openRestPhoneTerminalPicker(root: HTMLElement): HTMLButtonElement {
 				restDurationMs: 2500,
 			},
 			appearanceSources: {},
+			gallerySystemItemNames: {},
 			terminalActionGroupSettings: {},
 			galleryItems: [
 				{
@@ -448,6 +449,7 @@ function openRestPhoneTerminalPicker(root: HTMLElement): HTMLButtonElement {
 			petScale: 1.5,
 			restConfig: DEFAULT_PET_REST_CONFIG,
 			appearanceSources: {},
+			gallerySystemItemNames: {},
 			terminalActionGroupSettings: {
 				working: {
 					durationMs: 6_500,
@@ -485,6 +487,9 @@ function openRestPhoneTerminalPicker(root: HTMLElement): HTMLButtonElement {
 					src: 'data:image/png;base64,gallery-idle',
 				},
 			],
+			gallerySystemItemNames: {
+				idle: '默认待机姿势',
+			},
 			dividerPercent: 50,
 		});
 
@@ -528,15 +533,15 @@ function openRestPhoneTerminalPicker(root: HTMLElement): HTMLButtonElement {
 		expect(userCaption?.textContent).toBe('安静待机');
 		expect(
 			root.querySelector<HTMLElement>('[data-gallery-item-id="idle"] [data-gallery-caption]')?.textContent,
-		).toBe('待机默认');
+		).toBe('默认待机姿势');
 		expect(userPreview?.getAttribute('aria-label')).toBe('预览 安静待机');
 		expect(root.querySelector('.pet-gallery-card__status')).toBeNull();
 		expect(galleryMeta?.textContent).toContain('System 9 · User 1');
-		expect(galleryToolbar?.textContent).toContain('系统图片保持只读，用户上传继续本地持久化；当前只提供轻量浏览与占位操作。');
+		expect(galleryToolbar?.textContent).toContain('系统图片和用户图片都支持独立命名；预览与详情统一进入独立详情窗口。');
 		expect(galleryToolbar?.textContent).toContain('上传图片');
 		expect(root.textContent).not.toContain('轻点图片可查看预览；更多操作暂为 UI 占位。');
 		expect(root.textContent).not.toContain('点击预览');
-		expect(root.textContent).toContain('统一平铺浏览 · 操作暂为占位');
+		expect(root.textContent).toContain('统一平铺浏览 · 预览与详情共用独立窗口');
 		expect(
 			root.querySelector('[data-gallery-origin="user"] [data-gallery-system-badge]'),
 		).toBeNull();
@@ -560,19 +565,40 @@ function openRestPhoneTerminalPicker(root: HTMLElement): HTMLButtonElement {
 
 		expect(loadPetPreferences(storage)).toEqual(preferencesBeforePreview);
 		expect(openPetGalleryPreviewWindowMock).toHaveBeenCalledWith({
+			itemId: 'gallery-1',
 			src: 'data:image/png;base64,gallery-idle',
 			title: '安静待机',
+			fallbackTitle: 'Quiet idle',
+			originalImageName: 'quiet-idle.png',
+			editable: true,
 		});
 		expect(root.querySelector('[data-gallery-preview-overlay]')).toBeNull();
 
 		userMenuTrigger.click();
 
+		const detailsAction = root.querySelector<HTMLButtonElement>(
+			'[data-gallery-action="details"][data-gallery-item-id="gallery-1"]',
+		);
 		const deleteAction = root.querySelector<HTMLButtonElement>(
 			'[data-gallery-action="delete"][data-gallery-item-id="gallery-1"]',
 		);
 
-		expect(root.querySelector('[data-gallery-action="details"][data-gallery-item-id="gallery-1"]')).not.toBeNull();
+		expect(detailsAction).not.toBeNull();
 		expect(deleteAction).not.toBeNull();
+
+		detailsAction?.click();
+
+		expect(openPetGalleryPreviewWindowMock).toHaveBeenNthCalledWith(2, {
+			itemId: 'gallery-1',
+			src: 'data:image/png;base64,gallery-idle',
+			title: '安静待机',
+			fallbackTitle: 'Quiet idle',
+			originalImageName: 'quiet-idle.png',
+			editable: true,
+		});
+		expect(root.querySelector('[data-gallery-feedback]')?.textContent).not.toContain('详情功能即将推出');
+
+		userMenuTrigger.click();
 
 		deleteAction?.click();
 
@@ -613,6 +639,9 @@ function openRestPhoneTerminalPicker(root: HTMLElement): HTMLButtonElement {
 					src: 'data:image/png;base64,legacy-name',
 				},
 			],
+			gallerySystemItemNames: {
+				idle: '默认待机姿势',
+			},
 			dividerPercent: 50,
 		});
 
@@ -627,6 +656,9 @@ function openRestPhoneTerminalPicker(root: HTMLElement): HTMLButtonElement {
 			root.querySelector<HTMLElement>('[data-gallery-item-id="gallery-user-name"] [data-gallery-caption]')?.textContent,
 		).toBe('用户命名');
 		expect(
+			root.querySelector<HTMLElement>('[data-gallery-item-id="idle"] [data-gallery-caption]')?.textContent,
+		).toBe('默认待机姿势');
+		expect(
 			root.querySelector<HTMLElement>('[data-gallery-item-id="gallery-original-name"] [data-gallery-caption]')?.textContent,
 		).toBe('Legacy fallback');
 		expect(
@@ -636,6 +668,9 @@ function openRestPhoneTerminalPicker(root: HTMLElement): HTMLButtonElement {
 			root.querySelector<HTMLButtonElement>('[data-gallery-preview-open="gallery-user-name"]')?.getAttribute('aria-label'),
 		).toBe('预览 用户命名');
 		expect(
+			root.querySelector<HTMLButtonElement>('[data-gallery-preview-open="idle"]')?.getAttribute('aria-label'),
+		).toBe('预览 默认待机姿势');
+		expect(
 			root.querySelector<HTMLImageElement>('[data-gallery-item-id="gallery-original-name"] .pet-gallery-card__image')?.alt,
 		).toBe('Legacy fallback');
 
@@ -644,16 +679,28 @@ function openRestPhoneTerminalPicker(root: HTMLElement): HTMLButtonElement {
 		root.querySelector<HTMLButtonElement>('[data-gallery-preview-open="gallery-legacy-name"]')?.click();
 
 		expect(openPetGalleryPreviewWindowMock).toHaveBeenNthCalledWith(1, {
+			itemId: 'gallery-user-name',
 			src: 'data:image/png;base64,user-name',
 			title: '用户命名',
+			fallbackTitle: 'Legacy name',
+			originalImageName: 'original-name.webp',
+			editable: true,
 		});
 		expect(openPetGalleryPreviewWindowMock).toHaveBeenNthCalledWith(2, {
+			itemId: 'gallery-original-name',
 			src: 'data:image/png;base64,original-name',
 			title: 'Legacy fallback',
+			fallbackTitle: 'Legacy fallback',
+			originalImageName: 'camera-roll.webp',
+			editable: true,
 		});
 		expect(openPetGalleryPreviewWindowMock).toHaveBeenNthCalledWith(3, {
+			itemId: 'gallery-legacy-name',
 			src: 'data:image/png;base64,legacy-name',
 			title: 'Only legacy',
+			fallbackTitle: 'Only legacy',
+			originalImageName: 'Only legacy',
+			editable: true,
 		});
 	});
 
@@ -901,9 +948,17 @@ function openRestPhoneTerminalPicker(root: HTMLElement): HTMLButtonElement {
 
 		detailsAction?.click();
 
+		expect(openPetGalleryPreviewWindowMock).toHaveBeenCalledWith({
+			itemId: uploadedItemId,
+			src: 'data:image/png;base64,gallery-upload',
+			title: 'quiet-room',
+			fallbackTitle: 'quiet-room',
+			originalImageName: 'quiet-room.png',
+			editable: true,
+		});
 		expect(loadPetPreferences(storage).galleryItems).toHaveLength(1);
 		expect(loadPetPreferences(storage).appearanceSources).toEqual({});
-		expect(root.querySelector('[data-gallery-feedback]')?.textContent).toContain('详情功能即将推出');
+		expect(root.querySelector('[data-gallery-feedback]')?.textContent).not.toContain('详情功能即将推出');
 		expect(root.querySelector('[data-console-nav="gallery"]')?.getAttribute('aria-current')).toBe('page');
 	});
 
@@ -922,8 +977,12 @@ function openRestPhoneTerminalPicker(root: HTMLElement): HTMLButtonElement {
 		openSystemGalleryPreview(root);
 
 		expect(openPetGalleryPreviewWindowMock).toHaveBeenCalledWith({
+			itemId: 'idle',
 			src: '/idle.webp',
 			title: '待机默认',
+			fallbackTitle: '待机默认',
+			originalImageName: 'idle.webp',
+			editable: true,
 		});
 		expect(loadPetPreferences(storage)).toEqual(preferencesBeforePreview);
 		expect(root.querySelector('[data-gallery-preview-overlay]')).toBeNull();
@@ -1165,11 +1224,15 @@ function openRestPhoneTerminalPicker(root: HTMLElement): HTMLButtonElement {
 		const pickerItems = Array.from(
 			root.querySelectorAll<HTMLButtonElement>('[data-terminal-picker-item]'),
 		);
+		const pickerHeading = root.querySelector<HTMLElement>('[data-terminal-picker] .pet-console-section__heading');
 
 		expect(root.querySelector('[data-terminal-picker]')).not.toBeNull();
-		expect(root.querySelector('[data-terminal-picker-preview]')).not.toBeNull();
+		expect(root.querySelector('[data-terminal-picker-preview]')).toBeNull();
 		expect(root.querySelector('[data-terminal-picker-search]')).not.toBeNull();
 		expect(root.querySelector('[data-terminal-picker-feedback]')).not.toBeNull();
+		expect(pickerHeading?.textContent).toContain('Picker / rest-phone');
+		expect(pickerHeading?.textContent).toContain('轻量图片选择器');
+		expect(pickerHeading?.textContent).not.toContain('保持当前终端详情上下文');
 		expect(pickerItems).not.toHaveLength(0);
 		for (const item of pickerItems) {
 			expect(item.classList.contains('pet-console-button')).toBe(false);
@@ -1179,7 +1242,7 @@ function openRestPhoneTerminalPicker(root: HTMLElement): HTMLButtonElement {
 		expect(root.querySelector('[data-terminal-state-group-detail="free-activity"]')).not.toBeNull();
 	});
 
-	it('updates the lightweight picker preview on hover', () => {
+	it('updates the lightweight picker current item on hover without restoring the removed preview block', () => {
 		const root = document.createElement('div');
 		const storage = createStorageStub();
 
@@ -1216,25 +1279,24 @@ function openRestPhoneTerminalPicker(root: HTMLElement): HTMLButtonElement {
 
 		openRestPhoneTerminalPicker(root);
 
-		const preview = root.querySelector<HTMLElement>('[data-terminal-picker-preview]');
+		const appliedItem = root.querySelector<HTMLElement>('[data-terminal-picker-item="gallery-1"]');
 		const item = root.querySelector<HTMLElement>('[data-terminal-picker-item="gallery-2"]');
 
-		if (!preview || !item) {
-			throw new Error('Expected terminal picker preview and items to mount');
+		if (!appliedItem || !item) {
+			throw new Error('Expected terminal picker items to mount');
 		}
 
-		const previewBeforeHover = preview.textContent;
+		expect(appliedItem.getAttribute('data-terminal-picker-item-current')).toBe('true');
+		expect(root.querySelector('[data-terminal-picker-preview]')).toBeNull();
 
 		item.dispatchEvent(new Event('mouseenter', { bubbles: true }));
-		const previewAfterHover = root.querySelector<HTMLElement>('[data-terminal-picker-preview]');
 
-		expect(previewAfterHover?.textContent).not.toBe(previewBeforeHover);
-		expect(previewAfterHover?.textContent).toContain('Happy pose');
-		expect(previewAfterHover?.getAttribute('data-terminal-picker-preview-item')).toBe('gallery-2');
 		expect(root.querySelector('[data-terminal-picker-item="gallery-2"]')?.getAttribute('data-terminal-picker-item-current')).toBe('true');
+		expect(root.querySelector('[data-terminal-picker-item="gallery-1"]')?.getAttribute('data-terminal-picker-item-current')).toBe('false');
+		expect(root.querySelector('[data-terminal-picker-preview]')).toBeNull();
 	});
 
-	it('resets the lightweight picker preview to the applied item when hover ends', () => {
+	it('resets the lightweight picker current item to the applied item when hover ends', () => {
 		const root = document.createElement('div');
 		const storage = createStorageStub();
 
@@ -1271,26 +1333,23 @@ function openRestPhoneTerminalPicker(root: HTMLElement): HTMLButtonElement {
 
 		openRestPhoneTerminalPicker(root);
 
-		const preview = root.querySelector<HTMLElement>('[data-terminal-picker-preview]');
 		const hoveredItem = root.querySelector<HTMLElement>('[data-terminal-picker-item="gallery-2"]');
 		const appliedItem = root.querySelector<HTMLElement>('[data-terminal-picker-item="gallery-1"]');
 
-		if (!preview || !hoveredItem || !appliedItem) {
-			throw new Error('Expected terminal picker preview and items to mount');
+		if (!hoveredItem || !appliedItem) {
+			throw new Error('Expected terminal picker items to mount');
 		}
 
 		hoveredItem.dispatchEvent(new Event('mouseenter', { bubbles: true }));
 		hoveredItem.dispatchEvent(new Event('mouseleave', { bubbles: true }));
-		const previewAfterLeave = root.querySelector<HTMLElement>('[data-terminal-picker-preview]');
 
-		expect(previewAfterLeave?.textContent).toContain('Quiet idle');
-		expect(previewAfterLeave?.getAttribute('data-terminal-picker-preview-item')).toBe('gallery-1');
 		expect(root.querySelector('[data-terminal-picker-item="gallery-1"]')?.getAttribute('data-terminal-picker-item-applied')).toBe('true');
 		expect(root.querySelector('[data-terminal-picker-item="gallery-1"]')?.getAttribute('data-terminal-picker-item-current')).toBe('true');
 		expect(root.querySelector('[data-terminal-picker-item="gallery-2"]')?.getAttribute('data-terminal-picker-item-current')).toBe('false');
+		expect(root.querySelector('[data-terminal-picker-preview]')).toBeNull();
 	});
 
-	it('updates the lightweight picker preview on keyboard focus and resets it on blur', () => {
+	it('updates the lightweight picker current item on keyboard focus and resets it on blur', () => {
 		const root = document.createElement('div');
 		const storage = createStorageStub();
 
@@ -1327,24 +1386,23 @@ function openRestPhoneTerminalPicker(root: HTMLElement): HTMLButtonElement {
 
 		openRestPhoneTerminalPicker(root);
 
-		const preview = root.querySelector<HTMLElement>('[data-terminal-picker-preview]');
+		const appliedItem = root.querySelector<HTMLElement>('[data-terminal-picker-item="gallery-1"]');
 		const focusedItem = root.querySelector<HTMLElement>('[data-terminal-picker-item="gallery-2"]');
 
-		if (!preview || !focusedItem) {
-			throw new Error('Expected terminal picker preview and items to mount');
+		if (!appliedItem || !focusedItem) {
+			throw new Error('Expected terminal picker items to mount');
 		}
 
 		focusedItem.dispatchEvent(new FocusEvent('focus', { bubbles: true }));
-		const previewAfterFocus = root.querySelector<HTMLElement>('[data-terminal-picker-preview]');
 
-		expect(previewAfterFocus?.textContent).toContain('Happy pose');
-		expect(previewAfterFocus?.getAttribute('data-terminal-picker-preview-item')).toBe('gallery-2');
+		expect(root.querySelector('[data-terminal-picker-item="gallery-2"]')?.getAttribute('data-terminal-picker-item-current')).toBe('true');
+		expect(root.querySelector('[data-terminal-picker-item="gallery-1"]')?.getAttribute('data-terminal-picker-item-current')).toBe('false');
 
 		root.querySelector<HTMLElement>('[data-terminal-picker-item="gallery-2"]')?.dispatchEvent(new FocusEvent('blur', { bubbles: true }));
-		const previewAfterBlur = root.querySelector<HTMLElement>('[data-terminal-picker-preview]');
 
-		expect(previewAfterBlur?.textContent).toContain('Quiet idle');
-		expect(previewAfterBlur?.getAttribute('data-terminal-picker-preview-item')).toBe('gallery-1');
+		expect(root.querySelector('[data-terminal-picker-item="gallery-1"]')?.getAttribute('data-terminal-picker-item-current')).toBe('true');
+		expect(root.querySelector('[data-terminal-picker-item="gallery-2"]')?.getAttribute('data-terminal-picker-item-current')).toBe('false');
+		expect(root.querySelector('[data-terminal-picker-preview]')).toBeNull();
 	});
 
 	it('keeps terminal picker search focus and value while filtering results', () => {
@@ -1403,7 +1461,7 @@ function openRestPhoneTerminalPicker(root: HTMLElement): HTMLButtonElement {
 		expect(root.querySelector('[data-terminal-picker-item="idle"]')).toBeNull();
 	});
 
-	it('keeps keyboard focus on the same picker item while preview updates on focus', () => {
+	it('keeps keyboard focus on the same picker item while current-item styling updates on focus', () => {
 		const root = document.createElement('div');
 		const storage = createStorageStub();
 		document.body.append(root);
@@ -1451,8 +1509,9 @@ function openRestPhoneTerminalPicker(root: HTMLElement): HTMLButtonElement {
 
 		expect(root.querySelector('[data-terminal-picker-item="gallery-2"]')).toBe(pickerItem);
 		expect(document.activeElement).toBe(pickerItem);
-		expect(root.querySelector('[data-terminal-picker-preview]')?.getAttribute('data-terminal-picker-preview-item')).toBe('gallery-2');
-		expect(root.querySelector('[data-terminal-picker-preview]')?.textContent).toContain('Happy pose');
+		expect(root.querySelector('[data-terminal-picker-item="gallery-2"]')?.getAttribute('data-terminal-picker-item-current')).toBe('true');
+		expect(root.querySelector('[data-terminal-picker-item="gallery-1"]')?.getAttribute('data-terminal-picker-item-current')).toBe('false');
+		expect(root.querySelector('[data-terminal-picker-preview]')).toBeNull();
 	});
 
 	it('writes the chosen thumbnail back into the active terminal slot and closes the picker', () => {
