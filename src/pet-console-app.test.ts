@@ -1225,14 +1225,21 @@ function openRestPhoneTerminalPicker(root: HTMLElement): HTMLButtonElement {
 			root.querySelectorAll<HTMLButtonElement>('[data-terminal-picker-item]'),
 		);
 		const pickerHeading = root.querySelector<HTMLElement>('[data-terminal-picker] .pet-console-section__heading');
+		const pickerSearch = root.querySelector<HTMLInputElement>('[data-terminal-picker-search]');
+		const pickerSearchIcon = root.querySelector<SVGElement>('[data-terminal-picker-search-icon]');
 
 		expect(root.querySelector('[data-terminal-picker]')).not.toBeNull();
 		expect(root.querySelector('[data-terminal-picker-preview]')).toBeNull();
-		expect(root.querySelector('[data-terminal-picker-search]')).not.toBeNull();
+		expect(pickerSearch).not.toBeNull();
+		expect(pickerSearchIcon).not.toBeNull();
 		expect(root.querySelector('[data-terminal-picker-feedback]')).not.toBeNull();
 		expect(pickerHeading?.textContent).toContain('Picker / rest-phone');
 		expect(pickerHeading?.textContent).toContain('轻量图片选择器');
 		expect(pickerHeading?.textContent).not.toContain('保持当前终端详情上下文');
+		expect(root.querySelector('[data-terminal-picker] .pet-console-field__title')).toBeNull();
+		expect(root.querySelector('[data-terminal-picker] .pet-console-field__header')).toBeNull();
+		expect(pickerSearch?.getAttribute('placeholder')).toBe('');
+		expect(root.querySelector('[data-terminal-picker]')?.textContent).not.toContain('搜索图片');
 		expect(pickerItems).not.toHaveLength(0);
 		for (const item of pickerItems) {
 			expect(item.classList.contains('pet-console-button')).toBe(false);

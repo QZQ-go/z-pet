@@ -716,14 +716,22 @@ function renderTerminalPicker({
 				</div>
 			</div>
 			<label class="pet-console-field" for="terminal-picker-search-${slot}">
-				<div class="pet-console-field__header">
-					<span class="pet-console-field__title">搜索图片</span>
-				</div>
+				<svg
+					class="pet-terminal-picker__search-icon"
+					data-terminal-picker-search-icon
+					viewBox="0 0 18 18"
+					fill="none"
+					aria-hidden="true"
+				>
+					<circle cx="8" cy="8" r="4.75" stroke="currentColor" stroke-width="1.5" />
+					<path d="M11.5 11.5L14.25 14.25" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+				</svg>
 				<input
 					id="terminal-picker-search-${slot}"
 					data-terminal-picker-search
 					type="search"
-					placeholder="按名称筛选"
+					placeholder=""
+					aria-label="Search images"
 					value="${escapeHtml(searchQuery)}"
 				/>
 			</label>
