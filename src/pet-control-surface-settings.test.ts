@@ -40,7 +40,13 @@ describe('pet-control-surface-settings', () => {
 			actionType: 'sway',
 		});
 		preferencesService.setGalleryItems([
-			{ id: 'gallery-1', name: 'Quiet idle', src: 'data:image/png;base64,gallery-idle' },
+			{
+				id: 'gallery-1',
+				name: 'Quiet idle',
+				originalImageName: 'quiet-idle.png',
+				userImageName: '安静待机',
+				src: 'data:image/png;base64,gallery-idle',
+			},
 		]);
 
 		const settings = createPetControlSurfaceSettings({
@@ -66,7 +72,13 @@ describe('pet-control-surface-settings', () => {
 		expect(settings.getAppearanceSources()).toEqual({});
 		expect(preferencesService.getSnapshot().dividerPercent).toBe(35);
 		expect(preferencesService.getSnapshot().galleryItems).toEqual([
-			{ id: 'gallery-1', name: 'Quiet idle', src: 'data:image/png;base64,gallery-idle' },
+			{
+				id: 'gallery-1',
+				name: 'Quiet idle',
+				originalImageName: 'quiet-idle.png',
+				userImageName: '安静待机',
+				src: 'data:image/png;base64,gallery-idle',
+			},
 		]);
 		expect(preferencesService.getSnapshot().terminalActionGroupSettings).toEqual({
 			'rest-phone': {

@@ -6,7 +6,8 @@ import {
   savePetPreferences,
   sanitizePetPreferences,
 } from './pet-preferences';
-import { DEFAULT_PET_REST_CONFIG, type PetRuntimeRestConfig } from './pet-runtime-contract';
+import type { PetRuntimeRestConfig } from './pet-runtime-contract';
+import { DEFAULT_PET_REST_CONFIG } from './pet-runtime-contract';
 import type { PetActionGroupSetting } from './pet-terminal-model';
 
 export interface PetPreferencesService {

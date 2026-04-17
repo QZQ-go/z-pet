@@ -53,7 +53,13 @@ describe('createPetPreferencesService', () => {
     const unsubscribe = service.subscribe(listener);
 
     service.setGalleryItems([
-      { id: 'gallery-1', name: 'Quiet idle', src: 'data:image/png;base64,gallery-idle' },
+      {
+        id: 'gallery-1',
+        name: 'Quiet idle',
+        originalImageName: 'quiet-idle.png',
+        userImageName: '安静待机',
+        src: 'data:image/png;base64,gallery-idle',
+      },
     ]);
     service.setDividerPercent(35);
     service.setRestConfig({
@@ -63,7 +69,13 @@ describe('createPetPreferencesService', () => {
     });
 
     expect(service.getSnapshot().galleryItems).toEqual([
-      { id: 'gallery-1', name: 'Quiet idle', src: 'data:image/png;base64,gallery-idle' },
+      {
+        id: 'gallery-1',
+        name: 'Quiet idle',
+        originalImageName: 'quiet-idle.png',
+        userImageName: '安静待机',
+        src: 'data:image/png;base64,gallery-idle',
+      },
     ]);
     expect(service.getSnapshot().dividerPercent).toBe(35);
     expect(service.getSnapshot().restConfig).toEqual({
@@ -132,7 +144,13 @@ describe('createPetPreferencesService', () => {
       appearanceSources: {},
       terminalActionGroupSettings: {},
       galleryItems: [
-        { id: 'gallery-1', name: 'Quiet idle', src: 'data:image/png;base64,gallery-idle' },
+        {
+          id: 'gallery-1',
+          name: 'Quiet idle',
+          originalImageName: 'quiet-idle.png',
+          userImageName: '安静待机',
+          src: 'data:image/png;base64,gallery-idle',
+        },
       ],
       dividerPercent: 35,
     });
@@ -154,7 +172,13 @@ describe('createPetPreferencesService', () => {
         },
       },
       galleryItems: [
-        { id: 'gallery-1', name: 'Quiet idle', src: 'data:image/png;base64,gallery-idle' },
+        {
+          id: 'gallery-1',
+          name: 'Quiet idle',
+          originalImageName: 'quiet-idle.png',
+          userImageName: '安静待机',
+          src: 'data:image/png;base64,gallery-idle',
+        },
       ],
       dividerPercent: 35,
     });
@@ -177,7 +201,13 @@ function createSeededService(): PetPreferencesService {
     actionType: 'sway',
   });
   service.setGalleryItems([
-    { id: 'gallery-1', name: 'Quiet idle', src: 'data:image/png;base64,gallery-idle' },
+    {
+      id: 'gallery-1',
+      name: 'Quiet idle',
+      originalImageName: 'quiet-idle.png',
+      userImageName: '安静待机',
+      src: 'data:image/png;base64,gallery-idle',
+    },
   ]);
   service.setDividerPercent(35);
 
