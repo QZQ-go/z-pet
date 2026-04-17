@@ -24,6 +24,14 @@ npm install
 npm run dev
 ```
 
+注意：`npm run dev` **只会启动 Vite 开发服务器**，不会自动进入 playground。
+
+- 默认入口：`http://localhost:1420/`
+- Playground 入口：`http://localhost:1420/?view=playground`
+- 直达当前 starter demo：`http://localhost:1420/?view=playground&demo=starter-counter`
+
+也就是说，看到 `VITE ready` 只代表浏览器开发服务已经启动；是否进入 playground 取决于你打开的 URL。
+
 ### 运行 Tauri 桌面应用
 
 正常进行本地开发时，使用下面的命令：
@@ -31,6 +39,11 @@ npm run dev
 ```bash
 npm run tauri dev
 ```
+
+`npm run tauri dev` 用来查看**真实桌面应用形态**；它和 playground 不重复：
+
+- `npm run tauri dev`：看 Tauri 窗口、桌宠运行和壳层集成后的实际效果
+- `npm run dev` + `?view=playground`：看隔离的临时 UI demo / 样式 / 小交互
 
 ## 本地打包
 
