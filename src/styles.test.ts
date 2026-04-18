@@ -324,6 +324,71 @@ describe('styles', () => {
 		expect(styles).not.toMatch(/\.pet-playground-gallery-detail[^\n]*pet-gallery-preview-window__/);
 	});
 
+	it('adds isolated playground selectors for both control-panel picker comparison demos', () => {
+		expectRuleContains('.pet-playground-control-panel-demo', [
+			/width:\s*min\(100%,\s*1180px\);/,
+			/gap:\s*24px;/,
+		]);
+		expectRuleContains('.pet-playground-control-panel-demo__surface', [
+			/display:\s*flex;/,
+			/flex-direction:\s*column;/,
+			/gap:\s*24px;/,
+			/padding:\s*32px;/,
+			/border:\s*1px\s+solid\s+var\(--pet-console-border\);/,
+			/border-radius:\s*28px;/,
+		]);
+		expectRuleContains('.pet-playground-control-panel-demo__group-grid', [
+			/display:\s*grid;/,
+			/grid-template-columns:\s*repeat\(2,\s*minmax\(0,\s*1fr\)\);/,
+			/gap:\s*16px;/,
+		]);
+		expectRuleContains('.pet-playground-control-panel-demo__picker-items', [
+			/display:\s*grid;/,
+			/grid-template-columns:\s*repeat\(auto-fill,\s*minmax\(132px,\s*1fr\)\);/,
+			/gap:\s*12px;/,
+		]);
+		expectRuleContains('[data-playground-control-picker-item-current="true"]', [
+			/border-color:\s*var\(--pet-context-menu-border-strong\);/,
+			/background:\s*color-mix\(in srgb,\s*var\(--pet-context-menu-fill\)\s*96%,\s*var\(--pet-context-menu-hover-fill\)\);/,
+		]);
+		expectRuleContains('[data-playground-control-picker-item-applied="true"]', [
+			/border-color:\s*rgba\(0,\s*113,\s*227,\s*0\.16\);/,
+			/box-shadow:\s*inset\s+0\s+0\s+0\s+1px\s+rgba\(0,\s*113,\s*227,\s*0\.08\);/,
+		]);
+		expectRuleContains('.pet-playground-control-panel-demo--side-slide .pet-playground-control-panel-demo__detail-layout', [
+			/display:\s*grid;/,
+			/grid-template-columns:\s*minmax\(0,\s*1fr\)\s*minmax\(320px,\s*360px\);/,
+			/gap:\s*20px;/,
+		]);
+		expect(styles).not.toMatch(/\.pet-playground-control-panel-demo[^\n]*pet-terminal-picker__/);
+	});
+
+	it('adds isolated playground selectors for the action-review demo only under action-review hooks', () => {
+		expectRuleContains('.pet-playground-action-review', [
+			/width:\s*min\(100%,\s*1180px\);/,
+		]);
+		expectRuleContains('.pet-playground-action-review__layout', [
+			/display:\s*grid;/,
+			/grid-template-columns:\s*minmax\(0,\s*1\.6fr\)\s*minmax\(320px,\s*380px\);/,
+			/gap:\s*24px;/,
+		]);
+		expectRuleContains('.pet-playground-action-review__preview-stage', [
+			/min-height:\s*560px;/,
+			/overflow:\s*hidden;/,
+			/border-radius:\s*20px;/,
+		]);
+		expectRuleContains('[data-action-review-group-nav],\n.pet-playground-action-review__secondary-action', [
+			/color:\s*var\(--pet-console-text\);/,
+			/background:\s*color-mix\(in srgb,\s*var\(--pet-context-menu-fill\)\s*88%,\s*var\(--pet-console-surface\)\s*12%\);/,
+			/border-color:\s*var\(--pet-context-menu-border\);/,
+		]);
+		expectRuleContains('[data-action-review-preview-stage][data-effect-presets~="soft-opacity-breath"][data-playback-mode="loop"] .pet-playground-action-review__preview-image', [
+			/animation:\s*pet-action-review-opacity-loop\s+2\.6s\s+ease-in-out\s+infinite;/,
+		]);
+		expect(styles).not.toMatch(/\.pet-playground-action-review[^\n]*pet-terminal-picker__/);
+		expect(styles).not.toMatch(/\.pet-playground-action-review[^\n]*pet-gallery-preview-window__/);
+	});
+
   it('styles the gallery as a flat tiled library with lightweight overflow actions', () => {
 	    expectRuleContains('.pet-gallery-panel__toolbar', [
 	      /display:\s*flex;/,
@@ -602,7 +667,57 @@ describe('styles', () => {
     expect(styles).not.toMatch(/\.pet-terminal-action-group__preview-wrap\s*\{[^}]*padding-bottom:\s*18px;/);
   });
 
+	it('adds a low-noise preview trigger shell and overlay reveal contract for terminal action groups', () => {
+		expectRuleContains('.pet-terminal-action-group__preview-trigger', [
+			/position:\s*relative;/,
+			/display:\s*block;/,
+			/width:\s*100%;/,
+			/padding:\s*0;/,
+			/border:\s*1px\s+solid\s+transparent;/,
+			/border-radius:\s*18px;/,
+			/background:\s*transparent;/,
+			/cursor:\s*pointer;/,
+			/overflow:\s*hidden;/,
+			/transition:\s*border-color\s+140ms\s+ease,\s*box-shadow\s+140ms\s+ease;/,
+		]);
+		expectRuleContains('.pet-terminal-action-group__preview-overlay', [
+			/position:\s*absolute;/,
+			/left:\s*12px;/,
+			/bottom:\s*12px;/,
+			/display:\s*inline-flex;/,
+			/align-items:\s*center;/,
+			/min-height:\s*26px;/,
+			/padding:\s*0\s+10px;/,
+			/border:\s*1px\s+solid\s+rgba\(255,\s*255,\s*255,\s*0\.56\);/,
+			/border-radius:\s*999px;/,
+			/background:\s*rgba\(255,\s*255,\s*255,\s*0\.72\);/,
+			/backdrop-filter:\s*blur\(18px\)\s+saturate\(150%\);/,
+			/color:\s*var\(--pet-console-text\);/,
+			/font-family:\s*var\(--pet-console-font-body\);/,
+			/font-size:\s*12px;/,
+			/font-weight:\s*500;/,
+			/opacity:\s*0;/,
+			/pointer-events:\s*none;/,
+			/transform:\s*translateY\(4px\);/,
+		]);
+		expectRuleContains('.pet-terminal-action-group__preview-trigger:hover,\n.pet-terminal-action-group__preview-trigger:focus-visible', [
+			/border-color:\s*var\(--pet-context-menu-border-strong\);/,
+			/box-shadow:\s*0\s+0\s+0\s+1px\s+rgba\(15,\s*23,\s*42,\s*0\.08\);/,
+			/outline:\s*none;/,
+		]);
+		expectRuleContains('.pet-terminal-action-group__preview-trigger:hover .pet-terminal-action-group__preview-overlay,\n.pet-terminal-action-group__preview-trigger:focus-visible .pet-terminal-action-group__preview-overlay', [
+			/opacity:\s*1;/,
+			/transform:\s*translateY\(0\);/,
+		]);
+	});
+
 	it('applies the Floating Glass shell and Quiet Search row contract to the embedded terminal picker', () => {
+		expectRuleContains('.pet-terminal-picker-page', [
+			/display:\s*flex;/,
+			/flex-direction:\s*column;/,
+			/gap:\s*20px;/,
+			/max-width:\s*min\(960px,\s*100%\);/,
+		]);
 		expectRuleContains('[data-terminal-picker]', [
 			/display:\s*grid;/,
 			/gap:\s*20px;/,
@@ -641,7 +756,7 @@ describe('styles', () => {
 			/border:\s*0;/,
 			/background:\s*transparent;/,
 		]);
-		expectRuleContains('.pet-terminal-picker \[data-terminal-picker-feedback\]:empty', [
+		expectRuleContains('.pet-terminal-picker [data-terminal-picker-feedback]:empty', [
 			/display:\s*none;/,
 		]);
 		expect(styles).not.toMatch(/\.pet-terminal-picker\s+\.pet-console-field__header\s*\{/);
