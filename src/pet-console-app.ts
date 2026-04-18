@@ -27,6 +27,7 @@ import {
 
 type PetTerminalStateGroupId = PetTerminalStateGroup["id"];
 type PetGalleryOrigin = "system" | "user";
+type PetTerminalAssetsPage = "overview" | "detail" | "picker";
 
 const DEFAULT_GALLERY_FEEDBACK = "";
 const DEFAULT_TERMINAL_PICKER_FEEDBACK = "";
@@ -746,6 +747,61 @@ function renderTerminalPicker({
 	`.trim();
 }
 
+function renderTerminalPickerPage({
+	group,
+	slot,
+	appearance,
+	systemItems,
+	galleryItems,
+	searchQuery,
+	feedbackMessage,
+	currentItemId,
+	preferencesSnapshot,
+}: {
+	group: PetTerminalStateGroup;
+	slot: PetVisualSlot;
+	appearance: PetAppearanceConfig;
+	systemItems: readonly PetSystemGalleryItem[];
+	galleryItems: readonly PetGalleryItem[];
+	searchQuery: string;
+	feedbackMessage: string;
+	currentItemId: string | null;
+	preferencesSnapshot: Pick<PetPreferences, 'gallerySystemItemNames'>;
+}): string {
+	return `
+		<div class="pet-terminal-picker-page" data-terminal-picker-page="${slot}">
+			<div class="pet-terminal-state-group-detail__header pet-terminal-picker-page__header">
+				<button
+					class="pet-console-button pet-terminal-state-group-detail__back"
+					type="button"
+					data-terminal-back
+					aria-label="返回动作组详情"
+					title="返回动作组详情"
+				>
+					<svg viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+						<path d="M10.5 3.5 6 8l4.5 4.5" />
+					</svg>
+				</button>
+				<div class="pet-console-section__heading">
+					<p class="pet-console-section__eyebrow">Terminal / ${group.id}</p>
+					<h2>${group.name}</h2>
+					<p class="pet-console-section__caption">为 ${slot} 选择图片。搜索、当前项、已应用项与失败反馈继续在这个子页内完成；返回后回到同一状态组详情。</p>
+				</div>
+			</div>
+			${renderTerminalPicker({
+				slot,
+				appearance,
+				systemItems,
+				galleryItems,
+				searchQuery,
+				feedbackMessage,
+				currentItemId,
+				preferencesSnapshot,
+			})}
+		</div>
+	`.trim();
+}
+
 function renderTerminalOverview({
 	stateGroups,
 }: {
@@ -786,25 +842,11 @@ function renderTerminalStateGroupDetail({
 	appearance,
 	appearanceSources,
 	expandedActionGroups,
-	systemItems,
-	galleryItems,
-	gallerySystemItemNames,
-	activeTerminalPickerSlot,
-	terminalPickerSearchQuery,
-	terminalPickerFeedbackMessage,
-	terminalPickerCurrentItemId,
 }: {
 	group: PetTerminalStateGroup;
 	appearance: PetAppearanceConfig;
 	appearanceSources: Partial<Record<PetVisualSlot, string>>;
 	expandedActionGroups: ReadonlySet<PetVisualSlot>;
-	systemItems: readonly PetSystemGalleryItem[];
-	galleryItems: readonly PetGalleryItem[];
-	gallerySystemItemNames: Record<string, string>;
-	activeTerminalPickerSlot: PetVisualSlot | null;
-	terminalPickerSearchQuery: string;
-	terminalPickerFeedbackMessage: string;
-	terminalPickerCurrentItemId: string | null;
 }): string {
 	return `
 		<div class="pet-terminal-state-group-detail" data-terminal-state-group-detail="${group.id}">
@@ -844,10 +886,22 @@ function renderTerminalStateGroupDetail({
 									<span class="pet-terminal-action-group__summary-meta">${formatDuration(actionGroup.durationMs)} · ${actionGroup.actionType} · ${statusLabel}</span>
 								</summary>
 								<div class="pet-terminal-action-group__body">
-									<div class="pet-console-asset-card__preview-wrap pet-terminal-action-group__preview-wrap">
-										<p class="pet-console-asset-card__preview-label">Preview</p>
-										<img class="pet-console-asset-card__preview pet-terminal-action-group__preview" data-settings-preview="${actionGroup.slot}" src="${previewSrc}" alt="${actionGroup.name}" />
-									</div>
+									<button
+										class="pet-console-asset-card__preview-button pet-terminal-action-group__preview-trigger"
+										type="button"
+										data-terminal-preview-trigger="${actionGroup.slot}"
+										aria-label="更换图片：${actionGroup.name}"
+									>
+										<span class="pet-console-asset-card__preview-wrap pet-terminal-action-group__preview-wrap">
+											<span class="pet-console-asset-card__preview-label">Preview</span>
+											<img class="pet-console-asset-card__preview pet-terminal-action-group__preview" data-settings-preview="${actionGroup.slot}" src="${previewSrc}" alt="${actionGroup.name}" />
+											<span
+												class="pet-terminal-action-group__preview-overlay"
+												data-terminal-preview-overlay="${actionGroup.slot}"
+												aria-hidden="true"
+											>更换图片</span>
+										</span>
+									</button>
 									<div class="pet-terminal-action-group__controls">
 										<div class="pet-terminal-action-group__toolbar">
 											<strong data-settings-status="${actionGroup.slot}">${statusLabel}</strong>
@@ -868,27 +922,15 @@ function renderTerminalStateGroupDetail({
 												<div class="pet-console-field__header">
 													<span class="pet-console-field__title">动作类型</span>
 												</div>
-												<select id="terminal-action-type-${actionGroup.slot}" class="pet-terminal-action-group__select" data-terminal-action-type="${actionGroup.slot}">
-													<option value="sway"${actionGroup.actionType === "sway" ? " selected" : ""}>Sway</option>
-												</select>
-										<span class="pet-console-field__hint">当前批准的动作类型只有 sway，先把结构固定下来。</span>
-									</label>
-								</div>
-								${activeTerminalPickerSlot === actionGroup.slot
-									? renderTerminalPicker({
-										slot: actionGroup.slot,
-								appearance,
-								systemItems,
-								galleryItems,
-								searchQuery: terminalPickerSearchQuery,
-								feedbackMessage: terminalPickerFeedbackMessage,
-								currentItemId: terminalPickerCurrentItemId,
-								preferencesSnapshot: { gallerySystemItemNames },
-							})
-							: ""}
+										<select id="terminal-action-type-${actionGroup.slot}" class="pet-terminal-action-group__select" data-terminal-action-type="${actionGroup.slot}">
+											<option value="sway"${actionGroup.actionType === "sway" ? " selected" : ""}>Sway</option>
+										</select>
+									<span class="pet-console-field__hint">当前批准的动作类型只有 sway，先把结构固定下来。</span>
+								</label>
 							</div>
 						</div>
-					</details>
+					</div>
+				</details>
 						`;
 					})
 					.join("")}
@@ -947,6 +989,7 @@ function renderConsoleMarkup({
 	expandedActionGroups,
 	openGalleryMenuId,
 	galleryFeedbackMessage,
+	activeTerminalAssetsPage,
 	activeTerminalPickerSlot,
 	terminalPickerSearchQuery,
 	terminalPickerFeedbackMessage,
@@ -966,6 +1009,7 @@ function renderConsoleMarkup({
 	expandedActionGroups: ReadonlySet<PetVisualSlot>;
 	openGalleryMenuId: string | null;
 	galleryFeedbackMessage: string;
+	activeTerminalAssetsPage: PetTerminalAssetsPage;
 	activeTerminalPickerSlot: PetVisualSlot | null;
 	terminalPickerSearchQuery: string;
 	terminalPickerFeedbackMessage: string;
@@ -1050,19 +1094,24 @@ function renderConsoleMarkup({
 								<p class="pet-console-section__caption">先看状态组，再在详情页里折叠编辑动作组。图片覆盖继续即时写入偏好并同步到当前桌宠外观。</p>
 							</div>
 						</div>
-						${activeTerminalGroup
+						${activeTerminalGroup && activeTerminalAssetsPage === "picker" && activeTerminalPickerSlot
+							? renderTerminalPickerPage({
+								group: activeTerminalGroup,
+								slot: activeTerminalPickerSlot,
+								appearance,
+								systemItems: systemGalleryItems,
+								galleryItems,
+								searchQuery: terminalPickerSearchQuery,
+								feedbackMessage: terminalPickerFeedbackMessage,
+								currentItemId: terminalPickerCurrentItemId,
+								preferencesSnapshot: { gallerySystemItemNames },
+							})
+							: activeTerminalGroup
 							? renderTerminalStateGroupDetail({
 								group: activeTerminalGroup,
 								appearance,
 								appearanceSources,
 								expandedActionGroups,
-								systemItems: systemGalleryItems,
-								galleryItems,
-								gallerySystemItemNames,
-								activeTerminalPickerSlot,
-								terminalPickerSearchQuery,
-								terminalPickerFeedbackMessage,
-								terminalPickerCurrentItemId,
 							})
 							: renderTerminalOverview({ stateGroups: terminalModel.stateGroups })}
 					</section>
@@ -1193,6 +1242,7 @@ export function mountPetConsoleApp(
 		? initialSection
 		: "overview";
 	let activeTerminalGroupId: PetTerminalStateGroupId | null = null;
+	let activeTerminalAssetsPage: PetTerminalAssetsPage = "overview";
 	let expandedTerminalActionGroups = new Set<PetVisualSlot>();
 	let activeTerminalPickerSlot: PetVisualSlot | null = null;
 	let terminalPickerSearchQuery = "";
@@ -1239,6 +1289,17 @@ export function mountPetConsoleApp(
 		terminalPickerSearchQuery = "";
 		terminalPickerFeedbackMessage = DEFAULT_TERMINAL_PICKER_FEEDBACK;
 		terminalPickerCurrentItemId = null;
+	}
+
+	function openTerminalPickerForSlot(slot: PetVisualSlot): void {
+		activeTerminalAssetsPage = "picker";
+		activeTerminalPickerSlot = slot;
+		terminalPickerSearchQuery = "";
+		terminalPickerFeedbackMessage = DEFAULT_TERMINAL_PICKER_FEEDBACK;
+		terminalPickerCurrentItemId = null;
+		openGalleryMenuId = null;
+		galleryFeedbackMessage = DEFAULT_GALLERY_FEEDBACK;
+		syncMarkup();
 	}
 
 	function createTerminalPickerCatalog(
@@ -1436,6 +1497,7 @@ export function mountPetConsoleApp(
 			expandedActionGroups: expandedTerminalActionGroups,
 			openGalleryMenuId,
 			galleryFeedbackMessage,
+			activeTerminalAssetsPage,
 			activeTerminalPickerSlot,
 			terminalPickerSearchQuery,
 			terminalPickerFeedbackMessage,
@@ -1447,8 +1509,8 @@ export function mountPetConsoleApp(
 		);
 
 		sectionActions.forEach((action) => {
-			action.addEventListener("click", () => {
-				const target = action.dataset.consoleTarget;
+				action.addEventListener("click", () => {
+					const target = action.dataset.consoleTarget;
 
 				if (!isPetConsoleSection(target) || target === activeSection) {
 					return;
@@ -1456,12 +1518,13 @@ export function mountPetConsoleApp(
 
 				activeSection = target;
 				openGalleryMenuId = null;
-				resetTerminalPickerState();
-				if (target === "assets") {
-					activeTerminalGroupId = null;
-					expandedTerminalActionGroups = new Set<PetVisualSlot>();
-				}
-				syncMarkup();
+					resetTerminalPickerState();
+					if (target === "assets") {
+						activeTerminalGroupId = null;
+						activeTerminalAssetsPage = "overview";
+						expandedTerminalActionGroups = new Set<PetVisualSlot>();
+					}
+					syncMarkup();
 			});
 		});
 
@@ -1685,7 +1748,7 @@ export function mountPetConsoleApp(
 		}
 
 		if (activeSection === "assets") {
-			if (activeTerminalGroupId === null) {
+			if (activeTerminalGroupId === null || activeTerminalAssetsPage === "overview") {
 				const openGroupActions = Array.from(
 					root.querySelectorAll<HTMLElement>("[data-terminal-open-group]"),
 				);
@@ -1699,11 +1762,12 @@ export function mountPetConsoleApp(
 						}
 
 						activeTerminalGroupId = target;
+						activeTerminalAssetsPage = "detail";
 						expandedTerminalActionGroups = new Set<PetVisualSlot>();
 						syncMarkup();
 					});
 				});
-			} else {
+			} else if (activeTerminalAssetsPage === "detail") {
 				const backAction = root.querySelector<HTMLElement>("[data-terminal-back]");
 				const actionGroups = Array.from(
 					root.querySelectorAll<HTMLDetailsElement>("[data-terminal-action-group]"),
@@ -1711,6 +1775,7 @@ export function mountPetConsoleApp(
 
 				backAction?.addEventListener("click", () => {
 					activeTerminalGroupId = null;
+					activeTerminalAssetsPage = "overview";
 					expandedTerminalActionGroups = new Set<PetVisualSlot>();
 					resetTerminalPickerState();
 					syncMarkup();
@@ -1724,23 +1789,12 @@ export function mountPetConsoleApp(
 					}
 
 					const chooseLibraryAction = root.querySelector<HTMLButtonElement>(`[data-terminal-choose-library="${slot}"]`);
+					const previewTrigger = root.querySelector<HTMLButtonElement>(`[data-terminal-preview-trigger="${slot}"]`);
 					const resetAction = root.querySelector<HTMLButtonElement>(`[data-action="reset-terminal-asset"][data-slot="${slot}"]`);
 					const durationInput = root.querySelector<HTMLInputElement>(`[data-terminal-duration="${slot}"]`);
 					const actionTypeSelect = root.querySelector<HTMLSelectElement>(`[data-terminal-action-type="${slot}"]`);
-					const pickerSearchInput =
-						activeTerminalPickerSlot === slot
-							? root.querySelector<HTMLInputElement>(
-								`[data-terminal-action-group="${slot}"] [data-terminal-picker-search]`,
-							)
-							: null;
-					const pickerRoot =
-						activeTerminalPickerSlot === slot
-							? root.querySelector<HTMLElement>(
-								`[data-terminal-action-group="${slot}"] [data-terminal-picker]`,
-							)
-							: null;
 
-					if (!chooseLibraryAction || !resetAction || !durationInput || !actionTypeSelect) {
+					if (!chooseLibraryAction || !previewTrigger || !resetAction || !durationInput || !actionTypeSelect) {
 						throw new Error(`Console terminal controls for ${slot} failed to mount`);
 					}
 
@@ -1763,157 +1817,13 @@ export function mountPetConsoleApp(
 						syncTerminalActionGroupPanel(slot);
 					};
 
-					const resolveTerminalPickerState = (): TerminalPickerViewModel => {
-						const pickerCatalog = createTerminalPickerCatalog();
-
-						return resolveTerminalPickerViewModel({
-							slot,
-							appearance: appearanceConfig,
-							systemItems: pickerCatalog.systemItems,
-							galleryItems: pickerCatalog.galleryItems,
-							searchQuery: terminalPickerSearchQuery,
-							preferencesSnapshot: preferences,
-							currentItemId: terminalPickerCurrentItemId,
-						});
-					};
-
-					const syncTerminalPickerSubtree = ({
-						replaceGrid,
-					}: {
-						replaceGrid: boolean;
-					}): void => {
-						if (!pickerRoot) {
-							return;
-						}
-
-						const pickerFeedback = pickerRoot.querySelector<HTMLElement>(
-							"[data-terminal-picker-feedback]",
-						);
-						const pickerGrid = pickerRoot.querySelector<HTMLElement>(
-							".pet-terminal-picker__grid",
-						);
-						const pickerState = resolveTerminalPickerState();
-
-						pickerRoot.dataset.terminalPickerAppliedItem =
-							pickerState.appliedItemId ?? "";
-
-						if (pickerSearchInput && pickerSearchInput.value !== terminalPickerSearchQuery) {
-							pickerSearchInput.value = terminalPickerSearchQuery;
-						}
-
-						if (pickerFeedback) {
-							pickerFeedback.textContent = terminalPickerFeedbackMessage;
-						}
-
-						if (!pickerGrid) {
-							return;
-						}
-
-						if (replaceGrid) {
-							pickerGrid.innerHTML = renderTerminalPickerItemsMarkup({
-								...pickerState,
-								preferencesSnapshot: preferences,
-							});
-							attachTerminalPickerItemListeners();
-							return;
-						}
-
-						Array.from(
-							pickerGrid.querySelectorAll<HTMLButtonElement>(
-								"[data-terminal-picker-item]",
-							),
-						).forEach((item) => {
-							const itemId = item.dataset.terminalPickerItem;
-
-							item.dataset.terminalPickerItemCurrent =
-								itemId === pickerState.activeCurrentItemId ? "true" : "false";
-							item.dataset.terminalPickerItemApplied =
-								itemId === pickerState.appliedItemId ? "true" : "false";
-						});
-					};
-
-					const setTerminalPickerCurrentItem = (itemId: string | null): void => {
-						if (terminalPickerCurrentItemId === itemId) {
-							return;
-						}
-
-						terminalPickerCurrentItemId = itemId;
-						syncTerminalPickerSubtree({ replaceGrid: false });
-					};
-
-					const attachTerminalPickerItemListeners = (): void => {
-						if (!pickerRoot) {
-							return;
-						}
-
-						Array.from(
-							pickerRoot.querySelectorAll<HTMLButtonElement>(
-								"[data-terminal-picker-item]",
-							),
-						).forEach((item) => {
-							const itemId = item.dataset.terminalPickerItem;
-
-							if (!itemId) {
-								return;
-							}
-
-							item.addEventListener("mouseenter", () => {
-								setTerminalPickerCurrentItem(itemId);
-							});
-
-							item.addEventListener("mouseleave", () => {
-								setTerminalPickerCurrentItem(null);
-							});
-
-							item.addEventListener("focus", () => {
-								setTerminalPickerCurrentItem(itemId);
-							});
-
-							item.addEventListener("blur", () => {
-								setTerminalPickerCurrentItem(null);
-							});
-
-							item.addEventListener("click", () => {
-								const pickerCatalog = refreshTerminalPickerCatalog();
-								const resolvedItem = findTerminalPickerItemById(
-									pickerCatalog.allItems,
-									itemId,
-								);
-
-								if (!resolvedItem) {
-									terminalPickerFeedbackMessage =
-										"应用失败：所选图片已无法解析，请重新选择。";
-									terminalPickerCurrentItemId = null;
-									syncMarkup();
-									return;
-								}
-
-								applyLocalPreferenceUpdate(() =>
-									preferencesService.setAppearanceSource(slot, resolvedItem.src),
-								);
-								resetTerminalPickerState();
-								syncMarkup();
-							});
-						});
-					};
-
 					chooseLibraryAction.addEventListener("click", () => {
-						activeTerminalPickerSlot = activeTerminalPickerSlot === slot ? null : slot;
-						terminalPickerSearchQuery = "";
-						terminalPickerFeedbackMessage = DEFAULT_TERMINAL_PICKER_FEEDBACK;
-						terminalPickerCurrentItemId = null;
-						openGalleryMenuId = null;
-						galleryFeedbackMessage = DEFAULT_GALLERY_FEEDBACK;
-						syncMarkup();
+						openTerminalPickerForSlot(slot);
 					});
 
-					pickerSearchInput?.addEventListener("input", () => {
-						terminalPickerSearchQuery = pickerSearchInput.value;
-						terminalPickerCurrentItemId = null;
-						syncTerminalPickerSubtree({ replaceGrid: true });
+					previewTrigger.addEventListener("click", () => {
+						openTerminalPickerForSlot(slot);
 					});
-
-					attachTerminalPickerItemListeners();
 
 					resetAction.addEventListener("click", () => {
 						applyLocalPreferenceUpdate(() =>
@@ -1926,6 +1836,158 @@ export function mountPetConsoleApp(
 					durationInput.addEventListener("input", persistActionGroupSettings);
 					actionTypeSelect.addEventListener("change", persistActionGroupSettings);
 				});
+			} else if (activeTerminalAssetsPage === "picker" && activeTerminalPickerSlot) {
+				const slot = activeTerminalPickerSlot;
+				const backAction = root.querySelector<HTMLElement>("[data-terminal-back]");
+				const pickerSearchInput = root.querySelector<HTMLInputElement>(
+					"[data-terminal-picker-search]",
+				);
+				const pickerRoot = root.querySelector<HTMLElement>("[data-terminal-picker]");
+
+				if (!backAction || !pickerSearchInput || !pickerRoot) {
+					throw new Error(`Console terminal picker page for ${slot} failed to mount`);
+				}
+
+				const resolveTerminalPickerState = (): TerminalPickerViewModel => {
+					const pickerCatalog = createTerminalPickerCatalog();
+
+					return resolveTerminalPickerViewModel({
+						slot,
+						appearance: appearanceConfig,
+						systemItems: pickerCatalog.systemItems,
+						galleryItems: pickerCatalog.galleryItems,
+						searchQuery: terminalPickerSearchQuery,
+						preferencesSnapshot: preferences,
+						currentItemId: terminalPickerCurrentItemId,
+					});
+				};
+
+				const syncTerminalPickerSubtree = ({
+					replaceGrid,
+				}: {
+					replaceGrid: boolean;
+				}): void => {
+					const pickerFeedback = pickerRoot.querySelector<HTMLElement>(
+						"[data-terminal-picker-feedback]",
+					);
+					const pickerGrid = pickerRoot.querySelector<HTMLElement>(
+						".pet-terminal-picker__grid",
+					);
+					const pickerState = resolveTerminalPickerState();
+
+					pickerRoot.dataset.terminalPickerAppliedItem =
+						pickerState.appliedItemId ?? "";
+
+					if (pickerSearchInput.value !== terminalPickerSearchQuery) {
+						pickerSearchInput.value = terminalPickerSearchQuery;
+					}
+
+					if (pickerFeedback) {
+						pickerFeedback.textContent = terminalPickerFeedbackMessage;
+					}
+
+					if (!pickerGrid) {
+						return;
+					}
+
+					if (replaceGrid) {
+						pickerGrid.innerHTML = renderTerminalPickerItemsMarkup({
+							...pickerState,
+							preferencesSnapshot: preferences,
+						});
+						attachTerminalPickerItemListeners();
+						return;
+					}
+
+					Array.from(
+						pickerGrid.querySelectorAll<HTMLButtonElement>(
+							"[data-terminal-picker-item]",
+						),
+					).forEach((item) => {
+						const itemId = item.dataset.terminalPickerItem;
+
+						item.dataset.terminalPickerItemCurrent =
+							itemId === pickerState.activeCurrentItemId ? "true" : "false";
+						item.dataset.terminalPickerItemApplied =
+							itemId === pickerState.appliedItemId ? "true" : "false";
+					});
+				};
+
+				const setTerminalPickerCurrentItem = (itemId: string | null): void => {
+					if (terminalPickerCurrentItemId === itemId) {
+						return;
+					}
+
+					terminalPickerCurrentItemId = itemId;
+					syncTerminalPickerSubtree({ replaceGrid: false });
+				};
+
+				const attachTerminalPickerItemListeners = (): void => {
+					Array.from(
+						pickerRoot.querySelectorAll<HTMLButtonElement>(
+							"[data-terminal-picker-item]",
+						),
+					).forEach((item) => {
+						const itemId = item.dataset.terminalPickerItem;
+
+						if (!itemId) {
+							return;
+						}
+
+						item.addEventListener("mouseenter", () => {
+							setTerminalPickerCurrentItem(itemId);
+						});
+
+						item.addEventListener("mouseleave", () => {
+							setTerminalPickerCurrentItem(null);
+						});
+
+						item.addEventListener("focus", () => {
+							setTerminalPickerCurrentItem(itemId);
+						});
+
+						item.addEventListener("blur", () => {
+							setTerminalPickerCurrentItem(null);
+						});
+
+						item.addEventListener("click", () => {
+							const pickerCatalog = refreshTerminalPickerCatalog();
+							const resolvedItem = findTerminalPickerItemById(
+								pickerCatalog.allItems,
+								itemId,
+							);
+
+							if (!resolvedItem) {
+								terminalPickerFeedbackMessage =
+									"应用失败：所选图片已无法解析，请重新选择。";
+								terminalPickerCurrentItemId = null;
+								syncMarkup();
+								return;
+							}
+
+							applyLocalPreferenceUpdate(() =>
+								preferencesService.setAppearanceSource(slot, resolvedItem.src),
+							);
+							activeTerminalAssetsPage = "detail";
+							resetTerminalPickerState();
+							syncMarkup();
+						});
+					});
+				};
+
+				backAction.addEventListener("click", () => {
+					activeTerminalAssetsPage = "detail";
+					resetTerminalPickerState();
+					syncMarkup();
+				});
+
+				pickerSearchInput.addEventListener("input", () => {
+					terminalPickerSearchQuery = pickerSearchInput.value;
+					terminalPickerCurrentItemId = null;
+					syncTerminalPickerSubtree({ replaceGrid: true });
+				});
+
+				attachTerminalPickerItemListeners();
 			}
 		}
 	}

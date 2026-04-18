@@ -57,6 +57,11 @@ function openGalleryPanel(root: HTMLElement): void {
   root.querySelector<HTMLElement>('[data-console-nav="gallery"]')?.click();
 }
 
+function openRestPhoneTerminalGroupDetail(root: HTMLElement): void {
+	root.querySelector<HTMLElement>('[data-console-nav="assets"]')?.click();
+	root.querySelector<HTMLElement>('[data-terminal-open-group="free-activity"]')?.click();
+}
+
 function openSystemGalleryPreview(root: HTMLElement, slot = 'idle'): HTMLButtonElement {
 	const trigger = root.querySelector<HTMLButtonElement>(
 		`[data-gallery-origin="system"] [data-gallery-preview-open="${slot}"]`,
@@ -70,14 +75,20 @@ function openSystemGalleryPreview(root: HTMLElement, slot = 'idle'): HTMLButtonE
 	return trigger;
 }
 
-function openRestPhoneTerminalPicker(root: HTMLElement): HTMLButtonElement {
-	root.querySelector<HTMLElement>('[data-console-nav="assets"]')?.click();
-	root.querySelector<HTMLElement>('[data-terminal-open-group="free-activity"]')?.click();
+function openRestPhoneTerminalPicker(
+	root: HTMLElement,
+	triggerType: 'choose-library' | 'preview' = 'choose-library',
+): HTMLButtonElement {
+	openRestPhoneTerminalGroupDetail(root);
 
-	const trigger = root.querySelector<HTMLButtonElement>('[data-terminal-choose-library="rest-phone"]');
+	const selector =
+		triggerType === 'preview'
+			? '[data-terminal-preview-trigger="rest-phone"]'
+			: '[data-terminal-choose-library="rest-phone"]';
+	const trigger = root.querySelector<HTMLButtonElement>(selector);
 
 	if (!trigger) {
-		throw new Error('Expected rest-phone terminal library trigger to mount');
+		throw new Error(`Expected rest-phone terminal ${triggerType} trigger to mount`);
 	}
 
 	trigger.click();
@@ -1148,7 +1159,45 @@ function openRestPhoneTerminalPicker(root: HTMLElement): HTMLButtonElement {
 		expect(root.querySelector('[data-terminal-state-group-detail="free-activity"]')).not.toBeNull();
 	});
 
-	it('keeps the embedded terminal picker inside the terminal detail flow instead of switching to gallery selection mode', () => {
+	it('renders a button-like terminal preview trigger with visual-only overlay copy while keeping choose-library action', () => {
+		const root = document.createElement('div');
+		const storage = createStorageStub();
+		document.body.append(root);
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+
+		openRestPhoneTerminalGroupDetail(root);
+
+		const previewTrigger = root.querySelector<HTMLButtonElement>(
+			'[data-terminal-preview-trigger="rest-phone"]',
+		);
+		const previewOverlay = root.querySelector<HTMLElement>(
+			'[data-terminal-preview-overlay="rest-phone"]',
+		);
+		const chooseButton = root.querySelector<HTMLButtonElement>(
+			'[data-terminal-choose-library="rest-phone"]',
+		);
+
+		expect(previewTrigger?.tagName).toBe('BUTTON');
+		expect(previewTrigger?.getAttribute('type')).toBe('button');
+		expect(previewTrigger?.getAttribute('aria-label')).toContain('更换图片');
+		expect(previewOverlay?.textContent).toContain('更换图片');
+		expect(previewOverlay?.getAttribute('aria-hidden')).toBe('true');
+		expect(chooseButton?.textContent).toContain('从图片库选择');
+
+		previewTrigger?.focus();
+
+		expect(root.querySelector('[data-terminal-preview-trigger="rest-phone"]')).toBe(
+			previewTrigger,
+		);
+		expect(document.activeElement).toBe(previewTrigger);
+		expect(root.querySelector('[data-terminal-picker]')).toBeNull();
+	});
+
+	it('opens the terminal picker as an assets child page instead of switching to gallery selection mode', () => {
 		const root = document.createElement('div');
 		const storage = createStorageStub();
 
@@ -1177,14 +1226,96 @@ function openRestPhoneTerminalPicker(root: HTMLElement): HTMLButtonElement {
 		openRestPhoneTerminalPicker(root);
 
 		expect(root.querySelector('[data-terminal-picker]')).not.toBeNull();
+		expect(root.querySelector('[data-terminal-state-group-detail="free-activity"]')).toBeNull();
+		expect(root.querySelector('[data-terminal-action-group]')).toBeNull();
 		expect(root.querySelector('[data-console-panel="gallery"]')).toBeNull();
 		expect(root.querySelector('[data-gallery-selection-slot]')).toBeNull();
 		expect(root.querySelector('[data-gallery-apply]')).toBeNull();
 		expect(loadPetPreferences(storage).appearanceSources['rest-phone']).toBeUndefined();
-		expect(root.querySelector('[data-terminal-state-group-detail="free-activity"]')).not.toBeNull();
+		expect(root.querySelector('[data-terminal-open-group="free-activity"]')).toBeNull();
 	});
 
-	it('opens the embedded terminal picker with stable Task 2 hooks while keeping the terminal detail visible', () => {
+	it('opens the same terminal picker child page from the preview trigger without switching to gallery mode', () => {
+		const root = document.createElement('div');
+		const storage = createStorageStub();
+
+		savePetPreferences(storage, {
+			petScale: 1,
+			restConfig: DEFAULT_PET_REST_CONFIG,
+			appearanceSources: {},
+			terminalActionGroupSettings: {},
+			galleryItems: [
+				{
+					id: 'gallery-1',
+					name: 'Quiet idle',
+					originalImageName: 'quiet-idle.png',
+					userImageName: '',
+					src: 'data:image/png;base64,gallery-idle',
+				},
+			],
+			dividerPercent: 50,
+		});
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+
+		openRestPhoneTerminalPicker(root, 'preview');
+
+		expect(root.querySelector('[data-terminal-picker]')).not.toBeNull();
+		expect(root.querySelector('[data-terminal-picker-page="rest-phone"]')).not.toBeNull();
+		expect(root.querySelector('[data-terminal-state-group-detail="free-activity"]')).toBeNull();
+		expect(root.querySelector('[data-terminal-action-group]')).toBeNull();
+		expect(root.querySelector('[data-console-panel="gallery"]')).toBeNull();
+		expect(root.querySelector('[data-gallery-selection-slot]')).toBeNull();
+		expect(root.querySelector('[data-gallery-apply]')).toBeNull();
+	});
+
+	it('returns from the terminal picker child page to the same terminal group detail', () => {
+		const root = document.createElement('div');
+		const storage = createStorageStub();
+
+		savePetPreferences(storage, {
+			petScale: 1,
+			restConfig: DEFAULT_PET_REST_CONFIG,
+			appearanceSources: {},
+			terminalActionGroupSettings: {},
+			galleryItems: [
+				{
+					id: 'gallery-1',
+					name: 'Quiet idle',
+					originalImageName: 'quiet-idle.png',
+					userImageName: '',
+					src: 'data:image/png;base64,gallery-idle',
+				},
+			],
+			dividerPercent: 50,
+		});
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+
+		openRestPhoneTerminalPicker(root);
+
+		const backAction = root.querySelector<HTMLElement>('[data-terminal-back]');
+
+		if (!backAction) {
+			throw new Error('Expected terminal picker back action to mount');
+		}
+
+		backAction.click();
+
+		expect(root.querySelector('[data-terminal-picker]')).toBeNull();
+		expect(root.querySelector('[data-terminal-state-group-detail="free-activity"]')).not.toBeNull();
+		expect(root.querySelector('[data-terminal-action-group="rest-phone"]')).not.toBeNull();
+		expect(root.querySelector('[data-terminal-open-group="free-activity"]')).toBeNull();
+		expect(root.querySelector('[data-console-panel="gallery"]')).toBeNull();
+	});
+
+	it('opens the terminal picker child page with stable Task 2 hooks without switching to gallery mode', () => {
 		const root = document.createElement('div');
 		const storage = createStorageStub();
 
@@ -1246,7 +1377,9 @@ function openRestPhoneTerminalPicker(root: HTMLElement): HTMLButtonElement {
 			expect(item.classList.contains('pet-console-button--ghost')).toBe(false);
 		}
 		expect(root.querySelector('[data-console-panel="gallery"]')).toBeNull();
-		expect(root.querySelector('[data-terminal-state-group-detail="free-activity"]')).not.toBeNull();
+		expect(root.querySelector('[data-terminal-picker-page="rest-phone"]')).not.toBeNull();
+		expect(root.querySelector('[data-terminal-state-group-detail="free-activity"]')).toBeNull();
+		expect(root.querySelector('[data-terminal-action-group]')).toBeNull();
 	});
 
 	it('updates the lightweight picker current item on hover without restoring the removed preview block', () => {
@@ -1571,7 +1704,7 @@ function openRestPhoneTerminalPicker(root: HTMLElement): HTMLButtonElement {
 		expect(root.querySelector('[data-terminal-state-group-detail="free-activity"]')).not.toBeNull();
 	});
 
-	it('keeps the lightweight picker open when apply fails after an external preference change', () => {
+	it('keeps the terminal picker child page open when apply fails after an external preference change', () => {
 		const root = document.createElement('div');
 		const storage = createStorageStub();
 
@@ -1618,11 +1751,12 @@ function openRestPhoneTerminalPicker(root: HTMLElement): HTMLButtonElement {
 
 		expect(loadPetPreferences(storage).appearanceSources['rest-phone']).toBe(before.appearanceSources['rest-phone']);
 		expect(root.querySelector('[data-terminal-picker]')).not.toBeNull();
+		expect(root.querySelector('[data-terminal-picker-page="rest-phone"]')).not.toBeNull();
 		expect(root.querySelector('[data-terminal-picker-feedback]')?.textContent).toContain('应用失败');
-		expect(root.querySelector('[data-terminal-state-group-detail="free-activity"]')).not.toBeNull();
+		expect(root.querySelector('[data-terminal-state-group-detail="free-activity"]')).toBeNull();
 	});
 
-	it('shows uploaded and system assets together inside the embedded terminal picker', () => {
+	it('shows uploaded and system assets together inside the terminal picker child page', () => {
 		const root = document.createElement('div');
 		const storage = createStorageStub();
 
@@ -1653,7 +1787,8 @@ function openRestPhoneTerminalPicker(root: HTMLElement): HTMLButtonElement {
 		expect(root.querySelector('[data-terminal-picker-item="idle"]')).not.toBeNull();
 		expect(root.querySelector('[data-terminal-picker-item="gallery-1"]')).not.toBeNull();
 		expect(root.querySelector('[data-console-panel="gallery"]')).toBeNull();
-		expect(root.querySelector('[data-terminal-state-group-detail="free-activity"]')).not.toBeNull();
+		expect(root.querySelector('[data-terminal-picker-page="rest-phone"]')).not.toBeNull();
+		expect(root.querySelector('[data-terminal-state-group-detail="free-activity"]')).toBeNull();
 	});
 
 	it('clears the embedded terminal picker state on ordinary sidebar navigation', () => {
