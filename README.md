@@ -28,7 +28,7 @@ npm run dev
 
 - 默认入口：`http://localhost:1420/`
 - Playground 入口：`http://localhost:1420/?view=playground`
-- 直达当前 starter demo：`http://localhost:1420/?view=playground&demo=starter-counter`
+- 直达当前默认 demo：`http://localhost:1420/?view=playground&demo=gallery-image-detail-window`
 
 也就是说，看到 `VITE ready` 只代表浏览器开发服务已经启动；是否进入 playground 取决于你打开的 URL。
 

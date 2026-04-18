@@ -25,7 +25,7 @@ describe('pet-playground-gallery-image-detail-window-demo', () => {
 		document.body.innerHTML = '';
 	});
 
-	it('renders a preview-first layout with a quiet inspector in read mode by default', () => {
+	it('renders a Chinese preview-first layout with a quiet inspector in read mode by default', () => {
 		const { root, cleanup } = mountDemo();
 
 		expect(root.querySelector('[data-playground-gallery-detail-root]')).not.toBeNull();
@@ -35,6 +35,13 @@ describe('pet-playground-gallery-image-detail-window-demo', () => {
 		expect(root.querySelector('[data-playground-gallery-detail-mode]')?.getAttribute('data-playground-gallery-detail-mode')).toBe('read');
 		expect(root.querySelector('[data-playground-gallery-detail-name]')?.textContent).toContain('Q版小舞');
 		expect(root.querySelector('[data-playground-gallery-detail-name-input]')).toBeNull();
+		expect(root.textContent).toContain('试验场演示');
+		expect(root.textContent).toContain('合并后的图片详情窗');
+		expect(root.textContent).toContain('预览区');
+		expect(root.textContent).toContain('检查区');
+		expect(root.textContent).toContain('基础信息');
+		expect(root.textContent).toContain('元数据');
+		expect(getRequiredElement<HTMLButtonElement>(root, '[data-playground-gallery-detail-edit]').textContent).toBe('编辑');
 
 		cleanup();
 	});
@@ -51,6 +58,8 @@ describe('pet-playground-gallery-image-detail-window-demo', () => {
 		const nameInput = getRequiredElement<HTMLInputElement>(root, '[data-playground-gallery-detail-name-input]');
 		nameInput.value = '静态星光';
 		nameInput.dispatchEvent(new Event('input', { bubbles: true }));
+		expect(getRequiredElement<HTMLButtonElement>(root, '[data-playground-gallery-detail-save]').textContent).toBe('保存');
+		expect(getRequiredElement<HTMLButtonElement>(root, '[data-playground-gallery-detail-cancel]').textContent).toBe('取消');
 		getRequiredElement<HTMLButtonElement>(root, '[data-playground-gallery-detail-save]').click();
 
 		expect(root.querySelector('[data-playground-gallery-detail-name]')?.textContent).toBe('静态星光');
@@ -69,11 +78,29 @@ describe('pet-playground-gallery-image-detail-window-demo', () => {
 		cleanup();
 	});
 
+	it('renders saved HTML-like names as plain text in read mode', () => {
+		const { root, cleanup } = mountDemo();
+
+		getRequiredElement<HTMLButtonElement>(root, '[data-playground-gallery-detail-edit]').click();
+
+		const nameInput = getRequiredElement<HTMLInputElement>(root, '[data-playground-gallery-detail-name-input]');
+		nameInput.value = '<img src=x onerror=alert(1)>静态星光';
+		nameInput.dispatchEvent(new Event('input', { bubbles: true }));
+		getRequiredElement<HTMLButtonElement>(root, '[data-playground-gallery-detail-save]').click();
+
+		const nameValue = getRequiredElement<HTMLElement>(root, '[data-playground-gallery-detail-name]');
+		expect(nameValue.textContent).toBe('<img src=x onerror=alert(1)>静态星光');
+		expect(nameValue.querySelector('img')).toBeNull();
+
+		cleanup();
+	});
+
 	it('exposes observable zoom and pan state changes on the demo preview', () => {
 		const { root, cleanup } = mountDemo();
 		const stage = getRequiredElement<HTMLElement>(root, '[data-playground-gallery-detail-preview-stage]');
 		const image = getRequiredElement<HTMLImageElement>(root, '[data-playground-gallery-detail-image]');
 
+		expect(root.textContent).toContain('滚轮缩放；仅在放大后可拖拽。');
 		expect(image.style.transform).toBe('translate(0px, 0px) scale(1)');
 		expect(stage.style.cursor).toBe('zoom-in');
 

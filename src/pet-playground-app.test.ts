@@ -8,30 +8,55 @@ describe('pet-playground-app', () => {
 		window.history.replaceState({}, '', 'http://localhost:3000/');
 	});
 
-	it('renders the standalone playground shell and starter demo by default', () => {
+	it('renders the standalone playground shell in Chinese and shows the gallery detail demo by default', () => {
 		const root = document.createElement('div');
 
 		mountPetPlaygroundApp(root);
 
 		expect(root.querySelector('[data-playground-shell]')).not.toBeNull();
-		expect(root.querySelectorAll('[data-playground-demo-nav]').length).toBe(2);
-		expect(root.querySelector('[data-playground-demo-stage]')?.textContent).toContain('Local counter');
-		expect(root.querySelector('[data-playground-counter-value]')?.textContent).toBe('0');
+		expect(root.querySelectorAll('[data-playground-demo-nav]').length).toBe(4);
+		expect(root.textContent).toContain('UI 试验场');
+		expect(root.textContent).toContain('临时演示界面');
+		expect(root.textContent).toContain('用于承载仅在浏览器里验证的小型界面实验。');
+		expect(root.textContent).toContain('桌宠动作评审');
+		expect(root.querySelector('[data-playground-demo-stage]')?.textContent).toContain('合并后的图片详情窗');
+		expect(root.querySelector('[data-playground-gallery-detail-root]')).not.toBeNull();
+		expect(root.querySelector('[data-playground-counter-value]')).toBeNull();
 	});
 
-	it('selects the gallery detail demo from the query string when the demo id is registered', () => {
+	it('selects the registered pet action review demo from the query string without changing the default gallery fallback', () => {
 		const root = document.createElement('div');
 
 		window.history.replaceState(
 			{},
 			'',
-			'http://localhost:3000/?view=playground&demo=gallery-image-detail-window',
+			'http://localhost:3000/?view=playground&demo=pet-action-review',
 		);
 		mountPetPlaygroundApp(root);
 
-		expect(root.querySelector('[data-playground-gallery-detail-root]')).not.toBeNull();
-		expect(root.querySelector('[data-playground-gallery-detail-preview-pane]')).not.toBeNull();
-		expect(root.querySelector('[data-playground-gallery-detail-inspector]')).not.toBeNull();
+		expect(root.querySelector('[data-action-review-demo-root]')).not.toBeNull();
+		expect(root.querySelector('[data-action-review-shell]')).not.toBeNull();
+		expect(root.querySelector('[data-playground-gallery-detail-root]')).toBeNull();
+		expect(root.querySelectorAll('[data-playground-demo-nav]').length).toBe(4);
+
+		const url = new URL(window.location.href);
+		expect(url.searchParams.get('demo')).toBe('pet-action-review');
+	});
+
+	it('selects the registered control-picker drill-in demo from the query string', () => {
+		const root = document.createElement('div');
+
+		window.history.replaceState(
+			{},
+			'',
+			'http://localhost:3000/?view=playground&demo=control-panel-image-picker-drill-in',
+		);
+		mountPetPlaygroundApp(root);
+
+		expect(
+			root.querySelector('[data-playground-control-panel-demo="drill-in"]'),
+		).not.toBeNull();
+		expect(root.querySelector('[data-playground-control-overview]')).not.toBeNull();
 	});
 
 	it('uses the demo query when it matches a registered demo and falls back when it does not', () => {
@@ -40,7 +65,7 @@ describe('pet-playground-app', () => {
 		window.history.replaceState({}, '', 'http://localhost:3000/?view=playground&demo=missing-demo');
 		mountPetPlaygroundApp(root);
 
-		expect(root.querySelector('[data-playground-demo-stage]')?.textContent).toContain('Local counter');
+		expect(root.querySelector('[data-playground-demo-stage]')?.textContent).toContain('合并后的图片详情窗');
 	});
 
 	it('preserves the playground route when the app mounts with no explicit demo query', () => {
@@ -51,17 +76,16 @@ describe('pet-playground-app', () => {
 
 		const url = new URL(window.location.href);
 		expect(url.searchParams.get('view')).toBe('playground');
-		expect(url.searchParams.get('demo')).toBe('starter-counter');
+		expect(url.searchParams.get('demo')).toBe('gallery-image-detail-window');
 	});
 
-	it('keeps starter demo state local to the mounted page', () => {
+	it('renders Chinese gallery detail controls when mounting the default demo', () => {
 		const root = document.createElement('div');
 
 		mountPetPlaygroundApp(root);
 
-		root.querySelector<HTMLButtonElement>('[data-playground-counter-increment]')?.click();
-		root.querySelector<HTMLButtonElement>('[data-playground-counter-increment]')?.click();
-
-		expect(root.querySelector('[data-playground-counter-value]')?.textContent).toBe('2');
+		expect(root.textContent).toContain('预览区');
+		expect(root.textContent).toContain('检查区');
+		expect(root.textContent).toContain('编辑');
 	});
 });

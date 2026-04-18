@@ -31,9 +31,9 @@ export function mountPetPlaygroundApp(root: HTMLElement): () => void {
 		<div class="pet-playground-shell" data-playground-shell>
 			<aside class="pet-playground-nav" data-playground-nav>
 				<div class="pet-playground-nav__header">
-					<p class="pet-playground-nav__eyebrow">UI Playground</p>
-					<h1 class="pet-playground-nav__title">Temporary demo surfaces</h1>
-					<p class="pet-playground-nav__intro">Use this page to host small browser-only UI experiments.</p>
+					<p class="pet-playground-nav__eyebrow">UI 试验场</p>
+					<h1 class="pet-playground-nav__title">临时演示界面</h1>
+					<p class="pet-playground-nav__intro">用于承载仅在浏览器里验证的小型界面实验。</p>
 				</div>
 				<div class="pet-playground-nav__list" data-playground-nav-list></div>
 			</aside>

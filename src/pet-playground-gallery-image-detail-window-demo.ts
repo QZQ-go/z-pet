@@ -64,22 +64,22 @@ function escapeGalleryDetailHtml(value: string): string {
 
 export const petPlaygroundGalleryImageDetailWindowDemo: PetPlaygroundDemoDefinition = {
 	id: 'gallery-image-detail-window',
-	label: 'Gallery Detail Window',
-	description: 'Preview-first image detail surface with a quiet inspector and local edit mode.',
+	label: '图库图片详情窗',
+	description: '以预览为主的图片详情界面，右侧保留安静的检查区，并支持本地编辑模式。',
 	render: () => `
 		<section class="pet-playground-demo pet-playground-gallery-detail" data-playground-gallery-detail-root>
-			<p class="pet-playground-demo__eyebrow">Playground demo</p>
-			<h2 class="pet-playground-demo__title">Merged image detail window</h2>
-			<p class="pet-playground-demo__copy">Validate the merged preview-and-inspector shape before wiring any production gallery flow.</p>
+			<p class="pet-playground-demo__eyebrow">试验场演示</p>
+			<h2 class="pet-playground-demo__title">合并后的图片详情窗</h2>
+			<p class="pet-playground-demo__copy">先验证预览区与检查区合并后的结构，再接入正式图库流程。</p>
 			<div class="pet-playground-gallery-detail__layout">
 				<section class="pet-playground-gallery-detail__preview-pane" data-playground-gallery-detail-preview-pane>
 					<div class="pet-playground-gallery-detail__preview-shell">
 						<div class="pet-playground-gallery-detail__preview-header">
 							<div>
-								<p class="pet-playground-gallery-detail__preview-eyebrow">Preview</p>
-								<h3 class="pet-playground-gallery-detail__preview-title">Image-first review</h3>
+								<p class="pet-playground-gallery-detail__preview-eyebrow">预览区</p>
+								<h3 class="pet-playground-gallery-detail__preview-title">以图片为主的查看</h3>
 							</div>
-							<p class="pet-playground-gallery-detail__preview-copy">Wheel to zoom. Drag only when zoomed.</p>
+							<p class="pet-playground-gallery-detail__preview-copy">滚轮缩放；仅在放大后可拖拽。</p>
 						</div>
 						<div class="pet-playground-gallery-detail__preview-stage" data-playground-gallery-detail-preview-stage tabindex="0">
 							<img
@@ -103,39 +103,39 @@ export const petPlaygroundGalleryImageDetailWindowDemo: PetPlaygroundDemoDefinit
 				>
 					<div class="pet-playground-gallery-detail__inspector-header">
 						<div class="pet-playground-gallery-detail__inspector-copy">
-							<p class="pet-playground-gallery-detail__preview-eyebrow">Inspector</p>
+							<p class="pet-playground-gallery-detail__preview-eyebrow">检查区</p>
 							<h3 class="pet-playground-gallery-detail__inspector-title" data-playground-gallery-detail-current-name>${GALLERY_DETAIL_DEMO_INITIAL_NAME}</h3>
-							<p class="pet-playground-gallery-detail__inspector-note">Local playground state only · metadata stays read-only.</p>
+							<p class="pet-playground-gallery-detail__inspector-note">仅保留本地试验场状态 · 元数据保持只读。</p>
 						</div>
 						<div class="pet-playground-gallery-detail__header-actions" data-playground-gallery-detail-header-actions></div>
 					</div>
 					<section class="pet-playground-gallery-detail__inspector-section" aria-labelledby="playground-gallery-detail-basic-info">
 						<div class="pet-playground-gallery-detail__section-header">
-							<h4 id="playground-gallery-detail-basic-info">Basic Info</h4>
+							<h4 id="playground-gallery-detail-basic-info">基础信息</h4>
 						</div>
 						<div class="pet-playground-gallery-detail__row">
-							<span class="pet-playground-gallery-detail__row-label">Name</span>
+							<span class="pet-playground-gallery-detail__row-label">名称</span>
 							<div class="pet-playground-gallery-detail__name-field" data-playground-gallery-detail-name-field></div>
 						</div>
 					</section>
 					<section class="pet-playground-gallery-detail__inspector-section" aria-labelledby="playground-gallery-detail-metadata">
 						<div class="pet-playground-gallery-detail__section-header">
-							<h4 id="playground-gallery-detail-metadata">Metadata</h4>
+							<h4 id="playground-gallery-detail-metadata">元数据</h4>
 						</div>
 						<div class="pet-playground-gallery-detail__row">
-							<span class="pet-playground-gallery-detail__row-label">Original Name</span>
+							<span class="pet-playground-gallery-detail__row-label">原始文件名</span>
 							<span class="pet-playground-gallery-detail__row-value" data-playground-gallery-detail-meta="original-name">pet-gallery-qxiaowu-expression-starry-eyes.webp</span>
 						</div>
 						<div class="pet-playground-gallery-detail__row">
-							<span class="pet-playground-gallery-detail__row-label">Resolution</span>
+							<span class="pet-playground-gallery-detail__row-label">分辨率</span>
 							<span class="pet-playground-gallery-detail__row-value" data-playground-gallery-detail-meta="resolution">1024 × 1024</span>
 						</div>
 						<div class="pet-playground-gallery-detail__row">
-							<span class="pet-playground-gallery-detail__row-label">File Type</span>
+							<span class="pet-playground-gallery-detail__row-label">文件类型</span>
 							<span class="pet-playground-gallery-detail__row-value" data-playground-gallery-detail-meta="file-type">WEBP</span>
 						</div>
 						<div class="pet-playground-gallery-detail__row">
-							<span class="pet-playground-gallery-detail__row-label">File Size</span>
+							<span class="pet-playground-gallery-detail__row-label">文件大小</span>
 							<span class="pet-playground-gallery-detail__row-value" data-playground-gallery-detail-meta="file-size">182 KB</span>
 						</div>
 					</section>
@@ -186,8 +186,8 @@ export const petPlaygroundGalleryImageDetailWindowDemo: PetPlaygroundDemoDefinit
 
 			if (state.isEditing) {
 				headerActions.innerHTML = `
-					<button class="pet-playground-gallery-detail__mode-action pet-playground-gallery-detail__mode-action--primary" type="button" data-playground-gallery-detail-save>Save</button>
-					<button class="pet-playground-gallery-detail__mode-action" type="button" data-playground-gallery-detail-cancel>Cancel</button>
+					<button class="pet-playground-gallery-detail__mode-action pet-playground-gallery-detail__mode-action--primary" type="button" data-playground-gallery-detail-save>保存</button>
+					<button class="pet-playground-gallery-detail__mode-action" type="button" data-playground-gallery-detail-cancel>取消</button>
 				`.trim();
 				nameField.innerHTML = `
 					<div class="pet-playground-gallery-detail__name-editor">
@@ -206,11 +206,14 @@ export const petPlaygroundGalleryImageDetailWindowDemo: PetPlaygroundDemoDefinit
 			}
 
 			headerActions.innerHTML = `
-				<button class="pet-playground-gallery-detail__mode-action" type="button" data-playground-gallery-detail-edit>Edit</button>
+				<button class="pet-playground-gallery-detail__mode-action" type="button" data-playground-gallery-detail-edit>编辑</button>
 			`.trim();
-			nameField.innerHTML = `
-				<p class="pet-playground-gallery-detail__name-value" data-playground-gallery-detail-name>${state.name}</p>
-			`.trim();
+			nameField.replaceChildren();
+			const nameValue = document.createElement('p');
+			nameValue.className = 'pet-playground-gallery-detail__name-value';
+			nameValue.dataset.playgroundGalleryDetailName = '';
+			nameValue.textContent = state.name;
+			nameField.append(nameValue);
 		};
 
 		const syncPreview = (): void => {
