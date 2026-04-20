@@ -525,6 +525,11 @@ describe('styles', () => {
 	  });
 
 	it('styles the playground as a restrained light-surface demo shell', () => {
+		expectRuleContains('body[data-playground-selection="text"]', [
+			/user-select:\s*text;/,
+			/-webkit-user-select:\s*text;/,
+		]);
+
 		expectRuleContains('.pet-playground-shell', [
 			/display:\s*grid;/,
 			/grid-template-columns:\s*280px\s+minmax\(0,\s*1fr\);/,

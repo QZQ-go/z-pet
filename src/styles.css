@@ -58,6 +58,11 @@ body {
   user-select: none;
 }
 
+body[data-playground-selection="text"] {
+	user-select: text;
+	-webkit-user-select: text;
+}
+
 [data-design-drafts-root] {
   min-height: 100%;
   display: flex;
