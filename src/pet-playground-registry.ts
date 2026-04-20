@@ -1,6 +1,4 @@
 import { petPlaygroundActionReviewDemo } from './pet-playground-action-review-demo';
-import { petPlaygroundControlPanelImagePickerDrillInDemo } from './pet-playground-control-panel-image-picker-drill-in-demo';
-import { petPlaygroundControlPanelImagePickerSideSlideDemo } from './pet-playground-control-panel-image-picker-side-slide-demo';
 import { petPlaygroundGalleryImageDetailWindowDemo } from './pet-playground-gallery-image-detail-window-demo';
 
 export interface PetPlaygroundDemoDefinition {
@@ -16,8 +14,6 @@ export const PET_PLAYGROUND_DEFAULT_DEMO_ID = 'gallery-image-detail-window';
 export const PET_PLAYGROUND_DEMOS: PetPlaygroundDemoDefinition[] = [
 	petPlaygroundGalleryImageDetailWindowDemo,
 	petPlaygroundActionReviewDemo,
-	petPlaygroundControlPanelImagePickerDrillInDemo,
-	petPlaygroundControlPanelImagePickerSideSlideDemo,
 ];
 
 export function getPetPlaygroundDemoById(id: string | null): PetPlaygroundDemoDefinition | undefined {

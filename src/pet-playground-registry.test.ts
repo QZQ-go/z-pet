@@ -6,8 +6,8 @@ import {
 } from './pet-playground-registry';
 
 describe('pet-playground-registry', () => {
-	it('exports the gallery detail demo, action review, and both control-panel picker comparisons with the gallery detail demo as the stable default', () => {
-		expect(PET_PLAYGROUND_DEMOS).toHaveLength(4);
+	it('exports the gallery detail demo and action review with the gallery detail demo as the stable default', () => {
+		expect(PET_PLAYGROUND_DEMOS).toHaveLength(2);
 		expect(PET_PLAYGROUND_DEFAULT_DEMO_ID).toBe('gallery-image-detail-window');
 
 		const ids = PET_PLAYGROUND_DEMOS.map((demo) => demo.id);
@@ -19,11 +19,7 @@ describe('pet-playground-registry', () => {
 		);
 		expect(getPetPlaygroundDemoById('pet-action-review')?.label).toBe('桌宠动作评审');
 		expect(getPetPlaygroundDemoById('design-drafts-comparison')).toBeUndefined();
-		expect(getPetPlaygroundDemoById('control-panel-image-picker-drill-in')?.label).toBe(
-			'控制面板选图 / 下钻式',
-		);
-		expect(getPetPlaygroundDemoById('control-panel-image-picker-side-slide')?.label).toBe(
-			'控制面板选图 / 侧滑式',
-		);
+		expect(getPetPlaygroundDemoById('control-panel-image-picker-drill-in')).toBeUndefined();
+		expect(getPetPlaygroundDemoById('control-panel-image-picker-side-slide')).toBeUndefined();
 	});
 });
