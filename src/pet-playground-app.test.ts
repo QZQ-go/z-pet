@@ -14,7 +14,7 @@ describe('pet-playground-app', () => {
 		mountPetPlaygroundApp(root);
 
 		expect(root.querySelector('[data-playground-shell]')).not.toBeNull();
-		expect(root.querySelectorAll('[data-playground-demo-nav]').length).toBe(4);
+		expect(root.querySelectorAll('[data-playground-demo-nav]').length).toBe(5);
 		expect(root.textContent).toContain('UI 试验场');
 		expect(root.textContent).toContain('临时演示界面');
 		expect(root.textContent).toContain('用于承载仅在浏览器里验证的小型界面实验。');
@@ -37,7 +37,7 @@ describe('pet-playground-app', () => {
 		expect(root.querySelector('[data-action-review-demo-root]')).not.toBeNull();
 		expect(root.querySelector('[data-action-review-shell]')).not.toBeNull();
 		expect(root.querySelector('[data-playground-gallery-detail-root]')).toBeNull();
-		expect(root.querySelectorAll('[data-playground-demo-nav]').length).toBe(4);
+		expect(root.querySelectorAll('[data-playground-demo-nav]').length).toBe(5);
 
 		const url = new URL(window.location.href);
 		expect(url.searchParams.get('demo')).toBe('pet-action-review');
@@ -57,6 +57,24 @@ describe('pet-playground-app', () => {
 			root.querySelector('[data-playground-control-panel-demo="drill-in"]'),
 		).not.toBeNull();
 		expect(root.querySelector('[data-playground-control-overview]')).not.toBeNull();
+	});
+
+	it('selects the registered design-drafts comparison demo from the query string', () => {
+		const root = document.createElement('div');
+
+		window.history.replaceState(
+			{},
+			'',
+			'http://localhost:3000/?view=playground&demo=design-drafts-comparison',
+		);
+		mountPetPlaygroundApp(root);
+
+		expect(root.querySelector('[data-playground-design-drafts-demo-root]')).not.toBeNull();
+		expect(root.querySelector('[data-design-drafts-root]')).not.toBeNull();
+		expect(root.textContent).toContain('Pet Design Drafts');
+
+		const url = new URL(window.location.href);
+		expect(url.searchParams.get('demo')).toBe('design-drafts-comparison');
 	});
 
 	it('uses the demo query when it matches a registered demo and falls back when it does not', () => {
