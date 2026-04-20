@@ -923,9 +923,9 @@ function renderTerminalStateGroupDetail({
 													<span class="pet-console-field__title">动作类型</span>
 												</div>
 										<select id="terminal-action-type-${actionGroup.slot}" class="pet-terminal-action-group__select" data-terminal-action-type="${actionGroup.slot}">
-											<option value="sway"${actionGroup.actionType === "sway" ? " selected" : ""}>Sway</option>
+											<option value="sway"${actionGroup.actionType === "sway" ? " selected" : ""}>静息</option>
 										</select>
-									<span class="pet-console-field__hint">当前批准的动作类型只有 sway，先把结构固定下来。</span>
+									<span class="pet-console-field__hint">当前批准的动作类型只有静息，先把结构固定下来。</span>
 								</label>
 							</div>
 						</div>
