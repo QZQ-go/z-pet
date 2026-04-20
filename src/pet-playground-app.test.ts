@@ -6,6 +6,7 @@ import { mountPetPlaygroundApp } from './pet-playground-app';
 describe('pet-playground-app', () => {
 	afterEach(() => {
 		window.history.replaceState({}, '', 'http://localhost:3000/');
+		delete document.body.dataset.playgroundSelection;
 	});
 
 	it('renders the standalone playground shell in Chinese and shows the gallery detail demo by default', () => {
@@ -83,5 +84,19 @@ describe('pet-playground-app', () => {
 		expect(root.textContent).toContain('预览区');
 		expect(root.textContent).toContain('检查区');
 		expect(root.textContent).toContain('编辑');
+	});
+
+	it('enables text selection only while the playground shell is mounted', () => {
+		const root = document.createElement('div');
+
+		expect(document.body.dataset.playgroundSelection).toBeUndefined();
+
+		const cleanup = mountPetPlaygroundApp(root);
+
+		expect(document.body.dataset.playgroundSelection).toBe('text');
+
+		cleanup();
+
+		expect(document.body.dataset.playgroundSelection).toBeUndefined();
 	});
 });

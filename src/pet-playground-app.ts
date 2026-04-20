@@ -26,6 +26,7 @@ function renderPlaygroundNav(activeDemoId: string): string {
 export function mountPetPlaygroundApp(root: HTMLElement): () => void {
 	let cleanupActiveDemo = (): void => {};
 	let activeDemoId = resolveInitialDemoId();
+	document.body.dataset.playgroundSelection = 'text';
 
 	root.innerHTML = `
 		<div class="pet-playground-shell" data-playground-shell>
@@ -94,5 +95,6 @@ export function mountPetPlaygroundApp(root: HTMLElement): () => void {
 			button.removeEventListener('click', handleNavClick);
 		}
 		cleanupActiveDemo();
+		delete document.body.dataset.playgroundSelection;
 	};
 }
