@@ -4051,8 +4051,8 @@ details[data-console-advanced] > p {
 	}
 
 	100% {
-		clip-path: inset(0 8% 0 0 round 18px);
-		transform: translateX(6px);
+		clip-path: inset(0 0 0 0 round 18px);
+		transform: translateX(0);
 	}
 }
 

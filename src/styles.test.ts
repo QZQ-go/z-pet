@@ -452,6 +452,10 @@ describe('styles', () => {
 		expect(styles).not.toMatch(/\.pet-stage[^\n]*pet-playground-action-review__/);
 	});
 
+	it('lets the live peek-once action settle back to a neutral end pose', () => {
+		expect(styles).toMatch(/@keyframes\s+pet-action-review-peek-once\s*{[\s\S]*100%\s*{[\s\S]*clip-path:\s*inset\(0\s+0\s+0\s+0\s+round\s+18px\);[\s\S]*transform:\s*translateX\(0\);[\s\S]*}/);
+	});
+
   it('styles the gallery as a flat tiled library with lightweight overflow actions', () => {
 	    expectRuleContains('.pet-gallery-panel__toolbar', [
 	      /display:\s*flex;/,
