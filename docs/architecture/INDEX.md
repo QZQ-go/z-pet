@@ -55,6 +55,13 @@
 - 聚焦行为语义、动作组、过渡方式与回退上下文
 - 明确它位于调度器与图片管理器之间的组织层位置
 
+### [pet-action-group-contract.md](./pet-action-group-contract.md)
+
+回答“动作组本身到底是什么、最少包含哪些字段，以及谁拥有这些字段”。
+
+- 聚焦触发条件、图片语义、动作表现、持续时间与回退约束
+- 明确它与 scheduler、orchestrator、image manager、runtime 和 terminal UI 的边界
+
 ### [pet-image-manager-design.md](./pet-image-manager-design.md)
 
 回答“行为语义如何被稳定解析成可渲染、可命中的图片结果”。
