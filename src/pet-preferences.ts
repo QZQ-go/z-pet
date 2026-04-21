@@ -50,6 +50,7 @@ export const MIN_IDLE_REST_DELAY_MS = 5_000;
 export const MAX_IDLE_REST_DELAY_MS = 60_000;
 export const MIN_REST_DURATION_MS = 2_000;
 export const MAX_REST_DURATION_MS = 20_000;
+const DEFAULT_TERMINAL_ACTION_GROUP_DURATION_MS = 5_000;
 
 export const PREFERENCES_KEY = 'z-pet:preferences';
 
@@ -135,24 +136,47 @@ export function sanitizeAppearanceSources(value: unknown): Partial<Record<PetVis
   }, {});
 }
 
-function sanitizeTerminalActionGroupSetting(value: unknown): PetActionGroupSetting | undefined {
-  if (typeof value !== 'object' || value === null) {
-    return undefined;
-  }
+function sanitizeTerminalActionGroupSetting(
+	value: unknown,
+	slot: PetVisualSlot,
+): PetActionGroupSetting | undefined {
+	if (typeof value !== 'object' || value === null) {
+		return undefined;
+	}
 
-  const candidate = value as Partial<PetActionGroupSetting> & { actionType?: unknown };
+	const candidate = value as Partial<PetActionGroupSetting> & { actionType?: unknown };
+	const runtimeActions = getAppliedPetActionsForMode(slot);
+	const runtimeDefaultAppliedActionId = runtimeActions[0]?.reviewActionId ?? null;
+	const hasLegacyActionType = typeof candidate.actionType === 'string';
+	const hasStoredSelectedAppliedActionId = typeof candidate.selectedAppliedActionId === 'string';
+	const durationMs = typeof candidate.durationMs === 'number' && Number.isFinite(candidate.durationMs)
+		? clampRestDurationMs(candidate.durationMs)
+		: hasLegacyActionType && runtimeDefaultAppliedActionId !== null
+			? DEFAULT_TERMINAL_ACTION_GROUP_DURATION_MS
+			: undefined;
 
-  if (typeof candidate.durationMs !== 'number' || !Number.isFinite(candidate.durationMs)) {
-    return undefined;
-  }
+	if (durationMs === undefined) {
+		return undefined;
+	}
 
-  const selectedAppliedActionId =
-    typeof candidate.selectedAppliedActionId === 'string' ? candidate.selectedAppliedActionId : null;
+	const selectedAppliedActionId = hasStoredSelectedAppliedActionId
+		? candidate.selectedAppliedActionId
+		: null;
+	const storedSelectedAppliedActionId = typeof selectedAppliedActionId === 'string'
+		? selectedAppliedActionId
+		: null;
+	const resolvedSelectedAppliedActionId = storedSelectedAppliedActionId !== null
+		? runtimeActions.some((action) => action.reviewActionId === storedSelectedAppliedActionId)
+			? storedSelectedAppliedActionId
+			: runtimeDefaultAppliedActionId
+		: hasLegacyActionType
+			? runtimeDefaultAppliedActionId
+			: null;
 
-  return {
-    durationMs: clampRestDurationMs(candidate.durationMs),
-    selectedAppliedActionId,
-  };
+	return {
+		durationMs,
+		selectedAppliedActionId: resolvedSelectedAppliedActionId,
+	};
 }
 
 export function sanitizeTerminalActionGroupSettings(
@@ -164,35 +188,12 @@ export function sanitizeTerminalActionGroupSettings(
 
   const candidate = value as Partial<Record<PetVisualSlot, unknown>>;
 
-  return SUPPORTED_PET_VISUAL_SLOTS.reduce<Partial<Record<PetVisualSlot, PetActionGroupSetting>>>((settings, slot) => {
-    const sanitizedSetting = sanitizeTerminalActionGroupSetting(candidate[slot]);
+	return SUPPORTED_PET_VISUAL_SLOTS.reduce<Partial<Record<PetVisualSlot, PetActionGroupSetting>>>((settings, slot) => {
+		const sanitizedSetting = sanitizeTerminalActionGroupSetting(candidate[slot], slot);
 
-    if (sanitizedSetting) {
-      const fallbackAppliedActionId = getAppliedPetActionsForMode(slot)[0]?.reviewActionId ?? null;
-
-      settings[slot] = sanitizedSetting;
-      if (
-        settings[slot].selectedAppliedActionId !== null
-        && !getAppliedPetActionsForMode(slot).some(
-          (action) => action.reviewActionId === settings[slot]?.selectedAppliedActionId,
-        )
-      ) {
-        settings[slot] = {
-          ...settings[slot],
-          selectedAppliedActionId: fallbackAppliedActionId,
-        };
-      }
-
-      if (
-        settings[slot].selectedAppliedActionId === null
-        && typeof (candidate[slot] as { actionType?: unknown } | undefined)?.actionType === 'string'
-      ) {
-        settings[slot] = {
-          ...settings[slot],
-          selectedAppliedActionId: fallbackAppliedActionId,
-        };
-      }
-    }
+		if (sanitizedSetting) {
+			settings[slot] = sanitizedSetting;
+		}
 
     return settings;
   }, {});

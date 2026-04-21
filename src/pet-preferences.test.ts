@@ -9,6 +9,7 @@ import {
 	savePetPreferences,
 } from "./pet-preferences";
 import { DEFAULT_PET_REST_CONFIG } from "./pet-runtime-contract";
+import { createDesktopPetTerminalModel } from "./pet-terminal-model";
 
 function createStorageStub(): Storage {
 	const map = new Map<string, string>();
@@ -45,6 +46,39 @@ describe("pet-preferences", () => {
 			galleryItems: [],
 			gallerySystemItemNames: {},
 			dividerPercent: DEFAULT_DIVIDER_PERCENT,
+		});
+	});
+
+	it("keeps default action groups aligned with canonical runtime defaults when settings are empty", () => {
+		const preferences = loadPetPreferences(createStorageStub());
+		const model = createDesktopPetTerminalModel({
+			appearanceSources: preferences.appearanceSources,
+			actionGroupSettings: preferences.terminalActionGroupSettings,
+		});
+
+		expect(model.actionGroups.find((group) => group.slot === "idle")).toMatchObject({
+			defaultAppliedActionId: "soft-breath",
+			selectedAppliedActionId: "soft-breath",
+		});
+	});
+
+	it("migrates legacy actionType-only terminal settings to a selected applied action id", () => {
+		const storage = createStorageStub();
+
+		storage.setItem(
+			PREFERENCES_KEY,
+			JSON.stringify({
+				terminalActionGroupSettings: {
+					"rest-tiptoe": {
+						actionType: "sway",
+					},
+				},
+			}),
+		);
+
+		expect(loadPetPreferences(storage).terminalActionGroupSettings["rest-tiptoe"]).toEqual({
+			durationMs: 5_000,
+			selectedAppliedActionId: "stretch-pop",
 		});
 	});
 
@@ -121,31 +155,31 @@ describe("pet-preferences", () => {
 					durationMs: 20_000,
 					selectedAppliedActionId: null,
 				},
-					"feedback-shy": {
-						durationMs: 2_000,
-						selectedAppliedActionId: "smug-tilt",
-					},
+				"feedback-shy": {
+					durationMs: 2_000,
+					selectedAppliedActionId: "smug-tilt",
 				},
-				galleryItems: [
-					{
-						id: "gallery-1",
-						name: "Uploaded image",
-						originalImageName: "Uploaded image",
-						userImageName: "",
-						src: "data:image/png;base64,one",
-					},
-					{
-						id: "gallery-2",
-						name: "Uploaded image",
-						originalImageName: "Uploaded image",
-						userImageName: "",
-						src: "data:image/png;base64,two",
-					},
-				],
-				gallerySystemItemNames: {},
-				dividerPercent: MAX_DIVIDER_PERCENT,
-			});
+			},
+			galleryItems: [
+				{
+					id: "gallery-1",
+					name: "Uploaded image",
+					originalImageName: "Uploaded image",
+					userImageName: "",
+					src: "data:image/png;base64,one",
+				},
+				{
+					id: "gallery-2",
+					name: "Uploaded image",
+					originalImageName: "Uploaded image",
+					userImageName: "",
+					src: "data:image/png;base64,two",
+				},
+			],
+			gallerySystemItemNames: {},
+			dividerPercent: MAX_DIVIDER_PERCENT,
 		});
+	});
 
 	it("maps legacy gallery items into the expanded metadata shape", () => {
 		const storage = createStorageStub();
@@ -248,6 +282,27 @@ describe("pet-preferences", () => {
 		expect(loadPetPreferences(storage).terminalActionGroupSettings["feedback-shy"]).toEqual({
 			durationMs: 7000,
 			selectedAppliedActionId: "smug-tilt",
+		});
+	});
+
+	it("keeps slots with no runtime actions empty instead of inventing a fake selected action id", () => {
+		const storage = createStorageStub();
+
+		storage.setItem(
+			PREFERENCES_KEY,
+			JSON.stringify({
+				terminalActionGroupSettings: {
+					working: {
+						durationMs: 7_000,
+						selectedAppliedActionId: "missing-action",
+					},
+				},
+			}),
+		);
+
+		expect(loadPetPreferences(storage).terminalActionGroupSettings.working).toEqual({
+			durationMs: 7_000,
+			selectedAppliedActionId: null,
 		});
 	});
 
