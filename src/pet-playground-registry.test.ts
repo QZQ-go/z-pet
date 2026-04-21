@@ -5,7 +5,7 @@ import {
 	PET_PLAYGROUND_DEMOS,
 } from './pet-playground-registry';
 
-describe('pet-playground-registry', () => {
+	describe('pet-playground-registry', () => {
 	it('exports the gallery detail demo and action review with the gallery detail demo as the stable default', () => {
 		expect(PET_PLAYGROUND_DEMOS).toHaveLength(2);
 		expect(PET_PLAYGROUND_DEFAULT_DEMO_ID).toBe('gallery-image-detail-window');
@@ -18,6 +18,7 @@ describe('pet-playground-registry', () => {
 			'图库图片详情窗',
 		);
 		expect(getPetPlaygroundDemoById('pet-action-review')?.label).toBe('桌宠动作评审');
+		expect(getPetPlaygroundDemoById('pet-applied-actions')).toBeUndefined();
 		expect(getPetPlaygroundDemoById('design-drafts-comparison')).toBeUndefined();
 		expect(getPetPlaygroundDemoById('control-panel-image-picker-drill-in')).toBeUndefined();
 		expect(getPetPlaygroundDemoById('control-panel-image-picker-side-slide')).toBeUndefined();

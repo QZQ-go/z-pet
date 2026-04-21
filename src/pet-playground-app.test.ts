@@ -47,6 +47,7 @@ describe('pet-playground-app', () => {
 	it('falls back to the default gallery demo when the query points at a missing or removed demo', () => {
 		for (const demoId of [
 			'missing-demo',
+			'pet-applied-actions',
 			'control-panel-image-picker-drill-in',
 			'control-panel-image-picker-side-slide',
 		]) {
