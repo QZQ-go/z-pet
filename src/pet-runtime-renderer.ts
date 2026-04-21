@@ -60,6 +60,8 @@ export function createPetRuntimeRenderer({
 	function syncVisibleFaceClass(): void {
 		card.classList.toggle('pet-card--front-visible', visibleFaceSide === 'front');
 		card.classList.toggle('pet-card--back-visible', visibleFaceSide === 'back');
+		frontFace?.setAttribute('data-pet-face-visibility', visibleFaceSide === 'front' ? 'visible' : 'hidden');
+		backFace?.setAttribute('data-pet-face-visibility', visibleFaceSide === 'back' ? 'visible' : 'hidden');
 	}
 
 	function syncCardModeClass(mode: PetMode): void {

@@ -232,4 +232,54 @@ describe('pet-runtime-renderer', () => {
 		expect(harness.stage.dataset.petEffectPresets).toBe('peek-hide-reveal micro-tilt');
 		expect(harness.stage.dataset.petPlaybackMode).toBe('once');
 	});
+
+	it('marks the newly revealed face as visible as soon as the flip handoff starts', () => {
+		const harness = createRendererHarness();
+		const renderer = createPetRuntimeRenderer({
+			stage: harness.stage,
+			card: harness.card,
+			frontFace: harness.frontFace,
+			backFace: harness.backFace,
+			getModeClass: (mode) => `pet--${mode}`,
+			resolveSnapshot: (slot) => ({
+				slot,
+				assetKey: slot,
+				src: `/${slot}.png`,
+				hitTestSrc: `/${slot}.png`,
+			}),
+			getCurrentMode: () => 'feedback-head-pat',
+		});
+
+		renderer.render({
+			mode: 'feedback-head-pat',
+			visualSlot: 'feedback-head-pat',
+			animateFlip: true,
+			from: 'idle',
+			appliedAction: {
+				reviewActionId: 'peek-out',
+				mode: 'feedback-head-pat',
+				triggerType: 'manual',
+				label: '快乐摇摆',
+				effectPresets: ['peek-hide-reveal', 'micro-tilt'],
+				playbackMode: 'once',
+				definition: {
+					id: 'peek-out',
+					group: 'mischievous',
+					label: '快乐摇摆',
+					description: '测试用动作。',
+					baseSlot: 'feedback-head-pat',
+					baseAssetSrc: '/feedback-head-pat.png',
+					effectPresets: ['peek-hide-reveal', 'micro-tilt'],
+					durationMs: 1500,
+					loopMode: 'once',
+					requiresNewArt: true,
+					notes: '测试用动作。',
+				},
+			},
+		});
+
+		expect(harness.card.classList.contains(PET_FLIP_TRANSITION_CLASS)).toBe(true);
+		expect(harness.frontFace.dataset.petFaceVisibility).toBe('hidden');
+		expect(harness.backFace.dataset.petFaceVisibility).toBe('visible');
+	});
 });

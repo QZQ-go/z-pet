@@ -280,12 +280,18 @@ describe('pet-runtime', () => {
 		expect(harness.stage.dataset.petAppliedActionId).toBe('peek-out');
 		expect(harness.stage.dataset.petAppliedActionLabel).toBe('快乐摇摆');
 		expect(harness.stage.dataset.petEffectPresets).toBe('peek-hide-reveal micro-tilt');
+		expect(harness.card.classList.contains('pet-card--front-visible')).toBe(true);
+		expect(harness.frontFace.dataset.petFaceVisibility).toBe('visible');
+		expect(harness.backFace.dataset.petFaceVisibility).toBe('hidden');
 
 		await vi.advanceTimersByTimeAsync(PET_FLIP_TRANSITION_MS);
 
 		expect(harness.stage.dataset.petAppliedActionId).toBe('peek-out');
 		expect(harness.stage.dataset.petAppliedActionLabel).toBe('快乐摇摆');
 		expect(harness.stage.dataset.petEffectPresets).toBe('peek-hide-reveal micro-tilt');
+		expect(harness.card.classList.contains('pet-card--front-visible')).toBe(true);
+		expect(harness.frontFace.dataset.petFaceVisibility).toBe('visible');
+		expect(harness.backFace.dataset.petFaceVisibility).toBe('hidden');
 	});
 
 	it('hydrates applied action metadata immediately when booting into an already-applied mode', () => {
