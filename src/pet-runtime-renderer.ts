@@ -1,3 +1,4 @@
+import type { PetAppliedPetAction } from './pet-applied-actions';
 import type { PetResolvedAppearanceSnapshot } from './pet-image-manager';
 import {
 	PET_FLIP_TO_IDLE_CLASS,
@@ -14,6 +15,7 @@ interface RenderPetRuntimeOptions {
 	visualSlot: PetMode;
 	animateFlip: boolean;
 	from: PetMode;
+	appliedAction?: PetAppliedPetAction | null;
 }
 
 interface CreatePetRuntimeRendererOptions {
@@ -82,8 +84,24 @@ export function createPetRuntimeRenderer({
 		flipTransitionTimeoutId = null;
 	}
 
-	function syncRenderedMode(mode: PetMode, slot: PetMode = mode): void {
+	function syncAppliedActionDataset(appliedAction: PetAppliedPetAction | null): void {
+		if (!appliedAction) {
+			delete stage.dataset.petAppliedActionId;
+			delete stage.dataset.petAppliedActionLabel;
+			delete stage.dataset.petEffectPresets;
+			delete stage.dataset.petPlaybackMode;
+			return;
+		}
+
+		stage.dataset.petAppliedActionId = appliedAction.reviewActionId;
+		stage.dataset.petAppliedActionLabel = appliedAction.label;
+		stage.dataset.petEffectPresets = appliedAction.effectPresets.join(' ');
+		stage.dataset.petPlaybackMode = appliedAction.playbackMode;
+	}
+
+	function syncRenderedMode(mode: PetMode, slot: PetMode = mode, appliedAction: PetAppliedPetAction | null = null): void {
 		syncStageModeClass(mode);
+		syncAppliedActionDataset(appliedAction);
 		syncCardModeClass(mode);
 		syncVisibleFaceClass();
 
@@ -150,8 +168,9 @@ export function createPetRuntimeRenderer({
 		shouldAnimateFlip(): boolean {
 			return shouldAnimateFlip;
 		},
-		render({ mode, visualSlot, animateFlip, from }: RenderPetRuntimeOptions): void {
+		render({ mode, visualSlot, animateFlip, from, appliedAction = null }: RenderPetRuntimeOptions): void {
 			const snapshot = resolveSnapshot(visualSlot);
+			syncAppliedActionDataset(appliedAction);
 
 			if (animateFlip && shouldAnimateFlip && from !== mode) {
 				syncStageModeClass(mode);
@@ -160,7 +179,7 @@ export function createPetRuntimeRenderer({
 				return;
 			}
 
-			syncRenderedMode(mode, visualSlot);
+			syncRenderedMode(mode, visualSlot, appliedAction);
 		},
 	};
 }

@@ -66,6 +66,70 @@ describe('pet-runtime-renderer', () => {
 		expect(harness.backFace.querySelector('img')?.getAttribute('src')).toBe('/working.png');
 	});
 
+	it('writes and clears applied action dataset attributes with each render', () => {
+		const harness = createRendererHarness();
+		const renderer = createPetRuntimeRenderer({
+			stage: harness.stage,
+			card: harness.card,
+			frontFace: harness.frontFace,
+			backFace: harness.backFace,
+			getModeClass: (mode) => `pet--${mode}`,
+			resolveSnapshot: (slot) => ({
+				slot,
+				assetKey: slot,
+				src: `/${slot}.png`,
+				hitTestSrc: `/${slot}.png`,
+			}),
+			getCurrentMode: () => 'feedback-shy',
+		});
+
+		renderer.render({
+			mode: 'feedback-shy',
+			visualSlot: 'feedback-shy',
+			animateFlip: false,
+			from: 'idle',
+			appliedAction: {
+				reviewActionId: 'panic-shake',
+				mode: 'feedback-shy',
+				triggerType: 'manual',
+				label: '害羞抖动',
+				effectPresets: ['alert-pop', 'micro-tilt'],
+				playbackMode: 'once',
+				definition: {
+					id: 'panic-shake',
+					group: 'mischievous',
+					label: '害羞抖动',
+					description: '在小尺寸下也能读清楚的害羞抖动。',
+					baseSlot: 'feedback-shy',
+					baseAssetSrc: '/feedback-shy.png',
+					effectPresets: ['alert-pop', 'micro-tilt'],
+					durationMs: 900,
+					loopMode: 'once',
+					requiresNewArt: true,
+					notes: '测试用动作。',
+				},
+			},
+		});
+
+		expect(harness.stage.dataset.petAppliedActionId).toBe('panic-shake');
+		expect(harness.stage.dataset.petAppliedActionLabel).toBe('害羞抖动');
+		expect(harness.stage.dataset.petEffectPresets).toBe('alert-pop micro-tilt');
+		expect(harness.stage.dataset.petPlaybackMode).toBe('once');
+
+		renderer.render({
+			mode: 'idle',
+			visualSlot: 'idle',
+			animateFlip: false,
+			from: 'feedback-shy',
+			appliedAction: null,
+		});
+
+		expect(harness.stage.dataset.petAppliedActionId).toBeUndefined();
+		expect(harness.stage.dataset.petAppliedActionLabel).toBeUndefined();
+		expect(harness.stage.dataset.petEffectPresets).toBeUndefined();
+		expect(harness.stage.dataset.petPlaybackMode).toBeUndefined();
+	});
+
 	it('preloads the hidden face and completes a flip transition onto the landed side', async () => {
 		const harness = createRendererHarness();
 		let currentMode: 'idle' | 'feedback-head-pat' = 'feedback-head-pat';

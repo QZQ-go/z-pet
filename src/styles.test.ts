@@ -406,6 +406,16 @@ describe('styles', () => {
 		expectRuleContains('.pet-playground-action-review', [
 			/width:\s*min\(100%,\s*1180px\);/,
 		]);
+		expectRuleContains('.pet-playground-action-review__applied', [
+			/display:\s*flex;/,
+			/flex-direction:\s*column;/,
+			/gap:\s*12px;/,
+		]);
+		expectRuleContains('.pet-playground-action-review__applied-grid', [
+			/display:\s*grid;/,
+			/grid-template-columns:\s*repeat\(auto-fit,\s*minmax\(180px,\s*1fr\)\);/,
+			/gap:\s*12px;/,
+		]);
 		expectRuleContains('.pet-playground-action-review__layout', [
 			/display:\s*grid;/,
 			/grid-template-columns:\s*minmax\(0,\s*1\.6fr\)\s*minmax\(320px,\s*380px\);/,
@@ -426,6 +436,22 @@ describe('styles', () => {
 		]);
 		expect(styles).not.toMatch(/\.pet-playground-action-review[^\n]*pet-terminal-picker__/);
 		expect(styles).not.toMatch(/\.pet-playground-action-review[^\n]*pet-gallery-preview-window__/);
+	});
+
+	it('adds runtime applied-action selectors without leaking playground hooks into the live pet stage', () => {
+		expectRuleContains('.pet-stage[data-pet-effect-presets~="overshoot-bounce"][data-pet-playback-mode="once"] .pet-card__flip-layer', [
+			/animation:\s*pet-action-review-overshoot-once\s+980ms\s+cubic-bezier\(0\.16,\s*1,\s*0\.3,\s*1\)\s+1\s+both;/,
+		]);
+		expectRuleContains('.pet-stage[data-pet-effect-presets~="micro-tilt"][data-pet-playback-mode="once"] .pet-card', [
+			/animation:\s*pet-action-review-tilt-once\s+980ms\s+cubic-bezier\(0\.22,\s*1,\s*0\.36,\s*1\)\s+1\s+both;/,
+		]);
+		expectRuleContains('.pet-stage[data-pet-effect-presets~="peek-hide-reveal"][data-pet-playback-mode="once"] .pet-image', [
+			/animation:\s*pet-action-review-peek-once\s+1\.1s\s+cubic-bezier\(0\.2,\s*0\.9,\s*0\.2,\s*1\)\s+1\s+both;/,
+		]);
+		expectRuleContains('.pet-stage[data-pet-effect-presets~="scale-pulse"][data-pet-playback-mode="once"] .pet-image', [
+			/animation:\s*pet-action-review-scale-once\s+900ms\s+cubic-bezier\(0\.2,\s*0\.9,\s*0\.2,\s*1\)\s+1\s+both;/,
+		]);
+		expect(styles).not.toMatch(/\.pet-stage[^\n]*pet-playground-action-review__/);
 	});
 
   it('styles the gallery as a flat tiled library with lightweight overflow actions', () => {

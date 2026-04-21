@@ -2,6 +2,14 @@ import { describe, expect, it } from 'vitest';
 import { createPetOrchestrator } from './pet-orchestrator';
 
 describe('createPetOrchestrator', () => {
+	it('exposes the current applied action when booting directly into an applied mode', () => {
+		const orchestrator = createPetOrchestrator({ initialMode: 'feedback-head-pat' });
+
+		expect(orchestrator.getCurrentAppliedAction()).toEqual(
+			expect.objectContaining({ reviewActionId: 'peek-out', label: '快乐摇摆' }),
+		);
+	});
+
   it('toggles idle to working on user toggle intent', () => {
     const orchestrator = createPetOrchestrator({ initialMode: 'idle' });
 
@@ -11,6 +19,7 @@ describe('createPetOrchestrator', () => {
       visualSlot: 'working',
       animateFlip: true,
       returnTo: null,
+		appliedAction: null,
     });
     expect(orchestrator.getMode()).toBe('working');
   });
@@ -24,6 +33,7 @@ describe('createPetOrchestrator', () => {
       visualSlot: 'working',
       animateFlip: true,
       returnTo: null,
+		appliedAction: null,
     });
     expect(orchestrator.getMode()).toBe('working');
   });
@@ -37,6 +47,10 @@ describe('createPetOrchestrator', () => {
       visualSlot: 'rest-tiptoe',
       animateFlip: true,
       returnTo: 'idle',
+		appliedAction: expect.objectContaining({
+			reviewActionId: 'stretch-pop',
+			label: '跳一跳',
+		}),
     });
     expect(orchestrator.getMode()).toBe('rest-tiptoe');
   });
@@ -50,6 +64,7 @@ describe('createPetOrchestrator', () => {
       visualSlot: 'rest-popsicle',
       animateFlip: true,
       returnTo: 'idle',
+		appliedAction: null,
     });
     expect(orchestrator.getMode()).toBe('rest-popsicle');
   });
@@ -63,6 +78,7 @@ describe('createPetOrchestrator', () => {
       visualSlot: 'rest-phone',
       animateFlip: true,
       returnTo: 'idle',
+		appliedAction: null,
     });
     expect(orchestrator.getMode()).toBe('rest-phone');
   });
@@ -78,6 +94,7 @@ describe('createPetOrchestrator', () => {
       visualSlot: 'idle',
       animateFlip: true,
       returnTo: null,
+		appliedAction: null,
     });
     expect(orchestrator.getMode()).toBe('idle');
   });
@@ -91,6 +108,7 @@ describe('createPetOrchestrator', () => {
       visualSlot: 'idle',
       animateFlip: true,
       returnTo: null,
+		appliedAction: null,
     });
     expect(orchestrator.getMode()).toBe('idle');
   });
@@ -104,9 +122,50 @@ describe('createPetOrchestrator', () => {
       visualSlot: 'feedback-head-pat',
       animateFlip: true,
       returnTo: 'idle',
+		  appliedAction: expect.objectContaining({
+			  reviewActionId: 'peek-out',
+			  label: '快乐摇摆',
+		  }),
     });
     expect(orchestrator.getMode()).toBe('feedback-head-pat');
   });
+
+	it('cycles through multiple applied actions that share the same landed mode', () => {
+		const orchestrator = createPetOrchestrator({ initialMode: 'idle' });
+
+		expect(orchestrator.handleIntent({ type: 'user-feedback', target: 'feedback-shy' })).toEqual({
+			from: 'idle',
+			to: 'feedback-shy',
+			visualSlot: 'feedback-shy',
+			animateFlip: true,
+			returnTo: 'idle',
+			appliedAction: expect.objectContaining({
+				reviewActionId: 'smug-tilt',
+				label: '得意歪头',
+			}),
+		});
+
+		expect(orchestrator.handleIntent({ type: 'scheduler-return' })).toEqual({
+			from: 'feedback-shy',
+			to: 'idle',
+			visualSlot: 'idle',
+			animateFlip: true,
+			returnTo: null,
+			appliedAction: null,
+		});
+
+		expect(orchestrator.handleIntent({ type: 'user-feedback', target: 'feedback-shy' })).toEqual({
+			from: 'idle',
+			to: 'feedback-shy',
+			visualSlot: 'feedback-shy',
+			animateFlip: true,
+			returnTo: 'idle',
+			appliedAction: expect.objectContaining({
+				reviewActionId: 'panic-shake',
+				label: '害羞抖动',
+			}),
+		});
+	});
 
   it('returns from a feedback pose back to the idle mainline state', () => {
     const orchestrator = createPetOrchestrator({ initialMode: 'working' });
@@ -119,6 +178,7 @@ describe('createPetOrchestrator', () => {
       visualSlot: 'idle',
       animateFlip: true,
       returnTo: null,
+		appliedAction: null,
     });
     expect(orchestrator.getMode()).toBe('idle');
   });
@@ -132,6 +192,10 @@ describe('createPetOrchestrator', () => {
       visualSlot: 'feedback-head-pat',
       animateFlip: true,
       returnTo: 'idle',
+		appliedAction: expect.objectContaining({
+			reviewActionId: 'peek-out',
+			label: '快乐摇摆',
+		}),
     });
 
     expect(orchestrator.handleIntent({ type: 'user-feedback', target: 'feedback-shy' })).toEqual({
@@ -140,6 +204,10 @@ describe('createPetOrchestrator', () => {
       visualSlot: 'feedback-shy',
       animateFlip: true,
       returnTo: 'idle',
+		appliedAction: expect.objectContaining({
+			reviewActionId: 'smug-tilt',
+			label: '得意歪头',
+		}),
     });
 
     expect(orchestrator.handleIntent({ type: 'scheduler-return' })).toEqual({
@@ -148,6 +216,7 @@ describe('createPetOrchestrator', () => {
       visualSlot: 'idle',
       animateFlip: true,
       returnTo: null,
+		appliedAction: null,
     });
     expect(orchestrator.getMode()).toBe('idle');
   });

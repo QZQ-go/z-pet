@@ -245,6 +245,57 @@ describe('pet-runtime', () => {
     expect(backImage.getAttribute('src')).toBe('/idle.png');
   });
 
+	it('threads applied action metadata onto the live stage for automatic and manual behaviors', async () => {
+		const harness = createRuntimeHarness();
+		const random = vi.fn().mockReturnValueOnce(1).mockReturnValueOnce(0.35).mockReturnValueOnce(1);
+		const runtime = createPetRuntime({
+			stage: harness.stage,
+			card: harness.card,
+			image: harness.image,
+			frontFace: harness.frontFace,
+			backFace: harness.backFace,
+			controlSurface: harness.controlSurface,
+			hitTester: harness.hitTester,
+			windowController: harness.windowController,
+			state: harness.state,
+			appearance: createTestAppearance(),
+			random,
+		});
+
+		runtime.attach();
+		await vi.advanceTimersByTimeAsync(PET_IDLE_REST_DELAY_MS + PET_IDLE_REST_DELAY_JITTER_MS);
+
+		expect(harness.stage.dataset.petAppliedActionId).toBe('stretch-pop');
+		expect(harness.stage.dataset.petAppliedActionLabel).toBe('跳一跳');
+		expect(harness.stage.dataset.petEffectPresets).toBe('overshoot-bounce scale-pulse');
+
+		harness.card.dispatchEvent(new MouseEvent('click', { bubbles: true, clientY: 40 }));
+
+		expect(harness.stage.dataset.petAppliedActionId).toBe('peek-out');
+		expect(harness.stage.dataset.petAppliedActionLabel).toBe('快乐摇摆');
+		expect(harness.stage.dataset.petEffectPresets).toBe('peek-hide-reveal micro-tilt');
+	});
+
+	it('hydrates applied action metadata immediately when booting into an already-applied mode', () => {
+		const harness = createRuntimeHarness();
+		createPetRuntime({
+			stage: harness.stage,
+			card: harness.card,
+			image: harness.image,
+			frontFace: harness.frontFace,
+			backFace: harness.backFace,
+			controlSurface: harness.controlSurface,
+			hitTester: harness.hitTester,
+			windowController: harness.windowController,
+			state: { mode: 'feedback-head-pat' },
+			appearance: createTestAppearance(),
+		});
+
+		expect(harness.stage.dataset.petAppliedActionId).toBe('peek-out');
+		expect(harness.stage.dataset.petAppliedActionLabel).toBe('快乐摇摆');
+		expect(harness.stage.dataset.petEffectPresets).toBe('peek-hide-reveal micro-tilt');
+	});
+
   it('enters the phone-call feedback pose when the context menu opens and returns after a delayed close', async () => {
     const harness = createRuntimeHarness();
     const runtime = createPetRuntime({

@@ -108,6 +108,7 @@ export function createPetRuntime({
 			visualSlot: plan.visualSlot,
 			animateFlip: plan.animateFlip,
 			from: plan.from,
+			appliedAction: plan.appliedAction,
 		});
 	}
 
@@ -240,6 +241,7 @@ export function createPetRuntime({
 		visualSlot: state.mode,
 		animateFlip: false,
 		from: state.mode,
+		appliedAction: orchestrator.getCurrentAppliedAction(),
 	});
 	onModeChanged?.(state.mode);
 
@@ -320,6 +322,7 @@ export function createPetRuntime({
 				visualSlot: state.mode,
 				animateFlip: false,
 				from: state.mode,
+				appliedAction: orchestrator.getCurrentAppliedAction(),
 			});
 			return Promise.resolve();
 		}

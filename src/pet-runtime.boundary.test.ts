@@ -126,6 +126,7 @@ describe('pet-runtime boundary composition', () => {
     };
     const orchestrator = {
       getMode: vi.fn(() => 'idle' as const),
+		  getCurrentAppliedAction: vi.fn(() => null),
       handleIntent: vi.fn((intent: { type: 'scheduler-enter-rest'; target: 'rest-phone' | 'rest-tiptoe' } | { type: 'scheduler-return' } | { type: 'toggle-working' }) => {
         if (intent.type === 'scheduler-enter-rest') {
           return {
@@ -134,6 +135,7 @@ describe('pet-runtime boundary composition', () => {
             visualSlot: intent.target,
             animateFlip: true,
             returnTo: 'idle' as const,
+				appliedAction: null,
           };
         }
 
@@ -143,6 +145,7 @@ describe('pet-runtime boundary composition', () => {
           visualSlot: 'idle' as const,
           animateFlip: true,
           returnTo: null,
+			appliedAction: null,
         };
       }),
     };
@@ -225,12 +228,14 @@ describe('pet-runtime boundary composition', () => {
     vi.doMock('./pet-orchestrator', () => ({
       createPetOrchestrator: vi.fn(() => ({
         getMode: vi.fn(() => 'idle' as const),
+			getCurrentAppliedAction: vi.fn(() => null),
         handleIntent: vi.fn(() => ({
           from: 'idle' as const,
           to: 'idle' as const,
           visualSlot: 'idle' as const,
           animateFlip: true,
           returnTo: null,
+			appliedAction: null,
         })),
       })),
     }));
@@ -274,12 +279,14 @@ describe('pet-runtime boundary composition', () => {
     };
     const orchestrator = {
       getMode: vi.fn(() => 'rest-phone' as const),
+		  getCurrentAppliedAction: vi.fn(() => null),
       handleIntent: vi.fn(() => ({
         from: 'rest-phone' as const,
         to: 'idle' as const,
         visualSlot: 'idle' as const,
         animateFlip: true,
         returnTo: null,
+			appliedAction: null,
       })),
     };
 
