@@ -53,6 +53,8 @@ export interface PetActionReviewDefinition {
 	notes: string;
 }
 
+export type PetActionReviewId = PetActionReviewDefinition['id'];
+
 export const PET_ACTION_REVIEW_BASE_SLOTS = {
 	idle: {
 		id: 'idle',
@@ -192,7 +194,7 @@ const PET_ACTION_REVIEW_DEFINITION_INPUTS = [
 	{
 		id: 'stretch-pop',
 		group: 'healing',
-		label: '伸懒腰',
+		label: '跳一跳',
 		description: '偏夸张的醒神伸展，最好配一张更明确的新姿态图。',
 		baseSlot: 'rest-tiptoe',
 		baseAssetSrc: restTiptoe,
@@ -218,7 +220,7 @@ const PET_ACTION_REVIEW_DEFINITION_INPUTS = [
 	{
 		id: 'peek-out',
 		group: 'mischievous',
-		label: '探头偷看',
+		label: '快乐摇摆',
 		description: '稍微探出一点头，带出好奇偷看的感觉。',
 		baseSlot: 'feedback-head-pat',
 		baseAssetSrc: feedbackHeadPat,
@@ -231,7 +233,7 @@ const PET_ACTION_REVIEW_DEFINITION_INPUTS = [
 	{
 		id: 'double-take',
 		group: 'mischievous',
-		label: '二次回望',
+		label: '嘿！',
 		description: '靠快速节奏做出吃惊后再看一眼的反应。',
 		baseSlot: 'feedback-phone-call',
 		baseAssetSrc: feedbackPhoneCall,
@@ -239,7 +241,7 @@ const PET_ACTION_REVIEW_DEFINITION_INPUTS = [
 		durationMs: 1200,
 		loopMode: 'once',
 		requiresNewArt: true,
-		notes: '在专用二次回望姿态出现前先临时绑定现有素材。',
+		notes: '在专用回望姿态出现前先临时绑定现有素材。',
 	},
 	{
 		id: 'stumble-bounce',
@@ -270,7 +272,7 @@ const PET_ACTION_REVIEW_DEFINITION_INPUTS = [
 	{
 		id: 'panic-shake',
 		group: 'mischievous',
-		label: '慌张抖动',
+		label: '害羞抖动',
 		description: '在小尺寸下也能读清楚的慌乱抖动。',
 		baseSlot: 'feedback-shy',
 		baseAssetSrc: feedbackShy,
@@ -278,7 +280,7 @@ const PET_ACTION_REVIEW_DEFINITION_INPUTS = [
 		durationMs: 900,
 		loopMode: 'once',
 		requiresNewArt: true,
-		notes: '在专用慌张姿态出现前先临时绑定现有素材。',
+		notes: '在专用害羞抖动姿态出现前先临时绑定现有素材。',
 	},
 	{
 		id: 'notice-pop',
@@ -388,3 +390,9 @@ const PET_ACTION_REVIEW_DEFINITION_INPUTS = [
 
 export const PET_ACTION_REVIEW_DEFINITIONS: readonly PetActionReviewDefinition[] =
 	PET_ACTION_REVIEW_DEFINITION_INPUTS.map(createPetActionReviewDefinition);
+
+export function getPetActionReviewDefinitionById(
+	actionId: string,
+): PetActionReviewDefinition | undefined {
+	return PET_ACTION_REVIEW_DEFINITIONS.find((action) => action.id === actionId);
+}
