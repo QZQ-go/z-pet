@@ -26,6 +26,7 @@ interface PetAppliedPetActionInput {
 const PET_APPLIED_PET_ACTION_INPUTS = [
 	{ reviewActionId: 'stretch-pop', mode: 'rest-tiptoe', triggerType: 'automatic' },
 	{ reviewActionId: 'peek-out', mode: 'feedback-head-pat', triggerType: 'manual' },
+	{ reviewActionId: 'notice-pop', mode: 'feedback-head-pat', triggerType: 'manual' },
 	{ reviewActionId: 'double-take', mode: 'feedback-phone-call', triggerType: 'manual' },
 	{ reviewActionId: 'smug-tilt', mode: 'feedback-shy', triggerType: 'manual' },
 	{ reviewActionId: 'panic-shake', mode: 'feedback-shy', triggerType: 'manual' },
@@ -58,4 +59,21 @@ export const PET_APPLIED_PET_ACTIONS: readonly PetAppliedPetAction[] =
 
 export function getAppliedPetActionsForMode(mode: PetMode): PetAppliedPetAction[] {
 	return PET_APPLIED_PET_ACTIONS.filter((action) => action.mode === mode);
+}
+
+export function getAppliedPetActionForMode(
+	mode: PetMode,
+	selectedAppliedActionId?: string | null,
+): PetAppliedPetAction | null {
+	const actions = getAppliedPetActionsForMode(mode);
+
+	if (actions.length === 0) {
+		return null;
+	}
+
+	if (selectedAppliedActionId) {
+		return actions.find((action) => action.reviewActionId === selectedAppliedActionId) ?? actions[0] ?? null;
+	}
+
+	return actions[0] ?? null;
 }

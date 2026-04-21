@@ -12,6 +12,7 @@ describe('pet-applied-actions', () => {
 		]);
 		expect(getAppliedPetActionsForMode('feedback-head-pat').map((action) => action.reviewActionId)).toEqual([
 			'peek-out',
+			'notice-pop',
 		]);
 		expect(getAppliedPetActionsForMode('feedback-phone-call').map((action) => action.reviewActionId)).toEqual([
 			'double-take',
