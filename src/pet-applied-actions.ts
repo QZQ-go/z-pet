@@ -1,9 +1,6 @@
+import type { PetActionEffectPreset, PetActionReviewDefinition } from './pet-playground-action-review-model';
+import { getPetActionReviewDefinitionById } from './pet-playground-action-review-model';
 import type { PetMode } from './pet-state';
-import {
-	getPetActionReviewDefinitionById,
-	type PetActionEffectPreset,
-	type PetActionReviewDefinition,
-} from './pet-playground-action-review-model';
 
 export type PetAppliedActionTriggerType = 'automatic' | 'manual';
 
@@ -21,9 +18,16 @@ interface PetAppliedPetActionInput {
 	reviewActionId: string;
 	mode: PetMode;
 	triggerType: PetAppliedActionTriggerType;
+	runtimeLabelOverride?: string;
 }
 
 const PET_APPLIED_PET_ACTION_INPUTS = [
+	{
+		reviewActionId: 'soft-breath',
+		mode: 'idle',
+		triggerType: 'automatic',
+		runtimeLabelOverride: '静息',
+	},
 	{ reviewActionId: 'stretch-pop', mode: 'rest-tiptoe', triggerType: 'automatic' },
 	{ reviewActionId: 'peek-out', mode: 'feedback-head-pat', triggerType: 'manual' },
 	{ reviewActionId: 'notice-pop', mode: 'feedback-head-pat', triggerType: 'manual' },
@@ -47,7 +51,7 @@ function createAppliedPetAction(action: PetAppliedPetActionInput): PetAppliedPet
 
 	return {
 		...action,
-		label: definition.label,
+		label: action.runtimeLabelOverride ?? definition.label,
 		effectPresets: definition.effectPresets,
 		playbackMode: definition.loopMode,
 		definition,

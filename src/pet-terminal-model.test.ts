@@ -2,10 +2,13 @@ import { describe, expect, it } from 'vitest';
 import { createDesktopPetTerminalModel } from './pet-terminal-model';
 
 describe('pet-terminal-model', () => {
-  function getActionGroup(slot: string) {
+  function getActionGroup(
+    slot: string,
+    actionGroupSettings: Record<string, { durationMs: number; selectedAppliedActionId: string | null }> = {},
+  ) {
     const model = createDesktopPetTerminalModel({
       appearanceSources: {},
-      actionGroupSettings: {},
+      actionGroupSettings,
     });
     const actionGroup = model.actionGroups.find((group) => group.slot === slot);
 
@@ -72,7 +75,7 @@ describe('pet-terminal-model', () => {
 
     expect(idle).toMatchObject({
       isCustomized: true,
-      runtimeActionSummary: '当前没有已应用的运行时动作映射',
+      runtimeActionSummary: '当前动作：静息',
     });
     expect(idle?.stateGroupRuleSummary).toContain('默认回到这里');
   });
@@ -108,6 +111,73 @@ describe('pet-terminal-model', () => {
       selectedAppliedActionPlaybackMode: 'loop',
     });
     expect(shyGroup?.selectedAppliedActionEffectPresets).toContain('micro-tilt');
+  });
+
+  it('returns the canonical idle runtime action by default', () => {
+    const idleGroup = getActionGroup('idle');
+
+    expect(idleGroup).toBeDefined();
+    expect(idleGroup?.availableAppliedActions).toContainEqual({
+      id: 'soft-breath',
+      label: '静息',
+    });
+    expect(idleGroup?.defaultAppliedActionId).toBe('soft-breath');
+    expect(idleGroup?.selectedAppliedActionId).toBe('soft-breath');
+    expect(idleGroup?.selectedAppliedActionLabel).toBe('静息');
+    expect(idleGroup?.runtimeActionSummary).toBe('当前动作：静息');
+    expect(idleGroup?.canSwitchAction).toBe(false);
+  });
+
+  it('prefers a valid stored selected applied action id over the slot default', () => {
+    const shyGroup = getActionGroup('feedback-shy', {
+      'feedback-shy': {
+        durationMs: 7000,
+        selectedAppliedActionId: 'panic-shake',
+      },
+    });
+
+    expect(shyGroup?.availableAppliedActions).toEqual([
+      { id: 'smug-tilt', label: '得意歪头' },
+      { id: 'panic-shake', label: '害羞抖动' },
+    ]);
+    expect(shyGroup?.defaultAppliedActionId).toBe('smug-tilt');
+    expect(shyGroup?.selectedAppliedActionId).toBe('panic-shake');
+    expect(shyGroup?.selectedAppliedActionLabel).toBe('害羞抖动');
+    expect(shyGroup?.canSwitchAction).toBe(true);
+  });
+
+  it('exposes a clean selected label when only one action exists', () => {
+    const idleGroup = getActionGroup('idle');
+
+    expect(idleGroup?.availableAppliedActions).toHaveLength(1);
+    expect(idleGroup?.selectedAppliedActionLabel).toBe('静息');
+    expect(idleGroup?.canSwitchAction).toBe(false);
+  });
+
+  it('exposes switchable action facts when multiple actions exist', () => {
+    const shyGroup = getActionGroup('feedback-shy');
+
+    expect(shyGroup?.availableAppliedActions).toEqual([
+      { id: 'smug-tilt', label: '得意歪头' },
+      { id: 'panic-shake', label: '害羞抖动' },
+    ]);
+    expect(shyGroup?.defaultAppliedActionId).toBe('smug-tilt');
+    expect(shyGroup?.selectedAppliedActionId).toBe('smug-tilt');
+    expect(shyGroup?.selectedAppliedActionLabel).toBe('得意歪头');
+    expect(shyGroup?.canSwitchAction).toBe(true);
+  });
+
+  it('drops invalid stored selected action ids from the read model', () => {
+    const shyGroup = getActionGroup('feedback-shy', {
+      'feedback-shy': {
+        durationMs: 7000,
+        selectedAppliedActionId: 'missing-action',
+      },
+    });
+
+    expect(shyGroup?.defaultAppliedActionId).toBe('smug-tilt');
+    expect(shyGroup?.selectedAppliedActionId).toBe('smug-tilt');
+    expect(shyGroup?.selectedAppliedActionLabel).toBe('得意歪头');
   });
 
   it('keeps runtime-applied facts separate from the removed legacy actionType field', () => {

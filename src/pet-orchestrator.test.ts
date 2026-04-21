@@ -88,28 +88,34 @@ describe('createPetOrchestrator', () => {
 
     orchestrator.handleIntent({ type: 'scheduler-enter-rest', target: 'rest-phone' });
 
-    expect(orchestrator.handleIntent({ type: 'scheduler-return' })).toEqual({
-      from: 'rest-phone',
-      to: 'idle',
-      visualSlot: 'idle',
-      animateFlip: true,
-      returnTo: null,
-		appliedAction: null,
-    });
+			expect(orchestrator.handleIntent({ type: 'scheduler-return' })).toEqual({
+				from: 'rest-phone',
+				to: 'idle',
+				visualSlot: 'idle',
+				animateFlip: true,
+				returnTo: null,
+				appliedAction: expect.objectContaining({
+					reviewActionId: 'soft-breath',
+					label: '静息',
+				}),
+		});
     expect(orchestrator.getMode()).toBe('idle');
   });
 
   it('returns to idle when no remembered return target exists', () => {
     const orchestrator = createPetOrchestrator({ initialMode: 'rest-phone' });
 
-    expect(orchestrator.handleIntent({ type: 'scheduler-return' })).toEqual({
-      from: 'rest-phone',
-      to: 'idle',
-      visualSlot: 'idle',
-      animateFlip: true,
-      returnTo: null,
-		appliedAction: null,
-    });
+		expect(orchestrator.handleIntent({ type: 'scheduler-return' })).toEqual({
+			from: 'rest-phone',
+			to: 'idle',
+			visualSlot: 'idle',
+			animateFlip: true,
+			returnTo: null,
+			appliedAction: expect.objectContaining({
+				reviewActionId: 'soft-breath',
+				label: '静息',
+			}),
+		});
     expect(orchestrator.getMode()).toBe('idle');
   });
 
@@ -151,7 +157,10 @@ describe('createPetOrchestrator', () => {
 			visualSlot: 'idle',
 			animateFlip: true,
 			returnTo: null,
-			appliedAction: null,
+			appliedAction: expect.objectContaining({
+				reviewActionId: 'soft-breath',
+				label: '静息',
+			}),
 		});
 
 		expect(orchestrator.handleIntent({ type: 'user-feedback', target: 'feedback-shy' })).toEqual({
@@ -172,14 +181,17 @@ describe('createPetOrchestrator', () => {
 
     orchestrator.handleIntent({ type: 'user-feedback', target: 'feedback-shy' });
 
-    expect(orchestrator.handleIntent({ type: 'scheduler-return' })).toEqual({
-      from: 'feedback-shy',
-      to: 'idle',
-      visualSlot: 'idle',
-      animateFlip: true,
-      returnTo: null,
-		appliedAction: null,
-    });
+		expect(orchestrator.handleIntent({ type: 'scheduler-return' })).toEqual({
+			from: 'feedback-shy',
+			to: 'idle',
+			visualSlot: 'idle',
+			animateFlip: true,
+			returnTo: null,
+			appliedAction: expect.objectContaining({
+				reviewActionId: 'soft-breath',
+				label: '静息',
+			}),
+		});
     expect(orchestrator.getMode()).toBe('idle');
   });
 
@@ -210,14 +222,17 @@ describe('createPetOrchestrator', () => {
 		}),
     });
 
-    expect(orchestrator.handleIntent({ type: 'scheduler-return' })).toEqual({
-      from: 'feedback-shy',
-      to: 'idle',
-      visualSlot: 'idle',
-      animateFlip: true,
-      returnTo: null,
-		appliedAction: null,
-    });
+		expect(orchestrator.handleIntent({ type: 'scheduler-return' })).toEqual({
+			from: 'feedback-shy',
+			to: 'idle',
+			visualSlot: 'idle',
+			animateFlip: true,
+			returnTo: null,
+			appliedAction: expect.objectContaining({
+				reviewActionId: 'soft-breath',
+				label: '静息',
+			}),
+		});
     expect(orchestrator.getMode()).toBe('idle');
   });
 });
