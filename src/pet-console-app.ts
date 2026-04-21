@@ -1,3 +1,4 @@
+import { getAppliedPetActionsForMode } from "./pet-applied-actions";
 import {
 	getPetSlotBindings,
 	type PetAppearanceConfig,
@@ -22,6 +23,7 @@ import {
 import { createPetPreferencesService } from "./pet-preferences-service";
 import {
 	createDesktopPetTerminalModel,
+	type PetActionGroupSetting,
 	type PetTerminalStateGroup,
 } from "./pet-terminal-model";
 
@@ -194,6 +196,10 @@ function formatDuration(milliseconds: number): string {
 		: `${seconds.toFixed(1)}s`;
 }
 
+function getEffectPresetTokens(effectPresets: readonly string[]): string {
+	return effectPresets.join(" ");
+}
+
 function escapeHtml(value: string): string {
 	return value
 		.replace(/&/g, "&amp;")
@@ -217,6 +223,74 @@ function resolveFirstNonEmptyGalleryLabel(...values: unknown[]): string | null {
 	}
 
 	return null;
+}
+
+function resolveTerminalPreviewAction(
+	slot: PetVisualSlot,
+	selectedAppliedActionId: string | null,
+) {
+	const appliedActions = getAppliedPetActionsForMode(slot);
+
+	if (appliedActions.length === 0) {
+		return null;
+	}
+
+	const selectedAppliedAction =
+		selectedAppliedActionId === null
+			? null
+			: appliedActions.find((action) => action.reviewActionId === selectedAppliedActionId) ?? null;
+
+	if (selectedAppliedAction !== null) {
+		return selectedAppliedAction;
+	}
+
+	return appliedActions[0] ?? null;
+}
+
+function renderTerminalActionGroupPreviewMedia({
+	slot,
+	name,
+	previewSrc,
+	selectedAppliedActionId,
+}: {
+	slot: PetVisualSlot;
+	name: string;
+	previewSrc: string;
+	selectedAppliedActionId: string | null;
+}): string {
+	const previewAction = resolveTerminalPreviewAction(slot, selectedAppliedActionId);
+	const escapedSlot = escapeHtml(slot);
+	const escapedName = escapeHtml(name);
+	const escapedPreviewSrc = escapeHtml(previewSrc);
+
+	if (previewAction === null) {
+		return `<img class="pet-console-asset-card__preview pet-terminal-action-group__preview" data-settings-preview="${escapedSlot}" src="${escapedPreviewSrc}" alt="${escapedName}" />`;
+	}
+
+	return `
+		<span
+			class="pet-terminal-action-group__preview-stage"
+			data-action-review-preview-stage
+			data-action-id="${escapeHtml(previewAction.reviewActionId)}"
+			data-playback-mode="loop"
+			data-effect-presets="${escapeHtml(getEffectPresetTokens(previewAction.effectPresets))}"
+		>
+			<span class="pet-playground-action-review__preview-frame">
+				<span class="pet-playground-action-review__preview-tilt">
+					<span class="pet-playground-action-review__preview-scale">
+						<span class="pet-playground-action-review__preview-mask">
+							<img
+								class="pet-console-asset-card__preview pet-terminal-action-group__preview pet-playground-action-review__preview-image"
+								data-settings-preview="${escapedSlot}"
+								src="${escapedPreviewSrc}"
+								alt="${escapedName}"
+							/>
+						</span>
+					</span>
+				</span>
+			</span>
+		</span>
+	`.trim();
 }
 
 function resolveUserGalleryItemLabel(item: PetGalleryItem): string {
@@ -681,6 +755,7 @@ function renderTerminalPickerItemsMarkup({
 
 function renderTerminalPicker({
 	slot,
+	actionSummary,
 	appearance,
 	systemItems,
 	galleryItems,
@@ -690,6 +765,7 @@ function renderTerminalPicker({
 	preferencesSnapshot,
 }: {
 	slot: PetVisualSlot;
+	actionSummary: string;
 	appearance: PetAppearanceConfig;
 	systemItems: readonly PetSystemGalleryItem[];
 	galleryItems: readonly PetGalleryItem[];
@@ -714,6 +790,7 @@ function renderTerminalPicker({
 				<div class="pet-console-section__heading">
 					<p class="pet-console-section__eyebrow">Picker / ${slot}</p>
 					<h3>轻量图片选择器</h3>
+					<p class="pet-console-section__caption">${actionSummary}</p>
 				</div>
 			</div>
 			<label class="pet-console-field" for="terminal-picker-search-${slot}">
@@ -768,6 +845,9 @@ function renderTerminalPickerPage({
 	currentItemId: string | null;
 	preferencesSnapshot: Pick<PetPreferences, 'gallerySystemItemNames'>;
 }): string {
+	const actionGroup = group.actionGroups.find((entry) => entry.slot === slot) ?? null;
+	const actionSummary = actionGroup?.runtimeActionSummary ?? '当前没有已应用的运行时动作映射';
+
 	return `
 		<div class="pet-terminal-picker-page" data-terminal-picker-page="${slot}">
 			<div class="pet-terminal-state-group-detail__header pet-terminal-picker-page__header">
@@ -785,11 +865,12 @@ function renderTerminalPickerPage({
 				<div class="pet-console-section__heading">
 					<p class="pet-console-section__eyebrow">Terminal / ${group.id}</p>
 					<h2>${group.name}</h2>
-					<p class="pet-console-section__caption">为 ${slot} 选择图片。搜索、当前项、已应用项与失败反馈继续在这个子页内完成；返回后回到同一状态组详情。</p>
+					<p class="pet-console-section__caption">为 ${slot} 选择图片。${actionSummary}。搜索、当前项、已应用项与失败反馈继续在这个子页内完成；返回后回到同一状态组详情。</p>
 				</div>
 			</div>
 			${renderTerminalPicker({
 				slot,
+				actionSummary,
 				appearance,
 				systemItems,
 				galleryItems,
@@ -823,7 +904,7 @@ function renderTerminalOverview({
 									<span class="pet-console-section__eyebrow">${group.id}</span>
 									<strong>${group.name}</strong>
 								</span>
-								<span class="pet-terminal-state-group-entry__description">${group.description}</span>
+								<span class="pet-terminal-state-group-entry__description">${group.description} · ${group.runtimeActionSummary}</span>
 							</span>
 							<span class="pet-terminal-state-group-entry__meta" aria-hidden="true">
 								<span>${group.actionGroupCount} 个动作组</span>
@@ -872,18 +953,25 @@ function renderTerminalStateGroupDetail({
 				${group.actionGroups
 					.map((actionGroup) => {
 						const previewSrc = resolveAssetForSlot(appearance, actionGroup.slot).src;
+						const previewMedia = renderTerminalActionGroupPreviewMedia({
+							slot: actionGroup.slot,
+							name: actionGroup.name,
+							previewSrc,
+							selectedAppliedActionId: actionGroup.selectedAppliedActionId,
+						});
 						const statusLabel = appearanceSources[actionGroup.slot]
 							? "Custom"
 							: "Default";
+						const summaryMeta = `${formatDuration(actionGroup.durationMs)} · ${actionGroup.runtimeActionSummary} · ${statusLabel}`;
 
 						return `
 							<details class="pet-terminal-action-group" data-terminal-action-group="${actionGroup.slot}"${expandedActionGroups.has(actionGroup.slot) ? " open" : ""}>
 								<summary>
 									<span class="pet-terminal-action-group__summary-copy">
 										<strong>${actionGroup.name}</strong>
-										<small>${actionGroup.description}</small>
+										<small>${actionGroup.description} · ${actionGroup.runtimeActionSummary}</small>
 									</span>
-									<span class="pet-terminal-action-group__summary-meta">${formatDuration(actionGroup.durationMs)} · ${actionGroup.actionType} · ${statusLabel}</span>
+									<span class="pet-terminal-action-group__summary-meta" data-terminal-summary-meta="${actionGroup.slot}" data-terminal-runtime-action-summary="${actionGroup.runtimeActionSummary}">${summaryMeta}</span>
 								</summary>
 								<div class="pet-terminal-action-group__body">
 									<button
@@ -894,7 +982,7 @@ function renderTerminalStateGroupDetail({
 									>
 										<span class="pet-console-asset-card__preview-wrap pet-terminal-action-group__preview-wrap">
 											<span class="pet-console-asset-card__preview-label">Preview</span>
-											<img class="pet-console-asset-card__preview pet-terminal-action-group__preview" data-settings-preview="${actionGroup.slot}" src="${previewSrc}" alt="${actionGroup.name}" />
+											${previewMedia}
 											<span
 												class="pet-terminal-action-group__preview-overlay"
 												data-terminal-preview-overlay="${actionGroup.slot}"
@@ -908,6 +996,7 @@ function renderTerminalStateGroupDetail({
 											<button class="pet-console-button pet-console-button--primary" type="button" data-terminal-choose-library="${actionGroup.slot}">从图片库选择</button>
 											<button class="pet-console-button pet-console-button--ghost" type="button" data-action="reset-terminal-asset" data-slot="${actionGroup.slot}"${appearanceSources[actionGroup.slot] ? "" : " disabled"}>恢复默认</button>
 										</div>
+										<p class="pet-terminal-action-group__hint" data-terminal-applied-action="${actionGroup.slot}">${actionGroup.runtimeActionSummary}</p>
 										<p class="pet-terminal-action-group__hint" data-terminal-library-hint>当前仅支持从图片库替换素材</p>
 										<div class="pet-terminal-action-group__field-grid">
 											<label class="pet-console-field" for="terminal-duration-${actionGroup.slot}">
@@ -920,12 +1009,18 @@ function renderTerminalStateGroupDetail({
 											</label>
 											<label class="pet-console-field" for="terminal-action-type-${actionGroup.slot}">
 												<div class="pet-console-field__header">
-													<span class="pet-console-field__title">动作类型</span>
+													<span class="pet-console-field__title">当前动作</span>
 												</div>
-										<select id="terminal-action-type-${actionGroup.slot}" class="pet-terminal-action-group__select" data-terminal-action-type="${actionGroup.slot}">
-											<option value="sway"${actionGroup.actionType === "sway" ? " selected" : ""}>静息</option>
+										<select id="terminal-action-type-${actionGroup.slot}" class="pet-terminal-action-group__select" data-terminal-action-type="${actionGroup.slot}"${actionGroup.availableAppliedActions.length === 0 ? " disabled" : ""}>
+											${actionGroup.availableAppliedActions.length === 0
+												? `<option value="" selected>当前没有可选动作</option>`
+												: actionGroup.availableAppliedActions
+													.map(
+														(action) => `<option value="${action.id}"${action.id === actionGroup.selectedAppliedActionId ? " selected" : ""}>${action.label}</option>`,
+													)
+													.join("")}
 										</select>
-									<span class="pet-console-field__hint">当前批准的动作类型只有静息，先把结构固定下来。</span>
+									<span class="pet-console-field__hint">${actionGroup.availableAppliedActions.length === 0 ? "当前没有可选动作。" : "选择该动作组当前使用的桌宠动作。"}</span>
 								</label>
 							</div>
 						</div>
@@ -1003,7 +1098,7 @@ function renderConsoleMarkup({
 	appearance: PetAppearanceConfig;
 	appearanceSources: Partial<Record<PetVisualSlot, string>>;
 	galleryItems: PetGalleryItem[];
-	terminalActionGroupSettings: Partial<Record<PetVisualSlot, { durationMs: number; actionType: "sway" }>>;
+	terminalActionGroupSettings: Partial<Record<PetVisualSlot, PetActionGroupSetting>>;
 	activeSection: PetConsoleSection;
 	activeTerminalGroupId: PetTerminalStateGroupId | null;
 	expandedActionGroups: ReadonlySet<PetVisualSlot>;
@@ -1398,16 +1493,12 @@ export function mountPetConsoleApp(
 	}
 
 	function syncTerminalActionGroupPanel(slot: PetVisualSlot): void {
-		const actionType =
-			preferences.terminalActionGroupSettings[slot]?.actionType === "sway"
-				? "sway"
-				: "sway";
 		const durationMs = clampRestDurationMs(
 			preferences.terminalActionGroupSettings[slot]?.durationMs,
 		);
 		const statusLabel = preferences.appearanceSources[slot] ? "Custom" : "Default";
 		const summaryMeta = root.querySelector<HTMLElement>(
-			`[data-terminal-action-group="${slot}"] .pet-terminal-action-group__summary-meta`,
+			`[data-terminal-summary-meta="${slot}"]`,
 		);
 		const durationOutput = root.querySelector<HTMLOutputElement>(
 			`[data-terminal-duration-output="${slot}"]`,
@@ -1420,7 +1511,9 @@ export function mountPetConsoleApp(
 		);
 
 		if (summaryMeta) {
-			summaryMeta.textContent = `${formatDuration(durationMs)} · ${actionType} · ${statusLabel}`;
+			const runtimeActionSummary =
+				summaryMeta.getAttribute("data-terminal-runtime-action-summary") ?? "当前没有已应用的运行时动作映射";
+			summaryMeta.textContent = `${formatDuration(durationMs)} · ${runtimeActionSummary} · ${statusLabel}`;
 		}
 
 		if (durationOutput) {
@@ -1432,7 +1525,7 @@ export function mountPetConsoleApp(
 		}
 
 		if (actionTypeSelect) {
-			actionTypeSelect.value = actionType;
+			actionTypeSelect.value = preferences.terminalActionGroupSettings[slot]?.selectedAppliedActionId ?? "";
 		}
 	}
 
@@ -1811,10 +1904,19 @@ export function mountPetConsoleApp(
 						applyLocalPreferenceUpdate(() =>
 							preferencesService.setTerminalActionGroupSetting(slot, {
 								durationMs: clampRestDurationMs(Number(durationInput.value)),
-								actionType: actionTypeSelect.value === "sway" ? "sway" : "sway",
+								selectedAppliedActionId: actionTypeSelect.value || null,
 							}),
 						);
+					};
+
+					const persistDurationSettings = (): void => {
+						persistActionGroupSettings();
 						syncTerminalActionGroupPanel(slot);
+					};
+
+					const persistSelectedAction = (): void => {
+						persistActionGroupSettings();
+						syncMarkup();
 					};
 
 					chooseLibraryAction.addEventListener("click", () => {
@@ -1833,8 +1935,8 @@ export function mountPetConsoleApp(
 						syncMarkup();
 					});
 
-					durationInput.addEventListener("input", persistActionGroupSettings);
-					actionTypeSelect.addEventListener("change", persistActionGroupSettings);
+					durationInput.addEventListener("input", persistDurationSettings);
+					actionTypeSelect.addEventListener("change", persistSelectedAction);
 				});
 			} else if (activeTerminalAssetsPage === "picker" && activeTerminalPickerSlot) {
 				const slot = activeTerminalPickerSlot;

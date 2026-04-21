@@ -424,7 +424,7 @@ function openRestPhoneTerminalPicker(
 			terminalActionGroupSettings: {
 				working: {
 					durationMs: 6_500,
-					actionType: 'sway',
+					selectedAppliedActionId: null,
 				},
 			},
 			galleryItems: [
@@ -464,7 +464,7 @@ function openRestPhoneTerminalPicker(
 			terminalActionGroupSettings: {
 				working: {
 					durationMs: 6_500,
-					actionType: 'sway',
+					selectedAppliedActionId: null,
 				},
 			},
 			galleryItems: [
@@ -1101,6 +1101,7 @@ function openRestPhoneTerminalPicker(
     expect(root.textContent).not.toContain('当前共有 4 个状态组；先从概览进入，再按动作组逐项编辑。');
     expect(root.querySelector('[data-terminal-state-group-card]')).toBeNull();
     expect(root.querySelector('[data-terminal-flat-slot-grid]')).toBeNull();
+		expect(root.textContent).toContain('当前动作：跳一跳');
   });
 
   it('opens a state-group detail page with collapsible action groups', () => {
@@ -1149,14 +1150,125 @@ function openRestPhoneTerminalPicker(
 
 		durationInput.value = '6500';
 		durationInput.dispatchEvent(new Event('input', { bubbles: true }));
-		actionTypeSelect.value = 'sway';
+		actionTypeSelect.value = '';
 		actionTypeSelect.dispatchEvent(new Event('change', { bubbles: true }));
 
 		expect(loadPetPreferences(storage).terminalActionGroupSettings['rest-phone']).toEqual({
 			durationMs: 6500,
-			actionType: 'sway',
+			selectedAppliedActionId: null,
 		});
 		expect(root.querySelector('[data-terminal-state-group-detail="free-activity"]')).not.toBeNull();
+	});
+
+	it('shows the runtime-applied action label in terminal state-group details', () => {
+		const root = document.createElement('div');
+		const storage = createStorageStub();
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+
+		openRestPhoneTerminalGroupDetail(root);
+
+		const appliedActionHint = root.querySelector<HTMLElement>(
+			'[data-terminal-applied-action="rest-tiptoe"]',
+		);
+
+		expect(appliedActionHint?.textContent).toContain('当前动作：跳一跳');
+		expect(root.textContent).toContain('当前动作：跳一跳');
+	});
+
+	it('does not present the legacy action type as the current action truth in terminal summaries', () => {
+		const root = document.createElement('div');
+		const storage = createStorageStub();
+
+		savePetPreferences(storage, {
+			petScale: 1,
+			restConfig: DEFAULT_PET_REST_CONFIG,
+			appearanceSources: {},
+			terminalActionGroupSettings: {
+				'feedback-shy': {
+					durationMs: 7000,
+					selectedAppliedActionId: 'smug-tilt',
+				},
+			},
+			dividerPercent: 50,
+		});
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+
+		root.querySelector<HTMLElement>('[data-console-nav="assets"]')?.click();
+		root.querySelector<HTMLElement>('[data-terminal-open-group="user-feedback"]')?.click();
+
+		const summaryMeta = root.querySelector<HTMLElement>(
+			'[data-terminal-action-group="feedback-shy"] .pet-terminal-action-group__summary-meta',
+		);
+		const appliedActionHint = root.querySelector<HTMLElement>(
+			'[data-terminal-applied-action="feedback-shy"]',
+		);
+
+		expect(summaryMeta?.textContent).not.toContain('sway');
+		expect(summaryMeta?.textContent).not.toContain('静息');
+		expect(appliedActionHint?.textContent).toContain('当前动作：得意歪头');
+		expect(root.textContent).toContain('当前动作');
+		expect(root.textContent).toContain('选择该动作组当前使用的桌宠动作');
+	});
+
+	it('renders real applied actions in the terminal dropdown', () => {
+		const root = document.createElement('div');
+		const storage = createStorageStub();
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+
+		root.querySelector<HTMLElement>('[data-console-nav="assets"]')?.click();
+		root.querySelector<HTMLElement>('[data-terminal-open-group="user-feedback"]')?.click();
+
+		const select = root.querySelector<HTMLSelectElement>(
+			'[data-terminal-action-type="feedback-shy"]',
+		);
+
+		expect(Array.from(select?.options ?? []).map((option) => option.textContent?.trim())).toEqual([
+			'得意歪头',
+			'害羞抖动',
+		]);
+		expect(root.textContent).not.toContain('动作类型（兼容字段）');
+		expect(root.textContent).not.toContain('静息');
+	});
+
+	it('persists the selected applied action id when the terminal dropdown changes', () => {
+		const root = document.createElement('div');
+		const storage = createStorageStub();
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+
+		root.querySelector<HTMLElement>('[data-console-nav="assets"]')?.click();
+		root.querySelector<HTMLElement>('[data-terminal-open-group="user-feedback"]')?.click();
+
+		const select = root.querySelector<HTMLSelectElement>(
+			'[data-terminal-action-type="feedback-shy"]',
+		);
+
+		if (!select) {
+			throw new Error('Expected feedback-shy select to mount');
+		}
+
+		select.value = 'panic-shake';
+		select.dispatchEvent(new Event('change', { bubbles: true }));
+
+		expect(loadPetPreferences(storage).terminalActionGroupSettings['feedback-shy']).toEqual({
+			durationMs: 5000,
+			selectedAppliedActionId: 'panic-shake',
+		});
 	});
 
 	it('renders a button-like terminal preview trigger with visual-only overlay copy while keeping choose-library action', () => {
@@ -1177,6 +1289,12 @@ function openRestPhoneTerminalPicker(
 		const previewOverlay = root.querySelector<HTMLElement>(
 			'[data-terminal-preview-overlay="rest-phone"]',
 		);
+		const previewImage = root.querySelector<HTMLImageElement>(
+			'[data-terminal-action-group="rest-phone"] [data-settings-preview="rest-phone"]',
+		);
+		const previewStage = root.querySelector<HTMLElement>(
+			'[data-terminal-action-group="rest-phone"] [data-action-review-preview-stage]',
+		);
 		const chooseButton = root.querySelector<HTMLButtonElement>(
 			'[data-terminal-choose-library="rest-phone"]',
 		);
@@ -1186,6 +1304,8 @@ function openRestPhoneTerminalPicker(
 		expect(previewTrigger?.getAttribute('aria-label')).toContain('更换图片');
 		expect(previewOverlay?.textContent).toContain('更换图片');
 		expect(previewOverlay?.getAttribute('aria-hidden')).toBe('true');
+		expect(previewImage?.getAttribute('src')).toBe('/rest-phone.webp');
+		expect(previewStage).toBeNull();
 		expect(chooseButton?.textContent).toContain('从图片库选择');
 
 		previewTrigger?.focus();
@@ -1195,6 +1315,95 @@ function openRestPhoneTerminalPicker(
 		);
 		expect(document.activeElement).toBe(previewTrigger);
 		expect(root.querySelector('[data-terminal-picker]')).toBeNull();
+	});
+
+	it('renders a looping preview stage for terminal action groups with a loopable applied action', () => {
+		const root = document.createElement('div');
+		const storage = createStorageStub();
+
+		savePetPreferences(storage, {
+			petScale: 1,
+			restConfig: DEFAULT_PET_REST_CONFIG,
+			appearanceSources: {},
+			terminalActionGroupSettings: {
+				'feedback-shy': {
+					durationMs: 7000,
+					selectedAppliedActionId: 'smug-tilt',
+				},
+			},
+			dividerPercent: 50,
+		});
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+
+		root.querySelector<HTMLElement>('[data-console-nav="assets"]')?.click();
+		root.querySelector<HTMLElement>('[data-terminal-open-group="user-feedback"]')?.click();
+
+		const previewStage = root.querySelector<HTMLElement>(
+			'[data-terminal-action-group="feedback-shy"] [data-action-review-preview-stage]',
+		);
+		const previewImage = root.querySelector<HTMLImageElement>(
+			'[data-terminal-action-group="feedback-shy"] [data-settings-preview="feedback-shy"]',
+		);
+
+		expect(previewStage?.getAttribute('data-action-id')).toBe('smug-tilt');
+		expect(previewStage?.getAttribute('data-playback-mode')).toBe('loop');
+		expect(previewStage?.getAttribute('data-effect-presets')).toContain('micro-tilt');
+		expect(previewImage?.getAttribute('src')).toBe('/feedback-shy.webp');
+		expect(previewImage?.getAttribute('alt')).toBe('害羞反馈组');
+	});
+
+	it('renders a looping preview stage for free-activity groups that only have once-actions', () => {
+		const root = document.createElement('div');
+		const storage = createStorageStub();
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+
+		root.querySelector<HTMLElement>('[data-console-nav="assets"]')?.click();
+		root.querySelector<HTMLElement>('[data-terminal-open-group="free-activity"]')?.click();
+
+		const previewStage = root.querySelector<HTMLElement>(
+			'[data-terminal-action-group="rest-tiptoe"] [data-action-review-preview-stage]',
+		);
+		const previewImage = root.querySelector<HTMLImageElement>(
+			'[data-terminal-action-group="rest-tiptoe"] [data-settings-preview="rest-tiptoe"]',
+		);
+
+		expect(previewStage?.getAttribute('data-action-id')).toBe('stretch-pop');
+		expect(previewStage?.getAttribute('data-playback-mode')).toBe('loop');
+		expect(previewStage?.getAttribute('data-effect-presets')).toContain('overshoot-bounce');
+		expect(previewImage?.getAttribute('src')).toBe('/rest-tiptoe.webp');
+	});
+
+	it('renders a looping preview stage for user-feedback groups that only have once-actions', () => {
+		const root = document.createElement('div');
+		const storage = createStorageStub();
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+
+		root.querySelector<HTMLElement>('[data-console-nav="assets"]')?.click();
+		root.querySelector<HTMLElement>('[data-terminal-open-group="user-feedback"]')?.click();
+
+		const previewStage = root.querySelector<HTMLElement>(
+			'[data-terminal-action-group="feedback-head-pat"] [data-action-review-preview-stage]',
+		);
+		const previewImage = root.querySelector<HTMLImageElement>(
+			'[data-terminal-action-group="feedback-head-pat"] [data-settings-preview="feedback-head-pat"]',
+		);
+
+		expect(previewStage?.getAttribute('data-action-id')).toBe('peek-out');
+		expect(previewStage?.getAttribute('data-playback-mode')).toBe('loop');
+		expect(previewStage?.getAttribute('data-effect-presets')).toContain('peek-hide-reveal');
+		expect(previewImage?.getAttribute('src')).toBe('/feedback-head-pat.webp');
 	});
 
 	it('opens the terminal picker as an assets child page instead of switching to gallery selection mode', () => {
@@ -1270,6 +1479,35 @@ function openRestPhoneTerminalPicker(
 		expect(root.querySelector('[data-console-panel="gallery"]')).toBeNull();
 		expect(root.querySelector('[data-gallery-selection-slot]')).toBeNull();
 		expect(root.querySelector('[data-gallery-apply]')).toBeNull();
+	});
+
+	it('shows the selected action context on the terminal picker page', () => {
+		const root = document.createElement('div');
+		const storage = createStorageStub();
+
+		savePetPreferences(storage, {
+			petScale: 1,
+			restConfig: DEFAULT_PET_REST_CONFIG,
+			appearanceSources: {},
+			terminalActionGroupSettings: {
+				'feedback-shy': {
+					durationMs: 7000,
+					selectedAppliedActionId: 'panic-shake',
+				},
+			},
+			dividerPercent: 50,
+		});
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+
+		root.querySelector<HTMLElement>('[data-console-nav="assets"]')?.click();
+		root.querySelector<HTMLElement>('[data-terminal-open-group="user-feedback"]')?.click();
+		root.querySelector<HTMLElement>('[data-terminal-choose-library="feedback-shy"]')?.click();
+
+		expect(root.textContent).toContain('当前动作：害羞抖动');
 	});
 
 	it('returns from the terminal picker child page to the same terminal group detail', () => {
@@ -1844,7 +2082,7 @@ function openRestPhoneTerminalPicker(
 			terminalActionGroupSettings: {
 				'rest-phone': {
 					durationMs: 6500,
-					actionType: 'sway',
+					selectedAppliedActionId: null,
 				},
 			},
 			galleryItems: [
