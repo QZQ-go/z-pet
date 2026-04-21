@@ -1,44 +1,80 @@
 # Docs 目录说明
 
-`docs/` 用来存放项目的长期文档与长期规范，主要如下
+`docs/` 用来存放项目的长期文档、长期规范与可追溯设计资料。
 
-- 当前代码的架构
-- 当前某个模块的设计规范
+当前仓库的长期文档主要分成四条主线，另有一条补充经验目录：
 
-重要：注意，如果你当前需要改动某个模块，一定要读该模块的设计规范再下刀
-其他的文档按需读取即可，每个目录下（除了superpowers）都有索引文件，可以帮助你定位文档
+- `architecture/`：稳定的技术边界、职责划分与代码位置
+- `product/`：面向用户能力的产品定义、信息架构与长期 authoring 主线
+- `design/`：视觉语言、布局、交互与 UI 设计规范
+- `superpowers/`：agent 生成的 specs / plans，保留为历史追溯资料，而不是默认长期事实来源
+- `learning/`：疑难问题、排障经验与后续可复用的经验记录
+
+重要：如果你当前需要改动某个模块，不要只靠文件名猜。先读对应目录的 `INDEX` 或 `README`，确认这份文档到底属于产品、架构还是视觉设计，再决定应该跟随哪一条约束。
 
 ## 子目录职责
 
 ### `architecture/`
 
-存放项目架构：
+存放项目的长期技术边界与代码地图，例如：
 
 - `overview.md`：项目整体架构概览
+- `pet-scheduler-design.md`：桌宠调度器边界，负责触发时机、持续时间与切换资格
+- `pet-orchestrator-design.md`：桌宠编排器边界，负责行为语义、动作组与回退组织
+- `pet-image-manager-design.md`：桌宠图片管理器边界，负责语义槽位、素材绑定与图片解析
 - `preferences-state.md`：共享偏好设置、应用状态与设置表面边界
-- `pet-runtime.md`：桌宠运行时相关设计，负责桌宠一切美术表现相关调度
-- `control-surface.md`：控制面或交互入口设计，在本项目中主要指右键菜单栏、控制台入口与临时编辑表面
-- `ai-gateway.md`：AI 接入层相关设计，暂时未开发
+- `pet-runtime.md`：桌宠运行时边界，负责行为与视觉语义的运行时消费
+- `control-surface.md`：控制面或交互入口边界，在本项目中主要指右键菜单、控制台入口与临时编辑表面
+- `ai-gateway.md`：AI 接入层边界，暂时未开发
+
+### `product/`
+
+存放长期有效的产品定义与用户能力说明。
+
+这一层回答的是：
+
+- 某个表面是给用户做什么的
+- 用户可以编辑或配置什么
+- 某条 authoring 主线的长期目标、范围与默认入口是什么
+
+当前 phase 1 先建立目录与索引，后续会把桌宠终端 / 自由编辑桌宠这条主线逐步提升为长期产品文档。
 
 ### `design/`
 
-某个组件的设计规范与说明
+存放视觉语言、UI 布局、交互规则与界面级设计规范。
 
 当前示例：
 
-- `desktop-pet-ui-design.md`：桌宠 UI 设计
-- `pet-scheduler-design.md`：桌宠调度器设计
-- `pet-orchestrator-design.md`：桌宠编排器设计
-- `pet-image-manager-design.md`：桌宠图片管理器设计
+- `DESIGN.md`：项目当前收口后的通用视觉参考
+- `desktop-pet-ui-design.md`：桌宠卡片 UI 设计
+- `control-console-ui-design.md`：独立控制台 UI 设计
+- `context-menu-ui-design.md`：右键菜单 UI 设计
+
+说明：`design/` 现在应优先理解为**视觉 / 交互设计**，而不是所有“设计想法”的总目录。若一份文档主要定义系统职责、数据边界、触发时机或运行时协作，它应进入 `architecture/`，而不是继续混放在 `design/`。
 
 ### `superpowers/`
 
-该目录由agents的skill产生（通常是在设计某个大组件的时候）
-该目录的文档仅做追溯使用，可能会存放某些过时的设计，需要时进行搜索查阅即可
+该目录由 agent workflow 产生（通常是在设计某个大组件、写实现计划或保留设计演化记录时）。
+
+该目录的文档主要用于：
+
+- 追溯某次需求或设计是如何形成的
+- 保留 specs / plans 的历史上下文
+- 为后续正式提升到 `product/`、`architecture/` 或 `design/` 提供来源
+
+它不是默认的长期事实来源；若某条结论已经变成稳定规范，应把长期版本沉淀到前三条主线目录中。
 
 ### `learning/`
 
-存放一些攻关疑难杂症的成功经验供后续参考
+存放一些攻关疑难杂症的成功经验，供后续参考。
 
-### 额外要求
+## 使用建议
+
+- 先读对应目录索引，再读具体文档。
+- 产品问题先找 `product/`，架构边界先找 `architecture/`，UI / 视觉问题先找 `design/`。
+- 如果只在 `superpowers/` 找到内容，默认把它当作历史 spec，而不是已经完成提升的长期规范。
+- 如果你要理解“桌宠终端为什么存在、用户在里面编辑什么、素材替换怎么走”，建议先按 `docs/product/INDEX.md` -> `desktop-pet-terminal-overview.md` -> `desktop-pet-authoring-model.md` -> `desktop-pet-asset-authoring-flow.md` 的顺序阅读。
+
+## 额外要求
+
 如无特殊要求，项目的 UI 设计首先读取 `docs/design/DESIGN.md`，遵从该文件的设计理念；若是控制面板，再补充阅读 `docs/design/control-console-ui-design.md` 确认适用范围。
