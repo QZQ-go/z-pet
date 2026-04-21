@@ -77,6 +77,7 @@ export function createPetRuntime({
 		initialMode: initialState.mode,
 		selectedAppliedActionIds: initialSelectedAppliedActionIds,
 	});
+	let renderedAppliedAction = orchestrator.getCurrentAppliedAction();
 
 	function resolveSnapshot(slot: PetMode = state.mode): PetResolvedAppearanceSnapshot | null {
 		if (!imageManager) {
@@ -100,7 +101,22 @@ export function createPetRuntime({
 				return;
 			}
 
-			const currentAppliedAction = orchestrator.getCurrentAppliedAction();
+			if (
+				appliedAction.mode === 'feedback-phone-call'
+				&& controlSurface.isContextMenuOpen()
+			) {
+				renderedAppliedAction = null;
+				renderer.render({
+					mode: state.mode,
+					visualSlot: state.mode,
+					animateFlip: false,
+					from: state.mode,
+					appliedAction: renderedAppliedAction,
+				});
+				return;
+			}
+
+			const currentAppliedAction = renderedAppliedAction;
 
 			if (currentAppliedAction?.reviewActionId !== appliedAction.reviewActionId) {
 				return;
@@ -124,13 +140,14 @@ export function createPetRuntime({
 
 	function applyTransitionPlan(plan: PetTransitionPlan): void {
 		state = { mode: plan.to };
+		renderedAppliedAction = plan.appliedAction;
 		onModeChanged?.(state.mode);
 		renderer.render({
 			mode: state.mode,
 			visualSlot: plan.visualSlot,
 			animateFlip: plan.animateFlip,
 			from: plan.from,
-			appliedAction: plan.appliedAction,
+			appliedAction: renderedAppliedAction,
 		});
 	}
 
@@ -263,7 +280,7 @@ export function createPetRuntime({
 		visualSlot: state.mode,
 		animateFlip: false,
 		from: state.mode,
-		appliedAction: orchestrator.getCurrentAppliedAction(),
+		appliedAction: renderedAppliedAction,
 	});
 	onModeChanged?.(state.mode);
 
@@ -334,12 +351,13 @@ export function createPetRuntime({
 
 		if (command.type === 'update-selected-applied-actions') {
 			orchestrator.updateSelectedAppliedActionIds(command.selectedAppliedActionIds);
+			renderedAppliedAction = orchestrator.getCurrentAppliedAction();
 			renderer.render({
 				mode: state.mode,
 				visualSlot: state.mode,
 				animateFlip: false,
 				from: state.mode,
-				appliedAction: orchestrator.getCurrentAppliedAction(),
+				appliedAction: renderedAppliedAction,
 			});
 			return Promise.resolve();
 		}
@@ -356,7 +374,7 @@ export function createPetRuntime({
 				visualSlot: state.mode,
 				animateFlip: false,
 				from: state.mode,
-				appliedAction: orchestrator.getCurrentAppliedAction(),
+				appliedAction: renderedAppliedAction,
 			});
 			return Promise.resolve();
 		}

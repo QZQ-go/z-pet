@@ -456,6 +456,17 @@ describe('styles', () => {
 		expect(styles).toMatch(/@keyframes\s+pet-action-review-peek-once\s*{[\s\S]*100%\s*{[\s\S]*clip-path:\s*inset\(0\s+0\s+0\s+0\s+round\s+18px\);[\s\S]*transform:\s*translateX\(0\);[\s\S]*}/);
 	});
 
+	it('lets the live alert-once action settle into the same neutral tilt that sway starts from', () => {
+		expect(styles).toMatch(/@keyframes\s+pet-sway\s*{[\s\S]*0%,\s*100%\s*{[\s\S]*rotate:\s*-1deg;[\s\S]*}/);
+
+		const alertOnceKeyframes = styles.match(
+			/@keyframes\s+pet-action-review-alert-once\s*{[\s\S]*?}\s*@keyframes\s+pet-action-review-alert-halo/,
+		);
+
+		expect(alertOnceKeyframes, 'Expected alert-once keyframes block').not.toBeNull();
+		expect(alertOnceKeyframes?.[0]).toMatch(/100%\s*{[\s\S]*transform:\s*translateY\(0\)\s+scale\(1\);[\s\S]*rotate:\s*-1deg;/);
+	});
+
   it('styles the gallery as a flat tiled library with lightweight overflow actions', () => {
 	    expectRuleContains('.pet-gallery-panel__toolbar', [
 	      /display:\s*flex;/,

@@ -316,7 +316,7 @@ describe('pet-runtime', () => {
 		expect(harness.stage.dataset.petEffectPresets).toBe('peek-hide-reveal micro-tilt');
 	});
 
-	it('returns to idle when the head-pat once-action finishes instead of waiting for the old feedback timeout', async () => {
+	it('keeps manual head-pat feedback active until the standard feedback timeout elapses', async () => {
 		const harness = createRuntimeHarness();
 		const runtime = createPetRuntime({
 			stage: harness.stage,
@@ -340,7 +340,7 @@ describe('pet-runtime', () => {
 		expect(harness.stage.className).toBe('pet-stage pet--feedback-head-pat');
 
 		await vi.advanceTimersByTimeAsync(1);
-		expect(harness.stage.className).toBe('pet-stage pet--idle');
+		expect(harness.stage.className).toBe('pet-stage pet--feedback-head-pat');
 
 		await vi.advanceTimersByTimeAsync(PET_FEEDBACK_DURATION_MS - 1_500);
 		expect(harness.stage.className).toBe('pet-stage pet--idle');
@@ -410,7 +410,7 @@ describe('pet-runtime', () => {
     expect(harness.stage.className).toBe('pet-stage pet--idle');
   });
 
-	it('returns to idle when the phone-call once-action finishes even if the menu has not closed yet', async () => {
+	it('keeps the phone-call feedback pose active while the context menu remains open, then returns after close', async () => {
 		const harness = createRuntimeHarness();
 		const runtime = createPetRuntime({
 			stage: harness.stage,
@@ -425,12 +425,23 @@ describe('pet-runtime', () => {
 			appearance: createTestAppearance(),
 		});
 
+		harness.controlSurface.isContextMenuOpen.mockReturnValue(true);
 		runtime.attach();
 		await runtime.dispatch({ type: 'open-context-menu-pose' });
 
 		expect(harness.stage.className).toBe('pet-stage pet--feedback-phone-call');
 
 		await vi.advanceTimersByTimeAsync(1_199);
+		expect(harness.stage.className).toBe('pet-stage pet--feedback-phone-call');
+
+		await vi.advanceTimersByTimeAsync(1);
+		expect(harness.stage.className).toBe('pet-stage pet--feedback-phone-call');
+		expect(harness.stage.dataset.petAppliedActionId).toBeUndefined();
+		expect(harness.stage.dataset.petPlaybackMode).toBeUndefined();
+
+		harness.controlSurface.isContextMenuOpen.mockReturnValue(false);
+		await runtime.dispatch({ type: 'close-context-menu-pose', delayMs: 1000 });
+		await vi.advanceTimersByTimeAsync(999);
 		expect(harness.stage.className).toBe('pet-stage pet--feedback-phone-call');
 
 		await vi.advanceTimersByTimeAsync(1);

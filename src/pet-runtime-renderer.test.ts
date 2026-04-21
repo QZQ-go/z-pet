@@ -222,7 +222,7 @@ describe('pet-runtime-renderer', () => {
 		expect(harness.stage.dataset.petAppliedActionId).toBe('peek-out');
 		expect(harness.stage.dataset.petAppliedActionLabel).toBe('快乐摇摆');
 		expect(harness.stage.dataset.petEffectPresets).toBe('peek-hide-reveal micro-tilt');
-		expect(harness.stage.dataset.petPlaybackMode).toBe('once');
+		expect(harness.stage.dataset.petPlaybackMode).toBe('loop');
 		expect(harness.card.classList.contains(PET_FLIP_TRANSITION_CLASS)).toBe(true);
 
 		currentMode = 'feedback-head-pat';
@@ -231,7 +231,7 @@ describe('pet-runtime-renderer', () => {
 		expect(harness.stage.dataset.petAppliedActionId).toBe('peek-out');
 		expect(harness.stage.dataset.petAppliedActionLabel).toBe('快乐摇摆');
 		expect(harness.stage.dataset.petEffectPresets).toBe('peek-hide-reveal micro-tilt');
-		expect(harness.stage.dataset.petPlaybackMode).toBe('once');
+		expect(harness.stage.dataset.petPlaybackMode).toBe('loop');
 	});
 
 	it('marks the newly revealed face as visible as soon as the flip handoff starts', () => {
