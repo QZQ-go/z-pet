@@ -207,7 +207,7 @@ describe('pet-runtime', () => {
     expect(harness.card.classList.contains('pet-card--back-visible')).toBe(true);
   });
 
-  it('returns from the feedback pose back to the previous idle mode after the fixed duration', async () => {
+  it('returns from the feedback pose back to the previous idle mode after the configured feedback duration', async () => {
     const harness = createRuntimeHarness();
     const runtime = createPetRuntime({
       stage: harness.stage,
@@ -316,7 +316,7 @@ describe('pet-runtime', () => {
 		expect(harness.stage.dataset.petEffectPresets).toBe('peek-hide-reveal micro-tilt');
 	});
 
-	it('keeps manual head-pat feedback active until the standard feedback timeout elapses', async () => {
+	it('keeps manual head-pat feedback active until the configured feedback timeout elapses', async () => {
 		const harness = createRuntimeHarness();
 		const runtime = createPetRuntime({
 			stage: harness.stage,
@@ -343,6 +343,71 @@ describe('pet-runtime', () => {
 		expect(harness.stage.className).toBe('pet-stage pet--feedback-head-pat');
 
 		await vi.advanceTimersByTimeAsync(PET_FEEDBACK_DURATION_MS - 1_500);
+		expect(harness.stage.className).toBe('pet-stage pet--idle');
+	});
+
+	it('uses configured click-feedback duration overrides for head-pat feedback', async () => {
+		const harness = createRuntimeHarness();
+		const runtime = createPetRuntime({
+			stage: harness.stage,
+			card: harness.card,
+			image: harness.image,
+			frontFace: harness.frontFace,
+			backFace: harness.backFace,
+			controlSurface: harness.controlSurface,
+			hitTester: harness.hitTester,
+			windowController: harness.windowController,
+			state: harness.state,
+			appearance: createTestAppearance(),
+			feedbackDurationOverrides: {
+				'feedback-head-pat': 8_000,
+			},
+		});
+
+		runtime.attach();
+		harness.card.dispatchEvent(new MouseEvent('click', { bubbles: true, clientY: 40 }));
+
+		expect(harness.stage.className).toBe('pet-stage pet--feedback-head-pat');
+
+		await vi.advanceTimersByTimeAsync(7_999);
+		expect(harness.stage.className).toBe('pet-stage pet--feedback-head-pat');
+
+		await vi.advanceTimersByTimeAsync(1);
+		expect(harness.stage.className).toBe('pet-stage pet--idle');
+	});
+
+	it('reschedules active click-feedback duration when feedback overrides change', async () => {
+		const harness = createRuntimeHarness();
+		const runtime = createPetRuntime({
+			stage: harness.stage,
+			card: harness.card,
+			image: harness.image,
+			frontFace: harness.frontFace,
+			backFace: harness.backFace,
+			controlSurface: harness.controlSurface,
+			hitTester: harness.hitTester,
+			windowController: harness.windowController,
+			state: harness.state,
+			appearance: createTestAppearance(),
+			feedbackDurationOverrides: {
+				'feedback-head-pat': 8_000,
+			},
+		});
+
+		runtime.attach();
+		harness.card.dispatchEvent(new MouseEvent('click', { bubbles: true, clientY: 40 }));
+
+		await vi.advanceTimersByTimeAsync(4_000);
+		expect(harness.stage.className).toBe('pet-stage pet--feedback-head-pat');
+
+		await runtime.dispatch({
+			type: 'update-feedback-duration-overrides',
+			feedbackDurationOverrides: {
+				'feedback-head-pat': 2_500,
+			},
+		});
+
+		await vi.advanceTimersByTimeAsync(0);
 		expect(harness.stage.className).toBe('pet-stage pet--idle');
 	});
 
@@ -950,6 +1015,166 @@ describe('pet-runtime', () => {
     });
 
     await vi.advanceTimersByTimeAsync(4_999);
+    expect(harness.stage.className).toBe('pet-stage pet--idle');
+
+    await vi.advanceTimersByTimeAsync(1);
+    expect(harness.stage.className).toBe('pet-stage pet--rest-phone');
+  });
+
+  it('uses rest-group duration overrides for the active rest mode', async () => {
+    const harness = createRuntimeHarness();
+    const random = vi.fn()
+      .mockReturnValueOnce(0)
+      .mockReturnValueOnce(0)
+      .mockReturnValueOnce(0.5);
+    const runtime = createPetRuntime({
+      stage: harness.stage,
+      card: harness.card,
+      image: harness.image,
+      frontFace: harness.frontFace,
+      backFace: harness.backFace,
+      controlSurface: harness.controlSurface,
+      hitTester: harness.hitTester,
+      windowController: harness.windowController,
+      state: harness.state,
+      appearance: createTestAppearance(),
+      restDurationOverrides: {
+        'rest-phone': 2_500,
+      },
+      random,
+    });
+
+    runtime.attach();
+    await vi.advanceTimersByTimeAsync(PET_IDLE_REST_DELAY_MS - PET_IDLE_REST_DELAY_JITTER_MS);
+
+    expect(harness.stage.className).toBe('pet-stage pet--rest-phone');
+
+    await vi.advanceTimersByTimeAsync(2_499);
+    expect(harness.stage.className).toBe('pet-stage pet--rest-phone');
+
+    await vi.advanceTimersByTimeAsync(1);
+    expect(harness.stage.className).toBe('pet-stage pet--idle');
+  });
+
+  it('reschedules an active rest return when rest-group duration overrides change', async () => {
+    const harness = createRuntimeHarness();
+    const random = vi.fn()
+      .mockReturnValueOnce(0)
+      .mockReturnValueOnce(0)
+      .mockReturnValueOnce(0.5)
+      .mockReturnValueOnce(0.5);
+    const runtime = createPetRuntime({
+      stage: harness.stage,
+      card: harness.card,
+      image: harness.image,
+      frontFace: harness.frontFace,
+      backFace: harness.backFace,
+      controlSurface: harness.controlSurface,
+      hitTester: harness.hitTester,
+      windowController: harness.windowController,
+      state: harness.state,
+      appearance: createTestAppearance(),
+      restDurationOverrides: {
+        'rest-phone': 2_500,
+      },
+      random,
+    });
+
+    runtime.attach();
+    await vi.advanceTimersByTimeAsync(PET_IDLE_REST_DELAY_MS - PET_IDLE_REST_DELAY_JITTER_MS);
+
+    expect(harness.stage.className).toBe('pet-stage pet--rest-phone');
+
+    await vi.advanceTimersByTimeAsync(1_000);
+    await runtime.dispatch({
+      type: 'update-rest-duration-overrides',
+      restDurationOverrides: {
+        'rest-phone': 6_000,
+      },
+    });
+
+    await vi.advanceTimersByTimeAsync(1_500);
+    expect(harness.stage.className).toBe('pet-stage pet--rest-phone');
+
+    await vi.advanceTimersByTimeAsync(3_499);
+    expect(harness.stage.className).toBe('pet-stage pet--rest-phone');
+
+    await vi.advanceTimersByTimeAsync(1);
+    expect(harness.stage.className).toBe('pet-stage pet--idle');
+  });
+
+  it('returns immediately when an active rest duration override is shortened below elapsed time', async () => {
+    const harness = createRuntimeHarness();
+    const random = vi.fn()
+      .mockReturnValueOnce(0)
+      .mockReturnValueOnce(0)
+      .mockReturnValueOnce(0.5);
+    const runtime = createPetRuntime({
+      stage: harness.stage,
+      card: harness.card,
+      image: harness.image,
+      frontFace: harness.frontFace,
+      backFace: harness.backFace,
+      controlSurface: harness.controlSurface,
+      hitTester: harness.hitTester,
+      windowController: harness.windowController,
+      state: harness.state,
+      appearance: createTestAppearance(),
+      restDurationOverrides: {
+        'rest-phone': 6_000,
+      },
+      random,
+    });
+
+    runtime.attach();
+    await vi.advanceTimersByTimeAsync(PET_IDLE_REST_DELAY_MS - PET_IDLE_REST_DELAY_JITTER_MS);
+
+    expect(harness.stage.className).toBe('pet-stage pet--rest-phone');
+
+    await vi.advanceTimersByTimeAsync(4_000);
+    await runtime.dispatch({
+      type: 'update-rest-duration-overrides',
+      restDurationOverrides: {
+        'rest-phone': 2_500,
+      },
+    });
+
+    expect(harness.stage.className).toBe('pet-stage pet--rest-phone');
+
+    await vi.advanceTimersByTimeAsync(0);
+    expect(harness.stage.className).toBe('pet-stage pet--idle');
+  });
+
+  it('does not reset the idle countdown when rest-group overrides change before entering rest', async () => {
+    const harness = createRuntimeHarness();
+    const random = vi.fn()
+      .mockReturnValueOnce(0)
+      .mockReturnValueOnce(0)
+      .mockReturnValueOnce(0.5);
+    const runtime = createPetRuntime({
+      stage: harness.stage,
+      card: harness.card,
+      image: harness.image,
+      frontFace: harness.frontFace,
+      backFace: harness.backFace,
+      controlSurface: harness.controlSurface,
+      hitTester: harness.hitTester,
+      windowController: harness.windowController,
+      state: harness.state,
+      appearance: createTestAppearance(),
+      random,
+    });
+
+    runtime.attach();
+    await vi.advanceTimersByTimeAsync(10_000);
+    await runtime.dispatch({
+      type: 'update-rest-duration-overrides',
+      restDurationOverrides: {
+        'rest-phone': 2_500,
+      },
+    });
+
+    await vi.advanceTimersByTimeAsync(PET_IDLE_REST_DELAY_MS - PET_IDLE_REST_DELAY_JITTER_MS - 10_001);
     expect(harness.stage.className).toBe('pet-stage pet--idle');
 
     await vi.advanceTimersByTimeAsync(1);

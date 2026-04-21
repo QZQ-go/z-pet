@@ -5,10 +5,13 @@ import { createPetImageManager, type PetResolvedAppearanceSnapshot } from './pet
 import { createPetOrchestrator, type PetTransitionPlan } from './pet-orchestrator';
 import { clampDividerPercent, DEFAULT_DIVIDER_PERCENT } from './pet-preferences';
 import {
-	DEFAULT_PET_REST_CONFIG,
-	PET_FEEDBACK_DURATION_MS,
-	type PetRuntimeCommand,
-	type PetRuntimeRestConfig,
+  DEFAULT_PET_REST_CONFIG,
+  PET_FEEDBACK_DURATION_MS,
+  type PetRuntimeClickFeedbackDurationOverrides,
+  type PetRuntimeClickFeedbackMode,
+  type PetRuntimeCommand,
+  type PetRuntimeRestConfig,
+  type PetRuntimeRestDurationOverrides,
 } from './pet-runtime-contract';
 import { createPetRuntimeRenderer } from './pet-runtime-renderer';
 import { createPetScheduler } from './pet-scheduler';
@@ -36,6 +39,8 @@ interface CreatePetRuntimeOptions {
   appearance?: PetAppearanceConfig;
   imageManager?: Pick<ReturnType<typeof createPetImageManager>, 'updateAppearance' | 'resolveSnapshot'>;
   restConfig?: PetRuntimeRestConfig;
+  restDurationOverrides?: PetRuntimeRestDurationOverrides;
+  feedbackDurationOverrides?: PetRuntimeClickFeedbackDurationOverrides;
   selectedAppliedActionIds?: Partial<Record<PetMode, string | null>>;
   dividerPercent?: number;
   onModeChanged?: (mode: PetMode) => void;
@@ -61,6 +66,8 @@ export function createPetRuntime({
   appearance,
   imageManager: providedImageManager,
   restConfig: initialRestConfig = DEFAULT_PET_REST_CONFIG,
+  restDurationOverrides: initialRestDurationOverrides = {},
+  feedbackDurationOverrides: initialFeedbackDurationOverrides = {},
   selectedAppliedActionIds: initialSelectedAppliedActionIds = {},
   dividerPercent: initialDividerPercent = DEFAULT_DIVIDER_PERCENT,
   onModeChanged,
@@ -72,6 +79,14 @@ export function createPetRuntime({
 	let feedbackReturnTimeoutId: number | null = null;
 	let contextMenuPoseReturnTimeoutId: number | null = null;
 	let dividerPercent = clampDividerPercent(initialDividerPercent);
+	let restDurationOverrides = { ...initialRestDurationOverrides };
+	let feedbackDurationOverrides = { ...initialFeedbackDurationOverrides };
+	let activeClickFeedbackTimer:
+		| {
+			mode: PetRuntimeClickFeedbackMode;
+			startedAtMs: number;
+		}
+		| null = null;
 	const imageManager = providedImageManager ?? (appearance ? createPetImageManager({ appearance }) : null);
 	const orchestrator = createPetOrchestrator({
 		initialMode: initialState.mode,
@@ -153,6 +168,7 @@ export function createPetRuntime({
 
   const scheduler = createPetScheduler({
     getMode: () => orchestrator.getMode(),
+    getRestDurationOverrideMs: (mode) => restDurationOverrides[mode],
     isEligibleForRest: () => isRestCycleEligible(),
     onIntent(intent) {
       const plan = orchestrator.handleIntent(
@@ -170,12 +186,14 @@ export function createPetRuntime({
 
 	function clearFeedbackReturnTimeout(): void {
     if (feedbackReturnTimeoutId === null) {
+			activeClickFeedbackTimer = null;
       return;
-    }
+     }
 
-    window.clearTimeout(feedbackReturnTimeoutId);
-    feedbackReturnTimeoutId = null;
-  }
+     window.clearTimeout(feedbackReturnTimeoutId);
+     feedbackReturnTimeoutId = null;
+		activeClickFeedbackTimer = null;
+   }
 
   function clearContextMenuPoseReturnTimeout(): void {
     if (contextMenuPoseReturnTimeoutId === null) {
@@ -245,6 +263,46 @@ export function createPetRuntime({
     }
   }
 
+	function isClickFeedbackMode(mode: PetMode): mode is PetRuntimeClickFeedbackMode {
+		return mode === 'feedback-head-pat' || mode === 'feedback-shy';
+	}
+
+	function resolveClickFeedbackDurationMs(mode: PetRuntimeClickFeedbackMode): number {
+		return feedbackDurationOverrides[mode] ?? PET_FEEDBACK_DURATION_MS;
+	}
+
+	function scheduleClickFeedbackReturn(
+		mode: PetRuntimeClickFeedbackMode,
+		timerState: { mode: PetRuntimeClickFeedbackMode; startedAtMs: number } = {
+			mode,
+			startedAtMs: Date.now(),
+		},
+	): void {
+		const elapsedMs = Math.max(0, Date.now() - timerState.startedAtMs);
+		const remainingMs = Math.max(0, resolveClickFeedbackDurationMs(mode) - elapsedMs);
+
+		activeClickFeedbackTimer = timerState;
+		feedbackReturnTimeoutId = window.setTimeout(() => {
+			feedbackReturnTimeoutId = null;
+			activeClickFeedbackTimer = null;
+			applyTransitionPlan(orchestrator.handleIntent({ type: 'scheduler-return' }));
+			scheduler.refresh();
+		}, remainingMs);
+	}
+
+	function rescheduleActiveClickFeedbackReturn(): void {
+		if (activeClickFeedbackTimer === null || !isClickFeedbackMode(state.mode)) {
+			return;
+		}
+
+		if (feedbackReturnTimeoutId !== null) {
+			window.clearTimeout(feedbackReturnTimeoutId);
+			feedbackReturnTimeoutId = null;
+		}
+
+		scheduleClickFeedbackReturn(activeClickFeedbackTimer.mode, activeClickFeedbackTimer);
+	}
+
 	function handleCardClick(event: MouseEvent): void {
     if (controlSurface.isResizeEditing() || controlSurface.hasActivePointerGesture()) {
       event.preventDefault();
@@ -267,11 +325,9 @@ export function createPetRuntime({
 		});
 
     applyTransitionPlan(orchestrator.handleIntent({ type: 'user-feedback', target }));
-    feedbackReturnTimeoutId = window.setTimeout(() => {
-      feedbackReturnTimeoutId = null;
-      applyTransitionPlan(orchestrator.handleIntent({ type: 'scheduler-return' }));
-      scheduler.refresh();
-    }, PET_FEEDBACK_DURATION_MS);
+		if (isClickFeedbackMode(target)) {
+			scheduleClickFeedbackReturn(target);
+		}
     scheduler.refresh();
   }
 
@@ -348,6 +404,26 @@ export function createPetRuntime({
         scheduler.updateConfig(command.restConfig);
         return Promise.resolve();
       }
+
+		if (command.type === 'update-rest-duration-overrides') {
+			restDurationOverrides = Object.fromEntries(
+				Object.entries(command.restDurationOverrides).filter(
+					([, durationMs]) => typeof durationMs === 'number' && Number.isFinite(durationMs),
+				),
+			) as PetRuntimeRestDurationOverrides;
+			scheduler.rescheduleActiveRestReturn();
+			return Promise.resolve();
+		}
+
+		if (command.type === 'update-feedback-duration-overrides') {
+			feedbackDurationOverrides = Object.fromEntries(
+				Object.entries(command.feedbackDurationOverrides).filter(
+					([, durationMs]) => typeof durationMs === 'number' && Number.isFinite(durationMs),
+				),
+			) as PetRuntimeClickFeedbackDurationOverrides;
+			rescheduleActiveClickFeedbackReturn();
+			return Promise.resolve();
+		}
 
 		if (command.type === 'update-selected-applied-actions') {
 			orchestrator.updateSelectedAppliedActionIds(command.selectedAppliedActionIds);
