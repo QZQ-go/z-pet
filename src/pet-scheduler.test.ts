@@ -69,6 +69,26 @@ describe('createPetScheduler', () => {
     expect(onIntent).toHaveBeenCalledWith({ type: 'request-return' });
   });
 
+  it('uses a rest-mode duration override when one is provided', () => {
+    const onIntent = vi.fn();
+    const scheduler = createPetScheduler({
+      getMode: () => 'rest-phone',
+      getRestDurationOverrideMs: (mode) => (mode === 'rest-phone' ? 2_500 : undefined),
+      isEligibleForRest: () => true,
+      onIntent,
+      random: vi.fn(() => 0.5),
+    });
+
+    scheduler.refresh();
+
+    vi.advanceTimersByTime(2_499);
+    expect(onIntent).not.toHaveBeenCalled();
+
+    vi.advanceTimersByTime(1);
+
+    expect(onIntent).toHaveBeenCalledWith({ type: 'request-return' });
+  });
+
   it('interrupts and requests return when a rest mode is active', () => {
     const onIntent = vi.fn();
     const scheduler = createPetScheduler({

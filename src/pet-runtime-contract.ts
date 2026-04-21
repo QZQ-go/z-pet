@@ -27,6 +27,19 @@ export const DEFAULT_PET_REST_CONFIG: PetRuntimeRestConfig = {
   restDurationJitterMs: PET_REST_DURATION_JITTER_MS,
 };
 
+export type PetRuntimeRestMode = Extract<
+  PetMode,
+  'rest-phone' | 'rest-tiptoe' | 'rest-popsicle' | 'rest-looking'
+>;
+
+export type PetRuntimeClickFeedbackMode = Extract<
+  PetMode,
+  'feedback-head-pat' | 'feedback-shy'
+>;
+
+export type PetRuntimeRestDurationOverrides = Partial<Record<PetRuntimeRestMode, number>>;
+export type PetRuntimeClickFeedbackDurationOverrides = Partial<Record<PetRuntimeClickFeedbackMode, number>>;
+
 export type PetRuntimeCommand =
   | { type: 'set-interactive'; interactive: boolean }
   | { type: 'refresh-interactivity' }
@@ -35,6 +48,8 @@ export type PetRuntimeCommand =
   | { type: 'open-context-menu-pose' }
   | { type: 'close-context-menu-pose'; delayMs: number }
   | { type: 'update-rest-config'; restConfig: PetRuntimeRestConfig }
+  | { type: 'update-rest-duration-overrides'; restDurationOverrides: PetRuntimeRestDurationOverrides }
+  | { type: 'update-feedback-duration-overrides'; feedbackDurationOverrides: PetRuntimeClickFeedbackDurationOverrides }
   | { type: 'update-selected-applied-actions'; selectedAppliedActionIds: Partial<Record<PetMode, string | null>> }
   | { type: 'update-divider-percent'; dividerPercent: number }
   | { type: 'update-appearance'; appearance: PetAppearanceConfig };

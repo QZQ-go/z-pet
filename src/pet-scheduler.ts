@@ -1,4 +1,4 @@
-import { DEFAULT_PET_REST_CONFIG, type PetRuntimeRestConfig } from './pet-runtime-contract';
+import { DEFAULT_PET_REST_CONFIG, type PetRuntimeRestConfig, type PetRuntimeRestMode } from './pet-runtime-contract';
 import { isRestMode, type PetMode } from './pet-state';
 
 export type PetSchedulerIntent =
@@ -7,6 +7,7 @@ export type PetSchedulerIntent =
 
 interface CreatePetSchedulerOptions {
   getMode: () => PetMode;
+  getRestDurationOverrideMs?: (mode: PetRuntimeRestMode) => number | undefined;
   isEligibleForRest: () => boolean;
   onIntent: (intent: PetSchedulerIntent) => void;
   random?: () => number;
@@ -14,9 +15,15 @@ interface CreatePetSchedulerOptions {
 }
 
 type TimerHandle = ReturnType<typeof setTimeout> | null;
+interface ActiveRestReturnTimer {
+  mode: PetRuntimeRestMode;
+  startedAtMs: number;
+  jitterOffsetMs: number;
+}
 
 export function createPetScheduler({
   getMode,
+  getRestDurationOverrideMs,
   isEligibleForRest,
   onIntent,
   random = Math.random,
@@ -25,6 +32,7 @@ export function createPetScheduler({
   let restConfig = { ...initialRestConfig };
   let idleRestTimeoutId: TimerHandle = null;
   let restReturnTimeoutId: TimerHandle = null;
+  let activeRestReturnTimer: ActiveRestReturnTimer | null = null;
 
   function clampRandomUnit(value: number): number {
     if (!Number.isFinite(value)) {
@@ -34,9 +42,13 @@ export function createPetScheduler({
     return Math.min(1, Math.max(0, value));
   }
 
-  function getJitteredDelay(baseMs: number, jitterMs: number): number {
+  function getJitterOffset(jitterMs: number): number {
     const randomUnit = clampRandomUnit(random());
-    return Math.round(baseMs + ((randomUnit * 2 * jitterMs) - jitterMs));
+    return Math.round((randomUnit * 2 * jitterMs) - jitterMs);
+  }
+
+  function getJitteredDelay(baseMs: number, jitterMs: number): number {
+    return Math.round(baseMs + getJitterOffset(jitterMs));
   }
 
   function chooseRestTarget(): 'rest-phone' | 'rest-tiptoe' | 'rest-popsicle' | 'rest-looking' {
@@ -66,13 +78,20 @@ export function createPetScheduler({
     idleRestTimeoutId = null;
   }
 
-  function clearRestReturnTimeout(): void {
+  function clearRestReturnTimeout({ preserveActiveTimer = false }: { preserveActiveTimer?: boolean } = {}): void {
     if (restReturnTimeoutId === null) {
+      if (!preserveActiveTimer) {
+        activeRestReturnTimer = null;
+      }
       return;
     }
 
     clearTimeout(restReturnTimeoutId);
     restReturnTimeoutId = null;
+
+    if (!preserveActiveTimer) {
+      activeRestReturnTimer = null;
+    }
   }
 
   function clearAll(): void {
@@ -92,16 +111,37 @@ export function createPetScheduler({
     }, getJitteredDelay(restConfig.idleRestDelayMs, restConfig.idleRestDelayJitterMs));
   }
 
-  function scheduleRestReturn(): void {
+  function scheduleRestReturn(timerState?: ActiveRestReturnTimer): void {
+    const activeMode = getMode();
+
+    if (!isRestMode(activeMode)) {
+      return;
+    }
+
+    const activeRestMode = activeMode as PetRuntimeRestMode;
+
+    const activeTimer = timerState ?? {
+      mode: activeRestMode,
+      startedAtMs: Date.now(),
+      jitterOffsetMs: getJitterOffset(restConfig.restDurationJitterMs),
+    };
+    const restDurationMs = getRestDurationOverrideMs?.(activeRestMode) ?? restConfig.restDurationMs;
+    const targetDurationMs = Math.max(0, Math.round(restDurationMs + activeTimer.jitterOffsetMs));
+    const elapsedMs = Math.max(0, Date.now() - activeTimer.startedAtMs);
+    const remainingMs = Math.max(0, targetDurationMs - elapsedMs);
+
+    activeRestReturnTimer = activeTimer;
+
     restReturnTimeoutId = setTimeout(() => {
       restReturnTimeoutId = null;
+      activeRestReturnTimer = null;
 
       if (!isRestMode(getMode())) {
         return;
       }
 
       onIntent({ type: 'request-return' });
-    }, getJitteredDelay(restConfig.restDurationMs, restConfig.restDurationJitterMs));
+    }, remainingMs);
   }
 
   function refresh(): void {
@@ -138,10 +178,20 @@ export function createPetScheduler({
     refresh();
   }
 
+  function rescheduleActiveRestReturn(): void {
+    if (activeRestReturnTimer === null || !isRestMode(getMode())) {
+      return;
+    }
+
+    clearRestReturnTimeout({ preserveActiveTimer: true });
+    scheduleRestReturn(activeRestReturnTimer);
+  }
+
   return {
     refresh,
     interrupt,
     interruptAndReturn,
     updateConfig,
+    rescheduleActiveRestReturn,
   };
 }
