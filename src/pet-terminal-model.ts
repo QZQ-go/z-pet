@@ -16,12 +16,14 @@ export interface PetTerminalActionGroup {
   name: string;
   description: string;
   availableAppliedActions: Array<{ id: string; label: string }>;
+  defaultAppliedActionId: string | null;
+  selectedAppliedActionId: string | null;
+  selectedAppliedActionLabel: string | null;
+  canSwitchAction: boolean;
   runtimeActionLabels: string[];
   runtimeActionSummary: string;
   hasRuntimeAction: boolean;
   durationMs: number;
-  selectedAppliedActionId: string | null;
-  selectedAppliedActionLabel: string | null;
   selectedAppliedActionPlaybackMode: 'once' | 'loop' | null;
   selectedAppliedActionEffectPresets: string;
   isCustomized: boolean;
@@ -148,10 +150,12 @@ function createTerminalActionGroup(
     id: action.reviewActionId,
     label: action.label,
   }));
-  const selectedAppliedAction =
-    appliedActions.find((action) => action.reviewActionId === setting?.selectedAppliedActionId)
-    ?? appliedActions[0]
-    ?? null;
+  const defaultAppliedAction = appliedActions[0] ?? null;
+  const storedSelectedAppliedAction =
+    setting?.selectedAppliedActionId == null
+      ? null
+      : appliedActions.find((action) => action.reviewActionId === setting.selectedAppliedActionId) ?? null;
+  const selectedAppliedAction = storedSelectedAppliedAction ?? defaultAppliedAction;
   const runtimeActionLabels = availableAppliedActions.map((action) => action.label);
 
   return {
@@ -159,6 +163,10 @@ function createTerminalActionGroup(
     name: actionGroup.name,
     description: actionGroup.description,
     availableAppliedActions,
+    defaultAppliedActionId: defaultAppliedAction?.reviewActionId ?? null,
+    selectedAppliedActionId: selectedAppliedAction?.reviewActionId ?? null,
+    selectedAppliedActionLabel: selectedAppliedAction?.label ?? null,
+    canSwitchAction: availableAppliedActions.length > 1,
     runtimeActionLabels,
     runtimeActionSummary: createRuntimeActionSummary(
       runtimeActionLabels,
@@ -166,8 +174,6 @@ function createTerminalActionGroup(
     ),
     hasRuntimeAction: runtimeActionLabels.length > 0,
     durationMs: setting?.durationMs ?? DEFAULT_ACTION_DURATION_MS,
-    selectedAppliedActionId: selectedAppliedAction?.reviewActionId ?? null,
-    selectedAppliedActionLabel: selectedAppliedAction?.label ?? null,
     selectedAppliedActionPlaybackMode: selectedAppliedAction?.playbackMode ?? null,
     selectedAppliedActionEffectPresets:
       selectedAppliedAction?.effectPresets.join(' ') ?? '',
