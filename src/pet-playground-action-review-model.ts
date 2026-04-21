@@ -159,7 +159,7 @@ const PET_ACTION_REVIEW_DEFINITION_INPUTS = [
 		description: '用轻微起伏营造低存在感的呼吸感。',
 		baseSlot: 'idle',
 		baseAssetSrc: idle,
-		effectPresets: ['soft-opacity-breath', 'translate-y-bob'],
+		effectPresets: [],
 		durationMs: 2400,
 		loopMode: 'loop',
 		requiresNewArt: false,
