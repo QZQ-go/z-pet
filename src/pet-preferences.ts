@@ -1,9 +1,10 @@
 import type { PetVisualSlot } from './pet-appearance';
+import { getAppliedPetActionsForMode } from './pet-applied-actions';
 import {
   DEFAULT_PET_REST_CONFIG,
   type PetRuntimeRestConfig,
 } from './pet-runtime-contract';
-import type { PetActionGroupSetting, PetActionType } from './pet-terminal-model';
+import type { PetActionGroupSetting } from './pet-terminal-model';
 
 export interface PetPreferences {
   petScale: number;
@@ -63,8 +64,6 @@ const SUPPORTED_PET_VISUAL_SLOTS = [
   'feedback-shy',
   'feedback-phone-call',
 ] as const satisfies readonly PetVisualSlot[];
-
-const SUPPORTED_TERMINAL_ACTION_TYPES: readonly PetActionType[] = ['sway'];
 
 interface ClampPetScaleOptions {
   max?: number;
@@ -141,19 +140,18 @@ function sanitizeTerminalActionGroupSetting(value: unknown): PetActionGroupSetti
     return undefined;
   }
 
-  const candidate = value as Partial<PetActionGroupSetting>;
+  const candidate = value as Partial<PetActionGroupSetting> & { actionType?: unknown };
 
   if (typeof candidate.durationMs !== 'number' || !Number.isFinite(candidate.durationMs)) {
     return undefined;
   }
 
-  if (!SUPPORTED_TERMINAL_ACTION_TYPES.includes(candidate.actionType as PetActionType)) {
-    return undefined;
-  }
+  const selectedAppliedActionId =
+    typeof candidate.selectedAppliedActionId === 'string' ? candidate.selectedAppliedActionId : null;
 
   return {
     durationMs: clampRestDurationMs(candidate.durationMs),
-    actionType: candidate.actionType as PetActionType,
+    selectedAppliedActionId,
   };
 }
 
@@ -170,7 +168,30 @@ export function sanitizeTerminalActionGroupSettings(
     const sanitizedSetting = sanitizeTerminalActionGroupSetting(candidate[slot]);
 
     if (sanitizedSetting) {
+      const fallbackAppliedActionId = getAppliedPetActionsForMode(slot)[0]?.reviewActionId ?? null;
+
       settings[slot] = sanitizedSetting;
+      if (
+        settings[slot].selectedAppliedActionId !== null
+        && !getAppliedPetActionsForMode(slot).some(
+          (action) => action.reviewActionId === settings[slot]?.selectedAppliedActionId,
+        )
+      ) {
+        settings[slot] = {
+          ...settings[slot],
+          selectedAppliedActionId: fallbackAppliedActionId,
+        };
+      }
+
+      if (
+        settings[slot].selectedAppliedActionId === null
+        && typeof (candidate[slot] as { actionType?: unknown } | undefined)?.actionType === 'string'
+      ) {
+        settings[slot] = {
+          ...settings[slot],
+          selectedAppliedActionId: fallbackAppliedActionId,
+        };
+      }
     }
 
     return settings;

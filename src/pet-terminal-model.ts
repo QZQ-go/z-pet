@@ -1,10 +1,9 @@
+import { getAppliedPetActionsForMode } from './pet-applied-actions';
 import type { PetVisualSlot } from './pet-appearance';
-
-export type PetActionType = 'sway';
 
 export interface PetActionGroupSetting {
   durationMs: number;
-  actionType: PetActionType;
+  selectedAppliedActionId: string | null;
 }
 
 export interface PetTerminalModelInput {
@@ -16,8 +15,15 @@ export interface PetTerminalActionGroup {
   slot: PetVisualSlot;
   name: string;
   description: string;
+  availableAppliedActions: Array<{ id: string; label: string }>;
+  runtimeActionLabels: string[];
+  runtimeActionSummary: string;
+  hasRuntimeAction: boolean;
   durationMs: number;
-  actionType: PetActionType;
+  selectedAppliedActionId: string | null;
+  selectedAppliedActionLabel: string | null;
+  selectedAppliedActionPlaybackMode: 'once' | 'loop' | null;
+  selectedAppliedActionEffectPresets: string;
   isCustomized: boolean;
 }
 
@@ -25,6 +31,9 @@ export interface PetTerminalStateGroup {
   id: 'idle' | 'free-activity' | 'user-feedback' | 'working';
   name: string;
   description: string;
+  runtimeActionLabels: string[];
+  runtimeActionSummary: string;
+  hasRuntimeActions: boolean;
   ruleSummary: string;
   actionGroupCount: number;
   resourceOverrideCount: number;
@@ -36,7 +45,6 @@ export interface PetTerminalModel {
 }
 
 const DEFAULT_ACTION_DURATION_MS = 5_000;
-const DEFAULT_ACTION_TYPE: PetActionType = 'sway';
 
 const TERMINAL_ACTION_GROUP_COPY: Record<PetVisualSlot, { name: string; description: string }> = {
   idle: {
@@ -117,13 +125,39 @@ function createTerminalActionGroup(
 ): PetTerminalActionGroup {
   const setting = actionGroupSettings[slot];
   const presentation = TERMINAL_ACTION_GROUP_COPY[slot];
+  const availableAppliedActions = getAppliedPetActionsForMode(slot).map((action) => ({
+    id: action.reviewActionId,
+    label: action.label,
+  }));
+  const runtimeActionLabels = availableAppliedActions.map((action) => action.label);
+  const selectedAppliedAction =
+    availableAppliedActions.find((action) => action.id === setting?.selectedAppliedActionId)
+    ?? availableAppliedActions[0]
+    ?? null;
 
   return {
     slot,
     name: presentation.name,
     description: presentation.description,
+    availableAppliedActions,
+    runtimeActionLabels,
+    runtimeActionSummary:
+      selectedAppliedAction !== null
+        ? `当前动作：${selectedAppliedAction.label}`
+        : runtimeActionLabels.length === 0
+        ? '当前没有已应用的运行时动作映射'
+        : `当前已应用动作：${runtimeActionLabels.join(' / ')}`,
+    hasRuntimeAction: runtimeActionLabels.length > 0,
     durationMs: setting?.durationMs ?? DEFAULT_ACTION_DURATION_MS,
-    actionType: setting?.actionType ?? DEFAULT_ACTION_TYPE,
+    selectedAppliedActionId: selectedAppliedAction?.id ?? null,
+    selectedAppliedActionLabel: selectedAppliedAction?.label ?? null,
+    selectedAppliedActionPlaybackMode:
+      getAppliedPetActionsForMode(slot).find((action) => action.reviewActionId === selectedAppliedAction?.id)
+        ?.playbackMode ?? null,
+    selectedAppliedActionEffectPresets:
+      getAppliedPetActionsForMode(slot)
+        .find((action) => action.reviewActionId === selectedAppliedAction?.id)
+        ?.effectPresets.join(' ') ?? '',
     isCustomized: typeof appearanceSources[slot] === 'string',
   };
 }
@@ -136,11 +170,29 @@ function createTerminalStateGroup(
   const actionGroups = definition.slots.map((slot) =>
     createTerminalActionGroup(slot, appearanceSources, actionGroupSettings),
   );
+  const runtimeActionLabels = Array.from(
+    new Set(actionGroups.flatMap((group) => group.runtimeActionLabels)),
+  );
+  const selectedActionLabels = Array.from(
+    new Set(
+      actionGroups.flatMap((group) =>
+        group.selectedAppliedActionLabel === null ? [] : [group.selectedAppliedActionLabel],
+      ),
+    ),
+  );
 
   return {
     id: definition.id,
     name: definition.name,
     description: definition.description,
+    runtimeActionLabels,
+    runtimeActionSummary:
+      selectedActionLabels.length > 0
+        ? `当前动作：${selectedActionLabels.join(' / ')}`
+        : runtimeActionLabels.length === 0
+        ? '当前没有已应用的运行时动作映射'
+        : `当前已应用动作：${runtimeActionLabels.join(' / ')}`,
+    hasRuntimeActions: runtimeActionLabels.length > 0,
     ruleSummary: definition.ruleSummary,
     actionGroupCount: actionGroups.length,
     resourceOverrideCount: actionGroups.filter((group) => group.isCustomized).length,

@@ -47,7 +47,7 @@ describe('pet-terminal-model', () => {
         'rest-phone': 'data:image/png;base64,phone',
       },
       actionGroupSettings: {
-        'rest-phone': { durationMs: 6500, actionType: 'sway' },
+        'rest-phone': { durationMs: 6500, selectedAppliedActionId: null },
       },
     });
 
@@ -58,5 +58,73 @@ describe('pet-terminal-model', () => {
     expect(freeActivityGroup?.actionGroupCount).toBe(4);
     expect(freeActivityGroup?.resourceOverrideCount).toBe(1);
     expect(freeActivityGroup?.ruleSummary).toContain('随机');
+    expect(freeActivityGroup?.runtimeActionSummary).toBe('当前动作：跳一跳');
   });
+
+  it('includes applied action labels for slots that runtime has remapped', () => {
+    const model = createDesktopPetTerminalModel({
+      appearanceSources: {},
+      actionGroupSettings: {},
+    });
+
+    const restTiptoeGroup = model.stateGroups
+      .find((group) => group.id === 'free-activity')
+      ?.actionGroups.find((group) => group.slot === 'rest-tiptoe');
+
+    expect(restTiptoeGroup?.name).toBe('踮脚动作组');
+    expect(restTiptoeGroup?.runtimeActionLabels).toEqual(['跳一跳']);
+    expect(restTiptoeGroup?.runtimeActionSummary).toBe('当前动作：跳一跳');
+  });
+
+  it('keeps runtime-applied facts separate from the legacy action type field', () => {
+    const model = createDesktopPetTerminalModel({
+      appearanceSources: {},
+      actionGroupSettings: {
+        'feedback-shy': { durationMs: 7000, selectedAppliedActionId: 'smug-tilt' },
+      },
+    });
+
+    const shyGroup = model.stateGroups
+      .find((group) => group.id === 'user-feedback')
+      ?.actionGroups.find((group) => group.slot === 'feedback-shy');
+
+    expect(shyGroup?.runtimeActionLabels).toEqual(['得意歪头', '害羞抖动']);
+    expect(shyGroup?.runtimeActionSummary).toBe('当前动作：得意歪头');
+    expect(shyGroup?.selectedAppliedActionId).toBe('smug-tilt');
+  });
+
+  it('aggregates runtime action information at the state-group level for overview projection', () => {
+    const model = createDesktopPetTerminalModel({
+      appearanceSources: {},
+      actionGroupSettings: {},
+    });
+
+    const userFeedbackGroup = model.stateGroups.find((group) => group.id === 'user-feedback');
+
+    expect(userFeedbackGroup?.runtimeActionLabels).toEqual(['快乐摇摆', '得意歪头', '害羞抖动', '嘿！']);
+    expect(userFeedbackGroup?.runtimeActionSummary).toBe('当前动作：快乐摇摆 / 得意歪头 / 嘿！');
+  });
+
+	it('projects available applied actions and the selected action for a slot', () => {
+		const model = createDesktopPetTerminalModel({
+			appearanceSources: {},
+			actionGroupSettings: {
+				'feedback-shy': {
+					durationMs: 7000,
+					selectedAppliedActionId: 'panic-shake',
+				},
+			},
+		});
+
+		const shyGroup = model.stateGroups
+			.find((group) => group.id === 'user-feedback')
+			?.actionGroups.find((group) => group.slot === 'feedback-shy');
+
+		expect(shyGroup?.availableAppliedActions).toEqual([
+			{ id: 'smug-tilt', label: '得意歪头' },
+			{ id: 'panic-shake', label: '害羞抖动' },
+		]);
+		expect(shyGroup?.selectedAppliedActionId).toBe('panic-shake');
+		expect(shyGroup?.selectedAppliedActionLabel).toBe('害羞抖动');
+	});
 });
