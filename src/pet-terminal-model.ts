@@ -19,132 +19,122 @@ export interface PetTerminalActionGroup {
   durationMs: number;
   actionType: PetActionType;
   isCustomized: boolean;
-}
-
-export interface PetTerminalStateGroup {
-  id: 'idle' | 'free-activity' | 'user-feedback' | 'working';
-  name: string;
-  description: string;
-  ruleSummary: string;
-  actionGroupCount: number;
-  resourceOverrideCount: number;
-  actionGroups: PetTerminalActionGroup[];
+  stateGroupId: PetTerminalStateGroupId;
+  stateGroupName: string;
+  stateGroupTag: string;
+  stateGroupRuleSummary: string;
 }
 
 export interface PetTerminalModel {
-  stateGroups: PetTerminalStateGroup[];
+  actionGroups: PetTerminalActionGroup[];
 }
 
 const DEFAULT_ACTION_DURATION_MS = 5_000;
 const DEFAULT_ACTION_TYPE: PetActionType = 'sway';
 
-const TERMINAL_ACTION_GROUP_COPY: Record<PetVisualSlot, { name: string; description: string }> = {
-  idle: {
-    name: '默认动作组',
-    description: '静息状态的默认展示动作。',
-  },
-  working: {
-    name: '工作动作组',
-    description: '桌宠进入工作状态时使用的展示动作。',
-  },
-  'rest-phone': {
-    name: '手机动作组',
-    description: '自由活动中的拿手机表现。',
-  },
-  'rest-tiptoe': {
-    name: '踮脚动作组',
-    description: '自由活动中的踮脚表现。',
-  },
-  'rest-popsicle': {
-    name: '冰棍动作组',
-    description: '自由活动中的吃冰棍表现。',
-  },
-  'rest-looking': {
-    name: '张望动作组',
-    description: '自由活动中的四处张望表现。',
-  },
-  'feedback-head-pat': {
-    name: '摸头反馈组',
-    description: '用户触发摸头反馈时使用的动作。',
-  },
-  'feedback-shy': {
-    name: '害羞反馈组',
-    description: '用户触发害羞反馈时使用的动作。',
-  },
-  'feedback-phone-call': {
-    name: '电话反馈组',
-    description: '用户触发电话反馈时使用的动作。',
-  },
-};
-
 const TERMINAL_GROUP_DEFINITIONS = [
   {
     id: 'idle',
     name: '静息状态组',
-    description: '桌宠的默认归位状态。',
+    tag: '静息',
     ruleSummary: '其他状态结束后默认回到这里。',
-    slots: ['idle'],
+    actionGroups: [
+      {
+        slot: 'idle',
+        name: '默认动作组',
+        description: '静息状态的默认展示动作。',
+      },
+    ],
   },
   {
     id: 'free-activity',
     name: '自由活动状态组',
-    description: '空闲后随机触发的轻动作集合。',
+    tag: '自由活动',
     ruleSummary: '空闲后触发，随机选择动作组，再回到静息态。',
-    slots: ['rest-phone', 'rest-tiptoe', 'rest-popsicle', 'rest-looking'],
+    actionGroups: [
+      {
+        slot: 'rest-phone',
+        name: '手机动作组',
+        description: '自由活动中的拿手机表现。',
+      },
+      {
+        slot: 'rest-tiptoe',
+        name: '踮脚动作组',
+        description: '自由活动中的踮脚表现。',
+      },
+      {
+        slot: 'rest-popsicle',
+        name: '冰棍动作组',
+        description: '自由活动中的吃冰棍表现。',
+      },
+      {
+        slot: 'rest-looking',
+        name: '张望动作组',
+        description: '自由活动中的四处张望表现。',
+      },
+    ],
   },
   {
     id: 'user-feedback',
     name: '用户反馈状态组',
-    description: '由用户交互直接触发的反馈动作集合。',
+    tag: '用户反馈',
     ruleSummary: '可打断当前状态，结束后回到原状态。',
-    slots: ['feedback-head-pat', 'feedback-shy', 'feedback-phone-call'],
+    actionGroups: [
+      {
+        slot: 'feedback-head-pat',
+        name: '摸头反馈组',
+        description: '用户触发摸头反馈时使用的动作。',
+      },
+      {
+        slot: 'feedback-shy',
+        name: '害羞反馈组',
+        description: '用户触发害羞反馈时使用的动作。',
+      },
+      {
+        slot: 'feedback-phone-call',
+        name: '电话反馈组',
+        description: '用户触发电话反馈时使用的动作。',
+      },
+    ],
   },
   {
     id: 'working',
     name: '工作状态组',
-    description: '预留给工作中的桌宠表现。',
+    tag: '工作',
     ruleSummary: '由外部工作信号驱动。',
-    slots: ['working'],
+    actionGroups: [
+      {
+        slot: 'working',
+        name: '工作动作组',
+        description: '桌宠进入工作状态时使用的展示动作。',
+      },
+    ],
   },
 ] as const;
+
+export type PetTerminalStateGroupId = (typeof TERMINAL_GROUP_DEFINITIONS)[number]['id'];
 
 type TerminalGroupDefinition = (typeof TERMINAL_GROUP_DEFINITIONS)[number];
 
 function createTerminalActionGroup(
-  slot: PetVisualSlot,
+  definition: TerminalGroupDefinition,
+  actionGroup: TerminalGroupDefinition['actionGroups'][number],
   appearanceSources: Partial<Record<PetVisualSlot, string>>,
   actionGroupSettings: Partial<Record<PetVisualSlot, PetActionGroupSetting>>,
 ): PetTerminalActionGroup {
-  const setting = actionGroupSettings[slot];
-  const presentation = TERMINAL_ACTION_GROUP_COPY[slot];
+  const setting = actionGroupSettings[actionGroup.slot];
 
   return {
-    slot,
-    name: presentation.name,
-    description: presentation.description,
+    slot: actionGroup.slot,
+    name: actionGroup.name,
+    description: actionGroup.description,
     durationMs: setting?.durationMs ?? DEFAULT_ACTION_DURATION_MS,
     actionType: setting?.actionType ?? DEFAULT_ACTION_TYPE,
-    isCustomized: typeof appearanceSources[slot] === 'string',
-  };
-}
-
-function createTerminalStateGroup(
-  definition: TerminalGroupDefinition,
-  appearanceSources: Partial<Record<PetVisualSlot, string>>,
-  actionGroupSettings: Partial<Record<PetVisualSlot, PetActionGroupSetting>>,
-): PetTerminalStateGroup {
-  const actionGroups = definition.slots.map((slot) =>
-    createTerminalActionGroup(slot, appearanceSources, actionGroupSettings),
-  );
-
-  return {
-    id: definition.id,
-    name: definition.name,
-    description: definition.description,
-    ruleSummary: definition.ruleSummary,
-    actionGroupCount: actionGroups.length,
-    resourceOverrideCount: actionGroups.filter((group) => group.isCustomized).length,
-    actionGroups,
+    isCustomized: typeof appearanceSources[actionGroup.slot] === 'string',
+    stateGroupId: definition.id,
+    stateGroupName: definition.name,
+    stateGroupTag: definition.tag,
+    stateGroupRuleSummary: definition.ruleSummary,
   };
 }
 
@@ -153,8 +143,10 @@ export function createDesktopPetTerminalModel({
   actionGroupSettings,
 }: PetTerminalModelInput): PetTerminalModel {
   return {
-    stateGroups: TERMINAL_GROUP_DEFINITIONS.map((definition) =>
-      createTerminalStateGroup(definition, appearanceSources, actionGroupSettings),
+    actionGroups: TERMINAL_GROUP_DEFINITIONS.flatMap((definition) =>
+      definition.actionGroups.map((actionGroup) =>
+        createTerminalActionGroup(definition, actionGroup, appearanceSources, actionGroupSettings),
+      ),
     ),
   };
 }

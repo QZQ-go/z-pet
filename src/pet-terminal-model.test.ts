@@ -2,45 +2,53 @@ import { describe, expect, it } from 'vitest';
 import { createDesktopPetTerminalModel } from './pet-terminal-model';
 
 describe('pet-terminal-model', () => {
-  it('groups the current visual slots into the approved state groups', () => {
+  it('returns flat action groups with attached state-group metadata', () => {
     const model = createDesktopPetTerminalModel({
       appearanceSources: {},
       actionGroupSettings: {},
     });
+    const actionGroups = model.actionGroups;
 
-    expect(model.stateGroups.map((group) => group.id)).toEqual([
+    expect(actionGroups).toEqual(expect.any(Array));
+
+    const getActionGroup = (slot: string) => {
+      const actionGroup = actionGroups.find((group) => group.slot === slot);
+
+      expect(actionGroup).toBeDefined();
+
+      if (!actionGroup) {
+        throw new Error(`Expected action group for ${slot}`);
+      }
+
+      return actionGroup;
+    };
+
+    expect(actionGroups.map((group) => group.slot)).toEqual([
       'idle',
-      'free-activity',
-      'user-feedback',
+      'rest-phone',
+      'rest-tiptoe',
+      'rest-popsicle',
+      'rest-looking',
+      'feedback-head-pat',
+      'feedback-shy',
+      'feedback-phone-call',
       'working',
     ]);
 
-    expect(
-      model.stateGroups
-        .find((group) => group.id === 'idle')
-        ?.actionGroups.map((group) => group.slot),
-    ).toEqual(['idle']);
+    expect(getActionGroup('rest-phone')).toMatchObject({
+      stateGroupId: 'free-activity',
+      stateGroupName: '自由活动状态组',
+      stateGroupTag: '自由活动',
+    });
 
-    expect(
-      model.stateGroups
-        .find((group) => group.id === 'free-activity')
-        ?.actionGroups.map((group) => group.slot),
-    ).toEqual(['rest-phone', 'rest-tiptoe', 'rest-popsicle', 'rest-looking']);
-
-    expect(
-      model.stateGroups
-        .find((group) => group.id === 'user-feedback')
-        ?.actionGroups.map((group) => group.slot),
-    ).toEqual(['feedback-head-pat', 'feedback-shy', 'feedback-phone-call']);
-
-    expect(
-      model.stateGroups
-        .find((group) => group.id === 'working')
-        ?.actionGroups.map((group) => group.slot),
-    ).toEqual(['working']);
+    expect(getActionGroup('feedback-shy')).toMatchObject({
+      stateGroupId: 'user-feedback',
+      stateGroupName: '用户反馈状态组',
+      stateGroupTag: '用户反馈',
+    });
   });
 
-  it('derives overview summaries for each state group', () => {
+  it('derives status and state-group context for each flat action group', () => {
     const model = createDesktopPetTerminalModel({
       appearanceSources: {
         idle: 'data:image/png;base64,idle',
@@ -50,13 +58,37 @@ describe('pet-terminal-model', () => {
         'rest-phone': { durationMs: 6500, actionType: 'sway' },
       },
     });
+    const actionGroups = model.actionGroups;
 
-    const idleGroup = model.stateGroups.find((group) => group.id === 'idle');
-    const freeActivityGroup = model.stateGroups.find((group) => group.id === 'free-activity');
+    expect(actionGroups).toEqual(expect.any(Array));
 
-    expect(idleGroup?.actionGroupCount).toBe(1);
-    expect(freeActivityGroup?.actionGroupCount).toBe(4);
-    expect(freeActivityGroup?.resourceOverrideCount).toBe(1);
-    expect(freeActivityGroup?.ruleSummary).toContain('随机');
+    const getActionGroup = (slot: string) => {
+      const actionGroup = actionGroups.find((group) => group.slot === slot);
+
+      expect(actionGroup).toBeDefined();
+
+      if (!actionGroup) {
+        throw new Error(`Expected action group for ${slot}`);
+      }
+
+      return actionGroup;
+    };
+
+    const restPhone = getActionGroup('rest-phone');
+    const idle = getActionGroup('idle');
+
+    expect(restPhone).toMatchObject({
+      durationMs: 6500,
+      actionType: 'sway',
+      isCustomized: true,
+    });
+    expect(restPhone.stateGroupRuleSummary).toContain('空闲后触发');
+    expect(restPhone.stateGroupRuleSummary).toContain('随机选择动作组');
+    expect(restPhone.stateGroupRuleSummary).toContain('静息态');
+
+    expect(idle).toMatchObject({
+      isCustomized: true,
+    });
+    expect(idle.stateGroupRuleSummary).toContain('默认回到这里');
   });
 });
