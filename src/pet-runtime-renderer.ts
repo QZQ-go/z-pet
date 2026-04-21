@@ -27,6 +27,7 @@ interface CreatePetRuntimeRendererOptions {
 	getModeClass: (mode: PetMode) => string;
 	resolveSnapshot: (slot: PetMode) => PetResolvedAppearanceSnapshot | null;
 	getCurrentMode: () => PetMode;
+	onAppliedActionComplete?: (appliedAction: PetAppliedPetAction) => void;
 }
 
 export function createPetRuntimeRenderer({
@@ -38,12 +39,15 @@ export function createPetRuntimeRenderer({
 	getModeClass,
 	resolveSnapshot,
 	getCurrentMode,
+	onAppliedActionComplete,
 }: CreatePetRuntimeRendererOptions) {
 	const frontImage = frontFace?.querySelector<HTMLImageElement>('.pet-image') ?? image ?? null;
 	const backImage = backFace?.querySelector<HTMLImageElement>('.pet-image') ?? null;
 	const shouldAnimateFlip = Boolean(frontImage && backImage);
 	let visibleFaceSide: PetFaceSide = 'front';
 	let flipTransitionTimeoutId: number | null = null;
+	let appliedActionCompletionTimeoutId: number | null = null;
+	let appliedActionCompletionToken = 0;
 
 	function getFaceImage(side: PetFaceSide): HTMLImageElement | null {
 		return side === 'front' ? frontImage : backImage;
@@ -86,6 +90,50 @@ export function createPetRuntimeRenderer({
 		flipTransitionTimeoutId = null;
 	}
 
+	function clearAppliedActionCompletionTimeout(): void {
+		if (appliedActionCompletionTimeoutId !== null) {
+			window.clearTimeout(appliedActionCompletionTimeoutId);
+			appliedActionCompletionTimeoutId = null;
+		}
+
+		appliedActionCompletionToken += 1;
+	}
+
+	function resolveLivePlaybackMode(appliedAction: PetAppliedPetAction | null): 'once' | 'loop' | null {
+		if (!appliedAction) {
+			return null;
+		}
+
+		if (
+			appliedAction.triggerType === 'manual'
+			&& appliedAction.mode === 'feedback-head-pat'
+			&& appliedAction.playbackMode === 'once'
+		) {
+			return 'loop';
+		}
+
+		return appliedAction.playbackMode;
+	}
+
+	function armAppliedActionCompletion(appliedAction: PetAppliedPetAction | null): void {
+		clearAppliedActionCompletionTimeout();
+
+		if (!appliedAction || resolveLivePlaybackMode(appliedAction) !== 'once') {
+			return;
+		}
+
+		const completionToken = appliedActionCompletionToken;
+		appliedActionCompletionTimeoutId = window.setTimeout(() => {
+			appliedActionCompletionTimeoutId = null;
+
+			if (completionToken !== appliedActionCompletionToken) {
+				return;
+			}
+
+			onAppliedActionComplete?.(appliedAction);
+		}, appliedAction.definition.durationMs);
+	}
+
 	function syncAppliedActionDataset(appliedAction: PetAppliedPetAction | null): void {
 		if (!appliedAction) {
 			delete stage.dataset.petAppliedActionId;
@@ -98,7 +146,7 @@ export function createPetRuntimeRenderer({
 		stage.dataset.petAppliedActionId = appliedAction.reviewActionId;
 		stage.dataset.petAppliedActionLabel = appliedAction.label;
 		stage.dataset.petEffectPresets = appliedAction.effectPresets.join(' ');
-		stage.dataset.petPlaybackMode = appliedAction.playbackMode;
+		stage.dataset.petPlaybackMode = resolveLivePlaybackMode(appliedAction) ?? undefined;
 	}
 
 	function syncRenderedMode(mode: PetMode, slot: PetMode = mode, appliedAction: PetAppliedPetAction | null = null): void {
@@ -171,6 +219,7 @@ export function createPetRuntimeRenderer({
 			return shouldAnimateFlip;
 		},
 		render({ mode, visualSlot, animateFlip, from, appliedAction = null }: RenderPetRuntimeOptions): void {
+			armAppliedActionCompletion(appliedAction);
 			const snapshot = resolveSnapshot(visualSlot);
 
 			if (animateFlip && shouldAnimateFlip && from !== mode) {

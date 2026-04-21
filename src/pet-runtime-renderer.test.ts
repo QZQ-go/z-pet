@@ -1,13 +1,14 @@
 // @vitest-environment jsdom
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { createPetRuntimeRenderer } from './pet-runtime-renderer';
+import type { PetAppliedPetAction } from './pet-applied-actions';
 import {
 	PET_FLIP_TO_IDLE_CLASS,
 	PET_FLIP_TO_WORKING_CLASS,
 	PET_FLIP_TRANSITION_CLASS,
 	PET_FLIP_TRANSITION_MS,
 } from './pet-runtime-contract';
+import { createPetRuntimeRenderer } from './pet-runtime-renderer';
 
 function createRendererHarness() {
 	document.body.innerHTML = `
@@ -281,5 +282,230 @@ describe('pet-runtime-renderer', () => {
 		expect(harness.card.classList.contains(PET_FLIP_TRANSITION_CLASS)).toBe(true);
 		expect(harness.frontFace.dataset.petFaceVisibility).toBe('hidden');
 		expect(harness.backFace.dataset.petFaceVisibility).toBe('visible');
+	});
+
+	it('calls back when a once applied action completes', async () => {
+		const harness = createRendererHarness();
+		const onAppliedActionComplete = vi.fn();
+		const renderer = createPetRuntimeRenderer({
+			stage: harness.stage,
+			card: harness.card,
+			frontFace: harness.frontFace,
+			backFace: harness.backFace,
+			getModeClass: (mode) => `pet--${mode}`,
+			resolveSnapshot: (slot) => ({
+				slot,
+				assetKey: slot,
+				src: `/${slot}.png`,
+				hitTestSrc: `/${slot}.png`,
+			}),
+			getCurrentMode: () => 'feedback-phone-call',
+			onAppliedActionComplete,
+		});
+
+		const appliedAction: PetAppliedPetAction = {
+			reviewActionId: 'double-take',
+			mode: 'feedback-phone-call' as const,
+			triggerType: 'manual' as const,
+			label: '嘿！',
+			effectPresets: ['alert-pop', 'freeze-then-release'] as const,
+			playbackMode: 'once' as const,
+			definition: {
+				id: 'double-take',
+				group: 'mischievous',
+				label: '嘿！',
+				description: '测试用动作。',
+				baseSlot: 'feedback-phone-call' as const,
+				baseAssetSrc: '/feedback-phone-call.png',
+				effectPresets: ['alert-pop', 'freeze-then-release'] as const,
+				durationMs: 1200,
+				loopMode: 'once' as const,
+				requiresNewArt: true,
+				notes: '测试用动作。',
+			},
+		};
+
+		renderer.render({
+			mode: 'feedback-phone-call',
+			visualSlot: 'feedback-phone-call',
+			animateFlip: false,
+			from: 'idle',
+			appliedAction,
+		});
+
+		await vi.advanceTimersByTimeAsync(1199);
+		expect(onAppliedActionComplete).not.toHaveBeenCalled();
+
+		await vi.advanceTimersByTimeAsync(1);
+		expect(onAppliedActionComplete).toHaveBeenCalledOnce();
+		expect(onAppliedActionComplete).toHaveBeenCalledWith(appliedAction);
+	});
+
+	it('calls back for a once applied action even when it starts during a flip transition', async () => {
+		const harness = createRendererHarness();
+		const onAppliedActionComplete = vi.fn();
+		const renderer = createPetRuntimeRenderer({
+			stage: harness.stage,
+			card: harness.card,
+			frontFace: harness.frontFace,
+			backFace: harness.backFace,
+			getModeClass: (mode) => `pet--${mode}`,
+			resolveSnapshot: (slot) => ({
+				slot,
+				assetKey: slot,
+				src: `/${slot}.png`,
+				hitTestSrc: `/${slot}.png`,
+			}),
+			getCurrentMode: () => 'feedback-phone-call',
+			onAppliedActionComplete,
+		});
+
+		const appliedAction: PetAppliedPetAction = {
+			reviewActionId: 'double-take',
+			mode: 'feedback-phone-call',
+			triggerType: 'manual',
+			label: '嘿！',
+			effectPresets: ['alert-pop', 'freeze-then-release'],
+			playbackMode: 'once',
+			definition: {
+				id: 'double-take',
+				group: 'mischievous',
+				label: '嘿！',
+				description: '测试用动作。',
+				baseSlot: 'feedback-phone-call',
+				baseAssetSrc: '/feedback-phone-call.png',
+				effectPresets: ['alert-pop', 'freeze-then-release'],
+				durationMs: 1200,
+				loopMode: 'once',
+				requiresNewArt: true,
+				notes: '测试用动作。',
+			},
+		};
+
+		renderer.render({
+			mode: 'feedback-phone-call',
+			visualSlot: 'feedback-phone-call',
+			animateFlip: true,
+			from: 'idle',
+			appliedAction,
+		});
+
+		await vi.advanceTimersByTimeAsync(1_199);
+		expect(onAppliedActionComplete).not.toHaveBeenCalled();
+
+		await vi.advanceTimersByTimeAsync(1);
+		expect(onAppliedActionComplete).toHaveBeenCalledOnce();
+		expect(onAppliedActionComplete).toHaveBeenCalledWith(appliedAction);
+	});
+
+	it('does not call back for loop applied actions', async () => {
+		const harness = createRendererHarness();
+		const onAppliedActionComplete = vi.fn();
+		const renderer = createPetRuntimeRenderer({
+			stage: harness.stage,
+			card: harness.card,
+			frontFace: harness.frontFace,
+			backFace: harness.backFace,
+			getModeClass: (mode) => `pet--${mode}`,
+			resolveSnapshot: (slot) => ({
+				slot,
+				assetKey: slot,
+				src: `/${slot}.png`,
+				hitTestSrc: `/${slot}.png`,
+			}),
+			getCurrentMode: () => 'feedback-shy',
+			onAppliedActionComplete,
+		});
+
+		renderer.render({
+			mode: 'feedback-shy',
+			visualSlot: 'feedback-shy',
+			animateFlip: false,
+			from: 'idle',
+			appliedAction: {
+				reviewActionId: 'smug-tilt',
+				mode: 'feedback-shy',
+				triggerType: 'manual',
+				label: '得意歪头',
+				effectPresets: ['micro-tilt', 'scale-pulse'],
+				playbackMode: 'loop',
+				definition: {
+					id: 'smug-tilt',
+					group: 'mischievous',
+					label: '得意歪头',
+					description: '测试用动作。',
+					baseSlot: 'feedback-shy',
+					baseAssetSrc: '/feedback-shy.png',
+					effectPresets: ['micro-tilt', 'scale-pulse'],
+					durationMs: 1400,
+					loopMode: 'loop',
+					requiresNewArt: true,
+					notes: '测试用动作。',
+				},
+			},
+		});
+
+		await vi.advanceTimersByTimeAsync(5_000);
+		expect(onAppliedActionComplete).not.toHaveBeenCalled();
+	});
+
+	it('ignores stale once-action completion after a newer render replaces it', async () => {
+		const harness = createRendererHarness();
+		const onAppliedActionComplete = vi.fn();
+		const renderer = createPetRuntimeRenderer({
+			stage: harness.stage,
+			card: harness.card,
+			frontFace: harness.frontFace,
+			backFace: harness.backFace,
+			getModeClass: (mode) => `pet--${mode}`,
+			resolveSnapshot: (slot) => ({
+				slot,
+				assetKey: slot,
+				src: `/${slot}.png`,
+				hitTestSrc: `/${slot}.png`,
+			}),
+			getCurrentMode: () => 'idle',
+			onAppliedActionComplete,
+		});
+
+		renderer.render({
+			mode: 'feedback-phone-call',
+			visualSlot: 'feedback-phone-call',
+			animateFlip: false,
+			from: 'idle',
+			appliedAction: {
+				reviewActionId: 'double-take',
+				mode: 'feedback-phone-call',
+				triggerType: 'manual',
+				label: '嘿！',
+				effectPresets: ['alert-pop', 'freeze-then-release'],
+				playbackMode: 'once',
+				definition: {
+					id: 'double-take',
+					group: 'mischievous',
+					label: '嘿！',
+					description: '测试用动作。',
+					baseSlot: 'feedback-phone-call',
+					baseAssetSrc: '/feedback-phone-call.png',
+					effectPresets: ['alert-pop', 'freeze-then-release'],
+					durationMs: 1200,
+					loopMode: 'once',
+					requiresNewArt: true,
+					notes: '测试用动作。',
+				},
+			},
+		});
+
+		await vi.advanceTimersByTimeAsync(600);
+		renderer.render({
+			mode: 'idle',
+			visualSlot: 'idle',
+			animateFlip: false,
+			from: 'feedback-phone-call',
+			appliedAction: null,
+		});
+
+		await vi.advanceTimersByTimeAsync(5_000);
+		expect(onAppliedActionComplete).not.toHaveBeenCalled();
 	});
 });

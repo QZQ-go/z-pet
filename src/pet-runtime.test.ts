@@ -280,6 +280,7 @@ describe('pet-runtime', () => {
 		expect(harness.stage.dataset.petAppliedActionId).toBe('peek-out');
 		expect(harness.stage.dataset.petAppliedActionLabel).toBe('快乐摇摆');
 		expect(harness.stage.dataset.petEffectPresets).toBe('peek-hide-reveal micro-tilt');
+		expect(harness.stage.dataset.petPlaybackMode).toBe('loop');
 		expect(harness.card.classList.contains('pet-card--front-visible')).toBe(true);
 		expect(harness.frontFace.dataset.petFaceVisibility).toBe('visible');
 		expect(harness.backFace.dataset.petFaceVisibility).toBe('hidden');
@@ -289,6 +290,7 @@ describe('pet-runtime', () => {
 		expect(harness.stage.dataset.petAppliedActionId).toBe('peek-out');
 		expect(harness.stage.dataset.petAppliedActionLabel).toBe('快乐摇摆');
 		expect(harness.stage.dataset.petEffectPresets).toBe('peek-hide-reveal micro-tilt');
+		expect(harness.stage.dataset.petPlaybackMode).toBe('loop');
 		expect(harness.card.classList.contains('pet-card--front-visible')).toBe(true);
 		expect(harness.frontFace.dataset.petFaceVisibility).toBe('visible');
 		expect(harness.backFace.dataset.petFaceVisibility).toBe('hidden');
@@ -312,6 +314,71 @@ describe('pet-runtime', () => {
 		expect(harness.stage.dataset.petAppliedActionId).toBe('peek-out');
 		expect(harness.stage.dataset.petAppliedActionLabel).toBe('快乐摇摆');
 		expect(harness.stage.dataset.petEffectPresets).toBe('peek-hide-reveal micro-tilt');
+	});
+
+	it('returns to idle when the head-pat once-action finishes instead of waiting for the old feedback timeout', async () => {
+		const harness = createRuntimeHarness();
+		const runtime = createPetRuntime({
+			stage: harness.stage,
+			card: harness.card,
+			image: harness.image,
+			frontFace: harness.frontFace,
+			backFace: harness.backFace,
+			controlSurface: harness.controlSurface,
+			hitTester: harness.hitTester,
+			windowController: harness.windowController,
+			state: harness.state,
+			appearance: createTestAppearance(),
+		});
+
+		runtime.attach();
+		harness.card.dispatchEvent(new MouseEvent('click', { bubbles: true, clientY: 40 }));
+
+		expect(harness.stage.className).toBe('pet-stage pet--feedback-head-pat');
+
+		await vi.advanceTimersByTimeAsync(1_499);
+		expect(harness.stage.className).toBe('pet-stage pet--feedback-head-pat');
+
+		await vi.advanceTimersByTimeAsync(1);
+		expect(harness.stage.className).toBe('pet-stage pet--idle');
+
+		await vi.advanceTimersByTimeAsync(PET_FEEDBACK_DURATION_MS - 1_500);
+		expect(harness.stage.className).toBe('pet-stage pet--idle');
+	});
+
+	it('returns to idle as soon as a rest once-action finishes instead of waiting for the rest timeout', async () => {
+		const harness = createRuntimeHarness();
+		const random = vi.fn()
+			.mockReturnValueOnce(1)
+			.mockReturnValueOnce(0.35)
+			.mockReturnValueOnce(1);
+		const runtime = createPetRuntime({
+			stage: harness.stage,
+			card: harness.card,
+			image: harness.image,
+			frontFace: harness.frontFace,
+			backFace: harness.backFace,
+			controlSurface: harness.controlSurface,
+			hitTester: harness.hitTester,
+			windowController: harness.windowController,
+			state: harness.state,
+			appearance: createTestAppearance(),
+			random,
+		});
+
+		runtime.attach();
+		await vi.advanceTimersByTimeAsync(PET_IDLE_REST_DELAY_MS + PET_IDLE_REST_DELAY_JITTER_MS);
+
+		expect(harness.stage.className).toBe('pet-stage pet--rest-tiptoe');
+
+		await vi.advanceTimersByTimeAsync(1_599);
+		expect(harness.stage.className).toBe('pet-stage pet--rest-tiptoe');
+
+		await vi.advanceTimersByTimeAsync(1);
+		expect(harness.stage.className).toBe('pet-stage pet--idle');
+
+		await vi.advanceTimersByTimeAsync(PET_REST_DURATION_MS + PET_REST_DURATION_JITTER_MS);
+		expect(harness.stage.className).toBe('pet-stage pet--idle');
 	});
 
   it('enters the phone-call feedback pose when the context menu opens and returns after a delayed close', async () => {
@@ -342,6 +409,33 @@ describe('pet-runtime', () => {
     await vi.advanceTimersByTimeAsync(1);
     expect(harness.stage.className).toBe('pet-stage pet--idle');
   });
+
+	it('returns to idle when the phone-call once-action finishes even if the menu has not closed yet', async () => {
+		const harness = createRuntimeHarness();
+		const runtime = createPetRuntime({
+			stage: harness.stage,
+			card: harness.card,
+			image: harness.image,
+			frontFace: harness.frontFace,
+			backFace: harness.backFace,
+			controlSurface: harness.controlSurface,
+			hitTester: harness.hitTester,
+			windowController: harness.windowController,
+			state: harness.state,
+			appearance: createTestAppearance(),
+		});
+
+		runtime.attach();
+		await runtime.dispatch({ type: 'open-context-menu-pose' });
+
+		expect(harness.stage.className).toBe('pet-stage pet--feedback-phone-call');
+
+		await vi.advanceTimersByTimeAsync(1_199);
+		expect(harness.stage.className).toBe('pet-stage pet--feedback-phone-call');
+
+		await vi.advanceTimersByTimeAsync(1);
+		expect(harness.stage.className).toBe('pet-stage pet--idle');
+	});
 
   it('returns to idle when a second temporary feedback interrupts the first one', async () => {
     const harness = createRuntimeHarness();
