@@ -1,3 +1,4 @@
+import { getAppliedPetActionGroups } from './pet-applied-actions';
 import {
 	PET_ACTION_REVIEW_BASE_SLOTS,
 	PET_ACTION_REVIEW_DEFINITIONS,
@@ -156,6 +157,49 @@ function renderActionReviewFocus(
 	`;
 }
 
+function renderAppliedActionSection(): string {
+	return `
+		<section class="pet-playground-action-review__applied" data-action-review-applied>
+			<div class="pet-playground-action-review__applied-header">
+				<p class="pet-playground-action-review__focus-eyebrow">已落地</p>
+				<h2 class="pet-playground-action-review__focus-title" data-action-review-applied-title>桌宠动作已应用</h2>
+			</div>
+			<div class="pet-playground-action-review__applied-groups">
+				${getAppliedPetActionGroups()
+					.map(
+						(group) => `
+							<section class="pet-playground-action-review__applied-group" data-action-review-applied-group="${group.id}">
+								<div class="pet-playground-action-review__applied-group-copy">
+									<h3 class="pet-playground-action-review__card-title">${group.label}</h3>
+									<p class="pet-playground-action-review__card-intention">${group.description}</p>
+								</div>
+								<div class="pet-playground-action-review__applied-grid">
+									${group.entries
+										.map(
+											(action) => `
+												<article class="pet-playground-action-review__applied-card" data-action-review-applied-card="${action.reviewActionId}">
+													<div class="pet-playground-action-review__card-copy">
+														<h4 class="pet-playground-action-review__card-title">${action.label}</h4>
+														<p class="pet-playground-action-review__card-intention">当前落到 ${PET_ACTION_REVIEW_BASE_SLOTS[action.mode].label} 这条桌宠行为上。</p>
+													</div>
+													<div class="pet-playground-action-review__card-meta">
+														<p class="pet-playground-action-review__card-status">触发方式：${action.triggerType === 'automatic' ? '自动切换' : '手动触发'}</p>
+														<p class="pet-playground-action-review__card-effects">预设：${getEffectPresetLabels(action.effectPresets)}</p>
+													</div>
+												</article>
+											`,
+										)
+										.join('')}
+								</div>
+							</section>
+						`,
+					)
+					.join('')}
+			</div>
+		</section>
+	`;
+}
+
 function renderActionReviewSurface(state: PetActionReviewDemoState): string {
 	const focusedAction = getFocusedAction(state.activeGroup, state.activeActionId);
 	const previewMarkup = focusedAction
@@ -173,6 +217,7 @@ function renderActionReviewSurface(state: PetActionReviewDemoState): string {
 					<nav class="pet-playground-action-review__group-nav-list" data-action-review-group-nav-list>
 						${renderActionReviewGroupNav(state.activeGroup)}
 					</nav>
+					${renderAppliedActionSection()}
 					<div class="pet-playground-action-review__grid" data-action-review-grid>
 						${getActionsForGroup(state.activeGroup)
 							.map((action) => renderActionReviewCard(action, focusedAction?.id ?? state.activeActionId))
