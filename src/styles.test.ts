@@ -439,18 +439,24 @@ describe('styles', () => {
 	});
 
 	it('adds runtime applied-action selectors without leaking playground hooks into the live pet stage', () => {
-		expectRuleContains('.pet-stage[data-pet-effect-presets~="overshoot-bounce"][data-pet-playback-mode="once"] .pet-card:not(.pet-card--flipping) .pet-card__flip-layer', [
+		expectRuleContains('.pet-stage[data-pet-effect-presets~="overshoot-bounce"][data-pet-playback-mode="once"] .pet-card__face[data-pet-face-visibility="visible"] .pet-image', [
 			/animation:\s*pet-action-review-overshoot-once\s+980ms\s+cubic-bezier\(0\.16,\s*1,\s*0\.3,\s*1\)\s+1\s+both;/,
 		]);
-		expectRuleContains('.pet-stage[data-pet-effect-presets~="micro-tilt"][data-pet-playback-mode="once"] .pet-card:not(.pet-card--flipping)', [
+		expectRuleContains('.pet-stage[data-pet-effect-presets~="micro-tilt"][data-pet-playback-mode="once"] .pet-card__face[data-pet-face-visibility="visible"] .pet-image', [
 			/animation:\s*pet-action-review-tilt-once\s+980ms\s+cubic-bezier\(0\.22,\s*1,\s*0\.36,\s*1\)\s+1\s+both;/,
 		]);
-		expectRuleContains('.pet-stage[data-pet-effect-presets~="peek-hide-reveal"][data-pet-playback-mode="once"] .pet-card:not(.pet-card--flipping) .pet-image', [
+		expectRuleContains('.pet-stage[data-pet-effect-presets~="peek-hide-reveal"][data-pet-playback-mode="once"] .pet-card__face[data-pet-face-visibility="visible"] .pet-image', [
 			/animation:\s*pet-action-review-peek-once\s+1\.1s\s+cubic-bezier\(0\.2,\s*0\.9,\s*0\.2,\s*1\)\s+1\s+both;/,
 		]);
-		expectRuleContains('.pet-stage[data-pet-effect-presets~="scale-pulse"][data-pet-playback-mode="once"] .pet-card:not(.pet-card--flipping) .pet-image', [
+		expectRuleContains('.pet-stage[data-pet-effect-presets~="scale-pulse"][data-pet-playback-mode="once"] .pet-card__face[data-pet-face-visibility="visible"] .pet-image', [
 			/animation:\s*pet-action-review-scale-once\s+900ms\s+cubic-bezier\(0\.2,\s*0\.9,\s*0\.2,\s*1\)\s+1\s+both;/,
 		]);
+		expectNoRule('.pet-stage[data-pet-effect-presets~="overshoot-bounce"][data-pet-playback-mode="once"] .pet-card__face[data-pet-face-visibility="visible"]');
+		expectNoRule('.pet-stage[data-pet-effect-presets~="micro-tilt"][data-pet-playback-mode="once"] .pet-card__face[data-pet-face-visibility="visible"]');
+		expectNoRule('.pet-stage[data-pet-effect-presets~="overshoot-bounce"][data-pet-playback-mode="once"] .pet-card:not(.pet-card--flipping) .pet-card__flip-layer');
+		expectNoRule('.pet-stage[data-pet-effect-presets~="micro-tilt"][data-pet-playback-mode="once"] .pet-card:not(.pet-card--flipping)');
+		expectNoRule('.pet-stage[data-pet-effect-presets~="peek-hide-reveal"][data-pet-playback-mode="once"] .pet-card:not(.pet-card--flipping) .pet-image');
+		expectNoRule('.pet-stage[data-pet-effect-presets~="scale-pulse"][data-pet-playback-mode="once"] .pet-card:not(.pet-card--flipping) .pet-image');
 		expect(styles).not.toMatch(/\.pet-stage[^\n]*pet-playground-action-review__/);
 	});
 
