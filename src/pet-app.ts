@@ -36,6 +36,7 @@ import {
 } from "./pet-preferences";
 import { createPetPreferencesService } from "./pet-preferences-service";
 import { createPetRuntime } from "./pet-runtime";
+import type { PetActionGroupSetting } from "./pet-terminal-model";
 import { renderPetStage } from "./pet-stage";
 import { createPetState, type PetMode } from "./pet-state";
 import { createPetVisualFrameController } from "./pet-visual-frame";
@@ -123,6 +124,17 @@ function resolveResizeAnchorFromActiveCorner(
 		case "bottom-right":
 			return "top-left";
 	}
+}
+
+function resolveSelectedAppliedActionIds(
+	actionGroupSettings: Partial<Record<PetVisualSlot, PetActionGroupSetting>>,
+): Partial<Record<PetVisualSlot, string | null>> {
+	return Object.fromEntries(
+		Object.entries(actionGroupSettings).map(([slot, setting]) => [
+			slot,
+			setting?.selectedAppliedActionId ?? null,
+		]),
+	) as Partial<Record<PetVisualSlot, string | null>>;
 }
 
 export function mountPetApp(
@@ -418,6 +430,9 @@ export function mountPetApp(
 		state,
 		imageManager: activeImageManager,
 		restConfig: activeRestConfig,
+		selectedAppliedActionIds: resolveSelectedAppliedActionIds(
+			initialPreferences.terminalActionGroupSettings,
+		),
 		dividerPercent: initialPreferences.dividerPercent,
 		onModeChanged(mode) {
 			currentMode = mode;
@@ -445,6 +460,12 @@ export function mountPetApp(
 		void runtime.dispatch({
 			type: "update-rest-config",
 			restConfig: nextPreferences.restConfig,
+		});
+		void runtime.dispatch({
+			type: "update-selected-applied-actions",
+			selectedAppliedActionIds: resolveSelectedAppliedActionIds(
+				nextPreferences.terminalActionGroupSettings,
+			),
 		});
 		void runtime.dispatch({
 			type: "update-divider-percent",

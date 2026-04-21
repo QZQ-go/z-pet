@@ -316,4 +316,133 @@ describe('pet-runtime boundary composition', () => {
     expect(scheduler.interrupt).toHaveBeenCalledTimes(1);
     expect(orchestrator.handleIntent).toHaveBeenCalledWith({ type: 'scheduler-return' });
   });
+
+	it('returns to idle when the renderer reports the phone-call once-action completed', async () => {
+		const harness = createRuntimeHarness();
+		const appearance = createAppearance();
+		let runtimeActionComplete: ((appliedAction: {
+			reviewActionId: string;
+			mode: 'feedback-phone-call';
+		}) => void) | undefined;
+		let currentMode: 'idle' | 'feedback-phone-call' = 'idle';
+		let currentAppliedAction: {
+			reviewActionId: string;
+			mode: 'feedback-phone-call';
+			triggerType: 'manual';
+			label: string;
+			effectPresets: readonly ['alert-pop', 'freeze-then-release'];
+			playbackMode: 'once';
+			definition: {
+				id: 'double-take';
+				group: 'mischievous';
+				label: string;
+				description: string;
+				baseSlot: 'feedback-phone-call';
+				baseAssetSrc: string;
+				effectPresets: readonly ['alert-pop', 'freeze-then-release'];
+				durationMs: 1200;
+				loopMode: 'once';
+				requiresNewArt: true;
+				notes: string;
+			};
+		} | null = null;
+
+		const feedbackPhoneCallAction = {
+			reviewActionId: 'double-take',
+			mode: 'feedback-phone-call' as const,
+			triggerType: 'manual' as const,
+			label: '嘿！',
+			effectPresets: ['alert-pop', 'freeze-then-release'] as const,
+			playbackMode: 'once' as const,
+			definition: {
+				id: 'double-take' as const,
+				group: 'mischievous' as const,
+				label: '嘿！',
+				description: '测试用动作。',
+				baseSlot: 'feedback-phone-call' as const,
+				baseAssetSrc: '/feedback-phone-call.webp',
+				effectPresets: ['alert-pop', 'freeze-then-release'] as const,
+				durationMs: 1200 as const,
+				loopMode: 'once' as const,
+				requiresNewArt: true as const,
+				notes: '测试用动作。',
+			},
+		};
+
+		vi.doMock('./pet-scheduler', () => ({
+			createPetScheduler: vi.fn(() => ({
+				refresh: vi.fn(),
+				interrupt: vi.fn(),
+				interruptAndReturn: vi.fn(),
+				updateConfig: vi.fn(),
+			})),
+		}));
+		vi.doMock('./pet-runtime-renderer', () => ({
+			createPetRuntimeRenderer: vi.fn((options: {
+				onAppliedActionComplete?: typeof runtimeActionComplete;
+				render: (input: { mode: 'idle' | 'feedback-phone-call'; appliedAction?: typeof currentAppliedAction }) => void;
+			}) => {
+				runtimeActionComplete = options.onAppliedActionComplete;
+				return {
+					shouldAnimateFlip: () => true,
+					render: vi.fn(({ mode, appliedAction }: { mode: 'idle' | 'feedback-phone-call'; appliedAction?: typeof currentAppliedAction }) => {
+						currentMode = mode;
+						currentAppliedAction = appliedAction ?? null;
+						harness.stage.className = `pet-stage pet--${mode}`;
+					}),
+				};
+			}),
+		}));
+		vi.doMock('./pet-orchestrator', () => ({
+			createPetOrchestrator: vi.fn(() => ({
+				getMode: vi.fn(() => currentMode),
+				getCurrentAppliedAction: vi.fn(() => currentAppliedAction),
+				handleIntent: vi.fn((intent: { type: 'user-feedback'; target: 'feedback-phone-call' } | { type: 'scheduler-return' }) => {
+					if (intent.type === 'user-feedback') {
+						currentMode = 'feedback-phone-call';
+						currentAppliedAction = feedbackPhoneCallAction;
+						return {
+							from: 'idle' as const,
+							to: 'feedback-phone-call' as const,
+							visualSlot: 'feedback-phone-call' as const,
+							animateFlip: true,
+							returnTo: 'idle' as const,
+							appliedAction: feedbackPhoneCallAction,
+						};
+					}
+
+					currentMode = 'idle';
+					currentAppliedAction = null;
+					return {
+						from: 'feedback-phone-call' as const,
+						to: 'idle' as const,
+						visualSlot: 'idle' as const,
+						animateFlip: true,
+						returnTo: null,
+						appliedAction: null,
+					};
+				}),
+			})),
+		}));
+
+		const { createPetRuntime } = await import('./pet-runtime');
+		const runtime = createPetRuntime({
+			stage: harness.stage,
+			card: harness.card,
+			image: harness.image,
+			frontFace: harness.frontFace,
+			backFace: harness.backFace,
+			controlSurface: harness.controlSurface,
+			hitTester: harness.hitTester,
+			windowController: harness.windowController,
+			state: { mode: 'idle' },
+			appearance,
+		});
+
+		await runtime.dispatch({ type: 'open-context-menu-pose' });
+		expect(harness.stage.className).toBe('pet-stage pet--feedback-phone-call');
+
+		runtimeActionComplete?.(feedbackPhoneCallAction);
+		expect(harness.stage.className).toBe('pet-stage pet--idle');
+	});
 });

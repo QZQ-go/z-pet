@@ -1,4 +1,5 @@
 import {
+	getAppliedPetActionForMode,
 	getAppliedPetActionsForMode,
 	type PetAppliedPetAction,
 } from './pet-applied-actions';
@@ -19,20 +20,33 @@ export interface PetTransitionPlan {
 	appliedAction: PetAppliedPetAction | null;
 }
 
-export function createPetOrchestrator({ initialMode }: { initialMode: PetMode }) {
+export function createPetOrchestrator({
+	initialMode,
+	selectedAppliedActionIds = {},
+}: {
+	initialMode: PetMode;
+	selectedAppliedActionIds?: Partial<Record<PetMode, string | null>>;
+}) {
   let mode = initialMode;
   let mainlineMode: PetMainlineMode = getMainlineMode(initialMode);
   let currentAppliedAction: PetAppliedPetAction | null = null;
+  let preferredAppliedActionIds = { ...selectedAppliedActionIds };
   const modeActionIndexes = new Map<PetMode, number>();
 
 	const initialAppliedActions = getAppliedPetActionsForMode(initialMode);
 
 	if (initialAppliedActions.length > 0) {
-		currentAppliedAction = initialAppliedActions[0] ?? null;
+		currentAppliedAction = getAppliedPetActionForMode(initialMode, preferredAppliedActionIds[initialMode]);
 		modeActionIndexes.set(initialMode, 1);
 	}
 
 	function getNextAppliedAction(nextMode: PetMode): PetAppliedPetAction | null {
+		const preferredAppliedActionId = preferredAppliedActionIds[nextMode] ?? null;
+
+		if (preferredAppliedActionId !== null) {
+			return getAppliedPetActionForMode(nextMode, preferredAppliedActionId);
+		}
+
 		const candidates = getAppliedPetActionsForMode(nextMode);
 
 		if (candidates.length === 0) {
@@ -70,6 +84,11 @@ export function createPetOrchestrator({ initialMode }: { initialMode: PetMode })
 
 		getCurrentAppliedAction(): PetAppliedPetAction | null {
 			return currentAppliedAction;
+		},
+
+		updateSelectedAppliedActionIds(nextSelectedAppliedActionIds: Partial<Record<PetMode, string | null>>): void {
+			preferredAppliedActionIds = { ...nextSelectedAppliedActionIds };
+			currentAppliedAction = getAppliedPetActionForMode(mode, preferredAppliedActionIds[mode]);
 		},
 
     handleIntent(intent: PetOrchestratorIntent): PetTransitionPlan {

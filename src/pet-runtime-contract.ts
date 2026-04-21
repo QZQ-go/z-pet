@@ -1,4 +1,5 @@
 import type { PetAppearanceConfig } from './pet-appearance';
+import type { PetMode } from './pet-state';
 
 export const PET_IDLE_REST_DELAY_MS = 20_000;
 export const PET_IDLE_REST_DELAY_JITTER_MS = 2_000;
@@ -34,5 +35,6 @@ export type PetRuntimeCommand =
   | { type: 'open-context-menu-pose' }
   | { type: 'close-context-menu-pose'; delayMs: number }
   | { type: 'update-rest-config'; restConfig: PetRuntimeRestConfig }
+  | { type: 'update-selected-applied-actions'; selectedAppliedActionIds: Partial<Record<PetMode, string | null>> }
   | { type: 'update-divider-percent'; dividerPercent: number }
   | { type: 'update-appearance'; appearance: PetAppearanceConfig };

@@ -36,6 +36,7 @@ interface CreatePetRuntimeOptions {
   appearance?: PetAppearanceConfig;
   imageManager?: Pick<ReturnType<typeof createPetImageManager>, 'updateAppearance' | 'resolveSnapshot'>;
   restConfig?: PetRuntimeRestConfig;
+  selectedAppliedActionIds?: Partial<Record<PetMode, string | null>>;
   dividerPercent?: number;
   onModeChanged?: (mode: PetMode) => void;
   random?: () => number;
@@ -60,6 +61,7 @@ export function createPetRuntime({
   appearance,
   imageManager: providedImageManager,
   restConfig: initialRestConfig = DEFAULT_PET_REST_CONFIG,
+  selectedAppliedActionIds: initialSelectedAppliedActionIds = {},
   dividerPercent: initialDividerPercent = DEFAULT_DIVIDER_PERCENT,
   onModeChanged,
   random = Math.random,
@@ -71,7 +73,10 @@ export function createPetRuntime({
 	let contextMenuPoseReturnTimeoutId: number | null = null;
 	let dividerPercent = clampDividerPercent(initialDividerPercent);
 	const imageManager = providedImageManager ?? (appearance ? createPetImageManager({ appearance }) : null);
-	const orchestrator = createPetOrchestrator({ initialMode: initialState.mode });
+	const orchestrator = createPetOrchestrator({
+		initialMode: initialState.mode,
+		selectedAppliedActionIds: initialSelectedAppliedActionIds,
+	});
 
 	function resolveSnapshot(slot: PetMode = state.mode): PetResolvedAppearanceSnapshot | null {
 		if (!imageManager) {
@@ -90,6 +95,23 @@ export function createPetRuntime({
 		getModeClass: (mode) => getPetModeClass({ mode }),
 		resolveSnapshot,
 		getCurrentMode: () => state.mode,
+		onAppliedActionComplete(appliedAction) {
+			if (!isTemporaryMode(state.mode) || appliedAction.mode !== state.mode) {
+				return;
+			}
+
+			const currentAppliedAction = orchestrator.getCurrentAppliedAction();
+
+			if (currentAppliedAction?.reviewActionId !== appliedAction.reviewActionId) {
+				return;
+			}
+
+			clearFeedbackReturnTimeout();
+			clearContextMenuPoseReturnTimeout();
+			scheduler.interrupt();
+			applyTransitionPlan(orchestrator.handleIntent({ type: 'scheduler-return' }));
+			scheduler.refresh();
+		},
 	});
 
   function isRestCycleEligible(): boolean {
@@ -309,6 +331,18 @@ export function createPetRuntime({
         scheduler.updateConfig(command.restConfig);
         return Promise.resolve();
       }
+
+		if (command.type === 'update-selected-applied-actions') {
+			orchestrator.updateSelectedAppliedActionIds(command.selectedAppliedActionIds);
+			renderer.render({
+				mode: state.mode,
+				visualSlot: state.mode,
+				animateFlip: false,
+				from: state.mode,
+				appliedAction: orchestrator.getCurrentAppliedAction(),
+			});
+			return Promise.resolve();
+		}
 
       if (command.type === 'update-divider-percent') {
         dividerPercent = clampDividerPercent(command.dividerPercent);
