@@ -2569,57 +2569,6 @@ body[data-playground-selection="text"] {
 	min-width: 0;
 }
 
-.pet-playground-action-review__applied,
-.pet-playground-action-review__applied-group,
-.pet-playground-action-review__applied-card {
-	border: 1px solid var(--pet-console-border);
-	background: color-mix(in srgb, var(--pet-console-surface) 90%, transparent);
-	box-shadow: 0 10px 24px rgba(0, 0, 0, 0.04);
-}
-
-.pet-playground-action-review__applied {
-	display: flex;
-	flex-direction: column;
-	gap: 12px;
-	padding: 18px;
-	border-radius: 20px;
-}
-
-.pet-playground-action-review__applied-header,
-.pet-playground-action-review__applied-group-copy {
-	display: flex;
-	flex-direction: column;
-	gap: 6px;
-}
-
-.pet-playground-action-review__applied-groups {
-	display: flex;
-	flex-direction: column;
-	gap: 12px;
-}
-
-.pet-playground-action-review__applied-group {
-	display: flex;
-	flex-direction: column;
-	gap: 12px;
-	padding: 16px;
-	border-radius: 16px;
-}
-
-.pet-playground-action-review__applied-grid {
-	display: grid;
-	grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-	gap: 12px;
-}
-
-.pet-playground-action-review__applied-card {
-	display: flex;
-	flex-direction: column;
-	gap: 10px;
-	padding: 14px;
-	border-radius: 14px;
-}
-
 .pet-playground-action-review__group-nav-list {
 	display: flex;
 	flex-wrap: wrap;

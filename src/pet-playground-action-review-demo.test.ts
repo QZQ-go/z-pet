@@ -40,10 +40,9 @@ describe('pet-playground-action-review-demo integration', () => {
 		expect(root.querySelectorAll('[data-action-review-group-nav]')).toHaveLength(5);
 		expect(getRequiredElement<HTMLButtonElement>(root, '[data-action-review-group-nav="healing"]').textContent).toContain('治愈');
 		expect(root.querySelectorAll('[data-action-review-card]')).toHaveLength(5);
-		expect(getRequiredElement<HTMLElement>(root, '[data-action-review-applied-title]').textContent).toContain('桌宠动作已应用');
-		expect(root.querySelectorAll('[data-action-review-applied-group]')).toHaveLength(2);
-		expect(root.querySelectorAll('[data-action-review-applied-card]')).toHaveLength(5);
-		expect(getRequiredElement<HTMLElement>(root, '[data-action-review-applied-card="stretch-pop"]').textContent).toContain('跳一跳');
+		expect(root.querySelector('[data-action-review-applied-title]')).toBeNull();
+		expect(root.querySelectorAll('[data-action-review-applied-group]')).toHaveLength(0);
+		expect(root.querySelectorAll('[data-action-review-applied-card]')).toHaveLength(0);
 		expect(root.querySelector('[data-action-review-card="soft-breath"]')).not.toBeNull();
 		expect(root.querySelector('[data-action-review-card="peek-out"]')).toBeNull();
 		expect(getRequiredElement<HTMLElement>(root, '[data-action-review-focus-title]').textContent).toContain('轻呼吸');

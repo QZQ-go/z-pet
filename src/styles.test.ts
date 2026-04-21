@@ -406,16 +406,8 @@ describe('styles', () => {
 		expectRuleContains('.pet-playground-action-review', [
 			/width:\s*min\(100%,\s*1180px\);/,
 		]);
-		expectRuleContains('.pet-playground-action-review__applied', [
-			/display:\s*flex;/,
-			/flex-direction:\s*column;/,
-			/gap:\s*12px;/,
-		]);
-		expectRuleContains('.pet-playground-action-review__applied-grid', [
-			/display:\s*grid;/,
-			/grid-template-columns:\s*repeat\(auto-fit,\s*minmax\(180px,\s*1fr\)\);/,
-			/gap:\s*12px;/,
-		]);
+		expectNoRule('.pet-playground-action-review__applied');
+		expectNoRule('.pet-playground-action-review__applied-grid');
 		expectRuleContains('.pet-playground-action-review__layout', [
 			/display:\s*grid;/,
 			/grid-template-columns:\s*minmax\(0,\s*1\.6fr\)\s*minmax\(320px,\s*380px\);/,
