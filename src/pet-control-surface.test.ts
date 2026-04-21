@@ -666,7 +666,7 @@ describe('pet-control-surface', () => {
       terminalActionGroupSettings: {
         'rest-phone': {
           durationMs: 6_500,
-          actionType: 'sway',
+          selectedAppliedActionId: null,
         },
       },
       dividerPercent: 35,
@@ -689,7 +689,7 @@ describe('pet-control-surface', () => {
     expect(loadPetPreferences(storage as Storage).terminalActionGroupSettings).toEqual({
       'rest-phone': {
         durationMs: 6_500,
-        actionType: 'sway',
+        selectedAppliedActionId: null,
       },
     });
   });

@@ -235,7 +235,7 @@ describe('createPetPreferencesService', () => {
       terminalActionGroupSettings: {
         working: {
           durationMs: 6_500,
-          actionType: 'sway',
+          selectedAppliedActionId: null,
         },
       },
       galleryItems: [
@@ -265,7 +265,7 @@ function createSeededService(): PetPreferencesService {
   service.setAppearanceSource('idle', 'data:image/png;base64,custom-idle');
   service.setTerminalActionGroupSetting('working', {
     durationMs: 6_500,
-    actionType: 'sway',
+    selectedAppliedActionId: null,
   });
   service.setGalleryItems([
     {

@@ -37,7 +37,7 @@ describe('pet-control-surface-settings', () => {
 		preferencesService.setDividerPercent(35);
 		preferencesService.setTerminalActionGroupSetting('rest-phone', {
 			durationMs: 6_500,
-			actionType: 'sway',
+			selectedAppliedActionId: null,
 		});
 		preferencesService.setGalleryItems([
 			{
@@ -83,7 +83,7 @@ describe('pet-control-surface-settings', () => {
 		expect(preferencesService.getSnapshot().terminalActionGroupSettings).toEqual({
 			'rest-phone': {
 				durationMs: 6_500,
-				actionType: 'sway',
+				selectedAppliedActionId: null,
 			},
 		});
 		expect(preferencesService.getSnapshot().restConfig).toEqual(DEFAULT_PET_REST_CONFIG);

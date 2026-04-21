@@ -115,15 +115,15 @@ describe("pet-preferences", () => {
 			terminalActionGroupSettings: {
 				"rest-phone": {
 					durationMs: 6500,
-					actionType: "sway",
+					selectedAppliedActionId: null,
 				},
 				working: {
 					durationMs: 20_000,
-					actionType: "sway",
+					selectedAppliedActionId: null,
 				},
 					"feedback-shy": {
 						durationMs: 2_000,
-						actionType: "sway",
+						selectedAppliedActionId: "smug-tilt",
 					},
 				},
 				galleryItems: [
@@ -209,6 +209,48 @@ describe("pet-preferences", () => {
 		});
 	});
 
+	it("migrates legacy sway terminal settings to selected applied action ids", () => {
+		const storage = createStorageStub();
+
+		storage.setItem(
+			PREFERENCES_KEY,
+			JSON.stringify({
+				terminalActionGroupSettings: {
+					"rest-tiptoe": {
+						durationMs: 6500,
+						actionType: "sway",
+					},
+				},
+			}),
+		);
+
+		expect(loadPetPreferences(storage).terminalActionGroupSettings["rest-tiptoe"]).toEqual({
+			durationMs: 6500,
+			selectedAppliedActionId: "stretch-pop",
+		});
+	});
+
+	it("sanitizes invalid stored applied action ids back to the slot default", () => {
+		const storage = createStorageStub();
+
+		storage.setItem(
+			PREFERENCES_KEY,
+			JSON.stringify({
+				terminalActionGroupSettings: {
+					"feedback-shy": {
+						durationMs: 7000,
+						selectedAppliedActionId: "missing-action",
+					},
+				},
+			}),
+		);
+
+		expect(loadPetPreferences(storage).terminalActionGroupSettings["feedback-shy"]).toEqual({
+			durationMs: 7000,
+			selectedAppliedActionId: "smug-tilt",
+		});
+	});
+
 	it("saves legacy preference payloads without terminal metadata as empty settings", () => {
 		const storage = createStorageStub();
 
@@ -250,15 +292,15 @@ describe("pet-preferences", () => {
 			terminalActionGroupSettings: {
 				"rest-phone": {
 					durationMs: 6500.2,
-					actionType: "sway",
+					selectedAppliedActionId: null,
 				},
 				working: {
 					durationMs: 999_999,
-					actionType: "sway",
+					selectedAppliedActionId: null,
 				},
 				"feedback-phone-call": {
 					durationMs: 2500,
-					actionType: "sway",
+					selectedAppliedActionId: "double-take",
 				},
 			},
 			galleryItems: [
@@ -284,15 +326,15 @@ describe("pet-preferences", () => {
 			terminalActionGroupSettings: {
 				"rest-phone": {
 					durationMs: 6500,
-					actionType: "sway",
+					selectedAppliedActionId: null,
 				},
 				working: {
 					durationMs: 20_000,
-					actionType: "sway",
+					selectedAppliedActionId: null,
 				},
 				"feedback-phone-call": {
 					durationMs: 2500,
-					actionType: "sway",
+					selectedAppliedActionId: "double-take",
 				},
 			},
 				galleryItems: [
@@ -328,15 +370,15 @@ describe("pet-preferences", () => {
 			terminalActionGroupSettings: {
 				"rest-phone": {
 					durationMs: 6500,
-					actionType: "sway",
+					selectedAppliedActionId: null,
 				},
 				working: {
 					durationMs: 20_000,
-					actionType: "sway",
+					selectedAppliedActionId: null,
 				},
 				"feedback-phone-call": {
 					durationMs: 2500,
-					actionType: "sway",
+					selectedAppliedActionId: "double-take",
 				},
 			},
 			galleryItems: [
