@@ -23,13 +23,6 @@ interface PetAppliedPetActionInput {
 	triggerType: PetAppliedActionTriggerType;
 }
 
-export interface PetAppliedPetActionGroup {
-	id: PetAppliedActionTriggerType;
-	label: string;
-	description: string;
-	entries: readonly PetAppliedPetAction[];
-}
-
 const PET_APPLIED_PET_ACTION_INPUTS = [
 	{ reviewActionId: 'stretch-pop', mode: 'rest-tiptoe', triggerType: 'automatic' },
 	{ reviewActionId: 'peek-out', mode: 'feedback-head-pat', triggerType: 'manual' },
@@ -65,21 +58,4 @@ export const PET_APPLIED_PET_ACTIONS: readonly PetAppliedPetAction[] =
 
 export function getAppliedPetActionsForMode(mode: PetMode): PetAppliedPetAction[] {
 	return PET_APPLIED_PET_ACTIONS.filter((action) => action.mode === mode);
-}
-
-export function getAppliedPetActionGroups(): readonly PetAppliedPetActionGroup[] {
-	return [
-		{
-			id: 'automatic',
-			label: '自动切换动作',
-			description: '保留原来的自动休息触发，只替换成已落地的动作表现。',
-			entries: PET_APPLIED_PET_ACTIONS.filter((action) => action.triggerType === 'automatic'),
-		},
-		{
-			id: 'manual',
-			label: '手动触发动作',
-			description: '保留原来的手动反馈入口，只替换成已落地的动作表现。',
-			entries: PET_APPLIED_PET_ACTIONS.filter((action) => action.triggerType === 'manual'),
-		},
-	] as const;
 }
