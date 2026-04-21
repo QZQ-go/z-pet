@@ -170,9 +170,9 @@ export function createPetRuntimeRenderer({
 		},
 		render({ mode, visualSlot, animateFlip, from, appliedAction = null }: RenderPetRuntimeOptions): void {
 			const snapshot = resolveSnapshot(visualSlot);
-			syncAppliedActionDataset(appliedAction);
 
 			if (animateFlip && shouldAnimateFlip && from !== mode) {
+				syncAppliedActionDataset(appliedAction);
 				syncStageModeClass(mode);
 				syncCardModeClass(mode);
 				startFlipTransition(snapshot);
