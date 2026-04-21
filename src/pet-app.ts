@@ -30,12 +30,17 @@ import {
 import { createAlphaHitTester, type PetHitTester } from "./pet-hit-test";
 import { createPetImageManager } from "./pet-image-manager";
 import {
+	clampRestDurationMs,
 	clampPetScale,
 	MIN_PET_SCALE,
 	PREFERENCES_KEY,
 } from "./pet-preferences";
 import { createPetPreferencesService } from "./pet-preferences-service";
 import { createPetRuntime } from "./pet-runtime";
+import type {
+	PetRuntimeClickFeedbackMode,
+	PetRuntimeRestConfig,
+} from "./pet-runtime-contract";
 import type { PetActionGroupSetting } from "./pet-terminal-model";
 import { renderPetStage } from "./pet-stage";
 import { createPetState, type PetMode } from "./pet-state";
@@ -135,6 +140,63 @@ function resolveSelectedAppliedActionIds(
 			setting?.selectedAppliedActionId ?? null,
 		]),
 	) as Partial<Record<PetVisualSlot, string | null>>;
+}
+
+const REST_DURATION_OVERRIDE_SLOTS = [
+	"rest-phone",
+	"rest-tiptoe",
+	"rest-popsicle",
+	"rest-looking",
+] as const satisfies readonly PetMode[];
+
+const CLICK_FEEDBACK_DURATION_OVERRIDE_SLOTS = [
+	"feedback-head-pat",
+	"feedback-shy",
+] as const satisfies readonly PetMode[];
+
+function resolveRestDurationOverrides(
+	actionGroupSettings: Partial<Record<PetVisualSlot, PetActionGroupSetting>>,
+): Partial<Record<PetMode, number>> {
+	return REST_DURATION_OVERRIDE_SLOTS.reduce<Partial<Record<PetMode, number>>>(
+		(overrides, slot) => {
+			const durationMs = actionGroupSettings[slot]?.durationMs;
+
+			if (typeof durationMs === "number" && Number.isFinite(durationMs)) {
+				overrides[slot] = clampRestDurationMs(durationMs);
+			}
+
+			return overrides;
+		},
+		{},
+	);
+}
+
+function resolveClickFeedbackDurationOverrides(
+	actionGroupSettings: Partial<Record<PetVisualSlot, PetActionGroupSetting>>,
+): Partial<Record<PetRuntimeClickFeedbackMode, number>> {
+	return CLICK_FEEDBACK_DURATION_OVERRIDE_SLOTS.reduce<
+		Partial<Record<PetRuntimeClickFeedbackMode, number>>
+	>((overrides, slot) => {
+		const durationMs = actionGroupSettings[slot]?.durationMs;
+
+		if (typeof durationMs === "number" && Number.isFinite(durationMs)) {
+			overrides[slot] = clampRestDurationMs(durationMs);
+		}
+
+		return overrides;
+	}, {});
+}
+
+function areRestConfigsEqual(
+	left: PetRuntimeRestConfig,
+	right: PetRuntimeRestConfig,
+): boolean {
+	return (
+		left.idleRestDelayMs === right.idleRestDelayMs &&
+		left.idleRestDelayJitterMs === right.idleRestDelayJitterMs &&
+		left.restDurationMs === right.restDurationMs &&
+		left.restDurationJitterMs === right.restDurationJitterMs
+	);
 }
 
 export function mountPetApp(
@@ -430,6 +492,12 @@ export function mountPetApp(
 		state,
 		imageManager: activeImageManager,
 		restConfig: activeRestConfig,
+		restDurationOverrides: resolveRestDurationOverrides(
+			initialPreferences.terminalActionGroupSettings,
+		),
+		feedbackDurationOverrides: resolveClickFeedbackDurationOverrides(
+			initialPreferences.terminalActionGroupSettings,
+		),
 		selectedAppliedActionIds: resolveSelectedAppliedActionIds(
 			initialPreferences.terminalActionGroupSettings,
 		),
@@ -441,6 +509,7 @@ export function mountPetApp(
 	});
 
 	function applyPreferencesSnapshot(nextPreferences: typeof initialPreferences): void {
+		const previousRestConfig = activeRestConfig;
 		activeRestConfig = { ...nextPreferences.restConfig };
 		activeAppearanceSources = { ...nextPreferences.appearanceSources };
 		const nextAppearance = applySavedAppearanceSources(
@@ -457,9 +526,23 @@ export function mountPetApp(
 			});
 		}
 
+		if (!areRestConfigsEqual(previousRestConfig, nextPreferences.restConfig)) {
+			void runtime.dispatch({
+				type: "update-rest-config",
+				restConfig: nextPreferences.restConfig,
+			});
+		}
 		void runtime.dispatch({
-			type: "update-rest-config",
-			restConfig: nextPreferences.restConfig,
+			type: "update-rest-duration-overrides",
+			restDurationOverrides: resolveRestDurationOverrides(
+				nextPreferences.terminalActionGroupSettings,
+			),
+		});
+		void runtime.dispatch({
+			type: "update-feedback-duration-overrides",
+			feedbackDurationOverrides: resolveClickFeedbackDurationOverrides(
+				nextPreferences.terminalActionGroupSettings,
+			),
 		});
 		void runtime.dispatch({
 			type: "update-selected-applied-actions",
