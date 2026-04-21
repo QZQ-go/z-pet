@@ -1132,6 +1132,8 @@ function openRestPhoneTerminalPicker(
 		expect(actionCard.querySelector('details')).toBeNull();
 		expect(actionCard.querySelector('[data-terminal-choose-library="rest-phone"]')).not.toBeNull();
 		expect(actionCard.querySelector('[data-terminal-action-type="rest-phone"]')).not.toBeNull();
+		expect(actionCard.textContent).toContain('自由活动组与点击触发的反馈组会即时同步到当前桌宠');
+		expect(actionCard.textContent).not.toContain('先写入终端偏好');
 	});
 
 	it('persists rest-phone card duration and selected action edits', () => {

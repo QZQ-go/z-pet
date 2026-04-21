@@ -938,12 +938,12 @@ function renderTerminalActionCardList({
 										<div class="pet-terminal-action-card__field-grid">
 											<label class="pet-console-field" for="terminal-duration-${actionGroup.slot}">
 												<div class="pet-console-field__header">
-													<span class="pet-console-field__title">停留时长</span>
-													<output data-terminal-duration-output="${actionGroup.slot}">${formatDuration(actionGroup.durationMs)}</output>
-												</div>
-												<input id="terminal-duration-${actionGroup.slot}" data-terminal-duration="${actionGroup.slot}" type="range" min="2000" max="20000" step="500" value="${actionGroup.durationMs}" />
-												<span class="pet-console-field__hint">v1 里先写入终端偏好，保留当前运行时的共享节奏契约。</span>
-											</label>
+												<span class="pet-console-field__title">停留时长</span>
+												<output data-terminal-duration-output="${actionGroup.slot}">${formatDuration(actionGroup.durationMs)}</output>
+											</div>
+											<input id="terminal-duration-${actionGroup.slot}" data-terminal-duration="${actionGroup.slot}" type="range" min="2000" max="20000" step="500" value="${actionGroup.durationMs}" />
+											<span class="pet-console-field__hint">自由活动组与点击触发的反馈组会即时同步到当前桌宠；电话反馈仍沿用当前菜单关闭节奏。</span>
+										</label>
 											<label class="pet-console-field" for="terminal-action-type-${actionGroup.slot}">
 												<div class="pet-console-field__header">
 													<span class="pet-console-field__title">当前动作</span>
