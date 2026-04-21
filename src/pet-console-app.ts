@@ -875,6 +875,11 @@ function renderTerminalActionCardList({
 	actionGroups: readonly PetTerminalActionGroup[];
 	appearance: PetAppearanceConfig;
 }): string {
+	const resolveTerminalActionSummary = (actionGroup: PetTerminalActionGroup): string =>
+		actionGroup.selectedAppliedActionLabel !== null
+			? `当前动作：${actionGroup.selectedAppliedActionLabel}`
+			: '当前没有可选动作';
+
 	return `
 		<div class="pet-terminal-action-card-list" aria-label="Terminal action groups">
 			${actionGroups
@@ -887,7 +892,9 @@ function renderTerminalActionCardList({
 							selectedAppliedActionId: actionGroup.selectedAppliedActionId,
 						});
 						const statusLabel = actionGroup.isCustomized ? "Custom" : "Default";
-						const summaryMeta = `${formatDuration(actionGroup.durationMs)} · ${actionGroup.runtimeActionSummary} · ${statusLabel}`;
+						const actionSummary = resolveTerminalActionSummary(actionGroup);
+						const selectDisabled = !actionGroup.canSwitchAction;
+						const summaryMeta = `${formatDuration(actionGroup.durationMs)} · ${actionSummary} · ${statusLabel}`;
 
 						return `
 							<article class="pet-terminal-action-card" data-terminal-action-card="${actionGroup.slot}">
@@ -901,7 +908,7 @@ function renderTerminalActionCardList({
 										<p class="pet-terminal-action-card__description">${actionGroup.description}</p>
 										<p class="pet-terminal-action-card__rule-summary">${actionGroup.stateGroupRuleSummary}</p>
 									</div>
-									<p class="pet-terminal-action-card__summary-meta" data-terminal-summary-meta="${actionGroup.slot}" data-terminal-runtime-action-summary="${actionGroup.runtimeActionSummary}">${summaryMeta}</p>
+							<p class="pet-terminal-action-card__summary-meta" data-terminal-summary-meta="${actionGroup.slot}" data-terminal-runtime-action-summary="${actionSummary}">${summaryMeta}</p>
 								</div>
 								<div class="pet-terminal-action-card__body">
 									<button
@@ -926,7 +933,7 @@ function renderTerminalActionCardList({
 											<button class="pet-console-button pet-console-button--primary" type="button" data-terminal-choose-library="${actionGroup.slot}">从图片库选择</button>
 											<button class="pet-console-button pet-console-button--ghost" type="button" data-action="reset-terminal-asset" data-slot="${actionGroup.slot}"${actionGroup.isCustomized ? "" : " disabled"}>恢复默认</button>
 										</div>
-										<p class="pet-terminal-action-card__hint" data-terminal-applied-action="${actionGroup.slot}">${actionGroup.runtimeActionSummary}</p>
+										<p class="pet-terminal-action-card__hint" data-terminal-applied-action="${actionGroup.slot}">${actionSummary}</p>
 										<p class="pet-terminal-action-card__hint" data-terminal-library-hint>当前仅支持从图片库替换素材</p>
 										<div class="pet-terminal-action-card__field-grid">
 											<label class="pet-console-field" for="terminal-duration-${actionGroup.slot}">
@@ -941,19 +948,19 @@ function renderTerminalActionCardList({
 												<div class="pet-console-field__header">
 													<span class="pet-console-field__title">当前动作</span>
 												</div>
-									<select id="terminal-action-type-${actionGroup.slot}" class="pet-terminal-action-card__select" data-terminal-action-type="${actionGroup.slot}"${actionGroup.availableAppliedActions.length === 0 ? " disabled" : ""}>
-										${actionGroup.availableAppliedActions.length === 0
-											? `<option value="" selected>当前没有可选动作</option>`
-											: actionGroup.availableAppliedActions
-												.map(
-													(action) => `<option value="${action.id}"${action.id === actionGroup.selectedAppliedActionId ? " selected" : ""}>${action.label}</option>`,
-												)
-												.join("")}
-									</select>
-									<span class="pet-console-field__hint">${actionGroup.availableAppliedActions.length === 0 ? "当前没有可选动作。" : "选择该动作组当前使用的桌宠动作。"}</span>
-								</label>
+										<select id="terminal-action-type-${actionGroup.slot}" class="pet-terminal-action-card__select" data-terminal-action-type="${actionGroup.slot}"${selectDisabled ? " disabled" : ""}>
+											${actionGroup.availableAppliedActions.length === 0
+												? `<option value="" selected>当前没有可选动作</option>`
+												: actionGroup.availableAppliedActions
+													.map(
+														(action) => `<option value="${action.id}"${action.id === actionGroup.selectedAppliedActionId ? " selected" : ""}>${action.label}</option>`,
+													)
+													.join("")}
+										</select>
+										<span class="pet-console-field__hint">${actionGroup.availableAppliedActions.length === 0 ? "当前没有可选动作。" : "选择该动作组当前使用的桌宠动作。"}</span>
+									</label>
+								</div>
 							</div>
-						</div>
 								</div>
 							</article>
 						`;
@@ -1434,7 +1441,7 @@ export function mountPetConsoleApp(
 
 		if (summaryMeta) {
 			const runtimeActionSummary =
-				summaryMeta.getAttribute("data-terminal-runtime-action-summary") ?? "当前没有已应用的运行时动作映射";
+				summaryMeta.getAttribute("data-terminal-runtime-action-summary") ?? "当前没有可选动作";
 			summaryMeta.textContent = `${formatDuration(durationMs)} · ${runtimeActionSummary} · ${statusLabel}`;
 		}
 

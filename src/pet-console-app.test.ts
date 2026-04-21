@@ -1230,6 +1230,114 @@ function openRestPhoneTerminalPicker(
 		});
 	});
 
+	it('renders idle as 静息 and keeps the card out of the empty-state branch', () => {
+		const root = document.createElement('div');
+		const storage = createStorageStub();
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+
+		openTerminalAssetsPanel(root);
+
+		const idleCard = getTerminalActionCard(root, 'idle');
+
+		expect(idleCard.textContent).toContain('当前动作：静息');
+		expect(idleCard.textContent).not.toContain('当前没有可选动作');
+		expect(idleCard.querySelector('[data-terminal-summary-meta="idle"]')?.textContent).toContain('当前动作：静息');
+	});
+
+	it('renders a multi-action select as enabled and populated from available applied actions', () => {
+		const root = document.createElement('div');
+		const storage = createStorageStub();
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+
+		openTerminalAssetsPanel(root);
+
+		const select = getTerminalActionCard(root, 'feedback-shy').querySelector<HTMLSelectElement>(
+			'[data-terminal-action-type="feedback-shy"]',
+		);
+
+		if (!select) {
+			throw new Error('Expected feedback-shy terminal select to mount');
+		}
+
+		expect(select.disabled).toBe(false);
+		expect(Array.from(select.options).map((option) => option.textContent?.trim())).toEqual([
+			'得意歪头',
+			'害羞抖动',
+		]);
+	});
+
+	it('persists terminal action select changes through preferencesService.setTerminalActionGroupSetting', () => {
+		const root = document.createElement('div');
+		const storage = createStorageStub();
+
+		savePetPreferences(storage, {
+			petScale: 1,
+			restConfig: DEFAULT_PET_REST_CONFIG,
+			appearanceSources: {},
+			terminalActionGroupSettings: {
+				'feedback-shy': {
+					durationMs: 7000,
+					selectedAppliedActionId: 'smug-tilt',
+				},
+			},
+			dividerPercent: 50,
+		});
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+
+		openTerminalAssetsPanel(root);
+
+		const select = getTerminalActionCard(root, 'feedback-shy').querySelector<HTMLSelectElement>(
+			'[data-terminal-action-type="feedback-shy"]',
+		);
+
+		if (!select) {
+			throw new Error('Expected feedback-shy terminal select to mount');
+		}
+
+		select.value = 'panic-shake';
+		select.dispatchEvent(new Event('change', { bubbles: true }));
+
+		expect(loadPetPreferences(storage).terminalActionGroupSettings['feedback-shy']).toEqual({
+			durationMs: 7000,
+			selectedAppliedActionId: 'panic-shake',
+		});
+	});
+
+	it('renders a single canonical terminal action consistently and keeps it out of the empty-state copy', () => {
+		const root = document.createElement('div');
+		const storage = createStorageStub();
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+
+		openTerminalAssetsPanel(root);
+
+		const idleCard = getTerminalActionCard(root, 'idle');
+		const select = idleCard.querySelector<HTMLSelectElement>('[data-terminal-action-type="idle"]');
+
+		if (!select) {
+			throw new Error('Expected idle terminal select to mount');
+		}
+
+		expect(select.disabled).toBe(true);
+		expect(Array.from(select.options).map((option) => option.textContent?.trim())).toEqual(['静息']);
+		expect(idleCard.textContent).not.toContain('当前没有可选动作');
+	});
+
 	it('renders a button-like terminal preview trigger with visual-only overlay copy', () => {
 		const root = document.createElement('div');
 		const storage = createStorageStub();
