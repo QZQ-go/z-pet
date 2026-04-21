@@ -2,7 +2,7 @@
 
 > 状态：active
 > 维护人：qzq
-> 最后更新：2026-04-16
+> 最后更新：2026-04-21
 > 更新触发：新增或删除架构文档、核心模块职责变化、入口文件或关键代码位置迁移
 
 ## 目录职责
@@ -27,35 +27,56 @@
 
 ## 文档索引
 
-### [overview.md](/Users/qzq/Project/z-pet/docs/architecture/overview.md)
+### [overview.md](./overview.md)
 
 回答“项目整体是怎么拼起来的”。
 
 - 适合第一次了解项目时阅读
 - 聚焦总览、主依赖关系和核心代码入口
 
-### [pet-runtime.md](/Users/qzq/Project/z-pet/docs/architecture/pet-runtime.md)
+### [pet-runtime.md](./pet-runtime.md)
 
 回答“谁负责决定桌宠当前行为与节奏”。
 
 - 聚焦运行时状态、动作切换、休息循环与素材切换
 - 包含运行时相关的主要代码位置
 
-### [preferences-state.md](/Users/qzq/Project/z-pet/docs/architecture/preferences-state.md)
+### [pet-scheduler-design.md](./pet-scheduler-design.md)
+
+回答“谁负责决定某个行为什么时候触发、持续多久，以及谁能打断谁”。
+
+- 聚焦调度时机、持续时间、取消重建与切换资格
+- 明确它与编排器、图片管理器和 UI 入口的边界
+
+### [pet-orchestrator-design.md](./pet-orchestrator-design.md)
+
+回答“调度器已经允许切换后，桌宠接下来到底怎么演”。
+
+- 聚焦行为语义、动作组、过渡方式与回退上下文
+- 明确它位于调度器与图片管理器之间的组织层位置
+
+### [pet-image-manager-design.md](./pet-image-manager-design.md)
+
+回答“行为语义如何被稳定解析成可渲染、可命中的图片结果”。
+
+- 聚焦语义槽位、素材条目、绑定关系与解析快照
+- 明确它与编排器、渲染层和交互层之间的边界
+
+### [preferences-state.md](./preferences-state.md)
 
 回答“哪些用户配置会被保存、如何被整理，以及多个窗口如何共享同一份配置”。
 
 - 聚焦偏好设置、应用状态、跨窗口共享与设置表面边界
 - 包含当前偏好设置相关的主要代码位置与长期收敛方向
 
-### [control-surface.md](/Users/qzq/Project/z-pet/docs/architecture/control-surface.md)
+### [control-surface.md](./control-surface.md)
 
 回答“用户和宿主环境如何向桌宠发出命令”。
 
 - 聚焦右键菜单、独立控制台、临时编辑态和窗口入口
 - 包含控制入口相关的主要代码位置
 
-### [ai-gateway.md](/Users/qzq/Project/z-pet/docs/architecture/ai-gateway.md)
+### [ai-gateway.md](./ai-gateway.md)
 
 回答“未来 AI 能力应该从哪里接进来、又不污染现有前端结构”。
 
@@ -65,8 +86,8 @@
 ## 建议阅读顺序
 
 1. 先读 `overview.md`，建立整体心智模型
-2. 再读 `preferences-state.md`，确认共享配置与设置表面的边界
-3. 再读 `pet-runtime.md` 和 `control-surface.md`，理解行为边界与入口边界
+2. 再读 `pet-runtime.md`、`pet-scheduler-design.md`、`pet-orchestrator-design.md` 和 `pet-image-manager-design.md`，理解运行时内部的行为、编排与素材边界
+3. 再读 `preferences-state.md` 和 `control-surface.md`，理解共享配置边界与入口边界
 4. 最后读 `ai-gateway.md`，确认未来扩展接口
 
 ## 质量标准
