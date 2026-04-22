@@ -4,15 +4,40 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createDefaultPetAppearanceConfig } from './pet-appearance';
 import { mountPetConsoleApp } from './pet-console-app';
 import { loadPetPreferences, savePetPreferences } from './pet-preferences';
+import type { PetTerminalModel, PetTerminalModelInput } from './pet-terminal-model';
 import { DEFAULT_PET_REST_CONFIG } from './pet-runtime-contract';
 
-const { openPetGalleryPreviewWindowMock } = vi.hoisted(() => ({
+type CreateDesktopPetTerminalModel = (
+	input: PetTerminalModelInput,
+) => PetTerminalModel;
+
+const {
+	openPetGalleryPreviewWindowMock,
+	createDesktopPetTerminalModelMock,
+	createDesktopPetTerminalModelActualRef,
+} = vi.hoisted(() => ({
 	openPetGalleryPreviewWindowMock: vi.fn(async () => undefined),
+	createDesktopPetTerminalModelMock: vi.fn(),
+	createDesktopPetTerminalModelActualRef: {
+		current: null as null | CreateDesktopPetTerminalModel,
+	},
 }));
 
 vi.mock('./pet-gallery-preview-window', () => ({
 	openPetGalleryPreviewWindow: openPetGalleryPreviewWindowMock,
 }));
+
+vi.mock('./pet-terminal-model', async (importOriginal) => {
+	const actual = await importOriginal<typeof import('./pet-terminal-model')>();
+
+	createDesktopPetTerminalModelActualRef.current = actual.createDesktopPetTerminalModel;
+	createDesktopPetTerminalModelMock.mockImplementation(actual.createDesktopPetTerminalModel);
+
+	return {
+		...actual,
+		createDesktopPetTerminalModel: createDesktopPetTerminalModelMock,
+	};
+});
 
 function createStorageStub(): Storage {
   const map = new Map<string, string>();
@@ -115,6 +140,12 @@ function openRestPhoneTerminalPicker(
 	    vi.restoreAllMocks();
 	    vi.unstubAllGlobals();
 		openPetGalleryPreviewWindowMock.mockReset();
+		createDesktopPetTerminalModelMock.mockReset();
+		if (createDesktopPetTerminalModelActualRef.current) {
+			createDesktopPetTerminalModelMock.mockImplementation(
+				createDesktopPetTerminalModelActualRef.current,
+			);
+		}
 	    window.history.replaceState({}, '', 'http://localhost:3000/');
 	  });
 
@@ -1117,6 +1148,88 @@ function openRestPhoneTerminalPicker(
 		expect(root.querySelector('[data-terminal-action-card="rest-phone"] [data-terminal-duration="rest-phone"]')).not.toBeNull();
 	});
 
+	it('renders terminal cards and picker copy from layered action-group fields without flat aliases', () => {
+		const root = document.createElement('div');
+		const storage = createStorageStub();
+
+		createDesktopPetTerminalModelMock.mockImplementation(() => ({
+			actionGroups: [
+				{
+					id: 'feedback-shy',
+					slot: 'feedback-shy',
+					definition: {
+						id: 'feedback-shy',
+						behaviorState: 'user-feedback',
+						visualSlot: 'feedback-shy',
+						name: '害羞反馈组',
+						description: '用户触发害羞反馈时使用的动作。',
+						stateGroupName: '用户反馈状态组',
+						stateGroupTag: '用户反馈',
+						stateGroupRuleSummary: '可打断当前状态，结束后回到原状态。',
+					},
+					editable: {
+						durationMs: 7000,
+						selectedAppliedActionId: 'panic-shake',
+						isCustomized: true,
+					},
+					summary: {
+						availableAppliedActions: [
+							{ id: 'smug-tilt', label: '得意歪头' },
+							{ id: 'panic-shake', label: '害羞抖动' },
+						],
+						defaultAppliedActionId: 'smug-tilt',
+						selectedAppliedActionId: 'panic-shake',
+						selectedAppliedActionLabel: '害羞抖动',
+						runtimeActionLabels: ['得意歪头', '害羞抖动'],
+						runtimeActionSummary: '当前动作：害羞抖动',
+						canSwitchAction: true,
+						selectedAppliedActionPlaybackMode: 'once',
+						selectedAppliedActionEffectPresets: 'micro-tilt',
+						hasRuntimeAction: true,
+						stateGroupId: 'user-feedback',
+						stateGroupName: '用户反馈状态组',
+						stateGroupTag: '用户反馈',
+						stateGroupRuleSummary: '可打断当前状态，结束后回到原状态。',
+					},
+				},
+			],
+		}));
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+
+		openTerminalAssetsPanel(root);
+
+		const actionCard = getTerminalActionCard(root, 'feedback-shy');
+		const previewTrigger = actionCard.querySelector<HTMLButtonElement>(
+			'[data-terminal-preview-trigger="feedback-shy"]',
+		);
+		const previewStage = actionCard.querySelector<HTMLElement>('[data-action-review-preview-stage]');
+
+		if (!previewTrigger) {
+			throw new Error('Expected feedback-shy preview trigger to mount');
+		}
+
+		expect(actionCard.querySelector('[data-terminal-state-tag="user-feedback"]')?.textContent).toBe('用户反馈');
+		expect(actionCard.textContent).toContain('害羞反馈组');
+		expect(actionCard.textContent).toContain('用户触发害羞反馈时使用的动作。');
+		expect(actionCard.textContent).toContain('7s');
+		expect(actionCard.textContent).toContain('当前动作：害羞抖动');
+		expect(actionCard.textContent).toContain('Custom');
+		expect(previewStage?.getAttribute('data-action-id')).toBe('panic-shake');
+
+		previewTrigger.click();
+
+		const pickerPage = root.querySelector<HTMLElement>('[data-terminal-picker-page="feedback-shy"]');
+
+		expect(pickerPage).not.toBeNull();
+		expect(pickerPage?.querySelector('h2')?.textContent).toBe('害羞反馈组');
+		expect(pickerPage?.textContent).toContain('Terminal / user-feedback');
+		expect(pickerPage?.textContent).toContain('为 feedback-shy 选择图片。当前动作：害羞抖动。');
+	});
+
 	it('renders terminal action cards with always-visible controls instead of collapsed details', () => {
 		const root = document.createElement('div');
 		const storage = createStorageStub();
@@ -1315,6 +1428,88 @@ function openRestPhoneTerminalPicker(
 			durationMs: 7000,
 			selectedAppliedActionId: 'panic-shake',
 		});
+	});
+
+	it('keeps the layered action selected when duration sync runs', () => {
+		const root = document.createElement('div');
+		const storage = createStorageStub();
+
+		createDesktopPetTerminalModelMock.mockImplementation(() => ({
+			actionGroups: [
+				{
+					id: 'feedback-shy',
+					slot: 'feedback-shy',
+					definition: {
+						id: 'feedback-shy',
+						behaviorState: 'user-feedback',
+						visualSlot: 'feedback-shy',
+						name: '害羞反馈组',
+						description: '用户触发害羞反馈时使用的动作。',
+						stateGroupName: '用户反馈状态组',
+						stateGroupTag: '用户反馈',
+						stateGroupRuleSummary: '可打断当前状态，结束后回到原状态。',
+					},
+					editable: {
+						durationMs: 7000,
+						selectedAppliedActionId: 'panic-shake',
+						isCustomized: false,
+					},
+					summary: {
+						availableAppliedActions: [
+							{ id: 'smug-tilt', label: '得意歪头' },
+							{ id: 'panic-shake', label: '害羞抖动' },
+						],
+						defaultAppliedActionId: 'smug-tilt',
+						selectedAppliedActionId: 'panic-shake',
+						selectedAppliedActionLabel: '害羞抖动',
+						runtimeActionLabels: ['得意歪头', '害羞抖动'],
+						runtimeActionSummary: '当前动作：害羞抖动',
+						canSwitchAction: true,
+						selectedAppliedActionPlaybackMode: 'once',
+						selectedAppliedActionEffectPresets: 'micro-tilt',
+						hasRuntimeAction: true,
+						stateGroupId: 'user-feedback',
+						stateGroupName: '用户反馈状态组',
+						stateGroupTag: '用户反馈',
+						stateGroupRuleSummary: '可打断当前状态，结束后回到原状态。',
+					},
+				},
+			],
+		}));
+
+		savePetPreferences(storage, {
+			petScale: 1,
+			restConfig: DEFAULT_PET_REST_CONFIG,
+			appearanceSources: {},
+			terminalActionGroupSettings: {},
+			dividerPercent: 50,
+		});
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+
+		openTerminalAssetsPanel(root);
+
+		const actionCard = getTerminalActionCard(root, 'feedback-shy');
+		const durationInput = actionCard.querySelector<HTMLInputElement>(
+			'[data-terminal-duration="feedback-shy"]',
+		);
+		const actionTypeSelect = actionCard.querySelector<HTMLSelectElement>(
+			'[data-terminal-action-type="feedback-shy"]',
+		);
+
+		if (!durationInput || !actionTypeSelect) {
+			throw new Error('Expected feedback-shy terminal controls to mount');
+		}
+
+		expect(actionTypeSelect.value).toBe('panic-shake');
+
+		durationInput.value = '6500';
+		durationInput.dispatchEvent(new Event('input', { bubbles: true }));
+
+		expect(actionTypeSelect.value).toBe('panic-shake');
 	});
 
 	it('renders a single canonical terminal action consistently and keeps it out of the empty-state copy', () => {
