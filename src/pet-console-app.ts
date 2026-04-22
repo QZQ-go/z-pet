@@ -204,10 +204,12 @@ function formatTerminalActionSummaryMeta({
 
 function resolveTerminalActionGroupPanelState({
 	slot,
+	appearance,
 	appearanceSources,
 	actionGroupSettings,
 }: {
 	slot: PetVisualSlot;
+	appearance: PetAppearanceConfig;
 	appearanceSources: Partial<Record<PetVisualSlot, string>>;
 	actionGroupSettings: Partial<Record<PetVisualSlot, PetActionGroupSetting>>;
 }): {
@@ -215,6 +217,7 @@ function resolveTerminalActionGroupPanelState({
 	statusLabel: string;
 	runtimeActionSummary: string;
 	selectedAppliedActionId: string | null;
+	previewMediaMarkup: string;
 } | null {
 	const terminalModel = createDesktopPetTerminalModel({
 		appearanceSources,
@@ -231,6 +234,12 @@ function resolveTerminalActionGroupPanelState({
 		statusLabel: actionGroup.editable.isCustomized ? "Custom" : "Default",
 		runtimeActionSummary: actionGroup.summary.runtimeActionSummary,
 		selectedAppliedActionId: actionGroup.editable.selectedAppliedActionId,
+		previewMediaMarkup: renderTerminalActionGroupPreviewMedia({
+			slot,
+			name: actionGroup.definition.name,
+			previewSrc: resolveAssetForSlot(appearance, slot).src,
+			selectedAppliedActionId: actionGroup.editable.selectedAppliedActionId,
+		}),
 	};
 }
 
@@ -1574,6 +1583,7 @@ export function mountPetConsoleApp(
 	function syncTerminalActionGroupPanel(slot: PetVisualSlot): void {
 		const panelState = resolveTerminalActionGroupPanelState({
 			slot,
+			appearance: appearanceConfig,
 			appearanceSources: preferences.appearanceSources,
 			actionGroupSettings: preferences.terminalActionGroupSettings,
 		});
@@ -1587,6 +1597,7 @@ export function mountPetConsoleApp(
 			statusLabel,
 			runtimeActionSummary,
 			selectedAppliedActionId,
+			previewMediaMarkup,
 		} = panelState;
 		const summaryMeta = root.querySelector<HTMLElement>(
 			`[data-terminal-summary-meta="${slot}"]`,
@@ -1602,6 +1613,12 @@ export function mountPetConsoleApp(
 		);
 		const actionTypeSelect = root.querySelector<HTMLSelectElement>(
 			`[data-terminal-action-type="${slot}"]`,
+		);
+		const appliedActionHint = root.querySelector<HTMLElement>(
+			`[data-terminal-applied-action="${slot}"]`,
+		);
+		const previewWrap = root.querySelector<HTMLElement>(
+			`[data-terminal-preview-trigger="${slot}"] .pet-console-asset-card__preview-wrap`,
 		);
 
 		if (summaryMeta) {
@@ -1630,6 +1647,22 @@ export function mountPetConsoleApp(
 
 		if (actionTypeSelect) {
 			actionTypeSelect.value = selectedAppliedActionId ?? "";
+		}
+
+		if (appliedActionHint) {
+			appliedActionHint.textContent = runtimeActionSummary;
+		}
+
+		if (previewWrap) {
+			previewWrap.innerHTML = `
+				<span class="pet-console-asset-card__preview-label">Preview</span>
+				${previewMediaMarkup}
+				<span
+					class="pet-terminal-action-card__preview-overlay"
+					data-terminal-preview-overlay="${slot}"
+					aria-hidden="true"
+				>更换图片</span>
+			`.trim();
 		}
 	}
 
@@ -1996,7 +2029,7 @@ export function mountPetConsoleApp(
 
 					const persistSelectedAction = (): void => {
 						persistActionGroupSettings();
-						syncMarkup();
+						syncTerminalActionGroupPanel(slot);
 					};
 
 					chooseLibraryAction.addEventListener("click", () => {

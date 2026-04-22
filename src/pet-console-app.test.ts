@@ -1432,6 +1432,92 @@ function openRestPhoneTerminalPicker(
 		});
 	});
 
+	it('updates the current terminal action card in place when changing an action template', () => {
+		const root = document.createElement('div');
+		const storage = createStorageStub();
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+
+		openTerminalAssetsPanel(root);
+
+		const terminalMain = root.querySelector<HTMLElement>('.pet-console-main');
+		const actionCard = getTerminalActionCard(root, 'feedback-shy');
+		const select = actionCard.querySelector<HTMLSelectElement>(
+			'[data-terminal-action-type="feedback-shy"]',
+		);
+		const summaryMeta = actionCard.querySelector<HTMLElement>('[data-terminal-summary-meta="feedback-shy"]');
+		const appliedActionHint = actionCard.querySelector<HTMLElement>('[data-terminal-applied-action="feedback-shy"]');
+		const previewStage = actionCard.querySelector<HTMLElement>('[data-action-review-preview-stage]');
+
+		if (!terminalMain || !select || !summaryMeta || !appliedActionHint || !previewStage) {
+			throw new Error('Expected feedback-shy terminal card controls to mount');
+		}
+
+		terminalMain.scrollTop = 240;
+		terminalMain.scrollLeft = 12;
+
+		expect(summaryMeta.textContent).toContain('当前动作：得意歪头');
+		expect(appliedActionHint.textContent).toContain('当前动作：得意歪头');
+		expect(previewStage.dataset.actionId).toBe('smug-tilt');
+		expect(previewStage.dataset.effectPresets).toContain('micro-tilt');
+		const previousEffectPresets = previewStage.dataset.effectPresets;
+
+		select.value = 'panic-shake';
+		select.focus();
+		select.dispatchEvent(new Event('change', { bubbles: true }));
+
+		const updatedTerminalMain = root.querySelector<HTMLElement>('.pet-console-main');
+		const updatedActionCard = getTerminalActionCard(root, 'feedback-shy');
+		const updatedSelect = updatedActionCard.querySelector<HTMLSelectElement>(
+			'[data-terminal-action-type="feedback-shy"]',
+		);
+		const updatedSummaryMeta = updatedActionCard.querySelector<HTMLElement>('[data-terminal-summary-meta="feedback-shy"]');
+		const updatedAppliedActionHint = updatedActionCard.querySelector<HTMLElement>('[data-terminal-applied-action="feedback-shy"]');
+		const updatedPreviewStage = updatedActionCard.querySelector<HTMLElement>('[data-action-review-preview-stage]');
+
+		expect(updatedTerminalMain).toBe(terminalMain);
+		expect(updatedActionCard).toBe(actionCard);
+		expect(updatedSelect).toBe(select);
+		expect(updatedTerminalMain?.scrollTop).toBe(240);
+		expect(updatedTerminalMain?.scrollLeft).toBe(12);
+		expect(updatedSummaryMeta?.textContent).toContain('当前动作：害羞抖动');
+		expect(updatedAppliedActionHint?.textContent).toContain('当前动作：害羞抖动');
+		expect(updatedPreviewStage?.dataset.actionId).toBe('panic-shake');
+		expect(updatedPreviewStage?.dataset.effectPresets).not.toBe(previousEffectPresets);
+		expect(updatedPreviewStage?.dataset.playbackMode).toBe('loop');
+	});
+
+	it('resets the shared panel scroll when switching to a different console section', () => {
+		const root = document.createElement('div');
+		const storage = createStorageStub();
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+
+		openTerminalAssetsPanel(root);
+
+		const terminalMain = root.querySelector<HTMLElement>('.pet-console-main');
+
+		if (!terminalMain) {
+			throw new Error('Expected terminal main to mount');
+		}
+
+		terminalMain.scrollTop = 240;
+		terminalMain.scrollLeft = 12;
+
+		root.querySelector<HTMLElement>('[data-console-nav="gallery"]')?.click();
+
+		const galleryMain = root.querySelector<HTMLElement>('.pet-console-main');
+
+		expect(galleryMain?.scrollTop).toBe(0);
+		expect(galleryMain?.scrollLeft).toBe(0);
+	});
+
 	it('renders idle as 静息 and keeps the card out of the empty-state branch', () => {
 		const root = document.createElement('div');
 		const storage = createStorageStub();
