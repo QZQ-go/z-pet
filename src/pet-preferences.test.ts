@@ -57,8 +57,12 @@ describe("pet-preferences", () => {
 		});
 
 		expect(model.actionGroups.find((group) => group.slot === "idle")).toMatchObject({
-			defaultAppliedActionId: "soft-breath",
-			selectedAppliedActionId: "soft-breath",
+			summary: {
+				defaultAppliedActionId: "soft-breath",
+			},
+			editable: {
+				selectedAppliedActionId: "soft-breath",
+			},
 		});
 	});
 
@@ -332,6 +336,33 @@ describe("pet-preferences", () => {
 		});
 	});
 
+	it("keeps terminal action group settings slot-keyed on disk in phase 1", () => {
+		const storage = createStorageStub();
+
+		savePetPreferences(storage, {
+			petScale: 1,
+			restConfig: DEFAULT_PET_REST_CONFIG,
+			appearanceSources: {},
+			terminalActionGroupSettings: {
+				"feedback-shy": {
+					durationMs: 7000,
+					selectedAppliedActionId: "panic-shake",
+				},
+			},
+			dividerPercent: 50,
+		});
+
+		expect(JSON.parse(storage.getItem(PREFERENCES_KEY) ?? "{}"))
+			.toMatchObject({
+			terminalActionGroupSettings: {
+				"feedback-shy": {
+					durationMs: 7000,
+					selectedAppliedActionId: "panic-shake",
+				},
+			},
+		});
+	});
+
 	it("saves and reloads a valid divider percentage", () => {
 		const storage = createStorageStub();
 		savePetPreferences(storage, {
@@ -377,7 +408,8 @@ describe("pet-preferences", () => {
 			dividerPercent: 35,
 		});
 
-			expect(JSON.parse(storage.getItem(PREFERENCES_KEY) ?? "{}")).toMatchObject({
+			expect(JSON.parse(storage.getItem(PREFERENCES_KEY) ?? "{}"))
+			.toMatchObject({
 			terminalActionGroupSettings: {
 				"rest-phone": {
 					durationMs: 6500,
