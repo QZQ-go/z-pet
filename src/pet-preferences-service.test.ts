@@ -36,11 +36,12 @@ describe('createPetPreferencesService', () => {
       storage: createStorageStub(),
     });
 
-		expect(service.getSnapshot()).toEqual({
+    expect(service.getSnapshot()).toEqual({
 			petScale: 1,
 			restConfig: DEFAULT_PET_REST_CONFIG,
 			appearanceSources: {},
 			terminalActionGroupSettings: {},
+			createdActionGroups: [],
 			galleryItems: [],
 			gallerySystemItemNames: {},
 			dividerPercent: 50,

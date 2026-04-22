@@ -9,7 +9,10 @@ import {
 	savePetPreferences,
 } from "./pet-preferences";
 import { DEFAULT_PET_REST_CONFIG } from "./pet-runtime-contract";
-import { createDesktopPetTerminalModel } from "./pet-terminal-model";
+import {
+	createDesktopPetTerminalModel,
+	type PetTerminalCreatedActionGroupInput,
+} from "./pet-terminal-model";
 
 function createStorageStub(): Storage {
 	const map = new Map<string, string>();
@@ -43,6 +46,7 @@ describe("pet-preferences", () => {
 			restConfig: DEFAULT_PET_REST_CONFIG,
 			appearanceSources: {},
 			terminalActionGroupSettings: {},
+			createdActionGroups: [],
 			galleryItems: [],
 			gallerySystemItemNames: {},
 			dividerPercent: DEFAULT_DIVIDER_PERCENT,
@@ -139,9 +143,9 @@ describe("pet-preferences", () => {
 			}),
 		);
 
-			expect(loadPetPreferences(storage)).toEqual({
-				petScale: MAX_PET_SCALE,
-				restConfig: {
+		expect(loadPetPreferences(storage)).toEqual({
+			petScale: MAX_PET_SCALE,
+			restConfig: {
 				idleRestDelayMs: 60_000,
 				idleRestDelayJitterMs: DEFAULT_PET_REST_CONFIG.idleRestDelayJitterMs,
 				restDurationMs: 2_000,
@@ -164,6 +168,7 @@ describe("pet-preferences", () => {
 					selectedAppliedActionId: "smug-tilt",
 				},
 			},
+			createdActionGroups: [],
 			galleryItems: [
 				{
 					id: "gallery-1",
@@ -241,10 +246,50 @@ describe("pet-preferences", () => {
 				working: "data:image/png;base64,abc",
 			},
 			terminalActionGroupSettings: {},
+			createdActionGroups: [],
 			galleryItems: [],
 			gallerySystemItemNames: {},
 			dividerPercent: 35,
 		});
+	});
+
+	it("loads and sanitizes created action groups from storage", () => {
+		const storage = createStorageStub();
+		storage.setItem(
+			PREFERENCES_KEY,
+			JSON.stringify({
+				createdActionGroups: [
+					{
+						id: "user-free-activity-1",
+						stateGroupId: "free-activity",
+						visualSlot: "rest-phone",
+						durationMs: 6400,
+						selectedAppliedActionId: null,
+					},
+					{
+						id: "",
+						stateGroupId: "free-activity",
+						visualSlot: "rest-tiptoe",
+						durationMs: 7000,
+						selectedAppliedActionId: "stretch-pop",
+					},
+					{
+						id: "missing-fields",
+						stateGroupId: "free-activity",
+					},
+				],
+			}),
+		);
+
+		expect((loadPetPreferences(storage) as { createdActionGroups: PetTerminalCreatedActionGroupInput[] }).createdActionGroups).toEqual([
+			{
+				id: "user-free-activity-1",
+				stateGroupId: "free-activity",
+				visualSlot: "rest-phone",
+				durationMs: 6400,
+				selectedAppliedActionId: null,
+			},
+		]);
 	});
 
 	it("migrates legacy sway terminal settings to selected applied action ids", () => {
@@ -352,8 +397,82 @@ describe("pet-preferences", () => {
 				idle: "data:image/png;base64,legacy-idle",
 			},
 			terminalActionGroupSettings: {},
+			createdActionGroups: [],
 			galleryItems: [],
 			gallerySystemItemNames: {},
+		});
+	});
+
+	it("preserves existing created action groups when saving unrelated preferences", () => {
+		const storage = createStorageStub();
+		storage.setItem(
+			PREFERENCES_KEY,
+			JSON.stringify({
+				createdActionGroups: [
+					{
+						id: "user-free-activity-1",
+						stateGroupId: "free-activity",
+						visualSlot: "rest-phone",
+						durationMs: 6400,
+						selectedAppliedActionId: null,
+					},
+				],
+			}),
+		);
+
+		savePetPreferences(storage, {
+			petScale: 1,
+			restConfig: DEFAULT_PET_REST_CONFIG,
+			appearanceSources: {},
+			terminalActionGroupSettings: {},
+			galleryItems: [],
+			gallerySystemItemNames: {},
+			dividerPercent: 50,
+		});
+
+		expect((loadPetPreferences(storage) as { createdActionGroups: PetTerminalCreatedActionGroupInput[] }).createdActionGroups).toEqual([
+			{
+				id: "user-free-activity-1",
+				stateGroupId: "free-activity",
+				visualSlot: "rest-phone",
+				durationMs: 6400,
+				selectedAppliedActionId: null,
+			},
+		]);
+	});
+
+	it("saves created action groups alongside the rest of the preference payload", () => {
+		const storage = createStorageStub();
+
+		savePetPreferences(storage, {
+			petScale: 1,
+			restConfig: DEFAULT_PET_REST_CONFIG,
+			appearanceSources: {},
+			terminalActionGroupSettings: {},
+			createdActionGroups: [
+				{
+					id: "user-free-activity-2",
+					stateGroupId: "free-activity",
+					visualSlot: "rest-tiptoe",
+					durationMs: 5200,
+					selectedAppliedActionId: "stretch-pop",
+				},
+			],
+			galleryItems: [],
+			gallerySystemItemNames: {},
+			dividerPercent: 50,
+		});
+
+		expect(JSON.parse(storage.getItem(PREFERENCES_KEY) ?? "{}")).toMatchObject({
+			createdActionGroups: [
+				{
+					id: "user-free-activity-2",
+					stateGroupId: "free-activity",
+					visualSlot: "rest-tiptoe",
+					durationMs: 5200,
+					selectedAppliedActionId: "stretch-pop",
+				},
+			],
 		});
 	});
 
@@ -464,9 +583,9 @@ describe("pet-preferences", () => {
 			gallerySystemItemNames: {},
 		});
 
-			expect(loadPetPreferences(storage)).toEqual({
-				petScale: 1.25,
-				restConfig: {
+		expect(loadPetPreferences(storage)).toEqual({
+			petScale: 1.25,
+			restConfig: {
 				idleRestDelayMs: 12_000,
 				idleRestDelayJitterMs: DEFAULT_PET_REST_CONFIG.idleRestDelayJitterMs,
 				restDurationMs: 4_500,
@@ -489,6 +608,7 @@ describe("pet-preferences", () => {
 					selectedAppliedActionId: "double-take",
 				},
 			},
+			createdActionGroups: [],
 			galleryItems: [
 				{
 					id: "gallery-saved",

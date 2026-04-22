@@ -4,13 +4,17 @@ import {
   DEFAULT_PET_REST_CONFIG,
   type PetRuntimeRestConfig,
 } from './pet-runtime-contract';
-import type { PetActionGroupSetting } from './pet-terminal-model';
+import type {
+  PetActionGroupSetting,
+  PetTerminalCreatedActionGroupInput,
+} from './pet-terminal-model';
 
 export interface PetPreferences {
   petScale: number;
   restConfig: PetRuntimeRestConfig;
   appearanceSources: Partial<Record<PetVisualSlot, string>>;
   terminalActionGroupSettings: Partial<Record<PetVisualSlot, PetActionGroupSetting>>;
+  createdActionGroups: PetTerminalCreatedActionGroupInput[];
   galleryItems: PetGalleryItem[];
   gallerySystemItemNames: Record<string, string>;
   dividerPercent: number;
@@ -24,8 +28,9 @@ export interface PetGalleryItem {
   src: string;
 }
 
-export type PetPreferencesInput = Omit<PetPreferences, 'terminalActionGroupSettings' | 'galleryItems' | 'gallerySystemItemNames'> & {
+export type PetPreferencesInput = Omit<PetPreferences, 'terminalActionGroupSettings' | 'createdActionGroups' | 'galleryItems' | 'gallerySystemItemNames'> & {
   terminalActionGroupSettings?: Partial<Record<PetVisualSlot, PetActionGroupSetting>>;
+  createdActionGroups?: PetTerminalCreatedActionGroupInput[];
   galleryItems?: PetGalleryItem[];
   gallerySystemItemNames?: Record<string, string>;
 };
@@ -35,6 +40,7 @@ interface PetPreferencesCandidate {
   restConfig?: unknown;
   appearanceSources?: unknown;
   terminalActionGroupSettings?: unknown;
+  createdActionGroups?: unknown;
   galleryItems?: unknown;
   gallerySystemItemNames?: unknown;
   dividerPercent?: unknown;
@@ -65,6 +71,13 @@ const SUPPORTED_PET_VISUAL_SLOTS = [
   'feedback-shy',
   'feedback-phone-call',
 ] as const satisfies readonly PetVisualSlot[];
+
+const SUPPORTED_CREATED_ACTION_GROUP_STATE_GROUP_IDS = [
+  'idle',
+  'free-activity',
+  'user-feedback',
+  'working',
+] as const;
 
 interface ClampPetScaleOptions {
   max?: number;
@@ -199,6 +212,57 @@ export function sanitizeTerminalActionGroupSettings(
   }, {});
 }
 
+function sanitizeCreatedActionGroup(
+	value: unknown,
+): PetTerminalCreatedActionGroupInput | undefined {
+	if (typeof value !== 'object' || value === null) {
+		return undefined;
+	}
+
+	const candidate = value as Partial<PetTerminalCreatedActionGroupInput>;
+
+	if (
+		typeof candidate.id !== 'string' ||
+		candidate.id.length === 0 ||
+		typeof candidate.stateGroupId !== 'string' ||
+		!SUPPORTED_CREATED_ACTION_GROUP_STATE_GROUP_IDS.includes(candidate.stateGroupId as typeof SUPPORTED_CREATED_ACTION_GROUP_STATE_GROUP_IDS[number]) ||
+		typeof candidate.visualSlot !== 'string' ||
+		!SUPPORTED_PET_VISUAL_SLOTS.includes(candidate.visualSlot as typeof SUPPORTED_PET_VISUAL_SLOTS[number]) ||
+		typeof candidate.durationMs !== 'number' ||
+		!Number.isFinite(candidate.durationMs)
+	) {
+		return undefined;
+	}
+
+	if (candidate.selectedAppliedActionId !== null && typeof candidate.selectedAppliedActionId !== 'string') {
+		return undefined;
+	}
+
+	return {
+		id: candidate.id,
+		stateGroupId: candidate.stateGroupId,
+		visualSlot: candidate.visualSlot,
+		durationMs: Math.round(candidate.durationMs),
+		selectedAppliedActionId: candidate.selectedAppliedActionId,
+	};
+}
+
+export function sanitizeCreatedActionGroups(value: unknown): PetTerminalCreatedActionGroupInput[] {
+	if (!Array.isArray(value)) {
+		return [];
+	}
+
+	return value.reduce<PetTerminalCreatedActionGroupInput[]>((groups, candidate) => {
+		const sanitizedGroup = sanitizeCreatedActionGroup(candidate);
+
+		if (sanitizedGroup) {
+			groups.push(sanitizedGroup);
+		}
+
+		return groups;
+	}, []);
+}
+
 export function sanitizeGalleryItems(value: unknown): PetGalleryItem[] {
   if (!Array.isArray(value)) {
     return [];
@@ -275,12 +339,13 @@ export function loadPetPreferences(storage: Pick<Storage, 'getItem'>): PetPrefer
       restConfig?: unknown;
       idleRestDelayMs?: unknown;
       restDurationMs?: unknown;
-        appearanceSources?: unknown;
-        terminalActionGroupSettings?: unknown;
-        galleryItems?: unknown;
-        gallerySystemItemNames?: unknown;
-        dividerPercent?: unknown;
-      };
+      appearanceSources?: unknown;
+      terminalActionGroupSettings?: unknown;
+      createdActionGroups?: unknown;
+      galleryItems?: unknown;
+      gallerySystemItemNames?: unknown;
+      dividerPercent?: unknown;
+    };
 
     return sanitizePetPreferences({
       petScale: parsed.petScale,
@@ -290,6 +355,7 @@ export function loadPetPreferences(storage: Pick<Storage, 'getItem'>): PetPrefer
       },
       appearanceSources: parsed.appearanceSources,
       terminalActionGroupSettings: parsed.terminalActionGroupSettings,
+      createdActionGroups: parsed.createdActionGroups,
       galleryItems: parsed.galleryItems,
       gallerySystemItemNames: parsed.gallerySystemItemNames,
       dividerPercent: parsed.dividerPercent,
@@ -305,6 +371,7 @@ export function sanitizePetPreferences(preferences: PetPreferencesCandidate): Pe
     restConfig: sanitizeRestConfig(preferences.restConfig),
     appearanceSources: sanitizeAppearanceSources(preferences.appearanceSources),
     terminalActionGroupSettings: sanitizeTerminalActionGroupSettings(preferences.terminalActionGroupSettings),
+    createdActionGroups: sanitizeCreatedActionGroups(preferences.createdActionGroups),
     galleryItems: sanitizeGalleryItems(preferences.galleryItems),
     gallerySystemItemNames: sanitizeGallerySystemItemNames(preferences.gallerySystemItemNames),
     dividerPercent: clampDividerPercent(preferences.dividerPercent),
@@ -312,10 +379,13 @@ export function sanitizePetPreferences(preferences: PetPreferencesCandidate): Pe
 }
 
 export function savePetPreferences(
-  storage: Pick<Storage, 'setItem'>,
+  storage: Pick<Storage, 'getItem' | 'setItem'>,
   preferences: PetPreferencesInput,
 ): void {
-  const sanitizedPreferences = sanitizePetPreferences(preferences);
+  const sanitizedPreferences = sanitizePetPreferences({
+    ...preferences,
+    createdActionGroups: preferences.createdActionGroups ?? loadPetPreferences(storage).createdActionGroups,
+  });
 
   try {
     storage.setItem(PREFERENCES_KEY, JSON.stringify(sanitizedPreferences));
@@ -330,6 +400,7 @@ function createDefaultPetPreferences(): PetPreferences {
     restConfig: { ...DEFAULT_PET_REST_CONFIG },
     appearanceSources: {},
     terminalActionGroupSettings: {},
+    createdActionGroups: [],
     galleryItems: [],
     gallerySystemItemNames: {},
     dividerPercent: DEFAULT_DIVIDER_PERCENT,
