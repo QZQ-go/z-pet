@@ -1,0 +1,271 @@
+# Pet Action Motion Semantics
+
+> 状态：active
+> 维护人：qzq
+> 最后更新：2026-04-22
+> 更新触发：`src/pet-playground-action-review-model.ts` 中的动作定义变化、`src/pet-applied-actions.ts` 的 runtime label 投影变化、`src/pet-terminal-model.ts` / `src/pet-console-app.ts` 的摘要字段变化、动作预设 token、中文标签或英文显示名承载方式变化
+
+## 职责
+
+这份文档是 `z-pet` 当前关于**动作表达**和**动作语义**的长期架构事实来源。
+
+它专门回答五件事：
+
+- 什么是 canonical action expression
+- 什么是 motion semantics
+- 哪些名字是 contract 事实，哪些只是 runtime 或 UI 投影
+- 中文标签、英文显示名、技术 ID / token 在当前模型里分别落在哪一层
+- 当前代码里 `待机`、`静息`、`轻呼吸` 这类名称为什么容易漂移，以及以后该怎么判定
+
+本文不定义新的产品行为，也不替代 `scheduler`、`orchestrator`、`runtime` 或 terminal 的实现文档。它只收口**术语边界**和**命名归属**。
+
+## 当前代码事实来源
+
+当前仓库里，动作相关语义分散在几层代码里：
+
+- `src/pet-playground-action-review-model.ts`
+  - 当前最接近 canonical action lexicon 的来源
+  - 持有 `PetActionReviewDefinition.id`、`label`、`englishName`、`baseSlot`、`effectPresets`、`durationMs`、`loopMode`、`notes`
+  - 当前也是 base slot 和 motion preset 的中英语义事实来源：`PET_ACTION_REVIEW_BASE_SLOTS.*.englishName`、`PET_ACTION_EFFECT_PRESET_SEMANTICS.*.englishName`
+- `src/pet-applied-actions.ts`
+  - 把 action definition 投影成 runtime applied action
+  - 允许 `runtimeLabelOverride`，例如把 `soft-breath` 的运行时 label 改成 `静息`
+  - applied action 当前也不持有独立英文显示名，只持有 `reviewActionId` 和最终 `label`
+- `src/pet-terminal-model.ts`
+  - 生成 terminal action group 的 editable projection 和 derived summary
+  - 当前会生成 `runtimeActionLabels`、`runtimeActionSummary`、`selectedAppliedActionEffectPresets` 等摘要字段
+- `src/pet-console-app.ts`
+  - 把 terminal summary 继续渲染成控制台文案，例如 `当前动作：...`
+- `src/pet-playground-action-review-demo.ts`
+	- 消费动作中文标签、英文显示名，以及对应的技术 ID / token
+	- 当前 playground 评审页把 `Chinese name`、`English name`、`Action ID / Base slot ID / Motion token` 分开显示
+
+因此，当前仓库的核心问题不是“缺少动作名字”，而是**同一个语义在不同层被换了名字，且英文显示名与 technical ID / token 曾经被混写**。
+
+## 术语边界
+
+### 1. Canonical action expression
+
+canonical action expression 指的是一条“桌宠要表达什么表演”的稳定定义。
+
+在当前代码里，它至少由下面这些字段共同表达，来源是 `src/pet-playground-action-review-model.ts`：
+
+- `id`
+- `label`
+- `baseSlot`
+- `effectPresets`
+- `durationMs`
+- `loopMode`
+- `notes`
+
+这里最重要的约束是：
+
+- `id` 是稳定主键
+- `label` 是该 action 当前绑定的中文名
+- `englishName` 是该 action 当前绑定的人类可读英文显示名
+- `baseSlot` 表示这条 action 绑定在哪个基础姿态语义上
+- `effectPresets` 表示这条 action 采用哪些 motion semantics
+
+也就是说，`soft-breath` 这条 definition 才是 canonical action expression。本体是“轻呼吸 / soft breath”这条动作提案，而不是 `idle` 这个 base slot，也不是控制台里后续出现的 `静息` 文案。
+
+### 2. Motion semantics
+
+motion semantics 指的是“这条 action 怎么动”，而不是“它属于哪个状态组”。
+
+在当前仓库里，这层事实由 `PetActionEffectPreset` token 表达，定义在 `src/pet-playground-action-review-model.ts`，其中 `PET_ACTION_EFFECT_PRESET_SEMANTICS` 持有 `id`、中文 `label` 和 `englishName`。
+
+例如：
+
+- `translate-y-bob` 表示上下轻晃
+- `micro-tilt` 表示细小歪头
+- `soft-opacity-breath` 表示呼吸明暗
+
+motion semantics 是 action expression 的组成部分，但不能反过来替代 action expression。
+
+换句话说：
+
+- `轻呼吸` 是 action
+- `translate-y-bob` 和 `micro-tilt` 是它采用的 motion preset
+- 不能把 `上下轻晃` 当成 action 名
+
+### 3. Base slot semantics
+
+`baseSlot` 表示基础姿态语义，也就是这条动作表达依附在哪个稳定姿态槽位上。
+
+例如 `soft-breath.baseSlot = idle`。这只说明“轻呼吸当前复用待机姿态素材”，不说明：
+
+- `idle` 就等于 `轻呼吸`
+- `待机` 就是动作名
+- `静息` 可以替代 `soft-breath` 成为 canonical id
+
+### 4. Runtime label
+
+runtime label 是 applied action 投影给运行时或 UI 的名字，不一定等于 canonical name。
+
+当前唯一明确的例子在 `src/pet-applied-actions.ts`：
+
+- `reviewActionId: 'soft-breath'`
+- `runtimeLabelOverride: '静息'`
+
+这意味着：
+
+- `soft-breath` 仍是 canonical action id
+- `轻呼吸` 仍是它在 definition 中的中文名
+- `soft breath` 这类 human-readable English name 在 action definition 中存在，但不在 applied action contract 中重复持有
+- `静息` 只是 applied action 层的运行时投影文案
+
+### 5. Human-readable English name
+
+human-readable English name 指的是面向人看的英文动作名，例如 `Soft Breath`、`Slow Blink` 这类 copy。
+
+当前代码边界必须明确区分两种情况：
+
+- 如果字段里存的是 `soft-breath`、`translate-y-bob`、`feedback-head-pat` 这类 kebab-case 值，它是技术 ID 或 token
+- 只有在代码显式持有像 `Soft Breath` 这样的显示文案时，才能叫 human-readable English name
+
+以当前仓库已读到的事实为准：
+
+- `PetActionReviewDefinition` 持有 `englishName`
+- `PetActionReviewBaseSlot` 持有 `englishName`
+- `PetActionEffectPresetSemantic` 持有 `englishName`
+- `PetAppliedPetAction` 仍不持有独立英文显示名
+
+所以，当前 architecture contract 里，英文显示名已经是 review model 层的一部分，但**运行时 applied action 仍主要用技术 ID + 中文/运行时 label 投影**。因此英文显示名是 canonical review semantics 的事实之一，但不等于 runtime label。
+
+### 6. Derived summary
+
+derived summary 是从 runtime 或 terminal model 算出来的摘要，不是 contract 事实。
+
+当前例子见 `src/pet-terminal-model.ts`：
+
+- `runtimeActionLabels`
+- `runtimeActionSummary`
+- `canSwitchAction`
+- `selectedAppliedActionEffectPresets`
+- `hasRuntimeAction`
+
+以及 `src/pet-console-app.ts` 中最终显示的：
+
+- `当前动作：...`
+- `当前已应用动作：...`
+- `该动作组尚未注册模板`
+
+这些字段只能回答“当前投影里怎么看”，不能反向重定义 action 本体。
+
+## Canonical contract、editable projection、derived summary 的分层
+
+这三层必须长期分开。
+
+| 层级 | 当前代码位置 | 允许包含什么 | 不允许拿来做什么 |
+| --- | --- | --- | --- |
+| Canonical contract facts | `src/pet-playground-action-review-model.ts` | action id、中文标签、英文显示名、base slot、motion preset、时长、loop mode、说明 | 不允许被 UI 文案覆盖成新的 canonical 名字，也不允许把英文显示名和技术 ID / token 混写 |
+| Editable projection | `src/pet-terminal-model.ts` 中 `editable`，以及与之配套的 appearance / duration 设置 | 当前开放编辑的 `durationMs`、`selectedAppliedActionId`，以及该动作组对应素材是否自定义 | 不允许伪装成动作 contract 全量字段 |
+| Derived summary | `src/pet-terminal-model.ts` 中 `summary`，`src/pet-console-app.ts` 中的终端文案 | 当前动作摘要、候选 applied action、可切换性、effect preset 摘要字符串、运行时投影 label | 不允许反向定义 canonical action 或 motion token |
+
+当前 terminal 的稳定边界是：**终端只编辑投影，终端摘要只描述当前视图，canonical action 仍由上游 definition 持有。**
+
+## 当前已知漂移，必须明确承认
+
+### `待机`、`静息`、`轻呼吸`
+
+这三个词当前在代码里分别落在不同层：
+
+| 名称 | 当前来源 | 当前层级 | 正确理解 |
+| --- | --- | --- | --- |
+| `待机` | `src/pet-playground-action-review-model.ts` 中 `PET_ACTION_REVIEW_BASE_SLOTS.idle.label` | base slot label | 基础姿态名，不是 action 名 |
+| `轻呼吸` | `src/pet-playground-action-review-model.ts` 中 `soft-breath.label` | canonical action label | `soft-breath` 这条 action definition 的中文名 |
+| `静息` | `src/pet-applied-actions.ts` 中 `runtimeLabelOverride` | runtime projection label | applied action 的运行时别名，不是 canonical action id |
+
+稳定规则只有一句话：
+
+**当三者冲突时，以 action definition 的 `id + 中文 label + englishName` 作为 canonical action expression，以 base slot label / englishName 作为姿态名，以 runtime label 作为 UI 或运行时投影名。**
+
+### `当前动作` 文案
+
+`src/pet-terminal-model.ts` 的 `createRuntimeActionSummary()` 当前会输出：
+
+- `当前动作：${selectedAppliedActionLabel}`
+- `当前已应用动作：${runtimeActionLabels.join(' / ')}`
+
+这类文案只是在 summarizing 当前 terminal selection，不是说终端重新定义了 action contract。以后任何文档或 UI 如果引用这类文案，都必须明确写成“runtime summary”或“terminal summary”。
+
+### `selectedAppliedActionEffectPresets`
+
+该字段来自 `src/pet-terminal-model.ts`，本质是把 selected applied action 的 `effectPresets` join 成字符串。
+
+因此它是 derived summary，不是新的 canonical motion schema。canonical motion token 仍然来自 `PetActionEffectPreset`。
+
+## Canonical motion preset mapping
+
+当前仓库中 stable motion preset token 及其中英标签如下。token、中文标签和英文显示名都定义在 `src/pet-playground-action-review-model.ts` 的 `PET_ACTION_EFFECT_PRESET_SEMANTICS`。
+
+| Technical motion token | Chinese label | Human-readable English name | Meaning note |
+| --- | --- | --- | --- |
+| `translate-y-bob` | 上下轻晃 | Gentle vertical bob | 轻微上下起伏，用来做呼吸感、漂浮感或低强度晃动 |
+| `scale-pulse` | 轻微缩放 | Subtle scale pulse | 通过细小放大缩小强调弹性或回应感 |
+| `micro-tilt` | 细小歪头 | Micro tilt | 用小角度倾斜传达轻微注意、害羞或随视线变化 |
+| `overshoot-bounce` | 回弹过冲 | Overshoot bounce | 先冲出再回弹，强调跳动、点按、伸展或笨拙感 |
+| `freeze-then-release` | 停顿后释放 | Freeze then release | 先停住一拍，再恢复动作，适合眨眼或受惊后的释放 |
+| `peek-hide-reveal` | 探头显隐 | Peek-hide reveal | 做探出、躲闪、再露出的空间感表现 |
+| `soft-opacity-breath` | 呼吸明暗 | Soft opacity breath | 通过轻微明暗起伏表达柔和、安静、半睡半醒 |
+| `alert-pop` | 警觉弹起 | Alert pop | 用短促突起表达注意到、受惊、反应触发 |
+
+## Canonical action mapping
+
+下表收口当前所有 action definition。来源是 `src/pet-playground-action-review-model.ts`，其中 action 的 `englishName` 与 motion preset 的中英标签也都来自同文件。
+
+| Technical action ID | Chinese label | Human-readable English name | Motion preset tokens | Motion Chinese labels | Meaning note |
+| --- | --- | --- | --- | --- | --- |
+| `soft-breath` | 轻呼吸 | soft breath | `translate-y-bob`, `micro-tilt` | 上下轻晃，细小歪头 | 低存在感呼吸感，当前绑定 `idle`，运行时别名是 `静息` |
+| `slow-blink` | 慢眨眼 | slow blink | `soft-opacity-breath`, `freeze-then-release` | 呼吸明暗，停顿后释放 | 安静放松的眨眼节奏，当前绑定 `feedback-shy` |
+| `drowsy-drop` | 困倦下坠 | drowsy drop | `translate-y-bob`, `micro-tilt` | 上下轻晃，细小歪头 | 轻轻下坠，表现快要打盹，当前绑定 `rest-looking` |
+| `stretch-pop` | 跳一跳 | stretch pop | `overshoot-bounce`, `scale-pulse` | 回弹过冲，轻微缩放 | 偏夸张的醒神伸展，当前绑定 `rest-tiptoe` |
+| `sleepy-float` | 昏昏漂浮 | sleepy float | `translate-y-bob`, `soft-opacity-breath` | 上下轻晃，呼吸明暗 | 半睡半醒的漂浮感，当前绑定 `rest-popsicle` |
+| `peek-out` | 快乐摇摆 | peek out | `peek-hide-reveal`, `micro-tilt` | 探头显隐，细小歪头 | 带一点偷看的好奇感，当前绑定 `feedback-head-pat` |
+| `double-take` | 嘿！ | double take | `alert-pop`, `freeze-then-release` | 警觉弹起，停顿后释放 | 快速回看和受惊感，当前绑定 `feedback-phone-call` |
+| `stumble-bounce` | 踉跄回弹 | stumble bounce | `overshoot-bounce`, `micro-tilt` | 回弹过冲，细小歪头 | 差点摔倒又弹回来的笨拙感，当前绑定 `working` |
+| `smug-tilt` | 得意歪头 | smug tilt | `micro-tilt`, `scale-pulse` | 细小歪头，轻微缩放 | 小角度得意表情，当前绑定 `feedback-shy` |
+| `panic-shake` | 害羞抖动 | panic shake | `alert-pop`, `micro-tilt` | 警觉弹起，细小歪头 | 小尺寸下可读的慌乱抖动，当前绑定 `feedback-shy` |
+| `notice-pop` | 注意到你 | notice pop | `alert-pop`, `translate-y-bob` | 警觉弹起，上下轻晃 | 短促注意到用户的反馈，当前绑定 `feedback-head-pat` |
+| `shy-hide` | 害羞躲闪 | shy hide | `peek-hide-reveal`, `soft-opacity-breath` | 探头显隐，呼吸明暗 | 被看见后轻轻缩回去，当前绑定 `feedback-shy` |
+| `paw-tap` | 爪爪轻点 | paw tap | `overshoot-bounce`, `micro-tilt` | 回弹过冲，细小歪头 | 轻巧点一下的互动感，当前绑定 `rest-phone` |
+| `follow-look` | 跟随视线 | follow look | `micro-tilt`, `translate-y-bob` | 细小歪头，上下轻晃 | 低调陪伴式地跟着看，当前绑定 `rest-looking` |
+| `tiny-wave` | 小小挥手 | tiny wave | `scale-pulse`, `micro-tilt` | 轻微缩放，细小歪头 | 小幅友好挥手，当前绑定 `feedback-phone-call` |
+| `thinking-tilt` | 思考歪头 | thinking tilt | `micro-tilt`, `soft-opacity-breath` | 细小歪头，呼吸明暗 | 工作边上的轻微思考感，当前绑定 `working` |
+| `loading-sway` | 加载摇摆 | loading sway | `translate-y-bob`, `soft-opacity-breath` | 上下轻晃，呼吸明暗 | 低优先级等待中的小动作，当前绑定 `idle` |
+| `edge-peek` | 边缘探头 | edge peek | `peek-hide-reveal`, `alert-pop` | 探头显隐，警觉弹起 | 从桌面边缘探出一点点，当前绑定 `rest-looking` |
+
+## 命名与引用规则
+
+以后只要文档、UI、注释或模型字段要引用动作语义，按下面顺序判断：
+
+1. 先问自己说的是不是一条 action definition
+   - 如果是，引用技术 `action id`，必要时配对中文 `label` 和英文 `englishName`
+   - 英文显示名不能替代 `action id`
+2. 再问自己说的是不是 motion preset
+   - 如果是，引用 `PetActionEffectPreset` token，必要时补中文标签
+   - 若界面另外显示英文可读文案，也必须和 token 分开写
+3. 如果说的是基础姿态
+   - 引用 `baseSlot` id 或对应 base slot label
+4. 如果说的是当前运行时显示名
+   - 明确标注它是 runtime label 或 terminal summary
+
+具体禁止项：
+
+- 禁止把 base slot label 当作 canonical action name
+- 禁止把 runtime label override 当作新的 action id
+- 禁止把英文显示文案和技术 ID / token 混写成同一个字段含义
+- 禁止把 joined effect preset 字符串当作 motion schema 来源
+- 禁止让控制台上的“当前动作”文案反向定义 contract
+
+## 与其他文档的关系
+
+- `docs/architecture/pet-action-group-contract.md` 定义动作组 contract、ownership 和 terminal 投影边界
+- 本文补足“同一动作在不同层到底该叫什么”的语义命名规则
+- `docs/architecture/pet-orchestrator-design.md`、`pet-runtime.md`、`pet-scheduler-design.md` 继续分别负责行为组织、运行时消费和调度时机
+
+如果以后把 `src/pet-playground-action-review-model.ts` 抽成正式 runtime contract，本文件应更新代码位置，但**不要改变这里已经确立的术语边界**，除非上游 contract 本身真的变化。
+
+## Summary
+
+当前仓库里，`soft-breath / 轻呼吸 / soft breath` 才是 canonical action expression，`translate-y-bob` 这类值才是 technical motion token，`Gentle vertical bob` 这类文案是它的人类可读英文显示名，`idle / 待机 / Idle` 是基础姿态语义，`静息` 是 runtime projection label。只要把英文显示名和技术 ID / token 持续分开，动作命名就不会再被 UI 文案或摘要字段带偏。

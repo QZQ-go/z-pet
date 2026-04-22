@@ -2,7 +2,7 @@
 
 > 状态：active
 > 维护人：qzq
-> 最后更新：2026-04-21
+> 最后更新：2026-04-22
 > 更新触发：新增或删除架构文档、核心模块职责变化、入口文件或关键代码位置迁移
 
 ## 目录职责
@@ -62,6 +62,13 @@
 - 聚焦触发条件、图片语义、动作表现、持续时间与回退约束
 - 明确它与 scheduler、orchestrator、image manager、runtime 和 terminal UI 的边界
 
+### [pet-action-motion-semantics.md](./pet-action-motion-semantics.md)
+
+回答“同一条动作在 contract、runtime 和 UI 里到底该叫什么，以及 motion preset token 才是哪些稳定语义”。
+
+- 聚焦 action expression、motion semantics、base slot label、runtime label、English display name 和 technical ID / token 的命名边界
+- 收口当前 `待机`、`静息`、`轻呼吸` 这类术语漂移，并明确哪些英文字符串只是显示名，哪些才是稳定技术标识
+
 ### [pet-image-manager-design.md](./pet-image-manager-design.md)
 
 回答“行为语义如何被稳定解析成可渲染、可命中的图片结果”。
@@ -93,7 +100,7 @@
 ## 建议阅读顺序
 
 1. 先读 `overview.md`，建立整体心智模型
-2. 再读 `pet-runtime.md`、`pet-scheduler-design.md`、`pet-orchestrator-design.md` 和 `pet-image-manager-design.md`，理解运行时内部的行为、编排与素材边界
+2. 再读 `pet-runtime.md`、`pet-scheduler-design.md`、`pet-orchestrator-design.md`、`pet-action-group-contract.md`、`pet-action-motion-semantics.md` 和 `pet-image-manager-design.md`，理解运行时内部的行为、编排、命名边界与素材边界
 3. 再读 `preferences-state.md` 和 `control-surface.md`，理解共享配置边界与入口边界
 4. 最后读 `ai-gateway.md`，确认未来扩展接口
 
