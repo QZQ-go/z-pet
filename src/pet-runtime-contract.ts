@@ -1,4 +1,5 @@
 import type { PetAppearanceConfig } from './pet-appearance';
+import type { PetTerminalActionGroup } from './pet-terminal-model';
 import type { PetMode } from './pet-state';
 
 export const PET_IDLE_REST_DELAY_MS = 20_000;
@@ -39,6 +40,7 @@ export type PetRuntimeClickFeedbackMode = Extract<
 
 export type PetRuntimeRestDurationOverrides = Partial<Record<PetRuntimeRestMode, number>>;
 export type PetRuntimeClickFeedbackDurationOverrides = Partial<Record<PetRuntimeClickFeedbackMode, number>>;
+export type PetRuntimeFreeActivityActionGroups = PetTerminalActionGroup[];
 
 export type PetRuntimeCommand =
   | { type: 'set-interactive'; interactive: boolean }
@@ -51,5 +53,6 @@ export type PetRuntimeCommand =
   | { type: 'update-rest-duration-overrides'; restDurationOverrides: PetRuntimeRestDurationOverrides }
   | { type: 'update-feedback-duration-overrides'; feedbackDurationOverrides: PetRuntimeClickFeedbackDurationOverrides }
   | { type: 'update-selected-applied-actions'; selectedAppliedActionIds: Partial<Record<PetMode, string | null>> }
+  | { type: 'update-free-activity-action-groups'; freeActivityActionGroups: PetRuntimeFreeActivityActionGroups }
   | { type: 'update-divider-percent'; dividerPercent: number }
   | { type: 'update-appearance'; appearance: PetAppearanceConfig };

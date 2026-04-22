@@ -735,6 +735,28 @@ describe('pet-runtime', () => {
     expect(harness.hitTester.calls).toEqual([]);
   });
 
+  it('dispatches refresh-interactivity through the runtime method hook', async () => {
+    const harness = createRuntimeHarness();
+
+    const runtime = createPetRuntime({
+      stage: harness.stage,
+      card: harness.card,
+      image: harness.image,
+      frontFace: harness.frontFace,
+      backFace: harness.backFace,
+      controlSurface: harness.controlSurface,
+      hitTester: harness.hitTester,
+      windowController: harness.windowController,
+      state: harness.state,
+    });
+
+    const syncInteractivitySpy = vi.spyOn(runtime, 'syncInteractivityFromCursor').mockResolvedValue(undefined);
+
+    await runtime.dispatch({ type: 'refresh-interactivity' });
+
+    expect(syncInteractivitySpy).toHaveBeenCalledTimes(1);
+  });
+
   it('keeps interaction enabled and syncs pointer protection while the menu is open', async () => {
     const harness = createRuntimeHarness();
     harness.windowController.cursorPosition = { x: 60, y: 80 };

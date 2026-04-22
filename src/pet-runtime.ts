@@ -17,6 +17,7 @@ import { createPetRuntimeRenderer } from './pet-runtime-renderer';
 import { createPetScheduler } from './pet-scheduler';
 import { getPetModeClass, isTemporaryMode, type PetMode, type PetState } from './pet-state';
 import type { PetWindowController } from './pet-window';
+import type { PetTerminalActionGroup } from './pet-terminal-model';
 
 interface PetRuntimeControlSurface {
   hasActivePointerGesture(): boolean;
@@ -42,6 +43,7 @@ interface CreatePetRuntimeOptions {
   restDurationOverrides?: PetRuntimeRestDurationOverrides;
   feedbackDurationOverrides?: PetRuntimeClickFeedbackDurationOverrides;
   selectedAppliedActionIds?: Partial<Record<PetMode, string | null>>;
+  freeActivityActionGroups?: PetTerminalActionGroup[];
   dividerPercent?: number;
   onModeChanged?: (mode: PetMode) => void;
   random?: () => number;
@@ -69,6 +71,7 @@ export function createPetRuntime({
   restDurationOverrides: initialRestDurationOverrides = {},
   feedbackDurationOverrides: initialFeedbackDurationOverrides = {},
   selectedAppliedActionIds: initialSelectedAppliedActionIds = {},
+  freeActivityActionGroups: initialFreeActivityActionGroups = [],
   dividerPercent: initialDividerPercent = DEFAULT_DIVIDER_PERCENT,
   onModeChanged,
   random = Math.random,
@@ -80,8 +83,9 @@ export function createPetRuntime({
 	let contextMenuPoseReturnTimeoutId: number | null = null;
 	let dividerPercent = clampDividerPercent(initialDividerPercent);
 	let restDurationOverrides = { ...initialRestDurationOverrides };
-	let feedbackDurationOverrides = { ...initialFeedbackDurationOverrides };
-	let activeClickFeedbackTimer:
+  let feedbackDurationOverrides = { ...initialFeedbackDurationOverrides };
+  let freeActivityActionGroups = [...initialFreeActivityActionGroups];
+  let activeClickFeedbackTimer:
 		| {
 			mode: PetRuntimeClickFeedbackMode;
 			startedAtMs: number;
@@ -343,12 +347,12 @@ export function createPetRuntime({
 	});
 	onModeChanged?.(state.mode);
 
-  return {
-    attach(): void {
-      card.addEventListener('click', handleCardClick);
-      scheduler.refresh();
-    },
-    dispatch(command: PetRuntimeCommand): Promise<void> {
+	const runtime: PetRuntime = {
+		attach(): void {
+			card.addEventListener('click', handleCardClick);
+			scheduler.refresh();
+		},
+		dispatch(command: PetRuntimeCommand): Promise<void> {
       if (command.type === 'set-interactive') {
         return setInteractiveState(command.interactive);
       }
@@ -366,7 +370,7 @@ export function createPetRuntime({
         return Promise.resolve();
       }
 
-      if (command.type === 'refresh-rest-cycle') {
+			if (command.type === 'refresh-rest-cycle') {
         clearFeedbackReturnTimeout();
         clearContextMenuPoseReturnTimeout();
         const wasTemporaryMode = isTemporaryMode(state.mode);
@@ -379,10 +383,14 @@ export function createPetRuntime({
         scheduler.refresh();
         void syncInteractivityFromCursor();
 
-        return Promise.resolve();
-      }
+				return Promise.resolve();
+			}
 
-      if (command.type === 'open-context-menu-pose') {
+			if (command.type === 'refresh-interactivity') {
+				return runtime.syncInteractivityFromCursor();
+			}
+
+			if (command.type === 'open-context-menu-pose') {
         clearFeedbackReturnTimeout();
         clearContextMenuPoseReturnTimeout();
         scheduler.interrupt();
@@ -433,6 +441,11 @@ export function createPetRuntime({
 			return Promise.resolve();
 		}
 
+		if (command.type === 'update-free-activity-action-groups') {
+			freeActivityActionGroups = [...command.freeActivityActionGroups];
+			return Promise.resolve();
+		}
+
       if (command.type === 'update-divider-percent') {
         dividerPercent = clampDividerPercent(command.dividerPercent);
         return Promise.resolve();
@@ -450,8 +463,11 @@ export function createPetRuntime({
 			return Promise.resolve();
 		}
 
-      return syncInteractivityFromCursor();
-    },
-    syncInteractivityFromCursor,
-  };
+		void freeActivityActionGroups;
+		return runtime.syncInteractivityFromCursor();
+	    },
+	    syncInteractivityFromCursor,
+	  };
+
+	return runtime;
 }
