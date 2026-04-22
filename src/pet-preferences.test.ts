@@ -310,6 +310,27 @@ describe("pet-preferences", () => {
 		});
 	});
 
+	it("keeps soft-breath as a valid stored selected applied action id for non-idle groups", () => {
+		const storage = createStorageStub();
+
+		storage.setItem(
+			PREFERENCES_KEY,
+			JSON.stringify({
+				terminalActionGroupSettings: {
+					working: {
+						durationMs: 7_000,
+						selectedAppliedActionId: "soft-breath",
+					},
+				},
+			}),
+		);
+
+		expect(loadPetPreferences(storage).terminalActionGroupSettings.working).toEqual({
+			durationMs: 7_000,
+			selectedAppliedActionId: "soft-breath",
+		});
+	});
+
 	it("saves legacy preference payloads without terminal metadata as empty settings", () => {
 		const storage = createStorageStub();
 

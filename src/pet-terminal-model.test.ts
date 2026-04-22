@@ -223,6 +223,29 @@ describe('pet-terminal-model', () => {
 		});
 	});
 
+	it('appends soft-breath as the only cross-group fallback template without changing the group default', () => {
+		const model = createDesktopPetTerminalModel({
+			appearanceSources: {},
+			actionGroupSettings: {},
+		});
+		const restPhone = model.actionGroups.find((group) => group.slot === 'rest-phone');
+
+		expect(restPhone).toMatchObject({
+			editable: {
+				selectedAppliedActionId: 'paw-tap',
+			},
+			summary: {
+				availableAppliedActions: [
+					{ id: 'paw-tap', label: '爪爪轻点' },
+					{ id: 'soft-breath', label: '静息' },
+				],
+				defaultAppliedActionId: 'paw-tap',
+				selectedAppliedActionLabel: '爪爪轻点',
+				canSwitchAction: true,
+			},
+		});
+	});
+
   it('includes applied action labels and selects the current runtime action for remapped slots', () => {
     const model = createDesktopPetTerminalModel({
       appearanceSources: {},

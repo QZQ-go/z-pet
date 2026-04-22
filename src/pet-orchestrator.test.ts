@@ -199,6 +199,26 @@ describe('createPetOrchestrator', () => {
 		expect(orchestrator.handleIntent({ type: 'user-feedback', target: 'feedback-shy' }).appliedAction?.reviewActionId).toBe('panic-shake');
 	});
 
+	it('uses soft-breath for the next entered group without changing that group semantics', () => {
+		const orchestrator = createPetOrchestrator({
+			initialMode: 'idle',
+			selectedAppliedActionIds: { working: 'soft-breath' },
+		});
+
+		expect(orchestrator.handleIntent({ type: 'toggle-working' })).toEqual({
+			from: 'idle',
+			to: 'working',
+			visualSlot: 'working',
+			animateFlip: true,
+			returnTo: null,
+			appliedAction: expect.objectContaining({
+				reviewActionId: 'soft-breath',
+				label: '静息',
+			}),
+		});
+		expect(orchestrator.getMode()).toBe('working');
+	});
+
   it('returns from a feedback pose back to the idle mainline state', () => {
     const orchestrator = createPetOrchestrator({ initialMode: 'working' });
 
