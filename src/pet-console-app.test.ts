@@ -1245,11 +1245,10 @@ function openRestPhoneTerminalPicker(
 		expect(actionCard.querySelector('details')).toBeNull();
 		expect(actionCard.querySelector('[data-terminal-choose-library="rest-phone"]')).not.toBeNull();
 		expect(actionCard.querySelector('[data-terminal-action-type="rest-phone"]')).not.toBeNull();
-		expect(actionCard.textContent).toContain('自由活动组与点击触发的反馈组会即时同步到当前桌宠');
-		expect(actionCard.textContent).not.toContain('先写入终端偏好');
+		expect(actionCard.textContent).toContain('修改后会在下次进入该动作组时生效');
 	});
 
-	it('persists rest-phone card duration and selected action edits', () => {
+	it('persists rest-phone card duration and selected template edits', () => {
 		const root = document.createElement('div');
 		const storage = createStorageStub();
 
@@ -1268,15 +1267,17 @@ function openRestPhoneTerminalPicker(
 		}
 
 		expect(chooseButton.textContent).toContain('从图片库选择');
+		expect(actionTypeSelect.disabled).toBe(true);
+		expect(Array.from(actionTypeSelect.options).map((option) => option.textContent?.trim())).toEqual(['爪爪轻点']);
 
 		durationInput.value = '6500';
 		durationInput.dispatchEvent(new Event('input', { bubbles: true }));
-		actionTypeSelect.value = '';
+		actionTypeSelect.value = 'paw-tap';
 		actionTypeSelect.dispatchEvent(new Event('change', { bubbles: true }));
 
 		expect(loadPetPreferences(storage).terminalActionGroupSettings['rest-phone']).toEqual({
 			durationMs: 6500,
-			selectedAppliedActionId: null,
+			selectedAppliedActionId: 'paw-tap',
 		});
 		expect(root.querySelector('[data-terminal-action-card="rest-phone"]')).not.toBeNull();
 	});
@@ -1307,9 +1308,35 @@ function openRestPhoneTerminalPicker(
 
 		expect(getTerminalActionCard(root, 'rest-tiptoe').textContent).toContain('当前动作：跳一跳');
 		expect(getTerminalActionCard(root, 'feedback-shy').textContent).toContain('当前动作：得意歪头');
-		expect(getTerminalActionCard(root, 'feedback-shy').textContent).toContain('选择该动作组当前使用的桌宠动作');
+		expect(getTerminalActionCard(root, 'feedback-shy').textContent).toContain('动作模板');
+		expect(getTerminalActionCard(root, 'feedback-shy').textContent).toContain('修改后会在下次进入该动作组时生效');
 		expect(getTerminalActionCard(root, 'feedback-shy').textContent).not.toContain('静息');
 		expect(getTerminalActionCard(root, 'feedback-shy').textContent).not.toContain('动作类型（兼容字段）');
+	});
+
+	it('renders rest-phone with a registered single template instead of the old empty-action placeholder', () => {
+		const root = document.createElement('div');
+		const storage = createStorageStub();
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+
+		openTerminalAssetsPanel(root);
+
+		const restPhoneCard = getTerminalActionCard(root, 'rest-phone');
+		const select = restPhoneCard.querySelector<HTMLSelectElement>('[data-terminal-action-type="rest-phone"]');
+
+		if (!select) {
+			throw new Error('Expected rest-phone terminal select to mount');
+		}
+
+		expect(restPhoneCard.textContent).toContain('动作模板');
+		expect(restPhoneCard.textContent).toContain('当前动作：爪爪轻点');
+		expect(restPhoneCard.textContent).not.toContain('当前没有可选动作');
+		expect(Array.from(select.options).map((option) => option.textContent?.trim())).toEqual(['爪爪轻点']);
+		expect(select.disabled).toBe(true);
 	});
 
 	it('renders real applied actions in the terminal dropdown and persists changes', () => {
@@ -1570,7 +1597,9 @@ function openRestPhoneTerminalPicker(
 		expect(previewOverlay.textContent).toContain('更换图片');
 		expect(previewOverlay.getAttribute('aria-hidden')).toBe('true');
 		expect(previewImage.getAttribute('src')).toBe('/rest-phone.webp');
-		expect(previewStage).toBeNull();
+		expect(previewStage?.getAttribute('data-action-id')).toBe('paw-tap');
+		expect(previewStage?.getAttribute('data-playback-mode')).toBe('loop');
+		expect(previewStage?.getAttribute('data-effect-presets')).toContain('overshoot-bounce');
 		expect(chooseButton.textContent).toContain('从图片库选择');
 
 		previewTrigger?.focus();

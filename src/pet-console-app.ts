@@ -934,12 +934,16 @@ function renderTerminalActionCardList({
 							previewSrc,
 							selectedAppliedActionId: editable.selectedAppliedActionId,
 						});
-						const statusLabel = editable.isCustomized ? "Custom" : "Default";
-						const actionSummary = summary.runtimeActionSummary;
-						const selectDisabled = !summary.canSwitchAction;
-						const summaryMeta = formatTerminalActionSummaryMeta({
-							durationMs: editable.durationMs,
-							runtimeActionSummary: actionSummary,
+					const statusLabel = editable.isCustomized ? "Custom" : "Default";
+					const actionSummary = summary.runtimeActionSummary;
+					const selectDisabled = !summary.canSwitchAction;
+					const actionFieldLabel = '动作模板';
+					const actionFieldHint = summary.availableAppliedActions.length === 0
+						? '该动作组尚未注册模板。'
+						: '修改后会在下次进入该动作组时生效。';
+					const summaryMeta = formatTerminalActionSummaryMeta({
+						durationMs: editable.durationMs,
+						runtimeActionSummary: actionSummary,
 							statusLabel,
 						});
 
@@ -985,27 +989,27 @@ function renderTerminalActionCardList({
 										<div class="pet-terminal-action-card__field-grid">
 											<label class="pet-console-field" for="terminal-duration-${actionGroup.slot}">
 												<div class="pet-console-field__header">
-												<span class="pet-console-field__title">停留时长</span>
-												<output data-terminal-duration-output="${actionGroup.slot}">${formatDuration(editable.durationMs)}</output>
-											</div>
-											<input id="terminal-duration-${actionGroup.slot}" data-terminal-duration="${actionGroup.slot}" type="range" min="2000" max="20000" step="500" value="${editable.durationMs}" />
-											<span class="pet-console-field__hint">自由活动组与点击触发的反馈组会即时同步到当前桌宠；电话反馈仍沿用当前菜单关闭节奏。</span>
-										</label>
-											<label class="pet-console-field" for="terminal-action-type-${actionGroup.slot}">
-												<div class="pet-console-field__header">
-													<span class="pet-console-field__title">当前动作</span>
-												</div>
-										<select id="terminal-action-type-${actionGroup.slot}" class="pet-terminal-action-card__select" data-terminal-action-type="${actionGroup.slot}"${selectDisabled ? " disabled" : ""}>
-											${summary.availableAppliedActions.length === 0
-												? `<option value="" selected>当前没有可选动作</option>`
-												: summary.availableAppliedActions
-													.map(
-														(action) => `<option value="${action.id}"${action.id === editable.selectedAppliedActionId ? " selected" : ""}>${action.label}</option>`,
-													)
-													.join("")}
-										</select>
-										<span class="pet-console-field__hint">${summary.availableAppliedActions.length === 0 ? "当前没有可选动作。" : "选择该动作组当前使用的桌宠动作。"}</span>
+											<span class="pet-console-field__title">停留时长</span>
+											<output data-terminal-duration-output="${actionGroup.slot}">${formatDuration(editable.durationMs)}</output>
+										</div>
+										<input id="terminal-duration-${actionGroup.slot}" data-terminal-duration="${actionGroup.slot}" type="range" min="2000" max="20000" step="500" value="${editable.durationMs}" />
+										<span class="pet-console-field__hint">修改后会同步更新该动作组的停留时长；动作模板会在下次进入该动作组时生效。</span>
 									</label>
+										<label class="pet-console-field" for="terminal-action-type-${actionGroup.slot}">
+											<div class="pet-console-field__header">
+												<span class="pet-console-field__title">${actionFieldLabel}</span>
+											</div>
+									<select id="terminal-action-type-${actionGroup.slot}" class="pet-terminal-action-card__select" data-terminal-action-type="${actionGroup.slot}"${selectDisabled ? " disabled" : ""}>
+										${summary.availableAppliedActions.length === 0
+											? `<option value="" selected>该动作组尚未注册模板</option>`
+											: summary.availableAppliedActions
+												.map(
+													(action) => `<option value="${action.id}"${action.id === editable.selectedAppliedActionId ? " selected" : ""}>${action.label}</option>`,
+												)
+												.join("")}
+									</select>
+									<span class="pet-console-field__hint">${actionFieldHint}</span>
+								</label>
 								</div>
 							</div>
 								</div>
