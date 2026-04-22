@@ -465,12 +465,17 @@ describe('pet-runtime', () => {
 		await vi.advanceTimersByTimeAsync(PET_IDLE_REST_DELAY_MS + PET_IDLE_REST_DELAY_JITTER_MS);
 
 		expect(harness.stage.className).toBe('pet-stage pet--rest-tiptoe');
+		expect(harness.stage.dataset.petAppliedActionId).toBe('stretch-pop');
+		expect(harness.stage.dataset.petPlaybackMode).toBe('once');
 
 		await vi.advanceTimersByTimeAsync(1_599);
 		expect(harness.stage.className).toBe('pet-stage pet--rest-tiptoe');
+		expect(harness.stage.dataset.petAppliedActionId).toBe('stretch-pop');
 
 		await vi.advanceTimersByTimeAsync(1);
 		expect(harness.stage.className).toBe('pet-stage pet--rest-tiptoe');
+		expect(harness.stage.dataset.petAppliedActionId).toBeUndefined();
+		expect(harness.stage.dataset.petPlaybackMode).toBeUndefined();
 
 		await vi.advanceTimersByTimeAsync(PET_REST_DURATION_MS + PET_REST_DURATION_JITTER_MS);
 		expect(harness.stage.className).toBe('pet-stage pet--idle');

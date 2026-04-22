@@ -136,6 +136,15 @@ export function createPetRuntime({
 			if (currentAppliedAction?.reviewActionId !== appliedAction.reviewActionId) {
 				return;
 			}
+
+			renderedAppliedAction = null;
+			renderer.render({
+				mode: state.mode,
+				visualSlot: state.mode,
+				animateFlip: false,
+				from: state.mode,
+				appliedAction: renderedAppliedAction,
+			});
 		},
 	});
 
