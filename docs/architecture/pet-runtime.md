@@ -73,6 +73,30 @@
 
 长期上，运行时更适合被看作“scheduler / orchestrator / image-manager 等协作者之上的 façade”，而不是“配置读写 + 行为解释 + UI 协调”三者混在一起的超级对象。
 
+## Applied Action Handoff Invariant
+
+`Pet Runtime` 里的 applied action 只表示“叠加在当前语义态之上的一段临时动作表现”，不表示新的长期语义态。
+
+这意味着只要一次性 applied action 播放完成，运行时必须遵守下面这条规则：
+
+- 保持当前 `mode` / `visualSlot` 不变；
+- 清掉当前 applied action，让该语义态的基础持续动效重新接管；
+- 不要为了收顺观感优先补新的 runtime 状态或额外过渡分支。
+
+当前唯一的例外是 `feedback-phone-call` 在右键菜单仍保持打开时：它在一次性动作结束后仍停留在同一语义态，但 applied action 依然应被清掉，由基础持续动效接管，而不是把 once 动作冻结在终帧上。
+
+这条规则的视觉前提同样需要明确固定下来：
+
+- 一次性动作的 `100%` 终帧必须和后续基础持续动画的 `0%` / 起始姿态对齐；
+- 至少要核对 `transform`、`rotate`、`clip-path`、`filter`、透明度等会直接影响观感的维度；
+- 如果 runtime 已经只是“清 applied action 后让基础动画接管”，那 handoff 卡顿、跳帧、左偏/右偏应优先按关键帧错位排查，而不是先改调度器或编排器。
+
+这条 invariant 当前由以下回归约束共同守住：
+
+- `src/pet-runtime.test.ts`：一次性 rest/action 播放完成后必须清掉 stage 上的 applied action 数据；
+- `src/styles.test.ts`：一次性动作终帧必须对齐基础 `pet-sway` 的起始倾角；
+- `docs/learning/2026-04-21-pet-action-handoff-keyframe-lessons.md`：保留这条规则形成时的排障复盘，但不再作为唯一事实来源。
+
 ## 维护检查点
 
 更新本文档时，至少要核对以下事实是否仍然成立：
@@ -83,3 +107,4 @@
 - DOM 翻牌细节是否仍由 `src/pet-runtime-renderer.ts` 承接
 - 窗口交互性是否仍由运行时根据命中状态同步
 - 运行时是否仍只消费已整理好的配置，而没有重新接回偏好设置存储细节
+- 一次性 applied action 是否仍在完成后清掉自己，并把视觉连续性交给关键帧终帧对齐来保证
