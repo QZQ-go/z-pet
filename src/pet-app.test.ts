@@ -1588,6 +1588,71 @@ describe('pet-app', () => {
 		expect(stage.dataset.petPlaybackMode).toBe('loop');
 	});
 
+	it('keeps the current head-pat applied action until the next entry after external preference reloads', async () => {
+		const storage = createStorageStub();
+		const root = document.createElement('div');
+
+		await mountPetApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+			windowController: createWindowControllerSpy(),
+		});
+
+		const card = root.querySelector<HTMLElement>('.pet-card');
+		const stage = root.querySelector<HTMLElement>('.pet-stage');
+
+		if (!card || !stage) {
+			throw new Error('Expected mounted pet stage to exist');
+		}
+
+		vi.spyOn(card, 'getBoundingClientRect').mockReturnValue({
+			x: 0,
+			y: 0,
+			width: 120,
+			height: 300,
+			top: 0,
+			right: 120,
+			bottom: 300,
+			left: 0,
+			toJSON: () => ({}),
+		});
+
+		card.dispatchEvent(new MouseEvent('click', { bubbles: true, clientY: 10 }));
+		expect(stage.dataset.petAppliedActionId).toBe('peek-out');
+
+		savePetPreferences(storage, {
+			petScale: 1,
+			restConfig: DEFAULT_PET_REST_CONFIG,
+			appearanceSources: {},
+			terminalActionGroupSettings: {
+				'feedback-head-pat': {
+					durationMs: 5000,
+					selectedAppliedActionId: 'notice-pop',
+				},
+			},
+			dividerPercent: 50,
+		});
+
+		window.dispatchEvent(new StorageEvent('storage', {
+			key: 'z-pet:preferences',
+			newValue: storage.getItem('z-pet:preferences'),
+		}));
+		await flushMicrotasks(4);
+
+		expect(stage.className).toBe('pet-stage pet--feedback-head-pat');
+		expect(stage.dataset.petAppliedActionId).toBe('peek-out');
+
+		await vi.advanceTimersByTimeAsync(4_999);
+		expect(stage.className).toBe('pet-stage pet--feedback-head-pat');
+
+		await vi.advanceTimersByTimeAsync(1);
+		expect(stage.className).toBe('pet-stage pet--idle');
+
+		card.dispatchEvent(new MouseEvent('click', { bubbles: true, clientY: 10 }));
+		expect(stage.className).toBe('pet-stage pet--feedback-head-pat');
+		expect(stage.dataset.petAppliedActionId).toBe('notice-pop');
+	});
+
 	it('uses externally reloaded head-pat feedback durations without remounting', async () => {
 		const storage = createStorageStub();
 		const root = document.createElement('div');
