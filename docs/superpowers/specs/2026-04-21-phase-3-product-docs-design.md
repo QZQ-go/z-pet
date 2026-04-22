@@ -32,8 +32,8 @@ Create the first real canonical product-doc set under `docs/product/` for the de
 This phase should land a **minimal closed set of three product docs**:
 
 1. `desktop-pet-terminal-overview.md`
-2. `desktop-pet-authoring-model.md`
-3. `desktop-pet-asset-authoring-flow.md`
+2. `桌宠编辑模型.md`
+3. `桌宠素材编辑流程.md`
 
 Together, these docs should give a future reader one stable place to understand:
 
@@ -93,7 +93,7 @@ This document should answer the top-level product questions:
 - low-level UI layout rules that belong in `docs/design/control-console-ui-design.md`
 - implementation-file references except where a boundary relationship needs naming
 
-### 2. `docs/product/desktop-pet-authoring-model.md`
+### 2. `docs/product/桌宠编辑模型.md`
 
 This document should answer the product-model questions:
 
@@ -115,7 +115,7 @@ This document should answer the product-model questions:
 - persistence-field details such as exact JSON keys, migration mechanics, or sanitize logic
 - runtime orchestration contracts that belong in `docs/architecture/pet-orchestrator-design.md`
 
-### 3. `docs/product/desktop-pet-asset-authoring-flow.md`
+### 3. `docs/product/桌宠素材编辑流程.md`
 
 This document should answer the core user-flow questions:
 
@@ -146,11 +146,11 @@ The docs should be related, but not redundant.
 
 Answers: **Why this surface exists and where it sits in the product.**
 
-### `desktop-pet-authoring-model.md`
+### `桌宠编辑模型.md`
 
 Answers: **What the user is editing once they are inside the terminal.**
 
-### `desktop-pet-asset-authoring-flow.md`
+### `桌宠素材编辑流程.md`
 
 Answers: **How the most important asset-editing task works end to end.**
 
@@ -174,7 +174,7 @@ Durable conclusions to promote:
 - terminal should be summary-first and low-noise
 - terminal should land directly in the actionable editing view, not a nested hierarchy
 
-### For `desktop-pet-authoring-model.md`
+### For `桌宠编辑模型.md`
 
 Primary sources:
 
@@ -187,7 +187,7 @@ Durable conclusions to promote:
 - state groups remain contextual metadata
 - selected applied action is real user-facing truth, not compatibility wording
 
-### For `desktop-pet-asset-authoring-flow.md`
+### For `桌宠素材编辑流程.md`
 
 Primary sources:
 
@@ -237,7 +237,7 @@ Phase 3 should not try to write every possible future product doc. It should lan
 That smallest durable set is:
 
 - `desktop-pet-terminal-overview.md`
-- `desktop-pet-authoring-model.md`
-- `desktop-pet-asset-authoring-flow.md`
+- `桌宠编辑模型.md`
+- `桌宠素材编辑流程.md`
 
 These three docs cover surface positioning, editing model, and core asset-editing flow. Together they convert the current terminal product story from a historical spec chain into a canonical product lane.

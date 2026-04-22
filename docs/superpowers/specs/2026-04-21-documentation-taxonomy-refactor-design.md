@@ -202,7 +202,7 @@ This should become the main answer to:
 
 It should absorb the durable product framing currently spread across `control-surface.md` and the terminal spec chain.
 
-### 2. `docs/product/desktop-pet-authoring-model.md`
+### 2. `docs/product/桌宠编辑模型.md`
 
 This should become the canonical product-language explanation of:
 
@@ -214,7 +214,7 @@ This should become the canonical product-language explanation of:
 
 This is the missing bridge between the terminal UI specs and the runtime architecture docs.
 
-### 3. `docs/product/desktop-pet-asset-authoring-flow.md`
+### 3. `docs/product/桌宠素材编辑流程.md`
 
 This should define the stable user-facing asset-editing flow:
 

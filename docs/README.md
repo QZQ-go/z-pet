@@ -73,7 +73,7 @@
 - 先读对应目录索引，再读具体文档。
 - 产品问题先找 `product/`，架构边界先找 `architecture/`，UI / 视觉问题先找 `design/`。
 - 如果只在 `superpowers/` 找到内容，默认把它当作历史 spec，而不是已经完成提升的长期规范。
-- 如果你要理解“桌宠终端为什么存在、用户在里面编辑什么、素材替换怎么走”，建议先按 `docs/product/INDEX.md` -> `desktop-pet-terminal-overview.md` -> `desktop-pet-authoring-model.md` -> `desktop-pet-asset-authoring-flow.md` 的顺序阅读。
+- 如果你要理解“桌宠终端为什么存在、用户在里面编辑什么、素材替换怎么走”，建议先按 `docs/product/INDEX.md` -> `桌宠终端产品说明.md` -> `桌宠编辑模型.md` -> `桌宠素材编辑流程.md` 的顺序阅读。
 
 ## 额外要求
 
