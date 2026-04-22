@@ -11,6 +11,7 @@ import {
 	openPetGalleryPreviewWindow,
 	type OpenPetGalleryPreviewWindowOptions,
 } from "./pet-gallery-preview-window";
+import { createPetConsoleToastController } from "./pet-console-toast";
 import {
 	clampDividerPercent,
 	clampIdleRestDelayMs,
@@ -31,9 +32,6 @@ import {
 
 type PetGalleryOrigin = "system" | "user";
 type PetTerminalAssetsPage = "list" | "picker";
-
-const DEFAULT_GALLERY_FEEDBACK = "";
-const DEFAULT_TERMINAL_PICKER_FEEDBACK = "";
 
 const PET_CONSOLE_SECTIONS = [
 	{
@@ -587,13 +585,11 @@ function renderGalleryPanel({
 	systemItems,
 	galleryItems,
 	openMenuId,
-	feedbackMessage,
 	preferencesSnapshot,
 }: {
 	systemItems: readonly PetSystemGalleryItem[];
 	galleryItems: readonly PetGalleryItem[];
 	openMenuId: string | null;
-	feedbackMessage: string;
 	preferencesSnapshot: Pick<PetPreferences, 'gallerySystemItemNames'>;
 }): string {
 	const combinedItems = [
@@ -618,7 +614,6 @@ function renderGalleryPanel({
 				<span>${countsLabel}</span>
 				<span>${metaSummary}</span>
 			</div>
-			<p class="pet-gallery-feedback" data-gallery-feedback aria-live="polite">${escapeHtml(feedbackMessage)}</p>
 			<div class="pet-gallery-grid" data-gallery-grid>
 				${combinedItems
 					.map(({ item, origin }) =>
@@ -801,7 +796,6 @@ function renderTerminalPicker({
 	systemItems,
 	galleryItems,
 	searchQuery,
-	feedbackMessage,
 	currentItemId,
 	preferencesSnapshot,
 }: {
@@ -811,7 +805,6 @@ function renderTerminalPicker({
 	systemItems: readonly PetSystemGalleryItem[];
 	galleryItems: readonly PetGalleryItem[];
 	searchQuery: string;
-	feedbackMessage: string;
 	currentItemId: string | null;
 	preferencesSnapshot: Pick<PetPreferences, 'gallerySystemItemNames'>;
 }): string {
@@ -854,7 +847,6 @@ function renderTerminalPicker({
 					value="${escapeHtml(searchQuery)}"
 				/>
 			</label>
-			<p class="pet-gallery-feedback" data-terminal-picker-feedback aria-live="polite">${escapeHtml(feedbackMessage)}</p>
 			<div class="pet-terminal-picker__grid">
 				${renderTerminalPickerItemsMarkup({
 					...viewModel,
@@ -872,7 +864,6 @@ function renderTerminalPickerPage({
 	systemItems,
 	galleryItems,
 	searchQuery,
-	feedbackMessage,
 	currentItemId,
 	preferencesSnapshot,
 }: {
@@ -882,7 +873,6 @@ function renderTerminalPickerPage({
 	systemItems: readonly PetSystemGalleryItem[];
 	galleryItems: readonly PetGalleryItem[];
 	searchQuery: string;
-	feedbackMessage: string;
 	currentItemId: string | null;
 	preferencesSnapshot: Pick<PetPreferences, 'gallerySystemItemNames'>;
 }): string {
@@ -916,7 +906,6 @@ function renderTerminalPickerPage({
 				systemItems,
 				galleryItems,
 				searchQuery,
-				feedbackMessage,
 				currentItemId,
 				preferencesSnapshot,
 			})}
@@ -1168,12 +1157,10 @@ function renderConsoleMarkup({
 	gallerySystemItemNames,
 	activeSection,
 	openGalleryMenuId,
-	galleryFeedbackMessage,
 	activeTerminalAssetsPage,
 	activeTerminalPickerSlot,
 	activeTerminalStateGroupId,
 	terminalPickerSearchQuery,
-	terminalPickerFeedbackMessage,
 	terminalPickerCurrentItemId,
 }: {
 	petScale: number;
@@ -1188,12 +1175,10 @@ function renderConsoleMarkup({
 	createdActionGroups: PetTerminalCreatedActionGroupInput[];
 	activeSection: PetConsoleSection;
 	openGalleryMenuId: string | null;
-	galleryFeedbackMessage: string;
 	activeTerminalAssetsPage: PetTerminalAssetsPage;
 	activeTerminalPickerSlot: PetVisualSlot | null;
 	activeTerminalStateGroupId: "free-activity" | null;
 	terminalPickerSearchQuery: string;
-	terminalPickerFeedbackMessage: string;
 	terminalPickerCurrentItemId: string | null;
 	bundledGalleryItems: readonly BundledSystemGalleryItem[];
 	gallerySystemItemNames: Record<string, string>;
@@ -1284,7 +1269,6 @@ function renderConsoleMarkup({
 								systemItems: systemGalleryItems,
 								galleryItems,
 								searchQuery: terminalPickerSearchQuery,
-								feedbackMessage: terminalPickerFeedbackMessage,
 								currentItemId: terminalPickerCurrentItemId,
 								preferencesSnapshot: { gallerySystemItemNames },
 							})
@@ -1305,7 +1289,6 @@ function renderConsoleMarkup({
 						systemItems: systemGalleryItems,
 						galleryItems,
 						openMenuId: openGalleryMenuId,
-						feedbackMessage: galleryFeedbackMessage,
 						preferencesSnapshot: { gallerySystemItemNames },
 					})
 				: activeSection === "parameters"
@@ -1416,6 +1399,12 @@ export function mountPetConsoleApp(
 	const preferencesService = createPetPreferencesService({
 		storage: preferencesStorage,
 	});
+	const consoleMarkupHost = document.createElement("div");
+	const consoleToastHost = document.createElement("div");
+	consoleMarkupHost.dataset.consoleMarkupHost = "true";
+	consoleToastHost.dataset.consoleToastHost = "true";
+	root.replaceChildren(consoleMarkupHost, consoleToastHost);
+	const toastController = createPetConsoleToastController(consoleToastHost);
 	const initialSection = url.searchParams.get("section") ?? undefined;
 	let preferences = preferencesService.getSnapshot();
 	let appearanceConfig = applySavedAppearanceSources(
@@ -1429,10 +1418,8 @@ export function mountPetConsoleApp(
 	let activeTerminalPickerSlot: PetVisualSlot | null = null;
 	let activeTerminalStateGroupId: "free-activity" | null = null;
 	let terminalPickerSearchQuery = "";
-	let terminalPickerFeedbackMessage = DEFAULT_TERMINAL_PICKER_FEEDBACK;
 	let terminalPickerCurrentItemId: string | null = null;
 	let openGalleryMenuId: string | null = null;
-	let galleryFeedbackMessage = DEFAULT_GALLERY_FEEDBACK;
 	let galleryRootEventsController: AbortController | null = null;
 	let isApplyingLocalPreferenceWrite = false;
 
@@ -1470,7 +1457,6 @@ export function mountPetConsoleApp(
 	function resetTerminalPickerState(): void {
 		activeTerminalPickerSlot = null;
 		terminalPickerSearchQuery = "";
-		terminalPickerFeedbackMessage = DEFAULT_TERMINAL_PICKER_FEEDBACK;
 		terminalPickerCurrentItemId = null;
 	}
 
@@ -1478,10 +1464,8 @@ export function mountPetConsoleApp(
 		activeTerminalAssetsPage = "picker";
 		activeTerminalPickerSlot = slot;
 		terminalPickerSearchQuery = "";
-		terminalPickerFeedbackMessage = DEFAULT_TERMINAL_PICKER_FEEDBACK;
 		terminalPickerCurrentItemId = null;
 		openGalleryMenuId = null;
-		galleryFeedbackMessage = DEFAULT_GALLERY_FEEDBACK;
 		syncMarkup();
 	}
 
@@ -1710,7 +1694,7 @@ export function mountPetConsoleApp(
 		galleryRootEventsController?.abort();
 		galleryRootEventsController = null;
 
-		root.innerHTML = renderConsoleMarkup({
+		consoleMarkupHost.innerHTML = renderConsoleMarkup({
 			petScale: preferences.petScale,
 			idleRestDelayMs: preferences.restConfig.idleRestDelayMs,
 			restDurationMs: preferences.restConfig.restDurationMs,
@@ -1725,12 +1709,10 @@ export function mountPetConsoleApp(
 			bundledGalleryItems,
 			activeSection,
 			openGalleryMenuId,
-			galleryFeedbackMessage,
 			activeTerminalAssetsPage,
 			activeTerminalPickerSlot,
 			activeTerminalStateGroupId,
 			terminalPickerSearchQuery,
-			terminalPickerFeedbackMessage,
 			terminalPickerCurrentItemId,
 		});
 
@@ -1771,6 +1753,9 @@ export function mountPetConsoleApp(
 				throw new Error("Console parameter controls failed to mount");
 			}
 
+			let lastCommittedIdleRestDelayToastMs = preferences.restConfig.idleRestDelayMs;
+			let lastCommittedRestDurationToastMs = preferences.restConfig.restDurationMs;
+
 			const handleRestConfigChange = (): void => {
 				applyLocalPreferenceUpdate(() =>
 					preferencesService.setRestConfig({
@@ -1788,6 +1773,34 @@ export function mountPetConsoleApp(
 
 			idleRestDelayInput.addEventListener("input", handleRestConfigChange);
 			restDurationInput.addEventListener("input", handleRestConfigChange);
+			idleRestDelayInput.addEventListener("change", () => {
+				const nextIdleRestDelayMs = clampIdleRestDelayMs(Number(idleRestDelayInput.value));
+
+				if (nextIdleRestDelayMs === lastCommittedIdleRestDelayToastMs) {
+					return;
+				}
+
+				lastCommittedIdleRestDelayToastMs = nextIdleRestDelayMs;
+				toastController.show({
+					title: "休息前等待已保存",
+					message: formatDuration(nextIdleRestDelayMs),
+					tone: "success",
+				});
+			});
+			restDurationInput.addEventListener("change", () => {
+				const nextRestDurationMs = clampRestDurationMs(Number(restDurationInput.value));
+
+				if (nextRestDurationMs === lastCommittedRestDurationToastMs) {
+					return;
+				}
+
+				lastCommittedRestDurationToastMs = nextRestDurationMs;
+				toastController.show({
+					title: "休息时长已保存",
+					message: formatDuration(nextRestDurationMs),
+					tone: "success",
+				});
+			});
 
 			resetAllAction.addEventListener("click", () => {
 				applyLocalPreferenceUpdate(() =>
@@ -1800,9 +1813,6 @@ export function mountPetConsoleApp(
 		if (activeSection === "gallery") {
 			const galleryPanel = root.querySelector<HTMLElement>(
 				'[data-console-panel="gallery"]',
-			);
-			const galleryFeedback = root.querySelector<HTMLElement>(
-				"[data-gallery-feedback]",
 			);
 			const galleryUploadInput = root.querySelector<HTMLInputElement>(
 				"[data-gallery-upload]",
@@ -1819,7 +1829,7 @@ export function mountPetConsoleApp(
 			const galleryMenuActions = Array.from(
 				root.querySelectorAll<HTMLButtonElement>("[data-gallery-action]"),
 			);
-			if (!galleryPanel || !galleryFeedback) {
+			if (!galleryPanel) {
 				throw new Error("Console gallery controls failed to mount");
 			}
 
@@ -1837,10 +1847,6 @@ export function mountPetConsoleApp(
 				});
 			};
 
-			const syncGalleryFeedback = (): void => {
-				galleryFeedback.textContent = galleryFeedbackMessage;
-			};
-
 			galleryRootEventsController = new AbortController();
 			const galleryRootSignal = galleryRootEventsController.signal;
 			const openGalleryDetailWindow = async (itemId: string | null): Promise<void> => {
@@ -1854,9 +1860,7 @@ export function mountPetConsoleApp(
 				}
 
 				openGalleryMenuId = null;
-				galleryFeedbackMessage = DEFAULT_GALLERY_FEEDBACK;
 				syncGalleryMenuState();
-				syncGalleryFeedback();
 				await openPetGalleryPreviewWindow(
 					createGalleryDetailWindowOptions(galleryItem, { gallerySystemItemNames: preferences.gallerySystemItemNames }),
 				);
@@ -1945,12 +1949,13 @@ export function mountPetConsoleApp(
 					}
 
 					openGalleryMenuId = null;
-					galleryFeedbackMessage =
-						actionType === "delete"
-							? "删除功能即将推出"
-							: "详情功能即将推出";
 					syncGalleryMenuState();
-					syncGalleryFeedback();
+					if (actionType === "delete") {
+						toastController.show({
+							title: "暂不支持删除",
+							message: "图片库删除功能稍后开放。",
+						});
+					}
 				});
 			});
 
@@ -1965,6 +1970,8 @@ export function mountPetConsoleApp(
 				throw new Error("Console divider controls failed to mount");
 			}
 
+			let lastCommittedDividerPercentToast = preferences.dividerPercent;
+
 			dividerInput.addEventListener("input", () => {
 				applyLocalPreferenceUpdate(() =>
 					preferencesService.setDividerPercent(
@@ -1972,6 +1979,20 @@ export function mountPetConsoleApp(
 					),
 				);
 				syncDividerPanel();
+			});
+			dividerInput.addEventListener("change", () => {
+				const nextDividerPercent = clampDividerPercent(Number(dividerInput.value));
+
+				if (nextDividerPercent === lastCommittedDividerPercentToast) {
+					return;
+				}
+
+				lastCommittedDividerPercentToast = nextDividerPercent;
+				toastController.show({
+					title: "分区比例已保存",
+					message: `Head area ${nextDividerPercent}%`,
+					tone: "success",
+				});
 			});
 		}
 
@@ -1996,8 +2017,8 @@ export function mountPetConsoleApp(
 					root.querySelectorAll<HTMLElement>("[data-terminal-action-card]"),
 				);
 
-				actionCards.forEach((actionCard) => {
-					const slot = actionCard.dataset.terminalActionCard as PetVisualSlot | undefined;
+					actionCards.forEach((actionCard) => {
+						const slot = actionCard.dataset.terminalActionCard as PetVisualSlot | undefined;
 
 					if (!slot) {
 						return;
@@ -2022,35 +2043,64 @@ export function mountPetConsoleApp(
 						);
 					};
 
-					const persistDurationSettings = (): void => {
-						persistActionGroupSettings();
-						syncTerminalActionGroupPanel(slot);
-					};
+						const persistDurationSettings = (): void => {
+							persistActionGroupSettings();
+							syncTerminalActionGroupPanel(slot);
+						};
 
-					const persistSelectedAction = (): void => {
-						persistActionGroupSettings();
-						syncTerminalActionGroupPanel(slot);
-					};
+						const persistSelectedAction = (): void => {
+							persistActionGroupSettings();
+							syncTerminalActionGroupPanel(slot);
+						};
+						const actionGroupTitle =
+							actionCard.querySelector<HTMLElement>("h3")?.textContent?.trim() ?? slot;
+						let lastCommittedDurationToastMs = clampRestDurationMs(Number(durationInput.value));
 
-					chooseLibraryAction.addEventListener("click", () => {
-						openTerminalPickerForSlot(slot);
+						chooseLibraryAction.addEventListener("click", () => {
+							openTerminalPickerForSlot(slot);
 					});
 
 					previewTrigger.addEventListener("click", () => {
 						openTerminalPickerForSlot(slot);
 					});
 
-					resetAction.addEventListener("click", () => {
-						applyLocalPreferenceUpdate(() =>
-							preferencesService.resetAppearanceSource(slot),
-						);
-						terminalPickerCurrentItemId = null;
-						syncMarkup();
-					});
+						resetAction.addEventListener("click", () => {
+							applyLocalPreferenceUpdate(() =>
+								preferencesService.resetAppearanceSource(slot),
+							);
+							terminalPickerCurrentItemId = null;
+							syncMarkup();
+							toastController.show({
+								title: "已恢复默认图片",
+								message: actionGroupTitle,
+								tone: "success",
+							});
+						});
 
-					durationInput.addEventListener("input", persistDurationSettings);
-					actionTypeSelect.addEventListener("change", persistSelectedAction);
-				});
+						durationInput.addEventListener("input", persistDurationSettings);
+						durationInput.addEventListener("change", () => {
+							const nextDurationMs = clampRestDurationMs(Number(durationInput.value));
+
+							if (nextDurationMs === lastCommittedDurationToastMs) {
+								return;
+							}
+
+							lastCommittedDurationToastMs = nextDurationMs;
+							toastController.show({
+								title: "停留时长已保存",
+								message: `${actionGroupTitle} · ${formatDuration(nextDurationMs)}`,
+								tone: "success",
+							});
+						});
+						actionTypeSelect.addEventListener("change", () => {
+							persistSelectedAction();
+							toastController.show({
+								title: "动作模板已保存",
+								message: actionTypeSelect.selectedOptions[0]?.textContent?.trim() ?? actionGroupTitle,
+								tone: "success",
+							});
+						});
+					});
 
 				if (activeTerminalStateGroupId === "free-activity") {
 					const addActionGroupButton = root.querySelector<HTMLButtonElement>(
@@ -2135,32 +2185,25 @@ export function mountPetConsoleApp(
 					});
 				};
 
-				const syncTerminalPickerSubtree = ({
-					replaceGrid,
-				}: {
-					replaceGrid: boolean;
-				}): void => {
-					const pickerFeedback = pickerRoot.querySelector<HTMLElement>(
-						"[data-terminal-picker-feedback]",
-					);
-					const pickerGrid = pickerRoot.querySelector<HTMLElement>(
-						".pet-terminal-picker__grid",
-					);
+					const syncTerminalPickerSubtree = ({
+						replaceGrid,
+					}: {
+						replaceGrid: boolean;
+					}): void => {
+						const pickerGrid = pickerRoot.querySelector<HTMLElement>(
+							".pet-terminal-picker__grid",
+						);
 					const pickerState = resolveTerminalPickerState();
 
 					pickerRoot.dataset.terminalPickerAppliedItem =
 						pickerState.appliedItemId ?? "";
 
-					if (pickerSearchInput.value !== terminalPickerSearchQuery) {
-						pickerSearchInput.value = terminalPickerSearchQuery;
-					}
+						if (pickerSearchInput.value !== terminalPickerSearchQuery) {
+							pickerSearchInput.value = terminalPickerSearchQuery;
+						}
 
-					if (pickerFeedback) {
-						pickerFeedback.textContent = terminalPickerFeedbackMessage;
-					}
-
-					if (!pickerGrid) {
-						return;
+						if (!pickerGrid) {
+							return;
 					}
 
 					if (replaceGrid) {
@@ -2231,19 +2274,29 @@ export function mountPetConsoleApp(
 							);
 
 							if (!resolvedItem) {
-								terminalPickerFeedbackMessage =
-									"应用失败：所选图片已无法解析，请重新选择。";
 								terminalPickerCurrentItemId = null;
 								syncMarkup();
+								toastController.show({
+									title: "应用失败",
+									message: "所选图片已无法解析，请重新选择。",
+								});
 								return;
 							}
 
+							const resolvedItemTitle = resolveGalleryItemLabel(resolvedItem, {
+								gallerySystemItemNames: preferences.gallerySystemItemNames,
+							});
 							applyLocalPreferenceUpdate(() =>
 								preferencesService.setAppearanceSource(slot, resolvedItem.src),
 							);
 							activeTerminalAssetsPage = "list";
 							resetTerminalPickerState();
 							syncMarkup();
+							toastController.show({
+								title: "图片已应用",
+								message: resolvedItemTitle,
+								tone: "success",
+							});
 						});
 					});
 				};
@@ -2281,5 +2334,6 @@ export function mountPetConsoleApp(
 		galleryRootEventsController?.abort();
 		unsubscribePreferences();
 		window.removeEventListener("storage", handleStorage);
+		toastController.destroy();
 	};
 }

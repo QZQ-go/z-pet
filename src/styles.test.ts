@@ -146,6 +146,18 @@ describe('styles', () => {
       /background:\s*var\(--pet-console-bg\);/,
       /color:\s*var\(--pet-console-text\);/,
     ]);
+    expectRuleContains('[data-console-markup-host]', [
+      /display:\s*flex;/,
+      /width:\s*100%;/,
+      /height:\s*100%;/,
+      /min-height:\s*0;/,
+    ]);
+    expectRuleContains('[data-console-toast-host]', [
+      /position:\s*fixed;/,
+      /inset:\s*0;/,
+      /pointer-events:\s*none;/,
+      /z-index:\s*40;/,
+    ]);
     expectRuleContains('.pet-console-sidebar', [
       /position:\s*sticky;/,
       /border-right:\s*1px\s+solid\s+var\(--pet-console-border\);/,
@@ -203,10 +215,58 @@ describe('styles', () => {
       /background:\s*transparent;/,
       /box-shadow:\s*none;/,
     ]);
+    expectRuleContains('.pet-console-panel--overview', [
+      /flex:\s*1\s+1\s+auto;/,
+      /min-height:\s*0;/,
+    ]);
+    expectRuleContains('.pet-console-panel--overview .pet-console-summary-list', [
+      /display:\s*grid;/,
+      /flex:\s*1\s+1\s+auto;/,
+      /min-height:\s*0;/,
+      /grid-auto-rows:\s*minmax\(64px,\s*1fr\);/,
+    ]);
+    expectRuleContains('.pet-console-panel--overview .pet-console-summary-row', [
+      /min-height:\s*0;/,
+    ]);
     expect(styles).not.toMatch(/--pet-console-accent:\s*#f54e00;/);
     expect(styles).not.toMatch(/--pet-console-demo-highlight:/);
     expect(styles).not.toMatch(/\.pet-console-shell\s*{[^}]*grid-template-columns:\s*248px\s+minmax\(0,\s*1fr\);/);
   });
+
+	it('adds a quiet console toast stack and a settings-like playground shell for toast feedback demos', () => {
+		expectRuleContains('.pet-console-toast-region', [
+			/position:\s*absolute;/,
+			/top:\s*24px;/,
+			/right:\s*24px;/,
+			/width:\s*min\(320px,\s*calc\(100%\s*-\s*48px\)\);/,
+		]);
+		expectRuleContains('.pet-console-toast', [
+			/display:\s*grid;/,
+			/grid-template-columns:\s*minmax\(0,\s*1fr\)\s+auto;/,
+			/border:\s*1px\s+solid\s+var\(--pet-console-border\);/,
+			/border-radius:\s*16px;/,
+			/background:\s*color-mix\(in srgb,\s*var\(--pet-console-surface\)\s*92%,\s*transparent\);/,
+		]);
+		expectRuleContains('.pet-console-toast[data-tone="success"]', [
+			/border-color:\s*rgba\(0,\s*113,\s*227,\s*0\.18\);/,
+		]);
+		expectRuleContains('.pet-playground-console-toast__shell', [
+			/position:\s*relative;/,
+			/width:\s*min\(100%,\s*1120px\);/,
+			/border:\s*1px\s+solid\s+var\(--pet-console-border\);/,
+			/border-radius:\s*28px;/,
+		]);
+		expectRuleContains('.pet-playground-console-toast__editor-grid', [
+			/display:\s*grid;/,
+			/grid-template-columns:\s*repeat\(2,\s*minmax\(0,\s*1fr\)\);/,
+			/gap:\s*16px;/,
+		]);
+		expectRuleContains('.pet-playground-console-toast__duration-input', [
+			/min-height:\s*38px;/,
+			/border:\s*1px\s+solid\s+var\(--pet-console-border\);/,
+			/border-radius:\s*10px;/,
+		]);
+	});
 
 	it('uses the Leading rail state as the default console nav selection and removes compare-mode styles', () => {
 		expect(styles).not.toMatch(/\.pet-console-shell--demo\s*\{/);

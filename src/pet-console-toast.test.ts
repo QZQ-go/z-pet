@@ -1,0 +1,62 @@
+// @vitest-environment jsdom
+
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createPetConsoleToastController } from './pet-console-toast';
+
+describe('pet-console-toast', () => {
+	beforeEach(() => {
+		vi.useFakeTimers();
+	});
+
+	afterEach(() => {
+		document.body.innerHTML = '';
+		vi.runOnlyPendingTimers();
+		vi.useRealTimers();
+	});
+
+	it('renders queued toasts, supports manual dismiss, and auto-expires each toast independently', () => {
+		const host = document.createElement('div');
+		document.body.append(host);
+		const controller = createPetConsoleToastController(host, { defaultDurationMs: 2000 });
+
+		const firstToastId = controller.show({
+			title: '动作模板已更新',
+			message: '摸头反馈改为 注意到你。',
+		});
+		controller.show({
+			title: '动作组设置已保存',
+			message: '已应用 6.5s。',
+			tone: 'success',
+			durationMs: 4000,
+		});
+
+		expect(host.querySelector('[data-console-toast-region]')).not.toBeNull();
+		expect(host.querySelector('[data-console-toast-announcer]')?.getAttribute('aria-live')).toBe('polite');
+		expect(host.querySelectorAll('[data-console-toast-item]')).toHaveLength(2);
+		expect(host.querySelector(`[data-console-toast-item="${firstToastId}"]`)?.textContent).toContain(
+			'动作模板已更新',
+		);
+		expect(host.querySelector('[data-tone="success"]')?.textContent).toContain('动作组设置已保存');
+
+		const dismissButton = host.querySelector<HTMLButtonElement>(
+			`[data-console-toast-dismiss="${firstToastId}"]`,
+		);
+
+		if (!dismissButton) {
+			throw new Error('Missing dismiss button');
+		}
+
+		dismissButton.click();
+
+		expect(host.querySelectorAll('[data-console-toast-item]')).toHaveLength(1);
+
+		vi.advanceTimersByTime(3999);
+		expect(host.querySelectorAll('[data-console-toast-item]')).toHaveLength(1);
+
+		vi.advanceTimersByTime(1);
+		expect(host.querySelectorAll('[data-console-toast-item]')).toHaveLength(0);
+
+		controller.destroy();
+		expect(host.innerHTML).toBe('');
+	});
+});

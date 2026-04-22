@@ -2,8 +2,61 @@ import { WebviewWindow } from '@tauri-apps/api/webviewWindow';
 
 export const PET_CONSOLE_WINDOW_LABEL = 'pet-console';
 
+const PET_CONSOLE_WINDOW_MIN_WIDTH = 920;
+const PET_CONSOLE_WINDOW_MIN_HEIGHT = 640;
+const PET_CONSOLE_WINDOW_DEFAULT_WIDTH = 1120;
+const PET_CONSOLE_WINDOW_DEFAULT_HEIGHT = 760;
+const PET_CONSOLE_WINDOW_MAX_WIDTH = 1480;
+const PET_CONSOLE_WINDOW_MAX_HEIGHT = 1040;
+const PET_CONSOLE_WINDOW_WIDTH_RATIO = 0.88;
+const PET_CONSOLE_WINDOW_HEIGHT_RATIO = 0.9;
+
 export interface OpenPetConsoleWindowOptions {
   section?: 'overview' | 'assets' | 'gallery' | 'parameters' | 'divider';
+}
+
+function clampWindowDimension(value: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, value));
+}
+
+function resolveAvailableWindowDimension(...values: Array<number | undefined>): number | null {
+  for (const value of values) {
+    if (typeof value === 'number' && Number.isFinite(value) && value > 0) {
+      return value;
+    }
+  }
+
+  return null;
+}
+
+function resolvePetConsoleWindowSize(): { width: number; height: number } {
+  const availableWidth = resolveAvailableWindowDimension(
+    window.screen?.availWidth,
+    window.innerWidth,
+  );
+  const availableHeight = resolveAvailableWindowDimension(
+    window.screen?.availHeight,
+    window.innerHeight,
+  );
+
+  return {
+    width:
+      availableWidth === null
+        ? PET_CONSOLE_WINDOW_DEFAULT_WIDTH
+        : clampWindowDimension(
+            Math.round(availableWidth * PET_CONSOLE_WINDOW_WIDTH_RATIO),
+            PET_CONSOLE_WINDOW_MIN_WIDTH,
+            PET_CONSOLE_WINDOW_MAX_WIDTH,
+          ),
+    height:
+      availableHeight === null
+        ? PET_CONSOLE_WINDOW_DEFAULT_HEIGHT
+        : clampWindowDimension(
+            Math.round(availableHeight * PET_CONSOLE_WINDOW_HEIGHT_RATIO),
+            PET_CONSOLE_WINDOW_MIN_HEIGHT,
+            PET_CONSOLE_WINDOW_MAX_HEIGHT,
+          ),
+  };
 }
 
 export async function openPetConsoleWindow(options: OpenPetConsoleWindowOptions = {}): Promise<void> {
@@ -22,13 +75,15 @@ export async function openPetConsoleWindow(options: OpenPetConsoleWindowOptions 
       consoleUrl.searchParams.set('section', options.section);
     }
 
+    const initialSize = resolvePetConsoleWindowSize();
+
     const consoleWindow = new WebviewWindow(PET_CONSOLE_WINDOW_LABEL, {
       url: consoleUrl.toString(),
       title: 'z-pet Control Console',
-      width: 1120,
-      height: 760,
-      minWidth: 920,
-      minHeight: 640,
+      width: initialSize.width,
+      height: initialSize.height,
+      minWidth: PET_CONSOLE_WINDOW_MIN_WIDTH,
+      minHeight: PET_CONSOLE_WINDOW_MIN_HEIGHT,
       center: true,
       resizable: true,
       decorations: true,
