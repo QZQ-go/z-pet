@@ -1724,7 +1724,7 @@ function openRestPhoneTerminalPicker(
 		expect(galleryMain?.scrollLeft).toBe(0);
 	});
 
-	it('renders idle as 静息 and keeps the card out of the empty-state branch', () => {
+	it('renders idle as 待机 and keeps the card out of the empty-state branch', () => {
 		const root = document.createElement('div');
 		const storage = createStorageStub();
 
@@ -1737,9 +1737,9 @@ function openRestPhoneTerminalPicker(
 
 		const idleCard = getTerminalActionCard(root, 'idle');
 
-		expect(idleCard.textContent).toContain('当前动作：静息');
+		expect(idleCard.textContent).toContain('当前动作：待机');
 		expect(idleCard.textContent).not.toContain('当前没有可选动作');
-		expect(idleCard.querySelector('[data-terminal-summary-meta="idle"]')?.textContent).toContain('当前动作：静息');
+		expect(idleCard.querySelector('[data-terminal-summary-meta="idle"]')?.textContent).toContain('当前动作：待机');
 	});
 
 	it('renders a multi-action select as enabled and populated from available applied actions', () => {
@@ -1911,7 +1911,7 @@ function openRestPhoneTerminalPicker(
 		}
 
 		expect(select.disabled).toBe(true);
-		expect(Array.from(select.options).map((option) => option.textContent?.trim())).toEqual(['静息']);
+		expect(Array.from(select.options).map((option) => option.textContent?.trim())).toEqual(['待机']);
 		expect(idleCard.textContent).not.toContain('当前没有可选动作');
 	});
 

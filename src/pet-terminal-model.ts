@@ -1,5 +1,6 @@
 import type { PetVisualSlot } from './pet-appearance';
 import { getAppliedPetActionsForMode } from './pet-applied-actions';
+import { PET_ACTION_REVIEW_BASE_SLOTS } from './pet-playground-action-review-model';
 
 export interface PetActionGroupSetting {
   durationMs: number;
@@ -261,6 +262,14 @@ function createRuntimeActionSummary(
   return `当前已应用动作：${runtimeActionLabels.join(' / ')}`;
 }
 
+function resolveTerminalAppliedActionLabel(slot: PetVisualSlot, label: string): string {
+  if (slot === 'idle') {
+    return PET_ACTION_REVIEW_BASE_SLOTS.idle.label;
+  }
+
+  return label;
+}
+
 function createEditableProjection(
   slot: PetVisualSlot,
   appearanceSources: Partial<Record<PetVisualSlot, string>>,
@@ -283,14 +292,16 @@ function createActionGroupSummary(
   const appliedActions = getAppliedPetActionsForMode(slot);
   const availableAppliedActions = appliedActions.map((action) => ({
     id: action.reviewActionId,
-    label: action.label,
+    label: resolveTerminalAppliedActionLabel(slot, action.label),
   }));
   const defaultAppliedAction = appliedActions[0] ?? null;
   const selectedAppliedAction = editable.selectedAppliedActionId
     ? appliedActions.find((action) => action.reviewActionId === editable.selectedAppliedActionId) ?? defaultAppliedAction
     : defaultAppliedAction;
   const runtimeActionLabels = availableAppliedActions.map((action) => action.label);
-  const selectedAppliedActionLabel = selectedAppliedAction?.label ?? null;
+  const selectedAppliedActionLabel = selectedAppliedAction
+    ? resolveTerminalAppliedActionLabel(slot, selectedAppliedAction.label)
+    : null;
 
   return {
     availableAppliedActions,

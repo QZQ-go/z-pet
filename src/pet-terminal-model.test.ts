@@ -249,14 +249,14 @@ describe('pet-terminal-model', () => {
 		});
     expect(restPhone?.definition.stateGroupRuleSummary).toContain('随机选择动作组');
 
-    expect(idle).toMatchObject({
-      editable: {
-        isCustomized: true,
-      },
-      summary: {
-        runtimeActionSummary: '当前动作：静息',
-      },
-    });
+			expect(idle).toMatchObject({
+			  editable: {
+			    isCustomized: true,
+			  },
+			  summary: {
+			    runtimeActionSummary: '当前动作：待机',
+			  },
+			});
 		expect(idle?.definition.stateGroupRuleSummary).toContain('默认回到这里');
 	});
 
@@ -371,12 +371,12 @@ describe('pet-terminal-model', () => {
     expect(idleGroup).toBeDefined();
     expect(idleGroup?.summary.availableAppliedActions).toContainEqual({
       id: 'soft-breath',
-      label: '静息',
+      label: '待机',
     });
     expect(idleGroup?.summary.defaultAppliedActionId).toBe('soft-breath');
     expect(idleGroup?.editable.selectedAppliedActionId).toBe('soft-breath');
-    expect(idleGroup?.summary.selectedAppliedActionLabel).toBe('静息');
-    expect(idleGroup?.summary.runtimeActionSummary).toBe('当前动作：静息');
+    expect(idleGroup?.summary.selectedAppliedActionLabel).toBe('待机');
+    expect(idleGroup?.summary.runtimeActionSummary).toBe('当前动作：待机');
     expect(idleGroup?.summary.canSwitchAction).toBe(false);
   });
 
@@ -403,7 +403,7 @@ describe('pet-terminal-model', () => {
     const idleGroup = getActionGroup('idle');
 
     expect(idleGroup?.summary.availableAppliedActions).toHaveLength(1);
-    expect(idleGroup?.summary.selectedAppliedActionLabel).toBe('静息');
+    expect(idleGroup?.summary.selectedAppliedActionLabel).toBe('待机');
     expect(idleGroup?.summary.canSwitchAction).toBe(false);
   });
 
