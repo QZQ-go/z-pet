@@ -36,13 +36,21 @@ export interface PetActionReviewGroup {
 export interface PetActionReviewBaseSlot {
 	id: PetActionReviewBaseSlotId;
 	label: string;
+	englishName: string;
 	assetSrc: string;
+}
+
+export interface PetActionEffectPresetSemantic {
+	id: PetActionEffectPreset;
+	label: string;
+	englishName: string;
 }
 
 export interface PetActionReviewDefinition {
 	id: string;
 	group: PetActionReviewGroupId;
 	label: string;
+	englishName: string;
 	description: string;
 	baseSlot: PetActionReviewBaseSlotId;
 	baseAssetSrc: string;
@@ -59,54 +67,111 @@ export const PET_ACTION_REVIEW_BASE_SLOTS = {
 	idle: {
 		id: 'idle',
 		label: '待机',
+		englishName: 'Idle',
 		assetSrc: DEFAULT_BUNDLED_PET_ASSET_SOURCES.idle,
 	},
 	working: {
 		id: 'working',
 		label: '工作中',
+		englishName: 'Working',
 		assetSrc: DEFAULT_BUNDLED_PET_ASSET_SOURCES.working,
 	},
 	'rest-looking': {
 		id: 'rest-looking',
 		label: '张望休息',
+		englishName: 'Resting Lookout',
 		assetSrc: DEFAULT_BUNDLED_PET_ASSET_SOURCES['rest-looking'],
 	},
 	'rest-phone': {
 		id: 'rest-phone',
 		label: '玩手机休息',
+		englishName: 'Phone Break',
 		assetSrc: DEFAULT_BUNDLED_PET_ASSET_SOURCES['rest-phone'],
 	},
 	'rest-tiptoe': {
 		id: 'rest-tiptoe',
 		label: '踮脚休息',
+		englishName: 'Tiptoe Pause',
 		assetSrc: DEFAULT_BUNDLED_PET_ASSET_SOURCES['rest-tiptoe'],
 	},
 	'rest-popsicle': {
 		id: 'rest-popsicle',
 		label: '冰棍休息',
+		englishName: 'Popsicle Break',
 		assetSrc: DEFAULT_BUNDLED_PET_ASSET_SOURCES['rest-popsicle'],
 	},
 	'feedback-head-pat': {
 		id: 'feedback-head-pat',
 		label: '摸头反馈',
+		englishName: 'Head Pat Response',
 		assetSrc: DEFAULT_BUNDLED_PET_ASSET_SOURCES['feedback-head-pat'],
 	},
 	'feedback-shy': {
 		id: 'feedback-shy',
 		label: '害羞反馈',
+		englishName: 'Shy Response',
 		assetSrc: DEFAULT_BUNDLED_PET_ASSET_SOURCES['feedback-shy'],
 	},
 	'feedback-phone-call': {
 		id: 'feedback-phone-call',
 		label: '来电反馈',
+		englishName: 'Phone Call Response',
 		assetSrc: DEFAULT_BUNDLED_PET_ASSET_SOURCES['feedback-phone-call'],
 	},
 } as const satisfies Record<PetActionReviewBaseSlotId, PetActionReviewBaseSlot>;
+
+export const PET_ACTION_EFFECT_PRESET_SEMANTICS = {
+	'translate-y-bob': {
+		id: 'translate-y-bob',
+		label: '上下轻晃',
+		englishName: 'Gentle vertical bob',
+	},
+	'scale-pulse': {
+		id: 'scale-pulse',
+		label: '轻微缩放',
+		englishName: 'Subtle scale pulse',
+	},
+	'micro-tilt': {
+		id: 'micro-tilt',
+		label: '细小歪头',
+		englishName: 'Micro tilt',
+	},
+	'overshoot-bounce': {
+		id: 'overshoot-bounce',
+		label: '回弹过冲',
+		englishName: 'Overshoot bounce',
+	},
+	'freeze-then-release': {
+		id: 'freeze-then-release',
+		label: '停顿后释放',
+		englishName: 'Freeze then release',
+	},
+	'peek-hide-reveal': {
+		id: 'peek-hide-reveal',
+		label: '探头显隐',
+		englishName: 'Peek-hide reveal',
+	},
+	'soft-opacity-breath': {
+		id: 'soft-opacity-breath',
+		label: '呼吸明暗',
+		englishName: 'Soft opacity breath',
+	},
+	'alert-pop': {
+		id: 'alert-pop',
+		label: '警觉弹起',
+		englishName: 'Alert pop',
+	},
+} as const satisfies Record<PetActionEffectPreset, PetActionEffectPresetSemantic>;
+
+export function getPetActionEffectPresetLabel(preset: PetActionEffectPreset): string {
+	return PET_ACTION_EFFECT_PRESET_SEMANTICS[preset].label;
+}
 
 interface PetActionReviewDefinitionInput {
 	id: string;
 	group: PetActionReviewGroupId;
 	label: string;
+	englishName: string;
 	description: string;
 	baseSlot: PetActionReviewBaseSlotId;
 	baseAssetSrc: string;
@@ -156,10 +221,11 @@ const PET_ACTION_REVIEW_DEFINITION_INPUTS = [
 		id: 'soft-breath',
 		group: 'healing',
 		label: '轻呼吸',
-		description: '用轻微起伏营造低存在感的呼吸感。',
+		englishName: 'soft breath',
+		description: '用轻微左右晃动和上下起伏营造低存在感的呼吸感。',
 		baseSlot: 'idle',
 		baseAssetSrc: idle,
-		effectPresets: [],
+		effectPresets: ['translate-y-bob', 'micro-tilt'],
 		durationMs: 2400,
 		loopMode: 'loop',
 		requiresNewArt: false,
@@ -169,6 +235,7 @@ const PET_ACTION_REVIEW_DEFINITION_INPUTS = [
 		id: 'slow-blink',
 		group: 'healing',
 		label: '慢眨眼',
+		englishName: 'slow blink',
 		description: '用停顿和眨眼营造安静放松的氛围。',
 		baseSlot: 'feedback-shy',
 		baseAssetSrc: feedbackShy,
@@ -182,6 +249,7 @@ const PET_ACTION_REVIEW_DEFINITION_INPUTS = [
 		id: 'drowsy-drop',
 		group: 'healing',
 		label: '困倦下坠',
+		englishName: 'drowsy drop',
 		description: '通过轻轻下坠表现桌宠快要打盹的感觉。',
 		baseSlot: 'rest-looking',
 		baseAssetSrc: restLooking,
@@ -195,6 +263,7 @@ const PET_ACTION_REVIEW_DEFINITION_INPUTS = [
 		id: 'stretch-pop',
 		group: 'healing',
 		label: '跳一跳',
+		englishName: 'stretch pop',
 		description: '偏夸张的醒神伸展，最好配一张更明确的新姿态图。',
 		baseSlot: 'rest-tiptoe',
 		baseAssetSrc: restTiptoe,
@@ -208,6 +277,7 @@ const PET_ACTION_REVIEW_DEFINITION_INPUTS = [
 		id: 'sleepy-float',
 		group: 'healing',
 		label: '昏昏漂浮',
+		englishName: 'sleepy float',
 		description: '用轻飘飘的节奏表现半睡半醒的漂浮感。',
 		baseSlot: 'rest-popsicle',
 		baseAssetSrc: restPopsicle,
@@ -221,6 +291,7 @@ const PET_ACTION_REVIEW_DEFINITION_INPUTS = [
 		id: 'peek-out',
 		group: 'mischievous',
 		label: '快乐摇摆',
+		englishName: 'peek out',
 		description: '稍微探出一点头，带出好奇偷看的感觉。',
 		baseSlot: 'feedback-head-pat',
 		baseAssetSrc: feedbackHeadPat,
@@ -234,6 +305,7 @@ const PET_ACTION_REVIEW_DEFINITION_INPUTS = [
 		id: 'double-take',
 		group: 'mischievous',
 		label: '嘿！',
+		englishName: 'double take',
 		description: '靠快速节奏做出吃惊后再看一眼的反应。',
 		baseSlot: 'feedback-phone-call',
 		baseAssetSrc: feedbackPhoneCall,
@@ -247,6 +319,7 @@ const PET_ACTION_REVIEW_DEFINITION_INPUTS = [
 		id: 'stumble-bounce',
 		group: 'mischievous',
 		label: '踉跄回弹',
+		englishName: 'stumble bounce',
 		description: '像差点摔倒又弹回来，重点是笨拙但可爱。',
 		baseSlot: 'working',
 		baseAssetSrc: working,
@@ -260,6 +333,7 @@ const PET_ACTION_REVIEW_DEFINITION_INPUTS = [
 		id: 'smug-tilt',
 		group: 'mischievous',
 		label: '得意歪头',
+		englishName: 'smug tilt',
 		description: '用很小的角度变化做出有点得意的小表情。',
 		baseSlot: 'feedback-shy',
 		baseAssetSrc: feedbackShy,
@@ -273,6 +347,7 @@ const PET_ACTION_REVIEW_DEFINITION_INPUTS = [
 		id: 'panic-shake',
 		group: 'mischievous',
 		label: '害羞抖动',
+		englishName: 'panic shake',
 		description: '在小尺寸下也能读清楚的慌乱抖动。',
 		baseSlot: 'feedback-shy',
 		baseAssetSrc: feedbackShy,
@@ -286,6 +361,7 @@ const PET_ACTION_REVIEW_DEFINITION_INPUTS = [
 		id: 'notice-pop',
 		group: 'interaction',
 		label: '注意到你',
+		englishName: 'notice pop',
 		description: '用短促的一拍表现“我注意到你了”。',
 		baseSlot: 'feedback-head-pat',
 		baseAssetSrc: feedbackHeadPat,
@@ -299,6 +375,7 @@ const PET_ACTION_REVIEW_DEFINITION_INPUTS = [
 		id: 'shy-hide',
 		group: 'interaction',
 		label: '害羞躲闪',
+		englishName: 'shy hide',
 		description: '像被看见后轻轻缩回去，反应灵敏但不突兀。',
 		baseSlot: 'feedback-shy',
 		baseAssetSrc: feedbackShy,
@@ -312,6 +389,7 @@ const PET_ACTION_REVIEW_DEFINITION_INPUTS = [
 		id: 'paw-tap',
 		group: 'interaction',
 		label: '爪爪轻点',
+		englishName: 'paw tap',
 		description: '像用小爪子轻轻点你一下，读感要轻巧。',
 		baseSlot: 'rest-phone',
 		baseAssetSrc: restPhone,
@@ -325,6 +403,7 @@ const PET_ACTION_REVIEW_DEFINITION_INPUTS = [
 		id: 'follow-look',
 		group: 'interaction',
 		label: '跟随视线',
+		englishName: 'follow look',
 		description: '像悄悄把视线跟过去，适合低调陪伴感。',
 		baseSlot: 'rest-looking',
 		baseAssetSrc: restLooking,
@@ -338,6 +417,7 @@ const PET_ACTION_REVIEW_DEFINITION_INPUTS = [
 		id: 'tiny-wave',
 		group: 'interaction',
 		label: '小小挥手',
+		englishName: 'tiny wave',
 		description: '用很小的挥手动作表达友好问候。',
 		baseSlot: 'feedback-phone-call',
 		baseAssetSrc: feedbackPhoneCall,
@@ -351,6 +431,7 @@ const PET_ACTION_REVIEW_DEFINITION_INPUTS = [
 		id: 'thinking-tilt',
 		group: 'work-interruption',
 		label: '思考歪头',
+		englishName: 'thinking tilt',
 		description: '像在工作边上轻轻歪头思考，不抢注意力。',
 		baseSlot: 'working',
 		baseAssetSrc: working,
@@ -364,6 +445,7 @@ const PET_ACTION_REVIEW_DEFINITION_INPUTS = [
 		id: 'loading-sway',
 		group: 'work-interruption',
 		label: '加载摇摆',
+		englishName: 'loading sway',
 		description: '轻微摇摆一下，像低优先级等待中的小动作。',
 		baseSlot: 'idle',
 		baseAssetSrc: idle,
@@ -377,6 +459,7 @@ const PET_ACTION_REVIEW_DEFINITION_INPUTS = [
 		id: 'edge-peek',
 		group: 'edge-behavior',
 		label: '边缘探头',
+		englishName: 'edge peek',
 		description: '从桌面边缘探出一点点，强调空间感和调皮感。',
 		baseSlot: 'rest-looking',
 		baseAssetSrc: restLooking,

@@ -51,4 +51,13 @@ describe('pet-applied-actions', () => {
 			expect(action.definition.baseSlot).toBe(action.mode);
 		}
 	});
+
+	it('keeps the idle breathing action loopable and animated for preview consumers', () => {
+		const idleActions = getAppliedPetActionsForMode('idle');
+		const softBreath = idleActions.find((action) => action.reviewActionId === 'soft-breath');
+
+		expect(softBreath).toBeDefined();
+		expect(softBreath?.playbackMode).toBe('loop');
+		expect(softBreath?.effectPresets).toEqual(['translate-y-bob', 'micro-tilt']);
+	});
 });

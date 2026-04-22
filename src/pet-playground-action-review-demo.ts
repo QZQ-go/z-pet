@@ -1,4 +1,6 @@
 import {
+	getPetActionEffectPresetLabel,
+	PET_ACTION_EFFECT_PRESET_SEMANTICS,
 	PET_ACTION_REVIEW_BASE_SLOTS,
 	PET_ACTION_REVIEW_DEFINITIONS,
 	PET_ACTION_REVIEW_GROUPS,
@@ -14,17 +16,6 @@ interface PetActionReviewDemoState {
 	playbackMode: 'once' | 'loop';
 }
 
-const PET_ACTION_EFFECT_PRESET_LABELS: Record<PetActionEffectPreset, string> = {
-	'translate-y-bob': '上下轻晃',
-	'scale-pulse': '轻微缩放',
-	'micro-tilt': '细小歪头',
-	'overshoot-bounce': '回弹过冲',
-	'freeze-then-release': '停顿后释放',
-	'peek-hide-reveal': '探头显隐',
-	'soft-opacity-breath': '呼吸明暗',
-	'alert-pop': '警觉弹起',
-};
-
 function getPlaybackModeLabel(playbackMode: 'once' | 'loop'): string {
 	return playbackMode === 'once' ? '播放一次' : '循环播放';
 }
@@ -34,11 +25,61 @@ function getCurrentArtStatusLabel(requiresNewArt: boolean): string {
 }
 
 function getEffectPresetLabels(effectPresets: readonly PetActionEffectPreset[]): string {
-	return effectPresets.map((preset) => PET_ACTION_EFFECT_PRESET_LABELS[preset]).join('、');
+	return effectPresets.map((preset) => getPetActionEffectPresetLabel(preset)).join('、');
 }
 
 function getEffectPresetTokens(effectPresets: readonly PetActionEffectPreset[]): string {
 	return effectPresets.join(' ');
+}
+
+function renderSemanticValues(
+	values: Array<{
+		label: string;
+		value: string;
+		tone: 'chinese' | 'english' | 'technical';
+	}>,
+): string {
+	return `
+		<div class="pet-playground-action-review__semantic-values">
+			${values
+				.map(
+					({ label, value, tone }) => `
+						<div class="pet-playground-action-review__semantic-value">
+							<p class="pet-playground-action-review__semantic-value-label">${label}</p>
+							<p class="pet-playground-action-review__semantic-value-text" data-semantic-tone="${tone}">${value}</p>
+						</div>
+					`,
+				)
+				.join('')}
+		</div>
+	`;
+}
+
+function renderSemanticRow({
+	title,
+	chineseLabel,
+	englishName,
+	technicalLabel,
+	technicalValue,
+	dataAttribute,
+}: {
+	title: string;
+	chineseLabel: string;
+	englishName: string;
+	technicalLabel: string;
+	technicalValue: string;
+	dataAttribute: string;
+}): string {
+	return `
+		<div class="pet-playground-action-review__semantic-row" ${dataAttribute}>
+			<p class="pet-playground-action-review__semantic-row-title">${title}</p>
+			${renderSemanticValues([
+				{ label: 'Chinese name', value: chineseLabel, tone: 'chinese' },
+				{ label: 'English name', value: englishName, tone: 'english' },
+				{ label: technicalLabel, value: technicalValue, tone: 'technical' },
+			])}
+		</div>
+	`;
 }
 
 function getActionsForGroup(groupId: PetActionReviewGroupId): PetActionReviewDefinition[] {
@@ -77,6 +118,7 @@ function renderActionReviewCard(action: PetActionReviewDefinition, activeActionI
 		<article class="pet-playground-action-review__card" data-action-review-card="${action.id}" data-selected="${isActive ? 'true' : 'false'}">
 			<div class="pet-playground-action-review__card-copy">
 				<h3 class="pet-playground-action-review__card-title">${action.label}</h3>
+				<p class="pet-playground-action-review__card-english-name">${action.englishName}</p>
 				<p class="pet-playground-action-review__card-intention" data-action-review-card-intention>${action.description}</p>
 			</div>
 			<div class="pet-playground-action-review__card-meta">
@@ -96,12 +138,15 @@ function renderActionReviewPreview(
 	action: PetActionReviewDefinition,
 	playbackMode: 'once' | 'loop',
 ): string {
+	const baseSlot = PET_ACTION_REVIEW_BASE_SLOTS[action.baseSlot];
+
 	return `
 		<section class="pet-playground-action-review__preview-pane" data-action-review-preview-pane>
 			<div class="pet-playground-action-review__preview-copy">
 				<p class="pet-playground-action-review__preview-eyebrow">效果预览</p>
 				<h2 class="pet-playground-action-review__preview-title">${action.label}</h2>
-				<p class="pet-playground-action-review__preview-caption">当前以${getPlaybackModeLabel(playbackMode)}查看 ${PET_ACTION_REVIEW_BASE_SLOTS[action.baseSlot].label} 姿态上的动作提案。</p>
+				<p class="pet-playground-action-review__preview-english-name">${action.englishName}</p>
+				<p class="pet-playground-action-review__preview-caption">当前以${getPlaybackModeLabel(playbackMode)}查看「${baseSlot.label} · ${baseSlot.englishName}」基础姿态上的动作提案。</p>
 			</div>
 			<div
 				class="pet-playground-action-review__preview-stage"
@@ -122,7 +167,8 @@ function renderActionReviewPreview(
 				</div>
 			</div>
 			<div class="pet-playground-action-review__preview-status">
-				<span class="pet-playground-action-review__preview-chip">基础姿态 · ${PET_ACTION_REVIEW_BASE_SLOTS[action.baseSlot].label}</span>
+				<span class="pet-playground-action-review__preview-chip">action id · ${action.id}</span>
+				<span class="pet-playground-action-review__preview-chip">base slot id · ${baseSlot.id}</span>
 				<span class="pet-playground-action-review__preview-chip">${getPlaybackModeLabel(playbackMode)}</span>
 			</div>
 		</section>
@@ -133,15 +179,64 @@ function renderActionReviewFocus(
 	action: PetActionReviewDefinition,
 	playbackMode: 'once' | 'loop',
 ): string {
+	const baseSlot = PET_ACTION_REVIEW_BASE_SLOTS[action.baseSlot];
+
 	return `
 		<section class="pet-playground-action-review__focus" data-action-review-focus data-playback-mode="${playbackMode}">
 			<div class="pet-playground-action-review__focus-copy">
 				<p class="pet-playground-action-review__focus-eyebrow">动作评审</p>
 				<h2 class="pet-playground-action-review__focus-title" data-action-review-focus-title>${action.label}</h2>
+				<p class="pet-playground-action-review__focus-english-name" data-action-review-focus-english-name>${action.englishName}</p>
 				<p class="pet-playground-action-review__focus-description">${action.description}</p>
 			</div>
+			<section class="pet-playground-action-review__semantic-panel" data-action-review-semantic-map>
+				<div class="pet-playground-action-review__semantic-copy">
+					<p class="pet-playground-action-review__semantic-eyebrow">语义映射</p>
+					<h3 class="pet-playground-action-review__semantic-title">Bilingual semantic layers</h3>
+					<p class="pet-playground-action-review__semantic-caption">把中文名、英文名和技术 ID / token 分开显示，明确区分语义命名与实现标识。</p>
+				</div>
+				<div class="pet-playground-action-review__semantic-list">
+					${renderSemanticRow({
+						title: '动作 / Action',
+						chineseLabel: action.label,
+						englishName: action.englishName,
+						technicalLabel: 'Action ID',
+						technicalValue: action.id,
+						dataAttribute: 'data-action-review-focus-action-semantic',
+					})}
+					${renderSemanticRow({
+						title: '基础姿态 / Base slot',
+						chineseLabel: baseSlot.label,
+						englishName: baseSlot.englishName,
+						technicalLabel: 'Base slot ID',
+						technicalValue: baseSlot.id,
+						dataAttribute: 'data-action-review-focus-base-slot-semantic',
+					})}
+				</div>
+				<div class="pet-playground-action-review__semantic-motion-group">
+					<p class="pet-playground-action-review__semantic-motion-title">动效预设 / Motion presets</p>
+					<div class="pet-playground-action-review__semantic-motion-list" data-action-review-focus-motion-presets>
+						${action.effectPresets
+							.map((preset) => {
+								const semantic = PET_ACTION_EFFECT_PRESET_SEMANTICS[preset];
+
+								return `
+									<div class="pet-playground-action-review__semantic-motion-card" data-action-review-focus-motion-preset="${preset}">
+										${renderSemanticValues([
+											{ label: 'Chinese name', value: semantic.label, tone: 'chinese' },
+											{ label: 'English name', value: semantic.englishName, tone: 'english' },
+											{ label: 'Motion token', value: semantic.id, tone: 'technical' },
+										])}
+									</div>
+								`;
+							})
+							.join('')}
+					</div>
+				</div>
+			</section>
 			<div class="pet-playground-action-review__focus-metadata">
-				<p class="pet-playground-action-review__focus-meta" data-action-review-focus-base-slot>基础姿态：${PET_ACTION_REVIEW_BASE_SLOTS[action.baseSlot].label}</p>
+				<p class="pet-playground-action-review__focus-meta" data-action-review-focus-base-slot>基础姿态：${baseSlot.label}</p>
+				<p class="pet-playground-action-review__focus-meta" data-action-review-focus-art-status>素材状态：${getCurrentArtStatusLabel(action.requiresNewArt)}</p>
 				<p class="pet-playground-action-review__focus-meta" data-action-review-focus-review-asset>评审素材：${action.baseAssetSrc}</p>
 				<p class="pet-playground-action-review__focus-meta" data-action-review-focus-effect-presets>效果预设：${getEffectPresetLabels(action.effectPresets)}</p>
 				<p class="pet-playground-action-review__focus-meta" data-action-review-focus-duration>时长：${action.durationMs}ms</p>

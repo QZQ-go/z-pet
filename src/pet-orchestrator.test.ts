@@ -10,6 +10,12 @@ describe('createPetOrchestrator', () => {
 		);
 	});
 
+	it('keeps live idle on the base motion without an applied action override', () => {
+		const orchestrator = createPetOrchestrator({ initialMode: 'idle' });
+
+		expect(orchestrator.getCurrentAppliedAction()).toBeNull();
+	});
+
   it('toggles idle to working on user toggle intent', () => {
     const orchestrator = createPetOrchestrator({ initialMode: 'idle' });
 
@@ -106,10 +112,7 @@ describe('createPetOrchestrator', () => {
 				visualSlot: 'idle',
 				animateFlip: true,
 				returnTo: null,
-				appliedAction: expect.objectContaining({
-					reviewActionId: 'soft-breath',
-					label: '静息',
-				}),
+				appliedAction: null,
 		});
     expect(orchestrator.getMode()).toBe('idle');
   });
@@ -123,10 +126,7 @@ describe('createPetOrchestrator', () => {
 			visualSlot: 'idle',
 			animateFlip: true,
 			returnTo: null,
-			appliedAction: expect.objectContaining({
-				reviewActionId: 'soft-breath',
-				label: '静息',
-			}),
+			appliedAction: null,
 		});
     expect(orchestrator.getMode()).toBe('idle');
   });
@@ -169,10 +169,7 @@ describe('createPetOrchestrator', () => {
 			visualSlot: 'idle',
 			animateFlip: true,
 			returnTo: null,
-			appliedAction: expect.objectContaining({
-				reviewActionId: 'soft-breath',
-				label: '静息',
-			}),
+			appliedAction: null,
 		});
 
 		expect(orchestrator.handleIntent({ type: 'user-feedback', target: 'feedback-shy' })).toEqual({
@@ -188,21 +185,17 @@ describe('createPetOrchestrator', () => {
 		});
 	});
 
-	it('does not auto-rotate into soft-breath for unconfigured non-idle modes', () => {
+	it('keeps non-idle auto-rotation local to that mode and lets idle fall back to base motion', () => {
 		const orchestrator = createPetOrchestrator({ initialMode: 'idle' });
 
 		expect(orchestrator.handleIntent({ type: 'toggle-working' }).appliedAction?.reviewActionId).toBe(
 			'stumble-bounce',
 		);
-		expect(orchestrator.handleIntent({ type: 'toggle-working' }).appliedAction?.reviewActionId).toBe(
-			'soft-breath',
-		);
+		expect(orchestrator.handleIntent({ type: 'toggle-working' }).appliedAction).toBeNull();
 		expect(orchestrator.handleIntent({ type: 'toggle-working' }).appliedAction?.reviewActionId).toBe(
 			'thinking-tilt',
 		);
-		expect(orchestrator.handleIntent({ type: 'toggle-working' }).appliedAction?.reviewActionId).toBe(
-			'soft-breath',
-		);
+		expect(orchestrator.handleIntent({ type: 'toggle-working' }).appliedAction).toBeNull();
 		expect(orchestrator.handleIntent({ type: 'toggle-working' }).appliedAction?.reviewActionId).toBe(
 			'stumble-bounce',
 		);
@@ -215,7 +208,7 @@ describe('createPetOrchestrator', () => {
 		orchestrator.updateSelectedAppliedActionIds({ 'feedback-shy': 'panic-shake' });
 
 		expect(orchestrator.getCurrentAppliedAction()?.reviewActionId).toBe(before);
-		expect(orchestrator.handleIntent({ type: 'scheduler-return' }).appliedAction?.reviewActionId).toBe('soft-breath');
+		expect(orchestrator.handleIntent({ type: 'scheduler-return' }).appliedAction).toBeNull();
 		expect(orchestrator.handleIntent({ type: 'user-feedback', target: 'feedback-shy' }).appliedAction?.reviewActionId).toBe('panic-shake');
 	});
 
@@ -250,10 +243,7 @@ describe('createPetOrchestrator', () => {
 			visualSlot: 'idle',
 			animateFlip: true,
 			returnTo: null,
-			appliedAction: expect.objectContaining({
-				reviewActionId: 'soft-breath',
-				label: '静息',
-			}),
+			appliedAction: null,
 		});
     expect(orchestrator.getMode()).toBe('idle');
   });
@@ -291,10 +281,7 @@ describe('createPetOrchestrator', () => {
 			visualSlot: 'idle',
 			animateFlip: true,
 			returnTo: null,
-			appliedAction: expect.objectContaining({
-				reviewActionId: 'soft-breath',
-				label: '静息',
-			}),
+			appliedAction: null,
 		});
     expect(orchestrator.getMode()).toBe('idle');
   });

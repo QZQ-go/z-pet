@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
-import { PET_ACTION_REVIEW_DEFINITIONS } from './pet-playground-action-review-model';
+import {
+	PET_ACTION_EFFECT_PRESET_SEMANTICS,
+	PET_ACTION_REVIEW_BASE_SLOTS,
+	PET_ACTION_REVIEW_DEFINITIONS,
+} from './pet-playground-action-review-model';
 
 function getActionLabel(actionId: string): string | undefined {
 	return PET_ACTION_REVIEW_DEFINITIONS.find((action) => action.id === actionId)?.label;
@@ -14,12 +18,30 @@ function getActionLabel(actionId: string): string | undefined {
 			expect(getActionLabel('panic-shake')).toBe('害羞抖动');
 		});
 
-		it('keeps the canonical idle action on the base idle motion instead of adding extra live-stage effect presets', () => {
-			const softBreath = PET_ACTION_REVIEW_DEFINITIONS.find((action) => action.id === 'soft-breath');
+	it('keeps the canonical idle action on the base idle motion with sway-and-bob breathing presets', () => {
+		const softBreath = PET_ACTION_REVIEW_DEFINITIONS.find((action) => action.id === 'soft-breath');
 
-			expect(softBreath).toMatchObject({
-				baseSlot: 'idle',
-				effectPresets: [],
-			});
+		expect(softBreath).toMatchObject({
+			englishName: 'soft breath',
+			baseSlot: 'idle',
+			effectPresets: ['translate-y-bob', 'micro-tilt'],
 		});
+	});
+
+	it('exposes centralized bilingual semantics for base slots and motion presets', () => {
+		expect(PET_ACTION_REVIEW_BASE_SLOTS.idle).toMatchObject({
+			label: '待机',
+			englishName: 'Idle',
+		});
+		expect(PET_ACTION_EFFECT_PRESET_SEMANTICS['peek-hide-reveal']).toMatchObject({
+			id: 'peek-hide-reveal',
+			label: '探头显隐',
+			englishName: 'Peek-hide reveal',
+		});
+		expect(PET_ACTION_EFFECT_PRESET_SEMANTICS['alert-pop']).toMatchObject({
+			id: 'alert-pop',
+			label: '警觉弹起',
+			englishName: 'Alert pop',
+		});
+	});
 	});

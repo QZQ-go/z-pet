@@ -236,10 +236,12 @@ describe('pet-runtime', () => {
     expect(frontImage.getAttribute('src')).toBe('/idle.png');
     expect(backImage.getAttribute('src')).toBe('/feedback-head-pat.webp');
 
-    await vi.advanceTimersByTimeAsync(PET_FEEDBACK_DURATION_MS);
+	await vi.advanceTimersByTimeAsync(PET_FEEDBACK_DURATION_MS);
 
-    expect(harness.stage.className).toBe('pet-stage pet--idle');
-    await vi.advanceTimersByTimeAsync(PET_FLIP_TRANSITION_MS);
+	expect(harness.stage.className).toBe('pet-stage pet--idle');
+	expect(harness.stage.dataset.petEffectPresets).toBeUndefined();
+	expect(harness.stage.dataset.petPlaybackMode).toBeUndefined();
+	await vi.advanceTimersByTimeAsync(PET_FLIP_TRANSITION_MS);
 
     expect(frontImage.getAttribute('src')).toBe('/idle.png');
     expect(backImage.getAttribute('src')).toBe('/idle.png');

@@ -37,11 +37,17 @@ export function createPetOrchestrator({
 	const initialAppliedActions = getAppliedPetActionsForMode(initialMode);
 
 	if (initialAppliedActions.length > 0) {
-		currentAppliedAction = getAppliedPetActionForMode(initialMode, preferredAppliedActionIds[initialMode]);
+		currentAppliedAction = initialMode === 'idle'
+			? null
+			: getAppliedPetActionForMode(initialMode, preferredAppliedActionIds[initialMode]);
 		modeActionIndexes.set(initialMode, 1);
 	}
 
 	function getNextAppliedAction(nextMode: PetMode): PetAppliedPetAction | null {
+		if (nextMode === 'idle') {
+			return null;
+		}
+
 		const preferredAppliedActionId = preferredAppliedActionIds[nextMode] ?? null;
 
 		if (preferredAppliedActionId !== null) {

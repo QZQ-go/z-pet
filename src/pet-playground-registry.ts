@@ -1,4 +1,5 @@
 import { petPlaygroundActionReviewDemo } from './pet-playground-action-review-demo';
+import { petPlaygroundConsoleToastDemo } from './pet-playground-console-toast-demo';
 import { petPlaygroundGalleryImageDetailWindowDemo } from './pet-playground-gallery-image-detail-window-demo';
 
 export interface PetPlaygroundDemoDefinition {
@@ -14,6 +15,7 @@ export const PET_PLAYGROUND_DEFAULT_DEMO_ID = 'gallery-image-detail-window';
 export const PET_PLAYGROUND_DEMOS: PetPlaygroundDemoDefinition[] = [
 	petPlaygroundGalleryImageDetailWindowDemo,
 	petPlaygroundActionReviewDemo,
+	petPlaygroundConsoleToastDemo,
 ];
 
 export function getPetPlaygroundDemoById(id: string | null): PetPlaygroundDemoDefinition | undefined {
