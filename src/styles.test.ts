@@ -467,6 +467,17 @@ describe('styles', () => {
 		expect(alertOnceKeyframes?.[0]).toMatch(/100%\s*{[\s\S]*transform:\s*translateY\(0\)\s+scale\(1\);[\s\S]*rotate:\s*-1deg;/);
 	});
 
+	it('lets the live overshoot-once action settle into the same neutral tilt that sway starts from', () => {
+		expect(styles).toMatch(/@keyframes\s+pet-sway\s*{[\s\S]*0%,\s*100%\s*{[\s\S]*rotate:\s*-1deg;[\s\S]*}/);
+
+		const overshootOnceKeyframes = styles.match(
+			/@keyframes\s+pet-action-review-overshoot-once\s*{[\s\S]*?}\s*@keyframes\s+pet-action-review-freeze-loop/,
+		);
+
+		expect(overshootOnceKeyframes, 'Expected overshoot-once keyframes block').not.toBeNull();
+		expect(overshootOnceKeyframes?.[0]).toMatch(/100%\s*{[\s\S]*transform:\s*translateY\(0\)\s+scale\(1\);[\s\S]*rotate:\s*-1deg;/);
+	});
+
   it('styles the gallery as a flat tiled library with lightweight overflow actions', () => {
 	    expectRuleContains('.pet-gallery-panel__toolbar', [
 	      /display:\s*flex;/,

@@ -3982,6 +3982,7 @@ details[data-console-advanced] > p {
 
 	100% {
 		transform: translateY(0) scale(1);
+		rotate: -1deg;
 	}
 }
 
