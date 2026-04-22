@@ -28,12 +28,19 @@ const PET_APPLIED_PET_ACTION_INPUTS = [
 		triggerType: 'automatic',
 		runtimeLabelOverride: '静息',
 	},
+	{ reviewActionId: 'paw-tap', mode: 'rest-phone', triggerType: 'automatic' },
 	{ reviewActionId: 'stretch-pop', mode: 'rest-tiptoe', triggerType: 'automatic' },
+	{ reviewActionId: 'sleepy-float', mode: 'rest-popsicle', triggerType: 'automatic' },
+	{ reviewActionId: 'drowsy-drop', mode: 'rest-looking', triggerType: 'automatic' },
+	{ reviewActionId: 'follow-look', mode: 'rest-looking', triggerType: 'automatic' },
+	{ reviewActionId: 'edge-peek', mode: 'rest-looking', triggerType: 'automatic' },
 	{ reviewActionId: 'peek-out', mode: 'feedback-head-pat', triggerType: 'manual' },
 	{ reviewActionId: 'notice-pop', mode: 'feedback-head-pat', triggerType: 'manual' },
 	{ reviewActionId: 'double-take', mode: 'feedback-phone-call', triggerType: 'manual' },
 	{ reviewActionId: 'smug-tilt', mode: 'feedback-shy', triggerType: 'manual' },
 	{ reviewActionId: 'panic-shake', mode: 'feedback-shy', triggerType: 'manual' },
+	{ reviewActionId: 'stumble-bounce', mode: 'working', triggerType: 'automatic' },
+	{ reviewActionId: 'thinking-tilt', mode: 'working', triggerType: 'automatic' },
 ] as const satisfies readonly PetAppliedPetActionInput[];
 
 function createAppliedPetAction(action: PetAppliedPetActionInput): PetAppliedPetAction {
