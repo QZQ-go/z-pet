@@ -316,6 +316,36 @@ describe('pet-runtime', () => {
 		expect(harness.stage.dataset.petEffectPresets).toBe('peek-hide-reveal micro-tilt');
 	});
 
+	it('does not rerender the current stage when selected applied actions update mid-mode', async () => {
+		const harness = createRuntimeHarness();
+		const runtime = createPetRuntime({
+			stage: harness.stage,
+			card: harness.card,
+			image: harness.image,
+			frontFace: harness.frontFace,
+			backFace: harness.backFace,
+			controlSurface: harness.controlSurface,
+			hitTester: harness.hitTester,
+			windowController: harness.windowController,
+			state: { mode: 'feedback-head-pat' },
+			appearance: createTestAppearance(),
+			selectedAppliedActionIds: {
+				'feedback-head-pat': 'peek-out',
+			},
+		});
+
+		expect(harness.stage.dataset.petAppliedActionId).toBe('peek-out');
+
+		await runtime.dispatch({
+			type: 'update-selected-applied-actions',
+			selectedAppliedActionIds: {
+				'feedback-head-pat': 'notice-pop',
+			},
+		});
+
+		expect(harness.stage.dataset.petAppliedActionId).toBe('peek-out');
+	});
+
 	it('keeps manual head-pat feedback active until the configured feedback timeout elapses', async () => {
 		const harness = createRuntimeHarness();
 		const runtime = createPetRuntime({
@@ -411,7 +441,7 @@ describe('pet-runtime', () => {
 		expect(harness.stage.className).toBe('pet-stage pet--idle');
 	});
 
-	it('returns to idle as soon as a rest once-action finishes instead of waiting for the rest timeout', async () => {
+	it('keeps a rest once-action active until the rest timeout elapses', async () => {
 		const harness = createRuntimeHarness();
 		const random = vi.fn()
 			.mockReturnValueOnce(1)
@@ -440,7 +470,7 @@ describe('pet-runtime', () => {
 		expect(harness.stage.className).toBe('pet-stage pet--rest-tiptoe');
 
 		await vi.advanceTimersByTimeAsync(1);
-		expect(harness.stage.className).toBe('pet-stage pet--idle');
+		expect(harness.stage.className).toBe('pet-stage pet--rest-tiptoe');
 
 		await vi.advanceTimersByTimeAsync(PET_REST_DURATION_MS + PET_REST_DURATION_JITTER_MS);
 		expect(harness.stage.className).toBe('pet-stage pet--idle');

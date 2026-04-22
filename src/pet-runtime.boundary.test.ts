@@ -317,7 +317,7 @@ describe('pet-runtime boundary composition', () => {
     expect(orchestrator.handleIntent).toHaveBeenCalledWith({ type: 'scheduler-return' });
   });
 
-	it('returns to idle when the renderer reports the phone-call once-action completed', async () => {
+	it('keeps the phone-call pose active when the renderer reports the once-action completed', async () => {
 		const harness = createRuntimeHarness();
 		const appearance = createAppearance();
 		let runtimeActionComplete: ((appliedAction: {
@@ -443,6 +443,6 @@ describe('pet-runtime boundary composition', () => {
 		expect(harness.stage.className).toBe('pet-stage pet--feedback-phone-call');
 
 		runtimeActionComplete?.(feedbackPhoneCallAction);
-		expect(harness.stage.className).toBe('pet-stage pet--idle');
+		expect(harness.stage.className).toBe('pet-stage pet--feedback-phone-call');
 	});
 });

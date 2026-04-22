@@ -87,8 +87,10 @@ export function createPetOrchestrator({
 		},
 
 		updateSelectedAppliedActionIds(nextSelectedAppliedActionIds: Partial<Record<PetMode, string | null>>): void {
-			preferredAppliedActionIds = { ...nextSelectedAppliedActionIds };
-			currentAppliedAction = getAppliedPetActionForMode(mode, preferredAppliedActionIds[mode]);
+			preferredAppliedActionIds = {
+				...preferredAppliedActionIds,
+				...nextSelectedAppliedActionIds,
+			};
 		},
 
     handleIntent(intent: PetOrchestratorIntent): PetTransitionPlan {

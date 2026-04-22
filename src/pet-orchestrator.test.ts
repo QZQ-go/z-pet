@@ -13,28 +13,34 @@ describe('createPetOrchestrator', () => {
   it('toggles idle to working on user toggle intent', () => {
     const orchestrator = createPetOrchestrator({ initialMode: 'idle' });
 
-    expect(orchestrator.handleIntent({ type: 'toggle-working' })).toEqual({
-      from: 'idle',
-      to: 'working',
-      visualSlot: 'working',
-      animateFlip: true,
-      returnTo: null,
-		appliedAction: null,
-    });
+		expect(orchestrator.handleIntent({ type: 'toggle-working' })).toEqual({
+			from: 'idle',
+			to: 'working',
+			visualSlot: 'working',
+			animateFlip: true,
+			returnTo: null,
+			appliedAction: expect.objectContaining({
+				reviewActionId: 'stumble-bounce',
+				label: '踉跄回弹',
+			}),
+		});
     expect(orchestrator.getMode()).toBe('working');
   });
 
   it('toggles rest modes to working on user toggle intent', () => {
     const orchestrator = createPetOrchestrator({ initialMode: 'rest-phone' });
 
-    expect(orchestrator.handleIntent({ type: 'toggle-working' })).toEqual({
-      from: 'rest-phone',
-      to: 'working',
-      visualSlot: 'working',
-      animateFlip: true,
-      returnTo: null,
-		appliedAction: null,
-    });
+		expect(orchestrator.handleIntent({ type: 'toggle-working' })).toEqual({
+			from: 'rest-phone',
+			to: 'working',
+			visualSlot: 'working',
+			animateFlip: true,
+			returnTo: null,
+			appliedAction: expect.objectContaining({
+				reviewActionId: 'stumble-bounce',
+				label: '踉跄回弹',
+			}),
+		});
     expect(orchestrator.getMode()).toBe('working');
   });
 
@@ -58,28 +64,34 @@ describe('createPetOrchestrator', () => {
   it('supports the new popsicle rest pose in the scheduler cycle', () => {
     const orchestrator = createPetOrchestrator({ initialMode: 'idle' });
 
-    expect(orchestrator.handleIntent({ type: 'scheduler-enter-rest', target: 'rest-popsicle' })).toEqual({
-      from: 'idle',
-      to: 'rest-popsicle',
-      visualSlot: 'rest-popsicle',
-      animateFlip: true,
-      returnTo: 'idle',
-		appliedAction: null,
-    });
+		expect(orchestrator.handleIntent({ type: 'scheduler-enter-rest', target: 'rest-popsicle' })).toEqual({
+			from: 'idle',
+			to: 'rest-popsicle',
+			visualSlot: 'rest-popsicle',
+			animateFlip: true,
+			returnTo: 'idle',
+			appliedAction: expect.objectContaining({
+				reviewActionId: 'sleepy-float',
+				label: '昏昏漂浮',
+			}),
+		});
     expect(orchestrator.getMode()).toBe('rest-popsicle');
   });
 
   it('anchors temporary rest behavior to the idle mainline state', () => {
     const orchestrator = createPetOrchestrator({ initialMode: 'working' });
 
-    expect(orchestrator.handleIntent({ type: 'scheduler-enter-rest', target: 'rest-phone' })).toEqual({
-      from: 'working',
-      to: 'rest-phone',
-      visualSlot: 'rest-phone',
-      animateFlip: true,
-      returnTo: 'idle',
-		appliedAction: null,
-    });
+		expect(orchestrator.handleIntent({ type: 'scheduler-enter-rest', target: 'rest-phone' })).toEqual({
+			from: 'working',
+			to: 'rest-phone',
+			visualSlot: 'rest-phone',
+			animateFlip: true,
+			returnTo: 'idle',
+			appliedAction: expect.objectContaining({
+				reviewActionId: 'paw-tap',
+				label: '爪爪轻点',
+			}),
+		});
     expect(orchestrator.getMode()).toBe('rest-phone');
   });
 
@@ -174,6 +186,17 @@ describe('createPetOrchestrator', () => {
 				label: '害羞抖动',
 			}),
 		});
+	});
+
+	it('does not replace the current applied action when selected bindings update mid-state', () => {
+		const orchestrator = createPetOrchestrator({ initialMode: 'feedback-shy' });
+		const before = orchestrator.getCurrentAppliedAction()?.reviewActionId;
+
+		orchestrator.updateSelectedAppliedActionIds({ 'feedback-shy': 'panic-shake' });
+
+		expect(orchestrator.getCurrentAppliedAction()?.reviewActionId).toBe(before);
+		expect(orchestrator.handleIntent({ type: 'scheduler-return' }).appliedAction?.reviewActionId).toBe('soft-breath');
+		expect(orchestrator.handleIntent({ type: 'user-feedback', target: 'feedback-shy' }).appliedAction?.reviewActionId).toBe('panic-shake');
 	});
 
   it('returns from a feedback pose back to the idle mainline state', () => {

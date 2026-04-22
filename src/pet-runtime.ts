@@ -136,12 +136,6 @@ export function createPetRuntime({
 			if (currentAppliedAction?.reviewActionId !== appliedAction.reviewActionId) {
 				return;
 			}
-
-			clearFeedbackReturnTimeout();
-			clearContextMenuPoseReturnTimeout();
-			scheduler.interrupt();
-			applyTransitionPlan(orchestrator.handleIntent({ type: 'scheduler-return' }));
-			scheduler.refresh();
 		},
 	});
 
@@ -427,14 +421,6 @@ export function createPetRuntime({
 
 		if (command.type === 'update-selected-applied-actions') {
 			orchestrator.updateSelectedAppliedActionIds(command.selectedAppliedActionIds);
-			renderedAppliedAction = orchestrator.getCurrentAppliedAction();
-			renderer.render({
-				mode: state.mode,
-				visualSlot: state.mode,
-				animateFlip: false,
-				from: state.mode,
-				appliedAction: renderedAppliedAction,
-			});
 			return Promise.resolve();
 		}
 
