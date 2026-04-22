@@ -3,6 +3,7 @@ import {
   createDesktopPetTerminalModel,
   getPetTerminalActionGroupDefinition,
   resolvePetTerminalActionGroupSlot,
+  type PetTerminalCreatedActionGroupInput,
 } from './pet-terminal-model';
 
 describe('pet-terminal-model', () => {
@@ -59,6 +60,16 @@ describe('pet-terminal-model', () => {
     return actionGroup;
   }
 
+  function createModelWithCreatedActionGroups(
+    createdActionGroups: PetTerminalCreatedActionGroupInput[],
+  ) {
+    return createDesktopPetTerminalModel({
+      appearanceSources: {},
+      actionGroupSettings: {},
+      createdActionGroups,
+    });
+  }
+
   it('returns flat action groups with attached state-group metadata', () => {
     const model = createDesktopPetTerminalModel({
       appearanceSources: {},
@@ -93,6 +104,68 @@ describe('pet-terminal-model', () => {
         stateGroupTag: '用户反馈',
       },
     });
+  });
+
+  it('merges created free-activity items after built-in free-activity groups and marks them as user-owned', () => {
+    const model = createModelWithCreatedActionGroups([
+      {
+        id: 'user-rest-1',
+        stateGroupId: 'free-activity',
+        visualSlot: 'rest-phone',
+        durationMs: 6400,
+        selectedAppliedActionId: null,
+      },
+    ]);
+
+    expect(model.actionGroups.map((group) => group.id)).toEqual([
+      'idle',
+      'rest-phone',
+      'rest-tiptoe',
+      'rest-popsicle',
+      'rest-looking',
+      'user-rest-1',
+      'feedback-head-pat',
+      'feedback-shy',
+      'feedback-phone-call',
+      'working',
+    ]);
+
+    expect(model.actionGroups.find((group) => group.id === 'user-rest-1')).toMatchObject({
+      source: 'user',
+    });
+  });
+
+  it('ignores created action-group instances outside approved free-activity scope', () => {
+    const model = createModelWithCreatedActionGroups([
+      {
+        id: 'user-rest-2',
+        stateGroupId: 'free-activity',
+        visualSlot: 'rest-phone',
+        durationMs: 6400,
+        selectedAppliedActionId: null,
+      },
+      {
+        id: 'bad-working-1',
+        stateGroupId: 'working',
+        visualSlot: 'working',
+        durationMs: 5000,
+        selectedAppliedActionId: null,
+      },
+    ]);
+
+    expect(model.actionGroups.map((group) => group.id)).toEqual([
+      'idle',
+      'rest-phone',
+      'rest-tiptoe',
+      'rest-popsicle',
+      'rest-looking',
+      'user-rest-2',
+      'feedback-head-pat',
+      'feedback-shy',
+      'feedback-phone-call',
+      'working',
+    ]);
+    expect(model.actionGroups.map((group) => group.id)).not.toContain('bad-working-1');
   });
 
   it('separates canonical definition, editable projection, and derived summary', () => {

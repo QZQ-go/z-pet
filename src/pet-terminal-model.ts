@@ -9,12 +9,21 @@ export interface PetActionGroupSetting {
 export interface PetTerminalModelInput {
   appearanceSources: Partial<Record<PetVisualSlot, string>>;
   actionGroupSettings: Partial<Record<PetVisualSlot, PetActionGroupSetting>>;
+  createdActionGroups?: PetTerminalCreatedActionGroupInput[];
+}
+
+export interface PetTerminalCreatedActionGroupInput {
+  id: string;
+  stateGroupId: PetTerminalStateGroupId;
+  visualSlot: PetVisualSlot;
+  durationMs: number;
+  selectedAppliedActionId: string | null;
 }
 
 const TERMINAL_STATE_GROUP_IDS = ['idle', 'free-activity', 'user-feedback', 'working'] as const;
 
 export type PetTerminalStateGroupId = (typeof TERMINAL_STATE_GROUP_IDS)[number];
-export type PetTerminalActionGroupId = PetVisualSlot;
+export type PetTerminalActionGroupId = string;
 
 export interface PetTerminalActionGroupDefinition {
   id: PetTerminalActionGroupId;
@@ -56,6 +65,7 @@ export interface PetTerminalActionGroup {
   definition: PetTerminalActionGroupDefinition;
   editable: PetTerminalActionGroupEditableProjection;
   summary: PetTerminalActionGroupSummary;
+  source?: 'user';
 }
 
 export interface PetTerminalModel {
@@ -165,6 +175,67 @@ const TERMINAL_ACTION_GROUP_SLOT_BY_ID = Object.fromEntries(
   TERMINAL_ACTION_GROUP_DEFINITIONS.map((definition) => [definition.id, definition.visualSlot]),
 ) as Record<PetTerminalActionGroupId, PetVisualSlot>;
 
+const APPROVED_CREATED_ACTION_GROUP_STATE_GROUP_ID: PetTerminalStateGroupId = 'free-activity';
+
+function isApprovedCreatedActionGroup(
+  createdActionGroup: PetTerminalCreatedActionGroupInput,
+): boolean {
+  return (
+    createdActionGroup.stateGroupId === APPROVED_CREATED_ACTION_GROUP_STATE_GROUP_ID &&
+    TERMINAL_ACTION_GROUP_DEFINITIONS.some(
+      (definition) => definition.behaviorState === APPROVED_CREATED_ACTION_GROUP_STATE_GROUP_ID &&
+        definition.visualSlot === createdActionGroup.visualSlot,
+    )
+  );
+}
+
+function createCreatedActionGroupDefinition(
+  createdActionGroup: PetTerminalCreatedActionGroupInput,
+): PetTerminalActionGroupDefinition {
+  const template = TERMINAL_ACTION_GROUP_DEFINITIONS.find(
+    (definition) =>
+      definition.behaviorState === APPROVED_CREATED_ACTION_GROUP_STATE_GROUP_ID &&
+      definition.visualSlot === createdActionGroup.visualSlot,
+  );
+
+  if (!template) {
+    throw new Error(`Unsupported created action group slot: ${createdActionGroup.visualSlot}`);
+  }
+
+  return {
+    ...template,
+    id: createdActionGroup.id,
+    behaviorState: createdActionGroup.stateGroupId,
+    visualSlot: createdActionGroup.visualSlot,
+  };
+}
+
+function createCreatedTerminalActionGroup(
+  createdActionGroup: PetTerminalCreatedActionGroupInput,
+  appearanceSources: Partial<Record<PetVisualSlot, string>>,
+): PetTerminalActionGroup {
+  const definition = createCreatedActionGroupDefinition(createdActionGroup);
+  const editableProjection = {
+    durationMs: createdActionGroup.durationMs,
+    selectedAppliedActionId: createdActionGroup.selectedAppliedActionId,
+    isCustomized: typeof appearanceSources[createdActionGroup.visualSlot] === 'string',
+  } satisfies PetTerminalActionGroupEditableProjection;
+  const summary = createActionGroupSummary(createdActionGroup.visualSlot, definition, editableProjection);
+  const editable = {
+    ...editableProjection,
+    selectedAppliedActionId: summary.selectedAppliedActionId,
+  };
+
+  return {
+    id: createdActionGroup.id,
+    slot: createdActionGroup.visualSlot,
+    definition,
+    editable,
+    summary,
+    source: 'user',
+  };
+}
+
 export function resolvePetTerminalActionGroupSlot(actionGroupId: PetTerminalActionGroupId): PetVisualSlot {
   return TERMINAL_ACTION_GROUP_SLOT_BY_ID[actionGroupId];
 }
@@ -264,10 +335,36 @@ function createTerminalActionGroup(
 export function createDesktopPetTerminalModel({
   appearanceSources,
   actionGroupSettings,
+  createdActionGroups = [],
 }: PetTerminalModelInput): PetTerminalModel {
+  const builtInActionGroups = TERMINAL_ACTION_GROUP_DEFINITIONS.map((definition) =>
+    createTerminalActionGroup(definition, appearanceSources, actionGroupSettings),
+  );
+  const firstFreeActivityGroupIndex = TERMINAL_ACTION_GROUP_DEFINITIONS.findIndex(
+    (definition) => definition.behaviorState === APPROVED_CREATED_ACTION_GROUP_STATE_GROUP_ID,
+  );
+  const freeActivityGroupCount = TERMINAL_ACTION_GROUP_DEFINITIONS.filter(
+    (definition) => definition.behaviorState === APPROVED_CREATED_ACTION_GROUP_STATE_GROUP_ID,
+  ).length;
+  const approvedCreatedActionGroups = createdActionGroups
+    .filter(isApprovedCreatedActionGroup)
+    .map((createdActionGroup) =>
+      createCreatedTerminalActionGroup(createdActionGroup, appearanceSources),
+    );
+
+  if (firstFreeActivityGroupIndex === -1 || freeActivityGroupCount === 0) {
+    return {
+      actionGroups: builtInActionGroups,
+    };
+  }
+
+  const insertionIndex = firstFreeActivityGroupIndex + freeActivityGroupCount;
+
   return {
-    actionGroups: TERMINAL_ACTION_GROUP_DEFINITIONS.map((definition) =>
-      createTerminalActionGroup(definition, appearanceSources, actionGroupSettings),
-    ),
+    actionGroups: [
+      ...builtInActionGroups.slice(0, insertionIndex),
+      ...approvedCreatedActionGroups,
+      ...builtInActionGroups.slice(insertionIndex),
+    ],
   };
 }
