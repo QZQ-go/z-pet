@@ -413,6 +413,7 @@ function openRestPhoneTerminalPicker(
 			appearanceSources: {},
 			gallerySystemItemNames: {},
 			terminalActionGroupSettings: {},
+			createdActionGroups: [],
 			galleryItems: [
 				{
 					id: 'gallery-1',
@@ -513,6 +514,7 @@ function openRestPhoneTerminalPicker(
 					selectedAppliedActionId: null,
 				},
 			},
+			createdActionGroups: [],
 			galleryItems: [
 				{
 					id: 'gallery-1',
@@ -1228,6 +1230,63 @@ function openRestPhoneTerminalPicker(
 		expect(pickerPage?.querySelector('h2')?.textContent).toBe('害羞反馈组');
 		expect(pickerPage?.textContent).toContain('Terminal / user-feedback');
 		expect(pickerPage?.textContent).toContain('为 feedback-shy 选择图片。当前动作：害羞抖动。');
+	});
+
+	it('creates and deletes a free-activity action-group from the detail surface only', () => {
+		const root = document.createElement('div');
+		const storage = createStorageStub();
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+
+		openTerminalAssetsPanel(root);
+
+		expect(root.querySelector('[data-terminal-add-action-group="free-activity"]')).toBeNull();
+		expect(root.querySelector('[data-terminal-state-group-detail="free-activity"]')).toBeNull();
+
+		const openFreeActivityDetail = root.querySelector<HTMLButtonElement>(
+			'[data-terminal-open-group="free-activity"]',
+		);
+
+		if (!openFreeActivityDetail) {
+			throw new Error('Expected free-activity detail opener to mount');
+		}
+
+		openFreeActivityDetail.click();
+
+		const detail = root.querySelector<HTMLElement>('[data-terminal-state-group-detail="free-activity"]');
+		const addActionGroup = root.querySelector<HTMLButtonElement>(
+			'[data-terminal-add-action-group="free-activity"]',
+		);
+
+		expect(detail).not.toBeNull();
+		expect(addActionGroup).not.toBeNull();
+		expect(root.querySelectorAll('[data-terminal-action-group]')).toHaveLength(0);
+
+		addActionGroup?.click();
+
+		const createdActionGroup = root.querySelector<HTMLElement>('[data-terminal-action-group]');
+		const persistedAfterCreate = loadPetPreferences(storage);
+
+		expect(createdActionGroup).not.toBeNull();
+		expect(createdActionGroup?.getAttribute('data-terminal-action-group-source')).toBe('user');
+		expect(createdActionGroup?.textContent).toContain('自由活动');
+		expect(createdActionGroup?.querySelector('[data-terminal-delete-action-group]')).not.toBeNull();
+		expect(persistedAfterCreate.createdActionGroups).toHaveLength(1);
+		expect(persistedAfterCreate.createdActionGroups[0]).toMatchObject({
+			stateGroupId: 'free-activity',
+			visualSlot: 'rest-phone',
+		});
+
+		createdActionGroup
+			?.querySelector<HTMLButtonElement>('[data-terminal-delete-action-group]')
+			?.click();
+
+		expect(root.querySelector('[data-terminal-action-group]')).toBeNull();
+		expect(loadPetPreferences(storage).createdActionGroups).toHaveLength(0);
+		expect(root.querySelector('[data-terminal-add-action-group="free-activity"]')).not.toBeNull();
 	});
 
 	it('renders terminal action cards with always-visible controls instead of collapsed details', () => {

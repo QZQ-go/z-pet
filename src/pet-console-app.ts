@@ -16,6 +16,7 @@ import {
 	clampIdleRestDelayMs,
 	clampRestDurationMs,
 	loadPetPreferences,
+	savePetPreferences,
 	type PetGalleryItem,
 	type PetPreferences,
 	PREFERENCES_KEY,
@@ -24,6 +25,7 @@ import { createPetPreferencesService } from "./pet-preferences-service";
 import {
 	createDesktopPetTerminalModel,
 	type PetActionGroupSetting,
+	type PetTerminalCreatedActionGroupInput,
 	type PetTerminalActionGroup,
 } from "./pet-terminal-model";
 
@@ -916,9 +918,11 @@ function renderTerminalPickerPage({
 function renderTerminalActionCardList({
 	actionGroups,
 	appearance,
+	freeActivityDetailOpen,
 }: {
 	actionGroups: readonly PetTerminalActionGroup[];
 	appearance: PetAppearanceConfig;
+	freeActivityDetailOpen: boolean;
 }): string {
 	return `
 		<div class="pet-terminal-action-card-list" aria-label="Terminal action groups">
@@ -946,6 +950,12 @@ function renderTerminalActionCardList({
 						runtimeActionSummary: actionSummary,
 							statusLabel,
 						});
+						const freeActivityDetailToggle =
+							actionGroup.id === "rest-phone" && groupDefinition.behaviorState === "free-activity"
+								? `
+									<button class="pet-console-button pet-console-button--ghost" type="button" data-terminal-open-group="free-activity">${freeActivityDetailOpen ? "收起自由活动详情" : "创建自由活动动作组"}</button>
+								`.trim()
+								: "";
 
 						return `
 							<article class="pet-terminal-action-card" data-terminal-action-card="${actionGroup.slot}">
@@ -979,11 +989,12 @@ function renderTerminalActionCardList({
 										</span>
 									</button>
 									<div class="pet-terminal-action-card__controls">
-										<div class="pet-terminal-action-card__toolbar">
-											<strong data-settings-status="${actionGroup.slot}">${statusLabel}</strong>
-											<button class="pet-console-button pet-console-button--primary" type="button" data-terminal-choose-library="${actionGroup.slot}">从图片库选择</button>
-											<button class="pet-console-button pet-console-button--ghost" type="button" data-action="reset-terminal-asset" data-slot="${actionGroup.slot}"${editable.isCustomized ? "" : " disabled"}>恢复默认</button>
-										</div>
+									<div class="pet-terminal-action-card__toolbar">
+										<strong data-settings-status="${actionGroup.slot}">${statusLabel}</strong>
+										<button class="pet-console-button pet-console-button--primary" type="button" data-terminal-choose-library="${actionGroup.slot}">从图片库选择</button>
+										<button class="pet-console-button pet-console-button--ghost" type="button" data-action="reset-terminal-asset" data-slot="${actionGroup.slot}"${editable.isCustomized ? "" : " disabled"}>恢复默认</button>
+										${freeActivityDetailToggle}
+									</div>
 										<p class="pet-terminal-action-card__hint" data-terminal-applied-action="${actionGroup.slot}">${actionSummary}</p>
 										<p class="pet-terminal-action-card__hint" data-terminal-library-hint>当前仅支持从图片库替换素材</p>
 										<div class="pet-terminal-action-card__field-grid">
@@ -1015,9 +1026,88 @@ function renderTerminalActionCardList({
 								</div>
 							</article>
 						`;
-					})
-					.join("")}
+						})
+						.join("")}
 		</div>
+	`.trim();
+}
+
+function createTerminalCreatedActionGroupId(): string {
+	return `created-free-activity-${Date.now()}-${Math.random().toString(16).slice(2, 10)}`;
+}
+
+function createFreeActivityCreatedActionGroupInput(
+	templateActionGroup: PetTerminalActionGroup,
+): PetTerminalCreatedActionGroupInput {
+	return {
+		id: createTerminalCreatedActionGroupId(),
+		stateGroupId: "free-activity",
+		visualSlot: templateActionGroup.slot,
+		durationMs: templateActionGroup.editable.durationMs,
+		selectedAppliedActionId: templateActionGroup.editable.selectedAppliedActionId,
+	};
+}
+
+function renderFreeActivityCreatedActionGroupCards({
+	actionGroups,
+}: {
+	actionGroups: readonly PetTerminalActionGroup[];
+}): string {
+	return actionGroups
+		.filter((actionGroup) => actionGroup.definition.behaviorState === "free-activity" && actionGroup.source === "user")
+		.map((actionGroup) => {
+			const groupDefinition = actionGroup.definition;
+			const summaryMeta = formatTerminalActionSummaryMeta({
+				durationMs: actionGroup.editable.durationMs,
+				runtimeActionSummary: actionGroup.summary.runtimeActionSummary,
+				statusLabel: "User",
+			});
+
+			return `
+				<article
+					class="pet-terminal-action-group"
+					data-terminal-action-group
+					data-terminal-action-group-id="${actionGroup.id}"
+					data-terminal-action-group-source="user"
+				>
+					<div class="pet-terminal-action-group__copy">
+						<p class="pet-console-section__eyebrow">${groupDefinition.stateGroupTag}</p>
+						<h4>${groupDefinition.name}</h4>
+						<p>${groupDefinition.description}</p>
+					</div>
+					<p class="pet-terminal-action-group__meta">${summaryMeta}</p>
+					<button
+						class="pet-console-button pet-console-button--ghost"
+						type="button"
+						data-terminal-delete-action-group="${actionGroup.id}"
+					>
+						删除
+					</button>
+				</article>
+			`.trim();
+		})
+		.join("");
+}
+
+function renderFreeActivityDetailPanel({
+	actionGroups,
+}: {
+	actionGroups: readonly PetTerminalActionGroup[];
+}): string {
+	return `
+		<section class="pet-terminal-state-group-detail" data-terminal-state-group-detail="free-activity">
+			<div class="pet-terminal-state-group-detail__header">
+				<div class="pet-console-section__heading">
+					<p class="pet-console-section__eyebrow">free-activity</p>
+					<h3>自由活动动作组</h3>
+					<p class="pet-console-section__caption">在这里创建和删除用户动作组，创建结果会写入 preferences 的 createdActionGroups。</p>
+				</div>
+				<button class="pet-console-button pet-console-button--primary" type="button" data-terminal-add-action-group="free-activity">添加动作组</button>
+			</div>
+			<div class="pet-terminal-state-group-detail__content" data-terminal-created-action-groups>
+				${renderFreeActivityCreatedActionGroupCards({ actionGroups })}
+			</div>
+		</section>
 	`.trim();
 }
 
@@ -1064,6 +1154,7 @@ function renderConsoleMarkup({
 	appearanceSources,
 	galleryItems,
 	terminalActionGroupSettings,
+	createdActionGroups,
 	bundledGalleryItems,
 	gallerySystemItemNames,
 	activeSection,
@@ -1071,6 +1162,7 @@ function renderConsoleMarkup({
 	galleryFeedbackMessage,
 	activeTerminalAssetsPage,
 	activeTerminalPickerSlot,
+	activeTerminalStateGroupId,
 	terminalPickerSearchQuery,
 	terminalPickerFeedbackMessage,
 	terminalPickerCurrentItemId,
@@ -1084,11 +1176,13 @@ function renderConsoleMarkup({
 	appearanceSources: Partial<Record<PetVisualSlot, string>>;
 	galleryItems: PetGalleryItem[];
 	terminalActionGroupSettings: Partial<Record<PetVisualSlot, PetActionGroupSetting>>;
+	createdActionGroups: PetTerminalCreatedActionGroupInput[];
 	activeSection: PetConsoleSection;
 	openGalleryMenuId: string | null;
 	galleryFeedbackMessage: string;
 	activeTerminalAssetsPage: PetTerminalAssetsPage;
 	activeTerminalPickerSlot: PetVisualSlot | null;
+	activeTerminalStateGroupId: "free-activity" | null;
 	terminalPickerSearchQuery: string;
 	terminalPickerFeedbackMessage: string;
 	terminalPickerCurrentItemId: string | null;
@@ -1103,6 +1197,7 @@ function renderConsoleMarkup({
 	const terminalModel = createDesktopPetTerminalModel({
 		appearanceSources,
 		actionGroupSettings: terminalActionGroupSettings,
+		createdActionGroups,
 	});
 	const terminalOverrideSummary = `${terminalModel.actionGroups.length} 个动作组 · ${customizedCount} 个图片覆盖`;
 	const activeTerminalPickerActionGroup =
@@ -1187,7 +1282,13 @@ function renderConsoleMarkup({
 							: renderTerminalActionCardList({
 								actionGroups: terminalModel.actionGroups,
 								appearance,
+								freeActivityDetailOpen: activeTerminalStateGroupId === "free-activity",
 							})}
+						${activeTerminalStateGroupId === "free-activity"
+							? renderFreeActivityDetailPanel({
+								actionGroups: terminalModel.actionGroups,
+							})
+							: ""}
 					</section>
 				`.trim()
 				: activeSection === "gallery"
@@ -1317,6 +1418,7 @@ export function mountPetConsoleApp(
 		: "overview";
 	let activeTerminalAssetsPage: PetTerminalAssetsPage = "list";
 	let activeTerminalPickerSlot: PetVisualSlot | null = null;
+	let activeTerminalStateGroupId: "free-activity" | null = null;
 	let terminalPickerSearchQuery = "";
 	let terminalPickerFeedbackMessage = DEFAULT_TERMINAL_PICKER_FEEDBACK;
 	let terminalPickerCurrentItemId: string | null = null;
@@ -1586,12 +1688,14 @@ export function mountPetConsoleApp(
 			galleryItems: preferences.galleryItems,
 			gallerySystemItemNames: preferences.gallerySystemItemNames,
 			terminalActionGroupSettings: preferences.terminalActionGroupSettings,
+			createdActionGroups: preferences.createdActionGroups,
 			bundledGalleryItems,
 			activeSection,
 			openGalleryMenuId,
 			galleryFeedbackMessage,
 			activeTerminalAssetsPage,
 			activeTerminalPickerSlot,
+			activeTerminalStateGroupId,
 			terminalPickerSearchQuery,
 			terminalPickerFeedbackMessage,
 			terminalPickerCurrentItemId,
@@ -1839,6 +1943,21 @@ export function mountPetConsoleApp(
 		}
 
 		if (activeSection === "assets") {
+			const terminalModel = createDesktopPetTerminalModel({
+				appearanceSources: preferences.appearanceSources,
+				actionGroupSettings: preferences.terminalActionGroupSettings,
+				createdActionGroups: preferences.createdActionGroups,
+			});
+			const freeActivityDetailToggle = root.querySelector<HTMLButtonElement>(
+				'[data-terminal-open-group="free-activity"]',
+			);
+
+			freeActivityDetailToggle?.addEventListener("click", () => {
+				activeTerminalStateGroupId =
+					activeTerminalStateGroupId === "free-activity" ? null : "free-activity";
+				syncMarkup();
+			});
+
 			if (activeTerminalAssetsPage === "list") {
 				const actionCards = Array.from(
 					root.querySelectorAll<HTMLElement>("[data-terminal-action-card]"),
@@ -1899,6 +2018,64 @@ export function mountPetConsoleApp(
 					durationInput.addEventListener("input", persistDurationSettings);
 					actionTypeSelect.addEventListener("change", persistSelectedAction);
 				});
+
+				if (activeTerminalStateGroupId === "free-activity") {
+					const addActionGroupButton = root.querySelector<HTMLButtonElement>(
+						'[data-terminal-add-action-group="free-activity"]',
+					);
+					const deleteActionGroupButtons = Array.from(
+						root.querySelectorAll<HTMLButtonElement>("[data-terminal-delete-action-group]"),
+					);
+
+					if (!addActionGroupButton) {
+						throw new Error("Console free-activity detail controls failed to mount");
+					}
+
+					const templateActionGroup = terminalModel.actionGroups.find(
+						(actionGroup) => actionGroup.id === "rest-phone" && actionGroup.source !== "user",
+					);
+
+					if (!templateActionGroup) {
+						throw new Error("Expected a free-activity template action group to mount");
+					}
+
+					const persistCreatedActionGroups = (
+						nextCreatedActionGroups: PetTerminalCreatedActionGroupInput[],
+					): void => {
+						applyLocalPreferenceUpdate(() => {
+							const nextPreferences = {
+								...preferences,
+								createdActionGroups: nextCreatedActionGroups,
+							};
+
+							savePetPreferences(preferencesStorage, nextPreferences);
+							return nextPreferences;
+						});
+					};
+
+					addActionGroupButton.addEventListener("click", () => {
+						persistCreatedActionGroups([
+							...preferences.createdActionGroups,
+							createFreeActivityCreatedActionGroupInput(templateActionGroup),
+						]);
+						syncMarkup();
+					});
+
+					deleteActionGroupButtons.forEach((deleteButton) => {
+						deleteButton.addEventListener("click", () => {
+							const actionGroupId = deleteButton.dataset.terminalDeleteActionGroup;
+
+							if (!actionGroupId) {
+								return;
+							}
+
+							persistCreatedActionGroups(
+								preferences.createdActionGroups.filter((actionGroup) => actionGroup.id !== actionGroupId),
+							);
+							syncMarkup();
+						});
+					});
+				}
 			} else if (activeTerminalAssetsPage === "picker" && activeTerminalPickerSlot) {
 				const slot = activeTerminalPickerSlot;
 				const backAction = root.querySelector<HTMLElement>("[data-terminal-picker-back]");
