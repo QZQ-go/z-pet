@@ -253,6 +253,9 @@ function openRestPhoneTerminalPicker(
 		expect(
 			navItems.map((item) => item.querySelector('[data-console-nav-label]')?.textContent?.trim()),
 		).toEqual(['概览', '桌宠终端', '图片库', '节奏控制', '高级设置']);
+		expect(root.querySelector('.pet-console-shell')).not.toBeNull();
+		expect(root.querySelector('[data-console-shell-layout]')).toBeNull();
+		expect(root.querySelector('.pet-console-shell--overview')).toBeNull();
 		expect(root.querySelector('[data-console-nav="overview"]')?.getAttribute('aria-current')).toBe('page');
 		expect(root.querySelector('[data-console-panel="overview"]')).not.toBeNull();
 		expect(root.querySelector('[data-console-panel="assets"]')).toBeNull();
@@ -274,6 +277,8 @@ function openRestPhoneTerminalPicker(
 			storage,
 		});
 
+		expect(root.querySelector('[data-console-shell-layout]')?.getAttribute('data-console-shell-layout')).toBe('overview');
+
 		const assetsSummaryRow = root.querySelector<HTMLElement>(
 			'[data-console-summary-row][data-console-target="assets"]',
 		);
@@ -284,6 +289,8 @@ function openRestPhoneTerminalPicker(
 
 		assetsSummaryRow.click();
 
+		expect(root.querySelector('[data-console-shell-layout]')?.getAttribute('data-console-shell-layout')).toBe('section');
+		expect(root.querySelector('.pet-console-shell--overview')).toBeNull();
 		expect(root.querySelector('[data-console-nav="assets"]')?.getAttribute('aria-current')).toBe('page');
 		expect(root.querySelector('[data-console-panel="assets"]')).not.toBeNull();
 		expect(root.querySelector('[data-console-panel="overview"]')).toBeNull();

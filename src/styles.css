@@ -1207,6 +1207,34 @@ body[data-playground-selection="text"] {
   overflow: auto;
 }
 
+.pet-console-shell--overview {
+	grid-template-columns: 1fr;
+}
+
+.pet-console-shell--overview .pet-console-sidebar {
+	position: static;
+	height: auto;
+	gap: 16px;
+	padding: 28px 40px 20px;
+	border-right: 0;
+	border-bottom: 1px solid var(--pet-console-border);
+}
+
+.pet-console-shell--overview .pet-console-nav {
+	flex-direction: row;
+	flex-wrap: wrap;
+	gap: 8px;
+}
+
+.pet-console-shell--overview .pet-console-main {
+	padding-top: 28px;
+}
+
+.pet-console-shell--overview .pet-console-panel--overview {
+	width: min(100%, 980px);
+	align-self: center;
+}
+
 .pet-console-panel {
   display: flex;
   flex-direction: column;
