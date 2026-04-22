@@ -12,6 +12,7 @@ dist
 dist-ssr
 .worktrees/
 .playwright-mcp/
+.cargo/
 *.local
 
 # Editor directories and files
