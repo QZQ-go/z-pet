@@ -151,7 +151,7 @@ describe('pet-terminal-model', () => {
     expect(group.summary.runtimeActionSummary).toContain('得意歪头');
   });
 
-  it('derives duration, customization status, and runtime summaries per flat action group', () => {
+	it('derives duration, customization status, and runtime summaries per flat action group', () => {
     const model = createDesktopPetTerminalModel({
       appearanceSources: {
         idle: 'data:image/png;base64,idle',
@@ -164,15 +164,16 @@ describe('pet-terminal-model', () => {
     const restPhone = model.actionGroups.find((group) => group.slot === 'rest-phone');
     const idle = model.actionGroups.find((group) => group.slot === 'idle');
 
-    expect(restPhone).toMatchObject({
-      editable: {
-        durationMs: 6500,
-        isCustomized: true,
-      },
-      summary: {
-        runtimeActionSummary: '当前没有已应用的运行时动作映射',
-      },
-    });
+		expect(restPhone).toMatchObject({
+			editable: {
+				durationMs: 6500,
+				isCustomized: true,
+			},
+			summary: {
+				runtimeActionSummary: '当前动作：爪爪轻点',
+				selectedAppliedActionLabel: '爪爪轻点',
+			},
+		});
     expect(restPhone?.definition.stateGroupRuleSummary).toContain('随机选择动作组');
 
     expect(idle).toMatchObject({
@@ -183,8 +184,44 @@ describe('pet-terminal-model', () => {
         runtimeActionSummary: '当前动作：静息',
       },
     });
-    expect(idle?.definition.stateGroupRuleSummary).toContain('默认回到这里');
-  });
+		expect(idle?.definition.stateGroupRuleSummary).toContain('默认回到这里');
+	});
+
+	it('exposes registered slot-scoped templates for rest-phone and working by default', () => {
+		const model = createDesktopPetTerminalModel({
+			appearanceSources: {},
+			actionGroupSettings: {},
+		});
+		const restPhone = model.actionGroups.find((group) => group.slot === 'rest-phone');
+		const working = model.actionGroups.find((group) => group.slot === 'working');
+
+		expect(restPhone).toMatchObject({
+			editable: {
+				selectedAppliedActionId: 'paw-tap',
+			},
+			summary: {
+				availableAppliedActions: [{ id: 'paw-tap', label: '爪爪轻点' }],
+				selectedAppliedActionLabel: '爪爪轻点',
+				canSwitchAction: false,
+				hasRuntimeAction: true,
+			},
+		});
+
+		expect(working).toMatchObject({
+			editable: {
+				selectedAppliedActionId: 'stumble-bounce',
+			},
+			summary: {
+				availableAppliedActions: [
+					{ id: 'stumble-bounce', label: '踉跄回弹' },
+					{ id: 'thinking-tilt', label: '思考歪头' },
+				],
+				selectedAppliedActionLabel: '踉跄回弹',
+				canSwitchAction: true,
+				hasRuntimeAction: true,
+			},
+		});
+	});
 
   it('includes applied action labels and selects the current runtime action for remapped slots', () => {
     const model = createDesktopPetTerminalModel({

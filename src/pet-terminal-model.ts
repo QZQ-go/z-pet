@@ -184,7 +184,7 @@ function createRuntimeActionSummary(
   }
 
   if (runtimeActionLabels.length === 0) {
-    return '当前没有已应用的运行时动作映射';
+    return '该动作组尚未注册模板';
   }
 
   return `当前已应用动作：${runtimeActionLabels.join(' / ')}`;

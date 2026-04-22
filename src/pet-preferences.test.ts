@@ -153,11 +153,11 @@ describe("pet-preferences", () => {
 			terminalActionGroupSettings: {
 				"rest-phone": {
 					durationMs: 6500,
-					selectedAppliedActionId: null,
+					selectedAppliedActionId: "paw-tap",
 				},
 				working: {
 					durationMs: 20_000,
-					selectedAppliedActionId: null,
+					selectedAppliedActionId: "stumble-bounce",
 				},
 				"feedback-shy": {
 					durationMs: 2_000,
@@ -289,7 +289,7 @@ describe("pet-preferences", () => {
 		});
 	});
 
-	it("keeps slots with no runtime actions empty instead of inventing a fake selected action id", () => {
+	it("falls back invalid working template ids to the slot default instead of leaving them empty", () => {
 		const storage = createStorageStub();
 
 		storage.setItem(
@@ -306,7 +306,7 @@ describe("pet-preferences", () => {
 
 		expect(loadPetPreferences(storage).terminalActionGroupSettings.working).toEqual({
 			durationMs: 7_000,
-			selectedAppliedActionId: null,
+			selectedAppliedActionId: "stumble-bounce",
 		});
 	});
 
