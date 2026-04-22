@@ -41,7 +41,12 @@ import type {
 	PetRuntimeClickFeedbackMode,
 	PetRuntimeRestConfig,
 } from "./pet-runtime-contract";
-import type { PetActionGroupSetting } from "./pet-terminal-model";
+import {
+	createDesktopPetTerminalModel,
+	type PetActionGroupSetting,
+	type PetTerminalActionGroup,
+	type PetTerminalCreatedActionGroupInput,
+} from "./pet-terminal-model";
 import { renderPetStage } from "./pet-stage";
 import { createPetState, type PetMode } from "./pet-state";
 import { createPetVisualFrameController } from "./pet-visual-frame";
@@ -131,15 +136,36 @@ function resolveResizeAnchorFromActiveCorner(
 	}
 }
 
-function resolveSelectedAppliedActionIds(
-	actionGroupSettings: Partial<Record<PetVisualSlot, PetActionGroupSetting>>,
-): Partial<Record<PetVisualSlot, string | null>> {
-	return Object.fromEntries(
-		Object.entries(actionGroupSettings).map(([slot, setting]) => [
-			slot,
-			setting?.selectedAppliedActionId ?? null,
-		]),
-	) as Partial<Record<PetVisualSlot, string | null>>;
+export function createPetRuntimeProjection({
+	appearanceSources,
+	terminalActionGroupSettings,
+	createdActionGroups = [],
+}: {
+	appearanceSources: Partial<Record<PetVisualSlot, string>>;
+	terminalActionGroupSettings: Partial<Record<PetVisualSlot, PetActionGroupSetting>>;
+	createdActionGroups?: PetTerminalCreatedActionGroupInput[];
+}): {
+	freeActivityActionGroups: PetTerminalActionGroup[];
+	selectedAppliedActionIds: Partial<Record<PetVisualSlot, string | null>>;
+} {
+	const terminalModel = createDesktopPetTerminalModel({
+		appearanceSources,
+		actionGroupSettings: terminalActionGroupSettings,
+		createdActionGroups,
+	});
+
+	return {
+		freeActivityActionGroups: terminalModel.actionGroups.filter(
+			(actionGroup) => actionGroup.summary.stateGroupId === "free-activity",
+		),
+		selectedAppliedActionIds: terminalModel.actionGroups.reduce<Partial<Record<PetVisualSlot, string | null>>>(
+			(selectedAppliedActionIds, actionGroup) => {
+				selectedAppliedActionIds[actionGroup.slot] = actionGroup.editable.selectedAppliedActionId;
+				return selectedAppliedActionIds;
+			},
+			{},
+		),
+	};
 }
 
 const REST_DURATION_OVERRIDE_SLOTS = [
@@ -220,6 +246,11 @@ export function mountPetApp(
 	const shouldDeferNativeResizeCorrection = isWindowsTauriRuntime();
 	const initialPetScale = clampPetScale(initialPreferences.petScale, {
 		max: maxPetScale,
+	});
+	let activeRuntimeProjection = createPetRuntimeProjection({
+		appearanceSources: initialPreferences.appearanceSources,
+		terminalActionGroupSettings: initialPreferences.terminalActionGroupSettings,
+		createdActionGroups: initialPreferences.createdActionGroups,
 	});
 	let activeRestConfig = { ...initialPreferences.restConfig };
 	let activeAppearanceSources = { ...initialPreferences.appearanceSources };
@@ -498,9 +529,8 @@ export function mountPetApp(
 		feedbackDurationOverrides: resolveClickFeedbackDurationOverrides(
 			initialPreferences.terminalActionGroupSettings,
 		),
-		selectedAppliedActionIds: resolveSelectedAppliedActionIds(
-			initialPreferences.terminalActionGroupSettings,
-		),
+		selectedAppliedActionIds: activeRuntimeProjection.selectedAppliedActionIds,
+		freeActivityActionGroups: activeRuntimeProjection.freeActivityActionGroups,
 		dividerPercent: initialPreferences.dividerPercent,
 		onModeChanged(mode) {
 			currentMode = mode;
@@ -512,6 +542,11 @@ export function mountPetApp(
 		const previousRestConfig = activeRestConfig;
 		activeRestConfig = { ...nextPreferences.restConfig };
 		activeAppearanceSources = { ...nextPreferences.appearanceSources };
+		activeRuntimeProjection = createPetRuntimeProjection({
+			appearanceSources: nextPreferences.appearanceSources,
+			terminalActionGroupSettings: nextPreferences.terminalActionGroupSettings,
+			createdActionGroups: nextPreferences.createdActionGroups,
+		});
 		const nextAppearance = applySavedAppearanceSources(
 			appearance,
 			nextPreferences.appearanceSources,
@@ -546,9 +581,11 @@ export function mountPetApp(
 		});
 		void runtime.dispatch({
 			type: "update-selected-applied-actions",
-			selectedAppliedActionIds: resolveSelectedAppliedActionIds(
-				nextPreferences.terminalActionGroupSettings,
-			),
+			selectedAppliedActionIds: activeRuntimeProjection.selectedAppliedActionIds,
+		});
+		void runtime.dispatch({
+			type: "update-free-activity-action-groups",
+			freeActivityActionGroups: activeRuntimeProjection.freeActivityActionGroups,
 		});
 		void runtime.dispatch({
 			type: "update-divider-percent",

@@ -9,6 +9,7 @@ import {
   PET_FLIP_TRANSITION_MS,
   PET_IDLE_REST_DELAY_JITTER_MS,
   PET_IDLE_REST_DELAY_MS,
+  type PetRuntimeCommand,
 } from './pet-runtime-contract';
 import type { LogicalPointValue, PetWindowController, PetWindowResizeAnchor, PhysicalPoint } from './pet-window';
 
@@ -16,11 +17,51 @@ const { openPetConsoleWindowMock } = vi.hoisted(() => ({
   openPetConsoleWindowMock: vi.fn(async () => undefined),
 }));
 
+const {
+  createPetRuntimeMock,
+  createPetRuntimeCallArgs,
+  createPetRuntimeDispatches,
+  createPetRuntimeImplementation,
+} = vi.hoisted(() => ({
+  createPetRuntimeMock: vi.fn(),
+  createPetRuntimeCallArgs: [] as Array<Record<string, unknown>>,
+  createPetRuntimeDispatches: [] as Array<unknown>,
+  createPetRuntimeImplementation: { current: null as null | ((options: any) => any) },
+}));
+
 vi.mock('./pet-console-window', () => ({
   openPetConsoleWindow: openPetConsoleWindowMock,
 }));
 
-import { mountPetApp, resolvePetLayoutContract } from './pet-app';
+vi.mock('./pet-runtime', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./pet-runtime')>();
+
+  createPetRuntimeImplementation.current = (options) => {
+    createPetRuntimeCallArgs.push(options as Record<string, unknown>);
+
+    const runtime = actual.createPetRuntime(options);
+    return {
+      ...runtime,
+      async dispatch(command: PetRuntimeCommand) {
+        createPetRuntimeDispatches.push(command);
+        return runtime.dispatch(command);
+      },
+    };
+  };
+
+  createPetRuntimeMock.mockImplementation(createPetRuntimeImplementation.current);
+
+  return {
+    ...actual,
+    createPetRuntime: createPetRuntimeMock,
+  };
+});
+
+import {
+  createPetRuntimeProjection,
+  mountPetApp,
+  resolvePetLayoutContract,
+} from './pet-app';
 
 function createStorageStub(): Storage {
   const map = new Map<string, string>();
@@ -361,6 +402,12 @@ describe('pet-app', () => {
     vi.useRealTimers();
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
+	if (createPetRuntimeImplementation.current) {
+		createPetRuntimeMock.mockImplementation(createPetRuntimeImplementation.current);
+	}
+	createPetRuntimeMock.mockClear();
+	createPetRuntimeCallArgs.length = 0;
+	createPetRuntimeDispatches.length = 0;
   });
 
   it('enters the head-pat feedback pose when the mounted pet card is clicked within the configured head area', async () => {
@@ -1857,6 +1904,113 @@ describe('pet-app', () => {
     expect(getLastItem(windowController.syncWindowSizeCalls)).toEqual(
       resolvePetLayoutContract(externallyUpdatedScale, false).windowSize,
     );
+  });
+
+  it('projects created free-activity groups into the runtime-facing candidate list', () => {
+    const projection = createPetRuntimeProjection({
+      appearanceSources: {},
+      terminalActionGroupSettings: {},
+      createdActionGroups: [
+        {
+          id: 'user-rest-phone',
+          stateGroupId: 'free-activity',
+          visualSlot: 'rest-phone',
+          durationMs: 6400,
+          selectedAppliedActionId: null,
+        },
+      ],
+    });
+
+    expect(projection.freeActivityActionGroups.map((group) => group.id)).toEqual([
+      'rest-phone',
+      'rest-tiptoe',
+      'rest-popsicle',
+      'rest-looking',
+      'user-rest-phone',
+    ]);
+    expect(getLastItem(projection.freeActivityActionGroups)).toMatchObject({
+      id: 'user-rest-phone',
+      source: 'user',
+    });
+  });
+
+  it('keeps the runtime-facing candidate list unchanged when no created free-activity groups exist', () => {
+    const projection = createPetRuntimeProjection({
+      appearanceSources: {},
+      terminalActionGroupSettings: {},
+      createdActionGroups: [],
+    });
+
+    expect(projection.freeActivityActionGroups.map((group) => group.id)).toEqual([
+      'rest-phone',
+      'rest-tiptoe',
+      'rest-popsicle',
+      'rest-looking',
+    ]);
+  });
+
+  it('passes the prepared free-activity projection into runtime creation and preference updates', async () => {
+    const storage = createStorageStub();
+    const root = document.createElement('div');
+
+    savePetPreferences(storage, {
+      petScale: 1,
+      restConfig: DEFAULT_PET_REST_CONFIG,
+      appearanceSources: {},
+      terminalActionGroupSettings: {},
+      createdActionGroups: [
+        {
+          id: 'user-rest-phone',
+          stateGroupId: 'free-activity',
+          visualSlot: 'rest-phone',
+          durationMs: 6400,
+          selectedAppliedActionId: null,
+        },
+      ],
+      dividerPercent: 50,
+    });
+
+    await mountPetApp(root, {
+      appearance: createTestAppearance(),
+      storage,
+      windowController: createWindowControllerSpy(),
+    });
+
+    expect(getLastItem(createPetRuntimeCallArgs)).toMatchObject({
+      freeActivityActionGroups: expect.arrayContaining([
+        expect.objectContaining({ id: 'user-rest-phone' }),
+      ]),
+    });
+
+    savePetPreferences(storage, {
+      petScale: 1,
+      restConfig: DEFAULT_PET_REST_CONFIG,
+      appearanceSources: {},
+      terminalActionGroupSettings: {},
+      createdActionGroups: [
+        {
+          id: 'user-rest-phone-2',
+          stateGroupId: 'free-activity',
+          visualSlot: 'rest-tiptoe',
+          durationMs: 5200,
+          selectedAppliedActionId: null,
+        },
+      ],
+      dividerPercent: 50,
+    });
+
+    window.dispatchEvent(new StorageEvent('storage', {
+      key: 'z-pet:preferences',
+      newValue: storage.getItem('z-pet:preferences'),
+    }));
+    await flushMicrotasks(4);
+
+    expect(createPetRuntimeDispatches).toContainEqual({
+      type: 'update-free-activity-action-groups',
+      freeActivityActionGroups: expect.arrayContaining([
+        expect.objectContaining({ id: 'user-rest-phone-2' }),
+      ]),
+    });
   });
 
   it('restores custom sprite replacements on remount from persisted preferences', async () => {
