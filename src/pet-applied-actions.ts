@@ -43,6 +43,8 @@ const PET_APPLIED_PET_ACTION_INPUTS = [
 	{ reviewActionId: 'thinking-tilt', mode: 'working', triggerType: 'automatic' },
 ] as const satisfies readonly PetAppliedPetActionInput[];
 
+const GLOBAL_IDLE_FALLBACK_APPLIED_ACTION_ID = 'soft-breath';
+
 function createAppliedPetAction(action: PetAppliedPetActionInput): PetAppliedPetAction {
 	const definition = getPetActionReviewDefinitionById(action.reviewActionId);
 
@@ -68,8 +70,37 @@ function createAppliedPetAction(action: PetAppliedPetActionInput): PetAppliedPet
 export const PET_APPLIED_PET_ACTIONS: readonly PetAppliedPetAction[] =
 	PET_APPLIED_PET_ACTION_INPUTS.map(createAppliedPetAction);
 
+function getGlobalIdleFallbackAppliedAction(mode: PetMode): PetAppliedPetAction | null {
+	if (mode === 'idle') {
+		return null;
+	}
+
+	const globalIdleFallback = PET_APPLIED_PET_ACTIONS.find(
+		(action) => action.reviewActionId === GLOBAL_IDLE_FALLBACK_APPLIED_ACTION_ID,
+	);
+
+	if (!globalIdleFallback) {
+		return null;
+	}
+
+	return {
+		...globalIdleFallback,
+		mode,
+	};
+}
+
 export function getAppliedPetActionsForMode(mode: PetMode): PetAppliedPetAction[] {
-	return PET_APPLIED_PET_ACTIONS.filter((action) => action.mode === mode);
+	const slotLocalActions = PET_APPLIED_PET_ACTIONS.filter((action) => action.mode === mode);
+	const globalIdleFallback = getGlobalIdleFallbackAppliedAction(mode);
+
+	if (
+		globalIdleFallback === null
+		|| slotLocalActions.some((action) => action.reviewActionId === globalIdleFallback.reviewActionId)
+	) {
+		return slotLocalActions;
+	}
+
+	return [...slotLocalActions, globalIdleFallback];
 }
 
 export function getAppliedPetActionForMode(

@@ -200,9 +200,12 @@ describe('pet-terminal-model', () => {
 				selectedAppliedActionId: 'paw-tap',
 			},
 			summary: {
-				availableAppliedActions: [{ id: 'paw-tap', label: '爪爪轻点' }],
+				availableAppliedActions: [
+					{ id: 'paw-tap', label: '爪爪轻点' },
+					{ id: 'soft-breath', label: '静息' },
+				],
 				selectedAppliedActionLabel: '爪爪轻点',
-				canSwitchAction: false,
+				canSwitchAction: true,
 				hasRuntimeAction: true,
 			},
 		});
@@ -215,6 +218,7 @@ describe('pet-terminal-model', () => {
 				availableAppliedActions: [
 					{ id: 'stumble-bounce', label: '踉跄回弹' },
 					{ id: 'thinking-tilt', label: '思考歪头' },
+					{ id: 'soft-breath', label: '静息' },
 				],
 				selectedAppliedActionLabel: '踉跄回弹',
 				canSwitchAction: true,
@@ -256,33 +260,34 @@ describe('pet-terminal-model', () => {
     const shyGroup = model.actionGroups.find((group) => group.slot === 'feedback-shy');
     const tiptoeGroup = model.actionGroups.find((group) => group.slot === 'rest-tiptoe');
 
-    expect(tiptoeGroup).toMatchObject({
-      editable: {
-        selectedAppliedActionId: 'stretch-pop',
-      },
-      summary: {
-        runtimeActionLabels: ['跳一跳'],
-        runtimeActionSummary: '当前动作：跳一跳',
-        selectedAppliedActionLabel: '跳一跳',
-        selectedAppliedActionPlaybackMode: 'once',
-      },
+		expect(tiptoeGroup).toMatchObject({
+			editable: {
+				selectedAppliedActionId: 'stretch-pop',
+			},
+			summary: {
+				runtimeActionLabels: ['跳一跳', '静息'],
+				runtimeActionSummary: '当前动作：跳一跳',
+				selectedAppliedActionLabel: '跳一跳',
+				selectedAppliedActionPlaybackMode: 'once',
+			},
     });
     expect(tiptoeGroup?.summary.selectedAppliedActionEffectPresets).toContain('overshoot-bounce');
 
-    expect(shyGroup).toMatchObject({
-      editable: {
-        selectedAppliedActionId: 'smug-tilt',
-      },
-      summary: {
-        availableAppliedActions: [
-          { id: 'smug-tilt', label: '得意歪头' },
-          { id: 'panic-shake', label: '害羞抖动' },
-        ],
-        runtimeActionLabels: ['得意歪头', '害羞抖动'],
-        runtimeActionSummary: '当前动作：得意歪头',
-        selectedAppliedActionLabel: '得意歪头',
-        selectedAppliedActionPlaybackMode: 'loop',
-      },
+		expect(shyGroup).toMatchObject({
+			editable: {
+				selectedAppliedActionId: 'smug-tilt',
+			},
+			summary: {
+				availableAppliedActions: [
+					{ id: 'smug-tilt', label: '得意歪头' },
+					{ id: 'panic-shake', label: '害羞抖动' },
+					{ id: 'soft-breath', label: '静息' },
+				],
+				runtimeActionLabels: ['得意歪头', '害羞抖动', '静息'],
+				runtimeActionSummary: '当前动作：得意歪头',
+				selectedAppliedActionLabel: '得意歪头',
+				selectedAppliedActionPlaybackMode: 'loop',
+			},
     });
     expect(shyGroup?.summary.selectedAppliedActionEffectPresets).toContain('micro-tilt');
   });
@@ -310,10 +315,11 @@ describe('pet-terminal-model', () => {
       },
     });
 
-    expect(shyGroup?.summary.availableAppliedActions).toEqual([
-      { id: 'smug-tilt', label: '得意歪头' },
-      { id: 'panic-shake', label: '害羞抖动' },
-    ]);
+		expect(shyGroup?.summary.availableAppliedActions).toEqual([
+			{ id: 'smug-tilt', label: '得意歪头' },
+			{ id: 'panic-shake', label: '害羞抖动' },
+			{ id: 'soft-breath', label: '静息' },
+		]);
     expect(shyGroup?.summary.defaultAppliedActionId).toBe('smug-tilt');
     expect(shyGroup?.editable.selectedAppliedActionId).toBe('panic-shake');
     expect(shyGroup?.summary.selectedAppliedActionLabel).toBe('害羞抖动');
@@ -331,10 +337,11 @@ describe('pet-terminal-model', () => {
   it('exposes switchable action facts when multiple actions exist', () => {
     const shyGroup = getActionGroup('feedback-shy');
 
-    expect(shyGroup?.summary.availableAppliedActions).toEqual([
-      { id: 'smug-tilt', label: '得意歪头' },
-      { id: 'panic-shake', label: '害羞抖动' },
-    ]);
+		expect(shyGroup?.summary.availableAppliedActions).toEqual([
+			{ id: 'smug-tilt', label: '得意歪头' },
+			{ id: 'panic-shake', label: '害羞抖动' },
+			{ id: 'soft-breath', label: '静息' },
+		]);
     expect(shyGroup?.summary.defaultAppliedActionId).toBe('smug-tilt');
     expect(shyGroup?.editable.selectedAppliedActionId).toBe('smug-tilt');
     expect(shyGroup?.summary.selectedAppliedActionLabel).toBe('得意歪头');
