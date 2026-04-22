@@ -188,6 +188,26 @@ describe('createPetOrchestrator', () => {
 		});
 	});
 
+	it('does not auto-rotate into soft-breath for unconfigured non-idle modes', () => {
+		const orchestrator = createPetOrchestrator({ initialMode: 'idle' });
+
+		expect(orchestrator.handleIntent({ type: 'toggle-working' }).appliedAction?.reviewActionId).toBe(
+			'stumble-bounce',
+		);
+		expect(orchestrator.handleIntent({ type: 'toggle-working' }).appliedAction?.reviewActionId).toBe(
+			'soft-breath',
+		);
+		expect(orchestrator.handleIntent({ type: 'toggle-working' }).appliedAction?.reviewActionId).toBe(
+			'thinking-tilt',
+		);
+		expect(orchestrator.handleIntent({ type: 'toggle-working' }).appliedAction?.reviewActionId).toBe(
+			'soft-breath',
+		);
+		expect(orchestrator.handleIntent({ type: 'toggle-working' }).appliedAction?.reviewActionId).toBe(
+			'stumble-bounce',
+		);
+	});
+
 	it('does not replace the current applied action when selected bindings update mid-state', () => {
 		const orchestrator = createPetOrchestrator({ initialMode: 'feedback-shy' });
 		const before = orchestrator.getCurrentAppliedAction()?.reviewActionId;

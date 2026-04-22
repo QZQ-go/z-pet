@@ -1,6 +1,7 @@
 import {
 	getAppliedPetActionForMode,
 	getAppliedPetActionsForMode,
+	getSlotLocalAppliedPetActionsForMode,
 	type PetAppliedPetAction,
 } from './pet-applied-actions';
 import { getMainlineMode, type PetMainlineMode, type PetMode } from './pet-state';
@@ -47,7 +48,7 @@ export function createPetOrchestrator({
 			return getAppliedPetActionForMode(nextMode, preferredAppliedActionId);
 		}
 
-		const candidates = getAppliedPetActionsForMode(nextMode);
+		const candidates = getSlotLocalAppliedPetActionsForMode(nextMode);
 
 		if (candidates.length === 0) {
 			return null;
