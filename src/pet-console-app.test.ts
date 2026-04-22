@@ -1267,8 +1267,8 @@ function openRestPhoneTerminalPicker(
 		}
 
 		expect(chooseButton.textContent).toContain('从图片库选择');
-		expect(actionTypeSelect.disabled).toBe(true);
-		expect(Array.from(actionTypeSelect.options).map((option) => option.textContent?.trim())).toEqual(['爪爪轻点']);
+		expect(actionTypeSelect.disabled).toBe(false);
+		expect(Array.from(actionTypeSelect.options).map((option) => option.textContent?.trim())).toEqual(['爪爪轻点', '静息']);
 
 		durationInput.value = '6500';
 		durationInput.dispatchEvent(new Event('input', { bubbles: true }));
@@ -1310,7 +1310,7 @@ function openRestPhoneTerminalPicker(
 		expect(getTerminalActionCard(root, 'feedback-shy').textContent).toContain('当前动作：得意歪头');
 		expect(getTerminalActionCard(root, 'feedback-shy').textContent).toContain('动作模板');
 		expect(getTerminalActionCard(root, 'feedback-shy').textContent).toContain('修改后会在下次进入该动作组时生效');
-		expect(getTerminalActionCard(root, 'feedback-shy').textContent).not.toContain('静息');
+		expect(getTerminalActionCard(root, 'feedback-shy').textContent).toContain('静息');
 		expect(getTerminalActionCard(root, 'feedback-shy').textContent).not.toContain('动作类型（兼容字段）');
 	});
 
@@ -1335,8 +1335,8 @@ function openRestPhoneTerminalPicker(
 		expect(restPhoneCard.textContent).toContain('动作模板');
 		expect(restPhoneCard.textContent).toContain('当前动作：爪爪轻点');
 		expect(restPhoneCard.textContent).not.toContain('当前没有可选动作');
-		expect(Array.from(select.options).map((option) => option.textContent?.trim())).toEqual(['爪爪轻点']);
-		expect(select.disabled).toBe(true);
+		expect(Array.from(select.options).map((option) => option.textContent?.trim())).toEqual(['爪爪轻点', '静息']);
+		expect(select.disabled).toBe(false);
 	});
 
 	it('renders real applied actions in the terminal dropdown and persists changes', () => {
@@ -1357,6 +1357,7 @@ function openRestPhoneTerminalPicker(
 		expect(Array.from(select?.options ?? []).map((option) => option.textContent?.trim())).toEqual([
 			'得意歪头',
 			'害羞抖动',
+			'静息',
 		]);
 
 		if (!select) {
@@ -1413,6 +1414,7 @@ function openRestPhoneTerminalPicker(
 		expect(Array.from(select.options).map((option) => option.textContent?.trim())).toEqual([
 			'得意歪头',
 			'害羞抖动',
+			'静息',
 		]);
 	});
 

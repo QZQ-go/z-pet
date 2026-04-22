@@ -70,6 +70,10 @@ function createAppliedPetAction(action: PetAppliedPetActionInput): PetAppliedPet
 export const PET_APPLIED_PET_ACTIONS: readonly PetAppliedPetAction[] =
 	PET_APPLIED_PET_ACTION_INPUTS.map(createAppliedPetAction);
 
+export function getSlotLocalAppliedPetActionsForMode(mode: PetMode): PetAppliedPetAction[] {
+	return PET_APPLIED_PET_ACTIONS.filter((action) => action.mode === mode);
+}
+
 function getGlobalIdleFallbackAppliedAction(mode: PetMode): PetAppliedPetAction | null {
 	if (mode === 'idle') {
 		return null;
@@ -90,7 +94,7 @@ function getGlobalIdleFallbackAppliedAction(mode: PetMode): PetAppliedPetAction 
 }
 
 export function getAppliedPetActionsForMode(mode: PetMode): PetAppliedPetAction[] {
-	const slotLocalActions = PET_APPLIED_PET_ACTIONS.filter((action) => action.mode === mode);
+	const slotLocalActions = getSlotLocalAppliedPetActionsForMode(mode);
 	const globalIdleFallback = getGlobalIdleFallbackAppliedAction(mode);
 
 	if (
