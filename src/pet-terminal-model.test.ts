@@ -243,7 +243,7 @@ describe('pet-terminal-model', () => {
 				isCustomized: true,
 			},
 			summary: {
-				runtimeActionSummary: '当前动作：爪爪轻点',
+				runtimeActionSummary: '当前模板：爪爪轻点',
 				selectedAppliedActionLabel: '爪爪轻点',
 			},
 		});
@@ -254,7 +254,7 @@ describe('pet-terminal-model', () => {
 			    isCustomized: true,
 			  },
 			  summary: {
-			    runtimeActionSummary: '当前动作：待机',
+			    runtimeActionSummary: '可选模板：静息',
 			  },
 			});
 		expect(idle?.definition.stateGroupRuleSummary).toContain('默认回到这里');
@@ -339,7 +339,7 @@ describe('pet-terminal-model', () => {
 			},
 			summary: {
 				runtimeActionLabels: ['跳一跳', '静息'],
-				runtimeActionSummary: '当前动作：跳一跳',
+				runtimeActionSummary: '当前模板：跳一跳',
 				selectedAppliedActionLabel: '跳一跳',
 				selectedAppliedActionPlaybackMode: 'once',
 			},
@@ -357,7 +357,7 @@ describe('pet-terminal-model', () => {
 					{ id: 'soft-breath', label: '静息' },
 				],
 				runtimeActionLabels: ['得意歪头', '害羞抖动', '静息'],
-				runtimeActionSummary: '当前动作：得意歪头',
+				runtimeActionSummary: '当前模板：得意歪头',
 				selectedAppliedActionLabel: '得意歪头',
 				selectedAppliedActionPlaybackMode: 'loop',
 			},
@@ -365,20 +365,21 @@ describe('pet-terminal-model', () => {
     expect(shyGroup?.summary.selectedAppliedActionEffectPresets).toContain('micro-tilt');
   });
 
-  it('returns the canonical idle runtime action by default', () => {
-    const idleGroup = getActionGroup('idle');
+	it('keeps idle unbound by default while still exposing idle template candidates', () => {
+		const idleGroup = getActionGroup('idle');
 
-    expect(idleGroup).toBeDefined();
-    expect(idleGroup?.summary.availableAppliedActions).toContainEqual({
-      id: 'soft-breath',
-      label: '待机',
-    });
-    expect(idleGroup?.summary.defaultAppliedActionId).toBe('soft-breath');
-    expect(idleGroup?.editable.selectedAppliedActionId).toBe('soft-breath');
-    expect(idleGroup?.summary.selectedAppliedActionLabel).toBe('待机');
-    expect(idleGroup?.summary.runtimeActionSummary).toBe('当前动作：待机');
-    expect(idleGroup?.summary.canSwitchAction).toBe(false);
-  });
+		expect(idleGroup).toBeDefined();
+		expect(idleGroup?.summary.availableAppliedActions).toContainEqual({
+			id: 'soft-breath',
+			label: '静息',
+		});
+		expect(idleGroup?.summary.defaultAppliedActionId).toBe('soft-breath');
+		expect(idleGroup?.editable.selectedAppliedActionId).toBe(null);
+		expect(idleGroup?.summary.selectedAppliedActionId).toBe(null);
+		expect(idleGroup?.summary.selectedAppliedActionLabel).toBe(null);
+		expect(idleGroup?.summary.runtimeActionSummary).toBe('可选模板：静息');
+		expect(idleGroup?.summary.canSwitchAction).toBe(false);
+	});
 
   it('prefers a valid stored selected applied action id over the slot default', () => {
     const shyGroup = getActionGroup('feedback-shy', {
@@ -399,13 +400,14 @@ describe('pet-terminal-model', () => {
     expect(shyGroup?.summary.canSwitchAction).toBe(true);
   });
 
-  it('exposes a clean selected label when only one action exists', () => {
-    const idleGroup = getActionGroup('idle');
+	it('keeps idle selection empty when only one template candidate exists', () => {
+		const idleGroup = getActionGroup('idle');
 
-    expect(idleGroup?.summary.availableAppliedActions).toHaveLength(1);
-    expect(idleGroup?.summary.selectedAppliedActionLabel).toBe('待机');
-    expect(idleGroup?.summary.canSwitchAction).toBe(false);
-  });
+		expect(idleGroup?.summary.availableAppliedActions).toHaveLength(1);
+		expect(idleGroup?.summary.selectedAppliedActionLabel).toBe(null);
+		expect(idleGroup?.editable.selectedAppliedActionId).toBe(null);
+		expect(idleGroup?.summary.canSwitchAction).toBe(false);
+	});
 
   it('exposes switchable action facts when multiple actions exist', () => {
     const shyGroup = getActionGroup('feedback-shy');
@@ -442,7 +444,7 @@ describe('pet-terminal-model', () => {
       },
     }).actionGroups.find((group) => group.slot === 'feedback-shy');
 
-    expect(shyGroup?.summary.runtimeActionSummary).toBe('当前动作：害羞抖动');
+		expect(shyGroup?.summary.runtimeActionSummary).toBe('当前模板：害羞抖动');
     expect(shyGroup?.editable.selectedAppliedActionId).toBe('panic-shake');
     expect(shyGroup).not.toHaveProperty('actionType');
     expect(shyGroup).not.toHaveProperty('runtimeActionSummary');

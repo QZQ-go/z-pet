@@ -1571,8 +1571,8 @@ function openRestPhoneTerminalPicker(
 
 		openTerminalAssetsPanel(root);
 
-		expect(getTerminalActionCard(root, 'rest-tiptoe').textContent).toContain('当前动作：跳一跳');
-		expect(getTerminalActionCard(root, 'feedback-shy').textContent).toContain('当前动作：得意歪头');
+		expect(getTerminalActionCard(root, 'rest-tiptoe').textContent).toContain('当前模板：跳一跳');
+		expect(getTerminalActionCard(root, 'feedback-shy').textContent).toContain('当前模板：得意歪头');
 		expect(getTerminalActionCard(root, 'feedback-shy').textContent).toContain('动作模板');
 		expect(getTerminalActionCard(root, 'feedback-shy').textContent).toContain('修改后会在下次进入该动作组时生效');
 		expect(getTerminalActionCard(root, 'feedback-shy').textContent).toContain('静息');
@@ -1598,7 +1598,7 @@ function openRestPhoneTerminalPicker(
 		}
 
 		expect(restPhoneCard.textContent).toContain('动作模板');
-		expect(restPhoneCard.textContent).toContain('当前动作：爪爪轻点');
+		expect(restPhoneCard.textContent).toContain('当前模板：爪爪轻点');
 		expect(restPhoneCard.textContent).not.toContain('当前没有可选动作');
 		expect(Array.from(select.options).map((option) => option.textContent?.trim())).toEqual(['爪爪轻点', '静息']);
 		expect(select.disabled).toBe(false);
@@ -1665,8 +1665,8 @@ function openRestPhoneTerminalPicker(
 		terminalMain.scrollTop = 240;
 		terminalMain.scrollLeft = 12;
 
-		expect(summaryMeta.textContent).toContain('当前动作：得意歪头');
-		expect(appliedActionHint.textContent).toContain('当前动作：得意歪头');
+		expect(summaryMeta.textContent).toContain('当前模板：得意歪头');
+		expect(appliedActionHint.textContent).toContain('当前模板：得意歪头');
 		expect(previewStage.dataset.actionId).toBe('smug-tilt');
 		expect(previewStage.dataset.effectPresets).toContain('micro-tilt');
 		const previousEffectPresets = previewStage.dataset.effectPresets;
@@ -1689,11 +1689,11 @@ function openRestPhoneTerminalPicker(
 		expect(updatedSelect).toBe(select);
 		expect(updatedTerminalMain?.scrollTop).toBe(240);
 		expect(updatedTerminalMain?.scrollLeft).toBe(12);
-		expect(updatedSummaryMeta?.textContent).toContain('当前动作：害羞抖动');
-		expect(updatedAppliedActionHint?.textContent).toContain('当前动作：害羞抖动');
+		expect(updatedSummaryMeta?.textContent).toContain('当前模板：害羞抖动');
+		expect(updatedAppliedActionHint?.textContent).toContain('当前模板：害羞抖动');
 		expect(updatedPreviewStage?.dataset.actionId).toBe('panic-shake');
 		expect(updatedPreviewStage?.dataset.effectPresets).not.toBe(previousEffectPresets);
-		expect(updatedPreviewStage?.dataset.playbackMode).toBe('loop');
+		expect(updatedPreviewStage?.dataset.playbackMode).toBe('once');
 	});
 
 	it('resets the shared panel scroll when switching to a different console section', () => {
@@ -1724,7 +1724,7 @@ function openRestPhoneTerminalPicker(
 		expect(galleryMain?.scrollLeft).toBe(0);
 	});
 
-	it('renders idle as 待机 and keeps the card out of the empty-state branch', () => {
+	it('renders idle as unbound by default and keeps the card out of the empty-state branch', () => {
 		const root = document.createElement('div');
 		const storage = createStorageStub();
 
@@ -1737,9 +1737,9 @@ function openRestPhoneTerminalPicker(
 
 		const idleCard = getTerminalActionCard(root, 'idle');
 
-		expect(idleCard.textContent).toContain('当前动作：待机');
+		expect(idleCard.textContent).toContain('可选模板：静息');
 		expect(idleCard.textContent).not.toContain('当前没有可选动作');
-		expect(idleCard.querySelector('[data-terminal-summary-meta="idle"]')?.textContent).toContain('当前动作：待机');
+		expect(idleCard.querySelector('[data-terminal-summary-meta="idle"]')?.textContent).toContain('可选模板：静息');
 	});
 
 	it('renders a multi-action select as enabled and populated from available applied actions', () => {
@@ -1892,7 +1892,7 @@ function openRestPhoneTerminalPicker(
 		expect(actionTypeSelect.value).toBe('panic-shake');
 	});
 
-	it('renders a single canonical terminal action consistently and keeps it out of the empty-state copy', () => {
+	it('renders idle as unbound by default while preserving its template candidates', () => {
 		const root = document.createElement('div');
 		const storage = createStorageStub();
 
@@ -1911,8 +1911,10 @@ function openRestPhoneTerminalPicker(
 		}
 
 		expect(select.disabled).toBe(true);
-		expect(Array.from(select.options).map((option) => option.textContent?.trim())).toEqual(['待机']);
+		expect(select.value).toBe('');
+		expect(Array.from(select.options).map((option) => option.textContent?.trim())).toEqual(['默认待机', '静息']);
 		expect(idleCard.textContent).not.toContain('当前没有可选动作');
+		expect(idleCard.textContent).toContain('可选模板：静息');
 	});
 
 	it('renders a button-like terminal preview trigger with visual-only overlay copy', () => {
@@ -1951,7 +1953,7 @@ function openRestPhoneTerminalPicker(
 		expect(previewOverlay.getAttribute('aria-hidden')).toBe('true');
 		expect(previewImage.getAttribute('src')).toBe('/rest-phone.webp');
 		expect(previewStage?.getAttribute('data-action-id')).toBe('paw-tap');
-		expect(previewStage?.getAttribute('data-playback-mode')).toBe('loop');
+		expect(previewStage?.getAttribute('data-playback-mode')).toBe('once');
 		expect(previewStage?.getAttribute('data-effect-presets')).toContain('overshoot-bounce');
 		expect(chooseButton.textContent).toContain('从图片库选择');
 
@@ -1999,7 +2001,7 @@ function openRestPhoneTerminalPicker(
 		expect(previewImage?.getAttribute('alt')).toBe('害羞反馈组');
 	});
 
-	it('renders the idle terminal preview with the breathing effect preset', () => {
+	it('renders the idle terminal preview without an applied-action stage', () => {
 		const root = document.createElement('div');
 		const storage = createStorageStub();
 
@@ -2014,13 +2016,11 @@ function openRestPhoneTerminalPicker(
 		const previewStage = idleCard.querySelector<HTMLElement>('[data-action-review-preview-stage]');
 		const previewImage = idleCard.querySelector<HTMLImageElement>('[data-settings-preview="idle"]');
 
-		expect(previewStage?.getAttribute('data-action-id')).toBe('soft-breath');
-		expect(previewStage?.getAttribute('data-playback-mode')).toBe('loop');
-		expect(previewStage?.getAttribute('data-effect-presets')).toBe('translate-y-bob micro-tilt');
+		expect(previewStage).toBeNull();
 		expect(previewImage?.getAttribute('src')).toBe('/idle.webp');
 	});
 
-	it('renders a looping preview stage for free-activity groups that only have once-actions', () => {
+	it('renders an once preview stage for free-activity groups that only have once-actions', () => {
 		const root = document.createElement('div');
 		const storage = createStorageStub();
 
@@ -2036,12 +2036,12 @@ function openRestPhoneTerminalPicker(
 		const previewImage = tiptoeCard.querySelector<HTMLImageElement>('[data-settings-preview="rest-tiptoe"]');
 
 		expect(previewStage?.getAttribute('data-action-id')).toBe('stretch-pop');
-		expect(previewStage?.getAttribute('data-playback-mode')).toBe('loop');
+		expect(previewStage?.getAttribute('data-playback-mode')).toBe('once');
 		expect(previewStage?.getAttribute('data-effect-presets')).toContain('overshoot-bounce');
 		expect(previewImage?.getAttribute('src')).toBe('/rest-tiptoe.webp');
 	});
 
-	it('renders a looping preview stage for user-feedback groups that only have once-actions', () => {
+	it('renders an once preview stage for user-feedback groups that only have once-actions', () => {
 		const root = document.createElement('div');
 		const storage = createStorageStub();
 
@@ -2057,9 +2057,63 @@ function openRestPhoneTerminalPicker(
 		const previewImage = headPatCard.querySelector<HTMLImageElement>('[data-settings-preview="feedback-head-pat"]');
 
 		expect(previewStage?.getAttribute('data-action-id')).toBe('peek-out');
-		expect(previewStage?.getAttribute('data-playback-mode')).toBe('loop');
+		expect(previewStage?.getAttribute('data-playback-mode')).toBe('once');
 		expect(previewStage?.getAttribute('data-effect-presets')).toContain('peek-hide-reveal');
 		expect(previewImage?.getAttribute('src')).toBe('/feedback-head-pat.webp');
+	});
+
+	it('updates terminal preview playback mode when the selected template changes', () => {
+		const root = document.createElement('div');
+		const storage = createStorageStub();
+
+		savePetPreferences(storage, {
+			petScale: 1,
+			restConfig: DEFAULT_PET_REST_CONFIG,
+			appearanceSources: {},
+			terminalActionGroupSettings: {
+				'feedback-shy': {
+					durationMs: 7000,
+					selectedAppliedActionId: 'smug-tilt',
+				},
+			},
+			dividerPercent: 50,
+		});
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+
+		openTerminalAssetsPanel(root);
+
+		const shyCard = getTerminalActionCard(root, 'feedback-shy');
+		const actionTypeSelect = shyCard.querySelector<HTMLSelectElement>(
+			'[data-terminal-action-type="feedback-shy"]',
+		);
+
+		if (!actionTypeSelect) {
+			throw new Error('Expected feedback-shy terminal action select to mount');
+		}
+
+		expect(
+			shyCard
+				.querySelector<HTMLElement>('[data-action-review-preview-stage]')
+				?.getAttribute('data-playback-mode'),
+		).toBe('loop');
+
+		actionTypeSelect.value = 'panic-shake';
+		actionTypeSelect.dispatchEvent(new Event('change', { bubbles: true }));
+
+		expect(
+			shyCard
+				.querySelector<HTMLElement>('[data-action-review-preview-stage]')
+				?.getAttribute('data-action-id'),
+		).toBe('panic-shake');
+		expect(
+			shyCard
+				.querySelector<HTMLElement>('[data-action-review-preview-stage]')
+				?.getAttribute('data-playback-mode'),
+		).toBe('once');
 	});
 
 	it('opens the terminal picker as an assets child page instead of switching to gallery selection mode', () => {
@@ -2162,7 +2216,7 @@ function openRestPhoneTerminalPicker(
 			.querySelector<HTMLElement>('[data-terminal-choose-library="feedback-shy"]')
 			?.click();
 
-		expect(root.textContent).toContain('当前动作：害羞抖动');
+		expect(root.textContent).toContain('当前模板：害羞抖动');
 	});
 
 	it('returns from the terminal picker child page to the flat terminal action list', () => {
