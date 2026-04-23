@@ -231,13 +231,14 @@ function resolveTerminalActionGroupPanelState({
 		durationMs: actionGroup.editable.durationMs,
 		statusLabel: actionGroup.editable.isCustomized ? "Custom" : "Default",
 		runtimeActionSummary: actionGroup.summary.runtimeActionSummary,
-		selectedAppliedActionId: actionGroup.editable.selectedAppliedActionId,
+		selectedAppliedActionId: actionGroup.summary.selectedAppliedActionId,
 		selectedTemplatePlaybackLabel: actionGroup.summary.selectedTemplatePlaybackLabel,
 		previewMediaMarkup: renderTerminalActionGroupPreviewMedia({
 			slot,
 			name: actionGroup.definition.name,
 			previewSrc: resolveAssetForSlot(appearance, slot).src,
-			selectedAppliedActionId: actionGroup.editable.selectedAppliedActionId,
+			isFallbackAnchor: actionGroup.definition.isFallbackAnchor,
+			selectedAppliedActionId: actionGroup.summary.selectedAppliedActionId,
 			selectedTemplatePlaybackType:
 				actionGroup.summary.selectedTemplatePlaybackType,
 			selectedAppliedActionEffectPresets:
@@ -275,6 +276,7 @@ function renderTerminalActionGroupPreviewMedia({
 	slot,
 	name,
 	previewSrc,
+	isFallbackAnchor,
 	selectedAppliedActionId,
 	selectedTemplatePlaybackType,
 	selectedAppliedActionEffectPresets,
@@ -282,6 +284,7 @@ function renderTerminalActionGroupPreviewMedia({
 	slot: PetVisualSlot;
 	name: string;
 	previewSrc: string;
+	isFallbackAnchor: boolean;
 	selectedAppliedActionId: string | null;
 	selectedTemplatePlaybackType: "once" | "loop" | null;
 	selectedAppliedActionEffectPresets: string;
@@ -291,7 +294,7 @@ function renderTerminalActionGroupPreviewMedia({
 	const escapedPreviewSrc = escapeHtml(previewSrc);
 
 	if (
-		slot === "idle"
+		isFallbackAnchor
 		|| selectedAppliedActionId === null
 		|| selectedTemplatePlaybackType === null
 	) {
@@ -920,7 +923,8 @@ function renderTerminalActionCardList({
 							slot: actionGroup.slot,
 							name: groupDefinition.name,
 							previewSrc,
-							selectedAppliedActionId: editable.selectedAppliedActionId,
+							isFallbackAnchor: groupDefinition.isFallbackAnchor,
+							selectedAppliedActionId: summary.selectedAppliedActionId,
 							selectedTemplatePlaybackType:
 								summary.selectedTemplatePlaybackType,
 							selectedAppliedActionEffectPresets:
@@ -961,7 +965,7 @@ function renderTerminalActionCardList({
 								: "";
 
 						return `
-							<article class="pet-terminal-action-card" data-terminal-action-card="${actionGroup.slot}">
+							<article class="pet-terminal-action-card" data-terminal-action-card="${actionGroup.slot}" data-terminal-system-role="${groupDefinition.systemRole ?? ''}">
 								<div class="pet-terminal-action-card__header">
 									<div class="pet-terminal-action-card__copy">
 										<div class="pet-terminal-action-card__state-meta">
@@ -1018,7 +1022,7 @@ function renderTerminalActionCardList({
 									? `<option value="" selected>该动作组尚未注册模板</option>`
 									: `${idleDefaultOption}${summary.availableAppliedActions
 										.map(
-											(action) => `<option value="${action.id}"${action.id === editable.selectedAppliedActionId ? " selected" : ""}>${action.label}</option>`,
+											(action) => `<option value="${action.id}"${action.id === summary.selectedAppliedActionId ? " selected" : ""}>${action.label}</option>`,
 										)
 										.join("")}`}
 							</select>

@@ -160,7 +160,7 @@ export function createPetRuntimeProjection({
 		),
 		selectedAppliedActionIds: terminalModel.actionGroups.reduce<Partial<Record<PetVisualSlot, string | null>>>(
 			(selectedAppliedActionIds, actionGroup) => {
-				selectedAppliedActionIds[actionGroup.slot] = actionGroup.editable.selectedAppliedActionId;
+				selectedAppliedActionIds[actionGroup.slot] = actionGroup.summary.runtimeSelectedAppliedActionId;
 				return selectedAppliedActionIds;
 			},
 			{},

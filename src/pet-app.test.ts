@@ -1949,6 +1949,23 @@ describe('pet-app', () => {
     ]);
   });
 
+  it('derives runtime selected action ids from the terminal summary instead of raw editable selections', () => {
+    const projection = createPetRuntimeProjection({
+      appearanceSources: {},
+      terminalActionGroupSettings: {
+        'feedback-shy': {
+          durationMs: 7000,
+          selectedAppliedActionId: 'panic-shake',
+        },
+      },
+      createdActionGroups: [],
+    });
+
+    expect(projection.selectedAppliedActionIds.idle).toBeNull();
+    expect(projection.selectedAppliedActionIds['feedback-shy']).toBe('panic-shake');
+    expect(projection.selectedAppliedActionIds['rest-phone']).toBe('paw-tap');
+  });
+
   it('passes the prepared free-activity projection into runtime creation and preference updates', async () => {
     const storage = createStorageStub();
     const root = document.createElement('div');

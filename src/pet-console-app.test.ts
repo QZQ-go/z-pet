@@ -2037,6 +2037,7 @@ function openRestPhoneTerminalPicker(
 		const previewStage = idleCard.querySelector<HTMLElement>('[data-action-review-preview-stage]');
 		const previewImage = idleCard.querySelector<HTMLImageElement>('[data-settings-preview="idle"]');
 
+		expect(idleCard.getAttribute('data-terminal-system-role')).toBe('baseline-fallback');
 		expect(previewStage).toBeNull();
 		expect(previewImage?.getAttribute('src')).toBe('/idle.webp');
 	});
