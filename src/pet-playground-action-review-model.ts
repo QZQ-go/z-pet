@@ -61,6 +61,27 @@ export interface PetActionReviewDefinition {
 	notes: string;
 }
 
+export type PetActionReviewItemRole = 'action-template' | 'system-baseline';
+
+export interface PetActionReviewCanonicalItem {
+	id: string;
+	label: string;
+	englishName: string;
+	description: string;
+	baseSlot: PetActionReviewBaseSlotId;
+	baseAssetSrc: string;
+	effectPresets: readonly PetActionEffectPreset[];
+	durationMs: number;
+	playbackType: 'once' | 'loop';
+	role: PetActionReviewItemRole;
+	runtimeRegistered: boolean;
+	deletable: boolean;
+	isFallbackAnchor: boolean;
+	group: PetActionReviewGroupId | 'system';
+	requiresNewArt: boolean;
+	notes: string;
+}
+
 export type PetActionReviewId = PetActionReviewDefinition['id'];
 
 export const PET_ACTION_REVIEW_BASE_SLOTS = {
@@ -473,6 +494,53 @@ const PET_ACTION_REVIEW_DEFINITION_INPUTS = [
 
 export const PET_ACTION_REVIEW_DEFINITIONS: readonly PetActionReviewDefinition[] =
 	PET_ACTION_REVIEW_DEFINITION_INPUTS.map(createPetActionReviewDefinition);
+
+const IDLE_BASELINE_REVIEW_ITEM: PetActionReviewCanonicalItem = {
+	id: 'idle-baseline',
+	label: '默认待机',
+	englishName: 'Idle',
+	description: '用于动作语意对齐的默认基线，不属于动作提案，也不会改写 canonical action。',
+	baseSlot: 'idle',
+	baseAssetSrc: PET_ACTION_REVIEW_BASE_SLOTS.idle.assetSrc,
+	effectPresets: ['translate-y-bob', 'micro-tilt'],
+	durationMs: 2400,
+	playbackType: 'loop',
+	role: 'system-baseline',
+	runtimeRegistered: false,
+	deletable: false,
+	isFallbackAnchor: true,
+	group: 'system',
+	requiresNewArt: false,
+	notes: '系统默认基线项；保留默认归宿语义，不作为普通动作提案删除。',
+};
+
+const RUNTIME_REGISTERED_ACTION_IDS = new Set([
+	'soft-breath',
+	'paw-tap',
+	'stretch-pop',
+	'sleepy-float',
+	'drowsy-drop',
+	'follow-look',
+	'edge-peek',
+	'peek-out',
+	'notice-pop',
+	'double-take',
+	'smug-tilt',
+	'panic-shake',
+	'stumble-bounce',
+	'thinking-tilt',
+]);
+
+export const PET_ACTION_REVIEW_CANONICAL_ITEMS: readonly PetActionReviewCanonicalItem[] = [
+	IDLE_BASELINE_REVIEW_ITEM,
+	...PET_ACTION_REVIEW_DEFINITIONS.map((definition) => ({
+		...definition,
+		role: 'action-template' as const,
+		runtimeRegistered: RUNTIME_REGISTERED_ACTION_IDS.has(definition.id),
+		deletable: true,
+		isFallbackAnchor: false,
+	})),
+];
 
 export function getPetActionReviewDefinitionById(
 	actionId: string,

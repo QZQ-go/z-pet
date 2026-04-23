@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+	PET_ACTION_REVIEW_CANONICAL_ITEMS,
 	PET_ACTION_EFFECT_PRESET_SEMANTICS,
 	PET_ACTION_REVIEW_BASE_SLOTS,
 	PET_ACTION_REVIEW_DEFINITIONS,
@@ -42,6 +43,25 @@ function getActionLabel(actionId: string): string | undefined {
 			id: 'alert-pop',
 			label: '警觉弹起',
 			englishName: 'Alert pop',
+		});
+	});
+
+	it('exposes a canonical flat action-item list that includes the idle system baseline item', () => {
+		const idleSystemItem = PET_ACTION_REVIEW_CANONICAL_ITEMS.find((item) => item.id === 'idle-baseline');
+		const softBreath = PET_ACTION_REVIEW_CANONICAL_ITEMS.find((item) => item.id === 'soft-breath');
+
+		expect(idleSystemItem).toMatchObject({
+			id: 'idle-baseline',
+			label: '默认待机',
+			baseSlot: 'idle',
+			role: 'system-baseline',
+			deletable: false,
+			isFallbackAnchor: true,
+		});
+		expect(softBreath).toMatchObject({
+			id: 'soft-breath',
+			role: 'action-template',
+			baseSlot: 'idle',
 		});
 	});
 	});
