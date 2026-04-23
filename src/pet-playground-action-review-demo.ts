@@ -9,12 +9,71 @@ import {
 } from './pet-playground-action-review-model';
 import type { PetPlaygroundDemoDefinition } from './pet-playground-registry';
 
+type PetActionReviewDemoGroupId = PetActionReviewGroupId | 'system';
+
+interface PetActionReviewDemoGroup {
+	id: PetActionReviewDemoGroupId;
+	label: string;
+}
+
+interface PetActionReviewBaselineItem {
+	id: 'idle-baseline';
+	kind: 'baseline';
+	label: string;
+	englishName: string;
+	description: string;
+	baseSlotId: 'idle';
+	baseAssetSrc: string;
+	tagLabel: string;
+}
+
+type PetActionReviewSurfaceItem =
+	| {
+		kind: 'action';
+		action: PetActionReviewDefinition;
+		tagLabel: null;
+	}
+	| PetActionReviewBaselineItem;
+
 interface PetActionReviewDemoState {
-	activeGroup: PetActionReviewGroupId;
+	activeGroup: PetActionReviewDemoGroupId;
 	activeActionId: string;
 	detailActionId: string | null;
 	playbackMode: 'once' | 'loop';
+	previewTarget:
+		| {
+			kind: 'action';
+			actionId: string;
+		}
+		| {
+			kind: 'baseline';
+			baseSlotId: 'idle';
+		};
 }
+
+const IDLE_BASELINE_SLOT_ID = 'idle' as const;
+const SYSTEM_GROUP_ID = 'system' as const;
+
+const PET_ACTION_REVIEW_DEMO_GROUPS: readonly PetActionReviewDemoGroup[] = [
+	{ id: SYSTEM_GROUP_ID, label: '系统' },
+	...PET_ACTION_REVIEW_GROUPS,
+];
+
+const IDLE_BASELINE_ITEM: PetActionReviewBaselineItem = {
+	id: 'idle-baseline',
+	kind: 'baseline',
+	label: '默认待机',
+	englishName: 'Idle',
+	description: '用于动作语意对齐的默认基线，不属于动作提案，也不会改写 canonical action。',
+	baseSlotId: IDLE_BASELINE_SLOT_ID,
+	baseAssetSrc: PET_ACTION_REVIEW_BASE_SLOTS[IDLE_BASELINE_SLOT_ID].assetSrc,
+	tagLabel: '基线',
+};
+
+const IDLE_BASELINE_PREVIEW_PLAYBACK_MODE = 'loop' as const;
+const IDLE_BASELINE_PREVIEW_EFFECT_PRESETS = ['translate-y-bob', 'micro-tilt'] as const satisfies readonly PetActionEffectPreset[];
+const IDLE_BASELINE_MISALIGNMENT_LABEL = '未对齐';
+const IDLE_BASELINE_MISALIGNMENT_NOTE = '当前预览尚未对齐真实 runtime 待机动作';
 
 function getPlaybackModeLabel(playbackMode: 'once' | 'loop'): string {
 	return playbackMode === 'once' ? '播放一次' : '循环播放';
@@ -80,14 +139,30 @@ function getActionById(actionId: string): PetActionReviewDefinition | undefined 
 }
 
 function getFocusedAction(
-	activeGroup: PetActionReviewGroupId,
+	activeGroup: PetActionReviewDemoGroupId,
 	activeActionId: string,
 ): PetActionReviewDefinition | undefined {
+	if (activeGroup === SYSTEM_GROUP_ID) {
+		return undefined;
+	}
+
 	return getActionById(activeActionId) ?? getActionsForGroup(activeGroup)[0];
 }
 
-function renderActionReviewGroupNav(activeGroup: PetActionReviewGroupId): string {
-	return PET_ACTION_REVIEW_GROUPS.map(
+function getReviewItemsForGroup(groupId: PetActionReviewDemoGroupId): PetActionReviewSurfaceItem[] {
+	if (groupId === SYSTEM_GROUP_ID) {
+		return [IDLE_BASELINE_ITEM];
+	}
+
+	return getActionsForGroup(groupId).map((action) => ({
+		kind: 'action' as const,
+		action,
+		tagLabel: null,
+	}));
+}
+
+function renderActionReviewGroupNav(activeGroup: PetActionReviewDemoGroupId): string {
+	return PET_ACTION_REVIEW_DEMO_GROUPS.map(
 		(group) => `
 			<button
 				type="button"
@@ -126,33 +201,96 @@ function renderActionReviewDetailPanel(
 }
 
 function renderActionReviewCard(
-	action: PetActionReviewDefinition,
-	activeActionId: string,
+	item: PetActionReviewSurfaceItem,
+	selectedActionId: string | null,
 	detailActionId: string | null,
 	playbackMode: 'once' | 'loop',
 ): string {
-	const isActive = action.id === activeActionId;
-	const isDetailExpanded = action.id === detailActionId;
+	const cardId = item.kind === 'action' ? item.action.id : item.id;
+	const title = item.kind === 'action' ? item.action.label : `${item.label} · ${item.englishName}`;
+	const englishName = item.kind === 'action' ? item.action.englishName : item.englishName;
+	const description = item.kind === 'action' ? item.action.description : item.description;
+	const isActive = item.kind === 'action' ? item.action.id === selectedActionId : false;
+	const isDetailExpanded = item.kind === 'action' && item.action.id === detailActionId;
+	const controlsMarkup = item.kind === 'action'
+		? `
+			<button class="pet-playground-action-review__secondary-action" type="button" data-action-review-card-trigger="${item.action.id}">查看详情</button>
+			<button class="pet-playground-action-review__secondary-action" type="button" data-action-review-card-playback="once" data-action-review-card-playback-action="${item.action.id}">播放一次</button>
+			<button class="pet-playground-action-review__secondary-action" type="button" data-action-review-card-playback="loop" data-action-review-card-playback-action="${item.action.id}">循环播放</button>
+		`
+		: `
+			<button class="pet-playground-action-review__secondary-action" type="button" data-action-review-card-trigger="${item.id}">查看基线</button>
+		`;
+	const semanticsMarkup = item.kind === 'action' ? renderActionReviewCardSemantics(item.action) : '';
+	const metaMarkup = item.kind === 'action'
+		? `
+			<p class="pet-playground-action-review__card-status" data-action-review-card-status>${getCurrentArtStatusLabel(item.action.requiresNewArt)}</p>
+			<p class="pet-playground-action-review__card-effects">预设：${getEffectPresetLabels(item.action.effectPresets)}</p>
+		`
+		: `
+			<p class="pet-playground-action-review__card-status" data-action-review-card-status>基础姿态：${PET_ACTION_REVIEW_BASE_SLOTS[item.baseSlotId].label}</p>
+			<p class="pet-playground-action-review__card-effects">base slot id · ${item.baseSlotId}</p>
+		`;
 
 	return `
-		<article class="pet-playground-action-review__card" data-action-review-card="${action.id}" data-selected="${isActive ? 'true' : 'false'}">
+		<article class="pet-playground-action-review__card" data-action-review-card="${cardId}" data-selected="${isActive ? 'true' : 'false'}">
 			<div class="pet-playground-action-review__card-copy">
-				<h3 class="pet-playground-action-review__card-title">${action.label}</h3>
-				<p class="pet-playground-action-review__card-english-name">${action.englishName}</p>
-				<p class="pet-playground-action-review__card-intention" data-action-review-card-intention>${action.description}</p>
+				<h3 class="pet-playground-action-review__card-title" data-action-review-card-title>${title}</h3>
+				<p class="pet-playground-action-review__card-english-name">${englishName}</p>
+				${item.tagLabel ? `<p class="pet-playground-action-review__card-status" data-action-review-card-tag="baseline">${item.tagLabel}</p>` : ''}
+				${item.kind === 'baseline' ? `<p class="pet-playground-action-review__card-status" data-action-review-card-tag="misaligned-preview">${IDLE_BASELINE_MISALIGNMENT_LABEL}</p>` : ''}
+				<p class="pet-playground-action-review__card-intention" data-action-review-card-intention>${description}</p>
 			</div>
-			${renderActionReviewCardSemantics(action)}
+			${semanticsMarkup}
 			<div class="pet-playground-action-review__card-meta">
-				<p class="pet-playground-action-review__card-status" data-action-review-card-status>${getCurrentArtStatusLabel(action.requiresNewArt)}</p>
-				<p class="pet-playground-action-review__card-effects">预设：${getEffectPresetLabels(action.effectPresets)}</p>
+				${metaMarkup}
 			</div>
-			${isDetailExpanded ? renderActionReviewDetailPanel(action, playbackMode) : ''}
+			${isDetailExpanded ? renderActionReviewDetailPanel(item.action, playbackMode) : ''}
 			<div class="pet-playground-action-review__card-controls" data-action-review-card-controls>
-				<button class="pet-playground-action-review__secondary-action" type="button" data-action-review-card-trigger="${action.id}">查看详情</button>
-				<button class="pet-playground-action-review__secondary-action" type="button" data-action-review-card-playback="once" data-action-review-card-playback-action="${action.id}">播放一次</button>
-				<button class="pet-playground-action-review__secondary-action" type="button" data-action-review-card-playback="loop" data-action-review-card-playback-action="${action.id}">循环播放</button>
+				${controlsMarkup}
 			</div>
 		</article>
+	`;
+}
+
+function renderIdleBaselinePreview(): string {
+	const idleBaseSlot = PET_ACTION_REVIEW_BASE_SLOTS[IDLE_BASELINE_SLOT_ID];
+
+	return `
+		<section class="pet-playground-action-review__preview-pane" data-action-review-preview-pane>
+			<div class="pet-playground-action-review__preview-copy">
+				<p class="pet-playground-action-review__preview-eyebrow">基础姿态基线</p>
+				<h2 class="pet-playground-action-review__preview-title">默认待机</h2>
+				<p class="pet-playground-action-review__preview-english-name">${idleBaseSlot.englishName}</p>
+				<p class="pet-playground-action-review__preview-caption">当前查看动作语意对齐用的默认基线；它只代表基础姿态，不属于任何动作提案。</p>
+				<p class="pet-playground-action-review__card-status">${IDLE_BASELINE_MISALIGNMENT_NOTE}</p>
+			</div>
+			<div
+				class="pet-playground-action-review__preview-stage"
+				data-action-review-preview-stage
+				data-preview-kind="baseline"
+				data-base-slot-id="${idleBaseSlot.id}"
+				data-playback-mode="${IDLE_BASELINE_PREVIEW_PLAYBACK_MODE}"
+				data-effect-presets="${getEffectPresetTokens(IDLE_BASELINE_PREVIEW_EFFECT_PRESETS)}"
+			>
+				<div class="pet-playground-action-review__preview-halo" aria-hidden="true"></div>
+				<div class="pet-playground-action-review__preview-frame" data-action-review-preview-media>
+					<div class="pet-playground-action-review__preview-tilt">
+						<div class="pet-playground-action-review__preview-scale">
+							<div class="pet-playground-action-review__preview-mask">
+								<img class="pet-playground-action-review__preview-image" src="${idleBaseSlot.assetSrc}" alt="默认待机" />
+							</div>
+						</div>
+					</div>
+				</div>
+			</div>
+			<div class="pet-playground-action-review__preview-status">
+				<span class="pet-playground-action-review__preview-chip">preview kind · baseline</span>
+				<span class="pet-playground-action-review__preview-chip">base slot id · ${idleBaseSlot.id}</span>
+				<span class="pet-playground-action-review__preview-chip">${getPlaybackModeLabel(IDLE_BASELINE_PREVIEW_PLAYBACK_MODE)}</span>
+				<span class="pet-playground-action-review__preview-chip" data-action-review-preview-chip="misaligned-preview">${IDLE_BASELINE_MISALIGNMENT_LABEL}</span>
+			</div>
+		</section>
 	`;
 }
 
@@ -173,7 +311,9 @@ function renderActionReviewPreview(
 			<div
 				class="pet-playground-action-review__preview-stage"
 				data-action-review-preview-stage
+				data-preview-kind="action"
 				data-action-id="${action.id}"
+				data-base-slot-id="${baseSlot.id}"
 				data-playback-mode="${playbackMode}"
 				data-effect-presets="${getEffectPresetTokens(action.effectPresets)}"
 			>
@@ -199,9 +339,12 @@ function renderActionReviewPreview(
 
 function renderActionReviewSurface(state: PetActionReviewDemoState): string {
 	const focusedAction = getFocusedAction(state.activeGroup, state.activeActionId);
-	const previewMarkup = focusedAction
-		? renderActionReviewPreview(focusedAction, state.playbackMode)
-		: '<section data-action-review-preview-pane></section>';
+	const selectedActionId = state.previewTarget.kind === 'action' ? state.previewTarget.actionId : null;
+	const previewMarkup = state.previewTarget.kind === 'baseline'
+		? renderIdleBaselinePreview()
+		: focusedAction
+			? renderActionReviewPreview(focusedAction, state.playbackMode)
+			: '<section data-action-review-preview-pane></section>';
 
 	return `
 		<section data-action-review-shell>
@@ -212,8 +355,8 @@ function renderActionReviewSurface(state: PetActionReviewDemoState): string {
 						${renderActionReviewGroupNav(state.activeGroup)}
 					</nav>
 					<div class="pet-playground-action-review__grid" data-action-review-grid>
-						${getActionsForGroup(state.activeGroup)
-							.map((action) => renderActionReviewCard(action, state.activeActionId, state.detailActionId, state.playbackMode))
+						${getReviewItemsForGroup(state.activeGroup)
+							.map((item) => renderActionReviewCard(item, selectedActionId, state.detailActionId, state.playbackMode))
 							.join('')}
 					</div>
 				</aside>
@@ -228,6 +371,10 @@ function mountPetActionReviewSurface(root: HTMLElement): () => void {
 		activeActionId: 'soft-breath',
 		detailActionId: null,
 		playbackMode: 'loop',
+		previewTarget: {
+			kind: 'action',
+			actionId: 'soft-breath',
+		},
 	};
 
 	const render = (): void => {
@@ -238,15 +385,28 @@ function mountPetActionReviewSurface(root: HTMLElement): () => void {
 	const bindEvents = (): void => {
 		for (const button of root.querySelectorAll<HTMLButtonElement>('[data-action-review-group-nav]')) {
 			button.addEventListener('click', () => {
-				const nextGroup = button.dataset.actionReviewGroupNav as PetActionReviewGroupId | undefined;
+				const nextGroup = button.dataset.actionReviewGroupNav as PetActionReviewDemoGroupId | undefined;
 
 				if (!nextGroup) {
 					return;
 				}
 
 				state.activeGroup = nextGroup;
-				state.activeActionId = getActionsForGroup(state.activeGroup)[0]?.id ?? state.activeActionId;
 				state.detailActionId = null;
+
+				if (state.activeGroup === SYSTEM_GROUP_ID) {
+					state.previewTarget = {
+						kind: 'baseline',
+						baseSlotId: IDLE_BASELINE_SLOT_ID,
+					};
+				} else {
+					state.activeActionId = getActionsForGroup(state.activeGroup)[0]?.id ?? state.activeActionId;
+					state.previewTarget = {
+						kind: 'action',
+						actionId: state.activeActionId,
+					};
+				}
+
 				render();
 			});
 		}
@@ -259,6 +419,17 @@ function mountPetActionReviewSurface(root: HTMLElement): () => void {
 					return;
 				}
 
+				if (nextActionId === IDLE_BASELINE_ITEM.id) {
+					state.activeGroup = SYSTEM_GROUP_ID;
+					state.detailActionId = null;
+					state.previewTarget = {
+						kind: 'baseline',
+						baseSlotId: IDLE_BASELINE_SLOT_ID,
+					};
+					render();
+					return;
+				}
+
 				const nextAction = getActionById(nextActionId);
 
 				if (!nextAction) {
@@ -268,6 +439,10 @@ function mountPetActionReviewSurface(root: HTMLElement): () => void {
 				state.activeGroup = nextAction.group;
 				state.activeActionId = nextAction.id;
 				state.detailActionId = nextAction.id;
+				state.previewTarget = {
+					kind: 'action',
+					actionId: nextAction.id,
+				};
 				render();
 			});
 		}
@@ -294,6 +469,10 @@ function mountPetActionReviewSurface(root: HTMLElement): () => void {
 				state.activeActionId = nextAction.id;
 				state.detailActionId = state.detailActionId ? nextAction.id : null;
 				state.playbackMode = nextPlaybackMode;
+				state.previewTarget = {
+					kind: 'action',
+					actionId: nextAction.id,
+				};
 				render();
 			});
 		}

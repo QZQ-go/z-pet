@@ -30,6 +30,29 @@ describe('pet-playground-action-review-demo integration', () => {
 		document.body.innerHTML = '';
 	});
 
+	it('renders a system category that hosts the idle baseline card with the shared card style', () => {
+		const { root, cleanup } = mountDemo();
+
+		const systemNav = getRequiredElement<HTMLButtonElement>(root, '[data-action-review-group-nav="system"]');
+		systemNav.click();
+
+		const baselineCard = getRequiredElement<HTMLElement>(root, '[data-action-review-card="idle-baseline"]');
+		const baselineTitle = getRequiredElement<HTMLElement>(baselineCard, '[data-action-review-card-title]');
+		const baselineTag = getRequiredElement<HTMLElement>(baselineCard, '[data-action-review-card-tag="baseline"]');
+		const baselineWarning = getRequiredElement<HTMLElement>(baselineCard, '[data-action-review-card-tag="misaligned-preview"]');
+		const baselineDescription = getRequiredElement<HTMLElement>(baselineCard, '[data-action-review-card-intention]');
+
+		expect(systemNav.textContent).toContain('系统');
+		expect(baselineTitle.textContent).toContain('默认待机');
+		expect(baselineTitle.textContent).toContain('Idle');
+		expect(baselineTag.textContent).toContain('基线');
+		expect(baselineWarning.textContent).toContain('未对齐');
+		expect(baselineDescription.textContent).toContain('不属于动作提案');
+		expect(root.querySelectorAll('[data-action-review-card]')).toHaveLength(1);
+
+		cleanup();
+	});
+
 	it('renders the registered action-review shell with group navigation and healing cards by default', () => {
 		const { root, cleanup } = mountDemo();
 		const softBreathCard = getRequiredElement<HTMLElement>(root, '[data-action-review-card="soft-breath"]');
@@ -42,7 +65,8 @@ describe('pet-playground-action-review-demo integration', () => {
 		expect(root.querySelector('[data-action-review-shell]')).not.toBeNull();
 		expect(root.querySelector('[data-action-review-preview-pane]')).not.toBeNull();
 		expect(root.querySelector('[data-action-review-review-panel]')).not.toBeNull();
-		expect(root.querySelectorAll('[data-action-review-group-nav]')).toHaveLength(5);
+		expect(root.querySelectorAll('[data-action-review-group-nav]')).toHaveLength(6);
+		expect(getRequiredElement<HTMLButtonElement>(root, '[data-action-review-group-nav="system"]').textContent).toContain('系统');
 		expect(getRequiredElement<HTMLButtonElement>(root, '[data-action-review-group-nav="healing"]').textContent).toContain('治愈');
 		expect(root.querySelectorAll('[data-action-review-card]')).toHaveLength(5);
 		expect(softBreathCard).not.toBeNull();
@@ -59,6 +83,29 @@ describe('pet-playground-action-review-demo integration', () => {
 		expect(getRequiredElement<HTMLElement>(root, '[data-action-review-preview-stage]').getAttribute('data-action-id')).toBe('soft-breath');
 		expect(getRequiredElement<HTMLElement>(root, '[data-action-review-preview-stage]').getAttribute('data-effect-presets')).toBe('translate-y-bob micro-tilt');
 		expect(getRequiredElement<HTMLElement>(root, '[data-action-review-preview-stage]').getAttribute('data-playback-mode')).toBe('loop');
+
+		cleanup();
+	});
+
+	it('switches the preview to the idle baseline from the system category without turning it into a canonical action', () => {
+		const { root, cleanup } = mountDemo();
+
+		getRequiredElement<HTMLButtonElement>(root, '[data-action-review-group-nav="system"]').click();
+		getRequiredElement<HTMLButtonElement>(root, '[data-action-review-card-trigger="idle-baseline"]').click();
+
+		const previewPane = getRequiredElement<HTMLElement>(root, '[data-action-review-preview-pane]');
+		const previewStage = getRequiredElement<HTMLElement>(root, '[data-action-review-preview-stage]');
+		const previewWarning = getRequiredElement<HTMLElement>(previewPane, '[data-action-review-preview-chip="misaligned-preview"]');
+
+		expect(previewPane.textContent).toContain('默认待机');
+		expect(previewPane.textContent).toContain('基础姿态基线');
+		expect(previewWarning.textContent).toContain('未对齐');
+		expect(previewStage.getAttribute('data-preview-kind')).toBe('baseline');
+		expect(previewStage.getAttribute('data-base-slot-id')).toBe('idle');
+		expect(previewStage.getAttribute('data-playback-mode')).toBe('loop');
+		expect(previewStage.getAttribute('data-effect-presets')).toBe('translate-y-bob micro-tilt');
+		expect(previewStage.getAttribute('data-action-id')).toBeNull();
+		expect(root.querySelectorAll('[data-action-review-card]')).toHaveLength(1);
 
 		cleanup();
 	});
@@ -132,6 +179,24 @@ describe('pet-playground-action-review-demo integration', () => {
 
 		expect(getRequiredElement<HTMLElement>(root, '[data-action-review-preview-stage]').getAttribute('data-playback-mode')).toBe('loop');
 		expect(getRequiredElement<HTMLElement>(root, '[data-action-review-preview-pane]').textContent).toContain('循环播放');
+
+		cleanup();
+	});
+
+	it('returns preview control to review actions after selecting the idle baseline card', () => {
+		const { root, cleanup } = mountDemo();
+
+		getRequiredElement<HTMLButtonElement>(root, '[data-action-review-group-nav="system"]').click();
+		getRequiredElement<HTMLButtonElement>(root, '[data-action-review-card-trigger="idle-baseline"]').click();
+		getRequiredElement<HTMLButtonElement>(root, '[data-action-review-group-nav="healing"]').click();
+		getRequiredElement<HTMLButtonElement>(root, '[data-action-review-card-playback="once"][data-action-review-card-playback-action="soft-breath"]').click();
+
+		const previewStage = getRequiredElement<HTMLElement>(root, '[data-action-review-preview-stage]');
+
+		expect(previewStage.getAttribute('data-preview-kind')).toBe('action');
+		expect(previewStage.getAttribute('data-action-id')).toBe('soft-breath');
+		expect(previewStage.getAttribute('data-base-slot-id')).toBe('idle');
+		expect(getRequiredElement<HTMLElement>(root, '[data-action-review-preview-pane]').textContent).toContain('轻呼吸');
 
 		cleanup();
 	});
