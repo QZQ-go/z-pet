@@ -1,4 +1,3 @@
-import { getAppliedPetActionsForMode } from "./pet-applied-actions";
 import {
 	getPetSlotBindings,
 	type PetAppearanceConfig,
@@ -237,12 +236,12 @@ function resolveTerminalActionGroupPanelState({
 			name: actionGroup.definition.name,
 			previewSrc: resolveAssetForSlot(appearance, slot).src,
 			selectedAppliedActionId: actionGroup.editable.selectedAppliedActionId,
+			selectedAppliedActionPlaybackMode:
+				actionGroup.summary.selectedAppliedActionPlaybackMode,
+			selectedAppliedActionEffectPresets:
+				actionGroup.summary.selectedAppliedActionEffectPresets,
 		}),
 	};
-}
-
-function getEffectPresetTokens(effectPresets: readonly string[]): string {
-	return effectPresets.join(" ");
 }
 
 function escapeHtml(value: string): string {
@@ -270,45 +269,30 @@ function resolveFirstNonEmptyGalleryLabel(...values: unknown[]): string | null {
 	return null;
 }
 
-function resolveTerminalPreviewAction(
-	slot: PetVisualSlot,
-	selectedAppliedActionId: string | null,
-) {
-	const appliedActions = getAppliedPetActionsForMode(slot);
-
-	if (appliedActions.length === 0) {
-		return null;
-	}
-
-	const selectedAppliedAction =
-		selectedAppliedActionId === null
-			? null
-			: appliedActions.find((action) => action.reviewActionId === selectedAppliedActionId) ?? null;
-
-	if (selectedAppliedAction !== null) {
-		return selectedAppliedAction;
-	}
-
-	return appliedActions[0] ?? null;
-}
-
 function renderTerminalActionGroupPreviewMedia({
 	slot,
 	name,
 	previewSrc,
 	selectedAppliedActionId,
+	selectedAppliedActionPlaybackMode,
+	selectedAppliedActionEffectPresets,
 }: {
 	slot: PetVisualSlot;
 	name: string;
 	previewSrc: string;
 	selectedAppliedActionId: string | null;
+	selectedAppliedActionPlaybackMode: "once" | "loop" | null;
+	selectedAppliedActionEffectPresets: string;
 }): string {
-	const previewAction = resolveTerminalPreviewAction(slot, selectedAppliedActionId);
 	const escapedSlot = escapeHtml(slot);
 	const escapedName = escapeHtml(name);
 	const escapedPreviewSrc = escapeHtml(previewSrc);
 
-	if (previewAction === null) {
+	if (
+		slot === "idle"
+		|| selectedAppliedActionId === null
+		|| selectedAppliedActionPlaybackMode === null
+	) {
 		return `<img class="pet-console-asset-card__preview pet-terminal-action-card__preview" data-settings-preview="${escapedSlot}" src="${escapedPreviewSrc}" alt="${escapedName}" />`;
 	}
 
@@ -316,9 +300,9 @@ function renderTerminalActionGroupPreviewMedia({
 		<span
 			class="pet-terminal-action-card__preview-stage"
 			data-action-review-preview-stage
-			data-action-id="${escapeHtml(previewAction.reviewActionId)}"
-			data-playback-mode="loop"
-			data-effect-presets="${escapeHtml(getEffectPresetTokens(previewAction.effectPresets))}"
+			data-action-id="${escapeHtml(selectedAppliedActionId)}"
+			data-playback-mode="${escapeHtml(selectedAppliedActionPlaybackMode)}"
+			data-effect-presets="${escapeHtml(selectedAppliedActionEffectPresets)}"
 		>
 			<span class="pet-playground-action-review__preview-frame">
 				<span class="pet-playground-action-review__preview-tilt">
@@ -935,17 +919,25 @@ function renderTerminalActionCardList({
 							name: groupDefinition.name,
 							previewSrc,
 							selectedAppliedActionId: editable.selectedAppliedActionId,
+							selectedAppliedActionPlaybackMode:
+								summary.selectedAppliedActionPlaybackMode,
+							selectedAppliedActionEffectPresets:
+								summary.selectedAppliedActionEffectPresets,
 						});
 					const statusLabel = editable.isCustomized ? "Custom" : "Default";
-					const actionSummary = summary.runtimeActionSummary;
-					const selectDisabled = !summary.canSwitchAction;
-					const actionFieldLabel = '动作模板';
-					const actionFieldHint = summary.availableAppliedActions.length === 0
-						? '该动作组尚未注册模板。'
-						: '修改后会在下次进入该动作组时生效。';
-					const summaryMeta = formatTerminalActionSummaryMeta({
-						durationMs: editable.durationMs,
-						runtimeActionSummary: actionSummary,
+						const actionSummary = summary.runtimeActionSummary;
+						const selectDisabled = !summary.canSwitchAction;
+						const actionFieldLabel = '动作模板';
+						const actionFieldHint = summary.availableAppliedActions.length === 0
+							? '该动作组尚未注册模板。'
+							: '修改后会在下次进入该动作组时生效。';
+						const idleDefaultOption =
+							actionGroup.slot === 'idle' && editable.selectedAppliedActionId === null
+								? '<option value="" selected>默认待机</option>'
+								: '';
+						const summaryMeta = formatTerminalActionSummaryMeta({
+							durationMs: editable.durationMs,
+							runtimeActionSummary: actionSummary,
 							statusLabel,
 						});
 						const freeActivityDetailToggle =
@@ -1005,20 +997,20 @@ function renderTerminalActionCardList({
 										<span class="pet-console-field__hint">修改后会同步更新该动作组的停留时长；动作模板会在下次进入该动作组时生效。</span>
 									</label>
 										<label class="pet-console-field" for="terminal-action-type-${actionGroup.slot}">
-											<div class="pet-console-field__header">
-												<span class="pet-console-field__title">${actionFieldLabel}</span>
-											</div>
-									<select id="terminal-action-type-${actionGroup.slot}" class="pet-terminal-action-card__select" data-terminal-action-type="${actionGroup.slot}"${selectDisabled ? " disabled" : ""}>
-										${summary.availableAppliedActions.length === 0
-											? `<option value="" selected>该动作组尚未注册模板</option>`
-											: summary.availableAppliedActions
-												.map(
-													(action) => `<option value="${action.id}"${action.id === editable.selectedAppliedActionId ? " selected" : ""}>${action.label}</option>`,
-												)
-												.join("")}
-									</select>
-									<span class="pet-console-field__hint">${actionFieldHint}</span>
-								</label>
+							<div class="pet-console-field__header">
+								<span class="pet-console-field__title">${actionFieldLabel}</span>
+							</div>
+							<select id="terminal-action-type-${actionGroup.slot}" class="pet-terminal-action-card__select" data-terminal-action-type="${actionGroup.slot}"${selectDisabled ? " disabled" : ""}>
+								${summary.availableAppliedActions.length === 0
+									? `<option value="" selected>该动作组尚未注册模板</option>`
+									: `${idleDefaultOption}${summary.availableAppliedActions
+										.map(
+											(action) => `<option value="${action.id}"${action.id === editable.selectedAppliedActionId ? " selected" : ""}>${action.label}</option>`,
+										)
+										.join("")}`}
+							</select>
+							<span class="pet-console-field__hint">${actionFieldHint}</span>
+						</label>
 								</div>
 							</div>
 								</div>
