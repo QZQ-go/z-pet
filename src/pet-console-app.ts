@@ -214,6 +214,7 @@ function resolveTerminalActionGroupPanelState({
 	statusLabel: string;
 	runtimeActionSummary: string;
 	selectedAppliedActionId: string | null;
+	selectedTemplatePlaybackLabel: string | null;
 	previewMediaMarkup: string;
 } | null {
 	const terminalModel = createDesktopPetTerminalModel({
@@ -231,13 +232,14 @@ function resolveTerminalActionGroupPanelState({
 		statusLabel: actionGroup.editable.isCustomized ? "Custom" : "Default",
 		runtimeActionSummary: actionGroup.summary.runtimeActionSummary,
 		selectedAppliedActionId: actionGroup.editable.selectedAppliedActionId,
+		selectedTemplatePlaybackLabel: actionGroup.summary.selectedTemplatePlaybackLabel,
 		previewMediaMarkup: renderTerminalActionGroupPreviewMedia({
 			slot,
 			name: actionGroup.definition.name,
 			previewSrc: resolveAssetForSlot(appearance, slot).src,
 			selectedAppliedActionId: actionGroup.editable.selectedAppliedActionId,
-			selectedAppliedActionPlaybackMode:
-				actionGroup.summary.selectedAppliedActionPlaybackMode,
+			selectedTemplatePlaybackType:
+				actionGroup.summary.selectedTemplatePlaybackType,
 			selectedAppliedActionEffectPresets:
 				actionGroup.summary.selectedAppliedActionEffectPresets,
 		}),
@@ -274,14 +276,14 @@ function renderTerminalActionGroupPreviewMedia({
 	name,
 	previewSrc,
 	selectedAppliedActionId,
-	selectedAppliedActionPlaybackMode,
+	selectedTemplatePlaybackType,
 	selectedAppliedActionEffectPresets,
 }: {
 	slot: PetVisualSlot;
 	name: string;
 	previewSrc: string;
 	selectedAppliedActionId: string | null;
-	selectedAppliedActionPlaybackMode: "once" | "loop" | null;
+	selectedTemplatePlaybackType: "once" | "loop" | null;
 	selectedAppliedActionEffectPresets: string;
 }): string {
 	const escapedSlot = escapeHtml(slot);
@@ -291,7 +293,7 @@ function renderTerminalActionGroupPreviewMedia({
 	if (
 		slot === "idle"
 		|| selectedAppliedActionId === null
-		|| selectedAppliedActionPlaybackMode === null
+		|| selectedTemplatePlaybackType === null
 	) {
 		return `<img class="pet-console-asset-card__preview pet-terminal-action-card__preview" data-settings-preview="${escapedSlot}" src="${escapedPreviewSrc}" alt="${escapedName}" />`;
 	}
@@ -301,7 +303,7 @@ function renderTerminalActionGroupPreviewMedia({
 			class="pet-terminal-action-card__preview-stage"
 			data-action-review-preview-stage
 			data-action-id="${escapeHtml(selectedAppliedActionId)}"
-			data-playback-mode="${escapeHtml(selectedAppliedActionPlaybackMode)}"
+			data-playback-mode="${escapeHtml(selectedTemplatePlaybackType)}"
 			data-effect-presets="${escapeHtml(selectedAppliedActionEffectPresets)}"
 		>
 			<span class="pet-playground-action-review__preview-frame">
@@ -919,8 +921,8 @@ function renderTerminalActionCardList({
 							name: groupDefinition.name,
 							previewSrc,
 							selectedAppliedActionId: editable.selectedAppliedActionId,
-							selectedAppliedActionPlaybackMode:
-								summary.selectedAppliedActionPlaybackMode,
+							selectedTemplatePlaybackType:
+								summary.selectedTemplatePlaybackType,
 							selectedAppliedActionEffectPresets:
 								summary.selectedAppliedActionEffectPresets,
 						});
@@ -931,6 +933,17 @@ function renderTerminalActionCardList({
 						const actionFieldHint = summary.availableAppliedActions.length === 0
 							? '该动作组尚未注册模板。'
 							: '修改后会在下次进入该动作组时生效。';
+						const playbackFieldMarkup = summary.selectedTemplatePlaybackLabel === null
+							? ''
+							: `
+								<label class="pet-console-field">
+									<div class="pet-console-field__header">
+										<span class="pet-console-field__title">播放类型</span>
+									</div>
+									<output data-terminal-template-playback="${actionGroup.slot}">${summary.selectedTemplatePlaybackLabel}</output>
+									<span class="pet-console-field__hint">播放类型由当前动作模板决定，不在这里单独修改。</span>
+								</label>
+							`.trim();
 						const idleDefaultOption =
 							actionGroup.slot === 'idle' && editable.selectedAppliedActionId === null
 								? '<option value="" selected>默认待机</option>'
@@ -1000,7 +1013,7 @@ function renderTerminalActionCardList({
 							<div class="pet-console-field__header">
 								<span class="pet-console-field__title">${actionFieldLabel}</span>
 							</div>
-							<select id="terminal-action-type-${actionGroup.slot}" class="pet-terminal-action-card__select" data-terminal-action-type="${actionGroup.slot}"${selectDisabled ? " disabled" : ""}>
+													<select id="terminal-action-type-${actionGroup.slot}" class="pet-terminal-action-card__select" data-terminal-action-type="${actionGroup.slot}"${selectDisabled ? " disabled" : ""}>
 								${summary.availableAppliedActions.length === 0
 									? `<option value="" selected>该动作组尚未注册模板</option>`
 									: `${idleDefaultOption}${summary.availableAppliedActions
@@ -1009,10 +1022,11 @@ function renderTerminalActionCardList({
 										)
 										.join("")}`}
 							</select>
-							<span class="pet-console-field__hint">${actionFieldHint}</span>
-						</label>
-								</div>
-							</div>
+													<span class="pet-console-field__hint">${actionFieldHint}</span>
+												</label>
+												${playbackFieldMarkup}
+										</div>
+									</div>
 								</div>
 							</article>
 						`;
@@ -1573,6 +1587,7 @@ export function mountPetConsoleApp(
 			statusLabel,
 			runtimeActionSummary,
 			selectedAppliedActionId,
+			selectedTemplatePlaybackLabel,
 			previewMediaMarkup,
 		} = panelState;
 		const summaryMeta = root.querySelector<HTMLElement>(
@@ -1592,6 +1607,9 @@ export function mountPetConsoleApp(
 		);
 		const appliedActionHint = root.querySelector<HTMLElement>(
 			`[data-terminal-applied-action="${slot}"]`,
+		);
+		const templatePlaybackOutput = root.querySelector<HTMLOutputElement>(
+			`[data-terminal-template-playback="${slot}"]`,
 		);
 		const previewWrap = root.querySelector<HTMLElement>(
 			`[data-terminal-preview-trigger="${slot}"] .pet-console-asset-card__preview-wrap`,
@@ -1627,6 +1645,10 @@ export function mountPetConsoleApp(
 
 		if (appliedActionHint) {
 			appliedActionHint.textContent = runtimeActionSummary;
+		}
+
+		if (templatePlaybackOutput) {
+			templatePlaybackOutput.textContent = selectedTemplatePlaybackLabel ?? '';
 		}
 
 		if (previewWrap) {

@@ -1313,7 +1313,8 @@ function openRestPhoneTerminalPicker(
 						runtimeActionLabels: ['得意歪头', '害羞抖动'],
 						runtimeActionSummary: '当前动作：害羞抖动',
 						canSwitchAction: true,
-						selectedAppliedActionPlaybackMode: 'once',
+						selectedTemplatePlaybackType: 'once',
+						selectedTemplatePlaybackLabel: '单次播放',
 						selectedAppliedActionEffectPresets: 'micro-tilt',
 						hasRuntimeAction: true,
 						stateGroupId: 'user-feedback',
@@ -1347,6 +1348,8 @@ function openRestPhoneTerminalPicker(
 		expect(actionCard.textContent).toContain('用户触发害羞反馈时使用的动作。');
 		expect(actionCard.textContent).toContain('7s');
 		expect(actionCard.textContent).toContain('当前动作：害羞抖动');
+		expect(actionCard.textContent).toContain('播放类型');
+		expect(actionCard.textContent).toContain('单次播放');
 		expect(actionCard.textContent).toContain('Custom');
 		expect(previewStage?.getAttribute('data-action-id')).toBe('panic-shake');
 
@@ -1572,8 +1575,11 @@ function openRestPhoneTerminalPicker(
 		openTerminalAssetsPanel(root);
 
 		expect(getTerminalActionCard(root, 'rest-tiptoe').textContent).toContain('当前模板：跳一跳');
+		expect(getTerminalActionCard(root, 'rest-tiptoe').textContent).toContain('单次播放');
 		expect(getTerminalActionCard(root, 'feedback-shy').textContent).toContain('当前模板：得意歪头');
+		expect(getTerminalActionCard(root, 'feedback-shy').textContent).toContain('循环播放');
 		expect(getTerminalActionCard(root, 'feedback-shy').textContent).toContain('动作模板');
+		expect(getTerminalActionCard(root, 'feedback-shy').textContent).toContain('播放类型');
 		expect(getTerminalActionCard(root, 'feedback-shy').textContent).toContain('修改后会在下次进入该动作组时生效');
 		expect(getTerminalActionCard(root, 'feedback-shy').textContent).toContain('静息');
 		expect(getTerminalActionCard(root, 'feedback-shy').textContent).not.toContain('动作类型（兼容字段）');
@@ -1669,6 +1675,13 @@ function openRestPhoneTerminalPicker(
 		expect(appliedActionHint.textContent).toContain('当前模板：得意歪头');
 		expect(previewStage.dataset.actionId).toBe('smug-tilt');
 		expect(previewStage.dataset.effectPresets).toContain('micro-tilt');
+		const playbackOutput = actionCard.querySelector<HTMLOutputElement>('[data-terminal-template-playback="feedback-shy"]');
+
+		if (!playbackOutput) {
+			throw new Error('Expected template playback output to mount');
+		}
+
+		expect(playbackOutput.textContent).toBe('循环播放');
 		const previousEffectPresets = previewStage.dataset.effectPresets;
 
 		select.value = 'panic-shake';
@@ -1683,10 +1696,16 @@ function openRestPhoneTerminalPicker(
 		const updatedSummaryMeta = updatedActionCard.querySelector<HTMLElement>('[data-terminal-summary-meta="feedback-shy"]');
 		const updatedAppliedActionHint = updatedActionCard.querySelector<HTMLElement>('[data-terminal-applied-action="feedback-shy"]');
 		const updatedPreviewStage = updatedActionCard.querySelector<HTMLElement>('[data-action-review-preview-stage]');
+		const updatedPlaybackOutput = updatedActionCard.querySelector<HTMLOutputElement>('[data-terminal-template-playback="feedback-shy"]');
+
+		if (!updatedPlaybackOutput) {
+			throw new Error('Expected template playback output to mount');
+		}
 
 		expect(updatedTerminalMain).toBe(terminalMain);
 		expect(updatedActionCard).toBe(actionCard);
 		expect(updatedSelect).toBe(select);
+		expect(updatedPlaybackOutput).toBe(playbackOutput);
 		expect(updatedTerminalMain?.scrollTop).toBe(240);
 		expect(updatedTerminalMain?.scrollLeft).toBe(12);
 		expect(updatedSummaryMeta?.textContent).toContain('当前模板：害羞抖动');
@@ -1694,6 +1713,7 @@ function openRestPhoneTerminalPicker(
 		expect(updatedPreviewStage?.dataset.actionId).toBe('panic-shake');
 		expect(updatedPreviewStage?.dataset.effectPresets).not.toBe(previousEffectPresets);
 		expect(updatedPreviewStage?.dataset.playbackMode).toBe('once');
+		expect(updatedPlaybackOutput.textContent).toBe('单次播放');
 	});
 
 	it('resets the shared panel scroll when switching to a different console section', () => {
@@ -1845,7 +1865,8 @@ function openRestPhoneTerminalPicker(
 						runtimeActionLabels: ['得意歪头', '害羞抖动'],
 						runtimeActionSummary: '当前动作：害羞抖动',
 						canSwitchAction: true,
-						selectedAppliedActionPlaybackMode: 'once',
+						selectedTemplatePlaybackType: 'once',
+						selectedTemplatePlaybackLabel: '单次播放',
 						selectedAppliedActionEffectPresets: 'micro-tilt',
 						hasRuntimeAction: true,
 						stateGroupId: 'user-feedback',
