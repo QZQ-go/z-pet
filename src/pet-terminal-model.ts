@@ -1,6 +1,5 @@
 import type { PetVisualSlot } from './pet-appearance';
 import { getAppliedPetActionsForMode } from './pet-applied-actions';
-import { PET_ACTION_REVIEW_BASE_SLOTS } from './pet-playground-action-review-model';
 
 export interface PetActionGroupSetting {
   durationMs: number;
@@ -252,22 +251,18 @@ function createRuntimeActionSummary(
   selectedAppliedActionLabel: string | null,
 ): string {
   if (selectedAppliedActionLabel !== null) {
-    return `当前动作：${selectedAppliedActionLabel}`;
+    return `当前模板：${selectedAppliedActionLabel}`;
   }
 
   if (runtimeActionLabels.length === 0) {
     return '该动作组尚未注册模板';
   }
 
-  return `当前已应用动作：${runtimeActionLabels.join(' / ')}`;
+  return `可选模板：${runtimeActionLabels.join(' / ')}`;
 }
 
-function resolveTerminalAppliedActionLabel(slot: PetVisualSlot, label: string): string {
-  if (slot === 'idle') {
-    return PET_ACTION_REVIEW_BASE_SLOTS.idle.label;
-  }
-
-  return label;
+function resolveTerminalAppliedActionLabel(_slot: PetVisualSlot, label: string): string {
+	return label;
 }
 
 function createEditableProjection(
@@ -295,7 +290,10 @@ function createActionGroupSummary(
     label: resolveTerminalAppliedActionLabel(slot, action.label),
   }));
   const defaultAppliedAction = appliedActions[0] ?? null;
-  const selectedAppliedAction = editable.selectedAppliedActionId
+  const shouldKeepNullSelection = slot === 'idle' && editable.selectedAppliedActionId === null;
+  const selectedAppliedAction = shouldKeepNullSelection
+    ? null
+    : editable.selectedAppliedActionId
     ? appliedActions.find((action) => action.reviewActionId === editable.selectedAppliedActionId) ?? defaultAppliedAction
     : defaultAppliedAction;
   const runtimeActionLabels = availableAppliedActions.map((action) => action.label);
@@ -331,7 +329,10 @@ function createTerminalActionGroup(
   const summary = createActionGroupSummary(slot, definition, editableProjection);
   const editable = {
     ...editableProjection,
-    selectedAppliedActionId: summary.selectedAppliedActionId,
+    selectedAppliedActionId:
+      slot === 'idle' && editableProjection.selectedAppliedActionId === null
+        ? null
+        : summary.selectedAppliedActionId,
   };
 
   return {

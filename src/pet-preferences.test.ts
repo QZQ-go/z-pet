@@ -53,7 +53,7 @@ describe("pet-preferences", () => {
 		});
 	});
 
-	it("keeps default action groups aligned with canonical runtime defaults when settings are empty", () => {
+	it("keeps idle default unbound while preserving idle template candidates when settings are empty", () => {
 		const preferences = loadPetPreferences(createStorageStub());
 		const model = createDesktopPetTerminalModel({
 			appearanceSources: preferences.appearanceSources,
@@ -63,9 +63,10 @@ describe("pet-preferences", () => {
 		expect(model.actionGroups.find((group) => group.slot === "idle")).toMatchObject({
 			summary: {
 				defaultAppliedActionId: "soft-breath",
+				selectedAppliedActionId: null,
 			},
 			editable: {
-				selectedAppliedActionId: "soft-breath",
+				selectedAppliedActionId: null,
 			},
 		});
 	});
