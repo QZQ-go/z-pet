@@ -101,6 +101,27 @@
 2. 若不是，判断它是否属于已批准、已命名的 UX 例外
 3. 若两者都不是，就按架构 drift 处理，而不是把偏差合理化成“UI 自己的预览逻辑”
 
+## Unified Action Item Invariant
+
+围绕动作模板与默认待机的长期运行时约束，应继续固定为下面这条 invariant：
+
+- runtime、terminal preview 与 playground review 最终应围绕同一套**扁平动作项**事实来源收敛；
+- 其中允许存在少量带系统角色的动作项，例如“默认待机 / 系统基线 / fallback anchor”；
+- 这些系统项与普通动作模板的**结构应保持一致**，但 role metadata 可以不同；
+- 运行时对某个动作项的特殊处理，不应再依赖“它来自另一种形状的数据”这类隐式前提。
+
+这条 invariant 的重点不是要求所有动作项在运行时拥有完全相同的行为，而是要求：
+
+- canonical item shape 保持统一；
+- 特殊项的“不可删除、默认归宿、系统兜底”语义来自显式字段或 role；
+- preview / summary / fallback 只是对统一动作项的解释层，而不是新的事实来源。
+
+因此，若后续继续收口 `idle`、baseline preview、默认模板绑定与 runtime fallback：
+
+1. 应优先把差异收口到 item role / metadata；
+2. 而不是继续新增一套只给 baseline 使用的独立 contract；
+3. 也不应把 runtime fallback helper 直接等同为 canonical baseline item 本身。
+
 ## Applied Action Handoff Invariant
 
 `Pet Runtime` 里的 applied action 只表示“叠加在当前语义态之上的一段临时动作表现”，不表示新的长期语义态。

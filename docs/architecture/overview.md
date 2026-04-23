@@ -155,3 +155,16 @@
 - 新的桌面能力进 Tauri 壳层
 
 不要重新把职责揉回装配文件，也不要再把“控制入口”“偏好设置存储”“运行时配置消费”混写成同一层。
+
+## Unified Action Item Baseline
+
+围绕桌宠动作模板的长期技术基准应固定为：**动作模板在结构上使用一套扁平动作项 contract，由不同层在同一结构上附加各自需要的派生信息；系统默认待机之类的特殊项，通过显式语义标签表达，而不是通过独立数据形状表达。**
+
+当前这条基准至少包含下面几条约束：
+
+- playground review、terminal authoring preview、runtime consumption 应尽量围绕同一套动作项事实来源收敛；
+- `idle` / 默认待机 / baseline 这类系统保底项，允许保留不可删除、默认归宿、兜底语义，但这些含义应来自显式元数据；
+- 不允许继续把“普通动作模板”与“基线项”拆成两套互不兼容的长期 contract，只允许在同一扁平结构上区分 item role；
+- `summary`、preview helper、runtime fallback 仍然可以是派生层，但不应反向定义 canonical item shape。
+
+因此，后续若继续收口动作模板相关代码，目标不应是抹掉系统基线语义，而应是把系统语义收纳进统一动作项 contract 中，让不同表面共享结构、只分化解释。
