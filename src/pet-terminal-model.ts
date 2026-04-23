@@ -1,5 +1,5 @@
 import type { PetVisualSlot } from './pet-appearance';
-import { getAppliedPetActionsForMode } from './pet-applied-actions';
+import { getAppliedPetActionsForMode, resolveDefaultAppliedActionIdForMode } from './pet-applied-actions';
 
 export interface PetActionGroupSetting {
   durationMs: number;
@@ -31,6 +31,8 @@ export interface PetTerminalActionGroupDefinition {
   visualSlot: PetVisualSlot;
   name: string;
   description: string;
+  systemRole: 'baseline-fallback' | null;
+  isFallbackAnchor: boolean;
   stateGroupName: string;
   stateGroupTag: string;
   stateGroupRuleSummary: string;
@@ -46,6 +48,7 @@ export interface PetTerminalActionGroupSummary {
   availableAppliedActions: Array<{ id: string; label: string }>;
   defaultAppliedActionId: string | null;
   selectedAppliedActionId: string | null;
+  runtimeSelectedAppliedActionId: string | null;
   selectedAppliedActionLabel: string | null;
   runtimeActionLabels: string[];
   runtimeActionSummary: string;
@@ -82,6 +85,8 @@ const TERMINAL_ACTION_GROUP_DEFINITIONS = [
     visualSlot: 'idle',
     name: '默认动作组',
     description: '静息状态的默认展示动作。',
+    systemRole: 'baseline-fallback',
+    isFallbackAnchor: true,
     stateGroupName: '静息状态组',
     stateGroupTag: '静息',
     stateGroupRuleSummary: '其他状态结束后默认回到这里。',
@@ -92,6 +97,8 @@ const TERMINAL_ACTION_GROUP_DEFINITIONS = [
     visualSlot: 'rest-phone',
     name: '手机动作组',
     description: '自由活动中的拿手机表现。',
+    systemRole: null,
+    isFallbackAnchor: false,
     stateGroupName: '自由活动状态组',
     stateGroupTag: '自由活动',
     stateGroupRuleSummary: '空闲后触发，随机选择动作组，再回到静息态。',
@@ -102,6 +109,8 @@ const TERMINAL_ACTION_GROUP_DEFINITIONS = [
     visualSlot: 'rest-tiptoe',
     name: '踮脚动作组',
     description: '自由活动中的踮脚表现。',
+    systemRole: null,
+    isFallbackAnchor: false,
     stateGroupName: '自由活动状态组',
     stateGroupTag: '自由活动',
     stateGroupRuleSummary: '空闲后触发，随机选择动作组，再回到静息态。',
@@ -112,6 +121,8 @@ const TERMINAL_ACTION_GROUP_DEFINITIONS = [
     visualSlot: 'rest-popsicle',
     name: '冰棍动作组',
     description: '自由活动中的吃冰棍表现。',
+    systemRole: null,
+    isFallbackAnchor: false,
     stateGroupName: '自由活动状态组',
     stateGroupTag: '自由活动',
     stateGroupRuleSummary: '空闲后触发，随机选择动作组，再回到静息态。',
@@ -122,6 +133,8 @@ const TERMINAL_ACTION_GROUP_DEFINITIONS = [
     visualSlot: 'rest-looking',
     name: '张望动作组',
     description: '自由活动中的四处张望表现。',
+    systemRole: null,
+    isFallbackAnchor: false,
     stateGroupName: '自由活动状态组',
     stateGroupTag: '自由活动',
     stateGroupRuleSummary: '空闲后触发，随机选择动作组，再回到静息态。',
@@ -132,6 +145,8 @@ const TERMINAL_ACTION_GROUP_DEFINITIONS = [
     visualSlot: 'feedback-head-pat',
     name: '摸头反馈组',
     description: '用户触发摸头反馈时使用的动作。',
+    systemRole: null,
+    isFallbackAnchor: false,
     stateGroupName: '用户反馈状态组',
     stateGroupTag: '用户反馈',
     stateGroupRuleSummary: '可打断当前状态，结束后回到原状态。',
@@ -142,6 +157,8 @@ const TERMINAL_ACTION_GROUP_DEFINITIONS = [
     visualSlot: 'feedback-shy',
     name: '害羞反馈组',
     description: '用户触发害羞反馈时使用的动作。',
+    systemRole: null,
+    isFallbackAnchor: false,
     stateGroupName: '用户反馈状态组',
     stateGroupTag: '用户反馈',
     stateGroupRuleSummary: '可打断当前状态，结束后回到原状态。',
@@ -152,6 +169,8 @@ const TERMINAL_ACTION_GROUP_DEFINITIONS = [
     visualSlot: 'feedback-phone-call',
     name: '电话反馈组',
     description: '用户触发电话反馈时使用的动作。',
+    systemRole: null,
+    isFallbackAnchor: false,
     stateGroupName: '用户反馈状态组',
     stateGroupTag: '用户反馈',
     stateGroupRuleSummary: '可打断当前状态，结束后回到原状态。',
@@ -162,6 +181,8 @@ const TERMINAL_ACTION_GROUP_DEFINITIONS = [
     visualSlot: 'working',
     name: '工作动作组',
     description: '桌宠进入工作状态时使用的展示动作。',
+    systemRole: null,
+    isFallbackAnchor: false,
     stateGroupName: '工作状态组',
     stateGroupTag: '工作',
     stateGroupRuleSummary: '由外部工作信号驱动。',
@@ -289,13 +310,16 @@ function createActionGroupSummary(
   definition: PetTerminalActionGroupDefinition,
   editable: PetTerminalActionGroupEditableProjection,
 ): PetTerminalActionGroupSummary {
-  const appliedActions = getAppliedPetActionsForMode(slot);
-  const availableAppliedActions = appliedActions.map((action) => ({
-    id: action.reviewActionId,
-    label: resolveTerminalAppliedActionLabel(slot, action.label),
-  }));
-  const defaultAppliedAction = appliedActions[0] ?? null;
-  const shouldKeepNullSelection = slot === 'idle' && editable.selectedAppliedActionId === null;
+	const appliedActions = getAppliedPetActionsForMode(slot);
+	const availableAppliedActions = appliedActions.map((action) => ({
+		id: action.reviewActionId,
+		label: resolveTerminalAppliedActionLabel(slot, action.label),
+	}));
+	const defaultAppliedActionId = resolveDefaultAppliedActionIdForMode(slot);
+	const defaultAppliedAction = defaultAppliedActionId
+		? appliedActions.find((action) => action.reviewActionId === defaultAppliedActionId) ?? appliedActions[0] ?? null
+		: appliedActions[0] ?? null;
+	const shouldKeepNullSelection = slot === 'idle' && editable.selectedAppliedActionId === null;
   const selectedAppliedAction = shouldKeepNullSelection
     ? null
     : editable.selectedAppliedActionId
@@ -306,11 +330,15 @@ function createActionGroupSummary(
     ? resolveTerminalAppliedActionLabel(slot, selectedAppliedAction.label)
     : null;
   const selectedTemplatePlaybackType = selectedAppliedAction?.playbackMode ?? null;
+  const runtimeSelectedAppliedActionId = definition.isFallbackAnchor
+    ? null
+    : selectedAppliedAction?.reviewActionId ?? null;
 
   return {
     availableAppliedActions,
     defaultAppliedActionId: defaultAppliedAction?.reviewActionId ?? null,
     selectedAppliedActionId: selectedAppliedAction?.reviewActionId ?? null,
+    runtimeSelectedAppliedActionId,
     selectedAppliedActionLabel,
     runtimeActionLabels,
     runtimeActionSummary: createRuntimeActionSummary(runtimeActionLabels, selectedAppliedActionLabel),

@@ -1,5 +1,10 @@
-import type { PetActionEffectPreset, PetActionReviewDefinition } from './pet-playground-action-review-model';
-import { getPetActionReviewDefinitionById } from './pet-playground-action-review-model';
+import {
+	getPetActionReviewDefinitionById,
+	PET_ACTION_REVIEW_CANONICAL_ITEMS,
+	type PetActionEffectPreset,
+	type PetActionReviewCanonicalItem,
+	type PetActionReviewDefinition,
+} from './pet-playground-action-review-model';
 import type { PetMode } from './pet-state';
 
 export type PetAppliedActionTriggerType = 'automatic' | 'manual';
@@ -14,6 +19,22 @@ export interface PetAppliedPetAction {
 	definition: PetActionReviewDefinition;
 }
 
+const DEFAULT_APPLIED_ACTION_ID_BY_MODE: Record<PetMode, string | null> = {
+	idle: 'soft-breath',
+	working: 'stumble-bounce',
+	'rest-looking': 'drowsy-drop',
+	'rest-phone': 'paw-tap',
+	'rest-tiptoe': 'stretch-pop',
+	'rest-popsicle': 'sleepy-float',
+	'feedback-head-pat': 'peek-out',
+	'feedback-shy': 'smug-tilt',
+	'feedback-phone-call': 'double-take',
+};
+
+function isRuntimeRegisteredActionTemplate(item: PetActionReviewCanonicalItem): boolean {
+	return item.role === 'action-template' && item.runtimeRegistered;
+}
+
 interface PetAppliedPetActionInput {
 	reviewActionId: string;
 	mode: PetMode;
@@ -21,27 +42,24 @@ interface PetAppliedPetActionInput {
 	runtimeLabelOverride?: string;
 }
 
-const PET_APPLIED_PET_ACTION_INPUTS = [
-	{
-		reviewActionId: 'soft-breath',
-		mode: 'idle',
-		triggerType: 'automatic',
-		runtimeLabelOverride: '静息',
-	},
-	{ reviewActionId: 'paw-tap', mode: 'rest-phone', triggerType: 'automatic' },
-	{ reviewActionId: 'stretch-pop', mode: 'rest-tiptoe', triggerType: 'automatic' },
-	{ reviewActionId: 'sleepy-float', mode: 'rest-popsicle', triggerType: 'automatic' },
-	{ reviewActionId: 'drowsy-drop', mode: 'rest-looking', triggerType: 'automatic' },
-	{ reviewActionId: 'follow-look', mode: 'rest-looking', triggerType: 'automatic' },
-	{ reviewActionId: 'edge-peek', mode: 'rest-looking', triggerType: 'automatic' },
-	{ reviewActionId: 'peek-out', mode: 'feedback-head-pat', triggerType: 'manual' },
-	{ reviewActionId: 'notice-pop', mode: 'feedback-head-pat', triggerType: 'manual' },
-	{ reviewActionId: 'double-take', mode: 'feedback-phone-call', triggerType: 'manual' },
-	{ reviewActionId: 'smug-tilt', mode: 'feedback-shy', triggerType: 'manual' },
-	{ reviewActionId: 'panic-shake', mode: 'feedback-shy', triggerType: 'manual' },
-	{ reviewActionId: 'stumble-bounce', mode: 'working', triggerType: 'automatic' },
-	{ reviewActionId: 'thinking-tilt', mode: 'working', triggerType: 'automatic' },
-] as const satisfies readonly PetAppliedPetActionInput[];
+function inferAppliedActionTriggerType(mode: PetMode): PetAppliedActionTriggerType {
+	return mode.startsWith('feedback-') ? 'manual' : 'automatic';
+}
+
+function createAppliedActionInput(item: PetActionReviewCanonicalItem): PetAppliedPetActionInput {
+	const mode = item.baseSlot as PetMode;
+
+	return {
+		reviewActionId: item.id,
+		mode,
+		triggerType: inferAppliedActionTriggerType(mode),
+		runtimeLabelOverride: item.id === 'soft-breath' ? '静息' : undefined,
+	};
+}
+
+const PET_APPLIED_PET_ACTION_INPUTS = PET_ACTION_REVIEW_CANONICAL_ITEMS
+	.filter(isRuntimeRegisteredActionTemplate)
+	.map(createAppliedActionInput) as readonly PetAppliedPetActionInput[];
 
 const GLOBAL_IDLE_FALLBACK_APPLIED_ACTION_ID = 'soft-breath';
 
@@ -69,6 +87,20 @@ function createAppliedPetAction(action: PetAppliedPetActionInput): PetAppliedPet
 
 export const PET_APPLIED_PET_ACTIONS: readonly PetAppliedPetAction[] =
 	PET_APPLIED_PET_ACTION_INPUTS.map(createAppliedPetAction);
+
+export function resolveDefaultAppliedActionIdForMode(mode: PetMode): string | null {
+	return DEFAULT_APPLIED_ACTION_ID_BY_MODE[mode] ?? null;
+}
+
+function resolveDefaultAppliedActionForMode(mode: PetMode, actions: readonly PetAppliedPetAction[]): PetAppliedPetAction | null {
+	const defaultAppliedActionId = resolveDefaultAppliedActionIdForMode(mode);
+
+	if (!defaultAppliedActionId) {
+		return actions[0] ?? null;
+	}
+
+	return actions.find((action) => action.reviewActionId === defaultAppliedActionId) ?? actions[0] ?? null;
+}
 
 export function getSlotLocalAppliedPetActionsForMode(mode: PetMode): PetAppliedPetAction[] {
 	return PET_APPLIED_PET_ACTIONS.filter((action) => action.mode === mode);
@@ -112,14 +144,15 @@ export function getAppliedPetActionForMode(
 	selectedAppliedActionId?: string | null,
 ): PetAppliedPetAction | null {
 	const actions = getAppliedPetActionsForMode(mode);
+	const defaultAppliedAction = resolveDefaultAppliedActionForMode(mode, actions);
 
 	if (actions.length === 0) {
 		return null;
 	}
 
 	if (selectedAppliedActionId) {
-		return actions.find((action) => action.reviewActionId === selectedAppliedActionId) ?? actions[0] ?? null;
+		return actions.find((action) => action.reviewActionId === selectedAppliedActionId) ?? defaultAppliedAction ?? actions[0] ?? null;
 	}
 
-	return actions[0] ?? null;
+	return defaultAppliedAction ?? actions[0] ?? null;
 }

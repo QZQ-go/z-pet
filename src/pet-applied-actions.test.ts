@@ -3,7 +3,9 @@ import { describe, expect, it } from 'vitest';
 import {
 	getAppliedPetActionsForMode,
 	PET_APPLIED_PET_ACTIONS,
+	resolveDefaultAppliedActionIdForMode,
 } from './pet-applied-actions';
+import { PET_ACTION_REVIEW_CANONICAL_ITEMS } from './pet-playground-action-review-model';
 
 describe('pet-applied-actions', () => {
 	it('maps the reviewed applied actions onto existing runtime modes', () => {
@@ -44,6 +46,7 @@ describe('pet-applied-actions', () => {
 			'thinking-tilt',
 			'soft-breath',
 		]);
+		expect(getAppliedPetActionsForMode('idle').map((action) => action.reviewActionId)).toEqual(['soft-breath']);
 	});
 
 	it('keeps every applied action aligned to the reviewed base slot', () => {
@@ -59,5 +62,25 @@ describe('pet-applied-actions', () => {
 		expect(softBreath).toBeDefined();
 		expect(softBreath?.playbackMode).toBe('loop');
 		expect(softBreath?.effectPresets).toEqual(['translate-y-bob', 'micro-tilt']);
+	});
+
+	it('derives the runtime registry from canonical action-template items and excludes system baseline items', () => {
+		const canonicalActionTemplateIds = PET_ACTION_REVIEW_CANONICAL_ITEMS
+			.filter((item) => item.role === 'action-template' && item.runtimeRegistered)
+			.map((item) => item.id)
+			.sort();
+		const runtimeAppliedIds = PET_APPLIED_PET_ACTIONS
+			.map((action) => action.reviewActionId)
+			.sort();
+
+		expect(runtimeAppliedIds).toEqual(canonicalActionTemplateIds);
+		expect(runtimeAppliedIds).not.toContain('idle-baseline');
+	});
+
+	it('uses an explicit default selection resolver instead of depending on registry order', () => {
+		expect(resolveDefaultAppliedActionIdForMode('idle')).toBe('soft-breath');
+		expect(resolveDefaultAppliedActionIdForMode('rest-phone')).toBe('paw-tap');
+		expect(resolveDefaultAppliedActionIdForMode('feedback-shy')).toBe('smug-tilt');
+		expect(resolveDefaultAppliedActionIdForMode('working')).toBe('stumble-bounce');
 	});
 });

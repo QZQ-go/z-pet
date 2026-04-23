@@ -378,9 +378,20 @@ describe('pet-terminal-model', () => {
 		expect(idleGroup?.summary.defaultAppliedActionId).toBe('soft-breath');
 		expect(idleGroup?.editable.selectedAppliedActionId).toBe(null);
 		expect(idleGroup?.summary.selectedAppliedActionId).toBe(null);
+		expect(idleGroup?.summary.runtimeSelectedAppliedActionId).toBe(null);
 		expect(idleGroup?.summary.selectedAppliedActionLabel).toBe(null);
 		expect(idleGroup?.summary.runtimeActionSummary).toBe('可选模板：静息');
 		expect(idleGroup?.summary.canSwitchAction).toBe(false);
+		expect(idleGroup?.definition.systemRole).toBe('baseline-fallback');
+		expect(idleGroup?.definition.isFallbackAnchor).toBe(true);
+	});
+
+	it('keeps non-idle groups out of the system baseline role', () => {
+		const restPhoneGroup = getActionGroup('rest-phone');
+
+		expect(restPhoneGroup?.definition.systemRole).toBe(null);
+		expect(restPhoneGroup?.definition.isFallbackAnchor).toBe(false);
+		expect(restPhoneGroup?.summary.runtimeSelectedAppliedActionId).toBe('paw-tap');
 	});
 
   it('prefers a valid stored selected applied action id over the slot default', () => {
@@ -398,6 +409,7 @@ describe('pet-terminal-model', () => {
 		]);
     expect(shyGroup?.summary.defaultAppliedActionId).toBe('smug-tilt');
     expect(shyGroup?.editable.selectedAppliedActionId).toBe('panic-shake');
+    expect(shyGroup?.summary.runtimeSelectedAppliedActionId).toBe('panic-shake');
     expect(shyGroup?.summary.selectedAppliedActionLabel).toBe('害羞抖动');
     expect(shyGroup?.summary.canSwitchAction).toBe(true);
   });
@@ -421,6 +433,7 @@ describe('pet-terminal-model', () => {
 		]);
     expect(shyGroup?.summary.defaultAppliedActionId).toBe('smug-tilt');
     expect(shyGroup?.editable.selectedAppliedActionId).toBe('smug-tilt');
+    expect(shyGroup?.summary.runtimeSelectedAppliedActionId).toBe('smug-tilt');
     expect(shyGroup?.summary.selectedAppliedActionLabel).toBe('得意歪头');
     expect(shyGroup?.summary.canSwitchAction).toBe(true);
   });
