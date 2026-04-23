@@ -341,7 +341,7 @@ describe('pet-runtime boundary composition', () => {
 				baseAssetSrc: string;
 				effectPresets: readonly ['alert-pop', 'freeze-then-release'];
 				durationMs: 1200;
-				loopMode: 'once';
+				playbackType: 'once';
 				requiresNewArt: true;
 				notes: string;
 			};
@@ -363,7 +363,7 @@ describe('pet-runtime boundary composition', () => {
 				baseAssetSrc: '/feedback-phone-call.webp',
 				effectPresets: ['alert-pop', 'freeze-then-release'] as const,
 				durationMs: 1200 as const,
-				loopMode: 'once' as const,
+				playbackType: 'once' as const,
 				requiresNewArt: true as const,
 				notes: '测试用动作。',
 			},

@@ -56,7 +56,7 @@ export interface PetActionReviewDefinition {
 	baseAssetSrc: string;
 	effectPresets: PetActionEffectPreset[];
 	durationMs: number;
-	loopMode: 'once' | 'loop';
+	playbackType: 'once' | 'loop';
 	requiresNewArt: boolean;
 	notes: string;
 }
@@ -177,7 +177,7 @@ interface PetActionReviewDefinitionInput {
 	baseAssetSrc: string;
 	effectPresets: PetActionEffectPreset[];
 	durationMs: number;
-	loopMode: 'once' | 'loop';
+	playbackType: 'once' | 'loop';
 	requiresNewArt: boolean;
 	notes: string;
 }
@@ -227,7 +227,7 @@ const PET_ACTION_REVIEW_DEFINITION_INPUTS = [
 		baseAssetSrc: idle,
 		effectPresets: ['translate-y-bob', 'micro-tilt'],
 		durationMs: 2400,
-		loopMode: 'loop',
+		playbackType: 'loop',
 		requiresNewArt: false,
 		notes: '第一轮评审里可安全复用的姿态。',
 	},
@@ -241,7 +241,7 @@ const PET_ACTION_REVIEW_DEFINITION_INPUTS = [
 		baseAssetSrc: feedbackShy,
 		effectPresets: ['soft-opacity-breath', 'freeze-then-release'],
 		durationMs: 1800,
-		loopMode: 'loop',
+		playbackType: 'loop',
 		requiresNewArt: false,
 		notes: '适合直接复用现有的柔和姿态。',
 	},
@@ -255,7 +255,7 @@ const PET_ACTION_REVIEW_DEFINITION_INPUTS = [
 		baseAssetSrc: restLooking,
 		effectPresets: ['translate-y-bob', 'micro-tilt'],
 		durationMs: 2200,
-		loopMode: 'once',
+		playbackType: 'once',
 		requiresNewArt: false,
 		notes: '动作幅度要小，重点放在软绵绵的节奏。',
 	},
@@ -269,7 +269,7 @@ const PET_ACTION_REVIEW_DEFINITION_INPUTS = [
 		baseAssetSrc: restTiptoe,
 		effectPresets: ['overshoot-bounce', 'scale-pulse'],
 		durationMs: 1600,
-		loopMode: 'once',
+		playbackType: 'once',
 		requiresNewArt: true,
 		notes: '在专用伸展姿态出现前先临时绑定现有素材。',
 	},
@@ -283,7 +283,7 @@ const PET_ACTION_REVIEW_DEFINITION_INPUTS = [
 		baseAssetSrc: restPopsicle,
 		effectPresets: ['translate-y-bob', 'soft-opacity-breath'],
 		durationMs: 2600,
-		loopMode: 'loop',
+		playbackType: 'loop',
 		requiresNewArt: true,
 		notes: '在专用漂浮姿态出现前先临时绑定现有素材。',
 	},
@@ -297,7 +297,7 @@ const PET_ACTION_REVIEW_DEFINITION_INPUTS = [
 		baseAssetSrc: feedbackHeadPat,
 		effectPresets: ['peek-hide-reveal', 'micro-tilt'],
 		durationMs: 1500,
-		loopMode: 'once',
+		playbackType: 'once',
 		requiresNewArt: true,
 		notes: '在专用探头姿态出现前先临时绑定现有素材。',
 	},
@@ -311,7 +311,7 @@ const PET_ACTION_REVIEW_DEFINITION_INPUTS = [
 		baseAssetSrc: feedbackPhoneCall,
 		effectPresets: ['alert-pop', 'freeze-then-release'],
 		durationMs: 1200,
-		loopMode: 'once',
+		playbackType: 'once',
 		requiresNewArt: true,
 		notes: '在专用回望姿态出现前先临时绑定现有素材。',
 	},
@@ -325,7 +325,7 @@ const PET_ACTION_REVIEW_DEFINITION_INPUTS = [
 		baseAssetSrc: working,
 		effectPresets: ['overshoot-bounce', 'micro-tilt'],
 		durationMs: 1700,
-		loopMode: 'once',
+		playbackType: 'once',
 		requiresNewArt: true,
 		notes: '先临时绑定在现有站立姿态上。',
 	},
@@ -339,7 +339,7 @@ const PET_ACTION_REVIEW_DEFINITION_INPUTS = [
 		baseAssetSrc: feedbackShy,
 		effectPresets: ['micro-tilt', 'scale-pulse'],
 		durationMs: 1400,
-		loopMode: 'loop',
+		playbackType: 'loop',
 		requiresNewArt: true,
 		notes: '在专用得意姿态出现前先临时绑定现有素材。',
 	},
@@ -353,7 +353,7 @@ const PET_ACTION_REVIEW_DEFINITION_INPUTS = [
 		baseAssetSrc: feedbackShy,
 		effectPresets: ['alert-pop', 'micro-tilt'],
 		durationMs: 900,
-		loopMode: 'once',
+		playbackType: 'once',
 		requiresNewArt: true,
 		notes: '在专用害羞抖动姿态出现前先临时绑定现有素材。',
 	},
@@ -367,7 +367,7 @@ const PET_ACTION_REVIEW_DEFINITION_INPUTS = [
 		baseAssetSrc: feedbackHeadPat,
 		effectPresets: ['alert-pop', 'translate-y-bob'],
 		durationMs: 1100,
-		loopMode: 'once',
+		playbackType: 'once',
 		requiresNewArt: false,
 		notes: '直接复用现有的反应型姿态。',
 	},
@@ -381,7 +381,7 @@ const PET_ACTION_REVIEW_DEFINITION_INPUTS = [
 		baseAssetSrc: feedbackShy,
 		effectPresets: ['peek-hide-reveal', 'soft-opacity-breath'],
 		durationMs: 1400,
-		loopMode: 'loop',
+		playbackType: 'loop',
 		requiresNewArt: false,
 		notes: '和现有害羞姿态的匹配度已经足够高。',
 	},
@@ -395,7 +395,7 @@ const PET_ACTION_REVIEW_DEFINITION_INPUTS = [
 		baseAssetSrc: restPhone,
 		effectPresets: ['overshoot-bounce', 'micro-tilt'],
 		durationMs: 1000,
-		loopMode: 'once',
+		playbackType: 'once',
 		requiresNewArt: true,
 		notes: '在专用轻点姿态出现前先临时绑定现有素材。',
 	},
@@ -409,7 +409,7 @@ const PET_ACTION_REVIEW_DEFINITION_INPUTS = [
 		baseAssetSrc: restLooking,
 		effectPresets: ['micro-tilt', 'translate-y-bob'],
 		durationMs: 1700,
-		loopMode: 'loop',
+		playbackType: 'loop',
 		requiresNewArt: false,
 		notes: '很适合复用现在这张张望姿态。',
 	},
@@ -423,7 +423,7 @@ const PET_ACTION_REVIEW_DEFINITION_INPUTS = [
 		baseAssetSrc: feedbackPhoneCall,
 		effectPresets: ['scale-pulse', 'micro-tilt'],
 		durationMs: 1300,
-		loopMode: 'once',
+		playbackType: 'once',
 		requiresNewArt: true,
 		notes: '在专用挥手姿态出现前先临时绑定现有素材。',
 	},
@@ -437,7 +437,7 @@ const PET_ACTION_REVIEW_DEFINITION_INPUTS = [
 		baseAssetSrc: working,
 		effectPresets: ['micro-tilt', 'soft-opacity-breath'],
 		durationMs: 1900,
-		loopMode: 'loop',
+		playbackType: 'loop',
 		requiresNewArt: false,
 		notes: '和现有工作姿态的复用性很好。',
 	},
@@ -451,7 +451,7 @@ const PET_ACTION_REVIEW_DEFINITION_INPUTS = [
 		baseAssetSrc: idle,
 		effectPresets: ['translate-y-bob', 'soft-opacity-breath'],
 		durationMs: 2100,
-		loopMode: 'loop',
+		playbackType: 'loop',
 		requiresNewArt: false,
 		notes: '重点是轻，不要像真的打断工作。',
 	},
@@ -465,7 +465,7 @@ const PET_ACTION_REVIEW_DEFINITION_INPUTS = [
 		baseAssetSrc: restLooking,
 		effectPresets: ['peek-hide-reveal', 'alert-pop'],
 		durationMs: 1500,
-		loopMode: 'once',
+		playbackType: 'once',
 		requiresNewArt: true,
 		notes: '在专用边缘姿态出现前先临时绑定现有素材。',
 	},

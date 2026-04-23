@@ -62,7 +62,7 @@ function createAppliedPetAction(action: PetAppliedPetActionInput): PetAppliedPet
 		...action,
 		label: action.runtimeLabelOverride ?? definition.label,
 		effectPresets: definition.effectPresets,
-		playbackMode: definition.loopMode,
+		playbackMode: definition.playbackType,
 		definition,
 	};
 }
