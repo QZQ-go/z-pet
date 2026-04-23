@@ -40,10 +40,14 @@ function expectNoRule(selector: string | RegExp): void {
   expect(styles).not.toMatch(new RegExp(`${selectorSource}\\s*\\{`, flags));
 }
 
-describe('styles', () => {
-	it('lets the search field styling vary per review draft and gives the third card the glass-plus-quiet hybrid treatment', () => {
-		expectRuleContains('[data-design-draft-search-row]', [
-			/padding:\s*var\(--pet-design-draft-search-padding\);/,
+	describe('styles', () => {
+	it('keeps action-review card controls as a compact left-aligned cluster', () => {
+		expectRuleContains('.pet-playground-action-review__card-controls', [/justify-content:\s*flex-start;/]);
+	});
+
+		it('lets the search field styling vary per review draft and gives the third card the glass-plus-quiet hybrid treatment', () => {
+			expectRuleContains('[data-design-draft-search-row]', [
+				/padding:\s*var\(--pet-design-draft-search-padding\);/,
 			/border:\s*var\(--pet-design-draft-search-border-width\)\s+solid\s+var\(--pet-design-draft-search-border\);/,
 			/border-radius:\s*var\(--pet-design-draft-search-radius\);/,
 		]);
@@ -469,6 +473,34 @@ describe('styles', () => {
 			/grid-template-columns:\s*minmax\(0,\s*1\.6fr\)\s*minmax\(320px,\s*380px\);/,
 			/gap:\s*24px;/,
 		]);
+		expectRuleContains('.pet-playground-action-review__card-semantics', [
+			/display:\s*grid;/,
+			/gap:\s*4px;/,
+		]);
+		expectRuleContains('.pet-playground-action-review__card-semantic', [
+			/margin:\s*0;/,
+			/color:\s*var\(--pet-console-muted\);/,
+			/font-size:\s*12px;/,
+			/line-height:\s*1\.5;/,
+		]);
+		expectRuleOmits('.pet-playground-action-review__card-semantic', [
+			/border:/,
+			/background:/,
+			/backdrop-filter:/,
+			/padding:/,
+			/display:\s*flex;/,
+			/gap:/,
+		]);
+		expectNoRule('.pet-playground-action-review__card-semantic-label');
+		expectNoRule('.pet-playground-action-review__card-semantic-value');
+		expectRuleContains('.pet-playground-action-review__detail-panel', [
+			/display:\s*grid;/,
+			/gap:\s*8px;/,
+			/padding:\s*10px\s+12px;/,
+			/border-top:\s*1px\s+solid\s+var\(--pet-context-menu-border\);/,
+		]);
+		expectNoRule('.pet-playground-action-review__detail-overlay');
+		expectNoRule('.pet-playground-action-review__detail-sheet');
 		expectRuleContains('.pet-playground-action-review__preview-stage', [
 			/min-height:\s*560px;/,
 			/overflow:\s*hidden;/,
@@ -482,6 +514,7 @@ describe('styles', () => {
 		expectRuleContains('[data-action-review-preview-stage][data-effect-presets~="soft-opacity-breath"][data-playback-mode="loop"] .pet-playground-action-review__preview-image', [
 			/animation:\s*pet-action-review-opacity-loop\s+2\.6s\s+ease-in-out\s+infinite;/,
 		]);
+		expectNoRule('.pet-playground-action-review__semantic-panel');
 		expect(styles).not.toMatch(/\.pet-playground-action-review[^\n]*pet-terminal-picker__/);
 		expect(styles).not.toMatch(/\.pet-playground-action-review[^\n]*pet-gallery-preview-window__/);
 	});
