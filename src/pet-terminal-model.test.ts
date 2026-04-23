@@ -341,7 +341,8 @@ describe('pet-terminal-model', () => {
 				runtimeActionLabels: ['跳一跳', '静息'],
 				runtimeActionSummary: '当前模板：跳一跳',
 				selectedAppliedActionLabel: '跳一跳',
-				selectedAppliedActionPlaybackMode: 'once',
+				selectedTemplatePlaybackType: 'once',
+				selectedTemplatePlaybackLabel: '单次播放',
 			},
     });
     expect(tiptoeGroup?.summary.selectedAppliedActionEffectPresets).toContain('overshoot-bounce');
@@ -359,7 +360,8 @@ describe('pet-terminal-model', () => {
 				runtimeActionLabels: ['得意歪头', '害羞抖动', '静息'],
 				runtimeActionSummary: '当前模板：得意歪头',
 				selectedAppliedActionLabel: '得意歪头',
-				selectedAppliedActionPlaybackMode: 'loop',
+				selectedTemplatePlaybackType: 'loop',
+				selectedTemplatePlaybackLabel: '循环播放',
 			},
     });
     expect(shyGroup?.summary.selectedAppliedActionEffectPresets).toContain('micro-tilt');

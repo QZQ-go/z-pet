@@ -50,7 +50,8 @@ export interface PetTerminalActionGroupSummary {
   runtimeActionLabels: string[];
   runtimeActionSummary: string;
   canSwitchAction: boolean;
-  selectedAppliedActionPlaybackMode: 'once' | 'loop' | null;
+  selectedTemplatePlaybackType: 'once' | 'loop' | null;
+  selectedTemplatePlaybackLabel: string | null;
   selectedAppliedActionEffectPresets: string;
   hasRuntimeAction: boolean;
   stateGroupId: PetTerminalStateGroupId;
@@ -265,6 +266,10 @@ function resolveTerminalAppliedActionLabel(_slot: PetVisualSlot, label: string):
 	return label;
 }
 
+function getTemplatePlaybackLabel(playbackType: 'once' | 'loop'): string {
+	return playbackType === 'once' ? '单次播放' : '循环播放';
+}
+
 function createEditableProjection(
   slot: PetVisualSlot,
   appearanceSources: Partial<Record<PetVisualSlot, string>>,
@@ -300,6 +305,7 @@ function createActionGroupSummary(
   const selectedAppliedActionLabel = selectedAppliedAction
     ? resolveTerminalAppliedActionLabel(slot, selectedAppliedAction.label)
     : null;
+  const selectedTemplatePlaybackType = selectedAppliedAction?.playbackMode ?? null;
 
   return {
     availableAppliedActions,
@@ -309,7 +315,10 @@ function createActionGroupSummary(
     runtimeActionLabels,
     runtimeActionSummary: createRuntimeActionSummary(runtimeActionLabels, selectedAppliedActionLabel),
     canSwitchAction: availableAppliedActions.length > 1,
-    selectedAppliedActionPlaybackMode: selectedAppliedAction?.playbackMode ?? null,
+    selectedTemplatePlaybackType,
+    selectedTemplatePlaybackLabel: selectedTemplatePlaybackType === null
+      ? null
+      : getTemplatePlaybackLabel(selectedTemplatePlaybackType),
     selectedAppliedActionEffectPresets: selectedAppliedAction?.effectPresets.join(' ') ?? '',
     hasRuntimeAction: runtimeActionLabels.length > 0,
     stateGroupId: definition.behaviorState,
