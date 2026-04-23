@@ -1,8 +1,10 @@
 import {
+	PET_ACTION_REVIEW_CANONICAL_ITEMS,
 	getPetActionEffectPresetLabel,
 	PET_ACTION_REVIEW_BASE_SLOTS,
 	PET_ACTION_REVIEW_DEFINITIONS,
 	PET_ACTION_REVIEW_GROUPS,
+	type PetActionReviewCanonicalItem,
 	type PetActionEffectPreset,
 	type PetActionReviewDefinition,
 	type PetActionReviewGroupId,
@@ -74,6 +76,10 @@ const IDLE_BASELINE_PREVIEW_PLAYBACK_MODE = 'loop' as const;
 const IDLE_BASELINE_PREVIEW_EFFECT_PRESETS = ['translate-y-bob', 'micro-tilt'] as const satisfies readonly PetActionEffectPreset[];
 const IDLE_BASELINE_MISALIGNMENT_LABEL = '未对齐';
 const IDLE_BASELINE_MISALIGNMENT_NOTE = '当前预览尚未对齐真实 runtime 待机动作';
+
+function getCanonicalItemById(itemId: string): PetActionReviewCanonicalItem | undefined {
+	return PET_ACTION_REVIEW_CANONICAL_ITEMS.find((item) => item.id === itemId);
+}
 
 function getPlaybackModeLabel(playbackMode: 'once' | 'loop'): string {
 	return playbackMode === 'once' ? '播放一次' : '循环播放';
@@ -151,7 +157,21 @@ function getFocusedAction(
 
 function getReviewItemsForGroup(groupId: PetActionReviewDemoGroupId): PetActionReviewSurfaceItem[] {
 	if (groupId === SYSTEM_GROUP_ID) {
-		return [IDLE_BASELINE_ITEM];
+		const idleBaselineItem = getCanonicalItemById(IDLE_BASELINE_ITEM.id);
+
+		if (!idleBaselineItem) {
+			return [IDLE_BASELINE_ITEM];
+		}
+
+		return [{
+			...IDLE_BASELINE_ITEM,
+			id: idleBaselineItem.id as 'idle-baseline',
+			label: idleBaselineItem.label,
+			englishName: idleBaselineItem.englishName,
+			description: idleBaselineItem.description,
+			baseAssetSrc: idleBaselineItem.baseAssetSrc,
+			baseSlotId: 'idle',
+		}];
 	}
 
 	return getActionsForGroup(groupId).map((action) => ({
@@ -231,9 +251,12 @@ function renderActionReviewCard(
 			<p class="pet-playground-action-review__card-status" data-action-review-card-status>基础姿态：${PET_ACTION_REVIEW_BASE_SLOTS[item.baseSlotId].label}</p>
 			<p class="pet-playground-action-review__card-effects">base slot id · ${item.baseSlotId}</p>
 		`;
+	const itemRole = item.kind === 'action'
+		? getCanonicalItemById(item.action.id)?.role ?? 'action-template'
+		: getCanonicalItemById(item.id)?.role ?? 'system-baseline';
 
 	return `
-		<article class="pet-playground-action-review__card" data-action-review-card="${cardId}" data-selected="${isActive ? 'true' : 'false'}">
+		<article class="pet-playground-action-review__card" data-action-review-card="${cardId}" data-action-review-item-role="${itemRole}" data-selected="${isActive ? 'true' : 'false'}">
 			<div class="pet-playground-action-review__card-copy">
 				<h3 class="pet-playground-action-review__card-title" data-action-review-card-title>${title}</h3>
 				<p class="pet-playground-action-review__card-english-name">${englishName}</p>

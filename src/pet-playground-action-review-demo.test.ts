@@ -48,6 +48,7 @@ describe('pet-playground-action-review-demo integration', () => {
 		expect(baselineTag.textContent).toContain('基线');
 		expect(baselineWarning.textContent).toContain('未对齐');
 		expect(baselineDescription.textContent).toContain('不属于动作提案');
+		expect(baselineCard.getAttribute('data-action-review-item-role')).toBe('system-baseline');
 		expect(root.querySelectorAll('[data-action-review-card]')).toHaveLength(1);
 
 		cleanup();
@@ -71,6 +72,7 @@ describe('pet-playground-action-review-demo integration', () => {
 		expect(root.querySelectorAll('[data-action-review-card]')).toHaveLength(5);
 		expect(softBreathCard).not.toBeNull();
 		expect(root.querySelector('[data-action-review-card="peek-out"]')).toBeNull();
+		expect(softBreathCard.getAttribute('data-action-review-item-role')).toBe('action-template');
 		expect(chineseSemantic.textContent).toBe('中文语义：轻呼吸');
 		expect(englishSemantic.textContent).toBe('English semantic：soft breath');
 		expect(codeSemantic.textContent).toBe('Action code：soft-breath');
