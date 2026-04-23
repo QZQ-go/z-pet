@@ -264,6 +264,32 @@
 
 如果一个卡片同时展示这三类信息，就必须在字段命名和层次上明确区分，而不能让其中一类字段冒充另外两类。
 
+### 终端 preview 的事实来源约束
+
+动作组卡片里的 preview 也属于终端消费 contract 的一部分，因此它不能被当成一个游离于 contract / editable projection / runtime 之外的自由演示层。
+
+默认情况下，终端 preview 应满足下面这条约束：
+
+- preview 使用的动作模板、图片语义、播放模式与其他可见参数，应来自与该卡片相同的一组 canonical fact / editable projection / runtime-consumable fact
+- preview 可以是对 runtime 的可视化投影，但不应在 terminal / console 内部再私自推导一套平行动作语义
+- preview 文案、候选项摘要和 runtime 摘要即使同时存在，也必须明确标注各自回答的问题，而不是互相冒充
+
+换句话说，终端 preview 默认回答的应是：
+
+> 按这组动作当前已保存、已生效或下一次进入时会消费的参数，桌宠会怎样表现。
+
+它不应回答：
+
+- “为了让卡片更灵动，我临时补一套循环播放演示”
+- “为了减少空态，我把别的动作语义借来先演一下，但不告诉用户”
+- “为了省事，我直接沿用另一层 summary 文案，把它当成 preview 事实”
+
+若产品确实需要某种 authoring helper preview，那么这类偏差必须被视为**受控 UX 例外**，并同时满足：
+
+- 它不会改写动作组 contract、持久化绑定或 runtime contract 的事实来源
+- 它在命名上能与 runtime-faithful preview 区分
+- 它在长期架构文档中被显式承认，而不是隐式散落在 UI 适配层
+
 ## 受控新增动作组的边界
 
 当前产品方向已经明确：用户可以在部分桌宠情境下新增动作组，但这不等于动作组 contract 的 ownership 发生转移。
@@ -285,6 +311,7 @@
 3. “当前没有可选动作”描述的是候选项列表为空，不等价于“桌宠当前没有动作”或“这组表演不存在”。
 4. 终端当前稳定开放的可编辑投影，仍需要和 canonical contract、derived summary 做更明确的层次分离。
 5. “允许新增动作组”如果不写清楚受控边界，就容易被误读成“终端可以定义整体行为结构”。
+6. 动作组 preview 如果不共享同一份 editable projection / runtime-consumable fact，就会让“动作模板”“当前表现”“runtime 实际行为”重新混成一团。
 
 这意味着后续代码整理的目标不应是“继续给卡片堆字段”，而应是：
 
@@ -313,6 +340,7 @@
 - `image manager` 是否仍通过语义引用而不是原始路径承接图片资源
 - `terminal / console` 是否仍只投影 contract，而没有重新定义动作组
 - `terminal / console` 当前稳定开放的编辑范围是否仍只限于素材、时长、动作模板
+- 动作组 preview 是否仍从同一份 contract / projection / runtime-consumable fact 推导，而没有额外私造平行动作语义
 - 新增动作组是否仍只允许发生在产品已经开放扩展的桌宠情境里
 - 本文是否仍停留在 contract / ownership 边界，而没有滑向 schema、持久化或 runtime 写入路径设计
 

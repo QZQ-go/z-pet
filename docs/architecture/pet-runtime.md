@@ -73,6 +73,34 @@
 
 长期上，运行时更适合被看作“scheduler / orchestrator / image-manager 等协作者之上的 façade”，而不是“配置读写 + 行为解释 + UI 协调”三者混在一起的超级对象。
 
+## Runtime-Aligned Preview Invariant
+
+`Pet Runtime` 虽然不负责渲染终端 UI，但它应继续被视为动作组 preview 的默认参照面。
+
+只要某个 preview 声称自己是在表达“这组动作当前会怎么演”，那么默认就应满足下面这条长期 invariant：
+
+- preview 应优先对齐 runtime 真正会消费的动作语义、播放方式与可见表现
+- preview 与 runtime 之间如果存在差异，默认应先按 drift 排查，而不是先假定 UI 有权单独定义另一套表现
+- terminal / console 可以为了 authoring 体验做轻量辅助，但这种辅助不能隐式改写 runtime truth
+
+这条 invariant 的核心意思不是“所有 preview 都必须逐帧复刻 runtime DOM”，而是：
+
+- preview 默认回答的是 runtime truth，而不是独立 demo truth
+- 允许存在受控抽象、受控降级或受控保底表现
+- 但只要产生了和 runtime 不一致的结果，就必须能说清这是哪一种**显式 UX 例外**，以及为什么允许它存在
+
+当前长期允许的例外边界应理解为：
+
+- 例外服务于 authoring 可理解性，而不是替代 runtime 定义事实
+- 例外不改变 `selectedAppliedActionId`、动作组 contract、scheduler/orchestrator 语义或 applied action handoff invariant
+- 例外必须在控制面 / contract / runtime 文档中都可追溯，而不是只藏在某个 render helper 或样式特判里
+
+因此，若后续发现 preview 在动作模板、播放模式、标签语义或 handoff 表现上与 runtime 不一致，默认处理顺序应是：
+
+1. 先确认 preview 是否在表达 runtime truth
+2. 若不是，判断它是否属于已批准、已命名的 UX 例外
+3. 若两者都不是，就按架构 drift 处理，而不是把偏差合理化成“UI 自己的预览逻辑”
+
 ## Applied Action Handoff Invariant
 
 `Pet Runtime` 里的 applied action 只表示“叠加在当前语义态之上的一段临时动作表现”，不表示新的长期语义态。
@@ -108,3 +136,4 @@
 - 窗口交互性是否仍由运行时根据命中状态同步
 - 运行时是否仍只消费已整理好的配置，而没有重新接回偏好设置存储细节
 - 一次性 applied action 是否仍在完成后清掉自己，并把视觉连续性交给关键帧终帧对齐来保证
+- 终端 / 控制面 preview 是否仍默认把 runtime 当作参照面；若存在偏差，是否已被记录为受控 UX 例外
