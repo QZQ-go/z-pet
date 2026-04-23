@@ -277,7 +277,7 @@ function openRestPhoneTerminalPicker(
 			storage,
 		});
 
-		expect(root.querySelector('[data-console-shell-layout]')?.getAttribute('data-console-shell-layout')).toBe('overview');
+		expect(root.querySelector('[data-console-shell-layout]')).toBeNull();
 
 		const assetsSummaryRow = root.querySelector<HTMLElement>(
 			'[data-console-summary-row][data-console-target="assets"]',
@@ -289,7 +289,7 @@ function openRestPhoneTerminalPicker(
 
 		assetsSummaryRow.click();
 
-		expect(root.querySelector('[data-console-shell-layout]')?.getAttribute('data-console-shell-layout')).toBe('section');
+		expect(root.querySelector('[data-console-shell-layout]')).toBeNull();
 		expect(root.querySelector('.pet-console-shell--overview')).toBeNull();
 		expect(root.querySelector('[data-console-nav="assets"]')?.getAttribute('aria-current')).toBe('page');
 		expect(root.querySelector('[data-console-panel="assets"]')).not.toBeNull();

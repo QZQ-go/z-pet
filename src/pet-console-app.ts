@@ -1380,14 +1380,8 @@ function renderConsoleMarkup({
 						</section>
 					`.trim();
 
-	const shellClassName =
-		activeSection === "overview"
-			? "pet-console-shell pet-console-shell--overview"
-			: "pet-console-shell";
-	const shellLayout = activeSection === "overview" ? "overview" : "section";
-
 	return `
-	    <div class="${shellClassName}" data-console-shell-layout="${shellLayout}">
+	    <div class="pet-console-shell">
 	      ${renderConsoleSidebar({ activeSection })}
 	      <main class="pet-console-main">
 	        ${panelMarkup}
