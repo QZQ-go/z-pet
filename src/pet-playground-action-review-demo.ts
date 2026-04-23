@@ -1,6 +1,5 @@
 import {
 	getPetActionEffectPresetLabel,
-	PET_ACTION_EFFECT_PRESET_SEMANTICS,
 	PET_ACTION_REVIEW_BASE_SLOTS,
 	PET_ACTION_REVIEW_DEFINITIONS,
 	PET_ACTION_REVIEW_GROUPS,
@@ -13,6 +12,7 @@ import type { PetPlaygroundDemoDefinition } from './pet-playground-registry';
 interface PetActionReviewDemoState {
 	activeGroup: PetActionReviewGroupId;
 	activeActionId: string;
+	detailActionId: string | null;
 	playbackMode: 'once' | 'loop';
 }
 
@@ -32,52 +32,41 @@ function getEffectPresetTokens(effectPresets: readonly PetActionEffectPreset[]):
 	return effectPresets.join(' ');
 }
 
-function renderSemanticValues(
-	values: Array<{
-		label: string;
-		value: string;
-		tone: 'chinese' | 'english' | 'technical';
-	}>,
-): string {
-	return `
-		<div class="pet-playground-action-review__semantic-values">
-			${values
-				.map(
-					({ label, value, tone }) => `
-						<div class="pet-playground-action-review__semantic-value">
-							<p class="pet-playground-action-review__semantic-value-label">${label}</p>
-							<p class="pet-playground-action-review__semantic-value-text" data-semantic-tone="${tone}">${value}</p>
-						</div>
-					`,
-				)
-				.join('')}
-		</div>
-	`;
+function renderCardSemanticItem({
+	label,
+	value,
+	kind,
+}: {
+	label: string;
+	value: string;
+	kind: 'chinese' | 'english' | 'code' | 'effects';
+}): string {
+	return `<p class="pet-playground-action-review__card-semantic" data-action-review-card-semantic="${kind}">${label}：${value}</p>`;
 }
 
-function renderSemanticRow({
-	title,
-	chineseLabel,
-	englishName,
-	technicalLabel,
-	technicalValue,
-	dataAttribute,
-}: {
-	title: string;
-	chineseLabel: string;
-	englishName: string;
-	technicalLabel: string;
-	technicalValue: string;
-	dataAttribute: string;
-}): string {
+function renderActionReviewCardSemantics(action: PetActionReviewDefinition): string {
 	return `
-		<div class="pet-playground-action-review__semantic-row" ${dataAttribute}>
-			<p class="pet-playground-action-review__semantic-row-title">${title}</p>
-			${renderSemanticValues([
-				{ label: 'Chinese name', value: chineseLabel, tone: 'chinese' },
-				{ label: 'English name', value: englishName, tone: 'english' },
-				{ label: technicalLabel, value: technicalValue, tone: 'technical' },
-			])}
+		<div class="pet-playground-action-review__card-semantics">
+			${renderCardSemanticItem({
+				label: '中文语义',
+				value: action.label,
+				kind: 'chinese',
+			})}
+			${renderCardSemanticItem({
+				label: 'English semantic',
+				value: action.englishName,
+				kind: 'english',
+			})}
+			${renderCardSemanticItem({
+				label: 'Action code',
+				value: action.id,
+				kind: 'code',
+			})}
+			${renderCardSemanticItem({
+				label: 'Effect mapping',
+				value: getEffectPresetLabels(action.effectPresets),
+				kind: 'effects',
+			})}
 		</div>
 	`;
 }
@@ -111,8 +100,39 @@ function renderActionReviewGroupNav(activeGroup: PetActionReviewGroupId): string
 	).join('');
 }
 
-function renderActionReviewCard(action: PetActionReviewDefinition, activeActionId: string): string {
+function renderActionReviewDetailPanel(
+	action: PetActionReviewDefinition,
+	playbackMode: 'once' | 'loop',
+): string {
+	const baseSlot = PET_ACTION_REVIEW_BASE_SLOTS[action.baseSlot];
+
+	return `
+		<section class="pet-playground-action-review__detail-panel" data-action-review-detail-panel data-playback-mode="${playbackMode}">
+			<div class="pet-playground-action-review__detail-header">
+				<p class="pet-playground-action-review__detail-eyebrow">低频评审信息</p>
+				<button class="pet-playground-action-review__secondary-action" type="button" data-action-review-detail-close>收起详情</button>
+			</div>
+			<div class="pet-playground-action-review__detail-metadata">
+				<p class="pet-playground-action-review__detail-meta">基础姿态：${baseSlot.label}</p>
+				<p class="pet-playground-action-review__detail-meta">素材状态：${getCurrentArtStatusLabel(action.requiresNewArt)}</p>
+				<p class="pet-playground-action-review__detail-meta">评审素材：${action.baseAssetSrc}</p>
+				<p class="pet-playground-action-review__detail-meta">效果预设：${getEffectPresetLabels(action.effectPresets)}</p>
+				<p class="pet-playground-action-review__detail-meta">时长：${action.durationMs}ms</p>
+				<p class="pet-playground-action-review__detail-meta">播放模式：${getPlaybackModeLabel(playbackMode)}</p>
+				<p class="pet-playground-action-review__detail-notes">备注：${action.notes}</p>
+			</div>
+		</section>
+	`;
+}
+
+function renderActionReviewCard(
+	action: PetActionReviewDefinition,
+	activeActionId: string,
+	detailActionId: string | null,
+	playbackMode: 'once' | 'loop',
+): string {
 	const isActive = action.id === activeActionId;
+	const isDetailExpanded = action.id === detailActionId;
 
 	return `
 		<article class="pet-playground-action-review__card" data-action-review-card="${action.id}" data-selected="${isActive ? 'true' : 'false'}">
@@ -121,10 +141,12 @@ function renderActionReviewCard(action: PetActionReviewDefinition, activeActionI
 				<p class="pet-playground-action-review__card-english-name">${action.englishName}</p>
 				<p class="pet-playground-action-review__card-intention" data-action-review-card-intention>${action.description}</p>
 			</div>
+			${renderActionReviewCardSemantics(action)}
 			<div class="pet-playground-action-review__card-meta">
 				<p class="pet-playground-action-review__card-status" data-action-review-card-status>${getCurrentArtStatusLabel(action.requiresNewArt)}</p>
 				<p class="pet-playground-action-review__card-effects">预设：${getEffectPresetLabels(action.effectPresets)}</p>
 			</div>
+			${isDetailExpanded ? renderActionReviewDetailPanel(action, playbackMode) : ''}
 			<div class="pet-playground-action-review__card-controls" data-action-review-card-controls>
 				<button class="pet-playground-action-review__secondary-action" type="button" data-action-review-card-trigger="${action.id}">查看详情</button>
 				<button class="pet-playground-action-review__secondary-action" type="button" data-action-review-card-playback="once" data-action-review-card-playback-action="${action.id}">播放一次</button>
@@ -175,90 +197,11 @@ function renderActionReviewPreview(
 	`;
 }
 
-function renderActionReviewFocus(
-	action: PetActionReviewDefinition,
-	playbackMode: 'once' | 'loop',
-): string {
-	const baseSlot = PET_ACTION_REVIEW_BASE_SLOTS[action.baseSlot];
-
-	return `
-		<section class="pet-playground-action-review__focus" data-action-review-focus data-playback-mode="${playbackMode}">
-			<div class="pet-playground-action-review__focus-copy">
-				<p class="pet-playground-action-review__focus-eyebrow">动作评审</p>
-				<h2 class="pet-playground-action-review__focus-title" data-action-review-focus-title>${action.label}</h2>
-				<p class="pet-playground-action-review__focus-english-name" data-action-review-focus-english-name>${action.englishName}</p>
-				<p class="pet-playground-action-review__focus-description">${action.description}</p>
-			</div>
-			<section class="pet-playground-action-review__semantic-panel" data-action-review-semantic-map>
-				<div class="pet-playground-action-review__semantic-copy">
-					<p class="pet-playground-action-review__semantic-eyebrow">语义映射</p>
-					<h3 class="pet-playground-action-review__semantic-title">Bilingual semantic layers</h3>
-					<p class="pet-playground-action-review__semantic-caption">把中文名、英文名和技术 ID / token 分开显示，明确区分语义命名与实现标识。</p>
-				</div>
-				<div class="pet-playground-action-review__semantic-list">
-					${renderSemanticRow({
-						title: '动作 / Action',
-						chineseLabel: action.label,
-						englishName: action.englishName,
-						technicalLabel: 'Action ID',
-						technicalValue: action.id,
-						dataAttribute: 'data-action-review-focus-action-semantic',
-					})}
-					${renderSemanticRow({
-						title: '基础姿态 / Base slot',
-						chineseLabel: baseSlot.label,
-						englishName: baseSlot.englishName,
-						technicalLabel: 'Base slot ID',
-						technicalValue: baseSlot.id,
-						dataAttribute: 'data-action-review-focus-base-slot-semantic',
-					})}
-				</div>
-				<div class="pet-playground-action-review__semantic-motion-group">
-					<p class="pet-playground-action-review__semantic-motion-title">动效预设 / Motion presets</p>
-					<div class="pet-playground-action-review__semantic-motion-list" data-action-review-focus-motion-presets>
-						${action.effectPresets
-							.map((preset) => {
-								const semantic = PET_ACTION_EFFECT_PRESET_SEMANTICS[preset];
-
-								return `
-									<div class="pet-playground-action-review__semantic-motion-card" data-action-review-focus-motion-preset="${preset}">
-										${renderSemanticValues([
-											{ label: 'Chinese name', value: semantic.label, tone: 'chinese' },
-											{ label: 'English name', value: semantic.englishName, tone: 'english' },
-											{ label: 'Motion token', value: semantic.id, tone: 'technical' },
-										])}
-									</div>
-								`;
-							})
-							.join('')}
-					</div>
-				</div>
-			</section>
-			<div class="pet-playground-action-review__focus-metadata">
-				<p class="pet-playground-action-review__focus-meta" data-action-review-focus-base-slot>基础姿态：${baseSlot.label}</p>
-				<p class="pet-playground-action-review__focus-meta" data-action-review-focus-art-status>素材状态：${getCurrentArtStatusLabel(action.requiresNewArt)}</p>
-				<p class="pet-playground-action-review__focus-meta" data-action-review-focus-review-asset>评审素材：${action.baseAssetSrc}</p>
-				<p class="pet-playground-action-review__focus-meta" data-action-review-focus-effect-presets>效果预设：${getEffectPresetLabels(action.effectPresets)}</p>
-				<p class="pet-playground-action-review__focus-meta" data-action-review-focus-duration>时长：${action.durationMs}ms</p>
-				<p class="pet-playground-action-review__focus-meta" data-action-review-focus-loop-mode>播放模式：${getPlaybackModeLabel(playbackMode)}</p>
-				<p class="pet-playground-action-review__focus-notes">${action.notes}</p>
-			</div>
-			<div class="pet-playground-action-review__focus-controls" data-action-review-focus-controls>
-				<button class="pet-playground-action-review__primary-action" type="button" data-action-review-playback="once">播放一次</button>
-				<button class="pet-playground-action-review__secondary-action" type="button" data-action-review-playback="loop">循环播放</button>
-			</div>
-		</section>
-	`;
-}
-
 function renderActionReviewSurface(state: PetActionReviewDemoState): string {
 	const focusedAction = getFocusedAction(state.activeGroup, state.activeActionId);
 	const previewMarkup = focusedAction
 		? renderActionReviewPreview(focusedAction, state.playbackMode)
 		: '<section data-action-review-preview-pane></section>';
-	const focusMarkup = focusedAction
-		? renderActionReviewFocus(focusedAction, state.playbackMode)
-		: '<section data-action-review-focus></section>';
 
 	return `
 		<section data-action-review-shell>
@@ -270,10 +213,9 @@ function renderActionReviewSurface(state: PetActionReviewDemoState): string {
 					</nav>
 					<div class="pet-playground-action-review__grid" data-action-review-grid>
 						${getActionsForGroup(state.activeGroup)
-							.map((action) => renderActionReviewCard(action, focusedAction?.id ?? state.activeActionId))
+							.map((action) => renderActionReviewCard(action, state.activeActionId, state.detailActionId, state.playbackMode))
 							.join('')}
 					</div>
-					${focusMarkup}
 				</aside>
 			</div>
 		</section>
@@ -284,6 +226,7 @@ function mountPetActionReviewSurface(root: HTMLElement): () => void {
 	const state: PetActionReviewDemoState = {
 		activeGroup: 'healing',
 		activeActionId: 'soft-breath',
+		detailActionId: null,
 		playbackMode: 'loop',
 	};
 
@@ -303,6 +246,7 @@ function mountPetActionReviewSurface(root: HTMLElement): () => void {
 
 				state.activeGroup = nextGroup;
 				state.activeActionId = getActionsForGroup(state.activeGroup)[0]?.id ?? state.activeActionId;
+				state.detailActionId = null;
 				render();
 			});
 		}
@@ -323,6 +267,7 @@ function mountPetActionReviewSurface(root: HTMLElement): () => void {
 
 				state.activeGroup = nextAction.group;
 				state.activeActionId = nextAction.id;
+				state.detailActionId = nextAction.id;
 				render();
 			});
 		}
@@ -347,23 +292,15 @@ function mountPetActionReviewSurface(root: HTMLElement): () => void {
 
 				state.activeGroup = nextAction.group;
 				state.activeActionId = nextAction.id;
+				state.detailActionId = state.detailActionId ? nextAction.id : null;
 				state.playbackMode = nextPlaybackMode;
 				render();
 			});
 		}
 
-		for (const button of root.querySelectorAll<HTMLButtonElement>('[data-action-review-playback]')) {
+		for (const button of root.querySelectorAll<HTMLButtonElement>('[data-action-review-detail-close]')) {
 			button.addEventListener('click', () => {
-				const nextPlaybackMode = button.dataset.actionReviewPlayback as
-					| 'once'
-					| 'loop'
-					| undefined;
-
-				if (!nextPlaybackMode) {
-					return;
-				}
-
-				state.playbackMode = nextPlaybackMode;
+				state.detailActionId = null;
 				render();
 			});
 		}

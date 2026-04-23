@@ -32,6 +32,11 @@ describe('pet-playground-action-review-demo integration', () => {
 
 	it('renders the registered action-review shell with group navigation and healing cards by default', () => {
 		const { root, cleanup } = mountDemo();
+		const softBreathCard = getRequiredElement<HTMLElement>(root, '[data-action-review-card="soft-breath"]');
+		const chineseSemantic = getRequiredElement<HTMLElement>(softBreathCard, '[data-action-review-card-semantic="chinese"]');
+		const englishSemantic = getRequiredElement<HTMLElement>(softBreathCard, '[data-action-review-card-semantic="english"]');
+		const codeSemantic = getRequiredElement<HTMLElement>(softBreathCard, '[data-action-review-card-semantic="code"]');
+		const effectsSemantic = getRequiredElement<HTMLElement>(softBreathCard, '[data-action-review-card-semantic="effects"]');
 
 		expect(root.querySelector('[data-action-review-demo-root]')).not.toBeNull();
 		expect(root.querySelector('[data-action-review-shell]')).not.toBeNull();
@@ -40,25 +45,17 @@ describe('pet-playground-action-review-demo integration', () => {
 		expect(root.querySelectorAll('[data-action-review-group-nav]')).toHaveLength(5);
 		expect(getRequiredElement<HTMLButtonElement>(root, '[data-action-review-group-nav="healing"]').textContent).toContain('治愈');
 		expect(root.querySelectorAll('[data-action-review-card]')).toHaveLength(5);
-		expect(root.querySelector('[data-action-review-applied-title]')).toBeNull();
-		expect(root.querySelectorAll('[data-action-review-applied-group]')).toHaveLength(0);
-		expect(root.querySelectorAll('[data-action-review-applied-card]')).toHaveLength(0);
-		expect(root.querySelector('[data-action-review-card="soft-breath"]')).not.toBeNull();
+		expect(softBreathCard).not.toBeNull();
 		expect(root.querySelector('[data-action-review-card="peek-out"]')).toBeNull();
-		expect(getRequiredElement<HTMLElement>(root, '[data-action-review-focus-title]').textContent).toContain('轻呼吸');
-		expect(getRequiredElement<HTMLElement>(root, '[data-action-review-focus-english-name]').textContent).toContain('soft breath');
-		expect(root.textContent).toContain('Bilingual semantic layers');
-		expect(getRequiredElement<HTMLElement>(root, '[data-action-review-focus-action-semantic]').textContent).toContain('轻呼吸');
-		expect(getRequiredElement<HTMLElement>(root, '[data-action-review-focus-action-semantic]').textContent).toContain('soft breath');
-		expect(getRequiredElement<HTMLElement>(root, '[data-action-review-focus-action-semantic]').textContent).toContain('soft-breath');
-		expect(getRequiredElement<HTMLElement>(root, '[data-action-review-focus-base-slot-semantic]').textContent).toContain('待机');
-		expect(getRequiredElement<HTMLElement>(root, '[data-action-review-focus-base-slot-semantic]').textContent).toContain('Idle');
-		expect(getRequiredElement<HTMLElement>(root, '[data-action-review-focus-base-slot-semantic]').textContent).toContain('idle');
-		expect(getRequiredElement<HTMLElement>(root, '[data-action-review-focus-motion-preset="translate-y-bob"]').textContent).toContain('上下轻晃');
-		expect(getRequiredElement<HTMLElement>(root, '[data-action-review-focus-motion-preset="translate-y-bob"]').textContent).toContain('Gentle vertical bob');
-		expect(getRequiredElement<HTMLElement>(root, '[data-action-review-focus-motion-preset="translate-y-bob"]').textContent).toContain('translate-y-bob');
-		expect(getRequiredElement<HTMLElement>(root, '[data-action-review-focus-motion-preset="micro-tilt"]').textContent).toContain('细小歪头');
-		expect(getRequiredElement<HTMLElement>(root, '[data-action-review-focus-motion-preset="micro-tilt"]').textContent).toContain('Micro tilt');
+		expect(chineseSemantic.textContent).toBe('中文语义：轻呼吸');
+		expect(englishSemantic.textContent).toBe('English semantic：soft breath');
+		expect(codeSemantic.textContent).toBe('Action code：soft-breath');
+		expect(effectsSemantic.textContent).toContain('Effect mapping：');
+		expect(effectsSemantic.textContent).toContain('上下轻晃');
+		expect(effectsSemantic.textContent).toContain('细小歪头');
+		expect(root.querySelector('[data-action-review-detail-panel]')).toBeNull();
+		expect(root.querySelector('[data-action-review-detail-overlay]')).toBeNull();
+		expect(root.textContent).not.toContain('Bilingual semantic layers');
 		expect(getRequiredElement<HTMLElement>(root, '[data-action-review-preview-stage]').getAttribute('data-action-id')).toBe('soft-breath');
 		expect(getRequiredElement<HTMLElement>(root, '[data-action-review-preview-stage]').getAttribute('data-effect-presets')).toBe('translate-y-bob micro-tilt');
 		expect(getRequiredElement<HTMLElement>(root, '[data-action-review-preview-stage]').getAttribute('data-playback-mode')).toBe('loop');
@@ -66,30 +63,58 @@ describe('pet-playground-action-review-demo integration', () => {
 		cleanup();
 	});
 
-	it('switches groups, focuses the selected card, and updates preview effect attributes', () => {
+	it('expands compact inline review details inside the selected card on demand', () => {
+		const { root, cleanup } = mountDemo();
+
+		getRequiredElement<HTMLButtonElement>(root, '[data-action-review-card-trigger="soft-breath"]').click();
+
+		const softBreathCard = getRequiredElement<HTMLElement>(root, '[data-action-review-card="soft-breath"]');
+		const detailPanel = getRequiredElement<HTMLElement>(root, '[data-action-review-detail-panel]');
+
+		expect(root.querySelector('[data-action-review-detail-overlay]')).toBeNull();
+		expect(detailPanel.closest('[data-action-review-card="soft-breath"]')).toBe(softBreathCard);
+		expect(detailPanel.textContent).toContain('基础姿态：待机');
+		expect(detailPanel.textContent).toContain('素材状态：复用现有素材');
+		expect(detailPanel.textContent).toContain('评审素材：');
+		expect(detailPanel.textContent).toContain('第一轮评审里可安全复用的姿态。');
+		expect(detailPanel.textContent).not.toContain('Bilingual semantic layers');
+		expect(detailPanel.querySelector('[data-action-review-detail-action-semantic]')).toBeNull();
+		expect(detailPanel.querySelector('[data-action-review-detail-base-slot-semantic]')).toBeNull();
+		expect(detailPanel.querySelector('[data-action-review-detail-motion-preset="translate-y-bob"]')).toBeNull();
+
+		getRequiredElement<HTMLButtonElement>(root, '[data-action-review-detail-close]').click();
+
+		expect(
+			getRequiredElement<HTMLElement>(root, '[data-action-review-card="soft-breath"]').querySelector(
+				'[data-action-review-detail-panel]',
+			),
+		).toBeNull();
+		expect(root.querySelector('[data-action-review-detail-panel]')).toBeNull();
+
+		cleanup();
+	});
+
+	it('switches groups, opens details for the selected card, and updates preview effect attributes', () => {
 		const { root, cleanup } = mountDemo();
 
 		getRequiredElement<HTMLButtonElement>(root, '[data-action-review-group-nav="interaction"]').click();
 		getRequiredElement<HTMLButtonElement>(root, '[data-action-review-card-trigger="notice-pop"]').click();
 
+		const noticePopCard = getRequiredElement<HTMLElement>(root, '[data-action-review-card="notice-pop"]');
+		const detailPanel = getRequiredElement<HTMLElement>(noticePopCard, '[data-action-review-detail-panel]');
+
 		expect(root.querySelector('[data-action-review-card="soft-breath"]')).toBeNull();
-		expect(root.querySelector('[data-action-review-card="notice-pop"]')).not.toBeNull();
-		expect(getRequiredElement<HTMLElement>(root, '[data-action-review-focus-title]').textContent).toContain('注意到你');
-		expect(getRequiredElement<HTMLElement>(root, '[data-action-review-focus-english-name]').textContent).toContain('notice pop');
-		expect(getRequiredElement<HTMLElement>(root, '[data-action-review-focus]').textContent).toContain('基础姿态：摸头反馈');
-		expect(getRequiredElement<HTMLElement>(root, '[data-action-review-focus-action-semantic]').textContent).toContain('notice pop');
-		expect(getRequiredElement<HTMLElement>(root, '[data-action-review-focus-action-semantic]').textContent).toContain('notice-pop');
-		expect(getRequiredElement<HTMLElement>(root, '[data-action-review-focus-base-slot-semantic]').textContent).toContain('Head Pat Response');
-		expect(getRequiredElement<HTMLElement>(root, '[data-action-review-focus-base-slot-semantic]').textContent).toContain('feedback-head-pat');
-		expect(getRequiredElement<HTMLElement>(root, '[data-action-review-focus-motion-preset="alert-pop"]').textContent).toContain('警觉弹起');
-		expect(getRequiredElement<HTMLElement>(root, '[data-action-review-focus-motion-preset="alert-pop"]').textContent).toContain('Alert pop');
+		expect(noticePopCard).not.toBeNull();
+		expect(root.querySelector('[data-action-review-detail-overlay]')).toBeNull();
+		expect(detailPanel.textContent).toContain('基础姿态：摸头反馈');
+		expect(detailPanel.textContent).toContain('效果预设：警觉弹起、上下轻晃');
 		expect(getRequiredElement<HTMLElement>(root, '[data-action-review-preview-stage]').getAttribute('data-action-id')).toBe('notice-pop');
 		expect(getRequiredElement<HTMLElement>(root, '[data-action-review-preview-stage]').getAttribute('data-effect-presets')).toBe('alert-pop translate-y-bob');
 
 		cleanup();
 	});
 
-	it('updates playback mode from both card controls and focus controls', () => {
+	it('updates playback mode from card controls without needing a permanent details panel', () => {
 		const { root, cleanup } = mountDemo();
 
 		getRequiredElement<HTMLButtonElement>(
@@ -97,15 +122,16 @@ describe('pet-playground-action-review-demo integration', () => {
 			'[data-action-review-card-playback="once"][data-action-review-card-playback-action="soft-breath"]',
 		).click();
 
-		expect(getRequiredElement<HTMLElement>(root, '[data-action-review-focus]').getAttribute('data-playback-mode')).toBe('once');
 		expect(getRequiredElement<HTMLElement>(root, '[data-action-review-preview-stage]').getAttribute('data-playback-mode')).toBe('once');
-		expect(getRequiredElement<HTMLElement>(root, '[data-action-review-focus-loop-mode]').textContent).toContain('播放一次');
+		expect(getRequiredElement<HTMLElement>(root, '[data-action-review-preview-pane]').textContent).toContain('播放一次');
 
-		getRequiredElement<HTMLButtonElement>(root, '[data-action-review-playback="loop"]').click();
+		getRequiredElement<HTMLButtonElement>(
+			root,
+			'[data-action-review-card-playback="loop"][data-action-review-card-playback-action="soft-breath"]',
+		).click();
 
-		expect(getRequiredElement<HTMLElement>(root, '[data-action-review-focus]').getAttribute('data-playback-mode')).toBe('loop');
 		expect(getRequiredElement<HTMLElement>(root, '[data-action-review-preview-stage]').getAttribute('data-playback-mode')).toBe('loop');
-		expect(getRequiredElement<HTMLElement>(root, '[data-action-review-focus-loop-mode]').textContent).toContain('循环播放');
+		expect(getRequiredElement<HTMLElement>(root, '[data-action-review-preview-pane]').textContent).toContain('循环播放');
 
 		cleanup();
 	});
