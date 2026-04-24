@@ -130,6 +130,12 @@ function getTerminalActionCard(root: HTMLElement, slot: string): HTMLElement {
 	return card;
 }
 
+function getVisibleTerminalActionCards(root: HTMLElement): HTMLElement[] {
+	return Array.from(
+		root.querySelectorAll<HTMLElement>("[data-terminal-action-card]"),
+	).filter((card) => !card.hidden);
+}
+
 function openRestPhoneTerminalCard(root: HTMLElement): HTMLElement {
 	openTerminalAssetsPanel(root);
 
@@ -1597,6 +1603,7 @@ describe("pet-console-app", () => {
 		expect(root.querySelectorAll("[data-terminal-action-card]")).toHaveLength(
 			9,
 		);
+		expect(getVisibleTerminalActionCards(root)).toHaveLength(5);
 		const restPhoneCard = getTerminalActionCard(root, "rest-phone");
 		const restPhoneTag = restPhoneCard.querySelector<HTMLElement>(
 			'[data-terminal-state-tag="free-activity"]',
@@ -1626,6 +1633,101 @@ describe("pet-console-app", () => {
 				'[data-terminal-action-card="rest-phone"] [data-terminal-duration="rest-phone"]',
 			),
 		).not.toBeNull();
+	});
+
+	it("paginates the terminal action-group list to five visible cards per page", () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+
+		openTerminalAssetsPanel(root);
+
+		const nextPage = root.querySelector<HTMLButtonElement>(
+			'[data-terminal-pagination="next"]',
+		);
+		const previousPage = root.querySelector<HTMLButtonElement>(
+			'[data-terminal-pagination="previous"]',
+		);
+		const pageStatus = root.querySelector<HTMLElement>(
+			"[data-terminal-pagination-status]",
+		);
+
+		expect(root.querySelector("[data-terminal-list-toolbar]")).not.toBeNull();
+		expect(getVisibleTerminalActionCards(root).map((card) => card.dataset.terminalActionCard)).toEqual([
+			"idle",
+			"rest-phone",
+			"rest-tiptoe",
+			"rest-popsicle",
+			"rest-looking",
+		]);
+		expect(pageStatus?.textContent).toBe("第 1/2 页");
+		expect(previousPage?.disabled).toBe(true);
+		expect(nextPage?.disabled).toBe(false);
+
+		nextPage?.click();
+
+		expect(getVisibleTerminalActionCards(root).map((card) => card.dataset.terminalActionCard)).toEqual([
+			"feedback-head-pat",
+			"feedback-shy",
+			"feedback-phone-call",
+			"working",
+		]);
+		expect(pageStatus?.textContent).toBe("第 2/2 页");
+		expect(previousPage?.disabled).toBe(false);
+		expect(nextPage?.disabled).toBe(true);
+	});
+
+	it("filters terminal action groups by status group tags and resets pagination", () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+
+		openTerminalAssetsPanel(root);
+
+		root.querySelector<HTMLButtonElement>('[data-terminal-pagination="next"]')?.click();
+
+		const freeActivityFilter = root.querySelector<HTMLButtonElement>(
+			'[data-terminal-state-filter="free-activity"]',
+		);
+		const allFilter = root.querySelector<HTMLButtonElement>(
+			'[data-terminal-state-filter="all"]',
+		);
+		const pageStatus = root.querySelector<HTMLElement>(
+			"[data-terminal-pagination-status]",
+		);
+		const resultSummary = root.querySelector<HTMLElement>(
+			"[data-terminal-list-summary]",
+		);
+
+		freeActivityFilter?.click();
+
+		expect(freeActivityFilter?.getAttribute("aria-pressed")).toBe("true");
+		expect(allFilter?.getAttribute("aria-pressed")).toBe("false");
+		expect(getVisibleTerminalActionCards(root).map((card) => card.dataset.terminalActionCard)).toEqual([
+			"rest-phone",
+			"rest-tiptoe",
+			"rest-popsicle",
+			"rest-looking",
+		]);
+		expect(pageStatus?.textContent).toBe("第 1/1 页");
+		expect(resultSummary?.textContent).toBe("自由活动 · 4 项");
+		expect(root.querySelector<HTMLButtonElement>('[data-terminal-pagination="previous"]')?.disabled).toBe(true);
+		expect(root.querySelector<HTMLButtonElement>('[data-terminal-pagination="next"]')?.disabled).toBe(true);
+
+		allFilter?.click();
+
+		expect(allFilter?.getAttribute("aria-pressed")).toBe("true");
+		expect(getVisibleTerminalActionCards(root)).toHaveLength(5);
+		expect(resultSummary?.textContent).toBe("全部 · 9 项");
+		expect(pageStatus?.textContent).toBe("第 1/2 页");
 	});
 
 	it("places terminal card reset beside the preview image action inside the hover overlay", () => {
@@ -1777,16 +1879,16 @@ describe("pet-console-app", () => {
 		);
 	});
 
-	it("creates and deletes a free-activity action-group from the detail surface only", () => {
+	it("does not expose free-activity action-group creation from an action card", () => {
 		const root = document.createElement("div");
-		const storage = createStorageStub();
 
 		mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
-			storage,
+			storage: createStorageStub(),
 		});
 
 		openTerminalAssetsPanel(root);
+		const restPhoneCard = getTerminalActionCard(root, "rest-phone");
 
 		expect(
 			root.querySelector('[data-terminal-add-action-group="free-activity"]'),
@@ -1794,60 +1896,18 @@ describe("pet-console-app", () => {
 		expect(
 			root.querySelector('[data-terminal-state-group-detail="free-activity"]'),
 		).toBeNull();
-
-		const openFreeActivityDetail = root.querySelector<HTMLButtonElement>(
-			'[data-terminal-open-group="free-activity"]',
-		);
-
-		if (!openFreeActivityDetail) {
-			throw new Error("Expected free-activity detail opener to mount");
-		}
-
-		openFreeActivityDetail.click();
-
-		const detail = root.querySelector<HTMLElement>(
-			'[data-terminal-state-group-detail="free-activity"]',
-		);
-		const addActionGroup = root.querySelector<HTMLButtonElement>(
-			'[data-terminal-add-action-group="free-activity"]',
-		);
-
-		expect(detail).not.toBeNull();
-		expect(addActionGroup).not.toBeNull();
-		expect(root.querySelectorAll("[data-terminal-action-group]")).toHaveLength(
-			0,
-		);
-
-		addActionGroup?.click();
-
-		const createdActionGroup = root.querySelector<HTMLElement>(
-			"[data-terminal-action-group]",
-		);
-		const persistedAfterCreate = loadPetPreferences(storage);
-
-		expect(createdActionGroup).not.toBeNull();
 		expect(
-			createdActionGroup?.getAttribute("data-terminal-action-group-source"),
-		).toBe("user");
-		expect(createdActionGroup?.textContent).toContain("自由活动");
+			restPhoneCard.querySelector(
+				'[data-terminal-open-group="free-activity"]',
+			),
+		).toBeNull();
 		expect(
-			createdActionGroup?.querySelector("[data-terminal-delete-action-group]"),
-		).not.toBeNull();
-		expect(persistedAfterCreate.createdActionGroups).toHaveLength(1);
-		expect(persistedAfterCreate.createdActionGroups[0]).toMatchObject({
-			stateGroupId: "free-activity",
-			visualSlot: "rest-phone",
-		});
-
-		createdActionGroup
-			?.querySelector<HTMLButtonElement>("[data-terminal-delete-action-group]")
-			?.click();
-
-		expect(root.querySelector("[data-terminal-action-group]")).toBeNull();
-		expect(loadPetPreferences(storage).createdActionGroups).toHaveLength(0);
-		expect(
-			root.querySelector('[data-terminal-add-action-group="free-activity"]'),
-		).not.toBeNull();
+			root.querySelector(
+				'[data-terminal-open-group="free-activity"]',
+			),
+		).toBeNull();
+		expect(root.textContent).not.toContain("创建自由活动动作组");
+		expect(root.textContent).not.toContain("查看自由活动详情");
 	});
 
 	it("renders terminal action cards with always-visible controls instead of collapsed details", () => {

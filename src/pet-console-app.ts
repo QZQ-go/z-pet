@@ -27,10 +27,14 @@ import {
 	type PetActionGroupSetting,
 	type PetTerminalActionGroup,
 	type PetTerminalCreatedActionGroupInput,
+	type PetTerminalStateGroupId,
 } from "./pet-terminal-model";
 
 type PetGalleryOrigin = "system" | "user";
 type PetTerminalAssetsPage = "list" | "picker";
+type PetTerminalActionGroupFilter = "all" | PetTerminalStateGroupId;
+
+const TERMINAL_ACTION_GROUPS_PER_PAGE = 5;
 
 const PET_CONSOLE_SECTIONS = [
 	{
@@ -975,16 +979,124 @@ function renderTerminalPickerPage({
 	`.trim();
 }
 
+function getTerminalStateGroupFilterOptions(
+	actionGroups: readonly PetTerminalActionGroup[],
+): Array<{ id: PetTerminalActionGroupFilter; label: string; count: number }> {
+	const options: Array<{
+		id: PetTerminalActionGroupFilter;
+		label: string;
+		count: number;
+	}> = [{ id: "all", label: "全部", count: actionGroups.length }];
+
+	for (const actionGroup of actionGroups) {
+		const existingOption = options.find(
+			(option) => option.id === actionGroup.definition.behaviorState,
+		);
+
+		if (existingOption) {
+			existingOption.count += 1;
+			continue;
+		}
+
+		options.push({
+			id: actionGroup.definition.behaviorState,
+			label: actionGroup.definition.stateGroupTag,
+			count: 1,
+		});
+	}
+
+	return options;
+}
+
+function getTerminalFilteredActionGroupCount({
+	actionGroups,
+	filter,
+}: {
+	actionGroups: readonly PetTerminalActionGroup[];
+	filter: PetTerminalActionGroupFilter;
+}): number {
+	if (filter === "all") {
+		return actionGroups.length;
+	}
+
+	return actionGroups.filter(
+		(actionGroup) => actionGroup.definition.behaviorState === filter,
+	).length;
+}
+
+function getTerminalActionGroupPageCount(itemCount: number): number {
+	return Math.max(1, Math.ceil(itemCount / TERMINAL_ACTION_GROUPS_PER_PAGE));
+}
+
+function renderTerminalActionGroupListToolbar({
+	actionGroups,
+	activeFilter,
+	activePage,
+}: {
+	actionGroups: readonly PetTerminalActionGroup[];
+	activeFilter: PetTerminalActionGroupFilter;
+	activePage: number;
+}): string {
+	const filterOptions = getTerminalStateGroupFilterOptions(actionGroups);
+	const activeOption =
+		filterOptions.find((option) => option.id === activeFilter) ??
+		filterOptions[0];
+	const filteredCount = getTerminalFilteredActionGroupCount({
+		actionGroups,
+		filter: activeOption.id,
+	});
+	const pageCount = getTerminalActionGroupPageCount(filteredCount);
+	const clampedPage = Math.min(Math.max(activePage, 1), pageCount);
+
+	return `
+		<div class="pet-terminal-list-controls" data-terminal-list-toolbar>
+			<div class="pet-terminal-list-controls__filters" role="group" aria-label="按状态组筛选动作组">
+				${filterOptions
+					.map(
+						(option) => `
+							<button
+								class="pet-console-button pet-terminal-list-controls__filter"
+								type="button"
+								data-terminal-state-filter="${option.id}"
+								aria-pressed="${option.id === activeOption.id ? "true" : "false"}"
+							>
+								${option.label}
+							</button>
+						`,
+					)
+					.join("")}
+			</div>
+			<div class="pet-terminal-list-controls__meta">
+				<span data-terminal-list-summary>${activeOption.label} · ${filteredCount} 项</span>
+				<div class="pet-terminal-pagination" data-terminal-pagination-controls>
+					<button class="pet-console-button pet-terminal-pagination__action" type="button" data-terminal-pagination="previous"${clampedPage <= 1 ? " disabled" : ""}>上一页</button>
+					<span class="pet-terminal-pagination__status" data-terminal-pagination-status>第 ${clampedPage}/${pageCount} 页</span>
+					<button class="pet-console-button pet-terminal-pagination__action" type="button" data-terminal-pagination="next"${clampedPage >= pageCount ? " disabled" : ""}>下一页</button>
+				</div>
+			</div>
+		</div>
+	`.trim();
+}
+
 function renderTerminalActionCardList({
 	actionGroups,
 	appearance,
 	freeActivityDetailOpen,
+	activeFilter,
+	activePage,
 }: {
 	actionGroups: readonly PetTerminalActionGroup[];
 	appearance: PetAppearanceConfig;
 	freeActivityDetailOpen: boolean;
+	activeFilter: PetTerminalActionGroupFilter;
+	activePage: number;
 }): string {
 	return `
+		${renderTerminalActionGroupListToolbar({
+			actionGroups,
+			activeFilter,
+			activePage,
+		})}
 		<div class="pet-terminal-action-card-list" aria-label="Terminal action groups">
 			${actionGroups
 				.map((actionGroup) => {
@@ -1035,7 +1147,7 @@ function renderTerminalActionCardList({
 						actionGroup.id === "rest-phone" &&
 						groupDefinition.behaviorState === "free-activity"
 							? `
-									<button class="pet-console-button pet-console-button--ghost" type="button" data-terminal-open-group="free-activity">${freeActivityDetailOpen ? "收起自由活动详情" : "创建自由活动动作组"}</button>
+									<button class="pet-console-button pet-console-button--ghost" type="button" data-terminal-open-group="free-activity">${freeActivityDetailOpen ? "收起自由活动详情" : "查看自由活动详情"}</button>
 								`.trim()
 							: "";
 					const toolbarMarkup =
@@ -1048,7 +1160,7 @@ function renderTerminalActionCardList({
 							`.trim();
 
 					return `
-							<article class="pet-terminal-action-card" data-terminal-action-card="${actionGroup.slot}" data-terminal-system-role="${groupDefinition.systemRole ?? ""}" data-terminal-uses-system-default="${summary.usesSystemDefault ? "true" : "false"}">
+							<article class="pet-terminal-action-card" data-terminal-action-card="${actionGroup.slot}" data-terminal-state-group="${groupDefinition.behaviorState}" data-terminal-system-role="${groupDefinition.systemRole ?? ""}" data-terminal-uses-system-default="${summary.usesSystemDefault ? "true" : "false"}">
 								<div class="pet-terminal-action-card__header">
 									<div class="pet-terminal-action-card__copy">
 										<h3>${groupDefinition.name}</h3>
@@ -1258,6 +1370,8 @@ function renderConsoleMarkup({
 	activeTerminalAssetsPage,
 	activeTerminalPickerSlot,
 	activeTerminalStateGroupId,
+	activeTerminalActionGroupFilter,
+	activeTerminalActionGroupPage,
 	terminalPickerSearchQuery,
 	terminalPickerCurrentItemId,
 }: {
@@ -1278,6 +1392,8 @@ function renderConsoleMarkup({
 	activeTerminalAssetsPage: PetTerminalAssetsPage;
 	activeTerminalPickerSlot: PetVisualSlot | null;
 	activeTerminalStateGroupId: "free-activity" | null;
+	activeTerminalActionGroupFilter: PetTerminalActionGroupFilter;
+	activeTerminalActionGroupPage: number;
 	terminalPickerSearchQuery: string;
 	terminalPickerCurrentItemId: string | null;
 	bundledGalleryItems: readonly BundledSystemGalleryItem[];
@@ -1380,6 +1496,8 @@ function renderConsoleMarkup({
 										appearance,
 										freeActivityDetailOpen:
 											activeTerminalStateGroupId === "free-activity",
+										activeFilter: activeTerminalActionGroupFilter,
+										activePage: activeTerminalActionGroupPage,
 									})
 						}
 						${
@@ -1524,6 +1642,8 @@ export function mountPetConsoleApp(
 	let activeTerminalAssetsPage: PetTerminalAssetsPage = "list";
 	let activeTerminalPickerSlot: PetVisualSlot | null = null;
 	let activeTerminalStateGroupId: "free-activity" | null = null;
+	let activeTerminalActionGroupFilter: PetTerminalActionGroupFilter = "all";
+	let activeTerminalActionGroupPage = 1;
 	let terminalPickerSearchQuery = "";
 	let terminalPickerCurrentItemId: string | null = null;
 	let openGalleryMenuId: string | null = null;
@@ -1829,6 +1949,8 @@ export function mountPetConsoleApp(
 			activeTerminalAssetsPage,
 			activeTerminalPickerSlot,
 			activeTerminalStateGroupId,
+			activeTerminalActionGroupFilter,
+			activeTerminalActionGroupPage,
 			terminalPickerSearchQuery,
 			terminalPickerCurrentItemId,
 		});
@@ -2157,6 +2279,113 @@ export function mountPetConsoleApp(
 				const actionCards = Array.from(
 					root.querySelectorAll<HTMLElement>("[data-terminal-action-card]"),
 				);
+				const filterActions = Array.from(
+					root.querySelectorAll<HTMLButtonElement>(
+						"[data-terminal-state-filter]",
+					),
+				);
+				const previousPageAction = root.querySelector<HTMLButtonElement>(
+					'[data-terminal-pagination="previous"]',
+				);
+				const nextPageAction = root.querySelector<HTMLButtonElement>(
+					'[data-terminal-pagination="next"]',
+				);
+				const resultSummary = root.querySelector<HTMLElement>(
+					"[data-terminal-list-summary]",
+				);
+				const paginationStatus = root.querySelector<HTMLElement>(
+					"[data-terminal-pagination-status]",
+				);
+
+				const getActiveFilterLabel = (): string => {
+					const activeAction = filterActions.find(
+						(action) =>
+							action.dataset.terminalStateFilter === activeTerminalActionGroupFilter,
+					);
+
+					return activeAction?.textContent?.trim() ?? "全部";
+				};
+
+				const getVisibleCardCandidates = (): HTMLElement[] =>
+					actionCards.filter(
+						(card) =>
+							activeTerminalActionGroupFilter === "all" ||
+							card.dataset.terminalStateGroup === activeTerminalActionGroupFilter,
+						);
+
+				const syncTerminalActionGroupListView = (): void => {
+					const candidates = getVisibleCardCandidates();
+					const pageCount = getTerminalActionGroupPageCount(candidates.length);
+					activeTerminalActionGroupPage = Math.min(
+						Math.max(activeTerminalActionGroupPage, 1),
+						pageCount,
+					);
+					const startIndex =
+						(activeTerminalActionGroupPage - 1) *
+						TERMINAL_ACTION_GROUPS_PER_PAGE;
+					const visibleCards = new Set(
+						candidates.slice(
+							startIndex,
+							startIndex + TERMINAL_ACTION_GROUPS_PER_PAGE,
+						),
+					);
+
+					actionCards.forEach((card) => {
+						card.hidden = !visibleCards.has(card);
+					});
+
+					filterActions.forEach((action) => {
+						action.setAttribute(
+							"aria-pressed",
+							action.dataset.terminalStateFilter === activeTerminalActionGroupFilter
+								? "true"
+								: "false",
+						);
+					});
+
+					if (resultSummary) {
+						resultSummary.textContent = `${getActiveFilterLabel()} · ${candidates.length} 项`;
+					}
+
+					if (paginationStatus) {
+						paginationStatus.textContent = `第 ${activeTerminalActionGroupPage}/${pageCount} 页`;
+					}
+
+					if (previousPageAction) {
+						previousPageAction.disabled = activeTerminalActionGroupPage <= 1;
+					}
+
+					if (nextPageAction) {
+						nextPageAction.disabled = activeTerminalActionGroupPage >= pageCount;
+					}
+				};
+
+				filterActions.forEach((action) => {
+					action.addEventListener("click", () => {
+						const nextFilter = action.dataset.terminalStateFilter;
+
+						if (!nextFilter) {
+							return;
+						}
+
+						activeTerminalActionGroupFilter =
+							nextFilter as PetTerminalActionGroupFilter;
+						activeTerminalActionGroupPage = 1;
+						syncTerminalActionGroupListView();
+					});
+				});
+
+				previousPageAction?.addEventListener("click", () => {
+					activeTerminalActionGroupPage -= 1;
+					syncTerminalActionGroupListView();
+				});
+
+				nextPageAction?.addEventListener("click", () => {
+					activeTerminalActionGroupPage += 1;
+					syncTerminalActionGroupListView();
+				});
+
+				syncTerminalActionGroupListView();
 
 				actionCards.forEach((actionCard) => {
 					const slot = actionCard.dataset.terminalActionCard as
