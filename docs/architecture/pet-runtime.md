@@ -2,7 +2,7 @@
 
 > 状态：active
 > 维护人：qzq
-> 最后更新：2026-04-16
+> 最后更新：2026-04-24
 > 更新触发：模式模型、动作切换、休息循环、素材选择规则或运行时命令变化
 
 ## 职责
@@ -122,6 +122,28 @@
 2. 而不是继续新增一套只给 baseline 使用的独立 contract；
 3. 也不应把 runtime fallback helper 直接等同为 canonical baseline item 本身。
 
+## Runtime Motion Layer Invariant
+
+动作项和 motion preset token 已经收敛到统一事实源后，runtime 还必须拥有稳定的**视觉承载层 contract**。否则 preview 与 runtime 即使消费同一组 `effectPresets`，也可能因为 DOM 层级和 CSS 落点不同而出现表现漂移。
+
+长期规则是：
+
+- `PetActionEffectPreset` 只表达动作语义，不直接拥有最终 DOM selector；
+- 每个 motion preset 必须先映射到一个稳定 motion layer，例如 frame、tilt、scale、mask 或 image/effect；
+- 同一个 canonical layer 内如果存在可同时出现的多个 preset，runtime 必须继续拆出 layer-owned sublayer 或属性槽位，不能让它们重新竞争同一个 `animation` 声明；
+- runtime 和 terminal / playground preview 可以拥有不同外壳，但必须共享同一份 preset-to-layer 语义映射；
+- CSS 不应把多个互相独立的 preset 长期压到同一个 `.pet-image` 上竞争 `animation`、`transform`、`clip-path` 或 `opacity`；
+- 组合 selector 只能作为迁移期安全网或明确命名的例外，不能作为新增动作组合的常规扩展方式。
+
+这条 invariant 的目标不是要求 preview 和 runtime 逐 DOM 完全一致，而是要求：
+
+- 同一个 motion token 在两个表面上落到同一种视觉责任层；
+- 多个 motion token 组合时，各自占用的层或属性槽位不会互相覆盖；
+- `frame` 这类较宽的 canonical layer 可以在 runtime 内部继续细分为 `translate-y-bob`、`overshoot-bounce`、`freeze-then-release`、`alert-pop` 等 sublayer，但这些 sublayer 仍归属于同一个 canonical layer；
+- 若某个 preview 为了 authoring 可理解性故意偏离 runtime layer contract，必须被记录为受控 UX 例外。
+
+当前已知漂移是：runtime 通过 `src/pet-runtime-renderer.ts` 把 `data-pet-effect-presets` 写到 `.pet-stage`，再由 `src/styles.css` 中的 `.pet-stage[data-pet-effect-presets~="..."] ... .pet-image` 规则驱动可见图片动画；terminal / playground preview 则已经使用 frame / tilt / scale / mask / image 多层 wrapper。`translate-y-bob + soft-opacity-breath` 的组合补丁属于短期修复，长期应迁移为 runtime motion layers，而不是继续手写每一种组合 selector。
+
 ## Applied Action Handoff Invariant
 
 `Pet Runtime` 里的 applied action 只表示“叠加在当前语义态之上的一段临时动作表现”，不表示新的长期语义态。
@@ -158,3 +180,4 @@
 - 运行时是否仍只消费已整理好的配置，而没有重新接回偏好设置存储细节
 - 一次性 applied action 是否仍在完成后清掉自己，并把视觉连续性交给关键帧终帧对齐来保证
 - 终端 / 控制面 preview 是否仍默认把 runtime 当作参照面；若存在偏差，是否已被记录为受控 UX 例外
+- runtime 与 preview 是否仍共享 motion preset 到 motion layer 的映射，而不是让 preset 直接绕过 layer contract 命中 `.pet-image`

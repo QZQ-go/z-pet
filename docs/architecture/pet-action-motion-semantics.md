@@ -2,8 +2,8 @@
 
 > 状态：active
 > 维护人：qzq
-> 最后更新：2026-04-22
-> 更新触发：`src/pet-playground-action-review-model.ts` 中的动作定义变化、`src/pet-applied-actions.ts` 的 runtime label 投影变化、`src/pet-terminal-model.ts` / `src/pet-console-app.ts` 的摘要字段变化、动作预设 token、中文标签或英文显示名承载方式变化
+> 最后更新：2026-04-24
+> 更新触发：`src/pet-playground-action-review-model.ts` 中的动作定义变化、`src/pet-applied-actions.ts` 的 runtime label 投影变化、`src/pet-terminal-model.ts` / `src/pet-console-app.ts` 的摘要字段变化、动作预设 token、中文标签、英文显示名或 motion layer 承载方式变化
 
 ## 职责
 
@@ -16,6 +16,7 @@
 - 哪些名字是 contract 事实，哪些只是 runtime 或 UI 投影
 - 中文标签、英文显示名、技术 ID / token 在当前模型里分别落在哪一层
 - 当前代码里 `待机`、`静息`、`轻呼吸` 这类名称为什么容易漂移，以及以后该怎么判定
+- motion preset token 到 runtime / preview 视觉承载层的长期映射边界
 
 本文不定义新的产品行为，也不替代 `scheduler`、`orchestrator`、`runtime` 或 terminal 的实现文档。它只收口**术语边界**和**命名归属**。
 
@@ -199,16 +200,30 @@ derived summary 是从 runtime 或 terminal model 算出来的摘要，不是 co
 
 当前仓库中 stable motion preset token 及其中英标签如下。token、中文标签和英文显示名都定义在 `src/pet-playground-action-review-model.ts` 的 `PET_ACTION_EFFECT_PRESET_SEMANTICS`。
 
-| Technical motion token | Chinese label | Human-readable English name | Meaning note |
-| --- | --- | --- | --- |
-| `translate-y-bob` | 上下轻晃 | Gentle vertical bob | 轻微上下起伏，用来做呼吸感、漂浮感或低强度晃动 |
-| `scale-pulse` | 轻微缩放 | Subtle scale pulse | 通过细小放大缩小强调弹性或回应感 |
-| `micro-tilt` | 细小歪头 | Micro tilt | 用小角度倾斜传达轻微注意、害羞或随视线变化 |
-| `overshoot-bounce` | 回弹过冲 | Overshoot bounce | 先冲出再回弹，强调跳动、点按、伸展或笨拙感 |
-| `freeze-then-release` | 停顿后释放 | Freeze then release | 先停住一拍，再恢复动作，适合眨眼或受惊后的释放 |
-| `peek-hide-reveal` | 探头显隐 | Peek-hide reveal | 做探出、躲闪、再露出的空间感表现 |
-| `soft-opacity-breath` | 呼吸明暗 | Soft opacity breath | 通过轻微明暗起伏表达柔和、安静、半睡半醒 |
-| `alert-pop` | 警觉弹起 | Alert pop | 用短促突起表达注意到、受惊、反应触发 |
+| Technical motion token | Chinese label | Human-readable English name | Canonical motion layer | Meaning note |
+| --- | --- | --- | --- | --- |
+| `translate-y-bob` | 上下轻晃 | Gentle vertical bob | `frame` | 轻微上下起伏，用来做呼吸感、漂浮感或低强度晃动 |
+| `scale-pulse` | 轻微缩放 | Subtle scale pulse | `scale` | 通过细小放大缩小强调弹性或回应感 |
+| `micro-tilt` | 细小歪头 | Micro tilt | `tilt` | 用小角度倾斜传达轻微注意、害羞或随视线变化 |
+| `overshoot-bounce` | 回弹过冲 | Overshoot bounce | `frame` | 先冲出再回弹，强调跳动、点按、伸展或笨拙感 |
+| `freeze-then-release` | 停顿后释放 | Freeze then release | `frame` | 先停住一拍，再恢复动作，适合眨眼或受惊后的释放 |
+| `peek-hide-reveal` | 探头显隐 | Peek-hide reveal | `mask` | 做探出、躲闪、再露出的空间感表现 |
+| `soft-opacity-breath` | 呼吸明暗 | Soft opacity breath | `image` | 通过轻微明暗起伏表达柔和、安静、半睡半醒 |
+| `alert-pop` | 警觉弹起 | Alert pop | `frame` | 用短促突起表达注意到、受惊、反应触发 |
+
+这里的 `Canonical motion layer` 是视觉执行层语义，不是新的 action 名，也不是 UI 分组。它用于约束 runtime 和 preview 在消费同一组 motion token 时，应该把动画效果落到哪一类承载层上。
+
+长期允许的 layer 名义如下：
+
+- `frame`：承载整体位移、回弹、弹起、停顿释放等影响主体空间位置或节奏的动作；
+- `tilt`：承载旋转或歪头类动作；
+- `scale`：承载缩放类动作；
+- `mask`：承载探头、显隐、裁切类动作；
+- `image`：承载透明度、亮度、图片自身呼吸明暗等不应改变外层几何的效果。
+
+runtime 与 preview 不要求逐 DOM 完全一致，但不能把这张表当成可选建议。若某个 surface 需要偏离它，必须把偏离记录为 runtime-aligned preview 的受控 UX 例外，而不是在 CSS selector 中隐式特判。
+
+注意：`frame` 是较宽的 canonical layer，当前动作定义中已经存在 `alert-pop + freeze-then-release`、`alert-pop + translate-y-bob` 这类同属 `frame` 的组合。因此 runtime 不能把所有 frame preset 都落到同一个 DOM 节点上。允许的做法是在 `frame` 内继续拆出由 layer 管理的 sublayer 或属性槽位；这些 sublayer 是执行细节，不改变 canonical motion layer 归属。
 
 ## Canonical action mapping
 
@@ -245,6 +260,7 @@ derived summary 是从 runtime 或 terminal model 算出来的摘要，不是 co
 2. 再问自己说的是不是 motion preset
    - 如果是，引用 `PetActionEffectPreset` token，必要时补中文标签
    - 若界面另外显示英文可读文案，也必须和 token 分开写
+   - 若需要说明视觉执行落点，引用 canonical motion layer，而不是直接引用某个 CSS selector
 3. 如果说的是基础姿态
    - 引用 `baseSlot` id 或对应 base slot label
 4. 如果说的是当前运行时显示名
@@ -257,15 +273,17 @@ derived summary 是从 runtime 或 terminal model 算出来的摘要，不是 co
 - 禁止把英文显示文案和技术 ID / token 混写成同一个字段含义
 - 禁止把 joined effect preset 字符串当作 motion schema 来源
 - 禁止让控制台上的“当前动作”文案反向定义 contract
+- 禁止让 motion preset 绕过 canonical motion layer 直接定义长期 `.pet-image` selector 行为
 
 ## 与其他文档的关系
 
 - `docs/architecture/pet-action-group-contract.md` 定义动作组 contract、ownership 和 terminal 投影边界
 - 本文补足“同一动作在不同层到底该叫什么”的语义命名规则
-- `docs/architecture/pet-orchestrator-design.md`、`pet-runtime.md`、`pet-scheduler-design.md` 继续分别负责行为组织、运行时消费和调度时机
+- `docs/architecture/pet-runtime.md` 定义 runtime-aligned preview、unified action item 与 runtime motion layer invariant
+- `docs/architecture/pet-orchestrator-design.md`、`pet-scheduler-design.md` 继续分别负责行为组织和调度时机
 
 如果以后把 `src/pet-playground-action-review-model.ts` 抽成正式 runtime contract，本文件应更新代码位置，但**不要改变这里已经确立的术语边界**，除非上游 contract 本身真的变化。
 
 ## Summary
 
-当前仓库里，`soft-breath / 轻呼吸 / soft breath` 才是 canonical action expression，`translate-y-bob` 这类值才是 technical motion token，`Gentle vertical bob` 这类文案是它的人类可读英文显示名，`idle / 待机 / Idle` 是基础姿态语义，`静息` 是 runtime projection label。只要把英文显示名和技术 ID / token 持续分开，动作命名就不会再被 UI 文案或摘要字段带偏。
+当前仓库里，`soft-breath / 轻呼吸 / soft breath` 才是 canonical action expression，`translate-y-bob` 这类值才是 technical motion token，`Gentle vertical bob` 这类文案是它的人类可读英文显示名，`idle / 待机 / Idle` 是基础姿态语义，`静息` 是 runtime projection label。motion token 还必须通过 canonical motion layer 落到 runtime / preview 的视觉承载层上。只要把英文显示名、技术 ID / token、runtime label 和 motion layer 持续分开，动作命名与动作执行就不会再被 UI 文案、摘要字段或 CSS 特判带偏。
