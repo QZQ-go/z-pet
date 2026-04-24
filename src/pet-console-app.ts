@@ -1081,13 +1081,11 @@ function renderTerminalActionGroupListToolbar({
 function renderTerminalActionCardList({
 	actionGroups,
 	appearance,
-	freeActivityDetailOpen,
 	activeFilter,
 	activePage,
 }: {
 	actionGroups: readonly PetTerminalActionGroup[];
 	appearance: PetAppearanceConfig;
-	freeActivityDetailOpen: boolean;
 	activeFilter: PetTerminalActionGroupFilter;
 	activePage: number;
 }): string {
@@ -1143,21 +1141,6 @@ function renderTerminalActionCardList({
 					const cardSummaryMeta = `${groupDefinition.stateGroupName} · ${formatDuration(editable.durationMs)} · ${actionSummary}`;
 					const explanation = `${groupDefinition.description}${groupDefinition.stateGroupRuleSummary}`;
 					const escapedExplanation = escapeHtml(explanation);
-					const freeActivityDetailToggle =
-						actionGroup.id === "rest-phone" &&
-						groupDefinition.behaviorState === "free-activity"
-							? `
-									<button class="pet-console-button pet-console-button--ghost" type="button" data-terminal-open-group="free-activity">${freeActivityDetailOpen ? "收起自由活动详情" : "查看自由活动详情"}</button>
-								`.trim()
-							: "";
-					const toolbarMarkup =
-						freeActivityDetailToggle.length === 0
-							? ""
-							: `
-								<div class="pet-terminal-action-card__toolbar">
-									${freeActivityDetailToggle}
-								</div>
-							`.trim();
 
 					return `
 							<article class="pet-terminal-action-card" data-terminal-action-card="${actionGroup.slot}" data-terminal-state-group="${groupDefinition.behaviorState}" data-terminal-system-role="${groupDefinition.systemRole ?? ""}" data-terminal-uses-system-default="${summary.usesSystemDefault ? "true" : "false"}">
@@ -1195,7 +1178,6 @@ function renderTerminalActionCardList({
 										</div>
 									</div>
 									<div class="pet-terminal-action-card__controls">
-									${toolbarMarkup}
 										<div class="pet-terminal-action-card__field-grid">
 											<label class="pet-console-field" for="terminal-duration-${actionGroup.slot}">
 												<div class="pet-console-field__header">
@@ -1242,6 +1224,8 @@ function createTerminalCreatedActionGroupId(): string {
 function createFreeActivityCreatedActionGroupInput(
 	templateActionGroup: PetTerminalActionGroup,
 ): PetTerminalCreatedActionGroupInput {
+	// Reserved for a future page-level free-activity authoring entry.
+	// Do not expose this through a single action card; card controls should stay scoped to that card only.
 	return {
 		id: createTerminalCreatedActionGroupId(),
 		stateGroupId: "free-activity",
@@ -1494,8 +1478,6 @@ function renderConsoleMarkup({
 								: renderTerminalActionCardList({
 										actionGroups: terminalModel.actionGroups,
 										appearance,
-										freeActivityDetailOpen:
-											activeTerminalStateGroupId === "free-activity",
 										activeFilter: activeTerminalActionGroupFilter,
 										activePage: activeTerminalActionGroupPage,
 									})
