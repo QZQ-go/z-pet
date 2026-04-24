@@ -2492,7 +2492,7 @@ describe("pet-console-app", () => {
 		expect(previewImage?.getAttribute("alt")).toBe("害羞反馈组");
 	});
 
-	it("renders the idle terminal preview with the default animated action stage", () => {
+	it("renders the idle terminal preview with the live idle stage instead of the action-review stage", () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
 
@@ -2504,8 +2504,14 @@ describe("pet-console-app", () => {
 		openTerminalAssetsPanel(root);
 
 		const idleCard = getTerminalActionCard(root, "idle");
-		const previewStage = idleCard.querySelector<HTMLElement>(
+		const actionReviewPreviewStage = idleCard.querySelector<HTMLElement>(
 			"[data-action-review-preview-stage]",
+		);
+		const sharedPreviewStage = idleCard.querySelector<HTMLElement>(
+			"[data-terminal-preview-stage]",
+		);
+		const livePreviewStage = idleCard.querySelector<HTMLElement>(
+			'[data-terminal-runtime-preview="idle"]',
 		);
 		const previewImage = idleCard.querySelector<HTMLImageElement>(
 			'[data-settings-preview="idle"]',
@@ -2514,13 +2520,35 @@ describe("pet-console-app", () => {
 		expect(idleCard.getAttribute("data-terminal-system-role")).toBe(
 			"baseline-fallback",
 		);
-		expect(previewStage?.getAttribute("data-action-id")).toBe("soft-breath");
-		expect(previewStage?.getAttribute("data-playback-mode")).toBe("loop");
-		expect(previewStage?.getAttribute("data-effect-presets")).toContain(
-			"translate-y-bob",
+		expect(actionReviewPreviewStage).toBeNull();
+		expect(sharedPreviewStage?.classList.contains("pet-terminal-action-card__preview-stage")).toBe(true);
+		expect(sharedPreviewStage?.dataset.terminalPreviewStage).toBe("runtime-idle");
+		expect(sharedPreviewStage?.querySelector('[data-terminal-runtime-preview="idle"]')).toBe(
+			livePreviewStage,
 		);
-		expect(previewStage?.getAttribute("data-effect-presets")).toContain(
-			"micro-tilt",
+		expect(livePreviewStage?.classList.contains("pet-stage")).toBe(true);
+		expect(livePreviewStage?.classList.contains("pet--idle")).toBe(true);
+		expect(livePreviewStage?.dataset.petEffectPresets).toBeUndefined();
+		expect(livePreviewStage?.dataset.petPlaybackMode).toBeUndefined();
+		expect(
+			livePreviewStage?.querySelector(".pet-central-stage .pet-subject-frame .pet-card.pet-card--idle .pet-image"),
+		).toBe(previewImage);
+		expect(livePreviewStage?.tagName).toBe("DIV");
+		expect(livePreviewStage?.querySelector(".pet-central-stage")?.tagName).toBe(
+			"DIV",
+		);
+		expect(livePreviewStage?.querySelector(".pet-subject-frame")?.tagName).toBe(
+			"DIV",
+		);
+		expect(livePreviewStage?.querySelector(".pet-card")?.tagName).toBe("DIV");
+		expect(livePreviewStage?.querySelector(".pet-card__flip-layer")?.tagName).toBe(
+			"DIV",
+		);
+		expect(livePreviewStage?.querySelector(".pet-card__face")?.tagName).toBe(
+			"DIV",
+		);
+		expect(previewImage?.classList.contains("pet-terminal-action-card__preview")).toBe(
+			true,
 		);
 		expect(previewImage?.getAttribute("src")).toBe("/idle.webp");
 	});

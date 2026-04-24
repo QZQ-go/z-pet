@@ -240,6 +240,7 @@ function resolveTerminalActionGroupPanelState({
 			slot,
 			name: actionGroup.definition.name,
 			previewSrc: resolveAssetForSlot(appearance, slot).src,
+			usesSystemDefault: actionGroup.summary.usesSystemDefault,
 			previewAppliedActionId: actionGroup.summary.previewAppliedActionId,
 			previewTemplatePlaybackType:
 				actionGroup.summary.previewTemplatePlaybackType,
@@ -278,6 +279,7 @@ function renderTerminalActionGroupPreviewMedia({
 	slot,
 	name,
 	previewSrc,
+	usesSystemDefault,
 	previewAppliedActionId,
 	previewTemplatePlaybackType,
 	previewAppliedActionEffectPresets,
@@ -285,6 +287,7 @@ function renderTerminalActionGroupPreviewMedia({
 	slot: PetVisualSlot;
 	name: string;
 	previewSrc: string;
+	usesSystemDefault: boolean;
 	previewAppliedActionId: string | null;
 	previewTemplatePlaybackType: "once" | "loop" | null;
 	previewAppliedActionEffectPresets: string;
@@ -293,33 +296,96 @@ function renderTerminalActionGroupPreviewMedia({
 	const escapedName = escapeHtml(name);
 	const escapedPreviewSrc = escapeHtml(previewSrc);
 
+	if (slot === "idle" && usesSystemDefault) {
+		return renderTerminalPreviewStage(
+			"runtime-idle",
+			renderTerminalRuntimeIdlePreview({
+				slot: escapedSlot,
+				name: escapedName,
+				previewSrc: escapedPreviewSrc,
+			}),
+		);
+	}
+
 	if (previewAppliedActionId === null || previewTemplatePlaybackType === null) {
 		return `<img class="pet-console-asset-card__preview pet-terminal-action-card__preview" data-settings-preview="${escapedSlot}" src="${escapedPreviewSrc}" alt="${escapedName}" />`;
 	}
 
-	return `
-		<span
-			class="pet-terminal-action-card__preview-stage"
-			data-action-review-preview-stage
-			data-action-id="${escapeHtml(previewAppliedActionId)}"
-			data-playback-mode="${escapeHtml(previewTemplatePlaybackType)}"
-			data-effect-presets="${escapeHtml(previewAppliedActionEffectPresets)}"
-		>
-			<span class="pet-playground-action-review__preview-frame">
-				<span class="pet-playground-action-review__preview-tilt">
-					<span class="pet-playground-action-review__preview-scale">
-						<span class="pet-playground-action-review__preview-mask">
-							<img
-								class="pet-console-asset-card__preview pet-terminal-action-card__preview pet-playground-action-review__preview-image"
-								data-settings-preview="${escapedSlot}"
-								src="${escapedPreviewSrc}"
-								alt="${escapedName}"
-							/>
+	return renderTerminalPreviewStage(
+		"action-review",
+		`
+			<span
+				data-action-review-preview-stage
+				data-action-id="${escapeHtml(previewAppliedActionId)}"
+				data-playback-mode="${escapeHtml(previewTemplatePlaybackType)}"
+				data-effect-presets="${escapeHtml(previewAppliedActionEffectPresets)}"
+			>
+				<span class="pet-playground-action-review__preview-frame">
+					<span class="pet-playground-action-review__preview-tilt">
+						<span class="pet-playground-action-review__preview-scale">
+							<span class="pet-playground-action-review__preview-mask">
+								<img
+									class="pet-console-asset-card__preview pet-terminal-action-card__preview pet-playground-action-review__preview-image"
+									data-settings-preview="${escapedSlot}"
+									src="${escapedPreviewSrc}"
+									alt="${escapedName}"
+								/>
+							</span>
 						</span>
 					</span>
 				</span>
 			</span>
+		`.trim(),
+	);
+}
+
+function renderTerminalPreviewStage(
+	previewStageType: "action-review" | "runtime-idle",
+	previewContent: string,
+): string {
+	return `
+		<span
+			class="pet-terminal-action-card__preview-stage"
+			data-terminal-preview-stage="${previewStageType}"
+		>
+			${previewContent}
 		</span>
+	`.trim();
+}
+
+function renderTerminalRuntimeIdlePreview({
+	slot,
+	name,
+	previewSrc,
+}: {
+	slot: string;
+	name: string;
+	previewSrc: string;
+}): string {
+	return `
+		<div
+			class="pet-terminal-action-card__runtime-preview-stage pet-stage pet--idle"
+			data-terminal-runtime-preview="idle"
+			style="--pet-scale: 0.4125; --pet-subject-frame-width: 132px; --pet-subject-frame-height: 180px;"
+		>
+			<div class="pet-central-stage">
+				<div class="pet-subject-frame" data-pet-subject-frame>
+					<div class="pet-card pet-card--idle pet-card--front-visible" aria-label="${name}">
+						<div class="pet-card__flip-layer">
+							<div class="pet-card__face pet-card__face--front pet-card__face--idle" data-pet-face-visibility="visible">
+								<img
+									class="pet-image pet-card__image pet-card__image--front pet-console-asset-card__preview pet-terminal-action-card__preview"
+									data-settings-preview="${slot}"
+									src="${previewSrc}"
+									alt="${name}"
+									draggable="false"
+								/>
+							</div>
+						</div>
+					</div>
+				</div>
+			</div>
+		</div>
 	`.trim();
 }
 
@@ -936,6 +1002,7 @@ function renderTerminalActionCardList({
 						slot: actionGroup.slot,
 						name: groupDefinition.name,
 						previewSrc,
+						usesSystemDefault: summary.usesSystemDefault,
 						previewAppliedActionId: summary.previewAppliedActionId,
 						previewTemplatePlaybackType: summary.previewTemplatePlaybackType,
 						previewAppliedActionEffectPresets:
