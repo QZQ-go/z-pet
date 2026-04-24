@@ -1483,9 +1483,56 @@ body[data-playground-selection="text"] {
   line-height: 1.6;
 }
 
+.pet-terminal-list-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px;
+  border: 1px solid var(--pet-console-border);
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--pet-console-surface) 82%, transparent);
+}
+
+.pet-terminal-list-controls__filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.pet-terminal-list-controls__filter[aria-pressed="true"] {
+  background: var(--pet-console-surface-strong);
+  color: var(--pet-console-text);
+  border-color: var(--pet-console-border-strong);
+}
+
+.pet-terminal-list-controls__meta {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--pet-console-subtle);
+  font-size: 12px;
+}
+
+.pet-terminal-pagination {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.pet-terminal-pagination__status {
+  font-family: var(--pet-console-font-mono);
+  font-size: 12px;
+  letter-spacing: 0.06em;
+}
+
 .pet-terminal-action-card-list {
   display: grid;
   gap: 16px;
+}
+
+.pet-terminal-action-card[hidden] {
+  display: none;
 }
 
 .pet-terminal-action-card {

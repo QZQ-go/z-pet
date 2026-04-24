@@ -804,6 +804,46 @@ function expectNoRule(selector: string | RegExp): void {
 	});
 
   it('styles the terminal as flat action cards with right-side quiet tag metadata', () => {
+		expectRuleContains('.pet-terminal-list-controls', [
+			/display:\s*flex;/,
+			/align-items:\s*center;/,
+			/justify-content:\s*space-between;/,
+			/gap:\s*16px;/,
+			/padding:\s*12px;/,
+			/border:\s*1px\s+solid\s+var\(--pet-console-border\);/,
+			/border-radius:\s*16px;/,
+			/background:\s*color-mix\(in srgb,\s*var\(--pet-console-surface\)\s*82%,\s*transparent\);/,
+		]);
+		expectRuleContains('.pet-terminal-list-controls__filters', [
+			/display:\s*flex;/,
+			/flex-wrap:\s*wrap;/,
+			/gap:\s*8px;/,
+		]);
+		expectRuleContains('.pet-terminal-list-controls__filter[aria-pressed="true"]', [
+			/background:\s*var\(--pet-console-surface-strong\);/,
+			/color:\s*var\(--pet-console-text\);/,
+			/border-color:\s*var\(--pet-console-border-strong\);/,
+		]);
+		expectRuleContains('.pet-terminal-list-controls__meta', [
+			/display:\s*flex;/,
+			/align-items:\s*center;/,
+			/gap:\s*12px;/,
+			/color:\s*var\(--pet-console-subtle\);/,
+			/font-size:\s*12px;/,
+		]);
+		expectRuleContains('.pet-terminal-pagination', [
+			/display:\s*inline-flex;/,
+			/align-items:\s*center;/,
+			/gap:\s*8px;/,
+		]);
+		expectRuleContains('.pet-terminal-pagination__status', [
+			/font-family:\s*var\(--pet-console-font-mono\);/,
+			/font-size:\s*12px;/,
+			/letter-spacing:\s*0\.06em;/,
+		]);
+		expectRuleContains('.pet-terminal-action-card[hidden]', [
+			/display:\s*none;/,
+		]);
     expectRuleContains('.pet-terminal-action-card-list', [
       /display:\s*grid;/,
       /gap:\s*16px;/,
