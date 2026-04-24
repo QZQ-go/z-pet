@@ -1931,7 +1931,7 @@ describe("pet-console-app", () => {
 			terminalPreviewStage: "runtime-action",
 			runtimePreview: "action",
 			appliedActionId: "panic-shake",
-			playbackMode: "once",
+			playbackMode: "loop",
 			effectPresets: "micro-tilt",
 		});
 
@@ -2352,7 +2352,7 @@ describe("pet-console-app", () => {
 			terminalPreviewStage: "runtime-action",
 			runtimePreview: "action",
 			appliedActionId: "panic-shake",
-			playbackMode: "once",
+			playbackMode: "loop",
 			effectPresets: "alert-pop micro-tilt",
 		});
 		expect(updatedRuntimePreview.dataset.petEffectPresets).not.toBe(
@@ -2646,9 +2646,10 @@ describe("pet-console-app", () => {
 			terminalPreviewStage: "runtime-action",
 			runtimePreview: "action",
 			appliedActionId: "paw-tap",
-			playbackMode: "once",
+			playbackMode: "loop",
 			effectPresets: "overshoot-bounce micro-tilt",
 		});
+		expect(actionCard.textContent).toContain("单次播放");
 		expect(chooseButton.textContent).toContain("更换图片");
 
 		previewTrigger?.focus();
@@ -2782,7 +2783,7 @@ describe("pet-console-app", () => {
 		).toBeUndefined();
 	});
 
-	it("renders an once preview stage for free-activity groups that only have once-actions", () => {
+	it("renders a looping preview stage for free-activity groups that only have once-actions", () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
 
@@ -2802,14 +2803,15 @@ describe("pet-console-app", () => {
 			terminalPreviewStage: "runtime-action",
 			runtimePreview: "action",
 			appliedActionId: "stretch-pop",
-			playbackMode: "once",
+			playbackMode: "loop",
 			effectPresets: "overshoot-bounce scale-pulse",
 		});
+		expect(tiptoeCard.textContent).toContain("单次播放");
 		expect(previewImage?.getAttribute("src")).toBe("/rest-tiptoe.webp");
 		expect(previewImage?.getAttribute("alt")).toBe("踮脚动作组");
 	});
 
-	it("renders an once preview stage for user-feedback groups that only have once-actions", () => {
+	it("renders a looping preview stage for user-feedback groups that only have once-actions", () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
 
@@ -2829,9 +2831,10 @@ describe("pet-console-app", () => {
 			terminalPreviewStage: "runtime-action",
 			runtimePreview: "action",
 			appliedActionId: "peek-out",
-			playbackMode: "once",
+			playbackMode: "loop",
 			effectPresets: "peek-hide-reveal micro-tilt",
 		});
+		expect(headPatCard.textContent).toContain("单次播放");
 		expect(previewImage?.getAttribute("src")).toBe("/feedback-head-pat.webp");
 		expect(previewImage?.getAttribute("alt")).toBe("摸头反馈组");
 	});
@@ -2884,7 +2887,7 @@ describe("pet-console-app", () => {
 			terminalPreviewStage: "runtime-action",
 			runtimePreview: "action",
 			appliedActionId: "panic-shake",
-			playbackMode: "once",
+			playbackMode: "loop",
 			effectPresets: "alert-pop micro-tilt",
 		});
 	});
