@@ -40,34 +40,108 @@ function expectNoRule(selector: string | RegExp): void {
   expect(styles).not.toMatch(new RegExp(`${selectorSource}\\s*\\{`, flags));
 }
 
-function expectRuleAfter(laterSelector: string, earlierSelector: string): void {
-  const laterIndex = styles.indexOf(laterSelector);
-  const earlierIndex = styles.indexOf(earlierSelector);
-
-  expect(laterIndex, `Expected CSS rule for ${laterSelector}`).not.toBe(-1);
-  expect(earlierIndex, `Expected CSS rule for ${earlierSelector}`).not.toBe(-1);
-  expect(laterIndex).toBeGreaterThan(earlierIndex);
-}
-
 	describe('styles', () => {
 	it('keeps action-review card controls as a compact left-aligned cluster', () => {
 		expectRuleContains('.pet-playground-action-review__card-controls', [/justify-content:\s*flex-start;/]);
 	});
 
-	it('keeps runtime vertical bob composed with opacity breathing for sleepy float actions', () => {
-		const loopSelector = '.pet-stage[data-pet-effect-presets~="translate-y-bob"][data-pet-effect-presets~="soft-opacity-breath"][data-pet-playback-mode="loop"] .pet-card__face[data-pet-face-visibility="visible"] .pet-image';
-		const onceSelector = '.pet-stage[data-pet-effect-presets~="translate-y-bob"][data-pet-effect-presets~="soft-opacity-breath"][data-pet-playback-mode="once"] .pet-card__face[data-pet-face-visibility="visible"] .pet-image';
+	it('composes runtime sleepy-float through independent frame and image layers', () => {
+		const bobLoopSelector = '.pet-stage[data-pet-effect-presets~="translate-y-bob"][data-pet-playback-mode="loop"] .pet-card__face[data-pet-face-visibility="visible"] .pet-motion-frame-bob';
+		const bobOnceSelector = '.pet-stage[data-pet-effect-presets~="translate-y-bob"][data-pet-playback-mode="once"] .pet-card__face[data-pet-face-visibility="visible"] .pet-motion-frame-bob';
 		const opacityLoopSelector = '.pet-stage[data-pet-effect-presets~="soft-opacity-breath"][data-pet-playback-mode="loop"] .pet-card__face[data-pet-face-visibility="visible"] .pet-image';
 		const opacityOnceSelector = '.pet-stage[data-pet-effect-presets~="soft-opacity-breath"][data-pet-playback-mode="once"] .pet-card__face[data-pet-face-visibility="visible"] .pet-image';
 
-		expectRuleContains(loopSelector, [
-			/animation:\s*pet-action-review-bob-loop\s+2\.8s\s+ease-in-out\s+infinite,\s*pet-action-review-opacity-loop\s+2\.6s\s+ease-in-out\s+infinite;/,
+		expectRuleContains(bobLoopSelector, [
+			/animation:\s*pet-action-review-bob-loop\s+2\.8s\s+ease-in-out\s+infinite;/,
 		]);
-		expectRuleContains(onceSelector, [
-			/animation:\s*pet-action-review-bob-once\s+780ms\s+cubic-bezier\(0\.22,\s*1,\s*0\.36,\s*1\)\s+1\s+both,\s*pet-action-review-opacity-once\s+1s\s+ease-in-out\s+1\s+both;/,
+		expectRuleContains(bobOnceSelector, [
+			/animation:\s*pet-action-review-bob-once\s+780ms\s+cubic-bezier\(0\.22,\s*1,\s*0\.36,\s*1\)\s+1\s+both;/,
 		]);
-		expectRuleAfter(loopSelector, opacityLoopSelector);
-		expectRuleAfter(onceSelector, opacityOnceSelector);
+		expectRuleContains(opacityLoopSelector, [
+			/animation:\s*pet-action-review-opacity-loop\s+2\.6s\s+ease-in-out\s+infinite;/,
+		]);
+		expectRuleContains(opacityOnceSelector, [
+			/animation:\s*pet-action-review-opacity-once\s+1s\s+ease-in-out\s+1\s+both;/,
+		]);
+		expectNoRule('.pet-stage[data-pet-effect-presets~="translate-y-bob"][data-pet-effect-presets~="soft-opacity-breath"][data-pet-playback-mode="loop"] .pet-card__face[data-pet-face-visibility="visible"] .pet-image');
+		expectNoRule('.pet-stage[data-pet-effect-presets~="translate-y-bob"][data-pet-effect-presets~="soft-opacity-breath"][data-pet-playback-mode="once"] .pet-card__face[data-pet-face-visibility="visible"] .pet-image');
+	});
+
+	it('keeps same-frame runtime presets on separate sublayers so current combinations compose', () => {
+		const bobOnceSelector = '.pet-stage[data-pet-effect-presets~="translate-y-bob"][data-pet-playback-mode="once"] .pet-card__face[data-pet-face-visibility="visible"] .pet-motion-frame-bob';
+		const freezeOnceSelector = '.pet-stage[data-pet-effect-presets~="freeze-then-release"][data-pet-playback-mode="once"] .pet-card__face[data-pet-face-visibility="visible"] .pet-motion-frame-freeze';
+		const alertOnceSelector = '.pet-stage[data-pet-effect-presets~="alert-pop"][data-pet-playback-mode="once"] .pet-card__face[data-pet-face-visibility="visible"] .pet-motion-frame-alert';
+
+		expectRuleContains(bobOnceSelector, [
+			/animation:\s*pet-action-review-bob-once\s+780ms\s+cubic-bezier\(0\.22,\s*1,\s*0\.36,\s*1\)\s+1\s+both;/,
+		]);
+		expectRuleContains(freezeOnceSelector, [
+			/animation:\s*pet-action-review-freeze-once\s+1\.2s\s+steps\(1,\s*end\)\s+1\s+both;/,
+		]);
+		expectRuleContains(alertOnceSelector, [
+			/animation:\s*pet-action-review-alert-once\s+780ms\s+cubic-bezier\(0\.16,\s*1,\s*0\.3,\s*1\)\s+1\s+both;/,
+		]);
+		expectNoRule('.pet-stage[data-pet-effect-presets~="translate-y-bob"][data-pet-playback-mode="once"] .pet-card__face[data-pet-face-visibility="visible"] .pet-motion-frame');
+		expectNoRule('.pet-stage[data-pet-effect-presets~="freeze-then-release"][data-pet-playback-mode="once"] .pet-card__face[data-pet-face-visibility="visible"] .pet-motion-frame');
+		expectNoRule('.pet-stage[data-pet-effect-presets~="alert-pop"][data-pet-playback-mode="once"] .pet-card__face[data-pet-face-visibility="visible"] .pet-motion-frame');
+	});
+
+	it('maps every runtime preset playback selector to its layer-owned target', () => {
+		const cases = [
+			{
+				preset: 'translate-y-bob',
+				target: '.pet-motion-frame-bob',
+				loop: /animation:\s*pet-action-review-bob-loop\s+2\.8s\s+ease-in-out\s+infinite;/,
+				once: /animation:\s*pet-action-review-bob-once\s+780ms\s+cubic-bezier\(0\.22,\s*1,\s*0\.36,\s*1\)\s+1\s+both;/,
+			},
+			{
+				preset: 'scale-pulse',
+				target: '.pet-motion-scale',
+				loop: /animation:\s*pet-action-review-scale-loop\s+2\.2s\s+ease-in-out\s+infinite;/,
+				once: /animation:\s*pet-action-review-scale-once\s+900ms\s+cubic-bezier\(0\.2,\s*0\.9,\s*0\.2,\s*1\)\s+1\s+both;/,
+			},
+			{
+				preset: 'micro-tilt',
+				target: '.pet-motion-tilt',
+				loop: /animation:\s*pet-action-review-tilt-loop\s+1\.8s\s+ease-in-out\s+infinite;/,
+				once: /animation:\s*pet-action-review-tilt-once\s+980ms\s+cubic-bezier\(0\.22,\s*1,\s*0\.36,\s*1\)\s+1\s+both;/,
+			},
+			{
+				preset: 'overshoot-bounce',
+				target: '.pet-motion-frame-overshoot',
+				loop: /animation:\s*pet-action-review-overshoot-loop\s+1\.8s\s+cubic-bezier\(0\.2,\s*0\.8,\s*0\.2,\s*1\)\s+infinite;/,
+				once: /animation:\s*pet-action-review-overshoot-once\s+980ms\s+cubic-bezier\(0\.16,\s*1,\s*0\.3,\s*1\)\s+1\s+both;/,
+			},
+			{
+				preset: 'freeze-then-release',
+				target: '.pet-motion-frame-freeze',
+				loop: /animation:\s*pet-action-review-freeze-loop\s+2\.2s\s+steps\(1,\s*end\)\s+infinite;/,
+				once: /animation:\s*pet-action-review-freeze-once\s+1\.2s\s+steps\(1,\s*end\)\s+1\s+both;/,
+			},
+			{
+				preset: 'peek-hide-reveal',
+				target: '.pet-motion-mask',
+				loop: /animation:\s*pet-action-review-peek-loop\s+1\.8s\s+cubic-bezier\(0\.2,\s*0\.8,\s*0\.2,\s*1\)\s+infinite;/,
+				once: /animation:\s*pet-action-review-peek-once\s+1\.1s\s+cubic-bezier\(0\.2,\s*0\.9,\s*0\.2,\s*1\)\s+1\s+both;/,
+			},
+			{
+				preset: 'soft-opacity-breath',
+				target: '.pet-image',
+				loop: /animation:\s*pet-action-review-opacity-loop\s+2\.6s\s+ease-in-out\s+infinite;/,
+				once: /animation:\s*pet-action-review-opacity-once\s+1s\s+ease-in-out\s+1\s+both;/,
+			},
+			{
+				preset: 'alert-pop',
+				target: '.pet-motion-frame-alert',
+				loop: /animation:\s*pet-action-review-alert-loop\s+1\.3s\s+cubic-bezier\(0\.2,\s*0\.9,\s*0\.2,\s*1\)\s+infinite;/,
+				once: /animation:\s*pet-action-review-alert-once\s+780ms\s+cubic-bezier\(0\.16,\s*1,\s*0\.3,\s*1\)\s+1\s+both;/,
+			},
+		];
+
+		for (const { preset, target, loop, once } of cases) {
+			expectRuleContains(`.pet-stage[data-pet-effect-presets~="${preset}"][data-pet-playback-mode="loop"] .pet-card__face[data-pet-face-visibility="visible"] ${target}`, [loop]);
+			expectRuleContains(`.pet-stage[data-pet-effect-presets~="${preset}"][data-pet-playback-mode="once"] .pet-card__face[data-pet-face-visibility="visible"] ${target}`, [once]);
+		}
 	});
 
 		it('lets the search field styling vary per review draft and gives the third card the glass-plus-quiet hybrid treatment', () => {
@@ -550,25 +624,25 @@ function expectRuleAfter(laterSelector: string, earlierSelector: string): void {
 		expect(styles).not.toMatch(/\.pet-playground-action-review[^\n]*pet-gallery-preview-window__/);
 	});
 
-	it('adds runtime applied-action selectors without leaking playground hooks into the live pet stage', () => {
-		expectRuleContains('.pet-stage[data-pet-effect-presets~="overshoot-bounce"][data-pet-playback-mode="once"] .pet-card__face[data-pet-face-visibility="visible"] .pet-image', [
+	it('adds runtime applied-action selectors on canonical motion layers without leaking playground hooks into the live pet stage', () => {
+		expectRuleContains('.pet-stage[data-pet-effect-presets~="overshoot-bounce"][data-pet-playback-mode="once"] .pet-card__face[data-pet-face-visibility="visible"] .pet-motion-frame-overshoot', [
 			/animation:\s*pet-action-review-overshoot-once\s+980ms\s+cubic-bezier\(0\.16,\s*1,\s*0\.3,\s*1\)\s+1\s+both;/,
 		]);
-		expectRuleContains('.pet-stage[data-pet-effect-presets~="micro-tilt"][data-pet-playback-mode="once"] .pet-card__face[data-pet-face-visibility="visible"] .pet-image', [
+		expectRuleContains('.pet-stage[data-pet-effect-presets~="micro-tilt"][data-pet-playback-mode="once"] .pet-card__face[data-pet-face-visibility="visible"] .pet-motion-tilt', [
 			/animation:\s*pet-action-review-tilt-once\s+980ms\s+cubic-bezier\(0\.22,\s*1,\s*0\.36,\s*1\)\s+1\s+both;/,
 		]);
-		expectRuleContains('.pet-stage[data-pet-effect-presets~="peek-hide-reveal"][data-pet-playback-mode="once"] .pet-card__face[data-pet-face-visibility="visible"] .pet-image', [
+		expectRuleContains('.pet-stage[data-pet-effect-presets~="peek-hide-reveal"][data-pet-playback-mode="once"] .pet-card__face[data-pet-face-visibility="visible"] .pet-motion-mask', [
 			/animation:\s*pet-action-review-peek-once\s+1\.1s\s+cubic-bezier\(0\.2,\s*0\.9,\s*0\.2,\s*1\)\s+1\s+both;/,
 		]);
-		expectRuleContains('.pet-stage[data-pet-effect-presets~="scale-pulse"][data-pet-playback-mode="once"] .pet-card__face[data-pet-face-visibility="visible"] .pet-image', [
+		expectRuleContains('.pet-stage[data-pet-effect-presets~="scale-pulse"][data-pet-playback-mode="once"] .pet-card__face[data-pet-face-visibility="visible"] .pet-motion-scale', [
 			/animation:\s*pet-action-review-scale-once\s+900ms\s+cubic-bezier\(0\.2,\s*0\.9,\s*0\.2,\s*1\)\s+1\s+both;/,
 		]);
-		expectNoRule('.pet-stage[data-pet-effect-presets~="overshoot-bounce"][data-pet-playback-mode="once"] .pet-card__face[data-pet-face-visibility="visible"]');
-		expectNoRule('.pet-stage[data-pet-effect-presets~="micro-tilt"][data-pet-playback-mode="once"] .pet-card__face[data-pet-face-visibility="visible"]');
+		expectNoRule('.pet-stage[data-pet-effect-presets~="overshoot-bounce"][data-pet-playback-mode="once"] .pet-card__face[data-pet-face-visibility="visible"] .pet-image');
+		expectNoRule('.pet-stage[data-pet-effect-presets~="micro-tilt"][data-pet-playback-mode="once"] .pet-card__face[data-pet-face-visibility="visible"] .pet-image');
+		expectNoRule('.pet-stage[data-pet-effect-presets~="peek-hide-reveal"][data-pet-playback-mode="once"] .pet-card__face[data-pet-face-visibility="visible"] .pet-image');
+		expectNoRule('.pet-stage[data-pet-effect-presets~="scale-pulse"][data-pet-playback-mode="once"] .pet-card__face[data-pet-face-visibility="visible"] .pet-image');
 		expectNoRule('.pet-stage[data-pet-effect-presets~="overshoot-bounce"][data-pet-playback-mode="once"] .pet-card:not(.pet-card--flipping) .pet-card__flip-layer');
 		expectNoRule('.pet-stage[data-pet-effect-presets~="micro-tilt"][data-pet-playback-mode="once"] .pet-card:not(.pet-card--flipping)');
-		expectNoRule('.pet-stage[data-pet-effect-presets~="peek-hide-reveal"][data-pet-playback-mode="once"] .pet-card:not(.pet-card--flipping) .pet-image');
-		expectNoRule('.pet-stage[data-pet-effect-presets~="scale-pulse"][data-pet-playback-mode="once"] .pet-card:not(.pet-card--flipping) .pet-image');
 		expect(styles).not.toMatch(/\.pet-stage[^\n]*pet-playground-action-review__/);
 	});
 
