@@ -986,7 +986,7 @@ body[data-playground-selection="text"] {
 }
 
 .pet-stage[data-pet-effect-presets~="micro-tilt"][data-pet-playback-mode="once"] .pet-card__face[data-pet-face-visibility="visible"] .pet-motion-tilt {
-	animation: pet-action-review-tilt-once 980ms cubic-bezier(0.22, 1, 0.36, 1) 1 both;
+animation: pet-action-review-tilt-once 900ms cubic-bezier(0.22, 1, 0.36, 1) 1 both;
 }
 
 .pet-stage[data-pet-effect-presets~="overshoot-bounce"][data-pet-playback-mode="loop"] .pet-card__face[data-pet-face-visibility="visible"] .pet-motion-frame-overshoot {
@@ -2835,7 +2835,7 @@ body[data-playground-selection="text"] {
 }
 
 [data-action-review-preview-stage][data-effect-presets~="micro-tilt"][data-playback-mode="once"] .pet-playground-action-review__preview-tilt {
-	animation: pet-action-review-tilt-once 980ms cubic-bezier(0.22, 1, 0.36, 1) 1 both;
+animation: pet-action-review-tilt-once 900ms cubic-bezier(0.22, 1, 0.36, 1) 1 both;
 }
 
 [data-action-review-preview-stage][data-effect-presets~="overshoot-bounce"][data-playback-mode="loop"] .pet-playground-action-review__preview-frame {
