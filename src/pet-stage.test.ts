@@ -1,6 +1,34 @@
+// @vitest-environment jsdom
+
 import { describe, expect, it } from 'vitest';
 import { createPetStageVisualSnapshot } from './pet-appearance';
 import { renderPetStage } from './pet-stage';
+
+function renderStageDocument(markup: string): HTMLElement {
+  const root = document.createElement('div');
+  root.innerHTML = markup;
+  return root;
+}
+
+function expectFaceMotionLayerStack(root: HTMLElement, faceSelector: string): void {
+  const face = root.querySelector(faceSelector);
+  const image = face?.querySelector('.pet-image');
+  const frame = face?.querySelector('[data-pet-motion-layer="frame"]');
+  const bob = frame?.querySelector('[data-pet-motion-sublayer="translate-y-bob"]');
+  const overshoot = bob?.querySelector('[data-pet-motion-sublayer="overshoot-bounce"]');
+  const freeze = overshoot?.querySelector('[data-pet-motion-sublayer="freeze-then-release"]');
+  const alert = freeze?.querySelector('[data-pet-motion-sublayer="alert-pop"]');
+
+  expect(face, `Expected face ${faceSelector}`).not.toBeNull();
+  expect(frame, `Expected frame motion layer in ${faceSelector}`).not.toBeNull();
+  expect(bob, `Expected bob frame sublayer in ${faceSelector}`).not.toBeNull();
+  expect(overshoot, `Expected overshoot frame sublayer in ${faceSelector}`).not.toBeNull();
+  expect(freeze, `Expected freeze frame sublayer in ${faceSelector}`).not.toBeNull();
+  expect(alert, `Expected alert frame sublayer in ${faceSelector}`).not.toBeNull();
+  expect(
+    alert?.querySelector('[data-pet-motion-layer="tilt"] [data-pet-motion-layer="scale"] [data-pet-motion-layer="mask"] .pet-image'),
+  ).toBe(image);
+}
 
 describe('pet-stage', () => {
   it('renders the pet card inside a centered subject frame within the stage', () => {
@@ -87,6 +115,20 @@ describe('pet-stage', () => {
     expect(markup).toContain('class="pet-card__flip-layer"');
     expect(markup).toContain('class="pet-card__face pet-card__face--front pet-card__face--idle"');
     expect(markup).toContain('class="pet-card__face pet-card__face--back pet-card__face--working"');
+  });
+
+  it('renders front and back images through the runtime motion layer stack', () => {
+    const markup = renderPetStage({
+      visualSnapshot: createPetStageVisualSnapshot({
+        mode: 'idle',
+        frontAssetSrc: '/src/assets/custom-front.webp',
+        backAssetSrc: '/src/assets/custom-back.webp',
+      }),
+    });
+    const root = renderStageDocument(markup);
+
+    expectFaceMotionLayerStack(root, '.pet-card__face--front');
+    expectFaceMotionLayerStack(root, '.pet-card__face--back');
   });
 
   it('renders the grouped context menu when the menu is open outside edit mode', () => {

@@ -15,10 +15,14 @@ function createRendererHarness() {
 		<div class="pet-stage pet--idle">
 			<button class="pet-card pet-card--front-visible pet-card--idle" type="button">
 				<span class="pet-card__face pet-card__face--front">
-					<img class="pet-image" alt="front" src="/idle.png" />
+					<span data-pet-motion-layer="frame"><span data-pet-motion-sublayer="translate-y-bob"><span data-pet-motion-sublayer="overshoot-bounce"><span data-pet-motion-sublayer="freeze-then-release"><span data-pet-motion-sublayer="alert-pop"><span data-pet-motion-layer="tilt"><span data-pet-motion-layer="scale"><span data-pet-motion-layer="mask">
+						<img class="pet-image" alt="front" src="/idle.png" />
+					</span></span></span></span></span></span></span></span>
 				</span>
 				<span class="pet-card__face pet-card__face--back">
-					<img class="pet-image" alt="back" src="/idle.png" />
+					<span data-pet-motion-layer="frame"><span data-pet-motion-sublayer="translate-y-bob"><span data-pet-motion-sublayer="overshoot-bounce"><span data-pet-motion-sublayer="freeze-then-release"><span data-pet-motion-sublayer="alert-pop"><span data-pet-motion-layer="tilt"><span data-pet-motion-layer="scale"><span data-pet-motion-layer="mask">
+						<img class="pet-image" alt="back" src="/idle.png" />
+					</span></span></span></span></span></span></span></span>
 				</span>
 			</button>
 		</div>

@@ -46,6 +46,28 @@ function formatDurationLabel(durationMs: number): string {
   return Number.isInteger(seconds) ? `${seconds} 秒` : `${seconds.toFixed(1)} 秒`;
 }
 
+function renderPetMotionLayerStack(imageMarkup: string): string {
+  return `
+    <div class="pet-motion-frame" data-pet-motion-layer="frame">
+      <div class="pet-motion-frame-bob" data-pet-motion-sublayer="translate-y-bob">
+        <div class="pet-motion-frame-overshoot" data-pet-motion-sublayer="overshoot-bounce">
+          <div class="pet-motion-frame-freeze" data-pet-motion-sublayer="freeze-then-release">
+            <div class="pet-motion-frame-alert" data-pet-motion-sublayer="alert-pop">
+              <div class="pet-motion-tilt" data-pet-motion-layer="tilt">
+                <div class="pet-motion-scale" data-pet-motion-layer="scale">
+                  <div class="pet-motion-mask" data-pet-motion-layer="mask">
+                    ${imageMarkup}
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  `.trim();
+}
+
 export function renderPetStage({
   visualSnapshot,
   petScale = 1,
@@ -141,10 +163,10 @@ export function renderPetStage({
             <button class="${petCardClass}" type="button" aria-label="Toggle pet mode" data-tauri-drag-region="false">
               <div class="pet-card__flip-layer">
                 <div class="pet-card__face pet-card__face--front pet-card__face--idle">
-                  <img class="pet-image pet-card__image pet-card__image--front" src="${visualSnapshot.frontAssetSrc}" alt="Desktop pet" draggable="false" />
+                  ${renderPetMotionLayerStack(`<img class="pet-image pet-card__image pet-card__image--front" src="${visualSnapshot.frontAssetSrc}" alt="Desktop pet" draggable="false" />`)}
                 </div>
                 <div class="pet-card__face pet-card__face--back pet-card__face--working">
-                  <img class="pet-image pet-card__image pet-card__image--back" src="${visualSnapshot.backAssetSrc}" alt="Desktop pet" draggable="false" />
+                  ${renderPetMotionLayerStack(`<img class="pet-image pet-card__image pet-card__image--back" src="${visualSnapshot.backAssetSrc}" alt="Desktop pet" draggable="false" />`)}
                 </div>
               </div>
             </button>
