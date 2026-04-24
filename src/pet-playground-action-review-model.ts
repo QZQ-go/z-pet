@@ -224,6 +224,7 @@ export const PET_ACTION_EFFECT_PRESET_SEMANTICS = {
 		id: 'soft-opacity-breath',
 		label: '呼吸明暗',
 		englishName: 'Soft opacity breath',
+		handoff: undefined,
 	},
 	'alert-pop': {
 		id: 'alert-pop',
