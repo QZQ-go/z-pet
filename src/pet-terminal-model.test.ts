@@ -1,241 +1,261 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from "vitest";
 import {
-  createDesktopPetTerminalModel,
-  getPetTerminalActionGroupDefinition,
-  resolvePetTerminalActionGroupSlot,
-  type PetTerminalCreatedActionGroupInput,
-} from './pet-terminal-model';
+	createDesktopPetTerminalModel,
+	getPetTerminalActionGroupDefinition,
+	type PetTerminalCreatedActionGroupInput,
+	resolvePetTerminalActionGroupSlot,
+} from "./pet-terminal-model";
 
-describe('pet-terminal-model', () => {
-  it('resolves terminal action group ids to visual slots', () => {
-    expect(resolvePetTerminalActionGroupSlot('idle')).toBe('idle');
-    expect(resolvePetTerminalActionGroupSlot('feedback-shy')).toBe('feedback-shy');
-  });
+describe("pet-terminal-model", () => {
+	it("resolves terminal action group ids to visual slots", () => {
+		expect(resolvePetTerminalActionGroupSlot("idle")).toBe("idle");
+		expect(resolvePetTerminalActionGroupSlot("feedback-shy")).toBe(
+			"feedback-shy",
+		);
+	});
 
-  it('resolves terminal action group ids to canonical definitions', () => {
-    expect(getPetTerminalActionGroupDefinition('rest-phone')).toMatchObject({
-      id: 'rest-phone',
-      visualSlot: 'rest-phone',
-      behaviorState: 'free-activity',
-    });
-  });
+	it("resolves terminal action group ids to canonical definitions", () => {
+		expect(getPetTerminalActionGroupDefinition("rest-phone")).toMatchObject({
+			id: "rest-phone",
+			visualSlot: "rest-phone",
+			behaviorState: "free-activity",
+		});
+	});
 
-  function getActionGroup(
-    slot: string,
-    actionGroupSettings: Record<string, { durationMs: number; selectedAppliedActionId: string | null }> = {},
-  ) {
-    const model = createDesktopPetTerminalModel({
-      appearanceSources: {},
-      actionGroupSettings,
-    });
-    const actionGroup = model.actionGroups.find((group) => group.slot === slot);
+	function getActionGroup(
+		slot: string,
+		actionGroupSettings: Record<
+			string,
+			{ durationMs: number; selectedAppliedActionId: string | null }
+		> = {},
+	) {
+		const model = createDesktopPetTerminalModel({
+			appearanceSources: {},
+			actionGroupSettings,
+		});
+		const actionGroup = model.actionGroups.find((group) => group.slot === slot);
 
-    expect(actionGroup).toBeDefined();
+		expect(actionGroup).toBeDefined();
 
-    if (!actionGroup) {
-      throw new Error(`Expected action group for ${slot}`);
-    }
+		if (!actionGroup) {
+			throw new Error(`Expected action group for ${slot}`);
+		}
 
-    return actionGroup;
-  }
+		return actionGroup;
+	}
 
-  function getActionGroupById(
-    id: string,
-    actionGroupSettings: Record<string, { durationMs: number; selectedAppliedActionId: string | null }> = {},
-  ) {
-    const model = createDesktopPetTerminalModel({
-      appearanceSources: {},
-      actionGroupSettings,
-    });
-    const actionGroup = model.actionGroups.find(
-      (group) => 'id' in group && group.id === id,
-    );
+	function getActionGroupById(
+		id: string,
+		actionGroupSettings: Record<
+			string,
+			{ durationMs: number; selectedAppliedActionId: string | null }
+		> = {},
+	) {
+		const model = createDesktopPetTerminalModel({
+			appearanceSources: {},
+			actionGroupSettings,
+		});
+		const actionGroup = model.actionGroups.find(
+			(group) => "id" in group && group.id === id,
+		);
 
-    expect(actionGroup).toBeDefined();
+		expect(actionGroup).toBeDefined();
 
-    if (!actionGroup) {
-      throw new Error(`Expected action group for ${id}`);
-    }
+		if (!actionGroup) {
+			throw new Error(`Expected action group for ${id}`);
+		}
 
-    return actionGroup;
-  }
+		return actionGroup;
+	}
 
-  function createModelWithCreatedActionGroups(
-    createdActionGroups: PetTerminalCreatedActionGroupInput[],
-  ) {
-    return createDesktopPetTerminalModel({
-      appearanceSources: {},
-      actionGroupSettings: {},
-      createdActionGroups,
-    });
-  }
+	function createModelWithCreatedActionGroups(
+		createdActionGroups: PetTerminalCreatedActionGroupInput[],
+	) {
+		return createDesktopPetTerminalModel({
+			appearanceSources: {},
+			actionGroupSettings: {},
+			createdActionGroups,
+		});
+	}
 
-  it('returns flat action groups with attached state-group metadata', () => {
-    const model = createDesktopPetTerminalModel({
-      appearanceSources: {},
-      actionGroupSettings: {},
-    });
+	it("returns flat action groups with attached state-group metadata", () => {
+		const model = createDesktopPetTerminalModel({
+			appearanceSources: {},
+			actionGroupSettings: {},
+		});
 
-    expect(model.actionGroups.map((group) => group.slot)).toEqual([
-      'idle',
-      'rest-phone',
-      'rest-tiptoe',
-      'rest-popsicle',
-      'rest-looking',
-      'feedback-head-pat',
-      'feedback-shy',
-      'feedback-phone-call',
-      'working',
-    ]);
+		expect(model.actionGroups.map((group) => group.slot)).toEqual([
+			"idle",
+			"rest-phone",
+			"rest-tiptoe",
+			"rest-popsicle",
+			"rest-looking",
+			"feedback-head-pat",
+			"feedback-shy",
+			"feedback-phone-call",
+			"working",
+		]);
 
-    expect(getActionGroup('rest-phone')).toMatchObject({
-      summary: {
-        stateGroupId: 'free-activity',
-        stateGroupName: '自由活动状态组',
-        stateGroupTag: '自由活动',
-        stateGroupRuleSummary: '空闲后触发，随机选择动作组，再回到静息态。',
-      },
-    });
+		expect(getActionGroup("rest-phone")).toMatchObject({
+			summary: {
+				stateGroupId: "free-activity",
+				stateGroupName: "自由活动状态组",
+				stateGroupTag: "自由活动",
+				stateGroupRuleSummary: "空闲后触发，随机选择动作组，再回到静息态。",
+			},
+		});
 
-    expect(getActionGroup('feedback-shy')).toMatchObject({
-      summary: {
-        stateGroupId: 'user-feedback',
-        stateGroupName: '用户反馈状态组',
-        stateGroupTag: '用户反馈',
-      },
-    });
-  });
+		expect(getActionGroup("feedback-shy")).toMatchObject({
+			summary: {
+				stateGroupId: "user-feedback",
+				stateGroupName: "用户反馈状态组",
+				stateGroupTag: "用户反馈",
+			},
+		});
+	});
 
-  it('merges created free-activity items after built-in free-activity groups and marks them as user-owned', () => {
-    const model = createModelWithCreatedActionGroups([
-      {
-        id: 'user-rest-1',
-        stateGroupId: 'free-activity',
-        visualSlot: 'rest-phone',
-        durationMs: 6400,
-        selectedAppliedActionId: null,
-      },
-    ]);
+	it("merges created free-activity items after built-in free-activity groups and marks them as user-owned", () => {
+		const model = createModelWithCreatedActionGroups([
+			{
+				id: "user-rest-1",
+				stateGroupId: "free-activity",
+				visualSlot: "rest-phone",
+				durationMs: 6400,
+				selectedAppliedActionId: null,
+			},
+		]);
 
-    expect(model.actionGroups.map((group) => group.id)).toEqual([
-      'idle',
-      'rest-phone',
-      'rest-tiptoe',
-      'rest-popsicle',
-      'rest-looking',
-      'user-rest-1',
-      'feedback-head-pat',
-      'feedback-shy',
-      'feedback-phone-call',
-      'working',
-    ]);
+		expect(model.actionGroups.map((group) => group.id)).toEqual([
+			"idle",
+			"rest-phone",
+			"rest-tiptoe",
+			"rest-popsicle",
+			"rest-looking",
+			"user-rest-1",
+			"feedback-head-pat",
+			"feedback-shy",
+			"feedback-phone-call",
+			"working",
+		]);
 
-    expect(model.actionGroups.find((group) => group.id === 'user-rest-1')).toMatchObject({
-      source: 'user',
-    });
-  });
+		expect(
+			model.actionGroups.find((group) => group.id === "user-rest-1"),
+		).toMatchObject({
+			source: "user",
+		});
+	});
 
-  it('ignores created action-group instances outside approved free-activity scope', () => {
-    const model = createModelWithCreatedActionGroups([
-      {
-        id: 'user-rest-2',
-        stateGroupId: 'free-activity',
-        visualSlot: 'rest-phone',
-        durationMs: 6400,
-        selectedAppliedActionId: null,
-      },
-      {
-        id: 'bad-working-1',
-        stateGroupId: 'working',
-        visualSlot: 'working',
-        durationMs: 5000,
-        selectedAppliedActionId: null,
-      },
-    ]);
+	it("ignores created action-group instances outside approved free-activity scope", () => {
+		const model = createModelWithCreatedActionGroups([
+			{
+				id: "user-rest-2",
+				stateGroupId: "free-activity",
+				visualSlot: "rest-phone",
+				durationMs: 6400,
+				selectedAppliedActionId: null,
+			},
+			{
+				id: "bad-working-1",
+				stateGroupId: "working",
+				visualSlot: "working",
+				durationMs: 5000,
+				selectedAppliedActionId: null,
+			},
+		]);
 
-    expect(model.actionGroups.map((group) => group.id)).toEqual([
-      'idle',
-      'rest-phone',
-      'rest-tiptoe',
-      'rest-popsicle',
-      'rest-looking',
-      'user-rest-2',
-      'feedback-head-pat',
-      'feedback-shy',
-      'feedback-phone-call',
-      'working',
-    ]);
-    expect(model.actionGroups.map((group) => group.id)).not.toContain('bad-working-1');
-  });
+		expect(model.actionGroups.map((group) => group.id)).toEqual([
+			"idle",
+			"rest-phone",
+			"rest-tiptoe",
+			"rest-popsicle",
+			"rest-looking",
+			"user-rest-2",
+			"feedback-head-pat",
+			"feedback-shy",
+			"feedback-phone-call",
+			"working",
+		]);
+		expect(model.actionGroups.map((group) => group.id)).not.toContain(
+			"bad-working-1",
+		);
+	});
 
-  it('separates canonical definition, editable projection, and derived summary', () => {
-    const group = getActionGroupById('rest-phone', {
-      'rest-phone': { durationMs: 6500, selectedAppliedActionId: null },
-    });
+	it("separates canonical definition, editable projection, and derived summary", () => {
+		const group = getActionGroupById("rest-phone", {
+			"rest-phone": { durationMs: 6500, selectedAppliedActionId: null },
+		});
 
-    expect(group).toMatchObject({
-      id: 'rest-phone',
-      definition: {
-        id: 'rest-phone',
-        visualSlot: 'rest-phone',
-        behaviorState: 'free-activity',
-      },
-      editable: {
-        durationMs: 6500,
-      },
-      summary: {
-        stateGroupTag: '自由活动',
-      },
-    });
-  });
+		expect(group).toMatchObject({
+			id: "rest-phone",
+			definition: {
+				id: "rest-phone",
+				visualSlot: "rest-phone",
+				behaviorState: "free-activity",
+			},
+			editable: {
+				durationMs: 6500,
+			},
+			summary: {
+				stateGroupTag: "自由活动",
+			},
+		});
+	});
 
-  it('maps slot-keyed settings through action-group identity', () => {
-    const group = getActionGroupById('feedback-shy', {
-      'feedback-shy': { durationMs: 7000, selectedAppliedActionId: 'panic-shake' },
-    });
+	it("maps slot-keyed settings through action-group identity", () => {
+		const group = getActionGroupById("feedback-shy", {
+			"feedback-shy": {
+				durationMs: 7000,
+				selectedAppliedActionId: "panic-shake",
+			},
+		});
 
-    expect(group).toMatchObject({
-      id: 'feedback-shy',
-      definition: {
-        visualSlot: 'feedback-shy',
-      },
-      editable: {
-        selectedAppliedActionId: 'panic-shake',
-      },
-      summary: {
-        selectedAppliedActionLabel: '害羞抖动',
-      },
-    });
-  });
+		expect(group).toMatchObject({
+			id: "feedback-shy",
+			definition: {
+				visualSlot: "feedback-shy",
+			},
+			editable: {
+				selectedAppliedActionId: "panic-shake",
+			},
+			summary: {
+				selectedAppliedActionLabel: "害羞抖动",
+			},
+		});
+	});
 
-  it('keeps invalid stored selected ids recoverable through the layered summary', () => {
-    const group = getActionGroupById('feedback-shy', {
-      'feedback-shy': { durationMs: 7000, selectedAppliedActionId: 'missing-action' },
-    });
+	it("keeps invalid stored selected ids recoverable through the layered summary", () => {
+		const group = getActionGroupById("feedback-shy", {
+			"feedback-shy": {
+				durationMs: 7000,
+				selectedAppliedActionId: "missing-action",
+			},
+		});
 
-    expect(group).toMatchObject({
-      editable: {
-        selectedAppliedActionId: 'smug-tilt',
-      },
-      summary: {
-        selectedAppliedActionLabel: '得意歪头',
-      },
-    });
-    expect(group.summary.runtimeActionSummary).toContain('得意歪头');
-  });
+		expect(group).toMatchObject({
+			editable: {
+				selectedAppliedActionId: "smug-tilt",
+			},
+			summary: {
+				selectedAppliedActionLabel: "得意歪头",
+			},
+		});
+		expect(group.summary.runtimeActionSummary).toContain("得意歪头");
+	});
 
-	it('derives duration, customization status, and runtime summaries per flat action group', () => {
-    const model = createDesktopPetTerminalModel({
-      appearanceSources: {
-        idle: 'data:image/png;base64,idle',
-        'rest-phone': 'data:image/png;base64,phone',
-      },
-      actionGroupSettings: {
-        'rest-phone': { durationMs: 6500, selectedAppliedActionId: null },
-      },
-    });
-    const restPhone = model.actionGroups.find((group) => group.slot === 'rest-phone');
-    const idle = model.actionGroups.find((group) => group.slot === 'idle');
+	it("derives duration, customization status, and runtime summaries per flat action group", () => {
+		const model = createDesktopPetTerminalModel({
+			appearanceSources: {
+				idle: "data:image/png;base64,idle",
+				"rest-phone": "data:image/png;base64,phone",
+			},
+			actionGroupSettings: {
+				"rest-phone": { durationMs: 6500, selectedAppliedActionId: null },
+			},
+		});
+		const restPhone = model.actionGroups.find(
+			(group) => group.slot === "rest-phone",
+		);
+		const idle = model.actionGroups.find((group) => group.slot === "idle");
 
 		expect(restPhone).toMatchObject({
 			editable: {
@@ -243,41 +263,47 @@ describe('pet-terminal-model', () => {
 				isCustomized: true,
 			},
 			summary: {
-				runtimeActionSummary: '当前模板：爪爪轻点',
-				selectedAppliedActionLabel: '爪爪轻点',
+				runtimeActionSummary: "当前模板：爪爪轻点",
+				selectedAppliedActionLabel: "爪爪轻点",
 			},
 		});
-    expect(restPhone?.definition.stateGroupRuleSummary).toContain('随机选择动作组');
+		expect(restPhone?.definition.stateGroupRuleSummary).toContain(
+			"随机选择动作组",
+		);
 
-			expect(idle).toMatchObject({
-			  editable: {
-			    isCustomized: true,
-			  },
-			  summary: {
-			    runtimeActionSummary: '可选模板：静息',
-			  },
-			});
-		expect(idle?.definition.stateGroupRuleSummary).toContain('默认回到这里');
+		expect(idle).toMatchObject({
+			editable: {
+				isCustomized: true,
+			},
+			summary: {
+				runtimeActionSummary: "可选模板：静息",
+			},
+		});
+		expect(idle?.definition.stateGroupRuleSummary).toContain("默认回到这里");
 	});
 
-	it('exposes registered slot-scoped templates for rest-phone and working by default', () => {
+	it("exposes registered slot-scoped templates for rest-phone and working by default", () => {
 		const model = createDesktopPetTerminalModel({
 			appearanceSources: {},
 			actionGroupSettings: {},
 		});
-		const restPhone = model.actionGroups.find((group) => group.slot === 'rest-phone');
-		const working = model.actionGroups.find((group) => group.slot === 'working');
+		const restPhone = model.actionGroups.find(
+			(group) => group.slot === "rest-phone",
+		);
+		const working = model.actionGroups.find(
+			(group) => group.slot === "working",
+		);
 
 		expect(restPhone).toMatchObject({
 			editable: {
-				selectedAppliedActionId: 'paw-tap',
+				selectedAppliedActionId: "paw-tap",
 			},
 			summary: {
 				availableAppliedActions: [
-					{ id: 'paw-tap', label: '爪爪轻点' },
-					{ id: 'soft-breath', label: '静息' },
+					{ id: "paw-tap", label: "爪爪轻点" },
+					{ id: "soft-breath", label: "静息" },
 				],
-				selectedAppliedActionLabel: '爪爪轻点',
+				selectedAppliedActionLabel: "爪爪轻点",
 				canSwitchAction: true,
 				hasRuntimeAction: true,
 			},
@@ -285,137 +311,163 @@ describe('pet-terminal-model', () => {
 
 		expect(working).toMatchObject({
 			editable: {
-				selectedAppliedActionId: 'stumble-bounce',
+				selectedAppliedActionId: "stumble-bounce",
 			},
 			summary: {
 				availableAppliedActions: [
-					{ id: 'stumble-bounce', label: '踉跄回弹' },
-					{ id: 'thinking-tilt', label: '思考歪头' },
-					{ id: 'soft-breath', label: '静息' },
+					{ id: "stumble-bounce", label: "踉跄回弹" },
+					{ id: "thinking-tilt", label: "思考歪头" },
+					{ id: "soft-breath", label: "静息" },
 				],
-				selectedAppliedActionLabel: '踉跄回弹',
+				selectedAppliedActionLabel: "踉跄回弹",
 				canSwitchAction: true,
 				hasRuntimeAction: true,
 			},
 		});
 	});
 
-	it('appends soft-breath as the only cross-group fallback template without changing the group default', () => {
+	it("appends soft-breath as the only cross-group fallback template without changing the group default", () => {
 		const model = createDesktopPetTerminalModel({
 			appearanceSources: {},
 			actionGroupSettings: {},
 		});
-		const restPhone = model.actionGroups.find((group) => group.slot === 'rest-phone');
+		const restPhone = model.actionGroups.find(
+			(group) => group.slot === "rest-phone",
+		);
 
 		expect(restPhone).toMatchObject({
 			editable: {
-				selectedAppliedActionId: 'paw-tap',
+				selectedAppliedActionId: "paw-tap",
 			},
 			summary: {
 				availableAppliedActions: [
-					{ id: 'paw-tap', label: '爪爪轻点' },
-					{ id: 'soft-breath', label: '静息' },
+					{ id: "paw-tap", label: "爪爪轻点" },
+					{ id: "soft-breath", label: "静息" },
 				],
-				defaultAppliedActionId: 'paw-tap',
-				selectedAppliedActionLabel: '爪爪轻点',
+				defaultAppliedActionId: "paw-tap",
+				selectedAppliedActionLabel: "爪爪轻点",
 				canSwitchAction: true,
 			},
 		});
 	});
 
-  it('includes applied action labels and selects the current runtime action for remapped slots', () => {
-    const model = createDesktopPetTerminalModel({
-      appearanceSources: {},
-      actionGroupSettings: {
-        'feedback-shy': { durationMs: 7000, selectedAppliedActionId: 'smug-tilt' },
-      },
-    });
-    const shyGroup = model.actionGroups.find((group) => group.slot === 'feedback-shy');
-    const tiptoeGroup = model.actionGroups.find((group) => group.slot === 'rest-tiptoe');
+	it("includes applied action labels and selects the current runtime action for remapped slots", () => {
+		const model = createDesktopPetTerminalModel({
+			appearanceSources: {},
+			actionGroupSettings: {
+				"feedback-shy": {
+					durationMs: 7000,
+					selectedAppliedActionId: "smug-tilt",
+				},
+			},
+		});
+		const shyGroup = model.actionGroups.find(
+			(group) => group.slot === "feedback-shy",
+		);
+		const tiptoeGroup = model.actionGroups.find(
+			(group) => group.slot === "rest-tiptoe",
+		);
 
 		expect(tiptoeGroup).toMatchObject({
 			editable: {
-				selectedAppliedActionId: 'stretch-pop',
+				selectedAppliedActionId: "stretch-pop",
 			},
 			summary: {
-				runtimeActionLabels: ['跳一跳', '静息'],
-				runtimeActionSummary: '当前模板：跳一跳',
-				selectedAppliedActionLabel: '跳一跳',
-				selectedTemplatePlaybackType: 'once',
-				selectedTemplatePlaybackLabel: '单次播放',
+				runtimeActionLabels: ["跳一跳", "静息"],
+				runtimeActionSummary: "当前模板：跳一跳",
+				selectedAppliedActionLabel: "跳一跳",
+				selectedTemplatePlaybackType: "once",
+				selectedTemplatePlaybackLabel: "单次播放",
 			},
-    });
-    expect(tiptoeGroup?.summary.selectedAppliedActionEffectPresets).toContain('overshoot-bounce');
+		});
+		expect(tiptoeGroup?.summary.selectedAppliedActionEffectPresets).toContain(
+			"overshoot-bounce",
+		);
 
 		expect(shyGroup).toMatchObject({
 			editable: {
-				selectedAppliedActionId: 'smug-tilt',
+				selectedAppliedActionId: "smug-tilt",
 			},
 			summary: {
 				availableAppliedActions: [
-					{ id: 'smug-tilt', label: '得意歪头' },
-					{ id: 'panic-shake', label: '害羞抖动' },
-					{ id: 'soft-breath', label: '静息' },
+					{ id: "smug-tilt", label: "得意歪头" },
+					{ id: "panic-shake", label: "害羞抖动" },
+					{ id: "soft-breath", label: "静息" },
 				],
-				runtimeActionLabels: ['得意歪头', '害羞抖动', '静息'],
-				runtimeActionSummary: '当前模板：得意歪头',
-				selectedAppliedActionLabel: '得意歪头',
-				selectedTemplatePlaybackType: 'loop',
-				selectedTemplatePlaybackLabel: '循环播放',
+				runtimeActionLabels: ["得意歪头", "害羞抖动", "静息"],
+				runtimeActionSummary: "当前模板：得意歪头",
+				selectedAppliedActionLabel: "得意歪头",
+				selectedTemplatePlaybackType: "loop",
+				selectedTemplatePlaybackLabel: "循环播放",
 			},
-    });
-    expect(shyGroup?.summary.selectedAppliedActionEffectPresets).toContain('micro-tilt');
-  });
+		});
+		expect(shyGroup?.summary.selectedAppliedActionEffectPresets).toContain(
+			"micro-tilt",
+		);
+	});
 
-	it('keeps idle unbound by default while still exposing idle template candidates', () => {
-		const idleGroup = getActionGroup('idle');
+	it("keeps idle unbound by default while still exposing idle template candidates", () => {
+		const idleGroup = getActionGroup("idle");
 
 		expect(idleGroup).toBeDefined();
 		expect(idleGroup?.summary.availableAppliedActions).toContainEqual({
-			id: 'soft-breath',
-			label: '静息',
+			id: "soft-breath",
+			label: "静息",
 		});
-		expect(idleGroup?.summary.defaultAppliedActionId).toBe('soft-breath');
+		expect(idleGroup?.summary.defaultAppliedActionId).toBe("soft-breath");
+		expect(idleGroup?.summary.systemRole).toBe("baseline-fallback");
+		expect(idleGroup?.summary.usesSystemDefault).toBe(true);
+		expect(idleGroup?.summary).toMatchObject({
+			previewAppliedActionId: "soft-breath",
+			previewTemplatePlaybackType: "loop",
+			previewAppliedActionEffectPresets: "translate-y-bob micro-tilt",
+		});
 		expect(idleGroup?.editable.selectedAppliedActionId).toBe(null);
 		expect(idleGroup?.summary.selectedAppliedActionId).toBe(null);
 		expect(idleGroup?.summary.runtimeSelectedAppliedActionId).toBe(null);
 		expect(idleGroup?.summary.selectedAppliedActionLabel).toBe(null);
-		expect(idleGroup?.summary.runtimeActionSummary).toBe('可选模板：静息');
+		expect(idleGroup?.summary.runtimeActionSummary).toBe("可选模板：静息");
 		expect(idleGroup?.summary.canSwitchAction).toBe(false);
-		expect(idleGroup?.definition.systemRole).toBe('baseline-fallback');
+		expect(idleGroup?.definition.systemRole).toBe("baseline-fallback");
 		expect(idleGroup?.definition.isFallbackAnchor).toBe(true);
 	});
 
-	it('keeps non-idle groups out of the system baseline role', () => {
-		const restPhoneGroup = getActionGroup('rest-phone');
+	it("keeps non-idle groups out of the system baseline role", () => {
+		const restPhoneGroup = getActionGroup("rest-phone");
 
 		expect(restPhoneGroup?.definition.systemRole).toBe(null);
 		expect(restPhoneGroup?.definition.isFallbackAnchor).toBe(false);
-		expect(restPhoneGroup?.summary.runtimeSelectedAppliedActionId).toBe('paw-tap');
+		expect(restPhoneGroup?.summary.systemRole).toBe(null);
+		expect(restPhoneGroup?.summary.usesSystemDefault).toBe(false);
+		expect(restPhoneGroup?.summary.runtimeSelectedAppliedActionId).toBe(
+			"paw-tap",
+		);
 	});
 
-  it('prefers a valid stored selected applied action id over the slot default', () => {
-    const shyGroup = getActionGroup('feedback-shy', {
-      'feedback-shy': {
-        durationMs: 7000,
-        selectedAppliedActionId: 'panic-shake',
-      },
-    });
+	it("prefers a valid stored selected applied action id over the slot default", () => {
+		const shyGroup = getActionGroup("feedback-shy", {
+			"feedback-shy": {
+				durationMs: 7000,
+				selectedAppliedActionId: "panic-shake",
+			},
+		});
 
 		expect(shyGroup?.summary.availableAppliedActions).toEqual([
-			{ id: 'smug-tilt', label: '得意歪头' },
-			{ id: 'panic-shake', label: '害羞抖动' },
-			{ id: 'soft-breath', label: '静息' },
+			{ id: "smug-tilt", label: "得意歪头" },
+			{ id: "panic-shake", label: "害羞抖动" },
+			{ id: "soft-breath", label: "静息" },
 		]);
-    expect(shyGroup?.summary.defaultAppliedActionId).toBe('smug-tilt');
-    expect(shyGroup?.editable.selectedAppliedActionId).toBe('panic-shake');
-    expect(shyGroup?.summary.runtimeSelectedAppliedActionId).toBe('panic-shake');
-    expect(shyGroup?.summary.selectedAppliedActionLabel).toBe('害羞抖动');
-    expect(shyGroup?.summary.canSwitchAction).toBe(true);
-  });
+		expect(shyGroup?.summary.defaultAppliedActionId).toBe("smug-tilt");
+		expect(shyGroup?.editable.selectedAppliedActionId).toBe("panic-shake");
+		expect(shyGroup?.summary.runtimeSelectedAppliedActionId).toBe(
+			"panic-shake",
+		);
+		expect(shyGroup?.summary.selectedAppliedActionLabel).toBe("害羞抖动");
+		expect(shyGroup?.summary.canSwitchAction).toBe(true);
+	});
 
-	it('keeps idle selection empty when only one template candidate exists', () => {
-		const idleGroup = getActionGroup('idle');
+	it("keeps idle selection empty when only one template candidate exists", () => {
+		const idleGroup = getActionGroup("idle");
 
 		expect(idleGroup?.summary.availableAppliedActions).toHaveLength(1);
 		expect(idleGroup?.summary.selectedAppliedActionLabel).toBe(null);
@@ -423,47 +475,50 @@ describe('pet-terminal-model', () => {
 		expect(idleGroup?.summary.canSwitchAction).toBe(false);
 	});
 
-  it('exposes switchable action facts when multiple actions exist', () => {
-    const shyGroup = getActionGroup('feedback-shy');
+	it("exposes switchable action facts when multiple actions exist", () => {
+		const shyGroup = getActionGroup("feedback-shy");
 
 		expect(shyGroup?.summary.availableAppliedActions).toEqual([
-			{ id: 'smug-tilt', label: '得意歪头' },
-			{ id: 'panic-shake', label: '害羞抖动' },
-			{ id: 'soft-breath', label: '静息' },
+			{ id: "smug-tilt", label: "得意歪头" },
+			{ id: "panic-shake", label: "害羞抖动" },
+			{ id: "soft-breath", label: "静息" },
 		]);
-    expect(shyGroup?.summary.defaultAppliedActionId).toBe('smug-tilt');
-    expect(shyGroup?.editable.selectedAppliedActionId).toBe('smug-tilt');
-    expect(shyGroup?.summary.runtimeSelectedAppliedActionId).toBe('smug-tilt');
-    expect(shyGroup?.summary.selectedAppliedActionLabel).toBe('得意歪头');
-    expect(shyGroup?.summary.canSwitchAction).toBe(true);
-  });
+		expect(shyGroup?.summary.defaultAppliedActionId).toBe("smug-tilt");
+		expect(shyGroup?.editable.selectedAppliedActionId).toBe("smug-tilt");
+		expect(shyGroup?.summary.runtimeSelectedAppliedActionId).toBe("smug-tilt");
+		expect(shyGroup?.summary.selectedAppliedActionLabel).toBe("得意歪头");
+		expect(shyGroup?.summary.canSwitchAction).toBe(true);
+	});
 
-  it('drops invalid stored selected action ids from the read model', () => {
-    const shyGroup = getActionGroup('feedback-shy', {
-      'feedback-shy': {
-        durationMs: 7000,
-        selectedAppliedActionId: 'missing-action',
-      },
-    });
+	it("drops invalid stored selected action ids from the read model", () => {
+		const shyGroup = getActionGroup("feedback-shy", {
+			"feedback-shy": {
+				durationMs: 7000,
+				selectedAppliedActionId: "missing-action",
+			},
+		});
 
-    expect(shyGroup?.summary.defaultAppliedActionId).toBe('smug-tilt');
-    expect(shyGroup?.editable.selectedAppliedActionId).toBe('smug-tilt');
-    expect(shyGroup?.summary.selectedAppliedActionLabel).toBe('得意歪头');
-  });
+		expect(shyGroup?.summary.defaultAppliedActionId).toBe("smug-tilt");
+		expect(shyGroup?.editable.selectedAppliedActionId).toBe("smug-tilt");
+		expect(shyGroup?.summary.selectedAppliedActionLabel).toBe("得意歪头");
+	});
 
-  it('keeps runtime-applied facts separate from removed legacy flat aliases', () => {
-    const shyGroup = createDesktopPetTerminalModel({
-      appearanceSources: {},
-      actionGroupSettings: {
-        'feedback-shy': { durationMs: 7000, selectedAppliedActionId: 'panic-shake' },
-      },
-    }).actionGroups.find((group) => group.slot === 'feedback-shy');
+	it("keeps runtime-applied facts separate from removed legacy flat aliases", () => {
+		const shyGroup = createDesktopPetTerminalModel({
+			appearanceSources: {},
+			actionGroupSettings: {
+				"feedback-shy": {
+					durationMs: 7000,
+					selectedAppliedActionId: "panic-shake",
+				},
+			},
+		}).actionGroups.find((group) => group.slot === "feedback-shy");
 
-		expect(shyGroup?.summary.runtimeActionSummary).toBe('当前模板：害羞抖动');
-    expect(shyGroup?.editable.selectedAppliedActionId).toBe('panic-shake');
-    expect(shyGroup).not.toHaveProperty('actionType');
-    expect(shyGroup).not.toHaveProperty('runtimeActionSummary');
-    expect(shyGroup).not.toHaveProperty('selectedAppliedActionId');
-    expect(shyGroup).not.toHaveProperty('availableAppliedActions');
-  });
+		expect(shyGroup?.summary.runtimeActionSummary).toBe("当前模板：害羞抖动");
+		expect(shyGroup?.editable.selectedAppliedActionId).toBe("panic-shake");
+		expect(shyGroup).not.toHaveProperty("actionType");
+		expect(shyGroup).not.toHaveProperty("runtimeActionSummary");
+		expect(shyGroup).not.toHaveProperty("selectedAppliedActionId");
+		expect(shyGroup).not.toHaveProperty("availableAppliedActions");
+	});
 });

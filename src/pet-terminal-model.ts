@@ -1,314 +1,360 @@
-import type { PetVisualSlot } from './pet-appearance';
-import { getAppliedPetActionsForMode, resolveDefaultAppliedActionIdForMode } from './pet-applied-actions';
+import type { PetVisualSlot } from "./pet-appearance";
+import {
+	getAppliedPetActionsForMode,
+	resolveDefaultAppliedActionIdForMode,
+} from "./pet-applied-actions";
 
 export interface PetActionGroupSetting {
-  durationMs: number;
-  selectedAppliedActionId: string | null;
+	durationMs: number;
+	selectedAppliedActionId: string | null;
 }
 
 export interface PetTerminalModelInput {
-  appearanceSources: Partial<Record<PetVisualSlot, string>>;
-  actionGroupSettings: Partial<Record<PetVisualSlot, PetActionGroupSetting>>;
-  createdActionGroups?: PetTerminalCreatedActionGroupInput[];
+	appearanceSources: Partial<Record<PetVisualSlot, string>>;
+	actionGroupSettings: Partial<Record<PetVisualSlot, PetActionGroupSetting>>;
+	createdActionGroups?: PetTerminalCreatedActionGroupInput[];
 }
 
 export interface PetTerminalCreatedActionGroupInput {
-  id: string;
-  stateGroupId: PetTerminalStateGroupId;
-  visualSlot: PetVisualSlot;
-  durationMs: number;
-  selectedAppliedActionId: string | null;
+	id: string;
+	stateGroupId: PetTerminalStateGroupId;
+	visualSlot: PetVisualSlot;
+	durationMs: number;
+	selectedAppliedActionId: string | null;
 }
 
-const TERMINAL_STATE_GROUP_IDS = ['idle', 'free-activity', 'user-feedback', 'working'] as const;
+const TERMINAL_STATE_GROUP_IDS = [
+	"idle",
+	"free-activity",
+	"user-feedback",
+	"working",
+] as const;
 
 export type PetTerminalStateGroupId = (typeof TERMINAL_STATE_GROUP_IDS)[number];
 export type PetTerminalActionGroupId = string;
 
 export interface PetTerminalActionGroupDefinition {
-  id: PetTerminalActionGroupId;
-  behaviorState: PetTerminalStateGroupId;
-  visualSlot: PetVisualSlot;
-  name: string;
-  description: string;
-  systemRole: 'baseline-fallback' | null;
-  isFallbackAnchor: boolean;
-  stateGroupName: string;
-  stateGroupTag: string;
-  stateGroupRuleSummary: string;
+	id: PetTerminalActionGroupId;
+	behaviorState: PetTerminalStateGroupId;
+	visualSlot: PetVisualSlot;
+	name: string;
+	description: string;
+	systemRole: "baseline-fallback" | null;
+	isFallbackAnchor: boolean;
+	stateGroupName: string;
+	stateGroupTag: string;
+	stateGroupRuleSummary: string;
 }
 
 export interface PetTerminalActionGroupEditableProjection {
-  durationMs: number;
-  selectedAppliedActionId: string | null;
-  isCustomized: boolean;
+	durationMs: number;
+	selectedAppliedActionId: string | null;
+	isCustomized: boolean;
 }
 
 export interface PetTerminalActionGroupSummary {
-  availableAppliedActions: Array<{ id: string; label: string }>;
-  defaultAppliedActionId: string | null;
-  selectedAppliedActionId: string | null;
-  runtimeSelectedAppliedActionId: string | null;
-  selectedAppliedActionLabel: string | null;
-  runtimeActionLabels: string[];
-  runtimeActionSummary: string;
-  canSwitchAction: boolean;
-  selectedTemplatePlaybackType: 'once' | 'loop' | null;
-  selectedTemplatePlaybackLabel: string | null;
-  selectedAppliedActionEffectPresets: string;
-  hasRuntimeAction: boolean;
-  stateGroupId: PetTerminalStateGroupId;
-  stateGroupName: string;
-  stateGroupTag: string;
-  stateGroupRuleSummary: string;
+	availableAppliedActions: Array<{ id: string; label: string }>;
+	defaultAppliedActionId: string | null;
+	selectedAppliedActionId: string | null;
+	runtimeSelectedAppliedActionId: string | null;
+	previewAppliedActionId: string | null;
+	systemRole: "baseline-fallback" | null;
+	usesSystemDefault: boolean;
+	selectedAppliedActionLabel: string | null;
+	runtimeActionLabels: string[];
+	runtimeActionSummary: string;
+	canSwitchAction: boolean;
+	selectedTemplatePlaybackType: "once" | "loop" | null;
+	selectedTemplatePlaybackLabel: string | null;
+	selectedAppliedActionEffectPresets: string;
+	previewTemplatePlaybackType: "once" | "loop" | null;
+	previewAppliedActionEffectPresets: string;
+	hasRuntimeAction: boolean;
+	stateGroupId: PetTerminalStateGroupId;
+	stateGroupName: string;
+	stateGroupTag: string;
+	stateGroupRuleSummary: string;
 }
 
 export interface PetTerminalActionGroup {
-  id: PetTerminalActionGroupId;
-  slot: PetVisualSlot;
-  definition: PetTerminalActionGroupDefinition;
-  editable: PetTerminalActionGroupEditableProjection;
-  summary: PetTerminalActionGroupSummary;
-  source?: 'user';
+	id: PetTerminalActionGroupId;
+	slot: PetVisualSlot;
+	definition: PetTerminalActionGroupDefinition;
+	editable: PetTerminalActionGroupEditableProjection;
+	summary: PetTerminalActionGroupSummary;
+	source?: "user";
 }
 
 export interface PetTerminalModel {
-  actionGroups: PetTerminalActionGroup[];
+	actionGroups: PetTerminalActionGroup[];
 }
 
 const DEFAULT_ACTION_DURATION_MS = 5_000;
 
 const TERMINAL_ACTION_GROUP_DEFINITIONS = [
-  {
-    id: 'idle',
-    behaviorState: 'idle',
-    visualSlot: 'idle',
-    name: '默认动作组',
-    description: '静息状态的默认展示动作。',
-    systemRole: 'baseline-fallback',
-    isFallbackAnchor: true,
-    stateGroupName: '静息状态组',
-    stateGroupTag: '静息',
-    stateGroupRuleSummary: '其他状态结束后默认回到这里。',
-  },
-  {
-    id: 'rest-phone',
-    behaviorState: 'free-activity',
-    visualSlot: 'rest-phone',
-    name: '手机动作组',
-    description: '自由活动中的拿手机表现。',
-    systemRole: null,
-    isFallbackAnchor: false,
-    stateGroupName: '自由活动状态组',
-    stateGroupTag: '自由活动',
-    stateGroupRuleSummary: '空闲后触发，随机选择动作组，再回到静息态。',
-  },
-  {
-    id: 'rest-tiptoe',
-    behaviorState: 'free-activity',
-    visualSlot: 'rest-tiptoe',
-    name: '踮脚动作组',
-    description: '自由活动中的踮脚表现。',
-    systemRole: null,
-    isFallbackAnchor: false,
-    stateGroupName: '自由活动状态组',
-    stateGroupTag: '自由活动',
-    stateGroupRuleSummary: '空闲后触发，随机选择动作组，再回到静息态。',
-  },
-  {
-    id: 'rest-popsicle',
-    behaviorState: 'free-activity',
-    visualSlot: 'rest-popsicle',
-    name: '冰棍动作组',
-    description: '自由活动中的吃冰棍表现。',
-    systemRole: null,
-    isFallbackAnchor: false,
-    stateGroupName: '自由活动状态组',
-    stateGroupTag: '自由活动',
-    stateGroupRuleSummary: '空闲后触发，随机选择动作组，再回到静息态。',
-  },
-  {
-    id: 'rest-looking',
-    behaviorState: 'free-activity',
-    visualSlot: 'rest-looking',
-    name: '张望动作组',
-    description: '自由活动中的四处张望表现。',
-    systemRole: null,
-    isFallbackAnchor: false,
-    stateGroupName: '自由活动状态组',
-    stateGroupTag: '自由活动',
-    stateGroupRuleSummary: '空闲后触发，随机选择动作组，再回到静息态。',
-  },
-  {
-    id: 'feedback-head-pat',
-    behaviorState: 'user-feedback',
-    visualSlot: 'feedback-head-pat',
-    name: '摸头反馈组',
-    description: '用户触发摸头反馈时使用的动作。',
-    systemRole: null,
-    isFallbackAnchor: false,
-    stateGroupName: '用户反馈状态组',
-    stateGroupTag: '用户反馈',
-    stateGroupRuleSummary: '可打断当前状态，结束后回到原状态。',
-  },
-  {
-    id: 'feedback-shy',
-    behaviorState: 'user-feedback',
-    visualSlot: 'feedback-shy',
-    name: '害羞反馈组',
-    description: '用户触发害羞反馈时使用的动作。',
-    systemRole: null,
-    isFallbackAnchor: false,
-    stateGroupName: '用户反馈状态组',
-    stateGroupTag: '用户反馈',
-    stateGroupRuleSummary: '可打断当前状态，结束后回到原状态。',
-  },
-  {
-    id: 'feedback-phone-call',
-    behaviorState: 'user-feedback',
-    visualSlot: 'feedback-phone-call',
-    name: '电话反馈组',
-    description: '用户触发电话反馈时使用的动作。',
-    systemRole: null,
-    isFallbackAnchor: false,
-    stateGroupName: '用户反馈状态组',
-    stateGroupTag: '用户反馈',
-    stateGroupRuleSummary: '可打断当前状态，结束后回到原状态。',
-  },
-  {
-    id: 'working',
-    behaviorState: 'working',
-    visualSlot: 'working',
-    name: '工作动作组',
-    description: '桌宠进入工作状态时使用的展示动作。',
-    systemRole: null,
-    isFallbackAnchor: false,
-    stateGroupName: '工作状态组',
-    stateGroupTag: '工作',
-    stateGroupRuleSummary: '由外部工作信号驱动。',
-  },
+	{
+		id: "idle",
+		behaviorState: "idle",
+		visualSlot: "idle",
+		name: "默认动作组",
+		description: "静息状态的默认展示动作。",
+		systemRole: "baseline-fallback",
+		isFallbackAnchor: true,
+		stateGroupName: "静息状态组",
+		stateGroupTag: "静息",
+		stateGroupRuleSummary: "其他状态结束后默认回到这里。",
+	},
+	{
+		id: "rest-phone",
+		behaviorState: "free-activity",
+		visualSlot: "rest-phone",
+		name: "手机动作组",
+		description: "自由活动中的拿手机表现。",
+		systemRole: null,
+		isFallbackAnchor: false,
+		stateGroupName: "自由活动状态组",
+		stateGroupTag: "自由活动",
+		stateGroupRuleSummary: "空闲后触发，随机选择动作组，再回到静息态。",
+	},
+	{
+		id: "rest-tiptoe",
+		behaviorState: "free-activity",
+		visualSlot: "rest-tiptoe",
+		name: "踮脚动作组",
+		description: "自由活动中的踮脚表现。",
+		systemRole: null,
+		isFallbackAnchor: false,
+		stateGroupName: "自由活动状态组",
+		stateGroupTag: "自由活动",
+		stateGroupRuleSummary: "空闲后触发，随机选择动作组，再回到静息态。",
+	},
+	{
+		id: "rest-popsicle",
+		behaviorState: "free-activity",
+		visualSlot: "rest-popsicle",
+		name: "冰棍动作组",
+		description: "自由活动中的吃冰棍表现。",
+		systemRole: null,
+		isFallbackAnchor: false,
+		stateGroupName: "自由活动状态组",
+		stateGroupTag: "自由活动",
+		stateGroupRuleSummary: "空闲后触发，随机选择动作组，再回到静息态。",
+	},
+	{
+		id: "rest-looking",
+		behaviorState: "free-activity",
+		visualSlot: "rest-looking",
+		name: "张望动作组",
+		description: "自由活动中的四处张望表现。",
+		systemRole: null,
+		isFallbackAnchor: false,
+		stateGroupName: "自由活动状态组",
+		stateGroupTag: "自由活动",
+		stateGroupRuleSummary: "空闲后触发，随机选择动作组，再回到静息态。",
+	},
+	{
+		id: "feedback-head-pat",
+		behaviorState: "user-feedback",
+		visualSlot: "feedback-head-pat",
+		name: "摸头反馈组",
+		description: "用户触发摸头反馈时使用的动作。",
+		systemRole: null,
+		isFallbackAnchor: false,
+		stateGroupName: "用户反馈状态组",
+		stateGroupTag: "用户反馈",
+		stateGroupRuleSummary: "可打断当前状态，结束后回到原状态。",
+	},
+	{
+		id: "feedback-shy",
+		behaviorState: "user-feedback",
+		visualSlot: "feedback-shy",
+		name: "害羞反馈组",
+		description: "用户触发害羞反馈时使用的动作。",
+		systemRole: null,
+		isFallbackAnchor: false,
+		stateGroupName: "用户反馈状态组",
+		stateGroupTag: "用户反馈",
+		stateGroupRuleSummary: "可打断当前状态，结束后回到原状态。",
+	},
+	{
+		id: "feedback-phone-call",
+		behaviorState: "user-feedback",
+		visualSlot: "feedback-phone-call",
+		name: "电话反馈组",
+		description: "用户触发电话反馈时使用的动作。",
+		systemRole: null,
+		isFallbackAnchor: false,
+		stateGroupName: "用户反馈状态组",
+		stateGroupTag: "用户反馈",
+		stateGroupRuleSummary: "可打断当前状态，结束后回到原状态。",
+	},
+	{
+		id: "working",
+		behaviorState: "working",
+		visualSlot: "working",
+		name: "工作动作组",
+		description: "桌宠进入工作状态时使用的展示动作。",
+		systemRole: null,
+		isFallbackAnchor: false,
+		stateGroupName: "工作状态组",
+		stateGroupTag: "工作",
+		stateGroupRuleSummary: "由外部工作信号驱动。",
+	},
 ] as const satisfies readonly PetTerminalActionGroupDefinition[];
 
 const TERMINAL_ACTION_GROUP_DEFINITION_BY_ID = Object.fromEntries(
-  TERMINAL_ACTION_GROUP_DEFINITIONS.map((definition) => [definition.id, definition]),
+	TERMINAL_ACTION_GROUP_DEFINITIONS.map((definition) => [
+		definition.id,
+		definition,
+	]),
 ) as Record<PetTerminalActionGroupId, PetTerminalActionGroupDefinition>;
 
 const TERMINAL_ACTION_GROUP_SLOT_BY_ID = Object.fromEntries(
-  TERMINAL_ACTION_GROUP_DEFINITIONS.map((definition) => [definition.id, definition.visualSlot]),
+	TERMINAL_ACTION_GROUP_DEFINITIONS.map((definition) => [
+		definition.id,
+		definition.visualSlot,
+	]),
 ) as Record<PetTerminalActionGroupId, PetVisualSlot>;
 
-const APPROVED_CREATED_ACTION_GROUP_STATE_GROUP_ID: PetTerminalStateGroupId = 'free-activity';
+const APPROVED_CREATED_ACTION_GROUP_STATE_GROUP_ID: PetTerminalStateGroupId =
+	"free-activity";
 
 function isApprovedCreatedActionGroup(
-  createdActionGroup: PetTerminalCreatedActionGroupInput,
+	createdActionGroup: PetTerminalCreatedActionGroupInput,
 ): boolean {
-  return (
-    createdActionGroup.stateGroupId === APPROVED_CREATED_ACTION_GROUP_STATE_GROUP_ID &&
-    TERMINAL_ACTION_GROUP_DEFINITIONS.some(
-      (definition) => definition.behaviorState === APPROVED_CREATED_ACTION_GROUP_STATE_GROUP_ID &&
-        definition.visualSlot === createdActionGroup.visualSlot,
-    )
-  );
+	return (
+		createdActionGroup.stateGroupId ===
+			APPROVED_CREATED_ACTION_GROUP_STATE_GROUP_ID &&
+		TERMINAL_ACTION_GROUP_DEFINITIONS.some(
+			(definition) =>
+				definition.behaviorState ===
+					APPROVED_CREATED_ACTION_GROUP_STATE_GROUP_ID &&
+				definition.visualSlot === createdActionGroup.visualSlot,
+		)
+	);
 }
 
 function createCreatedActionGroupDefinition(
-  createdActionGroup: PetTerminalCreatedActionGroupInput,
+	createdActionGroup: PetTerminalCreatedActionGroupInput,
 ): PetTerminalActionGroupDefinition {
-  const template = TERMINAL_ACTION_GROUP_DEFINITIONS.find(
-    (definition) =>
-      definition.behaviorState === APPROVED_CREATED_ACTION_GROUP_STATE_GROUP_ID &&
-      definition.visualSlot === createdActionGroup.visualSlot,
-  );
+	const template = TERMINAL_ACTION_GROUP_DEFINITIONS.find(
+		(definition) =>
+			definition.behaviorState ===
+				APPROVED_CREATED_ACTION_GROUP_STATE_GROUP_ID &&
+			definition.visualSlot === createdActionGroup.visualSlot,
+	);
 
-  if (!template) {
-    throw new Error(`Unsupported created action group slot: ${createdActionGroup.visualSlot}`);
-  }
+	if (!template) {
+		throw new Error(
+			`Unsupported created action group slot: ${createdActionGroup.visualSlot}`,
+		);
+	}
 
-  return {
-    ...template,
-    id: createdActionGroup.id,
-    behaviorState: createdActionGroup.stateGroupId,
-    visualSlot: createdActionGroup.visualSlot,
-  };
+	return {
+		...template,
+		id: createdActionGroup.id,
+		behaviorState: createdActionGroup.stateGroupId,
+		visualSlot: createdActionGroup.visualSlot,
+	};
 }
 
 function createCreatedTerminalActionGroup(
-  createdActionGroup: PetTerminalCreatedActionGroupInput,
-  appearanceSources: Partial<Record<PetVisualSlot, string>>,
+	createdActionGroup: PetTerminalCreatedActionGroupInput,
+	appearanceSources: Partial<Record<PetVisualSlot, string>>,
 ): PetTerminalActionGroup {
-  const definition = createCreatedActionGroupDefinition(createdActionGroup);
-  const editableProjection = {
-    durationMs: createdActionGroup.durationMs,
-    selectedAppliedActionId: createdActionGroup.selectedAppliedActionId,
-    isCustomized: typeof appearanceSources[createdActionGroup.visualSlot] === 'string',
-  } satisfies PetTerminalActionGroupEditableProjection;
-  const summary = createActionGroupSummary(createdActionGroup.visualSlot, definition, editableProjection);
-  const editable = {
-    ...editableProjection,
-    selectedAppliedActionId: summary.selectedAppliedActionId,
-  };
+	const definition = createCreatedActionGroupDefinition(createdActionGroup);
+	const editableProjection = {
+		durationMs: createdActionGroup.durationMs,
+		selectedAppliedActionId: createdActionGroup.selectedAppliedActionId,
+		isCustomized:
+			typeof appearanceSources[createdActionGroup.visualSlot] === "string",
+	} satisfies PetTerminalActionGroupEditableProjection;
+	const summary = createActionGroupSummary(
+		createdActionGroup.visualSlot,
+		definition,
+		editableProjection,
+	);
+	const editable = {
+		...editableProjection,
+		selectedAppliedActionId: summary.selectedAppliedActionId,
+	};
 
-  return {
-    id: createdActionGroup.id,
-    slot: createdActionGroup.visualSlot,
-    definition,
-    editable,
-    summary,
-    source: 'user',
-  };
+	return {
+		id: createdActionGroup.id,
+		slot: createdActionGroup.visualSlot,
+		definition,
+		editable,
+		summary,
+		source: "user",
+	};
 }
 
-export function resolvePetTerminalActionGroupSlot(actionGroupId: PetTerminalActionGroupId): PetVisualSlot {
-  return TERMINAL_ACTION_GROUP_SLOT_BY_ID[actionGroupId];
+export function resolvePetTerminalActionGroupSlot(
+	actionGroupId: PetTerminalActionGroupId,
+): PetVisualSlot {
+	return TERMINAL_ACTION_GROUP_SLOT_BY_ID[actionGroupId];
 }
 
 export function getPetTerminalActionGroupDefinition(
-  actionGroupId: PetTerminalActionGroupId,
+	actionGroupId: PetTerminalActionGroupId,
 ): PetTerminalActionGroupDefinition {
-  return TERMINAL_ACTION_GROUP_DEFINITION_BY_ID[actionGroupId];
+	return TERMINAL_ACTION_GROUP_DEFINITION_BY_ID[actionGroupId];
 }
 
 function createRuntimeActionSummary(
-  runtimeActionLabels: string[],
-  selectedAppliedActionLabel: string | null,
+	runtimeActionLabels: string[],
+	selectedAppliedActionLabel: string | null,
 ): string {
-  if (selectedAppliedActionLabel !== null) {
-    return `当前模板：${selectedAppliedActionLabel}`;
-  }
+	if (selectedAppliedActionLabel !== null) {
+		return `当前模板：${selectedAppliedActionLabel}`;
+	}
 
-  if (runtimeActionLabels.length === 0) {
-    return '该动作组尚未注册模板';
-  }
+	if (runtimeActionLabels.length === 0) {
+		return "该动作组尚未注册模板";
+	}
 
-  return `可选模板：${runtimeActionLabels.join(' / ')}`;
+	return `可选模板：${runtimeActionLabels.join(" / ")}`;
 }
 
-function resolveTerminalAppliedActionLabel(_slot: PetVisualSlot, label: string): string {
+function usesSystemDefaultSelection(
+	definition: PetTerminalActionGroupDefinition,
+	selectedAppliedActionId: string | null,
+): boolean {
+	return (
+		definition.systemRole === "baseline-fallback" &&
+		selectedAppliedActionId === null
+	);
+}
+
+function resolveTerminalAppliedActionLabel(
+	_slot: PetVisualSlot,
+	label: string,
+): string {
 	return label;
 }
 
-function getTemplatePlaybackLabel(playbackType: 'once' | 'loop'): string {
-	return playbackType === 'once' ? '单次播放' : '循环播放';
+function getTemplatePlaybackLabel(playbackType: "once" | "loop"): string {
+	return playbackType === "once" ? "单次播放" : "循环播放";
 }
 
 function createEditableProjection(
-  slot: PetVisualSlot,
-  appearanceSources: Partial<Record<PetVisualSlot, string>>,
-  actionGroupSettings: Partial<Record<PetVisualSlot, PetActionGroupSetting>>,
+	slot: PetVisualSlot,
+	appearanceSources: Partial<Record<PetVisualSlot, string>>,
+	actionGroupSettings: Partial<Record<PetVisualSlot, PetActionGroupSetting>>,
 ): PetTerminalActionGroupEditableProjection {
-  const setting = actionGroupSettings[slot];
+	const setting = actionGroupSettings[slot];
 
-  return {
-    durationMs: setting?.durationMs ?? DEFAULT_ACTION_DURATION_MS,
-    selectedAppliedActionId: setting?.selectedAppliedActionId ?? null,
-    isCustomized: typeof appearanceSources[slot] === 'string',
-  };
+	return {
+		durationMs: setting?.durationMs ?? DEFAULT_ACTION_DURATION_MS,
+		selectedAppliedActionId: setting?.selectedAppliedActionId ?? null,
+		isCustomized: typeof appearanceSources[slot] === "string",
+	};
 }
 
 function createActionGroupSummary(
-  slot: PetVisualSlot,
-  definition: PetTerminalActionGroupDefinition,
-  editable: PetTerminalActionGroupEditableProjection,
+	slot: PetVisualSlot,
+	definition: PetTerminalActionGroupDefinition,
+	editable: PetTerminalActionGroupEditableProjection,
 ): PetTerminalActionGroupSummary {
 	const appliedActions = getAppliedPetActionsForMode(slot);
 	const availableAppliedActions = appliedActions.map((action) => ({
@@ -317,103 +363,146 @@ function createActionGroupSummary(
 	}));
 	const defaultAppliedActionId = resolveDefaultAppliedActionIdForMode(slot);
 	const defaultAppliedAction = defaultAppliedActionId
-		? appliedActions.find((action) => action.reviewActionId === defaultAppliedActionId) ?? appliedActions[0] ?? null
-		: appliedActions[0] ?? null;
-	const shouldKeepNullSelection = slot === 'idle' && editable.selectedAppliedActionId === null;
-  const selectedAppliedAction = shouldKeepNullSelection
-    ? null
-    : editable.selectedAppliedActionId
-    ? appliedActions.find((action) => action.reviewActionId === editable.selectedAppliedActionId) ?? defaultAppliedAction
-    : defaultAppliedAction;
-  const runtimeActionLabels = availableAppliedActions.map((action) => action.label);
-  const selectedAppliedActionLabel = selectedAppliedAction
-    ? resolveTerminalAppliedActionLabel(slot, selectedAppliedAction.label)
-    : null;
-  const selectedTemplatePlaybackType = selectedAppliedAction?.playbackMode ?? null;
-  const runtimeSelectedAppliedActionId = definition.isFallbackAnchor
-    ? null
-    : selectedAppliedAction?.reviewActionId ?? null;
+		? (appliedActions.find(
+				(action) => action.reviewActionId === defaultAppliedActionId,
+			) ??
+			appliedActions[0] ??
+			null)
+		: (appliedActions[0] ?? null);
+	const shouldKeepNullSelection = usesSystemDefaultSelection(
+		definition,
+		editable.selectedAppliedActionId,
+	);
+	const selectedAppliedAction = shouldKeepNullSelection
+		? null
+		: editable.selectedAppliedActionId
+			? (appliedActions.find(
+					(action) =>
+						action.reviewActionId === editable.selectedAppliedActionId,
+				) ?? defaultAppliedAction)
+			: defaultAppliedAction;
+	const previewAppliedAction = selectedAppliedAction ?? defaultAppliedAction;
+	const runtimeActionLabels = availableAppliedActions.map(
+		(action) => action.label,
+	);
+	const selectedAppliedActionLabel = selectedAppliedAction
+		? resolveTerminalAppliedActionLabel(slot, selectedAppliedAction.label)
+		: null;
+	const selectedTemplatePlaybackType =
+		selectedAppliedAction?.playbackMode ?? null;
+	const previewTemplatePlaybackType =
+		previewAppliedAction?.playbackMode ?? null;
+	const runtimeSelectedAppliedActionId = shouldKeepNullSelection
+		? null
+		: (selectedAppliedAction?.reviewActionId ?? null);
 
-  return {
-    availableAppliedActions,
-    defaultAppliedActionId: defaultAppliedAction?.reviewActionId ?? null,
-    selectedAppliedActionId: selectedAppliedAction?.reviewActionId ?? null,
-    runtimeSelectedAppliedActionId,
-    selectedAppliedActionLabel,
-    runtimeActionLabels,
-    runtimeActionSummary: createRuntimeActionSummary(runtimeActionLabels, selectedAppliedActionLabel),
-    canSwitchAction: availableAppliedActions.length > 1,
-    selectedTemplatePlaybackType,
-    selectedTemplatePlaybackLabel: selectedTemplatePlaybackType === null
-      ? null
-      : getTemplatePlaybackLabel(selectedTemplatePlaybackType),
-    selectedAppliedActionEffectPresets: selectedAppliedAction?.effectPresets.join(' ') ?? '',
-    hasRuntimeAction: runtimeActionLabels.length > 0,
-    stateGroupId: definition.behaviorState,
-    stateGroupName: definition.stateGroupName,
-    stateGroupTag: definition.stateGroupTag,
-    stateGroupRuleSummary: definition.stateGroupRuleSummary,
-  };
+	return {
+		availableAppliedActions,
+		defaultAppliedActionId: defaultAppliedAction?.reviewActionId ?? null,
+		selectedAppliedActionId: selectedAppliedAction?.reviewActionId ?? null,
+		runtimeSelectedAppliedActionId,
+		previewAppliedActionId: previewAppliedAction?.reviewActionId ?? null,
+		systemRole: definition.systemRole,
+		usesSystemDefault: shouldKeepNullSelection,
+		selectedAppliedActionLabel,
+		runtimeActionLabels,
+		runtimeActionSummary: createRuntimeActionSummary(
+			runtimeActionLabels,
+			selectedAppliedActionLabel,
+		),
+		canSwitchAction: availableAppliedActions.length > 1,
+		selectedTemplatePlaybackType,
+		selectedTemplatePlaybackLabel:
+			selectedTemplatePlaybackType === null
+				? null
+				: getTemplatePlaybackLabel(selectedTemplatePlaybackType),
+		selectedAppliedActionEffectPresets:
+			selectedAppliedAction?.effectPresets.join(" ") ?? "",
+		previewTemplatePlaybackType,
+		previewAppliedActionEffectPresets:
+			previewAppliedAction?.effectPresets.join(" ") ?? "",
+		hasRuntimeAction: runtimeActionLabels.length > 0,
+		stateGroupId: definition.behaviorState,
+		stateGroupName: definition.stateGroupName,
+		stateGroupTag: definition.stateGroupTag,
+		stateGroupRuleSummary: definition.stateGroupRuleSummary,
+	};
 }
 
 function createTerminalActionGroup(
-  definition: PetTerminalActionGroupDefinition,
-  appearanceSources: Partial<Record<PetVisualSlot, string>>,
-  actionGroupSettings: Partial<Record<PetVisualSlot, PetActionGroupSetting>>,
+	definition: PetTerminalActionGroupDefinition,
+	appearanceSources: Partial<Record<PetVisualSlot, string>>,
+	actionGroupSettings: Partial<Record<PetVisualSlot, PetActionGroupSetting>>,
 ): PetTerminalActionGroup {
-  const slot = resolvePetTerminalActionGroupSlot(definition.id);
-  const editableProjection = createEditableProjection(slot, appearanceSources, actionGroupSettings);
-  const summary = createActionGroupSummary(slot, definition, editableProjection);
-  const editable = {
-    ...editableProjection,
-    selectedAppliedActionId:
-      slot === 'idle' && editableProjection.selectedAppliedActionId === null
-        ? null
-        : summary.selectedAppliedActionId,
-  };
+	const slot = resolvePetTerminalActionGroupSlot(definition.id);
+	const editableProjection = createEditableProjection(
+		slot,
+		appearanceSources,
+		actionGroupSettings,
+	);
+	const summary = createActionGroupSummary(
+		slot,
+		definition,
+		editableProjection,
+	);
+	const editable = {
+		...editableProjection,
+		selectedAppliedActionId: summary.usesSystemDefault
+			? null
+			: summary.selectedAppliedActionId,
+	};
 
-  return {
-    id: definition.id,
-    slot,
-    definition,
-    editable,
-    summary,
-  };
+	return {
+		id: definition.id,
+		slot,
+		definition,
+		editable,
+		summary,
+	};
 }
 
 export function createDesktopPetTerminalModel({
-  appearanceSources,
-  actionGroupSettings,
-  createdActionGroups = [],
+	appearanceSources,
+	actionGroupSettings,
+	createdActionGroups = [],
 }: PetTerminalModelInput): PetTerminalModel {
-  const builtInActionGroups = TERMINAL_ACTION_GROUP_DEFINITIONS.map((definition) =>
-    createTerminalActionGroup(definition, appearanceSources, actionGroupSettings),
-  );
-  const firstFreeActivityGroupIndex = TERMINAL_ACTION_GROUP_DEFINITIONS.findIndex(
-    (definition) => definition.behaviorState === APPROVED_CREATED_ACTION_GROUP_STATE_GROUP_ID,
-  );
-  const freeActivityGroupCount = TERMINAL_ACTION_GROUP_DEFINITIONS.filter(
-    (definition) => definition.behaviorState === APPROVED_CREATED_ACTION_GROUP_STATE_GROUP_ID,
-  ).length;
-  const approvedCreatedActionGroups = createdActionGroups
-    .filter(isApprovedCreatedActionGroup)
-    .map((createdActionGroup) =>
-      createCreatedTerminalActionGroup(createdActionGroup, appearanceSources),
-    );
+	const builtInActionGroups = TERMINAL_ACTION_GROUP_DEFINITIONS.map(
+		(definition) =>
+			createTerminalActionGroup(
+				definition,
+				appearanceSources,
+				actionGroupSettings,
+			),
+	);
+	const firstFreeActivityGroupIndex =
+		TERMINAL_ACTION_GROUP_DEFINITIONS.findIndex(
+			(definition) =>
+				definition.behaviorState ===
+				APPROVED_CREATED_ACTION_GROUP_STATE_GROUP_ID,
+		);
+	const freeActivityGroupCount = TERMINAL_ACTION_GROUP_DEFINITIONS.filter(
+		(definition) =>
+			definition.behaviorState === APPROVED_CREATED_ACTION_GROUP_STATE_GROUP_ID,
+	).length;
+	const approvedCreatedActionGroups = createdActionGroups
+		.filter(isApprovedCreatedActionGroup)
+		.map((createdActionGroup) =>
+			createCreatedTerminalActionGroup(createdActionGroup, appearanceSources),
+		);
 
-  if (firstFreeActivityGroupIndex === -1 || freeActivityGroupCount === 0) {
-    return {
-      actionGroups: builtInActionGroups,
-    };
-  }
+	if (firstFreeActivityGroupIndex === -1 || freeActivityGroupCount === 0) {
+		return {
+			actionGroups: builtInActionGroups,
+		};
+	}
 
-  const insertionIndex = firstFreeActivityGroupIndex + freeActivityGroupCount;
+	const insertionIndex = firstFreeActivityGroupIndex + freeActivityGroupCount;
 
-  return {
-    actionGroups: [
-      ...builtInActionGroups.slice(0, insertionIndex),
-      ...approvedCreatedActionGroups,
-      ...builtInActionGroups.slice(insertionIndex),
-    ],
-  };
+	return {
+		actionGroups: [
+			...builtInActionGroups.slice(0, insertionIndex),
+			...approvedCreatedActionGroups,
+			...builtInActionGroups.slice(insertionIndex),
+		],
+	};
 }
