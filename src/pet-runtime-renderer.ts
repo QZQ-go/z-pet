@@ -57,6 +57,14 @@ export function createPetRuntimeRenderer({
 		return visibleFaceSide === 'front' ? 'back' : 'front';
 	}
 
+	function syncImageSrc(image: HTMLImageElement, src: string): void {
+		if (image.getAttribute('src') === src) {
+			return;
+		}
+
+		image.src = src;
+	}
+
 	function syncStageModeClass(mode: PetMode): void {
 		stage.className = `pet-stage ${getModeClass(mode)}`;
 	}
@@ -165,11 +173,11 @@ export function createPetRuntimeRenderer({
 		const hiddenImage = getFaceImage(getHiddenFaceSide());
 
 		if (visibleImage) {
-			visibleImage.src = snapshot.src;
+			syncImageSrc(visibleImage, snapshot.src);
 		}
 
 		if (hiddenImage && flipTransitionTimeoutId === null) {
-			hiddenImage.src = snapshot.src;
+			syncImageSrc(hiddenImage, snapshot.src);
 		}
 	}
 
@@ -181,11 +189,11 @@ export function createPetRuntimeRenderer({
 			const hiddenImage = getFaceImage(getHiddenFaceSide());
 
 			if (visibleImage) {
-				visibleImage.src = snapshot.src;
+				syncImageSrc(visibleImage, snapshot.src);
 			}
 
 			if (hiddenImage) {
-				hiddenImage.src = snapshot.src;
+				syncImageSrc(hiddenImage, snapshot.src);
 			}
 		}
 
@@ -200,7 +208,7 @@ export function createPetRuntimeRenderer({
 		const nextVisibleImage = getFaceImage(nextVisibleFaceSide);
 
 		if (nextVisibleImage && snapshot) {
-			nextVisibleImage.src = snapshot.src;
+			syncImageSrc(nextVisibleImage, snapshot.src);
 		}
 
 		clearFlipTransitionTimeout();

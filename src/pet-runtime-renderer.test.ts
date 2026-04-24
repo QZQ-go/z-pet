@@ -178,6 +178,68 @@ describe('pet-runtime-renderer', () => {
 		expect(harness.backFace.querySelector('img')?.getAttribute('src')).toBe('/feedback-head-pat.png');
 	});
 
+	it('does not rewrite the landed face src again when a return flip completes', async () => {
+		const harness = createRendererHarness();
+		const frontImage = harness.frontFace.querySelector<HTMLImageElement>('img');
+
+		if (!frontImage) {
+			throw new Error('Expected front image to exist');
+		}
+
+		const frontSrcAssignments: string[] = [];
+		let trackedFrontSrc = frontImage.getAttribute('src') ?? '';
+		Object.defineProperty(frontImage, 'src', {
+			configurable: true,
+			get() {
+				return trackedFrontSrc;
+			},
+			set(value: string) {
+				frontSrcAssignments.push(value);
+				trackedFrontSrc = value;
+				frontImage.setAttribute('src', value);
+			},
+		});
+
+		let currentMode: 'idle' | 'rest-tiptoe' = 'rest-tiptoe';
+		const renderer = createPetRuntimeRenderer({
+			stage: harness.stage,
+			card: harness.card,
+			frontFace: harness.frontFace,
+			backFace: harness.backFace,
+			getModeClass: (mode) => `pet--${mode}`,
+			resolveSnapshot: (slot) => ({
+				slot,
+				assetKey: slot,
+				src: `/${slot}.png`,
+				hitTestSrc: `/${slot}.png`,
+			}),
+			getCurrentMode: () => currentMode,
+		});
+
+		renderer.render({
+			mode: 'rest-tiptoe',
+			visualSlot: 'rest-tiptoe',
+			animateFlip: true,
+			from: 'idle',
+		});
+		await vi.advanceTimersByTimeAsync(PET_FLIP_TRANSITION_MS);
+
+		currentMode = 'idle';
+		frontSrcAssignments.length = 0;
+		renderer.render({
+			mode: 'idle',
+			visualSlot: 'idle',
+			animateFlip: true,
+			from: 'rest-tiptoe',
+		});
+
+		expect(frontSrcAssignments).toEqual(['/idle.png']);
+
+		await vi.advanceTimersByTimeAsync(PET_FLIP_TRANSITION_MS);
+
+		expect(frontSrcAssignments).toEqual(['/idle.png']);
+	});
+
 	it('pre-arms applied action dataset attributes during the flip transition', async () => {
 		const harness = createRendererHarness();
 		let currentMode: 'idle' | 'feedback-head-pat' = 'feedback-head-pat';
