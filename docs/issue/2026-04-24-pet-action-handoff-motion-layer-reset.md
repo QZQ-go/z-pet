@@ -1,6 +1,6 @@
 # Pet Action Handoff Motion Layer Reset Issue
 
-> 状态：open
+> 状态：guarded
 > 记录日期：2026-04-24
 > 关联架构：`docs/architecture/pet-action-handoff-stability.md`
 > 关联代码：`src/styles.css`、`src/styles.test.ts`、`src/pet-runtime-renderer.ts`、`src/pet-runtime-renderer.test.ts`
@@ -68,6 +68,20 @@
 
 这些修复能覆盖当前发现的用户可见问题，但还不是完整的 motion schema。
 
+## 已系统化的防护
+
+本轮后续修复把 motion handoff 从“人工维护 CSS 正则”提升为轻量 preset contract：
+
+1. runtime `once` action 使用到的 preset 必须在 `PET_ACTION_EFFECT_PRESET_SEMANTICS` 中声明 handoff metadata。
+2. metadata 明确 `endPose`、`handoffTarget` 与该 preset 临时拥有的 `ownsProperties`。
+3. `styles.test.ts` 会从 runtime 注册的 `once` action 自动枚举 preset，并校验：
+   - CSS once keyframe 存在；
+   - CSS once 动画时长不超过 action `durationMs`；
+   - `100%` 终帧把声明拥有的属性收回 neutral；
+   - runtime `once` action 不使用会覆盖 `.pet-image` base animation ownership 的 image-layer preset。
+
+这意味着未来新增 runtime `once` action 时，如果忘记声明 handoff metadata，或终帧再次持有会与基础层竞争的属性，测试会直接失败。
+
 ## 为什么还需要后续系统化修复
 
 当前 handoff contract 仍主要依赖 CSS 文本测试和人工判断。随着动作模板继续增加，下面几类风险会扩大：
@@ -109,4 +123,4 @@
 
 ## 当前结论
 
-本次问题不应继续通过延迟清理、强制 reflow 或改 scheduler/orchestrator 来遮盖。更长期的方向是：把 motion layer ownership 和 end-pose handoff contract 显式化，让新增动作在进入 runtime 前就能被测试拒绝。
+本次问题不应继续通过延迟清理、强制 reflow 或改 scheduler/orchestrator 来遮盖。当前长期方向已经落成第一层系统化防护：motion layer ownership 和 end-pose handoff contract 被显式写入 preset metadata，并由 runtime once action 自动测试守住。后续若 terminal authoring 允许用户新增动作模板，再把同一合同接入保存前校验。
