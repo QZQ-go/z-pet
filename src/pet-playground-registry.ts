@@ -1,4 +1,3 @@
-import { petPlaygroundActionGroupCardRefactorDemo } from './pet-playground-action-group-card-refactor-demo';
 import { petPlaygroundActionReviewDemo } from './pet-playground-action-review-demo';
 import { petPlaygroundConsoleToastDemo } from './pet-playground-console-toast-demo';
 import { petPlaygroundGalleryImageDetailWindowDemo } from './pet-playground-gallery-image-detail-window-demo';
@@ -17,7 +16,6 @@ export const PET_PLAYGROUND_DEMOS: PetPlaygroundDemoDefinition[] = [
 	petPlaygroundGalleryImageDetailWindowDemo,
 	petPlaygroundActionReviewDemo,
 	petPlaygroundConsoleToastDemo,
-	petPlaygroundActionGroupCardRefactorDemo,
 ];
 
 export function getPetPlaygroundDemoById(id: string | null): PetPlaygroundDemoDefinition | undefined {
