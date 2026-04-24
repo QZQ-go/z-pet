@@ -281,6 +281,12 @@ function resolveFirstNonEmptyGalleryLabel(...values: unknown[]): string | null {
 	return null;
 }
 
+function resolveTerminalPreviewPlaybackModeForPerceptibility(
+	playbackMode: "once" | "loop",
+): "loop" {
+	return playbackMode === "once" ? "loop" : playbackMode;
+}
+
 function renderTerminalActionGroupPreviewMedia({
 	slot,
 	name,
@@ -327,7 +333,9 @@ function renderTerminalActionGroupPreviewMedia({
 			name,
 			previewSrc,
 			appliedActionId: previewAppliedActionId,
-			playbackMode: previewRuntimePlaybackType,
+			playbackMode: resolveTerminalPreviewPlaybackModeForPerceptibility(
+				previewRuntimePlaybackType,
+			),
 			effectPresets: previewAppliedActionEffectPresets,
 		}),
 	);

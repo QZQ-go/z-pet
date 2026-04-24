@@ -96,6 +96,7 @@
 - 例外服务于 authoring 可理解性，而不是替代 runtime 定义事实
 - 例外不改变 `selectedAppliedActionId`、动作组 contract、scheduler/orchestrator 语义或 applied action handoff invariant
 - 例外必须在控制面 / contract / runtime 文档中都可追溯，而不是只藏在某个 render helper 或样式特判里
+- `terminal action-card perceptibility preview` 是已批准的受控 UX 例外：终端动作组 preview 可以把 canonical `once` 模板按 `loop` 执行，以便用户滚动到卡片时仍能感知动作效果；这不改变动作卡片标签、动作组 contract、runtime applied action 或 once completion / handoff 语义。
 
 因此，若后续发现 preview 在动作模板、播放模式、标签语义或 handoff 表现上与 runtime 不一致，默认处理顺序应是：
 
