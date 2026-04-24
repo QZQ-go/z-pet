@@ -296,7 +296,7 @@ function renderTerminalActionGroupPreviewMedia({
 	const escapedName = escapeHtml(name);
 	const escapedPreviewSrc = escapeHtml(previewSrc);
 
-	if (slot === "idle" && usesSystemDefault) {
+	if (slot === "idle" && (usesSystemDefault || previewAppliedActionId === "soft-breath")) {
 		return renderTerminalPreviewStage(
 			"runtime-idle",
 			renderTerminalRuntimeIdlePreview({
@@ -363,29 +363,26 @@ function renderTerminalRuntimeIdlePreview({
 	previewSrc: string;
 }): string {
 	return `
-		<div
-			class="pet-terminal-action-card__runtime-preview-stage pet-stage pet--idle"
+		<span
+			class="pet-terminal-action-card__runtime-preview-stage"
 			data-terminal-runtime-preview="idle"
-			style="--pet-scale: 0.4125; --pet-subject-frame-width: 132px; --pet-subject-frame-height: 180px;"
 		>
-			<div class="pet-central-stage">
-				<div class="pet-subject-frame" data-pet-subject-frame>
-					<div class="pet-card pet-card--idle pet-card--front-visible" aria-label="${name}">
-						<div class="pet-card__flip-layer">
-							<div class="pet-card__face pet-card__face--front pet-card__face--idle" data-pet-face-visibility="visible">
-								<img
-									class="pet-image pet-card__image pet-card__image--front pet-console-asset-card__preview pet-terminal-action-card__preview"
-									data-settings-preview="${slot}"
-									src="${previewSrc}"
-									alt="${name}"
-									draggable="false"
-								/>
-							</div>
-						</div>
-					</div>
-				</div>
-			</div>
-		</div>
+			<span class="pet-playground-action-review__preview-frame">
+				<span class="pet-playground-action-review__preview-tilt">
+					<span class="pet-playground-action-review__preview-scale">
+						<span class="pet-playground-action-review__preview-mask">
+							<img
+								class="pet-image pet-console-asset-card__preview pet-terminal-action-card__preview pet-playground-action-review__preview-image"
+								data-settings-preview="${slot}"
+								src="${previewSrc}"
+								alt="${name}"
+								draggable="false"
+							/>
+						</span>
+					</span>
+				</span>
+			</span>
+		</span>
 	`.trim();
 }
 

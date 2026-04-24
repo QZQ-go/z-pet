@@ -2492,7 +2492,7 @@ describe("pet-console-app", () => {
 		expect(previewImage?.getAttribute("alt")).toBe("害羞反馈组");
 	});
 
-	it("renders the idle terminal preview with the live idle stage instead of the action-review stage", () => {
+	it("renders the idle terminal preview with runtime idle motion inside the shared preview shell", () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
 
@@ -2510,8 +2510,11 @@ describe("pet-console-app", () => {
 		const sharedPreviewStage = idleCard.querySelector<HTMLElement>(
 			"[data-terminal-preview-stage]",
 		);
-		const livePreviewStage = idleCard.querySelector<HTMLElement>(
+		const runtimePreview = idleCard.querySelector<HTMLElement>(
 			'[data-terminal-runtime-preview="idle"]',
+		);
+		const sharedPreviewFrame = idleCard.querySelector<HTMLElement>(
+			".pet-playground-action-review__preview-frame",
 		);
 		const previewImage = idleCard.querySelector<HTMLImageElement>(
 			'[data-settings-preview="idle"]',
@@ -2523,34 +2526,60 @@ describe("pet-console-app", () => {
 		expect(actionReviewPreviewStage).toBeNull();
 		expect(sharedPreviewStage?.classList.contains("pet-terminal-action-card__preview-stage")).toBe(true);
 		expect(sharedPreviewStage?.dataset.terminalPreviewStage).toBe("runtime-idle");
-		expect(sharedPreviewStage?.querySelector('[data-terminal-runtime-preview="idle"]')).toBe(
-			livePreviewStage,
-		);
-		expect(livePreviewStage?.classList.contains("pet-stage")).toBe(true);
-		expect(livePreviewStage?.classList.contains("pet--idle")).toBe(true);
-		expect(livePreviewStage?.dataset.petEffectPresets).toBeUndefined();
-		expect(livePreviewStage?.dataset.petPlaybackMode).toBeUndefined();
-		expect(
-			livePreviewStage?.querySelector(".pet-central-stage .pet-subject-frame .pet-card.pet-card--idle .pet-image"),
-		).toBe(previewImage);
-		expect(livePreviewStage?.tagName).toBe("DIV");
-		expect(livePreviewStage?.querySelector(".pet-central-stage")?.tagName).toBe(
-			"DIV",
-		);
-		expect(livePreviewStage?.querySelector(".pet-subject-frame")?.tagName).toBe(
-			"DIV",
-		);
-		expect(livePreviewStage?.querySelector(".pet-card")?.tagName).toBe("DIV");
-		expect(livePreviewStage?.querySelector(".pet-card__flip-layer")?.tagName).toBe(
-			"DIV",
-		);
-		expect(livePreviewStage?.querySelector(".pet-card__face")?.tagName).toBe(
-			"DIV",
-		);
+		expect(sharedPreviewStage?.querySelector('[data-terminal-runtime-preview="idle"]')).toBe(runtimePreview);
+		expect(runtimePreview?.classList.contains("pet-stage")).toBe(false);
+		expect(runtimePreview?.getAttribute("data-effect-presets")).toBeNull();
+		expect(runtimePreview?.getAttribute("data-playback-mode")).toBeNull();
+		expect(sharedPreviewFrame).not.toBeNull();
+		expect(runtimePreview?.querySelector(".pet-playground-action-review__preview-tilt .pet-playground-action-review__preview-scale .pet-playground-action-review__preview-mask .pet-image")).toBe(previewImage);
 		expect(previewImage?.classList.contains("pet-terminal-action-card__preview")).toBe(
 			true,
 		);
+		expect(previewImage?.classList.contains("pet-playground-action-review__preview-image")).toBe(
+			true,
+		);
+		expect(previewImage?.classList.contains("pet-image")).toBe(true);
 		expect(previewImage?.getAttribute("src")).toBe("/idle.webp");
+	});
+
+	it("keeps the idle terminal preview on the live idle stage when soft-breath is explicitly selected", () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+
+		savePetPreferences(storage, {
+			petScale: 1,
+			restConfig: DEFAULT_PET_REST_CONFIG,
+			appearanceSources: {},
+			terminalActionGroupSettings: {
+				idle: {
+					durationMs: 5000,
+					selectedAppliedActionId: "soft-breath",
+				},
+			},
+			dividerPercent: 50,
+		});
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+
+		openTerminalAssetsPanel(root);
+
+		const idleCard = getTerminalActionCard(root, "idle");
+
+		expect(
+			idleCard.querySelector("[data-action-review-preview-stage]"),
+		).toBeNull();
+		expect(
+			idleCard
+				.querySelector<HTMLElement>("[data-terminal-preview-stage]")
+				?.dataset.terminalPreviewStage,
+		).toBe("runtime-idle");
+		expect(
+			idleCard.querySelector<HTMLElement>('[data-terminal-runtime-preview="idle"]')
+				?.dataset.petEffectPresets,
+		).toBeUndefined();
 	});
 
 	it("renders an once preview stage for free-activity groups that only have once-actions", () => {
