@@ -6,6 +6,7 @@ import {
 	MAX_DIVIDER_PERCENT,
 	MAX_PET_SCALE,
 	PREFERENCES_KEY,
+	sanitizePetPreferences,
 	savePetPreferences,
 } from "./pet-preferences";
 import { DEFAULT_PET_REST_CONFIG } from "./pet-runtime-contract";
@@ -375,6 +376,60 @@ describe("pet-preferences", () => {
 			durationMs: 7_000,
 			selectedAppliedActionId: "soft-breath",
 		});
+	});
+
+	it("clamps terminal action duration to the selected action required motion duration", () => {
+		const preferences = sanitizePetPreferences({
+			petScale: 1,
+			restConfig: undefined,
+			appearanceSources: {},
+			terminalActionGroupSettings: {
+				"rest-tiptoe": {
+					durationMs: 500,
+					selectedAppliedActionId: "stretch-pop",
+				},
+			},
+			createdActionGroups: [],
+			galleryItems: [],
+			gallerySystemItemNames: {},
+			dividerPercent: 50,
+		});
+
+		expect(preferences.terminalActionGroupSettings["rest-tiptoe"]).toEqual({
+			durationMs: 980,
+			selectedAppliedActionId: "stretch-pop",
+		});
+	});
+
+	it("clamps created action group duration to the selected action required motion duration", () => {
+		const preferences = sanitizePetPreferences({
+			petScale: 1,
+			restConfig: undefined,
+			appearanceSources: {},
+			terminalActionGroupSettings: {},
+			createdActionGroups: [
+				{
+					id: "custom-tiptoe",
+					stateGroupId: "free-activity",
+					visualSlot: "rest-tiptoe",
+					durationMs: 500,
+					selectedAppliedActionId: "stretch-pop",
+				},
+			],
+			galleryItems: [],
+			gallerySystemItemNames: {},
+			dividerPercent: 50,
+		});
+
+		expect(preferences.createdActionGroups).toEqual([
+			{
+				id: "custom-tiptoe",
+				stateGroupId: "free-activity",
+				visualSlot: "rest-tiptoe",
+				durationMs: 980,
+				selectedAppliedActionId: "stretch-pop",
+			},
+		]);
 	});
 
 	it("saves legacy preference payloads without terminal metadata as empty settings", () => {

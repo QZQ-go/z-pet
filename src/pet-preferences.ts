@@ -1,5 +1,6 @@
 import type { PetVisualSlot } from './pet-appearance';
 import { getAppliedPetActionsForMode } from './pet-applied-actions';
+import { getRequiredMotionDurationMsForPresets } from './pet-motion-contract';
 import {
   DEFAULT_PET_REST_CONFIG,
   type PetRuntimeRestConfig,
@@ -163,7 +164,9 @@ function sanitizeTerminalActionGroupSetting(
 	const hasLegacyActionType = typeof candidate.actionType === 'string';
 	const hasStoredSelectedAppliedActionId = typeof candidate.selectedAppliedActionId === 'string';
 	const durationMs = typeof candidate.durationMs === 'number' && Number.isFinite(candidate.durationMs)
-		? clampRestDurationMs(candidate.durationMs)
+		? hasStoredSelectedAppliedActionId
+			? Math.min(MAX_REST_DURATION_MS, Math.max(0, Math.round(candidate.durationMs)))
+			: clampRestDurationMs(candidate.durationMs)
 		: hasLegacyActionType && runtimeDefaultAppliedActionId !== null
 			? DEFAULT_TERMINAL_ACTION_GROUP_DURATION_MS
 			: undefined;
@@ -185,11 +188,24 @@ function sanitizeTerminalActionGroupSetting(
 		: hasLegacyActionType
 			? runtimeDefaultAppliedActionId
 			: null;
+	const requiredMotionDurationMs = resolveRequiredMotionDurationMs(slot, resolvedSelectedAppliedActionId);
 
 	return {
-		durationMs,
+		durationMs: Math.max(durationMs, requiredMotionDurationMs),
 		selectedAppliedActionId: resolvedSelectedAppliedActionId,
 	};
+}
+
+function resolveRequiredMotionDurationMs(slot: PetVisualSlot, selectedAppliedActionId: string | null): number {
+	if (selectedAppliedActionId === null) {
+		return 0;
+	}
+
+	const action = getAppliedPetActionsForMode(slot).find(
+		(candidate) => candidate.reviewActionId === selectedAppliedActionId,
+	);
+
+	return action ? getRequiredMotionDurationMsForPresets(action.effectPresets) : 0;
 }
 
 export function sanitizeTerminalActionGroupSettings(
@@ -238,12 +254,20 @@ function sanitizeCreatedActionGroup(
 		return undefined;
 	}
 
+	const visualSlot = candidate.visualSlot as PetVisualSlot;
+	const selectedAppliedActionId = candidate.selectedAppliedActionId;
+	const resolvedSelectedAppliedActionId = typeof selectedAppliedActionId === 'string'
+		&& getAppliedPetActionsForMode(visualSlot).some((action) => action.reviewActionId === selectedAppliedActionId)
+		? selectedAppliedActionId
+		: null;
+	const requiredMotionDurationMs = resolveRequiredMotionDurationMs(visualSlot, resolvedSelectedAppliedActionId);
+
 	return {
 		id: candidate.id,
 		stateGroupId: candidate.stateGroupId,
-		visualSlot: candidate.visualSlot,
-		durationMs: Math.round(candidate.durationMs),
-		selectedAppliedActionId: candidate.selectedAppliedActionId,
+		visualSlot,
+		durationMs: Math.max(Math.round(candidate.durationMs), requiredMotionDurationMs),
+		selectedAppliedActionId: resolvedSelectedAppliedActionId,
 	};
 }
 

@@ -368,18 +368,19 @@ describe("pet-terminal-model", () => {
 			(group) => group.slot === "rest-tiptoe",
 		);
 
-		expect(tiptoeGroup).toMatchObject({
+			expect(tiptoeGroup).toMatchObject({
 			editable: {
 				selectedAppliedActionId: "stretch-pop",
 			},
-			summary: {
-				runtimeActionLabels: ["跳一跳", "静息"],
-				runtimeActionSummary: "当前模板：跳一跳",
-				selectedAppliedActionLabel: "跳一跳",
-				selectedTemplatePlaybackType: "once",
-				selectedTemplatePlaybackLabel: "单次播放",
-			},
-		});
+				summary: {
+					runtimeActionLabels: ["跳一跳", "静息"],
+					runtimeActionSummary: "当前模板：跳一跳",
+					selectedAppliedActionLabel: "跳一跳",
+					selectedTemplatePlaybackType: "once",
+					selectedTemplatePlaybackLabel: "单次播放",
+					previewRuntimePlaybackType: "once",
+				},
+			});
 		expect(tiptoeGroup?.summary.selectedAppliedActionEffectPresets).toContain(
 			"overshoot-bounce",
 		);
@@ -404,6 +405,22 @@ describe("pet-terminal-model", () => {
 		expect(shyGroup?.summary.selectedAppliedActionEffectPresets).toContain(
 			"micro-tilt",
 		);
+	});
+
+	it("exposes the required motion duration for the preview action", () => {
+		const model = createDesktopPetTerminalModel({
+			appearanceSources: {},
+			actionGroupSettings: {
+				"rest-tiptoe": {
+					durationMs: 5000,
+					selectedAppliedActionId: "stretch-pop",
+				},
+			},
+		});
+		const tiptoeGroup = model.actionGroups.find((group) => group.id === "rest-tiptoe");
+
+		expect(tiptoeGroup?.summary.previewAppliedActionId).toBe("stretch-pop");
+		expect(tiptoeGroup?.summary.requiredMotionDurationMs).toBe(980);
 	});
 
 	it("keeps idle unbound by default while still exposing idle template candidates", () => {

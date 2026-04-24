@@ -3,6 +3,8 @@ import {
 	getAppliedPetActionsForMode,
 	resolveDefaultAppliedActionIdForMode,
 } from "./pet-applied-actions";
+import { resolveAppliedActionLivePlaybackMode } from "./pet-motion-lifecycle";
+import { getRequiredMotionDurationMsForPresets } from "./pet-motion-contract";
 
 export interface PetActionGroupSetting {
 	durationMs: number;
@@ -68,7 +70,9 @@ export interface PetTerminalActionGroupSummary {
 	selectedTemplatePlaybackLabel: string | null;
 	selectedAppliedActionEffectPresets: string;
 	previewTemplatePlaybackType: "once" | "loop" | null;
+	previewRuntimePlaybackType: "once" | "loop" | null;
 	previewAppliedActionEffectPresets: string;
+	requiredMotionDurationMs: number | null;
 	hasRuntimeAction: boolean;
 	stateGroupId: PetTerminalStateGroupId;
 	stateGroupName: string;
@@ -382,6 +386,9 @@ function createActionGroupSummary(
 				) ?? defaultAppliedAction)
 			: defaultAppliedAction;
 	const previewAppliedAction = selectedAppliedAction ?? defaultAppliedAction;
+	const requiredMotionDurationMs = previewAppliedAction
+		? getRequiredMotionDurationMsForPresets(previewAppliedAction.effectPresets)
+		: null;
 	const runtimeActionLabels = availableAppliedActions.map(
 		(action) => action.label,
 	);
@@ -392,6 +399,7 @@ function createActionGroupSummary(
 		selectedAppliedAction?.playbackMode ?? null;
 	const previewTemplatePlaybackType =
 		previewAppliedAction?.playbackMode ?? null;
+	const previewRuntimePlaybackType = resolveAppliedActionLivePlaybackMode(previewAppliedAction);
 	const runtimeSelectedAppliedActionId = shouldKeepNullSelection
 		? null
 		: (selectedAppliedAction?.reviewActionId ?? null);
@@ -419,8 +427,10 @@ function createActionGroupSummary(
 		selectedAppliedActionEffectPresets:
 			selectedAppliedAction?.effectPresets.join(" ") ?? "",
 		previewTemplatePlaybackType,
+		previewRuntimePlaybackType,
 		previewAppliedActionEffectPresets:
 			previewAppliedAction?.effectPresets.join(" ") ?? "",
+		requiredMotionDurationMs,
 		hasRuntimeAction: runtimeActionLabels.length > 0,
 		stateGroupId: definition.behaviorState,
 		stateGroupName: definition.stateGroupName,
