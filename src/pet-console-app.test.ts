@@ -1656,11 +1656,10 @@ describe("pet-console-app", () => {
 		expect(previewActions).not.toBeNull();
 		expect(chooseLibrary).not.toBeNull();
 		expect(reset).not.toBeNull();
-		expect(toolbar).not.toBeNull();
 		expect(previewActions?.contains(chooseLibrary)).toBe(true);
 		expect(previewActions?.contains(reset)).toBe(true);
-		expect(toolbar?.contains(chooseLibrary)).toBe(false);
-		expect(toolbar?.contains(reset)).toBe(false);
+		expect(toolbar?.contains(chooseLibrary)).not.toBe(true);
+		expect(toolbar?.contains(reset)).not.toBe(true);
 		expect(card.querySelector(".pet-terminal-action-card__preview-shell")?.contains(previewActions)).toBe(true);
 		expect(card.textContent).not.toContain("当前仅支持从图片库替换素材");
 	});
@@ -1750,7 +1749,13 @@ describe("pet-console-app", () => {
 				?.contains(stateTag as Node),
 		).toBe(false);
 		expect(actionCard.textContent).toContain("害羞反馈组");
-		expect(actionCard.textContent).toContain("用户触发害羞反馈时使用的动作。");
+		expect(
+			actionCard.querySelector(".pet-terminal-action-card__description")
+				?.textContent,
+		).toBe("用户触发害羞反馈时使用的动作。可打断当前状态，结束后回到原状态。");
+		expect(
+			actionCard.querySelector(".pet-terminal-action-card__rule-summary"),
+		).toBeNull();
 		expect(actionCard.textContent).toContain("7s");
 		expect(actionCard.textContent).toContain("当前动作：害羞抖动");
 		expect(actionCard.textContent).toContain("播放类型");

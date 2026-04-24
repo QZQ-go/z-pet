@@ -231,6 +231,12 @@ function expectNoRule(selector: string | RegExp): void {
 		expect(styles).not.toMatch(/--pet-console-accent:\s*#f54e00;/);
     expect(styles).not.toMatch(/--pet-console-demo-highlight:/);
     expect(styles).not.toMatch(/\.pet-console-shell\s*{[^}]*grid-template-columns:\s*248px\s+minmax\(0,\s*1fr\);/);
+		expectRuleContains('.pet-terminal-action-card__description', [
+			/overflow:\s*hidden;/,
+			/text-overflow:\s*ellipsis;/,
+			/white-space:\s*nowrap;/,
+		]);
+		expectNoRule('.pet-terminal-action-card__rule-summary');
   });
 
 	it('adds a quiet console toast stack and a settings-like playground shell for toast feedback demos', () => {

@@ -1028,11 +1028,9 @@ function renderTerminalActionCardList({
 					const idleDefaultOption = summary.usesSystemDefault
 						? '<option value="" selected>默认待机</option>'
 						: "";
-					const summaryMeta = formatTerminalActionSummaryMeta({
-						durationMs: editable.durationMs,
-						runtimeActionSummary: actionSummary,
-						statusLabel,
-					});
+					const cardSummaryMeta = `${groupDefinition.stateGroupName} · ${formatDuration(editable.durationMs)} · ${actionSummary}`;
+					const explanation = `${groupDefinition.description}${groupDefinition.stateGroupRuleSummary}`;
+					const escapedExplanation = escapeHtml(explanation);
 					const freeActivityDetailToggle =
 						actionGroup.id === "rest-phone" &&
 						groupDefinition.behaviorState === "free-activity"
@@ -1040,20 +1038,29 @@ function renderTerminalActionCardList({
 									<button class="pet-console-button pet-console-button--ghost" type="button" data-terminal-open-group="free-activity">${freeActivityDetailOpen ? "收起自由活动详情" : "创建自由活动动作组"}</button>
 								`.trim()
 							: "";
+					const toolbarMarkup =
+						freeActivityDetailToggle.length === 0
+							? ""
+							: `
+								<div class="pet-terminal-action-card__toolbar">
+									${freeActivityDetailToggle}
+								</div>
+							`.trim();
 
 					return `
 							<article class="pet-terminal-action-card" data-terminal-action-card="${actionGroup.slot}" data-terminal-system-role="${groupDefinition.systemRole ?? ""}" data-terminal-uses-system-default="${summary.usesSystemDefault ? "true" : "false"}">
 								<div class="pet-terminal-action-card__header">
 									<div class="pet-terminal-action-card__copy">
-										<div class="pet-terminal-action-card__state-meta">
-											<span class="pet-console-section__eyebrow" data-terminal-state-tag="${groupDefinition.behaviorState}">${groupDefinition.stateGroupTag}</span>
-											<span>${groupDefinition.stateGroupName}</span>
-										</div>
 										<h3>${groupDefinition.name}</h3>
-										<p class="pet-terminal-action-card__description">${groupDefinition.description}</p>
-										<p class="pet-terminal-action-card__rule-summary">${groupDefinition.stateGroupRuleSummary}</p>
+										<p class="pet-terminal-action-card__description" title="${escapedExplanation}">${escapedExplanation}</p>
 									</div>
-							<p class="pet-terminal-action-card__summary-meta" data-terminal-summary-meta="${actionGroup.slot}" data-terminal-runtime-action-summary="${actionSummary}">${summaryMeta}</p>
+									<div class="pet-terminal-action-card__meta-stack">
+										<div class="pet-terminal-action-card__tag-row" aria-label="动作组标签">
+											<span data-terminal-state-tag="${groupDefinition.behaviorState}">${groupDefinition.stateGroupTag}</span>
+											<strong data-settings-status="${actionGroup.slot}">${statusLabel}</strong>
+										</div>
+										<p class="pet-terminal-action-card__summary-meta" data-terminal-summary-meta="${actionGroup.slot}" data-terminal-runtime-action-summary="${actionSummary}">${cardSummaryMeta}</p>
+									</div>
 								</div>
 								<div class="pet-terminal-action-card__body">
 									<div class="pet-terminal-action-card__preview-column">
@@ -1076,10 +1083,7 @@ function renderTerminalActionCardList({
 										</div>
 									</div>
 									<div class="pet-terminal-action-card__controls">
-									<div class="pet-terminal-action-card__toolbar">
-										<strong data-settings-status="${actionGroup.slot}">${statusLabel}</strong>
-										${freeActivityDetailToggle}
-									</div>
+									${toolbarMarkup}
 										<p class="pet-terminal-action-card__hint" data-terminal-applied-action="${actionGroup.slot}">${actionSummary}</p>
 										<div class="pet-terminal-action-card__field-grid">
 											<label class="pet-console-field" for="terminal-duration-${actionGroup.slot}">
