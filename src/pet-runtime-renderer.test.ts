@@ -40,29 +40,20 @@ function createRendererHarness() {
 	return { stage, card, frontFace, backFace };
 }
 
-function createStretchPopAppliedAction(): PetAppliedPetAction {
-	return {
-		reviewActionId: 'stretch-pop',
-		mode: 'rest-tiptoe',
-		triggerType: 'automatic',
-		label: '跳一跳',
-		effectPresets: ['overshoot-bounce', 'scale-pulse'],
-		playbackMode: 'once',
-		definition: {
-			id: 'stretch-pop',
-			group: 'mischievous',
-			label: '跳一跳',
-			englishName: 'stretch pop',
-			description: '测试用动作。',
-			baseSlot: 'rest-tiptoe',
-			baseAssetSrc: '/rest-tiptoe.png',
-			effectPresets: ['overshoot-bounce', 'scale-pulse'],
-			durationMs: 900,
-			playbackType: 'once',
-			requiresNewArt: true,
-			notes: '测试用动作。',
-		},
-	};
+function resolveTestLivePlaybackMode(appliedAction: PetAppliedPetAction | null): 'once' | 'loop' | null {
+	if (!appliedAction) {
+		return null;
+	}
+
+	if (
+		appliedAction.triggerType === 'manual'
+		&& appliedAction.mode === 'feedback-head-pat'
+		&& appliedAction.playbackMode === 'once'
+	) {
+		return 'loop';
+	}
+
+	return appliedAction.playbackMode;
 }
 
 describe('pet-runtime-renderer', () => {
@@ -85,6 +76,7 @@ describe('pet-runtime-renderer', () => {
 				hitTestSrc: `/${slot}.png`,
 			}),
 			getCurrentMode: () => 'working',
+			resolveLivePlaybackMode: resolveTestLivePlaybackMode,
 		});
 
 		renderer.render({ mode: 'working', visualSlot: 'working', animateFlip: false, from: 'idle' });
@@ -111,6 +103,7 @@ describe('pet-runtime-renderer', () => {
 				hitTestSrc: `/${slot}.png`,
 			}),
 			getCurrentMode: () => 'feedback-shy',
+			resolveLivePlaybackMode: resolveTestLivePlaybackMode,
 		});
 
 		renderer.render({
@@ -161,10 +154,8 @@ describe('pet-runtime-renderer', () => {
 		expect(harness.stage.dataset.petPlaybackMode).toBeUndefined();
 	});
 
-	it('does not restart the rest-tiptoe once action when the same handoff state is rendered again', async () => {
+	it('uses the injected live playback mode when writing applied-action dataset', () => {
 		const harness = createRendererHarness();
-		const onAppliedActionComplete = vi.fn();
-		const appliedAction = createStretchPopAppliedAction();
 		const renderer = createPetRuntimeRenderer({
 			stage: harness.stage,
 			card: harness.card,
@@ -177,34 +168,40 @@ describe('pet-runtime-renderer', () => {
 				src: `/${slot}.png`,
 				hitTestSrc: `/${slot}.png`,
 			}),
-			getCurrentMode: () => 'rest-tiptoe',
-			onAppliedActionComplete,
+			getCurrentMode: () => 'feedback-head-pat',
+			resolveLivePlaybackMode: () => 'loop',
 		});
 
 		renderer.render({
-			mode: 'rest-tiptoe',
-			visualSlot: 'rest-tiptoe',
+			mode: 'feedback-head-pat',
+			visualSlot: 'feedback-head-pat',
 			animateFlip: false,
-			from: 'idle',
-			appliedAction,
+			from: 'feedback-head-pat',
+			appliedAction: {
+				reviewActionId: 'peek-out',
+				mode: 'feedback-head-pat',
+				triggerType: 'manual',
+				label: '快乐摇摆',
+				effectPresets: ['peek-hide-reveal', 'micro-tilt'],
+				playbackMode: 'once',
+				definition: {
+					id: 'peek-out',
+					group: 'mischievous',
+					label: '快乐摇摆',
+					englishName: 'peek out',
+					description: '测试用动作。',
+					baseSlot: 'feedback-head-pat',
+					baseAssetSrc: '/feedback-head-pat.png',
+					effectPresets: ['peek-hide-reveal', 'micro-tilt'],
+					durationMs: 1500,
+					playbackType: 'once',
+					requiresNewArt: true,
+					notes: '测试用动作。',
+				},
+			},
 		});
 
-		await vi.advanceTimersByTimeAsync(450);
-		renderer.render({
-			mode: 'rest-tiptoe',
-			visualSlot: 'rest-tiptoe',
-			animateFlip: false,
-			from: 'idle',
-			appliedAction,
-		});
-		await vi.advanceTimersByTimeAsync(449);
-
-		expect(onAppliedActionComplete).not.toHaveBeenCalled();
-
-		await vi.advanceTimersByTimeAsync(1);
-
-		expect(onAppliedActionComplete).toHaveBeenCalledOnce();
-		expect(onAppliedActionComplete).toHaveBeenCalledWith(appliedAction);
+		expect(harness.stage.getAttribute('data-pet-playback-mode')).toBe('loop');
 	});
 
 	it('does not rewrite class or face visibility attributes on identical stable renders', () => {
@@ -222,6 +219,7 @@ describe('pet-runtime-renderer', () => {
 				hitTestSrc: `/${slot}.png`,
 			}),
 			getCurrentMode: () => 'rest-tiptoe',
+			resolveLivePlaybackMode: resolveTestLivePlaybackMode,
 		});
 
 		renderer.render({
@@ -280,6 +278,7 @@ describe('pet-runtime-renderer', () => {
 				hitTestSrc: `/${slot}.png`,
 			}),
 			getCurrentMode: () => currentMode,
+			resolveLivePlaybackMode: resolveTestLivePlaybackMode,
 		});
 
 		renderer.render({
@@ -342,6 +341,7 @@ describe('pet-runtime-renderer', () => {
 				hitTestSrc: `/${slot}.png`,
 			}),
 			getCurrentMode: () => currentMode,
+			resolveLivePlaybackMode: resolveTestLivePlaybackMode,
 		});
 
 		renderer.render({
@@ -404,6 +404,7 @@ describe('pet-runtime-renderer', () => {
 				hitTestSrc: `/${slot}.png`,
 			}),
 			getCurrentMode: () => currentMode,
+			resolveLivePlaybackMode: resolveTestLivePlaybackMode,
 		});
 
 		renderer.render({
@@ -446,6 +447,7 @@ describe('pet-runtime-renderer', () => {
 				hitTestSrc: `/${slot}.png`,
 			}),
 			getCurrentMode: () => currentMode,
+			resolveLivePlaybackMode: resolveTestLivePlaybackMode,
 		});
 
 		renderer.render({
@@ -507,6 +509,7 @@ describe('pet-runtime-renderer', () => {
 				hitTestSrc: `/${slot}.png`,
 			}),
 			getCurrentMode: () => 'feedback-head-pat',
+			resolveLivePlaybackMode: resolveTestLivePlaybackMode,
 		});
 
 		renderer.render({
@@ -543,232 +546,4 @@ describe('pet-runtime-renderer', () => {
 		expect(harness.backFace.dataset.petFaceVisibility).toBe('visible');
 	});
 
-	it('calls back when a once applied action completes', async () => {
-		const harness = createRendererHarness();
-		const onAppliedActionComplete = vi.fn();
-		const renderer = createPetRuntimeRenderer({
-			stage: harness.stage,
-			card: harness.card,
-			frontFace: harness.frontFace,
-			backFace: harness.backFace,
-			getModeClass: (mode) => `pet--${mode}`,
-			resolveSnapshot: (slot) => ({
-				slot,
-				assetKey: slot,
-				src: `/${slot}.png`,
-				hitTestSrc: `/${slot}.png`,
-			}),
-			getCurrentMode: () => 'feedback-phone-call',
-			onAppliedActionComplete,
-		});
-
-		const appliedAction: PetAppliedPetAction = {
-			reviewActionId: 'double-take',
-			mode: 'feedback-phone-call' as const,
-			triggerType: 'manual' as const,
-			label: '嘿！',
-			effectPresets: ['alert-pop', 'freeze-then-release'] as const,
-			playbackMode: 'once' as const,
-			definition: {
-				id: 'double-take',
-				group: 'mischievous',
-				label: '嘿！',
-				englishName: 'double take',
-				description: '测试用动作。',
-				baseSlot: 'feedback-phone-call' as const,
-				baseAssetSrc: '/feedback-phone-call.png',
-				effectPresets: ['alert-pop', 'freeze-then-release'] as const,
-				durationMs: 1200,
-		playbackType: 'once' as const,
-				requiresNewArt: true,
-				notes: '测试用动作。',
-			},
-		};
-
-		renderer.render({
-			mode: 'feedback-phone-call',
-			visualSlot: 'feedback-phone-call',
-			animateFlip: false,
-			from: 'idle',
-			appliedAction,
-		});
-
-		await vi.advanceTimersByTimeAsync(1199);
-		expect(onAppliedActionComplete).not.toHaveBeenCalled();
-
-		await vi.advanceTimersByTimeAsync(1);
-		expect(onAppliedActionComplete).toHaveBeenCalledOnce();
-		expect(onAppliedActionComplete).toHaveBeenCalledWith(appliedAction);
-	});
-
-	it('calls back for a once applied action even when it starts during a flip transition', async () => {
-		const harness = createRendererHarness();
-		const onAppliedActionComplete = vi.fn();
-		const renderer = createPetRuntimeRenderer({
-			stage: harness.stage,
-			card: harness.card,
-			frontFace: harness.frontFace,
-			backFace: harness.backFace,
-			getModeClass: (mode) => `pet--${mode}`,
-			resolveSnapshot: (slot) => ({
-				slot,
-				assetKey: slot,
-				src: `/${slot}.png`,
-				hitTestSrc: `/${slot}.png`,
-			}),
-			getCurrentMode: () => 'feedback-phone-call',
-			onAppliedActionComplete,
-		});
-
-		const appliedAction: PetAppliedPetAction = {
-			reviewActionId: 'double-take',
-			mode: 'feedback-phone-call',
-			triggerType: 'manual',
-			label: '嘿！',
-			effectPresets: ['alert-pop', 'freeze-then-release'],
-			playbackMode: 'once',
-			definition: {
-				id: 'double-take',
-				group: 'mischievous',
-				label: '嘿！',
-				englishName: 'double take',
-				description: '测试用动作。',
-				baseSlot: 'feedback-phone-call',
-				baseAssetSrc: '/feedback-phone-call.png',
-				effectPresets: ['alert-pop', 'freeze-then-release'],
-				durationMs: 1200,
-		playbackType: 'once',
-				requiresNewArt: true,
-				notes: '测试用动作。',
-			},
-		};
-
-		renderer.render({
-			mode: 'feedback-phone-call',
-			visualSlot: 'feedback-phone-call',
-			animateFlip: true,
-			from: 'idle',
-			appliedAction,
-		});
-
-		await vi.advanceTimersByTimeAsync(1_199);
-		expect(onAppliedActionComplete).not.toHaveBeenCalled();
-
-		await vi.advanceTimersByTimeAsync(1);
-		expect(onAppliedActionComplete).toHaveBeenCalledOnce();
-		expect(onAppliedActionComplete).toHaveBeenCalledWith(appliedAction);
-	});
-
-	it('does not call back for loop applied actions', async () => {
-		const harness = createRendererHarness();
-		const onAppliedActionComplete = vi.fn();
-		const renderer = createPetRuntimeRenderer({
-			stage: harness.stage,
-			card: harness.card,
-			frontFace: harness.frontFace,
-			backFace: harness.backFace,
-			getModeClass: (mode) => `pet--${mode}`,
-			resolveSnapshot: (slot) => ({
-				slot,
-				assetKey: slot,
-				src: `/${slot}.png`,
-				hitTestSrc: `/${slot}.png`,
-			}),
-			getCurrentMode: () => 'feedback-shy',
-			onAppliedActionComplete,
-		});
-
-		renderer.render({
-			mode: 'feedback-shy',
-			visualSlot: 'feedback-shy',
-			animateFlip: false,
-			from: 'idle',
-			appliedAction: {
-				reviewActionId: 'smug-tilt',
-				mode: 'feedback-shy',
-				triggerType: 'manual',
-				label: '得意歪头',
-				effectPresets: ['micro-tilt', 'scale-pulse'],
-				playbackMode: 'loop',
-				definition: {
-					id: 'smug-tilt',
-					group: 'mischievous',
-					label: '得意歪头',
-					englishName: 'smug tilt',
-					description: '测试用动作。',
-					baseSlot: 'feedback-shy',
-					baseAssetSrc: '/feedback-shy.png',
-					effectPresets: ['micro-tilt', 'scale-pulse'],
-					durationMs: 1400,
-		playbackType: 'loop',
-					requiresNewArt: true,
-					notes: '测试用动作。',
-				},
-			},
-		});
-
-		await vi.advanceTimersByTimeAsync(5_000);
-		expect(onAppliedActionComplete).not.toHaveBeenCalled();
-	});
-
-	it('ignores stale once-action completion after a newer render replaces it', async () => {
-		const harness = createRendererHarness();
-		const onAppliedActionComplete = vi.fn();
-		const renderer = createPetRuntimeRenderer({
-			stage: harness.stage,
-			card: harness.card,
-			frontFace: harness.frontFace,
-			backFace: harness.backFace,
-			getModeClass: (mode) => `pet--${mode}`,
-			resolveSnapshot: (slot) => ({
-				slot,
-				assetKey: slot,
-				src: `/${slot}.png`,
-				hitTestSrc: `/${slot}.png`,
-			}),
-			getCurrentMode: () => 'idle',
-			onAppliedActionComplete,
-		});
-
-		renderer.render({
-			mode: 'feedback-phone-call',
-			visualSlot: 'feedback-phone-call',
-			animateFlip: false,
-			from: 'idle',
-			appliedAction: {
-				reviewActionId: 'double-take',
-				mode: 'feedback-phone-call',
-				triggerType: 'manual',
-				label: '嘿！',
-				effectPresets: ['alert-pop', 'freeze-then-release'],
-				playbackMode: 'once',
-				definition: {
-					id: 'double-take',
-					group: 'mischievous',
-					label: '嘿！',
-					englishName: 'double take',
-					description: '测试用动作。',
-					baseSlot: 'feedback-phone-call',
-					baseAssetSrc: '/feedback-phone-call.png',
-					effectPresets: ['alert-pop', 'freeze-then-release'],
-					durationMs: 1200,
-		playbackType: 'once',
-					requiresNewArt: true,
-					notes: '测试用动作。',
-				},
-			},
-		});
-
-		await vi.advanceTimersByTimeAsync(600);
-		renderer.render({
-			mode: 'idle',
-			visualSlot: 'idle',
-			animateFlip: false,
-			from: 'feedback-phone-call',
-			appliedAction: null,
-		});
-
-		await vi.advanceTimersByTimeAsync(5_000);
-		expect(onAppliedActionComplete).not.toHaveBeenCalled();
-	});
 });

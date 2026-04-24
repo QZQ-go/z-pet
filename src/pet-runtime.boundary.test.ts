@@ -379,17 +379,30 @@ describe('pet-runtime boundary composition', () => {
 		}));
 		vi.doMock('./pet-runtime-renderer', () => ({
 			createPetRuntimeRenderer: vi.fn((options: {
-				onAppliedActionComplete?: typeof runtimeActionComplete;
+				resolveLivePlaybackMode: (appliedAction: typeof currentAppliedAction) => 'once' | 'loop' | null;
 				render: (input: { mode: 'idle' | 'feedback-phone-call'; appliedAction?: typeof currentAppliedAction }) => void;
 			}) => {
-				runtimeActionComplete = options.onAppliedActionComplete;
 				return {
 					shouldAnimateFlip: () => true,
 					render: vi.fn(({ mode, appliedAction }: { mode: 'idle' | 'feedback-phone-call'; appliedAction?: typeof currentAppliedAction }) => {
+						options.resolveLivePlaybackMode(appliedAction ?? null);
 						currentMode = mode;
 						currentAppliedAction = appliedAction ?? null;
 						harness.stage.className = `pet-stage pet--${mode}`;
 					}),
+				};
+			}),
+		}));
+		vi.doMock('./pet-motion-lifecycle', () => ({
+			createPetMotionLifecycle: vi.fn((options: {
+				onAppliedActionComplete: typeof runtimeActionComplete;
+			}) => {
+				runtimeActionComplete = options.onAppliedActionComplete;
+
+				return {
+					syncAppliedAction: vi.fn(),
+					resolveLivePlaybackMode: vi.fn((appliedAction: typeof currentAppliedAction) => appliedAction?.playbackMode ?? null),
+					clear: vi.fn(),
 				};
 			}),
 		}));

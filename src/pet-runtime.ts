@@ -13,6 +13,7 @@ import {
   type PetRuntimeRestConfig,
   type PetRuntimeRestDurationOverrides,
 } from './pet-runtime-contract';
+import { createPetMotionLifecycle } from './pet-motion-lifecycle';
 import { createPetRuntimeRenderer } from './pet-runtime-renderer';
 import { createPetScheduler } from './pet-scheduler';
 import { getPetModeClass, isTemporaryMode, type PetMode, type PetState } from './pet-state';
@@ -97,6 +98,7 @@ export function createPetRuntime({
 		selectedAppliedActionIds: initialSelectedAppliedActionIds,
 	});
 	let renderedAppliedAction = orchestrator.getCurrentAppliedAction();
+	let renderer: ReturnType<typeof createPetRuntimeRenderer>;
 
 	function resolveSnapshot(slot: PetMode = state.mode): PetResolvedAppearanceSnapshot | null {
 		if (!imageManager) {
@@ -106,15 +108,7 @@ export function createPetRuntime({
 		return imageManager.resolveSnapshot(slot) ?? null;
 	}
 
-	const renderer = createPetRuntimeRenderer({
-		stage,
-		card,
-		image,
-		frontFace,
-		backFace,
-		getModeClass: (mode) => getPetModeClass({ mode }),
-		resolveSnapshot,
-		getCurrentMode: () => state.mode,
+	const motionLifecycle = createPetMotionLifecycle({
 		onAppliedActionComplete(appliedAction) {
 			if (!isTemporaryMode(state.mode) || appliedAction.mode !== state.mode) {
 				return;
@@ -125,6 +119,7 @@ export function createPetRuntime({
 				&& controlSurface.isContextMenuOpen()
 			) {
 				renderedAppliedAction = null;
+				motionLifecycle.syncAppliedAction(renderedAppliedAction);
 				renderer.render({
 					mode: state.mode,
 					visualSlot: state.mode,
@@ -142,6 +137,7 @@ export function createPetRuntime({
 			}
 
 			renderedAppliedAction = null;
+			motionLifecycle.syncAppliedAction(renderedAppliedAction);
 			renderer.render({
 				mode: state.mode,
 				visualSlot: state.mode,
@@ -150,6 +146,18 @@ export function createPetRuntime({
 				appliedAction: renderedAppliedAction,
 			});
 		},
+	});
+
+	renderer = createPetRuntimeRenderer({
+		stage,
+		card,
+		image,
+		frontFace,
+		backFace,
+		getModeClass: (mode) => getPetModeClass({ mode }),
+		resolveSnapshot,
+		getCurrentMode: () => state.mode,
+		resolveLivePlaybackMode: motionLifecycle.resolveLivePlaybackMode,
 	});
 
   function isRestCycleEligible(): boolean {
@@ -163,6 +171,7 @@ export function createPetRuntime({
 	function applyTransitionPlan(plan: PetTransitionPlan): void {
 		state = { mode: plan.to };
 		renderedAppliedAction = plan.appliedAction;
+		motionLifecycle.syncAppliedAction(renderedAppliedAction);
 		onModeChanged?.(state.mode);
 		renderer.render({
 			mode: state.mode,
@@ -338,6 +347,7 @@ export function createPetRuntime({
     scheduler.refresh();
   }
 
+	motionLifecycle.syncAppliedAction(renderedAppliedAction);
 	renderer.render({
 		mode: state.mode,
 		visualSlot: state.mode,
@@ -453,6 +463,7 @@ export function createPetRuntime({
 
 		if (command.type === 'update-appearance') {
 			imageManager?.updateAppearance(command.appearance);
+			motionLifecycle.syncAppliedAction(renderedAppliedAction);
 			renderer.render({
 				mode: state.mode,
 				visualSlot: state.mode,

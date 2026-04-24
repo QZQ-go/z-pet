@@ -27,7 +27,7 @@ interface CreatePetRuntimeRendererOptions {
 	getModeClass: (mode: PetMode) => string;
 	resolveSnapshot: (slot: PetMode) => PetResolvedAppearanceSnapshot | null;
 	getCurrentMode: () => PetMode;
-	onAppliedActionComplete?: (appliedAction: PetAppliedPetAction) => void;
+	resolveLivePlaybackMode: (appliedAction: PetAppliedPetAction | null) => 'once' | 'loop' | null;
 }
 
 export function createPetRuntimeRenderer({
@@ -39,16 +39,13 @@ export function createPetRuntimeRenderer({
 	getModeClass,
 	resolveSnapshot,
 	getCurrentMode,
-	onAppliedActionComplete,
+	resolveLivePlaybackMode,
 }: CreatePetRuntimeRendererOptions) {
 	const frontImage = frontFace?.querySelector<HTMLImageElement>('.pet-image') ?? image ?? null;
 	const backImage = backFace?.querySelector<HTMLImageElement>('.pet-image') ?? null;
 	const shouldAnimateFlip = Boolean(frontImage && backImage);
 	let visibleFaceSide: PetFaceSide = 'front';
 	let flipTransitionTimeoutId: number | null = null;
-	let appliedActionCompletionTimeoutId: number | null = null;
-	let appliedActionCompletionToken = 0;
-	let armedAppliedActionCompletionKey: string | null = null;
 
 	function getFaceImage(side: PetFaceSide): HTMLImageElement | null {
 		return side === 'front' ? frontImage : backImage;
@@ -138,70 +135,6 @@ export function createPetRuntimeRenderer({
 
 		window.clearTimeout(flipTransitionTimeoutId);
 		flipTransitionTimeoutId = null;
-	}
-
-	function clearAppliedActionCompletionTimeout(): void {
-		if (appliedActionCompletionTimeoutId !== null) {
-			window.clearTimeout(appliedActionCompletionTimeoutId);
-			appliedActionCompletionTimeoutId = null;
-		}
-
-		appliedActionCompletionToken += 1;
-	}
-
-	function getAppliedActionCompletionKey(appliedAction: PetAppliedPetAction): string {
-		return [
-			appliedAction.reviewActionId,
-			appliedAction.mode,
-			appliedAction.triggerType,
-			appliedAction.playbackMode,
-			appliedAction.definition.durationMs.toString(),
-			appliedAction.effectPresets.join(' '),
-		].join('|');
-	}
-
-	function resolveLivePlaybackMode(appliedAction: PetAppliedPetAction | null): 'once' | 'loop' | null {
-		if (!appliedAction) {
-			return null;
-		}
-
-		if (
-			appliedAction.triggerType === 'manual'
-			&& appliedAction.mode === 'feedback-head-pat'
-			&& appliedAction.playbackMode === 'once'
-		) {
-			return 'loop';
-		}
-
-		return appliedAction.playbackMode;
-	}
-
-	function armAppliedActionCompletion(appliedAction: PetAppliedPetAction | null): void {
-		if (!appliedAction || resolveLivePlaybackMode(appliedAction) !== 'once') {
-			armedAppliedActionCompletionKey = null;
-			clearAppliedActionCompletionTimeout();
-			return;
-		}
-
-		const completionKey = getAppliedActionCompletionKey(appliedAction);
-
-		if (completionKey === armedAppliedActionCompletionKey) {
-			return;
-		}
-
-		clearAppliedActionCompletionTimeout();
-		armedAppliedActionCompletionKey = completionKey;
-
-		const completionToken = appliedActionCompletionToken;
-		appliedActionCompletionTimeoutId = window.setTimeout(() => {
-			appliedActionCompletionTimeoutId = null;
-
-			if (completionToken !== appliedActionCompletionToken) {
-				return;
-			}
-
-			onAppliedActionComplete?.(appliedAction);
-		}, appliedAction.definition.durationMs);
 	}
 
 	function syncAppliedActionDataset(appliedAction: PetAppliedPetAction | null): void {
@@ -294,7 +227,6 @@ export function createPetRuntimeRenderer({
 			return shouldAnimateFlip;
 		},
 		render({ mode, visualSlot, animateFlip, from, appliedAction = null }: RenderPetRuntimeOptions): void {
-			armAppliedActionCompletion(appliedAction);
 			const snapshot = resolveSnapshot(visualSlot);
 
 			if (animateFlip && shouldAnimateFlip && from !== mode) {
