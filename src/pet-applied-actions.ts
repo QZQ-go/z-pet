@@ -5,6 +5,7 @@ import {
 	type PetActionReviewCanonicalItem,
 	type PetActionReviewDefinition,
 } from './pet-playground-action-review-model';
+import { validateRuntimeActionMotionContract } from './pet-motion-contract';
 import type { PetMode } from './pet-state';
 
 export type PetAppliedActionTriggerType = 'automatic' | 'manual';
@@ -75,6 +76,13 @@ function createAppliedPetAction(action: PetAppliedPetActionInput): PetAppliedPet
 			`Applied pet action ${action.reviewActionId} must match runtime mode ${action.mode}.`,
 		);
 	}
+
+	validateRuntimeActionMotionContract({
+		actionId: definition.id,
+		effectPresets: definition.effectPresets,
+		playbackType: definition.playbackType,
+		durationMs: definition.durationMs,
+	});
 
 	return {
 		...action,
