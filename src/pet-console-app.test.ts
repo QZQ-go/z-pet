@@ -320,6 +320,27 @@ describe("pet-console-app", () => {
 		expect(createPetConsoleToastControllerMock).toHaveBeenCalledTimes(1);
 	});
 
+	it("renders terminal action previews through runtime motion layers and runtime data attributes", () => {
+		const root = document.createElement("div");
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage: createStorageStub(),
+		});
+		openTerminalAssetsPanel(root);
+		const card = getTerminalActionCard(root, "rest-tiptoe");
+		const runtimePreview = card.querySelector('[data-terminal-runtime-preview="action"]');
+
+		expect(runtimePreview).not.toBeNull();
+		expect(runtimePreview?.getAttribute("data-pet-effect-presets")).toMatch(/\S/u);
+		expect(runtimePreview?.getAttribute("data-pet-playback-mode")).toMatch(/^(once|loop)$/u);
+		expect(runtimePreview?.querySelector('[data-pet-motion-layer="frame"]')).not.toBeNull();
+		expect(runtimePreview?.querySelector('[data-pet-motion-layer="tilt"]')).not.toBeNull();
+		expect(runtimePreview?.querySelector('[data-pet-motion-layer="scale"]')).not.toBeNull();
+		expect(runtimePreview?.querySelector('[data-pet-motion-layer="mask"]')).not.toBeNull();
+		expect(runtimePreview?.querySelector("[data-action-review-preview-stage]")).toBeNull();
+	});
+
 	it("renders a summary-first overview with lightweight navigation and keeps divider access in the advanced section", () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
@@ -2809,7 +2830,7 @@ describe("pet-console-app", () => {
 		expect(previewImage?.getAttribute("alt")).toBe("踮脚动作组");
 	});
 
-	it("renders an once preview stage for user-feedback groups that only have once-actions", () => {
+	it("renders a live runtime preview stage for user-feedback groups that only have once-actions", () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
 
@@ -2829,7 +2850,7 @@ describe("pet-console-app", () => {
 			terminalPreviewStage: "runtime-action",
 			runtimePreview: "action",
 			appliedActionId: "peek-out",
-			playbackMode: "once",
+			playbackMode: "loop",
 			effectPresets: "peek-hide-reveal micro-tilt",
 		});
 		expect(previewImage?.getAttribute("src")).toBe("/feedback-head-pat.webp");

@@ -247,8 +247,9 @@ function resolveTerminalActionGroupPanelState({
 			previewSrc: resolveAssetForSlot(appearance, slot).src,
 			usesSystemDefault: actionGroup.summary.usesSystemDefault,
 			previewAppliedActionId: actionGroup.summary.previewAppliedActionId,
-			previewTemplatePlaybackType:
-				actionGroup.summary.previewTemplatePlaybackType,
+			previewRuntimePlaybackType:
+				actionGroup.summary.previewRuntimePlaybackType
+				?? actionGroup.summary.previewTemplatePlaybackType,
 			previewAppliedActionEffectPresets:
 				actionGroup.summary.previewAppliedActionEffectPresets,
 		}),
@@ -286,7 +287,7 @@ function renderTerminalActionGroupPreviewMedia({
 	previewSrc,
 	usesSystemDefault,
 	previewAppliedActionId,
-	previewTemplatePlaybackType,
+	previewRuntimePlaybackType,
 	previewAppliedActionEffectPresets,
 }: {
 	slot: PetVisualSlot;
@@ -294,7 +295,7 @@ function renderTerminalActionGroupPreviewMedia({
 	previewSrc: string;
 	usesSystemDefault: boolean;
 	previewAppliedActionId: string | null;
-	previewTemplatePlaybackType: "once" | "loop" | null;
+	previewRuntimePlaybackType: "once" | "loop" | null;
 	previewAppliedActionEffectPresets: string;
 }): string {
 	const escapedSlot = escapeHtml(slot);
@@ -315,7 +316,7 @@ function renderTerminalActionGroupPreviewMedia({
 		);
 	}
 
-	if (previewAppliedActionId === null || previewTemplatePlaybackType === null) {
+	if (previewAppliedActionId === null || previewRuntimePlaybackType === null) {
 		return `<img class="pet-console-asset-card__preview pet-terminal-action-card__preview" data-settings-preview="${escapedSlot}" src="${escapedPreviewSrc}" alt="${escapedName}" />`;
 	}
 
@@ -326,7 +327,7 @@ function renderTerminalActionGroupPreviewMedia({
 			name,
 			previewSrc,
 			appliedActionId: previewAppliedActionId,
-			playbackMode: previewTemplatePlaybackType,
+			playbackMode: previewRuntimePlaybackType,
 			effectPresets: previewAppliedActionEffectPresets,
 		}),
 	);
@@ -1125,7 +1126,9 @@ function renderTerminalActionCardList({
 						previewSrc,
 						usesSystemDefault: summary.usesSystemDefault,
 						previewAppliedActionId: summary.previewAppliedActionId,
-						previewTemplatePlaybackType: summary.previewTemplatePlaybackType,
+						previewRuntimePlaybackType:
+							summary.previewRuntimePlaybackType
+							?? summary.previewTemplatePlaybackType,
 						previewAppliedActionEffectPresets:
 							summary.previewAppliedActionEffectPresets,
 					});
