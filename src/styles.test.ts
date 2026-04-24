@@ -98,6 +98,35 @@ function getKeyframesThroughNextBlock(keyframesName: string, nextKeyframesName: 
 		expectRuleContains('.pet-playground-action-review__card-controls', [/justify-content:\s*flex-start;/]);
 	});
 
+	it('centers terminal action-card preview media instead of bottom-anchoring the character', () => {
+		expectRuleContains('.pet-terminal-action-card__preview-stage .pet-terminal-action-card__preview', [
+			/object-position:\s*center;/,
+		]);
+		expectRuleContains('.pet-terminal-action-card__runtime-preview-stage .pet-terminal-action-card__preview', [
+			/object-position:\s*center;/,
+		]);
+		expectRuleOmits('.pet-terminal-action-card__preview-stage .pet-terminal-action-card__preview', [
+			/object-position:\s*center\s+bottom;/,
+		]);
+		expectRuleOmits('.pet-terminal-action-card__runtime-preview-stage .pet-terminal-action-card__preview', [
+			/object-position:\s*center\s+bottom;/,
+		]);
+	});
+
+	it('keeps terminal action-card preview stages compact instead of inheriting the full pet stage height', () => {
+		expectRuleContains('.pet-terminal-action-card__preview-stage', [
+			/height:\s*250px;/,
+			/min-height:\s*0;/,
+		]);
+		expectRuleContains('.pet-terminal-action-card__runtime-preview-stage.pet-stage', [
+			/height:\s*250px;/,
+			/min-height:\s*0;/,
+		]);
+		expectRuleContains('.pet-terminal-action-card__runtime-preview-stage .pet-card', [
+			/min-height:\s*0;/,
+		]);
+	});
+
 	it('composes runtime sleepy-float through independent frame and image layers', () => {
 		const bobLoopSelector = '.pet-stage[data-pet-effect-presets~="translate-y-bob"][data-pet-playback-mode="loop"] .pet-card__face[data-pet-face-visibility="visible"] .pet-motion-frame-bob';
 		const bobOnceSelector = '.pet-stage[data-pet-effect-presets~="translate-y-bob"][data-pet-playback-mode="once"] .pet-card__face[data-pet-face-visibility="visible"] .pet-motion-frame-bob';
@@ -1158,13 +1187,15 @@ function getKeyframesThroughNextBlock(keyframesName: string, nextKeyframesName: 
       /transform:\s*translateY\(0\);/,
     ]);
     expectRuleContains('.pet-terminal-action-card__preview-stage', [
-      /min-height:\s*180px;/,
+      /height:\s*250px;/,
+      /min-height:\s*0;/,
       /display:\s*grid;/,
       /place-items:\s*center;/,
     ]);
     expectRuleContains('.pet-terminal-action-card__runtime-preview-stage.pet-stage', [
       /width:\s*100%;/,
-      /min-height:\s*180px;/,
+      /height:\s*250px;/,
+      /min-height:\s*0;/,
       /display:\s*grid;/,
       /place-items:\s*center;/,
       /overflow:\s*hidden;/,
@@ -1172,6 +1203,7 @@ function getKeyframesThroughNextBlock(keyframesName: string, nextKeyframesName: 
     expectRuleContains('.pet-terminal-action-card__runtime-preview-stage .pet-card', [
       /width:\s*100%;/,
       /height:\s*100%;/,
+      /min-height:\s*0;/,
       /border:\s*0;/,
       /background:\s*transparent;/,
       /cursor:\s*default;/,
@@ -1192,7 +1224,7 @@ function getKeyframesThroughNextBlock(keyframesName: string, nextKeyframesName: 
     expectRuleContains('.pet-terminal-action-card__runtime-preview-stage .pet-terminal-action-card__preview', [
       /width:\s*100%;/,
       /height:\s*100%;/,
-      /object-position:\s*center\s+bottom;/,
+      /object-position:\s*center;/,
     ]);
     expectRuleContains('.pet-terminal-action-card__preview', [
       /min-height:\s*180px;/,
@@ -1203,7 +1235,7 @@ function getKeyframesThroughNextBlock(keyframesName: string, nextKeyframesName: 
       /width:\s*100%;/,
       /height:\s*100%;/,
       /min-height:\s*0;/,
-      /object-position:\s*center\s+bottom;/,
+      /object-position:\s*center;/,
     ]);
     expectRuleContains('.pet-terminal-action-card__controls', [
       /display:\s*flex;/,
