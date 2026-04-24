@@ -1670,7 +1670,7 @@ body[data-playground-selection="text"] {
 }
 
 .pet-terminal-action-card__preview-shell:hover .pet-terminal-action-card__preview-actions,
-.pet-terminal-action-card__preview-shell:focus-within .pet-terminal-action-card__preview-actions {
+.pet-terminal-action-card__preview-shell:has(:focus-visible) .pet-terminal-action-card__preview-actions {
   opacity: 1;
   pointer-events: auto;
   transform: translateY(0);

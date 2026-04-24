@@ -981,11 +981,6 @@ function expectRuleAfter(laterSelector: string, earlierSelector: string): void {
       /transform:\s*translateY\(6px\);/,
       /transition:\s*opacity\s+140ms\s+ease,\s*transform\s+140ms\s+ease;/,
     ]);
-    expectRuleContains('.pet-terminal-action-card__preview-shell:hover .pet-terminal-action-card__preview-actions,\n.pet-terminal-action-card__preview-shell:focus-within .pet-terminal-action-card__preview-actions', [
-      /opacity:\s*1;/,
-      /pointer-events:\s*auto;/,
-      /transform:\s*translateY\(0\);/,
-    ]);
     expectRuleContains('[data-terminal-preview-actions] > button', [
       /border-color:\s*rgba\(255,\s*255,\s*255,\s*0\.72\);/,
       /background:\s*rgba\(255,\s*255,\s*255,\s*0\.86\);/,
@@ -1000,6 +995,12 @@ function expectRuleAfter(laterSelector: string, earlierSelector: string): void {
     expectRuleContains('[data-terminal-preview-actions] > [data-action="reset-terminal-asset"]', [
       /background:\s*rgba\(255,\s*255,\s*255,\s*0\.78\);/,
       /color:\s*var\(--pet-console-muted\);/,
+    ]);
+    expectNoRule('.pet-terminal-action-card__preview-shell:focus-within .pet-terminal-action-card__preview-actions');
+    expectRuleContains('.pet-terminal-action-card__preview-shell:hover .pet-terminal-action-card__preview-actions,\n.pet-terminal-action-card__preview-shell:has(:focus-visible) .pet-terminal-action-card__preview-actions', [
+      /opacity:\s*1;/,
+      /pointer-events:\s*auto;/,
+      /transform:\s*translateY\(0\);/,
     ]);
     expectRuleContains('.pet-terminal-action-card__preview-stage', [
       /min-height:\s*180px;/,
