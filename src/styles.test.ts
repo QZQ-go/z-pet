@@ -1,7 +1,52 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { PET_ACTION_REVIEW_CANONICAL_ITEMS, type PetActionEffectPreset } from './pet-playground-action-review-model';
 
 const styles = readFileSync(new URL('./styles.css', import.meta.url), 'utf8');
+
+const runtimeOnceActionPresets = Array.from(new Set(
+	PET_ACTION_REVIEW_CANONICAL_ITEMS
+		.filter((item) => item.runtimeRegistered && item.playbackType === 'once')
+		.flatMap((item) => item.effectPresets),
+));
+
+const oncePresetEndPoseContracts: Partial<Record<PetActionEffectPreset, { keyframesName: string; keyframesUntil: string; endPose: RegExp }>> = {
+	'translate-y-bob': {
+		keyframesName: 'pet-action-review-bob-once',
+		keyframesUntil: '@keyframes pet-action-review-scale-loop',
+		endPose: /100%\s*{[\s\S]*transform:\s*translateY\(0\);[\s\S]*}/,
+	},
+	'scale-pulse': {
+		keyframesName: 'pet-action-review-scale-once',
+		keyframesUntil: '@keyframes pet-action-review-tilt-loop',
+		endPose: /100%\s*{[\s\S]*transform:\s*scale\(1\);[\s\S]*}/,
+	},
+	'micro-tilt': {
+		keyframesName: 'pet-action-review-tilt-once',
+		keyframesUntil: '@keyframes pet-action-review-overshoot-loop',
+		endPose: /100%\s*{[\s\S]*transform:\s*rotate\(0deg\);[\s\S]*}/,
+	},
+	'overshoot-bounce': {
+		keyframesName: 'pet-action-review-overshoot-once',
+		keyframesUntil: '@keyframes pet-action-review-freeze-loop',
+		endPose: /100%\s*{[\s\S]*transform:\s*translateY\(0\)\s+scale\(1\);[\s\S]*rotate:\s*0deg;[\s\S]*}/,
+	},
+	'freeze-then-release': {
+		keyframesName: 'pet-action-review-freeze-once',
+		keyframesUntil: '@keyframes pet-action-review-peek-loop',
+		endPose: /100%\s*{[\s\S]*transform:\s*translateY\(0\);[\s\S]*filter:\s*saturate\(1\);[\s\S]*}/,
+	},
+	'peek-hide-reveal': {
+		keyframesName: 'pet-action-review-peek-once',
+		keyframesUntil: '@keyframes pet-action-review-opacity-loop',
+		endPose: /100%\s*{[\s\S]*clip-path:\s*inset\(0\s+0\s+0\s+0\s+round\s+18px\);[\s\S]*transform:\s*translateX\(0\);[\s\S]*}/,
+	},
+	'alert-pop': {
+		keyframesName: 'pet-action-review-alert-once',
+		keyframesUntil: '@keyframes pet-action-review-alert-halo',
+		endPose: /100%\s*{[\s\S]*transform:\s*translateY\(0\)\s+scale\(1\);[\s\S]*rotate:\s*0deg;[\s\S]*}/,
+	},
+};
 
 function escapeRegex(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -38,6 +83,14 @@ function expectNoRule(selector: string | RegExp): void {
   const flags = selector instanceof RegExp ? selector.flags : '';
 
   expect(styles).not.toMatch(new RegExp(`${selectorSource}\\s*\\{`, flags));
+}
+
+function getKeyframesThroughNextBlock(keyframesName: string, nextKeyframesName: string): string {
+	const match = styles.match(new RegExp(`@keyframes\\s+${escapeRegex(keyframesName)}\\s*{[\\s\\S]*?}\\s*${escapeRegex(nextKeyframesName)}`));
+
+	expect(match, `Expected ${keyframesName} keyframes block`).not.toBeNull();
+
+	return match?.[0] ?? '';
 }
 
 	describe('styles', () => {
@@ -648,30 +701,56 @@ function expectNoRule(selector: string | RegExp): void {
 		expect(styles).not.toMatch(/\.pet-stage[^\n]*pet-playground-action-review__/);
 	});
 
+	it('keeps applied-action compositing hints off the base pet image layer', () => {
+		expect(styles).not.toMatch(/\.pet-stage\[data-pet-effect-presets\]\s+\.pet-image\s*{[\s\S]*will-change:/);
+		expect(styles).toMatch(/\.pet-stage\[data-pet-effect-presets\]\s+\.pet-motion-scale,[\s\S]*\.pet-stage\[data-pet-effect-presets\]\s+\.pet-motion-mask\s*{[\s\S]*will-change:\s*transform,\s*opacity,\s*filter,\s*clip-path;/);
+	});
+
 	it('lets the live peek-once action settle back to a neutral end pose', () => {
 		expect(styles).toMatch(/@keyframes\s+pet-action-review-peek-once\s*{[\s\S]*100%\s*{[\s\S]*clip-path:\s*inset\(0\s+0\s+0\s+0\s+round\s+18px\);[\s\S]*transform:\s*translateX\(0\);[\s\S]*}/);
 	});
 
-	it('lets the live alert-once action settle into the same neutral tilt that sway starts from', () => {
-		expect(styles).toMatch(/@keyframes\s+pet-sway\s*{[\s\S]*0%,\s*100%\s*{[\s\S]*rotate:\s*-1deg;[\s\S]*}/);
+	it('covers every runtime once-action preset with an explicit end-pose handoff contract', () => {
+		expect(runtimeOnceActionPresets.length).toBeGreaterThan(0);
 
+		for (const preset of runtimeOnceActionPresets) {
+			const contract = oncePresetEndPoseContracts[preset];
+
+			expect(contract, `Expected ${preset} to declare a once end-pose handoff contract`).toBeDefined();
+
+			if (!contract) {
+				continue;
+			}
+
+			expect(getKeyframesThroughNextBlock(contract.keyframesName, contract.keyframesUntil)).toMatch(contract.endPose);
+		}
+	});
+
+	it('lets the live tilt-once action settle back to a neutral end pose', () => {
+		const tiltOnceKeyframes = styles.match(
+			/@keyframes\s+pet-action-review-tilt-once\s*{[\s\S]*?}\s*@keyframes\s+pet-action-review-overshoot-loop/,
+		);
+
+		expect(tiltOnceKeyframes, 'Expected tilt-once keyframes block').not.toBeNull();
+		expect(tiltOnceKeyframes?.[0]).toMatch(/100%\s*{[\s\S]*transform:\s*rotate\(0deg\);[\s\S]*}/);
+	});
+
+	it('lets the live alert-once action settle without stacking extra rotation over base sway', () => {
 		const alertOnceKeyframes = styles.match(
 			/@keyframes\s+pet-action-review-alert-once\s*{[\s\S]*?}\s*@keyframes\s+pet-action-review-alert-halo/,
 		);
 
 		expect(alertOnceKeyframes, 'Expected alert-once keyframes block').not.toBeNull();
-		expect(alertOnceKeyframes?.[0]).toMatch(/100%\s*{[\s\S]*transform:\s*translateY\(0\)\s+scale\(1\);[\s\S]*rotate:\s*-1deg;/);
+		expect(alertOnceKeyframes?.[0]).toMatch(/100%\s*{[\s\S]*transform:\s*translateY\(0\)\s+scale\(1\);[\s\S]*rotate:\s*0deg;/);
 	});
 
-	it('lets the live overshoot-once action settle into the same neutral tilt that sway starts from', () => {
-		expect(styles).toMatch(/@keyframes\s+pet-sway\s*{[\s\S]*0%,\s*100%\s*{[\s\S]*rotate:\s*-1deg;[\s\S]*}/);
-
+	it('lets the live overshoot-once action settle without stacking extra rotation over base sway', () => {
 		const overshootOnceKeyframes = styles.match(
 			/@keyframes\s+pet-action-review-overshoot-once\s*{[\s\S]*?}\s*@keyframes\s+pet-action-review-freeze-loop/,
 		);
 
 		expect(overshootOnceKeyframes, 'Expected overshoot-once keyframes block').not.toBeNull();
-		expect(overshootOnceKeyframes?.[0]).toMatch(/100%\s*{[\s\S]*transform:\s*translateY\(0\)\s+scale\(1\);[\s\S]*rotate:\s*-1deg;/);
+		expect(overshootOnceKeyframes?.[0]).toMatch(/100%\s*{[\s\S]*transform:\s*translateY\(0\)\s+scale\(1\);[\s\S]*rotate:\s*0deg;/);
 	});
 
   it('styles the gallery as a flat tiled library with lightweight overflow actions', () => {

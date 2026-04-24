@@ -48,6 +48,7 @@ export function createPetRuntimeRenderer({
 	let flipTransitionTimeoutId: number | null = null;
 	let appliedActionCompletionTimeoutId: number | null = null;
 	let appliedActionCompletionToken = 0;
+	let armedAppliedActionCompletionKey: string | null = null;
 
 	function getFaceImage(side: PetFaceSide): HTMLImageElement | null {
 		return side === 'front' ? frontImage : backImage;
@@ -65,20 +66,61 @@ export function createPetRuntimeRenderer({
 		image.src = src;
 	}
 
+	function syncAttribute(element: HTMLElement | null | undefined, attribute: string, value: string | null): void {
+		if (!element) {
+			return;
+		}
+
+		if (value === null) {
+			if (element.hasAttribute(attribute)) {
+				element.removeAttribute(attribute);
+			}
+
+			return;
+		}
+
+		if (element.getAttribute(attribute) === value) {
+			return;
+		}
+
+		element.setAttribute(attribute, value);
+	}
+
+	function syncClassName(element: HTMLElement, className: string): void {
+		if (element.className === className) {
+			return;
+		}
+
+		element.className = className;
+	}
+
+	function syncClassToken(element: HTMLElement, token: string, enabled: boolean): void {
+		if (element.classList.contains(token) === enabled) {
+			return;
+		}
+
+		if (enabled) {
+			element.classList.add(token);
+			return;
+		}
+
+		element.classList.remove(token);
+	}
+
 	function syncStageModeClass(mode: PetMode): void {
-		stage.className = `pet-stage ${getModeClass(mode)}`;
+		syncClassName(stage, `pet-stage ${getModeClass(mode)}`);
 	}
 
 	function syncVisibleFaceClass(): void {
-		card.classList.toggle('pet-card--front-visible', visibleFaceSide === 'front');
-		card.classList.toggle('pet-card--back-visible', visibleFaceSide === 'back');
-		frontFace?.setAttribute('data-pet-face-visibility', visibleFaceSide === 'front' ? 'visible' : 'hidden');
-		backFace?.setAttribute('data-pet-face-visibility', visibleFaceSide === 'back' ? 'visible' : 'hidden');
+		syncClassToken(card, 'pet-card--front-visible', visibleFaceSide === 'front');
+		syncClassToken(card, 'pet-card--back-visible', visibleFaceSide === 'back');
+		syncAttribute(frontFace, 'data-pet-face-visibility', visibleFaceSide === 'front' ? 'visible' : 'hidden');
+		syncAttribute(backFace, 'data-pet-face-visibility', visibleFaceSide === 'back' ? 'visible' : 'hidden');
 	}
 
 	function syncCardModeClass(mode: PetMode): void {
-		card.classList.remove('pet-card--idle', 'pet-card--working');
-		card.classList.add(mode === 'working' ? 'pet-card--working' : 'pet-card--idle');
+		syncClassToken(card, 'pet-card--idle', mode !== 'working');
+		syncClassToken(card, 'pet-card--working', mode === 'working');
 	}
 
 	function clearFlipClasses(): void {
@@ -107,6 +149,17 @@ export function createPetRuntimeRenderer({
 		appliedActionCompletionToken += 1;
 	}
 
+	function getAppliedActionCompletionKey(appliedAction: PetAppliedPetAction): string {
+		return [
+			appliedAction.reviewActionId,
+			appliedAction.mode,
+			appliedAction.triggerType,
+			appliedAction.playbackMode,
+			appliedAction.definition.durationMs.toString(),
+			appliedAction.effectPresets.join(' '),
+		].join('|');
+	}
+
 	function resolveLivePlaybackMode(appliedAction: PetAppliedPetAction | null): 'once' | 'loop' | null {
 		if (!appliedAction) {
 			return null;
@@ -124,11 +177,20 @@ export function createPetRuntimeRenderer({
 	}
 
 	function armAppliedActionCompletion(appliedAction: PetAppliedPetAction | null): void {
-		clearAppliedActionCompletionTimeout();
-
 		if (!appliedAction || resolveLivePlaybackMode(appliedAction) !== 'once') {
+			armedAppliedActionCompletionKey = null;
+			clearAppliedActionCompletionTimeout();
 			return;
 		}
+
+		const completionKey = getAppliedActionCompletionKey(appliedAction);
+
+		if (completionKey === armedAppliedActionCompletionKey) {
+			return;
+		}
+
+		clearAppliedActionCompletionTimeout();
+		armedAppliedActionCompletionKey = completionKey;
 
 		const completionToken = appliedActionCompletionToken;
 		appliedActionCompletionTimeoutId = window.setTimeout(() => {
@@ -144,17 +206,17 @@ export function createPetRuntimeRenderer({
 
 	function syncAppliedActionDataset(appliedAction: PetAppliedPetAction | null): void {
 		if (!appliedAction) {
-			delete stage.dataset.petAppliedActionId;
-			delete stage.dataset.petAppliedActionLabel;
-			delete stage.dataset.petEffectPresets;
-			delete stage.dataset.petPlaybackMode;
+			syncAttribute(stage, 'data-pet-applied-action-id', null);
+			syncAttribute(stage, 'data-pet-applied-action-label', null);
+			syncAttribute(stage, 'data-pet-effect-presets', null);
+			syncAttribute(stage, 'data-pet-playback-mode', null);
 			return;
 		}
 
-		stage.dataset.petAppliedActionId = appliedAction.reviewActionId;
-		stage.dataset.petAppliedActionLabel = appliedAction.label;
-		stage.dataset.petEffectPresets = appliedAction.effectPresets.join(' ');
-		stage.dataset.petPlaybackMode = resolveLivePlaybackMode(appliedAction) ?? undefined;
+		syncAttribute(stage, 'data-pet-applied-action-id', appliedAction.reviewActionId);
+		syncAttribute(stage, 'data-pet-applied-action-label', appliedAction.label);
+		syncAttribute(stage, 'data-pet-effect-presets', appliedAction.effectPresets.join(' '));
+		syncAttribute(stage, 'data-pet-playback-mode', resolveLivePlaybackMode(appliedAction));
 	}
 
 	function syncRenderedMode(mode: PetMode, slot: PetMode = mode, appliedAction: PetAppliedPetAction | null = null): void {
@@ -200,15 +262,20 @@ export function createPetRuntimeRenderer({
 		clearFlipClasses();
 	}
 
-	function startFlipTransition(snapshot: PetResolvedAppearanceSnapshot | null): void {
+	function startFlipTransition(mode: PetMode, snapshot: PetResolvedAppearanceSnapshot | null): void {
 		const nextVisibleFaceSide = getHiddenFaceSide();
 		const nextFlipClass = nextVisibleFaceSide === 'back'
 			? PET_FLIP_TO_WORKING_CLASS
 			: PET_FLIP_TO_IDLE_CLASS;
 		const nextVisibleImage = getFaceImage(nextVisibleFaceSide);
+		const currentVisibleImage = getFaceImage(visibleFaceSide);
 
 		if (nextVisibleImage && snapshot) {
 			syncImageSrc(nextVisibleImage, snapshot.src);
+		}
+
+		if (mode === 'idle' && currentVisibleImage && snapshot) {
+			syncImageSrc(currentVisibleImage, snapshot.src);
 		}
 
 		clearFlipTransitionTimeout();
@@ -234,7 +301,7 @@ export function createPetRuntimeRenderer({
 				syncAppliedActionDataset(appliedAction);
 				syncStageModeClass(mode);
 				syncCardModeClass(mode);
-				startFlipTransition(snapshot);
+				startFlipTransition(mode, snapshot);
 				return;
 			}
 
