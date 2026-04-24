@@ -40,6 +40,31 @@ function createRendererHarness() {
 	return { stage, card, frontFace, backFace };
 }
 
+function createStretchPopAppliedAction(): PetAppliedPetAction {
+	return {
+		reviewActionId: 'stretch-pop',
+		mode: 'rest-tiptoe',
+		triggerType: 'automatic',
+		label: '跳一跳',
+		effectPresets: ['overshoot-bounce', 'scale-pulse'],
+		playbackMode: 'once',
+		definition: {
+			id: 'stretch-pop',
+			group: 'mischievous',
+			label: '跳一跳',
+			englishName: 'stretch pop',
+			description: '测试用动作。',
+			baseSlot: 'rest-tiptoe',
+			baseAssetSrc: '/rest-tiptoe.png',
+			effectPresets: ['overshoot-bounce', 'scale-pulse'],
+			durationMs: 900,
+			playbackType: 'once',
+			requiresNewArt: true,
+			notes: '测试用动作。',
+		},
+	};
+}
+
 describe('pet-runtime-renderer', () => {
 	beforeEach(() => {
 		vi.useFakeTimers();
@@ -134,6 +159,109 @@ describe('pet-runtime-renderer', () => {
 		expect(harness.stage.dataset.petAppliedActionLabel).toBeUndefined();
 		expect(harness.stage.dataset.petEffectPresets).toBeUndefined();
 		expect(harness.stage.dataset.petPlaybackMode).toBeUndefined();
+	});
+
+	it('does not restart the rest-tiptoe once action when the same handoff state is rendered again', async () => {
+		const harness = createRendererHarness();
+		const onAppliedActionComplete = vi.fn();
+		const appliedAction = createStretchPopAppliedAction();
+		const renderer = createPetRuntimeRenderer({
+			stage: harness.stage,
+			card: harness.card,
+			frontFace: harness.frontFace,
+			backFace: harness.backFace,
+			getModeClass: (mode) => `pet--${mode}`,
+			resolveSnapshot: (slot) => ({
+				slot,
+				assetKey: slot,
+				src: `/${slot}.png`,
+				hitTestSrc: `/${slot}.png`,
+			}),
+			getCurrentMode: () => 'rest-tiptoe',
+			onAppliedActionComplete,
+		});
+
+		renderer.render({
+			mode: 'rest-tiptoe',
+			visualSlot: 'rest-tiptoe',
+			animateFlip: false,
+			from: 'idle',
+			appliedAction,
+		});
+
+		await vi.advanceTimersByTimeAsync(450);
+		renderer.render({
+			mode: 'rest-tiptoe',
+			visualSlot: 'rest-tiptoe',
+			animateFlip: false,
+			from: 'idle',
+			appliedAction,
+		});
+		await vi.advanceTimersByTimeAsync(449);
+
+		expect(onAppliedActionComplete).not.toHaveBeenCalled();
+
+		await vi.advanceTimersByTimeAsync(1);
+
+		expect(onAppliedActionComplete).toHaveBeenCalledOnce();
+		expect(onAppliedActionComplete).toHaveBeenCalledWith(appliedAction);
+	});
+
+	it('does not rewrite class or face visibility attributes on identical stable renders', () => {
+		const harness = createRendererHarness();
+		const renderer = createPetRuntimeRenderer({
+			stage: harness.stage,
+			card: harness.card,
+			frontFace: harness.frontFace,
+			backFace: harness.backFace,
+			getModeClass: (mode) => `pet--${mode}`,
+			resolveSnapshot: (slot) => ({
+				slot,
+				assetKey: slot,
+				src: `/${slot}.png`,
+				hitTestSrc: `/${slot}.png`,
+			}),
+			getCurrentMode: () => 'rest-tiptoe',
+		});
+
+		renderer.render({
+			mode: 'rest-tiptoe',
+			visualSlot: 'rest-tiptoe',
+			animateFlip: false,
+			from: 'idle',
+		});
+
+		const stageClassAssignments: string[] = [];
+		let trackedStageClassName = harness.stage.className;
+		Object.defineProperty(harness.stage, 'className', {
+			configurable: true,
+			get() {
+				return trackedStageClassName;
+			},
+			set(value: string) {
+				stageClassAssignments.push(value);
+				trackedStageClassName = value;
+			},
+		});
+		const cardClassAdd = vi.spyOn(harness.card.classList, 'add');
+		const cardClassRemove = vi.spyOn(harness.card.classList, 'remove');
+		const cardClassToggle = vi.spyOn(harness.card.classList, 'toggle');
+		const frontFaceSetAttribute = vi.spyOn(harness.frontFace, 'setAttribute');
+		const backFaceSetAttribute = vi.spyOn(harness.backFace, 'setAttribute');
+
+		renderer.render({
+			mode: 'rest-tiptoe',
+			visualSlot: 'rest-tiptoe',
+			animateFlip: false,
+			from: 'idle',
+		});
+
+		expect(stageClassAssignments).toEqual([]);
+		expect(cardClassAdd).not.toHaveBeenCalled();
+		expect(cardClassRemove).not.toHaveBeenCalled();
+		expect(cardClassToggle).not.toHaveBeenCalled();
+		expect(frontFaceSetAttribute).not.toHaveBeenCalled();
+		expect(backFaceSetAttribute).not.toHaveBeenCalled();
 	});
 
 	it('preloads the hidden face and completes a flip transition onto the landed side', async () => {
@@ -238,6 +366,68 @@ describe('pet-runtime-renderer', () => {
 		await vi.advanceTimersByTimeAsync(PET_FLIP_TRANSITION_MS);
 
 		expect(frontSrcAssignments).toEqual(['/idle.png']);
+	});
+
+	it('preloads both faces at the start of a return flip to avoid delayed idle src writes', async () => {
+		const harness = createRendererHarness();
+		const backImage = harness.backFace.querySelector<HTMLImageElement>('img');
+
+		if (!backImage) {
+			throw new Error('Expected back image to exist');
+		}
+
+		const backSrcAssignments: string[] = [];
+		let trackedBackSrc = backImage.getAttribute('src') ?? '';
+		Object.defineProperty(backImage, 'src', {
+			configurable: true,
+			get() {
+				return trackedBackSrc;
+			},
+			set(value: string) {
+				backSrcAssignments.push(value);
+				trackedBackSrc = value;
+				backImage.setAttribute('src', value);
+			},
+		});
+
+		let currentMode: 'idle' | 'rest-looking' = 'rest-looking';
+		const renderer = createPetRuntimeRenderer({
+			stage: harness.stage,
+			card: harness.card,
+			frontFace: harness.frontFace,
+			backFace: harness.backFace,
+			getModeClass: (mode) => `pet--${mode}`,
+			resolveSnapshot: (slot) => ({
+				slot,
+				assetKey: slot,
+				src: `/${slot}.png`,
+				hitTestSrc: `/${slot}.png`,
+			}),
+			getCurrentMode: () => currentMode,
+		});
+
+		renderer.render({
+			mode: 'rest-looking',
+			visualSlot: 'rest-looking',
+			animateFlip: true,
+			from: 'idle',
+		});
+		await vi.advanceTimersByTimeAsync(PET_FLIP_TRANSITION_MS);
+
+		currentMode = 'idle';
+		backSrcAssignments.length = 0;
+		renderer.render({
+			mode: 'idle',
+			visualSlot: 'idle',
+			animateFlip: true,
+			from: 'rest-looking',
+		});
+
+		expect(backSrcAssignments).toEqual(['/idle.png']);
+
+		await vi.advanceTimersByTimeAsync(PET_FLIP_TRANSITION_MS);
+
+		expect(backSrcAssignments).toEqual(['/idle.png']);
 	});
 
 	it('pre-arms applied action dataset attributes during the flip transition', async () => {
