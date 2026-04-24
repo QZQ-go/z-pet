@@ -755,8 +755,7 @@ body[data-playground-selection="text"] {
 .pet-stage[data-pet-effect-presets] .pet-motion-frame-alert,
 .pet-stage[data-pet-effect-presets] .pet-motion-tilt,
 .pet-stage[data-pet-effect-presets] .pet-motion-scale,
-.pet-stage[data-pet-effect-presets] .pet-motion-mask,
-.pet-stage[data-pet-effect-presets] .pet-image {
+.pet-stage[data-pet-effect-presets] .pet-motion-mask {
 	will-change: transform, opacity, filter, clip-path;
 }
 
@@ -4370,7 +4369,7 @@ details[data-console-advanced] > p {
 	}
 
 	100% {
-		transform: rotate(0.75deg);
+		transform: rotate(0deg);
 	}
 }
 
@@ -4404,7 +4403,7 @@ details[data-console-advanced] > p {
 
 	100% {
 		transform: translateY(0) scale(1);
-		rotate: -1deg;
+		rotate: 0deg;
 	}
 }
 
@@ -4534,7 +4533,7 @@ details[data-console-advanced] > p {
 
 	100% {
 		transform: translateY(0) scale(1);
-		rotate: -1deg;
+		rotate: 0deg;
 	}
 }
 
