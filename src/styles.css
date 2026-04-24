@@ -1744,19 +1744,46 @@ body[data-playground-selection="text"] {
   outline: none;
 }
 
-.pet-terminal-action-card__preview-stage .pet-playground-action-review__preview-frame {
+.pet-terminal-action-card__runtime-preview-stage.pet-stage {
   width: 100%;
   min-height: 180px;
-  max-width: none;
-  filter: drop-shadow(0 16px 22px rgba(15, 23, 42, 0.1));
-}
-
-.pet-terminal-action-card__runtime-preview-stage {
-	display: contents;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  background: transparent;
 }
 
 .pet-terminal-action-card__runtime-preview-stage .pet-card {
+  width: 100%;
+  height: 100%;
+  min-height: 180px;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
   cursor: default;
+}
+
+.pet-terminal-action-card__runtime-preview-stage .pet-card__flip-layer {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.pet-terminal-action-card__runtime-preview-stage .pet-card__face {
+  width: 100%;
+  height: 100%;
+}
+
+.pet-terminal-action-card__runtime-preview-stage .pet-motion-frame-bob,
+.pet-terminal-action-card__runtime-preview-stage .pet-motion-frame-overshoot,
+.pet-terminal-action-card__runtime-preview-stage .pet-motion-frame-freeze,
+.pet-terminal-action-card__runtime-preview-stage .pet-motion-frame-alert,
+.pet-terminal-action-card__runtime-preview-stage .pet-motion-tilt,
+.pet-terminal-action-card__runtime-preview-stage .pet-motion-scale,
+.pet-terminal-action-card__runtime-preview-stage .pet-motion-mask,
+.pet-terminal-action-card__runtime-preview-stage .pet-motion-frame {
+  width: 100%;
+  height: 100%;
 }
 
 .pet-terminal-action-card__preview {
@@ -1769,6 +1796,14 @@ body[data-playground-selection="text"] {
   width: 100%;
   height: 100%;
   min-height: 0;
+  object-position: center bottom;
+}
+
+.pet-terminal-action-card__runtime-preview-stage .pet-terminal-action-card__preview {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  object-fit: contain;
   object-position: center bottom;
 }
 
