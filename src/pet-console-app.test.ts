@@ -180,6 +180,73 @@ function openRestPhoneTerminalPicker(
 	return trigger;
 }
 
+function expectTerminalRuntimePreview(
+	card: HTMLElement,
+	expected: {
+		terminalPreviewStage: "runtime-action" | "runtime-idle";
+		runtimePreview: "action" | "idle";
+		appliedActionId: string | null;
+		playbackMode: "once" | "loop" | null;
+		effectPresets: string;
+	},
+): HTMLElement {
+	const sharedPreviewStage = card.querySelector<HTMLElement>(
+		"[data-terminal-preview-stage]",
+	);
+	const runtimePreview = card.querySelector<HTMLElement>(
+		`[data-terminal-runtime-preview="${expected.runtimePreview}"]`,
+	);
+
+	if (!sharedPreviewStage || !runtimePreview) {
+		throw new Error("Expected terminal runtime preview stage to mount");
+	}
+
+	expect(card.querySelector("[data-action-review-preview-stage]")).toBeNull();
+	expect(sharedPreviewStage.classList.contains("pet-terminal-action-card__preview-stage")).toBe(true);
+	expect(sharedPreviewStage.dataset.terminalPreviewStage).toBe(
+		expected.terminalPreviewStage,
+	);
+	expect(sharedPreviewStage.contains(runtimePreview)).toBe(true);
+	expect(runtimePreview.classList.contains("pet-stage")).toBe(true);
+	expect(runtimePreview.dataset.terminalRuntimePreview).toBe(
+		expected.runtimePreview,
+	);
+
+	if (expected.appliedActionId === null) {
+		expect(runtimePreview.getAttribute("data-pet-applied-action-id")).toBeNull();
+	} else {
+		expect(runtimePreview.dataset.petAppliedActionId).toBe(
+			expected.appliedActionId,
+		);
+	}
+
+	if (expected.playbackMode === null) {
+		expect(runtimePreview.getAttribute("data-pet-playback-mode")).toBeNull();
+	} else {
+		expect(runtimePreview.dataset.petPlaybackMode).toBe(expected.playbackMode);
+	}
+
+	if (expected.effectPresets.length === 0) {
+		expect(runtimePreview.getAttribute("data-pet-effect-presets")).toBeNull();
+	} else {
+		expect(runtimePreview.dataset.petEffectPresets).toBe(
+			expected.effectPresets,
+		);
+	}
+
+	expect(
+		runtimePreview.querySelector('[data-pet-motion-sublayer="overshoot-bounce"]'),
+	).not.toBeNull();
+	expect(
+		runtimePreview.querySelector('[data-pet-motion-layer="tilt"]'),
+	).not.toBeNull();
+	expect(
+		runtimePreview.querySelector('[data-pet-motion-layer="scale"]'),
+	).not.toBeNull();
+
+	return runtimePreview;
+}
+
 describe("pet-console-app", () => {
 	afterEach(() => {
 		vi.restoreAllMocks();
@@ -1828,9 +1895,6 @@ describe("pet-console-app", () => {
 		const previewTrigger = actionCard.querySelector<HTMLButtonElement>(
 			'[data-terminal-preview-trigger="feedback-shy"]',
 		);
-		const previewStage = actionCard.querySelector<HTMLElement>(
-			"[data-action-review-preview-stage]",
-		);
 
 		if (!previewTrigger) {
 			throw new Error("Expected feedback-shy preview trigger to mount");
@@ -1863,7 +1927,13 @@ describe("pet-console-app", () => {
 		expect(actionCard.textContent).toContain("播放类型");
 		expect(actionCard.textContent).toContain("单次播放");
 		expect(actionCard.textContent).toContain("Custom");
-		expect(previewStage?.getAttribute("data-action-id")).toBe("panic-shake");
+		expectTerminalRuntimePreview(actionCard, {
+			terminalPreviewStage: "runtime-action",
+			runtimePreview: "action",
+			appliedActionId: "panic-shake",
+			playbackMode: "once",
+			effectPresets: "micro-tilt",
+		});
 
 		previewTrigger.click();
 
@@ -2212,15 +2282,11 @@ describe("pet-console-app", () => {
 		const summaryMeta = actionCard.querySelector<HTMLElement>(
 			'[data-terminal-summary-meta="feedback-shy"]',
 		);
-		const previewStage = actionCard.querySelector<HTMLElement>(
-			"[data-action-review-preview-stage]",
-		);
 
 		if (
 			!terminalMain ||
 			!select ||
-			!summaryMeta ||
-			!previewStage
+			!summaryMeta
 		) {
 			throw new Error("Expected feedback-shy terminal card controls to mount");
 		}
@@ -2232,8 +2298,13 @@ describe("pet-console-app", () => {
 		expect(
 			actionCard.querySelector("[data-terminal-applied-action]"),
 		).toBeNull();
-		expect(previewStage.dataset.actionId).toBe("smug-tilt");
-		expect(previewStage.dataset.effectPresets).toContain("micro-tilt");
+		const runtimePreview = expectTerminalRuntimePreview(actionCard, {
+			terminalPreviewStage: "runtime-action",
+			runtimePreview: "action",
+			appliedActionId: "smug-tilt",
+			playbackMode: "loop",
+			effectPresets: "micro-tilt scale-pulse",
+		});
 		const playbackOutput = actionCard.querySelector<HTMLOutputElement>(
 			'[data-terminal-template-playback="feedback-shy"]',
 		);
@@ -2243,7 +2314,7 @@ describe("pet-console-app", () => {
 		}
 
 		expect(playbackOutput.textContent).toBe("循环播放");
-		const previousEffectPresets = previewStage.dataset.effectPresets;
+		const previousEffectPresets = runtimePreview.dataset.petEffectPresets;
 
 		select.value = "panic-shake";
 		select.focus();
@@ -2257,9 +2328,6 @@ describe("pet-console-app", () => {
 		);
 		const updatedSummaryMeta = updatedActionCard.querySelector<HTMLElement>(
 			'[data-terminal-summary-meta="feedback-shy"]',
-		);
-		const updatedPreviewStage = updatedActionCard.querySelector<HTMLElement>(
-			"[data-action-review-preview-stage]",
 		);
 		const updatedPlaybackOutput =
 			updatedActionCard.querySelector<HTMLOutputElement>(
@@ -2280,11 +2348,16 @@ describe("pet-console-app", () => {
 		expect(
 			updatedActionCard.querySelector("[data-terminal-applied-action]"),
 		).toBeNull();
-		expect(updatedPreviewStage?.dataset.actionId).toBe("panic-shake");
-		expect(updatedPreviewStage?.dataset.effectPresets).not.toBe(
+		const updatedRuntimePreview = expectTerminalRuntimePreview(updatedActionCard, {
+			terminalPreviewStage: "runtime-action",
+			runtimePreview: "action",
+			appliedActionId: "panic-shake",
+			playbackMode: "once",
+			effectPresets: "alert-pop micro-tilt",
+		});
+		expect(updatedRuntimePreview.dataset.petEffectPresets).not.toBe(
 			previousEffectPresets,
 		);
-		expect(updatedPreviewStage?.dataset.playbackMode).toBe("once");
 		expect(updatedPlaybackOutput.textContent).toBe("单次播放");
 	});
 
@@ -2555,9 +2628,6 @@ describe("pet-console-app", () => {
 		const previewImage = actionCard.querySelector<HTMLImageElement>(
 			'[data-settings-preview="rest-phone"]',
 		);
-		const previewStage = actionCard.querySelector<HTMLElement>(
-			"[data-action-review-preview-stage]",
-		);
 
 		if (!previewTrigger || !previewActions || !chooseButton || !resetButton || !previewImage) {
 			throw new Error("Expected rest-phone preview controls to mount");
@@ -2571,11 +2641,14 @@ describe("pet-console-app", () => {
 		expect(actionCard.querySelector(".pet-terminal-action-card__preview-shell")?.contains(previewActions)).toBe(true);
 		expect(actionCard.querySelector("[data-terminal-preview-overlay]")).toBeNull();
 		expect(previewImage.getAttribute("src")).toBe("/rest-phone.webp");
-		expect(previewStage?.getAttribute("data-action-id")).toBe("paw-tap");
-		expect(previewStage?.getAttribute("data-playback-mode")).toBe("once");
-		expect(previewStage?.getAttribute("data-effect-presets")).toContain(
-			"overshoot-bounce",
-		);
+		expect(previewImage.getAttribute("alt")).toBe("手机动作组");
+		expectTerminalRuntimePreview(actionCard, {
+			terminalPreviewStage: "runtime-action",
+			runtimePreview: "action",
+			appliedActionId: "paw-tap",
+			playbackMode: "once",
+			effectPresets: "overshoot-bounce micro-tilt",
+		});
 		expect(chooseButton.textContent).toContain("更换图片");
 
 		previewTrigger?.focus();
@@ -2612,18 +2685,17 @@ describe("pet-console-app", () => {
 		openTerminalAssetsPanel(root);
 
 		const shyCard = getTerminalActionCard(root, "feedback-shy");
-		const previewStage = shyCard.querySelector<HTMLElement>(
-			"[data-action-review-preview-stage]",
-		);
 		const previewImage = shyCard.querySelector<HTMLImageElement>(
 			'[data-settings-preview="feedback-shy"]',
 		);
 
-		expect(previewStage?.getAttribute("data-action-id")).toBe("smug-tilt");
-		expect(previewStage?.getAttribute("data-playback-mode")).toBe("loop");
-		expect(previewStage?.getAttribute("data-effect-presets")).toContain(
-			"micro-tilt",
-		);
+		expectTerminalRuntimePreview(shyCard, {
+			terminalPreviewStage: "runtime-action",
+			runtimePreview: "action",
+			appliedActionId: "smug-tilt",
+			playbackMode: "loop",
+			effectPresets: "micro-tilt scale-pulse",
+		});
 		expect(previewImage?.getAttribute("src")).toBe("/feedback-shy.webp");
 		expect(previewImage?.getAttribute("alt")).toBe("害羞反馈组");
 	});
@@ -2640,42 +2712,34 @@ describe("pet-console-app", () => {
 		openTerminalAssetsPanel(root);
 
 		const idleCard = getTerminalActionCard(root, "idle");
-		const actionReviewPreviewStage = idleCard.querySelector<HTMLElement>(
-			"[data-action-review-preview-stage]",
-		);
-		const sharedPreviewStage = idleCard.querySelector<HTMLElement>(
-			"[data-terminal-preview-stage]",
-		);
-		const runtimePreview = idleCard.querySelector<HTMLElement>(
-			'[data-terminal-runtime-preview="idle"]',
-		);
-		const sharedPreviewFrame = idleCard.querySelector<HTMLElement>(
-			".pet-playground-action-review__preview-frame",
-		);
 		const previewImage = idleCard.querySelector<HTMLImageElement>(
 			'[data-settings-preview="idle"]',
 		);
+		const runtimePreview = expectTerminalRuntimePreview(idleCard, {
+			terminalPreviewStage: "runtime-idle",
+			runtimePreview: "idle",
+			appliedActionId: null,
+			playbackMode: null,
+			effectPresets: "",
+		});
 
 		expect(idleCard.getAttribute("data-terminal-system-role")).toBe(
 			"baseline-fallback",
 		);
-		expect(actionReviewPreviewStage).toBeNull();
-		expect(sharedPreviewStage?.classList.contains("pet-terminal-action-card__preview-stage")).toBe(true);
-		expect(sharedPreviewStage?.dataset.terminalPreviewStage).toBe("runtime-idle");
-		expect(sharedPreviewStage?.querySelector('[data-terminal-runtime-preview="idle"]')).toBe(runtimePreview);
-		expect(runtimePreview?.classList.contains("pet-stage")).toBe(false);
-		expect(runtimePreview?.getAttribute("data-effect-presets")).toBeNull();
-		expect(runtimePreview?.getAttribute("data-playback-mode")).toBeNull();
-		expect(sharedPreviewFrame).not.toBeNull();
-		expect(runtimePreview?.querySelector(".pet-playground-action-review__preview-tilt .pet-playground-action-review__preview-scale .pet-playground-action-review__preview-mask .pet-image")).toBe(previewImage);
+		expect(
+			runtimePreview.querySelector(
+				'.pet-card__face[data-pet-face-visibility="visible"] .pet-image',
+			),
+		).toBe(previewImage);
 		expect(previewImage?.classList.contains("pet-terminal-action-card__preview")).toBe(
 			true,
 		);
-		expect(previewImage?.classList.contains("pet-playground-action-review__preview-image")).toBe(
+		expect(previewImage?.classList.contains("pet-card__image--front")).toBe(
 			true,
 		);
 		expect(previewImage?.classList.contains("pet-image")).toBe(true);
 		expect(previewImage?.getAttribute("src")).toBe("/idle.webp");
+		expect(previewImage?.getAttribute("alt")).toBe("默认动作组");
 	});
 
 	it("keeps the idle terminal preview on the live idle stage when soft-breath is explicitly selected", () => {
@@ -2730,19 +2794,19 @@ describe("pet-console-app", () => {
 		openTerminalAssetsPanel(root);
 
 		const tiptoeCard = getTerminalActionCard(root, "rest-tiptoe");
-		const previewStage = tiptoeCard.querySelector<HTMLElement>(
-			"[data-action-review-preview-stage]",
-		);
 		const previewImage = tiptoeCard.querySelector<HTMLImageElement>(
 			'[data-settings-preview="rest-tiptoe"]',
 		);
 
-		expect(previewStage?.getAttribute("data-action-id")).toBe("stretch-pop");
-		expect(previewStage?.getAttribute("data-playback-mode")).toBe("once");
-		expect(previewStage?.getAttribute("data-effect-presets")).toContain(
-			"overshoot-bounce",
-		);
+		expectTerminalRuntimePreview(tiptoeCard, {
+			terminalPreviewStage: "runtime-action",
+			runtimePreview: "action",
+			appliedActionId: "stretch-pop",
+			playbackMode: "once",
+			effectPresets: "overshoot-bounce scale-pulse",
+		});
 		expect(previewImage?.getAttribute("src")).toBe("/rest-tiptoe.webp");
+		expect(previewImage?.getAttribute("alt")).toBe("踮脚动作组");
 	});
 
 	it("renders an once preview stage for user-feedback groups that only have once-actions", () => {
@@ -2757,19 +2821,19 @@ describe("pet-console-app", () => {
 		openTerminalAssetsPanel(root);
 
 		const headPatCard = getTerminalActionCard(root, "feedback-head-pat");
-		const previewStage = headPatCard.querySelector<HTMLElement>(
-			"[data-action-review-preview-stage]",
-		);
 		const previewImage = headPatCard.querySelector<HTMLImageElement>(
 			'[data-settings-preview="feedback-head-pat"]',
 		);
 
-		expect(previewStage?.getAttribute("data-action-id")).toBe("peek-out");
-		expect(previewStage?.getAttribute("data-playback-mode")).toBe("once");
-		expect(previewStage?.getAttribute("data-effect-presets")).toContain(
-			"peek-hide-reveal",
-		);
+		expectTerminalRuntimePreview(headPatCard, {
+			terminalPreviewStage: "runtime-action",
+			runtimePreview: "action",
+			appliedActionId: "peek-out",
+			playbackMode: "once",
+			effectPresets: "peek-hide-reveal micro-tilt",
+		});
 		expect(previewImage?.getAttribute("src")).toBe("/feedback-head-pat.webp");
+		expect(previewImage?.getAttribute("alt")).toBe("摸头反馈组");
 	});
 
 	it("updates terminal preview playback mode when the selected template changes", () => {
@@ -2805,25 +2869,24 @@ describe("pet-console-app", () => {
 			throw new Error("Expected feedback-shy terminal action select to mount");
 		}
 
-		expect(
-			shyCard
-				.querySelector<HTMLElement>("[data-action-review-preview-stage]")
-				?.getAttribute("data-playback-mode"),
-		).toBe("loop");
+		expectTerminalRuntimePreview(shyCard, {
+			terminalPreviewStage: "runtime-action",
+			runtimePreview: "action",
+			appliedActionId: "smug-tilt",
+			playbackMode: "loop",
+			effectPresets: "micro-tilt scale-pulse",
+		});
 
 		actionTemplateSelect.value = "panic-shake";
 		actionTemplateSelect.dispatchEvent(new Event("change", { bubbles: true }));
 
-		expect(
-			shyCard
-				.querySelector<HTMLElement>("[data-action-review-preview-stage]")
-				?.getAttribute("data-action-id"),
-		).toBe("panic-shake");
-		expect(
-			shyCard
-				.querySelector<HTMLElement>("[data-action-review-preview-stage]")
-				?.getAttribute("data-playback-mode"),
-		).toBe("once");
+		expectTerminalRuntimePreview(shyCard, {
+			terminalPreviewStage: "runtime-action",
+			runtimePreview: "action",
+			appliedActionId: "panic-shake",
+			playbackMode: "once",
+			effectPresets: "alert-pop micro-tilt",
+		});
 	});
 
 	it("opens the terminal picker as an assets child page instead of switching to gallery selection mode", () => {

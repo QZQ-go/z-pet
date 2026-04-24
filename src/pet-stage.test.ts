@@ -2,7 +2,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { createPetStageVisualSnapshot } from './pet-appearance';
-import { renderPetStage } from './pet-stage';
+import { renderPetMotionLayerStack, renderPetStage } from './pet-stage';
 
 function renderStageDocument(markup: string): HTMLElement {
   const root = document.createElement('div');
@@ -31,6 +31,22 @@ function expectFaceMotionLayerStack(root: HTMLElement, faceSelector: string): vo
 }
 
 describe('pet-stage', () => {
+  it('exports the runtime motion layer stack for non-runtime previews', () => {
+    const host = document.createElement('div');
+
+    host.innerHTML = renderPetMotionLayerStack('<img class="pet-image" src="/pet.webp" alt="Pet" />');
+
+    expect(host.querySelector('[data-pet-motion-layer="frame"]')).not.toBeNull();
+    expect(host.querySelector('[data-pet-motion-sublayer="translate-y-bob"]')).not.toBeNull();
+    expect(host.querySelector('[data-pet-motion-sublayer="overshoot-bounce"]')).not.toBeNull();
+    expect(host.querySelector('[data-pet-motion-sublayer="freeze-then-release"]')).not.toBeNull();
+    expect(host.querySelector('[data-pet-motion-sublayer="alert-pop"]')).not.toBeNull();
+    expect(host.querySelector('[data-pet-motion-layer="tilt"]')).not.toBeNull();
+    expect(host.querySelector('[data-pet-motion-layer="scale"]')).not.toBeNull();
+    expect(host.querySelector('[data-pet-motion-layer="mask"]')).not.toBeNull();
+    expect(host.querySelector('.pet-image')?.getAttribute('src')).toBe('/pet.webp');
+  });
+
   it('renders the pet card inside a centered subject frame within the stage', () => {
     const markup = renderPetStage({
       visualSnapshot: createPetStageVisualSnapshot({

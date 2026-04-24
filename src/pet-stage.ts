@@ -46,7 +46,7 @@ function formatDurationLabel(durationMs: number): string {
   return Number.isInteger(seconds) ? `${seconds} 秒` : `${seconds.toFixed(1)} 秒`;
 }
 
-function renderPetMotionLayerStack(imageMarkup: string): string {
+export function renderPetMotionLayerStack(imageMarkup: string): string {
   return `
     <div class="pet-motion-frame" data-pet-motion-layer="frame">
       <div class="pet-motion-frame-bob" data-pet-motion-sublayer="translate-y-bob">

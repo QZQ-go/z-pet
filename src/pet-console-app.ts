@@ -22,6 +22,7 @@ import {
 	savePetPreferences,
 } from "./pet-preferences";
 import { createPetPreferencesService } from "./pet-preferences-service";
+import { renderPetMotionLayerStack } from "./pet-stage";
 import {
 	createDesktopPetTerminalModel,
 	type PetActionGroupSetting,
@@ -303,10 +304,13 @@ function renderTerminalActionGroupPreviewMedia({
 	if (slot === "idle" && (usesSystemDefault || previewAppliedActionId === "soft-breath")) {
 		return renderTerminalPreviewStage(
 			"runtime-idle",
-			renderTerminalRuntimeIdlePreview({
-				slot: escapedSlot,
-				name: escapedName,
-				previewSrc: escapedPreviewSrc,
+			renderTerminalRuntimePreview({
+				slot,
+				name,
+				previewSrc,
+				appliedActionId: null,
+				playbackMode: null,
+				effectPresets: "",
 			}),
 		);
 	}
@@ -316,35 +320,20 @@ function renderTerminalActionGroupPreviewMedia({
 	}
 
 	return renderTerminalPreviewStage(
-		"action-review",
-		`
-			<span
-				data-action-review-preview-stage
-				data-action-id="${escapeHtml(previewAppliedActionId)}"
-				data-playback-mode="${escapeHtml(previewTemplatePlaybackType)}"
-				data-effect-presets="${escapeHtml(previewAppliedActionEffectPresets)}"
-			>
-				<span class="pet-playground-action-review__preview-frame">
-					<span class="pet-playground-action-review__preview-tilt">
-						<span class="pet-playground-action-review__preview-scale">
-							<span class="pet-playground-action-review__preview-mask">
-								<img
-									class="pet-console-asset-card__preview pet-terminal-action-card__preview pet-playground-action-review__preview-image"
-									data-settings-preview="${escapedSlot}"
-									src="${escapedPreviewSrc}"
-									alt="${escapedName}"
-								/>
-							</span>
-						</span>
-					</span>
-				</span>
-			</span>
-		`.trim(),
+		"runtime-action",
+		renderTerminalRuntimePreview({
+			slot,
+			name,
+			previewSrc,
+			appliedActionId: previewAppliedActionId,
+			playbackMode: previewTemplatePlaybackType,
+			effectPresets: previewAppliedActionEffectPresets,
+		}),
 	);
 }
 
 function renderTerminalPreviewStage(
-	previewStageType: "action-review" | "runtime-idle",
+	previewStageType: "runtime-action" | "runtime-idle",
 	previewContent: string,
 ): string {
 	return `
@@ -357,32 +346,61 @@ function renderTerminalPreviewStage(
 	`.trim();
 }
 
-function renderTerminalRuntimeIdlePreview({
+function renderTerminalRuntimePreview({
 	slot,
 	name,
 	previewSrc,
+	appliedActionId,
+	playbackMode,
+	effectPresets,
 }: {
 	slot: string;
 	name: string;
 	previewSrc: string;
+	appliedActionId: string | null;
+	playbackMode: "once" | "loop" | null;
+	effectPresets: string;
 }): string {
+	const runtimePreviewType = appliedActionId !== null ? "action" : "idle";
+	const escapedSlot = escapeHtml(slot);
+	const escapedName = escapeHtml(name);
+	const escapedPreviewSrc = escapeHtml(previewSrc);
+	const appliedActionAttribute =
+		appliedActionId === null
+			? ""
+			: `data-pet-applied-action-id="${escapeHtml(appliedActionId)}"`;
+	const playbackModeAttribute =
+		playbackMode === null
+			? ""
+			: `data-pet-playback-mode="${escapeHtml(playbackMode)}"`;
+	const effectPresetsAttribute =
+		effectPresets.length === 0
+			? ""
+			: `data-pet-effect-presets="${escapeHtml(effectPresets)}"`;
+
 	return `
 		<span
-			class="pet-terminal-action-card__runtime-preview-stage"
-			data-terminal-runtime-preview="idle"
+			class="pet-stage pet-terminal-action-card__runtime-preview-stage"
+			data-terminal-runtime-preview="${runtimePreviewType}"
+			${appliedActionAttribute}
+			${playbackModeAttribute}
+			${effectPresetsAttribute}
 		>
-			<span class="pet-playground-action-review__preview-frame">
-				<span class="pet-playground-action-review__preview-tilt">
-					<span class="pet-playground-action-review__preview-scale">
-						<span class="pet-playground-action-review__preview-mask">
+			<span class="pet-card pet-card--idle pet-card--front-visible">
+				<span class="pet-card__flip-layer">
+					<span
+						class="pet-card__face pet-card__face--front pet-card__face--idle"
+						data-pet-face-visibility="visible"
+					>
+						${renderPetMotionLayerStack(`
 							<img
-								class="pet-image pet-console-asset-card__preview pet-terminal-action-card__preview pet-playground-action-review__preview-image"
-								data-settings-preview="${slot}"
-								src="${previewSrc}"
-								alt="${name}"
+								class="pet-image pet-console-asset-card__preview pet-terminal-action-card__preview pet-card__image pet-card__image--front"
+								data-settings-preview="${escapedSlot}"
+								src="${escapedPreviewSrc}"
+								alt="${escapedName}"
 								draggable="false"
 							/>
-						</span>
+						`.trim())}
 					</span>
 				</span>
 			</span>
