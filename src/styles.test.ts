@@ -1,6 +1,10 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { PET_ACTION_REVIEW_CANONICAL_ITEMS, type PetActionEffectPreset } from './pet-playground-action-review-model';
+import {
+	PET_ACTION_EFFECT_PRESET_SEMANTICS,
+	PET_ACTION_REVIEW_CANONICAL_ITEMS,
+	type PetActionEffectPreset,
+} from './pet-playground-action-review-model';
 
 const styles = readFileSync(new URL('./styles.css', import.meta.url), 'utf8');
 
@@ -10,41 +14,65 @@ const runtimeOnceActionPresets = Array.from(new Set(
 		.flatMap((item) => item.effectPresets),
 ));
 
-const oncePresetEndPoseContracts: Partial<Record<PetActionEffectPreset, { keyframesName: string; keyframesUntil: string; endPose: RegExp }>> = {
+const oncePresetCssContracts: Partial<Record<PetActionEffectPreset, {
+	keyframesName: string;
+	keyframesUntil: string;
+	onceAnimation: RegExp;
+	neutralProperties: Partial<Record<'transform' | 'rotate' | 'clip-path' | 'filter' | 'opacity', RegExp>>;
+}>> = {
 	'translate-y-bob': {
 		keyframesName: 'pet-action-review-bob-once',
 		keyframesUntil: '@keyframes pet-action-review-scale-loop',
-		endPose: /100%\s*{[\s\S]*transform:\s*translateY\(0\);[\s\S]*}/,
+		onceAnimation: /animation:\s*pet-action-review-bob-once\s+780ms\s+cubic-bezier\(0\.22,\s*1,\s*0\.36,\s*1\)\s+1\s+both;/,
+		neutralProperties: { transform: /100%\s*{[\s\S]*transform:\s*translateY\(0\);[\s\S]*}/ },
 	},
 	'scale-pulse': {
 		keyframesName: 'pet-action-review-scale-once',
 		keyframesUntil: '@keyframes pet-action-review-tilt-loop',
-		endPose: /100%\s*{[\s\S]*transform:\s*scale\(1\);[\s\S]*}/,
+		onceAnimation: /animation:\s*pet-action-review-scale-once\s+900ms\s+cubic-bezier\(0\.2,\s*0\.9,\s*0\.2,\s*1\)\s+1\s+both;/,
+		neutralProperties: { transform: /100%\s*{[\s\S]*transform:\s*scale\(1\);[\s\S]*}/ },
 	},
 	'micro-tilt': {
 		keyframesName: 'pet-action-review-tilt-once',
 		keyframesUntil: '@keyframes pet-action-review-overshoot-loop',
-		endPose: /100%\s*{[\s\S]*transform:\s*rotate\(0deg\);[\s\S]*}/,
+		onceAnimation: /animation:\s*pet-action-review-tilt-once\s+900ms\s+cubic-bezier\(0\.22,\s*1,\s*0\.36,\s*1\)\s+1\s+both;/,
+		neutralProperties: { transform: /100%\s*{[\s\S]*transform:\s*rotate\(0deg\);[\s\S]*}/ },
 	},
 	'overshoot-bounce': {
 		keyframesName: 'pet-action-review-overshoot-once',
 		keyframesUntil: '@keyframes pet-action-review-freeze-loop',
-		endPose: /100%\s*{[\s\S]*transform:\s*translateY\(0\)\s+scale\(1\);[\s\S]*rotate:\s*0deg;[\s\S]*}/,
+		onceAnimation: /animation:\s*pet-action-review-overshoot-once\s+980ms\s+cubic-bezier\(0\.16,\s*1,\s*0\.3,\s*1\)\s+1\s+both;/,
+		neutralProperties: {
+			transform: /100%\s*{[\s\S]*transform:\s*translateY\(0\)\s+scale\(1\);[\s\S]*}/,
+			rotate: /100%\s*{[\s\S]*rotate:\s*0deg;[\s\S]*}/,
+		},
 	},
 	'freeze-then-release': {
 		keyframesName: 'pet-action-review-freeze-once',
 		keyframesUntil: '@keyframes pet-action-review-peek-loop',
-		endPose: /100%\s*{[\s\S]*transform:\s*translateY\(0\);[\s\S]*filter:\s*saturate\(1\);[\s\S]*}/,
+		onceAnimation: /animation:\s*pet-action-review-freeze-once\s+1\.2s\s+steps\(1,\s*end\)\s+1\s+both;/,
+		neutralProperties: {
+			transform: /100%\s*{[\s\S]*transform:\s*translateY\(0\);[\s\S]*}/,
+			filter: /100%\s*{[\s\S]*filter:\s*saturate\(1\);[\s\S]*}/,
+		},
 	},
 	'peek-hide-reveal': {
 		keyframesName: 'pet-action-review-peek-once',
 		keyframesUntil: '@keyframes pet-action-review-opacity-loop',
-		endPose: /100%\s*{[\s\S]*clip-path:\s*inset\(0\s+0\s+0\s+0\s+round\s+18px\);[\s\S]*transform:\s*translateX\(0\);[\s\S]*}/,
+		onceAnimation: /animation:\s*pet-action-review-peek-once\s+1\.1s\s+cubic-bezier\(0\.2,\s*0\.9,\s*0\.2,\s*1\)\s+1\s+both;/,
+		neutralProperties: {
+			'clip-path': /100%\s*{[\s\S]*clip-path:\s*inset\(0\s+0\s+0\s+0\s+round\s+18px\);[\s\S]*}/,
+			transform: /100%\s*{[\s\S]*transform:\s*translateX\(0\);[\s\S]*}/,
+		},
 	},
 	'alert-pop': {
 		keyframesName: 'pet-action-review-alert-once',
 		keyframesUntil: '@keyframes pet-action-review-alert-halo',
-		endPose: /100%\s*{[\s\S]*transform:\s*translateY\(0\)\s+scale\(1\);[\s\S]*rotate:\s*0deg;[\s\S]*}/,
+		onceAnimation: /animation:\s*pet-action-review-alert-once\s+780ms\s+cubic-bezier\(0\.16,\s*1,\s*0\.3,\s*1\)\s+1\s+both;/,
+		neutralProperties: {
+			transform: /100%\s*{[\s\S]*transform:\s*translateY\(0\)\s+scale\(1\);[\s\S]*}/,
+			rotate: /100%\s*{[\s\S]*rotate:\s*0deg;[\s\S]*}/,
+		},
 	},
 };
 
@@ -91,6 +119,32 @@ function getKeyframesThroughNextBlock(keyframesName: string, nextKeyframesName: 
 	expect(match, `Expected ${keyframesName} keyframes block`).not.toBeNull();
 
 	return match?.[0] ?? '';
+}
+
+function parseCssDurationMs(value: string): number {
+	const trimmed = value.trim();
+
+	if (trimmed.endsWith('ms')) {
+		return Number(trimmed.slice(0, -2));
+	}
+
+	if (trimmed.endsWith('s')) {
+		return Number(trimmed.slice(0, -1)) * 1000;
+	}
+
+	throw new Error(`Unsupported CSS duration token: ${value}`);
+}
+
+function getAnimationDurationMs(animationPattern: RegExp): number {
+	const match = styles.match(animationPattern);
+
+	expect(match, `Expected CSS animation matching ${animationPattern}`).not.toBeNull();
+
+	const durationMatch = match?.[0].match(/animation:\s*\S+\s+(\d+(?:\.\d+)?m?s)\s+/);
+
+	expect(durationMatch, `Expected CSS animation duration in ${match?.[0] ?? ''}`).not.toBeNull();
+
+	return parseCssDurationMs(durationMatch?.[1] ?? '0ms');
 }
 
 	describe('styles', () => {
@@ -186,7 +240,7 @@ function getKeyframesThroughNextBlock(keyframesName: string, nextKeyframesName: 
 				preset: 'micro-tilt',
 				target: '.pet-motion-tilt',
 				loop: /animation:\s*pet-action-review-tilt-loop\s+1\.8s\s+ease-in-out\s+infinite;/,
-				once: /animation:\s*pet-action-review-tilt-once\s+980ms\s+cubic-bezier\(0\.22,\s*1,\s*0\.36,\s*1\)\s+1\s+both;/,
+				once: /animation:\s*pet-action-review-tilt-once\s+900ms\s+cubic-bezier\(0\.22,\s*1,\s*0\.36,\s*1\)\s+1\s+both;/,
 			},
 			{
 				preset: 'overshoot-bounce',
@@ -713,7 +767,7 @@ function getKeyframesThroughNextBlock(keyframesName: string, nextKeyframesName: 
 			/animation:\s*pet-action-review-overshoot-once\s+980ms\s+cubic-bezier\(0\.16,\s*1,\s*0\.3,\s*1\)\s+1\s+both;/,
 		]);
 		expectRuleContains('.pet-stage[data-pet-effect-presets~="micro-tilt"][data-pet-playback-mode="once"] .pet-card__face[data-pet-face-visibility="visible"] .pet-motion-tilt', [
-			/animation:\s*pet-action-review-tilt-once\s+980ms\s+cubic-bezier\(0\.22,\s*1,\s*0\.36,\s*1\)\s+1\s+both;/,
+			/animation:\s*pet-action-review-tilt-once\s+900ms\s+cubic-bezier\(0\.22,\s*1,\s*0\.36,\s*1\)\s+1\s+both;/,
 		]);
 		expectRuleContains('.pet-stage[data-pet-effect-presets~="peek-hide-reveal"][data-pet-playback-mode="once"] .pet-card__face[data-pet-face-visibility="visible"] .pet-motion-mask', [
 			/animation:\s*pet-action-review-peek-once\s+1\.1s\s+cubic-bezier\(0\.2,\s*0\.9,\s*0\.2,\s*1\)\s+1\s+both;/,
@@ -739,19 +793,65 @@ function getKeyframesThroughNextBlock(keyframesName: string, nextKeyframesName: 
 		expect(styles).toMatch(/@keyframes\s+pet-action-review-peek-once\s*{[\s\S]*100%\s*{[\s\S]*clip-path:\s*inset\(0\s+0\s+0\s+0\s+round\s+18px\);[\s\S]*transform:\s*translateX\(0\);[\s\S]*}/);
 	});
 
-	it('covers every runtime once-action preset with an explicit end-pose handoff contract', () => {
+	it('verifies runtime once-action handoff metadata against CSS terminal poses', () => {
 		expect(runtimeOnceActionPresets.length).toBeGreaterThan(0);
 
 		for (const preset of runtimeOnceActionPresets) {
-			const contract = oncePresetEndPoseContracts[preset];
+			const handoff = PET_ACTION_EFFECT_PRESET_SEMANTICS[preset].handoff;
+			const cssContract = oncePresetCssContracts[preset];
 
-			expect(contract, `Expected ${preset} to declare a once end-pose handoff contract`).toBeDefined();
+			expect(handoff, `Expected ${preset} to declare semantic handoff metadata`).toBeDefined();
+			expect(cssContract, `Expected ${preset} to declare CSS handoff adapter`).toBeDefined();
 
-			if (!contract) {
+			if (!handoff || !cssContract) {
 				continue;
 			}
 
-			expect(getKeyframesThroughNextBlock(contract.keyframesName, contract.keyframesUntil)).toMatch(contract.endPose);
+			const keyframes = getKeyframesThroughNextBlock(cssContract.keyframesName, cssContract.keyframesUntil);
+
+			for (const property of handoff.ownsProperties) {
+				const neutralExpectation = cssContract.neutralProperties[property];
+
+				expect(neutralExpectation, `Expected ${preset} CSS adapter to declare neutral ${property}`).toBeDefined();
+
+				if (!neutralExpectation) {
+					continue;
+				}
+
+				expect(keyframes, `Expected ${preset} to neutralize ${property} at 100%`).toMatch(neutralExpectation);
+			}
+		}
+	});
+
+	it('keeps runtime once-action CSS animation durations within action durations', () => {
+		const runtimeOnceActions = PET_ACTION_REVIEW_CANONICAL_ITEMS.filter(
+			(item) => item.runtimeRegistered && item.role === 'action-template' && item.playbackType === 'once',
+		);
+
+		expect(runtimeOnceActions.length).toBeGreaterThan(0);
+
+		for (const action of runtimeOnceActions) {
+			for (const preset of action.effectPresets) {
+				const cssContract = oncePresetCssContracts[preset];
+
+				expect(cssContract, `Expected ${action.id}/${preset} to have a CSS duration contract`).toBeDefined();
+
+				if (!cssContract) {
+					continue;
+				}
+
+				const durationMs = getAnimationDurationMs(cssContract.onceAnimation);
+
+				expect(durationMs, `Expected ${preset} CSS once animation to fit inside ${action.id} duration`).toBeLessThanOrEqual(action.durationMs);
+			}
+		}
+	});
+
+	it('keeps runtime once actions off image-layer base animation presets', () => {
+		const unsafeRuntimeOncePresets: PetActionEffectPreset[] = ['soft-opacity-breath'];
+
+		for (const preset of unsafeRuntimeOncePresets) {
+			expect(runtimeOnceActionPresets).not.toContain(preset);
 		}
 	});
 
