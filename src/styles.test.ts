@@ -797,7 +797,7 @@ function expectNoRule(selector: string | RegExp): void {
 		expect(styles).not.toMatch(/\.pet-gallery-preview-window__close\s*\{/);
 	});
 
-  it('styles the terminal as flat action cards with quiet state metadata', () => {
+  it('styles the terminal as flat action cards with right-side quiet tag metadata', () => {
     expectRuleContains('.pet-terminal-action-card-list', [
       /display:\s*grid;/,
       /gap:\s*16px;/,
@@ -817,26 +817,33 @@ function expectNoRule(selector: string | RegExp): void {
       /gap:\s*16px;/,
       /align-items:\s*start;/,
     ]);
-    expectRuleContains('.pet-terminal-action-card__state-meta', [
+    expectRuleContains('.pet-terminal-action-card__meta-stack', [
+      /display:\s*flex;/,
+      /flex-direction:\s*column;/,
+      /align-items:\s*flex-end;/,
+      /gap:\s*8px;/,
+      /min-width:\s*max-content;/,
+    ]);
+    expectRuleContains('.pet-terminal-action-card__tag-row', [
       /display:\s*flex;/,
       /align-items:\s*center;/,
       /flex-wrap:\s*wrap;/,
       /gap:\s*8px;/,
-      /color:\s*var\(--pet-console-subtle\);/,
-      /font-family:\s*var\(--pet-console-font-body\);/,
-      /font-size:\s*12px;/,
-      /line-height:\s*1\.5;/,
+      /justify-content:\s*flex-end;/,
     ]);
-    expectRuleContains(/\.pet-terminal-action-card__state-meta\s+\[data-terminal-state-tag\]/, [
+    expectRuleContains(/\.pet-terminal-action-card__tag-row\s+\[data-terminal-state-tag\]/, [
       /display:\s*inline-flex;/,
       /align-items:\s*center;/,
-      /min-height:\s*24px;/,
-      /padding:\s*0\s+10px;/,
-      /border-radius:\s*999px;/,
-      /background:\s*var\(--pet-console-surface-soft\);/,
-      /color:\s*var\(--pet-console-muted\);/,
-      /font-size:\s*12px;/,
+      /justify-content:\s*center;/,
+      /padding:\s*3px\s+8px;/,
+      /border-radius:\s*9999px;/,
+      /background:\s*var\(--pet-console-surface-strong\);/,
+      /color:\s*var\(--pet-console-subtle\);/,
+      /font-size:\s*11px;/,
+      /letter-spacing:\s*0\.16em;/,
+      /text-transform:\s*uppercase;/,
     ]);
+    expectNoRule('.pet-terminal-action-card__state-meta');
     [
       '.pet-terminal-state-group-list',
       '.pet-terminal-state-group-entry',
@@ -875,8 +882,53 @@ function expectNoRule(selector: string | RegExp): void {
       /align-items:\s*start;/,
       /gap:\s*16px;/,
     ]);
+    expectRuleContains('.pet-terminal-action-card__preview-column', [
+      /display:\s*grid;/,
+      /min-width:\s*0;/,
+    ]);
+    expectRuleContains('.pet-terminal-action-card__preview-shell', [
+      /position:\s*relative;/,
+      /display:\s*grid;/,
+      /overflow:\s*hidden;/,
+      /border-radius:\s*18px;/,
+    ]);
     expectRuleContains('.pet-terminal-action-card__preview-wrap', [
       /align-self:\s*start;/,
+    ]);
+    expectRuleContains('.pet-terminal-action-card__preview-actions', [
+      /position:\s*absolute;/,
+      /left:\s*12px;/,
+      /right:\s*12px;/,
+      /bottom:\s*12px;/,
+      /display:\s*flex;/,
+      /align-items:\s*center;/,
+      /justify-content:\s*center;/,
+      /flex-wrap:\s*wrap;/,
+      /gap:\s*8px;/,
+      /opacity:\s*0;/,
+      /pointer-events:\s*none;/,
+      /transform:\s*translateY\(6px\);/,
+      /transition:\s*opacity\s+140ms\s+ease,\s*transform\s+140ms\s+ease;/,
+    ]);
+    expectRuleContains('.pet-terminal-action-card__preview-shell:hover .pet-terminal-action-card__preview-actions,\n.pet-terminal-action-card__preview-shell:focus-within .pet-terminal-action-card__preview-actions', [
+      /opacity:\s*1;/,
+      /pointer-events:\s*auto;/,
+      /transform:\s*translateY\(0\);/,
+    ]);
+    expectRuleContains('[data-terminal-preview-actions] > button', [
+      /border-color:\s*rgba\(255,\s*255,\s*255,\s*0\.72\);/,
+      /background:\s*rgba\(255,\s*255,\s*255,\s*0\.86\);/,
+      /color:\s*var\(--pet-console-text\);/,
+      /box-shadow:\s*0\s+8px\s+18px\s+rgba\(15,\s*23,\s*42,\s*0\.12\);/,
+      /backdrop-filter:\s*blur\(18px\)\s+saturate\(150%\);/,
+    ]);
+    expectRuleContains('[data-terminal-preview-actions] > [data-terminal-choose-library]', [
+      /background:\s*rgba\(255,\s*255,\s*255,\s*0\.96\);/,
+      /color:\s*var\(--pet-console-text\);/,
+    ]);
+    expectRuleContains('[data-terminal-preview-actions] > [data-action="reset-terminal-asset"]', [
+      /background:\s*rgba\(255,\s*255,\s*255,\s*0\.78\);/,
+      /color:\s*var\(--pet-console-muted\);/,
     ]);
     expectRuleContains('.pet-terminal-action-card__preview-stage', [
       /min-height:\s*180px;/,
@@ -937,35 +989,13 @@ function expectNoRule(selector: string | RegExp): void {
 			/overflow:\s*hidden;/,
 			/transition:\s*border-color\s+140ms\s+ease,\s*box-shadow\s+140ms\s+ease;/,
 		]);
-		expectRuleContains('.pet-terminal-action-card__preview-overlay', [
-			/position:\s*absolute;/,
-			/left:\s*12px;/,
-			/bottom:\s*12px;/,
-			/display:\s*inline-flex;/,
-			/align-items:\s*center;/,
-			/min-height:\s*26px;/,
-			/padding:\s*0\s+10px;/,
-			/border:\s*1px\s+solid\s+rgba\(255,\s*255,\s*255,\s*0\.56\);/,
-			/border-radius:\s*999px;/,
-			/background:\s*rgba\(255,\s*255,\s*255,\s*0\.72\);/,
-			/backdrop-filter:\s*blur\(18px\)\s+saturate\(150%\);/,
-			/color:\s*var\(--pet-console-text\);/,
-			/font-family:\s*var\(--pet-console-font-body\);/,
-			/font-size:\s*12px;/,
-			/font-weight:\s*500;/,
-			/opacity:\s*0;/,
-			/pointer-events:\s*none;/,
-			/transform:\s*translateY\(4px\);/,
-		]);
+		expectNoRule('.pet-terminal-action-card__preview-overlay');
 		expectRuleContains('.pet-terminal-action-card__preview-trigger:hover,\n.pet-terminal-action-card__preview-trigger:focus-visible', [
 			/border-color:\s*var\(--pet-context-menu-border-strong\);/,
 			/box-shadow:\s*0\s+0\s+0\s+1px\s+rgba\(15,\s*23,\s*42,\s*0\.08\);/,
 			/outline:\s*none;/,
 		]);
-		expectRuleContains('.pet-terminal-action-card__preview-trigger:hover .pet-terminal-action-card__preview-overlay,\n.pet-terminal-action-card__preview-trigger:focus-visible .pet-terminal-action-card__preview-overlay', [
-			/opacity:\s*1;/,
-			/transform:\s*translateY\(0\);/,
-		]);
+		expectNoRule('.pet-terminal-action-card__preview-trigger:hover .pet-terminal-action-card__preview-overlay,\n.pet-terminal-action-card__preview-trigger:focus-visible .pet-terminal-action-card__preview-overlay');
 		expectRuleContains('.pet-terminal-action-card__preview-stage .pet-playground-action-review__preview-frame', [
 			/width:\s*100%;/,
 			/min-height:\s*180px;/,

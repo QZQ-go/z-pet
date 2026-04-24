@@ -1578,7 +1578,7 @@ describe("pet-console-app", () => {
 		expect(root.contains(input)).toBe(true);
 	});
 
-	it("renders 桌宠终端 as a flat action-group card list with state tags", () => {
+	it("renders 桌宠终端 as a flat action-group card list with tags in the right-side meta stack", () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
 
@@ -1597,16 +1597,72 @@ describe("pet-console-app", () => {
 		expect(root.querySelectorAll("[data-terminal-action-card]")).toHaveLength(
 			9,
 		);
+		const restPhoneCard = getTerminalActionCard(root, "rest-phone");
+		const restPhoneTag = restPhoneCard.querySelector<HTMLElement>(
+			'[data-terminal-state-tag="free-activity"]',
+		);
+		const restPhoneMetaStack = restPhoneCard.querySelector<HTMLElement>(
+			".pet-terminal-action-card__meta-stack",
+		);
+
+		expect(restPhoneTag).not.toBeNull();
+		expect(restPhoneTag?.textContent).toBe("自由活动");
+		expect(restPhoneMetaStack?.contains(restPhoneTag as Node)).toBe(true);
 		expect(
-			root.querySelector(
-				'[data-terminal-action-card="rest-phone"] [data-terminal-state-tag="free-activity"]',
-			),
+			restPhoneCard
+				.querySelector(".pet-terminal-action-card__copy")
+				?.contains(restPhoneTag as Node),
+		).toBe(false);
+		expect(restPhoneCard.querySelector(".pet-terminal-action-card__state-meta")).toBeNull();
+		expect(
+			restPhoneCard.querySelector('[data-settings-status="rest-phone"]')
+				?.textContent,
+		).toBe("Default");
+		expect(
+			restPhoneMetaStack?.querySelector('[data-settings-status="rest-phone"]'),
 		).not.toBeNull();
 		expect(
 			root.querySelector(
 				'[data-terminal-action-card="rest-phone"] [data-terminal-duration="rest-phone"]',
 			),
 		).not.toBeNull();
+	});
+
+	it("places terminal card reset beside the preview image action inside the hover overlay", () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+
+		openTerminalAssetsPanel(root);
+
+		const card = getTerminalActionCard(root, "idle");
+		const previewActions = card.querySelector<HTMLElement>(
+			"[data-terminal-preview-actions]",
+		);
+		const chooseLibrary = card.querySelector<HTMLButtonElement>(
+			'[data-terminal-choose-library="idle"]',
+		);
+		const reset = card.querySelector<HTMLButtonElement>(
+			'[data-action="reset-terminal-asset"][data-slot="idle"]',
+		);
+		const toolbar = card.querySelector<HTMLElement>(
+			".pet-terminal-action-card__toolbar",
+		);
+
+		expect(previewActions).not.toBeNull();
+		expect(chooseLibrary).not.toBeNull();
+		expect(reset).not.toBeNull();
+		expect(toolbar).not.toBeNull();
+		expect(previewActions?.contains(chooseLibrary)).toBe(true);
+		expect(previewActions?.contains(reset)).toBe(true);
+		expect(toolbar?.contains(chooseLibrary)).toBe(false);
+		expect(toolbar?.contains(reset)).toBe(false);
+		expect(card.querySelector(".pet-terminal-action-card__preview-shell")?.contains(previewActions)).toBe(true);
+		expect(card.textContent).not.toContain("当前仅支持从图片库替换素材");
 	});
 
 	it("renders terminal cards and picker copy from layered action-group fields without flat aliases", () => {
@@ -1679,10 +1735,20 @@ describe("pet-console-app", () => {
 			throw new Error("Expected feedback-shy preview trigger to mount");
 		}
 
+		const stateTag = actionCard.querySelector<HTMLElement>(
+			'[data-terminal-state-tag="user-feedback"]',
+		);
+		const metaStack = actionCard.querySelector<HTMLElement>(
+			".pet-terminal-action-card__meta-stack",
+		);
+
+		expect(stateTag?.textContent).toBe("用户反馈");
+		expect(metaStack?.contains(stateTag as Node)).toBe(true);
 		expect(
-			actionCard.querySelector('[data-terminal-state-tag="user-feedback"]')
-				?.textContent,
-		).toBe("用户反馈");
+			actionCard
+				.querySelector(".pet-terminal-action-card__copy")
+				?.contains(stateTag as Node),
+		).toBe(false);
 		expect(actionCard.textContent).toContain("害羞反馈组");
 		expect(actionCard.textContent).toContain("用户触发害羞反馈时使用的动作。");
 		expect(actionCard.textContent).toContain("7s");
@@ -1829,7 +1895,7 @@ describe("pet-console-app", () => {
 			throw new Error("Expected rest-phone terminal card controls to mount");
 		}
 
-		expect(chooseButton.textContent).toContain("从图片库选择");
+		expect(chooseButton.textContent).toContain("更换图片");
 		expect(actionTemplateSelect.disabled).toBe(false);
 		expect(
 			Array.from(actionTemplateSelect.options).map((option) =>
@@ -2412,11 +2478,14 @@ describe("pet-console-app", () => {
 		const previewTrigger = actionCard.querySelector<HTMLButtonElement>(
 			'[data-terminal-preview-trigger="rest-phone"]',
 		);
-		const previewOverlay = actionCard.querySelector<HTMLElement>(
-			'[data-terminal-preview-overlay="rest-phone"]',
-		);
 		const chooseButton = actionCard.querySelector<HTMLButtonElement>(
 			'[data-terminal-choose-library="rest-phone"]',
+		);
+		const previewActions = actionCard.querySelector<HTMLElement>(
+			"[data-terminal-preview-actions]",
+		);
+		const resetButton = actionCard.querySelector<HTMLButtonElement>(
+			'[data-action="reset-terminal-asset"][data-slot="rest-phone"]',
 		);
 		const previewImage = actionCard.querySelector<HTMLImageElement>(
 			'[data-settings-preview="rest-phone"]',
@@ -2425,22 +2494,24 @@ describe("pet-console-app", () => {
 			"[data-action-review-preview-stage]",
 		);
 
-		if (!previewTrigger || !previewOverlay || !chooseButton || !previewImage) {
+		if (!previewTrigger || !previewActions || !chooseButton || !resetButton || !previewImage) {
 			throw new Error("Expected rest-phone preview controls to mount");
 		}
 
 		expect(previewTrigger.tagName).toBe("BUTTON");
 		expect(previewTrigger.getAttribute("type")).toBe("button");
-		expect(previewTrigger.getAttribute("aria-label")).toContain("更换图片");
-		expect(previewOverlay.textContent).toContain("更换图片");
-		expect(previewOverlay.getAttribute("aria-hidden")).toBe("true");
+		expect(previewTrigger.getAttribute("aria-label")).toContain("预览");
+		expect(previewActions.contains(chooseButton)).toBe(true);
+		expect(previewActions.contains(resetButton)).toBe(true);
+		expect(actionCard.querySelector(".pet-terminal-action-card__preview-shell")?.contains(previewActions)).toBe(true);
+		expect(actionCard.querySelector("[data-terminal-preview-overlay]")).toBeNull();
 		expect(previewImage.getAttribute("src")).toBe("/rest-phone.webp");
 		expect(previewStage?.getAttribute("data-action-id")).toBe("paw-tap");
 		expect(previewStage?.getAttribute("data-playback-mode")).toBe("once");
 		expect(previewStage?.getAttribute("data-effect-presets")).toContain(
 			"overshoot-bounce",
 		);
-		expect(chooseButton.textContent).toContain("从图片库选择");
+		expect(chooseButton.textContent).toContain("更换图片");
 
 		previewTrigger?.focus();
 

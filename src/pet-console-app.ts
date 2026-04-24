@@ -1056,31 +1056,31 @@ function renderTerminalActionCardList({
 							<p class="pet-terminal-action-card__summary-meta" data-terminal-summary-meta="${actionGroup.slot}" data-terminal-runtime-action-summary="${actionSummary}">${summaryMeta}</p>
 								</div>
 								<div class="pet-terminal-action-card__body">
-									<button
-										class="pet-console-asset-card__preview-button pet-terminal-action-card__preview-trigger"
-										type="button"
-										data-terminal-preview-trigger="${actionGroup.slot}"
-										aria-label="更换图片：${groupDefinition.name}"
-									>
-										<span class="pet-console-asset-card__preview-wrap pet-terminal-action-card__preview-wrap">
-											<span class="pet-console-asset-card__preview-label">Preview</span>
-											${previewMedia}
-											<span
-												class="pet-terminal-action-card__preview-overlay"
-												data-terminal-preview-overlay="${actionGroup.slot}"
-												aria-hidden="true"
-											>更换图片</span>
-										</span>
-									</button>
+									<div class="pet-terminal-action-card__preview-column">
+										<div class="pet-terminal-action-card__preview-shell">
+											<button
+												class="pet-console-asset-card__preview-button pet-terminal-action-card__preview-trigger"
+												type="button"
+												data-terminal-preview-trigger="${actionGroup.slot}"
+												aria-label="预览 ${groupDefinition.name}"
+											>
+												<span class="pet-console-asset-card__preview-wrap pet-terminal-action-card__preview-wrap">
+													<span class="pet-console-asset-card__preview-label">Preview</span>
+													${previewMedia}
+												</span>
+											</button>
+											<div class="pet-terminal-action-card__preview-actions" data-terminal-preview-actions>
+												<button class="pet-console-button pet-console-button--primary" type="button" data-terminal-choose-library="${actionGroup.slot}">更换图片</button>
+												<button class="pet-console-button pet-console-button--ghost" type="button" data-action="reset-terminal-asset" data-slot="${actionGroup.slot}"${editable.isCustomized ? "" : " disabled"}>恢复默认</button>
+											</div>
+										</div>
+									</div>
 									<div class="pet-terminal-action-card__controls">
 									<div class="pet-terminal-action-card__toolbar">
 										<strong data-settings-status="${actionGroup.slot}">${statusLabel}</strong>
-										<button class="pet-console-button pet-console-button--primary" type="button" data-terminal-choose-library="${actionGroup.slot}">从图片库选择</button>
-										<button class="pet-console-button pet-console-button--ghost" type="button" data-action="reset-terminal-asset" data-slot="${actionGroup.slot}"${editable.isCustomized ? "" : " disabled"}>恢复默认</button>
 										${freeActivityDetailToggle}
 									</div>
 										<p class="pet-terminal-action-card__hint" data-terminal-applied-action="${actionGroup.slot}">${actionSummary}</p>
-										<p class="pet-terminal-action-card__hint" data-terminal-library-hint>当前仅支持从图片库替换素材</p>
 										<div class="pet-terminal-action-card__field-grid">
 											<label class="pet-console-field" for="terminal-duration-${actionGroup.slot}">
 												<div class="pet-console-field__header">
