@@ -50,6 +50,29 @@ describe('createPetScheduler', () => {
     expect(onIntent).toHaveBeenCalledWith({ type: 'request-enter-rest', target: 'rest-looking' });
   });
 
+  it('does not choose the same rest target twice in a row', () => {
+    const onIntent = vi.fn();
+    const scheduler = createPetScheduler({
+      getMode: () => 'idle',
+      isEligibleForRest: () => true,
+      onIntent,
+      random: vi.fn()
+        .mockReturnValueOnce(0)
+        .mockReturnValueOnce(0)
+        .mockReturnValueOnce(0)
+        .mockReturnValueOnce(0),
+    });
+
+    scheduler.refresh();
+    vi.advanceTimersByTime(DEFAULT_PET_REST_CONFIG.idleRestDelayMs - DEFAULT_PET_REST_CONFIG.idleRestDelayJitterMs);
+
+    scheduler.refresh();
+    vi.advanceTimersByTime(DEFAULT_PET_REST_CONFIG.idleRestDelayMs - DEFAULT_PET_REST_CONFIG.idleRestDelayJitterMs);
+
+    expect(onIntent).toHaveBeenNthCalledWith(1, { type: 'request-enter-rest', target: 'rest-phone' });
+    expect(onIntent).toHaveBeenNthCalledWith(2, { type: 'request-enter-rest', target: 'rest-tiptoe' });
+  });
+
   it('requests return after the jittered rest duration when a rest mode is active', () => {
     const onIntent = vi.fn();
     const scheduler = createPetScheduler({

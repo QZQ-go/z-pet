@@ -1,8 +1,17 @@
 import { DEFAULT_PET_REST_CONFIG, type PetRuntimeRestConfig, type PetRuntimeRestMode } from './pet-runtime-contract';
 import { isRestMode, type PetMode } from './pet-state';
 
+type PetSchedulerRestTarget = 'rest-phone' | 'rest-tiptoe' | 'rest-popsicle' | 'rest-looking';
+
+const PET_SCHEDULER_REST_TARGETS: PetSchedulerRestTarget[] = [
+  'rest-phone',
+  'rest-tiptoe',
+  'rest-popsicle',
+  'rest-looking',
+];
+
 export type PetSchedulerIntent =
-  | { type: 'request-enter-rest'; target: 'rest-phone' | 'rest-tiptoe' | 'rest-popsicle' | 'rest-looking' }
+  | { type: 'request-enter-rest'; target: PetSchedulerRestTarget }
   | { type: 'request-return' };
 
 interface CreatePetSchedulerOptions {
@@ -33,6 +42,7 @@ export function createPetScheduler({
   let idleRestTimeoutId: TimerHandle = null;
   let restReturnTimeoutId: TimerHandle = null;
   let activeRestReturnTimer: ActiveRestReturnTimer | null = null;
+  let previousRestTarget: PetSchedulerRestTarget | null = null;
 
   function clampRandomUnit(value: number): number {
     if (!Number.isFinite(value)) {
@@ -51,22 +61,20 @@ export function createPetScheduler({
     return Math.round(baseMs + getJitterOffset(jitterMs));
   }
 
-  function chooseRestTarget(): 'rest-phone' | 'rest-tiptoe' | 'rest-popsicle' | 'rest-looking' {
+  function chooseRestTarget(): PetSchedulerRestTarget {
     const randomUnit = clampRandomUnit(random());
+    const targetIndex = Math.min(
+      PET_SCHEDULER_REST_TARGETS.length - 1,
+      Math.floor(randomUnit * PET_SCHEDULER_REST_TARGETS.length),
+    );
+    const rawTarget = PET_SCHEDULER_REST_TARGETS[targetIndex] ?? PET_SCHEDULER_REST_TARGETS[0];
+    const nextTarget = rawTarget === previousRestTarget
+      ? PET_SCHEDULER_REST_TARGETS[(targetIndex + 1) % PET_SCHEDULER_REST_TARGETS.length]
+      : rawTarget;
 
-    if (randomUnit < 1 / 4) {
-      return 'rest-phone';
-    }
+    previousRestTarget = nextTarget;
 
-    if (randomUnit < 2 / 4) {
-      return 'rest-tiptoe';
-    }
-
-    if (randomUnit < 3 / 4) {
-      return 'rest-popsicle';
-    }
-
-    return 'rest-looking';
+    return nextTarget;
   }
 
   function clearIdleRestTimeout(): void {
