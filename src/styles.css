@@ -996,6 +996,16 @@ body[data-playground-selection="text"] {
 	animation: pet-action-review-opacity-once 1s ease-in-out 1 both;
 }
 
+.pet-stage[data-pet-effect-presets~="translate-y-bob"][data-pet-effect-presets~="soft-opacity-breath"][data-pet-playback-mode="loop"] .pet-card__face[data-pet-face-visibility="visible"] .pet-image {
+	animation: pet-action-review-bob-loop 2.8s ease-in-out infinite,
+		pet-action-review-opacity-loop 2.6s ease-in-out infinite;
+}
+
+.pet-stage[data-pet-effect-presets~="translate-y-bob"][data-pet-effect-presets~="soft-opacity-breath"][data-pet-playback-mode="once"] .pet-card__face[data-pet-face-visibility="visible"] .pet-image {
+	animation: pet-action-review-bob-once 780ms cubic-bezier(0.22, 1, 0.36, 1) 1 both,
+		pet-action-review-opacity-once 1s ease-in-out 1 both;
+}
+
 .pet-stage[data-pet-effect-presets~="alert-pop"][data-pet-playback-mode="loop"] .pet-card__face[data-pet-face-visibility="visible"] .pet-image {
 	animation: pet-action-review-alert-loop 1.3s cubic-bezier(0.2, 0.9, 0.2, 1) infinite;
 }

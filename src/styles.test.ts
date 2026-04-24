@@ -40,9 +40,34 @@ function expectNoRule(selector: string | RegExp): void {
   expect(styles).not.toMatch(new RegExp(`${selectorSource}\\s*\\{`, flags));
 }
 
+function expectRuleAfter(laterSelector: string, earlierSelector: string): void {
+  const laterIndex = styles.indexOf(laterSelector);
+  const earlierIndex = styles.indexOf(earlierSelector);
+
+  expect(laterIndex, `Expected CSS rule for ${laterSelector}`).not.toBe(-1);
+  expect(earlierIndex, `Expected CSS rule for ${earlierSelector}`).not.toBe(-1);
+  expect(laterIndex).toBeGreaterThan(earlierIndex);
+}
+
 	describe('styles', () => {
 	it('keeps action-review card controls as a compact left-aligned cluster', () => {
 		expectRuleContains('.pet-playground-action-review__card-controls', [/justify-content:\s*flex-start;/]);
+	});
+
+	it('keeps runtime vertical bob composed with opacity breathing for sleepy float actions', () => {
+		const loopSelector = '.pet-stage[data-pet-effect-presets~="translate-y-bob"][data-pet-effect-presets~="soft-opacity-breath"][data-pet-playback-mode="loop"] .pet-card__face[data-pet-face-visibility="visible"] .pet-image';
+		const onceSelector = '.pet-stage[data-pet-effect-presets~="translate-y-bob"][data-pet-effect-presets~="soft-opacity-breath"][data-pet-playback-mode="once"] .pet-card__face[data-pet-face-visibility="visible"] .pet-image';
+		const opacityLoopSelector = '.pet-stage[data-pet-effect-presets~="soft-opacity-breath"][data-pet-playback-mode="loop"] .pet-card__face[data-pet-face-visibility="visible"] .pet-image';
+		const opacityOnceSelector = '.pet-stage[data-pet-effect-presets~="soft-opacity-breath"][data-pet-playback-mode="once"] .pet-card__face[data-pet-face-visibility="visible"] .pet-image';
+
+		expectRuleContains(loopSelector, [
+			/animation:\s*pet-action-review-bob-loop\s+2\.8s\s+ease-in-out\s+infinite,\s*pet-action-review-opacity-loop\s+2\.6s\s+ease-in-out\s+infinite;/,
+		]);
+		expectRuleContains(onceSelector, [
+			/animation:\s*pet-action-review-bob-once\s+780ms\s+cubic-bezier\(0\.22,\s*1,\s*0\.36,\s*1\)\s+1\s+both,\s*pet-action-review-opacity-once\s+1s\s+ease-in-out\s+1\s+both;/,
+		]);
+		expectRuleAfter(loopSelector, opacityLoopSelector);
+		expectRuleAfter(onceSelector, opacityOnceSelector);
 	});
 
 		it('lets the search field styling vary per review draft and gives the third card the glass-plus-quiet hybrid treatment', () => {
