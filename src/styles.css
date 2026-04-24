@@ -1729,14 +1729,6 @@ body[data-playground-selection="text"] {
   text-transform: uppercase;
 }
 
-.pet-terminal-action-card__hint {
-  margin: 0;
-  color: var(--pet-console-subtle);
-  font-family: var(--pet-console-font-body);
-  font-size: 12px;
-  line-height: 1.5;
-}
-
 .pet-terminal-action-card__field-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

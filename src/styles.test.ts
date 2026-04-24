@@ -963,11 +963,7 @@ function expectNoRule(selector: string | RegExp): void {
       /flex-wrap:\s*wrap;/,
       /gap:\s*8px;/,
     ]);
-    expectRuleContains('.pet-terminal-action-card__hint', [
-      /margin:\s*0;/,
-      /color:\s*var\(--pet-console-subtle\);/,
-      /font-size:\s*12px;/,
-    ]);
+    expectNoRule('.pet-terminal-action-card__hint');
     expectRuleContains('.pet-terminal-action-card__field-grid', [
       /display:\s*grid;/,
       /grid-template-columns:\s*repeat\(2,\s*minmax\(0,\s*1fr\)\);/,
