@@ -2080,7 +2080,13 @@ describe("pet-console-app", () => {
 		}
 
 		expect(restPhoneCard.textContent).toContain("动作模板");
-		expect(restPhoneCard.textContent).toContain("当前模板：爪爪轻点");
+		expect(
+			restPhoneCard.querySelector('[data-terminal-summary-meta="rest-phone"]')
+				?.textContent,
+		).toContain("当前模板：爪爪轻点");
+		expect(
+			restPhoneCard.querySelector("[data-terminal-applied-action]"),
+		).toBeNull();
 		expect(restPhoneCard.textContent).not.toContain("当前没有可选动作");
 		expect(
 			Array.from(select.options).map((option) => option.textContent?.trim()),
@@ -2146,9 +2152,6 @@ describe("pet-console-app", () => {
 		const summaryMeta = actionCard.querySelector<HTMLElement>(
 			'[data-terminal-summary-meta="feedback-shy"]',
 		);
-		const appliedActionHint = actionCard.querySelector<HTMLElement>(
-			'[data-terminal-applied-action="feedback-shy"]',
-		);
 		const previewStage = actionCard.querySelector<HTMLElement>(
 			"[data-action-review-preview-stage]",
 		);
@@ -2157,7 +2160,6 @@ describe("pet-console-app", () => {
 			!terminalMain ||
 			!select ||
 			!summaryMeta ||
-			!appliedActionHint ||
 			!previewStage
 		) {
 			throw new Error("Expected feedback-shy terminal card controls to mount");
@@ -2167,7 +2169,9 @@ describe("pet-console-app", () => {
 		terminalMain.scrollLeft = 12;
 
 		expect(summaryMeta.textContent).toContain("当前模板：得意歪头");
-		expect(appliedActionHint.textContent).toContain("当前模板：得意歪头");
+		expect(
+			actionCard.querySelector("[data-terminal-applied-action]"),
+		).toBeNull();
 		expect(previewStage.dataset.actionId).toBe("smug-tilt");
 		expect(previewStage.dataset.effectPresets).toContain("micro-tilt");
 		const playbackOutput = actionCard.querySelector<HTMLOutputElement>(
@@ -2194,10 +2198,6 @@ describe("pet-console-app", () => {
 		const updatedSummaryMeta = updatedActionCard.querySelector<HTMLElement>(
 			'[data-terminal-summary-meta="feedback-shy"]',
 		);
-		const updatedAppliedActionHint =
-			updatedActionCard.querySelector<HTMLElement>(
-				'[data-terminal-applied-action="feedback-shy"]',
-			);
 		const updatedPreviewStage = updatedActionCard.querySelector<HTMLElement>(
 			"[data-action-review-preview-stage]",
 		);
@@ -2217,9 +2217,9 @@ describe("pet-console-app", () => {
 		expect(updatedTerminalMain?.scrollTop).toBe(240);
 		expect(updatedTerminalMain?.scrollLeft).toBe(12);
 		expect(updatedSummaryMeta?.textContent).toContain("当前模板：害羞抖动");
-		expect(updatedAppliedActionHint?.textContent).toContain(
-			"当前模板：害羞抖动",
-		);
+		expect(
+			updatedActionCard.querySelector("[data-terminal-applied-action]"),
+		).toBeNull();
 		expect(updatedPreviewStage?.dataset.actionId).toBe("panic-shake");
 		expect(updatedPreviewStage?.dataset.effectPresets).not.toBe(
 			previousEffectPresets,

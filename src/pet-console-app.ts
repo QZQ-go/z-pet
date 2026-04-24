@@ -1084,7 +1084,6 @@ function renderTerminalActionCardList({
 									</div>
 									<div class="pet-terminal-action-card__controls">
 									${toolbarMarkup}
-										<p class="pet-terminal-action-card__hint" data-terminal-applied-action="${actionGroup.slot}">${actionSummary}</p>
 										<div class="pet-terminal-action-card__field-grid">
 											<label class="pet-console-field" for="terminal-duration-${actionGroup.slot}">
 												<div class="pet-console-field__header">
@@ -1716,9 +1715,6 @@ export function mountPetConsoleApp(
 		const actionTemplateSelect = root.querySelector<HTMLSelectElement>(
 			`[data-terminal-action-template="${slot}"]`,
 		);
-		const appliedActionHint = root.querySelector<HTMLElement>(
-			`[data-terminal-applied-action="${slot}"]`,
-		);
 		const templatePlaybackOutput = root.querySelector<HTMLOutputElement>(
 			`[data-terminal-template-playback="${slot}"]`,
 		);
@@ -1752,10 +1748,6 @@ export function mountPetConsoleApp(
 
 		if (actionTemplateSelect) {
 			actionTemplateSelect.value = selectedAppliedActionId ?? "";
-		}
-
-		if (appliedActionHint) {
-			appliedActionHint.textContent = runtimeActionSummary;
 		}
 
 		if (templatePlaybackOutput) {
