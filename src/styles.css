@@ -1646,6 +1646,17 @@ body[data-playground-selection="text"] {
   filter: drop-shadow(0 16px 22px rgba(15, 23, 42, 0.1));
 }
 
+.pet-terminal-action-card__runtime-preview-stage {
+  width: 132px;
+  height: 180px;
+  perspective: 1200px;
+  filter: drop-shadow(0 16px 22px rgba(15, 23, 42, 0.1));
+}
+
+.pet-terminal-action-card__runtime-preview-stage .pet-card {
+  cursor: default;
+}
+
 .pet-terminal-action-card__preview {
   min-height: 180px;
   max-width: none;

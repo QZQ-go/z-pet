@@ -972,6 +972,14 @@ function expectNoRule(selector: string | RegExp): void {
 			/max-width:\s*none;/,
 			/filter:\s*drop-shadow\(0\s+16px\s+22px\s+rgba\(15,\s*23,\s*42,\s*0\.1\)\);/,
 		]);
+		expectRuleContains('.pet-terminal-action-card__runtime-preview-stage', [
+			/width:\s*132px;/,
+			/height:\s*180px;/,
+			/perspective:\s*1200px;/,
+		]);
+		expectRuleContains('.pet-terminal-action-card__runtime-preview-stage .pet-card', [
+			/cursor:\s*default;/,
+		]);
 		expectRuleContains('.pet-terminal-action-card__select', [
 			/width:\s*100%;/,
 			/min-height:\s*38px;/,
