@@ -49,6 +49,8 @@ describe('pet-playground-action-review-demo integration', () => {
 		expect(baselineWarning.textContent).toContain('未对齐');
 		expect(baselineDescription.textContent).toContain('不属于动作提案');
 		expect(baselineCard.getAttribute('data-action-review-item-role')).toBe('system-baseline');
+		expect(baselineCard.getAttribute('data-action-review-item-group')).toBe('system');
+		expect(baselineCard.getAttribute('data-action-review-item-base-slot')).toBe('idle');
 		expect(root.querySelectorAll('[data-action-review-card]')).toHaveLength(1);
 
 		cleanup();
@@ -103,6 +105,9 @@ describe('pet-playground-action-review-demo integration', () => {
 		expect(previewPane.textContent).toContain('基础姿态基线');
 		expect(previewWarning.textContent).toContain('未对齐');
 		expect(previewStage.getAttribute('data-preview-kind')).toBe('baseline');
+		expect(previewStage.getAttribute('data-action-review-preview-item-id')).toBe('idle-baseline');
+		expect(previewStage.getAttribute('data-action-review-preview-item-role')).toBe('system-baseline');
+		expect(previewStage.getAttribute('data-action-review-preview-item-group')).toBe('system');
 		expect(previewStage.getAttribute('data-base-slot-id')).toBe('idle');
 		expect(previewStage.getAttribute('data-playback-mode')).toBe('loop');
 		expect(previewStage.getAttribute('data-effect-presets')).toBe('translate-y-bob micro-tilt');
