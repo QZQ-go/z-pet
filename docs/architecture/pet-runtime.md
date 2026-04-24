@@ -3,7 +3,7 @@
 > 状态：active
 > 维护人：qzq
 > 最后更新：2026-04-24
-> 更新触发：模式模型、动作切换、休息循环、素材选择规则或运行时命令变化
+> 更新触发：模式模型、动作切换、applied action lifecycle、休息循环、素材选择规则或运行时命令变化
 
 ## 职责
 
@@ -21,6 +21,8 @@
 
 - `src/pet-runtime.ts`：运行时核心实现
 - `src/pet-runtime-renderer.ts`：把运行时给出的视觉结果落到 DOM 与双面翻牌结构上
+- `src/pet-motion-lifecycle.ts`：管理 applied action 的 live playback mode、once completion timer、stale completion token 和完成回调
+- `src/pet-motion-contract.ts`：定义 motion preset、handoff metadata、canonical motion layer、once duration 和 runtime action validation
 - `src/pet-runtime-contract.ts`：运行时命令和默认节奏配置
 - `src/pet-state.ts`：模式类型与基础状态工具
 - `src/pet-appearance.ts`：按模式解析素材
@@ -63,7 +65,7 @@
 
 ## 当前边界判断
 
-当前 `src/pet-runtime.ts` 已经收敛为运行时核心：它继续拥有调度器、编排器、命中同步与运行时命令，但把 DOM 细节收敛到了 `src/pet-runtime-renderer.ts`，把点击区域解释收敛到了 `src/pet-feedback-target.ts`。后续如果新增行为规则，应优先扩展运行时契约，而不是回到装配层或渲染层里用零散 DOM 逻辑硬接。
+当前 `src/pet-runtime.ts` 已经收敛为运行时核心：它继续拥有调度器、编排器、applied action lifecycle、命中同步与运行时命令，但把 DOM 细节收敛到了 `src/pet-runtime-renderer.ts`，把 once action 完成计时收敛到了 `src/pet-motion-lifecycle.ts`，把点击区域解释收敛到了 `src/pet-feedback-target.ts`。后续如果新增行为规则，应优先扩展运行时契约或 lifecycle helper，而不是回到装配层或渲染层里用零散 DOM 逻辑硬接。
 
 运行时与偏好设置之间的正确关系应是：
 
@@ -129,6 +131,7 @@
 长期规则是：
 
 - `PetActionEffectPreset` 只表达动作语义，不直接拥有最终 DOM selector；
+- `PetActionEffectPreset`、handoff metadata、once duration、runtime-once safety 和 preset-to-layer 映射由 `src/pet-motion-contract.ts` 持有；
 - 每个 motion preset 必须先映射到一个稳定 motion layer，例如 frame、tilt、scale、mask 或 image/effect；
 - 同一个 canonical layer 内如果存在可同时出现的多个 preset，runtime 必须继续拆出 layer-owned sublayer 或属性槽位，不能让它们重新竞争同一个 `animation` 声明；
 - runtime 和 terminal / playground preview 可以拥有不同外壳，但必须共享同一份 preset-to-layer 语义映射；
@@ -142,7 +145,7 @@
 - `frame` 这类较宽的 canonical layer 可以在 runtime 内部继续细分为 `translate-y-bob`、`overshoot-bounce`、`freeze-then-release`、`alert-pop` 等 sublayer，但这些 sublayer 仍归属于同一个 canonical layer；
 - 若某个 preview 为了 authoring 可理解性故意偏离 runtime layer contract，必须被记录为受控 UX 例外。
 
-当前已知漂移是：runtime 通过 `src/pet-runtime-renderer.ts` 把 `data-pet-effect-presets` 写到 `.pet-stage`，再由 `src/styles.css` 中的 `.pet-stage[data-pet-effect-presets~="..."] ... .pet-image` 规则驱动可见图片动画；terminal / playground preview 则已经使用 frame / tilt / scale / mask / image 多层 wrapper。`translate-y-bob + soft-opacity-breath` 的组合补丁属于短期修复，长期应迁移为 runtime motion layers，而不是继续手写每一种组合 selector。
+当前 runtime、terminal preview 和 playground review 已经共享 frame / tilt / scale / mask / image motion layer contract。runtime 通过 `src/pet-runtime-renderer.ts` 把 `data-pet-effect-presets` / `data-pet-playback-mode` 写到 `.pet-stage`，CSS 按 `src/pet-motion-contract.ts` 中的 preset-to-layer 语义落到对应 layer 或 sublayer。后续新增 preset 不应重新绕过 layer contract 回到直接 `.pet-image` 组合 selector。
 
 ## Applied Action Handoff Invariant
 
@@ -156,6 +159,15 @@
 
 当前唯一的例外是 `feedback-phone-call` 在右键菜单仍保持打开时：它在一次性动作结束后仍停留在同一语义态，但 applied action 依然应被清掉，由基础持续动效接管，而不是把 once 动作冻结在终帧上。
 
+once action 的完成计时不属于 renderer 职责。`src/pet-motion-lifecycle.ts` 负责：
+
+- 根据 live playback mode 判断是否需要 armed completion timer；
+- 用 completion key 避免同一 once action 在重复 render 时重启 timer；
+- 用 stale token 忽略被后续 action 替换后的旧完成回调；
+- 把 manual `feedback-head-pat` once action 的 live playback 投影为 `loop`，让 runtime 和 terminal preview 在这类反馈上保持一致。
+
+`src/pet-runtime-renderer.ts` 只消费 runtime 注入的 `resolveLivePlaybackMode()`，并把结果同步到 `data-pet-playback-mode`。renderer 不应重新拥有 once completion callback、timer 或 handoff 语义。
+
 这条规则的视觉前提同样需要明确固定下来：
 
 - 一次性动作的 `100%` 终帧必须和后续基础持续动画的 `0%` / 起始姿态对齐；
@@ -165,6 +177,7 @@
 这条 invariant 当前由以下回归约束共同守住：
 
 - `src/pet-runtime.test.ts`：一次性 rest/action 播放完成后必须清掉 stage 上的 applied action 数据；
+- `src/pet-motion-lifecycle.test.ts`：once completion、重复 sync、不新旧 action completion 混淆，以及 manual head-pat live loop 投影；
 - `src/styles.test.ts`：一次性动作终帧必须对齐基础 `pet-sway` 的起始倾角；
 - `docs/learning/2026-04-21-pet-action-handoff-keyframe-lessons.md`：保留这条规则形成时的排障复盘，但不再作为唯一事实来源。
 
@@ -176,6 +189,8 @@
 - 休息循环和默认节奏是否迁移到其他文件
 - 素材选择是否仍由运行时按模式驱动
 - DOM 翻牌细节是否仍由 `src/pet-runtime-renderer.ts` 承接
+- once action lifecycle 是否仍由 `src/pet-motion-lifecycle.ts` 承接，而不是回到 renderer
+- runtime / terminal preview 是否仍通过同一 live playback resolver 理解 manual feedback once action
 - 窗口交互性是否仍由运行时根据命中状态同步
 - 运行时是否仍只消费已整理好的配置，而没有重新接回偏好设置存储细节
 - 一次性 applied action 是否仍在完成后清掉自己，并把视觉连续性交给关键帧终帧对齐来保证

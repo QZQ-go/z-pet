@@ -2,7 +2,7 @@
 
 > 状态：active
 > 维护人：qzq
-> 最后更新：2026-04-22
+> 最后更新：2026-04-24
 > 更新触发：新增或删除架构文档、核心模块职责变化、入口文件或关键代码位置迁移
 
 ## 目录职责
@@ -67,6 +67,7 @@
 回答“同一条动作在 contract、runtime 和 UI 里到底该叫什么，以及 motion preset token 才是哪些稳定语义”。
 
 - 聚焦 action expression、motion semantics、base slot label、runtime label、English display name 和 technical ID / token 的命名边界
+- 记录 shared motion contract、preset-to-layer 映射和 terminal/runtime preview playback 对齐边界
 - 收口当前 `待机`、`静息`、`轻呼吸` 这类术语漂移，并明确哪些英文字符串只是显示名，哪些才是稳定技术标识
 
 ### [pet-action-handoff-stability.md](./pet-action-handoff-stability.md)

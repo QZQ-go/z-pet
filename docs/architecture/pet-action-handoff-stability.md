@@ -64,7 +64,7 @@
 
 ### Layer 2: Motion Handoff Invariant
 
-`src/styles.css` 和 motion preset keyframes 负责最终视觉姿态。`src/pet-playground-action-review-model.ts` 中的 `effectPresets` 只表达动作语义，真正视觉连续性由 motion layer 和 keyframe 共同保证。
+`src/styles.css` 和 motion preset keyframes 负责最终视觉姿态。`src/pet-playground-action-review-model.ts` 中的 action definition 只引用 `effectPresets`；`src/pet-motion-contract.ts` 才是 motion preset、handoff metadata、once duration、runtime-once safety 和 canonical layer 的共享事实源。真正视觉连续性由 motion contract、motion layer 和 keyframe 共同保证。
 
 长期规则：
 
@@ -85,7 +85,8 @@
 - `scheduler` 只负责触发时机、持续时间、取消与回退请求。
 - `orchestrator` 只负责语义态、动作组选择、过渡计划与回退目标。
 - `runtime` 负责把语义结果交给 renderer，并在一次性 applied action 完成后清掉它。
-- `renderer` 负责 DOM 和图片同步，但必须保持幂等。
+- `pet-motion-lifecycle` 负责 once action completion timer、stale completion token 和 live playback mode 投影。
+- `renderer` 负责 DOM 和图片同步，但必须保持幂等，不拥有 once action lifecycle。
 - `styles.css` / motion layer 负责视觉姿态连续。
 
 只有当 mode、visual slot、applied action 或 return target 本身错误时，才应回到 scheduler / orchestrator 排查。若语义状态正确而画面跳动，优先按 renderer idempotence 和 keyframe handoff 排查。
@@ -103,8 +104,8 @@
 ### 后续可增强但暂不强制的护栏
 
 1. 把 renderer 中 dataset / class 写入也收敛到幂等 helper。
-2. 给 motion preset 引入显式 handoff metadata，例如 `neutralPose`、`handoffTarget` 或 `endPose`。
-3. 让测试从 action definition 自动枚举 runtime 注册的 `once` action，校验它们的终帧是否满足 handoff contract。
+2. 继续扩展 `src/pet-motion-contract.ts` 的 handoff metadata，例如新增 pose id、handoff target 或 property ownership。
+3. 让测试从 shared motion contract 和 action definition 自动枚举 runtime 注册的 `once` action，校验它们的终帧是否满足 handoff contract。
 
 这些增强项应在动作模板数量继续增加、CSS 文本校验开始变脆时再推进。当前不应为了防一个已知问题，立刻引入完整 motion schema 或新状态机。
 
@@ -115,7 +116,7 @@
 1. 确认 action definition 的 `baseSlot`、`effectPresets`、`durationMs`、`playbackType` 是否正确。
 2. 若 `playbackType = once`，确认 `100%` 终帧是否与后续基础动画起点对齐。
 3. 若 action 会回到 `idle` 或清掉 applied action，确认 renderer 不会在回切完成时重复写入同一图片。
-4. 若新增 motion preset，确认它落在 `pet-action-motion-semantics.md` 定义的 canonical motion layer 上。
+4. 若新增 motion preset，确认它落在 `src/pet-motion-contract.ts` / `pet-action-motion-semantics.md` 定义的 canonical motion layer 上。
 5. 若多个 preset 同属 `frame`，必须使用 sublayer 或独立属性槽位，不能在同一个 selector 上互相覆盖 `animation`。
 6. 补充对应回归测试后再认为该动作可进入 runtime 注册表。
 
@@ -141,9 +142,11 @@
 更新本文档时，至少核对：
 
 - `src/pet-runtime-renderer.ts` 是否仍负责 face、图片和 applied action dataset 同步。
+- `src/pet-motion-lifecycle.ts` 是否仍负责 once action completion timer 与 live playback mode 投影。
 - `src/styles.css` 是否仍是 runtime motion keyframes 的主要执行位置。
-- `src/pet-playground-action-review-model.ts` 是否仍持有 runtime action 的 `effectPresets`、`durationMs`、`playbackType`。
-- `src/styles.test.ts`、`src/pet-runtime-renderer.test.ts`、`src/pet-runtime.test.ts` 是否仍覆盖关键 handoff 行为。
+- `src/pet-motion-contract.ts` 是否仍持有 preset semantics、handoff metadata、once duration 和 runtime-once safety rule。
+- `src/pet-playground-action-review-model.ts` 是否仍持有 runtime action 的 `effectPresets`、`durationMs`、`playbackType`，并只引用 shared motion contract。
+- `src/styles.test.ts`、`src/pet-motion-lifecycle.test.ts`、`src/pet-runtime-renderer.test.ts`、`src/pet-runtime.test.ts` 是否仍覆盖关键 handoff 行为。
 - 是否出现新的 motion layer、runtime action 或 preview 例外，需要同步更新本文。
 
 ## Summary
