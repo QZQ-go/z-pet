@@ -28,6 +28,23 @@ export type PetActionEffectPreset =
 	| 'soft-opacity-breath'
 	| 'alert-pop';
 
+export type PetMotionHandoffPoseId = 'neutral';
+
+export type PetMotionHandoffTarget = 'base-continuous-motion';
+
+export type PetMotionHandoffProperty =
+	| 'transform'
+	| 'rotate'
+	| 'clip-path'
+	| 'filter'
+	| 'opacity';
+
+export interface PetMotionHandoffContract {
+	readonly endPose: PetMotionHandoffPoseId;
+	readonly handoffTarget: PetMotionHandoffTarget;
+	readonly ownsProperties: readonly PetMotionHandoffProperty[];
+}
+
 export interface PetActionReviewGroup {
 	id: PetActionReviewGroupId;
 	label: string;
@@ -44,6 +61,7 @@ export interface PetActionEffectPresetSemantic {
 	id: PetActionEffectPreset;
 	label: string;
 	englishName: string;
+	handoff?: PetMotionHandoffContract;
 }
 
 export interface PetActionReviewDefinition {
@@ -146,31 +164,61 @@ export const PET_ACTION_EFFECT_PRESET_SEMANTICS = {
 		id: 'translate-y-bob',
 		label: '上下轻晃',
 		englishName: 'Gentle vertical bob',
+		handoff: {
+			endPose: 'neutral',
+			handoffTarget: 'base-continuous-motion',
+			ownsProperties: ['transform'],
+		},
 	},
 	'scale-pulse': {
 		id: 'scale-pulse',
 		label: '轻微缩放',
 		englishName: 'Subtle scale pulse',
+		handoff: {
+			endPose: 'neutral',
+			handoffTarget: 'base-continuous-motion',
+			ownsProperties: ['transform'],
+		},
 	},
 	'micro-tilt': {
 		id: 'micro-tilt',
 		label: '细小歪头',
 		englishName: 'Micro tilt',
+		handoff: {
+			endPose: 'neutral',
+			handoffTarget: 'base-continuous-motion',
+			ownsProperties: ['transform'],
+		},
 	},
 	'overshoot-bounce': {
 		id: 'overshoot-bounce',
 		label: '回弹过冲',
 		englishName: 'Overshoot bounce',
+		handoff: {
+			endPose: 'neutral',
+			handoffTarget: 'base-continuous-motion',
+			ownsProperties: ['transform', 'rotate'],
+		},
 	},
 	'freeze-then-release': {
 		id: 'freeze-then-release',
 		label: '停顿后释放',
 		englishName: 'Freeze then release',
+		handoff: {
+			endPose: 'neutral',
+			handoffTarget: 'base-continuous-motion',
+			ownsProperties: ['transform', 'filter'],
+		},
 	},
 	'peek-hide-reveal': {
 		id: 'peek-hide-reveal',
 		label: '探头显隐',
 		englishName: 'Peek-hide reveal',
+		handoff: {
+			endPose: 'neutral',
+			handoffTarget: 'base-continuous-motion',
+			ownsProperties: ['clip-path', 'transform'],
+		},
 	},
 	'soft-opacity-breath': {
 		id: 'soft-opacity-breath',
@@ -181,6 +229,11 @@ export const PET_ACTION_EFFECT_PRESET_SEMANTICS = {
 		id: 'alert-pop',
 		label: '警觉弹起',
 		englishName: 'Alert pop',
+		handoff: {
+			endPose: 'neutral',
+			handoffTarget: 'base-continuous-motion',
+			ownsProperties: ['transform', 'rotate'],
+		},
 	},
 } as const satisfies Record<PetActionEffectPreset, PetActionEffectPresetSemantic>;
 

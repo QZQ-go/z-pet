@@ -1,6 +1,10 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { PET_ACTION_REVIEW_CANONICAL_ITEMS, type PetActionEffectPreset } from './pet-playground-action-review-model';
+import {
+	PET_ACTION_EFFECT_PRESET_SEMANTICS,
+	PET_ACTION_REVIEW_CANONICAL_ITEMS,
+	type PetActionEffectPreset,
+} from './pet-playground-action-review-model';
 
 const styles = readFileSync(new URL('./styles.css', import.meta.url), 'utf8');
 
@@ -710,19 +714,16 @@ function getKeyframesThroughNextBlock(keyframesName: string, nextKeyframesName: 
 		expect(styles).toMatch(/@keyframes\s+pet-action-review-peek-once\s*{[\s\S]*100%\s*{[\s\S]*clip-path:\s*inset\(0\s+0\s+0\s+0\s+round\s+18px\);[\s\S]*transform:\s*translateX\(0\);[\s\S]*}/);
 	});
 
-	it('covers every runtime once-action preset with an explicit end-pose handoff contract', () => {
+	it('covers every runtime once-action preset with semantic handoff metadata', () => {
 		expect(runtimeOnceActionPresets.length).toBeGreaterThan(0);
 
 		for (const preset of runtimeOnceActionPresets) {
-			const contract = oncePresetEndPoseContracts[preset];
+			const semantic = PET_ACTION_EFFECT_PRESET_SEMANTICS[preset];
 
-			expect(contract, `Expected ${preset} to declare a once end-pose handoff contract`).toBeDefined();
-
-			if (!contract) {
-				continue;
-			}
-
-			expect(getKeyframesThroughNextBlock(contract.keyframesName, contract.keyframesUntil)).toMatch(contract.endPose);
+			expect(semantic.handoff, `Expected ${preset} to declare semantic handoff metadata`).toBeDefined();
+			expect(semantic.handoff?.endPose).toBe('neutral');
+			expect(semantic.handoff?.handoffTarget).toBe('base-continuous-motion');
+			expect(semantic.handoff?.ownsProperties.length ?? 0).toBeGreaterThan(0);
 		}
 	});
 
