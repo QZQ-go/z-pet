@@ -69,6 +69,13 @@
 - 聚焦 action expression、motion semantics、base slot label、runtime label、English display name 和 technical ID / token 的命名边界
 - 收口当前 `待机`、`静息`、`轻呼吸` 这类术语漂移，并明确哪些英文字符串只是显示名，哪些才是稳定技术标识
 
+### [pet-action-handoff-stability.md](./pet-action-handoff-stability.md)
+
+回答“动作组、一次性动作或临时态回到基础状态时，如何避免抽帧、跳帧和延迟抖动”。
+
+- 聚焦 renderer 幂等写入、motion keyframe handoff、抽帧排查顺序与回归测试护栏
+- 把 `learning` 中的动作交接经验提升为长期架构方案，同时覆盖返回 `idle` 后延迟抽帧这类 renderer 写入问题
+
 ### [pet-image-manager-design.md](./pet-image-manager-design.md)
 
 回答“行为语义如何被稳定解析成可渲染、可命中的图片结果”。
@@ -100,7 +107,7 @@
 ## 建议阅读顺序
 
 1. 先读 `overview.md`，建立整体心智模型
-2. 再读 `pet-runtime.md`、`pet-scheduler-design.md`、`pet-orchestrator-design.md`、`pet-action-group-contract.md`、`pet-action-motion-semantics.md` 和 `pet-image-manager-design.md`，理解运行时内部的行为、编排、命名边界与素材边界
+2. 再读 `pet-runtime.md`、`pet-scheduler-design.md`、`pet-orchestrator-design.md`、`pet-action-group-contract.md`、`pet-action-motion-semantics.md`、`pet-action-handoff-stability.md` 和 `pet-image-manager-design.md`，理解运行时内部的行为、编排、命名边界、动作交接稳定性与素材边界
 3. 再读 `preferences-state.md` 和 `control-surface.md`，理解共享配置边界与入口边界
 4. 最后读 `ai-gateway.md`，确认未来扩展接口
 
