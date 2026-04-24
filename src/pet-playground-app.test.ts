@@ -15,12 +15,13 @@ describe('pet-playground-app', () => {
 		mountPetPlaygroundApp(root);
 
 		expect(root.querySelector('[data-playground-shell]')).not.toBeNull();
-		expect(root.querySelectorAll('[data-playground-demo-nav]').length).toBe(3);
+		expect(root.querySelectorAll('[data-playground-demo-nav]').length).toBe(4);
 		expect(root.textContent).toContain('UI 试验场');
 		expect(root.textContent).toContain('临时演示界面');
 		expect(root.textContent).toContain('用于承载仅在浏览器里验证的小型界面实验。');
 		expect(root.textContent).toContain('桌宠动作评审');
 		expect(root.textContent).toContain('控制台提示反馈');
+		expect(root.textContent).toContain('动作组卡片重构');
 		expect(root.querySelector('[data-playground-demo-stage]')?.textContent).toContain('合并后的图片详情窗');
 		expect(root.querySelector('[data-playground-gallery-detail-root]')).not.toBeNull();
 		expect(root.querySelector('[data-playground-counter-value]')).toBeNull();
@@ -39,7 +40,7 @@ describe('pet-playground-app', () => {
 		expect(root.querySelector('[data-action-review-demo-root]')).not.toBeNull();
 		expect(root.querySelector('[data-action-review-shell]')).not.toBeNull();
 		expect(root.querySelector('[data-playground-gallery-detail-root]')).toBeNull();
-		expect(root.querySelectorAll('[data-playground-demo-nav]').length).toBe(3);
+		expect(root.querySelectorAll('[data-playground-demo-nav]').length).toBe(4);
 
 		const url = new URL(window.location.href);
 		expect(url.searchParams.get('demo')).toBe('pet-action-review');
