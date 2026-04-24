@@ -1,0 +1,87 @@
+import { describe, expect, it } from 'vitest';
+import {
+	PET_ACTION_EFFECT_PRESET_SEMANTICS,
+	PET_MOTION_PRESET_LAYERS,
+	PET_MOTION_PRESET_ONCE_DURATIONS_MS,
+	UNSAFE_RUNTIME_ONCE_EFFECT_PRESETS,
+	getPetActionEffectPresetLabel,
+	getPetMotionPresetLayer,
+	getRequiredMotionDurationMsForPresets,
+	isRuntimeOnceSafeEffectPreset,
+	validateRuntimeActionMotionContract,
+	type PetActionEffectPreset,
+} from './pet-motion-contract';
+
+const allPresets = Object.keys(PET_ACTION_EFFECT_PRESET_SEMANTICS) as PetActionEffectPreset[];
+
+describe('pet motion contract', () => {
+	it('declares a canonical layer for every effect preset', () => {
+		expect(allPresets).toEqual([
+			'translate-y-bob',
+			'scale-pulse',
+			'micro-tilt',
+			'overshoot-bounce',
+			'freeze-then-release',
+			'peek-hide-reveal',
+			'soft-opacity-breath',
+			'alert-pop',
+		]);
+
+		for (const preset of allPresets) {
+			expect(PET_MOTION_PRESET_LAYERS[preset], `Expected ${preset} to declare a layer`).toBeDefined();
+			expect(getPetMotionPresetLayer(preset)).toBe(PET_MOTION_PRESET_LAYERS[preset]);
+		}
+	});
+
+	it('keeps image-layer opacity out of runtime once actions', () => {
+		expect(UNSAFE_RUNTIME_ONCE_EFFECT_PRESETS).toEqual(['soft-opacity-breath']);
+		expect(isRuntimeOnceSafeEffectPreset('soft-opacity-breath')).toBe(false);
+		expect(isRuntimeOnceSafeEffectPreset('overshoot-bounce')).toBe(true);
+	});
+
+	it('declares once animation durations for every runtime-once-safe preset', () => {
+		for (const preset of allPresets) {
+			if (!isRuntimeOnceSafeEffectPreset(preset)) {
+				continue;
+			}
+
+			expect(PET_MOTION_PRESET_ONCE_DURATIONS_MS[preset], `Expected ${preset} once duration`).toBeGreaterThan(0);
+		}
+	});
+
+	it('keeps labels available outside the review model', () => {
+		expect(getPetActionEffectPresetLabel('scale-pulse')).toBe('轻微缩放');
+	});
+
+	it('accepts safe runtime once action definitions', () => {
+		expect(() => validateRuntimeActionMotionContract({
+			actionId: 'stretch-pop',
+			effectPresets: ['overshoot-bounce', 'scale-pulse'],
+			playbackType: 'once',
+			durationMs: 1600,
+		})).not.toThrow();
+	});
+
+	it('rejects runtime once actions that use unsafe image-layer presets', () => {
+		expect(() => validateRuntimeActionMotionContract({
+			actionId: 'unsafe-blink',
+			effectPresets: ['soft-opacity-breath'],
+			playbackType: 'once',
+			durationMs: 1200,
+		})).toThrow('unsafe-blink uses runtime-once-unsafe motion preset soft-opacity-breath.');
+	});
+
+	it('rejects runtime once actions shorter than their required motion duration', () => {
+		expect(() => validateRuntimeActionMotionContract({
+			actionId: 'too-short-peek',
+			effectPresets: ['peek-hide-reveal'],
+			playbackType: 'once',
+			durationMs: 900,
+		})).toThrow('too-short-peek duration 900ms is shorter than required motion duration 1100ms.');
+	});
+
+	it('returns required duration for selected action presets', () => {
+		expect(getRequiredMotionDurationMsForPresets(['overshoot-bounce', 'scale-pulse'])).toBe(980);
+		expect(getRequiredMotionDurationMsForPresets(['peek-hide-reveal', 'alert-pop'])).toBe(1100);
+	});
+});

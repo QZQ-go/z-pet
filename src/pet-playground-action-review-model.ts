@@ -1,4 +1,15 @@
 import { DEFAULT_BUNDLED_PET_ASSET_SOURCES } from './pet-bundled-assets';
+import type { PetActionEffectPreset } from './pet-motion-contract';
+export {
+	PET_ACTION_EFFECT_PRESET_SEMANTICS,
+	getPetActionEffectPresetLabel,
+	type PetActionEffectPreset,
+	type PetActionEffectPresetSemantic,
+	type PetMotionHandoffContract,
+	type PetMotionHandoffPoseId,
+	type PetMotionHandoffProperty,
+	type PetMotionHandoffTarget,
+} from './pet-motion-contract';
 
 export type PetActionReviewBaseSlotId =
 	| 'idle'
@@ -18,33 +29,6 @@ export type PetActionReviewGroupId =
 	| 'work-interruption'
 	| 'edge-behavior';
 
-export type PetActionEffectPreset =
-	| 'translate-y-bob'
-	| 'scale-pulse'
-	| 'micro-tilt'
-	| 'overshoot-bounce'
-	| 'freeze-then-release'
-	| 'peek-hide-reveal'
-	| 'soft-opacity-breath'
-	| 'alert-pop';
-
-export type PetMotionHandoffPoseId = 'neutral';
-
-export type PetMotionHandoffTarget = 'base-continuous-motion';
-
-export type PetMotionHandoffProperty =
-	| 'transform'
-	| 'rotate'
-	| 'clip-path'
-	| 'filter'
-	| 'opacity';
-
-export interface PetMotionHandoffContract {
-	readonly endPose: PetMotionHandoffPoseId;
-	readonly handoffTarget: PetMotionHandoffTarget;
-	readonly ownsProperties: readonly PetMotionHandoffProperty[];
-}
-
 export interface PetActionReviewGroup {
 	id: PetActionReviewGroupId;
 	label: string;
@@ -55,13 +39,6 @@ export interface PetActionReviewBaseSlot {
 	label: string;
 	englishName: string;
 	assetSrc: string;
-}
-
-export interface PetActionEffectPresetSemantic {
-	id: PetActionEffectPreset;
-	label: string;
-	englishName: string;
-	handoff?: PetMotionHandoffContract;
 }
 
 export interface PetActionReviewDefinition {
@@ -158,89 +135,6 @@ export const PET_ACTION_REVIEW_BASE_SLOTS = {
 		assetSrc: DEFAULT_BUNDLED_PET_ASSET_SOURCES['feedback-phone-call'],
 	},
 } as const satisfies Record<PetActionReviewBaseSlotId, PetActionReviewBaseSlot>;
-
-export const PET_ACTION_EFFECT_PRESET_SEMANTICS = {
-	'translate-y-bob': {
-		id: 'translate-y-bob',
-		label: '上下轻晃',
-		englishName: 'Gentle vertical bob',
-		handoff: {
-			endPose: 'neutral',
-			handoffTarget: 'base-continuous-motion',
-			ownsProperties: ['transform'],
-		},
-	},
-	'scale-pulse': {
-		id: 'scale-pulse',
-		label: '轻微缩放',
-		englishName: 'Subtle scale pulse',
-		handoff: {
-			endPose: 'neutral',
-			handoffTarget: 'base-continuous-motion',
-			ownsProperties: ['transform'],
-		},
-	},
-	'micro-tilt': {
-		id: 'micro-tilt',
-		label: '细小歪头',
-		englishName: 'Micro tilt',
-		handoff: {
-			endPose: 'neutral',
-			handoffTarget: 'base-continuous-motion',
-			ownsProperties: ['transform'],
-		},
-	},
-	'overshoot-bounce': {
-		id: 'overshoot-bounce',
-		label: '回弹过冲',
-		englishName: 'Overshoot bounce',
-		handoff: {
-			endPose: 'neutral',
-			handoffTarget: 'base-continuous-motion',
-			ownsProperties: ['transform', 'rotate'],
-		},
-	},
-	'freeze-then-release': {
-		id: 'freeze-then-release',
-		label: '停顿后释放',
-		englishName: 'Freeze then release',
-		handoff: {
-			endPose: 'neutral',
-			handoffTarget: 'base-continuous-motion',
-			ownsProperties: ['transform', 'filter'],
-		},
-	},
-	'peek-hide-reveal': {
-		id: 'peek-hide-reveal',
-		label: '探头显隐',
-		englishName: 'Peek-hide reveal',
-		handoff: {
-			endPose: 'neutral',
-			handoffTarget: 'base-continuous-motion',
-			ownsProperties: ['clip-path', 'transform'],
-		},
-	},
-	'soft-opacity-breath': {
-		id: 'soft-opacity-breath',
-		label: '呼吸明暗',
-		englishName: 'Soft opacity breath',
-		handoff: undefined,
-	},
-	'alert-pop': {
-		id: 'alert-pop',
-		label: '警觉弹起',
-		englishName: 'Alert pop',
-		handoff: {
-			endPose: 'neutral',
-			handoffTarget: 'base-continuous-motion',
-			ownsProperties: ['transform', 'rotate'],
-		},
-	},
-} as const satisfies Record<PetActionEffectPreset, PetActionEffectPresetSemantic>;
-
-export function getPetActionEffectPresetLabel(preset: PetActionEffectPreset): string {
-	return PET_ACTION_EFFECT_PRESET_SEMANTICS[preset].label;
-}
 
 interface PetActionReviewDefinitionInput {
 	id: string;

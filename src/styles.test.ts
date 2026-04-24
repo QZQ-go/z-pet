@@ -1,10 +1,14 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
-	PET_ACTION_EFFECT_PRESET_SEMANTICS,
 	PET_ACTION_REVIEW_CANONICAL_ITEMS,
-	type PetActionEffectPreset,
 } from './pet-playground-action-review-model';
+import {
+	PET_ACTION_EFFECT_PRESET_SEMANTICS,
+	PET_MOTION_PRESET_ONCE_DURATIONS_MS,
+	UNSAFE_RUNTIME_ONCE_EFFECT_PRESETS,
+	type PetActionEffectPreset,
+} from './pet-motion-contract';
 
 const styles = readFileSync(new URL('./styles.css', import.meta.url), 'utf8');
 
@@ -842,15 +846,14 @@ function getAnimationDurationMs(animationPattern: RegExp): number {
 
 				const durationMs = getAnimationDurationMs(cssContract.onceAnimation);
 
+				expect(durationMs).toBe(PET_MOTION_PRESET_ONCE_DURATIONS_MS[preset]);
 				expect(durationMs, `Expected ${preset} CSS once animation to fit inside ${action.id} duration`).toBeLessThanOrEqual(action.durationMs);
 			}
 		}
 	});
 
 	it('keeps runtime once actions off image-layer base animation presets', () => {
-		const unsafeRuntimeOncePresets: PetActionEffectPreset[] = ['soft-opacity-breath'];
-
-		for (const preset of unsafeRuntimeOncePresets) {
+		for (const preset of UNSAFE_RUNTIME_ONCE_EFFECT_PRESETS) {
 			expect(runtimeOnceActionPresets).not.toContain(preset);
 		}
 	});
