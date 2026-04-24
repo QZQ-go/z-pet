@@ -3031,6 +3031,22 @@ describe("pet-console-app", () => {
 		expect(root.querySelector("[data-terminal-picker-preview]")).toBeNull();
 		expect(pickerSearch).not.toBeNull();
 		expect(pickerSearchIcon).not.toBeNull();
+		expect(
+			root.querySelector(
+				"[data-terminal-picker] .pet-terminal-picker__header [data-terminal-picker-back]",
+			),
+		).not.toBeNull();
+		expect(
+			root.querySelector(
+				".pet-terminal-picker-page__header [data-terminal-picker-back]",
+			),
+		).toBeNull();
+		expect(
+			root.querySelector<HTMLElement>("[data-terminal-picker-back]")?.textContent,
+		).toContain("返回动作组列表");
+		expect(
+			root.querySelector("[data-terminal-picker-back] svg"),
+		).toBeNull();
 		expect(root.querySelector("[data-terminal-picker-feedback]")).toBeNull();
 		expect(pickerHeading?.textContent).toContain("Picker / rest-phone");
 		expect(pickerHeading?.textContent).toContain("轻量图片选择器");

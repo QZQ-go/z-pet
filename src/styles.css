@@ -1810,6 +1810,19 @@ body[data-playground-selection="text"] {
   max-width: min(960px, 100%);
 }
 
+.pet-terminal-picker-page__header {
+  display: block;
+}
+
+.pet-terminal-picker-page__back {
+  flex: 0 0 auto;
+  min-height: 34px;
+  padding: 0 12px;
+  background: color-mix(in srgb, var(--pet-context-menu-fill) 88%, transparent);
+  border-color: var(--pet-context-menu-border);
+  color: var(--pet-console-accent);
+}
+
 [data-terminal-picker] {
   display: grid;
   gap: 20px;

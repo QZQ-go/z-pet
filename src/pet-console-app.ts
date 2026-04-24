@@ -892,6 +892,13 @@ function renderTerminalPicker({
 					<h3>轻量图片选择器</h3>
 					<p class="pet-console-section__caption">${actionSummary}</p>
 				</div>
+				<button
+					class="pet-console-button pet-terminal-picker-page__back"
+					type="button"
+					data-terminal-picker-back
+				>
+					返回动作组列表
+				</button>
 			</div>
 			<label class="pet-console-field" for="terminal-picker-search-${slot}">
 				<svg
@@ -948,17 +955,6 @@ function renderTerminalPickerPage({
 	return `
 		<div class="pet-terminal-picker-page" data-terminal-picker-page="${slot}">
 			<div class="pet-terminal-picker-page__header">
-				<button
-					class="pet-console-button pet-terminal-picker-page__back"
-					type="button"
-					data-terminal-picker-back
-					aria-label="返回动作组列表"
-					title="返回动作组列表"
-				>
-					<svg viewBox="0 0 16 16" aria-hidden="true" focusable="false">
-						<path d="M10.5 3.5 6 8l4.5 4.5" />
-					</svg>
-				</button>
 				<div class="pet-console-section__heading">
 					<p class="pet-console-section__eyebrow">Terminal / ${groupDefinition.behaviorState}</p>
 					<h2>${groupDefinition.name}</h2>

@@ -1093,6 +1093,14 @@ function expectRuleAfter(laterSelector: string, earlierSelector: string): void {
 			/gap:\s*20px;/,
 			/max-width:\s*min\(960px,\s*100%\);/,
 		]);
+		expectRuleContains('.pet-terminal-picker-page__back', [
+			/flex:\s*0\s+0\s+auto;/,
+			/min-height:\s*34px;/,
+			/padding:\s*0\s+12px;/,
+			/background:\s*color-mix\(in srgb,\s*var\(--pet-context-menu-fill\)\s*88%,\s*transparent\);/,
+			/color:\s*var\(--pet-console-accent\);/,
+		]);
+		expectNoRule('.pet-terminal-picker-page__back svg');
 		expectRuleContains('[data-terminal-picker]', [
 			/display:\s*grid;/,
 			/gap:\s*20px;/,
