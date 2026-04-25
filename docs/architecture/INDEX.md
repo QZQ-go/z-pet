@@ -77,6 +77,14 @@
 - 聚焦 renderer 幂等写入、motion keyframe handoff、抽帧排查顺序与回归测试护栏
 - 把 `learning` 中的动作交接经验提升为长期架构方案，同时覆盖返回 `idle` 后延迟抽帧这类 renderer 写入问题
 
+### [terminal-once-preview-lifecycle.md](./terminal-once-preview-lifecycle.md)
+
+回答“终端动作组卡片里的 once preview 如何既持续可感知，又不把 once 动作改写成 CSS infinite loop”。
+
+- 聚焦 terminal action-card perceptibility preview 这个受控 UX 例外
+- 固定 preview-only applied action lifecycle：once 原速播放、清 applied action 回到待机、idle hold 后重新触发
+- 明确禁止重新引入 `data-terminal-preview-loop-cadence` 或 `pet-terminal-preview-*-once-cadence` keyframes
+
 ### [pet-image-manager-design.md](./pet-image-manager-design.md)
 
 回答“行为语义如何被稳定解析成可渲染、可命中的图片结果”。
@@ -108,7 +116,7 @@
 ## 建议阅读顺序
 
 1. 先读 `overview.md`，建立整体心智模型
-2. 再读 `pet-runtime.md`、`pet-scheduler-design.md`、`pet-orchestrator-design.md`、`pet-action-group-contract.md`、`pet-action-motion-semantics.md`、`pet-action-handoff-stability.md` 和 `pet-image-manager-design.md`，理解运行时内部的行为、编排、命名边界、动作交接稳定性与素材边界
+2. 再读 `pet-runtime.md`、`pet-scheduler-design.md`、`pet-orchestrator-design.md`、`pet-action-group-contract.md`、`pet-action-motion-semantics.md`、`pet-action-handoff-stability.md`、`terminal-once-preview-lifecycle.md` 和 `pet-image-manager-design.md`，理解运行时内部的行为、编排、命名边界、动作交接稳定性、终端 once preview 例外与素材边界
 3. 再读 `preferences-state.md` 和 `control-surface.md`，理解共享配置边界与入口边界
 4. 最后读 `ai-gateway.md`，确认未来扩展接口
 
