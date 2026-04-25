@@ -3,6 +3,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createDefaultPetAppearanceConfig } from "./pet-appearance";
 import { mountPetConsoleApp } from "./pet-console-app";
+import { PET_MOTION_PRESET_ONCE_DURATIONS_MS } from "./pet-motion-contract";
 import { loadPetPreferences, savePetPreferences } from "./pet-preferences";
 import { DEFAULT_PET_REST_CONFIG } from "./pet-runtime-contract";
 import type {
@@ -1952,7 +1953,7 @@ describe("pet-console-app", () => {
 			terminalPreviewStage: "runtime-action",
 			runtimePreview: "action",
 			appliedActionId: "panic-shake",
-			playbackMode: "loop",
+			playbackMode: "once",
 			effectPresets: "micro-tilt",
 		});
 
@@ -2373,7 +2374,7 @@ describe("pet-console-app", () => {
 			terminalPreviewStage: "runtime-action",
 			runtimePreview: "action",
 			appliedActionId: "panic-shake",
-			playbackMode: "loop",
+			playbackMode: "once",
 			effectPresets: "alert-pop micro-tilt",
 		});
 		expect(updatedRuntimePreview.dataset.petEffectPresets).not.toBe(
@@ -2667,7 +2668,7 @@ describe("pet-console-app", () => {
 			terminalPreviewStage: "runtime-action",
 			runtimePreview: "action",
 			appliedActionId: "paw-tap",
-			playbackMode: "loop",
+			playbackMode: "once",
 			effectPresets: "overshoot-bounce micro-tilt",
 		});
 		expect(actionCard.textContent).toContain("单次播放");
@@ -2824,12 +2825,85 @@ describe("pet-console-app", () => {
 			terminalPreviewStage: "runtime-action",
 			runtimePreview: "action",
 			appliedActionId: "stretch-pop",
-			playbackMode: "loop",
+			playbackMode: "once",
 			effectPresets: "overshoot-bounce scale-pulse",
 		});
+		expect(
+			tiptoeCard
+				.querySelector<HTMLElement>('[data-terminal-runtime-preview="action"]')
+				?.getAttribute("data-terminal-preview-loop-cadence"),
+		).toBeNull();
 		expect(tiptoeCard.textContent).toContain("单次播放");
 		expect(previewImage?.getAttribute("src")).toBe("/rest-tiptoe.webp");
 		expect(previewImage?.getAttribute("alt")).toBe("踮脚动作组");
+	});
+
+	it("cycles once-template terminal previews through action, idle hold, then action again", () => {
+		vi.useFakeTimers();
+
+		try {
+			const root = document.createElement("div");
+			const storage = createStorageStub();
+
+			mountPetConsoleApp(root, {
+				appearance: createTestAppearance(),
+				storage,
+			});
+
+			openTerminalAssetsPanel(root);
+
+			const tiptoeCard = getTerminalActionCard(root, "rest-tiptoe");
+			const onceDurationMs = PET_MOTION_PRESET_ONCE_DURATIONS_MS["overshoot-bounce"];
+			const cycleDurationMs = 4000;
+			const getRuntimePreview = (): HTMLElement => {
+				const preview = tiptoeCard.querySelector<HTMLElement>(
+					"[data-terminal-runtime-preview]",
+				);
+
+				if (!preview) {
+					throw new Error("Expected terminal runtime preview to mount");
+				}
+
+				return preview;
+			};
+
+			expectTerminalRuntimePreview(tiptoeCard, {
+				terminalPreviewStage: "runtime-action",
+				runtimePreview: "action",
+				appliedActionId: "stretch-pop",
+				playbackMode: "once",
+				effectPresets: "overshoot-bounce scale-pulse",
+			});
+			expect(getRuntimePreview().getAttribute("data-terminal-preview-action-id")).toBe("stretch-pop");
+
+			vi.advanceTimersByTime(onceDurationMs - 1);
+			expect(getRuntimePreview().dataset.terminalRuntimePreview).toBe("action");
+			expect(getRuntimePreview().dataset.petAppliedActionId).toBe("stretch-pop");
+
+			vi.advanceTimersByTime(1);
+			expect(getRuntimePreview().dataset.terminalRuntimePreview).toBe("idle");
+			expect(getRuntimePreview().getAttribute("data-pet-applied-action-id")).toBeNull();
+			expect(getRuntimePreview().getAttribute("data-pet-playback-mode")).toBeNull();
+			expect(getRuntimePreview().getAttribute("data-pet-effect-presets")).toBeNull();
+			expect(
+				tiptoeCard.querySelector<HTMLElement>("[data-terminal-preview-stage]")
+					?.dataset.terminalPreviewStage,
+			).toBe("runtime-idle");
+
+			vi.advanceTimersByTime(cycleDurationMs - onceDurationMs - 1);
+			expect(getRuntimePreview().dataset.terminalRuntimePreview).toBe("idle");
+
+			vi.advanceTimersByTime(1);
+			expectTerminalRuntimePreview(tiptoeCard, {
+				terminalPreviewStage: "runtime-action",
+				runtimePreview: "action",
+				appliedActionId: "stretch-pop",
+				playbackMode: "once",
+				effectPresets: "overshoot-bounce scale-pulse",
+			});
+		} finally {
+			vi.useRealTimers();
+		}
 	});
 
 	it("renders a looping preview stage for user-feedback groups that only have once-actions", () => {
@@ -2900,6 +2974,11 @@ describe("pet-console-app", () => {
 			playbackMode: "loop",
 			effectPresets: "micro-tilt scale-pulse",
 		});
+		expect(
+			shyCard
+				.querySelector<HTMLElement>('[data-terminal-runtime-preview="action"]')
+				?.getAttribute("data-terminal-preview-loop-cadence"),
+		).toBeNull();
 
 		actionTemplateSelect.value = "panic-shake";
 		actionTemplateSelect.dispatchEvent(new Event("change", { bubbles: true }));
@@ -2908,7 +2987,7 @@ describe("pet-console-app", () => {
 			terminalPreviewStage: "runtime-action",
 			runtimePreview: "action",
 			appliedActionId: "panic-shake",
-			playbackMode: "loop",
+			playbackMode: "once",
 			effectPresets: "alert-pop micro-tilt",
 		});
 	});

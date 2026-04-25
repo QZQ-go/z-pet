@@ -185,6 +185,18 @@ function getAnimationDurationMs(animationPattern: RegExp): number {
 		]);
 	});
 
+	it('does not pace terminal once previews with CSS infinite cadence keyframes', () => {
+		expectNoRule(/\.pet-terminal-action-card__runtime-preview-stage\[data-terminal-preview-loop-cadence="perceptible-once"\]/);
+		expect(styles).not.toContain('pet-terminal-preview-bob-once-cadence');
+		expect(styles).not.toContain('pet-terminal-preview-scale-once-cadence');
+		expect(styles).not.toContain('pet-terminal-preview-tilt-once-cadence');
+		expect(styles).not.toContain('pet-terminal-preview-overshoot-once-cadence');
+		expect(styles).not.toContain('pet-terminal-preview-freeze-once-cadence');
+		expect(styles).not.toContain('pet-terminal-preview-peek-once-cadence');
+		expect(styles).not.toContain('pet-terminal-preview-opacity-once-cadence');
+		expect(styles).not.toContain('pet-terminal-preview-alert-once-cadence');
+	});
+
 	it('composes runtime sleepy-float through independent frame and image layers', () => {
 		const bobLoopSelector = '.pet-stage[data-pet-effect-presets~="translate-y-bob"][data-pet-playback-mode="loop"] .pet-card__face[data-pet-face-visibility="visible"] .pet-motion-frame-bob';
 		const bobOnceSelector = '.pet-stage[data-pet-effect-presets~="translate-y-bob"][data-pet-playback-mode="once"] .pet-card__face[data-pet-face-visibility="visible"] .pet-motion-frame-bob';

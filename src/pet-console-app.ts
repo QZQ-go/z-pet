@@ -12,6 +12,11 @@ import {
 	openPetGalleryPreviewWindow,
 } from "./pet-gallery-preview-window";
 import {
+	getRequiredMotionDurationMsForPresets,
+	PET_ACTION_EFFECT_PRESET_SEMANTICS,
+	type PetActionEffectPreset,
+} from "./pet-motion-contract";
+import {
 	clampDividerPercent,
 	clampIdleRestDelayMs,
 	clampRestDurationMs,
@@ -36,6 +41,7 @@ type PetTerminalAssetsPage = "list" | "picker";
 type PetTerminalActionGroupFilter = "all" | PetTerminalStateGroupId;
 
 const TERMINAL_ACTION_GROUPS_PER_PAGE = 5;
+const TERMINAL_ONCE_PREVIEW_CYCLE_DURATION_MS = 4000;
 
 const PET_CONSOLE_SECTIONS = [
 	{
@@ -281,12 +287,6 @@ function resolveFirstNonEmptyGalleryLabel(...values: unknown[]): string | null {
 	return null;
 }
 
-function resolveTerminalPreviewPlaybackModeForPerceptibility(
-	playbackMode: "once" | "loop",
-): "loop" {
-	return playbackMode === "once" ? "loop" : playbackMode;
-}
-
 function renderTerminalActionGroupPreviewMedia({
 	slot,
 	name,
@@ -333,9 +333,7 @@ function renderTerminalActionGroupPreviewMedia({
 			name,
 			previewSrc,
 			appliedActionId: previewAppliedActionId,
-			playbackMode: resolveTerminalPreviewPlaybackModeForPerceptibility(
-				previewRuntimePlaybackType,
-			),
+			playbackMode: previewRuntimePlaybackType,
 			effectPresets: previewAppliedActionEffectPresets,
 		}),
 	);
@@ -386,6 +384,14 @@ function renderTerminalRuntimePreview({
 		effectPresets.length === 0
 			? ""
 			: `data-pet-effect-presets="${escapeHtml(effectPresets)}"`;
+	const previewActionAttribute =
+		appliedActionId === null || playbackMode !== "once"
+			? ""
+			: `data-terminal-preview-action-id="${escapeHtml(appliedActionId)}"`;
+	const previewEffectPresetsAttribute =
+		appliedActionId === null || playbackMode !== "once" || effectPresets.length === 0
+			? ""
+			: `data-terminal-preview-effect-presets="${escapeHtml(effectPresets)}"`;
 
 	return `
 		<span
@@ -394,6 +400,8 @@ function renderTerminalRuntimePreview({
 			${appliedActionAttribute}
 			${playbackModeAttribute}
 			${effectPresetsAttribute}
+			${previewActionAttribute}
+			${previewEffectPresetsAttribute}
 		>
 			<span class="pet-card pet-card--idle pet-card--front-visible">
 				<span class="pet-card__flip-layer">
@@ -1655,7 +1663,121 @@ export function mountPetConsoleApp(
 	let terminalPickerCurrentItemId: string | null = null;
 	let openGalleryMenuId: string | null = null;
 	let galleryRootEventsController: AbortController | null = null;
+	const terminalOncePreviewTimers = new Set<ReturnType<typeof setTimeout>>();
 	let isApplyingLocalPreferenceWrite = false;
+
+	function clearTerminalOncePreviewTimers(): void {
+		terminalOncePreviewTimers.forEach((timerId) => {
+			clearTimeout(timerId);
+		});
+		terminalOncePreviewTimers.clear();
+	}
+
+	function setTerminalPreviewActionState(preview: HTMLElement): void {
+		const actionId = preview.dataset.terminalPreviewActionId;
+
+		if (!actionId) {
+			return;
+		}
+
+		preview.dataset.terminalRuntimePreview = "action";
+		preview.dataset.petAppliedActionId = actionId;
+		preview.dataset.petPlaybackMode = "once";
+
+		const effectPresets = preview.dataset.terminalPreviewEffectPresets;
+		if (effectPresets && effectPresets.trim().length > 0) {
+			preview.dataset.petEffectPresets = effectPresets;
+		} else {
+			delete preview.dataset.petEffectPresets;
+		}
+
+		preview.closest<HTMLElement>("[data-terminal-preview-stage]")?.setAttribute(
+			"data-terminal-preview-stage",
+			"runtime-action",
+		);
+	}
+
+	function setTerminalPreviewIdleState(preview: HTMLElement): void {
+		preview.dataset.terminalRuntimePreview = "idle";
+		delete preview.dataset.petAppliedActionId;
+		delete preview.dataset.petPlaybackMode;
+		delete preview.dataset.petEffectPresets;
+		preview.closest<HTMLElement>("[data-terminal-preview-stage]")?.setAttribute(
+			"data-terminal-preview-stage",
+			"runtime-idle",
+		);
+	}
+
+	function parseTerminalPreviewEffectPresets(
+		effectPresets: string | undefined,
+	): PetActionEffectPreset[] {
+		if (!effectPresets) {
+			return [];
+		}
+
+		return effectPresets
+			.split(/\s+/u)
+			.filter((preset): preset is PetActionEffectPreset =>
+				preset in PET_ACTION_EFFECT_PRESET_SEMANTICS,
+			);
+	}
+
+	function getTerminalPreviewOnceDurationMs(preview: HTMLElement): number {
+		return Math.max(
+			1,
+			getRequiredMotionDurationMsForPresets(
+				parseTerminalPreviewEffectPresets(
+					preview.dataset.terminalPreviewEffectPresets,
+				),
+			),
+		);
+	}
+
+	function scheduleTerminalOncePreviewCycle(preview: HTMLElement): void {
+		if (!root.contains(preview)) {
+			return;
+		}
+
+		const onceDurationMs = getTerminalPreviewOnceDurationMs(preview);
+		const actionTimerId = setTimeout(() => {
+			terminalOncePreviewTimers.delete(actionTimerId);
+
+			if (!root.contains(preview)) {
+				return;
+			}
+
+			setTerminalPreviewIdleState(preview);
+
+			const idleHoldMs = Math.max(
+				0,
+				TERMINAL_ONCE_PREVIEW_CYCLE_DURATION_MS - onceDurationMs,
+			);
+			const restartTimerId = setTimeout(() => {
+				terminalOncePreviewTimers.delete(restartTimerId);
+
+				if (!root.contains(preview)) {
+					return;
+				}
+
+				setTerminalPreviewActionState(preview);
+				scheduleTerminalOncePreviewCycle(preview);
+			}, idleHoldMs);
+
+			terminalOncePreviewTimers.add(restartTimerId);
+		}, onceDurationMs);
+
+		terminalOncePreviewTimers.add(actionTimerId);
+	}
+
+	function armTerminalOncePreviewLifecycles(): void {
+		Array.from(
+			root.querySelectorAll<HTMLElement>(
+				'[data-terminal-runtime-preview="action"][data-pet-playback-mode="once"][data-terminal-preview-action-id]',
+			),
+		).forEach((preview) => {
+			scheduleTerminalOncePreviewCycle(preview);
+		});
+	}
 
 	function syncPreferencesSnapshot(nextPreferences: typeof preferences): void {
 		preferences = nextPreferences;
@@ -1882,6 +2004,7 @@ export function mountPetConsoleApp(
 		}
 
 		if (previewWrap) {
+			clearTerminalOncePreviewTimers();
 			previewWrap.innerHTML = `
 				<span class="pet-console-asset-card__preview-label">Preview</span>
 				${previewMediaMarkup}
@@ -1891,6 +2014,7 @@ export function mountPetConsoleApp(
 					aria-hidden="true"
 				>更换图片</span>
 			`.trim();
+			armTerminalOncePreviewLifecycles();
 		}
 	}
 
@@ -1937,6 +2061,7 @@ export function mountPetConsoleApp(
 	function syncMarkup(): void {
 		galleryRootEventsController?.abort();
 		galleryRootEventsController = null;
+		clearTerminalOncePreviewTimers();
 
 		consoleMarkupHost.innerHTML = renderConsoleMarkup({
 			petScale: preferences.petScale,
@@ -1961,6 +2086,7 @@ export function mountPetConsoleApp(
 			terminalPickerSearchQuery,
 			terminalPickerCurrentItemId,
 		});
+		armTerminalOncePreviewLifecycles();
 
 		const sectionActions = Array.from(
 			root.querySelectorAll<HTMLElement>("[data-console-target]"),
@@ -2757,6 +2883,7 @@ export function mountPetConsoleApp(
 
 	return () => {
 		galleryRootEventsController?.abort();
+		clearTerminalOncePreviewTimers();
 		unsubscribePreferences();
 		window.removeEventListener("storage", handleStorage);
 		toastController.destroy();
