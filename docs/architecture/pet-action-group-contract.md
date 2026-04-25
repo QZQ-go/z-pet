@@ -290,7 +290,7 @@
 - 它在命名上能与 runtime-faithful preview 区分
 - 它在长期架构文档中被显式承认，而不是隐式散落在 UI 适配层
 
-当前已批准的例外是 `terminal action-card perceptibility preview`：当动作模板的 canonical 播放类型是 `once` 时，终端动作组 preview 的执行层可以输出 `loop`，让用户在滚动浏览时持续看到模板效果。动作卡片的播放类型字段、editable projection、持久化选择与 runtime-consumable fact 仍必须保留 `once`。
+当前已批准的例外是 `terminal action-card perceptibility preview`：当动作模板的 canonical 播放类型是 `once` 时，终端动作组 preview 可以在 UI 层模拟一次性 applied action 的生命周期：先输出 `data-pet-playback-mode="once"` 原速播放动作，动作完成后清掉 preview DOM 上的 applied action / playback / effect 数据并回到基础待机态，再经过约 4s 总周期中的 idle hold 后重新挂回同一 once 动作。这个节奏不能把动作整体放慢，也不能用 CSS infinite loop 代替；动作卡片的播放类型字段、editable projection、持久化选择与 runtime-consumable fact 仍必须保留 `once`。
 
 ## 受控新增动作组的边界
 

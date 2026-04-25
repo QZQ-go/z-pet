@@ -58,7 +58,7 @@
 - 偏差范围可明确命名，例如“authoring helper preview”或“保底模板预览”
 - 不改变动作组本体、runtime contract 或持久化绑定的事实来源
 - 在长期文档中被显式记录，而不是只留在某次临时实现里
-- 对动作组卡片 preview，canonical `once` 模板可以在 preview 执行层按 `loop` 播放，以服务用户可感知性；动作卡片属性和真实 runtime 仍保持 `once`
+- 对动作组卡片 preview，canonical `once` 模板可以在控制台 UI 层模拟“播放一次 -> 清掉 applied action 回到待机 / 基础态 -> idle hold -> 再次触发”的生命周期，并用约 4s 的总周期服务用户可感知性；动作本身不应被整体放慢，也不应被 CSS infinite loop 取代；动作卡片属性和真实 runtime 仍保持 `once`
 
 ### 表面路由
 
