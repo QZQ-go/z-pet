@@ -19,7 +19,38 @@ export interface PetPreferences {
   galleryItems: PetGalleryItem[];
   gallerySystemItemNames: Record<string, string>;
   dividerPercent: number;
+  suiteLibrary: PetSuiteLibrary;
+  localAppState: PetLocalAppState;
 }
+
+export interface PetSuite {
+  id: string;
+  name: string;
+  restConfig: PetRuntimeRestConfig;
+  appearanceSources: Partial<Record<PetVisualSlot, string>>;
+  terminalActionGroupSettings: Partial<Record<PetVisualSlot, PetActionGroupSetting>>;
+  createdActionGroups: PetTerminalCreatedActionGroupInput[];
+}
+
+export interface PetSuiteLibrary {
+  activeSuiteId: string;
+  suites: PetSuite[];
+}
+
+export interface PetLocalAppState {
+  petScale: number;
+  galleryItems: PetGalleryItem[];
+  gallerySystemItemNames: Record<string, string>;
+  dividerPercent: number;
+}
+
+export interface PetSuitePackage {
+  format: 'z-pet-suite';
+  version: 1;
+  suite: PetPortableSuite;
+}
+
+export type PetPortableSuite = Omit<PetSuite, 'id'>;
 
 export interface PetGalleryItem {
   id: string;
@@ -29,11 +60,13 @@ export interface PetGalleryItem {
   src: string;
 }
 
-export type PetPreferencesInput = Omit<PetPreferences, 'terminalActionGroupSettings' | 'createdActionGroups' | 'galleryItems' | 'gallerySystemItemNames'> & {
+export type PetPreferencesInput = Omit<PetPreferences, 'terminalActionGroupSettings' | 'createdActionGroups' | 'galleryItems' | 'gallerySystemItemNames' | 'suiteLibrary' | 'localAppState'> & {
   terminalActionGroupSettings?: Partial<Record<PetVisualSlot, PetActionGroupSetting>>;
   createdActionGroups?: PetTerminalCreatedActionGroupInput[];
   galleryItems?: PetGalleryItem[];
   gallerySystemItemNames?: Record<string, string>;
+  suiteLibrary?: PetSuiteLibrary;
+  localAppState?: PetLocalAppState;
 };
 
 interface PetPreferencesCandidate {
@@ -45,6 +78,8 @@ interface PetPreferencesCandidate {
   galleryItems?: unknown;
   gallerySystemItemNames?: unknown;
   dividerPercent?: unknown;
+  suiteLibrary?: unknown;
+  localAppState?: unknown;
 }
 
 export const DEFAULT_PET_SCALE = 1;
@@ -57,6 +92,8 @@ export const MIN_IDLE_REST_DELAY_MS = 5_000;
 export const MAX_IDLE_REST_DELAY_MS = 60_000;
 export const MIN_REST_DURATION_MS = 2_000;
 export const MAX_REST_DURATION_MS = 20_000;
+export const DEFAULT_PET_SUITE_ID = 'default-suite';
+export const DEFAULT_PET_SUITE_NAME = 'Default Pet';
 const DEFAULT_TERMINAL_ACTION_GROUP_DURATION_MS = 5_000;
 
 export const PREFERENCES_KEY = 'z-pet:preferences';
@@ -142,11 +179,44 @@ export function sanitizeAppearanceSources(value: unknown): Partial<Record<PetVis
   return SUPPORTED_PET_VISUAL_SLOTS.reduce<Partial<Record<PetVisualSlot, string>>>((sources, slot) => {
     const source = candidate[slot];
 
-    if (typeof source === 'string' && source.length > 0) {
+    if (typeof source === 'string' && isSafePetImageSource(source)) {
       sources[slot] = source;
     }
 
     return sources;
+  }, {});
+}
+
+function isSafePetImageSource(source: string): boolean {
+  if (source.length === 0 || source.length > 2_000_000 || source.includes('"') || source.includes("'") || source.includes('<') || source.includes('>')) {
+    return false;
+  }
+
+  if (Array.from(source).some((character) => {
+    const codePoint = character.codePointAt(0) ?? 0;
+    return codePoint < 32 || codePoint === 127;
+  })) {
+    return false;
+  }
+
+  if (/^data:image\/(?:png|jpeg|jpg|gif|webp|avif|svg\+xml);base64,[a-z0-9+/=_-]+$/iu.test(source)) {
+    return true;
+  }
+
+  return /^\/[A-Za-z0-9._~!$&()*+,;=:@%/-]+\.(?:png|jpe?g|gif|webp|avif|svg)$/iu.test(source);
+}
+
+function cloneTerminalActionGroupSettings(
+  settings: Partial<Record<PetVisualSlot, PetActionGroupSetting>>,
+): Partial<Record<PetVisualSlot, PetActionGroupSetting>> {
+  return SUPPORTED_PET_VISUAL_SLOTS.reduce<Partial<Record<PetVisualSlot, PetActionGroupSetting>>>((clonedSettings, slot) => {
+    const setting = settings[slot];
+
+    if (setting) {
+      clonedSettings[slot] = { ...setting };
+    }
+
+    return clonedSettings;
   }, {});
 }
 
@@ -303,7 +373,7 @@ export function sanitizeGalleryItems(value: unknown): PetGalleryItem[] {
       typeof entry.id !== 'string' ||
       entry.id.length === 0 ||
       typeof entry.src !== 'string' ||
-      entry.src.length === 0
+      !isSafePetImageSource(entry.src)
     ) {
       return items;
     }
@@ -350,6 +420,94 @@ export function sanitizeGallerySystemItemNames(value: unknown): Record<string, s
   }, {});
 }
 
+function createFallbackSuite(preferences: PetPreferencesCandidate): PetSuite {
+  return {
+    id: DEFAULT_PET_SUITE_ID,
+    name: DEFAULT_PET_SUITE_NAME,
+    restConfig: sanitizeRestConfig(preferences.restConfig),
+    appearanceSources: sanitizeAppearanceSources(preferences.appearanceSources),
+    terminalActionGroupSettings: sanitizeTerminalActionGroupSettings(preferences.terminalActionGroupSettings),
+    createdActionGroups: sanitizeCreatedActionGroups(preferences.createdActionGroups),
+  };
+}
+
+function sanitizeSuite(value: unknown, fallback: PetSuite): PetSuite | undefined {
+  if (typeof value !== 'object' || value === null) {
+    return undefined;
+  }
+
+  const candidate = value as Partial<PetSuite>;
+  const id = typeof candidate.id === 'string' && candidate.id.trim().length > 0
+    ? candidate.id.trim()
+    : '';
+
+  if (id.length === 0) {
+    return undefined;
+  }
+
+  return {
+    id,
+    name: typeof candidate.name === 'string' && candidate.name.trim().length > 0
+      ? candidate.name.trim()
+      : fallback.name,
+    restConfig: sanitizeRestConfig(candidate.restConfig),
+    appearanceSources: sanitizeAppearanceSources(candidate.appearanceSources),
+    terminalActionGroupSettings: sanitizeTerminalActionGroupSettings(candidate.terminalActionGroupSettings),
+    createdActionGroups: sanitizeCreatedActionGroups(candidate.createdActionGroups),
+  };
+}
+
+function sanitizeSuiteLibrary(value: unknown, fallbackSuite: PetSuite): PetSuiteLibrary {
+  if (typeof value !== 'object' || value === null) {
+    return {
+      activeSuiteId: fallbackSuite.id,
+      suites: [fallbackSuite],
+    };
+  }
+
+  const candidate = value as { activeSuiteId?: unknown; suites?: unknown };
+  const seenSuiteIds = new Set<string>();
+  const suites = Array.isArray(candidate.suites)
+    ? candidate.suites.reduce<PetSuite[]>((sanitizedSuites, suiteCandidate) => {
+        const suite = sanitizeSuite(suiteCandidate, fallbackSuite);
+
+        if (suite && !seenSuiteIds.has(suite.id)) {
+          sanitizedSuites.push(suite);
+          seenSuiteIds.add(suite.id);
+        }
+
+        return sanitizedSuites;
+      }, [])
+    : [];
+  const effectiveSuites = suites.length > 0 ? suites : [fallbackSuite];
+  const requestedActiveSuiteId = typeof candidate.activeSuiteId === 'string'
+    ? candidate.activeSuiteId.trim()
+    : '';
+  const activeSuiteId = effectiveSuites.some((suite) => suite.id === requestedActiveSuiteId)
+    ? requestedActiveSuiteId
+    : effectiveSuites[0].id;
+
+  return {
+    activeSuiteId,
+    suites: effectiveSuites,
+  };
+}
+
+function sanitizeLocalAppState(value: unknown, fallback: PetLocalAppState): PetLocalAppState {
+  if (typeof value !== 'object' || value === null) {
+    return fallback;
+  }
+
+  const candidate = value as Partial<PetLocalAppState>;
+
+  return {
+    petScale: clampPetScale(candidate.petScale),
+    galleryItems: sanitizeGalleryItems(candidate.galleryItems),
+    gallerySystemItemNames: sanitizeGallerySystemItemNames(candidate.gallerySystemItemNames),
+    dividerPercent: clampDividerPercent(candidate.dividerPercent),
+  };
+}
+
 export function loadPetPreferences(storage: Pick<Storage, 'getItem'>): PetPreferences {
   const rawValue = storage.getItem(PREFERENCES_KEY);
 
@@ -366,10 +524,12 @@ export function loadPetPreferences(storage: Pick<Storage, 'getItem'>): PetPrefer
       appearanceSources?: unknown;
       terminalActionGroupSettings?: unknown;
       createdActionGroups?: unknown;
-      galleryItems?: unknown;
-      gallerySystemItemNames?: unknown;
-      dividerPercent?: unknown;
-    };
+        galleryItems?: unknown;
+        gallerySystemItemNames?: unknown;
+        dividerPercent?: unknown;
+        suiteLibrary?: unknown;
+        localAppState?: unknown;
+      };
 
     return sanitizePetPreferences({
       petScale: parsed.petScale,
@@ -383,6 +543,8 @@ export function loadPetPreferences(storage: Pick<Storage, 'getItem'>): PetPrefer
       galleryItems: parsed.galleryItems,
       gallerySystemItemNames: parsed.gallerySystemItemNames,
       dividerPercent: parsed.dividerPercent,
+      suiteLibrary: parsed.suiteLibrary,
+      localAppState: parsed.localAppState,
     });
   } catch {
     return createDefaultPetPreferences();
@@ -390,15 +552,27 @@ export function loadPetPreferences(storage: Pick<Storage, 'getItem'>): PetPrefer
 }
 
 export function sanitizePetPreferences(preferences: PetPreferencesCandidate): PetPreferences {
-  return {
+  const fallbackSuite = createFallbackSuite(preferences);
+  const suiteLibrary = sanitizeSuiteLibrary(preferences.suiteLibrary, fallbackSuite);
+  const activeSuite = suiteLibrary.suites.find((suite) => suite.id === suiteLibrary.activeSuiteId) ?? suiteLibrary.suites[0];
+  const localAppState = sanitizeLocalAppState(preferences.localAppState, {
     petScale: clampPetScale(preferences.petScale),
-    restConfig: sanitizeRestConfig(preferences.restConfig),
-    appearanceSources: sanitizeAppearanceSources(preferences.appearanceSources),
-    terminalActionGroupSettings: sanitizeTerminalActionGroupSettings(preferences.terminalActionGroupSettings),
-    createdActionGroups: sanitizeCreatedActionGroups(preferences.createdActionGroups),
     galleryItems: sanitizeGalleryItems(preferences.galleryItems),
     gallerySystemItemNames: sanitizeGallerySystemItemNames(preferences.gallerySystemItemNames),
     dividerPercent: clampDividerPercent(preferences.dividerPercent),
+  });
+
+  return {
+    petScale: localAppState.petScale,
+    restConfig: { ...activeSuite.restConfig },
+    appearanceSources: { ...activeSuite.appearanceSources },
+    terminalActionGroupSettings: cloneTerminalActionGroupSettings(activeSuite.terminalActionGroupSettings),
+    createdActionGroups: activeSuite.createdActionGroups.map((group) => ({ ...group })),
+    galleryItems: localAppState.galleryItems.map((item) => ({ ...item })),
+    gallerySystemItemNames: { ...localAppState.gallerySystemItemNames },
+    dividerPercent: localAppState.dividerPercent,
+    suiteLibrary,
+    localAppState,
   };
 }
 
@@ -406,9 +580,12 @@ export function savePetPreferences(
   storage: Pick<Storage, 'getItem' | 'setItem'>,
   preferences: PetPreferencesInput,
 ): void {
+  const createdActionGroups = preferences.createdActionGroups ?? loadPetPreferences(storage).createdActionGroups;
   const sanitizedPreferences = sanitizePetPreferences({
     ...preferences,
-    createdActionGroups: preferences.createdActionGroups ?? loadPetPreferences(storage).createdActionGroups,
+    createdActionGroups,
+    suiteLibrary: synchronizeSuiteLibraryInput(preferences, createdActionGroups),
+    localAppState: synchronizeLocalAppStateInput(preferences),
   });
 
   try {
@@ -418,15 +595,135 @@ export function savePetPreferences(
   }
 }
 
-function createDefaultPetPreferences(): PetPreferences {
+export function exportActivePetSuitePackage(preferences: PetPreferences): PetSuitePackage {
+  const activeSuite = preferences.suiteLibrary.suites.find((suite) => suite.id === preferences.suiteLibrary.activeSuiteId)
+    ?? preferences.suiteLibrary.suites[0]
+    ?? createFallbackSuite(preferences);
+
   return {
-    petScale: DEFAULT_PET_SCALE,
-    restConfig: { ...DEFAULT_PET_REST_CONFIG },
+    format: 'z-pet-suite',
+    version: 1,
+    suite: createPortableSuite(activeSuite),
+  };
+}
+
+export function importPetSuitePackage(
+  preferences: PetPreferences,
+  suitePackage: unknown,
+): PetPreferences | null {
+  const portableSuite = sanitizePetSuitePackage(suitePackage);
+
+  if (!portableSuite) {
+    return null;
+  }
+
+  const importedSuite: PetSuite = {
+    id: createNextImportedSuiteId(preferences.suiteLibrary.suites),
+    ...portableSuite,
+  };
+
+  return sanitizePetPreferences({
+    ...preferences,
+    suiteLibrary: {
+      activeSuiteId: preferences.suiteLibrary.activeSuiteId,
+      suites: [
+        ...preferences.suiteLibrary.suites,
+        importedSuite,
+      ],
+    },
+    localAppState: preferences.localAppState,
+  });
+}
+
+function createPortableSuite(suite: PetSuite): PetPortableSuite {
+  return {
+    name: suite.name,
+    restConfig: { ...suite.restConfig },
+    appearanceSources: { ...suite.appearanceSources },
+    terminalActionGroupSettings: cloneTerminalActionGroupSettings(suite.terminalActionGroupSettings),
+    createdActionGroups: suite.createdActionGroups.map((group) => ({ ...group })),
+  };
+}
+
+function sanitizePetSuitePackage(value: unknown): PetPortableSuite | null {
+  if (typeof value !== 'object' || value === null) {
+    return null;
+  }
+
+  const candidate = value as { format?: unknown; version?: unknown; suite?: unknown };
+
+  if (candidate.format !== 'z-pet-suite' || candidate.version !== 1) {
+    return null;
+  }
+
+  const fallbackSuite: PetSuite = {
+    id: DEFAULT_PET_SUITE_ID,
+    name: DEFAULT_PET_SUITE_NAME,
+    restConfig: DEFAULT_PET_REST_CONFIG,
     appearanceSources: {},
     terminalActionGroupSettings: {},
     createdActionGroups: [],
-    galleryItems: [],
-    gallerySystemItemNames: {},
-    dividerPercent: DEFAULT_DIVIDER_PERCENT,
   };
+  const sanitizedSuite = sanitizeSuite(
+    typeof candidate.suite === 'object' && candidate.suite !== null
+      ? { id: DEFAULT_PET_SUITE_ID, ...candidate.suite }
+      : candidate.suite,
+    fallbackSuite,
+  );
+
+  return sanitizedSuite ? createPortableSuite(sanitizedSuite) : null;
+}
+
+function createNextImportedSuiteId(suites: PetSuite[]): string {
+  const existingIds = new Set(suites.map((suite) => suite.id));
+
+  for (let index = 1; ; index += 1) {
+    const suiteId = `suite-${index}`;
+
+    if (!existingIds.has(suiteId)) {
+      return suiteId;
+    }
+  }
+}
+
+function synchronizeSuiteLibraryInput(
+  preferences: PetPreferencesInput,
+  createdActionGroups: PetTerminalCreatedActionGroupInput[],
+): PetSuiteLibrary | undefined {
+  if (!preferences.suiteLibrary) {
+    return undefined;
+  }
+
+  return {
+    ...preferences.suiteLibrary,
+    suites: preferences.suiteLibrary.suites.map((suite) =>
+      suite.id === preferences.suiteLibrary?.activeSuiteId
+        ? {
+            ...suite,
+            restConfig: preferences.restConfig,
+            appearanceSources: preferences.appearanceSources,
+            terminalActionGroupSettings: preferences.terminalActionGroupSettings ?? {},
+            createdActionGroups,
+          }
+        : suite,
+    ),
+  };
+}
+
+function synchronizeLocalAppStateInput(preferences: PetPreferencesInput): PetLocalAppState | undefined {
+  if (!preferences.localAppState) {
+    return undefined;
+  }
+
+  return {
+    ...preferences.localAppState,
+    petScale: preferences.petScale,
+    galleryItems: preferences.galleryItems ?? [],
+    gallerySystemItemNames: preferences.gallerySystemItemNames ?? {},
+    dividerPercent: preferences.dividerPercent,
+  };
+}
+
+function createDefaultPetPreferences(): PetPreferences {
+  return sanitizePetPreferences({});
 }

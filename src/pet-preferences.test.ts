@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
 	DEFAULT_DIVIDER_PERCENT,
+	DEFAULT_PET_SUITE_ID,
+	DEFAULT_PET_SUITE_NAME,
 	DEFAULT_PET_SCALE,
+	exportActivePetSuitePackage,
+	importPetSuitePackage,
 	loadPetPreferences,
 	MAX_DIVIDER_PERCENT,
 	MAX_PET_SCALE,
@@ -51,7 +55,173 @@ describe("pet-preferences", () => {
 			galleryItems: [],
 			gallerySystemItemNames: {},
 			dividerPercent: DEFAULT_DIVIDER_PERCENT,
+			suiteLibrary: {
+				activeSuiteId: DEFAULT_PET_SUITE_ID,
+				suites: [
+					{
+						id: DEFAULT_PET_SUITE_ID,
+						name: DEFAULT_PET_SUITE_NAME,
+						restConfig: DEFAULT_PET_REST_CONFIG,
+						appearanceSources: {},
+						terminalActionGroupSettings: {},
+						createdActionGroups: [],
+					},
+				],
+			},
+			localAppState: {
+				petScale: DEFAULT_PET_SCALE,
+				galleryItems: [],
+				gallerySystemItemNames: {},
+				dividerPercent: DEFAULT_DIVIDER_PERCENT,
+			},
 		});
+	});
+
+	it("migrates legacy preferences into suite-scoped and local app state fields", () => {
+		const storage = createStorageStub();
+		storage.setItem(
+			PREFERENCES_KEY,
+			JSON.stringify({
+				petScale: 1.5,
+				restConfig: {
+					...DEFAULT_PET_REST_CONFIG,
+					idleRestDelayMs: 12_000,
+					restDurationMs: 4_500,
+				},
+				appearanceSources: {
+					idle: "data:image/png;base64,legacy-idle",
+				},
+				terminalActionGroupSettings: {
+					working: {
+						durationMs: 6_500,
+						selectedAppliedActionId: null,
+					},
+				},
+				createdActionGroups: [
+					{
+						id: "user-free-activity-1",
+						stateGroupId: "free-activity",
+						visualSlot: "rest-phone",
+						durationMs: 6_400,
+						selectedAppliedActionId: null,
+					},
+				],
+				galleryItems: [
+					{
+						id: "gallery-1",
+						name: "Quiet idle",
+						originalImageName: "quiet-idle.png",
+						userImageName: "安静待机",
+						src: "data:image/png;base64,gallery-idle",
+					},
+				],
+				gallerySystemItemNames: {
+					idle: "默认待机",
+				},
+				dividerPercent: 35,
+			}),
+		);
+
+		const preferences = loadPetPreferences(storage);
+
+		expect(preferences.suiteLibrary).toEqual({
+			activeSuiteId: DEFAULT_PET_SUITE_ID,
+			suites: [
+				{
+					id: DEFAULT_PET_SUITE_ID,
+					name: DEFAULT_PET_SUITE_NAME,
+					restConfig: {
+						...DEFAULT_PET_REST_CONFIG,
+						idleRestDelayMs: 12_000,
+						restDurationMs: 4_500,
+					},
+					appearanceSources: {
+						idle: "data:image/png;base64,legacy-idle",
+					},
+					terminalActionGroupSettings: {
+						working: {
+							durationMs: 6_500,
+							selectedAppliedActionId: null,
+						},
+					},
+					createdActionGroups: [
+						{
+							id: "user-free-activity-1",
+							stateGroupId: "free-activity",
+							visualSlot: "rest-phone",
+							durationMs: 6_400,
+							selectedAppliedActionId: null,
+						},
+					],
+				},
+			],
+		});
+		expect(preferences.localAppState).toEqual({
+			petScale: 1.5,
+			galleryItems: [
+				{
+					id: "gallery-1",
+					name: "Quiet idle",
+					originalImageName: "quiet-idle.png",
+					userImageName: "安静待机",
+					src: "data:image/png;base64,gallery-idle",
+				},
+			],
+			gallerySystemItemNames: {
+				idle: "默认待机",
+			},
+			dividerPercent: 35,
+		});
+	});
+
+	it("projects the active suite over legacy top-level suite fields", () => {
+		const preferences = sanitizePetPreferences({
+			petScale: 1,
+			restConfig: DEFAULT_PET_REST_CONFIG,
+			appearanceSources: {
+				idle: "data:image/png;base64,legacy-idle",
+			},
+			terminalActionGroupSettings: {},
+			createdActionGroups: [],
+			galleryItems: [],
+			gallerySystemItemNames: {},
+			dividerPercent: 50,
+			suiteLibrary: {
+				activeSuiteId: "suite-active",
+				suites: [
+					{
+						id: "suite-active",
+						name: "Active pet",
+						restConfig: {
+							...DEFAULT_PET_REST_CONFIG,
+							idleRestDelayMs: 15_000,
+							restDurationMs: 6_000,
+						},
+						appearanceSources: {
+							working: "data:image/png;base64,active-working",
+						},
+						terminalActionGroupSettings: {},
+						createdActionGroups: [],
+					},
+				],
+			},
+			localAppState: {
+				petScale: 1.25,
+				galleryItems: [],
+				gallerySystemItemNames: {},
+				dividerPercent: 35,
+			},
+		});
+
+		expect(preferences.restConfig).toMatchObject({
+			idleRestDelayMs: 15_000,
+			restDurationMs: 6_000,
+		});
+		expect(preferences.appearanceSources).toEqual({
+			working: "data:image/png;base64,active-working",
+		});
+		expect(preferences.petScale).toBe(1.25);
+		expect(preferences.dividerPercent).toBe(35);
 	});
 
 	it("keeps idle default unbound while preserving idle template candidates when settings are empty", () => {
@@ -145,7 +315,7 @@ describe("pet-preferences", () => {
 			}),
 		);
 
-		expect(loadPetPreferences(storage)).toEqual({
+		expect(loadPetPreferences(storage)).toMatchObject({
 			petScale: MAX_PET_SCALE,
 			restConfig: {
 				idleRestDelayMs: 60_000,
@@ -218,6 +388,53 @@ describe("pet-preferences", () => {
 		]);
 	});
 
+	it("rejects unsafe persisted image sources", () => {
+		const storage = createStorageStub();
+		storage.setItem(
+			PREFERENCES_KEY,
+			JSON.stringify({
+				appearanceSources: {
+					idle: "javascript:alert(1)",
+					working: "file:///Users/qzq/private.png",
+					"rest-phone": "data:text/html;base64,PHNjcmlwdD4=",
+					"rest-tiptoe": "/safe-rest-tiptoe.webp",
+				},
+				galleryItems: [
+					{
+						id: "unsafe-http",
+						name: "Remote",
+						src: "https://example.com/pet.png",
+					},
+					{
+						id: "unsafe-data",
+						name: "HTML",
+						src: "data:text/html;base64,PHNjcmlwdD4=",
+					},
+					{
+						id: "safe-data",
+						name: "Image",
+						src: "data:image/png;base64,abc",
+					},
+				],
+			}),
+		);
+
+		const preferences = loadPetPreferences(storage);
+
+		expect(preferences.appearanceSources).toEqual({
+			"rest-tiptoe": "/safe-rest-tiptoe.webp",
+		});
+		expect(preferences.galleryItems).toEqual([
+			{
+				id: "safe-data",
+				name: "Image",
+				originalImageName: "Image",
+				userImageName: "",
+				src: "data:image/png;base64,abc",
+			},
+		]);
+	});
+
 	it("loads legacy stored preferences without terminal metadata", () => {
 		const storage = createStorageStub();
 		storage.setItem(
@@ -236,7 +453,7 @@ describe("pet-preferences", () => {
 			}),
 		);
 
-		expect(loadPetPreferences(storage)).toEqual({
+		expect(loadPetPreferences(storage)).toMatchObject({
 			petScale: 1.5,
 			restConfig: {
 				idleRestDelayMs: 12_000,
@@ -639,7 +856,7 @@ describe("pet-preferences", () => {
 			gallerySystemItemNames: {},
 		});
 
-		expect(loadPetPreferences(storage)).toEqual({
+		expect(loadPetPreferences(storage)).toMatchObject({
 			petScale: 1.25,
 			restConfig: {
 				idleRestDelayMs: 12_000,
@@ -684,5 +901,177 @@ describe("pet-preferences", () => {
 			gallerySystemItemNames: {},
 			dividerPercent: 35,
 		});
+	});
+
+	it("exports only the active suite into a portable package", () => {
+		const preferences = sanitizePetPreferences({
+			petScale: 1.5,
+			restConfig: DEFAULT_PET_REST_CONFIG,
+			appearanceSources: {},
+			terminalActionGroupSettings: {},
+			createdActionGroups: [],
+			galleryItems: [
+				{
+					id: "gallery-local-only",
+					name: "Local only",
+					originalImageName: "local.png",
+					userImageName: "本机图库",
+					src: "data:image/png;base64,local",
+				},
+			],
+			gallerySystemItemNames: {
+				idle: "本机默认名",
+			},
+			dividerPercent: 35,
+			suiteLibrary: {
+				activeSuiteId: "suite-b",
+				suites: [
+					{
+						id: "suite-a",
+						name: "Suite A",
+						restConfig: DEFAULT_PET_REST_CONFIG,
+						appearanceSources: {
+							idle: "/suite-a-idle.webp",
+						},
+						terminalActionGroupSettings: {},
+						createdActionGroups: [],
+					},
+					{
+						id: "suite-b",
+						name: "Suite B",
+						restConfig: {
+							...DEFAULT_PET_REST_CONFIG,
+							idleRestDelayMs: 12_000,
+							restDurationMs: 4_500,
+						},
+						appearanceSources: {
+							working: "data:image/png;base64,suite-b-working",
+						},
+						terminalActionGroupSettings: {
+							working: {
+								durationMs: 6_500,
+								selectedAppliedActionId: null,
+							},
+						},
+						createdActionGroups: [
+							{
+								id: "created-1",
+								stateGroupId: "free-activity",
+								visualSlot: "rest-phone",
+								durationMs: 6_400,
+								selectedAppliedActionId: null,
+							},
+						],
+					},
+				],
+			},
+			localAppState: {
+				petScale: 1.5,
+				galleryItems: [],
+				gallerySystemItemNames: {},
+				dividerPercent: 35,
+			},
+		});
+
+		expect(exportActivePetSuitePackage(preferences)).toEqual({
+			format: "z-pet-suite",
+			version: 1,
+			suite: {
+				name: "Suite B",
+				restConfig: {
+					...DEFAULT_PET_REST_CONFIG,
+					idleRestDelayMs: 12_000,
+					restDurationMs: 4_500,
+				},
+				appearanceSources: {
+					working: "data:image/png;base64,suite-b-working",
+				},
+				terminalActionGroupSettings: {
+					working: {
+						durationMs: 6_500,
+						selectedAppliedActionId: null,
+					},
+				},
+				createdActionGroups: [
+					{
+						id: "created-1",
+						stateGroupId: "free-activity",
+						visualSlot: "rest-phone",
+						durationMs: 6_400,
+						selectedAppliedActionId: null,
+					},
+				],
+			},
+		});
+	});
+
+	it("imports a portable suite package as a new inactive local suite", () => {
+		const preferences = sanitizePetPreferences({
+			petScale: 1.25,
+			restConfig: DEFAULT_PET_REST_CONFIG,
+			appearanceSources: {},
+			terminalActionGroupSettings: {},
+			createdActionGroups: [],
+			galleryItems: [],
+			gallerySystemItemNames: {},
+			dividerPercent: 35,
+		});
+
+		const imported = importPetSuitePackage(preferences, {
+			format: "z-pet-suite",
+			version: 1,
+			suite: {
+				name: "  Imported Pet  ",
+				restConfig: {
+					...DEFAULT_PET_REST_CONFIG,
+					idleRestDelayMs: 15_000,
+					restDurationMs: 6_000,
+				},
+				appearanceSources: {
+					idle: "javascript:alert(1)",
+					working: "/imported-working.webp",
+				},
+				terminalActionGroupSettings: {
+					working: {
+						durationMs: 6_500,
+						selectedAppliedActionId: null,
+					},
+				},
+				createdActionGroups: [],
+			},
+		});
+
+		expect(imported).not.toBeNull();
+		expect(imported?.suiteLibrary.activeSuiteId).toBe(DEFAULT_PET_SUITE_ID);
+		expect(imported?.suiteLibrary.suites).toHaveLength(2);
+		expect(imported?.suiteLibrary.suites[1]).toMatchObject({
+			id: "suite-1",
+			name: "Imported Pet",
+			restConfig: {
+				...DEFAULT_PET_REST_CONFIG,
+				idleRestDelayMs: 15_000,
+				restDurationMs: 6_000,
+			},
+			appearanceSources: {
+				working: "/imported-working.webp",
+			},
+			terminalActionGroupSettings: {
+				working: {
+					durationMs: 6_500,
+					selectedAppliedActionId: null,
+				},
+			},
+		});
+		expect(imported?.petScale).toBe(1.25);
+		expect(imported?.dividerPercent).toBe(35);
+	});
+
+	it("fails safely for incompatible portable suite packages", () => {
+		const preferences = loadPetPreferences(createStorageStub());
+
+		expect(importPetSuitePackage(preferences, null)).toBeNull();
+		expect(importPetSuitePackage(preferences, { format: "z-pet-suite", version: 999 })).toBeNull();
+		expect(importPetSuitePackage(preferences, { format: "wrong", version: 1, suite: {} })).toBeNull();
+		expect(preferences.suiteLibrary.suites).toHaveLength(1);
 	});
 });
