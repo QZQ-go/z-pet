@@ -36,7 +36,7 @@ describe('createPetPreferencesService', () => {
       storage: createStorageStub(),
     });
 
-    expect(service.getSnapshot()).toEqual({
+    expect(service.getSnapshot()).toMatchObject({
 			petScale: 1,
 			restConfig: DEFAULT_PET_REST_CONFIG,
 			appearanceSources: {},
@@ -250,6 +250,224 @@ describe('createPetPreferencesService', () => {
       ],
       dividerPercent: 35,
     });
+  });
+
+  it('writes suite-scoped updates into the active suite without touching local app state', () => {
+    const service = createPetPreferencesService({ storage: createStorageStub() });
+
+    service.setDividerPercent(35);
+    const updated = service.setRestConfig({
+      ...DEFAULT_PET_REST_CONFIG,
+      idleRestDelayMs: 15_000,
+      restDurationMs: 6_000,
+    });
+
+    expect(updated.suiteLibrary.suites).toEqual([
+      expect.objectContaining({
+        restConfig: {
+          ...DEFAULT_PET_REST_CONFIG,
+          idleRestDelayMs: 15_000,
+          restDurationMs: 6_000,
+        },
+      }),
+    ]);
+    expect(updated.localAppState.dividerPercent).toBe(35);
+  });
+
+  it('switches the active suite projection while preserving local app state', () => {
+    const storage = createStorageStub();
+    storage.setItem(
+      'z-pet:preferences',
+      JSON.stringify({
+        suiteLibrary: {
+          activeSuiteId: 'suite-a',
+          suites: [
+            {
+              id: 'suite-a',
+              name: 'Suite A',
+              restConfig: {
+                ...DEFAULT_PET_REST_CONFIG,
+                idleRestDelayMs: 12_000,
+                restDurationMs: 4_500,
+              },
+              appearanceSources: {
+                idle: 'data:image/png;base64,suite-a-idle',
+              },
+              terminalActionGroupSettings: {},
+              createdActionGroups: [],
+            },
+            {
+              id: 'suite-b',
+              name: 'Suite B',
+              restConfig: {
+                ...DEFAULT_PET_REST_CONFIG,
+                idleRestDelayMs: 18_000,
+                restDurationMs: 7_500,
+              },
+              appearanceSources: {
+                working: 'data:image/png;base64,suite-b-working',
+              },
+              terminalActionGroupSettings: {},
+              createdActionGroups: [],
+            },
+          ],
+        },
+        localAppState: {
+          petScale: 1.25,
+          galleryItems: [],
+          gallerySystemItemNames: {},
+          dividerPercent: 35,
+        },
+      }),
+    );
+    const service = createPetPreferencesService({ storage });
+
+    const switched = service.setActiveSuiteId('suite-b');
+
+    expect(switched.suiteLibrary.activeSuiteId).toBe('suite-b');
+    expect(switched.restConfig).toMatchObject({
+      idleRestDelayMs: 18_000,
+      restDurationMs: 7_500,
+    });
+    expect(switched.appearanceSources).toEqual({
+      working: 'data:image/png;base64,suite-b-working',
+    });
+    expect(switched.petScale).toBe(1.25);
+    expect(switched.dividerPercent).toBe(35);
+  });
+
+  it('isolates nested terminal action settings in returned snapshots', () => {
+    const service = createPetPreferencesService({ storage: createStorageStub() });
+    service.setTerminalActionGroupSetting('working', {
+      durationMs: 6_500,
+      selectedAppliedActionId: null,
+    });
+
+    const snapshot = service.getSnapshot();
+    const projectedSetting = snapshot.terminalActionGroupSettings.working;
+    const suiteSetting = snapshot.suiteLibrary.suites[0]?.terminalActionGroupSettings.working;
+
+    if (!projectedSetting || !suiteSetting) {
+      throw new Error('Expected working settings to exist');
+    }
+
+    projectedSetting.durationMs = 1;
+    suiteSetting.durationMs = 2;
+
+    expect(service.getSnapshot().terminalActionGroupSettings.working).toEqual({
+      durationMs: 6_500,
+      selectedAppliedActionId: null,
+    });
+    expect(service.getSnapshot().suiteLibrary.suites[0]?.terminalActionGroupSettings.working).toEqual({
+      durationMs: 6_500,
+      selectedAppliedActionId: null,
+    });
+  });
+
+  it('creates a new suite without changing local app state', () => {
+    const service = createSeededService();
+
+    const created = service.createSuite('  Night Owl  ');
+
+    expect(created.suiteLibrary.activeSuiteId).toBe('suite-1');
+    expect(created.suiteLibrary.suites).toHaveLength(2);
+    expect(created.suiteLibrary.suites[created.suiteLibrary.suites.length - 1]).toMatchObject({
+      id: 'suite-1',
+      name: 'Night Owl',
+      restConfig: DEFAULT_PET_REST_CONFIG,
+      appearanceSources: {},
+      terminalActionGroupSettings: {},
+      createdActionGroups: [],
+    });
+    expect(created.petScale).toBe(1.25);
+    expect(created.dividerPercent).toBe(35);
+    expect(created.galleryItems).toEqual([
+      {
+        id: 'gallery-1',
+        name: 'Quiet idle',
+        originalImageName: 'quiet-idle.png',
+        userImageName: '安静待机',
+        src: 'data:image/png;base64,gallery-idle',
+      },
+    ]);
+  });
+
+  it('duplicates the active suite into an independent active suite', () => {
+    const service = createSeededService();
+
+    const duplicated = service.duplicateActiveSuite('  Working Copy  ');
+    service.setRestConfig({
+      ...DEFAULT_PET_REST_CONFIG,
+      idleRestDelayMs: 15_000,
+      restDurationMs: 6_000,
+    });
+
+    const originalSuite = service.getSnapshot().suiteLibrary.suites.find((suite) => suite.id === 'default-suite');
+    const duplicatedSuite = service.getSnapshot().suiteLibrary.suites.find((suite) => suite.id === duplicated.suiteLibrary.activeSuiteId);
+
+    expect(duplicated.suiteLibrary.activeSuiteId).toBe('suite-1');
+    expect(duplicatedSuite).toMatchObject({
+      id: 'suite-1',
+      name: 'Working Copy',
+      appearanceSources: {
+        idle: 'data:image/png;base64,custom-idle',
+      },
+      terminalActionGroupSettings: {
+        working: {
+          durationMs: 6_500,
+          selectedAppliedActionId: null,
+        },
+      },
+    });
+    expect(originalSuite?.restConfig).toMatchObject({
+      idleRestDelayMs: 12_000,
+      restDurationMs: 4_500,
+    });
+    expect(duplicatedSuite?.restConfig).toMatchObject({
+      idleRestDelayMs: 15_000,
+      restDurationMs: 6_000,
+    });
+  });
+
+  it('renames the active suite with normalized fallback names', () => {
+    const service = createPetPreferencesService({ storage: createStorageStub() });
+
+    expect(service.renameActiveSuite('  阿桃  ').suiteLibrary.suites[0]?.name).toBe('阿桃');
+    expect(service.renameActiveSuite('   ').suiteLibrary.suites[0]?.name).toBe('Default Pet');
+  });
+
+  it('deletes inactive suites without changing the active suite or local app state', () => {
+    const service = createSeededService();
+    const created = service.createSuite('Second pet');
+    const secondSuiteId = created.suiteLibrary.activeSuiteId;
+    service.setActiveSuiteId('default-suite');
+
+    const deleted = service.deleteSuite(secondSuiteId);
+
+    expect(deleted.suiteLibrary.activeSuiteId).toBe('default-suite');
+    expect(deleted.suiteLibrary.suites.map((suite) => suite.id)).toEqual(['default-suite']);
+    expect(deleted.petScale).toBe(1.25);
+    expect(deleted.dividerPercent).toBe(35);
+  });
+
+  it('moves to a safe remaining suite when deleting the active suite', () => {
+    const service = createPetPreferencesService({ storage: createStorageStub() });
+    service.createSuite('Second pet');
+
+    const deleted = service.deleteSuite('suite-1');
+
+    expect(deleted.suiteLibrary.activeSuiteId).toBe('default-suite');
+    expect(deleted.suiteLibrary.suites.map((suite) => suite.id)).toEqual(['default-suite']);
+    expect(deleted.restConfig).toEqual(DEFAULT_PET_REST_CONFIG);
+  });
+
+  it('keeps the last suite when delete is requested', () => {
+    const service = createPetPreferencesService({ storage: createStorageStub() });
+
+    const afterDelete = service.deleteSuite('default-suite');
+
+    expect(afterDelete.suiteLibrary.activeSuiteId).toBe('default-suite');
+    expect(afterDelete.suiteLibrary.suites).toHaveLength(1);
   });
 });
 

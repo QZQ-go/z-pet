@@ -1,7 +1,9 @@
 import type { PetVisualSlot } from './pet-appearance';
 import {
+  DEFAULT_PET_SUITE_NAME,
   type PetGalleryItem,
   type PetPreferences,
+  type PetSuite,
   loadPetPreferences,
   savePetPreferences,
   sanitizePetPreferences,
@@ -16,6 +18,11 @@ export interface PetPreferencesService {
   getSnapshot(): PetPreferences;
   subscribe(listener: (snapshot: PetPreferences) => void): () => void;
   reloadFromStorage(): PetPreferences;
+  setActiveSuiteId(suiteId: string): PetPreferences;
+  createSuite(name: string): PetPreferences;
+  duplicateActiveSuite(name: string): PetPreferences;
+  renameActiveSuite(name: string): PetPreferences;
+  deleteSuite(suiteId: string): PetPreferences;
   setPetScale(petScale: number): PetPreferences;
   setRestConfig(restConfig: PetRuntimeRestConfig): PetPreferences;
   setAppearanceSource(slot: PetVisualSlot, source: string): PetPreferences;
@@ -71,18 +78,113 @@ export function createPetPreferencesService({
     reloadFromStorage(): PetPreferences {
       return replace(loadPetPreferences(storage));
     },
-    setPetScale(petScale) {
-      return commit((currentSnapshot) => ({ ...currentSnapshot, petScale }));
-    },
-    setRestConfig(restConfig) {
+    setActiveSuiteId(suiteId) {
       return commit((currentSnapshot) => ({
         ...currentSnapshot,
+        suiteLibrary: {
+          ...currentSnapshot.suiteLibrary,
+          activeSuiteId: suiteId,
+        },
+      }));
+    },
+    createSuite(name) {
+      return commit((currentSnapshot) => {
+        const suite = createBlankSuite(currentSnapshot, name);
+
+        return {
+          ...currentSnapshot,
+          suiteLibrary: {
+            activeSuiteId: suite.id,
+            suites: [
+              ...currentSnapshot.suiteLibrary.suites,
+              suite,
+            ],
+          },
+        };
+      });
+    },
+    duplicateActiveSuite(name) {
+      return commit((currentSnapshot) => {
+        const activeSuite = getActiveSuite(currentSnapshot);
+        const suite = cloneSuite(activeSuite, {
+          id: createNextSuiteId(currentSnapshot),
+          name: normalizeSuiteName(name),
+        });
+
+        return {
+          ...currentSnapshot,
+          suiteLibrary: {
+            activeSuiteId: suite.id,
+            suites: [
+              ...currentSnapshot.suiteLibrary.suites,
+              suite,
+            ],
+          },
+        };
+      });
+    },
+    renameActiveSuite(name) {
+      return commit((currentSnapshot) => {
+        const activeSuiteId = currentSnapshot.suiteLibrary.activeSuiteId;
+
+        return {
+          ...currentSnapshot,
+          suiteLibrary: {
+            ...currentSnapshot.suiteLibrary,
+            suites: currentSnapshot.suiteLibrary.suites.map((suite) =>
+              suite.id === activeSuiteId
+                ? {
+                    ...suite,
+                    name: normalizeSuiteName(name),
+                  }
+                : suite,
+            ),
+          },
+        };
+      });
+    },
+    deleteSuite(suiteId) {
+      return commit((currentSnapshot) => {
+        if (currentSnapshot.suiteLibrary.suites.length <= 1) {
+          return currentSnapshot;
+        }
+
+        const suites = currentSnapshot.suiteLibrary.suites.filter((suite) => suite.id !== suiteId);
+
+        if (suites.length === currentSnapshot.suiteLibrary.suites.length || suites.length === 0) {
+          return currentSnapshot;
+        }
+
+        const activeSuiteId = currentSnapshot.suiteLibrary.activeSuiteId === suiteId
+          ? suites[0].id
+          : currentSnapshot.suiteLibrary.activeSuiteId;
+
+        return {
+          ...currentSnapshot,
+          suiteLibrary: {
+            activeSuiteId,
+            suites,
+          },
+        };
+      });
+    },
+    setPetScale(petScale) {
+      return commit((currentSnapshot) => ({
+        ...currentSnapshot,
+        petScale,
+        localAppState: {
+          ...currentSnapshot.localAppState,
+          petScale,
+        },
+      }));
+    },
+    setRestConfig(restConfig) {
+      return commit((currentSnapshot) => updateActiveSuite(currentSnapshot, {
         restConfig: { ...restConfig },
       }));
     },
     setAppearanceSource(slot, source) {
-      return commit((currentSnapshot) => ({
-        ...currentSnapshot,
+      return commit((currentSnapshot) => updateActiveSuite(currentSnapshot, {
         appearanceSources: {
           ...currentSnapshot.appearanceSources,
           [slot]: source,
@@ -92,18 +194,21 @@ export function createPetPreferencesService({
     resetAppearanceSource(slot) {
       return commit((currentSnapshot) => {
         const { [slot]: _removed, ...appearanceSources } = currentSnapshot.appearanceSources;
-        return {
-          ...currentSnapshot,
-          appearanceSources,
-        };
+        return updateActiveSuite(currentSnapshot, { appearanceSources });
       });
     },
     setDividerPercent(dividerPercent) {
-      return commit((currentSnapshot) => ({ ...currentSnapshot, dividerPercent }));
-    },
-    setTerminalActionGroupSetting(slot, setting) {
       return commit((currentSnapshot) => ({
         ...currentSnapshot,
+        dividerPercent,
+        localAppState: {
+          ...currentSnapshot.localAppState,
+          dividerPercent,
+        },
+      }));
+    },
+    setTerminalActionGroupSetting(slot, setting) {
+      return commit((currentSnapshot) => updateActiveSuite(currentSnapshot, {
         terminalActionGroupSettings: {
           ...currentSnapshot.terminalActionGroupSettings,
           [slot]: setting,
@@ -113,30 +218,39 @@ export function createPetPreferencesService({
     resetTerminalActionGroupSetting(slot) {
       return commit((currentSnapshot) => {
         const { [slot]: _removed, ...terminalActionGroupSettings } = currentSnapshot.terminalActionGroupSettings;
-        return {
-          ...currentSnapshot,
-          terminalActionGroupSettings,
-        };
+        return updateActiveSuite(currentSnapshot, { terminalActionGroupSettings });
       });
     },
     setGalleryItems(galleryItems) {
       return commit((currentSnapshot) => ({
         ...currentSnapshot,
         galleryItems: [...galleryItems],
+        localAppState: {
+          ...currentSnapshot.localAppState,
+          galleryItems: [...galleryItems],
+        },
       }));
     },
     setGalleryItemUserImageName(itemId, userImageName) {
-      return commit((currentSnapshot) => ({
-        ...currentSnapshot,
-        galleryItems: currentSnapshot.galleryItems.map((item) =>
+      return commit((currentSnapshot) => {
+        const galleryItems = currentSnapshot.galleryItems.map((item) =>
           item.id === itemId
             ? {
                 ...item,
                 userImageName,
               }
-          : item,
-        ),
-      }));
+           : item,
+        );
+
+        return {
+          ...currentSnapshot,
+          galleryItems,
+          localAppState: {
+            ...currentSnapshot.localAppState,
+            galleryItems,
+          },
+        };
+      });
     },
     setGallerySystemItemName(itemId, name) {
       return commit((currentSnapshot) => {
@@ -152,16 +266,86 @@ export function createPetPreferencesService({
         return {
           ...currentSnapshot,
           gallerySystemItemNames: nextGallerySystemItemNames,
+          localAppState: {
+            ...currentSnapshot.localAppState,
+            gallerySystemItemNames: nextGallerySystemItemNames,
+          },
         };
       });
     },
     resetSurfaceEditablePreferences() {
-      return commit((currentSnapshot) => ({
-        ...currentSnapshot,
+      return commit((currentSnapshot) => updateActiveSuite(currentSnapshot, {
         restConfig: { ...DEFAULT_PET_REST_CONFIG },
         appearanceSources: {},
       }));
     },
+  };
+}
+
+function createBlankSuite(preferences: PetPreferences, name: string): PetSuite {
+  return {
+    id: createNextSuiteId(preferences),
+    name: normalizeSuiteName(name),
+    restConfig: { ...DEFAULT_PET_REST_CONFIG },
+    appearanceSources: {},
+    terminalActionGroupSettings: {},
+    createdActionGroups: [],
+  };
+}
+
+function createNextSuiteId(preferences: PetPreferences): string {
+  const existingSuiteIds = new Set(preferences.suiteLibrary.suites.map((suite) => suite.id));
+  let index = 1;
+
+  while (existingSuiteIds.has(`suite-${index}`)) {
+    index += 1;
+  }
+
+  return `suite-${index}`;
+}
+
+function normalizeSuiteName(name: string): string {
+  const normalizedName = name.trim();
+  return normalizedName.length > 0 ? normalizedName : DEFAULT_PET_SUITE_NAME;
+}
+
+function getActiveSuite(preferences: PetPreferences): PetSuite {
+  return preferences.suiteLibrary.suites.find((suite) => suite.id === preferences.suiteLibrary.activeSuiteId)
+    ?? preferences.suiteLibrary.suites[0];
+}
+
+function cloneSuite(suite: PetSuite, overrides: Pick<PetSuite, 'id' | 'name'>): PetSuite {
+  return {
+    id: overrides.id,
+    name: overrides.name,
+    restConfig: { ...suite.restConfig },
+    appearanceSources: { ...suite.appearanceSources },
+    terminalActionGroupSettings: cloneTerminalActionGroupSettings(suite.terminalActionGroupSettings),
+    createdActionGroups: suite.createdActionGroups.map((group) => ({ ...group })),
+  };
+}
+
+function updateActiveSuite(
+  preferences: PetPreferences,
+  suitePatch: Partial<Omit<PetSuite, 'id' | 'name'>>,
+): PetPreferences {
+  const activeSuiteId = preferences.suiteLibrary.activeSuiteId;
+  const suiteLibrary = {
+    ...preferences.suiteLibrary,
+    suites: preferences.suiteLibrary.suites.map((suite) =>
+      suite.id === activeSuiteId
+        ? {
+            ...suite,
+            ...suitePatch,
+          }
+        : suite,
+    ),
+  };
+
+  return {
+    ...preferences,
+    ...suitePatch,
+    suiteLibrary,
   };
 }
 
@@ -170,8 +354,32 @@ function clonePreferences(preferences: PetPreferences): PetPreferences {
     ...preferences,
     restConfig: { ...preferences.restConfig },
     appearanceSources: { ...preferences.appearanceSources },
-    terminalActionGroupSettings: { ...preferences.terminalActionGroupSettings },
+    terminalActionGroupSettings: cloneTerminalActionGroupSettings(preferences.terminalActionGroupSettings),
+    createdActionGroups: preferences.createdActionGroups.map((group) => ({ ...group })),
     galleryItems: preferences.galleryItems.map((item) => ({ ...item })),
     gallerySystemItemNames: { ...preferences.gallerySystemItemNames },
+    suiteLibrary: {
+      activeSuiteId: preferences.suiteLibrary.activeSuiteId,
+      suites: preferences.suiteLibrary.suites.map((suite) => ({
+        ...suite,
+        restConfig: { ...suite.restConfig },
+        appearanceSources: { ...suite.appearanceSources },
+        terminalActionGroupSettings: cloneTerminalActionGroupSettings(suite.terminalActionGroupSettings),
+        createdActionGroups: suite.createdActionGroups.map((group) => ({ ...group })),
+      })),
+    },
+    localAppState: {
+      ...preferences.localAppState,
+      galleryItems: preferences.localAppState.galleryItems.map((item) => ({ ...item })),
+      gallerySystemItemNames: { ...preferences.localAppState.gallerySystemItemNames },
+    },
   };
+}
+
+function cloneTerminalActionGroupSettings(
+  settings: Partial<Record<PetVisualSlot, PetActionGroupSetting>>,
+): Partial<Record<PetVisualSlot, PetActionGroupSetting>> {
+  return Object.fromEntries(
+    Object.entries(settings).map(([slot, setting]) => [slot, { ...setting }]),
+  ) as Partial<Record<PetVisualSlot, PetActionGroupSetting>>;
 }
