@@ -1508,6 +1508,74 @@ animation: pet-action-review-tilt-once 900ms cubic-bezier(0.22, 1, 0.36, 1) 1 bo
   line-height: 1.6;
 }
 
+.pet-console-traits-summary {
+  display: grid;
+  gap: 14px;
+  padding: 20px 22px;
+  border: 1px solid var(--pet-console-border);
+  border-radius: 20px;
+  background:
+    radial-gradient(circle at top right, rgba(0, 113, 227, 0.08), transparent 38%),
+    var(--pet-console-surface);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+}
+
+.pet-console-traits-summary__headline {
+  display: grid;
+  gap: 8px;
+}
+
+.pet-console-traits-summary__headline h3 {
+  margin: 0;
+  font-family: var(--pet-console-font-display);
+  font-size: 26px;
+  line-height: 1.12;
+  letter-spacing: -0.03em;
+  font-weight: 600;
+}
+
+.pet-console-traits-summary__headline p,
+.pet-console-traits-summary__preference {
+  margin: 0;
+  color: var(--pet-console-muted);
+  font-family: var(--pet-console-font-body);
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.pet-console-text-input,
+.pet-console-textarea {
+  box-sizing: border-box;
+  width: 100%;
+  border: 1px solid var(--pet-console-border);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--pet-console-surface-soft) 72%, white 28%);
+  color: var(--pet-console-text);
+  font: inherit;
+}
+
+.pet-console-text-input {
+  min-height: 48px;
+  padding: 0 14px;
+}
+
+.pet-console-textarea {
+  resize: vertical;
+  min-height: 140px;
+  padding: 12px 14px;
+}
+
+.pet-console-text-input::placeholder,
+.pet-console-textarea::placeholder {
+  color: var(--pet-console-subtle);
+}
+
+.pet-console-text-input:focus-visible,
+.pet-console-textarea:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--pet-console-accent) 72%, white 28%);
+  outline-offset: 2px;
+}
+
 .pet-terminal-list-controls {
   display: flex;
   align-items: center;
