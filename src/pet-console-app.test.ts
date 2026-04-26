@@ -289,7 +289,7 @@ describe("pet-console-app", () => {
 			root.querySelector('[data-console-panel="overview"]'),
 		).not.toBeNull();
 		expect(root.querySelector('[data-console-summary="hero"]')).not.toBeNull();
-		expect(root.querySelectorAll("[data-console-nav]")).toHaveLength(5);
+		expect(root.querySelectorAll("[data-console-nav]")).toHaveLength(6);
 		expect(
 			root
 				.querySelector('[data-console-nav="overview"]')
@@ -369,12 +369,12 @@ describe("pet-console-app", () => {
 			root.querySelectorAll<HTMLElement>("[data-console-nav]"),
 		);
 
-		expect(navItems).toHaveLength(5);
+		expect(navItems).toHaveLength(6);
 		expect(
 			navItems.map((item) =>
 				item.querySelector("[data-console-nav-label]")?.textContent?.trim(),
 			),
-		).toEqual(["概览", "桌宠终端", "图片库", "节奏控制", "高级设置"]);
+		).toEqual(["概览", "桌宠属性", "桌宠终端", "图片库", "节奏控制", "高级设置"]);
 		expect(root.querySelector(".pet-console-shell")).not.toBeNull();
 		expect(root.querySelector("[data-console-shell-layout]")).toBeNull();
 		expect(root.querySelector(".pet-console-shell--overview")).toBeNull();
@@ -391,9 +391,108 @@ describe("pet-console-app", () => {
 		expect(root.querySelector('[data-console-panel="parameters"]')).toBeNull();
 		expect(root.querySelector('[data-console-panel="divider"]')).toBeNull();
 		expect(root.querySelector('[data-console-summary="hero"]')).not.toBeNull();
-		expect(root.querySelectorAll("[data-console-summary-row]")).toHaveLength(5);
+		expect(root.querySelectorAll("[data-console-summary-row]")).toHaveLength(6);
 		expect(root.querySelector("[data-console-overview-grid]")).toBeNull();
 		expect(root.textContent).toContain("Control Panel");
+	});
+
+	it("switches to the pet-traits page and keeps trait inputs in local console state only", () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+
+		root.querySelector<HTMLElement>('[data-console-nav="traits"]')?.click();
+
+		expect(
+			root
+				.querySelector('[data-console-nav="traits"]')
+				?.getAttribute("aria-current"),
+		).toBe("page");
+		expect(root.querySelector('[data-console-panel="traits"]')).not.toBeNull();
+
+		const nameInput = root.querySelector<HTMLInputElement>(
+			'[data-traits-setting="name"]',
+		);
+		const gentleInput = root.querySelector<HTMLInputElement>(
+			'[data-traits-setting="gentle"]',
+		);
+		const sharpInput = root.querySelector<HTMLInputElement>(
+			'[data-traits-setting="sharp"]',
+		);
+		const humorInput = root.querySelector<HTMLInputElement>(
+			'[data-traits-setting="humor"]',
+		);
+		const talkativeInput = root.querySelector<HTMLInputElement>(
+			'[data-traits-setting="talkative"]',
+		);
+		const preferenceInput = root.querySelector<HTMLTextAreaElement>(
+			'[data-traits-setting="preference"]',
+		);
+
+		if (
+			!nameInput ||
+			!gentleInput ||
+			!sharpInput ||
+			!humorInput ||
+			!talkativeInput ||
+			!preferenceInput
+		) {
+			throw new Error("Expected pet traits controls to mount");
+		}
+
+		nameInput.value = "阿桃";
+		gentleInput.value = "82";
+		sharpInput.value = "18";
+		humorInput.value = "73";
+		talkativeInput.value = "91";
+		preferenceInput.value = "喜欢深夜聊天和夸夸。";
+
+		nameInput.dispatchEvent(new Event("input", { bubbles: true }));
+		gentleInput.dispatchEvent(new Event("input", { bubbles: true }));
+		sharpInput.dispatchEvent(new Event("input", { bubbles: true }));
+		humorInput.dispatchEvent(new Event("input", { bubbles: true }));
+		talkativeInput.dispatchEvent(new Event("input", { bubbles: true }));
+		preferenceInput.dispatchEvent(new Event("input", { bubbles: true }));
+
+		expect(
+			root.querySelector('[data-traits-display="name"]')?.textContent,
+		).toContain("阿桃");
+		expect(
+			root.querySelector('[data-traits-output="gentle"]')?.textContent?.trim(),
+		).toBe("82");
+		expect(
+			root.querySelector('[data-traits-output="sharp"]')?.textContent?.trim(),
+		).toBe("18");
+		expect(
+			root.querySelector('[data-traits-output="humor"]')?.textContent?.trim(),
+		).toBe("73");
+		expect(
+			root.querySelector('[data-traits-output="talkative"]')?.textContent?.trim(),
+		).toBe("91");
+		expect(
+			root.querySelector('[data-traits-display="preference"]')?.textContent,
+		).toContain("喜欢深夜聊天和夸夸。");
+
+		const savedPreferences = loadPetPreferences(storage);
+		expect(savedPreferences.gallerySystemItemNames).toEqual({});
+		expect(root.innerHTML).not.toContain("data-traits-setting=\"name\" value=\"阿桃\"");
+
+		const rerenderedRoot = document.createElement("div");
+		mountPetConsoleApp(rerenderedRoot, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+		rerenderedRoot
+			.querySelector<HTMLElement>('[data-console-nav="traits"]')
+			?.click();
+		expect(
+			rerenderedRoot.querySelector<HTMLInputElement>('[data-traits-setting="name"]')
+				?.value,
+		).toBe("");
 	});
 
 	it("opens the intended panel when clicking an overview summary row", () => {
@@ -449,6 +548,30 @@ describe("pet-console-app", () => {
 				?.getAttribute("aria-current"),
 		).toBe("page");
 		expect(root.querySelector('[data-console-panel="gallery"]')).not.toBeNull();
+		expect(root.querySelector('[data-console-panel="overview"]')).toBeNull();
+	});
+
+	it("honors the requested pet-traits section from the url", () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+
+		window.history.replaceState(
+			{},
+			"",
+			"http://localhost:3000/?view=console&section=traits",
+		);
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+
+		expect(
+			root
+				.querySelector('[data-console-nav="traits"]')
+				?.getAttribute("aria-current"),
+		).toBe("page");
+		expect(root.querySelector('[data-console-panel="traits"]')).not.toBeNull();
 		expect(root.querySelector('[data-console-panel="overview"]')).toBeNull();
 	});
 

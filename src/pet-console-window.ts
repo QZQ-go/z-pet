@@ -12,7 +12,7 @@ const PET_CONSOLE_WINDOW_WIDTH_RATIO = 0.88;
 const PET_CONSOLE_WINDOW_HEIGHT_RATIO = 0.9;
 
 export interface OpenPetConsoleWindowOptions {
-  section?: 'overview' | 'assets' | 'gallery' | 'parameters' | 'divider';
+  section?: 'overview' | 'traits' | 'assets' | 'gallery' | 'parameters' | 'divider';
 }
 
 function clampWindowDimension(value: number, min: number, max: number): number {

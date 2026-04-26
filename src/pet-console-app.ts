@@ -39,6 +39,13 @@ import {
 type PetGalleryOrigin = "system" | "user";
 type PetTerminalAssetsPage = "list" | "picker";
 type PetTerminalActionGroupFilter = "all" | PetTerminalStateGroupId;
+type PetTraitDimension = "gentle" | "sharp" | "humor" | "talkative";
+
+interface PetTraitsDraft {
+	name: string;
+	personality: Record<PetTraitDimension, number>;
+	preference: string;
+}
 
 const TERMINAL_ACTION_GROUPS_PER_PAGE = 5;
 const TERMINAL_ONCE_PREVIEW_CYCLE_DURATION_MS = 4000;
@@ -49,6 +56,12 @@ const PET_CONSOLE_SECTIONS = [
 		title: "概览",
 		eyebrow: "Overview",
 		summary: "当前状态、覆盖情况与关键入口。",
+	},
+	{
+		id: "traits",
+		title: "桌宠属性",
+		eyebrow: "Traits",
+		summary: "定义名字、性格与个人偏好。",
 	},
 	{
 		id: "assets",
@@ -75,6 +88,44 @@ const PET_CONSOLE_SECTIONS = [
 		summary: "低频技术项与分割线调整。",
 	},
 ] as const;
+
+const PET_TRAIT_DIMENSIONS: ReadonlyArray<{
+	id: PetTraitDimension;
+	title: string;
+	hint: string;
+}> = [
+	{
+		id: "gentle",
+		title: "温柔",
+		hint: "语气更柔和，更偏向安抚与照顾。",
+	},
+	{
+		id: "sharp",
+		title: "毒舌",
+		hint: "吐槽更直接，但仍保留角色感而不是攻击感。",
+	},
+	{
+		id: "humor",
+		title: "幽默",
+		hint: "更爱接梗、开玩笑和做轻松回应。",
+	},
+	{
+		id: "talkative",
+		title: "话痨",
+		hint: "更主动展开话题，回应也更长。",
+	},
+];
+
+const DEFAULT_PET_TRAITS_DRAFT: PetTraitsDraft = {
+	name: "",
+	personality: {
+		gentle: 50,
+		sharp: 50,
+		humor: 50,
+		talkative: 50,
+	},
+	preference: "",
+};
 
 const PET_GALLERY_SYSTEM_COPY: Record<
 	PetVisualSlot,
@@ -269,6 +320,129 @@ function escapeHtml(value: string): string {
 		.replace(/>/g, "&gt;")
 		.replace(/"/g, "&quot;")
 		.replace(/'/g, "&#39;");
+}
+
+function createDefaultPetTraitsDraft(): PetTraitsDraft {
+	return {
+		name: DEFAULT_PET_TRAITS_DRAFT.name,
+		personality: { ...DEFAULT_PET_TRAITS_DRAFT.personality },
+		preference: DEFAULT_PET_TRAITS_DRAFT.preference,
+	};
+}
+
+function clampPetTraitScore(value: number): number {
+	if (!Number.isFinite(value)) {
+		return 50;
+	}
+
+	return Math.max(0, Math.min(100, Math.round(value)));
+}
+
+function resolvePetTraitsDisplayName(traitsDraft: PetTraitsDraft): string {
+	const normalizedName = traitsDraft.name.trim();
+	return normalizedName.length > 0 ? normalizedName : "未命名桌宠";
+}
+
+function resolvePetTraitsPreferencePreview(traitsDraft: PetTraitsDraft): string {
+	const normalizedPreference = traitsDraft.preference.trim();
+	return normalizedPreference.length > 0
+		? normalizedPreference
+		: "还没有填写个人偏好；你可以记录喜欢的话题、互动方式或希望避开的语气。";
+}
+
+function resolvePetTraitsDominantSummary(traitsDraft: PetTraitsDraft): string {
+	const rankedTraits = PET_TRAIT_DIMENSIONS.map((trait) => ({
+		...trait,
+		score: traitsDraft.personality[trait.id],
+	})).sort((left, right) => right.score - left.score);
+
+	return rankedTraits
+		.slice(0, 2)
+		.map((trait) => `${trait.title} ${trait.score}`)
+		.join(" · ");
+}
+
+function renderPetTraitsPanel({
+	traitsDraft,
+}: {
+	traitsDraft: PetTraitsDraft;
+}): string {
+	const escapedName = escapeHtml(traitsDraft.name);
+	const escapedPreference = escapeHtml(traitsDraft.preference);
+	const displayName = escapeHtml(resolvePetTraitsDisplayName(traitsDraft));
+	const preferencePreview = escapeHtml(resolvePetTraitsPreferencePreview(traitsDraft));
+	const dominantSummary = escapeHtml(resolvePetTraitsDominantSummary(traitsDraft));
+
+	return `
+		<section class="pet-console-panel" data-console-panel="traits">
+			<div class="pet-console-section__header">
+				<div class="pet-console-section__heading">
+					<p class="pet-console-section__eyebrow">Traits</p>
+					<h2>桌宠属性</h2>
+					<p class="pet-console-section__caption">定义这只桌宠的身份与交流倾向，不包含动作编排。</p>
+				</div>
+			</div>
+			<div class="pet-console-traits-summary" data-traits-summary>
+				<div class="pet-console-traits-summary__headline">
+					<p class="pet-console-section__eyebrow">Identity</p>
+					<h3 data-traits-display="name">${displayName}</h3>
+					<p data-traits-display="tone">${dominantSummary}</p>
+				</div>
+				<p class="pet-console-traits-summary__preference" data-traits-display="preference">${preferencePreview}</p>
+			</div>
+			<label class="pet-console-field" for="console-pet-traits-name">
+				<div class="pet-console-field__header">
+					<span class="pet-console-field__title">名称</span>
+				</div>
+				<input
+					id="console-pet-traits-name"
+					class="pet-console-text-input"
+					data-traits-setting="name"
+					type="text"
+					maxlength="24"
+					placeholder="给这只桌宠起个名字"
+					value="${escapedName}"
+				/>
+				<span class="pet-console-field__hint">这个名字会作为控制台里识别这只桌宠身份的前端草稿显示。</span>
+			</label>
+			<div class="pet-console-slider-grid" data-traits-personality-grid>
+				${PET_TRAIT_DIMENSIONS.map((trait) => {
+					const score = traitsDraft.personality[trait.id];
+					return `
+						<label class="pet-console-field" for="console-pet-traits-${trait.id}">
+							<div class="pet-console-field__header">
+								<span class="pet-console-field__title">${trait.title}</span>
+								<output data-traits-output="${trait.id}">${score}</output>
+							</div>
+							<input
+								id="console-pet-traits-${trait.id}"
+								data-traits-setting="${trait.id}"
+								type="range"
+								min="0"
+								max="100"
+								step="1"
+								value="${score}"
+							/>
+							<span class="pet-console-field__hint">${trait.hint}</span>
+						</label>
+					`;
+				}).join("")}
+			</div>
+			<label class="pet-console-field" for="console-pet-traits-preference">
+				<div class="pet-console-field__header">
+					<span class="pet-console-field__title">个人偏好</span>
+				</div>
+				<textarea
+					id="console-pet-traits-preference"
+					class="pet-console-textarea"
+					data-traits-setting="preference"
+					rows="5"
+					placeholder="记录它喜欢的话题、互动方式，或者你希望它保持的语气。"
+				>${escapedPreference}</textarea>
+				<span class="pet-console-field__hint">当前只保留在本次控制台会话里，刷新后回到默认草稿。</span>
+			</label>
+		</section>
+	`.trim();
 }
 
 function resolveFirstNonEmptyGalleryLabel(...values: unknown[]): string | null {
@@ -1382,6 +1556,7 @@ function renderConsoleMarkup({
 	createdActionGroups,
 	bundledGalleryItems,
 	gallerySystemItemNames,
+	traitsDraft,
 	activeSection,
 	openGalleryMenuId,
 	activeTerminalAssetsPage,
@@ -1415,6 +1590,7 @@ function renderConsoleMarkup({
 	terminalPickerCurrentItemId: string | null;
 	bundledGalleryItems: readonly BundledSystemGalleryItem[];
 	gallerySystemItemNames: Record<string, string>;
+	traitsDraft: PetTraitsDraft;
 }): string {
 	const customizedCount = Object.keys(appearanceSources).length;
 	const systemGalleryItems = createSystemGalleryItems(
@@ -1445,7 +1621,9 @@ function renderConsoleMarkup({
 	const shyAreaPercent = 100 - dividerPercent;
 	const overviewSummaryRows = PET_CONSOLE_SECTIONS.map((section) => {
 		const summaryMeta =
-			section.id === "assets"
+			section.id === "traits"
+				? `${resolvePetTraitsDisplayName(traitsDraft)} · ${resolvePetTraitsDominantSummary(traitsDraft)}`
+				: section.id === "assets"
 				? overrideSummary
 				: section.id === "gallery"
 					? `System ${systemGalleryItems.length} · User ${galleryItems.length}`
@@ -1484,6 +1662,8 @@ function renderConsoleMarkup({
 					</div>
 				</section>
 			`.trim()
+			: activeSection === "traits"
+				? renderPetTraitsPanel({ traitsDraft })
 			: activeSection === "assets"
 				? `
 					<section class="pet-console-panel" data-console-panel="assets">
@@ -1662,6 +1842,7 @@ export function mountPetConsoleApp(
 	let terminalPickerSearchQuery = "";
 	let terminalPickerCurrentItemId: string | null = null;
 	let openGalleryMenuId: string | null = null;
+	let traitsDraft = createDefaultPetTraitsDraft();
 	let galleryRootEventsController: AbortController | null = null;
 	const terminalOncePreviewTimers = new Set<ReturnType<typeof setTimeout>>();
 	let isApplyingLocalPreferenceWrite = false;
@@ -2075,6 +2256,7 @@ export function mountPetConsoleApp(
 			gallerySystemItemNames: preferences.gallerySystemItemNames,
 			terminalActionGroupSettings: preferences.terminalActionGroupSettings,
 			createdActionGroups: preferences.createdActionGroups,
+			traitsDraft,
 			bundledGalleryItems,
 			activeSection,
 			openGalleryMenuId,
@@ -2109,6 +2291,93 @@ export function mountPetConsoleApp(
 				syncMarkup();
 			});
 		});
+
+		if (activeSection === "traits") {
+			const nameInput = root.querySelector<HTMLInputElement>(
+				'[data-traits-setting="name"]',
+			);
+			const preferenceInput = root.querySelector<HTMLTextAreaElement>(
+				'[data-traits-setting="preference"]',
+			);
+			const personalityInputs = Object.fromEntries(
+				PET_TRAIT_DIMENSIONS.map((trait) => [
+					trait.id,
+					root.querySelector<HTMLInputElement>(
+						`[data-traits-setting="${trait.id}"]`,
+					),
+				]),
+			) as Record<PetTraitDimension, HTMLInputElement | null>;
+
+			if (
+				!nameInput ||
+				!preferenceInput ||
+				PET_TRAIT_DIMENSIONS.some((trait) => !personalityInputs[trait.id])
+			) {
+				throw new Error("Console pet traits controls failed to mount");
+			}
+
+			const syncTraitsPanel = (): void => {
+				traitsDraft = {
+					name: nameInput.value,
+					preference: preferenceInput.value,
+					personality: PET_TRAIT_DIMENSIONS.reduce<
+						Record<PetTraitDimension, number>
+					>((nextPersonality, trait) => {
+							nextPersonality[trait.id] = clampPetTraitScore(
+								Number(personalityInputs[trait.id]?.value ?? 50),
+							);
+							return nextPersonality;
+						},
+						{
+							gentle: 50,
+							sharp: 50,
+							humor: 50,
+							talkative: 50,
+						},
+					),
+				};
+
+				const nameDisplay = root.querySelector<HTMLElement>(
+					'[data-traits-display="name"]',
+				);
+				const toneDisplay = root.querySelector<HTMLElement>(
+					'[data-traits-display="tone"]',
+				);
+				const preferenceDisplay = root.querySelector<HTMLElement>(
+					'[data-traits-display="preference"]',
+				);
+
+				if (nameDisplay) {
+					nameDisplay.textContent = resolvePetTraitsDisplayName(traitsDraft);
+				}
+
+				if (toneDisplay) {
+					toneDisplay.textContent = resolvePetTraitsDominantSummary(traitsDraft);
+				}
+
+				if (preferenceDisplay) {
+					preferenceDisplay.textContent = resolvePetTraitsPreferencePreview(
+						traitsDraft,
+					);
+				}
+
+				PET_TRAIT_DIMENSIONS.forEach((trait) => {
+					const output = root.querySelector<HTMLOutputElement>(
+						`[data-traits-output="${trait.id}"]`,
+					);
+
+					if (output) {
+						output.textContent = String(traitsDraft.personality[trait.id]);
+					}
+				});
+			};
+
+			nameInput.addEventListener("input", syncTraitsPanel);
+			preferenceInput.addEventListener("input", syncTraitsPanel);
+			PET_TRAIT_DIMENSIONS.forEach((trait) => {
+				personalityInputs[trait.id]?.addEventListener("input", syncTraitsPanel);
+			});
+		}
 
 		if (activeSection === "parameters") {
 			const idleRestDelayInput = root.querySelector<HTMLInputElement>(
