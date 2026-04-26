@@ -2,8 +2,8 @@
 
 > 状态：active
 > 维护人：qzq
-> 最后更新：2026-04-24
-> 更新触发：新增或删除架构文档、核心模块职责变化、入口文件或关键代码位置迁移
+> 最后更新：2026-04-26
+> 更新触发：新增或删除架构文档、核心模块职责变化、桌宠套组 / profile 边界变化、入口文件或关键代码位置迁移
 
 ## 目录职责
 
@@ -99,6 +99,13 @@
 - 聚焦偏好设置、应用状态、跨窗口共享与设置表面边界
 - 包含当前偏好设置相关的主要代码位置与长期收敛方向
 
+### [pet-suite-profile-boundary.md](./pet-suite-profile-boundary.md)
+
+回答“可分享的桌宠套组、本机应用状态和敏感凭据之间如何分层”。
+
+- 聚焦套组数据空间、导入导出、切换、复制与敏感 AI 配置边界
+- 明确 suite-scoped data、app-scoped data 和 credential-scoped data 的归属
+
 ### [control-surface.md](./control-surface.md)
 
 回答“用户和宿主环境如何向桌宠发出命令”。
@@ -117,8 +124,8 @@
 
 1. 先读 `overview.md`，建立整体心智模型
 2. 再读 `pet-runtime.md`、`pet-scheduler-design.md`、`pet-orchestrator-design.md`、`pet-action-group-contract.md`、`pet-action-motion-semantics.md`、`pet-action-handoff-stability.md`、`terminal-once-preview-lifecycle.md` 和 `pet-image-manager-design.md`，理解运行时内部的行为、编排、命名边界、动作交接稳定性、终端 once preview 例外与素材边界
-3. 再读 `preferences-state.md` 和 `control-surface.md`，理解共享配置边界与入口边界
-4. 最后读 `ai-gateway.md`，确认未来扩展接口
+3. 再读 `preferences-state.md`、`pet-suite-profile-boundary.md` 和 `control-surface.md`，理解共享配置、套组/profile 数据空间与入口边界
+4. 最后读 `ai-gateway.md`，确认未来扩展接口与敏感凭据边界
 
 ## 质量标准
 

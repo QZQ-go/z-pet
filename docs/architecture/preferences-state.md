@@ -2,8 +2,8 @@
 
 > 状态：active
 > 维护人：qzq
-> 最后更新：2026-04-16
-> 更新触发：偏好设置结构变化、设置入口变化、跨窗口同步方式变化、默认值 / sanitize / migration 规则变化
+> 最后更新：2026-04-26
+> 更新触发：偏好设置结构变化、桌宠套组 / profile 数据边界变化、设置入口变化、跨窗口同步方式变化、默认值 / sanitize / migration 规则变化
 
 ## 职责
 
@@ -12,18 +12,21 @@
 1. 哪些用户配置会被持久化并在下次启动时恢复
 2. 这些配置在进入运行时或控制台前，如何被 default、sanitize、migrate
 3. 多个窗口或多个编辑表面如何共享同一份配置事实
+4. 桌宠套组数据、本机应用状态和本机凭据如何保持分层
 
 它不是控制面本身，也不是运行时本身。它位于二者之间，负责把“存储中的配置”整理成“应用里可消费的配置”。
 
 ## 当前包含什么
 
-当前 `PetPreferences` 已经包含以下长期配置：
+当前 `PetPreferences` 仍是单份共享偏好设置，还没有正式的套组集合结构。它已经包含以下长期配置：
 
 - `petScale`
 - `restConfig`
 - `appearanceSources`
 - `terminalActionGroupSettings`
+- `createdActionGroups`
 - `galleryItems`
+- `gallerySystemItemNames`
 - `dividerPercent`
 
 这些字段的共同点是：
@@ -32,7 +35,7 @@
 - 可能被主桌宠窗口和独立控制台共享
 - 会影响运行时、外观、布局或控制台展示
 
-它们不是“控制台专属状态”，也不是“右键菜单专属状态”。
+它们不是“控制台专属状态”，也不是“右键菜单专属状态”。后续引入桌宠套组时，其中一部分字段应迁入 suite-scoped data，另一部分应保留为 app-scoped data；具体分层以 `pet-suite-profile-boundary.md` 为准。
 
 ## 当前代码位置
 
@@ -78,6 +81,8 @@
 
 它回答的是“应用里当前这一份共享配置是什么”。
 
+引入桌宠套组后，这一层还应负责让主桌宠窗口、独立控制台和图库预览看到同一个 active suite 事实。消费者不应绕过 service 直接读取或拼装套组存储结构。
+
 ### 3. UI-Specific Editing State
 
 负责：
@@ -87,6 +92,16 @@
 - 主窗口临时编辑态、缩放中状态等不应长期持久化的状态
 
 它回答的是“当前界面怎么编辑”，而不是“最终要保存什么”。
+
+### 4. Suite / Profile Boundary
+
+负责：
+
+- 区分 suite-scoped data、app-scoped data 和 credential-scoped data
+- 确保导入、导出、复制和切换不会破坏本机已有套组
+- 确保 API key、access token、账号凭据和本机私有路径不进入可分享套组
+
+这一层的长期边界由 `docs/architecture/pet-suite-profile-boundary.md` 定义。`Preferences / App State` 应承接它的持久化和共享要求，但不应把本机凭据误并入可导出套组。
 
 ## 与 Control Surface 的边界
 
@@ -116,6 +131,7 @@
 - 运行时消费的是已经整理好的 runtime config / appearance config / divider config
 - 偏好设置层不应把 UI 表单结构直接塞给运行时
 - 运行时也不应反向依赖存储 JSON 结构
+- 套组切换后，应先由应用状态层整理为 runtime-facing config，再交给运行时消费
 
 ## 当前设置表面结论
 
@@ -134,6 +150,8 @@
 - `PetPreferences` 是否仍表示长期共享配置
 - `src/pet-preferences.ts` 是否仍只承接编解码 / sanitize / migration
 - 是否已经出现独立的 preferences service；若有，本文是否已写明它的职责
+- 是否已经出现正式的 suite library；若有，本文是否已说明它与 `pet-suite-profile-boundary.md` 的关系
 - 控制台是否仍是主要的长期设置表面
 - 是否仍存在局部 UI 状态被错误并入持久化配置的情况
+- 是否仍能保证敏感 AI 凭据不进入可分享套组
 - 运行时是否仍只消费整理后的配置，而没有重新依赖存储结构
