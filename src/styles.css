@@ -1543,6 +1543,96 @@ animation: pet-action-review-tilt-once 900ms cubic-bezier(0.22, 1, 0.36, 1) 1 bo
   line-height: 1.6;
 }
 
+.pet-console-suite-hero {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 18px;
+  padding: 22px 24px;
+  border: 1px solid var(--pet-console-border);
+  border-radius: 22px;
+  background:
+    radial-gradient(circle at top right, rgba(0, 113, 227, 0.1), transparent 42%),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.94), rgba(245, 245, 247, 0.82)),
+    var(--pet-console-surface);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+}
+
+.pet-console-suite-hero h3,
+.pet-console-suite-card h3 {
+  margin: 0;
+  font-family: var(--pet-console-font-display);
+  line-height: 1.12;
+  letter-spacing: -0.03em;
+  font-weight: 600;
+}
+
+.pet-console-suite-hero h3 {
+  margin-top: 8px;
+  font-size: 30px;
+}
+
+.pet-console-suite-hero p:not(.pet-console-section__eyebrow),
+.pet-console-suite-card p:not(.pet-console-section__eyebrow) {
+  margin: 8px 0 0;
+  color: var(--pet-console-muted);
+  font-family: var(--pet-console-font-body);
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.pet-console-suite-hero__status {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 30px;
+  padding: 0 10px;
+  border-radius: 999px;
+  background: var(--pet-console-surface-strong);
+  color: var(--pet-console-subtle);
+  font-family: var(--pet-console-font-display);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.pet-console-suite-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 14px;
+}
+
+.pet-console-suite-card {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+  min-width: 0;
+  padding: 18px;
+  border: 1px solid var(--pet-console-border);
+  border-radius: 18px;
+  background: var(--pet-console-surface);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+}
+
+.pet-console-suite-card[data-suite-active="true"] {
+  border-color: rgba(0, 113, 227, 0.18);
+  background:
+    radial-gradient(circle at top right, rgba(0, 113, 227, 0.08), transparent 40%),
+    var(--pet-console-surface);
+}
+
+.pet-console-suite-card__copy {
+  min-width: 0;
+}
+
+.pet-console-suite-card h3 {
+  margin-top: 8px;
+  font-size: 20px;
+}
+
 .pet-console-text-input,
 .pet-console-textarea {
   box-sizing: border-box;

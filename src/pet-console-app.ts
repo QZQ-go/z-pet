@@ -23,6 +23,8 @@ import {
 	loadPetPreferences,
 	type PetGalleryItem,
 	type PetPreferences,
+	type PetSuite,
+	type PetSuiteLibrary,
 	PREFERENCES_KEY,
 	savePetPreferences,
 } from "./pet-preferences";
@@ -56,6 +58,12 @@ const PET_CONSOLE_SECTIONS = [
 		title: "概览",
 		eyebrow: "Overview",
 		summary: "当前状态、覆盖情况与关键入口。",
+	},
+	{
+		id: "suite",
+		title: "桌宠套组",
+		eyebrow: "Suite",
+		summary: "查看本机套组，并切换当前正在使用的桌宠。",
 	},
 	{
 		id: "traits",
@@ -441,6 +449,79 @@ function renderPetTraitsPanel({
 				>${escapedPreference}</textarea>
 				<span class="pet-console-field__hint">当前只保留在本次控制台会话里，刷新后回到默认草稿。</span>
 			</label>
+		</section>
+	`.trim();
+}
+
+function resolveActivePetSuite(suiteLibrary: PetSuiteLibrary): PetSuite {
+	return (
+		suiteLibrary.suites.find(
+			(suite) => suite.id === suiteLibrary.activeSuiteId,
+		) ?? suiteLibrary.suites[0]
+	);
+}
+
+function formatSuiteCardMeta(suite: PetSuite): string {
+	const overrideCount = Object.keys(suite.appearanceSources).length;
+	const createdActionGroupCount = suite.createdActionGroups.length;
+
+	return `${overrideCount} 个图片覆盖 · ${createdActionGroupCount} 个新增动作组`;
+}
+
+function renderPetSuitePanel({
+	suiteLibrary,
+}: {
+	suiteLibrary: PetSuiteLibrary;
+}): string {
+	const activeSuite = resolveActivePetSuite(suiteLibrary);
+	const suiteCountLabel = `${suiteLibrary.suites.length} 个本机套组`;
+
+	return `
+		<section class="pet-console-panel" data-console-panel="suite">
+			<div class="pet-console-section__header">
+				<div class="pet-console-section__heading">
+					<p class="pet-console-section__eyebrow">Suite Library</p>
+					<h2>桌宠套组</h2>
+					<p class="pet-console-section__caption">切换当前正在使用的完整桌宠；窗口状态、图库浏览习惯和本机凭据不会跟随套组切换。</p>
+				</div>
+			</div>
+			<div class="pet-console-suite-hero" data-suite-library>
+				<div>
+					<p class="pet-console-section__eyebrow">Active Suite</p>
+					<h3 data-suite-active-name>${escapeHtml(activeSuite.name)}</h3>
+					<p>${suiteCountLabel} · ${escapeHtml(formatSuiteCardMeta(activeSuite))}</p>
+				</div>
+				<span class="pet-console-suite-hero__status">当前使用</span>
+			</div>
+			<div class="pet-console-suite-grid" aria-label="桌宠套组列表">
+				${suiteLibrary.suites
+					.map((suite) => {
+						const isActiveSuite = suite.id === activeSuite.id;
+						const suiteId = escapeHtml(suite.id);
+						const suiteName = escapeHtml(suite.name);
+						const suiteMeta = escapeHtml(formatSuiteCardMeta(suite));
+						const switchCopy = isActiveSuite ? "当前使用" : "切换到此套组";
+
+						return `
+							<article class="pet-console-suite-card" data-suite-card="${suiteId}" data-suite-active="${isActiveSuite ? "true" : "false"}">
+								<div class="pet-console-suite-card__copy">
+									<p class="pet-console-section__eyebrow">Pet Suite</p>
+									<h3>${suiteName}</h3>
+									<p>${suiteMeta}</p>
+								</div>
+								<button
+									class="pet-console-button ${isActiveSuite ? "pet-console-button--ghost" : "pet-console-button--primary"}"
+									type="button"
+									data-suite-switch="${suiteId}"
+									${isActiveSuite ? "disabled" : ""}
+								>
+									${switchCopy}
+								</button>
+							</article>
+						`;
+					})
+					.join("")}
+			</div>
 		</section>
 	`.trim();
 }
@@ -1556,6 +1637,7 @@ function renderConsoleMarkup({
 	createdActionGroups,
 	bundledGalleryItems,
 	gallerySystemItemNames,
+	suiteLibrary,
 	traitsDraft,
 	activeSection,
 	openGalleryMenuId,
@@ -1590,6 +1672,7 @@ function renderConsoleMarkup({
 	terminalPickerCurrentItemId: string | null;
 	bundledGalleryItems: readonly BundledSystemGalleryItem[];
 	gallerySystemItemNames: Record<string, string>;
+	suiteLibrary: PetSuiteLibrary;
 	traitsDraft: PetTraitsDraft;
 }): string {
 	const customizedCount = Object.keys(appearanceSources).length;
@@ -1619,9 +1702,12 @@ function renderConsoleMarkup({
 	});
 	const idlePreviewSrc = resolveAssetForSlot(appearance, "idle").src;
 	const shyAreaPercent = 100 - dividerPercent;
+	const activeSuite = resolveActivePetSuite(suiteLibrary);
 	const overviewSummaryRows = PET_CONSOLE_SECTIONS.map((section) => {
 		const summaryMeta =
-			section.id === "traits"
+			section.id === "suite"
+				? `${activeSuite.name} · ${suiteLibrary.suites.length} 个套组`
+				: section.id === "traits"
 				? `${resolvePetTraitsDisplayName(traitsDraft)} · ${resolvePetTraitsDominantSummary(traitsDraft)}`
 				: section.id === "assets"
 				? overrideSummary
@@ -1662,6 +1748,8 @@ function renderConsoleMarkup({
 					</div>
 				</section>
 			`.trim()
+			: activeSection === "suite"
+				? renderPetSuitePanel({ suiteLibrary })
 			: activeSection === "traits"
 				? renderPetTraitsPanel({ traitsDraft })
 			: activeSection === "assets"
@@ -2254,6 +2342,7 @@ export function mountPetConsoleApp(
 			appearanceSources: preferences.appearanceSources,
 			galleryItems: preferences.galleryItems,
 			gallerySystemItemNames: preferences.gallerySystemItemNames,
+			suiteLibrary: preferences.suiteLibrary,
 			terminalActionGroupSettings: preferences.terminalActionGroupSettings,
 			createdActionGroups: preferences.createdActionGroups,
 			traitsDraft,
@@ -2376,6 +2465,43 @@ export function mountPetConsoleApp(
 			preferenceInput.addEventListener("input", syncTraitsPanel);
 			PET_TRAIT_DIMENSIONS.forEach((trait) => {
 				personalityInputs[trait.id]?.addEventListener("input", syncTraitsPanel);
+			});
+		}
+
+		if (activeSection === "suite") {
+			const suitePanel = root.querySelector<HTMLElement>(
+				'[data-console-panel="suite"]',
+			);
+			const switchActions = Array.from(
+				root.querySelectorAll<HTMLButtonElement>("[data-suite-switch]"),
+			);
+
+			if (!suitePanel) {
+				throw new Error("Console pet suite controls failed to mount");
+			}
+
+			switchActions.forEach((action) => {
+				action.addEventListener("click", () => {
+					const suiteId = action.dataset.suiteSwitch;
+
+					if (!suiteId || suiteId === preferences.suiteLibrary.activeSuiteId) {
+						return;
+					}
+
+					const nextPreferences = applyLocalPreferenceUpdate(() =>
+						preferencesService.setActiveSuiteId(suiteId),
+					);
+					const nextSuite = resolveActivePetSuite(nextPreferences.suiteLibrary);
+
+					resetTerminalPickerState();
+					openGalleryMenuId = null;
+					syncMarkup();
+					toastController.show({
+						title: "桌宠套组已切换",
+						message: nextSuite.name,
+						tone: "success",
+					});
+				});
 			});
 		}
 

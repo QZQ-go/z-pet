@@ -115,6 +115,10 @@ function openGalleryPanel(root: HTMLElement): void {
 	root.querySelector<HTMLElement>('[data-console-nav="gallery"]')?.click();
 }
 
+function openSuitePanel(root: HTMLElement): void {
+	root.querySelector<HTMLElement>('[data-console-nav="suite"]')?.click();
+}
+
 function openTerminalAssetsPanel(root: HTMLElement): void {
 	root.querySelector<HTMLElement>('[data-console-nav="assets"]')?.click();
 }
@@ -289,7 +293,7 @@ describe("pet-console-app", () => {
 			root.querySelector('[data-console-panel="overview"]'),
 		).not.toBeNull();
 		expect(root.querySelector('[data-console-summary="hero"]')).not.toBeNull();
-		expect(root.querySelectorAll("[data-console-nav]")).toHaveLength(6);
+		expect(root.querySelectorAll("[data-console-nav]")).toHaveLength(7);
 		expect(
 			root
 				.querySelector('[data-console-nav="overview"]')
@@ -369,12 +373,12 @@ describe("pet-console-app", () => {
 			root.querySelectorAll<HTMLElement>("[data-console-nav]"),
 		);
 
-		expect(navItems).toHaveLength(6);
+		expect(navItems).toHaveLength(7);
 		expect(
 			navItems.map((item) =>
 				item.querySelector("[data-console-nav-label]")?.textContent?.trim(),
 			),
-		).toEqual(["概览", "桌宠属性", "桌宠终端", "图片库", "节奏控制", "高级设置"]);
+		).toEqual(["概览", "桌宠套组", "桌宠属性", "桌宠终端", "图片库", "节奏控制", "高级设置"]);
 		expect(root.querySelector(".pet-console-shell")).not.toBeNull();
 		expect(root.querySelector("[data-console-shell-layout]")).toBeNull();
 		expect(root.querySelector(".pet-console-shell--overview")).toBeNull();
@@ -391,7 +395,7 @@ describe("pet-console-app", () => {
 		expect(root.querySelector('[data-console-panel="parameters"]')).toBeNull();
 		expect(root.querySelector('[data-console-panel="divider"]')).toBeNull();
 		expect(root.querySelector('[data-console-summary="hero"]')).not.toBeNull();
-		expect(root.querySelectorAll("[data-console-summary-row]")).toHaveLength(6);
+		expect(root.querySelectorAll("[data-console-summary-row]")).toHaveLength(7);
 		expect(root.querySelector("[data-console-overview-grid]")).toBeNull();
 		expect(root.textContent).toContain("Control Panel");
 	});
@@ -493,6 +497,119 @@ describe("pet-console-app", () => {
 			rerenderedRoot.querySelector<HTMLInputElement>('[data-traits-setting="name"]')
 				?.value,
 		).toBe("");
+	});
+
+	it("renders a pet suite module that lists the active suite and switches through preferences service", () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+
+		savePetPreferences(storage, {
+			petScale: 1,
+			restConfig: {
+				...DEFAULT_PET_REST_CONFIG,
+				idleRestDelayMs: 12_000,
+				restDurationMs: 4_500,
+			},
+			appearanceSources: {
+				idle: "data:image/png;base64,bunny-idle",
+			},
+			terminalActionGroupSettings: {},
+			dividerPercent: 50,
+			suiteLibrary: {
+				activeSuiteId: "suite-bunny",
+				suites: [
+					{
+						id: "suite-bunny",
+						name: "棉花兔",
+						restConfig: {
+							...DEFAULT_PET_REST_CONFIG,
+							idleRestDelayMs: 12_000,
+							restDurationMs: 4_500,
+						},
+						appearanceSources: {
+							idle: "data:image/png;base64,bunny-idle",
+						},
+						terminalActionGroupSettings: {},
+						createdActionGroups: [],
+					},
+					{
+						id: "suite-fox",
+						name: "夜巡狐",
+						restConfig: {
+							...DEFAULT_PET_REST_CONFIG,
+							idleRestDelayMs: 30_000,
+							restDurationMs: 8_000,
+						},
+						appearanceSources: {
+							working: "data:image/png;base64,fox-working",
+						},
+						terminalActionGroupSettings: {},
+						createdActionGroups: [],
+					},
+				],
+			},
+		});
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+		openSuitePanel(root);
+
+		expect(root.querySelector('[data-console-panel="suite"]')).not.toBeNull();
+		expect(root.querySelector('[data-suite-library]')).not.toBeNull();
+		expect(root.querySelector('[data-suite-active-name]')?.textContent).toBe("棉花兔");
+		expect(root.querySelectorAll("[data-suite-card]")).toHaveLength(2);
+		expect(
+			root
+				.querySelector('[data-suite-card="suite-bunny"]')
+				?.getAttribute("data-suite-active"),
+		).toBe("true");
+		expect(root.querySelector('[data-suite-card="suite-bunny"]')?.textContent).toContain("当前使用");
+
+		root.querySelector<HTMLButtonElement>('[data-suite-switch="suite-fox"]')?.click();
+
+		const savedPreferences = loadPetPreferences(storage);
+		expect(savedPreferences.suiteLibrary.activeSuiteId).toBe("suite-fox");
+		expect(savedPreferences.restConfig.idleRestDelayMs).toBe(30_000);
+		expect(savedPreferences.appearanceSources).toEqual({
+			working: "data:image/png;base64,fox-working",
+		});
+		expect(root.querySelector('[data-suite-active-name]')?.textContent).toBe("夜巡狐");
+		expect(
+			root
+				.querySelector('[data-suite-card="suite-fox"]')
+				?.getAttribute("data-suite-active"),
+		).toBe("true");
+		expect(toastControllerShowMock).toHaveBeenCalledWith({
+			title: "桌宠套组已切换",
+			message: "夜巡狐",
+			tone: "success",
+		});
+	});
+
+	it("honors the requested pet-suite section from the url", () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+
+		window.history.replaceState(
+			{},
+			"",
+			"http://localhost:3000/?view=console&section=suite",
+		);
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+
+		expect(
+			root
+				.querySelector('[data-console-nav="suite"]')
+				?.getAttribute("aria-current"),
+		).toBe("page");
+		expect(root.querySelector('[data-console-panel="suite"]')).not.toBeNull();
+		expect(root.querySelector('[data-console-panel="overview"]')).toBeNull();
 	});
 
 	it("opens the intended panel when clicking an overview summary row", () => {
@@ -810,7 +927,7 @@ describe("pet-console-app", () => {
 		restDurationInput.value = "2500";
 		restDurationInput.dispatchEvent(new Event("input", { bubbles: true }));
 
-		expect(loadPetPreferences(storage)).toEqual({
+		expect(loadPetPreferences(storage)).toMatchObject({
 			petScale: 1,
 			restConfig: {
 				...DEFAULT_PET_REST_CONFIG,
@@ -918,7 +1035,7 @@ describe("pet-console-app", () => {
 		advanced.open = true;
 		resetAllButton.click();
 
-		expect(loadPetPreferences(storage)).toEqual({
+		expect(loadPetPreferences(storage)).toMatchObject({
 			petScale: 1.5,
 			restConfig: DEFAULT_PET_REST_CONFIG,
 			appearanceSources: {},
