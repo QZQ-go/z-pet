@@ -116,4 +116,15 @@ describe('pet-console-window', () => {
       url: 'http://localhost:3000/?view=console&section=traits',
     });
   });
+
+  it('supports opening the console directly to the pet-suite section', async () => {
+    getByLabelMock.mockResolvedValue(null);
+
+    await openPetConsoleWindow({ section: 'suite' });
+
+    expect(webviewWindowConstructorMock).toHaveBeenCalledOnce();
+    expect(webviewWindowConstructorMock.mock.calls[0]?.[1]).toMatchObject({
+      url: 'http://localhost:3000/?view=console&section=suite',
+    });
+  });
 });
