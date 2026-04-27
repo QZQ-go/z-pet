@@ -152,6 +152,18 @@ function getAnimationDurationMs(animationPattern: RegExp): number {
 }
 
 	describe('styles', () => {
+	it('keeps pet-suite switch actions on one line inside suite cards', () => {
+		expectRuleContains('.pet-console-suite-card__copy', [
+			/flex:\s*1\s+1\s+auto;/,
+			/min-width:\s*0;/,
+		]);
+		expectRuleContains('.pet-console-suite-card .pet-console-button', [
+			/flex:\s*0\s+0\s+auto;/,
+			/min-width:\s*112px;/,
+			/white-space:\s*nowrap;/,
+		]);
+	});
+
 	it('keeps action-review card controls as a compact left-aligned cluster', () => {
 		expectRuleContains('.pet-playground-action-review__card-controls', [/justify-content:\s*flex-start;/]);
 	});
