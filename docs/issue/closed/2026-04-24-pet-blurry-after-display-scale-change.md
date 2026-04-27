@@ -1,6 +1,6 @@
 # Pet Blurry After Display Scale Change Issue
 
-> 状态：observed
+> 状态：guarded
 > 记录日期：2026-04-24
 > 关联架构：`docs/architecture/pet-runtime.md`、`docs/architecture/overview.md`
 > 关联代码：`src/pet-app.ts`、`src/pet-window.ts`、`src/pet-runtime-renderer.ts`、`src/styles.css`、`src/pet-stage.ts`
@@ -12,7 +12,7 @@
 1. 重启桌宠后，画面重新变清晰。
 2. 在变糊之前，机器曾外接一台较高分辨率显示器，并且主显示器设在外接屏；之后拔掉外接屏，显示环境经历了一次分辨率 / DPI scale 下降。
 
-这份 issue 用来记录该现象与当前推测，供后续如果复现时继续排查。当前没有确认根因，也没有做代码修复。
+这份 issue 用来记录该现象与当前推测，供后续如果复现时继续排查。本轮已加入显示器 scale factor 变化后的轻量刷新护栏。
 
 ## 已观察到的现象
 
@@ -91,16 +91,26 @@
 5. 用非透明窗口或禁用 motion preset 做一次对照，区分透明 compositor 问题与 motion transform 问题。
 6. 如果确认 resize 可恢复，考虑加入一个显示器 scale factor 变化后的轻量重刷策略，而不是直接重启应用。
 
+## 已落地修复
+
+当前修复采用轻量刷新策略，而不是重启应用或强制 native resize：
+
+1. `src/pet-window.ts` 暴露 Tauri `onScaleChanged` 事件，让前端能感知显示器 DPI / scale factor 变化。
+2. `src/pet-app.ts` 在 scale factor 变化后重新应用当前 `--pet-scale`、`--pet-subject-frame-width` 和 `--pet-subject-frame-height`。
+3. 同一刷新路径会重新请求 visual bounds，并派发一次浏览器 `resize` 事件，促使透明 WebView / DOM / CSS layout 重新同步。
+4. `src/pet-app.test.ts` 覆盖 scale factor 变化后舞台 CSS 变量会从 stale 状态恢复。
+5. `src/pet-window.test.ts` 覆盖 Tauri scale factor 变化事件会被窗口控制器转发。
+
+这不是重建窗口级别的强 workaround，而是先覆盖当前最小、低风险的运行态刷新缺口。
+
 ## 可能的后续修复方向
 
-当前不建议在没有复现证据前直接加入 workaround。若后续确认复现，可考虑：
+若后续在真实设备上仍能复现，可考虑：
 
-1. 监听 Tauri scale factor / resize / focus 或显示器变化事件后，重新应用 `applyPetScale()` 与 subject frame CSS 变量。
-2. 在显示器 scale factor 改变后强制刷新 runtime renderer 的 face visibility 与 applied action dataset。
-3. 对透明窗口 compositor 问题，评估是否需要一次轻量窗口 resize / repaint workaround。
-4. 为 `pet-window.ts` 增加 logical / physical scale factor 变化回归测试。
-5. 为 `pet-app.ts` 增加“显示器 scale factor 变化后重新同步布局”的集成测试。
+1. 在显示器 scale factor 改变后强制刷新 runtime renderer 的 face visibility 与 applied action dataset。
+2. 对透明窗口 compositor 问题，评估是否需要一次轻量窗口 resize / repaint workaround。
+3. 为 `pet-window.ts` 增加 logical / physical scale factor 变化下的更多尺寸换算回归测试。
 
 ## 当前结论
 
-当前记录只作为观察性 issue：现象与“外接高分屏切回较低分辨率显示环境后，Tauri WebView / compositor 运行态未完整刷新”高度吻合；重启后恢复说明素材文件本身大概率没有永久降清晰度。后续如果再次出现，应优先收集显示器 scale factor、窗口尺寸、DOM CSS 变量和动作 dataset 状态，再决定是否加入代码级 workaround。
+当前已为“外接高分屏切回较低分辨率显示环境后，Tauri WebView / compositor 运行态未完整刷新”的高概率路径加入最小护栏。重启后恢复说明素材文件本身大概率没有永久降清晰度；若后续再次出现，应优先收集显示器 scale factor、窗口尺寸、DOM CSS 变量和动作 dataset 状态，再判断是否需要升级到 native resize / repaint workaround。
