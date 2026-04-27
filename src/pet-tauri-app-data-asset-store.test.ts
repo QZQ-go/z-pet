@@ -54,6 +54,55 @@ describe('pet-tauri-app-data-asset-store', () => {
     });
   });
 
+  it('reads uploaded asset bytes through the tauri app data command for zpet export', async () => {
+    invokeMock.mockResolvedValue([1, 2, 3]);
+
+    const driver = createTauriAppDataAssetStoreDriver();
+
+    await expect(driver.readAssetBytes({
+      assetId: 'user:upload/idle',
+      src: 'asset://local/uploads/idle.webp',
+      mime: 'image/webp',
+      size: 3,
+      source: 'upload',
+    })).resolves.toEqual(new Uint8Array([1, 2, 3]));
+    expect(invokeMock).toHaveBeenCalledWith('read_app_data_asset_file', {
+      path: 'uploads/idle.webp',
+    });
+  });
+
+  it('reads imported package asset bytes through the tauri app data command for zpet export', async () => {
+    invokeMock.mockResolvedValue([4, 5, 6]);
+
+    const driver = createTauriAppDataAssetStoreDriver();
+
+    await expect(driver.readAssetBytes({
+      assetId: 'user:imported/package-1/rest-phone',
+      src: 'asset://local/imported/package-1/rest-phone.png',
+      mime: 'image/png',
+      size: 3,
+      source: 'imported',
+      packageId: 'package-1',
+    })).resolves.toEqual(new Uint8Array([4, 5, 6]));
+    expect(invokeMock).toHaveBeenCalledWith('read_app_data_asset_file', {
+      path: 'imported/package-1/rest-phone.png',
+    });
+  });
+
+  it('normalizes tauri binary command array buffers into asset bytes', async () => {
+    invokeMock.mockResolvedValue(new Uint8Array([7, 8, 9]).buffer);
+
+    const driver = createTauriAppDataAssetStoreDriver();
+
+    await expect(driver.readAssetBytes({
+      assetId: 'user:upload/idle',
+      src: 'asset://local/uploads/idle.webp',
+      mime: 'image/webp',
+      size: 3,
+      source: 'upload',
+    })).resolves.toEqual(new Uint8Array([7, 8, 9]));
+  });
+
   it('converts app data asset paths through the tauri asset protocol', () => {
     const driver = createTauriAppDataAssetStoreDriver();
 
