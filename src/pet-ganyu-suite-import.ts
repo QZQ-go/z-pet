@@ -143,6 +143,7 @@ export function applyGanyuSuiteImport(
       originalImageName: item.originalImageName,
       userImageName: item.userImageName,
       src: installedAssetsByFileName[item.originalImageName]?.src ?? item.src,
+      suiteId: GANYU_SUITE_ID,
     })),
   ].filter((item, index, allItems) => !existingGalleryIds.has(item.id) || allItems.findIndex((candidate) => candidate.id === item.id) === index);
   const suites = [
