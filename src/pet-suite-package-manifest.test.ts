@@ -1,0 +1,242 @@
+import { describe, expect, it } from 'vitest';
+import { DEFAULT_PET_REST_CONFIG } from './pet-runtime-contract';
+import {
+  createPetSuitePackageManifest,
+  parsePetSuitePackageManifestJson,
+  serializePetSuitePackageManifest,
+} from './pet-suite-package-manifest';
+
+describe('pet-suite-package-manifest', () => {
+  it('creates a versioned manifest from a portable suite package and asset metadata', () => {
+    expect(createPetSuitePackageManifest({
+      format: 'z-pet-suite',
+      version: 1,
+      suite: {
+        name: 'Example Pet',
+        restConfig: DEFAULT_PET_REST_CONFIG,
+        appearanceSources: {
+          idle: '/local-preview.webp',
+        },
+        appearanceRefs: {
+          idle: { type: 'system', assetId: 'default-pet/idle' },
+          working: { type: 'user', assetId: 'user:upload/working' },
+        },
+        terminalActionGroupSettings: {},
+        createdActionGroups: [],
+      },
+    }, {
+      working: {
+        path: 'assets/working.webp',
+        mime: 'image/webp',
+        sha256: '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
+        size: 123456,
+      },
+    })).toEqual({
+      format: 'z-pet-suite',
+      version: 1,
+      suite: {
+        name: 'Example Pet',
+        restConfig: DEFAULT_PET_REST_CONFIG,
+        appearanceSources: {},
+        appearanceRefs: {
+          idle: { type: 'system', assetId: 'default-pet/idle' },
+          working: { type: 'package', assetId: 'working' },
+        },
+        terminalActionGroupSettings: {},
+        createdActionGroups: [],
+      },
+      assets: {
+        working: {
+          path: 'assets/working.webp',
+          mime: 'image/webp',
+          sha256: '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
+          size: 123456,
+        },
+      },
+    });
+  });
+
+  it('parses and serializes a safe manifest with package asset refs', () => {
+    const json = JSON.stringify({
+      format: 'z-pet-suite',
+      version: 1,
+      suite: {
+        name: '  Imported Pet  ',
+        restConfig: DEFAULT_PET_REST_CONFIG,
+        appearanceSources: {
+          idle: '/local-preview.webp',
+        },
+        appearanceRefs: {
+          idle: { type: 'package', assetId: 'idle' },
+          working: { type: 'system', assetId: 'default-pet/working' },
+        },
+        terminalActionGroupSettings: {},
+        createdActionGroups: [],
+      },
+      assets: {
+        idle: {
+          path: 'assets/idle.PNG',
+          mime: 'image/png',
+          sha256: 'abcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcd',
+          size: 2048.4,
+        },
+      },
+    });
+
+    const manifest = parsePetSuitePackageManifestJson(json);
+
+    expect(manifest).toEqual({
+      format: 'z-pet-suite',
+      version: 1,
+      suite: {
+        name: 'Imported Pet',
+        restConfig: DEFAULT_PET_REST_CONFIG,
+        appearanceSources: {},
+        appearanceRefs: {
+          idle: { type: 'package', assetId: 'idle' },
+          working: { type: 'system', assetId: 'default-pet/working' },
+        },
+        terminalActionGroupSettings: {},
+        createdActionGroups: [],
+      },
+      assets: {
+        idle: {
+          path: 'assets/idle.PNG',
+          mime: 'image/png',
+          sha256: 'abcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcd',
+          size: 2048,
+        },
+      },
+    });
+    if (manifest === null) {
+      throw new Error('Expected manifest to parse successfully');
+    }
+    expect(parsePetSuitePackageManifestJson(serializePetSuitePackageManifest(manifest))).toEqual(manifest);
+  });
+
+  it('rejects unsafe manifests without producing partial data', () => {
+    const unsafeManifests = [
+      null,
+      { format: 'wrong', version: 1, suite: {}, assets: {} },
+      { format: 'z-pet-suite', version: 2, suite: {}, assets: {} },
+      {
+        format: 'z-pet-suite',
+        version: 1,
+        suite: {
+          name: 'Unsafe Path',
+          restConfig: DEFAULT_PET_REST_CONFIG,
+          appearanceSources: {},
+          appearanceRefs: { idle: { type: 'package', assetId: 'idle' } },
+          terminalActionGroupSettings: {},
+          createdActionGroups: [],
+        },
+        assets: {
+          idle: {
+            path: '../idle.png',
+            mime: 'image/png',
+            sha256: 'abcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcd',
+            size: 1024,
+          },
+        },
+      },
+      {
+        format: 'z-pet-suite',
+        version: 1,
+        suite: {
+          name: 'Unsupported Mime',
+          restConfig: DEFAULT_PET_REST_CONFIG,
+          appearanceSources: {},
+          appearanceRefs: { idle: { type: 'package', assetId: 'idle' } },
+          terminalActionGroupSettings: {},
+          createdActionGroups: [],
+        },
+        assets: {
+          idle: {
+            path: 'assets/idle.jpg',
+            mime: 'image/jpeg',
+            sha256: 'abcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcd',
+            size: 1024,
+          },
+        },
+      },
+      {
+        format: 'z-pet-suite',
+        version: 1,
+        suite: {
+          name: 'Mime Path Mismatch',
+          restConfig: DEFAULT_PET_REST_CONFIG,
+          appearanceSources: {},
+          appearanceRefs: { idle: { type: 'package', assetId: 'idle' } },
+          terminalActionGroupSettings: {},
+          createdActionGroups: [],
+        },
+        assets: {
+          idle: {
+            path: 'assets/idle.WEBP',
+            mime: 'image/png',
+            sha256: 'abcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcd',
+            size: 1024,
+          },
+        },
+      },
+      {
+        format: 'z-pet-suite',
+        version: 1,
+        suite: {
+          name: 'Missing Asset',
+          restConfig: DEFAULT_PET_REST_CONFIG,
+          appearanceSources: {},
+          appearanceRefs: { idle: { type: 'package', assetId: 'missing' } },
+          terminalActionGroupSettings: {},
+          createdActionGroups: [],
+        },
+        assets: {},
+      },
+      {
+        format: 'z-pet-suite',
+        version: 1,
+        suite: {
+          name: 'Tiny Asset',
+          restConfig: DEFAULT_PET_REST_CONFIG,
+          appearanceSources: {},
+          appearanceRefs: { idle: { type: 'package', assetId: 'idle' } },
+          terminalActionGroupSettings: {},
+          createdActionGroups: [],
+        },
+        assets: {
+          idle: {
+            path: 'assets/idle.webp',
+            mime: 'image/webp',
+            sha256: 'abcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcd',
+            size: 0.4,
+          },
+        },
+      },
+      {
+        format: 'z-pet-suite',
+        version: 1,
+        suite: {
+          name: 'Invalid Package Ref',
+          restConfig: DEFAULT_PET_REST_CONFIG,
+          appearanceSources: {},
+          appearanceRefs: { idle: { type: 'package', assetId: '../idle' } },
+          terminalActionGroupSettings: {},
+          createdActionGroups: [],
+        },
+        assets: {
+          idle: {
+            path: 'assets/idle.webp',
+            mime: 'image/webp',
+            sha256: 'abcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcd',
+            size: 1024,
+          },
+        },
+      },
+    ];
+
+    for (const manifest of unsafeManifests) {
+      expect(parsePetSuitePackageManifestJson(JSON.stringify(manifest))).toBeNull();
+    }
+    expect(parsePetSuitePackageManifestJson('{')).toBeNull();
+  });
+});

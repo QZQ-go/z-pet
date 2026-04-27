@@ -1,0 +1,308 @@
+import type { PetVisualSlot } from './pet-appearance';
+import {
+  type PetPortableSuite,
+  type PetSuitePackage,
+  type SuiteAssetRef,
+  sanitizeCreatedActionGroups,
+  sanitizeRestConfig,
+  sanitizeSuiteAssetRefs,
+  sanitizeTerminalActionGroupSettings,
+} from './pet-preferences';
+
+export type PetSuitePackageAssetMime = 'image/png' | 'image/webp';
+
+export type PetSuitePackageAssetRef = SuiteAssetRef | {
+  type: 'package';
+  assetId: string;
+};
+
+export type PetSuitePackageAppearanceRefs = Partial<Record<PetVisualSlot, PetSuitePackageAssetRef>>;
+
+export interface PetSuitePackageManifestAsset {
+  path: string;
+  mime: PetSuitePackageAssetMime;
+  sha256: string;
+  size: number;
+}
+
+export type PetSuitePackageManifestAssets = Record<string, PetSuitePackageManifestAsset>;
+
+export interface PetSuitePackageManifestSuite extends Omit<PetPortableSuite, 'appearanceRefs'> {
+  appearanceRefs: PetSuitePackageAppearanceRefs;
+}
+
+export interface PetSuitePackageManifest {
+  format: 'z-pet-suite';
+  version: 1;
+  suite: PetSuitePackageManifestSuite;
+  assets: PetSuitePackageManifestAssets;
+}
+
+const MANIFEST_FORMAT = 'z-pet-suite';
+const MANIFEST_VERSION = 1;
+const SHA256_PATTERN = /^[a-f0-9]{64}$/i;
+const PACKAGE_ASSET_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._~-]*$/;
+const PACKAGE_ASSET_PATH_PATTERN = /^assets\/[A-Za-z0-9][A-Za-z0-9._~/-]*\.(?:png|webp)$/i;
+const SUPPORTED_VISUAL_SLOTS = [
+  'idle',
+  'working',
+  'rest-phone',
+  'rest-tiptoe',
+  'rest-popsicle',
+  'rest-looking',
+  'feedback-head-pat',
+  'feedback-shy',
+  'feedback-phone-call',
+] as const satisfies readonly PetVisualSlot[];
+
+export function createPetSuitePackageManifest(
+  suitePackage: PetSuitePackage,
+  assets: PetSuitePackageManifestAssets = {},
+): PetSuitePackageManifest | null {
+  return sanitizePetSuitePackageManifest({
+    format: suitePackage.format,
+    version: suitePackage.version,
+    suite: {
+      ...suitePackage.suite,
+      appearanceSources: {},
+      appearanceRefs: rewriteUserRefsToPackageRefs(suitePackage.suite.appearanceRefs, assets),
+    },
+    assets,
+  });
+}
+
+export function parsePetSuitePackageManifestJson(json: string): PetSuitePackageManifest | null {
+  try {
+    return sanitizePetSuitePackageManifest(JSON.parse(json));
+  } catch {
+    return null;
+  }
+}
+
+export function serializePetSuitePackageManifest(manifest: PetSuitePackageManifest): string {
+  return JSON.stringify(manifest, null, 2);
+}
+
+export function sanitizePetSuitePackageManifest(value: unknown): PetSuitePackageManifest | null {
+  if (typeof value !== 'object' || value === null) {
+    return null;
+  }
+
+  const candidate = value as { format?: unknown; version?: unknown; suite?: unknown; assets?: unknown };
+  if (candidate.format !== MANIFEST_FORMAT || candidate.version !== MANIFEST_VERSION) {
+    return null;
+  }
+
+  const assets = sanitizeManifestAssets(candidate.assets);
+  if (!assets) {
+    return null;
+  }
+
+  const suite = sanitizeManifestSuite(candidate.suite, assets);
+  if (!suite) {
+    return null;
+  }
+
+  return {
+    format: MANIFEST_FORMAT,
+    version: MANIFEST_VERSION,
+    suite,
+    assets,
+  };
+}
+
+function rewriteUserRefsToPackageRefs(
+  refs: PetPortableSuite['appearanceRefs'],
+  assets: PetSuitePackageManifestAssets,
+): PetSuitePackageAppearanceRefs {
+  const assetIds = Object.keys(assets);
+
+  return SUPPORTED_VISUAL_SLOTS.reduce<PetSuitePackageAppearanceRefs>((rewrittenRefs, slot) => {
+    const ref = refs[slot];
+    if (!ref) {
+      return rewrittenRefs;
+    }
+
+    if (ref.type === 'system') {
+      rewrittenRefs[slot] = { ...ref };
+      return rewrittenRefs;
+    }
+
+    const matchingPackageAssetId = assetIds.find((assetId) => ref.assetId.endsWith(`/${assetId}`));
+    if (matchingPackageAssetId) {
+      rewrittenRefs[slot] = { type: 'package', assetId: matchingPackageAssetId };
+    }
+
+    return rewrittenRefs;
+  }, {});
+}
+
+function sanitizeManifestSuite(
+  value: unknown,
+  assets: PetSuitePackageManifestAssets,
+): PetSuitePackageManifestSuite | null {
+  if (typeof value !== 'object' || value === null) {
+    return null;
+  }
+
+  const candidate = value as Partial<PetSuitePackageManifestSuite>;
+  const appearanceRefs = sanitizeManifestAppearanceRefs(candidate.appearanceRefs, assets);
+  if (!appearanceRefs) {
+    return null;
+  }
+
+  return {
+    name: typeof candidate.name === 'string' && candidate.name.trim().length > 0
+      ? candidate.name.trim()
+      : 'Imported Pet',
+    restConfig: sanitizeRestConfig(candidate.restConfig),
+    appearanceSources: {},
+    appearanceRefs,
+    terminalActionGroupSettings: sanitizeTerminalActionGroupSettings(candidate.terminalActionGroupSettings),
+    createdActionGroups: sanitizeCreatedActionGroups(candidate.createdActionGroups),
+  };
+}
+
+function sanitizeManifestAppearanceRefs(
+  value: unknown,
+  assets: PetSuitePackageManifestAssets,
+): PetSuitePackageAppearanceRefs | null {
+  if (typeof value !== 'object' || value === null) {
+    return {};
+  }
+
+  const candidate = value as Partial<Record<PetVisualSlot, unknown>>;
+  const sanitizedSystemAndUserRefs = sanitizeSuiteAssetRefs(value);
+
+  return SUPPORTED_VISUAL_SLOTS.reduce<PetSuitePackageAppearanceRefs | null>((refs, slot) => {
+    if (refs === null) {
+      return null;
+    }
+
+    const rawRef = candidate[slot];
+    if (rawRef === undefined) {
+      return refs;
+    }
+
+    const ref = sanitizeManifestAppearanceRef(rawRef);
+    if (!ref) {
+      return null;
+    }
+
+    if (ref.type === 'package' && !assets[ref.assetId]) {
+      return null;
+    }
+
+    refs[slot] = ref.type === 'package'
+      ? ref
+      : sanitizedSystemAndUserRefs[slot] ?? ref;
+    return refs;
+  }, {});
+}
+
+function sanitizeManifestAppearanceRef(value: unknown): PetSuitePackageAssetRef | undefined {
+  if (typeof value !== 'object' || value === null) {
+    return undefined;
+  }
+
+  const candidate = value as Partial<PetSuitePackageAssetRef>;
+  if (candidate.type === 'package') {
+    const assetId = typeof candidate.assetId === 'string' ? candidate.assetId.trim() : '';
+    return isSafePackageAssetId(assetId) ? { type: 'package', assetId } : undefined;
+  }
+
+  return sanitizeSuiteAssetRefs({ idle: candidate }).idle;
+}
+
+function sanitizeManifestAssets(value: unknown): PetSuitePackageManifestAssets | null {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    return null;
+  }
+
+  return Object.entries(value as Record<string, unknown>).reduce<PetSuitePackageManifestAssets | null>((assets, [rawAssetId, rawAsset]) => {
+    if (assets === null) {
+      return null;
+    }
+
+    const assetId = rawAssetId.trim();
+    const asset = sanitizeManifestAsset(rawAsset);
+    if (!isSafePackageAssetId(assetId) || !asset) {
+      return null;
+    }
+
+    assets[assetId] = asset;
+    return assets;
+  }, {});
+}
+
+function sanitizeManifestAsset(value: unknown): PetSuitePackageManifestAsset | null {
+  if (typeof value !== 'object' || value === null) {
+    return null;
+  }
+
+  const candidate = value as Partial<PetSuitePackageManifestAsset>;
+  const path = typeof candidate.path === 'string' ? candidate.path.trim() : '';
+  const sha256 = typeof candidate.sha256 === 'string' ? candidate.sha256.trim().toLowerCase() : '';
+
+  if (!isSafePackageAssetPath(path)) {
+    return null;
+  }
+
+  if (candidate.mime !== 'image/png' && candidate.mime !== 'image/webp') {
+    return null;
+  }
+
+  if (!isMatchingPackageAssetMime(path, candidate.mime)) {
+    return null;
+  }
+
+  if (!SHA256_PATTERN.test(sha256)) {
+    return null;
+  }
+
+  if (typeof candidate.size !== 'number' || !Number.isFinite(candidate.size)) {
+    return null;
+  }
+
+  const size = Math.round(candidate.size);
+  if (size <= 0) {
+    return null;
+  }
+
+  return {
+    path,
+    mime: candidate.mime,
+    sha256,
+    size,
+  };
+}
+
+function isSafePackageAssetId(assetId: string): boolean {
+  if (assetId.length === 0 || assetId.length > 128) {
+    return false;
+  }
+
+  return PACKAGE_ASSET_ID_PATTERN.test(assetId);
+}
+
+function isSafePackageAssetPath(path: string): boolean {
+  if (path.length === 0 || path.length > 512 || path.includes('\0')) {
+    return false;
+  }
+
+  if (path.startsWith('/') || path.includes('://') || path.includes('..')) {
+    return false;
+  }
+
+  return PACKAGE_ASSET_PATH_PATTERN.test(path);
+}
+
+function isMatchingPackageAssetMime(path: string, mime: PetSuitePackageAssetMime): boolean {
+  const normalizedPath = path.toLowerCase();
+
+  if (normalizedPath.endsWith('.png')) {
+    return mime === 'image/png';
+  }
+
+  return mime === 'image/webp';
+}
