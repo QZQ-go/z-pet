@@ -2,17 +2,54 @@ import "./styles.css";
 import { mountPetApp } from "./pet-app";
 import { createDefaultPetAppearanceConfig } from "./pet-appearance";
 import {
-  BUNDLED_SYSTEM_GALLERY_ITEMS,
-  DEFAULT_BUNDLED_PET_ASSET_SOURCES,
+	BUNDLED_SYSTEM_GALLERY_ITEMS,
+	DEFAULT_BUNDLED_PET_ASSET_SOURCES,
 } from "./pet-bundled-assets";
+import { loadAppDataAssetStoreIndex } from "./pet-app-data-asset-store";
+import type { InstalledAssetRegistry } from "./pet-asset-registry";
+import {
+	buildInstalledUserAssetRegistry,
+	resolveInstalledUserAssetPath,
+} from "./pet-installed-asset-store";
 import { mountPetConsoleApp } from "./pet-console-app";
 import { mountPetGalleryPreviewApp } from "./pet-gallery-preview-app";
 import { mountPetPlaygroundApp } from "./pet-playground-app";
+import { createTauriAppDataAssetStoreDriver } from "./pet-tauri-app-data-asset-store";
 
 const app = document.querySelector<HTMLDivElement>("#app");
 
 if (!app) {
 	throw new Error("App root #app was not found");
+}
+
+async function loadInstalledAssetRegistry(): Promise<InstalledAssetRegistry> {
+	try {
+		const driver = createTauriAppDataAssetStoreDriver();
+		const index = await loadAppDataAssetStoreIndex(driver);
+		const runtimeSrcByAssetId = new Map<string, string>();
+
+		await Promise.all(
+			index.assets.map(async (asset) => {
+				const assetPath = resolveInstalledUserAssetPath(asset);
+				if (!assetPath) {
+					return;
+				}
+
+				try {
+					const absolutePath = await driver.resolveAssetFilePath(assetPath);
+					runtimeSrcByAssetId.set(asset.assetId, driver.assetPathToSrc(absolutePath));
+				} catch {
+					// Ignore individual stale asset entries; unresolved refs fall back below.
+				}
+			}),
+		);
+
+		return buildInstalledUserAssetRegistry(index, {
+			resolveAssetSrc: (asset) => runtimeSrcByAssetId.get(asset.assetId),
+		});
+	} catch {
+		return {};
+	}
 }
 
 void (async () => {
@@ -31,11 +68,13 @@ void (async () => {
 	const appearance = createDefaultPetAppearanceConfig({
 		...DEFAULT_BUNDLED_PET_ASSET_SOURCES,
 	});
+	const installedAssetRegistry = await loadInstalledAssetRegistry();
 
 	if (view === "console") {
 		await mountPetConsoleApp(app, {
 			appearance,
 			bundledGalleryItems: BUNDLED_SYSTEM_GALLERY_ITEMS,
+			installedAssetRegistry,
 		});
 
 		const params = new URL(window.location.href).searchParams;
@@ -53,5 +92,6 @@ void (async () => {
 
 	await mountPetApp(app, {
 		appearance,
+		installedAssetRegistry,
 	});
 })();

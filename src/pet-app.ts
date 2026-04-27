@@ -9,6 +9,7 @@ import {
 	createCustomizedSlots,
 	PET_VISUAL_SLOTS,
 } from "./pet-appearance-preferences";
+import type { InstalledAssetRegistry } from "./pet-asset-registry";
 import { openPetConsoleWindow } from "./pet-console-window";
 import {
 	createPetControlSurface,
@@ -62,6 +63,7 @@ interface MountPetAppOptions {
 	hitTester?: PetHitTester;
 	windowController?: PetWindowController;
 	storage?: Storage;
+	installedAssetRegistry?: InstalledAssetRegistry;
 }
 
 export { resolvePetLayoutContract } from "./pet-layout";
@@ -230,12 +232,14 @@ export function mountPetApp(
 	{
 		appearance,
 		hitTester,
+		installedAssetRegistry,
 		windowController = createPetWindowController(),
 		storage,
 	}: MountPetAppOptions,
 ): void {
 	const preferencesStorage = resolveStorage(storage);
 	const preferencesService = createPetPreferencesService({
+		installedAssetRegistry,
 		storage: preferencesStorage,
 	});
 	const initialPreferences = preferencesService.getSnapshot();

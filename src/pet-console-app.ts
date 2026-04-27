@@ -5,6 +5,7 @@ import {
 	resolveAssetForSlot,
 } from "./pet-appearance";
 import { applySavedAppearanceSources } from "./pet-appearance-preferences";
+import type { InstalledAssetRegistry } from "./pet-asset-registry";
 import type { BundledSystemGalleryItem } from "./pet-bundled-assets";
 import { createPetConsoleToastController } from "./pet-console-toast";
 import {
@@ -194,6 +195,7 @@ interface MountPetConsoleAppOptions {
 	storage?: Storage;
 	bundledGalleryItems?: readonly BundledSystemGalleryItem[];
 	suitePackageExporter?: PetSuitePackageExporter;
+	installedAssetRegistry?: InstalledAssetRegistry;
 }
 
 type PetSuitePackageExportResult =
@@ -1963,11 +1965,12 @@ export function downloadSuitePackageArchive(bytes: Uint8Array, fileName: string)
 
 export function mountPetConsoleApp(
 	root: HTMLElement,
-	{ appearance, storage, bundledGalleryItems = [], suitePackageExporter = createDefaultSuitePackageExporter() }: MountPetConsoleAppOptions,
+	{ appearance, storage, bundledGalleryItems = [], suitePackageExporter = createDefaultSuitePackageExporter(), installedAssetRegistry }: MountPetConsoleAppOptions,
 ): () => void {
 	const url = new URL(window.location.href);
 	const preferencesStorage = resolveStorage(storage);
 	const preferencesService = createPetPreferencesService({
+		installedAssetRegistry,
 		storage: preferencesStorage,
 	});
 	const consoleMarkupHost = document.createElement("div");
@@ -2187,7 +2190,7 @@ export function mountPetConsoleApp(
 		galleryItems: PetGalleryItem[];
 		allItems: (PetGalleryItem | PetSystemGalleryItem)[];
 	} {
-		const latestPreferences = loadPetPreferences(preferencesStorage);
+		const latestPreferences = loadPetPreferences(preferencesStorage, { installedAssetRegistry });
 		syncPreferencesSnapshot(latestPreferences);
 		return createTerminalPickerCatalog(latestPreferences);
 	}
