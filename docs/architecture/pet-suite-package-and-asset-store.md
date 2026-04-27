@@ -409,7 +409,8 @@ Runtime 不读取 package，不理解 asset store，也不消费 suite 原始结
 
 当前已经存在的相关代码：
 
-- `src/pet-preferences.ts`：当前 `PetSuite`、`PetSuiteLibrary`、`PetSuitePackage`、`exportActivePetSuitePackage()`、`importPetSuitePackage()` 的事实位置。
+- `src/pet-preferences.ts`：当前 `SuiteAssetRef`、`PetSuite`、`PetSuiteLibrary`、`PetSuitePackage`、`exportActivePetSuitePackage()`、`importPetSuitePackage()` 的事实位置。第一轮代码改造已经在 preferences / package 层落地 `appearanceRefs`，runtime 仍通过兼容的 `appearanceSources` 消费可加载 URL。
+- `src/pet-asset-registry.ts`：当前最小 `AssetRegistry` / resolver 位置，负责把 `default-pet/<slot>` 这类 system asset id 解析成 bundled runtime URL；也支持通过调用方传入的 installed user asset registry 解析 `user:*` 逻辑 ID。真实 user asset registry 的生成、持久化和文件 URL 转换仍等待 app data asset store 落地。
 - `src/pet-preferences-service.ts`：当前 suite CRUD、active suite 切换与局部更新入口。
 - `src/pet-bundled-assets.ts`：系统内置素材来源，当前通过 Vite 静态 import 管理。
 - `src/pet-appearance.ts`：`PetAssetEntry`、slot binding 与 resolved asset 基础类型。
@@ -418,11 +419,10 @@ Runtime 不读取 package，不理解 asset store，也不消费 suite 原始结
 - `src/pet-gallery-preview-app.ts`：图库详情和命名写回。
 - `src/pet-gallery-import.ts` 与 `src-tauri/src/lib.rs`：当前本机图库 reimport 入口；它是临时图库导入通道，不是 portable suite package 导入实现。
 
-当前缺失的长期代码边界包括：
+当前仍缺失的长期代码边界包括：
 
-- `SuiteAssetRef` 类型与迁移。
-- `AssetRegistry` / asset resolver。
 - app data asset store 安装、读取、删除与引用计数策略。
+- installed user asset registry 的持久化与 webview 可加载 URL 转换。
 - `.zpet` package reader/writer。
 - 导入 staging 与安全校验层。
 
