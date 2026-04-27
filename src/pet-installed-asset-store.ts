@@ -1,0 +1,152 @@
+import type { InstalledAssetRegistry } from './pet-asset-registry';
+
+export type InstalledAssetStoreVersion = 1;
+export type InstalledAssetMime = 'image/png' | 'image/webp';
+export type InstalledAssetSource = 'upload' | 'imported';
+
+export interface InstalledUserAssetEntry {
+  assetId: string;
+  src: string;
+  hitTestSrc?: string;
+  originalName?: string;
+  mime: InstalledAssetMime;
+  size: number;
+  sha256?: string;
+  source: InstalledAssetSource;
+  packageId?: string;
+}
+
+export interface InstalledAssetStoreIndex {
+  version: InstalledAssetStoreVersion;
+  assets: InstalledUserAssetEntry[];
+}
+
+export const DEFAULT_INSTALLED_ASSET_STORE_INDEX: InstalledAssetStoreIndex = {
+  version: 1,
+  assets: [],
+};
+
+const USER_UPLOAD_ASSET_ID_PATTERN = /^user:upload\/[A-Za-z0-9][A-Za-z0-9._~-]*$/;
+const USER_IMPORTED_ASSET_ID_PATTERN = /^user:imported\/[A-Za-z0-9][A-Za-z0-9._~-]*\/[A-Za-z0-9][A-Za-z0-9._~-]*$/;
+
+export function isSupportedInstalledAssetMime(value: unknown): value is InstalledAssetMime {
+  return value === 'image/png' || value === 'image/webp';
+}
+
+export function isUserAssetId(value: unknown): value is string {
+  if (typeof value !== 'string') {
+    return false;
+  }
+
+  const normalizedValue = value.trim();
+
+  if (normalizedValue.length === 0 || normalizedValue.length > 256) {
+    return false;
+  }
+
+  if (normalizedValue.includes('://') || normalizedValue.includes('..')) {
+    return false;
+  }
+
+  if (Array.from(normalizedValue).some((character) => {
+    const codePoint = character.codePointAt(0) ?? 0;
+    return codePoint < 32 || codePoint === 127;
+  })) {
+    return false;
+  }
+
+  return USER_UPLOAD_ASSET_ID_PATTERN.test(normalizedValue) || USER_IMPORTED_ASSET_ID_PATTERN.test(normalizedValue);
+}
+
+interface InstalledAssetStoreIndexCandidate {
+  version?: unknown;
+  assets?: unknown;
+}
+
+type InstalledUserAssetEntryCandidate = Partial<Record<keyof InstalledUserAssetEntry, unknown>>;
+
+export function sanitizeInstalledAssetStoreIndex(value: unknown): InstalledAssetStoreIndex {
+  if (typeof value !== 'object' || value === null) {
+    return DEFAULT_INSTALLED_ASSET_STORE_INDEX;
+  }
+
+  const candidate = value as InstalledAssetStoreIndexCandidate;
+
+  if (candidate.version !== 1 || !Array.isArray(candidate.assets)) {
+    return DEFAULT_INSTALLED_ASSET_STORE_INDEX;
+  }
+
+  return {
+    version: 1,
+    assets: candidate.assets.flatMap((asset) => {
+      const sanitizedAsset = sanitizeInstalledUserAssetEntry(asset);
+      return sanitizedAsset ? [sanitizedAsset] : [];
+    }),
+  };
+}
+
+function sanitizeInstalledUserAssetEntry(value: unknown): InstalledUserAssetEntry | undefined {
+  if (typeof value !== 'object' || value === null) {
+    return undefined;
+  }
+
+  const candidate = value as InstalledUserAssetEntryCandidate;
+  const assetId = typeof candidate.assetId === 'string' ? candidate.assetId.trim() : '';
+  const src = typeof candidate.src === 'string' ? candidate.src.trim() : '';
+  const hitTestSrc = typeof candidate.hitTestSrc === 'string' ? candidate.hitTestSrc.trim() : '';
+  const originalName = typeof candidate.originalName === 'string' ? candidate.originalName.trim() : '';
+  const packageId = typeof candidate.packageId === 'string' ? candidate.packageId.trim() : '';
+
+  if (!isUserAssetId(assetId) || src.length === 0 || !isSafeInstalledAssetSrc(src)) {
+    return undefined;
+  }
+
+  if (!isSupportedInstalledAssetMime(candidate.mime)) {
+    return undefined;
+  }
+
+  if (candidate.source !== 'upload' && candidate.source !== 'imported') {
+    return undefined;
+  }
+
+  if (typeof candidate.size !== 'number' || !Number.isFinite(candidate.size) || candidate.size <= 0) {
+    return undefined;
+  }
+
+  return {
+    assetId,
+    src,
+    ...(hitTestSrc.length > 0 && isSafeInstalledAssetSrc(hitTestSrc) ? { hitTestSrc } : {}),
+    ...(originalName.length > 0 ? { originalName } : {}),
+    mime: candidate.mime,
+    size: Math.round(candidate.size),
+    ...(typeof candidate.sha256 === 'string' && candidate.sha256.trim().length > 0 ? { sha256: candidate.sha256.trim() } : {}),
+    source: candidate.source,
+    ...(packageId.length > 0 ? { packageId } : {}),
+  };
+}
+
+function isSafeInstalledAssetSrc(src: string): boolean {
+  if (src.length === 0 || src.length > 2048) {
+    return false;
+  }
+
+  if (src.includes('\0')) {
+    return false;
+  }
+
+  return !src.startsWith('file://');
+}
+
+export function buildInstalledUserAssetRegistry(index: InstalledAssetStoreIndex): InstalledAssetRegistry {
+  return sanitizeInstalledAssetStoreIndex(index).assets.reduce<InstalledAssetRegistry>((registry, asset) => {
+    registry[asset.assetId] = {
+      type: 'user',
+      assetId: asset.assetId,
+      src: asset.src,
+      hitTestSrc: asset.hitTestSrc ?? asset.src,
+    };
+
+    return registry;
+  }, {});
+}
