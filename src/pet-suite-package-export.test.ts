@@ -34,7 +34,27 @@ function createDriver(): PetSuitePackageExportDriver {
 }
 
 describe('pet-suite-package-export', () => {
-  it('packages active suite user assets into a zpet archive while preserving system refs', async () => {
+	it('exports the default suite with built-in system asset refs', async () => {
+		const preferences = sanitizePetPreferences({});
+
+		const archiveBytes = await exportActivePetSuitePackageArchive(preferences, createDriver());
+
+		expect(archiveBytes).not.toBeNull();
+		if (archiveBytes === null) {
+			throw new Error('Expected default suite export archive bytes');
+		}
+
+		const bundle = await parsePetSuitePackageArchive(archiveBytes);
+
+		expect(bundle?.manifest.suite.name).toBe('Default Pet');
+		expect(bundle?.manifest.suite.appearanceRefs).toMatchObject({
+			idle: { type: 'system', assetId: 'default-pet/idle' },
+			working: { type: 'system', assetId: 'default-pet/working' },
+		});
+		expect(bundle?.manifest.assets).toEqual({});
+	});
+
+	it('packages active suite user assets into a zpet archive while preserving system refs', async () => {
     const preferences = sanitizePetPreferences({
       restConfig: DEFAULT_PET_REST_CONFIG,
       appearanceSources: {},

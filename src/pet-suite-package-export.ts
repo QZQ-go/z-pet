@@ -1,4 +1,5 @@
 import { loadAppDataAssetStoreIndex } from './pet-app-data-asset-store';
+import { DEFAULT_SYSTEM_ASSET_IDS } from './pet-asset-registry';
 import { exportActivePetSuitePackage, type PetPreferences } from './pet-preferences';
 import { serializePetSuitePackageArchive } from './pet-suite-package-archive';
 import {
@@ -30,7 +31,9 @@ export async function exportActivePetSuitePackageArchive(
   const manifestAssets: PetSuitePackageManifestAssets = {};
   const payloads: PetSuitePackageAssetPayloads = {};
 
-  for (const [rawSlot, ref] of Object.entries(suitePackage.suite.appearanceRefs)) {
+  const exportAppearanceRefs = resolveExportAppearanceRefs(preferences, suitePackage.suite.appearanceRefs);
+
+  for (const [rawSlot, ref] of Object.entries(exportAppearanceRefs)) {
     const slot = rawSlot as PetVisualSlot;
     if (!ref) {
       continue;
@@ -91,6 +94,25 @@ export async function exportActivePetSuitePackageArchive(
 
   const archiveBytes = await serializePetSuitePackageArchive(bundle);
   return archiveBytes.byteLength > 0 ? archiveBytes : null;
+}
+
+function resolveExportAppearanceRefs(
+  preferences: PetPreferences,
+  appearanceRefs: PetSuitePackageAppearanceRefs,
+): PetSuitePackageAppearanceRefs {
+  const activeSuiteId = preferences.suiteLibrary.activeSuiteId;
+  const hasRefs = Object.keys(appearanceRefs).length > 0;
+
+  if (activeSuiteId !== 'default-suite' || hasRefs) {
+    return appearanceRefs;
+  }
+
+  return Object.fromEntries(
+    Object.entries(DEFAULT_SYSTEM_ASSET_IDS).map(([slot, assetId]) => [
+      slot,
+      { type: 'system', assetId },
+    ]),
+  ) as PetSuitePackageAppearanceRefs;
 }
 
 function createPackageAssetId(slot: PetVisualSlot): string {

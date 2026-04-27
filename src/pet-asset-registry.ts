@@ -11,7 +11,7 @@ export interface AssetRegistryEntry {
 
 export type InstalledAssetRegistry = Record<string, AssetRegistryEntry>;
 
-const DEFAULT_SYSTEM_ASSET_IDS = {
+export const DEFAULT_SYSTEM_ASSET_IDS = {
   idle: 'default-pet/idle',
   working: 'default-pet/working',
   'rest-phone': 'default-pet/rest-phone',
