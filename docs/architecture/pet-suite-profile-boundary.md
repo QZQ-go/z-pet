@@ -251,7 +251,7 @@
 
 ## Non-goals
 
-本文档不定义：
+本文档不展开定义：
 
 - 具体套组文件格式
 - 具体压缩、打包或资源编码方式
@@ -259,6 +259,8 @@
 - UI 布局、视觉样式或导入导出交互细节
 - provider 私有 AI 协议
 - 任何密钥托管、云端账号体系或远程同步安全模型
+
+其中“可分享套组包如何携带素材、导入后如何安装到本机 asset store、suite 如何引用 system/user asset”的长期方案由 `docs/architecture/pet-suite-package-and-asset-store.md` 承接。
 
 ## Invariants
 
@@ -289,6 +291,7 @@
 ## Related Docs
 
 - `docs/product/桌宠套组产品说明.md`
+- `docs/architecture/pet-suite-package-and-asset-store.md`
 - `docs/architecture/preferences-state.md`
 - `docs/architecture/control-surface.md`
 - `docs/architecture/pet-runtime.md`

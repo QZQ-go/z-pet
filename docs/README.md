@@ -25,6 +25,7 @@
 - `pet-image-manager-design.md`：桌宠图片管理器边界，负责语义槽位、素材绑定与图片解析
 - `preferences-state.md`：共享偏好设置、应用状态与设置表面边界
 - `pet-suite-profile-boundary.md`：桌宠套组、本机应用状态与敏感凭据之间的边界
+- `pet-suite-package-and-asset-store.md`：可分享套组包、素材引用与本机 asset store 边界
 - `pet-runtime.md`：桌宠运行时边界，负责行为与视觉语义的运行时消费
 - `control-surface.md`：控制面或交互入口边界，在本项目中主要指右键菜单、控制台入口与临时编辑表面
 - `ai-gateway.md`：AI 接入层边界，暂时未开发

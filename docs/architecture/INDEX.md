@@ -106,6 +106,13 @@
 - 聚焦套组数据空间、导入导出、切换、复制与敏感 AI 配置边界
 - 明确 suite-scoped data、app-scoped data 和 credential-scoped data 的归属
 
+### [pet-suite-package-and-asset-store.md](./pet-suite-package-and-asset-store.md)
+
+回答“用户可分享的桌宠套组包如何携带素材，并在本机安全安装与恢复”。
+
+- 聚焦 `.zpet` portable package、manifest、assets 目录、app data asset store 与 asset ref 解析链路
+- 明确 built-in asset、user asset、gallery 和 suite package 之间的长期边界
+
 ### [control-surface.md](./control-surface.md)
 
 回答“用户和宿主环境如何向桌宠发出命令”。
@@ -124,7 +131,7 @@
 
 1. 先读 `overview.md`，建立整体心智模型
 2. 再读 `pet-runtime.md`、`pet-scheduler-design.md`、`pet-orchestrator-design.md`、`pet-action-group-contract.md`、`pet-action-motion-semantics.md`、`pet-action-handoff-stability.md`、`terminal-once-preview-lifecycle.md` 和 `pet-image-manager-design.md`，理解运行时内部的行为、编排、命名边界、动作交接稳定性、终端 once preview 例外与素材边界
-3. 再读 `preferences-state.md`、`pet-suite-profile-boundary.md` 和 `control-surface.md`，理解共享配置、套组/profile 数据空间与入口边界
+3. 再读 `preferences-state.md`、`pet-suite-profile-boundary.md`、`pet-suite-package-and-asset-store.md` 和 `control-surface.md`，理解共享配置、套组/profile 数据空间、可分享套组包与入口边界
 4. 最后读 `ai-gateway.md`，确认未来扩展接口与敏感凭据边界
 
 ## 质量标准
