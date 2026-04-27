@@ -342,7 +342,7 @@ describe('pet-app visual geometry', () => {
     expect(root.style.getPropertyValue('--pet-visual-bottom-px')).toBe('');
   });
 
-  it('hides resize geometry when a custom idle asset cannot produce visual geometry', async () => {
+  it('keeps resize controls usable when a custom idle asset cannot produce visual geometry', async () => {
     const root = document.createElement('div');
     const storage = createStorageStub();
     savePetPreferences(storage, {
@@ -370,10 +370,15 @@ describe('pet-app visual geometry', () => {
     await flushMicrotasks();
 
     expect(root.querySelector<HTMLImageElement>('.pet-card__face--front .pet-image')?.getAttribute('src')).toBe('data:image/png;base64,custom-idle');
-    expect(overlay.getAttribute('data-visual-geometry-unavailable')).toBe('true');
-    expect(root.style.getPropertyValue('--pet-visual-left-ratio')).toBe('');
-    expect(root.style.getPropertyValue('--pet-visual-top-ratio')).toBe('');
-    expect(root.style.getPropertyValue('--pet-visual-right-ratio')).toBe('');
-    expect(root.style.getPropertyValue('--pet-visual-bottom-ratio')).toBe('');
+
+    enterResizeMode(root);
+
+    expect(overlay.getAttribute('data-visual-geometry-unavailable')).toBeNull();
+    expect(root.style.getPropertyValue('--pet-visual-left-ratio')).toBe('0.000000');
+    expect(root.style.getPropertyValue('--pet-visual-top-ratio')).toBe('0.000000');
+    expect(root.style.getPropertyValue('--pet-visual-right-ratio')).toBe('1.000000');
+    expect(root.style.getPropertyValue('--pet-visual-bottom-ratio')).toBe('1.000000');
+    expect(root.querySelector<HTMLElement>('[data-action="save-resize"]')?.hidden).toBe(false);
+    expect(root.querySelector<HTMLElement>('[data-action="cancel-resize"]')?.hidden).toBe(false);
   });
 });

@@ -272,8 +272,15 @@ export function createPetVisualFrameController({
 				}
 
 				if (!geometry) {
-					setVisualGeometryPending(false);
-					setVisualGeometryAvailability(false);
+					this.applyVisualGeometry({
+						bounds: {
+							left: 0,
+							top: 0,
+							right: 1,
+							bottom: 1,
+						},
+						imageSize: stageBaseSize,
+					}, stageBaseSize);
 					return;
 				}
 
