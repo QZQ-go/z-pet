@@ -775,18 +775,6 @@ body[data-playground-selection="text"] {
   display: none;
 }
 
-.pet-resize-overlay[data-visual-geometry-pending="true"] .pet-visual-frame,
-.pet-resize-overlay[data-visual-geometry-pending="true"] .pet-resize-actions {
-  opacity: 0;
-  pointer-events: none;
-}
-
-.pet-resize-overlay[data-visual-geometry-unavailable="true"] .pet-visual-frame,
-.pet-resize-overlay[data-visual-geometry-unavailable="true"] .pet-resize-actions {
-  opacity: 0;
-  pointer-events: none;
-}
-
 .pet-resize-actions {
   position: absolute;
   left: calc((var(--pet-visual-left-px, calc(var(--pet-subject-frame-width, var(--pet-stage-width)) * var(--pet-visual-left-ratio, 0.5))) + var(--pet-visual-right-px, calc(var(--pet-subject-frame-width, var(--pet-stage-width)) * var(--pet-visual-right-ratio, 0.5)))) / 2);
