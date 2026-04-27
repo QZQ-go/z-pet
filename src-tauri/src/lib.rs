@@ -190,6 +190,20 @@ fn read_app_data_asset_file(
 }
 
 #[tauri::command]
+fn resolve_app_data_asset_file_path(
+    app_handle: tauri::AppHandle,
+    path: String,
+) -> Result<String, String> {
+    if !is_safe_app_data_asset_path(&path) {
+        return Err("Invalid app data asset path".to_string());
+    }
+
+    let root = app_data_asset_root(&app_handle)?;
+    let asset_path = resolve_app_data_asset_read_path(&root, &path)?;
+    Ok(asset_path.to_string_lossy().into_owned())
+}
+
+#[tauri::command]
 fn write_suite_package_file(path: String, bytes: Vec<u8>) -> Result<(), String> {
     let package_path = resolve_suite_package_write_path(&path, bytes.len())?;
     fs::write(package_path, bytes).map_err(|error| error.to_string())
@@ -503,6 +517,7 @@ pub fn run() {
             write_app_data_asset_index,
             write_app_data_asset_file,
             read_app_data_asset_file,
+            resolve_app_data_asset_file_path,
             write_suite_package_file
         ])
         .run(tauri::generate_context!())
