@@ -21,6 +21,7 @@
     "store:allow-set",
     "store:allow-save",
     "dialog:allow-save",
+    "dialog:allow-open",
     "opener:default"
   ]
 }

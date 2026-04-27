@@ -209,6 +209,13 @@ fn write_suite_package_file(path: String, bytes: Vec<u8>) -> Result<(), String> 
     fs::write(package_path, bytes).map_err(|error| error.to_string())
 }
 
+#[tauri::command]
+fn read_suite_package_file(path: String) -> Result<Response, String> {
+    let package_path = resolve_suite_package_read_path(&path)?;
+    let bytes = fs::read(package_path).map_err(|error| error.to_string())?;
+    Ok(Response::new(bytes))
+}
+
 fn resolve_suite_package_write_path(path: &str, byte_len: usize) -> Result<PathBuf, String> {
     if path.is_empty() || path.contains('\0') || byte_len == 0 || byte_len > MAX_SUITE_PACKAGE_FILE_BYTES {
         return Err("Invalid suite package export path or payload".to_string());
@@ -242,6 +249,38 @@ fn resolve_suite_package_write_path(path: &str, byte_len: usize) -> Result<PathB
         .file_name()
         .ok_or_else(|| "Invalid suite package export file name".to_string())?;
     Ok(canonical_parent.join(file_name))
+}
+
+fn resolve_suite_package_read_path(path: &str) -> Result<PathBuf, String> {
+    if path.is_empty() || path.contains('\0') {
+        return Err("Invalid suite package import path".to_string());
+    }
+
+    let package_path = Path::new(path);
+    if !matches!(
+        package_path.extension().and_then(|extension| extension.to_str()),
+        Some("zpet")
+    ) {
+        return Err("Suite package import path must end with .zpet".to_string());
+    }
+
+    let metadata = package_path.metadata().map_err(|error| error.to_string())?;
+    if !metadata.is_file()
+        || metadata.len() == 0
+        || metadata.len() as usize > MAX_SUITE_PACKAGE_FILE_BYTES
+    {
+        return Err("Invalid suite package import file".to_string());
+    }
+
+    if package_path
+        .symlink_metadata()
+        .map(|metadata| metadata.file_type().is_symlink())
+        .unwrap_or(false)
+    {
+        return Err("Suite package import path must not be a symlink".to_string());
+    }
+
+    package_path.canonicalize().map_err(|error| error.to_string())
 }
 
 fn app_data_asset_index_path(app_handle: &tauri::AppHandle) -> Result<PathBuf, String> {
@@ -455,6 +494,68 @@ mod tests {
         let _ = fs::remove_file(outside_file);
         let _ = fs::remove_dir_all(root);
     }
+
+    #[test]
+    fn suite_package_read_path_accepts_existing_zpet_file() {
+        let root = create_test_root();
+        let package_path = root.join("pet.zpet");
+        fs::write(&package_path, b"package").expect("package file should be written");
+
+        let resolved = resolve_suite_package_read_path(
+            package_path
+                .to_str()
+                .expect("test path should be valid unicode"),
+        )
+        .expect("valid zpet package should resolve");
+
+        assert_eq!(resolved, package_path.canonicalize().expect("package should canonicalize"));
+
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn suite_package_read_path_rejects_invalid_import_targets() {
+        let root = create_test_root();
+        let missing_extension_path = root.join("pet");
+        fs::write(&missing_extension_path, b"package").expect("package file should be written");
+
+        assert!(resolve_suite_package_read_path(
+            missing_extension_path
+                .to_str()
+                .expect("test path should be valid unicode"),
+        )
+        .is_err());
+
+        let empty_path = root.join("empty.zpet");
+        fs::write(&empty_path, b"").expect("empty package file should be written");
+        assert!(resolve_suite_package_read_path(
+            empty_path
+                .to_str()
+                .expect("test path should be valid unicode"),
+        )
+        .is_err());
+
+        let outside_file = root.with_file_name("z-pet-outside-import.zpet");
+        fs::write(&outside_file, b"outside").expect("outside file should be written");
+        let symlink_path = root.join("linked-import.zpet");
+
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(&outside_file, &symlink_path)
+            .expect("symlink should be created");
+        #[cfg(windows)]
+        std::os::windows::fs::symlink_file(&outside_file, &symlink_path)
+            .expect("symlink should be created");
+
+        assert!(resolve_suite_package_read_path(
+            symlink_path
+                .to_str()
+                .expect("test path should be valid unicode"),
+        )
+        .is_err());
+
+        let _ = fs::remove_file(outside_file);
+        let _ = fs::remove_dir_all(root);
+    }
 }
 
 fn format_gallery_item_name(file_name: &str) -> String {
@@ -518,7 +619,8 @@ pub fn run() {
             write_app_data_asset_file,
             read_app_data_asset_file,
             resolve_app_data_asset_file_path,
-            write_suite_package_file
+            write_suite_package_file,
+            read_suite_package_file
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

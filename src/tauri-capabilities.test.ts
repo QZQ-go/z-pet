@@ -7,7 +7,7 @@ interface TauriCapabilityConfig {
 }
 
 describe('tauri capability config', () => {
-  it('allows the desktop pet to toggle click-through, drag, resize, close, and open the console window', () => {
+  it('allows the desktop pet to toggle click-through, drag, resize, close, open the console window, and use suite package dialogs', () => {
     const config = capabilityConfig as TauriCapabilityConfig;
 
 		expect(config.windows).toContain('main');
@@ -23,5 +23,7 @@ describe('tauri capability config', () => {
     expect(config.permissions).toContain('core:window:allow-start-dragging');
     expect(config.permissions).toContain('core:window:allow-start-resize-dragging');
     expect(config.permissions).toContain('core:window:allow-close');
+    expect(config.permissions).toContain('dialog:allow-save');
+    expect(config.permissions).toContain('dialog:allow-open');
   });
 });
