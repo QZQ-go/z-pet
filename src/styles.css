@@ -1598,6 +1598,15 @@ animation: pet-action-review-tilt-once 900ms cubic-bezier(0.22, 1, 0.36, 1) 1 bo
   text-transform: uppercase;
 }
 
+.pet-console-suite-hero__actions {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
 .pet-console-suite-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));

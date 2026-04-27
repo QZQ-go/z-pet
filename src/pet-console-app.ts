@@ -29,6 +29,9 @@ import {
 	savePetPreferences,
 } from "./pet-preferences";
 import { createPetPreferencesService } from "./pet-preferences-service";
+import { exportActivePetSuitePackageArchive } from "./pet-suite-package-export";
+import { savePetSuitePackageArchive } from "./pet-suite-package-save";
+import { createTauriAppDataAssetStoreDriver } from "./pet-tauri-app-data-asset-store";
 import { renderPetMotionLayerStack } from "./pet-stage";
 import {
 	createDesktopPetTerminalModel,
@@ -190,6 +193,16 @@ interface MountPetConsoleAppOptions {
 	appearance: PetAppearanceConfig;
 	storage?: Storage;
 	bundledGalleryItems?: readonly BundledSystemGalleryItem[];
+	suitePackageExporter?: PetSuitePackageExporter;
+}
+
+type PetSuitePackageExportResult =
+	| { status: "saved"; path: string }
+	| { status: "cancelled" }
+	| { status: "failed" };
+
+interface PetSuitePackageExporter {
+	exportActiveSuite(preferences: PetPreferences): Promise<PetSuitePackageExportResult>;
 }
 
 function createFallbackStorage(): Pick<Storage, "getItem" | "setItem"> {
@@ -491,7 +504,10 @@ function renderPetSuitePanel({
 					<h3 data-suite-active-name>${escapeHtml(activeSuite.name)}</h3>
 					<p>${suiteCountLabel} · ${escapeHtml(formatSuiteCardMeta(activeSuite))}</p>
 				</div>
-				<span class="pet-console-suite-hero__status">当前使用</span>
+				<div class="pet-console-suite-hero__actions">
+					<span class="pet-console-suite-hero__status">当前使用</span>
+					<button class="pet-console-button pet-console-button--primary" type="button" data-suite-export>导出套组</button>
+				</div>
 			</div>
 			<div class="pet-console-suite-grid" aria-label="桌宠套组列表">
 				${suiteLibrary.suites
@@ -1898,9 +1914,56 @@ function renderConsoleMarkup({
 	  `.trim();
 }
 
+function createDefaultSuitePackageExporter(): PetSuitePackageExporter {
+	const driver = createTauriAppDataAssetStoreDriver();
+
+	return {
+		async exportActiveSuite(preferences) {
+			const archiveBytes = await exportActivePetSuitePackageArchive(preferences, driver);
+			if (!archiveBytes) {
+				return { status: "failed" };
+			}
+
+			const activeSuite = resolveActivePetSuite(preferences.suiteLibrary);
+			const savedPath = await savePetSuitePackageArchive(
+				archiveBytes,
+				`${sanitizeSuitePackageFileName(activeSuite.name)}.zpet`,
+			);
+
+			return savedPath ? { status: "saved", path: savedPath } : { status: "cancelled" };
+		},
+	};
+}
+
+function sanitizeSuitePackageFileName(name: string): string {
+	const normalizedName = name
+		.trim()
+		.replace(/[\\/:*?"<>|]+/gu, "-")
+		.replace(/\s+/gu, " ")
+		.slice(0, 80)
+		.trim();
+
+	return normalizedName.length > 0 ? normalizedName : "z-pet-suite";
+}
+
+export function downloadSuitePackageArchive(bytes: Uint8Array, fileName: string): void {
+	const blob = new Blob([bytes], { type: "application/octet-stream" });
+	const url = URL.createObjectURL(blob);
+	const anchor = document.createElement("a");
+	anchor.href = url;
+	anchor.download = fileName;
+	anchor.rel = "noopener";
+	document.body.append(anchor);
+	anchor.click();
+	anchor.remove();
+	setTimeout(() => {
+		URL.revokeObjectURL(url);
+	}, 0);
+}
+
 export function mountPetConsoleApp(
 	root: HTMLElement,
-	{ appearance, storage, bundledGalleryItems = [] }: MountPetConsoleAppOptions,
+	{ appearance, storage, bundledGalleryItems = [], suitePackageExporter = createDefaultSuitePackageExporter() }: MountPetConsoleAppOptions,
 ): () => void {
 	const url = new URL(window.location.href);
 	const preferencesStorage = resolveStorage(storage);
@@ -1932,6 +1995,7 @@ export function mountPetConsoleApp(
 	let openGalleryMenuId: string | null = null;
 	let traitsDraft = createDefaultPetTraitsDraft();
 	let galleryRootEventsController: AbortController | null = null;
+	let isExportingSuitePackage = false;
 	const terminalOncePreviewTimers = new Set<ReturnType<typeof setTimeout>>();
 	let isApplyingLocalPreferenceWrite = false;
 
@@ -2472,13 +2536,60 @@ export function mountPetConsoleApp(
 			const suitePanel = root.querySelector<HTMLElement>(
 				'[data-console-panel="suite"]',
 			);
+			const exportAction = root.querySelector<HTMLButtonElement>(
+				"[data-suite-export]",
+			);
 			const switchActions = Array.from(
 				root.querySelectorAll<HTMLButtonElement>("[data-suite-switch]"),
 			);
 
-			if (!suitePanel) {
+			if (!suitePanel || !exportAction) {
 				throw new Error("Console pet suite controls failed to mount");
 			}
+
+			exportAction.addEventListener("click", async () => {
+				if (isExportingSuitePackage) {
+					return;
+				}
+
+				isExportingSuitePackage = true;
+				exportAction.disabled = true;
+
+				try {
+					const exportResult = await suitePackageExporter.exportActiveSuite(preferences);
+					if (exportResult.status === "failed") {
+						toastController.show({
+							title: "导出失败",
+							message: "当前套组素材暂时无法打包，请稍后重试。",
+						});
+						return;
+					}
+
+					if (exportResult.status === "cancelled") {
+						toastController.show({
+							title: "已取消导出",
+							message: "没有写入 .zpet 文件。",
+						});
+						return;
+					}
+
+					toastController.show({
+						title: "套组已导出",
+						message: exportResult.path,
+						tone: "success",
+					});
+				} catch {
+					toastController.show({
+						title: "导出失败",
+						message: "当前套组素材暂时无法打包，请稍后重试。",
+					});
+				} finally {
+					isExportingSuitePackage = false;
+					if (root.contains(exportAction)) {
+						exportAction.disabled = false;
+					}
+				}
+			});
 
 			switchActions.forEach((action) => {
 				action.addEventListener("click", () => {

@@ -2,7 +2,7 @@
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createDefaultPetAppearanceConfig } from "./pet-appearance";
-import { mountPetConsoleApp } from "./pet-console-app";
+import { downloadSuitePackageArchive, mountPetConsoleApp } from "./pet-console-app";
 import { PET_MOTION_PRESET_ONCE_DURATIONS_MS } from "./pet-motion-contract";
 import { loadPetPreferences, savePetPreferences } from "./pet-preferences";
 import { DEFAULT_PET_REST_CONFIG } from "./pet-runtime-contract";
@@ -269,6 +269,142 @@ describe("pet-console-app", () => {
 			);
 		}
 		window.history.replaceState({}, "", "http://localhost:3000/");
+	});
+
+	it("exports the active pet suite from the suite panel and reports success", async () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		const exportActiveSuite = vi.fn(async () => ({
+			status: "saved" as const,
+			path: "/Users/qzq/Downloads/棉花兔.zpet",
+		}));
+
+		savePetPreferences(storage, {
+			petScale: 1,
+			restConfig: DEFAULT_PET_REST_CONFIG,
+			appearanceSources: {},
+			terminalActionGroupSettings: {},
+			dividerPercent: 50,
+			suiteLibrary: {
+				activeSuiteId: "suite-bunny",
+				suites: [
+					{
+						id: "suite-bunny",
+						name: "棉花兔",
+						restConfig: DEFAULT_PET_REST_CONFIG,
+						appearanceSources: {},
+						appearanceRefs: {},
+						terminalActionGroupSettings: {},
+						createdActionGroups: [],
+					},
+				],
+			},
+		});
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+			suitePackageExporter: { exportActiveSuite },
+		});
+		openSuitePanel(root);
+
+		const exportButton = root.querySelector<HTMLButtonElement>("[data-suite-export]");
+
+		if (!exportButton) {
+			throw new Error("Expected suite export button to mount");
+		}
+
+		exportButton.click();
+		await Promise.resolve();
+		await Promise.resolve();
+
+		expect(exportActiveSuite).toHaveBeenCalledWith(
+			expect.objectContaining({
+				suiteLibrary: expect.objectContaining({ activeSuiteId: "suite-bunny" }),
+			}),
+		);
+		expect(toastControllerShowMock).toHaveBeenCalledWith({
+			title: "套组已导出",
+			message: "/Users/qzq/Downloads/棉花兔.zpet",
+			tone: "success",
+		});
+	});
+
+	it("reports export failure without changing the active pet suite", async () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		const exportActiveSuite = vi.fn(async () => ({ status: "failed" as const }));
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+			suitePackageExporter: { exportActiveSuite },
+		});
+		openSuitePanel(root);
+
+		root.querySelector<HTMLButtonElement>("[data-suite-export]")?.click();
+		await Promise.resolve();
+		await Promise.resolve();
+
+		expect(loadPetPreferences(storage).suiteLibrary.activeSuiteId).toBe("default-suite");
+		expect(toastControllerShowMock).toHaveBeenCalledWith({
+			title: "导出失败",
+			message: "当前套组素材暂时无法打包，请稍后重试。",
+		});
+	});
+
+	it("reports when suite package export is cancelled before writing", async () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		const exportActiveSuite = vi.fn(async () => ({ status: "cancelled" as const }));
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+			suitePackageExporter: { exportActiveSuite },
+		});
+		openSuitePanel(root);
+
+		root.querySelector<HTMLButtonElement>("[data-suite-export]")?.click();
+		await Promise.resolve();
+		await Promise.resolve();
+
+		expect(toastControllerShowMock).toHaveBeenCalledWith({
+			title: "已取消导出",
+			message: "没有写入 .zpet 文件。",
+		});
+	});
+
+	it("defers suite package blob cleanup until after the download click", async () => {
+		vi.useFakeTimers();
+
+		try {
+			const objectUrl = "blob:zpet-export";
+			const createObjectUrl = vi.fn(() => objectUrl);
+			const revokeObjectUrl = vi.fn();
+			const clickAnchor = vi
+				.spyOn(HTMLAnchorElement.prototype, "click")
+				.mockImplementation(() => undefined);
+			const OriginalURL = URL;
+			class MockURL extends OriginalURL {
+				static createObjectURL = createObjectUrl;
+				static revokeObjectURL = revokeObjectUrl;
+			}
+
+			vi.stubGlobal("URL", MockURL);
+
+			downloadSuitePackageArchive(new Uint8Array([1, 2, 3]), "pet.zpet");
+
+			expect(createObjectUrl).toHaveBeenCalledTimes(1);
+			expect(clickAnchor).toHaveBeenCalledTimes(1);
+			expect(revokeObjectUrl).not.toHaveBeenCalled();
+
+			vi.runOnlyPendingTimers();
+
+			expect(revokeObjectUrl).toHaveBeenCalledWith(objectUrl);
+		} finally {
+			vi.useRealTimers();
+		}
 	});
 
 	it("ignores the removed nav active style demo query and renders the normal console shell", () => {
