@@ -1,0 +1,476 @@
+# Pet Suite Package / Asset Store
+
+> 状态：active
+> 维护人：qzq
+> 最后更新：2026-04-27
+> 更新触发：桌宠套组导入导出格式、用户素材存储、系统内置套组、图库资产引用或资源解析路径变化
+
+## 职责
+
+`Pet Suite Package / Asset Store` 负责定义 `z-pet` 中**可分享桌宠套组包**与**本机素材存储**之间的长期架构。
+
+它回答下面这些问题：
+
+1. 为什么用户导入别人分享的桌宠套组不应要求改代码或重新构建应用
+2. 套组包中应如何同时携带 suite metadata 与被套组实际使用的素材
+3. 系统内置素材、用户上传素材、导入套组素材应如何通过统一引用被解析
+4. 导入包应如何安全安装到本机应用数据目录
+5. 导出包应如何避免携带本机私有路径、临时状态或敏感凭据
+
+它不负责定义公开分享市场、云同步协议、具体 UI 布局、压缩库实现细节或 AI provider 私有通信协议。
+
+## Product Source
+
+产品层事实来源是 `docs/product/桌宠套组产品说明.md`。
+
+产品层已经明确：导出套组时用户预期拿到的是一份可以分享的完整桌宠；导入套组时，这份文件应直接变成自己的一只新桌宠，不需要手动补齐原作者本机才有的素材或设置。
+
+因此，从架构上看，**“把素材放进 `src/assets` 并改 TypeScript import”只能用于官方内置套组，不能作为用户导入/导出机制。**
+
+## 当前问题
+
+当前仓库里已经出现两条不同性质的资源路径：
+
+1. `src/pet-bundled-assets.ts` 通过 Vite 静态 import 管理系统内置素材。
+2. `src/pet-preferences.ts` 当前 `PetSuitePackage` 只导出 suite 字段，把 `appearanceSources` 作为字符串保存。
+
+这对官方预置套组是可工作的：新增某个官方内置套组时，可以把图片放入 `src/assets/`，通过构建产物分发给所有用户。
+
+但这条路径不满足用户自由分享：
+
+- 用户导入别人分享的套组时不能修改 `src/assets` 或重新 build 应用。
+- Vite 产物 URL 是构建结果，不应成为长期可分享事实。
+- 只导出本机图库引用而不导出素材内容，会导致另一台设备无法恢复桌宠表现。
+- 本机私有路径即使能在作者机器上解析，也不能进入 portable package。
+
+## 核心概念
+
+### Built-in Asset
+
+`Built-in Asset` 表示随应用安装包一起分发的系统素材。
+
+它可以通过代码注册、Vite 静态 import 或后续 manifest 生成机制进入应用 bundle。它适合承载官方默认桌宠、示例套组和系统素材包。
+
+Built-in asset 的稳定事实不应是构建后的 URL，而应是系统素材 ID，例如：
+
+```ts
+{ type: "system", assetId: "default-pet/idle" }
+```
+
+### User Asset
+
+`User Asset` 表示由用户上传、从本机图库导入或从别人分享的套组包安装到本机的数据文件。
+
+它不属于应用 bundle，也不应写入 `src/assets`。它应存放在应用私有数据目录，例如 Tauri 的 `BaseDirectory.AppData` 或 `BaseDirectory.AppLocalData` 所对应的位置。
+
+User asset 的稳定事实应是本机 asset store 中的逻辑 ID，而不是作者机器上的绝对路径。
+
+### Suite Asset Reference
+
+`Suite Asset Reference` 表示套组中记录“这个动作槽位实际使用哪个素材”的稳定引用。
+
+长期上，它应区分素材来源：
+
+```ts
+type SuiteAssetRef =
+  | { type: "system"; assetId: string }
+  | { type: "user"; assetId: string };
+```
+
+运行时不直接消费 `SuiteAssetRef`。应用状态层或 asset resolver 应先把它解析成 runtime-facing image URL，再交给 `Pet Image Manager` 和 renderer。
+
+### Suite Provenance
+
+`Suite Provenance` 表示一只套组来自哪里，而不是表示另一种 suite schema。
+
+长期上，系统内置套组、用户创建套组和导入套组都应进入同一个 `PetSuite` 模型，只通过来源与能力策略区分：
+
+```ts
+type SuiteProvenance = "system" | "user" | "imported";
+
+interface PetSuitePolicy {
+  canDelete: boolean;
+  canExport: boolean;
+  canRename: boolean;
+  canEdit: boolean;
+  canDuplicate: boolean;
+}
+```
+
+其中：
+
+- `system` 表示由应用内置模板生成的官方套组。
+- `user` 表示用户新建、复制或长期编辑出的本机套组。
+- `imported` 表示从 portable package 导入后属于当前用户的套组。
+
+`provenance` 与 policy 只影响控制面和 suite management 行为，不影响 runtime 投影。Runtime、terminal model 和 image manager 不应因为套组是 system 或 user 而走不同消费路径。
+
+### System Registry
+
+`System Registry` 表示随应用代码和安装包一起分发的内置套组与内置素材注册表。
+
+系统套组“扁平化”为统一 `PetSuite` 消费模型，不表示它们失去内置来源。长期边界应是：
+
+1. `System Registry` 是 built-in suite 和 built-in asset 的来源。
+2. Suite library 是运行、切换、管理和 runtime 投影时消费的统一模型。
+3. 应用首次启动、用户数据缺失或默认系统套组需要补齐时，可以从 `System Registry` seed / refresh `provenance: "system"` 的 suite。
+4. 用户复制 system suite 后，复制结果必须成为新的 `provenance: "user"` suite，并拥有独立 suite id，后续不再被 `System Registry` 刷新覆盖。
+
+因此，system suite 扁平化只扁平化**消费模型**，不扁平化或删除**来源机制**。工程仍然可以通过代码注册、Vite 静态 import 或后续内置 manifest 保持开箱即用的默认桌宠。
+
+### Installed Asset Store
+
+`Installed Asset Store` 表示当前设备上的用户素材落盘区域。
+
+它负责保存导入套组包中的素材、用户上传图片以及后续可复用的本机素材文件。它是本机状态的一部分，但其中**被某个套组实际使用的资产内容**在导出该套组时应被重新打包进 portable package。
+
+### Portable Suite Package
+
+`Portable Suite Package` 表示用户导出的 `.zpet` 类套组文件。
+
+长期推荐它采用：
+
+```text
+<suite-name>.zpet
+  manifest.json
+  assets/
+    idle.webp
+    rest-phone.webp
+    feedback-shy.webp
+  thumbnails/
+    preview.webp
+```
+
+这里的 `.zpet` 可以是 zip 容器；关键不是扩展名本身，而是固定入口 manifest、包内相对资源路径和可校验资产描述。
+
+## 包格式边界
+
+### Manifest
+
+`manifest.json` 应保存 portable suite 的可恢复事实，例如：
+
+```json
+{
+  "format": "z-pet-suite",
+  "version": 1,
+  "suite": {
+    "name": "Example Pet",
+    "restConfig": {},
+    "appearanceRefs": {
+      "idle": { "type": "package", "assetId": "idle" }
+    },
+    "terminalActionGroupSettings": {},
+    "createdActionGroups": []
+  },
+  "assets": {
+    "idle": {
+      "path": "assets/idle.webp",
+      "mime": "image/webp",
+      "sha256": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+      "size": 123456
+    }
+  }
+}
+```
+
+Manifest 中禁止出现：
+
+- 作者本机绝对路径
+- `file://` 私有路径
+- 运行时临时 blob URL
+- Vite 构建 hash URL 作为可分享事实
+- API key、token、账号凭据或本机私密上下文
+
+### Package Asset
+
+包内 `assets/` 只应包含恢复当前套组表现所需的素材。
+
+导出不应默认打包整个图库；它只打包当前 suite 实际引用到的 user asset。系统内置素材可以通过稳定 system asset id 引用恢复，不需要重复塞进每个包，除非后续产品明确支持“自包含导出所有系统素材”的离线兼容模式。
+
+### Versioning
+
+`format` 和 `version` 必须是导入校验入口。
+
+不兼容版本应失败得安全：不创建半成品套组，不覆盖已有套组，不改变当前 active suite。错误反馈应面向用户解释为“这份套组文件无法识别”或“来自暂不支持的版本”。
+
+## 本机 Asset Store
+
+### 安装位置
+
+导入套组包时，资源应安装到应用私有数据目录，而不是项目源码目录。
+
+在 Tauri v2 中，长期可选落点是：
+
+- `BaseDirectory.AppData`
+- `BaseDirectory.AppLocalData`
+
+文件系统权限应限制在 `$APPDATA` 或等价应用目录范围内。前端需要展示本机文件时，应由 resolver 将安装后的路径转换为 webview 可加载 URL，例如通过 Tauri asset protocol / `convertFileSrc()` 这类机制，而不是把绝对路径写进 suite。
+
+推荐目录形态：
+
+```text
+AppLocalData/
+  pet-assets/
+    imported/
+      <asset-pack-id>/
+        manifest.json
+        assets/
+          idle.webp
+          rest-phone.webp
+    uploads/
+      <asset-id>.webp
+  pet-suites/
+    suites.json
+```
+
+### Asset ID
+
+导入后的 user asset 应生成本机稳定 ID，例如：
+
+```text
+user:imported/<package-id>/idle
+user:upload/<asset-id>
+```
+
+这个 ID 可以进入本机 suite library。导出时再根据 ID 找回真实文件内容并写入 portable package。
+
+### 解析链路
+
+长期解析链路应是：
+
+```text
+PetVisualSlot
+  -> SuiteAssetRef
+  -> AssetRegistry lookup
+  -> Installed/Built-in AssetEntry
+  -> runtime-facing src / hitTestSrc
+  -> Pet Image Manager snapshot
+```
+
+`Pet Image Manager` 仍然只负责 `slot -> asset -> snapshot` 的图片解析，不负责读取 zip、安装文件、决定导入策略或理解 suite package。
+
+## 导出流程
+
+导出当前套组时，应从 active suite fact 生成 portable package。
+
+流程应为：
+
+1. 读取当前 active suite。
+2. 收集 suite 中实际使用到的 asset refs。
+3. 对 system asset ref：写入稳定 system asset id。
+4. 对 user asset ref：从 installed asset store 读取文件，复制进 package `assets/`，并在 manifest 中写入相对路径、mime、size、sha256。
+5. 排除 local app state、窗口状态、控制台草稿、图库浏览偏好、API key、token、账号凭据和本机私有路径。
+6. 生成 `.zpet` 文件。
+
+导出包不应包含未被当前 suite 使用的本机临时资源。图库本身不是套组管理器；图库里有但套组没用的素材不属于当前套组导出内容。
+
+## 导入流程
+
+导入 portable package 时，应创建本地新套组。
+
+推荐流程为：
+
+1. 将包解压到临时 staging 目录。
+2. 校验 manifest schema、format、version。
+3. 校验每个资源路径必须是包内相对路径，禁止 `../`、绝对路径、空字节、超长路径和 symlink/hardlink。
+4. 校验文件数量、总大小、单文件大小、mime 类型、扩展名和 sha256。
+5. 将资源安装到 app data asset store。
+6. 把 package asset ref 重写成本机 user asset ref。
+7. 创建新的本地 suite id。
+8. 把 suite 追加到 suite library，但不改变当前 active suite，除非后续产品明确要求导入后自动切换。
+9. 清理 staging 目录。
+
+任一步失败都应回滚，不应留下半安装资源或半创建 suite。
+
+## Suite Provenance 与 Capability Policy
+
+官方内置套组、用户新建套组和用户导入套组在架构上应是平级的 `PetSuite`。它们不应发展成三套互相平行的 suite schema、三套路由或三套 runtime 消费模型。
+
+差异应收敛到两层：
+
+1. `provenance`：说明这只套组来自 system、user 还是 imported。
+2. `capability policy`：说明这只套组当前允许哪些管理操作。
+
+这意味着 suite library 可以统一保存：
+
+```text
+Suite Library
+  PetSuite(provenance: system, policy: non-deletable / non-exportable / duplicable)
+  PetSuite(provenance: user, policy: deletable / exportable / editable)
+  PetSuite(provenance: imported, policy: deletable / exportable / editable)
+```
+
+控制台只渲染一类 suite card；删除、导出、重命名、编辑和复制按钮由 policy 决定是否出现或可用。应用状态层仍从 active suite 生成同一种 runtime-facing config。
+
+### Built-in Suite
+
+Built-in suite 可以由代码、Vite 静态 import 或内置 manifest 注册。它的素材来自应用 bundle，适合默认套组、官方示例和预装角色。
+
+Built-in suite 进入 suite library 后仍然是一只 `PetSuite`，但通常带有：
+
+- `provenance: "system"`
+- `canDelete: false`
+- `canExport: false`
+- `canRename: false`
+- `canEdit: false` 或只允许有限编辑
+- `canDuplicate: true`
+
+它可以随应用升级刷新，因为它不是用户创作内容。刷新来源是 `System Registry`，而不是用户 suite library 自己重新解释内置代码。
+
+用户如果想编辑或分享某个 system suite，应先复制它。复制结果应成为新的 user suite：
+
+- `provenance: "user"`
+- 拥有新的 suite id
+- 可以删除、重命名、编辑和导出
+- 后续不再被 system template 刷新覆盖
+
+因此，`System Registry` 是 built-in suite 的来源，不是与 user suite 平行的第二套消费模型。
+
+如果某个 system asset id 在应用升级后无法解析，resolver 应失败得安全：优先回退到默认系统素材或明确的缺失占位，而不是让 runtime、image manager 或 renderer 直接接触不存在的文件路径。
+
+### User Suite
+
+User suite 是用户创建、复制、导入或编辑后的本机套组。它属于用户数据，不能被应用升级静默覆盖。
+
+User suite 中引用的 user asset 应通过 installed asset store 恢复；引用的 system asset 应通过 `System Registry` 恢复。
+
+### Imported Suite
+
+Imported suite 是从 `.zpet` portable package 导入后创建的本地套组。
+
+它可以保留 `provenance: "imported"`，用于 UI 表示“来自导入包”或后续审计来源。但从能力上看，它通常接近 user suite：
+
+- 可以删除
+- 可以重命名
+- 可以编辑
+- 可以再次导出
+- 不应被原 package 或系统模板覆盖
+
+如果用户复制 imported suite，复制结果可以转为 `provenance: "user"`，因为它已经成为用户自己的派生作品。
+
+## 与 Gallery 的边界
+
+Gallery 负责素材浏览、命名、预览和选择。它可以展示：
+
+- built-in system assets
+- user uploaded assets
+- imported package assets
+
+但 Gallery 不拥有 suite package 格式，也不决定导入导出策略。
+
+当用户在终端中为动作组选择图库素材时，终端应把选择结果写成当前 active suite 的 `SuiteAssetRef`。Gallery 可以维护用户可见名称和浏览排序，但套组导出只关心当前 suite 实际使用到哪些 asset refs。
+
+导入套组不应污染用户已有图库命名或覆盖已有素材。导入包内资产可以作为新的 imported asset pack 出现在图库中，但必须拥有新的本机 ID。
+
+## 与 Preferences / App State 的边界
+
+`src/pet-preferences.ts` 当前仍是持久化编解码、默认值、sanitize 和 migration 的主要边界。长期上，它可以保存 suite library 和 asset refs，但不应保存：
+
+- 大体积图片内容
+- 作者本机绝对路径
+- 运行时临时 URL
+- 导入过程 staging 状态
+- 敏感凭据
+
+图片文件内容应进入 app data asset store。preferences 只保存可恢复的逻辑引用和 suite metadata。
+
+## 与 Runtime 的边界
+
+Runtime 不读取 package，不理解 asset store，也不消费 suite 原始结构。
+
+当 active suite 改变时，应用状态层应先解析 `SuiteAssetRef`，生成当前运行时需要的 `PetAppearanceConfig`、动作组设置、节奏配置，再交给 runtime、orchestrator、scheduler 和 image manager。
+
+这保持 `docs/architecture/pet-runtime.md` 与 `docs/architecture/pet-image-manager-design.md` 的既有边界：运行时只执行当前行为和视觉语义，图片管理器只解析已经整理好的素材配置。
+
+## 安全约束
+
+导入 portable package 必须满足：
+
+- 不信任 zip 条目路径。
+- 不允许路径逃逸、绝对路径、隐藏设备路径或控制字符。
+- 不允许 symlink/hardlink。
+- 限制包总大小、文件数量、单文件大小和图片尺寸。
+- 只允许受支持图片类型。当前 portable package 导入白名单仅包含 `png` 与 `webp`。
+- 不支持 `svg`、`jpeg`、`gif`、`avif` 或其他图片格式进入 portable package。当前桌宠素材强依赖 AI 生成图片、透明通道和静态可控表现，优先收窄格式以降低安全校验、透明通道一致性和运行时表现复杂度。
+- 对 `png` / `webp` 必须同时校验 manifest mime、文件扩展名、实际文件头、文件大小、图片尺寸和 sha256。
+- manifest schema 校验必须先于安装。
+- hash 校验必须先于写入正式 asset store。
+- 安装应先进入 staging，再原子移动。
+- 导入失败不得改变 active suite 或覆盖已有 suite。
+
+导出 portable package 必须满足：
+
+- 不导出 API key、access token、refresh token、账号凭据。
+- 不导出本机窗口位置、控制台布局、临时表单草稿。
+- 不导出本机私有路径。
+- 不导出未被当前套组使用的本机临时资源。
+
+## 当前代码位置
+
+当前已经存在的相关代码：
+
+- `src/pet-preferences.ts`：当前 `PetSuite`、`PetSuiteLibrary`、`PetSuitePackage`、`exportActivePetSuitePackage()`、`importPetSuitePackage()` 的事实位置。
+- `src/pet-preferences-service.ts`：当前 suite CRUD、active suite 切换与局部更新入口。
+- `src/pet-bundled-assets.ts`：系统内置素材来源，当前通过 Vite 静态 import 管理。
+- `src/pet-appearance.ts`：`PetAssetEntry`、slot binding 与 resolved asset 基础类型。
+- `src/pet-image-manager.ts`：运行时图片解析边界。
+- `src/pet-console-app.ts`：控制台中的套组面板、图库、终端素材选择入口。
+- `src/pet-gallery-preview-app.ts`：图库详情和命名写回。
+- `src/pet-gallery-import.ts` 与 `src-tauri/src/lib.rs`：当前本机图库 reimport 入口；它是临时图库导入通道，不是 portable suite package 导入实现。
+
+当前缺失的长期代码边界包括：
+
+- `SuiteAssetRef` 类型与迁移。
+- `AssetRegistry` / asset resolver。
+- app data asset store 安装、读取、删除与引用计数策略。
+- `.zpet` package reader/writer。
+- 导入 staging 与安全校验层。
+
+## Non-goals
+
+本文档不定义：
+
+- 具体 UI 流程、按钮位置或视觉样式
+- 在线市场、账号体系、云同步或远程分享协议
+- 具体 zip 库或压缩算法实现
+- AI provider 私有协议
+- 对外公开的 package schema 文件格式细节
+- 版权、授权与内容审核机制
+
+## Invariants
+
+长期维护时必须守住以下规则：
+
+- 用户导入别人分享的套组不得要求改代码或重新构建应用。
+- Portable package 必须能恢复当前套组核心表现。
+- Suite 中记录的是稳定 asset ref，不是本机构建 URL 或作者私有路径。
+- Built-in assets 通过 system asset id 恢复。
+- User assets 如果被 suite 使用，导出时必须进入 package。
+- System、user、imported suite 使用同一个 `PetSuite` 模型，只通过 provenance 与 capability policy 区分管理行为。
+- Gallery 不拥有 suite package；suite 只记录实际使用素材。
+- Runtime 不读取 package、不理解 asset store。
+- Import 默认创建新本地 suite，不覆盖已有 suite，不破坏 active suite。
+- Export 不携带敏感凭据、本机私有路径或临时 UI 状态。
+
+## 维护检查点
+
+更新本文档时，至少要核对以下事实是否仍然成立：
+
+- `src/pet-preferences.ts` 是否仍是 suite library 的持久化边界。
+- 是否已经引入独立 `AssetRegistry`；若有，代码位置是否补充到本文。
+- 是否已经引入 app data asset store；若有，安装路径和权限边界是否仍限制在应用私有目录。
+- `.zpet` 导入是否仍先 staging、校验、再安装。
+- suite export 是否仍只打包当前 suite 实际使用的 user assets。
+- built-in suite 与 user suite 是否仍有独立覆盖/升级规则。
+- system/user/imported suite 是否仍保持同一个 `PetSuite` 模型，而不是分裂成多套消费路径。
+- runtime 是否仍只消费解析后的 runtime-facing config。
+
+## Related Docs
+
+- `docs/product/桌宠套组产品说明.md`
+- `docs/architecture/pet-suite-profile-boundary.md`
+- `docs/architecture/preferences-state.md`
+- `docs/architecture/pet-image-manager-design.md`
+- `docs/architecture/pet-runtime.md`
+- `docs/architecture/control-surface.md`
+- `docs/architecture/ai-gateway.md`
