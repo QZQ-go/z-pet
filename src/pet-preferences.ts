@@ -95,6 +95,8 @@ export const MAX_REST_DURATION_MS = 20_000;
 export const DEFAULT_PET_SUITE_ID = 'default-suite';
 export const DEFAULT_PET_SUITE_NAME = 'Default Pet';
 const DEFAULT_TERMINAL_ACTION_GROUP_DURATION_MS = 5_000;
+const RETIRED_BUILT_IN_SUITE_IDS = new Set(['built-in-ganyu-suite']);
+const RETIRED_BUILT_IN_SUITE_NAMES = new Set(['Q版甘雨']);
 
 export const PREFERENCES_KEY = 'z-pet:preferences';
 
@@ -431,6 +433,30 @@ function createFallbackSuite(preferences: PetPreferencesCandidate): PetSuite {
   };
 }
 
+function hasRetiredBuiltInAssetReference(value: unknown): boolean {
+  if (typeof value === 'string') {
+    return value.includes('pet-gallery-ganyu');
+  }
+
+  if (Array.isArray(value)) {
+    return value.some((entry) => hasRetiredBuiltInAssetReference(entry));
+  }
+
+  if (typeof value === 'object' && value !== null) {
+    return Object.values(value).some((entry) => hasRetiredBuiltInAssetReference(entry));
+  }
+
+  return false;
+}
+
+function isRetiredBuiltInSuiteCandidate(candidate: Partial<PetSuite>, id: string): boolean {
+  const name = typeof candidate.name === 'string' ? candidate.name.trim() : '';
+
+  return RETIRED_BUILT_IN_SUITE_IDS.has(id)
+    || RETIRED_BUILT_IN_SUITE_NAMES.has(name)
+    || hasRetiredBuiltInAssetReference(candidate.appearanceSources);
+}
+
 function sanitizeSuite(value: unknown, fallback: PetSuite): PetSuite | undefined {
   if (typeof value !== 'object' || value === null) {
     return undefined;
@@ -442,6 +468,10 @@ function sanitizeSuite(value: unknown, fallback: PetSuite): PetSuite | undefined
     : '';
 
   if (id.length === 0) {
+    return undefined;
+  }
+
+  if (isRetiredBuiltInSuiteCandidate(candidate, id)) {
     return undefined;
   }
 
