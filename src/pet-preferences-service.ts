@@ -277,6 +277,7 @@ export function createPetPreferencesService({
       return commit((currentSnapshot) => updateActiveSuite(currentSnapshot, {
         restConfig: { ...DEFAULT_PET_REST_CONFIG },
         appearanceSources: {},
+        appearanceRefs: {},
       }));
     },
   };
@@ -288,6 +289,7 @@ function createBlankSuite(preferences: PetPreferences, name: string): PetSuite {
     name: normalizeSuiteName(name),
     restConfig: { ...DEFAULT_PET_REST_CONFIG },
     appearanceSources: {},
+    appearanceRefs: {},
     terminalActionGroupSettings: {},
     createdActionGroups: [],
   };
@@ -320,6 +322,7 @@ function cloneSuite(suite: PetSuite, overrides: Pick<PetSuite, 'id' | 'name'>): 
     name: overrides.name,
     restConfig: { ...suite.restConfig },
     appearanceSources: { ...suite.appearanceSources },
+    appearanceRefs: { ...suite.appearanceRefs },
     terminalActionGroupSettings: cloneTerminalActionGroupSettings(suite.terminalActionGroupSettings),
     createdActionGroups: suite.createdActionGroups.map((group) => ({ ...group })),
   };
@@ -354,6 +357,7 @@ function clonePreferences(preferences: PetPreferences): PetPreferences {
     ...preferences,
     restConfig: { ...preferences.restConfig },
     appearanceSources: { ...preferences.appearanceSources },
+    appearanceRefs: { ...preferences.appearanceRefs },
     terminalActionGroupSettings: cloneTerminalActionGroupSettings(preferences.terminalActionGroupSettings),
     createdActionGroups: preferences.createdActionGroups.map((group) => ({ ...group })),
     galleryItems: preferences.galleryItems.map((item) => ({ ...item })),
@@ -364,6 +368,7 @@ function clonePreferences(preferences: PetPreferences): PetPreferences {
         ...suite,
         restConfig: { ...suite.restConfig },
         appearanceSources: { ...suite.appearanceSources },
+        appearanceRefs: { ...suite.appearanceRefs },
         terminalActionGroupSettings: cloneTerminalActionGroupSettings(suite.terminalActionGroupSettings),
         createdActionGroups: suite.createdActionGroups.map((group) => ({ ...group })),
       })),

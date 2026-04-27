@@ -13,6 +13,7 @@ import {
 	sanitizePetPreferences,
 	savePetPreferences,
 } from "./pet-preferences";
+import { DEFAULT_BUNDLED_PET_ASSET_SOURCES } from "./pet-bundled-assets";
 import { DEFAULT_PET_REST_CONFIG } from "./pet-runtime-contract";
 import {
 	createDesktopPetTerminalModel,
@@ -50,6 +51,7 @@ describe("pet-preferences", () => {
 			petScale: DEFAULT_PET_SCALE,
 			restConfig: DEFAULT_PET_REST_CONFIG,
 			appearanceSources: {},
+			appearanceRefs: {},
 			terminalActionGroupSettings: {},
 			createdActionGroups: [],
 			galleryItems: [],
@@ -63,6 +65,7 @@ describe("pet-preferences", () => {
 						name: DEFAULT_PET_SUITE_NAME,
 						restConfig: DEFAULT_PET_REST_CONFIG,
 						appearanceSources: {},
+						appearanceRefs: {},
 						terminalActionGroupSettings: {},
 						createdActionGroups: [],
 					},
@@ -138,6 +141,7 @@ describe("pet-preferences", () => {
 					appearanceSources: {
 						idle: "data:image/png;base64,legacy-idle",
 					},
+					appearanceRefs: {},
 					terminalActionGroupSettings: {
 						working: {
 							durationMs: 6_500,
@@ -535,6 +539,78 @@ describe("pet-preferences", () => {
 				src: "data:image/png;base64,abc",
 			},
 		]);
+	});
+
+	it("sanitizes stable suite asset refs separately from runtime image sources", () => {
+		const rawPreferences = {
+			petScale: 1,
+			restConfig: DEFAULT_PET_REST_CONFIG,
+			appearanceSources: {
+				idle: "/runtime-idle.webp",
+			},
+			appearanceRefs: {
+				idle: { type: "system", assetId: "default-pet/idle" },
+				working: { type: "user", assetId: "user:upload/working" },
+				"rest-phone": { type: "package", assetId: "package-only" },
+				"rest-tiptoe": { type: "user", assetId: "../private" },
+				"feedback-shy": { type: "system", assetId: "" },
+			},
+			terminalActionGroupSettings: {},
+			createdActionGroups: [],
+			galleryItems: [],
+			gallerySystemItemNames: {},
+			dividerPercent: 50,
+		};
+
+		const preferences = sanitizePetPreferences(rawPreferences);
+
+		expect(preferences.appearanceSources).toEqual({
+			idle: DEFAULT_BUNDLED_PET_ASSET_SOURCES.idle,
+		});
+		expect(preferences.appearanceRefs).toEqual({
+			idle: { type: "system", assetId: "default-pet/idle" },
+			working: { type: "user", assetId: "user:upload/working" },
+		});
+		expect(preferences.suiteLibrary.suites[0].appearanceRefs).toEqual({
+			idle: { type: "system", assetId: "default-pet/idle" },
+			working: { type: "user", assetId: "user:upload/working" },
+		});
+		expect(preferences.suiteLibrary.suites[0].appearanceSources).toEqual({
+			idle: DEFAULT_BUNDLED_PET_ASSET_SOURCES.idle,
+		});
+	});
+
+	it("resolves system suite asset refs into runtime image sources", () => {
+		const preferences = sanitizePetPreferences({
+			petScale: 1,
+			restConfig: DEFAULT_PET_REST_CONFIG,
+			appearanceSources: {
+				idle: "/stale-built-output-idle.webp",
+				working: "/user-working.webp",
+			},
+			appearanceRefs: {
+				idle: { type: "system", assetId: "default-pet/idle" },
+				"rest-phone": { type: "system", assetId: "default-pet/rest-phone" },
+				working: { type: "user", assetId: "user:upload/working" },
+				"feedback-shy": { type: "system", assetId: "missing/system-asset" },
+			},
+			terminalActionGroupSettings: {},
+			createdActionGroups: [],
+			galleryItems: [],
+			gallerySystemItemNames: {},
+			dividerPercent: 50,
+		});
+
+		expect(preferences.appearanceSources).toEqual({
+			idle: DEFAULT_BUNDLED_PET_ASSET_SOURCES.idle,
+			"rest-phone": DEFAULT_BUNDLED_PET_ASSET_SOURCES["rest-phone"],
+			working: "/user-working.webp",
+		});
+		expect(preferences.suiteLibrary.suites[0].appearanceSources).toEqual({
+			idle: DEFAULT_BUNDLED_PET_ASSET_SOURCES.idle,
+			"rest-phone": DEFAULT_BUNDLED_PET_ASSET_SOURCES["rest-phone"],
+			working: "/user-working.webp",
+		});
 	});
 
 	it("loads legacy stored preferences without terminal metadata", () => {
@@ -1088,6 +1164,7 @@ describe("pet-preferences", () => {
 				appearanceSources: {
 					working: "data:image/png;base64,suite-b-working",
 				},
+				appearanceRefs: {},
 				terminalActionGroupSettings: {
 					working: {
 						durationMs: 6_500,
@@ -1103,6 +1180,66 @@ describe("pet-preferences", () => {
 						selectedAppliedActionId: null,
 					},
 				],
+			},
+		});
+	});
+
+	it("exports the active suite stable asset refs without local app state", () => {
+		const preferences = sanitizePetPreferences({
+			petScale: 1.5,
+			restConfig: DEFAULT_PET_REST_CONFIG,
+			appearanceSources: {},
+			terminalActionGroupSettings: {},
+			createdActionGroups: [],
+			galleryItems: [],
+			gallerySystemItemNames: {},
+			dividerPercent: 35,
+			suiteLibrary: {
+				activeSuiteId: "suite-b",
+				suites: [
+					{
+						id: "suite-a",
+						name: "Suite A",
+						restConfig: DEFAULT_PET_REST_CONFIG,
+						appearanceSources: {
+							idle: "/suite-a-idle.webp",
+						},
+						appearanceRefs: {
+							idle: { type: "system", assetId: "default-pet/idle" },
+						},
+						terminalActionGroupSettings: {},
+						createdActionGroups: [],
+					},
+					{
+						id: "suite-b",
+						name: "Suite B",
+						restConfig: DEFAULT_PET_REST_CONFIG,
+						appearanceSources: {
+							working: "/suite-b-working.webp",
+						},
+						appearanceRefs: {
+							working: { type: "user", assetId: "user:upload/working" },
+						},
+						terminalActionGroupSettings: {},
+						createdActionGroups: [],
+					},
+				],
+			},
+			localAppState: {
+				petScale: 1.5,
+				galleryItems: [],
+				gallerySystemItemNames: {},
+				dividerPercent: 35,
+			},
+		});
+
+		expect(exportActivePetSuitePackage(preferences).suite).toMatchObject({
+			name: "Suite B",
+			appearanceSources: {
+				working: "/suite-b-working.webp",
+			},
+			appearanceRefs: {
+				working: { type: "user", assetId: "user:upload/working" },
 			},
 		});
 	});
@@ -1166,6 +1303,51 @@ describe("pet-preferences", () => {
 		});
 		expect(imported?.petScale).toBe(1.25);
 		expect(imported?.dividerPercent).toBe(35);
+	});
+
+	it("imports stable asset refs from portable suite packages", () => {
+		const preferences = sanitizePetPreferences({
+			petScale: 1.25,
+			restConfig: DEFAULT_PET_REST_CONFIG,
+			appearanceSources: {},
+			terminalActionGroupSettings: {},
+			createdActionGroups: [],
+			galleryItems: [],
+			gallerySystemItemNames: {},
+			dividerPercent: 35,
+		});
+
+		const imported = importPetSuitePackage(preferences, {
+			format: "z-pet-suite",
+			version: 1,
+			suite: {
+				name: "Imported Refs",
+				restConfig: DEFAULT_PET_REST_CONFIG,
+				appearanceSources: {
+					working: "/imported-working.webp",
+				},
+				appearanceRefs: {
+					working: { type: "user", assetId: "user:imported/pack/working" },
+					"rest-phone": { type: "system", assetId: "default-pet/rest-phone" },
+					"rest-tiptoe": { type: "user", assetId: "file:///private" },
+				},
+				terminalActionGroupSettings: {},
+				createdActionGroups: [],
+			},
+		});
+
+		expect(imported?.suiteLibrary.suites[1]).toMatchObject({
+			id: "suite-1",
+			name: "Imported Refs",
+			appearanceSources: {
+				working: "/imported-working.webp",
+			},
+			appearanceRefs: {
+				working: { type: "user", assetId: "user:imported/pack/working" },
+				"rest-phone": { type: "system", assetId: "default-pet/rest-phone" },
+			},
+		});
+		expect(imported?.appearanceRefs).toEqual({});
 	});
 
 	it("fails safely for incompatible portable suite packages", () => {

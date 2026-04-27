@@ -1,5 +1,6 @@
 import type { PetVisualSlot } from './pet-appearance';
 import { getAppliedPetActionsForMode } from './pet-applied-actions';
+import { resolveSuiteAppearanceSources } from './pet-asset-registry';
 import { getRequiredMotionDurationMsForPresets } from './pet-motion-contract';
 import {
   DEFAULT_PET_REST_CONFIG,
@@ -14,6 +15,7 @@ export interface PetPreferences {
   petScale: number;
   restConfig: PetRuntimeRestConfig;
   appearanceSources: Partial<Record<PetVisualSlot, string>>;
+  appearanceRefs: SuiteAppearanceRefs;
   terminalActionGroupSettings: Partial<Record<PetVisualSlot, PetActionGroupSetting>>;
   createdActionGroups: PetTerminalCreatedActionGroupInput[];
   galleryItems: PetGalleryItem[];
@@ -28,9 +30,16 @@ export interface PetSuite {
   name: string;
   restConfig: PetRuntimeRestConfig;
   appearanceSources: Partial<Record<PetVisualSlot, string>>;
+  appearanceRefs: SuiteAppearanceRefs;
   terminalActionGroupSettings: Partial<Record<PetVisualSlot, PetActionGroupSetting>>;
   createdActionGroups: PetTerminalCreatedActionGroupInput[];
 }
+
+export type SuiteAssetRef =
+  | { type: 'system'; assetId: string }
+  | { type: 'user'; assetId: string };
+
+export type SuiteAppearanceRefs = Partial<Record<PetVisualSlot, SuiteAssetRef>>;
 
 export interface PetSuiteLibrary {
   activeSuiteId: string;
@@ -60,7 +69,8 @@ export interface PetGalleryItem {
   src: string;
 }
 
-export type PetPreferencesInput = Omit<PetPreferences, 'terminalActionGroupSettings' | 'createdActionGroups' | 'galleryItems' | 'gallerySystemItemNames' | 'suiteLibrary' | 'localAppState'> & {
+export type PetPreferencesInput = Omit<PetPreferences, 'appearanceRefs' | 'terminalActionGroupSettings' | 'createdActionGroups' | 'galleryItems' | 'gallerySystemItemNames' | 'suiteLibrary' | 'localAppState'> & {
+  appearanceRefs?: SuiteAppearanceRefs;
   terminalActionGroupSettings?: Partial<Record<PetVisualSlot, PetActionGroupSetting>>;
   createdActionGroups?: PetTerminalCreatedActionGroupInput[];
   galleryItems?: PetGalleryItem[];
@@ -73,6 +83,7 @@ interface PetPreferencesCandidate {
   petScale?: unknown;
   restConfig?: unknown;
   appearanceSources?: unknown;
+  appearanceRefs?: unknown;
   terminalActionGroupSettings?: unknown;
   createdActionGroups?: unknown;
   galleryItems?: unknown;
@@ -189,6 +200,65 @@ export function sanitizeAppearanceSources(value: unknown): Partial<Record<PetVis
   }, {});
 }
 
+export function sanitizeSuiteAssetRefs(value: unknown): SuiteAppearanceRefs {
+  if (typeof value !== 'object' || value === null) {
+    return {};
+  }
+
+  const candidate = value as Partial<Record<PetVisualSlot, unknown>>;
+  return SUPPORTED_PET_VISUAL_SLOTS.reduce<SuiteAppearanceRefs>((refs, slot) => {
+    const ref = sanitizeSuiteAssetRef(candidate[slot]);
+
+    if (ref) {
+      refs[slot] = ref;
+    }
+
+    return refs;
+  }, {});
+}
+
+function sanitizeSuiteAssetRef(value: unknown): SuiteAssetRef | undefined {
+  if (typeof value !== 'object' || value === null) {
+    return undefined;
+  }
+
+  const candidate = value as Partial<SuiteAssetRef>;
+
+  if (
+    (candidate.type !== 'system' && candidate.type !== 'user') ||
+    typeof candidate.assetId !== 'string' ||
+    !isSafeSuiteAssetId(candidate.assetId)
+  ) {
+    return undefined;
+  }
+
+  return {
+    type: candidate.type,
+    assetId: candidate.assetId.trim(),
+  };
+}
+
+function isSafeSuiteAssetId(assetId: string): boolean {
+  const normalizedAssetId = assetId.trim();
+
+  if (normalizedAssetId.length === 0 || normalizedAssetId.length > 256) {
+    return false;
+  }
+
+  if (normalizedAssetId.includes('://') || normalizedAssetId.includes('..')) {
+    return false;
+  }
+
+  if (Array.from(normalizedAssetId).some((character) => {
+    const codePoint = character.codePointAt(0) ?? 0;
+    return codePoint < 32 || codePoint === 127;
+  })) {
+    return false;
+  }
+
+  return /^[A-Za-z0-9][A-Za-z0-9._~:@/-]*$/.test(normalizedAssetId);
+}
+
 function isSafePetImageSource(source: string): boolean {
   if (source.length === 0 || source.length > 2_000_000 || source.includes('"') || source.includes("'") || source.includes('<') || source.includes('>')) {
     return false;
@@ -206,6 +276,18 @@ function isSafePetImageSource(source: string): boolean {
   }
 
   return /^\/[A-Za-z0-9._~!$&()*+,;=:@%/-]+\.(?:png|jpe?g|gif|webp|avif|svg)$/iu.test(source);
+}
+
+function cloneSuiteAssetRefs(refs: SuiteAppearanceRefs): SuiteAppearanceRefs {
+  return SUPPORTED_PET_VISUAL_SLOTS.reduce<SuiteAppearanceRefs>((clonedRefs, slot) => {
+    const ref = refs[slot];
+
+    if (ref) {
+      clonedRefs[slot] = { ...ref };
+    }
+
+    return clonedRefs;
+  }, {});
 }
 
 function cloneTerminalActionGroupSettings(
@@ -423,11 +505,15 @@ export function sanitizeGallerySystemItemNames(value: unknown): Record<string, s
 }
 
 function createFallbackSuite(preferences: PetPreferencesCandidate): PetSuite {
+  const appearanceSources = sanitizeAppearanceSources(preferences.appearanceSources);
+  const appearanceRefs = sanitizeSuiteAssetRefs(preferences.appearanceRefs);
+
   return {
     id: DEFAULT_PET_SUITE_ID,
     name: DEFAULT_PET_SUITE_NAME,
     restConfig: sanitizeRestConfig(preferences.restConfig),
-    appearanceSources: sanitizeAppearanceSources(preferences.appearanceSources),
+    appearanceSources: resolveSuiteAppearanceSources({ appearanceRefs, appearanceSources }),
+    appearanceRefs,
     terminalActionGroupSettings: sanitizeTerminalActionGroupSettings(preferences.terminalActionGroupSettings),
     createdActionGroups: sanitizeCreatedActionGroups(preferences.createdActionGroups),
   };
@@ -475,13 +561,17 @@ function sanitizeSuite(value: unknown, fallback: PetSuite): PetSuite | undefined
     return undefined;
   }
 
+  const appearanceSources = sanitizeAppearanceSources(candidate.appearanceSources);
+  const appearanceRefs = sanitizeSuiteAssetRefs(candidate.appearanceRefs);
+
   return {
     id,
     name: typeof candidate.name === 'string' && candidate.name.trim().length > 0
       ? candidate.name.trim()
       : fallback.name,
     restConfig: sanitizeRestConfig(candidate.restConfig),
-    appearanceSources: sanitizeAppearanceSources(candidate.appearanceSources),
+    appearanceSources: resolveSuiteAppearanceSources({ appearanceRefs, appearanceSources }),
+    appearanceRefs,
     terminalActionGroupSettings: sanitizeTerminalActionGroupSettings(candidate.terminalActionGroupSettings),
     createdActionGroups: sanitizeCreatedActionGroups(candidate.createdActionGroups),
   };
@@ -549,10 +639,11 @@ export function loadPetPreferences(storage: Pick<Storage, 'getItem'>): PetPrefer
     const parsed = JSON.parse(rawValue) as {
       petScale?: unknown;
       restConfig?: unknown;
-      idleRestDelayMs?: unknown;
-      restDurationMs?: unknown;
-      appearanceSources?: unknown;
-      terminalActionGroupSettings?: unknown;
+        idleRestDelayMs?: unknown;
+        restDurationMs?: unknown;
+        appearanceSources?: unknown;
+        appearanceRefs?: unknown;
+        terminalActionGroupSettings?: unknown;
       createdActionGroups?: unknown;
         galleryItems?: unknown;
         gallerySystemItemNames?: unknown;
@@ -568,6 +659,7 @@ export function loadPetPreferences(storage: Pick<Storage, 'getItem'>): PetPrefer
         restDurationMs: parsed.restDurationMs,
       },
       appearanceSources: parsed.appearanceSources,
+      appearanceRefs: parsed.appearanceRefs,
       terminalActionGroupSettings: parsed.terminalActionGroupSettings,
       createdActionGroups: parsed.createdActionGroups,
       galleryItems: parsed.galleryItems,
@@ -596,6 +688,7 @@ export function sanitizePetPreferences(preferences: PetPreferencesCandidate): Pe
     petScale: localAppState.petScale,
     restConfig: { ...activeSuite.restConfig },
     appearanceSources: { ...activeSuite.appearanceSources },
+    appearanceRefs: cloneSuiteAssetRefs(activeSuite.appearanceRefs),
     terminalActionGroupSettings: cloneTerminalActionGroupSettings(activeSuite.terminalActionGroupSettings),
     createdActionGroups: activeSuite.createdActionGroups.map((group) => ({ ...group })),
     galleryItems: localAppState.galleryItems.map((item) => ({ ...item })),
@@ -670,6 +763,7 @@ function createPortableSuite(suite: PetSuite): PetPortableSuite {
     name: suite.name,
     restConfig: { ...suite.restConfig },
     appearanceSources: { ...suite.appearanceSources },
+    appearanceRefs: cloneSuiteAssetRefs(suite.appearanceRefs),
     terminalActionGroupSettings: cloneTerminalActionGroupSettings(suite.terminalActionGroupSettings),
     createdActionGroups: suite.createdActionGroups.map((group) => ({ ...group })),
   };
@@ -691,6 +785,7 @@ function sanitizePetSuitePackage(value: unknown): PetPortableSuite | null {
     name: DEFAULT_PET_SUITE_NAME,
     restConfig: DEFAULT_PET_REST_CONFIG,
     appearanceSources: {},
+    appearanceRefs: {},
     terminalActionGroupSettings: {},
     createdActionGroups: [],
   };
@@ -732,6 +827,7 @@ function synchronizeSuiteLibraryInput(
             ...suite,
             restConfig: preferences.restConfig,
             appearanceSources: preferences.appearanceSources,
+            appearanceRefs: preferences.appearanceRefs ?? suite.appearanceRefs,
             terminalActionGroupSettings: preferences.terminalActionGroupSettings ?? {},
             createdActionGroups,
           }

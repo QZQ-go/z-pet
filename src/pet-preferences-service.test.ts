@@ -3,6 +3,7 @@ import {
   createPetPreferencesService,
   type PetPreferencesService,
 } from './pet-preferences-service';
+import { DEFAULT_BUNDLED_PET_ASSET_SOURCES } from './pet-bundled-assets';
 import { DEFAULT_PET_REST_CONFIG } from './pet-runtime-contract';
 
 function createStorageStub(): Storage {
@@ -334,6 +335,60 @@ describe('createPetPreferencesService', () => {
     });
     expect(switched.petScale).toBe(1.25);
     expect(switched.dividerPercent).toBe(35);
+  });
+
+  it('resolves system asset refs when switching the active suite projection', () => {
+    const storage = createStorageStub();
+    storage.setItem(
+      'z-pet:preferences',
+      JSON.stringify({
+        suiteLibrary: {
+          activeSuiteId: 'suite-a',
+          suites: [
+            {
+              id: 'suite-a',
+              name: 'Suite A',
+              restConfig: DEFAULT_PET_REST_CONFIG,
+              appearanceSources: {},
+              appearanceRefs: {
+                idle: { type: 'system', assetId: 'default-pet/idle' },
+              },
+              terminalActionGroupSettings: {},
+              createdActionGroups: [],
+            },
+            {
+              id: 'suite-b',
+              name: 'Suite B',
+              restConfig: DEFAULT_PET_REST_CONFIG,
+              appearanceSources: {
+                working: '/stale-working.webp',
+              },
+              appearanceRefs: {
+                working: { type: 'system', assetId: 'default-pet/working' },
+              },
+              terminalActionGroupSettings: {},
+              createdActionGroups: [],
+            },
+          ],
+        },
+        localAppState: {
+          petScale: 1.25,
+          galleryItems: [],
+          gallerySystemItemNames: {},
+          dividerPercent: 35,
+        },
+      }),
+    );
+    const service = createPetPreferencesService({ storage });
+
+    const switched = service.setActiveSuiteId('suite-b');
+
+    expect(switched.appearanceSources).toEqual({
+      working: DEFAULT_BUNDLED_PET_ASSET_SOURCES.working,
+    });
+    expect(switched.suiteLibrary.suites[1].appearanceSources).toEqual({
+      working: DEFAULT_BUNDLED_PET_ASSET_SOURCES.working,
+    });
   });
 
   it('isolates nested terminal action settings in returned snapshots', () => {

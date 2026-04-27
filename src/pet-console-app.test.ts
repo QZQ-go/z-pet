@@ -529,6 +529,7 @@ describe("pet-console-app", () => {
 						appearanceSources: {
 							idle: "data:image/png;base64,bunny-idle",
 						},
+						appearanceRefs: {},
 						terminalActionGroupSettings: {},
 						createdActionGroups: [],
 					},
@@ -543,6 +544,7 @@ describe("pet-console-app", () => {
 						appearanceSources: {
 							working: "data:image/png;base64,fox-working",
 						},
+						appearanceRefs: {},
 						terminalActionGroupSettings: {},
 						createdActionGroups: [],
 					},

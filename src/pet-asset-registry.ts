@@ -1,0 +1,70 @@
+import type { PetVisualSlot } from './pet-appearance';
+import { DEFAULT_BUNDLED_PET_ASSET_SOURCES } from './pet-bundled-assets';
+import type { SuiteAppearanceRefs } from './pet-preferences';
+
+export interface AssetRegistryEntry {
+  type: 'system' | 'user';
+  assetId: string;
+  src: string;
+  hitTestSrc: string;
+}
+
+export type InstalledAssetRegistry = Record<string, AssetRegistryEntry>;
+
+const DEFAULT_SYSTEM_ASSET_IDS = {
+  idle: 'default-pet/idle',
+  working: 'default-pet/working',
+  'rest-phone': 'default-pet/rest-phone',
+  'rest-tiptoe': 'default-pet/rest-tiptoe',
+  'rest-popsicle': 'default-pet/rest-popsicle',
+  'rest-looking': 'default-pet/rest-looking',
+  'feedback-head-pat': 'default-pet/feedback-head-pat',
+  'feedback-shy': 'default-pet/feedback-shy',
+  'feedback-phone-call': 'default-pet/feedback-phone-call',
+} as const satisfies Record<PetVisualSlot, string>;
+
+export const BUILT_IN_ASSET_REGISTRY: Record<string, AssetRegistryEntry> = Object.fromEntries(
+  Object.entries(DEFAULT_SYSTEM_ASSET_IDS).map(([slot, assetId]) => {
+    const src = DEFAULT_BUNDLED_PET_ASSET_SOURCES[slot as PetVisualSlot];
+
+    return [
+      assetId,
+      {
+        type: 'system',
+        assetId,
+        src,
+        hitTestSrc: src,
+      },
+    ];
+  }),
+);
+
+export function resolveSuiteAppearanceSources({
+  appearanceRefs,
+  appearanceSources,
+  installedAssetRegistry = {},
+}: {
+  appearanceRefs: SuiteAppearanceRefs;
+  appearanceSources: Partial<Record<PetVisualSlot, string>>;
+  installedAssetRegistry?: InstalledAssetRegistry;
+}): Partial<Record<PetVisualSlot, string>> {
+  return Object.entries(appearanceRefs).reduce<Partial<Record<PetVisualSlot, string>>>(
+    (resolvedSources, [slot, ref]) => {
+      if (!ref) {
+        return resolvedSources;
+      }
+
+      const entry = ref.type === 'system'
+        ? BUILT_IN_ASSET_REGISTRY[ref.assetId]
+        : installedAssetRegistry[ref.assetId];
+
+      if (!entry || entry.type !== ref.type) {
+        return resolvedSources;
+      }
+
+      resolvedSources[slot as PetVisualSlot] = entry.src;
+      return resolvedSources;
+    },
+    { ...appearanceSources },
+  );
+}
