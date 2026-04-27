@@ -613,6 +613,37 @@ describe("pet-preferences", () => {
 		});
 	});
 
+	it("resolves installed user asset refs when an installed asset registry is provided", () => {
+		const preferences = sanitizePetPreferences({
+			petScale: 1,
+			restConfig: DEFAULT_PET_REST_CONFIG,
+			appearanceSources: {},
+			appearanceRefs: {
+				idle: { type: "user", assetId: "user:upload/ganyu-idle" },
+			},
+			terminalActionGroupSettings: {},
+			createdActionGroups: [],
+			galleryItems: [],
+			gallerySystemItemNames: {},
+			dividerPercent: 50,
+			installedAssetRegistry: {
+				"user:upload/ganyu-idle": {
+					type: "user",
+					assetId: "user:upload/ganyu-idle",
+					src: "asset://ganyu-idle.webp",
+					hitTestSrc: "asset://ganyu-idle.webp",
+				},
+			},
+		});
+
+		expect(preferences.appearanceSources).toEqual({
+			idle: "asset://ganyu-idle.webp",
+		});
+		expect(preferences.suiteLibrary.suites[0].appearanceSources).toEqual({
+			idle: "asset://ganyu-idle.webp",
+		});
+	});
+
 	it("loads legacy stored preferences without terminal metadata", () => {
 		const storage = createStorageStub();
 		storage.setItem(

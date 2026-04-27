@@ -1,4 +1,5 @@
 import type { PetVisualSlot } from './pet-appearance';
+import type { InstalledAssetRegistry } from './pet-asset-registry';
 import {
   DEFAULT_PET_SUITE_NAME,
   type PetGalleryItem,
@@ -37,11 +38,14 @@ export interface PetPreferencesService {
 }
 
 export function createPetPreferencesService({
+  installedAssetRegistry,
   storage,
 }: {
+  installedAssetRegistry?: InstalledAssetRegistry;
   storage: Pick<Storage, 'getItem' | 'setItem'>;
 }): PetPreferencesService {
-  let snapshot = loadPetPreferences(storage);
+  const loadOptions = { installedAssetRegistry };
+  let snapshot = loadPetPreferences(storage, loadOptions);
   const listeners = new Set<(snapshot: PetPreferences) => void>();
 
   function emit(): void {
@@ -52,9 +56,15 @@ export function createPetPreferencesService({
   }
 
   function commit(updateSnapshot: (currentSnapshot: PetPreferences) => PetPreferences): PetPreferences {
-    const currentSnapshot = loadPetPreferences(storage);
-    snapshot = sanitizePetPreferences(updateSnapshot(currentSnapshot));
-    savePetPreferences(storage, snapshot);
+    const currentSnapshot = loadPetPreferences(storage, loadOptions);
+    snapshot = sanitizePetPreferences({
+      ...updateSnapshot(currentSnapshot),
+      installedAssetRegistry,
+    });
+    savePetPreferences(storage, {
+      ...snapshot,
+      installedAssetRegistry,
+    });
     emit();
     return clonePreferences(snapshot);
   }
@@ -76,7 +86,7 @@ export function createPetPreferencesService({
       };
     },
     reloadFromStorage(): PetPreferences {
-      return replace(loadPetPreferences(storage));
+      return replace(loadPetPreferences(storage, loadOptions));
     },
     setActiveSuiteId(suiteId) {
       return commit((currentSnapshot) => ({

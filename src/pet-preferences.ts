@@ -1,6 +1,6 @@
 import type { PetVisualSlot } from './pet-appearance';
 import { getAppliedPetActionsForMode } from './pet-applied-actions';
-import { resolveSuiteAppearanceSources } from './pet-asset-registry';
+import { resolveSuiteAppearanceSources, type InstalledAssetRegistry } from './pet-asset-registry';
 import { getRequiredMotionDurationMsForPresets } from './pet-motion-contract';
 import {
   DEFAULT_PET_REST_CONFIG,
@@ -77,6 +77,7 @@ export type PetPreferencesInput = Omit<PetPreferences, 'appearanceRefs' | 'termi
   gallerySystemItemNames?: Record<string, string>;
   suiteLibrary?: PetSuiteLibrary;
   localAppState?: PetLocalAppState;
+  installedAssetRegistry?: InstalledAssetRegistry;
 };
 
 interface PetPreferencesCandidate {
@@ -91,6 +92,11 @@ interface PetPreferencesCandidate {
   dividerPercent?: unknown;
   suiteLibrary?: unknown;
   localAppState?: unknown;
+  installedAssetRegistry?: InstalledAssetRegistry;
+}
+
+export interface PetPreferencesLoadOptions {
+  installedAssetRegistry?: InstalledAssetRegistry;
 }
 
 export const DEFAULT_PET_SCALE = 1;
@@ -512,7 +518,11 @@ function createFallbackSuite(preferences: PetPreferencesCandidate): PetSuite {
     id: DEFAULT_PET_SUITE_ID,
     name: DEFAULT_PET_SUITE_NAME,
     restConfig: sanitizeRestConfig(preferences.restConfig),
-    appearanceSources: resolveSuiteAppearanceSources({ appearanceRefs, appearanceSources }),
+    appearanceSources: resolveSuiteAppearanceSources({
+      appearanceRefs,
+      appearanceSources,
+      installedAssetRegistry: preferences.installedAssetRegistry,
+    }),
     appearanceRefs,
     terminalActionGroupSettings: sanitizeTerminalActionGroupSettings(preferences.terminalActionGroupSettings),
     createdActionGroups: sanitizeCreatedActionGroups(preferences.createdActionGroups),
@@ -558,7 +568,11 @@ function isRetiredBuiltInSuiteCandidate(candidate: Partial<PetSuite>, id: string
     || hasRetiredBuiltInAssetReference(candidate.appearanceSources);
 }
 
-function sanitizeSuite(value: unknown, fallback: PetSuite): PetSuite | undefined {
+function sanitizeSuite(
+  value: unknown,
+  fallback: PetSuite,
+  installedAssetRegistry?: InstalledAssetRegistry,
+): PetSuite | undefined {
   if (typeof value !== 'object' || value === null) {
     return undefined;
   }
@@ -585,14 +599,22 @@ function sanitizeSuite(value: unknown, fallback: PetSuite): PetSuite | undefined
       ? candidate.name.trim()
       : fallback.name,
     restConfig: sanitizeRestConfig(candidate.restConfig),
-    appearanceSources: resolveSuiteAppearanceSources({ appearanceRefs, appearanceSources }),
+    appearanceSources: resolveSuiteAppearanceSources({
+      appearanceRefs,
+      appearanceSources,
+      installedAssetRegistry,
+    }),
     appearanceRefs,
     terminalActionGroupSettings: sanitizeTerminalActionGroupSettings(candidate.terminalActionGroupSettings),
     createdActionGroups: sanitizeCreatedActionGroups(candidate.createdActionGroups),
   };
 }
 
-function sanitizeSuiteLibrary(value: unknown, fallbackSuite: PetSuite): PetSuiteLibrary {
+function sanitizeSuiteLibrary(
+  value: unknown,
+  fallbackSuite: PetSuite,
+  installedAssetRegistry?: InstalledAssetRegistry,
+): PetSuiteLibrary {
   if (typeof value !== 'object' || value === null) {
     return {
       activeSuiteId: fallbackSuite.id,
@@ -604,7 +626,7 @@ function sanitizeSuiteLibrary(value: unknown, fallbackSuite: PetSuite): PetSuite
   const seenSuiteIds = new Set<string>();
   const suites = Array.isArray(candidate.suites)
     ? candidate.suites.reduce<PetSuite[]>((sanitizedSuites, suiteCandidate) => {
-        const suite = sanitizeSuite(suiteCandidate, fallbackSuite);
+        const suite = sanitizeSuite(suiteCandidate, fallbackSuite, installedAssetRegistry);
 
         if (suite && !seenSuiteIds.has(suite.id)) {
           sanitizedSuites.push(suite);
@@ -643,7 +665,10 @@ function sanitizeLocalAppState(value: unknown, fallback: PetLocalAppState): PetL
   };
 }
 
-export function loadPetPreferences(storage: Pick<Storage, 'getItem'>): PetPreferences {
+export function loadPetPreferences(
+  storage: Pick<Storage, 'getItem'>,
+  options: PetPreferencesLoadOptions = {},
+): PetPreferences {
   const rawValue = storage.getItem(PREFERENCES_KEY);
 
   if (!rawValue) {
@@ -682,6 +707,7 @@ export function loadPetPreferences(storage: Pick<Storage, 'getItem'>): PetPrefer
       dividerPercent: parsed.dividerPercent,
       suiteLibrary: parsed.suiteLibrary,
       localAppState: parsed.localAppState,
+      installedAssetRegistry: options.installedAssetRegistry,
     });
   } catch {
     return createDefaultPetPreferences();
@@ -690,7 +716,7 @@ export function loadPetPreferences(storage: Pick<Storage, 'getItem'>): PetPrefer
 
 export function sanitizePetPreferences(preferences: PetPreferencesCandidate): PetPreferences {
   const fallbackSuite = createFallbackSuite(preferences);
-  const suiteLibrary = sanitizeSuiteLibrary(preferences.suiteLibrary, fallbackSuite);
+  const suiteLibrary = sanitizeSuiteLibrary(preferences.suiteLibrary, fallbackSuite, preferences.installedAssetRegistry);
   const activeSuite = suiteLibrary.suites.find((suite) => suite.id === suiteLibrary.activeSuiteId) ?? suiteLibrary.suites[0];
   const localAppState = sanitizeLocalAppState(preferences.localAppState, {
     petScale: clampPetScale(preferences.petScale),
@@ -718,7 +744,9 @@ export function savePetPreferences(
   storage: Pick<Storage, 'getItem' | 'setItem'>,
   preferences: PetPreferencesInput,
 ): void {
-  const createdActionGroups = preferences.createdActionGroups ?? loadPetPreferences(storage).createdActionGroups;
+  const createdActionGroups = preferences.createdActionGroups ?? loadPetPreferences(storage, {
+    installedAssetRegistry: preferences.installedAssetRegistry,
+  }).createdActionGroups;
   const sanitizedPreferences = sanitizePetPreferences({
     ...preferences,
     createdActionGroups,
