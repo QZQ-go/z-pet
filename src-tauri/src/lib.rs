@@ -4,6 +4,7 @@ use std::{
     fs,
     path::{Component, Path, PathBuf},
 };
+use tauri::ipc::Response;
 use tauri::Manager;
 
 #[cfg(target_os = "macos")]
@@ -68,6 +69,8 @@ struct GalleryImportItem {
 const GALLERY_REIMPORT_DIRECTORY: &str = "/Users/qzq/Pictures/Z-Pet图像资源/素材导出";
 const APP_DATA_ASSET_ROOT_DIRECTORY: &str = "pet-images";
 const APP_DATA_ASSET_INDEX_FILE: &str = "installed-assets.json";
+const MAX_APP_DATA_ASSET_FILE_BYTES: u64 = 25 * 1024 * 1024;
+const MAX_SUITE_PACKAGE_FILE_BYTES: usize = 100 * 1024 * 1024;
 
 #[tauri::command]
 fn reimport_gallery_items() -> Result<Vec<GalleryImportItem>, String> {
@@ -135,12 +138,15 @@ fn write_app_data_asset_file(
     path: String,
     bytes: Vec<u8>,
 ) -> Result<String, String> {
-    if bytes.is_empty() || !is_safe_app_data_asset_path(&path) {
+    if bytes.is_empty()
+        || bytes.len() as u64 > MAX_APP_DATA_ASSET_FILE_BYTES
+        || !is_safe_app_data_asset_path(&path)
+    {
         return Err("Invalid app data asset path or empty asset payload".to_string());
     }
 
     let root = app_data_asset_root(&app_handle)?;
-    let asset_path = root.join(&path);
+    let asset_path = resolve_app_data_asset_write_path(&root, &path)?;
     let parent = asset_path
         .parent()
         .ok_or_else(|| "Invalid app data asset parent".to_string())?;
@@ -149,6 +155,63 @@ fn write_app_data_asset_file(
     fs::write(&asset_path, bytes).map_err(|error| error.to_string())?;
 
     Ok(asset_path.to_string_lossy().into_owned())
+}
+
+#[tauri::command]
+fn read_app_data_asset_file(
+    app_handle: tauri::AppHandle,
+    path: String,
+) -> Result<Response, String> {
+    if !is_safe_app_data_asset_path(&path) {
+        return Err("Invalid app data asset path".to_string());
+    }
+
+    let root = app_data_asset_root(&app_handle)?;
+    let asset_path = resolve_app_data_asset_read_path(&root, &path)?;
+
+    let bytes = fs::read(asset_path).map_err(|error| error.to_string())?;
+    Ok(Response::new(bytes))
+}
+
+#[tauri::command]
+fn write_suite_package_file(path: String, bytes: Vec<u8>) -> Result<(), String> {
+    let package_path = resolve_suite_package_write_path(&path, bytes.len())?;
+    fs::write(package_path, bytes).map_err(|error| error.to_string())
+}
+
+fn resolve_suite_package_write_path(path: &str, byte_len: usize) -> Result<PathBuf, String> {
+    if path.is_empty() || path.contains('\0') || byte_len == 0 || byte_len > MAX_SUITE_PACKAGE_FILE_BYTES {
+        return Err("Invalid suite package export path or payload".to_string());
+    }
+
+    let package_path = Path::new(path);
+    if !matches!(
+        package_path.extension().and_then(|extension| extension.to_str()),
+        Some("zpet")
+    ) {
+        return Err("Suite package export path must end with .zpet".to_string());
+    }
+
+    let parent = package_path
+        .parent()
+        .ok_or_else(|| "Invalid suite package export parent".to_string())?;
+    let canonical_parent = parent.canonicalize().map_err(|error| error.to_string())?;
+    if !canonical_parent.is_dir() {
+        return Err("Suite package export parent was not found".to_string());
+    }
+
+    if package_path
+        .symlink_metadata()
+        .map(|metadata| metadata.file_type().is_symlink())
+        .unwrap_or(false)
+    {
+        return Err("Suite package export path must not be a symlink".to_string());
+    }
+
+    let file_name = package_path
+        .file_name()
+        .ok_or_else(|| "Invalid suite package export file name".to_string())?;
+    Ok(canonical_parent.join(file_name))
 }
 
 fn app_data_asset_index_path(app_handle: &tauri::AppHandle) -> Result<PathBuf, String> {
@@ -190,6 +253,178 @@ fn is_safe_app_data_asset_path(path: &str) -> bool {
                 .and_then(|extension| extension.to_str()),
             Some("png" | "webp")
         )
+}
+
+fn resolve_app_data_asset_write_path(root: &Path, path: &str) -> Result<PathBuf, String> {
+    let asset_path = root.join(path);
+    let parent = asset_path
+        .parent()
+        .ok_or_else(|| "Invalid app data asset parent".to_string())?;
+
+    fs::create_dir_all(parent).map_err(|error| error.to_string())?;
+
+    let canonical_root = root.canonicalize().map_err(|error| error.to_string())?;
+    let canonical_parent = parent.canonicalize().map_err(|error| error.to_string())?;
+    if !canonical_parent.starts_with(&canonical_root) {
+        return Err("App data asset path escaped the asset root".to_string());
+    }
+
+    if asset_path
+        .symlink_metadata()
+        .map(|metadata| metadata.file_type().is_symlink())
+        .unwrap_or(false)
+    {
+        return Err("App data asset path must not be a symlink".to_string());
+    }
+
+    Ok(asset_path)
+}
+
+fn resolve_app_data_asset_read_path(root: &Path, path: &str) -> Result<PathBuf, String> {
+    let canonical_root = root.canonicalize().map_err(|error| error.to_string())?;
+    let asset_path = root.join(path);
+    let canonical_asset_path = asset_path
+        .canonicalize()
+        .map_err(|error| error.to_string())?;
+
+    if !canonical_asset_path.starts_with(&canonical_root) {
+        return Err("App data asset path escaped the asset root".to_string());
+    }
+
+    let metadata = fs::metadata(&canonical_asset_path).map_err(|error| error.to_string())?;
+    if !metadata.is_file() {
+        return Err("App data asset file was not found".to_string());
+    }
+
+    if metadata.len() > MAX_APP_DATA_ASSET_FILE_BYTES {
+        return Err("App data asset file is too large".to_string());
+    }
+
+    Ok(canonical_asset_path)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::atomic::{AtomicU64, Ordering};
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    static TEST_ROOT_COUNTER: AtomicU64 = AtomicU64::new(0);
+
+    fn create_test_root() -> PathBuf {
+        let counter = TEST_ROOT_COUNTER.fetch_add(1, Ordering::Relaxed);
+        let unique_name = format!(
+            "z-pet-test-{}-{}-{}",
+            std::process::id(),
+            counter,
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .expect("system time should be after unix epoch")
+                .as_nanos()
+        );
+        let root = std::env::temp_dir().join(unique_name);
+        fs::create_dir_all(&root).expect("test root should be created");
+        root
+    }
+
+    #[test]
+    fn app_data_asset_read_path_rejects_symlink_escape() {
+        let root = create_test_root();
+        let outside_file = root.with_file_name("z-pet-outside-secret.webp");
+        fs::write(&outside_file, b"secret").expect("outside file should be written");
+        let uploads = root.join("uploads");
+        fs::create_dir_all(&uploads).expect("uploads directory should be created");
+        let symlink_path = uploads.join("idle.webp");
+
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(&outside_file, &symlink_path)
+            .expect("symlink should be created");
+        #[cfg(windows)]
+        std::os::windows::fs::symlink_file(&outside_file, &symlink_path)
+            .expect("symlink should be created");
+
+        let result = resolve_app_data_asset_read_path(&root, "uploads/idle.webp");
+
+        assert!(result.is_err());
+
+        let _ = fs::remove_file(outside_file);
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn app_data_asset_read_path_rejects_oversized_files() {
+        let root = create_test_root();
+        let uploads = root.join("uploads");
+        fs::create_dir_all(&uploads).expect("uploads directory should be created");
+        fs::write(
+            uploads.join("idle.webp"),
+            vec![0; (MAX_APP_DATA_ASSET_FILE_BYTES + 1) as usize],
+        )
+        .expect("oversized file should be written");
+
+        let result = resolve_app_data_asset_read_path(&root, "uploads/idle.webp");
+
+        assert!(result.is_err());
+
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn suite_package_write_path_accepts_zpet_files_in_existing_directories() {
+        let root = create_test_root();
+        let package_path = root.join("Default Pet.zpet");
+
+        let result = resolve_suite_package_write_path(
+            package_path
+                .to_str()
+                .expect("test path should be valid unicode"),
+            3,
+        )
+        .expect("zpet export path should resolve");
+
+        assert_eq!(
+            result.parent(),
+            Some(root.canonicalize().expect("test root should canonicalize").as_path())
+        );
+        assert_eq!(result.file_name(), package_path.file_name());
+
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn suite_package_write_path_rejects_missing_extension_and_symlink() {
+        let root = create_test_root();
+        let missing_extension_path = root.join("Default Pet");
+        assert!(resolve_suite_package_write_path(
+            missing_extension_path
+                .to_str()
+                .expect("test path should be valid unicode"),
+            3,
+        )
+        .is_err());
+
+        let outside_file = root.with_file_name("z-pet-outside-export.zpet");
+        fs::write(&outside_file, b"outside").expect("outside file should be written");
+        let symlink_path = root.join("linked.zpet");
+
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(&outside_file, &symlink_path)
+            .expect("symlink should be created");
+        #[cfg(windows)]
+        std::os::windows::fs::symlink_file(&outside_file, &symlink_path)
+            .expect("symlink should be created");
+
+        assert!(resolve_suite_package_write_path(
+            symlink_path
+                .to_str()
+                .expect("test path should be valid unicode"),
+            3,
+        )
+        .is_err());
+
+        let _ = fs::remove_file(outside_file);
+        let _ = fs::remove_dir_all(root);
+    }
 }
 
 fn format_gallery_item_name(file_name: &str) -> String {
@@ -240,6 +475,7 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_store::Builder::default().build())
+        .plugin(tauri_plugin_dialog::init())
         .invoke_handler(tauri::generate_handler![
             greet,
             cursor_position,
@@ -248,7 +484,9 @@ pub fn run() {
             reimport_gallery_items,
             read_app_data_asset_index,
             write_app_data_asset_index,
-            write_app_data_asset_file
+            write_app_data_asset_file,
+            read_app_data_asset_file,
+            write_suite_package_file
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
