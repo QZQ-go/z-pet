@@ -375,6 +375,144 @@ describe("pet-console-app", () => {
 		});
 	});
 
+	it("imports a pet suite from the suite panel without switching the active suite", async () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		const importSuitePackage = vi.fn(async (preferences) => ({
+			status: "imported" as const,
+			preferences: {
+				...preferences,
+				suiteLibrary: {
+					...preferences.suiteLibrary,
+					suites: [
+						...preferences.suiteLibrary.suites,
+						{
+							id: "suite-imported",
+							name: "导入的桌宠",
+							restConfig: DEFAULT_PET_REST_CONFIG,
+							appearanceSources: {},
+							appearanceRefs: {},
+							terminalActionGroupSettings: {},
+							createdActionGroups: [],
+						},
+					],
+				},
+			},
+		}));
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+			suitePackageImporter: { importSuitePackage },
+		});
+		openSuitePanel(root);
+
+		const importButton = root.querySelector<HTMLButtonElement>("[data-suite-import]");
+		if (!importButton) {
+			throw new Error("Expected suite import button to mount");
+		}
+
+		importButton.click();
+		await Promise.resolve();
+		await Promise.resolve();
+
+		const persistedPreferences = loadPetPreferences(storage);
+		expect(importSuitePackage).toHaveBeenCalledWith(
+			expect.objectContaining({
+				suiteLibrary: expect.objectContaining({ activeSuiteId: "default-suite" }),
+			}),
+		);
+		expect(persistedPreferences.suiteLibrary.activeSuiteId).toBe("default-suite");
+		expect(root.querySelector('[data-suite-card="suite-imported"]')).not.toBeNull();
+		expect(toastControllerShowMock).toHaveBeenCalledWith({
+			title: "套组已导入",
+			message: "已导入套组，当前桌宠未切换。",
+			tone: "success",
+		});
+	});
+
+	it("does not show an error when suite package import is cancelled", async () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		const importSuitePackage = vi.fn(async () => ({ status: "cancelled" as const }));
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+			suitePackageImporter: { importSuitePackage },
+		});
+		openSuitePanel(root);
+
+		root.querySelector<HTMLButtonElement>("[data-suite-import]")?.click();
+		await Promise.resolve();
+		await Promise.resolve();
+
+		expect(toastControllerShowMock).not.toHaveBeenCalledWith(
+			expect.objectContaining({ title: "导入失败" }),
+		);
+	});
+
+	it("reports suite package import failure without switching the active suite", async () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		const importSuitePackage = vi.fn(async () => ({ status: "failed" as const }));
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+			suitePackageImporter: { importSuitePackage },
+		});
+		openSuitePanel(root);
+
+		root.querySelector<HTMLButtonElement>("[data-suite-import]")?.click();
+		await Promise.resolve();
+		await Promise.resolve();
+
+		expect(loadPetPreferences(storage).suiteLibrary.activeSuiteId).toBe("default-suite");
+		expect(toastControllerShowMock).toHaveBeenCalledWith({
+			title: "导入失败",
+			message: "导入套组失败，请确认文件完整后重试。",
+		});
+	});
+
+	it("prevents duplicate suite imports while one import is pending", async () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		let resolveImport: (value: { status: "cancelled" }) => void = () => {
+			throw new Error("Import promise resolver was not initialized");
+		};
+		const importSuitePackage = vi.fn(
+			() =>
+				new Promise<{ status: "cancelled" }>((resolve) => {
+					resolveImport = resolve;
+				}),
+		);
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+			suitePackageImporter: { importSuitePackage },
+		});
+		openSuitePanel(root);
+
+		const importButton = root.querySelector<HTMLButtonElement>("[data-suite-import]");
+		if (!importButton) {
+			throw new Error("Expected suite import button to mount");
+		}
+
+		importButton.click();
+		importButton.click();
+
+		expect(importSuitePackage).toHaveBeenCalledTimes(1);
+		expect(importButton.disabled).toBe(true);
+
+		resolveImport({ status: "cancelled" });
+		await Promise.resolve();
+		await Promise.resolve();
+
+		expect(importButton.disabled).toBe(false);
+	});
+
 	it("defers suite package blob cleanup until after the download click", async () => {
 		vi.useFakeTimers();
 

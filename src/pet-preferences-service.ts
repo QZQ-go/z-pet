@@ -19,6 +19,7 @@ export interface PetPreferencesService {
   getSnapshot(): PetPreferences;
   subscribe(listener: (snapshot: PetPreferences) => void): () => void;
   reloadFromStorage(): PetPreferences;
+  replacePreferences(preferences: PetPreferences): PetPreferences;
   setActiveSuiteId(suiteId: string): PetPreferences;
   createSuite(name: string): PetPreferences;
   duplicateActiveSuite(name: string): PetPreferences;
@@ -87,6 +88,9 @@ export function createPetPreferencesService({
     },
     reloadFromStorage(): PetPreferences {
       return replace(loadPetPreferences(storage, loadOptions));
+    },
+    replacePreferences(preferences) {
+      return commit(() => preferences);
     },
     setActiveSuiteId(suiteId) {
       return commit((currentSnapshot) => ({

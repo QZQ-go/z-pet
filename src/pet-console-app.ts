@@ -32,6 +32,8 @@ import {
 } from "./pet-preferences";
 import { createPetPreferencesService } from "./pet-preferences-service";
 import { exportActivePetSuitePackageArchive } from "./pet-suite-package-export";
+import { importPetSuitePackageArchive } from "./pet-suite-package-import";
+import { openPetSuitePackageArchive } from "./pet-suite-package-open";
 import { savePetSuitePackageArchive } from "./pet-suite-package-save";
 import { createTauriAppDataAssetStoreDriver } from "./pet-tauri-app-data-asset-store";
 import { renderPetMotionLayerStack } from "./pet-stage";
@@ -196,6 +198,7 @@ interface MountPetConsoleAppOptions {
 	storage?: Storage;
 	bundledGalleryItems?: readonly BundledSystemGalleryItem[];
 	suitePackageExporter?: PetSuitePackageExporter;
+	suitePackageImporter?: PetSuitePackageImporter;
 	installedAssetRegistry?: InstalledAssetRegistry;
 }
 
@@ -206,6 +209,15 @@ type PetSuitePackageExportResult =
 
 interface PetSuitePackageExporter {
 	exportActiveSuite(preferences: PetPreferences): Promise<PetSuitePackageExportResult>;
+}
+
+type PetSuitePackageImportResult =
+	| { status: "imported"; preferences: PetPreferences }
+	| { status: "cancelled" }
+	| { status: "failed" };
+
+interface PetSuitePackageImporter {
+	importSuitePackage(preferences: PetPreferences): Promise<PetSuitePackageImportResult>;
 }
 
 function createFallbackStorage(): Pick<Storage, "getItem" | "setItem"> {
@@ -509,6 +521,7 @@ function renderPetSuitePanel({
 				</div>
 				<div class="pet-console-suite-hero__actions">
 					<span class="pet-console-suite-hero__status">当前使用</span>
+					<button class="pet-console-button pet-console-button--ghost" type="button" data-suite-import>导入套组</button>
 					<button class="pet-console-button pet-console-button--primary" type="button" data-suite-export>导出套组</button>
 				</div>
 			</div>
@@ -1998,6 +2011,30 @@ function createDefaultSuitePackageExporter(): PetSuitePackageExporter {
 	};
 }
 
+function createDefaultSuitePackageImporter(): PetSuitePackageImporter {
+	const driver = createTauriAppDataAssetStoreDriver();
+
+	return {
+		async importSuitePackage(preferences) {
+			const openedPackage = await openPetSuitePackageArchive();
+			if (!openedPackage) {
+				return { status: "cancelled" };
+			}
+
+			const importedPreferences = await importPetSuitePackageArchive(
+				preferences,
+				openedPackage.bytes,
+				driver,
+				{ packageId: openedPackage.packageId },
+			);
+
+			return importedPreferences
+				? { status: "imported", preferences: importedPreferences }
+				: { status: "failed" };
+		},
+	};
+}
+
 function sanitizeSuitePackageFileName(name: string): string {
 	const normalizedName = name
 		.trim()
@@ -2026,7 +2063,7 @@ export function downloadSuitePackageArchive(bytes: Uint8Array, fileName: string)
 
 export function mountPetConsoleApp(
 	root: HTMLElement,
-	{ appearance, storage, bundledGalleryItems = [], suitePackageExporter = createDefaultSuitePackageExporter(), installedAssetRegistry }: MountPetConsoleAppOptions,
+	{ appearance, storage, bundledGalleryItems = [], suitePackageExporter = createDefaultSuitePackageExporter(), suitePackageImporter = createDefaultSuitePackageImporter(), installedAssetRegistry }: MountPetConsoleAppOptions,
 ): () => void {
 	const url = new URL(window.location.href);
 	const preferencesStorage = resolveStorage(storage);
@@ -2060,6 +2097,7 @@ export function mountPetConsoleApp(
 	let traitsDraft = createDefaultPetTraitsDraft();
 	let galleryRootEventsController: AbortController | null = null;
 	let isExportingSuitePackage = false;
+	let isImportingSuitePackage = false;
 	const terminalOncePreviewTimers = new Set<ReturnType<typeof setTimeout>>();
 	let isApplyingLocalPreferenceWrite = false;
 
@@ -2606,6 +2644,9 @@ export function mountPetConsoleApp(
 			const suitePanel = root.querySelector<HTMLElement>(
 				'[data-console-panel="suite"]',
 			);
+			const importAction = root.querySelector<HTMLButtonElement>(
+				"[data-suite-import]",
+			);
 			const exportAction = root.querySelector<HTMLButtonElement>(
 				"[data-suite-export]",
 			);
@@ -2613,9 +2654,55 @@ export function mountPetConsoleApp(
 				root.querySelectorAll<HTMLButtonElement>("[data-suite-switch]"),
 			);
 
-			if (!suitePanel || !exportAction) {
+			if (!suitePanel || !exportAction || !importAction) {
 				throw new Error("Console pet suite controls failed to mount");
 			}
+
+			importAction.addEventListener("click", async () => {
+				if (isImportingSuitePackage) {
+					return;
+				}
+
+				isImportingSuitePackage = true;
+				importAction.disabled = true;
+
+				try {
+					const importResult = await suitePackageImporter.importSuitePackage(preferences);
+					if (importResult.status === "cancelled") {
+						return;
+					}
+
+					if (importResult.status === "failed") {
+						toastController.show({
+							title: "导入失败",
+							message: "导入套组失败，请确认文件完整后重试。",
+						});
+						return;
+					}
+
+					applyLocalPreferenceUpdate(() =>
+						preferencesService.replacePreferences(importResult.preferences),
+					);
+					resetTerminalPickerState();
+					openGalleryMenuId = null;
+					syncMarkup();
+					toastController.show({
+						title: "套组已导入",
+						message: "已导入套组，当前桌宠未切换。",
+						tone: "success",
+					});
+				} catch {
+					toastController.show({
+						title: "导入失败",
+						message: "导入套组失败，请确认文件完整后重试。",
+					});
+				} finally {
+					isImportingSuitePackage = false;
+					if (root.contains(importAction)) {
+						importAction.disabled = false;
+					}
+				}
+			});
 
 			exportAction.addEventListener("click", async () => {
 				if (isExportingSuitePackage) {
