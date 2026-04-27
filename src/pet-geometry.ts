@@ -16,6 +16,7 @@ export interface PetVisualGeometry {
 }
 
 const DEFAULT_ALPHA_THRESHOLD = 8;
+const PET_VISUAL_GEOMETRY_ALGORITHM_VERSION = 1;
 
 export const DEFAULT_PET_VISUAL_BOUNDS: PetVisualBounds = {
   left: 316 / 1529,
@@ -35,6 +36,14 @@ export const DEFAULT_PET_VISUAL_GEOMETRY: PetVisualGeometry = {
 };
 
 const geometryCache = new Map<string, Promise<PetVisualGeometry | null>>();
+
+function createPetVisualGeometryCacheKey(imageUrl: string, alphaThreshold: number): string {
+  return JSON.stringify({
+    algorithmVersion: PET_VISUAL_GEOMETRY_ALGORITHM_VERSION,
+    alphaThreshold,
+    imageUrl,
+  });
+}
 
 export function clampPetVisualBounds(bounds: PetVisualBounds): PetVisualBounds {
   const left = Math.min(1, Math.max(0, bounds.left));
@@ -57,14 +66,15 @@ export async function loadPetVisualGeometry(
   imageUrl: string,
   alphaThreshold: number,
 ): Promise<PetVisualGeometry | null> {
-  const cachedGeometry = geometryCache.get(imageUrl);
+  const cacheKey = createPetVisualGeometryCacheKey(imageUrl, alphaThreshold);
+  const cachedGeometry = geometryCache.get(cacheKey);
 
   if (cachedGeometry) {
     return cachedGeometry;
   }
 
   const geometryPromise = computePetVisualGeometry(imageUrl, alphaThreshold).catch(() => null);
-  geometryCache.set(imageUrl, geometryPromise);
+  geometryCache.set(cacheKey, geometryPromise);
   return geometryPromise;
 }
 
