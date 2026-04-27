@@ -92,6 +92,13 @@
 - 聚焦语义槽位、素材条目、绑定关系与解析快照
 - 明确它与编排器、渲染层和交互层之间的边界
 
+### [pet-asset-geometry-boundary.md](./pet-asset-geometry-boundary.md)
+
+回答“不同图片套组的图片尺寸、透明边界和 resize overlay 几何应如何稳定计算、缓存与回退”。
+
+- 聚焦 asset geometry snapshot、geometry resolver/cache、resize overlay fallback 与 suite switching 后的几何刷新
+- 明确 resize UI 的可用性不能依赖素材几何是否精确
+
 ### [preferences-state.md](./preferences-state.md)
 
 回答“哪些用户配置会被保存、如何被整理，以及多个窗口如何共享同一份配置”。
@@ -130,7 +137,7 @@
 ## 建议阅读顺序
 
 1. 先读 `overview.md`，建立整体心智模型
-2. 再读 `pet-runtime.md`、`pet-scheduler-design.md`、`pet-orchestrator-design.md`、`pet-action-group-contract.md`、`pet-action-motion-semantics.md`、`pet-action-handoff-stability.md`、`terminal-once-preview-lifecycle.md` 和 `pet-image-manager-design.md`，理解运行时内部的行为、编排、命名边界、动作交接稳定性、终端 once preview 例外与素材边界
+2. 再读 `pet-runtime.md`、`pet-scheduler-design.md`、`pet-orchestrator-design.md`、`pet-action-group-contract.md`、`pet-action-motion-semantics.md`、`pet-action-handoff-stability.md`、`terminal-once-preview-lifecycle.md`、`pet-image-manager-design.md` 和 `pet-asset-geometry-boundary.md`，理解运行时内部的行为、编排、命名边界、动作交接稳定性、终端 once preview 例外、素材边界与素材几何边界
 3. 再读 `preferences-state.md`、`pet-suite-profile-boundary.md`、`pet-suite-package-and-asset-store.md` 和 `control-surface.md`，理解共享配置、套组/profile 数据空间、可分享套组包与入口边界
 4. 最后读 `ai-gateway.md`，确认未来扩展接口与敏感凭据边界
 
