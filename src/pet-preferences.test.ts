@@ -1,15 +1,15 @@
 import { describe, expect, it } from "vitest";
 import {
 	DEFAULT_DIVIDER_PERCENT,
+	DEFAULT_PET_SCALE,
 	DEFAULT_PET_SUITE_ID,
 	DEFAULT_PET_SUITE_NAME,
-	DEFAULT_PET_SCALE,
-	exportActivePetSuitePackage,
-	importPetSuitePackage,
-	loadPetPreferences,
 	MAX_DIVIDER_PERCENT,
 	MAX_PET_SCALE,
 	PREFERENCES_KEY,
+	exportActivePetSuitePackage,
+	importPetSuitePackage,
+	loadPetPreferences,
 	sanitizePetPreferences,
 	savePetPreferences,
 } from "./pet-preferences";
@@ -222,6 +222,108 @@ describe("pet-preferences", () => {
 		});
 		expect(preferences.petScale).toBe(1.25);
 		expect(preferences.dividerPercent).toBe(35);
+	});
+
+	it("drops the retired temporary built-in Ganyu suite from persisted suite libraries", () => {
+		const preferences = sanitizePetPreferences({
+			petScale: 1,
+			restConfig: DEFAULT_PET_REST_CONFIG,
+			appearanceSources: {},
+			terminalActionGroupSettings: {},
+			createdActionGroups: [],
+			galleryItems: [],
+			gallerySystemItemNames: {},
+			dividerPercent: 50,
+			suiteLibrary: {
+				activeSuiteId: "built-in-ganyu-suite",
+				suites: [
+					{
+						id: DEFAULT_PET_SUITE_ID,
+						name: DEFAULT_PET_SUITE_NAME,
+						restConfig: DEFAULT_PET_REST_CONFIG,
+						appearanceSources: {},
+						terminalActionGroupSettings: {},
+						createdActionGroups: [],
+					},
+					{
+						id: "built-in-ganyu-suite",
+						name: "Q版甘雨",
+						restConfig: DEFAULT_PET_REST_CONFIG,
+						appearanceSources: {
+							idle: "/assets/pet-gallery-ganyu-idle.webp",
+						},
+						terminalActionGroupSettings: {},
+						createdActionGroups: [],
+					},
+				],
+			},
+			localAppState: {
+				petScale: 1,
+				galleryItems: [],
+				gallerySystemItemNames: {},
+				dividerPercent: 50,
+			},
+		});
+
+		expect(preferences.suiteLibrary.activeSuiteId).toBe(DEFAULT_PET_SUITE_ID);
+		expect(preferences.suiteLibrary.suites.map((suite) => suite.id)).toEqual([
+			DEFAULT_PET_SUITE_ID,
+		]);
+	});
+
+	it("drops retired Ganyu suites even when persisted under a local suite id", () => {
+		const preferences = sanitizePetPreferences({
+			petScale: 1,
+			restConfig: DEFAULT_PET_REST_CONFIG,
+			appearanceSources: {},
+			terminalActionGroupSettings: {},
+			createdActionGroups: [],
+			galleryItems: [],
+			gallerySystemItemNames: {},
+			dividerPercent: 50,
+			suiteLibrary: {
+				activeSuiteId: "suite-1",
+				suites: [
+					{
+						id: DEFAULT_PET_SUITE_ID,
+						name: DEFAULT_PET_SUITE_NAME,
+						restConfig: DEFAULT_PET_REST_CONFIG,
+						appearanceSources: {},
+						terminalActionGroupSettings: {},
+						createdActionGroups: [],
+					},
+					{
+						id: "suite-1",
+						name: "Q版甘雨",
+						restConfig: DEFAULT_PET_REST_CONFIG,
+						appearanceSources: {},
+						terminalActionGroupSettings: {},
+						createdActionGroups: [],
+					},
+					{
+						id: "suite-2",
+						name: "Retired asset refs",
+						restConfig: DEFAULT_PET_REST_CONFIG,
+						appearanceSources: {
+							idle: "/assets/pet-gallery-ganyu-idle.webp",
+						},
+						terminalActionGroupSettings: {},
+						createdActionGroups: [],
+					},
+				],
+			},
+			localAppState: {
+				petScale: 1,
+				galleryItems: [],
+				gallerySystemItemNames: {},
+				dividerPercent: 50,
+			},
+		});
+
+		expect(preferences.suiteLibrary.activeSuiteId).toBe(DEFAULT_PET_SUITE_ID);
+		expect(preferences.suiteLibrary.suites.map((suite) => suite.id)).toEqual([
+			DEFAULT_PET_SUITE_ID,
+		]);
 	});
 
 	it("keeps idle default unbound while preserving idle template candidates when settings are empty", () => {
