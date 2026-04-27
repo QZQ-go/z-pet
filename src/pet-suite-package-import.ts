@@ -1,5 +1,5 @@
 import { type AppDataAssetStoreDriver, installImportedAppDataAsset } from './pet-app-data-asset-store';
-import { importPetSuitePackage, type PetPreferences } from './pet-preferences';
+import { importPetSuitePackage, type PetGalleryItem, type PetPreferences } from './pet-preferences';
 import { parsePetSuitePackageArchive } from './pet-suite-package-archive';
 import type { PetSuitePackageAssetRef } from './pet-suite-package-manifest';
 
@@ -18,7 +18,7 @@ export async function importPetSuitePackageArchive(
     return null;
   }
 
-  const installedAssetIds: Record<string, string> = {};
+  const installedAssets: Record<string, { assetId: string; src: string }> = {};
 
   for (const [packageAssetId, payload] of Object.entries(bundle.assets)) {
     const installedAsset = await tryInstallImportedAsset(driver, {
@@ -33,10 +33,13 @@ export async function importPetSuitePackageArchive(
       return null;
     }
 
-    installedAssetIds[packageAssetId] = installedAsset.assetId;
+    installedAssets[packageAssetId] = {
+      assetId: installedAsset.assetId,
+      src: installedAsset.src,
+    };
   }
 
-  return importPetSuitePackage(preferences, {
+  const importedPreferences = importPetSuitePackage(preferences, {
     format: bundle.manifest.format,
     version: bundle.manifest.version,
     suite: {
@@ -44,11 +47,56 @@ export async function importPetSuitePackageArchive(
       appearanceSources: {},
       appearanceRefs: Object.fromEntries(
         Object.entries(bundle.manifest.suite.appearanceRefs).flatMap(([slot, ref]) => {
-          const rewrittenRef = rewritePackageAssetRef(ref, installedAssetIds);
+          const rewrittenRef = rewritePackageAssetRef(ref, Object.fromEntries(
+            Object.entries(installedAssets).map(([assetId, installedAsset]) => [assetId, installedAsset.assetId]),
+          ));
           return rewrittenRef ? [[slot, rewrittenRef]] : [];
         }),
       ),
     },
+  });
+
+  if (!importedPreferences) {
+    return null;
+  }
+
+  const importedSuite = importedPreferences.suiteLibrary.suites[importedPreferences.suiteLibrary.suites.length - 1];
+  const importedGalleryItems = createImportedSuiteGalleryItems({
+    installedAssets,
+    packageAssets: bundle.manifest.assets,
+    suiteId: importedSuite.id,
+  });
+
+  return {
+    ...importedPreferences,
+    galleryItems: [...importedPreferences.galleryItems, ...importedGalleryItems],
+    localAppState: {
+      ...importedPreferences.localAppState,
+      galleryItems: [...importedPreferences.localAppState.galleryItems, ...importedGalleryItems],
+    },
+  };
+}
+
+function createImportedSuiteGalleryItems({
+  installedAssets,
+  packageAssets,
+  suiteId,
+}: {
+  installedAssets: Record<string, { assetId: string; src: string }>;
+  packageAssets: Record<string, { path: string }>;
+  suiteId: string;
+}): PetGalleryItem[] {
+  return Object.entries(installedAssets).map(([packageAssetId, installedAsset]) => {
+    const originalImageName = packageAssets[packageAssetId]?.path.split('/').pop() ?? `${packageAssetId}.webp`;
+
+    return {
+      id: `${suiteId}-gallery-${packageAssetId}`,
+      name: packageAssetId,
+      originalImageName,
+      userImageName: '',
+      src: installedAsset.src,
+      suiteId,
+    };
   });
 }
 

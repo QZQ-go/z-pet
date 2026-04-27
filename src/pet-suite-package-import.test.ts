@@ -112,6 +112,26 @@ describe('pet-suite-package-import', () => {
     ]);
   });
 
+  it('adds imported package assets to the new suite-scoped gallery library', async () => {
+    const preferences = sanitizePetPreferences({});
+    const driver = createDriver();
+    const archiveBytes = await serializePetSuitePackageArchive(createBundle());
+
+    const importedPreferences = await importPetSuitePackageArchive(preferences, archiveBytes, driver, {
+      packageId: 'pkg-1',
+    });
+
+    expect(importedPreferences?.galleryItems).toEqual([
+      expect.objectContaining({
+        id: 'suite-1-gallery-idle',
+        name: 'idle',
+        originalImageName: 'idle.webp',
+        src: 'asset://local/imported/pkg-1/idle.webp',
+        suiteId: 'suite-1',
+      }),
+    ]);
+  });
+
   it('rejects invalid archives before installing assets or appending suites', async () => {
     const preferences = sanitizePetPreferences({});
     const driver = createDriver();
