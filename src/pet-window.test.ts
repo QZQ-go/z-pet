@@ -27,6 +27,13 @@ vi.mock('@tauri-apps/api/window', () => ({
 
 import { createPetWindowController } from './pet-window';
 
+type ScaleChangedEvent = {
+  payload: {
+    scaleFactor: number;
+    size: { width: number; height: number };
+  };
+};
+
 describe('pet-window', () => {
   beforeEach(() => {
     vi.resetAllMocks();
@@ -216,5 +223,37 @@ describe('pet-window', () => {
     const controller = createPetWindowController();
 
     await expect(controller.getWindowOuterSize?.()).resolves.toEqual({ width: 360, height: 480 });
+  });
+
+  it('forwards host scale factor change events to the controller handler', async () => {
+    const onScaleChanged = vi.fn(async (_handler: (event: ScaleChangedEvent) => void | Promise<void>) => () => {});
+
+    getCurrentWindowMock.mockReturnValue({
+      close: vi.fn(async () => undefined),
+      setIgnoreCursorEvents: vi.fn(async () => undefined),
+      setFocus: vi.fn(async () => undefined),
+      startDragging: vi.fn(async () => undefined),
+      startResizeDragging: vi.fn(async () => undefined),
+      outerPosition: vi.fn(async () => ({ x: 0, y: 0 })),
+      outerSize: vi.fn(async () => ({ width: 720, height: 960 })),
+      scaleFactor: vi.fn(async () => 2),
+      onFocusChanged: vi.fn(async () => () => {}),
+      onResized: vi.fn(async () => () => {}),
+      onScaleChanged,
+    });
+
+    const controller = createPetWindowController();
+    const handler = vi.fn();
+
+    await controller.onScaleChanged?.(handler);
+
+    const registeredHandler = onScaleChanged.mock.calls[0]?.[0];
+    if (!registeredHandler) {
+      throw new Error('Expected scale change handler to be registered');
+    }
+    await registeredHandler?.({ payload: { scaleFactor: 2, size: { width: 720, height: 960 } } });
+
+    expect(handler).toHaveBeenCalledOnce();
+    expect(handler).toHaveBeenCalledWith(2);
   });
 });

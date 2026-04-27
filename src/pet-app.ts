@@ -668,6 +668,11 @@ export function mountPetApp(
 
 	void runtime.dispatch({ type: "set-interactive", interactive: false });
 	void windowController.onFocusChanged(() => {});
+	void windowController.onScaleChanged?.(() => {
+		applyPetScale(currentPetScale);
+		refreshVisualBounds(currentMode);
+		window.dispatchEvent(new Event("resize"));
+	});
 	void windowController.onResized?.((size) => {
 		if (!controlSurface.isResizeEditing()) {
 			return;

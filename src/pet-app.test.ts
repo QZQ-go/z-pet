@@ -106,10 +106,12 @@ function createWindowControllerSpy(): PetWindowController & {
   scaleFactor: number;
   triggerFocusChange: (focused: boolean) => Promise<void>;
   triggerResize: (size: { width: number; height: number }) => Promise<void>;
+  triggerScaleChange: () => Promise<void>;
 } {
   const setInteractiveCalls: boolean[] = [];
   const focusChangeHandlers = new Set<(focused: boolean) => void | Promise<void>>();
   const resizeHandlers = new Set<(size: { width: number; height: number }) => void | Promise<void>>();
+  const scaleChangeHandlers = new Set<(scaleFactor: number) => void | Promise<void>>();
 
   return {
     setInteractiveCalls,
@@ -210,6 +212,18 @@ function createWindowControllerSpy(): PetWindowController & {
       this.windowOuterSize = size;
       for (const handler of resizeHandlers) {
         await handler(size);
+      }
+    },
+    async onScaleChanged(handler: (scaleFactor: number) => void | Promise<void>): Promise<() => void> {
+      scaleChangeHandlers.add(handler);
+
+      return () => {
+        scaleChangeHandlers.delete(handler);
+      };
+    },
+    async triggerScaleChange(): Promise<void> {
+      for (const handler of scaleChangeHandlers) {
+        await handler(this.scaleFactor);
       }
     },
   };
@@ -905,6 +919,34 @@ describe('pet-app', () => {
 
     expect(Number(root.style.getPropertyValue('--pet-scale'))).toBeCloseTo(1, 3);
     expect(root.querySelector<HTMLElement>('[data-resize-scale-label]')?.textContent).toBe(scaleLabelBeforeResizeEvent);
+  });
+
+  it('refreshes pet scale styles when the host display scale factor changes', async () => {
+    const root = document.createElement('div');
+    const windowController = createWindowControllerSpy();
+
+    await mountPetApp(root, {
+      appearance: createTestAppearance(),
+      storage: createStorageStub(),
+      windowController,
+    });
+
+    const stage = root.querySelector<HTMLElement>('.pet-stage');
+    if (!stage) {
+      throw new Error('Expected mounted pet stage to exist');
+    }
+
+    root.style.setProperty('--pet-scale', 'stale');
+    stage.style.setProperty('--pet-scale', 'stale');
+    root.style.setProperty('--pet-subject-frame-width', '1px');
+    stage.style.setProperty('--pet-subject-frame-width', '1px');
+
+    await windowController.triggerScaleChange();
+
+    expect(root.style.getPropertyValue('--pet-scale')).toBe('1');
+    expect(stage.style.getPropertyValue('--pet-scale')).toBe('1');
+    expect(root.style.getPropertyValue('--pet-subject-frame-width')).toBe('320px');
+    expect(stage.style.getPropertyValue('--pet-subject-frame-width')).toBe('320px');
   });
 
   it('updates the preview scale from native resize events instead of pointer geometry', async () => {

@@ -36,6 +36,7 @@ export interface PetWindowController {
   getScaleFactor(): Promise<number>;
   onFocusChanged(handler: (focused: boolean) => void | Promise<void>): Promise<() => void>;
   onResized?(handler: (size: LogicalSizeValue) => void | Promise<void>): Promise<() => void>;
+  onScaleChanged?(handler: (scaleFactor: number) => void | Promise<void>): Promise<() => void>;
 }
 
 function resolveResizeDirection(corner: PetWindowResizeCorner): 'NorthWest' | 'NorthEast' | 'SouthWest' | 'SouthEast' {
@@ -339,6 +340,18 @@ export function createPetWindowController(): PetWindowController {
         });
       } catch (error) {
         logWindowControllerError('listen for resize changes', error);
+        return () => {};
+      }
+    },
+    async onScaleChanged(handler: (scaleFactor: number) => void | Promise<void>): Promise<() => void> {
+      if (!currentWindow) {
+        return () => {};
+      }
+
+      try {
+        return await currentWindow.onScaleChanged(({ payload }) => handler(payload.scaleFactor));
+      } catch (error) {
+        logWindowControllerError('listen for scale factor changes', error);
         return () => {};
       }
     },
