@@ -1,0 +1,73 @@
+import { strToU8, zipSync } from 'fflate';
+import { describe, expect, it } from 'vitest';
+import { DEFAULT_PET_REST_CONFIG } from './pet-runtime-contract';
+import {
+  parsePetSuitePackageArchive,
+  serializePetSuitePackageArchive,
+} from './pet-suite-package-archive';
+import type { PetSuitePackageBundle } from './pet-suite-package-bundle';
+
+const SHA256 = 'abcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcd';
+
+function createBundle(): PetSuitePackageBundle {
+  return {
+    manifest: {
+      format: 'z-pet-suite',
+      version: 1,
+      suite: {
+        name: 'Archive Pet',
+        restConfig: DEFAULT_PET_REST_CONFIG,
+        appearanceSources: {},
+        appearanceRefs: {
+          idle: { type: 'package', assetId: 'idle' },
+          working: { type: 'system', assetId: 'default-pet/working' },
+        },
+        terminalActionGroupSettings: {},
+        createdActionGroups: [],
+      },
+      assets: {
+        idle: {
+          path: 'assets/idle.webp',
+          mime: 'image/webp',
+          sha256: SHA256,
+          size: 4,
+        },
+      },
+    },
+    assets: {
+      idle: {
+        path: 'assets/idle.webp',
+        mime: 'image/webp',
+        sha256: SHA256,
+        size: 4,
+        bytes: new Uint8Array([1, 2, 3, 4]),
+      },
+    },
+  };
+}
+
+describe('pet-suite-package-archive', () => {
+  it('serializes and parses a zpet archive bundle', async () => {
+    const bundle = createBundle();
+
+    const archiveBytes = await serializePetSuitePackageArchive(bundle);
+    const parsedBundle = await parsePetSuitePackageArchive(archiveBytes);
+
+    expect(parsedBundle).toEqual(bundle);
+  });
+
+  it('returns null for archives that are not valid zpet bundles', async () => {
+    await expect(parsePetSuitePackageArchive(new Uint8Array([1, 2, 3]))).resolves.toBeNull();
+  });
+
+  it('rejects archives with asset entries not declared by the manifest', async () => {
+    const bundle = createBundle();
+    const archiveBytes = zipSync({
+      'manifest.json': strToU8(JSON.stringify(bundle.manifest)),
+      'assets/idle.webp': bundle.assets.idle.bytes,
+      'assets/unused.webp': new Uint8Array([9, 9, 9]),
+    });
+
+    await expect(parsePetSuitePackageArchive(archiveBytes)).resolves.toBeNull();
+  });
+});

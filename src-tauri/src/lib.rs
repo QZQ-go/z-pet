@@ -1,6 +1,10 @@
 use base64::Engine;
 use serde::Serialize;
-use std::{fs, path::Path};
+use std::{
+    fs,
+    path::{Component, Path, PathBuf},
+};
+use tauri::Manager;
 
 #[cfg(target_os = "macos")]
 use objc2::MainThreadMarker;
@@ -62,6 +66,8 @@ struct GalleryImportItem {
 }
 
 const GALLERY_REIMPORT_DIRECTORY: &str = "/Users/qzq/Pictures/Z-Pet图像资源/素材导出";
+const APP_DATA_ASSET_ROOT_DIRECTORY: &str = "pet-images";
+const APP_DATA_ASSET_INDEX_FILE: &str = "installed-assets.json";
 
 #[tauri::command]
 fn reimport_gallery_items() -> Result<Vec<GalleryImportItem>, String> {
@@ -101,6 +107,89 @@ fn reimport_gallery_items() -> Result<Vec<GalleryImportItem>, String> {
     items.sort_by(|left, right| left.original_image_name.cmp(&right.original_image_name));
 
     Ok(items)
+}
+
+#[tauri::command]
+fn read_app_data_asset_index(app_handle: tauri::AppHandle) -> Result<Option<String>, String> {
+    let index_path = app_data_asset_index_path(&app_handle)?;
+
+    if !index_path.exists() {
+        return Ok(None);
+    }
+
+    fs::read_to_string(index_path)
+        .map(Some)
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+fn write_app_data_asset_index(app_handle: tauri::AppHandle, json: String) -> Result<(), String> {
+    let root = app_data_asset_root(&app_handle)?;
+    fs::create_dir_all(&root).map_err(|error| error.to_string())?;
+    fs::write(root.join(APP_DATA_ASSET_INDEX_FILE), json).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+fn write_app_data_asset_file(
+    app_handle: tauri::AppHandle,
+    path: String,
+    bytes: Vec<u8>,
+) -> Result<String, String> {
+    if bytes.is_empty() || !is_safe_app_data_asset_path(&path) {
+        return Err("Invalid app data asset path or empty asset payload".to_string());
+    }
+
+    let root = app_data_asset_root(&app_handle)?;
+    let asset_path = root.join(&path);
+    let parent = asset_path
+        .parent()
+        .ok_or_else(|| "Invalid app data asset parent".to_string())?;
+
+    fs::create_dir_all(parent).map_err(|error| error.to_string())?;
+    fs::write(&asset_path, bytes).map_err(|error| error.to_string())?;
+
+    Ok(asset_path.to_string_lossy().into_owned())
+}
+
+fn app_data_asset_index_path(app_handle: &tauri::AppHandle) -> Result<PathBuf, String> {
+    Ok(app_data_asset_root(app_handle)?.join(APP_DATA_ASSET_INDEX_FILE))
+}
+
+fn app_data_asset_root(app_handle: &tauri::AppHandle) -> Result<PathBuf, String> {
+    Ok(app_handle
+        .path()
+        .app_local_data_dir()
+        .map_err(|error| error.to_string())?
+        .join(APP_DATA_ASSET_ROOT_DIRECTORY))
+}
+
+fn is_safe_app_data_asset_path(path: &str) -> bool {
+    if path.is_empty() || path.len() > 512 || path.contains('\0') {
+        return false;
+    }
+
+    let candidate = Path::new(path);
+    if candidate.is_absolute() {
+        return false;
+    }
+
+    let mut has_components = false;
+    for component in candidate.components() {
+        match component {
+            Component::Normal(_) => {
+                has_components = true;
+            }
+            _ => return false,
+        }
+    }
+
+    has_components
+        && matches!(
+            candidate
+                .extension()
+                .and_then(|extension| extension.to_str()),
+            Some("png" | "webp")
+        )
 }
 
 fn format_gallery_item_name(file_name: &str) -> String {
@@ -156,7 +245,10 @@ pub fn run() {
             cursor_position,
             activate_native_app,
             exit_app,
-            reimport_gallery_items
+            reimport_gallery_items,
+            read_app_data_asset_index,
+            write_app_data_asset_index,
+            write_app_data_asset_file
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

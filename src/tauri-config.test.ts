@@ -14,6 +14,14 @@ interface TauriBundleConfig {
   targets: string[];
 }
 
+interface TauriSecurityConfig {
+  csp: { 'img-src': string };
+  assetProtocol: {
+    enable: boolean;
+    scope: { allow: string[] };
+  };
+}
+
 describe('tauri window config', () => {
   it('uses a frameless transparent always-on-top shell for the desktop pet', () => {
     const config = tauriConfig as {
@@ -32,5 +40,22 @@ describe('tauri window config', () => {
 
     expect(config.bundle.active).toBe(true);
     expect(config.bundle.targets).toEqual(['app', 'dmg', 'nsis']);
+  });
+});
+
+describe('tauri asset protocol config', () => {
+  it('exposes only app-local pet images through the built-in asset protocol', () => {
+    const config = tauriConfig as {
+      app: { security: TauriSecurityConfig };
+    };
+
+    expect(config.app.security.assetProtocol).toEqual({
+      enable: true,
+      scope: {
+        allow: ['$APPLOCALDATA/pet-images/**'],
+      },
+    });
+    expect(config.app.security.csp['img-src']).toContain('asset:');
+    expect(config.app.security.csp['img-src']).toContain('http://asset.localhost');
   });
 });
