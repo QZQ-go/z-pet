@@ -67,6 +67,7 @@ export interface PetGalleryItem {
   originalImageName: string;
   userImageName: string;
   src: string;
+  suiteId?: string;
 }
 
 export type PetPreferencesInput = Omit<PetPreferences, 'appearanceRefs' | 'terminalActionGroupSettings' | 'createdActionGroups' | 'galleryItems' | 'gallerySystemItemNames' | 'suiteLibrary' | 'localAppState'> & {
@@ -482,6 +483,9 @@ export function sanitizeGalleryItems(value: unknown): PetGalleryItem[] {
         ? entry.userImageName
         : '',
       src: entry.src,
+      ...(typeof entry.suiteId === 'string' && entry.suiteId.trim().length > 0
+        ? { suiteId: entry.suiteId.trim() }
+        : {}),
     });
 
     return items;

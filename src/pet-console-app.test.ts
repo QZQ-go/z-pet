@@ -726,6 +726,229 @@ describe("pet-console-app", () => {
 		});
 	});
 
+	it("switches the system image library to the newly active pet suite", () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+
+		savePetPreferences(storage, {
+			petScale: 1,
+			restConfig: DEFAULT_PET_REST_CONFIG,
+			appearanceSources: {},
+			terminalActionGroupSettings: {},
+			dividerPercent: 50,
+			suiteLibrary: {
+				activeSuiteId: "default-suite",
+				suites: [
+					{
+						id: "default-suite",
+						name: "Default",
+						restConfig: DEFAULT_PET_REST_CONFIG,
+						appearanceSources: {},
+						appearanceRefs: {},
+						terminalActionGroupSettings: {},
+						createdActionGroups: [],
+					},
+					{
+						id: "suite-ganyu",
+						name: "甘雨套组",
+						restConfig: DEFAULT_PET_REST_CONFIG,
+						appearanceSources: {
+							idle: "data:image/png;base64,ganyu-idle",
+							working: "data:image/png;base64,ganyu-working",
+						},
+						appearanceRefs: {},
+						terminalActionGroupSettings: {},
+						createdActionGroups: [],
+					},
+				],
+			},
+		});
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+		openSuitePanel(root);
+
+		const switchToGanyu = root.querySelector<HTMLButtonElement>(
+			'[data-suite-switch="suite-ganyu"]',
+		);
+
+		if (!switchToGanyu) {
+			throw new Error("Expected Ganyu suite switch button to mount");
+		}
+
+		switchToGanyu.click();
+		openGalleryPanel(root);
+
+		expect(
+			root
+				.querySelector<HTMLImageElement>(
+					'[data-gallery-item-id="idle"] .pet-gallery-card__image',
+				)
+				?.getAttribute("src"),
+		).toBe("data:image/png;base64,ganyu-idle");
+		expect(
+			root
+				.querySelector<HTMLImageElement>(
+					'[data-gallery-item-id="working"] .pet-gallery-card__image',
+				)
+				?.getAttribute("src"),
+		).toBe("data:image/png;base64,ganyu-working");
+	});
+
+	it("shows only the active Ganyu suite library instead of mixing XiaoWu and Ganyu images", () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+
+		savePetPreferences(storage, {
+			petScale: 1,
+			restConfig: DEFAULT_PET_REST_CONFIG,
+			appearanceSources: {},
+			terminalActionGroupSettings: {},
+			galleryItems: [
+				{
+					id: "gallery-xiaowu-idle",
+					name: "Q版小舞待机",
+					originalImageName: "Q版小舞.webp",
+					userImageName: "",
+					src: "data:image/png;base64,xiaowu-idle",
+				},
+				{
+					id: "ganyu-gallery-idle",
+					name: "Q版甘雨",
+					originalImageName: "Q版甘雨.webp",
+					userImageName: "",
+					src: "data:image/png;base64,ganyu-idle",
+				},
+			],
+			dividerPercent: 50,
+			suiteLibrary: {
+				activeSuiteId: "default-suite",
+				suites: [
+					{
+						id: "default-suite",
+						name: "Default",
+						restConfig: DEFAULT_PET_REST_CONFIG,
+						appearanceSources: {},
+						appearanceRefs: {},
+						terminalActionGroupSettings: {},
+						createdActionGroups: [],
+					},
+					{
+						id: "user-ganyu-suite",
+						name: "Q版甘雨",
+						restConfig: DEFAULT_PET_REST_CONFIG,
+						appearanceSources: {
+							idle: "data:image/png;base64,ganyu-idle",
+						},
+						appearanceRefs: {
+							idle: { type: "user", assetId: "user:upload/ganyu-idle" },
+						},
+						terminalActionGroupSettings: {},
+						createdActionGroups: [],
+					},
+				],
+			},
+		});
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+			bundledGalleryItems: [
+				{
+					id: "bundled-xiaowu-phone-call",
+					title: "Q版小舞（触发态-打电话）",
+					description: "小舞图库项",
+					src: "/xiaowu-phone-call.webp",
+				},
+			],
+		});
+		openSuitePanel(root);
+
+		root
+			.querySelector<HTMLButtonElement>('[data-suite-switch="user-ganyu-suite"]')
+			?.click();
+		openGalleryPanel(root);
+
+		expect(root.querySelector('[data-gallery-item-id="ganyu-gallery-idle"]')).not.toBeNull();
+		expect(root.querySelector('[data-gallery-item-id="gallery-xiaowu-idle"]')).toBeNull();
+		expect(root.querySelector('[data-gallery-item-id="bundled-xiaowu-phone-call"]')).toBeNull();
+		expect(root.querySelector("[data-gallery-meta]")?.textContent).toContain(
+			"System 9 · User 1",
+		);
+	});
+
+	it("scopes uploaded gallery images by active suite id for future pet suites", () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+
+		savePetPreferences(storage, {
+			petScale: 1,
+			restConfig: DEFAULT_PET_REST_CONFIG,
+			appearanceSources: {},
+			terminalActionGroupSettings: {},
+			galleryItems: [
+				{
+					id: "gallery-default-idle",
+					name: "Default idle",
+					originalImageName: "default-idle.webp",
+					userImageName: "",
+					src: "data:image/png;base64,default-idle",
+				},
+				{
+					id: "gallery-luna-idle",
+					name: "Luna idle",
+					originalImageName: "luna-idle.webp",
+					userImageName: "",
+					src: "data:image/png;base64,luna-idle",
+					suiteId: "suite-luna",
+				},
+			],
+			dividerPercent: 50,
+			suiteLibrary: {
+				activeSuiteId: "default-suite",
+				suites: [
+					{
+						id: "default-suite",
+						name: "Default",
+						restConfig: DEFAULT_PET_REST_CONFIG,
+						appearanceSources: {},
+						appearanceRefs: {},
+						terminalActionGroupSettings: {},
+						createdActionGroups: [],
+					},
+					{
+						id: "suite-luna",
+						name: "Luna",
+						restConfig: DEFAULT_PET_REST_CONFIG,
+						appearanceSources: {
+							idle: "data:image/png;base64,luna-idle",
+						},
+						appearanceRefs: {},
+						terminalActionGroupSettings: {},
+						createdActionGroups: [],
+					},
+				],
+			},
+		});
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+		openSuitePanel(root);
+
+		root.querySelector<HTMLButtonElement>('[data-suite-switch="suite-luna"]')?.click();
+		openGalleryPanel(root);
+
+		expect(root.querySelector('[data-gallery-item-id="gallery-luna-idle"]')).not.toBeNull();
+		expect(root.querySelector('[data-gallery-item-id="gallery-default-idle"]')).toBeNull();
+		expect(root.querySelector("[data-gallery-meta]")?.textContent).toContain(
+			"System 9 · User 1",
+		);
+	});
+
 	it("honors the requested pet-suite section from the url", () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();

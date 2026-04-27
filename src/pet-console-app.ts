@@ -21,6 +21,7 @@ import {
 	clampDividerPercent,
 	clampIdleRestDelayMs,
 	clampRestDurationMs,
+	DEFAULT_PET_SUITE_ID,
 	loadPetPreferences,
 	type PetGalleryItem,
 	type PetPreferences,
@@ -807,6 +808,64 @@ function createSystemGalleryItems(
 	});
 
 	return [...slotItems, ...bundledGalleryItems.map((item) => ({ ...item }))];
+}
+
+function isDefaultPetSuite(suite: PetSuite): boolean {
+	return suite.id === DEFAULT_PET_SUITE_ID;
+}
+
+function isGanyuGalleryItem(item: PetGalleryItem): boolean {
+	return (
+		item.suiteId === "user-ganyu-suite" ||
+		item.id.startsWith("ganyu-gallery-") ||
+		item.originalImageName.startsWith("Q版甘雨") ||
+		item.name.startsWith("Q版甘雨")
+	);
+}
+
+function isGanyuPetSuite(suite: PetSuite): boolean {
+	return (
+		suite.id === "user-ganyu-suite" ||
+		suite.name === "Q版甘雨" ||
+		Object.values(suite.appearanceRefs).some(
+			(ref) => ref?.type === "user" && ref.assetId.startsWith("user:upload/ganyu-"),
+		) ||
+		Object.values(suite.appearanceSources).some((source) => source.includes("ganyu"))
+	);
+}
+
+function createSuiteScopedGalleryItems(
+	galleryItems: readonly PetGalleryItem[],
+	activeSuite: PetSuite,
+): PetGalleryItem[] {
+	const activeSuiteItems = galleryItems.filter(
+		(item) => item.suiteId === activeSuite.id,
+	);
+
+	if (activeSuiteItems.length > 0) {
+		return activeSuiteItems.map((item) => ({ ...item }));
+	}
+
+	if (isGanyuPetSuite(activeSuite)) {
+		return galleryItems
+			.filter(isGanyuGalleryItem)
+			.map((item) => ({ ...item }));
+	}
+
+	if (isDefaultPetSuite(activeSuite)) {
+		return galleryItems
+			.filter((item) => !item.suiteId && !isGanyuGalleryItem(item))
+			.map((item) => ({ ...item }));
+	}
+
+	return [];
+}
+
+function createSuiteScopedBundledGalleryItems(
+	bundledGalleryItems: readonly BundledSystemGalleryItem[],
+	activeSuite: PetSuite,
+): readonly BundledSystemGalleryItem[] {
+	return isDefaultPetSuite(activeSuite) ? bundledGalleryItems : [];
 }
 
 function isPetConsoleSection(
@@ -1647,7 +1706,6 @@ function renderConsoleMarkup({
 	idleRestDelayMs,
 	restDurationMs,
 	dividerPercent,
-	baseAppearance,
 	appearance,
 	appearanceSources,
 	galleryItems,
@@ -1671,7 +1729,6 @@ function renderConsoleMarkup({
 	idleRestDelayMs: number;
 	restDurationMs: number;
 	dividerPercent: number;
-	baseAppearance: PetAppearanceConfig;
 	appearance: PetAppearanceConfig;
 	appearanceSources: Partial<Record<PetVisualSlot, string>>;
 	galleryItems: PetGalleryItem[];
@@ -1694,9 +1751,14 @@ function renderConsoleMarkup({
 	traitsDraft: PetTraitsDraft;
 }): string {
 	const customizedCount = Object.keys(appearanceSources).length;
+	const activeSuite = resolveActivePetSuite(suiteLibrary);
+	const scopedGalleryItems = createSuiteScopedGalleryItems(
+		galleryItems,
+		activeSuite,
+	);
 	const systemGalleryItems = createSystemGalleryItems(
-		baseAppearance,
-		bundledGalleryItems,
+		appearance,
+		createSuiteScopedBundledGalleryItems(bundledGalleryItems, activeSuite),
 	);
 	const terminalModel = createDesktopPetTerminalModel({
 		appearanceSources,
@@ -1720,7 +1782,6 @@ function renderConsoleMarkup({
 	});
 	const idlePreviewSrc = resolveAssetForSlot(appearance, "idle").src;
 	const shyAreaPercent = 100 - dividerPercent;
-	const activeSuite = resolveActivePetSuite(suiteLibrary);
 	const overviewSummaryRows = PET_CONSOLE_SECTIONS.map((section) => {
 		const summaryMeta =
 			section.id === "suite"
@@ -1730,7 +1791,7 @@ function renderConsoleMarkup({
 				: section.id === "assets"
 				? overrideSummary
 				: section.id === "gallery"
-					? `System ${systemGalleryItems.length} · User ${galleryItems.length}`
+					? `System ${systemGalleryItems.length} · User ${scopedGalleryItems.length}`
 					: section.id === "parameters"
 						? `Idle ${formatDuration(idleRestDelayMs)} · Break ${formatDuration(restDurationMs)}`
 						: section.id === "divider"
@@ -1789,7 +1850,7 @@ function renderConsoleMarkup({
 										slot: activeTerminalPickerSlot,
 										appearance,
 										systemItems: systemGalleryItems,
-										galleryItems,
+										galleryItems: scopedGalleryItems,
 										searchQuery: terminalPickerSearchQuery,
 										currentItemId: terminalPickerCurrentItemId,
 										preferencesSnapshot: { gallerySystemItemNames },
@@ -1813,7 +1874,7 @@ function renderConsoleMarkup({
 				: activeSection === "gallery"
 					? renderGalleryPanel({
 							systemItems: systemGalleryItems,
-							galleryItems,
+							galleryItems: scopedGalleryItems,
 							openMenuId: openGalleryMenuId,
 							preferencesSnapshot: { gallerySystemItemNames },
 						})
@@ -2171,12 +2232,19 @@ export function mountPetConsoleApp(
 		allItems: (PetGalleryItem | PetSystemGalleryItem)[];
 	} {
 		const systemItems = createSystemGalleryItems(
-			appearance,
-			bundledGalleryItems,
+			applySavedAppearanceSources(
+				appearance,
+				preferencesSnapshot.appearanceSources,
+			),
+			createSuiteScopedBundledGalleryItems(
+				bundledGalleryItems,
+				resolveActivePetSuite(preferencesSnapshot.suiteLibrary),
+			),
 		);
-		const galleryItems = preferencesSnapshot.galleryItems.map((item) => ({
-			...item,
-		}));
+		const galleryItems = createSuiteScopedGalleryItems(
+			preferencesSnapshot.galleryItems,
+			resolveActivePetSuite(preferencesSnapshot.suiteLibrary),
+		);
 
 		return {
 			systemItems,
@@ -2404,7 +2472,6 @@ export function mountPetConsoleApp(
 			idleRestDelayMs: preferences.restConfig.idleRestDelayMs,
 			restDurationMs: preferences.restConfig.restDurationMs,
 			dividerPercent: preferences.dividerPercent,
-			baseAppearance: appearance,
 			appearance: appearanceConfig,
 			appearanceSources: preferences.appearanceSources,
 			galleryItems: preferences.galleryItems,
