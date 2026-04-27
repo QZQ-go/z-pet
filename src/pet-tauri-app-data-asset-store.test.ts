@@ -71,6 +71,19 @@ describe('pet-tauri-app-data-asset-store', () => {
     });
   });
 
+  it('resolves app data asset file paths through the tauri command', async () => {
+    invokeMock.mockResolvedValue('/Users/qzq/Library/Application Support/com.qzq.zpet/pet-images/uploads/idle.webp');
+
+    const driver = createTauriAppDataAssetStoreDriver();
+
+    await expect(driver.resolveAssetFilePath('uploads/idle.webp')).resolves.toBe(
+      '/Users/qzq/Library/Application Support/com.qzq.zpet/pet-images/uploads/idle.webp',
+    );
+    expect(invokeMock).toHaveBeenCalledWith('resolve_app_data_asset_file_path', {
+      path: 'uploads/idle.webp',
+    });
+  });
+
   it('reads imported package asset bytes through the tauri app data command for zpet export', async () => {
     invokeMock.mockResolvedValue([4, 5, 6]);
 

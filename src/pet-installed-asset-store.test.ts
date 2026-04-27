@@ -194,6 +194,44 @@ describe('pet-installed-asset-store', () => {
     });
   });
 
+  it('rebuilds runtime src values from installed asset paths when a source resolver is provided', () => {
+    expect(buildInstalledUserAssetRegistry({
+      version: 1,
+      assets: [
+        {
+          assetId: 'user:upload/ganyu-idle',
+          src: 'asset:///stale/manual-url.webp',
+          mime: 'image/webp',
+          size: 100,
+          source: 'upload',
+        },
+        {
+          assetId: 'user:imported/pkg-1/working',
+          src: 'asset:///stale/imported-url.png',
+          mime: 'image/png',
+          size: 200,
+          source: 'imported',
+          packageId: 'pkg-1',
+        },
+      ],
+    }, {
+      resolveAssetSrc: (asset) => `runtime://${asset.assetId}`,
+    })).toEqual({
+      'user:upload/ganyu-idle': {
+        type: 'user',
+        assetId: 'user:upload/ganyu-idle',
+        src: 'runtime://user:upload/ganyu-idle',
+        hitTestSrc: 'runtime://user:upload/ganyu-idle',
+      },
+      'user:imported/pkg-1/working': {
+        type: 'user',
+        assetId: 'user:imported/pkg-1/working',
+        src: 'runtime://user:imported/pkg-1/working',
+        hitTestSrc: 'runtime://user:imported/pkg-1/working',
+      },
+    });
+  });
+
   it('feeds installed user asset registry into suite appearance resolution', () => {
     const installedAssetRegistry = buildInstalledUserAssetRegistry({
       version: 1,

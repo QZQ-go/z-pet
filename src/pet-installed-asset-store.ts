@@ -21,6 +21,10 @@ export interface InstalledAssetStoreIndex {
   assets: InstalledUserAssetEntry[];
 }
 
+export interface InstalledUserAssetRegistryOptions {
+  resolveAssetSrc?: (asset: InstalledUserAssetEntry) => string | null | undefined;
+}
+
 export const DEFAULT_INSTALLED_ASSET_STORE_INDEX: InstalledAssetStoreIndex = {
   version: 1,
   assets: [],
@@ -138,15 +142,54 @@ function isSafeInstalledAssetSrc(src: string): boolean {
   return !src.startsWith('file://');
 }
 
-export function buildInstalledUserAssetRegistry(index: InstalledAssetStoreIndex): InstalledAssetRegistry {
+export function buildInstalledUserAssetRegistry(
+  index: InstalledAssetStoreIndex,
+  options: InstalledUserAssetRegistryOptions = {},
+): InstalledAssetRegistry {
   return sanitizeInstalledAssetStoreIndex(index).assets.reduce<InstalledAssetRegistry>((registry, asset) => {
+    const runtimeSrc = options.resolveAssetSrc?.(asset) ?? asset.src;
     registry[asset.assetId] = {
       type: 'user',
       assetId: asset.assetId,
-      src: asset.src,
-      hitTestSrc: asset.hitTestSrc ?? asset.src,
+      src: runtimeSrc,
+      hitTestSrc: asset.hitTestSrc ? (options.resolveAssetSrc?.(asset) ?? asset.hitTestSrc) : runtimeSrc,
     };
 
     return registry;
   }, {});
+}
+
+export function resolveInstalledUserAssetPath(asset: InstalledUserAssetEntry): string | null {
+  const extension = extensionForInstalledAssetMime(asset.mime);
+
+  if (asset.assetId.startsWith('user:upload/')) {
+    const assetName = asset.assetId.slice('user:upload/'.length);
+    return isSafePathFragment(assetName) ? `uploads/${assetName}.${extension}` : null;
+  }
+
+  if (asset.assetId.startsWith('user:imported/')) {
+    const importedPath = asset.assetId.slice('user:imported/'.length);
+    const [packageId, packageAssetId, extraPart] = importedPath.split('/');
+    if (
+      extraPart !== undefined
+      || !packageId
+      || !packageAssetId
+      || !isSafePathFragment(packageId)
+      || !isSafePathFragment(packageAssetId)
+    ) {
+      return null;
+    }
+
+    return `imported/${packageId}/${packageAssetId}.${extension}`;
+  }
+
+  return null;
+}
+
+function extensionForInstalledAssetMime(mime: InstalledAssetMime): 'png' | 'webp' {
+  return mime === 'image/png' ? 'png' : 'webp';
+}
+
+function isSafePathFragment(value: string): boolean {
+  return value.length > 0 && value.length <= 128 && /^[A-Za-z0-9][A-Za-z0-9._~-]*$/.test(value);
 }
