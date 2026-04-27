@@ -37,6 +37,17 @@ void (async () => {
 			appearance,
 			bundledGalleryItems: BUNDLED_SYSTEM_GALLERY_ITEMS,
 		});
+
+		const params = new URL(window.location.href).searchParams;
+		if (params.get("dryRunGanyuSuite") === "1" || params.get("importGanyuSuite") === "1") {
+			const { runGanyuSuiteImport } = await import("./pet-ganyu-suite-import");
+			const summary = await runGanyuSuiteImport({
+				storage: window.localStorage,
+				dryRun: params.get("dryRunGanyuSuite") === "1",
+				activate: params.get("activateGanyuSuite") === "1",
+			});
+			console.info(summary);
+		}
 		return;
 	}
 

@@ -535,11 +535,26 @@ function hasRetiredBuiltInAssetReference(value: unknown): boolean {
   return false;
 }
 
+function hasUserSuiteAssetReference(value: unknown): boolean {
+  if (typeof value !== 'object' || value === null) {
+    return false;
+  }
+
+  return Object.values(value).some((entry) => {
+    if (typeof entry !== 'object' || entry === null) {
+      return false;
+    }
+
+    const candidate = entry as Partial<SuiteAssetRef>;
+    return candidate.type === 'user' && typeof candidate.assetId === 'string';
+  });
+}
+
 function isRetiredBuiltInSuiteCandidate(candidate: Partial<PetSuite>, id: string): boolean {
   const name = typeof candidate.name === 'string' ? candidate.name.trim() : '';
 
   return RETIRED_BUILT_IN_SUITE_IDS.has(id)
-    || RETIRED_BUILT_IN_SUITE_NAMES.has(name)
+    || (RETIRED_BUILT_IN_SUITE_NAMES.has(name) && !hasUserSuiteAssetReference(candidate.appearanceRefs))
     || hasRetiredBuiltInAssetReference(candidate.appearanceSources);
 }
 

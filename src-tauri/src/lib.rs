@@ -67,6 +67,7 @@ struct GalleryImportItem {
 }
 
 const GALLERY_REIMPORT_DIRECTORY: &str = "/Users/qzq/Pictures/Z-Pet图像资源/素材导出";
+const GANYU_SUITE_IMPORT_DIRECTORY: &str = "/Users/qzq/Pictures/Z-Pet图像资源/Q版甘雨-素材导出";
 const APP_DATA_ASSET_ROOT_DIRECTORY: &str = "pet-images";
 const APP_DATA_ASSET_INDEX_FILE: &str = "installed-assets.json";
 const MAX_APP_DATA_ASSET_FILE_BYTES: u64 = 25 * 1024 * 1024;
@@ -74,7 +75,18 @@ const MAX_SUITE_PACKAGE_FILE_BYTES: usize = 100 * 1024 * 1024;
 
 #[tauri::command]
 fn reimport_gallery_items() -> Result<Vec<GalleryImportItem>, String> {
-    let directory = Path::new(GALLERY_REIMPORT_DIRECTORY);
+    import_gallery_items_from_directory(Path::new(GALLERY_REIMPORT_DIRECTORY), false)
+}
+
+#[tauri::command]
+fn reimport_ganyu_gallery_items() -> Result<Vec<GalleryImportItem>, String> {
+    import_gallery_items_from_directory(Path::new(GANYU_SUITE_IMPORT_DIRECTORY), true)
+}
+
+fn import_gallery_items_from_directory(
+    directory: &Path,
+    webp_only: bool,
+) -> Result<Vec<GalleryImportItem>, String> {
     let entries = fs::read_dir(directory).map_err(|error| error.to_string())?;
     let mut items = Vec::new();
 
@@ -90,6 +102,10 @@ fn reimport_gallery_items() -> Result<Vec<GalleryImportItem>, String> {
         let bytes = fs::read(&path).map_err(|error| error.to_string())?;
         let mime_type = infer_image_mime_type(&path)
             .ok_or_else(|| format!("Unsupported image type: {}", path.display()))?;
+
+        if webp_only && mime_type != "image/webp" {
+            continue;
+        }
 
         items.push(GalleryImportItem {
             id: format!(
@@ -482,6 +498,7 @@ pub fn run() {
             activate_native_app,
             exit_app,
             reimport_gallery_items,
+            reimport_ganyu_gallery_items,
             read_app_data_asset_index,
             write_app_data_asset_index,
             write_app_data_asset_file,

@@ -1,0 +1,131 @@
+import { describe, expect, it } from 'vitest';
+import { loadPetPreferences, type PetGalleryItem } from './pet-preferences';
+import {
+  applyGanyuSuiteImport,
+  createGanyuSuiteImportPlan,
+  decodeGalleryItemDataUrl,
+} from './pet-ganyu-suite-import';
+
+const GANYU_FILE_NAMES = [
+  'Q版甘雨.webp',
+  'Q版甘雨（休息态-吃冰棍-2）.webp',
+  'Q版甘雨（休息态-吃冰棍-3）.webp',
+  'Q版甘雨（休息态-吃冰棍）.webp',
+  'Q版甘雨（休息态-张望-2）.webp',
+  'Q版甘雨（休息态-玩手机）.webp',
+  'Q版甘雨（休息态-踮脚观察【Hephaestu】-3）.webp',
+  'Q版甘雨（休息态-踮脚观察【Hephaestu】）.webp',
+  'Q版甘雨（工作态-3）.webp',
+  'Q版甘雨（工作态-认真查资料【Hephaestu】-3）.webp',
+  'Q版甘雨（工作态）.webp',
+  'Q版甘雨（表情-唱歌-3）.webp',
+  'Q版甘雨（表情-困倦打哈欠【Hephaestu】-3）.webp',
+  'Q版甘雨（表情-困倦打哈欠【Hephaestu】）.webp',
+  'Q版甘雨（表情-大哭-2）.webp',
+  'Q版甘雨（表情-得意叉腰【Hephaestu】-2）.webp',
+  'Q版甘雨（表情-得意叉腰【Hephaestu】-3）.webp',
+  'Q版甘雨（表情-得意叉腰【Hephaestu】）.webp',
+  'Q版甘雨（表情-星星眼-2）.webp',
+  'Q版甘雨（表情-生气）.webp',
+  'Q版甘雨（表情-疑惑歪头【Hephaestu】-2）.webp',
+  'Q版甘雨（表情-疑惑歪头【Hephaestu】-3）.webp',
+  'Q版甘雨（触发态-害羞-3）.webp',
+  'Q版甘雨（触发态-害羞）.webp',
+  'Q版甘雨（触发态-开心回应【Hephaestu】-2）.webp',
+  'Q版甘雨（触发态-开心回应【Hephaestu】-3）.webp',
+  'Q版甘雨（触发态-打招呼-2）.webp',
+  'Q版甘雨（触发态-打招呼-3）.webp',
+  'Q版甘雨（触发态-打招呼）.webp',
+  'Q版甘雨（触发态-打电话-3）.webp',
+  'Q版甘雨（触发态-打电话）.webp',
+  'Q版甘雨（触发态-摸头-3）.webp',
+  'Q版甘雨（触发态-收到提醒【Hephaestu】-2）.webp',
+  'Q版甘雨（触发态-收到提醒【Hephaestu】-3）.webp',
+];
+
+function createGalleryItem(fileName: string): PetGalleryItem {
+  return {
+    id: `gallery-import-${fileName}`,
+    name: fileName.replace(/\.webp$/u, ''),
+    originalImageName: fileName,
+    userImageName: '',
+    src: 'data:image/webp;base64,AQID',
+  };
+}
+
+function createStorage(): Storage {
+  const map = new Map<string, string>();
+  return {
+    get length() {
+      return map.size;
+    },
+    clear() {
+      map.clear();
+    },
+    getItem(key: string) {
+      return map.get(key) ?? null;
+    },
+    key(index: number) {
+      return Array.from(map.keys())[index] ?? null;
+    },
+    removeItem(key: string) {
+      map.delete(key);
+    },
+    setItem(key: string, value: string) {
+      map.set(key, value);
+    },
+  };
+}
+
+describe('pet-ganyu-suite-import', () => {
+  it('classifies all source images and binds primary files to runtime slots', () => {
+    const plan = createGanyuSuiteImportPlan(GANYU_FILE_NAMES.map(createGalleryItem));
+
+    expect(plan.galleryItems).toHaveLength(34);
+    expect(plan.boundSlots).toMatchObject({
+      idle: 'Q版甘雨.webp',
+      working: 'Q版甘雨（工作态）.webp',
+      'rest-phone': 'Q版甘雨（休息态-玩手机）.webp',
+      'rest-popsicle': 'Q版甘雨（休息态-吃冰棍）.webp',
+      'rest-looking': 'Q版甘雨（休息态-张望-2）.webp',
+      'rest-tiptoe': 'Q版甘雨（休息态-踮脚观察【Hephaestu】）.webp',
+      'feedback-shy': 'Q版甘雨（触发态-害羞）.webp',
+      'feedback-phone-call': 'Q版甘雨（触发态-打电话）.webp',
+      'feedback-head-pat': 'Q版甘雨（触发态-摸头-3）.webp',
+    });
+    expect(plan.unboundItems).toHaveLength(25);
+  });
+
+  it('decodes webp data URLs into installable bytes', () => {
+    const decoded = decodeGalleryItemDataUrl('data:image/webp;base64,AQID');
+
+    expect(decoded?.mime).toBe('image/webp');
+    expect(Array.from(decoded?.bytes ?? [])).toEqual([1, 2, 3]);
+  });
+
+  it('adds a reusable Ganyu suite without replacing the active suite', () => {
+    const storage = createStorage();
+    const previousPreferences = loadPetPreferences(storage);
+    const plan = createGanyuSuiteImportPlan(GANYU_FILE_NAMES.map(createGalleryItem));
+    const installedAssets = Object.fromEntries(
+      plan.galleryItems.map((item) => [
+        item.originalImageName,
+        {
+          assetId: item.assetId,
+          src: `/uploads/${item.assetId.replace('user:upload/', '')}.webp`,
+        },
+      ]),
+    );
+
+    const nextPreferences = applyGanyuSuiteImport(previousPreferences, plan, installedAssets);
+    storage.setItem('z-pet:preferences', JSON.stringify(nextPreferences));
+    const sanitizedPreferences = loadPetPreferences(storage);
+    const ganyuSuite = sanitizedPreferences.suiteLibrary.suites.find((suite) => suite.name === 'Q版甘雨');
+
+    expect(ganyuSuite).toBeDefined();
+    expect(sanitizedPreferences.suiteLibrary.activeSuiteId).toBe(previousPreferences.suiteLibrary.activeSuiteId);
+    expect(ganyuSuite?.appearanceRefs.idle).toEqual({ type: 'user', assetId: 'user:upload/ganyu-idle' });
+    expect(ganyuSuite?.appearanceRefs['feedback-head-pat']).toEqual({ type: 'user', assetId: 'user:upload/ganyu-feedback-head-pat' });
+    expect(sanitizedPreferences.galleryItems).toHaveLength(34);
+  });
+});
