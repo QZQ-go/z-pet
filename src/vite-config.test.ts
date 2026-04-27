@@ -1,0 +1,33 @@
+import { describe, expect, it } from 'vitest';
+import { resolveTauriViteServerConfig } from '../vite.config';
+
+describe('vite tauri dev server config', () => {
+  it('keeps 0.0.0.0 as the listen host but uses 127.0.0.1 for HMR client connections', () => {
+    const serverConfig = resolveTauriViteServerConfig('0.0.0.0');
+
+    expect(serverConfig.host).toBe('0.0.0.0');
+    expect(serverConfig.hmr).toEqual({
+      protocol: 'ws',
+      host: '127.0.0.1',
+      port: 1421,
+    });
+  });
+
+  it('uses the provided host directly when it is client-connectable', () => {
+    const serverConfig = resolveTauriViteServerConfig('192.168.1.8');
+
+    expect(serverConfig.host).toBe('192.168.1.8');
+    expect(serverConfig.hmr).toEqual({
+      protocol: 'ws',
+      host: '192.168.1.8',
+      port: 1421,
+    });
+  });
+
+  it('leaves HMR unset when no tauri host is provided', () => {
+    const serverConfig = resolveTauriViteServerConfig(undefined);
+
+    expect(serverConfig.host).toBe(false);
+    expect(serverConfig.hmr).toBeUndefined();
+  });
+});
