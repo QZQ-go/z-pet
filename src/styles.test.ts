@@ -1087,10 +1087,33 @@ function getAnimationDurationMs(animationPattern: RegExp): number {
     ]);
     expectRuleContains('.pet-console-divider-preview', [
       /--divider-percent:\s*50;/,
+      /position:\s*relative;/,
       /display:\s*flex;/,
       /flex-direction:\s*column;/,
       /border:\s*1px\s+solid\s+var\(--pet-console-border\);/,
       /background:\s*var\(--pet-console-surface\);/,
+    ]);
+    expectRuleContains('.pet-console-divider-preview__help', [
+      /position:\s*absolute;/,
+      /top:\s*12px;/,
+      /right:\s*12px;/,
+      /display:\s*inline-grid;/,
+      /place-items:\s*center;/,
+      /cursor:\s*help;/,
+    ]);
+    expectRuleContains('.pet-console-divider-preview__help svg', [
+      /display:\s*block;/,
+    ]);
+    expectRuleContains('.pet-console-divider-preview__tooltip', [
+      /position:\s*absolute;/,
+      /top:\s*42px;/,
+      /right:\s*12px;/,
+      /opacity:\s*0;/,
+      /pointer-events:\s*none;/,
+    ]);
+    expectRuleContains(/\.pet-console-divider-preview__help:hover\s\+\s\.pet-console-divider-preview__tooltip,[\s\S]*?\.pet-console-divider-preview__help:focus-visible\s\+\s\.pet-console-divider-preview__tooltip/, [
+      /opacity:\s*1;/,
+      /transform:\s*translateY\(0\);/,
     ]);
     expectRuleContains('.pet-console-divider-preview__frame', [
       /position:\s*relative;/,
@@ -1101,6 +1124,14 @@ function getAnimationDurationMs(animationPattern: RegExp): number {
     expectRuleContains('.pet-console-divider-preview__line', [
       /top:\s*calc\(var\(--divider-percent\)\s*\*\s*1%\);/,
       /border-top:\s*1px\s+solid\s+rgba\(29,\s*29,\s*31,\s*0\.48\);/,
+      /cursor:\s*ns-resize;/,
+      /touch-action:\s*none;/,
+    ]);
+    expectRuleContains('.pet-console-divider-preview__line::before', [
+      /height:\s*20px;/,
+    ]);
+    expectRuleContains('.pet-console-divider-preview__line:focus-visible', [
+      /outline:\s*2px\s+solid\s+var\(--pet-console-accent\);/,
     ]);
     expectRuleContains('.pet-console-divider-preview__copy', [
       /border-radius:\s*9999px;/,
@@ -1108,6 +1139,7 @@ function getAnimationDurationMs(animationPattern: RegExp): number {
       /font-size:\s*11px;/,
       /text-transform:\s*uppercase;/,
     ]);
+    expectNoRule('.pet-console-divider-readout');
   });
 
 	it('styles the dedicated gallery detail window as a preview-left and inspector-right surface', () => {
