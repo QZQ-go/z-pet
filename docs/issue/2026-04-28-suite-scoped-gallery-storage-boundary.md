@@ -15,6 +15,12 @@
 - 如果给 `PetSuite` 增加 `galleryItems`，必须把 `PetPortableSuite` 改为显式 export-safe schema，避免 `.zpet` 导出意外携带未使用的整套图库 membership。
 - 删除保护必须同时考虑 `appearanceRefs` 和当前仍存在的 legacy `appearanceSources` 写入路径；否则终端 picker 写入的素材可能漏判 active / locked。
 
+## 已落地阶段
+
+- Phase 2：`PetSuite.galleryItems` 已成为可见图库 membership 的事实来源。`PetPreferences.galleryItems` 与 `localAppState.galleryItems` 只保留为当前 active suite 的兼容投影。
+- Phase 3：imported / user suite 的图库主列表不再把 active appearance fallback 当作普通图库素材渲染。active 或被引用状态改由 gallery usage state 表达。
+- Phase 4：图库删除只移除未锁定的 active-suite membership，不删除 app data 文件。被 `appearanceRefs` 或 legacy `appearanceSources` 引用的素材会在 UI 中禁用删除，直到引用被解除。
+
 ## 现象
 
 用户重复导入同一个甘雨 `.zpet` 套组后，控制台「图片库」里会出现多套视觉内容相同的素材。
