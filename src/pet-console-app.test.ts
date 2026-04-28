@@ -119,6 +119,39 @@ function openSuitePanel(root: HTMLElement): void {
 	root.querySelector<HTMLElement>('[data-console-nav="suite"]')?.click();
 }
 
+function seedTwoSuitePreferences(storage: Storage, activeSuiteId = "default-suite"): void {
+	savePetPreferences(storage, {
+		petScale: 1,
+		restConfig: DEFAULT_PET_REST_CONFIG,
+		appearanceSources: {},
+		terminalActionGroupSettings: {},
+		dividerPercent: 50,
+		suiteLibrary: {
+			activeSuiteId,
+			suites: [
+				{
+					id: "default-suite",
+					name: "默认桌宠",
+					restConfig: DEFAULT_PET_REST_CONFIG,
+					appearanceSources: {},
+					appearanceRefs: {},
+					terminalActionGroupSettings: {},
+					createdActionGroups: [],
+				},
+				{
+					id: "suite-bunny",
+					name: "棉花兔",
+					restConfig: DEFAULT_PET_REST_CONFIG,
+					appearanceSources: {},
+					appearanceRefs: {},
+					terminalActionGroupSettings: {},
+					createdActionGroups: [],
+				},
+			],
+		},
+	});
+}
+
 function openTerminalAssetsPanel(root: HTMLElement): void {
 	root.querySelector<HTMLElement>('[data-console-nav="assets"]')?.click();
 }
@@ -269,6 +302,155 @@ describe("pet-console-app", () => {
 			);
 		}
 		window.history.replaceState({}, "", "http://localhost:3000/");
+	});
+
+	it("shows the suite delete menu only for deletable suites", () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		seedTwoSuitePreferences(storage);
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+		openSuitePanel(root);
+
+		const defaultCard = root.querySelector<HTMLElement>(
+			'[data-suite-card="default-suite"]',
+		);
+		const bunnyCard = root.querySelector<HTMLElement>(
+			'[data-suite-card="suite-bunny"]',
+		);
+
+		if (!defaultCard || !bunnyCard) {
+			throw new Error("Expected both suite cards to mount");
+		}
+
+		expect(defaultCard.querySelector("[data-suite-menu-trigger]")).toBeNull();
+
+		const trigger = bunnyCard.querySelector<HTMLButtonElement>(
+			'[data-suite-menu-trigger="suite-bunny"]',
+		);
+		const menu = bunnyCard.querySelector<HTMLElement>(
+			'[data-suite-menu="suite-bunny"]',
+		);
+
+		if (!trigger || !menu) {
+			throw new Error("Expected deletable suite menu controls to mount");
+		}
+
+		expect(trigger.getAttribute("aria-expanded")).toBe("false");
+		expect(menu.hidden).toBe(true);
+
+		trigger.click();
+
+		expect(trigger.getAttribute("aria-expanded")).toBe("true");
+		expect(menu.hidden).toBe(false);
+		expect(
+			menu.querySelector('[data-suite-action="delete"]')?.textContent?.trim(),
+		).toBe("删除套组");
+	});
+
+	it("confirms suite deletion and falls back when deleting the active suite", async () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		seedTwoSuitePreferences(storage, "suite-bunny");
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+		openSuitePanel(root);
+
+		root
+			.querySelector<HTMLButtonElement>('[data-suite-menu-trigger="suite-bunny"]')
+			?.click();
+		root.querySelector<HTMLButtonElement>('[data-suite-action="delete"]')?.click();
+
+		const dialog = root.querySelector<HTMLElement>("[data-suite-delete-dialog]");
+		if (!dialog) {
+			throw new Error("Expected suite delete confirmation dialog to mount");
+		}
+
+		expect(dialog.textContent).toContain("棉花兔");
+		expect(dialog.textContent).toContain("删除后会自动切换到其他套组");
+
+		dialog.querySelector<HTMLButtonElement>("[data-suite-delete-confirm]")?.click();
+		await Promise.resolve();
+
+		const persistedPreferences = loadPetPreferences(storage);
+		expect(persistedPreferences.suiteLibrary.activeSuiteId).toBe("default-suite");
+		expect(
+			persistedPreferences.suiteLibrary.suites.map((suite) => suite.id),
+		).toEqual(["default-suite"]);
+		expect(root.querySelector('[data-suite-card="suite-bunny"]')).toBeNull();
+		expect(root.querySelector("[data-suite-delete-dialog]")).toBeNull();
+		expect(toastControllerShowMock).toHaveBeenCalledWith({
+			title: "套组已删除",
+			message: "棉花兔",
+			tone: "success",
+		});
+	});
+
+	it("cancels suite deletion without changing preferences", () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		seedTwoSuitePreferences(storage);
+		const beforePreferences = loadPetPreferences(storage);
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+		openSuitePanel(root);
+
+		root
+			.querySelector<HTMLButtonElement>('[data-suite-menu-trigger="suite-bunny"]')
+			?.click();
+		root.querySelector<HTMLButtonElement>('[data-suite-action="delete"]')?.click();
+
+		const dialog = root.querySelector<HTMLElement>("[data-suite-delete-dialog]");
+		if (!dialog) {
+			throw new Error("Expected suite delete confirmation dialog to mount");
+		}
+
+		dialog.querySelector<HTMLButtonElement>("[data-suite-delete-cancel]")?.click();
+
+		expect(loadPetPreferences(storage)).toEqual(beforePreferences);
+		expect(root.querySelector('[data-suite-card="suite-bunny"]')).not.toBeNull();
+		expect(root.querySelector("[data-suite-delete-dialog]")).toBeNull();
+		expect(toastControllerShowMock).not.toHaveBeenCalledWith(
+			expect.objectContaining({ title: "套组已删除" }),
+		);
+	});
+
+	it("removes suite panel root listeners when the console unmounts", () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		seedTwoSuitePreferences(storage);
+
+		const dispose = mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+		openSuitePanel(root);
+
+		root
+			.querySelector<HTMLButtonElement>('[data-suite-menu-trigger="suite-bunny"]')
+			?.click();
+		root.querySelector<HTMLButtonElement>('[data-suite-action="delete"]')?.click();
+
+		const dialog = root.querySelector<HTMLElement>("[data-suite-delete-dialog]");
+		if (!dialog) {
+			throw new Error("Expected suite delete confirmation dialog to mount");
+		}
+
+		dispose();
+		root.dispatchEvent(
+			new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+		);
+
+		expect(root.querySelector("[data-suite-delete-dialog]")).toBe(dialog);
 	});
 
 	it("exports the active pet suite from the suite panel and reports success", async () => {

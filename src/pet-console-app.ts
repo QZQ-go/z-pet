@@ -496,10 +496,55 @@ function formatSuiteCardMeta(suite: PetSuite): string {
 	return `${overrideCount} 个图片覆盖 · ${createdActionGroupCount} 个新增动作组`;
 }
 
-function renderPetSuitePanel({
+function canShowSuiteDeleteAction(
+	suite: PetSuite,
+	suiteLibrary: PetSuiteLibrary,
+): boolean {
+	return suite.id !== DEFAULT_PET_SUITE_ID && suiteLibrary.suites.length > 1;
+}
+
+function renderSuiteDeleteConfirmation({
 	suiteLibrary,
+	pendingDeleteSuiteId,
 }: {
 	suiteLibrary: PetSuiteLibrary;
+	pendingDeleteSuiteId: string | null;
+}): string {
+	const pendingSuite = suiteLibrary.suites.find(
+		(suite) => suite.id === pendingDeleteSuiteId,
+	);
+
+	if (!pendingSuite || !canShowSuiteDeleteAction(pendingSuite, suiteLibrary)) {
+		return "";
+	}
+
+	const suiteName = escapeHtml(pendingSuite.name);
+	const isDeletingActiveSuite = pendingSuite.id === suiteLibrary.activeSuiteId;
+
+	return `
+		<div class="pet-console-suite-delete-dialog" data-suite-delete-dialog role="dialog" aria-modal="true" aria-labelledby="suite-delete-title">
+			<div class="pet-console-section__heading">
+				<p class="pet-console-section__eyebrow">Delete Suite</p>
+				<h3 id="suite-delete-title">删除「${suiteName}」？</h3>
+				<p>此操作会从本机套组列表移除「${suiteName}」。</p>
+				${isDeletingActiveSuite ? "<p>删除后会自动切换到其他套组。</p>" : ""}
+			</div>
+			<div class="pet-console-suite-hero__actions">
+				<button class="pet-console-button pet-console-button--ghost" type="button" data-suite-delete-cancel>取消</button>
+				<button class="pet-console-button pet-console-button--primary" type="button" data-suite-delete-confirm="${escapeHtml(pendingSuite.id)}">确认删除</button>
+			</div>
+		</div>
+	`.trim();
+}
+
+function renderPetSuitePanel({
+	suiteLibrary,
+	openMenuId,
+	pendingDeleteSuiteId,
+}: {
+	suiteLibrary: PetSuiteLibrary;
+	openMenuId: string | null;
+	pendingDeleteSuiteId: string | null;
 }): string {
 	const activeSuite = resolveActivePetSuite(suiteLibrary);
 	const suiteCountLabel = `${suiteLibrary.suites.length} 个本机套组`;
@@ -533,6 +578,8 @@ function renderPetSuitePanel({
 						const suiteName = escapeHtml(suite.name);
 						const suiteMeta = escapeHtml(formatSuiteCardMeta(suite));
 						const switchCopy = isActiveSuite ? "当前使用" : "切换到此套组";
+						const canDeleteSuite = canShowSuiteDeleteAction(suite, suiteLibrary);
+						const isMenuOpen = openMenuId === suite.id;
 
 						return `
 							<article class="pet-console-suite-card" data-suite-card="${suiteId}" data-suite-active="${isActiveSuite ? "true" : "false"}">
@@ -541,19 +588,56 @@ function renderPetSuitePanel({
 									<h3>${suiteName}</h3>
 									<p>${suiteMeta}</p>
 								</div>
-								<button
-									class="pet-console-button ${isActiveSuite ? "pet-console-button--ghost" : "pet-console-button--primary"}"
-									type="button"
-									data-suite-switch="${suiteId}"
-									${isActiveSuite ? "disabled" : ""}
-								>
-									${switchCopy}
-								</button>
+								<div class="pet-console-suite-hero__actions">
+									<button
+										class="pet-console-button ${isActiveSuite ? "pet-console-button--ghost" : "pet-console-button--primary"}"
+										type="button"
+										data-suite-switch="${suiteId}"
+										${isActiveSuite ? "disabled" : ""}
+									>
+										${switchCopy}
+									</button>
+									${
+										canDeleteSuite
+											? `
+												<button
+													class="pet-console-button pet-gallery-card__menu-trigger"
+													type="button"
+													data-suite-menu-trigger="${suiteId}"
+													aria-haspopup="menu"
+													aria-controls="suite-menu-${suiteId}"
+													aria-expanded="${isMenuOpen ? "true" : "false"}"
+													aria-label="更多操作"
+												>
+													⋯
+												</button>
+												<div
+													class="pet-gallery-card__menu"
+													id="suite-menu-${suiteId}"
+													data-suite-menu="${suiteId}"
+													role="menu"
+													${isMenuOpen ? "" : "hidden"}
+												>
+													<button
+														class="pet-context-menu__action"
+														type="button"
+														data-suite-action="delete"
+														data-suite-id="${suiteId}"
+														role="menuitem"
+													>
+														删除套组
+													</button>
+												</div>
+											`.trim()
+											: ""
+									}
+								</div>
 							</article>
 						`;
 					})
 					.join("")}
 			</div>
+			${renderSuiteDeleteConfirmation({ suiteLibrary, pendingDeleteSuiteId })}
 		</section>
 	`.trim();
 }
@@ -1730,6 +1814,8 @@ function renderConsoleMarkup({
 	traitsDraft,
 	activeSection,
 	openGalleryMenuId,
+	openSuiteMenuId,
+	pendingDeleteSuiteId,
 	activeTerminalAssetsPage,
 	activeTerminalPickerSlot,
 	activeTerminalStateGroupId,
@@ -1751,6 +1837,8 @@ function renderConsoleMarkup({
 	createdActionGroups: PetTerminalCreatedActionGroupInput[];
 	activeSection: PetConsoleSection;
 	openGalleryMenuId: string | null;
+	openSuiteMenuId: string | null;
+	pendingDeleteSuiteId: string | null;
 	activeTerminalAssetsPage: PetTerminalAssetsPage;
 	activeTerminalPickerSlot: PetVisualSlot | null;
 	activeTerminalStateGroupId: "free-activity" | null;
@@ -1841,7 +1929,11 @@ function renderConsoleMarkup({
 				</section>
 			`.trim()
 			: activeSection === "suite"
-				? renderPetSuitePanel({ suiteLibrary })
+				? renderPetSuitePanel({
+						suiteLibrary,
+						openMenuId: openSuiteMenuId,
+						pendingDeleteSuiteId,
+					})
 			: activeSection === "traits"
 				? renderPetTraitsPanel({ traitsDraft })
 			: activeSection === "assets"
@@ -2094,8 +2186,11 @@ export function mountPetConsoleApp(
 	let terminalPickerSearchQuery = "";
 	let terminalPickerCurrentItemId: string | null = null;
 	let openGalleryMenuId: string | null = null;
+	let openSuiteMenuId: string | null = null;
+	let pendingDeleteSuiteId: string | null = null;
 	let traitsDraft = createDefaultPetTraitsDraft();
 	let galleryRootEventsController: AbortController | null = null;
+	let suiteRootEventsController: AbortController | null = null;
 	let isExportingSuitePackage = false;
 	let isImportingSuitePackage = false;
 	const terminalOncePreviewTimers = new Set<ReturnType<typeof setTimeout>>();
@@ -2503,6 +2598,8 @@ export function mountPetConsoleApp(
 	function syncMarkup(): void {
 		galleryRootEventsController?.abort();
 		galleryRootEventsController = null;
+		suiteRootEventsController?.abort();
+		suiteRootEventsController = null;
 		clearTerminalOncePreviewTimers();
 
 		consoleMarkupHost.innerHTML = renderConsoleMarkup({
@@ -2521,6 +2618,8 @@ export function mountPetConsoleApp(
 			bundledGalleryItems,
 			activeSection,
 			openGalleryMenuId,
+			openSuiteMenuId,
+			pendingDeleteSuiteId,
 			activeTerminalAssetsPage,
 			activeTerminalPickerSlot,
 			activeTerminalStateGroupId,
@@ -2545,6 +2644,8 @@ export function mountPetConsoleApp(
 
 				activeSection = target;
 				openGalleryMenuId = null;
+				openSuiteMenuId = null;
+				pendingDeleteSuiteId = null;
 				resetTerminalPickerState();
 				if (target === "assets") {
 					activeTerminalAssetsPage = "list";
@@ -2653,10 +2754,87 @@ export function mountPetConsoleApp(
 			const switchActions = Array.from(
 				root.querySelectorAll<HTMLButtonElement>("[data-suite-switch]"),
 			);
+			const suiteMenuTriggers = Array.from(
+				root.querySelectorAll<HTMLButtonElement>("[data-suite-menu-trigger]"),
+			);
+			const suiteMenus = Array.from(
+				root.querySelectorAll<HTMLElement>("[data-suite-menu]"),
+			);
+			const suiteMenuActions = Array.from(
+				root.querySelectorAll<HTMLButtonElement>("[data-suite-action]"),
+			);
+			const deleteConfirmAction = root.querySelector<HTMLButtonElement>(
+				"[data-suite-delete-confirm]",
+			);
+			const deleteCancelAction = root.querySelector<HTMLButtonElement>(
+				"[data-suite-delete-cancel]",
+			);
 
 			if (!suitePanel || !exportAction || !importAction) {
 				throw new Error("Console pet suite controls failed to mount");
 			}
+
+			const syncSuiteMenuState = (): void => {
+				suiteMenuTriggers.forEach((trigger) => {
+					const targetId = trigger.dataset.suiteMenuTrigger;
+					trigger.setAttribute(
+						"aria-expanded",
+						targetId && openSuiteMenuId === targetId ? "true" : "false",
+					);
+				});
+
+				suiteMenus.forEach((menu) => {
+					menu.hidden = menu.dataset.suiteMenu !== openSuiteMenuId;
+				});
+			};
+
+			suiteRootEventsController = new AbortController();
+			const suiteRootSignal = suiteRootEventsController.signal;
+
+			root.addEventListener(
+				"click",
+				(event) => {
+					const target = event.target;
+
+					if (!(target instanceof Element) || openSuiteMenuId === null) {
+						return;
+					}
+
+					if (
+						target.closest("[data-suite-menu]") ||
+						target.closest("[data-suite-menu-trigger]")
+					) {
+						return;
+					}
+
+					openSuiteMenuId = null;
+					syncSuiteMenuState();
+				},
+				{ signal: suiteRootSignal },
+			);
+
+			root.addEventListener(
+				"keydown",
+				(event) => {
+					if (event.key !== "Escape") {
+						return;
+					}
+
+					if (pendingDeleteSuiteId !== null) {
+						pendingDeleteSuiteId = null;
+						syncMarkup();
+						return;
+					}
+
+					if (openSuiteMenuId === null) {
+						return;
+					}
+
+					openSuiteMenuId = null;
+					syncSuiteMenuState();
+				},
+				{ signal: suiteRootSignal },
+			);
 
 			importAction.addEventListener("click", async () => {
 				if (isImportingSuitePackage) {
@@ -2685,6 +2863,8 @@ export function mountPetConsoleApp(
 					);
 					resetTerminalPickerState();
 					openGalleryMenuId = null;
+					openSuiteMenuId = null;
+					pendingDeleteSuiteId = null;
 					syncMarkup();
 					toastController.show({
 						title: "套组已导入",
@@ -2763,12 +2943,83 @@ export function mountPetConsoleApp(
 
 					resetTerminalPickerState();
 					openGalleryMenuId = null;
+					openSuiteMenuId = null;
+					pendingDeleteSuiteId = null;
 					syncMarkup();
 					toastController.show({
 						title: "桌宠套组已切换",
 						message: nextSuite.name,
 						tone: "success",
 					});
+				});
+			});
+
+			suiteMenuTriggers.forEach((trigger) => {
+				trigger.addEventListener("click", () => {
+					const targetId = trigger.dataset.suiteMenuTrigger;
+
+					if (!targetId) {
+						return;
+					}
+
+					openSuiteMenuId = openSuiteMenuId === targetId ? null : targetId;
+					syncSuiteMenuState();
+				});
+			});
+
+			suiteMenuActions.forEach((action) => {
+				action.addEventListener("click", () => {
+					const actionType = action.dataset.suiteAction;
+					const suiteId = action.dataset.suiteId;
+
+					if (actionType !== "delete" || !suiteId) {
+						return;
+					}
+
+					const suite = preferences.suiteLibrary.suites.find(
+						(candidate) => candidate.id === suiteId,
+					);
+
+					if (!suite || !canShowSuiteDeleteAction(suite, preferences.suiteLibrary)) {
+						return;
+					}
+
+					openSuiteMenuId = null;
+					pendingDeleteSuiteId = suiteId;
+					syncMarkup();
+				});
+			});
+
+			deleteCancelAction?.addEventListener("click", () => {
+				pendingDeleteSuiteId = null;
+				syncMarkup();
+			});
+
+			deleteConfirmAction?.addEventListener("click", () => {
+				const suiteId = deleteConfirmAction.dataset.suiteDeleteConfirm;
+				if (!suiteId) {
+					return;
+				}
+
+				const suite = preferences.suiteLibrary.suites.find(
+					(candidate) => candidate.id === suiteId,
+				);
+
+				if (!suite || !canShowSuiteDeleteAction(suite, preferences.suiteLibrary)) {
+					pendingDeleteSuiteId = null;
+					syncMarkup();
+					return;
+				}
+
+				applyLocalPreferenceUpdate(() => preferencesService.deleteSuite(suiteId));
+				openSuiteMenuId = null;
+				pendingDeleteSuiteId = null;
+				resetTerminalPickerState();
+				syncMarkup();
+				toastController.show({
+					title: "套组已删除",
+					message: suite.name,
+					tone: "success",
 				});
 			});
 		}
@@ -3546,6 +3797,8 @@ export function mountPetConsoleApp(
 
 	return () => {
 		galleryRootEventsController?.abort();
+		suiteRootEventsController?.abort();
+		suiteRootEventsController = null;
 		clearTerminalOncePreviewTimers();
 		unsubscribePreferences();
 		window.removeEventListener("storage", handleStorage);
