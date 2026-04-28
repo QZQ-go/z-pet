@@ -1,6 +1,6 @@
 import type { PetVisualSlot } from './pet-appearance';
 import { getAppliedPetActionsForMode } from './pet-applied-actions';
-import { resolveSuiteAppearanceSources, type InstalledAssetRegistry } from './pet-asset-registry';
+import { type InstalledAssetRegistry, resolveSuiteAppearanceSources } from './pet-asset-registry';
 import { getRequiredMotionDurationMsForPresets } from './pet-motion-contract';
 import {
   DEFAULT_PET_REST_CONFIG,
@@ -97,6 +97,10 @@ interface PetPreferencesCandidate {
 }
 
 export interface PetPreferencesLoadOptions {
+  installedAssetRegistry?: InstalledAssetRegistry;
+}
+
+export interface ImportPetSuitePackageOptions {
   installedAssetRegistry?: InstalledAssetRegistry;
 }
 
@@ -282,7 +286,85 @@ function isSafePetImageSource(source: string): boolean {
     return true;
   }
 
+  if (isSafeTauriAssetImageSource(source)) {
+    return true;
+  }
+
   return /^\/[A-Za-z0-9._~!$&()*+,;=:@%/-]+\.(?:png|jpe?g|gif|webp|avif|svg)$/iu.test(source);
+}
+
+function isSafeTauriAssetImageSource(source: string): boolean {
+  try {
+    const url = new URL(source);
+    if (
+      url.username.length > 0 ||
+      url.password.length > 0 ||
+      url.port.length > 0 ||
+      url.search.length > 0 ||
+      url.hash.length > 0
+    ) {
+      return false;
+    }
+
+    if (url.protocol === 'asset:' && !['', 'local', 'localhost'].includes(url.hostname)) {
+      return false;
+    }
+
+    if (url.protocol !== 'asset:' && !(url.protocol === 'http:' && url.hostname === 'asset.localhost')) {
+      return false;
+    }
+
+    return isSafeInstalledAssetStorePath(url.hostname, url.pathname);
+  } catch {
+    return false;
+  }
+}
+
+function isSafeInstalledAssetStorePath(hostname: string, pathname: string): boolean {
+  let segments: string[];
+  try {
+    segments = decodeURIComponent(pathname).split('/').filter(Boolean);
+  } catch {
+    return false;
+  }
+
+  if (segments.some((segment) => segment.length === 0 || segment === '.' || segment === '..' || segment.includes('\\'))) {
+    return false;
+  }
+
+  const storeSegments = hostname === 'local'
+    ? segments
+    : segments.includes('pet-images')
+      ? segments.slice(segments.lastIndexOf('pet-images') + 1)
+      : segments;
+
+  return isSafeInstalledAssetRelativePath(storeSegments);
+}
+
+function isSafeInstalledAssetRelativePath(segments: string[]): boolean {
+  if (segments.length === 2 && segments[0] === 'uploads') {
+    return isSafeInstalledAssetFileName(segments[1]);
+  }
+
+  return segments.length === 3 &&
+    segments[0] === 'imported' &&
+    isSafeInstalledAssetPathFragment(segments[1]) &&
+    isSafeInstalledAssetFileName(segments[2]);
+}
+
+function isSafeInstalledAssetFileName(fileName: string): boolean {
+  const dotIndex = fileName.lastIndexOf('.');
+  if (dotIndex <= 0) {
+    return false;
+  }
+
+  const baseName = fileName.slice(0, dotIndex);
+  const extension = fileName.slice(dotIndex + 1).toLowerCase();
+  return isSafeInstalledAssetPathFragment(baseName) && (extension === 'png' || extension === 'webp');
+}
+
+function isSafeInstalledAssetPathFragment(value: string): boolean {
+  return value.length > 0 && value.length <= 128 && /^[A-Za-z0-9][A-Za-z0-9._~-]*$/.test(value);
 }
 
 function cloneSuiteAssetRefs(refs: SuiteAppearanceRefs): SuiteAppearanceRefs {
@@ -780,8 +862,9 @@ export function exportActivePetSuitePackage(preferences: PetPreferences): PetSui
 export function importPetSuitePackage(
   preferences: PetPreferences,
   suitePackage: unknown,
+  options: ImportPetSuitePackageOptions = {},
 ): PetPreferences | null {
-  const portableSuite = sanitizePetSuitePackage(suitePackage);
+  const portableSuite = sanitizePetSuitePackage(suitePackage, options.installedAssetRegistry);
 
   if (!portableSuite) {
     return null;
@@ -816,7 +899,10 @@ function createPortableSuite(suite: PetSuite): PetPortableSuite {
   };
 }
 
-function sanitizePetSuitePackage(value: unknown): PetPortableSuite | null {
+function sanitizePetSuitePackage(
+  value: unknown,
+  installedAssetRegistry?: InstalledAssetRegistry,
+): PetPortableSuite | null {
   if (typeof value !== 'object' || value === null) {
     return null;
   }
@@ -841,6 +927,7 @@ function sanitizePetSuitePackage(value: unknown): PetPortableSuite | null {
       ? { id: DEFAULT_PET_SUITE_ID, ...candidate.suite }
       : candidate.suite,
     fallbackSuite,
+    installedAssetRegistry,
   );
 
   return sanitizedSuite ? createPortableSuite(sanitizedSuite) : null;

@@ -1,12 +1,38 @@
 import { describe, expect, it } from 'vitest';
 import type { AppDataAssetStoreDriver } from './pet-app-data-asset-store';
 import { sanitizePetPreferences } from './pet-preferences';
+import { createPetPreferencesService } from './pet-preferences-service';
 import { DEFAULT_PET_REST_CONFIG } from './pet-runtime-contract';
 import { serializePetSuitePackageArchive } from './pet-suite-package-archive';
 import type { PetSuitePackageBundle } from './pet-suite-package-bundle';
 import { importPetSuitePackageArchive } from './pet-suite-package-import';
 
 const SHA256 = 'abcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcd';
+
+function createStorageStub(): Storage {
+  const map = new Map<string, string>();
+
+  return {
+    get length() {
+      return map.size;
+    },
+    clear() {
+      map.clear();
+    },
+    getItem(key: string) {
+      return map.get(key) ?? null;
+    },
+    key(index: number) {
+      return Array.from(map.keys())[index] ?? null;
+    },
+    removeItem(key: string) {
+      map.delete(key);
+    },
+    setItem(key: string, value: string) {
+      map.set(key, value);
+    },
+  };
+}
 
 function createDriver(): AppDataAssetStoreDriver & {
   assetWrites: { path: string; bytes: Uint8Array }[];
@@ -45,6 +71,21 @@ function createFailingWriteDriver(): AppDataAssetStoreDriver {
     },
     assetPathToSrc(path) {
       return `asset://local/${path}`;
+    },
+  };
+}
+
+function createTauriLikeDriver(): AppDataAssetStoreDriver {
+  return {
+    async readIndexJson() {
+      return null;
+    },
+    async writeIndexJson() {},
+    async writeAssetFile(path) {
+      return `/Users/qzq/Library/Application Support/com.qzq.zpet/pet-images/${path}`;
+    },
+    assetPathToSrc(path) {
+      return `asset://localhost/${encodeURIComponent(path)}`;
     },
   };
 }
@@ -130,6 +171,40 @@ describe('pet-suite-package-import', () => {
         suiteId: 'suite-1',
       }),
     ]);
+  });
+
+  it('keeps imported package assets resolvable after saving and switching to the imported suite', async () => {
+    const preferences = sanitizePetPreferences({});
+    const driver = createTauriLikeDriver();
+    const archiveBytes = await serializePetSuitePackageArchive(createBundle());
+    const expectedImportedSrc = 'asset://localhost/%2FUsers%2Fqzq%2FLibrary%2FApplication%20Support%2Fcom.qzq.zpet%2Fpet-images%2Fimported%2Fpkg-1%2Fidle.webp';
+
+    const importedPreferences = await importPetSuitePackageArchive(preferences, archiveBytes, driver, {
+      packageId: 'pkg-1',
+    });
+
+    if (!importedPreferences) {
+      throw new Error('Expected suite package import to succeed');
+    }
+
+    const importedSuite = importedPreferences.suiteLibrary.suites[1];
+    expect(importedSuite.appearanceSources.idle).toBe(expectedImportedSrc);
+
+    const service = createPetPreferencesService({ storage: createStorageStub() });
+    service.replacePreferences(importedPreferences);
+    const switchedPreferences = service.setActiveSuiteId('suite-1');
+    const activeSuite = switchedPreferences.suiteLibrary.suites.find((suite) => suite.id === 'suite-1');
+
+    expect(activeSuite?.appearanceSources.idle).toBe(expectedImportedSrc);
+    expect(switchedPreferences.appearanceSources.idle).toBe(expectedImportedSrc);
+    expect(switchedPreferences.galleryItems).toEqual([
+      expect.objectContaining({
+        id: 'suite-1-gallery-idle',
+        src: expectedImportedSrc,
+        suiteId: 'suite-1',
+      }),
+    ]);
+    expect(switchedPreferences.localAppState.galleryItems).toEqual(switchedPreferences.galleryItems);
   });
 
   it('rejects invalid archives before installing assets or appending suites', async () => {

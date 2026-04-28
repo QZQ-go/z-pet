@@ -1,4 +1,5 @@
 import { type AppDataAssetStoreDriver, installImportedAppDataAsset } from './pet-app-data-asset-store';
+import type { InstalledAssetRegistry } from './pet-asset-registry';
 import { importPetSuitePackage, type PetGalleryItem, type PetPreferences } from './pet-preferences';
 import { parsePetSuitePackageArchive } from './pet-suite-package-archive';
 import type { PetSuitePackageAssetRef } from './pet-suite-package-manifest';
@@ -54,6 +55,8 @@ export async function importPetSuitePackageArchive(
         }),
       ),
     },
+  }, {
+    installedAssetRegistry: createImportedInstalledAssetRegistry(installedAssets),
   });
 
   if (!importedPreferences) {
@@ -75,6 +78,21 @@ export async function importPetSuitePackageArchive(
       galleryItems: [...importedPreferences.localAppState.galleryItems, ...importedGalleryItems],
     },
   };
+}
+
+function createImportedInstalledAssetRegistry(
+  installedAssets: Record<string, { assetId: string; src: string }>,
+): InstalledAssetRegistry {
+  return Object.values(installedAssets).reduce<InstalledAssetRegistry>((registry, asset) => {
+    registry[asset.assetId] = {
+      type: 'user',
+      assetId: asset.assetId,
+      src: asset.src,
+      hitTestSrc: asset.src,
+    };
+
+    return registry;
+  }, {});
 }
 
 function createImportedSuiteGalleryItems({
