@@ -933,6 +933,20 @@ function isGanyuPetSuite(suite: PetSuite): boolean {
 	);
 }
 
+function shouldHideUserGalleryDuplicateSystemItem({
+	item,
+	galleryItems,
+}: {
+	item: PetSystemGalleryItem;
+	galleryItems: readonly PetGalleryItem[];
+}): boolean {
+	const systemItemSource = item.src.trim();
+
+	return galleryItems.some(
+		(galleryItem) => galleryItem.src.trim() === systemItemSource,
+	);
+}
+
 function createSuiteScopedGalleryItems(
 	galleryItems: readonly PetGalleryItem[],
 	activeSuite: PetSuite,
@@ -1862,6 +1876,12 @@ function renderConsoleMarkup({
 	const systemGalleryItems = createSystemGalleryItems(
 		appearance,
 		createSuiteScopedBundledGalleryItems(bundledGalleryItems, activeSuite),
+	).filter(
+		(item) =>
+			!shouldHideUserGalleryDuplicateSystemItem({
+				item,
+				galleryItems: scopedGalleryItems,
+			}),
 	);
 	const terminalModel = createDesktopPetTerminalModel({
 		appearanceSources,
@@ -2366,6 +2386,7 @@ export function mountPetConsoleApp(
 		galleryItems: PetGalleryItem[];
 		allItems: (PetGalleryItem | PetSystemGalleryItem)[];
 	} {
+		const activeSuite = resolveActivePetSuite(preferencesSnapshot.suiteLibrary);
 		const systemItems = createSystemGalleryItems(
 			applySavedAppearanceSources(
 				appearance,
@@ -2373,18 +2394,25 @@ export function mountPetConsoleApp(
 			),
 			createSuiteScopedBundledGalleryItems(
 				bundledGalleryItems,
-				resolveActivePetSuite(preferencesSnapshot.suiteLibrary),
+				activeSuite,
 			),
 		);
 		const galleryItems = createSuiteScopedGalleryItems(
 			preferencesSnapshot.galleryItems,
-			resolveActivePetSuite(preferencesSnapshot.suiteLibrary),
+			activeSuite,
+		);
+		const visibleSystemItems = systemItems.filter(
+			(item) =>
+				!shouldHideUserGalleryDuplicateSystemItem({
+					item,
+					galleryItems,
+				}),
 		);
 
 		return {
-			systemItems,
+			systemItems: visibleSystemItems,
 			galleryItems,
-			allItems: [...galleryItems, ...systemItems],
+			allItems: [...galleryItems, ...visibleSystemItems],
 		};
 	}
 
@@ -2405,7 +2433,19 @@ export function mountPetConsoleApp(
 		galleryItems: PetGalleryItem[];
 		allItems: (PetGalleryItem | PetSystemGalleryItem)[];
 	} {
-		return createTerminalPickerCatalog(preferencesSnapshot);
+		const catalog = createTerminalPickerCatalog(preferencesSnapshot);
+		const userItemSources = new Set(
+			catalog.galleryItems.map((item) => item.src.trim()),
+		);
+		const systemItems = catalog.systemItems.filter(
+			(item) => !userItemSources.has(item.src.trim()),
+		);
+
+		return {
+			systemItems,
+			galleryItems: catalog.galleryItems,
+			allItems: [...catalog.galleryItems, ...systemItems],
+		};
 	}
 
 	function syncConsoleMetrics(): void {

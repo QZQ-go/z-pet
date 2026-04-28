@@ -1195,7 +1195,7 @@ describe("pet-console-app", () => {
 		expect(root.querySelector('[data-gallery-item-id="gallery-xiaowu-idle"]')).toBeNull();
 		expect(root.querySelector('[data-gallery-item-id="bundled-xiaowu-phone-call"]')).toBeNull();
 		expect(root.querySelector("[data-gallery-meta]")?.textContent).toContain(
-			"System 9 · User 1",
+			"System 8 · User 1",
 		);
 	});
 
@@ -1265,7 +1265,75 @@ describe("pet-console-app", () => {
 		expect(root.querySelector('[data-gallery-item-id="gallery-luna-idle"]')).not.toBeNull();
 		expect(root.querySelector('[data-gallery-item-id="gallery-default-idle"]')).toBeNull();
 		expect(root.querySelector("[data-gallery-meta]")?.textContent).toContain(
-			"System 9 · User 1",
+			"System 8 · User 1",
+		);
+	});
+
+	it("does not duplicate user gallery assets as system gallery cards when they share the same image", () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+
+		savePetPreferences(storage, {
+			petScale: 1,
+			restConfig: DEFAULT_PET_REST_CONFIG,
+			appearanceSources: {},
+			terminalActionGroupSettings: {},
+			galleryItems: [
+				{
+					id: "suite-1-gallery-idle",
+					name: "idle",
+					originalImageName: "idle.webp",
+					userImageName: "",
+					src: "/idle.webp",
+					suiteId: "suite-1",
+				},
+				{
+					id: "suite-1-gallery-working",
+					name: "working",
+					originalImageName: "working.webp",
+					userImageName: "",
+					src: "/working.webp",
+					suiteId: "suite-1",
+				},
+			],
+			dividerPercent: 50,
+			suiteLibrary: {
+				activeSuiteId: "suite-1",
+				suites: [
+					{
+						id: "default-suite",
+						name: "Default",
+						restConfig: DEFAULT_PET_REST_CONFIG,
+						appearanceSources: {},
+						appearanceRefs: {},
+						terminalActionGroupSettings: {},
+						createdActionGroups: [],
+					},
+					{
+						id: "suite-1",
+						name: "Imported Pet",
+						restConfig: DEFAULT_PET_REST_CONFIG,
+						appearanceSources: {},
+						appearanceRefs: {},
+						terminalActionGroupSettings: {},
+						createdActionGroups: [],
+					},
+				],
+			},
+		});
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+		openGalleryPanel(root);
+
+		expect(root.querySelector('[data-gallery-origin="user"][data-gallery-item-id="suite-1-gallery-idle"]')).not.toBeNull();
+		expect(root.querySelector('[data-gallery-origin="user"][data-gallery-item-id="suite-1-gallery-working"]')).not.toBeNull();
+		expect(root.querySelector('[data-gallery-origin="system"][data-gallery-item-id="idle"]')).toBeNull();
+		expect(root.querySelector('[data-gallery-origin="system"][data-gallery-item-id="working"]')).toBeNull();
+		expect(root.querySelector("[data-gallery-meta]")?.textContent).toContain(
+			"System 7 · User 2",
 		);
 	});
 
