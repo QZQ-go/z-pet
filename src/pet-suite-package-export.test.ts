@@ -142,4 +142,62 @@ describe('pet-suite-package-export', () => {
 
     await expect(exportActivePetSuitePackageArchive(preferences, createDriver())).resolves.toBeNull();
   });
+
+  it('keeps unused gallery membership out of portable package manifests', async () => {
+    const preferences = sanitizePetPreferences({
+      restConfig: DEFAULT_PET_REST_CONFIG,
+      appearanceSources: {},
+      terminalActionGroupSettings: {},
+      createdActionGroups: [],
+      galleryItems: [],
+      gallerySystemItemNames: {},
+      dividerPercent: 35,
+      suiteLibrary: {
+        activeSuiteId: 'suite-custom',
+        suites: [
+          {
+            id: 'suite-custom',
+            name: 'Custom Export Pet',
+            restConfig: DEFAULT_PET_REST_CONFIG,
+            appearanceSources: {},
+            appearanceRefs: {
+              working: { type: 'system', assetId: 'default-pet/working' },
+            },
+            terminalActionGroupSettings: {},
+            createdActionGroups: [],
+            galleryItems: [
+              {
+                id: 'unused-gallery-idle',
+                assetId: 'user:upload/custom-idle',
+                name: 'Unused idle',
+                originalImageName: 'custom-idle.webp',
+                userImageName: '',
+                src: 'asset://local/uploads/custom-idle.webp',
+                suiteId: 'suite-custom',
+              },
+            ],
+          },
+        ],
+      },
+    });
+
+    expect(preferences.suiteLibrary.suites[0].galleryItems).toEqual([
+      expect.objectContaining({
+        id: 'unused-gallery-idle',
+        assetId: 'user:upload/custom-idle',
+      }),
+    ]);
+
+    const archiveBytes = await exportActivePetSuitePackageArchive(preferences, createDriver());
+
+    expect(archiveBytes).not.toBeNull();
+    if (archiveBytes === null) {
+      throw new Error('Expected export archive bytes');
+    }
+
+    const bundle = await parsePetSuitePackageArchive(archiveBytes);
+
+    expect(bundle?.manifest.suite).not.toHaveProperty('galleryItems');
+    expect(bundle?.manifest.assets).toEqual({});
+  });
 });

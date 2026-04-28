@@ -137,6 +137,7 @@ function seedTwoSuitePreferences(storage: Storage, activeSuiteId = "default-suit
 					appearanceRefs: {},
 					terminalActionGroupSettings: {},
 					createdActionGroups: [],
+					galleryItems: [],
 				},
 				{
 					id: "suite-bunny",
@@ -146,6 +147,7 @@ function seedTwoSuitePreferences(storage: Storage, activeSuiteId = "default-suit
 					appearanceRefs: {},
 					terminalActionGroupSettings: {},
 					createdActionGroups: [],
+					galleryItems: [],
 				},
 			],
 		},
@@ -485,6 +487,7 @@ describe("pet-console-app", () => {
 						appearanceRefs: {},
 						terminalActionGroupSettings: {},
 						createdActionGroups: [],
+						galleryItems: [],
 					},
 				],
 			},
@@ -583,6 +586,7 @@ describe("pet-console-app", () => {
 							appearanceRefs: {},
 							terminalActionGroupSettings: {},
 							createdActionGroups: [],
+							galleryItems: [],
 						},
 					],
 				},
@@ -995,6 +999,7 @@ describe("pet-console-app", () => {
 						appearanceRefs: {},
 						terminalActionGroupSettings: {},
 						createdActionGroups: [],
+						galleryItems: [],
 					},
 					{
 						id: "suite-fox",
@@ -1010,6 +1015,7 @@ describe("pet-console-app", () => {
 						appearanceRefs: {},
 						terminalActionGroupSettings: {},
 						createdActionGroups: [],
+						galleryItems: [],
 					},
 				],
 			},
@@ -1074,6 +1080,7 @@ describe("pet-console-app", () => {
 						appearanceRefs: {},
 						terminalActionGroupSettings: {},
 						createdActionGroups: [],
+						galleryItems: [],
 					},
 					{
 						id: "suite-ganyu",
@@ -1086,6 +1093,7 @@ describe("pet-console-app", () => {
 						appearanceRefs: {},
 						terminalActionGroupSettings: {},
 						createdActionGroups: [],
+						galleryItems: [],
 					},
 				],
 			},
@@ -1147,6 +1155,7 @@ describe("pet-console-app", () => {
 					originalImageName: "Q版甘雨.webp",
 					userImageName: "",
 					src: "data:image/png;base64,ganyu-idle",
+					suiteId: "user-ganyu-suite",
 				},
 			],
 			dividerPercent: 50,
@@ -1161,6 +1170,7 @@ describe("pet-console-app", () => {
 						appearanceRefs: {},
 						terminalActionGroupSettings: {},
 						createdActionGroups: [],
+						galleryItems: [],
 					},
 					{
 						id: "user-ganyu-suite",
@@ -1174,6 +1184,7 @@ describe("pet-console-app", () => {
 						},
 						terminalActionGroupSettings: {},
 						createdActionGroups: [],
+						galleryItems: [],
 					},
 				],
 			},
@@ -1244,6 +1255,7 @@ describe("pet-console-app", () => {
 						appearanceRefs: {},
 						terminalActionGroupSettings: {},
 						createdActionGroups: [],
+						galleryItems: [],
 					},
 					{
 						id: "suite-luna",
@@ -1255,6 +1267,7 @@ describe("pet-console-app", () => {
 						appearanceRefs: {},
 						terminalActionGroupSettings: {},
 						createdActionGroups: [],
+						galleryItems: [],
 					},
 				],
 			},
@@ -1315,6 +1328,7 @@ describe("pet-console-app", () => {
 						appearanceRefs: {},
 						terminalActionGroupSettings: {},
 						createdActionGroups: [],
+						galleryItems: [],
 					},
 					{
 						id: "suite-1",
@@ -1324,6 +1338,7 @@ describe("pet-console-app", () => {
 						appearanceRefs: {},
 						terminalActionGroupSettings: {},
 						createdActionGroups: [],
+						galleryItems: [],
 					},
 				],
 			},
@@ -4832,10 +4847,23 @@ describe("pet-console-app", () => {
 		}
 
 		const before = loadPetPreferences(storage);
+		const activeSuiteId = before.suiteLibrary.activeSuiteId;
 
 		savePetPreferences(storage, {
 			...before,
 			galleryItems: [],
+			localAppState: {
+				...before.localAppState,
+				galleryItems: [],
+			},
+			suiteLibrary: {
+				...before.suiteLibrary,
+				suites: before.suiteLibrary.suites.map((suite) =>
+					suite.id === activeSuiteId
+						? { ...suite, galleryItems: [] }
+						: suite,
+				),
+			},
 		});
 
 		item.click();

@@ -176,6 +176,7 @@ describe('pet-gallery-preview-app', () => {
 				id: 'gallery-1',
 				name: 'Quiet idle',
 				originalImageName: 'quiet-idle.png',
+				suiteId: 'default-suite',
 				userImageName: '休息室待机',
 				src: '/idle.webp',
 			},

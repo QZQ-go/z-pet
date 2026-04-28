@@ -1,19 +1,19 @@
 import { describe, expect, it } from "vitest";
+import { DEFAULT_BUNDLED_PET_ASSET_SOURCES } from "./pet-bundled-assets";
 import {
 	DEFAULT_DIVIDER_PERCENT,
 	DEFAULT_PET_SCALE,
 	DEFAULT_PET_SUITE_ID,
 	DEFAULT_PET_SUITE_NAME,
-	MAX_DIVIDER_PERCENT,
-	MAX_PET_SCALE,
-	PREFERENCES_KEY,
 	exportActivePetSuitePackage,
 	importPetSuitePackage,
 	loadPetPreferences,
+	MAX_DIVIDER_PERCENT,
+	MAX_PET_SCALE,
+	PREFERENCES_KEY,
 	sanitizePetPreferences,
 	savePetPreferences,
 } from "./pet-preferences";
-import { DEFAULT_BUNDLED_PET_ASSET_SOURCES } from "./pet-bundled-assets";
 import { DEFAULT_PET_REST_CONFIG } from "./pet-runtime-contract";
 import {
 	createDesktopPetTerminalModel,
@@ -68,6 +68,7 @@ describe("pet-preferences", () => {
 						appearanceRefs: {},
 						terminalActionGroupSettings: {},
 						createdActionGroups: [],
+						galleryItems: [],
 					},
 				],
 			},
@@ -157,6 +158,15 @@ describe("pet-preferences", () => {
 							selectedAppliedActionId: null,
 						},
 					],
+					galleryItems: [
+						{
+							id: "gallery-1",
+							name: "Quiet idle",
+							originalImageName: "quiet-idle.png",
+							userImageName: "安静待机",
+							src: "data:image/png;base64,gallery-idle",
+						},
+					],
 				},
 			],
 		});
@@ -226,6 +236,97 @@ describe("pet-preferences", () => {
 		});
 		expect(preferences.petScale).toBe(1.25);
 		expect(preferences.dividerPercent).toBe(35);
+	});
+
+	it("migrates suite-tagged gallery items into their owning suites", () => {
+		const preferences = sanitizePetPreferences({
+			petScale: 1,
+			restConfig: DEFAULT_PET_REST_CONFIG,
+			appearanceSources: {},
+			terminalActionGroupSettings: {},
+			createdActionGroups: [],
+			galleryItems: [
+				{
+					id: "suite-1-gallery-idle",
+					assetId: "user:imported/pkg-1/idle",
+					name: "idle",
+					originalImageName: "idle.webp",
+					userImageName: "",
+					src: "asset://local/imported/pkg-1/idle.webp",
+					suiteId: "suite-1",
+				},
+			],
+			gallerySystemItemNames: {},
+			dividerPercent: 50,
+			suiteLibrary: {
+				activeSuiteId: "suite-1",
+				suites: [
+					{
+						id: "suite-1",
+						name: "Imported Pet",
+						restConfig: DEFAULT_PET_REST_CONFIG,
+						appearanceSources: {},
+						appearanceRefs: {},
+						terminalActionGroupSettings: {},
+						createdActionGroups: [],
+					},
+					{
+						id: "suite-2",
+						name: "Inactive Pet",
+						restConfig: DEFAULT_PET_REST_CONFIG,
+						appearanceSources: {},
+						appearanceRefs: {},
+						terminalActionGroupSettings: {},
+						createdActionGroups: [],
+					},
+				],
+			},
+			localAppState: {
+				petScale: 1,
+				galleryItems: [
+					{
+						id: "suite-1-gallery-working",
+						assetId: "user:imported/pkg-1/working",
+						name: "working",
+						originalImageName: "working.webp",
+						userImageName: "",
+						src: "asset://local/imported/pkg-1/working.webp",
+						suiteId: "suite-1",
+					},
+					{
+						id: "suite-2-gallery-idle",
+						assetId: "user:imported/pkg-2/idle",
+						name: "inactive idle",
+						originalImageName: "idle.webp",
+						userImageName: "",
+						src: "asset://local/imported/pkg-2/idle.webp",
+						suiteId: "suite-2",
+					},
+				],
+				gallerySystemItemNames: {},
+				dividerPercent: 50,
+			},
+		});
+
+		expect(preferences.suiteLibrary.suites[0].galleryItems).toEqual([
+			expect.objectContaining({
+				id: "suite-1-gallery-idle",
+				assetId: "user:imported/pkg-1/idle",
+				src: "asset://local/imported/pkg-1/idle.webp",
+				suiteId: "suite-1",
+			}),
+			expect.objectContaining({
+				id: "suite-1-gallery-working",
+				assetId: "user:imported/pkg-1/working",
+				src: "asset://local/imported/pkg-1/working.webp",
+				suiteId: "suite-1",
+			}),
+		]);
+		expect(preferences.suiteLibrary.suites[1].galleryItems).toEqual([
+			expect.objectContaining({ id: "suite-2-gallery-idle", suiteId: "suite-2" }),
+		]);
+		expect(preferences.galleryItems).toEqual(preferences.suiteLibrary.suites[0].galleryItems);
+		expect(preferences.localAppState.galleryItems).toEqual(preferences.suiteLibrary.suites[0].galleryItems);
 	});
 
 	it("drops the retired temporary built-in Ganyu suite from persisted suite libraries", () => {

@@ -62,6 +62,7 @@ describe('createPetPreferencesService', () => {
         originalImageName: 'quiet-idle.png',
         userImageName: '安静待机',
         src: 'data:image/png;base64,gallery-idle',
+        suiteId: 'default-suite',
       },
     ]);
     service.setDividerPercent(35);
@@ -78,6 +79,7 @@ describe('createPetPreferencesService', () => {
         originalImageName: 'quiet-idle.png',
         userImageName: '安静待机',
         src: 'data:image/png;base64,gallery-idle',
+        suiteId: 'default-suite',
       },
     ]);
     expect(service.getSnapshot().dividerPercent).toBe(35);
@@ -201,6 +203,7 @@ describe('createPetPreferencesService', () => {
         originalImageName: 'quiet-idle.png',
         userImageName: '安静待机',
         src: 'data:image/png;base64,gallery-idle',
+        suiteId: 'default-suite',
       },
       {
         id: 'gallery-2',
@@ -208,6 +211,7 @@ describe('createPetPreferencesService', () => {
         originalImageName: 'happy-pose.png',
         userImageName: '快乐姿势',
         src: 'data:image/png;base64,gallery-happy',
+        suiteId: 'default-suite',
       },
 		]);
 	});
@@ -419,7 +423,7 @@ describe('createPetPreferencesService', () => {
     });
   });
 
-  it('creates a new suite without changing local app state', () => {
+  it('creates a new active suite with an empty gallery projection', () => {
     const service = createSeededService();
 
     const created = service.createSuite('  Night Owl  ');
@@ -433,18 +437,12 @@ describe('createPetPreferencesService', () => {
       appearanceSources: {},
       terminalActionGroupSettings: {},
       createdActionGroups: [],
+      galleryItems: [],
     });
     expect(created.petScale).toBe(1.25);
     expect(created.dividerPercent).toBe(35);
-    expect(created.galleryItems).toEqual([
-      {
-        id: 'gallery-1',
-        name: 'Quiet idle',
-        originalImageName: 'quiet-idle.png',
-        userImageName: '安静待机',
-        src: 'data:image/png;base64,gallery-idle',
-      },
-    ]);
+    expect(created.galleryItems).toEqual([]);
+    expect(created.localAppState.galleryItems).toEqual([]);
   });
 
   it('duplicates the active suite into an independent active suite', () => {

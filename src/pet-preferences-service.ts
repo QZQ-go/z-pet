@@ -237,34 +237,23 @@ export function createPetPreferencesService({
       });
     },
     setGalleryItems(galleryItems) {
-      return commit((currentSnapshot) => ({
-        ...currentSnapshot,
-        galleryItems: [...galleryItems],
-        localAppState: {
-          ...currentSnapshot.localAppState,
-          galleryItems: [...galleryItems],
-        },
-      }));
+      return commit((currentSnapshot) => updateActiveSuiteGalleryItems(currentSnapshot, galleryItems));
     },
     setGalleryItemUserImageName(itemId, userImageName) {
       return commit((currentSnapshot) => {
-        const galleryItems = currentSnapshot.galleryItems.map((item) =>
-          item.id === itemId
-            ? {
-                ...item,
-                userImageName,
-              }
-           : item,
-        );
+        const activeSuite = getActiveSuite(currentSnapshot);
 
-        return {
-          ...currentSnapshot,
-          galleryItems,
-          localAppState: {
-            ...currentSnapshot.localAppState,
-            galleryItems,
-          },
-        };
+        return updateActiveSuiteGalleryItems(
+          currentSnapshot,
+          activeSuite.galleryItems.map((item) =>
+            item.id === itemId
+              ? {
+                  ...item,
+                  userImageName,
+                }
+              : item,
+          ),
+        );
       });
     },
     setGallerySystemItemName(itemId, name) {
@@ -307,6 +296,7 @@ function createBlankSuite(preferences: PetPreferences, name: string): PetSuite {
     appearanceRefs: {},
     terminalActionGroupSettings: {},
     createdActionGroups: [],
+    galleryItems: [],
   };
 }
 
@@ -344,6 +334,7 @@ function cloneSuite(suite: PetSuite, overrides: Pick<PetSuite, 'id' | 'name'>): 
     appearanceRefs: { ...suite.appearanceRefs },
     terminalActionGroupSettings: cloneTerminalActionGroupSettings(suite.terminalActionGroupSettings),
     createdActionGroups: suite.createdActionGroups.map((group) => ({ ...group })),
+    galleryItems: suite.galleryItems.map((item) => ({ ...item })),
   };
 }
 
@@ -371,6 +362,27 @@ function updateActiveSuite(
   };
 }
 
+function updateActiveSuiteGalleryItems(
+  preferences: PetPreferences,
+  galleryItems: PetGalleryItem[],
+): PetPreferences {
+  const activeSuiteId = preferences.suiteLibrary.activeSuiteId;
+  const nextPreferences = updateActiveSuite(preferences, {
+    galleryItems: galleryItems.map((item) => ({ ...item, suiteId: activeSuiteId })),
+  });
+  const activeSuite = getActiveSuite(nextPreferences);
+  const projectedGalleryItems = activeSuite.galleryItems.map((item) => ({ ...item, suiteId: activeSuite.id }));
+
+  return {
+    ...nextPreferences,
+    galleryItems: projectedGalleryItems,
+    localAppState: {
+      ...nextPreferences.localAppState,
+      galleryItems: projectedGalleryItems,
+    },
+  };
+}
+
 function clonePreferences(preferences: PetPreferences): PetPreferences {
   return {
     ...preferences,
@@ -390,6 +402,7 @@ function clonePreferences(preferences: PetPreferences): PetPreferences {
         appearanceRefs: { ...suite.appearanceRefs },
         terminalActionGroupSettings: cloneTerminalActionGroupSettings(suite.terminalActionGroupSettings),
         createdActionGroups: suite.createdActionGroups.map((group) => ({ ...group })),
+        galleryItems: suite.galleryItems.map((item) => ({ ...item })),
       })),
     },
     localAppState: {
