@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
+import { DEFAULT_BUNDLED_PET_ASSET_SOURCES } from './pet-bundled-assets';
 import {
   createPetPreferencesService,
   type PetPreferencesService,
 } from './pet-preferences-service';
-import { DEFAULT_BUNDLED_PET_ASSET_SOURCES } from './pet-bundled-assets';
 import { DEFAULT_PET_REST_CONFIG } from './pet-runtime-contract';
 
 function createStorageStub(): Storage {
@@ -514,6 +514,35 @@ describe('createPetPreferencesService', () => {
     expect(deleted.suiteLibrary.activeSuiteId).toBe('default-suite');
     expect(deleted.suiteLibrary.suites.map((suite) => suite.id)).toEqual(['default-suite']);
     expect(deleted.restConfig).toEqual(DEFAULT_PET_REST_CONFIG);
+  });
+
+  it('keeps the default suite when another suite exists and delete is requested', () => {
+    const service = createPetPreferencesService({ storage: createStorageStub() });
+    service.createSuite('Second pet');
+
+    const afterDelete = service.deleteSuite('default-suite');
+
+    expect(afterDelete.suiteLibrary.activeSuiteId).toBe('suite-1');
+    expect(afterDelete.suiteLibrary.suites.map((suite) => suite.id)).toEqual([
+      'default-suite',
+      'suite-1',
+    ]);
+  });
+
+  it('does nothing when delete is requested for a missing suite id', () => {
+    const service = createPetPreferencesService({ storage: createStorageStub() });
+    service.createSuite('Second pet');
+
+    const beforeDelete = service.getSnapshot();
+
+    const afterDelete = service.deleteSuite('missing-suite');
+
+    expect(afterDelete.suiteLibrary.activeSuiteId).toBe('suite-1');
+    expect(afterDelete.suiteLibrary.suites.map((suite) => suite.id)).toEqual([
+      'default-suite',
+      'suite-1',
+    ]);
+    expect(afterDelete).toMatchObject(beforeDelete);
   });
 
   it('keeps the last suite when delete is requested', () => {

@@ -1,13 +1,14 @@
 import type { PetVisualSlot } from './pet-appearance';
 import type { InstalledAssetRegistry } from './pet-asset-registry';
 import {
+  DEFAULT_PET_SUITE_ID,
   DEFAULT_PET_SUITE_NAME,
+  loadPetPreferences,
   type PetGalleryItem,
   type PetPreferences,
   type PetSuite,
-  loadPetPreferences,
-  savePetPreferences,
   sanitizePetPreferences,
+  savePetPreferences,
 } from './pet-preferences';
 import {
   DEFAULT_PET_REST_CONFIG,
@@ -159,7 +160,7 @@ export function createPetPreferencesService({
     },
     deleteSuite(suiteId) {
       return commit((currentSnapshot) => {
-        if (currentSnapshot.suiteLibrary.suites.length <= 1) {
+        if (!canDeleteSuite(currentSnapshot, suiteId)) {
           return currentSnapshot;
         }
 
@@ -328,6 +329,10 @@ function normalizeSuiteName(name: string): string {
 function getActiveSuite(preferences: PetPreferences): PetSuite {
   return preferences.suiteLibrary.suites.find((suite) => suite.id === preferences.suiteLibrary.activeSuiteId)
     ?? preferences.suiteLibrary.suites[0];
+}
+
+function canDeleteSuite(preferences: PetPreferences, suiteId: string): boolean {
+  return suiteId !== DEFAULT_PET_SUITE_ID && preferences.suiteLibrary.suites.length > 1;
 }
 
 function cloneSuite(suite: PetSuite, overrides: Pick<PetSuite, 'id' | 'name'>): PetSuite {
