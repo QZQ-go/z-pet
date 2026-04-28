@@ -173,6 +173,31 @@ describe('pet-suite-package-import', () => {
     ]);
   });
 
+  it('does not append another suite or gallery copy when importing the same package again', async () => {
+    const preferences = sanitizePetPreferences({});
+    const driver = createDriver();
+    const archiveBytes = await serializePetSuitePackageArchive(createBundle());
+
+    const firstImportPreferences = await importPetSuitePackageArchive(preferences, archiveBytes, driver, {
+      packageId: 'pkg-1',
+    });
+
+    if (!firstImportPreferences) {
+      throw new Error('Expected first suite package import to succeed');
+    }
+
+    const secondImportPreferences = await importPetSuitePackageArchive(firstImportPreferences, archiveBytes, driver, {
+      packageId: 'pkg-2',
+    });
+
+    expect(secondImportPreferences).toEqual(firstImportPreferences);
+    expect(driver.assetWrites).toEqual([
+      { path: 'imported/pkg-1/idle.webp', bytes: new Uint8Array([1, 2, 3, 4]) },
+    ]);
+    expect(secondImportPreferences?.suiteLibrary.suites).toHaveLength(2);
+    expect(secondImportPreferences?.galleryItems).toHaveLength(1);
+  });
+
   it('keeps imported package assets resolvable after saving and switching to the imported suite', async () => {
     const preferences = sanitizePetPreferences({});
     const driver = createTauriLikeDriver();
