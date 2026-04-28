@@ -1,6 +1,10 @@
 import type { PetVisualSlot } from './pet-appearance';
 import type { InstalledAssetRegistry } from './pet-asset-registry';
 import {
+  collectGalleryAssetUsage,
+  resolveGalleryItemUsage,
+} from './pet-gallery-usage';
+import {
   DEFAULT_PET_SUITE_ID,
   DEFAULT_PET_SUITE_NAME,
   loadPetPreferences,
@@ -35,6 +39,7 @@ export interface PetPreferencesService {
   resetTerminalActionGroupSetting(slot: PetVisualSlot): PetPreferences;
   setGalleryItems(galleryItems: PetGalleryItem[]): PetPreferences;
   setGalleryItemUserImageName(itemId: string, userImageName: string): PetPreferences;
+  deleteGalleryItem(itemId: string): PetPreferences;
   setGallerySystemItemName(itemId: string, name: string): PetPreferences;
   resetSurfaceEditablePreferences(): PetPreferences;
 }
@@ -253,6 +258,27 @@ export function createPetPreferencesService({
                 }
               : item,
           ),
+        );
+      });
+    },
+    deleteGalleryItem(itemId) {
+      return commit((currentSnapshot) => {
+        const activeSuite = getActiveSuite(currentSnapshot);
+        const item = activeSuite.galleryItems.find((galleryItem) => galleryItem.id === itemId);
+
+        if (!item) {
+          return currentSnapshot;
+        }
+
+        const usage = collectGalleryAssetUsage(currentSnapshot.suiteLibrary);
+
+        if (resolveGalleryItemUsage(item, usage).locked) {
+          return currentSnapshot;
+        }
+
+        return updateActiveSuiteGalleryItems(
+          currentSnapshot,
+          activeSuite.galleryItems.filter((galleryItem) => galleryItem.id !== itemId),
         );
       });
     },

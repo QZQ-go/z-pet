@@ -229,6 +229,95 @@ describe('createPetPreferencesService', () => {
 		expect(service.getSnapshot().gallerySystemItemNames).toEqual({});
 	});
 
+  it('removes an unlocked gallery item from the active suite membership', () => {
+    const storage = createStorageStub();
+    const service = createPetPreferencesService({ storage });
+    service.createSuite('Imported Pet');
+    service.setGalleryItems([
+      {
+        id: 'unused',
+        name: 'unused',
+        originalImageName: 'unused.webp',
+        userImageName: '',
+        src: '/unused.webp',
+        assetId: 'user:imported/pkg-1/unused',
+        suiteId: 'suite-1',
+      },
+    ]);
+
+    const nextPreferences = service.deleteGalleryItem('unused');
+    const activeSuite = nextPreferences.suiteLibrary.suites.find(
+      (suite) => suite.id === nextPreferences.suiteLibrary.activeSuiteId,
+    );
+
+    expect(activeSuite?.galleryItems).toEqual([]);
+    expect(nextPreferences.galleryItems).toEqual([]);
+    expect(nextPreferences.localAppState.galleryItems).toEqual([]);
+  });
+
+  it('preserves locked gallery items referenced by active suite sources or refs', () => {
+    const storage = createStorageStub();
+    const service = createPetPreferencesService({ storage });
+    service.createSuite('Imported Pet');
+    service.setGalleryItems([
+      {
+        id: 'idle-by-source',
+        name: 'idle source',
+        originalImageName: 'idle-source.webp',
+        userImageName: '',
+        src: '/idle-source.webp',
+        assetId: 'user:imported/pkg-1/idle-source',
+        suiteId: 'suite-1',
+      },
+      {
+        id: 'working-by-ref',
+        name: 'working ref',
+        originalImageName: 'working-ref.webp',
+        userImageName: '',
+        src: '/working-ref.webp',
+        assetId: 'user:imported/pkg-1/working-ref',
+        suiteId: 'suite-1',
+      },
+    ]);
+    service.setAppearanceSource('idle', '/idle-source.webp');
+    service.replacePreferences({
+      ...service.getSnapshot(),
+      appearanceRefs: {
+        ...service.getSnapshot().appearanceRefs,
+        working: { type: 'user', assetId: 'user:imported/pkg-1/working-ref' },
+      },
+      suiteLibrary: {
+        ...service.getSnapshot().suiteLibrary,
+        suites: service.getSnapshot().suiteLibrary.suites.map((suite) =>
+          suite.id === service.getSnapshot().suiteLibrary.activeSuiteId
+            ? {
+                ...suite,
+                appearanceRefs: {
+                  ...suite.appearanceRefs,
+                  working: { type: 'user', assetId: 'user:imported/pkg-1/working-ref' },
+                },
+              }
+            : suite,
+        ),
+      },
+    });
+
+    service.deleteGalleryItem('idle-by-source');
+    const nextPreferences = service.deleteGalleryItem('working-by-ref');
+    const activeSuite = nextPreferences.suiteLibrary.suites.find(
+      (suite) => suite.id === nextPreferences.suiteLibrary.activeSuiteId,
+    );
+
+    expect(activeSuite?.galleryItems.map((item) => item.id)).toEqual([
+      'idle-by-source',
+      'working-by-ref',
+    ]);
+    expect(nextPreferences.galleryItems.map((item) => item.id)).toEqual([
+      'idle-by-source',
+      'working-by-ref',
+    ]);
+  });
+
   it('preserves terminal action-group settings when resetting only surface-editable preferences', () => {
     const service = createSeededService();
 
