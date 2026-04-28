@@ -1,266 +1,332 @@
-import { describe, expect, it } from 'vitest';
-import type { AppDataAssetStoreDriver } from './pet-app-data-asset-store';
-import { sanitizePetPreferences } from './pet-preferences';
-import { createPetPreferencesService } from './pet-preferences-service';
-import { DEFAULT_PET_REST_CONFIG } from './pet-runtime-contract';
-import { serializePetSuitePackageArchive } from './pet-suite-package-archive';
-import type { PetSuitePackageBundle } from './pet-suite-package-bundle';
-import { importPetSuitePackageArchive } from './pet-suite-package-import';
+import { describe, expect, it } from "vitest";
+import type { AppDataAssetStoreDriver } from "./pet-app-data-asset-store";
+import { sanitizePetPreferences } from "./pet-preferences";
+import { createPetPreferencesService } from "./pet-preferences-service";
+import { DEFAULT_PET_REST_CONFIG } from "./pet-runtime-contract";
+import { serializePetSuitePackageArchive } from "./pet-suite-package-archive";
+import type { PetSuitePackageBundle } from "./pet-suite-package-bundle";
+import { importPetSuitePackageArchive } from "./pet-suite-package-import";
 
-const SHA256 = 'abcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcd';
+const SHA256 =
+	"abcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcd";
 
 function createStorageStub(): Storage {
-  const map = new Map<string, string>();
+	const map = new Map<string, string>();
 
-  return {
-    get length() {
-      return map.size;
-    },
-    clear() {
-      map.clear();
-    },
-    getItem(key: string) {
-      return map.get(key) ?? null;
-    },
-    key(index: number) {
-      return Array.from(map.keys())[index] ?? null;
-    },
-    removeItem(key: string) {
-      map.delete(key);
-    },
-    setItem(key: string, value: string) {
-      map.set(key, value);
-    },
-  };
+	return {
+		get length() {
+			return map.size;
+		},
+		clear() {
+			map.clear();
+		},
+		getItem(key: string) {
+			return map.get(key) ?? null;
+		},
+		key(index: number) {
+			return Array.from(map.keys())[index] ?? null;
+		},
+		removeItem(key: string) {
+			map.delete(key);
+		},
+		setItem(key: string, value: string) {
+			map.set(key, value);
+		},
+	};
 }
 
 function createDriver(): AppDataAssetStoreDriver & {
-  assetWrites: { path: string; bytes: Uint8Array }[];
+	assetWrites: { path: string; bytes: Uint8Array }[];
 } {
-  const assetWrites: { path: string; bytes: Uint8Array }[] = [];
-  let indexJson: string | null = null;
+	const assetWrites: { path: string; bytes: Uint8Array }[] = [];
+	let indexJson: string | null = null;
 
-  return {
-    assetWrites,
-    async readIndexJson() {
-      return indexJson;
-    },
-    async writeIndexJson(json) {
-      indexJson = json;
-    },
-    async writeAssetFile(path, bytes) {
-      assetWrites.push({ path, bytes });
-      return path;
-    },
-    assetPathToSrc(path) {
-      return `asset://local/${path}`;
-    },
-  };
+	return {
+		assetWrites,
+		async readIndexJson() {
+			return indexJson;
+		},
+		async writeIndexJson(json) {
+			indexJson = json;
+		},
+		async writeAssetFile(path, bytes) {
+			assetWrites.push({ path, bytes });
+			return path;
+		},
+		assetPathToSrc(path) {
+			return `asset://local/${path}`;
+		},
+	};
 }
 
 function createFailingWriteDriver(): AppDataAssetStoreDriver {
-  return {
-    async readIndexJson() {
-      return null;
-    },
-    async writeIndexJson() {
-      throw new Error('writeIndexJson should not be reached after asset write fails');
-    },
-    async writeAssetFile() {
-      throw new Error('disk full');
-    },
-    assetPathToSrc(path) {
-      return `asset://local/${path}`;
-    },
-  };
+	return {
+		async readIndexJson() {
+			return null;
+		},
+		async writeIndexJson() {
+			throw new Error(
+				"writeIndexJson should not be reached after asset write fails",
+			);
+		},
+		async writeAssetFile() {
+			throw new Error("disk full");
+		},
+		assetPathToSrc(path) {
+			return `asset://local/${path}`;
+		},
+	};
 }
 
 function createTauriLikeDriver(): AppDataAssetStoreDriver {
-  return {
-    async readIndexJson() {
-      return null;
-    },
-    async writeIndexJson() {},
-    async writeAssetFile(path) {
-      return `/Users/qzq/Library/Application Support/com.qzq.zpet/pet-images/${path}`;
-    },
-    assetPathToSrc(path) {
-      return `asset://localhost/${encodeURIComponent(path)}`;
-    },
-  };
+	return {
+		async readIndexJson() {
+			return null;
+		},
+		async writeIndexJson() {},
+		async writeAssetFile(path) {
+			return `/Users/qzq/Library/Application Support/com.qzq.zpet/pet-images/${path}`;
+		},
+		assetPathToSrc(path) {
+			return `asset://localhost/${encodeURIComponent(path)}`;
+		},
+	};
 }
 
 function createBundle(): PetSuitePackageBundle {
-  return {
-    manifest: {
-      format: 'z-pet-suite',
-      version: 1,
-      suite: {
-        name: 'Imported Archive Pet',
-        restConfig: DEFAULT_PET_REST_CONFIG,
-        appearanceSources: {},
-        appearanceRefs: {
-          idle: { type: 'package', assetId: 'idle' },
-          working: { type: 'system', assetId: 'default-pet/working' },
-        },
-        terminalActionGroupSettings: {},
-        createdActionGroups: [],
-      },
-      assets: {
-        idle: {
-          path: 'assets/idle.webp',
-          mime: 'image/webp',
-          sha256: SHA256,
-          size: 4,
-        },
-      },
-    },
-    assets: {
-      idle: {
-        path: 'assets/idle.webp',
-        mime: 'image/webp',
-        sha256: SHA256,
-        size: 4,
-        bytes: new Uint8Array([1, 2, 3, 4]),
-      },
-    },
-  };
+	return {
+		manifest: {
+			format: "z-pet-suite",
+			version: 1,
+			suite: {
+				name: "Imported Archive Pet",
+				restConfig: DEFAULT_PET_REST_CONFIG,
+				appearanceSources: {},
+				appearanceRefs: {
+					idle: { type: "package", assetId: "idle" },
+					working: { type: "system", assetId: "default-pet/working" },
+				},
+				terminalActionGroupSettings: {},
+				createdActionGroups: [],
+			},
+			assets: {
+				idle: {
+					path: "assets/idle.webp",
+					mime: "image/webp",
+					sha256: SHA256,
+					size: 4,
+				},
+			},
+		},
+		assets: {
+			idle: {
+				path: "assets/idle.webp",
+				mime: "image/webp",
+				sha256: SHA256,
+				size: 4,
+				bytes: new Uint8Array([1, 2, 3, 4]),
+			},
+		},
+	};
 }
 
-describe('pet-suite-package-import', () => {
-  it('installs package assets and imports the suite without changing the active suite', async () => {
-    const preferences = sanitizePetPreferences({});
-    const driver = createDriver();
-    const archiveBytes = await serializePetSuitePackageArchive(createBundle());
+describe("pet-suite-package-import", () => {
+	it("installs package assets and imports the suite without changing the active suite", async () => {
+		const preferences = sanitizePetPreferences({});
+		const driver = createDriver();
+		const archiveBytes = await serializePetSuitePackageArchive(createBundle());
 
-    const importedPreferences = await importPetSuitePackageArchive(preferences, archiveBytes, driver, {
-      packageId: 'pkg-1',
-    });
+		const importedPreferences = await importPetSuitePackageArchive(
+			preferences,
+			archiveBytes,
+			driver,
+			{
+				packageId: "pkg-1",
+			},
+		);
 
-    expect(importedPreferences).not.toBeNull();
-    expect(importedPreferences?.suiteLibrary.activeSuiteId).toBe(preferences.suiteLibrary.activeSuiteId);
-    expect(importedPreferences?.suiteLibrary.suites).toHaveLength(2);
-    expect(importedPreferences?.suiteLibrary.suites[1]).toMatchObject({
-      id: 'suite-1',
-      name: 'Imported Archive Pet',
-      appearanceRefs: {
-        idle: { type: 'user', assetId: 'user:imported/pkg-1/idle' },
-        working: { type: 'system', assetId: 'default-pet/working' },
-      },
-    });
-    expect(driver.assetWrites).toEqual([
-      { path: 'imported/pkg-1/idle.webp', bytes: new Uint8Array([1, 2, 3, 4]) },
-    ]);
-  });
+		expect(importedPreferences).not.toBeNull();
+		expect(importedPreferences?.suiteLibrary.activeSuiteId).toBe(
+			preferences.suiteLibrary.activeSuiteId,
+		);
+		expect(importedPreferences?.suiteLibrary.suites).toHaveLength(2);
+		expect(importedPreferences?.suiteLibrary.suites[1]).toMatchObject({
+			id: "suite-1",
+			name: "Imported Archive Pet",
+			appearanceRefs: {
+				idle: { type: "user", assetId: "user:imported/pkg-1/idle" },
+				working: { type: "system", assetId: "default-pet/working" },
+			},
+		});
+		expect(driver.assetWrites).toEqual([
+			{ path: "imported/pkg-1/idle.webp", bytes: new Uint8Array([1, 2, 3, 4]) },
+		]);
+	});
 
-  it('adds imported package assets to the new suite-scoped gallery library', async () => {
-    const preferences = sanitizePetPreferences({});
-    const driver = createDriver();
-    const archiveBytes = await serializePetSuitePackageArchive(createBundle());
+	it("adds imported package assets to the new suite-scoped gallery library", async () => {
+		const preferences = sanitizePetPreferences({});
+		const driver = createDriver();
+		const archiveBytes = await serializePetSuitePackageArchive(createBundle());
 
-    const importedPreferences = await importPetSuitePackageArchive(preferences, archiveBytes, driver, {
-      packageId: 'pkg-1',
-    });
+		const importedPreferences = await importPetSuitePackageArchive(
+			preferences,
+			archiveBytes,
+			driver,
+			{
+				packageId: "pkg-1",
+			},
+		);
 
-    expect(importedPreferences?.galleryItems).toEqual([
-      expect.objectContaining({
-        id: 'suite-1-gallery-idle',
-        name: 'idle',
-        originalImageName: 'idle.webp',
-        src: 'asset://local/imported/pkg-1/idle.webp',
-        suiteId: 'suite-1',
-      }),
-    ]);
-  });
+		const importedSuite = importedPreferences?.suiteLibrary.suites.find(
+			(suite) => suite.id === "suite-1",
+		);
 
-  it('does not append another suite or gallery copy when importing the same package again', async () => {
-    const preferences = sanitizePetPreferences({});
-    const driver = createDriver();
-    const archiveBytes = await serializePetSuitePackageArchive(createBundle());
+		expect(importedSuite?.galleryItems).toEqual([
+			expect.objectContaining({
+				id: "suite-1-gallery-idle",
+				name: "idle",
+				originalImageName: "idle.webp",
+				src: "asset://local/imported/pkg-1/idle.webp",
+				assetId: "user:imported/pkg-1/idle",
+				suiteId: "suite-1",
+			}),
+		]);
+		expect(importedPreferences?.galleryItems).toEqual([]);
+		expect(importedPreferences?.localAppState.galleryItems).toEqual([]);
+	});
 
-    const firstImportPreferences = await importPetSuitePackageArchive(preferences, archiveBytes, driver, {
-      packageId: 'pkg-1',
-    });
+	it("does not append another suite or gallery copy when importing the same package again", async () => {
+		const preferences = sanitizePetPreferences({});
+		const driver = createDriver();
+		const archiveBytes = await serializePetSuitePackageArchive(createBundle());
 
-    if (!firstImportPreferences) {
-      throw new Error('Expected first suite package import to succeed');
-    }
+		const firstImportPreferences = await importPetSuitePackageArchive(
+			preferences,
+			archiveBytes,
+			driver,
+			{
+				packageId: "pkg-1",
+			},
+		);
 
-    const secondImportPreferences = await importPetSuitePackageArchive(firstImportPreferences, archiveBytes, driver, {
-      packageId: 'pkg-2',
-    });
+		if (!firstImportPreferences) {
+			throw new Error("Expected first suite package import to succeed");
+		}
 
-    expect(secondImportPreferences).toEqual(firstImportPreferences);
-    expect(driver.assetWrites).toEqual([
-      { path: 'imported/pkg-1/idle.webp', bytes: new Uint8Array([1, 2, 3, 4]) },
-    ]);
-    expect(secondImportPreferences?.suiteLibrary.suites).toHaveLength(2);
-    expect(secondImportPreferences?.galleryItems).toHaveLength(1);
-  });
+		const secondImportPreferences = await importPetSuitePackageArchive(
+			firstImportPreferences,
+			archiveBytes,
+			driver,
+			{
+				packageId: "pkg-2",
+			},
+		);
 
-  it('keeps imported package assets resolvable after saving and switching to the imported suite', async () => {
-    const preferences = sanitizePetPreferences({});
-    const driver = createTauriLikeDriver();
-    const archiveBytes = await serializePetSuitePackageArchive(createBundle());
-    const expectedImportedSrc = 'asset://localhost/%2FUsers%2Fqzq%2FLibrary%2FApplication%20Support%2Fcom.qzq.zpet%2Fpet-images%2Fimported%2Fpkg-1%2Fidle.webp';
+		expect(secondImportPreferences).toEqual(firstImportPreferences);
+		expect(driver.assetWrites).toEqual([
+			{ path: "imported/pkg-1/idle.webp", bytes: new Uint8Array([1, 2, 3, 4]) },
+		]);
+		expect(secondImportPreferences?.suiteLibrary.suites).toHaveLength(2);
+		expect(
+			secondImportPreferences?.suiteLibrary.suites[1].galleryItems,
+		).toHaveLength(1);
+		expect(secondImportPreferences?.galleryItems).toEqual([]);
+		expect(secondImportPreferences?.localAppState.galleryItems).toEqual([]);
+	});
 
-    const importedPreferences = await importPetSuitePackageArchive(preferences, archiveBytes, driver, {
-      packageId: 'pkg-1',
-    });
+	it("keeps imported package assets resolvable after saving and switching to the imported suite", async () => {
+		const preferences = sanitizePetPreferences({});
+		const driver = createTauriLikeDriver();
+		const archiveBytes = await serializePetSuitePackageArchive(createBundle());
+		const expectedImportedSrc =
+			"asset://localhost/%2FUsers%2Fqzq%2FLibrary%2FApplication%20Support%2Fcom.qzq.zpet%2Fpet-images%2Fimported%2Fpkg-1%2Fidle.webp";
 
-    if (!importedPreferences) {
-      throw new Error('Expected suite package import to succeed');
-    }
+		const importedPreferences = await importPetSuitePackageArchive(
+			preferences,
+			archiveBytes,
+			driver,
+			{
+				packageId: "pkg-1",
+			},
+		);
 
-    const importedSuite = importedPreferences.suiteLibrary.suites[1];
-    expect(importedSuite.appearanceSources.idle).toBe(expectedImportedSrc);
+		if (!importedPreferences) {
+			throw new Error("Expected suite package import to succeed");
+		}
 
-    const service = createPetPreferencesService({ storage: createStorageStub() });
-    service.replacePreferences(importedPreferences);
-    const switchedPreferences = service.setActiveSuiteId('suite-1');
-    const activeSuite = switchedPreferences.suiteLibrary.suites.find((suite) => suite.id === 'suite-1');
+		const importedSuite = importedPreferences.suiteLibrary.suites[1];
+		expect(importedSuite.appearanceSources.idle).toBe(expectedImportedSrc);
 
-    expect(activeSuite?.appearanceSources.idle).toBe(expectedImportedSrc);
-    expect(switchedPreferences.appearanceSources.idle).toBe(expectedImportedSrc);
-    expect(switchedPreferences.galleryItems).toEqual([
-      expect.objectContaining({
-        id: 'suite-1-gallery-idle',
-        src: expectedImportedSrc,
-        suiteId: 'suite-1',
-      }),
-    ]);
-    expect(switchedPreferences.localAppState.galleryItems).toEqual(switchedPreferences.galleryItems);
-  });
+		const service = createPetPreferencesService({
+			storage: createStorageStub(),
+		});
+		service.replacePreferences(importedPreferences);
+		const switchedPreferences = service.setActiveSuiteId("suite-1");
+		const activeSuite = switchedPreferences.suiteLibrary.suites.find(
+			(suite) => suite.id === "suite-1",
+		);
 
-  it('rejects invalid archives before installing assets or appending suites', async () => {
-    const preferences = sanitizePetPreferences({});
-    const driver = createDriver();
+		expect(activeSuite?.appearanceSources.idle).toBe(expectedImportedSrc);
+		expect(switchedPreferences.appearanceSources.idle).toBe(
+			expectedImportedSrc,
+		);
+		expect(switchedPreferences.galleryItems).toEqual([
+			expect.objectContaining({
+				id: "suite-1-gallery-idle",
+				src: expectedImportedSrc,
+				suiteId: "suite-1",
+			}),
+		]);
+		expect(switchedPreferences.localAppState.galleryItems).toEqual(
+			switchedPreferences.galleryItems,
+		);
+	});
 
-    await expect(importPetSuitePackageArchive(preferences, new Uint8Array([1, 2, 3]), driver, {
-      packageId: 'pkg-1',
-    })).resolves.toBeNull();
+	it("rejects invalid archives before installing assets or appending suites", async () => {
+		const preferences = sanitizePetPreferences({});
+		const driver = createDriver();
 
-    expect(driver.assetWrites).toEqual([]);
-  });
+		await expect(
+			importPetSuitePackageArchive(
+				preferences,
+				new Uint8Array([1, 2, 3]),
+				driver,
+				{
+					packageId: "pkg-1",
+				},
+			),
+		).resolves.toBeNull();
 
-  it('rejects unsafe package ids before installing assets or appending suites', async () => {
-    const preferences = sanitizePetPreferences({});
-    const driver = createDriver();
-    const archiveBytes = await serializePetSuitePackageArchive(createBundle());
+		expect(driver.assetWrites).toEqual([]);
+	});
 
-    await expect(importPetSuitePackageArchive(preferences, archiveBytes, driver, {
-      packageId: '../pkg-1',
-    })).resolves.toBeNull();
+	it("rejects unsafe package ids before installing assets or appending suites", async () => {
+		const preferences = sanitizePetPreferences({});
+		const driver = createDriver();
+		const archiveBytes = await serializePetSuitePackageArchive(createBundle());
 
-    expect(driver.assetWrites).toEqual([]);
-  });
+		await expect(
+			importPetSuitePackageArchive(preferences, archiveBytes, driver, {
+				packageId: "../pkg-1",
+			}),
+		).resolves.toBeNull();
 
-  it('returns null when asset installation fails before appending suites', async () => {
-    const preferences = sanitizePetPreferences({});
-    const archiveBytes = await serializePetSuitePackageArchive(createBundle());
+		expect(driver.assetWrites).toEqual([]);
+	});
 
-    await expect(importPetSuitePackageArchive(preferences, archiveBytes, createFailingWriteDriver(), {
-      packageId: 'pkg-1',
-    })).resolves.toBeNull();
-  });
+	it("returns null when asset installation fails before appending suites", async () => {
+		const preferences = sanitizePetPreferences({});
+		const archiveBytes = await serializePetSuitePackageArchive(createBundle());
+
+		await expect(
+			importPetSuitePackageArchive(
+				preferences,
+				archiveBytes,
+				createFailingWriteDriver(),
+				{
+					packageId: "pkg-1",
+				},
+			),
+		).resolves.toBeNull();
+	});
 });
