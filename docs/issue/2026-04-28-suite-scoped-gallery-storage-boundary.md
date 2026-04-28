@@ -5,6 +5,16 @@
 > 关联架构：`docs/architecture/pet-suite-package-and-asset-store.md`、`docs/architecture/pet-suite-profile-boundary.md`、`docs/architecture/preferences-state.md`
 > 触发场景：重复导入 `/Users/qzq/Desktop/Q版甘雨.zpet` 后，图库中出现多套内容相同的甘雨素材
 
+## 2026-04-28 复核结论
+
+本问题已按当前代码重新核验：问题真实存在，根因仍是“可见图库 membership 只有全局数组 + `suiteId` 过滤，而不是 suite 自己拥有素材空间”。
+
+后续实现计划已更新到 `docs/superpowers/plans/2026-04-28-suite-scoped-gallery-storage.md`。实现时必须额外守住三条边界：
+
+- `PetGalleryItem` 需要稳定 asset identity（例如 `assetId`）；不能继续用 `src` 作为删除 / 锁定主身份。
+- 如果给 `PetSuite` 增加 `galleryItems`，必须把 `PetPortableSuite` 改为显式 export-safe schema，避免 `.zpet` 导出意外携带未使用的整套图库 membership。
+- 删除保护必须同时考虑 `appearanceRefs` 和当前仍存在的 legacy `appearanceSources` 写入路径；否则终端 picker 写入的素材可能漏判 active / locked。
+
 ## 现象
 
 用户重复导入同一个甘雨 `.zpet` 套组后，控制台「图片库」里会出现多套视觉内容相同的素材。
