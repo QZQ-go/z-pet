@@ -152,16 +152,40 @@ function getAnimationDurationMs(animationPattern: RegExp): number {
 }
 
 	describe('styles', () => {
+	it('keeps pet-suite delete menus in the suite card action cluster', () => {
+		expectRuleContains('.pet-console-suite-menu-trigger', [
+			/position:\s*relative;/,
+			/width:\s*30px;/,
+			/min-width:\s*30px;/,
+			/min-height:\s*30px;/,
+			/padding:\s*0;/,
+		]);
+		expectRuleOmits('.pet-console-suite-menu-trigger', [
+			/position:\s*absolute;/,
+		]);
+		expectRuleContains('.pet-console-suite-menu-wrap', [
+			/position:\s*relative;/,
+			/display:\s*inline-flex;/,
+		]);
+		expectRuleContains('.pet-console-suite-menu', [
+			/position:\s*absolute;/,
+			/top:\s*calc\(100%\s*\+\s*6px\);/,
+			/right:\s*0;/,
+			/z-index:\s*3;/,
+		]);
+	});
+
 	it('keeps pet-suite switch actions on one line inside suite cards', () => {
 		expectRuleContains('.pet-console-suite-card__copy', [
 			/flex:\s*1\s+1\s+auto;/,
 			/min-width:\s*0;/,
 		]);
-		expectRuleContains('.pet-console-suite-card .pet-console-button', [
+		expectRuleContains('.pet-console-suite-card .pet-console-button:not(.pet-console-suite-menu-trigger)', [
 			/flex:\s*0\s+0\s+auto;/,
 			/min-width:\s*112px;/,
 			/white-space:\s*nowrap;/,
 		]);
+		expectNoRule('.pet-console-suite-card .pet-console-button');
 	});
 
 	it('keeps action-review card controls as a compact left-aligned cluster', () => {

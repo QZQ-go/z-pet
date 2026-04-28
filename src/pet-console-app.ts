@@ -600,34 +600,36 @@ function renderPetSuitePanel({
 									${
 										canDeleteSuite
 											? `
-												<button
-													class="pet-console-button pet-gallery-card__menu-trigger"
-													type="button"
-													data-suite-menu-trigger="${suiteId}"
-													aria-haspopup="menu"
-													aria-controls="suite-menu-${suiteId}"
-													aria-expanded="${isMenuOpen ? "true" : "false"}"
-													aria-label="更多操作"
-												>
-													⋯
-												</button>
-												<div
-													class="pet-gallery-card__menu"
-													id="suite-menu-${suiteId}"
-													data-suite-menu="${suiteId}"
-													role="menu"
-													${isMenuOpen ? "" : "hidden"}
-												>
+												<span class="pet-console-suite-menu-wrap">
 													<button
-														class="pet-context-menu__action"
+														class="pet-console-button pet-console-suite-menu-trigger"
 														type="button"
-														data-suite-action="delete"
-														data-suite-id="${suiteId}"
-														role="menuitem"
+														data-suite-menu-trigger="${suiteId}"
+														aria-haspopup="menu"
+														aria-controls="suite-menu-${suiteId}"
+														aria-expanded="${isMenuOpen ? "true" : "false"}"
+														aria-label="更多操作"
 													>
-														删除套组
+														⋯
 													</button>
-												</div>
+													<div
+														class="pet-console-suite-menu"
+														id="suite-menu-${suiteId}"
+														data-suite-menu="${suiteId}"
+														role="menu"
+														${isMenuOpen ? "" : "hidden"}
+													>
+														<button
+															class="pet-context-menu__action"
+															type="button"
+															data-suite-action="delete"
+															data-suite-id="${suiteId}"
+															role="menuitem"
+														>
+															删除套组
+														</button>
+													</div>
+												</span>
 											`.trim()
 											: ""
 									}
