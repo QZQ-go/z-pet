@@ -2,7 +2,10 @@
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createDefaultPetAppearanceConfig } from "./pet-appearance";
-import { downloadSuitePackageArchive, mountPetConsoleApp } from "./pet-console-app";
+import {
+	downloadSuitePackageArchive,
+	mountPetConsoleApp,
+} from "./pet-console-app";
 import { PET_MOTION_PRESET_ONCE_DURATIONS_MS } from "./pet-motion-contract";
 import { loadPetPreferences, savePetPreferences } from "./pet-preferences";
 import { DEFAULT_PET_REST_CONFIG } from "./pet-runtime-contract";
@@ -119,7 +122,10 @@ function openSuitePanel(root: HTMLElement): void {
 	root.querySelector<HTMLElement>('[data-console-nav="suite"]')?.click();
 }
 
-function seedTwoSuitePreferences(storage: Storage, activeSuiteId = "default-suite"): void {
+function seedTwoSuitePreferences(
+	storage: Storage,
+	activeSuiteId = "default-suite",
+): void {
 	savePetPreferences(storage, {
 		petScale: 1,
 		restConfig: DEFAULT_PET_REST_CONFIG,
@@ -242,7 +248,11 @@ function expectTerminalRuntimePreview(
 	}
 
 	expect(card.querySelector("[data-action-review-preview-stage]")).toBeNull();
-	expect(sharedPreviewStage.classList.contains("pet-terminal-action-card__preview-stage")).toBe(true);
+	expect(
+		sharedPreviewStage.classList.contains(
+			"pet-terminal-action-card__preview-stage",
+		),
+	).toBe(true);
 	expect(sharedPreviewStage.dataset.terminalPreviewStage).toBe(
 		expected.terminalPreviewStage,
 	);
@@ -253,7 +263,9 @@ function expectTerminalRuntimePreview(
 	);
 
 	if (expected.appliedActionId === null) {
-		expect(runtimePreview.getAttribute("data-pet-applied-action-id")).toBeNull();
+		expect(
+			runtimePreview.getAttribute("data-pet-applied-action-id"),
+		).toBeNull();
 	} else {
 		expect(runtimePreview.dataset.petAppliedActionId).toBe(
 			expected.appliedActionId,
@@ -275,7 +287,9 @@ function expectTerminalRuntimePreview(
 	}
 
 	expect(
-		runtimePreview.querySelector('[data-pet-motion-sublayer="overshoot-bounce"]'),
+		runtimePreview.querySelector(
+			'[data-pet-motion-sublayer="overshoot-bounce"]',
+		),
 	).not.toBeNull();
 	expect(
 		runtimePreview.querySelector('[data-pet-motion-layer="tilt"]'),
@@ -365,11 +379,17 @@ describe("pet-console-app", () => {
 		openSuitePanel(root);
 
 		root
-			.querySelector<HTMLButtonElement>('[data-suite-menu-trigger="suite-bunny"]')
+			.querySelector<HTMLButtonElement>(
+				'[data-suite-menu-trigger="suite-bunny"]',
+			)
 			?.click();
-		root.querySelector<HTMLButtonElement>('[data-suite-action="delete"]')?.click();
+		root
+			.querySelector<HTMLButtonElement>('[data-suite-action="delete"]')
+			?.click();
 
-		const dialog = root.querySelector<HTMLElement>("[data-suite-delete-dialog]");
+		const dialog = root.querySelector<HTMLElement>(
+			"[data-suite-delete-dialog]",
+		);
 		if (!dialog) {
 			throw new Error("Expected suite delete confirmation dialog to mount");
 		}
@@ -377,11 +397,15 @@ describe("pet-console-app", () => {
 		expect(dialog.textContent).toContain("棉花兔");
 		expect(dialog.textContent).toContain("删除后会自动切换到其他套组");
 
-		dialog.querySelector<HTMLButtonElement>("[data-suite-delete-confirm]")?.click();
+		dialog
+			.querySelector<HTMLButtonElement>("[data-suite-delete-confirm]")
+			?.click();
 		await Promise.resolve();
 
 		const persistedPreferences = loadPetPreferences(storage);
-		expect(persistedPreferences.suiteLibrary.activeSuiteId).toBe("default-suite");
+		expect(persistedPreferences.suiteLibrary.activeSuiteId).toBe(
+			"default-suite",
+		);
 		expect(
 			persistedPreferences.suiteLibrary.suites.map((suite) => suite.id),
 		).toEqual(["default-suite"]);
@@ -407,19 +431,29 @@ describe("pet-console-app", () => {
 		openSuitePanel(root);
 
 		root
-			.querySelector<HTMLButtonElement>('[data-suite-menu-trigger="suite-bunny"]')
+			.querySelector<HTMLButtonElement>(
+				'[data-suite-menu-trigger="suite-bunny"]',
+			)
 			?.click();
-		root.querySelector<HTMLButtonElement>('[data-suite-action="delete"]')?.click();
+		root
+			.querySelector<HTMLButtonElement>('[data-suite-action="delete"]')
+			?.click();
 
-		const dialog = root.querySelector<HTMLElement>("[data-suite-delete-dialog]");
+		const dialog = root.querySelector<HTMLElement>(
+			"[data-suite-delete-dialog]",
+		);
 		if (!dialog) {
 			throw new Error("Expected suite delete confirmation dialog to mount");
 		}
 
-		dialog.querySelector<HTMLButtonElement>("[data-suite-delete-cancel]")?.click();
+		dialog
+			.querySelector<HTMLButtonElement>("[data-suite-delete-cancel]")
+			?.click();
 
 		expect(loadPetPreferences(storage)).toEqual(beforePreferences);
-		expect(root.querySelector('[data-suite-card="suite-bunny"]')).not.toBeNull();
+		expect(
+			root.querySelector('[data-suite-card="suite-bunny"]'),
+		).not.toBeNull();
 		expect(root.querySelector("[data-suite-delete-dialog]")).toBeNull();
 		expect(toastControllerShowMock).not.toHaveBeenCalledWith(
 			expect.objectContaining({ title: "套组已删除" }),
@@ -438,11 +472,17 @@ describe("pet-console-app", () => {
 		openSuitePanel(root);
 
 		root
-			.querySelector<HTMLButtonElement>('[data-suite-menu-trigger="suite-bunny"]')
+			.querySelector<HTMLButtonElement>(
+				'[data-suite-menu-trigger="suite-bunny"]',
+			)
 			?.click();
-		root.querySelector<HTMLButtonElement>('[data-suite-action="delete"]')?.click();
+		root
+			.querySelector<HTMLButtonElement>('[data-suite-action="delete"]')
+			?.click();
 
-		const dialog = root.querySelector<HTMLElement>("[data-suite-delete-dialog]");
+		const dialog = root.querySelector<HTMLElement>(
+			"[data-suite-delete-dialog]",
+		);
 		if (!dialog) {
 			throw new Error("Expected suite delete confirmation dialog to mount");
 		}
@@ -500,7 +540,9 @@ describe("pet-console-app", () => {
 		});
 		openSuitePanel(root);
 
-		const exportButton = root.querySelector<HTMLButtonElement>("[data-suite-export]");
+		const exportButton = root.querySelector<HTMLButtonElement>(
+			"[data-suite-export]",
+		);
 
 		if (!exportButton) {
 			throw new Error("Expected suite export button to mount");
@@ -525,7 +567,9 @@ describe("pet-console-app", () => {
 	it("reports export failure without changing the active pet suite", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
-		const exportActiveSuite = vi.fn(async () => ({ status: "failed" as const }));
+		const exportActiveSuite = vi.fn(async () => ({
+			status: "failed" as const,
+		}));
 
 		mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
@@ -538,7 +582,9 @@ describe("pet-console-app", () => {
 		await Promise.resolve();
 		await Promise.resolve();
 
-		expect(loadPetPreferences(storage).suiteLibrary.activeSuiteId).toBe("default-suite");
+		expect(loadPetPreferences(storage).suiteLibrary.activeSuiteId).toBe(
+			"default-suite",
+		);
 		expect(toastControllerShowMock).toHaveBeenCalledWith({
 			title: "导出失败",
 			message: "当前套组素材暂时无法打包，请稍后重试。",
@@ -548,7 +594,9 @@ describe("pet-console-app", () => {
 	it("reports when suite package export is cancelled before writing", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
-		const exportActiveSuite = vi.fn(async () => ({ status: "cancelled" as const }));
+		const exportActiveSuite = vi.fn(async () => ({
+			status: "cancelled" as const,
+		}));
 
 		mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
@@ -600,7 +648,9 @@ describe("pet-console-app", () => {
 		});
 		openSuitePanel(root);
 
-		const importButton = root.querySelector<HTMLButtonElement>("[data-suite-import]");
+		const importButton = root.querySelector<HTMLButtonElement>(
+			"[data-suite-import]",
+		);
 		if (!importButton) {
 			throw new Error("Expected suite import button to mount");
 		}
@@ -612,11 +662,17 @@ describe("pet-console-app", () => {
 		const persistedPreferences = loadPetPreferences(storage);
 		expect(importSuitePackage).toHaveBeenCalledWith(
 			expect.objectContaining({
-				suiteLibrary: expect.objectContaining({ activeSuiteId: "default-suite" }),
+				suiteLibrary: expect.objectContaining({
+					activeSuiteId: "default-suite",
+				}),
 			}),
 		);
-		expect(persistedPreferences.suiteLibrary.activeSuiteId).toBe("default-suite");
-		expect(root.querySelector('[data-suite-card="suite-imported"]')).not.toBeNull();
+		expect(persistedPreferences.suiteLibrary.activeSuiteId).toBe(
+			"default-suite",
+		);
+		expect(
+			root.querySelector('[data-suite-card="suite-imported"]'),
+		).not.toBeNull();
 		expect(toastControllerShowMock).toHaveBeenCalledWith({
 			title: "套组已导入",
 			message: "已导入套组，当前桌宠未切换。",
@@ -627,7 +683,9 @@ describe("pet-console-app", () => {
 	it("does not show an error when suite package import is cancelled", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
-		const importSuitePackage = vi.fn(async () => ({ status: "cancelled" as const }));
+		const importSuitePackage = vi.fn(async () => ({
+			status: "cancelled" as const,
+		}));
 
 		mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
@@ -648,7 +706,9 @@ describe("pet-console-app", () => {
 	it("reports suite package import failure without switching the active suite", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
-		const importSuitePackage = vi.fn(async () => ({ status: "failed" as const }));
+		const importSuitePackage = vi.fn(async () => ({
+			status: "failed" as const,
+		}));
 
 		mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
@@ -661,7 +721,9 @@ describe("pet-console-app", () => {
 		await Promise.resolve();
 		await Promise.resolve();
 
-		expect(loadPetPreferences(storage).suiteLibrary.activeSuiteId).toBe("default-suite");
+		expect(loadPetPreferences(storage).suiteLibrary.activeSuiteId).toBe(
+			"default-suite",
+		);
 		expect(toastControllerShowMock).toHaveBeenCalledWith({
 			title: "导入失败",
 			message: "导入套组失败，请确认文件完整后重试。",
@@ -688,7 +750,9 @@ describe("pet-console-app", () => {
 		});
 		openSuitePanel(root);
 
-		const importButton = root.querySelector<HTMLButtonElement>("[data-suite-import]");
+		const importButton = root.querySelector<HTMLButtonElement>(
+			"[data-suite-import]",
+		);
 		if (!importButton) {
 			throw new Error("Expected suite import button to mount");
 		}
@@ -801,16 +865,32 @@ describe("pet-console-app", () => {
 		});
 		openTerminalAssetsPanel(root);
 		const card = getTerminalActionCard(root, "rest-tiptoe");
-		const runtimePreview = card.querySelector('[data-terminal-runtime-preview="action"]');
+		const runtimePreview = card.querySelector(
+			'[data-terminal-runtime-preview="action"]',
+		);
 
 		expect(runtimePreview).not.toBeNull();
-		expect(runtimePreview?.getAttribute("data-pet-effect-presets")).toMatch(/\S/u);
-		expect(runtimePreview?.getAttribute("data-pet-playback-mode")).toMatch(/^(once|loop)$/u);
-		expect(runtimePreview?.querySelector('[data-pet-motion-layer="frame"]')).not.toBeNull();
-		expect(runtimePreview?.querySelector('[data-pet-motion-layer="tilt"]')).not.toBeNull();
-		expect(runtimePreview?.querySelector('[data-pet-motion-layer="scale"]')).not.toBeNull();
-		expect(runtimePreview?.querySelector('[data-pet-motion-layer="mask"]')).not.toBeNull();
-		expect(runtimePreview?.querySelector("[data-action-review-preview-stage]")).toBeNull();
+		expect(runtimePreview?.getAttribute("data-pet-effect-presets")).toMatch(
+			/\S/u,
+		);
+		expect(runtimePreview?.getAttribute("data-pet-playback-mode")).toMatch(
+			/^(once|loop)$/u,
+		);
+		expect(
+			runtimePreview?.querySelector('[data-pet-motion-layer="frame"]'),
+		).not.toBeNull();
+		expect(
+			runtimePreview?.querySelector('[data-pet-motion-layer="tilt"]'),
+		).not.toBeNull();
+		expect(
+			runtimePreview?.querySelector('[data-pet-motion-layer="scale"]'),
+		).not.toBeNull();
+		expect(
+			runtimePreview?.querySelector('[data-pet-motion-layer="mask"]'),
+		).not.toBeNull();
+		expect(
+			runtimePreview?.querySelector("[data-action-review-preview-stage]"),
+		).toBeNull();
 	});
 
 	it("renders a summary-first overview with lightweight navigation and keeps divider access in the advanced section", () => {
@@ -845,7 +925,15 @@ describe("pet-console-app", () => {
 			navItems.map((item) =>
 				item.querySelector("[data-console-nav-label]")?.textContent?.trim(),
 			),
-		).toEqual(["概览", "桌宠套组", "桌宠属性", "桌宠终端", "图片库", "节奏控制", "高级设置"]);
+		).toEqual([
+			"概览",
+			"桌宠套组",
+			"桌宠属性",
+			"桌宠终端",
+			"图片库",
+			"节奏控制",
+			"高级设置",
+		]);
 		expect(root.querySelector(".pet-console-shell")).not.toBeNull();
 		expect(root.querySelector("[data-console-shell-layout]")).toBeNull();
 		expect(root.querySelector(".pet-console-shell--overview")).toBeNull();
@@ -942,7 +1030,9 @@ describe("pet-console-app", () => {
 			root.querySelector('[data-traits-output="humor"]')?.textContent?.trim(),
 		).toBe("73");
 		expect(
-			root.querySelector('[data-traits-output="talkative"]')?.textContent?.trim(),
+			root
+				.querySelector('[data-traits-output="talkative"]')
+				?.textContent?.trim(),
 		).toBe("91");
 		expect(
 			root.querySelector('[data-traits-display="preference"]')?.textContent,
@@ -950,7 +1040,9 @@ describe("pet-console-app", () => {
 
 		const savedPreferences = loadPetPreferences(storage);
 		expect(savedPreferences.gallerySystemItemNames).toEqual({});
-		expect(root.innerHTML).not.toContain("data-traits-setting=\"name\" value=\"阿桃\"");
+		expect(root.innerHTML).not.toContain(
+			'data-traits-setting="name" value="阿桃"',
+		);
 
 		const rerenderedRoot = document.createElement("div");
 		mountPetConsoleApp(rerenderedRoot, {
@@ -961,8 +1053,9 @@ describe("pet-console-app", () => {
 			.querySelector<HTMLElement>('[data-console-nav="traits"]')
 			?.click();
 		expect(
-			rerenderedRoot.querySelector<HTMLInputElement>('[data-traits-setting="name"]')
-				?.value,
+			rerenderedRoot.querySelector<HTMLInputElement>(
+				'[data-traits-setting="name"]',
+			)?.value,
 		).toBe("");
 	});
 
@@ -1028,17 +1121,23 @@ describe("pet-console-app", () => {
 		openSuitePanel(root);
 
 		expect(root.querySelector('[data-console-panel="suite"]')).not.toBeNull();
-		expect(root.querySelector('[data-suite-library]')).not.toBeNull();
-		expect(root.querySelector('[data-suite-active-name]')?.textContent).toBe("棉花兔");
+		expect(root.querySelector("[data-suite-library]")).not.toBeNull();
+		expect(root.querySelector("[data-suite-active-name]")?.textContent).toBe(
+			"棉花兔",
+		);
 		expect(root.querySelectorAll("[data-suite-card]")).toHaveLength(2);
 		expect(
 			root
 				.querySelector('[data-suite-card="suite-bunny"]')
 				?.getAttribute("data-suite-active"),
 		).toBe("true");
-		expect(root.querySelector('[data-suite-card="suite-bunny"]')?.textContent).toContain("当前使用");
+		expect(
+			root.querySelector('[data-suite-card="suite-bunny"]')?.textContent,
+		).toContain("当前使用");
 
-		root.querySelector<HTMLButtonElement>('[data-suite-switch="suite-fox"]')?.click();
+		root
+			.querySelector<HTMLButtonElement>('[data-suite-switch="suite-fox"]')
+			?.click();
 
 		const savedPreferences = loadPetPreferences(storage);
 		expect(savedPreferences.suiteLibrary.activeSuiteId).toBe("suite-fox");
@@ -1046,7 +1145,9 @@ describe("pet-console-app", () => {
 		expect(savedPreferences.appearanceSources).toEqual({
 			working: "data:image/png;base64,fox-working",
 		});
-		expect(root.querySelector('[data-suite-active-name]')?.textContent).toBe("夜巡狐");
+		expect(root.querySelector("[data-suite-active-name]")?.textContent).toBe(
+			"夜巡狐",
+		);
 		expect(
 			root
 				.querySelector('[data-suite-card="suite-fox"]')
@@ -1059,7 +1160,7 @@ describe("pet-console-app", () => {
 		});
 	});
 
-	it("switches the system image library to the newly active pet suite", () => {
+	it("does not render active appearance fallback as main gallery items for non-default suites", () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
 
@@ -1116,20 +1217,12 @@ describe("pet-console-app", () => {
 		switchToGanyu.click();
 		openGalleryPanel(root);
 
-		expect(
-			root
-				.querySelector<HTMLImageElement>(
-					'[data-gallery-item-id="idle"] .pet-gallery-card__image',
-				)
-				?.getAttribute("src"),
-		).toBe("data:image/png;base64,ganyu-idle");
-		expect(
-			root
-				.querySelector<HTMLImageElement>(
-					'[data-gallery-item-id="working"] .pet-gallery-card__image',
-				)
-				?.getAttribute("src"),
-		).toBe("data:image/png;base64,ganyu-working");
+		expect(root.querySelector('[data-gallery-item-id="idle"]')).toBeNull();
+		expect(root.querySelector('[data-gallery-item-id="working"]')).toBeNull();
+		expect(root.querySelector('[data-gallery-origin="system"]')).toBeNull();
+		expect(root.querySelector("[data-gallery-meta]")?.textContent).toContain(
+			"System 0 · User 0",
+		);
 	});
 
 	it("shows only the active Ganyu suite library instead of mixing XiaoWu and Ganyu images", () => {
@@ -1205,15 +1298,23 @@ describe("pet-console-app", () => {
 		openSuitePanel(root);
 
 		root
-			.querySelector<HTMLButtonElement>('[data-suite-switch="user-ganyu-suite"]')
+			.querySelector<HTMLButtonElement>(
+				'[data-suite-switch="user-ganyu-suite"]',
+			)
 			?.click();
 		openGalleryPanel(root);
 
-		expect(root.querySelector('[data-gallery-item-id="ganyu-gallery-idle"]')).not.toBeNull();
-		expect(root.querySelector('[data-gallery-item-id="gallery-xiaowu-idle"]')).toBeNull();
-		expect(root.querySelector('[data-gallery-item-id="bundled-xiaowu-phone-call"]')).toBeNull();
+		expect(
+			root.querySelector('[data-gallery-item-id="ganyu-gallery-idle"]'),
+		).not.toBeNull();
+		expect(
+			root.querySelector('[data-gallery-item-id="gallery-xiaowu-idle"]'),
+		).toBeNull();
+		expect(
+			root.querySelector('[data-gallery-item-id="bundled-xiaowu-phone-call"]'),
+		).toBeNull();
 		expect(root.querySelector("[data-gallery-meta]")?.textContent).toContain(
-			"System 8 · User 1",
+			"System 0 · User 1",
 		);
 	});
 
@@ -1279,14 +1380,256 @@ describe("pet-console-app", () => {
 		});
 		openSuitePanel(root);
 
-		root.querySelector<HTMLButtonElement>('[data-suite-switch="suite-luna"]')?.click();
+		root
+			.querySelector<HTMLButtonElement>('[data-suite-switch="suite-luna"]')
+			?.click();
 		openGalleryPanel(root);
 
-		expect(root.querySelector('[data-gallery-item-id="gallery-luna-idle"]')).not.toBeNull();
-		expect(root.querySelector('[data-gallery-item-id="gallery-default-idle"]')).toBeNull();
+		expect(
+			root.querySelector('[data-gallery-item-id="gallery-luna-idle"]'),
+		).not.toBeNull();
+		expect(
+			root.querySelector('[data-gallery-item-id="gallery-default-idle"]'),
+		).toBeNull();
 		expect(root.querySelector("[data-gallery-meta]")?.textContent).toContain(
-			"System 8 · User 1",
+			"System 0 · User 1",
 		);
+	});
+
+	it("renders the gallery from the active suite material library only", () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+
+		savePetPreferences(storage, {
+			petScale: 1,
+			restConfig: DEFAULT_PET_REST_CONFIG,
+			appearanceSources: {},
+			terminalActionGroupSettings: {},
+			dividerPercent: 50,
+			suiteLibrary: {
+				activeSuiteId: "suite-b",
+				suites: [
+					{
+						id: "suite-a",
+						name: "Suite A",
+						restConfig: DEFAULT_PET_REST_CONFIG,
+						appearanceSources: {},
+						appearanceRefs: {},
+						terminalActionGroupSettings: {},
+						createdActionGroups: [],
+						galleryItems: [
+							{
+								id: "a-idle",
+								name: "idle",
+								originalImageName: "a.webp",
+								userImageName: "",
+								src: "/a.webp",
+								assetId: "user:imported/pkg-a/idle",
+								suiteId: "suite-a",
+							},
+						],
+					},
+					{
+						id: "suite-b",
+						name: "Suite B",
+						restConfig: DEFAULT_PET_REST_CONFIG,
+						appearanceSources: {},
+						appearanceRefs: {},
+						terminalActionGroupSettings: {},
+						createdActionGroups: [],
+						galleryItems: [
+							{
+								id: "b-idle",
+								name: "idle",
+								originalImageName: "b.webp",
+								userImageName: "",
+								src: "/b.webp",
+								assetId: "user:imported/pkg-b/idle",
+								suiteId: "suite-b",
+							},
+						],
+					},
+				],
+			},
+		});
+
+		mountPetConsoleApp(root, { appearance: createTestAppearance(), storage });
+		openGalleryPanel(root);
+
+		expect(
+			root.querySelector(
+				'[data-gallery-origin="user"][data-gallery-item-id="b-idle"]',
+			),
+		).not.toBeNull();
+		expect(root.querySelector('[data-gallery-item-id="a-idle"]')).toBeNull();
+		expect(root.querySelector('[data-gallery-origin="system"]')).toBeNull();
+		expect(root.querySelector("[data-gallery-meta]")?.textContent).toContain(
+			"System 0 · User 1",
+		);
+	});
+
+	it("marks active gallery materials in the gallery card", () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+
+		savePetPreferences(storage, {
+			petScale: 1,
+			restConfig: DEFAULT_PET_REST_CONFIG,
+			appearanceSources: {},
+			terminalActionGroupSettings: {},
+			dividerPercent: 50,
+			suiteLibrary: {
+				activeSuiteId: "suite-1",
+				suites: [
+					{
+						id: "suite-1",
+						name: "Imported Pet",
+						restConfig: DEFAULT_PET_REST_CONFIG,
+						appearanceSources: {},
+						appearanceRefs: {
+							idle: { type: "user", assetId: "user:imported/pkg-1/idle" },
+						},
+						terminalActionGroupSettings: {},
+						createdActionGroups: [],
+						galleryItems: [
+							{
+								id: "suite-1-gallery-idle",
+								name: "idle",
+								originalImageName: "idle.webp",
+								userImageName: "",
+								src: "/idle.webp",
+								assetId: "user:imported/pkg-1/idle",
+								suiteId: "suite-1",
+							},
+						],
+					},
+				],
+			},
+		});
+
+		mountPetConsoleApp(root, { appearance: createTestAppearance(), storage });
+		openGalleryPanel(root);
+
+		expect(
+			root.querySelector(
+				'[data-gallery-item-id="suite-1-gallery-idle"] [data-gallery-lock-badge]',
+			)?.textContent,
+		).toBe("active");
+	});
+
+	it("disables deleting locked active-suite gallery materials with an explanatory title", () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+
+		savePetPreferences(storage, {
+			petScale: 1,
+			restConfig: DEFAULT_PET_REST_CONFIG,
+			appearanceSources: {},
+			terminalActionGroupSettings: {},
+			dividerPercent: 50,
+			suiteLibrary: {
+				activeSuiteId: "suite-1",
+				suites: [
+					{
+						id: "suite-1",
+						name: "Imported Pet",
+						restConfig: DEFAULT_PET_REST_CONFIG,
+						appearanceSources: {},
+						appearanceRefs: {
+							idle: { type: "user", assetId: "user:imported/pkg-1/idle" },
+						},
+						terminalActionGroupSettings: {},
+						createdActionGroups: [],
+						galleryItems: [
+							{
+								id: "suite-1-gallery-idle",
+								name: "idle",
+								originalImageName: "idle.webp",
+								userImageName: "",
+								src: "/idle.webp",
+								assetId: "user:imported/pkg-1/idle",
+								suiteId: "suite-1",
+							},
+						],
+					},
+				],
+			},
+		});
+
+		mountPetConsoleApp(root, { appearance: createTestAppearance(), storage });
+		openGalleryPanel(root);
+
+		const deleteAction = root.querySelector<HTMLButtonElement>(
+			'[data-gallery-action="delete"][data-gallery-item-id="suite-1-gallery-idle"]',
+		);
+
+		expect(deleteAction).not.toBeNull();
+		expect(deleteAction?.disabled).toBe(true);
+		expect(deleteAction?.getAttribute("title")).toContain("先解除动作组引用");
+	});
+
+	it("removes an unlocked active-suite gallery card through the delete action", () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+
+		savePetPreferences(storage, {
+			petScale: 1,
+			restConfig: DEFAULT_PET_REST_CONFIG,
+			appearanceSources: {},
+			terminalActionGroupSettings: {},
+			dividerPercent: 50,
+			suiteLibrary: {
+				activeSuiteId: "suite-1",
+				suites: [
+					{
+						id: "suite-1",
+						name: "Imported Pet",
+						restConfig: DEFAULT_PET_REST_CONFIG,
+						appearanceSources: {},
+						appearanceRefs: {},
+						terminalActionGroupSettings: {},
+						createdActionGroups: [],
+						galleryItems: [
+							{
+								id: "suite-1-gallery-unused",
+								name: "unused",
+								originalImageName: "unused.webp",
+								userImageName: "",
+								src: "/unused.webp",
+								assetId: "user:imported/pkg-1/unused",
+								suiteId: "suite-1",
+							},
+						],
+					},
+				],
+			},
+		});
+
+		mountPetConsoleApp(root, { appearance: createTestAppearance(), storage });
+		openGalleryPanel(root);
+
+		expect(
+			root.querySelector('[data-gallery-item-id="suite-1-gallery-unused"]'),
+		).not.toBeNull();
+
+		root
+			.querySelector<HTMLButtonElement>(
+				'[data-gallery-menu-trigger="suite-1-gallery-unused"]',
+			)
+			?.click();
+		root
+			.querySelector<HTMLButtonElement>(
+				'[data-gallery-action="delete"][data-gallery-item-id="suite-1-gallery-unused"]',
+			)
+			?.click();
+
+		expect(
+			root.querySelector('[data-gallery-item-id="suite-1-gallery-unused"]'),
+		).toBeNull();
+		expect(loadPetPreferences(storage).galleryItems).toEqual([]);
+		expect(
+			loadPetPreferences(storage).suiteLibrary.suites[0]?.galleryItems,
+		).toEqual([]);
 	});
 
 	it("does not duplicate user gallery assets as system gallery cards when they share the same image", () => {
@@ -1350,12 +1693,28 @@ describe("pet-console-app", () => {
 		});
 		openGalleryPanel(root);
 
-		expect(root.querySelector('[data-gallery-origin="user"][data-gallery-item-id="suite-1-gallery-idle"]')).not.toBeNull();
-		expect(root.querySelector('[data-gallery-origin="user"][data-gallery-item-id="suite-1-gallery-working"]')).not.toBeNull();
-		expect(root.querySelector('[data-gallery-origin="system"][data-gallery-item-id="idle"]')).toBeNull();
-		expect(root.querySelector('[data-gallery-origin="system"][data-gallery-item-id="working"]')).toBeNull();
+		expect(
+			root.querySelector(
+				'[data-gallery-origin="user"][data-gallery-item-id="suite-1-gallery-idle"]',
+			),
+		).not.toBeNull();
+		expect(
+			root.querySelector(
+				'[data-gallery-origin="user"][data-gallery-item-id="suite-1-gallery-working"]',
+			),
+		).not.toBeNull();
+		expect(
+			root.querySelector(
+				'[data-gallery-origin="system"][data-gallery-item-id="idle"]',
+			),
+		).toBeNull();
+		expect(
+			root.querySelector(
+				'[data-gallery-origin="system"][data-gallery-item-id="working"]',
+			),
+		).toBeNull();
 		expect(root.querySelector("[data-gallery-meta]")?.textContent).toContain(
-			"System 7 · User 2",
+			"System 0 · User 2",
 		);
 	});
 
@@ -2008,13 +2367,13 @@ describe("pet-console-app", () => {
 
 		deleteAction?.click();
 
-		expect(loadPetPreferences(storage).galleryItems).toHaveLength(1);
+		expect(loadPetPreferences(storage).galleryItems).toEqual([]);
 		expect(loadPetPreferences(storage).appearanceSources).toEqual({});
+		expect(root.querySelector('[data-gallery-item-id="gallery-1"]')).toBeNull();
 		expect(root.querySelector("[data-gallery-feedback]")).toBeNull();
-		expect(toastControllerShowMock).toHaveBeenCalledWith({
-			title: "暂不支持删除",
-			message: "图片库删除功能稍后开放。",
-		});
+		expect(toastControllerShowMock).not.toHaveBeenCalledWith(
+			expect.objectContaining({ title: "暂不支持删除" }),
+		);
 	});
 
 	it("prefers user-defined, then original, then legacy names for gallery captions and preview labels", () => {
@@ -2555,13 +2914,13 @@ describe("pet-console-app", () => {
 		);
 
 		expect(dividerHelp?.textContent?.trim()).toBe("");
-		expect(dividerHelp?.querySelector("[data-divider-help-icon]")).not.toBeNull();
+		expect(
+			dividerHelp?.querySelector("[data-divider-help-icon]"),
+		).not.toBeNull();
 		expect(dividerHelp?.querySelector("svg")?.getAttribute("aria-hidden")).toBe(
 			"true",
 		);
-		expect(dividerHelp?.getAttribute("aria-label")).toBe(
-			"查看分割线拖动说明",
-		);
+		expect(dividerHelp?.getAttribute("aria-label")).toBe("查看分割线拖动说明");
 		expect(dividerHelp?.getAttribute("aria-describedby")).toBe(
 			"console-divider-help-tooltip",
 		);
@@ -2600,8 +2959,12 @@ describe("pet-console-app", () => {
 			root.querySelector<HTMLElement>("[data-divider-preview-head]")
 				?.textContent,
 		).toContain("35%");
-		expect(root.querySelector("[data-setting-output='divider-head']")).toBeNull();
-		expect(root.querySelector("[data-setting-output='divider-body']")).toBeNull();
+		expect(
+			root.querySelector("[data-setting-output='divider-head']"),
+		).toBeNull();
+		expect(
+			root.querySelector("[data-setting-output='divider-body']"),
+		).toBeNull();
 		expect(root.querySelector("[data-divider-readout]")).toBeNull();
 		expect(
 			root.querySelector<HTMLElement>("[data-divider-preview-body]")
@@ -2847,7 +3210,7 @@ describe("pet-console-app", () => {
 			}),
 		);
 
-		expect(root.querySelector('[data-divider-handle]')).toBe(dividerHandle);
+		expect(root.querySelector("[data-divider-handle]")).toBe(dividerHandle);
 		expect(root.contains(dividerHandle)).toBe(true);
 
 		window.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }));
@@ -2889,7 +3252,9 @@ describe("pet-console-app", () => {
 				.querySelector(".pet-terminal-action-card__copy")
 				?.contains(restPhoneTag as Node),
 		).toBe(false);
-		expect(restPhoneCard.querySelector(".pet-terminal-action-card__state-meta")).toBeNull();
+		expect(
+			restPhoneCard.querySelector(".pet-terminal-action-card__state-meta"),
+		).toBeNull();
 		expect(
 			restPhoneCard.querySelector('[data-settings-status="rest-phone"]')
 				?.textContent,
@@ -2926,7 +3291,11 @@ describe("pet-console-app", () => {
 		);
 
 		expect(root.querySelector("[data-terminal-list-toolbar]")).not.toBeNull();
-		expect(getVisibleTerminalActionCards(root).map((card) => card.dataset.terminalActionCard)).toEqual([
+		expect(
+			getVisibleTerminalActionCards(root).map(
+				(card) => card.dataset.terminalActionCard,
+			),
+		).toEqual([
 			"idle",
 			"rest-phone",
 			"rest-tiptoe",
@@ -2939,7 +3308,11 @@ describe("pet-console-app", () => {
 
 		nextPage?.click();
 
-		expect(getVisibleTerminalActionCards(root).map((card) => card.dataset.terminalActionCard)).toEqual([
+		expect(
+			getVisibleTerminalActionCards(root).map(
+				(card) => card.dataset.terminalActionCard,
+			),
+		).toEqual([
 			"feedback-head-pat",
 			"feedback-shy",
 			"feedback-phone-call",
@@ -2961,7 +3334,9 @@ describe("pet-console-app", () => {
 
 		openTerminalAssetsPanel(root);
 
-		root.querySelector<HTMLButtonElement>('[data-terminal-pagination="next"]')?.click();
+		root
+			.querySelector<HTMLButtonElement>('[data-terminal-pagination="next"]')
+			?.click();
 
 		const freeActivityFilter = root.querySelector<HTMLButtonElement>(
 			'[data-terminal-state-filter="free-activity"]',
@@ -2980,16 +3355,22 @@ describe("pet-console-app", () => {
 
 		expect(freeActivityFilter?.getAttribute("aria-pressed")).toBe("true");
 		expect(allFilter?.getAttribute("aria-pressed")).toBe("false");
-		expect(getVisibleTerminalActionCards(root).map((card) => card.dataset.terminalActionCard)).toEqual([
-			"rest-phone",
-			"rest-tiptoe",
-			"rest-popsicle",
-			"rest-looking",
-		]);
+		expect(
+			getVisibleTerminalActionCards(root).map(
+				(card) => card.dataset.terminalActionCard,
+			),
+		).toEqual(["rest-phone", "rest-tiptoe", "rest-popsicle", "rest-looking"]);
 		expect(pageStatus?.textContent).toBe("第 1/1 页");
 		expect(resultSummary?.textContent).toBe("自由活动 · 4 项");
-		expect(root.querySelector<HTMLButtonElement>('[data-terminal-pagination="previous"]')?.disabled).toBe(true);
-		expect(root.querySelector<HTMLButtonElement>('[data-terminal-pagination="next"]')?.disabled).toBe(true);
+		expect(
+			root.querySelector<HTMLButtonElement>(
+				'[data-terminal-pagination="previous"]',
+			)?.disabled,
+		).toBe(true);
+		expect(
+			root.querySelector<HTMLButtonElement>('[data-terminal-pagination="next"]')
+				?.disabled,
+		).toBe(true);
 
 		allFilter?.click();
 
@@ -3031,7 +3412,11 @@ describe("pet-console-app", () => {
 		expect(previewActions?.contains(reset)).toBe(true);
 		expect(toolbar?.contains(chooseLibrary)).not.toBe(true);
 		expect(toolbar?.contains(reset)).not.toBe(true);
-		expect(card.querySelector(".pet-terminal-action-card__preview-shell")?.contains(previewActions)).toBe(true);
+		expect(
+			card
+				.querySelector(".pet-terminal-action-card__preview-shell")
+				?.contains(previewActions),
+		).toBe(true);
 		expect(card.textContent).not.toContain("当前仅支持从图片库替换素材");
 	});
 
@@ -3169,14 +3554,10 @@ describe("pet-console-app", () => {
 			root.querySelector('[data-terminal-state-group-detail="free-activity"]'),
 		).toBeNull();
 		expect(
-			restPhoneCard.querySelector(
-				'[data-terminal-open-group="free-activity"]',
-			),
+			restPhoneCard.querySelector('[data-terminal-open-group="free-activity"]'),
 		).toBeNull();
 		expect(
-			root.querySelector(
-				'[data-terminal-open-group="free-activity"]',
-			),
+			root.querySelector('[data-terminal-open-group="free-activity"]'),
 		).toBeNull();
 		expect(root.textContent).not.toContain("创建自由活动动作组");
 		expect(root.textContent).not.toContain("查看自由活动详情");
@@ -3485,11 +3866,7 @@ describe("pet-console-app", () => {
 			'[data-terminal-summary-meta="feedback-shy"]',
 		);
 
-		if (
-			!terminalMain ||
-			!select ||
-			!summaryMeta
-		) {
+		if (!terminalMain || !select || !summaryMeta) {
 			throw new Error("Expected feedback-shy terminal card controls to mount");
 		}
 
@@ -3550,13 +3927,16 @@ describe("pet-console-app", () => {
 		expect(
 			updatedActionCard.querySelector("[data-terminal-applied-action]"),
 		).toBeNull();
-		const updatedRuntimePreview = expectTerminalRuntimePreview(updatedActionCard, {
-			terminalPreviewStage: "runtime-action",
-			runtimePreview: "action",
-			appliedActionId: "panic-shake",
-			playbackMode: "once",
-			effectPresets: "alert-pop micro-tilt",
-		});
+		const updatedRuntimePreview = expectTerminalRuntimePreview(
+			updatedActionCard,
+			{
+				terminalPreviewStage: "runtime-action",
+				runtimePreview: "action",
+				appliedActionId: "panic-shake",
+				playbackMode: "once",
+				effectPresets: "alert-pop micro-tilt",
+			},
+		);
 		expect(updatedRuntimePreview.dataset.petEffectPresets).not.toBe(
 			previousEffectPresets,
 		);
@@ -3831,7 +4211,13 @@ describe("pet-console-app", () => {
 			'[data-settings-preview="rest-phone"]',
 		);
 
-		if (!previewTrigger || !previewActions || !chooseButton || !resetButton || !previewImage) {
+		if (
+			!previewTrigger ||
+			!previewActions ||
+			!chooseButton ||
+			!resetButton ||
+			!previewImage
+		) {
 			throw new Error("Expected rest-phone preview controls to mount");
 		}
 
@@ -3840,8 +4226,14 @@ describe("pet-console-app", () => {
 		expect(previewTrigger.getAttribute("aria-label")).toContain("预览");
 		expect(previewActions.contains(chooseButton)).toBe(true);
 		expect(previewActions.contains(resetButton)).toBe(true);
-		expect(actionCard.querySelector(".pet-terminal-action-card__preview-shell")?.contains(previewActions)).toBe(true);
-		expect(actionCard.querySelector("[data-terminal-preview-overlay]")).toBeNull();
+		expect(
+			actionCard
+				.querySelector(".pet-terminal-action-card__preview-shell")
+				?.contains(previewActions),
+		).toBe(true);
+		expect(
+			actionCard.querySelector("[data-terminal-preview-overlay]"),
+		).toBeNull();
 		expect(previewImage.getAttribute("src")).toBe("/rest-phone.webp");
 		expect(previewImage.getAttribute("alt")).toBe("手机动作组");
 		expectTerminalRuntimePreview(actionCard, {
@@ -3934,9 +4326,9 @@ describe("pet-console-app", () => {
 				'.pet-card__face[data-pet-face-visibility="visible"] .pet-image',
 			),
 		).toBe(previewImage);
-		expect(previewImage?.classList.contains("pet-terminal-action-card__preview")).toBe(
-			true,
-		);
+		expect(
+			previewImage?.classList.contains("pet-terminal-action-card__preview"),
+		).toBe(true);
 		expect(previewImage?.classList.contains("pet-card__image--front")).toBe(
 			true,
 		);
@@ -3975,13 +4367,13 @@ describe("pet-console-app", () => {
 			idleCard.querySelector("[data-action-review-preview-stage]"),
 		).toBeNull();
 		expect(
-			idleCard
-				.querySelector<HTMLElement>("[data-terminal-preview-stage]")
+			idleCard.querySelector<HTMLElement>("[data-terminal-preview-stage]")
 				?.dataset.terminalPreviewStage,
 		).toBe("runtime-idle");
 		expect(
-			idleCard.querySelector<HTMLElement>('[data-terminal-runtime-preview="idle"]')
-				?.dataset.petEffectPresets,
+			idleCard.querySelector<HTMLElement>(
+				'[data-terminal-runtime-preview="idle"]',
+			)?.dataset.petEffectPresets,
 		).toBeUndefined();
 	});
 
@@ -4033,7 +4425,8 @@ describe("pet-console-app", () => {
 			openTerminalAssetsPanel(root);
 
 			const tiptoeCard = getTerminalActionCard(root, "rest-tiptoe");
-			const onceDurationMs = PET_MOTION_PRESET_ONCE_DURATIONS_MS["overshoot-bounce"];
+			const onceDurationMs =
+				PET_MOTION_PRESET_ONCE_DURATIONS_MS["overshoot-bounce"];
 			const cycleDurationMs = 4000;
 			const getRuntimePreview = (): HTMLElement => {
 				const preview = tiptoeCard.querySelector<HTMLElement>(
@@ -4054,17 +4447,27 @@ describe("pet-console-app", () => {
 				playbackMode: "once",
 				effectPresets: "overshoot-bounce scale-pulse",
 			});
-			expect(getRuntimePreview().getAttribute("data-terminal-preview-action-id")).toBe("stretch-pop");
+			expect(
+				getRuntimePreview().getAttribute("data-terminal-preview-action-id"),
+			).toBe("stretch-pop");
 
 			vi.advanceTimersByTime(onceDurationMs - 1);
 			expect(getRuntimePreview().dataset.terminalRuntimePreview).toBe("action");
-			expect(getRuntimePreview().dataset.petAppliedActionId).toBe("stretch-pop");
+			expect(getRuntimePreview().dataset.petAppliedActionId).toBe(
+				"stretch-pop",
+			);
 
 			vi.advanceTimersByTime(1);
 			expect(getRuntimePreview().dataset.terminalRuntimePreview).toBe("idle");
-			expect(getRuntimePreview().getAttribute("data-pet-applied-action-id")).toBeNull();
-			expect(getRuntimePreview().getAttribute("data-pet-playback-mode")).toBeNull();
-			expect(getRuntimePreview().getAttribute("data-pet-effect-presets")).toBeNull();
+			expect(
+				getRuntimePreview().getAttribute("data-pet-applied-action-id"),
+			).toBeNull();
+			expect(
+				getRuntimePreview().getAttribute("data-pet-playback-mode"),
+			).toBeNull();
+			expect(
+				getRuntimePreview().getAttribute("data-pet-effect-presets"),
+			).toBeNull();
 			expect(
 				tiptoeCard.querySelector<HTMLElement>("[data-terminal-preview-stage]")
 					?.dataset.terminalPreviewStage,
@@ -4388,11 +4791,10 @@ describe("pet-console-app", () => {
 			),
 		).toBeNull();
 		expect(
-			root.querySelector<HTMLElement>("[data-terminal-picker-back]")?.textContent,
+			root.querySelector<HTMLElement>("[data-terminal-picker-back]")
+				?.textContent,
 		).toContain("返回动作组列表");
-		expect(
-			root.querySelector("[data-terminal-picker-back] svg"),
-		).toBeNull();
+		expect(root.querySelector("[data-terminal-picker-back] svg")).toBeNull();
 		expect(root.querySelector("[data-terminal-picker-feedback]")).toBeNull();
 		expect(pickerHeading?.textContent).toContain("Picker / rest-phone");
 		expect(pickerHeading?.textContent).toContain("轻量图片选择器");
@@ -4859,9 +5261,7 @@ describe("pet-console-app", () => {
 			suiteLibrary: {
 				...before.suiteLibrary,
 				suites: before.suiteLibrary.suites.map((suite) =>
-					suite.id === activeSuiteId
-						? { ...suite, galleryItems: [] }
-						: suite,
+					suite.id === activeSuiteId ? { ...suite, galleryItems: [] } : suite,
 				),
 			},
 		});

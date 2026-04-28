@@ -13,6 +13,11 @@ import {
 	openPetGalleryPreviewWindow,
 } from "./pet-gallery-preview-window";
 import {
+	collectGalleryAssetUsage,
+	type GalleryAssetUsageMap,
+	resolveGalleryItemUsage,
+} from "./pet-gallery-usage";
+import {
 	getRequiredMotionDurationMsForPresets,
 	PET_ACTION_EFFECT_PRESET_SEMANTICS,
 	type PetActionEffectPreset,
@@ -31,12 +36,12 @@ import {
 	savePetPreferences,
 } from "./pet-preferences";
 import { createPetPreferencesService } from "./pet-preferences-service";
+import { renderPetMotionLayerStack } from "./pet-stage";
 import { exportActivePetSuitePackageArchive } from "./pet-suite-package-export";
 import { importPetSuitePackageArchive } from "./pet-suite-package-import";
 import { openPetSuitePackageArchive } from "./pet-suite-package-open";
 import { savePetSuitePackageArchive } from "./pet-suite-package-save";
 import { createTauriAppDataAssetStoreDriver } from "./pet-tauri-app-data-asset-store";
-import { renderPetMotionLayerStack } from "./pet-stage";
 import {
 	createDesktopPetTerminalModel,
 	type PetActionGroupSetting,
@@ -208,7 +213,9 @@ type PetSuitePackageExportResult =
 	| { status: "failed" };
 
 interface PetSuitePackageExporter {
-	exportActiveSuite(preferences: PetPreferences): Promise<PetSuitePackageExportResult>;
+	exportActiveSuite(
+		preferences: PetPreferences,
+	): Promise<PetSuitePackageExportResult>;
 }
 
 type PetSuitePackageImportResult =
@@ -217,7 +224,9 @@ type PetSuitePackageImportResult =
 	| { status: "failed" };
 
 interface PetSuitePackageImporter {
-	importSuitePackage(preferences: PetPreferences): Promise<PetSuitePackageImportResult>;
+	importSuitePackage(
+		preferences: PetPreferences,
+	): Promise<PetSuitePackageImportResult>;
 }
 
 function createFallbackStorage(): Pick<Storage, "getItem" | "setItem"> {
@@ -341,8 +350,8 @@ function resolveTerminalActionGroupPanelState({
 			usesSystemDefault: actionGroup.summary.usesSystemDefault,
 			previewAppliedActionId: actionGroup.summary.previewAppliedActionId,
 			previewRuntimePlaybackType:
-				actionGroup.summary.previewRuntimePlaybackType
-				?? actionGroup.summary.previewTemplatePlaybackType,
+				actionGroup.summary.previewRuntimePlaybackType ??
+				actionGroup.summary.previewTemplatePlaybackType,
 			previewAppliedActionEffectPresets:
 				actionGroup.summary.previewAppliedActionEffectPresets,
 		}),
@@ -379,7 +388,9 @@ function resolvePetTraitsDisplayName(traitsDraft: PetTraitsDraft): string {
 	return normalizedName.length > 0 ? normalizedName : "未命名桌宠";
 }
 
-function resolvePetTraitsPreferencePreview(traitsDraft: PetTraitsDraft): string {
+function resolvePetTraitsPreferencePreview(
+	traitsDraft: PetTraitsDraft,
+): string {
 	const normalizedPreference = traitsDraft.preference.trim();
 	return normalizedPreference.length > 0
 		? normalizedPreference
@@ -406,8 +417,12 @@ function renderPetTraitsPanel({
 	const escapedName = escapeHtml(traitsDraft.name);
 	const escapedPreference = escapeHtml(traitsDraft.preference);
 	const displayName = escapeHtml(resolvePetTraitsDisplayName(traitsDraft));
-	const preferencePreview = escapeHtml(resolvePetTraitsPreferencePreview(traitsDraft));
-	const dominantSummary = escapeHtml(resolvePetTraitsDominantSummary(traitsDraft));
+	const preferencePreview = escapeHtml(
+		resolvePetTraitsPreferencePreview(traitsDraft),
+	);
+	const dominantSummary = escapeHtml(
+		resolvePetTraitsDominantSummary(traitsDraft),
+	);
 
 	return `
 		<section class="pet-console-panel" data-console-panel="traits">
@@ -578,7 +593,10 @@ function renderPetSuitePanel({
 						const suiteName = escapeHtml(suite.name);
 						const suiteMeta = escapeHtml(formatSuiteCardMeta(suite));
 						const switchCopy = isActiveSuite ? "当前使用" : "切换到此套组";
-						const canDeleteSuite = canShowSuiteDeleteAction(suite, suiteLibrary);
+						const canDeleteSuite = canShowSuiteDeleteAction(
+							suite,
+							suiteLibrary,
+						);
 						const isMenuOpen = openMenuId === suite.id;
 
 						return `
@@ -681,7 +699,10 @@ function renderTerminalActionGroupPreviewMedia({
 	const escapedName = escapeHtml(name);
 	const escapedPreviewSrc = escapeHtml(previewSrc);
 
-	if (slot === "idle" && (usesSystemDefault || previewAppliedActionId === "soft-breath")) {
+	if (
+		slot === "idle" &&
+		(usesSystemDefault || previewAppliedActionId === "soft-breath")
+	) {
 		return renderTerminalPreviewStage(
 			"runtime-idle",
 			renderTerminalRuntimePreview({
@@ -762,7 +783,9 @@ function renderTerminalRuntimePreview({
 			? ""
 			: `data-terminal-preview-action-id="${escapeHtml(appliedActionId)}"`;
 	const previewEffectPresetsAttribute =
-		appliedActionId === null || playbackMode !== "once" || effectPresets.length === 0
+		appliedActionId === null ||
+		playbackMode !== "once" ||
+		effectPresets.length === 0
 			? ""
 			: `data-terminal-preview-effect-presets="${escapeHtml(effectPresets)}"`;
 
@@ -782,7 +805,8 @@ function renderTerminalRuntimePreview({
 						class="pet-card__face pet-card__face--front pet-card__face--idle"
 						data-pet-face-visibility="visible"
 					>
-						${renderPetMotionLayerStack(`
+						${renderPetMotionLayerStack(
+							`
 							<img
 								class="pet-image pet-console-asset-card__preview pet-terminal-action-card__preview pet-card__image pet-card__image--front"
 								data-settings-preview="${escapedSlot}"
@@ -790,7 +814,8 @@ function renderTerminalRuntimePreview({
 								alt="${escapedName}"
 								draggable="false"
 							/>
-						`.trim())}
+						`.trim(),
+						)}
 					</span>
 				</span>
 			</span>
@@ -913,26 +938,6 @@ function isDefaultPetSuite(suite: PetSuite): boolean {
 	return suite.id === DEFAULT_PET_SUITE_ID;
 }
 
-function isGanyuGalleryItem(item: PetGalleryItem): boolean {
-	return (
-		item.suiteId === "user-ganyu-suite" ||
-		item.id.startsWith("ganyu-gallery-") ||
-		item.originalImageName.startsWith("Q版甘雨") ||
-		item.name.startsWith("Q版甘雨")
-	);
-}
-
-function isGanyuPetSuite(suite: PetSuite): boolean {
-	return (
-		suite.id === "user-ganyu-suite" ||
-		suite.name === "Q版甘雨" ||
-		Object.values(suite.appearanceRefs).some(
-			(ref) => ref?.type === "user" && ref.assetId.startsWith("user:upload/ganyu-"),
-		) ||
-		Object.values(suite.appearanceSources).some((source) => source.includes("ganyu"))
-	);
-}
-
 function shouldHideUserGalleryDuplicateSystemItem({
 	item,
 	galleryItems,
@@ -948,30 +953,12 @@ function shouldHideUserGalleryDuplicateSystemItem({
 }
 
 function createSuiteScopedGalleryItems(
-	galleryItems: readonly PetGalleryItem[],
 	activeSuite: PetSuite,
 ): PetGalleryItem[] {
-	const activeSuiteItems = galleryItems.filter(
-		(item) => item.suiteId === activeSuite.id,
-	);
-
-	if (activeSuiteItems.length > 0) {
-		return activeSuiteItems.map((item) => ({ ...item }));
-	}
-
-	if (isGanyuPetSuite(activeSuite)) {
-		return galleryItems
-			.filter(isGanyuGalleryItem)
-			.map((item) => ({ ...item }));
-	}
-
-	if (isDefaultPetSuite(activeSuite)) {
-		return galleryItems
-			.filter((item) => !item.suiteId && !isGanyuGalleryItem(item))
-			.map((item) => ({ ...item }));
-	}
-
-	return [];
+	return activeSuite.galleryItems.map((item) => ({
+		...item,
+		suiteId: activeSuite.id,
+	}));
 }
 
 function createSuiteScopedBundledGalleryItems(
@@ -1031,11 +1018,13 @@ function renderConsoleSidebar({
 function renderGalleryCards({
 	items,
 	origin,
+	usage,
 	openMenuId,
 	preferencesSnapshot,
 }: {
 	items: readonly (PetGalleryItem | PetSystemGalleryItem)[];
 	origin: PetGalleryOrigin;
+	usage?: GalleryAssetUsageMap;
 	openMenuId: string | null;
 	preferencesSnapshot: Pick<PetPreferences, "gallerySystemItemNames">;
 }): string {
@@ -1045,6 +1034,17 @@ function renderGalleryCards({
 			const title = escapeHtml(
 				resolveGalleryItemLabel(item, preferencesSnapshot),
 			);
+			const itemUsage =
+				origin === "user" && usage
+					? resolveGalleryItemUsage(item as PetGalleryItem, usage)
+					: null;
+			const usageLabel = itemUsage?.active
+				? "active"
+				: itemUsage?.locked
+					? "locked"
+					: "";
+			const isDeleteLocked = itemUsage?.locked ?? false;
+			const deleteTitle = isDeleteLocked ? "先解除动作组引用后再删除" : "";
 			const isMenuOpen = openMenuId === item.id;
 			const src = escapeHtml(item.src);
 
@@ -1059,6 +1059,11 @@ function renderGalleryCards({
 						${
 							origin === "system"
 								? '<span class="pet-gallery-card__system-badge" data-gallery-system-badge>system</span>'
+								: ""
+						}
+						${
+							usageLabel
+								? `<span class="pet-gallery-card__lock-badge" data-gallery-lock-badge>${usageLabel}</span>`
 								: ""
 						}
 						<button
@@ -1107,6 +1112,8 @@ function renderGalleryCards({
 										data-gallery-action="delete"
 										data-gallery-item-id="${itemId}"
 										role="menuitem"
+										${isDeleteLocked ? "disabled" : ""}
+										${deleteTitle ? `title="${escapeHtml(deleteTitle)}"` : ""}
 									>
 										删除
 									</button>
@@ -1125,11 +1132,13 @@ function renderGalleryCards({
 function renderGalleryPanel({
 	systemItems,
 	galleryItems,
+	usage,
 	openMenuId,
 	preferencesSnapshot,
 }: {
 	systemItems: readonly PetSystemGalleryItem[];
 	galleryItems: readonly PetGalleryItem[];
+	usage: GalleryAssetUsageMap;
 	openMenuId: string | null;
 	preferencesSnapshot: Pick<PetPreferences, "gallerySystemItemNames">;
 }): string {
@@ -1162,6 +1171,7 @@ function renderGalleryPanel({
 						renderGalleryCards({
 							items: [item],
 							origin,
+							usage,
 							openMenuId,
 							preferencesSnapshot,
 						}),
@@ -1588,8 +1598,8 @@ function renderTerminalActionCardList({
 						usesSystemDefault: summary.usesSystemDefault,
 						previewAppliedActionId: summary.previewAppliedActionId,
 						previewRuntimePlaybackType:
-							summary.previewRuntimePlaybackType
-							?? summary.previewTemplatePlaybackType,
+							summary.previewRuntimePlaybackType ??
+							summary.previewTemplatePlaybackType,
 						previewAppliedActionEffectPresets:
 							summary.previewAppliedActionEffectPresets,
 					});
@@ -1821,7 +1831,6 @@ function renderConsoleMarkup({
 	dividerPercent,
 	appearance,
 	appearanceSources,
-	galleryItems,
 	terminalActionGroupSettings,
 	createdActionGroups,
 	bundledGalleryItems,
@@ -1846,7 +1855,6 @@ function renderConsoleMarkup({
 	dividerPercent: number;
 	appearance: PetAppearanceConfig;
 	appearanceSources: Partial<Record<PetVisualSlot, string>>;
-	galleryItems: PetGalleryItem[];
 	terminalActionGroupSettings: Partial<
 		Record<PetVisualSlot, PetActionGroupSetting>
 	>;
@@ -1869,10 +1877,8 @@ function renderConsoleMarkup({
 }): string {
 	const customizedCount = Object.keys(appearanceSources).length;
 	const activeSuite = resolveActivePetSuite(suiteLibrary);
-	const scopedGalleryItems = createSuiteScopedGalleryItems(
-		galleryItems,
-		activeSuite,
-	);
+	const scopedGalleryItems = createSuiteScopedGalleryItems(activeSuite);
+	const galleryUsage = collectGalleryAssetUsage(suiteLibrary);
 	const systemGalleryItems = createSystemGalleryItems(
 		appearance,
 		createSuiteScopedBundledGalleryItems(bundledGalleryItems, activeSuite),
@@ -1883,6 +1889,9 @@ function renderConsoleMarkup({
 				galleryItems: scopedGalleryItems,
 			}),
 	);
+	const galleryPanelSystemItems = isDefaultPetSuite(activeSuite)
+		? systemGalleryItems
+		: [];
 	const terminalModel = createDesktopPetTerminalModel({
 		appearanceSources,
 		actionGroupSettings: terminalActionGroupSettings,
@@ -1910,16 +1919,16 @@ function renderConsoleMarkup({
 			section.id === "suite"
 				? `${activeSuite.name} · ${suiteLibrary.suites.length} 个套组`
 				: section.id === "traits"
-				? `${resolvePetTraitsDisplayName(traitsDraft)} · ${resolvePetTraitsDominantSummary(traitsDraft)}`
-				: section.id === "assets"
-				? overrideSummary
-				: section.id === "gallery"
-					? `System ${systemGalleryItems.length} · User ${scopedGalleryItems.length}`
-					: section.id === "parameters"
-						? `Idle ${formatDuration(idleRestDelayMs)} · Break ${formatDuration(restDurationMs)}`
-						: section.id === "divider"
-							? `Head ${dividerPercent}% · Other ${100 - dividerPercent}%`
-							: `Scale ${petScale.toFixed(2)}x`;
+					? `${resolvePetTraitsDisplayName(traitsDraft)} · ${resolvePetTraitsDominantSummary(traitsDraft)}`
+					: section.id === "assets"
+						? overrideSummary
+						: section.id === "gallery"
+							? `System ${galleryPanelSystemItems.length} · User ${scopedGalleryItems.length}`
+							: section.id === "parameters"
+								? `Idle ${formatDuration(idleRestDelayMs)} · Break ${formatDuration(restDurationMs)}`
+								: section.id === "divider"
+									? `Head ${dividerPercent}% · Other ${100 - dividerPercent}%`
+									: `Scale ${petScale.toFixed(2)}x`;
 
 		return `
 			<button
@@ -1956,10 +1965,10 @@ function renderConsoleMarkup({
 						openMenuId: openSuiteMenuId,
 						pendingDeleteSuiteId,
 					})
-			: activeSection === "traits"
-				? renderPetTraitsPanel({ traitsDraft })
-			: activeSection === "assets"
-				? `
+				: activeSection === "traits"
+					? renderPetTraitsPanel({ traitsDraft })
+					: activeSection === "assets"
+						? `
 					<section class="pet-console-panel" data-console-panel="assets">
 						<div class="pet-console-section__header">
 							<div class="pet-console-section__heading">
@@ -1998,15 +2007,16 @@ function renderConsoleMarkup({
 						}
 					</section>
 				`.trim()
-				: activeSection === "gallery"
-					? renderGalleryPanel({
-							systemItems: systemGalleryItems,
-							galleryItems: scopedGalleryItems,
-							openMenuId: openGalleryMenuId,
-							preferencesSnapshot: { gallerySystemItemNames },
-						})
-					: activeSection === "parameters"
-						? `
+						: activeSection === "gallery"
+							? renderGalleryPanel({
+									systemItems: galleryPanelSystemItems,
+									galleryItems: scopedGalleryItems,
+									usage: galleryUsage,
+									openMenuId: openGalleryMenuId,
+									preferencesSnapshot: { gallerySystemItemNames },
+								})
+							: activeSection === "parameters"
+								? `
 					<section class="pet-console-panel" data-console-panel="parameters">
 						<div class="pet-console-section__header">
 							<div class="pet-console-section__heading">
@@ -2044,7 +2054,7 @@ function renderConsoleMarkup({
 						</details>
 					</section>
 				`.trim()
-						: `
+								: `
 						<section class="pet-console-panel" data-console-panel="divider" data-console-panel-tone="advanced">
 							<div class="pet-console-section__header">
 								<div class="pet-console-section__heading">
@@ -2109,7 +2119,10 @@ function createDefaultSuitePackageExporter(): PetSuitePackageExporter {
 
 	return {
 		async exportActiveSuite(preferences) {
-			const archiveBytes = await exportActivePetSuitePackageArchive(preferences, driver);
+			const archiveBytes = await exportActivePetSuitePackageArchive(
+				preferences,
+				driver,
+			);
 			if (!archiveBytes) {
 				return { status: "failed" };
 			}
@@ -2120,7 +2133,9 @@ function createDefaultSuitePackageExporter(): PetSuitePackageExporter {
 				`${sanitizeSuitePackageFileName(activeSuite.name)}.zpet`,
 			);
 
-			return savedPath ? { status: "saved", path: savedPath } : { status: "cancelled" };
+			return savedPath
+				? { status: "saved", path: savedPath }
+				: { status: "cancelled" };
 		},
 	};
 }
@@ -2160,7 +2175,10 @@ function sanitizeSuitePackageFileName(name: string): string {
 	return normalizedName.length > 0 ? normalizedName : "z-pet-suite";
 }
 
-export function downloadSuitePackageArchive(bytes: Uint8Array, fileName: string): void {
+export function downloadSuitePackageArchive(
+	bytes: Uint8Array,
+	fileName: string,
+): void {
 	const blob = new Blob([bytes], { type: "application/octet-stream" });
 	const url = URL.createObjectURL(blob);
 	const anchor = document.createElement("a");
@@ -2177,7 +2195,14 @@ export function downloadSuitePackageArchive(bytes: Uint8Array, fileName: string)
 
 export function mountPetConsoleApp(
 	root: HTMLElement,
-	{ appearance, storage, bundledGalleryItems = [], suitePackageExporter = createDefaultSuitePackageExporter(), suitePackageImporter = createDefaultSuitePackageImporter(), installedAssetRegistry }: MountPetConsoleAppOptions,
+	{
+		appearance,
+		storage,
+		bundledGalleryItems = [],
+		suitePackageExporter = createDefaultSuitePackageExporter(),
+		suitePackageImporter = createDefaultSuitePackageImporter(),
+		installedAssetRegistry,
+	}: MountPetConsoleAppOptions,
 ): () => void {
 	const url = new URL(window.location.href);
 	const preferencesStorage = resolveStorage(storage);
@@ -2249,10 +2274,9 @@ export function mountPetConsoleApp(
 			delete preview.dataset.petEffectPresets;
 		}
 
-		preview.closest<HTMLElement>("[data-terminal-preview-stage]")?.setAttribute(
-			"data-terminal-preview-stage",
-			"runtime-action",
-		);
+		preview
+			.closest<HTMLElement>("[data-terminal-preview-stage]")
+			?.setAttribute("data-terminal-preview-stage", "runtime-action");
 	}
 
 	function setTerminalPreviewIdleState(preview: HTMLElement): void {
@@ -2260,10 +2284,9 @@ export function mountPetConsoleApp(
 		delete preview.dataset.petAppliedActionId;
 		delete preview.dataset.petPlaybackMode;
 		delete preview.dataset.petEffectPresets;
-		preview.closest<HTMLElement>("[data-terminal-preview-stage]")?.setAttribute(
-			"data-terminal-preview-stage",
-			"runtime-idle",
-		);
+		preview
+			.closest<HTMLElement>("[data-terminal-preview-stage]")
+			?.setAttribute("data-terminal-preview-stage", "runtime-idle");
 	}
 
 	function parseTerminalPreviewEffectPresets(
@@ -2275,8 +2298,9 @@ export function mountPetConsoleApp(
 
 		return effectPresets
 			.split(/\s+/u)
-			.filter((preset): preset is PetActionEffectPreset =>
-				preset in PET_ACTION_EFFECT_PRESET_SEMANTICS,
+			.filter(
+				(preset): preset is PetActionEffectPreset =>
+					preset in PET_ACTION_EFFECT_PRESET_SEMANTICS,
 			);
 	}
 
@@ -2398,15 +2422,9 @@ export function mountPetConsoleApp(
 				appearance,
 				preferencesSnapshot.appearanceSources,
 			),
-			createSuiteScopedBundledGalleryItems(
-				bundledGalleryItems,
-				activeSuite,
-			),
+			createSuiteScopedBundledGalleryItems(bundledGalleryItems, activeSuite),
 		);
-		const galleryItems = createSuiteScopedGalleryItems(
-			preferencesSnapshot.galleryItems,
-			activeSuite,
-		);
+		const galleryItems = createSuiteScopedGalleryItems(activeSuite);
 		const visibleSystemItems = systemItems.filter(
 			(item) =>
 				!shouldHideUserGalleryDuplicateSystemItem({
@@ -2427,7 +2445,9 @@ export function mountPetConsoleApp(
 		galleryItems: PetGalleryItem[];
 		allItems: (PetGalleryItem | PetSystemGalleryItem)[];
 	} {
-		const latestPreferences = loadPetPreferences(preferencesStorage, { installedAssetRegistry });
+		const latestPreferences = loadPetPreferences(preferencesStorage, {
+			installedAssetRegistry,
+		});
 		syncPreferencesSnapshot(latestPreferences);
 		return createTerminalPickerCatalog(latestPreferences);
 	}
@@ -2622,7 +2642,10 @@ export function mountPetConsoleApp(
 			"--divider-percent",
 			String(preferences.dividerPercent),
 		);
-		dividerHandle?.setAttribute("aria-valuenow", String(preferences.dividerPercent));
+		dividerHandle?.setAttribute(
+			"aria-valuenow",
+			String(preferences.dividerPercent),
+		);
 		dividerHandle?.setAttribute(
 			"aria-valuetext",
 			`Head area ${preferences.dividerPercent}%, Shy area ${shyAreaPercent}%`,
@@ -2652,7 +2675,6 @@ export function mountPetConsoleApp(
 			dividerPercent: preferences.dividerPercent,
 			appearance: appearanceConfig,
 			appearanceSources: preferences.appearanceSources,
-			galleryItems: preferences.galleryItems,
 			gallerySystemItemNames: preferences.gallerySystemItemNames,
 			suiteLibrary: preferences.suiteLibrary,
 			terminalActionGroupSettings: preferences.terminalActionGroupSettings,
@@ -2727,7 +2749,8 @@ export function mountPetConsoleApp(
 					preference: preferenceInput.value,
 					personality: PET_TRAIT_DIMENSIONS.reduce<
 						Record<PetTraitDimension, number>
-					>((nextPersonality, trait) => {
+					>(
+						(nextPersonality, trait) => {
 							nextPersonality[trait.id] = clampPetTraitScore(
 								Number(personalityInputs[trait.id]?.value ?? 50),
 							);
@@ -2757,13 +2780,13 @@ export function mountPetConsoleApp(
 				}
 
 				if (toneDisplay) {
-					toneDisplay.textContent = resolvePetTraitsDominantSummary(traitsDraft);
+					toneDisplay.textContent =
+						resolvePetTraitsDominantSummary(traitsDraft);
 				}
 
 				if (preferenceDisplay) {
-					preferenceDisplay.textContent = resolvePetTraitsPreferencePreview(
-						traitsDraft,
-					);
+					preferenceDisplay.textContent =
+						resolvePetTraitsPreferencePreview(traitsDraft);
 				}
 
 				PET_TRAIT_DIMENSIONS.forEach((trait) => {
@@ -2888,7 +2911,8 @@ export function mountPetConsoleApp(
 				importAction.disabled = true;
 
 				try {
-					const importResult = await suitePackageImporter.importSuitePackage(preferences);
+					const importResult =
+						await suitePackageImporter.importSuitePackage(preferences);
 					if (importResult.status === "cancelled") {
 						return;
 					}
@@ -2936,7 +2960,8 @@ export function mountPetConsoleApp(
 				exportAction.disabled = true;
 
 				try {
-					const exportResult = await suitePackageExporter.exportActiveSuite(preferences);
+					const exportResult =
+						await suitePackageExporter.exportActiveSuite(preferences);
 					if (exportResult.status === "failed") {
 						toastController.show({
 							title: "导出失败",
@@ -3023,7 +3048,10 @@ export function mountPetConsoleApp(
 						(candidate) => candidate.id === suiteId,
 					);
 
-					if (!suite || !canShowSuiteDeleteAction(suite, preferences.suiteLibrary)) {
+					if (
+						!suite ||
+						!canShowSuiteDeleteAction(suite, preferences.suiteLibrary)
+					) {
 						return;
 					}
 
@@ -3048,13 +3076,18 @@ export function mountPetConsoleApp(
 					(candidate) => candidate.id === suiteId,
 				);
 
-				if (!suite || !canShowSuiteDeleteAction(suite, preferences.suiteLibrary)) {
+				if (
+					!suite ||
+					!canShowSuiteDeleteAction(suite, preferences.suiteLibrary)
+				) {
 					pendingDeleteSuiteId = null;
 					syncMarkup();
 					return;
 				}
 
-				applyLocalPreferenceUpdate(() => preferencesService.deleteSuite(suiteId));
+				applyLocalPreferenceUpdate(() =>
+					preferencesService.deleteSuite(suiteId),
+				);
 				openSuiteMenuId = null;
 				pendingDeleteSuiteId = null;
 				resetTerminalPickerState();
@@ -3294,21 +3327,28 @@ export function mountPetConsoleApp(
 				action.addEventListener("click", async () => {
 					const actionType = action.dataset.galleryAction;
 					if (actionType === "details") {
-						await openGalleryDetailWindow(action.dataset.galleryItemId ?? null);
+						await openGalleryDetailWindow(
+							action.dataset.galleryItemId ?? null,
+						);
 						return;
 					}
 
-					openGalleryMenuId = null;
-					syncGalleryMenuState();
-					if (actionType === "delete") {
-						toastController.show({
-							title: "暂不支持删除",
-							message: "图片库删除功能稍后开放。",
-						});
-					}
+						if (actionType === "delete") {
+							applyLocalPreferenceUpdate(() =>
+								preferencesService.deleteGalleryItem(
+									action.dataset.galleryItemId ?? "",
+								),
+							);
+							openGalleryMenuId = null;
+							syncMarkup();
+							return;
+						}
+
+						openGalleryMenuId = null;
+						syncGalleryMenuState();
+					});
 				});
-			});
-		}
+			}
 
 		if (activeSection === "divider") {
 			const dividerPreviewFrame = root.querySelector<HTMLElement>(
@@ -3489,7 +3529,8 @@ export function mountPetConsoleApp(
 				const getActiveFilterLabel = (): string => {
 					const activeAction = filterActions.find(
 						(action) =>
-							action.dataset.terminalStateFilter === activeTerminalActionGroupFilter,
+							action.dataset.terminalStateFilter ===
+							activeTerminalActionGroupFilter,
 					);
 
 					return activeAction?.textContent?.trim() ?? "全部";
@@ -3499,8 +3540,9 @@ export function mountPetConsoleApp(
 					actionCards.filter(
 						(card) =>
 							activeTerminalActionGroupFilter === "all" ||
-							card.dataset.terminalStateGroup === activeTerminalActionGroupFilter,
-						);
+							card.dataset.terminalStateGroup ===
+								activeTerminalActionGroupFilter,
+					);
 
 				const syncTerminalActionGroupListView = (): void => {
 					const candidates = getVisibleCardCandidates();
@@ -3526,7 +3568,8 @@ export function mountPetConsoleApp(
 					filterActions.forEach((action) => {
 						action.setAttribute(
 							"aria-pressed",
-							action.dataset.terminalStateFilter === activeTerminalActionGroupFilter
+							action.dataset.terminalStateFilter ===
+								activeTerminalActionGroupFilter
 								? "true"
 								: "false",
 						);
@@ -3545,7 +3588,8 @@ export function mountPetConsoleApp(
 					}
 
 					if (nextPageAction) {
-						nextPageAction.disabled = activeTerminalActionGroupPage >= pageCount;
+						nextPageAction.disabled =
+							activeTerminalActionGroupPage >= pageCount;
 					}
 				};
 
