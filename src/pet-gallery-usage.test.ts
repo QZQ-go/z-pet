@@ -1,0 +1,140 @@
+import { describe, expect, it } from "vitest";
+import {
+	collectGalleryAssetUsage,
+	resolveGalleryItemUsage,
+} from "./pet-gallery-usage";
+import { DEFAULT_PET_REST_CONFIG } from "./pet-runtime-contract";
+
+describe("pet-gallery-usage", () => {
+	it("marks active suite appearance refs as active and locked", () => {
+		const usage = collectGalleryAssetUsage({
+			activeSuiteId: "suite-1",
+			suites: [
+				{
+					id: "suite-1",
+					name: "Imported Pet",
+					restConfig: DEFAULT_PET_REST_CONFIG,
+					appearanceSources: {},
+					appearanceRefs: {
+						idle: { type: "user", assetId: "user:imported/pkg-1/idle" },
+					},
+					terminalActionGroupSettings: {},
+					createdActionGroups: [],
+					galleryItems: [],
+				},
+			],
+		});
+
+		expect(usage.byAssetId["user:imported/pkg-1/idle"]).toEqual({
+			active: true,
+			locked: true,
+		});
+	});
+
+	it("marks legacy active suite appearance sources as active by src", () => {
+		const usage = collectGalleryAssetUsage({
+			activeSuiteId: "suite-1",
+			suites: [
+				{
+					id: "suite-1",
+					name: "Imported Pet",
+					restConfig: DEFAULT_PET_REST_CONFIG,
+					appearanceSources: {
+						idle: "asset://local/imported/pkg-1/idle.webp",
+					},
+					appearanceRefs: {},
+					terminalActionGroupSettings: {},
+					createdActionGroups: [],
+					galleryItems: [],
+				},
+			],
+		});
+
+		expect(usage.bySrc["asset://local/imported/pkg-1/idle.webp"]).toEqual({
+			active: true,
+			locked: true,
+		});
+	});
+
+	it("resolves gallery item usage by stable asset id before src", () => {
+		const usage = collectGalleryAssetUsage({
+			activeSuiteId: "suite-1",
+			suites: [
+				{
+					id: "suite-1",
+					name: "Imported Pet",
+					restConfig: DEFAULT_PET_REST_CONFIG,
+					appearanceSources: {},
+					appearanceRefs: {
+						idle: { type: "user", assetId: "user:imported/pkg-1/idle" },
+					},
+					terminalActionGroupSettings: {},
+					createdActionGroups: [],
+					galleryItems: [],
+				},
+			],
+		});
+
+		expect(
+			resolveGalleryItemUsage(
+				{
+					id: "suite-1-gallery-idle",
+					name: "idle",
+					originalImageName: "idle.webp",
+					userImageName: "",
+					src: "/stale-render-src.webp",
+					assetId: "user:imported/pkg-1/idle",
+					suiteId: "suite-1",
+				},
+				usage,
+			),
+		).toEqual({ active: true, locked: true });
+	});
+
+	it("merges stable asset id and legacy src usage for gallery items", () => {
+		const usage = collectGalleryAssetUsage({
+			activeSuiteId: "suite-1",
+			suites: [
+				{
+					id: "suite-1",
+					name: "Active Pet",
+					restConfig: DEFAULT_PET_REST_CONFIG,
+					appearanceSources: {
+						idle: "/idle.webp",
+					},
+					appearanceRefs: {},
+					terminalActionGroupSettings: {},
+					createdActionGroups: [],
+					galleryItems: [],
+				},
+				{
+					id: "suite-2",
+					name: "Inactive Pet",
+					restConfig: DEFAULT_PET_REST_CONFIG,
+					appearanceSources: {},
+					appearanceRefs: {
+						idle: { type: "user", assetId: "user:imported/pkg-1/idle" },
+					},
+					terminalActionGroupSettings: {},
+					createdActionGroups: [],
+					galleryItems: [],
+				},
+			],
+		});
+
+		expect(
+			resolveGalleryItemUsage(
+				{
+					id: "suite-1-gallery-idle",
+					name: "idle",
+					originalImageName: "idle.webp",
+					userImageName: "",
+					src: "/idle.webp",
+					assetId: "user:imported/pkg-1/idle",
+					suiteId: "suite-1",
+				},
+				usage,
+			),
+		).toEqual({ active: true, locked: true });
+	});
+});
