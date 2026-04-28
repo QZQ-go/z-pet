@@ -2050,16 +2050,15 @@ function renderConsoleMarkup({
 								<div class="pet-console-section__heading">
 									<p class="pet-console-section__eyebrow">Advanced</p>
 									<h2>高级设置</h2>
-									<p class="pet-console-section__caption">这里收纳低频技术项。当前保留分割线位置调节，并继续提供实时预览、输出标签与本地持久化。</p>
+									<p class="pet-console-section__caption">这里收纳低频技术项。现在可以直接拖动待机预览里的分割线，并继续提供实时标签与本地持久化。</p>
 								</div>
-							</div>
-							<div class="pet-console-section__summary" data-console-summary="divider">
-								<p>拖动滑杆时会保持当前输入节点稳定，并同步更新待机预览中的分割线、Head pat 标签与 Shy zone 标签。</p>
 							</div>
 							<div class="pet-console-divider-grid">
 								<div class="pet-console-divider-preview" data-divider-preview style="--divider-percent: ${dividerPercent}">
+									<span class="pet-console-divider-preview__help" data-divider-help tabindex="0" aria-label="查看分割线拖动说明" aria-describedby="console-divider-help-tooltip"><svg data-divider-help-icon viewBox="0 0 20 20" width="14" height="14" aria-hidden="true" focusable="false"><circle cx="10" cy="10" r="8" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M10 8.7v5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><circle cx="10" cy="5.9" r="1" fill="currentColor"/></svg></span>
+									<span class="pet-console-divider-preview__tooltip" id="console-divider-help-tooltip" data-divider-help-tooltip role="tooltip">把鼠标放到预览中的横线上拖动；键盘用户可聚焦横线后用 ↑ / ↓ 或 PageUp / PageDown 调整。</span>
 									<p class="pet-console-asset-card__preview-label">Idle preview</p>
-									<div class="pet-console-divider-preview__frame">
+									<div class="pet-console-divider-preview__frame" data-divider-preview-frame>
 										<div class="pet-console-divider-preview__zone pet-console-divider-preview__zone--head" aria-hidden="true"></div>
 										<div class="pet-console-divider-preview__zone pet-console-divider-preview__zone--body" aria-hidden="true"></div>
 										<img
@@ -2068,7 +2067,19 @@ function renderConsoleMarkup({
 											src="${idlePreviewSrc}"
 											alt="Idle divider preview"
 										/>
-										<div class="pet-console-divider-preview__line" aria-hidden="true"></div>
+										<div
+											class="pet-console-divider-preview__line"
+											data-divider-handle
+											role="slider"
+											tabindex="0"
+											aria-label="调整桌宠分割线"
+											aria-orientation="vertical"
+											aria-valuemin="0"
+											aria-valuemax="100"
+											aria-valuenow="${dividerPercent}"
+											aria-valuetext="Head area ${dividerPercent}%, Shy area ${shyAreaPercent}%"
+											aria-grabbed="false"
+										></div>
 										<div class="pet-console-divider-preview__copy pet-console-divider-preview__copy--head" data-divider-preview-head>
 											<span>Head pat</span>
 											<strong>${dividerPercent}%</strong>
@@ -2078,17 +2089,6 @@ function renderConsoleMarkup({
 											<strong>${shyAreaPercent}%</strong>
 										</div>
 									</div>
-								</div>
-								<div class="pet-console-slider-grid pet-console-slider-grid--single">
-									<label class="pet-console-field" for="console-divider-percent">
-										<div class="pet-console-field__header">
-											<span class="pet-console-field__title">分割线位置</span>
-											<output data-setting-output="divider-head">Head area ${dividerPercent}%</output>
-										</div>
-										<input id="console-divider-percent" data-setting="divider-percent" type="range" min="0" max="100" step="1" value="${dividerPercent}" />
-										<span class="pet-console-field__hint">Drag the split to preview the head-pat zone against the shy zone on the idle thumbnail.</span>
-										<output data-setting-output="divider-body">Shy area ${shyAreaPercent}%</output>
-									</label>
 								</div>
 							</div>
 						</section>
@@ -2217,12 +2217,18 @@ export function mountPetConsoleApp(
 	let isImportingSuitePackage = false;
 	const terminalOncePreviewTimers = new Set<ReturnType<typeof setTimeout>>();
 	let isApplyingLocalPreferenceWrite = false;
+	let detachDividerDragListeners: (() => void) | null = null;
 
 	function clearTerminalOncePreviewTimers(): void {
 		terminalOncePreviewTimers.forEach((timerId) => {
 			clearTimeout(timerId);
 		});
 		terminalOncePreviewTimers.clear();
+	}
+
+	function clearDividerDragListeners(): void {
+		detachDividerDragListeners?.();
+		detachDividerDragListeners = null;
 	}
 
 	function setTerminalPreviewActionState(preview: HTMLElement): void {
@@ -2601,11 +2607,8 @@ export function mountPetConsoleApp(
 		const dividerPreview = root.querySelector<HTMLElement>(
 			"[data-divider-preview]",
 		);
-		const dividerHeadOutput = root.querySelector<HTMLOutputElement>(
-			'[data-setting-output="divider-head"]',
-		);
-		const dividerBodyOutput = root.querySelector<HTMLOutputElement>(
-			'[data-setting-output="divider-body"]',
+		const dividerHandle = root.querySelector<HTMLElement>(
+			"[data-divider-handle]",
 		);
 		const dividerHeadLabel = root.querySelector<HTMLElement>(
 			"[data-divider-preview-head] strong",
@@ -2619,14 +2622,11 @@ export function mountPetConsoleApp(
 			"--divider-percent",
 			String(preferences.dividerPercent),
 		);
-
-		if (dividerHeadOutput) {
-			dividerHeadOutput.textContent = `Head area ${preferences.dividerPercent}%`;
-		}
-
-		if (dividerBodyOutput) {
-			dividerBodyOutput.textContent = `Shy area ${shyAreaPercent}%`;
-		}
+		dividerHandle?.setAttribute("aria-valuenow", String(preferences.dividerPercent));
+		dividerHandle?.setAttribute(
+			"aria-valuetext",
+			`Head area ${preferences.dividerPercent}%, Shy area ${shyAreaPercent}%`,
+		);
 
 		if (dividerHeadLabel) {
 			dividerHeadLabel.textContent = `${preferences.dividerPercent}%`;
@@ -2642,6 +2642,7 @@ export function mountPetConsoleApp(
 		galleryRootEventsController = null;
 		suiteRootEventsController?.abort();
 		suiteRootEventsController = null;
+		clearDividerDragListeners();
 		clearTerminalOncePreviewTimers();
 
 		consoleMarkupHost.innerHTML = renderConsoleMarkup({
@@ -3310,28 +3311,47 @@ export function mountPetConsoleApp(
 		}
 
 		if (activeSection === "divider") {
-			const dividerInput = root.querySelector<HTMLInputElement>(
-				'[data-setting="divider-percent"]',
+			const dividerPreviewFrame = root.querySelector<HTMLElement>(
+				"[data-divider-preview-frame]",
+			);
+			const dividerHandle = root.querySelector<HTMLElement>(
+				"[data-divider-handle]",
 			);
 
-			if (!dividerInput) {
+			if (!dividerPreviewFrame || !dividerHandle) {
 				throw new Error("Console divider controls failed to mount");
 			}
 
 			let lastCommittedDividerPercentToast = preferences.dividerPercent;
+			let isDraggingDivider = false;
 
-			dividerInput.addEventListener("input", () => {
+			const getDividerPercentFromClientY = (clientY: number): number => {
+				const rect = dividerPreviewFrame.getBoundingClientRect();
+
+				if (rect.height <= 0) {
+					return preferences.dividerPercent;
+				}
+
+				return clampDividerPercent(
+					Math.round(((clientY - rect.top) / rect.height) * 100),
+				);
+			};
+
+			const applyDividerPercent = (nextDividerPercent: number): void => {
+				const clampedDividerPercent = clampDividerPercent(nextDividerPercent);
+
+				if (clampedDividerPercent === preferences.dividerPercent) {
+					return;
+				}
+
 				applyLocalPreferenceUpdate(() =>
-					preferencesService.setDividerPercent(
-						clampDividerPercent(Number(dividerInput.value)),
-					),
+					preferencesService.setDividerPercent(clampedDividerPercent),
 				);
 				syncDividerPanel();
-			});
-			dividerInput.addEventListener("change", () => {
-				const nextDividerPercent = clampDividerPercent(
-					Number(dividerInput.value),
-				);
+			};
+
+			const commitDividerPercentToast = (): void => {
+				const nextDividerPercent = preferences.dividerPercent;
 
 				if (nextDividerPercent === lastCommittedDividerPercentToast) {
 					return;
@@ -3343,7 +3363,87 @@ export function mountPetConsoleApp(
 					message: `Head area ${nextDividerPercent}%`,
 					tone: "success",
 				});
-			});
+			};
+
+			const stopDividerDrag = (): void => {
+				if (!isDraggingDivider) {
+					return;
+				}
+
+				isDraggingDivider = false;
+				delete dividerPreviewFrame.dataset.dividerDragging;
+				dividerHandle.setAttribute("aria-grabbed", "false");
+				clearDividerDragListeners();
+				commitDividerPercentToast();
+			};
+
+			const handleDividerMouseMove = (event: MouseEvent): void => {
+				if (!isDraggingDivider) {
+					return;
+				}
+
+				event.preventDefault();
+				applyDividerPercent(getDividerPercentFromClientY(event.clientY));
+			};
+
+			const handleDividerMouseUp = (event: MouseEvent): void => {
+				if (!isDraggingDivider) {
+					return;
+				}
+
+				event.preventDefault();
+				stopDividerDrag();
+			};
+
+			const startDividerDrag = (event: MouseEvent): void => {
+				if (event.button !== 0) {
+					return;
+				}
+
+				event.preventDefault();
+				event.stopPropagation();
+				clearDividerDragListeners();
+				isDraggingDivider = true;
+				dividerPreviewFrame.dataset.dividerDragging = "true";
+				dividerHandle.setAttribute("aria-grabbed", "true");
+				applyDividerPercent(getDividerPercentFromClientY(event.clientY));
+				window.addEventListener("mousemove", handleDividerMouseMove);
+				window.addEventListener("mouseup", handleDividerMouseUp);
+				detachDividerDragListeners = () => {
+					window.removeEventListener("mousemove", handleDividerMouseMove);
+					window.removeEventListener("mouseup", handleDividerMouseUp);
+				};
+			};
+
+			const handleDividerKeydown = (event: KeyboardEvent): void => {
+				const step = event.shiftKey ? 10 : 1;
+				let nextDividerPercent: number | null = null;
+
+				if (event.key === "ArrowUp" || event.key === "ArrowLeft") {
+					nextDividerPercent = preferences.dividerPercent - step;
+				} else if (event.key === "ArrowDown" || event.key === "ArrowRight") {
+					nextDividerPercent = preferences.dividerPercent + step;
+				} else if (event.key === "PageUp") {
+					nextDividerPercent = preferences.dividerPercent - 10;
+				} else if (event.key === "PageDown") {
+					nextDividerPercent = preferences.dividerPercent + 10;
+				} else if (event.key === "Home") {
+					nextDividerPercent = 0;
+				} else if (event.key === "End") {
+					nextDividerPercent = 100;
+				}
+
+				if (nextDividerPercent === null) {
+					return;
+				}
+
+				event.preventDefault();
+				applyDividerPercent(nextDividerPercent);
+				commitDividerPercentToast();
+			};
+
+			dividerHandle.addEventListener("mousedown", startDividerDrag);
+			dividerHandle.addEventListener("keydown", handleDividerKeydown);
 		}
 
 		if (activeSection === "assets") {
@@ -3841,6 +3941,7 @@ export function mountPetConsoleApp(
 		galleryRootEventsController?.abort();
 		suiteRootEventsController?.abort();
 		suiteRootEventsController = null;
+		clearDividerDragListeners();
 		clearTerminalOncePreviewTimers();
 		unsubscribePreferences();
 		window.removeEventListener("storage", handleStorage);
