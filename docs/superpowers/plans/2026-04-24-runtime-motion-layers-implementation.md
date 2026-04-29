@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Migrate runtime applied-action rendering from single `.pet-image` animation selectors to stable motion layers that share the same preset-to-layer semantics as terminal and playground preview.
+**Goal:** Migrate runtime applied-action rendering from single `.pet-image` animation selectors to stable motion layers that share the same preset-to-layer semantics as action editor and playground preview.
 
 **Architecture:** Keep action item and applied-action payloads stable: `effectPresets` and `playbackMode` continue to flow through `data-pet-effect-presets` and `data-pet-playback-mode`. Add a runtime motion layer DOM contract under each visible face, then move each preset selector to its canonical layer (`frame`, `tilt`, `scale`, `mask`, `image`) so multiple presets compose without hand-written combination selectors.
 
@@ -17,7 +17,7 @@
 - Modify `src/styles.css`: move runtime preset selectors from `.pet-image` to the canonical runtime motion layer classes.
 - Modify `src/styles.test.ts`: assert each preset targets the correct runtime layer and does not rely on permanent combination selectors.
 - Modify `src/pet-runtime-renderer.test.ts` or `src/pet-stage.test.ts`: assert runtime DOM contains the layer stack for both front and back faces.
-- Optional follow-up only if selectors require it: `src/pet-console-app.ts` and related tests should stay unchanged in this migration because terminal preview already has wrapper layers.
+- Optional follow-up only if selectors require it: `src/pet-console-app.ts` and related tests should stay unchanged in this migration because action editor preview already has wrapper layers.
 
 ## Canonical Runtime Layer Contract
 
@@ -174,7 +174,7 @@ Run: `npx vitest run src/styles.test.ts`
 
 Expected: PASS.
 
-### Task 4: Verify terminal/playground preview remains aligned by semantics
+### Task 4: Verify action editor/playground preview remains aligned by semantics
 
 **Files:**
 - Modify: `src/pet-console-app.test.ts` only if existing assertions need updated wording.
@@ -185,7 +185,7 @@ Expected: PASS.
 
 Run: `npx vitest run src/pet-console-app.test.ts src/pet-playground-action-review-demo.test.ts`
 
-Expected: PASS. The migration should not require terminal or playground markup changes.
+Expected: PASS. The migration should not require action editor or playground markup changes.
 
 - [ ] **Step 2: If tests fail, update only assumptions made invalid by runtime layering**
 
@@ -196,7 +196,7 @@ Allowed updates:
 
 Forbidden updates:
 
-- changing terminal preview to invent a new preset mapping;
+- changing action editor preview to invent a new preset mapping;
 - making preview consume a separate motion semantics table;
 - weakening assertions that protect `data-action-review-preview-stage` wrapper order.
 
@@ -231,7 +231,7 @@ Verify:
 - `sleepy-float` / 昏昏漂浮 shows vertical bob and opacity breathing together;
 - `soft-breath` still shows bob + micro tilt;
 - `stretch-pop` still shows bounce + scale;
-- terminal preview and runtime no longer need a special hand-written selector for the sleepy-float combination.
+- action editor preview and runtime no longer need a special hand-written selector for the sleepy-float combination.
 
 ## Commit Strategy
 

@@ -1,17 +1,17 @@
-# Terminal Library-Only Replacement Design
+# Action Editor Library-Only Replacement Design
 
 ## Background
 
-The current desktop pet terminal experience in `src/pet-console-app.ts` still treats asset replacement as a direct file-upload flow. In the action-group detail area, users can currently pick a local file and write it into `appearanceSources[slot]`. That behavior no longer matches the intended product direction.
+The current desktop pet action editor experience in `src/pet-console-app.ts` still treats asset replacement as a direct file-upload flow. In the action-group detail area, users can currently pick a local file and write it into `appearanceSources[slot]`. That behavior no longer matches the intended product direction.
 
-The approved direction is to narrow the entry point: users should replace terminal assets by choosing from the existing image library, not by importing a new local file from the terminal detail view. At the same time, the current `导入图片` button styling reads more like a file-input affordance than a control-panel action, so it drifts away from the project’s Apple-leaning, low-noise button language.
+The approved direction is to narrow the entry point: users should replace action editor assets by choosing from the existing image library, not by importing a new local file from the action editor detail view. At the same time, the current `导入图片` button styling reads more like a file-input affordance than a control-panel action, so it drifts away from the project’s Apple-leaning, low-noise button language.
 
-This design updates the terminal detail flow so replacement remains slot-aware, but the only replacement source is the image library. It also restyles the primary action so it matches the existing console button system instead of looking like a standalone upload control.
+This design updates the action editor detail flow so replacement remains slot-aware, but the only replacement source is the image library. It also restyles the primary action so it matches the existing console button system instead of looking like a standalone upload control.
 
 ## Goals
 
-- Remove the direct local-upload entry from the desktop pet terminal detail view.
-- Make image-library selection the only replacement source available from the terminal flow.
+- Remove the direct local-upload entry from the desktop pet action editor detail view.
+- Make image-library selection the only replacement source available from the action editor flow.
 - Preserve the editing context so users always know which action-group slot they are replacing.
 - Keep persistence and live refresh flowing through the existing `appearanceSources[slot]` path.
 - Restyle the main replacement button so it matches the current control-panel button language.
@@ -28,7 +28,7 @@ This design updates the terminal detail flow so replacement remains slot-aware, 
 
 The approved direction is:
 
-- remove terminal-local file upload from the action-group detail flow
+- remove action-editor-local file upload from the action-group detail flow
 - keep replacement anchored to the currently edited slot
 - enter the existing image-library surface from that slot context
 - apply the selected library item directly to the current slot
@@ -36,7 +36,7 @@ The approved direction is:
 
 The intended experience is:
 
-1. The user opens a terminal action-group detail.
+1. The user opens a action editor action-group detail.
 2. The detail area shows which slot is being edited.
 3. The primary action reads `从图片库选择` instead of `导入图片`.
 4. Clicking that action takes the user into the existing library flow while retaining the current target slot.
@@ -46,9 +46,9 @@ The intended experience is:
 
 ### 1. Slot Context Must Stay Visible
 
-The terminal detail panel must continue to own the replacement context. The user should never need to remember which slot they were editing after entering the library.
+The action editor detail panel must continue to own the replacement context. The user should never need to remember which slot they were editing after entering the library.
 
-The UI therefore needs a lightweight piece of state representing the current replacement target, scoped to the terminal editor. That context should survive the transition from action-group detail into the library selection surface and back again.
+The UI therefore needs a lightweight piece of state representing the current replacement target, scoped to the action editor editor. That context should survive the transition from action-group detail into the library selection surface and back again.
 
 ### 2. Replace Upload With Library Selection
 
@@ -62,7 +62,7 @@ This action does not open a native file picker. It routes the user into the exis
 
 ### 3. Library Selection Is Immediate Apply
 
-Once the terminal enters library-selection mode, each selectable library item should be able to apply itself back to the current slot.
+Once the action editor enters library-selection mode, each selectable library item should be able to apply itself back to the current slot.
 
 This flow should be **select-and-apply**, not select-then-confirm, because:
 
@@ -80,7 +80,7 @@ The exact return animation can follow existing navigation behavior, but the resu
 
 ## Library Surface Behavior
 
-The existing gallery/library area currently behaves primarily as browse/preview UI. For this redesign, it must gain a terminal-aware selection mode.
+The existing gallery/library area currently behaves primarily as browse/preview UI. For this redesign, it must gain a action-editor-aware selection mode.
 
 In that mode:
 
@@ -88,13 +88,13 @@ In that mode:
 - gallery items should expose a clear “apply to current slot” interaction
 - browse and preview capabilities should remain available, but replacement must now be a first-class action rather than an implied side effect
 
-The key design principle is that the library is not becoming a separate editor with its own persistence model. It is acting as the source chooser for the current terminal slot.
+The key design principle is that the library is not becoming a separate editor with its own persistence model. It is acting as the source chooser for the current action editor slot.
 
 ## Visual Design
 
 ### Button Semantics
 
-The current `导入图片` button styling should be retired from the terminal detail flow because it visually suggests a file-upload control. The replacement action should instead use the project’s existing control-panel button language.
+The current `导入图片` button styling should be retired from the action editor detail flow because it visually suggests a file-upload control. The replacement action should instead use the project’s existing control-panel button language.
 
 ### Button Style Direction
 
@@ -144,9 +144,9 @@ The UI is changing how the replacement source is chosen. It is not taking over r
 
 ## Required Scope
 
-### 1. Remove Terminal Direct Upload Entry
+### 1. Remove Action Editor Direct Upload Entry
 
-- remove the file-input based replacement entry from terminal action-group detail
+- remove the file-input based replacement entry from action editor action-group detail
 - remove upload-specific copy from that surface
 
 ### 2. Add Slot-Aware Library Selection Entry
@@ -167,7 +167,7 @@ The UI is changing how the replacement source is chosen. It is not taking over r
 ### 5. Restyle the Primary Action
 
 - align the replacement CTA with the current console button design language
-- avoid native-upload affordance styling in the terminal detail view
+- avoid native-upload affordance styling in the action editor detail view
 
 ## Error Handling
 
@@ -183,7 +183,7 @@ The goal is to keep the interaction quiet but trustworthy.
 
 The implementation should be considered correct only if the following behavior is covered:
 
-1. The terminal detail view no longer renders the local file-upload replacement entry.
+1. The action editor detail view no longer renders the local file-upload replacement entry.
 2. The primary replacement action renders with the updated copy and expected console-button styling hooks.
 3. Entering library selection preserves the current slot context.
 4. Selecting a library item writes the result into the correct `appearanceSources[slot]` entry.
@@ -197,8 +197,8 @@ This design is intentionally narrow. The minimal expected implementation surface
 - `src/pet-console-app.ts`
 - `src/pet-console-app.test.ts`
 
-Additional files may need minor touch-ups if they currently assume browse-only gallery behavior, but this redesign should stay concentrated in the standalone terminal console unless a broader scope is explicitly requested.
+Additional files may need minor touch-ups if they currently assume browse-only gallery behavior, but this redesign should stay concentrated in the standalone action editor console unless a broader scope is explicitly requested.
 
 ## Summary
 
-This redesign narrows terminal asset replacement to a single approved source: the image library. It keeps the user oriented around the current slot, upgrades the library from browse-only to slot-apply behavior, and brings the primary action back into the project’s established control-panel button language. The result should feel more intentional, more consistent, and more aligned with the terminal’s actual product direction.
+This redesign narrows action editor asset replacement to a single approved source: the image library. It keeps the user oriented around the current slot, upgrades the library from browse-only to slot-apply behavior, and brings the primary action back into the project’s established control-panel button language. The result should feel more intentional, more consistent, and more aligned with the action editor’s actual product direction.

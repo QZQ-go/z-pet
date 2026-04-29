@@ -2,9 +2,9 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Promote pet action motion semantics into a shared contract module, move once-action lifecycle out of the renderer, and connect terminal save-time validation to the same handoff rules.
+**Goal:** Promote pet action motion semantics into a shared contract module, move once-action lifecycle out of the renderer, and connect action editor save-time validation to the same handoff rules.
 
-**Architecture:** The current code has already landed lightweight handoff metadata, runtime motion layer DOM, and terminal runtime-style preview markup. This plan continues from that state: extract the shared contract first, then make runtime and terminal consume it, while keeping CSS as the execution layer and renderer as an idempotent DOM sink.
+**Architecture:** The current code has already landed lightweight handoff metadata, runtime motion layer DOM, and action editor runtime-style preview markup. This plan continues from that state: extract the shared contract first, then make runtime and action editor consume it, while keeping CSS as the execution layer and renderer as an idempotent DOM sink.
 
 **Tech Stack:** Vanilla TypeScript, Vitest, DOM tests, CSS text contract tests, Vite build.
 
@@ -15,7 +15,7 @@
 - Create `src/pet-motion-contract.ts`
   - Owns `PetActionEffectPreset`, motion layer names, handoff metadata, preset semantics, preset-to-layer mapping, unsafe runtime-once rules, once duration metadata, and validation helpers.
 - Create `src/pet-motion-contract.test.ts`
-  - Locks the shared contract independently from review model, renderer, CSS, and terminal.
+  - Locks the shared contract independently from review model, renderer, CSS, and action editor.
 - Modify `src/pet-playground-action-review-model.ts`
   - Imports motion types and preset semantics from `src/pet-motion-contract.ts`.
   - Keeps action catalog, base slots, groups, and runtime registration list.
@@ -34,21 +34,21 @@
 - Modify `src/pet-runtime-renderer.test.ts`
   - Removes direct expectations that renderer owns timers.
   - Keeps dataset, face visibility, image idempotence, and flip handoff tests.
-- Modify `src/pet-terminal-model.ts`
+- Modify `src/pet-action-editor-model.ts`
   - Uses shared contract helpers to expose minimum required preview/runtime action duration when a selected template is a safe runtime action.
 - Modify `src/pet-preferences.ts`
-  - Sanitizes terminal action-group duration and selected action through shared motion validation.
+  - Sanitizes action editor action-group duration and selected action through shared motion validation.
   - Applies the same validation to created free-activity action groups.
-- Modify `src/pet-terminal-model.test.ts` and `src/pet-preferences.test.ts`
-  - Cover terminal fallback and save-time validation.
+- Modify `src/pet-action-editor-model.test.ts` and `src/pet-preferences.test.ts`
+  - Cover action editor fallback and save-time validation.
 - Modify `src/pet-console-app.test.ts`
-  - Preserve existing runtime-compatible preview markup coverage and add a focused regression that terminal previews continue using runtime motion layers after contract extraction.
+  - Preserve existing runtime-compatible preview markup coverage and add a focused regression that action editor previews continue using runtime motion layers after contract extraction.
 
 ## Existing state to preserve
 
 - `src/pet-stage.ts` already exports `renderPetMotionLayerStack()` and renders front/back runtime images through frame sublayers, tilt, scale, and mask.
-- `src/pet-console-app.ts` already renders terminal action preview through `renderTerminalRuntimePreview()` with `data-pet-effect-presets`, `data-pet-playback-mode`, and `renderPetMotionLayerStack()`.
-- `src/styles.test.ts` already checks runtime layer selectors, neutral once terminal poses, animation durations, and the unsafe image-layer preset guard.
+- `src/pet-console-app.ts` already renders action editor action preview through `renderActionEditorRuntimePreview()` with `data-pet-effect-presets`, `data-pet-playback-mode`, and `renderPetMotionLayerStack()`.
+- `src/styles.test.ts` already checks runtime layer selectors, neutral once action editor poses, animation durations, and the unsafe image-layer preset guard.
 - This plan should not reintroduce direct `.pet-image` runtime selectors for frame/tilt/scale/mask presets.
 
 ## Task 1: Extract shared motion contract
@@ -913,16 +913,16 @@ git diff -- src/pet-motion-lifecycle.ts src/pet-motion-lifecycle.test.ts src/pet
 
 Expected: renderer no longer owns completion timers; runtime owns lifecycle cleanup; no scheduler/orchestrator behavior is rewritten.
 
-## Task 4: Connect terminal save-time validation
+## Task 4: Connect action editor save-time validation
 
 **Files:**
 - Modify: `src/pet-motion-contract.ts`
-- Modify: `src/pet-terminal-model.ts`
+- Modify: `src/pet-action-editor-model.ts`
 - Modify: `src/pet-preferences.ts`
-- Modify: `src/pet-terminal-model.test.ts`
+- Modify: `src/pet-action-editor-model.test.ts`
 - Modify: `src/pet-preferences.test.ts`
 
-- [ ] **Step 1: Add terminal validation helper tests**
+- [ ] **Step 1: Add action editor validation helper tests**
 
 In `src/pet-motion-contract.test.ts`, append:
 
@@ -935,15 +935,15 @@ In `src/pet-motion-contract.test.ts`, append:
 
 Ensure `getRequiredMotionDurationMsForPresets` is imported.
 
-- [ ] **Step 2: Add terminal model summary field**
+- [ ] **Step 2: Add action editor model summary field**
 
-In `src/pet-terminal-model.ts`, import:
+In `src/pet-action-editor-model.ts`, import:
 
 ```ts
 import { getRequiredMotionDurationMsForPresets } from './pet-motion-contract';
 ```
 
-Add this property to `PetTerminalActionGroupSummary`:
+Add this property to `PetActionEditorActionGroupSummary`:
 
 ```ts
 	requiredMotionDurationMs: number | null;
@@ -959,13 +959,13 @@ Inside `createActionGroupSummary()`, after `const previewAppliedAction = selecte
 
 Then include `requiredMotionDurationMs` in the returned summary object.
 
-- [ ] **Step 3: Add terminal model test**
+- [ ] **Step 3: Add action editor model test**
 
-In `src/pet-terminal-model.test.ts`, add:
+In `src/pet-action-editor-model.test.ts`, add:
 
 ```ts
 it('exposes the required motion duration for the preview action', () => {
-	const model = createDesktopPetTerminalModel({
+	const model = createDesktopPetActionEditorModel({
 		appearanceSources: {},
 		actionGroupSettings: {
 			'rest-tiptoe': {
@@ -986,12 +986,12 @@ it('exposes the required motion duration for the preview action', () => {
 In `src/pet-preferences.test.ts`, add:
 
 ```ts
-it('clamps terminal action duration to the selected action required motion duration', () => {
+it('clamps action editor action duration to the selected action required motion duration', () => {
 	const preferences = sanitizePetPreferences({
 		petScale: 1,
 		restConfig: undefined,
 		appearanceSources: {},
-		terminalActionGroupSettings: {
+		actionEditorActionGroupSettings: {
 			'rest-tiptoe': {
 				durationMs: 500,
 				selectedAppliedActionId: 'stretch-pop',
@@ -1003,7 +1003,7 @@ it('clamps terminal action duration to the selected action required motion durat
 		dividerPercent: 50,
 	});
 
-	expect(preferences.terminalActionGroupSettings['rest-tiptoe']).toEqual({
+	expect(preferences.actionEditorActionGroupSettings['rest-tiptoe']).toEqual({
 		durationMs: 980,
 		selectedAppliedActionId: 'stretch-pop',
 	});
@@ -1014,7 +1014,7 @@ it('clamps created action group duration to the selected action required motion 
 		petScale: 1,
 		restConfig: undefined,
 		appearanceSources: {},
-		terminalActionGroupSettings: {},
+		actionEditorActionGroupSettings: {},
 		createdActionGroups: [
 			{
 				id: 'custom-tiptoe',
@@ -1049,7 +1049,7 @@ In `src/pet-preferences.ts`, add:
 import { getRequiredMotionDurationMsForPresets } from './pet-motion-contract';
 ```
 
-Add helper near `sanitizeTerminalActionGroupSetting()`:
+Add helper near `sanitizeActionEditorActionGroupSetting()`:
 
 ```ts
 function resolveRequiredMotionDurationMs(slot: PetVisualSlot, selectedAppliedActionId: string | null): number {
@@ -1065,7 +1065,7 @@ function resolveRequiredMotionDurationMs(slot: PetVisualSlot, selectedAppliedAct
 }
 ```
 
-In `sanitizeTerminalActionGroupSetting()`, after `resolvedSelectedAppliedActionId` is computed, replace the return with:
+In `sanitizeActionEditorActionGroupSetting()`, after `resolvedSelectedAppliedActionId` is computed, replace the return with:
 
 ```ts
 	return {
@@ -1098,12 +1098,12 @@ Then return:
 	};
 ```
 
-- [ ] **Step 6: Run terminal and preference tests**
+- [ ] **Step 6: Run action editor and preference tests**
 
 Run:
 
 ```bash
-npx vitest run src/pet-motion-contract.test.ts src/pet-terminal-model.test.ts src/pet-preferences.test.ts src/pet-app.test.ts
+npx vitest run src/pet-motion-contract.test.ts src/pet-action-editor-model.test.ts src/pet-preferences.test.ts src/pet-app.test.ts
 ```
 
 Expected: PASS.
@@ -1113,31 +1113,31 @@ Expected: PASS.
 Run:
 
 ```bash
-git diff -- src/pet-motion-contract.ts src/pet-terminal-model.ts src/pet-preferences.ts src/pet-terminal-model.test.ts src/pet-preferences.test.ts
+git diff -- src/pet-motion-contract.ts src/pet-action-editor-model.ts src/pet-preferences.ts src/pet-action-editor-model.test.ts src/pet-preferences.test.ts
 ```
 
-Expected: diff shows terminal duration validation and summary projection only; no UI copy or product scope changes.
+Expected: diff shows action editor duration validation and summary projection only; no UI copy or product scope changes.
 
-## Task 5: Preserve terminal/runtime preview alignment
+## Task 5: Preserve action editor/runtime preview alignment
 
 **Files:**
 - Modify: `src/pet-console-app.test.ts`
 - Modify: `src/styles.test.ts` only if imports changed in Task 1 require cleanup
 
-- [ ] **Step 1: Add focused terminal preview regression**
+- [ ] **Step 1: Add focused action editor preview regression**
 
 In `src/pet-console-app.test.ts`, add this test inside `describe("pet-console-app", ...)`:
 
 ```ts
-it('renders terminal action previews through runtime motion layers and runtime data attributes', () => {
+it('renders action editor action previews through runtime motion layers and runtime data attributes', () => {
 	const root = document.createElement('div');
 	mountPetConsoleApp(root, {
 		appearance: createTestAppearance(),
 		storage: createStorageStub(),
 	});
-	openTerminalAssetsPanel(root);
-	const card = getTerminalActionCard(root, 'rest-tiptoe');
-	const runtimePreview = card.querySelector('[data-terminal-runtime-preview="action"]');
+	openActionEditorAssetsPanel(root);
+	const card = getActionEditorActionCard(root, 'rest-tiptoe');
+	const runtimePreview = card.querySelector('[data-action-editor-runtime-preview="action"]');
 
 	expect(runtimePreview).not.toBeNull();
 	expect(runtimePreview?.getAttribute('data-pet-effect-presets')).toMatch(/\S/u);
@@ -1158,7 +1158,7 @@ Run:
 npx vitest run src/pet-console-app.test.ts src/pet-playground-action-review-demo.test.ts src/styles.test.ts
 ```
 
-Expected: PASS. Playground action review should still use `[data-action-review-preview-stage]`; terminal action preview should not.
+Expected: PASS. Playground action review should still use `[data-action-review-preview-stage]`; action editor action preview should not.
 
 - [ ] **Step 3: Checkpoint**
 
@@ -1180,7 +1180,7 @@ Expected: diff is test-only unless Task 1 import rewiring touched `styles.test.t
 Run:
 
 ```bash
-npx vitest run src/pet-motion-contract.test.ts src/pet-motion-lifecycle.test.ts src/pet-applied-actions.test.ts src/pet-runtime-renderer.test.ts src/pet-runtime.test.ts src/pet-runtime.boundary.test.ts src/styles.test.ts src/pet-terminal-model.test.ts src/pet-preferences.test.ts src/pet-console-app.test.ts src/pet-playground-action-review-demo.test.ts src/pet-app.test.ts
+npx vitest run src/pet-motion-contract.test.ts src/pet-motion-lifecycle.test.ts src/pet-applied-actions.test.ts src/pet-runtime-renderer.test.ts src/pet-runtime.test.ts src/pet-runtime.boundary.test.ts src/styles.test.ts src/pet-action-editor-model.test.ts src/pet-preferences.test.ts src/pet-console-app.test.ts src/pet-playground-action-review-demo.test.ts src/pet-app.test.ts
 ```
 
 Expected: PASS.
@@ -1213,7 +1213,7 @@ Run:
 git diff --stat
 ```
 
-Expected: diff includes the shared motion contract, lifecycle extraction, terminal validation, and tests. It should not include generated output under `dist/`, `src-tauri/target`, or `src-tauri/gen/schemas`.
+Expected: diff includes the shared motion contract, lifecycle extraction, action editor validation, and tests. It should not include generated output under `dist/`, `src-tauri/target`, or `src-tauri/gen/schemas`.
 
 - [ ] **Step 5: Final implementation checklist**
 
@@ -1223,8 +1223,8 @@ Verify these facts manually from the diff:
 - `src/pet-playground-action-review-model.ts` no longer defines motion contract types locally.
 - `src/pet-runtime-renderer.ts` no longer owns once completion timers.
 - `src/pet-runtime.ts` owns applied-action lifecycle completion cleanup through `src/pet-motion-lifecycle.ts`.
-- `src/pet-preferences.ts` clamps saved terminal durations to required motion duration for selected actions.
-- terminal preview continues to use runtime layer markup.
+- `src/pet-preferences.ts` clamps saved action editor durations to required motion duration for selected actions.
+- action editor preview continues to use runtime layer markup.
 - `npm test` and `npm run build` have both passed in the current working tree.
 
 Do not commit unless the user explicitly requests commits.

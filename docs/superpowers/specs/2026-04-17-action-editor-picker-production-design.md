@@ -1,14 +1,14 @@
-# Terminal Picker Production Design
+# Action Editor Picker Production Design
 
 ## Background
 
-The current terminal action-group flow in `src/pet-console-app.ts` still routes `从图片库选择` into the existing gallery selection mode. That flow is functionally correct, but it is too heavy for the narrow replacement task because it moves the user into a broader gallery surface instead of keeping them in a lightweight, slot-aware picker context.
+The current action editor action-group flow in `src/pet-console-app.ts` still routes `从图片库选择` into the existing gallery selection mode. That flow is functionally correct, but it is too heavy for the narrow replacement task because it moves the user into a broader gallery surface instead of keeping them in a lightweight, slot-aware picker context.
 
-The design review phase produced three candidate visual directions, and the chosen direction is the hybrid variant: **Floating Glass · Quiet Search**. The user approved carrying that direction into the real terminal picker flow, with one additional production interaction rule: keep the interaction simple, show a larger preview on hover, and apply immediately on click.
+The design review phase produced three candidate visual directions, and the chosen direction is the hybrid variant: **Floating Glass · Quiet Search**. The user approved carrying that direction into the real action editor picker flow, with one additional production interaction rule: keep the interaction simple, show a larger preview on hover, and apply immediately on click.
 
 ## Goal
 
-- Replace the current terminal gallery jump with a lightweight picker panel inside the real terminal action-group flow.
+- Replace the current action editor gallery jump with a lightweight picker panel inside the real action editor action-group flow.
 - Use the approved **Floating Glass · Quiet Search** visual language in production.
 - Show a larger image preview inside the picker when hovering a thumbnail.
 - Apply the hovered item’s source immediately when the user clicks a thumbnail.
@@ -18,8 +18,8 @@ The design review phase produced three candidate visual directions, and the chos
 
 - Redesigning the full gallery information architecture.
 - Creating a separate confirmation step after choosing an image.
-- Adding image import/upload back into the terminal detail flow.
-- Introducing a permanent side-by-side gallery browser inside the terminal editor.
+- Adding image import/upload back into the action editor detail flow.
+- Introducing a permanent side-by-side gallery browser inside the action editor editor.
 - Adding a real name-search data model in this change if the underlying name field still does not exist.
 
 ## Approved Product Direction
@@ -35,20 +35,20 @@ The approved production direction is:
 
 The intended user experience is:
 
-1. The user opens a terminal action-group detail.
+1. The user opens a action editor action-group detail.
 2. They click `从图片库选择`.
 3. A lightweight picker panel opens in the current console context instead of switching into the full gallery section.
 4. Hovering a thumbnail shows a larger in-panel preview.
-5. Clicking a thumbnail immediately writes that asset into the current terminal slot.
+5. Clicking a thumbnail immediately writes that asset into the current action editor slot.
 6. The current slot preview updates without additional confirmation.
 
 ## Interaction Design
 
 ### 1. Picker Entry Replaces the Gallery Jump
 
-The terminal detail entry should no longer switch `activeSection` into the gallery for this replacement flow.
+The action editor detail entry should no longer switch `activeSection` into the gallery for this replacement flow.
 
-Instead, clicking `从图片库选择` should open a lightweight panel owned by the terminal detail UI. The picker is a focused chooser, not a full page transition.
+Instead, clicking `从图片库选择` should open a lightweight panel owned by the action editor detail UI. The picker is a focused chooser, not a full page transition.
 
 The current slot context must remain explicit while the picker is open.
 
@@ -78,7 +78,7 @@ This flow is intentionally single-step because:
 After apply:
 
 - the chosen `appearanceSources[slot]` entry updates immediately
-- the terminal action-group preview refreshes immediately
+- the action editor action-group preview refreshes immediately
 - the picker should close and return the user to the updated slot detail context
 
 ### 4. Search Remains Lightweight
@@ -139,12 +139,12 @@ It should:
 
 ## State Model
 
-The terminal picker needs lightweight local UI state owned by `src/pet-console-app.ts`.
+The action editor picker needs lightweight local UI state owned by `src/pet-console-app.ts`.
 
 At minimum, the UI needs to track:
 
 - whether the picker is open
-- which terminal slot is currently being replaced
+- which action editor slot is currently being replaced
 - which item is currently hovered for preview
 - any local search query used by the picker
 
@@ -164,7 +164,7 @@ This work changes the chooser UI, not the persistence model.
 
 ### 1. Replace Gallery Transition With Lightweight Picker
 
-- stop using the heavy gallery transition for the terminal replacement entry
+- stop using the heavy gallery transition for the action editor replacement entry
 - open an inline or floating picker panel instead
 
 ### 2. Apply Chosen Visual Direction
@@ -179,11 +179,11 @@ This work changes the chooser UI, not the persistence model.
 ### 4. Keep Immediate Apply
 
 - clicking a picker thumbnail writes directly into the current slot
-- close the picker after apply and leave the user in the updated terminal detail context
+- close the picker after apply and leave the user in the updated action editor detail context
 
 ### 5. Preserve Existing Sync Behavior
 
-- terminal preview updates immediately
+- action editor preview updates immediately
 - saved preference state continues to propagate through the existing system
 
 ## Error Handling
@@ -202,9 +202,9 @@ The implementation should be considered correct only if the following behavior i
 2. The picker renders the chosen Floating Glass · Quiet Search visual hooks.
 3. Hovering a thumbnail updates the larger in-panel preview.
 4. Clicking a thumbnail writes the selected source into the correct `appearanceSources[slot]` entry.
-5. Successful apply closes the picker and returns focus to the updated terminal detail context.
+5. Successful apply closes the picker and returns focus to the updated action editor detail context.
 6. Failed apply attempts do not corrupt the current slot state.
-7. Existing terminal action-group preview and persistence behavior continue to work.
+7. Existing action editor action-group preview and persistence behavior continue to work.
 
 ## Minimal Change Surface
 
@@ -219,4 +219,4 @@ Additional files should only change if the existing console rendering or style c
 
 ## Summary
 
-This design replaces the terminal’s heavy gallery jump with a lightweight production picker built from the approved **Floating Glass · Quiet Search** draft. It keeps the interaction simple: hover to inspect a larger preview, click to apply immediately, and remain anchored to the current slot without introducing extra confirmation or page-level navigation.
+This design replaces the action editor’s heavy gallery jump with a lightweight production picker built from the approved **Floating Glass · Quiet Search** draft. It keeps the interaction simple: hover to inspect a larger preview, click to apply immediately, and remain anchored to the current slot without introducing extra confirmation or page-level navigation.

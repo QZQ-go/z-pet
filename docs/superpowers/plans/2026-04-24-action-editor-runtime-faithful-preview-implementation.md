@@ -1,10 +1,10 @@
-# Terminal Runtime-Faithful Preview Implementation Plan
+# Action Editor Runtime-Faithful Preview Implementation Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Make desktop pet terminal action-card previews render through runtime-compatible motion layers instead of playground action-review preview markup.
+**Goal:** Make desktop pet action editor action-card previews render through runtime-compatible motion layers instead of playground action-review preview markup.
 
-**Architecture:** Extract the existing runtime motion layer stack from `src/pet-stage.ts` as a shared renderer, then use it from `src/pet-console-app.ts` for terminal previews. Terminal action previews will emit `pet-stage`/`pet-card`/`pet-motion-*` structure and `data-pet-*` attributes so existing runtime CSS selectors drive the preview; playground action review remains unchanged and keeps `[data-action-review-preview-stage]`.
+**Architecture:** Extract the existing runtime motion layer stack from `src/pet-stage.ts` as a shared renderer, then use it from `src/pet-console-app.ts` for action editor previews. Action Editor action previews will emit `pet-stage`/`pet-card`/`pet-motion-*` structure and `data-pet-*` attributes so existing runtime CSS selectors drive the preview; playground action review remains unchanged and keeps `[data-action-review-preview-stage]`.
 
 **Tech Stack:** Vanilla TypeScript, Vite, Vitest/jsdom, CSS selectors in `src/styles.css`.
 
@@ -13,21 +13,21 @@
 ## File Structure
 
 - Modify `src/pet-stage.ts`
-  - Export `renderPetMotionLayerStack(imageMarkup: string)` so terminal preview can reuse the same motion layer DOM as live runtime.
+  - Export `renderPetMotionLayerStack(imageMarkup: string)` so action editor preview can reuse the same motion layer DOM as live runtime.
 - Modify `src/pet-console-app.ts`
   - Import `renderPetMotionLayerStack`.
-  - Replace ordinary terminal action preview markup from playground preview structure to runtime-compatible structure.
+  - Replace ordinary action editor action preview markup from playground preview structure to runtime-compatible structure.
   - Keep idle preview special-casing but make it use the same runtime-compatible helper.
 - Modify `src/pet-console-app.test.ts`
   - Update preview assertions from `[data-action-review-preview-stage]` to runtime preview hooks and `data-pet-*` attributes.
-  - Assert ordinary terminal previews no longer include playground action-review preview stage.
+  - Assert ordinary action editor previews no longer include playground action-review preview stage.
 - Modify `src/styles.css`
-  - Add small-card runtime preview layout overrides so `pet-stage` / `pet-card` can sit inside terminal action cards without inheriting full desktop-window sizing assumptions.
+  - Add small-card runtime preview layout overrides so `pet-stage` / `pet-card` can sit inside action editor action cards without inheriting full desktop-window sizing assumptions.
   - Do not change runtime motion keyframes or playground action-review rules.
 - Modify `src/styles.test.ts`
-  - Assert terminal preview uses runtime-style selectors and does not introduce playground-specific selectors into terminal styling.
+  - Assert action editor preview uses runtime-style selectors and does not introduce playground-specific selectors into action editor styling.
 
-No production data model files should change: `src/pet-playground-action-review-model.ts`, `src/pet-applied-actions.ts`, and `src/pet-terminal-model.ts` remain the source of action semantics and projections.
+No production data model files should change: `src/pet-playground-action-review-model.ts`, `src/pet-applied-actions.ts`, and `src/pet-action-editor-model.ts` remain the source of action semantics and projections.
 
 ---
 
@@ -122,30 +122,30 @@ git commit -m "test: expose runtime motion layer renderer"
 
 ---
 
-### Task 2: Move Terminal Action Preview Markup to Runtime-Compatible DOM
+### Task 2: Move Action Editor Action Preview Markup to Runtime-Compatible DOM
 
 **Files:**
 - Modify: `src/pet-console-app.ts:1-31`
 - Modify: `src/pet-console-app.ts:282-391`
 - Test: `src/pet-console-app.test.ts:2532-2827`
 
-- [ ] **Step 1: Write failing terminal preview assertions**
+- [ ] **Step 1: Write failing action editor preview assertions**
 
-Update the test `renders a button-like terminal preview trigger with visual-only overlay copy` in `src/pet-console-app.test.ts` so it checks runtime-compatible markup:
+Update the test `renders a button-like action editor preview trigger with visual-only overlay copy` in `src/pet-console-app.test.ts` so it checks runtime-compatible markup:
 
 ```ts
 const actionReviewPreviewStage = actionCard.querySelector<HTMLElement>(
   '[data-action-review-preview-stage]',
 );
 const runtimePreview = actionCard.querySelector<HTMLElement>(
-  '[data-terminal-runtime-preview="action"]',
+  '[data-action-editor-runtime-preview="action"]',
 );
 const previewStage = actionCard.querySelector<HTMLElement>(
-  '[data-terminal-preview-stage]',
+  '[data-action-editor-preview-stage]',
 );
 
 expect(actionReviewPreviewStage).toBeNull();
-expect(previewStage?.dataset.terminalPreviewStage).toBe('runtime-action');
+expect(previewStage?.dataset.actionEditorPreviewStage).toBe('runtime-action');
 expect(runtimePreview?.classList.contains('pet-stage')).toBe(true);
 expect(runtimePreview?.dataset.petAppliedActionId).toBe('paw-tap');
 expect(runtimePreview?.dataset.petPlaybackMode).toBe('once');
@@ -156,14 +156,14 @@ expect(runtimePreview?.querySelector('[data-pet-motion-layer="scale"]')).not.toB
 expect(previewImage.getAttribute('src')).toBe('/rest-phone.webp');
 ```
 
-Update the test `renders a looping preview stage for terminal action groups with a loopable applied action`:
+Update the test `renders a looping preview stage for action editor action groups with a loopable applied action`:
 
 ```ts
 const actionReviewPreviewStage = shyCard.querySelector<HTMLElement>(
   '[data-action-review-preview-stage]',
 );
 const runtimePreview = shyCard.querySelector<HTMLElement>(
-  '[data-terminal-runtime-preview="action"]',
+  '[data-action-editor-runtime-preview="action"]',
 );
 
 expect(actionReviewPreviewStage).toBeNull();
@@ -181,7 +181,7 @@ const actionReviewPreviewStage = tiptoeCard.querySelector<HTMLElement>(
   '[data-action-review-preview-stage]',
 );
 const runtimePreview = tiptoeCard.querySelector<HTMLElement>(
-  '[data-terminal-runtime-preview="action"]',
+  '[data-action-editor-runtime-preview="action"]',
 );
 
 expect(actionReviewPreviewStage).toBeNull();
@@ -198,7 +198,7 @@ const actionReviewPreviewStage = headPatCard.querySelector<HTMLElement>(
   '[data-action-review-preview-stage]',
 );
 const runtimePreview = headPatCard.querySelector<HTMLElement>(
-  '[data-terminal-runtime-preview="action"]',
+  '[data-action-editor-runtime-preview="action"]',
 );
 
 expect(actionReviewPreviewStage).toBeNull();
@@ -208,11 +208,11 @@ expect(runtimePreview?.dataset.petEffectPresets).toBe('peek-hide-reveal micro-ti
 expect(previewImage?.getAttribute('src')).toBe('/feedback-head-pat.webp');
 ```
 
-Update `updates terminal preview playback mode when the selected template changes`:
+Update `updates action editor preview playback mode when the selected template changes`:
 
 ```ts
 expect(
-  shyCard.querySelector<HTMLElement>('[data-terminal-runtime-preview="action"]')
+  shyCard.querySelector<HTMLElement>('[data-action-editor-runtime-preview="action"]')
     ?.dataset.petPlaybackMode,
 ).toBe('loop');
 
@@ -220,11 +220,11 @@ actionTemplateSelect.value = 'panic-shake';
 actionTemplateSelect.dispatchEvent(new Event('change', { bubbles: true }));
 
 expect(
-  shyCard.querySelector<HTMLElement>('[data-terminal-runtime-preview="action"]')
+  shyCard.querySelector<HTMLElement>('[data-action-editor-runtime-preview="action"]')
     ?.dataset.petAppliedActionId,
 ).toBe('panic-shake');
 expect(
-  shyCard.querySelector<HTMLElement>('[data-terminal-runtime-preview="action"]')
+  shyCard.querySelector<HTMLElement>('[data-action-editor-runtime-preview="action"]')
     ?.dataset.petPlaybackMode,
 ).toBe('once');
 expect(
@@ -232,7 +232,7 @@ expect(
 ).toBeNull();
 ```
 
-- [ ] **Step 2: Run terminal tests to verify they fail**
+- [ ] **Step 2: Run action editor tests to verify they fail**
 
 Run:
 
@@ -240,7 +240,7 @@ Run:
 npx vitest run src/pet-console-app.test.ts
 ```
 
-Expected result: FAIL because terminal ordinary action previews still render `[data-action-review-preview-stage]` and do not emit `data-terminal-runtime-preview="action"`.
+Expected result: FAIL because action editor ordinary action previews still render `[data-action-review-preview-stage]` and do not emit `data-action-editor-runtime-preview="action"`.
 
 - [ ] **Step 3: Import the shared renderer**
 
@@ -252,19 +252,19 @@ import { renderPetMotionLayerStack } from './pet-stage';
 
 Keep quote style consistent with the file if an existing formatter changes it.
 
-- [ ] **Step 4: Extend terminal preview stage type**
+- [ ] **Step 4: Extend action editor preview stage type**
 
-Change `renderTerminalPreviewStage()` in `src/pet-console-app.ts`:
+Change `renderActionEditorPreviewStage()` in `src/pet-console-app.ts`:
 
 ```ts
-function renderTerminalPreviewStage(
+function renderActionEditorPreviewStage(
 	previewStageType: "runtime-action" | "runtime-idle",
 	previewContent: string,
 ): string {
 	return `
 		<span
-			class="pet-terminal-action-card__preview-stage"
-			data-terminal-preview-stage="${previewStageType}"
+			class="pet-action-editor-action-card__preview-stage"
+			data-action-editor-preview-stage="${previewStageType}"
 		>
 			${previewContent}
 		</span>
@@ -274,10 +274,10 @@ function renderTerminalPreviewStage(
 
 - [ ] **Step 5: Add runtime preview helper**
 
-Replace `renderTerminalRuntimeIdlePreview()` with a generalized helper in `src/pet-console-app.ts`:
+Replace `renderActionEditorRuntimeIdlePreview()` with a generalized helper in `src/pet-console-app.ts`:
 
 ```ts
-function renderTerminalRuntimePreview({
+function renderActionEditorRuntimePreview({
 	slot,
 	name,
 	previewSrc,
@@ -305,15 +305,15 @@ function renderTerminalRuntimePreview({
 
 	return `
 		<span
-			class="pet-stage pet-terminal-action-card__runtime-preview-stage"
-			data-terminal-runtime-preview="${previewKind}"
+			class="pet-stage pet-action-editor-action-card__runtime-preview-stage"
+			data-action-editor-runtime-preview="${previewKind}"
 			${appliedActionAttributes}${playbackModeAttributes}${effectPresetAttributes}
 		>
 			<span class="pet-card pet-card--idle pet-card--front-visible">
 				<span class="pet-card__face pet-card__face--front pet-card__face--idle" data-pet-face-visibility="visible">
 					${renderPetMotionLayerStack(`
 						<img
-							class="pet-image pet-console-asset-card__preview pet-terminal-action-card__preview pet-card__image pet-card__image--front"
+							class="pet-image pet-console-asset-card__preview pet-action-editor-action-card__preview pet-card__image pet-card__image--front"
 							data-settings-preview="${slot}"
 							src="${previewSrc}"
 							alt="${name}"
@@ -327,17 +327,17 @@ function renderTerminalRuntimePreview({
 }
 ```
 
-This helper expects already escaped strings because `renderTerminalActionGroupPreviewMedia()` currently escapes `slot`, `name`, and `previewSrc` before rendering.
+This helper expects already escaped strings because `renderActionEditorActionGroupPreviewMedia()` currently escapes `slot`, `name`, and `previewSrc` before rendering.
 
-- [ ] **Step 6: Use runtime preview for ordinary terminal actions**
+- [ ] **Step 6: Use runtime preview for ordinary action editor actions**
 
-Change `renderTerminalActionGroupPreviewMedia()` in `src/pet-console-app.ts` so the idle branch and ordinary action branch both call the helper:
+Change `renderActionEditorActionGroupPreviewMedia()` in `src/pet-console-app.ts` so the idle branch and ordinary action branch both call the helper:
 
 ```ts
 if (slot === "idle" && (usesSystemDefault || previewAppliedActionId === "soft-breath")) {
-	return renderTerminalPreviewStage(
+	return renderActionEditorPreviewStage(
 		"runtime-idle",
-		renderTerminalRuntimePreview({
+		renderActionEditorRuntimePreview({
 			slot: escapedSlot,
 			name: escapedName,
 			previewSrc: escapedPreviewSrc,
@@ -349,12 +349,12 @@ if (slot === "idle" && (usesSystemDefault || previewAppliedActionId === "soft-br
 }
 
 if (previewAppliedActionId === null || previewTemplatePlaybackType === null) {
-	return `<img class="pet-console-asset-card__preview pet-terminal-action-card__preview" data-settings-preview="${escapedSlot}" src="${escapedPreviewSrc}" alt="${escapedName}" />`;
+	return `<img class="pet-console-asset-card__preview pet-action-editor-action-card__preview" data-settings-preview="${escapedSlot}" src="${escapedPreviewSrc}" alt="${escapedName}" />`;
 }
 
-return renderTerminalPreviewStage(
+return renderActionEditorPreviewStage(
 	"runtime-action",
-	renderTerminalRuntimePreview({
+	renderActionEditorRuntimePreview({
 		slot: escapedSlot,
 		name: escapedName,
 		previewSrc: escapedPreviewSrc,
@@ -367,7 +367,7 @@ return renderTerminalPreviewStage(
 
 Remove the old ordinary action branch that emitted `[data-action-review-preview-stage]` and `.pet-playground-action-review__preview-*` wrappers.
 
-- [ ] **Step 7: Run terminal tests to verify they pass**
+- [ ] **Step 7: Run action editor tests to verify they pass**
 
 Run:
 
@@ -383,12 +383,12 @@ Do not create a git commit unless the user explicitly asks for commits. If commi
 
 ```bash
 git add src/pet-stage.ts src/pet-stage.test.ts src/pet-console-app.ts src/pet-console-app.test.ts
-git commit -m "refactor: render terminal previews through runtime motion layers"
+git commit -m "refactor: render action editor previews through runtime motion layers"
 ```
 
 ---
 
-### Task 3: Add Terminal Runtime Preview CSS Constraints
+### Task 3: Add Action Editor Runtime Preview CSS Constraints
 
 **Files:**
 - Modify: `src/styles.css:1721-1773`
@@ -396,39 +396,39 @@ git commit -m "refactor: render terminal previews through runtime motion layers"
 
 - [ ] **Step 1: Write failing style assertions**
 
-Update the terminal preview style test in `src/styles.test.ts` to assert runtime preview layout:
+Update the action editor preview style test in `src/styles.test.ts` to assert runtime preview layout:
 
 ```ts
-expectRuleContains('.pet-terminal-action-card__runtime-preview-stage.pet-stage', [
+expectRuleContains('.pet-action-editor-action-card__runtime-preview-stage.pet-stage', [
   /width:\s*100%;/,
   /min-height:\s*180px;/,
   /display:\s*grid;/,
   /place-items:\s*center;/,
   /overflow:\s*hidden;/,
 ]);
-expectRuleContains('.pet-terminal-action-card__runtime-preview-stage .pet-card', [
+expectRuleContains('.pet-action-editor-action-card__runtime-preview-stage .pet-card', [
   /width:\s*100%;/,
   /height:\s*100%;/,
   /border:\s*0;/,
   /background:\s*transparent;/,
   /cursor:\s*default;/,
 ]);
-expectRuleContains('.pet-terminal-action-card__runtime-preview-stage .pet-card__face', [
+expectRuleContains('.pet-action-editor-action-card__runtime-preview-stage .pet-card__face', [
   /width:\s*100%;/,
   /height:\s*100%;/,
 ]);
-expectRuleContains('.pet-terminal-action-card__runtime-preview-stage .pet-motion-frame', [
+expectRuleContains('.pet-action-editor-action-card__runtime-preview-stage .pet-motion-frame', [
   /width:\s*100%;/,
   /height:\s*100%;/,
 ]);
-expectRuleContains('.pet-terminal-action-card__runtime-preview-stage .pet-terminal-action-card__preview', [
+expectRuleContains('.pet-action-editor-action-card__runtime-preview-stage .pet-action-editor-action-card__preview', [
   /width:\s*100%;/,
   /height:\s*100%;/,
   /object-position:\s*center\s+bottom;/,
 ]);
 ```
 
-Keep the existing assertion for `.pet-terminal-action-card__preview-stage` itself.
+Keep the existing assertion for `.pet-action-editor-action-card__preview-stage` itself.
 
 - [ ] **Step 2: Run style tests to verify they fail**
 
@@ -438,14 +438,14 @@ Run:
 npx vitest run src/styles.test.ts
 ```
 
-Expected result: FAIL because the new `.pet-terminal-action-card__runtime-preview-stage.pet-stage` rules do not exist yet.
+Expected result: FAIL because the new `.pet-action-editor-action-card__runtime-preview-stage.pet-stage` rules do not exist yet.
 
 - [ ] **Step 3: Add CSS constraints**
 
-In `src/styles.css`, near the existing `.pet-terminal-action-card__preview-stage` rules, add:
+In `src/styles.css`, near the existing `.pet-action-editor-action-card__preview-stage` rules, add:
 
 ```css
-.pet-terminal-action-card__runtime-preview-stage.pet-stage {
+.pet-action-editor-action-card__runtime-preview-stage.pet-stage {
   width: 100%;
   min-height: 180px;
   display: grid;
@@ -454,7 +454,7 @@ In `src/styles.css`, near the existing `.pet-terminal-action-card__preview-stage
   background: transparent;
 }
 
-.pet-terminal-action-card__runtime-preview-stage .pet-card {
+.pet-action-editor-action-card__runtime-preview-stage .pet-card {
   width: 100%;
   height: 100%;
   min-height: 180px;
@@ -464,24 +464,24 @@ In `src/styles.css`, near the existing `.pet-terminal-action-card__preview-stage
   cursor: default;
 }
 
-.pet-terminal-action-card__runtime-preview-stage .pet-card__face {
+.pet-action-editor-action-card__runtime-preview-stage .pet-card__face {
   width: 100%;
   height: 100%;
 }
 
-.pet-terminal-action-card__runtime-preview-stage .pet-motion-frame,
-.pet-terminal-action-card__runtime-preview-stage .pet-motion-frame-bob,
-.pet-terminal-action-card__runtime-preview-stage .pet-motion-frame-overshoot,
-.pet-terminal-action-card__runtime-preview-stage .pet-motion-frame-freeze,
-.pet-terminal-action-card__runtime-preview-stage .pet-motion-frame-alert,
-.pet-terminal-action-card__runtime-preview-stage .pet-motion-tilt,
-.pet-terminal-action-card__runtime-preview-stage .pet-motion-scale,
-.pet-terminal-action-card__runtime-preview-stage .pet-motion-mask {
+.pet-action-editor-action-card__runtime-preview-stage .pet-motion-frame,
+.pet-action-editor-action-card__runtime-preview-stage .pet-motion-frame-bob,
+.pet-action-editor-action-card__runtime-preview-stage .pet-motion-frame-overshoot,
+.pet-action-editor-action-card__runtime-preview-stage .pet-motion-frame-freeze,
+.pet-action-editor-action-card__runtime-preview-stage .pet-motion-frame-alert,
+.pet-action-editor-action-card__runtime-preview-stage .pet-motion-tilt,
+.pet-action-editor-action-card__runtime-preview-stage .pet-motion-scale,
+.pet-action-editor-action-card__runtime-preview-stage .pet-motion-mask {
   width: 100%;
   height: 100%;
 }
 
-.pet-terminal-action-card__runtime-preview-stage .pet-terminal-action-card__preview {
+.pet-action-editor-action-card__runtime-preview-stage .pet-action-editor-action-card__preview {
   width: 100%;
   height: 100%;
   min-height: 0;
@@ -490,16 +490,16 @@ In `src/styles.css`, near the existing `.pet-terminal-action-card__preview-stage
 }
 ```
 
-Do not remove the runtime motion selector block around `.pet-stage[data-pet-effect-presets...]`; those are now intentionally used by terminal preview too.
+Do not remove the runtime motion selector block around `.pet-stage[data-pet-effect-presets...]`; those are now intentionally used by action editor preview too.
 
-- [ ] **Step 4: Remove obsolete terminal dependency on playground preview frame styles**
+- [ ] **Step 4: Remove obsolete action editor dependency on playground preview frame styles**
 
-Inspect `src/styles.css` around `.pet-terminal-action-card__preview-stage .pet-playground-action-review__preview-frame`.
+Inspect `src/styles.css` around `.pet-action-editor-action-card__preview-stage .pet-playground-action-review__preview-frame`.
 
-After Task 2, terminal preview markup must no longer emit `.pet-playground-action-review__preview-frame`. Delete this rule:
+After Task 2, action editor preview markup must no longer emit `.pet-playground-action-review__preview-frame`. Delete this rule:
 
 ```css
-.pet-terminal-action-card__preview-stage .pet-playground-action-review__preview-frame {
+.pet-action-editor-action-card__preview-stage .pet-playground-action-review__preview-frame {
   width: 100%;
   min-height: 180px;
   max-width: none;
@@ -507,7 +507,7 @@ After Task 2, terminal preview markup must no longer emit `.pet-playground-actio
 }
 ```
 
-If deleting it breaks idle preview, Task 2 is incomplete: return to Task 2 and make idle use `renderTerminalRuntimePreview()` fully before continuing.
+If deleting it breaks idle preview, Task 2 is incomplete: return to Task 2 and make idle use `renderActionEditorRuntimePreview()` fully before continuing.
 
 - [ ] **Step 5: Run style tests to verify they pass**
 
@@ -525,7 +525,7 @@ Do not create a git commit unless the user explicitly asks for commits. If commi
 
 ```bash
 git add src/styles.css src/styles.test.ts
-git commit -m "style: constrain terminal runtime previews"
+git commit -m "style: constrain action editor runtime previews"
 ```
 
 ---
@@ -546,18 +546,18 @@ const previewStage = getRequiredElement<HTMLElement>(root, '[data-action-review-
 expect(previewStage.getAttribute('data-action-id')).toBe('soft-breath');
 expect(previewStage.getAttribute('data-effect-presets')).toBe('translate-y-bob micro-tilt');
 expect(previewStage.getAttribute('data-playback-mode')).toBe('loop');
-expect(root.querySelector('[data-terminal-runtime-preview="action"]')).toBeNull();
+expect(root.querySelector('[data-action-editor-runtime-preview="action"]')).toBeNull();
 ```
 
-If an equivalent assertion already exists, only add the final `data-terminal-runtime-preview` null assertion.
+If an equivalent assertion already exists, only add the final `data-action-editor-runtime-preview` null assertion.
 
 - [ ] **Step 2: Add style isolation assertion**
 
 In `src/styles.test.ts`, keep the existing playground isolation assertions and add:
 
 ```ts
-expect(styles).not.toMatch(/\.pet-playground-action-review[^\n]*data-terminal-runtime-preview/);
-expect(styles).not.toMatch(/\[data-action-review-preview-stage\][^\n]*pet-terminal-action-card__/);
+expect(styles).not.toMatch(/\.pet-playground-action-review[^\n]*data-action-editor-runtime-preview/);
+expect(styles).not.toMatch(/\[data-action-review-preview-stage\][^\n]*pet-action-editor-action-card__/);
 ```
 
 - [ ] **Step 3: Run playground and style tests**
@@ -608,16 +608,16 @@ Expected result: `tsc && vite build` exits 0.
 
 - [ ] **Step 3: Manual DOM sanity check in browser when dev server is available**
 
-Open the terminal assets panel in the desktop console UI and inspect two cards:
+Open the action editor assets panel in the desktop console UI and inspect two cards:
 
 - `rest-phone` card:
   - No `[data-action-review-preview-stage]` inside the card.
-  - Has `[data-terminal-runtime-preview="action"]`.
+  - Has `[data-action-editor-runtime-preview="action"]`.
   - `data-pet-applied-action-id="paw-tap"`.
   - `data-pet-effect-presets="overshoot-bounce micro-tilt"`.
 - `rest-tiptoe` card:
   - No `[data-action-review-preview-stage]` inside the card.
-  - Has `[data-terminal-runtime-preview="action"]`.
+  - Has `[data-action-editor-runtime-preview="action"]`.
   - `data-pet-applied-action-id="stretch-pop"`.
   - `data-pet-effect-presets="overshoot-bounce scale-pulse"`.
 
@@ -628,14 +628,14 @@ If browser verification is not available in the implementation environment, reco
 Do not create a git commit unless the user explicitly asks for commits. If commits are requested, use:
 
 ```bash
-git add src/pet-stage.ts src/pet-stage.test.ts src/pet-console-app.ts src/pet-console-app.test.ts src/styles.css src/styles.test.ts src/pet-playground-action-review-demo.test.ts docs/superpowers/specs/2026-04-24-terminal-runtime-faithful-preview-design.md docs/superpowers/plans/2026-04-24-terminal-runtime-faithful-preview-implementation.md
-git commit -m "refactor: align terminal previews with runtime motion layers"
+git add src/pet-stage.ts src/pet-stage.test.ts src/pet-console-app.ts src/pet-console-app.test.ts src/styles.css src/styles.test.ts src/pet-playground-action-review-demo.test.ts docs/superpowers/specs/2026-04-24-action-editor-runtime-faithful-preview-design.md docs/superpowers/plans/2026-04-24-action-editor-runtime-faithful-preview-implementation.md
+git commit -m "refactor: align action editor previews with runtime motion layers"
 ```
 
 ---
 
 ## Self-Review Notes
 
-- Spec coverage: The plan implements runtime-consumable terminal preview facts, runtime motion layer DOM, terminal/playground boundary preservation, and tests for `rest-phone` / `rest-tiptoe` action differences.
-- Data model safety: No task changes canonical action definitions, applied action mappings, or terminal model selection logic.
+- Spec coverage: The plan implements runtime-consumable action editor preview facts, runtime motion layer DOM, action editor/playground boundary preservation, and tests for `rest-phone` / `rest-tiptoe` action differences.
+- Data model safety: No task changes canonical action definitions, applied action mappings, or action editor model selection logic.
 - User workflow safety: Commit steps are checkpoint references only; do not run them unless the user explicitly asks for commits.

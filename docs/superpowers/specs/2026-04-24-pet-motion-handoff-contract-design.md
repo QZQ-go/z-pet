@@ -15,7 +15,7 @@ The current code already fixes the observed `rest-tiptoe` / `stretch-pop` and re
 - Do not introduce a full motion schema.
 - Do not change `scheduler`, `orchestrator`, or runtime state-machine timing.
 - Do not make CSS keyframes data-driven at runtime.
-- Do not add terminal authoring save-time validation in this iteration.
+- Do not add action editor authoring save-time validation in this iteration.
 - Do not change user-visible action behavior except by rejecting unsafe future definitions in tests.
 
 ## Recommended approach
@@ -66,13 +66,13 @@ Only presets used by runtime `playbackType: 'once'` actions must have `handoff`.
 
 The base `.pet-image` layer owns long-running continuous motion such as `pet-breathe` and `pet-sway`.
 
-Applied action sublayers may temporarily own action-specific motion properties, but their `once` terminal frame must return those owned properties to `neutral`. A sublayer must not hold a duplicate base sway rotation, base breathing scale, or image-layer animation at `100%`, because cleanup would remove that duplicate contribution and create a visible snap.
+Applied action sublayers may temporarily own action-specific motion properties, but their `once` action editor frame must return those owned properties to `neutral`. A sublayer must not hold a duplicate base sway rotation, base breathing scale, or image-layer animation at `100%`, because cleanup would remove that duplicate contribution and create a visible snap.
 
 The initial contract is intentionally narrow:
 
-- `rotate`: terminal value must be neutral, such as `rotate: 0deg` or `rotate(0deg)` depending on CSS syntax.
-- `transform`: terminal transform must be neutral for the owned component, such as `translateY(0)`, `scale(1)`, or equivalent action-layer neutral values.
-- `clip-path`, `filter`, and `opacity`: terminal value must return to the preset's neutral visual state when the preset declares ownership.
+- `rotate`: action editor value must be neutral, such as `rotate: 0deg` or `rotate(0deg)` depending on CSS syntax.
+- `transform`: action editor transform must be neutral for the owned component, such as `translateY(0)`, `scale(1)`, or equivalent action-layer neutral values.
+- `clip-path`, `filter`, and `opacity`: action editor value must return to the preset's neutral visual state when the preset declares ownership.
 
 This metadata describes the preset's responsibility, not the whole rendered pet pose. The base layer can continue swaying while the action sublayer returns its own contribution to neutral.
 
@@ -85,7 +85,7 @@ This metadata describes the preset's responsibility, not the whole rendered pet 
 3. Require each collected preset to have `handoff` metadata.
 4. Require a corresponding CSS once animation/keyframe rule for that preset.
 5. Require the CSS once animation duration to be less than or equal to the action `durationMs` for every runtime once action using that preset.
-6. Require the keyframe `100%` block to contain a neutral terminal value for every declared `ownsProperties` entry.
+6. Require the keyframe `100%` block to contain a neutral action editor value for every declared `ownsProperties` entry.
 7. Reject runtime once actions that use known base-image animation presets whose cleanup would reset `.pet-image` animation ownership.
 
 This keeps the strongest existing behavior: tests still automatically enumerate runtime actions, so a new action template cannot silently skip the handoff guard.
@@ -98,11 +98,11 @@ Add the handoff types and metadata to preset semantics. Keep CSS selector names 
 
 ### `src/styles.test.ts`
 
-Move hard-coded terminal-pose expectations toward metadata-driven checks. It can still contain a small CSS adapter map from preset to keyframe name or selector because CSS remains the execution detail.
+Move hard-coded action-editor-pose expectations toward metadata-driven checks. It can still contain a small CSS adapter map from preset to keyframe name or selector because CSS remains the execution detail.
 
 ### `src/styles.css`
 
-No broad rewrite is required. Existing neutralized terminal poses should satisfy the new metadata. Any future preset that cannot satisfy the contract must either stay out of runtime once actions or explicitly get a safe layer/end-pose design.
+No broad rewrite is required. Existing neutralized action editor poses should satisfy the new metadata. Any future preset that cannot satisfy the contract must either stay out of runtime once actions or explicitly get a safe layer/end-pose design.
 
 ### `docs/issue/2026-04-24-pet-action-handoff-motion-layer-reset.md`
 
@@ -111,7 +111,7 @@ After implementation, update this issue from open local mitigation to systematiz
 ## Risks and mitigations
 
 - **Risk: overfitting CSS regexes.** Keep regexes as a CSS adapter detail, but make the source of required properties model metadata.
-- **Risk: confusing action duration with scheduler duration.** Only compare CSS once animation duration with `definition.durationMs`; do not use scheduler rest duration or terminal editable action-group duration.
+- **Risk: confusing action duration with scheduler duration.** Only compare CSS once animation duration with `definition.durationMs`; do not use scheduler rest duration or action editor editable action-group duration.
 - **Risk: preview/baseline false positives.** Only enforce runtime-registered `action-template` items with `playbackType === 'once'`; do not include `idle-baseline`.
 - **Risk: manual live playback exceptions.** Validate definition-level runtime once actions, not transient live playback overrides used by renderer feedback cases.
 - **Risk: unsafe image-layer presets.** Keep `.pet-image` base animation ownership exclusive; runtime once actions should not use image-layer fallback presets that overwrite base animation.
@@ -120,7 +120,7 @@ After implementation, update this issue from open local mitigation to systematiz
 
 - Runtime once action presets declare explicit handoff metadata.
 - `styles.test.ts` fails if a runtime once preset lacks metadata.
-- `styles.test.ts` fails if a runtime once preset's CSS terminal pose does not neutralize its declared owned properties.
+- `styles.test.ts` fails if a runtime once preset's CSS action editor pose does not neutralize its declared owned properties.
 - `styles.test.ts` fails if CSS once animation duration exceeds any runtime action duration that uses the preset.
 - Existing observed fixes for blur-to-sharp and left-snap remain covered.
 - The issue document records the new systemic protection and no longer frames the problem as only locally mitigated.

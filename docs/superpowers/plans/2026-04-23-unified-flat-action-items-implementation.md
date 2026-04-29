@@ -2,9 +2,9 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Refactor the action-template architecture so playground review, terminal preview, and runtime-facing action selection all converge on one flat action-item structure, while idle/default remains a system-owned baseline item with explicit semantic metadata instead of a separate data shape.
+**Goal:** Refactor the action-template architecture so playground review, action editor preview, and runtime-facing action selection all converge on one flat action-item structure, while idle/default remains a system-owned baseline item with explicit semantic metadata instead of a separate data shape.
 
-**Architecture:** Introduce one canonical action-item layer that keeps a uniform structural shape for ordinary templates and system baseline items. Keep special behavior in explicit role metadata and derived projections, then migrate playground review and terminal consumers to read that shared structure rather than maintaining separate baseline-vs-action branches.
+**Architecture:** Introduce one canonical action-item layer that keeps a uniform structural shape for ordinary templates and system baseline items. Keep special behavior in explicit role metadata and derived projections, then migrate playground review and action editor consumers to read that shared structure rather than maintaining separate baseline-vs-action branches.
 
 **Tech Stack:** Vanilla TypeScript, DOM rendering, shared preferences service, Vitest
 
@@ -100,20 +100,20 @@ Run: `npx vitest run src/pet-playground-action-review-demo.test.ts`
 
 Expected: PASS.
 
-### Task 3: Align terminal read model with canonical action items and explicit system-role semantics
+### Task 3: Align action editor read model with canonical action items and explicit system-role semantics
 
 **Files:**
 - Modify: `src/pet-applied-actions.ts`
-- Modify: `src/pet-terminal-model.ts`
-- Modify: `src/pet-terminal-model.test.ts`
+- Modify: `src/pet-action-editor-model.ts`
+- Modify: `src/pet-action-editor-model.test.ts`
 - Modify: `src/pet-preferences.ts`
 - Modify: `src/pet-preferences.test.ts`
-- Test: `src/pet-terminal-model.test.ts`
+- Test: `src/pet-action-editor-model.test.ts`
 - Test: `src/pet-preferences.test.ts`
 
-- [ ] **Step 1: Add failing terminal-model tests for system baseline item projection**
+- [ ] **Step 1: Add failing action-editor-model tests for system baseline item projection**
 
-Extend `src/pet-terminal-model.test.ts` so it verifies:
+Extend `src/pet-action-editor-model.test.ts` so it verifies:
 
 1. the idle group still appears in the flat `actionGroups[]` list
 2. the idle group summary can expose its system baseline role explicitly
@@ -128,18 +128,18 @@ Extend `src/pet-preferences.test.ts` so it verifies:
 2. invalid stored ids still sanitize to a valid runtime default when appropriate
 3. the migration does not invent deletable/user-owned semantics for the system baseline item
 
-- [ ] **Step 3: Run the focused terminal/preference tests and confirm they fail**
+- [ ] **Step 3: Run the focused action editor/preference tests and confirm they fail**
 
-Run: `npx vitest run src/pet-terminal-model.test.ts src/pet-preferences.test.ts`
+Run: `npx vitest run src/pet-action-editor-model.test.ts src/pet-preferences.test.ts`
 
 Expected: FAIL on the new explicit-role assertions.
 
-- [ ] **Step 4: Refactor terminal projections in `src/pet-applied-actions.ts` and `src/pet-terminal-model.ts`**
+- [ ] **Step 4: Refactor action editor projections in `src/pet-applied-actions.ts` and `src/pet-action-editor-model.ts`**
 
 Implementation rules:
 
 - keep `src/pet-applied-actions.ts` as the runtime-facing applied-action registry
-- teach the terminal model to derive explicit system-role facts for idle/default from the canonical action-item layer instead of slot/null special-casing alone
+- teach the action editor model to derive explicit system-role facts for idle/default from the canonical action-item layer instead of slot/null special-casing alone
 - preserve flat `actionGroups[]` output
 - do not make the system baseline item user-deletable or user-owned
 - keep `summary`, `editable`, and `definition` as separate layers if they are still useful, but ensure their facts come from the shared item contract
@@ -153,13 +153,13 @@ Rules:
 - invalid ids should still recover to valid defaults where the runtime registry defines them
 - intentional “use system default” should be explicit and not depend on hidden UI-only assumptions
 
-- [ ] **Step 6: Re-run the terminal/preference tests**
+- [ ] **Step 6: Re-run the action editor/preference tests**
 
-Run: `npx vitest run src/pet-terminal-model.test.ts src/pet-preferences.test.ts`
+Run: `npx vitest run src/pet-action-editor-model.test.ts src/pet-preferences.test.ts`
 
 Expected: PASS.
 
-### Task 4: Make terminal preview consume the unified action-item facts
+### Task 4: Make action editor preview consume the unified action-item facts
 
 **Files:**
 - Modify: `src/pet-console-app.ts`
@@ -170,24 +170,24 @@ Expected: PASS.
 
 Extend `src/pet-console-app.test.ts` so it verifies:
 
-1. the idle card still renders as a terminal action card in the flat list
+1. the idle card still renders as a action editor action card in the flat list
 2. the idle preview remains visible and uses the same high-level preview contract as other items where possible
 3. the UI does not depend on the hardcoded `slot === "idle"` branch as the sole source of truth for system baseline behavior
 4. non-idle preview-stage behavior remains unchanged for once/loop templates
 
 - [ ] **Step 2: Run the focused console tests and confirm they fail**
 
-Run: `npx vitest run src/pet-console-app.test.ts -t "idle terminal preview"`
+Run: `npx vitest run src/pet-console-app.test.ts -t "idle action editor preview"`
 
 Expected: FAIL because the current preview renderer branches directly on `slot === "idle"` and missing selected action id.
 
-- [ ] **Step 3: Refactor terminal preview rendering in `src/pet-console-app.ts`**
+- [ ] **Step 3: Refactor action editor preview rendering in `src/pet-console-app.ts`**
 
 Implementation rules:
 
 - derive idle/default preview behavior from explicit item role metadata and selected/default template facts
 - keep the preview markup compatible with existing selectors where possible
-- avoid introducing a second terminal-only baseline contract
+- avoid introducing a second action-editor-only baseline contract
 - preserve non-idle preview behavior and picker interactions
 
 - [ ] **Step 4: Re-run the console tests**
@@ -242,14 +242,14 @@ Expected: PASS.
 - Modify: `src/pet-playground-action-review-model.ts`
 - Modify: `src/pet-playground-action-review-demo.ts`
 - Modify: `src/pet-applied-actions.ts`
-- Modify: `src/pet-terminal-model.ts`
+- Modify: `src/pet-action-editor-model.ts`
 - Modify: `src/pet-console-app.ts`
 - Modify: `src/pet-preferences.ts`
 - Modify: relevant test files touched above
 
 - [ ] **Step 1: Run the full targeted test cluster**
 
-Run: `npx vitest run src/pet-playground-action-review-model.test.ts src/pet-playground-action-review-demo.test.ts src/pet-terminal-model.test.ts src/pet-preferences.test.ts src/pet-console-app.test.ts src/pet-app.test.ts src/pet-runtime.test.ts`
+Run: `npx vitest run src/pet-playground-action-review-model.test.ts src/pet-playground-action-review-demo.test.ts src/pet-action-editor-model.test.ts src/pet-preferences.test.ts src/pet-console-app.test.ts src/pet-app.test.ts src/pet-runtime.test.ts`
 
 Expected: PASS.
 
@@ -267,7 +267,7 @@ Then verify manually:
 
 1. `?view=playground&demo=pet-action-review` still renders the idle/default system item and ordinary action items from one coherent source
 2. `?view=console&section=assets` still renders idle plus the other action cards in one flat list
-3. changing a non-idle template still updates the terminal preview and persisted selection
+3. changing a non-idle template still updates the action editor preview and persisted selection
 4. the idle/default item remains non-deletable and keeps its system-role semantics visible or enforceable
 
 - [ ] **Step 4: Summarize remaining gaps explicitly**
@@ -278,9 +278,9 @@ If anything is still deferred, document it in the final handoff. In particular, 
 
 1. `refactor: add canonical flat action-item contract`
 2. `refactor: migrate playground review to shared action items`
-3. `refactor: align terminal model and preferences with system baseline metadata`
-4. `refactor: unify terminal preview with shared action-item facts`
-5. `test: verify unified action-item flow across playground terminal and runtime`
+3. `refactor: align action editor model and preferences with system baseline metadata`
+4. `refactor: unify action editor preview with shared action-item facts`
+5. `test: verify unified action-item flow across playground action editor and runtime`
 
 ### Known migration risks
 
@@ -292,7 +292,7 @@ If anything is still deferred, document it in the final handoff. In particular, 
 ### Verification checklist
 
 - playground review still exposes the idle/default system item
-- terminal still exposes a flat card list including idle
+- action editor still exposes a flat card list including idle
 - system baseline semantics are explicit in metadata, not implied only by `slot === "idle"` or `selectedAppliedActionId === null`
 - non-idle template switching still persists and previews correctly
 - tests pass

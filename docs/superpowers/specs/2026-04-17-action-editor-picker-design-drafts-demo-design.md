@@ -1,8 +1,8 @@
-# Terminal Picker Design Drafts Demo Design
+# Action Editor Picker Design Drafts Demo Design
 
 ## Background
 
-The approved product direction for the terminal asset picker is to replace the current heavy gallery jump with a lightweight image-selection panel. Before implementing that UI in the real terminal flow, the project needs a dedicated review surface where multiple visual directions can be compared side by side and selected deliberately.
+The approved product direction for the action editor asset picker is to replace the current heavy gallery jump with a lightweight image-selection panel. Before implementing that UI in the real action editor flow, the project needs a dedicated review surface where multiple visual directions can be compared side by side and selected deliberately.
 
 The user explicitly asked for a demo webpage that shows several art-direction drafts first, so this work is not the picker implementation itself. It is a temporary internal review page used to inspect and choose a visual direction.
 
@@ -15,7 +15,7 @@ The user explicitly asked for a demo webpage that shows several art-direction dr
 
 ## Non-Goals
 
-- Implementing the real terminal picker behavior in the production console flow.
+- Implementing the real action editor picker behavior in the production console flow.
 - Changing the existing `view=console` or `view=gallery-preview` experiences.
 - Adding real search semantics, persistence, or slot-apply logic.
 - Creating a permanent design system playground for unrelated future work.
@@ -52,7 +52,7 @@ This keeps the review surface isolated from the main pet app and from the consol
 
 ### 2. Single Purpose Review Surface
 
-The page should do exactly one thing: compare design directions for the lightweight terminal picker.
+The page should do exactly one thing: compare design directions for the lightweight action editor picker.
 
 It should not behave like a documentation page, admin page, or settings page. The shell should remain visually quiet and give most of the attention to the three draft panels.
 
@@ -196,8 +196,8 @@ The implementation should be considered correct only if the following behavior i
 
 ## Minimal Change Surface
 
-This design is intentionally narrow. The minimal implementation surface should stay focused on the standalone review page and avoid touching real terminal picker behavior.
+This design is intentionally narrow. The minimal implementation surface should stay focused on the standalone review page and avoid touching real action editor picker behavior.
 
 ## Summary
 
-This design adds a temporary standalone review page for choosing the visual direction of the future terminal picker. It keeps the page isolated, compares three approved draft treatments on one shared skeleton, and gives the project a clean way to evaluate style before implementation begins in the real console flow.
+This design adds a temporary standalone review page for choosing the visual direction of the future action editor picker. It keeps the page isolated, compares three approved draft treatments on one shared skeleton, and gives the project a clean way to evaluate style before implementation begins in the real console flow.

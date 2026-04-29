@@ -1,12 +1,12 @@
-# Terminal Slot Template Selection Implementation Plan
+# Action Editor Slot Template Selection Implementation Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Make action-group template selection real: each terminal action group reads slot-scoped templates, persists the selected template ID, and affects desktop-pet behavior on the next entry into that action group.
+**Goal:** Make action-group template selection real: each action editor action group reads slot-scoped templates, persists the selected template ID, and affects desktop-pet behavior on the next entry into that action group.
 
-**Architecture:** Reuse the existing pipeline instead of adding a new authoring model. Keep the template registry in `src/pet-applied-actions.ts`, keep `selectedAppliedActionId` as the single persisted binding fact, tighten the terminal read model in `src/pet-terminal-model.ts`, and change runtime/orchestrator consumption so binding updates apply only when the group is entered again.
+**Architecture:** Reuse the existing pipeline instead of adding a new authoring model. Keep the template registry in `src/pet-applied-actions.ts`, keep `selectedAppliedActionId` as the single persisted binding fact, tighten the action editor read model in `src/pet-action-editor-model.ts`, and change runtime/orchestrator consumption so binding updates apply only when the group is entered again.
 
-**Tech Stack:** Vanilla TypeScript, Vitest, existing pet terminal/read-model/runtime architecture.
+**Tech Stack:** Vanilla TypeScript, Vitest, existing pet action editor/read-model/runtime architecture.
 
 ---
 
@@ -16,11 +16,11 @@
 
 - `src/pet-applied-actions.ts` — slot-scoped applied-action registry and default ordering
 - `src/pet-applied-actions.test.ts` — registry coverage and slot alignment
-- `src/pet-terminal-model.ts` — template summary, slot-scoped options, effective fallback behavior
-- `src/pet-terminal-model.test.ts` — model expectations for newly-covered slots and fallback states
+- `src/pet-action-editor-model.ts` — template summary, slot-scoped options, effective fallback behavior
+- `src/pet-action-editor-model.test.ts` — model expectations for newly-covered slots and fallback states
 - `src/pet-preferences.ts` — sanitize persisted template IDs against slot registry membership
 - `src/pet-preferences.test.ts` — stored selection fallback and slot-local validation
-- `src/pet-console-app.ts` — terminal UI copy and template selector behavior
+- `src/pet-console-app.ts` — action editor UI copy and template selector behavior
 - `src/pet-console-app.test.ts` — template selector rendering, empty state, and persistence behavior
 - `src/pet-orchestrator.ts` — delay binding effect until next action-group entry
 - `src/pet-orchestrator.test.ts` — no hot-switch regression coverage
@@ -42,10 +42,10 @@
 - Test: `src/pet-applied-actions.test.ts`
 - Audit: `src/pet-playground-action-review-model.ts`
 
-- [ ] **Step 1: Write a failing registry coverage test for missing terminal slots**
+- [ ] **Step 1: Write a failing registry coverage test for missing action editor slots**
 
 ```ts
-it('registers applied actions for every terminal-visible slot that should expose templates', () => {
+it('registers applied actions for every action-editor-visible slot that should expose templates', () => {
   expect(getAppliedPetActionsForMode('rest-phone').map((action) => action.reviewActionId)).toEqual(['paw-tap']);
   expect(getAppliedPetActionsForMode('rest-looking').map((action) => action.reviewActionId)).toEqual([
     'drowsy-drop',
@@ -98,19 +98,19 @@ Run: `npx vitest run src/pet-applied-actions.test.ts`
 
 Expected: PASS.
 
-## Task 2: Align terminal model and preference fallback semantics
+## Task 2: Align action editor model and preference fallback semantics
 
 **Files:**
-- Modify: `src/pet-terminal-model.ts`
+- Modify: `src/pet-action-editor-model.ts`
 - Modify: `src/pet-preferences.ts`
-- Test: `src/pet-terminal-model.test.ts`
+- Test: `src/pet-action-editor-model.test.ts`
 - Test: `src/pet-preferences.test.ts`
 
 - [ ] **Step 1: Write failing tests for newly-covered slots and slot-local fallback**
 
 ```ts
 it('exposes a registered template for rest-phone instead of the old empty runtime summary', () => {
-  const restPhone = createDesktopPetTerminalModel({
+  const restPhone = createDesktopPetActionEditorModel({
     appearanceSources: {},
     actionGroupSettings: {},
   }).actionGroups.find((group) => group.slot === 'rest-phone');
@@ -125,7 +125,7 @@ it('exposes a registered template for rest-phone instead of the old empty runtim
 });
 
 it('falls back invalid stored working template ids to the working default template', () => {
-  expect(loadPetPreferences(storage).terminalActionGroupSettings.working).toEqual({
+  expect(loadPetPreferences(storage).actionEditorActionGroupSettings.working).toEqual({
     durationMs: 5000,
     selectedAppliedActionId: 'stumble-bounce',
   });
@@ -134,7 +134,7 @@ it('falls back invalid stored working template ids to the working default templa
 
 - [ ] **Step 2: Run the focused model and preference tests**
 
-Run: `npx vitest run src/pet-terminal-model.test.ts src/pet-preferences.test.ts`
+Run: `npx vitest run src/pet-action-editor-model.test.ts src/pet-preferences.test.ts`
 
 Expected: FAIL because older expectations still assume some slots have no templates and sanitize to `null`.
 
@@ -157,11 +157,11 @@ Implementation note: preserve the existing shape; most of the work here is updat
 
 - [ ] **Step 4: Re-run the focused model and preference tests**
 
-Run: `npx vitest run src/pet-terminal-model.test.ts src/pet-preferences.test.ts`
+Run: `npx vitest run src/pet-action-editor-model.test.ts src/pet-preferences.test.ts`
 
 Expected: PASS.
 
-## Task 3: Reframe terminal UI to template binding, not runtime placeholder text
+## Task 3: Reframe action editor UI to template binding, not runtime placeholder text
 
 **Files:**
 - Modify: `src/pet-console-app.ts`
@@ -281,7 +281,7 @@ it('uses the updated template after the next entry into the same group', async (
     petScale: 1,
     restConfig: DEFAULT_PET_REST_CONFIG,
     appearanceSources: {},
-    terminalActionGroupSettings: {
+    actionEditorActionGroupSettings: {
       'feedback-head-pat': {
         durationMs: 5000,
         selectedAppliedActionId: 'notice-pop',
@@ -340,7 +340,7 @@ Expected: PASS.
 
 **Files:**
 - Test: `src/pet-applied-actions.test.ts`
-- Test: `src/pet-terminal-model.test.ts`
+- Test: `src/pet-action-editor-model.test.ts`
 - Test: `src/pet-preferences.test.ts`
 - Test: `src/pet-console-app.test.ts`
 - Test: `src/pet-orchestrator.test.ts`
@@ -349,7 +349,7 @@ Expected: PASS.
 
 - [ ] **Step 1: Run the full targeted feature test suite**
 
-Run: `npx vitest run src/pet-applied-actions.test.ts src/pet-terminal-model.test.ts src/pet-preferences.test.ts src/pet-console-app.test.ts src/pet-orchestrator.test.ts src/pet-runtime.test.ts src/pet-app.test.ts`
+Run: `npx vitest run src/pet-applied-actions.test.ts src/pet-action-editor-model.test.ts src/pet-preferences.test.ts src/pet-console-app.test.ts src/pet-orchestrator.test.ts src/pet-runtime.test.ts src/pet-app.test.ts`
 
 Expected: PASS.
 
@@ -363,7 +363,7 @@ Expected: PASS with `tsc` and `vite build` both succeeding.
 
 - Slot-scoped template choices: Task 1 + Task 2 + Task 3
 - Persisted `selectedAppliedActionId` binding: Task 2
-- “动作模板” terminal expression instead of placeholder summary: Task 3
+- “动作模板” action editor expression instead of placeholder summary: Task 3
 - Next-entry-only runtime effect: Task 4
 - Empty-state and invalid-ID fallback rules: Task 2 + Task 3
 - Verification and regression coverage: Task 5

@@ -1,10 +1,10 @@
-# Terminal Controlled Action-Group Creation Implementation Plan
+# Action Editor Controlled Action-Group Creation Implementation Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Add the first controlled action-group creation flow to the desktop-pet terminal by allowing user-created `free-activity` action groups that persist through preferences and participate in the runtime candidate projection.
+**Goal:** Add the first controlled action-group creation flow to the desktop-pet action editor by allowing user-created `free-activity` action groups that persist through preferences and participate in the runtime candidate projection.
 
-**Architecture:** Keep the terminal as a projection layer and preferences as the persistence boundary. Extend the terminal model so `free-activity` merges built-in and user-created action-group instances, then feed a sanitized runtime-facing candidate list into the existing pet-app/runtime path without handing scheduler ownership to the console.
+**Architecture:** Keep the action editor as a projection layer and preferences as the persistence boundary. Extend the action editor model so `free-activity` merges built-in and user-created action-group instances, then feed a sanitized runtime-facing candidate list into the existing pet-app/runtime path without handing scheduler ownership to the console.
 
 **Tech Stack:** Vanilla TypeScript, DOM string rendering, CSS, Vitest, Vite build.
 
@@ -12,10 +12,10 @@
 
 ## File Structure
 
-- **Modify:** `src/pet-terminal-model.ts`
+- **Modify:** `src/pet-action-editor-model.ts`
   - Extend the model from fixed free-activity definitions to merged built-in plus user-created `free-activity` action groups.
   - Introduce explicit source/ownership metadata and helper functions for stable ordering.
-- **Modify:** `src/pet-terminal-model.test.ts`
+- **Modify:** `src/pet-action-editor-model.test.ts`
   - Pin merging, ordering, and identity rules for created free-activity items.
 - **Modify:** `src/pet-preferences.ts`
   - Add a persisted collection for user-created action-group instances.
@@ -25,7 +25,7 @@
 - **Modify:** `src/pet-console-app.ts`
   - Add the `新增动作组` entry in `free-activity` detail, render created cards, and support create/edit/delete flows.
 - **Modify:** `src/pet-console-app.test.ts`
-  - Pin the terminal UI contract for add/create/delete and context scoping.
+  - Pin the action editor UI contract for add/create/delete and context scoping.
 - **Modify:** `src/pet-app.ts`
   - Feed the sanitized created free-activity items into the runtime-facing action projection.
 - **Modify:** `src/pet-app.test.ts`
@@ -35,21 +35,21 @@
 
 ## Scope Guardrails
 
-- **In scope:** one addable context (`free-activity`), create/edit/delete lifecycle, preferences persistence, terminal model merge, runtime candidate projection, and regression-safe tests.
+- **In scope:** one addable context (`free-activity`), create/edit/delete lifecycle, preferences persistence, action editor model merge, runtime candidate projection, and regression-safe tests.
 - **Out of scope:** add support in other state groups, sort/duplicate/toggle controls, scheduler rule editing, weights/probabilities, AI generation, or generic orchestration editing.
 - **Critical boundary:** the console may define user-created free-activity items, but scheduling, eligibility, and return policy remain runtime/orchestrator concerns.
 
-## Task 1: Pin the created-instance terminal model contract in tests first
+## Task 1: Pin the created-instance action editor model contract in tests first
 
 **Files:**
-- Modify: `src/pet-terminal-model.test.ts`
-- Test: `src/pet-terminal-model.test.ts`
+- Modify: `src/pet-action-editor-model.test.ts`
+- Test: `src/pet-action-editor-model.test.ts`
 
 - [ ] **Step 1: Add a failing merge test for created free-activity items**
 
 ```ts
 it('merges user-created free-activity items after built-in free-activity groups', () => {
-  const model = createDesktopPetTerminalModel({
+  const model = createDesktopPetActionEditorModel({
     appearanceSources: {},
     actionGroupSettings: {},
     createdActionGroups: [
@@ -80,7 +80,7 @@ it('merges user-created free-activity items after built-in free-activity groups'
 
 ```ts
 it('ignores created action-group instances outside approved free-activity scope', () => {
-  const model = createDesktopPetTerminalModel({
+  const model = createDesktopPetActionEditorModel({
     appearanceSources: {},
     actionGroupSettings: {},
     createdActionGroups: [
@@ -100,73 +100,73 @@ it('ignores created action-group instances outside approved free-activity scope'
 
 - [ ] **Step 3: Run the model test file and verify the new cases fail**
 
-Run: `npx vitest run src/pet-terminal-model.test.ts`
+Run: `npx vitest run src/pet-action-editor-model.test.ts`
 
 Expected: FAIL because `createdActionGroups` and `source` are not implemented yet.
 
 - [ ] **Step 4: Commit the test contract**
 
 ```bash
-git add src/pet-terminal-model.test.ts
-git commit -m "test: pin created terminal action-group model"
+git add src/pet-action-editor-model.test.ts
+git commit -m "test: pin created action editor action-group model"
 ```
 
-## Task 2: Extend the terminal model for created free-activity instances
+## Task 2: Extend the action editor model for created free-activity instances
 
 **Files:**
-- Modify: `src/pet-terminal-model.ts`
-- Test: `src/pet-terminal-model.test.ts`
+- Modify: `src/pet-action-editor-model.ts`
+- Test: `src/pet-action-editor-model.test.ts`
 
 - [ ] **Step 1: Add created-instance types and ownership metadata**
 
 ```ts
 export interface PetCreatedActionGroup {
   id: string;
-  stateGroupId: PetTerminalStateGroupId;
+  stateGroupId: PetActionEditorStateGroupId;
   visualSlot: PetVisualSlot;
   durationMs: number;
   selectedAppliedActionId: string | null;
 }
 
-export interface PetTerminalActionGroup {
-  id: PetTerminalActionGroupId | string;
+export interface PetActionEditorActionGroup {
+  id: PetActionEditorActionGroupId | string;
   slot: PetVisualSlot;
   source: 'system' | 'user';
-  definition: PetTerminalActionGroupDefinition | null;
-  editable: PetTerminalActionGroupEditableProjection;
-  summary: PetTerminalActionGroupSummary;
+  definition: PetActionEditorActionGroupDefinition | null;
+  editable: PetActionEditorActionGroupEditableProjection;
+  summary: PetActionEditorActionGroupSummary;
 }
 ```
 
 - [ ] **Step 2: Extend the model input and merge helper**
 
 ```ts
-export interface PetTerminalModelInput {
+export interface PetActionEditorModelInput {
   appearanceSources: Partial<Record<PetVisualSlot, string>>;
   actionGroupSettings: Partial<Record<PetVisualSlot, PetActionGroupSetting>>;
   createdActionGroups?: readonly PetCreatedActionGroup[];
 }
 
-function resolveFreeActivityActionGroups(input: PetTerminalModelInput): PetTerminalActionGroup[] {
-  const systemGroups = TERMINAL_ACTION_GROUP_DEFINITIONS
+function resolveFreeActivityActionGroups(input: PetActionEditorModelInput): PetActionEditorActionGroup[] {
+  const systemGroups = ACTION_EDITOR_ACTION_GROUP_DEFINITIONS
     .filter((definition) => definition.behaviorState === 'free-activity')
-    .map((definition) => createTerminalActionGroup(definition, input.appearanceSources, input.actionGroupSettings));
+    .map((definition) => createActionEditorActionGroup(definition, input.appearanceSources, input.actionGroupSettings));
 
   const createdGroups = (input.createdActionGroups ?? [])
     .filter((group) => group.stateGroupId === 'free-activity')
-    .map((group) => createCreatedTerminalActionGroup(group, input.appearanceSources));
+    .map((group) => createCreatedActionEditorActionGroup(group, input.appearanceSources));
 
   return [...systemGroups, ...createdGroups];
 }
 ```
 
-- [ ] **Step 3: Implement `createCreatedTerminalActionGroup` with safe defaults**
+- [ ] **Step 3: Implement `createCreatedActionEditorActionGroup` with safe defaults**
 
 ```ts
-function createCreatedTerminalActionGroup(
+function createCreatedActionEditorActionGroup(
   group: PetCreatedActionGroup,
   appearanceSources: Partial<Record<PetVisualSlot, string>>,
-): PetTerminalActionGroup {
+): PetActionEditorActionGroup {
   return {
     id: group.id,
     slot: group.visualSlot,
@@ -199,17 +199,17 @@ function createCreatedTerminalActionGroup(
 }
 ```
 
-- [ ] **Step 4: Run the terminal model tests and make them pass**
+- [ ] **Step 4: Run the action editor model tests and make them pass**
 
-Run: `npx vitest run src/pet-terminal-model.test.ts`
+Run: `npx vitest run src/pet-action-editor-model.test.ts`
 
 Expected: PASS
 
 - [ ] **Step 5: Commit the model implementation**
 
 ```bash
-git add src/pet-terminal-model.ts src/pet-terminal-model.test.ts
-git commit -m "feat: merge created free-activity terminal groups"
+git add src/pet-action-editor-model.ts src/pet-action-editor-model.test.ts
+git commit -m "feat: merge created free-activity action editor groups"
 ```
 
 ## Task 3: Extend preferences for created action-group instances
@@ -222,14 +222,14 @@ git commit -m "feat: merge created free-activity terminal groups"
 - [ ] **Step 1: Add the persisted preferences field**
 
 ```ts
-import type { PetCreatedActionGroup } from './pet-terminal-model';
+import type { PetCreatedActionGroup } from './pet-action-editor-model';
 
 export interface PetPreferences {
   petScale: number;
   restConfig: PetRuntimeRestConfig;
   appearanceSources: Partial<Record<PetVisualSlot, string>>;
-  terminalActionGroupSettings: Partial<Record<PetVisualSlot, PetActionGroupSetting>>;
-  terminalCreatedActionGroups: PetCreatedActionGroup[];
+  actionEditorActionGroupSettings: Partial<Record<PetVisualSlot, PetActionGroupSetting>>;
+  actionEditorCreatedActionGroups: PetCreatedActionGroup[];
   galleryItems: PetGalleryItem[];
   gallerySystemItemNames: Partial<Record<string, string>>;
   dividerPercent: number;
@@ -275,12 +275,12 @@ function sanitizeCreatedActionGroups(input: unknown): PetCreatedActionGroup[] {
 - [ ] **Step 3: Add a failing regression test for load/save preservation**
 
 ```ts
-it('preserves created terminal action groups when saving unrelated preference fields', () => {
+it('preserves created action editor action groups when saving unrelated preference fields', () => {
   const storage = createStorageStub();
 
   savePetPreferences(storage, {
     ...createDefaultPetPreferences(),
-    terminalCreatedActionGroups: [{
+    actionEditorCreatedActionGroups: [{
       id: 'user-rest-1',
       stateGroupId: 'free-activity',
       visualSlot: 'rest-phone',
@@ -294,7 +294,7 @@ it('preserves created terminal action groups when saving unrelated preference fi
     petScale: 1.25,
   });
 
-  expect(loadPetPreferences(storage).terminalCreatedActionGroups).toHaveLength(1);
+  expect(loadPetPreferences(storage).actionEditorCreatedActionGroups).toHaveLength(1);
 });
 ```
 
@@ -308,10 +308,10 @@ Expected: PASS
 
 ```bash
 git add src/pet-preferences.ts src/pet-preferences.test.ts
-git commit -m "feat: persist created terminal action groups"
+git commit -m "feat: persist created action editor action groups"
 ```
 
-## Task 4: Add the terminal create/delete flow in the free-activity detail page
+## Task 4: Add the action editor create/delete flow in the free-activity detail page
 
 **Files:**
 - Modify: `src/pet-console-app.ts`
@@ -325,11 +325,11 @@ it('shows an add-action-group control only inside the free-activity state group 
   const root = document.createElement('div');
   mountPetConsoleApp(root, { appearance: createTestAppearance(), storage: createStorageStub() });
 
-  openTerminalAssetsPanel(root);
-  root.querySelector<HTMLElement>('[data-terminal-state-group="free-activity"]')?.click();
+  openActionEditorAssetsPanel(root);
+  root.querySelector<HTMLElement>('[data-action-editor-state-group="free-activity"]')?.click();
 
-  expect(root.querySelector('[data-terminal-add-action-group="free-activity"]')).not.toBeNull();
-  expect(root.querySelector('[data-terminal-add-action-group="working"]')).toBeNull();
+  expect(root.querySelector('[data-action-editor-add-action-group="free-activity"]')).not.toBeNull();
+  expect(root.querySelector('[data-action-editor-add-action-group="working"]')).toBeNull();
 });
 ```
 
@@ -341,15 +341,15 @@ it('creates and deletes a user action-group card inside free-activity', () => {
   const storage = createStorageStub();
 
   mountPetConsoleApp(root, { appearance: createTestAppearance(), storage });
-  openTerminalAssetsPanel(root);
-  root.querySelector<HTMLElement>('[data-terminal-state-group="free-activity"]')?.click();
-  root.querySelector<HTMLButtonElement>('[data-terminal-add-action-group="free-activity"]')?.click();
+  openActionEditorAssetsPanel(root);
+  root.querySelector<HTMLElement>('[data-action-editor-state-group="free-activity"]')?.click();
+  root.querySelector<HTMLButtonElement>('[data-action-editor-add-action-group="free-activity"]')?.click();
 
-  expect(root.querySelectorAll('[data-terminal-action-card-source="user"]')).toHaveLength(1);
+  expect(root.querySelectorAll('[data-action-editor-action-card-source="user"]')).toHaveLength(1);
 
-  root.querySelector<HTMLButtonElement>('[data-terminal-delete-created-action-group]')?.click();
+  root.querySelector<HTMLButtonElement>('[data-action-editor-delete-created-action-group]')?.click();
 
-  expect(root.querySelectorAll('[data-terminal-action-card-source="user"]')).toHaveLength(0);
+  expect(root.querySelectorAll('[data-action-editor-action-card-source="user"]')).toHaveLength(0);
 });
 ```
 
@@ -369,8 +369,8 @@ function createDefaultFreeActivityActionGroup(): PetCreatedActionGroup {
 function appendCreatedFreeActivityActionGroup(preferences: PetPreferences): PetPreferences {
   return {
     ...preferences,
-    terminalCreatedActionGroups: [
-      ...preferences.terminalCreatedActionGroups,
+      actionEditorCreatedActionGroups: [
+        ...preferences.actionEditorCreatedActionGroups,
       createDefaultFreeActivityActionGroup(),
     ],
   };
@@ -426,7 +426,7 @@ export function resolveFreeActivityRuntimeCandidates(input: {
   actionGroupSettings: Partial<Record<PetVisualSlot, PetActionGroupSetting>>;
   createdActionGroups: readonly PetCreatedActionGroup[];
 }) {
-  return createDesktopPetTerminalModel(input)
+  return createDesktopPetActionEditorModel(input)
     .stateGroups.find((group) => group.id === 'free-activity')
     ?.actionGroups.map((group) => ({
       id: String(group.id),
@@ -454,14 +454,14 @@ git commit -m "feat: project created free-activity groups into app runtime input
 ## Task 6: Full verification and documentation sync check
 
 **Files:**
-- Test: `src/pet-terminal-model.test.ts`
+- Test: `src/pet-action-editor-model.test.ts`
 - Test: `src/pet-preferences.test.ts`
 - Test: `src/pet-console-app.test.ts`
 - Test: `src/pet-app.test.ts`
 
 - [ ] **Step 1: Run the focused regression suite**
 
-Run: `npx vitest run src/pet-terminal-model.test.ts src/pet-preferences.test.ts src/pet-console-app.test.ts src/pet-app.test.ts`
+Run: `npx vitest run src/pet-action-editor-model.test.ts src/pet-preferences.test.ts src/pet-console-app.test.ts src/pet-app.test.ts`
 
 Expected: PASS
 
@@ -480,12 +480,12 @@ Expected: PASS (`tsc && vite build` exits 0)
 - [ ] **Step 4: Commit the verified feature slice**
 
 ```bash
-git add src/pet-terminal-model.ts src/pet-terminal-model.test.ts src/pet-preferences.ts src/pet-preferences.test.ts src/pet-console-app.ts src/pet-console-app.test.ts src/pet-app.ts src/pet-app.test.ts
+git add src/pet-action-editor-model.ts src/pet-action-editor-model.test.ts src/pet-preferences.ts src/pet-preferences.test.ts src/pet-console-app.ts src/pet-console-app.test.ts src/pet-app.ts src/pet-app.test.ts
 git commit -m "feat: support controlled free-activity action-group creation"
 ```
 
 ## Self-Review
 
-- **Spec coverage:** The plan covers the approved free-activity-only add flow, persistence changes, terminal model changes, console create/delete behavior, and runtime-facing projection updates. It intentionally omits scheduler-rule editing, cross-context creation, and advanced orchestration controls because those are outside the spec.
+- **Spec coverage:** The plan covers the approved free-activity-only add flow, persistence changes, action editor model changes, console create/delete behavior, and runtime-facing projection updates. It intentionally omits scheduler-rule editing, cross-context creation, and advanced orchestration controls because those are outside the spec.
 - **Placeholder scan:** No `TBD`, `TODO`, or hand-wavy “handle appropriately” steps remain. Every task names exact files, concrete commands, and the expected pass/fail result.
-- **Type consistency:** The same names are used throughout for the new persisted collection (`terminalCreatedActionGroups`) and the created-item type (`PetCreatedActionGroup`). The plan consistently scopes created instances to `free-activity`.
+- **Type consistency:** The same names are used throughout for the new persisted collection (`actionEditorCreatedActionGroups`) and the created-item type (`PetCreatedActionGroup`). The plan consistently scopes created instances to `free-activity`.

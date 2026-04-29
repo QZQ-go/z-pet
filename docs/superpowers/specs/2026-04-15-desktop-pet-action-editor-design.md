@@ -1,4 +1,4 @@
-# Desktop Pet Terminal Design
+# Desktop Pet Action Editor Design
 
 ## Background
 
@@ -6,11 +6,11 @@ The current standalone control panel is implemented primarily in `src/pet-consol
 
 In the orchestrator model, the pet is not managed as a bag of unrelated image slots. It is organized as **状态组** containing one or more **动作组**, where each action group carries resource content and timing, and where different state groups follow different trigger and return rules. The control panel therefore needs to stop presenting this area as a flat image override shelf and start presenting it as an orchestration-oriented editor.
 
-This redesign renames `图片管理` to **`桌宠终端`** and reshapes the experience around a **state-group-first** information architecture. The goal is not to build a fully general orchestration system in v1. The goal is to make the current feature set legible in the right structure, while leaving a clean path for future expansion.
+This redesign renames `图片管理` to **`动作编辑`** and reshapes the experience around a **state-group-first** information architecture. The goal is not to build a fully general orchestration system in v1. The goal is to make the current feature set legible in the right structure, while leaving a clean path for future expansion.
 
 ## Goals
 
-- Rename the current image-management area to `桌宠终端`.
+- Rename the current image-management area to `动作编辑`.
 - Make the UI align with the approved product model: **状态组 as the primary object, 动作组 as subordinate editable units**.
 - Replace flat slot-first editing with a clearer hierarchy that can absorb future multi-action state groups.
 - Preserve the control-surface boundary: this UI edits configuration and orchestration-facing data, but does not own runtime scheduling logic.
@@ -47,7 +47,7 @@ It should not feel like:
 
 ## Information Architecture
 
-The `桌宠终端` should use **two navigation levels with a 2.5-level editing model**.
+The `动作编辑` should use **two navigation levels with a 2.5-level editing model**.
 
 ### Level 1: State Group Overview
 
@@ -98,7 +98,7 @@ Each state-group card should include:
 - resource summary
 - rule summary
 - configuration health indicator
-- primary entry action such as `进入终端` or equivalent
+- primary entry action such as `进入动作编辑` or equivalent
 
 ### Suggested Initial State Groups
 
@@ -207,7 +207,7 @@ The following items are **required** to make this redesign real.
 
 ### 1. Rename and Reframe the Module
 
-- replace the `图片管理` naming in the standalone control panel with `桌宠终端`
+- replace the `图片管理` naming in the standalone control panel with `动作编辑`
 - update visible copy so the module is framed as orchestration-oriented rather than slot-oriented
 
 ### 2. Introduce a State-Group-First View Model
@@ -297,6 +297,6 @@ The redesign is successful if:
 
 ## Summary
 
-`桌宠终端` v1 should be a **state-group-first orchestration editor inside the control panel**.
+`动作编辑` v1 should be a **state-group-first orchestration editor inside the control panel**.
 
 Externally it should remain a simple two-level experience. Internally it should represent action groups as structured sub-entities inside each state-group page. The design should deliberately stop at the point where the new product model becomes real: state-group overview, state-group detail, and basic action-group editing. Everything beyond that belongs to later optimization passes, not to the definition of success for this redesign.

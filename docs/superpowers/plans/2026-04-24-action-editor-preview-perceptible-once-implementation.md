@@ -1,10 +1,10 @@
-# Terminal Preview Perceptible Once Implementation Plan
+# Action Editor Preview Perceptible Once Implementation Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Make desktop pet terminal action previews keep `once` templates visibly looping while preserving canonical card/model/runtime `once` semantics.
+**Goal:** Make desktop pet action editor action previews keep `once` templates visibly looping while preserving canonical card/model/runtime `once` semantics.
 
-**Architecture:** Keep `pet-terminal-model` as the canonical projection layer and apply the semantic exception only at the terminal preview render boundary in `pet-console-app`. Record the exception in long-term architecture docs so future runtime-faithful preview cleanup does not remove it as drift.
+**Architecture:** Keep `pet-action-editor-model` as the canonical projection layer and apply the semantic exception only at the action editor preview render boundary in `pet-console-app`. Record the exception in long-term architecture docs so future runtime-faithful preview cleanup does not remove it as drift.
 
 **Tech Stack:** Vanilla TypeScript, Vitest, jsdom tests, Markdown architecture docs.
 
@@ -12,38 +12,38 @@
 
 ## File Structure
 
-- Modify `src/pet-console-app.ts`: add a named preview-only playback resolver and use it only when rendering terminal runtime action previews.
-- Modify `src/pet-console-app.test.ts`: assert the terminal preview emits `data-pet-playback-mode="loop"` for a canonical `once` action while the visible card playback label stays `单次播放`.
+- Modify `src/pet-console-app.ts`: add a named preview-only playback resolver and use it only when rendering action editor runtime action previews.
+- Modify `src/pet-console-app.test.ts`: assert the action editor preview emits `data-pet-playback-mode="loop"` for a canonical `once` action while the visible card playback label stays `单次播放`.
 - Modify `docs/architecture/pet-runtime.md`: list this as an approved UX exception under `Runtime-Aligned Preview Invariant`.
 - Modify `docs/architecture/pet-action-group-contract.md`: clarify that preview execution can diverge for perceptibility without changing contract/projection facts.
 - Modify `docs/architecture/control-surface.md`: describe the control-surface authoring exception.
 
-### Task 1: Terminal preview regression test
+### Task 1: Action Editor preview regression test
 
 **Files:**
 - Modify: `src/pet-console-app.test.ts`
 
-- [ ] **Step 1: Find the existing terminal preview test block**
+- [ ] **Step 1: Find the existing action editor preview test block**
 
-Open `src/pet-console-app.test.ts` and locate the tests that query `data-terminal-action-card`, `data-terminal-template-playback`, `data-terminal-runtime-preview`, or `data-pet-playback-mode`. Add the new assertion beside the existing terminal action-card preview assertions so it verifies the rendered DOM, not an isolated helper.
+Open `src/pet-console-app.test.ts` and locate the tests that query `data-action-editor-action-card`, `data-action-editor-template-playback`, `data-action-editor-runtime-preview`, or `data-pet-playback-mode`. Add the new assertion beside the existing action editor action-card preview assertions so it verifies the rendered DOM, not an isolated helper.
 
 - [ ] **Step 2: Add the failing test assertion**
 
-Use an existing mounted console app test that renders the terminal action list. For a card whose selected/default applied action is canonical `once`, assert both facts:
+Use an existing mounted console app test that renders the action editor action list. For a card whose selected/default applied action is canonical `once`, assert both facts:
 
 ```ts
 const restPhoneCard = document.querySelector(
-	'[data-terminal-action-card="rest-phone"]',
+	'[data-action-editor-action-card="rest-phone"]',
 );
 
 expect(restPhoneCard).not.toBeNull();
 expect(
-	restPhoneCard?.querySelector('[data-terminal-template-playback="rest-phone"]')
+	restPhoneCard?.querySelector('[data-action-editor-template-playback="rest-phone"]')
 		?.textContent,
 ).toBe("单次播放");
 expect(
 	restPhoneCard
-		?.querySelector('[data-terminal-runtime-preview="action"]')
+		?.querySelector('[data-action-editor-runtime-preview="action"]')
 		?.getAttribute("data-pet-playback-mode"),
 ).toBe("loop");
 ```
@@ -63,29 +63,29 @@ Expected before implementation: FAIL because the runtime preview currently emits
 
 - [ ] **Step 1: Add a named helper near preview render helpers**
 
-Add this helper before `renderTerminalActionGroupPreviewMedia()`:
+Add this helper before `renderActionEditorActionGroupPreviewMedia()`:
 
 ```ts
-function resolveTerminalPreviewPlaybackModeForPerceptibility(
+function resolveActionEditorPreviewPlaybackModeForPerceptibility(
 	playbackMode: "once" | "loop",
 ): "loop" {
 	return playbackMode === "once" ? "loop" : playbackMode;
 }
 ```
 
-This intentionally returns only `"loop"`: terminal preview action playback should stay visibly animated for both canonical once and loop templates.
+This intentionally returns only `"loop"`: action editor preview action playback should stay visibly animated for both canonical once and loop templates.
 
 - [ ] **Step 2: Use the helper only for action preview DOM output**
 
-In `renderTerminalActionGroupPreviewMedia()`, keep all input fields unchanged, then change the `playbackMode` passed to `renderTerminalRuntimePreview()` in the non-idle action branch:
+In `renderActionEditorActionGroupPreviewMedia()`, keep all input fields unchanged, then change the `playbackMode` passed to `renderActionEditorRuntimePreview()` in the non-idle action branch:
 
 ```ts
-playbackMode: resolveTerminalPreviewPlaybackModeForPerceptibility(
+playbackMode: resolveActionEditorPreviewPlaybackModeForPerceptibility(
 	previewTemplatePlaybackType,
 ),
 ```
 
-Do not modify the idle branch where `playbackMode` is `null`. Do not modify `selectedTemplatePlaybackLabel`, `previewTemplatePlaybackType`, or `pet-terminal-model.ts`.
+Do not modify the idle branch where `playbackMode` is `null`. Do not modify `selectedTemplatePlaybackLabel`, `previewTemplatePlaybackType`, or `pet-action-editor-model.ts`.
 
 - [ ] **Step 3: Run the focused test**
 
@@ -105,20 +105,20 @@ Expected after implementation: PASS.
 In `docs/architecture/pet-runtime.md`, add a bullet under the allowed exception boundary that says:
 
 ```md
-- `terminal action-card perceptibility preview` 是已批准的受控 UX 例外：终端动作组 preview 可以把 canonical `once` 模板按 `loop` 执行，以便用户滚动到卡片时仍能感知动作效果；这不改变动作卡片标签、动作组 contract、runtime applied action 或 once completion / handoff 语义。
+- `action editor action-card perceptibility preview` 是已批准的受控 UX 例外：动作编辑动作组 preview 可以把 canonical `once` 模板按 `loop` 执行，以便用户滚动到卡片时仍能感知动作效果；这不改变动作卡片标签、动作组 contract、runtime applied action 或 once completion / handoff 语义。
 ```
 
 - [ ] **Step 2: Update action group contract preview section**
 
-In `docs/architecture/pet-action-group-contract.md`, extend `终端 preview 的事实来源约束` after the existing controlled UX exception bullets with:
+In `docs/architecture/pet-action-group-contract.md`, extend `动作编辑 preview 的事实来源约束` after the existing controlled UX exception bullets with:
 
 ```md
-当前已批准的例外是 `terminal action-card perceptibility preview`：当动作模板的 canonical 播放类型是 `once` 时，终端动作组 preview 的执行层可以输出 `loop`，让用户在滚动浏览时持续看到模板效果。动作卡片的播放类型字段、editable projection、持久化选择与 runtime-consumable fact 仍必须保留 `once`。
+当前已批准的例外是 `action editor action-card perceptibility preview`：当动作模板的 canonical 播放类型是 `once` 时，动作编辑动作组 preview 的执行层可以输出 `loop`，让用户在滚动浏览时持续看到模板效果。动作卡片的播放类型字段、editable projection、持久化选择与 runtime-consumable fact 仍必须保留 `once`。
 ```
 
-- [ ] **Step 3: Update control surface terminal preview principle**
+- [ ] **Step 3: Update control surface action editor preview principle**
 
-In `docs/architecture/control-surface.md`, add a bullet to the terminal preview exception list:
+In `docs/architecture/control-surface.md`, add a bullet to the action editor preview exception list:
 
 ```md
 - 对动作组卡片 preview，canonical `once` 模板可以在 preview 执行层按 `loop` 播放，以服务用户可感知性；动作卡片属性和真实 runtime 仍保持 `once`。
@@ -141,9 +141,9 @@ Expected: zero TypeScript errors introduced by this change.
 
 - [ ] **Step 2: Run focused tests**
 
-Run: `npx vitest run src/pet-console-app.test.ts src/pet-terminal-model.test.ts src/pet-runtime-renderer.test.ts src/pet-runtime.test.ts src/styles.test.ts`
+Run: `npx vitest run src/pet-console-app.test.ts src/pet-action-editor-model.test.ts src/pet-runtime-renderer.test.ts src/pet-runtime.test.ts src/styles.test.ts`
 
-Expected: PASS. This verifies terminal preview behavior while checking model/runtime/css `once` semantics remain intact.
+Expected: PASS. This verifies action editor preview behavior while checking model/runtime/css `once` semantics remain intact.
 
 - [ ] **Step 3: Run full build**
 

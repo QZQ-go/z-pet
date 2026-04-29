@@ -4,15 +4,15 @@
 
 The current `docs/` tree already contains useful long-lived material, but the taxonomy has drifted. `docs/architecture/` is fairly disciplined and clearly scoped to system boundaries. `docs/design/` is more overloaded: it contains genuine UI / interaction references such as `control-console-ui-design.md` and `context-menu-ui-design.md`, but it also contains long-lived behavioral boundary documents such as `pet-scheduler-design.md`, `pet-orchestrator-design.md`, and `pet-image-manager-design.md`.
 
-At the same time, the product direction for the desktop pet terminal has become real through a chain of agent-authored specs in `docs/superpowers/specs/`, especially:
+At the same time, the product direction for the desktop pet action editor has become real through a chain of agent-authored specs in `docs/superpowers/specs/`, especially:
 
-- `2026-04-15-desktop-pet-terminal-design.md`
-- `2026-04-16-terminal-library-only-replacement-design.md`
-- `2026-04-17-terminal-picker-production-design.md`
-- `2026-04-20-terminal-flat-action-groups-design.md`
-- `2026-04-21-terminal-applied-action-refactor-design.md`
+- `2026-04-15-desktop-pet-action-editor-design.md`
+- `2026-04-16-action-editor-library-only-replacement-design.md`
+- `2026-04-17-action-editor-picker-production-design.md`
+- `2026-04-20-action-editor-flat-action-groups-design.md`
+- `2026-04-21-action-editor-applied-action-refactor-design.md`
 
-Those documents collectively describe a real product thread: the desktop pet terminal as the user’s long-lived authoring surface for customizing and orchestrating the pet. However, that thread does not yet have a stable canonical home in the long-term docs tree. It currently lives as a historical spec stream rather than as a maintained product source of truth.
+Those documents collectively describe a real product thread: the desktop pet action editor as the user’s long-lived authoring surface for customizing and orchestrating the pet. However, that thread does not yet have a stable canonical home in the long-term docs tree. It currently lives as a historical spec stream rather than as a maintained product source of truth.
 
 The result is a mixed documentation model:
 
@@ -27,7 +27,7 @@ This refactor is therefore about **taxonomy and source-of-truth discipline**, no
 
 - Separate long-lived docs into clearer lanes: product, architecture, and design.
 - Make `design` mean visual / interaction design rather than a catch-all for every kind of “planned structure”.
-- Give the desktop pet terminal / free-authoring direction a canonical long-lived product home.
+- Give the desktop pet action editor / free-authoring direction a canonical long-lived product home.
 - Preserve historical value from `docs/superpowers/specs/` without forcing that directory to carry long-term source-of-truth responsibility.
 - Reduce future ambiguity about where new docs should be written.
 
@@ -74,13 +74,13 @@ Those latter three do not primarily define visuals or interaction patterns. They
 
 ### 3. `docs/superpowers/specs/` currently carries a real product stream
 
-The terminal specs are no longer just disposable implementation prompts. They define:
+The action editor specs are no longer just disposable implementation prompts. They define:
 
-- the terminal’s information architecture
+- the action editor’s information architecture
 - action-group editing structure
 - asset replacement flow
 - applied-action editing model
-- the control-surface role of the terminal as the heavy authoring surface
+- the control-surface role of the action editor as the heavy authoring surface
 
 That means the repo already has a product thread for desktop pet authoring, but it lacks a stable promoted destination in the long-term docs tree.
 
@@ -94,13 +94,13 @@ This becomes the canonical home for **user-facing product behavior, information 
 
 This lane answers questions like:
 
-- What is the desktop pet terminal for?
+- What is the desktop pet action editor for?
 - What can the user customize today?
 - How are state groups, action groups, and applied actions exposed in product language?
 - Which flows belong in v1 versus later phases?
 - Which surface is the default long-lived authoring entry?
 
-This directory should hold the durable version of product decisions that are currently scattered across terminal specs.
+This directory should hold the durable version of product decisions that are currently scattered across action editor specs.
 
 ### 2. `docs/architecture/`
 
@@ -110,7 +110,7 @@ This lane answers questions like:
 
 - Which layer owns trigger timing?
 - Which layer owns action orchestration?
-- Which layer persists terminal settings?
+- Which layer persists action editor settings?
 - Which files implement the current boundary?
 
 This directory should absorb any current “design” docs whose real job is to describe runtime / domain architecture.
@@ -181,26 +181,26 @@ The following map is the recommended first-pass reclassification.
 | `docs/design/pet-scheduler-design.md` | runtime timing / eligibility boundary | `architecture` | migrate | defines scheduling responsibilities, not visual design |
 | `docs/design/pet-orchestrator-design.md` | runtime behavior semantics | `architecture` | migrate | defines orchestration contracts and transitions |
 | `docs/design/pet-image-manager-design.md` | resource / appearance boundary | `architecture` | migrate | defines semantic-slot and asset-resolution architecture |
-| `docs/superpowers/specs/2026-04-15-desktop-pet-terminal-design.md` | product spec precursor | `product` | promote summary | durable source for terminal purpose and action-group editing direction |
-| `docs/superpowers/specs/2026-04-16-terminal-library-only-replacement-design.md` | product flow precursor | `product` | promote summary | durable source for asset replacement constraints |
-| `docs/superpowers/specs/2026-04-17-terminal-picker-production-design.md` | product flow precursor | `product` | promote summary | durable source for picker flow details |
-| `docs/superpowers/specs/2026-04-20-terminal-flat-action-groups-design.md` | current terminal product direction | `product` | promote summary | latest product IA for action-group-first terminal |
-| `docs/superpowers/specs/2026-04-21-terminal-applied-action-refactor-design.md` | current terminal editing model | `product` + `architecture` | split and promote | product meaning belongs in product docs, persistence/runtime alignment belongs in architecture docs |
+| `docs/superpowers/specs/2026-04-15-desktop-pet-action-editor-design.md` | product spec precursor | `product` | promote summary | durable source for action editor purpose and action-group editing direction |
+| `docs/superpowers/specs/2026-04-16-action-editor-library-only-replacement-design.md` | product flow precursor | `product` | promote summary | durable source for asset replacement constraints |
+| `docs/superpowers/specs/2026-04-17-action-editor-picker-production-design.md` | product flow precursor | `product` | promote summary | durable source for picker flow details |
+| `docs/superpowers/specs/2026-04-20-action-editor-flat-action-groups-design.md` | current action editor product direction | `product` | promote summary | latest product IA for action-group-first action editor |
+| `docs/superpowers/specs/2026-04-21-action-editor-applied-action-refactor-design.md` | current action editor editing model | `product` + `architecture` | split and promote | product meaning belongs in product docs, persistence/runtime alignment belongs in architecture docs |
 
 ## Recommended Canonical Product Docs
 
-To make the “desktop pet terminal as free authoring entry” thread explicit, the repo should create a small set of canonical product docs under `docs/product/`.
+To make the “desktop pet action editor as free authoring entry” thread explicit, the repo should create a small set of canonical product docs under `docs/product/`.
 
-### 1. `docs/product/desktop-pet-terminal-overview.md`
+### 1. `docs/product/desktop-pet-action-editor-overview.md`
 
 This should become the main answer to:
 
-- why the terminal exists
+- why the action editor exists
 - why it is the default heavy authoring surface
 - what role it plays relative to the main pet window and right-click menu
-- what the current terminal module includes
+- what the current action editor module includes
 
-It should absorb the durable product framing currently spread across `control-surface.md` and the terminal spec chain.
+It should absorb the durable product framing currently spread across `control-surface.md` and the action editor spec chain.
 
 ### 2. `docs/product/桌宠编辑模型.md`
 
@@ -210,15 +210,15 @@ This should become the canonical product-language explanation of:
 - action groups
 - applied actions
 - customized versus default assets
-- what the user is actually editing when they use the terminal
+- what the user is actually editing when they use the action editor
 
-This is the missing bridge between the terminal UI specs and the runtime architecture docs.
+This is the missing bridge between the action editor UI specs and the runtime architecture docs.
 
 ### 3. `docs/product/桌宠素材编辑流程.md`
 
 This should define the stable user-facing asset-editing flow:
 
-- direct entry from terminal action cards
+- direct entry from action editor action cards
 - library-first replacement
 - picker behavior
 - live preview / immediate apply expectations
@@ -240,7 +240,7 @@ This prevents future specs from mixing near-term product truth with speculative 
 
 The repository has already crossed the threshold where this is no longer a side-module cleanup.
 
-The terminal now carries the project’s most important user-authoring responsibilities:
+The action editor now carries the project’s most important user-authoring responsibilities:
 
 - editing action-group assets
 - editing applied action selection
@@ -270,8 +270,8 @@ The refactor should be executed in three small phases.
 
 ### Phase 3: product promotion
 
-- create the canonical `docs/product/` docs for terminal / authoring
-- promote durable decisions from the terminal spec chain into those docs
+- create the canonical `docs/product/` docs for action editor / authoring
+- promote durable decisions from the action editor spec chain into those docs
 - keep the original `docs/superpowers/specs/` files as historical references
 
 ## Maintenance Rules After Refactor
@@ -290,7 +290,7 @@ This refactor is successful when:
 
 - a new contributor can tell where product truth, architecture truth, and visual truth live without reading multiple indexes first
 - `docs/design/` no longer carries docs whose primary content is runtime or domain architecture
-- the terminal / free-authoring direction has a canonical long-lived product home
+- the action editor / free-authoring direction has a canonical long-lived product home
 - `docs/superpowers/specs/` remains valuable as history without being mistaken for the only source of truth
 
 ## Summary
@@ -302,4 +302,4 @@ The right long-term shape for this repository is:
 - `docs/design/` for visual and interaction guidance
 - `docs/superpowers/` for historical generated specs and plans
 
-The most important promotion in that refactor is the desktop pet terminal / free-authoring thread. That work has already become central enough that it needs a maintained product home, not just a chain of implementation-era design specs.
+The most important promotion in that refactor is the desktop pet action editor / free-authoring thread. That work has already become central enough that it needs a maintained product home, not just a chain of implementation-era design specs.

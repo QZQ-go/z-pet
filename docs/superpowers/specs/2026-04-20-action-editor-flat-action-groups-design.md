@@ -1,19 +1,19 @@
-# Terminal Flat Action Groups Design
+# Action Editor Flat Action Groups Design
 
 ## Background
 
-The current desktop pet terminal in `src/pet-console-app.ts` is organized around a **state-group-first** browsing flow backed by `src/pet-terminal-model.ts`. The user first sees state-group summaries, then drills into a chosen state group, and only then edits the action groups nested inside that state group.
+The current desktop pet action editor in `src/pet-console-app.ts` is organized around a **state-group-first** browsing flow backed by `src/pet-action-editor-model.ts`. The user first sees state-group summaries, then drills into a chosen state group, and only then edits the action groups nested inside that state group.
 
-That structure matched the earlier product direction recorded in `docs/superpowers/specs/2026-04-15-desktop-pet-terminal-design.md`, but it is now too hierarchical for the current control-surface goal. The new requirement is to **flatten the terminal** so the editing surface feels like a direct list of action-group cards. In this new direction, state groups still matter semantically, but they should no longer dominate the navigation model or page structure.
+That structure matched the earlier product direction recorded in `docs/superpowers/specs/2026-04-15-desktop-pet-action-editor-design.md`, but it is now too hierarchical for the current control-surface goal. The new requirement is to **flatten the action editor** so the editing surface feels like a direct list of action-group cards. In this new direction, state groups still matter semantically, but they should no longer dominate the navigation model or page structure.
 
-The approved direction is **Approach B**: flatten both the read model and the UI. That means the terminal should no longer treat `stateGroups` as the primary view model. Instead, it should produce and render a first-class list of action groups, where each action group carries lightweight state-group metadata such as a tag, label, and rule context.
+The approved direction is **Approach B**: flatten both the read model and the UI. That means the action editor should no longer treat `stateGroups` as the primary view model. Instead, it should produce and render a first-class list of action groups, where each action group carries lightweight state-group metadata such as a tag, label, and rule context.
 
 ## Goal
 
-- Make the terminal entry page a direct **action-group list**.
+- Make the action editor entry page a direct **action-group list**.
 - Demote state groups from primary containers to **semantic tags and metadata** attached to action groups.
 - Remove the need to navigate through a state-group overview before editing an action group.
-- Keep the terminal aligned with the project’s **summary-first, low-noise** control-panel direction.
+- Keep the action editor aligned with the project’s **summary-first, low-noise** control-panel direction.
 - Reshape the read model so the code mirrors the new product structure instead of preserving a hidden two-level model underneath.
 
 ## Non-Goals
@@ -28,7 +28,7 @@ The approved direction is **Approach B**: flatten both the read model and the UI
 
 The approved direction is:
 
-- treat **action groups** as the primary objects in the terminal
+- treat **action groups** as the primary objects in the action editor
 - treat **state groups** as lightweight labels, context, and explanatory metadata
 - make action-group cards **expanded by default** and rendered as a flat list
 - keep the picker/detail flow as a secondary editing surface reached from each card
@@ -36,7 +36,7 @@ The approved direction is:
 
 The desired user experience is:
 
-1. Open `桌宠终端`.
+1. Open `动作编辑`.
 2. Immediately see all action groups as a scan-friendly list of cards.
 3. Use the state-group tag on each card to understand the action’s orchestration context.
 4. Edit or replace assets directly from the card-level controls.
@@ -50,11 +50,11 @@ It should no longer feel like:
 
 ## Information Architecture
 
-The terminal should move from a **two-level group hierarchy** to a **one-level action-group list with contextual metadata**.
+The action editor should move from a **two-level group hierarchy** to a **one-level action-group list with contextual metadata**.
 
 ### Primary Level: Action Group List
 
-This becomes the default terminal page.
+This becomes the default action editor page.
 
 The page should present every editable action group as a first-class card in one continuous list. The user should be able to understand and compare the whole editable surface without entering a second grouping page.
 
@@ -75,21 +75,21 @@ This subflow is still scoped to a specific action group. It remains a local edit
 
 ## Read Model Direction
 
-This redesign must change the terminal read model, not just the rendering.
+This redesign must change the action editor read model, not just the rendering.
 
 ### Current Model
 
-`src/pet-terminal-model.ts` currently exposes:
+`src/pet-action-editor-model.ts` currently exposes:
 
-- `PetTerminalModel`
-- `stateGroups: PetTerminalStateGroup[]`
-- `PetTerminalStateGroup.actionGroups: PetTerminalActionGroup[]`
+- `PetActionEditorModel`
+- `stateGroups: PetActionEditorStateGroup[]`
+- `PetActionEditorStateGroup.actionGroups: PetActionEditorActionGroup[]`
 
 That shape makes state groups the primary product object even when the UI tries to de-emphasize them.
 
 ### New Model
 
-The terminal model should instead expose a flat collection of action groups as the primary output.
+The action editor model should instead expose a flat collection of action groups as the primary output.
 
 At minimum, each action-group item should include:
 
@@ -106,12 +106,12 @@ At minimum, each action-group item should include:
 
 The exact type names may vary, but the shape should clearly express that:
 
-- the top-level terminal collection is **action-group-first**
+- the top-level action editor collection is **action-group-first**
 - state-group information is attached metadata, not the root container
 
 ### Why the Model Must Change
 
-If the code keeps `stateGroups` as the root model while the UI merely flattens it during rendering, the product and code will drift apart again. The terminal will still conceptually be written as a group browser with a flattened visual veneer.
+If the code keeps `stateGroups` as the root model while the UI merely flattens it during rendering, the product and code will drift apart again. The action editor will still conceptually be written as a group browser with a flattened visual veneer.
 
 Approach B intentionally avoids that mismatch. The user approved this direction because the flattening should be real, not cosmetic.
 
@@ -193,13 +193,13 @@ Each of these items should carry attached state-group metadata derived from the 
 - `feedback-*` → `用户反馈状态组`
 - `working` → `工作状态组`
 
-This keeps the current persistence model viable while making the terminal’s product model action-group-first.
+This keeps the current persistence model viable while making the action editor’s product model action-group-first.
 
 ## Interaction Changes
 
-### 1. Terminal Landing Behavior
+### 1. Action Editor Landing Behavior
 
-Clicking into the terminal should open the flat action-group list immediately.
+Clicking into the action editor should open the flat action-group list immediately.
 
 There should be no intermediate state-group overview.
 
@@ -207,7 +207,7 @@ There should be no intermediate state-group overview.
 
 Action-group cards should be expanded by default because the new list is meant to be the primary working surface.
 
-This means the current `expandedTerminalActionGroups` pattern should no longer define the main information architecture. If per-card collapsing is retained at all, it should be an optional convenience behavior, not a structural dependency.
+This means the current `expandedActionEditorActionGroups` pattern should no longer define the main information architecture. If per-card collapsing is retained at all, it should be an optional convenience behavior, not a structural dependency.
 
 ### 3. Picker / Asset Replacement Entry
 
@@ -219,7 +219,7 @@ The important change is that the user enters that flow from a flat list card rat
 
 Any local routing or state currently encoded around overview/detail/picker should be simplified so the primary assets panel is the list page.
 
-The page-level terminal state should distinguish between:
+The page-level action editor state should distinguish between:
 
 - the flat list as the default mode
 - picker mode when editing a specific action group
@@ -228,20 +228,20 @@ The intermediate state-group detail mode is no longer required.
 
 ## Architectural Boundaries
 
-- `src/pet-terminal-model.ts` should become the primary source of the flat action-group view model.
+- `src/pet-action-editor-model.ts` should become the primary source of the flat action-group view model.
 - `src/pet-console-app.ts` should render the new flat list and own the list-to-picker interaction state.
 - `src/pet-preferences.ts` remains the persistence boundary.
 - `src/pet-preferences-service.ts` remains the update and synchronization path.
 - `src/pet-appearance.ts` remains the asset/slot boundary.
 - Runtime scheduling and orchestration execution remain outside the control surface.
 
-This work changes how the terminal is modeled and presented in the control surface. It does not move orchestration logic into the UI.
+This work changes how the action editor is modeled and presented in the control surface. It does not move orchestration logic into the UI.
 
 ## Required Scope
 
 ### 1. Replace the State-Group-First Read Model
 
-- stop exposing `stateGroups` as the primary terminal model output
+- stop exposing `stateGroups` as the primary action editor model output
 - expose flat action-group entries with attached state-group metadata
 
 ### 2. Replace the State-Group Overview / Detail Navigation
@@ -294,7 +294,7 @@ The redesign should be considered complete only if tests cover the new product c
 
 At minimum, coverage should verify:
 
-1. The terminal model returns a flat action-group-oriented output.
+1. The action editor model returns a flat action-group-oriented output.
 2. State-group metadata is attached to each action-group item.
 3. The assets panel opens directly into the flat action-group list.
 4. The old state-group overview/detail flow is no longer required for editing.
@@ -307,23 +307,23 @@ At minimum, coverage should verify:
 
 The expected implementation should stay concentrated in:
 
-- `src/pet-terminal-model.ts`
-- `src/pet-terminal-model.test.ts`
+- `src/pet-action-editor-model.ts`
+- `src/pet-action-editor-model.test.ts`
 - `src/pet-console-app.ts`
 - `src/pet-console-app.test.ts`
 - `src/styles.css`
 - `src/styles.test.ts`
 
-Additional files should change only if required by the existing terminal picker flow or shared copy/constants.
+Additional files should change only if required by the existing action editor picker flow or shared copy/constants.
 
 ## Risks and Tradeoffs
 
 This approach is broader than a render-only flattening because it changes both the model contract and the console flow. That is intentional.
 
-The upside is that the code and product become aligned: the terminal genuinely becomes action-group-first.
+The upside is that the code and product become aligned: the action editor genuinely becomes action-group-first.
 
 The main tradeoff is test churn and a wider surface area in the console module. However, this is still the right tradeoff because the user explicitly chose the stronger flattening option and because preserving the old model would leave the new behavior conceptually half-finished.
 
 ## Summary
 
-This design turns the desktop pet terminal into a true flat action-group editor. Action groups become the first-class objects in both the UI and the read model, while state groups are reduced to lightweight tags and context. The user lands directly in a list of expanded action-group cards, edits from there, and only enters focused picker/detail flows when needed. The result is a lower-noise, more direct, and more internally consistent terminal surface.
+This design turns the desktop pet action editor into a true flat action-group editor. Action groups become the first-class objects in both the UI and the read model, while state groups are reduced to lightweight tags and context. The user lands directly in a list of expanded action-group cards, edits from there, and only enters focused picker/detail flows when needed. The result is a lower-noise, more direct, and more internally consistent action editor surface.

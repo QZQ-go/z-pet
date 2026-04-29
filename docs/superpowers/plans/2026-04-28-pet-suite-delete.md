@@ -155,7 +155,7 @@ Add these tests in `src/pet-console-app.test.ts` near the existing suite panel t
       petScale: 1,
       restConfig: DEFAULT_PET_REST_CONFIG,
       appearanceSources: {},
-      terminalActionGroupSettings: {},
+      actionEditorActionGroupSettings: {},
       dividerPercent: 50,
       suiteLibrary: {
         activeSuiteId: 'suite-user',
@@ -166,7 +166,7 @@ Add these tests in `src/pet-console-app.test.ts` near the existing suite panel t
             restConfig: DEFAULT_PET_REST_CONFIG,
             appearanceSources: {},
             appearanceRefs: {},
-            terminalActionGroupSettings: {},
+            actionEditorActionGroupSettings: {},
             createdActionGroups: [],
           },
           {
@@ -175,7 +175,7 @@ Add these tests in `src/pet-console-app.test.ts` near the existing suite panel t
             restConfig: DEFAULT_PET_REST_CONFIG,
             appearanceSources: {},
             appearanceRefs: {},
-            terminalActionGroupSettings: {},
+            actionEditorActionGroupSettings: {},
             createdActionGroups: [],
           },
         ],
@@ -207,7 +207,7 @@ Add these tests in `src/pet-console-app.test.ts` near the existing suite panel t
       petScale: 1,
       restConfig: DEFAULT_PET_REST_CONFIG,
       appearanceSources: {},
-      terminalActionGroupSettings: {},
+      actionEditorActionGroupSettings: {},
       dividerPercent: 50,
       suiteLibrary: {
         activeSuiteId: 'suite-user',
@@ -218,7 +218,7 @@ Add these tests in `src/pet-console-app.test.ts` near the existing suite panel t
             restConfig: DEFAULT_PET_REST_CONFIG,
             appearanceSources: {},
             appearanceRefs: {},
-            terminalActionGroupSettings: {},
+            actionEditorActionGroupSettings: {},
             createdActionGroups: [],
           },
           {
@@ -227,7 +227,7 @@ Add these tests in `src/pet-console-app.test.ts` near the existing suite panel t
             restConfig: DEFAULT_PET_REST_CONFIG,
             appearanceSources: {},
             appearanceRefs: {},
-            terminalActionGroupSettings: {},
+            actionEditorActionGroupSettings: {},
             createdActionGroups: [],
           },
         ],
@@ -275,7 +275,7 @@ Add these tests in `src/pet-console-app.test.ts` near the existing suite panel t
       petScale: 1,
       restConfig: DEFAULT_PET_REST_CONFIG,
       appearanceSources: {},
-      terminalActionGroupSettings: {},
+      actionEditorActionGroupSettings: {},
       dividerPercent: 50,
       suiteLibrary: {
         activeSuiteId: 'suite-user',
@@ -286,7 +286,7 @@ Add these tests in `src/pet-console-app.test.ts` near the existing suite panel t
             restConfig: DEFAULT_PET_REST_CONFIG,
             appearanceSources: {},
             appearanceRefs: {},
-            terminalActionGroupSettings: {},
+            actionEditorActionGroupSettings: {},
             createdActionGroups: [],
           },
           {
@@ -295,7 +295,7 @@ Add these tests in `src/pet-console-app.test.ts` near the existing suite panel t
             restConfig: DEFAULT_PET_REST_CONFIG,
             appearanceSources: {},
             appearanceRefs: {},
-            terminalActionGroupSettings: {},
+            actionEditorActionGroupSettings: {},
             createdActionGroups: [],
           },
         ],
@@ -533,7 +533,7 @@ Then extend the `activeSection === "suite"` branch with menu + dialog handlers:
 
         pendingDeleteSuiteId = null;
         openSuiteMenuId = null;
-        resetTerminalPickerState();
+        resetActionEditorPickerState();
         syncMarkup();
         toastController.show({
           title: '套组已删除',

@@ -418,7 +418,7 @@ Add these tests near the existing suite export tests in `src/pet-console-app.tes
 							restConfig: DEFAULT_PET_REST_CONFIG,
 							appearanceSources: {},
 							appearanceRefs: {},
-							terminalActionGroupSettings: {},
+							actionEditorActionGroupSettings: {},
 							createdActionGroups: [],
 						},
 					],
@@ -678,7 +678,7 @@ Add this listener before the export listener:
 					}
 
 					applyLocalPreferenceUpdate(() => preferencesService.replacePreferences(importResult.preferences));
-					resetTerminalPickerState();
+					resetActionEditorPickerState();
 					openGalleryMenuId = null;
 					syncMarkup();
 					toastController.show({

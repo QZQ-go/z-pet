@@ -1,13 +1,13 @@
-# Terminal Controlled Action-Group Creation Design
+# Action Editor Controlled Action-Group Creation Design
 
 ## Background
 
-The current desktop-pet terminal chain has become coherent for **overriding existing action groups**.
+The current desktop-pet action editor chain has become coherent for **overriding existing action groups**.
 
-- `docs/product/桌宠终端产品说明.md` positions the terminal as the default long-term authoring surface.
+- `docs/product/动作编辑产品说明.md` positions the action editor as the default long-term authoring surface.
 - `docs/product/桌宠编辑模型.md` says the current authoring object is the action group.
 - `docs/product/桌宠素材编辑流程.md` already defines the in-context replacement flow for one editable field.
-- Recent implementation work has aligned terminal cards, preferences persistence, runtime-facing action selection, and layered terminal modeling around fixed slot-backed action groups.
+- Recent implementation work has aligned action editor cards, preferences persistence, runtime-facing action selection, and layered action editor modeling around fixed slot-backed action groups.
 
 That means the current chain is no longer a loose console prototype. It already supports the main override loop for:
 
@@ -19,11 +19,11 @@ However, the product docs also make a stronger promise: **some desktop-pet conte
 
 The current implementation is still fundamentally slot-keyed:
 
-- terminal cards are derived from a fixed definition list
+- action editor cards are derived from a fixed definition list
 - preferences are keyed by existing visual slots
 - runtime-facing projections still assume a known finite action-group set
 
-So the terminal is currently a strong override surface, but not yet a true controlled authoring surface.
+So the action editor is currently a strong override surface, but not yet a true controlled authoring surface.
 
 ## Problem Statement
 
@@ -31,18 +31,18 @@ We need to add the first real **controlled action-group creation** path without 
 
 That means solving a narrow but important problem:
 
-> Allow users to create their own action-group instances in one approved context, while keeping the product's overall behavior line stable and without turning the terminal into a full orchestration editor.
+> Allow users to create their own action-group instances in one approved context, while keeping the product's overall behavior line stable and without turning the action editor into a full orchestration editor.
 
 This design must preserve three facts already established in the docs:
 
-1. The terminal edits a **projection** of the action-group contract, not the full runtime system.
+1. The action editor edits a **projection** of the action-group contract, not the full runtime system.
 2. Preferences remain the persistence boundary.
-3. Runtime consumes sanitized, prepared configuration rather than raw terminal UI state.
+3. Runtime consumes sanitized, prepared configuration rather than raw action editor UI state.
 
 ## Goals
 
 - Make controlled action-group creation real in one approved context.
-- Extend the terminal from fixed-slot override to limited instance authoring.
+- Extend the action editor from fixed-slot override to limited instance authoring.
 - Keep the user mental model centered on `状态组 -> 动作组`.
 - Preserve the product rule that users customize performance units while the product retains the overall behavior line.
 - Keep the first version narrow enough to validate the architecture without introducing speculative orchestration systems.
@@ -73,7 +73,7 @@ This is the correct first landing zone because:
 
 After this design lands, a user should be able to:
 
-1. Enter the terminal.
+1. Enter the action editor.
 2. Open the `自由活动状态组` detail page.
 3. See the existing free-activity action groups plus an explicit add entry.
 4. Create a new user action group inside this state-group context.
@@ -99,7 +99,7 @@ For v1, that context is only `free-activity`.
 
 The add flow should not expose an empty system schema.
 
-The created item should start from a product-approved default shape, then allow editing of the currently stable terminal projection only.
+The created item should start from a product-approved default shape, then allow editing of the currently stable action editor projection only.
 
 That means the first created action group should receive:
 
@@ -128,7 +128,7 @@ Users cannot directly edit:
 
 ### Rule 4: Existing system action groups remain legible
 
-The terminal should distinguish:
+The action editor should distinguish:
 
 - system-provided action groups
 - user-created action groups
@@ -137,9 +137,9 @@ But both must still appear as siblings inside the same state-group list so the u
 
 ## Information Architecture
 
-The terminal navigation should stay exactly where the current product and architecture docs place it:
+The action editor navigation should stay exactly where the current product and architecture docs place it:
 
-- terminal overview
+- action editor overview
 - state-group detail
 - inline action-group editing
 
@@ -166,7 +166,7 @@ This distinction matters because the user needs to understand whether they are e
 
 ## Data Model Direction
 
-The current terminal model is fixed-definition-first. That is no longer enough for the `free-activity` state group.
+The current action editor model is fixed-definition-first. That is no longer enough for the `free-activity` state group.
 
 The model should evolve into two layers:
 
@@ -192,9 +192,9 @@ Each user-created instance needs, at minimum:
 - `durationMs`
 - `selectedAppliedActionId`
 - `source` or equivalent ownership marker (`user`)
-- display metadata needed for terminal rendering if not derivable elsewhere
+- display metadata needed for action editor rendering if not derivable elsewhere
 
-The terminal model should merge:
+The action editor model should merge:
 
 - built-in free-activity action groups
 - user-created free-activity action groups
@@ -214,13 +214,13 @@ The current slot-keyed settings remain valid for built-in groups. The new collec
 ### Persistence Requirements
 
 - loading old preferences must remain safe
-- saving unrelated terminal edits must preserve user-created action groups
+- saving unrelated action editor edits must preserve user-created action groups
 - deleting one user-created action group must not disturb built-in slot-backed settings
 - sanitize/default logic must reject malformed created items rather than passing broken data into runtime
 
 ## Runtime Consumption Direction
 
-Runtime should not consume terminal UI concerns.
+Runtime should not consume action editor UI concerns.
 
 Instead, the system should introduce a prepared runtime-facing projection for free-activity action-group candidates. That projection should combine:
 
@@ -248,7 +248,7 @@ The first version should support these lifecycle operations for user-created fre
 
 ### Edit
 
-- same editable projection as existing terminal action groups
+- same editable projection as existing action editor action groups
 - asset replacement remains in-context
 - duration and motion template remain inline controls
 
@@ -285,7 +285,7 @@ If creation fails or persistence fails:
 If one created item becomes malformed in storage:
 
 - sanitize should drop or repair it according to a documented rule
-- the rest of the terminal must remain usable
+- the rest of the action editor must remain usable
 
 The key requirement is the same one already established for asset replacement: **state reliability is more important than complex messaging**.
 
@@ -293,7 +293,7 @@ The key requirement is the same one already established for asset replacement: *
 
 The first implementation should be considered successful only if all four layers are pinned:
 
-1. **terminal model tests**
+1. **action editor model tests**
    - merging system and user-created free-activity items
    - stable ordering
    - correct identity/source tagging
@@ -316,7 +316,7 @@ The first implementation should be considered successful only if all four layers
 ### In Scope
 
 - one controlled-add context: `free-activity`
-- user-created action-group instances in terminal
+- user-created action-group instances in action editor
 - persistence for created instances
 - runtime-facing candidate projection for free-activity
 - create / edit / delete lifecycle
@@ -333,7 +333,7 @@ The first implementation should be considered successful only if all four layers
 
 ## Decision
 
-The next step for the desktop-pet terminal chain should be:
+The next step for the desktop-pet action editor chain should be:
 
 > **Turn `free-activity` into the first real controlled-add authoring context by introducing user-created action-group instances that live beside system groups, persist through preferences, and flow into the runtime candidate projection without exposing scheduler internals.**
 

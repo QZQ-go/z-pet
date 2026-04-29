@@ -1,8 +1,8 @@
-# Terminal Picker Production Implementation Plan
+# Action Editor Picker Production Implementation Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Replace the terminal action-group gallery jump with a lightweight production picker that uses the approved Floating Glass · Quiet Search visual direction, shows a larger in-panel hover preview, and applies a chosen image immediately on click.
+**Goal:** Replace the action editor action-group gallery jump with a lightweight production picker that uses the approved Floating Glass · Quiet Search visual direction, shows a larger in-panel hover preview, and applies a chosen image immediately on click.
 
 **Architecture:** Keep the production change concentrated in the console flow. `src/pet-console-app.ts` should own picker open/close state, slot targeting, hover-preview state, search query state, and immediate-apply behavior, while persistence continues to flow through `appearanceSources[slot]`. Reuse the approved visual language from the demo as production CSS hooks inside `src/styles.css`, but do not route through the demo page or add a second app surface.
 
@@ -10,7 +10,7 @@
 
 ---
 
-### Task 1: Lock the new terminal picker entry behavior with failing tests
+### Task 1: Lock the new action editor picker entry behavior with failing tests
 
 **Files:**
 - Modify: `src/pet-console-app.test.ts`
@@ -18,19 +18,19 @@
 
 - [ ] **Step 1: Add a focused test for opening the lightweight picker instead of switching sections**
 
-Add a new test near the existing terminal-library replacement coverage that:
+Add a new test near the existing action-editor-library replacement coverage that:
 
-- mounts the console app in the terminal settings flow
-- opens a terminal state group
-- clicks `data-terminal-choose-library="rest-phone"`
-- asserts the terminal detail context still exists
+- mounts the console app in the action editor settings flow
+- opens a action editor state group
+- clicks `data-action-editor-choose-library="rest-phone"`
+- asserts the action editor detail context still exists
 - asserts the gallery section is not used as the main replacement surface anymore
 - asserts the new lightweight picker root exists
 
 Recommended assertions:
 
-- `[data-terminal-state-group-detail="free-activity"]` still exists
-- `[data-terminal-picker]` exists
+- `[data-action-editor-state-group-detail="free-activity"]` still exists
+- `[data-action-editor-picker]` exists
 - `[data-gallery-selection-slot]` is `null` if the heavy gallery surface is no longer active
 - `root.querySelector('[data-console-panel="gallery"]')` is either absent or not the active replacement UI for this interaction
 
@@ -41,14 +41,14 @@ Add tests that assert:
 - the picker shows a larger preview region
 - hovering a thumbnail updates that preview region
 - clicking a thumbnail writes the selected source into `appearanceSources[rest-phone]`
-- successful apply closes the picker and leaves the terminal detail visible
+- successful apply closes the picker and leaves the action editor detail visible
 
 Use stable hooks such as:
 
-- `[data-terminal-picker-preview]`
-- `[data-terminal-picker-item]`
-- `[data-terminal-picker-item][data-hovered="true"]`
-- `[data-terminal-picker-search]`
+- `[data-action-editor-picker-preview]`
+- `[data-action-editor-picker-item]`
+- `[data-action-editor-picker-item][data-hovered="true"]`
+- `[data-action-editor-picker-search]`
 
 - [ ] **Step 3: Add a failure-path test for invalid apply**
 
@@ -58,19 +58,19 @@ Add a test that mutates or targets an invalid picker item ID, then asserts:
 - the picker remains open
 - a lightweight failure message or failure state is visible
 
-- [ ] **Step 4: Run the focused terminal picker tests and confirm they fail for the expected reason**
+- [ ] **Step 4: Run the focused action editor picker tests and confirm they fail for the expected reason**
 
-Run: `npx vitest run src/pet-console-app.test.ts -t "terminal picker"`
+Run: `npx vitest run src/pet-console-app.test.ts -t "action editor picker"`
 
-Expected: FAIL because the current production code still routes through the heavier gallery selection flow and has no dedicated terminal picker surface or hover preview.
+Expected: FAIL because the current production code still routes through the heavier gallery selection flow and has no dedicated action editor picker surface or hover preview.
 
-### Task 2: Add terminal picker state and production markup in the console app
+### Task 2: Add action editor picker state and production markup in the console app
 
 **Files:**
 - Modify: `src/pet-console-app.ts`
 - Test: `src/pet-console-app.test.ts`
 
-- [ ] **Step 1: Add local terminal picker UI state to `src/pet-console-app.ts`**
+- [ ] **Step 1: Add local action editor picker UI state to `src/pet-console-app.ts`**
 
 Introduce the minimum additional local state needed for the production picker:
 
@@ -84,11 +84,11 @@ Keep this state local to the console app and do not move persistence responsibil
 
 - [ ] **Step 2: Replace the current choose-library transition with picker-open behavior**
 
-Update the `data-terminal-choose-library` click behavior so it opens the lightweight picker for the chosen slot instead of switching the user into the heavier gallery selection surface.
+Update the `data-action-editor-choose-library` click behavior so it opens the lightweight picker for the chosen slot instead of switching the user into the heavier gallery selection surface.
 
-The resulting UX should keep the terminal detail context visible while the picker is open.
+The resulting UX should keep the action editor detail context visible while the picker is open.
 
-- [ ] **Step 3: Render the production picker markup inside the terminal detail flow**
+- [ ] **Step 3: Render the production picker markup inside the action editor detail flow**
 
 Add markup for a lightweight picker panel that includes:
 
@@ -100,7 +100,7 @@ Add markup for a lightweight picker panel that includes:
 
 The preview should default to the currently selected or highlighted item and update on hover.
 
-- [ ] **Step 4: Run the focused terminal picker test again**
+- [ ] **Step 4: Run the focused action editor picker test again**
 
 Run: `npx vitest run src/pet-console-app.test.ts -t "opens the lightweight picker"`
 
@@ -128,9 +128,9 @@ Clicking a picker thumbnail should:
 
 - resolve the target item source
 - write it through the existing `appearanceSources[slot]` update path
-- refresh the visible terminal preview
+- refresh the visible action editor preview
 - close the picker
-- return the user to the updated terminal detail context
+- return the user to the updated action editor detail context
 
 - [ ] **Step 3: Implement failure handling for invalid picker items**
 
@@ -157,9 +157,9 @@ Expected: PASS.
 - Modify: `src/styles.test.ts`
 - Test: `src/styles.test.ts`
 
-- [ ] **Step 1: Add production terminal picker shell styles**
+- [ ] **Step 1: Add production action editor picker shell styles**
 
-Add selectors for the production terminal picker surface, including:
+Add selectors for the production action editor picker surface, including:
 
 - picker root
 - panel shell
@@ -183,7 +183,7 @@ The larger preview region should feel integrated into the same panel and not rea
 
 Update `src/styles.test.ts` so it asserts:
 
-- presence of terminal picker selectors
+- presence of action editor picker selectors
 - presence of production picker preview selectors
 - presence of the mixed glass shell + quiet search contract
 
@@ -215,7 +215,7 @@ Run: `npm run build`
 
 Expected: PASS.
 
-- [ ] **Step 3: Manually review the real terminal picker in the browser**
+- [ ] **Step 3: Manually review the real action editor picker in the browser**
 
 Run: `npm run dev`
 
@@ -226,7 +226,7 @@ Open the real console flow and verify:
 - the search row reads as Quiet Search
 - hovering a thumbnail updates the larger in-panel preview
 - clicking a thumbnail immediately applies the replacement and closes the picker
-- the updated terminal slot preview is visible in the detail context
+- the updated action editor slot preview is visible in the detail context
 
 - [ ] **Step 4: Check diagnostics on changed files**
 

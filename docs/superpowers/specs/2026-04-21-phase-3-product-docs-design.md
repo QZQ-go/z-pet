@@ -7,17 +7,17 @@ The repository has already completed the first two documentation-taxonomy steps:
 - phase 1 established `docs/product/`, `docs/architecture/`, `docs/design/`, and `docs/superpowers/` as distinct lanes
 - phase 2 moved `pet-scheduler-design.md`, `pet-orchestrator-design.md`, and `pet-image-manager-design.md` into `docs/architecture/`
 
-That means the taxonomy now has the right long-term shape, but the new `docs/product/` lane is still mostly an empty shell with an index and a list of planned canonical docs. The durable product thread for the desktop pet terminal still primarily lives in historical specs under `docs/superpowers/specs/`, especially:
+That means the taxonomy now has the right long-term shape, but the new `docs/product/` lane is still mostly an empty shell with an index and a list of planned canonical docs. The durable product thread for the desktop pet action editor still primarily lives in historical specs under `docs/superpowers/specs/`, especially:
 
-- `2026-04-15-desktop-pet-terminal-design.md`
-- `2026-04-16-terminal-library-only-replacement-design.md`
-- `2026-04-17-terminal-picker-production-design.md`
-- `2026-04-20-terminal-flat-action-groups-design.md`
-- `2026-04-21-terminal-applied-action-refactor-design.md`
+- `2026-04-15-desktop-pet-action-editor-design.md`
+- `2026-04-16-action-editor-library-only-replacement-design.md`
+- `2026-04-17-action-editor-picker-production-design.md`
+- `2026-04-20-action-editor-flat-action-groups-design.md`
+- `2026-04-21-action-editor-applied-action-refactor-design.md`
 
 Those specs collectively define a stable product direction:
 
-- the terminal is the default heavy authoring surface
+- the action editor is the default heavy authoring surface
 - action groups are the primary editable objects
 - state groups remain important, but mostly as context and explanation
 - image replacement should happen through a lightweight picker flow
@@ -27,17 +27,17 @@ The next step is therefore not more taxonomy work. The next step is to **promote
 
 ## Goal
 
-Create the first real canonical product-doc set under `docs/product/` for the desktop pet terminal / free-authoring thread.
+Create the first real canonical product-doc set under `docs/product/` for the desktop pet action editor / free-authoring thread.
 
 This phase should land a **minimal closed set of three product docs**:
 
-1. `desktop-pet-terminal-overview.md`
+1. `desktop-pet-action-editor-overview.md`
 2. `桌宠编辑模型.md`
 3. `桌宠素材编辑流程.md`
 
 Together, these docs should give a future reader one stable place to understand:
 
-- why the terminal exists
+- why the action editor exists
 - what object model the user edits there
 - how the core asset-editing flow works
 
@@ -47,7 +47,7 @@ The current product thread naturally breaks into three different kinds of user-f
 
 ### 1. Surface positioning
 
-The reader needs a document that explains why the terminal exists and why it is the default long-lived editing surface.
+The reader needs a document that explains why the action editor exists and why it is the default long-lived editing surface.
 
 ### 2. Editing model
 
@@ -69,22 +69,22 @@ Trying to compress all three into one doc would recreate the current problem: pr
 
 ## Proposed Canonical Product Docs
 
-### 1. `docs/product/desktop-pet-terminal-overview.md`
+### 1. `docs/product/desktop-pet-action-editor-overview.md`
 
 This document should answer the top-level product questions:
 
-- what `桌宠终端` is
+- what `动作编辑` is
 - why it exists
 - why it is the default heavy authoring / settings surface
 - how it relates to the main pet window, right-click menu, and temporary edit states
-- what the terminal currently includes at a high level
+- what the action editor currently includes at a high level
 
 #### Required content
 
-- product purpose of the terminal
-- terminal as the stable long-stay editing surface
+- product purpose of the action editor
+- action editor as the stable long-stay editing surface
 - relationship to `Settings` and control-surface entry points
-- current major terminal sections or responsibilities, described at a product level
+- current major action editor sections or responsibilities, described at a product level
 - clear current scope versus non-scope language
 
 #### Must not include
@@ -99,7 +99,7 @@ This document should answer the product-model questions:
 
 - what object the user thinks they are editing
 - how action groups, state-group context, and applied actions relate
-- why the terminal is action-group-first rather than state-group-first
+- why the action editor is action-group-first rather than state-group-first
 - what “default”, “customized”, and “selected action” mean in user-facing terms
 
 #### Required content
@@ -142,13 +142,13 @@ This document should answer the core user-flow questions:
 
 The docs should be related, but not redundant.
 
-### `desktop-pet-terminal-overview.md`
+### `desktop-pet-action-editor-overview.md`
 
 Answers: **Why this surface exists and where it sits in the product.**
 
 ### `桌宠编辑模型.md`
 
-Answers: **What the user is editing once they are inside the terminal.**
+Answers: **What the user is editing once they are inside the action editor.**
 
 ### `桌宠素材编辑流程.md`
 
@@ -160,26 +160,26 @@ Each doc should link to the other two, but each must remain understandable on it
 
 The canonical docs should promote durable conclusions from the historical spec chain as follows.
 
-### For `desktop-pet-terminal-overview.md`
+### For `desktop-pet-action-editor-overview.md`
 
 Primary sources:
 
 - `docs/architecture/control-surface.md`
-- `docs/superpowers/specs/2026-04-15-desktop-pet-terminal-design.md`
-- `docs/superpowers/specs/2026-04-20-terminal-flat-action-groups-design.md`
+- `docs/superpowers/specs/2026-04-15-desktop-pet-action-editor-design.md`
+- `docs/superpowers/specs/2026-04-20-action-editor-flat-action-groups-design.md`
 
 Durable conclusions to promote:
 
-- terminal is the primary heavy editing surface
-- terminal should be summary-first and low-noise
-- terminal should land directly in the actionable editing view, not a nested hierarchy
+- action editor is the primary heavy editing surface
+- action editor should be summary-first and low-noise
+- action editor should land directly in the actionable editing view, not a nested hierarchy
 
 ### For `桌宠编辑模型.md`
 
 Primary sources:
 
-- `docs/superpowers/specs/2026-04-20-terminal-flat-action-groups-design.md`
-- `docs/superpowers/specs/2026-04-21-terminal-applied-action-refactor-design.md`
+- `docs/superpowers/specs/2026-04-20-action-editor-flat-action-groups-design.md`
+- `docs/superpowers/specs/2026-04-21-action-editor-applied-action-refactor-design.md`
 
 Durable conclusions to promote:
 
@@ -191,9 +191,9 @@ Durable conclusions to promote:
 
 Primary sources:
 
-- `docs/superpowers/specs/2026-04-16-terminal-library-only-replacement-design.md`
-- `docs/superpowers/specs/2026-04-17-terminal-picker-production-design.md`
-- `docs/superpowers/specs/2026-04-20-terminal-flat-action-groups-design.md`
+- `docs/superpowers/specs/2026-04-16-action-editor-library-only-replacement-design.md`
+- `docs/superpowers/specs/2026-04-17-action-editor-picker-production-design.md`
+- `docs/superpowers/specs/2026-04-20-action-editor-flat-action-groups-design.md`
 
 Durable conclusions to promote:
 
@@ -225,19 +225,19 @@ When these three docs are added, the following updates should happen in the same
 
 Phase 3 is successful when:
 
-- a new reader can understand the terminal’s product purpose without reading historical specs first
-- a reader can understand the terminal’s object model without going through runtime-architecture docs first
+- a new reader can understand the action editor’s product purpose without reading historical specs first
+- a reader can understand the action editor’s object model without going through runtime-architecture docs first
 - a reader can understand the asset replacement flow without reading implementation files or picker design specs first
 - `docs/product/INDEX.md` stops reading like a promise and starts reading like a real product entry point
 
 ## Summary
 
-Phase 3 should not try to write every possible future product doc. It should land the smallest durable set that makes the desktop pet terminal / free-authoring thread real inside `docs/product/`.
+Phase 3 should not try to write every possible future product doc. It should land the smallest durable set that makes the desktop pet action editor / free-authoring thread real inside `docs/product/`.
 
 That smallest durable set is:
 
-- `desktop-pet-terminal-overview.md`
+- `desktop-pet-action-editor-overview.md`
 - `桌宠编辑模型.md`
 - `桌宠素材编辑流程.md`
 
-These three docs cover surface positioning, editing model, and core asset-editing flow. Together they convert the current terminal product story from a historical spec chain into a canonical product lane.
+These three docs cover surface positioning, editing model, and core asset-editing flow. Together they convert the current action editor product story from a historical spec chain into a canonical product lane.

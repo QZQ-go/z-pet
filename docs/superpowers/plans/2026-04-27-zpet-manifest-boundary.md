@@ -63,7 +63,7 @@ describe('pet-suite-package-manifest', () => {
           idle: { type: 'system', assetId: 'default-pet/idle' },
           working: { type: 'user', assetId: 'user:upload/working' },
         },
-        terminalActionGroupSettings: {},
+        actionEditorActionGroupSettings: {},
         createdActionGroups: [],
       },
     }, {
@@ -84,7 +84,7 @@ describe('pet-suite-package-manifest', () => {
           idle: { type: 'system', assetId: 'default-pet/idle' },
           working: { type: 'package', assetId: 'working' },
         },
-        terminalActionGroupSettings: {},
+        actionEditorActionGroupSettings: {},
         createdActionGroups: [],
       },
       assets: {
@@ -112,7 +112,7 @@ describe('pet-suite-package-manifest', () => {
           idle: { type: 'package', assetId: 'idle' },
           working: { type: 'system', assetId: 'default-pet/working' },
         },
-        terminalActionGroupSettings: {},
+        actionEditorActionGroupSettings: {},
         createdActionGroups: [],
       },
       assets: {
@@ -138,7 +138,7 @@ describe('pet-suite-package-manifest', () => {
           idle: { type: 'package', assetId: 'idle' },
           working: { type: 'system', assetId: 'default-pet/working' },
         },
-        terminalActionGroupSettings: {},
+        actionEditorActionGroupSettings: {},
         createdActionGroups: [],
       },
       assets: {
@@ -166,7 +166,7 @@ describe('pet-suite-package-manifest', () => {
           restConfig: DEFAULT_PET_REST_CONFIG,
           appearanceSources: {},
           appearanceRefs: { idle: { type: 'package', assetId: 'idle' } },
-          terminalActionGroupSettings: {},
+          actionEditorActionGroupSettings: {},
           createdActionGroups: [],
         },
         assets: {
@@ -186,7 +186,7 @@ describe('pet-suite-package-manifest', () => {
           restConfig: DEFAULT_PET_REST_CONFIG,
           appearanceSources: {},
           appearanceRefs: { idle: { type: 'package', assetId: 'idle' } },
-          terminalActionGroupSettings: {},
+          actionEditorActionGroupSettings: {},
           createdActionGroups: [],
         },
         assets: {
@@ -206,7 +206,7 @@ describe('pet-suite-package-manifest', () => {
           restConfig: DEFAULT_PET_REST_CONFIG,
           appearanceSources: {},
           appearanceRefs: { idle: { type: 'package', assetId: 'missing' } },
-          terminalActionGroupSettings: {},
+          actionEditorActionGroupSettings: {},
           createdActionGroups: [],
         },
         assets: {},
@@ -255,7 +255,7 @@ import {
   sanitizeCreatedActionGroups,
   sanitizeRestConfig,
   sanitizeSuiteAssetRefs,
-  sanitizeTerminalActionGroupSettings,
+  sanitizeActionEditorActionGroupSettings,
 } from './pet-preferences';
 
 export type PetSuitePackageAssetMime = 'image/png' | 'image/webp';
@@ -407,7 +407,7 @@ function sanitizeManifestSuite(
     restConfig: sanitizeRestConfig(candidate.restConfig),
     appearanceSources: sanitizeAppearanceSources(candidate.appearanceSources),
     appearanceRefs,
-    terminalActionGroupSettings: sanitizeTerminalActionGroupSettings(candidate.terminalActionGroupSettings),
+    actionEditorActionGroupSettings: sanitizeActionEditorActionGroupSettings(candidate.actionEditorActionGroupSettings),
     createdActionGroups: sanitizeCreatedActionGroups(candidate.createdActionGroups),
   };
 }
@@ -567,7 +567,7 @@ Append these tests inside the existing `describe('pet-suite-package-manifest', (
         restConfig: DEFAULT_PET_REST_CONFIG,
         appearanceSources: {},
         appearanceRefs: { idle: { type: 'package', assetId: 'idle' } },
-        terminalActionGroupSettings: {},
+        actionEditorActionGroupSettings: {},
         createdActionGroups: [],
       },
     };

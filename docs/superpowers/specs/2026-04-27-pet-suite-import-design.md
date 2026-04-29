@@ -90,7 +90,7 @@ Console import button
   -> console rerenders suite list and toast
 ```
 
-The import pipeline must not pass archive or package details into runtime, terminal model, or image manager. Runtime continues to receive resolved runtime-facing appearance/config values through the existing preferences/app-state projection.
+The import pipeline must not pass archive or package details into runtime, action editor model, or image manager. Runtime continues to receive resolved runtime-facing appearance/config values through the existing preferences/app-state projection.
 
 ## Tauri and Capability Changes
 

@@ -66,7 +66,7 @@ function createManifest(): PetSuitePackageManifest {
         idle: { type: 'package', assetId: 'idle' },
         working: { type: 'system', assetId: 'default-pet/working' },
       },
-      terminalActionGroupSettings: {},
+      actionEditorActionGroupSettings: {},
       createdActionGroups: [],
     },
     assets: {

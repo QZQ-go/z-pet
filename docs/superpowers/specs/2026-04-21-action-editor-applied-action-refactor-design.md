@@ -1,48 +1,48 @@
-# Terminal Applied Action Refactor Design
+# Action Editor Applied Action Refactor Design
 
 ## Goal
 
-Replace the terminal's legacy `actionType='sway'` compatibility model with a runtime-aligned action selection model so the dropdown under the terminal action editor represents real applied actions instead of an abstract placeholder.
+Replace the action editor's legacy `actionType='sway'` compatibility model with a runtime-aligned action selection model so the dropdown under the action editor action editor represents real applied actions instead of an abstract placeholder.
 
 ## Problem
 
-The current terminal architecture still carries a legacy split:
+The current action editor architecture still carries a legacy split:
 
 - runtime behavior truth lives in `src/pet-applied-actions.ts`
-- terminal editing persists `terminalActionGroupSettings.actionType`
+- action editor editing persists `actionEditorActionGroupSettings.actionType`
 - the only supported stored action type is `sway`
 
-This means the terminal can display runtime-applied action facts, but its action dropdown still edits a legacy placeholder field rather than the actual action selection.
+This means the action editor can display runtime-applied action facts, but its action dropdown still edits a legacy placeholder field rather than the actual action selection.
 
 That violates the intended architecture boundary:
 
 - runtime remains the behavior fact source
 - preferences should only persist user selections
-- terminal should project and edit that persisted selection without inventing a second behavior model
+- action editor should project and edit that persisted selection without inventing a second behavior model
 
 ## Design Summary
 
-The terminal will stop editing `actionType` and start editing a selected applied action id.
+The action editor will stop editing `actionType` and start editing a selected applied action id.
 
 The new model is:
 
 - runtime declares which applied actions exist for each slot
 - preferences persist which applied action is selected for each slot
-- terminal view models expose available actions, selected action, and derived runtime summaries
+- action editor view models expose available actions, selected action, and derived runtime summaries
 - console UI renders a dropdown of real applied action labels and saves the selected applied action id
 
 ## Data Model
 
 ### Current
 
-`terminalActionGroupSettings[slot]` contains:
+`actionEditorActionGroupSettings[slot]` contains:
 
 - `durationMs`
 - `actionType: 'sway'`
 
 ### New
 
-`terminalActionGroupSettings[slot]` should contain:
+`actionEditorActionGroupSettings[slot]` should contain:
 
 - `durationMs`
 - `selectedAppliedActionId: string`
@@ -57,9 +57,9 @@ It should continue to define:
 
 - the available applied actions per slot / mode
 - the canonical action ids
-- the canonical labels used by the terminal dropdown
+- the canonical labels used by the action editor dropdown
 
-The terminal must not create its own action vocabulary.
+The action editor must not create its own action vocabulary.
 
 ## Preferences and Migration
 
@@ -83,9 +83,9 @@ If a stored applied action id is invalid or no longer exists:
 - fall back to the slot default applied action id when available
 - otherwise treat the slot as having no selectable action
 
-## Terminal View Model
+## Action Editor View Model
 
-`src/pet-terminal-model.ts` should expose terminal-facing action selection data.
+`src/pet-action-editor-model.ts` should expose action-editor-facing action selection data.
 
 Each action group should provide:
 
@@ -141,8 +141,8 @@ If a slot has exactly one applied action:
 
 This refactor does not:
 
-- move orchestration logic into the terminal
-- make the terminal define new runtime actions
+- move orchestration logic into the action editor
+- make the action editor define new runtime actions
 - redesign how runtime consumes applied actions internally beyond selection wiring
 - change gallery or image replacement architecture
 
@@ -152,7 +152,7 @@ At minimum, implementation must cover:
 
 1. old `actionType='sway'` preferences migrate to `selectedAppliedActionId`
 2. invalid stored action ids sanitize back to a safe default
-3. terminal dropdown renders real applied action labels
+3. action editor dropdown renders real applied action labels
 4. changing dropdown selection persists `selectedAppliedActionId`
 5. overview/detail/picker display the selected applied action consistently
 6. no UI path still presents `sway` / `静息` as the current action truth
@@ -161,8 +161,8 @@ At minimum, implementation must cover:
 
 This refactor is successful when:
 
-- the terminal dropdown edits real actions, not a legacy placeholder
-- persisted terminal action state is aligned with runtime-applied action ids
+- the action editor dropdown edits real actions, not a legacy placeholder
+- persisted action editor action state is aligned with runtime-applied action ids
 - old stored data upgrades automatically without user intervention
-- terminal overview/detail/picker all show the correct selected action information
-- the legacy compatibility field is fully removed from user-facing terminal editing
+- action editor overview/detail/picker all show the correct selected action information
+- the legacy compatibility field is fully removed from user-facing action editor editing

@@ -199,7 +199,7 @@ GIT_MASTER=1 git add src/pet-playground-action-review-model.ts src/styles.test.t
 GIT_MASTER=1 git commit -m "feat: add pet motion handoff metadata" -m "Ultraworked with [Sisyphus](https://github.com/code-yeongyu/oh-my-openagent)" -m "Co-authored-by: Sisyphus <clio-agent@sisyphuslabs.ai>"
 ```
 
-## Task 2: Enforce metadata against CSS terminal pose and durations
+## Task 2: Enforce metadata against CSS action editor pose and durations
 
 **Files:**
 - Modify: `src/styles.test.ts`
@@ -309,7 +309,7 @@ function getAnimationDurationMs(animationPattern: RegExp): number {
 Replace the existing `covers every runtime once-action preset with an explicit end-pose handoff contract` test with:
 
 ```ts
-	it('verifies runtime once-action handoff metadata against CSS terminal poses', () => {
+	it('verifies runtime once-action handoff metadata against CSS action editor poses', () => {
 		expect(runtimeOnceActionPresets.length).toBeGreaterThan(0);
 
 		for (const preset of runtimeOnceActionPresets) {
@@ -342,7 +342,7 @@ Replace the existing `covers every runtime once-action preset with an explicit e
 
 - [ ] **Step 4: Add CSS duration contract test**
 
-Add this test after the terminal pose contract:
+Add this test after the action editor pose contract:
 
 ```ts
 	it('keeps runtime once-action CSS animation durations within action durations', () => {
@@ -445,7 +445,7 @@ After the current local fix list, add:
 Replace the final paragraph with:
 
 ```md
-本次问题不应继续通过延迟清理、强制 reflow 或改 scheduler/orchestrator 来遮盖。当前长期方向已经落成第一层系统化防护：motion layer ownership 和 end-pose handoff contract 被显式写入 preset metadata，并由 runtime once action 自动测试守住。后续若 terminal authoring 允许用户新增动作模板，再把同一合同接入保存前校验。
+本次问题不应继续通过延迟清理、强制 reflow 或改 scheduler/orchestrator 来遮盖。当前长期方向已经落成第一层系统化防护：motion layer ownership 和 end-pose handoff contract 被显式写入 preset metadata，并由 runtime once action 自动测试守住。后续若 action editor authoring 允许用户新增动作模板，再把同一合同接入保存前校验。
 ```
 
 - [ ] **Step 4: Run verification**

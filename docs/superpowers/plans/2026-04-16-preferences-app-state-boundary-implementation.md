@@ -94,7 +94,7 @@ describe('createPetPreferencesService', () => {
       petScale: 1,
       restConfig: DEFAULT_PET_REST_CONFIG,
       appearanceSources: {},
-      terminalActionGroupSettings: {},
+      actionEditorActionGroupSettings: {},
       galleryItems: [],
       dividerPercent: 50,
     });
@@ -179,7 +179,7 @@ import {
   type PetPreferences,
 } from './pet-preferences';
 import type { PetRuntimeRestConfig } from './pet-runtime-contract';
-import type { PetActionGroupSetting } from './pet-terminal-model';
+import type { PetActionGroupSetting } from './pet-action-editor-model';
 
 export interface PetPreferencesService {
   getSnapshot(): PetPreferences;
@@ -190,8 +190,8 @@ export interface PetPreferencesService {
   setAppearanceSource(slot: PetVisualSlot, source: string): PetPreferences;
   resetAppearanceSource(slot: PetVisualSlot): PetPreferences;
   setDividerPercent(dividerPercent: number): PetPreferences;
-  setTerminalActionGroupSetting(slot: PetVisualSlot, setting: PetActionGroupSetting): PetPreferences;
-  resetTerminalActionGroupSetting(slot: PetVisualSlot): PetPreferences;
+  setActionEditorActionGroupSetting(slot: PetVisualSlot, setting: PetActionGroupSetting): PetPreferences;
+  resetActionEditorActionGroupSetting(slot: PetVisualSlot): PetPreferences;
   setGalleryItems(galleryItems: PetGalleryItem[]): PetPreferences;
   resetSurfaceEditablePreferences(): PetPreferences;
 }
@@ -229,7 +229,7 @@ export function createPetPreferencesService({
         ...snapshot,
         restConfig: { ...snapshot.restConfig },
         appearanceSources: { ...snapshot.appearanceSources },
-        terminalActionGroupSettings: { ...snapshot.terminalActionGroupSettings },
+        actionEditorActionGroupSettings: { ...snapshot.actionEditorActionGroupSettings },
         galleryItems: [...snapshot.galleryItems],
       };
     },
@@ -268,20 +268,20 @@ export function createPetPreferencesService({
     setDividerPercent(dividerPercent) {
       return commit({ ...snapshot, dividerPercent });
     },
-    setTerminalActionGroupSetting(slot, setting) {
+    setActionEditorActionGroupSetting(slot, setting) {
       return commit({
         ...snapshot,
-        terminalActionGroupSettings: {
-          ...snapshot.terminalActionGroupSettings,
+        actionEditorActionGroupSettings: {
+          ...snapshot.actionEditorActionGroupSettings,
           [slot]: setting,
         },
       });
     },
-    resetTerminalActionGroupSetting(slot) {
+    resetActionEditorActionGroupSetting(slot) {
       return commit({
         ...snapshot,
-        terminalActionGroupSettings: Object.fromEntries(
-          Object.entries(snapshot.terminalActionGroupSettings).filter(([currentSlot]) => currentSlot !== slot),
+        actionEditorActionGroupSettings: Object.fromEntries(
+          Object.entries(snapshot.actionEditorActionGroupSettings).filter(([currentSlot]) => currentSlot !== slot),
         ) as Partial<Record<PetVisualSlot, PetActionGroupSetting>>,
       });
     },
@@ -293,7 +293,7 @@ export function createPetPreferencesService({
         ...snapshot,
         restConfig: { ...DEFAULT_PET_REST_CONFIG },
         appearanceSources: {},
-        terminalActionGroupSettings: {},
+        actionEditorActionGroupSettings: {},
       });
     },
   };
@@ -513,7 +513,7 @@ it('reset-all still preserves scale, divider percent, and gallery items through 
       idle: 'data:image/png;base64,idle',
       working: 'data:image/png;base64,working',
     },
-    terminalActionGroupSettings: {},
+    actionEditorActionGroupSettings: {},
     galleryItems: [
       {
         id: 'gallery-1',
@@ -537,7 +537,7 @@ it('reset-all still preserves scale, divider percent, and gallery items through 
     petScale: 1.5,
     restConfig: DEFAULT_PET_REST_CONFIG,
     appearanceSources: {},
-    terminalActionGroupSettings: {},
+    actionEditorActionGroupSettings: {},
     galleryItems: [
       {
         id: 'gallery-1',
@@ -596,7 +596,7 @@ persistRestConfig();
 
 preferencesService.setDividerPercent(clampDividerPercent(Number(dividerInput.value)));
 preferencesService.setGalleryItems([...preferences.galleryItems, ...nextGalleryItems]);
-preferencesService.setTerminalActionGroupSetting(slot, {
+preferencesService.setActionEditorActionGroupSetting(slot, {
   durationMs: clampRestDurationMs(Number(durationInput.value)),
   actionType: actionTypeSelect.value === 'sway' ? 'sway' : 'sway',
 });

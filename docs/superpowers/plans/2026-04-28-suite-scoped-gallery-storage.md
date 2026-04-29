@@ -89,7 +89,7 @@ it('migrates suite-tagged gallery items into their owning suites', () => {
           restConfig: DEFAULT_PET_REST_CONFIG,
           appearanceSources: {},
           appearanceRefs: {},
-          terminalActionGroupSettings: {},
+          actionEditorActionGroupSettings: {},
           createdActionGroups: [],
         },
       ],
@@ -118,7 +118,7 @@ it('does not include suite gallery membership in portable package exports', () =
           restConfig: DEFAULT_PET_REST_CONFIG,
           appearanceSources: {},
           appearanceRefs: {},
-          terminalActionGroupSettings: {},
+          actionEditorActionGroupSettings: {},
           createdActionGroups: [],
           galleryItems: [
             {
@@ -210,8 +210,8 @@ export interface PetSuite {
   restConfig: PetRuntimeRestConfig;
   appearanceSources: Partial<Record<PetVisualSlot, string>>;
   appearanceRefs: SuiteAppearanceRefs;
-  terminalActionGroupSettings: Partial<Record<PetVisualSlot, PetActionGroupSetting>>;
-  createdActionGroups: PetTerminalCreatedActionGroupInput[];
+  actionEditorActionGroupSettings: Partial<Record<PetVisualSlot, PetActionGroupSetting>>;
+  createdActionGroups: PetActionEditorCreatedActionGroupInput[];
   galleryItems: PetGalleryItem[];
 }
 ```
@@ -245,8 +245,8 @@ export interface PetPortableSuite {
   restConfig: PetRuntimeRestConfig;
   appearanceSources: Partial<Record<PetVisualSlot, string>>;
   appearanceRefs: SuiteAppearanceRefs;
-  terminalActionGroupSettings: Partial<Record<PetVisualSlot, PetActionGroupSetting>>;
-  createdActionGroups: PetTerminalCreatedActionGroupInput[];
+  actionEditorActionGroupSettings: Partial<Record<PetVisualSlot, PetActionGroupSetting>>;
+  createdActionGroups: PetActionEditorCreatedActionGroupInput[];
 }
 ```
 
@@ -259,7 +259,7 @@ function createPortableSuite(suite: PetSuite): PetPortableSuite {
     restConfig: { ...suite.restConfig },
     appearanceSources: { ...suite.appearanceSources },
     appearanceRefs: cloneSuiteAssetRefs(suite.appearanceRefs),
-    terminalActionGroupSettings: cloneTerminalActionGroupSettings(suite.terminalActionGroupSettings),
+    actionEditorActionGroupSettings: cloneActionEditorActionGroupSettings(suite.actionEditorActionGroupSettings),
     createdActionGroups: suite.createdActionGroups.map((group) => ({ ...group })),
   };
 }
@@ -338,7 +338,7 @@ suites: preferences.suiteLibrary.suites.map((suite) =>
         restConfig: preferences.restConfig,
         appearanceSources: preferences.appearanceSources,
         appearanceRefs: preferences.appearanceRefs ?? suite.appearanceRefs,
-        terminalActionGroupSettings: preferences.terminalActionGroupSettings ?? {},
+        actionEditorActionGroupSettings: preferences.actionEditorActionGroupSettings ?? {},
         createdActionGroups,
         galleryItems: suite.galleryItems.map((item) => ({ ...item, suiteId: suite.id })),
       }
@@ -623,7 +623,7 @@ it('renders the gallery from the active suite material library only', () => {
     petScale: 1,
     restConfig: DEFAULT_PET_REST_CONFIG,
     appearanceSources: {},
-    terminalActionGroupSettings: {},
+    actionEditorActionGroupSettings: {},
     dividerPercent: 50,
     suiteLibrary: {
       activeSuiteId: 'suite-b',
@@ -676,7 +676,7 @@ Remove Ganyu-specific name/id fallback from this function after migration tests 
 
 - [ ] **Step 4: Stop rendering active appearance fallback in the main gallery list**
 
-Keep `createSystemGalleryItems()` for terminal picker fallback, but pass an empty `systemItems` list to the main gallery panel for imported/user suites:
+Keep `createSystemGalleryItems()` for action editor picker fallback, but pass an empty `systemItems` list to the main gallery panel for imported/user suites:
 
 ```ts
 const galleryPanelSystemItems = isDefaultPetSuite(activeSuite) ? systemGalleryItems : [];
@@ -732,7 +732,7 @@ describe('pet-gallery-usage', () => {
           restConfig: DEFAULT_PET_REST_CONFIG,
           appearanceSources: {},
           appearanceRefs: { idle: { type: 'user', assetId: 'user:imported/pkg-1/idle' } },
-          terminalActionGroupSettings: {},
+          actionEditorActionGroupSettings: {},
           createdActionGroups: [],
           galleryItems: [],
         },
@@ -752,7 +752,7 @@ describe('pet-gallery-usage', () => {
           restConfig: DEFAULT_PET_REST_CONFIG,
           appearanceSources: { idle: 'asset://local/imported/pkg-1/idle.webp' },
           appearanceRefs: {},
-          terminalActionGroupSettings: {},
+          actionEditorActionGroupSettings: {},
           createdActionGroups: [],
           galleryItems: [],
         },

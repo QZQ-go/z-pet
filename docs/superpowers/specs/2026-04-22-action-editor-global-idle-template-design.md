@@ -1,4 +1,4 @@
-# Terminal Global Idle Template Design
+# Action Editor Global Idle Template Design
 
 > 状态：draft
 > 维护人：Sisyphus
@@ -6,7 +6,7 @@
 
 ## 背景
 
-当前桌宠终端里的动作模板选择仍然以 slot-scoped 兼容关系为主：每个动作组只显示自己 slot 下已注册的模板候选。
+当前动作编辑里的动作模板选择仍然以 slot-scoped 兼容关系为主：每个动作组只显示自己 slot 下已注册的模板候选。
 
 这保证了动作模板、图片语义、运行时 mode 与预览表现之间的一致性，但也带来一个明显的用户问题：
 
@@ -116,9 +116,9 @@
 
 这意味着 registry 本体不必直接变成“所有 mode 都注册一份 `soft-breath`”，而可以由更上层候选构建逻辑注入这个特例。
 
-### Terminal model
+### Action Editor model
 
-终端模型需要支持两件事同时成立：
+动作编辑模型需要支持两件事同时成立：
 
 1. 默认仍按 slot 取本地模板
 2. 每个动作组额外拥有一个 `soft-breath` 选项
@@ -143,7 +143,7 @@
 
 偏好结构继续使用：
 
-`terminalActionGroupSettings[slot] = { durationMs, selectedAppliedActionId }`
+`actionEditorActionGroupSettings[slot] = { durationMs, selectedAppliedActionId }`
 
 无需新增 schema。
 
@@ -176,7 +176,7 @@
 - 保持大部分模板仍受 `baseSlot === mode` 约束
 - 对 `soft-breath` 做显式白名单例外
 
-## 终端 UI 设计
+## 动作编辑 UI 设计
 
 每个动作组的模板选择器中，都应新增 `静息` 这一项。
 

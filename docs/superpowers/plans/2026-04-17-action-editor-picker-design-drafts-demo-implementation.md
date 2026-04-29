@@ -1,8 +1,8 @@
-# Terminal Picker Design Drafts Demo Implementation Plan
+# Action Editor Picker Design Drafts Demo Implementation Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Add a standalone `?view=design-drafts` review page that renders three visual draft variants of the future lightweight terminal picker so the user can compare and choose a direction before production implementation.
+**Goal:** Add a standalone `?view=design-drafts` review page that renders three visual draft variants of the future lightweight action editor picker so the user can compare and choose a direction before production implementation.
 
 **Architecture:** Reuse the repo’s existing lightweight view-routing pattern in `src/main.ts` and add one isolated mount module for the demo page. Keep the data model local to that page, render the same picker skeleton three times with different class modifiers, and implement all visual differentiation in `src/styles.css` so the production console flow remains untouched.
 
