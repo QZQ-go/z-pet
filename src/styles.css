@@ -2517,7 +2517,7 @@ animation: pet-action-review-tilt-once 900ms cubic-bezier(0.22, 1, 0.36, 1) 1 bo
 
 .pet-gallery-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 16px;
 }
 
@@ -2536,6 +2536,8 @@ animation: pet-action-review-tilt-once 900ms cubic-bezier(0.22, 1, 0.36, 1) 1 bo
 
 .pet-gallery-card__preview {
   position: relative;
+  --pet-gallery-card-header-safe: 36px;
+  --pet-gallery-card-image-scale: 1.12;
   aspect-ratio: 1 / 1;
   overflow: hidden;
   border-radius: 14px;
@@ -2546,12 +2548,13 @@ animation: pet-action-review-tilt-once 900ms cubic-bezier(0.22, 1, 0.36, 1) 1 bo
 }
 
 .pet-gallery-card__preview-button {
-  width: 100%;
-  height: 100%;
+  position: absolute;
+  inset: var(--pet-gallery-card-header-safe) 0 0;
   display: flex;
-  align-items: stretch;
-  justify-content: stretch;
-  padding: 0;
+  align-items: flex-end;
+  justify-content: center;
+  box-sizing: border-box;
+  padding: 0 0 4px;
   border: 0;
   background: transparent;
   color: inherit;
@@ -2559,8 +2562,10 @@ animation: pet-action-review-tilt-once 900ms cubic-bezier(0.22, 1, 0.36, 1) 1 bo
 }
 
 .pet-gallery-card__image {
-  width: 100%;
-  height: 100%;
+  width: auto;
+  height: calc(100% * var(--pet-gallery-card-image-scale));
+  max-width: 100%;
+  max-height: none;
   display: block;
   object-fit: contain;
   object-position: center bottom;
@@ -2568,8 +2573,8 @@ animation: pet-action-review-tilt-once 900ms cubic-bezier(0.22, 1, 0.36, 1) 1 bo
 
 .pet-gallery-card__system-badge {
   position: absolute;
-  top: 8px;
-  left: 8px;
+  top: 4px;
+  left: 12px;
   z-index: 1;
   display: inline-flex;
   align-items: center;
@@ -2591,7 +2596,7 @@ animation: pet-action-review-tilt-once 900ms cubic-bezier(0.22, 1, 0.36, 1) 1 bo
 
 .pet-gallery-card__menu-trigger {
   position: absolute;
-  top: 8px;
+  top: 4px;
   right: 8px;
   z-index: 1;
   width: 30px;
