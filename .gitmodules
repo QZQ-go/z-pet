@@ -1,3 +1,0 @@
-[submodule "tools/z-pet-tool"]
-	path = tools/z-pet-tool
-	url = ssh://git@qzq.world:2222/QZQ/z-pet-tool.git
