@@ -1,4 +1,5 @@
 use base64::Engine;
+use keyring::Entry;
 use serde::Serialize;
 use std::{
     fs,
@@ -73,6 +74,14 @@ const APP_DATA_ASSET_ROOT_DIRECTORY: &str = "pet-images";
 const APP_DATA_ASSET_INDEX_FILE: &str = "installed-assets.json";
 const MAX_APP_DATA_ASSET_FILE_BYTES: u64 = 25 * 1024 * 1024;
 const MAX_SUITE_PACKAGE_FILE_BYTES: usize = 100 * 1024 * 1024;
+const AI_KEYCHAIN_SERVICE: &str = "z-pet.ai";
+const AI_PROVIDER_IDS: [&str; 5] = [
+    "openai",
+    "anthropic",
+    "gemini",
+    "openrouter",
+    "openai-compatible",
+];
 
 #[tauri::command]
 fn reimport_gallery_items() -> Result<Vec<GalleryImportItem>, String> {
@@ -222,14 +231,64 @@ fn read_suite_package_file(path: String) -> Result<Response, String> {
     Ok(Response::new(bytes))
 }
 
+fn validate_ai_provider_id(provider_id: &str) -> Result<&str, String> {
+    if AI_PROVIDER_IDS.contains(&provider_id) {
+        Ok(provider_id)
+    } else {
+        Err("Unsupported AI provider".to_string())
+    }
+}
+
+fn ai_keychain_entry(provider_id: &str) -> Result<Entry, String> {
+    Entry::new(AI_KEYCHAIN_SERVICE, validate_ai_provider_id(provider_id)?)
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+fn ai_get_credential(provider_id: String) -> Result<Option<String>, String> {
+    match ai_keychain_entry(&provider_id)?.get_password() {
+        Ok(credential) => Ok(Some(credential)),
+        Err(keyring::Error::NoEntry) => Ok(None),
+        Err(error) => Err(error.to_string()),
+    }
+}
+
+#[tauri::command]
+fn ai_set_credential(provider_id: String, credential: String) -> Result<(), String> {
+    let normalized = credential.trim();
+
+    if normalized.is_empty() {
+        return ai_delete_credential(provider_id);
+    }
+
+    ai_keychain_entry(&provider_id)?
+        .set_password(normalized)
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+fn ai_delete_credential(provider_id: String) -> Result<(), String> {
+    match ai_keychain_entry(&provider_id)?.delete_credential() {
+        Ok(()) => Ok(()),
+        Err(keyring::Error::NoEntry) => Ok(()),
+        Err(error) => Err(error.to_string()),
+    }
+}
+
 fn resolve_suite_package_write_path(path: &str, byte_len: usize) -> Result<PathBuf, String> {
-    if path.is_empty() || path.contains('\0') || byte_len == 0 || byte_len > MAX_SUITE_PACKAGE_FILE_BYTES {
+    if path.is_empty()
+        || path.contains('\0')
+        || byte_len == 0
+        || byte_len > MAX_SUITE_PACKAGE_FILE_BYTES
+    {
         return Err("Invalid suite package export path or payload".to_string());
     }
 
     let package_path = Path::new(path);
     if !matches!(
-        package_path.extension().and_then(|extension| extension.to_str()),
+        package_path
+            .extension()
+            .and_then(|extension| extension.to_str()),
         Some("zpet")
     ) {
         return Err("Suite package export path must end with .zpet".to_string());
@@ -264,7 +323,9 @@ fn resolve_suite_package_read_path(path: &str) -> Result<PathBuf, String> {
 
     let package_path = Path::new(path);
     if !matches!(
-        package_path.extension().and_then(|extension| extension.to_str()),
+        package_path
+            .extension()
+            .and_then(|extension| extension.to_str()),
         Some("zpet")
     ) {
         return Err("Suite package import path must end with .zpet".to_string());
@@ -286,7 +347,9 @@ fn resolve_suite_package_read_path(path: &str) -> Result<PathBuf, String> {
         return Err("Suite package import path must not be a symlink".to_string());
     }
 
-    package_path.canonicalize().map_err(|error| error.to_string())
+    package_path
+        .canonicalize()
+        .map_err(|error| error.to_string())
 }
 
 fn app_data_asset_index_path(app_handle: &tauri::AppHandle) -> Result<PathBuf, String> {
@@ -459,7 +522,11 @@ mod tests {
 
         assert_eq!(
             result.parent(),
-            Some(root.canonicalize().expect("test root should canonicalize").as_path())
+            Some(
+                root.canonicalize()
+                    .expect("test root should canonicalize")
+                    .as_path()
+            )
         );
         assert_eq!(result.file_name(), package_path.file_name());
 
@@ -514,7 +581,12 @@ mod tests {
         )
         .expect("valid zpet package should resolve");
 
-        assert_eq!(resolved, package_path.canonicalize().expect("package should canonicalize"));
+        assert_eq!(
+            resolved,
+            package_path
+                .canonicalize()
+                .expect("package should canonicalize")
+        );
 
         let _ = fs::remove_dir_all(root);
     }
@@ -627,7 +699,10 @@ pub fn run() {
             read_app_data_asset_file,
             resolve_app_data_asset_file_path,
             write_suite_package_file,
-            read_suite_package_file
+            read_suite_package_file,
+            ai_get_credential,
+            ai_set_credential,
+            ai_delete_credential
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
