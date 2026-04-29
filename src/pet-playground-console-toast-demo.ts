@@ -145,7 +145,7 @@ export const petPlaygroundConsoleToastDemo: PetPlaygroundDemoDefinition = {
 									</div>
 									<select
 										id="console-toast-template"
-										class="pet-terminal-action-card__select"
+										class="pet-action-editor-action-card__select"
 										data-console-toast-template-select
 									>
 										${renderTemplateOptions()}
@@ -182,18 +182,18 @@ export const petPlaygroundConsoleToastDemo: PetPlaygroundDemoDefinition = {
 									<span class="pet-console-field__hint">拖动或输入数值后，同样先走一条 neutral toast，再决定是否保存。</span>
 								</section>
 							</div>
-							<section class="pet-terminal-action-card pet-playground-console-toast__preview-card" data-console-toast-preview-card>
-								<div class="pet-terminal-action-card__header">
-									<div class="pet-terminal-action-card__copy">
-										<div class="pet-terminal-action-card__state-meta">
-											<span class="pet-console-section__eyebrow" data-terminal-state-tag="feedback">feedback</span>
+							<section class="pet-action-editor-action-card pet-playground-console-toast__preview-card" data-console-toast-preview-card>
+								<div class="pet-action-editor-action-card__header">
+									<div class="pet-action-editor-action-card__copy">
+										<div class="pet-action-editor-action-card__state-meta">
+											<span class="pet-console-section__eyebrow" data-action-editor-state-tag="feedback">feedback</span>
 											<span>Save preview</span>
 										</div>
 										<h3 data-console-toast-preview-title></h3>
-										<p class="pet-terminal-action-card__description" data-console-toast-preview-summary></p>
-										<p class="pet-terminal-action-card__rule-summary" data-console-toast-preview-copy></p>
+										<p class="pet-action-editor-action-card__description" data-console-toast-preview-summary></p>
+										<p class="pet-action-editor-action-card__rule-summary" data-console-toast-preview-copy></p>
 									</div>
-									<p class="pet-terminal-action-card__summary-meta" data-console-toast-preview-meta></p>
+									<p class="pet-action-editor-action-card__summary-meta" data-console-toast-preview-meta></p>
 								</div>
 							</section>
 							<div class="pet-playground-console-toast__actions">

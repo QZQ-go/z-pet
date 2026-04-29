@@ -192,45 +192,45 @@ function getAnimationDurationMs(animationPattern: RegExp): number {
 		expectRuleContains('.pet-playground-action-review__card-controls', [/justify-content:\s*flex-start;/]);
 	});
 
-	it('centers terminal action-card preview media instead of bottom-anchoring the character', () => {
-		expectRuleContains('.pet-terminal-action-card__preview-stage .pet-terminal-action-card__preview', [
+	it('centers actionEditor action-card preview media instead of bottom-anchoring the character', () => {
+		expectRuleContains('.pet-action-editor-action-card__preview-stage .pet-action-editor-action-card__preview', [
 			/object-position:\s*center;/,
 		]);
-		expectRuleContains('.pet-terminal-action-card__runtime-preview-stage .pet-terminal-action-card__preview', [
+		expectRuleContains('.pet-action-editor-action-card__runtime-preview-stage .pet-action-editor-action-card__preview', [
 			/object-position:\s*center;/,
 		]);
-		expectRuleOmits('.pet-terminal-action-card__preview-stage .pet-terminal-action-card__preview', [
+		expectRuleOmits('.pet-action-editor-action-card__preview-stage .pet-action-editor-action-card__preview', [
 			/object-position:\s*center\s+bottom;/,
 		]);
-		expectRuleOmits('.pet-terminal-action-card__runtime-preview-stage .pet-terminal-action-card__preview', [
+		expectRuleOmits('.pet-action-editor-action-card__runtime-preview-stage .pet-action-editor-action-card__preview', [
 			/object-position:\s*center\s+bottom;/,
 		]);
 	});
 
-	it('keeps terminal action-card preview stages compact instead of inheriting the full pet stage height', () => {
-		expectRuleContains('.pet-terminal-action-card__preview-stage', [
+	it('keeps actionEditor action-card preview stages compact instead of inheriting the full pet stage height', () => {
+		expectRuleContains('.pet-action-editor-action-card__preview-stage', [
 			/height:\s*250px;/,
 			/min-height:\s*0;/,
 		]);
-		expectRuleContains('.pet-terminal-action-card__runtime-preview-stage.pet-stage', [
+		expectRuleContains('.pet-action-editor-action-card__runtime-preview-stage.pet-stage', [
 			/height:\s*250px;/,
 			/min-height:\s*0;/,
 		]);
-		expectRuleContains('.pet-terminal-action-card__runtime-preview-stage .pet-card', [
+		expectRuleContains('.pet-action-editor-action-card__runtime-preview-stage .pet-card', [
 			/min-height:\s*0;/,
 		]);
 	});
 
-	it('does not pace terminal once previews with CSS infinite cadence keyframes', () => {
-		expectNoRule(/\.pet-terminal-action-card__runtime-preview-stage\[data-terminal-preview-loop-cadence="perceptible-once"\]/);
-		expect(styles).not.toContain('pet-terminal-preview-bob-once-cadence');
-		expect(styles).not.toContain('pet-terminal-preview-scale-once-cadence');
-		expect(styles).not.toContain('pet-terminal-preview-tilt-once-cadence');
-		expect(styles).not.toContain('pet-terminal-preview-overshoot-once-cadence');
-		expect(styles).not.toContain('pet-terminal-preview-freeze-once-cadence');
-		expect(styles).not.toContain('pet-terminal-preview-peek-once-cadence');
-		expect(styles).not.toContain('pet-terminal-preview-opacity-once-cadence');
-		expect(styles).not.toContain('pet-terminal-preview-alert-once-cadence');
+	it('does not pace actionEditor once previews with CSS infinite cadence keyframes', () => {
+		expectNoRule(/\.pet-action-editor-action-card__runtime-preview-stage\[data-action-editor-preview-loop-cadence="perceptible-once"\]/);
+		expect(styles).not.toContain('pet-action-editor-preview-bob-once-cadence');
+		expect(styles).not.toContain('pet-action-editor-preview-scale-once-cadence');
+		expect(styles).not.toContain('pet-action-editor-preview-tilt-once-cadence');
+		expect(styles).not.toContain('pet-action-editor-preview-overshoot-once-cadence');
+		expect(styles).not.toContain('pet-action-editor-preview-freeze-once-cadence');
+		expect(styles).not.toContain('pet-action-editor-preview-peek-once-cadence');
+		expect(styles).not.toContain('pet-action-editor-preview-opacity-once-cadence');
+		expect(styles).not.toContain('pet-action-editor-preview-alert-once-cadence');
 	});
 
 	it('composes runtime sleepy-float through independent frame and image layers', () => {
@@ -519,12 +519,12 @@ function getAnimationDurationMs(animationPattern: RegExp): number {
 		expect(styles).not.toMatch(/--pet-console-accent:\s*#f54e00;/);
     expect(styles).not.toMatch(/--pet-console-demo-highlight:/);
     expect(styles).not.toMatch(/\.pet-console-shell\s*{[^}]*grid-template-columns:\s*248px\s+minmax\(0,\s*1fr\);/);
-		expectRuleContains('.pet-terminal-action-card__description', [
+		expectRuleContains('.pet-action-editor-action-card__description', [
 			/overflow:\s*hidden;/,
 			/text-overflow:\s*ellipsis;/,
 			/white-space:\s*nowrap;/,
 		]);
-		expectNoRule('.pet-terminal-action-card__rule-summary');
+		expectNoRule('.pet-action-editor-action-card__rule-summary');
   });
 
 	it('adds a low-noise traits summary plus text inputs that match the console surface language', () => {
@@ -581,8 +581,8 @@ function getAnimationDurationMs(animationPattern: RegExp): number {
 			/border:\s*1px\s+solid\s+var\(--pet-console-border\);/,
 			/border-radius:\s*10px;/,
 		]);
-		expect(styles).not.toMatch(/\.pet-playground-action-review[^\n]*data-terminal-runtime-preview/);
-		expect(styles).not.toMatch(/\[data-action-review-preview-stage\][^\n]*pet-terminal-action-card__/);
+		expect(styles).not.toMatch(/\.pet-playground-action-review[^\n]*data-action-editor-runtime-preview/);
+		expect(styles).not.toMatch(/\[data-action-review-preview-stage\][^\n]*pet-action-editor-action-card__/);
 	});
 
 	it('uses the Leading rail state as the default console nav selection and removes compare-mode styles', () => {
@@ -776,7 +776,7 @@ function getAnimationDurationMs(animationPattern: RegExp): number {
 			/grid-template-columns:\s*minmax\(0,\s*1fr\)\s*minmax\(320px,\s*360px\);/,
 			/gap:\s*20px;/,
 		]);
-		expect(styles).not.toMatch(/\.pet-playground-control-panel-demo[^\n]*pet-terminal-picker__/);
+		expect(styles).not.toMatch(/\.pet-playground-control-panel-demo[^\n]*pet-action-editor-picker__/);
 	});
 
 	it('adds isolated playground selectors for the action-review demo only under action-review hooks', () => {
@@ -832,7 +832,7 @@ function getAnimationDurationMs(animationPattern: RegExp): number {
 			/animation:\s*pet-action-review-opacity-loop\s+2\.6s\s+ease-in-out\s+infinite;/,
 		]);
 		expectNoRule('.pet-playground-action-review__semantic-panel');
-		expect(styles).not.toMatch(/\.pet-playground-action-review[^\n]*pet-terminal-picker__/);
+		expect(styles).not.toMatch(/\.pet-playground-action-review[^\n]*pet-action-editor-picker__/);
 		expect(styles).not.toMatch(/\.pet-playground-action-review[^\n]*pet-gallery-preview-window__/);
 	});
 
@@ -867,7 +867,7 @@ function getAnimationDurationMs(animationPattern: RegExp): number {
 		expect(styles).toMatch(/@keyframes\s+pet-action-review-peek-once\s*{[\s\S]*100%\s*{[\s\S]*clip-path:\s*inset\(0\s+0\s+0\s+0\s+round\s+18px\);[\s\S]*transform:\s*translateX\(0\);[\s\S]*}/);
 	});
 
-	it('verifies runtime once-action handoff metadata against CSS terminal poses', () => {
+	it('verifies runtime once-action handoff metadata against CSS actionEditor poses', () => {
 		expect(runtimeOnceActionPresets.length).toBeGreaterThan(0);
 
 		for (const preset of runtimeOnceActionPresets) {
@@ -1217,8 +1217,8 @@ function getAnimationDurationMs(animationPattern: RegExp): number {
 		expect(styles).not.toMatch(/\.pet-gallery-preview-window__close\s*\{/);
 	});
 
-  it('styles the terminal as flat action cards with right-side quiet tag metadata', () => {
-		expectRuleContains('.pet-terminal-list-controls', [
+  it('styles the actionEditor as flat action cards with right-side quiet tag metadata', () => {
+		expectRuleContains('.pet-action-editor-list-controls', [
 			/display:\s*flex;/,
 			/align-items:\s*center;/,
 			/justify-content:\s*space-between;/,
@@ -1228,41 +1228,41 @@ function getAnimationDurationMs(animationPattern: RegExp): number {
 			/border-radius:\s*16px;/,
 			/background:\s*color-mix\(in srgb,\s*var\(--pet-console-surface\)\s*82%,\s*transparent\);/,
 		]);
-		expectRuleContains('.pet-terminal-list-controls__filters', [
+		expectRuleContains('.pet-action-editor-list-controls__filters', [
 			/display:\s*flex;/,
 			/flex-wrap:\s*wrap;/,
 			/gap:\s*8px;/,
 		]);
-		expectRuleContains('.pet-terminal-list-controls__filter[aria-pressed="true"]', [
+		expectRuleContains('.pet-action-editor-list-controls__filter[aria-pressed="true"]', [
 			/background:\s*var\(--pet-console-surface-strong\);/,
 			/color:\s*var\(--pet-console-text\);/,
 			/border-color:\s*var\(--pet-console-border-strong\);/,
 		]);
-		expectRuleContains('.pet-terminal-list-controls__meta', [
+		expectRuleContains('.pet-action-editor-list-controls__meta', [
 			/display:\s*flex;/,
 			/align-items:\s*center;/,
 			/gap:\s*12px;/,
 			/color:\s*var\(--pet-console-subtle\);/,
 			/font-size:\s*12px;/,
 		]);
-		expectRuleContains('.pet-terminal-pagination', [
+		expectRuleContains('.pet-action-editor-pagination', [
 			/display:\s*inline-flex;/,
 			/align-items:\s*center;/,
 			/gap:\s*8px;/,
 		]);
-		expectRuleContains('.pet-terminal-pagination__status', [
+		expectRuleContains('.pet-action-editor-pagination__status', [
 			/font-family:\s*var\(--pet-console-font-mono\);/,
 			/font-size:\s*12px;/,
 			/letter-spacing:\s*0\.06em;/,
 		]);
-		expectRuleContains('.pet-terminal-action-card[hidden]', [
+		expectRuleContains('.pet-action-editor-action-card[hidden]', [
 			/display:\s*none;/,
 		]);
-    expectRuleContains('.pet-terminal-action-card-list', [
+    expectRuleContains('.pet-action-editor-action-card-list', [
       /display:\s*grid;/,
       /gap:\s*16px;/,
     ]);
-    expectRuleContains('.pet-terminal-action-card', [
+    expectRuleContains('.pet-action-editor-action-card', [
       /display:\s*grid;/,
       /gap:\s*14px;/,
       /padding:\s*18px;/,
@@ -1271,27 +1271,27 @@ function getAnimationDurationMs(animationPattern: RegExp): number {
       /background:\s*var\(--pet-console-surface\);/,
       /box-shadow:\s*0\s+1px\s+2px\s+rgba\(0,\s*0,\s*0,\s*0\.04\);/,
     ]);
-    expectRuleContains('.pet-terminal-action-card__header', [
+    expectRuleContains('.pet-action-editor-action-card__header', [
       /display:\s*grid;/,
       /grid-template-columns:\s*minmax\(0,\s*1fr\)\s+auto;/,
       /gap:\s*16px;/,
       /align-items:\s*start;/,
     ]);
-    expectRuleContains('.pet-terminal-action-card__meta-stack', [
+    expectRuleContains('.pet-action-editor-action-card__meta-stack', [
       /display:\s*flex;/,
       /flex-direction:\s*column;/,
       /align-items:\s*flex-end;/,
       /gap:\s*8px;/,
       /min-width:\s*max-content;/,
     ]);
-    expectRuleContains('.pet-terminal-action-card__tag-row', [
+    expectRuleContains('.pet-action-editor-action-card__tag-row', [
       /display:\s*flex;/,
       /align-items:\s*center;/,
       /flex-wrap:\s*wrap;/,
       /gap:\s*8px;/,
       /justify-content:\s*flex-end;/,
     ]);
-    expectRuleContains(/\.pet-terminal-action-card__tag-row\s+\[data-terminal-state-tag\]/, [
+    expectRuleContains(/\.pet-action-editor-action-card__tag-row\s+\[data-action-editor-state-tag\]/, [
       /display:\s*inline-flex;/,
       /align-items:\s*center;/,
       /justify-content:\s*center;/,
@@ -1303,59 +1303,59 @@ function getAnimationDurationMs(animationPattern: RegExp): number {
       /letter-spacing:\s*0\.16em;/,
       /text-transform:\s*uppercase;/,
     ]);
-    expectNoRule('.pet-terminal-action-card__state-meta');
+    expectNoRule('.pet-action-editor-action-card__state-meta');
     [
-      '.pet-terminal-state-group-list',
-      '.pet-terminal-state-group-entry',
-      '.pet-terminal-state-group-entry__copy',
-      '.pet-terminal-state-group-entry__head',
-      '.pet-terminal-state-group-entry__description',
-      '.pet-terminal-state-group-entry__meta',
-      '.pet-terminal-state-group-detail',
-      '.pet-terminal-state-group-detail__header',
-      '.pet-terminal-state-group-detail__back',
-      '.pet-terminal-action-group-list',
-      '.pet-terminal-action-group',
-      '.pet-terminal-action-group > summary',
-      '.pet-terminal-action-group__summary-copy',
-      '.pet-terminal-action-group__summary-meta',
-      '.pet-terminal-action-group__body',
-      '.pet-terminal-action-group__preview-wrap',
-      '.pet-terminal-action-group__preview-trigger',
-      '.pet-terminal-action-group__preview-overlay',
-      '.pet-terminal-action-group__preview-stage',
-      '.pet-terminal-action-group__preview',
-      '.pet-terminal-action-group__controls',
-      '.pet-terminal-action-group__toolbar',
-      '.pet-terminal-action-group__hint',
-      '.pet-terminal-action-group__field-grid',
-      '.pet-terminal-action-group__select',
+      '.pet-action-editor-state-group-list',
+      '.pet-action-editor-state-group-entry',
+      '.pet-action-editor-state-group-entry__copy',
+      '.pet-action-editor-state-group-entry__head',
+      '.pet-action-editor-state-group-entry__description',
+      '.pet-action-editor-state-group-entry__meta',
+      '.pet-action-editor-state-group-detail',
+      '.pet-action-editor-state-group-detail__header',
+      '.pet-action-editor-state-group-detail__back',
+      '.pet-action-editor-action-group-list',
+      '.pet-action-editor-action-group',
+      '.pet-action-editor-action-group > summary',
+      '.pet-action-editor-action-group__summary-copy',
+      '.pet-action-editor-action-group__summary-meta',
+      '.pet-action-editor-action-group__body',
+      '.pet-action-editor-action-group__preview-wrap',
+      '.pet-action-editor-action-group__preview-trigger',
+      '.pet-action-editor-action-group__preview-overlay',
+      '.pet-action-editor-action-group__preview-stage',
+      '.pet-action-editor-action-group__preview',
+      '.pet-action-editor-action-group__controls',
+      '.pet-action-editor-action-group__toolbar',
+      '.pet-action-editor-action-group__hint',
+      '.pet-action-editor-action-group__field-grid',
+      '.pet-action-editor-action-group__select',
     ].forEach((selector) => {
       expectNoRule(selector);
     });
   });
 
-  it('keeps terminal action-card previews and controls aligned to the flat card body contract', () => {
-    expectRuleContains('.pet-terminal-action-card__body', [
+  it('keeps actionEditor action-card previews and controls aligned to the flat card body contract', () => {
+    expectRuleContains('.pet-action-editor-action-card__body', [
       /display:\s*grid;/,
       /grid-template-columns:\s*minmax\(180px,\s*220px\)\s+minmax\(0,\s*1fr\);/,
       /align-items:\s*start;/,
       /gap:\s*16px;/,
     ]);
-    expectRuleContains('.pet-terminal-action-card__preview-column', [
+    expectRuleContains('.pet-action-editor-action-card__preview-column', [
       /display:\s*grid;/,
       /min-width:\s*0;/,
     ]);
-    expectRuleContains('.pet-terminal-action-card__preview-shell', [
+    expectRuleContains('.pet-action-editor-action-card__preview-shell', [
       /position:\s*relative;/,
       /display:\s*grid;/,
       /overflow:\s*hidden;/,
       /border-radius:\s*18px;/,
     ]);
-    expectRuleContains('.pet-terminal-action-card__preview-wrap', [
+    expectRuleContains('.pet-action-editor-action-card__preview-wrap', [
       /align-self:\s*start;/,
     ]);
-    expectRuleContains('.pet-terminal-action-card__preview-actions', [
+    expectRuleContains('.pet-action-editor-action-card__preview-actions', [
       /position:\s*absolute;/,
       /left:\s*12px;/,
       /right:\s*12px;/,
@@ -1370,34 +1370,34 @@ function getAnimationDurationMs(animationPattern: RegExp): number {
       /transform:\s*translateY\(6px\);/,
       /transition:\s*opacity\s+140ms\s+ease,\s*transform\s+140ms\s+ease;/,
     ]);
-    expectRuleContains('[data-terminal-preview-actions] > button', [
+    expectRuleContains('[data-action-editor-preview-actions] > button', [
       /border-color:\s*rgba\(255,\s*255,\s*255,\s*0\.72\);/,
       /background:\s*rgba\(255,\s*255,\s*255,\s*0\.86\);/,
       /color:\s*var\(--pet-console-text\);/,
       /box-shadow:\s*0\s+8px\s+18px\s+rgba\(15,\s*23,\s*42,\s*0\.12\);/,
       /backdrop-filter:\s*blur\(18px\)\s+saturate\(150%\);/,
     ]);
-    expectRuleContains('[data-terminal-preview-actions] > [data-terminal-choose-library]', [
+    expectRuleContains('[data-action-editor-preview-actions] > [data-action-editor-choose-library]', [
       /background:\s*rgba\(255,\s*255,\s*255,\s*0\.96\);/,
       /color:\s*var\(--pet-console-text\);/,
     ]);
-    expectRuleContains('[data-terminal-preview-actions] > [data-action="reset-terminal-asset"]', [
+    expectRuleContains('[data-action-editor-preview-actions] > [data-action="reset-action-editor-asset"]', [
       /background:\s*rgba\(255,\s*255,\s*255,\s*0\.78\);/,
       /color:\s*var\(--pet-console-muted\);/,
     ]);
-    expectNoRule('.pet-terminal-action-card__preview-shell:focus-within .pet-terminal-action-card__preview-actions');
-    expectRuleContains('.pet-terminal-action-card__preview-shell:hover .pet-terminal-action-card__preview-actions,\n.pet-terminal-action-card__preview-shell:has(:focus-visible) .pet-terminal-action-card__preview-actions', [
+    expectNoRule('.pet-action-editor-action-card__preview-shell:focus-within .pet-action-editor-action-card__preview-actions');
+    expectRuleContains('.pet-action-editor-action-card__preview-shell:hover .pet-action-editor-action-card__preview-actions,\n.pet-action-editor-action-card__preview-shell:has(:focus-visible) .pet-action-editor-action-card__preview-actions', [
       /opacity:\s*1;/,
       /pointer-events:\s*auto;/,
       /transform:\s*translateY\(0\);/,
     ]);
-    expectRuleContains('.pet-terminal-action-card__preview-stage', [
+    expectRuleContains('.pet-action-editor-action-card__preview-stage', [
       /height:\s*250px;/,
       /min-height:\s*0;/,
       /display:\s*grid;/,
       /place-items:\s*center;/,
     ]);
-    expectRuleContains('.pet-terminal-action-card__runtime-preview-stage.pet-stage', [
+    expectRuleContains('.pet-action-editor-action-card__runtime-preview-stage.pet-stage', [
       /width:\s*100%;/,
       /height:\s*250px;/,
       /min-height:\s*0;/,
@@ -1405,7 +1405,7 @@ function getAnimationDurationMs(animationPattern: RegExp): number {
       /place-items:\s*center;/,
       /overflow:\s*hidden;/,
     ]);
-    expectRuleContains('.pet-terminal-action-card__runtime-preview-stage .pet-card', [
+    expectRuleContains('.pet-action-editor-action-card__runtime-preview-stage .pet-card', [
       /width:\s*100%;/,
       /height:\s*100%;/,
       /min-height:\s*0;/,
@@ -1413,48 +1413,48 @@ function getAnimationDurationMs(animationPattern: RegExp): number {
       /background:\s*transparent;/,
       /cursor:\s*default;/,
     ]);
-    expectRuleContains('.pet-terminal-action-card__runtime-preview-stage .pet-card__flip-layer', [
+    expectRuleContains('.pet-action-editor-action-card__runtime-preview-stage .pet-card__flip-layer', [
       /display:\s*block;/,
       /width:\s*100%;/,
       /height:\s*100%;/,
     ]);
-    expectRuleContains('.pet-terminal-action-card__runtime-preview-stage .pet-card__face', [
+    expectRuleContains('.pet-action-editor-action-card__runtime-preview-stage .pet-card__face', [
       /width:\s*100%;/,
       /height:\s*100%;/,
     ]);
-    expectRuleContains('.pet-terminal-action-card__runtime-preview-stage .pet-motion-frame', [
+    expectRuleContains('.pet-action-editor-action-card__runtime-preview-stage .pet-motion-frame', [
       /width:\s*100%;/,
       /height:\s*100%;/,
     ]);
-    expectRuleContains('.pet-terminal-action-card__runtime-preview-stage .pet-terminal-action-card__preview', [
+    expectRuleContains('.pet-action-editor-action-card__runtime-preview-stage .pet-action-editor-action-card__preview', [
       /width:\s*100%;/,
       /height:\s*100%;/,
       /object-position:\s*center;/,
     ]);
-    expectRuleContains('.pet-terminal-action-card__preview', [
+    expectRuleContains('.pet-action-editor-action-card__preview', [
       /min-height:\s*180px;/,
       /max-width:\s*none;/,
       /filter:\s*drop-shadow\(0\s+16px\s+22px\s+rgba\(15,\s*23,\s*42,\s*0\.1\)\);/,
     ]);
-    expectRuleContains('.pet-terminal-action-card__preview-stage .pet-terminal-action-card__preview', [
+    expectRuleContains('.pet-action-editor-action-card__preview-stage .pet-action-editor-action-card__preview', [
       /width:\s*100%;/,
       /height:\s*100%;/,
       /min-height:\s*0;/,
       /object-position:\s*center;/,
     ]);
-    expectRuleContains('.pet-terminal-action-card__controls', [
+    expectRuleContains('.pet-action-editor-action-card__controls', [
       /display:\s*flex;/,
       /flex-direction:\s*column;/,
       /gap:\s*14px;/,
     ]);
-    expectRuleContains('.pet-terminal-action-card__toolbar', [
+    expectRuleContains('.pet-action-editor-action-card__toolbar', [
       /display:\s*flex;/,
       /align-items:\s*center;/,
       /flex-wrap:\s*wrap;/,
       /gap:\s*8px;/,
     ]);
-    expectNoRule('.pet-terminal-action-card__hint');
-    expectRuleContains('.pet-terminal-action-card__field-grid', [
+    expectNoRule('.pet-action-editor-action-card__hint');
+    expectRuleContains('.pet-action-editor-action-card__field-grid', [
       /display:\s*grid;/,
       /grid-template-columns:\s*repeat\(2,\s*minmax\(0,\s*1fr\)\);/,
       /gap:\s*16px;/,
@@ -1468,8 +1468,8 @@ function getAnimationDurationMs(animationPattern: RegExp): number {
     ]);
   });
 
-	it('adds a low-noise preview trigger shell and select contract for flat terminal action cards', () => {
-		expectRuleContains('.pet-terminal-action-card__preview-trigger', [
+	it('adds a low-noise preview trigger shell and select contract for flat actionEditor action cards', () => {
+		expectRuleContains('.pet-action-editor-action-card__preview-trigger', [
 			/position:\s*relative;/,
 			/display:\s*block;/,
 			/width:\s*100%;/,
@@ -1481,15 +1481,15 @@ function getAnimationDurationMs(animationPattern: RegExp): number {
 			/overflow:\s*hidden;/,
 			/transition:\s*border-color\s+140ms\s+ease,\s*box-shadow\s+140ms\s+ease;/,
 		]);
-		expectNoRule('.pet-terminal-action-card__preview-overlay');
-		expectRuleContains('.pet-terminal-action-card__preview-trigger:hover,\n.pet-terminal-action-card__preview-trigger:focus-visible', [
+		expectNoRule('.pet-action-editor-action-card__preview-overlay');
+		expectRuleContains('.pet-action-editor-action-card__preview-trigger:hover,\n.pet-action-editor-action-card__preview-trigger:focus-visible', [
 			/border-color:\s*var\(--pet-context-menu-border-strong\);/,
 			/box-shadow:\s*0\s+0\s+0\s+1px\s+rgba\(15,\s*23,\s*42,\s*0\.08\);/,
 			/outline:\s*none;/,
 		]);
-		expectNoRule('.pet-terminal-action-card__preview-trigger:hover .pet-terminal-action-card__preview-overlay,\n.pet-terminal-action-card__preview-trigger:focus-visible .pet-terminal-action-card__preview-overlay');
-		expectNoRule('.pet-terminal-action-card__preview-stage .pet-playground-action-review__preview-frame');
-		expectRuleContains('.pet-terminal-action-card__select', [
+		expectNoRule('.pet-action-editor-action-card__preview-trigger:hover .pet-action-editor-action-card__preview-overlay,\n.pet-action-editor-action-card__preview-trigger:focus-visible .pet-action-editor-action-card__preview-overlay');
+		expectNoRule('.pet-action-editor-action-card__preview-stage .pet-playground-action-review__preview-frame');
+		expectRuleContains('.pet-action-editor-action-card__select', [
 			/width:\s*100%;/,
 			/min-height:\s*38px;/,
 			/padding:\s*0\s+12px;/,
@@ -1500,22 +1500,22 @@ function getAnimationDurationMs(animationPattern: RegExp): number {
 		]);
 	});
 
-	it('applies the Floating Glass shell and Quiet Search row contract to the embedded terminal picker', () => {
-		expectRuleContains('.pet-terminal-picker-page', [
+	it('applies the Floating Glass shell and Quiet Search row contract to the embedded actionEditor picker', () => {
+		expectRuleContains('.pet-action-editor-picker-page', [
 			/display:\s*flex;/,
 			/flex-direction:\s*column;/,
 			/gap:\s*20px;/,
 			/max-width:\s*min\(960px,\s*100%\);/,
 		]);
-		expectRuleContains('.pet-terminal-picker-page__back', [
+		expectRuleContains('.pet-action-editor-picker-page__back', [
 			/flex:\s*0\s+0\s+auto;/,
 			/min-height:\s*34px;/,
 			/padding:\s*0\s+12px;/,
 			/background:\s*color-mix\(in srgb,\s*var\(--pet-context-menu-fill\)\s*88%,\s*transparent\);/,
 			/color:\s*var\(--pet-console-accent\);/,
 		]);
-		expectNoRule('.pet-terminal-picker-page__back svg');
-		expectRuleContains('[data-terminal-picker]', [
+		expectNoRule('.pet-action-editor-picker-page__back svg');
+		expectRuleContains('[data-action-editor-picker]', [
 			/display:\s*grid;/,
 			/gap:\s*20px;/,
 			/padding:\s*16px;/,
@@ -1524,8 +1524,8 @@ function getAnimationDurationMs(animationPattern: RegExp): number {
 			/background:\s*[\s\S]*var\(--pet-context-menu-fill\);/,
 			/backdrop-filter:\s*blur\(24px\)\s+saturate\(160%\);/,
 		]);
-		expect(styles).not.toMatch(/\[data-terminal-picker-preview\]\s*\{/);
-		expectRuleContains('.pet-terminal-picker .pet-console-field', [
+		expect(styles).not.toMatch(/\[data-action-editor-picker-preview\]\s*\{/);
+		expectRuleContains('.pet-action-editor-picker .pet-console-field', [
 			/display:\s*flex;/,
 			/flex-direction:\s*row;/,
 			/align-items:\s*center;/,
@@ -1537,13 +1537,13 @@ function getAnimationDurationMs(animationPattern: RegExp): number {
 			/border-radius:\s*14px;/,
 			/background:\s*color-mix\(in srgb,\s*var\(--pet-context-menu-fill\)\s*90%,\s*transparent\);/,
 		]);
-		expectRuleContains('.pet-terminal-picker__search-icon', [
+		expectRuleContains('.pet-action-editor-picker__search-icon', [
 			/flex:\s*0\s+0\s+auto;/,
 			/width:\s*18px;/,
 			/height:\s*18px;/,
 			/color:\s*var\(--pet-console-subtle\);/,
 		]);
-		expectRuleContains('.pet-terminal-picker [data-terminal-picker-search]', [
+		expectRuleContains('.pet-action-editor-picker [data-action-editor-picker-search]', [
 			/flex:\s*1\s+1\s+auto;/,
 			/min-width:\s*0;/,
 			/min-height:\s*24px;/,
@@ -1553,17 +1553,17 @@ function getAnimationDurationMs(animationPattern: RegExp): number {
 			/border:\s*0;/,
 			/background:\s*transparent;/,
 		]);
-		expectRuleContains('.pet-terminal-picker [data-terminal-picker-feedback]:empty', [
+		expectRuleContains('.pet-action-editor-picker [data-action-editor-picker-feedback]:empty', [
 			/display:\s*none;/,
 		]);
-		expect(styles).not.toMatch(/\.pet-terminal-picker\s+\.pet-console-field__header\s*\{/);
-		expect(styles).not.toMatch(/\.pet-terminal-picker\s+\.pet-console-field__title\s*\{/);
-		expectRuleContains('.pet-terminal-picker__grid', [
+		expect(styles).not.toMatch(/\.pet-action-editor-picker\s+\.pet-console-field__header\s*\{/);
+		expect(styles).not.toMatch(/\.pet-action-editor-picker\s+\.pet-console-field__title\s*\{/);
+		expectRuleContains('.pet-action-editor-picker__grid', [
 			/display:\s*grid;/,
 			/grid-template-columns:\s*repeat\(auto-fill,\s*minmax\(132px,\s*1fr\)\);/,
 			/gap:\s*12px;/,
 		]);
-		expectRuleContains('[data-terminal-picker-item]', [
+		expectRuleContains('[data-action-editor-picker-item]', [
 			/display:\s*flex;/,
 			/flex-direction:\s*column;/,
 			/gap:\s*10px;/,
@@ -1578,18 +1578,18 @@ function getAnimationDurationMs(animationPattern: RegExp): number {
 			/cursor:\s*pointer;/,
 			/backdrop-filter:\s*blur\(16px\)\s+saturate\(140%\);/,
 		]);
-		expectRuleContains('[data-terminal-picker-item-current="true"]', [
+		expectRuleContains('[data-action-editor-picker-item-current="true"]', [
 			/border-color:\s*var\(--pet-context-menu-border-strong\);/,
 			/background:\s*color-mix\(in srgb,\s*var\(--pet-context-menu-fill\)\s*96%,\s*var\(--pet-context-menu-hover-fill\)\);/,
 			/box-shadow:\s*0\s+12px\s+28px\s+rgba\(15,\s*23,\s*42,\s*0\.08\);/,
 		]);
-			expectRuleContains('[data-terminal-picker-item-applied="true"]', [
+			expectRuleContains('[data-action-editor-picker-item-applied="true"]', [
 			/border-color:\s*rgba\(0,\s*113,\s*227,\s*0\.16\);/,
 			/box-shadow:\s*inset\s+0\s+0\s+0\s+1px\s+rgba\(0,\s*113,\s*227,\s*0\.08\);/,
 		]);
-		expect(styles).not.toMatch(/\.pet-console-button[^{]*\[data-terminal-picker-item\]\s*{/);
-		expect(styles).not.toMatch(/\.pet-console-button--ghost[^{]*\[data-terminal-picker-item\]\s*{/);
-		expect(styles).toMatch(/\[data-terminal-picker-item\]:hover,\s*\[data-terminal-picker-item\]:focus-visible\s*\{[\s\S]*border-color:\s*var\(--pet-context-menu-border-strong\);[\s\S]*outline:\s*none;/);
+		expect(styles).not.toMatch(/\.pet-console-button[^{]*\[data-action-editor-picker-item\]\s*{/);
+		expect(styles).not.toMatch(/\.pet-console-button--ghost[^{]*\[data-action-editor-picker-item\]\s*{/);
+		expect(styles).toMatch(/\[data-action-editor-picker-item\]:hover,\s*\[data-action-editor-picker-item\]:focus-visible\s*\{[\s\S]*border-color:\s*var\(--pet-context-menu-border-strong\);[\s\S]*outline:\s*none;/);
 	});
 
   it('uses a dedicated flip layer with transient card classes instead of mode-tied rotation', () => {

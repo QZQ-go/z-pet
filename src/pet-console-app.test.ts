@@ -10,18 +10,18 @@ import { PET_MOTION_PRESET_ONCE_DURATIONS_MS } from "./pet-motion-contract";
 import { loadPetPreferences, savePetPreferences } from "./pet-preferences";
 import { DEFAULT_PET_REST_CONFIG } from "./pet-runtime-contract";
 import type {
-	PetTerminalModel,
-	PetTerminalModelInput,
-} from "./pet-terminal-model";
+	PetActionEditorModel,
+	PetActionEditorModelInput,
+} from "./pet-action-editor-model";
 
-type CreateDesktopPetTerminalModel = (
-	input: PetTerminalModelInput,
-) => PetTerminalModel;
+type CreateDesktopPetActionEditorModel = (
+	input: PetActionEditorModelInput,
+) => PetActionEditorModel;
 
 const {
 	openPetGalleryPreviewWindowMock,
-	createDesktopPetTerminalModelMock,
-	createDesktopPetTerminalModelActualRef,
+	createDesktopPetActionEditorModelMock,
+	createDesktopPetActionEditorModelActualRef,
 	createPetConsoleToastControllerMock,
 	toastControllerShowMock,
 	toastControllerDismissMock,
@@ -35,9 +35,9 @@ const {
 
 	return {
 		openPetGalleryPreviewWindowMock: vi.fn(async () => undefined),
-		createDesktopPetTerminalModelMock: vi.fn(),
-		createDesktopPetTerminalModelActualRef: {
-			current: null as null | CreateDesktopPetTerminalModel,
+		createDesktopPetActionEditorModelMock: vi.fn(),
+		createDesktopPetActionEditorModelActualRef: {
+			current: null as null | CreateDesktopPetActionEditorModel,
 		},
 		createPetConsoleToastControllerMock: vi.fn(() => ({
 			show: toastControllerShowMock,
@@ -60,18 +60,18 @@ vi.mock("./pet-console-toast", () => ({
 	createPetConsoleToastController: createPetConsoleToastControllerMock,
 }));
 
-vi.mock("./pet-terminal-model", async (importOriginal) => {
-	const actual = await importOriginal<typeof import("./pet-terminal-model")>();
+vi.mock("./pet-action-editor-model", async (importOriginal) => {
+	const actual = await importOriginal<typeof import("./pet-action-editor-model")>();
 
-	createDesktopPetTerminalModelActualRef.current =
-		actual.createDesktopPetTerminalModel;
-	createDesktopPetTerminalModelMock.mockImplementation(
-		actual.createDesktopPetTerminalModel,
+	createDesktopPetActionEditorModelActualRef.current =
+		actual.createDesktopPetActionEditorModel;
+	createDesktopPetActionEditorModelMock.mockImplementation(
+		actual.createDesktopPetActionEditorModel,
 	);
 
 	return {
 		...actual,
-		createDesktopPetTerminalModel: createDesktopPetTerminalModelMock,
+		createDesktopPetActionEditorModel: createDesktopPetActionEditorModelMock,
 	};
 });
 
@@ -130,7 +130,7 @@ function seedTwoSuitePreferences(
 		petScale: 1,
 		restConfig: DEFAULT_PET_REST_CONFIG,
 		appearanceSources: {},
-		terminalActionGroupSettings: {},
+		actionEditorActionGroupSettings: {},
 		dividerPercent: 50,
 		suiteLibrary: {
 			activeSuiteId,
@@ -141,7 +141,7 @@ function seedTwoSuitePreferences(
 					restConfig: DEFAULT_PET_REST_CONFIG,
 					appearanceSources: {},
 					appearanceRefs: {},
-					terminalActionGroupSettings: {},
+					actionEditorActionGroupSettings: {},
 					createdActionGroups: [],
 					galleryItems: [],
 				},
@@ -151,7 +151,7 @@ function seedTwoSuitePreferences(
 					restConfig: DEFAULT_PET_REST_CONFIG,
 					appearanceSources: {},
 					appearanceRefs: {},
-					terminalActionGroupSettings: {},
+					actionEditorActionGroupSettings: {},
 					createdActionGroups: [],
 					galleryItems: [],
 				},
@@ -160,32 +160,32 @@ function seedTwoSuitePreferences(
 	});
 }
 
-function openTerminalAssetsPanel(root: HTMLElement): void {
+function openActionEditorAssetsPanel(root: HTMLElement): void {
 	root.querySelector<HTMLElement>('[data-console-nav="assets"]')?.click();
 }
 
-function getTerminalActionCard(root: HTMLElement, slot: string): HTMLElement {
+function getActionEditorActionCard(root: HTMLElement, slot: string): HTMLElement {
 	const card = root.querySelector<HTMLElement>(
-		`[data-terminal-action-card="${slot}"]`,
+		`[data-action-editor-action-card="${slot}"]`,
 	);
 
 	if (!card) {
-		throw new Error(`Expected ${slot} terminal card to mount`);
+		throw new Error(`Expected ${slot} actionEditor card to mount`);
 	}
 
 	return card;
 }
 
-function getVisibleTerminalActionCards(root: HTMLElement): HTMLElement[] {
+function getVisibleActionEditorActionCards(root: HTMLElement): HTMLElement[] {
 	return Array.from(
-		root.querySelectorAll<HTMLElement>("[data-terminal-action-card]"),
+		root.querySelectorAll<HTMLElement>("[data-action-editor-action-card]"),
 	).filter((card) => !card.hidden);
 }
 
-function openRestPhoneTerminalCard(root: HTMLElement): HTMLElement {
-	openTerminalAssetsPanel(root);
+function openRestPhoneActionEditorCard(root: HTMLElement): HTMLElement {
+	openActionEditorAssetsPanel(root);
 
-	return getTerminalActionCard(root, "rest-phone");
+	return getActionEditorActionCard(root, "rest-phone");
 }
 
 function openSystemGalleryPreview(
@@ -204,21 +204,21 @@ function openSystemGalleryPreview(
 	return trigger;
 }
 
-function openRestPhoneTerminalPicker(
+function openRestPhoneActionEditorPicker(
 	root: HTMLElement,
 	triggerType: "choose-library" | "preview" = "choose-library",
 ): HTMLButtonElement {
-	openTerminalAssetsPanel(root);
+	openActionEditorAssetsPanel(root);
 
 	const selector =
 		triggerType === "preview"
-			? '[data-terminal-preview-trigger="rest-phone"]'
-			: '[data-terminal-choose-library="rest-phone"]';
+			? '[data-action-editor-preview-trigger="rest-phone"]'
+			: '[data-action-editor-choose-library="rest-phone"]';
 	const trigger = root.querySelector<HTMLButtonElement>(selector);
 
 	if (!trigger) {
 		throw new Error(
-			`Expected rest-phone terminal ${triggerType} trigger to mount`,
+			`Expected rest-phone actionEditor ${triggerType} trigger to mount`,
 		);
 	}
 
@@ -226,10 +226,10 @@ function openRestPhoneTerminalPicker(
 	return trigger;
 }
 
-function expectTerminalRuntimePreview(
+function expectActionEditorRuntimePreview(
 	card: HTMLElement,
 	expected: {
-		terminalPreviewStage: "runtime-action" | "runtime-idle";
+		actionEditorPreviewStage: "runtime-action" | "runtime-idle";
 		runtimePreview: "action" | "idle";
 		appliedActionId: string | null;
 		playbackMode: "once" | "loop" | null;
@@ -237,28 +237,28 @@ function expectTerminalRuntimePreview(
 	},
 ): HTMLElement {
 	const sharedPreviewStage = card.querySelector<HTMLElement>(
-		"[data-terminal-preview-stage]",
+		"[data-action-editor-preview-stage]",
 	);
 	const runtimePreview = card.querySelector<HTMLElement>(
-		`[data-terminal-runtime-preview="${expected.runtimePreview}"]`,
+		`[data-action-editor-runtime-preview="${expected.runtimePreview}"]`,
 	);
 
 	if (!sharedPreviewStage || !runtimePreview) {
-		throw new Error("Expected terminal runtime preview stage to mount");
+		throw new Error("Expected actionEditor runtime preview stage to mount");
 	}
 
 	expect(card.querySelector("[data-action-review-preview-stage]")).toBeNull();
 	expect(
 		sharedPreviewStage.classList.contains(
-			"pet-terminal-action-card__preview-stage",
+			"pet-action-editor-action-card__preview-stage",
 		),
 	).toBe(true);
-	expect(sharedPreviewStage.dataset.terminalPreviewStage).toBe(
-		expected.terminalPreviewStage,
+	expect(sharedPreviewStage.dataset.actionEditorPreviewStage).toBe(
+		expected.actionEditorPreviewStage,
 	);
 	expect(sharedPreviewStage.contains(runtimePreview)).toBe(true);
 	expect(runtimePreview.classList.contains("pet-stage")).toBe(true);
-	expect(runtimePreview.dataset.terminalRuntimePreview).toBe(
+	expect(runtimePreview.dataset.actionEditorRuntimePreview).toBe(
 		expected.runtimePreview,
 	);
 
@@ -306,15 +306,15 @@ describe("pet-console-app", () => {
 		vi.restoreAllMocks();
 		vi.unstubAllGlobals();
 		openPetGalleryPreviewWindowMock.mockReset();
-		createDesktopPetTerminalModelMock.mockReset();
+		createDesktopPetActionEditorModelMock.mockReset();
 		createPetConsoleToastControllerMock.mockClear();
 		toastControllerShowMock.mockClear();
 		toastControllerDismissMock.mockClear();
 		toastControllerClearMock.mockClear();
 		toastControllerDestroyMock.mockClear();
-		if (createDesktopPetTerminalModelActualRef.current) {
-			createDesktopPetTerminalModelMock.mockImplementation(
-				createDesktopPetTerminalModelActualRef.current,
+		if (createDesktopPetActionEditorModelActualRef.current) {
+			createDesktopPetActionEditorModelMock.mockImplementation(
+				createDesktopPetActionEditorModelActualRef.current,
 			);
 		}
 		window.history.replaceState({}, "", "http://localhost:3000/");
@@ -523,7 +523,7 @@ describe("pet-console-app", () => {
 				idle: { type: "user", assetId: "user:imported/pkg-1/idle" },
 				working: { type: "user", assetId: "user:imported/pkg-1/working" },
 			},
-			terminalActionGroupSettings: {},
+			actionEditorActionGroupSettings: {},
 			dividerPercent: 50,
 			suiteLibrary: {
 				activeSuiteId: "suite-bunny",
@@ -534,7 +534,7 @@ describe("pet-console-app", () => {
 						restConfig: DEFAULT_PET_REST_CONFIG,
 						appearanceSources: {},
 						appearanceRefs: {},
-						terminalActionGroupSettings: {},
+						actionEditorActionGroupSettings: {},
 						createdActionGroups: [],
 						galleryItems: [],
 					},
@@ -641,7 +641,7 @@ describe("pet-console-app", () => {
 							restConfig: DEFAULT_PET_REST_CONFIG,
 							appearanceSources: {},
 							appearanceRefs: {},
-							terminalActionGroupSettings: {},
+							actionEditorActionGroupSettings: {},
 							createdActionGroups: [],
 							galleryItems: [],
 						},
@@ -865,17 +865,17 @@ describe("pet-console-app", () => {
 		expect(createPetConsoleToastControllerMock).toHaveBeenCalledTimes(1);
 	});
 
-	it("renders terminal action previews through runtime motion layers and runtime data attributes", () => {
+	it("renders actionEditor action previews through runtime motion layers and runtime data attributes", () => {
 		const root = document.createElement("div");
 
 		mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage: createStorageStub(),
 		});
-		openTerminalAssetsPanel(root);
-		const card = getTerminalActionCard(root, "rest-tiptoe");
+		openActionEditorAssetsPanel(root);
+		const card = getActionEditorActionCard(root, "rest-tiptoe");
 		const runtimePreview = card.querySelector(
-			'[data-terminal-runtime-preview="action"]',
+			'[data-action-editor-runtime-preview="action"]',
 		);
 
 		expect(runtimePreview).not.toBeNull();
@@ -916,7 +916,7 @@ describe("pet-console-app", () => {
 			appearanceSources: {
 				idle: "data:image/png;base64,idle",
 			},
-			terminalActionGroupSettings: {},
+			actionEditorActionGroupSettings: {},
 			dividerPercent: 50,
 		});
 
@@ -938,7 +938,7 @@ describe("pet-console-app", () => {
 			"概览",
 			"桌宠套组",
 			"桌宠属性",
-			"桌宠终端",
+			"动作编辑",
 			"图片库",
 			"节奏控制",
 			"高级设置",
@@ -1082,7 +1082,7 @@ describe("pet-console-app", () => {
 			appearanceSources: {
 				idle: "data:image/png;base64,bunny-idle",
 			},
-			terminalActionGroupSettings: {},
+			actionEditorActionGroupSettings: {},
 			dividerPercent: 50,
 			suiteLibrary: {
 				activeSuiteId: "suite-bunny",
@@ -1099,7 +1099,7 @@ describe("pet-console-app", () => {
 							idle: "data:image/png;base64,bunny-idle",
 						},
 						appearanceRefs: {},
-						terminalActionGroupSettings: {},
+						actionEditorActionGroupSettings: {},
 						createdActionGroups: [],
 						galleryItems: [],
 					},
@@ -1115,7 +1115,7 @@ describe("pet-console-app", () => {
 							working: "data:image/png;base64,fox-working",
 						},
 						appearanceRefs: {},
-						terminalActionGroupSettings: {},
+						actionEditorActionGroupSettings: {},
 						createdActionGroups: [],
 						galleryItems: [],
 					},
@@ -1177,7 +1177,7 @@ describe("pet-console-app", () => {
 			petScale: 1,
 			restConfig: DEFAULT_PET_REST_CONFIG,
 			appearanceSources: {},
-			terminalActionGroupSettings: {},
+			actionEditorActionGroupSettings: {},
 			dividerPercent: 50,
 			suiteLibrary: {
 				activeSuiteId: "default-suite",
@@ -1188,7 +1188,7 @@ describe("pet-console-app", () => {
 						restConfig: DEFAULT_PET_REST_CONFIG,
 						appearanceSources: {},
 						appearanceRefs: {},
-						terminalActionGroupSettings: {},
+						actionEditorActionGroupSettings: {},
 						createdActionGroups: [],
 						galleryItems: [],
 					},
@@ -1201,7 +1201,7 @@ describe("pet-console-app", () => {
 							working: "data:image/png;base64,ganyu-working",
 						},
 						appearanceRefs: {},
-						terminalActionGroupSettings: {},
+						actionEditorActionGroupSettings: {},
 						createdActionGroups: [],
 						galleryItems: [],
 					},
@@ -1242,7 +1242,7 @@ describe("pet-console-app", () => {
 			petScale: 1,
 			restConfig: DEFAULT_PET_REST_CONFIG,
 			appearanceSources: {},
-			terminalActionGroupSettings: {},
+			actionEditorActionGroupSettings: {},
 			galleryItems: [
 				{
 					id: "gallery-xiaowu-idle",
@@ -1270,7 +1270,7 @@ describe("pet-console-app", () => {
 						restConfig: DEFAULT_PET_REST_CONFIG,
 						appearanceSources: {},
 						appearanceRefs: {},
-						terminalActionGroupSettings: {},
+						actionEditorActionGroupSettings: {},
 						createdActionGroups: [],
 						galleryItems: [],
 					},
@@ -1284,7 +1284,7 @@ describe("pet-console-app", () => {
 						appearanceRefs: {
 							idle: { type: "user", assetId: "user:upload/ganyu-idle" },
 						},
-						terminalActionGroupSettings: {},
+						actionEditorActionGroupSettings: {},
 						createdActionGroups: [],
 						galleryItems: [],
 					},
@@ -1335,7 +1335,7 @@ describe("pet-console-app", () => {
 			petScale: 1,
 			restConfig: DEFAULT_PET_REST_CONFIG,
 			appearanceSources: {},
-			terminalActionGroupSettings: {},
+			actionEditorActionGroupSettings: {},
 			galleryItems: [
 				{
 					id: "gallery-default-idle",
@@ -1363,7 +1363,7 @@ describe("pet-console-app", () => {
 						restConfig: DEFAULT_PET_REST_CONFIG,
 						appearanceSources: {},
 						appearanceRefs: {},
-						terminalActionGroupSettings: {},
+						actionEditorActionGroupSettings: {},
 						createdActionGroups: [],
 						galleryItems: [],
 					},
@@ -1375,7 +1375,7 @@ describe("pet-console-app", () => {
 							idle: "data:image/png;base64,luna-idle",
 						},
 						appearanceRefs: {},
-						terminalActionGroupSettings: {},
+						actionEditorActionGroupSettings: {},
 						createdActionGroups: [],
 						galleryItems: [],
 					},
@@ -1413,7 +1413,7 @@ describe("pet-console-app", () => {
 			petScale: 1,
 			restConfig: DEFAULT_PET_REST_CONFIG,
 			appearanceSources: {},
-			terminalActionGroupSettings: {},
+			actionEditorActionGroupSettings: {},
 			dividerPercent: 50,
 			suiteLibrary: {
 				activeSuiteId: "suite-b",
@@ -1424,7 +1424,7 @@ describe("pet-console-app", () => {
 						restConfig: DEFAULT_PET_REST_CONFIG,
 						appearanceSources: {},
 						appearanceRefs: {},
-						terminalActionGroupSettings: {},
+						actionEditorActionGroupSettings: {},
 						createdActionGroups: [],
 						galleryItems: [
 							{
@@ -1444,7 +1444,7 @@ describe("pet-console-app", () => {
 						restConfig: DEFAULT_PET_REST_CONFIG,
 						appearanceSources: {},
 						appearanceRefs: {},
-						terminalActionGroupSettings: {},
+						actionEditorActionGroupSettings: {},
 						createdActionGroups: [],
 						galleryItems: [
 							{
@@ -1485,7 +1485,7 @@ describe("pet-console-app", () => {
 			petScale: 1,
 			restConfig: DEFAULT_PET_REST_CONFIG,
 			appearanceSources: {},
-			terminalActionGroupSettings: {},
+			actionEditorActionGroupSettings: {},
 			dividerPercent: 50,
 			suiteLibrary: {
 				activeSuiteId: "suite-1",
@@ -1498,7 +1498,7 @@ describe("pet-console-app", () => {
 						appearanceRefs: {
 							idle: { type: "user", assetId: "user:imported/pkg-1/idle" },
 						},
-						terminalActionGroupSettings: {},
+						actionEditorActionGroupSettings: {},
 						createdActionGroups: [],
 						galleryItems: [
 							{
@@ -1534,7 +1534,7 @@ describe("pet-console-app", () => {
 			petScale: 1,
 			restConfig: DEFAULT_PET_REST_CONFIG,
 			appearanceSources: {},
-			terminalActionGroupSettings: {},
+			actionEditorActionGroupSettings: {},
 			dividerPercent: 50,
 			suiteLibrary: {
 				activeSuiteId: "suite-1",
@@ -1547,7 +1547,7 @@ describe("pet-console-app", () => {
 						appearanceRefs: {
 							idle: { type: "user", assetId: "user:imported/pkg-1/idle" },
 						},
-						terminalActionGroupSettings: {},
+						actionEditorActionGroupSettings: {},
 						createdActionGroups: [],
 						galleryItems: [
 							{
@@ -1585,7 +1585,7 @@ describe("pet-console-app", () => {
 			petScale: 1,
 			restConfig: DEFAULT_PET_REST_CONFIG,
 			appearanceSources: {},
-			terminalActionGroupSettings: {},
+			actionEditorActionGroupSettings: {},
 			dividerPercent: 50,
 			suiteLibrary: {
 				activeSuiteId: "suite-1",
@@ -1596,7 +1596,7 @@ describe("pet-console-app", () => {
 						restConfig: DEFAULT_PET_REST_CONFIG,
 						appearanceSources: {},
 						appearanceRefs: {},
-						terminalActionGroupSettings: {},
+						actionEditorActionGroupSettings: {},
 						createdActionGroups: [],
 						galleryItems: [
 							{
@@ -1649,7 +1649,7 @@ describe("pet-console-app", () => {
 			petScale: 1,
 			restConfig: DEFAULT_PET_REST_CONFIG,
 			appearanceSources: {},
-			terminalActionGroupSettings: {},
+			actionEditorActionGroupSettings: {},
 			galleryItems: [
 				{
 					id: "suite-1-gallery-idle",
@@ -1678,7 +1678,7 @@ describe("pet-console-app", () => {
 						restConfig: DEFAULT_PET_REST_CONFIG,
 						appearanceSources: {},
 						appearanceRefs: {},
-						terminalActionGroupSettings: {},
+						actionEditorActionGroupSettings: {},
 						createdActionGroups: [],
 						galleryItems: [],
 					},
@@ -1688,7 +1688,7 @@ describe("pet-console-app", () => {
 						restConfig: DEFAULT_PET_REST_CONFIG,
 						appearanceSources: {},
 						appearanceRefs: {},
-						terminalActionGroupSettings: {},
+						actionEditorActionGroupSettings: {},
 						createdActionGroups: [],
 						galleryItems: [],
 					},
@@ -1895,7 +1895,7 @@ describe("pet-console-app", () => {
 			appearanceSources: {
 				idle: "data:image/png;base64,idle",
 			},
-			terminalActionGroupSettings: {},
+			actionEditorActionGroupSettings: {},
 			dividerPercent: 50,
 		});
 
@@ -2037,7 +2037,7 @@ describe("pet-console-app", () => {
 			petScale: 1,
 			restConfig: DEFAULT_PET_REST_CONFIG,
 			appearanceSources: {},
-			terminalActionGroupSettings: {},
+			actionEditorActionGroupSettings: {},
 			galleryItems: [
 				{
 					id: "gallery-1",
@@ -2075,7 +2075,7 @@ describe("pet-console-app", () => {
 			},
 			appearanceSources: {},
 			gallerySystemItemNames: {},
-			terminalActionGroupSettings: {},
+			actionEditorActionGroupSettings: {},
 			createdActionGroups: [],
 			galleryItems: [
 				{
@@ -2120,7 +2120,7 @@ describe("pet-console-app", () => {
 		expect(document.activeElement).toBe(idleRestDelayInput);
 	});
 
-	it("reset-all clears asset overrides and rest config while preserving scale, divider percent, gallery items, and terminal action-group settings", () => {
+	it("reset-all clears asset overrides and rest config while preserving scale, divider percent, gallery items, and actionEditor action-group settings", () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
 
@@ -2135,7 +2135,7 @@ describe("pet-console-app", () => {
 				idle: "data:image/png;base64,idle",
 				working: "data:image/png;base64,working",
 			},
-			terminalActionGroupSettings: {
+			actionEditorActionGroupSettings: {
 				working: {
 					durationMs: 6_500,
 					selectedAppliedActionId: null,
@@ -2179,7 +2179,7 @@ describe("pet-console-app", () => {
 			restConfig: DEFAULT_PET_REST_CONFIG,
 			appearanceSources: {},
 			gallerySystemItemNames: {},
-			terminalActionGroupSettings: {
+			actionEditorActionGroupSettings: {
 				working: {
 					durationMs: 6_500,
 					selectedAppliedActionId: null,
@@ -2207,7 +2207,7 @@ describe("pet-console-app", () => {
 			petScale: 1,
 			restConfig: DEFAULT_PET_REST_CONFIG,
 			appearanceSources: {},
-			terminalActionGroupSettings: {},
+			actionEditorActionGroupSettings: {},
 			galleryItems: [
 				{
 					id: "gallery-1",
@@ -2393,7 +2393,7 @@ describe("pet-console-app", () => {
 			petScale: 1,
 			restConfig: DEFAULT_PET_REST_CONFIG,
 			appearanceSources: {},
-			terminalActionGroupSettings: {},
+			actionEditorActionGroupSettings: {},
 			galleryItems: [
 				{
 					id: "gallery-user-name",
@@ -2572,7 +2572,7 @@ describe("pet-console-app", () => {
 			petScale: 1,
 			restConfig: DEFAULT_PET_REST_CONFIG,
 			appearanceSources: {},
-			terminalActionGroupSettings: {},
+			actionEditorActionGroupSettings: {},
 			galleryItems: [
 				{
 					id: "gallery-1",
@@ -2644,7 +2644,7 @@ describe("pet-console-app", () => {
 			petScale: 1,
 			restConfig: DEFAULT_PET_REST_CONFIG,
 			appearanceSources: {},
-			terminalActionGroupSettings: {},
+			actionEditorActionGroupSettings: {},
 			galleryItems: [
 				{
 					id: "gallery-1",
@@ -2896,7 +2896,7 @@ describe("pet-console-app", () => {
 			petScale: 1,
 			restConfig: DEFAULT_PET_REST_CONFIG,
 			appearanceSources: {},
-			terminalActionGroupSettings: {},
+			actionEditorActionGroupSettings: {},
 			dividerPercent: 35,
 		});
 
@@ -3225,7 +3225,7 @@ describe("pet-console-app", () => {
 		window.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }));
 	});
 
-	it("renders 桌宠终端 as a flat action-group card list with tags in the right-side meta stack", () => {
+	it("renders 动作编辑 as a flat action-group card list with tags in the right-side meta stack", () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
 
@@ -3234,23 +3234,23 @@ describe("pet-console-app", () => {
 			storage,
 		});
 
-		openTerminalAssetsPanel(root);
+		openActionEditorAssetsPanel(root);
 
-		expect(root.textContent).toContain("桌宠终端");
-		expect(root.querySelector("[data-terminal-state-group-entry]")).toBeNull();
+		expect(root.textContent).toContain("动作编辑");
+		expect(root.querySelector("[data-action-editor-state-group-entry]")).toBeNull();
 		expect(
-			root.querySelector('[data-terminal-state-group-detail="free-activity"]'),
+			root.querySelector('[data-action-editor-state-group-detail="free-activity"]'),
 		).toBeNull();
-		expect(root.querySelectorAll("[data-terminal-action-card]")).toHaveLength(
+		expect(root.querySelectorAll("[data-action-editor-action-card]")).toHaveLength(
 			9,
 		);
-		expect(getVisibleTerminalActionCards(root)).toHaveLength(5);
-		const restPhoneCard = getTerminalActionCard(root, "rest-phone");
+		expect(getVisibleActionEditorActionCards(root)).toHaveLength(5);
+		const restPhoneCard = getActionEditorActionCard(root, "rest-phone");
 		const restPhoneTag = restPhoneCard.querySelector<HTMLElement>(
-			'[data-terminal-state-tag="free-activity"]',
+			'[data-action-editor-state-tag="free-activity"]',
 		);
 		const restPhoneMetaStack = restPhoneCard.querySelector<HTMLElement>(
-			".pet-terminal-action-card__meta-stack",
+			".pet-action-editor-action-card__meta-stack",
 		);
 
 		expect(restPhoneTag).not.toBeNull();
@@ -3258,11 +3258,11 @@ describe("pet-console-app", () => {
 		expect(restPhoneMetaStack?.contains(restPhoneTag as Node)).toBe(true);
 		expect(
 			restPhoneCard
-				.querySelector(".pet-terminal-action-card__copy")
+				.querySelector(".pet-action-editor-action-card__copy")
 				?.contains(restPhoneTag as Node),
 		).toBe(false);
 		expect(
-			restPhoneCard.querySelector(".pet-terminal-action-card__state-meta"),
+			restPhoneCard.querySelector(".pet-action-editor-action-card__state-meta"),
 		).toBeNull();
 		expect(
 			restPhoneCard.querySelector('[data-settings-status="rest-phone"]')
@@ -3273,12 +3273,12 @@ describe("pet-console-app", () => {
 		).not.toBeNull();
 		expect(
 			root.querySelector(
-				'[data-terminal-action-card="rest-phone"] [data-terminal-duration="rest-phone"]',
+				'[data-action-editor-action-card="rest-phone"] [data-action-editor-duration="rest-phone"]',
 			),
 		).not.toBeNull();
 	});
 
-	it("paginates the terminal action-group list to five visible cards per page", () => {
+	it("paginates the actionEditor action-group list to five visible cards per page", () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
 
@@ -3287,22 +3287,22 @@ describe("pet-console-app", () => {
 			storage,
 		});
 
-		openTerminalAssetsPanel(root);
+		openActionEditorAssetsPanel(root);
 
 		const nextPage = root.querySelector<HTMLButtonElement>(
-			'[data-terminal-pagination="next"]',
+			'[data-action-editor-pagination="next"]',
 		);
 		const previousPage = root.querySelector<HTMLButtonElement>(
-			'[data-terminal-pagination="previous"]',
+			'[data-action-editor-pagination="previous"]',
 		);
 		const pageStatus = root.querySelector<HTMLElement>(
-			"[data-terminal-pagination-status]",
+			"[data-action-editor-pagination-status]",
 		);
 
-		expect(root.querySelector("[data-terminal-list-toolbar]")).not.toBeNull();
+		expect(root.querySelector("[data-action-editor-list-toolbar]")).not.toBeNull();
 		expect(
-			getVisibleTerminalActionCards(root).map(
-				(card) => card.dataset.terminalActionCard,
+			getVisibleActionEditorActionCards(root).map(
+				(card) => card.dataset.actionEditorActionCard,
 			),
 		).toEqual([
 			"idle",
@@ -3318,8 +3318,8 @@ describe("pet-console-app", () => {
 		nextPage?.click();
 
 		expect(
-			getVisibleTerminalActionCards(root).map(
-				(card) => card.dataset.terminalActionCard,
+			getVisibleActionEditorActionCards(root).map(
+				(card) => card.dataset.actionEditorActionCard,
 			),
 		).toEqual([
 			"feedback-head-pat",
@@ -3332,7 +3332,7 @@ describe("pet-console-app", () => {
 		expect(nextPage?.disabled).toBe(true);
 	});
 
-	it("filters terminal action groups by status group tags and resets pagination", () => {
+	it("filters actionEditor action groups by status group tags and resets pagination", () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
 
@@ -3341,23 +3341,23 @@ describe("pet-console-app", () => {
 			storage,
 		});
 
-		openTerminalAssetsPanel(root);
+		openActionEditorAssetsPanel(root);
 
 		root
-			.querySelector<HTMLButtonElement>('[data-terminal-pagination="next"]')
+			.querySelector<HTMLButtonElement>('[data-action-editor-pagination="next"]')
 			?.click();
 
 		const freeActivityFilter = root.querySelector<HTMLButtonElement>(
-			'[data-terminal-state-filter="free-activity"]',
+			'[data-action-editor-state-filter="free-activity"]',
 		);
 		const allFilter = root.querySelector<HTMLButtonElement>(
-			'[data-terminal-state-filter="all"]',
+			'[data-action-editor-state-filter="all"]',
 		);
 		const pageStatus = root.querySelector<HTMLElement>(
-			"[data-terminal-pagination-status]",
+			"[data-action-editor-pagination-status]",
 		);
 		const resultSummary = root.querySelector<HTMLElement>(
-			"[data-terminal-list-summary]",
+			"[data-action-editor-list-summary]",
 		);
 
 		freeActivityFilter?.click();
@@ -3365,31 +3365,31 @@ describe("pet-console-app", () => {
 		expect(freeActivityFilter?.getAttribute("aria-pressed")).toBe("true");
 		expect(allFilter?.getAttribute("aria-pressed")).toBe("false");
 		expect(
-			getVisibleTerminalActionCards(root).map(
-				(card) => card.dataset.terminalActionCard,
+			getVisibleActionEditorActionCards(root).map(
+				(card) => card.dataset.actionEditorActionCard,
 			),
 		).toEqual(["rest-phone", "rest-tiptoe", "rest-popsicle", "rest-looking"]);
 		expect(pageStatus?.textContent).toBe("第 1/1 页");
 		expect(resultSummary?.textContent).toBe("自由活动 · 4 项");
 		expect(
 			root.querySelector<HTMLButtonElement>(
-				'[data-terminal-pagination="previous"]',
+				'[data-action-editor-pagination="previous"]',
 			)?.disabled,
 		).toBe(true);
 		expect(
-			root.querySelector<HTMLButtonElement>('[data-terminal-pagination="next"]')
+			root.querySelector<HTMLButtonElement>('[data-action-editor-pagination="next"]')
 				?.disabled,
 		).toBe(true);
 
 		allFilter?.click();
 
 		expect(allFilter?.getAttribute("aria-pressed")).toBe("true");
-		expect(getVisibleTerminalActionCards(root)).toHaveLength(5);
+		expect(getVisibleActionEditorActionCards(root)).toHaveLength(5);
 		expect(resultSummary?.textContent).toBe("全部 · 9 项");
 		expect(pageStatus?.textContent).toBe("第 1/2 页");
 	});
 
-	it("places terminal card reset beside the preview image action inside the hover overlay", () => {
+	it("places actionEditor card reset beside the preview image action inside the hover overlay", () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
 
@@ -3398,20 +3398,20 @@ describe("pet-console-app", () => {
 			storage,
 		});
 
-		openTerminalAssetsPanel(root);
+		openActionEditorAssetsPanel(root);
 
-		const card = getTerminalActionCard(root, "idle");
+		const card = getActionEditorActionCard(root, "idle");
 		const previewActions = card.querySelector<HTMLElement>(
-			"[data-terminal-preview-actions]",
+			"[data-action-editor-preview-actions]",
 		);
 		const chooseLibrary = card.querySelector<HTMLButtonElement>(
-			'[data-terminal-choose-library="idle"]',
+			'[data-action-editor-choose-library="idle"]',
 		);
 		const reset = card.querySelector<HTMLButtonElement>(
-			'[data-action="reset-terminal-asset"][data-slot="idle"]',
+			'[data-action="reset-action-editor-asset"][data-slot="idle"]',
 		);
 		const toolbar = card.querySelector<HTMLElement>(
-			".pet-terminal-action-card__toolbar",
+			".pet-action-editor-action-card__toolbar",
 		);
 
 		expect(previewActions).not.toBeNull();
@@ -3423,17 +3423,17 @@ describe("pet-console-app", () => {
 		expect(toolbar?.contains(reset)).not.toBe(true);
 		expect(
 			card
-				.querySelector(".pet-terminal-action-card__preview-shell")
+				.querySelector(".pet-action-editor-action-card__preview-shell")
 				?.contains(previewActions),
 		).toBe(true);
 		expect(card.textContent).not.toContain("当前仅支持从图片库替换素材");
 	});
 
-	it("renders terminal cards and picker copy from layered action-group fields without flat aliases", () => {
+	it("renders actionEditor cards and picker copy from layered action-group fields without flat aliases", () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
 
-		createDesktopPetTerminalModelMock.mockImplementation(() => ({
+		createDesktopPetActionEditorModelMock.mockImplementation(() => ({
 			actionGroups: [
 				{
 					id: "feedback-shy",
@@ -3485,11 +3485,11 @@ describe("pet-console-app", () => {
 			storage,
 		});
 
-		openTerminalAssetsPanel(root);
+		openActionEditorAssetsPanel(root);
 
-		const actionCard = getTerminalActionCard(root, "feedback-shy");
+		const actionCard = getActionEditorActionCard(root, "feedback-shy");
 		const previewTrigger = actionCard.querySelector<HTMLButtonElement>(
-			'[data-terminal-preview-trigger="feedback-shy"]',
+			'[data-action-editor-preview-trigger="feedback-shy"]',
 		);
 
 		if (!previewTrigger) {
@@ -3497,34 +3497,34 @@ describe("pet-console-app", () => {
 		}
 
 		const stateTag = actionCard.querySelector<HTMLElement>(
-			'[data-terminal-state-tag="user-feedback"]',
+			'[data-action-editor-state-tag="user-feedback"]',
 		);
 		const metaStack = actionCard.querySelector<HTMLElement>(
-			".pet-terminal-action-card__meta-stack",
+			".pet-action-editor-action-card__meta-stack",
 		);
 
 		expect(stateTag?.textContent).toBe("用户反馈");
 		expect(metaStack?.contains(stateTag as Node)).toBe(true);
 		expect(
 			actionCard
-				.querySelector(".pet-terminal-action-card__copy")
+				.querySelector(".pet-action-editor-action-card__copy")
 				?.contains(stateTag as Node),
 		).toBe(false);
 		expect(actionCard.textContent).toContain("害羞反馈组");
 		expect(
-			actionCard.querySelector(".pet-terminal-action-card__description")
+			actionCard.querySelector(".pet-action-editor-action-card__description")
 				?.textContent,
 		).toBe("用户触发害羞反馈时使用的动作。可打断当前状态，结束后回到原状态。");
 		expect(
-			actionCard.querySelector(".pet-terminal-action-card__rule-summary"),
+			actionCard.querySelector(".pet-action-editor-action-card__rule-summary"),
 		).toBeNull();
 		expect(actionCard.textContent).toContain("7s");
 		expect(actionCard.textContent).toContain("当前动作：害羞抖动");
 		expect(actionCard.textContent).toContain("播放类型");
 		expect(actionCard.textContent).toContain("单次播放");
 		expect(actionCard.textContent).toContain("Custom");
-		expectTerminalRuntimePreview(actionCard, {
-			terminalPreviewStage: "runtime-action",
+		expectActionEditorRuntimePreview(actionCard, {
+			actionEditorPreviewStage: "runtime-action",
 			runtimePreview: "action",
 			appliedActionId: "panic-shake",
 			playbackMode: "once",
@@ -3534,12 +3534,12 @@ describe("pet-console-app", () => {
 		previewTrigger.click();
 
 		const pickerPage = root.querySelector<HTMLElement>(
-			'[data-terminal-picker-page="feedback-shy"]',
+			'[data-action-editor-picker-page="feedback-shy"]',
 		);
 
 		expect(pickerPage).not.toBeNull();
 		expect(pickerPage?.querySelector("h2")?.textContent).toBe("害羞反馈组");
-		expect(pickerPage?.textContent).toContain("Terminal / user-feedback");
+		expect(pickerPage?.textContent).toContain("Action Editor / user-feedback");
 		expect(pickerPage?.textContent).toContain(
 			"为 feedback-shy 选择图片。当前动作：害羞抖动。",
 		);
@@ -3553,26 +3553,26 @@ describe("pet-console-app", () => {
 			storage: createStorageStub(),
 		});
 
-		openTerminalAssetsPanel(root);
-		const restPhoneCard = getTerminalActionCard(root, "rest-phone");
+		openActionEditorAssetsPanel(root);
+		const restPhoneCard = getActionEditorActionCard(root, "rest-phone");
 
 		expect(
-			root.querySelector('[data-terminal-add-action-group="free-activity"]'),
+			root.querySelector('[data-action-editor-add-action-group="free-activity"]'),
 		).toBeNull();
 		expect(
-			root.querySelector('[data-terminal-state-group-detail="free-activity"]'),
+			root.querySelector('[data-action-editor-state-group-detail="free-activity"]'),
 		).toBeNull();
 		expect(
-			restPhoneCard.querySelector('[data-terminal-open-group="free-activity"]'),
+			restPhoneCard.querySelector('[data-action-editor-open-group="free-activity"]'),
 		).toBeNull();
 		expect(
-			root.querySelector('[data-terminal-open-group="free-activity"]'),
+			root.querySelector('[data-action-editor-open-group="free-activity"]'),
 		).toBeNull();
 		expect(root.textContent).not.toContain("创建自由活动动作组");
 		expect(root.textContent).not.toContain("查看自由活动详情");
 	});
 
-	it("renders terminal action cards with always-visible controls instead of collapsed details", () => {
+	it("renders actionEditor action cards with always-visible controls instead of collapsed details", () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
 
@@ -3581,17 +3581,17 @@ describe("pet-console-app", () => {
 			storage,
 		});
 
-		const actionCard = openRestPhoneTerminalCard(root);
+		const actionCard = openRestPhoneActionEditorCard(root);
 
-		expect(root.querySelectorAll("[data-terminal-action-group]")).toHaveLength(
+		expect(root.querySelectorAll("[data-action-editor-action-group]")).toHaveLength(
 			0,
 		);
 		expect(actionCard.querySelector("details")).toBeNull();
 		expect(
-			actionCard.querySelector('[data-terminal-choose-library="rest-phone"]'),
+			actionCard.querySelector('[data-action-editor-choose-library="rest-phone"]'),
 		).not.toBeNull();
 		expect(
-			actionCard.querySelector('[data-terminal-action-template="rest-phone"]'),
+			actionCard.querySelector('[data-action-editor-action-template="rest-phone"]'),
 		).not.toBeNull();
 		expect(actionCard.textContent).toContain(
 			"修改后会在下次进入该动作组时生效",
@@ -3607,19 +3607,19 @@ describe("pet-console-app", () => {
 			storage,
 		});
 
-		const actionCard = openRestPhoneTerminalCard(root);
+		const actionCard = openRestPhoneActionEditorCard(root);
 		const chooseButton = actionCard.querySelector<HTMLButtonElement>(
-			'[data-terminal-choose-library="rest-phone"]',
+			'[data-action-editor-choose-library="rest-phone"]',
 		);
 		const durationInput = actionCard.querySelector<HTMLInputElement>(
-			'[data-terminal-duration="rest-phone"]',
+			'[data-action-editor-duration="rest-phone"]',
 		);
 		const actionTemplateSelect = actionCard.querySelector<HTMLSelectElement>(
-			'[data-terminal-action-template="rest-phone"]',
+			'[data-action-editor-action-template="rest-phone"]',
 		);
 
 		if (!chooseButton || !durationInput || !actionTemplateSelect) {
-			throw new Error("Expected rest-phone terminal card controls to mount");
+			throw new Error("Expected rest-phone actionEditor card controls to mount");
 		}
 
 		expect(chooseButton.textContent).toContain("更换图片");
@@ -3637,13 +3637,13 @@ describe("pet-console-app", () => {
 		actionTemplateSelect.dispatchEvent(new Event("change", { bubbles: true }));
 
 		expect(
-			loadPetPreferences(storage).terminalActionGroupSettings["rest-phone"],
+			loadPetPreferences(storage).actionEditorActionGroupSettings["rest-phone"],
 		).toEqual({
 			durationMs: 6500,
 			selectedAppliedActionId: "paw-tap",
 		});
 		expect(
-			root.querySelector('[data-terminal-action-card="rest-phone"]'),
+			root.querySelector('[data-action-editor-action-card="rest-phone"]'),
 		).not.toBeNull();
 		expect(toastControllerShowMock).toHaveBeenNthCalledWith(1, {
 			title: "停留时长已保存",
@@ -3666,13 +3666,13 @@ describe("pet-console-app", () => {
 			storage,
 		});
 
-		const actionCard = openRestPhoneTerminalCard(root);
+		const actionCard = openRestPhoneActionEditorCard(root);
 		const durationInput = actionCard.querySelector<HTMLInputElement>(
-			'[data-terminal-duration="rest-phone"]',
+			'[data-action-editor-duration="rest-phone"]',
 		);
 
 		if (!durationInput) {
-			throw new Error("Expected rest-phone terminal duration input to mount");
+			throw new Error("Expected rest-phone actionEditor duration input to mount");
 		}
 
 		durationInput.value = "6500";
@@ -3688,7 +3688,7 @@ describe("pet-console-app", () => {
 		});
 	});
 
-	it("shows a toast when resetting a terminal asset back to default", () => {
+	it("shows a toast when resetting a actionEditor asset back to default", () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
 
@@ -3698,7 +3698,7 @@ describe("pet-console-app", () => {
 			appearanceSources: {
 				"rest-phone": "data:image/png;base64,custom-rest-phone",
 			},
-			terminalActionGroupSettings: {},
+			actionEditorActionGroupSettings: {},
 			dividerPercent: 50,
 		});
 
@@ -3707,9 +3707,9 @@ describe("pet-console-app", () => {
 			storage,
 		});
 
-		const actionCard = openRestPhoneTerminalCard(root);
+		const actionCard = openRestPhoneActionEditorCard(root);
 		const resetButton = actionCard.querySelector<HTMLButtonElement>(
-			'[data-action="reset-terminal-asset"][data-slot="rest-phone"]',
+			'[data-action="reset-action-editor-asset"][data-slot="rest-phone"]',
 		);
 
 		if (!resetButton) {
@@ -3728,7 +3728,7 @@ describe("pet-console-app", () => {
 		});
 	});
 
-	it("shows runtime-applied action labels in flat terminal cards and removes legacy action-type copy", () => {
+	it("shows runtime-applied action labels in flat actionEditor cards and removes legacy action-type copy", () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
 
@@ -3736,7 +3736,7 @@ describe("pet-console-app", () => {
 			petScale: 1,
 			restConfig: DEFAULT_PET_REST_CONFIG,
 			appearanceSources: {},
-			terminalActionGroupSettings: {
+			actionEditorActionGroupSettings: {
 				"feedback-shy": {
 					durationMs: 7000,
 					selectedAppliedActionId: "smug-tilt",
@@ -3750,34 +3750,34 @@ describe("pet-console-app", () => {
 			storage,
 		});
 
-		openTerminalAssetsPanel(root);
+		openActionEditorAssetsPanel(root);
 
-		expect(getTerminalActionCard(root, "rest-tiptoe").textContent).toContain(
+		expect(getActionEditorActionCard(root, "rest-tiptoe").textContent).toContain(
 			"当前模板：跳一跳",
 		);
-		expect(getTerminalActionCard(root, "rest-tiptoe").textContent).toContain(
+		expect(getActionEditorActionCard(root, "rest-tiptoe").textContent).toContain(
 			"单次播放",
 		);
-		expect(getTerminalActionCard(root, "feedback-shy").textContent).toContain(
+		expect(getActionEditorActionCard(root, "feedback-shy").textContent).toContain(
 			"当前模板：得意歪头",
 		);
-		expect(getTerminalActionCard(root, "feedback-shy").textContent).toContain(
+		expect(getActionEditorActionCard(root, "feedback-shy").textContent).toContain(
 			"循环播放",
 		);
-		expect(getTerminalActionCard(root, "feedback-shy").textContent).toContain(
+		expect(getActionEditorActionCard(root, "feedback-shy").textContent).toContain(
 			"动作模板",
 		);
-		expect(getTerminalActionCard(root, "feedback-shy").textContent).toContain(
+		expect(getActionEditorActionCard(root, "feedback-shy").textContent).toContain(
 			"播放类型",
 		);
-		expect(getTerminalActionCard(root, "feedback-shy").textContent).toContain(
+		expect(getActionEditorActionCard(root, "feedback-shy").textContent).toContain(
 			"修改后会在下次进入该动作组时生效",
 		);
-		expect(getTerminalActionCard(root, "feedback-shy").textContent).toContain(
+		expect(getActionEditorActionCard(root, "feedback-shy").textContent).toContain(
 			"静息",
 		);
 		expect(
-			getTerminalActionCard(root, "feedback-shy").textContent,
+			getActionEditorActionCard(root, "feedback-shy").textContent,
 		).not.toContain("动作类型（兼容字段）");
 	});
 
@@ -3790,24 +3790,24 @@ describe("pet-console-app", () => {
 			storage,
 		});
 
-		openTerminalAssetsPanel(root);
+		openActionEditorAssetsPanel(root);
 
-		const restPhoneCard = getTerminalActionCard(root, "rest-phone");
+		const restPhoneCard = getActionEditorActionCard(root, "rest-phone");
 		const select = restPhoneCard.querySelector<HTMLSelectElement>(
-			'[data-terminal-action-template="rest-phone"]',
+			'[data-action-editor-action-template="rest-phone"]',
 		);
 
 		if (!select) {
-			throw new Error("Expected rest-phone terminal select to mount");
+			throw new Error("Expected rest-phone actionEditor select to mount");
 		}
 
 		expect(restPhoneCard.textContent).toContain("动作模板");
 		expect(
-			restPhoneCard.querySelector('[data-terminal-summary-meta="rest-phone"]')
+			restPhoneCard.querySelector('[data-action-editor-summary-meta="rest-phone"]')
 				?.textContent,
 		).toContain("当前模板：爪爪轻点");
 		expect(
-			restPhoneCard.querySelector("[data-terminal-applied-action]"),
+			restPhoneCard.querySelector("[data-action-editor-applied-action]"),
 		).toBeNull();
 		expect(restPhoneCard.textContent).not.toContain("当前没有可选动作");
 		expect(
@@ -3816,7 +3816,7 @@ describe("pet-console-app", () => {
 		expect(select.disabled).toBe(false);
 	});
 
-	it("renders real applied actions in the terminal dropdown and persists changes", () => {
+	it("renders real applied actions in the actionEditor dropdown and persists changes", () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
 
@@ -3825,13 +3825,13 @@ describe("pet-console-app", () => {
 			storage,
 		});
 
-		openTerminalAssetsPanel(root);
+		openActionEditorAssetsPanel(root);
 
-		const select = getTerminalActionCard(
+		const select = getActionEditorActionCard(
 			root,
 			"feedback-shy",
 		).querySelector<HTMLSelectElement>(
-			'[data-terminal-action-template="feedback-shy"]',
+			'[data-action-editor-action-template="feedback-shy"]',
 		);
 
 		expect(
@@ -3848,14 +3848,14 @@ describe("pet-console-app", () => {
 		select.dispatchEvent(new Event("change", { bubbles: true }));
 
 		expect(
-			loadPetPreferences(storage).terminalActionGroupSettings["feedback-shy"],
+			loadPetPreferences(storage).actionEditorActionGroupSettings["feedback-shy"],
 		).toEqual({
 			durationMs: 5000,
 			selectedAppliedActionId: "panic-shake",
 		});
 	});
 
-	it("updates the current terminal action card in place when changing an action template", () => {
+	it("updates the current actionEditor action card in place when changing an action template", () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
 
@@ -3864,37 +3864,37 @@ describe("pet-console-app", () => {
 			storage,
 		});
 
-		openTerminalAssetsPanel(root);
+		openActionEditorAssetsPanel(root);
 
-		const terminalMain = root.querySelector<HTMLElement>(".pet-console-main");
-		const actionCard = getTerminalActionCard(root, "feedback-shy");
+		const actionEditorMain = root.querySelector<HTMLElement>(".pet-console-main");
+		const actionCard = getActionEditorActionCard(root, "feedback-shy");
 		const select = actionCard.querySelector<HTMLSelectElement>(
-			'[data-terminal-action-template="feedback-shy"]',
+			'[data-action-editor-action-template="feedback-shy"]',
 		);
 		const summaryMeta = actionCard.querySelector<HTMLElement>(
-			'[data-terminal-summary-meta="feedback-shy"]',
+			'[data-action-editor-summary-meta="feedback-shy"]',
 		);
 
-		if (!terminalMain || !select || !summaryMeta) {
-			throw new Error("Expected feedback-shy terminal card controls to mount");
+		if (!actionEditorMain || !select || !summaryMeta) {
+			throw new Error("Expected feedback-shy actionEditor card controls to mount");
 		}
 
-		terminalMain.scrollTop = 240;
-		terminalMain.scrollLeft = 12;
+		actionEditorMain.scrollTop = 240;
+		actionEditorMain.scrollLeft = 12;
 
 		expect(summaryMeta.textContent).toContain("当前模板：得意歪头");
 		expect(
-			actionCard.querySelector("[data-terminal-applied-action]"),
+			actionCard.querySelector("[data-action-editor-applied-action]"),
 		).toBeNull();
-		const runtimePreview = expectTerminalRuntimePreview(actionCard, {
-			terminalPreviewStage: "runtime-action",
+		const runtimePreview = expectActionEditorRuntimePreview(actionCard, {
+			actionEditorPreviewStage: "runtime-action",
 			runtimePreview: "action",
 			appliedActionId: "smug-tilt",
 			playbackMode: "loop",
 			effectPresets: "micro-tilt scale-pulse",
 		});
 		const playbackOutput = actionCard.querySelector<HTMLOutputElement>(
-			'[data-terminal-template-playback="feedback-shy"]',
+			'[data-action-editor-template-playback="feedback-shy"]',
 		);
 
 		if (!playbackOutput) {
@@ -3908,38 +3908,38 @@ describe("pet-console-app", () => {
 		select.focus();
 		select.dispatchEvent(new Event("change", { bubbles: true }));
 
-		const updatedTerminalMain =
+		const updatedActionEditorMain =
 			root.querySelector<HTMLElement>(".pet-console-main");
-		const updatedActionCard = getTerminalActionCard(root, "feedback-shy");
+		const updatedActionCard = getActionEditorActionCard(root, "feedback-shy");
 		const updatedSelect = updatedActionCard.querySelector<HTMLSelectElement>(
-			'[data-terminal-action-template="feedback-shy"]',
+			'[data-action-editor-action-template="feedback-shy"]',
 		);
 		const updatedSummaryMeta = updatedActionCard.querySelector<HTMLElement>(
-			'[data-terminal-summary-meta="feedback-shy"]',
+			'[data-action-editor-summary-meta="feedback-shy"]',
 		);
 		const updatedPlaybackOutput =
 			updatedActionCard.querySelector<HTMLOutputElement>(
-				'[data-terminal-template-playback="feedback-shy"]',
+				'[data-action-editor-template-playback="feedback-shy"]',
 			);
 
 		if (!updatedPlaybackOutput) {
 			throw new Error("Expected template playback output to mount");
 		}
 
-		expect(updatedTerminalMain).toBe(terminalMain);
+		expect(updatedActionEditorMain).toBe(actionEditorMain);
 		expect(updatedActionCard).toBe(actionCard);
 		expect(updatedSelect).toBe(select);
 		expect(updatedPlaybackOutput).toBe(playbackOutput);
-		expect(updatedTerminalMain?.scrollTop).toBe(240);
-		expect(updatedTerminalMain?.scrollLeft).toBe(12);
+		expect(updatedActionEditorMain?.scrollTop).toBe(240);
+		expect(updatedActionEditorMain?.scrollLeft).toBe(12);
 		expect(updatedSummaryMeta?.textContent).toContain("当前模板：害羞抖动");
 		expect(
-			updatedActionCard.querySelector("[data-terminal-applied-action]"),
+			updatedActionCard.querySelector("[data-action-editor-applied-action]"),
 		).toBeNull();
-		const updatedRuntimePreview = expectTerminalRuntimePreview(
+		const updatedRuntimePreview = expectActionEditorRuntimePreview(
 			updatedActionCard,
 			{
-				terminalPreviewStage: "runtime-action",
+				actionEditorPreviewStage: "runtime-action",
 				runtimePreview: "action",
 				appliedActionId: "panic-shake",
 				playbackMode: "once",
@@ -3961,16 +3961,16 @@ describe("pet-console-app", () => {
 			storage,
 		});
 
-		openTerminalAssetsPanel(root);
+		openActionEditorAssetsPanel(root);
 
-		const terminalMain = root.querySelector<HTMLElement>(".pet-console-main");
+		const actionEditorMain = root.querySelector<HTMLElement>(".pet-console-main");
 
-		if (!terminalMain) {
-			throw new Error("Expected terminal main to mount");
+		if (!actionEditorMain) {
+			throw new Error("Expected actionEditor main to mount");
 		}
 
-		terminalMain.scrollTop = 240;
-		terminalMain.scrollLeft = 12;
+		actionEditorMain.scrollTop = 240;
+		actionEditorMain.scrollLeft = 12;
 
 		root.querySelector<HTMLElement>('[data-console-nav="gallery"]')?.click();
 
@@ -3989,14 +3989,14 @@ describe("pet-console-app", () => {
 			storage,
 		});
 
-		openTerminalAssetsPanel(root);
+		openActionEditorAssetsPanel(root);
 
-		const idleCard = getTerminalActionCard(root, "idle");
+		const idleCard = getActionEditorActionCard(root, "idle");
 
 		expect(idleCard.textContent).toContain("可选模板：静息");
 		expect(idleCard.textContent).not.toContain("当前没有可选动作");
 		expect(
-			idleCard.querySelector('[data-terminal-summary-meta="idle"]')
+			idleCard.querySelector('[data-action-editor-summary-meta="idle"]')
 				?.textContent,
 		).toContain("可选模板：静息");
 	});
@@ -4010,17 +4010,17 @@ describe("pet-console-app", () => {
 			storage,
 		});
 
-		openTerminalAssetsPanel(root);
+		openActionEditorAssetsPanel(root);
 
-		const select = getTerminalActionCard(
+		const select = getActionEditorActionCard(
 			root,
 			"feedback-shy",
 		).querySelector<HTMLSelectElement>(
-			'[data-terminal-action-template="feedback-shy"]',
+			'[data-action-editor-action-template="feedback-shy"]',
 		);
 
 		if (!select) {
-			throw new Error("Expected feedback-shy terminal select to mount");
+			throw new Error("Expected feedback-shy actionEditor select to mount");
 		}
 
 		expect(select.disabled).toBe(false);
@@ -4029,7 +4029,7 @@ describe("pet-console-app", () => {
 		).toEqual(["得意歪头", "害羞抖动", "静息"]);
 	});
 
-	it("persists terminal action select changes through preferencesService.setTerminalActionGroupSetting", () => {
+	it("persists actionEditor action select changes through preferencesService.setActionEditorActionGroupSetting", () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
 
@@ -4037,7 +4037,7 @@ describe("pet-console-app", () => {
 			petScale: 1,
 			restConfig: DEFAULT_PET_REST_CONFIG,
 			appearanceSources: {},
-			terminalActionGroupSettings: {
+			actionEditorActionGroupSettings: {
 				"feedback-shy": {
 					durationMs: 7000,
 					selectedAppliedActionId: "smug-tilt",
@@ -4051,24 +4051,24 @@ describe("pet-console-app", () => {
 			storage,
 		});
 
-		openTerminalAssetsPanel(root);
+		openActionEditorAssetsPanel(root);
 
-		const select = getTerminalActionCard(
+		const select = getActionEditorActionCard(
 			root,
 			"feedback-shy",
 		).querySelector<HTMLSelectElement>(
-			'[data-terminal-action-template="feedback-shy"]',
+			'[data-action-editor-action-template="feedback-shy"]',
 		);
 
 		if (!select) {
-			throw new Error("Expected feedback-shy terminal select to mount");
+			throw new Error("Expected feedback-shy actionEditor select to mount");
 		}
 
 		select.value = "panic-shake";
 		select.dispatchEvent(new Event("change", { bubbles: true }));
 
 		expect(
-			loadPetPreferences(storage).terminalActionGroupSettings["feedback-shy"],
+			loadPetPreferences(storage).actionEditorActionGroupSettings["feedback-shy"],
 		).toEqual({
 			durationMs: 7000,
 			selectedAppliedActionId: "panic-shake",
@@ -4079,7 +4079,7 @@ describe("pet-console-app", () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
 
-		createDesktopPetTerminalModelMock.mockImplementation(() => ({
+		createDesktopPetActionEditorModelMock.mockImplementation(() => ({
 			actionGroups: [
 				{
 					id: "feedback-shy",
@@ -4130,7 +4130,7 @@ describe("pet-console-app", () => {
 			petScale: 1,
 			restConfig: DEFAULT_PET_REST_CONFIG,
 			appearanceSources: {},
-			terminalActionGroupSettings: {},
+			actionEditorActionGroupSettings: {},
 			dividerPercent: 50,
 		});
 
@@ -4139,18 +4139,18 @@ describe("pet-console-app", () => {
 			storage,
 		});
 
-		openTerminalAssetsPanel(root);
+		openActionEditorAssetsPanel(root);
 
-		const actionCard = getTerminalActionCard(root, "feedback-shy");
+		const actionCard = getActionEditorActionCard(root, "feedback-shy");
 		const durationInput = actionCard.querySelector<HTMLInputElement>(
-			'[data-terminal-duration="feedback-shy"]',
+			'[data-action-editor-duration="feedback-shy"]',
 		);
 		const actionTemplateSelect = actionCard.querySelector<HTMLSelectElement>(
-			'[data-terminal-action-template="feedback-shy"]',
+			'[data-action-editor-action-template="feedback-shy"]',
 		);
 
 		if (!durationInput || !actionTemplateSelect) {
-			throw new Error("Expected feedback-shy terminal controls to mount");
+			throw new Error("Expected feedback-shy actionEditor controls to mount");
 		}
 
 		expect(actionTemplateSelect.value).toBe("panic-shake");
@@ -4170,15 +4170,15 @@ describe("pet-console-app", () => {
 			storage,
 		});
 
-		openTerminalAssetsPanel(root);
+		openActionEditorAssetsPanel(root);
 
-		const idleCard = getTerminalActionCard(root, "idle");
+		const idleCard = getActionEditorActionCard(root, "idle");
 		const select = idleCard.querySelector<HTMLSelectElement>(
-			'[data-terminal-action-template="idle"]',
+			'[data-action-editor-action-template="idle"]',
 		);
 
 		if (!select) {
-			throw new Error("Expected idle terminal select to mount");
+			throw new Error("Expected idle actionEditor select to mount");
 		}
 
 		expect(select.disabled).toBe(true);
@@ -4186,14 +4186,14 @@ describe("pet-console-app", () => {
 		expect(
 			Array.from(select.options).map((option) => option.textContent?.trim()),
 		).toEqual(["默认待机", "静息"]);
-		expect(idleCard.getAttribute("data-terminal-uses-system-default")).toBe(
+		expect(idleCard.getAttribute("data-action-editor-uses-system-default")).toBe(
 			"true",
 		);
 		expect(idleCard.textContent).not.toContain("当前没有可选动作");
 		expect(idleCard.textContent).toContain("可选模板：静息");
 	});
 
-	it("renders a button-like terminal preview trigger with visual-only overlay copy", () => {
+	it("renders a button-like actionEditor preview trigger with visual-only overlay copy", () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
 		document.body.append(root);
@@ -4203,18 +4203,18 @@ describe("pet-console-app", () => {
 			storage,
 		});
 
-		const actionCard = openRestPhoneTerminalCard(root);
+		const actionCard = openRestPhoneActionEditorCard(root);
 		const previewTrigger = actionCard.querySelector<HTMLButtonElement>(
-			'[data-terminal-preview-trigger="rest-phone"]',
+			'[data-action-editor-preview-trigger="rest-phone"]',
 		);
 		const chooseButton = actionCard.querySelector<HTMLButtonElement>(
-			'[data-terminal-choose-library="rest-phone"]',
+			'[data-action-editor-choose-library="rest-phone"]',
 		);
 		const previewActions = actionCard.querySelector<HTMLElement>(
-			"[data-terminal-preview-actions]",
+			"[data-action-editor-preview-actions]",
 		);
 		const resetButton = actionCard.querySelector<HTMLButtonElement>(
-			'[data-action="reset-terminal-asset"][data-slot="rest-phone"]',
+			'[data-action="reset-action-editor-asset"][data-slot="rest-phone"]',
 		);
 		const previewImage = actionCard.querySelector<HTMLImageElement>(
 			'[data-settings-preview="rest-phone"]',
@@ -4237,16 +4237,16 @@ describe("pet-console-app", () => {
 		expect(previewActions.contains(resetButton)).toBe(true);
 		expect(
 			actionCard
-				.querySelector(".pet-terminal-action-card__preview-shell")
+				.querySelector(".pet-action-editor-action-card__preview-shell")
 				?.contains(previewActions),
 		).toBe(true);
 		expect(
-			actionCard.querySelector("[data-terminal-preview-overlay]"),
+			actionCard.querySelector("[data-action-editor-preview-overlay]"),
 		).toBeNull();
 		expect(previewImage.getAttribute("src")).toBe("/rest-phone.webp");
 		expect(previewImage.getAttribute("alt")).toBe("手机动作组");
-		expectTerminalRuntimePreview(actionCard, {
-			terminalPreviewStage: "runtime-action",
+		expectActionEditorRuntimePreview(actionCard, {
+			actionEditorPreviewStage: "runtime-action",
 			runtimePreview: "action",
 			appliedActionId: "paw-tap",
 			playbackMode: "once",
@@ -4258,13 +4258,13 @@ describe("pet-console-app", () => {
 		previewTrigger?.focus();
 
 		expect(
-			root.querySelector('[data-terminal-preview-trigger="rest-phone"]'),
+			root.querySelector('[data-action-editor-preview-trigger="rest-phone"]'),
 		).toBe(previewTrigger);
 		expect(document.activeElement).toBe(previewTrigger);
-		expect(root.querySelector("[data-terminal-picker]")).toBeNull();
+		expect(root.querySelector("[data-action-editor-picker]")).toBeNull();
 	});
 
-	it("renders a looping preview stage for terminal action groups with a loopable applied action", () => {
+	it("renders a looping preview stage for actionEditor action groups with a loopable applied action", () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
 
@@ -4272,7 +4272,7 @@ describe("pet-console-app", () => {
 			petScale: 1,
 			restConfig: DEFAULT_PET_REST_CONFIG,
 			appearanceSources: {},
-			terminalActionGroupSettings: {
+			actionEditorActionGroupSettings: {
 				"feedback-shy": {
 					durationMs: 7000,
 					selectedAppliedActionId: "smug-tilt",
@@ -4286,15 +4286,15 @@ describe("pet-console-app", () => {
 			storage,
 		});
 
-		openTerminalAssetsPanel(root);
+		openActionEditorAssetsPanel(root);
 
-		const shyCard = getTerminalActionCard(root, "feedback-shy");
+		const shyCard = getActionEditorActionCard(root, "feedback-shy");
 		const previewImage = shyCard.querySelector<HTMLImageElement>(
 			'[data-settings-preview="feedback-shy"]',
 		);
 
-		expectTerminalRuntimePreview(shyCard, {
-			terminalPreviewStage: "runtime-action",
+		expectActionEditorRuntimePreview(shyCard, {
+			actionEditorPreviewStage: "runtime-action",
 			runtimePreview: "action",
 			appliedActionId: "smug-tilt",
 			playbackMode: "loop",
@@ -4304,7 +4304,7 @@ describe("pet-console-app", () => {
 		expect(previewImage?.getAttribute("alt")).toBe("害羞反馈组");
 	});
 
-	it("renders the idle terminal preview with runtime idle motion inside the shared preview shell", () => {
+	it("renders the idle actionEditor preview with runtime idle motion inside the shared preview shell", () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
 
@@ -4313,21 +4313,21 @@ describe("pet-console-app", () => {
 			storage,
 		});
 
-		openTerminalAssetsPanel(root);
+		openActionEditorAssetsPanel(root);
 
-		const idleCard = getTerminalActionCard(root, "idle");
+		const idleCard = getActionEditorActionCard(root, "idle");
 		const previewImage = idleCard.querySelector<HTMLImageElement>(
 			'[data-settings-preview="idle"]',
 		);
-		const runtimePreview = expectTerminalRuntimePreview(idleCard, {
-			terminalPreviewStage: "runtime-idle",
+		const runtimePreview = expectActionEditorRuntimePreview(idleCard, {
+			actionEditorPreviewStage: "runtime-idle",
 			runtimePreview: "idle",
 			appliedActionId: null,
 			playbackMode: null,
 			effectPresets: "",
 		});
 
-		expect(idleCard.getAttribute("data-terminal-system-role")).toBe(
+		expect(idleCard.getAttribute("data-action-editor-system-role")).toBe(
 			"baseline-fallback",
 		);
 		expect(
@@ -4336,7 +4336,7 @@ describe("pet-console-app", () => {
 			),
 		).toBe(previewImage);
 		expect(
-			previewImage?.classList.contains("pet-terminal-action-card__preview"),
+			previewImage?.classList.contains("pet-action-editor-action-card__preview"),
 		).toBe(true);
 		expect(previewImage?.classList.contains("pet-card__image--front")).toBe(
 			true,
@@ -4346,7 +4346,7 @@ describe("pet-console-app", () => {
 		expect(previewImage?.getAttribute("alt")).toBe("默认动作组");
 	});
 
-	it("keeps the idle terminal preview on the live idle stage when soft-breath is explicitly selected", () => {
+	it("keeps the idle actionEditor preview on the live idle stage when soft-breath is explicitly selected", () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
 
@@ -4354,7 +4354,7 @@ describe("pet-console-app", () => {
 			petScale: 1,
 			restConfig: DEFAULT_PET_REST_CONFIG,
 			appearanceSources: {},
-			terminalActionGroupSettings: {
+			actionEditorActionGroupSettings: {
 				idle: {
 					durationMs: 5000,
 					selectedAppliedActionId: "soft-breath",
@@ -4368,20 +4368,20 @@ describe("pet-console-app", () => {
 			storage,
 		});
 
-		openTerminalAssetsPanel(root);
+		openActionEditorAssetsPanel(root);
 
-		const idleCard = getTerminalActionCard(root, "idle");
+		const idleCard = getActionEditorActionCard(root, "idle");
 
 		expect(
 			idleCard.querySelector("[data-action-review-preview-stage]"),
 		).toBeNull();
 		expect(
-			idleCard.querySelector<HTMLElement>("[data-terminal-preview-stage]")
-				?.dataset.terminalPreviewStage,
+			idleCard.querySelector<HTMLElement>("[data-action-editor-preview-stage]")
+				?.dataset.actionEditorPreviewStage,
 		).toBe("runtime-idle");
 		expect(
 			idleCard.querySelector<HTMLElement>(
-				'[data-terminal-runtime-preview="idle"]',
+				'[data-action-editor-runtime-preview="idle"]',
 			)?.dataset.petEffectPresets,
 		).toBeUndefined();
 	});
@@ -4395,15 +4395,15 @@ describe("pet-console-app", () => {
 			storage,
 		});
 
-		openTerminalAssetsPanel(root);
+		openActionEditorAssetsPanel(root);
 
-		const tiptoeCard = getTerminalActionCard(root, "rest-tiptoe");
+		const tiptoeCard = getActionEditorActionCard(root, "rest-tiptoe");
 		const previewImage = tiptoeCard.querySelector<HTMLImageElement>(
 			'[data-settings-preview="rest-tiptoe"]',
 		);
 
-		expectTerminalRuntimePreview(tiptoeCard, {
-			terminalPreviewStage: "runtime-action",
+		expectActionEditorRuntimePreview(tiptoeCard, {
+			actionEditorPreviewStage: "runtime-action",
 			runtimePreview: "action",
 			appliedActionId: "stretch-pop",
 			playbackMode: "once",
@@ -4411,15 +4411,15 @@ describe("pet-console-app", () => {
 		});
 		expect(
 			tiptoeCard
-				.querySelector<HTMLElement>('[data-terminal-runtime-preview="action"]')
-				?.getAttribute("data-terminal-preview-loop-cadence"),
+				.querySelector<HTMLElement>('[data-action-editor-runtime-preview="action"]')
+				?.getAttribute("data-action-editor-preview-loop-cadence"),
 		).toBeNull();
 		expect(tiptoeCard.textContent).toContain("单次播放");
 		expect(previewImage?.getAttribute("src")).toBe("/rest-tiptoe.webp");
 		expect(previewImage?.getAttribute("alt")).toBe("踮脚动作组");
 	});
 
-	it("cycles once-template terminal previews through action, idle hold, then action again", () => {
+	it("cycles once-template actionEditor previews through action, idle hold, then action again", () => {
 		vi.useFakeTimers();
 
 		try {
@@ -4431,43 +4431,43 @@ describe("pet-console-app", () => {
 				storage,
 			});
 
-			openTerminalAssetsPanel(root);
+			openActionEditorAssetsPanel(root);
 
-			const tiptoeCard = getTerminalActionCard(root, "rest-tiptoe");
+			const tiptoeCard = getActionEditorActionCard(root, "rest-tiptoe");
 			const onceDurationMs =
 				PET_MOTION_PRESET_ONCE_DURATIONS_MS["overshoot-bounce"];
 			const cycleDurationMs = 4000;
 			const getRuntimePreview = (): HTMLElement => {
 				const preview = tiptoeCard.querySelector<HTMLElement>(
-					"[data-terminal-runtime-preview]",
+					"[data-action-editor-runtime-preview]",
 				);
 
 				if (!preview) {
-					throw new Error("Expected terminal runtime preview to mount");
+					throw new Error("Expected actionEditor runtime preview to mount");
 				}
 
 				return preview;
 			};
 
-			expectTerminalRuntimePreview(tiptoeCard, {
-				terminalPreviewStage: "runtime-action",
+			expectActionEditorRuntimePreview(tiptoeCard, {
+				actionEditorPreviewStage: "runtime-action",
 				runtimePreview: "action",
 				appliedActionId: "stretch-pop",
 				playbackMode: "once",
 				effectPresets: "overshoot-bounce scale-pulse",
 			});
 			expect(
-				getRuntimePreview().getAttribute("data-terminal-preview-action-id"),
+				getRuntimePreview().getAttribute("data-action-editor-preview-action-id"),
 			).toBe("stretch-pop");
 
 			vi.advanceTimersByTime(onceDurationMs - 1);
-			expect(getRuntimePreview().dataset.terminalRuntimePreview).toBe("action");
+			expect(getRuntimePreview().dataset.actionEditorRuntimePreview).toBe("action");
 			expect(getRuntimePreview().dataset.petAppliedActionId).toBe(
 				"stretch-pop",
 			);
 
 			vi.advanceTimersByTime(1);
-			expect(getRuntimePreview().dataset.terminalRuntimePreview).toBe("idle");
+			expect(getRuntimePreview().dataset.actionEditorRuntimePreview).toBe("idle");
 			expect(
 				getRuntimePreview().getAttribute("data-pet-applied-action-id"),
 			).toBeNull();
@@ -4478,16 +4478,16 @@ describe("pet-console-app", () => {
 				getRuntimePreview().getAttribute("data-pet-effect-presets"),
 			).toBeNull();
 			expect(
-				tiptoeCard.querySelector<HTMLElement>("[data-terminal-preview-stage]")
-					?.dataset.terminalPreviewStage,
+				tiptoeCard.querySelector<HTMLElement>("[data-action-editor-preview-stage]")
+					?.dataset.actionEditorPreviewStage,
 			).toBe("runtime-idle");
 
 			vi.advanceTimersByTime(cycleDurationMs - onceDurationMs - 1);
-			expect(getRuntimePreview().dataset.terminalRuntimePreview).toBe("idle");
+			expect(getRuntimePreview().dataset.actionEditorRuntimePreview).toBe("idle");
 
 			vi.advanceTimersByTime(1);
-			expectTerminalRuntimePreview(tiptoeCard, {
-				terminalPreviewStage: "runtime-action",
+			expectActionEditorRuntimePreview(tiptoeCard, {
+				actionEditorPreviewStage: "runtime-action",
 				runtimePreview: "action",
 				appliedActionId: "stretch-pop",
 				playbackMode: "once",
@@ -4507,15 +4507,15 @@ describe("pet-console-app", () => {
 			storage,
 		});
 
-		openTerminalAssetsPanel(root);
+		openActionEditorAssetsPanel(root);
 
-		const headPatCard = getTerminalActionCard(root, "feedback-head-pat");
+		const headPatCard = getActionEditorActionCard(root, "feedback-head-pat");
 		const previewImage = headPatCard.querySelector<HTMLImageElement>(
 			'[data-settings-preview="feedback-head-pat"]',
 		);
 
-		expectTerminalRuntimePreview(headPatCard, {
-			terminalPreviewStage: "runtime-action",
+		expectActionEditorRuntimePreview(headPatCard, {
+			actionEditorPreviewStage: "runtime-action",
 			runtimePreview: "action",
 			appliedActionId: "peek-out",
 			playbackMode: "loop",
@@ -4526,7 +4526,7 @@ describe("pet-console-app", () => {
 		expect(previewImage?.getAttribute("alt")).toBe("摸头反馈组");
 	});
 
-	it("updates terminal preview playback mode when the selected template changes", () => {
+	it("updates actionEditor preview playback mode when the selected template changes", () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
 
@@ -4534,7 +4534,7 @@ describe("pet-console-app", () => {
 			petScale: 1,
 			restConfig: DEFAULT_PET_REST_CONFIG,
 			appearanceSources: {},
-			terminalActionGroupSettings: {
+			actionEditorActionGroupSettings: {
 				"feedback-shy": {
 					durationMs: 7000,
 					selectedAppliedActionId: "smug-tilt",
@@ -4548,19 +4548,19 @@ describe("pet-console-app", () => {
 			storage,
 		});
 
-		openTerminalAssetsPanel(root);
+		openActionEditorAssetsPanel(root);
 
-		const shyCard = getTerminalActionCard(root, "feedback-shy");
+		const shyCard = getActionEditorActionCard(root, "feedback-shy");
 		const actionTemplateSelect = shyCard.querySelector<HTMLSelectElement>(
-			'[data-terminal-action-template="feedback-shy"]',
+			'[data-action-editor-action-template="feedback-shy"]',
 		);
 
 		if (!actionTemplateSelect) {
-			throw new Error("Expected feedback-shy terminal action select to mount");
+			throw new Error("Expected feedback-shy actionEditor action select to mount");
 		}
 
-		expectTerminalRuntimePreview(shyCard, {
-			terminalPreviewStage: "runtime-action",
+		expectActionEditorRuntimePreview(shyCard, {
+			actionEditorPreviewStage: "runtime-action",
 			runtimePreview: "action",
 			appliedActionId: "smug-tilt",
 			playbackMode: "loop",
@@ -4568,15 +4568,15 @@ describe("pet-console-app", () => {
 		});
 		expect(
 			shyCard
-				.querySelector<HTMLElement>('[data-terminal-runtime-preview="action"]')
-				?.getAttribute("data-terminal-preview-loop-cadence"),
+				.querySelector<HTMLElement>('[data-action-editor-runtime-preview="action"]')
+				?.getAttribute("data-action-editor-preview-loop-cadence"),
 		).toBeNull();
 
 		actionTemplateSelect.value = "panic-shake";
 		actionTemplateSelect.dispatchEvent(new Event("change", { bubbles: true }));
 
-		expectTerminalRuntimePreview(shyCard, {
-			terminalPreviewStage: "runtime-action",
+		expectActionEditorRuntimePreview(shyCard, {
+			actionEditorPreviewStage: "runtime-action",
 			runtimePreview: "action",
 			appliedActionId: "panic-shake",
 			playbackMode: "once",
@@ -4584,7 +4584,7 @@ describe("pet-console-app", () => {
 		});
 	});
 
-	it("opens the terminal picker as an assets child page instead of switching to gallery selection mode", () => {
+	it("opens the actionEditor picker as an assets child page instead of switching to gallery selection mode", () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
 
@@ -4592,7 +4592,7 @@ describe("pet-console-app", () => {
 			petScale: 1,
 			restConfig: DEFAULT_PET_REST_CONFIG,
 			appearanceSources: {},
-			terminalActionGroupSettings: {},
+			actionEditorActionGroupSettings: {},
 			galleryItems: [
 				{
 					id: "gallery-1",
@@ -4610,20 +4610,20 @@ describe("pet-console-app", () => {
 			storage,
 		});
 
-		openRestPhoneTerminalPicker(root);
+		openRestPhoneActionEditorPicker(root);
 
-		expect(root.querySelector("[data-terminal-picker]")).not.toBeNull();
-		expect(root.querySelector("[data-terminal-action-card]")).toBeNull();
+		expect(root.querySelector("[data-action-editor-picker]")).not.toBeNull();
+		expect(root.querySelector("[data-action-editor-action-card]")).toBeNull();
 		expect(root.querySelector('[data-console-panel="gallery"]')).toBeNull();
 		expect(root.querySelector("[data-gallery-selection-slot]")).toBeNull();
 		expect(root.querySelector("[data-gallery-apply]")).toBeNull();
 		expect(
 			loadPetPreferences(storage).appearanceSources["rest-phone"],
 		).toBeUndefined();
-		expect(root.querySelector("[data-terminal-state-group-entry]")).toBeNull();
+		expect(root.querySelector("[data-action-editor-state-group-entry]")).toBeNull();
 	});
 
-	it("opens the same terminal picker child page from the preview trigger without switching to gallery mode", () => {
+	it("opens the same actionEditor picker child page from the preview trigger without switching to gallery mode", () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
 
@@ -4631,7 +4631,7 @@ describe("pet-console-app", () => {
 			petScale: 1,
 			restConfig: DEFAULT_PET_REST_CONFIG,
 			appearanceSources: {},
-			terminalActionGroupSettings: {},
+			actionEditorActionGroupSettings: {},
 			galleryItems: [
 				{
 					id: "gallery-1",
@@ -4649,19 +4649,19 @@ describe("pet-console-app", () => {
 			storage,
 		});
 
-		openRestPhoneTerminalPicker(root, "preview");
+		openRestPhoneActionEditorPicker(root, "preview");
 
-		expect(root.querySelector("[data-terminal-picker]")).not.toBeNull();
+		expect(root.querySelector("[data-action-editor-picker]")).not.toBeNull();
 		expect(
-			root.querySelector('[data-terminal-picker-page="rest-phone"]'),
+			root.querySelector('[data-action-editor-picker-page="rest-phone"]'),
 		).not.toBeNull();
-		expect(root.querySelector("[data-terminal-action-card]")).toBeNull();
+		expect(root.querySelector("[data-action-editor-action-card]")).toBeNull();
 		expect(root.querySelector('[data-console-panel="gallery"]')).toBeNull();
 		expect(root.querySelector("[data-gallery-selection-slot]")).toBeNull();
 		expect(root.querySelector("[data-gallery-apply]")).toBeNull();
 	});
 
-	it("shows the selected action context on the terminal picker page", () => {
+	it("shows the selected action context on the actionEditor picker page", () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
 
@@ -4669,7 +4669,7 @@ describe("pet-console-app", () => {
 			petScale: 1,
 			restConfig: DEFAULT_PET_REST_CONFIG,
 			appearanceSources: {},
-			terminalActionGroupSettings: {
+			actionEditorActionGroupSettings: {
 				"feedback-shy": {
 					durationMs: 7000,
 					selectedAppliedActionId: "panic-shake",
@@ -4683,17 +4683,17 @@ describe("pet-console-app", () => {
 			storage,
 		});
 
-		openTerminalAssetsPanel(root);
-		getTerminalActionCard(root, "feedback-shy")
+		openActionEditorAssetsPanel(root);
+		getActionEditorActionCard(root, "feedback-shy")
 			.querySelector<HTMLElement>(
-				'[data-terminal-choose-library="feedback-shy"]',
+				'[data-action-editor-choose-library="feedback-shy"]',
 			)
 			?.click();
 
 		expect(root.textContent).toContain("当前模板：害羞抖动");
 	});
 
-	it("returns from the terminal picker child page to the flat terminal action list", () => {
+	it("returns from the actionEditor picker child page to the flat actionEditor action list", () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
 
@@ -4701,7 +4701,7 @@ describe("pet-console-app", () => {
 			petScale: 1,
 			restConfig: DEFAULT_PET_REST_CONFIG,
 			appearanceSources: {},
-			terminalActionGroupSettings: {},
+			actionEditorActionGroupSettings: {},
 			galleryItems: [
 				{
 					id: "gallery-1",
@@ -4719,26 +4719,26 @@ describe("pet-console-app", () => {
 			storage,
 		});
 
-		openRestPhoneTerminalPicker(root);
+		openRestPhoneActionEditorPicker(root);
 
 		const backAction = root.querySelector<HTMLElement>(
-			"[data-terminal-picker-back]",
+			"[data-action-editor-picker-back]",
 		);
 
 		if (!backAction) {
-			throw new Error("Expected terminal picker back action to mount");
+			throw new Error("Expected actionEditor picker back action to mount");
 		}
 
 		backAction.click();
 
-		expect(root.querySelector("[data-terminal-picker]")).toBeNull();
+		expect(root.querySelector("[data-action-editor-picker]")).toBeNull();
 		expect(
-			root.querySelector('[data-terminal-action-card="rest-phone"]'),
+			root.querySelector('[data-action-editor-action-card="rest-phone"]'),
 		).not.toBeNull();
 		expect(root.querySelector('[data-console-panel="gallery"]')).toBeNull();
 	});
 
-	it("opens the terminal picker child page with lightweight picker chrome without switching to gallery mode", () => {
+	it("opens the actionEditor picker child page with lightweight picker chrome without switching to gallery mode", () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
 
@@ -4748,7 +4748,7 @@ describe("pet-console-app", () => {
 			appearanceSources: {
 				"rest-phone": "/rest-phone.webp",
 			},
-			terminalActionGroupSettings: {},
+			actionEditorActionGroupSettings: {},
 			galleryItems: [
 				{
 					id: "gallery-1",
@@ -4773,45 +4773,45 @@ describe("pet-console-app", () => {
 			storage,
 		});
 
-		openRestPhoneTerminalPicker(root);
+		openRestPhoneActionEditorPicker(root);
 
 		const pickerHeading = root.querySelector<HTMLElement>(
-			"[data-terminal-picker] .pet-console-section__heading",
+			"[data-action-editor-picker] .pet-console-section__heading",
 		);
 		const pickerSearch = root.querySelector<HTMLInputElement>(
-			"[data-terminal-picker-search]",
+			"[data-action-editor-picker-search]",
 		);
 		const pickerSearchIcon = root.querySelector<SVGElement>(
-			"[data-terminal-picker-search-icon]",
+			"[data-action-editor-picker-search-icon]",
 		);
 
-		expect(root.querySelector("[data-terminal-picker]")).not.toBeNull();
-		expect(root.querySelector("[data-terminal-picker-preview]")).toBeNull();
+		expect(root.querySelector("[data-action-editor-picker]")).not.toBeNull();
+		expect(root.querySelector("[data-action-editor-picker-preview]")).toBeNull();
 		expect(pickerSearch).not.toBeNull();
 		expect(pickerSearchIcon).not.toBeNull();
 		expect(
 			root.querySelector(
-				"[data-terminal-picker] .pet-terminal-picker__header [data-terminal-picker-back]",
+				"[data-action-editor-picker] .pet-action-editor-picker__header [data-action-editor-picker-back]",
 			),
 		).not.toBeNull();
 		expect(
 			root.querySelector(
-				".pet-terminal-picker-page__header [data-terminal-picker-back]",
+				".pet-action-editor-picker-page__header [data-action-editor-picker-back]",
 			),
 		).toBeNull();
 		expect(
-			root.querySelector<HTMLElement>("[data-terminal-picker-back]")
+			root.querySelector<HTMLElement>("[data-action-editor-picker-back]")
 				?.textContent,
 		).toContain("返回动作组列表");
-		expect(root.querySelector("[data-terminal-picker-back] svg")).toBeNull();
-		expect(root.querySelector("[data-terminal-picker-feedback]")).toBeNull();
+		expect(root.querySelector("[data-action-editor-picker-back] svg")).toBeNull();
+		expect(root.querySelector("[data-action-editor-picker-feedback]")).toBeNull();
 		expect(pickerHeading?.textContent).toContain("Picker / rest-phone");
 		expect(pickerHeading?.textContent).toContain("轻量图片选择器");
 		expect(root.querySelector('[data-console-panel="gallery"]')).toBeNull();
 		expect(
-			root.querySelector('[data-terminal-picker-page="rest-phone"]'),
+			root.querySelector('[data-action-editor-picker-page="rest-phone"]'),
 		).not.toBeNull();
-		expect(root.querySelector("[data-terminal-action-card]")).toBeNull();
+		expect(root.querySelector("[data-action-editor-action-card]")).toBeNull();
 	});
 
 	it("updates the lightweight picker current item on hover without restoring the removed preview block", () => {
@@ -4824,7 +4824,7 @@ describe("pet-console-app", () => {
 			appearanceSources: {
 				"rest-phone": "/rest-phone.webp",
 			},
-			terminalActionGroupSettings: {},
+			actionEditorActionGroupSettings: {},
 			galleryItems: [
 				{
 					id: "gallery-1",
@@ -4849,37 +4849,37 @@ describe("pet-console-app", () => {
 			storage,
 		});
 
-		openRestPhoneTerminalPicker(root);
+		openRestPhoneActionEditorPicker(root);
 
 		const appliedItem = root.querySelector<HTMLElement>(
-			'[data-terminal-picker-item="gallery-1"]',
+			'[data-action-editor-picker-item="gallery-1"]',
 		);
 		const item = root.querySelector<HTMLElement>(
-			'[data-terminal-picker-item="gallery-2"]',
+			'[data-action-editor-picker-item="gallery-2"]',
 		);
 
 		if (!appliedItem || !item) {
-			throw new Error("Expected terminal picker items to mount");
+			throw new Error("Expected actionEditor picker items to mount");
 		}
 
-		expect(appliedItem.getAttribute("data-terminal-picker-item-current")).toBe(
+		expect(appliedItem.getAttribute("data-action-editor-picker-item-current")).toBe(
 			"true",
 		);
-		expect(root.querySelector("[data-terminal-picker-preview]")).toBeNull();
+		expect(root.querySelector("[data-action-editor-picker-preview]")).toBeNull();
 
 		item.dispatchEvent(new Event("mouseenter", { bubbles: true }));
 
 		expect(
 			root
-				.querySelector('[data-terminal-picker-item="gallery-2"]')
-				?.getAttribute("data-terminal-picker-item-current"),
+				.querySelector('[data-action-editor-picker-item="gallery-2"]')
+				?.getAttribute("data-action-editor-picker-item-current"),
 		).toBe("true");
 		expect(
 			root
-				.querySelector('[data-terminal-picker-item="gallery-1"]')
-				?.getAttribute("data-terminal-picker-item-current"),
+				.querySelector('[data-action-editor-picker-item="gallery-1"]')
+				?.getAttribute("data-action-editor-picker-item-current"),
 		).toBe("false");
-		expect(root.querySelector("[data-terminal-picker-preview]")).toBeNull();
+		expect(root.querySelector("[data-action-editor-picker-preview]")).toBeNull();
 	});
 
 	it("resets the lightweight picker current item to the applied item when hover ends", () => {
@@ -4892,7 +4892,7 @@ describe("pet-console-app", () => {
 			appearanceSources: {
 				"rest-phone": "data:image/png;base64,gallery-idle",
 			},
-			terminalActionGroupSettings: {},
+			actionEditorActionGroupSettings: {},
 			galleryItems: [
 				{
 					id: "gallery-1",
@@ -4917,17 +4917,17 @@ describe("pet-console-app", () => {
 			storage,
 		});
 
-		openRestPhoneTerminalPicker(root);
+		openRestPhoneActionEditorPicker(root);
 
 		const hoveredItem = root.querySelector<HTMLElement>(
-			'[data-terminal-picker-item="gallery-2"]',
+			'[data-action-editor-picker-item="gallery-2"]',
 		);
 		const appliedItem = root.querySelector<HTMLElement>(
-			'[data-terminal-picker-item="gallery-1"]',
+			'[data-action-editor-picker-item="gallery-1"]',
 		);
 
 		if (!hoveredItem || !appliedItem) {
-			throw new Error("Expected terminal picker items to mount");
+			throw new Error("Expected actionEditor picker items to mount");
 		}
 
 		hoveredItem.dispatchEvent(new Event("mouseenter", { bubbles: true }));
@@ -4935,20 +4935,20 @@ describe("pet-console-app", () => {
 
 		expect(
 			root
-				.querySelector('[data-terminal-picker-item="gallery-1"]')
-				?.getAttribute("data-terminal-picker-item-applied"),
+				.querySelector('[data-action-editor-picker-item="gallery-1"]')
+				?.getAttribute("data-action-editor-picker-item-applied"),
 		).toBe("true");
 		expect(
 			root
-				.querySelector('[data-terminal-picker-item="gallery-1"]')
-				?.getAttribute("data-terminal-picker-item-current"),
+				.querySelector('[data-action-editor-picker-item="gallery-1"]')
+				?.getAttribute("data-action-editor-picker-item-current"),
 		).toBe("true");
 		expect(
 			root
-				.querySelector('[data-terminal-picker-item="gallery-2"]')
-				?.getAttribute("data-terminal-picker-item-current"),
+				.querySelector('[data-action-editor-picker-item="gallery-2"]')
+				?.getAttribute("data-action-editor-picker-item-current"),
 		).toBe("false");
-		expect(root.querySelector("[data-terminal-picker-preview]")).toBeNull();
+		expect(root.querySelector("[data-action-editor-picker-preview]")).toBeNull();
 	});
 
 	it("updates the lightweight picker current item on keyboard focus and resets it on blur", () => {
@@ -4961,7 +4961,7 @@ describe("pet-console-app", () => {
 			appearanceSources: {
 				"rest-phone": "data:image/png;base64,gallery-idle",
 			},
-			terminalActionGroupSettings: {},
+			actionEditorActionGroupSettings: {},
 			galleryItems: [
 				{
 					id: "gallery-1",
@@ -4986,50 +4986,50 @@ describe("pet-console-app", () => {
 			storage,
 		});
 
-		openRestPhoneTerminalPicker(root);
+		openRestPhoneActionEditorPicker(root);
 
 		const appliedItem = root.querySelector<HTMLElement>(
-			'[data-terminal-picker-item="gallery-1"]',
+			'[data-action-editor-picker-item="gallery-1"]',
 		);
 		const focusedItem = root.querySelector<HTMLElement>(
-			'[data-terminal-picker-item="gallery-2"]',
+			'[data-action-editor-picker-item="gallery-2"]',
 		);
 
 		if (!appliedItem || !focusedItem) {
-			throw new Error("Expected terminal picker items to mount");
+			throw new Error("Expected actionEditor picker items to mount");
 		}
 
 		focusedItem.dispatchEvent(new FocusEvent("focus", { bubbles: true }));
 
 		expect(
 			root
-				.querySelector('[data-terminal-picker-item="gallery-2"]')
-				?.getAttribute("data-terminal-picker-item-current"),
+				.querySelector('[data-action-editor-picker-item="gallery-2"]')
+				?.getAttribute("data-action-editor-picker-item-current"),
 		).toBe("true");
 		expect(
 			root
-				.querySelector('[data-terminal-picker-item="gallery-1"]')
-				?.getAttribute("data-terminal-picker-item-current"),
+				.querySelector('[data-action-editor-picker-item="gallery-1"]')
+				?.getAttribute("data-action-editor-picker-item-current"),
 		).toBe("false");
 
 		root
-			.querySelector<HTMLElement>('[data-terminal-picker-item="gallery-2"]')
+			.querySelector<HTMLElement>('[data-action-editor-picker-item="gallery-2"]')
 			?.dispatchEvent(new FocusEvent("blur", { bubbles: true }));
 
 		expect(
 			root
-				.querySelector('[data-terminal-picker-item="gallery-1"]')
-				?.getAttribute("data-terminal-picker-item-current"),
+				.querySelector('[data-action-editor-picker-item="gallery-1"]')
+				?.getAttribute("data-action-editor-picker-item-current"),
 		).toBe("true");
 		expect(
 			root
-				.querySelector('[data-terminal-picker-item="gallery-2"]')
-				?.getAttribute("data-terminal-picker-item-current"),
+				.querySelector('[data-action-editor-picker-item="gallery-2"]')
+				?.getAttribute("data-action-editor-picker-item-current"),
 		).toBe("false");
-		expect(root.querySelector("[data-terminal-picker-preview]")).toBeNull();
+		expect(root.querySelector("[data-action-editor-picker-preview]")).toBeNull();
 	});
 
-	it("keeps terminal picker search focus and value while filtering results", () => {
+	it("keeps actionEditor picker search focus and value while filtering results", () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
 		document.body.append(root);
@@ -5040,7 +5040,7 @@ describe("pet-console-app", () => {
 			appearanceSources: {
 				"rest-phone": "/rest-phone.webp",
 			},
-			terminalActionGroupSettings: {},
+			actionEditorActionGroupSettings: {},
 			galleryItems: [
 				{
 					id: "gallery-1",
@@ -5065,32 +5065,32 @@ describe("pet-console-app", () => {
 			storage,
 		});
 
-		openRestPhoneTerminalPicker(root);
+		openRestPhoneActionEditorPicker(root);
 
 		const searchInput = root.querySelector<HTMLInputElement>(
-			"[data-terminal-picker-search]",
+			"[data-action-editor-picker-search]",
 		);
 
 		if (!searchInput) {
-			throw new Error("Expected terminal picker search input to mount");
+			throw new Error("Expected actionEditor picker search input to mount");
 		}
 
 		searchInput.focus();
 		searchInput.value = "Happy";
 		searchInput.dispatchEvent(new Event("input", { bubbles: true }));
 
-		expect(root.querySelector("[data-terminal-picker-search]")).toBe(
+		expect(root.querySelector("[data-action-editor-picker-search]")).toBe(
 			searchInput,
 		);
 		expect(document.activeElement).toBe(searchInput);
 		expect(searchInput.value).toBe("Happy");
 		expect(
-			root.querySelector('[data-terminal-picker-item="gallery-2"]'),
+			root.querySelector('[data-action-editor-picker-item="gallery-2"]'),
 		).not.toBeNull();
 		expect(
-			root.querySelector('[data-terminal-picker-item="gallery-1"]'),
+			root.querySelector('[data-action-editor-picker-item="gallery-1"]'),
 		).toBeNull();
-		expect(root.querySelector('[data-terminal-picker-item="idle"]')).toBeNull();
+		expect(root.querySelector('[data-action-editor-picker-item="idle"]')).toBeNull();
 	});
 
 	it("keeps keyboard focus on the same picker item while current-item styling updates on focus", () => {
@@ -5104,7 +5104,7 @@ describe("pet-console-app", () => {
 			appearanceSources: {
 				"rest-phone": "data:image/png;base64,gallery-idle",
 			},
-			terminalActionGroupSettings: {},
+			actionEditorActionGroupSettings: {},
 			galleryItems: [
 				{
 					id: "gallery-1",
@@ -5129,36 +5129,36 @@ describe("pet-console-app", () => {
 			storage,
 		});
 
-		openRestPhoneTerminalPicker(root);
+		openRestPhoneActionEditorPicker(root);
 
 		const pickerItem = root.querySelector<HTMLButtonElement>(
-			'[data-terminal-picker-item="gallery-2"]',
+			'[data-action-editor-picker-item="gallery-2"]',
 		);
 
 		if (!pickerItem) {
-			throw new Error("Expected terminal picker item to mount");
+			throw new Error("Expected actionEditor picker item to mount");
 		}
 
 		pickerItem.focus();
 
-		expect(root.querySelector('[data-terminal-picker-item="gallery-2"]')).toBe(
+		expect(root.querySelector('[data-action-editor-picker-item="gallery-2"]')).toBe(
 			pickerItem,
 		);
 		expect(document.activeElement).toBe(pickerItem);
 		expect(
 			root
-				.querySelector('[data-terminal-picker-item="gallery-2"]')
-				?.getAttribute("data-terminal-picker-item-current"),
+				.querySelector('[data-action-editor-picker-item="gallery-2"]')
+				?.getAttribute("data-action-editor-picker-item-current"),
 		).toBe("true");
 		expect(
 			root
-				.querySelector('[data-terminal-picker-item="gallery-1"]')
-				?.getAttribute("data-terminal-picker-item-current"),
+				.querySelector('[data-action-editor-picker-item="gallery-1"]')
+				?.getAttribute("data-action-editor-picker-item-current"),
 		).toBe("false");
-		expect(root.querySelector("[data-terminal-picker-preview]")).toBeNull();
+		expect(root.querySelector("[data-action-editor-picker-preview]")).toBeNull();
 	});
 
-	it("writes the chosen thumbnail back into the active terminal slot and closes the picker", () => {
+	it("writes the chosen thumbnail back into the active actionEditor slot and closes the picker", () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
 
@@ -5168,7 +5168,7 @@ describe("pet-console-app", () => {
 			appearanceSources: {
 				"rest-phone": "/rest-phone.webp",
 			},
-			terminalActionGroupSettings: {},
+			actionEditorActionGroupSettings: {},
 			galleryItems: [
 				{
 					id: "gallery-1",
@@ -5193,14 +5193,14 @@ describe("pet-console-app", () => {
 			storage,
 		});
 
-		openRestPhoneTerminalPicker(root);
+		openRestPhoneActionEditorPicker(root);
 
 		const item = root.querySelector<HTMLElement>(
-			'[data-terminal-picker-item="gallery-2"]',
+			'[data-action-editor-picker-item="gallery-2"]',
 		);
 
 		if (!item) {
-			throw new Error("Expected terminal picker item to mount");
+			throw new Error("Expected actionEditor picker item to mount");
 		}
 
 		item.click();
@@ -5208,9 +5208,9 @@ describe("pet-console-app", () => {
 		expect(loadPetPreferences(storage).appearanceSources["rest-phone"]).toBe(
 			"data:image/png;base64,gallery-happy",
 		);
-		expect(root.querySelector("[data-terminal-picker]")).toBeNull();
+		expect(root.querySelector("[data-action-editor-picker]")).toBeNull();
 		expect(
-			root.querySelector('[data-terminal-action-card="rest-phone"]'),
+			root.querySelector('[data-action-editor-action-card="rest-phone"]'),
 		).not.toBeNull();
 		expect(toastControllerShowMock).toHaveBeenCalledWith({
 			title: "图片已应用",
@@ -5219,7 +5219,7 @@ describe("pet-console-app", () => {
 		});
 	});
 
-	it("keeps the terminal picker child page open when apply fails after an external preference change", () => {
+	it("keeps the actionEditor picker child page open when apply fails after an external preference change", () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
 
@@ -5229,7 +5229,7 @@ describe("pet-console-app", () => {
 			appearanceSources: {
 				"rest-phone": "/rest-phone.webp",
 			},
-			terminalActionGroupSettings: {},
+			actionEditorActionGroupSettings: {},
 			galleryItems: [
 				{
 					id: "gallery-1",
@@ -5247,14 +5247,14 @@ describe("pet-console-app", () => {
 			storage,
 		});
 
-		openRestPhoneTerminalPicker(root);
+		openRestPhoneActionEditorPicker(root);
 
 		const item = root.querySelector<HTMLElement>(
-			'[data-terminal-picker-item="gallery-1"]',
+			'[data-action-editor-picker-item="gallery-1"]',
 		);
 
 		if (!item) {
-			throw new Error("Expected terminal picker item to mount");
+			throw new Error("Expected actionEditor picker item to mount");
 		}
 
 		const before = loadPetPreferences(storage);
@@ -5280,19 +5280,19 @@ describe("pet-console-app", () => {
 		expect(loadPetPreferences(storage).appearanceSources["rest-phone"]).toBe(
 			before.appearanceSources["rest-phone"],
 		);
-		expect(root.querySelector("[data-terminal-picker]")).not.toBeNull();
+		expect(root.querySelector("[data-action-editor-picker]")).not.toBeNull();
 		expect(
-			root.querySelector('[data-terminal-picker-page="rest-phone"]'),
+			root.querySelector('[data-action-editor-picker-page="rest-phone"]'),
 		).not.toBeNull();
-		expect(root.querySelector("[data-terminal-picker-feedback]")).toBeNull();
+		expect(root.querySelector("[data-action-editor-picker-feedback]")).toBeNull();
 		expect(toastControllerShowMock).toHaveBeenCalledWith({
 			title: "应用失败",
 			message: "所选图片已无法解析，请重新选择。",
 		});
-		expect(root.querySelector("[data-terminal-action-card]")).toBeNull();
+		expect(root.querySelector("[data-action-editor-action-card]")).toBeNull();
 	});
 
-	it("shows uploaded and system assets together inside the terminal picker child page", () => {
+	it("shows uploaded and system assets together inside the actionEditor picker child page", () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
 
@@ -5300,7 +5300,7 @@ describe("pet-console-app", () => {
 			petScale: 1,
 			restConfig: DEFAULT_PET_REST_CONFIG,
 			appearanceSources: {},
-			terminalActionGroupSettings: {},
+			actionEditorActionGroupSettings: {},
 			galleryItems: [
 				{
 					id: "gallery-1",
@@ -5318,22 +5318,22 @@ describe("pet-console-app", () => {
 			storage,
 		});
 
-		openRestPhoneTerminalPicker(root);
+		openRestPhoneActionEditorPicker(root);
 
 		expect(
-			root.querySelector('[data-terminal-picker-item="idle"]'),
+			root.querySelector('[data-action-editor-picker-item="idle"]'),
 		).not.toBeNull();
 		expect(
-			root.querySelector('[data-terminal-picker-item="gallery-1"]'),
+			root.querySelector('[data-action-editor-picker-item="gallery-1"]'),
 		).not.toBeNull();
 		expect(root.querySelector('[data-console-panel="gallery"]')).toBeNull();
 		expect(
-			root.querySelector('[data-terminal-picker-page="rest-phone"]'),
+			root.querySelector('[data-action-editor-picker-page="rest-phone"]'),
 		).not.toBeNull();
-		expect(root.querySelector("[data-terminal-action-card]")).toBeNull();
+		expect(root.querySelector("[data-action-editor-action-card]")).toBeNull();
 	});
 
-	it("clears the embedded terminal picker state on ordinary sidebar navigation", () => {
+	it("clears the embedded actionEditor picker state on ordinary sidebar navigation", () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
 
@@ -5341,7 +5341,7 @@ describe("pet-console-app", () => {
 			petScale: 1,
 			restConfig: DEFAULT_PET_REST_CONFIG,
 			appearanceSources: {},
-			terminalActionGroupSettings: {},
+			actionEditorActionGroupSettings: {},
 			galleryItems: [
 				{
 					id: "gallery-1",
@@ -5359,15 +5359,15 @@ describe("pet-console-app", () => {
 			storage,
 		});
 
-		openRestPhoneTerminalPicker(root);
+		openRestPhoneActionEditorPicker(root);
 
-		expect(root.querySelector("[data-terminal-picker]")).not.toBeNull();
+		expect(root.querySelector("[data-action-editor-picker]")).not.toBeNull();
 
 		root.querySelector<HTMLElement>('[data-console-nav="parameters"]')?.click();
 		root.querySelector<HTMLElement>('[data-console-nav="gallery"]')?.click();
 
 		expect(root.querySelector('[data-console-panel="gallery"]')).not.toBeNull();
-		expect(root.querySelector("[data-terminal-picker]")).toBeNull();
+		expect(root.querySelector("[data-action-editor-picker]")).toBeNull();
 		expect(root.querySelector("[data-gallery-upload]")).not.toBeNull();
 		expect(root.querySelector("[data-gallery-selection-slot]")).toBeNull();
 		expect(root.querySelector("[data-gallery-apply]")).toBeNull();
@@ -5383,7 +5383,7 @@ describe("pet-console-app", () => {
 			appearanceSources: {
 				"rest-phone": "/rest-phone.webp",
 			},
-			terminalActionGroupSettings: {
+			actionEditorActionGroupSettings: {
 				"rest-phone": {
 					durationMs: 6500,
 					selectedAppliedActionId: null,
@@ -5406,18 +5406,18 @@ describe("pet-console-app", () => {
 			storage,
 		});
 
-		openRestPhoneTerminalPicker(root);
+		openRestPhoneActionEditorPicker(root);
 
 		const toastHost = root.querySelector<HTMLElement>(
 			"[data-console-toast-host]",
 		);
 
-		expect(root.querySelector("[data-terminal-picker-feedback]")).toBeNull();
+		expect(root.querySelector("[data-action-editor-picker-feedback]")).toBeNull();
 		expect(root.querySelector("[data-gallery-feedback]")).toBeNull();
 		expect(toastHost).not.toBeNull();
 	});
 
-	it("keeps the active terminal action-group duration control mounted while editing", () => {
+	it("keeps the active actionEditor action-group duration control mounted while editing", () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
 		document.body.append(root);
@@ -5430,25 +5430,25 @@ describe("pet-console-app", () => {
 		root.querySelector<HTMLElement>('[data-console-nav="assets"]')?.click();
 
 		const actionCard = root.querySelector<HTMLElement>(
-			'[data-terminal-action-card="rest-phone"]',
+			'[data-action-editor-action-card="rest-phone"]',
 		);
 		const durationInput = root.querySelector<HTMLInputElement>(
-			'[data-terminal-duration="rest-phone"]',
+			'[data-action-editor-duration="rest-phone"]',
 		);
 
 		if (!actionCard || !durationInput) {
-			throw new Error("Expected terminal duration control to mount");
+			throw new Error("Expected actionEditor duration control to mount");
 		}
 
 		durationInput.focus();
 		durationInput.value = "6500";
 		durationInput.dispatchEvent(new Event("input", { bubbles: true }));
 
-		expect(root.querySelector('[data-terminal-duration="rest-phone"]')).toBe(
+		expect(root.querySelector('[data-action-editor-duration="rest-phone"]')).toBe(
 			durationInput,
 		);
 		expect(document.activeElement).toBe(durationInput);
-		expect(root.querySelector('[data-terminal-action-card="rest-phone"]')).toBe(
+		expect(root.querySelector('[data-action-editor-action-card="rest-phone"]')).toBe(
 			actionCard,
 		);
 	});

@@ -87,7 +87,7 @@ describe('pet-playground-action-review-demo integration', () => {
 		expect(getRequiredElement<HTMLElement>(root, '[data-action-review-preview-stage]').getAttribute('data-action-id')).toBe('soft-breath');
 		expect(getRequiredElement<HTMLElement>(root, '[data-action-review-preview-stage]').getAttribute('data-effect-presets')).toBe('translate-y-bob micro-tilt');
 		expect(getRequiredElement<HTMLElement>(root, '[data-action-review-preview-stage]').getAttribute('data-playback-mode')).toBe('loop');
-		expect(root.querySelector('[data-terminal-runtime-preview="action"]')).toBeNull();
+		expect(root.querySelector('[data-action-editor-runtime-preview="action"]')).toBeNull();
 
 		cleanup();
 	});

@@ -43,16 +43,16 @@ import { openPetSuitePackageArchive } from "./pet-suite-package-open";
 import { savePetSuitePackageArchive } from "./pet-suite-package-save";
 import { createTauriAppDataAssetStoreDriver } from "./pet-tauri-app-data-asset-store";
 import {
-	createDesktopPetTerminalModel,
+	createDesktopPetActionEditorModel,
 	type PetActionGroupSetting,
-	type PetTerminalActionGroup,
-	type PetTerminalCreatedActionGroupInput,
-	type PetTerminalStateGroupId,
-} from "./pet-terminal-model";
+	type PetActionEditorActionGroup,
+	type PetActionEditorCreatedActionGroupInput,
+	type PetActionEditorStateGroupId,
+} from "./pet-action-editor-model";
 
 type PetGalleryOrigin = "system" | "user";
-type PetTerminalAssetsPage = "list" | "picker";
-type PetTerminalActionGroupFilter = "all" | PetTerminalStateGroupId;
+type PetActionEditorAssetsPage = "list" | "picker";
+type PetActionEditorActionGroupFilter = "all" | PetActionEditorStateGroupId;
 type PetTraitDimension = "gentle" | "sharp" | "humor" | "talkative";
 
 interface PetTraitsDraft {
@@ -61,8 +61,8 @@ interface PetTraitsDraft {
 	preference: string;
 }
 
-const TERMINAL_ACTION_GROUPS_PER_PAGE = 5;
-const TERMINAL_ONCE_PREVIEW_CYCLE_DURATION_MS = 4000;
+const ACTION_EDITOR_ACTION_GROUPS_PER_PAGE = 5;
+const ACTION_EDITOR_ONCE_PREVIEW_CYCLE_DURATION_MS = 4000;
 
 const PET_CONSOLE_SECTIONS = [
 	{
@@ -85,7 +85,7 @@ const PET_CONSOLE_SECTIONS = [
 	},
 	{
 		id: "assets",
-		title: "桌宠终端",
+		title: "动作编辑",
 		eyebrow: "Assets",
 		summary: "平铺查看并编辑动作组。",
 	},
@@ -294,7 +294,7 @@ function formatDuration(milliseconds: number): string {
 		: `${seconds.toFixed(1)}s`;
 }
 
-function formatTerminalActionSummaryMeta({
+function formatActionEditorActionSummaryMeta({
 	durationMs,
 	runtimeActionSummary,
 	statusLabel,
@@ -306,7 +306,7 @@ function formatTerminalActionSummaryMeta({
 	return `${formatDuration(durationMs)} · ${runtimeActionSummary} · ${statusLabel}`;
 }
 
-function resolveTerminalActionGroupPanelState({
+function resolveActionEditorActionGroupPanelState({
 	slot,
 	appearance,
 	appearanceSources,
@@ -324,11 +324,11 @@ function resolveTerminalActionGroupPanelState({
 	selectedTemplatePlaybackLabel: string | null;
 	previewMediaMarkup: string;
 } | null {
-	const terminalModel = createDesktopPetTerminalModel({
+	const actionEditorModel = createDesktopPetActionEditorModel({
 		appearanceSources,
 		actionGroupSettings,
 	});
-	const actionGroup = terminalModel.actionGroups.find(
+	const actionGroup = actionEditorModel.actionGroups.find(
 		(entry) => entry.slot === slot,
 	);
 
@@ -343,7 +343,7 @@ function resolveTerminalActionGroupPanelState({
 		selectedAppliedActionId: actionGroup.summary.selectedAppliedActionId,
 		selectedTemplatePlaybackLabel:
 			actionGroup.summary.selectedTemplatePlaybackLabel,
-		previewMediaMarkup: renderTerminalActionGroupPreviewMedia({
+		previewMediaMarkup: renderActionEditorActionGroupPreviewMedia({
 			slot,
 			name: actionGroup.definition.name,
 			previewSrc: resolveAssetForSlot(appearance, slot).src,
@@ -678,7 +678,7 @@ function resolveFirstNonEmptyGalleryLabel(...values: unknown[]): string | null {
 	return null;
 }
 
-function renderTerminalActionGroupPreviewMedia({
+function renderActionEditorActionGroupPreviewMedia({
 	slot,
 	name,
 	previewSrc,
@@ -703,9 +703,9 @@ function renderTerminalActionGroupPreviewMedia({
 		slot === "idle" &&
 		(usesSystemDefault || previewAppliedActionId === "soft-breath")
 	) {
-		return renderTerminalPreviewStage(
+		return renderActionEditorPreviewStage(
 			"runtime-idle",
-			renderTerminalRuntimePreview({
+			renderActionEditorRuntimePreview({
 				slot,
 				name,
 				previewSrc,
@@ -717,12 +717,12 @@ function renderTerminalActionGroupPreviewMedia({
 	}
 
 	if (previewAppliedActionId === null || previewRuntimePlaybackType === null) {
-		return `<img class="pet-console-asset-card__preview pet-terminal-action-card__preview" data-settings-preview="${escapedSlot}" src="${escapedPreviewSrc}" alt="${escapedName}" />`;
+		return `<img class="pet-console-asset-card__preview pet-action-editor-action-card__preview" data-settings-preview="${escapedSlot}" src="${escapedPreviewSrc}" alt="${escapedName}" />`;
 	}
 
-	return renderTerminalPreviewStage(
+	return renderActionEditorPreviewStage(
 		"runtime-action",
-		renderTerminalRuntimePreview({
+		renderActionEditorRuntimePreview({
 			slot,
 			name,
 			previewSrc,
@@ -733,21 +733,21 @@ function renderTerminalActionGroupPreviewMedia({
 	);
 }
 
-function renderTerminalPreviewStage(
+function renderActionEditorPreviewStage(
 	previewStageType: "runtime-action" | "runtime-idle",
 	previewContent: string,
 ): string {
 	return `
 		<span
-			class="pet-terminal-action-card__preview-stage"
-			data-terminal-preview-stage="${previewStageType}"
+			class="pet-action-editor-action-card__preview-stage"
+			data-action-editor-preview-stage="${previewStageType}"
 		>
 			${previewContent}
 		</span>
 	`.trim();
 }
 
-function renderTerminalRuntimePreview({
+function renderActionEditorRuntimePreview({
 	slot,
 	name,
 	previewSrc,
@@ -781,18 +781,18 @@ function renderTerminalRuntimePreview({
 	const previewActionAttribute =
 		appliedActionId === null || playbackMode !== "once"
 			? ""
-			: `data-terminal-preview-action-id="${escapeHtml(appliedActionId)}"`;
+			: `data-action-editor-preview-action-id="${escapeHtml(appliedActionId)}"`;
 	const previewEffectPresetsAttribute =
 		appliedActionId === null ||
 		playbackMode !== "once" ||
 		effectPresets.length === 0
 			? ""
-			: `data-terminal-preview-effect-presets="${escapeHtml(effectPresets)}"`;
+			: `data-action-editor-preview-effect-presets="${escapeHtml(effectPresets)}"`;
 
 	return `
 		<span
-			class="pet-stage pet-terminal-action-card__runtime-preview-stage"
-			data-terminal-runtime-preview="${runtimePreviewType}"
+			class="pet-stage pet-action-editor-action-card__runtime-preview-stage"
+			data-action-editor-runtime-preview="${runtimePreviewType}"
 			${appliedActionAttribute}
 			${playbackModeAttribute}
 			${effectPresetsAttribute}
@@ -808,7 +808,7 @@ function renderTerminalRuntimePreview({
 						${renderPetMotionLayerStack(
 							`
 							<img
-								class="pet-image pet-console-asset-card__preview pet-terminal-action-card__preview pet-card__image pet-card__image--front"
+								class="pet-image pet-console-asset-card__preview pet-action-editor-action-card__preview pet-card__image pet-card__image--front"
 								data-settings-preview="${escapedSlot}"
 								src="${escapedPreviewSrc}"
 								alt="${escapedName}"
@@ -1182,7 +1182,7 @@ function renderGalleryPanel({
 	`.trim();
 }
 
-function createTerminalPickerItems({
+function createActionEditorPickerItems({
 	systemItems,
 	galleryItems,
 	searchQuery,
@@ -1207,7 +1207,7 @@ function createTerminalPickerItems({
 	);
 }
 
-function findTerminalPickerItemById(
+function findActionEditorPickerItemById(
 	items: readonly (PetGalleryItem | PetSystemGalleryItem)[],
 	itemId: string | null,
 ): PetGalleryItem | PetSystemGalleryItem | null {
@@ -1218,7 +1218,7 @@ function findTerminalPickerItemById(
 	return items.find((item) => item.id === itemId) ?? null;
 }
 
-function resolveTerminalPickerAppliedItemId({
+function resolveActionEditorPickerAppliedItemId({
 	slot,
 	appearance,
 	systemItems,
@@ -1239,13 +1239,13 @@ function resolveTerminalPickerAppliedItemId({
 	);
 }
 
-interface TerminalPickerViewModel {
+interface ActionEditorPickerViewModel {
 	pickerItems: (PetGalleryItem | PetSystemGalleryItem)[];
 	appliedItemId: string | null;
 	activeCurrentItemId: string | null;
 }
 
-function resolveTerminalPickerDefaultCurrentItemId({
+function resolveActionEditorPickerDefaultCurrentItemId({
 	pickerItems,
 	galleryItems,
 	appliedItemId,
@@ -1265,7 +1265,7 @@ function resolveTerminalPickerDefaultCurrentItemId({
 	return pickerItems[0]?.id ?? null;
 }
 
-function resolveTerminalPickerViewModel({
+function resolveActionEditorPickerViewModel({
 	slot,
 	appearance,
 	systemItems,
@@ -1281,14 +1281,14 @@ function resolveTerminalPickerViewModel({
 	searchQuery: string;
 	preferencesSnapshot: Pick<PetPreferences, "gallerySystemItemNames">;
 	currentItemId: string | null;
-}): TerminalPickerViewModel {
-	const pickerItems = createTerminalPickerItems({
+}): ActionEditorPickerViewModel {
+	const pickerItems = createActionEditorPickerItems({
 		systemItems,
 		galleryItems,
 		searchQuery,
 		preferencesSnapshot,
 	});
-	const appliedItemId = resolveTerminalPickerAppliedItemId({
+	const appliedItemId = resolveActionEditorPickerAppliedItemId({
 		slot,
 		appearance,
 		systemItems,
@@ -1296,7 +1296,7 @@ function resolveTerminalPickerViewModel({
 	});
 	const activeCurrentItemId =
 		currentItemId ??
-		resolveTerminalPickerDefaultCurrentItemId({
+		resolveActionEditorPickerDefaultCurrentItemId({
 			pickerItems,
 			galleryItems,
 			appliedItemId,
@@ -1309,13 +1309,13 @@ function resolveTerminalPickerViewModel({
 	};
 }
 
-function renderTerminalPickerItemsMarkup({
+function renderActionEditorPickerItemsMarkup({
 	pickerItems,
 	activeCurrentItemId,
 	appliedItemId,
 	preferencesSnapshot,
 }: Pick<
-	TerminalPickerViewModel,
+	ActionEditorPickerViewModel,
 	"pickerItems" | "activeCurrentItemId" | "appliedItemId"
 > & {
 	preferencesSnapshot: Pick<PetPreferences, "gallerySystemItemNames">;
@@ -1329,15 +1329,15 @@ function renderTerminalPickerItemsMarkup({
 
 			return `
 				<button
-					class="pet-terminal-picker__item"
+					class="pet-action-editor-picker__item"
 					type="button"
-					data-terminal-picker-item="${itemId}"
-					data-terminal-picker-item-src="${escapeHtml(item.src)}"
-					data-terminal-picker-item-title="${title}"
-					data-terminal-picker-item-current="${item.id === activeCurrentItemId ? "true" : "false"}"
-					data-terminal-picker-item-applied="${item.id === appliedItemId ? "true" : "false"}"
+					data-action-editor-picker-item="${itemId}"
+					data-action-editor-picker-item-src="${escapeHtml(item.src)}"
+					data-action-editor-picker-item-title="${title}"
+					data-action-editor-picker-item-current="${item.id === activeCurrentItemId ? "true" : "false"}"
+					data-action-editor-picker-item-applied="${item.id === appliedItemId ? "true" : "false"}"
 				>
-					<img class="pet-gallery-card__image pet-terminal-picker__item-image" src="${escapeHtml(item.src)}" alt="${title}" />
+					<img class="pet-gallery-card__image pet-action-editor-picker__item-image" src="${escapeHtml(item.src)}" alt="${title}" />
 					<span>${title}</span>
 				</button>
 			`.trim();
@@ -1345,7 +1345,7 @@ function renderTerminalPickerItemsMarkup({
 		.join("");
 }
 
-function renderTerminalPicker({
+function renderActionEditorPicker({
 	slot,
 	actionSummary,
 	appearance,
@@ -1364,7 +1364,7 @@ function renderTerminalPicker({
 	currentItemId: string | null;
 	preferencesSnapshot: Pick<PetPreferences, "gallerySystemItemNames">;
 }): string {
-	const viewModel = resolveTerminalPickerViewModel({
+	const viewModel = resolveActionEditorPickerViewModel({
 		slot,
 		appearance,
 		systemItems,
@@ -1375,25 +1375,25 @@ function renderTerminalPicker({
 	});
 
 	return `
-		<section class="pet-terminal-picker" data-terminal-picker data-terminal-picker-applied-item="${escapeHtml(viewModel.appliedItemId ?? "")}">
-			<div class="pet-terminal-picker__header">
+		<section class="pet-action-editor-picker" data-action-editor-picker data-action-editor-picker-applied-item="${escapeHtml(viewModel.appliedItemId ?? "")}">
+			<div class="pet-action-editor-picker__header">
 				<div class="pet-console-section__heading">
 					<p class="pet-console-section__eyebrow">Picker / ${slot}</p>
 					<h3>轻量图片选择器</h3>
 					<p class="pet-console-section__caption">${actionSummary}</p>
 				</div>
 				<button
-					class="pet-console-button pet-terminal-picker-page__back"
+					class="pet-console-button pet-action-editor-picker-page__back"
 					type="button"
-					data-terminal-picker-back
+					data-action-editor-picker-back
 				>
 					返回动作组列表
 				</button>
 			</div>
-			<label class="pet-console-field" for="terminal-picker-search-${slot}">
+			<label class="pet-console-field" for="action-editor-picker-search-${slot}">
 				<svg
-					class="pet-terminal-picker__search-icon"
-					data-terminal-picker-search-icon
+					class="pet-action-editor-picker__search-icon"
+					data-action-editor-picker-search-icon
 					viewBox="0 0 18 18"
 					fill="none"
 					aria-hidden="true"
@@ -1402,16 +1402,16 @@ function renderTerminalPicker({
 					<path d="M11.5 11.5L14.25 14.25" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
 				</svg>
 				<input
-					id="terminal-picker-search-${slot}"
-					data-terminal-picker-search
+					id="action-editor-picker-search-${slot}"
+					data-action-editor-picker-search
 					type="search"
 					placeholder=""
 					aria-label="Search images"
 					value="${escapeHtml(searchQuery)}"
 				/>
 			</label>
-			<div class="pet-terminal-picker__grid">
-				${renderTerminalPickerItemsMarkup({
+			<div class="pet-action-editor-picker__grid">
+				${renderActionEditorPickerItemsMarkup({
 					...viewModel,
 					preferencesSnapshot,
 				})}
@@ -1420,7 +1420,7 @@ function renderTerminalPicker({
 	`.trim();
 }
 
-function renderTerminalPickerPage({
+function renderActionEditorPickerPage({
 	actionGroup,
 	slot,
 	appearance,
@@ -1430,7 +1430,7 @@ function renderTerminalPickerPage({
 	currentItemId,
 	preferencesSnapshot,
 }: {
-	actionGroup: PetTerminalActionGroup;
+	actionGroup: PetActionEditorActionGroup;
 	slot: PetVisualSlot;
 	appearance: PetAppearanceConfig;
 	systemItems: readonly PetSystemGalleryItem[];
@@ -1443,15 +1443,15 @@ function renderTerminalPickerPage({
 	const groupDefinition = actionGroup.definition;
 
 	return `
-		<div class="pet-terminal-picker-page" data-terminal-picker-page="${slot}">
-			<div class="pet-terminal-picker-page__header">
+		<div class="pet-action-editor-picker-page" data-action-editor-picker-page="${slot}">
+			<div class="pet-action-editor-picker-page__header">
 				<div class="pet-console-section__heading">
-					<p class="pet-console-section__eyebrow">Terminal / ${groupDefinition.behaviorState}</p>
+					<p class="pet-console-section__eyebrow">Action Editor / ${groupDefinition.behaviorState}</p>
 					<h2>${groupDefinition.name}</h2>
 					<p class="pet-console-section__caption">为 ${slot} 选择图片。${actionSummary}。搜索、当前项、已应用项与失败反馈继续在这个子页内完成；返回后回到动作组平铺列表。</p>
 				</div>
 			</div>
-			${renderTerminalPicker({
+			${renderActionEditorPicker({
 				slot,
 				actionSummary,
 				appearance,
@@ -1465,11 +1465,11 @@ function renderTerminalPickerPage({
 	`.trim();
 }
 
-function getTerminalStateGroupFilterOptions(
-	actionGroups: readonly PetTerminalActionGroup[],
-): Array<{ id: PetTerminalActionGroupFilter; label: string; count: number }> {
+function getActionEditorStateGroupFilterOptions(
+	actionGroups: readonly PetActionEditorActionGroup[],
+): Array<{ id: PetActionEditorActionGroupFilter; label: string; count: number }> {
 	const options: Array<{
-		id: PetTerminalActionGroupFilter;
+		id: PetActionEditorActionGroupFilter;
 		label: string;
 		count: number;
 	}> = [{ id: "all", label: "全部", count: actionGroups.length }];
@@ -1494,12 +1494,12 @@ function getTerminalStateGroupFilterOptions(
 	return options;
 }
 
-function getTerminalFilteredActionGroupCount({
+function getActionEditorFilteredActionGroupCount({
 	actionGroups,
 	filter,
 }: {
-	actionGroups: readonly PetTerminalActionGroup[];
-	filter: PetTerminalActionGroupFilter;
+	actionGroups: readonly PetActionEditorActionGroup[];
+	filter: PetActionEditorActionGroupFilter;
 }): number {
 	if (filter === "all") {
 		return actionGroups.length;
@@ -1510,40 +1510,40 @@ function getTerminalFilteredActionGroupCount({
 	).length;
 }
 
-function getTerminalActionGroupPageCount(itemCount: number): number {
-	return Math.max(1, Math.ceil(itemCount / TERMINAL_ACTION_GROUPS_PER_PAGE));
+function getActionEditorActionGroupPageCount(itemCount: number): number {
+	return Math.max(1, Math.ceil(itemCount / ACTION_EDITOR_ACTION_GROUPS_PER_PAGE));
 }
 
-function renderTerminalActionGroupListToolbar({
+function renderActionEditorActionGroupListToolbar({
 	actionGroups,
 	activeFilter,
 	activePage,
 }: {
-	actionGroups: readonly PetTerminalActionGroup[];
-	activeFilter: PetTerminalActionGroupFilter;
+	actionGroups: readonly PetActionEditorActionGroup[];
+	activeFilter: PetActionEditorActionGroupFilter;
 	activePage: number;
 }): string {
-	const filterOptions = getTerminalStateGroupFilterOptions(actionGroups);
+	const filterOptions = getActionEditorStateGroupFilterOptions(actionGroups);
 	const activeOption =
 		filterOptions.find((option) => option.id === activeFilter) ??
 		filterOptions[0];
-	const filteredCount = getTerminalFilteredActionGroupCount({
+	const filteredCount = getActionEditorFilteredActionGroupCount({
 		actionGroups,
 		filter: activeOption.id,
 	});
-	const pageCount = getTerminalActionGroupPageCount(filteredCount);
+	const pageCount = getActionEditorActionGroupPageCount(filteredCount);
 	const clampedPage = Math.min(Math.max(activePage, 1), pageCount);
 
 	return `
-		<div class="pet-terminal-list-controls" data-terminal-list-toolbar>
-			<div class="pet-terminal-list-controls__filters" role="group" aria-label="按状态组筛选动作组">
+		<div class="pet-action-editor-list-controls" data-action-editor-list-toolbar>
+			<div class="pet-action-editor-list-controls__filters" role="group" aria-label="按状态组筛选动作组">
 				${filterOptions
 					.map(
 						(option) => `
 							<button
-								class="pet-console-button pet-terminal-list-controls__filter"
+								class="pet-console-button pet-action-editor-list-controls__filter"
 								type="button"
-								data-terminal-state-filter="${option.id}"
+								data-action-editor-state-filter="${option.id}"
 								aria-pressed="${option.id === activeOption.id ? "true" : "false"}"
 							>
 								${option.label}
@@ -1552,36 +1552,36 @@ function renderTerminalActionGroupListToolbar({
 					)
 					.join("")}
 			</div>
-			<div class="pet-terminal-list-controls__meta">
-				<span data-terminal-list-summary>${activeOption.label} · ${filteredCount} 项</span>
-				<div class="pet-terminal-pagination" data-terminal-pagination-controls>
-					<button class="pet-console-button pet-terminal-pagination__action" type="button" data-terminal-pagination="previous"${clampedPage <= 1 ? " disabled" : ""}>上一页</button>
-					<span class="pet-terminal-pagination__status" data-terminal-pagination-status>第 ${clampedPage}/${pageCount} 页</span>
-					<button class="pet-console-button pet-terminal-pagination__action" type="button" data-terminal-pagination="next"${clampedPage >= pageCount ? " disabled" : ""}>下一页</button>
+			<div class="pet-action-editor-list-controls__meta">
+				<span data-action-editor-list-summary>${activeOption.label} · ${filteredCount} 项</span>
+				<div class="pet-action-editor-pagination" data-action-editor-pagination-controls>
+					<button class="pet-console-button pet-action-editor-pagination__action" type="button" data-action-editor-pagination="previous"${clampedPage <= 1 ? " disabled" : ""}>上一页</button>
+					<span class="pet-action-editor-pagination__status" data-action-editor-pagination-status>第 ${clampedPage}/${pageCount} 页</span>
+					<button class="pet-console-button pet-action-editor-pagination__action" type="button" data-action-editor-pagination="next"${clampedPage >= pageCount ? " disabled" : ""}>下一页</button>
 				</div>
 			</div>
 		</div>
 	`.trim();
 }
 
-function renderTerminalActionCardList({
+function renderActionEditorActionCardList({
 	actionGroups,
 	appearance,
 	activeFilter,
 	activePage,
 }: {
-	actionGroups: readonly PetTerminalActionGroup[];
+	actionGroups: readonly PetActionEditorActionGroup[];
 	appearance: PetAppearanceConfig;
-	activeFilter: PetTerminalActionGroupFilter;
+	activeFilter: PetActionEditorActionGroupFilter;
 	activePage: number;
 }): string {
 	return `
-		${renderTerminalActionGroupListToolbar({
+		${renderActionEditorActionGroupListToolbar({
 			actionGroups,
 			activeFilter,
 			activePage,
 		})}
-		<div class="pet-terminal-action-card-list" aria-label="Terminal action groups">
+		<div class="pet-action-editor-action-card-list" aria-label="Action Editor action groups">
 			${actionGroups
 				.map((actionGroup) => {
 					const groupDefinition = actionGroup.definition;
@@ -1591,7 +1591,7 @@ function renderTerminalActionCardList({
 						appearance,
 						actionGroup.slot,
 					).src;
-					const previewMedia = renderTerminalActionGroupPreviewMedia({
+					const previewMedia = renderActionEditorActionGroupPreviewMedia({
 						slot: actionGroup.slot,
 						name: groupDefinition.name,
 						previewSrc,
@@ -1619,7 +1619,7 @@ function renderTerminalActionCardList({
 									<div class="pet-console-field__header">
 										<span class="pet-console-field__title">播放类型</span>
 									</div>
-									<output data-terminal-template-playback="${actionGroup.slot}">${summary.selectedTemplatePlaybackLabel}</output>
+									<output data-action-editor-template-playback="${actionGroup.slot}">${summary.selectedTemplatePlaybackLabel}</output>
 									<span class="pet-console-field__hint">播放类型由当前动作模板决定，不在这里单独修改。</span>
 								</label>
 							`.trim();
@@ -1631,55 +1631,55 @@ function renderTerminalActionCardList({
 					const escapedExplanation = escapeHtml(explanation);
 
 					return `
-							<article class="pet-terminal-action-card" data-terminal-action-card="${actionGroup.slot}" data-terminal-state-group="${groupDefinition.behaviorState}" data-terminal-system-role="${groupDefinition.systemRole ?? ""}" data-terminal-uses-system-default="${summary.usesSystemDefault ? "true" : "false"}">
-								<div class="pet-terminal-action-card__header">
-									<div class="pet-terminal-action-card__copy">
+							<article class="pet-action-editor-action-card" data-action-editor-action-card="${actionGroup.slot}" data-action-editor-state-group="${groupDefinition.behaviorState}" data-action-editor-system-role="${groupDefinition.systemRole ?? ""}" data-action-editor-uses-system-default="${summary.usesSystemDefault ? "true" : "false"}">
+								<div class="pet-action-editor-action-card__header">
+									<div class="pet-action-editor-action-card__copy">
 										<h3>${groupDefinition.name}</h3>
-										<p class="pet-terminal-action-card__description" title="${escapedExplanation}">${escapedExplanation}</p>
+										<p class="pet-action-editor-action-card__description" title="${escapedExplanation}">${escapedExplanation}</p>
 									</div>
-									<div class="pet-terminal-action-card__meta-stack">
-										<div class="pet-terminal-action-card__tag-row" aria-label="动作组标签">
-											<span data-terminal-state-tag="${groupDefinition.behaviorState}">${groupDefinition.stateGroupTag}</span>
+									<div class="pet-action-editor-action-card__meta-stack">
+										<div class="pet-action-editor-action-card__tag-row" aria-label="动作组标签">
+											<span data-action-editor-state-tag="${groupDefinition.behaviorState}">${groupDefinition.stateGroupTag}</span>
 											<strong data-settings-status="${actionGroup.slot}">${statusLabel}</strong>
 										</div>
-										<p class="pet-terminal-action-card__summary-meta" data-terminal-summary-meta="${actionGroup.slot}" data-terminal-runtime-action-summary="${actionSummary}">${cardSummaryMeta}</p>
+										<p class="pet-action-editor-action-card__summary-meta" data-action-editor-summary-meta="${actionGroup.slot}" data-action-editor-runtime-action-summary="${actionSummary}">${cardSummaryMeta}</p>
 									</div>
 								</div>
-								<div class="pet-terminal-action-card__body">
-									<div class="pet-terminal-action-card__preview-column">
-										<div class="pet-terminal-action-card__preview-shell">
+								<div class="pet-action-editor-action-card__body">
+									<div class="pet-action-editor-action-card__preview-column">
+										<div class="pet-action-editor-action-card__preview-shell">
 											<button
-												class="pet-console-asset-card__preview-button pet-terminal-action-card__preview-trigger"
+												class="pet-console-asset-card__preview-button pet-action-editor-action-card__preview-trigger"
 												type="button"
-												data-terminal-preview-trigger="${actionGroup.slot}"
+												data-action-editor-preview-trigger="${actionGroup.slot}"
 												aria-label="预览 ${groupDefinition.name}"
 											>
-												<span class="pet-console-asset-card__preview-wrap pet-terminal-action-card__preview-wrap">
+												<span class="pet-console-asset-card__preview-wrap pet-action-editor-action-card__preview-wrap">
 													<span class="pet-console-asset-card__preview-label">Preview</span>
 													${previewMedia}
 												</span>
 											</button>
-											<div class="pet-terminal-action-card__preview-actions" data-terminal-preview-actions>
-												<button class="pet-console-button pet-console-button--primary" type="button" data-terminal-choose-library="${actionGroup.slot}">更换图片</button>
-												<button class="pet-console-button pet-console-button--ghost" type="button" data-action="reset-terminal-asset" data-slot="${actionGroup.slot}"${editable.isCustomized ? "" : " disabled"}>恢复默认</button>
+											<div class="pet-action-editor-action-card__preview-actions" data-action-editor-preview-actions>
+												<button class="pet-console-button pet-console-button--primary" type="button" data-action-editor-choose-library="${actionGroup.slot}">更换图片</button>
+												<button class="pet-console-button pet-console-button--ghost" type="button" data-action="reset-action-editor-asset" data-slot="${actionGroup.slot}"${editable.isCustomized ? "" : " disabled"}>恢复默认</button>
 											</div>
 										</div>
 									</div>
-									<div class="pet-terminal-action-card__controls">
-										<div class="pet-terminal-action-card__field-grid">
-											<label class="pet-console-field" for="terminal-duration-${actionGroup.slot}">
+									<div class="pet-action-editor-action-card__controls">
+										<div class="pet-action-editor-action-card__field-grid">
+											<label class="pet-console-field" for="action-editor-duration-${actionGroup.slot}">
 												<div class="pet-console-field__header">
 											<span class="pet-console-field__title">停留时长</span>
-											<output data-terminal-duration-output="${actionGroup.slot}">${formatDuration(editable.durationMs)}</output>
+											<output data-action-editor-duration-output="${actionGroup.slot}">${formatDuration(editable.durationMs)}</output>
 										</div>
-										<input id="terminal-duration-${actionGroup.slot}" data-terminal-duration="${actionGroup.slot}" type="range" min="2000" max="20000" step="500" value="${editable.durationMs}" />
+										<input id="action-editor-duration-${actionGroup.slot}" data-action-editor-duration="${actionGroup.slot}" type="range" min="2000" max="20000" step="500" value="${editable.durationMs}" />
 										<span class="pet-console-field__hint">修改后会同步更新该动作组的停留时长；动作模板会在下次进入该动作组时生效。</span>
 									</label>
-										<label class="pet-console-field" for="terminal-action-template-${actionGroup.slot}">
+										<label class="pet-console-field" for="action-editor-action-template-${actionGroup.slot}">
 							<div class="pet-console-field__header">
 								<span class="pet-console-field__title">${actionFieldLabel}</span>
 							</div>
-													<select id="terminal-action-template-${actionGroup.slot}" class="pet-terminal-action-card__select" data-terminal-action-template="${actionGroup.slot}"${selectDisabled ? " disabled" : ""}>
+													<select id="action-editor-action-template-${actionGroup.slot}" class="pet-action-editor-action-card__select" data-action-editor-action-template="${actionGroup.slot}"${selectDisabled ? " disabled" : ""}>
 								${
 									summary.availableAppliedActions.length === 0
 										? `<option value="" selected>该动作组尚未注册模板</option>`
@@ -1705,17 +1705,17 @@ function renderTerminalActionCardList({
 	`.trim();
 }
 
-function createTerminalCreatedActionGroupId(): string {
+function createActionEditorCreatedActionGroupId(): string {
 	return `created-free-activity-${Date.now()}-${Math.random().toString(16).slice(2, 10)}`;
 }
 
 function createFreeActivityCreatedActionGroupInput(
-	templateActionGroup: PetTerminalActionGroup,
-): PetTerminalCreatedActionGroupInput {
+	templateActionGroup: PetActionEditorActionGroup,
+): PetActionEditorCreatedActionGroupInput {
 	// Reserved for a future page-level free-activity authoring entry.
 	// Do not expose this through a single action card; card controls should stay scoped to that card only.
 	return {
-		id: createTerminalCreatedActionGroupId(),
+		id: createActionEditorCreatedActionGroupId(),
 		stateGroupId: "free-activity",
 		visualSlot: templateActionGroup.slot,
 		durationMs: templateActionGroup.editable.durationMs,
@@ -1727,7 +1727,7 @@ function createFreeActivityCreatedActionGroupInput(
 function renderFreeActivityCreatedActionGroupCards({
 	actionGroups,
 }: {
-	actionGroups: readonly PetTerminalActionGroup[];
+	actionGroups: readonly PetActionEditorActionGroup[];
 }): string {
 	return actionGroups
 		.filter(
@@ -1737,7 +1737,7 @@ function renderFreeActivityCreatedActionGroupCards({
 		)
 		.map((actionGroup) => {
 			const groupDefinition = actionGroup.definition;
-			const summaryMeta = formatTerminalActionSummaryMeta({
+			const summaryMeta = formatActionEditorActionSummaryMeta({
 				durationMs: actionGroup.editable.durationMs,
 				runtimeActionSummary: actionGroup.summary.runtimeActionSummary,
 				statusLabel: "User",
@@ -1745,21 +1745,21 @@ function renderFreeActivityCreatedActionGroupCards({
 
 			return `
 				<article
-					class="pet-terminal-action-group"
-					data-terminal-action-group
-					data-terminal-action-group-id="${actionGroup.id}"
-					data-terminal-action-group-source="user"
+					class="pet-action-editor-action-group"
+					data-action-editor-action-group
+					data-action-editor-action-group-id="${actionGroup.id}"
+					data-action-editor-action-group-source="user"
 				>
-					<div class="pet-terminal-action-group__copy">
+					<div class="pet-action-editor-action-group__copy">
 						<p class="pet-console-section__eyebrow">${groupDefinition.stateGroupTag}</p>
 						<h4>${groupDefinition.name}</h4>
 						<p>${groupDefinition.description}</p>
 					</div>
-					<p class="pet-terminal-action-group__meta">${summaryMeta}</p>
+					<p class="pet-action-editor-action-group__meta">${summaryMeta}</p>
 					<button
 						class="pet-console-button pet-console-button--ghost"
 						type="button"
-						data-terminal-delete-action-group="${actionGroup.id}"
+						data-action-editor-delete-action-group="${actionGroup.id}"
 					>
 						删除
 					</button>
@@ -1772,19 +1772,19 @@ function renderFreeActivityCreatedActionGroupCards({
 function renderFreeActivityDetailPanel({
 	actionGroups,
 }: {
-	actionGroups: readonly PetTerminalActionGroup[];
+	actionGroups: readonly PetActionEditorActionGroup[];
 }): string {
 	return `
-		<section class="pet-terminal-state-group-detail" data-terminal-state-group-detail="free-activity">
-			<div class="pet-terminal-state-group-detail__header">
+		<section class="pet-action-editor-state-group-detail" data-action-editor-state-group-detail="free-activity">
+			<div class="pet-action-editor-state-group-detail__header">
 				<div class="pet-console-section__heading">
 					<p class="pet-console-section__eyebrow">free-activity</p>
 					<h3>自由活动动作组</h3>
 					<p class="pet-console-section__caption">在这里创建和删除用户动作组，创建结果会写入 preferences 的 createdActionGroups。</p>
 				</div>
-				<button class="pet-console-button pet-console-button--primary" type="button" data-terminal-add-action-group="free-activity">添加动作组</button>
+				<button class="pet-console-button pet-console-button--primary" type="button" data-action-editor-add-action-group="free-activity">添加动作组</button>
 			</div>
-			<div class="pet-terminal-state-group-detail__content" data-terminal-created-action-groups>
+			<div class="pet-action-editor-state-group-detail__content" data-action-editor-created-action-groups>
 				${renderFreeActivityCreatedActionGroupCards({ actionGroups })}
 			</div>
 		</section>
@@ -1831,7 +1831,7 @@ function renderConsoleMarkup({
 	dividerPercent,
 	appearance,
 	appearanceSources,
-	terminalActionGroupSettings,
+	actionEditorActionGroupSettings,
 	createdActionGroups,
 	bundledGalleryItems,
 	gallerySystemItemNames,
@@ -1841,13 +1841,13 @@ function renderConsoleMarkup({
 	openGalleryMenuId,
 	openSuiteMenuId,
 	pendingDeleteSuiteId,
-	activeTerminalAssetsPage,
-	activeTerminalPickerSlot,
-	activeTerminalStateGroupId,
-	activeTerminalActionGroupFilter,
-	activeTerminalActionGroupPage,
-	terminalPickerSearchQuery,
-	terminalPickerCurrentItemId,
+	activeActionEditorAssetsPage,
+	activeActionEditorPickerSlot,
+	activeActionEditorStateGroupId,
+	activeActionEditorActionGroupFilter,
+	activeActionEditorActionGroupPage,
+	actionEditorPickerSearchQuery,
+	actionEditorPickerCurrentItemId,
 }: {
 	petScale: number;
 	idleRestDelayMs: number;
@@ -1855,21 +1855,21 @@ function renderConsoleMarkup({
 	dividerPercent: number;
 	appearance: PetAppearanceConfig;
 	appearanceSources: Partial<Record<PetVisualSlot, string>>;
-	terminalActionGroupSettings: Partial<
+	actionEditorActionGroupSettings: Partial<
 		Record<PetVisualSlot, PetActionGroupSetting>
 	>;
-	createdActionGroups: PetTerminalCreatedActionGroupInput[];
+	createdActionGroups: PetActionEditorCreatedActionGroupInput[];
 	activeSection: PetConsoleSection;
 	openGalleryMenuId: string | null;
 	openSuiteMenuId: string | null;
 	pendingDeleteSuiteId: string | null;
-	activeTerminalAssetsPage: PetTerminalAssetsPage;
-	activeTerminalPickerSlot: PetVisualSlot | null;
-	activeTerminalStateGroupId: "free-activity" | null;
-	activeTerminalActionGroupFilter: PetTerminalActionGroupFilter;
-	activeTerminalActionGroupPage: number;
-	terminalPickerSearchQuery: string;
-	terminalPickerCurrentItemId: string | null;
+	activeActionEditorAssetsPage: PetActionEditorAssetsPage;
+	activeActionEditorPickerSlot: PetVisualSlot | null;
+	activeActionEditorStateGroupId: "free-activity" | null;
+	activeActionEditorActionGroupFilter: PetActionEditorActionGroupFilter;
+	activeActionEditorActionGroupPage: number;
+	actionEditorPickerSearchQuery: string;
+	actionEditorPickerCurrentItemId: string | null;
 	bundledGalleryItems: readonly BundledSystemGalleryItem[];
 	gallerySystemItemNames: Record<string, string>;
 	suiteLibrary: PetSuiteLibrary;
@@ -1892,20 +1892,20 @@ function renderConsoleMarkup({
 	const galleryPanelSystemItems = isDefaultPetSuite(activeSuite)
 		? systemGalleryItems
 		: [];
-	const terminalModel = createDesktopPetTerminalModel({
+	const actionEditorModel = createDesktopPetActionEditorModel({
 		appearanceSources,
-		actionGroupSettings: terminalActionGroupSettings,
+		actionGroupSettings: actionEditorActionGroupSettings,
 		createdActionGroups,
 	});
-	const terminalOverrideSummary = `${terminalModel.actionGroups.length} 个动作组 · ${customizedCount} 个图片覆盖`;
-	const activeTerminalPickerActionGroup =
-		activeTerminalPickerSlot === null
+	const actionEditorOverrideSummary = `${actionEditorModel.actionGroups.length} 个动作组 · ${customizedCount} 个图片覆盖`;
+	const activeActionEditorPickerActionGroup =
+		activeActionEditorPickerSlot === null
 			? null
-			: (terminalModel.actionGroups.find(
-					(actionGroup) => actionGroup.slot === activeTerminalPickerSlot,
+			: (actionEditorModel.actionGroups.find(
+					(actionGroup) => actionGroup.slot === activeActionEditorPickerSlot,
 				) ?? null);
 	const overrideSummary =
-		customizedCount === 0 ? "Ready with default kit" : terminalOverrideSummary;
+		customizedCount === 0 ? "Ready with default kit" : actionEditorOverrideSummary;
 	const metricsMarkup = renderConsoleMetrics({
 		petScale,
 		idleRestDelayMs,
@@ -1952,7 +1952,7 @@ function renderConsoleMarkup({
 					<div class="pet-console-summary-hero" data-console-summary="hero">
 						<p class="pet-console-section__eyebrow">Overview</p>
 						<h2>Control Panel</h2>
-						<p class="pet-console-section__caption">先看当前状态，再进入终端、图库、节奏或高级设置。</p>
+						<p class="pet-console-section__caption">先看当前状态，再进入动作编辑、图库、节奏或高级设置。</p>
 					</div>
 					<div class="pet-console-summary-list" aria-label="Current configuration summary">
 						${overviewSummaryRows}
@@ -1972,35 +1972,35 @@ function renderConsoleMarkup({
 						<div class="pet-console-section__header">
 							<div class="pet-console-section__heading">
 								<p class="pet-console-section__eyebrow">Assets</p>
-								<h2>桌宠终端</h2>
+								<h2>动作编辑</h2>
 								<p class="pet-console-section__caption">默认直接展示动作组平铺卡片；图片覆盖继续即时写入偏好并同步到当前桌宠外观，选择器返回后回到同一平铺列表。</p>
 							</div>
 						</div>
 						${
-							activeTerminalPickerActionGroup &&
-							activeTerminalAssetsPage === "picker" &&
-							activeTerminalPickerSlot
-								? renderTerminalPickerPage({
-										actionGroup: activeTerminalPickerActionGroup,
-										slot: activeTerminalPickerSlot,
+							activeActionEditorPickerActionGroup &&
+							activeActionEditorAssetsPage === "picker" &&
+							activeActionEditorPickerSlot
+								? renderActionEditorPickerPage({
+										actionGroup: activeActionEditorPickerActionGroup,
+										slot: activeActionEditorPickerSlot,
 										appearance,
 										systemItems: systemGalleryItems,
 										galleryItems: scopedGalleryItems,
-										searchQuery: terminalPickerSearchQuery,
-										currentItemId: terminalPickerCurrentItemId,
+										searchQuery: actionEditorPickerSearchQuery,
+										currentItemId: actionEditorPickerCurrentItemId,
 										preferencesSnapshot: { gallerySystemItemNames },
 									})
-								: renderTerminalActionCardList({
-										actionGroups: terminalModel.actionGroups,
+								: renderActionEditorActionCardList({
+										actionGroups: actionEditorModel.actionGroups,
 										appearance,
-										activeFilter: activeTerminalActionGroupFilter,
-										activePage: activeTerminalActionGroupPage,
+										activeFilter: activeActionEditorActionGroupFilter,
+										activePage: activeActionEditorActionGroupPage,
 									})
 						}
 						${
-							activeTerminalStateGroupId === "free-activity"
+							activeActionEditorStateGroupId === "free-activity"
 								? renderFreeActivityDetailPanel({
-										actionGroups: terminalModel.actionGroups,
+										actionGroups: actionEditorModel.actionGroups,
 									})
 								: ""
 						}
@@ -2225,13 +2225,13 @@ export function mountPetConsoleApp(
 	let activeSection: PetConsoleSection = isPetConsoleSection(initialSection)
 		? initialSection
 		: "overview";
-	let activeTerminalAssetsPage: PetTerminalAssetsPage = "list";
-	let activeTerminalPickerSlot: PetVisualSlot | null = null;
-	let activeTerminalStateGroupId: "free-activity" | null = null;
-	let activeTerminalActionGroupFilter: PetTerminalActionGroupFilter = "all";
-	let activeTerminalActionGroupPage = 1;
-	let terminalPickerSearchQuery = "";
-	let terminalPickerCurrentItemId: string | null = null;
+	let activeActionEditorAssetsPage: PetActionEditorAssetsPage = "list";
+	let activeActionEditorPickerSlot: PetVisualSlot | null = null;
+	let activeActionEditorStateGroupId: "free-activity" | null = null;
+	let activeActionEditorActionGroupFilter: PetActionEditorActionGroupFilter = "all";
+	let activeActionEditorActionGroupPage = 1;
+	let actionEditorPickerSearchQuery = "";
+	let actionEditorPickerCurrentItemId: string | null = null;
 	let openGalleryMenuId: string | null = null;
 	let openSuiteMenuId: string | null = null;
 	let pendingDeleteSuiteId: string | null = null;
@@ -2240,15 +2240,15 @@ export function mountPetConsoleApp(
 	let suiteRootEventsController: AbortController | null = null;
 	let isExportingSuitePackage = false;
 	let isImportingSuitePackage = false;
-	const terminalOncePreviewTimers = new Set<ReturnType<typeof setTimeout>>();
+	const actionEditorOncePreviewTimers = new Set<ReturnType<typeof setTimeout>>();
 	let isApplyingLocalPreferenceWrite = false;
 	let detachDividerDragListeners: (() => void) | null = null;
 
-	function clearTerminalOncePreviewTimers(): void {
-		terminalOncePreviewTimers.forEach((timerId) => {
+	function clearActionEditorOncePreviewTimers(): void {
+		actionEditorOncePreviewTimers.forEach((timerId) => {
 			clearTimeout(timerId);
 		});
-		terminalOncePreviewTimers.clear();
+		actionEditorOncePreviewTimers.clear();
 	}
 
 	function clearDividerDragListeners(): void {
@@ -2256,18 +2256,18 @@ export function mountPetConsoleApp(
 		detachDividerDragListeners = null;
 	}
 
-	function setTerminalPreviewActionState(preview: HTMLElement): void {
-		const actionId = preview.dataset.terminalPreviewActionId;
+	function setActionEditorPreviewActionState(preview: HTMLElement): void {
+		const actionId = preview.dataset.actionEditorPreviewActionId;
 
 		if (!actionId) {
 			return;
 		}
 
-		preview.dataset.terminalRuntimePreview = "action";
+		preview.dataset.actionEditorRuntimePreview = "action";
 		preview.dataset.petAppliedActionId = actionId;
 		preview.dataset.petPlaybackMode = "once";
 
-		const effectPresets = preview.dataset.terminalPreviewEffectPresets;
+		const effectPresets = preview.dataset.actionEditorPreviewEffectPresets;
 		if (effectPresets && effectPresets.trim().length > 0) {
 			preview.dataset.petEffectPresets = effectPresets;
 		} else {
@@ -2275,21 +2275,21 @@ export function mountPetConsoleApp(
 		}
 
 		preview
-			.closest<HTMLElement>("[data-terminal-preview-stage]")
-			?.setAttribute("data-terminal-preview-stage", "runtime-action");
+			.closest<HTMLElement>("[data-action-editor-preview-stage]")
+			?.setAttribute("data-action-editor-preview-stage", "runtime-action");
 	}
 
-	function setTerminalPreviewIdleState(preview: HTMLElement): void {
-		preview.dataset.terminalRuntimePreview = "idle";
+	function setActionEditorPreviewIdleState(preview: HTMLElement): void {
+		preview.dataset.actionEditorRuntimePreview = "idle";
 		delete preview.dataset.petAppliedActionId;
 		delete preview.dataset.petPlaybackMode;
 		delete preview.dataset.petEffectPresets;
 		preview
-			.closest<HTMLElement>("[data-terminal-preview-stage]")
-			?.setAttribute("data-terminal-preview-stage", "runtime-idle");
+			.closest<HTMLElement>("[data-action-editor-preview-stage]")
+			?.setAttribute("data-action-editor-preview-stage", "runtime-idle");
 	}
 
-	function parseTerminalPreviewEffectPresets(
+	function parseActionEditorPreviewEffectPresets(
 		effectPresets: string | undefined,
 	): PetActionEffectPreset[] {
 		if (!effectPresets) {
@@ -2304,60 +2304,60 @@ export function mountPetConsoleApp(
 			);
 	}
 
-	function getTerminalPreviewOnceDurationMs(preview: HTMLElement): number {
+	function getActionEditorPreviewOnceDurationMs(preview: HTMLElement): number {
 		return Math.max(
 			1,
 			getRequiredMotionDurationMsForPresets(
-				parseTerminalPreviewEffectPresets(
-					preview.dataset.terminalPreviewEffectPresets,
+				parseActionEditorPreviewEffectPresets(
+					preview.dataset.actionEditorPreviewEffectPresets,
 				),
 			),
 		);
 	}
 
-	function scheduleTerminalOncePreviewCycle(preview: HTMLElement): void {
+	function scheduleActionEditorOncePreviewCycle(preview: HTMLElement): void {
 		if (!root.contains(preview)) {
 			return;
 		}
 
-		const onceDurationMs = getTerminalPreviewOnceDurationMs(preview);
+		const onceDurationMs = getActionEditorPreviewOnceDurationMs(preview);
 		const actionTimerId = setTimeout(() => {
-			terminalOncePreviewTimers.delete(actionTimerId);
+			actionEditorOncePreviewTimers.delete(actionTimerId);
 
 			if (!root.contains(preview)) {
 				return;
 			}
 
-			setTerminalPreviewIdleState(preview);
+			setActionEditorPreviewIdleState(preview);
 
 			const idleHoldMs = Math.max(
 				0,
-				TERMINAL_ONCE_PREVIEW_CYCLE_DURATION_MS - onceDurationMs,
+				ACTION_EDITOR_ONCE_PREVIEW_CYCLE_DURATION_MS - onceDurationMs,
 			);
 			const restartTimerId = setTimeout(() => {
-				terminalOncePreviewTimers.delete(restartTimerId);
+				actionEditorOncePreviewTimers.delete(restartTimerId);
 
 				if (!root.contains(preview)) {
 					return;
 				}
 
-				setTerminalPreviewActionState(preview);
-				scheduleTerminalOncePreviewCycle(preview);
+				setActionEditorPreviewActionState(preview);
+				scheduleActionEditorOncePreviewCycle(preview);
 			}, idleHoldMs);
 
-			terminalOncePreviewTimers.add(restartTimerId);
+			actionEditorOncePreviewTimers.add(restartTimerId);
 		}, onceDurationMs);
 
-		terminalOncePreviewTimers.add(actionTimerId);
+		actionEditorOncePreviewTimers.add(actionTimerId);
 	}
 
-	function armTerminalOncePreviewLifecycles(): void {
+	function armActionEditorOncePreviewLifecycles(): void {
 		Array.from(
 			root.querySelectorAll<HTMLElement>(
-				'[data-terminal-runtime-preview="action"][data-pet-playback-mode="once"][data-terminal-preview-action-id]',
+				'[data-action-editor-runtime-preview="action"][data-pet-playback-mode="once"][data-action-editor-preview-action-id]',
 			),
 		).forEach((preview) => {
-			scheduleTerminalOncePreviewCycle(preview);
+			scheduleActionEditorOncePreviewCycle(preview);
 		});
 	}
 
@@ -2394,22 +2394,22 @@ export function mountPetConsoleApp(
 		}
 	}
 
-	function resetTerminalPickerState(): void {
-		activeTerminalPickerSlot = null;
-		terminalPickerSearchQuery = "";
-		terminalPickerCurrentItemId = null;
+	function resetActionEditorPickerState(): void {
+		activeActionEditorPickerSlot = null;
+		actionEditorPickerSearchQuery = "";
+		actionEditorPickerCurrentItemId = null;
 	}
 
-	function openTerminalPickerForSlot(slot: PetVisualSlot): void {
-		activeTerminalAssetsPage = "picker";
-		activeTerminalPickerSlot = slot;
-		terminalPickerSearchQuery = "";
-		terminalPickerCurrentItemId = null;
+	function openActionEditorPickerForSlot(slot: PetVisualSlot): void {
+		activeActionEditorAssetsPage = "picker";
+		activeActionEditorPickerSlot = slot;
+		actionEditorPickerSearchQuery = "";
+		actionEditorPickerCurrentItemId = null;
 		openGalleryMenuId = null;
 		syncMarkup();
 	}
 
-	function createTerminalPickerCatalog(
+	function createActionEditorPickerCatalog(
 		preferencesSnapshot: typeof preferences = preferences,
 	): {
 		systemItems: PetSystemGalleryItem[];
@@ -2440,7 +2440,7 @@ export function mountPetConsoleApp(
 		};
 	}
 
-	function refreshTerminalPickerCatalog(): {
+	function refreshActionEditorPickerCatalog(): {
 		systemItems: PetSystemGalleryItem[];
 		galleryItems: PetGalleryItem[];
 		allItems: (PetGalleryItem | PetSystemGalleryItem)[];
@@ -2449,7 +2449,7 @@ export function mountPetConsoleApp(
 			installedAssetRegistry,
 		});
 		syncPreferencesSnapshot(latestPreferences);
-		return createTerminalPickerCatalog(latestPreferences);
+		return createActionEditorPickerCatalog(latestPreferences);
 	}
 
 	function createGalleryCatalog(
@@ -2459,7 +2459,7 @@ export function mountPetConsoleApp(
 		galleryItems: PetGalleryItem[];
 		allItems: (PetGalleryItem | PetSystemGalleryItem)[];
 	} {
-		const catalog = createTerminalPickerCatalog(preferencesSnapshot);
+		const catalog = createActionEditorPickerCatalog(preferencesSnapshot);
 		const userItemSources = new Set(
 			catalog.galleryItems.map((item) => item.src.trim()),
 		);
@@ -2534,12 +2534,12 @@ export function mountPetConsoleApp(
 		syncConsoleMetrics();
 	}
 
-	function syncTerminalActionGroupPanel(slot: PetVisualSlot): void {
-		const panelState = resolveTerminalActionGroupPanelState({
+	function syncActionEditorActionGroupPanel(slot: PetVisualSlot): void {
+		const panelState = resolveActionEditorActionGroupPanelState({
 			slot,
 			appearance: appearanceConfig,
 			appearanceSources: preferences.appearanceSources,
-			actionGroupSettings: preferences.terminalActionGroupSettings,
+			actionGroupSettings: preferences.actionEditorActionGroupSettings,
 		});
 
 		if (!panelState) {
@@ -2555,33 +2555,33 @@ export function mountPetConsoleApp(
 			previewMediaMarkup,
 		} = panelState;
 		const summaryMeta = root.querySelector<HTMLElement>(
-			`[data-terminal-summary-meta="${slot}"]`,
+			`[data-action-editor-summary-meta="${slot}"]`,
 		);
 		const statusOutput = root.querySelector<HTMLElement>(
 			`[data-settings-status="${slot}"]`,
 		);
 		const durationOutput = root.querySelector<HTMLOutputElement>(
-			`[data-terminal-duration-output="${slot}"]`,
+			`[data-action-editor-duration-output="${slot}"]`,
 		);
 		const durationInput = root.querySelector<HTMLInputElement>(
-			`[data-terminal-duration="${slot}"]`,
+			`[data-action-editor-duration="${slot}"]`,
 		);
 		const actionTemplateSelect = root.querySelector<HTMLSelectElement>(
-			`[data-terminal-action-template="${slot}"]`,
+			`[data-action-editor-action-template="${slot}"]`,
 		);
 		const templatePlaybackOutput = root.querySelector<HTMLOutputElement>(
-			`[data-terminal-template-playback="${slot}"]`,
+			`[data-action-editor-template-playback="${slot}"]`,
 		);
 		const previewWrap = root.querySelector<HTMLElement>(
-			`[data-terminal-preview-trigger="${slot}"] .pet-console-asset-card__preview-wrap`,
+			`[data-action-editor-preview-trigger="${slot}"] .pet-console-asset-card__preview-wrap`,
 		);
 
 		if (summaryMeta) {
 			summaryMeta.setAttribute(
-				"data-terminal-runtime-action-summary",
+				"data-action-editor-runtime-action-summary",
 				runtimeActionSummary,
 			);
-			summaryMeta.textContent = formatTerminalActionSummaryMeta({
+			summaryMeta.textContent = formatActionEditorActionSummaryMeta({
 				durationMs,
 				runtimeActionSummary,
 				statusLabel,
@@ -2609,17 +2609,17 @@ export function mountPetConsoleApp(
 		}
 
 		if (previewWrap) {
-			clearTerminalOncePreviewTimers();
+			clearActionEditorOncePreviewTimers();
 			previewWrap.innerHTML = `
 				<span class="pet-console-asset-card__preview-label">Preview</span>
 				${previewMediaMarkup}
 				<span
-					class="pet-terminal-action-card__preview-overlay"
-					data-terminal-preview-overlay="${slot}"
+					class="pet-action-editor-action-card__preview-overlay"
+					data-action-editor-preview-overlay="${slot}"
 					aria-hidden="true"
 				>更换图片</span>
 			`.trim();
-			armTerminalOncePreviewLifecycles();
+			armActionEditorOncePreviewLifecycles();
 		}
 	}
 
@@ -2666,7 +2666,7 @@ export function mountPetConsoleApp(
 		suiteRootEventsController?.abort();
 		suiteRootEventsController = null;
 		clearDividerDragListeners();
-		clearTerminalOncePreviewTimers();
+		clearActionEditorOncePreviewTimers();
 
 		consoleMarkupHost.innerHTML = renderConsoleMarkup({
 			petScale: preferences.petScale,
@@ -2677,7 +2677,7 @@ export function mountPetConsoleApp(
 			appearanceSources: preferences.appearanceSources,
 			gallerySystemItemNames: preferences.gallerySystemItemNames,
 			suiteLibrary: preferences.suiteLibrary,
-			terminalActionGroupSettings: preferences.terminalActionGroupSettings,
+			actionEditorActionGroupSettings: preferences.actionEditorActionGroupSettings,
 			createdActionGroups: preferences.createdActionGroups,
 			traitsDraft,
 			bundledGalleryItems,
@@ -2685,15 +2685,15 @@ export function mountPetConsoleApp(
 			openGalleryMenuId,
 			openSuiteMenuId,
 			pendingDeleteSuiteId,
-			activeTerminalAssetsPage,
-			activeTerminalPickerSlot,
-			activeTerminalStateGroupId,
-			activeTerminalActionGroupFilter,
-			activeTerminalActionGroupPage,
-			terminalPickerSearchQuery,
-			terminalPickerCurrentItemId,
+			activeActionEditorAssetsPage,
+			activeActionEditorPickerSlot,
+			activeActionEditorStateGroupId,
+			activeActionEditorActionGroupFilter,
+			activeActionEditorActionGroupPage,
+			actionEditorPickerSearchQuery,
+			actionEditorPickerCurrentItemId,
 		});
-		armTerminalOncePreviewLifecycles();
+		armActionEditorOncePreviewLifecycles();
 
 		const sectionActions = Array.from(
 			root.querySelectorAll<HTMLElement>("[data-console-target]"),
@@ -2711,9 +2711,9 @@ export function mountPetConsoleApp(
 				openGalleryMenuId = null;
 				openSuiteMenuId = null;
 				pendingDeleteSuiteId = null;
-				resetTerminalPickerState();
+				resetActionEditorPickerState();
 				if (target === "assets") {
-					activeTerminalAssetsPage = "list";
+					activeActionEditorAssetsPage = "list";
 				}
 				syncMarkup();
 			});
@@ -2931,7 +2931,7 @@ export function mountPetConsoleApp(
 					applyLocalPreferenceUpdate(() =>
 						preferencesService.replacePreferences(importResult.preferences),
 					);
-					resetTerminalPickerState();
+					resetActionEditorPickerState();
 					openGalleryMenuId = null;
 					openSuiteMenuId = null;
 					pendingDeleteSuiteId = null;
@@ -3012,7 +3012,7 @@ export function mountPetConsoleApp(
 					);
 					const nextSuite = resolveActivePetSuite(nextPreferences.suiteLibrary);
 
-					resetTerminalPickerState();
+					resetActionEditorPickerState();
 					openGalleryMenuId = null;
 					openSuiteMenuId = null;
 					pendingDeleteSuiteId = null;
@@ -3095,7 +3095,7 @@ export function mountPetConsoleApp(
 				);
 				openSuiteMenuId = null;
 				pendingDeleteSuiteId = null;
-				resetTerminalPickerState();
+				resetActionEditorPickerState();
 				syncMarkup();
 				toastController.show({
 					title: "套组已删除",
@@ -3227,7 +3227,7 @@ export function mountPetConsoleApp(
 			const openGalleryDetailWindow = async (
 				itemId: string | null,
 			): Promise<void> => {
-				const galleryItem = findTerminalPickerItemById(
+				const galleryItem = findActionEditorPickerItemById(
 					createGalleryCatalog().allItems,
 					itemId,
 				);
@@ -3494,50 +3494,50 @@ export function mountPetConsoleApp(
 		}
 
 		if (activeSection === "assets") {
-			const terminalModel = createDesktopPetTerminalModel({
+			const actionEditorModel = createDesktopPetActionEditorModel({
 				appearanceSources: preferences.appearanceSources,
-				actionGroupSettings: preferences.terminalActionGroupSettings,
+				actionGroupSettings: preferences.actionEditorActionGroupSettings,
 				createdActionGroups: preferences.createdActionGroups,
 			});
 			const freeActivityDetailToggle = root.querySelector<HTMLButtonElement>(
-				'[data-terminal-open-group="free-activity"]',
+				'[data-action-editor-open-group="free-activity"]',
 			);
 
 			freeActivityDetailToggle?.addEventListener("click", () => {
-				activeTerminalStateGroupId =
-					activeTerminalStateGroupId === "free-activity"
+				activeActionEditorStateGroupId =
+					activeActionEditorStateGroupId === "free-activity"
 						? null
 						: "free-activity";
 				syncMarkup();
 			});
 
-			if (activeTerminalAssetsPage === "list") {
+			if (activeActionEditorAssetsPage === "list") {
 				const actionCards = Array.from(
-					root.querySelectorAll<HTMLElement>("[data-terminal-action-card]"),
+					root.querySelectorAll<HTMLElement>("[data-action-editor-action-card]"),
 				);
 				const filterActions = Array.from(
 					root.querySelectorAll<HTMLButtonElement>(
-						"[data-terminal-state-filter]",
+						"[data-action-editor-state-filter]",
 					),
 				);
 				const previousPageAction = root.querySelector<HTMLButtonElement>(
-					'[data-terminal-pagination="previous"]',
+					'[data-action-editor-pagination="previous"]',
 				);
 				const nextPageAction = root.querySelector<HTMLButtonElement>(
-					'[data-terminal-pagination="next"]',
+					'[data-action-editor-pagination="next"]',
 				);
 				const resultSummary = root.querySelector<HTMLElement>(
-					"[data-terminal-list-summary]",
+					"[data-action-editor-list-summary]",
 				);
 				const paginationStatus = root.querySelector<HTMLElement>(
-					"[data-terminal-pagination-status]",
+					"[data-action-editor-pagination-status]",
 				);
 
 				const getActiveFilterLabel = (): string => {
 					const activeAction = filterActions.find(
 						(action) =>
-							action.dataset.terminalStateFilter ===
-							activeTerminalActionGroupFilter,
+							action.dataset.actionEditorStateFilter ===
+							activeActionEditorActionGroupFilter,
 					);
 
 					return activeAction?.textContent?.trim() ?? "全部";
@@ -3546,25 +3546,25 @@ export function mountPetConsoleApp(
 				const getVisibleCardCandidates = (): HTMLElement[] =>
 					actionCards.filter(
 						(card) =>
-							activeTerminalActionGroupFilter === "all" ||
-							card.dataset.terminalStateGroup ===
-								activeTerminalActionGroupFilter,
+							activeActionEditorActionGroupFilter === "all" ||
+							card.dataset.actionEditorStateGroup ===
+								activeActionEditorActionGroupFilter,
 					);
 
-				const syncTerminalActionGroupListView = (): void => {
+				const syncActionEditorActionGroupListView = (): void => {
 					const candidates = getVisibleCardCandidates();
-					const pageCount = getTerminalActionGroupPageCount(candidates.length);
-					activeTerminalActionGroupPage = Math.min(
-						Math.max(activeTerminalActionGroupPage, 1),
+					const pageCount = getActionEditorActionGroupPageCount(candidates.length);
+					activeActionEditorActionGroupPage = Math.min(
+						Math.max(activeActionEditorActionGroupPage, 1),
 						pageCount,
 					);
 					const startIndex =
-						(activeTerminalActionGroupPage - 1) *
-						TERMINAL_ACTION_GROUPS_PER_PAGE;
+						(activeActionEditorActionGroupPage - 1) *
+						ACTION_EDITOR_ACTION_GROUPS_PER_PAGE;
 					const visibleCards = new Set(
 						candidates.slice(
 							startIndex,
-							startIndex + TERMINAL_ACTION_GROUPS_PER_PAGE,
+							startIndex + ACTION_EDITOR_ACTION_GROUPS_PER_PAGE,
 						),
 					);
 
@@ -3575,8 +3575,8 @@ export function mountPetConsoleApp(
 					filterActions.forEach((action) => {
 						action.setAttribute(
 							"aria-pressed",
-							action.dataset.terminalStateFilter ===
-								activeTerminalActionGroupFilter
+							action.dataset.actionEditorStateFilter ===
+								activeActionEditorActionGroupFilter
 								? "true"
 								: "false",
 						);
@@ -3587,48 +3587,48 @@ export function mountPetConsoleApp(
 					}
 
 					if (paginationStatus) {
-						paginationStatus.textContent = `第 ${activeTerminalActionGroupPage}/${pageCount} 页`;
+						paginationStatus.textContent = `第 ${activeActionEditorActionGroupPage}/${pageCount} 页`;
 					}
 
 					if (previousPageAction) {
-						previousPageAction.disabled = activeTerminalActionGroupPage <= 1;
+						previousPageAction.disabled = activeActionEditorActionGroupPage <= 1;
 					}
 
 					if (nextPageAction) {
 						nextPageAction.disabled =
-							activeTerminalActionGroupPage >= pageCount;
+							activeActionEditorActionGroupPage >= pageCount;
 					}
 				};
 
 				filterActions.forEach((action) => {
 					action.addEventListener("click", () => {
-						const nextFilter = action.dataset.terminalStateFilter;
+						const nextFilter = action.dataset.actionEditorStateFilter;
 
 						if (!nextFilter) {
 							return;
 						}
 
-						activeTerminalActionGroupFilter =
-							nextFilter as PetTerminalActionGroupFilter;
-						activeTerminalActionGroupPage = 1;
-						syncTerminalActionGroupListView();
+						activeActionEditorActionGroupFilter =
+							nextFilter as PetActionEditorActionGroupFilter;
+						activeActionEditorActionGroupPage = 1;
+						syncActionEditorActionGroupListView();
 					});
 				});
 
 				previousPageAction?.addEventListener("click", () => {
-					activeTerminalActionGroupPage -= 1;
-					syncTerminalActionGroupListView();
+					activeActionEditorActionGroupPage -= 1;
+					syncActionEditorActionGroupListView();
 				});
 
 				nextPageAction?.addEventListener("click", () => {
-					activeTerminalActionGroupPage += 1;
-					syncTerminalActionGroupListView();
+					activeActionEditorActionGroupPage += 1;
+					syncActionEditorActionGroupListView();
 				});
 
-				syncTerminalActionGroupListView();
+				syncActionEditorActionGroupListView();
 
 				actionCards.forEach((actionCard) => {
-					const slot = actionCard.dataset.terminalActionCard as
+					const slot = actionCard.dataset.actionEditorActionCard as
 						| PetVisualSlot
 						| undefined;
 
@@ -3638,20 +3638,20 @@ export function mountPetConsoleApp(
 
 					const chooseLibraryAction =
 						actionCard.querySelector<HTMLButtonElement>(
-							`[data-terminal-choose-library="${slot}"]`,
+							`[data-action-editor-choose-library="${slot}"]`,
 						);
 					const previewTrigger = actionCard.querySelector<HTMLButtonElement>(
-						`[data-terminal-preview-trigger="${slot}"]`,
+						`[data-action-editor-preview-trigger="${slot}"]`,
 					);
 					const resetAction = actionCard.querySelector<HTMLButtonElement>(
-						`[data-action="reset-terminal-asset"][data-slot="${slot}"]`,
+						`[data-action="reset-action-editor-asset"][data-slot="${slot}"]`,
 					);
 					const durationInput = actionCard.querySelector<HTMLInputElement>(
-						`[data-terminal-duration="${slot}"]`,
+						`[data-action-editor-duration="${slot}"]`,
 					);
 					const actionTemplateSelect =
 						actionCard.querySelector<HTMLSelectElement>(
-							`[data-terminal-action-template="${slot}"]`,
+							`[data-action-editor-action-template="${slot}"]`,
 						);
 
 					if (
@@ -3662,13 +3662,13 @@ export function mountPetConsoleApp(
 						!actionTemplateSelect
 					) {
 						throw new Error(
-							`Console terminal controls for ${slot} failed to mount`,
+							`Console actionEditor controls for ${slot} failed to mount`,
 						);
 					}
 
 					const persistActionGroupSettings = (): void => {
 						applyLocalPreferenceUpdate(() =>
-							preferencesService.setTerminalActionGroupSetting(slot, {
+							preferencesService.setActionEditorActionGroupSetting(slot, {
 								durationMs: clampRestDurationMs(Number(durationInput.value)),
 								selectedAppliedActionId: actionTemplateSelect.value || null,
 							}),
@@ -3677,12 +3677,12 @@ export function mountPetConsoleApp(
 
 					const persistDurationSettings = (): void => {
 						persistActionGroupSettings();
-						syncTerminalActionGroupPanel(slot);
+						syncActionEditorActionGroupPanel(slot);
 					};
 
 					const persistSelectedAction = (): void => {
 						persistActionGroupSettings();
-						syncTerminalActionGroupPanel(slot);
+						syncActionEditorActionGroupPanel(slot);
 					};
 					const actionGroupTitle =
 						actionCard.querySelector<HTMLElement>("h3")?.textContent?.trim() ??
@@ -3692,18 +3692,18 @@ export function mountPetConsoleApp(
 					);
 
 					chooseLibraryAction.addEventListener("click", () => {
-						openTerminalPickerForSlot(slot);
+						openActionEditorPickerForSlot(slot);
 					});
 
 					previewTrigger.addEventListener("click", () => {
-						openTerminalPickerForSlot(slot);
+						openActionEditorPickerForSlot(slot);
 					});
 
 					resetAction.addEventListener("click", () => {
 						applyLocalPreferenceUpdate(() =>
 							preferencesService.resetAppearanceSource(slot),
 						);
-						terminalPickerCurrentItemId = null;
+						actionEditorPickerCurrentItemId = null;
 						syncMarkup();
 						toastController.show({
 							title: "已恢复默认图片",
@@ -3741,13 +3741,13 @@ export function mountPetConsoleApp(
 					});
 				});
 
-				if (activeTerminalStateGroupId === "free-activity") {
+				if (activeActionEditorStateGroupId === "free-activity") {
 					const addActionGroupButton = root.querySelector<HTMLButtonElement>(
-						'[data-terminal-add-action-group="free-activity"]',
+						'[data-action-editor-add-action-group="free-activity"]',
 					);
 					const deleteActionGroupButtons = Array.from(
 						root.querySelectorAll<HTMLButtonElement>(
-							"[data-terminal-delete-action-group]",
+							"[data-action-editor-delete-action-group]",
 						),
 					);
 
@@ -3757,7 +3757,7 @@ export function mountPetConsoleApp(
 						);
 					}
 
-					const templateActionGroup = terminalModel.actionGroups.find(
+					const templateActionGroup = actionEditorModel.actionGroups.find(
 						(actionGroup) =>
 							actionGroup.id === "rest-phone" && actionGroup.source !== "user",
 					);
@@ -3769,7 +3769,7 @@ export function mountPetConsoleApp(
 					}
 
 					const persistCreatedActionGroups = (
-						nextCreatedActionGroups: PetTerminalCreatedActionGroupInput[],
+						nextCreatedActionGroups: PetActionEditorCreatedActionGroupInput[],
 					): void => {
 						applyLocalPreferenceUpdate(() => {
 							const nextPreferences = {
@@ -3793,7 +3793,7 @@ export function mountPetConsoleApp(
 					deleteActionGroupButtons.forEach((deleteButton) => {
 						deleteButton.addEventListener("click", () => {
 							const actionGroupId =
-								deleteButton.dataset.terminalDeleteActionGroup;
+								deleteButton.dataset.actionEditorDeleteActionGroup;
 
 							if (!actionGroupId) {
 								return;
@@ -3809,55 +3809,55 @@ export function mountPetConsoleApp(
 					});
 				}
 			} else if (
-				activeTerminalAssetsPage === "picker" &&
-				activeTerminalPickerSlot
+				activeActionEditorAssetsPage === "picker" &&
+				activeActionEditorPickerSlot
 			) {
-				const slot = activeTerminalPickerSlot;
+				const slot = activeActionEditorPickerSlot;
 				const backAction = root.querySelector<HTMLElement>(
-					"[data-terminal-picker-back]",
+					"[data-action-editor-picker-back]",
 				);
 				const pickerSearchInput = root.querySelector<HTMLInputElement>(
-					"[data-terminal-picker-search]",
+					"[data-action-editor-picker-search]",
 				);
 				const pickerRoot = root.querySelector<HTMLElement>(
-					"[data-terminal-picker]",
+					"[data-action-editor-picker]",
 				);
 
 				if (!backAction || !pickerSearchInput || !pickerRoot) {
 					throw new Error(
-						`Console terminal picker page for ${slot} failed to mount`,
+						`Console actionEditor picker page for ${slot} failed to mount`,
 					);
 				}
 
-				const resolveTerminalPickerState = (): TerminalPickerViewModel => {
-					const pickerCatalog = createTerminalPickerCatalog();
+				const resolveActionEditorPickerState = (): ActionEditorPickerViewModel => {
+					const pickerCatalog = createActionEditorPickerCatalog();
 
-					return resolveTerminalPickerViewModel({
+					return resolveActionEditorPickerViewModel({
 						slot,
 						appearance: appearanceConfig,
 						systemItems: pickerCatalog.systemItems,
 						galleryItems: pickerCatalog.galleryItems,
-						searchQuery: terminalPickerSearchQuery,
+						searchQuery: actionEditorPickerSearchQuery,
 						preferencesSnapshot: preferences,
-						currentItemId: terminalPickerCurrentItemId,
+						currentItemId: actionEditorPickerCurrentItemId,
 					});
 				};
 
-				const syncTerminalPickerSubtree = ({
+				const syncActionEditorPickerSubtree = ({
 					replaceGrid,
 				}: {
 					replaceGrid: boolean;
 				}): void => {
 					const pickerGrid = pickerRoot.querySelector<HTMLElement>(
-						".pet-terminal-picker__grid",
+						".pet-action-editor-picker__grid",
 					);
-					const pickerState = resolveTerminalPickerState();
+					const pickerState = resolveActionEditorPickerState();
 
-					pickerRoot.dataset.terminalPickerAppliedItem =
+					pickerRoot.dataset.actionEditorPickerAppliedItem =
 						pickerState.appliedItemId ?? "";
 
-					if (pickerSearchInput.value !== terminalPickerSearchQuery) {
-						pickerSearchInput.value = terminalPickerSearchQuery;
+					if (pickerSearchInput.value !== actionEditorPickerSearchQuery) {
+						pickerSearchInput.value = actionEditorPickerSearchQuery;
 					}
 
 					if (!pickerGrid) {
@@ -3865,74 +3865,74 @@ export function mountPetConsoleApp(
 					}
 
 					if (replaceGrid) {
-						pickerGrid.innerHTML = renderTerminalPickerItemsMarkup({
+						pickerGrid.innerHTML = renderActionEditorPickerItemsMarkup({
 							...pickerState,
 							preferencesSnapshot: preferences,
 						});
-						attachTerminalPickerItemListeners();
+						attachActionEditorPickerItemListeners();
 						return;
 					}
 
 					Array.from(
 						pickerGrid.querySelectorAll<HTMLButtonElement>(
-							"[data-terminal-picker-item]",
+							"[data-action-editor-picker-item]",
 						),
 					).forEach((item) => {
-						const itemId = item.dataset.terminalPickerItem;
+						const itemId = item.dataset.actionEditorPickerItem;
 
-						item.dataset.terminalPickerItemCurrent =
+						item.dataset.actionEditorPickerItemCurrent =
 							itemId === pickerState.activeCurrentItemId ? "true" : "false";
-						item.dataset.terminalPickerItemApplied =
+						item.dataset.actionEditorPickerItemApplied =
 							itemId === pickerState.appliedItemId ? "true" : "false";
 					});
 				};
 
-				const setTerminalPickerCurrentItem = (itemId: string | null): void => {
-					if (terminalPickerCurrentItemId === itemId) {
+				const setActionEditorPickerCurrentItem = (itemId: string | null): void => {
+					if (actionEditorPickerCurrentItemId === itemId) {
 						return;
 					}
 
-					terminalPickerCurrentItemId = itemId;
-					syncTerminalPickerSubtree({ replaceGrid: false });
+					actionEditorPickerCurrentItemId = itemId;
+					syncActionEditorPickerSubtree({ replaceGrid: false });
 				};
 
-				const attachTerminalPickerItemListeners = (): void => {
+				const attachActionEditorPickerItemListeners = (): void => {
 					Array.from(
 						pickerRoot.querySelectorAll<HTMLButtonElement>(
-							"[data-terminal-picker-item]",
+							"[data-action-editor-picker-item]",
 						),
 					).forEach((item) => {
-						const itemId = item.dataset.terminalPickerItem;
+						const itemId = item.dataset.actionEditorPickerItem;
 
 						if (!itemId) {
 							return;
 						}
 
 						item.addEventListener("mouseenter", () => {
-							setTerminalPickerCurrentItem(itemId);
+							setActionEditorPickerCurrentItem(itemId);
 						});
 
 						item.addEventListener("mouseleave", () => {
-							setTerminalPickerCurrentItem(null);
+							setActionEditorPickerCurrentItem(null);
 						});
 
 						item.addEventListener("focus", () => {
-							setTerminalPickerCurrentItem(itemId);
+							setActionEditorPickerCurrentItem(itemId);
 						});
 
 						item.addEventListener("blur", () => {
-							setTerminalPickerCurrentItem(null);
+							setActionEditorPickerCurrentItem(null);
 						});
 
 						item.addEventListener("click", () => {
-							const pickerCatalog = refreshTerminalPickerCatalog();
-							const resolvedItem = findTerminalPickerItemById(
+							const pickerCatalog = refreshActionEditorPickerCatalog();
+							const resolvedItem = findActionEditorPickerItemById(
 								pickerCatalog.allItems,
 								itemId,
 							);
 
 							if (!resolvedItem) {
-								terminalPickerCurrentItemId = null;
+								actionEditorPickerCurrentItemId = null;
 								syncMarkup();
 								toastController.show({
 									title: "应用失败",
@@ -3947,8 +3947,8 @@ export function mountPetConsoleApp(
 							applyLocalPreferenceUpdate(() =>
 								preferencesService.setAppearanceSource(slot, resolvedItem.src),
 							);
-							activeTerminalAssetsPage = "list";
-							resetTerminalPickerState();
+							activeActionEditorAssetsPage = "list";
+							resetActionEditorPickerState();
 							syncMarkup();
 							toastController.show({
 								title: "图片已应用",
@@ -3960,18 +3960,18 @@ export function mountPetConsoleApp(
 				};
 
 				backAction.addEventListener("click", () => {
-					activeTerminalAssetsPage = "list";
-					resetTerminalPickerState();
+					activeActionEditorAssetsPage = "list";
+					resetActionEditorPickerState();
 					syncMarkup();
 				});
 
 				pickerSearchInput.addEventListener("input", () => {
-					terminalPickerSearchQuery = pickerSearchInput.value;
-					terminalPickerCurrentItemId = null;
-					syncTerminalPickerSubtree({ replaceGrid: true });
+					actionEditorPickerSearchQuery = pickerSearchInput.value;
+					actionEditorPickerCurrentItemId = null;
+					syncActionEditorPickerSubtree({ replaceGrid: true });
 				});
 
-				attachTerminalPickerItemListeners();
+				attachActionEditorPickerItemListeners();
 			}
 		}
 	}
@@ -3993,7 +3993,7 @@ export function mountPetConsoleApp(
 		suiteRootEventsController?.abort();
 		suiteRootEventsController = null;
 		clearDividerDragListeners();
-		clearTerminalOncePreviewTimers();
+		clearActionEditorOncePreviewTimers();
 		unsubscribePreferences();
 		window.removeEventListener("storage", handleStorage);
 		toastController.destroy();
