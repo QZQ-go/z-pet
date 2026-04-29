@@ -2,15 +2,63 @@ import { WebviewWindow } from '@tauri-apps/api/webviewWindow';
 
 export const PET_CHAT_WINDOW_LABEL = 'pet-chat';
 
-const PET_CHAT_WINDOW_WIDTH = 520;
-const PET_CHAT_WINDOW_HEIGHT = 720;
-const PET_CHAT_WINDOW_MIN_WIDTH = 420;
+const PET_CHAT_WINDOW_DEFAULT_WIDTH = 800;
+const PET_CHAT_WINDOW_DEFAULT_HEIGHT = 670;
+const PET_CHAT_WINDOW_MIN_WIDTH = 800;
 const PET_CHAT_WINDOW_MIN_HEIGHT = 560;
+const PET_CHAT_WINDOW_MAX_WIDTH = 980;
+const PET_CHAT_WINDOW_MAX_HEIGHT = 920;
+const PET_CHAT_WINDOW_WIDTH_RATIO = 0.5868;
+const PET_CHAT_WINDOW_HEIGHT_RATIO = 0.792;
+
+function clampWindowDimension(value: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, value));
+}
+
+function resolveAvailableWindowDimension(...values: Array<number | undefined>): number | null {
+  for (const value of values) {
+    if (typeof value === 'number' && Number.isFinite(value) && value > 0) {
+      return value;
+    }
+  }
+
+  return null;
+}
 
 function buildPetChatUrl(): string {
   const chatUrl = new URL(window.location.href);
   chatUrl.searchParams.set('view', 'chat');
   return chatUrl.toString();
+}
+
+function resolvePetChatWindowSize(): { width: number; height: number } {
+  const availableWidth = resolveAvailableWindowDimension(
+    window.screen?.availWidth,
+    window.innerWidth,
+  );
+  const availableHeight = resolveAvailableWindowDimension(
+    window.screen?.availHeight,
+    window.innerHeight,
+  );
+
+  return {
+    width:
+      availableWidth === null
+        ? PET_CHAT_WINDOW_DEFAULT_WIDTH
+        : clampWindowDimension(
+            Math.round(availableWidth * PET_CHAT_WINDOW_WIDTH_RATIO),
+            PET_CHAT_WINDOW_MIN_WIDTH,
+            PET_CHAT_WINDOW_MAX_WIDTH,
+          ),
+    height:
+      availableHeight === null
+        ? PET_CHAT_WINDOW_DEFAULT_HEIGHT
+        : clampWindowDimension(
+            Math.round(availableHeight * PET_CHAT_WINDOW_HEIGHT_RATIO),
+            PET_CHAT_WINDOW_MIN_HEIGHT,
+            PET_CHAT_WINDOW_MAX_HEIGHT,
+          ),
+  };
 }
 
 export async function openPetChatWindow(): Promise<void> {
@@ -23,11 +71,13 @@ export async function openPetChatWindow(): Promise<void> {
       return;
     }
 
+    const initialSize = resolvePetChatWindowSize();
+
     const chatWindow = new WebviewWindow(PET_CHAT_WINDOW_LABEL, {
       url: buildPetChatUrl(),
       title: 'z-pet Chat',
-      width: PET_CHAT_WINDOW_WIDTH,
-      height: PET_CHAT_WINDOW_HEIGHT,
+      width: initialSize.width,
+      height: initialSize.height,
       minWidth: PET_CHAT_WINDOW_MIN_WIDTH,
       minHeight: PET_CHAT_WINDOW_MIN_HEIGHT,
       center: true,

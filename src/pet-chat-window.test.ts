@@ -27,6 +27,18 @@ vi.mock('@tauri-apps/api/webviewWindow', () => ({
 
 import { openPetChatWindow, PET_CHAT_WINDOW_LABEL } from './pet-chat-window';
 
+function getPetChatWindowOptions(): unknown {
+  const call = webviewWindowConstructorMock.mock.calls.find(
+    ([label]) => label === PET_CHAT_WINDOW_LABEL,
+  );
+
+  if (!call) {
+    throw new Error('Expected pet chat window constructor call');
+  }
+
+  return call[1];
+}
+
 describe('pet-chat-window', () => {
   beforeEach(() => {
     vi.resetAllMocks();
@@ -43,28 +55,61 @@ describe('pet-chat-window', () => {
     expect(getByLabelMock).toHaveBeenCalledWith(PET_CHAT_WINDOW_LABEL);
     expect(showMock).toHaveBeenCalledOnce();
     expect(setFocusMock).toHaveBeenCalledOnce();
-    expect(webviewWindowConstructorMock).not.toHaveBeenCalled();
+    expect(
+      webviewWindowConstructorMock.mock.calls.some(
+        ([label]) => label === PET_CHAT_WINDOW_LABEL,
+      ),
+    ).toBe(false);
   });
 
   it('creates a centered chat window routed to view=chat', async () => {
     getByLabelMock.mockResolvedValue(null);
 
+    Object.defineProperty(window.screen, 'availWidth', {
+      configurable: true,
+      value: 1440,
+    });
+    Object.defineProperty(window.screen, 'availHeight', {
+      configurable: true,
+      value: 900,
+    });
+
     await openPetChatWindow();
 
-    expect(webviewWindowConstructorMock).toHaveBeenCalledOnce();
-    expect(webviewWindowConstructorMock.mock.calls[0]?.[0]).toBe(PET_CHAT_WINDOW_LABEL);
-    expect(webviewWindowConstructorMock.mock.calls[0]?.[1]).toMatchObject({
+    expect(getPetChatWindowOptions()).toMatchObject({
       url: 'http://localhost:3000/?view=chat',
       title: 'z-pet Chat',
-      width: 520,
-      height: 720,
-      minWidth: 420,
+      width: 845,
+      height: 713,
+      minWidth: 800,
       minHeight: 560,
       center: true,
       resizable: true,
       decorations: true,
       transparent: false,
       focus: true,
+    });
+  });
+
+  it('keeps the chat window slightly below the console size floor on smaller screens', async () => {
+    getByLabelMock.mockResolvedValue(null);
+
+    Object.defineProperty(window.screen, 'availWidth', {
+      configurable: true,
+      value: 980,
+    });
+    Object.defineProperty(window.screen, 'availHeight', {
+      configurable: true,
+      value: 700,
+    });
+
+    await openPetChatWindow();
+
+    expect(getPetChatWindowOptions()).toMatchObject({
+      width: 800,
+      height: 560,
+      minWidth: 800,
+      minHeight: 560,
     });
   });
 });
