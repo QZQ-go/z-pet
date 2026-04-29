@@ -35,7 +35,7 @@ describe('pet-control-surface-settings', () => {
 		const storage = createStorageStub();
 		const preferencesService = createPetPreferencesService({ storage });
 		preferencesService.setDividerPercent(35);
-		preferencesService.setTerminalActionGroupSetting('rest-phone', {
+		preferencesService.setActionEditorActionGroupSetting('rest-phone', {
 			durationMs: 6_500,
 			selectedAppliedActionId: null,
 		});
@@ -82,7 +82,7 @@ describe('pet-control-surface-settings', () => {
 				src: 'data:image/png;base64,gallery-idle',
 			},
 		]);
-		expect(preferencesService.getSnapshot().terminalActionGroupSettings).toEqual({
+		expect(preferencesService.getSnapshot().actionEditorActionGroupSettings).toEqual({
 			'rest-phone': {
 				durationMs: 6_500,
 				selectedAppliedActionId: null,

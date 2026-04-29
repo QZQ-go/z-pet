@@ -41,7 +41,7 @@ describe('createPetPreferencesService', () => {
 			petScale: 1,
 			restConfig: DEFAULT_PET_REST_CONFIG,
 			appearanceSources: {},
-			terminalActionGroupSettings: {},
+			actionEditorActionGroupSettings: {},
 			createdActionGroups: [],
 			galleryItems: [],
 			gallerySystemItemNames: {},
@@ -142,12 +142,12 @@ describe('createPetPreferencesService', () => {
     const service = createSeededService();
 
     service.resetAppearanceSource('idle');
-    service.resetTerminalActionGroupSetting('working');
+    service.resetActionEditorActionGroupSetting('working');
 
     expect(service.getSnapshot()).toMatchObject({
       petScale: 1.25,
       appearanceSources: {},
-      terminalActionGroupSettings: {},
+      actionEditorActionGroupSettings: {},
       galleryItems: [
         {
           id: 'gallery-1',
@@ -318,7 +318,7 @@ describe('createPetPreferencesService', () => {
     ]);
   });
 
-  it('preserves terminal action-group settings when resetting only surface-editable preferences', () => {
+  it('preserves actionEditor action-group settings when resetting only surface-editable preferences', () => {
     const service = createSeededService();
 
     service.resetSurfaceEditablePreferences();
@@ -327,7 +327,7 @@ describe('createPetPreferencesService', () => {
       petScale: 1.25,
       restConfig: DEFAULT_PET_REST_CONFIG,
       appearanceSources: {},
-      terminalActionGroupSettings: {
+      actionEditorActionGroupSettings: {
         working: {
           durationMs: 6_500,
           selectedAppliedActionId: null,
@@ -387,7 +387,7 @@ describe('createPetPreferencesService', () => {
               appearanceSources: {
                 idle: 'data:image/png;base64,suite-a-idle',
               },
-              terminalActionGroupSettings: {},
+              actionEditorActionGroupSettings: {},
               createdActionGroups: [],
             },
             {
@@ -401,7 +401,7 @@ describe('createPetPreferencesService', () => {
               appearanceSources: {
                 working: 'data:image/png;base64,suite-b-working',
               },
-              terminalActionGroupSettings: {},
+              actionEditorActionGroupSettings: {},
               createdActionGroups: [],
             },
           ],
@@ -446,7 +446,7 @@ describe('createPetPreferencesService', () => {
               appearanceRefs: {
                 idle: { type: 'system', assetId: 'default-pet/idle' },
               },
-              terminalActionGroupSettings: {},
+              actionEditorActionGroupSettings: {},
               createdActionGroups: [],
             },
             {
@@ -459,7 +459,7 @@ describe('createPetPreferencesService', () => {
               appearanceRefs: {
                 working: { type: 'system', assetId: 'default-pet/working' },
               },
-              terminalActionGroupSettings: {},
+              actionEditorActionGroupSettings: {},
               createdActionGroups: [],
             },
           ],
@@ -484,16 +484,16 @@ describe('createPetPreferencesService', () => {
     });
   });
 
-  it('isolates nested terminal action settings in returned snapshots', () => {
+  it('isolates nested actionEditor action settings in returned snapshots', () => {
     const service = createPetPreferencesService({ storage: createStorageStub() });
-    service.setTerminalActionGroupSetting('working', {
+    service.setActionEditorActionGroupSetting('working', {
       durationMs: 6_500,
       selectedAppliedActionId: null,
     });
 
     const snapshot = service.getSnapshot();
-    const projectedSetting = snapshot.terminalActionGroupSettings.working;
-    const suiteSetting = snapshot.suiteLibrary.suites[0]?.terminalActionGroupSettings.working;
+    const projectedSetting = snapshot.actionEditorActionGroupSettings.working;
+    const suiteSetting = snapshot.suiteLibrary.suites[0]?.actionEditorActionGroupSettings.working;
 
     if (!projectedSetting || !suiteSetting) {
       throw new Error('Expected working settings to exist');
@@ -502,11 +502,11 @@ describe('createPetPreferencesService', () => {
     projectedSetting.durationMs = 1;
     suiteSetting.durationMs = 2;
 
-    expect(service.getSnapshot().terminalActionGroupSettings.working).toEqual({
+    expect(service.getSnapshot().actionEditorActionGroupSettings.working).toEqual({
       durationMs: 6_500,
       selectedAppliedActionId: null,
     });
-    expect(service.getSnapshot().suiteLibrary.suites[0]?.terminalActionGroupSettings.working).toEqual({
+    expect(service.getSnapshot().suiteLibrary.suites[0]?.actionEditorActionGroupSettings.working).toEqual({
       durationMs: 6_500,
       selectedAppliedActionId: null,
     });
@@ -524,7 +524,7 @@ describe('createPetPreferencesService', () => {
       name: 'Night Owl',
       restConfig: DEFAULT_PET_REST_CONFIG,
       appearanceSources: {},
-      terminalActionGroupSettings: {},
+      actionEditorActionGroupSettings: {},
       createdActionGroups: [],
       galleryItems: [],
     });
@@ -554,7 +554,7 @@ describe('createPetPreferencesService', () => {
       appearanceSources: {
         idle: 'data:image/png;base64,custom-idle',
       },
-      terminalActionGroupSettings: {
+      actionEditorActionGroupSettings: {
         working: {
           durationMs: 6_500,
           selectedAppliedActionId: null,
@@ -653,7 +653,7 @@ function createSeededService(): PetPreferencesService {
     restDurationMs: 4_500,
   });
   service.setAppearanceSource('idle', 'data:image/png;base64,custom-idle');
-  service.setTerminalActionGroupSetting('working', {
+  service.setActionEditorActionGroupSetting('working', {
     durationMs: 6_500,
     selectedAppliedActionId: null,
   });

@@ -43,11 +43,11 @@ import type {
 	PetRuntimeRestConfig,
 } from "./pet-runtime-contract";
 import {
-	createDesktopPetTerminalModel,
+	createDesktopPetActionEditorModel,
 	type PetActionGroupSetting,
-	type PetTerminalActionGroup,
-	type PetTerminalCreatedActionGroupInput,
-} from "./pet-terminal-model";
+	type PetActionEditorActionGroup,
+	type PetActionEditorCreatedActionGroupInput,
+} from "./pet-action-editor-model";
 import { renderPetStage } from "./pet-stage";
 import { createPetState, type PetMode } from "./pet-state";
 import { createPetVisualFrameController } from "./pet-visual-frame";
@@ -140,27 +140,27 @@ function resolveResizeAnchorFromActiveCorner(
 
 export function createPetRuntimeProjection({
 	appearanceSources,
-	terminalActionGroupSettings,
+	actionEditorActionGroupSettings,
 	createdActionGroups = [],
 }: {
 	appearanceSources: Partial<Record<PetVisualSlot, string>>;
-	terminalActionGroupSettings: Partial<Record<PetVisualSlot, PetActionGroupSetting>>;
-	createdActionGroups?: PetTerminalCreatedActionGroupInput[];
+	actionEditorActionGroupSettings: Partial<Record<PetVisualSlot, PetActionGroupSetting>>;
+	createdActionGroups?: PetActionEditorCreatedActionGroupInput[];
 }): {
-	freeActivityActionGroups: PetTerminalActionGroup[];
+	freeActivityActionGroups: PetActionEditorActionGroup[];
 	selectedAppliedActionIds: Partial<Record<PetVisualSlot, string | null>>;
 } {
-	const terminalModel = createDesktopPetTerminalModel({
+	const actionEditorModel = createDesktopPetActionEditorModel({
 		appearanceSources,
-		actionGroupSettings: terminalActionGroupSettings,
+		actionGroupSettings: actionEditorActionGroupSettings,
 		createdActionGroups,
 	});
 
 	return {
-		freeActivityActionGroups: terminalModel.actionGroups.filter(
+		freeActivityActionGroups: actionEditorModel.actionGroups.filter(
 			(actionGroup) => actionGroup.summary.stateGroupId === "free-activity",
 		),
-		selectedAppliedActionIds: terminalModel.actionGroups.reduce<Partial<Record<PetVisualSlot, string | null>>>(
+		selectedAppliedActionIds: actionEditorModel.actionGroups.reduce<Partial<Record<PetVisualSlot, string | null>>>(
 			(selectedAppliedActionIds, actionGroup) => {
 				selectedAppliedActionIds[actionGroup.slot] = actionGroup.summary.runtimeSelectedAppliedActionId;
 				return selectedAppliedActionIds;
@@ -253,7 +253,7 @@ export function mountPetApp(
 	});
 	let activeRuntimeProjection = createPetRuntimeProjection({
 		appearanceSources: initialPreferences.appearanceSources,
-		terminalActionGroupSettings: initialPreferences.terminalActionGroupSettings,
+		actionEditorActionGroupSettings: initialPreferences.actionEditorActionGroupSettings,
 		createdActionGroups: initialPreferences.createdActionGroups,
 	});
 	let activeRestConfig = { ...initialPreferences.restConfig };
@@ -528,10 +528,10 @@ export function mountPetApp(
 		imageManager: activeImageManager,
 		restConfig: activeRestConfig,
 		restDurationOverrides: resolveRestDurationOverrides(
-			initialPreferences.terminalActionGroupSettings,
+			initialPreferences.actionEditorActionGroupSettings,
 		),
 		feedbackDurationOverrides: resolveClickFeedbackDurationOverrides(
-			initialPreferences.terminalActionGroupSettings,
+			initialPreferences.actionEditorActionGroupSettings,
 		),
 		selectedAppliedActionIds: activeRuntimeProjection.selectedAppliedActionIds,
 		freeActivityActionGroups: activeRuntimeProjection.freeActivityActionGroups,
@@ -548,7 +548,7 @@ export function mountPetApp(
 		activeAppearanceSources = { ...nextPreferences.appearanceSources };
 		activeRuntimeProjection = createPetRuntimeProjection({
 			appearanceSources: nextPreferences.appearanceSources,
-			terminalActionGroupSettings: nextPreferences.terminalActionGroupSettings,
+			actionEditorActionGroupSettings: nextPreferences.actionEditorActionGroupSettings,
 			createdActionGroups: nextPreferences.createdActionGroups,
 		});
 		const nextAppearance = applySavedAppearanceSources(
@@ -574,13 +574,13 @@ export function mountPetApp(
 		void runtime.dispatch({
 			type: "update-rest-duration-overrides",
 			restDurationOverrides: resolveRestDurationOverrides(
-				nextPreferences.terminalActionGroupSettings,
+				nextPreferences.actionEditorActionGroupSettings,
 			),
 		});
 		void runtime.dispatch({
 			type: "update-feedback-duration-overrides",
 			feedbackDurationOverrides: resolveClickFeedbackDurationOverrides(
-				nextPreferences.terminalActionGroupSettings,
+				nextPreferences.actionEditorActionGroupSettings,
 			),
 		});
 		void runtime.dispatch({

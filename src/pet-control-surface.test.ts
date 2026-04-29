@@ -650,7 +650,7 @@ describe('pet-control-surface', () => {
     expect(loadPetPreferences(storage as Storage).dividerPercent).toBe(35);
   });
 
-  it('preserves terminal action-group settings when embedded settings save unrelated preferences', () => {
+  it('preserves actionEditor action-group settings when embedded settings save unrelated preferences', () => {
     const elements = createElements();
     const storage = createStorageStub();
     const customRestConfig = {
@@ -663,7 +663,7 @@ describe('pet-control-surface', () => {
       petScale: 1,
       restConfig: customRestConfig,
       appearanceSources: {},
-      terminalActionGroupSettings: {
+      actionEditorActionGroupSettings: {
         'rest-phone': {
           durationMs: 6_500,
           selectedAppliedActionId: null,
@@ -686,7 +686,7 @@ describe('pet-control-surface', () => {
     elements.restDurationInput.value = '5000';
     elements.restDurationInput.dispatchEvent(new Event('input', { bubbles: true }));
 
-    expect(loadPetPreferences(storage as Storage).terminalActionGroupSettings).toEqual({
+    expect(loadPetPreferences(storage as Storage).actionEditorActionGroupSettings).toEqual({
       'rest-phone': {
         durationMs: 6_500,
         selectedAppliedActionId: null,

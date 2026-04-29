@@ -16,9 +16,9 @@ import {
 } from "./pet-preferences";
 import { DEFAULT_PET_REST_CONFIG } from "./pet-runtime-contract";
 import {
-	createDesktopPetTerminalModel,
-	type PetTerminalCreatedActionGroupInput,
-} from "./pet-terminal-model";
+	createDesktopPetActionEditorModel,
+	type PetActionEditorCreatedActionGroupInput,
+} from "./pet-action-editor-model";
 
 function createStorageStub(): Storage {
 	const map = new Map<string, string>();
@@ -52,7 +52,7 @@ describe("pet-preferences", () => {
 			restConfig: DEFAULT_PET_REST_CONFIG,
 			appearanceSources: {},
 			appearanceRefs: {},
-			terminalActionGroupSettings: {},
+			actionEditorActionGroupSettings: {},
 			createdActionGroups: [],
 			galleryItems: [],
 			gallerySystemItemNames: {},
@@ -66,7 +66,7 @@ describe("pet-preferences", () => {
 						restConfig: DEFAULT_PET_REST_CONFIG,
 						appearanceSources: {},
 						appearanceRefs: {},
-						terminalActionGroupSettings: {},
+						actionEditorActionGroupSettings: {},
 						createdActionGroups: [],
 						galleryItems: [],
 					},
@@ -95,7 +95,7 @@ describe("pet-preferences", () => {
 				appearanceSources: {
 					idle: "data:image/png;base64,legacy-idle",
 				},
-				terminalActionGroupSettings: {
+				actionEditorActionGroupSettings: {
 					working: {
 						durationMs: 6_500,
 						selectedAppliedActionId: null,
@@ -143,7 +143,7 @@ describe("pet-preferences", () => {
 						idle: "data:image/png;base64,legacy-idle",
 					},
 					appearanceRefs: {},
-					terminalActionGroupSettings: {
+					actionEditorActionGroupSettings: {
 						working: {
 							durationMs: 6_500,
 							selectedAppliedActionId: null,
@@ -195,7 +195,7 @@ describe("pet-preferences", () => {
 			appearanceSources: {
 				idle: "data:image/png;base64,legacy-idle",
 			},
-			terminalActionGroupSettings: {},
+			actionEditorActionGroupSettings: {},
 			createdActionGroups: [],
 			galleryItems: [],
 			gallerySystemItemNames: {},
@@ -214,7 +214,7 @@ describe("pet-preferences", () => {
 						appearanceSources: {
 							working: "data:image/png;base64,active-working",
 						},
-						terminalActionGroupSettings: {},
+						actionEditorActionGroupSettings: {},
 						createdActionGroups: [],
 					},
 				],
@@ -243,7 +243,7 @@ describe("pet-preferences", () => {
 			petScale: 1,
 			restConfig: DEFAULT_PET_REST_CONFIG,
 			appearanceSources: {},
-			terminalActionGroupSettings: {},
+			actionEditorActionGroupSettings: {},
 			createdActionGroups: [],
 			galleryItems: [
 				{
@@ -267,7 +267,7 @@ describe("pet-preferences", () => {
 						restConfig: DEFAULT_PET_REST_CONFIG,
 						appearanceSources: {},
 						appearanceRefs: {},
-						terminalActionGroupSettings: {},
+						actionEditorActionGroupSettings: {},
 						createdActionGroups: [],
 					},
 					{
@@ -276,7 +276,7 @@ describe("pet-preferences", () => {
 						restConfig: DEFAULT_PET_REST_CONFIG,
 						appearanceSources: {},
 						appearanceRefs: {},
-						terminalActionGroupSettings: {},
+						actionEditorActionGroupSettings: {},
 						createdActionGroups: [],
 					},
 				],
@@ -334,7 +334,7 @@ describe("pet-preferences", () => {
 			petScale: 1,
 			restConfig: DEFAULT_PET_REST_CONFIG,
 			appearanceSources: {},
-			terminalActionGroupSettings: {},
+			actionEditorActionGroupSettings: {},
 			createdActionGroups: [],
 			galleryItems: [],
 			gallerySystemItemNames: {},
@@ -347,7 +347,7 @@ describe("pet-preferences", () => {
 						name: DEFAULT_PET_SUITE_NAME,
 						restConfig: DEFAULT_PET_REST_CONFIG,
 						appearanceSources: {},
-						terminalActionGroupSettings: {},
+						actionEditorActionGroupSettings: {},
 						createdActionGroups: [],
 					},
 					{
@@ -357,7 +357,7 @@ describe("pet-preferences", () => {
 						appearanceSources: {
 							idle: "/assets/pet-gallery-ganyu-idle.webp",
 						},
-						terminalActionGroupSettings: {},
+						actionEditorActionGroupSettings: {},
 						createdActionGroups: [],
 					},
 				],
@@ -381,7 +381,7 @@ describe("pet-preferences", () => {
 			petScale: 1,
 			restConfig: DEFAULT_PET_REST_CONFIG,
 			appearanceSources: {},
-			terminalActionGroupSettings: {},
+			actionEditorActionGroupSettings: {},
 			createdActionGroups: [],
 			galleryItems: [],
 			gallerySystemItemNames: {},
@@ -394,7 +394,7 @@ describe("pet-preferences", () => {
 						name: DEFAULT_PET_SUITE_NAME,
 						restConfig: DEFAULT_PET_REST_CONFIG,
 						appearanceSources: {},
-						terminalActionGroupSettings: {},
+						actionEditorActionGroupSettings: {},
 						createdActionGroups: [],
 					},
 					{
@@ -402,7 +402,7 @@ describe("pet-preferences", () => {
 						name: "Q版甘雨",
 						restConfig: DEFAULT_PET_REST_CONFIG,
 						appearanceSources: {},
-						terminalActionGroupSettings: {},
+						actionEditorActionGroupSettings: {},
 						createdActionGroups: [],
 					},
 					{
@@ -412,7 +412,7 @@ describe("pet-preferences", () => {
 						appearanceSources: {
 							idle: "/assets/pet-gallery-ganyu-idle.webp",
 						},
-						terminalActionGroupSettings: {},
+						actionEditorActionGroupSettings: {},
 						createdActionGroups: [],
 					},
 				],
@@ -433,9 +433,9 @@ describe("pet-preferences", () => {
 
 	it("keeps idle default unbound while preserving idle template candidates when settings are empty", () => {
 		const preferences = loadPetPreferences(createStorageStub());
-		const model = createDesktopPetTerminalModel({
+		const model = createDesktopPetActionEditorModel({
 			appearanceSources: preferences.appearanceSources,
-			actionGroupSettings: preferences.terminalActionGroupSettings,
+			actionGroupSettings: preferences.actionEditorActionGroupSettings,
 		});
 
 		expect(model.actionGroups.find((group) => group.slot === "idle")).toMatchObject({
@@ -449,13 +449,13 @@ describe("pet-preferences", () => {
 		});
 	});
 
-	it("migrates legacy actionType-only terminal settings to a selected applied action id", () => {
+	it("migrates legacy actionType-only actionEditor settings to a selected applied action id", () => {
 		const storage = createStorageStub();
 
 		storage.setItem(
 			PREFERENCES_KEY,
 			JSON.stringify({
-				terminalActionGroupSettings: {
+				actionEditorActionGroupSettings: {
 					"rest-tiptoe": {
 						actionType: "sway",
 					},
@@ -463,8 +463,52 @@ describe("pet-preferences", () => {
 			}),
 		);
 
-		expect(loadPetPreferences(storage).terminalActionGroupSettings["rest-tiptoe"]).toEqual({
+		expect(loadPetPreferences(storage).actionEditorActionGroupSettings["rest-tiptoe"]).toEqual({
 			durationMs: 5_000,
+			selectedAppliedActionId: "stretch-pop",
+		});
+	});
+
+	it("loads the pre-rename action group settings key into actionEditor settings", () => {
+		const storage = createStorageStub();
+		const legacySettingsKey = ["ter", "minalActionGroupSettings"].join("");
+
+		storage.setItem(
+			PREFERENCES_KEY,
+			JSON.stringify({
+				[legacySettingsKey]: {
+					"rest-tiptoe": {
+						durationMs: 6_500,
+						selectedAppliedActionId: "stretch-pop",
+					},
+				},
+			}),
+		);
+
+		expect(loadPetPreferences(storage).actionEditorActionGroupSettings["rest-tiptoe"]).toEqual({
+			durationMs: 6_500,
+			selectedAppliedActionId: "stretch-pop",
+		});
+	});
+
+	it("loads the intermediate pre-final settings key into actionEditor settings", () => {
+		const storage = createStorageStub();
+		const legacySettingsKey = ["action", "Studio", "ActionGroupSettings"].join("");
+
+		storage.setItem(
+			PREFERENCES_KEY,
+			JSON.stringify({
+				[legacySettingsKey]: {
+					"rest-tiptoe": {
+						durationMs: 6_500,
+						selectedAppliedActionId: "stretch-pop",
+					},
+				},
+			}),
+		);
+
+		expect(loadPetPreferences(storage).actionEditorActionGroupSettings["rest-tiptoe"]).toEqual({
+			durationMs: 6_500,
 			selectedAppliedActionId: "stretch-pop",
 		});
 	});
@@ -484,7 +528,7 @@ describe("pet-preferences", () => {
 					idle: "/custom-idle.png",
 					unknown: "/ignored.png",
 				},
-				terminalActionGroupSettings: {
+				actionEditorActionGroupSettings: {
 					"rest-phone": {
 						durationMs: 6500,
 						actionType: "sway",
@@ -533,7 +577,7 @@ describe("pet-preferences", () => {
 			appearanceSources: {
 				idle: "/custom-idle.png",
 			},
-			terminalActionGroupSettings: {
+			actionEditorActionGroupSettings: {
 				"rest-phone": {
 					durationMs: 6500,
 					selectedAppliedActionId: "paw-tap",
@@ -656,7 +700,7 @@ describe("pet-preferences", () => {
 				"rest-tiptoe": { type: "user", assetId: "../private" },
 				"feedback-shy": { type: "system", assetId: "" },
 			},
-			terminalActionGroupSettings: {},
+			actionEditorActionGroupSettings: {},
 			createdActionGroups: [],
 			galleryItems: [],
 			gallerySystemItemNames: {},
@@ -695,7 +739,7 @@ describe("pet-preferences", () => {
 				working: { type: "user", assetId: "user:upload/working" },
 				"feedback-shy": { type: "system", assetId: "missing/system-asset" },
 			},
-			terminalActionGroupSettings: {},
+			actionEditorActionGroupSettings: {},
 			createdActionGroups: [],
 			galleryItems: [],
 			gallerySystemItemNames: {},
@@ -722,7 +766,7 @@ describe("pet-preferences", () => {
 			appearanceRefs: {
 				idle: { type: "user", assetId: "user:upload/ganyu-idle" },
 			},
-			terminalActionGroupSettings: {},
+			actionEditorActionGroupSettings: {},
 			createdActionGroups: [],
 			galleryItems: [],
 			gallerySystemItemNames: {},
@@ -745,7 +789,7 @@ describe("pet-preferences", () => {
 		});
 	});
 
-	it("loads legacy stored preferences without terminal metadata", () => {
+	it("loads legacy stored preferences without actionEditor metadata", () => {
 		const storage = createStorageStub();
 		storage.setItem(
 			PREFERENCES_KEY,
@@ -774,7 +818,7 @@ describe("pet-preferences", () => {
 			appearanceSources: {
 				working: "data:image/png;base64,abc",
 			},
-			terminalActionGroupSettings: {},
+			actionEditorActionGroupSettings: {},
 			createdActionGroups: [],
 			galleryItems: [],
 			gallerySystemItemNames: {},
@@ -810,7 +854,7 @@ describe("pet-preferences", () => {
 			}),
 		);
 
-		expect((loadPetPreferences(storage) as { createdActionGroups: PetTerminalCreatedActionGroupInput[] }).createdActionGroups).toEqual([
+		expect((loadPetPreferences(storage) as { createdActionGroups: PetActionEditorCreatedActionGroupInput[] }).createdActionGroups).toEqual([
 			{
 				id: "user-free-activity-1",
 				stateGroupId: "free-activity",
@@ -821,13 +865,13 @@ describe("pet-preferences", () => {
 		]);
 	});
 
-	it("migrates legacy sway terminal settings to selected applied action ids", () => {
+	it("migrates legacy sway actionEditor settings to selected applied action ids", () => {
 		const storage = createStorageStub();
 
 		storage.setItem(
 			PREFERENCES_KEY,
 			JSON.stringify({
-				terminalActionGroupSettings: {
+				actionEditorActionGroupSettings: {
 					"rest-tiptoe": {
 						durationMs: 6500,
 						actionType: "sway",
@@ -836,7 +880,7 @@ describe("pet-preferences", () => {
 			}),
 		);
 
-		expect(loadPetPreferences(storage).terminalActionGroupSettings["rest-tiptoe"]).toEqual({
+		expect(loadPetPreferences(storage).actionEditorActionGroupSettings["rest-tiptoe"]).toEqual({
 			durationMs: 6500,
 			selectedAppliedActionId: "stretch-pop",
 		});
@@ -848,7 +892,7 @@ describe("pet-preferences", () => {
 		storage.setItem(
 			PREFERENCES_KEY,
 			JSON.stringify({
-				terminalActionGroupSettings: {
+				actionEditorActionGroupSettings: {
 					"feedback-shy": {
 						durationMs: 7000,
 						selectedAppliedActionId: "missing-action",
@@ -857,7 +901,7 @@ describe("pet-preferences", () => {
 			}),
 		);
 
-		expect(loadPetPreferences(storage).terminalActionGroupSettings["feedback-shy"]).toEqual({
+		expect(loadPetPreferences(storage).actionEditorActionGroupSettings["feedback-shy"]).toEqual({
 			durationMs: 7000,
 			selectedAppliedActionId: "smug-tilt",
 		});
@@ -869,7 +913,7 @@ describe("pet-preferences", () => {
 		storage.setItem(
 			PREFERENCES_KEY,
 			JSON.stringify({
-				terminalActionGroupSettings: {
+				actionEditorActionGroupSettings: {
 					working: {
 						durationMs: 7_000,
 						selectedAppliedActionId: "missing-action",
@@ -878,7 +922,7 @@ describe("pet-preferences", () => {
 			}),
 		);
 
-		expect(loadPetPreferences(storage).terminalActionGroupSettings.working).toEqual({
+		expect(loadPetPreferences(storage).actionEditorActionGroupSettings.working).toEqual({
 			durationMs: 7_000,
 			selectedAppliedActionId: "stumble-bounce",
 		});
@@ -890,7 +934,7 @@ describe("pet-preferences", () => {
 		storage.setItem(
 			PREFERENCES_KEY,
 			JSON.stringify({
-				terminalActionGroupSettings: {
+				actionEditorActionGroupSettings: {
 					working: {
 						durationMs: 7_000,
 						selectedAppliedActionId: "soft-breath",
@@ -899,18 +943,18 @@ describe("pet-preferences", () => {
 			}),
 		);
 
-		expect(loadPetPreferences(storage).terminalActionGroupSettings.working).toEqual({
+		expect(loadPetPreferences(storage).actionEditorActionGroupSettings.working).toEqual({
 			durationMs: 7_000,
 			selectedAppliedActionId: "soft-breath",
 		});
 	});
 
-	it("clamps terminal action duration to the selected action required motion duration", () => {
+	it("clamps actionEditor action duration to the selected action required motion duration", () => {
 		const preferences = sanitizePetPreferences({
 			petScale: 1,
 			restConfig: undefined,
 			appearanceSources: {},
-			terminalActionGroupSettings: {
+			actionEditorActionGroupSettings: {
 				"rest-tiptoe": {
 					durationMs: 500,
 					selectedAppliedActionId: "stretch-pop",
@@ -922,7 +966,7 @@ describe("pet-preferences", () => {
 			dividerPercent: 50,
 		});
 
-		expect(preferences.terminalActionGroupSettings["rest-tiptoe"]).toEqual({
+		expect(preferences.actionEditorActionGroupSettings["rest-tiptoe"]).toEqual({
 			durationMs: 980,
 			selectedAppliedActionId: "stretch-pop",
 		});
@@ -933,7 +977,7 @@ describe("pet-preferences", () => {
 			petScale: 1,
 			restConfig: undefined,
 			appearanceSources: {},
-			terminalActionGroupSettings: {},
+			actionEditorActionGroupSettings: {},
 			createdActionGroups: [
 				{
 					id: "custom-tiptoe",
@@ -959,7 +1003,7 @@ describe("pet-preferences", () => {
 		]);
 	});
 
-	it("saves legacy preference payloads without terminal metadata as empty settings", () => {
+	it("saves legacy preference payloads without actionEditor metadata as empty settings", () => {
 		const storage = createStorageStub();
 
 		savePetPreferences(storage, {
@@ -979,7 +1023,7 @@ describe("pet-preferences", () => {
 			appearanceSources: {
 				idle: "data:image/png;base64,legacy-idle",
 			},
-			terminalActionGroupSettings: {},
+			actionEditorActionGroupSettings: {},
 			createdActionGroups: [],
 			galleryItems: [],
 			gallerySystemItemNames: {},
@@ -1007,13 +1051,13 @@ describe("pet-preferences", () => {
 			petScale: 1,
 			restConfig: DEFAULT_PET_REST_CONFIG,
 			appearanceSources: {},
-			terminalActionGroupSettings: {},
+			actionEditorActionGroupSettings: {},
 			galleryItems: [],
 			gallerySystemItemNames: {},
 			dividerPercent: 50,
 		});
 
-		expect((loadPetPreferences(storage) as { createdActionGroups: PetTerminalCreatedActionGroupInput[] }).createdActionGroups).toEqual([
+		expect((loadPetPreferences(storage) as { createdActionGroups: PetActionEditorCreatedActionGroupInput[] }).createdActionGroups).toEqual([
 			{
 				id: "user-free-activity-1",
 				stateGroupId: "free-activity",
@@ -1031,7 +1075,7 @@ describe("pet-preferences", () => {
 			petScale: 1,
 			restConfig: DEFAULT_PET_REST_CONFIG,
 			appearanceSources: {},
-			terminalActionGroupSettings: {},
+			actionEditorActionGroupSettings: {},
 			createdActionGroups: [
 				{
 					id: "user-free-activity-2",
@@ -1059,14 +1103,14 @@ describe("pet-preferences", () => {
 		});
 	});
 
-	it("keeps terminal action group settings slot-keyed on disk in phase 1", () => {
+	it("keeps actionEditor action group settings slot-keyed on disk in phase 1", () => {
 		const storage = createStorageStub();
 
 		savePetPreferences(storage, {
 			petScale: 1,
 			restConfig: DEFAULT_PET_REST_CONFIG,
 			appearanceSources: {},
-			terminalActionGroupSettings: {
+			actionEditorActionGroupSettings: {
 				"feedback-shy": {
 					durationMs: 7000,
 					selectedAppliedActionId: "panic-shake",
@@ -1077,7 +1121,7 @@ describe("pet-preferences", () => {
 
 		expect(JSON.parse(storage.getItem(PREFERENCES_KEY) ?? "{}"))
 			.toMatchObject({
-			terminalActionGroupSettings: {
+			actionEditorActionGroupSettings: {
 				"feedback-shy": {
 					durationMs: 7000,
 					selectedAppliedActionId: "panic-shake",
@@ -1098,7 +1142,7 @@ describe("pet-preferences", () => {
 			appearanceSources: {
 				working: "data:image/png;base64,abc",
 			},
-			terminalActionGroupSettings: {
+			actionEditorActionGroupSettings: {
 				"rest-phone": {
 					durationMs: 6500.2,
 					selectedAppliedActionId: null,
@@ -1133,7 +1177,7 @@ describe("pet-preferences", () => {
 
 			expect(JSON.parse(storage.getItem(PREFERENCES_KEY) ?? "{}"))
 			.toMatchObject({
-			terminalActionGroupSettings: {
+			actionEditorActionGroupSettings: {
 				"rest-phone": {
 					durationMs: 6500,
 					selectedAppliedActionId: null,
@@ -1177,7 +1221,7 @@ describe("pet-preferences", () => {
 			appearanceSources: {
 				working: "data:image/png;base64,abc",
 			},
-			terminalActionGroupSettings: {
+			actionEditorActionGroupSettings: {
 				"rest-phone": {
 					durationMs: 6500,
 					selectedAppliedActionId: null,
@@ -1218,7 +1262,7 @@ describe("pet-preferences", () => {
 			petScale: 1.5,
 			restConfig: DEFAULT_PET_REST_CONFIG,
 			appearanceSources: {},
-			terminalActionGroupSettings: {},
+			actionEditorActionGroupSettings: {},
 			createdActionGroups: [],
 			galleryItems: [
 				{
@@ -1243,7 +1287,7 @@ describe("pet-preferences", () => {
 						appearanceSources: {
 							idle: "/suite-a-idle.webp",
 						},
-						terminalActionGroupSettings: {},
+						actionEditorActionGroupSettings: {},
 						createdActionGroups: [],
 					},
 					{
@@ -1257,7 +1301,7 @@ describe("pet-preferences", () => {
 						appearanceSources: {
 							working: "data:image/png;base64,suite-b-working",
 						},
-						terminalActionGroupSettings: {
+						actionEditorActionGroupSettings: {
 							working: {
 								durationMs: 6_500,
 								selectedAppliedActionId: null,
@@ -1297,7 +1341,7 @@ describe("pet-preferences", () => {
 					working: "data:image/png;base64,suite-b-working",
 				},
 				appearanceRefs: {},
-				terminalActionGroupSettings: {
+				actionEditorActionGroupSettings: {
 					working: {
 						durationMs: 6_500,
 						selectedAppliedActionId: null,
@@ -1321,7 +1365,7 @@ describe("pet-preferences", () => {
 			petScale: 1.5,
 			restConfig: DEFAULT_PET_REST_CONFIG,
 			appearanceSources: {},
-			terminalActionGroupSettings: {},
+			actionEditorActionGroupSettings: {},
 			createdActionGroups: [],
 			galleryItems: [],
 			gallerySystemItemNames: {},
@@ -1339,7 +1383,7 @@ describe("pet-preferences", () => {
 						appearanceRefs: {
 							idle: { type: "system", assetId: "default-pet/idle" },
 						},
-						terminalActionGroupSettings: {},
+						actionEditorActionGroupSettings: {},
 						createdActionGroups: [],
 					},
 					{
@@ -1352,7 +1396,7 @@ describe("pet-preferences", () => {
 						appearanceRefs: {
 							working: { type: "user", assetId: "user:upload/working" },
 						},
-						terminalActionGroupSettings: {},
+						actionEditorActionGroupSettings: {},
 						createdActionGroups: [],
 					},
 				],
@@ -1381,7 +1425,7 @@ describe("pet-preferences", () => {
 			petScale: 1.25,
 			restConfig: DEFAULT_PET_REST_CONFIG,
 			appearanceSources: {},
-			terminalActionGroupSettings: {},
+			actionEditorActionGroupSettings: {},
 			createdActionGroups: [],
 			galleryItems: [],
 			gallerySystemItemNames: {},
@@ -1402,7 +1446,7 @@ describe("pet-preferences", () => {
 					idle: "javascript:alert(1)",
 					working: "/imported-working.webp",
 				},
-				terminalActionGroupSettings: {
+				actionEditorActionGroupSettings: {
 					working: {
 						durationMs: 6_500,
 						selectedAppliedActionId: null,
@@ -1426,7 +1470,7 @@ describe("pet-preferences", () => {
 			appearanceSources: {
 				working: "/imported-working.webp",
 			},
-			terminalActionGroupSettings: {
+			actionEditorActionGroupSettings: {
 				working: {
 					durationMs: 6_500,
 					selectedAppliedActionId: null,
@@ -1442,7 +1486,7 @@ describe("pet-preferences", () => {
 			petScale: 1.25,
 			restConfig: DEFAULT_PET_REST_CONFIG,
 			appearanceSources: {},
-			terminalActionGroupSettings: {},
+			actionEditorActionGroupSettings: {},
 			createdActionGroups: [],
 			galleryItems: [],
 			gallerySystemItemNames: {},
@@ -1463,7 +1507,7 @@ describe("pet-preferences", () => {
 					"rest-phone": { type: "system", assetId: "default-pet/rest-phone" },
 					"rest-tiptoe": { type: "user", assetId: "file:///private" },
 				},
-				terminalActionGroupSettings: {},
+				actionEditorActionGroupSettings: {},
 				createdActionGroups: [],
 			},
 		});

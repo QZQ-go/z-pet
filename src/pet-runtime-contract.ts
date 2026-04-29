@@ -1,5 +1,5 @@
 import type { PetAppearanceConfig } from './pet-appearance';
-import type { PetTerminalActionGroup } from './pet-terminal-model';
+import type { PetActionEditorActionGroup } from './pet-action-editor-model';
 import type { PetMode } from './pet-state';
 
 export const PET_IDLE_REST_DELAY_MS = 20_000;
@@ -40,7 +40,7 @@ export type PetRuntimeClickFeedbackMode = Extract<
 
 export type PetRuntimeRestDurationOverrides = Partial<Record<PetRuntimeRestMode, number>>;
 export type PetRuntimeClickFeedbackDurationOverrides = Partial<Record<PetRuntimeClickFeedbackMode, number>>;
-export type PetRuntimeFreeActivityActionGroups = PetTerminalActionGroup[];
+export type PetRuntimeFreeActivityActionGroups = PetActionEditorActionGroup[];
 
 export type PetRuntimeCommand =
   | { type: 'set-interactive'; interactive: boolean }

@@ -1,21 +1,21 @@
 import { describe, expect, it } from "vitest";
 import {
-	createDesktopPetTerminalModel,
-	getPetTerminalActionGroupDefinition,
-	type PetTerminalCreatedActionGroupInput,
-	resolvePetTerminalActionGroupSlot,
-} from "./pet-terminal-model";
+	createDesktopPetActionEditorModel,
+	getPetActionEditorActionGroupDefinition,
+	type PetActionEditorCreatedActionGroupInput,
+	resolvePetActionEditorActionGroupSlot,
+} from "./pet-action-editor-model";
 
-describe("pet-terminal-model", () => {
-	it("resolves terminal action group ids to visual slots", () => {
-		expect(resolvePetTerminalActionGroupSlot("idle")).toBe("idle");
-		expect(resolvePetTerminalActionGroupSlot("feedback-shy")).toBe(
+describe("pet-action-editor-model", () => {
+	it("resolves actionEditor action group ids to visual slots", () => {
+		expect(resolvePetActionEditorActionGroupSlot("idle")).toBe("idle");
+		expect(resolvePetActionEditorActionGroupSlot("feedback-shy")).toBe(
 			"feedback-shy",
 		);
 	});
 
-	it("resolves terminal action group ids to canonical definitions", () => {
-		expect(getPetTerminalActionGroupDefinition("rest-phone")).toMatchObject({
+	it("resolves actionEditor action group ids to canonical definitions", () => {
+		expect(getPetActionEditorActionGroupDefinition("rest-phone")).toMatchObject({
 			id: "rest-phone",
 			visualSlot: "rest-phone",
 			behaviorState: "free-activity",
@@ -29,7 +29,7 @@ describe("pet-terminal-model", () => {
 			{ durationMs: number; selectedAppliedActionId: string | null }
 		> = {},
 	) {
-		const model = createDesktopPetTerminalModel({
+		const model = createDesktopPetActionEditorModel({
 			appearanceSources: {},
 			actionGroupSettings,
 		});
@@ -51,7 +51,7 @@ describe("pet-terminal-model", () => {
 			{ durationMs: number; selectedAppliedActionId: string | null }
 		> = {},
 	) {
-		const model = createDesktopPetTerminalModel({
+		const model = createDesktopPetActionEditorModel({
 			appearanceSources: {},
 			actionGroupSettings,
 		});
@@ -69,9 +69,9 @@ describe("pet-terminal-model", () => {
 	}
 
 	function createModelWithCreatedActionGroups(
-		createdActionGroups: PetTerminalCreatedActionGroupInput[],
+		createdActionGroups: PetActionEditorCreatedActionGroupInput[],
 	) {
-		return createDesktopPetTerminalModel({
+		return createDesktopPetActionEditorModel({
 			appearanceSources: {},
 			actionGroupSettings: {},
 			createdActionGroups,
@@ -79,7 +79,7 @@ describe("pet-terminal-model", () => {
 	}
 
 	it("returns flat action groups with attached state-group metadata", () => {
-		const model = createDesktopPetTerminalModel({
+		const model = createDesktopPetActionEditorModel({
 			appearanceSources: {},
 			actionGroupSettings: {},
 		});
@@ -243,7 +243,7 @@ describe("pet-terminal-model", () => {
 	});
 
 	it("derives duration, customization status, and runtime summaries per flat action group", () => {
-		const model = createDesktopPetTerminalModel({
+		const model = createDesktopPetActionEditorModel({
 			appearanceSources: {
 				idle: "data:image/png;base64,idle",
 				"rest-phone": "data:image/png;base64,phone",
@@ -283,7 +283,7 @@ describe("pet-terminal-model", () => {
 	});
 
 	it("exposes registered slot-scoped templates for rest-phone and working by default", () => {
-		const model = createDesktopPetTerminalModel({
+		const model = createDesktopPetActionEditorModel({
 			appearanceSources: {},
 			actionGroupSettings: {},
 		});
@@ -327,7 +327,7 @@ describe("pet-terminal-model", () => {
 	});
 
 	it("appends soft-breath as the only cross-group fallback template without changing the group default", () => {
-		const model = createDesktopPetTerminalModel({
+		const model = createDesktopPetActionEditorModel({
 			appearanceSources: {},
 			actionGroupSettings: {},
 		});
@@ -352,7 +352,7 @@ describe("pet-terminal-model", () => {
 	});
 
 	it("includes applied action labels and selects the current runtime action for remapped slots", () => {
-		const model = createDesktopPetTerminalModel({
+		const model = createDesktopPetActionEditorModel({
 			appearanceSources: {},
 			actionGroupSettings: {
 				"feedback-shy": {
@@ -408,7 +408,7 @@ describe("pet-terminal-model", () => {
 	});
 
 	it("exposes the required motion duration for the preview action", () => {
-		const model = createDesktopPetTerminalModel({
+		const model = createDesktopPetActionEditorModel({
 			appearanceSources: {},
 			actionGroupSettings: {
 				"rest-tiptoe": {
@@ -521,7 +521,7 @@ describe("pet-terminal-model", () => {
 	});
 
 	it("keeps runtime-applied facts separate from removed legacy flat aliases", () => {
-		const shyGroup = createDesktopPetTerminalModel({
+		const shyGroup = createDesktopPetActionEditorModel({
 			appearanceSources: {},
 			actionGroupSettings: {
 				"feedback-shy": {

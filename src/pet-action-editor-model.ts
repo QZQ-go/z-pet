@@ -11,33 +11,33 @@ export interface PetActionGroupSetting {
 	selectedAppliedActionId: string | null;
 }
 
-export interface PetTerminalModelInput {
+export interface PetActionEditorModelInput {
 	appearanceSources: Partial<Record<PetVisualSlot, string>>;
 	actionGroupSettings: Partial<Record<PetVisualSlot, PetActionGroupSetting>>;
-	createdActionGroups?: PetTerminalCreatedActionGroupInput[];
+	createdActionGroups?: PetActionEditorCreatedActionGroupInput[];
 }
 
-export interface PetTerminalCreatedActionGroupInput {
+export interface PetActionEditorCreatedActionGroupInput {
 	id: string;
-	stateGroupId: PetTerminalStateGroupId;
+	stateGroupId: PetActionEditorStateGroupId;
 	visualSlot: PetVisualSlot;
 	durationMs: number;
 	selectedAppliedActionId: string | null;
 }
 
-const TERMINAL_STATE_GROUP_IDS = [
+const ACTION_EDITOR_STATE_GROUP_IDS = [
 	"idle",
 	"free-activity",
 	"user-feedback",
 	"working",
 ] as const;
 
-export type PetTerminalStateGroupId = (typeof TERMINAL_STATE_GROUP_IDS)[number];
-export type PetTerminalActionGroupId = string;
+export type PetActionEditorStateGroupId = (typeof ACTION_EDITOR_STATE_GROUP_IDS)[number];
+export type PetActionEditorActionGroupId = string;
 
-export interface PetTerminalActionGroupDefinition {
-	id: PetTerminalActionGroupId;
-	behaviorState: PetTerminalStateGroupId;
+export interface PetActionEditorActionGroupDefinition {
+	id: PetActionEditorActionGroupId;
+	behaviorState: PetActionEditorStateGroupId;
 	visualSlot: PetVisualSlot;
 	name: string;
 	description: string;
@@ -48,13 +48,13 @@ export interface PetTerminalActionGroupDefinition {
 	stateGroupRuleSummary: string;
 }
 
-export interface PetTerminalActionGroupEditableProjection {
+export interface PetActionEditorActionGroupEditableProjection {
 	durationMs: number;
 	selectedAppliedActionId: string | null;
 	isCustomized: boolean;
 }
 
-export interface PetTerminalActionGroupSummary {
+export interface PetActionEditorActionGroupSummary {
 	availableAppliedActions: Array<{ id: string; label: string }>;
 	defaultAppliedActionId: string | null;
 	selectedAppliedActionId: string | null;
@@ -74,28 +74,28 @@ export interface PetTerminalActionGroupSummary {
 	previewAppliedActionEffectPresets: string;
 	requiredMotionDurationMs: number | null;
 	hasRuntimeAction: boolean;
-	stateGroupId: PetTerminalStateGroupId;
+	stateGroupId: PetActionEditorStateGroupId;
 	stateGroupName: string;
 	stateGroupTag: string;
 	stateGroupRuleSummary: string;
 }
 
-export interface PetTerminalActionGroup {
-	id: PetTerminalActionGroupId;
+export interface PetActionEditorActionGroup {
+	id: PetActionEditorActionGroupId;
 	slot: PetVisualSlot;
-	definition: PetTerminalActionGroupDefinition;
-	editable: PetTerminalActionGroupEditableProjection;
-	summary: PetTerminalActionGroupSummary;
+	definition: PetActionEditorActionGroupDefinition;
+	editable: PetActionEditorActionGroupEditableProjection;
+	summary: PetActionEditorActionGroupSummary;
 	source?: "user";
 }
 
-export interface PetTerminalModel {
-	actionGroups: PetTerminalActionGroup[];
+export interface PetActionEditorModel {
+	actionGroups: PetActionEditorActionGroup[];
 }
 
 const DEFAULT_ACTION_DURATION_MS = 5_000;
 
-const TERMINAL_ACTION_GROUP_DEFINITIONS = [
+const ACTION_EDITOR_ACTION_GROUP_DEFINITIONS = [
 	{
 		id: "idle",
 		behaviorState: "idle",
@@ -204,32 +204,32 @@ const TERMINAL_ACTION_GROUP_DEFINITIONS = [
 		stateGroupTag: "工作",
 		stateGroupRuleSummary: "由外部工作信号驱动。",
 	},
-] as const satisfies readonly PetTerminalActionGroupDefinition[];
+] as const satisfies readonly PetActionEditorActionGroupDefinition[];
 
-const TERMINAL_ACTION_GROUP_DEFINITION_BY_ID = Object.fromEntries(
-	TERMINAL_ACTION_GROUP_DEFINITIONS.map((definition) => [
+const ACTION_EDITOR_ACTION_GROUP_DEFINITION_BY_ID = Object.fromEntries(
+	ACTION_EDITOR_ACTION_GROUP_DEFINITIONS.map((definition) => [
 		definition.id,
 		definition,
 	]),
-) as Record<PetTerminalActionGroupId, PetTerminalActionGroupDefinition>;
+) as Record<PetActionEditorActionGroupId, PetActionEditorActionGroupDefinition>;
 
-const TERMINAL_ACTION_GROUP_SLOT_BY_ID = Object.fromEntries(
-	TERMINAL_ACTION_GROUP_DEFINITIONS.map((definition) => [
+const ACTION_EDITOR_ACTION_GROUP_SLOT_BY_ID = Object.fromEntries(
+	ACTION_EDITOR_ACTION_GROUP_DEFINITIONS.map((definition) => [
 		definition.id,
 		definition.visualSlot,
 	]),
-) as Record<PetTerminalActionGroupId, PetVisualSlot>;
+) as Record<PetActionEditorActionGroupId, PetVisualSlot>;
 
-const APPROVED_CREATED_ACTION_GROUP_STATE_GROUP_ID: PetTerminalStateGroupId =
+const APPROVED_CREATED_ACTION_GROUP_STATE_GROUP_ID: PetActionEditorStateGroupId =
 	"free-activity";
 
 function isApprovedCreatedActionGroup(
-	createdActionGroup: PetTerminalCreatedActionGroupInput,
+	createdActionGroup: PetActionEditorCreatedActionGroupInput,
 ): boolean {
 	return (
 		createdActionGroup.stateGroupId ===
 			APPROVED_CREATED_ACTION_GROUP_STATE_GROUP_ID &&
-		TERMINAL_ACTION_GROUP_DEFINITIONS.some(
+		ACTION_EDITOR_ACTION_GROUP_DEFINITIONS.some(
 			(definition) =>
 				definition.behaviorState ===
 					APPROVED_CREATED_ACTION_GROUP_STATE_GROUP_ID &&
@@ -239,9 +239,9 @@ function isApprovedCreatedActionGroup(
 }
 
 function createCreatedActionGroupDefinition(
-	createdActionGroup: PetTerminalCreatedActionGroupInput,
-): PetTerminalActionGroupDefinition {
-	const template = TERMINAL_ACTION_GROUP_DEFINITIONS.find(
+	createdActionGroup: PetActionEditorCreatedActionGroupInput,
+): PetActionEditorActionGroupDefinition {
+	const template = ACTION_EDITOR_ACTION_GROUP_DEFINITIONS.find(
 		(definition) =>
 			definition.behaviorState ===
 				APPROVED_CREATED_ACTION_GROUP_STATE_GROUP_ID &&
@@ -262,17 +262,17 @@ function createCreatedActionGroupDefinition(
 	};
 }
 
-function createCreatedTerminalActionGroup(
-	createdActionGroup: PetTerminalCreatedActionGroupInput,
+function createCreatedActionEditorActionGroup(
+	createdActionGroup: PetActionEditorCreatedActionGroupInput,
 	appearanceSources: Partial<Record<PetVisualSlot, string>>,
-): PetTerminalActionGroup {
+): PetActionEditorActionGroup {
 	const definition = createCreatedActionGroupDefinition(createdActionGroup);
 	const editableProjection = {
 		durationMs: createdActionGroup.durationMs,
 		selectedAppliedActionId: createdActionGroup.selectedAppliedActionId,
 		isCustomized:
 			typeof appearanceSources[createdActionGroup.visualSlot] === "string",
-	} satisfies PetTerminalActionGroupEditableProjection;
+	} satisfies PetActionEditorActionGroupEditableProjection;
 	const summary = createActionGroupSummary(
 		createdActionGroup.visualSlot,
 		definition,
@@ -293,16 +293,16 @@ function createCreatedTerminalActionGroup(
 	};
 }
 
-export function resolvePetTerminalActionGroupSlot(
-	actionGroupId: PetTerminalActionGroupId,
+export function resolvePetActionEditorActionGroupSlot(
+	actionGroupId: PetActionEditorActionGroupId,
 ): PetVisualSlot {
-	return TERMINAL_ACTION_GROUP_SLOT_BY_ID[actionGroupId];
+	return ACTION_EDITOR_ACTION_GROUP_SLOT_BY_ID[actionGroupId];
 }
 
-export function getPetTerminalActionGroupDefinition(
-	actionGroupId: PetTerminalActionGroupId,
-): PetTerminalActionGroupDefinition {
-	return TERMINAL_ACTION_GROUP_DEFINITION_BY_ID[actionGroupId];
+export function getPetActionEditorActionGroupDefinition(
+	actionGroupId: PetActionEditorActionGroupId,
+): PetActionEditorActionGroupDefinition {
+	return ACTION_EDITOR_ACTION_GROUP_DEFINITION_BY_ID[actionGroupId];
 }
 
 function createRuntimeActionSummary(
@@ -321,7 +321,7 @@ function createRuntimeActionSummary(
 }
 
 function usesSystemDefaultSelection(
-	definition: PetTerminalActionGroupDefinition,
+	definition: PetActionEditorActionGroupDefinition,
 	selectedAppliedActionId: string | null,
 ): boolean {
 	return (
@@ -330,7 +330,7 @@ function usesSystemDefaultSelection(
 	);
 }
 
-function resolveTerminalAppliedActionLabel(
+function resolveActionEditorAppliedActionLabel(
 	_slot: PetVisualSlot,
 	label: string,
 ): string {
@@ -345,7 +345,7 @@ function createEditableProjection(
 	slot: PetVisualSlot,
 	appearanceSources: Partial<Record<PetVisualSlot, string>>,
 	actionGroupSettings: Partial<Record<PetVisualSlot, PetActionGroupSetting>>,
-): PetTerminalActionGroupEditableProjection {
+): PetActionEditorActionGroupEditableProjection {
 	const setting = actionGroupSettings[slot];
 
 	return {
@@ -357,13 +357,13 @@ function createEditableProjection(
 
 function createActionGroupSummary(
 	slot: PetVisualSlot,
-	definition: PetTerminalActionGroupDefinition,
-	editable: PetTerminalActionGroupEditableProjection,
-): PetTerminalActionGroupSummary {
+	definition: PetActionEditorActionGroupDefinition,
+	editable: PetActionEditorActionGroupEditableProjection,
+): PetActionEditorActionGroupSummary {
 	const appliedActions = getAppliedPetActionsForMode(slot);
 	const availableAppliedActions = appliedActions.map((action) => ({
 		id: action.reviewActionId,
-		label: resolveTerminalAppliedActionLabel(slot, action.label),
+		label: resolveActionEditorAppliedActionLabel(slot, action.label),
 	}));
 	const defaultAppliedActionId = resolveDefaultAppliedActionIdForMode(slot);
 	const defaultAppliedAction = defaultAppliedActionId
@@ -393,7 +393,7 @@ function createActionGroupSummary(
 		(action) => action.label,
 	);
 	const selectedAppliedActionLabel = selectedAppliedAction
-		? resolveTerminalAppliedActionLabel(slot, selectedAppliedAction.label)
+		? resolveActionEditorAppliedActionLabel(slot, selectedAppliedAction.label)
 		: null;
 	const selectedTemplatePlaybackType =
 		selectedAppliedAction?.playbackMode ?? null;
@@ -439,12 +439,12 @@ function createActionGroupSummary(
 	};
 }
 
-function createTerminalActionGroup(
-	definition: PetTerminalActionGroupDefinition,
+function createActionEditorActionGroup(
+	definition: PetActionEditorActionGroupDefinition,
 	appearanceSources: Partial<Record<PetVisualSlot, string>>,
 	actionGroupSettings: Partial<Record<PetVisualSlot, PetActionGroupSetting>>,
-): PetTerminalActionGroup {
-	const slot = resolvePetTerminalActionGroupSlot(definition.id);
+): PetActionEditorActionGroup {
+	const slot = resolvePetActionEditorActionGroupSlot(definition.id);
 	const editableProjection = createEditableProjection(
 		slot,
 		appearanceSources,
@@ -471,33 +471,33 @@ function createTerminalActionGroup(
 	};
 }
 
-export function createDesktopPetTerminalModel({
+export function createDesktopPetActionEditorModel({
 	appearanceSources,
 	actionGroupSettings,
 	createdActionGroups = [],
-}: PetTerminalModelInput): PetTerminalModel {
-	const builtInActionGroups = TERMINAL_ACTION_GROUP_DEFINITIONS.map(
+}: PetActionEditorModelInput): PetActionEditorModel {
+	const builtInActionGroups = ACTION_EDITOR_ACTION_GROUP_DEFINITIONS.map(
 		(definition) =>
-			createTerminalActionGroup(
+			createActionEditorActionGroup(
 				definition,
 				appearanceSources,
 				actionGroupSettings,
 			),
 	);
 	const firstFreeActivityGroupIndex =
-		TERMINAL_ACTION_GROUP_DEFINITIONS.findIndex(
+		ACTION_EDITOR_ACTION_GROUP_DEFINITIONS.findIndex(
 			(definition) =>
 				definition.behaviorState ===
 				APPROVED_CREATED_ACTION_GROUP_STATE_GROUP_ID,
 		);
-	const freeActivityGroupCount = TERMINAL_ACTION_GROUP_DEFINITIONS.filter(
+	const freeActivityGroupCount = ACTION_EDITOR_ACTION_GROUP_DEFINITIONS.filter(
 		(definition) =>
 			definition.behaviorState === APPROVED_CREATED_ACTION_GROUP_STATE_GROUP_ID,
 	).length;
 	const approvedCreatedActionGroups = createdActionGroups
 		.filter(isApprovedCreatedActionGroup)
 		.map((createdActionGroup) =>
-			createCreatedTerminalActionGroup(createdActionGroup, appearanceSources),
+			createCreatedActionEditorActionGroup(createdActionGroup, appearanceSources),
 		);
 
 	if (firstFreeActivityGroupIndex === -1 || freeActivityGroupCount === 0) {

@@ -18,7 +18,7 @@ import { createPetRuntimeRenderer } from './pet-runtime-renderer';
 import { createPetScheduler } from './pet-scheduler';
 import { getPetModeClass, isTemporaryMode, type PetMode, type PetState } from './pet-state';
 import type { PetWindowController } from './pet-window';
-import type { PetTerminalActionGroup } from './pet-terminal-model';
+import type { PetActionEditorActionGroup } from './pet-action-editor-model';
 
 interface PetRuntimeControlSurface {
   hasActivePointerGesture(): boolean;
@@ -44,7 +44,7 @@ interface CreatePetRuntimeOptions {
   restDurationOverrides?: PetRuntimeRestDurationOverrides;
   feedbackDurationOverrides?: PetRuntimeClickFeedbackDurationOverrides;
   selectedAppliedActionIds?: Partial<Record<PetMode, string | null>>;
-  freeActivityActionGroups?: PetTerminalActionGroup[];
+  freeActivityActionGroups?: PetActionEditorActionGroup[];
   dividerPercent?: number;
   onModeChanged?: (mode: PetMode) => void;
   random?: () => number;

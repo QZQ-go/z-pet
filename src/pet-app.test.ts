@@ -1654,7 +1654,7 @@ describe('pet-app', () => {
 			petScale: 1,
 			restConfig: DEFAULT_PET_REST_CONFIG,
 			appearanceSources: {},
-			terminalActionGroupSettings: {
+			actionEditorActionGroupSettings: {
 				'feedback-head-pat': {
 					durationMs: 5000,
 					selectedAppliedActionId: 'notice-pop',
@@ -1713,7 +1713,7 @@ describe('pet-app', () => {
 			petScale: 1,
 			restConfig: DEFAULT_PET_REST_CONFIG,
 			appearanceSources: {},
-			terminalActionGroupSettings: {
+			actionEditorActionGroupSettings: {
 				'feedback-head-pat': {
 					durationMs: 5000,
 					selectedAppliedActionId: 'notice-pop',
@@ -1775,7 +1775,7 @@ describe('pet-app', () => {
 			petScale: 1,
 			restConfig: DEFAULT_PET_REST_CONFIG,
 			appearanceSources: {},
-			terminalActionGroupSettings: {
+			actionEditorActionGroupSettings: {
 				'feedback-head-pat': {
 					durationMs: 8_000,
 					selectedAppliedActionId: null,
@@ -1824,7 +1824,7 @@ describe('pet-app', () => {
 			petScale: 1,
 			restConfig: DEFAULT_PET_REST_CONFIG,
 			appearanceSources: {},
-			terminalActionGroupSettings: {
+			actionEditorActionGroupSettings: {
 				'rest-phone': {
 					durationMs: 2_500,
 					selectedAppliedActionId: null,
@@ -1875,7 +1875,7 @@ describe('pet-app', () => {
 			petScale: 1,
 			restConfig: DEFAULT_PET_REST_CONFIG,
 			appearanceSources: {},
-			terminalActionGroupSettings: {
+			actionEditorActionGroupSettings: {
 				'rest-phone': {
 					durationMs: 2_500,
 					selectedAppliedActionId: null,
@@ -1951,7 +1951,7 @@ describe('pet-app', () => {
   it('projects created free-activity groups into the runtime-facing candidate list', () => {
     const projection = createPetRuntimeProjection({
       appearanceSources: {},
-      terminalActionGroupSettings: {},
+      actionEditorActionGroupSettings: {},
       createdActionGroups: [
         {
           id: 'user-rest-phone',
@@ -1979,7 +1979,7 @@ describe('pet-app', () => {
   it('keeps the runtime-facing candidate list unchanged when no created free-activity groups exist', () => {
     const projection = createPetRuntimeProjection({
       appearanceSources: {},
-      terminalActionGroupSettings: {},
+      actionEditorActionGroupSettings: {},
       createdActionGroups: [],
     });
 
@@ -1991,10 +1991,10 @@ describe('pet-app', () => {
     ]);
   });
 
-  it('derives runtime selected action ids from the terminal summary instead of raw editable selections', () => {
+  it('derives runtime selected action ids from the actionEditor summary instead of raw editable selections', () => {
     const projection = createPetRuntimeProjection({
       appearanceSources: {},
-      terminalActionGroupSettings: {
+      actionEditorActionGroupSettings: {
         'feedback-shy': {
           durationMs: 7000,
           selectedAppliedActionId: 'panic-shake',
@@ -2016,7 +2016,7 @@ describe('pet-app', () => {
       petScale: 1,
       restConfig: DEFAULT_PET_REST_CONFIG,
       appearanceSources: {},
-      terminalActionGroupSettings: {},
+      actionEditorActionGroupSettings: {},
       createdActionGroups: [
         {
           id: 'user-rest-phone',
@@ -2045,7 +2045,7 @@ describe('pet-app', () => {
       petScale: 1,
       restConfig: DEFAULT_PET_REST_CONFIG,
       appearanceSources: {},
-      terminalActionGroupSettings: {},
+      actionEditorActionGroupSettings: {},
       createdActionGroups: [
         {
           id: 'user-rest-phone-2',

@@ -18,7 +18,7 @@ import {
   DEFAULT_PET_REST_CONFIG,
   type PetRuntimeRestConfig,
 } from './pet-runtime-contract';
-import type { PetActionGroupSetting } from './pet-terminal-model';
+import type { PetActionGroupSetting } from './pet-action-editor-model';
 
 export interface PetPreferencesService {
   getSnapshot(): PetPreferences;
@@ -35,8 +35,8 @@ export interface PetPreferencesService {
   setAppearanceSource(slot: PetVisualSlot, source: string): PetPreferences;
   resetAppearanceSource(slot: PetVisualSlot): PetPreferences;
   setDividerPercent(dividerPercent: number): PetPreferences;
-  setTerminalActionGroupSetting(slot: PetVisualSlot, setting: PetActionGroupSetting): PetPreferences;
-  resetTerminalActionGroupSetting(slot: PetVisualSlot): PetPreferences;
+  setActionEditorActionGroupSetting(slot: PetVisualSlot, setting: PetActionGroupSetting): PetPreferences;
+  resetActionEditorActionGroupSetting(slot: PetVisualSlot): PetPreferences;
   setGalleryItems(galleryItems: PetGalleryItem[]): PetPreferences;
   setGalleryItemUserImageName(itemId: string, userImageName: string): PetPreferences;
   deleteGalleryItem(itemId: string): PetPreferences;
@@ -227,18 +227,18 @@ export function createPetPreferencesService({
         },
       }));
     },
-    setTerminalActionGroupSetting(slot, setting) {
+    setActionEditorActionGroupSetting(slot, setting) {
       return commit((currentSnapshot) => updateActiveSuite(currentSnapshot, {
-        terminalActionGroupSettings: {
-          ...currentSnapshot.terminalActionGroupSettings,
+        actionEditorActionGroupSettings: {
+          ...currentSnapshot.actionEditorActionGroupSettings,
           [slot]: setting,
         },
       }));
     },
-    resetTerminalActionGroupSetting(slot) {
+    resetActionEditorActionGroupSetting(slot) {
       return commit((currentSnapshot) => {
-        const { [slot]: _removed, ...terminalActionGroupSettings } = currentSnapshot.terminalActionGroupSettings;
-        return updateActiveSuite(currentSnapshot, { terminalActionGroupSettings });
+        const { [slot]: _removed, ...actionEditorActionGroupSettings } = currentSnapshot.actionEditorActionGroupSettings;
+        return updateActiveSuite(currentSnapshot, { actionEditorActionGroupSettings });
       });
     },
     setGalleryItems(galleryItems) {
@@ -320,7 +320,7 @@ function createBlankSuite(preferences: PetPreferences, name: string): PetSuite {
     restConfig: { ...DEFAULT_PET_REST_CONFIG },
     appearanceSources: {},
     appearanceRefs: {},
-    terminalActionGroupSettings: {},
+    actionEditorActionGroupSettings: {},
     createdActionGroups: [],
     galleryItems: [],
   };
@@ -358,7 +358,7 @@ function cloneSuite(suite: PetSuite, overrides: Pick<PetSuite, 'id' | 'name'>): 
     restConfig: { ...suite.restConfig },
     appearanceSources: { ...suite.appearanceSources },
     appearanceRefs: { ...suite.appearanceRefs },
-    terminalActionGroupSettings: cloneTerminalActionGroupSettings(suite.terminalActionGroupSettings),
+    actionEditorActionGroupSettings: cloneActionEditorActionGroupSettings(suite.actionEditorActionGroupSettings),
     createdActionGroups: suite.createdActionGroups.map((group) => ({ ...group })),
     galleryItems: suite.galleryItems.map((item) => ({ ...item })),
   };
@@ -415,7 +415,7 @@ function clonePreferences(preferences: PetPreferences): PetPreferences {
     restConfig: { ...preferences.restConfig },
     appearanceSources: { ...preferences.appearanceSources },
     appearanceRefs: { ...preferences.appearanceRefs },
-    terminalActionGroupSettings: cloneTerminalActionGroupSettings(preferences.terminalActionGroupSettings),
+    actionEditorActionGroupSettings: cloneActionEditorActionGroupSettings(preferences.actionEditorActionGroupSettings),
     createdActionGroups: preferences.createdActionGroups.map((group) => ({ ...group })),
     galleryItems: preferences.galleryItems.map((item) => ({ ...item })),
     gallerySystemItemNames: { ...preferences.gallerySystemItemNames },
@@ -426,7 +426,7 @@ function clonePreferences(preferences: PetPreferences): PetPreferences {
         restConfig: { ...suite.restConfig },
         appearanceSources: { ...suite.appearanceSources },
         appearanceRefs: { ...suite.appearanceRefs },
-        terminalActionGroupSettings: cloneTerminalActionGroupSettings(suite.terminalActionGroupSettings),
+        actionEditorActionGroupSettings: cloneActionEditorActionGroupSettings(suite.actionEditorActionGroupSettings),
         createdActionGroups: suite.createdActionGroups.map((group) => ({ ...group })),
         galleryItems: suite.galleryItems.map((item) => ({ ...item })),
       })),
@@ -439,7 +439,7 @@ function clonePreferences(preferences: PetPreferences): PetPreferences {
   };
 }
 
-function cloneTerminalActionGroupSettings(
+function cloneActionEditorActionGroupSettings(
   settings: Partial<Record<PetVisualSlot, PetActionGroupSetting>>,
 ): Partial<Record<PetVisualSlot, PetActionGroupSetting>> {
   return Object.fromEntries(
