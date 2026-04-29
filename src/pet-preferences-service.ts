@@ -1,3 +1,4 @@
+import type { PetActionGroupSetting } from './pet-action-editor-model';
 import type { PetVisualSlot } from './pet-appearance';
 import type { InstalledAssetRegistry } from './pet-asset-registry';
 import {
@@ -18,7 +19,6 @@ import {
   DEFAULT_PET_REST_CONFIG,
   type PetRuntimeRestConfig,
 } from './pet-runtime-contract';
-import type { PetActionGroupSetting } from './pet-action-editor-model';
 
 export interface PetPreferencesService {
   getSnapshot(): PetPreferences;
@@ -204,12 +204,17 @@ export function createPetPreferencesService({
       }));
     },
     setAppearanceSource(slot, source) {
-      return commit((currentSnapshot) => updateActiveSuite(currentSnapshot, {
-        appearanceSources: {
-          ...currentSnapshot.appearanceSources,
-          [slot]: source,
-        },
-      }));
+      return commit((currentSnapshot) => {
+        const { [slot]: _removed, ...appearanceRefs } = currentSnapshot.appearanceRefs;
+
+        return updateActiveSuite(currentSnapshot, {
+          appearanceSources: {
+            ...currentSnapshot.appearanceSources,
+            [slot]: source,
+          },
+          appearanceRefs,
+        });
+      });
     },
     resetAppearanceSource(slot) {
       return commit((currentSnapshot) => {

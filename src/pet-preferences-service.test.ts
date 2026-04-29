@@ -484,6 +484,54 @@ describe('createPetPreferencesService', () => {
     });
   });
 
+  it('lets a direct image source replace an existing suite asset ref for the same slot', () => {
+    const storage = createStorageStub();
+    storage.setItem(
+      'z-pet:preferences',
+      JSON.stringify({
+        suiteLibrary: {
+          activeSuiteId: 'firefly-suite',
+          suites: [
+            {
+              id: 'firefly-suite',
+              name: 'Q版流萤',
+              restConfig: DEFAULT_PET_REST_CONFIG,
+              appearanceSources: {
+                idle: '/uploads/firefly-idle.webp',
+              },
+              appearanceRefs: {
+                idle: { type: 'system', assetId: 'default-pet/idle' },
+              },
+              actionEditorActionGroupSettings: {},
+              createdActionGroups: [],
+            },
+          ],
+        },
+        localAppState: {
+          petScale: 1.25,
+          galleryItems: [],
+          gallerySystemItemNames: {},
+          dividerPercent: 35,
+        },
+      }),
+    );
+    const service = createPetPreferencesService({ storage });
+
+    const updated = service.setAppearanceSource(
+      'idle',
+      'data:image/webp;base64,new-firefly-idle',
+    );
+
+    expect(updated.appearanceSources.idle).toBe(
+      'data:image/webp;base64,new-firefly-idle',
+    );
+    expect(updated.appearanceRefs.idle).toBeUndefined();
+    expect(updated.suiteLibrary.suites[0]?.appearanceSources.idle).toBe(
+      'data:image/webp;base64,new-firefly-idle',
+    );
+    expect(updated.suiteLibrary.suites[0]?.appearanceRefs.idle).toBeUndefined();
+  });
+
   it('isolates nested actionEditor action settings in returned snapshots', () => {
     const service = createPetPreferencesService({ storage: createStorageStub() });
     service.setActionEditorActionGroupSetting('working', {
