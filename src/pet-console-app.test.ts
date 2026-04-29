@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { createMemoryAiCredentialStore } from "./ai/ai-credential-store";
+import { createMemoryAiSettingsStore } from "./ai/ai-settings-store";
 import { createDefaultPetAppearanceConfig } from "./pet-appearance";
 import {
 	downloadSuitePackageArchive,
@@ -833,7 +835,7 @@ describe("pet-console-app", () => {
 			root.querySelector('[data-console-panel="overview"]'),
 		).not.toBeNull();
 		expect(root.querySelector('[data-console-summary="hero"]')).not.toBeNull();
-		expect(root.querySelectorAll("[data-console-nav]")).toHaveLength(7);
+		expect(root.querySelectorAll("[data-console-nav]")).toHaveLength(8);
 		expect(
 			root
 				.querySelector('[data-console-nav="overview"]')
@@ -929,7 +931,7 @@ describe("pet-console-app", () => {
 			root.querySelectorAll<HTMLElement>("[data-console-nav]"),
 		);
 
-		expect(navItems).toHaveLength(7);
+		expect(navItems).toHaveLength(8);
 		expect(
 			navItems.map((item) =>
 				item.querySelector("[data-console-nav-label]")?.textContent?.trim(),
@@ -938,6 +940,7 @@ describe("pet-console-app", () => {
 			"概览",
 			"桌宠套组",
 			"桌宠属性",
+			"AI 设置",
 			"动作编辑",
 			"图片库",
 			"节奏控制",
@@ -959,9 +962,67 @@ describe("pet-console-app", () => {
 		expect(root.querySelector('[data-console-panel="parameters"]')).toBeNull();
 		expect(root.querySelector('[data-console-panel="divider"]')).toBeNull();
 		expect(root.querySelector('[data-console-summary="hero"]')).not.toBeNull();
-		expect(root.querySelectorAll("[data-console-summary-row]")).toHaveLength(7);
+		expect(root.querySelectorAll("[data-console-summary-row]")).toHaveLength(8);
 		expect(root.querySelector("[data-console-overview-grid]")).toBeNull();
 		expect(root.textContent).toContain("Control Panel");
+	});
+
+	it("renders AI settings as an OpenCode-inspired provider auth form", async () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		const aiSettingsStore = createMemoryAiSettingsStore({
+			providerId: "openai-compatible",
+			modelId: "local-model",
+			baseURL: "http://localhost:11434/v1",
+		});
+		const aiCredentialStore = createMemoryAiCredentialStore({
+			"openai-compatible": "stored-compatible-key",
+		});
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+			aiSettingsStore,
+			aiCredentialStore,
+		});
+
+		root.querySelector<HTMLElement>('[data-console-nav="ai"]')?.click();
+
+		expect(root.querySelector('[data-console-panel="ai"]')).not.toBeNull();
+		expect(root.querySelector('[data-ai-credential-status]')?.textContent).toContain("已保存本机 key");
+
+		const providerSelect = root.querySelector<HTMLSelectElement>('[data-ai-setting="providerId"]');
+		const modelInput = root.querySelector<HTMLInputElement>('[data-ai-setting="modelId"]');
+		const baseUrlInput = root.querySelector<HTMLInputElement>('[data-ai-setting="baseURL"]');
+		const apiKeyInput = root.querySelector<HTMLInputElement>('[data-ai-credential-input]');
+		const saveKeyAction = root.querySelector<HTMLButtonElement>('[data-ai-credential-action="save"]');
+		const deleteKeyAction = root.querySelector<HTMLButtonElement>('[data-ai-credential-action="delete"]');
+
+		if (!providerSelect || !modelInput || !baseUrlInput || !apiKeyInput || !saveKeyAction || !deleteKeyAction) {
+			throw new Error("Expected AI settings controls to mount");
+		}
+
+		expect(providerSelect.value).toBe("openai-compatible");
+		expect(modelInput.value).toBe("local-model");
+		expect(baseUrlInput.value).toBe("http://localhost:11434/v1");
+
+		providerSelect.value = "anthropic";
+		providerSelect.dispatchEvent(new Event("change", { bubbles: true }));
+		modelInput.value = "claude-sonnet-4-5";
+		modelInput.dispatchEvent(new Event("input", { bubbles: true }));
+
+		expect(aiSettingsStore.getSnapshot()).toEqual({
+			providerId: "anthropic",
+			modelId: "claude-sonnet-4-5",
+		});
+
+		apiKeyInput.value = "new-anthropic-key";
+		saveKeyAction.click();
+		await vi.waitFor(() => expect(aiCredentialStore.getCredential("anthropic")).toBe("new-anthropic-key"));
+		expect(root.querySelector('[data-ai-credential-status]')?.textContent).toContain("已保存本机 key");
+
+		deleteKeyAction.click();
+		await vi.waitFor(() => expect(aiCredentialStore.getCredential("anthropic")).toBeUndefined());
 	});
 
 	it("switches to the pet-traits page and keeps trait inputs in local console state only", () => {

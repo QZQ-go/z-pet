@@ -1,4 +1,14 @@
 import {
+  createMemoryAiCredentialStore,
+  type AiCredentialStore,
+} from "./ai/ai-credential-store";
+import {
+  type AiSettingsSnapshot,
+  type AiSettingsStore,
+  createStorageAiSettingsStore,
+} from "./ai/ai-settings-store";
+import { listAiProviders } from "./ai/ai-provider-registry";
+import {
 	getPetSlotBindings,
 	type PetAppearanceConfig,
 	type PetVisualSlot,
@@ -82,6 +92,12 @@ const PET_CONSOLE_SECTIONS = [
 		title: "桌宠属性",
 		eyebrow: "Traits",
 		summary: "定义名字、性格与个人偏好。",
+	},
+	{
+		id: "ai",
+		title: "AI 设置",
+		eyebrow: "AI",
+		summary: "连接 provider、选择模型并保存本机凭据。",
 	},
 	{
 		id: "assets",
@@ -201,6 +217,8 @@ interface PetSystemGalleryItem {
 interface MountPetConsoleAppOptions {
 	appearance: PetAppearanceConfig;
 	storage?: Storage;
+	aiSettingsStore?: AiSettingsStore;
+	aiCredentialStore?: AiCredentialStore;
 	bundledGalleryItems?: readonly BundledSystemGalleryItem[];
 	suitePackageExporter?: PetSuitePackageExporter;
 	suitePackageImporter?: PetSuitePackageImporter;
@@ -492,6 +510,80 @@ function renderPetTraitsPanel({
 				>${escapedPreference}</textarea>
 				<span class="pet-console-field__hint">当前只保留在本次控制台会话里，刷新后回到默认草稿。</span>
 			</label>
+		</section>
+	`.trim();
+}
+
+function renderAiSettingsPanel({
+	aiSettings,
+	aiCredentialStore,
+}: {
+	aiSettings: AiSettingsSnapshot;
+	aiCredentialStore: AiCredentialStore;
+}): string {
+	const provider = listAiProviders().find((candidate) => candidate.id === aiSettings.providerId);
+	const credentialStatus = aiCredentialStore.getCredentialStatus(aiSettings.providerId).status;
+	const credentialLabel = credentialStatus === "configured" ? "已保存本机 key" : "缺少本机 key";
+	const escapedModelId = escapeHtml(aiSettings.modelId);
+	const escapedBaseURL = escapeHtml(aiSettings.baseURL ?? "");
+	const providerOptions = listAiProviders()
+		.map((candidate) => `
+			<option value="${candidate.id}" ${candidate.id === aiSettings.providerId ? "selected" : ""}>${escapeHtml(candidate.displayName)}</option>
+		`)
+		.join("");
+	const envVarCopy = provider?.credentialEnvVars.length
+		? provider.credentialEnvVars.join(" / ")
+		: "OpenAI-compatible 可以只保存本机 key，或由 endpoint 自行处理认证。";
+
+	return `
+		<section class="pet-console-panel" data-console-panel="ai">
+			<div class="pet-console-section__header">
+				<div class="pet-console-section__heading">
+					<p class="pet-console-section__eyebrow">AI</p>
+					<h2>AI 设置</h2>
+					<p class="pet-console-section__caption">参考 OpenCode 的 provider/auth/model 配置逻辑：表单保存本机连接设置，API key 只进入 credential store。</p>
+				</div>
+				<span class="pet-console-suite-hero__status" data-ai-credential-status>${credentialLabel}</span>
+			</div>
+			<div class="pet-console-slider-grid" data-ai-settings-form>
+				<label class="pet-console-field" for="console-ai-provider">
+					<div class="pet-console-field__header">
+						<span class="pet-console-field__title">Provider</span>
+					</div>
+					<select id="console-ai-provider" class="pet-console-select" data-ai-setting="providerId">
+						${providerOptions}
+					</select>
+					<span class="pet-console-field__hint">选择 OpenAI、Anthropic、Gemini、OpenRouter 或 OpenAI-compatible endpoint。</span>
+				</label>
+				<label class="pet-console-field" for="console-ai-model">
+					<div class="pet-console-field__header">
+						<span class="pet-console-field__title">Model</span>
+					</div>
+					<input id="console-ai-model" class="pet-console-text-input" data-ai-setting="modelId" type="text" value="${escapedModelId}" placeholder="provider/model 或 model id" />
+					<span class="pet-console-field__hint">OpenCode CLI 常用 provider/model 心智；这里拆成 provider + model 保存。</span>
+				</label>
+				<label class="pet-console-field" for="console-ai-base-url">
+					<div class="pet-console-field__header">
+						<span class="pet-console-field__title">Base URL</span>
+					</div>
+					<input id="console-ai-base-url" class="pet-console-text-input" data-ai-setting="baseURL" type="url" value="${escapedBaseURL}" placeholder="http://localhost:11434/v1" />
+					<span class="pet-console-field__hint">仅 OpenAI-compatible endpoint 会使用；其他 provider 会忽略这个字段。</span>
+				</label>
+				<label class="pet-console-field" for="console-ai-api-key">
+					<div class="pet-console-field__header">
+						<span class="pet-console-field__title">API key</span>
+					</div>
+					<input id="console-ai-api-key" class="pet-console-text-input" data-ai-credential-input type="password" autocomplete="off" placeholder="粘贴本机 API key" />
+					<span class="pet-console-field__hint">Env: ${escapeHtml(envVarCopy)}</span>
+				</label>
+			</div>
+			<div class="pet-console-section__summary" data-ai-settings-summary>
+				<p>API key 不会写入套组、preferences 或导出包；保存和删除只调用 credential store。</p>
+				<div class="pet-console-toolbar">
+					<button class="pet-console-button pet-console-button--primary" type="button" data-ai-credential-action="save">保存 API key</button>
+					<button class="pet-console-button pet-console-button--ghost" type="button" data-ai-credential-action="delete">删除本机 key</button>
+				</div>
+			</div>
 		</section>
 	`.trim();
 }
@@ -1847,6 +1939,8 @@ function renderConsoleMarkup({
 	gallerySystemItemNames,
 	suiteLibrary,
 	traitsDraft,
+	aiSettings,
+	aiCredentialStore,
 	activeSection,
 	openGalleryMenuId,
 	openSuiteMenuId,
@@ -1884,6 +1978,8 @@ function renderConsoleMarkup({
 	gallerySystemItemNames: Record<string, string>;
 	suiteLibrary: PetSuiteLibrary;
 	traitsDraft: PetTraitsDraft;
+	aiSettings: AiSettingsSnapshot;
+	aiCredentialStore: AiCredentialStore;
 }): string {
 	const customizedCount = Object.keys(appearanceSources).length;
 	const activeSuite = resolveActivePetSuite(suiteLibrary);
@@ -1930,7 +2026,9 @@ function renderConsoleMarkup({
 				? `${activeSuite.name} · ${suiteLibrary.suites.length} 个套组`
 				: section.id === "traits"
 					? `${resolvePetTraitsDisplayName(traitsDraft)} · ${resolvePetTraitsDominantSummary(traitsDraft)}`
-					: section.id === "assets"
+					: section.id === "ai"
+						? `${aiSettings.providerId}/${aiSettings.modelId}`
+						: section.id === "assets"
 						? overrideSummary
 						: section.id === "gallery"
 							? `System ${galleryPanelSystemItems.length} · User ${scopedGalleryItems.length}`
@@ -1976,7 +2074,9 @@ function renderConsoleMarkup({
 					})
 				: activeSection === "traits"
 					? renderPetTraitsPanel({ traitsDraft })
-					: activeSection === "assets"
+					: activeSection === "ai"
+						? renderAiSettingsPanel({ aiSettings, aiCredentialStore })
+						: activeSection === "assets"
 						? `
 					<section class="pet-console-panel" data-console-panel="assets">
 						<div class="pet-console-section__header">
@@ -2208,6 +2308,8 @@ export function mountPetConsoleApp(
 	{
 		appearance,
 		storage,
+		aiSettingsStore: aiSettingsStoreOption,
+		aiCredentialStore = createMemoryAiCredentialStore(),
 		bundledGalleryItems = [],
 		suitePackageExporter = createDefaultSuitePackageExporter(),
 		suitePackageImporter = createDefaultSuitePackageImporter(),
@@ -2216,6 +2318,7 @@ export function mountPetConsoleApp(
 ): () => void {
 	const url = new URL(window.location.href);
 	const preferencesStorage = resolveStorage(storage);
+	const aiSettingsStore = aiSettingsStoreOption ?? createStorageAiSettingsStore(preferencesStorage);
 	const preferencesService = createPetPreferencesService({
 		installedAssetRegistry,
 		storage: preferencesStorage,
@@ -2228,6 +2331,7 @@ export function mountPetConsoleApp(
 	const toastController = createPetConsoleToastController(consoleToastHost);
 	const initialSection = url.searchParams.get("section") ?? undefined;
 	let preferences = preferencesService.getSnapshot();
+	let aiSettings = aiSettingsStore.getSnapshot();
 	let appearanceConfig = applySavedAppearanceSources(
 		appearance,
 		preferences.appearanceSources,
@@ -2690,6 +2794,8 @@ export function mountPetConsoleApp(
 			actionEditorActionGroupSettings: preferences.actionEditorActionGroupSettings,
 			createdActionGroups: preferences.createdActionGroups,
 			traitsDraft,
+			aiSettings,
+			aiCredentialStore,
 			bundledGalleryItems,
 			activeSection,
 			openGalleryMenuId,
@@ -2814,6 +2920,48 @@ export function mountPetConsoleApp(
 			preferenceInput.addEventListener("input", syncTraitsPanel);
 			PET_TRAIT_DIMENSIONS.forEach((trait) => {
 				personalityInputs[trait.id]?.addEventListener("input", syncTraitsPanel);
+			});
+		}
+
+		if (activeSection === "ai") {
+			const providerSelect = root.querySelector<HTMLSelectElement>('[data-ai-setting="providerId"]');
+			const modelInput = root.querySelector<HTMLInputElement>('[data-ai-setting="modelId"]');
+			const baseUrlInput = root.querySelector<HTMLInputElement>('[data-ai-setting="baseURL"]');
+			const apiKeyInput = root.querySelector<HTMLInputElement>("[data-ai-credential-input]");
+			const saveKeyAction = root.querySelector<HTMLButtonElement>('[data-ai-credential-action="save"]');
+			const deleteKeyAction = root.querySelector<HTMLButtonElement>('[data-ai-credential-action="delete"]');
+
+			if (!providerSelect || !modelInput || !baseUrlInput || !apiKeyInput || !saveKeyAction || !deleteKeyAction) {
+				throw new Error("Console AI settings controls failed to mount");
+			}
+
+			const persistAiSettings = (): void => {
+				aiSettingsStore.setSnapshot({
+					providerId: providerSelect.value,
+					modelId: modelInput.value,
+					baseURL: baseUrlInput.value,
+				});
+				aiSettings = aiSettingsStore.getSnapshot();
+			};
+
+			providerSelect.addEventListener("change", () => {
+				persistAiSettings();
+				syncMarkup();
+			});
+			modelInput.addEventListener("input", persistAiSettings);
+			baseUrlInput.addEventListener("input", persistAiSettings);
+
+			saveKeyAction.addEventListener("click", () => {
+				void Promise.resolve(aiCredentialStore.setCredential(aiSettings.providerId, apiKeyInput.value)).then(() => {
+					apiKeyInput.value = "";
+					syncMarkup();
+				});
+			});
+
+			deleteKeyAction.addEventListener("click", () => {
+				void Promise.resolve(aiCredentialStore.deleteCredential(aiSettings.providerId)).then(() => {
+					syncMarkup();
+				});
 			});
 		}
 
