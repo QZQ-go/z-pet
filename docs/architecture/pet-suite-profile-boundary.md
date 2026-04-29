@@ -133,13 +133,13 @@
 
 运行时不应理解导入文件、套组列表、active suite 字段、AI provider 凭据或本机 profile 结构。
 
-## 与 Terminal / Action Group 的边界
+## 与 Action Editor / Action Group 的边界
 
-桌宠终端编辑的是当前激活套组中的动作组投影。
+动作编辑编辑的是当前激活套组中的动作组投影。
 
-`src/pet-terminal-model.ts` 的长期职责仍应是把套组中与动作组相关的数据投影成控制台可编辑、可预览、可摘要的模型。它不应升级为套组总模型，也不应拥有套组导入导出、AI 凭据或本机应用状态。
+`src/pet-action-editor-model.ts` 的长期职责仍应是把套组中与动作组相关的数据投影成控制台可编辑、可预览、可摘要的模型。它不应升级为套组总模型，也不应拥有套组导入导出、AI 凭据或本机应用状态。
 
-动作组的长期 contract 仍由 `docs/architecture/pet-action-group-contract.md` 约束；终端只能消费和投影动作组字段，不能反向定义套组全量 schema。
+动作组的长期 contract 仍由 `docs/architecture/pet-action-group-contract.md` 约束；动作编辑只能消费和投影动作组字段，不能反向定义套组全量 schema。
 
 ## 与 Gallery / Assets 的边界
 
@@ -165,7 +165,7 @@
 - 用户要切换到哪个套组
 - 用户要打开套组管理表面
 - 用户要导入或导出当前套组
-- 用户要进入当前套组的终端编辑表面
+- 用户要进入当前套组的动作编辑编辑表面
 
 控制面不应直接决定：
 
@@ -241,8 +241,8 @@
 - `src/pet-preferences.ts`：当前单份偏好设置的编解码、默认值、sanitize 和兼容旧字段
 - `src/pet-preferences-service.ts`：当前应用内偏好设置快照、订阅、局部更新和回写
 - `src/pet-app.ts`：主桌宠窗口把偏好设置投影给 runtime
-- `src/pet-console-app.ts`：当前控制台和终端编辑表面，包含动作组编辑、图库展示和 traits 草稿
-- `src/pet-terminal-model.ts`：动作组的控制台可编辑投影
+- `src/pet-console-app.ts`：当前控制台和动作编辑编辑表面，包含动作组编辑、图库展示和 traits 草稿
+- `src/pet-action-editor-model.ts`：动作组的控制台可编辑投影
 - `src/pet-gallery-preview-app.ts`：图库预览与命名写回
 - `src/pet-gallery-import.ts`：前端侧图库导入封装
 - `src-tauri/src/lib.rs`：当前图库 reimport 原生命令
@@ -270,7 +270,7 @@
 - 套组之间的数据空间必须独立
 - 导入套组默认创建新本地套组，不覆盖已有套组
 - runtime 只消费整理后的 runtime-facing config，不读取套组原始存储
-- terminal 只投影当前套组的动作组编辑面，不拥有套组全量事实
+- action editor 只投影当前套组的动作组编辑面，不拥有套组全量事实
 - control surface 只负责入口和命令，不拥有套组 schema
 - gallery 负责素材选择和展示，套组负责记录实际使用的素材事实
 - AI persona / prompt / model preference 可以属于套组，API key / token / credential 必须留本机
@@ -283,7 +283,7 @@
 - 是否已经出现正式的 suite library 或 profile service；若有，本文是否已补充代码位置
 - `Preferences / App State` 是否仍是持久化、sanitize、migration 和跨窗口共享边界
 - runtime 是否仍只消费整理后的配置
-- terminal model 是否仍只负责动作组投影
+- action editor model 是否仍只负责动作组投影
 - 导入导出是否仍不覆盖已有套组
 - AI 凭据是否仍不随套组导出
 - 产品文档中的套组定义是否仍与本文一致

@@ -3,7 +3,7 @@
 > 状态：active
 > 维护人：qzq
 > 最后更新：2026-04-24
-> 更新触发：`src/pet-motion-contract.ts` 中的 motion contract 变化、`src/pet-playground-action-review-model.ts` 中的动作定义变化、`src/pet-applied-actions.ts` 的 runtime label 投影变化、`src/pet-terminal-model.ts` / `src/pet-console-app.ts` 的摘要字段变化、动作预设 token、中文标签、英文显示名或 motion layer 承载方式变化
+> 更新触发：`src/pet-motion-contract.ts` 中的 motion contract 变化、`src/pet-playground-action-review-model.ts` 中的动作定义变化、`src/pet-applied-actions.ts` 的 runtime label 投影变化、`src/pet-action-editor-model.ts` / `src/pet-console-app.ts` 的摘要字段变化、动作预设 token、中文标签、英文显示名或 motion layer 承载方式变化
 
 ## 职责
 
@@ -18,7 +18,7 @@
 - 当前代码里 `待机`、`静息`、`轻呼吸` 这类名称为什么容易漂移，以及以后该怎么判定
 - motion preset token 到 runtime / preview 视觉承载层的长期映射边界
 
-本文不定义新的产品行为，也不替代 `scheduler`、`orchestrator`、`runtime` 或 terminal 的实现文档。它只收口**术语边界**和**命名归属**。
+本文不定义新的产品行为，也不替代 `scheduler`、`orchestrator`、`runtime` 或 action editor 的实现文档。它只收口**术语边界**和**命名归属**。
 
 ## 当前代码事实来源
 
@@ -35,11 +35,11 @@
   - 把 action definition 投影成 runtime applied action
   - 允许 `runtimeLabelOverride`，例如把 `soft-breath` 的运行时 label 改成 `静息`
   - applied action 当前也不持有独立英文显示名，只持有 `reviewActionId` 和最终 `label`
-- `src/pet-terminal-model.ts`
-  - 生成 terminal action group 的 editable projection 和 derived summary
+- `src/pet-action-editor-model.ts`
+  - 生成 action editor action group 的 editable projection 和 derived summary
   - 当前会生成 `runtimeActionLabels`、`runtimeActionSummary`、`selectedAppliedActionEffectPresets` 等摘要字段
 - `src/pet-console-app.ts`
-  - 把 terminal summary 继续渲染成控制台文案，例如 `当前动作：...`
+  - 把 action editor summary 继续渲染成控制台文案，例如 `当前动作：...`
 - `src/pet-playground-action-review-demo.ts`
 	- 消费动作中文标签、英文显示名，以及对应的技术 ID / token
 	- 当前 playground 评审页把 `Chinese name`、`English name`、`Action ID / Base slot ID / Motion token` 分开显示
@@ -76,7 +76,7 @@ canonical action expression 指的是一条“桌宠要表达什么表演”的�
 
 motion semantics 指的是“这条 action 怎么动”，而不是“它属于哪个状态组”。
 
-在当前仓库里，这层事实由 `PetActionEffectPreset` token 表达，定义在 `src/pet-motion-contract.ts`，其中 `PET_ACTION_EFFECT_PRESET_SEMANTICS` 持有 `id`、中文 `label`、`englishName` 和 handoff metadata。`src/pet-playground-action-review-model.ts` 只消费并 re-export 这份 shared contract，避免 runtime、terminal、playground 和 CSS 测试各自解释 motion token。
+在当前仓库里，这层事实由 `PetActionEffectPreset` token 表达，定义在 `src/pet-motion-contract.ts`，其中 `PET_ACTION_EFFECT_PRESET_SEMANTICS` 持有 `id`、中文 `label`、`englishName` 和 handoff metadata。`src/pet-playground-action-review-model.ts` 只消费并 re-export 这份 shared contract，避免 runtime、action editor、playground 和 CSS 测试各自解释 motion token。
 
 例如：
 
@@ -138,9 +138,9 @@ human-readable English name 指的是面向人看的英文动作名，例如 `So
 
 ### 6. Derived summary
 
-derived summary 是从 runtime 或 terminal model 算出来的摘要，不是 contract 事实。
+derived summary 是从 runtime 或 action editor model 算出来的摘要，不是 contract 事实。
 
-当前例子见 `src/pet-terminal-model.ts`：
+当前例子见 `src/pet-action-editor-model.ts`：
 
 - `runtimeActionLabels`
 - `runtimeActionSummary`
@@ -163,11 +163,11 @@ derived summary 是从 runtime 或 terminal model 算出来的摘要，不是 co
 | 层级 | 当前代码位置 | 允许包含什么 | 不允许拿来做什么 |
 | --- | --- | --- | --- |
 | Canonical action facts | `src/pet-playground-action-review-model.ts` | action id、中文标签、英文显示名、base slot、effect preset 引用、时长、loop mode、说明 | 不允许被 UI 文案覆盖成新的 canonical 名字，也不允许把英文显示名和技术 ID / token 混写 |
-| Canonical motion contract facts | `src/pet-motion-contract.ts` | motion preset token、中文标签、英文显示名、handoff metadata、canonical motion layer、once duration、runtime-once safety rule | 不允许由 review model、terminal summary、CSS selector 或 renderer dataset 反向重定义 |
-| Editable projection | `src/pet-terminal-model.ts` 中 `editable`，以及与之配套的 appearance / duration 设置 | 当前开放编辑的 `durationMs`、`selectedAppliedActionId`，以及该动作组对应素材是否自定义 | 不允许伪装成动作 contract 全量字段 |
-| Derived summary | `src/pet-terminal-model.ts` 中 `summary`，`src/pet-console-app.ts` 中的终端文案 | 当前动作摘要、候选 applied action、可切换性、effect preset 摘要字符串、运行时投影 label | 不允许反向定义 canonical action 或 motion token |
+| Canonical motion contract facts | `src/pet-motion-contract.ts` | motion preset token、中文标签、英文显示名、handoff metadata、canonical motion layer、once duration、runtime-once safety rule | 不允许由 review model、action editor summary、CSS selector 或 renderer dataset 反向重定义 |
+| Editable projection | `src/pet-action-editor-model.ts` 中 `editable`，以及与之配套的 appearance / duration 设置 | 当前开放编辑的 `durationMs`、`selectedAppliedActionId`，以及该动作组对应素材是否自定义 | 不允许伪装成动作 contract 全量字段 |
+| Derived summary | `src/pet-action-editor-model.ts` 中 `summary`，`src/pet-console-app.ts` 中的动作编辑文案 | 当前动作摘要、候选 applied action、可切换性、effect preset 摘要字符串、运行时投影 label | 不允许反向定义 canonical action 或 motion token |
 
-当前 terminal 的稳定边界是：**终端只编辑投影，终端摘要只描述当前视图，canonical action 仍由上游 definition 持有。**
+当前 action editor 的稳定边界是：**动作编辑只编辑投影，动作编辑摘要只描述当前视图，canonical action 仍由上游 definition 持有。**
 
 ## 当前已知漂移，必须明确承认
 
@@ -187,16 +187,16 @@ derived summary 是从 runtime 或 terminal model 算出来的摘要，不是 co
 
 ### `当前动作` 文案
 
-`src/pet-terminal-model.ts` 的 `createRuntimeActionSummary()` 当前会输出：
+`src/pet-action-editor-model.ts` 的 `createRuntimeActionSummary()` 当前会输出：
 
 - `当前动作：${selectedAppliedActionLabel}`
 - `当前已应用动作：${runtimeActionLabels.join(' / ')}`
 
-这类文案只是在 summarizing 当前 terminal selection，不是说终端重新定义了 action contract。以后任何文档或 UI 如果引用这类文案，都必须明确写成“runtime summary”或“terminal summary”。
+这类文案只是在 summarizing 当前 action editor selection，不是说动作编辑重新定义了 action contract。以后任何文档或 UI 如果引用这类文案，都必须明确写成“runtime summary”或“action editor summary”。
 
 ### `selectedAppliedActionEffectPresets`
 
-该字段来自 `src/pet-terminal-model.ts`，本质是把 selected applied action 的 `effectPresets` join 成字符串。
+该字段来自 `src/pet-action-editor-model.ts`，本质是把 selected applied action 的 `effectPresets` join 成字符串。
 
 因此它是 derived summary，不是新的 canonical motion schema。canonical motion token 仍然来自 `PetActionEffectPreset`。
 
@@ -268,7 +268,7 @@ runtime 与 preview 不要求逐 DOM 完全一致，但不能把这张表当成�
 3. 如果说的是基础姿态
    - 引用 `baseSlot` id 或对应 base slot label
 4. 如果说的是当前运行时显示名
-   - 明确标注它是 runtime label 或 terminal summary
+   - 明确标注它是 runtime label 或 action editor summary
 
 具体禁止项：
 
@@ -281,7 +281,7 @@ runtime 与 preview 不要求逐 DOM 完全一致，但不能把这张表当成�
 
 ## 与其他文档的关系
 
-- `docs/architecture/pet-action-group-contract.md` 定义动作组 contract、ownership 和 terminal 投影边界
+- `docs/architecture/pet-action-group-contract.md` 定义动作组 contract、ownership 和 action editor 投影边界
 - 本文补足“同一动作在不同层到底该叫什么”的语义命名规则
 - `docs/architecture/pet-runtime.md` 定义 runtime-aligned preview、unified action item 与 runtime motion layer invariant
 - `docs/architecture/pet-orchestrator-design.md`、`pet-scheduler-design.md` 继续分别负责行为组织和调度时机

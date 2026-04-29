@@ -166,7 +166,7 @@
 
 当前这条基准至少包含下面几条约束：
 
-- playground review、terminal authoring preview、runtime consumption 应尽量围绕同一套动作项事实来源收敛；
+- playground review、action editor authoring preview、runtime consumption 应尽量围绕同一套动作项事实来源收敛；
 - `idle` / 默认待机 / baseline 这类系统保底项，允许保留不可删除、默认归宿、兜底语义，但这些含义应来自显式元数据；
 - 不允许继续把“普通动作模板”与“基线项”拆成两套互不兼容的长期 contract，只允许在同一扁平结构上区分 item role；
 - `summary`、preview helper、runtime fallback 仍然可以是派生层，但不应反向定义 canonical item shape。

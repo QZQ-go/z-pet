@@ -77,13 +77,13 @@
 
 ## Runtime-Aligned Preview Invariant
 
-`Pet Runtime` 虽然不负责渲染终端 UI，但它应继续被视为动作组 preview 的默认参照面。
+`Pet Runtime` 虽然不负责渲染动作编辑 UI，但它应继续被视为动作组 preview 的默认参照面。
 
 只要某个 preview 声称自己是在表达“这组动作当前会怎么演”，那么默认就应满足下面这条长期 invariant：
 
 - preview 应优先对齐 runtime 真正会消费的动作语义、播放方式与可见表现
 - preview 与 runtime 之间如果存在差异，默认应先按 drift 排查，而不是先假定 UI 有权单独定义另一套表现
-- terminal / console 可以为了 authoring 体验做轻量辅助，但这种辅助不能隐式改写 runtime truth
+- action editor / console 可以为了 authoring 体验做轻量辅助，但这种辅助不能隐式改写 runtime truth
 
 这条 invariant 的核心意思不是“所有 preview 都必须逐帧复刻 runtime DOM”，而是：
 
@@ -96,7 +96,7 @@
 - 例外服务于 authoring 可理解性，而不是替代 runtime 定义事实
 - 例外不改变 `selectedAppliedActionId`、动作组 contract、scheduler/orchestrator 语义或 applied action handoff invariant
 - 例外必须在控制面 / contract / runtime 文档中都可追溯，而不是只藏在某个 render helper 或样式特判里
-- `terminal action-card perceptibility preview` 是已批准的受控 UX 例外：终端动作组 preview 可以在 UI 层模拟 canonical `once` applied action 生命周期，即先按 `once` 原速播放动作，完成后清掉 preview DOM 上的 applied action / playback / effect 数据并回到基础待机态，再经过约 4s 总周期中的 idle hold 后重新挂回同一 once 动作；这让用户滚动到卡片时仍能感知动作效果，但不把 once 动作改写成 CSS infinite loop，也不改变动作卡片标签、动作组 contract、runtime applied action 或 once completion / handoff 语义。
+- `action editor action-card perceptibility preview` 是已批准的受控 UX 例外：动作编辑动作组 preview 可以在 UI 层模拟 canonical `once` applied action 生命周期，即先按 `once` 原速播放动作，完成后清掉 preview DOM 上的 applied action / playback / effect 数据并回到基础待机态，再经过约 4s 总周期中的 idle hold 后重新挂回同一 once 动作；这让用户滚动到卡片时仍能感知动作效果，但不把 once 动作改写成 CSS infinite loop，也不改变动作卡片标签、动作组 contract、runtime applied action 或 once completion / handoff 语义。
 
 因此，若后续发现 preview 在动作模板、播放模式、标签语义或 handoff 表现上与 runtime 不一致，默认处理顺序应是：
 
@@ -108,7 +108,7 @@
 
 围绕动作模板与默认待机的长期运行时约束，应继续固定为下面这条 invariant：
 
-- runtime、terminal preview 与 playground review 最终应围绕同一套**扁平动作项**事实来源收敛；
+- runtime、action editor preview 与 playground review 最终应围绕同一套**扁平动作项**事实来源收敛；
 - 其中允许存在少量带系统角色的动作项，例如“默认待机 / 系统基线 / fallback anchor”；
 - 这些系统项与普通动作模板的**结构应保持一致**，但 role metadata 可以不同；
 - 运行时对某个动作项的特殊处理，不应再依赖“它来自另一种形状的数据”这类隐式前提。
@@ -135,7 +135,7 @@
 - `PetActionEffectPreset`、handoff metadata、once duration、runtime-once safety 和 preset-to-layer 映射由 `src/pet-motion-contract.ts` 持有；
 - 每个 motion preset 必须先映射到一个稳定 motion layer，例如 frame、tilt、scale、mask 或 image/effect；
 - 同一个 canonical layer 内如果存在可同时出现的多个 preset，runtime 必须继续拆出 layer-owned sublayer 或属性槽位，不能让它们重新竞争同一个 `animation` 声明；
-- runtime 和 terminal / playground preview 可以拥有不同外壳，但必须共享同一份 preset-to-layer 语义映射；
+- runtime 和 action editor / playground preview 可以拥有不同外壳，但必须共享同一份 preset-to-layer 语义映射；
 - CSS 不应把多个互相独立的 preset 长期压到同一个 `.pet-image` 上竞争 `animation`、`transform`、`clip-path` 或 `opacity`；
 - 组合 selector 只能作为迁移期安全网或明确命名的例外，不能作为新增动作组合的常规扩展方式。
 
@@ -146,7 +146,7 @@
 - `frame` 这类较宽的 canonical layer 可以在 runtime 内部继续细分为 `translate-y-bob`、`overshoot-bounce`、`freeze-then-release`、`alert-pop` 等 sublayer，但这些 sublayer 仍归属于同一个 canonical layer；
 - 若某个 preview 为了 authoring 可理解性故意偏离 runtime layer contract，必须被记录为受控 UX 例外。
 
-当前 runtime、terminal preview 和 playground review 已经共享 frame / tilt / scale / mask / image motion layer contract。runtime 通过 `src/pet-runtime-renderer.ts` 把 `data-pet-effect-presets` / `data-pet-playback-mode` 写到 `.pet-stage`，CSS 按 `src/pet-motion-contract.ts` 中的 preset-to-layer 语义落到对应 layer 或 sublayer。后续新增 preset 不应重新绕过 layer contract 回到直接 `.pet-image` 组合 selector。
+当前 runtime、action editor preview 和 playground review 已经共享 frame / tilt / scale / mask / image motion layer contract。runtime 通过 `src/pet-runtime-renderer.ts` 把 `data-pet-effect-presets` / `data-pet-playback-mode` 写到 `.pet-stage`，CSS 按 `src/pet-motion-contract.ts` 中的 preset-to-layer 语义落到对应 layer 或 sublayer。后续新增 preset 不应重新绕过 layer contract 回到直接 `.pet-image` 组合 selector。
 
 ## Applied Action Handoff Invariant
 
@@ -165,7 +165,7 @@ once action 的完成计时不属于 renderer 职责。`src/pet-motion-lifecycle
 - 根据 live playback mode 判断是否需要 armed completion timer；
 - 用 completion key 避免同一 once action 在重复 render 时重启 timer；
 - 用 stale token 忽略被后续 action 替换后的旧完成回调；
-- 把 manual `feedback-head-pat` once action 的 live playback 投影为 `loop`，让 runtime 和 terminal preview 在这类反馈上保持一致。
+- 把 manual `feedback-head-pat` once action 的 live playback 投影为 `loop`，让 runtime 和 action editor preview 在这类反馈上保持一致。
 
 `src/pet-runtime-renderer.ts` 只消费 runtime 注入的 `resolveLivePlaybackMode()`，并把结果同步到 `data-pet-playback-mode`。renderer 不应重新拥有 once completion callback、timer 或 handoff 语义。
 
@@ -191,9 +191,9 @@ once action 的完成计时不属于 renderer 职责。`src/pet-motion-lifecycle
 - 素材选择是否仍由运行时按模式驱动
 - DOM 翻牌细节是否仍由 `src/pet-runtime-renderer.ts` 承接
 - once action lifecycle 是否仍由 `src/pet-motion-lifecycle.ts` 承接，而不是回到 renderer
-- runtime / terminal preview 是否仍通过同一 live playback resolver 理解 manual feedback once action
+- runtime / action editor preview 是否仍通过同一 live playback resolver 理解 manual feedback once action
 - 窗口交互性是否仍由运行时根据命中状态同步
 - 运行时是否仍只消费已整理好的配置，而没有重新接回偏好设置存储细节
 - 一次性 applied action 是否仍在完成后清掉自己，并把视觉连续性交给关键帧终帧对齐来保证
-- 终端 / 控制面 preview 是否仍默认把 runtime 当作参照面；若存在偏差，是否已被记录为受控 UX 例外
+- 动作编辑 / 控制面 preview 是否仍默认把 runtime 当作参照面；若存在偏差，是否已被记录为受控 UX 例外
 - runtime 与 preview 是否仍共享 motion preset 到 motion layer 的映射，而不是让 preset 直接绕过 layer contract 命中 `.pet-image`

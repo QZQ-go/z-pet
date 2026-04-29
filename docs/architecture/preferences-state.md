@@ -23,7 +23,7 @@
 - `petScale`
 - `restConfig`
 - `appearanceSources`
-- `terminalActionGroupSettings`
+- `actionEditorActionGroupSettings`
 - `createdActionGroups`
 - `galleryItems`
 - `gallerySystemItemNames`

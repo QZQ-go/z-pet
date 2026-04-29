@@ -13,7 +13,7 @@
 
 - `PetGalleryItem` 需要稳定 asset identity（例如 `assetId`）；不能继续用 `src` 作为删除 / 锁定主身份。
 - 如果给 `PetSuite` 增加 `galleryItems`，必须把 `PetPortableSuite` 改为显式 export-safe schema，避免 `.zpet` 导出意外携带未使用的整套图库 membership。
-- 删除保护必须同时考虑 `appearanceRefs` 和当前仍存在的 legacy `appearanceSources` 写入路径；否则终端 picker 写入的素材可能漏判 active / locked。
+- 删除保护必须同时考虑 `appearanceRefs` 和当前仍存在的 legacy `appearanceSources` 写入路径；否则动作编辑 picker 写入的素材可能漏判 active / locked。
 
 ## 已落地阶段
 
@@ -64,7 +64,7 @@
 
 - `appearanceRefs`
 - `appearanceSources`
-- `terminalActionGroupSettings`
+- `actionEditorActionGroupSettings`
 - `createdActionGroups`
 
 它没有保存 suite-scoped gallery membership / material list。
@@ -109,7 +109,7 @@
 - 引用中素材的删除保护；
 - 无引用孤儿素材的安全清理流程。
 
-终端 picker 中已有 current / applied 的临时 UI 状态，但它还没有提升为图库素材级引用状态。
+动作编辑 picker 中已有 current / applied 的临时 UI 状态，但它还没有提升为图库素材级引用状态。
 
 ## 根因分类
 

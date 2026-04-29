@@ -89,7 +89,7 @@
 - 某个新 once preset 在外层 sublayer 终帧写入了会与基础动画叠加的 `rotate`、`scale` 或 `transform`。
 - action definition 的 `durationMs` 明显长于 CSS once 动画时长，导致终帧被 `fill-mode: both` hold 很久；如果终帧不是严格中性，cleanup 时会变成明显抽帧。
 - 同一个 preset 在不同 base slot 上可能需要不同 handoff target；纯 CSS 正则很难表达这一点。
-- preview、runtime、terminal authoring 对“动作结束姿态”的理解可能再次漂移。
+- preview、runtime、action editor authoring 对“动作结束姿态”的理解可能再次漂移。
 
 ## 后续建议
 
@@ -109,7 +109,7 @@
    - 基础 `.pet-image` 拥有长期 `pet-breathe` / `pet-sway`；
    - action sublayer 只拥有临时位移、缩放、遮罩、滤镜或局部姿态；
    - action sublayer 的终帧应回到自身中性值，而不是复制基础动画的当前值。
-4. 如果 terminal authoring 后续允许用户新增动作模板，必须在保存前校验 handoff contract。
+4. 如果 action editor authoring 后续允许用户新增动作模板，必须在保存前校验 handoff contract。
 
 ## 排查提示
 
@@ -123,4 +123,4 @@
 
 ## 当前结论
 
-本次问题不应继续通过延迟清理、强制 reflow 或改 scheduler/orchestrator 来遮盖。当前长期方向已经落成第一层系统化防护：motion layer ownership 和 end-pose handoff contract 被显式写入 preset metadata，并由 runtime once action 自动测试守住。后续若 terminal authoring 允许用户新增动作模板，再把同一合同接入保存前校验。
+本次问题不应继续通过延迟清理、强制 reflow 或改 scheduler/orchestrator 来遮盖。当前长期方向已经落成第一层系统化防护：motion layer ownership 和 end-pose handoff contract 被显式写入 preset metadata，并由 runtime once action 自动测试守住。后续若 action editor authoring 允许用户新增动作模板，再把同一合同接入保存前校验。

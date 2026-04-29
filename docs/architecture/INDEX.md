@@ -60,14 +60,14 @@
 回答“动作组本身到底是什么、最少包含哪些字段，以及谁拥有这些字段”。
 
 - 聚焦触发条件、图片语义、动作表现、持续时间与回退约束
-- 明确它与 scheduler、orchestrator、image manager、runtime 和 terminal UI 的边界
+- 明确它与 scheduler、orchestrator、image manager、runtime 和 action editor UI 的边界
 
 ### [pet-action-motion-semantics.md](./pet-action-motion-semantics.md)
 
 回答“同一条动作在 contract、runtime 和 UI 里到底该叫什么，以及 motion preset token 才是哪些稳定语义”。
 
 - 聚焦 action expression、motion semantics、base slot label、runtime label、English display name 和 technical ID / token 的命名边界
-- 记录 shared motion contract、preset-to-layer 映射和 terminal/runtime preview playback 对齐边界
+- 记录 shared motion contract、preset-to-layer 映射和 action editor/runtime preview playback 对齐边界
 - 收口当前 `待机`、`静息`、`轻呼吸` 这类术语漂移，并明确哪些英文字符串只是显示名，哪些才是稳定技术标识
 
 ### [pet-action-handoff-stability.md](./pet-action-handoff-stability.md)
@@ -77,13 +77,13 @@
 - 聚焦 renderer 幂等写入、motion keyframe handoff、抽帧排查顺序与回归测试护栏
 - 把 `learning` 中的动作交接经验提升为长期架构方案，同时覆盖返回 `idle` 后延迟抽帧这类 renderer 写入问题
 
-### [terminal-once-preview-lifecycle.md](./terminal-once-preview-lifecycle.md)
+### [action-editor-once-preview-lifecycle.md](./action-editor-once-preview-lifecycle.md)
 
-回答“终端动作组卡片里的 once preview 如何既持续可感知，又不把 once 动作改写成 CSS infinite loop”。
+回答“动作编辑动作组卡片里的 once preview 如何既持续可感知，又不把 once 动作改写成 CSS infinite loop”。
 
-- 聚焦 terminal action-card perceptibility preview 这个受控 UX 例外
+- 聚焦 action editor action-card perceptibility preview 这个受控 UX 例外
 - 固定 preview-only applied action lifecycle：once 原速播放、清 applied action 回到待机、idle hold 后重新触发
-- 明确禁止重新引入 `data-terminal-preview-loop-cadence` 或 `pet-terminal-preview-*-once-cadence` keyframes
+- 明确禁止重新引入 `data-action-editor-preview-loop-cadence` 或 `pet-action-editor-preview-*-once-cadence` keyframes
 
 ### [pet-image-manager-design.md](./pet-image-manager-design.md)
 
@@ -137,7 +137,7 @@
 ## 建议阅读顺序
 
 1. 先读 `overview.md`，建立整体心智模型
-2. 再读 `pet-runtime.md`、`pet-scheduler-design.md`、`pet-orchestrator-design.md`、`pet-action-group-contract.md`、`pet-action-motion-semantics.md`、`pet-action-handoff-stability.md`、`terminal-once-preview-lifecycle.md`、`pet-image-manager-design.md` 和 `pet-asset-geometry-boundary.md`，理解运行时内部的行为、编排、命名边界、动作交接稳定性、终端 once preview 例外、素材边界与素材几何边界
+2. 再读 `pet-runtime.md`、`pet-scheduler-design.md`、`pet-orchestrator-design.md`、`pet-action-group-contract.md`、`pet-action-motion-semantics.md`、`pet-action-handoff-stability.md`、`action-editor-once-preview-lifecycle.md`、`pet-image-manager-design.md` 和 `pet-asset-geometry-boundary.md`，理解运行时内部的行为、编排、命名边界、动作交接稳定性、动作编辑 once preview 例外、素材边界与素材几何边界
 3. 再读 `preferences-state.md`、`pet-suite-profile-boundary.md`、`pet-suite-package-and-asset-store.md` 和 `control-surface.md`，理解共享配置、套组/profile 数据空间、可分享套组包与入口边界
 4. 最后读 `ai-gateway.md`，确认未来扩展接口与敏感凭据边界
 

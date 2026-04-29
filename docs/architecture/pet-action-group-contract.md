@@ -3,7 +3,7 @@
 > 状态：active
 > 维护人：qzq
 > 最后更新：2026-04-22
-> 更新触发：动作组字段变化、scheduler / orchestrator / runtime / image-manager 边界变化、终端动作卡片字段变化
+> 更新触发：动作组字段变化、scheduler / orchestrator / runtime / image-manager 边界变化、动作编辑动作卡片字段变化
 
 ## 职责
 
@@ -22,7 +22,7 @@
 
 它同时回答另一个当前必须说清楚的问题：
 
-- 终端当前到底是在编辑动作组 contract 的哪一层投影，而不是把整个 contract 都直接暴露给用户
+- 动作编辑当前到底是在编辑动作组 contract 的哪一层投影，而不是把整个 contract 都直接暴露给用户
 
 ## 为什么现在需要这份 contract
 
@@ -32,7 +32,7 @@
 - `orchestrator` 的行为组织与回退逻辑里
 - `image manager` 的图片语义解析链路里
 - `runtime` 的当前行为执行链路里
-- `terminal / console` 的卡片、摘要和可选项 UI 里
+- `action editor / console` 的卡片、摘要和可选项 UI 里
 
 但这些地方消费的往往不是同一层事实：
 
@@ -61,7 +61,7 @@
 - `orchestrator` 读取它所属的行为语义、目标表演与回退信息
 - `image manager` 读取它引用的图片语义
 - `runtime` 执行它对应的表演
-- `control surface` / `terminal` 只投影它的字段，不重新发明它的定义
+- `control surface` / `action editor` 只投影它的字段，不重新发明它的定义
 
 ## 最小字段
 
@@ -85,7 +85,7 @@
 - `id` 是动作组自身的稳定主键
 - `behaviorState` 是它所属的父语义上下文，不等价于动作组唯一身份
 
-这保证同一组表演在运行时、终端和未来 authoring 流程里能被稳定引用，而不是依赖某次渲染时的临时文案。
+这保证同一组表演在运行时、动作编辑和未来 authoring 流程里能被稳定引用，而不是依赖某次渲染时的临时文案。
 
 ### 2. Trigger Contract
 
@@ -205,7 +205,7 @@
 - 控制台表单结构的事实来源
 - 偏好设置 JSON 的解释器
 
-### Control Surface / Terminal
+### Control Surface / Action Editor
 
 控制台和其他控制表面负责：
 
@@ -213,15 +213,15 @@
 - 让用户查看、选择或编辑动作组面向用户的字段
 - 把用户操作翻译成对上游 contract 的更新
 
-其中当前 `桌宠终端` 这条长期 authoring 表面，稳定负责的是动作组的**可编辑投影**，而不是动作组 contract 的全部字段。
+其中当前 `动作编辑` 这条长期 authoring 表面，稳定负责的是动作组的**可编辑投影**，而不是动作组 contract 的全部字段。
 
-当前稳定开放给终端的动作组层级编辑范围是：
+当前稳定开放给动作编辑的动作组层级编辑范围是：
 
 - `动作素材`：对应图片语义上的可编辑选择
 - `动作时长`：对应持续时间合同上的可编辑部分
 - `动作模板`：对应动作表现语义上的可编辑选择
 
-终端如果允许用户新增动作组，也只应发生在产品已经开放扩展的桌宠情境里。它表达的是“在既有行为主线下插入新的表演单元”，而不是让终端拥有重新定义整体行为结构的权力。
+动作编辑如果允许用户新增动作组，也只应发生在产品已经开放扩展的桌宠情境里。它表达的是“在既有行为主线下插入新的表演单元”，而不是让动作编辑拥有重新定义整体行为结构的权力。
 
 它们不负责：
 
@@ -232,19 +232,19 @@
 - 用“当前有没有可选动作”代替动作组本体
 - 把 runtime 摘要和动作组候选列表混成同一字段
 
-## 终端动作卡片应如何消费这份 contract
+## 动作编辑动作卡片应如何消费这份 contract
 
-终端动作卡片应被视为动作组 contract 的**投影视图**，而不是新的定义层。
+动作编辑动作卡片应被视为动作组 contract 的**投影视图**，而不是新的定义层。
 
-更具体地说，终端当前消费动作组 contract 时，应明确区分三层：
+更具体地说，动作编辑当前消费动作组 contract 时，应明确区分三层：
 
 1. **canonical contract**：动作组本体长期需要挂出的事实
-2. **current editable projection**：终端当前稳定开放给用户编辑的子集
-3. **derived summary**：基于 runtime、scheduler 或 terminal model 计算出的摘要和候选信息
+2. **current editable projection**：动作编辑当前稳定开放给用户编辑的子集
+3. **derived summary**：基于 runtime、scheduler 或 action editor model 计算出的摘要和候选信息
 
 其中第 2 层当前只应覆盖：素材、时长、动作模板。
 
-这意味着终端并不是在“编辑整个动作组”，而是在编辑动作组 contract 中**当前明确开放的一部分投影**。这层投影可以扩展，但不应默认等于 contract 全量字段。
+这意味着动作编辑并不是在“编辑整个动作组”，而是在编辑动作组 contract 中**当前明确开放的一部分投影**。这层投影可以扩展，但不应默认等于 contract 全量字段。
 
 因此一张动作组卡片上的每个字段都应能追溯到下面两类来源之一：
 
@@ -252,9 +252,9 @@
    例如：触发条件、图片语义、动作 / 动画、持续时间、回退目标。
 
 2. **derived summary**  
-   例如：基于 runtime 的“当前是否正在播放这组动作”、基于 scheduler 的“当前是否可触发”、基于 terminal model 的“当前有哪些可切换候选项”。
+   例如：基于 runtime 的“当前是否正在播放这组动作”、基于 scheduler 的“当前是否可触发”、基于 action editor model 的“当前有哪些可切换候选项”。
 
-严格说，终端当前还会在 canonical field 和 derived summary 之间，再插入一层“editable projection”。这几类字段必须分开展示，不能混成一句“当前动作”。
+严格说，动作编辑当前还会在 canonical field 和 derived summary 之间，再插入一层“editable projection”。这几类字段必须分开展示，不能混成一句“当前动作”。
 
 更具体地说：
 
@@ -264,17 +264,17 @@
 
 如果一个卡片同时展示这三类信息，就必须在字段命名和层次上明确区分，而不能让其中一类字段冒充另外两类。
 
-### 终端 preview 的事实来源约束
+### 动作编辑 preview 的事实来源约束
 
-动作组卡片里的 preview 也属于终端消费 contract 的一部分，因此它不能被当成一个游离于 contract / editable projection / runtime 之外的自由演示层。
+动作组卡片里的 preview 也属于动作编辑消费 contract 的一部分，因此它不能被当成一个游离于 contract / editable projection / runtime 之外的自由演示层。
 
-默认情况下，终端 preview 应满足下面这条约束：
+默认情况下，动作编辑 preview 应满足下面这条约束：
 
 - preview 使用的动作模板、图片语义、播放模式与其他可见参数，应来自与该卡片相同的一组 canonical fact / editable projection / runtime-consumable fact
-- preview 可以是对 runtime 的可视化投影，但不应在 terminal / console 内部再私自推导一套平行动作语义
+- preview 可以是对 runtime 的可视化投影，但不应在 action editor / console 内部再私自推导一套平行动作语义
 - preview 文案、候选项摘要和 runtime 摘要即使同时存在，也必须明确标注各自回答的问题，而不是互相冒充
 
-换句话说，终端 preview 默认回答的应是：
+换句话说，动作编辑 preview 默认回答的应是：
 
 > 按这组动作当前已保存、已生效或下一次进入时会消费的参数，桌宠会怎样表现。
 
@@ -290,7 +290,7 @@
 - 它在命名上能与 runtime-faithful preview 区分
 - 它在长期架构文档中被显式承认，而不是隐式散落在 UI 适配层
 
-当前已批准的例外是 `terminal action-card perceptibility preview`：当动作模板的 canonical 播放类型是 `once` 时，终端动作组 preview 可以在 UI 层模拟一次性 applied action 的生命周期：先输出 `data-pet-playback-mode="once"` 原速播放动作，动作完成后清掉 preview DOM 上的 applied action / playback / effect 数据并回到基础待机态，再经过约 4s 总周期中的 idle hold 后重新挂回同一 once 动作。这个节奏不能把动作整体放慢，也不能用 CSS infinite loop 代替；动作卡片的播放类型字段、editable projection、持久化选择与 runtime-consumable fact 仍必须保留 `once`。
+当前已批准的例外是 `action editor action-card perceptibility preview`：当动作模板的 canonical 播放类型是 `once` 时，动作编辑动作组 preview 可以在 UI 层模拟一次性 applied action 的生命周期：先输出 `data-pet-playback-mode="once"` 原速播放动作，动作完成后清掉 preview DOM 上的 applied action / playback / effect 数据并回到基础待机态，再经过约 4s 总周期中的 idle hold 后重新挂回同一 once 动作。这个节奏不能把动作整体放慢，也不能用 CSS infinite loop 代替；动作卡片的播放类型字段、editable projection、持久化选择与 runtime-consumable fact 仍必须保留 `once`。
 
 ## 受控新增动作组的边界
 
@@ -299,26 +299,26 @@
 这里需要明确三件事：
 
 1. 哪些桌宠情境允许扩展，仍由产品 / 系统预先定义。
-2. 终端负责承接“创建一个新的动作组实例”这类 authoring 操作。
+2. 动作编辑负责承接“创建一个新的动作组实例”这类 authoring 操作。
 3. 新增动作组仍然挂在既有行为主线下消费，而不是生成一套自由编排的行为图。
 
-因此，“允许新增动作组”应被理解为**受控扩展 contract 实例**，而不是“终端拥有定义行为结构的权力”。
+因此，“允许新增动作组”应被理解为**受控扩展 contract 实例**，而不是“动作编辑拥有定义行为结构的权力”。
 
 ## 当前已知漂移
 
 结合当前代码，至少已经有以下漂移需要被文档显式承认：
 
-1. 终端中的 action group 既在表达行为分组，也在承接可选 applied actions。
+1. 动作编辑中的 action group 既在表达行为分组，也在承接可选 applied actions。
 2. “当前动作”有时更接近 runtime summary，而不是动作组定义本身。
 3. “当前没有可选动作”描述的是候选项列表为空，不等价于“桌宠当前没有动作”或“这组表演不存在”。
-4. 终端当前稳定开放的可编辑投影，仍需要和 canonical contract、derived summary 做更明确的层次分离。
-5. “允许新增动作组”如果不写清楚受控边界，就容易被误读成“终端可以定义整体行为结构”。
+4. 动作编辑当前稳定开放的可编辑投影，仍需要和 canonical contract、derived summary 做更明确的层次分离。
+5. “允许新增动作组”如果不写清楚受控边界，就容易被误读成“动作编辑可以定义整体行为结构”。
 6. 动作组 preview 如果不共享同一份 editable projection / runtime-consumable fact，就会让“动作模板”“当前表现”“runtime 实际行为”重新混成一团。
 
 这意味着后续代码整理的目标不应是“继续给卡片堆字段”，而应是：
 
 - 先把动作组 contract 变成明确的事实来源
-- 再让 terminal model 和 console UI 只编辑当前明确开放的投影
+- 再让 action editor model 和 console UI 只编辑当前明确开放的投影
 - 最后把 runtime summary、可切换候选项、editable projection 和动作组定义拆开显示
 
 ## 与现有文档的关系
@@ -340,8 +340,8 @@
 - `scheduler` 是否仍负责资格裁决与持续时间调度，而不是 UI 或 runtime 自行决定
 - `orchestrator` 是否仍负责选择动作组与回退语义
 - `image manager` 是否仍通过语义引用而不是原始路径承接图片资源
-- `terminal / console` 是否仍只投影 contract，而没有重新定义动作组
-- `terminal / console` 当前稳定开放的编辑范围是否仍只限于素材、时长、动作模板
+- `action editor / console` 是否仍只投影 contract，而没有重新定义动作组
+- `action editor / console` 当前稳定开放的编辑范围是否仍只限于素材、时长、动作模板
 - 动作组 preview 是否仍从同一份 contract / projection / runtime-consumable fact 推导，而没有额外私造平行动作语义
 - 新增动作组是否仍只允许发生在产品已经开放扩展的桌宠情境里
 - 本文是否仍停留在 contract / ownership 边界，而没有滑向 schema、持久化或 runtime 写入路径设计
@@ -350,4 +350,4 @@
 
 动作组的长期定义应该是：**一个带有触发、图片、动作、持续与回退约束的具体表演单元**。
 
-它既不是 UI 卡片，也不是当前运行时快照，更不是下拉框是否有候选项的别名。只有先把这层 contract 收口，后续代码里的 scheduler、orchestrator、runtime 和 terminal UI 才有机会围绕同一份事实继续收敛。
+它既不是 UI 卡片，也不是当前运行时快照，更不是下拉框是否有候选项的别名。只有先把这层 contract 收口，后续代码里的 scheduler、orchestrator、runtime 和 action editor UI 才有机会围绕同一份事实继续收敛。

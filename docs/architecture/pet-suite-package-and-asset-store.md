@@ -103,7 +103,7 @@ interface PetSuitePolicy {
 - `user` 表示用户新建、复制或长期编辑出的本机套组。
 - `imported` 表示从 portable package 导入后属于当前用户的套组。
 
-`provenance` 与 policy 只影响控制面和 suite management 行为，不影响 runtime 投影。Runtime、terminal model 和 image manager 不应因为套组是 system 或 user 而走不同消费路径。
+`provenance` 与 policy 只影响控制面和 suite management 行为，不影响 runtime 投影。Runtime、action editor model 和 image manager 不应因为套组是 system 或 user 而走不同消费路径。
 
 ### System Registry
 
@@ -159,7 +159,7 @@ interface PetSuitePolicy {
     "appearanceRefs": {
       "idle": { "type": "package", "assetId": "idle" }
     },
-    "terminalActionGroupSettings": {},
+    "actionEditorActionGroupSettings": {},
     "createdActionGroups": []
   },
   "assets": {
@@ -358,7 +358,7 @@ Gallery 负责素材浏览、命名、预览和选择。它可以展示：
 
 但 Gallery 不拥有 suite package 格式，也不决定导入导出策略。
 
-当用户在终端中为动作组选择图库素材时，终端应把选择结果写成当前 active suite 的 `SuiteAssetRef`。Gallery 可以维护用户可见名称和浏览排序，但套组导出只关心当前 suite 实际使用到哪些 asset refs。
+当用户在动作编辑中为动作组选择图库素材时，动作编辑应把选择结果写成当前 active suite 的 `SuiteAssetRef`。Gallery 可以维护用户可见名称和浏览排序，但套组导出只关心当前 suite 实际使用到哪些 asset refs。
 
 导入套组不应污染用户已有图库命名或覆盖已有素材。导入包内资产可以作为新的 imported asset pack 出现在图库中，但必须拥有新的本机 ID。
 
@@ -423,7 +423,7 @@ Runtime 不读取 package，不理解 asset store，也不消费 suite 原始结
 - `src/pet-bundled-assets.ts`：系统内置素材来源，当前通过 Vite 静态 import 管理。
 - `src/pet-appearance.ts`：`PetAssetEntry`、slot binding 与 resolved asset 基础类型。
 - `src/pet-image-manager.ts`：运行时图片解析边界。
-- `src/pet-console-app.ts`：控制台中的套组面板、图库、终端素材选择入口。
+- `src/pet-console-app.ts`：控制台中的套组面板、图库、动作编辑素材选择入口。
 - `src/pet-gallery-preview-app.ts`：图库详情和命名写回。
 - `src/pet-gallery-import.ts` 与 `src-tauri/src/lib.rs`：当前本机图库 reimport 入口；它是临时图库导入通道，不是 portable suite package 导入实现。
 
