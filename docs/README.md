@@ -28,7 +28,7 @@
 - `pet-suite-package-and-asset-store.md`：可分享套组包、素材引用与本机 asset store 边界
 - `pet-runtime.md`：桌宠运行时边界，负责行为与视觉语义的运行时消费
 - `control-surface.md`：控制面或交互入口边界，在本项目中主要指右键菜单、控制台入口与临时编辑表面
-- `ai-gateway.md`：AI 接入层边界，暂时未开发
+- `ai-gateway.md`：AI 接入层总边界；provider 接入、凭据隔离和聊天运行时事件分别由 `ai-provider-integration.md`、`ai-credential-boundary.md`、`ai-chat-runtime-events.md` 承接
 
 ### `product/`
 

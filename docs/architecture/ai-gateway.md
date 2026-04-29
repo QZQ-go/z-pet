@@ -1,33 +1,56 @@
 # AI Gateway
 
-> 状态：planned
+> 状态：active
 > 维护人：qzq
-> 最后更新：2026-04-26
+> 最后更新：2026-04-29
 > 更新触发：新增 AI 接入代码、引入外部 Agent/Provider、定义应用级 AI 事件或命令、桌宠套组中的 AI 个性配置或本机凭据边界变化
 
 ## 职责
 
-`AI Gateway` 是未来 AI 能力接入 `z-pet` 的唯一边界。
+`AI Gateway` 是 AI 能力接入 `z-pet` 的唯一边界。
 
 它的职责不是直接控制 UI，而是把外部 AI 系统的状态、事件和结果规范化成应用内部能消费的高层信号，再交给运行时或控制面处理。
 
 ## 当前状态
 
-当前仓库中还没有正式的 AI Gateway 实现，也没有 AI 相关源码目录。
+当前仓库已经落地第一阶段 AI Gateway：
 
-这篇文档的作用是先把边界定清楚，避免未来 AI 逻辑直接散落到：
+- `src/ai/ai-provider-registry.ts`：provider 列表、展示名、env var 提示与第一阶段能力声明
+- `src/ai/ai-gateway.ts`：应用级文本聊天 executor，把 provider stream 转成 `AiChatEvent`
+- `src/ai/ai-gateway-service.ts`：credential 解析、provider 校验与 Gateway service 入口
+- `src/ai/ai-sdk-text-stream-runner.ts`：AI SDK provider adapter，按 provider 动态加载 SDK 包
+- `src/ai/ai-credential-store.ts`：前端侧 credential store 抽象与持久化驱动接口
+- `src/ai/ai-tauri-credential-persistence.ts`：通过 Tauri command 调用 OS keychain / Credential Manager 的本机凭据持久化驱动
+- `src/pet-chat-ai-responder.ts`：Chat UI 到 AI Gateway 的 responder 适配层
+
+这篇文档的作用是继续约束 AI 逻辑不要散落到：
 
 - `src/pet-app.ts`
 - `src/pet-runtime.ts`
 - `src/pet-window.ts`
-- `src-tauri/src/lib.rs`
+- 普通偏好设置、套组导入导出或窗口控制代码
 
-## 未来应承担的内容
+## 第一阶段技术路线
 
-- Provider 或 Agent 适配层
-- 请求与响应的规范化
-- AI 状态到应用级意图的映射
-- 错误、超时和重试等接入层问题
+第一阶段 AI Gateway 采用 OpenCode 风格路线：provider registry + AI SDK provider adapter + provider transform。
+
+也就是说，`z-pet` 不为每家 LLM provider 手写独立聊天 HTTP client。Gateway 内部应优先通过成熟 SDK 接入 OpenAI、Anthropic、Gemini、OpenRouter 和 OpenAI-compatible endpoint，再把 provider 私有 stream 规范化为应用级聊天事件。
+
+第一阶段 provider 请求由独立的 TypeScript AI Gateway executor 执行。它可以在发起请求时短暂接触本机 credential store 提供的 key，但 Chat UI、Control Surface、Pet Runtime 和桌宠套组都不能读取明文凭据。当前持久化凭据通过 Tauri command 存入系统凭据服务；provider / model / baseURL 这类非敏感设置由 app-scoped AI settings store 保存。后续如迁移到 Tauri-side command、Node sidecar 或其他隔离执行边界，对外仍应保持同一套应用级事件契约。
+
+这个路线拆成三篇长期子文档：
+
+- `docs/architecture/ai-provider-integration.md`：provider / model / SDK adapter / transform 边界
+- `docs/architecture/ai-credential-boundary.md`：API key、token 和本机连接凭据边界
+- `docs/architecture/ai-chat-runtime-events.md`：流式文本、情绪建议、动作建议和错误状态如何输出给 UI / runtime
+
+## 当前承担的内容
+
+- Provider / model / baseURL 到 AI SDK provider adapter 的映射
+- API key / token 的本机凭据边界和缺失凭据错误
+- 请求与流式响应的规范化
+- AI 状态到应用级聊天事件的映射
+- 错误状态、取消状态与 recoverable setup 状态
 
 典型输出应是类似下面的高层信号：
 
@@ -39,6 +62,8 @@
 ## 与桌宠套组的关系
 
 未来桌宠套组可以携带非敏感 AI 个性配置，例如桌宠名字、性格设定、偏好描述、角色提示词、模型或能力偏好。这些内容用于定义“这只桌宠是谁、如何回应用户”，可以随套组切换、复制和导出。
+
+当前已经落地的是 app-scoped provider 设置：provider、model 和 OpenAI-compatible `baseURL`。这些设置不属于桌宠套组，也不会随套组包导出。
 
 但 provider API key、access token、账号凭据、本机路径和其他敏感连接信息必须留在本机凭据边界。导入别人分享的套组后，如果缺少本机凭据，AI Gateway 应把它表达为需要本机补充连接设置，而不是要求套组包携带原作者密钥。
 
@@ -54,7 +79,7 @@ AI Gateway 不应直接负责：
 
 ## 落地约束
 
-未来开始实现 AI 时，优先遵守以下约束：
+继续实现 AI 时，优先遵守以下约束：
 
 - 新代码应集中到独立目录或独立前缀文件中
 - 运行时只接收已经规范化的应用级信号
@@ -62,9 +87,17 @@ AI Gateway 不应直接负责：
 - 可分享的 persona / prompt / model preference 与本机 API key / token / credential 必须分离
 - AI Gateway 不应把 provider 私有协议或敏感凭据泄漏给桌宠套组、运行时或控制面
 
+## Related Docs
+
+- `docs/architecture/ai-provider-integration.md`
+- `docs/architecture/ai-credential-boundary.md`
+- `docs/architecture/ai-chat-runtime-events.md`
+- `docs/architecture/pet-suite-profile-boundary.md`
+- `docs/product/AI桌宠聊天产品说明.md`
+
 ## 维护检查点
 
-一旦仓库中出现 AI 代码，必须同步补充：
+后续改动 AI 代码时，必须同步维护：
 
 - 代码位置
 - 对外契约

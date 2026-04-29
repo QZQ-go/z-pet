@@ -2,7 +2,7 @@
 
 > 状态：active
 > 维护人：qzq
-> 最后更新：2026-04-26
+> 最后更新：2026-04-29
 > 更新触发：新增或删除架构文档、核心模块职责变化、桌宠套组 / profile 边界变化、入口文件或关键代码位置迁移
 
 ## 目录职责
@@ -131,15 +131,36 @@
 
 回答“未来 AI 能力应该从哪里接进来、又不污染现有前端结构”。
 
-- 当前以预留边界为主
-- 约束未来 AI 代码不要散落进渲染层和窗口层
+- 作为 AI 接入层总边界
+- 约束 provider 协议、凭据、聊天事件不要散落进渲染层、运行时和窗口层
+
+### [ai-provider-integration.md](./ai-provider-integration.md)
+
+回答“LLM 聊天应该如何接 OpenAI、Anthropic、Gemini、OpenRouter 和 OpenAI-compatible provider”。
+
+- 固定 OpenCode 风格的 provider registry + AI SDK provider adapter + transform 路线
+- 明确模型元数据、provider adapter、错误分类和 provider 私有协议边界
+
+### [ai-credential-boundary.md](./ai-credential-boundary.md)
+
+回答“API key、token 和本机 AI 连接凭据应该保存在哪里、哪些模块可以接触”。
+
+- 固定 suite-scoped persona、app-scoped provider settings、credential-scoped secrets 的拆分
+- 明确 API key 不随桌宠套组导出，运行时、控制面和动作编辑不能读取明文凭据
+
+### [ai-chat-runtime-events.md](./ai-chat-runtime-events.md)
+
+回答“LLM 的流式回复、情绪建议和动作建议如何变成桌宠可消费的应用级事件”。
+
+- 固定 chat lifecycle event、pet expression event 和 provider connection state event 的边界
+- 明确 LLM 只能建议受控情绪 / 动作，不能直接改写套组或动作配置
 
 ## 建议阅读顺序
 
 1. 先读 `overview.md`，建立整体心智模型
 2. 再读 `pet-runtime.md`、`pet-scheduler-design.md`、`pet-orchestrator-design.md`、`pet-action-group-contract.md`、`pet-action-motion-semantics.md`、`pet-action-handoff-stability.md`、`action-editor-once-preview-lifecycle.md`、`pet-image-manager-design.md` 和 `pet-asset-geometry-boundary.md`，理解运行时内部的行为、编排、命名边界、动作交接稳定性、动作编辑 once preview 例外、素材边界与素材几何边界
 3. 再读 `preferences-state.md`、`pet-suite-profile-boundary.md`、`pet-suite-package-and-asset-store.md` 和 `control-surface.md`，理解共享配置、套组/profile 数据空间、可分享套组包与入口边界
-4. 最后读 `ai-gateway.md`，确认未来扩展接口与敏感凭据边界
+4. 最后读 `ai-gateway.md`、`ai-provider-integration.md`、`ai-credential-boundary.md` 和 `ai-chat-runtime-events.md`，确认 AI provider 接入、敏感凭据隔离与聊天运行时事件边界
 
 ## 质量标准
 

@@ -19,7 +19,7 @@
 4. 控制面：把用户操作或宿主操作翻译为命令、导航入口与长期 authoring 表面
 5. Tauri 壳层：提供窗口和原生命令能力
 
-未来 `AI Gateway` 仍然是独立扩展边界，但当前未落地，不算主运行链路的一层。
+`AI Gateway` 已作为独立扩展边界落地第一阶段聊天接入，但不属于桌宠主运行链路；主运行时只消费规范化后的聊天事件或后续意图信号。
 
 ## 主链路
 
@@ -92,7 +92,23 @@
 
 ### AI Gateway
 
-负责未来 AI 接入边界。当前尚未落地实现，但必须保持独立，避免 AI 逻辑直接混入运行时、偏好设置层和窗口层。
+负责 AI 接入边界。当前已落地第一阶段文本聊天、provider registry、AI SDK adapter、credential boundary 和控制台 AI 设置，但必须保持独立，避免 AI 逻辑直接混入运行时、普通偏好设置层和窗口层。
+
+第一阶段 AI Gateway 采用 provider registry + AI SDK provider adapter + provider transform 路线；provider 私有协议、API key / token 和流式响应解析都应被收口在 AI Gateway 及其子边界中，再输出应用级聊天事件给 UI 和运行时。
+
+当前主要代码位置：
+
+- `src/ai/ai-provider-registry.ts`
+- `src/ai/ai-gateway.ts`
+- `src/ai/ai-gateway-service.ts`
+- `src/ai/ai-sdk-text-stream-runner.ts`
+- `src/ai/ai-credential-store.ts`
+- `src/ai/ai-tauri-credential-persistence.ts`
+- `src/ai/ai-settings-store.ts`
+- `src/pet-chat-ai-responder.ts`
+- `src/pet-chat-app.ts`
+- `src/pet-console-app.ts` 的 `AI 设置` section
+- `src-tauri/src/lib.rs` 的 AI keychain command
 
 ## 关键依赖规则
 
@@ -101,7 +117,7 @@
 - `Pet Runtime` 决定模式、动作、休息循环和素材切换
 - `Control Surface` 只表达命令、导航和 authoring 入口，不直接决定桌宠内部行为或整体行为主线
 - `Host Shell` 只暴露窗口与原生命令，不承载桌宠领域逻辑
-- 未来 `AI Gateway` 只输出应用级意图，不直接改 DOM、窗口或配置存储；AI 密钥、令牌和账号凭据不属于可导出的桌宠套组
+- 未来 `AI Gateway` 只输出应用级意图，不直接改 DOM、窗口或配置存储；AI 密钥、令牌和账号凭据不属于可导出的桌宠套组，provider 私有 stream 不应穿透到运行时
 
 ## 当前代码地图
 
@@ -138,6 +154,8 @@
 - `src/pet-console-window.ts`：打开或聚焦独立控制台窗口
 - `src/pet-app.ts`：把主窗口控制入口接到运行时与共享配置
 - `src/pet-console-app.ts`：独立控制台窗口的长期 authoring 界面
+- `src/pet-chat-app.ts`：AI 聊天窗口 UI，消费规范化聊天事件
+- `src/pet-chat-ai-responder.ts`：聊天 UI 到 AI Gateway 的 responder 适配层
 
 ### Tauri 壳层
 
@@ -155,7 +173,8 @@
 - 新的渲染细节进运行时渲染器或图像相关协作者
 - 新的控制入口进控制面
 - 新的偏好设置结构、迁移与共享逻辑进应用状态 / 偏好设置层
-- 新的桌宠套组、导入导出和敏感凭据分层规则遵守 `pet-suite-profile-boundary.md`
+- 新的桌宠套组、导入导出和敏感凭据分层规则遵守 `pet-suite-profile-boundary.md` 与 `ai-credential-boundary.md`
+- 新的 LLM provider 接入遵守 `ai-provider-integration.md`，新的聊天流式状态和桌宠表现信号遵守 `ai-chat-runtime-events.md`
 - 新的桌面能力进 Tauri 壳层
 
 不要重新把职责揉回装配文件，也不要再把“控制入口”“偏好设置存储”“运行时配置消费”混写成同一层。
