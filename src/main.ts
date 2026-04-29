@@ -1,18 +1,18 @@
 import "./styles.css";
 import { mountPetApp } from "./pet-app";
+import { loadAppDataAssetStoreIndex } from "./pet-app-data-asset-store";
 import { createDefaultPetAppearanceConfig } from "./pet-appearance";
+import type { InstalledAssetRegistry } from "./pet-asset-registry";
 import {
 	BUNDLED_SYSTEM_GALLERY_ITEMS,
 	DEFAULT_BUNDLED_PET_ASSET_SOURCES,
 } from "./pet-bundled-assets";
-import { loadAppDataAssetStoreIndex } from "./pet-app-data-asset-store";
-import type { InstalledAssetRegistry } from "./pet-asset-registry";
+import { mountPetConsoleApp } from "./pet-console-app";
+import { mountPetGalleryPreviewApp } from "./pet-gallery-preview-app";
 import {
 	buildInstalledUserAssetRegistry,
 	resolveInstalledUserAssetPath,
 } from "./pet-installed-asset-store";
-import { mountPetConsoleApp } from "./pet-console-app";
-import { mountPetGalleryPreviewApp } from "./pet-gallery-preview-app";
 import { mountPetPlaygroundApp } from "./pet-playground-app";
 import { createTauriAppDataAssetStoreDriver } from "./pet-tauri-app-data-asset-store";
 
@@ -84,6 +84,15 @@ void (async () => {
 				storage: window.localStorage,
 				dryRun: params.get("dryRunGanyuSuite") === "1",
 				activate: params.get("activateGanyuSuite") === "1",
+			});
+			console.info(summary);
+		}
+		if (params.get("dryRunFireflySuite") === "1" || params.get("importFireflySuite") === "1") {
+			const { runFireflySuiteImport } = await import("./pet-firefly-suite-import");
+			const summary = await runFireflySuiteImport({
+				storage: window.localStorage,
+				dryRun: params.get("dryRunFireflySuite") === "1",
+				activate: params.get("activateFireflySuite") === "1",
 			});
 			console.info(summary);
 		}

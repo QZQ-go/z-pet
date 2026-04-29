@@ -68,6 +68,7 @@ struct GalleryImportItem {
 
 const GALLERY_REIMPORT_DIRECTORY: &str = "/Users/qzq/Pictures/Z-Pet图像资源/素材导出";
 const GANYU_SUITE_IMPORT_DIRECTORY: &str = "/Users/qzq/Pictures/Z-Pet图像资源/Q版甘雨-素材导出";
+const FIREFLY_SUITE_IMPORT_DIRECTORY: &str = "/Users/qzq/Pictures/Z-Pet图像资源/Q版流萤-素材导出";
 const APP_DATA_ASSET_ROOT_DIRECTORY: &str = "pet-images";
 const APP_DATA_ASSET_INDEX_FILE: &str = "installed-assets.json";
 const MAX_APP_DATA_ASSET_FILE_BYTES: u64 = 25 * 1024 * 1024;
@@ -81,6 +82,11 @@ fn reimport_gallery_items() -> Result<Vec<GalleryImportItem>, String> {
 #[tauri::command]
 fn reimport_ganyu_gallery_items() -> Result<Vec<GalleryImportItem>, String> {
     import_gallery_items_from_directory(Path::new(GANYU_SUITE_IMPORT_DIRECTORY), true)
+}
+
+#[tauri::command]
+fn reimport_firefly_gallery_items() -> Result<Vec<GalleryImportItem>, String> {
+    import_gallery_items_from_directory(Path::new(FIREFLY_SUITE_IMPORT_DIRECTORY), true)
 }
 
 fn import_gallery_items_from_directory(
@@ -614,6 +620,7 @@ pub fn run() {
             exit_app,
             reimport_gallery_items,
             reimport_ganyu_gallery_items,
+            reimport_firefly_gallery_items,
             read_app_data_asset_index,
             write_app_data_asset_index,
             write_app_data_asset_file,

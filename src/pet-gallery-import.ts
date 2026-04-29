@@ -8,3 +8,7 @@ export async function reimportGalleryItemsFromDirectory(): Promise<PetGalleryIte
 export async function reimportGanyuGalleryItemsFromDirectory(): Promise<PetGalleryItem[]> {
   return invoke<PetGalleryItem[]>('reimport_ganyu_gallery_items');
 }
+
+export async function reimportFireflyGalleryItemsFromDirectory(): Promise<PetGalleryItem[]> {
+  return invoke<PetGalleryItem[]>('reimport_firefly_gallery_items');
+}
