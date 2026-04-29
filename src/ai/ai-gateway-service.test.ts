@@ -1,0 +1,189 @@
+import { describe, expect, test } from "vitest"
+
+import type { AiChatEvent } from "./ai-chat-events"
+import { createMemoryAiCredentialStore } from "./ai-credential-store"
+import { type AiGatewayServiceTextStreamRunner, createAiGatewayService } from "./ai-gateway-service"
+
+async function collectEvents(events: AsyncIterable<AiChatEvent>): Promise<AiChatEvent[]> {
+  const collected: AiChatEvent[] = []
+
+  for await (const event of events) {
+    collected.push(event)
+  }
+
+  return collected
+}
+
+async function* textStream(...deltas: string[]): AsyncGenerator<string> {
+  for (const delta of deltas) {
+    yield delta
+  }
+}
+
+describe("AI Gateway service", () => {
+  test("resolves stored credentials and streams provider text as app events", async () => {
+    const calls: Parameters<AiGatewayServiceTextStreamRunner>[0][] = []
+    const credentialStore = createMemoryAiCredentialStore({ openai: "stored-openai-key" })
+    const gateway = createAiGatewayService({
+      env: {},
+      credentialStore,
+      runTextStream(request) {
+        calls.push(request)
+        return textStream("hello")
+      },
+    })
+
+    const events = await collectEvents(
+      gateway.streamTextChat({
+        conversationId: "conversation-1",
+        messageId: "message-1",
+        suiteId: "suite-1",
+        providerId: "openai",
+        modelId: "gpt-4.1-mini",
+        messages: [{ role: "user", content: "hello" }],
+      }),
+    )
+
+    expect(calls).toEqual([
+      {
+        providerId: "openai",
+        modelId: "gpt-4.1-mini",
+        apiKey: "stored-openai-key",
+        messages: [{ role: "user", content: "hello" }],
+      },
+    ])
+    expect(events).toEqual([
+      {
+        type: "chat-started",
+        conversationId: "conversation-1",
+        messageId: "message-1",
+        suiteId: "suite-1",
+        providerId: "openai",
+        modelId: "gpt-4.1-mini",
+      },
+      {
+        type: "chat-text-delta",
+        conversationId: "conversation-1",
+        messageId: "message-1",
+        delta: "hello",
+      },
+      {
+        type: "chat-completed",
+        conversationId: "conversation-1",
+        messageId: "message-1",
+      },
+    ])
+    expect(JSON.stringify(events)).not.toContain("stored-openai-key")
+  })
+
+  test("falls back to provider environment variables when no stored credential exists", async () => {
+    const calls: Parameters<AiGatewayServiceTextStreamRunner>[0][] = []
+    const gateway = createAiGatewayService({
+      env: {
+        GOOGLE_GENERATIVE_AI_API_KEY: "",
+        GEMINI_API_KEY: "env-gemini-key",
+      },
+      credentialStore: createMemoryAiCredentialStore(),
+      runTextStream(request) {
+        calls.push(request)
+        return textStream("gemini")
+      },
+    })
+
+    await collectEvents(
+      gateway.streamTextChat({
+        conversationId: "conversation-1",
+        messageId: "message-1",
+        suiteId: "suite-1",
+        providerId: "gemini",
+        modelId: "gemini-2.5-flash",
+        messages: [{ role: "user", content: "hello" }],
+      }),
+    )
+
+    expect(calls).toEqual([
+      {
+        providerId: "gemini",
+        modelId: "gemini-2.5-flash",
+        apiKey: "env-gemini-key",
+        messages: [{ role: "user", content: "hello" }],
+      },
+    ])
+  })
+
+  test("passes app-scoped OpenAI-compatible baseURL to the text stream runner", async () => {
+    const calls: Parameters<AiGatewayServiceTextStreamRunner>[0][] = []
+    const credentialStore = createMemoryAiCredentialStore({ "openai-compatible": "stored-compatible-key" })
+    const gateway = createAiGatewayService({
+      env: {},
+      credentialStore,
+      runTextStream(request) {
+        calls.push(request)
+        return textStream("compatible")
+      },
+    })
+
+    await collectEvents(
+      gateway.streamTextChat({
+        conversationId: "conversation-1",
+        messageId: "message-1",
+        suiteId: "suite-1",
+        providerId: "openai-compatible",
+        modelId: "local-model",
+        baseURL: "http://localhost:11434/v1",
+        messages: [{ role: "user", content: "hello" }],
+      }),
+    )
+
+    expect(calls).toEqual([
+      {
+        providerId: "openai-compatible",
+        modelId: "local-model",
+        apiKey: "stored-compatible-key",
+        baseURL: "http://localhost:11434/v1",
+        messages: [{ role: "user", content: "hello" }],
+      },
+    ])
+  })
+
+  test("emits missing credential events without calling provider", async () => {
+    const calls: Parameters<AiGatewayServiceTextStreamRunner>[0][] = []
+    const gateway = createAiGatewayService({
+      env: {},
+      credentialStore: createMemoryAiCredentialStore(),
+      runTextStream(request) {
+        calls.push(request)
+        return textStream("unexpected")
+      },
+    })
+
+    const events = await collectEvents(
+      gateway.streamTextChat({
+        conversationId: "conversation-1",
+        messageId: "message-1",
+        suiteId: "suite-1",
+        providerId: "anthropic",
+        modelId: "claude-sonnet-4-5",
+        messages: [{ role: "user", content: "hello" }],
+      }),
+    )
+
+    expect(calls).toEqual([])
+    expect(events).toEqual([
+      {
+        type: "chat-started",
+        conversationId: "conversation-1",
+        messageId: "message-1",
+        suiteId: "suite-1",
+        providerId: "anthropic",
+        modelId: "claude-sonnet-4-5",
+      },
+      {
+        type: "chat-failed",
+        conversationId: "conversation-1",
+        error: "missing-credential",
+        recoverable: true,
+      },
+    ])
+  })
+})
