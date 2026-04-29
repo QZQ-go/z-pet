@@ -1,0 +1,171 @@
+# AI Credential Boundary
+
+> 状态：active
+> 维护人：qzq
+> 最后更新：2026-04-29
+> 更新触发：新增 provider 凭据类型、API key 保存方式变化、套组导入导出规则变化、本机 profile / keychain / auth store 方案变化
+
+## 职责
+
+`AI Credential Boundary` 定义 LLM 聊天所需 API key、token 和账号凭据在 `z-pet` 中的保存、读取和隔离边界。
+
+它的核心结论是：**AI 凭据只属于当前用户本机，不属于桌宠套组，也不属于聊天 UI 或运行时。**
+
+这篇文档固定长期数据归属和访问路径，避免把 key 混入可导出的 suite data。当前 Tauri 桌面端通过 Rust `keyring` crate 写入系统凭据服务（macOS Keychain / Windows Credential Manager 等平台后端），不使用普通 JSON store 持久化 API key。
+
+## 数据分类
+
+AI 相关数据必须拆成三类。
+
+### Shareable Persona Data
+
+可随桌宠套组切换、复制和导出的非敏感配置：
+
+- 桌宠名字
+- 性格设定
+- 说话风格
+- 角色提示词
+- 模型或能力偏好
+- 与这只桌宠表现相关的非敏感行为偏好
+
+这些数据定义“这只桌宠是谁”，属于 suite-scoped data。
+
+### Local Provider Settings
+
+只属于当前设备的非密钥连接设置：
+
+- provider 是否启用
+- provider 排序或最近使用记录
+- OpenAI-compatible endpoint base URL
+- 本机代理或网关的非敏感开关
+- 当前设备默认 provider / model
+
+这些数据可以进入 app-scoped preferences，但不应随 suite export 分享。
+
+### Local Credentials
+
+必须留在本机凭据边界的敏感信息：
+
+- provider API key
+- access token
+- refresh token
+- OAuth account credential
+- 私有代理认证信息
+- 本机私有路径或环境相关 secret
+- 用户未明确选择分享的私密上下文
+
+这些数据不得进入桌宠套组、`.zpet` package、控制台表单草稿、运行时 config、日志或错误消息。
+
+## Credential Store
+
+当前实现提供独立的 credential store，而不是复用普通 suite 或 preferences JSON。
+
+credential store 的职责是：
+
+- 按 provider id 保存、读取、删除本机凭据
+- 给 AI Gateway 提供最小读取接口
+- 给设置表面提供连接状态，例如已连接、缺少凭据、凭据无效
+- 支持凭据更新后通知 AI Gateway 刷新连接状态
+- 避免把明文 key 传给不需要它的模块
+
+Tauri 侧系统 keychain 能力封装在 Tauri 命令后面：`ai_get_credential`、`ai_set_credential`、`ai_delete_credential`。前端模块只应调用“保存 / 删除 / 检查连接状态 / 发起聊天”这类意图接口，不应长期持有明文 key。
+
+第一阶段 provider 请求由 TypeScript AI Gateway executor 执行，credential store 可以在发起请求时把明文 key 交给 executor。这个风险只在本机桌面应用内接受，不能扩大到 Chat UI、Control Surface、Pet Runtime、日志、套组导出或普通 preferences。后续如果 executor 迁移到 Tauri-side command、sidecar 或更强隔离后端，credential store 的外部契约不应变化。
+
+## Access Rules
+
+长期访问规则如下：
+
+| 模块 | 能否读取明文凭据 | 说明 |
+|---|---:|---|
+| AI Gateway provider adapter | 可以 | 仅在发起 provider 请求时读取 |
+| AI Gateway executor | 可以 | 第一阶段 TypeScript 执行边界；只输出应用级事件 |
+| Credential settings surface | 有限制 | 可以接收用户输入和发起保存，不应持久持有 |
+| Pet Runtime | 不可以 | 只消费应用级 AI event |
+| Control Surface / Chat UI | 不可以 | 只展示连接状态和错误类别 |
+| Pet Suite import/export | 不可以 | 导入导出必须排除 credential-scoped data |
+| Action Editor / Gallery | 不可以 | 与 provider 凭据无关 |
+
+如果某个模块需要知道“当前 provider 是否可用”，credential store 应返回状态枚举，而不是返回 key 本身。
+
+## Environment Variables
+
+开发者或高级用户可以通过环境变量提供凭据，例如：
+
+- `OPENAI_API_KEY`
+- `ANTHROPIC_API_KEY`
+- `GOOGLE_GENERATIVE_AI_API_KEY`
+- `GEMINI_API_KEY`
+- `OPENROUTER_API_KEY`
+
+环境变量应被视为 credential source，而不是 suite config。应用可以读取它们来建立连接状态，但不得把环境变量值写入套组、导出包、日志或普通 preferences。
+
+如果同一 provider 同时存在环境变量和本机 credential store，具体优先级应由 AI Gateway 固定并保持可解释。第一阶段推荐优先级是：用户在应用内显式保存的凭据优先，其次读取环境变量，最后返回 missing credential。
+
+## Import / Export Behavior
+
+导出桌宠套组时必须排除：
+
+- API key
+- access token
+- refresh token
+- OAuth account credential
+- 本机私有路径
+- provider 代理认证信息
+- 用户未明确选择分享的私密上下文
+
+导入桌宠套组时，如果其中包含 provider / model preference，但本机缺少对应凭据，应用应进入可恢复状态：
+
+- 套组仍可导入
+- 桌宠仍可运行非 AI 能力
+- 聊天入口提示需要补充本机 AI 连接设置
+- 不要求导入包携带原作者密钥
+
+## Logging and Error Redaction
+
+任何 AI 相关日志必须默认脱敏。
+
+禁止记录：
+
+- 明文 API key 或 token
+- Authorization header
+- provider 请求完整 headers
+- 包含 key 的 base URL
+- 用户未同意保存的私密上下文
+
+允许记录：
+
+- provider id
+- model id
+- 错误类别
+- HTTP status code
+- 是否发生限流、超时或缺少凭据
+- 不包含敏感内容的 request id / session id
+
+## Non-goals
+
+本文档不定义：
+
+- 云端密钥托管
+- 多设备密钥同步
+- 团队账号、组织级 provider 管理
+- OpenClaw 或外部 agent gateway 的 token 协议
+
+## Invariants
+
+长期维护时必须守住以下规则：
+
+- API key、token、账号凭据永远不属于桌宠套组
+- 运行时、动作编辑和图库永远不能读取明文 AI 凭据
+- 导入别人分享的套组不能要求包内携带密钥
+- 缺少凭据是可恢复状态，不是套组损坏
+- 错误展示和日志必须使用脱敏后的错误类别
+- credential store 是 AI Gateway 的依赖，不是 UI 的全局变量
+
+## Related Docs
+
+- `docs/architecture/ai-gateway.md`
+- `docs/architecture/ai-provider-integration.md`
+- `docs/architecture/pet-suite-profile-boundary.md`
+- `docs/architecture/preferences-state.md`
+- `docs/product/AI桌宠聊天产品说明.md`

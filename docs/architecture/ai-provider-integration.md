@@ -1,0 +1,210 @@
+# AI Provider Integration
+
+> 状态：active
+> 维护人：qzq
+> 最后更新：2026-04-29
+> 更新触发：新增或移除 LLM provider、切换 AI SDK / provider SDK、模型元数据结构变化、聊天流式协议或工具调用能力变化
+
+## 职责
+
+`AI Provider Integration` 定义 `z-pet` 第一阶段 LLM 聊天如何接入各家模型服务。
+
+它的核心结论是：**不要为每家 provider 手写一套聊天 HTTP client；应采用 OpenCode 风格的 provider registry + AI SDK provider adapter + 少量兼容转换层。**
+
+这篇文档只定义 provider 接入路线。API key 与敏感凭据边界由 `docs/architecture/ai-credential-boundary.md` 定义；聊天结果如何变成桌宠情绪和动作由 `docs/architecture/ai-chat-runtime-events.md` 定义。
+
+## Route Decision
+
+第一阶段采用下面的技术路线：
+
+1. `AI Gateway` 是唯一能直接理解 provider 的模块。
+2. Provider 请求优先通过成熟 SDK 统一发起，前端和运行时不直接拼接各家 HTTP payload。
+3. 默认 provider 集合至少覆盖：OpenAI、Anthropic、Google Gemini、OpenRouter、OpenAI-compatible endpoint。
+4. 模型、上下文长度、输出长度、是否支持 tool call / reasoning / vision 等能力通过 metadata 进入 gateway，而不是散落在 UI 判断里。
+5. Provider-specific 差异只允许存在于 gateway 内部的 adapter / transform 层。
+
+第一阶段只启用 text streaming chat。tool call、reasoning、vision、audio、PDF 等模型能力可以进入 metadata，但只作为后续扩展信息，不作为第一版聊天 UI 或桌宠表现的默认依赖。
+
+长期上可以参考 OpenCode 的分层方式：Models.dev 或同类模型元数据提供 provider / model 信息，AI SDK provider 包负责主流请求和流式协议，应用自己维护本地配置、凭据、模型偏好和兼容转换。
+
+## 核心模块
+
+当前 provider 接入层已经拆成下面几个稳定职责。
+
+### Execution Location
+
+第一阶段 provider 请求执行位置固定为：**TypeScript AI Gateway executor**。
+
+原因是本路线依赖 AI SDK provider 包，而当前 `z-pet` 前端运行时代码也是 TypeScript。第一版可以接受本地桌面应用中的 renderer 内存风险，但必须把风险收口在 AI Gateway executor 内，而不是让 Chat UI、Control Surface、Pet Runtime 或套组模型接触明文 key。
+
+这意味着：
+
+- UI 可以提交聊天意图，但不能读取 provider key
+- Credential store 可以把 key 提供给 AI Gateway executor，但不能提供给 UI / runtime
+- Provider adapter 可以在发起请求时短暂持有 key
+- Provider 原始 stream 只能在 executor / transform 内解析
+- executor 对外只输出 `ai-chat-runtime-events.md` 定义的应用级事件
+
+如果后续引入 Tauri-side command、Node sidecar、Rust provider client 或系统级安全存储，迁移目标是移动 executor 的执行位置，而不是改变 UI / runtime / suite 看到的契约。
+
+当前代码位置：
+
+- `src/ai/ai-gateway.ts`
+- `src/ai/ai-gateway-service.ts`
+- `src/ai/ai-sdk-text-stream-runner.ts`
+- `src/pet-chat-ai-responder.ts`
+
+### Provider Registry
+
+负责整理当前应用可用的 provider 列表。
+
+它应记录：
+
+- provider id，例如 `openai`、`anthropic`、`gemini`、`openrouter`、`openai-compatible`
+- provider 展示名
+- 需要的 credential 类型和配置项
+- 默认 base URL 或用户可配置 base URL
+- 支持的模型列表或模型发现方式
+- provider 是否支持流式输出、工具调用、图片输入等能力
+
+Registry 不负责保存 API key，也不负责控制 UI。它只回答“这个 provider 如何被 gateway 识别和初始化”。
+
+当前代码位置：`src/ai/ai-provider-registry.ts`。
+
+### Model Metadata
+
+负责把 provider model 整理成应用内统一模型描述。
+
+统一模型描述至少应包含：
+
+- provider id
+- model id
+- 展示名
+- context limit
+- output limit
+- 输入能力：text、image、audio、pdf 等
+- 输出能力：text 等
+- 是否支持 streaming
+- 是否支持 tool call
+- 是否支持 reasoning 或 provider-specific thinking 字段
+
+桌宠聊天第一阶段只需要 text streaming；其他能力可以作为 metadata 保留，但不应让第一版 UI 依赖尚未实现的能力。
+
+### Provider Adapter
+
+负责把统一请求转换为 SDK 可接受的调用。
+
+第一阶段 adapter 应优先使用 AI SDK 生态中的 provider 包：
+
+- OpenAI：`@ai-sdk/openai`
+- Anthropic：`@ai-sdk/anthropic`
+- Gemini：`@ai-sdk/google`
+- OpenRouter：`@openrouter/ai-sdk-provider`
+- OpenAI-compatible：`@ai-sdk/openai-compatible`
+
+如果某个 provider 不在内置集合中，优先让用户配置 OpenAI-compatible endpoint，而不是立即引入新的私有协议。
+
+当前代码位置：`src/ai/ai-sdk-text-stream-runner.ts`。默认 runner 会按 provider 动态 import 对应 SDK 包，并只把 `baseURL` 传给 OpenAI-compatible adapter。
+
+### Provider Transform
+
+负责处理 provider 或代理服务的兼容差异。
+
+允许处理的内容包括：
+
+- provider options key 映射
+- base URL / header 注入
+- reasoning 字段归一化
+- tool call id 或 tool result 兼容
+- 空内容、异常 finish reason、代理服务返回格式的安全处理
+
+Transform 只能输出 gateway 内部统一事件，不应把 provider 原始响应暴露给 `Pet Runtime`、`Control Surface` 或桌宠套组。
+
+## 请求流程
+
+当前第一阶段聊天请求遵循下面的顺序：
+
+1. 聊天入口提交用户消息、provider id、model id、suite id 和可选 baseURL。
+2. AI Gateway 从本机 credential 边界读取 provider key 或连接信息。
+3. Provider Registry 校验 provider，并把 provider / model 交给 adapter。
+4. Provider Adapter 通过 SDK 发起 streaming chat 请求。
+5. Provider Transform 把 SDK / provider stream 转成 gateway 内部统一 stream。
+6. AI Gateway 输出应用级 chat event，交给聊天 UI 消费。
+
+后续接入 suite-scoped persona / prompt / model preference 时，应把它作为 Gateway 入参或上游上下文装配步骤加入，不应让 provider adapter 直接读取套组数据。
+
+这个流程中，运行时只看到“正在思考、文本增量、建议情绪、建议动作、结束或错误”等应用级信号，不应知道 OpenAI、Anthropic 或 Gemini 的私有字段。
+
+## 配置来源
+
+Provider 接入允许三类配置来源，但必须保持数据归属清晰：
+
+### Suite-scoped Model Preference
+
+可以随桌宠套组保存和导出的非敏感偏好，例如：
+
+- preferred provider id
+- preferred model id
+- 这只桌宠的回复风格
+- 这只桌宠偏好的能力，例如更快回复或更强推理
+
+这些字段只是偏好，不等于本机一定已经有可用凭据。导入别人分享的套组后，如果本机没有对应 key，AI Gateway 应返回需要补充连接设置的状态。
+
+### App-scoped Provider Settings
+
+留在本机应用配置中的连接设置，例如：
+
+- 当前用户启用了哪些 provider
+- OpenAI-compatible endpoint 的 base URL
+- provider 展示排序
+- 最近使用的 provider / model
+
+这些设置可以影响本机体验，但不应跟随套组分享。
+
+### Credential-scoped Secrets
+
+API key、access token、refresh token、账号凭据和私有代理认证必须走 `AI Credential Boundary`，不得进入 provider registry JSON、suite export 或普通 UI 状态。
+
+## Error Handling
+
+Provider Integration 层应把错误分成应用可理解的类别：
+
+- `missing-credential`：当前 provider 缺少本机凭据
+- `invalid-credential`：key 存在但 provider 拒绝
+- `provider-unavailable`：provider 或网络不可用
+- `model-unavailable`：模型不存在、下线或当前账号不可用
+- `rate-limited`：provider 返回限流
+- `request-timeout`：请求或流式响应超时
+- `unsupported-capability`：当前模型不支持请求所需能力
+
+聊天 UI 可以展示这些类别；桌宠运行时可以把失败转成困惑、委屈或回到 idle。UI 不应直接展示 provider 原始错误中的敏感 header、key 片段或完整请求 payload。
+
+## Current Scope and Non-goals
+
+本文档不定义：
+
+- 聊天窗口 UI 布局
+- 桌宠情绪和动作的具体素材映射
+- API key 的具体系统 keychain 命令实现由 `docs/architecture/ai-credential-boundary.md` 和 `src/ai/ai-tauri-credential-persistence.ts` 承接
+- OpenClaw / MCP / 外部 agent gateway 的完整协议
+- 云端账号体系或远程同步
+- 让 LLM 任意执行本机命令或修改套组配置
+
+## Invariants
+
+长期维护时必须守住以下规则：
+
+- Provider 私有协议只能存在于 AI Gateway 内部
+- UI、运行时和套组数据不能依赖 provider 原始响应结构
+- 第一阶段优先支持 text streaming chat，不用为了未来 agent 能力扩大默认权限
+- 新 provider 默认先评估是否可通过 AI SDK 或 OpenAI-compatible adapter 接入
+- Provider metadata 可以描述高级能力，但不能让未实现能力阻塞基础聊天
+- API key 与 access token 永远不属于可分享套组
+
+## Related Docs
+
+- `docs/architecture/ai-gateway.md`
+- `docs/architecture/ai-credential-boundary.md`
+- `docs/architecture/ai-chat-runtime-events.md`
+- `docs/architecture/pet-suite-profile-boundary.md`
+- `docs/product/AI桌宠聊天产品说明.md`

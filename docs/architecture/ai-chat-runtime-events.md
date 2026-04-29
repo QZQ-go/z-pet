@@ -1,0 +1,207 @@
+# AI Chat Runtime Events
+
+> 状态：active
+> 维护人：qzq
+> 最后更新：2026-04-29
+> 更新触发：聊天流式事件结构变化、桌宠情绪 / 动作映射变化、AI Gateway 与 Pet Runtime / Control Surface 的契约变化
+
+## 职责
+
+`AI Chat Runtime Events` 定义 AI Gateway 如何把 provider 聊天结果转成 `z-pet` 内部可消费的应用级事件。
+
+它的核心结论是：**LLM 可以建议文本、情绪和动作，但运行时只消费受控事件，不消费 provider 原始 stream，也不允许模型无限制改写桌宠行为主线。**
+
+## Product Source
+
+产品层事实来源是 `docs/product/AI桌宠聊天产品说明.md`。
+
+第一阶段目标是 LLM chat + 受控桌宠情绪 / 动作能力。聊天体验必须服务于“这只桌宠有生命感”，而不是把产品变成普通 LLM 客户端。
+
+第一实现切片只覆盖 text-only streaming chat：不启用工具调用，不要求 vision / audio / PDF 输入，不把 reasoning 作为 UI 依赖，情绪和动作只来自 AI Gateway 规范化后的应用级事件。
+
+## Event Boundary
+
+AI Gateway 对下游只输出应用级事件。
+
+下游包括：
+
+- 聊天 UI：展示用户消息、流式回复、错误和连接状态
+- Control Surface：打开聊天入口、展示设置状态、承接用户意图
+- Pet Runtime：表现思考、情绪、短动作和回到 idle
+
+下游不应看到：
+
+- provider 原始 SSE chunk
+- provider 私有 JSON 字段
+- Authorization header 或 API key
+- tool call 原始 payload
+- 未脱敏错误详情
+
+## Core Event Types
+
+第一阶段已经把 AI Gateway 输出整理成下面的事件类别，当前 TypeScript contract 位于 `src/ai/ai-chat-events.ts`。
+
+### Chat Session Events
+
+用于描述一次用户消息到模型回复的生命周期：
+
+- `chat-started`：用户消息已进入 gateway，桌宠可以进入 thinking
+- `chat-text-delta`：模型回复文本增量
+- `chat-failed`：请求失败，携带脱敏错误类别
+- `chat-completed`：本轮聊天结束，桌宠可以回到 idle 或进入短暂情绪表现
+
+### Pet Expression Events
+
+用于描述桌宠表现建议：
+
+- `pet-thinking-started`：开始思考表现
+- `pet-thinking-ended`：结束思考表现
+- `pet-emotion-suggested`：建议短暂情绪，例如 happy、sad、shy、confused、sleepy
+- `pet-action-suggested`：建议触发一次受控动作组或相近表现
+- `pet-return-to-idle-suggested`：建议回到 idle / rest / sleep 等日常状态
+
+当前实现已落地 `pet-emotion-suggested`；thinking/action/return-to-idle 仍是后续 runtime-facing 扩展。
+
+### Connection State Events
+
+用于描述 provider 连接状态：
+
+- `missing-credential`
+- `invalid-credential`
+- `provider-unavailable`
+- `rate-limited`
+- `model-unavailable`
+- `request-timeout`
+- `unsupported-capability`
+
+这些事件只携带 provider id、model id 和脱敏错误类别，不携带明文 key 或 provider 原始响应。
+
+## Event Payload Shape
+
+具体 TypeScript 类型已经在 `src/ai/ai-chat-events.ts` 落地。架构上事件 payload 应继续遵守下面的稳定形状；示例中包含的动作建议字段仍属于后续扩展：
+
+```ts
+type AiChatEvent =
+  | {
+      type: "chat-started"
+      conversationId: string
+      messageId: string
+      suiteId: string
+      providerId: string
+      modelId: string
+    }
+  | {
+      type: "chat-text-delta"
+      conversationId: string
+      messageId: string
+      delta: string
+    }
+  | {
+      type: "pet-emotion-suggested"
+      conversationId: string
+      emotion: "happy" | "sad" | "shy" | "confused" | "sleepy" | "neutral"
+      intensity: "low" | "medium" | "high"
+      reason: "user-message" | "assistant-reply" | "provider-error"
+    }
+  | {
+      type: "pet-action-suggested"
+      conversationId: string
+      actionToken: string
+      fallbackEmotion: "happy" | "sad" | "shy" | "confused" | "sleepy" | "neutral"
+      durationMs?: number
+    }
+  | {
+      type: "chat-failed"
+      conversationId: string
+      error: AiChatErrorKind
+      recoverable: boolean
+    }
+
+type AiChatErrorKind =
+  | "missing-credential"
+  | "invalid-credential"
+  | "provider-unavailable"
+  | "model-unavailable"
+  | "rate-limited"
+  | "request-timeout"
+  | "unsupported-capability"
+  | "unknown"
+```
+
+这个形状表达的是架构约束，不要求第一版一次实现所有字段。当前第一版已实现 `chat-started`、`chat-text-delta`、`chat-failed`、`chat-completed` 和 `pet-emotion-suggested`，但不能让 provider 原始响应穿透到运行时。
+
+## Runtime Mapping
+
+Pet Runtime 只接收整理后的 runtime-facing signal。
+
+建议映射如下：
+
+| AI Event | Runtime 表现 |
+|---|---|
+| `chat-started` | 进入 thinking 或轻量忙碌表现 |
+| `chat-text-delta` | 不直接驱动动作，只更新聊天文本 |
+| `pet-emotion-suggested` | 选择可用情绪表现；缺失时回退到相近表现 |
+| `pet-action-suggested` | 触发受控短动作；不允许创建任意新动作 |
+| `chat-failed` | 表现 confused / sad，并回到可恢复状态 |
+| `chat-completed` | 结束 busy，按当前上下文回到 idle / rest / sleep |
+
+运行时不应解析 assistant 文本来猜 provider，也不应从文本中执行任意命令。所有动作都必须先经过 gateway 或 orchestrator 的受控映射。
+
+当前聊天 UI 消费这些事件的位置是 `src/pet-chat-app.ts`，AI Gateway 输出事件的位置是 `src/ai/ai-gateway.ts`。
+
+## Emotion and Action Control
+
+AI 可以建议情绪或动作，但最终是否执行由应用内规则决定。
+
+执行前必须满足：
+
+- 当前桌宠套组存在对应动作组，或存在可接受的 fallback emotion
+- 动作不会打断更高优先级的运行时状态
+- 动作持续时间受 runtime / scheduler 控制
+- LLM 输出不能直接写入动作组配置
+- LLM 输出不能新增、删除或重命名套组数据
+
+如果没有合适素材，应用应回退到相近表现，而不是让聊天失败。
+
+## Streaming UX
+
+流式回复应同时服务聊天文本和桌宠生命感：
+
+1. 用户发送消息后立即进入 `chat-started`，桌宠进入 thinking。
+2. 收到文本 delta 后，聊天 UI 逐步展示回复。
+3. Gateway 可以在回复过程中或回复完成后产生一次情绪建议。
+4. 如果建议动作可用，runtime 触发短动作；不可用时回退到 emotion。
+5. 结束后发送 `chat-completed`，桌宠回到 idle 或日常状态。
+
+错误时也应走同一套事件：`chat-failed` + confused / sad 表现 + 可恢复提示，而不是只显示冰冷错误。
+
+## Non-goals
+
+本文档不定义：
+
+- 具体聊天窗口 UI
+- 具体动画 CSS 或素材文件
+- 长期记忆 schema
+- 任意工具调用、MCP server 或 OpenClaw adapter
+- 让模型直接编辑桌宠套组
+- 让模型直接执行本机命令、浏览器自动化或系统工具
+
+## Invariants
+
+长期维护时必须守住以下规则：
+
+- Provider stream 只能由 AI Gateway 解析
+- Runtime 只消费应用级事件和受控动作建议
+- LLM 不能无限制改写动作配置、套组数据或应用设置
+- 缺少动作素材时优先 fallback，不阻塞基础聊天
+- 错误事件必须脱敏，并能转成桌宠可感知的困惑或委屈表现
+- 文本回复、情绪建议和动作建议属于同一轮聊天生命周期
+
+## Related Docs
+
+- `docs/architecture/ai-gateway.md`
+- `docs/architecture/ai-provider-integration.md`
+- `docs/architecture/ai-credential-boundary.md`
+- `docs/architecture/pet-runtime.md`
+- `docs/architecture/pet-orchestrator-design.md`
+- `docs/product/AI桌宠聊天产品说明.md`

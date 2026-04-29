@@ -2,7 +2,7 @@
 
 > 状态：active
 > 维护人：qzq
-> 最后更新：2026-04-26
+> 最后更新：2026-04-29
 > 更新触发：桌宠套组、套组切换、套组导入导出、跨用户分享、AI 配置或敏感凭据边界变化
 
 ## 职责
@@ -200,6 +200,12 @@
 
 `AI Gateway` 负责 provider 适配、请求响应规范化和应用级 AI 信号输出；它不应把 provider 私有协议泄漏给套组、运行时或控制面。套组可以携带角色和偏好，但不能携带密钥。
 
+更细的 AI 边界由下面三篇文档承接：
+
+- `docs/architecture/ai-provider-integration.md`：provider / model / SDK adapter 接入路线
+- `docs/architecture/ai-credential-boundary.md`：API key、token 和本机凭据隔离规则
+- `docs/architecture/ai-chat-runtime-events.md`：聊天流式回复、情绪建议和动作建议的应用级事件边界
+
 ## 导入 / 导出边界
 
 ### Export
@@ -248,6 +254,9 @@
 - `src-tauri/src/lib.rs`：当前图库 reimport 原生命令
 - `src/pet-bundled-assets.ts`：系统内置素材来源
 - `docs/architecture/ai-gateway.md`：未来 AI 接入边界
+- `docs/architecture/ai-provider-integration.md`：未来 LLM provider 接入路线
+- `docs/architecture/ai-credential-boundary.md`：未来 AI credential-scoped data 边界
+- `docs/architecture/ai-chat-runtime-events.md`：未来 AI 聊天事件与运行时信号边界
 
 ## Non-goals
 
@@ -286,6 +295,7 @@
 - action editor model 是否仍只负责动作组投影
 - 导入导出是否仍不覆盖已有套组
 - AI 凭据是否仍不随套组导出
+- AI provider 私有协议、credential store 和聊天运行时事件是否仍分别遵守 AI Gateway 子文档
 - 产品文档中的套组定义是否仍与本文一致
 
 ## Related Docs
@@ -297,3 +307,6 @@
 - `docs/architecture/pet-runtime.md`
 - `docs/architecture/pet-action-group-contract.md`
 - `docs/architecture/ai-gateway.md`
+- `docs/architecture/ai-provider-integration.md`
+- `docs/architecture/ai-credential-boundary.md`
+- `docs/architecture/ai-chat-runtime-events.md`
