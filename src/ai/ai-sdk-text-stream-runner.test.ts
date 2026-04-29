@@ -1,0 +1,110 @@
+import { describe, expect, test } from "vitest"
+
+import {
+  type AiSdkProviderFactoryMap,
+  type AiSdkStreamText,
+  createAiSdkTextStreamRunner,
+} from "./ai-sdk-text-stream-runner"
+
+type FakeModel = {
+  providerId: string
+  modelId: string
+  apiKey: string
+  baseURL?: string
+}
+
+async function collectText(deltas: AsyncIterable<string>): Promise<string[]> {
+  const collected: string[] = []
+
+  for await (const delta of deltas) {
+    collected.push(delta)
+  }
+
+  return collected
+}
+
+async function* textStream(...deltas: string[]): AsyncGenerator<string> {
+  for (const delta of deltas) {
+    yield delta
+  }
+}
+
+function createProviderFactories(): AiSdkProviderFactoryMap<FakeModel> {
+  return {
+    openai: ({ apiKey }) => (modelId) => ({ providerId: "openai", modelId, apiKey }),
+    anthropic: ({ apiKey }) => (modelId) => ({ providerId: "anthropic", modelId, apiKey }),
+    gemini: ({ apiKey }) => (modelId) => ({ providerId: "gemini", modelId, apiKey }),
+    openrouter: ({ apiKey }) => (modelId) => ({ providerId: "openrouter", modelId, apiKey }),
+    "openai-compatible": ({ apiKey, baseURL }) => (modelId) => ({
+      providerId: "openai-compatible",
+      modelId,
+      apiKey,
+      baseURL,
+    }),
+  }
+}
+
+describe("AI SDK text stream runner", () => {
+  test("creates the selected provider model and returns textStream deltas", async () => {
+    const streamCalls: { model: FakeModel; messages: unknown }[] = []
+    const streamText: AiSdkStreamText<FakeModel> = (input) => {
+      streamCalls.push({ model: input.model, messages: input.messages })
+      return { textStream: textStream("hello", " ai") }
+    }
+    const runTextStream = createAiSdkTextStreamRunner({
+      providerFactories: createProviderFactories(),
+      streamText,
+    })
+
+    await expect(
+      collectText(
+        runTextStream({
+          providerId: "openai",
+          modelId: "gpt-4.1-mini",
+          apiKey: "secret-openai-key",
+          messages: [{ role: "user", content: "hello" }],
+        }),
+      ),
+    ).resolves.toEqual(["hello", " ai"])
+
+    expect(streamCalls).toEqual([
+      {
+        model: {
+          providerId: "openai",
+          modelId: "gpt-4.1-mini",
+          apiKey: "secret-openai-key",
+        },
+        messages: [{ role: "user", content: "hello" }],
+      },
+    ])
+  })
+
+  test("passes baseURL to OpenAI-compatible provider factories", async () => {
+    const streamCalls: { model: FakeModel; messages: unknown }[] = []
+    const streamText: AiSdkStreamText<FakeModel> = (input) => {
+      streamCalls.push({ model: input.model, messages: input.messages })
+      return { textStream: textStream("compatible") }
+    }
+    const runTextStream = createAiSdkTextStreamRunner({
+      providerFactories: createProviderFactories(),
+      streamText,
+    })
+
+    await collectText(
+      runTextStream({
+        providerId: "openai-compatible",
+        modelId: "local-model",
+        apiKey: "compatible-key",
+        baseURL: "http://localhost:11434/v1",
+        messages: [{ role: "user", content: "hello" }],
+      }),
+    )
+
+    expect(streamCalls[0]?.model).toEqual({
+      providerId: "openai-compatible",
+      modelId: "local-model",
+      apiKey: "compatible-key",
+      baseURL: "http://localhost:11434/v1",
+    })
+  })
+})
