@@ -59,6 +59,7 @@ function shouldUseManualResize(): boolean {
 interface PetControlSurfaceElements {
   card: HTMLElement;
   contextMenu: HTMLElement;
+  chatAction?: HTMLElement;
   resizeAction: HTMLElement;
   settingsAction?: HTMLElement;
   closeWindowAction: HTMLElement;
@@ -94,6 +95,7 @@ interface CreatePetControlSurfaceOptions extends PetControlSurfaceElements {
     wasEditing: boolean;
     activeResizeCorner: ResizeCorner | null;
   }) => void;
+  openChatWindow?: () => void | Promise<void>;
   openSettingsWindow?: () => void | Promise<void>;
   dispatchRuntimeCommand: (command: PetRuntimeCommand) => void | Promise<void>;
 }
@@ -177,6 +179,7 @@ function resolveDragOriginElement(card: HTMLElement): HTMLElement | null {
 export function createPetControlSurface({
   card,
   contextMenu,
+  chatAction,
   resizeAction,
   settingsAction,
   closeWindowAction,
@@ -203,6 +206,7 @@ export function createPetControlSurface({
   windowController,
   applyPetScale,
   syncWindowLayout,
+  openChatWindow,
   openSettingsWindow,
   dispatchRuntimeCommand,
 }: CreatePetControlSurfaceOptions): PetControlSurface {
@@ -501,6 +505,11 @@ export function createPetControlSurface({
     }
   }
 
+  function handleChatAction(): void {
+    closeContextMenu();
+    void openChatWindow?.();
+  }
+
   function handleCloseWindow(): void {
     closeContextMenu();
     closeLocalSettingsPanel();
@@ -678,6 +687,7 @@ export function createPetControlSurface({
       card.addEventListener('contextmenu', handleCardContextMenu);
       contextMenu.addEventListener('mouseenter', handleContextMenuMouseEnter);
       contextMenu.addEventListener('mouseleave', handleContextMenuMouseLeave);
+      chatAction?.addEventListener('click', handleChatAction);
       resizeAction.addEventListener('click', enterResizeEditing);
       settingsAction?.addEventListener('click', handleSettingsAction);
       closeWindowAction.addEventListener('click', handleCloseWindow);

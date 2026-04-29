@@ -59,6 +59,7 @@ function createElements() {
     <div class="pet-shell">
       <div class="pet-context-menu" hidden>
         <div class="pet-context-menu__group" role="group" aria-label="Pet controls">
+          <button type="button" data-action="open-chat">聊天</button>
           <button type="button" data-action="open-settings">设置</button>
           <button type="button" data-action="resize">调整大小</button>
         </div>
@@ -105,6 +106,7 @@ function createElements() {
   const subjectFrame = document.body.querySelector<HTMLElement>('.pet-subject-frame');
   const card = document.body.querySelector<HTMLElement>('.pet-card');
   const contextMenu = document.body.querySelector<HTMLElement>('.pet-context-menu');
+  const chatAction = document.body.querySelector<HTMLElement>('[data-action="open-chat"]');
   const resizeAction = document.body.querySelector<HTMLElement>('[data-action="resize"]');
   const settingsAction = document.body.querySelector<HTMLElement>('[data-action="open-settings"]');
   const closeWindowAction = document.body.querySelector<HTMLElement>('[data-action="close-window"]');
@@ -126,6 +128,7 @@ function createElements() {
     || !subjectFrame
     || !card
     || !contextMenu
+    || !chatAction
     || !resizeAction
     || !settingsAction
     || !closeWindowAction
@@ -151,6 +154,7 @@ function createElements() {
     subjectFrame,
     card,
     contextMenu,
+    chatAction,
     resizeAction,
     settingsAction,
     closeWindowAction,
@@ -552,6 +556,33 @@ describe('pet-control-surface', () => {
     elements.settingsAction.dispatchEvent(new MouseEvent('click', { bubbles: true }));
 
     expect(openSettingsWindow).toHaveBeenCalledOnce();
+    expect(elements.contextMenu.hidden).toBe(true);
+  });
+
+  it('opens the chat window from the context menu and closes the menu first', () => {
+    const elements = createElements();
+    const openChatWindow = vi.fn();
+
+    const controlSurface = createPetControlSurface({
+      ...elements,
+      initialPetScale: 1,
+      preferencesService: createPreferencesServiceStub(),
+      windowController: createWindowControllerSpy(),
+      applyPetScale() {},
+      openChatWindow,
+      dispatchRuntimeCommand() {},
+    });
+
+    controlSurface.attach();
+
+    vi.spyOn(elements.contextMenu, 'getBoundingClientRect').mockReturnValue({
+      x: 0, y: 0, width: 112, height: 68, top: 0, right: 112, bottom: 68, left: 0, toJSON: () => ({}),
+    });
+
+    elements.card.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 80, clientY: 120 }));
+    elements.chatAction.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+
+    expect(openChatWindow).toHaveBeenCalledOnce();
     expect(elements.contextMenu.hidden).toBe(true);
   });
 
