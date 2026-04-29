@@ -117,6 +117,17 @@ describe('pet-console-window', () => {
     });
   });
 
+  it('supports opening the console directly to the AI settings section', async () => {
+    getByLabelMock.mockResolvedValue(null);
+
+    await openPetConsoleWindow({ section: 'ai' });
+
+    expect(webviewWindowConstructorMock).toHaveBeenCalledOnce();
+    expect(webviewWindowConstructorMock.mock.calls[0]?.[1]).toMatchObject({
+      url: 'http://localhost:3000/?view=console&section=ai',
+    });
+  });
+
   it('supports opening the console directly to the pet-suite section', async () => {
     getByLabelMock.mockResolvedValue(null);
 
