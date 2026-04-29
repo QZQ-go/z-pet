@@ -1,14 +1,12 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
-	PET_ACTION_REVIEW_CANONICAL_ITEMS,
-} from './pet-playground-action-review-model';
-import {
 	PET_ACTION_EFFECT_PRESET_SEMANTICS,
 	PET_MOTION_PRESET_ONCE_DURATIONS_MS,
-	UNSAFE_RUNTIME_ONCE_EFFECT_PRESETS,
 	type PetActionEffectPreset,
+	UNSAFE_RUNTIME_ONCE_EFFECT_PRESETS,
 } from './pet-motion-contract';
+import { PET_ACTION_REVIEW_CANONICAL_ITEMS } from './pet-playground-action-review-model';
 
 const styles = readFileSync(new URL('./styles.css', import.meta.url), 'utf8');
 
@@ -1015,6 +1013,18 @@ function getAnimationDurationMs(animationPattern: RegExp): number {
 	      /object-position:\s*center\s+bottom;/,
 	    ]);
 	    expectRuleContains('.pet-gallery-card__system-badge', [
+	      /position:\s*absolute;/,
+	      /top:\s*4px;/,
+	      /left:\s*12px;/,
+	      /min-height:\s*30px;/,
+	      /padding:\s*0;/,
+	      /border:\s*0;/,
+	      /background:\s*transparent;/,
+	      /font-size:\s*9px;/,
+	      /backdrop-filter:\s*none;/,
+	      /text-transform:\s*uppercase;/,
+	    ]);
+	    expectRuleContains('.pet-gallery-card__lock-badge', [
 	      /position:\s*absolute;/,
 	      /top:\s*4px;/,
 	      /left:\s*12px;/,
