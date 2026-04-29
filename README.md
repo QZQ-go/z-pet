@@ -14,6 +14,14 @@
 npm install
 ```
 
+如果需要使用随仓库关联的素材处理工具链，clone 后还需要初始化子模块：
+
+```bash
+git submodule update --init --recursive
+```
+
+`tools/z-pet-tool` 是独立的桌宠素材生产工具子模块，用于后续承接 Banana Pro 出图后的批量抠图、缩放、PNG/WebP 导出等离线/作者期处理流程。它不是当前 Tauri 运行时依赖；主应用仍通过 asset store、套组图库和运行时图片解析边界消费已经安装好的素材。
+
 ## 运行项目
 
 ### 仅预览前端页面

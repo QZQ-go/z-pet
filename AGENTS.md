@@ -11,6 +11,7 @@
 ## 仓库结构
 - 这是一个单包仓库，根目录只有一个 `package.json`，没有 workspace 或 monorepo 配置。
 - 运行时代码分为两部分：`src/` 是基于 Vite 的原生 TypeScript 前端，`src-tauri/` 是 Rust/Tauri 壳层。
+- `tools/z-pet-tool` 是独立 git 子模块，用于桌宠素材生产工具链（如 Banana Pro 出图后的批量抠图、缩放、PNG/WebP 导出等）。它不是当前 Tauri 运行时依赖，不应被 `src/pet-runtime.ts` 或 `src/pet-image-manager.ts` 直接引用。
 - 前端入口链路是 `index.html` -> `src/main.ts`。
 - 其他代码结构请按需查阅 docs/architecture
 
