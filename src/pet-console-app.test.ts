@@ -390,10 +390,19 @@ describe("pet-console-app", () => {
 		const dialog = root.querySelector<HTMLElement>(
 			"[data-suite-delete-dialog]",
 		);
+		const modal = root.querySelector<HTMLElement>("[data-suite-delete-modal]");
+		const suitePanel = root.querySelector<HTMLElement>(
+			'[data-console-panel="suite"]',
+		);
 		if (!dialog) {
 			throw new Error("Expected suite delete confirmation dialog to mount");
 		}
+		if (!modal || !suitePanel) {
+			throw new Error("Expected suite delete confirmation modal to mount");
+		}
 
+		expect(modal.contains(dialog)).toBe(true);
+		expect(suitePanel.querySelector("[data-suite-delete-dialog]")).toBeNull();
 		expect(dialog.textContent).toContain("棉花兔");
 		expect(dialog.textContent).toContain("删除后会自动切换到其他套组");
 

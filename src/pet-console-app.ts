@@ -537,16 +537,19 @@ function renderSuiteDeleteConfirmation({
 	const isDeletingActiveSuite = pendingSuite.id === suiteLibrary.activeSuiteId;
 
 	return `
-		<div class="pet-console-suite-delete-dialog" data-suite-delete-dialog role="dialog" aria-modal="true" aria-labelledby="suite-delete-title">
-			<div class="pet-console-section__heading">
-				<p class="pet-console-section__eyebrow">Delete Suite</p>
-				<h3 id="suite-delete-title">删除「${suiteName}」？</h3>
-				<p>此操作会从本机套组列表移除「${suiteName}」。</p>
-				${isDeletingActiveSuite ? "<p>删除后会自动切换到其他套组。</p>" : ""}
-			</div>
-			<div class="pet-console-suite-hero__actions">
-				<button class="pet-console-button pet-console-button--ghost" type="button" data-suite-delete-cancel>取消</button>
-				<button class="pet-console-button pet-console-button--primary" type="button" data-suite-delete-confirm="${escapeHtml(pendingSuite.id)}">确认删除</button>
+		<div class="pet-console-suite-delete-modal" data-suite-delete-modal>
+			<div class="pet-console-suite-delete-scrim" data-suite-delete-cancel></div>
+			<div class="pet-console-suite-delete-dialog" data-suite-delete-dialog role="dialog" aria-modal="true" aria-labelledby="suite-delete-title" tabindex="-1">
+				<div class="pet-console-section__heading">
+					<p class="pet-console-section__eyebrow">Delete Suite</p>
+					<h3 id="suite-delete-title">删除「${suiteName}」？</h3>
+					<p>此操作会从本机套组列表移除「${suiteName}」。</p>
+					${isDeletingActiveSuite ? "<p>删除后会自动切换到其他套组。</p>" : ""}
+				</div>
+				<div class="pet-console-suite-hero__actions">
+					<button class="pet-console-button pet-console-button--ghost" type="button" data-suite-delete-cancel>取消</button>
+					<button class="pet-console-button pet-console-button--primary" type="button" data-suite-delete-confirm="${escapeHtml(pendingSuite.id)}">确认删除</button>
+				</div>
 			</div>
 		</div>
 	`.trim();
@@ -555,11 +558,9 @@ function renderSuiteDeleteConfirmation({
 function renderPetSuitePanel({
 	suiteLibrary,
 	openMenuId,
-	pendingDeleteSuiteId,
 }: {
 	suiteLibrary: PetSuiteLibrary;
 	openMenuId: string | null;
-	pendingDeleteSuiteId: string | null;
 }): string {
 	const activeSuite = resolveActivePetSuite(suiteLibrary);
 	const suiteCountLabel = `${suiteLibrary.suites.length} 个本机套组`;
@@ -657,7 +658,6 @@ function renderPetSuitePanel({
 					})
 					.join("")}
 			</div>
-			${renderSuiteDeleteConfirmation({ suiteLibrary, pendingDeleteSuiteId })}
 		</section>
 	`.trim();
 }
@@ -1963,7 +1963,6 @@ function renderConsoleMarkup({
 				? renderPetSuitePanel({
 						suiteLibrary,
 						openMenuId: openSuiteMenuId,
-						pendingDeleteSuiteId,
 					})
 				: activeSection === "traits"
 					? renderPetTraitsPanel({ traitsDraft })
@@ -2110,6 +2109,7 @@ function renderConsoleMarkup({
 	      <main class="pet-console-main">
 	        ${panelMarkup}
 	      </main>
+	      ${renderSuiteDeleteConfirmation({ suiteLibrary, pendingDeleteSuiteId })}
 	    </div>
 	  `.trim();
 }
@@ -2829,11 +2829,14 @@ export function mountPetConsoleApp(
 			const suiteMenuActions = Array.from(
 				root.querySelectorAll<HTMLButtonElement>("[data-suite-action]"),
 			);
+			const deleteCancelActions = Array.from(
+				root.querySelectorAll<HTMLElement>("[data-suite-delete-cancel]"),
+			);
 			const deleteConfirmAction = root.querySelector<HTMLButtonElement>(
 				"[data-suite-delete-confirm]",
 			);
-			const deleteCancelAction = root.querySelector<HTMLButtonElement>(
-				"[data-suite-delete-cancel]",
+			const deleteDialog = root.querySelector<HTMLElement>(
+				"[data-suite-delete-dialog]",
 			);
 
 			if (!suitePanel || !exportAction || !importAction) {
@@ -3061,9 +3064,11 @@ export function mountPetConsoleApp(
 				});
 			});
 
-			deleteCancelAction?.addEventListener("click", () => {
-				pendingDeleteSuiteId = null;
-				syncMarkup();
+			deleteCancelActions.forEach((action) => {
+				action.addEventListener("click", () => {
+					pendingDeleteSuiteId = null;
+					syncMarkup();
+				});
 			});
 
 			deleteConfirmAction?.addEventListener("click", () => {
@@ -3098,6 +3103,8 @@ export function mountPetConsoleApp(
 					tone: "success",
 				});
 			});
+
+			deleteDialog?.focus();
 		}
 
 		if (activeSection === "parameters") {
