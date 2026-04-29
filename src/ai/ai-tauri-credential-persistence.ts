@@ -1,0 +1,56 @@
+import { invoke as tauriInvoke } from "@tauri-apps/api/core"
+
+import type { AiCredentialPersistenceDriver, AiMemoryCredentialStoreSeed } from "./ai-credential-store"
+import { AI_TEXT_STREAM_PROVIDER_IDS, type AiTextStreamProviderId } from "./ai-provider-registry"
+
+export const AI_KEYCHAIN_GET_CREDENTIAL_COMMAND = "ai_get_credential"
+export const AI_KEYCHAIN_SET_CREDENTIAL_COMMAND = "ai_set_credential"
+export const AI_KEYCHAIN_DELETE_CREDENTIAL_COMMAND = "ai_delete_credential"
+
+export type AiTauriCredentialInvoker = (command: string, args?: Record<string, unknown>) => Promise<unknown>
+
+export type CreateTauriKeychainAiCredentialPersistenceInput = {
+  invoke?: AiTauriCredentialInvoker
+}
+
+function sanitizeKeychainCredential(value: unknown): string | undefined {
+  const normalized = typeof value === "string" ? value.trim() : ""
+  return normalized || undefined
+}
+
+export function createTauriKeychainAiCredentialPersistence(
+  input: CreateTauriKeychainAiCredentialPersistenceInput = {},
+): AiCredentialPersistenceDriver {
+  const invoke = input.invoke ?? ((command, args) => tauriInvoke(command, args))
+
+  return {
+    async load() {
+      const entries = await Promise.all(
+        AI_TEXT_STREAM_PROVIDER_IDS.map(async (providerId) => {
+          const credential = await invoke(AI_KEYCHAIN_GET_CREDENTIAL_COMMAND, { providerId })
+          return [providerId, sanitizeKeychainCredential(credential)] as const
+        }),
+      )
+      const seed: AiMemoryCredentialStoreSeed = {}
+
+      for (const [providerId, credential] of entries) {
+        if (credential) {
+          seed[providerId] = credential
+        }
+      }
+
+      return seed
+    },
+    async save(snapshot) {
+      await Promise.all(
+        AI_TEXT_STREAM_PROVIDER_IDS.map((providerId: AiTextStreamProviderId) => {
+          const credential = sanitizeKeychainCredential(snapshot[providerId])
+
+          return credential
+            ? invoke(AI_KEYCHAIN_SET_CREDENTIAL_COMMAND, { providerId, credential })
+            : invoke(AI_KEYCHAIN_DELETE_CREDENTIAL_COMMAND, { providerId })
+        }),
+      )
+    },
+  }
+}
