@@ -155,7 +155,7 @@ export function applyGanyuSuiteImport(
 			return sources;
 		}, {}),
 		appearanceRefs,
-		terminalActionGroupSettings: {},
+		actionEditorActionGroupSettings: {},
 		createdActionGroups: [],
 		galleryItems: [],
 	};

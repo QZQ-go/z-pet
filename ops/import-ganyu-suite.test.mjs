@@ -49,14 +49,14 @@ describe('import-ganyu-suite ops script helpers', () => {
       restConfig: { idleRestDelayMs: 12000, idleRestDelayJitterMs: 5000, restDurationMs: 4500, restDurationJitterMs: 3000 },
       appearanceSources: {},
       appearanceRefs: {},
-      terminalActionGroupSettings: {},
+      actionEditorActionGroupSettings: {},
       createdActionGroups: [],
       galleryItems: [],
       gallerySystemItemNames: {},
       dividerPercent: 50,
       suiteLibrary: {
         activeSuiteId: 'default-suite',
-        suites: [{ id: 'default-suite', name: 'Default Pet', restConfig: { idleRestDelayMs: 12000, idleRestDelayJitterMs: 5000, restDurationMs: 4500, restDurationJitterMs: 3000 }, appearanceSources: {}, appearanceRefs: {}, terminalActionGroupSettings: {}, createdActionGroups: [] }],
+        suites: [{ id: 'default-suite', name: 'Default Pet', restConfig: { idleRestDelayMs: 12000, idleRestDelayJitterMs: 5000, restDurationMs: 4500, restDurationJitterMs: 3000 }, appearanceSources: {}, appearanceRefs: {}, actionEditorActionGroupSettings: {}, createdActionGroups: [] }],
       },
       localAppState: { petScale: 1, galleryItems: [], gallerySystemItemNames: {}, dividerPercent: 50 },
     };

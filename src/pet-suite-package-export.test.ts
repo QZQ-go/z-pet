@@ -58,7 +58,7 @@ describe('pet-suite-package-export', () => {
     const preferences = sanitizePetPreferences({
       restConfig: DEFAULT_PET_REST_CONFIG,
       appearanceSources: {},
-      terminalActionGroupSettings: {},
+      actionEditorActionGroupSettings: {},
       createdActionGroups: [],
       galleryItems: [],
       gallerySystemItemNames: {},
@@ -77,7 +77,7 @@ describe('pet-suite-package-export', () => {
               idle: { type: 'user', assetId: 'user:upload/custom-idle' },
               working: { type: 'system', assetId: 'default-pet/working' },
             },
-            terminalActionGroupSettings: {},
+            actionEditorActionGroupSettings: {},
             createdActionGroups: [],
           },
         ],
@@ -117,7 +117,7 @@ describe('pet-suite-package-export', () => {
     const preferences = sanitizePetPreferences({
       restConfig: DEFAULT_PET_REST_CONFIG,
       appearanceSources: {},
-      terminalActionGroupSettings: {},
+      actionEditorActionGroupSettings: {},
       createdActionGroups: [],
       galleryItems: [],
       gallerySystemItemNames: {},
@@ -133,7 +133,7 @@ describe('pet-suite-package-export', () => {
             appearanceRefs: {
               idle: { type: 'user', assetId: 'user:upload/missing' },
             },
-            terminalActionGroupSettings: {},
+            actionEditorActionGroupSettings: {},
             createdActionGroups: [],
           },
         ],
@@ -147,7 +147,7 @@ describe('pet-suite-package-export', () => {
     const preferences = sanitizePetPreferences({
       restConfig: DEFAULT_PET_REST_CONFIG,
       appearanceSources: {},
-      terminalActionGroupSettings: {},
+      actionEditorActionGroupSettings: {},
       createdActionGroups: [],
       galleryItems: [],
       gallerySystemItemNames: {},
@@ -163,7 +163,7 @@ describe('pet-suite-package-export', () => {
             appearanceRefs: {
               working: { type: 'system', assetId: 'default-pet/working' },
             },
-            terminalActionGroupSettings: {},
+            actionEditorActionGroupSettings: {},
             createdActionGroups: [],
             galleryItems: [
               {

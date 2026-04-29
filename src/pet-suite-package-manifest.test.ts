@@ -21,7 +21,7 @@ describe('pet-suite-package-manifest', () => {
           idle: { type: 'system', assetId: 'default-pet/idle' },
           working: { type: 'user', assetId: 'user:upload/working' },
         },
-        terminalActionGroupSettings: {},
+        actionEditorActionGroupSettings: {},
         createdActionGroups: [],
       },
     }, {
@@ -42,7 +42,7 @@ describe('pet-suite-package-manifest', () => {
           idle: { type: 'system', assetId: 'default-pet/idle' },
           working: { type: 'package', assetId: 'working' },
         },
-        terminalActionGroupSettings: {},
+        actionEditorActionGroupSettings: {},
         createdActionGroups: [],
       },
       assets: {
@@ -70,7 +70,7 @@ describe('pet-suite-package-manifest', () => {
           idle: { type: 'package', assetId: 'idle' },
           working: { type: 'system', assetId: 'default-pet/working' },
         },
-        terminalActionGroupSettings: {},
+        actionEditorActionGroupSettings: {},
         createdActionGroups: [],
       },
       assets: {
@@ -96,7 +96,7 @@ describe('pet-suite-package-manifest', () => {
           idle: { type: 'package', assetId: 'idle' },
           working: { type: 'system', assetId: 'default-pet/working' },
         },
-        terminalActionGroupSettings: {},
+        actionEditorActionGroupSettings: {},
         createdActionGroups: [],
       },
       assets: {
@@ -114,6 +114,60 @@ describe('pet-suite-package-manifest', () => {
     expect(parsePetSuitePackageManifestJson(serializePetSuitePackageManifest(manifest))).toEqual(manifest);
   });
 
+  it('accepts pre-rename action group settings in package manifests', () => {
+    const legacySettingsKey = ['ter', 'minalActionGroupSettings'].join('');
+    const manifest = parsePetSuitePackageManifestJson(JSON.stringify({
+      format: 'z-pet-suite',
+      version: 1,
+      suite: {
+        name: 'Legacy Pet',
+        restConfig: DEFAULT_PET_REST_CONFIG,
+        appearanceSources: {},
+        appearanceRefs: {},
+        [legacySettingsKey]: {
+          'rest-tiptoe': {
+            durationMs: 6_500,
+            selectedAppliedActionId: 'stretch-pop',
+          },
+        },
+        createdActionGroups: [],
+      },
+      assets: {},
+    }));
+
+    expect(manifest?.suite.actionEditorActionGroupSettings['rest-tiptoe']).toEqual({
+      durationMs: 6_500,
+      selectedAppliedActionId: 'stretch-pop',
+    });
+  });
+
+  it('accepts intermediate pre-final settings in package manifests', () => {
+    const legacySettingsKey = ['action', 'Studio', 'ActionGroupSettings'].join('');
+    const manifest = parsePetSuitePackageManifestJson(JSON.stringify({
+      format: 'z-pet-suite',
+      version: 1,
+      suite: {
+        name: 'Legacy Pet',
+        restConfig: DEFAULT_PET_REST_CONFIG,
+        appearanceSources: {},
+        appearanceRefs: {},
+        [legacySettingsKey]: {
+          'rest-tiptoe': {
+            durationMs: 6_500,
+            selectedAppliedActionId: 'stretch-pop',
+          },
+        },
+        createdActionGroups: [],
+      },
+      assets: {},
+    }));
+
+    expect(manifest?.suite.actionEditorActionGroupSettings['rest-tiptoe']).toEqual({
+      durationMs: 6_500,
+      selectedAppliedActionId: 'stretch-pop',
+    });
+  });
+
   it('rejects unsafe manifests without producing partial data', () => {
     const unsafeManifests = [
       null,
@@ -127,7 +181,7 @@ describe('pet-suite-package-manifest', () => {
           restConfig: DEFAULT_PET_REST_CONFIG,
           appearanceSources: {},
           appearanceRefs: { idle: { type: 'package', assetId: 'idle' } },
-          terminalActionGroupSettings: {},
+          actionEditorActionGroupSettings: {},
           createdActionGroups: [],
         },
         assets: {
@@ -147,7 +201,7 @@ describe('pet-suite-package-manifest', () => {
           restConfig: DEFAULT_PET_REST_CONFIG,
           appearanceSources: {},
           appearanceRefs: { idle: { type: 'package', assetId: 'idle' } },
-          terminalActionGroupSettings: {},
+          actionEditorActionGroupSettings: {},
           createdActionGroups: [],
         },
         assets: {
@@ -167,7 +221,7 @@ describe('pet-suite-package-manifest', () => {
           restConfig: DEFAULT_PET_REST_CONFIG,
           appearanceSources: {},
           appearanceRefs: { idle: { type: 'package', assetId: 'idle' } },
-          terminalActionGroupSettings: {},
+          actionEditorActionGroupSettings: {},
           createdActionGroups: [],
         },
         assets: {
@@ -187,7 +241,7 @@ describe('pet-suite-package-manifest', () => {
           restConfig: DEFAULT_PET_REST_CONFIG,
           appearanceSources: {},
           appearanceRefs: { idle: { type: 'package', assetId: 'missing' } },
-          terminalActionGroupSettings: {},
+          actionEditorActionGroupSettings: {},
           createdActionGroups: [],
         },
         assets: {},
@@ -200,7 +254,7 @@ describe('pet-suite-package-manifest', () => {
           restConfig: DEFAULT_PET_REST_CONFIG,
           appearanceSources: {},
           appearanceRefs: { idle: { type: 'package', assetId: 'idle' } },
-          terminalActionGroupSettings: {},
+          actionEditorActionGroupSettings: {},
           createdActionGroups: [],
         },
         assets: {
@@ -220,7 +274,7 @@ describe('pet-suite-package-manifest', () => {
           restConfig: DEFAULT_PET_REST_CONFIG,
           appearanceSources: {},
           appearanceRefs: { idle: { type: 'package', assetId: '../idle' } },
-          terminalActionGroupSettings: {},
+          actionEditorActionGroupSettings: {},
           createdActionGroups: [],
         },
         assets: {

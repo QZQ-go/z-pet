@@ -3,10 +3,11 @@ import {
   type PetPortableSuite,
   type PetSuitePackage,
   type SuiteAssetRef,
+  resolveActionEditorActionGroupSettingsValue,
   sanitizeCreatedActionGroups,
   sanitizeRestConfig,
   sanitizeSuiteAssetRefs,
-  sanitizeTerminalActionGroupSettings,
+  sanitizeActionEditorActionGroupSettings,
 } from './pet-preferences';
 
 export type PetSuitePackageAssetMime = 'image/png' | 'image/webp';
@@ -158,7 +159,7 @@ function sanitizeManifestSuite(
     restConfig: sanitizeRestConfig(candidate.restConfig),
     appearanceSources: {},
     appearanceRefs,
-    terminalActionGroupSettings: sanitizeTerminalActionGroupSettings(candidate.terminalActionGroupSettings),
+    actionEditorActionGroupSettings: sanitizeActionEditorActionGroupSettings(resolveActionEditorActionGroupSettingsValue(candidate)),
     createdActionGroups: sanitizeCreatedActionGroups(candidate.createdActionGroups),
   };
 }

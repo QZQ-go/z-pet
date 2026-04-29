@@ -60,7 +60,7 @@ function seedPreferences(storage: Storage): void {
 		petScale: 1,
 		restConfig: DEFAULT_PET_REST_CONFIG,
 		appearanceSources: {},
-		terminalActionGroupSettings: {},
+		actionEditorActionGroupSettings: {},
 		galleryItems: [
 			{
 				id: 'gallery-1',
@@ -265,7 +265,7 @@ describe('pet-gallery-preview-app', () => {
 			petScale: 1,
 			restConfig: DEFAULT_PET_REST_CONFIG,
 			appearanceSources: {},
-			terminalActionGroupSettings: {},
+			actionEditorActionGroupSettings: {},
 			galleryItems: [
 				{
 					id: 'gallery-1',

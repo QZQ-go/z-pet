@@ -106,7 +106,7 @@ export function applyGanyuSuiteToPreferences(preferences, plan, assetRoot, { act
     restConfig: sourceSuite.restConfig ?? DEFAULT_REST_CONFIG,
     appearanceSources,
     appearanceRefs,
-    terminalActionGroupSettings: {},
+    actionEditorActionGroupSettings: {},
     createdActionGroups: [],
   };
   const existingSuites = Array.isArray(preferences?.suiteLibrary?.suites)
@@ -130,7 +130,7 @@ export function applyGanyuSuiteToPreferences(preferences, plan, assetRoot, { act
     restConfig: activate ? ganyuSuite.restConfig : (preferences?.restConfig ?? sourceSuite.restConfig ?? DEFAULT_REST_CONFIG),
     appearanceSources: activate ? ganyuSuite.appearanceSources : (preferences?.appearanceSources ?? sourceSuite.appearanceSources ?? {}),
     appearanceRefs: activate ? ganyuSuite.appearanceRefs : (preferences?.appearanceRefs ?? sourceSuite.appearanceRefs ?? {}),
-    terminalActionGroupSettings: activate ? ganyuSuite.terminalActionGroupSettings : (preferences?.terminalActionGroupSettings ?? {}),
+    actionEditorActionGroupSettings: activate ? ganyuSuite.actionEditorActionGroupSettings : (preferences?.actionEditorActionGroupSettings ?? {}),
     createdActionGroups: activate ? ganyuSuite.createdActionGroups : (preferences?.createdActionGroups ?? []),
     galleryItems,
     gallerySystemItemNames: preferences?.gallerySystemItemNames ?? {},
@@ -155,7 +155,7 @@ function createDefaultSuite() {
     restConfig: DEFAULT_REST_CONFIG,
     appearanceSources: {},
     appearanceRefs: {},
-    terminalActionGroupSettings: {},
+    actionEditorActionGroupSettings: {},
     createdActionGroups: [],
   };
 }
