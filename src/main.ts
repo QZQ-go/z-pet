@@ -67,7 +67,15 @@ void (async () => {
 	}
 
 	if (view === "chat") {
-		mountPetChatApp(app);
+		try {
+			const { createDefaultPetChatAiResponder } = await import("./pet-chat-ai-responder");
+
+			mountPetChatApp(app, {
+				respond: await createDefaultPetChatAiResponder(),
+			});
+		} catch {
+			mountPetChatApp(app);
+		}
 		return;
 	}
 
@@ -77,10 +85,22 @@ void (async () => {
 	const installedAssetRegistry = await loadInstalledAssetRegistry();
 
 	if (view === "console") {
+		let aiCredentialStore: Awaited<ReturnType<typeof import("./ai/ai-credential-store").createPersistentAiCredentialStore>> | undefined;
+
+		try {
+			const { createPersistentAiCredentialStore } = await import("./ai/ai-credential-store");
+			const { createTauriKeychainAiCredentialPersistence } = await import("./ai/ai-tauri-credential-persistence");
+
+			aiCredentialStore = await createPersistentAiCredentialStore(createTauriKeychainAiCredentialPersistence());
+		} catch {
+			aiCredentialStore = undefined;
+		}
+
 		await mountPetConsoleApp(app, {
 			appearance,
 			bundledGalleryItems: BUNDLED_SYSTEM_GALLERY_ITEMS,
 			installedAssetRegistry,
+			aiCredentialStore,
 		});
 
 		const params = new URL(window.location.href).searchParams;
