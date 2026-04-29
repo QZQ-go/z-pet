@@ -12,6 +12,7 @@
     "tauri:build:macos": "npm run tauri:build -- --bundles app,dmg",
     "tauri:build:windows": "npm run tauri:build -- --bundles nsis",
     "ops:import-ganyu-suite": "node ops/import-ganyu-suite.mjs",
+    "ops:import-firefly-suite": "node ops/import-firefly-suite.mjs",
     "test": "vitest run"
   },
   "dependencies": {

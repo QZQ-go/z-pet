@@ -1,0 +1,173 @@
+import { describe, expect, it } from "vitest";
+import {
+	applyFireflySuiteImport,
+	createFireflySuiteImportPlan,
+	decodeFireflyGalleryItemDataUrl,
+	validateFireflySuiteImportPlan,
+} from "./pet-firefly-suite-import";
+import { loadPetPreferences, type PetGalleryItem } from "./pet-preferences";
+
+const FIREFLY_FILE_NAMES = [
+	"Q版流萤（休息态-吃冰棍-3）.webp",
+	"Q版流萤（休息态-吃冰棍）.webp",
+	"Q版流萤（休息态-张望-2）.webp",
+	"Q版流萤（休息态-玩手机-2）.webp",
+	"Q版流萤（休息态-玩手机）.webp",
+	"Q版流萤（休息态-踮脚观察【Hephaestu】-2）.webp",
+	"Q版流萤（休息态-踮脚观察【Hephaestu】-3）.webp",
+	"Q版流萤（工作态-2）.webp",
+	"Q版流萤（工作态-3）.webp",
+	"Q版流萤（工作态-认真查资料【Hephaestu】-2）.webp",
+	"Q版流萤（工作态）.webp",
+	"Q版流萤（表情-唱歌-2）.webp",
+	"Q版流萤（表情-唱歌）.webp",
+	"Q版流萤（表情-困倦打哈欠【Hephaestu】-2）.webp",
+	"Q版流萤（表情-困倦打哈欠【Hephaestu】）.webp",
+	"Q版流萤（表情-大哭）.webp",
+	"Q版流萤（表情-得意叉腰【Hephaestu】-3）.webp",
+	"Q版流萤（表情-星星眼-2）.webp",
+	"Q版流萤（表情-星星眼）.webp",
+	"Q版流萤（表情-生气）.webp",
+	"Q版流萤（表情-疑惑歪头【Hephaestu】-2）.webp",
+	"Q版流萤（表情-疑惑歪头【Hephaestu】）.webp",
+	"Q版流萤（触发态-害羞-2）.webp",
+	"Q版流萤（触发态-害羞-3）.webp",
+	"Q版流萤（触发态-开心回应【Hephaestu】-2）.webp",
+	"Q版流萤（触发态-开心回应【Hephaestu】-3）.webp",
+	"Q版流萤（触发态-开心回应【Hephaestu】）.webp",
+	"Q版流萤（触发态-打招呼-2）.webp",
+	"Q版流萤（触发态-打电话-3）.webp",
+	"Q版流萤（触发态-摸头）.webp",
+	"Q版流萤（触发态-收到提醒【Hephaestu】-2）.webp",
+	"Q版流萤（触发态-收到提醒【Hephaestu】-3）.webp",
+	"Q版流萤（触发态-收到提醒【Hephaestu】）.webp",
+];
+
+function createGalleryItem(fileName: string): PetGalleryItem {
+	return {
+		id: `gallery-import-${fileName}`,
+		name: fileName.replace(/\.webp$/u, ""),
+		originalImageName: fileName,
+		userImageName: "",
+		src: "data:image/webp;base64,AQID",
+	};
+}
+
+function createStorage(): Storage {
+	const map = new Map<string, string>();
+	return {
+		get length() {
+			return map.size;
+		},
+		clear() {
+			map.clear();
+		},
+		getItem(key: string) {
+			return map.get(key) ?? null;
+		},
+		key(index: number) {
+			return Array.from(map.keys())[index] ?? null;
+		},
+		removeItem(key: string) {
+			map.delete(key);
+		},
+		setItem(key: string, value: string) {
+			map.set(key, value);
+		},
+	};
+}
+
+describe("pet-firefly-suite-import", () => {
+	it("classifies all source images and binds primary files to runtime slots", () => {
+		const plan = createFireflySuiteImportPlan(
+			FIREFLY_FILE_NAMES.map(createGalleryItem),
+		);
+
+		expect(plan.galleryItems).toHaveLength(33);
+		expect(plan.boundSlots).toMatchObject({
+			idle: "Q版流萤（表情-星星眼）.webp",
+			working: "Q版流萤（工作态）.webp",
+			"rest-phone": "Q版流萤（休息态-玩手机）.webp",
+			"rest-popsicle": "Q版流萤（休息态-吃冰棍）.webp",
+			"rest-looking": "Q版流萤（休息态-张望-2）.webp",
+			"rest-tiptoe": "Q版流萤（休息态-踮脚观察【Hephaestu】-2）.webp",
+			"feedback-shy": "Q版流萤（触发态-害羞-2）.webp",
+			"feedback-phone-call": "Q版流萤（触发态-打电话-3）.webp",
+			"feedback-head-pat": "Q版流萤（触发态-摸头）.webp",
+		});
+		expect(plan.unboundItems).toHaveLength(24);
+	});
+
+	it("assigns unique gallery ids and asset ids to every source image", () => {
+		const plan = createFireflySuiteImportPlan(
+			FIREFLY_FILE_NAMES.map(createGalleryItem),
+		);
+
+		expect(new Set(plan.galleryItems.map((item) => item.id))).toHaveLength(33);
+		expect(new Set(plan.galleryItems.map((item) => item.assetId))).toHaveLength(33);
+	});
+
+	it("reports missing required runtime slot files before import", () => {
+		const plan = createFireflySuiteImportPlan(
+			FIREFLY_FILE_NAMES.filter(
+				(fileName) => fileName !== "Q版流萤（触发态-摸头）.webp",
+			).map(createGalleryItem),
+		);
+
+		expect(validateFireflySuiteImportPlan(plan)).toEqual([
+			"Q版流萤（触发态-摸头）.webp",
+		]);
+	});
+
+	it("decodes webp data URLs into installable bytes", () => {
+		const decoded = decodeFireflyGalleryItemDataUrl(
+			"data:image/webp;base64,AQID",
+		);
+
+		expect(decoded?.mime).toBe("image/webp");
+		expect(Array.from(decoded?.bytes ?? [])).toEqual([1, 2, 3]);
+	});
+
+	it("adds a reusable Firefly suite without replacing the active suite", () => {
+		const storage = createStorage();
+		const previousPreferences = loadPetPreferences(storage);
+		const plan = createFireflySuiteImportPlan(
+			FIREFLY_FILE_NAMES.map(createGalleryItem),
+		);
+		const installedAssets = Object.fromEntries(
+			plan.galleryItems.map((item) => [
+				item.originalImageName,
+				{
+					assetId: item.assetId,
+					src: `/uploads/${item.assetId.replace("user:upload/", "")}.webp`,
+				},
+			]),
+		);
+
+		const nextPreferences = applyFireflySuiteImport(
+			previousPreferences,
+			plan,
+			installedAssets,
+		);
+		storage.setItem("z-pet:preferences", JSON.stringify(nextPreferences));
+		const sanitizedPreferences = loadPetPreferences(storage);
+		const fireflySuite = sanitizedPreferences.suiteLibrary.suites.find(
+			(suite) => suite.name === "Q版流萤",
+		);
+
+		expect(fireflySuite).toBeDefined();
+		expect(sanitizedPreferences.suiteLibrary.activeSuiteId).toBe(
+			previousPreferences.suiteLibrary.activeSuiteId,
+		);
+		expect(fireflySuite?.appearanceRefs.idle).toEqual({
+			type: "user",
+			assetId: "user:upload/firefly-idle",
+		});
+		expect(fireflySuite?.appearanceRefs["feedback-head-pat"]).toEqual({
+			type: "user",
+			assetId: "user:upload/firefly-feedback-head-pat",
+		});
+		expect(fireflySuite?.galleryItems).toHaveLength(33);
+		expect(sanitizedPreferences.galleryItems).toEqual([]);
+	});
+});
