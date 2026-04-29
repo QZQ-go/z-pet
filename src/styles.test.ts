@@ -1028,6 +1028,7 @@ function getAnimationDurationMs(animationPattern: RegExp): number {
 	      /position:\s*absolute;/,
 	      /top:\s*4px;/,
 	      /left:\s*12px;/,
+	      /cursor:\s*help;/,
 	      /min-height:\s*30px;/,
 	      /padding:\s*0;/,
 	      /border:\s*0;/,
@@ -1035,6 +1036,23 @@ function getAnimationDurationMs(animationPattern: RegExp): number {
 	      /font-size:\s*9px;/,
 	      /backdrop-filter:\s*none;/,
 	      /text-transform:\s*uppercase;/,
+	    ]);
+	    expectRuleContains('.pet-gallery-card__lock-hint', [
+	      /position:\s*absolute;/,
+	      /top:\s*32px;/,
+	      /left:\s*12px;/,
+	      /opacity:\s*0;/,
+	      /pointer-events:\s*none;/,
+	      /font-size:\s*11px;/,
+	      /transition:\s*opacity\s+160ms\s+ease,\s*transform\s+160ms\s+ease;/,
+	    ]);
+	    expectRuleContains('.pet-gallery-card__lock-badge:hover + .pet-gallery-card__lock-hint', [
+	      /opacity:\s*1;/,
+	      /transform:\s*translateY\(0\);/,
+	    ]);
+	    expectRuleContains('.pet-gallery-card__lock-badge:focus-visible + .pet-gallery-card__lock-hint', [
+	      /opacity:\s*1;/,
+	      /transform:\s*translateY\(0\);/,
 	    ]);
 	    expectRuleContains('.pet-gallery-card__menu-trigger', [
 	      /position:\s*absolute;/,
