@@ -1038,15 +1038,18 @@ function renderGalleryCards({
 				origin === "user" && usage
 					? resolveGalleryItemUsage(item as PetGalleryItem, usage)
 					: null;
-			const usageLabel = itemUsage?.active
-				? "active"
-				: itemUsage?.locked
-					? "locked"
-					: "";
+			const lockedReason =
+				origin === "system"
+					? "系统内置图片，不能删除"
+					: itemUsage?.locked
+						? "当前有动作组正在使用，解除引用后可删除"
+						: "";
 			const isDeleteLocked = itemUsage?.locked ?? false;
-			const deleteTitle = isDeleteLocked ? "先解除动作组引用后再删除" : "";
+			const deleteTitle = isDeleteLocked ? lockedReason : "";
 			const isMenuOpen = openMenuId === item.id;
 			const src = escapeHtml(item.src);
+			const lockHintId = lockedReason ? `gallery-lock-hint-${itemId}` : "";
+			const lockHint = escapeHtml(lockedReason);
 
 			return `
 				<article
@@ -1057,13 +1060,20 @@ function renderGalleryCards({
 				>
 					<div class="pet-gallery-card__preview">
 						${
-							origin === "system"
-								? '<span class="pet-gallery-card__system-badge" data-gallery-system-badge>system</span>'
-								: ""
-						}
-						${
-							usageLabel
-								? `<span class="pet-gallery-card__lock-badge" data-gallery-lock-badge>${usageLabel}</span>`
+							lockedReason
+								? `
+									<span
+										class="pet-gallery-card__lock-badge"
+										data-gallery-lock-badge
+										tabindex="0"
+										aria-describedby="${lockHintId}"
+									>locked</span>
+									<span
+										class="pet-gallery-card__lock-hint"
+										id="${lockHintId}"
+										data-gallery-lock-hint
+									>${lockHint}</span>
+								`.trim()
 								: ""
 						}
 						<button

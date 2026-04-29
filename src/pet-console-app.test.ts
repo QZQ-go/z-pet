@@ -1477,7 +1477,7 @@ describe("pet-console-app", () => {
 		);
 	});
 
-	it("marks active gallery materials in the gallery card", () => {
+	it("marks non-deletable current-suite gallery materials as locked", () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
 
@@ -1519,11 +1519,21 @@ describe("pet-console-app", () => {
 		mountPetConsoleApp(root, { appearance: createTestAppearance(), storage });
 		openGalleryPanel(root);
 
-		expect(
-			root.querySelector(
-				'[data-gallery-item-id="suite-1-gallery-idle"] [data-gallery-lock-badge]',
-			)?.textContent,
-		).toBe("active");
+		const lockBadge = root.querySelector<HTMLElement>(
+			'[data-gallery-item-id="suite-1-gallery-idle"] [data-gallery-lock-badge]',
+		);
+
+		expect(lockBadge?.textContent).toBe("locked");
+		expect(lockBadge?.hasAttribute("title")).toBe(false);
+		const lockHint = root.querySelector<HTMLElement>(
+			'[data-gallery-item-id="suite-1-gallery-idle"] [data-gallery-lock-hint]',
+		);
+
+		expect(lockHint?.textContent).toBe(
+			"当前有动作组正在使用，解除引用后可删除",
+		);
+		expect(lockBadge?.getAttribute("aria-describedby")).toBe(lockHint?.id);
+		expect(root.textContent).not.toContain("active");
 	});
 
 	it("disables deleting locked active-suite gallery materials with an explanatory title", () => {
@@ -1574,7 +1584,9 @@ describe("pet-console-app", () => {
 
 		expect(deleteAction).not.toBeNull();
 		expect(deleteAction?.disabled).toBe(true);
-		expect(deleteAction?.getAttribute("title")).toContain("先解除动作组引用");
+		expect(deleteAction?.getAttribute("title")).toBe(
+			"当前有动作组正在使用，解除引用后可删除",
+		);
 	});
 
 	it("removes an unlocked active-suite gallery card through the delete action", () => {
@@ -2267,9 +2279,20 @@ describe("pet-console-app", () => {
 		expect(
 			root.querySelectorAll('[data-gallery-origin="system"]'),
 		).toHaveLength(9);
-		expect(root.querySelectorAll("[data-gallery-system-badge]")).toHaveLength(
-			9,
+		const systemLockBadges = root.querySelectorAll(
+			'[data-gallery-origin="system"] [data-gallery-lock-badge]',
 		);
+		expect(root.querySelectorAll("[data-gallery-system-badge]")).toHaveLength(
+			0,
+		);
+		expect(systemLockBadges).toHaveLength(9);
+		expect(systemLockBadges[0]?.textContent).toBe("locked");
+		expect(systemLockBadges[0]?.hasAttribute("title")).toBe(false);
+		expect(
+			root.querySelector<HTMLElement>(
+				'[data-gallery-origin="system"] [data-gallery-lock-hint]',
+			)?.textContent,
+		).toBe("系统内置图片，不能删除");
 		expect(root.querySelectorAll("[data-gallery-menu-trigger]")).toHaveLength(
 			10,
 		);
@@ -2762,8 +2785,13 @@ describe("pet-console-app", () => {
 			root.querySelectorAll('[data-gallery-origin="system"]'),
 		).toHaveLength(9);
 		expect(root.querySelectorAll("[data-gallery-system-badge]")).toHaveLength(
-			9,
+			0,
 		);
+		expect(
+			root.querySelectorAll(
+				'[data-gallery-origin="system"] [data-gallery-lock-badge]',
+			),
+		).toHaveLength(9);
 		expect(root.querySelectorAll("[data-gallery-menu-trigger]")).toHaveLength(
 			9,
 		);
