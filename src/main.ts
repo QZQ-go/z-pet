@@ -7,6 +7,7 @@ import {
 	BUNDLED_SYSTEM_GALLERY_ITEMS,
 	DEFAULT_BUNDLED_PET_ASSET_SOURCES,
 } from "./pet-bundled-assets";
+import { mountPetChatApp } from "./pet-chat-app";
 import { mountPetConsoleApp } from "./pet-console-app";
 import { mountPetGalleryPreviewApp } from "./pet-gallery-preview-app";
 import {
@@ -62,6 +63,11 @@ void (async () => {
 
 	if (view === "gallery-preview") {
 		mountPetGalleryPreviewApp(app);
+		return;
+	}
+
+	if (view === "chat") {
+		mountPetChatApp(app);
 		return;
 	}
 

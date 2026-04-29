@@ -1,7 +1,13 @@
 import {
-	type PetVisualSlot,
+	createDesktopPetActionEditorModel,
+	type PetActionEditorActionGroup,
+	type PetActionEditorCreatedActionGroupInput,
+	type PetActionGroupSetting,
+} from "./pet-action-editor-model";
+import {
 	createPetStageVisualSnapshot,
 	type PetAppearanceConfig,
+	type PetVisualSlot,
 } from "./pet-appearance";
 import {
 	applySavedAppearanceSources,
@@ -10,11 +16,18 @@ import {
 	PET_VISUAL_SLOTS,
 } from "./pet-appearance-preferences";
 import type { InstalledAssetRegistry } from "./pet-asset-registry";
+import { openPetChatWindow } from "./pet-chat-window";
 import { openPetConsoleWindow } from "./pet-console-window";
 import {
 	createPetControlSurface,
 	type ResizeCorner,
 } from "./pet-control-surface";
+import {
+	DEFAULT_PET_VISUAL_GEOMETRY,
+	loadPetVisualGeometry,
+} from "./pet-geometry";
+import { createAlphaHitTester, type PetHitTester } from "./pet-hit-test";
+import { createPetImageManager } from "./pet-image-manager";
 import {
 	areLogicalSizesEqual,
 	PET_STAGE_BASE_HEIGHT_PX,
@@ -25,14 +38,8 @@ import {
 	resolvePetWindowLayout,
 } from "./pet-layout";
 import {
-	DEFAULT_PET_VISUAL_GEOMETRY,
-	loadPetVisualGeometry,
-} from "./pet-geometry";
-import { createAlphaHitTester, type PetHitTester } from "./pet-hit-test";
-import { createPetImageManager } from "./pet-image-manager";
-import {
-	clampRestDurationMs,
 	clampPetScale,
+	clampRestDurationMs,
 	MIN_PET_SCALE,
 	PREFERENCES_KEY,
 } from "./pet-preferences";
@@ -42,12 +49,6 @@ import type {
 	PetRuntimeClickFeedbackMode,
 	PetRuntimeRestConfig,
 } from "./pet-runtime-contract";
-import {
-	createDesktopPetActionEditorModel,
-	type PetActionGroupSetting,
-	type PetActionEditorActionGroup,
-	type PetActionEditorCreatedActionGroupInput,
-} from "./pet-action-editor-model";
 import { renderPetStage } from "./pet-stage";
 import { createPetState, type PetMode } from "./pet-state";
 import { createPetVisualFrameController } from "./pet-visual-frame";
@@ -144,7 +145,9 @@ export function createPetRuntimeProjection({
 	createdActionGroups = [],
 }: {
 	appearanceSources: Partial<Record<PetVisualSlot, string>>;
-	actionEditorActionGroupSettings: Partial<Record<PetVisualSlot, PetActionGroupSetting>>;
+	actionEditorActionGroupSettings: Partial<
+		Record<PetVisualSlot, PetActionGroupSetting>
+	>;
 	createdActionGroups?: PetActionEditorCreatedActionGroupInput[];
 }): {
 	freeActivityActionGroups: PetActionEditorActionGroup[];
@@ -160,13 +163,13 @@ export function createPetRuntimeProjection({
 		freeActivityActionGroups: actionEditorModel.actionGroups.filter(
 			(actionGroup) => actionGroup.summary.stateGroupId === "free-activity",
 		),
-		selectedAppliedActionIds: actionEditorModel.actionGroups.reduce<Partial<Record<PetVisualSlot, string | null>>>(
-			(selectedAppliedActionIds, actionGroup) => {
-				selectedAppliedActionIds[actionGroup.slot] = actionGroup.summary.runtimeSelectedAppliedActionId;
-				return selectedAppliedActionIds;
-			},
-			{},
-		),
+		selectedAppliedActionIds: actionEditorModel.actionGroups.reduce<
+			Partial<Record<PetVisualSlot, string | null>>
+		>((selectedAppliedActionIds, actionGroup) => {
+			selectedAppliedActionIds[actionGroup.slot] =
+				actionGroup.summary.runtimeSelectedAppliedActionId;
+			return selectedAppliedActionIds;
+		}, {}),
 	};
 }
 
@@ -253,7 +256,8 @@ export function mountPetApp(
 	});
 	let activeRuntimeProjection = createPetRuntimeProjection({
 		appearanceSources: initialPreferences.appearanceSources,
-		actionEditorActionGroupSettings: initialPreferences.actionEditorActionGroupSettings,
+		actionEditorActionGroupSettings:
+			initialPreferences.actionEditorActionGroupSettings,
 		createdActionGroups: initialPreferences.createdActionGroups,
 	});
 	let activeRestConfig = { ...initialPreferences.restConfig };
@@ -310,6 +314,9 @@ export function mountPetApp(
 	const backImage =
 		backFace?.querySelector<HTMLImageElement>(".pet-image") ?? null;
 	const contextMenu = root.querySelector<HTMLElement>(".pet-context-menu");
+	const chatAction = root.querySelector<HTMLElement>(
+		'[data-action="open-chat"]',
+	);
 	const resizeAction = root.querySelector<HTMLElement>(
 		'[data-action="resize"]',
 	);
@@ -383,6 +390,7 @@ export function mountPetApp(
 		!card ||
 		!subjectFrame ||
 		!contextMenu ||
+		!chatAction ||
 		!resizeAction ||
 		!settingsAction ||
 		!closeWindowAction ||
@@ -401,6 +409,7 @@ export function mountPetApp(
 	const mountedFrontImage = frontImage;
 	const mountedBackImage = backImage;
 	const mountedContextMenu = contextMenu;
+	const mountedChatAction = chatAction;
 	const mountedResizeOverlay = resizeOverlay;
 	const mountedResizeAction = resizeAction;
 	const mountedSettingsAction = settingsAction;
@@ -453,7 +462,8 @@ export function mountPetApp(
 	function refreshVisualBounds(mode: PetMode = currentMode): void {
 		visualFrameController.refreshVisualBounds({
 			mode,
-			resolveSnapshot: (nextMode) => activeImageManager.resolveSnapshot(nextMode),
+			resolveSnapshot: (nextMode) =>
+				activeImageManager.resolveSnapshot(nextMode),
 			alphaThreshold: PET_VISUAL_FRAME_ALPHA_THRESHOLD,
 			loadVisualGeometry: loadPetVisualGeometry,
 			stageBaseSize: {
@@ -542,13 +552,16 @@ export function mountPetApp(
 		},
 	});
 
-	function applyPreferencesSnapshot(nextPreferences: typeof initialPreferences): void {
+	function applyPreferencesSnapshot(
+		nextPreferences: typeof initialPreferences,
+	): void {
 		const previousRestConfig = activeRestConfig;
 		activeRestConfig = { ...nextPreferences.restConfig };
 		activeAppearanceSources = { ...nextPreferences.appearanceSources };
 		activeRuntimeProjection = createPetRuntimeProjection({
 			appearanceSources: nextPreferences.appearanceSources,
-			actionEditorActionGroupSettings: nextPreferences.actionEditorActionGroupSettings,
+			actionEditorActionGroupSettings:
+				nextPreferences.actionEditorActionGroupSettings,
 			createdActionGroups: nextPreferences.createdActionGroups,
 		});
 		const nextAppearance = applySavedAppearanceSources(
@@ -585,11 +598,13 @@ export function mountPetApp(
 		});
 		void runtime.dispatch({
 			type: "update-selected-applied-actions",
-			selectedAppliedActionIds: activeRuntimeProjection.selectedAppliedActionIds,
+			selectedAppliedActionIds:
+				activeRuntimeProjection.selectedAppliedActionIds,
 		});
 		void runtime.dispatch({
 			type: "update-free-activity-action-groups",
-			freeActivityActionGroups: activeRuntimeProjection.freeActivityActionGroups,
+			freeActivityActionGroups:
+				activeRuntimeProjection.freeActivityActionGroups,
 		});
 		void runtime.dispatch({
 			type: "update-divider-percent",
@@ -622,6 +637,7 @@ export function mountPetApp(
 	const controlSurface = createPetControlSurface({
 		card: mountedCard,
 		contextMenu: mountedContextMenu,
+		chatAction: mountedChatAction,
 		resizeAction: mountedResizeAction,
 		settingsAction: mountedSettingsAction,
 		closeWindowAction: mountedCloseWindowAction,
@@ -650,6 +666,9 @@ export function mountPetApp(
 		windowController,
 		applyPetScale,
 		syncWindowLayout,
+		openChatWindow() {
+			return openPetChatWindow();
+		},
 		openSettingsWindow() {
 			return openPetConsoleWindow();
 		},

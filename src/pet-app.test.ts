@@ -13,8 +13,9 @@ import {
 } from './pet-runtime-contract';
 import type { LogicalPointValue, PetWindowController, PetWindowResizeAnchor, PhysicalPoint } from './pet-window';
 
-const { openPetConsoleWindowMock } = vi.hoisted(() => ({
+const { openPetConsoleWindowMock, openPetChatWindowMock } = vi.hoisted(() => ({
   openPetConsoleWindowMock: vi.fn(async () => undefined),
+  openPetChatWindowMock: vi.fn(async () => undefined),
 }));
 
 const {
@@ -31,6 +32,10 @@ const {
 
 vi.mock('./pet-console-window', () => ({
   openPetConsoleWindow: openPetConsoleWindowMock,
+}));
+
+vi.mock('./pet-chat-window', () => ({
+  openPetChatWindow: openPetChatWindowMock,
 }));
 
 vi.mock('./pet-runtime', async (importOriginal) => {
@@ -294,6 +299,12 @@ function enterResizeMode(root: HTMLElement): void {
 function openSettingsConsole(root: HTMLElement): void {
   openContextMenu(root);
   root.querySelector<HTMLElement>('[data-action="open-settings"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+}
+
+function openChatWindowFromMenu(root: HTMLElement): HTMLElement {
+  const menu = openContextMenu(root);
+  root.querySelector<HTMLElement>('[data-action="open-chat"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+  return menu;
 }
 
 function getResizeHandle(root: HTMLElement, corner: string): HTMLElement {
@@ -785,6 +796,22 @@ describe('pet-app', () => {
     expect(openPetConsoleWindowMock).toHaveBeenCalledTimes(1);
     expect(openPetConsoleWindowMock).toHaveBeenCalledWith();
     expect(root.querySelector<HTMLElement>('.pet-settings-panel')?.hidden).toBe(true);
+  });
+
+  it('opens the chat window from the custom menu chat action', async () => {
+    const root = document.createElement('div');
+
+    await mountPetApp(root, {
+      appearance: createTestAppearance(),
+      storage: createStorageStub(),
+      windowController: createWindowControllerSpy(),
+    });
+
+    const menu = openChatWindowFromMenu(root);
+
+    expect(openPetChatWindowMock).toHaveBeenCalledTimes(1);
+    expect(openPetChatWindowMock).toHaveBeenCalledWith();
+    expect(menu.hidden).toBe(true);
   });
 
   it('does not render embedded divider controls in the mounted stage settings panel', async () => {
