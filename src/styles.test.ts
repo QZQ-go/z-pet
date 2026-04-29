@@ -517,12 +517,38 @@ function getAnimationDurationMs(animationPattern: RegExp): number {
 		expect(styles).not.toMatch(/--pet-console-accent:\s*#f54e00;/);
     expect(styles).not.toMatch(/--pet-console-demo-highlight:/);
     expect(styles).not.toMatch(/\.pet-console-shell\s*{[^}]*grid-template-columns:\s*248px\s+minmax\(0,\s*1fr\);/);
-		expectRuleContains('.pet-action-editor-action-card__description', [
+    expectRuleContains('.pet-action-editor-action-card__description', [
 			/overflow:\s*hidden;/,
 			/text-overflow:\s*ellipsis;/,
 			/white-space:\s*nowrap;/,
 		]);
 		expectNoRule('.pet-action-editor-action-card__rule-summary');
+  });
+
+  it('styles the chat window as a quiet Apple-like companion surface', () => {
+    expectRuleContains('.pet-chat-shell', [
+      /height:\s*100vh;/,
+      /min-height:\s*100vh;/,
+      /overflow:\s*hidden;/,
+      /background:\s*var\(--pet-console-bg\);/,
+      /color:\s*var\(--pet-console-text\);/,
+    ]);
+    expectRuleContains('.pet-chat-header', [
+      /display:\s*flex;/,
+      /justify-content:\s*space-between;/,
+      /border-bottom:\s*1px\s+solid\s+var\(--pet-console-border\);/,
+    ]);
+    expectRuleContains('.pet-chat-message--user .pet-chat-message__bubble', [
+      /background:\s*var\(--pet-console-accent\);/,
+      /color:\s*#fff;/,
+    ]);
+    expectRuleContains('.pet-chat-send', [
+      /background:\s*var\(--pet-console-accent\);/,
+      /border-radius:\s*999px;/,
+    ]);
+    expectRuleContains('.pet-chat-composer', [
+      /min-height:\s*0;/,
+    ]);
   });
 
 	it('adds a low-noise traits summary plus text inputs that match the console surface language', () => {
