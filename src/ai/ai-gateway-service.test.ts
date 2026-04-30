@@ -222,4 +222,89 @@ describe("AI Gateway service", () => {
       },
     ])
   })
+
+  test("returns a missing credential connection diagnostic without calling the runner", async () => {
+    const calls: unknown[] = []
+    const gateway = createAiGatewayService({
+      env: {},
+      credentialStore: createMemoryAiCredentialStore(),
+      runTextStream() {
+        return textStream("unexpected")
+      },
+      testConnection(request) {
+        calls.push(request)
+        return Promise.resolve({
+          ok: true,
+          providerId: request.providerId,
+          modelId: request.modelId,
+          endpointKind: "sdk-adapter",
+          credentialSource: "stored",
+        })
+      },
+    })
+
+    await expect(gateway.testConnection({
+      providerId: "anthropic",
+      modelId: "claude-sonnet-4-5",
+    })).resolves.toEqual({
+      ok: false,
+      providerId: "anthropic",
+      modelId: "claude-sonnet-4-5",
+      endpointKind: "sdk-adapter",
+      credentialSource: "missing",
+      errorKind: "missing-credential",
+    })
+    expect(calls).toEqual([])
+  })
+
+  test("runs a credentialed connection diagnostic through the injected boundary", async () => {
+    const calls: unknown[] = []
+    const gateway = createAiGatewayService({
+      env: {},
+      credentialStore: createMemoryAiCredentialStore({
+        "openai-compatible": "stored-compatible-key",
+      }),
+      runTextStream() {
+        return textStream("unexpected")
+      },
+      testConnection(request) {
+        calls.push(request)
+        return Promise.resolve({
+          ok: true,
+          providerId: request.providerId,
+          modelId: request.modelId,
+          baseURL: "https://api.wecodemaster.com",
+          endpointKind: "responses",
+          credentialSource: "z-pet-keychain",
+        })
+      },
+    })
+
+    await expect(gateway.testConnection({
+      providerId: "openai-compatible",
+      modelId: "openai/gpt-5.5",
+      baseURL: "https://api.wecodemaster.com/v1",
+    })).resolves.toEqual({
+      ok: true,
+      providerId: "openai-compatible",
+      modelId: "openai/gpt-5.5",
+      baseURL: "https://api.wecodemaster.com",
+      endpointKind: "responses",
+      credentialSource: "z-pet-keychain",
+    })
+
+    expect(calls).toEqual([
+      {
+        providerId: "openai-compatible",
+        modelId: "openai/gpt-5.5",
+        apiKey: "stored-compatible-key",
+        baseURL: "https://api.wecodemaster.com/v1",
+      },
+    ])
+    expect(JSON.stringify(await gateway.testConnection({
+      providerId: "openai-compatible",
+      modelId: "openai/gpt-5.5",
+      baseURL: "https://api.wecodemaster.com/v1",
+    }))).not.toContain("stored-compatible-key")
+  })
 })

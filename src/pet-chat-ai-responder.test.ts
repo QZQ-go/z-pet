@@ -32,6 +32,9 @@ describe('pet chat AI responder', () => {
           },
         ]);
       },
+      testConnection() {
+        throw new Error('testConnection should not be used by chat responder tests');
+      },
     };
     const responder = createPetChatAiResponder({
       service,
@@ -77,6 +80,9 @@ describe('pet chat AI responder', () => {
       streamTextChat(input) {
         requests.push(input);
         return collectableStream([]);
+      },
+      testConnection() {
+        throw new Error('testConnection should not be used by chat responder tests');
       },
     };
     const responder = createPetChatAiResponder({
