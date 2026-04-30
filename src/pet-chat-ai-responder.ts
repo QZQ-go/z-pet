@@ -7,8 +7,8 @@ import {
   createDefaultAiSettingsSnapshot,
   createStorageAiSettingsStore,
 } from './ai/ai-settings-store';
-import { createDefaultAiSdkTextStreamRunner } from './ai/ai-sdk-text-stream-runner';
 import { createTauriKeychainAiCredentialPersistence } from './ai/ai-tauri-credential-persistence';
+import { createTauriAiTextStreamRunner } from './ai/ai-tauri-text-chat-runner';
 import type { PetChatResponder } from './pet-chat-app';
 
 export type PetChatIdFactory = () => string;
@@ -66,7 +66,7 @@ export async function createDefaultPetChatAiResponder(
   const service = createAiGatewayService({
     env: input.env ?? {},
     credentialStore,
-    runTextStream: input.runTextStream ?? createDefaultAiSdkTextStreamRunner(),
+    runTextStream: input.runTextStream ?? createTauriAiTextStreamRunner(),
   });
 
   return createPetChatAiResponder({
