@@ -1,10 +1,13 @@
 import {
   type AiChatErrorKind,
   type AiChatEvent,
+  type AiPetEmotion,
+  type AiPetEmotionIntensity,
   createChatCompletedEvent,
   createChatFailedEvent,
   createChatStartedEvent,
   createChatTextDeltaEvent,
+  createPetEmotionSuggestedEvent,
 } from "./ai-chat-events"
 import type { AiCredentialResult } from "./ai-credential-boundary"
 import type { AiTextStreamProviderId } from "./ai-provider-registry"
@@ -79,6 +82,34 @@ function mapProviderErrorToChatError(error: unknown): AiChatErrorKind {
   return "provider-unavailable"
 }
 
+function suggestPetEmotionFromAssistantReply(
+  reply: string,
+): { emotion: AiPetEmotion; intensity: AiPetEmotionIntensity } | undefined {
+  const normalizedReply = reply.toLowerCase()
+
+  if (/开心|高兴|谢谢|太好|真好|喜欢/.test(reply) || /happy|thanks|thank you|glad|great|awesome/.test(normalizedReply)) {
+    return { emotion: "happy", intensity: "medium" }
+  }
+
+  if (/抱歉|难过|伤心|委屈/.test(reply) || /sorry|sad|upset/.test(normalizedReply)) {
+    return { emotion: "sad", intensity: "low" }
+  }
+
+  if (/害羞|不好意思/.test(reply) || /shy|blush/.test(normalizedReply)) {
+    return { emotion: "shy", intensity: "low" }
+  }
+
+  if (/困了|想睡|休息/.test(reply) || /sleepy|tired/.test(normalizedReply)) {
+    return { emotion: "sleepy", intensity: "low" }
+  }
+
+  if (/不确定|困惑|没明白/.test(reply) || /confused|not sure/.test(normalizedReply)) {
+    return { emotion: "confused", intensity: "low" }
+  }
+
+  return undefined
+}
+
 export type StreamAiTextChatInput = {
   conversationId: string
   messageId: string
@@ -125,12 +156,14 @@ export async function* streamAiTextChat(
     const textStream = runTextStream(request)
 
     let hasTextDelta = false
+    let assistantReply = ""
     for await (const delta of textStream) {
       if (delta.trim().length === 0) {
         continue
       }
 
       hasTextDelta = true
+      assistantReply += delta
       yield createChatTextDeltaEvent({
         conversationId: input.conversationId,
         messageId: input.messageId,
@@ -144,6 +177,16 @@ export async function* streamAiTextChat(
         error: "unknown",
       })
       return
+    }
+
+    const suggestedEmotion = suggestPetEmotionFromAssistantReply(assistantReply)
+    if (suggestedEmotion) {
+      yield createPetEmotionSuggestedEvent({
+        conversationId: input.conversationId,
+        emotion: suggestedEmotion.emotion,
+        intensity: suggestedEmotion.intensity,
+        reason: "assistant-reply",
+      })
     }
   } catch (error) {
     yield createChatFailedEvent({

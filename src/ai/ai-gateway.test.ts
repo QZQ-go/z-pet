@@ -97,6 +97,61 @@ describe("AI Gateway text-only executor", () => {
     expect(JSON.stringify(events)).not.toContain("secret-openai-key")
   })
 
+  test("emits a controlled pet emotion suggestion for positive assistant replies", async () => {
+    const runTextStream: AiTextStreamRunner = () => textStream("谢谢你，", "我很开心！")
+
+    const events = await collectEvents(
+      streamAiTextChat(
+        {
+          conversationId: "conversation-1",
+          messageId: "message-1",
+          suiteId: "suite-1",
+          providerId: "openai",
+          modelId: "gpt-4.1-mini",
+          credential: { status: "available", source: "stored", key: "secret-openai-key" },
+          messages: [{ role: "user", content: "夸夸你" }],
+        },
+        runTextStream,
+      ),
+    )
+
+    expect(events).toEqual([
+      {
+        type: "chat-started",
+        conversationId: "conversation-1",
+        messageId: "message-1",
+        suiteId: "suite-1",
+        providerId: "openai",
+        modelId: "gpt-4.1-mini",
+      },
+      {
+        type: "chat-text-delta",
+        conversationId: "conversation-1",
+        messageId: "message-1",
+        delta: "谢谢你，",
+      },
+      {
+        type: "chat-text-delta",
+        conversationId: "conversation-1",
+        messageId: "message-1",
+        delta: "我很开心！",
+      },
+      {
+        type: "pet-emotion-suggested",
+        conversationId: "conversation-1",
+        emotion: "happy",
+        intensity: "medium",
+        reason: "assistant-reply",
+      },
+      {
+        type: "chat-completed",
+        conversationId: "conversation-1",
+        messageId: "message-1",
+      },
+    ])
+    expect(JSON.stringify(events)).not.toContain("secret-openai-key")
+  })
+
   test("starts the lifecycle then returns a missing credential failure without calling the provider", async () => {
     const calls: Parameters<AiTextStreamRunner>[0][] = []
     const runTextStream: AiTextStreamRunner = (request) => {
