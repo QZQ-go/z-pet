@@ -338,30 +338,35 @@ fn ai_delete_credential(provider_id: String) -> Result<(), String> {
 
 fn map_ai_http_status(status: reqwest::StatusCode, body: &str) -> String {
     let normalized_body = body.to_lowercase();
-
-    if status.as_u16() == 401 {
-        return "invalid-credential".to_string();
-    }
-
-    if status.as_u16() == 403 {
-        if body.contains("模型") || body.contains("暂未开放") || normalized_body.contains("model")
-        {
-            return "model-unavailable".to_string();
-        }
-
-        if normalized_body.contains("api key")
-            || normalized_body.contains("credential")
-            || normalized_body.contains("authorization")
-            || body.contains("无效")
-            || body.contains("停用")
-        {
-            return "invalid-credential".to_string();
-        }
-
-        return "provider-unavailable".to_string();
-    }
+    let mentions_invalid_credential = normalized_body.contains("api key")
+        || normalized_body.contains("credential")
+        || normalized_body.contains("authorization")
+        || body.contains("无效")
+        || body.contains("停用");
+    let mentions_model = body.contains("模型")
+        || body.contains("暂未开放")
+        || normalized_body.contains("model");
 
     match status.as_u16() {
+        400 => {
+            if mentions_invalid_credential {
+                "invalid-credential".to_string()
+            } else if mentions_model {
+                "model-unavailable".to_string()
+            } else {
+                "unsupported-capability".to_string()
+            }
+        }
+        401 => "invalid-credential".to_string(),
+        403 => {
+            if mentions_model {
+                "model-unavailable".to_string()
+            } else if mentions_invalid_credential {
+                "invalid-credential".to_string()
+            } else {
+                "provider-unavailable".to_string()
+            }
+        }
         404 => "model-unavailable".to_string(),
         408 => "request-timeout".to_string(),
         429 => "rate-limited".to_string(),
@@ -942,6 +947,35 @@ mod tests {
         assert_eq!(
             wecode_model_candidates("custom-model"),
             vec!["custom-model".to_string()]
+        );
+    }
+
+    #[test]
+    fn http_400_errors_are_classified_by_body_instead_of_provider_availability() {
+        assert_eq!(
+            map_ai_http_status(
+                reqwest::StatusCode::BAD_REQUEST,
+                "{\"error\":\"model gpt-5.5 does not exist\"}"
+            ),
+            "model-unavailable"
+        );
+        assert_eq!(
+            map_ai_http_status(
+                reqwest::StatusCode::BAD_REQUEST,
+                "{\"error\":\"unsupported parameter reasoning\"}"
+            ),
+            "unsupported-capability"
+        );
+    }
+
+    #[test]
+    fn http_500_errors_remain_provider_unavailable_even_when_body_mentions_model() {
+        assert_eq!(
+            map_ai_http_status(
+                reqwest::StatusCode::INTERNAL_SERVER_ERROR,
+                "{\"error\":\"upstream model worker crashed\"}"
+            ),
+            "provider-unavailable"
         );
     }
 
