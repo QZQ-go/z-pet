@@ -23,4 +23,20 @@ describe("AI provider runtime boundary", () => {
     expect(tauriLibSource).not.toContain("/chat/completions")
     expect(cargoManifest).toContain("reqwest")
   })
+
+  test("exposes native connection diagnostics without moving credentials into TypeScript args", () => {
+    const tauriLibSource = readProjectFile("../../src-tauri/src/lib.rs")
+    const diagnosticRunnerSource = readProjectFile("./ai-tauri-connection-test-runner.ts")
+
+    expect(tauriLibSource).toContain("ai_test_connection")
+    expect(tauriLibSource).toContain("AiConnectionDiagnostic")
+    expect(tauriLibSource).toContain("AI_CONNECTION_TEST_TIMEOUT")
+    expect(tauriLibSource).toContain(".timeout(AI_CONNECTION_TEST_TIMEOUT)")
+    expect(tauriLibSource).toContain("request-timeout")
+    expect(tauriLibSource).toContain("credential_source")
+    expect(tauriLibSource).toContain("redact_ai_connection_base_url")
+    expect(diagnosticRunnerSource).toContain("AI_TAURI_TEST_CONNECTION_COMMAND")
+    expect(diagnosticRunnerSource).not.toContain("apiKey:")
+    expect(diagnosticRunnerSource).not.toContain("request.apiKey")
+  })
 })

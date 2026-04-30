@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 use std::{
     fs,
     path::{Component, Path, PathBuf},
+    time::Duration,
 };
 use tauri::ipc::Response;
 use tauri::Manager;
@@ -82,6 +83,7 @@ const AI_PROVIDER_IDS: [&str; 5] = [
     "openrouter",
     "openai-compatible",
 ];
+const AI_CONNECTION_TEST_TIMEOUT: Duration = Duration::from_secs(10);
 
 #[derive(Clone, Deserialize, Serialize)]
 struct AiTextOnlyChatMessage {
@@ -94,6 +96,14 @@ struct OpenAiResponsesRequest {
     model: String,
     input: Vec<AiTextOnlyChatMessage>,
     reasoning: OpenAiResponsesReasoning,
+    store: bool,
+    stream: bool,
+}
+
+#[derive(Serialize)]
+struct OpenAiConnectionTestResponsesRequest {
+    model: String,
+    input: String,
     store: bool,
     stream: bool,
 }
@@ -117,6 +127,19 @@ struct OpenAiResponsesOutputItem {
 #[derive(Deserialize)]
 struct OpenAiResponsesContentPart {
     text: Option<String>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct AiConnectionDiagnostic {
+    ok: bool,
+    provider_id: String,
+    model_id: String,
+    base_url: Option<String>,
+    endpoint_kind: String,
+    credential_source: String,
+    status_code: Option<u16>,
+    error_kind: Option<String>,
 }
 
 #[tauri::command]
@@ -321,6 +344,14 @@ fn map_ai_http_status(status: reqwest::StatusCode) -> String {
     }
 }
 
+fn map_ai_transport_error(error: reqwest::Error) -> String {
+    if error.is_timeout() {
+        "request-timeout".to_string()
+    } else {
+        "provider-unavailable".to_string()
+    }
+}
+
 fn normalize_openai_compatible_base_url(base_url: Option<String>) -> String {
     base_url
         .as_deref()
@@ -329,6 +360,12 @@ fn normalize_openai_compatible_base_url(base_url: Option<String>) -> String {
         .unwrap_or("https://api.wecodemaster.com/v1")
         .trim_end_matches('/')
         .to_string()
+}
+
+fn redact_ai_connection_base_url(base_url: Option<String>) -> Option<String> {
+    reqwest::Url::parse(&normalize_openai_compatible_base_url(base_url))
+        .map(|url| url.origin().ascii_serialization())
+        .ok()
 }
 
 fn wecode_model_candidates(model_id: &str) -> Vec<String> {
@@ -367,6 +404,157 @@ async fn ai_complete_text_chat(
         .collect::<Vec<_>>();
     complete_openai_compatible_text_chat_with_credentials(credentials, model_id, base_url, messages)
         .await
+}
+
+#[tauri::command]
+async fn ai_test_connection(
+    provider_id: String,
+    model_id: String,
+    base_url: Option<String>,
+) -> Result<AiConnectionDiagnostic, String> {
+    let provider_id = validate_ai_provider_id(&provider_id)?.to_string();
+    let redacted_base_url = redact_ai_connection_base_url(base_url.clone());
+
+    if provider_id != "openai-compatible" {
+        return Ok(AiConnectionDiagnostic {
+            ok: false,
+            provider_id,
+            model_id,
+            base_url: redacted_base_url,
+            endpoint_kind: "sdk-adapter".to_string(),
+            credential_source: "missing".to_string(),
+            status_code: None,
+            error_kind: Some("unsupported-capability".to_string()),
+        });
+    }
+
+    if model_id.trim().is_empty() {
+        return Ok(AiConnectionDiagnostic {
+            ok: false,
+            provider_id,
+            model_id,
+            base_url: redacted_base_url,
+            endpoint_kind: "responses".to_string(),
+            credential_source: "z-pet-keychain".to_string(),
+            status_code: None,
+            error_kind: Some("unsupported-capability".to_string()),
+        });
+    }
+
+    let credential = ai_get_credential(provider_id.clone())?
+        .map(|value| value.trim().to_string())
+        .filter(|value| !value.is_empty());
+
+    let Some(api_key) = credential else {
+        return Ok(AiConnectionDiagnostic {
+            ok: false,
+            provider_id,
+            model_id,
+            base_url: redacted_base_url,
+            endpoint_kind: "responses".to_string(),
+            credential_source: "missing".to_string(),
+            status_code: None,
+            error_kind: Some("missing-credential".to_string()),
+        });
+    };
+
+    Ok(test_openai_compatible_connection(api_key, provider_id, model_id, base_url).await)
+}
+
+async fn test_openai_compatible_connection(
+    api_key: String,
+    provider_id: String,
+    model_id: String,
+    base_url: Option<String>,
+) -> AiConnectionDiagnostic {
+    let request_url = format!(
+        "{}/responses",
+        normalize_openai_compatible_base_url(base_url.clone())
+    );
+    let client = match reqwest::Client::builder()
+        .timeout(AI_CONNECTION_TEST_TIMEOUT)
+        .build()
+    {
+        Ok(client) => client,
+        Err(_) => {
+            return AiConnectionDiagnostic {
+                ok: false,
+                provider_id,
+                model_id,
+                base_url: redact_ai_connection_base_url(base_url),
+                endpoint_kind: "responses".to_string(),
+                credential_source: "z-pet-keychain".to_string(),
+                status_code: None,
+                error_kind: Some("provider-unavailable".to_string()),
+            };
+        }
+    };
+    let mut last_status_code = None;
+    let mut last_error_kind = Some("model-unavailable".to_string());
+
+    for candidate_model_id in wecode_model_candidates(&model_id).iter() {
+        let request_body = OpenAiConnectionTestResponsesRequest {
+            model: candidate_model_id.to_string(),
+            input: "z-pet connection test".to_string(),
+            store: false,
+            stream: false,
+        };
+
+        let response = match client
+            .post(&request_url)
+            .bearer_auth(&api_key)
+            .json(&request_body)
+            .send()
+            .await
+        {
+            Ok(response) => response,
+            Err(error) => {
+                return AiConnectionDiagnostic {
+                    ok: false,
+                    provider_id,
+                    model_id,
+                    base_url: redact_ai_connection_base_url(base_url),
+                    endpoint_kind: "responses".to_string(),
+                    credential_source: "z-pet-keychain".to_string(),
+                    status_code: None,
+                    error_kind: Some(map_ai_transport_error(error)),
+                };
+            }
+        };
+
+        let status = response.status();
+        if status.is_success() {
+            return AiConnectionDiagnostic {
+                ok: true,
+                provider_id,
+                model_id,
+                base_url: redact_ai_connection_base_url(base_url),
+                endpoint_kind: "responses".to_string(),
+                credential_source: "z-pet-keychain".to_string(),
+                status_code: Some(status.as_u16()),
+                error_kind: None,
+            };
+        }
+
+        let error_kind = map_ai_http_status(status);
+        last_status_code = Some(status.as_u16());
+        last_error_kind = Some(error_kind.clone());
+
+        if error_kind != "model-unavailable" {
+            break;
+        }
+    }
+
+    AiConnectionDiagnostic {
+        ok: false,
+        provider_id,
+        model_id,
+        base_url: redact_ai_connection_base_url(base_url),
+        endpoint_kind: "responses".to_string(),
+        credential_source: "z-pet-keychain".to_string(),
+        status_code: last_status_code,
+        error_kind: last_error_kind,
+    }
 }
 
 async fn complete_openai_compatible_text_chat_with_credentials(
@@ -736,6 +924,46 @@ mod tests {
         server.join().expect("test server should finish");
     }
 
+    #[test]
+    fn openai_compatible_connection_test_uses_minimal_responses_payload() {
+        let listener = TcpListener::bind("127.0.0.1:0").expect("test server should bind");
+        let base_url = format!(
+            "http://{}/v1",
+            listener
+                .local_addr()
+                .expect("test server address should resolve")
+        );
+        let (request_sender, request_receiver) = mpsc::channel();
+        let server = thread::spawn(move || {
+            respond_to_chat_request(
+                &listener,
+                200,
+                "{\"output_text\":\"ok\"}",
+                &request_sender,
+            );
+        });
+
+        let diagnostic = tauri::async_runtime::block_on(test_openai_compatible_connection(
+            "test-key".to_string(),
+            "openai-compatible".to_string(),
+            "custom-model".to_string(),
+            Some(base_url),
+        ));
+
+        assert!(diagnostic.ok);
+        let request = request_receiver
+            .recv()
+            .expect("request should be captured");
+        assert_eq!(request.path, "/v1/responses");
+        assert_eq!(request.body["model"], "custom-model");
+        assert_eq!(request.body["input"], "z-pet connection test");
+        assert_eq!(request.body["store"], false);
+        assert_eq!(request.body["stream"], false);
+        assert!(request.body.get("reasoning").is_none());
+        assert!(request.body.get("messages").is_none());
+        server.join().expect("test server should finish");
+    }
+
     struct CapturedRequest {
         path: String,
         body: Value,
@@ -1069,6 +1297,7 @@ pub fn run() {
             ai_get_credential,
             ai_set_credential,
             ai_delete_credential,
+            ai_test_connection,
             ai_complete_text_chat
         ])
         .run(tauri::generate_context!())
