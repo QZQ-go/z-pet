@@ -10,6 +10,12 @@ interface PetChatMessage {
   includeInAiHistory: boolean;
 }
 
+interface PetChatSession {
+  id: number;
+  messages: PetChatMessage[];
+  updatedAt: number;
+}
+
 export interface PetChatResponderInput {
   messages: readonly AiTextOnlyChatMessage[];
 }
@@ -53,57 +59,179 @@ function renderMessage(message: PetChatMessage): string {
   `.trim();
 }
 
+function getSessionTitle(session: PetChatSession, activeSessionId: number): string {
+  const firstUserMessage = session.messages.find((message) => message.role === 'user');
+  if (!firstUserMessage) {
+    return session.id === activeSessionId ? '当前会话' : '未命名会话';
+  }
+
+  return firstUserMessage.text.length > 18 ? `${firstUserMessage.text.slice(0, 18)}…` : firstUserMessage.text;
+}
+
+function getSessionPreview(session: PetChatSession): string {
+  const latestMessage = session.messages[session.messages.length - 1];
+  if (!latestMessage) {
+    return '还没有消息';
+  }
+
+  const speaker = latestMessage.role === 'user' ? '你' : '宠';
+  const text = latestMessage.text.length > 24 ? `${latestMessage.text.slice(0, 24)}…` : latestMessage.text;
+  return `${speaker}：${text}`;
+}
+
+function renderSessionRow(session: PetChatSession, activeSessionId: number): string {
+  const title = getSessionTitle(session, activeSessionId);
+  const isActive = session.id === activeSessionId;
+
+  return `
+    <button class="pet-chat-history__row" data-chat-session-row data-chat-session-id="${session.id}" type="button"${isActive ? ' aria-current="page"' : ''}>
+      <span class="pet-chat-history__row-copy">
+        <strong>${escapeHtml(title)}</strong>
+        <small>${escapeHtml(getSessionPreview(session))}</small>
+      </span>
+      <span class="pet-chat-history__row-meta">${session.messages.length} 条消息</span>
+    </button>
+  `.trim();
+}
+
 export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptions = {}): void {
   let nextMessageId = 1;
-  let isThinking = false;
+  let nextSessionId = 1;
+  let thinkingSessionId: number | undefined;
   let draftText = '';
   const respond = options.respond;
-  const messages: PetChatMessage[] = [
-    {
+  const sessions: PetChatSession[] = [];
+
+  function createInitialPetMessage(): PetChatMessage {
+    const message: PetChatMessage = {
       id: nextMessageId,
       role: 'pet',
       text: '你好呀，我在这里。现在还是前端预览模式，但我已经准备好陪你聊天了。',
       includeInAiHistory: false,
-    },
-  ];
-  nextMessageId += 1;
+    };
+
+    nextMessageId += 1;
+    return message;
+  }
+
+  function createSession(): PetChatSession {
+    const session: PetChatSession = {
+      id: nextSessionId,
+      messages: [createInitialPetMessage()],
+      updatedAt: Date.now(),
+    };
+
+    nextSessionId += 1;
+    return session;
+  }
+
+  const initialSession = createSession();
+  sessions.push(initialSession);
+  let activeSessionId = initialSession.id;
+
+  function getActiveSession(): PetChatSession {
+    const session = sessions.find((candidate) => candidate.id === activeSessionId);
+    if (!session) {
+      throw new Error('Expected active chat session to exist');
+    }
+
+    return session;
+  }
+
+  function getOrderedSessions(): PetChatSession[] {
+    return [...sessions].sort((left, right) => {
+      if (left.id === activeSessionId) {
+        return -1;
+      }
+      if (right.id === activeSessionId) {
+        return 1;
+      }
+
+      return right.updatedAt - left.updatedAt;
+    });
+  }
 
   function render(): void {
+    const activeSession = getActiveSession();
+    const isThinking = thinkingSessionId === activeSession.id;
+
     root.innerHTML = `
       <main class="pet-chat-shell">
-        <header class="pet-chat-header">
-          <div class="pet-chat-header__identity">
-            <div class="pet-chat-header__avatar" aria-hidden="true">宠</div>
-            <div>
-              <p class="pet-chat-eyebrow">AI PET CHAT</p>
-              <h1 class="pet-chat-title">和当前桌宠聊天</h1>
+        <aside class="pet-chat-history" data-chat-history-panel aria-label="聊天记录">
+          <div class="pet-chat-history__header">
+            <p class="pet-chat-history__eyebrow">CONVERSATIONS</p>
+            <h2 class="pet-chat-history__title">聊天记录</h2>
+          </div>
+          <button class="pet-chat-history__new" data-chat-new-session type="button"${thinkingSessionId ? ' disabled' : ''}>新建会话</button>
+          <nav class="pet-chat-history__list" data-chat-session-list aria-label="最近会话">
+            ${getOrderedSessions().map((session) => renderSessionRow(session, activeSessionId)).join('')}
+          </nav>
+          <button class="pet-chat-history__load-more" data-chat-load-more type="button" disabled>加载更多</button>
+        </aside>
+        <section class="pet-chat-workspace" data-chat-workspace>
+          <header class="pet-chat-header">
+            <div class="pet-chat-header__identity">
+              <div class="pet-chat-header__avatar" aria-hidden="true">宠</div>
+              <div>
+                <p class="pet-chat-eyebrow">AI PET CHAT</p>
+                <h1 class="pet-chat-title">和当前桌宠聊天</h1>
+              </div>
             </div>
-          </div>
-          <span class="pet-chat-status" data-chat-status data-chat-status-state="${respond ? 'connected' : 'mock'}"><span class="pet-chat-status__dot" aria-hidden="true"></span>${respond ? 'AI 连接' : '本地模拟'}</span>
-        </header>
-        <section class="pet-chat-intro" data-chat-empty-note>
-          <div class="pet-chat-intro__copy">
-            <strong>和当前桌宠聊点什么。</strong>
-            <span>${respond ? '已连接 AI Gateway；这里会展示模型的流式回复和可恢复错误。' : '当前还没有连接模型；这里先展示前端交互、思考状态和模板回复。'}</span>
-          </div>
+            <span class="pet-chat-status" data-chat-status data-chat-status-state="${respond ? 'connected' : 'mock'}"><span class="pet-chat-status__dot" aria-hidden="true"></span>${respond ? 'AI 连接' : '本地模拟'}</span>
+          </header>
+          <section class="pet-chat-intro" data-chat-empty-note>
+            <div class="pet-chat-intro__copy">
+              <strong>和当前桌宠聊点什么。</strong>
+              <span>${respond ? '已连接 AI Gateway；这里会展示模型的流式回复和可恢复错误。' : '当前还没有连接模型；这里先展示前端交互、思考状态和模板回复。'}</span>
+            </div>
+          </section>
+          <section class="pet-chat-messages" data-chat-messages role="log" aria-label="聊天消息" aria-live="polite">
+            ${activeSession.messages.map(renderMessage).join('')}
+            ${isThinking ? '<article class="pet-chat-message pet-chat-message--pet" data-chat-typing><div class="pet-chat-message__avatar" aria-hidden="true">宠</div><div class="pet-chat-message__bubble pet-chat-message__bubble--typing">正在想怎么回答…</div></article>' : ''}
+          </section>
+          <form class="pet-chat-composer" data-chat-composer data-chat-composer-busy="${isThinking ? 'true' : 'false'}">
+            <label class="pet-chat-composer__label" for="pet-chat-input">输入消息</label>
+            <div class="pet-chat-composer__dock">
+              <textarea id="pet-chat-input" class="pet-chat-input" data-chat-input rows="2" placeholder="和桌宠说点什么…">${escapeHtml(draftText)}</textarea>
+              <button class="pet-chat-send" data-chat-send type="submit" disabled>${isThinking ? '思考中' : '发送'}</button>
+            </div>
+            <p class="pet-chat-composer__hint">${respond ? '通过 AI Gateway 发送；按 Enter 发送，Shift+Enter 换行。' : '前端模拟，不会发送到模型。按 Enter 发送，Shift+Enter 换行。'}</p>
+          </form>
         </section>
-        <section class="pet-chat-messages" data-chat-messages role="log" aria-label="聊天消息" aria-live="polite">
-          ${messages.map(renderMessage).join('')}
-          ${isThinking ? '<article class="pet-chat-message pet-chat-message--pet" data-chat-typing><div class="pet-chat-message__avatar" aria-hidden="true">宠</div><div class="pet-chat-message__bubble pet-chat-message__bubble--typing">正在想怎么回答…</div></article>' : ''}
-        </section>
-        <form class="pet-chat-composer" data-chat-composer data-chat-composer-busy="${isThinking ? 'true' : 'false'}">
-          <label class="pet-chat-composer__label" for="pet-chat-input">输入消息</label>
-          <div class="pet-chat-composer__dock">
-            <textarea id="pet-chat-input" class="pet-chat-input" data-chat-input rows="2" placeholder="和桌宠说点什么…">${escapeHtml(draftText)}</textarea>
-            <button class="pet-chat-send" data-chat-send type="submit" disabled>${isThinking ? '思考中' : '发送'}</button>
-          </div>
-          <p class="pet-chat-composer__hint">${respond ? '通过 AI Gateway 发送；按 Enter 发送，Shift+Enter 换行。' : '前端模拟，不会发送到模型。按 Enter 发送，Shift+Enter 换行。'}</p>
-        </form>
       </main>
     `.trim();
 
+    bindHistory();
     bindComposer();
     scrollMessagesToLatest();
+  }
+
+  function bindHistory(): void {
+    const newSessionButton = root.querySelector<HTMLButtonElement>('[data-chat-new-session]');
+    newSessionButton?.addEventListener('click', () => {
+      if (thinkingSessionId) {
+        return;
+      }
+
+      const session = createSession();
+      sessions.push(session);
+      activeSessionId = session.id;
+      draftText = '';
+      render();
+    });
+
+    root.querySelectorAll<HTMLButtonElement>('[data-chat-session-row]').forEach((row) => {
+      row.addEventListener('click', () => {
+        const sessionId = Number(row.dataset.chatSessionId);
+        if (!Number.isFinite(sessionId) || sessionId === activeSessionId) {
+          return;
+        }
+
+        activeSessionId = sessionId;
+        draftText = '';
+        render();
+      });
+    });
   }
 
   function scrollMessagesToLatest(): void {
@@ -115,17 +243,23 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
     messagesElement.scrollTop = messagesElement.scrollHeight;
   }
 
-  function queueSimulatedReply(): void {
+  function queueSimulatedReply(sessionId: number): void {
     window.setTimeout(() => {
-      isThinking = false;
-      messages.push({ id: nextMessageId, role: 'pet', text: SIMULATED_REPLY, includeInAiHistory: true });
+      const session = sessions.find((candidate) => candidate.id === sessionId);
+      if (!session) {
+        return;
+      }
+
+      thinkingSessionId = undefined;
+      session.messages.push({ id: nextMessageId, role: 'pet', text: SIMULATED_REPLY, includeInAiHistory: true });
       nextMessageId += 1;
+      session.updatedAt = Date.now();
       render();
     }, SIMULATED_REPLY_DELAY_MS);
   }
 
-  function toAiMessages(): AiTextOnlyChatMessage[] {
-    return messages
+  function toAiMessages(session: PetChatSession): AiTextOnlyChatMessage[] {
+    return session.messages
       .filter((message) => message.includeInAiHistory)
       .map((message) => ({
         role: message.role === 'user' ? 'user' : 'assistant',
@@ -133,7 +267,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
       }));
   }
 
-  function pushAssistantMessage(text: string, includeInAiHistory = true): PetChatMessage {
+  function pushAssistantMessage(session: PetChatSession, text: string, includeInAiHistory = true): PetChatMessage {
     const message: PetChatMessage = {
       id: nextMessageId,
       role: 'pet',
@@ -142,29 +276,36 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
     };
 
     nextMessageId += 1;
-    messages.push(message);
+    session.messages.push(message);
+    session.updatedAt = Date.now();
     return message;
   }
 
-  async function queueAiReply(): Promise<void> {
+  async function queueAiReply(sessionId: number): Promise<void> {
     if (!respond) {
+      return;
+    }
+
+    const session = sessions.find((candidate) => candidate.id === sessionId);
+    if (!session) {
       return;
     }
 
     let assistantMessage: PetChatMessage | undefined;
 
     try {
-      for await (const event of respond({ messages: toAiMessages() })) {
+      for await (const event of respond({ messages: toAiMessages(session) })) {
         if (event.type === 'chat-text-delta') {
-          assistantMessage ??= pushAssistantMessage('');
+          assistantMessage ??= pushAssistantMessage(session, '');
           assistantMessage.text += event.delta;
+          session.updatedAt = Date.now();
           render();
           continue;
         }
 
         if (event.type === 'chat-failed') {
-          isThinking = false;
-          pushAssistantMessage(ERROR_MESSAGES[event.error], false);
+          thinkingSessionId = undefined;
+          pushAssistantMessage(session, ERROR_MESSAGES[event.error], false);
           render();
           return;
         }
@@ -175,39 +316,41 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
         }
 
         if (event.type === 'chat-completed') {
-          isThinking = false;
+          thinkingSessionId = undefined;
           render();
           return;
         }
       }
     } catch {
-      pushAssistantMessage(ERROR_MESSAGES['provider-unavailable'], false);
+      pushAssistantMessage(session, ERROR_MESSAGES['provider-unavailable'], false);
     }
 
-    isThinking = false;
+    thinkingSessionId = undefined;
     render();
   }
 
   function submitMessage(input: HTMLTextAreaElement): void {
     const text = input.value.trim();
-    if (!text || isThinking) {
+    if (!text || thinkingSessionId) {
       return;
     }
 
-    messages.push({ id: nextMessageId, role: 'user', text, includeInAiHistory: true });
+    const session = getActiveSession();
+    session.messages.push({ id: nextMessageId, role: 'user', text, includeInAiHistory: true });
     nextMessageId += 1;
-    isThinking = true;
+    session.updatedAt = Date.now();
+    thinkingSessionId = session.id;
     draftText = '';
     input.value = '';
     root.querySelector<HTMLButtonElement>('[data-chat-send]')?.setAttribute('disabled', '');
     render();
 
     if (respond) {
-      void queueAiReply();
+      void queueAiReply(session.id);
       return;
     }
 
-    queueSimulatedReply();
+    queueSimulatedReply(session.id);
   }
 
   function bindComposer(): void {
@@ -224,7 +367,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 
     function syncSendState(): void {
       draftText = composerInput.value;
-      composerSend.disabled = composerInput.value.trim().length === 0 || isThinking;
+      composerSend.disabled = composerInput.value.trim().length === 0 || Boolean(thinkingSessionId);
     }
 
     input.addEventListener('input', syncSendState);

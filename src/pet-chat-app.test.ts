@@ -35,6 +35,59 @@ describe('pet-chat-app', () => {
     expect(root.textContent).toContain('你好呀，我在这里。');
   });
 
+  it('renders a chat history rail with new conversation and current session affordances', () => {
+    const root = document.createElement('div');
+
+    mountPetChatApp(root);
+
+    const historyPanel = root.querySelector('[data-chat-history-panel]');
+    const newSession = root.querySelector<HTMLButtonElement>('[data-chat-new-session]');
+    const sessionRows = root.querySelectorAll('[data-chat-session-row]');
+
+    expect(historyPanel).not.toBeNull();
+    expect(historyPanel?.textContent).toContain('聊天记录');
+    expect(newSession?.textContent).toContain('新建会话');
+    expect(sessionRows).toHaveLength(1);
+    expect(sessionRows[0]?.getAttribute('aria-current')).toBe('page');
+    expect(sessionRows[0]?.textContent).toContain('当前会话');
+    expect(sessionRows[0]?.textContent).toContain('1 条消息');
+    expect(root.querySelector('[data-chat-load-more]')?.textContent).toContain('加载更多');
+  });
+
+  it('starts a new conversation while keeping the previous chat selectable in history', async () => {
+    const root = document.createElement('div');
+    mountPetChatApp(root);
+
+    const input = root.querySelector<HTMLTextAreaElement>('[data-chat-input]');
+    const send = root.querySelector<HTMLButtonElement>('[data-chat-send]');
+
+    if (!input || !send) {
+      throw new Error('Expected chat composer controls to mount');
+    }
+
+    input.value = '今天一起工作吗？';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    send.click();
+
+    await vi.advanceTimersByTimeAsync(650);
+
+    root.querySelector<HTMLButtonElement>('[data-chat-new-session]')?.click();
+
+    const activeMessages = root.querySelector('[data-chat-messages]');
+    expect(activeMessages?.textContent).toContain('你好呀，我在这里。');
+    expect(activeMessages?.textContent).not.toContain('今天一起工作吗？');
+    expect(root.querySelectorAll('[data-chat-session-row]')).toHaveLength(2);
+    expect(root.querySelector('[data-chat-history-panel]')?.textContent).toContain('今天一起工作吗？');
+
+    const archivedSession = Array.from(root.querySelectorAll<HTMLButtonElement>('[data-chat-session-row]')).find((row) =>
+      row.textContent?.includes('今天一起工作吗？'),
+    );
+    archivedSession?.click();
+
+    expect(root.querySelector('[data-chat-messages]')?.textContent).toContain('今天一起工作吗？');
+    expect(root.querySelector('[data-chat-messages]')?.textContent).toContain('我听到啦。等接上模型后，我就能更认真地陪你聊天了。');
+  });
+
   it('keeps the top intro focused without quick starter prompt buttons', () => {
     const root = document.createElement('div');
     mountPetChatApp(root);
