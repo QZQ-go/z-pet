@@ -1,0 +1,75 @@
+import { invoke as tauriInvoke } from "@tauri-apps/api/core"
+
+import type { AiChatErrorKind } from "./ai-chat-events"
+import {
+  type AiConnectionDiagnostic,
+  type AiConnectionTestRequest,
+  type AiConnectionTestRunner,
+  getAiConnectionEndpointKind,
+  redactAiConnectionBaseURL,
+} from "./ai-connection-diagnostic"
+
+export const AI_TAURI_TEST_CONNECTION_COMMAND = "ai_test_connection"
+
+export type AiTauriConnectionTestInvoker = (
+  command: string,
+  args?: Record<string, unknown>,
+) => Promise<unknown>
+
+export type CreateTauriAiConnectionTestRunnerInput = {
+  invoke?: AiTauriConnectionTestInvoker
+}
+
+type TauriConnectionTestCommandArgs = {
+  providerId: AiConnectionTestRequest["providerId"]
+  modelId: string
+  baseURL?: string
+}
+
+function isAiChatErrorKind(value: unknown): value is AiChatErrorKind {
+  return (
+    value === "missing-credential" ||
+    value === "invalid-credential" ||
+    value === "provider-unavailable" ||
+    value === "model-unavailable" ||
+    value === "rate-limited" ||
+    value === "request-timeout" ||
+    value === "unsupported-capability" ||
+    value === "unknown"
+  )
+}
+
+function createTauriConnectionTestCommandArgs(
+  request: AiConnectionTestRequest,
+): TauriConnectionTestCommandArgs {
+  return {
+    providerId: request.providerId,
+    modelId: request.modelId,
+    baseURL: request.baseURL,
+  }
+}
+
+export function createTauriAiConnectionTestRunner(
+  input: CreateTauriAiConnectionTestRunnerInput = {},
+): AiConnectionTestRunner {
+  const invoke = input.invoke ?? ((command, args) => tauriInvoke(command, args))
+
+  return async function runTauriConnectionTest(request) {
+    try {
+      return await invoke(
+        AI_TAURI_TEST_CONNECTION_COMMAND,
+        createTauriConnectionTestCommandArgs(request),
+      ) as AiConnectionDiagnostic
+    } catch (error) {
+      return {
+        ok: false,
+        providerId: request.providerId,
+        modelId: request.modelId,
+        baseURL: redactAiConnectionBaseURL(request.baseURL),
+        endpointKind: getAiConnectionEndpointKind(request.providerId),
+        credentialSource: "z-pet-keychain",
+        errorKind: isAiChatErrorKind(error) ? error : "provider-unavailable",
+      }
+    }
+  }
+}
