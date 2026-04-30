@@ -31,6 +31,7 @@ export type PetChatHistorySession = {
 
 export type PetChatHistorySnapshot = {
   schemaVersion: 1;
+  activeSessionId?: string;
   sessions: PetChatHistorySession[];
 };
 
@@ -184,7 +185,7 @@ function sanitizeSession(value: unknown): PetChatHistorySession | undefined {
 }
 
 function cloneSnapshot(snapshot: PetChatHistorySnapshot): PetChatHistorySnapshot {
-  return {
+  const clonedSnapshot: PetChatHistorySnapshot = {
     schemaVersion: 1,
     sessions: snapshot.sessions.map((session) => ({
       ...session,
@@ -194,6 +195,12 @@ function cloneSnapshot(snapshot: PetChatHistorySnapshot): PetChatHistorySnapshot
       })),
     })),
   };
+
+  if (snapshot.activeSessionId) {
+    clonedSnapshot.activeSessionId = snapshot.activeSessionId;
+  }
+
+  return clonedSnapshot;
 }
 
 export function sanitizePetChatHistorySnapshot(value: unknown): PetChatHistorySnapshot {
@@ -204,11 +211,17 @@ export function sanitizePetChatHistorySnapshot(value: unknown): PetChatHistorySn
     .filter((session): session is PetChatHistorySession => Boolean(session))
     .sort((left, right) => Date.parse(right.updatedAt) - Date.parse(left.updatedAt))
     .slice(0, MAX_PET_CHAT_HISTORY_SESSIONS);
-
-  return {
+  const activeSessionId = readStringFromUnknown(candidate.activeSessionId);
+  const snapshot: PetChatHistorySnapshot = {
     schemaVersion: 1,
     sessions,
   };
+
+  if (activeSessionId && sessions.some((session) => session.id === activeSessionId)) {
+    snapshot.activeSessionId = activeSessionId;
+  }
+
+  return snapshot;
 }
 
 function createPetChatHistoryStoreApi(
@@ -245,10 +258,11 @@ function createPetChatHistoryStoreApi(
     deleteSession(sessionId) {
       const snapshot = readSnapshot();
 
-      writeSnapshot({
-        schemaVersion: 1,
-        sessions: snapshot.sessions.filter((session) => session.id !== sessionId),
-      });
+		writeSnapshot({
+			schemaVersion: 1,
+			activeSessionId: snapshot.activeSessionId === sessionId ? undefined : snapshot.activeSessionId,
+			sessions: snapshot.sessions.filter((session) => session.id !== sessionId),
+		});
     },
   };
 }

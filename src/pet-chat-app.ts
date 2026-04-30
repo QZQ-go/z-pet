@@ -164,11 +164,13 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
   let nextMessageId = 1;
   let nextSessionId = 1;
   let thinkingSessionId: string | undefined;
+  let activeSessionId = '';
   let draftText = '';
   const respond = options.respond;
   const chatHistoryStore = options.chatHistoryStore;
-  const sessions: PetChatSession[] = chatHistoryStore
-    ? chatHistoryStore.getSnapshot().sessions.map(hydrateSession)
+  const persistedSnapshot = chatHistoryStore?.getSnapshot();
+  const sessions: PetChatSession[] = persistedSnapshot
+    ? persistedSnapshot.sessions.map(hydrateSession)
     : [];
 
   function syncNextIdsFromSessions(): void {
@@ -193,6 +195,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
   function persistSessions(): void {
     chatHistoryStore?.setSnapshot({
       schemaVersion: 1,
+      activeSessionId,
       sessions: sessions.map((session) => ({
         id: session.id,
         title: getPersistedSessionTitle(session),
@@ -238,11 +241,14 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 
   syncNextIdsFromSessions();
 
-  const initialSession = sessions[0] ?? createSession();
+  const persistedActiveSession = persistedSnapshot?.activeSessionId
+    ? sessions.find((session) => session.id === persistedSnapshot.activeSessionId)
+    : undefined;
+  const initialSession = persistedActiveSession ?? sessions[0] ?? createSession();
   if (sessions.length === 0) {
     sessions.push(initialSession);
   }
-  let activeSessionId = initialSession.id;
+  activeSessionId = initialSession.id;
 
   function getActiveSession(): PetChatSession {
     const session = sessions.find((candidate) => candidate.id === activeSessionId);
@@ -254,16 +260,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
   }
 
   function getOrderedSessions(): PetChatSession[] {
-    return [...sessions].sort((left, right) => {
-      if (left.id === activeSessionId) {
-        return -1;
-      }
-      if (right.id === activeSessionId) {
-        return 1;
-      }
-
-      return right.updatedAt - left.updatedAt;
-    });
+    return [...sessions].sort((left, right) => right.updatedAt - left.updatedAt);
   }
 
   function render(): void {
@@ -345,6 +342,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 
         activeSessionId = sessionId;
         draftText = '';
+        persistSessions();
         render();
       });
     });

@@ -155,6 +155,187 @@ describe("pet-chat-app", () => {
 		).not.toContain("你好呀，我在这里。");
 	});
 
+	it("switches between conversations restored from a chat history store", () => {
+		const root = document.createElement("div");
+		const chatHistoryStore = createMemoryPetChatHistoryStore({
+			schemaVersion: 1,
+			sessions: [
+				{
+					id: "session-1",
+					title: "第一段对话",
+					createdAt: "2026-04-30T10:00:00.000Z",
+					updatedAt: "2026-04-30T10:01:00.000Z",
+					currentMessageId: "message-2",
+					messages: [
+						{
+							id: "message-1",
+							role: "user",
+							content: "第一段对话",
+							createdAt: "2026-04-30T10:00:00.000Z",
+							includeInAiHistory: true,
+						},
+						{
+							id: "message-2",
+							role: "assistant",
+							content: "第一段回复",
+							createdAt: "2026-04-30T10:01:00.000Z",
+							parentId: "message-1",
+							includeInAiHistory: true,
+						},
+					],
+				},
+				{
+					id: "session-2",
+					title: "第二段对话",
+					createdAt: "2026-04-30T10:02:00.000Z",
+					updatedAt: "2026-04-30T10:03:00.000Z",
+					currentMessageId: "message-4",
+					messages: [
+						{
+							id: "message-3",
+							role: "user",
+							content: "第二段对话",
+							createdAt: "2026-04-30T10:02:00.000Z",
+							includeInAiHistory: true,
+						},
+						{
+							id: "message-4",
+							role: "assistant",
+							content: "第二段回复",
+							createdAt: "2026-04-30T10:03:00.000Z",
+							parentId: "message-3",
+							includeInAiHistory: true,
+						},
+					],
+				},
+			],
+		});
+
+		mountPetChatApp(root, { chatHistoryStore });
+
+		expect(root.querySelector("[data-chat-messages]")?.textContent).toContain(
+			"第二段对话",
+		);
+		expect(root.querySelector("[data-chat-messages]")?.textContent).not.toContain(
+			"第一段对话",
+		);
+
+		const firstConversation = Array.from(
+			root.querySelectorAll<HTMLButtonElement>("[data-chat-session-row]"),
+		).find((row) => row.textContent?.includes("第一段对话"));
+
+		if (!firstConversation) {
+			throw new Error("Expected first persisted conversation to be rendered");
+		}
+
+		firstConversation.click();
+
+		const rowsAfterSwitch = Array.from(
+			root.querySelectorAll<HTMLButtonElement>("[data-chat-session-row]"),
+		);
+
+		expect(root.querySelector("[data-chat-messages]")?.textContent).toContain(
+			"第一段对话",
+		);
+		expect(root.querySelector("[data-chat-messages]")?.textContent).toContain(
+			"第一段回复",
+		);
+		expect(root.querySelector("[data-chat-messages]")?.textContent).not.toContain(
+			"第二段对话",
+		);
+		expect(
+			root
+				.querySelector<HTMLButtonElement>('[data-chat-session-id="session-1"]')
+				?.getAttribute("aria-current"),
+		).toBe("page");
+		expect(rowsAfterSwitch[0]?.dataset.chatSessionId).toBe("session-2");
+		expect(rowsAfterSwitch[1]?.dataset.chatSessionId).toBe("session-1");
+	});
+
+	it("keeps the selected restored conversation when the chat app remounts", () => {
+		const chatHistoryStore = createMemoryPetChatHistoryStore({
+			schemaVersion: 1,
+			sessions: [
+				{
+					id: "session-1",
+					title: "第一段对话",
+					createdAt: "2026-04-30T10:00:00.000Z",
+					updatedAt: "2026-04-30T10:01:00.000Z",
+					currentMessageId: "message-2",
+					messages: [
+						{
+							id: "message-1",
+							role: "user",
+							content: "第一段对话",
+							createdAt: "2026-04-30T10:00:00.000Z",
+							includeInAiHistory: true,
+						},
+						{
+							id: "message-2",
+							role: "assistant",
+							content: "第一段回复",
+							createdAt: "2026-04-30T10:01:00.000Z",
+							parentId: "message-1",
+							includeInAiHistory: true,
+						},
+					],
+				},
+				{
+					id: "session-2",
+					title: "第二段对话",
+					createdAt: "2026-04-30T10:02:00.000Z",
+					updatedAt: "2026-04-30T10:03:00.000Z",
+					currentMessageId: "message-4",
+					messages: [
+						{
+							id: "message-3",
+							role: "user",
+							content: "第二段对话",
+							createdAt: "2026-04-30T10:02:00.000Z",
+							includeInAiHistory: true,
+						},
+						{
+							id: "message-4",
+							role: "assistant",
+							content: "第二段回复",
+							createdAt: "2026-04-30T10:03:00.000Z",
+							parentId: "message-3",
+							includeInAiHistory: true,
+						},
+					],
+				},
+			],
+		});
+		const firstMount = document.createElement("div");
+
+		mountPetChatApp(firstMount, { chatHistoryStore });
+
+		const firstConversation = Array.from(
+			firstMount.querySelectorAll<HTMLButtonElement>("[data-chat-session-row]"),
+		).find((row) => row.textContent?.includes("第一段对话"));
+
+		if (!firstConversation) {
+			throw new Error("Expected first persisted conversation to be rendered");
+		}
+
+		firstConversation.click();
+
+		const secondMount = document.createElement("div");
+		mountPetChatApp(secondMount, { chatHistoryStore });
+
+		expect(secondMount.querySelector("[data-chat-messages]")?.textContent).toContain(
+			"第一段对话",
+		);
+		expect(secondMount.querySelector("[data-chat-messages]")?.textContent).not.toContain(
+			"第二段对话",
+		);
+		expect(
+			secondMount
+				.querySelector<HTMLButtonElement>('[data-chat-session-id="session-1"]')
+				?.getAttribute("aria-current"),
+		).toBe("page");
+	});
+
 	it("saves new simulated conversations to the chat history store", async () => {
 		const root = document.createElement("div");
 		const chatHistoryStore = createMemoryPetChatHistoryStore();
