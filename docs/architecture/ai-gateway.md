@@ -2,7 +2,7 @@
 
 > 状态：active
 > 维护人：qzq
-> 最后更新：2026-04-29
+> 最后更新：2026-04-30
 > 更新触发：新增 AI 接入代码、引入外部 Agent/Provider、定义应用级 AI 事件或命令、桌宠套组中的 AI 个性配置或本机凭据边界变化
 
 ## 职责
@@ -36,6 +36,8 @@
 
 也就是说，`z-pet` 不为每家 LLM provider 手写独立聊天 HTTP client。Gateway 内部应优先通过成熟 SDK 接入 OpenAI、Anthropic、Gemini、OpenRouter 和 OpenAI-compatible endpoint，再把 provider 私有 stream 规范化为应用级聊天事件。
 
+当前默认连接面向 WeCode / OpenCode 兼容服务，但 gateway 仍把它当作 `openai-compatible` 处理：默认 `baseURL` 是 `https://api.wecodemaster.com/v1`，默认 model 是 `openai/gpt-5.5`。Gateway 不引入新的 `wecode` provider id，也不读取用户本机 OpenCode 配置文件。
+
 第一阶段 provider 请求由独立的 TypeScript AI Gateway executor 执行。它可以在发起请求时短暂接触本机 credential store 提供的 key，但 Chat UI、Control Surface、Pet Runtime 和桌宠套组都不能读取明文凭据。当前持久化凭据通过 Tauri command 存入系统凭据服务；provider / model / baseURL 这类非敏感设置由 app-scoped AI settings store 保存。后续如迁移到 Tauri-side command、Node sidecar 或其他隔离执行边界，对外仍应保持同一套应用级事件契约。
 
 这个路线拆成三篇长期子文档：
@@ -64,6 +66,8 @@
 未来桌宠套组可以携带非敏感 AI 个性配置，例如桌宠名字、性格设定、偏好描述、角色提示词、模型或能力偏好。这些内容用于定义“这只桌宠是谁、如何回应用户”，可以随套组切换、复制和导出。
 
 当前已经落地的是 app-scoped provider 设置：provider、model 和 OpenAI-compatible `baseURL`。这些设置不属于桌宠套组，也不会随套组包导出。
+
+默认 WeCode / OpenCode 设置同样属于 app-scoped provider 设置。它可以给新用户提供开箱即用的 OpenAI-compatible 默认项，但不能把 endpoint、model 或凭据混入桌宠套组导出。
 
 但 provider API key、access token、账号凭据、本机路径和其他敏感连接信息必须留在本机凭据边界。导入别人分享的套组后，如果缺少本机凭据，AI Gateway 应把它表达为需要本机补充连接设置，而不是要求套组包携带原作者密钥。
 

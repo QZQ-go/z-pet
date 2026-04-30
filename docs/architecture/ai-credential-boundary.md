@@ -2,7 +2,7 @@
 
 > 状态：active
 > 维护人：qzq
-> 最后更新：2026-04-29
+> 最后更新：2026-04-30
 > 更新触发：新增 provider 凭据类型、API key 保存方式变化、套组导入导出规则变化、本机 profile / keychain / auth store 方案变化
 
 ## 职责
@@ -97,10 +97,13 @@ Tauri 侧系统 keychain 能力封装在 Tauri 命令后面：`ai_get_credential
 - `GOOGLE_GENERATIVE_AI_API_KEY`
 - `GEMINI_API_KEY`
 - `OPENROUTER_API_KEY`
+- `WECODE_API_KEY`
 
 环境变量应被视为 credential source，而不是 suite config。应用可以读取它们来建立连接状态，但不得把环境变量值写入套组、导出包、日志或普通 preferences。
 
-如果同一 provider 同时存在环境变量和本机 credential store，具体优先级应由 AI Gateway 固定并保持可解释。第一阶段推荐优先级是：用户在应用内显式保存的凭据优先，其次读取环境变量，最后返回 missing credential。
+如果同一 provider 同时存在环境变量和本机 credential store，具体优先级应由 AI Gateway 固定并保持可解释。第一阶段优先级是：用户在应用内显式保存的凭据优先，其次读取环境变量，最后返回 missing credential。默认 WeCode / OpenCode 连接复用 `openai-compatible` provider id，并把 `WECODE_API_KEY` 作为环境变量 fallback；它不读取本机 OpenCode 配置文件。
+
+真实 API key 不得出现在源码、测试、桌宠套组、导出包、日志或文档中。示例、fixture 和截图也只能展示变量名或脱敏状态，不能包含看起来像真实密钥的占位字符串。
 
 ## Import / Export Behavior
 
@@ -161,6 +164,7 @@ Tauri 侧系统 keychain 能力封装在 Tauri 命令后面：`ai_get_credential
 - 缺少凭据是可恢复状态，不是套组损坏
 - 错误展示和日志必须使用脱敏后的错误类别
 - credential store 是 AI Gateway 的依赖，不是 UI 的全局变量
+- 默认 WeCode / OpenCode 凭据仍遵守 stored credential wins，再 fallback 到 `WECODE_API_KEY`
 
 ## Related Docs
 

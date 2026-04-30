@@ -2,7 +2,7 @@
 
 > 状态：active
 > 维护人：qzq
-> 最后更新：2026-04-29
+> 最后更新：2026-04-30
 > 更新触发：新增或移除 LLM provider、切换 AI SDK / provider SDK、模型元数据结构变化、聊天流式协议或工具调用能力变化
 
 ## 职责
@@ -26,6 +26,12 @@
 第一阶段只启用 text streaming chat。tool call、reasoning、vision、audio、PDF 等模型能力可以进入 metadata，但只作为后续扩展信息，不作为第一版聊天 UI 或桌宠表现的默认依赖。
 
 长期上可以参考 OpenCode 的分层方式：Models.dev 或同类模型元数据提供 provider / model 信息，AI SDK provider 包负责主流请求和流式协议，应用自己维护本地配置、凭据、模型偏好和兼容转换。
+
+## 默认 WeCode / OpenCode 配置
+
+当前默认聊天连接复用现有 `openai-compatible` provider 配置，不新增 `wecode` provider id。默认 endpoint 是 `https://api.wecodemaster.com/v1`，默认模型是 `openai/gpt-5.5`。
+
+这只是 `z-pet` 内置的 OpenAI-compatible 默认值，不代表应用会读取用户本机 OpenCode 配置文件。凭据仍走 `AI Credential Boundary`：用户在应用内保存的凭据优先，其次才读取 `WECODE_API_KEY` 环境变量作为 fallback。
 
 ## 核心模块
 
@@ -68,6 +74,8 @@
 - provider 是否支持流式输出、工具调用、图片输入等能力
 
 Registry 不负责保存 API key，也不负责控制 UI。它只回答“这个 provider 如何被 gateway 识别和初始化”。
+
+WeCode / OpenCode 默认连接也应作为 `openai-compatible` 的一组默认设置进入 registry 或 settings seed，而不是作为新的 provider 分类进入下游 UI、runtime 或套组数据。
 
 当前代码位置：`src/ai/ai-provider-registry.ts`。
 
