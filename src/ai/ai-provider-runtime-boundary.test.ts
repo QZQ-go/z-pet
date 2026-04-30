@@ -18,7 +18,7 @@ describe("AI provider runtime boundary", () => {
     const bootstrapSource = readProjectFile("../pet-chat-bootstrap.ts")
 
     expect(mainSource).toContain("mountDefaultPetChatApp")
-    expect(bootstrapSource).toContain("import(\"./pet-chat-ai-responder\")")
+    expect(bootstrapSource).toMatch(/import\(\s*["']\.\/pet-chat-ai-responder["']\s*\)/)
     expect(bootstrapSource).not.toContain("from './pet-chat-ai-responder'")
     expect(bootstrapSource).not.toContain('from "./pet-chat-ai-responder"')
   })
