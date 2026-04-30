@@ -541,7 +541,7 @@ function renderAiSettingsPanel({
 				<div class="pet-console-section__heading">
 					<p class="pet-console-section__eyebrow">AI</p>
 					<h2>AI 设置</h2>
-					<p class="pet-console-section__caption">参考 OpenCode 的 provider/auth/model 配置逻辑：表单保存本机连接设置，API key 只进入 credential store。</p>
+					<p class="pet-console-section__caption">WeCode/OpenCode 默认兼容配置：使用 OpenAI-compatible provider、默认 WeCode endpoint 和本机 credential store。</p>
 				</div>
 				<span class="pet-console-suite-hero__status" data-ai-credential-status>${credentialLabel}</span>
 			</div>
@@ -553,21 +553,21 @@ function renderAiSettingsPanel({
 					<select id="console-ai-provider" class="pet-console-select" data-ai-setting="providerId">
 						${providerOptions}
 					</select>
-					<span class="pet-console-field__hint">选择 OpenAI、Anthropic、Gemini、OpenRouter 或 OpenAI-compatible endpoint。</span>
+					<span class="pet-console-field__hint">默认选择 WeCode / OpenAI-compatible endpoint；如需直连其他厂商可切换 provider。</span>
 				</label>
 				<label class="pet-console-field" for="console-ai-model">
 					<div class="pet-console-field__header">
 						<span class="pet-console-field__title">Model</span>
 					</div>
 					<input id="console-ai-model" class="pet-console-text-input" data-ai-setting="modelId" type="text" value="${escapedModelId}" placeholder="provider/model 或 model id" />
-					<span class="pet-console-field__hint">OpenCode CLI 常用 provider/model 心智；这里拆成 provider + model 保存。</span>
+					<span class="pet-console-field__hint">默认模型为 openai/gpt-5.5，保持 OpenCode provider/model 心智。</span>
 				</label>
 				<label class="pet-console-field" for="console-ai-base-url">
 					<div class="pet-console-field__header">
 						<span class="pet-console-field__title">Base URL</span>
 					</div>
-					<input id="console-ai-base-url" class="pet-console-text-input" data-ai-setting="baseURL" type="url" value="${escapedBaseURL}" placeholder="http://localhost:11434/v1" />
-					<span class="pet-console-field__hint">仅 OpenAI-compatible endpoint 会使用；其他 provider 会忽略这个字段。</span>
+					<input id="console-ai-base-url" class="pet-console-text-input" data-ai-setting="baseURL" type="url" value="${escapedBaseURL}" placeholder="https://api.wecodemaster.com/v1" />
+					<span class="pet-console-field__hint">默认 endpoint 为 https://api.wecodemaster.com/v1；仅 OpenAI-compatible provider 会使用。</span>
 				</label>
 				<label class="pet-console-field" for="console-ai-api-key">
 					<div class="pet-console-field__header">
@@ -578,7 +578,7 @@ function renderAiSettingsPanel({
 				</label>
 			</div>
 			<div class="pet-console-section__summary" data-ai-settings-summary>
-				<p>API key 不会写入套组、preferences 或导出包；保存和删除只调用 credential store。</p>
+				<p>API key 只保存在本机 credential store，不写入源代码、套组、preferences 或导出包。</p>
 				<div class="pet-console-toolbar">
 					<button class="pet-console-button pet-console-button--primary" type="button" data-ai-credential-action="save">保存 API key</button>
 					<button class="pet-console-button pet-console-button--ghost" type="button" data-ai-credential-action="delete">删除本机 key</button>

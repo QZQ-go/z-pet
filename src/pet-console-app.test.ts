@@ -1025,6 +1025,35 @@ describe("pet-console-app", () => {
 		await vi.waitFor(() => expect(aiCredentialStore.getCredential("anthropic")).toBeUndefined());
 	});
 
+	it("renders AI settings with WeCode/OpenCode defaults", () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+
+		root.querySelector<HTMLElement>('[data-console-nav="ai"]')?.click();
+
+		const providerSelect = root.querySelector<HTMLSelectElement>('[data-ai-setting="providerId"]');
+		const modelInput = root.querySelector<HTMLInputElement>('[data-ai-setting="modelId"]');
+		const baseUrlInput = root.querySelector<HTMLInputElement>('[data-ai-setting="baseURL"]');
+
+		if (!providerSelect || !modelInput || !baseUrlInput) {
+			throw new Error("Expected AI settings controls to mount");
+		}
+
+		expect(providerSelect.value).toBe("openai-compatible");
+		expect(modelInput.value).toBe("openai/gpt-5.5");
+		expect(baseUrlInput.value).toBe("https://api.wecodemaster.com/v1");
+		expect(root.textContent).toContain("WeCode/OpenCode 默认兼容配置");
+		expect(root.textContent).toContain("WECODE_API_KEY");
+		expect(root.textContent).toContain(
+			"API key 只保存在本机 credential store，不写入源代码、套组、preferences 或导出包。",
+		);
+	});
+
 	it("switches to the pet-traits page and keeps trait inputs in local console state only", () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
