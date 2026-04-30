@@ -193,6 +193,98 @@ describe("AI Gateway text-only executor", () => {
     ])
   })
 
+  test("lets native OpenAI-compatible runners resolve keychain credentials before reporting setup as missing", async () => {
+    const calls: Parameters<AiTextStreamRunner>[0][] = []
+    const runTextStream: AiTextStreamRunner = (request) => {
+      calls.push(request)
+      return failingTextStream(new AiTextStreamError("provider-unavailable"))
+    }
+    runTextStream.usesNativeCredentialBoundary = true
+
+    const events = await collectEvents(
+      streamAiTextChat(
+        {
+          conversationId: "conversation-1",
+          messageId: "message-1",
+          suiteId: "suite-1",
+          providerId: "openai-compatible",
+          modelId: "openai/gpt-5.5",
+          baseURL: "https://api.wecodemaster.com/v1",
+          credential: { status: "missing", providerId: "openai-compatible", error: "missing-credential" },
+          messages: [{ role: "user", content: "hello" }],
+        },
+        runTextStream,
+      ),
+    )
+
+    expect(calls).toEqual([
+      {
+        providerId: "openai-compatible",
+        modelId: "openai/gpt-5.5",
+        baseURL: "https://api.wecodemaster.com/v1",
+        messages: [{ role: "user", content: "hello" }],
+      },
+    ])
+    expect(events).toEqual([
+      {
+        type: "chat-started",
+        conversationId: "conversation-1",
+        messageId: "message-1",
+        suiteId: "suite-1",
+        providerId: "openai-compatible",
+        modelId: "openai/gpt-5.5",
+      },
+      {
+        type: "chat-failed",
+        conversationId: "conversation-1",
+        error: "provider-unavailable",
+        recoverable: true,
+      },
+    ])
+  })
+
+  test("does not let native credential boundary runners bypass missing credentials for other providers", async () => {
+    const calls: Parameters<AiTextStreamRunner>[0][] = []
+    const runTextStream: AiTextStreamRunner = (request) => {
+      calls.push(request)
+      return textStream("unexpected")
+    }
+    runTextStream.usesNativeCredentialBoundary = true
+
+    const events = await collectEvents(
+      streamAiTextChat(
+        {
+          conversationId: "conversation-1",
+          messageId: "message-1",
+          suiteId: "suite-1",
+          providerId: "anthropic",
+          modelId: "claude-sonnet-4-5",
+          credential: { status: "missing", providerId: "anthropic", error: "missing-credential" },
+          messages: [{ role: "user", content: "hello" }],
+        },
+        runTextStream,
+      ),
+    )
+
+    expect(calls).toEqual([])
+    expect(events).toEqual([
+      {
+        type: "chat-started",
+        conversationId: "conversation-1",
+        messageId: "message-1",
+        suiteId: "suite-1",
+        providerId: "anthropic",
+        modelId: "claude-sonnet-4-5",
+      },
+      {
+        type: "chat-failed",
+        conversationId: "conversation-1",
+        error: "missing-credential",
+        recoverable: true,
+      },
+    ])
+  })
+
   test("maps provider stream errors to a redacted recoverable failure", async () => {
     const runTextStream: AiTextStreamRunner = async function* () {
       yield "partial"
@@ -240,12 +332,13 @@ describe("AI Gateway text-only executor", () => {
   })
 
   test.each([
-    { statusCode: 401, expected: "invalid-credential" },
-    { statusCode: 403, expected: "invalid-credential" },
-    { statusCode: 404, expected: "model-unavailable" },
-    { statusCode: 408, expected: "request-timeout" },
-    { statusCode: 429, expected: "rate-limited" },
-  ] as const)("maps provider HTTP $statusCode errors to $expected", async ({ statusCode, expected }) => {
+    { statusCode: 400, expected: "unsupported-capability", recoverable: false },
+    { statusCode: 401, expected: "invalid-credential", recoverable: false },
+    { statusCode: 403, expected: "invalid-credential", recoverable: false },
+    { statusCode: 404, expected: "model-unavailable", recoverable: true },
+    { statusCode: 408, expected: "request-timeout", recoverable: true },
+    { statusCode: 429, expected: "rate-limited", recoverable: true },
+  ] as const)("maps provider HTTP $statusCode errors to $expected", async ({ statusCode, expected, recoverable }) => {
     const runTextStream: AiTextStreamRunner = () =>
       failingTextStream(new ProviderStatusError(statusCode, "provider rejected secret-openai-key"))
 
@@ -277,7 +370,7 @@ describe("AI Gateway text-only executor", () => {
         type: "chat-failed",
         conversationId: "conversation-1",
         error: expected,
-        recoverable: expected !== "invalid-credential",
+        recoverable,
       },
     ])
     expect(JSON.stringify(events)).not.toContain("secret-openai-key")

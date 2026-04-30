@@ -63,6 +63,10 @@ function mapProviderErrorToChatError(error: unknown): AiChatErrorKind {
 
   const statusCode = getProviderErrorStatusCode(error)
 
+  if (statusCode === 400) {
+    return "unsupported-capability"
+  }
+
   if (statusCode === 401 || statusCode === 403) {
     return "invalid-credential"
   }
@@ -133,7 +137,10 @@ export async function* streamAiTextChat(
     modelId: input.modelId,
   })
 
-  if (input.credential.status === "missing") {
+  const isNativeOpenAiCompatibleCredentialBoundary =
+    runTextStream.usesNativeCredentialBoundary && input.providerId === "openai-compatible"
+
+  if (input.credential.status === "missing" && !isNativeOpenAiCompatibleCredentialBoundary) {
     yield createChatFailedEvent({
       conversationId: input.conversationId,
       error: input.credential.error,
@@ -149,7 +156,7 @@ export async function* streamAiTextChat(
       messages: input.messages,
     }
 
-    if (!runTextStream.usesNativeCredentialBoundary || input.providerId !== "openai-compatible") {
+    if (input.credential.status === "available" && !isNativeOpenAiCompatibleCredentialBoundary) {
       request.apiKey = input.credential.key
     }
 
