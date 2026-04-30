@@ -19,7 +19,7 @@
 当出现以下变化时，必须同步更新本目录：
 
 - `src/main.ts` 的入口组织方式变化
-- 主桌宠、控制台、Tauri 壳层之间的边界变化
+- 主桌宠、控制台、聊天窗口、图库预览窗口、playground、Tauri 壳层之间的边界变化
 - `Pet Runtime`、`Control Surface`、`Preferences / App State`、`AI Gateway` 的职责变化
 - 关键文件迁移、拆分或合并，导致“代码位置”说明失效
 
@@ -34,7 +34,14 @@
 回答“项目整体是怎么拼起来的”。
 
 - 适合第一次了解项目时阅读
-- 聚焦总览、主依赖关系和核心代码入口
+- 聚焦总览、主依赖关系和核心代码入口，包括 `src/main.ts` 中主桌宠、控制台、AI 聊天、图库预览与浏览器 playground 的 `view` 分流边界
+
+#### [host-shell-windowing.md](./host-shell-windowing.md)
+
+回答“Web 前端如何被 Tauri 桌面壳层承载，以及窗口、权限、asset protocol 和原生命令边界在哪里”。
+
+- 聚焦 Tauri 配置、窗口 label、capability 权限、前端窗口控制器与 Rust 原生命令接缝
+- 明确 Host Shell 只提供宿主能力，不拥有桌宠运行时、偏好设置、素材或 AI 领域逻辑
 
 ### `runtime/`：运行时、行为与动作 contract
 
@@ -181,7 +188,7 @@
 
 ## 建议阅读顺序
 
-1. 先读 `overview.md`，建立整体心智模型
+1. 先读 `overview.md`，建立整体心智模型；如果要改窗口、权限、Tauri 配置或原生命令，再读 `host-shell-windowing.md`
 2. 再读 `runtime/pet-runtime.md`、`runtime/pet-scheduler-design.md`、`runtime/pet-orchestrator-design.md`、`runtime/pet-action-group-contract.md`、`runtime/pet-action-motion-semantics.md`、`runtime/pet-action-handoff-stability.md`、`runtime/action-editor-once-preview-lifecycle.md`、`assets/pet-image-manager-design.md` 和 `assets/pet-asset-geometry-boundary.md`，理解运行时内部的行为、编排、命名边界、动作交接稳定性、动作编辑 once preview 例外、素材边界与素材几何边界
 3. 再读 `state/preferences-state.md`、`state/pet-suite-profile-boundary.md`、`assets/pet-suite-package-and-asset-store.md` 和 `state/control-surface.md`，理解共享配置、套组/profile 数据空间、可分享套组包与入口边界
 4. 最后读 `ai/ai-gateway.md`、`ai/ai-provider-integration.md`、`ai/ai-provider-configuration.md`、`ai/ai-credential-boundary.md`、`ai/ai-chat-runtime-events.md` 和 `ai/ai-pet-action-intents.md`，确认 AI provider 接入、独立配置归属、敏感凭据隔离、聊天运行时事件边界与 AI 动作意图边界

@@ -7,13 +7,13 @@
 
 ## 一句话概括
 
-`z-pet` 是一个基于 Tauri 的桌面宠物应用：同一套前端代码承载主桌宠视图、独立控制台视图与图库预览视图；桌宠行为由前端运行时驱动；独立控制台作为当前默认的长期 authoring 表面，承接当前桌宠套组中动作组层级的稳定编辑投影；跨窗口共享的用户配置与套组数据由应用状态 / 偏好设置边界统一承接；原生窗口能力由 Tauri 壳层提供。
+`z-pet` 是一个基于 Tauri 的桌面宠物应用：同一套前端代码承载主桌宠视图、独立控制台视图、AI 聊天视图与图库预览视图；桌宠行为由前端运行时驱动；独立控制台作为当前默认的长期 authoring 表面，承接当前桌宠套组中动作组层级的稳定编辑投影；跨窗口共享的用户配置与套组数据由应用状态 / 偏好设置边界统一承接；原生窗口能力由 Tauri 壳层提供。
 
 ## 当前整体结构
 
 当前代码可以分成五层：
 
-1. 入口装配层：决定当前启动主桌宠、控制台还是图库预览
+1. 入口装配层：决定当前启动主桌宠、控制台、AI 聊天、图库预览还是浏览器 playground
 2. 应用状态 / 偏好设置层：负责持久化配置、套组数据空间、默认值、约束与跨窗口共享
 3. 桌宠运行时：决定桌宠当前行为、动作节奏和素材切换
 4. 控制面：把用户操作或宿主操作翻译为命令、导航入口与长期 authoring 表面
@@ -25,11 +25,13 @@
 
 `index.html` -> `src/main.ts` -> 根据 `view` 参数选择：
 
-- `src/pet-app.ts`：主桌宠窗口装配入口
-- `src/pet-console-app.ts`：独立控制台窗口装配入口
-- `src/pet-gallery-preview-app.ts`：独立图库预览入口
+- 无 `view`：进入 `src/pet-app.ts`，作为主桌宠窗口装配入口
+- `view=console`：进入 `src/pet-console-app.ts`，作为独立控制台窗口装配入口
+- `view=chat`：进入 `src/pet-chat-app.ts`，作为 AI 聊天窗口装配入口；它消费 `AI Gateway` 输出的规范化聊天事件，不拥有 provider、凭据或运行时动作调度
+- `view=gallery-preview`：进入 `src/pet-gallery-preview-app.ts`，作为独立图库预览入口；它只承接图库图片详情、缩放、命名编辑与跨窗口同步
+- `view=playground`：进入 `src/pet-playground-app.ts`，作为浏览器隔离的 UI / demo 试验场；它不是正式桌宠运行时或长期 authoring 表面，不能反向定义 runtime、suite、preferences 或 control surface 的 canonical contract
 
-主桌宠窗口内部会把控制入口、应用状态、运行时、窗口控制器与视觉框架控制器组合起来；独立控制台窗口则以应用状态 / 偏好设置边界中整理出的当前激活套组为共享配置来源，负责当前桌宠长期定制，并承接动作组层级当前稳定开放的编辑范围：素材、时长与动作模板。
+主桌宠窗口内部会把控制入口、应用状态、运行时、窗口控制器与视觉框架控制器组合起来；独立控制台窗口则以应用状态 / 偏好设置边界中整理出的当前激活套组为共享配置来源，负责当前桌宠长期定制，并承接动作组层级当前稳定开放的编辑范围：素材、时长与动作模板。AI 聊天、图库预览和 playground 都是辅助入口：前两者是可由主窗口或控制台打开的独立 surface，playground 仅服务开发期隔离验证。
 
 ## 核心模块
 
@@ -84,10 +86,16 @@
 
 负责“前端怎么获得桌面窗口能力”。
 
+详细边界见 `docs/architecture/host-shell-windowing.md`。
+
 当前主要代码位置：
 
 - `src/pet-window.ts`
+- `src/pet-console-window.ts`
+- `src/pet-chat-window.ts`
+- `src/pet-gallery-preview-window.ts`
 - `src-tauri/src/lib.rs`
+- `src-tauri/tauri.conf.json`
 - `src-tauri/capabilities/default.json`
 
 ### AI Gateway
@@ -112,7 +120,7 @@
 
 ## 关键依赖规则
 
-- `src/main.ts` 只负责入口选择，不承担业务决策
+- `src/main.ts` 只负责入口选择，不承担业务决策；新增 `view` 必须在本总览中说明长期边界，尤其要区分正式 surface、辅助 surface 与开发期 playground
 - `App State / Preferences` 负责共享配置的读写、默认值、套组数据空间与跨窗口同步边界
 - `Pet Runtime` 决定模式、动作、休息循环和素材切换
 - `Control Surface` 只表达命令、导航和 authoring 入口，不直接决定桌宠内部行为或整体行为主线
@@ -123,10 +131,12 @@
 
 ### 入口与装配
 
-- `src/main.ts`：按 `view` 切换主桌宠、控制台与图库预览
+- `src/main.ts`：按 `view` 切换主桌宠、控制台、AI 聊天、图库预览与浏览器 playground
 - `src/pet-app.ts`：主桌宠的组合根，负责连接运行时、控制入口、窗口控制、视觉框架控制器与偏好设置回流
 - `src/pet-console-app.ts`：独立控制台界面，作为当前默认的长期 authoring 表面，负责动作组层级的稳定编辑投影与对共享偏好设置的写回
+- `src/pet-chat-app.ts`：AI 聊天窗口 UI，作为聊天 surface 消费规范化聊天事件；provider、凭据和连接诊断边界仍归 `AI Gateway` 与控制台 AI 设置承接
 - `src/pet-gallery-preview-app.ts`：独立图库预览界面
+- `src/pet-playground-app.ts`：浏览器隔离 playground shell，只承载临时 UI demo、样式验证和小交互试验，不作为生产运行时入口或默认 authoring 表面
 
 ### 应用状态与偏好设置
 
@@ -152,6 +162,9 @@
 
 - `src/pet-control-surface.ts`：右键菜单、缩放编辑、设置入口与动作分发
 - `src/pet-console-window.ts`：打开或聚焦独立控制台窗口
+- `src/pet-chat-window.ts`：打开或聚焦 AI 聊天窗口
+- `src/pet-gallery-preview-window.ts`：打开或聚焦图库预览窗口
+- `src/pet-playground-app.ts`：浏览器 playground 入口；不由 Tauri window helper 打开，也不属于控制面默认导航目标
 - `src/pet-app.ts`：把主窗口控制入口接到运行时与共享配置
 - `src/pet-console-app.ts`：独立控制台窗口的长期 authoring 界面
 - `src/pet-chat-app.ts`：AI 聊天窗口 UI，消费规范化聊天事件
@@ -160,8 +173,10 @@
 ### Tauri 壳层
 
 - `src/pet-window.ts`：前端侧窗口控制器封装
-- `src-tauri/src/lib.rs`：Tauri 命令注册与原生 app 激活逻辑
-- `src-tauri/capabilities/default.json`：`main`、`pet-console` 与 `pet-gallery-preview` 窗口能力声明
+- `src/pet-console-window.ts`、`src/pet-chat-window.ts`、`src/pet-gallery-preview-window.ts`：独立窗口创建、聚焦与浏览器 fallback
+- `src-tauri/src/lib.rs`：Tauri 命令注册、原生 app 激活、光标位置与应用退出等原生命令
+- `src-tauri/tauri.conf.json`：主桌宠窗口透明、无边框、置顶、尺寸与 asset protocol 配置
+- `src-tauri/capabilities/default.json`：`main`、`pet-console`、`pet-chat` 与 `pet-gallery-preview` 窗口能力声明
 
 ## 当前架构判断
 
@@ -176,7 +191,7 @@
 - 新的桌宠套组、导入导出和敏感凭据分层规则遵守 `pet-suite-profile-boundary.md` 与 `ai-credential-boundary.md`
 - 新的 LLM provider 接入遵守 `ai-provider-integration.md`，新的聊天流式状态和桌宠表现信号遵守 `ai-chat-runtime-events.md`
 - 新的 AI 驱动桌宠动作、外部 agent 动作调用、MCP / OpenClaw 适配遵守 `ai-pet-action-intents.md`
-- 新的桌面能力进 Tauri 壳层
+- 新的桌面能力进 Tauri 壳层，并同步遵守 `host-shell-windowing.md` 的窗口 label、capability 与原生命令边界
 
 不要重新把职责揉回装配文件，也不要再把“控制入口”“偏好设置存储”“运行时配置消费”混写成同一层。
 
