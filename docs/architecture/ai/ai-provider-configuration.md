@@ -147,12 +147,14 @@ UI 文案应面向普通用户，诊断详情面向排障，但两者都必须�
 
 - `src/ai/ai-provider-registry.ts`：provider catalog
 - `src/ai/ai-settings-store.ts`：app-scoped AI provider settings
+- `src/ai/ai-connection-diagnostic.ts`：连接测试的统一脱敏诊断契约
 - `src/ai/ai-credential-store.ts`：credential store 抽象
 - `src/ai/ai-tauri-credential-persistence.ts`：Tauri keychain persistence
+- `src/ai/ai-tauri-connection-test-runner.ts`：OpenAI-compatible native 连接测试 runner
 - `src/ai/ai-gateway.ts`：聊天事件与错误分类
-- `src/ai/ai-gateway-service.ts`：settings / credential / provider 的装配入口
+- `src/ai/ai-gateway-service.ts`：settings / credential / provider / connection diagnostics 的装配入口
 - `src/ai/ai-tauri-text-chat-runner.ts`：OpenAI-compatible native runner
-- `src-tauri/src/lib.rs`：Tauri native command 和 provider HTTP 请求
+- `src-tauri/src/lib.rs`：Tauri native command、provider HTTP 请求和连接测试诊断
 - `src/pet-console-app.ts`：控制台 AI 设置入口
 - `src/pet-chat-app.ts`：聊天失败摘要展示入口
 
