@@ -133,4 +133,40 @@ describe('pet chat bootstrap', () => {
     expect(root.querySelector('[data-chat-status]')?.textContent).toContain('本地模拟');
     expect(root.querySelector('[data-chat-empty-note]')?.textContent).toContain('当前还没有连接模型');
   });
+
+  it('persists mock chat history in renderer storage across chat mounts', async () => {
+    vi.useFakeTimers();
+    window.localStorage.clear();
+
+    try {
+      const firstRoot = document.createElement('div');
+      const secondRoot = document.createElement('div');
+      const createResponder = vi.fn<() => Promise<PetChatResponder>>(async () => {
+        throw new Error('Tauri API unavailable in browser preview');
+      });
+
+      await mountDefaultPetChatApp(firstRoot, { createResponder });
+
+      const input = firstRoot.querySelector<HTMLTextAreaElement>('[data-chat-input]');
+      const send = firstRoot.querySelector<HTMLButtonElement>('[data-chat-send]');
+
+      if (!input || !send) {
+        throw new Error('Expected chat composer controls to mount');
+      }
+
+      input.value = '这次会被保存吗？';
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      send.click();
+      await vi.advanceTimersByTimeAsync(650);
+
+      await mountDefaultPetChatApp(secondRoot, { createResponder });
+
+      expect(secondRoot.querySelector('[data-chat-history-panel]')?.textContent).toContain('这次会被保存吗？');
+      expect(secondRoot.querySelector('[data-chat-messages]')?.textContent).toContain('这次会被保存吗？');
+      expect(secondRoot.querySelector('[data-chat-messages]')?.textContent).toContain('我听到啦。等接上模型后，我就能更认真地陪你聊天了。');
+    } finally {
+      window.localStorage.clear();
+      vi.useRealTimers();
+    }
+  });
 });

@@ -1,543 +1,691 @@
 // @vitest-environment jsdom
 
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { AiChatEvent } from './ai/ai-chat-events';
-import { mountPetChatApp } from './pet-chat-app';
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { AiChatEvent } from "./ai/ai-chat-events";
+import { mountPetChatApp } from "./pet-chat-app";
+import { createMemoryPetChatHistoryStore } from "./pet-chat-history-store";
 
-async function* streamEvents(events: readonly AiChatEvent[]): AsyncIterable<AiChatEvent> {
-  for (const event of events) {
-    yield event;
-  }
+async function* streamEvents(
+	events: readonly AiChatEvent[],
+): AsyncIterable<AiChatEvent> {
+	for (const event of events) {
+		yield event;
+	}
 }
 
-describe('pet-chat-app', () => {
-  beforeEach(() => {
-    vi.useFakeTimers();
-  });
-
-  afterEach(() => {
-    vi.useRealTimers();
-  });
-
-  it('renders the frontend-only chat shell with an initial pet message', () => {
-    const root = document.createElement('div');
-
-    mountPetChatApp(root);
-
-    expect(root.querySelector('.pet-chat-shell')).not.toBeNull();
-    const headerAvatar = root.querySelector('.pet-chat-header__avatar');
-    expect(headerAvatar).not.toBeNull();
-    expect(headerAvatar?.textContent).toContain('宠');
-    expect(root.querySelector('[data-chat-status]')?.textContent).toContain('本地模拟');
-    expect(root.querySelector('[data-chat-empty-note]')?.textContent).toContain('当前还没有连接模型');
-    expect(root.querySelector('[data-chat-messages]')?.getAttribute('role')).toBe('log');
-    expect(root.querySelectorAll('[data-chat-message]')).toHaveLength(1);
-    expect(root.textContent).toContain('你好呀，我在这里。');
-  });
-
-  it('renders a chat history rail with new conversation and current session affordances', () => {
-    const root = document.createElement('div');
-
-    mountPetChatApp(root);
-
-    const historyPanel = root.querySelector('[data-chat-history-panel]');
-    const newSession = root.querySelector<HTMLButtonElement>('[data-chat-new-session]');
-    const sessionRows = root.querySelectorAll('[data-chat-session-row]');
-
-    expect(historyPanel).not.toBeNull();
-    expect(historyPanel?.textContent).toContain('聊天记录');
-    expect(newSession?.textContent).toContain('新建会话');
-    expect(sessionRows).toHaveLength(1);
-    expect(sessionRows[0]?.getAttribute('aria-current')).toBe('page');
-    expect(sessionRows[0]?.textContent).toContain('当前会话');
-    expect(sessionRows[0]?.textContent).toContain('1 条消息');
-    expect(root.querySelector('[data-chat-load-more]')?.textContent).toContain('加载更多');
-  });
-
-  it('starts a new conversation while keeping the previous chat selectable in history', async () => {
-    const root = document.createElement('div');
-    mountPetChatApp(root);
-
-    const input = root.querySelector<HTMLTextAreaElement>('[data-chat-input]');
-    const send = root.querySelector<HTMLButtonElement>('[data-chat-send]');
-
-    if (!input || !send) {
-      throw new Error('Expected chat composer controls to mount');
-    }
-
-    input.value = '今天一起工作吗？';
-    input.dispatchEvent(new Event('input', { bubbles: true }));
-    send.click();
-
-    await vi.advanceTimersByTimeAsync(650);
-
-    root.querySelector<HTMLButtonElement>('[data-chat-new-session]')?.click();
-
-    const activeMessages = root.querySelector('[data-chat-messages]');
-    expect(activeMessages?.textContent).toContain('你好呀，我在这里。');
-    expect(activeMessages?.textContent).not.toContain('今天一起工作吗？');
-    expect(root.querySelectorAll('[data-chat-session-row]')).toHaveLength(2);
-    expect(root.querySelector('[data-chat-history-panel]')?.textContent).toContain('今天一起工作吗？');
-
-    const archivedSession = Array.from(root.querySelectorAll<HTMLButtonElement>('[data-chat-session-row]')).find((row) =>
-      row.textContent?.includes('今天一起工作吗？'),
-    );
-    archivedSession?.click();
-
-    expect(root.querySelector('[data-chat-messages]')?.textContent).toContain('今天一起工作吗？');
-    expect(root.querySelector('[data-chat-messages]')?.textContent).toContain('我听到啦。等接上模型后，我就能更认真地陪你聊天了。');
-  });
-
-  it('keeps the top intro focused without quick starter prompt buttons', () => {
-    const root = document.createElement('div');
-    mountPetChatApp(root);
-
-    const input = root.querySelector<HTMLTextAreaElement>('[data-chat-input]');
-    const send = root.querySelector<HTMLButtonElement>('[data-chat-send]');
-
-    if (!input || !send) {
-      throw new Error('Expected chat composer controls to mount');
-    }
-
-    expect(root.querySelector('[data-chat-suggestion]')).toBeNull();
-    expect(input.value).toBe('');
-    expect(send.disabled).toBe(true);
-    expect(root.querySelectorAll('[data-chat-message]')).toHaveLength(1);
-  });
-
-  it('keeps send disabled for blank input and enables it for text', () => {
-    const root = document.createElement('div');
-    mountPetChatApp(root);
-
-    const input = root.querySelector<HTMLTextAreaElement>('[data-chat-input]');
-    const send = root.querySelector<HTMLButtonElement>('[data-chat-send]');
-
-    if (!input || !send) {
-      throw new Error('Expected chat composer controls to mount');
-    }
-
-    expect(send.disabled).toBe(true);
-    input.value = '   ';
-    input.dispatchEvent(new Event('input', { bubbles: true }));
-    expect(send.disabled).toBe(true);
-    input.value = '今天一起工作吗？';
-    input.dispatchEvent(new Event('input', { bubbles: true }));
-    expect(send.disabled).toBe(false);
-  });
-
-  it('adds a user message, typing state, and simulated pet reply', async () => {
-    const root = document.createElement('div');
-    mountPetChatApp(root);
-
-    const input = root.querySelector<HTMLTextAreaElement>('[data-chat-input]');
-    const send = root.querySelector<HTMLButtonElement>('[data-chat-send]');
-
-    if (!input || !send) {
-      throw new Error('Expected chat composer controls to mount');
-    }
-
-    input.value = '今天一起工作吗？';
-    input.dispatchEvent(new Event('input', { bubbles: true }));
-    send.click();
-
-    expect(input.value).toBe('');
-    expect(send.disabled).toBe(true);
-    expect(root.querySelector('[data-chat-send]')?.textContent).toContain('思考中');
-    expect(root.textContent).toContain('今天一起工作吗？');
-    expect(root.querySelector('[data-chat-typing]')?.textContent).toContain('正在想怎么回答');
-
-    await vi.advanceTimersByTimeAsync(650);
-
-    expect(root.querySelector('[data-chat-typing]')).toBeNull();
-    expect(root.textContent).toContain('我听到啦。等接上模型后，我就能更认真地陪你聊天了。');
-  });
-
-  it('routes user messages through an injected AI chat responder', async () => {
-    const root = document.createElement('div');
-    const submittedMessages: unknown[] = [];
-
-    mountPetChatApp(root, {
-      respond(input) {
-        submittedMessages.push(input.messages);
-        return streamEvents([
-          {
-            type: 'chat-started',
-            conversationId: 'chat-1',
-            messageId: 'reply-1',
-            suiteId: 'current-suite',
-            providerId: 'openai',
-            modelId: 'gpt-4o-mini',
-          },
-          {
-            type: 'chat-text-delta',
-            conversationId: 'chat-1',
-            messageId: 'reply-1',
-            delta: '当然，',
-          },
-          {
-            type: 'chat-text-delta',
-            conversationId: 'chat-1',
-            messageId: 'reply-1',
-            delta: '我们一起工作。',
-          },
-          {
-            type: 'chat-completed',
-            conversationId: 'chat-1',
-            messageId: 'reply-1',
-          },
-        ]);
-      },
-    });
-
-    const input = root.querySelector<HTMLTextAreaElement>('[data-chat-input]');
-    const send = root.querySelector<HTMLButtonElement>('[data-chat-send]');
-
-    if (!input || !send) {
-      throw new Error('Expected chat composer controls to mount');
-    }
-
-    input.value = '今天一起工作吗？';
-    input.dispatchEvent(new Event('input', { bubbles: true }));
-    send.click();
-
-    expect(root.querySelector('[data-chat-typing]')?.textContent).toContain('正在想怎么回答');
-
-    await vi.waitFor(() => {
-      expect(root.querySelector('[data-chat-typing]')).toBeNull();
-      expect(root.textContent).toContain('当然，我们一起工作。');
-    });
-    expect(submittedMessages).toEqual([
-      [
-        {
-          role: 'user',
-          content: '今天一起工作吗？',
-        },
-      ],
-    ]);
-    expect(root.querySelector('[data-chat-status]')?.textContent).toContain('AI 连接');
-    expect(root.querySelector('[data-chat-empty-note]')?.textContent).toContain('流式回复');
-  });
-
-  it('forwards pet emotion suggestions without adding chat history messages', async () => {
-    const root = document.createElement('div');
-    const onPetEmotionSuggested = vi.fn();
-
-    mountPetChatApp(root, {
-      onPetEmotionSuggested,
-      respond() {
-        return streamEvents([
-          {
-            type: 'chat-started',
-            conversationId: 'chat-1',
-            messageId: 'reply-1',
-            suiteId: 'current-suite',
-            providerId: 'openai',
-            modelId: 'gpt-4o-mini',
-          },
-          {
-            type: 'chat-text-delta',
-            conversationId: 'chat-1',
-            messageId: 'reply-1',
-            delta: '当然可以。',
-          },
-          {
-            type: 'pet-emotion-suggested',
-            conversationId: 'chat-1',
-            emotion: 'happy',
-            intensity: 'medium',
-            reason: 'assistant-reply',
-          },
-          {
-            type: 'chat-completed',
-            conversationId: 'chat-1',
-            messageId: 'reply-1',
-          },
-        ]);
-      },
-    });
-
-    const input = root.querySelector<HTMLTextAreaElement>('[data-chat-input]');
-    const send = root.querySelector<HTMLButtonElement>('[data-chat-send]');
-
-    if (!input || !send) {
-      throw new Error('Expected chat composer controls to mount');
-    }
-
-    input.value = '陪我一下';
-    input.dispatchEvent(new Event('input', { bubbles: true }));
-    send.click();
-
-    await vi.waitFor(() => {
-      expect(onPetEmotionSuggested).toHaveBeenCalledWith({
-        type: 'pet-emotion-suggested',
-        conversationId: 'chat-1',
-        emotion: 'happy',
-        intensity: 'medium',
-        reason: 'assistant-reply',
-      });
-      expect(root.querySelector('[data-chat-typing]')).toBeNull();
-    });
-
-    expect(root.textContent).toContain('当然可以。');
-    expect(root.querySelectorAll('[data-chat-message]')).toHaveLength(3);
-  });
-
-  it('forwards pet action suggestions without adding chat history messages', async () => {
-    const root = document.createElement('div');
-    const onPetActionSuggested = vi.fn();
-
-    mountPetChatApp(root, {
-      onPetActionSuggested,
-      respond() {
-        return streamEvents([
-          {
-            type: 'chat-text-delta',
-            conversationId: 'chat-1',
-            messageId: 'reply-1',
-            delta: '当然可以。',
-          },
-          {
-            type: 'pet-action-suggested',
-            conversationId: 'chat-1',
-            intent: {
-              schemaVersion: 1,
-              conversationId: 'chat-1',
-              suiteId: 'current-suite',
-              source: 'classifier',
-              reason: 'assistant-reply',
-              actionToken: 'feedback-shy',
-              emotion: 'shy',
-              intensity: 'low',
-              fallbackEmotion: 'shy',
-              confidence: 0.7,
-            },
-          },
-          {
-            type: 'chat-completed',
-            conversationId: 'chat-1',
-            messageId: 'reply-1',
-          },
-        ]);
-      },
-    });
-
-    const input = root.querySelector<HTMLTextAreaElement>('[data-chat-input]');
-    const send = root.querySelector<HTMLButtonElement>('[data-chat-send]');
-
-    if (!input || !send) {
-      throw new Error('Expected chat composer controls to mount');
-    }
-
-    input.value = '陪我一下';
-    input.dispatchEvent(new Event('input', { bubbles: true }));
-    send.click();
-
-    await vi.waitFor(() => {
-      expect(onPetActionSuggested).toHaveBeenCalledWith({
-        type: 'pet-action-suggested',
-        conversationId: 'chat-1',
-        intent: {
-          schemaVersion: 1,
-          conversationId: 'chat-1',
-          suiteId: 'current-suite',
-          source: 'classifier',
-          reason: 'assistant-reply',
-          actionToken: 'feedback-shy',
-          emotion: 'shy',
-          intensity: 'low',
-          fallbackEmotion: 'shy',
-          confidence: 0.7,
-        },
-      });
-      expect(root.querySelector('[data-chat-typing]')).toBeNull();
-    });
-
-    expect(root.textContent).toContain('当然可以。');
-    expect(root.querySelectorAll('[data-chat-message]')).toHaveLength(3);
-  });
-
-  it('renders a recoverable AI chat failure without leaking raw provider details', async () => {
-    const root = document.createElement('div');
-
-    mountPetChatApp(root, {
-      respond() {
-        return streamEvents([
-          {
-            type: 'chat-started',
-            conversationId: 'chat-1',
-            messageId: 'reply-1',
-            suiteId: 'current-suite',
-            providerId: 'openai',
-            modelId: 'gpt-4o-mini',
-          },
-          {
-            type: 'chat-failed',
-            conversationId: 'chat-1',
-            error: 'missing-credential',
-            recoverable: true,
-          },
-        ]);
-      },
-    });
-
-    const input = root.querySelector<HTMLTextAreaElement>('[data-chat-input]');
-    const send = root.querySelector<HTMLButtonElement>('[data-chat-send]');
-
-    if (!input || !send) {
-      throw new Error('Expected chat composer controls to mount');
-    }
-
-    input.value = '在吗？';
-    input.dispatchEvent(new Event('input', { bubbles: true }));
-    send.click();
-
-    await vi.waitFor(() => {
-      expect(root.querySelector('[data-chat-typing]')).toBeNull();
-      expect(root.textContent).toContain('需要先补充本机 AI 连接设置');
-    });
-    expect(root.textContent).not.toContain('api-key');
-    expect(root.textContent).not.toContain('Authorization');
-  });
-
-  it('keeps recoverable AI failure copy out of the next model request', async () => {
-    const root = document.createElement('div');
-    const submittedMessages: unknown[] = [];
-
-    mountPetChatApp(root, {
-      respond(input) {
-        submittedMessages.push(input.messages);
-
-        if (submittedMessages.length === 1) {
-          return streamEvents([
-            {
-              type: 'chat-failed',
-              conversationId: 'chat-1',
-              error: 'missing-credential',
-              recoverable: true,
-            },
-          ]);
-        }
-
-        return streamEvents([
-          {
-            type: 'chat-text-delta',
-            conversationId: 'chat-2',
-            messageId: 'reply-2',
-            delta: '重新连接后可以继续。',
-          },
-          {
-            type: 'chat-completed',
-            conversationId: 'chat-2',
-            messageId: 'reply-2',
-          },
-        ]);
-      },
-    });
-
-    const input = root.querySelector<HTMLTextAreaElement>('[data-chat-input]');
-    const send = root.querySelector<HTMLButtonElement>('[data-chat-send]');
-
-    if (!input || !send) {
-      throw new Error('Expected chat composer controls to mount');
-    }
-
-    input.value = '第一次';
-    input.dispatchEvent(new Event('input', { bubbles: true }));
-    send.click();
-    await vi.waitFor(() => expect(root.textContent).toContain('需要先补充本机 AI 连接设置'));
-
-    const nextInput = root.querySelector<HTMLTextAreaElement>('[data-chat-input]');
-    const nextSend = root.querySelector<HTMLButtonElement>('[data-chat-send]');
-
-    if (!nextInput || !nextSend) {
-      throw new Error('Expected chat composer controls to remount');
-    }
-
-    nextInput.value = '第二次';
-    nextInput.dispatchEvent(new Event('input', { bubbles: true }));
-    nextSend.click();
-
-    await vi.waitFor(() => expect(root.textContent).toContain('重新连接后可以继续。'));
-    expect(submittedMessages[1]).toEqual([
-      { role: 'user', content: '第一次' },
-      { role: 'user', content: '第二次' },
-    ]);
-  });
-
-  it('preserves draft input while streaming deltas re-render the chat shell', async () => {
-    const root = document.createElement('div');
-    let releaseNextDelta: (() => void) | undefined;
-
-    async function* delayedStream(): AsyncIterable<AiChatEvent> {
-      yield {
-        type: 'chat-text-delta',
-        conversationId: 'chat-1',
-        messageId: 'reply-1',
-        delta: '第一段',
-      };
-      await new Promise<void>((resolve) => {
-        releaseNextDelta = resolve;
-      });
-      yield {
-        type: 'chat-text-delta',
-        conversationId: 'chat-1',
-        messageId: 'reply-1',
-        delta: '第二段',
-      };
-      yield {
-        type: 'chat-completed',
-        conversationId: 'chat-1',
-        messageId: 'reply-1',
-      };
-    }
-
-    mountPetChatApp(root, {
-      respond() {
-        return delayedStream();
-      },
-    });
-
-    const input = root.querySelector<HTMLTextAreaElement>('[data-chat-input]');
-    const send = root.querySelector<HTMLButtonElement>('[data-chat-send]');
-
-    if (!input || !send) {
-      throw new Error('Expected chat composer controls to mount');
-    }
-
-    input.value = '发出的消息';
-    input.dispatchEvent(new Event('input', { bubbles: true }));
-    send.click();
-
-    await vi.waitFor(() => expect(root.textContent).toContain('第一段'));
-
-    const streamingInput = root.querySelector<HTMLTextAreaElement>('[data-chat-input]');
-    if (!streamingInput) {
-      throw new Error('Expected chat input to remount during streaming');
-    }
-
-    streamingInput.value = '下一条草稿';
-    streamingInput.dispatchEvent(new Event('input', { bubbles: true }));
-    releaseNextDelta?.();
-
-    await vi.waitFor(() => expect(root.textContent).toContain('第一段第二段'));
-    expect(root.querySelector<HTMLTextAreaElement>('[data-chat-input]')?.value).toBe('下一条草稿');
-  });
-
-  it('sends with Enter and preserves newlines with Shift+Enter', () => {
-    const root = document.createElement('div');
-    mountPetChatApp(root);
-
-    const input = root.querySelector<HTMLTextAreaElement>('[data-chat-input]');
-    if (!input) {
-      throw new Error('Expected chat input to mount');
-    }
-
-    input.value = '第一行';
-    input.dispatchEvent(new Event('input', { bubbles: true }));
-    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', shiftKey: true, bubbles: true }));
-    expect(root.querySelectorAll('[data-chat-message]')).toHaveLength(1);
-
-    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
-    expect(root.textContent).toContain('第一行');
-  });
+describe("pet-chat-app", () => {
+	beforeEach(() => {
+		vi.useFakeTimers();
+	});
+
+	afterEach(() => {
+		vi.useRealTimers();
+	});
+
+	it("renders the frontend-only chat shell with an initial pet message", () => {
+		const root = document.createElement("div");
+
+		mountPetChatApp(root);
+
+		expect(root.querySelector(".pet-chat-shell")).not.toBeNull();
+		const headerAvatar = root.querySelector(".pet-chat-header__avatar");
+		expect(headerAvatar).not.toBeNull();
+		expect(headerAvatar?.textContent).toContain("宠");
+		expect(root.querySelector("[data-chat-status]")?.textContent).toContain(
+			"本地模拟",
+		);
+		expect(root.querySelector("[data-chat-empty-note]")?.textContent).toContain(
+			"当前还没有连接模型",
+		);
+		expect(
+			root.querySelector("[data-chat-messages]")?.getAttribute("role"),
+		).toBe("log");
+		expect(root.querySelectorAll("[data-chat-message]")).toHaveLength(1);
+		expect(root.textContent).toContain("你好呀，我在这里。");
+	});
+
+	it("renders a chat history rail with new conversation and current session affordances", () => {
+		const root = document.createElement("div");
+
+		mountPetChatApp(root);
+
+		const historyPanel = root.querySelector("[data-chat-history-panel]");
+		const newSession = root.querySelector<HTMLButtonElement>(
+			"[data-chat-new-session]",
+		);
+		const sessionRows = root.querySelectorAll("[data-chat-session-row]");
+
+		expect(historyPanel).not.toBeNull();
+		expect(historyPanel?.textContent).toContain("聊天记录");
+		expect(newSession?.textContent).toContain("新建会话");
+		expect(sessionRows).toHaveLength(1);
+		expect(sessionRows[0]?.getAttribute("aria-current")).toBe("page");
+		expect(sessionRows[0]?.textContent).toContain("当前会话");
+		expect(sessionRows[0]?.textContent).toContain("1 条消息");
+		expect(root.querySelector("[data-chat-load-more]")?.textContent).toContain(
+			"加载更多",
+		);
+	});
+
+	it("starts a new conversation while keeping the previous chat selectable in history", async () => {
+		const root = document.createElement("div");
+		mountPetChatApp(root);
+
+		const input = root.querySelector<HTMLTextAreaElement>("[data-chat-input]");
+		const send = root.querySelector<HTMLButtonElement>("[data-chat-send]");
+
+		if (!input || !send) {
+			throw new Error("Expected chat composer controls to mount");
+		}
+
+		input.value = "今天一起工作吗？";
+		input.dispatchEvent(new Event("input", { bubbles: true }));
+		send.click();
+
+		await vi.advanceTimersByTimeAsync(650);
+
+		root.querySelector<HTMLButtonElement>("[data-chat-new-session]")?.click();
+
+		const activeMessages = root.querySelector("[data-chat-messages]");
+		expect(activeMessages?.textContent).toContain("你好呀，我在这里。");
+		expect(activeMessages?.textContent).not.toContain("今天一起工作吗？");
+		expect(root.querySelectorAll("[data-chat-session-row]")).toHaveLength(2);
+		expect(
+			root.querySelector("[data-chat-history-panel]")?.textContent,
+		).toContain("今天一起工作吗？");
+
+		const archivedSession = Array.from(
+			root.querySelectorAll<HTMLButtonElement>("[data-chat-session-row]"),
+		).find((row) => row.textContent?.includes("今天一起工作吗？"));
+		archivedSession?.click();
+
+		expect(root.querySelector("[data-chat-messages]")?.textContent).toContain(
+			"今天一起工作吗？",
+		);
+		expect(root.querySelector("[data-chat-messages]")?.textContent).toContain(
+			"我听到啦。等接上模型后，我就能更认真地陪你聊天了。",
+		);
+	});
+
+	it("loads existing conversations from a chat history store", () => {
+		const root = document.createElement("div");
+		const chatHistoryStore = createMemoryPetChatHistoryStore({
+			schemaVersion: 1,
+			sessions: [
+				{
+					id: "session-1",
+					title: "今天一起工作吗？",
+					createdAt: "2026-04-30T10:00:00.000Z",
+					updatedAt: "2026-04-30T10:01:00.000Z",
+					currentMessageId: "message-2",
+					messages: [
+						{
+							id: "message-1",
+							role: "user",
+							content: "今天一起工作吗？",
+							createdAt: "2026-04-30T10:00:00.000Z",
+							includeInAiHistory: true,
+						},
+						{
+							id: "message-2",
+							role: "assistant",
+							content: "当然，我们一起工作。",
+							createdAt: "2026-04-30T10:01:00.000Z",
+							parentId: "message-1",
+							includeInAiHistory: true,
+						},
+					],
+				},
+			],
+		});
+
+		mountPetChatApp(root, { chatHistoryStore });
+
+		expect(
+			root.querySelector("[data-chat-history-panel]")?.textContent,
+		).toContain("今天一起工作吗？");
+		expect(root.querySelector("[data-chat-messages]")?.textContent).toContain(
+			"今天一起工作吗？",
+		);
+		expect(root.querySelector("[data-chat-messages]")?.textContent).toContain(
+			"当然，我们一起工作。",
+		);
+		expect(
+			root.querySelector("[data-chat-messages]")?.textContent,
+		).not.toContain("你好呀，我在这里。");
+	});
+
+	it("saves new simulated conversations to the chat history store", async () => {
+		const root = document.createElement("div");
+		const chatHistoryStore = createMemoryPetChatHistoryStore();
+
+		mountPetChatApp(root, { chatHistoryStore });
+
+		const input = root.querySelector<HTMLTextAreaElement>("[data-chat-input]");
+		const send = root.querySelector<HTMLButtonElement>("[data-chat-send]");
+
+		if (!input || !send) {
+			throw new Error("Expected chat composer controls to mount");
+		}
+
+		input.value = "今天一起工作吗？";
+		input.dispatchEvent(new Event("input", { bubbles: true }));
+		send.click();
+
+		await vi.advanceTimersByTimeAsync(650);
+
+		const snapshot = chatHistoryStore.getSnapshot();
+		expect(snapshot.sessions).toHaveLength(1);
+		expect(snapshot.sessions[0]?.title).toBe("今天一起工作吗？");
+		expect(
+			snapshot.sessions[0]?.messages.map((message) => ({
+				role: message.role,
+				content: message.content,
+				includeInAiHistory: message.includeInAiHistory,
+				parentId: message.parentId,
+			})),
+		).toEqual([
+			{
+				role: "assistant",
+				content:
+					"你好呀，我在这里。现在还是前端预览模式，但我已经准备好陪你聊天了。",
+				includeInAiHistory: false,
+				parentId: undefined,
+			},
+			{
+				role: "user",
+				content: "今天一起工作吗？",
+				includeInAiHistory: true,
+				parentId: "message-1",
+			},
+			{
+				role: "assistant",
+				content: "我听到啦。等接上模型后，我就能更认真地陪你聊天了。",
+				includeInAiHistory: true,
+				parentId: "message-2",
+			},
+		]);
+		expect(snapshot.sessions[0]?.currentMessageId).toBe("message-3");
+	});
+
+	it("keeps the top intro focused without quick starter prompt buttons", () => {
+		const root = document.createElement("div");
+		mountPetChatApp(root);
+
+		const input = root.querySelector<HTMLTextAreaElement>("[data-chat-input]");
+		const send = root.querySelector<HTMLButtonElement>("[data-chat-send]");
+
+		if (!input || !send) {
+			throw new Error("Expected chat composer controls to mount");
+		}
+
+		expect(root.querySelector("[data-chat-suggestion]")).toBeNull();
+		expect(input.value).toBe("");
+		expect(send.disabled).toBe(true);
+		expect(root.querySelectorAll("[data-chat-message]")).toHaveLength(1);
+	});
+
+	it("keeps send disabled for blank input and enables it for text", () => {
+		const root = document.createElement("div");
+		mountPetChatApp(root);
+
+		const input = root.querySelector<HTMLTextAreaElement>("[data-chat-input]");
+		const send = root.querySelector<HTMLButtonElement>("[data-chat-send]");
+
+		if (!input || !send) {
+			throw new Error("Expected chat composer controls to mount");
+		}
+
+		expect(send.disabled).toBe(true);
+		input.value = "   ";
+		input.dispatchEvent(new Event("input", { bubbles: true }));
+		expect(send.disabled).toBe(true);
+		input.value = "今天一起工作吗？";
+		input.dispatchEvent(new Event("input", { bubbles: true }));
+		expect(send.disabled).toBe(false);
+	});
+
+	it("adds a user message, typing state, and simulated pet reply", async () => {
+		const root = document.createElement("div");
+		mountPetChatApp(root);
+
+		const input = root.querySelector<HTMLTextAreaElement>("[data-chat-input]");
+		const send = root.querySelector<HTMLButtonElement>("[data-chat-send]");
+
+		if (!input || !send) {
+			throw new Error("Expected chat composer controls to mount");
+		}
+
+		input.value = "今天一起工作吗？";
+		input.dispatchEvent(new Event("input", { bubbles: true }));
+		send.click();
+
+		expect(input.value).toBe("");
+		expect(send.disabled).toBe(true);
+		expect(root.querySelector("[data-chat-send]")?.textContent).toContain(
+			"思考中",
+		);
+		expect(root.textContent).toContain("今天一起工作吗？");
+		expect(root.querySelector("[data-chat-typing]")?.textContent).toContain(
+			"正在想怎么回答",
+		);
+
+		await vi.advanceTimersByTimeAsync(650);
+
+		expect(root.querySelector("[data-chat-typing]")).toBeNull();
+		expect(root.textContent).toContain(
+			"我听到啦。等接上模型后，我就能更认真地陪你聊天了。",
+		);
+	});
+
+	it("routes user messages through an injected AI chat responder", async () => {
+		const root = document.createElement("div");
+		const submittedMessages: unknown[] = [];
+
+		mountPetChatApp(root, {
+			respond(input) {
+				submittedMessages.push(input.messages);
+				return streamEvents([
+					{
+						type: "chat-started",
+						conversationId: "chat-1",
+						messageId: "reply-1",
+						suiteId: "current-suite",
+						providerId: "openai",
+						modelId: "gpt-4o-mini",
+					},
+					{
+						type: "chat-text-delta",
+						conversationId: "chat-1",
+						messageId: "reply-1",
+						delta: "当然，",
+					},
+					{
+						type: "chat-text-delta",
+						conversationId: "chat-1",
+						messageId: "reply-1",
+						delta: "我们一起工作。",
+					},
+					{
+						type: "chat-completed",
+						conversationId: "chat-1",
+						messageId: "reply-1",
+					},
+				]);
+			},
+		});
+
+		const input = root.querySelector<HTMLTextAreaElement>("[data-chat-input]");
+		const send = root.querySelector<HTMLButtonElement>("[data-chat-send]");
+
+		if (!input || !send) {
+			throw new Error("Expected chat composer controls to mount");
+		}
+
+		input.value = "今天一起工作吗？";
+		input.dispatchEvent(new Event("input", { bubbles: true }));
+		send.click();
+
+		expect(root.querySelector("[data-chat-typing]")?.textContent).toContain(
+			"正在想怎么回答",
+		);
+
+		await vi.waitFor(() => {
+			expect(root.querySelector("[data-chat-typing]")).toBeNull();
+			expect(root.textContent).toContain("当然，我们一起工作。");
+		});
+		expect(submittedMessages).toEqual([
+			[
+				{
+					role: "user",
+					content: "今天一起工作吗？",
+				},
+			],
+		]);
+		expect(root.querySelector("[data-chat-status]")?.textContent).toContain(
+			"AI 连接",
+		);
+		expect(root.querySelector("[data-chat-empty-note]")?.textContent).toContain(
+			"流式回复",
+		);
+	});
+
+	it("forwards pet emotion suggestions without adding chat history messages", async () => {
+		const root = document.createElement("div");
+		const onPetEmotionSuggested = vi.fn();
+
+		mountPetChatApp(root, {
+			onPetEmotionSuggested,
+			respond() {
+				return streamEvents([
+					{
+						type: "chat-started",
+						conversationId: "chat-1",
+						messageId: "reply-1",
+						suiteId: "current-suite",
+						providerId: "openai",
+						modelId: "gpt-4o-mini",
+					},
+					{
+						type: "chat-text-delta",
+						conversationId: "chat-1",
+						messageId: "reply-1",
+						delta: "当然可以。",
+					},
+					{
+						type: "pet-emotion-suggested",
+						conversationId: "chat-1",
+						emotion: "happy",
+						intensity: "medium",
+						reason: "assistant-reply",
+					},
+					{
+						type: "chat-completed",
+						conversationId: "chat-1",
+						messageId: "reply-1",
+					},
+				]);
+			},
+		});
+
+		const input = root.querySelector<HTMLTextAreaElement>("[data-chat-input]");
+		const send = root.querySelector<HTMLButtonElement>("[data-chat-send]");
+
+		if (!input || !send) {
+			throw new Error("Expected chat composer controls to mount");
+		}
+
+		input.value = "陪我一下";
+		input.dispatchEvent(new Event("input", { bubbles: true }));
+		send.click();
+
+		await vi.waitFor(() => {
+			expect(onPetEmotionSuggested).toHaveBeenCalledWith({
+				type: "pet-emotion-suggested",
+				conversationId: "chat-1",
+				emotion: "happy",
+				intensity: "medium",
+				reason: "assistant-reply",
+			});
+			expect(root.querySelector("[data-chat-typing]")).toBeNull();
+		});
+
+		expect(root.textContent).toContain("当然可以。");
+		expect(root.querySelectorAll("[data-chat-message]")).toHaveLength(3);
+	});
+
+	it("forwards pet action suggestions without adding chat history messages", async () => {
+		const root = document.createElement("div");
+		const onPetActionSuggested = vi.fn();
+
+		mountPetChatApp(root, {
+			onPetActionSuggested,
+			respond() {
+				return streamEvents([
+					{
+						type: "chat-text-delta",
+						conversationId: "chat-1",
+						messageId: "reply-1",
+						delta: "当然可以。",
+					},
+					{
+						type: "pet-action-suggested",
+						conversationId: "chat-1",
+						intent: {
+							schemaVersion: 1,
+							conversationId: "chat-1",
+							suiteId: "current-suite",
+							source: "classifier",
+							reason: "assistant-reply",
+							actionToken: "feedback-shy",
+							emotion: "shy",
+							intensity: "low",
+							fallbackEmotion: "shy",
+							confidence: 0.7,
+						},
+					},
+					{
+						type: "chat-completed",
+						conversationId: "chat-1",
+						messageId: "reply-1",
+					},
+				]);
+			},
+		});
+
+		const input = root.querySelector<HTMLTextAreaElement>("[data-chat-input]");
+		const send = root.querySelector<HTMLButtonElement>("[data-chat-send]");
+
+		if (!input || !send) {
+			throw new Error("Expected chat composer controls to mount");
+		}
+
+		input.value = "陪我一下";
+		input.dispatchEvent(new Event("input", { bubbles: true }));
+		send.click();
+
+		await vi.waitFor(() => {
+			expect(onPetActionSuggested).toHaveBeenCalledWith({
+				type: "pet-action-suggested",
+				conversationId: "chat-1",
+				intent: {
+					schemaVersion: 1,
+					conversationId: "chat-1",
+					suiteId: "current-suite",
+					source: "classifier",
+					reason: "assistant-reply",
+					actionToken: "feedback-shy",
+					emotion: "shy",
+					intensity: "low",
+					fallbackEmotion: "shy",
+					confidence: 0.7,
+				},
+			});
+			expect(root.querySelector("[data-chat-typing]")).toBeNull();
+		});
+
+		expect(root.textContent).toContain("当然可以。");
+		expect(root.querySelectorAll("[data-chat-message]")).toHaveLength(3);
+	});
+
+	it("renders a recoverable AI chat failure without leaking raw provider details", async () => {
+		const root = document.createElement("div");
+
+		mountPetChatApp(root, {
+			respond() {
+				return streamEvents([
+					{
+						type: "chat-started",
+						conversationId: "chat-1",
+						messageId: "reply-1",
+						suiteId: "current-suite",
+						providerId: "openai",
+						modelId: "gpt-4o-mini",
+					},
+					{
+						type: "chat-failed",
+						conversationId: "chat-1",
+						error: "missing-credential",
+						recoverable: true,
+					},
+				]);
+			},
+		});
+
+		const input = root.querySelector<HTMLTextAreaElement>("[data-chat-input]");
+		const send = root.querySelector<HTMLButtonElement>("[data-chat-send]");
+
+		if (!input || !send) {
+			throw new Error("Expected chat composer controls to mount");
+		}
+
+		input.value = "在吗？";
+		input.dispatchEvent(new Event("input", { bubbles: true }));
+		send.click();
+
+		await vi.waitFor(() => {
+			expect(root.querySelector("[data-chat-typing]")).toBeNull();
+			expect(root.textContent).toContain("需要先补充本机 AI 连接设置");
+		});
+		expect(root.textContent).not.toContain("api-key");
+		expect(root.textContent).not.toContain("Authorization");
+	});
+
+	it("keeps recoverable AI failure copy out of the next model request", async () => {
+		const root = document.createElement("div");
+		const submittedMessages: unknown[] = [];
+
+		mountPetChatApp(root, {
+			respond(input) {
+				submittedMessages.push(input.messages);
+
+				if (submittedMessages.length === 1) {
+					return streamEvents([
+						{
+							type: "chat-failed",
+							conversationId: "chat-1",
+							error: "missing-credential",
+							recoverable: true,
+						},
+					]);
+				}
+
+				return streamEvents([
+					{
+						type: "chat-text-delta",
+						conversationId: "chat-2",
+						messageId: "reply-2",
+						delta: "重新连接后可以继续。",
+					},
+					{
+						type: "chat-completed",
+						conversationId: "chat-2",
+						messageId: "reply-2",
+					},
+				]);
+			},
+		});
+
+		const input = root.querySelector<HTMLTextAreaElement>("[data-chat-input]");
+		const send = root.querySelector<HTMLButtonElement>("[data-chat-send]");
+
+		if (!input || !send) {
+			throw new Error("Expected chat composer controls to mount");
+		}
+
+		input.value = "第一次";
+		input.dispatchEvent(new Event("input", { bubbles: true }));
+		send.click();
+		await vi.waitFor(() =>
+			expect(root.textContent).toContain("需要先补充本机 AI 连接设置"),
+		);
+
+		const nextInput =
+			root.querySelector<HTMLTextAreaElement>("[data-chat-input]");
+		const nextSend = root.querySelector<HTMLButtonElement>("[data-chat-send]");
+
+		if (!nextInput || !nextSend) {
+			throw new Error("Expected chat composer controls to remount");
+		}
+
+		nextInput.value = "第二次";
+		nextInput.dispatchEvent(new Event("input", { bubbles: true }));
+		nextSend.click();
+
+		await vi.waitFor(() =>
+			expect(root.textContent).toContain("重新连接后可以继续。"),
+		);
+		expect(submittedMessages[1]).toEqual([
+			{ role: "user", content: "第一次" },
+			{ role: "user", content: "第二次" },
+		]);
+	});
+
+	it("preserves draft input while streaming deltas re-render the chat shell", async () => {
+		const root = document.createElement("div");
+		let releaseNextDelta: (() => void) | undefined;
+
+		async function* delayedStream(): AsyncIterable<AiChatEvent> {
+			yield {
+				type: "chat-text-delta",
+				conversationId: "chat-1",
+				messageId: "reply-1",
+				delta: "第一段",
+			};
+			await new Promise<void>((resolve) => {
+				releaseNextDelta = resolve;
+			});
+			yield {
+				type: "chat-text-delta",
+				conversationId: "chat-1",
+				messageId: "reply-1",
+				delta: "第二段",
+			};
+			yield {
+				type: "chat-completed",
+				conversationId: "chat-1",
+				messageId: "reply-1",
+			};
+		}
+
+		mountPetChatApp(root, {
+			respond() {
+				return delayedStream();
+			},
+		});
+
+		const input = root.querySelector<HTMLTextAreaElement>("[data-chat-input]");
+		const send = root.querySelector<HTMLButtonElement>("[data-chat-send]");
+
+		if (!input || !send) {
+			throw new Error("Expected chat composer controls to mount");
+		}
+
+		input.value = "发出的消息";
+		input.dispatchEvent(new Event("input", { bubbles: true }));
+		send.click();
+
+		await vi.waitFor(() => expect(root.textContent).toContain("第一段"));
+
+		const streamingInput =
+			root.querySelector<HTMLTextAreaElement>("[data-chat-input]");
+		if (!streamingInput) {
+			throw new Error("Expected chat input to remount during streaming");
+		}
+
+		streamingInput.value = "下一条草稿";
+		streamingInput.dispatchEvent(new Event("input", { bubbles: true }));
+		releaseNextDelta?.();
+
+		await vi.waitFor(() => expect(root.textContent).toContain("第一段第二段"));
+		expect(
+			root.querySelector<HTMLTextAreaElement>("[data-chat-input]")?.value,
+		).toBe("下一条草稿");
+	});
+
+	it("sends with Enter and preserves newlines with Shift+Enter", () => {
+		const root = document.createElement("div");
+		mountPetChatApp(root);
+
+		const input = root.querySelector<HTMLTextAreaElement>("[data-chat-input]");
+		if (!input) {
+			throw new Error("Expected chat input to mount");
+		}
+
+		input.value = "第一行";
+		input.dispatchEvent(new Event("input", { bubbles: true }));
+		input.dispatchEvent(
+			new KeyboardEvent("keydown", {
+				key: "Enter",
+				shiftKey: true,
+				bubbles: true,
+			}),
+		);
+		expect(root.querySelectorAll("[data-chat-message]")).toHaveLength(1);
+
+		input.dispatchEvent(
+			new KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
+		);
+		expect(root.textContent).toContain("第一行");
+	});
 });
