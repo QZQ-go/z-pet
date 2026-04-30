@@ -11,7 +11,7 @@
 
 它的核心结论是：**不要为每家 provider 手写一套聊天 HTTP client；应采用 OpenCode 风格的 provider registry + AI SDK provider adapter + 少量兼容转换层。**
 
-这篇文档只定义 provider 接入路线。API key 与敏感凭据边界由 `docs/architecture/ai-credential-boundary.md` 定义；聊天结果如何变成桌宠情绪和动作事件由 `docs/architecture/ai-chat-runtime-events.md` 定义；模型 tool/function calling、structured JSON 和外部 agent payload 如何收口成受控动作意图由 `docs/architecture/ai-pet-action-intents.md` 定义。
+这篇文档只定义 provider 接入路线。API key 与敏感凭据边界由 `docs/architecture/ai/ai-credential-boundary.md` 定义；聊天结果如何变成桌宠情绪和动作事件由 `docs/architecture/ai/ai-chat-runtime-events.md` 定义；模型 tool/function calling、structured JSON 和外部 agent payload 如何收口成受控动作意图由 `docs/architecture/ai/ai-pet-action-intents.md` 定义。
 
 ## Route Decision
 
@@ -193,9 +193,9 @@ Provider Integration 层应把错误分成应用可理解的类别：
 
 - 聊天窗口 UI 布局
 - 桌宠情绪和动作的具体素材映射
-- API key 的具体系统 keychain 命令实现由 `docs/architecture/ai-credential-boundary.md` 和 `src/ai/ai-tauri-credential-persistence.ts` 承接
+- API key 的具体系统 keychain 命令实现由 `docs/architecture/ai/ai-credential-boundary.md` 和 `src/ai/ai-tauri-credential-persistence.ts` 承接
 - OpenClaw / MCP / 外部 agent gateway 的完整协议
-- `PetActionIntent` / dispatcher 的内部动作意图链路；该边界由 `docs/architecture/ai-pet-action-intents.md` 定义
+- `PetActionIntent` / dispatcher 的内部动作意图链路；该边界由 `docs/architecture/ai/ai-pet-action-intents.md` 定义
 - 云端账号体系或远程同步
 - 让 LLM 任意执行本机命令或修改套组配置
 
@@ -213,9 +213,9 @@ Provider Integration 层应把错误分成应用可理解的类别：
 
 ## Related Docs
 
-- `docs/architecture/ai-gateway.md`
-- `docs/architecture/ai-credential-boundary.md`
-- `docs/architecture/ai-chat-runtime-events.md`
-- `docs/architecture/ai-pet-action-intents.md`
-- `docs/architecture/pet-suite-profile-boundary.md`
+- `docs/architecture/ai/ai-gateway.md`
+- `docs/architecture/ai/ai-credential-boundary.md`
+- `docs/architecture/ai/ai-chat-runtime-events.md`
+- `docs/architecture/ai/ai-pet-action-intents.md`
+- `docs/architecture/state/pet-suite-profile-boundary.md`
 - `docs/product/AI桌宠聊天产品说明.md`

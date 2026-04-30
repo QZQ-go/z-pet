@@ -89,7 +89,7 @@ This document should answer the top-level product questions:
 
 #### Must not include
 
-- runtime ownership details better explained in `docs/architecture/control-surface.md` or `preferences-state.md`
+- runtime ownership details better explained in `docs/architecture/state/control-surface.md` or `preferences-state.md`
 - low-level UI layout rules that belong in `docs/design/control-console-ui-design.md`
 - implementation-file references except where a boundary relationship needs naming
 
@@ -113,7 +113,7 @@ This document should answer the product-model questions:
 #### Must not include
 
 - persistence-field details such as exact JSON keys, migration mechanics, or sanitize logic
-- runtime orchestration contracts that belong in `docs/architecture/pet-orchestrator-design.md`
+- runtime orchestration contracts that belong in `docs/architecture/runtime/pet-orchestrator-design.md`
 
 ### 3. `docs/product/桌宠素材编辑流程.md`
 
@@ -164,7 +164,7 @@ The canonical docs should promote durable conclusions from the historical spec c
 
 Primary sources:
 
-- `docs/architecture/control-surface.md`
+- `docs/architecture/state/control-surface.md`
 - `docs/superpowers/specs/2026-04-15-desktop-pet-action-editor-design.md`
 - `docs/superpowers/specs/2026-04-20-action-editor-flat-action-groups-design.md`
 

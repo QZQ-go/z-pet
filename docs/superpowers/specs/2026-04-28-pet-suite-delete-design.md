@@ -3,7 +3,7 @@
 > 日期：2026-04-28
 > 状态：draft-for-implementation
 > 来源产品：`docs/product/桌宠套组产品说明.md`
-> 来源架构：`docs/architecture/pet-suite-profile-boundary.md`
+> 来源架构：`docs/architecture/state/pet-suite-profile-boundary.md`
 
 ## 背景
 
@@ -153,7 +153,7 @@
 
 ### 4. 本轮不删除底层 asset 文件
 
-`docs/architecture/pet-suite-package-and-asset-store.md` 明确指出 app data asset store 的删除与引用计数策略仍待补齐。当前套组删除只删除 suite 记录，不回收相关图片文件，避免误删仍被其他套组引用的资产，也避免把这次需求扩大成 asset GC 设计。
+`docs/architecture/assets/pet-suite-package-and-asset-store.md` 明确指出 app data asset store 的删除与引用计数策略仍待补齐。当前套组删除只删除 suite 记录，不回收相关图片文件，避免误删仍被其他套组引用的资产，也避免把这次需求扩大成 asset GC 设计。
 
 ### 5. 删除失败时必须保持原状态
 

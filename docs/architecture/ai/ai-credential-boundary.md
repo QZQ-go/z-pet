@@ -168,8 +168,8 @@ Tauri 侧系统 keychain 能力封装在 Tauri 命令后面：`ai_get_credential
 
 ## Related Docs
 
-- `docs/architecture/ai-gateway.md`
-- `docs/architecture/ai-provider-integration.md`
-- `docs/architecture/pet-suite-profile-boundary.md`
-- `docs/architecture/preferences-state.md`
+- `docs/architecture/ai/ai-gateway.md`
+- `docs/architecture/ai/ai-provider-integration.md`
+- `docs/architecture/state/pet-suite-profile-boundary.md`
+- `docs/architecture/state/preferences-state.md`
 - `docs/product/AI桌宠聊天产品说明.md`

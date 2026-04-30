@@ -220,9 +220,9 @@ installed asset store 保存 `imageSize`、bounds、mime、hash 和算法版本�
 
 ## Related Docs
 
-- `docs/architecture/pet-image-manager-design.md`
-- `docs/architecture/pet-suite-package-and-asset-store.md`
-- `docs/architecture/pet-suite-profile-boundary.md`
-- `docs/architecture/pet-runtime.md`
-- `docs/architecture/control-surface.md`
+- `docs/architecture/assets/pet-image-manager-design.md`
+- `docs/architecture/assets/pet-suite-package-and-asset-store.md`
+- `docs/architecture/state/pet-suite-profile-boundary.md`
+- `docs/architecture/runtime/pet-runtime.md`
+- `docs/architecture/state/control-surface.md`
 - `docs/issue/2026-04-27-pet-suite-resize-geometry-fallback.md`

@@ -169,10 +169,10 @@ The following map is the recommended first-pass reclassification.
 | Current file | Current role | Target bucket | Action | Rationale |
 | --- | --- | --- | --- | --- |
 | `docs/architecture/overview.md` | architecture | `architecture` | keep | already matches system-overview role |
-| `docs/architecture/pet-runtime.md` | architecture | `architecture` | keep | already describes runtime boundary |
-| `docs/architecture/preferences-state.md` | architecture | `architecture` | keep | already defines persistence/shared-state boundary |
-| `docs/architecture/control-surface.md` | architecture | `architecture` | keep | already defines entry-surface boundary |
-| `docs/architecture/ai-gateway.md` | architecture | `architecture` | keep | already defines future extension boundary |
+| `docs/architecture/runtime/pet-runtime.md` | architecture | `architecture` | keep | already describes runtime boundary |
+| `docs/architecture/state/preferences-state.md` | architecture | `architecture` | keep | already defines persistence/shared-state boundary |
+| `docs/architecture/state/control-surface.md` | architecture | `architecture` | keep | already defines entry-surface boundary |
+| `docs/architecture/ai/ai-gateway.md` | architecture | `architecture` | keep | already defines future extension boundary |
 | `docs/design/DESIGN.md` | visual language | `design` | keep | canonical visual reference |
 | `docs/design/desktop-pet-ui-design.md` | visual / interaction design | `design` | keep | UI-facing card behavior and presentation |
 | `docs/design/control-console-ui-design.md` | visual / interaction design | `design` | keep | console visual language reference |

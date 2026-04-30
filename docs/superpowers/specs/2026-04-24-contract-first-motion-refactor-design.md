@@ -3,7 +3,7 @@
 > 状态：draft  
 > 日期：2026-04-24  
 > 触发问题：`docs/issue/2026-04-24-pet-action-handoff-motion-layer-reset.md`  
-> 上游文档：`docs/architecture/pet-action-handoff-stability.md`、`docs/architecture/pet-action-motion-semantics.md`、`docs/architecture/pet-runtime.md`  
+> 上游文档：`docs/architecture/runtime/pet-action-handoff-stability.md`、`docs/architecture/runtime/pet-action-motion-semantics.md`、`docs/architecture/runtime/pet-runtime.md`  
 > 关联历史方案：`docs/superpowers/specs/2026-04-24-pet-motion-handoff-contract-design.md`、`docs/superpowers/plans/2026-04-24-runtime-motion-layers-implementation.md`、`docs/superpowers/specs/2026-04-24-action-editor-runtime-faithful-preview-design.md`
 
 ## 目标

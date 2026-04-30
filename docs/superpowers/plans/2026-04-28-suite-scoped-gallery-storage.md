@@ -15,9 +15,9 @@
 Read before implementation:
 
 - `docs/issue/2026-04-28-suite-scoped-gallery-storage-boundary.md`
-- `docs/architecture/pet-suite-package-and-asset-store.md`
-- `docs/architecture/pet-suite-profile-boundary.md`
-- `docs/architecture/preferences-state.md`
+- `docs/architecture/assets/pet-suite-package-and-asset-store.md`
+- `docs/architecture/state/pet-suite-profile-boundary.md`
+- `docs/architecture/state/preferences-state.md`
 
 Validated current facts:
 
@@ -993,8 +993,8 @@ Expected: PASS.
 
 **Files:**
 - Modify: `docs/issue/2026-04-28-suite-scoped-gallery-storage-boundary.md`
-- Modify: `docs/architecture/pet-suite-package-and-asset-store.md` if exported package/gallery boundary text changes during implementation
-- Modify: `docs/architecture/preferences-state.md` if `localAppState.galleryItems` is fully removed rather than retained as projection
+- Modify: `docs/architecture/assets/pet-suite-package-and-asset-store.md` if exported package/gallery boundary text changes during implementation
+- Modify: `docs/architecture/state/preferences-state.md` if `localAppState.galleryItems` is fully removed rather than retained as projection
 
 - [ ] **Step 1: Update issue with implemented phases**
 

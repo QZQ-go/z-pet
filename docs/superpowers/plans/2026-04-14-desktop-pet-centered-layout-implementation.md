@@ -533,8 +533,8 @@ Expected: PASS.
 ## Task 8: Run full verification and update docs adjacency if needed
 
 **Files:**
-- Modify: `docs/architecture/control-surface.md`
-- Modify: `docs/architecture/pet-runtime.md`
+- Modify: `docs/architecture/state/control-surface.md`
+- Modify: `docs/architecture/runtime/pet-runtime.md`
 
 - [ ] **Step 1: Update the architecture docs if implementation changed their stated contracts**
 
@@ -556,7 +556,7 @@ Expected: PASS.
 - [ ] **Step 4: Commit**
 
 ```bash
-git add src/pet-stage.ts src/pet-stage.test.ts src/styles.css src/styles.test.ts src/pet-app.ts src/pet-app.test.ts src/pet-geometry.ts src/pet-hit-test.ts src/pet-hit-test.test.ts src/pet-control-surface.ts src/pet-control-surface.test.ts src/pet-window.ts src/pet-window.test.ts docs/architecture/control-surface.md docs/architecture/pet-runtime.md
+git add src/pet-stage.ts src/pet-stage.test.ts src/styles.css src/styles.test.ts src/pet-app.ts src/pet-app.test.ts src/pet-geometry.ts src/pet-hit-test.ts src/pet-hit-test.test.ts src/pet-control-surface.ts src/pet-control-surface.test.ts src/pet-window.ts src/pet-window.test.ts docs/architecture/state/control-surface.md docs/architecture/runtime/pet-runtime.md
 git commit -m "refactor: center desktop pet layout contract"
 ```
 

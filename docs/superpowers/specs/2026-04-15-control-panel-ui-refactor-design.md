@@ -2,7 +2,7 @@
 
 ## Background
 
-The current control panel in this project refers to the standalone Settings window opened from the menu, not the right-click menu itself. In code, this surface is primarily implemented in `src/pet-console-app.ts`, with shared structural and visual primitives in `src/styles.css`, and its role is defined in `docs/architecture/control-surface.md`.
+The current control panel in this project refers to the standalone Settings window opened from the menu, not the right-click menu itself. In code, this surface is primarily implemented in `src/pet-console-app.ts`, with shared structural and visual primitives in `src/styles.css`, and its role is defined in `docs/architecture/state/control-surface.md`.
 
 Today the panel follows a Cursor-inspired language: warm light surfaces, soft borders, card grouping, and a relatively dense multi-panel console layout. That direction made the first version approachable, but it also leaves the surface carrying too much information at once. The next iteration should become more minimal, calmer, and easier to extend without turning into another dense dashboard.
 

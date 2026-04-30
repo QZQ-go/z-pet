@@ -281,10 +281,10 @@ runtime 与 preview 不要求逐 DOM 完全一致，但不能把这张表当成�
 
 ## 与其他文档的关系
 
-- `docs/architecture/pet-action-group-contract.md` 定义动作组 contract、ownership 和 action editor 投影边界
+- `docs/architecture/runtime/pet-action-group-contract.md` 定义动作组 contract、ownership 和 action editor 投影边界
 - 本文补足“同一动作在不同层到底该叫什么”的语义命名规则
-- `docs/architecture/pet-runtime.md` 定义 runtime-aligned preview、unified action item 与 runtime motion layer invariant
-- `docs/architecture/pet-orchestrator-design.md`、`pet-scheduler-design.md` 继续分别负责行为组织和调度时机
+- `docs/architecture/runtime/pet-runtime.md` 定义 runtime-aligned preview、unified action item 与 runtime motion layer invariant
+- `docs/architecture/runtime/pet-orchestrator-design.md`、`pet-scheduler-design.md` 继续分别负责行为组织和调度时机
 
 如果以后继续拆分 `src/pet-playground-action-review-model.ts` 或 `src/pet-motion-contract.ts`，本文件应更新代码位置，但**不要改变这里已经确立的术语边界**，除非上游 contract 本身真的变化。
 

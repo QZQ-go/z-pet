@@ -135,7 +135,7 @@
 - `src/pet-control-surface-settings.ts`：主窗口内嵌设置残留路径的状态编排桥接
 - `src/pet-layout.ts`：主窗口布局合同与窗口尺寸推导
 
-后续引入桌宠套组时，应继续沿用 `docs/architecture/pet-suite-profile-boundary.md` 的分层：套组数据随桌宠切换、复制、导入和导出；窗口布局、临时 UI 草稿和敏感凭据留在本机应用状态或凭据边界。
+后续引入桌宠套组时，应继续沿用 `docs/architecture/state/pet-suite-profile-boundary.md` 的分层：套组数据随桌宠切换、复制、导入和导出；窗口布局、临时 UI 草稿和敏感凭据留在本机应用状态或凭据边界。
 
 ### 运行时与渲染
 

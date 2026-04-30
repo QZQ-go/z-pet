@@ -252,4 +252,4 @@ Verify:
 
 - Spec coverage: the plan covers docs-defined layer mapping, runtime DOM, renderer safety, CSS migration, preview regression, and build verification.
 - Placeholder scan: no deferred placeholder remains; optional changes are explicitly bounded.
-- Type consistency: layer names match `docs/architecture/pet-action-motion-semantics.md` and `docs/architecture/pet-runtime.md`.
+- Type consistency: layer names match `docs/architecture/runtime/pet-action-motion-semantics.md` and `docs/architecture/runtime/pet-runtime.md`.

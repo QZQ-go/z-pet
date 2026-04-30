@@ -17,7 +17,7 @@
 - Modify `src/pet-chat-ai-responder.ts`: remove local OpenAI fallback constants and use `createDefaultAiSettingsSnapshot()` when no browser storage exists.
 - Modify `src/pet-console-app.ts`: update AI settings copy/placeholders so the default is clearly WeCode/OpenCode compatible and key storage remains local-only.
 - Modify tests beside each source file: `src/ai/*.test.ts`, `src/pet-chat-ai-responder.test.ts`, `src/pet-console-app.test.ts`.
-- Modify docs: `docs/architecture/ai-provider-integration.md`, `docs/architecture/ai-gateway.md`, `docs/architecture/ai-credential-boundary.md`, `docs/product/AI桌宠聊天产品说明.md`.
+- Modify docs: `docs/architecture/ai/ai-provider-integration.md`, `docs/architecture/ai/ai-gateway.md`, `docs/architecture/ai/ai-credential-boundary.md`, `docs/product/AI桌宠聊天产品说明.md`.
 
 ## Task 1: Provider registry exposes WeCode-compatible defaults
 
@@ -556,14 +556,14 @@ Expected: PASS.
 ## Task 5: Documentation reflects the default provider behavior
 
 **Files:**
-- Modify: `docs/architecture/ai-provider-integration.md`
-- Modify: `docs/architecture/ai-gateway.md`
-- Modify: `docs/architecture/ai-credential-boundary.md`
+- Modify: `docs/architecture/ai/ai-provider-integration.md`
+- Modify: `docs/architecture/ai/ai-gateway.md`
+- Modify: `docs/architecture/ai/ai-credential-boundary.md`
 - Modify: `docs/product/AI桌宠聊天产品说明.md`
 
 - [ ] **Step 1: Add provider integration note**
 
-In `docs/architecture/ai-provider-integration.md`, add a short subsection near the provider registry section:
+In `docs/architecture/ai/ai-provider-integration.md`, add a short subsection near the provider registry section:
 
 ```md
 ### 默认 OpenCode / WeCode 兼容配置
@@ -573,7 +573,7 @@ In `docs/architecture/ai-provider-integration.md`, add a short subsection near t
 
 - [ ] **Step 2: Add gateway note**
 
-In `docs/architecture/ai-gateway.md`, add this sentence to the settings/provider flow section:
+In `docs/architecture/ai/ai-gateway.md`, add this sentence to the settings/provider flow section:
 
 ```md
 无已保存设置时，AI settings store 会提供 WeCode/OpenCode 默认兼容配置：`openai-compatible`、`https://api.wecodemaster.com/v1`、`openai/gpt-5.5`；Gateway 仍只消费规范化 provider/settings/credential 输入，不读取本机 OpenCode 配置文件。
@@ -581,7 +581,7 @@ In `docs/architecture/ai-gateway.md`, add this sentence to the settings/provider
 
 - [ ] **Step 3: Add credential boundary note**
 
-In `docs/architecture/ai-credential-boundary.md`, add this credential fallback note:
+In `docs/architecture/ai/ai-credential-boundary.md`, add this credential fallback note:
 
 ```md
 默认 WeCode/OpenCode 兼容配置允许 `WECODE_API_KEY` 作为环境变量兜底；如果本机 credential store 已保存同一 provider 的 key，仍以本机保存值优先。真实 key 不应出现在源码、测试 fixture、套组、导出包、日志或文档示例中。

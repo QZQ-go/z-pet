@@ -262,11 +262,11 @@ AI 可触发能力应按风险分层：
 
 ## Related Docs
 
-- `docs/architecture/ai-gateway.md`
-- `docs/architecture/ai-provider-integration.md`
-- `docs/architecture/ai-chat-runtime-events.md`
-- `docs/architecture/pet-orchestrator-design.md`
-- `docs/architecture/pet-scheduler-design.md`
-- `docs/architecture/pet-runtime.md`
-- `docs/architecture/pet-action-group-contract.md`
+- `docs/architecture/ai/ai-gateway.md`
+- `docs/architecture/ai/ai-provider-integration.md`
+- `docs/architecture/ai/ai-chat-runtime-events.md`
+- `docs/architecture/runtime/pet-orchestrator-design.md`
+- `docs/architecture/runtime/pet-scheduler-design.md`
+- `docs/architecture/runtime/pet-runtime.md`
+- `docs/architecture/runtime/pet-action-group-contract.md`
 - `docs/product/AI桌宠聊天产品说明.md`

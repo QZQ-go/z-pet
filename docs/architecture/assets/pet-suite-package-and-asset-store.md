@@ -380,7 +380,7 @@ Runtime 不读取 package，不理解 asset store，也不消费 suite 原始结
 
 当 active suite 改变时，应用状态层应先解析 `SuiteAssetRef`，生成当前运行时需要的 `PetAppearanceConfig`、动作组设置、节奏配置，再交给 runtime、orchestrator、scheduler 和 image manager。
 
-这保持 `docs/architecture/pet-runtime.md` 与 `docs/architecture/pet-image-manager-design.md` 的既有边界：运行时只执行当前行为和视觉语义，图片管理器只解析已经整理好的素材配置。
+这保持 `docs/architecture/runtime/pet-runtime.md` 与 `docs/architecture/assets/pet-image-manager-design.md` 的既有边界：运行时只执行当前行为和视觉语义，图片管理器只解析已经整理好的素材配置。
 
 ## 安全约束
 
@@ -475,9 +475,9 @@ Runtime 不读取 package，不理解 asset store，也不消费 suite 原始结
 ## Related Docs
 
 - `docs/product/桌宠套组产品说明.md`
-- `docs/architecture/pet-suite-profile-boundary.md`
-- `docs/architecture/preferences-state.md`
-- `docs/architecture/pet-image-manager-design.md`
-- `docs/architecture/pet-runtime.md`
-- `docs/architecture/control-surface.md`
-- `docs/architecture/ai-gateway.md`
+- `docs/architecture/state/pet-suite-profile-boundary.md`
+- `docs/architecture/state/preferences-state.md`
+- `docs/architecture/assets/pet-image-manager-design.md`
+- `docs/architecture/runtime/pet-runtime.md`
+- `docs/architecture/state/control-surface.md`
+- `docs/architecture/ai/ai-gateway.md`

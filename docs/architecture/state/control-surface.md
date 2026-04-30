@@ -18,7 +18,7 @@
 
 它不再被视为偏好设置存储本身的事实来源。偏好设置的长期结构、默认值、sanitize、迁移与跨窗口共享，归 `App State / Preferences` 边界承接。
 
-同理，控制面也不拥有桌宠套组事实。套组的持久化、导入导出、当前激活套组和敏感凭据分层应遵守 `docs/architecture/pet-suite-profile-boundary.md`。
+同理，控制面也不拥有桌宠套组事实。套组的持久化、导入导出、当前激活套组和敏感凭据分层应遵守 `docs/architecture/state/pet-suite-profile-boundary.md`。
 
 ## 当前代码位置
 

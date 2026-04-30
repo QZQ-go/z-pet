@@ -101,7 +101,7 @@
 - 确保导入、导出、复制和切换不会破坏本机已有套组
 - 确保 API key、access token、账号凭据和本机私有路径不进入可分享套组
 
-这一层的长期边界由 `docs/architecture/pet-suite-profile-boundary.md` 定义。`Preferences / App State` 应承接它的持久化和共享要求，但不应把本机凭据误并入可导出套组。
+这一层的长期边界由 `docs/architecture/state/pet-suite-profile-boundary.md` 定义。`Preferences / App State` 应承接它的持久化和共享要求，但不应把本机凭据误并入可导出套组。
 
 ## 与 Control Surface 的边界
 

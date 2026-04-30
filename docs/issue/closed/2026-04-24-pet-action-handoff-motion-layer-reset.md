@@ -2,7 +2,7 @@
 
 > 状态：resolved
 > 记录日期：2026-04-24
-> 关联架构：`docs/architecture/pet-action-handoff-stability.md`
+> 关联架构：`docs/architecture/runtime/pet-action-handoff-stability.md`
 > 关联代码：`src/styles.css`、`src/styles.test.ts`、`src/pet-runtime-renderer.ts`、`src/pet-runtime-renderer.test.ts`
 
 ## 背景

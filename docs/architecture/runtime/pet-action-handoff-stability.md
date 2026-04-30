@@ -132,9 +132,9 @@
 
 ## 与其他文档的关系
 
-- `docs/architecture/pet-runtime.md` 定义 runtime、motion layer 与 applied action handoff invariant；本文把抽帧防复发方案独立展开。
-- `docs/architecture/pet-action-motion-semantics.md` 定义 motion preset token、canonical motion layer 与命名边界；本文消费这些 layer 规则来定义 handoff 稳定性。
-- `docs/architecture/pet-action-group-contract.md` 定义动作组 contract 与字段 ownership；本文不改变动作组字段，只约束动作组执行时的视觉交接。
+- `docs/architecture/runtime/pet-runtime.md` 定义 runtime、motion layer 与 applied action handoff invariant；本文把抽帧防复发方案独立展开。
+- `docs/architecture/runtime/pet-action-motion-semantics.md` 定义 motion preset token、canonical motion layer 与命名边界；本文消费这些 layer 规则来定义 handoff 稳定性。
+- `docs/architecture/runtime/pet-action-group-contract.md` 定义动作组 contract 与字段 ownership；本文不改变动作组字段，只约束动作组执行时的视觉交接。
 - `docs/learning/2026-04-21-pet-action-handoff-keyframe-lessons.md` 保留旧问题复盘；本文把其中的经验提升为长期方案。
 
 ## 维护检查点

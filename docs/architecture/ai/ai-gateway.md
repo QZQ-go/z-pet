@@ -42,10 +42,10 @@
 
 这个路线拆成四篇长期子文档：
 
-- `docs/architecture/ai-provider-integration.md`：provider / model / SDK adapter / transform 边界
-- `docs/architecture/ai-credential-boundary.md`：API key、token 和本机连接凭据边界
-- `docs/architecture/ai-chat-runtime-events.md`：流式文本、情绪建议、动作建议和错误状态如何输出给 UI / runtime
-- `docs/architecture/ai-pet-action-intents.md`：LLM tool/function calling、结构化动作建议、MCP / OpenClaw 外部适配如何统一收口成受控桌宠动作意图
+- `docs/architecture/ai/ai-provider-integration.md`：provider / model / SDK adapter / transform 边界
+- `docs/architecture/ai/ai-credential-boundary.md`：API key、token 和本机连接凭据边界
+- `docs/architecture/ai/ai-chat-runtime-events.md`：流式文本、情绪建议、动作建议和错误状态如何输出给 UI / runtime
+- `docs/architecture/ai/ai-pet-action-intents.md`：LLM tool/function calling、结构化动作建议、MCP / OpenClaw 外部适配如何统一收口成受控桌宠动作意图
 
 ## 当前承担的内容
 
@@ -97,11 +97,11 @@ AI Gateway 不应直接负责：
 
 ## Related Docs
 
-- `docs/architecture/ai-provider-integration.md`
-- `docs/architecture/ai-credential-boundary.md`
-- `docs/architecture/ai-chat-runtime-events.md`
-- `docs/architecture/ai-pet-action-intents.md`
-- `docs/architecture/pet-suite-profile-boundary.md`
+- `docs/architecture/ai/ai-provider-integration.md`
+- `docs/architecture/ai/ai-credential-boundary.md`
+- `docs/architecture/ai/ai-chat-runtime-events.md`
+- `docs/architecture/ai/ai-pet-action-intents.md`
+- `docs/architecture/state/pet-suite-profile-boundary.md`
 - `docs/product/AI桌宠聊天产品说明.md`
 
 ## 维护检查点

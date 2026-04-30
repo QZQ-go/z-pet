@@ -2,11 +2,11 @@
 
 > 日期：2026-04-27
 > 状态：draft-for-implementation
-> 来源架构：`docs/architecture/pet-suite-package-and-asset-store.md`
+> 来源架构：`docs/architecture/assets/pet-suite-package-and-asset-store.md`
 
 ## 背景
 
-`docs/architecture/pet-suite-package-and-asset-store.md` 已经把桌宠套组素材分成 `system` 与 `user` 两类稳定引用。当前代码中，`src/pet-asset-registry.ts` 已能把 `SuiteAssetRef` 解析成 runtime-facing URL，`src/pet-preferences.ts` 也已经保存 `appearanceRefs` 并提供 suite package 的基础导入导出函数。
+`docs/architecture/assets/pet-suite-package-and-asset-store.md` 已经把桌宠套组素材分成 `system` 与 `user` 两类稳定引用。当前代码中，`src/pet-asset-registry.ts` 已能把 `SuiteAssetRef` 解析成 runtime-facing URL，`src/pet-preferences.ts` 也已经保存 `appearanceRefs` 并提供 suite package 的基础导入导出函数。
 
 但现状里 `installedAssetRegistry` 仍只是 resolver 的调用参数，没有真实的本机 user asset registry 数据结构。也就是说，代码已经知道“如何消费 user asset ref”，但还没有稳定表达“本机已安装了哪些 user asset，以及它们如何变成可加载 URL”。
 

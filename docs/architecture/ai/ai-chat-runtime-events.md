@@ -19,7 +19,7 @@
 
 第一实现切片只覆盖 text-only streaming chat：不启用工具调用，不要求 vision / audio / PDF 输入，不把 reasoning 作为 UI 依赖，情绪和动作只来自 AI Gateway 规范化后的应用级事件。
 
-长期如果接入模型原生 tool/function calling、structured JSON side-channel、MCP 或 OpenClaw adapter，它们的边界由 `docs/architecture/ai-pet-action-intents.md` 定义。本文只定义下游能消费的聊天生命周期事件和桌宠表现事件，不把 provider 工具协议或 MCP request 作为 runtime contract。
+长期如果接入模型原生 tool/function calling、structured JSON side-channel、MCP 或 OpenClaw adapter，它们的边界由 `docs/architecture/ai/ai-pet-action-intents.md` 定义。本文只定义下游能消费的聊天生命周期事件和桌宠表现事件，不把 provider 工具协议或 MCP request 作为 runtime contract。
 
 ## Event Boundary
 
@@ -203,10 +203,10 @@ AI 可以建议情绪或动作，但最终是否执行由应用内规则决定�
 
 ## Related Docs
 
-- `docs/architecture/ai-gateway.md`
-- `docs/architecture/ai-provider-integration.md`
-- `docs/architecture/ai-credential-boundary.md`
-- `docs/architecture/ai-pet-action-intents.md`
-- `docs/architecture/pet-runtime.md`
-- `docs/architecture/pet-orchestrator-design.md`
+- `docs/architecture/ai/ai-gateway.md`
+- `docs/architecture/ai/ai-provider-integration.md`
+- `docs/architecture/ai/ai-credential-boundary.md`
+- `docs/architecture/ai/ai-pet-action-intents.md`
+- `docs/architecture/runtime/pet-runtime.md`
+- `docs/architecture/runtime/pet-orchestrator-design.md`
 - `docs/product/AI桌宠聊天产品说明.md`

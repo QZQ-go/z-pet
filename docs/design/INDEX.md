@@ -104,4 +104,4 @@
 
 1. `desktop-pet-ui-design.md`：先确认桌宠卡片本身应该如何呈现
 2. `../architecture/INDEX.md`：再进入真正的技术边界文档
-3. 按需继续阅读 `../architecture/pet-orchestrator-design.md` 与 `../architecture/pet-image-manager-design.md`
+3. 按需继续阅读 `../architecture/runtime/pet-orchestrator-design.md` 与 `../architecture/assets/pet-image-manager-design.md`

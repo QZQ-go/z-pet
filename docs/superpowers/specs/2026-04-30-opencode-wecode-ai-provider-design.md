@@ -83,9 +83,9 @@ z-pet 已经完成 AI 设置、provider registry、credential store、gateway se
 
 预计文档同步：
 
-- `docs/architecture/ai-provider-integration.md`
-- `docs/architecture/ai-gateway.md`
-- `docs/architecture/ai-credential-boundary.md`
+- `docs/architecture/ai/ai-provider-integration.md`
+- `docs/architecture/ai/ai-gateway.md`
+- `docs/architecture/ai/ai-credential-boundary.md`
 - `docs/product/AI桌宠聊天产品说明.md`
 
 ## Error Handling

@@ -14,9 +14,9 @@
 
 - Modify `src/pet-console-app.ts`: add a named preview-only playback resolver and use it only when rendering action editor runtime action previews.
 - Modify `src/pet-console-app.test.ts`: assert the action editor preview emits `data-pet-playback-mode="loop"` for a canonical `once` action while the visible card playback label stays `单次播放`.
-- Modify `docs/architecture/pet-runtime.md`: list this as an approved UX exception under `Runtime-Aligned Preview Invariant`.
-- Modify `docs/architecture/pet-action-group-contract.md`: clarify that preview execution can diverge for perceptibility without changing contract/projection facts.
-- Modify `docs/architecture/control-surface.md`: describe the control-surface authoring exception.
+- Modify `docs/architecture/runtime/pet-runtime.md`: list this as an approved UX exception under `Runtime-Aligned Preview Invariant`.
+- Modify `docs/architecture/runtime/pet-action-group-contract.md`: clarify that preview execution can diverge for perceptibility without changing contract/projection facts.
+- Modify `docs/architecture/state/control-surface.md`: describe the control-surface authoring exception.
 
 ### Task 1: Action Editor preview regression test
 
@@ -96,13 +96,13 @@ Expected after implementation: PASS.
 ### Task 3: Long-term architecture documentation
 
 **Files:**
-- Modify: `docs/architecture/pet-runtime.md`
-- Modify: `docs/architecture/pet-action-group-contract.md`
-- Modify: `docs/architecture/control-surface.md`
+- Modify: `docs/architecture/runtime/pet-runtime.md`
+- Modify: `docs/architecture/runtime/pet-action-group-contract.md`
+- Modify: `docs/architecture/state/control-surface.md`
 
 - [ ] **Step 1: Update runtime preview invariant**
 
-In `docs/architecture/pet-runtime.md`, add a bullet under the allowed exception boundary that says:
+In `docs/architecture/runtime/pet-runtime.md`, add a bullet under the allowed exception boundary that says:
 
 ```md
 - `action editor action-card perceptibility preview` 是已批准的受控 UX 例外：动作编辑动作组 preview 可以把 canonical `once` 模板按 `loop` 执行，以便用户滚动到卡片时仍能感知动作效果；这不改变动作卡片标签、动作组 contract、runtime applied action 或 once completion / handoff 语义。
@@ -110,7 +110,7 @@ In `docs/architecture/pet-runtime.md`, add a bullet under the allowed exception 
 
 - [ ] **Step 2: Update action group contract preview section**
 
-In `docs/architecture/pet-action-group-contract.md`, extend `动作编辑 preview 的事实来源约束` after the existing controlled UX exception bullets with:
+In `docs/architecture/runtime/pet-action-group-contract.md`, extend `动作编辑 preview 的事实来源约束` after the existing controlled UX exception bullets with:
 
 ```md
 当前已批准的例外是 `action editor action-card perceptibility preview`：当动作模板的 canonical 播放类型是 `once` 时，动作编辑动作组 preview 的执行层可以输出 `loop`，让用户在滚动浏览时持续看到模板效果。动作卡片的播放类型字段、editable projection、持久化选择与 runtime-consumable fact 仍必须保留 `once`。
@@ -118,7 +118,7 @@ In `docs/architecture/pet-action-group-contract.md`, extend `动作编辑 previe
 
 - [ ] **Step 3: Update control surface action editor preview principle**
 
-In `docs/architecture/control-surface.md`, add a bullet to the action editor preview exception list:
+In `docs/architecture/state/control-surface.md`, add a bullet to the action editor preview exception list:
 
 ```md
 - 对动作组卡片 preview，canonical `once` 模板可以在 preview 执行层按 `loop` 播放，以服务用户可感知性；动作卡片属性和真实 runtime 仍保持 `once`。
@@ -129,9 +129,9 @@ In `docs/architecture/control-surface.md`, add a bullet to the action editor pre
 **Files:**
 - Verify: `src/pet-console-app.ts`
 - Verify: `src/pet-console-app.test.ts`
-- Verify: `docs/architecture/pet-runtime.md`
-- Verify: `docs/architecture/pet-action-group-contract.md`
-- Verify: `docs/architecture/control-surface.md`
+- Verify: `docs/architecture/runtime/pet-runtime.md`
+- Verify: `docs/architecture/runtime/pet-action-group-contract.md`
+- Verify: `docs/architecture/state/control-surface.md`
 
 - [ ] **Step 1: Run LSP diagnostics on modified TypeScript files**
 

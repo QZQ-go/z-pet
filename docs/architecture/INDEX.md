@@ -27,42 +27,46 @@
 
 ## 文档索引
 
-### [overview.md](./overview.md)
+### 根目录
+
+#### [overview.md](./overview.md)
 
 回答“项目整体是怎么拼起来的”。
 
 - 适合第一次了解项目时阅读
 - 聚焦总览、主依赖关系和核心代码入口
 
-### [pet-runtime.md](./pet-runtime.md)
+### `runtime/`：运行时、行为与动作 contract
+
+#### [runtime/pet-runtime.md](./runtime/pet-runtime.md)
 
 回答“谁负责决定桌宠当前行为与节奏”。
 
 - 聚焦运行时状态、动作切换、休息循环与素材切换
 - 包含运行时相关的主要代码位置
 
-### [pet-scheduler-design.md](./pet-scheduler-design.md)
+#### [runtime/pet-scheduler-design.md](./runtime/pet-scheduler-design.md)
 
 回答“谁负责决定某个行为什么时候触发、持续多久，以及谁能打断谁”。
 
 - 聚焦调度时机、持续时间、取消重建与切换资格
 - 明确它与编排器、图片管理器和 UI 入口的边界
 
-### [pet-orchestrator-design.md](./pet-orchestrator-design.md)
+#### [runtime/pet-orchestrator-design.md](./runtime/pet-orchestrator-design.md)
 
 回答“调度器已经允许切换后，桌宠接下来到底怎么演”。
 
 - 聚焦行为语义、动作组、过渡方式与回退上下文
 - 明确它位于调度器与图片管理器之间的组织层位置
 
-### [pet-action-group-contract.md](./pet-action-group-contract.md)
+#### [runtime/pet-action-group-contract.md](./runtime/pet-action-group-contract.md)
 
 回答“动作组本身到底是什么、最少包含哪些字段，以及谁拥有这些字段”。
 
 - 聚焦触发条件、图片语义、动作表现、持续时间与回退约束
 - 明确它与 scheduler、orchestrator、image manager、runtime 和 action editor UI 的边界
 
-### [pet-action-motion-semantics.md](./pet-action-motion-semantics.md)
+#### [runtime/pet-action-motion-semantics.md](./runtime/pet-action-motion-semantics.md)
 
 回答“同一条动作在 contract、runtime 和 UI 里到底该叫什么，以及 motion preset token 才是哪些稳定语义”。
 
@@ -70,14 +74,14 @@
 - 记录 shared motion contract、preset-to-layer 映射和 action editor/runtime preview playback 对齐边界
 - 收口当前 `待机`、`静息`、`轻呼吸` 这类术语漂移，并明确哪些英文字符串只是显示名，哪些才是稳定技术标识
 
-### [pet-action-handoff-stability.md](./pet-action-handoff-stability.md)
+#### [runtime/pet-action-handoff-stability.md](./runtime/pet-action-handoff-stability.md)
 
 回答“动作组、一次性动作或临时态回到基础状态时，如何避免抽帧、跳帧和延迟抖动”。
 
 - 聚焦 renderer 幂等写入、motion keyframe handoff、抽帧排查顺序与回归测试护栏
 - 把 `learning` 中的动作交接经验提升为长期架构方案，同时覆盖返回 `idle` 后延迟抽帧这类 renderer 写入问题
 
-### [action-editor-once-preview-lifecycle.md](./action-editor-once-preview-lifecycle.md)
+#### [runtime/action-editor-once-preview-lifecycle.md](./runtime/action-editor-once-preview-lifecycle.md)
 
 回答“动作编辑动作组卡片里的 once preview 如何既持续可感知，又不把 once 动作改写成 CSS infinite loop”。
 
@@ -85,77 +89,83 @@
 - 固定 preview-only applied action lifecycle：once 原速播放、清 applied action 回到待机、idle hold 后重新触发
 - 明确禁止重新引入 `data-action-editor-preview-loop-cadence` 或 `pet-action-editor-preview-*-once-cadence` keyframes
 
-### [pet-image-manager-design.md](./pet-image-manager-design.md)
+### `assets/`：素材解析、几何与套组包
+
+#### [assets/pet-image-manager-design.md](./assets/pet-image-manager-design.md)
 
 回答“行为语义如何被稳定解析成可渲染、可命中的图片结果”。
 
 - 聚焦语义槽位、素材条目、绑定关系与解析快照
 - 明确它与编排器、渲染层和交互层之间的边界
 
-### [pet-asset-geometry-boundary.md](./pet-asset-geometry-boundary.md)
+#### [assets/pet-asset-geometry-boundary.md](./assets/pet-asset-geometry-boundary.md)
 
 回答“不同图片套组的图片尺寸、透明边界和 resize overlay 几何应如何稳定计算、缓存与回退”。
 
 - 聚焦 asset geometry snapshot、geometry resolver/cache、resize overlay fallback 与 suite switching 后的几何刷新
 - 明确 resize UI 的可用性不能依赖素材几何是否精确
 
-### [preferences-state.md](./preferences-state.md)
-
-回答“哪些用户配置会被保存、如何被整理，以及多个窗口如何共享同一份配置”。
-
-- 聚焦偏好设置、应用状态、跨窗口共享与设置表面边界
-- 包含当前偏好设置相关的主要代码位置与长期收敛方向
-
-### [pet-suite-profile-boundary.md](./pet-suite-profile-boundary.md)
-
-回答“可分享的桌宠套组、本机应用状态和敏感凭据之间如何分层”。
-
-- 聚焦套组数据空间、导入导出、切换、复制与敏感 AI 配置边界
-- 明确 suite-scoped data、app-scoped data 和 credential-scoped data 的归属
-
-### [pet-suite-package-and-asset-store.md](./pet-suite-package-and-asset-store.md)
+#### [assets/pet-suite-package-and-asset-store.md](./assets/pet-suite-package-and-asset-store.md)
 
 回答“用户可分享的桌宠套组包如何携带素材，并在本机安全安装与恢复”。
 
 - 聚焦 `.zpet` portable package、manifest、assets 目录、app data asset store 与 asset ref 解析链路
 - 明确 built-in asset、user asset、gallery 和 suite package 之间的长期边界
 
-### [control-surface.md](./control-surface.md)
+### `state/`：配置、套组/profile 与控制面
+
+#### [state/preferences-state.md](./state/preferences-state.md)
+
+回答“哪些用户配置会被保存、如何被整理，以及多个窗口如何共享同一份配置”。
+
+- 聚焦偏好设置、应用状态、跨窗口共享与设置表面边界
+- 包含当前偏好设置相关的主要代码位置与长期收敛方向
+
+#### [state/pet-suite-profile-boundary.md](./state/pet-suite-profile-boundary.md)
+
+回答“可分享的桌宠套组、本机应用状态和敏感凭据之间如何分层”。
+
+- 聚焦套组数据空间、导入导出、切换、复制与敏感 AI 配置边界
+- 明确 suite-scoped data、app-scoped data 和 credential-scoped data 的归属
+
+#### [state/control-surface.md](./state/control-surface.md)
 
 回答“用户和宿主环境如何向桌宠发出命令”。
 
 - 聚焦右键菜单、独立控制台、临时编辑态和窗口入口
 - 包含控制入口相关的主要代码位置
 
-### [ai-gateway.md](./ai-gateway.md)
+### `ai/`：AI provider、凭据、事件与动作意图
+
+#### [ai/ai-gateway.md](./ai/ai-gateway.md)
 
 回答“未来 AI 能力应该从哪里接进来、又不污染现有前端结构”。
 
 - 作为 AI 接入层总边界
 - 约束 provider 协议、凭据、聊天事件不要散落进渲染层、运行时和窗口层
 
-### [ai-provider-integration.md](./ai-provider-integration.md)
+#### [ai/ai-provider-integration.md](./ai/ai-provider-integration.md)
 
 回答“LLM 聊天应该如何接 OpenAI、Anthropic、Gemini、OpenRouter 和 OpenAI-compatible provider”。
 
 - 固定 OpenCode 风格的 provider registry + AI SDK provider adapter + transform 路线
 - 明确模型元数据、provider adapter、错误分类和 provider 私有协议边界
 
-### [ai-credential-boundary.md](./ai-credential-boundary.md)
+#### [ai/ai-credential-boundary.md](./ai/ai-credential-boundary.md)
 
 回答“API key、token 和本机 AI 连接凭据应该保存在哪里、哪些模块可以接触”。
 
 - 固定 suite-scoped persona、app-scoped provider settings、credential-scoped secrets 的拆分
 - 明确 API key 不随桌宠套组导出，运行时、控制面和动作编辑不能读取明文凭据
 
-### [ai-chat-runtime-events.md](./ai-chat-runtime-events.md)
+#### [ai/ai-chat-runtime-events.md](./ai/ai-chat-runtime-events.md)
 
 回答“LLM 的流式回复、情绪建议和动作建议如何变成桌宠可消费的应用级事件”。
 
 - 固定 chat lifecycle event、pet expression event 和 provider connection state event 的边界
 - 明确 LLM 只能建议受控情绪 / 动作，不能直接改写套组或动作配置
 
-### [ai-pet-action-intents.md](./ai-pet-action-intents.md)
+#### [ai/ai-pet-action-intents.md](./ai/ai-pet-action-intents.md)
 
 回答“LLM 或外部 agent 如何长期、受控地触发桌宠表情和动作组”。
 
@@ -165,9 +175,9 @@
 ## 建议阅读顺序
 
 1. 先读 `overview.md`，建立整体心智模型
-2. 再读 `pet-runtime.md`、`pet-scheduler-design.md`、`pet-orchestrator-design.md`、`pet-action-group-contract.md`、`pet-action-motion-semantics.md`、`pet-action-handoff-stability.md`、`action-editor-once-preview-lifecycle.md`、`pet-image-manager-design.md` 和 `pet-asset-geometry-boundary.md`，理解运行时内部的行为、编排、命名边界、动作交接稳定性、动作编辑 once preview 例外、素材边界与素材几何边界
-3. 再读 `preferences-state.md`、`pet-suite-profile-boundary.md`、`pet-suite-package-and-asset-store.md` 和 `control-surface.md`，理解共享配置、套组/profile 数据空间、可分享套组包与入口边界
-4. 最后读 `ai-gateway.md`、`ai-provider-integration.md`、`ai-credential-boundary.md`、`ai-chat-runtime-events.md` 和 `ai-pet-action-intents.md`，确认 AI provider 接入、敏感凭据隔离、聊天运行时事件边界与 AI 动作意图边界
+2. 再读 `runtime/pet-runtime.md`、`runtime/pet-scheduler-design.md`、`runtime/pet-orchestrator-design.md`、`runtime/pet-action-group-contract.md`、`runtime/pet-action-motion-semantics.md`、`runtime/pet-action-handoff-stability.md`、`runtime/action-editor-once-preview-lifecycle.md`、`assets/pet-image-manager-design.md` 和 `assets/pet-asset-geometry-boundary.md`，理解运行时内部的行为、编排、命名边界、动作交接稳定性、动作编辑 once preview 例外、素材边界与素材几何边界
+3. 再读 `state/preferences-state.md`、`state/pet-suite-profile-boundary.md`、`assets/pet-suite-package-and-asset-store.md` 和 `state/control-surface.md`，理解共享配置、套组/profile 数据空间、可分享套组包与入口边界
+4. 最后读 `ai/ai-gateway.md`、`ai/ai-provider-integration.md`、`ai/ai-credential-boundary.md`、`ai/ai-chat-runtime-events.md` 和 `ai/ai-pet-action-intents.md`，确认 AI provider 接入、敏感凭据隔离、聊天运行时事件边界与 AI 动作意图边界
 
 ## 质量标准
 

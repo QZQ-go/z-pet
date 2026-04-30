@@ -18,7 +18,7 @@
   - Does not import Tauri APIs, DOM APIs, or package reader/writer code.
 - Create `src/pet-installed-asset-store.test.ts`
   - Covers default index, validation, sanitization, registry projection, and resolver integration.
-- Modify `docs/architecture/pet-suite-package-and-asset-store.md`
+- Modify `docs/architecture/assets/pet-suite-package-and-asset-store.md`
   - Adds the new code location to “当前代码位置”.
 
 Do not modify `src/pet-console-app.ts`, `src-tauri/src/lib.rs`, package scripts, or runtime/image-manager modules in this plan.
@@ -563,11 +563,11 @@ Suggested commit message if the user explicitly requested commits: `feat: build 
 ### Task 4: Update architecture documentation
 
 **Files:**
-- Modify: `docs/architecture/pet-suite-package-and-asset-store.md`
+- Modify: `docs/architecture/assets/pet-suite-package-and-asset-store.md`
 
 - [ ] **Step 1: Update current code location list**
 
-In `docs/architecture/pet-suite-package-and-asset-store.md`, under `## 当前代码位置`, add this bullet after the existing `src/pet-asset-registry.ts` bullet:
+In `docs/architecture/assets/pet-suite-package-and-asset-store.md`, under `## 当前代码位置`, add this bullet after the existing `src/pet-asset-registry.ts` bullet:
 
 ```md
 - `src/pet-installed-asset-store.ts`：installed user asset index 的最小纯数据边界，负责整理本机 user asset 条目、校验 user asset id / mime / size，并投影出 resolver 可消费的 installed user asset registry；真实 app data 文件落盘、Tauri 文件 URL 转换和引用计数仍等待后续 asset store 落地。
@@ -592,7 +592,7 @@ Suggested commit message if the user explicitly requested commits: `docs: docume
 **Files:**
 - Check: `src/pet-installed-asset-store.ts`
 - Check: `src/pet-installed-asset-store.test.ts`
-- Check: `docs/architecture/pet-suite-package-and-asset-store.md`
+- Check: `docs/architecture/assets/pet-suite-package-and-asset-store.md`
 
 - [ ] **Step 1: Run language diagnostics on modified source and test files**
 
@@ -640,7 +640,7 @@ Expected: PASS; `tsc && vite build` exits with code 0.
 Run:
 
 ```bash
-git diff -- src/pet-installed-asset-store.ts src/pet-installed-asset-store.test.ts docs/architecture/pet-suite-package-and-asset-store.md
+git diff -- src/pet-installed-asset-store.ts src/pet-installed-asset-store.test.ts docs/architecture/assets/pet-suite-package-and-asset-store.md
 ```
 
 Expected: Diff contains only the installed asset store foundation, tests, and the architecture doc bullet. No UI, Tauri, package script, or unrelated runtime changes.

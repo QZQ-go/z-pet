@@ -4,7 +4,7 @@
 
 当前仓库的长期文档主要分成四条主线，另有两条补充经验与问题目录：
 
-- `architecture/`：稳定的技术边界、职责划分与代码位置
+- `architecture/`：稳定的技术边界、职责划分与代码位置；内部按运行时、素材、状态与 AI 做浅层分组
 - `product/`：面向用户能力的产品定义、信息架构与长期 authoring 主线
 - `design/`：视觉语言、布局、交互与 UI 设计规范
 - `superpowers/`：agent 生成的 specs / plans，保留为历史追溯资料，而不是默认长期事实来源
@@ -20,15 +20,15 @@
 存放项目的长期技术边界与代码地图，例如：
 
 - `overview.md`：项目整体架构概览
-- `pet-scheduler-design.md`：桌宠调度器边界，负责触发时机、持续时间与切换资格
-- `pet-orchestrator-design.md`：桌宠编排器边界，负责行为语义、动作组与回退组织
-- `pet-image-manager-design.md`：桌宠图片管理器边界，负责语义槽位、素材绑定与图片解析
-- `preferences-state.md`：共享偏好设置、应用状态与设置表面边界
-- `pet-suite-profile-boundary.md`：桌宠套组、本机应用状态与敏感凭据之间的边界
-- `pet-suite-package-and-asset-store.md`：可分享套组包、素材引用与本机 asset store 边界
-- `pet-runtime.md`：桌宠运行时边界，负责行为与视觉语义的运行时消费
-- `control-surface.md`：控制面或交互入口边界，在本项目中主要指右键菜单、控制台入口与临时编辑表面
-- `ai-gateway.md`：AI 接入层总边界；provider 接入、凭据隔离、聊天运行时事件和 AI 动作意图分别由 `ai-provider-integration.md`、`ai-credential-boundary.md`、`ai-chat-runtime-events.md`、`ai-pet-action-intents.md` 承接
+- `runtime/pet-scheduler-design.md`：桌宠调度器边界，负责触发时机、持续时间与切换资格
+- `runtime/pet-orchestrator-design.md`：桌宠编排器边界，负责行为语义、动作组与回退组织
+- `runtime/pet-runtime.md`：桌宠运行时边界，负责行为与视觉语义的运行时消费
+- `assets/pet-image-manager-design.md`：桌宠图片管理器边界，负责语义槽位、素材绑定与图片解析
+- `assets/pet-suite-package-and-asset-store.md`：可分享套组包、素材引用与本机 asset store 边界
+- `state/preferences-state.md`：共享偏好设置、应用状态与设置表面边界
+- `state/pet-suite-profile-boundary.md`：桌宠套组、本机应用状态与敏感凭据之间的边界
+- `state/control-surface.md`：控制面或交互入口边界，在本项目中主要指右键菜单、控制台入口与临时编辑表面
+- `ai/ai-gateway.md`：AI 接入层总边界；provider 接入、凭据隔离、聊天运行时事件和 AI 动作意图分别由 `ai/ai-provider-integration.md`、`ai/ai-credential-boundary.md`、`ai/ai-chat-runtime-events.md`、`ai/ai-pet-action-intents.md` 承接
 
 ### `product/`
 

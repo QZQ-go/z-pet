@@ -89,9 +89,9 @@ canonical applied action
 
 长期事实应落在 architecture 文档，而不是只留在本 spec：
 
-- `docs/architecture/pet-runtime.md`：把它列为 Runtime-Aligned Preview Invariant 下的已批准 UX 例外。
-- `docs/architecture/pet-action-group-contract.md`：说明 preview 的执行播放方式可以为 authoring 可感知性偏离，但 contract / editable projection 不变。
-- `docs/architecture/control-surface.md`：说明动作编辑作为 authoring surface 允许这个 preview-only 例外。
+- `docs/architecture/runtime/pet-runtime.md`：把它列为 Runtime-Aligned Preview Invariant 下的已批准 UX 例外。
+- `docs/architecture/runtime/pet-action-group-contract.md`：说明 preview 的执行播放方式可以为 authoring 可感知性偏离，但 contract / editable projection 不变。
+- `docs/architecture/state/control-surface.md`：说明动作编辑作为 authoring surface 允许这个 preview-only 例外。
 
 ## 测试约束
 

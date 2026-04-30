@@ -18,7 +18,7 @@
   - Does not import Tauri APIs, DOM APIs, Node filesystem APIs, zip libraries, or UI code.
 - Create `src/pet-suite-package-manifest.test.ts`
   - Covers manifest creation, parse/serialize round trip, package asset refs, asset metadata validation, safe path rejection, and unsupported version failure.
-- Modify `docs/architecture/pet-suite-package-and-asset-store.md`
+- Modify `docs/architecture/assets/pet-suite-package-and-asset-store.md`
   - Adds the new manifest module to “当前代码位置”.
 
 Do not modify `src/pet-console-app.ts`, `src-tauri/src/lib.rs`, `package.json`, `src/pet-gallery-import.ts`, runtime modules, or image-manager modules in this plan.
@@ -647,11 +647,11 @@ Suggested commit message if the user explicitly requested commits: `fix: validat
 ### Task 4: Update architecture documentation
 
 **Files:**
-- Modify: `docs/architecture/pet-suite-package-and-asset-store.md`
+- Modify: `docs/architecture/assets/pet-suite-package-and-asset-store.md`
 
 - [ ] **Step 1: Document the new manifest boundary**
 
-In `docs/architecture/pet-suite-package-and-asset-store.md`, under `## 当前代码位置`, add this bullet after the `src/pet-installed-asset-store.ts` bullet:
+In `docs/architecture/assets/pet-suite-package-and-asset-store.md`, under `## 当前代码位置`, add this bullet after the `src/pet-installed-asset-store.ts` bullet:
 
 ```md
 - `src/pet-suite-package-manifest.ts`：portable `.zpet` manifest 的最小纯数据边界，负责校验 `manifest.json` 的 format/version、package asset refs、包内相对素材路径、mime、size 与 sha256；真实 zip I/O、导入 staging、Tauri app data 落盘与 package asset ref 到本机 user asset ref 的重写仍等待后续落地。
@@ -676,7 +676,7 @@ Suggested commit message if the user explicitly requested commits: `docs: docume
 **Files:**
 - Check: `src/pet-suite-package-manifest.ts`
 - Check: `src/pet-suite-package-manifest.test.ts`
-- Check: `docs/architecture/pet-suite-package-and-asset-store.md`
+- Check: `docs/architecture/assets/pet-suite-package-and-asset-store.md`
 
 - [ ] **Step 1: Run language diagnostics on modified source and test files**
 
@@ -724,7 +724,7 @@ Expected: PASS; `tsc && vite build` exits with code 0.
 Run:
 
 ```bash
-git diff -- src/pet-suite-package-manifest.ts src/pet-suite-package-manifest.test.ts docs/architecture/pet-suite-package-and-asset-store.md docs/superpowers/plans/2026-04-27-zpet-manifest-boundary.md
+git diff -- src/pet-suite-package-manifest.ts src/pet-suite-package-manifest.test.ts docs/architecture/assets/pet-suite-package-and-asset-store.md docs/superpowers/plans/2026-04-27-zpet-manifest-boundary.md
 ```
 
 Expected: Diff contains only the manifest boundary module, tests, architecture doc update, and this implementation plan. No UI, Tauri, package script, runtime, or unrelated formatting changes.

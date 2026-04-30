@@ -18,7 +18,7 @@
   - Does not import Tauri, DOM, Node filesystem, zip libraries, UI code, runtime modules, or image-manager modules.
 - Create `src/pet-suite-package-bundle.test.ts`
   - Covers happy path, system refs, missing payloads, extra payloads, metadata mismatches, bytes length mismatch, and package ref listing.
-- Modify `docs/architecture/pet-suite-package-and-asset-store.md`
+- Modify `docs/architecture/assets/pet-suite-package-and-asset-store.md`
   - Adds the bundle module to “当前代码位置”.
 
 Do not modify `src/pet-console-app.ts`, `src-tauri/src/lib.rs`, `package.json`, `src/pet-gallery-import.ts`, runtime modules, image-manager modules, or zip/package scripts in this plan.
@@ -427,11 +427,11 @@ Suggested commit message if the user explicitly requested commits: `fix: reject 
 ### Task 4: Update architecture documentation
 
 **Files:**
-- Modify: `docs/architecture/pet-suite-package-and-asset-store.md`
+- Modify: `docs/architecture/assets/pet-suite-package-and-asset-store.md`
 
 - [ ] **Step 1: Document the bundle boundary**
 
-In `docs/architecture/pet-suite-package-and-asset-store.md`, under `## 当前代码位置`, add this bullet after the `src/pet-suite-package-manifest.ts` bullet:
+In `docs/architecture/assets/pet-suite-package-and-asset-store.md`, under `## 当前代码位置`, add this bullet after the `src/pet-suite-package-manifest.ts` bullet:
 
 ```md
 - `src/pet-suite-package-bundle.ts`：portable suite package bundle 的最小纯数据边界，负责校验 manifest 中实际引用的 package asset refs 与内存素材 payload 是否一一对应，并确认 path、mime、sha256、size 与 bytes 长度一致；真实 zip I/O、hash 计算、导入 staging、Tauri app data 落盘与 package asset ref 到本机 user asset ref 的重写仍等待后续落地。
@@ -456,7 +456,7 @@ Suggested commit message if the user explicitly requested commits: `docs: docume
 **Files:**
 - Check: `src/pet-suite-package-bundle.ts`
 - Check: `src/pet-suite-package-bundle.test.ts`
-- Check: `docs/architecture/pet-suite-package-and-asset-store.md`
+- Check: `docs/architecture/assets/pet-suite-package-and-asset-store.md`
 
 - [ ] **Step 1: Run language diagnostics on modified source and test files**
 
@@ -504,7 +504,7 @@ Expected: PASS; `tsc && vite build` exits with code 0.
 Run:
 
 ```bash
-git diff -- src/pet-suite-package-bundle.ts src/pet-suite-package-bundle.test.ts docs/architecture/pet-suite-package-and-asset-store.md docs/superpowers/specs/2026-04-27-zpet-package-bundle-design.md docs/superpowers/plans/2026-04-27-zpet-package-bundle.md
+git diff -- src/pet-suite-package-bundle.ts src/pet-suite-package-bundle.test.ts docs/architecture/assets/pet-suite-package-and-asset-store.md docs/superpowers/specs/2026-04-27-zpet-package-bundle-design.md docs/superpowers/plans/2026-04-27-zpet-package-bundle.md
 ```
 
 Expected: Diff contains only the package bundle module, tests, architecture doc update, design spec, and this implementation plan. No UI, Tauri, package script, runtime, or unrelated formatting changes.

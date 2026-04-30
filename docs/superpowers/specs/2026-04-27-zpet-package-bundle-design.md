@@ -2,7 +2,7 @@
 
 > 日期：2026-04-27
 > 状态：draft-for-review
-> 来源架构：`docs/architecture/pet-suite-package-and-asset-store.md`
+> 来源架构：`docs/architecture/assets/pet-suite-package-and-asset-store.md`
 
 ## 背景
 

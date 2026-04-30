@@ -2,7 +2,7 @@
 
 > 状态：resolved
 > 日期：2026-04-27
-> 关联架构：`docs/architecture/pet-asset-geometry-boundary.md`
+> 关联架构：`docs/architecture/assets/pet-asset-geometry-boundary.md`
 > 解决提交：`350e642`、`ce13040`、`4ad8219`
 
 ## 现象
@@ -37,7 +37,7 @@
 
 ## 后续架构增强
 
-下面这些长期增强不再作为本 issue 的未解决条件，后续应继续从 `docs/architecture/pet-asset-geometry-boundary.md` 推进：
+下面这些长期增强不再作为本 issue 的未解决条件，后续应继续从 `docs/architecture/assets/pet-asset-geometry-boundary.md` 推进：
 
 1. 新增 `PetAssetGeometrySnapshot`，区分 `ready`、`pending`、`fallback` 和 `failed`。
 2. 把 geometry resolver / cache 从 UI controller 私有逻辑中抽出。
