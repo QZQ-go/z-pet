@@ -1,6 +1,7 @@
 import type { streamText } from "ai"
 
 import type { AiTextOnlyChatMessage, AiTextStreamRequest, AiTextStreamRunner } from "./ai-gateway"
+import { AiTextStreamError } from "./ai-gateway"
 import type { AiTextStreamProviderId } from "./ai-provider-registry"
 
 export type AiSdkProviderFactoryInput = {
@@ -40,11 +41,19 @@ export function createAiSdkTextStreamRunner<TModel>(
 ): AiTextStreamRunner {
   return (request) => {
     const createModel = input.providerFactories[request.providerId]
-    const model = createModel({ apiKey: request.apiKey, baseURL: request.baseURL })(request.modelId)
+    const model = createModel({ apiKey: requireAiTextStreamApiKey(request), baseURL: request.baseURL })(request.modelId)
     const result = input.streamText({ model, messages: request.messages })
 
     return streamAiSdkTextResult(result)
   }
+}
+
+function requireAiTextStreamApiKey(request: AiTextStreamRequest): string {
+  if (!request.apiKey) {
+    throw new AiTextStreamError("missing-credential")
+  }
+
+  return request.apiKey
 }
 
 async function* streamAiSdkTextResult(result: AiSdkStreamTextResult): AsyncGenerator<string> {
@@ -81,30 +90,32 @@ type DefaultAiSdkStreamTextInput = Parameters<typeof streamText>[0]
 type DefaultAiSdkModel = DefaultAiSdkStreamTextInput["model"]
 
 async function createDefaultAiSdkModel(request: AiTextStreamRequest): Promise<DefaultAiSdkModel> {
+  const apiKey = requireAiTextStreamApiKey(request)
+
   if (request.providerId === "openai") {
     const { createOpenAI } = await import("@ai-sdk/openai")
-    return createOpenAI({ apiKey: request.apiKey })(request.modelId)
+    return createOpenAI({ apiKey })(request.modelId)
   }
 
   if (request.providerId === "anthropic") {
     const { createAnthropic } = await import("@ai-sdk/anthropic")
-    return createAnthropic({ apiKey: request.apiKey })(request.modelId)
+    return createAnthropic({ apiKey })(request.modelId)
   }
 
   if (request.providerId === "gemini") {
     const { createGoogleGenerativeAI } = await import("@ai-sdk/google")
-    return createGoogleGenerativeAI({ apiKey: request.apiKey })(request.modelId)
+    return createGoogleGenerativeAI({ apiKey })(request.modelId)
   }
 
   if (request.providerId === "openrouter") {
     const { createOpenRouter } = await import("@openrouter/ai-sdk-provider")
-    return createOpenRouter({ apiKey: request.apiKey })(request.modelId)
+    return createOpenRouter({ apiKey })(request.modelId)
   }
 
   const { createOpenAICompatible } = await import("@ai-sdk/openai-compatible")
   return createOpenAICompatible({
     name: "openai-compatible",
-    apiKey: request.apiKey,
+    apiKey,
     baseURL: request.baseURL ?? "",
   })(request.modelId)
 }

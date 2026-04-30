@@ -17,12 +17,14 @@ export type AiTextOnlyChatMessage = {
 export type AiTextStreamRequest = {
   providerId: AiTextStreamProviderId
   modelId: string
-  apiKey: string
+  apiKey?: string
   baseURL?: string
   messages: readonly AiTextOnlyChatMessage[]
 }
 
-export type AiTextStreamRunner = (request: AiTextStreamRequest) => AsyncIterable<string>
+export type AiTextStreamRunner = ((request: AiTextStreamRequest) => AsyncIterable<string>) & {
+  usesNativeCredentialBoundary?: boolean
+}
 
 export class AiTextStreamError extends Error {
   readonly chatErrorKind: AiChatErrorKind
@@ -109,13 +111,18 @@ export async function* streamAiTextChat(
   }
 
   try {
-    const textStream = runTextStream({
+    const request: AiTextStreamRequest = {
       providerId: input.providerId,
       modelId: input.modelId,
-      apiKey: input.credential.key,
       baseURL: input.baseURL,
       messages: input.messages,
-    })
+    }
+
+    if (!runTextStream.usesNativeCredentialBoundary || input.providerId !== "openai-compatible") {
+      request.apiKey = input.credential.key
+    }
+
+    const textStream = runTextStream(request)
 
     let hasTextDelta = false
     for await (const delta of textStream) {

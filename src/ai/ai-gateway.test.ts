@@ -19,6 +19,14 @@ async function* textStream(...deltas: string[]): AsyncGenerator<string> {
   }
 }
 
+async function* failingTextStream(error: unknown): AsyncGenerator<string> {
+  if (error) {
+    throw error
+  }
+
+  yield ""
+}
+
 class ProviderStatusError extends Error {
   readonly statusCode: number
 
@@ -183,9 +191,8 @@ describe("AI Gateway text-only executor", () => {
     { statusCode: 408, expected: "request-timeout" },
     { statusCode: 429, expected: "rate-limited" },
   ] as const)("maps provider HTTP $statusCode errors to $expected", async ({ statusCode, expected }) => {
-    const runTextStream: AiTextStreamRunner = async function* () {
-      throw new ProviderStatusError(statusCode, "provider rejected secret-openai-key")
-    }
+    const runTextStream: AiTextStreamRunner = () =>
+      failingTextStream(new ProviderStatusError(statusCode, "provider rejected secret-openai-key"))
 
     const events = await collectEvents(
       streamAiTextChat(
@@ -222,9 +229,7 @@ describe("AI Gateway text-only executor", () => {
   })
 
   test("maps native text stream error categories without leaking provider details", async () => {
-    const runTextStream: AiTextStreamRunner = async function* () {
-      throw new AiTextStreamError("invalid-credential")
-    }
+    const runTextStream: AiTextStreamRunner = () => failingTextStream(new AiTextStreamError("invalid-credential"))
 
     const events = await collectEvents(
       streamAiTextChat(
@@ -258,6 +263,41 @@ describe("AI Gateway text-only executor", () => {
       },
     ])
     expect(JSON.stringify(events)).not.toContain("secret-openai-key")
+  })
+
+  test("does not pass the API key into native credential boundary runners", async () => {
+    const calls: Parameters<AiTextStreamRunner>[0][] = []
+    const runTextStream: AiTextStreamRunner = (request) => {
+      calls.push(request)
+      return textStream("hello")
+    }
+    runTextStream.usesNativeCredentialBoundary = true
+
+    await collectEvents(
+      streamAiTextChat(
+        {
+          conversationId: "conversation-1",
+          messageId: "message-1",
+          suiteId: "suite-1",
+          providerId: "openai-compatible",
+          modelId: "openai/gpt-5.5",
+          baseURL: "https://api.wecodemaster.com/v1",
+          credential: { status: "available", source: "stored", key: "secret-openai-key" },
+          messages: [{ role: "user", content: "hello" }],
+        },
+        runTextStream,
+      ),
+    )
+
+    expect(calls).toEqual([
+      {
+        providerId: "openai-compatible",
+        modelId: "openai/gpt-5.5",
+        baseURL: "https://api.wecodemaster.com/v1",
+        messages: [{ role: "user", content: "hello" }],
+      },
+    ])
+    expect(JSON.stringify(calls)).not.toContain("secret-openai-key")
   })
 
   test("maps an empty provider stream to a recoverable failure", async () => {
