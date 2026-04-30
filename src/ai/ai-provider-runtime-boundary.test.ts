@@ -13,6 +13,16 @@ describe("AI provider runtime boundary", () => {
     expect(responderSource).toContain("createTauriAiTextStreamRunner")
   })
 
+  test("keeps provider modules lazy until the chat view mounts", () => {
+    const mainSource = readProjectFile("../main.ts")
+    const bootstrapSource = readProjectFile("../pet-chat-bootstrap.ts")
+
+    expect(mainSource).toContain("mountDefaultPetChatApp")
+    expect(bootstrapSource).toContain("import(\"./pet-chat-ai-responder\")")
+    expect(bootstrapSource).not.toContain("from './pet-chat-ai-responder'")
+    expect(bootstrapSource).not.toContain('from "./pet-chat-ai-responder"')
+  })
+
   test("exposes native OpenAI-compatible chat only behind the AI gateway runner boundary", () => {
     const tauriLibSource = readProjectFile("../../src-tauri/src/lib.rs")
     const cargoManifest = readProjectFile("../../src-tauri/Cargo.toml")
