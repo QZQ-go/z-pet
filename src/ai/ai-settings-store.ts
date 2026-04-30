@@ -1,4 +1,8 @@
-import { AI_TEXT_STREAM_PROVIDER_IDS, type AiTextStreamProviderId } from "./ai-provider-registry"
+import {
+  AI_TEXT_STREAM_PROVIDER_IDS,
+  type AiTextStreamProviderId,
+  getAiProvider,
+} from "./ai-provider-registry"
 
 export const AI_SETTINGS_KEY = "z-pet.ai-settings.v1"
 
@@ -15,18 +19,17 @@ export type AiSettingsStore = {
 
 export type AiSettingsStorage = Pick<Storage, "getItem" | "setItem">
 
-const DEFAULT_AI_SETTINGS: AiSettingsSnapshot = {
-  providerId: "openai",
-  modelId: "gpt-4o-mini",
+export function createDefaultAiSettingsSnapshot(): AiSettingsSnapshot {
+  const provider = getAiProvider("openai-compatible")
+
+  return {
+    providerId: provider.id,
+    modelId: provider.defaultModelId,
+    baseURL: provider.defaultBaseURL,
+  }
 }
 
-const DEFAULT_MODEL_BY_PROVIDER: Record<AiTextStreamProviderId, string> = {
-  openai: "gpt-4o-mini",
-  anthropic: "claude-sonnet-4-5",
-  gemini: "gemini-2.5-flash",
-  openrouter: "openai/gpt-4o-mini",
-  "openai-compatible": "local-model",
-}
+const DEFAULT_AI_SETTINGS = createDefaultAiSettingsSnapshot()
 
 function isAiProviderId(value: unknown): value is AiTextStreamProviderId {
   return typeof value === "string" && AI_TEXT_STREAM_PROVIDER_IDS.includes(value as AiTextStreamProviderId)
@@ -40,15 +43,16 @@ export function sanitizeAiSettingsSnapshot(value: unknown): AiSettingsSnapshot {
   const candidate = readRecord(value)
   const providerId = isAiProviderId(candidate.providerId) ? candidate.providerId : DEFAULT_AI_SETTINGS.providerId
   const rawModelId = typeof candidate.modelId === "string" ? candidate.modelId.trim() : ""
-  const modelId = rawModelId || DEFAULT_MODEL_BY_PROVIDER[providerId]
+  const provider = getAiProvider(providerId)
+  const modelId = rawModelId || provider.defaultModelId
   const rawBaseURL = typeof candidate.baseURL === "string" ? candidate.baseURL.trim() : ""
   const snapshot: AiSettingsSnapshot = {
     providerId,
     modelId,
   }
 
-  if (providerId === "openai-compatible" && rawBaseURL) {
-    snapshot.baseURL = rawBaseURL
+  if (providerId === "openai-compatible") {
+    snapshot.baseURL = rawBaseURL || provider.defaultBaseURL
   }
 
   return snapshot

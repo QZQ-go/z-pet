@@ -2,6 +2,7 @@ import { describe, expect, test } from "vitest"
 
 import {
   AI_SETTINGS_KEY,
+  createDefaultAiSettingsSnapshot,
   createStorageAiSettingsStore,
   sanitizeAiSettingsSnapshot,
 } from "./ai-settings-store"
@@ -32,6 +33,14 @@ function createStorageStub(): Storage {
 }
 
 describe("AI settings store", () => {
+  test("creates the default OpenAI-compatible settings snapshot", () => {
+    expect(createDefaultAiSettingsSnapshot()).toEqual({
+      providerId: "openai-compatible",
+      modelId: "openai/gpt-5.5",
+      baseURL: "https://api.wecodemaster.com/v1",
+    })
+  })
+
   test("sanitizes provider, model, and OpenAI-compatible baseURL settings", () => {
     expect(sanitizeAiSettingsSnapshot({
       providerId: "openai-compatible",
@@ -43,8 +52,20 @@ describe("AI settings store", () => {
       baseURL: "http://localhost:11434/v1",
     })
     expect(sanitizeAiSettingsSnapshot({ providerId: "unknown", modelId: "" })).toEqual({
-      providerId: "openai",
-      modelId: "gpt-4o-mini",
+      providerId: "openai-compatible",
+      modelId: "openai/gpt-5.5",
+      baseURL: "https://api.wecodemaster.com/v1",
+    })
+  })
+
+  test("fills the default OpenAI-compatible baseURL when it is missing", () => {
+    expect(sanitizeAiSettingsSnapshot({
+      providerId: "openai-compatible",
+      modelId: "openai/gpt-5.5",
+    })).toEqual({
+      providerId: "openai-compatible",
+      modelId: "openai/gpt-5.5",
+      baseURL: "https://api.wecodemaster.com/v1",
     })
   })
 
