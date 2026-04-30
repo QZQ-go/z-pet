@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest"
 
 import type { AiChatEvent } from "./ai-chat-events"
-import { type AiTextStreamRunner, streamAiTextChat } from "./ai-gateway"
+import { AiTextStreamError, type AiTextStreamRunner, streamAiTextChat } from "./ai-gateway"
 
 async function collectEvents(events: AsyncIterable<AiChatEvent>): Promise<AiChatEvent[]> {
   const collected: AiChatEvent[] = []
@@ -16,6 +16,15 @@ async function collectEvents(events: AsyncIterable<AiChatEvent>): Promise<AiChat
 async function* textStream(...deltas: string[]): AsyncGenerator<string> {
   for (const delta of deltas) {
     yield delta
+  }
+}
+
+class ProviderStatusError extends Error {
+  readonly statusCode: number
+
+  constructor(statusCode: number, message: string) {
+    super(message)
+    this.statusCode = statusCode
   }
 }
 
@@ -165,5 +174,162 @@ describe("AI Gateway text-only executor", () => {
       },
     ])
     expect(JSON.stringify(events)).not.toContain("secret-openai-key")
+  })
+
+  test.each([
+    { statusCode: 401, expected: "invalid-credential" },
+    { statusCode: 403, expected: "invalid-credential" },
+    { statusCode: 404, expected: "model-unavailable" },
+    { statusCode: 408, expected: "request-timeout" },
+    { statusCode: 429, expected: "rate-limited" },
+  ] as const)("maps provider HTTP $statusCode errors to $expected", async ({ statusCode, expected }) => {
+    const runTextStream: AiTextStreamRunner = async function* () {
+      throw new ProviderStatusError(statusCode, "provider rejected secret-openai-key")
+    }
+
+    const events = await collectEvents(
+      streamAiTextChat(
+        {
+          conversationId: "conversation-1",
+          messageId: "message-1",
+          suiteId: "suite-1",
+          providerId: "openai-compatible",
+          modelId: "openai/gpt-5.5",
+          credential: { status: "available", source: "stored", key: "secret-openai-key" },
+          messages: [{ role: "user", content: "hello" }],
+        },
+        runTextStream,
+      ),
+    )
+
+    expect(events).toEqual([
+      {
+        type: "chat-started",
+        conversationId: "conversation-1",
+        messageId: "message-1",
+        suiteId: "suite-1",
+        providerId: "openai-compatible",
+        modelId: "openai/gpt-5.5",
+      },
+      {
+        type: "chat-failed",
+        conversationId: "conversation-1",
+        error: expected,
+        recoverable: expected !== "invalid-credential",
+      },
+    ])
+    expect(JSON.stringify(events)).not.toContain("secret-openai-key")
+  })
+
+  test("maps native text stream error categories without leaking provider details", async () => {
+    const runTextStream: AiTextStreamRunner = async function* () {
+      throw new AiTextStreamError("invalid-credential")
+    }
+
+    const events = await collectEvents(
+      streamAiTextChat(
+        {
+          conversationId: "conversation-1",
+          messageId: "message-1",
+          suiteId: "suite-1",
+          providerId: "openai-compatible",
+          modelId: "openai/gpt-5.5",
+          credential: { status: "available", source: "stored", key: "secret-openai-key" },
+          messages: [{ role: "user", content: "hello" }],
+        },
+        runTextStream,
+      ),
+    )
+
+    expect(events).toEqual([
+      {
+        type: "chat-started",
+        conversationId: "conversation-1",
+        messageId: "message-1",
+        suiteId: "suite-1",
+        providerId: "openai-compatible",
+        modelId: "openai/gpt-5.5",
+      },
+      {
+        type: "chat-failed",
+        conversationId: "conversation-1",
+        error: "invalid-credential",
+        recoverable: false,
+      },
+    ])
+    expect(JSON.stringify(events)).not.toContain("secret-openai-key")
+  })
+
+  test("maps an empty provider stream to a recoverable failure", async () => {
+    const runTextStream: AiTextStreamRunner = () => textStream()
+
+    const events = await collectEvents(
+      streamAiTextChat(
+        {
+          conversationId: "conversation-1",
+          messageId: "message-1",
+          suiteId: "suite-1",
+          providerId: "openai-compatible",
+          modelId: "openai/gpt-5.5",
+          credential: { status: "available", source: "stored", key: "secret-wecode-key" },
+          messages: [{ role: "user", content: "你好" }],
+        },
+        runTextStream,
+      ),
+    )
+
+    expect(events).toEqual([
+      {
+        type: "chat-started",
+        conversationId: "conversation-1",
+        messageId: "message-1",
+        suiteId: "suite-1",
+        providerId: "openai-compatible",
+        modelId: "openai/gpt-5.5",
+      },
+      {
+        type: "chat-failed",
+        conversationId: "conversation-1",
+        error: "unknown",
+        recoverable: true,
+      },
+    ])
+    expect(JSON.stringify(events)).not.toContain("secret-wecode-key")
+  })
+
+  test("does not emit blank text deltas before failing an empty reply", async () => {
+    const runTextStream: AiTextStreamRunner = () => textStream("", "   ")
+
+    const events = await collectEvents(
+      streamAiTextChat(
+        {
+          conversationId: "conversation-1",
+          messageId: "message-1",
+          suiteId: "suite-1",
+          providerId: "openai-compatible",
+          modelId: "openai/gpt-5.5",
+          credential: { status: "available", source: "stored", key: "secret-wecode-key" },
+          messages: [{ role: "user", content: "你好" }],
+        },
+        runTextStream,
+      ),
+    )
+
+    expect(events).toEqual([
+      {
+        type: "chat-started",
+        conversationId: "conversation-1",
+        messageId: "message-1",
+        suiteId: "suite-1",
+        providerId: "openai-compatible",
+        modelId: "openai/gpt-5.5",
+      },
+      {
+        type: "chat-failed",
+        conversationId: "conversation-1",
+        error: "unknown",
+        recoverable: true,
+      },
+    ])
   })
 })

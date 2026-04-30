@@ -1,4 +1,5 @@
 import {
+  type AiChatErrorKind,
   type AiChatEvent,
   createChatCompletedEvent,
   createChatFailedEvent,
@@ -22,6 +23,59 @@ export type AiTextStreamRequest = {
 }
 
 export type AiTextStreamRunner = (request: AiTextStreamRequest) => AsyncIterable<string>
+
+export class AiTextStreamError extends Error {
+  readonly chatErrorKind: AiChatErrorKind
+
+  constructor(chatErrorKind: AiChatErrorKind) {
+    super(chatErrorKind)
+    this.chatErrorKind = chatErrorKind
+  }
+}
+
+function getProviderChatErrorKind(error: unknown): AiChatErrorKind | undefined {
+  if (error instanceof AiTextStreamError) {
+    return error.chatErrorKind
+  }
+
+  return undefined
+}
+
+function getProviderErrorStatusCode(error: unknown): number | undefined {
+  if (typeof error !== "object" || error === null || !("statusCode" in error)) {
+    return undefined
+  }
+
+  const statusCode = error.statusCode
+  return typeof statusCode === "number" ? statusCode : undefined
+}
+
+function mapProviderErrorToChatError(error: unknown): AiChatErrorKind {
+  const chatErrorKind = getProviderChatErrorKind(error)
+  if (chatErrorKind) {
+    return chatErrorKind
+  }
+
+  const statusCode = getProviderErrorStatusCode(error)
+
+  if (statusCode === 401 || statusCode === 403) {
+    return "invalid-credential"
+  }
+
+  if (statusCode === 404) {
+    return "model-unavailable"
+  }
+
+  if (statusCode === 408) {
+    return "request-timeout"
+  }
+
+  if (statusCode === 429) {
+    return "rate-limited"
+  }
+
+  return "provider-unavailable"
+}
 
 export type StreamAiTextChatInput = {
   conversationId: string
@@ -63,17 +117,31 @@ export async function* streamAiTextChat(
       messages: input.messages,
     })
 
+    let hasTextDelta = false
     for await (const delta of textStream) {
+      if (delta.trim().length === 0) {
+        continue
+      }
+
+      hasTextDelta = true
       yield createChatTextDeltaEvent({
         conversationId: input.conversationId,
         messageId: input.messageId,
         delta,
       })
     }
-  } catch {
+
+    if (!hasTextDelta) {
+      yield createChatFailedEvent({
+        conversationId: input.conversationId,
+        error: "unknown",
+      })
+      return
+    }
+  } catch (error) {
     yield createChatFailedEvent({
       conversationId: input.conversationId,
-      error: "provider-unavailable",
+      error: mapProviderErrorToChatError(error),
     })
     return
   }
