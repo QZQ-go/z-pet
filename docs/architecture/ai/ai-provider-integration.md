@@ -27,11 +27,11 @@
 
 长期上可以参考 OpenCode 的分层方式：Models.dev 或同类模型元数据提供 provider / model 信息，AI SDK provider 包负责主流请求和流式协议，应用自己维护本地配置、凭据、模型偏好和兼容转换。
 
-## 默认 WeCode / OpenCode 配置
+## 默认 WeCode / OpenAI-compatible 配置
 
-当前默认聊天连接复用现有 `openai-compatible` provider 配置，不新增 `wecode` provider id。默认 endpoint 是 `https://api.wecodemaster.com/v1`，默认模型是 `openai/gpt-5.5`。
+当前默认聊天连接复用现有 `openai-compatible` provider 配置，不新增 `wecode` provider id。默认 base URL 是 `https://api.wecodemaster.com/v1`，默认应用内模型引用是 `openai/gpt-5.5`；按 WeCode / OpenAI-compatible 实际链路请求时，Rust command 会调用 OpenAI Responses API `/v1/responses`，并把 wire model 规范化为模型自身 ID（例如 `gpt-5.5`）。
 
-这只是 `z-pet` 内置的 OpenAI-compatible 默认值，不代表应用会读取用户本机 OpenCode 配置文件。凭据仍走 `AI Credential Boundary`：用户在应用内保存的凭据优先，其次才读取 `WECODE_API_KEY` 环境变量作为 fallback。
+这只是 `z-pet` 内置的 OpenAI-compatible 默认值。凭据仍走 `AI Credential Boundary`：默认 Tauri 原生聊天路径优先从本机 keychain / Credential Manager 读取用户在应用内保存的凭据。OpenCode 只作为 provider 管理分层的参考，不作为 z-pet 的运行时配置或凭据来源；如果未来要借鉴 OpenCode 配置，也只能作为用户显式触发的一次性导入。
 
 ## 核心模块
 
@@ -39,26 +39,28 @@
 
 ### Execution Location
 
-第一阶段 provider 请求执行位置固定为：**TypeScript AI Gateway executor**。
+第一阶段默认 WeCode / OpenAI-compatible 聊天请求执行位置固定为：**Tauri-side `ai_complete_text_chat` command**。
 
-原因是本路线依赖 AI SDK provider 包，而当前 `z-pet` 前端运行时代码也是 TypeScript。第一版可以接受本地桌面应用中的 renderer 内存风险，但必须把风险收口在 AI Gateway executor 内，而不是让 Chat UI、Control Surface、Pet Runtime 或套组模型接触明文 key。
+原因是桌面端真实运行时需要避开 WebView/CORS 差异，并把默认 WeCode API key 的读取收口到 Rust/keychain 边界。TypeScript AI Gateway 仍是应用级入口：它校验 provider、解析 credential 状态、调用 runner，并把结果转成 `ai-chat-runtime-events.md` 定义的事件；Rust command 只处理 OpenAI Responses API 请求、模型兼容转换和脱敏错误类别。
 
 这意味着：
 
 - UI 可以提交聊天意图，但不能读取 provider key
-- Credential store 可以把 key 提供给 AI Gateway executor，但不能提供给 UI / runtime
-- Provider adapter 可以在发起请求时短暂持有 key
-- Provider 原始 stream 只能在 executor / transform 内解析
+- Credential store 可以给 AI Gateway 提供连接状态，但 Tauri 原生聊天 command 自行从 keychain 读取 key
+- Provider adapter / native command 可以在发起请求时短暂持有 key
+- Provider 原始响应只能在 AI Gateway runner / native command transform 内解析
 - executor 对外只输出 `ai-chat-runtime-events.md` 定义的应用级事件
 
-如果后续引入 Tauri-side command、Node sidecar、Rust provider client 或系统级安全存储，迁移目标是移动 executor 的执行位置，而不是改变 UI / runtime / suite 看到的契约。
+如果后续引入 Node sidecar、其他 Rust provider client 或系统级安全存储，迁移目标是移动 executor 的执行位置，而不是改变 UI / runtime / suite 看到的契约。
 
 当前代码位置：
 
 - `src/ai/ai-gateway.ts`
 - `src/ai/ai-gateway-service.ts`
 - `src/ai/ai-sdk-text-stream-runner.ts`
+- `src/ai/ai-tauri-text-chat-runner.ts`
 - `src/pet-chat-ai-responder.ts`
+- `src-tauri/src/lib.rs`
 
 ### Provider Registry
 
@@ -112,7 +114,7 @@ WeCode / OpenCode 默认连接也应作为 `openai-compatible` 的一组默认�
 
 如果某个 provider 不在内置集合中，优先让用户配置 OpenAI-compatible endpoint，而不是立即引入新的私有协议。
 
-当前代码位置：`src/ai/ai-sdk-text-stream-runner.ts`。默认 runner 会按 provider 动态 import 对应 SDK 包，并只把 `baseURL` 传给 OpenAI-compatible adapter。
+当前代码位置：`src/ai/ai-tauri-text-chat-runner.ts` 和 `src-tauri/src/lib.rs`。默认 runner 对 OpenAI-compatible 聊天调用 Tauri command；Rust 侧按 WeCode / OpenAI-compatible 链路使用 OpenAI Responses API `/v1/responses`，请求体使用 `input`、`reasoning`、`store` 与 `stream`。其他 provider 仍可通过 `src/ai/ai-sdk-text-stream-runner.ts` 作为兼容 fallback，按 provider 动态 import 对应 SDK 包。
 
 ### Provider Transform
 
@@ -135,8 +137,8 @@ Transform 只能输出 gateway 内部统一事件，不应把 provider 原始响
 1. 聊天入口提交用户消息、provider id、model id、suite id 和可选 baseURL。
 2. AI Gateway 从本机 credential 边界读取 provider key 或连接信息。
 3. Provider Registry 校验 provider，并把 provider / model 交给 adapter。
-4. Provider Adapter 通过 SDK 发起 streaming chat 请求。
-5. Provider Transform 把 SDK / provider stream 转成 gateway 内部统一 stream。
+4. Provider Adapter 对默认 OpenAI-compatible 聊天调用 Tauri command，由 Rust 从 keychain 读取 key，并按 OpenAI Responses API `/v1/responses` 发起 provider 请求；其他 provider 可走 SDK fallback。
+5. Provider Transform 把 Tauri command / SDK / provider 响应转成 gateway 内部统一 stream。
 6. AI Gateway 输出应用级 chat event，交给聊天 UI 消费。
 
 后续接入 suite-scoped persona / prompt / model preference 时，应把它作为 Gateway 入参或上游上下文装配步骤加入，不应让 provider adapter 直接读取套组数据。

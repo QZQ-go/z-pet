@@ -151,6 +151,13 @@
 - 固定 OpenCode 风格的 provider registry + AI SDK provider adapter + transform 路线
 - 明确模型元数据、provider adapter、错误分类和 provider 私有协议边界
 
+#### [ai/ai-provider-configuration.md](./ai/ai-provider-configuration.md)
+
+回答“z-pet 作为独立桌宠产品，应该如何管理 AI provider 设置、模型、endpoint、连接测试和脱敏诊断”。
+
+- 固定 OpenCode 只作为 provider 管理思路参考，而不是 z-pet 运行时配置或凭据来源
+- 明确 provider catalog、app-scoped provider settings、credential-scoped secrets 和连接诊断的边界
+
 #### [ai/ai-credential-boundary.md](./ai/ai-credential-boundary.md)
 
 回答“API key、token 和本机 AI 连接凭据应该保存在哪里、哪些模块可以接触”。
@@ -177,7 +184,7 @@
 1. 先读 `overview.md`，建立整体心智模型
 2. 再读 `runtime/pet-runtime.md`、`runtime/pet-scheduler-design.md`、`runtime/pet-orchestrator-design.md`、`runtime/pet-action-group-contract.md`、`runtime/pet-action-motion-semantics.md`、`runtime/pet-action-handoff-stability.md`、`runtime/action-editor-once-preview-lifecycle.md`、`assets/pet-image-manager-design.md` 和 `assets/pet-asset-geometry-boundary.md`，理解运行时内部的行为、编排、命名边界、动作交接稳定性、动作编辑 once preview 例外、素材边界与素材几何边界
 3. 再读 `state/preferences-state.md`、`state/pet-suite-profile-boundary.md`、`assets/pet-suite-package-and-asset-store.md` 和 `state/control-surface.md`，理解共享配置、套组/profile 数据空间、可分享套组包与入口边界
-4. 最后读 `ai/ai-gateway.md`、`ai/ai-provider-integration.md`、`ai/ai-credential-boundary.md`、`ai/ai-chat-runtime-events.md` 和 `ai/ai-pet-action-intents.md`，确认 AI provider 接入、敏感凭据隔离、聊天运行时事件边界与 AI 动作意图边界
+4. 最后读 `ai/ai-gateway.md`、`ai/ai-provider-integration.md`、`ai/ai-provider-configuration.md`、`ai/ai-credential-boundary.md`、`ai/ai-chat-runtime-events.md` 和 `ai/ai-pet-action-intents.md`，确认 AI provider 接入、独立配置归属、敏感凭据隔离、聊天运行时事件边界与 AI 动作意图边界
 
 ## 质量标准
 

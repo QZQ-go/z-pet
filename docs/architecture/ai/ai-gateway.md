@@ -19,8 +19,10 @@
 - `src/ai/ai-gateway.ts`：应用级文本聊天 executor，把 provider stream 转成 `AiChatEvent`
 - `src/ai/ai-gateway-service.ts`：credential 解析、provider 校验与 Gateway service 入口
 - `src/ai/ai-sdk-text-stream-runner.ts`：AI SDK provider adapter，按 provider 动态加载 SDK 包
+- `src/ai/ai-tauri-text-chat-runner.ts`：Tauri 原生聊天 runner，默认把 OpenAI-compatible 聊天交给 Rust 命令执行
 - `src/ai/ai-credential-store.ts`：前端侧 credential store 抽象与持久化驱动接口
 - `src/ai/ai-tauri-credential-persistence.ts`：通过 Tauri command 调用 OS keychain / Credential Manager 的本机凭据持久化驱动
+- `src-tauri/src/lib.rs`：Tauri 侧 `ai_complete_text_chat` 命令，从系统凭据服务读取 key，并按 WeCode / OpenAI-compatible 链路请求 OpenAI Responses API `/v1/responses`
 - `src/pet-chat-ai-responder.ts`：Chat UI 到 AI Gateway 的 responder 适配层
 
 这篇文档的作用是继续约束 AI 逻辑不要散落到：
@@ -36,13 +38,14 @@
 
 也就是说，`z-pet` 不为每家 LLM provider 手写独立聊天 HTTP client。Gateway 内部应优先通过成熟 SDK 接入 OpenAI、Anthropic、Gemini、OpenRouter 和 OpenAI-compatible endpoint，再把 provider 私有 stream 规范化为应用级聊天事件。
 
-当前默认连接面向 WeCode / OpenCode 兼容服务，但 gateway 仍把它当作 `openai-compatible` 处理：默认 `baseURL` 是 `https://api.wecodemaster.com/v1`，默认 model 是 `openai/gpt-5.5`。Gateway 不引入新的 `wecode` provider id，也不读取用户本机 OpenCode 配置文件。
+当前默认连接面向 WeCode / OpenAI-compatible 服务，但 gateway 仍把它当作 `openai-compatible` 处理：默认 `baseURL` 是 `https://api.wecodemaster.com/v1`，默认 model 是 `openai/gpt-5.5`。Gateway 不引入新的 `wecode` provider id，也不读取用户本机 OpenCode 配置文件或 auth store。OpenCode 只作为 provider 管理方式参考；z-pet 的 provider settings、credential store、连接测试和诊断都应由 z-pet 自己拥有。
 
-第一阶段 provider 请求由独立的 TypeScript AI Gateway executor 执行。它可以在发起请求时短暂接触本机 credential store 提供的 key，但 Chat UI、Control Surface、Pet Runtime 和桌宠套组都不能读取明文凭据。当前持久化凭据通过 Tauri command 存入系统凭据服务；provider / model / baseURL 这类非敏感设置由 app-scoped AI settings store 保存。后续如迁移到 Tauri-side command、Node sidecar 或其他隔离执行边界，对外仍应保持同一套应用级事件契约。
+第一阶段默认 WeCode / OpenAI-compatible 聊天请求由 Tauri-side `ai_complete_text_chat` 命令执行，TypeScript AI Gateway 仍负责 provider 校验、credential 状态判断和应用级事件输出。Rust 命令从系统凭据服务读取 key，并按 WeCode / OpenAI-compatible 链路调用 OpenAI Responses API：`POST {baseURL}/responses`，wire model 使用 `gpt-5.5` 这类模型自身 ID。命令只返回规范化文本或脱敏错误类别；Chat UI、Control Surface、Pet Runtime 和桌宠套组都不能读取明文凭据或 provider 原始响应。provider / model / baseURL 这类非敏感设置由 app-scoped AI settings store 保存。后续如迁移到 Node sidecar 或其他隔离执行边界，对外仍应保持同一套应用级事件契约。
 
-这个路线拆成四篇长期子文档：
+这个路线拆成五篇长期子文档：
 
 - `docs/architecture/ai/ai-provider-integration.md`：provider / model / SDK adapter / transform 边界
+- `docs/architecture/ai/ai-provider-configuration.md`：z-pet 独立 provider 设置、连接测试和脱敏诊断边界
 - `docs/architecture/ai/ai-credential-boundary.md`：API key、token 和本机连接凭据边界
 - `docs/architecture/ai/ai-chat-runtime-events.md`：流式文本、情绪建议、动作建议和错误状态如何输出给 UI / runtime
 - `docs/architecture/ai/ai-pet-action-intents.md`：LLM tool/function calling、结构化动作建议、MCP / OpenClaw 外部适配如何统一收口成受控桌宠动作意图
@@ -69,7 +72,7 @@
 
 当前已经落地的是 app-scoped provider 设置：provider、model 和 OpenAI-compatible `baseURL`。这些设置不属于桌宠套组，也不会随套组包导出。
 
-默认 WeCode / OpenCode 设置同样属于 app-scoped provider 设置。它可以给新用户提供开箱即用的 OpenAI-compatible 默认项，但不能把 endpoint、model 或凭据混入桌宠套组导出。
+默认 WeCode / OpenAI-compatible 设置同样属于 app-scoped provider 设置。它可以给新用户提供开箱即用的 OpenAI-compatible 默认项，但不能把 endpoint、model 或凭据混入桌宠套组导出。
 
 但 provider API key、access token、账号凭据、本机路径和其他敏感连接信息必须留在本机凭据边界。导入别人分享的套组后，如果缺少本机凭据，AI Gateway 应把它表达为需要本机补充连接设置，而不是要求套组包携带原作者密钥。
 

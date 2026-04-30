@@ -1,0 +1,175 @@
+# AI Provider Configuration
+
+> 状态：active
+> 维护人：qzq
+> 最后更新：2026-04-30
+> 更新触发：AI provider 设置、模型选择、连接测试、诊断字段或配置归属变化
+
+## 职责
+
+`AI Provider Configuration` 定义 z-pet 作为桌宠产品如何独立管理 LLM provider、模型、endpoint、凭据状态和连接诊断。
+
+它的核心结论是：**OpenCode 只作为 provider 管理思路的参考；z-pet 的聊天配置、凭据和诊断必须内建在 z-pet 产品内，不能依赖 OpenCode 的本机配置文件或 auth store。**
+
+这篇文档承接 `ai-provider-integration.md` 的 provider 接入路线和 `ai-credential-boundary.md` 的敏感凭据边界，专门回答“用户在哪里配置 AI、应用保存什么、如何测试连接、失败时如何诊断”。
+
+## 配置归属
+
+AI 聊天配置拆成三层，每层有明确所有者。
+
+### Provider Catalog
+
+Provider catalog 是应用内置的非敏感 provider 元数据，代码位置是 `src/ai/ai-provider-registry.ts`。
+
+它包含：
+
+- provider id，例如 `openai`、`anthropic`、`gemini`、`openrouter`、`openai-compatible`
+- provider 展示名
+- 默认 base URL 或是否允许用户自定义 base URL
+- 默认模型或推荐模型列表
+- 需要的 credential 类型和提示文案
+- 当前阶段是否支持聊天、流式输出、tool call、vision 等能力
+
+Catalog 不保存用户 key，也不读取 OpenCode 或其他外部应用配置。OpenCode 的价值只体现在分层方式：provider registry、model metadata、adapter 和 transform 应保持分离。
+
+### App-scoped Provider Settings
+
+App-scoped provider settings 是当前设备上的非敏感用户设置，属于 z-pet 自己的 app state。
+
+它包含：
+
+- 当前启用的 provider
+- 当前默认 provider / model
+- OpenAI-compatible 自定义 base URL
+- provider 展示排序或最近使用记录
+- 连接测试的最近脱敏状态
+
+这些设置不随 `.zpet` 套组导出，也不从 OpenCode 配置文件导入为运行时事实来源。未来可以提供“参考 OpenCode 填充表单”的一次性导入能力，但导入后仍由 z-pet 自己保存和展示。
+
+### Credential-scoped Secrets
+
+API key、access token、refresh token 和私有代理认证只属于 z-pet 的 credential store。
+
+当前桌面端使用系统凭据服务保存这些 secret，长期入口是 `src/ai/ai-tauri-credential-persistence.ts` 和 `src-tauri/src/lib.rs` 中的 keychain command。Chat UI、Pet Runtime、套组导入导出、日志和普通 preferences 都不能读取明文 key。
+
+## 用户配置体验
+
+控制台 AI 设置页应成为唯一的用户配置入口。
+
+第一阶段至少包含：
+
+1. Provider 选择：从 provider catalog 中选择。
+2. Model 输入或选择：优先使用 catalog 推荐值，同时允许 OpenAI-compatible 自定义模型 ID。
+3. Base URL 设置：仅对 OpenAI-compatible 或支持自定义 endpoint 的 provider 展示。
+4. API key 输入：保存到 z-pet credential store，不在表单草稿或普通 store 中持久化。
+5. 测试连接：用当前 provider/model/baseURL/key 发起最小请求，并返回脱敏诊断。
+
+设置页保存后，聊天入口只消费“当前默认 AI 连接配置”，不再要求用户在聊天窗口理解 provider 细节。
+
+## 连接测试
+
+连接测试是 z-pet AI 配置的核心能力，应独立于实际聊天。
+
+测试请求要求：
+
+- 通过 AI Gateway 或 Tauri native command 发起，不能从 UI 直接拼 provider 请求。
+- 使用当前 provider settings 和 credential store。
+- 请求 payload 尽量小，避免消耗大量 token。
+- 返回统一 `AiConnectionDiagnostic`，而不是 provider 原始响应。
+
+诊断字段允许包含：
+
+- `providerId`
+- `modelId`
+- redacted `baseURL` 或 host
+- endpoint 类别，例如 `responses`、`chat-completions`、SDK adapter
+- credential source，例如 `z-pet-keychain`、`env-var`、`missing`
+- HTTP status code 或应用错误类别
+- `missing-credential`、`invalid-credential`、`model-unavailable`、`provider-unavailable`、`rate-limited`、`request-timeout` 等错误类型
+
+诊断字段禁止包含：
+
+- 明文 API key 或 token
+- Authorization header
+- provider 原始 response body
+- 包含 secret 的 URL
+- 用户聊天内容
+
+## 聊天请求流程
+
+长期聊天流程如下：
+
+1. Chat UI 提交用户消息和当前桌宠上下文。
+2. AI Gateway 读取 z-pet app-scoped provider settings。
+3. AI Gateway 通过 credential boundary 获取当前 provider 的 credential 状态。
+4. Provider adapter 或 Tauri native command 发起请求。
+5. Provider transform 输出统一聊天事件。
+6. Chat UI 展示文本、失败类别和必要的脱敏诊断摘要。
+7. Pet Runtime 只消费应用级事件或受控动作意图，不理解 provider 配置。
+
+OpenAI-compatible / WeCode 可以继续走 Tauri native command，以规避 WebView/CORS 并把 key 使用收口到本机边界；但它必须使用 z-pet 自己的 provider settings 和 credential store。
+
+## 与 OpenCode 的关系
+
+z-pet 可以借鉴 OpenCode 的这些设计：
+
+- provider registry 和 model id 分层
+- provider options 与 adapter 分离
+- 错误分类和 provider transform 收口
+- 对 OpenAI-compatible endpoint 的通用支持
+
+z-pet 不应依赖 OpenCode 的这些运行时事实：
+
+- `~/.config/opencode/opencode.json`
+- `~/.local/share/opencode/auth.json`
+- OpenCode 的 provider key precedence
+- OpenCode 的插件、session、agent 或私有 runtime 状态
+
+如果未来提供“从 OpenCode 复制配置”的能力，它应是用户显式触发的一次性导入或表单填充，并且必须让用户确认后保存到 z-pet 自己的 settings / credential store。
+
+## Error Handling
+
+AI 配置和聊天都必须使用同一套错误类别：
+
+- `missing-credential`：z-pet credential store 中缺少当前 provider key
+- `invalid-credential`：key 存在但 provider 拒绝
+- `model-unavailable`：模型不存在、账号无权限或 endpoint 不支持该模型
+- `provider-unavailable`：网络、DNS、CORS/native transport 或 provider 服务不可用
+- `rate-limited`：provider 限流
+- `request-timeout`：请求超时
+- `unsupported-capability`：当前 provider/model 不支持请求能力
+
+UI 文案应面向普通用户，诊断详情面向排障，但两者都必须脱敏。
+
+## 代码位置
+
+当前相关代码位置：
+
+- `src/ai/ai-provider-registry.ts`：provider catalog
+- `src/ai/ai-settings-store.ts`：app-scoped AI provider settings
+- `src/ai/ai-credential-store.ts`：credential store 抽象
+- `src/ai/ai-tauri-credential-persistence.ts`：Tauri keychain persistence
+- `src/ai/ai-gateway.ts`：聊天事件与错误分类
+- `src/ai/ai-gateway-service.ts`：settings / credential / provider 的装配入口
+- `src/ai/ai-tauri-text-chat-runner.ts`：OpenAI-compatible native runner
+- `src-tauri/src/lib.rs`：Tauri native command 和 provider HTTP 请求
+- `src/pet-console-app.ts`：控制台 AI 设置入口
+- `src/pet-chat-app.ts`：聊天失败摘要展示入口
+
+## Invariants
+
+- z-pet AI 聊天必须能在没有安装 OpenCode 的机器上独立工作。
+- OpenCode 只能作为设计参考或显式导入来源，不能作为 z-pet 默认运行时依赖。
+- provider settings 是 app-scoped data，不属于可分享桌宠套组。
+- credentials 是 credential-scoped secrets，只能进入 z-pet credential store。
+- 连接测试和聊天失败必须输出脱敏诊断，避免继续用单一“连接设置没有通过验证”掩盖 root cause。
+- Provider 私有协议只能存在于 AI Gateway adapter / transform / native command 内部。
+
+## Related Docs
+
+- `docs/architecture/ai/ai-gateway.md`
+- `docs/architecture/ai/ai-provider-integration.md`
+- `docs/architecture/ai/ai-credential-boundary.md`
+- `docs/architecture/ai/ai-chat-runtime-events.md`
+- `docs/architecture/state/preferences-state.md`
+- `docs/product/AI桌宠聊天产品说明.md`
