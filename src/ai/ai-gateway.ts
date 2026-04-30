@@ -1,13 +1,15 @@
 import {
-  type AiChatErrorKind,
-  type AiChatEvent,
-  type AiPetEmotion,
-  type AiPetEmotionIntensity,
   createChatCompletedEvent,
   createChatFailedEvent,
   createChatStartedEvent,
   createChatTextDeltaEvent,
+  createPetActionSuggestedEvent,
   createPetEmotionSuggestedEvent,
+  type AiChatErrorKind,
+  type AiChatEvent,
+  type AiPetEmotion,
+  type AiPetEmotionIntensity,
+  type PetActionIntent,
 } from "./ai-chat-events"
 import type { AiCredentialResult } from "./ai-credential-boundary"
 import type { AiTextStreamProviderId } from "./ai-provider-registry"
@@ -114,6 +116,45 @@ function suggestPetEmotionFromAssistantReply(
   return undefined
 }
 
+function suggestPetActionIntentFromAssistantReply(
+  reply: string,
+  input: Pick<StreamAiTextChatInput, "conversationId" | "suiteId">,
+): PetActionIntent | undefined {
+  const normalizedReply = reply.toLowerCase()
+
+  if (/害羞|不好意思/.test(reply) || /shy|blush/.test(normalizedReply)) {
+    return {
+      schemaVersion: 1,
+      conversationId: input.conversationId,
+      suiteId: input.suiteId,
+      source: "classifier",
+      reason: "assistant-reply",
+      actionToken: "feedback-shy",
+      emotion: "shy",
+      intensity: "low",
+      fallbackEmotion: "shy",
+      confidence: 0.7,
+    }
+  }
+
+  if (/摸摸头|摸头|拍拍头/.test(reply) || /head pat|pat my head/.test(normalizedReply)) {
+    return {
+      schemaVersion: 1,
+      conversationId: input.conversationId,
+      suiteId: input.suiteId,
+      source: "classifier",
+      reason: "assistant-reply",
+      actionToken: "feedback-head-pat",
+      emotion: "happy",
+      intensity: "low",
+      fallbackEmotion: "happy",
+      confidence: 0.7,
+    }
+  }
+
+  return undefined
+}
+
 export type StreamAiTextChatInput = {
   conversationId: string
   messageId: string
@@ -193,6 +234,14 @@ export async function* streamAiTextChat(
         emotion: suggestedEmotion.emotion,
         intensity: suggestedEmotion.intensity,
         reason: "assistant-reply",
+      })
+    }
+
+    const suggestedActionIntent = suggestPetActionIntentFromAssistantReply(assistantReply, input)
+    if (suggestedActionIntent) {
+      yield createPetActionSuggestedEvent({
+        conversationId: input.conversationId,
+        intent: suggestedActionIntent,
       })
     }
   } catch (error) {

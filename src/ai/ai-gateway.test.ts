@@ -152,6 +152,44 @@ describe("AI Gateway text-only executor", () => {
     expect(JSON.stringify(events)).not.toContain("secret-openai-key")
   })
 
+  test("emits a controlled pet action suggestion for low-risk assistant reply cues", async () => {
+    const runTextStream: AiTextStreamRunner = () => textStream("摸摸头会让我", "有点害羞。")
+
+    const events = await collectEvents(
+      streamAiTextChat(
+        {
+          conversationId: "conversation-1",
+          messageId: "message-1",
+          suiteId: "suite-1",
+          providerId: "openai",
+          modelId: "gpt-4.1-mini",
+          credential: { status: "available", source: "stored", key: "secret-openai-key" },
+          messages: [{ role: "user", content: "摸摸头" }],
+        },
+        runTextStream,
+      ),
+    )
+
+    expect(events).toContainEqual({
+      type: "pet-action-suggested",
+      conversationId: "conversation-1",
+      intent: {
+        schemaVersion: 1,
+        conversationId: "conversation-1",
+        suiteId: "suite-1",
+        source: "classifier",
+        reason: "assistant-reply",
+        actionToken: "feedback-shy",
+        emotion: "shy",
+        intensity: "low",
+        fallbackEmotion: "shy",
+        confidence: 0.7,
+      },
+    })
+    expect(JSON.stringify(events)).not.toContain("secret-openai-key")
+    expect(JSON.stringify(events)).not.toContain("tool_call_id")
+  })
+
   test("starts the lifecycle then returns a missing credential failure without calling the provider", async () => {
     const calls: Parameters<AiTextStreamRunner>[0][] = []
     const runTextStream: AiTextStreamRunner = (request) => {
