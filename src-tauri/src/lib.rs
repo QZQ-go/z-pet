@@ -1,6 +1,6 @@
 use base64::Engine;
 use keyring::Entry;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::{
     fs,
     path::{Component, Path, PathBuf},
@@ -82,6 +82,42 @@ const AI_PROVIDER_IDS: [&str; 5] = [
     "openrouter",
     "openai-compatible",
 ];
+
+#[derive(Clone, Deserialize, Serialize)]
+struct AiTextOnlyChatMessage {
+    role: String,
+    content: String,
+}
+
+#[derive(Serialize)]
+struct OpenAiResponsesRequest {
+    model: String,
+    input: Vec<AiTextOnlyChatMessage>,
+    reasoning: OpenAiResponsesReasoning,
+    store: bool,
+    stream: bool,
+}
+
+#[derive(Serialize)]
+struct OpenAiResponsesReasoning {
+    effort: String,
+}
+
+#[derive(Deserialize)]
+struct OpenAiResponsesResponse {
+    output_text: Option<String>,
+    output: Option<Vec<OpenAiResponsesOutputItem>>,
+}
+
+#[derive(Deserialize)]
+struct OpenAiResponsesOutputItem {
+    content: Option<Vec<OpenAiResponsesContentPart>>,
+}
+
+#[derive(Deserialize)]
+struct OpenAiResponsesContentPart {
+    text: Option<String>,
+}
 
 #[tauri::command]
 fn reimport_gallery_items() -> Result<Vec<GalleryImportItem>, String> {
@@ -275,6 +311,163 @@ fn ai_delete_credential(provider_id: String) -> Result<(), String> {
     }
 }
 
+fn map_ai_http_status(status: reqwest::StatusCode) -> String {
+    match status.as_u16() {
+        401 | 403 => "invalid-credential".to_string(),
+        404 => "model-unavailable".to_string(),
+        408 => "request-timeout".to_string(),
+        429 => "rate-limited".to_string(),
+        _ => "provider-unavailable".to_string(),
+    }
+}
+
+fn normalize_openai_compatible_base_url(base_url: Option<String>) -> String {
+    base_url
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .unwrap_or("https://api.wecodemaster.com/v1")
+        .trim_end_matches('/')
+        .to_string()
+}
+
+fn wecode_model_candidates(model_id: &str) -> Vec<String> {
+    let normalized = model_id.trim();
+
+    if normalized == "openai/gpt-5.5" {
+        return vec!["openai/gpt-5.5".to_string(), "gpt-5.5".to_string()];
+    }
+
+    if normalized == "gpt-5.5" {
+        return vec!["gpt-5.5".to_string(), "openai/gpt-5.5".to_string()];
+    }
+
+    vec![normalized.to_string()]
+}
+
+#[tauri::command]
+async fn ai_complete_text_chat(
+    provider_id: String,
+    model_id: String,
+    base_url: Option<String>,
+    messages: Vec<AiTextOnlyChatMessage>,
+) -> Result<String, String> {
+    if validate_ai_provider_id(&provider_id)? != "openai-compatible" {
+        return Err("unsupported-capability".to_string());
+    }
+
+    if model_id.trim().is_empty() || messages.is_empty() {
+        return Err("unsupported-capability".to_string());
+    }
+
+    let credentials = ai_get_credential(provider_id)?
+        .map(|value| value.trim().to_string())
+        .filter(|value| !value.is_empty())
+        .into_iter()
+        .collect::<Vec<_>>();
+    complete_openai_compatible_text_chat_with_credentials(credentials, model_id, base_url, messages)
+        .await
+}
+
+async fn complete_openai_compatible_text_chat_with_credentials(
+    credentials: Vec<String>,
+    model_id: String,
+    base_url: Option<String>,
+    messages: Vec<AiTextOnlyChatMessage>,
+) -> Result<String, String> {
+    if credentials.is_empty() {
+        return Err("missing-credential".to_string());
+    }
+
+    let mut last_error = "invalid-credential".to_string();
+
+    for credential in credentials.iter() {
+        match complete_openai_compatible_text_chat(
+            credential.to_string(),
+            model_id.clone(),
+            base_url.clone(),
+            messages.clone(),
+        )
+        .await
+        {
+            Ok(text) => return Ok(text),
+            Err(error) if error == "invalid-credential" => {
+                last_error = error;
+            }
+            Err(error) => return Err(error),
+        }
+    }
+
+    Err(last_error)
+}
+
+async fn complete_openai_compatible_text_chat(
+    api_key: String,
+    model_id: String,
+    base_url: Option<String>,
+    messages: Vec<AiTextOnlyChatMessage>,
+) -> Result<String, String> {
+    let request_url = format!(
+        "{}/responses",
+        normalize_openai_compatible_base_url(base_url)
+    );
+    let client = reqwest::Client::new();
+    let candidates = wecode_model_candidates(&model_id);
+    let mut last_status_error = "model-unavailable".to_string();
+
+    for candidate_model_id in candidates.iter() {
+        let request_body = OpenAiResponsesRequest {
+            model: candidate_model_id.to_string(),
+            input: messages.clone(),
+            reasoning: OpenAiResponsesReasoning {
+                effort: "high".to_string(),
+            },
+            store: false,
+            stream: false,
+        };
+        let response = client
+            .post(&request_url)
+            .bearer_auth(&api_key)
+            .json(&request_body)
+            .send()
+            .await
+            .map_err(|_| "provider-unavailable".to_string())?;
+
+        if response.status().is_success() {
+            let body = response
+                .json::<OpenAiResponsesResponse>()
+                .await
+                .map_err(|_| "provider-unavailable".to_string())?;
+
+            return Ok(extract_openai_responses_text(body));
+        }
+
+        let status_error = map_ai_http_status(response.status());
+        last_status_error = status_error.clone();
+
+        if status_error != "model-unavailable" {
+            return Err(status_error);
+        }
+    }
+
+    Err(last_status_error)
+}
+
+fn extract_openai_responses_text(response: OpenAiResponsesResponse) -> String {
+    if let Some(output_text) = response.output_text.filter(|text| !text.is_empty()) {
+        return output_text;
+    }
+
+    response
+        .output
+        .unwrap_or_default()
+        .into_iter()
+        .flat_map(|item| item.content.unwrap_or_default())
+        .filter_map(|part| part.text)
+        .collect::<Vec<_>>()
+        .join("")
+}
+
 fn resolve_suite_package_write_path(path: &str, byte_len: usize) -> Result<PathBuf, String> {
     if path.is_empty()
         || path.contains('\0')
@@ -444,11 +637,15 @@ fn resolve_app_data_asset_read_path(root: &Path, path: &str) -> Result<PathBuf, 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::Value;
+    use std::io::{Read, Write};
+    use std::net::{TcpListener, TcpStream};
     use std::sync::atomic::{AtomicU64, Ordering};
+    use std::sync::mpsc;
+    use std::thread;
     use std::time::{SystemTime, UNIX_EPOCH};
 
     static TEST_ROOT_COUNTER: AtomicU64 = AtomicU64::new(0);
-
     fn create_test_root() -> PathBuf {
         let counter = TEST_ROOT_COUNTER.fetch_add(1, Ordering::Relaxed);
         let unique_name = format!(
@@ -463,6 +660,175 @@ mod tests {
         let root = std::env::temp_dir().join(unique_name);
         fs::create_dir_all(&root).expect("test root should be created");
         root
+    }
+
+    #[test]
+    fn wecode_model_candidates_try_prefixed_and_direct_model_ids() {
+        assert_eq!(
+            wecode_model_candidates("openai/gpt-5.5"),
+            vec!["openai/gpt-5.5".to_string(), "gpt-5.5".to_string()]
+        );
+        assert_eq!(
+            wecode_model_candidates("gpt-5.5"),
+            vec!["gpt-5.5".to_string(), "openai/gpt-5.5".to_string()]
+        );
+        assert_eq!(
+            wecode_model_candidates("custom-model"),
+            vec!["custom-model".to_string()]
+        );
+    }
+
+    #[test]
+    fn openai_compatible_chat_uses_responses_api_and_retries_direct_model_after_404() {
+        let listener = TcpListener::bind("127.0.0.1:0").expect("test server should bind");
+        let base_url = format!(
+            "http://{}/v1",
+            listener
+                .local_addr()
+                .expect("test server address should resolve")
+        );
+        let (request_sender, request_receiver) = mpsc::channel();
+        let server = thread::spawn(move || {
+            respond_to_chat_request(
+                &listener,
+                404,
+                "{\"error\":\"missing model\"}",
+                &request_sender,
+            );
+            respond_to_chat_request(
+                &listener,
+                200,
+                "{\"output\":[{\"content\":[{\"type\":\"output_text\",\"text\":\"fallback works\"}]}]}",
+                &request_sender,
+            );
+        });
+
+        let result = tauri::async_runtime::block_on(complete_openai_compatible_text_chat(
+            "test-key".to_string(),
+            "openai/gpt-5.5".to_string(),
+            Some(base_url),
+            vec![AiTextOnlyChatMessage {
+                role: "user".to_string(),
+                content: "hello".to_string(),
+            }],
+        ));
+
+        assert_eq!(
+            result.expect("fallback request should succeed"),
+            "fallback works"
+        );
+        let first_request = request_receiver
+            .recv()
+            .expect("first request should be captured");
+        let second_request = request_receiver
+            .recv()
+            .expect("second request should be captured");
+        assert_eq!(first_request.path, "/v1/responses");
+        assert_eq!(second_request.path, "/v1/responses");
+        assert_eq!(first_request.body["model"], "openai/gpt-5.5");
+        assert_eq!(second_request.body["model"], "gpt-5.5");
+        assert_eq!(second_request.body["input"][0]["role"], "user");
+        assert_eq!(second_request.body["input"][0]["content"], "hello");
+        assert_eq!(second_request.body["reasoning"]["effort"], "high");
+        assert_eq!(second_request.body["store"], false);
+        assert_eq!(second_request.body["stream"], false);
+        assert!(second_request.body.get("messages").is_none());
+        server.join().expect("test server should finish");
+    }
+
+    struct CapturedRequest {
+        path: String,
+        body: Value,
+    }
+
+    fn respond_to_chat_request(
+        listener: &TcpListener,
+        status: u16,
+        body: &str,
+        request_sender: &mpsc::Sender<CapturedRequest>,
+    ) {
+        let (mut stream, _) = listener
+            .accept()
+            .expect("test server should accept request");
+        let request = read_http_request(&mut stream);
+        let request_json: Value =
+            serde_json::from_str(&request.body).expect("request should be JSON");
+        request_sender
+            .send(CapturedRequest {
+                path: request.path,
+                body: request_json,
+            })
+            .expect("request should send to test");
+        let status_text = if status == 200 { "OK" } else { "Not Found" };
+        let response = format!(
+            "HTTP/1.1 {} {}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+            status,
+            status_text,
+            body.len(),
+            body
+        );
+        stream
+            .write_all(response.as_bytes())
+            .expect("response should be written");
+    }
+
+    struct RawHttpRequest {
+        path: String,
+        body: String,
+    }
+
+    fn read_http_request(stream: &mut TcpStream) -> RawHttpRequest {
+        let mut buffer = Vec::new();
+        let mut chunk = [0_u8; 1024];
+
+        loop {
+            let bytes_read = stream.read(&mut chunk).expect("request should be readable");
+            if bytes_read == 0 {
+                break;
+            }
+            buffer.extend_from_slice(&chunk[..bytes_read]);
+
+            if let Some(header_end) = find_header_end(&buffer) {
+                let headers = String::from_utf8_lossy(&buffer[..header_end]);
+                let path = headers
+                    .lines()
+                    .next()
+                    .and_then(|line| line.split_whitespace().nth(1))
+                    .expect("request path should exist")
+                    .to_string();
+                let content_length = headers
+                    .lines()
+                    .find_map(|line| line.strip_prefix("content-length: "))
+                    .or_else(|| {
+                        headers
+                            .lines()
+                            .find_map(|line| line.strip_prefix("Content-Length: "))
+                    })
+                    .and_then(|value| value.trim().parse::<usize>().ok())
+                    .expect("request should include content-length");
+                let body_start = header_end + 4;
+                while buffer.len() < body_start + content_length {
+                    let bytes_read = stream.read(&mut chunk).expect("body should be readable");
+                    if bytes_read == 0 {
+                        break;
+                    }
+                    buffer.extend_from_slice(&chunk[..bytes_read]);
+                }
+                return RawHttpRequest {
+                    path,
+                    body: String::from_utf8(
+                        buffer[body_start..body_start + content_length].to_vec(),
+                    )
+                    .expect("body should be utf8"),
+                };
+            }
+        }
+
+        panic!("request was not found")
+    }
+
+    fn find_header_end(buffer: &[u8]) -> Option<usize> {
+        buffer.windows(4).position(|window| window == b"\r\n\r\n")
     }
 
     #[test]
@@ -702,7 +1068,8 @@ pub fn run() {
             read_suite_package_file,
             ai_get_credential,
             ai_set_credential,
-            ai_delete_credential
+            ai_delete_credential,
+            ai_complete_text_chat
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
