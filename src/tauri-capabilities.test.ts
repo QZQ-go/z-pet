@@ -12,6 +12,7 @@ describe('tauri capability config', () => {
 
 		expect(config.windows).toContain('main');
 		expect(config.windows).toContain('pet-console');
+		expect(config.windows).toContain('pet-chat');
 		expect(config.windows).toContain('pet-gallery-preview');
     expect(config.permissions).toContain('core:webview:allow-create-webview-window');
     expect(config.permissions).toContain('core:window:allow-create');
