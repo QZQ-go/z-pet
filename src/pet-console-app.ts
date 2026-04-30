@@ -9,11 +9,20 @@ import {
 import { createAiGatewayService } from "./ai/ai-gateway-service";
 import { listAiProviders } from "./ai/ai-provider-registry";
 import {
+	createStorageAiSettingsStore,
+	sanitizeAiSettingsSnapshot,
+	type AiSettingsConfiguration,
 	type AiSettingsSnapshot,
 	type AiSettingsStore,
-	createStorageAiSettingsStore,
 } from "./ai/ai-settings-store";
 import { createTauriAiTextStreamRunner } from "./ai/ai-tauri-text-chat-runner";
+import {
+	createDesktopPetActionEditorModel,
+	type PetActionEditorActionGroup,
+	type PetActionEditorCreatedActionGroupInput,
+	type PetActionEditorStateGroupId,
+	type PetActionGroupSetting,
+} from "./pet-action-editor-model";
 import {
 	getPetSlotBindings,
 	type PetAppearanceConfig,
@@ -58,13 +67,6 @@ import { importPetSuitePackageArchive } from "./pet-suite-package-import";
 import { openPetSuitePackageArchive } from "./pet-suite-package-open";
 import { savePetSuitePackageArchive } from "./pet-suite-package-save";
 import { createTauriAppDataAssetStoreDriver } from "./pet-tauri-app-data-asset-store";
-import {
-	createDesktopPetActionEditorModel,
-	type PetActionGroupSetting,
-	type PetActionEditorActionGroup,
-	type PetActionEditorCreatedActionGroupInput,
-	type PetActionEditorStateGroupId,
-} from "./pet-action-editor-model";
 
 type PetGalleryOrigin = "system" | "user";
 type PetActionEditorAssetsPage = "list" | "picker";
@@ -542,12 +544,13 @@ function renderAiConnectionDiagnostic(diagnostic: AiConnectionDiagnostic | null)
 		`.trim();
 	}
 
+	const redactedBaseURL = redactAiConnectionBaseURL(diagnostic.baseURL);
 	const rows = [
 		["Provider", diagnostic.providerId],
 		["Model", diagnostic.modelId],
 		["Endpoint", diagnostic.endpointKind],
 		["Credential", diagnostic.credentialSource],
-		...(diagnostic.baseURL ? [["Base URL", diagnostic.baseURL]] : []),
+		...(redactedBaseURL ? [["Base URL", redactedBaseURL]] : []),
 		...(diagnostic.statusCode ? [["HTTP", String(diagnostic.statusCode)]] : []),
 	];
 
@@ -566,13 +569,69 @@ function renderAiConnectionDiagnostic(diagnostic: AiConnectionDiagnostic | null)
 	`.trim();
 }
 
+function renderAiConfigurationCard({
+	configuration,
+	activeConfigurationId,
+	aiCredentialStore,
+	isTestingAiConnection,
+}: {
+	configuration: AiSettingsConfiguration;
+	activeConfigurationId: string | null;
+	aiCredentialStore: AiCredentialStore;
+	isTestingAiConnection: boolean;
+}): string {
+	const provider = listAiProviders().find((candidate) => candidate.id === configuration.providerId);
+	const providerName = provider?.displayName ?? configuration.providerId;
+	const credentialStatus = aiCredentialStore.getCredentialStatus(configuration.providerId).status;
+	const credentialLabel = credentialStatus === "configured" ? "已保存本机 key" : "缺少本机 key";
+	const isActive = configuration.id === activeConfigurationId;
+	const baseURLCopy = configuration.baseURL ?? "默认 provider endpoint";
+	const escapedConfigurationId = escapeHtml(configuration.id);
+
+	return `
+		<div class="pet-console-section__summary" data-ai-configuration-card="${escapedConfigurationId}">
+			<div class="pet-console-section__header">
+				<div class="pet-console-section__heading">
+					<p class="pet-console-section__eyebrow">${escapeHtml(configuration.providerId)}</p>
+					<h3>${escapeHtml(providerName)}</h3>
+					<p>${escapeHtml(configuration.modelId)}</p>
+				</div>
+				<span class="pet-console-suite-hero__status">${isActive ? "使用中" : credentialLabel}</span>
+			</div>
+			<div class="pet-console-summary-grid">
+				<div class="pet-console-summary-row" data-console-summary-row>
+					<span>Model</span>
+					<strong>${escapeHtml(configuration.modelId)}</strong>
+				</div>
+				<div class="pet-console-summary-row" data-console-summary-row>
+					<span>Base URL</span>
+					<strong>${escapeHtml(baseURLCopy)}</strong>
+				</div>
+				<div class="pet-console-summary-row" data-console-summary-row>
+					<span>Credential</span>
+					<strong>${escapeHtml(credentialLabel)}</strong>
+				</div>
+			</div>
+			<div class="pet-console-toolbar">
+				<button class="pet-console-button ${isActive ? "pet-console-button--ghost" : "pet-console-button--primary"}" type="button" data-ai-configuration-activate="${escapedConfigurationId}" ${isActive ? "disabled" : ""}>激活使用</button>
+				<button class="pet-console-button pet-console-button--ghost" type="button" data-ai-configuration-delete="${escapedConfigurationId}">删除配置</button>
+				<button class="pet-console-button pet-console-button--ghost" type="button" data-ai-configuration-test="${escapedConfigurationId}" ${isTestingAiConnection ? "disabled" : ""}>${isTestingAiConnection ? "测试中…" : "测试链接"}</button>
+			</div>
+		</div>
+	`.trim();
+}
+
 function renderAiSettingsPanel({
 	aiSettings,
+	aiConfigurations,
+	activeConfigurationId,
 	aiCredentialStore,
 	aiConnectionDiagnostic,
 	isTestingAiConnection,
 }: {
 	aiSettings: AiSettingsSnapshot;
+	aiConfigurations: AiSettingsConfiguration[];
+	activeConfigurationId: string | null;
 	aiCredentialStore: AiCredentialStore;
 	aiConnectionDiagnostic: AiConnectionDiagnostic | null;
 	isTestingAiConnection: boolean;
@@ -590,7 +649,21 @@ function renderAiSettingsPanel({
 	const envVarCopy = provider?.credentialEnvVars.length
 		? provider.credentialEnvVars.join(" / ")
 		: "OpenAI-compatible 可以只保存本机 key，或由 endpoint 自行处理认证。";
-	const testConnectionCopy = isTestingAiConnection ? "测试中…" : "测试连接";
+	const configurationCards = aiConfigurations.length > 0
+		? aiConfigurations
+			.map((configuration) => renderAiConfigurationCard({
+				configuration,
+				activeConfigurationId,
+				aiCredentialStore,
+				isTestingAiConnection,
+			}))
+			.join("")
+		: `
+			<div class="pet-console-section__summary" data-ai-configuration-empty>
+				<p><strong>还没有保存的 AI 配置</strong></p>
+				<p>填写上方 4 个项目并点击“保存配置”后，这里会出现可激活、删除和测试链接的配置卡片。</p>
+			</div>
+		`.trim();
 
 	return `
 		<section class="pet-console-panel" data-console-panel="ai">
@@ -637,10 +710,11 @@ function renderAiSettingsPanel({
 			<div class="pet-console-section__summary" data-ai-settings-summary>
 				<p>API key 只保存在本机 credential store，不写入源代码、套组、preferences 或导出包。</p>
 				<div class="pet-console-toolbar">
-					<button class="pet-console-button pet-console-button--primary" type="button" data-ai-credential-action="save">保存 API key</button>
-					<button class="pet-console-button pet-console-button--ghost" type="button" data-ai-credential-action="delete">删除本机 key</button>
-					<button class="pet-console-button pet-console-button--ghost" type="button" data-ai-connection-test ${isTestingAiConnection ? "disabled" : ""}>${testConnectionCopy}</button>
+					<button class="pet-console-button pet-console-button--primary" type="button" data-ai-configuration-save>保存配置</button>
 				</div>
+			</div>
+			<div data-ai-configuration-list>
+				${configurationCards}
 			</div>
 			${renderAiConnectionDiagnostic(aiConnectionDiagnostic)}
 		</section>
@@ -1999,6 +2073,9 @@ function renderConsoleMarkup({
 	suiteLibrary,
 	traitsDraft,
 	aiSettings,
+	aiSettingsFormDraft,
+	aiConfigurations,
+	activeConfigurationId,
 	aiCredentialStore,
 	aiConnectionDiagnostic,
 	isTestingAiConnection,
@@ -2040,6 +2117,9 @@ function renderConsoleMarkup({
 	suiteLibrary: PetSuiteLibrary;
 	traitsDraft: PetTraitsDraft;
 	aiSettings: AiSettingsSnapshot;
+	aiSettingsFormDraft: AiSettingsSnapshot;
+	aiConfigurations: AiSettingsConfiguration[];
+	activeConfigurationId: string | null;
 	aiCredentialStore: AiCredentialStore;
 	aiConnectionDiagnostic: AiConnectionDiagnostic | null;
 	isTestingAiConnection: boolean;
@@ -2139,7 +2219,9 @@ function renderConsoleMarkup({
 					? renderPetTraitsPanel({ traitsDraft })
 					: activeSection === "ai"
 						? renderAiSettingsPanel({
-								aiSettings,
+								aiSettings: aiSettingsFormDraft,
+								aiConfigurations,
+								activeConfigurationId,
 								aiCredentialStore,
 								aiConnectionDiagnostic,
 								isTestingAiConnection,
@@ -2406,6 +2488,7 @@ export function mountPetConsoleApp(
 	const initialSection = url.searchParams.get("section") ?? undefined;
 	let preferences = preferencesService.getSnapshot();
 	let aiSettings = aiSettingsStore.getSnapshot();
+	let aiSettingsFormDraft: AiSettingsSnapshot = { ...aiSettings };
 	let aiConnectionDiagnostic: AiConnectionDiagnostic | null = null;
 	let isTestingAiConnection = false;
 	let appearanceConfig = applySavedAppearanceSources(
@@ -2871,6 +2954,9 @@ export function mountPetConsoleApp(
 			createdActionGroups: preferences.createdActionGroups,
 			traitsDraft,
 			aiSettings,
+			aiSettingsFormDraft,
+			aiConfigurations: aiSettingsStore.getConfigurations(),
+			activeConfigurationId: aiSettingsStore.getActiveConfigurationId(),
 			aiCredentialStore,
 			aiConnectionDiagnostic,
 			isTestingAiConnection,
@@ -3006,74 +3092,127 @@ export function mountPetConsoleApp(
 			const modelInput = root.querySelector<HTMLInputElement>('[data-ai-setting="modelId"]');
 			const baseUrlInput = root.querySelector<HTMLInputElement>('[data-ai-setting="baseURL"]');
 			const apiKeyInput = root.querySelector<HTMLInputElement>("[data-ai-credential-input]");
-			const saveKeyAction = root.querySelector<HTMLButtonElement>('[data-ai-credential-action="save"]');
-			const deleteKeyAction = root.querySelector<HTMLButtonElement>('[data-ai-credential-action="delete"]');
-			const testConnectionAction = root.querySelector<HTMLButtonElement>("[data-ai-connection-test]");
+			const saveConfigurationAction = root.querySelector<HTMLButtonElement>("[data-ai-configuration-save]");
+			const activateConfigurationActions = Array.from(root.querySelectorAll<HTMLButtonElement>("[data-ai-configuration-activate]"));
+			const deleteConfigurationActions = Array.from(root.querySelectorAll<HTMLButtonElement>("[data-ai-configuration-delete]"));
+			const testConfigurationActions = Array.from(root.querySelectorAll<HTMLButtonElement>("[data-ai-configuration-test]"));
 
-			if (!providerSelect || !modelInput || !baseUrlInput || !apiKeyInput || !saveKeyAction || !deleteKeyAction || !testConnectionAction) {
+			if (!providerSelect || !modelInput || !baseUrlInput || !apiKeyInput || !saveConfigurationAction) {
 				throw new Error("Console AI settings controls failed to mount");
 			}
 
-			const persistAiSettings = (): void => {
-				aiSettingsStore.setSnapshot({
-					providerId: providerSelect.value,
-					modelId: modelInput.value,
-					baseURL: baseUrlInput.value,
-				});
-				aiSettings = aiSettingsStore.getSnapshot();
+			const readAiSettingsFormDraft = (): AiSettingsSnapshot => sanitizeAiSettingsSnapshot({
+				providerId: providerSelect.value,
+				modelId: modelInput.value,
+				baseURL: baseUrlInput.value,
+			});
+
+			const syncAiSettingsFormDraft = (): void => {
+				aiSettingsFormDraft = readAiSettingsFormDraft();
 				aiConnectionDiagnostic = null;
 			};
 
 			providerSelect.addEventListener("change", () => {
-				persistAiSettings();
+				syncAiSettingsFormDraft();
 				syncMarkup();
 			});
-			modelInput.addEventListener("input", persistAiSettings);
-			baseUrlInput.addEventListener("input", persistAiSettings);
+			modelInput.addEventListener("input", syncAiSettingsFormDraft);
+			baseUrlInput.addEventListener("input", syncAiSettingsFormDraft);
 
-			saveKeyAction.addEventListener("click", () => {
-				void Promise.resolve(aiCredentialStore.setCredential(aiSettings.providerId, apiKeyInput.value)).then(() => {
+			saveConfigurationAction.addEventListener("click", () => {
+				const savedConfiguration = aiSettingsStore.saveConfiguration(readAiSettingsFormDraft());
+				const apiKey = apiKeyInput.value.trim();
+				const saveCredential = apiKey.length > 0
+					? Promise.resolve(aiCredentialStore.setCredential(savedConfiguration.providerId, apiKey))
+					: Promise.resolve();
+
+				void saveCredential.then(() => {
+					aiSettings = aiSettingsStore.getSnapshot();
+					aiSettingsFormDraft = { ...aiSettings };
 					apiKeyInput.value = "";
 					aiConnectionDiagnostic = null;
 					syncMarkup();
 				});
 			});
 
-			deleteKeyAction.addEventListener("click", () => {
-				void Promise.resolve(aiCredentialStore.deleteCredential(aiSettings.providerId)).then(() => {
+			activateConfigurationActions.forEach((action) => {
+				action.addEventListener("click", () => {
+					const configurationId = action.dataset.aiConfigurationActivate;
+
+					if (!configurationId) {
+						return;
+					}
+
+					aiSettingsStore.activateConfiguration(configurationId);
+					aiSettings = aiSettingsStore.getSnapshot();
+					aiSettingsFormDraft = { ...aiSettings };
 					aiConnectionDiagnostic = null;
 					syncMarkup();
 				});
 			});
 
-			testConnectionAction.addEventListener("click", () => {
-				if (isTestingAiConnection) {
-					return;
-				}
+			deleteConfigurationActions.forEach((action) => {
+				action.addEventListener("click", () => {
+					const configurationId = action.dataset.aiConfigurationDelete;
 
-				isTestingAiConnection = true;
-				syncMarkup();
+					if (!configurationId) {
+						return;
+					}
 
-				void aiConnectionTester(aiSettingsStore.getSnapshot())
-					.then((diagnostic) => {
-						aiConnectionDiagnostic = diagnostic;
-					})
-					.catch(() => {
-						const snapshot = aiSettingsStore.getSnapshot();
-						aiConnectionDiagnostic = {
-							ok: false,
-							providerId: snapshot.providerId,
-							modelId: snapshot.modelId,
-							baseURL: redactAiConnectionBaseURL(snapshot.baseURL),
-							endpointKind: snapshot.providerId === "openai-compatible" ? "responses" : "sdk-adapter",
-							credentialSource: "missing",
-							errorKind: "provider-unavailable",
-						};
-					})
-					.finally(() => {
-						isTestingAiConnection = false;
-						syncMarkup();
-					});
+					aiSettingsStore.deleteConfiguration(configurationId);
+					aiSettings = aiSettingsStore.getSnapshot();
+					aiSettingsFormDraft = { ...aiSettings };
+					aiConnectionDiagnostic = null;
+					syncMarkup();
+				});
+			});
+
+			testConfigurationActions.forEach((action) => {
+				action.addEventListener("click", () => {
+					if (isTestingAiConnection) {
+						return;
+					}
+
+					const configurationId = action.dataset.aiConfigurationTest;
+					const configuration = aiSettingsStore.getConfigurations().find(
+						(candidate) => candidate.id === configurationId,
+					);
+
+					if (!configuration) {
+						return;
+					}
+
+					isTestingAiConnection = true;
+					syncMarkup();
+					const connectionTestSnapshot: AiSettingsSnapshot = {
+						providerId: configuration.providerId,
+						modelId: configuration.modelId,
+					};
+
+					if (configuration.baseURL) {
+						connectionTestSnapshot.baseURL = configuration.baseURL;
+					}
+
+					void aiConnectionTester(connectionTestSnapshot)
+						.then((diagnostic) => {
+							aiConnectionDiagnostic = diagnostic;
+						})
+						.catch(() => {
+							aiConnectionDiagnostic = {
+								ok: false,
+								providerId: configuration.providerId,
+								modelId: configuration.modelId,
+								baseURL: redactAiConnectionBaseURL(configuration.baseURL),
+								endpointKind: configuration.providerId === "openai-compatible" ? "responses" : "sdk-adapter",
+								credentialSource: "missing",
+								errorKind: "provider-unavailable",
+							};
+						})
+						.finally(() => {
+							isTestingAiConnection = false;
+							syncMarkup();
+						});
+				});
 			});
 		}
 

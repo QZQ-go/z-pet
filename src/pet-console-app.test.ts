@@ -3,6 +3,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createMemoryAiCredentialStore } from "./ai/ai-credential-store";
 import { createMemoryAiSettingsStore } from "./ai/ai-settings-store";
+import type {
+	PetActionEditorModel,
+	PetActionEditorModelInput,
+} from "./pet-action-editor-model";
 import { createDefaultPetAppearanceConfig } from "./pet-appearance";
 import {
 	downloadSuitePackageArchive,
@@ -11,10 +15,6 @@ import {
 import { PET_MOTION_PRESET_ONCE_DURATIONS_MS } from "./pet-motion-contract";
 import { loadPetPreferences, savePetPreferences } from "./pet-preferences";
 import { DEFAULT_PET_REST_CONFIG } from "./pet-runtime-contract";
-import type {
-	PetActionEditorModel,
-	PetActionEditorModelInput,
-} from "./pet-action-editor-model";
 
 type CreateDesktopPetActionEditorModel = (
 	input: PetActionEditorModelInput,
@@ -967,7 +967,7 @@ describe("pet-console-app", () => {
 		expect(root.textContent).toContain("Control Panel");
 	});
 
-	it("renders AI settings as an OpenCode-inspired provider auth form", async () => {
+	it("renders AI settings as a saved configuration form and list", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
 		const aiSettingsStore = createMemoryAiSettingsStore({
@@ -995,16 +995,18 @@ describe("pet-console-app", () => {
 		const modelInput = root.querySelector<HTMLInputElement>('[data-ai-setting="modelId"]');
 		const baseUrlInput = root.querySelector<HTMLInputElement>('[data-ai-setting="baseURL"]');
 		const apiKeyInput = root.querySelector<HTMLInputElement>('[data-ai-credential-input]');
-		const saveKeyAction = root.querySelector<HTMLButtonElement>('[data-ai-credential-action="save"]');
-		const deleteKeyAction = root.querySelector<HTMLButtonElement>('[data-ai-credential-action="delete"]');
+		const saveConfigAction = root.querySelector<HTMLButtonElement>("[data-ai-configuration-save]");
 
-		if (!providerSelect || !modelInput || !baseUrlInput || !apiKeyInput || !saveKeyAction || !deleteKeyAction) {
+		if (!providerSelect || !modelInput || !baseUrlInput || !apiKeyInput || !saveConfigAction) {
 			throw new Error("Expected AI settings controls to mount");
 		}
 
 		expect(providerSelect.value).toBe("openai-compatible");
 		expect(modelInput.value).toBe("local-model");
 		expect(baseUrlInput.value).toBe("http://localhost:11434/v1");
+		expect(root.querySelector('[data-ai-credential-action="save"]')).toBeNull();
+		expect(root.querySelector('[data-ai-credential-action="delete"]')).toBeNull();
+		expect(saveConfigAction.textContent).toContain("保存配置");
 
 		providerSelect.value = "anthropic";
 		providerSelect.dispatchEvent(new Event("change", { bubbles: true }));
@@ -1012,17 +1014,23 @@ describe("pet-console-app", () => {
 		modelInput.dispatchEvent(new Event("input", { bubbles: true }));
 
 		expect(aiSettingsStore.getSnapshot()).toEqual({
-			providerId: "anthropic",
-			modelId: "claude-sonnet-4-5",
+			providerId: "openai-compatible",
+			modelId: "local-model",
+			baseURL: "http://localhost:11434/v1",
 		});
 
 		apiKeyInput.value = "new-anthropic-key";
-		saveKeyAction.click();
-		await vi.waitFor(() => expect(aiCredentialStore.getCredential("anthropic")).toBe("new-anthropic-key"));
-		expect(root.querySelector('[data-ai-credential-status]')?.textContent).toContain("已保存本机 key");
+		saveConfigAction.click();
 
-		deleteKeyAction.click();
-		await vi.waitFor(() => expect(aiCredentialStore.getCredential("anthropic")).toBeUndefined());
+		await vi.waitFor(() => expect(aiCredentialStore.getCredential("anthropic")).toBe("new-anthropic-key"));
+		expect(aiSettingsStore.getSnapshot()).toEqual({
+			providerId: "anthropic",
+			modelId: "claude-sonnet-4-5",
+		});
+		expect(root.querySelector('[data-ai-credential-status]')?.textContent).toContain("已保存本机 key");
+		expect(root.querySelectorAll("[data-ai-configuration-card]")).toHaveLength(2);
+		expect(root.querySelector("[data-ai-configuration-card]")?.textContent).toContain("openai-compatible");
+		expect(root.textContent).toContain("claude-sonnet-4-5");
 	});
 
 	it("renders AI settings with WeCode/OpenCode defaults", () => {
@@ -1054,7 +1062,7 @@ describe("pet-console-app", () => {
 		);
 	});
 
-	it("tests AI connection and renders redacted diagnostics", async () => {
+	it("activates, tests, and deletes saved AI configurations from the configuration list", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
 		const calls: unknown[] = [];
@@ -1062,6 +1070,10 @@ describe("pet-console-app", () => {
 			providerId: "openai-compatible",
 			modelId: "openai/gpt-5.5",
 			baseURL: "https://api.wecodemaster.com/v1",
+		});
+		const anthropicConfig = aiSettingsStore.saveConfiguration({
+			providerId: "anthropic",
+			modelId: "claude-sonnet-4-5",
 		});
 
 		mountPetConsoleApp(root, {
@@ -1074,7 +1086,7 @@ describe("pet-console-app", () => {
 					ok: true,
 					providerId: input.providerId,
 					modelId: input.modelId,
-					baseURL: "https://api.wecodemaster.com",
+					baseURL: "https://api.wecodemaster.com/v1?api_key=secret",
 					endpointKind: "responses",
 					credentialSource: "z-pet-keychain",
 					statusCode: 200,
@@ -1084,10 +1096,20 @@ describe("pet-console-app", () => {
 
 		root.querySelector<HTMLElement>('[data-console-nav="ai"]')?.click();
 
-		const testAction = root.querySelector<HTMLButtonElement>("[data-ai-connection-test]");
-		if (!testAction) {
-			throw new Error("Expected AI connection test action to mount");
+		const activateAction = root.querySelector<HTMLButtonElement>(`[data-ai-configuration-activate="${anthropicConfig.id}"]`);
+		const testAction = root.querySelector<HTMLButtonElement>(`[data-ai-configuration-test="${anthropicConfig.id}"]`);
+		const deleteAction = root.querySelector<HTMLButtonElement>(`[data-ai-configuration-delete="${anthropicConfig.id}"]`);
+		if (!activateAction || !testAction || !deleteAction) {
+			throw new Error("Expected AI configuration actions to mount");
 		}
+
+		activateAction.click();
+
+		expect(aiSettingsStore.getSnapshot()).toEqual({
+			providerId: "anthropic",
+			modelId: "claude-sonnet-4-5",
+		});
+		expect(root.querySelector<HTMLSelectElement>('[data-ai-setting="providerId"]')?.value).toBe("anthropic");
 
 		testAction.click();
 
@@ -1097,15 +1119,17 @@ describe("pet-console-app", () => {
 
 		expect(calls).toEqual([
 			{
-				providerId: "openai-compatible",
-				modelId: "openai/gpt-5.5",
-				baseURL: "https://api.wecodemaster.com/v1",
+				providerId: "anthropic",
+				modelId: "claude-sonnet-4-5",
 			},
 		]);
 		expect(root.querySelector("[data-ai-connection-diagnostic]")?.textContent).toContain("responses");
 		expect(root.querySelector("[data-ai-connection-diagnostic]")?.textContent).toContain("z-pet-keychain");
 		expect(root.querySelector("[data-ai-connection-diagnostic]")?.textContent).toContain("https://api.wecodemaster.com");
 		expect(root.textContent).not.toContain("secret");
+
+		deleteAction.click();
+		expect(root.textContent).not.toContain("claude-sonnet-4-5");
 	});
 
 	it("switches to the pet-traits page and keeps trait inputs in local console state only", () => {
