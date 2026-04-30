@@ -1,0 +1,152 @@
+# Host Shell / Windowing Architecture
+
+> 状态：active
+> 维护人：qzq
+> 最后更新：2026-04-30
+> 更新触发：Tauri 窗口配置、窗口 label、capability 权限、原生命令、asset protocol 或前端窗口控制器边界变化
+
+## 职责
+
+Host Shell / Windowing 负责“Web 前端如何被桌面宿主承载，以及前端可以通过哪些受控接口使用桌面窗口和原生能力”。
+
+这一层只拥有宿主能力，不拥有桌宠领域逻辑：
+
+- 窗口创建、显示、聚焦、拖拽、resize、透明、置顶、无边框等桌面窗口行为
+- 前端可调用的 Tauri window / webview window 权限
+- Rust 侧暴露给前端的原生命令
+- 本机 asset protocol 的启用范围与安全边界
+- 多窗口 label 与入口 URL 的稳定映射
+
+它不负责：
+
+- 决定桌宠当前行为、动作、节奏或情绪
+- 拥有偏好设置、桌宠套组或 AI provider 配置
+- 解释动作组、素材语义或 authoring 产品规则
+- 把某个窗口的 UI 状态当成全局应用状态
+
+## 事实来源
+
+当前 Host Shell / Windowing 的事实来源分为四类。
+
+### 1. Tauri 配置
+
+- `src-tauri/tauri.conf.json`
+
+该文件是主桌宠窗口默认桌面形态的最终配置来源：
+
+- `decorations: false`
+- `transparent: true`
+- `alwaysOnTop: true`
+- `resizable: true`
+- `shadow: false`
+- `width: 360`
+- `height: 480`
+
+`tauri.conf.json` 也定义构建接缝：开发时运行 `npm run dev` 并指向 `http://localhost:1420`，生产构建从 `../dist` 读取前端产物。
+
+### 2. Capability 权限
+
+- `src-tauri/capabilities/default.json`
+
+该文件决定哪些窗口可以使用哪些宿主能力。当前稳定窗口 label 为：
+
+- `main`
+- `pet-console`
+- `pet-chat`
+- `pet-gallery-preview`
+
+当前允许的窗口相关能力包括：
+
+- 创建 webview window：`core:webview:allow-create-webview-window`
+- 创建 / 显示 / 聚焦窗口：`core:window:allow-create`、`core:window:allow-show`、`core:window:allow-set-focus`
+- 居中、移动与尺寸调整：`core:window:allow-center`、`core:window:allow-set-position`、`core:window:allow-set-size`
+- 桌宠交互与拖拽：`core:window:allow-set-ignore-cursor-events`、`core:window:allow-start-dragging`、`core:window:allow-start-resize-dragging`
+- 关闭窗口：`core:window:allow-close`
+
+新增窗口 label 或新增窗口 API 时，必须同步检查该 capability 文件；不能只改前端窗口创建代码。
+
+### 3. 前端窗口控制器与多窗口入口
+
+- `src/pet-window.ts`
+- `src/pet-console-window.ts`
+- `src/pet-chat-window.ts`
+- `src/pet-gallery-preview-window.ts`
+
+`src/pet-window.ts` 是主桌宠窗口的前端控制器，负责把 Tauri window API 收口成应用可消费的接口，包括：
+
+- 切换 click-through / interactive 状态
+- 聚焦主窗口
+- 启动窗口拖拽与 resize 拖拽
+- 同步窗口尺寸，并按底部中心、中心、自定义点或命名锚点保持视觉位置
+- 读取窗口尺寸、窗口位置、光标位置与 scale factor
+- 监听 focus、resize 与 scale factor 变化
+- 通过 `exit_app` 退出应用
+
+`src/pet-console-window.ts`、`src/pet-chat-window.ts` 和 `src/pet-gallery-preview-window.ts` 负责创建或聚焦独立窗口。它们应只处理窗口 label、URL、尺寸、装饰、聚焦与浏览器 fallback，不应承接对应窗口内部的业务状态。
+
+### 4. Rust 原生命令与本机资源边界
+
+- `src-tauri/src/lib.rs`
+
+Rust 层注册前端可调用命令。与 Host Shell / Windowing 直接相关的命令包括：
+
+- `cursor_position`：读取宿主光标位置，供前端窗口控制与交互几何使用
+- `activate_native_app`：在 macOS 上激活原生应用
+- `exit_app`：由前端窗口控制器触发应用退出
+
+同一文件还承接本机素材读写、套组包读写和 AI credential / connection test 等命令。它们属于 Rust 原生命令层，但其领域归属分别由 assets、state/profile 和 AI Gateway 文档约束；不要因为它们同在 `lib.rs` 就把业务职责并入 Host Shell。
+
+## Asset Protocol 边界
+
+`src-tauri/tauri.conf.json` 启用了 Tauri asset protocol：
+
+- CSP 允许图片来源：`'self' asset: http://asset.localhost blob: data:`
+- asset protocol scope 限定为：`$APPLOCALDATA/pet-images/**`
+
+这表示 Host Shell 只提供“本机 app data 素材可以被前端安全读取”的宿主通道。素材路径是否合法、素材属于 built-in / user asset / gallery / suite package 的哪一层，应继续由素材和套组文档约束：
+
+- `docs/architecture/assets/pet-image-manager-design.md`
+- `docs/architecture/assets/pet-suite-package-and-asset-store.md`
+
+前端偏好设置层对 asset URL 也有输入校验；该校验是应用状态 / 素材边界的防线，不应被 Host Shell 文档解释为素材业务规则来源。
+
+## 多窗口约定
+
+当前前端入口链路仍然是：
+
+`index.html` -> `src/main.ts` -> 根据 `view` 参数选择不同 app 入口。
+
+窗口 label 与入口语义如下：
+
+| Window label | 入口语义 | 主要创建 / 装配文件 |
+| --- | --- | --- |
+| `main` | 主桌宠窗口 | `src/pet-app.ts`、`src/pet-window.ts`、`src-tauri/tauri.conf.json` |
+| `pet-console` | 独立控制台 / 长期 authoring 表面 | `src/pet-console-window.ts`、`src/pet-console-app.ts` |
+| `pet-chat` | AI 聊天窗口 | `src/pet-chat-window.ts`、`src/pet-chat-app.ts` |
+| `pet-gallery-preview` | 图库素材预览窗口 | `src/pet-gallery-preview-window.ts`、`src/pet-gallery-preview-app.ts` |
+
+长期约束：
+
+- 新增独立窗口时，必须同时定义稳定 label、入口 URL、窗口尺寸策略和 capability 权限。
+- 独立窗口可以创建、显示和聚焦自己，但共享配置必须通过应用状态 / 偏好设置边界流转。
+- 主桌宠窗口的透明、无边框、置顶形态应由 `tauri.conf.json` 约束；临时调试形态不能悄悄变成长期默认。
+- 控制台、聊天与图库预览这类工具窗口应保持普通装饰窗口形态，除非有明确产品和架构理由。
+
+## 依赖规则
+
+- `Pet Runtime` 可以消费窗口控制器提供的接口，但不能直接拥有 Tauri window API 细节。
+- `Control Surface` 可以打开控制台、聊天或图库预览窗口，但不能把窗口创建逻辑扩散到任意 UI 组件。
+- `App State / Preferences` 负责跨窗口共享的数据与持久化，不依赖某个窗口是否存在。
+- `AI Gateway` 不直接操作窗口；聊天窗口只消费 AI Gateway 输出的聊天状态或事件。
+- Rust 原生命令如果属于某个业务边界，应在对应架构文档中解释领域规则，在本文件只记录它作为宿主命令的暴露方式。
+
+## 维护检查清单
+
+当改动 Host Shell / Windowing 相关代码时，至少检查：
+
+- 是否改动了 `src-tauri/tauri.conf.json` 的窗口默认形态或 asset protocol scope
+- 是否新增、删除或重命名了窗口 label
+- 是否需要同步 `src-tauri/capabilities/default.json` 的 `windows` 或 `permissions`
+- 是否新增了 `src-tauri/src/lib.rs` 中的原生命令
+- 是否把窗口 API 细节泄漏进 runtime、AI、偏好设置或素材业务层
+- 是否需要更新 `docs/architecture/overview.md` 和本文件的代码地图
