@@ -15,14 +15,24 @@ export type AiProviderPhaseOneCapabilities = {
   reasoning: false
 }
 
-export type AiProviderDescriptor = {
+type AiProviderDescriptorBase = {
   id: AiTextStreamProviderId
   displayName: string
   adapterPackage: string
   credentialEnvVars: readonly string[]
-  requiresBaseUrl: boolean
+  defaultModelId: string
   phaseOne: AiProviderPhaseOneCapabilities
 }
+
+export type AiProviderDescriptor =
+  | (AiProviderDescriptorBase & {
+      requiresBaseUrl: true
+      defaultBaseURL: string
+    })
+  | (AiProviderDescriptorBase & {
+      requiresBaseUrl: false
+      defaultBaseURL?: never
+    })
 
 const PHASE_ONE_TEXT_STREAMING: AiProviderPhaseOneCapabilities = {
   textStreaming: true,
@@ -38,6 +48,7 @@ const AI_TEXT_STREAM_PROVIDERS: Record<AiTextStreamProviderId, AiProviderDescrip
     adapterPackage: "@ai-sdk/openai",
     credentialEnvVars: ["OPENAI_API_KEY"],
     requiresBaseUrl: false,
+    defaultModelId: "gpt-4o-mini",
     phaseOne: PHASE_ONE_TEXT_STREAMING,
   },
   anthropic: {
@@ -46,6 +57,7 @@ const AI_TEXT_STREAM_PROVIDERS: Record<AiTextStreamProviderId, AiProviderDescrip
     adapterPackage: "@ai-sdk/anthropic",
     credentialEnvVars: ["ANTHROPIC_API_KEY"],
     requiresBaseUrl: false,
+    defaultModelId: "claude-sonnet-4-5",
     phaseOne: PHASE_ONE_TEXT_STREAMING,
   },
   gemini: {
@@ -54,6 +66,7 @@ const AI_TEXT_STREAM_PROVIDERS: Record<AiTextStreamProviderId, AiProviderDescrip
     adapterPackage: "@ai-sdk/google",
     credentialEnvVars: ["GOOGLE_GENERATIVE_AI_API_KEY", "GEMINI_API_KEY"],
     requiresBaseUrl: false,
+    defaultModelId: "gemini-2.5-flash",
     phaseOne: PHASE_ONE_TEXT_STREAMING,
   },
   openrouter: {
@@ -62,14 +75,17 @@ const AI_TEXT_STREAM_PROVIDERS: Record<AiTextStreamProviderId, AiProviderDescrip
     adapterPackage: "@openrouter/ai-sdk-provider",
     credentialEnvVars: ["OPENROUTER_API_KEY"],
     requiresBaseUrl: false,
+    defaultModelId: "openai/gpt-4o-mini",
     phaseOne: PHASE_ONE_TEXT_STREAMING,
   },
   "openai-compatible": {
     id: "openai-compatible",
-    displayName: "OpenAI-compatible endpoint",
+    displayName: "WeCode / OpenAI-compatible endpoint",
     adapterPackage: "@ai-sdk/openai-compatible",
-    credentialEnvVars: [],
+    credentialEnvVars: ["WECODE_API_KEY"],
     requiresBaseUrl: true,
+    defaultModelId: "openai/gpt-5.5",
+    defaultBaseURL: "https://api.wecodemaster.com/v1",
     phaseOne: PHASE_ONE_TEXT_STREAMING,
   },
 }
