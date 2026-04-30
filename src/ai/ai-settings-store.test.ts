@@ -3,6 +3,7 @@ import { describe, expect, test } from "vitest"
 import {
   AI_SETTINGS_KEY,
   createDefaultAiSettingsSnapshot,
+  createMemoryAiSettingsStore,
   createStorageAiSettingsStore,
   sanitizeAiSettingsSnapshot,
 } from "./ai-settings-store"
@@ -85,5 +86,110 @@ describe("AI settings store", () => {
       modelId: "claude-sonnet-4-5",
     })
     expect(storage.getItem(AI_SETTINGS_KEY)).not.toContain("secret-key-that-must-not-persist")
+  })
+
+  test("saves multiple AI configurations and activates one as the current snapshot", () => {
+    const store = createMemoryAiSettingsStore()
+
+    const anthropicConfig = store.saveConfiguration({
+      providerId: "anthropic",
+      modelId: " claude-sonnet-4-5 ",
+      apiKey: "secret-key-that-must-not-persist",
+    })
+    const compatibleConfig = store.saveConfiguration({
+      providerId: "openai-compatible",
+      modelId: " local-model ",
+      baseURL: " http://localhost:11434/v1 ",
+    })
+
+    expect(store.getConfigurations()).toEqual([
+      {
+        id: anthropicConfig.id,
+        providerId: "anthropic",
+        modelId: "claude-sonnet-4-5",
+      },
+      {
+        id: compatibleConfig.id,
+        providerId: "openai-compatible",
+        modelId: "local-model",
+        baseURL: "http://localhost:11434/v1",
+      },
+    ])
+
+    store.activateConfiguration(anthropicConfig.id)
+
+    expect(store.getSnapshot()).toEqual({
+      providerId: "anthropic",
+      modelId: "claude-sonnet-4-5",
+    })
+  })
+
+  test("persists saved AI configurations without API keys and migrates legacy snapshots", () => {
+    const storage = createStorageStub()
+    const store = createStorageAiSettingsStore(storage)
+
+    const savedConfig = store.saveConfiguration({
+      providerId: "openai-compatible",
+      modelId: "local-model",
+      baseURL: "http://localhost:11434/v1",
+      apiKey: "secret-key-that-must-not-persist",
+    })
+    store.activateConfiguration(savedConfig.id)
+
+    const persisted = storage.getItem(AI_SETTINGS_KEY)
+    expect(persisted).not.toContain("secret-key-that-must-not-persist")
+    expect(createStorageAiSettingsStore(storage).getConfigurations()).toEqual([
+      {
+        id: savedConfig.id,
+        providerId: "openai-compatible",
+        modelId: "local-model",
+        baseURL: "http://localhost:11434/v1",
+      },
+    ])
+
+    const legacyStorage = createStorageStub()
+    legacyStorage.setItem(AI_SETTINGS_KEY, JSON.stringify({
+      providerId: "anthropic",
+      modelId: "claude-sonnet-4-5",
+      baseURL: "https://ignored.example/v1",
+    }))
+
+    expect(createStorageAiSettingsStore(legacyStorage).getConfigurations()).toEqual([
+      {
+        id: expect.any(String),
+        providerId: "anthropic",
+        modelId: "claude-sonnet-4-5",
+      },
+    ])
+  })
+
+  test("deletes configurations and keeps a valid active snapshot", () => {
+    const store = createMemoryAiSettingsStore()
+    const anthropicConfig = store.saveConfiguration({
+      providerId: "anthropic",
+      modelId: "claude-sonnet-4-5",
+    })
+    const compatibleConfig = store.saveConfiguration({
+      providerId: "openai-compatible",
+      modelId: "local-model",
+      baseURL: "http://localhost:11434/v1",
+    })
+    store.activateConfiguration(anthropicConfig.id)
+
+    store.deleteConfiguration(anthropicConfig.id)
+
+    expect(store.getConfigurations()).toEqual([
+      {
+        id: compatibleConfig.id,
+        providerId: "openai-compatible",
+        modelId: "local-model",
+        baseURL: "http://localhost:11434/v1",
+      },
+    ])
+    expect(store.getSnapshot()).toEqual({
+      providerId: "openai-compatible",
+      modelId: "local-model",
+      baseURL: "http://localhost:11434/v1",
+    })
   })
 })

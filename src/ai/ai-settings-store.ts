@@ -12,9 +12,18 @@ export type AiSettingsSnapshot = {
   baseURL?: string
 }
 
+export type AiSettingsConfiguration = AiSettingsSnapshot & {
+  id: string
+}
+
 export type AiSettingsStore = {
   getSnapshot: () => AiSettingsSnapshot
   setSnapshot: (snapshot: unknown) => void
+  getConfigurations: () => AiSettingsConfiguration[]
+  getActiveConfigurationId: () => string | null
+  saveConfiguration: (snapshot: unknown) => AiSettingsConfiguration
+  activateConfiguration: (configurationId: string) => void
+  deleteConfiguration: (configurationId: string) => void
 }
 
 export type AiSettingsStorage = Pick<Storage, "getItem" | "setItem">
@@ -30,6 +39,11 @@ export function createDefaultAiSettingsSnapshot(): AiSettingsSnapshot {
 }
 
 const DEFAULT_AI_SETTINGS = createDefaultAiSettingsSnapshot()
+
+type AiSettingsState = {
+  activeConfigurationId: string | null
+  configurations: AiSettingsConfiguration[]
+}
 
 function isAiProviderId(value: unknown): value is AiTextStreamProviderId {
   return typeof value === "string" && AI_TEXT_STREAM_PROVIDER_IDS.includes(value as AiTextStreamProviderId)
@@ -58,36 +72,192 @@ export function sanitizeAiSettingsSnapshot(value: unknown): AiSettingsSnapshot {
   return snapshot
 }
 
-export function createMemoryAiSettingsStore(seed: unknown = DEFAULT_AI_SETTINGS): AiSettingsStore {
-  let snapshot = sanitizeAiSettingsSnapshot(seed)
+function createAiSettingsConfigurationId(snapshot: AiSettingsSnapshot): string {
+  return [snapshot.providerId, snapshot.modelId, snapshot.baseURL ?? ""]
+    .map((part) => encodeURIComponent(part))
+    .join("__")
+}
+
+function sanitizeAiSettingsConfiguration(value: unknown): AiSettingsConfiguration {
+  const snapshot = sanitizeAiSettingsSnapshot(value)
+
+  return {
+    id: createAiSettingsConfigurationId(snapshot),
+    ...snapshot,
+  }
+}
+
+function sameConfiguration(
+  left: AiSettingsConfiguration,
+  right: AiSettingsConfiguration,
+): boolean {
+  return left.id === right.id
+}
+
+function dedupeConfigurations(configurations: AiSettingsConfiguration[]): AiSettingsConfiguration[] {
+  const nextConfigurations: AiSettingsConfiguration[] = []
+
+  configurations.forEach((configuration) => {
+    const existingIndex = nextConfigurations.findIndex((candidate) => sameConfiguration(candidate, configuration))
+
+    if (existingIndex >= 0) {
+      nextConfigurations[existingIndex] = configuration
+    } else {
+      nextConfigurations.push(configuration)
+    }
+  })
+
+  return nextConfigurations
+}
+
+function sanitizeAiSettingsState(value: unknown): AiSettingsState {
+  const candidate = readRecord(value)
+  const rawConfigurations = Array.isArray(candidate.configurations) ? candidate.configurations : null
+
+  if (rawConfigurations) {
+    const configurations = dedupeConfigurations(rawConfigurations.map(sanitizeAiSettingsConfiguration))
+    const requestedActiveConfigurationId = typeof candidate.activeConfigurationId === "string"
+      ? candidate.activeConfigurationId
+      : null
+    const activeConfigurationId = configurations.some((configuration) => configuration.id === requestedActiveConfigurationId)
+      ? requestedActiveConfigurationId
+      : configurations[0]?.id ?? null
+
+    return {
+      activeConfigurationId,
+      configurations,
+    }
+  }
+
+  if ("providerId" in candidate || "modelId" in candidate || "baseURL" in candidate) {
+    const configuration = sanitizeAiSettingsConfiguration(candidate)
+
+    return {
+      activeConfigurationId: configuration.id,
+      configurations: [configuration],
+    }
+  }
+
+  return {
+    activeConfigurationId: null,
+    configurations: [],
+  }
+}
+
+function snapshotFromState(state: AiSettingsState): AiSettingsSnapshot {
+  const activeConfiguration = state.configurations.find(
+    (configuration) => configuration.id === state.activeConfigurationId,
+  )
+
+  if (!activeConfiguration) {
+    return { ...DEFAULT_AI_SETTINGS }
+  }
+
+  const snapshot: AiSettingsSnapshot = {
+    providerId: activeConfiguration.providerId,
+    modelId: activeConfiguration.modelId,
+  }
+
+  if (activeConfiguration.baseURL) {
+    snapshot.baseURL = activeConfiguration.baseURL
+  }
+
+  return snapshot
+}
+
+function cloneConfiguration(configuration: AiSettingsConfiguration): AiSettingsConfiguration {
+  return { ...configuration }
+}
+
+function createAiSettingsStoreApi(
+  readState: () => AiSettingsState,
+  writeState: (state: AiSettingsState) => void,
+): AiSettingsStore {
+  const saveConfiguration = (nextSnapshot: unknown): AiSettingsConfiguration => {
+    const configuration = sanitizeAiSettingsConfiguration(nextSnapshot)
+    const state = readState()
+    const configurations = dedupeConfigurations([...state.configurations, configuration])
+    const nextState = {
+      activeConfigurationId: configuration.id,
+      configurations,
+    }
+
+    writeState(nextState)
+
+    return cloneConfiguration(configuration)
+  }
 
   return {
     getSnapshot() {
-      return { ...snapshot }
+      return snapshotFromState(readState())
     },
     setSnapshot(nextSnapshot) {
-      snapshot = sanitizeAiSettingsSnapshot(nextSnapshot)
+      saveConfiguration(nextSnapshot)
+    },
+    getConfigurations() {
+      return readState().configurations.map(cloneConfiguration)
+    },
+    getActiveConfigurationId() {
+      return readState().activeConfigurationId
+    },
+    saveConfiguration,
+    activateConfiguration(configurationId) {
+      const state = readState()
+
+      if (!state.configurations.some((configuration) => configuration.id === configurationId)) {
+        return
+      }
+
+      writeState({
+        ...state,
+        activeConfigurationId: configurationId,
+      })
+    },
+    deleteConfiguration(configurationId) {
+      const state = readState()
+      const configurations = state.configurations.filter((configuration) => configuration.id !== configurationId)
+      const activeConfigurationId = state.activeConfigurationId === configurationId
+        ? configurations[0]?.id ?? null
+        : state.activeConfigurationId
+
+      writeState({
+        activeConfigurationId,
+        configurations,
+      })
     },
   }
 }
 
+export function createMemoryAiSettingsStore(seed?: unknown): AiSettingsStore {
+  let state = sanitizeAiSettingsState(seed)
+
+  return createAiSettingsStoreApi(
+    () => state,
+    (nextState) => {
+      state = sanitizeAiSettingsState(nextState)
+    },
+  )
+}
+
 export function createStorageAiSettingsStore(storage: AiSettingsStorage): AiSettingsStore {
-  return {
-    getSnapshot() {
-      const stored = storage.getItem(AI_SETTINGS_KEY)
+  const readState = (): AiSettingsState => {
+    const stored = storage.getItem(AI_SETTINGS_KEY)
 
-      if (!stored) {
-        return { ...DEFAULT_AI_SETTINGS }
-      }
+    if (!stored) {
+      return sanitizeAiSettingsState(undefined)
+    }
 
-      try {
-        return sanitizeAiSettingsSnapshot(JSON.parse(stored))
-      } catch {
-        return { ...DEFAULT_AI_SETTINGS }
-      }
-    },
-    setSnapshot(nextSnapshot) {
-      storage.setItem(AI_SETTINGS_KEY, JSON.stringify(sanitizeAiSettingsSnapshot(nextSnapshot)))
-    },
+    try {
+      return sanitizeAiSettingsState(JSON.parse(stored))
+    } catch {
+      return sanitizeAiSettingsState(undefined)
+    }
   }
+
+  return createAiSettingsStoreApi(
+    readState,
+    (nextState) => {
+      storage.setItem(AI_SETTINGS_KEY, JSON.stringify(sanitizeAiSettingsState(nextState)))
+    },
+  )
 }
