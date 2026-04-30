@@ -11,7 +11,7 @@
 
 它的核心结论是：**不要为每家 provider 手写一套聊天 HTTP client；应采用 OpenCode 风格的 provider registry + AI SDK provider adapter + 少量兼容转换层。**
 
-这篇文档只定义 provider 接入路线。API key 与敏感凭据边界由 `docs/architecture/ai-credential-boundary.md` 定义；聊天结果如何变成桌宠情绪和动作由 `docs/architecture/ai-chat-runtime-events.md` 定义。
+这篇文档只定义 provider 接入路线。API key 与敏感凭据边界由 `docs/architecture/ai-credential-boundary.md` 定义；聊天结果如何变成桌宠情绪和动作事件由 `docs/architecture/ai-chat-runtime-events.md` 定义；模型 tool/function calling、structured JSON 和外部 agent payload 如何收口成受控动作意图由 `docs/architecture/ai-pet-action-intents.md` 定义。
 
 ## Route Decision
 
@@ -23,7 +23,7 @@
 4. 模型、上下文长度、输出长度、是否支持 tool call / reasoning / vision 等能力通过 metadata 进入 gateway，而不是散落在 UI 判断里。
 5. Provider-specific 差异只允许存在于 gateway 内部的 adapter / transform 层。
 
-第一阶段只启用 text streaming chat。tool call、reasoning、vision、audio、PDF 等模型能力可以进入 metadata，但只作为后续扩展信息，不作为第一版聊天 UI 或桌宠表现的默认依赖。
+第一阶段只启用 text streaming chat。tool call、reasoning、vision、audio、PDF 等模型能力可以进入 metadata，但只作为后续扩展信息，不作为第一版聊天 UI 或桌宠表现的默认依赖。后续如果启用 tool call，也只能在 AI Gateway 内部转换为 provider-neutral 的应用级事件或 `PetActionIntent`，不能让下游依赖 provider 私有工具协议。
 
 长期上可以参考 OpenCode 的分层方式：Models.dev 或同类模型元数据提供 provider / model 信息，AI SDK provider 包负责主流请求和流式协议，应用自己维护本地配置、凭据、模型偏好和兼容转换。
 
@@ -195,6 +195,7 @@ Provider Integration 层应把错误分成应用可理解的类别：
 - 桌宠情绪和动作的具体素材映射
 - API key 的具体系统 keychain 命令实现由 `docs/architecture/ai-credential-boundary.md` 和 `src/ai/ai-tauri-credential-persistence.ts` 承接
 - OpenClaw / MCP / 外部 agent gateway 的完整协议
+- `PetActionIntent` / dispatcher 的内部动作意图链路；该边界由 `docs/architecture/ai-pet-action-intents.md` 定义
 - 云端账号体系或远程同步
 - 让 LLM 任意执行本机命令或修改套组配置
 
@@ -204,6 +205,7 @@ Provider Integration 层应把错误分成应用可理解的类别：
 
 - Provider 私有协议只能存在于 AI Gateway 内部
 - UI、运行时和套组数据不能依赖 provider 原始响应结构
+- Provider-native tool/function calling 只能作为 AI Gateway 内部结构化输出手段；下游只能消费规范化后的应用级事件或动作意图
 - 第一阶段优先支持 text streaming chat，不用为了未来 agent 能力扩大默认权限
 - 新 provider 默认先评估是否可通过 AI SDK 或 OpenAI-compatible adapter 接入
 - Provider metadata 可以描述高级能力，但不能让未实现能力阻塞基础聊天
@@ -214,5 +216,6 @@ Provider Integration 层应把错误分成应用可理解的类别：
 - `docs/architecture/ai-gateway.md`
 - `docs/architecture/ai-credential-boundary.md`
 - `docs/architecture/ai-chat-runtime-events.md`
+- `docs/architecture/ai-pet-action-intents.md`
 - `docs/architecture/pet-suite-profile-boundary.md`
 - `docs/product/AI桌宠聊天产品说明.md`

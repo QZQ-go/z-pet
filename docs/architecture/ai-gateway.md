@@ -40,11 +40,12 @@
 
 第一阶段 provider 请求由独立的 TypeScript AI Gateway executor 执行。它可以在发起请求时短暂接触本机 credential store 提供的 key，但 Chat UI、Control Surface、Pet Runtime 和桌宠套组都不能读取明文凭据。当前持久化凭据通过 Tauri command 存入系统凭据服务；provider / model / baseURL 这类非敏感设置由 app-scoped AI settings store 保存。后续如迁移到 Tauri-side command、Node sidecar 或其他隔离执行边界，对外仍应保持同一套应用级事件契约。
 
-这个路线拆成三篇长期子文档：
+这个路线拆成四篇长期子文档：
 
 - `docs/architecture/ai-provider-integration.md`：provider / model / SDK adapter / transform 边界
 - `docs/architecture/ai-credential-boundary.md`：API key、token 和本机连接凭据边界
 - `docs/architecture/ai-chat-runtime-events.md`：流式文本、情绪建议、动作建议和错误状态如何输出给 UI / runtime
+- `docs/architecture/ai-pet-action-intents.md`：LLM tool/function calling、结构化动作建议、MCP / OpenClaw 外部适配如何统一收口成受控桌宠动作意图
 
 ## 当前承担的内容
 
@@ -53,6 +54,7 @@
 - 请求与流式响应的规范化
 - AI 状态到应用级聊天事件的映射
 - 错误状态、取消状态与 recoverable setup 状态
+- 模型原生 tool/function calling、structured JSON 或外部 agent payload 到内部 `PetActionIntent` 的规范化边界
 
 典型输出应是类似下面的高层信号：
 
@@ -80,6 +82,7 @@ AI Gateway 不应直接负责：
 - 上下文菜单或控制台 UI
 - Tauri 窗口操作
 - 把 provider 私有协议泄漏给其他模块
+- 绕过 `Pet Action Dispatcher`、`Pet Scheduler` 或 `Pet Orchestrator` 直接执行桌宠动作
 
 ## 落地约束
 
@@ -90,12 +93,14 @@ AI Gateway 不应直接负责：
 - 控制面只展示 AI 状态，不解析 provider 原始响应
 - 可分享的 persona / prompt / model preference 与本机 API key / token / credential 必须分离
 - AI Gateway 不应把 provider 私有协议或敏感凭据泄漏给桌宠套组、运行时或控制面
+- MCP / OpenClaw 等外部 agent 集成只能作为 adapter 进入内部动作意图链路，不能成为 `Pet Runtime` 的内部协议
 
 ## Related Docs
 
 - `docs/architecture/ai-provider-integration.md`
 - `docs/architecture/ai-credential-boundary.md`
 - `docs/architecture/ai-chat-runtime-events.md`
+- `docs/architecture/ai-pet-action-intents.md`
 - `docs/architecture/pet-suite-profile-boundary.md`
 - `docs/product/AI桌宠聊天产品说明.md`
 
