@@ -165,6 +165,70 @@ describe('pet-chat-app', () => {
     expect(root.querySelector('[data-chat-empty-note]')?.textContent).toContain('流式回复');
   });
 
+  it('forwards pet emotion suggestions without adding chat history messages', async () => {
+    const root = document.createElement('div');
+    const onPetEmotionSuggested = vi.fn();
+
+    mountPetChatApp(root, {
+      onPetEmotionSuggested,
+      respond() {
+        return streamEvents([
+          {
+            type: 'chat-started',
+            conversationId: 'chat-1',
+            messageId: 'reply-1',
+            suiteId: 'current-suite',
+            providerId: 'openai',
+            modelId: 'gpt-4o-mini',
+          },
+          {
+            type: 'chat-text-delta',
+            conversationId: 'chat-1',
+            messageId: 'reply-1',
+            delta: '当然可以。',
+          },
+          {
+            type: 'pet-emotion-suggested',
+            conversationId: 'chat-1',
+            emotion: 'happy',
+            intensity: 'medium',
+            reason: 'assistant-reply',
+          },
+          {
+            type: 'chat-completed',
+            conversationId: 'chat-1',
+            messageId: 'reply-1',
+          },
+        ]);
+      },
+    });
+
+    const input = root.querySelector<HTMLTextAreaElement>('[data-chat-input]');
+    const send = root.querySelector<HTMLButtonElement>('[data-chat-send]');
+
+    if (!input || !send) {
+      throw new Error('Expected chat composer controls to mount');
+    }
+
+    input.value = '陪我一下';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    send.click();
+
+    await vi.waitFor(() => {
+      expect(onPetEmotionSuggested).toHaveBeenCalledWith({
+        type: 'pet-emotion-suggested',
+        conversationId: 'chat-1',
+        emotion: 'happy',
+        intensity: 'medium',
+        reason: 'assistant-reply',
+      });
+      expect(root.querySelector('[data-chat-typing]')).toBeNull();
+    });
+
+    expect(root.textContent).toContain('当然可以。');
+    expect(root.querySelectorAll('[data-chat-message]')).toHaveLength(3);
+  });
+
   it('renders a recoverable AI chat failure without leaking raw provider details', async () => {
     const root = document.createElement('div');
 
