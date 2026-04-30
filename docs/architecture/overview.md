@@ -2,7 +2,7 @@
 
 > 状态：active
 > 维护人：qzq
-> 最后更新：2026-04-26
+> 最后更新：2026-04-30
 > 更新触发：入口链路、核心模块边界、主装配文件、偏好设置边界、桌宠套组 / profile 边界或 Tauri 壳层接缝变化
 
 ## 一句话概括
@@ -19,7 +19,7 @@
 4. 控制面：把用户操作或宿主操作翻译为命令、导航入口与长期 authoring 表面
 5. Tauri 壳层：提供窗口和原生命令能力
 
-`AI Gateway` 已作为独立扩展边界落地第一阶段聊天接入，但不属于桌宠主运行链路；主运行时只消费规范化后的聊天事件或后续意图信号。
+`AI Gateway` 已作为独立扩展边界落地第一阶段聊天接入，但不属于桌宠主运行链路；主运行时只消费规范化后的聊天事件或后续动作意图信号。模型原生 tool/function calling、structured JSON、MCP 或 OpenClaw 等外部输入都必须先收口成应用级事件或 `PetActionIntent`，再进入受控的 dispatcher / scheduler / orchestrator 链路。
 
 ## 主链路
 
@@ -175,6 +175,7 @@
 - 新的偏好设置结构、迁移与共享逻辑进应用状态 / 偏好设置层
 - 新的桌宠套组、导入导出和敏感凭据分层规则遵守 `pet-suite-profile-boundary.md` 与 `ai-credential-boundary.md`
 - 新的 LLM provider 接入遵守 `ai-provider-integration.md`，新的聊天流式状态和桌宠表现信号遵守 `ai-chat-runtime-events.md`
+- 新的 AI 驱动桌宠动作、外部 agent 动作调用、MCP / OpenClaw 适配遵守 `ai-pet-action-intents.md`
 - 新的桌面能力进 Tauri 壳层
 
 不要重新把职责揉回装配文件，也不要再把“控制入口”“偏好设置存储”“运行时配置消费”混写成同一层。
