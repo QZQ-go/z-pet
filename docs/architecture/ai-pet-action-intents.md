@@ -1,0 +1,272 @@
+# AI Pet Action Intents
+
+> 状态：active
+> 维护人：qzq
+> 最后更新：2026-04-30
+> 更新触发：LLM tool/function calling、结构化动作建议、MCP / OpenClaw 外部集成、AI 驱动桌宠表情或动作组、Pet Runtime / Orchestrator 接入方式变化
+
+## 职责
+
+`AI Pet Action Intents` 定义 AI 聊天如何长期、受控地驱动桌宠表情和动作组。
+
+它的核心结论是：**内部以 provider-neutral 的应用级动作意图作为主干；AI Gateway 可以在内部使用模型原生 tool/function calling 或结构化 JSON，但 Pet Runtime 不消费 provider 原始工具调用；MCP 只作为未来外部 agent 的适配边界，不作为第一阶段内部运行时协议。**
+
+本文回答：
+
+- LLM 如何表达“我想让桌宠做一个动作”；
+- 这类表达如何进入 `AI Gateway`、`Pet Action Dispatcher`、`Scheduler`、`Orchestrator` 和 `Runtime`；
+- MCP、OpenClaw 或其他外部 agent gateway 应放在哪一层；
+- 哪些能力可以让模型建议，哪些能力必须留给本地规则裁决。
+
+## Product Source
+
+产品层事实来源是 `docs/product/AI桌宠聊天产品说明.md`。
+
+第一阶段产品路线是 `LLM chat + 受控桌宠情绪 / 动作能力`。AI 聊天应服务于“这只桌宠有生命感”，而不是把 `z-pet` 默认改造成通用 agent 平台。
+
+因此，第一阶段不默认绑定 OpenClaw、MCP server 或完整外部 agent gateway。外部 agent 集成可以作为后续高级模式，但不能阻塞基础聊天和受控动作表现成立。
+
+## Route Decision
+
+长期路线固定为下面这条链路：
+
+```text
+LLM / Provider
+  -> AI Gateway
+  -> AiChatEvent / PetActionIntent
+  -> Pet Action Dispatcher
+  -> Pet Scheduler / Pet Orchestrator
+  -> Pet Runtime
+```
+
+其中：
+
+1. `AI Gateway` 是唯一理解 provider tool/function calling、structured output、provider stream 或外部 agent payload 的模块。
+2. `PetActionIntent` 是 provider-neutral 的内部动作意图，只表达“建议桌宠表达什么”，不表达 provider 原始 payload。
+3. `Pet Action Dispatcher` 负责把动作意图转成 runtime-facing 请求，并做 allowlist、降级、冷却、优先级和可执行性预检查。
+4. `Pet Scheduler` 继续负责时机、持续时间、抢占和切换资格。
+5. `Pet Orchestrator` 继续负责语义到动作组、过渡计划和回退上下文。
+6. `Pet Runtime` 继续只执行已经受控、已裁决的 runtime command / transition plan，不解析 AI provider 或 MCP 协议。
+
+一句话规则：**AI 可以建议动作，应用决定是否执行；外部协议可以适配进来，但不能变成运行时内部总线。**
+
+## Why MCP Is Not the Internal Protocol
+
+MCP 适合连接外部 AI 应用、agent host 与本地能力。它有工具列表、schema、生命周期、能力协商和跨 host 生态，适合作为 `z-pet` 面向外部 agent 的高级集成边界。
+
+但桌宠聊天中的表情 / 动作组触发是高频、本地、低延迟、强 UI 状态相关的运行时能力。如果第一阶段把内部动作调度 MCP 化，会带来不必要的复杂度：
+
+- 内部每次表情动作都要经过 client/server/transport 心智；
+- 工具发现、权限弹窗、协议版本和连接生命周期会进入基础聊天路径；
+- 本地 server 的安全面扩大，后续还需要处理命令执行、网络暴露或 sandbox 策略；
+- Pet Runtime 容易被迫理解外部 agent 协议，破坏现有边界。
+
+因此，MCP 的长期位置是：
+
+```text
+External Agent / MCP Host
+  -> z-pet MCP Adapter
+  -> PetActionIntent
+  -> Pet Action Dispatcher
+  -> Scheduler / Orchestrator / Runtime
+```
+
+MCP adapter 只能把外部 tool call 转换为同一套 `PetActionIntent`，不能绕过 dispatcher、scheduler 或 orchestrator 直接操作 runtime、DOM、素材路径、套组数据或 Tauri 窗口能力。
+
+## Provider Tool Calling Strategy
+
+模型原生 tool/function calling 适合放在 `AI Gateway` 内部，用来让模型更稳定地产生结构化动作建议。
+
+不同 provider 的形式可以不同：
+
+- OpenAI / OpenAI-compatible：function / tool call；
+- Anthropic：`tool_use` / `tool_result`；
+- Gemini：function declaration / function response；
+- 不支持工具调用的 provider：structured JSON side-channel 或后置 intent classifier。
+
+但下游看到的必须一致：
+
+```text
+provider-specific tool payload
+  -> AI Gateway adapter / transform
+  -> PetActionIntent or AiChatEvent
+```
+
+禁止让 `Pet Runtime`、`Control Surface`、`Action Editor` 或桌宠套组直接依赖 provider 私有字段、tool call id、raw arguments、SDK chunk 或 Authorization 信息。
+
+## Structured JSON and Classifier Fallbacks
+
+`PetActionIntent` 不要求每个 provider 都支持原生 tool calling。
+
+低风险情绪和轻量动作可以通过结构化 JSON side-channel 表达，例如在一轮回复旁边附带情绪、强度和动作建议。这类输出适合：
+
+- `happy`、`shy`、`confused`、`sleepy` 等情绪；
+- 眨眼、轻晃、短暂注意到用户等低风险表现；
+- provider 不支持工具调用时的兼容路径。
+
+本地 intent classifier 可以作为兜底：
+
+- 从用户消息、assistant 回复或错误类别中提取情绪；
+- 在 tool calling 失败或模型没有返回动作建议时补轻量表现；
+- 降噪，避免模型过于频繁触发动作。
+
+这些 fallback 仍必须输出同一套内部意图或应用级事件，不应绕过 dispatcher。
+
+## Intent Shape
+
+`PetActionIntent` 是架构概念，不要求第一版一次落地完整 TypeScript 类型。长期上它应只携带语义字段，例如：
+
+```ts
+type PetActionIntent = {
+  schemaVersion: 1
+  conversationId: string
+  suiteId: string
+  source: "llm-tool-call" | "structured-output" | "classifier" | "mcp" | "local-rule"
+  reason: "user-message" | "assistant-reply" | "provider-error" | "external-agent" | "local-context"
+  actionToken?: string
+  emotion?: "happy" | "sad" | "shy" | "confused" | "sleepy" | "neutral"
+  intensity?: "low" | "medium" | "high"
+  durationHintMs?: number
+  interruptPolicy?: "never" | "if-idle" | "if-lower-priority"
+  fallbackEmotion?: "happy" | "sad" | "shy" | "confused" | "sleepy" | "neutral"
+  confidence?: number
+}
+```
+
+字段含义：
+
+- `actionToken` 指向受控动作语义或动作组候选，不是素材路径、CSS class 或 DOM selector；
+- `emotion` 是可降级的情绪语义，缺少动作素材时优先回退到它；
+- `durationHintMs` 只是建议，最终持续时间仍由 scheduler / runtime 控制；
+- `interruptPolicy` 只是意图侧偏好，真正能否打断由 scheduler 裁决；
+- `source` 用于日志、调试和权限策略，不代表来源拥有更高执行权。
+
+禁止字段：
+
+- provider 原始 JSON；
+- API key、token、header 或请求体；
+- 本机文件路径；
+- 图片 URL 或 asset store 私有路径；
+- DOM selector、CSS animation 名、Tauri command 名；
+- 可直接写入套组、偏好设置或动作组配置的 patch。
+
+## Dispatcher Boundary
+
+`Pet Action Dispatcher` 是 AI / 外部 agent 动作意图进入桌宠运行时前的受控门。
+
+它应负责：
+
+- 校验 `PetActionIntent` schema 版本；
+- 校验 `actionToken` 是否在当前套组或系统 allowlist 中；
+- 把不可用动作降级为 `fallbackEmotion`；
+- 应用冷却时间、频率限制和禁用开关；
+- 根据来源和风险等级决定是否需要用户授权；
+- 把可执行意图转成 `PetOrchestratorIntent`、runtime command 或等价 runtime-facing signal；
+- 记录可审计的调用日志，例如来源、原因、动作、是否执行、是否降级。
+
+它不应负责：
+
+- 解析 provider stream；
+- 管理 API key；
+- 直接操作 DOM；
+- 直接改写动作组配置；
+- 直接决定最终素材；
+- 绕过 scheduler 的抢占资格裁决。
+
+从现有代码边界看，dispatcher 应位于 `AI Gateway / Control input` 与 `pet-orchestrator.ts` 之间，而不是放进 `pet-runtime-renderer.ts`、`pet-image-manager.ts` 或 `pet-appearance.ts`。
+
+## Runtime Mapping
+
+动作意图进入运行时前必须经过下面的裁决链：
+
+| 层 | 负责什么 | 不负责什么 |
+| --- | --- | --- |
+| `AI Gateway` | provider 输出规范化、tool calling / JSON / classifier 适配 | 执行动作、改 DOM、改套组 |
+| `Pet Action Dispatcher` | allowlist、降级、冷却、风险分层、转 runtime-facing intent | provider 协议、素材解析、最终抢占裁决 |
+| `Pet Scheduler` | 时机、持续时间、是否允许打断 | 选择具体素材或 provider 解析 |
+| `Pet Orchestrator` | 选择动作组、组织过渡和回退上下文 | 定时器生命周期、图片路径解析 |
+| `Pet Runtime` | 执行已裁决的状态与动作表现 | AI 协议、外部 agent 协议、凭据 |
+
+运行时必须允许拒绝、延迟或降级动作建议。`pet-action-suggested` 不能被理解成“立即执行命令”。
+
+## Risk and Permission Model
+
+AI 可触发能力应按风险分层：
+
+| 风险级别 | 示例 | 默认策略 |
+| --- | --- | --- |
+| 低风险 | 表情、眨眼、轻晃、短促开心 / 害羞反馈 | 可由聊天自动触发，但需冷却和 fallback |
+| 中风险 | 长动作、打断当前动作、明显吸引注意的表现、较长音效 | 需要更严格 allowlist、频率限制或用户开关 |
+| 高风险 | 文件读写、安装素材包、运行本机命令、移动窗口、修改套组配置 | 默认禁止；只能走独立高级模式和明确授权 |
+
+第一阶段只应开放低风险和少量受控中风险动作。高风险能力不属于 AI 聊天默认范围。
+
+## Schema and Versioning
+
+内部动作意图应拥有自己的业务 schema 版本，不应依赖 provider tool schema 或 MCP 协议版本来表达业务兼容性。
+
+长期规则：
+
+- `PetActionIntent.schemaVersion` 表达 z-pet 内部动作意图版本；
+- provider adapter 可以有各自 tool schema，但只能在 AI Gateway 内部存在；
+- MCP adapter 可以有 MCP tool schema，但必须转换成当前内部 schema；
+- 动作组 id、情绪 token、风险等级和 fallback 规则应由应用内 registry / contract 管理；
+- schema 扩展必须保持旧套组和旧 provider 配置可降级。
+
+## Current Scope
+
+当前稳定目标：
+
+- 聊天过程中表现 thinking、emotion 和少量短动作；
+- 通过 `AiChatEvent` / `PetActionIntent` 输出受控建议；
+- 缺少动作素材时回退到相近 emotion；
+- 不让 LLM 直接新增、删除、重命名或改写动作组；
+- 不把 MCP / OpenClaw 作为普通用户默认前置依赖。
+
+## Future Extensions
+
+后续可以在同一主干上扩展：
+
+- 更完整的 provider-native tool calling adapter；
+- suite-scoped persona / prompt 对动作偏好的影响；
+- AI 常用情绪到动作组的套组级映射；
+- 可选 MCP server，把 `list_pet_capabilities`、`trigger_pet_action_group`、`set_pet_expression` 暴露给外部 agent；
+- OpenClaw adapter，把外部 gateway 请求转换成 `PetActionIntent`；
+- 调用日志、权限 UI 和高级用户策略面板。
+
+这些扩展都必须复用同一套受控意图和 dispatcher，不应另起一套能绕过 runtime 规则的外部控制通道。
+
+## Non-goals
+
+本文档不定义：
+
+- 具体聊天窗口 UI；
+- 具体动作素材、图片文件或 CSS keyframes；
+- MCP server 的完整实现细节；
+- OpenClaw adapter 的具体协议；
+- 长期记忆、persona prompt 或模型设置 UI；
+- 让 LLM 自动编辑、创建或删除套组数据；
+- 任意本机命令、浏览器自动化、文件系统工具或系统级 agent 权限。
+
+## Invariants
+
+长期维护时必须守住以下规则：
+
+- AI Gateway 是唯一 AI / provider / tool calling 解析边界；
+- Pet Runtime 不消费 provider 原始 stream、tool payload 或 MCP request；
+- AI 只能建议动作，不能直接执行动作；
+- 所有动作建议必须经过 dispatcher、scheduler 和 orchestrator 的受控链路；
+- MCP 是未来外部集成 adapter，不是内部 runtime bus；
+- 缺少素材或动作不可用时优先降级，不阻塞基础聊天；
+- LLM 不得改写动作组配置、套组数据、应用设置或行为主线。
+
+## Related Docs
+
+- `docs/architecture/ai-gateway.md`
+- `docs/architecture/ai-provider-integration.md`
+- `docs/architecture/ai-chat-runtime-events.md`
+- `docs/architecture/pet-orchestrator-design.md`
+- `docs/architecture/pet-scheduler-design.md`
+- `docs/architecture/pet-runtime.md`
+- `docs/architecture/pet-action-group-contract.md`
+- `docs/product/AI桌宠聊天产品说明.md`
