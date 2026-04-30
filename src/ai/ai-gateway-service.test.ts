@@ -111,6 +111,42 @@ describe("AI Gateway service", () => {
     ])
   })
 
+  test("falls back to WECODE_API_KEY for openai-compatible providers", async () => {
+    const calls: Parameters<AiGatewayServiceTextStreamRunner>[0][] = []
+    const gateway = createAiGatewayService({
+      env: {
+        WECODE_API_KEY: "env-compatible-key",
+      },
+      credentialStore: createMemoryAiCredentialStore(),
+      runTextStream(request) {
+        calls.push(request)
+        return textStream("compatible")
+      },
+    })
+
+    await collectEvents(
+      gateway.streamTextChat({
+        conversationId: "conversation-1",
+        messageId: "message-1",
+        suiteId: "suite-1",
+        providerId: "openai-compatible",
+        modelId: "openai/gpt-5.5",
+        baseURL: "https://api.wecodemaster.com/v1",
+        messages: [{ role: "user", content: "hello" }],
+      }),
+    )
+
+    expect(calls).toEqual([
+      {
+        providerId: "openai-compatible",
+        modelId: "openai/gpt-5.5",
+        apiKey: "env-compatible-key",
+        baseURL: "https://api.wecodemaster.com/v1",
+        messages: [{ role: "user", content: "hello" }],
+      },
+    ])
+  })
+
   test("passes app-scoped OpenAI-compatible baseURL to the text stream runner", async () => {
     const calls: Parameters<AiGatewayServiceTextStreamRunner>[0][] = []
     const credentialStore = createMemoryAiCredentialStore({ "openai-compatible": "stored-compatible-key" })

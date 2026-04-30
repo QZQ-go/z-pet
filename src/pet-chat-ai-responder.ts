@@ -4,7 +4,11 @@ import type { AiTextStreamRunner } from './ai/ai-gateway';
 import type { AiGatewayService } from './ai/ai-gateway-service';
 import { createAiGatewayService } from './ai/ai-gateway-service';
 import type { AiTextStreamProviderId } from './ai/ai-provider-registry';
-import { createStorageAiSettingsStore, type AiSettingsStore } from './ai/ai-settings-store';
+import {
+  createDefaultAiSettingsSnapshot,
+  createStorageAiSettingsStore,
+  type AiSettingsStore,
+} from './ai/ai-settings-store';
 import { createDefaultAiSdkTextStreamRunner } from './ai/ai-sdk-text-stream-runner';
 import { createTauriKeychainAiCredentialPersistence } from './ai/ai-tauri-credential-persistence';
 import type { PetChatResponder } from './pet-chat-app';
@@ -32,8 +36,6 @@ export interface CreateDefaultPetChatAiResponderInput {
   createId?: PetChatIdFactory;
 }
 
-const DEFAULT_PROVIDER_ID: AiTextStreamProviderId = 'openai';
-const DEFAULT_MODEL_ID = 'gpt-4o-mini';
 const DEFAULT_SUITE_ID = 'current-suite';
 
 function createRandomId(): string {
@@ -59,7 +61,7 @@ export async function createDefaultPetChatAiResponder(
 ): Promise<PetChatResponder> {
   const aiSettings = input.aiSettingsStore?.getSnapshot()
     ?? (typeof window === 'undefined'
-      ? { providerId: DEFAULT_PROVIDER_ID, modelId: DEFAULT_MODEL_ID }
+      ? createDefaultAiSettingsSnapshot()
       : createStorageAiSettingsStore(window.localStorage).getSnapshot());
   const credentialStore = input.credentialStore
     ?? await createPersistentAiCredentialStore(createTauriKeychainAiCredentialPersistence());

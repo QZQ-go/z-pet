@@ -135,6 +135,36 @@ describe('pet chat AI responder', () => {
       },
     ]);
   });
+
+  it('uses the default AI settings snapshot outside the browser when no AI settings store is provided', async () => {
+    const runnerRequests: Parameters<AiTextStreamRunner>[0][] = [];
+    const responder = await createDefaultPetChatAiResponder({
+      credentialStore: createMemoryAiCredentialStore({
+        'openai-compatible': 'stored-compatible-key',
+      }),
+      runTextStream(request) {
+        runnerRequests.push(request);
+        return textDeltas('hello');
+      },
+      createId: (() => {
+        const ids = ['conversation-1', 'reply-1'];
+        let index = 0;
+        return () => ids[index++] ?? 'extra-id';
+      })(),
+    });
+
+    await collectEvents(responder({ messages: [{ role: 'user', content: 'hello' }] }));
+
+    expect(runnerRequests).toEqual([
+      {
+        providerId: 'openai-compatible',
+        modelId: 'openai/gpt-5.5',
+        apiKey: 'stored-compatible-key',
+        baseURL: 'https://api.wecodemaster.com/v1',
+        messages: [{ role: 'user', content: 'hello' }],
+      },
+    ]);
+  });
 });
 
 async function* collectableStream(events: readonly AiChatEvent[]): AsyncIterable<AiChatEvent> {

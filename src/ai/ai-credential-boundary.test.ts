@@ -36,6 +36,23 @@ describe("AI credential boundary", () => {
     })
   })
 
+  test("falls back to WECODE_API_KEY for openai-compatible", () => {
+    expect(
+      resolveAiCredential({
+        providerId: "openai-compatible",
+        env: {
+          WECODE_API_KEY: "compatible-key",
+        },
+        envVarNames: ["WECODE_API_KEY"],
+      }),
+    ).toEqual({
+      status: "available",
+      source: "env",
+      envVarName: "WECODE_API_KEY",
+      key: "compatible-key",
+    })
+  })
+
   test("returns missing credential without leaking provider-private fields", () => {
     expect(
       resolveAiCredential({
