@@ -1054,6 +1054,60 @@ describe("pet-console-app", () => {
 		);
 	});
 
+	it("tests AI connection and renders redacted diagnostics", async () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		const calls: unknown[] = [];
+		const aiSettingsStore = createMemoryAiSettingsStore({
+			providerId: "openai-compatible",
+			modelId: "openai/gpt-5.5",
+			baseURL: "https://api.wecodemaster.com/v1",
+		});
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+			aiSettingsStore,
+			aiConnectionTester(input) {
+				calls.push(input);
+				return Promise.resolve({
+					ok: true,
+					providerId: input.providerId,
+					modelId: input.modelId,
+					baseURL: "https://api.wecodemaster.com",
+					endpointKind: "responses",
+					credentialSource: "z-pet-keychain",
+					statusCode: 200,
+				});
+			},
+		});
+
+		root.querySelector<HTMLElement>('[data-console-nav="ai"]')?.click();
+
+		const testAction = root.querySelector<HTMLButtonElement>("[data-ai-connection-test]");
+		if (!testAction) {
+			throw new Error("Expected AI connection test action to mount");
+		}
+
+		testAction.click();
+
+		await vi.waitFor(() => {
+			expect(root.querySelector("[data-ai-connection-diagnostic]")?.textContent).toContain("连接正常");
+		});
+
+		expect(calls).toEqual([
+			{
+				providerId: "openai-compatible",
+				modelId: "openai/gpt-5.5",
+				baseURL: "https://api.wecodemaster.com/v1",
+			},
+		]);
+		expect(root.querySelector("[data-ai-connection-diagnostic]")?.textContent).toContain("responses");
+		expect(root.querySelector("[data-ai-connection-diagnostic]")?.textContent).toContain("z-pet-keychain");
+		expect(root.querySelector("[data-ai-connection-diagnostic]")?.textContent).toContain("https://api.wecodemaster.com");
+		expect(root.textContent).not.toContain("secret");
+	});
+
 	it("switches to the pet-traits page and keeps trait inputs in local console state only", () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
