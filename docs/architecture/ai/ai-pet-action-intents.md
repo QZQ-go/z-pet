@@ -114,7 +114,7 @@ provider-specific tool payload
 
 ## Intent Shape
 
-`PetActionIntent` 是架构概念，不要求第一版一次落地完整 TypeScript 类型。长期上它应只携带语义字段，例如：
+`PetActionIntent` 是架构概念，当前已经落地最小 TypeScript contract。长期上它应继续只携带语义字段，例如：
 
 ```ts
 type PetActionIntent = {
@@ -222,6 +222,15 @@ AI 可触发能力应按风险分层：
 - 缺少动作素材时回退到相近 emotion；
 - 不让 LLM 直接新增、删除、重命名或改写动作组；
 - 不把 MCP / OpenClaw 作为普通用户默认前置依赖。
+
+当前代码已落地的最小切片：
+
+- `src/ai/ai-chat-events.ts` 定义最小 `PetActionIntent` 与 `pet-action-suggested` 事件；
+- `src/ai/ai-gateway.ts` 可以通过本地 classifier 生成低风险动作建议；
+- `src/pet-action-dispatcher.ts` 对动作意图做 allowlist、fallback 和 reject 裁决，并在回调前净化为 canonical intent；
+- `src/pet-chat-app.ts` / `src/pet-chat-bootstrap.ts` 只透传动作建议回调，不直接执行动作。
+
+当前尚未落地：provider-native tool/function calling adapter、structured JSON side-channel、MCP / OpenClaw adapter、宿主层把 dispatcher 结果接入真实 `Pet Runtime` 的执行闭环。
 
 ## Future Extensions
 

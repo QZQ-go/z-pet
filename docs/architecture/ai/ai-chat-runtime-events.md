@@ -62,7 +62,7 @@ AI Gateway 对下游只输出应用级事件。
 - `pet-action-suggested`：建议触发一次受控动作组或相近表现
 - `pet-return-to-idle-suggested`：建议回到 idle / rest / sleep 等日常状态
 
-当前实现已落地 `pet-emotion-suggested`；thinking/action/return-to-idle 仍是后续 runtime-facing 扩展。
+当前实现已落地 `pet-emotion-suggested` 与最小 `pet-action-suggested` 事件契约；thinking/return-to-idle 仍是后续 runtime-facing 扩展。`pet-action-suggested` 当前只作为受控动作意图建议和宿主回调信号，不代表已经完成真实 Runtime 执行动作。
 
 ### Connection State Events
 
@@ -108,9 +108,7 @@ type AiChatEvent =
   | {
       type: "pet-action-suggested"
       conversationId: string
-      actionToken: string
-      fallbackEmotion: "happy" | "sad" | "shy" | "confused" | "sleepy" | "neutral"
-      durationMs?: number
+      intent: PetActionIntent
     }
   | {
       type: "chat-failed"
@@ -130,7 +128,7 @@ type AiChatErrorKind =
   | "unknown"
 ```
 
-这个形状表达的是架构约束，不要求第一版一次实现所有字段。当前第一版已实现 `chat-started`、`chat-text-delta`、`chat-failed`、`chat-completed` 和 `pet-emotion-suggested`，但不能让 provider 原始响应穿透到运行时。
+这个形状表达的是架构约束，不要求第一版一次实现所有字段。当前第一版已实现 `chat-started`、`chat-text-delta`、`chat-failed`、`chat-completed`、`pet-emotion-suggested`，并已新增最小 `pet-action-suggested` / `PetActionIntent` TypeScript contract，但不能让 provider 原始响应穿透到运行时。
 
 ## Runtime Mapping
 

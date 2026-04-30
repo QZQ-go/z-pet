@@ -16,6 +16,7 @@
 当前仓库已经落地第一阶段 AI Gateway：
 
 - `src/ai/ai-provider-registry.ts`：provider 列表、展示名、env var 提示与第一阶段能力声明
+- `src/ai/ai-chat-events.ts`：应用级聊天事件、情绪建议事件与最小 `PetActionIntent` / `pet-action-suggested` contract
 - `src/ai/ai-gateway.ts`：应用级文本聊天 executor，把 provider stream 转成 `AiChatEvent`
 - `src/ai/ai-gateway-service.ts`：credential 解析、provider 校验与 Gateway service 入口
 - `src/ai/ai-sdk-text-stream-runner.ts`：AI SDK provider adapter，按 provider 动态加载 SDK 包
@@ -23,6 +24,7 @@
 - `src/ai/ai-credential-store.ts`：前端侧 credential store 抽象与持久化驱动接口
 - `src/ai/ai-tauri-credential-persistence.ts`：通过 Tauri command 调用 OS keychain / Credential Manager 的本机凭据持久化驱动
 - `src-tauri/src/lib.rs`：Tauri 侧 `ai_complete_text_chat` 命令，从系统凭据服务读取 key，并按 WeCode / OpenAI-compatible 链路请求 OpenAI Responses API `/v1/responses`
+- `src/pet-action-dispatcher.ts`：provider-neutral `PetActionIntent` 进入运行时前的最小 allowlist / fallback / reject 裁决层；当前不直接执行 Runtime 动作
 - `src/pet-chat-ai-responder.ts`：Chat UI 到 AI Gateway 的 responder 适配层
 
 这篇文档的作用是继续约束 AI 逻辑不要散落到：
@@ -57,7 +59,7 @@
 - 请求与流式响应的规范化
 - AI 状态到应用级聊天事件的映射
 - 错误状态、取消状态与 recoverable setup 状态
-- 模型原生 tool/function calling、structured JSON 或外部 agent payload 到内部 `PetActionIntent` 的规范化边界
+- 模型原生 tool/function calling、structured JSON 或外部 agent payload 到内部 `PetActionIntent` 的规范化边界；当前已落地最小 classifier 产出动作建议，尚未接 provider-native tool calling
 
 典型输出应是类似下面的高层信号：
 
