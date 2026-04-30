@@ -114,6 +114,7 @@
 - `src/ai/ai-tauri-credential-persistence.ts`
 - `src/ai/ai-settings-store.ts`
 - `src/pet-chat-ai-responder.ts`
+- `src/pet-chat-history-store.ts`
 - `src/pet-chat-app.ts`
 - `src/pet-console-app.ts` 的 `AI 设置` section
 - `src-tauri/src/lib.rs` 的 AI keychain command
@@ -169,6 +170,7 @@
 - `src/pet-console-app.ts`：独立控制台窗口的长期 authoring 界面
 - `src/pet-chat-app.ts`：AI 聊天窗口 UI，消费规范化聊天事件
 - `src/pet-chat-ai-responder.ts`：聊天 UI 到 AI Gateway 的 responder 适配层
+- `src/pet-chat-history-store.ts`：聊天历史的本地持久化编解码、sanitize、版本化 snapshot 与 Storage 边界；只保存用户可见消息和低敏元数据，不保存凭据或 provider 原始响应
 
 ### Tauri 壳层
 
