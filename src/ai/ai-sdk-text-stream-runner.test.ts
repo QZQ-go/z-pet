@@ -1,3 +1,5 @@
+import { createRequire } from "node:module"
+
 import { describe, expect, test } from "vitest"
 
 import {
@@ -45,6 +47,17 @@ function createProviderFactories(): AiSdkProviderFactoryMap<FakeModel> {
 }
 
 describe("AI SDK text stream runner", () => {
+  test("keeps default provider SDK packages resolvable for Vite dynamic imports", () => {
+    const require = createRequire(import.meta.url)
+
+    expect(() => require.resolve("@ai-sdk/openai")).not.toThrow()
+    expect(() => require.resolve("@ai-sdk/anthropic")).not.toThrow()
+    expect(() => require.resolve("@ai-sdk/google")).not.toThrow()
+    expect(() => require.resolve("@openrouter/ai-sdk-provider")).not.toThrow()
+    expect(() => require.resolve("@ai-sdk/openai-compatible")).not.toThrow()
+    expect(() => require.resolve("ai")).not.toThrow()
+  })
+
   test("creates the selected provider model and returns textStream deltas", async () => {
     const streamCalls: { model: FakeModel; messages: unknown }[] = []
     const streamText: AiSdkStreamText<FakeModel> = (input) => {
