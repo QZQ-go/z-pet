@@ -1,0 +1,74 @@
+// @vitest-environment jsdom
+
+import { describe, expect, it, vi } from 'vitest';
+
+import type { AiChatEvent } from './ai/ai-chat-events';
+import type { PetChatResponder } from './pet-chat-app';
+import { mountDefaultPetChatApp } from './pet-chat-bootstrap';
+
+async function* streamEvents(events: readonly AiChatEvent[]): AsyncIterable<AiChatEvent> {
+  for (const event of events) {
+    yield event;
+  }
+}
+
+describe('pet chat bootstrap', () => {
+  it('mounts the chat app with the default AI responder when responder creation succeeds', async () => {
+    const root = document.createElement('div');
+    const submittedMessages: unknown[] = [];
+    const createResponder = vi.fn<() => Promise<PetChatResponder>>(async () => (input) => {
+      submittedMessages.push(input.messages);
+
+      return streamEvents([
+        {
+          type: 'chat-text-delta',
+          conversationId: 'conversation-1',
+          messageId: 'reply-1',
+          delta: '第一版真实 AI 接入已连通。',
+        },
+        {
+          type: 'chat-completed',
+          conversationId: 'conversation-1',
+          messageId: 'reply-1',
+        },
+      ]);
+    });
+
+    await expect(mountDefaultPetChatApp(root, { createResponder })).resolves.toEqual({ mode: 'ai' });
+
+    expect(createResponder).toHaveBeenCalledTimes(1);
+    expect(root.querySelector('[data-chat-status]')?.textContent).toContain('AI 连接');
+    expect(root.querySelector('[data-chat-empty-note]')?.textContent).toContain('AI Gateway');
+
+    const input = root.querySelector<HTMLTextAreaElement>('[data-chat-input]');
+    const send = root.querySelector<HTMLButtonElement>('[data-chat-send]');
+
+    if (!input || !send) {
+      throw new Error('Expected chat composer controls to mount');
+    }
+
+    input.value = '现在能走真实链路了吗？';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    send.click();
+
+    await vi.waitFor(() => {
+      expect(root.textContent).toContain('第一版真实 AI 接入已连通。');
+    });
+    expect(submittedMessages).toEqual([
+      [{ role: 'user', content: '现在能走真实链路了吗？' }],
+    ]);
+  });
+
+  it('falls back to the local mock chat only when default responder creation fails', async () => {
+    const root = document.createElement('div');
+    const createResponder = vi.fn<() => Promise<PetChatResponder>>(async () => {
+      throw new Error('Tauri API unavailable in browser preview');
+    });
+
+    await expect(mountDefaultPetChatApp(root, { createResponder })).resolves.toEqual({ mode: 'mock' });
+
+    expect(createResponder).toHaveBeenCalledTimes(1);
+    expect(root.querySelector('[data-chat-status]')?.textContent).toContain('本地模拟');
+    expect(root.querySelector('[data-chat-empty-note]')?.textContent).toContain('当前还没有连接模型');
+  });
+});

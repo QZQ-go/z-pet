@@ -7,7 +7,7 @@ import {
 	BUNDLED_SYSTEM_GALLERY_ITEMS,
 	DEFAULT_BUNDLED_PET_ASSET_SOURCES,
 } from "./pet-bundled-assets";
-import { mountPetChatApp } from "./pet-chat-app";
+import { mountDefaultPetChatApp } from "./pet-chat-bootstrap";
 import { mountPetConsoleApp } from "./pet-console-app";
 import { mountPetGalleryPreviewApp } from "./pet-gallery-preview-app";
 import {
@@ -67,15 +67,7 @@ void (async () => {
 	}
 
 	if (view === "chat") {
-		try {
-			const { createDefaultPetChatAiResponder } = await import("./pet-chat-ai-responder");
-
-			mountPetChatApp(app, {
-				respond: await createDefaultPetChatAiResponder(),
-			});
-		} catch {
-			mountPetChatApp(app);
-		}
+		await mountDefaultPetChatApp(app);
 		return;
 	}
 
