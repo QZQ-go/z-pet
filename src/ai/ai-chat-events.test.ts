@@ -5,6 +5,7 @@ import {
   createChatFailedEvent,
   createChatStartedEvent,
   createChatTextDeltaEvent,
+  createPetActionSuggestedEvent,
   createPetEmotionSuggestedEvent,
 } from "./ai-chat-events"
 
@@ -93,5 +94,42 @@ describe("AI chat events", () => {
       intensity: "medium",
       reason: "assistant-reply",
     })
+  })
+
+  test("creates provider-neutral pet action suggestions without raw tool payloads", () => {
+    const event = createPetActionSuggestedEvent({
+      conversationId: "conversation-1",
+      intent: {
+        schemaVersion: 1,
+        conversationId: "conversation-1",
+        suiteId: "suite-1",
+        source: "classifier",
+        reason: "assistant-reply",
+        actionToken: "feedback-shy",
+        emotion: "shy",
+        intensity: "low",
+        fallbackEmotion: "shy",
+        confidence: 0.72,
+      },
+    })
+
+    expect(event).toEqual({
+      type: "pet-action-suggested",
+      conversationId: "conversation-1",
+      intent: {
+        schemaVersion: 1,
+        conversationId: "conversation-1",
+        suiteId: "suite-1",
+        source: "classifier",
+        reason: "assistant-reply",
+        actionToken: "feedback-shy",
+        emotion: "shy",
+        intensity: "low",
+        fallbackEmotion: "shy",
+        confidence: 0.72,
+      },
+    })
+    expect(JSON.stringify(event)).not.toContain("tool_call_id")
+    expect(JSON.stringify(event)).not.toContain("Authorization")
   })
 })

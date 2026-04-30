@@ -12,6 +12,25 @@ export type AiPetEmotion = "happy" | "sad" | "shy" | "confused" | "sleepy" | "ne
 export type AiPetEmotionIntensity = "low" | "medium" | "high"
 export type AiPetEmotionReason = "user-message" | "assistant-reply" | "provider-error"
 
+export type PetActionIntentSource = "llm-tool-call" | "structured-output" | "classifier" | "mcp" | "local-rule"
+export type PetActionIntentReason = "user-message" | "assistant-reply" | "provider-error" | "external-agent" | "local-context"
+export type PetActionInterruptPolicy = "never" | "if-idle" | "if-lower-priority"
+
+export type PetActionIntent = {
+  schemaVersion: 1
+  conversationId: string
+  suiteId: string
+  source: PetActionIntentSource
+  reason: PetActionIntentReason
+  actionToken?: string
+  emotion?: AiPetEmotion
+  intensity?: AiPetEmotionIntensity
+  durationHintMs?: number
+  interruptPolicy?: PetActionInterruptPolicy
+  fallbackEmotion?: AiPetEmotion
+  confidence?: number
+}
+
 export type AiChatStartedEvent = {
   type: "chat-started"
   conversationId: string
@@ -49,12 +68,19 @@ export type AiPetEmotionSuggestedEvent = {
   reason: AiPetEmotionReason
 }
 
+export type AiPetActionSuggestedEvent = {
+  type: "pet-action-suggested"
+  conversationId: string
+  intent: PetActionIntent
+}
+
 export type AiChatEvent =
   | AiChatStartedEvent
   | AiChatTextDeltaEvent
   | AiChatCompletedEvent
   | AiChatFailedEvent
   | AiPetEmotionSuggestedEvent
+  | AiPetActionSuggestedEvent
 
 export type CreateChatStartedInput = Omit<AiChatStartedEvent, "type">
 export type CreateChatTextDeltaInput = Omit<AiChatTextDeltaEvent, "type">
@@ -63,6 +89,7 @@ export type CreateChatFailedInput = Omit<AiChatFailedEvent, "type" | "recoverabl
   recoverable?: boolean
 }
 export type CreatePetEmotionSuggestedInput = Omit<AiPetEmotionSuggestedEvent, "type">
+export type CreatePetActionSuggestedInput = Omit<AiPetActionSuggestedEvent, "type">
 
 const DEFAULT_RECOVERABLE_ERRORS: ReadonlySet<AiChatErrorKind> = new Set([
   "missing-credential",
@@ -108,6 +135,15 @@ export function createPetEmotionSuggestedEvent(
 ): AiPetEmotionSuggestedEvent {
   return {
     type: "pet-emotion-suggested",
+    ...input,
+  }
+}
+
+export function createPetActionSuggestedEvent(
+  input: CreatePetActionSuggestedInput,
+): AiPetActionSuggestedEvent {
+  return {
+    type: "pet-action-suggested",
     ...input,
   }
 }
