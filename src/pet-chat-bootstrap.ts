@@ -1,4 +1,4 @@
-import type { AiPetEmotionSuggestedEvent } from './ai/ai-chat-events';
+import type { AiPetActionSuggestedEvent, AiPetEmotionSuggestedEvent } from './ai/ai-chat-events';
 import { mountPetChatApp, type PetChatResponder } from './pet-chat-app';
 
 export type PetChatBootstrapMode = 'ai' | 'mock';
@@ -8,6 +8,7 @@ export type PetChatResponderFactory = () => Promise<PetChatResponder>;
 export interface MountDefaultPetChatAppOptions {
   createResponder?: PetChatResponderFactory;
   onPetEmotionSuggested?: (event: AiPetEmotionSuggestedEvent) => void;
+  onPetActionSuggested?: (event: AiPetActionSuggestedEvent) => void;
 }
 
 export interface MountDefaultPetChatAppResult {
@@ -32,12 +33,14 @@ export async function mountDefaultPetChatApp(
     mountPetChatApp(root, {
       respond,
       onPetEmotionSuggested: options.onPetEmotionSuggested,
+      onPetActionSuggested: options.onPetActionSuggested,
     });
 
     return { mode: 'ai' };
   } catch {
     mountPetChatApp(root, {
       onPetEmotionSuggested: options.onPetEmotionSuggested,
+      onPetActionSuggested: options.onPetActionSuggested,
     });
 
     return { mode: 'mock' };

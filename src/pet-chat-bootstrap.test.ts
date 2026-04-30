@@ -59,6 +59,68 @@ describe('pet chat bootstrap', () => {
     ]);
   });
 
+  it('threads pet action suggestions from the mounted chat app to the host callback', async () => {
+    const root = document.createElement('div');
+    const onPetActionSuggested = vi.fn();
+    const createResponder = vi.fn<() => Promise<PetChatResponder>>(async () => () =>
+      streamEvents([
+        {
+          type: 'pet-action-suggested',
+          conversationId: 'conversation-1',
+          intent: {
+            schemaVersion: 1,
+            conversationId: 'conversation-1',
+            suiteId: 'current-suite',
+            source: 'classifier',
+            reason: 'assistant-reply',
+            actionToken: 'feedback-shy',
+            emotion: 'shy',
+            intensity: 'low',
+            fallbackEmotion: 'shy',
+            confidence: 0.7,
+          },
+        },
+        {
+          type: 'chat-completed',
+          conversationId: 'conversation-1',
+          messageId: 'reply-1',
+        },
+      ]),
+    );
+
+    await expect(mountDefaultPetChatApp(root, { createResponder, onPetActionSuggested })).resolves.toEqual({ mode: 'ai' });
+
+    const input = root.querySelector<HTMLTextAreaElement>('[data-chat-input]');
+    const send = root.querySelector<HTMLButtonElement>('[data-chat-send]');
+
+    if (!input || !send) {
+      throw new Error('Expected chat composer controls to mount');
+    }
+
+    input.value = '做个动作';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    send.click();
+
+    await vi.waitFor(() => {
+      expect(onPetActionSuggested).toHaveBeenCalledWith({
+        type: 'pet-action-suggested',
+        conversationId: 'conversation-1',
+        intent: {
+          schemaVersion: 1,
+          conversationId: 'conversation-1',
+          suiteId: 'current-suite',
+          source: 'classifier',
+          reason: 'assistant-reply',
+          actionToken: 'feedback-shy',
+          emotion: 'shy',
+          intensity: 'low',
+          fallbackEmotion: 'shy',
+          confidence: 0.7,
+        },
+      });
+    });
+  });
+
   it('falls back to the local mock chat only when default responder creation fails', async () => {
     const root = document.createElement('div');
     const createResponder = vi.fn<() => Promise<PetChatResponder>>(async () => {

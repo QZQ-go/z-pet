@@ -1,4 +1,4 @@
-import type { AiChatErrorKind, AiChatEvent, AiPetEmotionSuggestedEvent } from './ai/ai-chat-events';
+import type { AiChatErrorKind, AiChatEvent, AiPetActionSuggestedEvent, AiPetEmotionSuggestedEvent } from './ai/ai-chat-events';
 import type { AiTextOnlyChatMessage } from './ai/ai-gateway';
 
 type PetChatMessageRole = 'pet' | 'user';
@@ -25,6 +25,7 @@ export type PetChatResponder = (input: PetChatResponderInput) => AsyncIterable<A
 export interface MountPetChatAppOptions {
   respond?: PetChatResponder;
   onPetEmotionSuggested?: (event: AiPetEmotionSuggestedEvent) => void;
+  onPetActionSuggested?: (event: AiPetActionSuggestedEvent) => void;
 }
 
 const SIMULATED_REPLY_DELAY_MS = 650;
@@ -312,6 +313,11 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 
         if (event.type === 'pet-emotion-suggested') {
           options.onPetEmotionSuggested?.(event);
+          continue;
+        }
+
+        if (event.type === 'pet-action-suggested') {
+          options.onPetActionSuggested?.(event);
           continue;
         }
 
