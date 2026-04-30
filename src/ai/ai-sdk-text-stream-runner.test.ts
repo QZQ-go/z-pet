@@ -4,6 +4,7 @@ import { describe, expect, test } from "vitest"
 
 import {
   type AiSdkProviderFactoryMap,
+  type AiSdkStreamPart,
   type AiSdkStreamText,
   createAiSdkTextStreamRunner,
 } from "./ai-sdk-text-stream-runner"
@@ -28,6 +29,12 @@ async function collectText(deltas: AsyncIterable<string>): Promise<string[]> {
 async function* textStream(...deltas: string[]): AsyncGenerator<string> {
   for (const delta of deltas) {
     yield delta
+  }
+}
+
+async function* fullStream(...parts: AiSdkStreamPart[]): AsyncGenerator<AiSdkStreamPart> {
+  for (const part of parts) {
+    yield part
   }
 }
 
@@ -119,5 +126,51 @@ describe("AI SDK text stream runner", () => {
       apiKey: "compatible-key",
       baseURL: "http://localhost:11434/v1",
     })
+  })
+
+  test("falls back to fullStream text deltas when textStream is empty", async () => {
+    const streamText: AiSdkStreamText<FakeModel> = () => ({
+      textStream: textStream(),
+      fullStream: fullStream({ type: "text-delta", text: "来自 fullStream 的回复" }),
+    })
+    const runTextStream = createAiSdkTextStreamRunner({
+      providerFactories: createProviderFactories(),
+      streamText,
+    })
+
+    await expect(
+      collectText(
+        runTextStream({
+          providerId: "openai-compatible",
+          modelId: "openai/gpt-5.5",
+          apiKey: "compatible-key",
+          baseURL: "https://api.wecodemaster.com/v1",
+          messages: [{ role: "user", content: "你好" }],
+        }),
+      ),
+    ).resolves.toEqual(["来自 fullStream 的回复"])
+  })
+
+  test("falls back to reasoning deltas only when no text deltas are available", async () => {
+    const streamText: AiSdkStreamText<FakeModel> = () => ({
+      textStream: textStream(),
+      fullStream: fullStream({ type: "reasoning-delta", text: "推理字段里的回复" }),
+    })
+    const runTextStream = createAiSdkTextStreamRunner({
+      providerFactories: createProviderFactories(),
+      streamText,
+    })
+
+    await expect(
+      collectText(
+        runTextStream({
+          providerId: "openai-compatible",
+          modelId: "openai/gpt-5.5",
+          apiKey: "compatible-key",
+          baseURL: "https://api.wecodemaster.com/v1",
+          messages: [{ role: "user", content: "你好" }],
+        }),
+      ),
+    ).resolves.toEqual(["推理字段里的回复"])
   })
 })

@@ -17,9 +17,18 @@ export type AiSdkStreamTextInput<TModel> = {
   messages: readonly AiTextOnlyChatMessage[]
 }
 
-export type AiSdkStreamText<TModel> = (input: AiSdkStreamTextInput<TModel>) => {
-  textStream: AsyncIterable<string>
+export type AiSdkStreamPart = {
+  type: string
+  text?: unknown
+  error?: unknown
 }
+
+export type AiSdkStreamTextResult = {
+  textStream: AsyncIterable<string>
+  fullStream?: AsyncIterable<AiSdkStreamPart>
+}
+
+export type AiSdkStreamText<TModel> = (input: AiSdkStreamTextInput<TModel>) => AiSdkStreamTextResult
 
 export type CreateAiSdkTextStreamRunnerInput<TModel> = {
   providerFactories: AiSdkProviderFactoryMap<TModel>
@@ -34,7 +43,37 @@ export function createAiSdkTextStreamRunner<TModel>(
     const model = createModel({ apiKey: request.apiKey, baseURL: request.baseURL })(request.modelId)
     const result = input.streamText({ model, messages: request.messages })
 
-    return result.textStream
+    return streamAiSdkTextResult(result)
+  }
+}
+
+async function* streamAiSdkTextResult(result: AiSdkStreamTextResult): AsyncGenerator<string> {
+  if (!result.fullStream) {
+    yield* result.textStream
+    return
+  }
+
+  const reasoningDeltas: string[] = []
+  let hasTextDelta = false
+
+  for await (const part of result.fullStream) {
+    if (part.type === "error") {
+      throw new Error("AI SDK stream error")
+    }
+
+    if ((part.type === "text-delta" || part.type === "text") && typeof part.text === "string") {
+      hasTextDelta = true
+      yield part.text
+      continue
+    }
+
+    if ((part.type === "reasoning-delta" || part.type === "reasoning") && typeof part.text === "string") {
+      reasoningDeltas.push(part.text)
+    }
+  }
+
+  if (!hasTextDelta) {
+    yield* reasoningDeltas
   }
 }
 
@@ -81,7 +120,7 @@ export function createDefaultAiSdkTextStreamRunner(): AiTextStreamRunner {
       messages: [...request.messages],
     })
 
-    for await (const delta of result.textStream) {
+    for await (const delta of streamAiSdkTextResult(result)) {
       yield delta
     }
   }
