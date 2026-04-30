@@ -7,18 +7,19 @@ function readProjectFile(path: string): string {
 }
 
 describe("AI provider runtime boundary", () => {
-  test("keeps the default chat responder on the Tauri native streaming runner", () => {
+  test("keeps the default chat responder on the AI SDK streaming runner", () => {
     const responderSource = readProjectFile("../pet-chat-ai-responder.ts")
 
-    expect(responderSource).toContain("createTauriAiTextStreamRunner")
+    expect(responderSource).toContain("createDefaultAiSdkTextStreamRunner")
+    expect(responderSource).not.toContain("createTauriAiTextStreamRunner")
   })
 
-  test("exposes native OpenAI-compatible chat only behind the AI gateway runner boundary", () => {
+  test("does not expose a native OpenAI-compatible chat command that bypasses the AI SDK adapter", () => {
     const tauriLibSource = readProjectFile("../../src-tauri/src/lib.rs")
     const cargoManifest = readProjectFile("../../src-tauri/Cargo.toml")
 
-    expect(tauriLibSource).toContain("ai_complete_text_chat")
-    expect(tauriLibSource).toContain("OpenAiCompatibleChatRequest")
-    expect(cargoManifest).toContain("reqwest")
+    expect(tauriLibSource).not.toContain("ai_complete_text_chat")
+    expect(tauriLibSource).not.toContain("OpenAiCompatibleChatRequest")
+    expect(cargoManifest).not.toContain("reqwest")
   })
 })
