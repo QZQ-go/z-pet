@@ -216,6 +216,22 @@ const PET_GALLERY_SYSTEM_COPY: Record<
 		title: "交互反馈 · 电话",
 		description: "系统保留的电话反馈素材。",
 	},
+	expression: {
+		title: "表情 · 星星眼",
+		description: "LLM 受控触发的基础表情素材。",
+	},
+	"expression-singing": {
+		title: "表情 · 唱歌",
+		description: "LLM 受控触发的唱歌表情素材。",
+	},
+	"expression-crying": {
+		title: "表情 · 大哭",
+		description: "LLM 受控触发的大哭表情素材。",
+	},
+	"expression-angry": {
+		title: "表情 · 生气",
+		description: "LLM 受控触发的生气表情素材。",
+	},
 };
 
 type PetConsoleSection = (typeof PET_CONSOLE_SECTIONS)[number]["id"];
