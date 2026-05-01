@@ -65,10 +65,10 @@ const SLOT_ASSET_IDS = {
 export function createGanyuSuiteImportPlan(
 	items: PetGalleryItem[],
 ): GanyuSuiteImportPlan {
-	const slotByFileName = new Map<string, PetVisualSlot>(
+	const slotByFileName = new Map<string, keyof typeof SLOT_ASSET_IDS>(
 		Object.entries(SLOT_FILE_NAMES).map(([slot, fileName]) => [
 			fileName,
-			slot as PetVisualSlot,
+			slot as keyof typeof SLOT_ASSET_IDS,
 		]),
 	);
 	const galleryItems = items
