@@ -7,6 +7,7 @@ import {
 	BUNDLED_SYSTEM_GALLERY_ITEMS,
 	DEFAULT_BUNDLED_PET_ASSET_SOURCES,
 } from "./pet-bundled-assets";
+import { emitPetChatActionSuggested } from "./pet-chat-action-events";
 import { mountDefaultPetChatApp } from "./pet-chat-bootstrap";
 import { mountPetConsoleApp } from "./pet-console-app";
 import { mountPetGalleryPreviewApp } from "./pet-gallery-preview-app";
@@ -67,7 +68,11 @@ void (async () => {
 	}
 
 	if (view === "chat") {
-		await mountDefaultPetChatApp(app);
+		await mountDefaultPetChatApp(app, {
+			onPetActionSuggested(event) {
+				void emitPetChatActionSuggested(event).catch(() => {});
+			},
+		});
 		return;
 	}
 
