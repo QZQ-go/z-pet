@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_BUNDLED_PET_ASSET_SOURCES } from "./pet-bundled-assets";
+import { createDefaultPetAiPersona } from "./pet-ai-persona";
 import {
 	DEFAULT_DIVIDER_PERCENT,
 	DEFAULT_PET_SCALE,
@@ -55,6 +56,7 @@ describe("pet-preferences", () => {
 			actionEditorActionGroupSettings: {},
 			createdActionGroups: [],
 			galleryItems: [],
+			aiPersona: createDefaultPetAiPersona(),
 			gallerySystemItemNames: {},
 			dividerPercent: DEFAULT_DIVIDER_PERCENT,
 			suiteLibrary: {
@@ -69,6 +71,7 @@ describe("pet-preferences", () => {
 						actionEditorActionGroupSettings: {},
 						createdActionGroups: [],
 						galleryItems: [],
+						aiPersona: createDefaultPetAiPersona(),
 					},
 				],
 			},
@@ -79,6 +82,102 @@ describe("pet-preferences", () => {
 				dividerPercent: DEFAULT_DIVIDER_PERCENT,
 			},
 		});
+	});
+
+	it("sanitizes suite-scoped AI persona and projects the active suite persona", () => {
+		const preferences = sanitizePetPreferences({
+			petScale: 1,
+			restConfig: DEFAULT_PET_REST_CONFIG,
+			appearanceSources: {},
+			actionEditorActionGroupSettings: {},
+			createdActionGroups: [],
+			galleryItems: [],
+			gallerySystemItemNames: {},
+			dividerPercent: 50,
+			suiteLibrary: {
+				activeSuiteId: "suite-active",
+				suites: [
+					{
+						id: "suite-active",
+						name: "Persona pet",
+						restConfig: DEFAULT_PET_REST_CONFIG,
+						appearanceSources: {},
+						actionEditorActionGroupSettings: {},
+						createdActionGroups: [],
+						aiPersona: {
+							identity: { name: "  小火花  ", species: "猫" },
+							soul: { coreTraits: [" 温柔 ", ""] },
+							speechStyle: { tone: " 元气 ", catchphrases: ["喵"] },
+							memorySummary: "用户喜欢被叫小 Q",
+						},
+					},
+				],
+			},
+		});
+
+		expect(preferences.aiPersona).toMatchObject({
+			identity: { name: "小火花", species: "猫" },
+			soul: { coreTraits: ["温柔"] },
+			speechStyle: { tone: "元气", catchphrases: ["喵"] },
+			memorySummary: "用户喜欢被叫小 Q",
+		});
+		expect(preferences.suiteLibrary.suites[0]?.aiPersona).toEqual(preferences.aiPersona);
+	});
+
+	it("migrates legacy top-level AI persona into the fallback suite", () => {
+		const preferences = sanitizePetPreferences({
+			petScale: 1,
+			restConfig: DEFAULT_PET_REST_CONFIG,
+			appearanceSources: {},
+			actionEditorActionGroupSettings: {},
+			createdActionGroups: [],
+			galleryItems: [],
+			gallerySystemItemNames: {},
+			dividerPercent: 50,
+			aiPersona: {
+				identity: { name: "旧人格" },
+				soul: { coreTraits: ["温柔"] },
+				speechStyle: { tone: "轻声" },
+			},
+		});
+
+		expect(preferences.aiPersona).toMatchObject({
+			identity: { name: "旧人格" },
+			soul: { coreTraits: ["温柔"] },
+			speechStyle: { tone: "轻声" },
+		});
+		expect(preferences.suiteLibrary.suites[0]?.aiPersona).toEqual(preferences.aiPersona);
+	});
+
+	it("loads legacy top-level AI persona from persisted preferences", () => {
+		const storage = createStorageStub();
+		storage.setItem(
+			PREFERENCES_KEY,
+			JSON.stringify({
+				petScale: 1,
+				restConfig: DEFAULT_PET_REST_CONFIG,
+				appearanceSources: {},
+				actionEditorActionGroupSettings: {},
+				createdActionGroups: [],
+				galleryItems: [],
+				gallerySystemItemNames: {},
+				dividerPercent: 50,
+				aiPersona: {
+					identity: { name: "持久化旧人格" },
+					soul: { coreTraits: ["冷静"] },
+					speechStyle: { tone: "简短" },
+				},
+			}),
+		);
+
+		const preferences = loadPetPreferences(storage);
+
+		expect(preferences.aiPersona).toMatchObject({
+			identity: { name: "持久化旧人格" },
+			soul: { coreTraits: ["冷静"] },
+			speechStyle: { tone: "简短" },
+		});
+		expect(preferences.suiteLibrary.suites[0]?.aiPersona).toEqual(preferences.aiPersona);
 	});
 
 	it("migrates legacy preferences into suite-scoped and local app state fields", () => {
@@ -158,6 +257,7 @@ describe("pet-preferences", () => {
 							selectedAppliedActionId: null,
 						},
 					],
+					aiPersona: createDefaultPetAiPersona(),
 					galleryItems: [
 						{
 							id: "gallery-1",
@@ -1330,8 +1430,8 @@ describe("pet-preferences", () => {
 		expect(exportActivePetSuitePackage(preferences)).toEqual({
 			format: "z-pet-suite",
 			version: 1,
-			suite: {
-				name: "Suite B",
+				suite: {
+					name: "Suite B",
 				restConfig: {
 					...DEFAULT_PET_REST_CONFIG,
 					idleRestDelayMs: 12_000,
@@ -1347,7 +1447,7 @@ describe("pet-preferences", () => {
 						selectedAppliedActionId: null,
 					},
 				},
-				createdActionGroups: [
+					createdActionGroups: [
 					{
 						id: "created-1",
 						stateGroupId: "free-activity",
@@ -1355,8 +1455,9 @@ describe("pet-preferences", () => {
 						durationMs: 6_400,
 						selectedAppliedActionId: null,
 					},
-				],
-			},
+					],
+					aiPersona: createDefaultPetAiPersona(),
+				},
 		});
 	});
 
@@ -1479,6 +1580,73 @@ describe("pet-preferences", () => {
 		});
 		expect(imported?.petScale).toBe(1.25);
 		expect(imported?.dividerPercent).toBe(35);
+	});
+
+	it("exports suite-scoped AI persona but does not trust imported persona by default", () => {
+		const preferences = sanitizePetPreferences({
+			petScale: 1,
+			restConfig: DEFAULT_PET_REST_CONFIG,
+			appearanceSources: {},
+			actionEditorActionGroupSettings: {},
+			createdActionGroups: [],
+			galleryItems: [],
+			gallerySystemItemNames: {},
+			dividerPercent: 50,
+			suiteLibrary: {
+				activeSuiteId: DEFAULT_PET_SUITE_ID,
+				suites: [
+					{
+						id: DEFAULT_PET_SUITE_ID,
+						name: "Persona Pet",
+						restConfig: DEFAULT_PET_REST_CONFIG,
+						appearanceSources: {},
+						actionEditorActionGroupSettings: {},
+						createdActionGroups: [],
+						aiPersona: {
+							identity: { name: "小火花" },
+							soul: { coreTraits: ["温柔"] },
+							speechStyle: { tone: "元气" },
+						},
+					},
+				],
+			},
+		});
+
+		const suitePackage = exportActivePetSuitePackage(preferences);
+		const imported = importPetSuitePackage(loadPetPreferences(createStorageStub()), suitePackage);
+
+		expect(suitePackage.suite.aiPersona).toMatchObject({
+			identity: { name: "小火花" },
+			soul: { coreTraits: ["温柔"] },
+			speechStyle: { tone: "元气" },
+		});
+		expect(imported?.suiteLibrary.suites[1]?.aiPersona).toEqual(createDefaultPetAiPersona());
+	});
+
+	it("can explicitly trust imported suite persona for controlled imports", () => {
+		const preferences = loadPetPreferences(createStorageStub());
+		const imported = importPetSuitePackage(preferences, {
+			format: "z-pet-suite",
+			version: 1,
+			suite: {
+				name: "Persona Pet",
+				restConfig: DEFAULT_PET_REST_CONFIG,
+				appearanceSources: {},
+				actionEditorActionGroupSettings: {},
+				createdActionGroups: [],
+				aiPersona: {
+					identity: { name: "小火花" },
+					soul: { coreTraits: ["温柔"] },
+					speechStyle: { tone: "元气" },
+				},
+			},
+		}, { trustImportedPersona: true });
+
+		expect(imported?.suiteLibrary.suites[1]?.aiPersona).toMatchObject({
+			identity: { name: "小火花" },
+			soul: { coreTraits: ["温柔"] },
+			speechStyle: { tone: "元气" },
+		});
 	});
 
 	it("imports stable asset refs from portable suite packages", () => {
