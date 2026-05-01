@@ -20,6 +20,7 @@ describe('pet-suite-package-manifest', () => {
         appearanceRefs: {
           idle: { type: 'system', assetId: 'default-pet/idle' },
           working: { type: 'user', assetId: 'user:upload/working' },
+          expression: { type: 'user', assetId: 'user:upload/expression' },
         },
         actionEditorActionGroupSettings: {},
         createdActionGroups: [],
@@ -31,6 +32,12 @@ describe('pet-suite-package-manifest', () => {
         sha256: '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
         size: 123456,
       },
+      expression: {
+        path: 'assets/expression.webp',
+        mime: 'image/webp',
+        sha256: 'fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210',
+        size: 234567,
+      },
     })).toEqual({
       format: 'z-pet-suite',
       version: 1,
@@ -41,6 +48,7 @@ describe('pet-suite-package-manifest', () => {
         appearanceRefs: {
           idle: { type: 'system', assetId: 'default-pet/idle' },
           working: { type: 'package', assetId: 'working' },
+          expression: { type: 'package', assetId: 'expression' },
         },
         actionEditorActionGroupSettings: {},
         createdActionGroups: [],
@@ -51,6 +59,12 @@ describe('pet-suite-package-manifest', () => {
           mime: 'image/webp',
           sha256: '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
           size: 123456,
+        },
+        expression: {
+          path: 'assets/expression.webp',
+          mime: 'image/webp',
+          sha256: 'fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210',
+          size: 234567,
         },
       },
     });
@@ -69,6 +83,7 @@ describe('pet-suite-package-manifest', () => {
         appearanceRefs: {
           idle: { type: 'package', assetId: 'idle' },
           working: { type: 'system', assetId: 'default-pet/working' },
+          expression: { type: 'package', assetId: 'expression' },
         },
         actionEditorActionGroupSettings: {},
         createdActionGroups: [],
@@ -79,6 +94,12 @@ describe('pet-suite-package-manifest', () => {
           mime: 'image/png',
           sha256: 'abcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcd',
           size: 2048.4,
+        },
+        expression: {
+          path: 'assets/expression.webp',
+          mime: 'image/webp',
+          sha256: '1234567890abcdef1234567890abcdef1234567890abcdef1234567890abcdef',
+          size: 4096,
         },
       },
     });
@@ -95,6 +116,7 @@ describe('pet-suite-package-manifest', () => {
         appearanceRefs: {
           idle: { type: 'package', assetId: 'idle' },
           working: { type: 'system', assetId: 'default-pet/working' },
+          expression: { type: 'package', assetId: 'expression' },
         },
         actionEditorActionGroupSettings: {},
         createdActionGroups: [],
@@ -105,6 +127,12 @@ describe('pet-suite-package-manifest', () => {
           mime: 'image/png',
           sha256: 'abcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcd',
           size: 2048,
+        },
+        expression: {
+          path: 'assets/expression.webp',
+          mime: 'image/webp',
+          sha256: '1234567890abcdef1234567890abcdef1234567890abcdef1234567890abcdef',
+          size: 4096,
         },
       },
     });
