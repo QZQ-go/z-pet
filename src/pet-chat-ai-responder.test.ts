@@ -6,6 +6,33 @@ import type { AiTextStreamRunner } from './ai/ai-gateway';
 import type { AiGatewayService, AiGatewayServiceTextChatInput } from './ai/ai-gateway-service';
 import { createMemoryAiSettingsStore } from './ai/ai-settings-store';
 import { createDefaultPetChatAiResponder, createPetChatAiResponder } from './pet-chat-ai-responder';
+import { savePetPreferences } from './pet-preferences';
+import { DEFAULT_PET_REST_CONFIG } from './pet-runtime-contract';
+
+function createStorageStub(): Storage {
+  const map = new Map<string, string>();
+
+  return {
+    get length() {
+      return map.size;
+    },
+    clear() {
+      map.clear();
+    },
+    getItem(key: string) {
+      return map.get(key) ?? null;
+    },
+    key(index: number) {
+      return Array.from(map.keys())[index] ?? null;
+    },
+    removeItem(key: string) {
+      map.delete(key);
+    },
+    setItem(key: string, value: string) {
+      map.set(key, value);
+    },
+  };
+}
 
 async function collectEvents(events: AsyncIterable<AiChatEvent>): Promise<AiChatEvent[]> {
   const collected: AiChatEvent[] = [];
@@ -107,6 +134,78 @@ describe('pet chat AI responder', () => {
     });
   });
 
+  it('prepends suite persona as a system message before chat history', async () => {
+    const requests: AiGatewayServiceTextChatInput[] = [];
+    const service: AiGatewayService = {
+      streamTextChat(input) {
+        requests.push(input);
+        return collectableStream([]);
+      },
+      testConnection() {
+        throw new Error('testConnection should not be used by chat responder tests');
+      },
+    };
+    const responder = createPetChatAiResponder({
+      service,
+      providerId: 'openai',
+      modelId: 'gpt-4o-mini',
+      suiteId: 'current-suite',
+      aiPersona: {
+        schemaVersion: 1,
+        identity: { name: '小火花', species: '猫' },
+        soul: { coreTraits: ['温柔', '黏人'] },
+        speechStyle: { tone: '元气但不吵' },
+      },
+      createId: (() => {
+        const ids = ['conversation-1', 'reply-1'];
+        let index = 0;
+        return () => ids[index++] ?? 'extra-id';
+      })(),
+    });
+
+    await collectEvents(responder({ messages: [{ role: 'user', content: '早上好' }] }));
+
+    expect(requests[0]?.messages).toHaveLength(2);
+    expect(requests[0]?.messages[0]).toMatchObject({ role: 'system' });
+    expect(requests[0]?.messages[0]?.content).toContain('Name: 小火花');
+    expect(requests[0]?.messages[0]?.content).toContain('Core traits: 温柔, 黏人');
+    expect(requests[0]?.messages[1]).toEqual({ role: 'user', content: '早上好' });
+  });
+
+  it('does not prepend a blank system message for an empty suite persona', async () => {
+    const requests: AiGatewayServiceTextChatInput[] = [];
+    const service: AiGatewayService = {
+      streamTextChat(input) {
+        requests.push(input);
+        return collectableStream([]);
+      },
+      testConnection() {
+        throw new Error('testConnection should not be used by chat responder tests');
+      },
+    };
+    const responder = createPetChatAiResponder({
+      service,
+      providerId: 'openai',
+      modelId: 'gpt-4o-mini',
+      suiteId: 'current-suite',
+      aiPersona: {
+        schemaVersion: 1,
+        identity: { name: '' },
+        soul: { coreTraits: [] },
+        speechStyle: { tone: '' },
+      },
+      createId: (() => {
+        const ids = ['conversation-1', 'reply-1'];
+        let index = 0;
+        return () => ids[index++] ?? 'extra-id';
+      })(),
+    });
+
+    await collectEvents(responder({ messages: [{ role: 'user', content: '早上好' }] }));
+
+    expect(requests[0]?.messages).toEqual([{ role: 'user', content: '早上好' }]);
+  });
+
   it('creates the default responder from saved AI settings and credential store', async () => {
     const runnerRequests: Parameters<AiTextStreamRunner>[0][] = [];
     const responder = await createDefaultPetChatAiResponder({
@@ -140,6 +239,80 @@ describe('pet chat AI responder', () => {
         messages: [{ role: 'user', content: 'hello' }],
       },
     ]);
+  });
+
+  it('loads active suite persona for the default responder when preference storage is provided', async () => {
+    const storage = createStorageStub();
+    savePetPreferences(storage, {
+      petScale: 1,
+      restConfig: DEFAULT_PET_REST_CONFIG,
+      appearanceSources: {},
+      actionEditorActionGroupSettings: {},
+      createdActionGroups: [],
+      galleryItems: [],
+      gallerySystemItemNames: {},
+      dividerPercent: 50,
+      aiPersona: {
+        schemaVersion: 1,
+        identity: { name: '小火花' },
+        soul: { coreTraits: ['温柔'] },
+        speechStyle: { tone: '元气' },
+      },
+      suiteLibrary: {
+        activeSuiteId: 'default-suite',
+        suites: [
+          {
+            id: 'default-suite',
+            name: 'Default Pet',
+            restConfig: DEFAULT_PET_REST_CONFIG,
+            appearanceSources: {},
+            appearanceRefs: {},
+            actionEditorActionGroupSettings: {},
+            createdActionGroups: [],
+            galleryItems: [],
+            aiPersona: {
+              schemaVersion: 1,
+              identity: { name: '小火花' },
+              soul: { coreTraits: ['温柔'] },
+              speechStyle: { tone: '元气' },
+            },
+          },
+        ],
+      },
+      localAppState: {
+        petScale: 1,
+        galleryItems: [],
+        gallerySystemItemNames: {},
+        dividerPercent: 50,
+      },
+    });
+    const runnerRequests: Parameters<AiTextStreamRunner>[0][] = [];
+    const responder = await createDefaultPetChatAiResponder({
+      petPreferencesStorage: storage,
+      aiSettingsStore: createMemoryAiSettingsStore({
+        providerId: 'openai-compatible',
+        modelId: 'local-model',
+        baseURL: 'http://localhost:11434/v1',
+      }),
+      credentialStore: createMemoryAiCredentialStore({
+        'openai-compatible': 'stored-compatible-key',
+      }),
+      runTextStream(request) {
+        runnerRequests.push(request);
+        return textDeltas('hello');
+      },
+      createId: (() => {
+        const ids = ['conversation-1', 'reply-1'];
+        let index = 0;
+        return () => ids[index++] ?? 'extra-id';
+      })(),
+    });
+
+    await collectEvents(responder({ messages: [{ role: 'user', content: 'hello' }] }));
+
+    expect(runnerRequests[0]?.messages[0]).toMatchObject({ role: 'system' });
+    expect(runnerRequests[0]?.messages[0]?.content).toContain('Name: 小火花');
+    expect(runnerRequests[0]?.messages[1]).toEqual({ role: 'user', content: 'hello' });
   });
 
   it('uses the default AI settings snapshot outside the browser when no AI settings store is provided', async () => {

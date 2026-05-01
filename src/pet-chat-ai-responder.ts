@@ -9,7 +9,13 @@ import {
 } from './ai/ai-settings-store';
 import { createTauriKeychainAiCredentialPersistence } from './ai/ai-tauri-credential-persistence';
 import { createTauriAiTextStreamRunner } from './ai/ai-tauri-text-chat-runner';
+import {
+  createPetAiPersonaSystemPrompt,
+  hasPetAiPersonaContext,
+  type PetAiPersona,
+} from './pet-ai-persona';
 import type { PetChatResponder } from './pet-chat-app';
+import { loadPetPreferences } from './pet-preferences';
 
 export type PetChatIdFactory = () => string;
 
@@ -19,6 +25,7 @@ export interface CreatePetChatAiResponderInput {
   modelId: string;
   baseURL?: string;
   suiteId: string;
+  aiPersona?: PetAiPersona;
   createId?: PetChatIdFactory;
 }
 
@@ -31,6 +38,8 @@ export interface CreateDefaultPetChatAiResponderInput {
   modelId?: string;
   baseURL?: string;
   suiteId?: string;
+  aiPersona?: PetAiPersona;
+  petPreferencesStorage?: Pick<Storage, 'getItem'>;
   createId?: PetChatIdFactory;
 }
 
@@ -43,15 +52,24 @@ function createRandomId(): string {
 export function createPetChatAiResponder(input: CreatePetChatAiResponderInput): PetChatResponder {
   const createId = input.createId ?? createRandomId;
 
-  return ({ messages }) => input.service.streamTextChat({
-    conversationId: createId(),
-    messageId: createId(),
-    suiteId: input.suiteId,
-    providerId: input.providerId,
-    modelId: input.modelId,
-    baseURL: input.baseURL,
-    messages,
-  });
+  return ({ messages }) => {
+    const personaMessages = input.aiPersona && hasPetAiPersonaContext(input.aiPersona)
+      ? [{ role: 'system' as const, content: createPetAiPersonaSystemPrompt(input.aiPersona) }]
+      : [];
+
+    return input.service.streamTextChat({
+      conversationId: createId(),
+      messageId: createId(),
+      suiteId: input.suiteId,
+      providerId: input.providerId,
+      modelId: input.modelId,
+      baseURL: input.baseURL,
+      messages: [
+        ...personaMessages,
+        ...messages,
+      ],
+    });
+  };
 }
 
 export async function createDefaultPetChatAiResponder(
@@ -68,13 +86,33 @@ export async function createDefaultPetChatAiResponder(
     credentialStore,
     runTextStream: input.runTextStream ?? createTauriAiTextStreamRunner(),
   });
+  const petPreferences = input.aiPersona
+    ? undefined
+    : loadPetPreferences(resolvePetPreferencesStorage(input.petPreferencesStorage));
 
   return createPetChatAiResponder({
     service,
     providerId: input.providerId ?? aiSettings.providerId,
     modelId: input.modelId ?? aiSettings.modelId,
     baseURL: input.baseURL ?? aiSettings.baseURL,
-    suiteId: input.suiteId ?? DEFAULT_SUITE_ID,
+    suiteId: input.suiteId ?? petPreferences?.suiteLibrary.activeSuiteId ?? DEFAULT_SUITE_ID,
+    aiPersona: input.aiPersona ?? petPreferences?.aiPersona,
     createId: input.createId,
   });
+}
+
+function resolvePetPreferencesStorage(storage: Pick<Storage, 'getItem'> | undefined): Pick<Storage, 'getItem'> {
+  if (storage) {
+    return storage;
+  }
+
+  if (typeof window !== 'undefined') {
+    return window.localStorage;
+  }
+
+  return {
+    getItem() {
+      return null;
+    },
+  };
 }
