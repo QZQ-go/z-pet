@@ -10,6 +10,7 @@ import {
 import { createTauriKeychainAiCredentialPersistence } from './ai/ai-tauri-credential-persistence';
 import { createTauriAiTextStreamRunner } from './ai/ai-tauri-text-chat-runner';
 import {
+  createPetAiRuntimeCapabilityPrompt,
   createPetAiPersonaSystemPrompt,
   hasPetAiPersonaContext,
   type PetAiPersona,
@@ -53,9 +54,9 @@ export function createPetChatAiResponder(input: CreatePetChatAiResponderInput): 
   const createId = input.createId ?? createRandomId;
 
   return ({ messages }) => {
-    const personaMessages = input.aiPersona && hasPetAiPersonaContext(input.aiPersona)
-      ? [{ role: 'system' as const, content: createPetAiPersonaSystemPrompt(input.aiPersona) }]
-      : [];
+    const systemPrompt = input.aiPersona && hasPetAiPersonaContext(input.aiPersona)
+      ? createPetAiPersonaSystemPrompt(input.aiPersona)
+      : createPetAiRuntimeCapabilityPrompt();
 
     return input.service.streamTextChat({
       conversationId: createId(),
@@ -65,7 +66,7 @@ export function createPetChatAiResponder(input: CreatePetChatAiResponderInput): 
       modelId: input.modelId,
       baseURL: input.baseURL,
       messages: [
-        ...personaMessages,
+        { role: 'system' as const, content: systemPrompt },
         ...messages,
       ],
     });

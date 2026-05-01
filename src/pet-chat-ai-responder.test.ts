@@ -87,18 +87,18 @@ describe('pet chat AI responder', () => {
         delta: '你好呀',
       },
     ]);
-    expect(requests).toEqual([
-      {
-        conversationId: 'conversation-1',
-        messageId: 'reply-1',
-        suiteId: 'current-suite',
-        providerId: 'openai',
-        modelId: 'gpt-4o-mini',
-        messages: [
-          { role: 'user', content: '早上好' },
-        ],
-      },
-    ]);
+    expect(requests[0]).toMatchObject({
+      conversationId: 'conversation-1',
+      messageId: 'reply-1',
+      suiteId: 'current-suite',
+      providerId: 'openai',
+      modelId: 'gpt-4o-mini',
+    });
+    expect(requests[0]?.messages[0]).toMatchObject({ role: 'system' });
+    expect(requests[0]?.messages[0]?.content).toContain('You are the current desktop pet in z-pet');
+    expect(requests[0]?.messages[0]?.content).toContain('When the user asks you to play or show a pet action');
+    expect(requests[0]?.messages[0]?.content).toContain('Do not say you cannot control the desktop pet');
+    expect(requests[0]?.messages[1]).toEqual({ role: 'user', content: '早上好' });
   });
 
   it('passes saved provider settings including baseURL into the AI Gateway service', async () => {
@@ -172,7 +172,7 @@ describe('pet chat AI responder', () => {
     expect(requests[0]?.messages[1]).toEqual({ role: 'user', content: '早上好' });
   });
 
-  it('does not prepend a blank system message for an empty suite persona', async () => {
+  it('prepends only the app capability prompt for an empty suite persona', async () => {
     const requests: AiGatewayServiceTextChatInput[] = [];
     const service: AiGatewayService = {
       streamTextChat(input) {
@@ -203,7 +203,10 @@ describe('pet chat AI responder', () => {
 
     await collectEvents(responder({ messages: [{ role: 'user', content: '早上好' }] }));
 
-    expect(requests[0]?.messages).toEqual([{ role: 'user', content: '早上好' }]);
+    expect(requests[0]?.messages[0]).toMatchObject({ role: 'system' });
+    expect(requests[0]?.messages[0]?.content).toContain('When the user asks you to play or show a pet action');
+    expect(requests[0]?.messages[0]?.content).not.toContain('--- BEGIN DESCRIPTIVE PET PERSONA DATA ---');
+    expect(requests[0]?.messages[1]).toEqual({ role: 'user', content: '早上好' });
   });
 
   it('creates the default responder from saved AI settings and credential store', async () => {
@@ -236,7 +239,10 @@ describe('pet chat AI responder', () => {
         modelId: 'local-model',
         apiKey: 'stored-compatible-key',
         baseURL: 'http://localhost:11434/v1',
-        messages: [{ role: 'user', content: 'hello' }],
+        messages: [
+          expect.objectContaining({ role: 'system' }),
+          { role: 'user', content: 'hello' },
+        ],
       },
     ]);
   });
@@ -340,7 +346,10 @@ describe('pet chat AI responder', () => {
         modelId: 'openai/gpt-5.5',
         apiKey: 'stored-compatible-key',
         baseURL: 'https://api.wecodemaster.com/v1',
-        messages: [{ role: 'user', content: 'hello' }],
+        messages: [
+          expect.objectContaining({ role: 'system' }),
+          { role: 'user', content: 'hello' },
+        ],
       },
     ]);
   });
