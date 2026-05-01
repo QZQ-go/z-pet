@@ -244,6 +244,10 @@ describe('pet-stage', () => {
           'feedback-head-pat': '/src/assets/pet-feedback-head-pat.webp',
           'feedback-shy': '/src/assets/pet-feedback-shy.webp',
           'feedback-phone-call': '/src/assets/pet-feedback-phone-call.webp',
+          expression: '/src/assets/pet-expression.webp',
+          'expression-singing': '/src/assets/pet-expression-singing.webp',
+          'expression-crying': '/src/assets/pet-expression-crying.webp',
+          'expression-angry': '/src/assets/pet-expression-angry.webp',
         },
         customizedSlots: {},
       },
@@ -262,6 +266,15 @@ describe('pet-stage', () => {
     expect(markup).not.toContain('头部区域：35%');
     expect(markup).not.toContain('其他区域：65%');
     expect(markup).not.toContain('当前仅保存本地设置');
+    expect(markup).toContain('data-settings-preview="expression"');
+    expect(markup).toContain('data-settings-input="expression"');
+    expect(markup).toContain('data-settings-status="expression"');
+    expect(markup).toContain('data-slot="expression"');
+    expect(markup).toContain('data-settings-preview="expression-singing"');
+    expect(markup).toContain('data-settings-preview="expression-crying"');
+    expect(markup).toContain('data-settings-preview="expression-angry"');
+    expect(markup).not.toContain('data-settings-preview="expression-angry-2"');
+    expect(markup).toContain('表情');
   });
 
   it('keeps the resize overlay hidden when edit mode is off', () => {
