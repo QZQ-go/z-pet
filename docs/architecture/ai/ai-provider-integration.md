@@ -11,7 +11,7 @@
 
 它的核心结论是：**不要为每家 provider 手写一套聊天 HTTP client；应采用 OpenCode 风格的 provider registry + AI SDK provider adapter + 少量兼容转换层。**
 
-这篇文档只定义 provider 接入路线。API key 与敏感凭据边界由 `docs/architecture/ai/ai-credential-boundary.md` 定义；聊天结果如何变成桌宠情绪和动作事件由 `docs/architecture/ai/ai-chat-runtime-events.md` 定义；模型 tool/function calling、structured JSON 和外部 agent payload 如何收口成受控动作意图由 `docs/architecture/ai/ai-pet-action-intents.md` 定义。
+这篇文档只定义 provider 接入路线。AI persona 与 prompt assembly 边界由 `docs/architecture/ai/ai-pet-persona.md` 定义；API key 与敏感凭据边界由 `docs/architecture/ai/ai-credential-boundary.md` 定义；聊天结果如何变成桌宠情绪和动作事件由 `docs/architecture/ai/ai-chat-runtime-events.md` 定义；模型 tool/function calling、structured JSON 和外部 agent payload 如何收口成受控动作意图由 `docs/architecture/ai/ai-pet-action-intents.md` 定义。
 
 ## Route Decision
 
@@ -25,7 +25,7 @@
 
 第一阶段只启用 text streaming chat。tool call、reasoning、vision、audio、PDF 等模型能力可以进入 metadata，但只作为后续扩展信息，不作为第一版聊天 UI 或桌宠表现的默认依赖。后续如果启用 tool call，也只能在 AI Gateway 内部转换为 provider-neutral 的应用级事件或 `PetActionIntent`，不能让下游依赖 provider 私有工具协议。
 
-长期上可以参考 OpenCode 的分层方式：Models.dev 或同类模型元数据提供 provider / model 信息，AI SDK provider 包负责主流请求和流式协议，应用自己维护本地配置、凭据、模型偏好和兼容转换。
+长期上可以参考 OpenCode 的分层方式：Models.dev 或同类模型元数据提供 provider / model 信息，AI SDK provider 包负责主流请求和流式协议，应用自己维护本地 provider / model 连接设置、凭据和兼容转换。
 
 ## 默认 WeCode / OpenAI-compatible 配置
 
@@ -141,7 +141,7 @@ Transform 只能输出 gateway 内部统一事件，不应把 provider 原始响
 5. Provider Transform 把 Tauri command / SDK / provider 响应转成 gateway 内部统一 stream。
 6. AI Gateway 输出应用级 chat event，交给聊天 UI 消费。
 
-后续接入 suite-scoped persona / prompt / model preference 时，应把它作为 Gateway 入参或上游上下文装配步骤加入，不应让 provider adapter 直接读取套组数据。
+接入 suite-scoped persona / prompt 时，应把它作为 Gateway 入参或上游上下文装配步骤加入，不应让 provider adapter 直接读取套组数据；具体 provider / model / baseURL 仍来自 app-scoped settings。
 
 这个流程中，运行时只看到“正在思考、文本增量、建议情绪、建议动作、结束或错误”等应用级信号，不应知道 OpenAI、Anthropic 或 Gemini 的私有字段。
 
@@ -149,16 +149,14 @@ Transform 只能输出 gateway 内部统一事件，不应把 provider 原始响
 
 Provider 接入允许三类配置来源，但必须保持数据归属清晰：
 
-### Suite-scoped Model Preference
+### Suite-scoped Persona Context
 
 可以随桌宠套组保存和导出的非敏感偏好，例如：
 
-- preferred provider id
-- preferred model id
 - 这只桌宠的回复风格
 - 这只桌宠偏好的能力，例如更快回复或更强推理
 
-这些字段只是偏好，不等于本机一定已经有可用凭据。导入别人分享的套组后，如果本机没有对应 key，AI Gateway 应返回需要补充连接设置的状态。
+这些字段只能描述“如何回应”，不能指定具体 provider、model 或 baseURL。导入别人分享的套组后，如果本机没有可用 AI 连接设置，AI Gateway 应返回需要补充连接设置的状态。
 
 ### App-scoped Provider Settings
 
@@ -216,6 +214,7 @@ Provider Integration 层应把错误分成应用可理解的类别：
 ## Related Docs
 
 - `docs/architecture/ai/ai-gateway.md`
+- `docs/architecture/ai/ai-pet-persona.md`
 - `docs/architecture/ai/ai-credential-boundary.md`
 - `docs/architecture/ai/ai-chat-runtime-events.md`
 - `docs/architecture/ai/ai-pet-action-intents.md`

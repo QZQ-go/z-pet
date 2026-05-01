@@ -44,10 +44,11 @@
 
 第一阶段默认 WeCode / OpenAI-compatible 聊天请求由 Tauri-side `ai_complete_text_chat` 命令执行，TypeScript AI Gateway 仍负责 provider 校验、credential 状态判断和应用级事件输出。Rust 命令从系统凭据服务读取 key，并按 WeCode / OpenAI-compatible 链路调用 OpenAI Responses API：`POST {baseURL}/responses`，wire model 使用 `gpt-5.5` 这类模型自身 ID。命令只返回规范化文本或脱敏错误类别；Chat UI、Control Surface、Pet Runtime 和桌宠套组都不能读取明文凭据或 provider 原始响应。provider / model / baseURL 这类非敏感设置由 app-scoped AI settings store 保存。后续如迁移到 Node sidecar 或其他隔离执行边界，对外仍应保持同一套应用级事件契约。
 
-这个路线拆成五篇长期子文档：
+这个路线拆成六篇长期子文档：
 
 - `docs/architecture/ai/ai-provider-integration.md`：provider / model / SDK adapter / transform 边界
 - `docs/architecture/ai/ai-provider-configuration.md`：z-pet 独立 provider 设置、连接测试和脱敏诊断边界
+- `docs/architecture/ai/ai-pet-persona.md`：suite-scoped 桌宠个性、prompt assembly 和 OpenClaw persona 借鉴边界
 - `docs/architecture/ai/ai-credential-boundary.md`：API key、token 和本机连接凭据边界
 - `docs/architecture/ai/ai-chat-runtime-events.md`：流式文本、情绪建议、动作建议和错误状态如何输出给 UI / runtime
 - `docs/architecture/ai/ai-pet-action-intents.md`：LLM tool/function calling、结构化动作建议、MCP / OpenClaw 外部适配如何统一收口成受控桌宠动作意图
@@ -55,6 +56,7 @@
 ## 当前承担的内容
 
 - Provider / model / baseURL 到 AI SDK provider adapter 的映射
+- Suite-scoped persona 到 system-level chat context 的组装边界
 - API key / token 的本机凭据边界和缺失凭据错误
 - 请求与流式响应的规范化
 - AI 状态到应用级聊天事件的映射
@@ -70,7 +72,7 @@
 
 ## 与桌宠套组的关系
 
-未来桌宠套组可以携带非敏感 AI 个性配置，例如桌宠名字、性格设定、偏好描述、角色提示词、模型或能力偏好。这些内容用于定义“这只桌宠是谁、如何回应用户”，可以随套组切换、复制和导出。
+未来桌宠套组可以携带非敏感 AI 个性配置，例如桌宠名字、性格设定、偏好描述、角色提示词、非 provider 绑定的回复能力倾向。这些内容用于定义“这只桌宠是谁、如何回应用户”，可以随套组切换、复制和导出。
 
 当前已经落地的是 app-scoped provider 设置：provider、model 和 OpenAI-compatible `baseURL`。这些设置不属于桌宠套组，也不会随套组包导出。
 
@@ -96,13 +98,15 @@ AI Gateway 不应直接负责：
 - 新代码应集中到独立目录或独立前缀文件中
 - 运行时只接收已经规范化的应用级信号
 - 控制面只展示 AI 状态，不解析 provider 原始响应
-- 可分享的 persona / prompt / model preference 与本机 API key / token / credential 必须分离
+- 可分享的 persona / prompt 与本机 provider / model / baseURL / API key / token / credential 必须分离
 - AI Gateway 不应把 provider 私有协议或敏感凭据泄漏给桌宠套组、运行时或控制面
 - MCP / OpenClaw 等外部 agent 集成只能作为 adapter 进入内部动作意图链路，不能成为 `Pet Runtime` 的内部协议
 
 ## Related Docs
 
 - `docs/architecture/ai/ai-provider-integration.md`
+- `docs/architecture/ai/ai-provider-configuration.md`
+- `docs/architecture/ai/ai-pet-persona.md`
 - `docs/architecture/ai/ai-credential-boundary.md`
 - `docs/architecture/ai/ai-chat-runtime-events.md`
 - `docs/architecture/ai/ai-pet-action-intents.md`

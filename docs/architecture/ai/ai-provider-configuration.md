@@ -11,7 +11,7 @@
 
 它的核心结论是：**OpenCode 只作为 provider 管理思路的参考；z-pet 的聊天配置、凭据和诊断必须内建在 z-pet 产品内，不能依赖 OpenCode 的本机配置文件或 auth store。**
 
-这篇文档承接 `ai-provider-integration.md` 的 provider 接入路线和 `ai-credential-boundary.md` 的敏感凭据边界，专门回答“用户在哪里配置 AI、应用保存什么、如何测试连接、失败时如何诊断”。
+这篇文档承接 `ai-provider-integration.md` 的 provider 接入路线和 `ai-credential-boundary.md` 的敏感凭据边界，专门回答“用户在哪里配置 AI、应用保存什么、如何测试连接、失败时如何诊断”。每只桌宠的名字、性格、说话风格和 prompt assembly 边界由 `ai-pet-persona.md` 定义，不属于 app-scoped provider settings。
 
 ## 配置归属
 
@@ -171,6 +171,7 @@ UI 文案应面向普通用户，诊断详情面向排障，但两者都必须�
 
 - `docs/architecture/ai/ai-gateway.md`
 - `docs/architecture/ai/ai-provider-integration.md`
+- `docs/architecture/ai/ai-pet-persona.md`
 - `docs/architecture/ai/ai-credential-boundary.md`
 - `docs/architecture/ai/ai-chat-runtime-events.md`
 - `docs/architecture/state/preferences-state.md`
