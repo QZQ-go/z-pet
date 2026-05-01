@@ -20,7 +20,11 @@ export type PetActionReviewBaseSlotId =
 	| 'rest-popsicle'
 	| 'feedback-head-pat'
 	| 'feedback-shy'
-	| 'feedback-phone-call';
+	| 'feedback-phone-call'
+	| 'expression'
+	| 'expression-singing'
+	| 'expression-crying'
+	| 'expression-angry';
 
 export type PetActionReviewGroupId =
 	| 'healing'
@@ -134,6 +138,30 @@ export const PET_ACTION_REVIEW_BASE_SLOTS = {
 		englishName: 'Phone Call Response',
 		assetSrc: DEFAULT_BUNDLED_PET_ASSET_SOURCES['feedback-phone-call'],
 	},
+	expression: {
+		id: 'expression',
+		label: '星星眼表情',
+		englishName: 'Expression',
+		assetSrc: DEFAULT_BUNDLED_PET_ASSET_SOURCES.expression,
+	},
+	'expression-singing': {
+		id: 'expression-singing',
+		label: '唱歌表情',
+		englishName: 'Singing Expression',
+		assetSrc: DEFAULT_BUNDLED_PET_ASSET_SOURCES['expression-singing'],
+	},
+	'expression-crying': {
+		id: 'expression-crying',
+		label: '大哭表情',
+		englishName: 'Crying Expression',
+		assetSrc: DEFAULT_BUNDLED_PET_ASSET_SOURCES['expression-crying'],
+	},
+	'expression-angry': {
+		id: 'expression-angry',
+		label: '生气表情',
+		englishName: 'Angry Expression',
+		assetSrc: DEFAULT_BUNDLED_PET_ASSET_SOURCES['expression-angry'],
+	},
 } as const satisfies Record<PetActionReviewBaseSlotId, PetActionReviewBaseSlot>;
 
 interface PetActionReviewDefinitionInput {
@@ -183,6 +211,10 @@ const {
 	'feedback-head-pat': feedbackHeadPat,
 	'feedback-shy': feedbackShy,
 	'feedback-phone-call': feedbackPhoneCall,
+	expression,
+	'expression-singing': expressionSinging,
+	'expression-crying': expressionCrying,
+	'expression-angry': expressionAngry,
 } = DEFAULT_BUNDLED_PET_ASSET_SOURCES;
 
 const PET_ACTION_REVIEW_DEFINITION_INPUTS = [
@@ -283,6 +315,62 @@ const PET_ACTION_REVIEW_DEFINITION_INPUTS = [
 		playbackType: 'once',
 		requiresNewArt: true,
 		notes: '在专用回望姿态出现前先临时绑定现有素材。',
+	},
+	{
+		id: 'expression-pop',
+		group: 'interaction',
+		label: '表情弹出',
+		englishName: 'expression pop',
+		description: '由 LLM 建议触发的短促表情反馈，用轻微弹出强调情绪变化。',
+		baseSlot: 'expression',
+		baseAssetSrc: expression,
+		effectPresets: ['alert-pop', 'scale-pulse'],
+		durationMs: 1200,
+		playbackType: 'once',
+		requiresNewArt: false,
+		notes: '基础版先绑定图库里的星星眼表情素材，后续可继续细分 happy/sad/shy 等表达。',
+	},
+	{
+		id: 'expression-singing-pop',
+		group: 'interaction',
+		label: '唱歌弹出',
+		englishName: 'singing expression pop',
+		description: '由 LLM 建议触发的唱歌表情反馈，用轻微弹出表达开心或得意。',
+		baseSlot: 'expression-singing',
+		baseAssetSrc: expressionSinging,
+		effectPresets: ['scale-pulse', 'micro-tilt'],
+		durationMs: 1200,
+		playbackType: 'once',
+		requiresNewArt: false,
+		notes: '基础版直接绑定图库里的唱歌表情素材。',
+	},
+	{
+		id: 'expression-crying-pop',
+		group: 'interaction',
+		label: '大哭弹出',
+		englishName: 'crying expression pop',
+		description: '由 LLM 建议触发的大哭表情反馈，用短暂停顿承接委屈或难过。',
+		baseSlot: 'expression-crying',
+		baseAssetSrc: expressionCrying,
+		effectPresets: ['freeze-then-release', 'micro-tilt'],
+		durationMs: 1400,
+		playbackType: 'once',
+		requiresNewArt: false,
+		notes: '基础版直接绑定图库里的大哭表情素材。',
+	},
+	{
+		id: 'expression-angry-pop',
+		group: 'interaction',
+		label: '生气弹出',
+		englishName: 'angry expression pop',
+		description: '由 LLM 建议触发的生气表情反馈，用短促弹出表达不满。',
+		baseSlot: 'expression-angry',
+		baseAssetSrc: expressionAngry,
+		effectPresets: ['alert-pop', 'micro-tilt'],
+		durationMs: 1200,
+		playbackType: 'once',
+		requiresNewArt: false,
+		notes: '基础版直接绑定图库里的生气表情素材。',
 	},
 	{
 		id: 'stumble-bounce',
@@ -473,6 +561,10 @@ const RUNTIME_REGISTERED_ACTION_IDS = new Set([
 	'peek-out',
 	'notice-pop',
 	'double-take',
+	'expression-pop',
+	'expression-singing-pop',
+	'expression-crying-pop',
+	'expression-angry-pop',
 	'smug-tilt',
 	'panic-shake',
 	'stumble-bounce',

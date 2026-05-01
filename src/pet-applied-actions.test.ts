@@ -46,6 +46,10 @@ describe('pet-applied-actions', () => {
 			'thinking-tilt',
 			'soft-breath',
 		]);
+		expect(getAppliedPetActionsForMode('expression').map((action) => action.reviewActionId)).toEqual([
+			'expression-pop',
+			'soft-breath',
+		]);
 		expect(getAppliedPetActionsForMode('idle').map((action) => action.reviewActionId)).toEqual(['soft-breath']);
 	});
 
@@ -81,6 +85,7 @@ describe('pet-applied-actions', () => {
 		expect(resolveDefaultAppliedActionIdForMode('idle')).toBe('soft-breath');
 		expect(resolveDefaultAppliedActionIdForMode('rest-phone')).toBe('paw-tap');
 		expect(resolveDefaultAppliedActionIdForMode('feedback-shy')).toBe('smug-tilt');
+		expect(resolveDefaultAppliedActionIdForMode('expression')).toBe('expression-pop');
 		expect(resolveDefaultAppliedActionIdForMode('working')).toBe('stumble-bounce');
 	});
 });

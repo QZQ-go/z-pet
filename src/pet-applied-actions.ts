@@ -30,6 +30,10 @@ const DEFAULT_APPLIED_ACTION_ID_BY_MODE: Record<PetMode, string | null> = {
 	'feedback-head-pat': 'peek-out',
 	'feedback-shy': 'smug-tilt',
 	'feedback-phone-call': 'double-take',
+	expression: 'expression-pop',
+	'expression-singing': 'expression-singing-pop',
+	'expression-crying': 'expression-crying-pop',
+	'expression-angry': 'expression-angry-pop',
 };
 
 function isRuntimeRegisteredActionTemplate(item: PetActionReviewCanonicalItem): boolean {
