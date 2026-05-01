@@ -389,6 +389,374 @@ describe("pet-chat-app", () => {
 		expect(snapshot.sessions[0]?.currentMessageId).toBe("message-3");
 	});
 
+	it("renames a conversation title without changing its messages", () => {
+		const root = document.createElement("div");
+		const chatHistoryStore = createMemoryPetChatHistoryStore({
+			schemaVersion: 1,
+			activeSessionId: "session-1",
+			sessions: [
+				{
+					id: "session-1",
+					title: "工作搭子",
+					createdAt: "2026-04-30T10:00:00.000Z",
+					updatedAt: "2026-04-30T10:01:00.000Z",
+					currentMessageId: "message-2",
+					messages: [
+						{
+							id: "message-1",
+							role: "user",
+							content: "今天一起工作吗？",
+							createdAt: "2026-04-30T10:00:00.000Z",
+							includeInAiHistory: true,
+						},
+						{
+							id: "message-2",
+							role: "assistant",
+							content: "当然，我们一起工作。",
+							createdAt: "2026-04-30T10:01:00.000Z",
+							parentId: "message-1",
+							includeInAiHistory: true,
+						},
+					],
+				},
+			],
+		});
+
+		mountPetChatApp(root, { chatHistoryStore });
+
+		expect(root.querySelector("[data-chat-history-panel]")?.textContent).toContain(
+			"工作搭子",
+		);
+
+		root
+			.querySelector<HTMLButtonElement>(
+				'[data-chat-session-menu-trigger][data-chat-session-id="session-1"]',
+			)
+			?.click();
+		root.querySelector<HTMLButtonElement>("[data-chat-session-rename]")?.click();
+
+		const input = root.querySelector<HTMLInputElement>("[data-chat-rename-input]");
+		if (!input) {
+			throw new Error("Expected rename input to mount");
+		}
+
+		expect(input.value).toBe("工作搭子");
+		input.value = "午后陪伴";
+		root
+			.querySelector<HTMLFormElement>("[data-chat-rename-form]")
+			?.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+
+		const snapshot = chatHistoryStore.getSnapshot();
+		expect(snapshot.sessions[0]?.title).toBe("午后陪伴");
+		expect(snapshot.sessions[0]?.messages.map((message) => message.content)).toEqual([
+			"今天一起工作吗？",
+			"当然，我们一起工作。",
+		]);
+		expect(root.querySelector("[data-chat-history-panel]")?.textContent).toContain(
+			"午后陪伴",
+		);
+	});
+
+	it("confirms deleting the current conversation and switches to the next recent one", () => {
+		const root = document.createElement("div");
+		const chatHistoryStore = createMemoryPetChatHistoryStore({
+			schemaVersion: 1,
+			activeSessionId: "session-1",
+			sessions: [
+				{
+					id: "session-1",
+					title: "第一段对话",
+					createdAt: "2026-04-30T10:00:00.000Z",
+					updatedAt: "2026-04-30T10:04:00.000Z",
+					currentMessageId: "message-2",
+					messages: [
+						{
+							id: "message-1",
+							role: "user",
+							content: "第一段对话",
+							createdAt: "2026-04-30T10:00:00.000Z",
+							includeInAiHistory: true,
+						},
+						{
+							id: "message-2",
+							role: "assistant",
+							content: "第一段回复",
+							createdAt: "2026-04-30T10:01:00.000Z",
+							parentId: "message-1",
+							includeInAiHistory: true,
+						},
+					],
+				},
+				{
+					id: "session-2",
+					title: "第二段对话",
+					createdAt: "2026-04-30T10:02:00.000Z",
+					updatedAt: "2026-04-30T10:03:00.000Z",
+					currentMessageId: "message-4",
+					messages: [
+						{
+							id: "message-3",
+							role: "user",
+							content: "第二段对话",
+							createdAt: "2026-04-30T10:02:00.000Z",
+							includeInAiHistory: true,
+						},
+						{
+							id: "message-4",
+							role: "assistant",
+							content: "第二段回复",
+							createdAt: "2026-04-30T10:03:00.000Z",
+							parentId: "message-3",
+							includeInAiHistory: true,
+						},
+					],
+				},
+			],
+		});
+
+		mountPetChatApp(root, { chatHistoryStore });
+
+		root
+			.querySelector<HTMLButtonElement>(
+				'[data-chat-session-menu-trigger][data-chat-session-id="session-1"]',
+			)
+			?.click();
+		root.querySelector<HTMLButtonElement>("[data-chat-session-delete]")?.click();
+		expect(root.querySelector("[data-chat-delete-dialog]")?.textContent).toContain(
+			"第一段对话",
+		);
+		root.querySelector<HTMLButtonElement>("[data-chat-delete-confirm]")?.click();
+
+		const snapshot = chatHistoryStore.getSnapshot();
+		expect(snapshot.sessions.map((session) => session.id)).toEqual(["session-2"]);
+		expect(snapshot.activeSessionId).toBe("session-2");
+		expect(root.querySelector("[data-chat-messages]")?.textContent).toContain(
+			"第二段对话",
+		);
+		expect(root.querySelector("[data-chat-messages]")?.textContent).not.toContain(
+			"第一段对话",
+		);
+	});
+
+	it("deletes a non-current conversation without clearing the active draft", () => {
+		const root = document.createElement("div");
+		const chatHistoryStore = createMemoryPetChatHistoryStore({
+			schemaVersion: 1,
+			activeSessionId: "session-1",
+			sessions: [
+				{
+					id: "session-1",
+					title: "当前对话",
+					createdAt: "2026-04-30T10:00:00.000Z",
+					updatedAt: "2026-04-30T10:04:00.000Z",
+					currentMessageId: "message-2",
+					messages: [
+						{
+							id: "message-1",
+							role: "user",
+							content: "当前对话",
+							createdAt: "2026-04-30T10:00:00.000Z",
+							includeInAiHistory: true,
+						},
+						{
+							id: "message-2",
+							role: "assistant",
+							content: "当前回复",
+							createdAt: "2026-04-30T10:01:00.000Z",
+							parentId: "message-1",
+							includeInAiHistory: true,
+						},
+					],
+				},
+				{
+					id: "session-2",
+					title: "旧对话",
+					createdAt: "2026-04-30T09:00:00.000Z",
+					updatedAt: "2026-04-30T09:01:00.000Z",
+					currentMessageId: "message-4",
+					messages: [
+						{
+							id: "message-3",
+							role: "user",
+							content: "旧对话",
+							createdAt: "2026-04-30T09:00:00.000Z",
+							includeInAiHistory: true,
+						},
+						{
+							id: "message-4",
+							role: "assistant",
+							content: "旧回复",
+							createdAt: "2026-04-30T09:01:00.000Z",
+							parentId: "message-3",
+							includeInAiHistory: true,
+						},
+					],
+				},
+			],
+		});
+
+		mountPetChatApp(root, { chatHistoryStore });
+
+		const input = root.querySelector<HTMLTextAreaElement>("[data-chat-input]");
+		if (!input) {
+			throw new Error("Expected chat input to mount");
+		}
+
+		input.value = "这条草稿还没发";
+		input.dispatchEvent(new Event("input", { bubbles: true }));
+
+		root
+			.querySelector<HTMLButtonElement>(
+				'[data-chat-session-menu-trigger][data-chat-session-id="session-2"]',
+			)
+			?.click();
+		root
+			.querySelector<HTMLButtonElement>(
+				'[data-chat-session-delete][data-chat-session-id="session-2"]',
+			)
+			?.click();
+		root.querySelector<HTMLButtonElement>("[data-chat-delete-confirm]")?.click();
+
+		const snapshot = chatHistoryStore.getSnapshot();
+		expect(snapshot.sessions.map((session) => session.id)).toEqual(["session-1"]);
+		expect(snapshot.activeSessionId).toBe("session-1");
+		expect(root.querySelector<HTMLTextAreaElement>("[data-chat-input]")?.value).toBe(
+			"这条草稿还没发",
+		);
+		expect(root.querySelector("[data-chat-messages]")?.textContent).toContain(
+			"当前对话",
+		);
+		expect(root.querySelector("[data-chat-messages]")?.textContent).not.toContain(
+			"旧对话",
+		);
+	});
+
+	it("creates a fresh blank conversation after deleting the last one", () => {
+		const root = document.createElement("div");
+		const chatHistoryStore = createMemoryPetChatHistoryStore({
+			schemaVersion: 1,
+			activeSessionId: "session-1",
+			sessions: [
+				{
+					id: "session-1",
+					title: "最后一段对话",
+					createdAt: "2026-04-30T10:00:00.000Z",
+					updatedAt: "2026-04-30T10:01:00.000Z",
+					currentMessageId: "message-2",
+					messages: [
+						{
+							id: "message-1",
+							role: "user",
+							content: "最后一段对话",
+							createdAt: "2026-04-30T10:00:00.000Z",
+							includeInAiHistory: true,
+						},
+						{
+							id: "message-2",
+							role: "assistant",
+							content: "最后一段回复",
+							createdAt: "2026-04-30T10:01:00.000Z",
+							parentId: "message-1",
+							includeInAiHistory: true,
+						},
+					],
+				},
+			],
+		});
+
+		mountPetChatApp(root, { chatHistoryStore });
+
+		root
+			.querySelector<HTMLButtonElement>(
+				'[data-chat-session-menu-trigger][data-chat-session-id="session-1"]',
+			)
+			?.click();
+		root.querySelector<HTMLButtonElement>("[data-chat-session-delete]")?.click();
+		root.querySelector<HTMLButtonElement>("[data-chat-delete-confirm]")?.click();
+
+		const snapshot = chatHistoryStore.getSnapshot();
+		expect(snapshot.sessions).toHaveLength(1);
+		expect(snapshot.sessions[0]?.id).not.toBe("session-1");
+		expect(snapshot.sessions[0]?.title).toBe("未命名会话");
+		expect(root.querySelectorAll("[data-chat-session-row]")).toHaveLength(1);
+		expect(root.querySelector("[data-chat-messages]")?.textContent).toContain(
+			"你好呀，我在这里。",
+		);
+		expect(root.querySelector("[data-chat-messages]")?.textContent).not.toContain(
+			"最后一段对话",
+		);
+	});
+
+	it("renders custom conversation titles as escaped text in menus and dialogs", () => {
+		const root = document.createElement("div");
+		const chatHistoryStore = createMemoryPetChatHistoryStore({
+			schemaVersion: 1,
+			activeSessionId: "session-1",
+			sessions: [
+				{
+					id: "session-1",
+					title: "安全标题",
+					createdAt: "2026-04-30T10:00:00.000Z",
+					updatedAt: "2026-04-30T10:01:00.000Z",
+					currentMessageId: "message-2",
+					messages: [
+						{
+							id: "message-1",
+							role: "user",
+							content: "安全标题",
+							createdAt: "2026-04-30T10:00:00.000Z",
+							includeInAiHistory: true,
+						},
+						{
+							id: "message-2",
+							role: "assistant",
+							content: "收到。",
+							createdAt: "2026-04-30T10:01:00.000Z",
+							parentId: "message-1",
+							includeInAiHistory: true,
+						},
+					],
+				},
+			],
+		});
+
+		mountPetChatApp(root, { chatHistoryStore });
+
+		root
+			.querySelector<HTMLButtonElement>(
+				'[data-chat-session-menu-trigger][data-chat-session-id="session-1"]',
+			)
+			?.click();
+		root.querySelector<HTMLButtonElement>("[data-chat-session-rename]")?.click();
+
+		const input = root.querySelector<HTMLInputElement>("[data-chat-rename-input]");
+		if (!input) {
+			throw new Error("Expected rename input to mount");
+		}
+
+		input.value = '<img src="x" onerror="alert(1)">';
+		root
+			.querySelector<HTMLFormElement>("[data-chat-rename-form]")
+			?.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+
+		expect(root.querySelector("img")).toBeNull();
+		expect(root.querySelector("[data-chat-history-panel]")?.textContent).toContain(
+			'<img src="x" onerror="alert(1)">',
+		);
+
+		root
+			.querySelector<HTMLButtonElement>(
+				'[data-chat-session-menu-trigger][data-chat-session-id="session-1"]',
+			)
+			?.click();
+		root.querySelector<HTMLButtonElement>("[data-chat-session-delete]")?.click();
+
+		expect(root.querySelector("[data-chat-delete-dialog]")?.textContent).toContain(
+			'<img src="x" onerror="alert(1)">',
+		);
+		expect(root.querySelector("img")).toBeNull();
+	});
+
 	it("keeps the top intro focused without quick starter prompt buttons", () => {
 		const root = document.createElement("div");
 		mountPetChatApp(root);

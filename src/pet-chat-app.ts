@@ -14,10 +14,11 @@ interface PetChatMessage {
 }
 
 interface PetChatSession {
-  id: string;
-  messages: PetChatMessage[];
-  createdAt: number;
-  updatedAt: number;
+	id: string;
+	title?: string;
+	messages: PetChatMessage[];
+	createdAt: number;
+	updatedAt: number;
 }
 
 export interface PetChatResponderInput {
@@ -90,9 +91,14 @@ function findNextSequentialId(prefix: string, values: readonly string[]): number
 }
 
 function getPersistedSessionTitle(session: PetChatSession): string {
-  const firstUserMessage = session.messages.find((message) => message.role === 'user');
+	const customTitle = session.title?.trim();
+	if (customTitle) {
+		return customTitle;
+	}
 
-  if (!firstUserMessage) {
+	const firstUserMessage = session.messages.find((message) => message.role === 'user');
+
+	if (!firstUserMessage) {
     return '未命名会话';
   }
 
@@ -110,11 +116,12 @@ function fromPersistedDate(value: string): number {
 }
 
 function hydrateSession(session: PetChatHistorySession): PetChatSession {
-  return {
-    id: session.id,
-    createdAt: fromPersistedDate(session.createdAt),
-    updatedAt: fromPersistedDate(session.updatedAt),
-    messages: session.messages.map((message) => ({
+	return {
+		id: session.id,
+		title: session.title,
+		createdAt: fromPersistedDate(session.createdAt),
+		updatedAt: fromPersistedDate(session.updatedAt),
+		messages: session.messages.map((message) => ({
       id: message.id,
       role: message.role === 'user' ? 'user' : 'pet',
       text: message.content,
@@ -126,9 +133,14 @@ function hydrateSession(session: PetChatHistorySession): PetChatSession {
 }
 
 function getSessionTitle(session: PetChatSession, activeSessionId: string): string {
-  const firstUserMessage = session.messages.find((message) => message.role === 'user');
-  if (!firstUserMessage) {
-    return session.id === activeSessionId ? '当前会话' : '未命名会话';
+	const customTitle = session.title?.trim();
+	if (customTitle) {
+		return customTitle;
+	}
+
+	const firstUserMessage = session.messages.find((message) => message.role === 'user');
+	if (!firstUserMessage) {
+		return session.id === activeSessionId ? '当前会话' : '未命名会话';
   }
 
   return firstUserMessage.text.length > 18 ? `${firstUserMessage.text.slice(0, 18)}…` : firstUserMessage.text;
@@ -145,27 +157,103 @@ function getSessionPreview(session: PetChatSession): string {
   return `${speaker}：${text}`;
 }
 
-function renderSessionRow(session: PetChatSession, activeSessionId: string): string {
-  const title = getSessionTitle(session, activeSessionId);
-  const isActive = session.id === activeSessionId;
+function renderSessionRow(
+	session: PetChatSession,
+	activeSessionId: string,
+	openMenuSessionId: string | undefined,
+	isManagementDisabled: boolean,
+): string {
+	const title = getSessionTitle(session, activeSessionId);
+	const isActive = session.id === activeSessionId;
+	const isMenuOpen = session.id === openMenuSessionId;
+	const escapedSessionId = escapeHtml(session.id);
+	const menuId = `pet-chat-session-menu-${escapedSessionId}`;
 
-  return `
-    <button class="pet-chat-history__row" data-chat-session-row data-chat-session-id="${session.id}" type="button"${isActive ? ' aria-current="page"' : ''}>
-      <span class="pet-chat-history__row-copy">
-        <strong>${escapeHtml(title)}</strong>
-        <small>${escapeHtml(getSessionPreview(session))}</small>
-      </span>
-      <span class="pet-chat-history__row-meta">${session.messages.length} 条消息</span>
-    </button>
+	return `
+		<div class="pet-chat-history__item" data-chat-session-item>
+			<button class="pet-chat-history__row" data-chat-session-row data-chat-session-id="${escapedSessionId}" type="button"${isActive ? ' aria-current="page"' : ''}>
+				<span class="pet-chat-history__row-copy">
+					<strong>${escapeHtml(title)}</strong>
+					<small>${escapeHtml(getSessionPreview(session))}</small>
+				</span>
+				<span class="pet-chat-history__row-meta">${session.messages.length} 条消息</span>
+			</button>
+			<div class="pet-chat-history__menu-wrap">
+				<button class="pet-chat-history__menu-trigger" data-chat-session-menu-trigger data-chat-session-id="${escapedSessionId}" type="button" aria-label="管理 ${escapeHtml(title)}" aria-haspopup="menu" aria-expanded="${isMenuOpen ? 'true' : 'false'}" aria-controls="${menuId}"${isManagementDisabled ? ' disabled' : ''}>⋯</button>
+				<div id="${menuId}" class="pet-chat-history__menu pet-context-menu" role="menu"${isMenuOpen ? '' : ' hidden'}>
+					<div class="pet-context-menu__group">
+						<button class="pet-context-menu__action" data-chat-session-rename data-chat-session-id="${escapedSessionId}" type="button" role="menuitem">重命名</button>
+						<div class="pet-context-menu__separator" role="separator"></div>
+						<button class="pet-context-menu__action" data-chat-session-delete data-chat-session-id="${escapedSessionId}" data-destructive="true" type="button" role="menuitem">删除</button>
+					</div>
+				</div>
+			</div>
+		</div>
   `.trim();
+}
+
+function renderRenameDialog(session: PetChatSession | undefined, activeSessionId: string, renameDraft: string): string {
+	if (!session) {
+		return '';
+	}
+
+	const title = renameDraft || getSessionTitle(session, activeSessionId);
+
+	return `
+		<div class="pet-chat-dialog" data-chat-rename-dialog>
+			<div class="pet-chat-dialog__scrim" data-chat-rename-cancel></div>
+			<form class="pet-chat-dialog__panel" data-chat-rename-form role="dialog" aria-modal="true" aria-labelledby="pet-chat-rename-title">
+				<div class="pet-chat-dialog__copy">
+					<p class="pet-chat-dialog__eyebrow">RENAME</p>
+					<h3 id="pet-chat-rename-title">重命名对话</h3>
+					<p>给这段陪伴记录起一个更好找的名字，不会改动已有聊天消息。</p>
+				</div>
+				<label class="pet-chat-dialog__field">
+					<span>对话名称</span>
+					<input class="pet-chat-dialog__input" data-chat-rename-input name="title" value="${escapeHtml(title)}" maxlength="60" autocomplete="off" />
+				</label>
+				<div class="pet-chat-dialog__actions">
+					<button class="pet-chat-dialog__button" data-chat-rename-cancel type="button">取消</button>
+					<button class="pet-chat-dialog__button pet-chat-dialog__button--primary" data-chat-rename-save type="submit">保存</button>
+				</div>
+			</form>
+		</div>
+	`.trim();
+}
+
+function renderDeleteDialog(session: PetChatSession | undefined, activeSessionId: string): string {
+	if (!session) {
+		return '';
+	}
+
+	return `
+		<div class="pet-chat-dialog" data-chat-delete-dialog>
+			<div class="pet-chat-dialog__scrim" data-chat-delete-cancel></div>
+			<section class="pet-chat-dialog__panel" role="dialog" aria-modal="true" aria-labelledby="pet-chat-delete-title" tabindex="-1">
+				<div class="pet-chat-dialog__copy">
+					<p class="pet-chat-dialog__eyebrow">DELETE</p>
+					<h3 id="pet-chat-delete-title">删除“${escapeHtml(getSessionTitle(session, activeSessionId))}”？</h3>
+					<p>这会永久删除该对话的本地聊天记录。删除后会自动切换到最近一段对话；如果没有剩余对话，会创建一段新的空白对话。</p>
+				</div>
+				<div class="pet-chat-dialog__actions">
+					<button class="pet-chat-dialog__button" data-chat-delete-cancel type="button">取消</button>
+					<button class="pet-chat-dialog__button pet-chat-dialog__button--danger" data-chat-delete-confirm type="button">删除对话</button>
+				</div>
+			</section>
+		</div>
+	`.trim();
 }
 
 export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptions = {}): void {
   let nextMessageId = 1;
   let nextSessionId = 1;
-  let thinkingSessionId: string | undefined;
-  let activeSessionId = '';
-  let draftText = '';
+	let thinkingSessionId: string | undefined;
+	let openMenuSessionId: string | undefined;
+	let renameSessionId: string | undefined;
+	let renameDraft = '';
+	let deleteSessionId: string | undefined;
+	let activeSessionId = '';
+	let draftText = '';
   const respond = options.respond;
   const chatHistoryStore = options.chatHistoryStore;
   const persistedSnapshot = chatHistoryStore?.getSnapshot();
@@ -250,7 +338,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
   }
   activeSessionId = initialSession.id;
 
-  function getActiveSession(): PetChatSession {
+	function getActiveSession(): PetChatSession {
     const session = sessions.find((candidate) => candidate.id === activeSessionId);
     if (!session) {
       throw new Error('Expected active chat session to exist');
@@ -259,25 +347,31 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
     return session;
   }
 
+	function getSessionById(sessionId: string | undefined): PetChatSession | undefined {
+		return sessionId ? sessions.find((candidate) => candidate.id === sessionId) : undefined;
+	}
+
   function getOrderedSessions(): PetChatSession[] {
     return [...sessions].sort((left, right) => right.updatedAt - left.updatedAt);
   }
 
-  function render(): void {
-    const activeSession = getActiveSession();
-    const isThinking = thinkingSessionId === activeSession.id;
+	function render(): void {
+		const activeSession = getActiveSession();
+		const isThinking = thinkingSessionId === activeSession.id;
+		const renameSession = getSessionById(renameSessionId);
+		const deleteSession = getSessionById(deleteSessionId);
 
-    root.innerHTML = `
+		root.innerHTML = `
       <main class="pet-chat-shell">
         <aside class="pet-chat-history" data-chat-history-panel aria-label="聊天记录">
           <div class="pet-chat-history__header">
             <p class="pet-chat-history__eyebrow">CONVERSATIONS</p>
             <h2 class="pet-chat-history__title">聊天记录</h2>
           </div>
-          <button class="pet-chat-history__new" data-chat-new-session type="button"${thinkingSessionId ? ' disabled' : ''}>新建会话</button>
-          <nav class="pet-chat-history__list" data-chat-session-list aria-label="最近会话">
-            ${getOrderedSessions().map((session) => renderSessionRow(session, activeSessionId)).join('')}
-          </nav>
+			<button class="pet-chat-history__new" data-chat-new-session type="button"${thinkingSessionId ? ' disabled' : ''}>新建会话</button>
+			<nav class="pet-chat-history__list" data-chat-session-list aria-label="最近会话">
+				${getOrderedSessions().map((session) => renderSessionRow(session, activeSessionId, openMenuSessionId, Boolean(thinkingSessionId))).join('')}
+			</nav>
           <button class="pet-chat-history__load-more" data-chat-load-more type="button" disabled>加载更多</button>
         </aside>
         <section class="pet-chat-workspace" data-chat-workspace>
@@ -310,16 +404,100 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
             <p class="pet-chat-composer__hint">${respond ? '通过 AI Gateway 发送；按 Enter 发送，Shift+Enter 换行。' : '前端模拟，不会发送到模型。按 Enter 发送，Shift+Enter 换行。'}</p>
           </form>
         </section>
-      </main>
-    `.trim();
+		</main>
+		${renderRenameDialog(renameSession, activeSessionId, renameDraft)}
+		${renderDeleteDialog(deleteSession, activeSessionId)}
+		`.trim();
 
-    bindHistory();
-    bindComposer();
-    scrollMessagesToLatest();
-  }
+		bindHistory();
+		bindDialogs();
+		bindComposer();
+		scrollMessagesToLatest();
+	}
 
-  function bindHistory(): void {
-    const newSessionButton = root.querySelector<HTMLButtonElement>('[data-chat-new-session]');
+	function closeConversationManagement(): void {
+		openMenuSessionId = undefined;
+		renameSessionId = undefined;
+		renameDraft = '';
+		deleteSessionId = undefined;
+	}
+
+	function openRenameDialog(sessionId: string): void {
+		const session = getSessionById(sessionId);
+		if (!session || thinkingSessionId) {
+			return;
+		}
+
+		openMenuSessionId = undefined;
+		renameSessionId = session.id;
+		renameDraft = getSessionTitle(session, activeSessionId);
+		deleteSessionId = undefined;
+		render();
+		const input = root.querySelector<HTMLInputElement>('[data-chat-rename-input]');
+		input?.focus();
+		input?.select();
+	}
+
+	function openDeleteDialog(sessionId: string): void {
+		const session = getSessionById(sessionId);
+		if (!session || thinkingSessionId) {
+			return;
+		}
+
+		openMenuSessionId = undefined;
+		renameSessionId = undefined;
+		renameDraft = '';
+		deleteSessionId = session.id;
+		render();
+		root.querySelector<HTMLElement>('[data-chat-delete-dialog] [role="dialog"]')?.focus();
+	}
+
+	function saveRenamedSession(input: HTMLInputElement): void {
+		const session = getSessionById(renameSessionId);
+		const title = input.value.trim();
+		if (!session || !title) {
+			input.focus();
+			return;
+		}
+
+		session.title = title;
+		closeConversationManagement();
+		persistSessions();
+		render();
+	}
+
+	function deletePendingSession(): void {
+		const session = getSessionById(deleteSessionId);
+		if (!session) {
+			closeConversationManagement();
+			render();
+			return;
+		}
+
+		const wasActiveSession = session.id === activeSessionId;
+		const remainingSessions = sessions.filter((candidate) => candidate.id !== session.id);
+		sessions.splice(0, sessions.length, ...remainingSessions);
+
+		if (wasActiveSession) {
+			if (sessions.length === 0) {
+				const nextSession = createSession();
+				sessions.push(nextSession);
+				activeSessionId = nextSession.id;
+			} else {
+				activeSessionId = getOrderedSessions()[0]?.id ?? sessions[0]?.id ?? '';
+			}
+		}
+
+		if (wasActiveSession) {
+			draftText = '';
+		}
+		closeConversationManagement();
+		persistSessions();
+		render();
+	}
+
+	function bindHistory(): void {
+		const newSessionButton = root.querySelector<HTMLButtonElement>('[data-chat-new-session]');
     newSessionButton?.addEventListener('click', () => {
       if (thinkingSessionId) {
         return;
@@ -328,25 +506,96 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
       const session = createSession();
       sessions.push(session);
       activeSessionId = session.id;
-      draftText = '';
-      persistSessions();
-      render();
-    });
+			draftText = '';
+			openMenuSessionId = undefined;
+			persistSessions();
+			render();
+		});
 
-    root.querySelectorAll<HTMLButtonElement>('[data-chat-session-row]').forEach((row) => {
-      row.addEventListener('click', () => {
+		root.querySelectorAll<HTMLButtonElement>('[data-chat-session-menu-trigger]').forEach((trigger) => {
+			trigger.addEventListener('click', () => {
+				const sessionId = trigger.dataset.chatSessionId;
+				if (!sessionId || thinkingSessionId) {
+					return;
+				}
+
+				openMenuSessionId = openMenuSessionId === sessionId ? undefined : sessionId;
+				renameSessionId = undefined;
+				deleteSessionId = undefined;
+				render();
+			});
+		});
+
+		root.querySelectorAll<HTMLButtonElement>('[data-chat-session-rename]').forEach((button) => {
+			button.addEventListener('click', () => {
+				const sessionId = button.dataset.chatSessionId;
+				if (sessionId) {
+					openRenameDialog(sessionId);
+				}
+			});
+		});
+
+		root.querySelectorAll<HTMLButtonElement>('[data-chat-session-delete]').forEach((button) => {
+			button.addEventListener('click', () => {
+				const sessionId = button.dataset.chatSessionId;
+				if (sessionId) {
+					openDeleteDialog(sessionId);
+				}
+			});
+		});
+
+		root.querySelectorAll<HTMLButtonElement>('[data-chat-session-row]').forEach((row) => {
+			row.addEventListener('click', () => {
         const sessionId = row.dataset.chatSessionId;
         if (!sessionId || sessionId === activeSessionId) {
           return;
         }
 
-        activeSessionId = sessionId;
-        draftText = '';
-        persistSessions();
-        render();
-      });
-    });
-  }
+			activeSessionId = sessionId;
+			draftText = '';
+			openMenuSessionId = undefined;
+			persistSessions();
+			render();
+		});
+	});
+	}
+
+	function bindDialogs(): void {
+		root.querySelectorAll<HTMLElement>('[data-chat-rename-cancel], [data-chat-delete-cancel]').forEach((control) => {
+			control.addEventListener('click', () => {
+				closeConversationManagement();
+				render();
+			});
+		});
+
+		const renameForm = root.querySelector<HTMLFormElement>('[data-chat-rename-form]');
+		renameForm?.addEventListener('submit', (event) => {
+			event.preventDefault();
+			const input = root.querySelector<HTMLInputElement>('[data-chat-rename-input]');
+			if (input) {
+				saveRenamedSession(input);
+			}
+		});
+		renameForm?.addEventListener('keydown', (event) => {
+			if (event.key === 'Escape') {
+				event.preventDefault();
+				closeConversationManagement();
+				render();
+			}
+		});
+
+		root.querySelector<HTMLButtonElement>('[data-chat-delete-confirm]')?.addEventListener('click', () => {
+			deletePendingSession();
+		});
+
+		root.querySelector<HTMLElement>('[data-chat-delete-dialog] [role="dialog"]')?.addEventListener('keydown', (event) => {
+			if (event.key === 'Escape') {
+				event.preventDefault();
+				closeConversationManagement();
+				render();
+			}
+		});
+	}
 
   function scrollMessagesToLatest(): void {
     const messagesElement = root.querySelector<HTMLElement>('[data-chat-messages]');
