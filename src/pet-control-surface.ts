@@ -116,7 +116,7 @@ interface UiStateSnapshot {
   isResizeEditing: boolean;
 }
 
-const supportedVisualSlots: PetVisualSlot[] = ['idle', 'working', 'rest-phone', 'rest-tiptoe', 'rest-popsicle', 'rest-looking', 'feedback-head-pat', 'feedback-shy', 'feedback-phone-call'];
+const supportedVisualSlots: PetVisualSlot[] = ['idle', 'working', 'rest-phone', 'rest-tiptoe', 'rest-popsicle', 'rest-looking', 'feedback-head-pat', 'feedback-shy', 'feedback-phone-call', 'expression', 'expression-singing', 'expression-crying', 'expression-angry'];
 
 
 function formatDurationLabel(durationMs: number): string {
