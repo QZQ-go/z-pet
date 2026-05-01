@@ -3,7 +3,7 @@
 > 状态：active
 > 维护人：qzq
 > 最后更新：2026-04-30
-> 更新触发：新增或删除架构文档、核心模块职责变化、桌宠套组 / profile 边界变化、入口文件或关键代码位置迁移
+> 更新触发：新增或删除架构文档、核心模块职责变化、桌宠套组 / profile 边界变化、AI persona 边界变化、入口文件或关键代码位置迁移
 
 ## 目录职责
 
@@ -142,7 +142,7 @@
 - 聚焦右键菜单、独立控制台、临时编辑态和窗口入口
 - 包含控制入口相关的主要代码位置
 
-### `ai/`：AI provider、凭据、事件与动作意图
+### `ai/`：AI provider、人格、凭据、事件与动作意图
 
 #### [ai/ai-gateway.md](./ai/ai-gateway.md)
 
@@ -164,6 +164,13 @@
 
 - 固定 OpenCode 只作为 provider 管理思路参考，而不是 z-pet 运行时配置或凭据来源
 - 明确 provider catalog、app-scoped provider settings、credential-scoped secrets 和连接诊断的边界
+
+#### [ai/ai-pet-persona.md](./ai/ai-pet-persona.md)
+
+回答“每只桌宠的 AI 个性应该保存在哪里、如何进入聊天上下文、又如何避免污染 provider / runtime 边界”。
+
+- 固定 AI persona 是 suite-scoped 非敏感配置，provider settings 和 credentials 不属于 persona
+- 明确人格通过 AI Gateway / context assembler 组装成 system-level context，Pet Runtime 不解析 prompt 或 provider 协议
 
 #### [ai/ai-credential-boundary.md](./ai/ai-credential-boundary.md)
 
@@ -191,7 +198,7 @@
 1. 先读 `overview.md`，建立整体心智模型；如果要改窗口、权限、Tauri 配置或原生命令，再读 `host-shell-windowing.md`
 2. 再读 `runtime/pet-runtime.md`、`runtime/pet-scheduler-design.md`、`runtime/pet-orchestrator-design.md`、`runtime/pet-action-group-contract.md`、`runtime/pet-action-motion-semantics.md`、`runtime/pet-action-handoff-stability.md`、`runtime/action-editor-once-preview-lifecycle.md`、`assets/pet-image-manager-design.md` 和 `assets/pet-asset-geometry-boundary.md`，理解运行时内部的行为、编排、命名边界、动作交接稳定性、动作编辑 once preview 例外、素材边界与素材几何边界
 3. 再读 `state/preferences-state.md`、`state/pet-suite-profile-boundary.md`、`assets/pet-suite-package-and-asset-store.md` 和 `state/control-surface.md`，理解共享配置、套组/profile 数据空间、可分享套组包与入口边界
-4. 最后读 `ai/ai-gateway.md`、`ai/ai-provider-integration.md`、`ai/ai-provider-configuration.md`、`ai/ai-credential-boundary.md`、`ai/ai-chat-runtime-events.md` 和 `ai/ai-pet-action-intents.md`，确认 AI provider 接入、独立配置归属、敏感凭据隔离、聊天运行时事件边界与 AI 动作意图边界
+4. 最后读 `ai/ai-gateway.md`、`ai/ai-provider-integration.md`、`ai/ai-provider-configuration.md`、`ai/ai-pet-persona.md`、`ai/ai-credential-boundary.md`、`ai/ai-chat-runtime-events.md` 和 `ai/ai-pet-action-intents.md`，确认 AI provider 接入、独立配置归属、AI 人格、敏感凭据隔离、聊天运行时事件边界与 AI 动作意图边界
 
 ## 质量标准
 
