@@ -12,6 +12,9 @@ describe("pet-action-editor-model", () => {
 		expect(resolvePetActionEditorActionGroupSlot("feedback-shy")).toBe(
 			"feedback-shy",
 		);
+		expect(resolvePetActionEditorActionGroupSlot("expression")).toBe(
+			"expression",
+		);
 	});
 
 	it("resolves actionEditor action group ids to canonical definitions", () => {
@@ -93,6 +96,10 @@ describe("pet-action-editor-model", () => {
 			"feedback-head-pat",
 			"feedback-shy",
 			"feedback-phone-call",
+			"expression",
+			"expression-singing",
+			"expression-crying",
+			"expression-angry",
 			"working",
 		]);
 
@@ -112,6 +119,35 @@ describe("pet-action-editor-model", () => {
 				stateGroupTag: "用户反馈",
 			},
 		});
+
+		expect(getActionGroup("expression")).toMatchObject({
+			definition: {
+				id: "expression",
+				name: "星星眼表情组",
+				visualSlot: "expression",
+				behaviorState: "expression",
+			},
+			summary: {
+				stateGroupId: "expression",
+				stateGroupName: "表情状态组",
+				stateGroupTag: "表情",
+				stateGroupRuleSummary: "由 LLM 受控触发，短暂表达后回到静息态。",
+			},
+		});
+
+		expect(
+			model.actionGroups
+				.filter((group) => group.summary.stateGroupId === "expression")
+				.map((group) => group.definition.name),
+		).toEqual([
+			"星星眼表情组",
+			"唱歌表情组",
+			"大哭表情组",
+			"生气表情组",
+		]);
+		expect(model.actionGroups.map((group) => group.id)).not.toContain(
+			"expression-angry-2",
+		);
 	});
 
 	it("merges created free-activity items after built-in free-activity groups and marks them as user-owned", () => {
@@ -135,6 +171,10 @@ describe("pet-action-editor-model", () => {
 			"feedback-head-pat",
 			"feedback-shy",
 			"feedback-phone-call",
+			"expression",
+			"expression-singing",
+			"expression-crying",
+			"expression-angry",
 			"working",
 		]);
 
@@ -173,6 +213,10 @@ describe("pet-action-editor-model", () => {
 			"feedback-head-pat",
 			"feedback-shy",
 			"feedback-phone-call",
+			"expression",
+			"expression-singing",
+			"expression-crying",
+			"expression-angry",
 			"working",
 		]);
 		expect(model.actionGroups.map((group) => group.id)).not.toContain(
@@ -324,6 +368,38 @@ describe("pet-action-editor-model", () => {
 				hasRuntimeAction: true,
 			},
 		});
+	});
+
+	it("exposes basic LLM-controlled expression action templates", () => {
+		const expectations = [
+			["expression", "expression-pop", "表情弹出"],
+			["expression-singing", "expression-singing-pop", "唱歌弹出"],
+			["expression-crying", "expression-crying-pop", "大哭弹出"],
+			["expression-angry", "expression-angry-pop", "生气弹出"],
+		] as const;
+
+		for (const [slot, selectedAppliedActionId, label] of expectations) {
+			const expressionGroup = getActionGroup(slot);
+
+			expect(expressionGroup).toMatchObject({
+				editable: {
+					selectedAppliedActionId,
+				},
+				summary: {
+					availableAppliedActions: [
+						{ id: selectedAppliedActionId, label },
+						{ id: "soft-breath", label: "静息" },
+					],
+					selectedAppliedActionLabel: label,
+					canSwitchAction: true,
+					hasRuntimeAction: true,
+					previewRuntimePlaybackType: "once",
+				},
+			});
+		}
+		expect(getActionGroup("expression").summary.selectedAppliedActionEffectPresets).toContain(
+			"alert-pop",
+		);
 	});
 
 	it("appends soft-breath as the only cross-group fallback template without changing the group default", () => {
