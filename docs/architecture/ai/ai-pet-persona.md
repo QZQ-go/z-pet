@@ -1,0 +1,236 @@
+# AI Pet Persona
+
+> 状态：active
+> 维护人：qzq
+> 最后更新：2026-04-30
+> 更新触发：suite-scoped persona schema、prompt assembly、AI 聊天上下文、长期记忆、OpenClaw persona 借鉴或套组导入导出边界变化
+
+## 职责
+
+`AI Pet Persona` 定义 `z-pet` 如何把“每只桌宠的个性”建模为可分享的套组事实，并在 AI 聊天时安全地注入到模型上下文。
+
+它的核心结论是：**人格属于 suite-scoped 非敏感配置；AI Gateway 负责把人格组装成 system-level context；provider settings 和 credentials 不属于人格；Pet Runtime 不解析 prompt 或 provider 协议。**
+
+## Product Source
+
+产品层事实来源是 `docs/product/AI桌宠个性产品说明.md`。它定义用户为什么需要不同桌宠拥有不同名字、性格、说话风格和表达习惯。
+
+本文只定义架构边界和数据流，不定义具体 UI 布局、文案表单、视觉样式或完整长期记忆算法。
+
+## OpenClaw 借鉴边界
+
+OpenClaw 的 persona 主要通过 agent workspace 中的 `SOUL.md`、`IDENTITY.md`、`USER.md`、`MEMORY.md` 等文件注入系统提示词实现。`z-pet` 第一阶段只借鉴三点：
+
+1. 人格上下文应显式、可读、可审计。
+2. 人格应作为 system-level context 注入，而不是混在 user message 中。
+3. 身份、性格、记忆和能力边界应分层，避免一个超长 prompt 承担所有职责。
+
+第一阶段不把 OpenClaw workspace、agent gateway、hook、skill 或 MCP 作为默认依赖。未来如果接入 OpenClaw adapter，它也只能把外部请求转换成 `PetActionIntent` 或应用级事件，不能绕过本文定义的人格、凭据和运行时边界。
+
+## 数据归属
+
+AI persona 相关数据按三层归属拆分。
+
+### Suite-scoped Persona Data
+
+随桌宠套组保存、切换、复制、导入和导出的非敏感配置，例如：
+
+- pet name / display identity；
+- species、role 或世界观摘要；
+- core personality；
+- speech style；
+- behavior hints；
+- non-sensitive memory summary；
+- emotion / action preference hints。
+
+这些字段共同定义“这只桌宠是谁、如何回应用户”。它们属于 suite data，不属于 app-scoped provider settings。
+
+### App-scoped Provider Settings
+
+留在当前设备的非敏感 AI 连接设置，例如：
+
+- 当前默认 provider；
+- 当前默认 model；
+- OpenAI-compatible baseURL；
+- provider 展示排序或连接测试状态。
+
+这些设置不随套组导出，也不应被 suite-scoped persona 覆盖。若未来需要“更快 / 更温暖 / 更强推理”等抽象能力偏好，应作为非 provider 绑定的能力提示单独设计，不能保存具体 `providerId`、`modelId` 或 `baseURL`。
+
+### Credential-scoped Secrets
+
+只保存在本机凭据边界的敏感信息，例如：
+
+- API key；
+- access token；
+- provider account credential；
+- 私有代理认证；
+- 本机私有路径或环境变量。
+
+Persona assembly、suite export、runtime event、日志和控制台普通状态都不能读取或保存这些 secret。
+
+## 建议的 Persona Shape
+
+第一阶段建议采用轻量结构，而不是直接引入 OpenClaw 多 Markdown 文件 workspace。
+
+架构概念如下：
+
+```ts
+type PetAiPersona = {
+  schemaVersion: 1
+  identity: {
+    name: string
+    species?: string
+    role?: string
+    shortDescription?: string
+  }
+  soul: {
+    coreTraits: string[]
+    boundaries?: string[]
+    relationshipToUser?: string
+  }
+  speechStyle: {
+    tone: string
+    catchphrases?: string[]
+    exampleLines?: string[]
+  }
+  behaviorHints?: {
+    preferredEmotions?: string[]
+    actionBiases?: string[]
+    responseLength?: "short" | "medium" | "long"
+  }
+  memorySummary?: string
+}
+```
+
+这只是架构形状，用于约束边界；具体代码实现可以根据现有 preferences / suite schema 做拆分、sanitize 和 migration。
+
+## Prompt Assembly Boundary
+
+Persona 只能由 AI Gateway 或其上游的专门 context assembler 组装成模型上下文。
+
+推荐顺序：
+
+1. z-pet 应用级安全规则和能力边界；
+2. 当前桌宠人格摘要；
+3. 当前桌宠身份；
+4. 说话风格和示例；
+5. 非敏感记忆摘要；
+6. 当前运行时状态摘要，例如 thinking、sleepy、happy；
+7. 当前用户消息和必要聊天历史。
+
+人格上下文应作为 `system` role 或 provider 等价的高优先级上下文进入模型请求。它不应被拼到用户消息中，也不应让 provider adapter、Rust command、Pet Runtime 或 UI 直接读取套组原始 schema。
+
+## Context Budget and Sanitization
+
+Persona 注入必须有长度预算和内容清理。
+
+长期规则：
+
+- identity 和核心性格应短而稳定；
+- `memorySummary` 默认注入摘要，不注入完整聊天记录；
+- catchphrase 和 example lines 应限制数量；
+- 超长 persona 字段应在保存或 assembly 时裁剪；
+- 明显包含 API key、token、URL credential 或本机私有路径的内容不得进入可分享 persona；
+- 导入外部 persona 时必须 sanitize schema version、字段长度和未知字段；来自 `.zpet` / manifest 的 persona 默认不应直接成为可信 system prompt，除非用户或受控导入流程显式确认。
+
+如果未来支持 OpenClaw 风格 `SOUL.md` 导入，应先转换为 `PetAiPersona` 或高级 persona profile，再进入同一套预算与 sanitize 流程。
+
+## Runtime and Action Boundary
+
+Pet Runtime 不消费 persona prompt。
+
+AI 个性影响运行时表现的路径只能是：
+
+```text
+PetAiPersona
+  -> AI Gateway / Context Assembler
+  -> AiChatEvent / PetActionIntent
+  -> Pet Action Dispatcher
+  -> Pet Scheduler / Pet Orchestrator
+  -> Pet Runtime
+```
+
+也就是说，人格可以影响模型建议“更开心”“更害羞”“更短回复”或某类 action preference，但最终动作执行仍必须遵守 `ai-chat-runtime-events.md` 和 `ai-pet-action-intents.md` 的受控链路。
+
+禁止让 persona 字段直接包含：
+
+- DOM selector；
+- CSS animation 名；
+- 本机文件路径；
+- Tauri command 名；
+- provider raw payload；
+- 可直接 patch 套组或动作组的数据。
+
+## Import / Export Boundary
+
+导出桌宠套组时，可以包含 `PetAiPersona` 中的非敏感人格字段。
+
+导出必须排除：
+
+- provider API key / token；
+- provider 原始错误或请求；
+- 本机路径；
+- 用户未明确选择分享的私密聊天记录；
+- 外部 agent 权限或工具授权状态。
+
+导入桌宠套组时：
+
+- persona schema 不兼容时应安全降级；
+- 缺少本机 provider credential 时应返回 recoverable setup 状态；
+- 导入 persona 不应覆盖用户现有全局 provider settings；
+- 导入 persona 不应获得额外 runtime 或系统权限；
+- 来自外部包的 persona 是 untrusted text。当前默认导入路径应丢弃或禁用 imported persona，只有受控流程显式确认后才允许保存为会注入 system prompt 的 active suite persona。
+
+## 当前代码落点
+
+当前仓库已经落地第一阶段 suite-scoped persona。相关位置如下：
+
+- `src/pet-ai-persona.ts`：`PetAiPersona` schema、default、sanitize、clone、system prompt assembly 和空上下文判定；
+- `src/pet-chat-app.ts`：聊天 UI 和消息历史，只把 user / assistant history 交给 responder；persona 不写入聊天历史；
+- `src/pet-chat-ai-responder.ts`：Chat UI 到 AI Gateway 的适配层，负责按需 prepend persona `system` message，并可从 active suite preferences 读取 persona；
+- `src/ai/ai-gateway.ts`：`AiTextOnlyChatMessage` 支持 `system` role，承接 responder 组装后的 messages；
+- `src/ai/ai-gateway-service.ts`：provider settings、credential 状态和 gateway runner 装配入口；
+- `src/ai/ai-settings-store.ts`：app-scoped provider settings，不应保存 persona；
+- `src/pet-preferences.ts`：suite persona 的 sanitize、active suite projection、导出和导入信任边界；
+- `src/pet-preferences-service.ts`：`setActiveSuitePersona` 和 suite copy/create 时的 persona 克隆；
+- `src/pet-console-app.ts`：桌宠属性面板的轻量 persona 编辑入口，保存到当前 active suite；
+- `src/pet-suite-package-manifest.ts`：`.zpet` manifest 的 persona sanitize；manifest 可以保留显式 persona 字段，但默认导入路径不自动信任它；
+- `src-tauri/src/lib.rs`：原生 provider 请求执行点，只应接收组装后的 messages，不应读取套组或凭据以外的 persona schema。
+
+## Non-goals
+
+本文档不定义：
+
+- 具体控制台 UI；
+- 具体表单字段布局；
+- 长期记忆检索和摘要算法；
+- OpenClaw workspace 的完整文件格式；
+- MCP server 或外部 agent gateway 的完整协议；
+- 让模型自动编辑 persona、动作组或套组数据；
+- 让 persona 携带任何本机命令、文件系统或浏览器自动化权限。
+
+## Invariants
+
+长期维护时必须守住以下规则：
+
+- AI persona 是 suite-scoped 非敏感配置；
+- provider settings 是 app-scoped data；
+- API key / token 是 credential-scoped secrets；
+- persona 必须通过 AI Gateway / context assembler 进入模型上下文；
+- persona 应作为 system-level context 注入，不应混入用户消息；
+- 外部导入的 persona 默认不是可信 system prompt 来源，必须先被丢弃、禁用或显式确认；
+- Pet Runtime 不解析 persona、prompt 或 provider 协议；
+- AI 只能通过应用级事件或 `PetActionIntent` 影响动作表现；
+- persona 导入导出必须 sanitize，并且不得泄露敏感信息。
+
+## Related Docs
+
+- `docs/product/AI桌宠个性产品说明.md`
+- `docs/product/AI桌宠聊天产品说明.md`
+- `docs/architecture/ai/ai-gateway.md`
+- `docs/architecture/ai/ai-provider-integration.md`
+- `docs/architecture/ai/ai-provider-configuration.md`
+- `docs/architecture/ai/ai-credential-boundary.md`
+- `docs/architecture/ai/ai-chat-runtime-events.md`
+- `docs/architecture/ai/ai-pet-action-intents.md`
+- `docs/architecture/state/pet-suite-profile-boundary.md`
