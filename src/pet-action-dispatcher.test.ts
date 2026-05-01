@@ -17,13 +17,13 @@ const baseIntent: PetActionIntent = {
 };
 
 describe('pet action dispatcher', () => {
-  it('accepts an allowlisted available action token', () => {
+	it('accepts an allowlisted available action token', () => {
     const onActionAccepted = vi.fn();
 
     const result = dispatchPetActionIntent(baseIntent, {
       availableActionTokens: ['feedback-shy'],
       onActionAccepted,
-    });
+	});
 
     expect(result).toEqual({
       status: 'accepted',
@@ -32,6 +32,59 @@ describe('pet action dispatcher', () => {
     });
     expect(onActionAccepted).toHaveBeenCalledWith('feedback-shy', baseIntent);
   });
+
+	it('accepts basic expression action tokens for LLM-controlled expressions', () => {
+		const expressionTokens = [
+			'expression',
+			'expression-singing',
+			'expression-crying',
+			'expression-angry',
+		] as const;
+
+		for (const actionToken of expressionTokens) {
+			const onActionAccepted = vi.fn();
+			const intent: PetActionIntent = {
+				...baseIntent,
+				actionToken,
+				emotion: 'happy',
+				fallbackEmotion: 'happy',
+			};
+
+			const result = dispatchPetActionIntent(intent, {
+				availableActionTokens: [actionToken],
+				onActionAccepted,
+			});
+
+			expect(result).toEqual({
+				status: 'accepted',
+				actionToken,
+				reason: 'allowlisted-action',
+			});
+			expect(onActionAccepted).toHaveBeenCalledWith(actionToken, intent);
+		}
+	});
+
+	it('falls back to emotion when the expression token is unavailable', () => {
+		const onFallbackEmotion = vi.fn();
+		const intent: PetActionIntent = {
+			...baseIntent,
+			actionToken: 'expression',
+			emotion: 'happy',
+			fallbackEmotion: 'happy',
+		};
+
+		const result = dispatchPetActionIntent(intent, {
+			availableActionTokens: ['feedback-shy'],
+			onFallbackEmotion,
+		});
+
+		expect(result).toEqual({
+			status: 'fallback-emotion',
+			emotion: 'happy',
+			reason: 'action-unavailable',
+		});
+		expect(onFallbackEmotion).toHaveBeenCalledWith('happy', intent);
+	});
 
   it('falls back to emotion when the requested action is not available', () => {
     const onFallbackEmotion = vi.fn();

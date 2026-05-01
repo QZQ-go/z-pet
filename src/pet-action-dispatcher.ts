@@ -14,6 +14,10 @@ export const PET_ACTION_DISPATCHER_ACTION_TOKENS = [
   'rest-phone',
   'rest-tiptoe',
   'rest-popsicle',
+  'expression',
+  'expression-singing',
+  'expression-crying',
+  'expression-angry',
 ] as const satisfies readonly PetMode[];
 
 export type PetActionDispatcherActionToken = (typeof PET_ACTION_DISPATCHER_ACTION_TOKENS)[number];
