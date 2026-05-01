@@ -16,6 +16,8 @@ import {
 	PET_VISUAL_SLOTS,
 } from "./pet-appearance-preferences";
 import type { InstalledAssetRegistry } from "./pet-asset-registry";
+import { listenToPetChatActionSuggestions } from "./pet-chat-action-events";
+import { dispatchPetChatActionSuggestedToRuntime } from "./pet-chat-action-runtime-adapter";
 import { openPetChatWindow } from "./pet-chat-window";
 import { openPetConsoleWindow } from "./pet-console-window";
 import {
@@ -633,6 +635,14 @@ export function mountPetApp(
 	preferencesService.subscribe((nextPreferences) => {
 		applyPreferencesSnapshot(nextPreferences);
 	});
+
+	void listenToPetChatActionSuggestions((event) => {
+		void dispatchPetChatActionSuggestedToRuntime(event, {
+			dispatchRuntimeCommand(command) {
+				return runtime.dispatch(command);
+			},
+		}).catch(() => {});
+	}).catch(() => {});
 
 	const controlSurface = createPetControlSurface({
 		card: mountedCard,
