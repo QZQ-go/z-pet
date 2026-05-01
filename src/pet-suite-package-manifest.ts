@@ -1,4 +1,5 @@
 import type { PetVisualSlot } from './pet-appearance';
+import { sanitizePetAiPersona } from './pet-ai-persona';
 import {
   type PetPortableSuite,
   type PetSuitePackage,
@@ -152,6 +153,10 @@ function sanitizeManifestSuite(
     return null;
   }
 
+  const sanitizedPersona = candidate.aiPersona === undefined
+    ? undefined
+    : sanitizePetAiPersona(candidate.aiPersona);
+
   return {
     name: typeof candidate.name === 'string' && candidate.name.trim().length > 0
       ? candidate.name.trim()
@@ -161,6 +166,7 @@ function sanitizeManifestSuite(
     appearanceRefs,
     actionEditorActionGroupSettings: sanitizeActionEditorActionGroupSettings(resolveActionEditorActionGroupSettingsValue(candidate)),
     createdActionGroups: sanitizeCreatedActionGroups(candidate.createdActionGroups),
+    ...(sanitizedPersona ? { aiPersona: sanitizedPersona } : {}),
   };
 }
 

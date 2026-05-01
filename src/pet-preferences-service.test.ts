@@ -619,6 +619,51 @@ describe('createPetPreferencesService', () => {
     });
   });
 
+  it('updates and duplicates suite-scoped AI persona', () => {
+    const service = createSeededService();
+
+    service.setActiveSuitePersona({
+      schemaVersion: 1,
+      identity: { name: '小火花' },
+      soul: { coreTraits: ['温柔'] },
+      speechStyle: { tone: '元气' },
+    });
+    const duplicated = service.duplicateActiveSuite('Persona Copy');
+    const duplicatedSuite = duplicated.suiteLibrary.suites.find(
+      (suite) => suite.id === duplicated.suiteLibrary.activeSuiteId,
+    );
+
+    expect(service.getSnapshot().aiPersona).toMatchObject({
+      identity: { name: '小火花' },
+      soul: { coreTraits: ['温柔'] },
+      speechStyle: { tone: '元气' },
+    });
+    expect(duplicatedSuite?.aiPersona).toEqual(service.getSnapshot().aiPersona);
+  });
+
+  it('returns cloned top-level AI persona snapshots', () => {
+    const service = createSeededService();
+    service.setActiveSuitePersona({
+      schemaVersion: 1,
+      identity: { name: '小火花' },
+      soul: { coreTraits: ['温柔'] },
+      speechStyle: { tone: '元气' },
+    });
+    const snapshot = service.getSnapshot();
+
+    if (snapshot.aiPersona) {
+      snapshot.aiPersona.identity.name = '被外部修改';
+      snapshot.aiPersona.soul.coreTraits.push('外部 trait');
+      snapshot.aiPersona.speechStyle.tone = '外部 tone';
+    }
+
+    expect(service.getSnapshot().aiPersona).toMatchObject({
+      identity: { name: '小火花' },
+      soul: { coreTraits: ['温柔'] },
+      speechStyle: { tone: '元气' },
+    });
+  });
+
   it('renames the active suite with normalized fallback names', () => {
     const service = createPetPreferencesService({ storage: createStorageStub() });
 

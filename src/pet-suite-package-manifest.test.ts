@@ -114,6 +114,53 @@ describe('pet-suite-package-manifest', () => {
     expect(parsePetSuitePackageManifestJson(serializePetSuitePackageManifest(manifest))).toEqual(manifest);
   });
 
+  it('preserves sanitized suite persona when a manifest explicitly contains it', () => {
+    const manifest = parsePetSuitePackageManifestJson(JSON.stringify({
+      format: 'z-pet-suite',
+      version: 1,
+      suite: {
+        name: 'Persona Pet',
+        restConfig: DEFAULT_PET_REST_CONFIG,
+        appearanceSources: {},
+        appearanceRefs: {},
+        actionEditorActionGroupSettings: {},
+        createdActionGroups: [],
+        aiPersona: {
+          identity: { name: '  小火花  ' },
+          soul: { coreTraits: [' 温柔 ', ''] },
+          speechStyle: { tone: ' 元气 ' },
+          memorySummary: 'authorization: Bearer secret-token',
+        },
+      },
+      assets: {},
+    }));
+
+    expect(manifest?.suite.aiPersona).toMatchObject({
+      identity: { name: '小火花' },
+      soul: { coreTraits: ['温柔'] },
+      speechStyle: { tone: '元气' },
+    });
+    expect(manifest?.suite.aiPersona).not.toHaveProperty('memorySummary');
+  });
+
+  it('keeps legacy manifests without persona unchanged', () => {
+    const manifest = parsePetSuitePackageManifestJson(JSON.stringify({
+      format: 'z-pet-suite',
+      version: 1,
+      suite: {
+        name: 'Legacy Pet',
+        restConfig: DEFAULT_PET_REST_CONFIG,
+        appearanceSources: {},
+        appearanceRefs: {},
+        actionEditorActionGroupSettings: {},
+        createdActionGroups: [],
+      },
+      assets: {},
+    }));
+
+    expect(manifest?.suite).not.toHaveProperty('aiPersona');
+  });
+
   it('accepts pre-rename action group settings in package manifests', () => {
     const legacySettingsKey = ['ter', 'minalActionGroupSettings'].join('');
     const manifest = parsePetSuitePackageManifestJson(JSON.stringify({

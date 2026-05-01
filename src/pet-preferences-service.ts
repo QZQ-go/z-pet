@@ -1,4 +1,5 @@
 import type { PetActionGroupSetting } from './pet-action-editor-model';
+import { clonePetAiPersona, createDefaultPetAiPersona, type PetAiPersona } from './pet-ai-persona';
 import type { PetVisualSlot } from './pet-appearance';
 import type { InstalledAssetRegistry } from './pet-asset-registry';
 import {
@@ -41,6 +42,7 @@ export interface PetPreferencesService {
   setGalleryItemUserImageName(itemId: string, userImageName: string): PetPreferences;
   deleteGalleryItem(itemId: string): PetPreferences;
   setGallerySystemItemName(itemId: string, name: string): PetPreferences;
+  setActiveSuitePersona(aiPersona: PetAiPersona): PetPreferences;
   resetSurfaceEditablePreferences(): PetPreferences;
 }
 
@@ -308,6 +310,9 @@ export function createPetPreferencesService({
         };
       });
     },
+    setActiveSuitePersona(aiPersona) {
+      return commit((currentSnapshot) => updateActiveSuite(currentSnapshot, { aiPersona }));
+    },
     resetSurfaceEditablePreferences() {
       return commit((currentSnapshot) => updateActiveSuite(currentSnapshot, {
         restConfig: { ...DEFAULT_PET_REST_CONFIG },
@@ -328,6 +333,7 @@ function createBlankSuite(preferences: PetPreferences, name: string): PetSuite {
     actionEditorActionGroupSettings: {},
     createdActionGroups: [],
     galleryItems: [],
+    aiPersona: preferences.aiPersona,
   };
 }
 
@@ -366,6 +372,7 @@ function cloneSuite(suite: PetSuite, overrides: Pick<PetSuite, 'id' | 'name'>): 
     actionEditorActionGroupSettings: cloneActionEditorActionGroupSettings(suite.actionEditorActionGroupSettings),
     createdActionGroups: suite.createdActionGroups.map((group) => ({ ...group })),
     galleryItems: suite.galleryItems.map((item) => ({ ...item })),
+    aiPersona: clonePetAiPersona(suite.aiPersona ?? createDefaultPetAiPersona()),
   };
 }
 
@@ -423,6 +430,7 @@ function clonePreferences(preferences: PetPreferences): PetPreferences {
     actionEditorActionGroupSettings: cloneActionEditorActionGroupSettings(preferences.actionEditorActionGroupSettings),
     createdActionGroups: preferences.createdActionGroups.map((group) => ({ ...group })),
     galleryItems: preferences.galleryItems.map((item) => ({ ...item })),
+    aiPersona: clonePetAiPersona(preferences.aiPersona ?? createDefaultPetAiPersona()),
     gallerySystemItemNames: { ...preferences.gallerySystemItemNames },
     suiteLibrary: {
       activeSuiteId: preferences.suiteLibrary.activeSuiteId,
@@ -434,6 +442,7 @@ function clonePreferences(preferences: PetPreferences): PetPreferences {
         actionEditorActionGroupSettings: cloneActionEditorActionGroupSettings(suite.actionEditorActionGroupSettings),
         createdActionGroups: suite.createdActionGroups.map((group) => ({ ...group })),
         galleryItems: suite.galleryItems.map((item) => ({ ...item })),
+        aiPersona: clonePetAiPersona(suite.aiPersona ?? createDefaultPetAiPersona()),
       })),
     },
     localAppState: {
