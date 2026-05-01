@@ -1049,6 +1049,37 @@ describe("pet-preferences", () => {
 		});
 	});
 
+	it("loads expression action editor settings and appearance overrides", () => {
+		const storage = createStorageStub();
+
+		storage.setItem(
+			PREFERENCES_KEY,
+			JSON.stringify({
+				appearanceSources: {
+					expression: "data:image/webp;base64,expression",
+				},
+				actionEditorActionGroupSettings: {
+					expression: {
+						durationMs: 500,
+						selectedAppliedActionId: "expression-pop",
+					},
+				},
+			}),
+		);
+
+		expect(loadPetPreferences(storage)).toMatchObject({
+			appearanceSources: {
+				expression: "data:image/webp;base64,expression",
+			},
+			actionEditorActionGroupSettings: {
+				expression: {
+					durationMs: 900,
+					selectedAppliedActionId: "expression-pop",
+				},
+			},
+		});
+	});
+
 	it("clamps actionEditor action duration to the selected action required motion duration", () => {
 		const preferences = sanitizePetPreferences({
 			petScale: 1,

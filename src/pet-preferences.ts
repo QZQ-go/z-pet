@@ -157,12 +157,17 @@ const SUPPORTED_PET_VISUAL_SLOTS = [
   'feedback-head-pat',
   'feedback-shy',
   'feedback-phone-call',
+  'expression',
+  'expression-singing',
+  'expression-crying',
+  'expression-angry',
 ] as const satisfies readonly PetVisualSlot[];
 
 const SUPPORTED_CREATED_ACTION_GROUP_STATE_GROUP_IDS = [
   'idle',
   'free-activity',
   'user-feedback',
+  'expression',
   'working',
 ] as const;
 

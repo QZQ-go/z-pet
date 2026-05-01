@@ -16,6 +16,10 @@ export const PET_VISUAL_SLOTS: PetVisualSlot[] = [
 	'feedback-head-pat',
 	'feedback-shy',
 	'feedback-phone-call',
+	'expression',
+	'expression-singing',
+	'expression-crying',
+	'expression-angry',
 ];
 
 export function applySavedAppearanceSources(
@@ -61,6 +65,10 @@ export function createAppearancePreviewSources(
 			'feedback-head-pat': '',
 			'feedback-shy': '',
 			'feedback-phone-call': '',
+			expression: '',
+			'expression-singing': '',
+			'expression-crying': '',
+			'expression-angry': '',
 		},
 	);
 }
