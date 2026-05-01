@@ -37,7 +37,7 @@
 - 用户新增的动作组
 - 动作素材替换结果
 - 与桌宠表现相关的节奏设置
-- 未来可分享的 persona、prompt、模型偏好等非敏感 AI 个性配置
+- 未来可分享的 persona、prompt、非 provider 绑定的回复能力倾向等非敏感 AI 个性配置
 
 ### Local App State
 
@@ -82,7 +82,7 @@
 - 用户新增动作组
 - 已应用到动作组的素材替换
 - 与桌宠表现相关的节奏偏好
-- 非敏感 persona / prompt / model preference
+- 非敏感 persona / prompt / 回复能力倾向
 
 这些数据共同定义一只桌宠的身份和表现，应被视为套组事实。
 
@@ -186,7 +186,7 @@
 - 性格设定
 - 偏好描述
 - 角色提示词
-- 模型或能力偏好
+- 非 provider 绑定的回复能力倾向
 - 与这只桌宠表现相关的非敏感行为设定
 
 ### Local AI Credential Config
@@ -200,9 +200,10 @@
 
 `AI Gateway` 负责 provider 适配、请求响应规范化和应用级 AI 信号输出；它不应把 provider 私有协议泄漏给套组、运行时或控制面。套组可以携带角色和偏好，但不能携带密钥。
 
-更细的 AI 边界由下面三篇文档承接：
+更细的 AI 边界由下面四篇文档承接：
 
 - `docs/architecture/ai/ai-provider-integration.md`：provider / model / SDK adapter 接入路线
+- `docs/architecture/ai/ai-pet-persona.md`：suite-scoped AI persona、prompt assembly 和非敏感人格配置边界
 - `docs/architecture/ai/ai-credential-boundary.md`：API key、token 和本机凭据隔离规则
 - `docs/architecture/ai/ai-chat-runtime-events.md`：聊天流式回复、情绪建议和动作建议的应用级事件边界
 
@@ -255,6 +256,7 @@
 - `src/pet-bundled-assets.ts`：系统内置素材来源
 - `docs/architecture/ai/ai-gateway.md`：未来 AI 接入边界
 - `docs/architecture/ai/ai-provider-integration.md`：未来 LLM provider 接入路线
+- `docs/architecture/ai/ai-pet-persona.md`：未来 AI persona 与 prompt assembly 边界
 - `docs/architecture/ai/ai-credential-boundary.md`：未来 AI credential-scoped data 边界
 - `docs/architecture/ai/ai-chat-runtime-events.md`：未来 AI 聊天事件与运行时信号边界
 
@@ -282,7 +284,7 @@
 - action editor 只投影当前套组的动作组编辑面，不拥有套组全量事实
 - control surface 只负责入口和命令，不拥有套组 schema
 - gallery 负责素材选择和展示，套组负责记录实际使用的素材事实
-- AI persona / prompt / model preference 可以属于套组，API key / token / credential 必须留本机
+- AI persona / prompt / 非 provider 绑定的回复能力倾向可以属于套组，provider / model / baseURL / API key / token / credential 必须留本机
 - 导出包不得携带敏感凭据、本机私有路径或临时 UI 状态
 
 ## 维护检查点
@@ -308,5 +310,6 @@
 - `docs/architecture/runtime/pet-action-group-contract.md`
 - `docs/architecture/ai/ai-gateway.md`
 - `docs/architecture/ai/ai-provider-integration.md`
+- `docs/architecture/ai/ai-pet-persona.md`
 - `docs/architecture/ai/ai-credential-boundary.md`
 - `docs/architecture/ai/ai-chat-runtime-events.md`
