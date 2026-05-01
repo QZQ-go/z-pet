@@ -539,6 +539,13 @@ describe("pet-console-app", () => {
 						actionEditorActionGroupSettings: {},
 						createdActionGroups: [],
 						galleryItems: [],
+						aiPersona: {
+							schemaVersion: 1,
+							identity: { name: "棉花兔" },
+							soul: { coreTraits: ["温柔 70", "毒舌 10", "幽默 40", "话痨 55"] },
+							speechStyle: { tone: "温柔 70 · 话痨 55" },
+							memorySummary: "喜欢胡萝卜。",
+						},
 					},
 				],
 			},
@@ -1132,7 +1139,7 @@ describe("pet-console-app", () => {
 		expect(root.textContent).not.toContain("claude-sonnet-4-5");
 	});
 
-	it("switches to the pet-traits page and keeps trait inputs in local console state only", () => {
+	it("switches to the pet-traits page and saves trait inputs to suite persona", () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
 
@@ -1166,7 +1173,7 @@ describe("pet-console-app", () => {
 			'[data-traits-setting="talkative"]',
 		);
 		const preferenceInput = root.querySelector<HTMLTextAreaElement>(
-			'[data-traits-setting="preference"]',
+			'[data-traits-setting="memorySummary"]',
 		);
 
 		if (
@@ -1216,9 +1223,14 @@ describe("pet-console-app", () => {
 		).toContain("喜欢深夜聊天和夸夸。");
 
 		const savedPreferences = loadPetPreferences(storage);
-		expect(savedPreferences.gallerySystemItemNames).toEqual({});
-		expect(root.innerHTML).not.toContain(
-			'data-traits-setting="name" value="阿桃"',
+		expect(savedPreferences.aiPersona).toMatchObject({
+			identity: { name: "阿桃" },
+			soul: { coreTraits: ["温柔 82", "毒舌 18", "幽默 73", "话痨 91"] },
+			speechStyle: { tone: "话痨 91 · 温柔 82" },
+			memorySummary: "喜欢深夜聊天和夸夸。",
+		});
+		expect(savedPreferences.suiteLibrary.suites[0]?.aiPersona).toEqual(
+			savedPreferences.aiPersona,
 		);
 
 		const rerenderedRoot = document.createElement("div");
@@ -1233,7 +1245,104 @@ describe("pet-console-app", () => {
 			rerenderedRoot.querySelector<HTMLInputElement>(
 				'[data-traits-setting="name"]',
 			)?.value,
-		).toBe("");
+		).toBe("阿桃");
+	});
+
+	it("renders and saves sectioned AI persona fields in the traits panel", () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+
+		root.querySelector<HTMLElement>('[data-console-nav="traits"]')?.click();
+
+		const speciesInput = root.querySelector<HTMLInputElement>('[data-traits-setting="species"]');
+		const roleInput = root.querySelector<HTMLInputElement>('[data-traits-setting="role"]');
+		const shortDescriptionInput = root.querySelector<HTMLTextAreaElement>('[data-traits-setting="shortDescription"]');
+		const relationshipInput = root.querySelector<HTMLTextAreaElement>('[data-traits-setting="relationshipToUser"]');
+		const boundariesInput = root.querySelector<HTMLTextAreaElement>('[data-traits-setting="boundaries"]');
+		const speechToneInput = root.querySelector<HTMLInputElement>('[data-traits-setting="speechTone"]');
+		const catchphrasesInput = root.querySelector<HTMLTextAreaElement>('[data-traits-setting="catchphrases"]');
+		const exampleLinesInput = root.querySelector<HTMLTextAreaElement>('[data-traits-setting="exampleLines"]');
+		const memorySummaryInput = root.querySelector<HTMLTextAreaElement>('[data-traits-setting="memorySummary"]');
+		const preferredEmotionsInput = root.querySelector<HTMLTextAreaElement>('[data-traits-setting="preferredEmotions"]');
+		const actionBiasesInput = root.querySelector<HTMLTextAreaElement>('[data-traits-setting="actionBiases"]');
+		const responseLengthSelect = root.querySelector<HTMLSelectElement>('[data-traits-setting="responseLength"]');
+
+		if (
+			!speciesInput ||
+			!roleInput ||
+			!shortDescriptionInput ||
+			!relationshipInput ||
+			!boundariesInput ||
+			!speechToneInput ||
+			!catchphrasesInput ||
+			!exampleLinesInput ||
+			!memorySummaryInput ||
+			!preferredEmotionsInput ||
+			!actionBiasesInput ||
+			!responseLengthSelect
+		) {
+			throw new Error("Expected sectioned persona fields to mount");
+		}
+
+		speciesInput.value = "狐狸";
+		roleInput.value = "夜间巡逻员";
+		shortDescriptionInput.value = "总是在夜里守着桌面的机灵小狐狸。";
+		relationshipInput.value = "把用户当作一起巡逻的搭档。";
+		boundariesInput.value = "不假装能读取本机文件\n不替用户做危险决定";
+		speechToneInput.value = "轻快、警觉、偶尔吐槽";
+		catchphrasesInput.value = "巡逻开始\n尾巴雷达启动";
+		exampleLinesInput.value = "我刚刚绕桌面巡了一圈，一切安全。\n要不要休息一下？";
+		memorySummaryInput.value = "用户喜欢被叫队长。";
+		preferredEmotionsInput.value = "curious\nhappy";
+		actionBiasesInput.value = "巡逻时更常看向屏幕\n开心时摇尾巴";
+		responseLengthSelect.value = "short";
+
+		for (const control of [
+			speciesInput,
+			roleInput,
+			shortDescriptionInput,
+			relationshipInput,
+			boundariesInput,
+			speechToneInput,
+			catchphrasesInput,
+			exampleLinesInput,
+			memorySummaryInput,
+			preferredEmotionsInput,
+			actionBiasesInput,
+			responseLengthSelect,
+		]) {
+			control.dispatchEvent(new Event("input", { bubbles: true }));
+		}
+
+		const savedPreferences = loadPetPreferences(storage);
+		expect(savedPreferences.aiPersona).toMatchObject({
+			identity: {
+				species: "狐狸",
+				role: "夜间巡逻员",
+				shortDescription: "总是在夜里守着桌面的机灵小狐狸。",
+			},
+			soul: {
+				relationshipToUser: "把用户当作一起巡逻的搭档。",
+				boundaries: ["不假装能读取本机文件", "不替用户做危险决定"],
+			},
+			speechStyle: {
+				tone: "轻快、警觉、偶尔吐槽",
+				catchphrases: ["巡逻开始", "尾巴雷达启动"],
+				exampleLines: ["我刚刚绕桌面巡了一圈，一切安全。", "要不要休息一下？"],
+			},
+			behaviorHints: {
+				preferredEmotions: ["curious", "happy"],
+				actionBiases: ["巡逻时更常看向屏幕", "开心时摇尾巴"],
+				responseLength: "short",
+			},
+			memorySummary: "用户喜欢被叫队长。",
+		});
+		expect(savedPreferences.suiteLibrary.suites[0]?.aiPersona).toEqual(savedPreferences.aiPersona);
 	});
 
 	it("renders a pet suite module that lists the active suite and switches through preferences service", () => {
@@ -1270,6 +1379,13 @@ describe("pet-console-app", () => {
 						actionEditorActionGroupSettings: {},
 						createdActionGroups: [],
 						galleryItems: [],
+						aiPersona: {
+							schemaVersion: 1,
+							identity: { name: "棉花兔" },
+							soul: { coreTraits: ["温柔 70", "毒舌 10", "幽默 40", "话痨 55"] },
+							speechStyle: { tone: "温柔 70 · 话痨 55" },
+							memorySummary: "喜欢胡萝卜。",
+						},
 					},
 					{
 						id: "suite-fox",
@@ -1286,6 +1402,13 @@ describe("pet-console-app", () => {
 						actionEditorActionGroupSettings: {},
 						createdActionGroups: [],
 						galleryItems: [],
+						aiPersona: {
+							schemaVersion: 1,
+							identity: { name: "夜巡狐" },
+							soul: { coreTraits: ["温柔 25", "毒舌 65", "幽默 82", "话痨 40"] },
+							speechStyle: { tone: "幽默 82 · 毒舌 65" },
+							memorySummary: "喜欢夜间巡逻。",
+						},
 					},
 				],
 			},
@@ -1335,6 +1458,11 @@ describe("pet-console-app", () => {
 			message: "夜巡狐",
 			tone: "success",
 		});
+
+		root.querySelector<HTMLElement>('[data-console-nav="traits"]')?.click();
+		expect(root.querySelector<HTMLInputElement>('[data-traits-setting="name"]')?.value).toBe("夜巡狐");
+		expect(root.querySelector<HTMLInputElement>('[data-traits-setting="humor"]')?.value).toBe("82");
+		expect(root.querySelector<HTMLTextAreaElement>('[data-traits-setting="memorySummary"]')?.value).toBe("喜欢夜间巡逻。");
 	});
 
 	it("does not render active appearance fallback as main gallery items for non-default suites", () => {

@@ -24,6 +24,11 @@ import {
 	type PetActionGroupSetting,
 } from "./pet-action-editor-model";
 import {
+	createDefaultPetAiPersona,
+	sanitizePetAiPersona,
+	type PetAiPersona,
+} from "./pet-ai-persona";
+import {
 	getPetSlotBindings,
 	type PetAppearanceConfig,
 	type PetVisualSlot,
@@ -75,8 +80,19 @@ type PetTraitDimension = "gentle" | "sharp" | "humor" | "talkative";
 
 interface PetTraitsDraft {
 	name: string;
+	species: string;
+	role: string;
+	shortDescription: string;
 	personality: Record<PetTraitDimension, number>;
-	preference: string;
+	relationshipToUser: string;
+	boundaries: string;
+	speechTone: string;
+	catchphrases: string;
+	exampleLines: string;
+	memorySummary: string;
+	preferredEmotions: string;
+	actionBiases: string;
+	responseLength: "" | "short" | "medium" | "long";
 }
 
 const ACTION_EDITOR_ACTION_GROUPS_PER_PAGE = 5;
@@ -159,17 +175,6 @@ const PET_TRAIT_DIMENSIONS: ReadonlyArray<{
 		hint: "更主动展开话题，回应也更长。",
 	},
 ];
-
-const DEFAULT_PET_TRAITS_DRAFT: PetTraitsDraft = {
-	name: "",
-	personality: {
-		gentle: 50,
-		sharp: 50,
-		humor: 50,
-		talkative: 50,
-	},
-	preference: "",
-};
 
 const PET_GALLERY_SYSTEM_COPY: Record<
 	PetVisualSlot,
@@ -398,12 +403,95 @@ function escapeHtml(value: string): string {
 		.replace(/'/g, "&#39;");
 }
 
-function createDefaultPetTraitsDraft(): PetTraitsDraft {
+function joinPersonaList(values: string[] | undefined): string {
+	return values?.join("\n") ?? "";
+}
+
+function parsePersonaList(value: string): string[] {
+	return value
+		.split(/\n|；|;/u)
+		.map((entry) => entry.trim())
+		.filter((entry) => entry.length > 0);
+}
+
+function createPetTraitsDraftFromPersona(aiPersona: PetAiPersona): PetTraitsDraft {
 	return {
-		name: DEFAULT_PET_TRAITS_DRAFT.name,
-		personality: { ...DEFAULT_PET_TRAITS_DRAFT.personality },
-		preference: DEFAULT_PET_TRAITS_DRAFT.preference,
+		name: aiPersona.identity.name,
+		species: aiPersona.identity.species ?? "",
+		role: aiPersona.identity.role ?? "",
+		shortDescription: aiPersona.identity.shortDescription ?? "",
+		personality: PET_TRAIT_DIMENSIONS.reduce<Record<PetTraitDimension, number>>(
+			(personality, trait) => {
+				const traitPattern = new RegExp(`^${trait.title}\\s+(\\d+)$`, "u");
+				const traitSummary = aiPersona.soul.coreTraits.find((coreTrait) =>
+					traitPattern.test(coreTrait),
+				);
+				const score = traitSummary?.match(traitPattern)?.[1];
+
+				personality[trait.id] = score ? clampPetTraitScore(Number(score)) : 50;
+				return personality;
+			},
+			{
+				gentle: 50,
+				sharp: 50,
+				humor: 50,
+				talkative: 50,
+			},
+		),
+		relationshipToUser: aiPersona.soul.relationshipToUser ?? "",
+		boundaries: joinPersonaList(aiPersona.soul.boundaries),
+		speechTone: aiPersona.speechStyle.tone,
+		catchphrases: joinPersonaList(aiPersona.speechStyle.catchphrases),
+		exampleLines: joinPersonaList(aiPersona.speechStyle.exampleLines),
+		memorySummary: aiPersona.memorySummary ?? "",
+		preferredEmotions: joinPersonaList(aiPersona.behaviorHints?.preferredEmotions),
+		actionBiases: joinPersonaList(aiPersona.behaviorHints?.actionBiases),
+		responseLength: aiPersona.behaviorHints?.responseLength ?? "",
 	};
+}
+
+function createPetAiPersonaFromTraitsDraft(
+	traitsDraft: PetTraitsDraft,
+	previousPersona: PetAiPersona,
+): PetAiPersona {
+	const scoredTraits = PET_TRAIT_DIMENSIONS.map((trait) => ({
+		...trait,
+		score: traitsDraft.personality[trait.id],
+	}));
+	const dominantTraits = [...scoredTraits]
+		.sort((left, right) => right.score - left.score)
+		.slice(0, 2)
+		.map((trait) => `${trait.title} ${trait.score}`);
+
+	return sanitizePetAiPersona({
+		...previousPersona,
+		identity: {
+			...previousPersona.identity,
+			name: traitsDraft.name,
+			species: traitsDraft.species,
+			role: traitsDraft.role,
+			shortDescription: traitsDraft.shortDescription,
+		},
+		soul: {
+			...previousPersona.soul,
+			coreTraits: scoredTraits.map((trait) => `${trait.title} ${trait.score}`),
+			boundaries: parsePersonaList(traitsDraft.boundaries),
+			relationshipToUser: traitsDraft.relationshipToUser,
+		},
+		speechStyle: {
+			...previousPersona.speechStyle,
+			tone: traitsDraft.speechTone.trim() || dominantTraits.join(" · "),
+			catchphrases: parsePersonaList(traitsDraft.catchphrases),
+			exampleLines: parsePersonaList(traitsDraft.exampleLines),
+		},
+		behaviorHints: {
+			...previousPersona.behaviorHints,
+			preferredEmotions: parsePersonaList(traitsDraft.preferredEmotions),
+			actionBiases: parsePersonaList(traitsDraft.actionBiases),
+			responseLength: traitsDraft.responseLength || undefined,
+		},
+		memorySummary: traitsDraft.memorySummary,
+	});
 }
 
 function clampPetTraitScore(value: number): number {
@@ -422,7 +510,7 @@ function resolvePetTraitsDisplayName(traitsDraft: PetTraitsDraft): string {
 function resolvePetTraitsPreferencePreview(
 	traitsDraft: PetTraitsDraft,
 ): string {
-	const normalizedPreference = traitsDraft.preference.trim();
+	const normalizedPreference = traitsDraft.memorySummary.trim();
 	return normalizedPreference.length > 0
 		? normalizedPreference
 		: "还没有填写个人偏好；你可以记录喜欢的话题、互动方式或希望避开的语气。";
@@ -446,7 +534,17 @@ function renderPetTraitsPanel({
 	traitsDraft: PetTraitsDraft;
 }): string {
 	const escapedName = escapeHtml(traitsDraft.name);
-	const escapedPreference = escapeHtml(traitsDraft.preference);
+	const escapedSpecies = escapeHtml(traitsDraft.species);
+	const escapedRole = escapeHtml(traitsDraft.role);
+	const escapedShortDescription = escapeHtml(traitsDraft.shortDescription);
+	const escapedRelationshipToUser = escapeHtml(traitsDraft.relationshipToUser);
+	const escapedBoundaries = escapeHtml(traitsDraft.boundaries);
+	const escapedSpeechTone = escapeHtml(traitsDraft.speechTone);
+	const escapedCatchphrases = escapeHtml(traitsDraft.catchphrases);
+	const escapedExampleLines = escapeHtml(traitsDraft.exampleLines);
+	const escapedMemorySummary = escapeHtml(traitsDraft.memorySummary);
+	const escapedPreferredEmotions = escapeHtml(traitsDraft.preferredEmotions);
+	const escapedActionBiases = escapeHtml(traitsDraft.actionBiases);
 	const displayName = escapeHtml(resolvePetTraitsDisplayName(traitsDraft));
 	const preferencePreview = escapeHtml(
 		resolvePetTraitsPreferencePreview(traitsDraft),
@@ -485,8 +583,37 @@ function renderPetTraitsPanel({
 					placeholder="给这只桌宠起个名字"
 					value="${escapedName}"
 				/>
-				<span class="pet-console-field__hint">这个名字会作为控制台里识别这只桌宠身份的前端草稿显示。</span>
+				<span class="pet-console-field__hint">这个名字会保存到当前套组的 AI 个性里，用于聊天时识别这只桌宠。</span>
 			</label>
+			<div class="pet-console-section__summary" data-traits-persona-section="identity">
+				<div class="pet-console-section__header">
+					<div class="pet-console-section__heading">
+						<p class="pet-console-section__eyebrow">Identity</p>
+						<h3>身份设定</h3>
+						<p>描述这只桌宠是谁，而不是配置 provider 或模型。</p>
+					</div>
+				</div>
+				<label class="pet-console-field" for="console-pet-traits-species">
+					<span class="pet-console-field__title">物种 / 类型</span>
+					<input id="console-pet-traits-species" class="pet-console-text-input" data-traits-setting="species" type="text" maxlength="40" placeholder="例如：猫、狐狸、机器人" value="${escapedSpecies}" />
+				</label>
+				<label class="pet-console-field" for="console-pet-traits-role">
+					<span class="pet-console-field__title">角色</span>
+					<input id="console-pet-traits-role" class="pet-console-text-input" data-traits-setting="role" type="text" maxlength="60" placeholder="例如：夜间巡逻员、代码陪伴者" value="${escapedRole}" />
+				</label>
+				<label class="pet-console-field" for="console-pet-traits-short-description">
+					<span class="pet-console-field__title">简短介绍</span>
+					<textarea id="console-pet-traits-short-description" class="pet-console-textarea" data-traits-setting="shortDescription" rows="3" placeholder="用一句话描述这只桌宠的身份。">${escapedShortDescription}</textarea>
+				</label>
+			</div>
+			<div class="pet-console-section__summary" data-traits-persona-section="soul">
+				<div class="pet-console-section__header">
+					<div class="pet-console-section__heading">
+						<p class="pet-console-section__eyebrow">Soul</p>
+						<h3>灵魂 / 性格</h3>
+						<p>滑杆是快捷性格，文本用于补充关系和边界。</p>
+					</div>
+				</div>
 			<div class="pet-console-slider-grid" data-traits-personality-grid>
 				${PET_TRAIT_DIMENSIONS.map((trait) => {
 					const score = traitsDraft.personality[trait.id];
@@ -510,19 +637,84 @@ function renderPetTraitsPanel({
 					`;
 				}).join("")}
 			</div>
-			<label class="pet-console-field" for="console-pet-traits-preference">
+				<label class="pet-console-field" for="console-pet-traits-relationship">
+					<span class="pet-console-field__title">与用户关系</span>
+					<textarea id="console-pet-traits-relationship" class="pet-console-textarea" data-traits-setting="relationshipToUser" rows="3" placeholder="例如：把用户当作一起巡逻的搭档。">${escapedRelationshipToUser}</textarea>
+				</label>
+				<label class="pet-console-field" for="console-pet-traits-boundaries">
+					<span class="pet-console-field__title">边界</span>
+					<textarea id="console-pet-traits-boundaries" class="pet-console-textarea" data-traits-setting="boundaries" rows="3" placeholder="每行一条，例如：不假装能读取本机文件。">${escapedBoundaries}</textarea>
+				</label>
+			</div>
+			<div class="pet-console-section__summary" data-traits-persona-section="speech">
+				<div class="pet-console-section__header">
+					<div class="pet-console-section__heading">
+						<p class="pet-console-section__eyebrow">Speech</p>
+						<h3>说话风格</h3>
+						<p>控制语气、口癖和示例台词，帮助模型稳定扮演这只桌宠。</p>
+					</div>
+				</div>
+				<label class="pet-console-field" for="console-pet-traits-speech-tone">
+					<span class="pet-console-field__title">语气</span>
+					<input id="console-pet-traits-speech-tone" class="pet-console-text-input" data-traits-setting="speechTone" type="text" maxlength="80" placeholder="例如：轻快、警觉、偶尔吐槽" value="${escapedSpeechTone}" />
+				</label>
+				<label class="pet-console-field" for="console-pet-traits-catchphrases">
+					<span class="pet-console-field__title">口癖</span>
+					<textarea id="console-pet-traits-catchphrases" class="pet-console-textarea" data-traits-setting="catchphrases" rows="3" placeholder="每行一句常用口癖。">${escapedCatchphrases}</textarea>
+				</label>
+				<label class="pet-console-field" for="console-pet-traits-example-lines">
+					<span class="pet-console-field__title">示例台词</span>
+					<textarea id="console-pet-traits-example-lines" class="pet-console-textarea" data-traits-setting="exampleLines" rows="3" placeholder="每行一句，希望它学习的说话样例。">${escapedExampleLines}</textarea>
+				</label>
+			</div>
+			<div class="pet-console-section__summary" data-traits-persona-section="memory">
+				<div class="pet-console-section__header">
+					<div class="pet-console-section__heading">
+						<p class="pet-console-section__eyebrow">Memory</p>
+						<h3>非敏感记忆</h3>
+						<p>只记录用户明确允许分享的轻量摘要，不保存完整聊天记录。</p>
+					</div>
+				</div>
+			<label class="pet-console-field" for="console-pet-traits-memory">
 				<div class="pet-console-field__header">
-					<span class="pet-console-field__title">个人偏好</span>
+					<span class="pet-console-field__title">记忆摘要</span>
 				</div>
 				<textarea
-					id="console-pet-traits-preference"
+					id="console-pet-traits-memory"
 					class="pet-console-textarea"
-					data-traits-setting="preference"
+					data-traits-setting="memorySummary"
 					rows="5"
-					placeholder="记录它喜欢的话题、互动方式，或者你希望它保持的语气。"
-				>${escapedPreference}</textarea>
-				<span class="pet-console-field__hint">当前只保留在本次控制台会话里，刷新后回到默认草稿。</span>
+					placeholder="记录用户称呼、长期约定或非敏感偏好摘要。"
+				>${escapedMemorySummary}</textarea>
+				<span class="pet-console-field__hint">这些记忆会保存到当前套组的非敏感 AI 个性配置中。</span>
 			</label>
+			</div>
+			<div class="pet-console-section__summary" data-traits-persona-section="behavior">
+				<div class="pet-console-section__header">
+					<div class="pet-console-section__heading">
+						<p class="pet-console-section__eyebrow">Behavior</p>
+						<h3>行为倾向</h3>
+						<p>描述情绪和动作偏好；最终动作仍由应用规则控制。</p>
+					</div>
+				</div>
+				<label class="pet-console-field" for="console-pet-traits-emotions">
+					<span class="pet-console-field__title">偏好情绪</span>
+					<textarea id="console-pet-traits-emotions" class="pet-console-textarea" data-traits-setting="preferredEmotions" rows="3" placeholder="每行一个，例如：happy、curious。">${escapedPreferredEmotions}</textarea>
+				</label>
+				<label class="pet-console-field" for="console-pet-traits-actions">
+					<span class="pet-console-field__title">动作倾向</span>
+					<textarea id="console-pet-traits-actions" class="pet-console-textarea" data-traits-setting="actionBiases" rows="3" placeholder="每行一条，例如：开心时摇尾巴。">${escapedActionBiases}</textarea>
+				</label>
+				<label class="pet-console-field" for="console-pet-traits-response-length">
+					<span class="pet-console-field__title">回复长短</span>
+					<select id="console-pet-traits-response-length" data-traits-setting="responseLength">
+						<option value=""${traitsDraft.responseLength === "" ? " selected" : ""}>跟随默认</option>
+						<option value="short"${traitsDraft.responseLength === "short" ? " selected" : ""}>短回复</option>
+						<option value="medium"${traitsDraft.responseLength === "medium" ? " selected" : ""}>中等</option>
+						<option value="long"${traitsDraft.responseLength === "long" ? " selected" : ""}>更详细</option>
+					</select>
+				</label>
+			</div>
 		</section>
 	`.trim();
 }
@@ -2508,7 +2700,7 @@ export function mountPetConsoleApp(
 	let openGalleryMenuId: string | null = null;
 	let openSuiteMenuId: string | null = null;
 	let pendingDeleteSuiteId: string | null = null;
-	let traitsDraft = createDefaultPetTraitsDraft();
+	let traitsDraft = createPetTraitsDraftFromPersona(preferences.aiPersona ?? createDefaultPetAiPersona());
 	let galleryRootEventsController: AbortController | null = null;
 	let suiteRootEventsController: AbortController | null = null;
 	let isExportingSuitePackage = false;
@@ -2636,6 +2828,7 @@ export function mountPetConsoleApp(
 
 	function syncPreferencesSnapshot(nextPreferences: typeof preferences): void {
 		preferences = nextPreferences;
+		traitsDraft = createPetTraitsDraftFromPersona(preferences.aiPersona ?? createDefaultPetAiPersona());
 		appearanceConfig = applySavedAppearanceSources(
 			appearance,
 			preferences.appearanceSources,
@@ -3003,9 +3196,20 @@ export function mountPetConsoleApp(
 			const nameInput = root.querySelector<HTMLInputElement>(
 				'[data-traits-setting="name"]',
 			);
-			const preferenceInput = root.querySelector<HTMLTextAreaElement>(
-				'[data-traits-setting="preference"]',
+			const speciesInput = root.querySelector<HTMLInputElement>('[data-traits-setting="species"]');
+			const roleInput = root.querySelector<HTMLInputElement>('[data-traits-setting="role"]');
+			const shortDescriptionInput = root.querySelector<HTMLTextAreaElement>('[data-traits-setting="shortDescription"]');
+			const relationshipInput = root.querySelector<HTMLTextAreaElement>('[data-traits-setting="relationshipToUser"]');
+			const boundariesInput = root.querySelector<HTMLTextAreaElement>('[data-traits-setting="boundaries"]');
+			const speechToneInput = root.querySelector<HTMLInputElement>('[data-traits-setting="speechTone"]');
+			const catchphrasesInput = root.querySelector<HTMLTextAreaElement>('[data-traits-setting="catchphrases"]');
+			const exampleLinesInput = root.querySelector<HTMLTextAreaElement>('[data-traits-setting="exampleLines"]');
+			const memorySummaryInput = root.querySelector<HTMLTextAreaElement>(
+				'[data-traits-setting="memorySummary"]',
 			);
+			const preferredEmotionsInput = root.querySelector<HTMLTextAreaElement>('[data-traits-setting="preferredEmotions"]');
+			const actionBiasesInput = root.querySelector<HTMLTextAreaElement>('[data-traits-setting="actionBiases"]');
+			const responseLengthSelect = root.querySelector<HTMLSelectElement>('[data-traits-setting="responseLength"]');
 			const personalityInputs = Object.fromEntries(
 				PET_TRAIT_DIMENSIONS.map((trait) => [
 					trait.id,
@@ -3017,7 +3221,18 @@ export function mountPetConsoleApp(
 
 			if (
 				!nameInput ||
-				!preferenceInput ||
+				!speciesInput ||
+				!roleInput ||
+				!shortDescriptionInput ||
+				!relationshipInput ||
+				!boundariesInput ||
+				!speechToneInput ||
+				!catchphrasesInput ||
+				!exampleLinesInput ||
+				!memorySummaryInput ||
+				!preferredEmotionsInput ||
+				!actionBiasesInput ||
+				!responseLengthSelect ||
 				PET_TRAIT_DIMENSIONS.some((trait) => !personalityInputs[trait.id])
 			) {
 				throw new Error("Console pet traits controls failed to mount");
@@ -3026,7 +3241,20 @@ export function mountPetConsoleApp(
 			const syncTraitsPanel = (): void => {
 				traitsDraft = {
 					name: nameInput.value,
-					preference: preferenceInput.value,
+					species: speciesInput.value,
+					role: roleInput.value,
+					shortDescription: shortDescriptionInput.value,
+					relationshipToUser: relationshipInput.value,
+					boundaries: boundariesInput.value,
+					speechTone: speechToneInput.value,
+					catchphrases: catchphrasesInput.value,
+					exampleLines: exampleLinesInput.value,
+					memorySummary: memorySummaryInput.value,
+					preferredEmotions: preferredEmotionsInput.value,
+					actionBiases: actionBiasesInput.value,
+					responseLength: responseLengthSelect.value === "short" || responseLengthSelect.value === "medium" || responseLengthSelect.value === "long"
+						? responseLengthSelect.value
+						: "",
 					personality: PET_TRAIT_DIMENSIONS.reduce<
 						Record<PetTraitDimension, number>
 					>(
@@ -3044,6 +3272,14 @@ export function mountPetConsoleApp(
 						},
 					),
 				};
+				applyLocalPreferenceUpdate(() =>
+					preferencesService.setActiveSuitePersona(
+						createPetAiPersonaFromTraitsDraft(
+							traitsDraft,
+							preferences.aiPersona ?? createDefaultPetAiPersona(),
+						),
+					),
+				);
 
 				const nameDisplay = root.querySelector<HTMLElement>(
 					'[data-traits-display="name"]',
@@ -3081,7 +3317,19 @@ export function mountPetConsoleApp(
 			};
 
 			nameInput.addEventListener("input", syncTraitsPanel);
-			preferenceInput.addEventListener("input", syncTraitsPanel);
+			speciesInput.addEventListener("input", syncTraitsPanel);
+			roleInput.addEventListener("input", syncTraitsPanel);
+			shortDescriptionInput.addEventListener("input", syncTraitsPanel);
+			relationshipInput.addEventListener("input", syncTraitsPanel);
+			boundariesInput.addEventListener("input", syncTraitsPanel);
+			speechToneInput.addEventListener("input", syncTraitsPanel);
+			catchphrasesInput.addEventListener("input", syncTraitsPanel);
+			exampleLinesInput.addEventListener("input", syncTraitsPanel);
+			memorySummaryInput.addEventListener("input", syncTraitsPanel);
+			preferredEmotionsInput.addEventListener("input", syncTraitsPanel);
+			actionBiasesInput.addEventListener("input", syncTraitsPanel);
+			responseLengthSelect.addEventListener("input", syncTraitsPanel);
+			responseLengthSelect.addEventListener("change", syncTraitsPanel);
 			PET_TRAIT_DIMENSIONS.forEach((trait) => {
 				personalityInputs[trait.id]?.addEventListener("input", syncTraitsPanel);
 			});
