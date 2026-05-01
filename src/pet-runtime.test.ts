@@ -84,6 +84,10 @@ function createTestAppearance() {
     'feedback-head-pat': '/feedback-head-pat.webp',
     'feedback-shy': '/feedback-shy.webp',
     'feedback-phone-call': '/feedback-phone-call.webp',
+    expression: '/expression.webp',
+    'expression-singing': '/expression-singing.webp',
+    'expression-crying': '/expression-crying.webp',
+    'expression-angry': '/expression-angry.webp',
   });
 }
 
@@ -511,6 +515,33 @@ describe('pet-runtime', () => {
     await vi.advanceTimersByTimeAsync(1);
     expect(harness.stage.className).toBe('pet-stage pet--idle');
   });
+
+	it('plays an expression action group from a runtime command and returns to idle', async () => {
+		const harness = createRuntimeHarness();
+		const runtime = createPetRuntime({
+			stage: harness.stage,
+			card: harness.card,
+			image: harness.image,
+			frontFace: harness.frontFace,
+			backFace: harness.backFace,
+			controlSurface: harness.controlSurface,
+			hitTester: harness.hitTester,
+			windowController: harness.windowController,
+			state: harness.state,
+			appearance: createTestAppearance(),
+		});
+
+		runtime.attach();
+		await runtime.dispatch({ type: 'play-action-group', actionToken: 'expression-singing' });
+
+		expect(harness.stage.className).toBe('pet-stage pet--expression-singing');
+		expect(harness.backFace.querySelector<HTMLImageElement>('.pet-image')?.getAttribute('src')).toBe('/expression-singing.webp');
+		expect(harness.stage.dataset.petAppliedActionId).toBe('expression-singing-pop');
+
+		await vi.advanceTimersByTimeAsync(PET_FEEDBACK_DURATION_MS);
+
+		expect(harness.stage.className).toBe('pet-stage pet--idle');
+	});
 
 	it('keeps the phone-call feedback pose active while the context menu remains open, then returns after close', async () => {
 		const harness = createRuntimeHarness();

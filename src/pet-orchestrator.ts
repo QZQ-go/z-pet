@@ -4,12 +4,14 @@ import {
 	getSlotLocalAppliedPetActionsForMode,
 	type PetAppliedPetAction,
 } from './pet-applied-actions';
+import type { PetRuntimeActionGroupMode } from './pet-runtime-contract';
 import { getMainlineMode, type PetMainlineMode, type PetMode } from './pet-state';
 
 export type PetOrchestratorIntent =
   | { type: 'toggle-working' }
   | { type: 'scheduler-enter-rest'; target: 'rest-phone' | 'rest-tiptoe' | 'rest-popsicle' | 'rest-looking' }
   | { type: 'user-feedback'; target: 'feedback-head-pat' | 'feedback-shy' | 'feedback-phone-call' }
+  | { type: 'play-action-group'; target: PetRuntimeActionGroupMode }
   | { type: 'scheduler-return' };
 
 export interface PetTransitionPlan {
@@ -110,6 +112,10 @@ export function createPetOrchestrator({
       }
 
       if (intent.type === 'user-feedback') {
+        return buildPlan(intent.target, mainlineMode);
+      }
+
+      if (intent.type === 'play-action-group') {
         return buildPlan(intent.target, mainlineMode);
       }
 

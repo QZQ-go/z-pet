@@ -38,6 +38,19 @@ export type PetRuntimeClickFeedbackMode = Extract<
   'feedback-head-pat' | 'feedback-shy'
 >;
 
+export type PetRuntimeActionGroupMode = Extract<
+  PetMode,
+  | 'feedback-head-pat'
+  | 'feedback-shy'
+  | 'rest-phone'
+  | 'rest-tiptoe'
+  | 'rest-popsicle'
+  | 'expression'
+  | 'expression-singing'
+  | 'expression-crying'
+  | 'expression-angry'
+>;
+
 export type PetRuntimeRestDurationOverrides = Partial<Record<PetRuntimeRestMode, number>>;
 export type PetRuntimeClickFeedbackDurationOverrides = Partial<Record<PetRuntimeClickFeedbackMode, number>>;
 export type PetRuntimeFreeActivityActionGroups = PetActionEditorActionGroup[];
@@ -54,5 +67,6 @@ export type PetRuntimeCommand =
   | { type: 'update-feedback-duration-overrides'; feedbackDurationOverrides: PetRuntimeClickFeedbackDurationOverrides }
   | { type: 'update-selected-applied-actions'; selectedAppliedActionIds: Partial<Record<PetMode, string | null>> }
   | { type: 'update-free-activity-action-groups'; freeActivityActionGroups: PetRuntimeFreeActivityActionGroups }
+  | { type: 'play-action-group'; actionToken: PetRuntimeActionGroupMode }
   | { type: 'update-divider-percent'; dividerPercent: number }
   | { type: 'update-appearance'; appearance: PetAppearanceConfig };

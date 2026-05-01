@@ -306,6 +306,16 @@ export function createPetRuntime({
 		}, remainingMs);
 	}
 
+	function scheduleActionGroupReturn(delayMs: number = PET_FEEDBACK_DURATION_MS): void {
+		clearFeedbackReturnTimeout();
+		feedbackReturnTimeoutId = window.setTimeout(() => {
+			feedbackReturnTimeoutId = null;
+			activeClickFeedbackTimer = null;
+			applyTransitionPlan(orchestrator.handleIntent({ type: 'scheduler-return' }));
+			scheduler.refresh();
+		}, delayMs);
+	}
+
 	function rescheduleActiveClickFeedbackReturn(): void {
 		if (activeClickFeedbackTimer === null || !isClickFeedbackMode(state.mode)) {
 			return;
@@ -453,6 +463,20 @@ export function createPetRuntime({
 
 		if (command.type === 'update-free-activity-action-groups') {
 			freeActivityActionGroups = [...command.freeActivityActionGroups];
+			return Promise.resolve();
+		}
+
+		if (command.type === 'play-action-group') {
+			clearFeedbackReturnTimeout();
+			clearContextMenuPoseReturnTimeout();
+			scheduler.interrupt();
+			applyTransitionPlan(orchestrator.handleIntent({
+				type: 'play-action-group',
+				target: command.actionToken,
+			}));
+			if (isTemporaryMode(command.actionToken)) {
+				scheduleActionGroupReturn();
+			}
 			return Promise.resolve();
 		}
 
