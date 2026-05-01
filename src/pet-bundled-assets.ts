@@ -41,6 +41,10 @@ export const DEFAULT_BUNDLED_PET_ASSET_SOURCES: Record<PetVisualSlot, string> =
 		"feedback-head-pat": petFeedbackHeadPatUrl,
 		"feedback-shy": petFeedbackShyUrl,
 		"feedback-phone-call": petFeedbackGreetingUrl,
+		expression: petGalleryQxiaowuExpressionStarryEyesUrl,
+		"expression-singing": petGalleryQxiaowuExpressionSingingUrl,
+		"expression-crying": petGalleryQxiaowuExpressionCryingUrl,
+		"expression-angry": petGalleryQxiaowuExpressionAngryUrl,
 	};
 
 export const BUNDLED_SYSTEM_GALLERY_ITEMS: BundledSystemGalleryItem[] = [

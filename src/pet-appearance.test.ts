@@ -19,6 +19,10 @@ function createTestAppearance() {
 		"feedback-head-pat": "/feedback-head-pat.webp",
 		"feedback-shy": "/feedback-shy.webp",
 		"feedback-phone-call": "/feedback-phone-call.webp",
+		expression: "/expression.webp",
+		"expression-singing": "/expression-singing.webp",
+		"expression-crying": "/expression-crying.webp",
+		"expression-angry": "/expression-angry.webp",
 	});
 }
 
@@ -54,10 +58,14 @@ describe("pet-appearance", () => {
 			"feedback-head-pat",
 			"feedback-shy",
 			"feedback-phone-call",
+			"expression",
+			"expression-singing",
+			"expression-crying",
+			"expression-angry",
 		]);
 	});
 
-	it("registers the new looking and phone-call slots", () => {
+	it("registers the looking, phone-call, and expression slots", () => {
 		const appearance = createTestAppearance();
 
 		expect(resolveAssetForSlot(appearance, "rest-looking").src).toBe(
@@ -65,6 +73,18 @@ describe("pet-appearance", () => {
 		);
 		expect(resolveAssetForSlot(appearance, "feedback-phone-call").src).toBe(
 			"/feedback-phone-call.webp",
+		);
+		expect(resolveAssetForSlot(appearance, "expression").src).toBe(
+			"/expression.webp",
+		);
+		expect(resolveAssetForSlot(appearance, "expression-singing").src).toBe(
+			"/expression-singing.webp",
+		);
+		expect(resolveAssetForSlot(appearance, "expression-crying").src).toBe(
+			"/expression-crying.webp",
+		);
+		expect(resolveAssetForSlot(appearance, "expression-angry").src).toBe(
+			"/expression-angry.webp",
 		);
 	});
 

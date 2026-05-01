@@ -7,7 +7,11 @@ export type PetMode =
   | 'rest-looking'
   | 'feedback-head-pat'
   | 'feedback-shy'
-  | 'feedback-phone-call';
+  | 'feedback-phone-call'
+  | 'expression'
+  | 'expression-singing'
+  | 'expression-crying'
+  | 'expression-angry';
 
 export type PetMainlineMode = 'idle';
 
@@ -24,7 +28,11 @@ export function isMainlineMode(mode: PetMode): mode is PetMainlineMode {
 }
 
 export function isTemporaryMode(mode: PetMode): boolean {
-  return isRestMode(mode) || mode === 'feedback-head-pat' || mode === 'feedback-shy' || mode === 'feedback-phone-call';
+  return isRestMode(mode) || mode === 'feedback-head-pat' || mode === 'feedback-shy' || mode === 'feedback-phone-call' || isExpressionMode(mode);
+}
+
+export function isExpressionMode(mode: PetMode): boolean {
+  return mode === 'expression' || mode === 'expression-singing' || mode === 'expression-crying' || mode === 'expression-angry';
 }
 
 export function getMainlineMode(_mode: PetMode): PetMainlineMode {

@@ -2,6 +2,8 @@ import type { PetMode } from './pet-state';
 
 export type PetVisualSlot = PetMode;
 export type PetAssetKey = string;
+type PetExpressionVisualSlot = Extract<PetVisualSlot, `expression${string}`>;
+type PetDefaultAppearanceSources = Record<Exclude<PetVisualSlot, PetExpressionVisualSlot>, string> & Partial<Record<PetExpressionVisualSlot, string>>;
 
 export interface PetAssetEntry {
   key: PetAssetKey;
@@ -43,7 +45,12 @@ export function createPetAppearanceConfig(config: PetAppearanceConfig): PetAppea
   };
 }
 
-export function createDefaultPetAppearanceConfig(assetSources: Record<PetVisualSlot, string>): PetAppearanceConfig {
+export function createDefaultPetAppearanceConfig(assetSources: PetDefaultAppearanceSources): PetAppearanceConfig {
+	const expressionSource = assetSources.expression ?? assetSources.idle;
+	const expressionSingingSource = assetSources['expression-singing'] ?? expressionSource;
+	const expressionCryingSource = assetSources['expression-crying'] ?? expressionSource;
+	const expressionAngrySource = assetSources['expression-angry'] ?? expressionSource;
+
   return createPetAppearanceConfig({
     assets: {
       idle: {
@@ -82,6 +89,22 @@ export function createDefaultPetAppearanceConfig(assetSources: Record<PetVisualS
         key: 'feedback-phone-call',
         src: assetSources['feedback-phone-call'],
       },
+      expression: {
+        key: 'expression',
+        src: expressionSource,
+      },
+      'expression-singing': {
+        key: 'expression-singing',
+        src: expressionSingingSource,
+      },
+      'expression-crying': {
+        key: 'expression-crying',
+        src: expressionCryingSource,
+      },
+      'expression-angry': {
+        key: 'expression-angry',
+        src: expressionAngrySource,
+      },
     },
     slotBindings: {
       idle: 'idle',
@@ -93,6 +116,10 @@ export function createDefaultPetAppearanceConfig(assetSources: Record<PetVisualS
       'feedback-head-pat': 'feedback-head-pat',
       'feedback-shy': 'feedback-shy',
       'feedback-phone-call': 'feedback-phone-call',
+      expression: 'expression',
+      'expression-singing': 'expression-singing',
+      'expression-crying': 'expression-crying',
+      'expression-angry': 'expression-angry',
     },
   });
 }
