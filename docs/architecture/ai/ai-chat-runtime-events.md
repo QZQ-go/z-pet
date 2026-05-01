@@ -13,7 +13,7 @@
 
 ## Product Source
 
-产品层事实来源是 `docs/product/AI桌宠聊天产品说明.md`。
+产品层事实来源是 `docs/product/AI桌宠聊天产品说明.md`。每只桌宠的人格来源与 prompt assembly 边界由 `docs/architecture/ai/ai-pet-persona.md` 定义，本文只定义人格影响模型回复后如何转成应用级事件。
 
 第一阶段目标是 LLM chat + 受控桌宠情绪 / 动作能力。聊天体验必须服务于“这只桌宠有生命感”，而不是把产品变成普通 LLM 客户端。
 
@@ -211,6 +211,7 @@ AI 可以建议情绪或动作，但最终是否执行由应用内规则决定�
 
 - `docs/architecture/ai/ai-gateway.md`
 - `docs/architecture/ai/ai-provider-integration.md`
+- `docs/architecture/ai/ai-pet-persona.md`
 - `docs/architecture/ai/ai-credential-boundary.md`
 - `docs/architecture/ai/ai-pet-action-intents.md`
 - `docs/architecture/runtime/pet-runtime.md`

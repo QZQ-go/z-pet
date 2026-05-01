@@ -25,7 +25,7 @@ AI 相关数据必须拆成三类。
 - 性格设定
 - 说话风格
 - 角色提示词
-- 模型或能力偏好
+- 非 provider 绑定的回复能力倾向
 - 与这只桌宠表现相关的非敏感行为偏好
 
 这些数据定义“这只桌宠是谁”，属于 suite-scoped data。
@@ -117,7 +117,7 @@ Tauri 侧系统 keychain 能力封装在 Tauri 命令后面：`ai_get_credential
 - provider 代理认证信息
 - 用户未明确选择分享的私密上下文
 
-导入桌宠套组时，如果其中包含 provider / model preference，但本机缺少对应凭据，应用应进入可恢复状态：
+导入桌宠套组时，套组不得携带具体 provider / model / baseURL 配置；如果本机缺少 AI 连接设置，应用应进入可恢复状态：
 
 - 套组仍可导入
 - 桌宠仍可运行非 AI 能力

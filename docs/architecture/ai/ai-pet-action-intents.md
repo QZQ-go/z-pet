@@ -24,7 +24,7 @@
 
 第一阶段产品路线是 `LLM chat + 受控桌宠情绪 / 动作能力`。AI 聊天应服务于“这只桌宠有生命感”，而不是把 `z-pet` 默认改造成通用 agent 平台。
 
-因此，第一阶段不默认绑定 OpenClaw、MCP server 或完整外部 agent gateway。外部 agent 集成可以作为后续高级模式，但不能阻塞基础聊天和受控动作表现成立。
+因此，第一阶段不默认绑定 OpenClaw、MCP server 或完整外部 agent gateway。外部 agent 集成可以作为后续高级模式，但不能阻塞基础聊天和受控动作表现成立。OpenClaw 的 `SOUL.md` / persona 注入经验可作为 `ai-pet-persona.md` 的参考，但不改变本文的动作意图链路。
 
 ## Route Decision
 
@@ -273,6 +273,7 @@ AI 可触发能力应按风险分层：
 
 - `docs/architecture/ai/ai-gateway.md`
 - `docs/architecture/ai/ai-provider-integration.md`
+- `docs/architecture/ai/ai-pet-persona.md`
 - `docs/architecture/ai/ai-chat-runtime-events.md`
 - `docs/architecture/runtime/pet-orchestrator-design.md`
 - `docs/architecture/runtime/pet-scheduler-design.md`
