@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest"
 
-import type { AiTextStreamError, AiTextStreamRequest } from "./ai-gateway"
+import type { AiTextStreamChunk, AiTextStreamError, AiTextStreamRequest } from "./ai-gateway"
 import { AI_TAURI_TEXT_CHAT_COMMAND, createTauriAiTextStreamRunner } from "./ai-tauri-text-chat-runner"
 
 const baseRequest: AiTextStreamRequest = {
@@ -11,8 +11,8 @@ const baseRequest: AiTextStreamRequest = {
   messages: [{ role: "user", content: "hello" }],
 }
 
-async function collectText(stream: AsyncIterable<string>): Promise<string[]> {
-  const chunks: string[] = []
+async function collectText(stream: AsyncIterable<AiTextStreamChunk>): Promise<AiTextStreamChunk[]> {
+  const chunks: AiTextStreamChunk[] = []
 
   for await (const chunk of stream) {
     chunks.push(chunk)
@@ -45,6 +45,48 @@ describe("Tauri AI text chat runner", () => {
       ],
     ])
     expect(JSON.stringify(calls)).not.toContain("secret-wecode-key")
+  })
+
+  test("yields sanitized pet action suggestions from structured native chat output", async () => {
+    const calls: unknown[] = []
+    const runner = createTauriAiTextStreamRunner({
+      async invoke(command, args) {
+        calls.push([command, args])
+        return {
+          text: "可以呀",
+          petActionSuggestions: [
+            {
+              actionToken: "expression",
+              emotion: "happy",
+              intensity: "medium",
+              fallbackEmotion: "happy",
+              confidence: 0.9,
+              tool_call_id: "provider-call-1",
+              rawPayload: { tauriCommand: "move_window" },
+            },
+          ],
+        }
+      },
+    })
+
+    const chunks = await collectText(runner(baseRequest))
+
+    expect(chunks).toEqual([
+      "可以呀",
+      {
+        type: "pet-action-suggestion",
+        intent: {
+          actionToken: "expression",
+          emotion: "happy",
+          intensity: "medium",
+          fallbackEmotion: "happy",
+          confidence: 0.9,
+        },
+      },
+    ])
+    expect(JSON.stringify(calls)).not.toContain("secret-wecode-key")
+    expect(JSON.stringify(chunks)).not.toContain("tool_call_id")
+    expect(JSON.stringify(chunks)).not.toContain("move_window")
   })
 
   test("maps native error categories to AiTextStreamError", async () => {
