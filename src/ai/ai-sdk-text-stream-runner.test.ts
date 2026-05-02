@@ -8,6 +8,7 @@ import {
   type AiSdkStreamText,
   createAiSdkTextStreamRunner,
 } from "./ai-sdk-text-stream-runner"
+import type { AiTextStreamChunk } from "./ai-gateway"
 
 type FakeModel = {
   providerId: string
@@ -16,8 +17,8 @@ type FakeModel = {
   baseURL?: string
 }
 
-async function collectText(deltas: AsyncIterable<string>): Promise<string[]> {
-  const collected: string[] = []
+async function collectText(deltas: AsyncIterable<AiTextStreamChunk>): Promise<AiTextStreamChunk[]> {
+  const collected: AiTextStreamChunk[] = []
 
   for await (const delta of deltas) {
     collected.push(delta)

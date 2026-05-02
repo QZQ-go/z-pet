@@ -5,11 +5,13 @@ import {
   createChatTextDeltaEvent,
   createPetActionSuggestedEvent,
   createPetEmotionSuggestedEvent,
-  type AiChatErrorKind,
-  type AiChatEvent,
-  type AiPetEmotion,
-  type AiPetEmotionIntensity,
-  type PetActionIntent,
+} from "./ai-chat-events"
+import type {
+  AiChatErrorKind,
+  AiChatEvent,
+  AiPetEmotion,
+  AiPetEmotionIntensity,
+  PetActionIntent,
 } from "./ai-chat-events"
 import type { AiCredentialResult } from "./ai-credential-boundary"
 import type { AiTextStreamProviderId } from "./ai-provider-registry"
@@ -27,7 +29,17 @@ export type AiTextStreamRequest = {
   messages: readonly AiTextOnlyChatMessage[]
 }
 
-export type AiTextStreamRunner = ((request: AiTextStreamRequest) => AsyncIterable<string>) & {
+export type AiTextStreamPetActionSuggestion = Pick<
+  PetActionIntent,
+  "actionToken" | "emotion" | "intensity" | "durationHintMs" | "interruptPolicy" | "fallbackEmotion" | "confidence"
+>
+
+export type AiTextStreamChunk = string | {
+  type: "pet-action-suggestion"
+  intent: AiTextStreamPetActionSuggestion
+}
+
+export type AiTextStreamRunner = ((request: AiTextStreamRequest) => AsyncIterable<AiTextStreamChunk>) & {
   usesNativeCredentialBoundary?: boolean
 }
 
@@ -39,6 +51,8 @@ export class AiTextStreamError extends Error {
     this.chatErrorKind = chatErrorKind
   }
 }
+
+const TOOL_ONLY_PET_ACTION_ACKNOWLEDGEMENT = "好呀，我来播放一个表情动作～"
 
 function getProviderChatErrorKind(error: unknown): AiChatErrorKind | undefined {
   if (error instanceof AiTextStreamError) {
@@ -170,6 +184,49 @@ function suggestPetActionIntentFromAssistantReply(
   return undefined
 }
 
+function createPetActionIntentFromStreamSuggestion(
+  suggestion: AiTextStreamPetActionSuggestion,
+  input: Pick<StreamAiTextChatInput, "conversationId" | "suiteId">,
+): PetActionIntent {
+  const intent: PetActionIntent = {
+    schemaVersion: 1,
+    conversationId: input.conversationId,
+    suiteId: input.suiteId,
+    source: "llm-tool-call",
+    reason: "assistant-reply",
+  }
+
+  if (suggestion.actionToken !== undefined) {
+    intent.actionToken = suggestion.actionToken
+  }
+
+  if (suggestion.emotion !== undefined) {
+    intent.emotion = suggestion.emotion
+  }
+
+  if (suggestion.intensity !== undefined) {
+    intent.intensity = suggestion.intensity
+  }
+
+  if (suggestion.durationHintMs !== undefined) {
+    intent.durationHintMs = suggestion.durationHintMs
+  }
+
+  if (suggestion.interruptPolicy !== undefined) {
+    intent.interruptPolicy = suggestion.interruptPolicy
+  }
+
+  if (suggestion.fallbackEmotion !== undefined) {
+    intent.fallbackEmotion = suggestion.fallbackEmotion
+  }
+
+  if (suggestion.confidence !== undefined) {
+    intent.confidence = suggestion.confidence
+  }
+
+  return intent
+}
+
 export type StreamAiTextChatInput = {
   conversationId: string
   messageId: string
@@ -220,7 +277,20 @@ export async function* streamAiTextChat(
 
     let hasTextDelta = false
     let assistantReply = ""
-    for await (const delta of textStream) {
+    let hasPetActionSuggestion = false
+    for await (const chunk of textStream) {
+      if (typeof chunk !== "string") {
+        if (chunk.type === "pet-action-suggestion") {
+          hasPetActionSuggestion = true
+          yield createPetActionSuggestedEvent({
+            conversationId: input.conversationId,
+            intent: createPetActionIntentFromStreamSuggestion(chunk.intent, input),
+          })
+        }
+        continue
+      }
+
+      const delta = chunk
       if (delta.trim().length === 0) {
         continue
       }
@@ -234,12 +304,22 @@ export async function* streamAiTextChat(
       })
     }
 
-    if (!hasTextDelta) {
+    if (!hasTextDelta && !hasPetActionSuggestion) {
       yield createChatFailedEvent({
         conversationId: input.conversationId,
         error: "unknown",
       })
       return
+    }
+
+    if (!hasTextDelta && hasPetActionSuggestion) {
+      hasTextDelta = true
+      assistantReply = TOOL_ONLY_PET_ACTION_ACKNOWLEDGEMENT
+      yield createChatTextDeltaEvent({
+        conversationId: input.conversationId,
+        messageId: input.messageId,
+        delta: TOOL_ONLY_PET_ACTION_ACKNOWLEDGEMENT,
+      })
     }
 
     const suggestedEmotion = suggestPetEmotionFromAssistantReply(assistantReply)
@@ -252,7 +332,9 @@ export async function* streamAiTextChat(
       })
     }
 
-    const suggestedActionIntent = suggestPetActionIntentFromAssistantReply(assistantReply, input)
+    const suggestedActionIntent = hasPetActionSuggestion
+      ? undefined
+      : suggestPetActionIntentFromAssistantReply(assistantReply, input)
     if (suggestedActionIntent) {
       yield createPetActionSuggestedEvent({
         conversationId: input.conversationId,

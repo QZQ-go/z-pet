@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest"
 
-import type { AiChatEvent } from "./ai-chat-events"
+import type { AiChatEvent, AiPetEmotion, AiPetEmotionIntensity } from "./ai-chat-events"
 import { AiTextStreamError, type AiTextStreamRunner, streamAiTextChat } from "./ai-gateway"
 
 async function collectEvents(events: AsyncIterable<AiChatEvent>): Promise<AiChatEvent[]> {
@@ -16,6 +16,56 @@ async function collectEvents(events: AsyncIterable<AiChatEvent>): Promise<AiChat
 async function* textStream(...deltas: string[]): AsyncGenerator<string> {
   for (const delta of deltas) {
     yield delta
+  }
+}
+
+async function* textAndActionStream(): AsyncGenerator<
+  | string
+  | {
+      type: "pet-action-suggestion"
+      intent: {
+        actionToken: string
+        emotion: AiPetEmotion
+        intensity: AiPetEmotionIntensity
+        fallbackEmotion: AiPetEmotion
+        confidence: number
+      }
+    }
+> {
+  yield "可以呀，我来做一个动作。"
+  yield {
+    type: "pet-action-suggestion",
+    intent: {
+      actionToken: "expression",
+      emotion: "happy",
+      intensity: "medium",
+      fallbackEmotion: "happy",
+      confidence: 0.9,
+    },
+  }
+}
+
+async function* actionOnlyStream(): AsyncGenerator<
+  {
+    type: "pet-action-suggestion"
+    intent: {
+      actionToken: string
+      emotion: AiPetEmotion
+      intensity: AiPetEmotionIntensity
+      fallbackEmotion: AiPetEmotion
+      confidence: number
+    }
+  }
+> {
+  yield {
+    type: "pet-action-suggestion",
+    intent: {
+      actionToken: "expression",
+      emotion: "happy",
+      intensity: "medium",
+      fallbackEmotion: "happy",
+      confidence: 0.9,
+    },
   }
 }
 
@@ -224,6 +274,159 @@ describe("AI Gateway text-only executor", () => {
         confidence: 0.7,
       },
     })
+  })
+
+  test("emits provider-native pet action tool calls as controlled action suggestions", async () => {
+    const runTextStream = (() => textAndActionStream()) as AiTextStreamRunner
+
+    const events = await collectEvents(
+      streamAiTextChat(
+        {
+          conversationId: "conversation-1",
+          messageId: "message-1",
+          suiteId: "suite-1",
+          providerId: "openai-compatible",
+          modelId: "openai/gpt-5.5",
+          credential: { status: "available", source: "stored", key: "secret-openai-key" },
+          messages: [{ role: "user", content: "播放一个桌宠动作" }],
+        },
+        runTextStream,
+      ),
+    )
+
+    expect(events).toContainEqual({
+      type: "pet-action-suggested",
+      conversationId: "conversation-1",
+      intent: {
+        schemaVersion: 1,
+        conversationId: "conversation-1",
+        suiteId: "suite-1",
+        source: "llm-tool-call",
+        reason: "assistant-reply",
+        actionToken: "expression",
+        emotion: "happy",
+        intensity: "medium",
+        fallbackEmotion: "happy",
+        confidence: 0.9,
+      },
+    })
+    expect(JSON.stringify(events)).not.toContain("secret-openai-key")
+    expect(JSON.stringify(events)).not.toContain("tool_call_id")
+  })
+
+  test("sanitizes provider-native pet action tool calls before emitting events", async () => {
+    const runTextStream: AiTextStreamRunner = async function* () {
+      yield "我来做动作。"
+      yield {
+        type: "pet-action-suggestion",
+        intent: {
+          actionToken: "expression",
+          emotion: "happy",
+          intensity: "medium",
+          fallbackEmotion: "happy",
+          confidence: 0.9,
+          source: "openai-raw-tool-call",
+          conversationId: "provider-conversation",
+          suiteId: "provider-suite",
+          tool_call_id: "provider-call-1",
+          rawPayload: { Authorization: "Bearer secret-openai-key" },
+        } as never,
+      }
+    }
+
+    const events = await collectEvents(
+      streamAiTextChat(
+        {
+          conversationId: "conversation-1",
+          messageId: "message-1",
+          suiteId: "suite-1",
+          providerId: "openai-compatible",
+          modelId: "openai/gpt-5.5",
+          credential: { status: "available", source: "stored", key: "secret-openai-key" },
+          messages: [{ role: "user", content: "播放一个桌宠动作" }],
+        },
+        runTextStream,
+      ),
+    )
+
+    expect(events).toContainEqual({
+      type: "pet-action-suggested",
+      conversationId: "conversation-1",
+      intent: {
+        schemaVersion: 1,
+        conversationId: "conversation-1",
+        suiteId: "suite-1",
+        source: "llm-tool-call",
+        reason: "assistant-reply",
+        actionToken: "expression",
+        emotion: "happy",
+        intensity: "medium",
+        fallbackEmotion: "happy",
+        confidence: 0.9,
+      },
+    })
+    expect(JSON.stringify(events)).not.toContain("provider-conversation")
+    expect(JSON.stringify(events)).not.toContain("provider-suite")
+    expect(JSON.stringify(events)).not.toContain("openai-raw-tool-call")
+    expect(JSON.stringify(events)).not.toContain("provider-call-1")
+    expect(JSON.stringify(events)).not.toContain("secret-openai-key")
+  })
+
+  test("emits a visible assistant acknowledgement for tool-only pet action responses", async () => {
+    const runTextStream = (() => actionOnlyStream()) as AiTextStreamRunner
+
+    const events = await collectEvents(
+      streamAiTextChat(
+        {
+          conversationId: "conversation-1",
+          messageId: "message-1",
+          suiteId: "suite-1",
+          providerId: "openai-compatible",
+          modelId: "openai/gpt-5.5",
+          credential: { status: "available", source: "stored", key: "secret-openai-key" },
+          messages: [{ role: "user", content: "播放一个表情动作" }],
+        },
+        runTextStream,
+      ),
+    )
+
+    expect(events).toEqual([
+      {
+        type: "chat-started",
+        conversationId: "conversation-1",
+        messageId: "message-1",
+        suiteId: "suite-1",
+        providerId: "openai-compatible",
+        modelId: "openai/gpt-5.5",
+      },
+      {
+        type: "pet-action-suggested",
+        conversationId: "conversation-1",
+        intent: {
+          schemaVersion: 1,
+          conversationId: "conversation-1",
+          suiteId: "suite-1",
+          source: "llm-tool-call",
+          reason: "assistant-reply",
+          actionToken: "expression",
+          emotion: "happy",
+          intensity: "medium",
+          fallbackEmotion: "happy",
+          confidence: 0.9,
+        },
+      },
+      {
+        type: "chat-text-delta",
+        conversationId: "conversation-1",
+        messageId: "message-1",
+        delta: "好呀，我来播放一个表情动作～",
+      },
+      {
+        type: "chat-completed",
+        conversationId: "conversation-1",
+        messageId: "message-1",
+      },
+    ])
   })
 
   test("starts the lifecycle then returns a missing credential failure without calling the provider", async () => {
