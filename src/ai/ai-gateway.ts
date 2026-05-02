@@ -1,3 +1,10 @@
+import type {
+  AiChatErrorKind,
+  AiChatEvent,
+  AiPetEmotion,
+  AiPetEmotionIntensity,
+  PetActionIntent,
+} from "./ai-chat-events"
 import {
   createChatCompletedEvent,
   createChatFailedEvent,
@@ -5,13 +12,6 @@ import {
   createChatTextDeltaEvent,
   createPetActionSuggestedEvent,
   createPetEmotionSuggestedEvent,
-} from "./ai-chat-events"
-import type {
-  AiChatErrorKind,
-  AiChatEvent,
-  AiPetEmotion,
-  AiPetEmotionIntensity,
-  PetActionIntent,
 } from "./ai-chat-events"
 import type { AiCredentialResult } from "./ai-credential-boundary"
 import type { AiTextStreamProviderId } from "./ai-provider-registry"
@@ -52,7 +52,61 @@ export class AiTextStreamError extends Error {
   }
 }
 
-const TOOL_ONLY_PET_ACTION_ACKNOWLEDGEMENT = "好呀，我来播放一个表情动作～"
+const DEFAULT_TOOL_ONLY_PET_ACTION_ACKNOWLEDGEMENT = "好呀，我摆出了开心表情～"
+
+function getPetActionDisplayName(actionToken: string | undefined): string | undefined {
+  if (actionToken === "expression") {
+    return "星星眼表情"
+  }
+
+  if (actionToken === "expression-singing") {
+    return "唱歌表情"
+  }
+
+  if (actionToken === "expression-crying") {
+    return "大哭表情"
+  }
+
+  if (actionToken === "expression-angry") {
+    return "生气表情"
+  }
+
+  if (actionToken === "feedback-shy") {
+    return "害羞反应"
+  }
+
+  if (actionToken === "feedback-head-pat") {
+    return "摸头反应"
+  }
+
+  if (actionToken === "rest-phone") {
+    return "玩手机休息动作"
+  }
+
+  if (actionToken === "rest-tiptoe") {
+    return "踮脚休息动作"
+  }
+
+  if (actionToken === "rest-popsicle") {
+    return "吃冰棍休息动作"
+  }
+
+  if (actionToken === "rest-looking") {
+    return "张望休息动作"
+  }
+
+  return undefined
+}
+
+function createToolOnlyPetActionAcknowledgement(intent: PetActionIntent | undefined): string {
+  const actionName = getPetActionDisplayName(intent?.actionToken)
+
+  if (!actionName) {
+    return DEFAULT_TOOL_ONLY_PET_ACTION_ACKNOWLEDGEMENT
+  }
+
+  return `好呀，我摆出了${actionName}～`
+}
 
 function getProviderChatErrorKind(error: unknown): AiChatErrorKind | undefined {
   if (error instanceof AiTextStreamError) {
@@ -184,6 +238,31 @@ function suggestPetActionIntentFromAssistantReply(
   return undefined
 }
 
+function getLatestUserMessage(messages: readonly AiTextOnlyChatMessage[]): string | undefined {
+  for (let index = messages.length - 1; index >= 0; index -= 1) {
+    const message = messages[index]
+
+    if (message?.role === "user") {
+      return message.content
+    }
+  }
+
+  return undefined
+}
+
+function isExplicitPetActionRequest(message: string | undefined): boolean {
+  if (!message) {
+    return false
+  }
+
+  const normalizedMessage = message.toLowerCase()
+
+  return (
+    /播放|展示|表演|做.*动作|动作|表情|摸摸头|摸头|拍拍头|害羞一下|唱歌|哭一下|生气一下|星星眼/.test(message)
+    || /play|show|perform|do.*action|pet action|expression|reaction|head pat|pat my head|sing|cry|angry|starry eyes/.test(normalizedMessage)
+  )
+}
+
 function createPetActionIntentFromStreamSuggestion(
   suggestion: AiTextStreamPetActionSuggestion,
   input: Pick<StreamAiTextChatInput, "conversationId" | "suiteId">,
@@ -278,13 +357,16 @@ export async function* streamAiTextChat(
     let hasTextDelta = false
     let assistantReply = ""
     let hasPetActionSuggestion = false
+    let firstPetActionIntent: PetActionIntent | undefined
     for await (const chunk of textStream) {
       if (typeof chunk !== "string") {
         if (chunk.type === "pet-action-suggestion") {
           hasPetActionSuggestion = true
+          const intent = createPetActionIntentFromStreamSuggestion(chunk.intent, input)
+          firstPetActionIntent ??= intent
           yield createPetActionSuggestedEvent({
             conversationId: input.conversationId,
-            intent: createPetActionIntentFromStreamSuggestion(chunk.intent, input),
+            intent,
           })
         }
         continue
@@ -314,11 +396,11 @@ export async function* streamAiTextChat(
 
     if (!hasTextDelta && hasPetActionSuggestion) {
       hasTextDelta = true
-      assistantReply = TOOL_ONLY_PET_ACTION_ACKNOWLEDGEMENT
+      assistantReply = createToolOnlyPetActionAcknowledgement(firstPetActionIntent)
       yield createChatTextDeltaEvent({
         conversationId: input.conversationId,
         messageId: input.messageId,
-        delta: TOOL_ONLY_PET_ACTION_ACKNOWLEDGEMENT,
+        delta: assistantReply,
       })
     }
 
@@ -334,7 +416,9 @@ export async function* streamAiTextChat(
 
     const suggestedActionIntent = hasPetActionSuggestion
       ? undefined
-      : suggestPetActionIntentFromAssistantReply(assistantReply, input)
+      : isExplicitPetActionRequest(getLatestUserMessage(input.messages))
+        ? suggestPetActionIntentFromAssistantReply(assistantReply, input)
+        : undefined
     if (suggestedActionIntent) {
       yield createPetActionSuggestedEvent({
         conversationId: input.conversationId,

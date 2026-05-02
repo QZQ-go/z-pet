@@ -276,6 +276,34 @@ describe("AI Gateway text-only executor", () => {
     })
   })
 
+  test("does not emit fallback pet action suggestions for ordinary mood questions", async () => {
+    const runTextStream: AiTextStreamRunner = () => textStream("我现在有点害羞，", "但心情很好。")
+
+    const events = await collectEvents(
+      streamAiTextChat(
+        {
+          conversationId: "conversation-1",
+          messageId: "message-1",
+          suiteId: "suite-1",
+          providerId: "openai",
+          modelId: "gpt-4.1-mini",
+          credential: { status: "available", source: "stored", key: "secret-openai-key" },
+          messages: [{ role: "user", content: "你现在心情如何" }],
+        },
+        runTextStream,
+      ),
+    )
+
+    expect(events).toContainEqual({
+      type: "pet-emotion-suggested",
+      conversationId: "conversation-1",
+      emotion: "shy",
+      intensity: "low",
+      reason: "assistant-reply",
+    })
+    expect(events.some((event) => event.type === "pet-action-suggested")).toBe(false)
+  })
+
   test("emits provider-native pet action tool calls as controlled action suggestions", async () => {
     const runTextStream = (() => textAndActionStream()) as AiTextStreamRunner
 
@@ -372,7 +400,7 @@ describe("AI Gateway text-only executor", () => {
     expect(JSON.stringify(events)).not.toContain("secret-openai-key")
   })
 
-  test("emits a visible assistant acknowledgement for tool-only pet action responses", async () => {
+  test("emits an action-specific assistant acknowledgement for tool-only pet action responses", async () => {
     const runTextStream = (() => actionOnlyStream()) as AiTextStreamRunner
 
     const events = await collectEvents(
@@ -419,8 +447,8 @@ describe("AI Gateway text-only executor", () => {
         type: "chat-text-delta",
         conversationId: "conversation-1",
         messageId: "message-1",
-        delta: "好呀，我来播放一个表情动作～",
-      },
+          delta: "好呀，我摆出了星星眼表情～",
+        },
       {
         type: "chat-completed",
         conversationId: "conversation-1",
@@ -470,7 +498,7 @@ describe("AI Gateway text-only executor", () => {
     ])
   })
 
-  test("lets native OpenAI-compatible runners resolve keychain credentials before reporting setup as missing", async () => {
+  test("lets native OpenAI-compatible runners resolve local file credentials before reporting setup as missing", async () => {
     const calls: Parameters<AiTextStreamRunner>[0][] = []
     const runTextStream: AiTextStreamRunner = (request) => {
       calls.push(request)
