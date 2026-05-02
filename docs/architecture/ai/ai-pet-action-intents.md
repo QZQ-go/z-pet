@@ -226,14 +226,14 @@ AI 可触发能力应按风险分层：
 当前代码已落地的最小切片：
 
 - `src/ai/ai-chat-events.ts` 定义最小 `PetActionIntent` 与 `pet-action-suggested` 事件；
-- `src/ai/ai-gateway.ts` 可以通过本地 classifier 生成低风险动作建议；
+- `src/ai/ai-gateway.ts` 可以消费 provider-native 动作建议，并通过本地 classifier 生成低风险动作建议兜底；
 - `src/pet-action-dispatcher.ts` 对动作意图做 allowlist、fallback 和 reject 裁决，并在回调前净化为 canonical intent；
 - `src/pet-chat-app.ts` / `src/pet-chat-bootstrap.ts` 只透传动作建议回调，不直接执行动作；
 - `src/pet-chat-action-events.ts` 把 chat window 中的 `pet-action-suggested` 广播为应用级事件；
 - `src/pet-chat-action-runtime-adapter.ts` 在主桌宠窗口内复用 dispatcher，把 accepted action token 转成 `play-action-group` runtime command；
 - `src/pet-runtime.ts` 通过 `play-action-group` command 播放受控动作组或表情动作组，并在短暂表现后回到主线状态。
 
-当前尚未落地：provider-native tool/function calling adapter、structured JSON side-channel、MCP / OpenClaw adapter、更完整的动作建议审计日志与权限 UI。
+当前已经落地 OpenAI-compatible / WeCode Responses API 的首个 provider-native `suggest_pet_action` tool calling 切片；尚未落地：Anthropic / Gemini 等多 provider tool calling adapter、structured JSON side-channel、MCP / OpenClaw adapter、更完整的动作建议审计日志与权限 UI。
 
 ## Future Extensions
 

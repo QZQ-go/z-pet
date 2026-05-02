@@ -23,7 +23,7 @@
 4. 模型、上下文长度、输出长度、是否支持 tool call / reasoning / vision 等能力通过 metadata 进入 gateway，而不是散落在 UI 判断里。
 5. Provider-specific 差异只允许存在于 gateway 内部的 adapter / transform 层。
 
-第一阶段只启用 text streaming chat。tool call、reasoning、vision、audio、PDF 等模型能力可以进入 metadata，但只作为后续扩展信息，不作为第一版聊天 UI 或桌宠表现的默认依赖。后续如果启用 tool call，也只能在 AI Gateway 内部转换为 provider-neutral 的应用级事件或 `PetActionIntent`，不能让下游依赖 provider 私有工具协议。
+第一阶段默认仍以 text streaming chat 为基础能力。OpenAI-compatible / WeCode 路径已经启用首个低风险 `suggest_pet_action` tool calling 切片；如果 endpoint 不支持 `tools` 参数，native command 会降级重试无工具请求，让文本聊天和本地 classifier 兜底继续工作。tool call、reasoning、vision、audio、PDF 等更完整模型能力可以进入 metadata，但不能让下游依赖 provider 私有工具协议；启用的 tool call 也只能在 AI Gateway 内部转换为 provider-neutral 的应用级事件或 `PetActionIntent`。
 
 长期上可以参考 OpenCode 的分层方式：Models.dev 或同类模型元数据提供 provider / model 信息，AI SDK provider 包负责主流请求和流式协议，应用自己维护本地 provider / model 连接设置、凭据和兼容转换。
 
@@ -98,7 +98,7 @@ WeCode / OpenCode 默认连接也应作为 `openai-compatible` 的一组默认�
 - 是否支持 tool call
 - 是否支持 reasoning 或 provider-specific thinking 字段
 
-桌宠聊天第一阶段只需要 text streaming；其他能力可以作为 metadata 保留，但不应让第一版 UI 依赖尚未实现的能力。
+桌宠聊天第一阶段以 text streaming 为基础能力；OpenAI-compatible / WeCode 的低风险动作建议 tool calling 已作为受控切片启用。其他能力可以作为 metadata 保留，但不应让第一版 UI 依赖尚未实现的能力。
 
 ### Provider Adapter
 
@@ -114,7 +114,7 @@ WeCode / OpenCode 默认连接也应作为 `openai-compatible` 的一组默认�
 
 如果某个 provider 不在内置集合中，优先让用户配置 OpenAI-compatible endpoint，而不是立即引入新的私有协议。
 
-当前代码位置：`src/ai/ai-tauri-text-chat-runner.ts` 和 `src-tauri/src/lib.rs`。默认 runner 对 OpenAI-compatible 聊天调用 Tauri command；Rust 侧按 WeCode / OpenAI-compatible 链路使用 OpenAI Responses API `/v1/responses`，请求体使用 `input`、`reasoning`、`store` 与 `stream`。其他 provider 仍可通过 `src/ai/ai-sdk-text-stream-runner.ts` 作为兼容 fallback，按 provider 动态 import 对应 SDK 包。
+当前代码位置：`src/ai/ai-tauri-text-chat-runner.ts` 和 `src-tauri/src/lib.rs`。默认 runner 对 OpenAI-compatible 聊天调用 Tauri command；Rust 侧按 WeCode / OpenAI-compatible 链路使用 OpenAI Responses API `/v1/responses`，请求体使用 `input`、`reasoning`、`tools`、`store` 与 `stream`，并在 `tools` 不被 endpoint 支持时重试无工具请求。其他 provider 仍可通过 `src/ai/ai-sdk-text-stream-runner.ts` 作为兼容 fallback，按 provider 动态 import 对应 SDK 包。
 
 ### Provider Transform
 
@@ -138,7 +138,7 @@ Transform 只能输出 gateway 内部统一事件，不应把 provider 原始响
 2. AI Gateway 从本机 credential 边界读取 provider key 或连接信息。
 3. Provider Registry 校验 provider，并把 provider / model 交给 adapter。
 4. Provider Adapter 对默认 OpenAI-compatible 聊天调用 Tauri command，由 Rust 从 keychain 读取 key，并按 OpenAI Responses API `/v1/responses` 发起 provider 请求；其他 provider 可走 SDK fallback。
-5. Provider Transform 把 Tauri command / SDK / provider 响应转成 gateway 内部统一 stream。
+5. Provider Transform 把 Tauri command / SDK / provider 响应转成 gateway 内部统一 stream；OpenAI-compatible / WeCode 的 `suggest_pet_action` tool call 会先被规范化为动作建议 chunk。
 6. AI Gateway 输出应用级 chat event，交给聊天 UI 消费。
 
 接入 suite-scoped persona / prompt 时，应把它作为 Gateway 入参或上游上下文装配步骤加入，不应让 provider adapter 直接读取套组数据；具体 provider / model / baseURL 仍来自 app-scoped settings。
