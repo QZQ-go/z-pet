@@ -14,6 +14,7 @@ export const PET_ACTION_DISPATCHER_ACTION_TOKENS = [
   'rest-phone',
   'rest-tiptoe',
   'rest-popsicle',
+  'rest-looking',
   'expression',
   'expression-singing',
   'expression-crying',

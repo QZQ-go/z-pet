@@ -45,6 +45,7 @@ export type PetRuntimeActionGroupMode = Extract<
   | 'rest-phone'
   | 'rest-tiptoe'
   | 'rest-popsicle'
+  | 'rest-looking'
   | 'expression'
   | 'expression-singing'
   | 'expression-crying'

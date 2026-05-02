@@ -91,6 +91,87 @@ describe('pet chat action runtime adapter', () => {
 		});
 	});
 
+	it('falls back emotion-only chat action suggestions to a visible runtime action group', async () => {
+		const dispatch = vi.fn(async (_command: TestPlayActionGroupCommand): Promise<void> => {});
+		const event: AiPetActionSuggestedEvent = {
+			...expressionEvent,
+			intent: {
+				...expressionEvent.intent,
+				actionToken: undefined,
+				emotion: 'happy',
+				fallbackEmotion: 'happy',
+			},
+		};
+
+		const result = await dispatchPetChatActionSuggestedToRuntime(event, {
+			availableActionTokens: expressionActionTokens,
+			dispatchRuntimeCommand: dispatch,
+		});
+
+		expect(result).toEqual({
+			status: 'fallback-emotion',
+			emotion: 'happy',
+			reason: 'emotion-only-intent',
+		});
+		expect(dispatch).toHaveBeenCalledWith({
+			type: 'play-action-group',
+			actionToken: 'expression',
+		});
+	});
+
+	it('falls back unavailable chat action suggestions to a visible runtime action group', async () => {
+		const dispatch = vi.fn(async (_command: TestPlayActionGroupCommand): Promise<void> => {});
+		const event: AiPetActionSuggestedEvent = {
+			...expressionEvent,
+			intent: {
+				...expressionEvent.intent,
+				actionToken: 'expression-angry',
+				emotion: 'happy',
+				fallbackEmotion: 'happy',
+			},
+		};
+
+		const result = await dispatchPetChatActionSuggestedToRuntime(event, {
+			availableActionTokens: ['expression'],
+			dispatchRuntimeCommand: dispatch,
+		});
+
+		expect(result).toEqual({
+			status: 'fallback-emotion',
+			emotion: 'happy',
+			reason: 'action-unavailable',
+		});
+		expect(dispatch).toHaveBeenCalledWith({
+			type: 'play-action-group',
+			actionToken: 'expression',
+		});
+	});
+
+	it('does not dispatch fallback emotion commands when no visible fallback action token is available', async () => {
+		const dispatch = vi.fn(async (_command: TestPlayActionGroupCommand): Promise<void> => {});
+		const event: AiPetActionSuggestedEvent = {
+			...expressionEvent,
+			intent: {
+				...expressionEvent.intent,
+				actionToken: undefined,
+				emotion: 'sleepy',
+				fallbackEmotion: 'sleepy',
+			},
+		};
+
+		const result = await dispatchPetChatActionSuggestedToRuntime(event, {
+			availableActionTokens: ['expression'],
+			dispatchRuntimeCommand: dispatch,
+		});
+
+		expect(result).toEqual({
+			status: 'fallback-emotion',
+			emotion: 'sleepy',
+			reason: 'emotion-only-intent',
+		});
+		expect(dispatch).not.toHaveBeenCalled();
+	});
+
 	it('does not dispatch runtime commands for rejected chat action suggestions', async () => {
 		const dispatch = vi.fn(async (_command: TestPlayActionGroupCommand): Promise<void> => {});
 

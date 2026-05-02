@@ -1,11 +1,22 @@
+import type { AiPetEmotion } from './ai/ai-chat-events';
 import {
 	dispatchPetActionIntent,
+	PET_ACTION_DISPATCHER_ACTION_TOKENS,
 	type PetActionDispatcherActionToken,
 	type PetActionDispatchResult,
 } from './pet-action-dispatcher';
 import type { PetRuntimeCommand } from './pet-runtime-contract';
 
 type PlayActionGroupCommand = Extract<PetRuntimeCommand, { type: 'play-action-group' }>;
+
+const FALLBACK_ACTION_TOKENS_BY_EMOTION: Record<AiPetEmotion, readonly PetActionDispatcherActionToken[]> = {
+	happy: ['expression', 'expression-singing'],
+	sad: ['expression-crying', 'expression'],
+	shy: ['feedback-shy', 'expression'],
+	confused: ['expression', 'expression-angry'],
+	sleepy: ['rest-looking', 'rest-phone'],
+	neutral: ['expression'],
+};
 
 export interface DispatchPetChatActionSuggestedToRuntimeOptions {
 	availableActionTokens?: readonly string[];
@@ -22,6 +33,17 @@ function getIntentFromSuggestedEvent(event: unknown): unknown {
 	}
 
 	return event.intent;
+}
+
+function resolveFallbackActionToken(
+	emotion: AiPetEmotion,
+	availableActionTokens: readonly string[] | undefined,
+): PetActionDispatcherActionToken | undefined {
+	const availableActionTokenSet = new Set(availableActionTokens ?? PET_ACTION_DISPATCHER_ACTION_TOKENS);
+
+	return FALLBACK_ACTION_TOKENS_BY_EMOTION[emotion].find((actionToken) =>
+		availableActionTokenSet.has(actionToken),
+	);
 }
 
 export async function dispatchPetChatActionSuggestedToRuntime(
@@ -41,6 +63,16 @@ export async function dispatchPetChatActionSuggestedToRuntime(
 			type: 'play-action-group',
 			actionToken: acceptedActionToken,
 		});
+	}
+
+	if (result.status === 'fallback-emotion') {
+		const fallbackActionToken = resolveFallbackActionToken(result.emotion, options.availableActionTokens);
+		if (fallbackActionToken) {
+			await options.dispatchRuntimeCommand({
+				type: 'play-action-group',
+				actionToken: fallbackActionToken,
+			});
+		}
 	}
 
 	return result;
