@@ -3,6 +3,7 @@ use keyring::Entry;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::{
+    collections::HashMap,
     fs,
     path::{Component, Path, PathBuf},
     time::Duration,
@@ -76,6 +77,10 @@ const APP_DATA_ASSET_ROOT_DIRECTORY: &str = "pet-images";
 const APP_DATA_ASSET_INDEX_FILE: &str = "installed-assets.json";
 const MAX_APP_DATA_ASSET_FILE_BYTES: u64 = 25 * 1024 * 1024;
 const MAX_SUITE_PACKAGE_FILE_BYTES: usize = 100 * 1024 * 1024;
+const AI_LOCAL_CREDENTIALS_DIRECTORY: &str = ".zpet";
+const AI_LOCAL_CREDENTIALS_FILE: &str = "credentials.json";
+const AI_LOCAL_CREDENTIALS_TEMP_FILE: &str = "credentials.json.tmp";
+const MAX_AI_LOCAL_CREDENTIALS_FILE_BYTES: u64 = 64 * 1024;
 const AI_KEYCHAIN_SERVICE: &str = "z-pet.ai";
 const AI_HTTP_USER_AGENT: &str = "z-pet/0.1.0";
 const AI_PROVIDER_IDS: [&str; 5] = [
@@ -172,6 +177,19 @@ struct AiConnectionDiagnostic {
     credential_source: String,
     status_code: Option<u16>,
     error_kind: Option<String>,
+}
+
+#[derive(Deserialize, Serialize)]
+struct AiLocalCredentialsFile {
+    version: u8,
+    providers: HashMap<String, AiLocalCredentialEntry>,
+}
+
+#[derive(Deserialize, Serialize)]
+struct AiLocalCredentialEntry {
+    #[serde(rename = "type")]
+    credential_type: String,
+    value: String,
 }
 
 #[tauri::command]
@@ -366,6 +384,175 @@ fn ai_delete_credential(provider_id: String) -> Result<(), String> {
     }
 }
 
+fn local_credentials_root_path() -> Result<PathBuf, String> {
+    let home = std::env::var_os("HOME")
+        .or_else(|| std::env::var_os("USERPROFILE"))
+        .ok_or_else(|| "User home directory was not found".to_string())?;
+
+    Ok(PathBuf::from(home).join(AI_LOCAL_CREDENTIALS_DIRECTORY))
+}
+
+fn local_credentials_file_path() -> Result<PathBuf, String> {
+    Ok(local_credentials_root_path()?.join(AI_LOCAL_CREDENTIALS_FILE))
+}
+
+fn set_private_directory_permissions(path: &Path) -> Result<(), String> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(path, fs::Permissions::from_mode(0o700))
+            .map_err(|error| error.to_string())?;
+    }
+
+    Ok(())
+}
+
+fn set_private_file_permissions(path: &Path) -> Result<(), String> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(path, fs::Permissions::from_mode(0o600))
+            .map_err(|error| error.to_string())?;
+    }
+
+    Ok(())
+}
+
+fn reject_symlink_path(path: &Path, message: &str) -> Result<(), String> {
+    if path
+        .symlink_metadata()
+        .map(|metadata| metadata.file_type().is_symlink())
+        .unwrap_or(false)
+    {
+        return Err(message.to_string());
+    }
+
+    Ok(())
+}
+
+fn prepare_local_credentials_parent(path: &Path) -> Result<&Path, String> {
+    let root = path
+        .parent()
+        .ok_or_else(|| "Invalid local credentials parent".to_string())?;
+
+    if root
+        .symlink_metadata()
+        .map(|metadata| metadata.file_type().is_symlink())
+        .unwrap_or(false)
+    {
+        return Err("Local credentials directory must not be a symlink".to_string());
+    }
+
+    fs::create_dir_all(root).map_err(|error| error.to_string())?;
+    set_private_directory_permissions(root)?;
+    Ok(root)
+}
+
+fn sanitize_ai_local_credentials(
+    credentials: HashMap<String, String>,
+) -> Result<HashMap<String, String>, String> {
+    let mut sanitized = HashMap::new();
+
+    for (provider_id, credential) in credentials {
+        let provider_id = validate_ai_provider_id(&provider_id)?.to_string();
+        let credential = credential.trim().to_string();
+
+        if !credential.is_empty() {
+            sanitized.insert(provider_id, credential);
+        }
+    }
+
+    Ok(sanitized)
+}
+
+fn read_local_credentials_file(path: &Path) -> Result<HashMap<String, String>, String> {
+    prepare_local_credentials_parent(path)?;
+
+    if !path.exists() {
+        return Ok(HashMap::new());
+    }
+
+    reject_symlink_path(path, "Local credentials file must not be a symlink")?;
+    set_private_file_permissions(path)?;
+
+    let metadata = fs::metadata(path).map_err(|error| error.to_string())?;
+    if !metadata.is_file() || metadata.len() > MAX_AI_LOCAL_CREDENTIALS_FILE_BYTES {
+        return Err("Invalid local credentials file".to_string());
+    }
+
+    let text = fs::read_to_string(path).map_err(|error| error.to_string())?;
+    let parsed: AiLocalCredentialsFile = serde_json::from_str(&text).map_err(|error| error.to_string())?;
+    let mut credentials = HashMap::new();
+
+    for (provider_id, entry) in parsed.providers {
+        if entry.credential_type != "apiKey" {
+            continue;
+        }
+
+        if validate_ai_provider_id(&provider_id).is_err() {
+            continue;
+        }
+
+        let value = entry.value.trim().to_string();
+        if !value.is_empty() {
+            credentials.insert(provider_id, value);
+        }
+    }
+
+    Ok(credentials)
+}
+
+fn write_local_credentials_file(
+    path: &Path,
+    credentials: HashMap<String, String>,
+) -> Result<(), String> {
+    let root = prepare_local_credentials_parent(path)?;
+    let temp_path = root.join(AI_LOCAL_CREDENTIALS_TEMP_FILE);
+    reject_symlink_path(path, "Local credentials file must not be a symlink")?;
+    reject_symlink_path(&temp_path, "Local credentials temp file must not be a symlink")?;
+
+    let providers = sanitize_ai_local_credentials(credentials)?
+        .into_iter()
+        .map(|(provider_id, value)| {
+            (
+                provider_id,
+                AiLocalCredentialEntry {
+                    credential_type: "apiKey".to_string(),
+                    value,
+                },
+            )
+        })
+        .collect::<HashMap<_, _>>();
+    let payload = AiLocalCredentialsFile {
+        version: 1,
+        providers,
+    };
+    let text = serde_json::to_string_pretty(&payload).map_err(|error| error.to_string())?;
+
+    fs::write(&temp_path, format!("{}\n", text)).map_err(|error| error.to_string())?;
+    set_private_file_permissions(&temp_path)?;
+    fs::rename(&temp_path, path).map_err(|error| error.to_string())?;
+    set_private_file_permissions(path)?;
+    Ok(())
+}
+
+#[tauri::command]
+fn ai_read_local_credentials() -> Result<HashMap<String, String>, String> {
+    let path = local_credentials_file_path()?;
+    read_local_credentials_file(&path)
+}
+
+#[tauri::command]
+fn ai_write_local_credentials(credentials: HashMap<String, String>) -> Result<(), String> {
+    let path = local_credentials_file_path()?;
+    write_local_credentials_file(&path, credentials)
+}
+
+fn ai_get_local_credential(provider_id: String) -> Result<Option<String>, String> {
+    let provider_id = validate_ai_provider_id(&provider_id)?.to_string();
+    Ok(ai_read_local_credentials()?.remove(&provider_id))
+}
+
 fn map_ai_http_status(status: reqwest::StatusCode, body: &str) -> String {
     let normalized_body = body.to_lowercase();
     let mentions_invalid_credential = normalized_body.contains("api key")
@@ -466,7 +653,7 @@ async fn ai_complete_text_chat(
         return Err("unsupported-capability".to_string());
     }
 
-    let credentials = ai_get_credential(provider_id)?
+    let credentials = ai_get_local_credential(provider_id)?
         .map(|value| value.trim().to_string())
         .filter(|value| !value.is_empty())
         .into_iter()
@@ -504,13 +691,13 @@ async fn ai_test_connection(
             model_id,
             base_url: redacted_base_url,
             endpoint_kind: "responses".to_string(),
-            credential_source: "z-pet-keychain".to_string(),
+            credential_source: "z-pet-local-file".to_string(),
             status_code: None,
             error_kind: Some("unsupported-capability".to_string()),
         });
     }
 
-    let credential = ai_get_credential(provider_id.clone())?
+    let credential = ai_get_local_credential(provider_id.clone())?
         .map(|value| value.trim().to_string())
         .filter(|value| !value.is_empty());
 
@@ -553,7 +740,7 @@ async fn test_openai_compatible_connection(
                 model_id,
                 base_url: redact_ai_connection_base_url(base_url),
                 endpoint_kind: "responses".to_string(),
-                credential_source: "z-pet-keychain".to_string(),
+                credential_source: "z-pet-local-file".to_string(),
                 status_code: None,
                 error_kind: Some("provider-unavailable".to_string()),
             };
@@ -585,7 +772,7 @@ async fn test_openai_compatible_connection(
                     model_id,
                     base_url: redact_ai_connection_base_url(base_url),
                     endpoint_kind: "responses".to_string(),
-                    credential_source: "z-pet-keychain".to_string(),
+                    credential_source: "z-pet-local-file".to_string(),
                     status_code: None,
                     error_kind: Some(map_ai_transport_error(error)),
                 };
@@ -600,7 +787,7 @@ async fn test_openai_compatible_connection(
                 model_id,
                 base_url: redact_ai_connection_base_url(base_url),
                 endpoint_kind: "responses".to_string(),
-                credential_source: "z-pet-keychain".to_string(),
+                credential_source: "z-pet-local-file".to_string(),
                 status_code: Some(status.as_u16()),
                 error_kind: None,
             };
@@ -622,7 +809,7 @@ async fn test_openai_compatible_connection(
         model_id,
         base_url: redact_ai_connection_base_url(base_url),
         endpoint_kind: "responses".to_string(),
-        credential_source: "z-pet-keychain".to_string(),
+        credential_source: "z-pet-local-file".to_string(),
         status_code: last_status_code,
         error_kind: last_error_kind,
     }
@@ -777,9 +964,8 @@ fn create_suggest_pet_action_tool() -> OpenAiResponsesTool {
     OpenAiResponsesTool {
         tool_type: "function".to_string(),
         name: "suggest_pet_action".to_string(),
-        description:
-            "Suggest one safe, low-risk desktop pet expression or action for z-pet to consider."
-                .to_string(),
+        description: "Suggest one safe, low-risk visible desktop pet expression or action only when the user explicitly asks the pet to play, show, perform, or react with a visual action. Do not call this tool for follow-up questions about what just happened or for ordinary mood questions."
+            .to_string(),
         parameters: serde_json::json!({
             "type": "object",
             "additionalProperties": false,
@@ -1202,6 +1388,125 @@ mod tests {
     }
 
     #[test]
+    fn local_credentials_file_round_trips_sanitized_provider_keys() {
+        let root = create_test_root();
+        let path = root.join(AI_LOCAL_CREDENTIALS_FILE);
+        let mut credentials = HashMap::new();
+        credentials.insert("openai".to_string(), " stored-openai-key ".to_string());
+        credentials.insert("anthropic".to_string(), "   ".to_string());
+
+        write_local_credentials_file(&path, credentials).expect("credentials should be written");
+
+        let stored = fs::read_to_string(&path).expect("credentials file should exist");
+        assert!(stored.contains("\"version\": 1"));
+        assert!(stored.contains("\"providers\""));
+        assert!(stored.contains("stored-openai-key"));
+        assert!(!stored.contains(" stored-openai-key "));
+        assert_eq!(
+            read_local_credentials_file(&path).expect("credentials should be read"),
+            HashMap::from([("openai".to_string(), "stored-openai-key".to_string())])
+        );
+
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn local_credentials_file_ignores_unknown_blank_and_non_api_key_entries() {
+        let root = create_test_root();
+        let path = root.join(AI_LOCAL_CREDENTIALS_FILE);
+        fs::write(
+            &path,
+            r#"{
+  "version": 1,
+  "providers": {
+    "openai": { "type": "apiKey", "value": " stored-openai-key " },
+    "anthropic": { "type": "apiKey", "value": "   " },
+    "gemini": { "type": "oauth", "value": "ignored-token" },
+    "unknown": { "type": "apiKey", "value": "ignored-key" }
+  }
+}
+"#,
+        )
+        .expect("credentials fixture should be written");
+
+        assert_eq!(
+            read_local_credentials_file(&path).expect("credentials should be read"),
+            HashMap::from([("openai".to_string(), "stored-openai-key".to_string())])
+        );
+
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn local_credentials_read_rejects_symlinked_parent_directory() {
+        let root = create_test_root();
+        let real_credentials_root = root.join("real-zpet");
+        fs::create_dir_all(&real_credentials_root).expect("real credentials dir should exist");
+        let symlink_credentials_root = root.join(AI_LOCAL_CREDENTIALS_DIRECTORY);
+
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(&real_credentials_root, &symlink_credentials_root)
+            .expect("credentials dir symlink should be created");
+        #[cfg(windows)]
+        std::os::windows::fs::symlink_dir(&real_credentials_root, &symlink_credentials_root)
+            .expect("credentials dir symlink should be created");
+
+        let path = symlink_credentials_root.join(AI_LOCAL_CREDENTIALS_FILE);
+        fs::write(
+            real_credentials_root.join(AI_LOCAL_CREDENTIALS_FILE),
+            r#"{"version":1,"providers":{"openai":{"type":"apiKey","value":"stored-openai-key"}}}"#,
+        )
+        .expect("credentials fixture should be written through real directory");
+
+        assert!(read_local_credentials_file(&path).is_err());
+
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn local_credentials_read_tightens_existing_file_and_directory_permissions() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let root = create_test_root();
+        let path = root.join(AI_LOCAL_CREDENTIALS_FILE);
+        fs::write(
+            &path,
+            r#"{"version":1,"providers":{"openai":{"type":"apiKey","value":"stored-openai-key"}}}"#,
+        )
+        .expect("credentials fixture should be written");
+        fs::set_permissions(&root, fs::Permissions::from_mode(0o755))
+            .expect("wide directory permissions should be set");
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o644))
+            .expect("wide file permissions should be set");
+
+        let credentials = read_local_credentials_file(&path).expect("credentials should be read");
+
+        assert_eq!(
+            credentials,
+            HashMap::from([("openai".to_string(), "stored-openai-key".to_string())])
+        );
+        assert_eq!(
+            fs::metadata(&root)
+                .expect("directory metadata should be readable")
+                .permissions()
+                .mode()
+                & 0o777,
+            0o700,
+        );
+        assert_eq!(
+            fs::metadata(&path)
+                .expect("file metadata should be readable")
+                .permissions()
+                .mode()
+                & 0o777,
+            0o600,
+        );
+
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
     fn wecode_model_candidates_try_prefixed_and_direct_model_ids() {
         assert_eq!(
             wecode_model_candidates("openai/gpt-5.5"),
@@ -1364,6 +1669,14 @@ mod tests {
             .contains("tool_call_id"));
         let request = request_receiver.recv().expect("request should be captured");
         assert_eq!(request.body["tools"][0]["name"], "suggest_pet_action");
+        assert!(request.body["tools"][0]["description"]
+            .as_str()
+            .expect("tool description should be a string")
+            .contains("only when the user explicitly asks"));
+        assert!(request.body["tools"][0]["description"]
+            .as_str()
+            .expect("tool description should be a string")
+            .contains("Do not call this tool for follow-up questions"));
         assert_eq!(
             request.body["tools"][0]["parameters"]["required"],
             serde_json::json!(["actionToken"])
@@ -1968,6 +2281,8 @@ pub fn run() {
             ai_get_credential,
             ai_set_credential,
             ai_delete_credential,
+            ai_read_local_credentials,
+            ai_write_local_credentials,
             ai_test_connection,
             ai_complete_text_chat
         ])
