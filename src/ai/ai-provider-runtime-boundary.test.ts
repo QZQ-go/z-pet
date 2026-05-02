@@ -13,6 +13,16 @@ describe("AI provider runtime boundary", () => {
     expect(responderSource).toContain("createTauriAiTextStreamRunner")
   })
 
+  test("uses the local z-pet credentials file as the default persisted AI credential backend", () => {
+    const mainSource = readProjectFile("../main.ts")
+    const responderSource = readProjectFile("../pet-chat-ai-responder.ts")
+
+    expect(mainSource).toContain("createTauriLocalFileAiCredentialPersistence")
+    expect(mainSource).not.toContain("createTauriKeychainAiCredentialPersistence")
+    expect(responderSource).toContain("createTauriLocalFileAiCredentialPersistence")
+    expect(responderSource).not.toContain("createTauriKeychainAiCredentialPersistence")
+  })
+
   test("keeps provider modules lazy until the chat view mounts", () => {
     const mainSource = readProjectFile("../main.ts")
     const bootstrapSource = readProjectFile("../pet-chat-bootstrap.ts")
@@ -39,6 +49,8 @@ describe("AI provider runtime boundary", () => {
     const diagnosticRunnerSource = readProjectFile("./ai-tauri-connection-test-runner.ts")
 
     expect(tauriLibSource).toContain("ai_test_connection")
+    expect(tauriLibSource).toContain("ai_read_local_credentials")
+    expect(tauriLibSource).toContain("AI_LOCAL_CREDENTIALS_FILE")
     expect(tauriLibSource).toContain("AiConnectionDiagnostic")
     expect(tauriLibSource).toContain("AI_CONNECTION_TEST_TIMEOUT")
     expect(tauriLibSource).toContain(".timeout(AI_CONNECTION_TEST_TIMEOUT)")

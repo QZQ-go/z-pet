@@ -86,9 +86,9 @@ void (async () => {
 
 		try {
 			const { createPersistentAiCredentialStore } = await import("./ai/ai-credential-store");
-			const { createTauriKeychainAiCredentialPersistence } = await import("./ai/ai-tauri-credential-persistence");
+			const { createTauriLocalFileAiCredentialPersistence } = await import("./ai/ai-tauri-credential-persistence");
 
-			aiCredentialStore = await createPersistentAiCredentialStore(createTauriKeychainAiCredentialPersistence());
+			aiCredentialStore = await createPersistentAiCredentialStore(createTauriLocalFileAiCredentialPersistence());
 		} catch {
 			aiCredentialStore = undefined;
 		}

@@ -7,7 +7,7 @@ import {
   createDefaultAiSettingsSnapshot,
   createStorageAiSettingsStore,
 } from './ai/ai-settings-store';
-import { createTauriKeychainAiCredentialPersistence } from './ai/ai-tauri-credential-persistence';
+import { createTauriLocalFileAiCredentialPersistence } from './ai/ai-tauri-credential-persistence';
 import { createTauriAiTextStreamRunner } from './ai/ai-tauri-text-chat-runner';
 import {
   createPetAiRuntimeCapabilityPrompt,
@@ -81,7 +81,7 @@ export async function createDefaultPetChatAiResponder(
       ? createDefaultAiSettingsSnapshot()
       : createStorageAiSettingsStore(window.localStorage).getSnapshot());
   const credentialStore = input.credentialStore
-    ?? await createPersistentAiCredentialStore(createTauriKeychainAiCredentialPersistence());
+    ?? await createPersistentAiCredentialStore(createTauriLocalFileAiCredentialPersistence());
   const service = createAiGatewayService({
     env: input.env ?? {},
     credentialStore,
