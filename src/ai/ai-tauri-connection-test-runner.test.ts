@@ -17,7 +17,7 @@ describe("Tauri AI connection test runner", () => {
           modelId: "openai/gpt-5.5",
           baseURL: "https://api.wecodemaster.com",
           endpointKind: "responses",
-          credentialSource: "z-pet-keychain",
+          credentialSource: "z-pet-local-file",
         }
       },
     })
@@ -33,7 +33,7 @@ describe("Tauri AI connection test runner", () => {
       modelId: "openai/gpt-5.5",
       baseURL: "https://api.wecodemaster.com",
       endpointKind: "responses",
-      credentialSource: "z-pet-keychain",
+      credentialSource: "z-pet-local-file",
     })
 
     expect(calls).toEqual([
@@ -66,7 +66,7 @@ describe("Tauri AI connection test runner", () => {
       modelId: "openai/gpt-5.5",
       baseURL: "https://api.wecodemaster.com",
       endpointKind: "responses",
-      credentialSource: "z-pet-keychain",
+      credentialSource: "z-pet-local-file",
       errorKind: "invalid-credential",
     })
   })

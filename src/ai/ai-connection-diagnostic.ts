@@ -3,7 +3,7 @@ import type { AiTextStreamProviderId } from "./ai-provider-registry"
 
 export type AiConnectionEndpointKind = "responses" | "sdk-adapter"
 
-export type AiConnectionCredentialSource = "z-pet-keychain" | "stored" | "env-var" | "missing"
+export type AiConnectionCredentialSource = "z-pet-local-file" | "z-pet-keychain" | "stored" | "env-var" | "missing"
 
 export type AiConnectionDiagnostic = {
   ok: boolean

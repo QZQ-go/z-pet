@@ -67,7 +67,7 @@ export function createTauriAiConnectionTestRunner(
         modelId: request.modelId,
         baseURL: redactAiConnectionBaseURL(request.baseURL),
         endpointKind: getAiConnectionEndpointKind(request.providerId),
-        credentialSource: "z-pet-keychain",
+        credentialSource: "z-pet-local-file",
         errorKind: isAiChatErrorKind(error) ? error : "provider-unavailable",
       }
     }

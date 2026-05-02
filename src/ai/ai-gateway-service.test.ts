@@ -275,7 +275,7 @@ describe("AI Gateway service", () => {
           modelId: request.modelId,
           baseURL: "https://api.wecodemaster.com",
           endpointKind: "responses",
-          credentialSource: "z-pet-keychain",
+          credentialSource: "z-pet-local-file",
         })
       },
     })
@@ -290,7 +290,7 @@ describe("AI Gateway service", () => {
       modelId: "openai/gpt-5.5",
       baseURL: "https://api.wecodemaster.com",
       endpointKind: "responses",
-      credentialSource: "z-pet-keychain",
+      credentialSource: "z-pet-local-file",
     })
 
     expect(calls).toEqual([
