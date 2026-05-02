@@ -50,6 +50,26 @@ function formatDurationLabel(durationMs: number): string {
   return Number.isInteger(seconds) ? `${seconds} 秒` : `${seconds.toFixed(1)} 秒`;
 }
 
+function renderSettingsAssetPreview({
+  slot,
+  label,
+  source,
+}: {
+  slot: PetVisualSlot;
+  label: string;
+  source: string;
+}): string {
+  const hasSource = source.trim().length > 0;
+  const sourceAttribute = hasSource ? ` src="${source}"` : '';
+
+  return `
+    <span class="pet-settings-asset-card__preview-frame">
+      <img class="pet-settings-asset-card__preview" data-settings-preview="${slot}"${sourceAttribute} alt="${label}"${hasSource ? '' : ' hidden'} />
+      <span class="pet-settings-asset-card__empty-preview" data-settings-empty-preview="${slot}"${hasSource ? ' hidden' : ''}>未配置素材</span>
+    </span>
+  `.trim();
+}
+
 export function renderPetMotionLayerStack(imageMarkup: string): string {
   return `
     <div class="pet-motion-frame" data-pet-motion-layer="frame">
@@ -139,7 +159,11 @@ export function renderPetStage({
             <div class="pet-settings-assets">
               ${petVisualSlots.map(({ slot, label }) => `
                 <article class="pet-settings-asset-card">
-                  <img class="pet-settings-asset-card__preview" data-settings-preview="${slot}" src="${settingsUi?.appearancePreviewSources[slot] ?? ''}" alt="${label}" />
+                  ${renderSettingsAssetPreview({
+                    slot,
+                    label,
+                    source: settingsUi?.appearancePreviewSources[slot] ?? '',
+                  })}
                   <div class="pet-settings-asset-card__copy">
                     <h4>${label}</h4>
                     <p data-settings-status="${slot}">${settingsUi?.customizedSlots[slot] ? '已自定义素材' : '当前使用默认素材'}</p>

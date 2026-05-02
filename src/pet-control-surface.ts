@@ -281,10 +281,26 @@ export function createPetControlSurface({
 
     supportedVisualSlots.forEach((slot) => {
       const previewSource = currentAppearancePreviewSources[slot] ?? '';
+      const hasPreviewSource = previewSource.trim().length > 0;
       const isCustomized = Boolean(activeAppearanceSources[slot]);
 
       if (appearancePreviews[slot]) {
-        appearancePreviews[slot]?.setAttribute('src', previewSource);
+        const preview = appearancePreviews[slot];
+        const emptyPreview = preview?.parentElement?.querySelector<HTMLElement>(`[data-settings-empty-preview="${slot}"]`);
+
+        if (hasPreviewSource) {
+          preview?.setAttribute('src', previewSource);
+          if (preview) {
+            preview.hidden = false;
+          }
+        } else {
+          preview?.removeAttribute('src');
+          if (preview) {
+            preview.hidden = true;
+          }
+        }
+
+        emptyPreview?.toggleAttribute('hidden', hasPreviewSource);
       }
 
       if (appearanceStatusTexts[slot]) {

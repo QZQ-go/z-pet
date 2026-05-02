@@ -1,8 +1,29 @@
 // @vitest-environment jsdom
 
 import { describe, expect, it } from 'vitest';
-import { createPetStageVisualSnapshot } from './pet-appearance';
+import { createPetStageVisualSnapshot, type PetVisualSlot } from './pet-appearance';
 import { renderPetMotionLayerStack, renderPetStage } from './pet-stage';
+
+function createStageAppearancePreviewSources(
+  overrides: Partial<Record<PetVisualSlot, string>> = {},
+): Record<PetVisualSlot, string> {
+  return {
+    idle: '/src/assets/pet-idle.webp',
+    working: '/src/assets/pet-working.webp',
+    'rest-phone': '/src/assets/pet-rest-phone.webp',
+    'rest-tiptoe': '/src/assets/pet-rest-tiptoe.webp',
+    'rest-popsicle': '/src/assets/pet-rest-popsicle.webp',
+    'rest-looking': '/src/assets/pet-rest-looking.webp',
+    'feedback-head-pat': '/src/assets/pet-feedback-head-pat.webp',
+    'feedback-shy': '/src/assets/pet-feedback-shy.webp',
+    'feedback-phone-call': '/src/assets/pet-feedback-phone-call.webp',
+    expression: '/src/assets/pet-expression.webp',
+    'expression-singing': '/src/assets/pet-expression-singing.webp',
+    'expression-crying': '/src/assets/pet-expression-crying.webp',
+    'expression-angry': '/src/assets/pet-expression-angry.webp',
+    ...overrides,
+  };
+}
 
 function renderStageDocument(markup: string): HTMLElement {
   const root = document.createElement('div');
@@ -234,21 +255,7 @@ describe('pet-stage', () => {
         isOpen: true,
         idleRestDelayMs: 20_000,
         restDurationMs: 5_000,
-        appearancePreviewSources: {
-          idle: '/src/assets/pet-idle.webp',
-          working: '/src/assets/pet-working.webp',
-          'rest-phone': '/src/assets/pet-rest-phone.webp',
-          'rest-tiptoe': '/src/assets/pet-rest-tiptoe.webp',
-          'rest-popsicle': '/src/assets/pet-rest-popsicle.webp',
-          'rest-looking': '/src/assets/pet-rest-looking.webp',
-          'feedback-head-pat': '/src/assets/pet-feedback-head-pat.webp',
-          'feedback-shy': '/src/assets/pet-feedback-shy.webp',
-          'feedback-phone-call': '/src/assets/pet-feedback-phone-call.webp',
-          expression: '/src/assets/pet-expression.webp',
-          'expression-singing': '/src/assets/pet-expression-singing.webp',
-          'expression-crying': '/src/assets/pet-expression-crying.webp',
-          'expression-angry': '/src/assets/pet-expression-angry.webp',
-        },
+        appearancePreviewSources: createStageAppearancePreviewSources(),
         customizedSlots: {},
       },
     });
@@ -275,6 +282,39 @@ describe('pet-stage', () => {
     expect(markup).toContain('data-settings-preview="expression-angry"');
     expect(markup).not.toContain('data-settings-preview="expression-angry-2"');
     expect(markup).toContain('表情');
+  });
+
+  it('renders blank settings asset previews without an empty image src', () => {
+    const markup = renderPetStage({
+      visualSnapshot: createPetStageVisualSnapshot({
+        mode: 'idle',
+        frontAssetSrc: '/src/assets/pet-idle.webp',
+        backAssetSrc: '/src/assets/pet-working.webp',
+      }),
+      settingsUi: {
+        isOpen: true,
+        idleRestDelayMs: 20_000,
+        restDurationMs: 5_000,
+        appearancePreviewSources: createStageAppearancePreviewSources({
+          expression: '',
+        }),
+        customizedSlots: {},
+      },
+    });
+    const root = renderStageDocument(markup);
+    const expressionPreview = root.querySelector<HTMLImageElement>(
+      'img[data-settings-preview="expression"]',
+    );
+    const emptyPreview = root.querySelector<HTMLElement>(
+      '[data-settings-empty-preview="expression"]',
+    );
+
+    expect(expressionPreview).not.toBeNull();
+    expect(expressionPreview?.hasAttribute('src')).toBe(false);
+    expect(expressionPreview?.hidden).toBe(true);
+    expect(emptyPreview).not.toBeNull();
+    expect(emptyPreview?.hidden).toBe(false);
+    expect(emptyPreview?.textContent).toContain('未配置素材');
   });
 
   it('keeps the resize overlay hidden when edit mode is off', () => {
