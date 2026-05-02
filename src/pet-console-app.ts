@@ -34,7 +34,10 @@ import {
 	type PetVisualSlot,
 	resolveAssetForSlot,
 } from "./pet-appearance";
-import { applySavedAppearanceSources } from "./pet-appearance-preferences";
+import {
+	applySavedAppearanceSources,
+	createSuiteScopedAppearanceSources,
+} from "./pet-appearance-preferences";
 import type { InstalledAssetRegistry } from "./pet-asset-registry";
 import type { BundledSystemGalleryItem } from "./pet-bundled-assets";
 import { createPetConsoleToastController } from "./pet-console-toast";
@@ -1131,6 +1134,14 @@ function renderActionEditorActionGroupPreviewMedia({
 	const escapedSlot = escapeHtml(slot);
 	const escapedName = escapeHtml(name);
 	const escapedPreviewSrc = escapeHtml(previewSrc);
+	const hasPreviewSource = previewSrc.trim().length > 0;
+
+	if (!hasPreviewSource) {
+		return renderActionEditorPreviewStage(
+			"runtime-idle",
+			renderActionEditorEmptyPreview({ slot, label: name }),
+		);
+	}
 
 	if (
 		slot === "idle" &&
@@ -1166,6 +1177,25 @@ function renderActionEditorActionGroupPreviewMedia({
 	);
 }
 
+function renderActionEditorEmptyPreview({
+	slot,
+	label,
+}: {
+	slot: string;
+	label: string;
+}): string {
+	return `
+		<span
+			class="pet-action-editor-empty-preview"
+			data-action-editor-empty-preview="${escapeHtml(slot)}"
+			role="img"
+			aria-label="${escapeHtml(label)} 未配置素材"
+		>
+			<span class="pet-action-editor-empty-preview__text">未配置素材</span>
+		</span>
+	`.trim();
+}
+
 function renderActionEditorPreviewStage(
 	previewStageType: "runtime-action" | "runtime-idle",
 	previewContent: string,
@@ -1199,6 +1229,11 @@ function renderActionEditorRuntimePreview({
 	const escapedSlot = escapeHtml(slot);
 	const escapedName = escapeHtml(name);
 	const escapedPreviewSrc = escapeHtml(previewSrc);
+
+	if (previewSrc.trim().length === 0) {
+		return renderActionEditorEmptyPreview({ slot, label: name });
+	}
+
 	const appliedActionAttribute =
 		appliedActionId === null
 			? ""
@@ -1780,7 +1815,11 @@ function renderActionEditorPickerItemsMarkup({
 					data-action-editor-picker-item-current="${item.id === activeCurrentItemId ? "true" : "false"}"
 					data-action-editor-picker-item-applied="${item.id === appliedItemId ? "true" : "false"}"
 				>
-					<img class="pet-gallery-card__image pet-action-editor-picker__item-image" src="${escapeHtml(item.src)}" alt="${title}" />
+					${
+						item.src.trim().length > 0
+							? `<img class="pet-gallery-card__image pet-action-editor-picker__item-image" src="${escapeHtml(item.src)}" alt="${title}" />`
+							: renderActionEditorEmptyPreview({ slot: item.id, label: title })
+					}
 					<span>${title}</span>
 				</button>
 			`.trim();
@@ -2701,7 +2740,10 @@ export function mountPetConsoleApp(
 	let isTestingAiConnection = false;
 	let appearanceConfig = applySavedAppearanceSources(
 		appearance,
-		preferences.appearanceSources,
+		createSuiteScopedAppearanceSources({
+			appearanceSources: preferences.appearanceSources,
+			suiteLibrary: preferences.suiteLibrary,
+		}),
 	);
 	let activeSection: PetConsoleSection = isPetConsoleSection(initialSection)
 		? initialSection
@@ -2847,7 +2889,10 @@ export function mountPetConsoleApp(
 		traitsDraft = createPetTraitsDraftFromPersona(preferences.aiPersona ?? createDefaultPetAiPersona());
 		appearanceConfig = applySavedAppearanceSources(
 			appearance,
-			preferences.appearanceSources,
+			createSuiteScopedAppearanceSources({
+				appearanceSources: preferences.appearanceSources,
+				suiteLibrary: preferences.suiteLibrary,
+			}),
 		);
 	}
 
@@ -2902,7 +2947,10 @@ export function mountPetConsoleApp(
 		const systemItems = createSystemGalleryItems(
 			applySavedAppearanceSources(
 				appearance,
-				preferencesSnapshot.appearanceSources,
+				createSuiteScopedAppearanceSources({
+					appearanceSources: preferencesSnapshot.appearanceSources,
+					suiteLibrary: preferencesSnapshot.suiteLibrary,
+				}),
 			),
 			createSuiteScopedBundledGalleryItems(bundledGalleryItems, activeSuite),
 		);

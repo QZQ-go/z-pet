@@ -3611,6 +3611,31 @@ describe("pet-console-app", () => {
 		expect(expressionSingingCard.textContent).toContain("唱歌表情组");
 	});
 
+	it("renders non-default suite blank expression action previews as an empty state", () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		seedTwoSuitePreferences(storage, "suite-bunny");
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+
+		openActionEditorAssetsPanel(root);
+
+		const expressionCard = getActionEditorActionCard(root, "expression");
+		const expressionImage = expressionCard.querySelector(
+			'img[data-settings-preview="expression"]',
+		);
+		const emptyPreview = expressionCard.querySelector<HTMLElement>(
+			'[data-action-editor-empty-preview="expression"]',
+		);
+
+		expect(expressionImage).toBeNull();
+		expect(emptyPreview).not.toBeNull();
+		expect(emptyPreview?.textContent).toContain("未配置素材");
+	});
+
 	it("paginates the actionEditor action-group list to five visible cards per page", () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
