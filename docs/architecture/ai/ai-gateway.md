@@ -22,8 +22,8 @@
 - `src/ai/ai-sdk-text-stream-runner.ts`：AI SDK provider adapter，按 provider 动态加载 SDK 包
 - `src/ai/ai-tauri-text-chat-runner.ts`：Tauri 原生聊天 runner，默认把 OpenAI-compatible 聊天交给 Rust 命令执行
 - `src/ai/ai-credential-store.ts`：前端侧 credential store 抽象与持久化驱动接口
-- `src/ai/ai-tauri-credential-persistence.ts`：通过 Tauri command 调用 OS keychain / Credential Manager 的本机凭据持久化驱动
-- `src-tauri/src/lib.rs`：Tauri 侧 `ai_complete_text_chat` 命令，从系统凭据服务读取 key，并按 WeCode / OpenAI-compatible 链路请求 OpenAI Responses API `/v1/responses`
+- `src/ai/ai-tauri-credential-persistence.ts`：通过 Tauri command 调用默认本机 `~/.zpet/credentials.json` 凭据文件的持久化驱动；legacy keychain 驱动保留为兼容能力
+- `src-tauri/src/lib.rs`：Tauri 侧 `ai_complete_text_chat` 命令，从 `~/.zpet/credentials.json` 读取 key，并按 WeCode / OpenAI-compatible 链路请求 OpenAI Responses API `/v1/responses`
 - `src/pet-action-dispatcher.ts`：provider-neutral `PetActionIntent` 进入运行时前的最小 allowlist / fallback / reject 裁决层；当前不直接执行 Runtime 动作
 - `src/pet-chat-ai-responder.ts`：Chat UI 到 AI Gateway 的 responder 适配层
 
@@ -42,7 +42,7 @@
 
 当前默认连接面向 WeCode / OpenAI-compatible 服务，但 gateway 仍把它当作 `openai-compatible` 处理：默认 `baseURL` 是 `https://api.wecodemaster.com/v1`，默认 model 是 `openai/gpt-5.5`。Gateway 不引入新的 `wecode` provider id，也不读取用户本机 OpenCode 配置文件或 auth store。OpenCode 只作为 provider 管理方式参考；z-pet 的 provider settings、credential store、连接测试和诊断都应由 z-pet 自己拥有。
 
-第一阶段默认 WeCode / OpenAI-compatible 聊天请求由 Tauri-side `ai_complete_text_chat` 命令执行，TypeScript AI Gateway 仍负责 provider 校验、credential 状态判断和应用级事件输出。Rust 命令从系统凭据服务读取 key，并按 WeCode / OpenAI-compatible 链路调用 OpenAI Responses API：`POST {baseURL}/responses`，wire model 使用 `gpt-5.5` 这类模型自身 ID。命令只返回规范化文本或脱敏错误类别；Chat UI、Control Surface、Pet Runtime 和桌宠套组都不能读取明文凭据或 provider 原始响应。provider / model / baseURL 这类非敏感设置由 app-scoped AI settings store 保存。后续如迁移到 Node sidecar 或其他隔离执行边界，对外仍应保持同一套应用级事件契约。
+第一阶段默认 WeCode / OpenAI-compatible 聊天请求由 Tauri-side `ai_complete_text_chat` 命令执行，TypeScript AI Gateway 仍负责 provider 校验、credential 状态判断和应用级事件输出。Rust 命令从本机 `~/.zpet/credentials.json` 读取 key，并按 WeCode / OpenAI-compatible 链路调用 OpenAI Responses API：`POST {baseURL}/responses`，wire model 使用 `gpt-5.5` 这类模型自身 ID。命令只返回规范化文本或脱敏错误类别；Chat UI、Control Surface、Pet Runtime 和桌宠套组都不能读取明文凭据或 provider 原始响应。provider / model / baseURL 这类非敏感设置由 app-scoped AI settings store 保存。后续如迁移到 Node sidecar、系统 keychain 或其他隔离执行边界，对外仍应保持同一套应用级事件契约。
 
 这个路线拆成六篇长期子文档：
 

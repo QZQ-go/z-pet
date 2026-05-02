@@ -181,7 +181,7 @@ AI 可以建议情绪或动作，但最终是否执行由应用内规则决定�
 
 当前第一阶段由 `src/pet-chat-history-store.ts` 负责保存版本化 JSON snapshot：Storage key 为 `z-pet.chat-history.v1`，结构保留 session、message、`parentId` 与 `currentMessageId`，以便后续支持类似 OpenWebUI 的分支对话；第一阶段 UI 仍按线性消息列表渲染，`childrenIds` 从 `parentId` 派生，不做双写。
 
-该 store 只允许保存用户可见消息和低敏元数据，例如 provider id、model id 或脱敏错误 code。下面内容不得进入聊天历史：API key、Authorization header、provider 原始响应、raw stream chunk、请求/响应完整 payload、本机绝对路径、keychain 内容或可分享套组不应携带的私密数据。缺少凭据、连接错误等可恢复状态只能保存为脱敏后的用户可见提示，并通过 `includeInAiHistory: false` 避免再次喂给模型。
+该 store 只允许保存用户可见消息和低敏元数据，例如 provider id、model id 或脱敏错误 code。下面内容不得进入聊天历史：API key、Authorization header、provider 原始响应、raw stream chunk、请求/响应完整 payload、本机绝对路径、本机凭据文件/keychain 内容或可分享套组不应携带的私密数据。缺少凭据、连接错误等可恢复状态只能保存为脱敏后的用户可见提示，并通过 `includeInAiHistory: false` 避免再次喂给模型。
 
 ## Non-goals
 

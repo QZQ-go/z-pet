@@ -3,7 +3,7 @@
 > 状态：active
 > 维护人：qzq
 > 最后更新：2026-04-30
-> 更新触发：新增 provider 凭据类型、API key 保存方式变化、套组导入导出规则变化、本机 profile / keychain / auth store 方案变化
+> 更新触发：新增 provider 凭据类型、API key 保存方式变化、套组导入导出规则变化、本机 profile / local credentials file / keychain / auth store 方案变化
 
 ## 职责
 
@@ -11,7 +11,7 @@
 
 它的核心结论是：**AI 凭据只属于当前用户本机，不属于桌宠套组，也不属于聊天 UI 或运行时。**
 
-这篇文档固定长期数据归属和访问路径，避免把 key 混入可导出的 suite data。当前 Tauri 桌面端通过 Rust `keyring` crate 写入系统凭据服务（macOS Keychain / Windows Credential Manager 等平台后端），不使用普通 JSON store 持久化 API key。
+这篇文档固定长期数据归属和访问路径，避免把 key 混入可导出的 suite data。当前默认 Tauri 桌面端把 API key 写入用户目录下的本机凭据文件 `~/.zpet/credentials.json`，并把该文件视为 credential-scoped secret store：它不会触发 macOS Keychain 授权，但文件内包含敏感明文，必须依赖用户目录与文件权限保护。旧的系统 keychain command 仍保留为兼容/迁移能力，不是当前默认后端。
 
 ## 数据分类
 
@@ -68,9 +68,9 @@ credential store 的职责是：
 - 支持凭据更新后通知 AI Gateway 刷新连接状态
 - 避免把明文 key 传给不需要它的模块
 
-Tauri 侧系统 keychain 能力封装在 Tauri 命令后面：`ai_get_credential`、`ai_set_credential`、`ai_delete_credential`。前端模块只应调用“保存 / 删除 / 检查连接状态 / 发起聊天”这类意图接口，不应长期持有明文 key。
+Tauri 侧默认本机文件凭据能力封装在 Tauri 命令后面：`ai_read_local_credentials`、`ai_write_local_credentials`。前端模块只应调用“保存 / 删除 / 检查连接状态 / 发起聊天”这类意图接口，不应长期持有明文 key。`ai_get_credential`、`ai_set_credential`、`ai_delete_credential` 是 legacy keychain command，仅用于后续迁移或兼容场景。
 
-第一阶段默认 WeCode / OpenAI-compatible provider 请求由 Tauri-side `ai_complete_text_chat` 执行，Rust command 在发起 OpenAI Responses API `/v1/responses` 请求时从 keychain 读取明文 key。这个风险只在本机桌面应用内接受，不能扩大到 Chat UI、Control Surface、Pet Runtime、日志、套组导出或普通 preferences。后续如果 executor 迁移到 sidecar 或更强隔离后端，credential store 的外部契约不应变化。
+第一阶段默认 WeCode / OpenAI-compatible provider 请求由 Tauri-side `ai_complete_text_chat` 执行，Rust command 在发起 OpenAI Responses API `/v1/responses` 请求时从 `~/.zpet/credentials.json` 读取当前 provider 的明文 key。这个风险只在本机桌面应用内接受，不能扩大到 Chat UI、Control Surface、Pet Runtime、日志、套组导出或普通 preferences。后续如果 executor 迁移到 sidecar、系统 keychain 或其他隔离执行边界，credential store 的外部契约不应变化。
 
 ## Access Rules
 
@@ -101,7 +101,7 @@ Tauri 侧系统 keychain 能力封装在 Tauri 命令后面：`ai_get_credential
 
 环境变量应被视为 credential source，而不是 suite config。应用可以读取它们来建立连接状态，但不得把环境变量值写入套组、导出包、日志或普通 preferences。
 
-如果同一 provider 同时存在环境变量和本机 credential store，具体优先级应由 AI Gateway 固定并保持可解释。第一阶段 TypeScript SDK fallback 路径的优先级是：用户在应用内显式保存的凭据优先，其次读取环境变量，最后返回 missing credential。默认 WeCode / OpenAI-compatible native chat 路径复用 `openai-compatible` provider id，Tauri command 应使用本机 keychain / Credential Manager 里的 z-pet 已保存凭据。OpenCode 的本机 auth store 不属于 z-pet credential boundary；如果未来需要参考 OpenCode 配置，也只能作为用户显式触发的一次性导入。
+如果同一 provider 同时存在环境变量和本机 credential store，具体优先级应由 AI Gateway 固定并保持可解释。第一阶段 TypeScript SDK fallback 路径的优先级是：用户在应用内显式保存的凭据优先，其次读取环境变量，最后返回 missing credential。默认 WeCode / OpenAI-compatible native chat 路径复用 `openai-compatible` provider id，Tauri command 应使用 `~/.zpet/credentials.json` 里的 z-pet 已保存凭据。OpenCode 的本机 auth store 不属于 z-pet credential boundary；如果未来需要参考 OpenCode 配置，也只能作为用户显式触发的一次性导入。
 
 真实 API key 不得出现在源码、测试、桌宠套组、导出包、日志或文档中。示例、fixture 和截图也只能展示变量名或脱敏状态，不能包含看起来像真实密钥的占位字符串。
 
@@ -164,7 +164,7 @@ Tauri 侧系统 keychain 能力封装在 Tauri 命令后面：`ai_get_credential
 - 缺少凭据是可恢复状态，不是套组损坏
 - 错误展示和日志必须使用脱敏后的错误类别
 - credential store 是 AI Gateway 的依赖，不是 UI 的全局变量
-- 默认 WeCode / OpenAI-compatible native chat 凭据来自应用保存到本机 keychain / Credential Manager 的 `openai-compatible` key；OpenCode `auth.json` 不应作为 z-pet 默认运行时凭据来源
+- 默认 WeCode / OpenAI-compatible native chat 凭据来自应用保存到 `~/.zpet/credentials.json` 的 `openai-compatible` key；OpenCode `auth.json` 不应作为 z-pet 默认运行时凭据来源
 
 ## Related Docs
 
