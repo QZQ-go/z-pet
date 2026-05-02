@@ -98,8 +98,19 @@ struct OpenAiResponsesRequest {
     model: String,
     input: Vec<AiTextOnlyChatMessage>,
     reasoning: OpenAiResponsesReasoning,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    tools: Option<Vec<OpenAiResponsesTool>>,
     store: bool,
     stream: bool,
+}
+
+#[derive(Serialize)]
+struct OpenAiResponsesTool {
+    #[serde(rename = "type")]
+    tool_type: String,
+    name: String,
+    description: String,
+    parameters: Value,
 }
 
 #[derive(Serialize)]
@@ -129,6 +140,25 @@ struct OpenAiResponsesOutputItem {
 #[derive(Deserialize)]
 struct OpenAiResponsesContentPart {
     text: Option<String>,
+}
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct OpenAiCompatibleChatResult {
+    text: String,
+    pet_action_suggestions: Vec<OpenAiPetActionSuggestion>,
+}
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct OpenAiPetActionSuggestion {
+    action_token: Option<String>,
+    emotion: Option<String>,
+    intensity: Option<String>,
+    duration_hint_ms: Option<u64>,
+    interrupt_policy: Option<String>,
+    fallback_emotion: Option<String>,
+    confidence: Option<f64>,
 }
 
 #[derive(Serialize)]
@@ -343,13 +373,22 @@ fn map_ai_http_status(status: reqwest::StatusCode, body: &str) -> String {
         || normalized_body.contains("authorization")
         || body.contains("无效")
         || body.contains("停用");
-    let mentions_model = body.contains("模型")
-        || body.contains("暂未开放")
-        || normalized_body.contains("model");
+    let mentions_model =
+        body.contains("模型") || body.contains("暂未开放") || normalized_body.contains("model");
+    let mentions_unsupported_tools = normalized_body.contains("unsupported parameter: tools")
+        || normalized_body.contains("unsupported parameter tools")
+        || normalized_body.contains("does not support tools")
+        || normalized_body.contains("do not support tools")
+        || normalized_body.contains("not support tools")
+        || normalized_body.contains("tools are not supported")
+        || normalized_body.contains("tool calling")
+        || normalized_body.contains("function calling");
 
     match status.as_u16() {
         400 => {
-            if mentions_invalid_credential {
+            if mentions_unsupported_tools {
+                "unsupported-capability".to_string()
+            } else if mentions_invalid_credential {
                 "invalid-credential".to_string()
             } else if mentions_model {
                 "model-unavailable".to_string()
@@ -418,7 +457,7 @@ async fn ai_complete_text_chat(
     model_id: String,
     base_url: Option<String>,
     messages: Vec<AiTextOnlyChatMessage>,
-) -> Result<String, String> {
+) -> Result<OpenAiCompatibleChatResult, String> {
     if validate_ai_provider_id(&provider_id)? != "openai-compatible" {
         return Err("unsupported-capability".to_string());
     }
@@ -594,7 +633,7 @@ async fn complete_openai_compatible_text_chat_with_credentials(
     model_id: String,
     base_url: Option<String>,
     messages: Vec<AiTextOnlyChatMessage>,
-) -> Result<String, String> {
+) -> Result<OpenAiCompatibleChatResult, String> {
     if credentials.is_empty() {
         return Err("missing-credential".to_string());
     }
@@ -626,7 +665,7 @@ async fn complete_openai_compatible_text_chat(
     model_id: String,
     base_url: Option<String>,
     messages: Vec<AiTextOnlyChatMessage>,
-) -> Result<String, String> {
+) -> Result<OpenAiCompatibleChatResult, String> {
     let request_url = format!(
         "{}/responses",
         normalize_openai_compatible_base_url(base_url)
@@ -639,45 +678,80 @@ async fn complete_openai_compatible_text_chat(
     let mut last_status_error = "model-unavailable".to_string();
 
     for candidate_model_id in candidates.iter() {
-        let request_body = OpenAiResponsesRequest {
-            model: candidate_model_id.to_string(),
-            input: messages.clone(),
-            reasoning: OpenAiResponsesReasoning {
-                effort: "high".to_string(),
-            },
-            store: false,
-            stream: true,
-        };
-        let response = client
-            .post(&request_url)
-            .bearer_auth(&api_key)
-            .json(&request_body)
-            .send()
-            .await
-            .map_err(|_| "provider-unavailable".to_string())?;
+        let mut include_tools = true;
 
-        if response.status().is_success() {
-            let body = response
-                .text()
+        loop {
+            let request_body = OpenAiResponsesRequest {
+                model: candidate_model_id.to_string(),
+                input: messages.clone(),
+                reasoning: OpenAiResponsesReasoning {
+                    effort: "high".to_string(),
+                },
+                tools: if include_tools {
+                    Some(vec![create_suggest_pet_action_tool()])
+                } else {
+                    None
+                },
+                store: false,
+                stream: true,
+            };
+            let response = client
+                .post(&request_url)
+                .bearer_auth(&api_key)
+                .json(&request_body)
+                .send()
                 .await
                 .map_err(|_| "provider-unavailable".to_string())?;
-            let text = extract_openai_responses_stream_text(&body).or_else(|| {
-                serde_json::from_str::<OpenAiResponsesResponse>(&body)
-                    .ok()
-                    .map(extract_openai_responses_text)
-                    .filter(|text| !text.trim().is_empty())
-            });
 
-            return text.ok_or_else(|| "provider-unavailable".to_string());
-        }
+            if response.status().is_success() {
+                let body = response
+                    .text()
+                    .await
+                    .map_err(|_| "provider-unavailable".to_string())?;
+                let text = extract_openai_responses_stream_text(&body).or_else(|| {
+                    serde_json::from_str::<OpenAiResponsesResponse>(&body)
+                        .ok()
+                        .map(extract_openai_responses_text)
+                        .filter(|text| !text.trim().is_empty())
+                });
+                let pet_action_suggestions = if include_tools {
+                    extract_openai_pet_action_suggestions(&body)
+                } else {
+                    Vec::new()
+                };
 
-        let status = response.status();
-        let response_body = response.text().await.unwrap_or_default();
-        let status_error = map_ai_http_status(status, &response_body);
-        last_status_error = status_error.clone();
+                if let Some(text) = text {
+                    return Ok(OpenAiCompatibleChatResult {
+                        text,
+                        pet_action_suggestions,
+                    });
+                }
 
-        if status_error != "model-unavailable" {
-            return Err(status_error);
+                if !pet_action_suggestions.is_empty() {
+                    return Ok(OpenAiCompatibleChatResult {
+                        text: String::new(),
+                        pet_action_suggestions,
+                    });
+                }
+
+                return Err("provider-unavailable".to_string());
+            }
+
+            let status = response.status();
+            let response_body = response.text().await.unwrap_or_default();
+            let status_error = map_ai_http_status(status, &response_body);
+            last_status_error = status_error.clone();
+
+            if include_tools && status_error == "unsupported-capability" {
+                include_tools = false;
+                continue;
+            }
+
+            if status_error != "model-unavailable" {
+                return Err(status_error);
+            }
+
+            break;
         }
     }
 
@@ -697,6 +771,199 @@ fn extract_openai_responses_text(response: OpenAiResponsesResponse) -> String {
         .filter_map(|part| part.text)
         .collect::<Vec<_>>()
         .join("")
+}
+
+fn create_suggest_pet_action_tool() -> OpenAiResponsesTool {
+    OpenAiResponsesTool {
+        tool_type: "function".to_string(),
+        name: "suggest_pet_action".to_string(),
+        description:
+            "Suggest one safe, low-risk desktop pet expression or action for z-pet to consider."
+                .to_string(),
+        parameters: serde_json::json!({
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["actionToken"],
+            "properties": {
+                "actionToken": {
+                    "type": "string",
+                    "enum": [
+                        "feedback-head-pat",
+                        "feedback-shy",
+                        "rest-phone",
+                        "rest-tiptoe",
+                        "rest-popsicle",
+                        "rest-looking",
+                        "expression",
+                        "expression-singing",
+                        "expression-crying",
+                        "expression-angry"
+                    ],
+                    "description": "Controlled semantic pet action token for a safe, visible desktop pet expression or action group."
+                },
+                "emotion": {
+                    "type": "string",
+                    "enum": ["happy", "sad", "shy", "confused", "sleepy", "neutral"]
+                },
+                "intensity": {
+                    "type": "string",
+                    "enum": ["low", "medium", "high"]
+                },
+                "durationHintMs": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 30000
+                },
+                "interruptPolicy": {
+                    "type": "string",
+                    "enum": ["never", "if-idle", "if-lower-priority"]
+                },
+                "fallbackEmotion": {
+                    "type": "string",
+                    "enum": ["happy", "sad", "shy", "confused", "sleepy", "neutral"]
+                },
+                "confidence": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1
+                }
+            }
+        }),
+    }
+}
+
+fn extract_openai_pet_action_suggestions(body: &str) -> Vec<OpenAiPetActionSuggestion> {
+    let Ok(value) = serde_json::from_str::<Value>(body) else {
+        return extract_openai_pet_action_suggestions_from_stream(body);
+    };
+
+    let mut suggestions = Vec::new();
+    collect_openai_pet_action_suggestions_from_value(&value, &mut suggestions);
+    suggestions
+}
+
+fn extract_openai_pet_action_suggestions_from_stream(body: &str) -> Vec<OpenAiPetActionSuggestion> {
+    let mut suggestions = Vec::new();
+
+    for line in body.lines() {
+        let Some(data) = line.strip_prefix("data: ") else {
+            continue;
+        };
+        let Ok(event) = serde_json::from_str::<Value>(data) else {
+            continue;
+        };
+        collect_openai_pet_action_suggestions_from_value(&event, &mut suggestions);
+    }
+
+    suggestions
+}
+
+fn collect_openai_pet_action_suggestions_from_value(
+    value: &Value,
+    suggestions: &mut Vec<OpenAiPetActionSuggestion>,
+) {
+    match value {
+        Value::Array(items) => {
+            for item in items {
+                collect_openai_pet_action_suggestions_from_value(item, suggestions);
+            }
+        }
+        Value::Object(object) => {
+            if object
+                .get("name")
+                .and_then(Value::as_str)
+                .is_some_and(|name| name == "suggest_pet_action")
+            {
+                if let Some(arguments) = object.get("arguments").and_then(Value::as_str) {
+                    if let Some(suggestion) =
+                        parse_openai_pet_action_suggestion_arguments(arguments)
+                    {
+                        suggestions.push(suggestion);
+                    }
+                }
+            }
+
+            for nested in object.values() {
+                collect_openai_pet_action_suggestions_from_value(nested, suggestions);
+            }
+        }
+        _ => {}
+    }
+}
+
+fn parse_openai_pet_action_suggestion_arguments(
+    arguments: &str,
+) -> Option<OpenAiPetActionSuggestion> {
+    let Ok(value) = serde_json::from_str::<Value>(arguments) else {
+        return None;
+    };
+    let object = value.as_object()?;
+
+    let action_token = object
+        .get("actionToken")
+        .and_then(Value::as_str)
+        .map(str::to_string);
+    let emotion = object
+        .get("emotion")
+        .and_then(Value::as_str)
+        .filter(|value| is_pet_emotion(value))
+        .map(str::to_string);
+    let intensity = object
+        .get("intensity")
+        .and_then(Value::as_str)
+        .filter(|value| is_pet_intensity(value))
+        .map(str::to_string);
+    let duration_hint_ms = object.get("durationHintMs").and_then(Value::as_u64);
+    let interrupt_policy = object
+        .get("interruptPolicy")
+        .and_then(Value::as_str)
+        .filter(|value| is_pet_interrupt_policy(value))
+        .map(str::to_string);
+    let fallback_emotion = object
+        .get("fallbackEmotion")
+        .and_then(Value::as_str)
+        .filter(|value| is_pet_emotion(value))
+        .map(str::to_string);
+    let confidence = object
+        .get("confidence")
+        .and_then(Value::as_f64)
+        .filter(|value| (0.0..=1.0).contains(value));
+
+    if action_token.is_none()
+        && emotion.is_none()
+        && intensity.is_none()
+        && duration_hint_ms.is_none()
+        && interrupt_policy.is_none()
+        && fallback_emotion.is_none()
+        && confidence.is_none()
+    {
+        return None;
+    }
+
+    Some(OpenAiPetActionSuggestion {
+        action_token,
+        emotion,
+        intensity,
+        duration_hint_ms,
+        interrupt_policy,
+        fallback_emotion,
+        confidence,
+    })
+}
+
+fn is_pet_emotion(value: &str) -> bool {
+    matches!(
+        value,
+        "happy" | "sad" | "shy" | "confused" | "sleepy" | "neutral"
+    )
+}
+
+fn is_pet_intensity(value: &str) -> bool {
+    matches!(value, "low" | "medium" | "high")
+}
+
+fn is_pet_interrupt_policy(value: &str) -> bool {
+    matches!(value, "never" | "if-idle" | "if-lower-priority")
 }
 
 fn extract_openai_responses_stream_text(body: &str) -> Option<String> {
@@ -1015,7 +1282,7 @@ mod tests {
         ));
 
         assert_eq!(
-            result.expect("fallback request should succeed"),
+            result.expect("fallback request should succeed").text,
             "fallback works"
         );
         let first_request = request_receiver
@@ -1034,7 +1301,226 @@ mod tests {
         assert_eq!(second_request.body["reasoning"]["effort"], "high");
         assert_eq!(second_request.body["store"], false);
         assert_eq!(second_request.body["stream"], true);
+        assert_eq!(second_request.body["tools"][0]["type"], "function");
+        assert_eq!(
+            second_request.body["tools"][0]["name"],
+            "suggest_pet_action"
+        );
         assert!(second_request.body.get("messages").is_none());
+        server.join().expect("test server should finish");
+    }
+
+    #[test]
+    fn openai_compatible_chat_extracts_pet_action_tool_calls_from_response_output() {
+        let listener = TcpListener::bind("127.0.0.1:0").expect("test server should bind");
+        let base_url = format!(
+            "http://{}/v1",
+            listener
+                .local_addr()
+                .expect("test server address should resolve")
+        );
+        let (request_sender, request_receiver) = mpsc::channel();
+        let server = thread::spawn(move || {
+            respond_to_chat_request(
+                &listener,
+                200,
+                "{\"output\":[{\"type\":\"function_call\",\"name\":\"suggest_pet_action\",\"arguments\":\"{\\\"actionToken\\\":\\\"expression\\\",\\\"emotion\\\":\\\"happy\\\",\\\"intensity\\\":\\\"medium\\\",\\\"fallbackEmotion\\\":\\\"happy\\\",\\\"confidence\\\":0.9,\\\"tool_call_id\\\":\\\"provider-call-1\\\"}\"},{\"content\":[{\"type\":\"output_text\",\"text\":\"可以呀\"}]}]}",
+                &request_sender,
+            );
+        });
+
+        let result = tauri::async_runtime::block_on(complete_openai_compatible_text_chat(
+            "test-key".to_string(),
+            "gpt-5.5".to_string(),
+            Some(base_url),
+            vec![AiTextOnlyChatMessage {
+                role: "user".to_string(),
+                content: "播放动作".to_string(),
+            }],
+        ))
+        .expect("tool call response should succeed");
+
+        assert_eq!(result.text, "可以呀");
+        assert_eq!(result.pet_action_suggestions.len(), 1);
+        assert_eq!(
+            result.pet_action_suggestions[0].action_token,
+            Some("expression".to_string())
+        );
+        assert_eq!(
+            result.pet_action_suggestions[0].emotion,
+            Some("happy".to_string())
+        );
+        assert_eq!(
+            result.pet_action_suggestions[0].intensity,
+            Some("medium".to_string())
+        );
+        assert_eq!(
+            result.pet_action_suggestions[0].fallback_emotion,
+            Some("happy".to_string())
+        );
+        assert_eq!(result.pet_action_suggestions[0].confidence, Some(0.9));
+        assert!(!serde_json::to_string(&result)
+            .expect("result should serialize")
+            .contains("tool_call_id"));
+        let request = request_receiver.recv().expect("request should be captured");
+        assert_eq!(request.body["tools"][0]["name"], "suggest_pet_action");
+        assert_eq!(
+            request.body["tools"][0]["parameters"]["required"],
+            serde_json::json!(["actionToken"])
+        );
+        assert_eq!(
+            request.body["tools"][0]["parameters"]["properties"]["actionToken"]["enum"],
+            serde_json::json!([
+                "feedback-head-pat",
+                "feedback-shy",
+                "rest-phone",
+                "rest-tiptoe",
+                "rest-popsicle",
+                "rest-looking",
+                "expression",
+                "expression-singing",
+                "expression-crying",
+                "expression-angry"
+            ])
+        );
+        server.join().expect("test server should finish");
+    }
+
+    #[test]
+    fn openai_compatible_chat_accepts_tool_only_pet_action_response() {
+        let listener = TcpListener::bind("127.0.0.1:0").expect("test server should bind");
+        let base_url = format!(
+            "http://{}/v1",
+            listener
+                .local_addr()
+                .expect("test server address should resolve")
+        );
+        let (request_sender, request_receiver) = mpsc::channel();
+        let server = thread::spawn(move || {
+            respond_to_chat_request(
+                &listener,
+                200,
+                "{\"output\":[{\"type\":\"function_call\",\"name\":\"suggest_pet_action\",\"arguments\":\"{\\\"actionToken\\\":\\\"expression\\\",\\\"emotion\\\":\\\"happy\\\",\\\"intensity\\\":\\\"medium\\\",\\\"fallbackEmotion\\\":\\\"happy\\\",\\\"confidence\\\":0.9}\"}]}",
+                &request_sender,
+            );
+        });
+
+        let result = tauri::async_runtime::block_on(complete_openai_compatible_text_chat(
+            "test-key".to_string(),
+            "gpt-5.5".to_string(),
+            Some(base_url),
+            vec![AiTextOnlyChatMessage {
+                role: "user".to_string(),
+                content: "播放一个表情动作".to_string(),
+            }],
+        ))
+        .expect("tool-only action response should not be treated as provider unavailable");
+
+        assert_eq!(result.text, "");
+        assert_eq!(result.pet_action_suggestions.len(), 1);
+        assert_eq!(
+            result.pet_action_suggestions[0].action_token,
+            Some("expression".to_string())
+        );
+        let request = request_receiver.recv().expect("request should be captured");
+        assert_eq!(request.body["tools"][0]["name"], "suggest_pet_action");
+        server.join().expect("test server should finish");
+    }
+
+    #[test]
+    fn openai_compatible_chat_retries_without_tools_when_endpoint_rejects_tool_parameters() {
+        let listener = TcpListener::bind("127.0.0.1:0").expect("test server should bind");
+        let base_url = format!(
+            "http://{}/v1",
+            listener
+                .local_addr()
+                .expect("test server address should resolve")
+        );
+        let (request_sender, request_receiver) = mpsc::channel();
+        let server = thread::spawn(move || {
+            respond_to_chat_request(
+                &listener,
+                400,
+                "{\"error\":\"unsupported parameter: tools\"}",
+                &request_sender,
+            );
+            respond_to_chat_request(
+                &listener,
+                200,
+                "{\"output_text\":\"fallback without tools works\"}",
+                &request_sender,
+            );
+        });
+
+        let result = tauri::async_runtime::block_on(complete_openai_compatible_text_chat(
+            "test-key".to_string(),
+            "custom-model".to_string(),
+            Some(base_url),
+            vec![AiTextOnlyChatMessage {
+                role: "user".to_string(),
+                content: "hello".to_string(),
+            }],
+        ))
+        .expect("request should retry without tools");
+
+        assert_eq!(result.text, "fallback without tools works");
+        assert!(result.pet_action_suggestions.is_empty());
+        let first_request = request_receiver
+            .recv()
+            .expect("first request should be captured");
+        let second_request = request_receiver
+            .recv()
+            .expect("second request should be captured");
+        assert_eq!(first_request.body["tools"][0]["name"], "suggest_pet_action");
+        assert!(second_request.body.get("tools").is_none());
+        server.join().expect("test server should finish");
+    }
+
+    #[test]
+    fn openai_compatible_chat_retries_without_tools_when_model_rejects_tool_calling() {
+        let listener = TcpListener::bind("127.0.0.1:0").expect("test server should bind");
+        let base_url = format!(
+            "http://{}/v1",
+            listener
+                .local_addr()
+                .expect("test server address should resolve")
+        );
+        let (request_sender, request_receiver) = mpsc::channel();
+        let server = thread::spawn(move || {
+            respond_to_chat_request(
+                &listener,
+                400,
+                "{\"error\":\"this model does not support tools\"}",
+                &request_sender,
+            );
+            respond_to_chat_request(
+                &listener,
+                200,
+                "{\"output_text\":\"model fallback without tools works\"}",
+                &request_sender,
+            );
+        });
+
+        let result = tauri::async_runtime::block_on(complete_openai_compatible_text_chat(
+            "test-key".to_string(),
+            "custom-model".to_string(),
+            Some(base_url),
+            vec![AiTextOnlyChatMessage {
+                role: "user".to_string(),
+                content: "hello".to_string(),
+            }],
+        ))
+        .expect("model tool rejection should retry without tools");
+
+        assert_eq!(result.text, "model fallback without tools works");
+        let first_request = request_receiver
+            .recv()
+            .expect("first request should be captured");
+        let second_request = request_receiver
+            .recv()
+            .expect("second request should be captured");
+        assert_eq!(first_request.body["tools"][0]["name"], "suggest_pet_action");
+        assert!(second_request.body.get("tools").is_none());
         server.join().expect("test server should finish");
     }
 
@@ -1067,7 +1553,10 @@ mod tests {
             }],
         ));
 
-        assert_eq!(result.expect("stream text should be collected"), "你好");
+        assert_eq!(
+            result.expect("stream text should be collected").text,
+            "你好"
+        );
         let request = request_receiver.recv().expect("request should be captured");
         assert_eq!(request.path, "/v1/responses");
         assert_eq!(request.body["stream"], true);

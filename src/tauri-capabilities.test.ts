@@ -24,6 +24,8 @@ describe('tauri capability config', () => {
     expect(config.permissions).toContain('core:window:allow-start-dragging');
     expect(config.permissions).toContain('core:window:allow-start-resize-dragging');
     expect(config.permissions).toContain('core:window:allow-close');
+    expect(config.permissions).toContain('core:event:allow-emit');
+    expect(config.permissions).toContain('core:event:allow-listen');
     expect(config.permissions).toContain('dialog:allow-save');
     expect(config.permissions).toContain('dialog:allow-open');
   });

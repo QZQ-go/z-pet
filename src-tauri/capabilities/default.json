@@ -16,6 +16,8 @@
     "core:window:allow-start-dragging",
     "core:window:allow-start-resize-dragging",
     "core:window:allow-close",
+    "core:event:allow-emit",
+    "core:event:allow-listen",
     "store:allow-load",
     "store:allow-get",
     "store:allow-set",
