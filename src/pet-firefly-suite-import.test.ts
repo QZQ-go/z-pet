@@ -94,8 +94,12 @@ describe("pet-firefly-suite-import", () => {
 			"feedback-shy": "Q版流萤（触发态-害羞-2）.webp",
 			"feedback-phone-call": "Q版流萤（触发态-打电话-3）.webp",
 			"feedback-head-pat": "Q版流萤（触发态-摸头）.webp",
+			expression: "Q版流萤（表情-星星眼-2）.webp",
+			"expression-singing": "Q版流萤（表情-唱歌）.webp",
+			"expression-crying": "Q版流萤（表情-大哭）.webp",
+			"expression-angry": "Q版流萤（表情-生气）.webp",
 		});
-		expect(plan.unboundItems).toHaveLength(24);
+		expect(plan.unboundItems).toHaveLength(20);
 	});
 
 	it("assigns unique gallery ids and asset ids to every source image", () => {
@@ -167,6 +171,31 @@ describe("pet-firefly-suite-import", () => {
 			type: "user",
 			assetId: "user:upload/firefly-feedback-head-pat",
 		});
+		expect(fireflySuite?.appearanceRefs.expression).toEqual({
+			type: "user",
+			assetId: "user:upload/firefly-expression",
+		});
+		expect(fireflySuite?.appearanceRefs["expression-singing"]).toEqual({
+			type: "user",
+			assetId: "user:upload/firefly-expression-singing",
+		});
+		expect(fireflySuite?.appearanceRefs["expression-crying"]).toEqual({
+			type: "user",
+			assetId: "user:upload/firefly-expression-crying",
+		});
+		expect(fireflySuite?.appearanceRefs["expression-angry"]).toEqual({
+			type: "user",
+			assetId: "user:upload/firefly-expression-angry",
+		});
+		expect(fireflySuite?.appearanceSources.expression).toBe(
+			"/uploads/firefly-expression.webp",
+		);
+		expect(fireflySuite?.appearanceSources["expression-crying"]).toBe(
+			"/uploads/firefly-expression-crying.webp",
+		);
+		expect(fireflySuite?.appearanceSources["expression-angry"]).toBe(
+			"/uploads/firefly-expression-angry.webp",
+		);
 		expect(fireflySuite?.galleryItems).toHaveLength(33);
 		expect(sanitizedPreferences.galleryItems).toEqual([]);
 	});

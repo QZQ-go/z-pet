@@ -48,6 +48,10 @@ const SLOT_FILE_NAMES = {
 	"feedback-shy": "Q版流萤（触发态-害羞-2）.webp",
 	"feedback-phone-call": "Q版流萤（触发态-打电话-3）.webp",
 	"feedback-head-pat": "Q版流萤（触发态-摸头）.webp",
+	expression: "Q版流萤（表情-星星眼-2）.webp",
+	"expression-singing": "Q版流萤（表情-唱歌）.webp",
+	"expression-crying": "Q版流萤（表情-大哭）.webp",
+	"expression-angry": "Q版流萤（表情-生气）.webp",
 } as const satisfies Partial<Record<PetVisualSlot, string>>;
 
 const SLOT_ASSET_IDS = {
@@ -60,6 +64,10 @@ const SLOT_ASSET_IDS = {
 	"feedback-shy": "user:upload/firefly-feedback-shy",
 	"feedback-phone-call": "user:upload/firefly-feedback-phone-call",
 	"feedback-head-pat": "user:upload/firefly-feedback-head-pat",
+	expression: "user:upload/firefly-expression",
+	"expression-singing": "user:upload/firefly-expression-singing",
+	"expression-crying": "user:upload/firefly-expression-crying",
+	"expression-angry": "user:upload/firefly-expression-angry",
 } as const satisfies Partial<Record<PetVisualSlot, string>>;
 
 export function createFireflySuiteImportPlan(

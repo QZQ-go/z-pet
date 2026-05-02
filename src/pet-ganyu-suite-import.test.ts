@@ -94,8 +94,12 @@ describe("pet-ganyu-suite-import", () => {
 			"feedback-shy": "Q版甘雨（触发态-害羞）.webp",
 			"feedback-phone-call": "Q版甘雨（触发态-打电话）.webp",
 			"feedback-head-pat": "Q版甘雨（触发态-摸头-3）.webp",
+			expression: "Q版甘雨（表情-星星眼-2）.webp",
+			"expression-singing": "Q版甘雨（表情-唱歌-3）.webp",
+			"expression-crying": "Q版甘雨（表情-大哭-2）.webp",
+			"expression-angry": "Q版甘雨（表情-生气）.webp",
 		});
-		expect(plan.unboundItems).toHaveLength(25);
+		expect(plan.unboundItems).toHaveLength(21);
 	});
 
 	it("decodes webp data URLs into installable bytes", () => {
@@ -144,6 +148,31 @@ describe("pet-ganyu-suite-import", () => {
 			type: "user",
 			assetId: "user:upload/ganyu-feedback-head-pat",
 		});
+		expect(ganyuSuite?.appearanceRefs.expression).toEqual({
+			type: "user",
+			assetId: "user:upload/ganyu-expression",
+		});
+		expect(ganyuSuite?.appearanceRefs["expression-singing"]).toEqual({
+			type: "user",
+			assetId: "user:upload/ganyu-expression-singing",
+		});
+		expect(ganyuSuite?.appearanceRefs["expression-crying"]).toEqual({
+			type: "user",
+			assetId: "user:upload/ganyu-expression-crying",
+		});
+		expect(ganyuSuite?.appearanceRefs["expression-angry"]).toEqual({
+			type: "user",
+			assetId: "user:upload/ganyu-expression-angry",
+		});
+		expect(ganyuSuite?.appearanceSources.expression).toBe(
+			"/uploads/ganyu-expression.webp",
+		);
+		expect(ganyuSuite?.appearanceSources["expression-crying"]).toBe(
+			"/uploads/ganyu-expression-crying.webp",
+		);
+		expect(ganyuSuite?.appearanceSources["expression-angry"]).toBe(
+			"/uploads/ganyu-expression-angry.webp",
+		);
 		expect(ganyuSuite?.galleryItems).toHaveLength(34);
 		expect(sanitizedPreferences.galleryItems).toEqual([]);
 	});

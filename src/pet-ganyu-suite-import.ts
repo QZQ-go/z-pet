@@ -48,6 +48,10 @@ const SLOT_FILE_NAMES = {
 	"feedback-shy": "Q版甘雨（触发态-害羞）.webp",
 	"feedback-phone-call": "Q版甘雨（触发态-打电话）.webp",
 	"feedback-head-pat": "Q版甘雨（触发态-摸头-3）.webp",
+	expression: "Q版甘雨（表情-星星眼-2）.webp",
+	"expression-singing": "Q版甘雨（表情-唱歌-3）.webp",
+	"expression-crying": "Q版甘雨（表情-大哭-2）.webp",
+	"expression-angry": "Q版甘雨（表情-生气）.webp",
 } as const satisfies Partial<Record<PetVisualSlot, string>>;
 
 const SLOT_ASSET_IDS = {
@@ -60,6 +64,10 @@ const SLOT_ASSET_IDS = {
 	"feedback-shy": "user:upload/ganyu-feedback-shy",
 	"feedback-phone-call": "user:upload/ganyu-feedback-phone-call",
 	"feedback-head-pat": "user:upload/ganyu-feedback-head-pat",
+	expression: "user:upload/ganyu-expression",
+	"expression-singing": "user:upload/ganyu-expression-singing",
+	"expression-crying": "user:upload/ganyu-expression-crying",
+	"expression-angry": "user:upload/ganyu-expression-angry",
 } as const satisfies Partial<Record<PetVisualSlot, string>>;
 
 export function createGanyuSuiteImportPlan(
