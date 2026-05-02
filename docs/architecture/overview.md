@@ -117,7 +117,7 @@
 - `src/pet-chat-history-store.ts`
 - `src/pet-chat-app.ts`
 - `src/pet-console-app.ts` 的 `AI 设置` section
-- `src-tauri/src/lib.rs` 的 AI keychain command
+- `src-tauri/src/lib.rs` 的 AI local credentials command 与 legacy keychain command
 
 ## 关键依赖规则
 

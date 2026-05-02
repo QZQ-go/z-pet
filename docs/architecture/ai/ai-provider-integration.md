@@ -31,7 +31,7 @@
 
 当前默认聊天连接复用现有 `openai-compatible` provider 配置，不新增 `wecode` provider id。默认 base URL 是 `https://api.wecodemaster.com/v1`，默认应用内模型引用是 `openai/gpt-5.5`；按 WeCode / OpenAI-compatible 实际链路请求时，Rust command 会调用 OpenAI Responses API `/v1/responses`，并把 wire model 规范化为模型自身 ID（例如 `gpt-5.5`）。
 
-这只是 `z-pet` 内置的 OpenAI-compatible 默认值。凭据仍走 `AI Credential Boundary`：默认 Tauri 原生聊天路径优先从本机 keychain / Credential Manager 读取用户在应用内保存的凭据。OpenCode 只作为 provider 管理分层的参考，不作为 z-pet 的运行时配置或凭据来源；如果未来要借鉴 OpenCode 配置，也只能作为用户显式触发的一次性导入。
+这只是 `z-pet` 内置的 OpenAI-compatible 默认值。凭据仍走 `AI Credential Boundary`：默认 Tauri 原生聊天路径优先从本机 `~/.zpet/credentials.json` 读取用户在应用内保存的凭据。OpenCode 只作为 provider 管理分层的参考，不作为 z-pet 的运行时配置或凭据来源；如果未来要借鉴 OpenCode 配置，也只能作为用户显式触发的一次性导入。
 
 ## 核心模块
 
@@ -41,12 +41,12 @@
 
 第一阶段默认 WeCode / OpenAI-compatible 聊天请求执行位置固定为：**Tauri-side `ai_complete_text_chat` command**。
 
-原因是桌面端真实运行时需要避开 WebView/CORS 差异，并把默认 WeCode API key 的读取收口到 Rust/keychain 边界。TypeScript AI Gateway 仍是应用级入口：它校验 provider、解析 credential 状态、调用 runner，并把结果转成 `ai-chat-runtime-events.md` 定义的事件；Rust command 只处理 OpenAI Responses API 请求、模型兼容转换和脱敏错误类别。
+原因是桌面端真实运行时需要避开 WebView/CORS 差异，并把默认 WeCode API key 的读取收口到 Rust/local credentials 边界。TypeScript AI Gateway 仍是应用级入口：它校验 provider、解析 credential 状态、调用 runner，并把结果转成 `ai-chat-runtime-events.md` 定义的事件；Rust command 只处理 OpenAI Responses API 请求、模型兼容转换和脱敏错误类别。
 
 这意味着：
 
 - UI 可以提交聊天意图，但不能读取 provider key
-- Credential store 可以给 AI Gateway 提供连接状态，但 Tauri 原生聊天 command 自行从 keychain 读取 key
+- Credential store 可以给 AI Gateway 提供连接状态，但 Tauri 原生聊天 command 自行从 `~/.zpet/credentials.json` 读取 key
 - Provider adapter / native command 可以在发起请求时短暂持有 key
 - Provider 原始响应只能在 AI Gateway runner / native command transform 内解析
 - executor 对外只输出 `ai-chat-runtime-events.md` 定义的应用级事件
@@ -137,7 +137,7 @@ Transform 只能输出 gateway 内部统一事件，不应把 provider 原始响
 1. 聊天入口提交用户消息、provider id、model id、suite id 和可选 baseURL。
 2. AI Gateway 从本机 credential 边界读取 provider key 或连接信息。
 3. Provider Registry 校验 provider，并把 provider / model 交给 adapter。
-4. Provider Adapter 对默认 OpenAI-compatible 聊天调用 Tauri command，由 Rust 从 keychain 读取 key，并按 OpenAI Responses API `/v1/responses` 发起 provider 请求；其他 provider 可走 SDK fallback。
+4. Provider Adapter 对默认 OpenAI-compatible 聊天调用 Tauri command，由 Rust 从 `~/.zpet/credentials.json` 读取 key，并按 OpenAI Responses API `/v1/responses` 发起 provider 请求；其他 provider 可走 SDK fallback。
 5. Provider Transform 把 Tauri command / SDK / provider 响应转成 gateway 内部统一 stream；OpenAI-compatible / WeCode 的 `suggest_pet_action` tool call 会先被规范化为动作建议 chunk。
 6. AI Gateway 输出应用级 chat event，交给聊天 UI 消费。
 
@@ -193,7 +193,7 @@ Provider Integration 层应把错误分成应用可理解的类别：
 
 - 聊天窗口 UI 布局
 - 桌宠情绪和动作的具体素材映射
-- API key 的具体系统 keychain 命令实现由 `docs/architecture/ai/ai-credential-boundary.md` 和 `src/ai/ai-tauri-credential-persistence.ts` 承接
+- API key 的具体本机凭据文件与 legacy keychain 命令实现由 `docs/architecture/ai/ai-credential-boundary.md` 和 `src/ai/ai-tauri-credential-persistence.ts` 承接
 - OpenClaw / MCP / 外部 agent gateway 的完整协议
 - `PetActionIntent` / dispatcher 的内部动作意图链路；该边界由 `docs/architecture/ai/ai-pet-action-intents.md` 定义
 - 云端账号体系或远程同步
