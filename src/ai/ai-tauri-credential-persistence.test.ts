@@ -4,7 +4,10 @@ import {
   AI_KEYCHAIN_DELETE_CREDENTIAL_COMMAND,
   AI_KEYCHAIN_GET_CREDENTIAL_COMMAND,
   AI_KEYCHAIN_SET_CREDENTIAL_COMMAND,
+  AI_LOCAL_CREDENTIALS_READ_COMMAND,
+  AI_LOCAL_CREDENTIALS_WRITE_COMMAND,
   createTauriKeychainAiCredentialPersistence,
+  createTauriLocalFileAiCredentialPersistence,
 } from "./ai-tauri-credential-persistence"
 
 describe("Tauri AI credential persistence", () => {
@@ -58,6 +61,45 @@ describe("Tauri AI credential persistence", () => {
     expect(calls).toContainEqual([
       AI_KEYCHAIN_DELETE_CREDENTIAL_COMMAND,
       { providerId: "openai-compatible" },
+    ])
+  })
+
+  test("loads provider credentials from the local z-pet credentials file command", async () => {
+    const calls: unknown[] = []
+    const persistence = createTauriLocalFileAiCredentialPersistence({
+      async invoke(command, args) {
+        calls.push([command, args])
+
+        return {
+          openai: " stored-openai-key ",
+          anthropic: "   ",
+          "unknown-provider": "ignored-key",
+        }
+      },
+    })
+
+    await expect(persistence.load()).resolves.toEqual({ openai: "stored-openai-key" })
+    expect(calls).toEqual([[AI_LOCAL_CREDENTIALS_READ_COMMAND, undefined]])
+  })
+
+  test("saves normalized provider credentials to the local z-pet credentials file command", async () => {
+    const calls: unknown[] = []
+    const persistence = createTauriLocalFileAiCredentialPersistence({
+      async invoke(command, args) {
+        calls.push([command, args])
+      },
+    })
+
+    await persistence.save({
+      openai: " stored-openai-key ",
+      anthropic: "   ",
+    })
+
+    expect(calls).toEqual([
+      [
+        AI_LOCAL_CREDENTIALS_WRITE_COMMAND,
+        { credentials: { openai: "stored-openai-key" } },
+      ],
     ])
   })
 })

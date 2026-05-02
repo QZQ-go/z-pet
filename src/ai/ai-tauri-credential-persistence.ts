@@ -6,6 +6,8 @@ import { AI_TEXT_STREAM_PROVIDER_IDS, type AiTextStreamProviderId } from "./ai-p
 export const AI_KEYCHAIN_GET_CREDENTIAL_COMMAND = "ai_get_credential"
 export const AI_KEYCHAIN_SET_CREDENTIAL_COMMAND = "ai_set_credential"
 export const AI_KEYCHAIN_DELETE_CREDENTIAL_COMMAND = "ai_delete_credential"
+export const AI_LOCAL_CREDENTIALS_READ_COMMAND = "ai_read_local_credentials"
+export const AI_LOCAL_CREDENTIALS_WRITE_COMMAND = "ai_write_local_credentials"
 
 export type AiTauriCredentialInvoker = (command: string, args?: Record<string, unknown>) => Promise<unknown>
 
@@ -16,6 +18,25 @@ export type CreateTauriKeychainAiCredentialPersistenceInput = {
 function sanitizeKeychainCredential(value: unknown): string | undefined {
   const normalized = typeof value === "string" ? value.trim() : ""
   return normalized || undefined
+}
+
+function sanitizeCredentialSnapshot(value: unknown): AiMemoryCredentialStoreSeed {
+  if (typeof value !== "object" || value === null) {
+    return {}
+  }
+
+  const snapshot: AiMemoryCredentialStoreSeed = {}
+  const record = value as Partial<Record<AiTextStreamProviderId, unknown>>
+
+  for (const providerId of AI_TEXT_STREAM_PROVIDER_IDS) {
+    const credential = sanitizeKeychainCredential(record[providerId])
+
+    if (credential) {
+      snapshot[providerId] = credential
+    }
+  }
+
+  return snapshot
 }
 
 export function createTauriKeychainAiCredentialPersistence(
@@ -51,6 +72,23 @@ export function createTauriKeychainAiCredentialPersistence(
             : invoke(AI_KEYCHAIN_DELETE_CREDENTIAL_COMMAND, { providerId })
         }),
       )
+    },
+  }
+}
+
+export function createTauriLocalFileAiCredentialPersistence(
+  input: CreateTauriKeychainAiCredentialPersistenceInput = {},
+): AiCredentialPersistenceDriver {
+  const invoke = input.invoke ?? ((command, args) => tauriInvoke(command, args))
+
+  return {
+    async load() {
+      return sanitizeCredentialSnapshot(await invoke(AI_LOCAL_CREDENTIALS_READ_COMMAND))
+    },
+    async save(snapshot) {
+      await invoke(AI_LOCAL_CREDENTIALS_WRITE_COMMAND, {
+        credentials: sanitizeCredentialSnapshot(snapshot),
+      })
     },
   }
 }
