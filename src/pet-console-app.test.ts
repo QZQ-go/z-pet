@@ -1065,7 +1065,7 @@ describe("pet-console-app", () => {
 		expect(root.textContent).toContain("WeCode/OpenCode 默认兼容配置");
 		expect(root.textContent).toContain("WECODE_API_KEY");
 		expect(root.textContent).toContain(
-			"API key 只保存在本机 credential store，不写入源代码、套组、preferences 或导出包。",
+			"API key 默认保存在本机 ~/.zpet/credentials.json，不会触发系统钥匙串授权；该文件仍包含敏感明文，请勿分享。",
 		);
 	});
 
@@ -1095,7 +1095,7 @@ describe("pet-console-app", () => {
 					modelId: input.modelId,
 					baseURL: "https://api.wecodemaster.com/v1?api_key=secret",
 					endpointKind: "responses",
-					credentialSource: "z-pet-keychain",
+					credentialSource: "z-pet-local-file",
 					statusCode: 200,
 				});
 			},
@@ -1131,7 +1131,7 @@ describe("pet-console-app", () => {
 			},
 		]);
 		expect(root.querySelector("[data-ai-connection-diagnostic]")?.textContent).toContain("responses");
-		expect(root.querySelector("[data-ai-connection-diagnostic]")?.textContent).toContain("z-pet-keychain");
+		expect(root.querySelector("[data-ai-connection-diagnostic]")?.textContent).toContain("z-pet-local-file");
 		expect(root.querySelector("[data-ai-connection-diagnostic]")?.textContent).toContain("https://api.wecodemaster.com");
 		expect(root.textContent).not.toContain("secret");
 

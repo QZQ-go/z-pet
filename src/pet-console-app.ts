@@ -882,7 +882,7 @@ function renderAiSettingsPanel({
 				<div class="pet-console-section__heading">
 					<p class="pet-console-section__eyebrow">AI</p>
 					<h2>AI 设置</h2>
-					<p class="pet-console-section__caption">WeCode/OpenCode 默认兼容配置：使用 OpenAI-compatible provider、默认 WeCode endpoint 和本机 credential store。</p>
+					<p class="pet-console-section__caption">WeCode/OpenCode 默认兼容配置：使用 OpenAI-compatible provider、默认 WeCode endpoint 和本机 ~/.zpet/credentials.json 凭据文件。</p>
 				</div>
 				<span class="pet-console-suite-hero__status" data-ai-credential-status>${credentialLabel}</span>
 			</div>
@@ -919,7 +919,7 @@ function renderAiSettingsPanel({
 				</label>
 			</div>
 			<div class="pet-console-section__summary" data-ai-settings-summary>
-				<p>API key 只保存在本机 credential store，不写入源代码、套组、preferences 或导出包。</p>
+				<p>API key 默认保存在本机 ~/.zpet/credentials.json，不会触发系统钥匙串授权；该文件仍包含敏感明文，请勿分享。</p>
 				<div class="pet-console-toolbar">
 					<button class="pet-console-button pet-console-button--primary" type="button" data-ai-configuration-save>保存配置</button>
 				</div>
