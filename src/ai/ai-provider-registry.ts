@@ -10,7 +10,7 @@ export type AiTextStreamProviderId = (typeof AI_TEXT_STREAM_PROVIDER_IDS)[number
 
 export type AiProviderPhaseOneCapabilities = {
   textStreaming: true
-  toolCalls: false
+  toolCalls: boolean
   vision: false
   reasoning: false
 }
@@ -37,6 +37,13 @@ export type AiProviderDescriptor =
 const PHASE_ONE_TEXT_STREAMING: AiProviderPhaseOneCapabilities = {
   textStreaming: true,
   toolCalls: false,
+  vision: false,
+  reasoning: false,
+}
+
+const PHASE_ONE_OPENAI_COMPATIBLE_WITH_TOOLS: AiProviderPhaseOneCapabilities = {
+  textStreaming: true,
+  toolCalls: true,
   vision: false,
   reasoning: false,
 }
@@ -86,7 +93,7 @@ const AI_TEXT_STREAM_PROVIDERS: Record<AiTextStreamProviderId, AiProviderDescrip
     requiresBaseUrl: true,
     defaultModelId: "openai/gpt-5.5",
     defaultBaseURL: "https://api.wecodemaster.com/v1",
-    phaseOne: PHASE_ONE_TEXT_STREAMING,
+    phaseOne: PHASE_ONE_OPENAI_COMPATIBLE_WITH_TOOLS,
   },
 }
 

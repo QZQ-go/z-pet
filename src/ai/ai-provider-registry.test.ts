@@ -33,7 +33,7 @@ describe("AI provider registry", () => {
       credentialEnvVars: ["WECODE_API_KEY"],
       defaultModelId: "openai/gpt-5.5",
       defaultBaseURL: "https://api.wecodemaster.com/v1",
-      phaseOne: { textStreaming: true, toolCalls: false, vision: false, reasoning: false },
+      phaseOne: { textStreaming: true, toolCalls: true, vision: false, reasoning: false },
     })
 
     expect(JSON.stringify(listAiProviders())).not.toContain("apiKey")
