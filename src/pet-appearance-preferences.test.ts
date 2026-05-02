@@ -5,8 +5,10 @@ import { createDefaultPetAppearanceConfig } from './pet-appearance';
 import {
 	applySavedAppearanceSources,
 	createAppearancePreviewSources,
+	createSuiteScopedAppearanceSources,
 	createCustomizedSlots,
 } from './pet-appearance-preferences';
+import { DEFAULT_PET_REST_CONFIG } from './pet-runtime-contract';
 
 function createAppearance() {
 	return createDefaultPetAppearanceConfig({
@@ -46,5 +48,82 @@ describe('pet-appearance-preferences', () => {
 			idle: true,
 			'rest-phone': true,
 		});
+	});
+
+	it('leaves missing expression slots blank for non-default suites instead of using system fallback images', () => {
+		const sources = createSuiteScopedAppearanceSources({
+			appearanceSources: {
+				idle: 'data:image/png;base64,ganyu-idle',
+			},
+			suiteLibrary: {
+				activeSuiteId: 'user-ganyu-suite',
+				suites: [
+					{
+						id: 'default-suite',
+						name: 'Default',
+						restConfig: DEFAULT_PET_REST_CONFIG,
+						appearanceSources: {},
+						appearanceRefs: {},
+						actionEditorActionGroupSettings: {},
+						createdActionGroups: [],
+						galleryItems: [],
+					},
+					{
+						id: 'user-ganyu-suite',
+						name: 'Q版甘雨',
+						restConfig: DEFAULT_PET_REST_CONFIG,
+						appearanceSources: {
+							idle: 'data:image/png;base64,ganyu-idle',
+						},
+						appearanceRefs: {},
+						actionEditorActionGroupSettings: {},
+						createdActionGroups: [],
+						galleryItems: [],
+					},
+				],
+			},
+		});
+
+		expect(sources).toMatchObject({
+			idle: 'data:image/png;base64,ganyu-idle',
+			expression: '',
+			'expression-singing': '',
+			'expression-crying': '',
+			'expression-angry': '',
+		});
+
+		expect(
+			createAppearancePreviewSources(
+				applySavedAppearanceSources(createAppearance(), sources),
+			),
+		).toMatchObject({
+			expression: '',
+			'expression-singing': '',
+			'expression-crying': '',
+			'expression-angry': '',
+		});
+	});
+
+	it('keeps system expression fallback sources available for the default suite', () => {
+		expect(
+			createSuiteScopedAppearanceSources({
+				appearanceSources: {},
+				suiteLibrary: {
+					activeSuiteId: 'default-suite',
+					suites: [
+						{
+							id: 'default-suite',
+							name: 'Default',
+							restConfig: DEFAULT_PET_REST_CONFIG,
+							appearanceSources: {},
+							appearanceRefs: {},
+							actionEditorActionGroupSettings: {},
+							createdActionGroups: [],
+							galleryItems: [],
+						},
+					],
+				},
+			}),
+		).toEqual({});
 	});
 });

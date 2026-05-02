@@ -5,6 +5,10 @@ import {
 	replacePetAssetSource,
 	resolveAssetForSlot,
 } from './pet-appearance';
+import {
+	DEFAULT_PET_SUITE_ID,
+	type PetSuiteLibrary,
+} from './pet-preferences';
 
 export const PET_VISUAL_SLOTS: PetVisualSlot[] = [
 	'idle',
@@ -22,6 +26,40 @@ export const PET_VISUAL_SLOTS: PetVisualSlot[] = [
 	'expression-angry',
 ];
 
+const PET_EXPRESSION_VISUAL_SLOTS = [
+	'expression',
+	'expression-singing',
+	'expression-crying',
+	'expression-angry',
+] as const satisfies readonly PetVisualSlot[];
+
+export function createSuiteScopedAppearanceSources({
+	appearanceSources,
+	suiteLibrary,
+}: {
+	appearanceSources: Partial<Record<PetVisualSlot, string>>;
+	suiteLibrary: PetSuiteLibrary;
+}): Partial<Record<PetVisualSlot, string>> {
+	const activeSuite = suiteLibrary.suites.find(
+		(suite) => suite.id === suiteLibrary.activeSuiteId,
+	) ?? suiteLibrary.suites[0];
+	const scopedSources: Partial<Record<PetVisualSlot, string>> = {
+		...appearanceSources,
+	};
+
+	if (!activeSuite || activeSuite.id === DEFAULT_PET_SUITE_ID) {
+		return scopedSources;
+	}
+
+	PET_EXPRESSION_VISUAL_SLOTS.forEach((slot) => {
+		if (scopedSources[slot] === undefined) {
+			scopedSources[slot] = '';
+		}
+	});
+
+	return scopedSources;
+}
+
 export function applySavedAppearanceSources(
 	baseAppearance: PetAppearanceConfig,
 	appearanceSources: Partial<Record<PetVisualSlot, string>>,
@@ -30,7 +68,7 @@ export function applySavedAppearanceSources(
 
 	return Object.entries(appearanceSources).reduce(
 		(appearanceConfig, [slot, source]) => {
-			if (!source) {
+			if (source === undefined) {
 				return appearanceConfig;
 			}
 

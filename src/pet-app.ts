@@ -12,6 +12,7 @@ import {
 import {
 	applySavedAppearanceSources,
 	createAppearancePreviewSources,
+	createSuiteScopedAppearanceSources,
 	createCustomizedSlots,
 	PET_VISUAL_SLOTS,
 } from "./pet-appearance-preferences";
@@ -263,7 +264,10 @@ export function mountPetApp(
 		createdActionGroups: initialPreferences.createdActionGroups,
 	});
 	let activeRestConfig = { ...initialPreferences.restConfig };
-	let activeAppearanceSources = { ...initialPreferences.appearanceSources };
+	let activeAppearanceSources = createSuiteScopedAppearanceSources({
+		appearanceSources: initialPreferences.appearanceSources,
+		suiteLibrary: initialPreferences.suiteLibrary,
+	});
 	let activeAppearance = applySavedAppearanceSources(
 		appearance,
 		activeAppearanceSources,
@@ -559,7 +563,10 @@ export function mountPetApp(
 	): void {
 		const previousRestConfig = activeRestConfig;
 		activeRestConfig = { ...nextPreferences.restConfig };
-		activeAppearanceSources = { ...nextPreferences.appearanceSources };
+		activeAppearanceSources = createSuiteScopedAppearanceSources({
+			appearanceSources: nextPreferences.appearanceSources,
+			suiteLibrary: nextPreferences.suiteLibrary,
+		});
 		activeRuntimeProjection = createPetRuntimeProjection({
 			appearanceSources: nextPreferences.appearanceSources,
 			actionEditorActionGroupSettings:
@@ -568,7 +575,7 @@ export function mountPetApp(
 		});
 		const nextAppearance = applySavedAppearanceSources(
 			appearance,
-			nextPreferences.appearanceSources,
+			activeAppearanceSources,
 		);
 
 		activeAppearance = nextAppearance;
