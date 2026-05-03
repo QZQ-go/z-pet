@@ -4015,6 +4015,73 @@ describe("pet-console-app", () => {
 		expect(root.querySelector("[data-action-editor-list-toolbar]")).toBeNull();
 	});
 
+	it("renders the custom action-group form as left preview, right parameters, and bottom submit", () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+		const form = openActionEditorCreateGroupForm(root);
+		const layout = form.querySelector<HTMLElement>(
+			"[data-action-editor-create-group-layout]",
+		);
+		const previewColumn = form.querySelector<HTMLElement>(
+			"[data-action-editor-create-group-preview-column]",
+		);
+		const parameterColumn = form.querySelector<HTMLElement>(
+			"[data-action-editor-create-group-parameters]",
+		);
+		const previewTrigger = previewColumn?.querySelector<HTMLButtonElement>(
+			"[data-action-editor-create-group-image-preview-trigger]",
+		);
+		const toolbar = form.querySelector<HTMLElement>(".pet-console-toolbar");
+		const submitButton = toolbar?.querySelector<HTMLButtonElement>(
+			"[data-action-editor-create-group-submit]",
+		);
+
+		if (!layout || !previewColumn || !parameterColumn || !previewTrigger || !toolbar || !submitButton) {
+			throw new Error("Expected custom action-group split form layout to mount");
+		}
+
+		expect(form.classList.contains("pet-action-editor-create-group-page")).toBe(true);
+		expect(layout.children[0]).toBe(previewColumn);
+		expect(layout.children[1]).toBe(parameterColumn);
+		expect(previewTrigger.classList.contains("pet-action-editor-action-card__preview-trigger")).toBe(true);
+		expect(
+			previewTrigger.querySelector(".pet-action-editor-action-card__preview-wrap"),
+		).not.toBeNull();
+		expect(
+			previewTrigger.querySelector("[data-action-editor-preview-stage]"),
+		).not.toBeNull();
+		expect(
+			previewTrigger.querySelector("[data-action-editor-runtime-preview]"),
+		).not.toBeNull();
+		expect(
+			parameterColumn.querySelector("[data-action-editor-create-group-image-preview-trigger]"),
+		).toBeNull();
+		expect(
+			parameterColumn.querySelector("[data-action-editor-create-group-name]"),
+		).not.toBeNull();
+		expect(
+			parameterColumn
+				.querySelector('[for="action-editor-create-group-name"]')
+				?.classList.contains("pet-action-editor-create-group-page__name-field"),
+		).toBe(true);
+		expect(
+			parameterColumn.querySelector("[data-action-editor-create-group-slot]"),
+		).not.toBeNull();
+		expect(
+			parameterColumn.querySelector("[data-action-editor-create-group-template]"),
+		).not.toBeNull();
+		expect(
+			parameterColumn.querySelector("[data-action-editor-create-group-duration]"),
+		).not.toBeNull();
+		expect(form.lastElementChild).toBe(toolbar);
+		expect(submitButton.textContent?.trim()).toBe("提交动作组");
+	});
+
 	it("cancels the custom action-group form without saving", () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
@@ -4222,6 +4289,97 @@ describe("pet-console-app", () => {
 		expect(createdCard.querySelector("[data-action-editor-action-template]")).toBeNull();
 		expect(createdCard.querySelector("[data-action-editor-choose-library]")).toBeNull();
 		expect(createdCard.textContent).toContain("受控自定义动作组");
+	});
+
+	it("shows delete only for user-created action-group cards", () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+
+		savePetPreferences(storage, {
+			petScale: 1,
+			restConfig: DEFAULT_PET_REST_CONFIG,
+			appearanceSources: {},
+			actionEditorActionGroupSettings: {},
+			createdActionGroups: [
+				{
+					id: "user-rest-delete-test",
+					name: "可删除动作组",
+					stateGroupId: "free-activity",
+					visualSlot: "rest-phone",
+					durationMs: 6400,
+					selectedAppliedActionId: null,
+				},
+			],
+			galleryItems: [],
+			gallerySystemItemNames: {},
+			dividerPercent: 50,
+		});
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+		openActionEditorAssetsPanel(root);
+
+		const systemCard = root.querySelector<HTMLElement>(
+			'[data-action-editor-action-card="rest-phone"][data-action-editor-action-card-source="system"]',
+		);
+		const userCard = root.querySelector<HTMLElement>(
+			'[data-action-editor-action-card-source="user"]',
+		);
+
+		expect(systemCard?.querySelector("[data-action-editor-delete-action-group]")).toBeNull();
+		expect(
+			userCard?.querySelector(
+				'[data-action-editor-delete-action-group="user-rest-delete-test"]',
+			),
+		).not.toBeNull();
+	});
+
+	it("deletes a user-created action group through the preferences service flow", () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+
+		savePetPreferences(storage, {
+			petScale: 1,
+			restConfig: DEFAULT_PET_REST_CONFIG,
+			appearanceSources: {},
+			actionEditorActionGroupSettings: {},
+			createdActionGroups: [
+				{
+					id: "user-rest-delete-test",
+					name: "可删除动作组",
+					stateGroupId: "free-activity",
+					visualSlot: "rest-phone",
+					imageSrc: "data:image/png;base64,user-rest-delete-test",
+					durationMs: 6400,
+					selectedAppliedActionId: null,
+				},
+			],
+			galleryItems: [],
+			gallerySystemItemNames: {},
+			dividerPercent: 50,
+		});
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+		openActionEditorAssetsPanel(root);
+
+		root
+			.querySelector<HTMLButtonElement>(
+				'[data-action-editor-delete-action-group="user-rest-delete-test"]',
+			)
+			?.click();
+
+		expect(loadPetPreferences(storage).createdActionGroups).toEqual([]);
+		expect(
+			root.querySelector(
+				'[data-action-editor-delete-action-group="user-rest-delete-test"]',
+			),
+		).toBeNull();
+		expect(root.textContent).not.toContain("可删除动作组");
 	});
 
 	it("does not expose the legacy free-activity add action outside the controlled form", () => {

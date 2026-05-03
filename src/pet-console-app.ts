@@ -43,8 +43,8 @@ import type { InstalledAssetRegistry } from "./pet-asset-registry";
 import type { BundledSystemGalleryItem } from "./pet-bundled-assets";
 import { createPetConsoleToastController } from "./pet-console-toast";
 import {
-	type OpenPetGalleryPreviewWindowOptions,
 	openPetGalleryPreviewWindow,
+	type OpenPetGalleryPreviewWindowOptions,
 } from "./pet-gallery-preview-window";
 import {
 	collectGalleryAssetUsage,
@@ -62,11 +62,11 @@ import {
 	clampRestDurationMs,
 	DEFAULT_PET_SUITE_ID,
 	loadPetPreferences,
+	PREFERENCES_KEY,
 	type PetGalleryItem,
 	type PetPreferences,
 	type PetSuite,
 	type PetSuiteLibrary,
-	PREFERENCES_KEY,
 	savePetPreferences,
 } from "./pet-preferences";
 import { createPetPreferencesService } from "./pet-preferences-service";
@@ -1136,6 +1136,7 @@ function renderActionEditorActionGroupPreviewMedia({
 	previewAppliedActionId,
 	previewRuntimePlaybackType,
 	previewAppliedActionEffectPresets,
+	imageMarkerAttribute,
 }: {
 	slot: PetVisualSlot;
 	name: string;
@@ -1144,11 +1145,15 @@ function renderActionEditorActionGroupPreviewMedia({
 	previewAppliedActionId: string | null;
 	previewRuntimePlaybackType: "once" | "loop" | null;
 	previewAppliedActionEffectPresets: string;
+	imageMarkerAttribute?: "data-action-editor-create-group-image-preview";
 }): string {
 	const escapedSlot = escapeHtml(slot);
 	const escapedName = escapeHtml(name);
 	const escapedPreviewSrc = escapeHtml(previewSrc);
 	const hasPreviewSource = previewSrc.trim().length > 0;
+	const imageMarkerAttributeMarkup = imageMarkerAttribute
+		? ` ${imageMarkerAttribute}`
+		: "";
 
 	if (!hasPreviewSource) {
 		return renderActionEditorPreviewStage(
@@ -1175,20 +1180,21 @@ function renderActionEditorActionGroupPreviewMedia({
 	}
 
 	if (previewAppliedActionId === null || previewRuntimePlaybackType === null) {
-		return `<img class="pet-console-asset-card__preview pet-action-editor-action-card__preview" data-settings-preview="${escapedSlot}" src="${escapedPreviewSrc}" alt="${escapedName}" />`;
+		return `<img class="pet-console-asset-card__preview pet-action-editor-action-card__preview" data-settings-preview="${escapedSlot}"${imageMarkerAttributeMarkup} src="${escapedPreviewSrc}" alt="${escapedName}" />`;
 	}
 
 	return renderActionEditorPreviewStage(
 		"runtime-action",
-		renderActionEditorRuntimePreview({
-			slot,
-			name,
-			previewSrc,
-			appliedActionId: previewAppliedActionId,
-			playbackMode: previewRuntimePlaybackType,
-			effectPresets: previewAppliedActionEffectPresets,
-		}),
-	);
+			renderActionEditorRuntimePreview({
+				slot,
+				name,
+				previewSrc,
+				appliedActionId: previewAppliedActionId,
+				playbackMode: previewRuntimePlaybackType,
+				effectPresets: previewAppliedActionEffectPresets,
+				imageMarkerAttribute,
+			}),
+		);
 }
 
 function renderActionEditorEmptyPreview({
@@ -1231,6 +1237,7 @@ function renderActionEditorRuntimePreview({
 	appliedActionId,
 	playbackMode,
 	effectPresets,
+	imageMarkerAttribute,
 }: {
 	slot: string;
 	name: string;
@@ -1238,6 +1245,7 @@ function renderActionEditorRuntimePreview({
 	appliedActionId: string | null;
 	playbackMode: "once" | "loop" | null;
 	effectPresets: string;
+	imageMarkerAttribute?: "data-action-editor-create-group-image-preview";
 }): string {
 	const runtimePreviewType = appliedActionId !== null ? "action" : "idle";
 	const escapedSlot = escapeHtml(slot);
@@ -1270,6 +1278,9 @@ function renderActionEditorRuntimePreview({
 		effectPresets.length === 0
 			? ""
 			: `data-action-editor-preview-effect-presets="${escapeHtml(effectPresets)}"`;
+	const imageMarkerAttributeMarkup = imageMarkerAttribute
+		? ` ${imageMarkerAttribute}`
+		: "";
 
 	return `
 		<span
@@ -1292,6 +1303,7 @@ function renderActionEditorRuntimePreview({
 							<img
 								class="pet-image pet-console-asset-card__preview pet-action-editor-action-card__preview pet-card__image pet-card__image--front"
 								data-settings-preview="${escapedSlot}"
+								${imageMarkerAttributeMarkup}
 								src="${escapedPreviewSrc}"
 								alt="${escapedName}"
 								draggable="false"
@@ -2401,10 +2413,16 @@ function renderCustomActionGroupForm({
 		initialActionGroup?.editable.selectedAppliedActionId ??
 		getAppliedPetActionsForMode(initialSlot)[0]?.reviewActionId ??
 		null;
+	const initialPreviewAction =
+		initialSelectedAppliedActionId === null
+			? null
+			: (getAppliedPetActionsForMode(initialSlot).find(
+					(action) => action.reviewActionId === initialSelectedAppliedActionId,
+				) ?? null);
 	const initialDurationMs = draft?.durationMs ?? initialActionGroup?.editable.durationMs ?? 5_000;
 
 	return `
-		<form class="pet-action-editor-picker-page" data-action-editor-create-group-form>
+		<form class="pet-action-editor-picker-page pet-action-editor-create-group-page" data-action-editor-create-group-form>
 			<div class="pet-action-editor-picker-page__header">
 				<button class="pet-console-button pet-console-button--ghost" type="button" data-action-editor-create-group-cancel>返回动作编辑</button>
 				<div class="pet-console-section__heading">
@@ -2413,62 +2431,70 @@ function renderCustomActionGroupForm({
 					<p class="pet-console-section__caption">第一版仅支持在自由活动中创建受控动作组，素材和模板会沿用当前运行时支持的动作槽位。</p>
 				</div>
 			</div>
-			<div class="pet-console-slider-grid">
-				<label class="pet-console-field" for="action-editor-create-group-name">
-					<div class="pet-console-field__header">
-						<span class="pet-console-field__title">动作组名称</span>
-					</div>
-					<input id="action-editor-create-group-name" data-action-editor-create-group-name type="text" value="${escapeHtml(initialName)}" />
-					<span class="pet-console-field__hint">这个名称只属于新建的自定义动作组。</span>
-				</label>
-				<label class="pet-console-field" for="action-editor-create-group-slot">
-					<div class="pet-console-field__header">
-						<span class="pet-console-field__title">动作素材槽位</span>
-					</div>
-					<select id="action-editor-create-group-slot" class="pet-action-editor-action-card__select" data-action-editor-create-group-slot>
-						${slotOptions
-							.map(
-								(actionGroup) => `
-									<option value="${escapeHtml(actionGroup.slot)}"${actionGroup.slot === initialSlot ? " selected" : ""}>${escapeHtml(actionGroup.definition.name)}</option>
-								`.trim(),
-							)
-							.join("")}
-					</select>
-					<span class="pet-console-field__hint">只能选择 free-activity 下已经由运行时支持的素材槽位。</span>
-				</label>
-				<div class="pet-console-field">
-					<div class="pet-console-field__header">
-						<span class="pet-console-field__title">图片素材</span>
-					</div>
-					<button class="pet-console-asset-card__preview-button pet-action-editor-action-card__preview-trigger" type="button" data-action-editor-create-group-image-preview-trigger aria-label="选择自定义动作组图片">
+			<div class="pet-action-editor-create-group-page__body" data-action-editor-create-group-layout>
+				<div class="pet-action-editor-create-group-page__preview-column" data-action-editor-create-group-preview-column>
+					<button class="pet-console-asset-card__preview-button pet-action-editor-action-card__preview-trigger" type="button" data-action-editor-create-group-image-preview-trigger aria-label="选择自定义动作组图片：${escapeHtml(selectedImageLabel)}">
 						<span class="pet-console-asset-card__preview-wrap pet-action-editor-action-card__preview-wrap">
 							<span class="pet-console-asset-card__preview-label">Preview</span>
-							<img class="pet-gallery-card__image" data-action-editor-create-group-image-preview src="${escapeHtml(initialImageSrc)}" alt="${escapeHtml(selectedImageLabel)}" />
+							${renderActionEditorActionGroupPreviewMedia({
+								slot: initialSlot,
+								name: initialName,
+								previewSrc: initialImageSrc,
+								usesSystemDefault: false,
+								previewAppliedActionId: initialPreviewAction?.reviewActionId ?? null,
+								previewRuntimePlaybackType: initialPreviewAction?.playbackMode ?? null,
+								previewAppliedActionEffectPresets: initialPreviewAction?.effectPresets.join(" ") ?? "",
+								imageMarkerAttribute: "data-action-editor-create-group-image-preview",
+							})}
 						</span>
 					</button>
-					<span class="pet-console-field__hint">图片只保存到这个自定义动作组，不会覆盖同槽位的系统动作组。</span>
+					<p class="pet-action-editor-create-group-page__preview-note">点击左侧预览即可从当前套组图库更换图片；它不会覆盖同槽位的系统动作组。</p>
 				</div>
-				<label class="pet-console-field" for="action-editor-create-group-template">
-					<div class="pet-console-field__header">
-						<span class="pet-console-field__title">动作模板</span>
-					</div>
-					<select id="action-editor-create-group-template" class="pet-action-editor-action-card__select" data-action-editor-create-group-template>
-						${renderCustomActionGroupTemplateOptions(initialSlot, initialSelectedAppliedActionId)}
-					</select>
-					<span class="pet-console-field__hint">提交后会成为这组动作的默认模板选择。</span>
-				</label>
-				<label class="pet-console-field" for="action-editor-create-group-duration">
-					<div class="pet-console-field__header">
-						<span class="pet-console-field__title">动作时长</span>
-						<output data-action-editor-create-group-duration-output>${formatDuration(initialDurationMs)}</output>
-					</div>
-					<input id="action-editor-create-group-duration" data-action-editor-create-group-duration type="range" min="2000" max="20000" step="500" value="${initialDurationMs}" />
-					<span class="pet-console-field__hint">沿用动作编辑卡片的时长范围。</span>
-				</label>
+				<div class="pet-action-editor-create-group-page__parameters" data-action-editor-create-group-parameters>
+					<label class="pet-console-field pet-action-editor-create-group-page__name-field" for="action-editor-create-group-name">
+						<div class="pet-console-field__header">
+							<span class="pet-console-field__title">动作组名称</span>
+						</div>
+						<input id="action-editor-create-group-name" data-action-editor-create-group-name type="text" value="${escapeHtml(initialName)}" />
+						<span class="pet-console-field__hint">这个名称只属于新建的自定义动作组。</span>
+					</label>
+					<label class="pet-console-field" for="action-editor-create-group-slot">
+						<div class="pet-console-field__header">
+							<span class="pet-console-field__title">动作素材槽位</span>
+						</div>
+						<select id="action-editor-create-group-slot" class="pet-action-editor-action-card__select" data-action-editor-create-group-slot>
+							${slotOptions
+								.map(
+									(actionGroup) => `
+										<option value="${escapeHtml(actionGroup.slot)}"${actionGroup.slot === initialSlot ? " selected" : ""}>${escapeHtml(actionGroup.definition.name)}</option>
+									`.trim(),
+								)
+								.join("")}
+						</select>
+						<span class="pet-console-field__hint">只能选择 free-activity 下已经由运行时支持的素材槽位。</span>
+					</label>
+					<label class="pet-console-field" for="action-editor-create-group-template">
+						<div class="pet-console-field__header">
+							<span class="pet-console-field__title">动作模板</span>
+						</div>
+						<select id="action-editor-create-group-template" class="pet-action-editor-action-card__select" data-action-editor-create-group-template>
+							${renderCustomActionGroupTemplateOptions(initialSlot, initialSelectedAppliedActionId)}
+						</select>
+						<span class="pet-console-field__hint">提交后会成为这组动作的默认模板选择。</span>
+					</label>
+					<label class="pet-console-field" for="action-editor-create-group-duration">
+						<div class="pet-console-field__header">
+							<span class="pet-console-field__title">动作时长</span>
+							<output data-action-editor-create-group-duration-output>${formatDuration(initialDurationMs)}</output>
+						</div>
+						<input id="action-editor-create-group-duration" data-action-editor-create-group-duration type="range" min="2000" max="20000" step="500" value="${initialDurationMs}" />
+						<span class="pet-console-field__hint">沿用动作编辑卡片的时长范围。</span>
+					</label>
+				</div>
 			</div>
 			<div class="pet-console-toolbar">
 				<button class="pet-console-button pet-console-button--ghost" type="button" data-action-editor-create-group-cancel>取消</button>
-				<button class="pet-console-button pet-console-button--primary" type="submit" data-action-editor-create-group-submit>生成动作组</button>
+				<button class="pet-console-button pet-console-button--primary" type="submit" data-action-editor-create-group-submit>提交动作组</button>
 			</div>
 		</form>
 	`.trim();
@@ -5065,10 +5091,8 @@ export function mountPetConsoleApp(
 								return;
 							}
 
-							persistCreatedActionGroups(
-								preferences.createdActionGroups.filter(
-									(actionGroup) => actionGroup.id !== actionGroupId,
-								),
+							applyLocalPreferenceUpdate(() =>
+								preferencesService.deleteCreatedActionGroup(actionGroupId),
 							);
 							syncMarkup();
 						});

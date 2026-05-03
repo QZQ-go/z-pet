@@ -219,6 +219,39 @@ function getAnimationDurationMs(animationPattern: RegExp): number {
 		]);
 	});
 
+	it('lays out the custom action-group form with a compact preview rail beside parameters', () => {
+		expectRuleContains('.pet-action-editor-create-group-page__body', [
+			/display:\s*grid;/,
+			/grid-template-columns:\s*minmax\(200px,\s*260px\)\s+minmax\(0,\s*1fr\);/,
+			/align-items:\s*start;/,
+		]);
+		expectRuleContains('.pet-action-editor-create-group-page__preview-column', [
+			/display:\s*grid;/,
+			/gap:\s*10px;/,
+		]);
+		expectRuleContains('.pet-action-editor-create-group-page__parameters', [
+			/display:\s*grid;/,
+			/grid-template-columns:\s*repeat\(2,\s*minmax\(0,\s*1fr\)\);/,
+			/align-items:\s*stretch;/,
+		]);
+		expectRuleContains('.pet-action-editor-create-group-page__name-field', [
+			/grid-column:\s*1\s*\/\s*-1;/,
+		]);
+		expectRuleContains('.pet-action-editor-create-group-page__name-field .pet-console-field__title', [
+			/font-size:\s*16px;/,
+		]);
+		expectRuleContains('.pet-action-editor-create-group-page__name-field input', [
+			/font-size:\s*16px;/,
+		]);
+		expectRuleContains('.pet-action-editor-create-group-page__parameters label[for="action-editor-create-group-duration"]', [
+			/grid-column:\s*1\s*\/\s*-1;/,
+		]);
+		expectRuleContains('.pet-action-editor-create-group-page__preview-column .pet-action-editor-action-card__preview-stage', [
+			/height:\s*240px;/,
+		]);
+		expect(styles).toMatch(/@media\s*\(max-width:\s*780px\)\s*{[\s\S]*\.pet-action-editor-create-group-page__parameters\s*{[\s\S]*grid-template-columns:\s*1fr;/);
+	});
+
 	it('does not pace actionEditor once previews with CSS infinite cadence keyframes', () => {
 		expectNoRule(/\.pet-action-editor-action-card__runtime-preview-stage\[data-action-editor-preview-loop-cadence="perceptible-once"\]/);
 		expect(styles).not.toContain('pet-action-editor-preview-bob-once-cadence');
