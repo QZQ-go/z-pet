@@ -38,6 +38,7 @@ export interface PetPreferencesService {
   setDividerPercent(dividerPercent: number): PetPreferences;
   setActionEditorActionGroupSetting(slot: PetVisualSlot, setting: PetActionGroupSetting): PetPreferences;
   resetActionEditorActionGroupSetting(slot: PetVisualSlot): PetPreferences;
+  deleteCreatedActionGroup(actionGroupId: string): PetPreferences;
   setGalleryItems(galleryItems: PetGalleryItem[]): PetPreferences;
   setGalleryItemUserImageName(itemId: string, userImageName: string): PetPreferences;
   deleteGalleryItem(itemId: string): PetPreferences;
@@ -246,6 +247,22 @@ export function createPetPreferencesService({
       return commit((currentSnapshot) => {
         const { [slot]: _removed, ...actionEditorActionGroupSettings } = currentSnapshot.actionEditorActionGroupSettings;
         return updateActiveSuite(currentSnapshot, { actionEditorActionGroupSettings });
+      });
+    },
+    deleteCreatedActionGroup(actionGroupId) {
+      return commit((currentSnapshot) => {
+        const activeSuite = getActiveSuite(currentSnapshot);
+        const nextCreatedActionGroups = activeSuite.createdActionGroups.filter(
+          (actionGroup) => actionGroup.id !== actionGroupId,
+        );
+
+        if (nextCreatedActionGroups.length === activeSuite.createdActionGroups.length) {
+          return currentSnapshot;
+        }
+
+        return updateActiveSuite(currentSnapshot, {
+          createdActionGroups: nextCreatedActionGroups,
+        });
       });
     },
     setGalleryItems(galleryItems) {

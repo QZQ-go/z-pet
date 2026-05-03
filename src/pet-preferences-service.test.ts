@@ -161,6 +161,56 @@ describe('createPetPreferencesService', () => {
     });
   });
 
+	it('deletes a user-created action group from the active suite', () => {
+		const service = createPetPreferencesService({ storage: createStorageStub() });
+		const createdActionGroups = [
+			{
+				id: 'user-rest-1',
+				stateGroupId: 'free-activity' as const,
+				visualSlot: 'rest-phone' as const,
+				imageSrc: 'data:image/png;base64,user-rest-1',
+				durationMs: 6400,
+				selectedAppliedActionId: null,
+			},
+			{
+				id: 'user-rest-2',
+				stateGroupId: 'free-activity' as const,
+				visualSlot: 'rest-tiptoe' as const,
+				durationMs: 5200,
+				selectedAppliedActionId: 'stretch-pop',
+			},
+		];
+		const snapshot = service.getSnapshot();
+
+		service.replacePreferences({
+			...snapshot,
+			createdActionGroups,
+			suiteLibrary: {
+				...snapshot.suiteLibrary,
+				suites: snapshot.suiteLibrary.suites.map((suite) =>
+					suite.id === snapshot.suiteLibrary.activeSuiteId
+						? { ...suite, createdActionGroups }
+						: suite,
+				),
+			},
+		});
+
+		const updated = service.deleteCreatedActionGroup('user-rest-1');
+
+		expect(updated.createdActionGroups.map((group) => group.id)).toEqual(['user-rest-2']);
+		expect(service.getSnapshot().createdActionGroups.map((group) => group.id)).toEqual(['user-rest-2']);
+	});
+
+	it('keeps preferences unchanged when deleting a missing created action group', () => {
+		const service = createPetPreferencesService({ storage: createStorageStub() });
+		const before = service.getSnapshot();
+
+		const updated = service.deleteCreatedActionGroup('missing-created-group');
+
+		expect(updated).toEqual(before);
+		expect(service.getSnapshot()).toEqual(before);
+	});
+
 	it('updates one gallery item user name without rewriting immutable or unrelated fields', () => {
     const storage = createStorageStub();
     const service = createPetPreferencesService({ storage });
