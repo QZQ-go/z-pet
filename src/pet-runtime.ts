@@ -1,7 +1,9 @@
+import type { PetActionEditorActionGroup } from './pet-action-editor-model';
 import type { PetAppearanceConfig } from './pet-appearance';
 import { resolvePetFeedbackTarget } from './pet-feedback-target';
 import type { PetHitTester } from './pet-hit-test';
 import { createPetImageManager, type PetResolvedAppearanceSnapshot } from './pet-image-manager';
+import { createPetMotionLifecycle } from './pet-motion-lifecycle';
 import { createPetOrchestrator, type PetTransitionPlan } from './pet-orchestrator';
 import { clampDividerPercent, DEFAULT_DIVIDER_PERCENT } from './pet-preferences';
 import {
@@ -10,15 +12,15 @@ import {
   type PetRuntimeClickFeedbackDurationOverrides,
   type PetRuntimeClickFeedbackMode,
   type PetRuntimeCommand,
+  type PetRuntimeFreeActivityActionGroups,
   type PetRuntimeRestConfig,
   type PetRuntimeRestDurationOverrides,
+  type PetRuntimeRestMode,
 } from './pet-runtime-contract';
-import { createPetMotionLifecycle } from './pet-motion-lifecycle';
 import { createPetRuntimeRenderer } from './pet-runtime-renderer';
-import { createPetScheduler } from './pet-scheduler';
-import { getPetModeClass, isTemporaryMode, type PetMode, type PetState } from './pet-state';
+import { createPetScheduler, type PetSchedulerRestTargetCandidate } from './pet-scheduler';
+import { getPetModeClass, isRestMode, isTemporaryMode, type PetMode, type PetState } from './pet-state';
 import type { PetWindowController } from './pet-window';
-import type { PetActionEditorActionGroup } from './pet-action-editor-model';
 
 interface PetRuntimeControlSurface {
   hasActivePointerGesture(): boolean;
@@ -83,9 +85,11 @@ export function createPetRuntime({
 	let feedbackReturnTimeoutId: number | null = null;
 	let contextMenuPoseReturnTimeoutId: number | null = null;
 	let dividerPercent = clampDividerPercent(initialDividerPercent);
-	let restDurationOverrides = { ...initialRestDurationOverrides };
+  let restDurationOverrides = { ...initialRestDurationOverrides };
   let feedbackDurationOverrides = { ...initialFeedbackDurationOverrides };
   let freeActivityActionGroups = [...initialFreeActivityActionGroups];
+  let selectedAppliedActionIds = { ...initialSelectedAppliedActionIds };
+  let activeFreeActivityActionGroup: PetActionEditorActionGroup | null = null;
   let activeClickFeedbackTimer:
 		| {
 			mode: PetRuntimeClickFeedbackMode;
@@ -101,6 +105,23 @@ export function createPetRuntime({
 	let renderer: ReturnType<typeof createPetRuntimeRenderer>;
 
 	function resolveSnapshot(slot: PetMode = state.mode): PetResolvedAppearanceSnapshot | null {
+		const activeActionGroup = activeFreeActivityActionGroup;
+		const activeImageSrc = activeActionGroup?.editable.imageSrc?.trim();
+
+		if (
+			activeActionGroup &&
+			activeImageSrc &&
+			activeActionGroup.slot === slot &&
+			state.mode === slot
+		) {
+			return {
+				slot,
+				assetKey: activeActionGroup.id,
+				src: activeImageSrc,
+				hitTestSrc: activeImageSrc,
+			};
+		}
+
 		if (!imageManager) {
 			return null;
 		}
@@ -170,6 +191,9 @@ export function createPetRuntime({
 
 	function applyTransitionPlan(plan: PetTransitionPlan): void {
 		state = { mode: plan.to };
+		if (!isRestMode(plan.to)) {
+			activeFreeActivityActionGroup = null;
+		}
 		renderedAppliedAction = plan.appliedAction;
 		motionLifecycle.syncAppliedAction(renderedAppliedAction);
 		onModeChanged?.(state.mode);
@@ -182,11 +206,62 @@ export function createPetRuntime({
 		});
 	}
 
+	function createSchedulerRestTargetCandidates(
+		groups: PetRuntimeFreeActivityActionGroups,
+	): PetSchedulerRestTargetCandidate[] {
+		return groups
+			.filter((group) => isRestMode(group.slot))
+			.map((group) => ({
+				target: group.slot as PetRuntimeRestMode,
+				actionGroupId: group.id,
+			}));
+	}
+
+	function resolveFreeActivityActionGroup(
+		actionGroupId: string | undefined,
+		target: PetRuntimeRestMode,
+	): PetActionEditorActionGroup | null {
+		if (!actionGroupId) {
+			return null;
+		}
+
+		return freeActivityActionGroups.find(
+			(group) => group.id === actionGroupId && group.slot === target,
+		) ?? null;
+	}
+
+	function prepareFreeActivityTransition({
+		actionGroupId,
+		target,
+	}: {
+		actionGroupId?: string;
+		target: PetRuntimeRestMode;
+	}): void {
+		const actionGroup = resolveFreeActivityActionGroup(actionGroupId, target);
+		activeFreeActivityActionGroup = actionGroup;
+
+		if (typeof orchestrator.updateSelectedAppliedActionIds === 'function') {
+			orchestrator.updateSelectedAppliedActionIds({
+				[target]: actionGroup?.summary.runtimeSelectedAppliedActionId ?? selectedAppliedActionIds[target] ?? null,
+			});
+		}
+	}
+
   const scheduler = createPetScheduler({
     getMode: () => orchestrator.getMode(),
-    getRestDurationOverrideMs: (mode) => restDurationOverrides[mode],
+    getRestDurationOverrideMs: (mode) =>
+      activeFreeActivityActionGroup?.slot === mode
+        ? activeFreeActivityActionGroup.editable.durationMs
+        : restDurationOverrides[mode],
     isEligibleForRest: () => isRestCycleEligible(),
     onIntent(intent) {
+      if (intent.type === 'request-enter-rest') {
+        prepareFreeActivityTransition({
+          actionGroupId: intent.actionGroupId,
+          target: intent.target,
+        });
+      }
+
       const plan = orchestrator.handleIntent(
         intent.type === 'request-enter-rest'
           ? { type: 'scheduler-enter-rest', target: intent.target }
@@ -198,6 +273,7 @@ export function createPetRuntime({
     },
     random,
     restConfig: initialRestConfig,
+    restTargetCandidates: createSchedulerRestTargetCandidates(freeActivityActionGroups),
   });
 
 	function clearFeedbackReturnTimeout(): void {
@@ -380,6 +456,7 @@ export function createPetRuntime({
       if (command.type === 'interrupt-rest-cycle') {
         clearFeedbackReturnTimeout();
         clearContextMenuPoseReturnTimeout();
+        activeFreeActivityActionGroup = null;
         const shouldReturn = isTemporaryMode(state.mode);
         scheduler.interrupt();
 
@@ -393,6 +470,7 @@ export function createPetRuntime({
 			if (command.type === 'refresh-rest-cycle') {
         clearFeedbackReturnTimeout();
         clearContextMenuPoseReturnTimeout();
+        activeFreeActivityActionGroup = null;
         const wasTemporaryMode = isTemporaryMode(state.mode);
         scheduler.interrupt();
 
@@ -457,12 +535,36 @@ export function createPetRuntime({
 		}
 
 		if (command.type === 'update-selected-applied-actions') {
+			selectedAppliedActionIds = {
+				...selectedAppliedActionIds,
+				...command.selectedAppliedActionIds,
+			};
 			orchestrator.updateSelectedAppliedActionIds(command.selectedAppliedActionIds);
 			return Promise.resolve();
 		}
 
 		if (command.type === 'update-free-activity-action-groups') {
 			freeActivityActionGroups = [...command.freeActivityActionGroups];
+			let clearedActiveFreeActivityActionGroup = false;
+
+			if (
+				activeFreeActivityActionGroup &&
+				!freeActivityActionGroups.some(
+					(group) =>
+						group.id === activeFreeActivityActionGroup?.id &&
+						group.slot === activeFreeActivityActionGroup.slot,
+				)
+			) {
+				activeFreeActivityActionGroup = null;
+				clearedActiveFreeActivityActionGroup = true;
+			}
+
+			scheduler.updateRestTargetCandidates(createSchedulerRestTargetCandidates(freeActivityActionGroups));
+
+			if (clearedActiveFreeActivityActionGroup) {
+				scheduler.rescheduleActiveRestReturn();
+			}
+
 			return Promise.resolve();
 		}
 
@@ -498,7 +600,6 @@ export function createPetRuntime({
 			return Promise.resolve();
 		}
 
-		void freeActivityActionGroups;
 		return runtime.syncInteractivityFromCursor();
 	    },
 	    syncInteractivityFromCursor,

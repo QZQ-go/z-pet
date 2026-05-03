@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { createDesktopPetActionEditorModel } from './pet-action-editor-model';
 import { createDefaultPetAppearanceConfig } from './pet-appearance';
 import type { PetHitTester } from './pet-hit-test';
 import { createPetImageManager } from './pet-image-manager';
@@ -148,6 +149,24 @@ function createRuntimeHarness() {
     hitTester: createHitTesterSpy(),
     windowController: createWindowControllerSpy(),
   };
+}
+
+function createRuntimeFreeActivityGroups() {
+	return createDesktopPetActionEditorModel({
+		appearanceSources: {},
+		actionGroupSettings: {},
+		createdActionGroups: [
+			{
+				id: 'user-rest-phone',
+				name: '自定义摸鱼',
+				stateGroupId: 'free-activity',
+				visualSlot: 'rest-phone',
+				imageSrc: 'data:image/png;base64,user-rest-phone',
+				durationMs: 7_000,
+				selectedAppliedActionId: 'soft-breath',
+			},
+		],
+	}).actionGroups.filter((group) => group.summary.stateGroupId === 'free-activity');
 }
 
 describe('pet-runtime', () => {
@@ -484,6 +503,136 @@ describe('pet-runtime', () => {
 		expect(harness.stage.dataset.petPlaybackMode).toBeUndefined();
 
 		await vi.advanceTimersByTimeAsync(PET_REST_DURATION_MS + PET_REST_DURATION_JITTER_MS);
+		expect(harness.stage.className).toBe('pet-stage pet--idle');
+	});
+
+	it('includes user-created free-activity groups in the idle random rest cycle', async () => {
+		const harness = createRuntimeHarness();
+		const random = vi.fn()
+			.mockReturnValueOnce(1)
+			.mockReturnValueOnce(0.99)
+			.mockReturnValueOnce(0.5);
+		const runtime = createPetRuntime({
+			stage: harness.stage,
+			card: harness.card,
+			image: harness.image,
+			frontFace: harness.frontFace,
+			backFace: harness.backFace,
+			controlSurface: harness.controlSurface,
+			hitTester: harness.hitTester,
+			windowController: harness.windowController,
+			state: harness.state,
+			appearance: createTestAppearance(),
+			freeActivityActionGroups: createRuntimeFreeActivityGroups(),
+			random,
+		});
+		const backImage = harness.backFace.querySelector<HTMLImageElement>('.pet-image');
+
+		if (!backImage) {
+			throw new Error('Expected card back image to exist');
+		}
+
+		runtime.attach();
+		await vi.advanceTimersByTimeAsync(PET_IDLE_REST_DELAY_MS + PET_IDLE_REST_DELAY_JITTER_MS);
+
+		expect(harness.stage.className).toBe('pet-stage pet--rest-phone');
+		expect(backImage.getAttribute('src')).toBe('data:image/png;base64,user-rest-phone');
+		expect(harness.stage.dataset.petAppliedActionId).toBe('soft-breath');
+
+		await vi.advanceTimersByTimeAsync(6_999);
+		expect(harness.stage.className).toBe('pet-stage pet--rest-phone');
+
+		await vi.advanceTimersByTimeAsync(1);
+		expect(harness.stage.className).toBe('pet-stage pet--idle');
+	});
+
+	it('uses updated free-activity candidates without restarting the active idle countdown', async () => {
+		const harness = createRuntimeHarness();
+		const random = vi.fn()
+			.mockReturnValueOnce(0)
+			.mockReturnValueOnce(0.99)
+			.mockReturnValueOnce(0.5);
+		const runtime = createPetRuntime({
+			stage: harness.stage,
+			card: harness.card,
+			image: harness.image,
+			frontFace: harness.frontFace,
+			backFace: harness.backFace,
+			controlSurface: harness.controlSurface,
+			hitTester: harness.hitTester,
+			windowController: harness.windowController,
+			state: harness.state,
+			appearance: createTestAppearance(),
+			random,
+		});
+		const backImage = harness.backFace.querySelector<HTMLImageElement>('.pet-image');
+
+		if (!backImage) {
+			throw new Error('Expected card back image to exist');
+		}
+
+		runtime.attach();
+		await vi.advanceTimersByTimeAsync(10_000);
+		await runtime.dispatch({
+			type: 'update-free-activity-action-groups',
+			freeActivityActionGroups: createRuntimeFreeActivityGroups(),
+		});
+
+		await vi.advanceTimersByTimeAsync(PET_IDLE_REST_DELAY_MS - PET_IDLE_REST_DELAY_JITTER_MS - 10_001);
+		expect(harness.stage.className).toBe('pet-stage pet--idle');
+
+		await vi.advanceTimersByTimeAsync(1);
+		expect(harness.stage.className).toBe('pet-stage pet--rest-phone');
+		expect(backImage.getAttribute('src')).toBe('data:image/png;base64,user-rest-phone');
+		expect(harness.stage.dataset.petAppliedActionId).toBe('soft-breath');
+	});
+
+	it('clears the active custom free-activity group when candidates remove it', async () => {
+		const harness = createRuntimeHarness();
+		const random = vi.fn()
+			.mockReturnValueOnce(1)
+			.mockReturnValueOnce(0.99)
+			.mockReturnValueOnce(0.5);
+		const runtime = createPetRuntime({
+			stage: harness.stage,
+			card: harness.card,
+			image: harness.image,
+			frontFace: harness.frontFace,
+			backFace: harness.backFace,
+			controlSurface: harness.controlSurface,
+			hitTester: harness.hitTester,
+			windowController: harness.windowController,
+			state: harness.state,
+			appearance: createTestAppearance(),
+			freeActivityActionGroups: createRuntimeFreeActivityGroups(),
+			random,
+		});
+		const backImage = harness.backFace.querySelector<HTMLImageElement>('.pet-image');
+
+		if (!backImage) {
+			throw new Error('Expected card back image to exist');
+		}
+
+		runtime.attach();
+		await vi.advanceTimersByTimeAsync(PET_IDLE_REST_DELAY_MS + PET_IDLE_REST_DELAY_JITTER_MS);
+
+		expect(harness.stage.className).toBe('pet-stage pet--rest-phone');
+		expect(backImage.getAttribute('src')).toBe('data:image/png;base64,user-rest-phone');
+
+		await runtime.dispatch({
+			type: 'update-free-activity-action-groups',
+			freeActivityActionGroups: createRuntimeFreeActivityGroups().filter(
+				(group) => group.id !== 'user-rest-phone',
+			),
+		});
+		await runtime.dispatch({ type: 'update-appearance', appearance: createTestAppearance() });
+
+		expect(backImage.getAttribute('src')).toBe('/rest-phone.webp');
+
+		await vi.advanceTimersByTimeAsync(PET_REST_DURATION_MS - 1);
+		expect(harness.stage.className).toBe('pet-stage pet--rest-phone');
+
+		await vi.advanceTimersByTimeAsync(1);
 		expect(harness.stage.className).toBe('pet-stage pet--idle');
 	});
 

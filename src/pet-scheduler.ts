@@ -1,7 +1,12 @@
 import { DEFAULT_PET_REST_CONFIG, type PetRuntimeRestConfig, type PetRuntimeRestMode } from './pet-runtime-contract';
 import { isRestMode, type PetMode } from './pet-state';
 
-type PetSchedulerRestTarget = 'rest-phone' | 'rest-tiptoe' | 'rest-popsicle' | 'rest-looking';
+export type PetSchedulerRestTarget = 'rest-phone' | 'rest-tiptoe' | 'rest-popsicle' | 'rest-looking';
+
+export interface PetSchedulerRestTargetCandidate {
+  target: PetSchedulerRestTarget;
+  actionGroupId?: string;
+}
 
 const PET_SCHEDULER_REST_TARGETS: PetSchedulerRestTarget[] = [
   'rest-phone',
@@ -10,8 +15,11 @@ const PET_SCHEDULER_REST_TARGETS: PetSchedulerRestTarget[] = [
   'rest-looking',
 ];
 
+const DEFAULT_PET_SCHEDULER_REST_TARGET_CANDIDATES: PetSchedulerRestTargetCandidate[] =
+  PET_SCHEDULER_REST_TARGETS.map((target) => ({ target }));
+
 export type PetSchedulerIntent =
-  | { type: 'request-enter-rest'; target: PetSchedulerRestTarget }
+  | { type: 'request-enter-rest'; target: PetSchedulerRestTarget; actionGroupId?: string }
   | { type: 'request-return' };
 
 interface CreatePetSchedulerOptions {
@@ -21,6 +29,7 @@ interface CreatePetSchedulerOptions {
   onIntent: (intent: PetSchedulerIntent) => void;
   random?: () => number;
   restConfig?: PetRuntimeRestConfig;
+  restTargetCandidates?: PetSchedulerRestTargetCandidate[];
 }
 
 type TimerHandle = ReturnType<typeof setTimeout> | null;
@@ -37,12 +46,26 @@ export function createPetScheduler({
   onIntent,
   random = Math.random,
   restConfig: initialRestConfig = DEFAULT_PET_REST_CONFIG,
+  restTargetCandidates: initialRestTargetCandidates = DEFAULT_PET_SCHEDULER_REST_TARGET_CANDIDATES,
 }: CreatePetSchedulerOptions) {
   let restConfig = { ...initialRestConfig };
+  let restTargetCandidates = normalizeRestTargetCandidates(initialRestTargetCandidates);
   let idleRestTimeoutId: TimerHandle = null;
   let restReturnTimeoutId: TimerHandle = null;
   let activeRestReturnTimer: ActiveRestReturnTimer | null = null;
-  let previousRestTarget: PetSchedulerRestTarget | null = null;
+  let previousRestTargetKey: string | null = null;
+
+  function normalizeRestTargetCandidates(
+    candidates: PetSchedulerRestTargetCandidate[],
+  ): PetSchedulerRestTargetCandidate[] {
+    return candidates.length > 0
+      ? candidates.map((candidate) => ({ ...candidate }))
+      : DEFAULT_PET_SCHEDULER_REST_TARGET_CANDIDATES.map((candidate) => ({ ...candidate }));
+  }
+
+  function getRestTargetCandidateKey(candidate: PetSchedulerRestTargetCandidate): string {
+    return candidate.actionGroupId ?? candidate.target;
+  }
 
   function clampRandomUnit(value: number): number {
     if (!Number.isFinite(value)) {
@@ -61,18 +84,18 @@ export function createPetScheduler({
     return Math.round(baseMs + getJitterOffset(jitterMs));
   }
 
-  function chooseRestTarget(): PetSchedulerRestTarget {
+  function chooseRestTarget(): PetSchedulerRestTargetCandidate {
     const randomUnit = clampRandomUnit(random());
-    const targetIndex = Math.min(
-      PET_SCHEDULER_REST_TARGETS.length - 1,
-      Math.floor(randomUnit * PET_SCHEDULER_REST_TARGETS.length),
+    const candidateIndex = Math.min(
+      restTargetCandidates.length - 1,
+      Math.floor(randomUnit * restTargetCandidates.length),
     );
-    const rawTarget = PET_SCHEDULER_REST_TARGETS[targetIndex] ?? PET_SCHEDULER_REST_TARGETS[0];
-    const nextTarget = rawTarget === previousRestTarget
-      ? PET_SCHEDULER_REST_TARGETS[(targetIndex + 1) % PET_SCHEDULER_REST_TARGETS.length]
+    const rawTarget = restTargetCandidates[candidateIndex] ?? restTargetCandidates[0];
+    const nextTarget = getRestTargetCandidateKey(rawTarget) === previousRestTargetKey
+      ? restTargetCandidates[(candidateIndex + 1) % restTargetCandidates.length]
       : rawTarget;
 
-    previousRestTarget = nextTarget;
+    previousRestTargetKey = getRestTargetCandidateKey(nextTarget);
 
     return nextTarget;
   }
@@ -115,7 +138,13 @@ export function createPetScheduler({
         return;
       }
 
-      onIntent({ type: 'request-enter-rest', target: chooseRestTarget() });
+      const restTarget = chooseRestTarget();
+
+      onIntent(
+        restTarget.actionGroupId
+          ? { type: 'request-enter-rest', target: restTarget.target, actionGroupId: restTarget.actionGroupId }
+          : { type: 'request-enter-rest', target: restTarget.target },
+      );
     }, getJitteredDelay(restConfig.idleRestDelayMs, restConfig.idleRestDelayJitterMs));
   }
 
@@ -186,6 +215,10 @@ export function createPetScheduler({
     refresh();
   }
 
+  function updateRestTargetCandidates(nextCandidates: PetSchedulerRestTargetCandidate[]): void {
+    restTargetCandidates = normalizeRestTargetCandidates(nextCandidates);
+  }
+
   function rescheduleActiveRestReturn(): void {
     if (activeRestReturnTimer === null || !isRestMode(getMode())) {
       return;
@@ -200,6 +233,7 @@ export function createPetScheduler({
     interrupt,
     interruptAndReturn,
     updateConfig,
+    updateRestTargetCandidates,
     rescheduleActiveRestReturn,
   };
 }
