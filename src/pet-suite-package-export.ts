@@ -1,6 +1,13 @@
 import { loadAppDataAssetStoreIndex } from './pet-app-data-asset-store';
+import type { PetVisualSlot } from './pet-appearance';
 import { DEFAULT_SYSTEM_ASSET_IDS } from './pet-asset-registry';
-import { exportActivePetSuitePackage, type PetPreferences } from './pet-preferences';
+import type { InstalledUserAssetEntry } from './pet-installed-asset-store';
+import {
+  exportActivePetSuitePackage,
+  type PetGalleryItem,
+  type PetPreferences,
+  type SuiteAssetRef,
+} from './pet-preferences';
 import { serializePetSuitePackageArchive } from './pet-suite-package-archive';
 import {
   createPetSuitePackageBundle,
@@ -11,9 +18,8 @@ import {
   type PetSuitePackageAppearanceRefs,
   type PetSuitePackageManifest,
   type PetSuitePackageManifestAssets,
+  type PetSuitePackageManifestGalleryItem,
 } from './pet-suite-package-manifest';
-import type { PetVisualSlot } from './pet-appearance';
-import type { InstalledUserAssetEntry } from './pet-installed-asset-store';
 
 export interface PetSuitePackageExportDriver {
   readIndexJson(): Promise<string | null>;
@@ -32,6 +38,10 @@ export async function exportActivePetSuitePackageArchive(
   const payloads: PetSuitePackageAssetPayloads = {};
 
   const exportAppearanceRefs = resolveExportAppearanceRefs(preferences, suitePackage.suite.appearanceRefs);
+  const activeSuite = preferences.suiteLibrary.suites.find(
+    (suite) => suite.id === preferences.suiteLibrary.activeSuiteId,
+  );
+  const packagedAssetsByUserAssetId = new Map<string, string>();
 
   for (const [rawSlot, ref] of Object.entries(exportAppearanceRefs)) {
     const slot = rawSlot as PetVisualSlot;
@@ -44,32 +54,34 @@ export async function exportActivePetSuitePackageArchive(
       continue;
     }
 
-    const installedAsset = installedAssetsById.get(ref.assetId);
-    if (!installedAsset) {
+    const packageAssetId = await packageUserAsset({
+      userAssetId: ref.assetId,
+      packageAssetId: createPackageAssetId(slot),
+      installedAssetsById,
+      manifestAssets,
+      payloads,
+      packagedAssetsByUserAssetId,
+      driver,
+    });
+
+    if (!packageAssetId) {
       return null;
     }
-
-    const bytes = await driver.readAssetBytes(installedAsset);
-    if (!bytes || bytes.byteLength === 0) {
-      return null;
-    }
-
-    const packageAssetId = createPackageAssetId(slot);
-    const path = `assets/${packageAssetId}.${extensionForMime(installedAsset.mime)}`;
-    const sha256 = await sha256Hex(bytes);
-    const manifestAsset = {
-      path,
-      mime: installedAsset.mime,
-      sha256,
-      size: bytes.byteLength,
-    };
 
     appearanceRefs[slot] = { type: 'package', assetId: packageAssetId };
-    manifestAssets[packageAssetId] = manifestAsset;
-    payloads[packageAssetId] = {
-      ...manifestAsset,
-      bytes,
-    };
+  }
+
+  const galleryItems = await packageGalleryItems({
+    galleryItems: activeSuite?.galleryItems ?? [],
+    installedAssetsById,
+    manifestAssets,
+    payloads,
+    packagedAssetsByUserAssetId,
+    driver,
+  });
+
+  if (!galleryItems) {
+    return null;
   }
 
   const manifest = sanitizePetSuitePackageManifest({
@@ -79,6 +91,7 @@ export async function exportActivePetSuitePackageArchive(
       ...suitePackage.suite,
       appearanceSources: {},
       appearanceRefs,
+      galleryItems,
     },
     assets: manifestAssets,
   } satisfies PetSuitePackageManifest);
@@ -117,6 +130,156 @@ function resolveExportAppearanceRefs(
 
 function createPackageAssetId(slot: PetVisualSlot): string {
   return slot;
+}
+
+async function packageGalleryItems({
+  galleryItems,
+  installedAssetsById,
+  manifestAssets,
+  payloads,
+  packagedAssetsByUserAssetId,
+  driver,
+}: {
+  galleryItems: PetGalleryItem[];
+  installedAssetsById: Map<string, InstalledUserAssetEntry>;
+  manifestAssets: PetSuitePackageManifestAssets;
+  payloads: PetSuitePackageAssetPayloads;
+  packagedAssetsByUserAssetId: Map<string, string>;
+  driver: PetSuitePackageExportDriver;
+}): Promise<PetSuitePackageManifestGalleryItem[] | null> {
+  const manifestGalleryItems: PetSuitePackageManifestGalleryItem[] = [];
+
+  for (const item of galleryItems) {
+    const assetRef = await packageGalleryItemAssetRef({
+      item,
+      installedAssetsById,
+      manifestAssets,
+      payloads,
+      packagedAssetsByUserAssetId,
+      driver,
+    });
+
+    if (item.assetId?.startsWith('user:') && !assetRef) {
+      return null;
+    }
+
+    manifestGalleryItems.push({
+      ...item,
+      ...(assetRef ? { assetRef } : {}),
+    });
+  }
+
+  return manifestGalleryItems;
+}
+
+async function packageGalleryItemAssetRef({
+  item,
+  installedAssetsById,
+  manifestAssets,
+  payloads,
+  packagedAssetsByUserAssetId,
+  driver,
+}: {
+  item: PetGalleryItem;
+  installedAssetsById: Map<string, InstalledUserAssetEntry>;
+  manifestAssets: PetSuitePackageManifestAssets;
+  payloads: PetSuitePackageAssetPayloads;
+  packagedAssetsByUserAssetId: Map<string, string>;
+  driver: PetSuitePackageExportDriver;
+}): Promise<SuiteAssetRef | { type: 'package'; assetId: string } | undefined> {
+  if (item.assetId?.startsWith('system:')) {
+    return { type: 'system', assetId: item.assetId.slice('system:'.length) };
+  }
+
+  if (!item.assetId?.startsWith('user:')) {
+    return undefined;
+  }
+
+  const packageAssetId = await packageUserAsset({
+    userAssetId: item.assetId,
+    packageAssetId: createPackageAssetIdFromUserAssetId(item.assetId),
+    installedAssetsById,
+    manifestAssets,
+    payloads,
+    packagedAssetsByUserAssetId,
+    driver,
+  });
+
+  return packageAssetId ? { type: 'package', assetId: packageAssetId } : undefined;
+}
+
+async function packageUserAsset({
+  userAssetId,
+  packageAssetId,
+  installedAssetsById,
+  manifestAssets,
+  payloads,
+  packagedAssetsByUserAssetId,
+  driver,
+}: {
+  userAssetId: string;
+  packageAssetId: string;
+  installedAssetsById: Map<string, InstalledUserAssetEntry>;
+  manifestAssets: PetSuitePackageManifestAssets;
+  payloads: PetSuitePackageAssetPayloads;
+  packagedAssetsByUserAssetId: Map<string, string>;
+  driver: PetSuitePackageExportDriver;
+}): Promise<string | null> {
+  const existingPackageAssetId = packagedAssetsByUserAssetId.get(userAssetId);
+  if (existingPackageAssetId) {
+    return existingPackageAssetId;
+  }
+
+  const installedAsset = installedAssetsById.get(userAssetId);
+  if (!installedAsset) {
+    return null;
+  }
+
+  const bytes = await driver.readAssetBytes(installedAsset);
+  if (!bytes || bytes.byteLength === 0) {
+    return null;
+  }
+
+  const uniquePackageAssetId = createUniquePackageAssetId(packageAssetId, manifestAssets);
+  const path = `assets/${uniquePackageAssetId}.${extensionForMime(installedAsset.mime)}`;
+  const sha256 = await sha256Hex(bytes);
+  const manifestAsset = {
+    path,
+    mime: installedAsset.mime,
+    sha256,
+    size: bytes.byteLength,
+  };
+
+  manifestAssets[uniquePackageAssetId] = manifestAsset;
+  payloads[uniquePackageAssetId] = {
+    ...manifestAsset,
+    bytes,
+  };
+  packagedAssetsByUserAssetId.set(userAssetId, uniquePackageAssetId);
+
+  return uniquePackageAssetId;
+}
+
+function createPackageAssetIdFromUserAssetId(assetId: string): string {
+  const assetIdParts = assetId.split('/');
+  const rawAssetId = assetIdParts[assetIdParts.length - 1] ?? 'asset';
+  return rawAssetId.replace(/[^A-Za-z0-9._~-]/g, '-').replace(/^-+/, '') || 'asset';
+}
+
+function createUniquePackageAssetId(
+  preferredAssetId: string,
+  manifestAssets: PetSuitePackageManifestAssets,
+): string {
+  if (!manifestAssets[preferredAssetId]) {
+    return preferredAssetId;
+  }
+
+  for (let index = 2; ; index += 1) {
+    const candidate = `${preferredAssetId}-${index}`;
+    if (!manifestAssets[candidate]) {
+      return candidate;
+    }
+  }
 }
 
 function extensionForMime(mime: InstalledUserAssetEntry['mime']): 'png' | 'webp' {

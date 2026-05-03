@@ -108,6 +108,16 @@ function createBundle(): PetSuitePackageBundle {
 				},
 				actionEditorActionGroupSettings: {},
 				createdActionGroups: [],
+				galleryItems: [
+					{
+						id: "gallery-idle-candidate",
+						name: "Idle candidate",
+						originalImageName: "idle.webp",
+						userImageName: "候选待机",
+						src: "",
+						assetRef: { type: "package", assetId: "idle" },
+					},
+				],
 			},
 			assets: {
 				idle: {
@@ -183,8 +193,9 @@ describe("pet-suite-package-import", () => {
 
 		expect(importedSuite?.galleryItems).toEqual([
 			expect.objectContaining({
-				id: "suite-1-gallery-idle",
-				name: "idle",
+				id: "gallery-idle-candidate",
+				name: "Idle candidate",
+				userImageName: "候选待机",
 				originalImageName: "idle.webp",
 				src: "asset://local/imported/pkg-1/idle.webp",
 				assetId: "user:imported/pkg-1/idle",
@@ -272,7 +283,7 @@ describe("pet-suite-package-import", () => {
 		);
 		expect(switchedPreferences.galleryItems).toEqual([
 			expect.objectContaining({
-				id: "suite-1-gallery-idle",
+				id: "gallery-idle-candidate",
 				src: expectedImportedSrc,
 				suiteId: "suite-1",
 			}),

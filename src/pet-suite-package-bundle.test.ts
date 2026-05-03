@@ -26,6 +26,7 @@ function createManifest(): PetSuitePackageManifest {
       },
       actionEditorActionGroupSettings: {},
       createdActionGroups: [],
+      galleryItems: [],
     },
     assets: {
       idle: {
@@ -59,6 +60,28 @@ describe('pet-suite-package-bundle', () => {
 
   it('lists only package asset refs from a manifest', () => {
     expect(listPackageAssetRefs(createManifest())).toEqual(['idle']);
+  });
+
+  it('lists package asset refs from suite gallery membership', () => {
+    const manifest = createManifest();
+    manifest.suite.galleryItems = [
+      {
+        id: 'gallery-alt',
+        name: 'Alt candidate',
+        originalImageName: 'alt.webp',
+        userImageName: '',
+        src: 'asset://local/alt.webp',
+        assetRef: { type: 'package', assetId: 'alt' },
+      },
+    ];
+    manifest.assets.alt = {
+      path: 'assets/alt.webp',
+      mime: 'image/webp',
+      sha256: '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
+      size: 4,
+    };
+
+    expect(listPackageAssetRefs(manifest)).toEqual(['idle', 'alt']);
   });
 
   it('does not require payloads for system-only manifests', () => {

@@ -24,6 +24,7 @@ function createBundle(): PetSuitePackageBundle {
         },
         actionEditorActionGroupSettings: {},
         createdActionGroups: [],
+        galleryItems: [],
       },
       assets: {
         idle: {

@@ -75,6 +75,7 @@ export interface PetPortableSuite {
   appearanceRefs: SuiteAppearanceRefs;
   actionEditorActionGroupSettings: Partial<Record<PetVisualSlot, PetActionGroupSetting>>;
   createdActionGroups: PetActionEditorCreatedActionGroupInput[];
+  galleryItems: PetGalleryItem[];
   aiPersona?: PetAiPersona;
 }
 
@@ -545,6 +546,20 @@ function sanitizeCreatedActionGroup(
 		return undefined;
 	}
 
+	if (
+		candidate.name !== undefined &&
+		(typeof candidate.name !== 'string' || candidate.name.trim().length === 0)
+	) {
+		return undefined;
+	}
+
+	if (
+		candidate.imageSrc !== undefined &&
+		(typeof candidate.imageSrc !== 'string' || !isSafePetImageSource(candidate.imageSrc))
+	) {
+		return undefined;
+	}
+
 	if (candidate.selectedAppliedActionId !== null && typeof candidate.selectedAppliedActionId !== 'string') {
 		return undefined;
 	}
@@ -559,8 +574,10 @@ function sanitizeCreatedActionGroup(
 
 	return {
 		id: candidate.id,
+		...(typeof candidate.name === 'string' ? { name: candidate.name.trim() } : {}),
 		stateGroupId: candidate.stateGroupId,
 		visualSlot,
+		...(typeof candidate.imageSrc === 'string' ? { imageSrc: candidate.imageSrc } : {}),
 		durationMs: Math.max(Math.round(candidate.durationMs), requiredMotionDurationMs),
 		selectedAppliedActionId: resolvedSelectedAppliedActionId,
 	};
@@ -997,7 +1014,7 @@ export function importPetSuitePackage(
     aiPersona: options.trustImportedPersona
       ? portableSuite.aiPersona
       : createDefaultPetAiPersona(),
-    galleryItems: [],
+    galleryItems: cloneGalleryItems(portableSuite.galleryItems),
   };
 
   return sanitizePetPreferences({
@@ -1021,6 +1038,7 @@ function createPortableSuite(suite: PetSuite): PetPortableSuite {
     appearanceRefs: cloneSuiteAssetRefs(suite.appearanceRefs),
     actionEditorActionGroupSettings: cloneActionEditorActionGroupSettings(suite.actionEditorActionGroupSettings),
     createdActionGroups: suite.createdActionGroups.map((group) => ({ ...group })),
+    galleryItems: cloneGalleryItems(suite.galleryItems),
     aiPersona: clonePetAiPersona(suite.aiPersona ?? createDefaultPetAiPersona()),
   };
 }

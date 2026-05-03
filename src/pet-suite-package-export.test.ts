@@ -143,7 +143,7 @@ describe('pet-suite-package-export', () => {
     await expect(exportActivePetSuitePackageArchive(preferences, createDriver())).resolves.toBeNull();
   });
 
-  it('keeps unused gallery membership out of portable package manifests', async () => {
+  it('packages unused suite gallery candidate assets into portable package manifests', async () => {
     const preferences = sanitizePetPreferences({
       restConfig: DEFAULT_PET_REST_CONFIG,
       appearanceSources: {},
@@ -197,7 +197,19 @@ describe('pet-suite-package-export', () => {
 
     const bundle = await parsePetSuitePackageArchive(archiveBytes);
 
-    expect(bundle?.manifest.suite).not.toHaveProperty('galleryItems');
-    expect(bundle?.manifest.assets).toEqual({});
+    expect(bundle?.manifest.suite.galleryItems).toEqual([
+      expect.objectContaining({
+        id: 'unused-gallery-idle',
+        assetRef: { type: 'package', assetId: 'custom-idle' },
+      }),
+    ]);
+    expect(bundle?.manifest.assets).toEqual({
+      'custom-idle': {
+        path: 'assets/custom-idle.webp',
+        mime: 'image/webp',
+        sha256: '9f64a747e1b97f131fabb6b447296c9b6f0201e79fb3c5356e6c77e89b6a806a',
+        size: 4,
+      },
+    });
   });
 });

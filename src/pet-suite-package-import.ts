@@ -1,23 +1,24 @@
 import {
-	type AppDataAssetStoreDriver,
 	installImportedAppDataAsset,
 	loadAppDataAssetStoreIndex,
+	type AppDataAssetStoreDriver,
 } from "./pet-app-data-asset-store";
 import type { PetVisualSlot } from "./pet-appearance";
 import type { InstalledAssetRegistry } from "./pet-asset-registry";
 import {
 	importPetSuitePackage,
+	sanitizePetPreferences,
 	type PetGalleryItem,
 	type PetPreferences,
 	type SuiteAppearanceRefs,
 	type SuiteAssetRef,
-	sanitizePetPreferences,
 } from "./pet-preferences";
 import { parsePetSuitePackageArchive } from "./pet-suite-package-archive";
 import type {
 	PetSuitePackageAppearanceRefs,
 	PetSuitePackageAssetRef,
 	PetSuitePackageManifestAssets,
+	PetSuitePackageManifestGalleryItem,
 } from "./pet-suite-package-manifest";
 
 export interface ImportPetSuitePackageArchiveOptions {
@@ -115,6 +116,7 @@ export async function importPetSuitePackageArchive(
 		];
 	const importedGalleryItems = createImportedSuiteGalleryItems({
 		installedAssets,
+		manifestGalleryItems: bundle.manifest.suite.galleryItems,
 		packageAssets: bundle.manifest.assets,
 		suiteId: importedSuite.id,
 	});
@@ -274,13 +276,26 @@ function createImportedInstalledAssetRegistry(
 
 function createImportedSuiteGalleryItems({
 	installedAssets,
+	manifestGalleryItems,
 	packageAssets,
 	suiteId,
 }: {
 	installedAssets: Record<string, { assetId: string; src: string }>;
+	manifestGalleryItems: PetSuitePackageManifestGalleryItem[];
 	packageAssets: Record<string, { path: string }>;
 	suiteId: string;
 }): PetGalleryItem[] {
+  if (manifestGalleryItems.length > 0) {
+    return manifestGalleryItems.flatMap((item) => {
+      const galleryItem = createImportedSuiteGalleryItemFromManifest({
+        item,
+        installedAssets,
+        suiteId,
+      });
+      return galleryItem ? [galleryItem] : [];
+    });
+  }
+
 	return Object.entries(installedAssets).map(
 		([packageAssetId, installedAsset]) => {
 			const originalImageName =
@@ -298,6 +313,43 @@ function createImportedSuiteGalleryItems({
 			};
 		},
 	);
+}
+
+function createImportedSuiteGalleryItemFromManifest({
+  item,
+  installedAssets,
+  suiteId,
+}: {
+  item: PetSuitePackageManifestGalleryItem;
+  installedAssets: Record<string, { assetId: string; src: string }>;
+  suiteId: string;
+}): PetGalleryItem | null {
+  if (item.assetRef?.type === "package") {
+    const installedAsset = installedAssets[item.assetRef.assetId];
+    if (!installedAsset) {
+      return null;
+    }
+
+    return {
+      id: item.id,
+      name: item.name,
+      originalImageName: item.originalImageName,
+      userImageName: item.userImageName,
+      src: installedAsset.src,
+      assetId: installedAsset.assetId,
+      suiteId,
+    };
+  }
+
+  return {
+    id: item.id,
+    name: item.name,
+    originalImageName: item.originalImageName,
+    userImageName: item.userImageName,
+    src: item.src,
+    ...(item.assetId ? { assetId: item.assetId } : {}),
+    suiteId,
+  };
 }
 
 async function tryInstallImportedAsset(

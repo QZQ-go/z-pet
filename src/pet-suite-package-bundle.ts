@@ -20,13 +20,22 @@ export interface PetSuitePackageBundle {
 }
 
 export function listPackageAssetRefs(manifest: PetSuitePackageManifest): string[] {
-  return Object.values(manifest.suite.appearanceRefs).reduce<string[]>((assetIds, ref) => {
+  const appearanceAssetIds = Object.values(manifest.suite.appearanceRefs).reduce<string[]>((assetIds, ref) => {
     if (ref?.type === 'package' && !assetIds.includes(ref.assetId)) {
       assetIds.push(ref.assetId);
     }
 
     return assetIds;
   }, []);
+
+  return (manifest.suite.galleryItems ?? []).reduce<string[]>((assetIds, item) => {
+    const ref = item.assetRef;
+    if (ref?.type === 'package' && !assetIds.includes(ref.assetId)) {
+      assetIds.push(ref.assetId);
+    }
+
+    return assetIds;
+  }, appearanceAssetIds);
 }
 
 export function validatePackageAssetPayload(

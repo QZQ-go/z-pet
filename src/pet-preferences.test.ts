@@ -934,8 +934,10 @@ describe("pet-preferences", () => {
 				createdActionGroups: [
 					{
 						id: "user-free-activity-1",
+						name: "摸鱼伸展",
 						stateGroupId: "free-activity",
 						visualSlot: "rest-phone",
+						imageSrc: "data:image/png;base64,custom-rest",
 						durationMs: 6400,
 						selectedAppliedActionId: null,
 					},
@@ -957,8 +959,10 @@ describe("pet-preferences", () => {
 		expect((loadPetPreferences(storage) as { createdActionGroups: PetActionEditorCreatedActionGroupInput[] }).createdActionGroups).toEqual([
 			{
 				id: "user-free-activity-1",
+				name: "摸鱼伸展",
 				stateGroupId: "free-activity",
 				visualSlot: "rest-phone",
+				imageSrc: "data:image/png;base64,custom-rest",
 				durationMs: 6400,
 				selectedAppliedActionId: null,
 			},
@@ -1487,6 +1491,7 @@ describe("pet-preferences", () => {
 						selectedAppliedActionId: null,
 					},
 					],
+					galleryItems: [],
 					aiPersona: createDefaultPetAiPersona(),
 				},
 		});
@@ -1550,6 +1555,62 @@ describe("pet-preferences", () => {
 				working: { type: "user", assetId: "user:upload/working" },
 			},
 		});
+	});
+
+	it("exports and imports portable suite gallery membership", () => {
+		const preferences = sanitizePetPreferences({
+			restConfig: DEFAULT_PET_REST_CONFIG,
+			appearanceSources: {},
+			actionEditorActionGroupSettings: {},
+			createdActionGroups: [],
+			galleryItems: [],
+			gallerySystemItemNames: {},
+			dividerPercent: 50,
+			suiteLibrary: {
+				activeSuiteId: "suite-custom",
+				suites: [
+					{
+						id: "suite-custom",
+						name: "Custom Pet",
+						restConfig: DEFAULT_PET_REST_CONFIG,
+						appearanceSources: {},
+						appearanceRefs: {},
+						actionEditorActionGroupSettings: {},
+						createdActionGroups: [],
+						galleryItems: [
+							{
+								id: "candidate-smile",
+								assetId: "user:upload/smile",
+								name: "Smile candidate",
+								originalImageName: "smile.webp",
+								userImageName: "微笑",
+								src: "asset://local/uploads/smile.webp",
+								suiteId: "suite-custom",
+							},
+						],
+					},
+				],
+			},
+		});
+
+		const suitePackage = exportActivePetSuitePackage(preferences);
+
+		expect(suitePackage.suite.galleryItems).toEqual([
+			expect.objectContaining({
+				id: "candidate-smile",
+				assetId: "user:upload/smile",
+				suiteId: "suite-custom",
+			}),
+		]);
+
+		const imported = importPetSuitePackage(sanitizePetPreferences({}), suitePackage);
+
+		expect(imported?.suiteLibrary.suites[1].galleryItems).toEqual([
+			expect.objectContaining({
+				id: "candidate-smile",
+				assetId: "user:upload/smile",
+			}),
+		]);
 	});
 
 	it("imports a portable suite package as a new inactive local suite", () => {

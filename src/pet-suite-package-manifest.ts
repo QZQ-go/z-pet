@@ -1,14 +1,15 @@
 import type { PetVisualSlot } from './pet-appearance';
 import { sanitizePetAiPersona } from './pet-ai-persona';
 import {
-  type PetPortableSuite,
-  type PetSuitePackage,
-  type SuiteAssetRef,
   resolveActionEditorActionGroupSettingsValue,
+  sanitizeActionEditorActionGroupSettings,
   sanitizeCreatedActionGroups,
   sanitizeRestConfig,
   sanitizeSuiteAssetRefs,
-  sanitizeActionEditorActionGroupSettings,
+  type PetGalleryItem,
+  type PetPortableSuite,
+  type PetSuitePackage,
+  type SuiteAssetRef,
 } from './pet-preferences';
 
 export type PetSuitePackageAssetMime = 'image/png' | 'image/webp';
@@ -19,6 +20,10 @@ export type PetSuitePackageAssetRef = SuiteAssetRef | {
 };
 
 export type PetSuitePackageAppearanceRefs = Partial<Record<PetVisualSlot, PetSuitePackageAssetRef>>;
+
+export interface PetSuitePackageManifestGalleryItem extends PetGalleryItem {
+  assetRef?: PetSuitePackageAssetRef;
+}
 
 export interface PetSuitePackageManifestAsset {
   path: string;
@@ -31,6 +36,7 @@ export type PetSuitePackageManifestAssets = Record<string, PetSuitePackageManife
 
 export interface PetSuitePackageManifestSuite extends Omit<PetPortableSuite, 'appearanceRefs'> {
   appearanceRefs: PetSuitePackageAppearanceRefs;
+  galleryItems: PetSuitePackageManifestGalleryItem[];
 }
 
 export interface PetSuitePackageManifest {
@@ -72,6 +78,7 @@ export function createPetSuitePackageManifest(
       ...suitePackage.suite,
       appearanceSources: {},
       appearanceRefs: rewriteUserRefsToPackageRefs(suitePackage.suite.appearanceRefs, assets),
+      galleryItems: rewriteGalleryItemsToPackageRefs(suitePackage.suite.galleryItems, assets),
     },
     assets,
   });
@@ -170,8 +177,110 @@ function sanitizeManifestSuite(
     appearanceRefs,
     actionEditorActionGroupSettings: sanitizeActionEditorActionGroupSettings(resolveActionEditorActionGroupSettingsValue(candidate)),
     createdActionGroups: sanitizeCreatedActionGroups(candidate.createdActionGroups),
+    galleryItems: sanitizeManifestGalleryItems(candidate.galleryItems, assets),
     ...(sanitizedPersona ? { aiPersona: sanitizedPersona } : {}),
   };
+}
+
+function rewriteGalleryItemsToPackageRefs(
+  galleryItems: PetGalleryItem[],
+  assets: PetSuitePackageManifestAssets,
+): PetSuitePackageManifestGalleryItem[] {
+  const assetIds = Object.keys(assets);
+
+  return galleryItems.map((item) => {
+    if (item.assetId?.startsWith('system:')) {
+      return {
+        ...item,
+        assetRef: { type: 'system', assetId: item.assetId.slice('system:'.length) },
+      };
+    }
+
+    if (item.assetId?.startsWith('user:')) {
+      const matchingPackageAssetId = assetIds.find((assetId) => item.assetId?.endsWith(`/${assetId}`));
+      if (matchingPackageAssetId) {
+        return {
+          ...item,
+          assetRef: { type: 'package', assetId: matchingPackageAssetId },
+        };
+      }
+    }
+
+    return { ...item };
+  });
+}
+
+function sanitizeManifestGalleryItems(
+  value: unknown,
+  assets: PetSuitePackageManifestAssets,
+): PetSuitePackageManifestGalleryItem[] {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+
+  return value.flatMap((item) => {
+    const sanitizedItem = sanitizeManifestGalleryItem(item, assets);
+    return sanitizedItem ? [sanitizedItem] : [];
+  });
+}
+
+function sanitizeManifestGalleryItem(
+  value: unknown,
+  assets: PetSuitePackageManifestAssets,
+): PetSuitePackageManifestGalleryItem | null {
+  if (typeof value !== 'object' || value === null) {
+    return null;
+  }
+
+  const candidate = value as Partial<PetSuitePackageManifestGalleryItem>;
+  const id = typeof candidate.id === 'string' ? candidate.id.trim() : '';
+  const name = typeof candidate.name === 'string' ? candidate.name.trim() : '';
+  const originalImageName = typeof candidate.originalImageName === 'string' ? candidate.originalImageName.trim() : '';
+  const userImageName = typeof candidate.userImageName === 'string' ? candidate.userImageName.trim() : '';
+  const src = typeof candidate.src === 'string' ? candidate.src.trim() : '';
+  const suiteId = typeof candidate.suiteId === 'string' ? candidate.suiteId.trim() : '';
+  const assetId = typeof candidate.assetId === 'string' ? candidate.assetId.trim() : '';
+  const assetRef = sanitizeManifestGalleryAssetRef(candidate.assetRef, assets)
+    ?? sanitizeManifestGalleryLegacyAssetId(assetId);
+
+  if (id.length === 0 || name.length === 0 || originalImageName.length === 0 || (!assetRef && src.length === 0)) {
+    return null;
+  }
+
+  return {
+    id,
+    ...(assetId.length > 0 ? { assetId } : {}),
+    name,
+    originalImageName,
+    userImageName,
+    src,
+    ...(suiteId.length > 0 ? { suiteId } : {}),
+    ...(assetRef ? { assetRef } : {}),
+  };
+}
+
+function sanitizeManifestGalleryAssetRef(
+  value: unknown,
+  assets: PetSuitePackageManifestAssets,
+): PetSuitePackageAssetRef | undefined {
+  const ref = sanitizeManifestAppearanceRef(value);
+  if (!ref) {
+    return undefined;
+  }
+
+  if (ref.type === 'package' && !assets[ref.assetId]) {
+    return undefined;
+  }
+
+  return ref;
+}
+
+function sanitizeManifestGalleryLegacyAssetId(assetId: string): PetSuitePackageAssetRef | undefined {
+  if (assetId.startsWith('system:')) {
+    return { type: 'system', assetId: assetId.slice('system:'.length) };
+  }
+
+  return undefined;
 }
 
 function sanitizeManifestAppearanceRefs(

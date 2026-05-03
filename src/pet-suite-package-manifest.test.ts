@@ -24,6 +24,26 @@ describe('pet-suite-package-manifest', () => {
         },
         actionEditorActionGroupSettings: {},
         createdActionGroups: [],
+        galleryItems: [
+          {
+            id: 'gallery-working',
+            assetId: 'user:upload/working',
+            name: 'Working candidate',
+            originalImageName: 'working.webp',
+            userImageName: '',
+            src: 'asset://local/uploads/working.webp',
+            suiteId: 'suite-custom',
+          },
+          {
+            id: 'gallery-system-idle',
+            assetId: 'system:default-pet/idle',
+            name: 'System idle',
+            originalImageName: 'idle.webp',
+            userImageName: '',
+            src: '/assets/idle.webp',
+            suiteId: 'suite-custom',
+          },
+        ],
       },
     }, {
       working: {
@@ -52,6 +72,16 @@ describe('pet-suite-package-manifest', () => {
         },
         actionEditorActionGroupSettings: {},
         createdActionGroups: [],
+        galleryItems: [
+          expect.objectContaining({
+            id: 'gallery-working',
+            assetRef: { type: 'package', assetId: 'working' },
+          }),
+          expect.objectContaining({
+            id: 'gallery-system-idle',
+            assetRef: { type: 'system', assetId: 'default-pet/idle' },
+          }),
+        ],
       },
       assets: {
         working: {
@@ -87,6 +117,7 @@ describe('pet-suite-package-manifest', () => {
         },
         actionEditorActionGroupSettings: {},
         createdActionGroups: [],
+        galleryItems: [],
       },
       assets: {
         idle: {
@@ -120,6 +151,7 @@ describe('pet-suite-package-manifest', () => {
         },
         actionEditorActionGroupSettings: {},
         createdActionGroups: [],
+        galleryItems: [],
       },
       assets: {
         idle: {
