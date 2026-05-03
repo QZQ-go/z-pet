@@ -154,8 +154,10 @@ describe("pet-action-editor-model", () => {
 		const model = createModelWithCreatedActionGroups([
 			{
 				id: "user-rest-1",
+				name: "摸鱼伸展",
 				stateGroupId: "free-activity",
 				visualSlot: "rest-phone",
+				imageSrc: "data:image/png;base64,custom-rest",
 				durationMs: 6400,
 				selectedAppliedActionId: null,
 			},
@@ -182,6 +184,13 @@ describe("pet-action-editor-model", () => {
 			model.actionGroups.find((group) => group.id === "user-rest-1"),
 		).toMatchObject({
 			source: "user",
+			definition: {
+				name: "摸鱼伸展",
+			},
+			editable: {
+				durationMs: 6400,
+				imageSrc: "data:image/png;base64,custom-rest",
+			},
 		});
 	});
 

@@ -1985,7 +1985,7 @@ describe('pet-app', () => {
           stateGroupId: 'free-activity',
           visualSlot: 'rest-phone',
           durationMs: 6400,
-          selectedAppliedActionId: null,
+          selectedAppliedActionId: 'soft-breath',
         },
       ],
     });
@@ -2000,6 +2000,13 @@ describe('pet-app', () => {
     expect(getLastItem(projection.freeActivityActionGroups)).toMatchObject({
       id: 'user-rest-phone',
       source: 'user',
+      editable: {
+        durationMs: 6400,
+        selectedAppliedActionId: 'soft-breath',
+      },
+      summary: {
+        runtimeSelectedAppliedActionId: 'soft-breath',
+      },
     });
   });
 

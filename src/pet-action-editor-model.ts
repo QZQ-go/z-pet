@@ -19,8 +19,10 @@ export interface PetActionEditorModelInput {
 
 export interface PetActionEditorCreatedActionGroupInput {
 	id: string;
+	name?: string;
 	stateGroupId: PetActionEditorStateGroupId;
 	visualSlot: PetVisualSlot;
+	imageSrc?: string;
 	durationMs: number;
 	selectedAppliedActionId: string | null;
 }
@@ -52,6 +54,7 @@ export interface PetActionEditorActionGroupDefinition {
 export interface PetActionEditorActionGroupEditableProjection {
 	durationMs: number;
 	selectedAppliedActionId: string | null;
+	imageSrc?: string;
 	isCustomized: boolean;
 }
 
@@ -306,6 +309,7 @@ function createCreatedActionGroupDefinition(
 	return {
 		...template,
 		id: createdActionGroup.id,
+		name: createdActionGroup.name?.trim() || template.name,
 		behaviorState: createdActionGroup.stateGroupId,
 		visualSlot: createdActionGroup.visualSlot,
 	};
@@ -319,7 +323,8 @@ function createCreatedActionEditorActionGroup(
 	const editableProjection = {
 		durationMs: createdActionGroup.durationMs,
 		selectedAppliedActionId: createdActionGroup.selectedAppliedActionId,
-		isCustomized:
+		imageSrc: createdActionGroup.imageSrc,
+		isCustomized: (createdActionGroup.imageSrc?.trim().length ?? 0) > 0 ||
 			typeof appearanceSources[createdActionGroup.visualSlot] === "string",
 	} satisfies PetActionEditorActionGroupEditableProjection;
 	const summary = createActionGroupSummary(
