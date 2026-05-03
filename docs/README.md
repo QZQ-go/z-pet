@@ -28,6 +28,7 @@
 - `assets/pet-suite-package-and-asset-store.md`：可分享套组包、素材引用与本机 asset store 边界
 - `state/preferences-state.md`：共享偏好设置、应用状态与设置表面边界
 - `state/pet-suite-profile-boundary.md`：桌宠套组、本机应用状态与敏感凭据之间的边界
+- `state/pet-suite-gallery-space.md`：每只桌宠套组自己的可分享图库空间边界
 - `state/control-surface.md`：控制面或交互入口边界，在本项目中主要指右键菜单、控制台入口与临时编辑表面
 - `ai/ai-gateway.md`：AI 接入层总边界；provider 接入、provider 配置、桌宠个性、凭据隔离、聊天运行时事件和 AI 动作意图分别由 `ai/ai-provider-integration.md`、`ai/ai-provider-configuration.md`、`ai/ai-pet-persona.md`、`ai/ai-credential-boundary.md`、`ai/ai-chat-runtime-events.md`、`ai/ai-pet-action-intents.md` 承接
 

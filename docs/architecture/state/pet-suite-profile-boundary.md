@@ -2,8 +2,8 @@
 
 > 状态：active
 > 维护人：qzq
-> 最后更新：2026-04-29
-> 更新触发：桌宠套组、套组切换、套组导入导出、跨用户分享、AI 配置或敏感凭据边界变化
+> 最后更新：2026-05-02
+> 更新触发：桌宠套组、套组图库空间、套组切换、套组导入导出、跨用户分享、AI 配置或敏感凭据边界变化
 
 ## 职责
 
@@ -36,6 +36,7 @@
 - 动作组卡片的编辑结果
 - 用户新增的动作组
 - 动作素材替换结果
+- 套组图库空间，包括已使用素材和作者提供的可替换候选素材
 - 与桌宠表现相关的节奏设置
 - 未来可分享的 persona、prompt、非 provider 绑定的回复能力倾向等非敏感 AI 个性配置
 
@@ -81,6 +82,7 @@
 - 动作组设置
 - 用户新增动作组
 - 已应用到动作组的素材替换
+- 套组图库 membership，以及其中已使用和候选替换的非系统素材引用
 - 与桌宠表现相关的节奏偏好
 - 非敏感 persona / prompt / 回复能力倾向
 
@@ -143,15 +145,15 @@
 
 ## 与 Gallery / Assets 的边界
 
-图库负责素材浏览、命名和选择；套组负责承接“当前这只桌宠实际使用了哪些素材”。
+图库负责素材浏览、命名和选择；套组负责承接“当前这只桌宠自己的素材空间”。更细的 suite-owned gallery space 边界由 `docs/architecture/state/pet-suite-gallery-space.md` 定义。
 
-当前 `src/pet-bundled-assets.ts` 是系统内置素材来源，用户图库数据通过偏好设置参与控制台和预览窗口展示。未来导出套组时，架构上必须避免只导出本机图库引用而不导出可恢复的素材内容或可解析的系统素材引用。
+当前 `src/pet-bundled-assets.ts` 是系统内置素材来源，用户图库数据通过偏好设置参与控制台和预览窗口展示。未来导出套组时，架构上必须避免只导出本机图库引用而不导出可恢复的素材内容或可解析的系统素材引用；也必须避免只导出当前动作实际使用的素材而遗漏作者明确放入套组图库的候选替换素材。
 
 长期边界应是：
 
 - 系统内置素材可以通过稳定语义引用恢复
-- 用户自定义素材如果已经被套组使用，应在导出包中具备可恢复路径
-- 图库本身不应成为套组管理器
+- 用户自定义素材如果已经被套组使用，或已经加入套组图库空间，应在导出包中具备可恢复路径
+- 图库本身不应成为套组管理器；suite gallery space 才是“哪些候选素材属于这只桌宠”的事实来源
 - 套组导入不应污染用户现有图库命名或覆盖已有素材，除非用户明确执行合并类操作
 
 ## 与 Control Surface 的边界
@@ -219,7 +221,7 @@
 - 临时 UI 草稿
 - API key、token、账号凭据
 - 本机私有路径
-- 未被套组实际使用的本机临时资源
+- 未加入当前 suite gallery space、也未被当前 suite 实际引用的本机临时资源
 
 ### Import
 
@@ -235,7 +237,7 @@
 
 ### Copy
 
-复制本地套组应复制 suite-scoped data，但不复制本机临时状态或敏感凭据。复制后的套组应拥有独立身份，后续编辑不影响原套组。
+复制本地套组应复制 suite-scoped data，包括套组图库 membership 与其中的非系统素材引用，但不复制本机临时状态或敏感凭据。复制后的套组应拥有独立身份，后续编辑不影响原套组。
 
 ### Switch
 
@@ -283,7 +285,7 @@
 - runtime 只消费整理后的 runtime-facing config，不读取套组原始存储
 - action editor 只投影当前套组的动作组编辑面，不拥有套组全量事实
 - control surface 只负责入口和命令，不拥有套组 schema
-- gallery 负责素材选择和展示，套组负责记录实际使用的素材事实
+- gallery 负责素材选择和展示，suite gallery space 负责记录这只桌宠拥有的可分享素材空间
 - AI persona / prompt / 非 provider 绑定的回复能力倾向可以属于套组，provider / model / baseURL / API key / token / credential 必须留本机
 - 导出包不得携带敏感凭据、本机私有路径或临时 UI 状态
 
@@ -304,6 +306,7 @@
 
 - `docs/product/桌宠套组产品说明.md`
 - `docs/architecture/assets/pet-suite-package-and-asset-store.md`
+- `docs/architecture/state/pet-suite-gallery-space.md`
 - `docs/architecture/state/preferences-state.md`
 - `docs/architecture/state/control-surface.md`
 - `docs/architecture/runtime/pet-runtime.md`

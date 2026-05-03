@@ -2,8 +2,8 @@
 
 > 状态：active
 > 维护人：qzq
-> 最后更新：2026-04-26
-> 更新触发：偏好设置结构变化、桌宠套组 / profile 数据边界变化、设置入口变化、跨窗口同步方式变化、默认值 / sanitize / migration 规则变化
+> 最后更新：2026-05-02
+> 更新触发：偏好设置结构变化、桌宠套组 / profile 数据边界变化、套组图库空间、设置入口变化、跨窗口同步方式变化、默认值 / sanitize / migration 规则变化
 
 ## 职责
 
@@ -18,14 +18,14 @@
 
 ## 当前包含什么
 
-当前 `PetPreferences` 仍是单份共享偏好设置，还没有正式的套组集合结构。它已经包含以下长期配置：
+当前 `PetPreferences` 是共享偏好设置的持久化入口，并且已经开始承接 suite library。它包含以下会被保存或投影的配置：
 
 - `petScale`
 - `restConfig`
 - `appearanceSources`
 - `actionEditorActionGroupSettings`
 - `createdActionGroups`
-- `galleryItems`
+- `galleryItems`（长期应视为 active suite gallery space 的投影或旧数据迁移入口）
 - `gallerySystemItemNames`
 - `dividerPercent`
 
@@ -35,7 +35,9 @@
 - 可能被主桌宠窗口和独立控制台共享
 - 会影响运行时、外观、布局或控制台展示
 
-它们不是“控制台专属状态”，也不是“右键菜单专属状态”。后续引入桌宠套组时，其中一部分字段应迁入 suite-scoped data，另一部分应保留为 app-scoped data；具体分层以 `pet-suite-profile-boundary.md` 为准。
+它们不是“控制台专属状态”，也不是“右键菜单专属状态”。引入桌宠套组后，其中一部分字段应属于 suite-scoped data，另一部分应保留为 app-scoped data；具体分层以 `pet-suite-profile-boundary.md` 与 `pet-suite-gallery-space.md` 为准。
+
+特别地，长期事实源不应是“全局 `galleryItems`”。每只桌宠套组应拥有自己的 suite gallery space；顶层 `PetPreferences.galleryItems` 或 `PetLocalAppState.galleryItems` 只能作为当前 active suite 的投影、旧数据迁移来源或跨窗口 UI 同步辅助。
 
 ## 当前代码位置
 
@@ -83,6 +85,8 @@
 
 引入桌宠套组后，这一层还应负责让主桌宠窗口、独立控制台和图库预览看到同一个 active suite 事实。消费者不应绕过 service 直接读取或拼装套组存储结构。
 
+对于图库数据，这意味着 preferences service 可以提供 active suite gallery 的便捷读写入口，但写回必须落到当前 suite 的 gallery membership。窗口层、控制台和图库预览不应重新维护一份全局图库事实。
+
 ### 3. UI-Specific Editing State
 
 负责：
@@ -98,10 +102,11 @@
 负责：
 
 - 区分 suite-scoped data、app-scoped data 和 credential-scoped data
+- 区分 suite gallery space、全局素材浏览偏好和临时 UI 状态
 - 确保导入、导出、复制和切换不会破坏本机已有套组
 - 确保 API key、access token、账号凭据和本机私有路径不进入可分享套组
 
-这一层的长期边界由 `docs/architecture/state/pet-suite-profile-boundary.md` 定义。`Preferences / App State` 应承接它的持久化和共享要求，但不应把本机凭据误并入可导出套组。
+这一层的长期边界由 `docs/architecture/state/pet-suite-profile-boundary.md` 与 `docs/architecture/state/pet-suite-gallery-space.md` 定义。`Preferences / App State` 应承接它们的持久化和共享要求，但不应把本机凭据、本机全局图库浏览状态或临时 UI 状态误并入可导出套组。
 
 ## 与 Control Surface 的边界
 
@@ -151,6 +156,7 @@
 - `src/pet-preferences.ts` 是否仍只承接编解码 / sanitize / migration
 - 是否已经出现独立的 preferences service；若有，本文是否已写明它的职责
 - 是否已经出现正式的 suite library；若有，本文是否已说明它与 `pet-suite-profile-boundary.md` 的关系
+- `galleryItems` 是否仍只是 active suite gallery projection / migration helper，而不是重新变成全局图库事实源
 - 控制台是否仍是主要的长期设置表面
 - 是否仍存在局部 UI 状态被错误并入持久化配置的情况
 - 是否仍能保证敏感 AI 凭据不进入可分享套组

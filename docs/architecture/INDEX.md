@@ -2,8 +2,8 @@
 
 > 状态：active
 > 维护人：qzq
-> 最后更新：2026-04-30
-> 更新触发：新增或删除架构文档、核心模块职责变化、桌宠套组 / profile 边界变化、AI persona 边界变化、入口文件或关键代码位置迁移
+> 最后更新：2026-05-02
+> 更新触发：新增或删除架构文档、核心模块职责变化、桌宠套组 / profile 边界变化、套组图库空间变化、AI persona 边界变化、入口文件或关键代码位置迁移
 
 ## 目录职责
 
@@ -135,6 +135,13 @@
 - 聚焦套组数据空间、导入导出、切换、复制与敏感 AI 配置边界
 - 明确 suite-scoped data、app-scoped data 和 credential-scoped data 的归属
 
+#### [state/pet-suite-gallery-space.md](./state/pet-suite-gallery-space.md)
+
+回答“每只桌宠套组自己的可分享图库空间应该如何归属”。
+
+- 聚焦 suite-owned gallery membership、已使用素材、作者提供的可替换候选素材与本机/系统素材边界
+- 明确 `.zpet` 导出应包含当前套组图库空间中的非系统素材，而不只是当前动作实际使用的素材
+
 #### [state/control-surface.md](./state/control-surface.md)
 
 回答“用户和宿主环境如何向桌宠发出命令”。
@@ -197,7 +204,7 @@
 
 1. 先读 `overview.md`，建立整体心智模型；如果要改窗口、权限、Tauri 配置或原生命令，再读 `host-shell-windowing.md`
 2. 再读 `runtime/pet-runtime.md`、`runtime/pet-scheduler-design.md`、`runtime/pet-orchestrator-design.md`、`runtime/pet-action-group-contract.md`、`runtime/pet-action-motion-semantics.md`、`runtime/pet-action-handoff-stability.md`、`runtime/action-editor-once-preview-lifecycle.md`、`assets/pet-image-manager-design.md` 和 `assets/pet-asset-geometry-boundary.md`，理解运行时内部的行为、编排、命名边界、动作交接稳定性、动作编辑 once preview 例外、素材边界与素材几何边界
-3. 再读 `state/preferences-state.md`、`state/pet-suite-profile-boundary.md`、`assets/pet-suite-package-and-asset-store.md` 和 `state/control-surface.md`，理解共享配置、套组/profile 数据空间、可分享套组包与入口边界
+3. 再读 `state/preferences-state.md`、`state/pet-suite-profile-boundary.md`、`state/pet-suite-gallery-space.md`、`assets/pet-suite-package-and-asset-store.md` 和 `state/control-surface.md`，理解共享配置、套组/profile 数据空间、套组图库空间、可分享套组包与入口边界
 4. 最后读 `ai/ai-gateway.md`、`ai/ai-provider-integration.md`、`ai/ai-provider-configuration.md`、`ai/ai-pet-persona.md`、`ai/ai-credential-boundary.md`、`ai/ai-chat-runtime-events.md` 和 `ai/ai-pet-action-intents.md`，确认 AI provider 接入、独立配置归属、AI 人格、敏感凭据隔离、聊天运行时事件边界与 AI 动作意图边界
 
 ## 质量标准

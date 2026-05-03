@@ -2,8 +2,8 @@
 
 > 状态：active
 > 维护人：qzq
-> 最后更新：2026-04-27
-> 更新触发：桌宠套组导入导出格式、用户素材存储、系统内置套组、图库资产引用或资源解析路径变化
+> 最后更新：2026-05-02
+> 更新触发：桌宠套组导入导出格式、用户素材存储、系统内置套组、套组图库空间、图库资产引用或资源解析路径变化
 
 ## 职责
 
@@ -12,7 +12,7 @@
 它回答下面这些问题：
 
 1. 为什么用户导入别人分享的桌宠套组不应要求改代码或重新构建应用
-2. 套组包中应如何同时携带 suite metadata 与被套组实际使用的素材
+2. 套组包中应如何同时携带 suite metadata、套组图库空间与可恢复素材
 3. 系统内置素材、用户上传素材、导入套组素材应如何通过统一引用被解析
 4. 导入包应如何安全安装到本机应用数据目录
 5. 导出包应如何避免携带本机私有路径、临时状态或敏感凭据
@@ -122,7 +122,13 @@ interface PetSuitePolicy {
 
 `Installed Asset Store` 表示当前设备上的用户素材落盘区域。
 
-它负责保存导入套组包中的素材、用户上传图片以及后续可复用的本机素材文件。它是本机状态的一部分，但其中**被某个套组实际使用的资产内容**在导出该套组时应被重新打包进 portable package。
+它负责保存导入套组包中的素材、用户上传图片以及后续可复用的本机素材文件。它是本机状态的一部分，但其中**进入某个套组图库空间的资产内容**在导出该套组时应被重新打包进 portable package。这里既包括动作组当前实际使用的素材，也包括作者明确放入套组图库、供导入者继续替换和二创的候选素材。
+
+### Suite Gallery Space
+
+`Suite Gallery Space` 表示一只桌宠套组拥有的可分享图库空间。它的完整数据归属由 `docs/architecture/state/pet-suite-gallery-space.md` 定义。
+
+对 package / asset store 来说，关键规则是：`.zpet` 导出不只收集 active suite 当前动作实际引用到的 user asset，也要收集 active suite gallery space 中的非系统素材。系统素材仍通过稳定 system asset id 引用，不重复写入每个 package。
 
 ### Portable Suite Package
 
@@ -159,6 +165,23 @@ interface PetSuitePolicy {
     "appearanceRefs": {
       "idle": { "type": "package", "assetId": "idle" }
     },
+    "galleryItems": [
+      {
+        "id": "gallery-idle",
+        "name": "Idle",
+        "assetRef": { "type": "package", "assetId": "idle" }
+      },
+      {
+        "id": "gallery-alt-smile",
+        "name": "Alt Smile",
+        "assetRef": { "type": "package", "assetId": "alt-smile" }
+      },
+      {
+        "id": "gallery-system-default",
+        "name": "System Default",
+        "assetRef": { "type": "system", "assetId": "default-pet/idle" }
+      }
+    ],
     "actionEditorActionGroupSettings": {},
     "createdActionGroups": []
   },
@@ -167,6 +190,12 @@ interface PetSuitePolicy {
       "path": "assets/idle.webp",
       "mime": "image/webp",
       "sha256": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+      "size": 123456
+    },
+    "alt-smile": {
+      "path": "assets/alt-smile.webp",
+      "mime": "image/webp",
+      "sha256": "abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789",
       "size": 123456
     }
   }
@@ -183,9 +212,9 @@ Manifest 中禁止出现：
 
 ### Package Asset
 
-包内 `assets/` 只应包含恢复当前套组表现所需的素材。
+包内 `assets/` 应包含恢复当前套组图库空间所需的非系统素材。
 
-导出不应默认打包整个图库；它只打包当前 suite 实际引用到的 user asset。系统内置素材可以通过稳定 system asset id 引用恢复，不需要重复塞进每个包，除非后续产品明确支持“自包含导出所有系统素材”的离线兼容模式。
+导出不应默认打包用户本机全局图库；它应打包当前 suite gallery space 中的 user/imported assets，并补充打包历史数据中被当前 suite 实际引用但缺少图库条目的 user asset。系统内置素材可以通过稳定 system asset id 引用恢复，不需要重复塞进每个包，除非后续产品明确支持“自包含导出所有系统素材”的离线兼容模式。
 
 ### Versioning
 
@@ -256,13 +285,14 @@ PetVisualSlot
 流程应为：
 
 1. 读取当前 active suite。
-2. 收集 suite 中实际使用到的 asset refs。
-3. 对 system asset ref：写入稳定 system asset id。
-4. 对 user asset ref：从 installed asset store 读取文件，复制进 package `assets/`，并在 manifest 中写入相对路径、mime、size、sha256。
-5. 排除 local app state、窗口状态、控制台草稿、图库浏览偏好、API key、token、账号凭据和本机私有路径。
-6. 生成 `.zpet` 文件。
+2. 收集 active suite gallery space 中的 asset refs。
+3. 补充收集 suite 中实际使用、但历史数据里尚未进入 gallery membership 的 user asset refs。
+4. 对 system asset ref：写入稳定 system asset id。
+5. 对 user/imported asset ref：从 installed asset store 读取文件，复制进 package `assets/`，并在 manifest 中写入相对路径、mime、size、sha256。
+6. 排除 local app state、窗口状态、控制台草稿、图库浏览偏好、API key、token、账号凭据和本机私有路径。
+7. 生成 `.zpet` 文件。
 
-导出包不应包含未被当前 suite 使用的本机临时资源。图库本身不是套组管理器；图库里有但套组没用的素材不属于当前套组导出内容。
+导出包不应包含用户本机全局图库中未加入当前 suite gallery space 的临时资源。图库本身不是 package owner；suite gallery space 才是“哪些候选素材属于这只桌宠”的事实来源。
 
 ## 导入流程
 
@@ -275,10 +305,11 @@ PetVisualSlot
 3. 校验每个资源路径必须是包内相对路径，禁止 `../`、绝对路径、空字节、超长路径和 symlink/hardlink。
 4. 校验文件数量、总大小、单文件大小、mime 类型、扩展名和 sha256。
 5. 将资源安装到 app data asset store。
-6. 把 package asset ref 重写成本机 user asset ref。
+6. 为安装后的 package asset 生成新的本机 user asset id。
 7. 创建新的本地 suite id。
-8. 把 suite 追加到 suite library，但不改变当前 active suite，除非后续产品明确要求导入后自动切换。
-9. 清理 staging 目录。
+8. 恢复 suite gallery membership，并把 package asset refs 重写成本机 user asset refs。
+9. 把 suite 追加到 suite library，但不改变当前 active suite，除非后续产品明确要求导入后自动切换。
+10. 清理 staging 目录。
 
 任一步失败都应回滚，不应留下半安装资源或半创建 suite。
 
@@ -358,9 +389,9 @@ Gallery 负责素材浏览、命名、预览和选择。它可以展示：
 
 但 Gallery 不拥有 suite package 格式，也不决定导入导出策略。
 
-当用户在动作编辑中为动作组选择图库素材时，动作编辑应把选择结果写成当前 active suite 的 `SuiteAssetRef`。Gallery 可以维护用户可见名称和浏览排序，但套组导出只关心当前 suite 实际使用到哪些 asset refs。
+当用户在动作编辑中为动作组选择图库素材时，动作编辑应把选择结果写成当前 active suite 的 `SuiteAssetRef`。Gallery 可以维护用户可见名称和浏览排序，但 suite gallery membership 应属于当前 active suite。套组导出关心的是当前 suite gallery space，而不只是当前 suite 实际使用到哪些 asset refs。
 
-导入套组不应污染用户已有图库命名或覆盖已有素材。导入包内资产可以作为新的 imported asset pack 出现在图库中，但必须拥有新的本机 ID。
+导入套组不应污染用户已有图库命名或覆盖已有素材。导入包内资产可以作为新的 imported asset pack 出现在图库中，但必须拥有新的本机 ID，并默认归属于新导入套组自己的 gallery space。
 
 ## 与 Preferences / App State 的边界
 
@@ -372,7 +403,7 @@ Gallery 负责素材浏览、命名、预览和选择。它可以展示：
 - 导入过程 staging 状态
 - 敏感凭据
 
-图片文件内容应进入 app data asset store。preferences 只保存可恢复的逻辑引用和 suite metadata。
+图片文件内容应进入 app data asset store。preferences 只保存可恢复的逻辑引用、suite gallery membership 和 suite metadata。
 
 ## 与 Runtime 的边界
 
@@ -403,20 +434,20 @@ Runtime 不读取 package，不理解 asset store，也不消费 suite 原始结
 - 不导出 API key、access token、refresh token、账号凭据。
 - 不导出本机窗口位置、控制台布局、临时表单草稿。
 - 不导出本机私有路径。
-- 不导出未被当前套组使用的本机临时资源。
+- 不导出未加入当前 suite gallery space、也未被当前 suite 实际引用的本机临时资源。
 
 ## 当前代码位置
 
 当前已经存在的相关代码：
 
-- `src/pet-preferences.ts`：当前 `SuiteAssetRef`、`PetSuite`、`PetSuiteLibrary`、`PetSuitePackage`、`exportActivePetSuitePackage()`、`importPetSuitePackage()` 的事实位置。第一轮代码改造已经在 preferences / package 层落地 `appearanceRefs`，runtime 仍通过兼容的 `appearanceSources` 消费可加载 URL。
+- `src/pet-preferences.ts`：当前 `SuiteAssetRef`、`PetSuite`、`PetSuiteLibrary`、`PetGalleryItem`、`PetSuitePackage`、`exportActivePetSuitePackage()`、`importPetSuitePackage()` 的事实位置。第一轮代码改造已经在 preferences / package 层落地 `appearanceRefs`，runtime 仍通过兼容的 `appearanceSources` 消费可加载 URL；`PetPortableSuite` 仍等待补充 suite gallery membership。
 - `src/pet-asset-registry.ts`：当前最小 `AssetRegistry` / resolver 位置，负责把 `default-pet/<slot>` 这类 system asset id 解析成 bundled runtime URL；也支持通过调用方传入的 installed user asset registry 解析 `user:*` 逻辑 ID。真实 user asset registry 的生成、持久化和文件 URL 转换仍等待 app data asset store 落地。
 - `src/pet-installed-asset-store.ts`：installed user asset index 的最小纯数据边界，负责整理本机 user asset 条目、校验 user asset id / mime / size，并投影出 resolver 可消费的 installed user asset registry；真实 app data 文件落盘、Tauri 文件 URL 转换和引用计数仍等待后续 asset store 落地。
-- `src/pet-suite-package-manifest.ts`：portable suite package manifest 的最小纯数据边界，负责创建、解析、序列化和清洗 `.zpet` manifest，校验 package asset refs / assets / suite metadata，并把可分享套组包与本机 installed asset registry 的边界固定下来；真实 zip I/O、导入 staging 和文件系统安装仍等待后续 package reader/writer 落地。
+- `src/pet-suite-package-manifest.ts`：portable suite package manifest 的最小纯数据边界，负责创建、解析、序列化和清洗 `.zpet` manifest，校验 package asset refs / assets / suite metadata，并把可分享套组包与本机 installed asset registry 的边界固定下来；后续应补充 suite gallery membership 的序列化与校验。
 - `src/pet-suite-package-bundle.ts`：portable suite package bundle 的纯 TypeScript 校验层，负责在 zip、Tauri filesystem 或 UI 介入前，把已清洗的 manifest 与内存中的 package asset payload 对齐，校验 package refs、metadata 与 payload 一致性，并返回确定性的 bundle 结果或 `null`；它不读取文件、不计算 hash、不安装素材，也不触碰 suite library 状态。
 - `src/pet-suite-package-archive.ts`：portable `.zpet` archive 的纯 TypeScript zip reader / writer，负责把 `PetSuitePackageBundle` 序列化为包含 `manifest.json` 与 `assets/*` 的 archive bytes，并从 archive bytes 读回 manifest 与 asset payload 后复用 manifest / bundle 层校验；它不负责文件选择、Tauri 文件系统、导入 staging、hash 计算或安装到 app data asset store。
-- `src/pet-suite-package-import.ts`：portable `.zpet` import staging 的最小编排边界，负责解析 archive bundle，把 manifest 中的 `package` asset refs 安装为 `user:imported/<package-id>/<asset-id>`，再把重写后的 portable suite 交给 `importPetSuitePackage()` 追加为新的本地 suite；当前已保证无效 archive、无效 package id 或安装异常会返回 `null`，不会改变 active suite。
-- `src/pet-suite-package-export.ts`：portable `.zpet` export 的最小服务边界，负责从 active suite 收集实际使用到的 user asset refs，通过注入的 export driver 读取 installed asset bytes，计算 sha256 / size / mime，生成 manifest assets 与 package asset payload，并复用 archive writer 输出 `.zpet` bytes；真实控制台按钮、保存对话框和 Tauri app data bytes 读取 driver 仍等待后续 UI / Tauri wiring 落地。
+- `src/pet-suite-package-import.ts`：portable `.zpet` import staging 的最小编排边界，负责解析 archive bundle，把 manifest 中的 `package` asset refs 安装为 `user:imported/<package-id>/<asset-id>`，再把重写后的 portable suite 交给 `importPetSuitePackage()` 追加为新的本地 suite；后续应恢复导入包中的 suite gallery membership。当前已保证无效 archive、无效 package id 或安装异常会返回 `null`，不会改变 active suite。
+- `src/pet-suite-package-export.ts`：portable `.zpet` export 的最小服务边界，负责从 active suite 收集实际使用到的 user asset refs，通过注入的 export driver 读取 installed asset bytes，计算 sha256 / size / mime，生成 manifest assets 与 package asset payload，并复用 archive writer 输出 `.zpet` bytes；后续应扩展为收集 suite gallery space 中的 user/imported assets。真实控制台按钮、保存对话框和 Tauri app data bytes 读取 driver 仍等待后续 UI / Tauri wiring 落地。
 - `src/pet-app-data-asset-store.ts`：app data asset store 的最小文件层编排边界，负责通过注入的 app data driver 读取 / 清洗 installed asset index，把已校验的 upload 或 imported package asset bytes 写入确定性相对路径，并同步持久化 resolver 可消费的 installed asset index；删除、引用计数和 package 导入 staging 仍等待后续落地。
 - `src/pet-tauri-app-data-asset-store.ts` 与 `src-tauri/src/lib.rs`：当前 Tauri app data driver 与 Rust command 边界，负责把 asset store 相对路径写入 `AppLocalData/pet-images/`，返回绝对文件路径，并通过 Tauri v2 `assetProtocol` / `convertFileSrc()` 生成 webview 可加载 URL；`src-tauri/tauri.conf.json` 将 asset protocol scope 限制在 `$APPLOCALDATA/pet-images/**`。
 - `src/pet-preferences-service.ts`：当前 suite CRUD、active suite 切换与局部更新入口。
@@ -449,15 +480,15 @@ Runtime 不读取 package，不理解 asset store，也不消费 suite 原始结
 长期维护时必须守住以下规则：
 
 - 用户导入别人分享的套组不得要求改代码或重新构建应用。
-- Portable package 必须能恢复当前套组核心表现。
+- Portable package 必须能恢复当前套组核心表现和 suite gallery space。
 - Suite 中记录的是稳定 asset ref，不是本机构建 URL 或作者私有路径。
 - Built-in assets 通过 system asset id 恢复。
-- User assets 如果被 suite 使用，导出时必须进入 package。
+- User assets 如果被 suite 使用，或已经加入 suite gallery space，导出时必须进入 package。
 - System、user、imported suite 使用同一个 `PetSuite` 模型，只通过 provenance 与 capability policy 区分管理行为。
-- Gallery 不拥有 suite package；suite 只记录实际使用素材。
+- Gallery 不拥有 suite package；suite gallery space 记录这只桌宠拥有的可分享素材空间。
 - Runtime 不读取 package、不理解 asset store。
 - Import 默认创建新本地 suite，不覆盖已有 suite，不破坏 active suite。
-- Export 不携带敏感凭据、本机私有路径或临时 UI 状态。
+- Export 不携带敏感凭据、本机私有路径、临时 UI 状态或未进入当前 suite gallery space 的本机全局素材。
 
 ## 维护检查点
 
@@ -467,7 +498,7 @@ Runtime 不读取 package，不理解 asset store，也不消费 suite 原始结
 - 是否已经引入独立 `AssetRegistry`；若有，代码位置是否补充到本文。
 - 是否已经引入 app data asset store；若有，安装路径和权限边界是否仍限制在应用私有目录。
 - `.zpet` 导入是否仍先 staging、校验、再安装。
-- suite export 是否仍只打包当前 suite 实际使用的 user assets。
+- suite export 是否仍打包当前 suite gallery space 中的 user/imported assets，并补充打包历史数据中实际使用但缺少 gallery item 的 user assets。
 - built-in suite 与 user suite 是否仍有独立覆盖/升级规则。
 - system/user/imported suite 是否仍保持同一个 `PetSuite` 模型，而不是分裂成多套消费路径。
 - runtime 是否仍只消费解析后的 runtime-facing config。
@@ -476,6 +507,7 @@ Runtime 不读取 package，不理解 asset store，也不消费 suite 原始结
 
 - `docs/product/桌宠套组产品说明.md`
 - `docs/architecture/state/pet-suite-profile-boundary.md`
+- `docs/architecture/state/pet-suite-gallery-space.md`
 - `docs/architecture/state/preferences-state.md`
 - `docs/architecture/assets/pet-image-manager-design.md`
 - `docs/architecture/runtime/pet-runtime.md`

@@ -2,12 +2,12 @@
 
 > 状态：active
 > 维护人：qzq
-> 最后更新：2026-04-30
-> 更新触发：入口链路、核心模块边界、主装配文件、偏好设置边界、桌宠套组 / profile 边界或 Tauri 壳层接缝变化
+> 最后更新：2026-05-02
+> 更新触发：入口链路、核心模块边界、主装配文件、偏好设置边界、桌宠套组 / profile 边界、套组图库空间或 Tauri 壳层接缝变化
 
 ## 一句话概括
 
-`z-pet` 是一个基于 Tauri 的桌面宠物应用：同一套前端代码承载主桌宠视图、独立控制台视图、AI 聊天视图与图库预览视图；桌宠行为由前端运行时驱动；独立控制台作为当前默认的长期 authoring 表面，承接当前桌宠套组中动作组层级的稳定编辑投影；跨窗口共享的用户配置与套组数据由应用状态 / 偏好设置边界统一承接；原生窗口能力由 Tauri 壳层提供。
+`z-pet` 是一个基于 Tauri 的桌面宠物应用：同一套前端代码承载主桌宠视图、独立控制台视图、AI 聊天视图与图库预览视图；桌宠行为由前端运行时驱动；独立控制台作为当前默认的长期 authoring 表面，承接当前桌宠套组中动作组层级的稳定编辑投影；每个桌宠套组拥有自己的可分享图库空间，用于保存已使用素材和作者提供的可替换候选素材；跨窗口共享的用户配置与套组数据由应用状态 / 偏好设置边界统一承接；原生窗口能力由 Tauri 壳层提供。
 
 ## 当前整体结构
 
@@ -51,6 +51,7 @@
 
 - 持久化编解码边界
 - 桌宠套组 / 本机应用状态 / 本机凭据的分层边界
+- 套组图库空间 / 本机素材浏览偏好 / 系统内置素材的分层边界
 - 默认值 / sanitize / migration 边界
 - 应用内订阅与更新边界
 
@@ -146,7 +147,7 @@
 - `src/pet-control-surface-settings.ts`：主窗口内嵌设置残留路径的状态编排桥接
 - `src/pet-layout.ts`：主窗口布局合同与窗口尺寸推导
 
-后续引入桌宠套组时，应继续沿用 `docs/architecture/state/pet-suite-profile-boundary.md` 的分层：套组数据随桌宠切换、复制、导入和导出；窗口布局、临时 UI 草稿和敏感凭据留在本机应用状态或凭据边界。
+后续维护桌宠套组时，应继续沿用 `docs/architecture/state/pet-suite-profile-boundary.md` 与 `docs/architecture/state/pet-suite-gallery-space.md` 的分层：套组数据和套组图库空间随桌宠切换、复制、导入和导出；窗口布局、临时 UI 草稿、本机图库浏览偏好和敏感凭据留在本机应用状态或凭据边界。
 
 ### 运行时与渲染
 
@@ -191,6 +192,7 @@
 - 新的控制入口进控制面
 - 新的偏好设置结构、迁移与共享逻辑进应用状态 / 偏好设置层
 - 新的桌宠套组、导入导出和敏感凭据分层规则遵守 `pet-suite-profile-boundary.md` 与 `ai-credential-boundary.md`
+- 新的图库归属、可替换候选素材、套组分享素材边界遵守 `pet-suite-gallery-space.md` 与 `pet-suite-package-and-asset-store.md`
 - 新的 LLM provider 接入遵守 `ai-provider-integration.md`，新的聊天流式状态和桌宠表现信号遵守 `ai-chat-runtime-events.md`
 - 新的 AI 驱动桌宠动作、外部 agent 动作调用、MCP / OpenClaw 适配遵守 `ai-pet-action-intents.md`
 - 新的桌面能力进 Tauri 壳层，并同步遵守 `host-shell-windowing.md` 的窗口 label、capability 与原生命令边界

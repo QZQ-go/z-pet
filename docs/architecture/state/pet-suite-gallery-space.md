@@ -1,0 +1,210 @@
+# Pet Suite Gallery Space
+
+> 状态：active
+> 维护人：qzq
+> 最后更新：2026-05-02
+> 更新触发：套组图库、图库素材归属、套组导入导出、社区分享或素材替换入口变化
+
+## 职责
+
+`Pet Suite Gallery Space` 负责定义 `z-pet` 中“每只桌宠自己的图片库空间”这一长期边界。
+
+它回答下面这些问题：
+
+1. 哪些图库条目属于一只可分享桌宠套组
+2. 已使用素材和候选替换素材如何共同构成套组图库空间
+3. 套组图库空间如何随套组保存、复制、导入和导出
+4. 它与系统内置素材、本机素材入口、installed asset store 和运行时图片解析之间如何分层
+
+它不负责定义具体 UI 布局、社区市场、版权授权、图片编辑工具链、zip I/O 细节或运行时渲染规则。
+
+## Product Source
+
+产品层事实来源是 `docs/product/桌宠套组产品说明.md` 与 `docs/product/桌宠素材编辑流程.md`。
+
+产品层已经明确：一只可分享桌宠不只是当前动作正在使用的若干图片，也可以携带作者提供的可替换候选素材。导入者应能在同一只桌宠的风格和素材边界内继续替换动作素材、调整动作组并形成自己的版本。
+
+## 核心概念
+
+### Suite Gallery Space
+
+`Suite Gallery Space` 表示一只桌宠套组拥有的可分享图片库空间。
+
+它是 suite-scoped data，随套组保存、切换、复制、导入和导出。它不是全局图库，也不是当前设备的所有素材集合。
+
+### Used Asset
+
+`Used Asset` 表示当前已经被套组实际引用的素材，例如：
+
+- 某个 `appearanceRefs` 槽位正在使用的图片
+- 动作编辑中某个动作组设置正在使用的图片
+- 用户新增动作组中绑定的图片
+
+这些素材决定导入后能否恢复当前桌宠表现，必须属于套组事实。
+
+### Replacement Candidate Asset
+
+`Replacement Candidate Asset` 表示作者明确放入套组图库空间、但当前不一定被任何动作组引用的候选素材。
+
+它的价值是社区二创：导入者可以从同一套角色、画风和主题素材中替换动作图片，而不是只能使用原作者当前绑定的那几张图。
+
+只要素材被纳入当前套组图库空间，即使暂时没有动作组引用它，它也应随套组导出。
+
+### System Gallery Asset
+
+`System Gallery Asset` 表示应用内置、由 system registry 提供的素材。它可以出现在套组图库空间中作为可选项，但套组只保存稳定 system asset id，不复制应用 bundle 中的真实文件。
+
+### Local Source Asset
+
+`Local Source Asset` 表示用户从本机上传、reimport、拖拽或后续素材管理入口选择的原始素材来源。它本身不是可分享套组事实。只有当它被安装为 user asset 并加入某个 suite gallery space 后，才成为该套组的一部分。
+
+## 数据归属
+
+### Suite-scoped Data
+
+以下内容属于套组图库空间：
+
+- 套组图库条目 membership
+- 图库条目的用户可见名称、排序和预览所需的稳定元数据
+- 图库条目对应的 `SuiteAssetRef`
+- 当前被动作组或外观槽位使用的 user/imported assets
+- 作者放入图库但暂未被使用的候选 user/imported assets
+
+### App-scoped Data
+
+以下内容不属于套组图库空间：
+
+- 当前 active suite id
+- 图库筛选条件、搜索关键字、滚动位置、最近打开的预览窗口状态
+- 上传中、导入中、拖拽中、重命名表单草稿等临时 UI 状态
+- 用户本机所有素材的管理偏好
+
+### System-scoped Data
+
+以下内容属于系统共享层：
+
+- built-in assets
+- system gallery item 默认名称和默认排序
+- system suite templates 中由应用升级刷新管理的素材来源
+
+系统素材可以被套组引用，但不因为出现在某个 suite gallery space 中而变成该套组私有文件。
+
+## 与 `.zpet` 包的关系
+
+`.zpet` 分享包应恢复两类事实：
+
+1. 当前桌宠表现：动作组、外观槽位、节奏和其他 suite metadata
+2. 当前套组图库空间：已使用素材和作者提供的候选替换素材
+
+因此，导出包不应只收集当前动作实际引用到的 user asset。它应收集当前 suite gallery space 中所有非系统素材，并补充收集历史数据里“被动作实际引用但还没有图库条目”的 user asset，避免迁移期丢失表现。
+
+长期 manifest 中应显式包含 suite gallery membership。每个图库条目应指向稳定资产引用：
+
+```ts
+type SuiteGalleryAssetRef =
+  | { type: "system"; assetId: string }
+  | { type: "package"; assetId: string }
+  | { type: "user"; assetId: string };
+```
+
+其中：
+
+- 导出包内的非系统素材应写成 `package` ref，并在 `assets/` 中提供真实 payload。
+- 导入后 `package` ref 应安装为新的本机 `user:imported/<package-id>/<asset-id>` ref。
+- system ref 保持 system asset id，不重复打包真实文件。
+
+## 导出边界
+
+导出当前套组时：
+
+1. 读取 active suite。
+2. 读取 active suite 的 gallery items。
+3. 收集 gallery items 中所有非系统 asset refs。
+4. 补充收集动作组、外观槽位或 created action group 实际引用但缺失 gallery item 的 user refs。
+5. 对 system refs 写入稳定 system asset id。
+6. 对 user/imported refs 从 installed asset store 读取文件并写入 package `assets/`。
+7. 排除本机窗口状态、图库浏览偏好、临时 UI 草稿、本机私有路径和敏感凭据。
+
+导出包的素材边界是“当前套组图库空间”，不是“用户本机全局图库”，也不是“仅当前动作正在使用的素材”。
+
+## 导入边界
+
+导入 `.zpet` 时：
+
+1. 校验 archive、manifest、资源路径、mime、大小和 hash。
+2. 将 package assets 安装到 app data asset store，生成新的本机 user asset ids。
+3. 将 manifest 中 suite gallery items 的 package refs 重写为新 user refs。
+4. 创建新的本地 suite，并把导入包中的 gallery membership 放入该 suite。
+5. 不覆盖已有 suite，不污染已有 suite gallery space，不改变 active suite，除非后续产品明确要求自动切换。
+
+导入后，导入包中的素材可以作为 imported asset pack 出现在用户界面中，但它们默认归属于新建 suite 的图库空间，不应被自动合并进其他套组。
+
+## 与动作编辑的关系
+
+动作编辑仍然只编辑当前 active suite 的动作组投影。
+
+素材替换入口应优先从当前 suite gallery space 提供候选素材。用户选择某张图后，动作编辑把结果写回当前 suite 的 action group / appearance refs；图库空间本身继续作为这只桌宠的可替换素材池存在。
+
+如果用户从系统图库或本机素材入口添加新图片，控制台应把“加入当前套组图库”表达为明确动作，而不是把本机所有素材自动变成当前 suite 的一部分。
+
+## 与 Package / Asset Store 的关系
+
+`docs/architecture/assets/pet-suite-package-and-asset-store.md` 负责 `.zpet` 包格式、asset payload、installed asset store、hash 校验和 Tauri app data 文件边界。
+
+本文只定义 gallery membership 和数据归属：哪些图库条目属于 suite，哪些素材应随 suite package 收集，以及导入后如何恢复为新 suite 的图库空间。
+
+## 与 Preferences / App State 的关系
+
+`Preferences / App State` 可以保存 suite library、active suite 投影和兼容旧字段，但长期事实源应是 `PetSuite.galleryItems` 或后续等价的 suite-scoped gallery membership。
+
+顶层 `PetPreferences.galleryItems` 或 `PetLocalAppState.galleryItems` 只能作为 active suite 的投影、兼容旧数据的迁移来源或 UI 同步辅助，不应重新成为全局图库事实源。
+
+## 与 Runtime 的关系
+
+Runtime、orchestrator、scheduler、image manager 和 renderer 不理解 suite gallery space。
+
+当 active suite 改变或用户替换动作素材后，应用状态层先把 suite gallery refs 与 appearance/action refs 解析成 runtime-facing image URLs，再交给运行时消费。
+
+## 当前代码位置
+
+当前相关代码位置：
+
+- `src/pet-preferences.ts`：当前 `PetSuite.galleryItems`、`PetGalleryItem`、suite library 和 package import/export 的主要事实位置；`PetPortableSuite` 尚未包含 gallery membership。
+- `src/pet-preferences-service.ts`：当前 `updateActiveSuiteGalleryItems()` 会把图库变更写回 active suite，并同步 active suite 投影。
+- `src/pet-suite-package-manifest.ts`：当前 portable manifest 尚未包含 suite gallery membership。
+- `src/pet-suite-package-export.ts`：当前 export 服务需要从“实际使用的 user asset refs”扩展到“suite gallery space 中的 user/imported assets”。
+- `src/pet-suite-package-import.ts`：当前 import 服务需要在创建新 suite 时恢复导入包中的 gallery items。
+- `src/pet-console-app.ts`：控制台中的图库展示与动作编辑素材选择入口。
+- `src/pet-gallery-preview-app.ts`：图库详情和命名写回入口。
+
+## Non-goals
+
+本文档不定义：
+
+- 全局素材管理器或社区市场
+- 图片编辑、抠图、批量生成或版权审核流程
+- 真实 zip reader/writer、hash 计算或 Tauri 文件系统 API
+- 具体 UI 布局、按钮位置或视觉样式
+- 引用计数、去重、垃圾回收和删除确认策略
+
+## Invariants
+
+长期维护时必须守住以下规则：
+
+- 每个 suite 拥有自己的 gallery space。
+- Suite gallery space 可以包含未被动作组使用、但作者明确放入作为可替换候选的素材。
+- `.zpet` export 应包含当前 suite gallery space 中所有非系统素材。
+- `.zpet` import 应创建新 suite gallery space，不污染已有 suite。
+- System assets 通过 system asset id 恢复，不复制进每个 package。
+- 本机全局图库浏览状态、临时 UI 状态和敏感凭据不属于 suite gallery space。
+- Runtime 不读取 gallery membership，也不理解 package 或 asset store。
+
+## Related Docs
+
+- `docs/product/桌宠套组产品说明.md`
+- `docs/product/桌宠素材编辑流程.md`
+- `docs/architecture/state/pet-suite-profile-boundary.md`
+- `docs/architecture/state/preferences-state.md`
+- `docs/architecture/assets/pet-suite-package-and-asset-store.md`
+- `docs/architecture/assets/pet-image-manager-design.md`
+- `docs/architecture/runtime/pet-action-group-contract.md`
