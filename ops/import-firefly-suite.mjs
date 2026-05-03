@@ -21,6 +21,10 @@ const SLOT_FILE_NAMES = {
   'feedback-shy': 'Q版流萤（触发态-害羞-2）.webp',
   'feedback-phone-call': 'Q版流萤（触发态-打电话-3）.webp',
   'feedback-head-pat': 'Q版流萤（触发态-摸头）.webp',
+  expression: 'Q版流萤（表情-星星眼-2）.webp',
+  'expression-singing': 'Q版流萤（表情-唱歌）.webp',
+  'expression-crying': 'Q版流萤（表情-大哭）.webp',
+  'expression-angry': 'Q版流萤（表情-生气）.webp',
 };
 
 const SLOT_ASSET_IDS = {
@@ -33,6 +37,10 @@ const SLOT_ASSET_IDS = {
   'feedback-shy': 'user:upload/firefly-feedback-shy',
   'feedback-phone-call': 'user:upload/firefly-feedback-phone-call',
   'feedback-head-pat': 'user:upload/firefly-feedback-head-pat',
+  expression: 'user:upload/firefly-expression',
+  'expression-singing': 'user:upload/firefly-expression-singing',
+  'expression-crying': 'user:upload/firefly-expression-crying',
+  'expression-angry': 'user:upload/firefly-expression-angry',
 };
 
 const DEFAULT_REST_CONFIG = {
@@ -102,8 +110,6 @@ export function applyFireflySuiteToPreferences(preferences, plan, assetRoot, { a
     appearanceSources[slot] = assetPathToSrc(assetPath);
   }
 
-  const currentGalleryItems = Array.isArray(preferences?.galleryItems) ? preferences.galleryItems : [];
-  const fireflyGalleryIds = new Set(plan.assets.map((asset) => asset.galleryId));
   const fireflyGalleryItems = plan.assets.map((asset) => ({
     id: asset.galleryId,
     assetId: asset.assetId,
@@ -113,10 +119,11 @@ export function applyFireflySuiteToPreferences(preferences, plan, assetRoot, { a
     src: assetPathToSrc(join(assetRoot, 'uploads', `${asset.assetName}.webp`)),
     suiteId: FIREFLY_SUITE_ID,
   }));
-  const galleryItems = [
-    ...currentGalleryItems.filter((item) => !fireflyGalleryIds.has(item.id)),
-    ...fireflyGalleryItems,
-  ];
+  const currentGalleryItems = Array.isArray(preferences?.galleryItems) ? preferences.galleryItems : [];
+  const nextActiveSuiteId = activate ? FIREFLY_SUITE_ID : (preferences?.suiteLibrary?.activeSuiteId ?? 'default-suite');
+  const galleryItems = nextActiveSuiteId === FIREFLY_SUITE_ID
+    ? fireflyGalleryItems
+    : getProjectedGalleryItems(preferences, nextActiveSuiteId, currentGalleryItems);
 
   const fireflySuite = {
     id: FIREFLY_SUITE_ID,
@@ -148,11 +155,20 @@ export function applyFireflySuiteToPreferences(preferences, plan, assetRoot, { a
     },
     localAppState: {
       petScale: preferences?.localAppState?.petScale ?? preferences?.petScale ?? 1,
-      galleryItems: activate ? fireflyGalleryItems : (preferences?.localAppState?.galleryItems ?? preferences?.galleryItems ?? []),
+      galleryItems,
       gallerySystemItemNames: preferences?.localAppState?.gallerySystemItemNames ?? preferences?.gallerySystemItemNames ?? {},
       dividerPercent: preferences?.localAppState?.dividerPercent ?? preferences?.dividerPercent ?? 50,
     },
   };
+}
+
+function getProjectedGalleryItems(preferences, activeSuiteId, fallbackGalleryItems) {
+  const activeSuite = Array.isArray(preferences?.suiteLibrary?.suites)
+    ? preferences.suiteLibrary.suites.find((suite) => suite.id === activeSuiteId)
+    : null;
+  return Array.isArray(activeSuite?.galleryItems) && activeSuite.galleryItems.length > 0
+    ? activeSuite.galleryItems
+    : fallbackGalleryItems;
 }
 
 function createDefaultSuite() {

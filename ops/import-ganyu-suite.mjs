@@ -21,6 +21,10 @@ const SLOT_FILE_NAMES = {
   'feedback-shy': 'Q版甘雨（触发态-害羞）.webp',
   'feedback-phone-call': 'Q版甘雨（触发态-打电话）.webp',
   'feedback-head-pat': 'Q版甘雨（触发态-摸头-3）.webp',
+  expression: 'Q版甘雨（表情-星星眼-2）.webp',
+  'expression-singing': 'Q版甘雨（表情-唱歌-3）.webp',
+  'expression-crying': 'Q版甘雨（表情-大哭-2）.webp',
+  'expression-angry': 'Q版甘雨（表情-生气）.webp',
 };
 
 const SLOT_ASSET_IDS = {
@@ -33,6 +37,10 @@ const SLOT_ASSET_IDS = {
   'feedback-shy': 'user:upload/ganyu-feedback-shy',
   'feedback-phone-call': 'user:upload/ganyu-feedback-phone-call',
   'feedback-head-pat': 'user:upload/ganyu-feedback-head-pat',
+  expression: 'user:upload/ganyu-expression',
+  'expression-singing': 'user:upload/ganyu-expression-singing',
+  'expression-crying': 'user:upload/ganyu-expression-crying',
+  'expression-angry': 'user:upload/ganyu-expression-angry',
 };
 
 const DEFAULT_REST_CONFIG = {
@@ -54,6 +62,7 @@ export function createGanyuImportPlan(fileNames) {
         slot,
         assetId: slot ? SLOT_ASSET_IDS[slot] : `user:upload/ganyu-gallery-${hashString(fileName)}`,
         assetName: slot ? SLOT_ASSET_IDS[slot].slice('user:upload/'.length) : `ganyu-gallery-${hashString(fileName)}`,
+        galleryId: `ganyu-gallery-${hashString(fileName)}`,
       };
     });
   const fileNameSet = new Set(assets.map((asset) => asset.fileName));
@@ -100,6 +109,16 @@ export function applyGanyuSuiteToPreferences(preferences, plan, assetRoot, { act
     appearanceSources[slot] = assetPathToSrc(assetPath);
   }
 
+  const ganyuGalleryItems = plan.assets.map((asset) => ({
+    id: asset.galleryId,
+    assetId: asset.assetId,
+    name: asset.fileName.replace(/\.webp$/u, ''),
+    originalImageName: asset.fileName,
+    userImageName: '',
+    src: assetPathToSrc(join(assetRoot, 'uploads', `${asset.assetName}.webp`)),
+    suiteId: GANYU_SUITE_ID,
+  }));
+
   const ganyuSuite = {
     id: GANYU_SUITE_ID,
     name: GANYU_SUITE_NAME,
@@ -108,22 +127,16 @@ export function applyGanyuSuiteToPreferences(preferences, plan, assetRoot, { act
     appearanceRefs,
     actionEditorActionGroupSettings: {},
     createdActionGroups: [],
+    galleryItems: ganyuGalleryItems,
   };
   const existingSuites = Array.isArray(preferences?.suiteLibrary?.suites)
     ? preferences.suiteLibrary.suites.filter((suite) => suite.id !== GANYU_SUITE_ID)
     : [createDefaultSuite()];
   const currentGalleryItems = Array.isArray(preferences?.galleryItems) ? preferences.galleryItems : [];
-  const ganyuGalleryIds = new Set(plan.assets.map((asset) => `ganyu-gallery-${hashString(asset.fileName)}`));
-  const galleryItems = [
-    ...currentGalleryItems.filter((item) => !ganyuGalleryIds.has(item.id)),
-    ...plan.assets.map((asset) => ({
-      id: `ganyu-gallery-${hashString(asset.fileName)}`,
-      name: asset.fileName.replace(/\.webp$/u, ''),
-      originalImageName: asset.fileName,
-      userImageName: '',
-      src: assetPathToSrc(join(assetRoot, 'uploads', `${asset.assetName}.webp`)),
-    })),
-  ];
+  const nextActiveSuiteId = activate ? GANYU_SUITE_ID : (preferences?.suiteLibrary?.activeSuiteId ?? 'default-suite');
+  const galleryItems = nextActiveSuiteId === GANYU_SUITE_ID
+    ? ganyuGalleryItems
+    : getProjectedGalleryItems(preferences, nextActiveSuiteId, currentGalleryItems);
 
   return {
     petScale: preferences?.petScale ?? 1,
@@ -148,6 +161,15 @@ export function applyGanyuSuiteToPreferences(preferences, plan, assetRoot, { act
   };
 }
 
+function getProjectedGalleryItems(preferences, activeSuiteId, fallbackGalleryItems) {
+  const activeSuite = Array.isArray(preferences?.suiteLibrary?.suites)
+    ? preferences.suiteLibrary.suites.find((suite) => suite.id === activeSuiteId)
+    : null;
+  return Array.isArray(activeSuite?.galleryItems) && activeSuite.galleryItems.length > 0
+    ? activeSuite.galleryItems
+    : fallbackGalleryItems;
+}
+
 function createDefaultSuite() {
   return {
     id: 'default-suite',
@@ -157,18 +179,8 @@ function createDefaultSuite() {
     appearanceRefs: {},
     actionEditorActionGroupSettings: {},
     createdActionGroups: [],
+    galleryItems: [],
   };
-}
-
-function stableFragment(value) {
-  const normalized = value
-    .replace(/\.webp$/iu, '')
-    .normalize('NFKD')
-    .replace(/【[^】]*】/gu, '')
-    .replace(/[^A-Za-z0-9]+/gu, '-')
-    .replace(/^-+|-+$/gu, '')
-    .toLowerCase();
-  return normalized || `asset-${hashString(value)}`;
 }
 
 function hashString(value) {
