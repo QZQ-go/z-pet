@@ -190,6 +190,30 @@ function openRestPhoneActionEditorCard(root: HTMLElement): HTMLElement {
 	return getActionEditorActionCard(root, "rest-phone");
 }
 
+function openActionEditorCreateGroupForm(root: HTMLElement): HTMLFormElement {
+	openActionEditorAssetsPanel(root);
+
+	const openButton = root.querySelector<HTMLButtonElement>(
+		"[data-action-editor-create-group-open]",
+	);
+
+	if (!openButton) {
+		throw new Error("Expected custom action-group open button to mount");
+	}
+
+	openButton.click();
+
+	const form = root.querySelector<HTMLFormElement>(
+		"[data-action-editor-create-group-form]",
+	);
+
+	if (!form) {
+		throw new Error("Expected custom action-group form to mount");
+	}
+
+	return form;
+}
+
 function openSystemGalleryPreview(
 	root: HTMLElement,
 	slot = "idle",
@@ -3961,6 +3985,259 @@ describe("pet-console-app", () => {
 		).toBeNull();
 		expect(root.textContent).not.toContain("创建自由活动动作组");
 		expect(root.textContent).not.toContain("查看自由活动详情");
+	});
+
+	it("opens the custom action-group form from the assets page top action", () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+		openActionEditorAssetsPanel(root);
+
+		const openButton = root.querySelector<HTMLButtonElement>(
+			"[data-action-editor-create-group-open]",
+		);
+
+		expect(openButton).not.toBeNull();
+		expect(openButton?.textContent).toContain("自定义动作组");
+
+		openButton?.click();
+
+		expect(
+			root.querySelector("[data-action-editor-create-group-form]"),
+		).not.toBeNull();
+		expect(
+			root.querySelector("[data-action-editor-create-group-slot]"),
+		).not.toBeNull();
+		expect(root.querySelector("[data-action-editor-list-toolbar]")).toBeNull();
+	});
+
+	it("cancels the custom action-group form without saving", () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+		const beforePreferences = loadPetPreferences(storage);
+		const form = openActionEditorCreateGroupForm(root);
+		const cancelButton = form.querySelector<HTMLButtonElement>(
+			"[data-action-editor-create-group-cancel]",
+		);
+
+		if (!cancelButton) {
+			throw new Error("Expected custom action-group cancel button to mount");
+		}
+
+		cancelButton.click();
+
+		expect(loadPetPreferences(storage)).toEqual(beforePreferences);
+		expect(root.querySelector("[data-action-editor-create-group-form]")).toBeNull();
+		expect(root.querySelector("[data-action-editor-list-toolbar]")).not.toBeNull();
+	});
+
+	it("limits custom action-group slots to free-activity model groups", () => {
+		const root = document.createElement("div");
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage: createStorageStub(),
+		});
+		const form = openActionEditorCreateGroupForm(root);
+		const slotSelect = form.querySelector<HTMLSelectElement>(
+			"[data-action-editor-create-group-slot]",
+		);
+
+		if (!slotSelect) {
+			throw new Error("Expected custom action-group slot select to mount");
+		}
+
+		expect(Array.from(slotSelect.options).map((option) => option.value)).toEqual([
+			"rest-phone",
+			"rest-tiptoe",
+			"rest-popsicle",
+			"rest-looking",
+		]);
+		expect(Array.from(slotSelect.options).map((option) => option.value)).not.toContain(
+			"working",
+		);
+		expect(Array.from(slotSelect.options).map((option) => option.value)).not.toContain(
+			"feedback-shy",
+		);
+	});
+
+	it("submits a custom free-activity action group through preferences and the action editor model", () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		savePetPreferences(storage, {
+			petScale: 1,
+			restConfig: DEFAULT_PET_REST_CONFIG,
+			appearanceSources: {},
+			actionEditorActionGroupSettings: {},
+			galleryItems: [
+				{
+					id: "gallery-custom-rest",
+					name: "自定义摸鱼图",
+					originalImageName: "custom-rest.webp",
+					userImageName: "",
+					src: "data:image/png;base64,custom-rest",
+				},
+			],
+			dividerPercent: 50,
+		});
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+		const form = openActionEditorCreateGroupForm(root);
+		const nameInput = form.querySelector<HTMLInputElement>(
+			"[data-action-editor-create-group-name]",
+		);
+		const imagePreviewTrigger = form.querySelector<HTMLButtonElement>(
+			"[data-action-editor-create-group-image-preview-trigger]",
+		);
+		const slotSelect = form.querySelector<HTMLSelectElement>(
+			"[data-action-editor-create-group-slot]",
+		);
+		const templateSelect = form.querySelector<HTMLSelectElement>(
+			"[data-action-editor-create-group-template]",
+		);
+		const durationInput = form.querySelector<HTMLInputElement>(
+			"[data-action-editor-create-group-duration]",
+		);
+		const submitButton = form.querySelector<HTMLButtonElement>(
+			"[data-action-editor-create-group-submit]",
+		);
+
+		if (
+			!nameInput ||
+			!imagePreviewTrigger ||
+			!slotSelect ||
+			!templateSelect ||
+			!durationInput ||
+			!submitButton
+		) {
+			throw new Error("Expected custom action-group form controls to mount");
+		}
+
+		nameInput.value = "摸鱼伸展";
+		slotSelect.value = "rest-tiptoe";
+		slotSelect.dispatchEvent(new Event("change", { bubbles: true }));
+		templateSelect.value = "soft-breath";
+		templateSelect.dispatchEvent(new Event("change", { bubbles: true }));
+		durationInput.value = "7500";
+		durationInput.dispatchEvent(new Event("input", { bubbles: true }));
+		imagePreviewTrigger.click();
+
+		expect(root.querySelector("[data-action-editor-create-group-form]")).toBeNull();
+		expect(root.querySelector("[data-action-editor-picker]")).not.toBeNull();
+
+		const customImageItem = root.querySelector<HTMLButtonElement>(
+			'[data-action-editor-picker-item="gallery-custom-rest"]',
+		);
+
+		if (!customImageItem) {
+			throw new Error("Expected custom image picker item to mount");
+		}
+
+		customImageItem.click();
+
+		const updatedForm = root.querySelector<HTMLFormElement>(
+			"[data-action-editor-create-group-form]",
+		);
+		const updatedPreview = updatedForm?.querySelector<HTMLImageElement>(
+			"[data-action-editor-create-group-image-preview]",
+		);
+		const updatedSubmitButton = updatedForm?.querySelector<HTMLButtonElement>(
+			"[data-action-editor-create-group-submit]",
+		);
+
+		if (!updatedForm || !updatedPreview || !updatedSubmitButton) {
+			throw new Error("Expected custom action-group form to return after image pick");
+		}
+
+		expect(updatedPreview.src).toBe("data:image/png;base64,custom-rest");
+		expect(updatedForm.querySelector("[data-action-editor-create-group-image]")).toBeNull();
+		updatedSubmitButton.click();
+
+		const savedGroup = loadPetPreferences(storage).createdActionGroups[0];
+
+		expect(savedGroup).toMatchObject({
+			name: "摸鱼伸展",
+			stateGroupId: "free-activity",
+			visualSlot: "rest-tiptoe",
+			imageSrc: "data:image/png;base64,custom-rest",
+			durationMs: 7500,
+			selectedAppliedActionId: "soft-breath",
+		});
+		expect(savedGroup?.id).toMatch(/^created-free-activity-/u);
+		expect(loadPetPreferences(storage).appearanceSources["rest-tiptoe"]).toBeUndefined();
+		expect(root.querySelector("[data-action-editor-create-group-form]")).toBeNull();
+		const createdCard = root.querySelector<HTMLElement>(
+			'[data-action-editor-action-card="rest-tiptoe"][data-action-editor-action-card-source="user"]',
+		);
+
+		expect(createdCard).not.toBeNull();
+		expect(createdCard?.textContent).toContain("摸鱼伸展");
+		expect(
+			root.querySelector(
+				'[data-action-editor-action-card-source="user"] img[src="data:image/png;base64,custom-rest"]',
+			),
+		).not.toBeNull();
+	});
+
+	it("renders created custom action-group cards as read-only projections", () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+		const form = openActionEditorCreateGroupForm(root);
+		const submitButton = form.querySelector<HTMLButtonElement>(
+			"[data-action-editor-create-group-submit]",
+		);
+
+		if (!submitButton) {
+			throw new Error("Expected custom action-group submit button to mount");
+		}
+
+		submitButton.click();
+
+		const createdCard = root.querySelector<HTMLElement>(
+			'[data-action-editor-action-card-source="user"]',
+		);
+
+		if (!createdCard) {
+			throw new Error("Expected created custom action-group card to mount");
+		}
+
+		expect(createdCard.querySelector("[data-action-editor-duration]")).toBeNull();
+		expect(createdCard.querySelector("[data-action-editor-action-template]")).toBeNull();
+		expect(createdCard.querySelector("[data-action-editor-choose-library]")).toBeNull();
+		expect(createdCard.textContent).toContain("受控自定义动作组");
+	});
+
+	it("does not expose the legacy free-activity add action outside the controlled form", () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+		openActionEditorAssetsPanel(root);
+
+		expect(
+			root.querySelector('[data-action-editor-add-action-group="free-activity"]'),
+		).toBeNull();
+		expect(loadPetPreferences(storage).createdActionGroups).toHaveLength(0);
 	});
 
 	it("renders actionEditor action cards with always-visible controls instead of collapsed details", () => {

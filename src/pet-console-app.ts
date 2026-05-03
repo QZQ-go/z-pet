@@ -28,6 +28,7 @@ import {
 	sanitizePetAiPersona,
 	type PetAiPersona,
 } from "./pet-ai-persona";
+import { getAppliedPetActionsForMode } from "./pet-applied-actions";
 import {
 	getPetSlotBindings,
 	type PetAppearanceConfig,
@@ -77,9 +78,22 @@ import { savePetSuitePackageArchive } from "./pet-suite-package-save";
 import { createTauriAppDataAssetStoreDriver } from "./pet-tauri-app-data-asset-store";
 
 type PetGalleryOrigin = "system" | "user";
-type PetActionEditorAssetsPage = "list" | "picker";
+type PetActionEditorAssetsPage =
+	| "list"
+	| "picker"
+	| "create-group"
+	| "create-group-picker";
 type PetActionEditorActionGroupFilter = "all" | PetActionEditorStateGroupId;
 type PetTraitDimension = "gentle" | "sharp" | "humor" | "talkative";
+
+interface CustomActionGroupDraft {
+	name: string;
+	visualSlot: PetVisualSlot;
+	imageItemId: string | null;
+	imageSrc: string;
+	durationMs: number;
+	selectedAppliedActionId: string | null;
+}
 
 interface PetTraitsDraft {
 	name: string;
@@ -1717,6 +1731,29 @@ function resolveActionEditorPickerAppliedItemId({
 	);
 }
 
+function resolveActionEditorPickerAppliedItemIdBySrc({
+	imageSrc,
+	systemItems,
+	galleryItems,
+}: {
+	imageSrc: string;
+	systemItems: readonly PetSystemGalleryItem[];
+	galleryItems: readonly PetGalleryItem[];
+}): string | null {
+	const normalizedImageSrc = imageSrc.trim();
+	const combinedItems = [...galleryItems, ...systemItems];
+
+	if (normalizedImageSrc.length === 0) {
+		return combinedItems[0]?.id ?? null;
+	}
+
+	return (
+		combinedItems.find((item) => item.src.trim() === normalizedImageSrc)?.id ??
+		combinedItems[0]?.id ??
+		null
+	);
+}
+
 interface ActionEditorPickerViewModel {
 	pickerItems: (PetGalleryItem | PetSystemGalleryItem)[];
 	appliedItemId: string | null;
@@ -1947,6 +1984,78 @@ function renderActionEditorPickerPage({
 	`.trim();
 }
 
+function renderCustomActionGroupImagePickerPage({
+	draft,
+	systemItems,
+	galleryItems,
+	searchQuery,
+	currentItemId,
+	preferencesSnapshot,
+}: {
+	draft: CustomActionGroupDraft;
+	systemItems: readonly PetSystemGalleryItem[];
+	galleryItems: readonly PetGalleryItem[];
+	searchQuery: string;
+	currentItemId: string | null;
+	preferencesSnapshot: Pick<PetPreferences, "gallerySystemItemNames">;
+}): string {
+	const pickerItems = createActionEditorPickerItems({
+		systemItems,
+		galleryItems,
+		searchQuery,
+		preferencesSnapshot,
+	});
+	const appliedItemId = resolveActionEditorPickerAppliedItemIdBySrc({
+		imageSrc: draft.imageSrc,
+		systemItems,
+		galleryItems,
+	});
+	const activeCurrentItemId =
+		currentItemId ??
+		resolveActionEditorPickerDefaultCurrentItemId({
+			pickerItems,
+			galleryItems,
+			appliedItemId,
+		});
+
+	return `
+		<div class="pet-action-editor-picker-page" data-action-editor-create-group-picker-page="${draft.visualSlot}">
+			<div class="pet-action-editor-picker-page__header">
+				<div class="pet-console-section__heading">
+					<p class="pet-console-section__eyebrow">Custom Action Group / Image</p>
+					<h2>选择动作组图片</h2>
+					<p class="pet-console-section__caption">点击图片素材即可选中并返回自定义动作组表单；所选图片只保存到这个新动作组。</p>
+				</div>
+			</div>
+			<section class="pet-action-editor-picker" data-action-editor-picker data-action-editor-picker-applied-item="${escapeHtml(appliedItemId ?? "")}">
+				<div class="pet-action-editor-picker__header">
+					<div class="pet-console-section__heading">
+						<p class="pet-console-section__eyebrow">Picker / ${draft.visualSlot}</p>
+						<h3>轻量图片选择器</h3>
+						<p class="pet-console-section__caption">当前自定义动作组：${escapeHtml(draft.name)}</p>
+					</div>
+					<button class="pet-console-button pet-action-editor-picker-page__back" type="button" data-action-editor-picker-back>返回自定义动作组</button>
+				</div>
+				<label class="pet-console-field" for="action-editor-create-group-picker-search-${draft.visualSlot}">
+					<svg class="pet-action-editor-picker__search-icon" data-action-editor-picker-search-icon viewBox="0 0 18 18" fill="none" aria-hidden="true">
+						<circle cx="8" cy="8" r="4.75" stroke="currentColor" stroke-width="1.5" />
+						<path d="M11.5 11.5L14.25 14.25" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+					</svg>
+					<input id="action-editor-create-group-picker-search-${draft.visualSlot}" data-action-editor-picker-search type="search" placeholder="" aria-label="Search images" value="${escapeHtml(searchQuery)}" />
+				</label>
+				<div class="pet-action-editor-picker__grid">
+					${renderActionEditorPickerItemsMarkup({
+						pickerItems,
+						appliedItemId,
+						activeCurrentItemId,
+						preferencesSnapshot,
+					})}
+				</div>
+			</section>
+		</div>
+	`.trim();
+}
+
 function getActionEditorStateGroupFilterOptions(
 	actionGroups: readonly PetActionEditorActionGroup[],
 ): Array<{ id: PetActionEditorActionGroupFilter; label: string; count: number }> {
@@ -2112,8 +2221,57 @@ function renderActionEditorActionCardList({
 					const explanation = `${groupDefinition.description}${groupDefinition.stateGroupRuleSummary}`;
 					const escapedExplanation = escapeHtml(explanation);
 
+					if (actionGroup.source === "user") {
+						return `
+							<article class="pet-action-editor-action-card" data-action-editor-action-card="${actionGroup.slot}" data-action-editor-action-card-source="user" data-action-editor-state-group="${groupDefinition.behaviorState}" data-action-editor-system-role="${groupDefinition.systemRole ?? ""}" data-action-editor-uses-system-default="${summary.usesSystemDefault ? "true" : "false"}">
+								<div class="pet-action-editor-action-card__header">
+									<div class="pet-action-editor-action-card__copy">
+										<h3>${groupDefinition.name}</h3>
+										<p class="pet-action-editor-action-card__description" title="${escapedExplanation}">${escapedExplanation}</p>
+									</div>
+									<div class="pet-action-editor-action-card__meta-stack">
+										<div class="pet-action-editor-action-card__tag-row" aria-label="动作组标签">
+											<span data-action-editor-state-tag="${groupDefinition.behaviorState}">${groupDefinition.stateGroupTag}</span>
+											<strong data-settings-status="${actionGroup.id}">User</strong>
+										</div>
+										<p class="pet-action-editor-action-card__summary-meta" data-action-editor-summary-meta="${actionGroup.id}" data-action-editor-runtime-action-summary="${actionSummary}">${cardSummaryMeta}</p>
+									</div>
+								</div>
+								<div class="pet-action-editor-action-card__body">
+									<div class="pet-action-editor-action-card__preview-column">
+										<div class="pet-action-editor-action-card__preview-shell">
+											<button class="pet-console-asset-card__preview-button pet-action-editor-action-card__preview-trigger" type="button" data-action-editor-preview-trigger="${actionGroup.slot}" aria-label="预览 ${groupDefinition.name}">
+												<span class="pet-console-asset-card__preview-wrap pet-action-editor-action-card__preview-wrap">
+													<span class="pet-console-asset-card__preview-label">Preview</span>
+													${renderActionEditorActionGroupPreviewMedia({
+														slot: actionGroup.slot,
+														name: groupDefinition.name,
+														previewSrc: actionGroup.editable.imageSrc ?? previewSrc,
+														usesSystemDefault: false,
+														previewAppliedActionId: summary.previewAppliedActionId,
+														previewRuntimePlaybackType:
+															summary.previewRuntimePlaybackType ??
+															summary.previewTemplatePlaybackType,
+														previewAppliedActionEffectPresets:
+															summary.previewAppliedActionEffectPresets,
+													})}
+												</span>
+											</button>
+										</div>
+									</div>
+									<div class="pet-action-editor-action-card__controls">
+										<div class="pet-console-section__summary">
+											<p>受控自定义动作组会复用现有 free-activity 槽位；提交后的素材、模板和时长保存在该用户动作组记录中，不会在这里误写入槽位级设置。</p>
+											<button class="pet-console-button pet-console-button--ghost" type="button" data-action-editor-delete-action-group="${actionGroup.id}">删除</button>
+										</div>
+									</div>
+								</div>
+							</article>
+						`;
+					}
+
 					return `
-							<article class="pet-action-editor-action-card" data-action-editor-action-card="${actionGroup.slot}" data-action-editor-state-group="${groupDefinition.behaviorState}" data-action-editor-system-role="${groupDefinition.systemRole ?? ""}" data-action-editor-uses-system-default="${summary.usesSystemDefault ? "true" : "false"}">
+					<article class="pet-action-editor-action-card" data-action-editor-action-card="${actionGroup.slot}" data-action-editor-action-card-source="${actionGroup.source ?? "system"}" data-action-editor-state-group="${groupDefinition.behaviorState}" data-action-editor-system-role="${groupDefinition.systemRole ?? ""}" data-action-editor-uses-system-default="${summary.usesSystemDefault ? "true" : "false"}">
 								<div class="pet-action-editor-action-card__header">
 									<div class="pet-action-editor-action-card__copy">
 										<h3>${groupDefinition.name}</h3>
@@ -2191,85 +2349,128 @@ function createActionEditorCreatedActionGroupId(): string {
 	return `created-free-activity-${Date.now()}-${Math.random().toString(16).slice(2, 10)}`;
 }
 
-function createFreeActivityCreatedActionGroupInput(
-	templateActionGroup: PetActionEditorActionGroup,
-): PetActionEditorCreatedActionGroupInput {
-	// Reserved for a future page-level free-activity authoring entry.
-	// Do not expose this through a single action card; card controls should stay scoped to that card only.
-	return {
-		id: createActionEditorCreatedActionGroupId(),
-		stateGroupId: "free-activity",
-		visualSlot: templateActionGroup.slot,
-		durationMs: templateActionGroup.editable.durationMs,
-		selectedAppliedActionId:
-			templateActionGroup.editable.selectedAppliedActionId,
-	};
+function getCustomActionGroupSlotOptions(
+	actionGroups: readonly PetActionEditorActionGroup[],
+): PetActionEditorActionGroup[] {
+	return actionGroups.filter(
+		(actionGroup) =>
+			actionGroup.definition.behaviorState === "free-activity" &&
+			actionGroup.source !== "user",
+	);
 }
 
-function renderFreeActivityCreatedActionGroupCards({
-	actionGroups,
-}: {
-	actionGroups: readonly PetActionEditorActionGroup[];
-}): string {
-	return actionGroups
-		.filter(
-			(actionGroup) =>
-				actionGroup.definition.behaviorState === "free-activity" &&
-				actionGroup.source === "user",
-		)
-		.map((actionGroup) => {
-			const groupDefinition = actionGroup.definition;
-			const summaryMeta = formatActionEditorActionSummaryMeta({
-				durationMs: actionGroup.editable.durationMs,
-				runtimeActionSummary: actionGroup.summary.runtimeActionSummary,
-				statusLabel: "User",
-			});
+function renderCustomActionGroupTemplateOptions(
+	slot: PetVisualSlot,
+	selectedAppliedActionId: string | null,
+): string {
+	return getAppliedPetActionsForMode(slot)
+		.map((action) => {
+			const selected = action.reviewActionId === selectedAppliedActionId;
 
 			return `
-				<article
-					class="pet-action-editor-action-group"
-					data-action-editor-action-group
-					data-action-editor-action-group-id="${actionGroup.id}"
-					data-action-editor-action-group-source="user"
-				>
-					<div class="pet-action-editor-action-group__copy">
-						<p class="pet-console-section__eyebrow">${groupDefinition.stateGroupTag}</p>
-						<h4>${groupDefinition.name}</h4>
-						<p>${groupDefinition.description}</p>
-					</div>
-					<p class="pet-action-editor-action-group__meta">${summaryMeta}</p>
-					<button
-						class="pet-console-button pet-console-button--ghost"
-						type="button"
-						data-action-editor-delete-action-group="${actionGroup.id}"
-					>
-						删除
-					</button>
-				</article>
+				<option value="${escapeHtml(action.reviewActionId)}"${selected ? " selected" : ""}>${escapeHtml(action.label)}</option>
 			`.trim();
 		})
 		.join("");
 }
 
-function renderFreeActivityDetailPanel({
+function renderCustomActionGroupForm({
 	actionGroups,
+	imageItems,
+	draft,
 }: {
 	actionGroups: readonly PetActionEditorActionGroup[];
+	imageItems: readonly (PetGalleryItem | PetSystemGalleryItem)[];
+	draft: CustomActionGroupDraft | null;
 }): string {
+	const slotOptions = getCustomActionGroupSlotOptions(actionGroups);
+	const initialActionGroup = slotOptions[0];
+	const initialSlot = draft?.visualSlot ?? initialActionGroup?.slot ?? "rest-phone";
+	const initialName = draft?.name ?? (initialActionGroup
+		? `${initialActionGroup.definition.name} 副本`
+		: "自定义动作组");
+	const initialImageSrc = draft?.imageSrc ?? imageItems[0]?.src ?? "";
+	const selectedImageItem = imageItems.find((item) => item.src === initialImageSrc);
+	const selectedImageLabel = selectedImageItem
+		? "name" in selectedImageItem
+			? selectedImageItem.name
+			: selectedImageItem.title
+		: "默认图片";
+	const initialSelectedAppliedActionId =
+		draft?.selectedAppliedActionId ??
+		initialActionGroup?.editable.selectedAppliedActionId ??
+		getAppliedPetActionsForMode(initialSlot)[0]?.reviewActionId ??
+		null;
+	const initialDurationMs = draft?.durationMs ?? initialActionGroup?.editable.durationMs ?? 5_000;
+
 	return `
-		<section class="pet-action-editor-state-group-detail" data-action-editor-state-group-detail="free-activity">
-			<div class="pet-action-editor-state-group-detail__header">
+		<form class="pet-action-editor-picker-page" data-action-editor-create-group-form>
+			<div class="pet-action-editor-picker-page__header">
+				<button class="pet-console-button pet-console-button--ghost" type="button" data-action-editor-create-group-cancel>返回动作编辑</button>
 				<div class="pet-console-section__heading">
-					<p class="pet-console-section__eyebrow">free-activity</p>
-					<h3>自由活动动作组</h3>
-					<p class="pet-console-section__caption">在这里创建和删除用户动作组，创建结果会写入 preferences 的 createdActionGroups。</p>
+					<p class="pet-console-section__eyebrow">Custom Action Group</p>
+					<h3>自定义动作组</h3>
+					<p class="pet-console-section__caption">第一版仅支持在自由活动中创建受控动作组，素材和模板会沿用当前运行时支持的动作槽位。</p>
 				</div>
-				<button class="pet-console-button pet-console-button--primary" type="button" data-action-editor-add-action-group="free-activity">添加动作组</button>
 			</div>
-			<div class="pet-action-editor-state-group-detail__content" data-action-editor-created-action-groups>
-				${renderFreeActivityCreatedActionGroupCards({ actionGroups })}
+			<div class="pet-console-slider-grid">
+				<label class="pet-console-field" for="action-editor-create-group-name">
+					<div class="pet-console-field__header">
+						<span class="pet-console-field__title">动作组名称</span>
+					</div>
+					<input id="action-editor-create-group-name" data-action-editor-create-group-name type="text" value="${escapeHtml(initialName)}" />
+					<span class="pet-console-field__hint">这个名称只属于新建的自定义动作组。</span>
+				</label>
+				<label class="pet-console-field" for="action-editor-create-group-slot">
+					<div class="pet-console-field__header">
+						<span class="pet-console-field__title">动作素材槽位</span>
+					</div>
+					<select id="action-editor-create-group-slot" class="pet-action-editor-action-card__select" data-action-editor-create-group-slot>
+						${slotOptions
+							.map(
+								(actionGroup) => `
+									<option value="${escapeHtml(actionGroup.slot)}"${actionGroup.slot === initialSlot ? " selected" : ""}>${escapeHtml(actionGroup.definition.name)}</option>
+								`.trim(),
+							)
+							.join("")}
+					</select>
+					<span class="pet-console-field__hint">只能选择 free-activity 下已经由运行时支持的素材槽位。</span>
+				</label>
+				<div class="pet-console-field">
+					<div class="pet-console-field__header">
+						<span class="pet-console-field__title">图片素材</span>
+					</div>
+					<button class="pet-console-asset-card__preview-button pet-action-editor-action-card__preview-trigger" type="button" data-action-editor-create-group-image-preview-trigger aria-label="选择自定义动作组图片">
+						<span class="pet-console-asset-card__preview-wrap pet-action-editor-action-card__preview-wrap">
+							<span class="pet-console-asset-card__preview-label">Preview</span>
+							<img class="pet-gallery-card__image" data-action-editor-create-group-image-preview src="${escapeHtml(initialImageSrc)}" alt="${escapeHtml(selectedImageLabel)}" />
+						</span>
+					</button>
+					<span class="pet-console-field__hint">图片只保存到这个自定义动作组，不会覆盖同槽位的系统动作组。</span>
+				</div>
+				<label class="pet-console-field" for="action-editor-create-group-template">
+					<div class="pet-console-field__header">
+						<span class="pet-console-field__title">动作模板</span>
+					</div>
+					<select id="action-editor-create-group-template" class="pet-action-editor-action-card__select" data-action-editor-create-group-template>
+						${renderCustomActionGroupTemplateOptions(initialSlot, initialSelectedAppliedActionId)}
+					</select>
+					<span class="pet-console-field__hint">提交后会成为这组动作的默认模板选择。</span>
+				</label>
+				<label class="pet-console-field" for="action-editor-create-group-duration">
+					<div class="pet-console-field__header">
+						<span class="pet-console-field__title">动作时长</span>
+						<output data-action-editor-create-group-duration-output>${formatDuration(initialDurationMs)}</output>
+					</div>
+					<input id="action-editor-create-group-duration" data-action-editor-create-group-duration type="range" min="2000" max="20000" step="500" value="${initialDurationMs}" />
+					<span class="pet-console-field__hint">沿用动作编辑卡片的时长范围。</span>
+				</label>
 			</div>
-		</section>
+			<div class="pet-console-toolbar">
+				<button class="pet-console-button pet-console-button--ghost" type="button" data-action-editor-create-group-cancel>取消</button>
+				<button class="pet-console-button pet-console-button--primary" type="submit" data-action-editor-create-group-submit>生成动作组</button>
+			</div>
+		</form>
 	`.trim();
 }
 
@@ -2332,11 +2533,11 @@ function renderConsoleMarkup({
 	pendingDeleteSuiteId,
 	activeActionEditorAssetsPage,
 	activeActionEditorPickerSlot,
-	activeActionEditorStateGroupId,
 	activeActionEditorActionGroupFilter,
 	activeActionEditorActionGroupPage,
 	actionEditorPickerSearchQuery,
 	actionEditorPickerCurrentItemId,
+	customActionGroupDraft,
 }: {
 	petScale: number;
 	idleRestDelayMs: number;
@@ -2354,11 +2555,11 @@ function renderConsoleMarkup({
 	pendingDeleteSuiteId: string | null;
 	activeActionEditorAssetsPage: PetActionEditorAssetsPage;
 	activeActionEditorPickerSlot: PetVisualSlot | null;
-	activeActionEditorStateGroupId: "free-activity" | null;
 	activeActionEditorActionGroupFilter: PetActionEditorActionGroupFilter;
 	activeActionEditorActionGroupPage: number;
 	actionEditorPickerSearchQuery: string;
 	actionEditorPickerCurrentItemId: string | null;
+	customActionGroupDraft: CustomActionGroupDraft | null;
 	bundledGalleryItems: readonly BundledSystemGalleryItem[];
 	gallerySystemItemNames: Record<string, string>;
 	suiteLibrary: PetSuiteLibrary;
@@ -2482,6 +2683,7 @@ function renderConsoleMarkup({
 								<h2>动作编辑</h2>
 								<p class="pet-console-section__caption">默认直接展示动作组平铺卡片；图片覆盖继续即时写入偏好并同步到当前桌宠外观，选择器返回后回到同一平铺列表。</p>
 							</div>
+							<button class="pet-console-button pet-console-button--primary" type="button" data-action-editor-create-group-open>自定义动作组</button>
 						</div>
 						${
 							activeActionEditorPickerActionGroup &&
@@ -2496,20 +2698,29 @@ function renderConsoleMarkup({
 										searchQuery: actionEditorPickerSearchQuery,
 										currentItemId: actionEditorPickerCurrentItemId,
 										preferencesSnapshot: { gallerySystemItemNames },
-									})
-								: renderActionEditorActionCardList({
+							})
+					: activeActionEditorAssetsPage === "create-group-picker" &&
+						customActionGroupDraft
+						? renderCustomActionGroupImagePickerPage({
+								draft: customActionGroupDraft,
+								systemItems: systemGalleryItems,
+								galleryItems: scopedGalleryItems,
+								searchQuery: actionEditorPickerSearchQuery,
+								currentItemId: actionEditorPickerCurrentItemId,
+								preferencesSnapshot: { gallerySystemItemNames },
+							})
+					: activeActionEditorAssetsPage === "create-group"
+						? renderCustomActionGroupForm({
+								actionGroups: actionEditorModel.actionGroups,
+								imageItems: [...scopedGalleryItems, ...systemGalleryItems],
+								draft: customActionGroupDraft,
+							})
+									: renderActionEditorActionCardList({
 										actionGroups: actionEditorModel.actionGroups,
 										appearance,
 										activeFilter: activeActionEditorActionGroupFilter,
 										activePage: activeActionEditorActionGroupPage,
 									})
-						}
-						${
-							activeActionEditorStateGroupId === "free-activity"
-								? renderFreeActivityDetailPanel({
-										actionGroups: actionEditorModel.actionGroups,
-									})
-								: ""
 						}
 					</section>
 				`.trim()
@@ -2750,11 +2961,11 @@ export function mountPetConsoleApp(
 		: "overview";
 	let activeActionEditorAssetsPage: PetActionEditorAssetsPage = "list";
 	let activeActionEditorPickerSlot: PetVisualSlot | null = null;
-	let activeActionEditorStateGroupId: "free-activity" | null = null;
 	let activeActionEditorActionGroupFilter: PetActionEditorActionGroupFilter = "all";
 	let activeActionEditorActionGroupPage = 1;
 	let actionEditorPickerSearchQuery = "";
 	let actionEditorPickerCurrentItemId: string | null = null;
+	let customActionGroupDraft: CustomActionGroupDraft | null = null;
 	let openGalleryMenuId: string | null = null;
 	let openSuiteMenuId: string | null = null;
 	let pendingDeleteSuiteId: string | null = null;
@@ -2925,6 +3136,36 @@ export function mountPetConsoleApp(
 		activeActionEditorPickerSlot = null;
 		actionEditorPickerSearchQuery = "";
 		actionEditorPickerCurrentItemId = null;
+	}
+
+	function createDefaultCustomActionGroupDraft(): CustomActionGroupDraft {
+		const actionEditorModel = createDesktopPetActionEditorModel({
+			appearanceSources: preferences.appearanceSources,
+			actionGroupSettings: preferences.actionEditorActionGroupSettings,
+			createdActionGroups: preferences.createdActionGroups,
+		});
+		const slotOptions = getCustomActionGroupSlotOptions(
+			actionEditorModel.actionGroups,
+		);
+		const initialActionGroup = slotOptions[0];
+		const visualSlot = initialActionGroup?.slot ?? "rest-phone";
+		const pickerCatalog = createActionEditorPickerCatalog();
+		const initialImageItem = pickerCatalog.allItems[0] ?? null;
+		const selectedAppliedActionId =
+			initialActionGroup?.editable.selectedAppliedActionId ??
+			getAppliedPetActionsForMode(visualSlot)[0]?.reviewActionId ??
+			null;
+
+		return {
+			name: initialActionGroup
+				? `${initialActionGroup.definition.name} 副本`
+				: "自定义动作组",
+			visualSlot,
+			imageItemId: initialImageItem?.id ?? null,
+			imageSrc: initialImageItem?.src ?? "",
+			durationMs: initialActionGroup?.editable.durationMs ?? 5_000,
+			selectedAppliedActionId,
+		};
 	}
 
 	function openActionEditorPickerForSlot(slot: PetVisualSlot): void {
@@ -3224,11 +3465,11 @@ export function mountPetConsoleApp(
 			pendingDeleteSuiteId,
 			activeActionEditorAssetsPage,
 			activeActionEditorPickerSlot,
-			activeActionEditorStateGroupId,
 			activeActionEditorActionGroupFilter,
 			activeActionEditorActionGroupPage,
 			actionEditorPickerSearchQuery,
 			actionEditorPickerCurrentItemId,
+			customActionGroupDraft,
 		});
 		armActionEditorOncePreviewLifecycles();
 
@@ -4220,19 +4461,364 @@ export function mountPetConsoleApp(
 				actionGroupSettings: preferences.actionEditorActionGroupSettings,
 				createdActionGroups: preferences.createdActionGroups,
 			});
-			const freeActivityDetailToggle = root.querySelector<HTMLButtonElement>(
-				'[data-action-editor-open-group="free-activity"]',
+			const persistCreatedActionGroups = (
+				nextCreatedActionGroups: PetActionEditorCreatedActionGroupInput[],
+			): void => {
+				applyLocalPreferenceUpdate(() => {
+					const nextPreferences = {
+						...preferences,
+						createdActionGroups: nextCreatedActionGroups,
+					};
+
+					savePetPreferences(preferencesStorage, nextPreferences);
+					return nextPreferences;
+				});
+			};
+			const createGroupOpenButton = root.querySelector<HTMLButtonElement>(
+				"[data-action-editor-create-group-open]",
 			);
 
-			freeActivityDetailToggle?.addEventListener("click", () => {
-				activeActionEditorStateGroupId =
-					activeActionEditorStateGroupId === "free-activity"
-						? null
-						: "free-activity";
+			if (!createGroupOpenButton) {
+				throw new Error("Console actionEditor create group entry failed to mount");
+			}
+
+			createGroupOpenButton.addEventListener("click", () => {
+				customActionGroupDraft = createDefaultCustomActionGroupDraft();
+				activeActionEditorAssetsPage = "create-group";
+				activeActionEditorPickerSlot = null;
+				actionEditorPickerSearchQuery = "";
+				actionEditorPickerCurrentItemId = null;
 				syncMarkup();
 			});
 
-			if (activeActionEditorAssetsPage === "list") {
+			if (activeActionEditorAssetsPage === "create-group") {
+				const createGroupForm = root.querySelector<HTMLFormElement>(
+					"[data-action-editor-create-group-form]",
+				);
+				const nameInput = root.querySelector<HTMLInputElement>(
+					"[data-action-editor-create-group-name]",
+				);
+				const imagePreviewTrigger = root.querySelector<HTMLButtonElement>(
+					"[data-action-editor-create-group-image-preview-trigger]",
+				);
+				const slotSelect = root.querySelector<HTMLSelectElement>(
+					"[data-action-editor-create-group-slot]",
+				);
+				const templateSelect = root.querySelector<HTMLSelectElement>(
+					"[data-action-editor-create-group-template]",
+				);
+				const durationInput = root.querySelector<HTMLInputElement>(
+					"[data-action-editor-create-group-duration]",
+				);
+				const durationOutput = root.querySelector<HTMLOutputElement>(
+					"[data-action-editor-create-group-duration-output]",
+				);
+				const submitButton = root.querySelector<HTMLButtonElement>(
+					"[data-action-editor-create-group-submit]",
+				);
+				const cancelButtons = Array.from(
+					root.querySelectorAll<HTMLButtonElement>(
+						"[data-action-editor-create-group-cancel]",
+					),
+				);
+				const slotOptions = getCustomActionGroupSlotOptions(
+					actionEditorModel.actionGroups,
+				);
+
+				if (
+					!createGroupForm ||
+					!nameInput ||
+					!imagePreviewTrigger ||
+					!slotSelect ||
+					!templateSelect ||
+					!durationInput ||
+					!durationOutput ||
+					!submitButton ||
+					cancelButtons.length === 0
+				) {
+					throw new Error("Console actionEditor create group form failed to mount");
+				}
+
+				const resolveSelectedActionGroup = (): PetActionEditorActionGroup | null =>
+					slotOptions.find(
+						(actionGroup) => actionGroup.slot === slotSelect.value,
+					) ?? null;
+
+				const syncTemplateOptions = (): void => {
+					const selectedActionGroup = resolveSelectedActionGroup();
+
+					if (!selectedActionGroup) {
+						templateSelect.replaceChildren();
+						return;
+					}
+
+					templateSelect.innerHTML = renderCustomActionGroupTemplateOptions(
+						selectedActionGroup.slot,
+						selectedActionGroup.editable.selectedAppliedActionId,
+					);
+				};
+
+				const returnToActionEditorList = (): void => {
+					customActionGroupDraft = null;
+					activeActionEditorAssetsPage = "list";
+					syncMarkup();
+				};
+				const syncCustomActionGroupDraftFromControls = (): CustomActionGroupDraft | null => {
+					const selectedActionGroup = resolveSelectedActionGroup();
+
+					if (!selectedActionGroup) {
+						return null;
+					}
+
+					const selectedTemplateId = templateSelect.value.trim();
+					const availableTemplates = getAppliedPetActionsForMode(
+						selectedActionGroup.slot,
+					);
+					const selectedAppliedActionId = availableTemplates.some(
+						(action) => action.reviewActionId === selectedTemplateId,
+					)
+						? selectedTemplateId
+						: availableTemplates[0]?.reviewActionId ?? null;
+					const existingDraft = customActionGroupDraft ?? createDefaultCustomActionGroupDraft();
+
+					customActionGroupDraft = {
+						...existingDraft,
+						name:
+							nameInput.value.trim() || `${selectedActionGroup.definition.name} 副本`,
+						visualSlot: selectedActionGroup.slot,
+						durationMs: clampRestDurationMs(Number(durationInput.value)),
+						selectedAppliedActionId,
+					};
+
+					return customActionGroupDraft;
+				};
+
+				slotSelect.addEventListener("change", () => {
+					syncTemplateOptions();
+					syncCustomActionGroupDraftFromControls();
+				});
+				nameInput.addEventListener("input", () => {
+					syncCustomActionGroupDraftFromControls();
+				});
+				templateSelect.addEventListener("change", () => {
+					syncCustomActionGroupDraftFromControls();
+				});
+				imagePreviewTrigger.addEventListener("click", () => {
+					if (!syncCustomActionGroupDraftFromControls()) {
+						return;
+					}
+
+					activeActionEditorAssetsPage = "create-group-picker";
+					activeActionEditorPickerSlot = null;
+					actionEditorPickerSearchQuery = "";
+					actionEditorPickerCurrentItemId = null;
+					syncMarkup();
+				});
+				durationInput.addEventListener("input", () => {
+					durationOutput.textContent = formatDuration(
+						clampRestDurationMs(Number(durationInput.value)),
+					);
+					syncCustomActionGroupDraftFromControls();
+				});
+				cancelButtons.forEach((cancelButton) => {
+					cancelButton.addEventListener("click", returnToActionEditorList);
+				});
+				const submitCustomActionGroup = (): void => {
+					const selectedActionGroup = resolveSelectedActionGroup();
+
+					if (!selectedActionGroup) {
+						return;
+					}
+
+					const draft = syncCustomActionGroupDraftFromControls();
+
+					if (!draft) {
+						return;
+					}
+
+					persistCreatedActionGroups([
+						...preferences.createdActionGroups,
+						{
+							id: createActionEditorCreatedActionGroupId(),
+							name: draft.name,
+							stateGroupId: "free-activity",
+							visualSlot: draft.visualSlot,
+							imageSrc: draft.imageSrc,
+							durationMs: draft.durationMs,
+							selectedAppliedActionId: draft.selectedAppliedActionId,
+						},
+					]);
+					customActionGroupDraft = null;
+					activeActionEditorActionGroupFilter = "all";
+					activeActionEditorActionGroupPage = 1;
+					returnToActionEditorList();
+				};
+
+				createGroupForm.addEventListener("submit", (event) => {
+					event.preventDefault();
+					submitCustomActionGroup();
+				});
+				submitButton.addEventListener("click", (event) => {
+					event.preventDefault();
+					submitCustomActionGroup();
+				});
+			} else if (activeActionEditorAssetsPage === "create-group-picker") {
+				const pickerRoot = root.querySelector<HTMLElement>(
+					"[data-action-editor-picker]",
+				);
+				const backAction = root.querySelector<HTMLElement>(
+					"[data-action-editor-picker-back]",
+				);
+				const pickerSearchInput = root.querySelector<HTMLInputElement>(
+					"[data-action-editor-picker-search]",
+				);
+
+				if (!pickerRoot || !backAction || !pickerSearchInput || !customActionGroupDraft) {
+					throw new Error("Console custom action-group image picker failed to mount");
+				}
+
+				const resolveCreateGroupPickerState = (): ActionEditorPickerViewModel => {
+					const pickerCatalog = createActionEditorPickerCatalog();
+					const pickerItems = createActionEditorPickerItems({
+						systemItems: pickerCatalog.systemItems,
+						galleryItems: pickerCatalog.galleryItems,
+						searchQuery: actionEditorPickerSearchQuery,
+						preferencesSnapshot: preferences,
+					});
+					const appliedItemId = resolveActionEditorPickerAppliedItemIdBySrc({
+						imageSrc: customActionGroupDraft?.imageSrc ?? "",
+						systemItems: pickerCatalog.systemItems,
+						galleryItems: pickerCatalog.galleryItems,
+					});
+
+					return {
+						pickerItems,
+						appliedItemId,
+						activeCurrentItemId:
+							actionEditorPickerCurrentItemId ??
+							resolveActionEditorPickerDefaultCurrentItemId({
+								pickerItems,
+								galleryItems: pickerCatalog.galleryItems,
+								appliedItemId,
+							}),
+					};
+				};
+
+				const syncCreateGroupPickerSubtree = ({ replaceGrid }: { replaceGrid: boolean }): void => {
+					const pickerGrid = pickerRoot.querySelector<HTMLElement>(
+						".pet-action-editor-picker__grid",
+					);
+					const pickerState = resolveCreateGroupPickerState();
+
+					pickerRoot.dataset.actionEditorPickerAppliedItem =
+						pickerState.appliedItemId ?? "";
+
+					if (pickerSearchInput.value !== actionEditorPickerSearchQuery) {
+						pickerSearchInput.value = actionEditorPickerSearchQuery;
+					}
+
+					if (!pickerGrid) {
+						return;
+					}
+
+					if (replaceGrid) {
+						pickerGrid.innerHTML = renderActionEditorPickerItemsMarkup({
+							...pickerState,
+							preferencesSnapshot: preferences,
+						});
+						attachCreateGroupPickerItemListeners();
+						return;
+					}
+
+					Array.from(
+						pickerGrid.querySelectorAll<HTMLButtonElement>(
+							"[data-action-editor-picker-item]",
+						),
+					).forEach((item) => {
+						const itemId = item.dataset.actionEditorPickerItem;
+
+						item.dataset.actionEditorPickerItemCurrent =
+							itemId === pickerState.activeCurrentItemId ? "true" : "false";
+						item.dataset.actionEditorPickerItemApplied =
+							itemId === pickerState.appliedItemId ? "true" : "false";
+					});
+				};
+
+				const setCreateGroupPickerCurrentItem = (itemId: string | null): void => {
+					if (actionEditorPickerCurrentItemId === itemId) {
+						return;
+					}
+
+					actionEditorPickerCurrentItemId = itemId;
+					syncCreateGroupPickerSubtree({ replaceGrid: false });
+				};
+
+				const attachCreateGroupPickerItemListeners = (): void => {
+					Array.from(
+						pickerRoot.querySelectorAll<HTMLButtonElement>(
+							"[data-action-editor-picker-item]",
+						),
+					).forEach((item) => {
+						const itemId = item.dataset.actionEditorPickerItem;
+
+						if (!itemId) {
+							return;
+						}
+
+						item.addEventListener("mouseenter", () => {
+							setCreateGroupPickerCurrentItem(itemId);
+						});
+						item.addEventListener("mouseleave", () => {
+							setCreateGroupPickerCurrentItem(null);
+						});
+						item.addEventListener("focus", () => {
+							setCreateGroupPickerCurrentItem(itemId);
+						});
+						item.addEventListener("blur", () => {
+							setCreateGroupPickerCurrentItem(null);
+						});
+						item.addEventListener("click", () => {
+							const pickerCatalog = refreshActionEditorPickerCatalog();
+							const resolvedItem = findActionEditorPickerItemById(
+								pickerCatalog.allItems,
+								itemId,
+							);
+
+							if (!resolvedItem || !customActionGroupDraft) {
+								actionEditorPickerCurrentItemId = null;
+								syncMarkup();
+								toastController.show({
+									title: "选择失败",
+									message: "所选图片已无法解析，请重新选择。",
+								});
+								return;
+							}
+
+							customActionGroupDraft = {
+								...customActionGroupDraft,
+								imageItemId: resolvedItem.id,
+								imageSrc: resolvedItem.src,
+							};
+							activeActionEditorAssetsPage = "create-group";
+							resetActionEditorPickerState();
+							syncMarkup();
+						});
+					});
+				};
+
+				backAction.addEventListener("click", () => {
+					activeActionEditorAssetsPage = "create-group";
+					resetActionEditorPickerState();
+					syncMarkup();
+				});
+				pickerSearchInput.addEventListener("input", () => {
+					actionEditorPickerSearchQuery = pickerSearchInput.value;
+					actionEditorPickerCurrentItemId = null;
+					syncCreateGroupPickerSubtree({ replaceGrid: true });
+				});
+
+				attachCreateGroupPickerItemListeners();
+			} else if (activeActionEditorAssetsPage === "list") {
 				const actionCards = Array.from(
 					root.querySelectorAll<HTMLElement>("[data-action-editor-action-card]"),
 				);
@@ -4349,6 +4935,10 @@ export function mountPetConsoleApp(
 				syncActionEditorActionGroupListView();
 
 				actionCards.forEach((actionCard) => {
+					if (actionCard.dataset.actionEditorActionCardSource === "user") {
+						return;
+					}
+
 					const slot = actionCard.dataset.actionEditorActionCard as
 						| PetVisualSlot
 						| undefined;
@@ -4462,56 +5052,11 @@ export function mountPetConsoleApp(
 					});
 				});
 
-				if (activeActionEditorStateGroupId === "free-activity") {
-					const addActionGroupButton = root.querySelector<HTMLButtonElement>(
-						'[data-action-editor-add-action-group="free-activity"]',
-					);
-					const deleteActionGroupButtons = Array.from(
-						root.querySelectorAll<HTMLButtonElement>(
-							"[data-action-editor-delete-action-group]",
-						),
-					);
-
-					if (!addActionGroupButton) {
-						throw new Error(
-							"Console free-activity detail controls failed to mount",
-						);
-					}
-
-					const templateActionGroup = actionEditorModel.actionGroups.find(
-						(actionGroup) =>
-							actionGroup.id === "rest-phone" && actionGroup.source !== "user",
-					);
-
-					if (!templateActionGroup) {
-						throw new Error(
-							"Expected a free-activity template action group to mount",
-						);
-					}
-
-					const persistCreatedActionGroups = (
-						nextCreatedActionGroups: PetActionEditorCreatedActionGroupInput[],
-					): void => {
-						applyLocalPreferenceUpdate(() => {
-							const nextPreferences = {
-								...preferences,
-								createdActionGroups: nextCreatedActionGroups,
-							};
-
-							savePetPreferences(preferencesStorage, nextPreferences);
-							return nextPreferences;
-						});
-					};
-
-					addActionGroupButton.addEventListener("click", () => {
-						persistCreatedActionGroups([
-							...preferences.createdActionGroups,
-							createFreeActivityCreatedActionGroupInput(templateActionGroup),
-						]);
-						syncMarkup();
-					});
-
-					deleteActionGroupButtons.forEach((deleteButton) => {
+				root
+					.querySelectorAll<HTMLButtonElement>(
+						"[data-action-editor-delete-action-group]",
+					)
+					.forEach((deleteButton) => {
 						deleteButton.addEventListener("click", () => {
 							const actionGroupId =
 								deleteButton.dataset.actionEditorDeleteActionGroup;
@@ -4528,7 +5073,6 @@ export function mountPetConsoleApp(
 							syncMarkup();
 						});
 					});
-				}
 			} else if (
 				activeActionEditorAssetsPage === "picker" &&
 				activeActionEditorPickerSlot
