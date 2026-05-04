@@ -2180,6 +2180,29 @@ function renderActionEditorActionCardList({
 	activePage: number;
 	openMenuId: string | null;
 }): string {
+	const renderActionGroupMenu = ({
+		actionGroupId,
+		canDelete,
+	}: {
+		actionGroupId: string;
+		canDelete: boolean;
+	}): string => {
+		const menuOpen = openMenuId === actionGroupId;
+		const menuId = `action-editor-action-group-menu-${actionGroupId}`;
+		const disabledDeleteAttributes = canDelete
+			? ""
+			: ' disabled aria-disabled="true" title="系统动作组不可删除；只有新增动作组可以删除。"';
+
+		return `
+			<div class="pet-action-editor-action-card__menu-wrap">
+				<button class="pet-console-button pet-action-editor-action-card__menu-trigger" type="button" data-action-editor-action-group-menu-trigger="${actionGroupId}" aria-haspopup="menu" aria-controls="${menuId}" aria-expanded="${menuOpen ? "true" : "false"}" aria-label="更多操作">⋯</button>
+				<div class="pet-action-editor-action-card__menu" id="${menuId}" data-action-editor-action-group-menu="${actionGroupId}" role="menu"${menuOpen ? "" : " hidden"}>
+					<button class="pet-context-menu__action" type="button" role="menuitem" data-destructive="true" data-action-editor-action-group-menu-action="delete" data-action-editor-delete-action-group="${actionGroupId}"${disabledDeleteAttributes}>删除动作组</button>
+				</div>
+			</div>
+		`.trim();
+	};
+
 	return `
 		${renderActionEditorActionGroupListToolbar({
 			actionGroups,
@@ -2236,8 +2259,6 @@ function renderActionEditorActionCardList({
 					const escapedExplanation = escapeHtml(explanation);
 
 					if (actionGroup.source === "user") {
-						const menuOpen = openMenuId === actionGroup.id;
-						const menuId = `action-editor-action-group-menu-${actionGroup.id}`;
 						return `
 							<article class="pet-action-editor-action-card" data-action-editor-action-card="${actionGroup.slot}" data-action-editor-action-card-source="user" data-action-editor-state-group="${groupDefinition.behaviorState}" data-action-editor-system-role="${groupDefinition.systemRole ?? ""}" data-action-editor-uses-system-default="${summary.usesSystemDefault ? "true" : "false"}">
 								<div class="pet-action-editor-action-card__header">
@@ -2251,12 +2272,7 @@ function renderActionEditorActionCardList({
 												<span data-action-editor-state-tag="${groupDefinition.behaviorState}">${groupDefinition.stateGroupTag}</span>
 												<strong data-settings-status="${actionGroup.id}">User</strong>
 											</div>
-											<div class="pet-action-editor-action-card__menu-wrap">
-												<button class="pet-console-button pet-action-editor-action-card__menu-trigger" type="button" data-action-editor-action-group-menu-trigger="${actionGroup.id}" aria-haspopup="menu" aria-controls="${menuId}" aria-expanded="${menuOpen ? "true" : "false"}" aria-label="更多操作">⋯</button>
-												<div class="pet-action-editor-action-card__menu" id="${menuId}" data-action-editor-action-group-menu="${actionGroup.id}" role="menu"${menuOpen ? "" : " hidden"}>
-													<button class="pet-context-menu__action" type="button" role="menuitem" data-destructive="true" data-action-editor-action-group-menu-action="delete" data-action-editor-delete-action-group="${actionGroup.id}">删除动作组</button>
-												</div>
-											</div>
+											${renderActionGroupMenu({ actionGroupId: actionGroup.id, canDelete: true })}
 										</div>
 										<p class="pet-action-editor-action-card__summary-meta" data-action-editor-summary-meta="${actionGroup.id}" data-action-editor-runtime-action-summary="${actionSummary}">${cardSummaryMeta}</p>
 									</div>
@@ -2301,9 +2317,12 @@ function renderActionEditorActionCardList({
 										<p class="pet-action-editor-action-card__description" title="${escapedExplanation}">${escapedExplanation}</p>
 									</div>
 									<div class="pet-action-editor-action-card__meta-stack">
-										<div class="pet-action-editor-action-card__tag-row" aria-label="动作组标签">
-											<span data-action-editor-state-tag="${groupDefinition.behaviorState}">${groupDefinition.stateGroupTag}</span>
-											<strong data-settings-status="${actionGroup.slot}">${statusLabel}</strong>
+										<div class="pet-action-editor-action-card__menu-row">
+											<div class="pet-action-editor-action-card__tag-row" aria-label="动作组标签">
+												<span data-action-editor-state-tag="${groupDefinition.behaviorState}">${groupDefinition.stateGroupTag}</span>
+												<strong data-settings-status="${actionGroup.slot}">${statusLabel}</strong>
+											</div>
+											${renderActionGroupMenu({ actionGroupId: actionGroup.id, canDelete: false })}
 										</div>
 										<p class="pet-action-editor-action-card__summary-meta" data-action-editor-summary-meta="${actionGroup.slot}" data-action-editor-runtime-action-summary="${actionSummary}">${cardSummaryMeta}</p>
 									</div>

@@ -4333,7 +4333,7 @@ describe("pet-console-app", () => {
 		expect(createdCard.textContent).toContain("受控新增动作组");
 	});
 
-	it("shows delete only for user-created action-group cards", () => {
+	it("shows action-group card menus while enabling delete only for user-created groups", () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
 
@@ -4370,13 +4370,25 @@ describe("pet-console-app", () => {
 			'[data-action-editor-action-card-source="user"]',
 		);
 
-		expect(systemCard?.querySelector("[data-action-editor-delete-action-group]")).toBeNull();
+		const systemMenuTrigger = systemCard?.querySelector<HTMLButtonElement>(
+			'[data-action-editor-action-group-menu-trigger="rest-phone"]',
+		);
+		const systemDeleteAction = systemCard?.querySelector<HTMLButtonElement>(
+			'[data-action-editor-delete-action-group="rest-phone"]',
+		);
+		const userDeleteAction = userCard?.querySelector<HTMLButtonElement>(
+			'[data-action-editor-delete-action-group="user-rest-delete-test"]',
+		);
+
+		expect(systemMenuTrigger).not.toBeNull();
+		expect(systemDeleteAction).not.toBeNull();
+		expect(systemDeleteAction?.disabled).toBe(true);
+		expect(systemDeleteAction?.getAttribute("aria-disabled")).toBe("true");
+		expect(systemDeleteAction?.getAttribute("title")).toContain("系统动作组不可删除");
 		expect(
-			userCard?.querySelector(
-				'[data-action-editor-delete-action-group="user-rest-delete-test"]',
-			),
+			userDeleteAction,
 		).not.toBeNull();
-		expect(systemCard?.querySelector("[data-action-editor-action-group-menu-trigger]")).toBeNull();
+		expect(userDeleteAction?.disabled).toBe(false);
 		expect(
 			userCard?.querySelector(
 				'[data-action-editor-action-group-menu-trigger="user-rest-delete-test"]',
@@ -4449,6 +4461,40 @@ describe("pet-console-app", () => {
 
 		expect(menu.hidden).toBe(true);
 		expect(menuTrigger.getAttribute("aria-expanded")).toBe("false");
+	});
+
+	it("toggles the default system action-group card menu", () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+		openActionEditorAssetsPanel(root);
+
+		const menuTrigger = root.querySelector<HTMLButtonElement>(
+			'[data-action-editor-action-group-menu-trigger="idle"]',
+		);
+		const menu = root.querySelector<HTMLElement>(
+			'[data-action-editor-action-group-menu="idle"]',
+		);
+		const deleteAction = root.querySelector<HTMLButtonElement>(
+			'[data-action-editor-delete-action-group="idle"]',
+		);
+
+		if (!menuTrigger || !menu || !deleteAction) {
+			throw new Error("Expected default action group menu controls to mount");
+		}
+
+		expect(menu.hidden).toBe(true);
+		expect(deleteAction.disabled).toBe(true);
+
+		menuTrigger.click();
+
+		expect(menu.hidden).toBe(false);
+		expect(menuTrigger.getAttribute("aria-expanded")).toBe("true");
+		expect(menu.textContent).toContain("删除动作组");
 	});
 
 	it("deletes a user-created action group through the preferences service flow", () => {
