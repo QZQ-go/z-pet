@@ -1,19 +1,19 @@
 import {
-	redactAiConnectionBaseURL,
 	type AiConnectionDiagnostic,
+	redactAiConnectionBaseURL,
 } from "./ai/ai-connection-diagnostic";
 import {
-	createMemoryAiCredentialStore,
 	type AiCredentialStore,
+	createMemoryAiCredentialStore,
 } from "./ai/ai-credential-store";
 import { createAiGatewayService } from "./ai/ai-gateway-service";
 import { listAiProviders } from "./ai/ai-provider-registry";
 import {
-	createStorageAiSettingsStore,
-	sanitizeAiSettingsSnapshot,
 	type AiSettingsConfiguration,
 	type AiSettingsSnapshot,
 	type AiSettingsStore,
+	createStorageAiSettingsStore,
+	sanitizeAiSettingsSnapshot,
 } from "./ai/ai-settings-store";
 import { createTauriAiTextStreamRunner } from "./ai/ai-tauri-text-chat-runner";
 import {
@@ -25,10 +25,9 @@ import {
 } from "./pet-action-editor-model";
 import {
 	createDefaultPetAiPersona,
-	sanitizePetAiPersona,
 	type PetAiPersona,
+	sanitizePetAiPersona,
 } from "./pet-ai-persona";
-import { getAppliedPetActionsForMode } from "./pet-applied-actions";
 import {
 	getPetSlotBindings,
 	type PetAppearanceConfig,
@@ -39,12 +38,13 @@ import {
 	applySavedAppearanceSources,
 	createSuiteScopedAppearanceSources,
 } from "./pet-appearance-preferences";
+import { getFreeActivityActionTemplateCatalog } from "./pet-applied-actions";
 import type { InstalledAssetRegistry } from "./pet-asset-registry";
 import type { BundledSystemGalleryItem } from "./pet-bundled-assets";
 import { createPetConsoleToastController } from "./pet-console-toast";
 import {
-	openPetGalleryPreviewWindow,
 	type OpenPetGalleryPreviewWindowOptions,
+	openPetGalleryPreviewWindow,
 } from "./pet-gallery-preview-window";
 import {
 	collectGalleryAssetUsage,
@@ -62,11 +62,11 @@ import {
 	clampRestDurationMs,
 	DEFAULT_PET_SUITE_ID,
 	loadPetPreferences,
-	PREFERENCES_KEY,
 	type PetGalleryItem,
 	type PetPreferences,
 	type PetSuite,
 	type PetSuiteLibrary,
+	PREFERENCES_KEY,
 	savePetPreferences,
 } from "./pet-preferences";
 import { createPetPreferencesService } from "./pet-preferences-service";
@@ -2372,10 +2372,9 @@ function getCustomActionGroupSlotOptions(
 }
 
 function renderCustomActionGroupTemplateOptions(
-	slot: PetVisualSlot,
 	selectedAppliedActionId: string | null,
 ): string {
-	return getAppliedPetActionsForMode(slot)
+	return getFreeActivityActionTemplateCatalog()
 		.map((action) => {
 			const selected = action.reviewActionId === selectedAppliedActionId;
 
@@ -2411,12 +2410,12 @@ function renderCustomActionGroupForm({
 	const initialSelectedAppliedActionId =
 		draft?.selectedAppliedActionId ??
 		initialActionGroup?.editable.selectedAppliedActionId ??
-		getAppliedPetActionsForMode(initialSlot)[0]?.reviewActionId ??
+		getFreeActivityActionTemplateCatalog()[0]?.reviewActionId ??
 		null;
 	const initialPreviewAction =
 		initialSelectedAppliedActionId === null
 			? null
-			: (getAppliedPetActionsForMode(initialSlot).find(
+			: (getFreeActivityActionTemplateCatalog().find(
 					(action) => action.reviewActionId === initialSelectedAppliedActionId,
 				) ?? null);
 	const initialDurationMs = draft?.durationMs ?? initialActionGroup?.editable.durationMs ?? 5_000;
@@ -2478,9 +2477,9 @@ function renderCustomActionGroupForm({
 							<span class="pet-console-field__title">动作模板</span>
 						</div>
 						<select id="action-editor-create-group-template" class="pet-action-editor-action-card__select" data-action-editor-create-group-template>
-							${renderCustomActionGroupTemplateOptions(initialSlot, initialSelectedAppliedActionId)}
+							${renderCustomActionGroupTemplateOptions(initialSelectedAppliedActionId)}
 						</select>
-						<span class="pet-console-field__hint">提交后会成为这组动作的默认模板选择。</span>
+						<span class="pet-console-field__hint">可从所有运行时动作模板中选择，提交后会成为这组动作的默认模板。</span>
 					</label>
 					<label class="pet-console-field" for="action-editor-create-group-duration">
 						<div class="pet-console-field__header">
@@ -3179,7 +3178,7 @@ export function mountPetConsoleApp(
 		const initialImageItem = pickerCatalog.allItems[0] ?? null;
 		const selectedAppliedActionId =
 			initialActionGroup?.editable.selectedAppliedActionId ??
-			getAppliedPetActionsForMode(visualSlot)[0]?.reviewActionId ??
+			getFreeActivityActionTemplateCatalog()[0]?.reviewActionId ??
 			null;
 
 		return {
@@ -4572,6 +4571,11 @@ export function mountPetConsoleApp(
 
 				const syncTemplateOptions = (): void => {
 					const selectedActionGroup = resolveSelectedActionGroup();
+					const selectedTemplateId =
+						templateSelect.value.trim() ||
+						customActionGroupDraft?.selectedAppliedActionId ||
+						selectedActionGroup?.editable.selectedAppliedActionId ||
+						null;
 
 					if (!selectedActionGroup) {
 						templateSelect.replaceChildren();
@@ -4579,8 +4583,7 @@ export function mountPetConsoleApp(
 					}
 
 					templateSelect.innerHTML = renderCustomActionGroupTemplateOptions(
-						selectedActionGroup.slot,
-						selectedActionGroup.editable.selectedAppliedActionId,
+						selectedTemplateId,
 					);
 				};
 
@@ -4597,9 +4600,7 @@ export function mountPetConsoleApp(
 					}
 
 					const selectedTemplateId = templateSelect.value.trim();
-					const availableTemplates = getAppliedPetActionsForMode(
-						selectedActionGroup.slot,
-					);
+					const availableTemplates = getFreeActivityActionTemplateCatalog();
 					const selectedAppliedActionId = availableTemplates.some(
 						(action) => action.reviewActionId === selectedTemplateId,
 					)

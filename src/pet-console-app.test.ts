@@ -4137,6 +4137,49 @@ describe("pet-console-app", () => {
 		);
 	});
 
+	it("offers all runtime templates when creating a custom free-activity action group", () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+		const form = openActionEditorCreateGroupForm(root);
+		const slotSelect = form.querySelector<HTMLSelectElement>(
+			"[data-action-editor-create-group-slot]",
+		);
+		const templateSelect = form.querySelector<HTMLSelectElement>(
+			"[data-action-editor-create-group-template]",
+		);
+		const submitButton = form.querySelector<HTMLButtonElement>(
+			"[data-action-editor-create-group-submit]",
+		);
+
+		if (!slotSelect || !templateSelect || !submitButton) {
+			throw new Error("Expected custom action-group form controls to mount");
+		}
+
+		expect(Array.from(templateSelect.options).map((option) => option.value)).toContain(
+			"panic-shake",
+		);
+		expect(Array.from(templateSelect.options).map((option) => option.value)).toContain(
+			"thinking-tilt",
+		);
+
+		templateSelect.value = "panic-shake";
+		templateSelect.dispatchEvent(new Event("change", { bubbles: true }));
+		slotSelect.value = "rest-tiptoe";
+		slotSelect.dispatchEvent(new Event("change", { bubbles: true }));
+		submitButton.click();
+
+		expect(loadPetPreferences(storage).createdActionGroups[0]).toMatchObject({
+			stateGroupId: "free-activity",
+			visualSlot: "rest-tiptoe",
+			selectedAppliedActionId: "panic-shake",
+		});
+	});
+
 	it("submits a custom free-activity action group through preferences and the action editor model", () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
