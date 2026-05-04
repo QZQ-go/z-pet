@@ -179,6 +179,7 @@ export function applyFireflySuiteImport(
 		appearanceRefs,
 		actionEditorActionGroupSettings: {},
 		createdActionGroups: [],
+		removedActionEditorActionGroupIds: [],
 		galleryItems: [],
 	};
 	const existingGalleryIds = new Set(

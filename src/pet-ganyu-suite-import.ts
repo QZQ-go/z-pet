@@ -165,6 +165,7 @@ export function applyGanyuSuiteImport(
 		appearanceRefs,
 		actionEditorActionGroupSettings: {},
 		createdActionGroups: [],
+		removedActionEditorActionGroupIds: [],
 		galleryItems: [],
 	};
 	const existingGalleryIds = new Set(

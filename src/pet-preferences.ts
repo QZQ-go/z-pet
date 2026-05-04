@@ -28,6 +28,7 @@ export interface PetPreferences {
   appearanceRefs: SuiteAppearanceRefs;
   actionEditorActionGroupSettings: Partial<Record<PetVisualSlot, PetActionGroupSetting>>;
   createdActionGroups: PetActionEditorCreatedActionGroupInput[];
+  removedActionEditorActionGroupIds?: string[];
   galleryItems: PetGalleryItem[];
   aiPersona?: PetAiPersona;
   gallerySystemItemNames: Record<string, string>;
@@ -44,6 +45,7 @@ export interface PetSuite {
   appearanceRefs: SuiteAppearanceRefs;
   actionEditorActionGroupSettings: Partial<Record<PetVisualSlot, PetActionGroupSetting>>;
   createdActionGroups: PetActionEditorCreatedActionGroupInput[];
+  removedActionEditorActionGroupIds?: string[];
   galleryItems: PetGalleryItem[];
   aiPersona?: PetAiPersona;
 }
@@ -79,6 +81,7 @@ export interface PetPortableSuite {
   appearanceRefs: SuiteAppearanceRefs;
   actionEditorActionGroupSettings: Partial<Record<PetVisualSlot, PetActionGroupSetting>>;
   createdActionGroups: PetActionEditorCreatedActionGroupInput[];
+  removedActionEditorActionGroupIds?: string[];
   galleryItems: PetGalleryItem[];
   aiPersona?: PetAiPersona;
 }
@@ -93,10 +96,11 @@ export interface PetGalleryItem {
   suiteId?: string;
 }
 
-export type PetPreferencesInput = Omit<PetPreferences, 'appearanceRefs' | 'actionEditorActionGroupSettings' | 'createdActionGroups' | 'galleryItems' | 'aiPersona' | 'gallerySystemItemNames' | 'suiteLibrary' | 'localAppState'> & {
+export type PetPreferencesInput = Omit<PetPreferences, 'appearanceRefs' | 'actionEditorActionGroupSettings' | 'createdActionGroups' | 'removedActionEditorActionGroupIds' | 'galleryItems' | 'aiPersona' | 'gallerySystemItemNames' | 'suiteLibrary' | 'localAppState'> & {
   appearanceRefs?: SuiteAppearanceRefs;
   actionEditorActionGroupSettings?: Partial<Record<PetVisualSlot, PetActionGroupSetting>>;
   createdActionGroups?: PetActionEditorCreatedActionGroupInput[];
+  removedActionEditorActionGroupIds?: string[];
   galleryItems?: PetGalleryItem[];
   aiPersona?: PetAiPersona;
   gallerySystemItemNames?: Record<string, string>;
@@ -112,6 +116,7 @@ interface PetPreferencesCandidate {
   appearanceRefs?: unknown;
   actionEditorActionGroupSettings?: unknown;
   createdActionGroups?: unknown;
+  removedActionEditorActionGroupIds?: unknown;
   galleryItems?: unknown;
   aiPersona?: unknown;
   gallerySystemItemNames?: unknown;
@@ -167,6 +172,13 @@ const SUPPORTED_PET_VISUAL_SLOTS = [
   'expression-crying',
   'expression-angry',
 ] as const satisfies readonly PetVisualSlot[];
+
+const REMOVABLE_BUILT_IN_ACTION_EDITOR_ACTION_GROUP_IDS = [
+  'rest-phone',
+  'rest-tiptoe',
+  'rest-popsicle',
+  'rest-looking',
+] as const;
 
 const SUPPORTED_CREATED_ACTION_GROUP_STATE_GROUP_IDS = [
   'idle',
@@ -616,6 +628,31 @@ export function sanitizeCreatedActionGroups(value: unknown): PetActionEditorCrea
 	}, []);
 }
 
+export function sanitizeRemovedActionEditorActionGroupIds(value: unknown): string[] {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+
+  const supportedIds = new Set<string>(REMOVABLE_BUILT_IN_ACTION_EDITOR_ACTION_GROUP_IDS);
+  const seenIds = new Set<string>();
+
+  return value.reduce<string[]>((ids, candidate) => {
+    if (typeof candidate !== 'string') {
+      return ids;
+    }
+
+    const id = candidate.trim();
+
+    if (!supportedIds.has(id) || seenIds.has(id)) {
+      return ids;
+    }
+
+    seenIds.add(id);
+    ids.push(id);
+    return ids;
+  }, []);
+}
+
 export function sanitizeGalleryItems(value: unknown): PetGalleryItem[] {
   if (!Array.isArray(value)) {
     return [];
@@ -712,6 +749,7 @@ function createFallbackSuite(preferences: PetPreferencesCandidate): PetSuite {
     appearanceRefs,
     actionEditorActionGroupSettings: sanitizeActionEditorActionGroupSettings(resolveActionEditorActionGroupSettingsValue(preferences)),
     createdActionGroups: sanitizeCreatedActionGroups(preferences.createdActionGroups),
+    removedActionEditorActionGroupIds: sanitizeRemovedActionEditorActionGroupIds(preferences.removedActionEditorActionGroupIds),
     galleryItems: [],
     aiPersona: sanitizePetAiPersona(preferences.aiPersona),
   };
@@ -796,6 +834,7 @@ function sanitizeSuite(
     appearanceRefs,
     actionEditorActionGroupSettings: sanitizeActionEditorActionGroupSettings(resolveActionEditorActionGroupSettingsValue(candidate)),
     createdActionGroups: sanitizeCreatedActionGroups(candidate.createdActionGroups),
+    removedActionEditorActionGroupIds: sanitizeRemovedActionEditorActionGroupIds(candidate.removedActionEditorActionGroupIds),
     galleryItems: galleryItems.length > 0
       ? galleryItems
       : cloneGalleryItems(fallback.galleryItems),
@@ -911,6 +950,7 @@ export function loadPetPreferences(
       appearanceRefs?: unknown;
       actionEditorActionGroupSettings?: unknown;
       createdActionGroups?: unknown;
+      removedActionEditorActionGroupIds?: unknown;
       galleryItems?: unknown;
       aiPersona?: unknown;
       gallerySystemItemNames?: unknown;
@@ -929,6 +969,7 @@ export function loadPetPreferences(
       appearanceRefs: parsed.appearanceRefs,
       actionEditorActionGroupSettings: resolveActionEditorActionGroupSettingsValue(parsed),
       createdActionGroups: parsed.createdActionGroups,
+      removedActionEditorActionGroupIds: parsed.removedActionEditorActionGroupIds,
       galleryItems: parsed.galleryItems,
       aiPersona: parsed.aiPersona,
       gallerySystemItemNames: parsed.gallerySystemItemNames,
@@ -972,6 +1013,7 @@ export function sanitizePetPreferences(preferences: PetPreferencesCandidate): Pe
     appearanceRefs: cloneSuiteAssetRefs(activeSuite.appearanceRefs),
     actionEditorActionGroupSettings: cloneActionEditorActionGroupSettings(activeSuite.actionEditorActionGroupSettings),
     createdActionGroups: activeSuite.createdActionGroups.map((group) => ({ ...group })),
+    removedActionEditorActionGroupIds: [...(activeSuite.removedActionEditorActionGroupIds ?? [])],
     galleryItems: cloneGalleryItems(activeSuiteGalleryItems),
     aiPersona: clonePetAiPersona(activeSuite.aiPersona ?? createDefaultPetAiPersona()),
     gallerySystemItemNames: { ...projectedLocalAppState.gallerySystemItemNames },
@@ -988,10 +1030,14 @@ export function savePetPreferences(
   const createdActionGroups = preferences.createdActionGroups ?? loadPetPreferences(storage, {
     installedAssetRegistry: preferences.installedAssetRegistry,
   }).createdActionGroups;
+  const removedActionEditorActionGroupIds = preferences.removedActionEditorActionGroupIds ?? loadPetPreferences(storage, {
+    installedAssetRegistry: preferences.installedAssetRegistry,
+  }).removedActionEditorActionGroupIds ?? [];
   const sanitizedPreferences = sanitizePetPreferences({
     ...preferences,
     createdActionGroups,
-    suiteLibrary: synchronizeSuiteLibraryInput(preferences, createdActionGroups),
+    removedActionEditorActionGroupIds,
+    suiteLibrary: synchronizeSuiteLibraryInput(preferences, createdActionGroups, removedActionEditorActionGroupIds),
     localAppState: synchronizeLocalAppStateInput(preferences),
   });
 
@@ -1055,6 +1101,7 @@ function createPortableSuite(suite: PetSuite): PetPortableSuite {
     appearanceRefs: cloneSuiteAssetRefs(suite.appearanceRefs),
     actionEditorActionGroupSettings: cloneActionEditorActionGroupSettings(suite.actionEditorActionGroupSettings),
     createdActionGroups: suite.createdActionGroups.map((group) => ({ ...group })),
+    removedActionEditorActionGroupIds: [...(suite.removedActionEditorActionGroupIds ?? [])],
     galleryItems: cloneGalleryItems(suite.galleryItems),
     aiPersona: clonePetAiPersona(suite.aiPersona ?? createDefaultPetAiPersona()),
   };
@@ -1082,6 +1129,7 @@ function sanitizePetSuitePackage(
     appearanceRefs: {},
     actionEditorActionGroupSettings: {},
     createdActionGroups: [],
+    removedActionEditorActionGroupIds: [],
     galleryItems: [],
     aiPersona: createDefaultPetAiPersona(),
   };
@@ -1111,6 +1159,7 @@ function createNextImportedSuiteId(suites: PetSuite[]): string {
 function synchronizeSuiteLibraryInput(
   preferences: PetPreferencesInput,
   createdActionGroups: PetActionEditorCreatedActionGroupInput[],
+  removedActionEditorActionGroupIds: string[],
 ): PetSuiteLibrary | undefined {
   if (!preferences.suiteLibrary) {
     return undefined;
@@ -1127,6 +1176,7 @@ function synchronizeSuiteLibraryInput(
             appearanceRefs: preferences.appearanceRefs ?? suite.appearanceRefs,
             actionEditorActionGroupSettings: preferences.actionEditorActionGroupSettings ?? {},
             createdActionGroups,
+            removedActionEditorActionGroupIds,
             galleryItems: normalizeSuiteGalleryItems(suite.galleryItems, suite.id),
             aiPersona: sanitizePetAiPersona(preferences.aiPersona ?? suite.aiPersona),
           }

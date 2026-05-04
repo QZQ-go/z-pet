@@ -55,6 +55,7 @@ describe("pet-preferences", () => {
 			appearanceRefs: {},
 			actionEditorActionGroupSettings: {},
 			createdActionGroups: [],
+			removedActionEditorActionGroupIds: [],
 			galleryItems: [],
 			aiPersona: createDefaultPetAiPersona(),
 			gallerySystemItemNames: {},
@@ -70,6 +71,7 @@ describe("pet-preferences", () => {
 						appearanceRefs: {},
 						actionEditorActionGroupSettings: {},
 						createdActionGroups: [],
+						removedActionEditorActionGroupIds: [],
 						galleryItems: [],
 						aiPersona: createDefaultPetAiPersona(),
 					},
@@ -257,6 +259,7 @@ describe("pet-preferences", () => {
 							selectedAppliedActionId: null,
 						},
 					],
+					removedActionEditorActionGroupIds: [],
 					aiPersona: createDefaultPetAiPersona(),
 					galleryItems: [
 						{
@@ -1011,6 +1014,27 @@ describe("pet-preferences", () => {
 		]);
 	});
 
+	it("loads and sanitizes removed action editor action group ids from storage", () => {
+		const storage = createStorageStub();
+		storage.setItem(
+			PREFERENCES_KEY,
+			JSON.stringify({
+				removedActionEditorActionGroupIds: [
+					"rest-phone",
+					"idle",
+					"rest-phone",
+					"feedback-shy",
+					" rest-tiptoe ",
+				],
+			}),
+		);
+
+		expect(loadPetPreferences(storage).removedActionEditorActionGroupIds).toEqual([
+			"rest-phone",
+			"rest-tiptoe",
+		]);
+	});
+
 	it("migrates legacy sway actionEditor settings to selected applied action ids", () => {
 		const storage = createStorageStub();
 
@@ -1484,9 +1508,9 @@ describe("pet-preferences", () => {
 								selectedAppliedActionId: null,
 							},
 						},
-						createdActionGroups: [
-							{
-								id: "created-1",
+					createdActionGroups: [
+				{
+					id: "created-1",
 								stateGroupId: "free-activity",
 								visualSlot: "rest-phone",
 								durationMs: 6_400,
@@ -1531,9 +1555,10 @@ describe("pet-preferences", () => {
 						visualSlot: "rest-phone",
 						durationMs: 6_400,
 						selectedAppliedActionId: null,
-					},
-					],
-					galleryItems: [],
+				},
+				],
+				removedActionEditorActionGroupIds: [],
+				galleryItems: [],
 					aiPersona: createDefaultPetAiPersona(),
 				},
 		});
