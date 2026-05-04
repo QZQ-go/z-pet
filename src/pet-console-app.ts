@@ -2034,9 +2034,9 @@ function renderCustomActionGroupImagePickerPage({
 		<div class="pet-action-editor-picker-page" data-action-editor-create-group-picker-page="${draft.visualSlot}">
 			<div class="pet-action-editor-picker-page__header">
 				<div class="pet-console-section__heading">
-					<p class="pet-console-section__eyebrow">Custom Action Group / Image</p>
+					<p class="pet-console-section__eyebrow">Add Action Group / Image</p>
 					<h2>选择动作组图片</h2>
-					<p class="pet-console-section__caption">点击图片素材即可选中并返回自定义动作组表单；所选图片只保存到这个新动作组。</p>
+					<p class="pet-console-section__caption">点击图片素材即可选中并返回增加动作组表单；所选图片只保存到这个新动作组。</p>
 				</div>
 			</div>
 			<section class="pet-action-editor-picker" data-action-editor-picker data-action-editor-picker-applied-item="${escapeHtml(appliedItemId ?? "")}">
@@ -2044,9 +2044,9 @@ function renderCustomActionGroupImagePickerPage({
 					<div class="pet-console-section__heading">
 						<p class="pet-console-section__eyebrow">Picker / ${draft.visualSlot}</p>
 						<h3>轻量图片选择器</h3>
-						<p class="pet-console-section__caption">当前自定义动作组：${escapeHtml(draft.name)}</p>
+						<p class="pet-console-section__caption">当前增加动作组：${escapeHtml(draft.name)}</p>
 					</div>
-					<button class="pet-console-button pet-action-editor-picker-page__back" type="button" data-action-editor-picker-back>返回自定义动作组</button>
+					<button class="pet-console-button pet-action-editor-picker-page__back" type="button" data-action-editor-picker-back>返回增加动作组</button>
 				</div>
 				<label class="pet-console-field" for="action-editor-create-group-picker-search-${draft.visualSlot}">
 					<svg class="pet-action-editor-picker__search-icon" data-action-editor-picker-search-icon viewBox="0 0 18 18" fill="none" aria-hidden="true">
@@ -2172,11 +2172,13 @@ function renderActionEditorActionCardList({
 	appearance,
 	activeFilter,
 	activePage,
+	openMenuId,
 }: {
 	actionGroups: readonly PetActionEditorActionGroup[];
 	appearance: PetAppearanceConfig;
 	activeFilter: PetActionEditorActionGroupFilter;
 	activePage: number;
+	openMenuId: string | null;
 }): string {
 	return `
 		${renderActionEditorActionGroupListToolbar({
@@ -2234,6 +2236,8 @@ function renderActionEditorActionCardList({
 					const escapedExplanation = escapeHtml(explanation);
 
 					if (actionGroup.source === "user") {
+						const menuOpen = openMenuId === actionGroup.id;
+						const menuId = `action-editor-action-group-menu-${actionGroup.id}`;
 						return `
 							<article class="pet-action-editor-action-card" data-action-editor-action-card="${actionGroup.slot}" data-action-editor-action-card-source="user" data-action-editor-state-group="${groupDefinition.behaviorState}" data-action-editor-system-role="${groupDefinition.systemRole ?? ""}" data-action-editor-uses-system-default="${summary.usesSystemDefault ? "true" : "false"}">
 								<div class="pet-action-editor-action-card__header">
@@ -2242,9 +2246,17 @@ function renderActionEditorActionCardList({
 										<p class="pet-action-editor-action-card__description" title="${escapedExplanation}">${escapedExplanation}</p>
 									</div>
 									<div class="pet-action-editor-action-card__meta-stack">
-										<div class="pet-action-editor-action-card__tag-row" aria-label="动作组标签">
-											<span data-action-editor-state-tag="${groupDefinition.behaviorState}">${groupDefinition.stateGroupTag}</span>
-											<strong data-settings-status="${actionGroup.id}">User</strong>
+										<div class="pet-action-editor-action-card__menu-row">
+											<div class="pet-action-editor-action-card__tag-row" aria-label="动作组标签">
+												<span data-action-editor-state-tag="${groupDefinition.behaviorState}">${groupDefinition.stateGroupTag}</span>
+												<strong data-settings-status="${actionGroup.id}">User</strong>
+											</div>
+											<div class="pet-action-editor-action-card__menu-wrap">
+												<button class="pet-console-button pet-action-editor-action-card__menu-trigger" type="button" data-action-editor-action-group-menu-trigger="${actionGroup.id}" aria-haspopup="menu" aria-controls="${menuId}" aria-expanded="${menuOpen ? "true" : "false"}" aria-label="更多操作">⋯</button>
+												<div class="pet-action-editor-action-card__menu" id="${menuId}" data-action-editor-action-group-menu="${actionGroup.id}" role="menu"${menuOpen ? "" : " hidden"}>
+													<button class="pet-context-menu__action" type="button" role="menuitem" data-destructive="true" data-action-editor-action-group-menu-action="delete" data-action-editor-delete-action-group="${actionGroup.id}">删除动作组</button>
+												</div>
+											</div>
 										</div>
 										<p class="pet-action-editor-action-card__summary-meta" data-action-editor-summary-meta="${actionGroup.id}" data-action-editor-runtime-action-summary="${actionSummary}">${cardSummaryMeta}</p>
 									</div>
@@ -2272,9 +2284,8 @@ function renderActionEditorActionCardList({
 										</div>
 									</div>
 									<div class="pet-action-editor-action-card__controls">
-										<div class="pet-console-section__summary">
-											<p>受控自定义动作组会复用现有 free-activity 槽位；提交后的素材、模板和时长保存在该用户动作组记录中，不会在这里误写入槽位级设置。</p>
-											<button class="pet-console-button pet-console-button--ghost" type="button" data-action-editor-delete-action-group="${actionGroup.id}">删除</button>
+						<div class="pet-console-section__summary">
+							<p>受控新增动作组会归属于自由活动；提交后的素材、模板和时长保存在该用户动作组记录中，不会在这里误写入槽位级设置。</p>
 										</div>
 									</div>
 								</div>
@@ -2399,7 +2410,12 @@ function renderCustomActionGroupForm({
 	const initialSlot = draft?.visualSlot ?? initialActionGroup?.slot ?? "rest-phone";
 	const initialName = draft?.name ?? (initialActionGroup
 		? `${initialActionGroup.definition.name} 副本`
-		: "自定义动作组");
+		: "新增动作组");
+	const stateGroupOptions = [
+		{ value: "free-activity", label: "自由活动", disabled: false },
+		{ value: "expression", label: "表情", disabled: true },
+		{ value: "user-feedback", label: "用户反馈", disabled: true },
+	];
 	const initialImageSrc = draft?.imageSrc ?? imageItems[0]?.src ?? "";
 	const selectedImageItem = imageItems.find((item) => item.src === initialImageSrc);
 	const selectedImageLabel = selectedImageItem
@@ -2425,14 +2441,14 @@ function renderCustomActionGroupForm({
 			<div class="pet-action-editor-picker-page__header">
 				<button class="pet-console-button pet-console-button--ghost" type="button" data-action-editor-create-group-cancel>返回动作编辑</button>
 				<div class="pet-console-section__heading">
-					<p class="pet-console-section__eyebrow">Custom Action Group</p>
-					<h3>自定义动作组</h3>
-					<p class="pet-console-section__caption">第一版仅支持在自由活动中创建受控动作组，素材和模板会沿用当前运行时支持的动作槽位。</p>
+					<p class="pet-console-section__eyebrow">Add Action Group</p>
+					<h3>增加动作组</h3>
+					<p class="pet-console-section__caption">为自由活动添加一个全新的动作组；素材、模板和时长会保存到这条用户动作组记录中。</p>
 				</div>
 			</div>
 			<div class="pet-action-editor-create-group-page__body" data-action-editor-create-group-layout>
 				<div class="pet-action-editor-create-group-page__preview-column" data-action-editor-create-group-preview-column>
-					<button class="pet-console-asset-card__preview-button pet-action-editor-action-card__preview-trigger" type="button" data-action-editor-create-group-image-preview-trigger aria-label="选择自定义动作组图片：${escapeHtml(selectedImageLabel)}">
+					<button class="pet-console-asset-card__preview-button pet-action-editor-action-card__preview-trigger" type="button" data-action-editor-create-group-image-preview-trigger aria-label="选择新增动作组图片：${escapeHtml(selectedImageLabel)}">
 						<span class="pet-console-asset-card__preview-wrap pet-action-editor-action-card__preview-wrap">
 							<span class="pet-console-asset-card__preview-label">Preview</span>
 							${renderActionEditorActionGroupPreviewMedia({
@@ -2455,22 +2471,22 @@ function renderCustomActionGroupForm({
 							<span class="pet-console-field__title">动作组名称</span>
 						</div>
 						<input id="action-editor-create-group-name" data-action-editor-create-group-name type="text" value="${escapeHtml(initialName)}" />
-						<span class="pet-console-field__hint">这个名称只属于新建的自定义动作组。</span>
+						<span class="pet-console-field__hint">这个名称只属于新建的动作组。</span>
 					</label>
-					<label class="pet-console-field" for="action-editor-create-group-slot">
+					<label class="pet-console-field" for="action-editor-create-group-state-group">
 						<div class="pet-console-field__header">
-							<span class="pet-console-field__title">动作素材槽位</span>
+							<span class="pet-console-field__title">归属状态组</span>
 						</div>
-						<select id="action-editor-create-group-slot" class="pet-action-editor-action-card__select" data-action-editor-create-group-slot>
-							${slotOptions
+						<select id="action-editor-create-group-state-group" class="pet-action-editor-action-card__select" data-action-editor-create-group-state-group disabled>
+							${stateGroupOptions
 								.map(
-									(actionGroup) => `
-										<option value="${escapeHtml(actionGroup.slot)}"${actionGroup.slot === initialSlot ? " selected" : ""}>${escapeHtml(actionGroup.definition.name)}</option>
+									(option) => `
+										<option value="${escapeHtml(option.value)}"${option.value === "free-activity" ? " selected" : ""}${option.disabled ? " disabled" : ""}>${escapeHtml(option.label)}</option>
 									`.trim(),
 								)
 								.join("")}
 						</select>
-						<span class="pet-console-field__hint">只能选择 free-activity 下已经由运行时支持的素材槽位。</span>
+						<span class="pet-console-field__hint">当前只能添加到自由活动；表情、用户反馈等状态组暂未开放新增动作组。</span>
 					</label>
 					<label class="pet-console-field" for="action-editor-create-group-template">
 						<div class="pet-console-field__header">
@@ -2555,6 +2571,7 @@ function renderConsoleMarkup({
 	activeSection,
 	openGalleryMenuId,
 	openSuiteMenuId,
+	openActionGroupMenuId,
 	pendingDeleteSuiteId,
 	activeActionEditorAssetsPage,
 	activeActionEditorPickerSlot,
@@ -2577,6 +2594,7 @@ function renderConsoleMarkup({
 	activeSection: PetConsoleSection;
 	openGalleryMenuId: string | null;
 	openSuiteMenuId: string | null;
+	openActionGroupMenuId: string | null;
 	pendingDeleteSuiteId: string | null;
 	activeActionEditorAssetsPage: PetActionEditorAssetsPage;
 	activeActionEditorPickerSlot: PetVisualSlot | null;
@@ -2708,7 +2726,7 @@ function renderConsoleMarkup({
 								<h2>动作编辑</h2>
 								<p class="pet-console-section__caption">默认直接展示动作组平铺卡片；图片覆盖继续即时写入偏好并同步到当前桌宠外观，选择器返回后回到同一平铺列表。</p>
 							</div>
-							<button class="pet-console-button pet-console-button--primary" type="button" data-action-editor-create-group-open>自定义动作组</button>
+							<button class="pet-console-button pet-console-button--primary" type="button" data-action-editor-create-group-open>增加动作组</button>
 						</div>
 						${
 							activeActionEditorPickerActionGroup &&
@@ -2745,6 +2763,7 @@ function renderConsoleMarkup({
 										appearance,
 										activeFilter: activeActionEditorActionGroupFilter,
 										activePage: activeActionEditorActionGroupPage,
+										openMenuId: openActionGroupMenuId,
 									})
 						}
 					</section>
@@ -2993,10 +3012,12 @@ export function mountPetConsoleApp(
 	let customActionGroupDraft: CustomActionGroupDraft | null = null;
 	let openGalleryMenuId: string | null = null;
 	let openSuiteMenuId: string | null = null;
+	let openActionGroupMenuId: string | null = null;
 	let pendingDeleteSuiteId: string | null = null;
 	let traitsDraft = createPetTraitsDraftFromPersona(preferences.aiPersona ?? createDefaultPetAiPersona());
 	let galleryRootEventsController: AbortController | null = null;
 	let suiteRootEventsController: AbortController | null = null;
+	let actionGroupMenuRootEventsController: AbortController | null = null;
 	let isExportingSuitePackage = false;
 	let isImportingSuitePackage = false;
 	const actionEditorOncePreviewTimers = new Set<ReturnType<typeof setTimeout>>();
@@ -3184,7 +3205,7 @@ export function mountPetConsoleApp(
 		return {
 			name: initialActionGroup
 				? `${initialActionGroup.definition.name} 副本`
-				: "自定义动作组",
+				: "新增动作组",
 			visualSlot,
 			imageItemId: initialImageItem?.id ?? null,
 			imageSrc: initialImageItem?.src ?? "",
@@ -3461,6 +3482,8 @@ export function mountPetConsoleApp(
 		galleryRootEventsController = null;
 		suiteRootEventsController?.abort();
 		suiteRootEventsController = null;
+		actionGroupMenuRootEventsController?.abort();
+		actionGroupMenuRootEventsController = null;
 		clearDividerDragListeners();
 		clearActionEditorOncePreviewTimers();
 
@@ -3487,6 +3510,7 @@ export function mountPetConsoleApp(
 			activeSection,
 			openGalleryMenuId,
 			openSuiteMenuId,
+			openActionGroupMenuId,
 			pendingDeleteSuiteId,
 			activeActionEditorAssetsPage,
 			activeActionEditorPickerSlot,
@@ -3513,6 +3537,7 @@ export function mountPetConsoleApp(
 				activeSection = target;
 				openGalleryMenuId = null;
 				openSuiteMenuId = null;
+				openActionGroupMenuId = null;
 				pendingDeleteSuiteId = null;
 				resetActionEditorPickerState();
 				if (target === "assets") {
@@ -4526,8 +4551,8 @@ export function mountPetConsoleApp(
 				const imagePreviewTrigger = root.querySelector<HTMLButtonElement>(
 					"[data-action-editor-create-group-image-preview-trigger]",
 				);
-				const slotSelect = root.querySelector<HTMLSelectElement>(
-					"[data-action-editor-create-group-slot]",
+				const stateGroupSelect = root.querySelector<HTMLSelectElement>(
+					"[data-action-editor-create-group-state-group]",
 				);
 				const templateSelect = root.querySelector<HTMLSelectElement>(
 					"[data-action-editor-create-group-template]",
@@ -4554,7 +4579,7 @@ export function mountPetConsoleApp(
 					!createGroupForm ||
 					!nameInput ||
 					!imagePreviewTrigger ||
-					!slotSelect ||
+					!stateGroupSelect ||
 					!templateSelect ||
 					!durationInput ||
 					!durationOutput ||
@@ -4564,27 +4589,12 @@ export function mountPetConsoleApp(
 					throw new Error("Console actionEditor create group form failed to mount");
 				}
 
-				const resolveSelectedActionGroup = (): PetActionEditorActionGroup | null =>
-					slotOptions.find(
-						(actionGroup) => actionGroup.slot === slotSelect.value,
+				const resolveSelectedActionGroup = (): PetActionEditorActionGroup | null => {
+					const selectedSlot = customActionGroupDraft?.visualSlot ?? slotOptions[0]?.slot;
+
+					return slotOptions.find(
+						(actionGroup) => actionGroup.slot === selectedSlot,
 					) ?? null;
-
-				const syncTemplateOptions = (): void => {
-					const selectedActionGroup = resolveSelectedActionGroup();
-					const selectedTemplateId =
-						templateSelect.value.trim() ||
-						customActionGroupDraft?.selectedAppliedActionId ||
-						selectedActionGroup?.editable.selectedAppliedActionId ||
-						null;
-
-					if (!selectedActionGroup) {
-						templateSelect.replaceChildren();
-						return;
-					}
-
-					templateSelect.innerHTML = renderCustomActionGroupTemplateOptions(
-						selectedTemplateId,
-					);
 				};
 
 				const returnToActionEditorList = (): void => {
@@ -4620,10 +4630,6 @@ export function mountPetConsoleApp(
 					return customActionGroupDraft;
 				};
 
-				slotSelect.addEventListener("change", () => {
-					syncTemplateOptions();
-					syncCustomActionGroupDraftFromControls();
-				});
 				nameInput.addEventListener("input", () => {
 					syncCustomActionGroupDraftFromControls();
 				});
@@ -4676,7 +4682,7 @@ export function mountPetConsoleApp(
 						},
 					]);
 					customActionGroupDraft = null;
-					activeActionEditorActionGroupFilter = "all";
+					activeActionEditorActionGroupFilter = "free-activity";
 					activeActionEditorActionGroupPage = 1;
 					returnToActionEditorList();
 				};
@@ -4866,6 +4872,36 @@ export function mountPetConsoleApp(
 				const paginationStatus = root.querySelector<HTMLElement>(
 					"[data-action-editor-pagination-status]",
 				);
+				const actionGroupMenuTriggers = Array.from(
+					root.querySelectorAll<HTMLButtonElement>(
+						"[data-action-editor-action-group-menu-trigger]",
+					),
+				);
+				const actionGroupMenus = Array.from(
+					root.querySelectorAll<HTMLElement>(
+						"[data-action-editor-action-group-menu]",
+					),
+				);
+				const actionGroupMenuActions = Array.from(
+					root.querySelectorAll<HTMLButtonElement>(
+						"[data-action-editor-action-group-menu-action]",
+					),
+				);
+
+				const syncActionGroupMenuState = (): void => {
+					actionGroupMenuTriggers.forEach((trigger) => {
+						const targetId = trigger.dataset.actionEditorActionGroupMenuTrigger;
+						trigger.setAttribute(
+							"aria-expanded",
+							targetId && openActionGroupMenuId === targetId ? "true" : "false",
+						);
+					});
+
+					actionGroupMenus.forEach((menu) => {
+						menu.hidden =
+							menu.dataset.actionEditorActionGroupMenu !== openActionGroupMenuId;
+					});
+				};
 
 				const getActiveFilterLabel = (): string => {
 					const activeAction = filterActions.find(
@@ -4932,7 +4968,96 @@ export function mountPetConsoleApp(
 						nextPageAction.disabled =
 							activeActionEditorActionGroupPage >= pageCount;
 					}
+
+					if (openActionGroupMenuId !== null) {
+						const openMenuCard = actionCards.find((card) =>
+							card.querySelector(
+								`[data-action-editor-action-group-menu="${openActionGroupMenuId}"]`,
+							),
+						);
+
+						if (openMenuCard?.hidden !== false) {
+							openActionGroupMenuId = null;
+						}
+					}
+
+					syncActionGroupMenuState();
 				};
+
+				actionGroupMenuRootEventsController = new AbortController();
+				const actionGroupMenuRootSignal =
+					actionGroupMenuRootEventsController.signal;
+
+				root.addEventListener(
+					"click",
+					(event) => {
+						const target = event.target;
+
+						if (!(target instanceof Element) || openActionGroupMenuId === null) {
+							return;
+						}
+
+						if (
+							target.closest("[data-action-editor-action-group-menu]") ||
+							target.closest("[data-action-editor-action-group-menu-trigger]")
+						) {
+							return;
+						}
+
+						openActionGroupMenuId = null;
+						syncActionGroupMenuState();
+					},
+					{ signal: actionGroupMenuRootSignal },
+				);
+
+				root.addEventListener(
+					"keydown",
+					(event) => {
+						if (event.key !== "Escape" || openActionGroupMenuId === null) {
+							return;
+						}
+
+						openActionGroupMenuId = null;
+						syncActionGroupMenuState();
+					},
+					{ signal: actionGroupMenuRootSignal },
+				);
+
+				actionGroupMenuTriggers.forEach((trigger) => {
+					trigger.addEventListener("click", () => {
+						const targetId = trigger.dataset.actionEditorActionGroupMenuTrigger;
+
+						if (!targetId) {
+							return;
+						}
+
+						openActionGroupMenuId =
+							openActionGroupMenuId === targetId ? null : targetId;
+						syncActionGroupMenuState();
+					});
+				});
+
+				actionGroupMenuActions.forEach((action) => {
+					action.addEventListener("click", () => {
+						if (action.dataset.actionEditorActionGroupMenuAction !== "delete") {
+							openActionGroupMenuId = null;
+							syncActionGroupMenuState();
+							return;
+						}
+
+						const actionGroupId = action.dataset.actionEditorDeleteActionGroup;
+
+						if (!actionGroupId) {
+							return;
+						}
+
+						applyLocalPreferenceUpdate(() =>
+							preferencesService.deleteCreatedActionGroup(actionGroupId),
+						);
+						openActionGroupMenuId = null;
+						syncMarkup();
+					});
+				});
 
 				filterActions.forEach((action) => {
 					action.addEventListener("click", () => {
@@ -5079,25 +5204,6 @@ export function mountPetConsoleApp(
 					});
 				});
 
-				root
-					.querySelectorAll<HTMLButtonElement>(
-						"[data-action-editor-delete-action-group]",
-					)
-					.forEach((deleteButton) => {
-						deleteButton.addEventListener("click", () => {
-							const actionGroupId =
-								deleteButton.dataset.actionEditorDeleteActionGroup;
-
-							if (!actionGroupId) {
-								return;
-							}
-
-							applyLocalPreferenceUpdate(() =>
-								preferencesService.deleteCreatedActionGroup(actionGroupId),
-							);
-							syncMarkup();
-						});
-					});
 			} else if (
 				activeActionEditorAssetsPage === "picker" &&
 				activeActionEditorPickerSlot
@@ -5281,7 +5387,9 @@ export function mountPetConsoleApp(
 	return () => {
 		galleryRootEventsController?.abort();
 		suiteRootEventsController?.abort();
+		actionGroupMenuRootEventsController?.abort();
 		suiteRootEventsController = null;
+		actionGroupMenuRootEventsController = null;
 		clearDividerDragListeners();
 		clearActionEditorOncePreviewTimers();
 		unsubscribePreferences();

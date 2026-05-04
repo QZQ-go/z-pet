@@ -4002,7 +4002,7 @@ describe("pet-console-app", () => {
 		);
 
 		expect(openButton).not.toBeNull();
-		expect(openButton?.textContent).toContain("自定义动作组");
+		expect(openButton?.textContent).toContain("增加动作组");
 
 		openButton?.click();
 
@@ -4010,7 +4010,7 @@ describe("pet-console-app", () => {
 			root.querySelector("[data-action-editor-create-group-form]"),
 		).not.toBeNull();
 		expect(
-			root.querySelector("[data-action-editor-create-group-slot]"),
+			root.querySelector("[data-action-editor-create-group-state-group]"),
 		).not.toBeNull();
 		expect(root.querySelector("[data-action-editor-list-toolbar]")).toBeNull();
 	});
@@ -4070,7 +4070,7 @@ describe("pet-console-app", () => {
 				?.classList.contains("pet-action-editor-create-group-page__name-field"),
 		).toBe(true);
 		expect(
-			parameterColumn.querySelector("[data-action-editor-create-group-slot]"),
+			parameterColumn.querySelector("[data-action-editor-create-group-state-group]"),
 		).not.toBeNull();
 		expect(
 			parameterColumn.querySelector("[data-action-editor-create-group-template]"),
@@ -4107,7 +4107,7 @@ describe("pet-console-app", () => {
 		expect(root.querySelector("[data-action-editor-list-toolbar]")).not.toBeNull();
 	});
 
-	it("limits custom action-group slots to free-activity model groups", () => {
+	it("locks created action groups to the free-activity state group", () => {
 		const root = document.createElement("div");
 
 		mountPetConsoleApp(root, {
@@ -4115,26 +4115,31 @@ describe("pet-console-app", () => {
 			storage: createStorageStub(),
 		});
 		const form = openActionEditorCreateGroupForm(root);
-		const slotSelect = form.querySelector<HTMLSelectElement>(
-			"[data-action-editor-create-group-slot]",
+		const stateGroupSelect = form.querySelector<HTMLSelectElement>(
+			"[data-action-editor-create-group-state-group]",
 		);
 
-		if (!slotSelect) {
-			throw new Error("Expected custom action-group slot select to mount");
+		if (!stateGroupSelect) {
+			throw new Error("Expected action-group state selector to mount");
 		}
 
-		expect(Array.from(slotSelect.options).map((option) => option.value)).toEqual([
-			"rest-phone",
-			"rest-tiptoe",
-			"rest-popsicle",
-			"rest-looking",
+		expect(stateGroupSelect.disabled).toBe(true);
+		expect(stateGroupSelect.value).toBe("free-activity");
+		expect(
+			form.querySelector('[for="action-editor-create-group-state-group"]')
+				?.textContent,
+		).toContain("归属状态组");
+		expect(Array.from(stateGroupSelect.options).map((option) => option.value)).toEqual([
+			"free-activity",
+			"expression",
+			"user-feedback",
 		]);
-		expect(Array.from(slotSelect.options).map((option) => option.value)).not.toContain(
-			"working",
-		);
-		expect(Array.from(slotSelect.options).map((option) => option.value)).not.toContain(
-			"feedback-shy",
-		);
+		expect(Array.from(stateGroupSelect.options).map((option) => option.disabled)).toEqual([
+			false,
+			true,
+			true,
+		]);
+		expect(form.querySelector("[data-action-editor-create-group-slot]")).toBeNull();
 	});
 
 	it("offers all runtime templates when creating a custom free-activity action group", () => {
@@ -4146,9 +4151,6 @@ describe("pet-console-app", () => {
 			storage,
 		});
 		const form = openActionEditorCreateGroupForm(root);
-		const slotSelect = form.querySelector<HTMLSelectElement>(
-			"[data-action-editor-create-group-slot]",
-		);
 		const templateSelect = form.querySelector<HTMLSelectElement>(
 			"[data-action-editor-create-group-template]",
 		);
@@ -4156,7 +4158,7 @@ describe("pet-console-app", () => {
 			"[data-action-editor-create-group-submit]",
 		);
 
-		if (!slotSelect || !templateSelect || !submitButton) {
+		if (!templateSelect || !submitButton) {
 			throw new Error("Expected custom action-group form controls to mount");
 		}
 
@@ -4169,13 +4171,11 @@ describe("pet-console-app", () => {
 
 		templateSelect.value = "panic-shake";
 		templateSelect.dispatchEvent(new Event("change", { bubbles: true }));
-		slotSelect.value = "rest-tiptoe";
-		slotSelect.dispatchEvent(new Event("change", { bubbles: true }));
 		submitButton.click();
 
 		expect(loadPetPreferences(storage).createdActionGroups[0]).toMatchObject({
 			stateGroupId: "free-activity",
-			visualSlot: "rest-tiptoe",
+			visualSlot: "rest-phone",
 			selectedAppliedActionId: "panic-shake",
 		});
 	});
@@ -4211,8 +4211,8 @@ describe("pet-console-app", () => {
 		const imagePreviewTrigger = form.querySelector<HTMLButtonElement>(
 			"[data-action-editor-create-group-image-preview-trigger]",
 		);
-		const slotSelect = form.querySelector<HTMLSelectElement>(
-			"[data-action-editor-create-group-slot]",
+		const stateGroupSelect = form.querySelector<HTMLSelectElement>(
+			"[data-action-editor-create-group-state-group]",
 		);
 		const templateSelect = form.querySelector<HTMLSelectElement>(
 			"[data-action-editor-create-group-template]",
@@ -4227,7 +4227,7 @@ describe("pet-console-app", () => {
 		if (
 			!nameInput ||
 			!imagePreviewTrigger ||
-			!slotSelect ||
+			!stateGroupSelect ||
 			!templateSelect ||
 			!durationInput ||
 			!submitButton
@@ -4236,8 +4236,7 @@ describe("pet-console-app", () => {
 		}
 
 		nameInput.value = "摸鱼伸展";
-		slotSelect.value = "rest-tiptoe";
-		slotSelect.dispatchEvent(new Event("change", { bubbles: true }));
+		expect(stateGroupSelect.value).toBe("free-activity");
 		templateSelect.value = "soft-breath";
 		templateSelect.dispatchEvent(new Event("change", { bubbles: true }));
 		durationInput.value = "7500";
@@ -4280,16 +4279,16 @@ describe("pet-console-app", () => {
 		expect(savedGroup).toMatchObject({
 			name: "摸鱼伸展",
 			stateGroupId: "free-activity",
-			visualSlot: "rest-tiptoe",
+			visualSlot: "rest-phone",
 			imageSrc: "data:image/png;base64,custom-rest",
 			durationMs: 7500,
 			selectedAppliedActionId: "soft-breath",
 		});
 		expect(savedGroup?.id).toMatch(/^created-free-activity-/u);
-		expect(loadPetPreferences(storage).appearanceSources["rest-tiptoe"]).toBeUndefined();
+		expect(loadPetPreferences(storage).appearanceSources["rest-phone"]).toBeUndefined();
 		expect(root.querySelector("[data-action-editor-create-group-form]")).toBeNull();
 		const createdCard = root.querySelector<HTMLElement>(
-			'[data-action-editor-action-card="rest-tiptoe"][data-action-editor-action-card-source="user"]',
+			'[data-action-editor-action-card="rest-phone"][data-action-editor-action-card-source="user"]',
 		);
 
 		expect(createdCard).not.toBeNull();
@@ -4331,7 +4330,7 @@ describe("pet-console-app", () => {
 		expect(createdCard.querySelector("[data-action-editor-duration]")).toBeNull();
 		expect(createdCard.querySelector("[data-action-editor-action-template]")).toBeNull();
 		expect(createdCard.querySelector("[data-action-editor-choose-library]")).toBeNull();
-		expect(createdCard.textContent).toContain("受控自定义动作组");
+		expect(createdCard.textContent).toContain("受控新增动作组");
 	});
 
 	it("shows delete only for user-created action-group cards", () => {
@@ -4377,6 +4376,79 @@ describe("pet-console-app", () => {
 				'[data-action-editor-delete-action-group="user-rest-delete-test"]',
 			),
 		).not.toBeNull();
+		expect(systemCard?.querySelector("[data-action-editor-action-group-menu-trigger]")).toBeNull();
+		expect(
+			userCard?.querySelector(
+				'[data-action-editor-action-group-menu-trigger="user-rest-delete-test"]',
+			),
+		).not.toBeNull();
+	});
+
+	it("toggles and dismisses the user-created action-group card menu", () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		document.body.append(root);
+
+		savePetPreferences(storage, {
+			petScale: 1,
+			restConfig: DEFAULT_PET_REST_CONFIG,
+			appearanceSources: {},
+			actionEditorActionGroupSettings: {},
+			createdActionGroups: [
+				{
+					id: "user-rest-menu-test",
+					name: "菜单动作组",
+					stateGroupId: "free-activity",
+					visualSlot: "rest-phone",
+					durationMs: 6400,
+					selectedAppliedActionId: null,
+				},
+			],
+			galleryItems: [],
+			gallerySystemItemNames: {},
+			dividerPercent: 50,
+		});
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+		openActionEditorAssetsPanel(root);
+
+		const menuTrigger = root.querySelector<HTMLButtonElement>(
+			'[data-action-editor-action-group-menu-trigger="user-rest-menu-test"]',
+		);
+		const menu = root.querySelector<HTMLElement>(
+			'[data-action-editor-action-group-menu="user-rest-menu-test"]',
+		);
+
+		if (!menuTrigger || !menu) {
+			throw new Error("Expected action group menu controls to mount");
+		}
+
+		expect(menu.hidden).toBe(true);
+		expect(menuTrigger.getAttribute("aria-expanded")).toBe("false");
+
+		menuTrigger.click();
+
+		expect(menu.hidden).toBe(false);
+		expect(menuTrigger.getAttribute("aria-expanded")).toBe("true");
+		expect(menu.textContent).toContain("删除动作组");
+
+		root.querySelector<HTMLElement>(".pet-console-sidebar__intro")?.click();
+
+		expect(menu.hidden).toBe(true);
+		expect(menuTrigger.getAttribute("aria-expanded")).toBe("false");
+
+		menuTrigger.click();
+		expect(menu.hidden).toBe(false);
+
+		menuTrigger.dispatchEvent(
+			new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+		);
+
+		expect(menu.hidden).toBe(true);
+		expect(menuTrigger.getAttribute("aria-expanded")).toBe("false");
 	});
 
 	it("deletes a user-created action group through the preferences service flow", () => {
