@@ -18,6 +18,7 @@ export interface PetActionEditorModelInput {
 	appearanceSources: Partial<Record<PetVisualSlot, string>>;
 	actionGroupSettings: Partial<Record<PetVisualSlot, PetActionGroupSetting>>;
 	createdActionGroups?: PetActionEditorCreatedActionGroupInput[];
+	removedActionEditorActionGroupIds?: string[];
 }
 
 export interface PetActionEditorCreatedActionGroupInput {
@@ -278,6 +279,13 @@ const ACTION_EDITOR_ACTION_GROUP_SLOT_BY_ID = Object.fromEntries(
 
 const APPROVED_CREATED_ACTION_GROUP_STATE_GROUP_ID: PetActionEditorStateGroupId =
 	"free-activity";
+
+const REMOVABLE_BUILT_IN_ACTION_EDITOR_ACTION_GROUP_IDS = new Set<string>([
+	"rest-phone",
+	"rest-tiptoe",
+	"rest-popsicle",
+	"rest-looking",
+]);
 
 function isApprovedCreatedActionGroup(
 	createdActionGroup: PetActionEditorCreatedActionGroupInput,
@@ -543,8 +551,17 @@ export function createDesktopPetActionEditorModel({
 	appearanceSources,
 	actionGroupSettings,
 	createdActionGroups = [],
+	removedActionEditorActionGroupIds = [],
 }: PetActionEditorModelInput): PetActionEditorModel {
-	const builtInActionGroups = ACTION_EDITOR_ACTION_GROUP_DEFINITIONS.map(
+	const removedActionGroupIds = new Set(
+		removedActionEditorActionGroupIds.filter((id) =>
+			REMOVABLE_BUILT_IN_ACTION_EDITOR_ACTION_GROUP_IDS.has(id),
+		),
+	);
+	const visibleActionGroupDefinitions = ACTION_EDITOR_ACTION_GROUP_DEFINITIONS.filter(
+		(definition) => !removedActionGroupIds.has(definition.id),
+	);
+	const builtInActionGroups = visibleActionGroupDefinitions.map(
 		(definition) =>
 			createActionEditorActionGroup(
 				definition,
@@ -553,12 +570,12 @@ export function createDesktopPetActionEditorModel({
 			),
 	);
 	const firstFreeActivityGroupIndex =
-		ACTION_EDITOR_ACTION_GROUP_DEFINITIONS.findIndex(
+		visibleActionGroupDefinitions.findIndex(
 			(definition) =>
 				definition.behaviorState ===
 				APPROVED_CREATED_ACTION_GROUP_STATE_GROUP_ID,
 		);
-	const freeActivityGroupCount = ACTION_EDITOR_ACTION_GROUP_DEFINITIONS.filter(
+	const freeActivityGroupCount = visibleActionGroupDefinitions.filter(
 		(definition) =>
 			definition.behaviorState === APPROVED_CREATED_ACTION_GROUP_STATE_GROUP_ID,
 	).length;

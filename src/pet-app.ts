@@ -146,12 +146,14 @@ export function createPetRuntimeProjection({
 	appearanceSources,
 	actionEditorActionGroupSettings,
 	createdActionGroups = [],
+	removedActionEditorActionGroupIds = [],
 }: {
 	appearanceSources: Partial<Record<PetVisualSlot, string>>;
 	actionEditorActionGroupSettings: Partial<
 		Record<PetVisualSlot, PetActionGroupSetting>
 	>;
 	createdActionGroups?: PetActionEditorCreatedActionGroupInput[];
+	removedActionEditorActionGroupIds?: string[];
 }): {
 	freeActivityActionGroups: PetActionEditorActionGroup[];
 	selectedAppliedActionIds: Partial<Record<PetVisualSlot, string | null>>;
@@ -160,6 +162,7 @@ export function createPetRuntimeProjection({
 		appearanceSources,
 		actionGroupSettings: actionEditorActionGroupSettings,
 		createdActionGroups,
+		removedActionEditorActionGroupIds,
 	});
 
 	return {
@@ -262,6 +265,8 @@ export function mountPetApp(
 		actionEditorActionGroupSettings:
 			initialPreferences.actionEditorActionGroupSettings,
 		createdActionGroups: initialPreferences.createdActionGroups,
+		removedActionEditorActionGroupIds:
+			initialPreferences.removedActionEditorActionGroupIds ?? [],
 	});
 	let activeRestConfig = { ...initialPreferences.restConfig };
 	let activeAppearanceSources = createSuiteScopedAppearanceSources({
@@ -572,6 +577,8 @@ export function mountPetApp(
 			actionEditorActionGroupSettings:
 				nextPreferences.actionEditorActionGroupSettings,
 			createdActionGroups: nextPreferences.createdActionGroups,
+			removedActionEditorActionGroupIds:
+				nextPreferences.removedActionEditorActionGroupIds ?? [],
 		});
 		const nextAppearance = applySavedAppearanceSources(
 			appearance,

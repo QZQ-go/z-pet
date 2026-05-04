@@ -194,6 +194,39 @@ describe("pet-action-editor-model", () => {
 		});
 	});
 
+	it("filters removed built-in free-activity action groups while preserving idle", () => {
+		const model = createDesktopPetActionEditorModel({
+			appearanceSources: {},
+			actionGroupSettings: {},
+			removedActionEditorActionGroupIds: ["rest-phone", "idle"],
+			createdActionGroups: [
+				{
+					id: "user-rest-1",
+					stateGroupId: "free-activity",
+					visualSlot: "rest-phone",
+					durationMs: 6400,
+					selectedAppliedActionId: null,
+				},
+			],
+		});
+
+		expect(model.actionGroups.map((group) => group.id)).toEqual([
+			"idle",
+			"rest-tiptoe",
+			"rest-popsicle",
+			"rest-looking",
+			"user-rest-1",
+			"feedback-head-pat",
+			"feedback-shy",
+			"feedback-phone-call",
+			"expression",
+			"expression-singing",
+			"expression-crying",
+			"expression-angry",
+			"working",
+		]);
+	});
+
 	it("lets created free-activity groups choose any runtime action template", () => {
 		const model = createModelWithCreatedActionGroups([
 			{

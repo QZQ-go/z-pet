@@ -2025,6 +2025,22 @@ describe('pet-app', () => {
     ]);
   });
 
+  it('removes built-in free-activity groups from the runtime-facing candidate list', () => {
+    const projection = createPetRuntimeProjection({
+      appearanceSources: {},
+      actionEditorActionGroupSettings: {},
+      createdActionGroups: [],
+      removedActionEditorActionGroupIds: ['rest-phone'],
+    });
+
+    expect(projection.freeActivityActionGroups.map((group) => group.id)).toEqual([
+      'rest-tiptoe',
+      'rest-popsicle',
+      'rest-looking',
+    ]);
+    expect(projection.selectedAppliedActionIds.idle).toBeNull();
+  });
+
   it('derives runtime selected action ids from the actionEditor summary instead of raw editable selections', () => {
     const projection = createPetRuntimeProjection({
       appearanceSources: {},
