@@ -1,3 +1,4 @@
+import { validateRuntimeActionMotionContract } from './pet-motion-contract';
 import {
 	getPetActionReviewDefinitionById,
 	PET_ACTION_REVIEW_CANONICAL_ITEMS,
@@ -5,7 +6,6 @@ import {
 	type PetActionReviewCanonicalItem,
 	type PetActionReviewDefinition,
 } from './pet-playground-action-review-model';
-import { validateRuntimeActionMotionContract } from './pet-motion-contract';
 import type { PetMode } from './pet-state';
 
 export type PetAppliedActionTriggerType = 'automatic' | 'manual';
@@ -149,6 +149,29 @@ export function getAppliedPetActionsForMode(mode: PetMode): PetAppliedPetAction[
 	}
 
 	return [...slotLocalActions, globalIdleFallback];
+}
+
+export function getFreeActivityActionTemplateCatalog(): PetAppliedPetAction[] {
+	return [...PET_APPLIED_PET_ACTIONS];
+}
+
+export function adaptAppliedPetActionForMode(
+	reviewActionId: string,
+	mode: PetMode,
+): PetAppliedPetAction | null {
+	const actionTemplate = getFreeActivityActionTemplateCatalog().find(
+		(action) => action.reviewActionId === reviewActionId,
+	);
+
+	if (!actionTemplate) {
+		return null;
+	}
+
+	return {
+		...actionTemplate,
+		mode,
+		triggerType: inferAppliedActionTriggerType(mode),
+	};
 }
 
 export function getAppliedPetActionForMode(

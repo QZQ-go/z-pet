@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+	adaptAppliedPetActionForMode,
 	getAppliedPetActionsForMode,
+	getFreeActivityActionTemplateCatalog,
 	PET_APPLIED_PET_ACTIONS,
 	resolveDefaultAppliedActionIdForMode,
 } from './pet-applied-actions';
@@ -87,5 +89,27 @@ describe('pet-applied-actions', () => {
 		expect(resolveDefaultAppliedActionIdForMode('feedback-shy')).toBe('smug-tilt');
 		expect(resolveDefaultAppliedActionIdForMode('expression')).toBe('expression-pop');
 		expect(resolveDefaultAppliedActionIdForMode('working')).toBe('stumble-bounce');
+	});
+
+	it('exposes every runtime action template for custom free-activity groups', () => {
+		expect(getFreeActivityActionTemplateCatalog().map((action) => action.reviewActionId)).toEqual(
+			PET_APPLIED_PET_ACTIONS.map((action) => action.reviewActionId),
+		);
+		expect(getFreeActivityActionTemplateCatalog().map((action) => action.reviewActionId)).toContain('panic-shake');
+		expect(getFreeActivityActionTemplateCatalog().map((action) => action.reviewActionId)).toContain('thinking-tilt');
+	});
+
+	it('adapts a chosen template onto the free-activity target mode', () => {
+		const adaptedAction = adaptAppliedPetActionForMode('panic-shake', 'rest-phone');
+
+		expect(adaptedAction).toMatchObject({
+			reviewActionId: 'panic-shake',
+			mode: 'rest-phone',
+			label: '害羞抖动',
+			playbackMode: 'once',
+			effectPresets: ['alert-pop', 'micro-tilt'],
+		});
+		expect(adaptedAction?.definition.baseSlot).toBe('feedback-shy');
+		expect(adaptAppliedPetActionForMode('missing-template', 'rest-phone')).toBeNull();
 	});
 });
