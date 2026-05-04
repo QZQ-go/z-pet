@@ -1169,6 +1169,20 @@ function getAnimationDurationMs(animationPattern: RegExp): number {
 	      /min-width:\s*132px;/,
 	      /padding:\s*4px;/,
 	    ]);
+	    expectRuleContains('.pet-action-editor-action-card__menu-trigger', [
+	      /width:\s*30px;/,
+	      /min-width:\s*30px;/,
+	      /min-height:\s*30px;/,
+	      /backdrop-filter:\s*blur\(14px\)\s+saturate\(130%\);/,
+	    ]);
+	    expectRuleContains('.pet-action-editor-action-card__menu', [
+	      /position:\s*absolute;/,
+	      /top:\s*38px;/,
+	      /right:\s*0;/,
+	      /min-width:\s*132px;/,
+	      /padding:\s*4px;/,
+	      /border-radius:\s*12px;/,
+	    ]);
 	    expectRuleContains('.pet-gallery-card__caption', [
 	      /margin:\s*0;/,
 	      /padding:\s*0\s+4px;/,
