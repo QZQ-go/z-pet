@@ -4654,6 +4654,7 @@ export function mountPetConsoleApp(
 				});
 				templateSelect.addEventListener("change", () => {
 					syncCustomActionGroupDraftFromControls();
+					syncMarkup();
 				});
 				imagePreviewTrigger.addEventListener("click", () => {
 					if (!syncCustomActionGroupDraftFromControls()) {

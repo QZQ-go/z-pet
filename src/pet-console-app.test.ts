@@ -4082,6 +4082,65 @@ describe("pet-console-app", () => {
 		expect(submitButton.textContent?.trim()).toBe("提交动作组");
 	});
 
+	it("updates the custom action-group preview when changing an action template", () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+		const form = openActionEditorCreateGroupForm(root);
+		const templateSelect = form.querySelector<HTMLSelectElement>(
+			"[data-action-editor-create-group-template]",
+		);
+		const initialPreviewImage = form.querySelector<HTMLImageElement>(
+			"[data-action-editor-create-group-image-preview]",
+		);
+
+		if (!templateSelect || !initialPreviewImage) {
+			throw new Error("Expected custom action-group template preview controls to mount");
+		}
+
+		expectActionEditorRuntimePreview(form, {
+			actionEditorPreviewStage: "runtime-action",
+			runtimePreview: "action",
+			appliedActionId: "paw-tap",
+			playbackMode: "once",
+			effectPresets: "overshoot-bounce micro-tilt",
+		});
+		expect(initialPreviewImage.dataset.settingsPreview).toBe("rest-phone");
+		const initialPreviewSrc = initialPreviewImage.src;
+
+		templateSelect.value = "stretch-pop";
+		templateSelect.dispatchEvent(new Event("change", { bubbles: true }));
+
+		const updatedForm = root.querySelector<HTMLFormElement>(
+			"[data-action-editor-create-group-form]",
+		);
+		const updatedPreviewImage = updatedForm?.querySelector<HTMLImageElement>(
+			"[data-action-editor-create-group-image-preview]",
+		);
+		const updatedTemplateSelect = updatedForm?.querySelector<HTMLSelectElement>(
+			"[data-action-editor-create-group-template]",
+		);
+
+		if (!updatedForm || !updatedPreviewImage || !updatedTemplateSelect) {
+			throw new Error("Expected updated custom action-group form preview to mount");
+		}
+
+		expect(updatedTemplateSelect.value).toBe("stretch-pop");
+		expectActionEditorRuntimePreview(updatedForm, {
+			actionEditorPreviewStage: "runtime-action",
+			runtimePreview: "action",
+			appliedActionId: "stretch-pop",
+			playbackMode: "once",
+			effectPresets: "overshoot-bounce scale-pulse",
+		});
+		expect(updatedPreviewImage.dataset.settingsPreview).toBe("rest-phone");
+		expect(updatedPreviewImage.src).toBe(initialPreviewSrc);
+	});
+
 	it("cancels the custom action-group form without saving", () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
