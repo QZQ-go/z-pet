@@ -1183,6 +1183,10 @@ function getAnimationDurationMs(animationPattern: RegExp): number {
 	      /padding:\s*4px;/,
 	      /border-radius:\s*12px;/,
 	    ]);
+	    expectRuleContains('.pet-context-menu__action:disabled', [
+	      /cursor:\s*not-allowed;/,
+	      /opacity:\s*0\.46;/,
+	    ]);
 	    expectRuleContains('.pet-gallery-card__caption', [
 	      /margin:\s*0;/,
 	      /padding:\s*0\s+4px;/,

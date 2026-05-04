@@ -706,6 +706,28 @@ body[data-playground-selection="text"] {
   border-color: transparent;
 }
 
+.pet-context-menu__action:disabled {
+  cursor: not-allowed;
+  opacity: 0.46;
+}
+
+.pet-context-menu__action[aria-disabled="true"] {
+  cursor: not-allowed;
+  opacity: 0.46;
+}
+
+.pet-context-menu__action:disabled:hover {
+  background: transparent;
+  color: var(--pet-context-menu-text);
+  border-color: transparent;
+}
+
+.pet-context-menu__action[aria-disabled="true"]:hover {
+  background: transparent;
+  color: var(--pet-context-menu-text);
+  border-color: transparent;
+}
+
 .pet-resize-action:focus-visible {
   outline: none;
   background: rgba(15, 23, 42, 0.08);
