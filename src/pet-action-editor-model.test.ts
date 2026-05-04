@@ -194,6 +194,49 @@ describe("pet-action-editor-model", () => {
 		});
 	});
 
+	it("lets created free-activity groups choose any runtime action template", () => {
+		const model = createModelWithCreatedActionGroups([
+			{
+				id: "user-rest-phone-panic",
+				name: "慌乱摸鱼",
+				stateGroupId: "free-activity",
+				visualSlot: "rest-phone",
+				durationMs: 7000,
+				selectedAppliedActionId: "panic-shake",
+			},
+		]);
+		const createdGroup = model.actionGroups.find(
+			(group) => group.id === "user-rest-phone-panic",
+		);
+		const builtInRestPhone = model.actionGroups.find((group) => group.id === "rest-phone");
+
+		expect(createdGroup).toMatchObject({
+			source: "user",
+			slot: "rest-phone",
+			editable: {
+				selectedAppliedActionId: "panic-shake",
+			},
+			summary: {
+				selectedAppliedActionId: "panic-shake",
+				runtimeSelectedAppliedActionId: "panic-shake",
+				selectedAppliedActionLabel: "害羞抖动",
+				previewRuntimePlaybackType: "once",
+			},
+		});
+		expect(createdGroup?.summary.availableAppliedActions).toContainEqual({
+			id: "panic-shake",
+			label: "害羞抖动",
+		});
+		expect(createdGroup?.summary.availableAppliedActions).toContainEqual({
+			id: "thinking-tilt",
+			label: "思考歪头",
+		});
+		expect(builtInRestPhone?.summary.availableAppliedActions).toEqual([
+			{ id: "paw-tap", label: "爪爪轻点" },
+			{ id: "soft-breath", label: "静息" },
+		]);
+	});
+
 	it("ignores created action-group instances outside approved free-activity scope", () => {
 		const model = createModelWithCreatedActionGroups([
 			{

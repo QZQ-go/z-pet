@@ -1,10 +1,13 @@
 import type { PetVisualSlot } from "./pet-appearance";
 import {
+	adaptAppliedPetActionForMode,
 	getAppliedPetActionsForMode,
+	getFreeActivityActionTemplateCatalog,
+	type PetAppliedPetAction,
 	resolveDefaultAppliedActionIdForMode,
 } from "./pet-applied-actions";
-import { resolveAppliedActionLivePlaybackMode } from "./pet-motion-lifecycle";
 import { getRequiredMotionDurationMsForPresets } from "./pet-motion-contract";
+import { resolveAppliedActionLivePlaybackMode } from "./pet-motion-lifecycle";
 
 export interface PetActionGroupSetting {
 	durationMs: number;
@@ -35,7 +38,8 @@ const ACTION_EDITOR_STATE_GROUP_IDS = [
 	"working",
 ] as const;
 
-export type PetActionEditorStateGroupId = (typeof ACTION_EDITOR_STATE_GROUP_IDS)[number];
+export type PetActionEditorStateGroupId =
+	(typeof ACTION_EDITOR_STATE_GROUP_IDS)[number];
 export type PetActionEditorActionGroupId = string;
 
 export interface PetActionEditorActionGroupDefinition {
@@ -324,13 +328,15 @@ function createCreatedActionEditorActionGroup(
 		durationMs: createdActionGroup.durationMs,
 		selectedAppliedActionId: createdActionGroup.selectedAppliedActionId,
 		imageSrc: createdActionGroup.imageSrc,
-		isCustomized: (createdActionGroup.imageSrc?.trim().length ?? 0) > 0 ||
+		isCustomized:
+			(createdActionGroup.imageSrc?.trim().length ?? 0) > 0 ||
 			typeof appearanceSources[createdActionGroup.visualSlot] === "string",
 	} satisfies PetActionEditorActionGroupEditableProjection;
 	const summary = createActionGroupSummary(
 		createdActionGroup.visualSlot,
 		definition,
 		editableProjection,
+		{ useFreeActivityTemplateCatalog: true },
 	);
 	const editable = {
 		...editableProjection,
@@ -413,8 +419,15 @@ function createActionGroupSummary(
 	slot: PetVisualSlot,
 	definition: PetActionEditorActionGroupDefinition,
 	editable: PetActionEditorActionGroupEditableProjection,
+	options: { useFreeActivityTemplateCatalog?: boolean } = {},
 ): PetActionEditorActionGroupSummary {
-	const appliedActions = getAppliedPetActionsForMode(slot);
+	const appliedActions = options.useFreeActivityTemplateCatalog
+		? getFreeActivityActionTemplateCatalog()
+				.map((action) =>
+					adaptAppliedPetActionForMode(action.reviewActionId, slot),
+				)
+				.filter((action): action is PetAppliedPetAction => action !== null)
+		: getAppliedPetActionsForMode(slot);
 	const availableAppliedActions = appliedActions.map((action) => ({
 		id: action.reviewActionId,
 		label: resolveActionEditorAppliedActionLabel(slot, action.label),
@@ -453,7 +466,8 @@ function createActionGroupSummary(
 		selectedAppliedAction?.playbackMode ?? null;
 	const previewTemplatePlaybackType =
 		previewAppliedAction?.playbackMode ?? null;
-	const previewRuntimePlaybackType = resolveAppliedActionLivePlaybackMode(previewAppliedAction);
+	const previewRuntimePlaybackType =
+		resolveAppliedActionLivePlaybackMode(previewAppliedAction);
 	const runtimeSelectedAppliedActionId = shouldKeepNullSelection
 		? null
 		: (selectedAppliedAction?.reviewActionId ?? null);
@@ -551,7 +565,10 @@ export function createDesktopPetActionEditorModel({
 	const approvedCreatedActionGroups = createdActionGroups
 		.filter(isApprovedCreatedActionGroup)
 		.map((createdActionGroup) =>
-			createCreatedActionEditorActionGroup(createdActionGroup, appearanceSources),
+			createCreatedActionEditorActionGroup(
+				createdActionGroup,
+				appearanceSources,
+			),
 		);
 
 	if (firstFreeActivityGroupIndex === -1 || freeActivityGroupCount === 0) {
