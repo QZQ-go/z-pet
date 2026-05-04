@@ -232,6 +232,47 @@ describe('createPetOrchestrator', () => {
 		expect(orchestrator.getMode()).toBe('working');
 	});
 
+	it('adapts a selected cross-slot template when entering a free-activity mode', () => {
+		const orchestrator = createPetOrchestrator({
+			initialMode: 'idle',
+			selectedAppliedActionIds: { 'rest-phone': 'panic-shake' },
+		});
+
+		expect(orchestrator.handleIntent({ type: 'scheduler-enter-rest', target: 'rest-phone' })).toEqual({
+			from: 'idle',
+			to: 'rest-phone',
+			visualSlot: 'rest-phone',
+			animateFlip: true,
+			returnTo: 'idle',
+			appliedAction: expect.objectContaining({
+				reviewActionId: 'panic-shake',
+				mode: 'rest-phone',
+				label: '害羞抖动',
+			}),
+		});
+		expect(orchestrator.getMode()).toBe('rest-phone');
+	});
+
+	it('keeps non-rest selected templates slot-local instead of adapting arbitrary templates', () => {
+		const orchestrator = createPetOrchestrator({
+			initialMode: 'idle',
+			selectedAppliedActionIds: { working: 'panic-shake' },
+		});
+
+		expect(orchestrator.handleIntent({ type: 'toggle-working' })).toEqual({
+			from: 'idle',
+			to: 'working',
+			visualSlot: 'working',
+			animateFlip: true,
+			returnTo: null,
+			appliedAction: expect.objectContaining({
+				reviewActionId: 'stumble-bounce',
+				mode: 'working',
+				label: '踉跄回弹',
+			}),
+		});
+	});
+
   it('returns from a feedback pose back to the idle mainline state', () => {
     const orchestrator = createPetOrchestrator({ initialMode: 'working' });
 
