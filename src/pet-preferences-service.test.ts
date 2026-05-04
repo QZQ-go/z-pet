@@ -201,6 +201,25 @@ describe('createPetPreferencesService', () => {
 		expect(service.getSnapshot().createdActionGroups.map((group) => group.id)).toEqual(['user-rest-2']);
 	});
 
+	it('marks a built-in free-activity action group removed from the active suite', () => {
+		const service = createPetPreferencesService({ storage: createStorageStub() });
+
+		const updated = service.deleteActionEditorActionGroup('rest-phone');
+
+		expect(updated.removedActionEditorActionGroupIds).toEqual(['rest-phone']);
+		expect(service.getSnapshot().removedActionEditorActionGroupIds).toEqual(['rest-phone']);
+	});
+
+	it('keeps idle unchanged when action group deletion is requested', () => {
+		const service = createPetPreferencesService({ storage: createStorageStub() });
+		const before = service.getSnapshot();
+
+		const updated = service.deleteActionEditorActionGroup('idle');
+
+		expect(updated).toEqual(before);
+		expect(service.getSnapshot()).toEqual(before);
+	});
+
 	it('keeps preferences unchanged when deleting a missing created action group', () => {
 		const service = createPetPreferencesService({ storage: createStorageStub() });
 		const before = service.getSnapshot();
