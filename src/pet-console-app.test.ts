@@ -4392,7 +4392,7 @@ describe("pet-console-app", () => {
 		expect(createdCard.textContent).toContain("受控新增动作组");
 	});
 
-	it("shows action-group card menus while enabling delete only for user-created groups", () => {
+	it("shows action-group card menus while enabling delete for free-activity and user-created groups", () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
 
@@ -4441,9 +4441,9 @@ describe("pet-console-app", () => {
 
 		expect(systemMenuTrigger).not.toBeNull();
 		expect(systemDeleteAction).not.toBeNull();
-		expect(systemDeleteAction?.disabled).toBe(true);
-		expect(systemDeleteAction?.getAttribute("aria-disabled")).toBe("true");
-		expect(systemDeleteAction?.getAttribute("title")).toContain("系统动作组不可删除");
+		expect(systemDeleteAction?.disabled).toBe(false);
+		expect(systemDeleteAction?.getAttribute("aria-disabled")).toBeNull();
+		expect(systemDeleteAction?.getAttribute("title")).toBeNull();
 		expect(
 			userDeleteAction,
 		).not.toBeNull();
@@ -4600,6 +4600,38 @@ describe("pet-console-app", () => {
 			),
 		).toBeNull();
 		expect(root.textContent).not.toContain("可删除动作组");
+	});
+
+	it("deletes a built-in free-activity action group through the preferences service flow", () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+		openActionEditorAssetsPanel(root);
+
+		const restPhoneDeleteAction = root.querySelector<HTMLButtonElement>(
+			'[data-action-editor-delete-action-group="rest-phone"]',
+		);
+
+		expect(restPhoneDeleteAction).not.toBeNull();
+		expect(restPhoneDeleteAction?.disabled).toBe(false);
+
+		restPhoneDeleteAction?.click();
+
+		expect(loadPetPreferences(storage).removedActionEditorActionGroupIds).toEqual([
+			"rest-phone",
+		]);
+		expect(
+			root.querySelector(
+				'[data-action-editor-action-card="rest-phone"][data-action-editor-action-card-source="system"]',
+			),
+		).toBeNull();
+		expect(
+			root.querySelector('[data-action-editor-delete-action-group="idle"]'),
+		).not.toBeNull();
 	});
 
 	it("does not expose the legacy free-activity add action outside the controlled form", () => {

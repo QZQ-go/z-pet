@@ -2180,6 +2180,11 @@ function renderActionEditorActionCardList({
 	activePage: number;
 	openMenuId: string | null;
 }): string {
+	const canDeleteActionGroup = (
+		actionGroup: PetActionEditorActionGroup,
+	): boolean =>
+		actionGroup.source === "user" ||
+		actionGroup.summary.stateGroupId === "free-activity";
 	const renderActionGroupMenu = ({
 		actionGroupId,
 		canDelete,
@@ -2191,7 +2196,7 @@ function renderActionEditorActionCardList({
 		const menuId = `action-editor-action-group-menu-${actionGroupId}`;
 		const disabledDeleteAttributes = canDelete
 			? ""
-			: ' disabled aria-disabled="true" title="系统动作组不可删除；只有新增动作组可以删除。"';
+			: ' disabled aria-disabled="true" title="该动作组暂不可删除；静息动作组始终保留。"';
 
 		return `
 			<div class="pet-action-editor-action-card__menu-wrap">
@@ -2257,6 +2262,7 @@ function renderActionEditorActionCardList({
 					const cardSummaryMeta = `${groupDefinition.stateGroupName} · ${formatDuration(editable.durationMs)} · ${actionSummary}`;
 					const explanation = `${groupDefinition.description}${groupDefinition.stateGroupRuleSummary}`;
 					const escapedExplanation = escapeHtml(explanation);
+					const canDelete = canDeleteActionGroup(actionGroup);
 
 					if (actionGroup.source === "user") {
 						return `
@@ -2272,7 +2278,7 @@ function renderActionEditorActionCardList({
 												<span data-action-editor-state-tag="${groupDefinition.behaviorState}">${groupDefinition.stateGroupTag}</span>
 												<strong data-settings-status="${actionGroup.id}">User</strong>
 											</div>
-											${renderActionGroupMenu({ actionGroupId: actionGroup.id, canDelete: true })}
+											${renderActionGroupMenu({ actionGroupId: actionGroup.id, canDelete })}
 										</div>
 										<p class="pet-action-editor-action-card__summary-meta" data-action-editor-summary-meta="${actionGroup.id}" data-action-editor-runtime-action-summary="${actionSummary}">${cardSummaryMeta}</p>
 									</div>
@@ -2322,7 +2328,7 @@ function renderActionEditorActionCardList({
 												<span data-action-editor-state-tag="${groupDefinition.behaviorState}">${groupDefinition.stateGroupTag}</span>
 												<strong data-settings-status="${actionGroup.slot}">${statusLabel}</strong>
 											</div>
-											${renderActionGroupMenu({ actionGroupId: actionGroup.id, canDelete: false })}
+											${renderActionGroupMenu({ actionGroupId: actionGroup.id, canDelete })}
 										</div>
 										<p class="pet-action-editor-action-card__summary-meta" data-action-editor-summary-meta="${actionGroup.slot}" data-action-editor-runtime-action-summary="${actionSummary}">${cardSummaryMeta}</p>
 									</div>
@@ -2576,6 +2582,7 @@ function renderConsoleMarkup({
 	appearanceSources,
 	actionEditorActionGroupSettings,
 	createdActionGroups,
+	removedActionEditorActionGroupIds,
 	bundledGalleryItems,
 	gallerySystemItemNames,
 	suiteLibrary,
@@ -2610,6 +2617,7 @@ function renderConsoleMarkup({
 		Record<PetVisualSlot, PetActionGroupSetting>
 	>;
 	createdActionGroups: PetActionEditorCreatedActionGroupInput[];
+	removedActionEditorActionGroupIds: string[];
 	activeSection: PetConsoleSection;
 	openGalleryMenuId: string | null;
 	openSuiteMenuId: string | null;
@@ -2655,6 +2663,7 @@ function renderConsoleMarkup({
 		appearanceSources,
 		actionGroupSettings: actionEditorActionGroupSettings,
 		createdActionGroups,
+		removedActionEditorActionGroupIds,
 	});
 	const actionEditorOverrideSummary = `${actionEditorModel.actionGroups.length} 个动作组 · ${customizedCount} 个图片覆盖`;
 	const activeActionEditorPickerActionGroup =
@@ -3208,6 +3217,8 @@ export function mountPetConsoleApp(
 			appearanceSources: preferences.appearanceSources,
 			actionGroupSettings: preferences.actionEditorActionGroupSettings,
 			createdActionGroups: preferences.createdActionGroups,
+			removedActionEditorActionGroupIds:
+				preferences.removedActionEditorActionGroupIds ?? [],
 		});
 		const slotOptions = getCustomActionGroupSlotOptions(
 			actionEditorModel.actionGroups,
@@ -3517,6 +3528,8 @@ export function mountPetConsoleApp(
 			suiteLibrary: preferences.suiteLibrary,
 			actionEditorActionGroupSettings: preferences.actionEditorActionGroupSettings,
 			createdActionGroups: preferences.createdActionGroups,
+			removedActionEditorActionGroupIds:
+				preferences.removedActionEditorActionGroupIds ?? [],
 			traitsDraft,
 			aiSettings,
 			aiSettingsFormDraft,
@@ -5072,7 +5085,7 @@ export function mountPetConsoleApp(
 						}
 
 						applyLocalPreferenceUpdate(() =>
-							preferencesService.deleteCreatedActionGroup(actionGroupId),
+							preferencesService.deleteActionEditorActionGroup(actionGroupId),
 						);
 						openActionGroupMenuId = null;
 						syncMarkup();
