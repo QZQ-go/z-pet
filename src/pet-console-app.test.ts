@@ -4359,7 +4359,7 @@ describe("pet-console-app", () => {
 		).not.toBeNull();
 	});
 
-	it("renders created custom action-group cards as read-only projections", () => {
+	it("renders created custom action-group cards with the shared editable controls", () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
 
@@ -4386,10 +4386,144 @@ describe("pet-console-app", () => {
 			throw new Error("Expected created custom action-group card to mount");
 		}
 
-		expect(createdCard.querySelector("[data-action-editor-duration]")).toBeNull();
-		expect(createdCard.querySelector("[data-action-editor-action-template]")).toBeNull();
-		expect(createdCard.querySelector("[data-action-editor-choose-library]")).toBeNull();
-		expect(createdCard.textContent).toContain("受控新增动作组");
+		const createdGroup = loadPetPreferences(storage).createdActionGroups[0];
+		if (!createdGroup) {
+			throw new Error("Expected created custom action group to persist");
+		}
+
+		expect(createdCard.dataset.actionEditorActionCardSource).toBe("user");
+		expect(createdCard.dataset.actionEditorActionCardId).toBe(createdGroup.id);
+		expect(
+			createdCard.querySelector(
+				`[data-settings-status="${createdGroup.id}"]`,
+			)?.textContent?.trim(),
+		).toBe("Custom");
+		expect(createdCard.querySelector(".pet-action-editor-action-card__preview-shell")).not.toBeNull();
+		expect(
+			createdCard.querySelector(
+				`[data-action-editor-duration="${createdGroup.id}"]`,
+			),
+		).not.toBeNull();
+		expect(
+			createdCard.querySelector(
+				`[data-action-editor-action-template="${createdGroup.id}"]`,
+			),
+		).not.toBeNull();
+		expect(
+			createdCard.querySelector(
+				`[data-action-editor-choose-library="${createdGroup.id}"]`,
+			),
+		).not.toBeNull();
+		expect(createdCard.textContent).not.toContain("受控新增动作组");
+		expect(createdCard.textContent).not.toContain("User");
+	});
+
+	it("persists user-created rest-phone edits by action group id without changing the system slot settings", () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+
+		savePetPreferences(storage, {
+			petScale: 1,
+			restConfig: DEFAULT_PET_REST_CONFIG,
+			appearanceSources: {
+				"rest-phone": "data:image/png;base64,system-rest-phone",
+			},
+			actionEditorActionGroupSettings: {
+				"rest-phone": {
+					durationMs: 6500,
+					selectedAppliedActionId: "paw-tap",
+				},
+			},
+			createdActionGroups: [
+				{
+					id: "user-rest-phone-edit-test",
+					name: "用户手机动作组",
+					stateGroupId: "free-activity",
+					visualSlot: "rest-phone",
+					imageSrc: "data:image/png;base64,user-rest-phone-initial",
+					durationMs: 7000,
+					selectedAppliedActionId: "soft-breath",
+				},
+			],
+			galleryItems: [
+				{
+					id: "gallery-user-rest-phone-next",
+					name: "用户手机新图",
+					originalImageName: "user-rest-phone-next.webp",
+					userImageName: "",
+					src: "data:image/png;base64,user-rest-phone-next",
+				},
+			],
+			dividerPercent: 50,
+		});
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+		openActionEditorAssetsPanel(root);
+
+		const systemCard = root.querySelector<HTMLElement>(
+			'[data-action-editor-action-card="rest-phone"][data-action-editor-action-card-source="system"]',
+		);
+		const userCard = root.querySelector<HTMLElement>(
+			'[data-action-editor-action-card-id="user-rest-phone-edit-test"][data-action-editor-action-card-source="user"]',
+		);
+		const userDurationInput = userCard?.querySelector<HTMLInputElement>(
+			'[data-action-editor-duration="user-rest-phone-edit-test"]',
+		);
+		const userTemplateSelect = userCard?.querySelector<HTMLSelectElement>(
+			'[data-action-editor-action-template="user-rest-phone-edit-test"]',
+		);
+		const userChooseButton = userCard?.querySelector<HTMLButtonElement>(
+			'[data-action-editor-choose-library="user-rest-phone-edit-test"]',
+		);
+
+		if (!systemCard || !userCard || !userDurationInput || !userTemplateSelect || !userChooseButton) {
+			throw new Error("Expected system and user rest-phone controls to mount");
+		}
+
+		expect(systemCard.querySelector('[data-action-editor-duration="rest-phone"]')).not.toBeNull();
+		expect(userCard.dataset.actionEditorActionCard).toBe("rest-phone");
+		expect(userCard.dataset.actionEditorActionCardSource).toBe("user");
+
+		userDurationInput.value = "8500";
+		userDurationInput.dispatchEvent(new Event("input", { bubbles: true }));
+		userTemplateSelect.value = "panic-shake";
+		userTemplateSelect.dispatchEvent(new Event("change", { bubbles: true }));
+		userChooseButton.click();
+
+		const pickerItem = root.querySelector<HTMLButtonElement>(
+			'[data-action-editor-picker-item="gallery-user-rest-phone-next"]',
+		);
+		if (!pickerItem) {
+			throw new Error("Expected user-created action group image picker item to mount");
+		}
+
+		pickerItem.click();
+
+		const savedPreferences = loadPetPreferences(storage);
+		expect(savedPreferences.createdActionGroups).toEqual([
+			expect.objectContaining({
+				id: "user-rest-phone-edit-test",
+				visualSlot: "rest-phone",
+				imageSrc: "data:image/png;base64,user-rest-phone-next",
+				durationMs: 8500,
+				selectedAppliedActionId: "panic-shake",
+			}),
+		]);
+		expect(savedPreferences.actionEditorActionGroupSettings["rest-phone"]).toEqual({
+			durationMs: 6500,
+			selectedAppliedActionId: "paw-tap",
+		});
+		expect(savedPreferences.appearanceSources["rest-phone"]).toBe(
+			"data:image/png;base64,system-rest-phone",
+		);
+		expect(
+			root.querySelector(
+				'[data-action-editor-action-card-id="user-rest-phone-edit-test"] img[src="data:image/png;base64,user-rest-phone-next"]',
+			),
+		).not.toBeNull();
 	});
 
 	it("shows action-group card menus while enabling delete for free-activity and user-created groups", () => {
