@@ -9,7 +9,11 @@ import {
   sanitizePetAiPersona,
 } from './pet-ai-persona';
 import type { PetVisualSlot } from './pet-appearance';
-import { getAppliedPetActionsForMode } from './pet-applied-actions';
+import {
+	adaptAppliedPetActionForMode,
+	getAppliedPetActionsForMode,
+	getFreeActivityActionTemplateCatalog,
+} from './pet-applied-actions';
 import { type InstalledAssetRegistry, resolveSuiteAppearanceSources } from './pet-asset-registry';
 import { getRequiredMotionDurationMsForPresets } from './pet-motion-contract';
 import {
@@ -504,6 +508,19 @@ function resolveRequiredMotionDurationMs(slot: PetVisualSlot, selectedAppliedAct
 	return action ? getRequiredMotionDurationMsForPresets(action.effectPresets) : 0;
 }
 
+function resolveCreatedActionGroupRequiredMotionDurationMs(
+	slot: PetVisualSlot,
+	selectedAppliedActionId: string | null,
+): number {
+	if (selectedAppliedActionId === null) {
+		return 0;
+	}
+
+	const action = adaptAppliedPetActionForMode(selectedAppliedActionId, slot);
+
+	return action ? getRequiredMotionDurationMsForPresets(action.effectPresets) : 0;
+}
+
 export function sanitizeActionEditorActionGroupSettings(
   value: unknown,
 ): Partial<Record<PetVisualSlot, PetActionGroupSetting>> {
@@ -567,10 +584,10 @@ function sanitizeCreatedActionGroup(
 	const visualSlot = candidate.visualSlot as PetVisualSlot;
 	const selectedAppliedActionId = candidate.selectedAppliedActionId;
 	const resolvedSelectedAppliedActionId = typeof selectedAppliedActionId === 'string'
-		&& getAppliedPetActionsForMode(visualSlot).some((action) => action.reviewActionId === selectedAppliedActionId)
+		&& getFreeActivityActionTemplateCatalog().some((action) => action.reviewActionId === selectedAppliedActionId)
 		? selectedAppliedActionId
 		: null;
-	const requiredMotionDurationMs = resolveRequiredMotionDurationMs(visualSlot, resolvedSelectedAppliedActionId);
+	const requiredMotionDurationMs = resolveCreatedActionGroupRequiredMotionDurationMs(visualSlot, resolvedSelectedAppliedActionId);
 
 	return {
 		id: candidate.id,

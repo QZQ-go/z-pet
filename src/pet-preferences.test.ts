@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_BUNDLED_PET_ASSET_SOURCES } from "./pet-bundled-assets";
+import {
+	createDesktopPetActionEditorModel,
+	type PetActionEditorCreatedActionGroupInput,
+} from "./pet-action-editor-model";
 import { createDefaultPetAiPersona } from "./pet-ai-persona";
+import { DEFAULT_BUNDLED_PET_ASSET_SOURCES } from "./pet-bundled-assets";
 import {
 	DEFAULT_DIVIDER_PERCENT,
 	DEFAULT_PET_SCALE,
@@ -16,10 +20,6 @@ import {
 	savePetPreferences,
 } from "./pet-preferences";
 import { DEFAULT_PET_REST_CONFIG } from "./pet-runtime-contract";
-import {
-	createDesktopPetActionEditorModel,
-	type PetActionEditorCreatedActionGroupInput,
-} from "./pet-action-editor-model";
 
 function createStorageStub(): Storage {
 	const map = new Map<string, string>();
@@ -964,6 +964,48 @@ describe("pet-preferences", () => {
 				visualSlot: "rest-phone",
 				imageSrc: "data:image/png;base64,custom-rest",
 				durationMs: 6400,
+				selectedAppliedActionId: null,
+			},
+		]);
+	});
+
+	it("preserves cross-slot template ids for custom free-activity action groups", () => {
+		const storage = createStorageStub();
+		storage.setItem(
+			PREFERENCES_KEY,
+			JSON.stringify({
+				createdActionGroups: [
+					{
+						id: "user-rest-phone-panic",
+						stateGroupId: "free-activity",
+						visualSlot: "rest-phone",
+						durationMs: 7000,
+						selectedAppliedActionId: "panic-shake",
+					},
+					{
+						id: "user-rest-phone-missing",
+						stateGroupId: "free-activity",
+						visualSlot: "rest-phone",
+						durationMs: 7000,
+						selectedAppliedActionId: "missing-action",
+					},
+				],
+			}),
+		);
+
+		expect(loadPetPreferences(storage).createdActionGroups).toEqual([
+			{
+				id: "user-rest-phone-panic",
+				stateGroupId: "free-activity",
+				visualSlot: "rest-phone",
+				durationMs: 7000,
+				selectedAppliedActionId: "panic-shake",
+			},
+			{
+				id: "user-rest-phone-missing",
+				stateGroupId: "free-activity",
+				visualSlot: "rest-phone",
+				durationMs: 7000,
 				selectedAppliedActionId: null,
 			},
 		]);
