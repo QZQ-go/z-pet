@@ -1,0 +1,86 @@
+import type { AiConnectionDiagnostic, AiConnectionTestRunner } from "./ai-connection-diagnostic"
+import { getAiConnectionEndpointKind, redactAiConnectionBaseURL } from "./ai-connection-diagnostic"
+import { type AiTextStreamRunner, AiTextStreamError } from "./ai-gateway"
+import { createDefaultAiSdkTextStreamRunner } from "./ai-sdk-text-stream-runner"
+
+export type CreateAiSdkConnectionTestRunnerInput = {
+  runTextStream?: AiTextStreamRunner
+}
+
+function getProviderErrorStatusCode(error: unknown): number | undefined {
+  if (typeof error !== "object" || error === null || !("statusCode" in error)) {
+    return undefined
+  }
+
+  return typeof error.statusCode === "number" ? error.statusCode : undefined
+}
+
+function getChatErrorKind(error: unknown): AiConnectionDiagnostic["errorKind"] {
+  if (error instanceof AiTextStreamError) {
+    return error.chatErrorKind
+  }
+
+  const statusCode = getProviderErrorStatusCode(error)
+
+  if (statusCode === 400) {
+    return "unsupported-capability"
+  }
+
+  if (statusCode === 401 || statusCode === 403) {
+    return "invalid-credential"
+  }
+
+  if (statusCode === 404) {
+    return "model-unavailable"
+  }
+
+  if (statusCode === 408) {
+    return "request-timeout"
+  }
+
+  if (statusCode === 429) {
+    return "rate-limited"
+  }
+
+  return "provider-unavailable"
+}
+
+export function createAiSdkConnectionTestRunner(
+  input: CreateAiSdkConnectionTestRunnerInput = {},
+): AiConnectionTestRunner {
+  const runTextStream = input.runTextStream ?? createDefaultAiSdkTextStreamRunner()
+
+  return async function runAiSdkConnectionTest(request) {
+    try {
+      for await (const _chunk of runTextStream({
+        providerId: request.providerId,
+        modelId: request.modelId,
+        apiKey: request.apiKey,
+        baseURL: request.baseURL,
+        messages: [{ role: "user", content: "z-pet connection test" }],
+      })) {
+        break
+      }
+
+      return {
+        ok: true,
+        providerId: request.providerId,
+        modelId: request.modelId,
+        baseURL: redactAiConnectionBaseURL(request.baseURL),
+        endpointKind: getAiConnectionEndpointKind(request.providerId, request.modelId),
+        credentialSource: "stored",
+      }
+    } catch (error) {
+      return {
+        ok: false,
+        providerId: request.providerId,
+        modelId: request.modelId,
+        baseURL: redactAiConnectionBaseURL(request.baseURL),
+        endpointKind: getAiConnectionEndpointKind(request.providerId, request.modelId),
+        credentialSource: "stored",
+        statusCode: getProviderErrorStatusCode(error),
+        errorKind: getChatErrorKind(error),
+      }
+    }
+  }
+}
