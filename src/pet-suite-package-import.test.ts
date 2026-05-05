@@ -168,6 +168,11 @@ describe("pet-suite-package-import", () => {
 				working: { type: "system", assetId: "default-pet/working" },
 			},
 		});
+		expect(
+			importedPreferences?.suiteLibrary.suites[1].actionGroups?.map(
+				(group) => group.id,
+			),
+		).toEqual(["idle"]);
 		expect(driver.assetWrites).toEqual([
 			{ path: "imported/pkg-1/idle.webp", bytes: new Uint8Array([1, 2, 3, 4]) },
 		]);

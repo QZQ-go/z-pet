@@ -8,6 +8,13 @@ import {
 import type { PetSuitePackageBundle } from './pet-suite-package-bundle';
 
 const SHA256 = 'abcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcd';
+const IDLE_ACTION_GROUP = {
+  id: 'idle',
+  stateGroupId: 'idle',
+  visualSlot: 'idle',
+  durationMs: 5000,
+  selectedAppliedActionId: null,
+};
 
 function createBundle(): PetSuitePackageBundle {
   return {
@@ -54,7 +61,17 @@ describe('pet-suite-package-archive', () => {
     const archiveBytes = await serializePetSuitePackageArchive(bundle);
     const parsedBundle = await parsePetSuitePackageArchive(archiveBytes);
 
-    expect(parsedBundle).toEqual(bundle);
+    expect(parsedBundle).toEqual({
+      ...bundle,
+      manifest: {
+        ...bundle.manifest,
+        suite: {
+          ...bundle.manifest.suite,
+          actionGroups: [IDLE_ACTION_GROUP],
+          removedActionEditorActionGroupIds: [],
+        },
+      },
+    });
   });
 
   it('returns null for archives that are not valid zpet bundles', async () => {
