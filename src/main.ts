@@ -8,17 +8,14 @@ import {
 	DEFAULT_BUNDLED_PET_ASSET_SOURCES,
 } from "./pet-bundled-assets";
 import { emitPetChatActionSuggested } from "./pet-chat-action-events";
-import { mountDefaultPetChatApp } from "./pet-chat-bootstrap";
-import { mountPetConsoleApp } from "./pet-console-app";
-import { mountPetGalleryPreviewApp } from "./pet-gallery-preview-app";
 import {
 	buildInstalledUserAssetRegistry,
 	resolveInstalledUserAssetPath,
 } from "./pet-installed-asset-store";
-import { mountPetPlaygroundApp } from "./pet-playground-app";
 import { createTauriAppDataAssetStoreDriver } from "./pet-tauri-app-data-asset-store";
 
 const app = document.querySelector<HTMLDivElement>("#app");
+const VIEW_BOOTSTRAP_TIMEOUT_MS = 1500;
 
 if (!app) {
 	throw new Error("App root #app was not found");
@@ -54,20 +51,58 @@ async function loadInstalledAssetRegistry(): Promise<InstalledAssetRegistry> {
 	}
 }
 
+async function resolveWithBootstrapTimeout<T>(
+	load: Promise<T>,
+	fallback: T,
+	timeoutMs = VIEW_BOOTSTRAP_TIMEOUT_MS,
+): Promise<T> {
+	return new Promise<T>((resolve) => {
+		let settled = false;
+		const timeoutId = window.setTimeout(() => {
+			if (settled) {
+				return;
+			}
+
+			settled = true;
+			resolve(fallback);
+		}, timeoutMs);
+
+		const settle = (value: T): void => {
+			if (settled) {
+				return;
+			}
+
+			settled = true;
+			window.clearTimeout(timeoutId);
+			resolve(value);
+		};
+
+		void load.then(settle).catch(() => {
+			settle(fallback);
+		});
+	});
+}
+
 void (async () => {
 	const view = new URL(window.location.href).searchParams.get("view");
 
 	if (view === "playground") {
+		const { mountPetPlaygroundApp } = await import("./pet-playground-app");
+
 		mountPetPlaygroundApp(app);
 		return;
 	}
 
 	if (view === "gallery-preview") {
+		const { mountPetGalleryPreviewApp } = await import("./pet-gallery-preview-app");
+
 		mountPetGalleryPreviewApp(app);
 		return;
 	}
 
 	if (view === "chat") {
+		const { mountDefaultPetChatApp } = await import("./pet-chat-bootstrap");
+
 		await mountDefaultPetChatApp(app, {
 			onPetActionSuggested(event) {
 				void emitPetChatActionSuggested(event).catch(() => {});
@@ -79,25 +114,18 @@ void (async () => {
 	const appearance = createDefaultPetAppearanceConfig({
 		...DEFAULT_BUNDLED_PET_ASSET_SOURCES,
 	});
-	const installedAssetRegistry = await loadInstalledAssetRegistry();
+	const installedAssetRegistry = await resolveWithBootstrapTimeout(
+		loadInstalledAssetRegistry(),
+		{},
+	);
 
 	if (view === "console") {
-		let aiCredentialStore: Awaited<ReturnType<typeof import("./ai/ai-credential-store").createPersistentAiCredentialStore>> | undefined;
+		const { mountDefaultPetConsoleApp } = await import("./pet-console-bootstrap");
 
-		try {
-			const { createPersistentAiCredentialStore } = await import("./ai/ai-credential-store");
-			const { createTauriLocalFileAiCredentialPersistence } = await import("./ai/ai-tauri-credential-persistence");
-
-			aiCredentialStore = await createPersistentAiCredentialStore(createTauriLocalFileAiCredentialPersistence());
-		} catch {
-			aiCredentialStore = undefined;
-		}
-
-		await mountPetConsoleApp(app, {
+		await mountDefaultPetConsoleApp(app, {
 			appearance,
 			bundledGalleryItems: BUNDLED_SYSTEM_GALLERY_ITEMS,
 			installedAssetRegistry,
-			aiCredentialStore,
 		});
 
 		const params = new URL(window.location.href).searchParams;

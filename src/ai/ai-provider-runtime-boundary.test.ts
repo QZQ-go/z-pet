@@ -15,10 +15,14 @@ describe("AI provider runtime boundary", () => {
 
   test("uses the local z-pet credentials file as the default persisted AI credential backend", () => {
     const mainSource = readProjectFile("../main.ts")
+    const consoleBootstrapSource = readProjectFile("../pet-console-bootstrap.ts")
     const responderSource = readProjectFile("../pet-chat-ai-responder.ts")
 
-    expect(mainSource).toContain("createTauriLocalFileAiCredentialPersistence")
-    expect(mainSource).not.toContain("createTauriKeychainAiCredentialPersistence")
+    expect(mainSource).not.toContain("createTauriLocalFileAiCredentialPersistence")
+    expect(mainSource).not.toContain("createPersistentAiCredentialStore")
+    expect(consoleBootstrapSource).toContain("createTauriLocalFileAiCredentialPersistence")
+    expect(consoleBootstrapSource).toContain("createPersistentAiCredentialStore")
+    expect(consoleBootstrapSource).not.toContain("createTauriKeychainAiCredentialPersistence")
     expect(responderSource).toContain("createTauriLocalFileAiCredentialPersistence")
     expect(responderSource).not.toContain("createTauriKeychainAiCredentialPersistence")
   })
@@ -26,11 +30,19 @@ describe("AI provider runtime boundary", () => {
   test("keeps provider modules lazy until the chat view mounts", () => {
     const mainSource = readProjectFile("../main.ts")
     const bootstrapSource = readProjectFile("../pet-chat-bootstrap.ts")
+    const consoleBootstrapSource = readProjectFile("../pet-console-bootstrap.ts")
 
-    expect(mainSource).toContain("mountDefaultPetChatApp")
+    expect(mainSource).toMatch(/import\(\s*["']\.\/pet-console-bootstrap["']\s*\)/)
+    expect(mainSource).toMatch(/import\(\s*["']\.\/pet-chat-bootstrap["']\s*\)/)
+    expect(mainSource).toMatch(/import\(\s*["']\.\/pet-playground-app["']\s*\)/)
+    expect(mainSource).toMatch(/import\(\s*["']\.\/pet-gallery-preview-app["']\s*\)/)
+    expect(mainSource).not.toMatch(/from\s+["']\.\/pet-console-app["']/)
+    expect(mainSource).not.toMatch(/import\(\s*["']\.\/ai\/ai-credential-store["']\s*\)/)
+    expect(mainSource).not.toMatch(/from\s+["']\.\/ai\/ai-credential-store["']/)
     expect(bootstrapSource).toMatch(/import\(\s*["']\.\/pet-chat-ai-responder["']\s*\)/)
     expect(bootstrapSource).not.toContain("from './pet-chat-ai-responder'")
     expect(bootstrapSource).not.toContain('from "./pet-chat-ai-responder"')
+    expect(consoleBootstrapSource).toContain("mountPetConsoleApp")
   })
 
   test("exposes native OpenAI-compatible chat only behind the AI gateway runner boundary", () => {
