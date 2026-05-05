@@ -1,5 +1,5 @@
-import type { PetAppearanceConfig } from './pet-appearance';
 import type { PetActionEditorActionGroup } from './pet-action-editor-model';
+import type { PetAppearanceConfig } from './pet-appearance';
 import type { PetMode } from './pet-state';
 
 export const PET_IDLE_REST_DELAY_MS = 20_000;
@@ -38,6 +38,8 @@ export type PetRuntimeClickFeedbackMode = Extract<
   'feedback-head-pat' | 'feedback-shy'
 >;
 
+export type PetRuntimeAvailableActionGroupMode = PetMode;
+
 export type PetRuntimeActionGroupMode = Extract<
   PetMode,
   | 'feedback-head-pat'
@@ -68,6 +70,7 @@ export type PetRuntimeCommand =
   | { type: 'update-feedback-duration-overrides'; feedbackDurationOverrides: PetRuntimeClickFeedbackDurationOverrides }
   | { type: 'update-selected-applied-actions'; selectedAppliedActionIds: Partial<Record<PetMode, string | null>> }
   | { type: 'update-free-activity-action-groups'; freeActivityActionGroups: PetRuntimeFreeActivityActionGroups }
+  | { type: 'update-available-action-group-modes'; availableActionGroupModes: readonly PetRuntimeAvailableActionGroupMode[] }
   | { type: 'play-action-group'; actionToken: PetRuntimeActionGroupMode }
   | { type: 'update-divider-percent'; dividerPercent: number }
   | { type: 'update-appearance'; appearance: PetAppearanceConfig };

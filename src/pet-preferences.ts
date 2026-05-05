@@ -2,6 +2,7 @@ import type {
   PetActionEditorCreatedActionGroupInput,
   PetActionGroupSetting,
 } from './pet-action-editor-model';
+import { isRemovableBuiltInActionEditorActionGroupId } from './pet-action-editor-model';
 import {
   clonePetAiPersona,
   createDefaultPetAiPersona,
@@ -172,13 +173,6 @@ const SUPPORTED_PET_VISUAL_SLOTS = [
   'expression-crying',
   'expression-angry',
 ] as const satisfies readonly PetVisualSlot[];
-
-const REMOVABLE_BUILT_IN_ACTION_EDITOR_ACTION_GROUP_IDS = [
-  'rest-phone',
-  'rest-tiptoe',
-  'rest-popsicle',
-  'rest-looking',
-] as const;
 
 const SUPPORTED_CREATED_ACTION_GROUP_STATE_GROUP_IDS = [
   'idle',
@@ -633,7 +627,6 @@ export function sanitizeRemovedActionEditorActionGroupIds(value: unknown): strin
     return [];
   }
 
-  const supportedIds = new Set<string>(REMOVABLE_BUILT_IN_ACTION_EDITOR_ACTION_GROUP_IDS);
   const seenIds = new Set<string>();
 
   return value.reduce<string[]>((ids, candidate) => {
@@ -643,7 +636,7 @@ export function sanitizeRemovedActionEditorActionGroupIds(value: unknown): strin
 
     const id = candidate.trim();
 
-    if (!supportedIds.has(id) || seenIds.has(id)) {
+    if (!isRemovableBuiltInActionEditorActionGroupId(id) || seenIds.has(id)) {
       return ids;
     }
 

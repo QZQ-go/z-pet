@@ -9,9 +9,10 @@ import { clampDividerPercent, DEFAULT_DIVIDER_PERCENT } from './pet-preferences'
 import {
   DEFAULT_PET_REST_CONFIG,
   PET_FEEDBACK_DURATION_MS,
-  type PetRuntimeClickFeedbackDurationOverrides,
-  type PetRuntimeClickFeedbackMode,
-  type PetRuntimeCommand,
+	type PetRuntimeAvailableActionGroupMode,
+	type PetRuntimeClickFeedbackDurationOverrides,
+	type PetRuntimeClickFeedbackMode,
+	type PetRuntimeCommand,
   type PetRuntimeFreeActivityActionGroups,
   type PetRuntimeRestConfig,
   type PetRuntimeRestDurationOverrides,
@@ -45,9 +46,10 @@ interface CreatePetRuntimeOptions {
   restConfig?: PetRuntimeRestConfig;
   restDurationOverrides?: PetRuntimeRestDurationOverrides;
   feedbackDurationOverrides?: PetRuntimeClickFeedbackDurationOverrides;
-  selectedAppliedActionIds?: Partial<Record<PetMode, string | null>>;
-  freeActivityActionGroups?: PetActionEditorActionGroup[];
-  dividerPercent?: number;
+	selectedAppliedActionIds?: Partial<Record<PetMode, string | null>>;
+	freeActivityActionGroups?: PetActionEditorActionGroup[];
+	availableActionGroupModes?: readonly PetRuntimeAvailableActionGroupMode[];
+	dividerPercent?: number;
   onModeChanged?: (mode: PetMode) => void;
   random?: () => number;
 }
@@ -73,9 +75,10 @@ export function createPetRuntime({
   restConfig: initialRestConfig = DEFAULT_PET_REST_CONFIG,
   restDurationOverrides: initialRestDurationOverrides = {},
   feedbackDurationOverrides: initialFeedbackDurationOverrides = {},
-  selectedAppliedActionIds: initialSelectedAppliedActionIds = {},
-  freeActivityActionGroups: initialFreeActivityActionGroups = [],
-  dividerPercent: initialDividerPercent = DEFAULT_DIVIDER_PERCENT,
+	selectedAppliedActionIds: initialSelectedAppliedActionIds = {},
+	freeActivityActionGroups: initialFreeActivityActionGroups,
+	availableActionGroupModes: initialAvailableActionGroupModes,
+	dividerPercent: initialDividerPercent = DEFAULT_DIVIDER_PERCENT,
   onModeChanged,
   random = Math.random,
 }: CreatePetRuntimeOptions): PetRuntime {
@@ -84,11 +87,14 @@ export function createPetRuntime({
 	let cursorPollInFlight = false;
 	let feedbackReturnTimeoutId: number | null = null;
 	let contextMenuPoseReturnTimeoutId: number | null = null;
-	let dividerPercent = clampDividerPercent(initialDividerPercent);
+  let dividerPercent = clampDividerPercent(initialDividerPercent);
   let restDurationOverrides = { ...initialRestDurationOverrides };
   let feedbackDurationOverrides = { ...initialFeedbackDurationOverrides };
-  let freeActivityActionGroups = [...initialFreeActivityActionGroups];
+  let freeActivityActionGroups = [...(initialFreeActivityActionGroups ?? [])];
   let selectedAppliedActionIds = { ...initialSelectedAppliedActionIds };
+  let availableActionGroupModes = initialAvailableActionGroupModes
+    ? createAvailableActionGroupModeSet(initialAvailableActionGroupModes)
+    : null;
   let activeFreeActivityActionGroup: PetActionEditorActionGroup | null = null;
   let activeClickFeedbackTimer:
 		| {
@@ -273,7 +279,10 @@ export function createPetRuntime({
     },
     random,
     restConfig: initialRestConfig,
-    restTargetCandidates: createSchedulerRestTargetCandidates(freeActivityActionGroups),
+    restTargetCandidates:
+      initialFreeActivityActionGroups === undefined
+        ? undefined
+        : createSchedulerRestTargetCandidates(freeActivityActionGroups),
   });
 
 	function clearFeedbackReturnTimeout(): void {
@@ -359,6 +368,29 @@ export function createPetRuntime({
 		return mode === 'feedback-head-pat' || mode === 'feedback-shy';
 	}
 
+	function createAvailableActionGroupModeSet(
+		modes: readonly PetRuntimeAvailableActionGroupMode[],
+	): Set<PetMode> {
+		return new Set<PetMode>(['idle', ...modes]);
+	}
+
+	function isActionGroupModeAvailable(mode: PetMode): boolean {
+		return availableActionGroupModes === null || availableActionGroupModes.has(mode);
+	}
+
+	function returnUnavailableCurrentModeToIdle(): void {
+		if (state.mode === 'idle' || isActionGroupModeAvailable(state.mode)) {
+			return;
+		}
+
+		clearFeedbackReturnTimeout();
+		clearContextMenuPoseReturnTimeout();
+		activeFreeActivityActionGroup = null;
+		scheduler.interrupt();
+		applyTransitionPlan(orchestrator.handleIntent({ type: 'scheduler-return' }));
+		scheduler.refresh();
+	}
+
 	function resolveClickFeedbackDurationMs(mode: PetRuntimeClickFeedbackMode): number {
 		return feedbackDurationOverrides[mode] ?? PET_FEEDBACK_DURATION_MS;
 	}
@@ -416,15 +448,20 @@ export function createPetRuntime({
       return;
     }
 
-    clearFeedbackReturnTimeout();
-    clearContextMenuPoseReturnTimeout();
-		scheduler.interrupt();
-
 		const target = resolvePetFeedbackTarget({
 			cardRect: card.getBoundingClientRect(),
 			clientY: event.clientY,
 			dividerPercent,
 		});
+
+		if (!isActionGroupModeAvailable(target)) {
+			event.preventDefault();
+			return;
+		}
+
+		clearFeedbackReturnTimeout();
+		clearContextMenuPoseReturnTimeout();
+		scheduler.interrupt();
 
     applyTransitionPlan(orchestrator.handleIntent({ type: 'user-feedback', target }));
 		if (isClickFeedbackMode(target)) {
@@ -489,6 +526,10 @@ export function createPetRuntime({
 			}
 
 			if (command.type === 'open-context-menu-pose') {
+				if (!isActionGroupModeAvailable('feedback-phone-call')) {
+					return Promise.resolve();
+				}
+
         clearFeedbackReturnTimeout();
         clearContextMenuPoseReturnTimeout();
         scheduler.interrupt();
@@ -559,7 +600,19 @@ export function createPetRuntime({
 				clearedActiveFreeActivityActionGroup = true;
 			}
 
+			const shouldReturnUnavailableRestMode =
+				isRestMode(state.mode) &&
+				!freeActivityActionGroups.some((group) => group.slot === state.mode);
+
 			scheduler.updateRestTargetCandidates(createSchedulerRestTargetCandidates(freeActivityActionGroups));
+
+			if (shouldReturnUnavailableRestMode) {
+				activeFreeActivityActionGroup = null;
+				scheduler.interrupt();
+				applyTransitionPlan(orchestrator.handleIntent({ type: 'scheduler-return' }));
+				scheduler.refresh();
+				return Promise.resolve();
+			}
 
 			if (clearedActiveFreeActivityActionGroup) {
 				scheduler.rescheduleActiveRestReturn();
@@ -568,7 +621,17 @@ export function createPetRuntime({
 			return Promise.resolve();
 		}
 
+		if (command.type === 'update-available-action-group-modes') {
+			availableActionGroupModes = createAvailableActionGroupModeSet(command.availableActionGroupModes);
+			returnUnavailableCurrentModeToIdle();
+			return Promise.resolve();
+		}
+
 		if (command.type === 'play-action-group') {
+			if (!isActionGroupModeAvailable(command.actionToken)) {
+				return Promise.resolve();
+			}
+
 			clearFeedbackReturnTimeout();
 			clearContextMenuPoseReturnTimeout();
 			scheduler.interrupt();

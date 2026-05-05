@@ -280,12 +280,36 @@ const ACTION_EDITOR_ACTION_GROUP_SLOT_BY_ID = Object.fromEntries(
 const APPROVED_CREATED_ACTION_GROUP_STATE_GROUP_ID: PetActionEditorStateGroupId =
 	"free-activity";
 
-const REMOVABLE_BUILT_IN_ACTION_EDITOR_ACTION_GROUP_IDS = new Set<string>([
-	"rest-phone",
-	"rest-tiptoe",
-	"rest-popsicle",
-	"rest-looking",
-]);
+const PROTECTED_ACTION_EDITOR_ACTION_GROUP_IDS = new Set<string>(
+	ACTION_EDITOR_ACTION_GROUP_DEFINITIONS
+		.filter(
+			(definition) =>
+				definition.systemRole === "baseline-fallback" ||
+				definition.isFallbackAnchor,
+		)
+		.map((definition) => definition.id),
+);
+
+const REMOVABLE_BUILT_IN_ACTION_EDITOR_ACTION_GROUP_IDS = new Set<string>(
+	ACTION_EDITOR_ACTION_GROUP_DEFINITIONS
+		.filter(
+			(definition) =>
+				!PROTECTED_ACTION_EDITOR_ACTION_GROUP_IDS.has(definition.id),
+		)
+		.map((definition) => definition.id),
+);
+
+export function isProtectedActionEditorActionGroupId(
+	actionGroupId: string,
+): boolean {
+	return PROTECTED_ACTION_EDITOR_ACTION_GROUP_IDS.has(actionGroupId);
+}
+
+export function isRemovableBuiltInActionEditorActionGroupId(
+	actionGroupId: string,
+): boolean {
+	return REMOVABLE_BUILT_IN_ACTION_EDITOR_ACTION_GROUP_IDS.has(actionGroupId);
+}
 
 function isApprovedCreatedActionGroup(
 	createdActionGroup: PetActionEditorCreatedActionGroupInput,
@@ -555,7 +579,7 @@ export function createDesktopPetActionEditorModel({
 }: PetActionEditorModelInput): PetActionEditorModel {
 	const removedActionGroupIds = new Set(
 		removedActionEditorActionGroupIds.filter((id) =>
-			REMOVABLE_BUILT_IN_ACTION_EDITOR_ACTION_GROUP_IDS.has(id),
+			isRemovableBuiltInActionEditorActionGroupId(id),
 		),
 	);
 	const visibleActionGroupDefinitions = ACTION_EDITOR_ACTION_GROUP_DEFINITIONS.filter(

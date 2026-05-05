@@ -18,6 +18,7 @@ import {
 import { createTauriAiTextStreamRunner } from "./ai/ai-tauri-text-chat-runner";
 import {
 	createDesktopPetActionEditorModel,
+	isProtectedActionEditorActionGroupId,
 	type PetActionEditorActionGroup,
 	type PetActionEditorCreatedActionGroupInput,
 	type PetActionEditorStateGroupId,
@@ -2218,7 +2219,7 @@ function renderActionEditorActionCardList({
 		actionGroup: PetActionEditorActionGroup,
 	): boolean =>
 		actionGroup.source === "user" ||
-		actionGroup.summary.stateGroupId === "free-activity";
+		!isProtectedActionEditorActionGroupId(actionGroup.id);
 	const renderActionGroupMenu = ({
 		actionGroupId,
 		canDelete,
@@ -2230,7 +2231,7 @@ function renderActionEditorActionCardList({
 		const menuId = `action-editor-action-group-menu-${actionGroupId}`;
 		const disabledDeleteAttributes = canDelete
 			? ""
-			: ' disabled aria-disabled="true" title="该动作组暂不可删除；静息动作组始终保留。"';
+			: ' disabled aria-disabled="true" title="默认待机动作组是系统兜底，始终保留。"';
 
 		return `
 			<div class="pet-action-editor-action-card__menu-wrap">

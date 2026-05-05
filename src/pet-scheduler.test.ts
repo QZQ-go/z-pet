@@ -32,6 +32,23 @@ describe('createPetScheduler', () => {
     expect(onIntent).toHaveBeenCalledWith({ type: 'request-enter-rest', target: 'rest-popsicle' });
   });
 
+  it('does not request rest when explicit empty rest target candidates are provided', () => {
+    const onIntent = vi.fn();
+    const scheduler = createPetScheduler({
+      getMode: () => 'idle',
+      isEligibleForRest: () => true,
+      onIntent,
+      random: vi.fn(() => 0),
+      restTargetCandidates: [],
+    });
+
+    scheduler.refresh();
+
+    vi.advanceTimersByTime(DEFAULT_PET_REST_CONFIG.idleRestDelayMs + DEFAULT_PET_REST_CONFIG.idleRestDelayJitterMs);
+
+    expect(onIntent).not.toHaveBeenCalled();
+  });
+
   it('can choose the new looking rest target from the idle rest cycle', () => {
     const onIntent = vi.fn();
     const scheduler = createPetScheduler({
@@ -160,6 +177,23 @@ describe('createPetScheduler', () => {
 
     scheduler.refresh();
     scheduler.interrupt();
+
+    vi.advanceTimersByTime(DEFAULT_PET_REST_CONFIG.idleRestDelayMs + DEFAULT_PET_REST_CONFIG.idleRestDelayJitterMs);
+
+    expect(onIntent).not.toHaveBeenCalled();
+  });
+
+  it('keeps an updated empty rest target candidate list from falling back to defaults', () => {
+    const onIntent = vi.fn();
+    const scheduler = createPetScheduler({
+      getMode: () => 'idle',
+      isEligibleForRest: () => true,
+      onIntent,
+      random: vi.fn(() => 0),
+    });
+
+    scheduler.refresh();
+    scheduler.updateRestTargetCandidates([]);
 
     vi.advanceTimersByTime(DEFAULT_PET_REST_CONFIG.idleRestDelayMs + DEFAULT_PET_REST_CONFIG.idleRestDelayJitterMs);
 

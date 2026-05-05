@@ -1014,7 +1014,7 @@ describe("pet-preferences", () => {
 		]);
 	});
 
-	it("loads and sanitizes removed action editor action group ids from storage", () => {
+	it("loads and sanitizes removed non-idle action editor action group ids from storage", () => {
 		const storage = createStorageStub();
 		storage.setItem(
 			PREFERENCES_KEY,
@@ -1024,6 +1024,9 @@ describe("pet-preferences", () => {
 					"idle",
 					"rest-phone",
 					"feedback-shy",
+					"expression",
+					"working",
+					"missing-action-group",
 					" rest-tiptoe ",
 				],
 			}),
@@ -1031,6 +1034,9 @@ describe("pet-preferences", () => {
 
 		expect(loadPetPreferences(storage).removedActionEditorActionGroupIds).toEqual([
 			"rest-phone",
+			"feedback-shy",
+			"expression",
+			"working",
 			"rest-tiptoe",
 		]);
 	});

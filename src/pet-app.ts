@@ -12,8 +12,8 @@ import {
 import {
 	applySavedAppearanceSources,
 	createAppearancePreviewSources,
-	createSuiteScopedAppearanceSources,
 	createCustomizedSlots,
+	createSuiteScopedAppearanceSources,
 	PET_VISUAL_SLOTS,
 } from "./pet-appearance-preferences";
 import type { InstalledAssetRegistry } from "./pet-asset-registry";
@@ -49,6 +49,7 @@ import {
 import { createPetPreferencesService } from "./pet-preferences-service";
 import { createPetRuntime } from "./pet-runtime";
 import type {
+	PetRuntimeAvailableActionGroupMode,
 	PetRuntimeClickFeedbackMode,
 	PetRuntimeRestConfig,
 } from "./pet-runtime-contract";
@@ -156,6 +157,7 @@ export function createPetRuntimeProjection({
 	removedActionEditorActionGroupIds?: string[];
 }): {
 	freeActivityActionGroups: PetActionEditorActionGroup[];
+	availableActionGroupModes: PetRuntimeAvailableActionGroupMode[];
 	selectedAppliedActionIds: Partial<Record<PetVisualSlot, string | null>>;
 } {
 	const actionEditorModel = createDesktopPetActionEditorModel({
@@ -165,10 +167,19 @@ export function createPetRuntimeProjection({
 		removedActionEditorActionGroupIds,
 	});
 
+	const availableActionGroupModes = Array.from(
+		new Set(
+			actionEditorModel.actionGroups.map(
+				(actionGroup) => actionGroup.slot,
+			),
+		),
+	);
+
 	return {
 		freeActivityActionGroups: actionEditorModel.actionGroups.filter(
 			(actionGroup) => actionGroup.summary.stateGroupId === "free-activity",
 		),
+		availableActionGroupModes,
 		selectedAppliedActionIds: actionEditorModel.actionGroups.reduce<
 			Partial<Record<PetVisualSlot, string | null>>
 		>((selectedAppliedActionIds, actionGroup) => {
@@ -556,6 +567,7 @@ export function mountPetApp(
 		),
 		selectedAppliedActionIds: activeRuntimeProjection.selectedAppliedActionIds,
 		freeActivityActionGroups: activeRuntimeProjection.freeActivityActionGroups,
+		availableActionGroupModes: activeRuntimeProjection.availableActionGroupModes,
 		dividerPercent: initialPreferences.dividerPercent,
 		onModeChanged(mode) {
 			currentMode = mode;
@@ -623,6 +635,11 @@ export function mountPetApp(
 				activeRuntimeProjection.freeActivityActionGroups,
 		});
 		void runtime.dispatch({
+			type: "update-available-action-group-modes",
+			availableActionGroupModes:
+				activeRuntimeProjection.availableActionGroupModes,
+		});
+		void runtime.dispatch({
 			type: "update-divider-percent",
 			dividerPercent: nextPreferences.dividerPercent,
 		});
@@ -652,6 +669,7 @@ export function mountPetApp(
 
 	void listenToPetChatActionSuggestions((event) => {
 		void dispatchPetChatActionSuggestedToRuntime(event, {
+			availableActionTokens: activeRuntimeProjection.availableActionGroupModes,
 			dispatchRuntimeCommand(command) {
 				return runtime.dispatch(command);
 			},

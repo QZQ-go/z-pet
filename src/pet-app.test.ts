@@ -1997,6 +1997,7 @@ describe('pet-app', () => {
       'rest-looking',
       'user-rest-phone',
     ]);
+    expect(projection.availableActionGroupModes).toContain('rest-phone');
     expect(getLastItem(projection.freeActivityActionGroups)).toMatchObject({
       id: 'user-rest-phone',
       source: 'user',
@@ -2039,6 +2040,39 @@ describe('pet-app', () => {
       'rest-looking',
     ]);
     expect(projection.selectedAppliedActionIds.idle).toBeNull();
+  });
+
+  it('removes built-in non-idle groups from runtime-facing availability', () => {
+    const projection = createPetRuntimeProjection({
+      appearanceSources: {},
+      actionEditorActionGroupSettings: {},
+      createdActionGroups: [],
+      removedActionEditorActionGroupIds: ['feedback-shy', 'expression', 'working', 'idle'],
+    });
+
+    expect(projection.availableActionGroupModes).toContain('idle');
+    expect(projection.availableActionGroupModes).not.toContain('feedback-shy');
+    expect(projection.availableActionGroupModes).not.toContain('expression');
+    expect(projection.availableActionGroupModes).not.toContain('working');
+    expect(projection.selectedAppliedActionIds['feedback-shy']).toBeUndefined();
+    expect(projection.selectedAppliedActionIds.expression).toBeUndefined();
+    expect(projection.selectedAppliedActionIds.working).toBeUndefined();
+  });
+
+  it('projects an empty free-activity candidate list when all built-in groups are removed', () => {
+    const projection = createPetRuntimeProjection({
+      appearanceSources: {},
+      actionEditorActionGroupSettings: {},
+      createdActionGroups: [],
+      removedActionEditorActionGroupIds: [
+        'rest-phone',
+        'rest-tiptoe',
+        'rest-popsicle',
+        'rest-looking',
+      ],
+    });
+
+    expect(projection.freeActivityActionGroups).toEqual([]);
   });
 
   it('derives runtime selected action ids from the actionEditor summary instead of raw editable selections', () => {
@@ -2089,6 +2123,7 @@ describe('pet-app', () => {
       freeActivityActionGroups: expect.arrayContaining([
         expect.objectContaining({ id: 'user-rest-phone' }),
       ]),
+      availableActionGroupModes: expect.arrayContaining(['rest-phone', 'feedback-shy']),
     });
 
     savePetPreferences(storage, {
@@ -2118,6 +2153,46 @@ describe('pet-app', () => {
       type: 'update-free-activity-action-groups',
       freeActivityActionGroups: expect.arrayContaining([
         expect.objectContaining({ id: 'user-rest-phone-2' }),
+      ]),
+    });
+    expect(createPetRuntimeDispatches).toContainEqual({
+      type: 'update-available-action-group-modes',
+      availableActionGroupModes: expect.arrayContaining(['rest-tiptoe', 'feedback-shy']),
+    });
+  });
+
+  it('passes an empty free-activity array to runtime when every built-in group is removed', async () => {
+    const storage = createStorageStub();
+    const root = document.createElement('div');
+
+    savePetPreferences(storage, {
+      petScale: 1,
+      restConfig: DEFAULT_PET_REST_CONFIG,
+      appearanceSources: {},
+      actionEditorActionGroupSettings: {},
+      createdActionGroups: [],
+      removedActionEditorActionGroupIds: [
+        'rest-phone',
+        'rest-tiptoe',
+        'rest-popsicle',
+        'rest-looking',
+      ],
+      dividerPercent: 50,
+    });
+
+    await mountPetApp(root, {
+      appearance: createTestAppearance(),
+      storage,
+      windowController: createWindowControllerSpy(),
+    });
+
+    expect(getLastItem(createPetRuntimeCallArgs)).toMatchObject({
+      freeActivityActionGroups: [],
+      availableActionGroupModes: expect.not.arrayContaining([
+        'rest-phone',
+        'rest-tiptoe',
+        'rest-popsicle',
+        'rest-looking',
       ]),
     });
   });

@@ -506,11 +506,11 @@ describe('pet-runtime', () => {
 		expect(harness.stage.className).toBe('pet-stage pet--idle');
 	});
 
-	it('includes user-created free-activity groups in the idle random rest cycle', async () => {
-		const harness = createRuntimeHarness();
-		const random = vi.fn()
-			.mockReturnValueOnce(1)
-			.mockReturnValueOnce(0.99)
+  it('includes user-created free-activity groups in the idle random rest cycle', async () => {
+    const harness = createRuntimeHarness();
+    const random = vi.fn()
+      .mockReturnValueOnce(1)
+      .mockReturnValueOnce(0.99)
 			.mockReturnValueOnce(0.5);
 		const runtime = createPetRuntime({
 			stage: harness.stage,
@@ -542,14 +542,37 @@ describe('pet-runtime', () => {
 		await vi.advanceTimersByTimeAsync(6_999);
 		expect(harness.stage.className).toBe('pet-stage pet--rest-phone');
 
-		await vi.advanceTimersByTimeAsync(1);
-		expect(harness.stage.className).toBe('pet-stage pet--idle');
-	});
+    await vi.advanceTimersByTimeAsync(1);
+    expect(harness.stage.className).toBe('pet-stage pet--idle');
+  });
 
-	it('uses updated free-activity candidates without restarting the active idle countdown', async () => {
-		const harness = createRuntimeHarness();
-		const random = vi.fn()
-			.mockReturnValueOnce(0)
+  it('stays idle after the idle timeout when free-activity action groups are explicitly empty', async () => {
+    const harness = createRuntimeHarness();
+    const runtime = createPetRuntime({
+      stage: harness.stage,
+      card: harness.card,
+      image: harness.image,
+      frontFace: harness.frontFace,
+      backFace: harness.backFace,
+      controlSurface: harness.controlSurface,
+      hitTester: harness.hitTester,
+      windowController: harness.windowController,
+      state: harness.state,
+      appearance: createTestAppearance(),
+      freeActivityActionGroups: [],
+      random: vi.fn(() => 0),
+    });
+
+    runtime.attach();
+    await vi.advanceTimersByTimeAsync(PET_IDLE_REST_DELAY_MS + PET_IDLE_REST_DELAY_JITTER_MS);
+
+    expect(harness.stage.className).toBe('pet-stage pet--idle');
+  });
+
+  it('uses updated free-activity candidates without restarting the active idle countdown', async () => {
+    const harness = createRuntimeHarness();
+    const random = vi.fn()
+      .mockReturnValueOnce(0)
 			.mockReturnValueOnce(0.99)
 			.mockReturnValueOnce(0.5);
 		const runtime = createPetRuntime({
@@ -636,6 +659,39 @@ describe('pet-runtime', () => {
 		expect(harness.stage.className).toBe('pet-stage pet--idle');
 	});
 
+	it('returns to idle when all free-activity candidates are removed during an active rest group', async () => {
+		const harness = createRuntimeHarness();
+		const random = vi.fn()
+			.mockReturnValueOnce(1)
+			.mockReturnValueOnce(0.99)
+			.mockReturnValueOnce(0.5);
+		const runtime = createPetRuntime({
+			stage: harness.stage,
+			card: harness.card,
+			image: harness.image,
+			frontFace: harness.frontFace,
+			backFace: harness.backFace,
+			controlSurface: harness.controlSurface,
+			hitTester: harness.hitTester,
+			windowController: harness.windowController,
+			state: harness.state,
+			appearance: createTestAppearance(),
+			freeActivityActionGroups: createRuntimeFreeActivityGroups(),
+			random,
+		});
+
+		runtime.attach();
+		await vi.advanceTimersByTimeAsync(PET_IDLE_REST_DELAY_MS + PET_IDLE_REST_DELAY_JITTER_MS);
+		expect(harness.stage.className).toBe('pet-stage pet--rest-phone');
+
+		await runtime.dispatch({
+			type: 'update-free-activity-action-groups',
+			freeActivityActionGroups: [],
+		});
+
+		expect(harness.stage.className).toBe('pet-stage pet--idle');
+	});
+
   it('enters the phone-call feedback pose when the context menu opens and returns after a delayed close', async () => {
     const harness = createRuntimeHarness();
     const runtime = createPetRuntime({
@@ -665,6 +721,33 @@ describe('pet-runtime', () => {
     expect(harness.stage.className).toBe('pet-stage pet--idle');
   });
 
+  it('does not enter unavailable feedback action groups', async () => {
+    const harness = createRuntimeHarness();
+    const runtime = createPetRuntime({
+      stage: harness.stage,
+      card: harness.card,
+      image: harness.image,
+      frontFace: harness.frontFace,
+      backFace: harness.backFace,
+      controlSurface: harness.controlSurface,
+      hitTester: harness.hitTester,
+      windowController: harness.windowController,
+      state: harness.state,
+      appearance: createTestAppearance(),
+      availableActionGroupModes: ['idle', 'feedback-shy'],
+    });
+
+    runtime.attach();
+    harness.card.dispatchEvent(new MouseEvent('click', { bubbles: true, clientY: 40 }));
+    await runtime.dispatch({ type: 'open-context-menu-pose' });
+
+    expect(harness.stage.className).toBe('pet-stage pet--idle');
+
+    harness.card.dispatchEvent(new MouseEvent('click', { bubbles: true, clientY: 140 }));
+
+    expect(harness.stage.className).toBe('pet-stage pet--feedback-shy');
+  });
+
 	it('plays an expression action group from a runtime command and returns to idle', async () => {
 		const harness = createRuntimeHarness();
 		const runtime = createPetRuntime({
@@ -688,6 +771,61 @@ describe('pet-runtime', () => {
 		expect(harness.stage.dataset.petAppliedActionId).toBe('expression-singing-pop');
 
 		await vi.advanceTimersByTimeAsync(PET_FEEDBACK_DURATION_MS);
+
+		expect(harness.stage.className).toBe('pet-stage pet--idle');
+	});
+
+	it('ignores unavailable play-action-group commands', async () => {
+		const harness = createRuntimeHarness();
+		const runtime = createPetRuntime({
+			stage: harness.stage,
+			card: harness.card,
+			image: harness.image,
+			frontFace: harness.frontFace,
+			backFace: harness.backFace,
+			controlSurface: harness.controlSurface,
+			hitTester: harness.hitTester,
+			windowController: harness.windowController,
+			state: harness.state,
+			appearance: createTestAppearance(),
+			availableActionGroupModes: ['idle', 'expression'],
+		});
+
+		runtime.attach();
+		await runtime.dispatch({ type: 'play-action-group', actionToken: 'expression-singing' });
+
+		expect(harness.stage.className).toBe('pet-stage pet--idle');
+
+		await runtime.dispatch({ type: 'play-action-group', actionToken: 'expression' });
+
+		expect(harness.stage.className).toBe('pet-stage pet--expression');
+	});
+
+	it('returns to idle when current non-idle mode becomes unavailable', async () => {
+		const harness = createRuntimeHarness();
+		const runtime = createPetRuntime({
+			stage: harness.stage,
+			card: harness.card,
+			image: harness.image,
+			frontFace: harness.frontFace,
+			backFace: harness.backFace,
+			controlSurface: harness.controlSurface,
+			hitTester: harness.hitTester,
+			windowController: harness.windowController,
+			state: harness.state,
+			appearance: createTestAppearance(),
+			availableActionGroupModes: ['idle', 'expression-singing'],
+		});
+
+		runtime.attach();
+		await runtime.dispatch({ type: 'play-action-group', actionToken: 'expression-singing' });
+
+		expect(harness.stage.className).toBe('pet-stage pet--expression-singing');
+
+		await runtime.dispatch({
+			type: 'update-available-action-group-modes',
+			availableActionGroupModes: ['idle'],
+		});
 
 		expect(harness.stage.className).toBe('pet-stage pet--idle');
 	});

@@ -1,4 +1,7 @@
-import type { PetActionGroupSetting } from './pet-action-editor-model';
+import {
+  isRemovableBuiltInActionEditorActionGroupId,
+  type PetActionGroupSetting,
+} from './pet-action-editor-model';
 import { clonePetAiPersona, createDefaultPetAiPersona, type PetAiPersona } from './pet-ai-persona';
 import type { PetVisualSlot } from './pet-appearance';
 import type { InstalledAssetRegistry } from './pet-asset-registry';
@@ -346,13 +349,6 @@ function createBlankSuite(preferences: PetPreferences, name: string): PetSuite {
   };
 }
 
-const REMOVABLE_BUILT_IN_ACTION_EDITOR_ACTION_GROUP_IDS = new Set([
-  'rest-phone',
-  'rest-tiptoe',
-  'rest-popsicle',
-  'rest-looking',
-]);
-
 function deleteCreatedActionGroupFromPreferences(
   preferences: PetPreferences,
   actionGroupId: string,
@@ -381,7 +377,7 @@ function deleteActionEditorActionGroupFromPreferences(
     return afterCreatedDelete;
   }
 
-  if (!REMOVABLE_BUILT_IN_ACTION_EDITOR_ACTION_GROUP_IDS.has(actionGroupId)) {
+  if (!isRemovableBuiltInActionEditorActionGroupId(actionGroupId)) {
     return preferences;
   }
 

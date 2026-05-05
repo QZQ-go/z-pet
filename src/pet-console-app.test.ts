@@ -4526,7 +4526,7 @@ describe("pet-console-app", () => {
 		).not.toBeNull();
 	});
 
-	it("shows action-group card menus while enabling delete for free-activity and user-created groups", () => {
+	it("shows action-group card menus while enabling delete for non-idle and user-created groups", () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
 
@@ -4559,6 +4559,9 @@ describe("pet-console-app", () => {
 		const systemCard = root.querySelector<HTMLElement>(
 			'[data-action-editor-action-card="rest-phone"][data-action-editor-action-card-source="system"]',
 		);
+		const feedbackCard = root.querySelector<HTMLElement>(
+			'[data-action-editor-action-card="feedback-shy"][data-action-editor-action-card-source="system"]',
+		);
 		const userCard = root.querySelector<HTMLElement>(
 			'[data-action-editor-action-card-source="user"]',
 		);
@@ -4572,12 +4575,19 @@ describe("pet-console-app", () => {
 		const userDeleteAction = userCard?.querySelector<HTMLButtonElement>(
 			'[data-action-editor-delete-action-group="user-rest-delete-test"]',
 		);
+		const feedbackDeleteAction = feedbackCard?.querySelector<HTMLButtonElement>(
+			'[data-action-editor-delete-action-group="feedback-shy"]',
+		);
 
 		expect(systemMenuTrigger).not.toBeNull();
 		expect(systemDeleteAction).not.toBeNull();
 		expect(systemDeleteAction?.disabled).toBe(false);
 		expect(systemDeleteAction?.getAttribute("aria-disabled")).toBeNull();
 		expect(systemDeleteAction?.getAttribute("title")).toBeNull();
+		expect(feedbackDeleteAction).not.toBeNull();
+		expect(feedbackDeleteAction?.disabled).toBe(false);
+		expect(feedbackDeleteAction?.getAttribute("aria-disabled")).toBeNull();
+		expect(feedbackDeleteAction?.getAttribute("title")).toBeNull();
 		expect(
 			userDeleteAction,
 		).not.toBeNull();
@@ -4736,7 +4746,7 @@ describe("pet-console-app", () => {
 		expect(root.textContent).not.toContain("可删除动作组");
 	});
 
-	it("deletes a built-in free-activity action group through the preferences service flow", () => {
+	it("deletes built-in non-idle action groups through the preferences service flow", () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
 
@@ -4746,21 +4756,21 @@ describe("pet-console-app", () => {
 		});
 		openActionEditorAssetsPanel(root);
 
-		const restPhoneDeleteAction = root.querySelector<HTMLButtonElement>(
-			'[data-action-editor-delete-action-group="rest-phone"]',
+		const feedbackDeleteAction = root.querySelector<HTMLButtonElement>(
+			'[data-action-editor-delete-action-group="feedback-shy"]',
 		);
 
-		expect(restPhoneDeleteAction).not.toBeNull();
-		expect(restPhoneDeleteAction?.disabled).toBe(false);
+		expect(feedbackDeleteAction).not.toBeNull();
+		expect(feedbackDeleteAction?.disabled).toBe(false);
 
-		restPhoneDeleteAction?.click();
+		feedbackDeleteAction?.click();
 
 		expect(loadPetPreferences(storage).removedActionEditorActionGroupIds).toEqual([
-			"rest-phone",
+			"feedback-shy",
 		]);
 		expect(
 			root.querySelector(
-				'[data-action-editor-action-card="rest-phone"][data-action-editor-action-card-source="system"]',
+				'[data-action-editor-action-card="feedback-shy"][data-action-editor-action-card-source="system"]',
 			),
 		).toBeNull();
 		expect(

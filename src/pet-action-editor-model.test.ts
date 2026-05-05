@@ -194,11 +194,17 @@ describe("pet-action-editor-model", () => {
 		});
 	});
 
-	it("filters removed built-in free-activity action groups while preserving idle", () => {
+	it("filters removed non-idle built-in action groups while preserving idle", () => {
 		const model = createDesktopPetActionEditorModel({
 			appearanceSources: {},
 			actionGroupSettings: {},
-			removedActionEditorActionGroupIds: ["rest-phone", "idle"],
+			removedActionEditorActionGroupIds: [
+				"rest-phone",
+				"feedback-shy",
+				"expression",
+				"working",
+				"idle",
+			],
 			createdActionGroups: [
 				{
 					id: "user-rest-1",
@@ -217,13 +223,10 @@ describe("pet-action-editor-model", () => {
 			"rest-looking",
 			"user-rest-1",
 			"feedback-head-pat",
-			"feedback-shy",
 			"feedback-phone-call",
-			"expression",
 			"expression-singing",
 			"expression-crying",
 			"expression-angry",
-			"working",
 		]);
 	});
 

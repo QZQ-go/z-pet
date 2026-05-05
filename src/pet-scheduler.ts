@@ -46,7 +46,7 @@ export function createPetScheduler({
   onIntent,
   random = Math.random,
   restConfig: initialRestConfig = DEFAULT_PET_REST_CONFIG,
-  restTargetCandidates: initialRestTargetCandidates = DEFAULT_PET_SCHEDULER_REST_TARGET_CANDIDATES,
+  restTargetCandidates: initialRestTargetCandidates,
 }: CreatePetSchedulerOptions) {
   let restConfig = { ...initialRestConfig };
   let restTargetCandidates = normalizeRestTargetCandidates(initialRestTargetCandidates);
@@ -56,11 +56,11 @@ export function createPetScheduler({
   let previousRestTargetKey: string | null = null;
 
   function normalizeRestTargetCandidates(
-    candidates: PetSchedulerRestTargetCandidate[],
+    candidates: PetSchedulerRestTargetCandidate[] | undefined,
   ): PetSchedulerRestTargetCandidate[] {
-    return candidates.length > 0
-      ? candidates.map((candidate) => ({ ...candidate }))
-      : DEFAULT_PET_SCHEDULER_REST_TARGET_CANDIDATES.map((candidate) => ({ ...candidate }));
+    return candidates === undefined
+      ? DEFAULT_PET_SCHEDULER_REST_TARGET_CANDIDATES.map((candidate) => ({ ...candidate }))
+      : candidates.map((candidate) => ({ ...candidate }));
   }
 
   function getRestTargetCandidateKey(candidate: PetSchedulerRestTargetCandidate): string {
@@ -135,6 +135,10 @@ export function createPetScheduler({
       idleRestTimeoutId = null;
 
       if (getMode() !== 'idle' || !isEligibleForRest()) {
+        return;
+      }
+
+      if (restTargetCandidates.length === 0) {
         return;
       }
 
