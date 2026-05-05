@@ -1,4 +1,4 @@
-import type { AiTextStreamProviderId } from "./ai-provider-registry"
+import { AI_TEXT_STREAM_PROVIDER_IDS, type AiTextStreamProviderId } from "./ai-provider-registry"
 
 export type AiCredentialStoreStatus = {
   providerId: AiTextStreamProviderId
@@ -63,15 +63,8 @@ export function createMemoryAiCredentialStore(seed: AiMemoryCredentialStoreSeed 
 
 function createSnapshot(store: AiCredentialStore): AiMemoryCredentialStoreSeed {
   const snapshot: AiMemoryCredentialStoreSeed = {}
-  const providerIds: AiTextStreamProviderId[] = [
-    "openai",
-    "anthropic",
-    "gemini",
-    "openrouter",
-    "openai-compatible",
-  ]
 
-  for (const providerId of providerIds) {
+  for (const providerId of AI_TEXT_STREAM_PROVIDER_IDS) {
     const key = store.getCredential(providerId)
 
     if (key) {

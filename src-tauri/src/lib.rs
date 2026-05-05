@@ -83,12 +83,13 @@ const AI_LOCAL_CREDENTIALS_TEMP_FILE: &str = "credentials.json.tmp";
 const MAX_AI_LOCAL_CREDENTIALS_FILE_BYTES: u64 = 64 * 1024;
 const AI_KEYCHAIN_SERVICE: &str = "z-pet.ai";
 const AI_HTTP_USER_AGENT: &str = "z-pet/0.1.0";
-const AI_PROVIDER_IDS: [&str; 5] = [
+const AI_PROVIDER_IDS: [&str; 6] = [
     "openai",
     "anthropic",
     "gemini",
     "openrouter",
     "openai-compatible",
+    "opencode-go",
 ];
 const AI_CONNECTION_TEST_TIMEOUT: Duration = Duration::from_secs(10);
 
@@ -481,7 +482,8 @@ fn read_local_credentials_file(path: &Path) -> Result<HashMap<String, String>, S
     }
 
     let text = fs::read_to_string(path).map_err(|error| error.to_string())?;
-    let parsed: AiLocalCredentialsFile = serde_json::from_str(&text).map_err(|error| error.to_string())?;
+    let parsed: AiLocalCredentialsFile =
+        serde_json::from_str(&text).map_err(|error| error.to_string())?;
     let mut credentials = HashMap::new();
 
     for (provider_id, entry) in parsed.providers {
@@ -509,7 +511,10 @@ fn write_local_credentials_file(
     let root = prepare_local_credentials_parent(path)?;
     let temp_path = root.join(AI_LOCAL_CREDENTIALS_TEMP_FILE);
     reject_symlink_path(path, "Local credentials file must not be a symlink")?;
-    reject_symlink_path(&temp_path, "Local credentials temp file must not be a symlink")?;
+    reject_symlink_path(
+        &temp_path,
+        "Local credentials temp file must not be a symlink",
+    )?;
 
     let providers = sanitize_ai_local_credentials(credentials)?
         .into_iter()
@@ -637,10 +642,7 @@ async fn read_openai_responses_body(response: reqwest::Response) -> Result<Strin
         .unwrap_or(false);
 
     if !is_event_stream {
-        return response
-            .text()
-            .await
-            .map_err(map_ai_transport_error);
+        return response.text().await.map_err(map_ai_transport_error);
     }
 
     let mut response = response;
@@ -1438,6 +1440,29 @@ mod tests {
         assert_eq!(
             read_local_credentials_file(&path).expect("credentials should be read"),
             HashMap::from([("openai".to_string(), "stored-openai-key".to_string())])
+        );
+
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn local_credentials_file_round_trips_opencode_go_provider_keys() {
+        let root = create_test_root();
+        let path = root.join(AI_LOCAL_CREDENTIALS_FILE);
+        let mut credentials = HashMap::new();
+        credentials.insert(
+            "opencode-go".to_string(),
+            " stored-opencode-go-key ".to_string(),
+        );
+
+        write_local_credentials_file(&path, credentials).expect("credentials should be written");
+
+        assert_eq!(
+            read_local_credentials_file(&path).expect("credentials should be read"),
+            HashMap::from([(
+                "opencode-go".to_string(),
+                "stored-opencode-go-key".to_string()
+            )])
         );
 
         let _ = fs::remove_dir_all(root);
