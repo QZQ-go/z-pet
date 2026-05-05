@@ -1,8 +1,14 @@
 import type {
   PetActionEditorCreatedActionGroupInput,
+  PetActionEditorSuiteActionGroupInput,
   PetActionGroupSetting,
 } from './pet-action-editor-model';
-import { isRemovableBuiltInActionEditorActionGroupId } from './pet-action-editor-model';
+import {
+  createDefaultPetActionEditorSuiteActionGroups,
+  getPetActionEditorActionGroupDefinition,
+  isBuiltInActionEditorActionGroupId,
+  isRemovableBuiltInActionEditorActionGroupId,
+} from './pet-action-editor-model';
 import {
   clonePetAiPersona,
   createDefaultPetAiPersona,
@@ -28,6 +34,7 @@ export interface PetPreferences {
   appearanceSources: Partial<Record<PetVisualSlot, string>>;
   appearanceRefs: SuiteAppearanceRefs;
   actionEditorActionGroupSettings: Partial<Record<PetVisualSlot, PetActionGroupSetting>>;
+  actionGroups?: PetActionEditorSuiteActionGroupInput[];
   createdActionGroups: PetActionEditorCreatedActionGroupInput[];
   removedActionEditorActionGroupIds?: string[];
   galleryItems: PetGalleryItem[];
@@ -45,6 +52,7 @@ export interface PetSuite {
   appearanceSources: Partial<Record<PetVisualSlot, string>>;
   appearanceRefs: SuiteAppearanceRefs;
   actionEditorActionGroupSettings: Partial<Record<PetVisualSlot, PetActionGroupSetting>>;
+  actionGroups?: PetActionEditorSuiteActionGroupInput[];
   createdActionGroups: PetActionEditorCreatedActionGroupInput[];
   removedActionEditorActionGroupIds?: string[];
   galleryItems: PetGalleryItem[];
@@ -81,6 +89,7 @@ export interface PetPortableSuite {
   appearanceSources: Partial<Record<PetVisualSlot, string>>;
   appearanceRefs: SuiteAppearanceRefs;
   actionEditorActionGroupSettings: Partial<Record<PetVisualSlot, PetActionGroupSetting>>;
+  actionGroups?: PetActionEditorSuiteActionGroupInput[];
   createdActionGroups: PetActionEditorCreatedActionGroupInput[];
   removedActionEditorActionGroupIds?: string[];
   galleryItems: PetGalleryItem[];
@@ -97,9 +106,10 @@ export interface PetGalleryItem {
   suiteId?: string;
 }
 
-export type PetPreferencesInput = Omit<PetPreferences, 'appearanceRefs' | 'actionEditorActionGroupSettings' | 'createdActionGroups' | 'removedActionEditorActionGroupIds' | 'galleryItems' | 'aiPersona' | 'gallerySystemItemNames' | 'suiteLibrary' | 'localAppState'> & {
+export type PetPreferencesInput = Omit<PetPreferences, 'appearanceRefs' | 'actionEditorActionGroupSettings' | 'actionGroups' | 'createdActionGroups' | 'removedActionEditorActionGroupIds' | 'galleryItems' | 'aiPersona' | 'gallerySystemItemNames' | 'suiteLibrary' | 'localAppState'> & {
   appearanceRefs?: SuiteAppearanceRefs;
   actionEditorActionGroupSettings?: Partial<Record<PetVisualSlot, PetActionGroupSetting>>;
+  actionGroups?: PetActionEditorSuiteActionGroupInput[];
   createdActionGroups?: PetActionEditorCreatedActionGroupInput[];
   removedActionEditorActionGroupIds?: string[];
   galleryItems?: PetGalleryItem[];
@@ -116,6 +126,7 @@ interface PetPreferencesCandidate {
   appearanceSources?: unknown;
   appearanceRefs?: unknown;
   actionEditorActionGroupSettings?: unknown;
+  actionGroups?: unknown;
   createdActionGroups?: unknown;
   removedActionEditorActionGroupIds?: unknown;
   galleryItems?: unknown;
@@ -434,6 +445,12 @@ function cloneActionEditorActionGroupSettings(
   }, {});
 }
 
+function cloneActionEditorSuiteActionGroups(
+  actionGroups: PetActionEditorSuiteActionGroupInput[] | undefined,
+): PetActionEditorSuiteActionGroupInput[] {
+  return (actionGroups ?? []).map((group) => ({ ...group }));
+}
+
 export function resolveActionEditorActionGroupSettingsValue(value: unknown): unknown {
   if (typeof value !== 'object' || value === null) {
     return undefined;
@@ -622,6 +639,71 @@ export function sanitizeCreatedActionGroups(value: unknown): PetActionEditorCrea
 	}, []);
 }
 
+function sanitizeActionEditorSuiteActionGroup(
+	value: unknown,
+): PetActionEditorSuiteActionGroupInput | undefined {
+	const sanitizedGroup = sanitizeCreatedActionGroup(value);
+
+	if (!sanitizedGroup) {
+		return undefined;
+	}
+
+	if (isBuiltInActionEditorActionGroupId(sanitizedGroup.id)) {
+		const definition = getPetActionEditorActionGroupDefinition(sanitizedGroup.id);
+
+		if (
+			definition.behaviorState !== sanitizedGroup.stateGroupId ||
+			definition.visualSlot !== sanitizedGroup.visualSlot
+		) {
+			return undefined;
+		}
+
+		return sanitizedGroup;
+	}
+
+	const candidate = value as Partial<PetActionEditorSuiteActionGroupInput>;
+
+	if (candidate.source !== 'user') {
+		return undefined;
+	}
+
+	return {
+		...sanitizedGroup,
+		source: 'user',
+	};
+}
+
+export function sanitizeActionEditorSuiteActionGroups(
+	value: unknown,
+	fallback: PetActionEditorSuiteActionGroupInput[],
+): PetActionEditorSuiteActionGroupInput[] {
+	if (!Array.isArray(value)) {
+		return fallback.map((group) => ({ ...group }));
+	}
+
+	const seenIds = new Set<string>();
+	const sanitizedGroups = value.reduce<PetActionEditorSuiteActionGroupInput[]>((groups, candidate) => {
+		const sanitizedGroup = sanitizeActionEditorSuiteActionGroup(candidate);
+
+		if (!sanitizedGroup || seenIds.has(sanitizedGroup.id)) {
+			return groups;
+		}
+
+		seenIds.add(sanitizedGroup.id);
+		groups.push(sanitizedGroup);
+		return groups;
+	}, []);
+
+	if (!sanitizedGroups.some((group) => group.id === 'idle')) {
+		const idleGroup = fallback.find((group) => group.id === 'idle');
+		if (idleGroup) {
+			sanitizedGroups.unshift({ ...idleGroup });
+		}
+	}
+
+	return sanitizedGroups;
+}
+
 export function sanitizeRemovedActionEditorActionGroupIds(value: unknown): string[] {
   if (!Array.isArray(value)) {
     return [];
@@ -729,6 +811,14 @@ export function sanitizeGallerySystemItemNames(value: unknown): Record<string, s
 function createFallbackSuite(preferences: PetPreferencesCandidate): PetSuite {
   const appearanceSources = sanitizeAppearanceSources(preferences.appearanceSources);
   const appearanceRefs = sanitizeSuiteAssetRefs(preferences.appearanceRefs);
+  const actionEditorActionGroupSettings = sanitizeActionEditorActionGroupSettings(resolveActionEditorActionGroupSettingsValue(preferences));
+  const createdActionGroups = sanitizeCreatedActionGroups(preferences.createdActionGroups);
+  const removedActionEditorActionGroupIds = sanitizeRemovedActionEditorActionGroupIds(preferences.removedActionEditorActionGroupIds);
+  const fallbackActionGroups = createDefaultPetActionEditorSuiteActionGroups({
+    actionGroupSettings: actionEditorActionGroupSettings,
+    createdActionGroups,
+    removedActionEditorActionGroupIds,
+  });
 
   return {
     id: DEFAULT_PET_SUITE_ID,
@@ -740,9 +830,10 @@ function createFallbackSuite(preferences: PetPreferencesCandidate): PetSuite {
       installedAssetRegistry: preferences.installedAssetRegistry,
     }),
     appearanceRefs,
-    actionEditorActionGroupSettings: sanitizeActionEditorActionGroupSettings(resolveActionEditorActionGroupSettingsValue(preferences)),
-    createdActionGroups: sanitizeCreatedActionGroups(preferences.createdActionGroups),
-    removedActionEditorActionGroupIds: sanitizeRemovedActionEditorActionGroupIds(preferences.removedActionEditorActionGroupIds),
+    actionEditorActionGroupSettings,
+    actionGroups: sanitizeActionEditorSuiteActionGroups(preferences.actionGroups, fallbackActionGroups),
+    createdActionGroups,
+    removedActionEditorActionGroupIds,
     galleryItems: [],
     aiPersona: sanitizePetAiPersona(preferences.aiPersona),
   };
@@ -812,6 +903,14 @@ function sanitizeSuite(
   const appearanceSources = sanitizeAppearanceSources(candidate.appearanceSources);
   const appearanceRefs = sanitizeSuiteAssetRefs(candidate.appearanceRefs);
   const galleryItems = sanitizeGalleryItems(candidate.galleryItems);
+  const actionEditorActionGroupSettings = sanitizeActionEditorActionGroupSettings(resolveActionEditorActionGroupSettingsValue(candidate));
+  const createdActionGroups = sanitizeCreatedActionGroups(candidate.createdActionGroups);
+  const removedActionEditorActionGroupIds = sanitizeRemovedActionEditorActionGroupIds(candidate.removedActionEditorActionGroupIds);
+  const fallbackActionGroups = createDefaultPetActionEditorSuiteActionGroups({
+    actionGroupSettings: actionEditorActionGroupSettings,
+    createdActionGroups,
+    removedActionEditorActionGroupIds,
+  });
 
   return {
     id,
@@ -825,9 +924,10 @@ function sanitizeSuite(
       installedAssetRegistry,
     }),
     appearanceRefs,
-    actionEditorActionGroupSettings: sanitizeActionEditorActionGroupSettings(resolveActionEditorActionGroupSettingsValue(candidate)),
-    createdActionGroups: sanitizeCreatedActionGroups(candidate.createdActionGroups),
-    removedActionEditorActionGroupIds: sanitizeRemovedActionEditorActionGroupIds(candidate.removedActionEditorActionGroupIds),
+    actionEditorActionGroupSettings,
+    actionGroups: sanitizeActionEditorSuiteActionGroups(candidate.actionGroups, fallbackActionGroups),
+    createdActionGroups,
+    removedActionEditorActionGroupIds,
     galleryItems: galleryItems.length > 0
       ? galleryItems
       : cloneGalleryItems(fallback.galleryItems),
@@ -942,6 +1042,7 @@ export function loadPetPreferences(
       appearanceSources?: unknown;
       appearanceRefs?: unknown;
       actionEditorActionGroupSettings?: unknown;
+      actionGroups?: unknown;
       createdActionGroups?: unknown;
       removedActionEditorActionGroupIds?: unknown;
       galleryItems?: unknown;
@@ -961,6 +1062,7 @@ export function loadPetPreferences(
       appearanceSources: parsed.appearanceSources,
       appearanceRefs: parsed.appearanceRefs,
       actionEditorActionGroupSettings: resolveActionEditorActionGroupSettingsValue(parsed),
+      actionGroups: parsed.actionGroups,
       createdActionGroups: parsed.createdActionGroups,
       removedActionEditorActionGroupIds: parsed.removedActionEditorActionGroupIds,
       galleryItems: parsed.galleryItems,
@@ -1005,6 +1107,7 @@ export function sanitizePetPreferences(preferences: PetPreferencesCandidate): Pe
     appearanceSources: { ...activeSuite.appearanceSources },
     appearanceRefs: cloneSuiteAssetRefs(activeSuite.appearanceRefs),
     actionEditorActionGroupSettings: cloneActionEditorActionGroupSettings(activeSuite.actionEditorActionGroupSettings),
+    actionGroups: cloneActionEditorSuiteActionGroups(activeSuite.actionGroups),
     createdActionGroups: activeSuite.createdActionGroups.map((group) => ({ ...group })),
     removedActionEditorActionGroupIds: [...(activeSuite.removedActionEditorActionGroupIds ?? [])],
     galleryItems: cloneGalleryItems(activeSuiteGalleryItems),
@@ -1093,6 +1196,7 @@ function createPortableSuite(suite: PetSuite): PetPortableSuite {
     appearanceSources: { ...suite.appearanceSources },
     appearanceRefs: cloneSuiteAssetRefs(suite.appearanceRefs),
     actionEditorActionGroupSettings: cloneActionEditorActionGroupSettings(suite.actionEditorActionGroupSettings),
+    actionGroups: cloneActionEditorSuiteActionGroups(suite.actionGroups),
     createdActionGroups: suite.createdActionGroups.map((group) => ({ ...group })),
     removedActionEditorActionGroupIds: [...(suite.removedActionEditorActionGroupIds ?? [])],
     galleryItems: cloneGalleryItems(suite.galleryItems),
@@ -1121,6 +1225,7 @@ function sanitizePetSuitePackage(
     appearanceSources: {},
     appearanceRefs: {},
     actionEditorActionGroupSettings: {},
+    actionGroups: createDefaultPetActionEditorSuiteActionGroups({ actionGroupSettings: {} }),
     createdActionGroups: [],
     removedActionEditorActionGroupIds: [],
     galleryItems: [],
@@ -1162,17 +1267,27 @@ function synchronizeSuiteLibraryInput(
     ...preferences.suiteLibrary,
     suites: preferences.suiteLibrary.suites.map((suite) =>
       suite.id === preferences.suiteLibrary?.activeSuiteId
-        ? {
+        ? (() => {
+            const actionEditorActionGroupSettings = preferences.actionEditorActionGroupSettings ?? {};
+            const fallbackActionGroups = createDefaultPetActionEditorSuiteActionGroups({
+              actionGroupSettings: actionEditorActionGroupSettings,
+              createdActionGroups,
+              removedActionEditorActionGroupIds,
+            });
+
+            return {
             ...suite,
             restConfig: preferences.restConfig,
             appearanceSources: preferences.appearanceSources,
             appearanceRefs: preferences.appearanceRefs ?? suite.appearanceRefs,
-            actionEditorActionGroupSettings: preferences.actionEditorActionGroupSettings ?? {},
+            actionEditorActionGroupSettings,
+            actionGroups: sanitizeActionEditorSuiteActionGroups(preferences.actionGroups, fallbackActionGroups),
             createdActionGroups,
             removedActionEditorActionGroupIds,
             galleryItems: normalizeSuiteGalleryItems(suite.galleryItems, suite.id),
             aiPersona: sanitizePetAiPersona(preferences.aiPersona ?? suite.aiPersona),
-          }
+          };
+        })()
         : suite,
     ),
   };

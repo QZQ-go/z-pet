@@ -54,6 +54,10 @@ describe("pet-preferences", () => {
 			appearanceSources: {},
 			appearanceRefs: {},
 			actionEditorActionGroupSettings: {},
+			actionGroups: expect.arrayContaining([
+				expect.objectContaining({ id: "idle" }),
+				expect.objectContaining({ id: "working" }),
+			]),
 			createdActionGroups: [],
 			removedActionEditorActionGroupIds: [],
 			galleryItems: [],
@@ -70,6 +74,10 @@ describe("pet-preferences", () => {
 						appearanceSources: {},
 						appearanceRefs: {},
 						actionEditorActionGroupSettings: {},
+						actionGroups: expect.arrayContaining([
+							expect.objectContaining({ id: "idle" }),
+							expect.objectContaining({ id: "working" }),
+						]),
 						createdActionGroups: [],
 						removedActionEditorActionGroupIds: [],
 						galleryItems: [],
@@ -250,6 +258,11 @@ describe("pet-preferences", () => {
 							selectedAppliedActionId: null,
 						},
 					},
+					actionGroups: expect.arrayContaining([
+						expect.objectContaining({ id: "idle" }),
+						expect.objectContaining({ id: "user-free-activity-1", source: "user" }),
+						expect.objectContaining({ id: "working", durationMs: 6_500 }),
+					]),
 					createdActionGroups: [
 						{
 							id: "user-free-activity-1",
@@ -1041,6 +1054,90 @@ describe("pet-preferences", () => {
 		]);
 	});
 
+	it("seeds suite-owned action groups from legacy settings and removals", () => {
+		const storage = createStorageStub();
+		storage.setItem(
+			PREFERENCES_KEY,
+			JSON.stringify({
+				actionEditorActionGroupSettings: {
+					working: {
+						durationMs: 7_000,
+						selectedAppliedActionId: "soft-breath",
+					},
+				},
+				createdActionGroups: [
+					{
+						id: "user-rest-phone",
+						name: "摸鱼动作",
+						stateGroupId: "free-activity",
+						visualSlot: "rest-phone",
+						durationMs: 6_400,
+						selectedAppliedActionId: null,
+					},
+				],
+				removedActionEditorActionGroupIds: ["feedback-shy"],
+			}),
+		);
+
+		const preferences = loadPetPreferences(storage);
+
+		expect(preferences.actionGroups?.map((group) => group.id)).toEqual([
+			"idle",
+			"rest-phone",
+			"rest-tiptoe",
+			"rest-popsicle",
+			"rest-looking",
+			"user-rest-phone",
+			"feedback-head-pat",
+			"feedback-phone-call",
+			"expression",
+			"expression-singing",
+			"expression-crying",
+			"expression-angry",
+			"working",
+		]);
+		expect(preferences.actionGroups?.find((group) => group.id === "working")).toMatchObject({
+			durationMs: 7_000,
+			selectedAppliedActionId: "soft-breath",
+		});
+		expect(preferences.actionGroups?.find((group) => group.id === "user-rest-phone")).toMatchObject({
+			source: "user",
+		});
+	});
+
+	it("prefers stored suite-owned action groups over legacy removal overlays", () => {
+		const storage = createStorageStub();
+		storage.setItem(
+			PREFERENCES_KEY,
+			JSON.stringify({
+				actionGroups: [
+					{
+						id: "idle",
+						stateGroupId: "idle",
+						visualSlot: "idle",
+						durationMs: 5_000,
+						selectedAppliedActionId: null,
+					},
+					{
+						id: "working",
+						stateGroupId: "working",
+						visualSlot: "working",
+						durationMs: 8_000,
+						selectedAppliedActionId: "soft-breath",
+					},
+				],
+				removedActionEditorActionGroupIds: ["working"],
+			}),
+		);
+
+		const preferences = loadPetPreferences(storage);
+
+		expect(preferences.actionGroups?.map((group) => group.id)).toEqual([
+			"idle",
+			"working",
+		]);
+	});
+
 	it("migrates legacy sway actionEditor settings to selected applied action ids", () => {
 		const storage = createStorageStub();
 
@@ -1554,6 +1651,11 @@ describe("pet-preferences", () => {
 						selectedAppliedActionId: null,
 					},
 				},
+				actionGroups: expect.arrayContaining([
+					expect.objectContaining({ id: "idle" }),
+					expect.objectContaining({ id: "created-1", source: "user" }),
+					expect.objectContaining({ id: "working", durationMs: 6_500 }),
+				]),
 					createdActionGroups: [
 					{
 						id: "created-1",
