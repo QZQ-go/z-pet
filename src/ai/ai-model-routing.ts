@@ -1,0 +1,103 @@
+import type { AiConnectionEndpointKind } from "./ai-connection-diagnostic"
+import type { AiTextStreamProviderId } from "./ai-provider-catalog"
+
+export type AiProviderTransport =
+  | "native-openai-responses"
+  | "sdk-openai"
+  | "sdk-anthropic"
+  | "sdk-google"
+  | "sdk-openrouter"
+  | "sdk-openai-compatible"
+  | "sdk-alibaba"
+
+export type AiModelRoute = {
+  providerId: AiTextStreamProviderId
+  modelId: string
+  transport: AiProviderTransport
+  endpointKind: AiConnectionEndpointKind
+  toolCalls: boolean
+  usesNativeCredentialBoundary: boolean
+}
+
+const OPENCODE_GO_OPENAI_COMPATIBLE_MODELS = new Set([
+  "glm-5",
+  "glm-5.1",
+  "kimi-k2.5",
+  "kimi-k2.6",
+  "mimo-v2-pro",
+  "mimo-v2-omni",
+  "mimo-v2.5-pro",
+  "mimo-v2.5",
+  "deepseek-v4-pro",
+  "deepseek-v4-flash",
+])
+
+const OPENCODE_GO_ANTHROPIC_MODELS = new Set([
+  "minimax-m2.5",
+  "minimax-m2.7",
+])
+
+const OPENCODE_GO_ALIBABA_MODELS = new Set([
+  "qwen3.5-plus",
+  "qwen3.6-plus",
+])
+
+export const OPENCODE_GO_BASE_URL = "https://opencode.ai/zen/go/v1"
+
+export function resolveAiModelRoute(
+  providerId: AiTextStreamProviderId,
+  modelId: string,
+): AiModelRoute {
+  if (providerId === "openai") {
+    return createAiModelRoute(providerId, modelId, "sdk-openai", "sdk-adapter", false)
+  }
+
+  if (providerId === "anthropic") {
+    return createAiModelRoute(providerId, modelId, "sdk-anthropic", "sdk-adapter", false)
+  }
+
+  if (providerId === "gemini") {
+    return createAiModelRoute(providerId, modelId, "sdk-google", "sdk-adapter", false)
+  }
+
+  if (providerId === "openrouter") {
+    return createAiModelRoute(providerId, modelId, "sdk-openrouter", "sdk-adapter", false)
+  }
+
+  if (providerId === "openai-compatible") {
+    return createAiModelRoute(providerId, modelId, "native-openai-responses", "responses", true)
+  }
+
+  const normalizedModelId = modelId.trim().toLowerCase()
+
+  if (OPENCODE_GO_ANTHROPIC_MODELS.has(normalizedModelId)) {
+    return createAiModelRoute(providerId, modelId, "sdk-anthropic", "messages", false)
+  }
+
+  if (OPENCODE_GO_ALIBABA_MODELS.has(normalizedModelId)) {
+    return createAiModelRoute(providerId, modelId, "sdk-alibaba", "chat-completions", false)
+  }
+
+  if (OPENCODE_GO_OPENAI_COMPATIBLE_MODELS.has(normalizedModelId) || normalizedModelId.length > 0) {
+    return createAiModelRoute(providerId, modelId, "sdk-openai-compatible", "chat-completions", false)
+  }
+
+  return createAiModelRoute(providerId, modelId, "sdk-openai-compatible", "chat-completions", false)
+}
+
+function createAiModelRoute(
+  providerId: AiTextStreamProviderId,
+  modelId: string,
+  transport: AiProviderTransport,
+  endpointKind: AiConnectionEndpointKind,
+  toolCalls: boolean,
+): AiModelRoute {
+  return {
+    providerId,
+    modelId,
+    transport,
+    endpointKind,
+    toolCalls,
+    usesNativeCredentialBoundary: transport === "native-openai-responses",
+  }
+}

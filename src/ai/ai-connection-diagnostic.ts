@@ -1,7 +1,8 @@
 import type { AiChatErrorKind } from "./ai-chat-events"
+import { resolveAiModelRoute } from "./ai-model-routing"
 import type { AiTextStreamProviderId } from "./ai-provider-registry"
 
-export type AiConnectionEndpointKind = "responses" | "sdk-adapter"
+export type AiConnectionEndpointKind = "responses" | "chat-completions" | "messages" | "sdk-adapter"
 
 export type AiConnectionCredentialSource = "z-pet-local-file" | "z-pet-keychain" | "stored" | "env-var" | "missing"
 
@@ -27,8 +28,11 @@ export type AiConnectionTestRunner = (
   request: AiConnectionTestRequest,
 ) => Promise<AiConnectionDiagnostic>
 
-export function getAiConnectionEndpointKind(providerId: AiTextStreamProviderId): AiConnectionEndpointKind {
-  return providerId === "openai-compatible" ? "responses" : "sdk-adapter"
+export function getAiConnectionEndpointKind(
+  providerId: AiTextStreamProviderId,
+  modelId: string,
+): AiConnectionEndpointKind {
+  return resolveAiModelRoute(providerId, modelId).endpointKind
 }
 
 export function redactAiConnectionBaseURL(baseURL: string | undefined): string | undefined {

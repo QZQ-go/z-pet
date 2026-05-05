@@ -1,0 +1,33 @@
+import { describe, expect, test } from "vitest"
+
+import { OPENCODE_GO_BASE_URL, resolveAiModelRoute } from "./ai-model-routing"
+
+describe("AI model routing", () => {
+  test("keeps WeCode on the native OpenAI responses transport", () => {
+    expect(resolveAiModelRoute("openai-compatible", "openai/gpt-5.5")).toMatchObject({
+      transport: "native-openai-responses",
+      endpointKind: "responses",
+      usesNativeCredentialBoundary: true,
+      toolCalls: true,
+    })
+  })
+
+  test("routes OpenCode Go models by protocol family", () => {
+    expect(resolveAiModelRoute("opencode-go", "kimi-k2.6")).toMatchObject({
+      transport: "sdk-openai-compatible",
+      endpointKind: "chat-completions",
+      usesNativeCredentialBoundary: false,
+    })
+    expect(resolveAiModelRoute("opencode-go", "minimax-m2.7")).toMatchObject({
+      transport: "sdk-anthropic",
+      endpointKind: "messages",
+      usesNativeCredentialBoundary: false,
+    })
+    expect(resolveAiModelRoute("opencode-go", "qwen3.6-plus")).toMatchObject({
+      transport: "sdk-alibaba",
+      endpointKind: "chat-completions",
+      usesNativeCredentialBoundary: false,
+    })
+    expect(OPENCODE_GO_BASE_URL).toBe("https://opencode.ai/zen/go/v1")
+  })
+})
