@@ -14,9 +14,9 @@ describe("AI model routing", () => {
 
   test("routes OpenCode Go models by protocol family", () => {
     expect(resolveAiModelRoute("opencode-go", "kimi-k2.6")).toMatchObject({
-      transport: "sdk-openai-compatible",
+      transport: "native-openai-chat-completions",
       endpointKind: "chat-completions",
-      usesNativeCredentialBoundary: false,
+      usesNativeCredentialBoundary: true,
     })
     expect(resolveAiModelRoute("opencode-go", "minimax-m2.7")).toMatchObject({
       transport: "sdk-anthropic",

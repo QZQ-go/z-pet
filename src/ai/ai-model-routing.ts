@@ -3,6 +3,7 @@ import type { AiTextStreamProviderId } from "./ai-provider-catalog"
 
 export type AiProviderTransport =
   | "native-openai-responses"
+  | "native-openai-chat-completions"
   | "sdk-openai"
   | "sdk-anthropic"
   | "sdk-google"
@@ -79,7 +80,7 @@ export function resolveAiModelRoute(
   }
 
   if (OPENCODE_GO_OPENAI_COMPATIBLE_MODELS.has(normalizedModelId) || normalizedModelId.length > 0) {
-    return createAiModelRoute(providerId, modelId, "sdk-openai-compatible", "chat-completions", false)
+    return createAiModelRoute(providerId, modelId, "native-openai-chat-completions", "chat-completions", false)
   }
 
   return createAiModelRoute(providerId, modelId, "sdk-openai-compatible", "chat-completions", false)
@@ -98,6 +99,6 @@ function createAiModelRoute(
     transport,
     endpointKind,
     toolCalls,
-    usesNativeCredentialBoundary: transport === "native-openai-responses",
+    usesNativeCredentialBoundary: transport === "native-openai-responses" || transport === "native-openai-chat-completions",
   }
 }

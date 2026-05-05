@@ -101,6 +101,40 @@ describe("Tauri AI text chat runner", () => {
     } satisfies Partial<AiTextStreamError>)
   })
 
+  test("routes OpenCode Go chat-completions models through the native command", async () => {
+    const calls: unknown[] = []
+    const runner = createTauriAiTextStreamRunner({
+      async invoke(command, args) {
+        calls.push([command, args])
+        return "OpenCode Go native reply"
+      },
+      fallbackRunner() {
+        throw new Error("SDK fallback should not be called")
+      },
+    })
+
+    await expect(collectText(runner({
+      ...baseRequest,
+      providerId: "opencode-go",
+      modelId: "deepseek-v4-flash",
+      apiKey: "secret-opencode-go-key",
+      baseURL: undefined,
+    }))).resolves.toEqual(["OpenCode Go native reply"])
+
+    expect(calls).toEqual([
+      [
+        AI_TAURI_TEXT_CHAT_COMMAND,
+        {
+          providerId: "opencode-go",
+          modelId: "deepseek-v4-flash",
+          baseURL: undefined,
+          messages: [{ role: "user", content: "hello" }],
+        },
+      ],
+    ])
+    expect(JSON.stringify(calls)).not.toContain("secret-opencode-go-key")
+  })
+
   test("routes non-native providers through the fallback runner", async () => {
     const calls: unknown[] = []
     const runner = createTauriAiTextStreamRunner({

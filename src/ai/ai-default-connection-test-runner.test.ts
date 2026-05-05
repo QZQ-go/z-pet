@@ -14,14 +14,14 @@ describe("default AI connection test runner", () => {
     expect(sdkRunner).not.toHaveBeenCalled()
   })
 
-  test("dispatches OpenCode Go diagnostics to the SDK runner", async () => {
-    const nativeRunner = vi.fn().mockResolvedValue({ ok: true, providerId: "opencode-go", modelId: "kimi-k2.6" })
-    const sdkRunner = vi.fn().mockResolvedValue({ ok: true, providerId: "opencode-go", modelId: "kimi-k2.6" })
+  test("dispatches OpenCode Go chat-completions diagnostics to the native runner", async () => {
+    const nativeRunner = vi.fn().mockResolvedValue({ ok: true, providerId: "opencode-go", modelId: "deepseek-v4-flash" })
+    const sdkRunner = vi.fn().mockResolvedValue({ ok: true, providerId: "opencode-go", modelId: "deepseek-v4-flash" })
     const runner = createDefaultAiConnectionTestRunner({ nativeRunner, sdkRunner })
 
-    await runner({ providerId: "opencode-go", modelId: "kimi-k2.6", apiKey: "test-key" })
+    await runner({ providerId: "opencode-go", modelId: "deepseek-v4-flash", apiKey: "test-key" })
 
-    expect(sdkRunner).toHaveBeenCalledTimes(1)
-    expect(nativeRunner).not.toHaveBeenCalled()
+    expect(nativeRunner).toHaveBeenCalledTimes(1)
+    expect(sdkRunner).not.toHaveBeenCalled()
   })
 })
