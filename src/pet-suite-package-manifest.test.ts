@@ -1,10 +1,27 @@
 import { describe, expect, it } from 'vitest';
+import type { PetActionEditorSuiteActionGroupInput } from './pet-action-editor-model';
 import { DEFAULT_PET_REST_CONFIG } from './pet-runtime-contract';
 import {
   createPetSuitePackageManifest,
   parsePetSuitePackageManifestJson,
   serializePetSuitePackageManifest,
 } from './pet-suite-package-manifest';
+
+const IDLE_ACTION_GROUP: PetActionEditorSuiteActionGroupInput = {
+  id: 'idle',
+  stateGroupId: 'idle',
+  visualSlot: 'idle',
+  durationMs: 5000,
+  selectedAppliedActionId: null,
+};
+
+const WORKING_ACTION_GROUP: PetActionEditorSuiteActionGroupInput = {
+  id: 'working',
+  stateGroupId: 'working',
+  visualSlot: 'working',
+  durationMs: 5000,
+  selectedAppliedActionId: null,
+};
 
 describe('pet-suite-package-manifest', () => {
   it('creates a versioned manifest from a portable suite package and asset metadata', () => {
@@ -23,7 +40,9 @@ describe('pet-suite-package-manifest', () => {
           expression: { type: 'user', assetId: 'user:upload/expression' },
         },
         actionEditorActionGroupSettings: {},
+        actionGroups: [IDLE_ACTION_GROUP, WORKING_ACTION_GROUP],
         createdActionGroups: [],
+        removedActionEditorActionGroupIds: [],
         galleryItems: [
           {
             id: 'gallery-working',
@@ -71,7 +90,9 @@ describe('pet-suite-package-manifest', () => {
           expression: { type: 'package', assetId: 'expression' },
         },
         actionEditorActionGroupSettings: {},
+        actionGroups: [IDLE_ACTION_GROUP, WORKING_ACTION_GROUP],
         createdActionGroups: [],
+        removedActionEditorActionGroupIds: [],
         galleryItems: [
           expect.objectContaining({
             id: 'gallery-working',
@@ -150,7 +171,9 @@ describe('pet-suite-package-manifest', () => {
           expression: { type: 'package', assetId: 'expression' },
         },
         actionEditorActionGroupSettings: {},
+        actionGroups: [IDLE_ACTION_GROUP],
         createdActionGroups: [],
+        removedActionEditorActionGroupIds: [],
         galleryItems: [],
       },
       assets: {
@@ -172,6 +195,31 @@ describe('pet-suite-package-manifest', () => {
       throw new Error('Expected manifest to parse successfully');
     }
     expect(parsePetSuitePackageManifestJson(serializePetSuitePackageManifest(manifest))).toEqual(manifest);
+  });
+
+  it('only prepends idle when package action groups omit the fallback anchor', () => {
+    const manifest = parsePetSuitePackageManifestJson(JSON.stringify({
+      format: 'z-pet-suite',
+      version: 1,
+      suite: {
+        name: 'Sparse Pet',
+        restConfig: DEFAULT_PET_REST_CONFIG,
+        appearanceSources: {},
+        appearanceRefs: {
+          working: { type: 'system', assetId: 'default-pet/working' },
+        },
+        actionEditorActionGroupSettings: {},
+        actionGroups: [WORKING_ACTION_GROUP],
+        createdActionGroups: [],
+        galleryItems: [],
+      },
+      assets: {},
+    }));
+
+    expect(manifest?.suite.actionGroups?.map((group) => group.id)).toEqual([
+      'idle',
+      'working',
+    ]);
   });
 
   it('preserves sanitized suite persona when a manifest explicitly contains it', () => {

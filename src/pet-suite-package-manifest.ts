@@ -1,15 +1,18 @@
-import type { PetVisualSlot } from './pet-appearance';
+import { createDefaultPetActionEditorSuiteActionGroups } from './pet-action-editor-model';
 import { sanitizePetAiPersona } from './pet-ai-persona';
+import type { PetVisualSlot } from './pet-appearance';
 import {
-  resolveActionEditorActionGroupSettingsValue,
-  sanitizeActionEditorActionGroupSettings,
-  sanitizeCreatedActionGroups,
-  sanitizeRestConfig,
-  sanitizeSuiteAssetRefs,
   type PetGalleryItem,
   type PetPortableSuite,
   type PetSuitePackage,
   type SuiteAssetRef,
+  resolveActionEditorActionGroupSettingsValue,
+  sanitizeActionEditorActionGroupSettings,
+  sanitizeActionEditorSuiteActionGroups,
+  sanitizeCreatedActionGroups,
+  sanitizeRemovedActionEditorActionGroupIds,
+  sanitizeRestConfig,
+  sanitizeSuiteAssetRefs,
 } from './pet-preferences';
 
 export type PetSuitePackageAssetMime = 'image/png' | 'image/webp';
@@ -168,6 +171,15 @@ function sanitizeManifestSuite(
     ? undefined
     : sanitizePetAiPersona(candidate.aiPersona);
 
+  const actionEditorActionGroupSettings = sanitizeActionEditorActionGroupSettings(resolveActionEditorActionGroupSettingsValue(candidate));
+  const createdActionGroups = sanitizeCreatedActionGroups(candidate.createdActionGroups);
+  const removedActionEditorActionGroupIds = sanitizeRemovedActionEditorActionGroupIds(candidate.removedActionEditorActionGroupIds);
+  const fallbackActionGroups = createDefaultPetActionEditorSuiteActionGroups({
+    actionGroupSettings: actionEditorActionGroupSettings,
+    createdActionGroups,
+    removedActionEditorActionGroupIds,
+  }).filter((group) => group.id === 'idle' || group.source === 'user');
+
   return {
     name: typeof candidate.name === 'string' && candidate.name.trim().length > 0
       ? candidate.name.trim()
@@ -175,8 +187,10 @@ function sanitizeManifestSuite(
     restConfig: sanitizeRestConfig(candidate.restConfig),
     appearanceSources: {},
     appearanceRefs,
-    actionEditorActionGroupSettings: sanitizeActionEditorActionGroupSettings(resolveActionEditorActionGroupSettingsValue(candidate)),
-    createdActionGroups: sanitizeCreatedActionGroups(candidate.createdActionGroups),
+    actionEditorActionGroupSettings,
+    actionGroups: sanitizeActionEditorSuiteActionGroups(candidate.actionGroups, fallbackActionGroups),
+    createdActionGroups,
+    removedActionEditorActionGroupIds,
     galleryItems: sanitizeManifestGalleryItems(candidate.galleryItems, assets),
     ...(sanitizedPersona ? { aiPersona: sanitizedPersona } : {}),
   };
