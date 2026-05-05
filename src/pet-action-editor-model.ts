@@ -17,6 +17,7 @@ export interface PetActionGroupSetting {
 export interface PetActionEditorModelInput {
 	appearanceSources: Partial<Record<PetVisualSlot, string>>;
 	actionGroupSettings: Partial<Record<PetVisualSlot, PetActionGroupSetting>>;
+	actionGroups?: PetActionEditorSuiteActionGroupInput[];
 	createdActionGroups?: PetActionEditorCreatedActionGroupInput[];
 	removedActionEditorActionGroupIds?: string[];
 }
@@ -29,6 +30,11 @@ export interface PetActionEditorCreatedActionGroupInput {
 	imageSrc?: string;
 	durationMs: number;
 	selectedAppliedActionId: string | null;
+}
+
+export interface PetActionEditorSuiteActionGroupInput
+	extends PetActionEditorCreatedActionGroupInput {
+	source?: "user";
 }
 
 const ACTION_EDITOR_STATE_GROUP_IDS = [
@@ -311,6 +317,70 @@ export function isRemovableBuiltInActionEditorActionGroupId(
 	return REMOVABLE_BUILT_IN_ACTION_EDITOR_ACTION_GROUP_IDS.has(actionGroupId);
 }
 
+export function isBuiltInActionEditorActionGroupId(
+	actionGroupId: string,
+): boolean {
+	return actionGroupId in ACTION_EDITOR_ACTION_GROUP_DEFINITION_BY_ID;
+}
+
+export function createDefaultPetActionEditorSuiteActionGroups({
+	actionGroupSettings,
+	createdActionGroups = [],
+	removedActionEditorActionGroupIds = [],
+}: {
+	actionGroupSettings: Partial<Record<PetVisualSlot, PetActionGroupSetting>>;
+	createdActionGroups?: PetActionEditorCreatedActionGroupInput[];
+	removedActionEditorActionGroupIds?: string[];
+}): PetActionEditorSuiteActionGroupInput[] {
+	const removedActionGroupIds = new Set(
+		removedActionEditorActionGroupIds.filter((id) =>
+			isRemovableBuiltInActionEditorActionGroupId(id),
+		),
+	);
+	const builtInActionGroups = ACTION_EDITOR_ACTION_GROUP_DEFINITIONS
+		.filter((definition) => !removedActionGroupIds.has(definition.id))
+		.map((definition) => {
+			const setting = actionGroupSettings[definition.visualSlot];
+
+			return {
+				id: definition.id,
+				stateGroupId: definition.behaviorState,
+				visualSlot: definition.visualSlot,
+				durationMs: setting?.durationMs ?? DEFAULT_ACTION_DURATION_MS,
+				selectedAppliedActionId: setting?.selectedAppliedActionId ?? null,
+			} satisfies PetActionEditorSuiteActionGroupInput;
+		});
+	const approvedCreatedActionGroups = createdActionGroups
+		.filter(isApprovedCreatedActionGroup)
+		.map((createdActionGroup) => ({
+			...createdActionGroup,
+			source: "user" as const,
+		}));
+	const idleGroupCount = builtInActionGroups.filter(
+		(actionGroup) => actionGroup.stateGroupId === "idle",
+	).length;
+	const firstFreeActivityGroupIndex = builtInActionGroups.findIndex(
+		(actionGroup) => actionGroup.stateGroupId === APPROVED_CREATED_ACTION_GROUP_STATE_GROUP_ID,
+	);
+	const freeActivityGroupCount = builtInActionGroups.filter(
+		(actionGroup) => actionGroup.stateGroupId === APPROVED_CREATED_ACTION_GROUP_STATE_GROUP_ID,
+	).length;
+
+	if (approvedCreatedActionGroups.length === 0) {
+		return builtInActionGroups;
+	}
+
+	const insertionIndex =
+		firstFreeActivityGroupIndex === -1 || freeActivityGroupCount === 0
+			? idleGroupCount
+			: firstFreeActivityGroupIndex + freeActivityGroupCount;
+	return [
+		...builtInActionGroups.slice(0, insertionIndex),
+		...approvedCreatedActionGroups,
+		...builtInActionGroups.slice(insertionIndex),
+	];
+}
+
 function isApprovedCreatedActionGroup(
 	createdActionGroup: PetActionEditorCreatedActionGroupInput,
 ): boolean {
@@ -383,6 +453,60 @@ function createCreatedActionEditorActionGroup(
 		summary,
 		source: "user",
 	};
+}
+
+function createBuiltInSuiteActionEditorActionGroup(
+	suiteActionGroup: PetActionEditorSuiteActionGroupInput,
+	appearanceSources: Partial<Record<PetVisualSlot, string>>,
+): PetActionEditorActionGroup | null {
+	const definition = ACTION_EDITOR_ACTION_GROUP_DEFINITION_BY_ID[suiteActionGroup.id];
+
+	if (!definition || isProtectedActionEditorActionGroupId(definition.id) && definition.id !== "idle") {
+		return null;
+	}
+
+	const editableProjection = {
+		durationMs: suiteActionGroup.durationMs,
+		selectedAppliedActionId: suiteActionGroup.selectedAppliedActionId,
+		isCustomized: typeof appearanceSources[definition.visualSlot] === "string",
+	} satisfies PetActionEditorActionGroupEditableProjection;
+	const summary = createActionGroupSummary(
+		definition.visualSlot,
+		definition,
+		editableProjection,
+	);
+	const editable = {
+		...editableProjection,
+		selectedAppliedActionId: summary.usesSystemDefault
+			? null
+			: summary.selectedAppliedActionId,
+	};
+
+	return {
+		id: definition.id,
+		slot: definition.visualSlot,
+		definition,
+		editable,
+		summary,
+	};
+}
+
+function createSuiteActionEditorActionGroup(
+	suiteActionGroup: PetActionEditorSuiteActionGroupInput,
+	appearanceSources: Partial<Record<PetVisualSlot, string>>,
+): PetActionEditorActionGroup | null {
+	if (isBuiltInActionEditorActionGroupId(suiteActionGroup.id)) {
+		return createBuiltInSuiteActionEditorActionGroup(
+			suiteActionGroup,
+			appearanceSources,
+		);
+	}
+
+	if (!isApprovedCreatedActionGroup(suiteActionGroup)) {
+		return null;
+	}
+
+	return createCreatedActionEditorActionGroup(suiteActionGroup, appearanceSources);
 }
 
 export function resolvePetActionEditorActionGroupSlot(
@@ -574,9 +698,31 @@ function createActionEditorActionGroup(
 export function createDesktopPetActionEditorModel({
 	appearanceSources,
 	actionGroupSettings,
+	actionGroups,
 	createdActionGroups = [],
 	removedActionEditorActionGroupIds = [],
 }: PetActionEditorModelInput): PetActionEditorModel {
+	if (actionGroups) {
+		const suiteActionGroups = actionGroups.some((actionGroup) => actionGroup.id === "idle")
+			? actionGroups
+			: [
+					...createDefaultPetActionEditorSuiteActionGroups({
+						actionGroupSettings: {},
+					}).filter((actionGroup) => actionGroup.id === "idle"),
+					...actionGroups,
+				];
+
+		return {
+			actionGroups: suiteActionGroups.flatMap((suiteActionGroup) => {
+				const actionGroup = createSuiteActionEditorActionGroup(
+					suiteActionGroup,
+					appearanceSources,
+				);
+				return actionGroup ? [actionGroup] : [];
+			}),
+		};
+	}
+
 	const removedActionGroupIds = new Set(
 		removedActionEditorActionGroupIds.filter((id) =>
 			isRemovableBuiltInActionEditorActionGroupId(id),
@@ -603,6 +749,9 @@ export function createDesktopPetActionEditorModel({
 		(definition) =>
 			definition.behaviorState === APPROVED_CREATED_ACTION_GROUP_STATE_GROUP_ID,
 	).length;
+	const idleGroupCount = visibleActionGroupDefinitions.filter(
+		(definition) => definition.behaviorState === "idle",
+	).length;
 	const approvedCreatedActionGroups = createdActionGroups
 		.filter(isApprovedCreatedActionGroup)
 		.map((createdActionGroup) =>
@@ -612,13 +761,16 @@ export function createDesktopPetActionEditorModel({
 			),
 		);
 
-	if (firstFreeActivityGroupIndex === -1 || freeActivityGroupCount === 0) {
+	if (approvedCreatedActionGroups.length === 0) {
 		return {
 			actionGroups: builtInActionGroups,
 		};
 	}
 
-	const insertionIndex = firstFreeActivityGroupIndex + freeActivityGroupCount;
+	const insertionIndex =
+		firstFreeActivityGroupIndex === -1 || freeActivityGroupCount === 0
+			? idleGroupCount
+			: firstFreeActivityGroupIndex + freeActivityGroupCount;
 
 	return {
 		actionGroups: [

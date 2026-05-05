@@ -4015,6 +4015,49 @@ describe("pet-console-app", () => {
 		expect(root.querySelector("[data-action-editor-list-toolbar]")).toBeNull();
 	});
 
+	it("submits a custom free-activity action group after all built-in free-activity cards were removed", () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+
+		savePetPreferences(storage, {
+			petScale: 1,
+			restConfig: DEFAULT_PET_REST_CONFIG,
+			appearanceSources: {},
+			actionEditorActionGroupSettings: {},
+			createdActionGroups: [],
+			removedActionEditorActionGroupIds: [
+				"rest-phone",
+				"rest-tiptoe",
+				"rest-popsicle",
+				"rest-looking",
+			],
+			galleryItems: [],
+			gallerySystemItemNames: {},
+			dividerPercent: 50,
+		});
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+		const form = openActionEditorCreateGroupForm(root);
+		const submitButton = form.querySelector<HTMLButtonElement>(
+			"[data-action-editor-create-group-submit]",
+		);
+
+		if (!submitButton) {
+			throw new Error("Expected custom action-group submit button to mount");
+		}
+
+		submitButton.click();
+
+		expect(loadPetPreferences(storage).createdActionGroups).toHaveLength(1);
+		expect(
+			root.querySelector('[data-action-editor-action-card-source="user"]'),
+		).not.toBeNull();
+		expect(root.textContent).toContain("自由活动 · 1 项");
+	});
+
 	it("renders the custom action-group form as left preview, right parameters, and bottom submit", () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();

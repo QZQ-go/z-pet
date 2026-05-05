@@ -230,6 +230,42 @@ describe("pet-action-editor-model", () => {
 		]);
 	});
 
+	it("keeps created free-activity groups visible after all built-in free-activity groups are removed", () => {
+		const model = createDesktopPetActionEditorModel({
+			appearanceSources: {},
+			actionGroupSettings: {},
+			removedActionEditorActionGroupIds: [
+				"rest-phone",
+				"rest-tiptoe",
+				"rest-popsicle",
+				"rest-looking",
+			],
+			createdActionGroups: [
+				{
+					id: "user-rest-1",
+					name: "摸鱼伸展",
+					stateGroupId: "free-activity",
+					visualSlot: "rest-phone",
+					durationMs: 6400,
+					selectedAppliedActionId: null,
+				},
+			],
+		});
+
+		expect(model.actionGroups.map((group) => group.id)).toEqual([
+			"idle",
+			"user-rest-1",
+			"feedback-head-pat",
+			"feedback-shy",
+			"feedback-phone-call",
+			"expression",
+			"expression-singing",
+			"expression-crying",
+			"expression-angry",
+			"working",
+		]);
+	});
+
 	it("lets created free-activity groups choose any runtime action template", () => {
 		const model = createModelWithCreatedActionGroups([
 			{

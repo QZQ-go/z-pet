@@ -17,10 +17,12 @@ import {
 } from "./ai/ai-settings-store";
 import { createTauriAiTextStreamRunner } from "./ai/ai-tauri-text-chat-runner";
 import {
+	createDefaultPetActionEditorSuiteActionGroups,
 	createDesktopPetActionEditorModel,
 	isProtectedActionEditorActionGroupId,
 	type PetActionEditorActionGroup,
 	type PetActionEditorCreatedActionGroupInput,
+	type PetActionEditorSuiteActionGroupInput,
 	type PetActionEditorStateGroupId,
 	type PetActionGroupSetting,
 } from "./pet-action-editor-model";
@@ -387,6 +389,7 @@ function resolveActionEditorActionGroupPanelState({
 	appearance,
 	appearanceSources,
 	actionGroupSettings,
+	actionGroups,
 	createdActionGroups,
 	removedActionEditorActionGroupIds,
 }: {
@@ -394,6 +397,7 @@ function resolveActionEditorActionGroupPanelState({
 	appearance: PetAppearanceConfig;
 	appearanceSources: Partial<Record<PetVisualSlot, string>>;
 	actionGroupSettings: Partial<Record<PetVisualSlot, PetActionGroupSetting>>;
+	actionGroups?: PetActionEditorSuiteActionGroupInput[];
 	createdActionGroups: PetActionEditorCreatedActionGroupInput[];
 	removedActionEditorActionGroupIds: string[];
 }): {
@@ -407,6 +411,7 @@ function resolveActionEditorActionGroupPanelState({
 	const actionEditorModel = createDesktopPetActionEditorModel({
 		appearanceSources,
 		actionGroupSettings,
+		actionGroups,
 		createdActionGroups,
 		removedActionEditorActionGroupIds,
 	});
@@ -2391,8 +2396,22 @@ function createActionEditorCreatedActionGroupId(): string {
 
 function getCustomActionGroupSlotOptions(
 	actionGroups: readonly PetActionEditorActionGroup[],
+ 	actionGroupSettings: Partial<Record<PetVisualSlot, PetActionGroupSetting>> = {},
 ): PetActionEditorActionGroup[] {
-	return actionGroups.filter(
+	const slotOptions = actionGroups.filter(
+		(actionGroup) =>
+			actionGroup.definition.behaviorState === "free-activity" &&
+			actionGroup.source !== "user",
+	);
+
+	if (slotOptions.length > 0) {
+		return slotOptions;
+	}
+
+	return createDesktopPetActionEditorModel({
+		appearanceSources: {},
+		actionGroupSettings,
+	}).actionGroups.filter(
 		(actionGroup) =>
 			actionGroup.definition.behaviorState === "free-activity" &&
 			actionGroup.source !== "user",
@@ -2415,14 +2434,19 @@ function renderCustomActionGroupTemplateOptions(
 
 function renderCustomActionGroupForm({
 	actionGroups,
+	actionGroupSettings,
 	imageItems,
 	draft,
 }: {
 	actionGroups: readonly PetActionEditorActionGroup[];
+	actionGroupSettings: Partial<Record<PetVisualSlot, PetActionGroupSetting>>;
 	imageItems: readonly (PetGalleryItem | PetSystemGalleryItem)[];
 	draft: CustomActionGroupDraft | null;
 }): string {
-	const slotOptions = getCustomActionGroupSlotOptions(actionGroups);
+	const slotOptions = getCustomActionGroupSlotOptions(
+		actionGroups,
+		actionGroupSettings,
+	);
 	const initialActionGroup = slotOptions[0];
 	const initialSlot = draft?.visualSlot ?? initialActionGroup?.slot ?? "rest-phone";
 	const initialName = draft?.name ?? (initialActionGroup
@@ -2573,6 +2597,7 @@ function renderConsoleMarkup({
 	appearance,
 	appearanceSources,
 	actionEditorActionGroupSettings,
+	actionGroups,
 	createdActionGroups,
 	removedActionEditorActionGroupIds,
 	bundledGalleryItems,
@@ -2608,6 +2633,7 @@ function renderConsoleMarkup({
 	actionEditorActionGroupSettings: Partial<
 		Record<PetVisualSlot, PetActionGroupSetting>
 	>;
+	actionGroups: PetActionEditorSuiteActionGroupInput[];
 	createdActionGroups: PetActionEditorCreatedActionGroupInput[];
 	removedActionEditorActionGroupIds: string[];
 	activeSection: PetConsoleSection;
@@ -2654,6 +2680,7 @@ function renderConsoleMarkup({
 	const actionEditorModel = createDesktopPetActionEditorModel({
 		appearanceSources,
 		actionGroupSettings: actionEditorActionGroupSettings,
+		actionGroups,
 		createdActionGroups,
 		removedActionEditorActionGroupIds,
 	});
@@ -2774,6 +2801,7 @@ function renderConsoleMarkup({
 					: activeActionEditorAssetsPage === "create-group"
 						? renderCustomActionGroupForm({
 								actionGroups: actionEditorModel.actionGroups,
+								actionGroupSettings: actionEditorActionGroupSettings,
 								imageItems: [...scopedGalleryItems, ...systemGalleryItems],
 								draft: customActionGroupDraft,
 							})
@@ -3207,12 +3235,14 @@ export function mountPetConsoleApp(
 		const actionEditorModel = createDesktopPetActionEditorModel({
 			appearanceSources: preferences.appearanceSources,
 			actionGroupSettings: preferences.actionEditorActionGroupSettings,
+			actionGroups: preferences.actionGroups,
 			createdActionGroups: preferences.createdActionGroups,
 			removedActionEditorActionGroupIds:
 				preferences.removedActionEditorActionGroupIds ?? [],
 		});
 		const slotOptions = getCustomActionGroupSlotOptions(
 			actionEditorModel.actionGroups,
+			preferences.actionEditorActionGroupSettings,
 		);
 		const initialActionGroup = slotOptions[0];
 		const visualSlot = initialActionGroup?.slot ?? "rest-phone";
@@ -3521,6 +3551,7 @@ export function mountPetConsoleApp(
 			gallerySystemItemNames: preferences.gallerySystemItemNames,
 			suiteLibrary: preferences.suiteLibrary,
 			actionEditorActionGroupSettings: preferences.actionEditorActionGroupSettings,
+			actionGroups: preferences.actionGroups,
 			createdActionGroups: preferences.createdActionGroups,
 			removedActionEditorActionGroupIds:
 				preferences.removedActionEditorActionGroupIds ?? [],
@@ -4535,6 +4566,7 @@ export function mountPetConsoleApp(
 			const actionEditorModel = createDesktopPetActionEditorModel({
 				appearanceSources: preferences.appearanceSources,
 				actionGroupSettings: preferences.actionEditorActionGroupSettings,
+				actionGroups: preferences.actionGroups,
 				createdActionGroups: preferences.createdActionGroups,
 				removedActionEditorActionGroupIds:
 					preferences.removedActionEditorActionGroupIds ?? [],
@@ -4543,8 +4575,15 @@ export function mountPetConsoleApp(
 				nextCreatedActionGroups: PetActionEditorCreatedActionGroupInput[],
 			): void => {
 				applyLocalPreferenceUpdate(() => {
+					const nextActionGroups = createDefaultPetActionEditorSuiteActionGroups({
+						actionGroupSettings: preferences.actionEditorActionGroupSettings,
+						createdActionGroups: nextCreatedActionGroups,
+						removedActionEditorActionGroupIds:
+							preferences.removedActionEditorActionGroupIds ?? [],
+					});
 					const nextPreferences = {
 						...preferences,
+						actionGroups: nextActionGroups,
 						createdActionGroups: nextCreatedActionGroups,
 					};
 
@@ -4620,6 +4659,7 @@ export function mountPetConsoleApp(
 				);
 				const slotOptions = getCustomActionGroupSlotOptions(
 					actionEditorModel.actionGroups,
+					preferences.actionEditorActionGroupSettings,
 				);
 
 				if (
