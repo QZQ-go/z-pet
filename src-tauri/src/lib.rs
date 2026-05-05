@@ -92,6 +92,7 @@ const AI_PROVIDER_IDS: [&str; 6] = [
     "opencode-go",
 ];
 const AI_CONNECTION_TEST_TIMEOUT: Duration = Duration::from_secs(10);
+const OPENCODE_GO_BASE_URL: &str = "https://opencode.ai/zen/go/v1";
 
 #[derive(Clone, Deserialize, Serialize)]
 struct AiTextOnlyChatMessage {
@@ -128,6 +129,15 @@ struct OpenAiConnectionTestResponsesRequest {
 }
 
 #[derive(Serialize)]
+struct OpenAiChatCompletionsRequest {
+    model: String,
+    messages: Vec<AiTextOnlyChatMessage>,
+    stream: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    max_tokens: Option<u16>,
+}
+
+#[derive(Serialize)]
 struct OpenAiResponsesReasoning {
     effort: String,
 }
@@ -146,6 +156,22 @@ struct OpenAiResponsesOutputItem {
 #[derive(Deserialize)]
 struct OpenAiResponsesContentPart {
     text: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct OpenAiChatCompletionsResponse {
+    choices: Vec<OpenAiChatCompletionChoice>,
+}
+
+#[derive(Deserialize)]
+struct OpenAiChatCompletionChoice {
+    message: OpenAiChatCompletionMessage,
+}
+
+#[derive(Deserialize)]
+struct OpenAiChatCompletionMessage {
+    content: Option<String>,
+    reasoning_content: Option<String>,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -623,10 +649,18 @@ fn normalize_openai_compatible_base_url(base_url: Option<String>) -> String {
         .to_string()
 }
 
-fn redact_ai_connection_base_url(base_url: Option<String>) -> Option<String> {
-    reqwest::Url::parse(&normalize_openai_compatible_base_url(base_url))
+fn redact_url_origin(url: &str) -> Option<String> {
+    reqwest::Url::parse(url)
         .map(|url| url.origin().ascii_serialization())
         .ok()
+}
+
+fn redact_ai_connection_base_url(base_url: Option<String>) -> Option<String> {
+    redact_url_origin(&normalize_openai_compatible_base_url(base_url))
+}
+
+fn redact_opencode_go_base_url() -> Option<String> {
+    redact_url_origin(OPENCODE_GO_BASE_URL)
 }
 
 fn is_openai_responses_stream_complete(body: &str) -> bool {
@@ -680,21 +714,34 @@ async fn ai_complete_text_chat(
     base_url: Option<String>,
     messages: Vec<AiTextOnlyChatMessage>,
 ) -> Result<OpenAiCompatibleChatResult, String> {
-    if validate_ai_provider_id(&provider_id)? != "openai-compatible" {
-        return Err("unsupported-capability".to_string());
-    }
+    let provider_id = validate_ai_provider_id(&provider_id)?.to_string();
 
     if model_id.trim().is_empty() || messages.is_empty() {
         return Err("unsupported-capability".to_string());
     }
 
-    let credentials = ai_get_local_credential(provider_id)?
+    let credentials = ai_get_local_credential(provider_id.clone())?
         .map(|value| value.trim().to_string())
         .filter(|value| !value.is_empty())
         .into_iter()
         .collect::<Vec<_>>();
-    complete_openai_compatible_text_chat_with_credentials(credentials, model_id, base_url, messages)
-        .await
+
+    if provider_id == "openai-compatible" {
+        return complete_openai_compatible_text_chat_with_credentials(
+            credentials,
+            model_id,
+            base_url,
+            messages,
+        )
+        .await;
+    }
+
+    if provider_id == "opencode-go" {
+        return complete_opencode_go_text_chat_with_credentials(credentials, model_id, messages)
+            .await;
+    }
+
+    Err("unsupported-capability".to_string())
 }
 
 #[tauri::command]
@@ -704,9 +751,18 @@ async fn ai_test_connection(
     base_url: Option<String>,
 ) -> Result<AiConnectionDiagnostic, String> {
     let provider_id = validate_ai_provider_id(&provider_id)?.to_string();
-    let redacted_base_url = redact_ai_connection_base_url(base_url.clone());
+    let endpoint_kind = if provider_id == "opencode-go" {
+        "chat-completions"
+    } else {
+        "responses"
+    };
+    let redacted_base_url = if provider_id == "opencode-go" {
+        redact_opencode_go_base_url()
+    } else {
+        redact_ai_connection_base_url(base_url.clone())
+    };
 
-    if provider_id != "openai-compatible" {
+    if provider_id != "openai-compatible" && provider_id != "opencode-go" {
         return Ok(AiConnectionDiagnostic {
             ok: false,
             provider_id,
@@ -725,7 +781,7 @@ async fn ai_test_connection(
             provider_id,
             model_id,
             base_url: redacted_base_url,
-            endpoint_kind: "responses".to_string(),
+            endpoint_kind: endpoint_kind.to_string(),
             credential_source: "z-pet-local-file".to_string(),
             status_code: None,
             error_kind: Some("unsupported-capability".to_string()),
@@ -742,14 +798,113 @@ async fn ai_test_connection(
             provider_id,
             model_id,
             base_url: redacted_base_url,
-            endpoint_kind: "responses".to_string(),
+            endpoint_kind: endpoint_kind.to_string(),
             credential_source: "missing".to_string(),
             status_code: None,
             error_kind: Some("missing-credential".to_string()),
         });
     };
 
+    if provider_id == "opencode-go" {
+        return Ok(test_opencode_go_connection(api_key, provider_id, model_id).await);
+    }
+
     Ok(test_openai_compatible_connection(api_key, provider_id, model_id, base_url).await)
+}
+
+async fn test_opencode_go_connection(
+    api_key: String,
+    provider_id: String,
+    model_id: String,
+) -> AiConnectionDiagnostic {
+    test_opencode_go_connection_at_base_url(api_key, provider_id, model_id, OPENCODE_GO_BASE_URL)
+        .await
+}
+
+async fn test_opencode_go_connection_at_base_url(
+    api_key: String,
+    provider_id: String,
+    model_id: String,
+    base_url: &str,
+) -> AiConnectionDiagnostic {
+    let redacted_base_url = redact_url_origin(base_url);
+    let client = match reqwest::Client::builder()
+        .user_agent(AI_HTTP_USER_AGENT)
+        .timeout(AI_CONNECTION_TEST_TIMEOUT)
+        .build()
+    {
+        Ok(client) => client,
+        Err(_) => {
+            return AiConnectionDiagnostic {
+                ok: false,
+                provider_id,
+                model_id,
+                base_url: redacted_base_url.clone(),
+                endpoint_kind: "chat-completions".to_string(),
+                credential_source: "z-pet-local-file".to_string(),
+                status_code: None,
+                error_kind: Some("provider-unavailable".to_string()),
+            };
+        }
+    };
+
+    let request_body = OpenAiChatCompletionsRequest {
+        model: model_id.clone(),
+        messages: vec![AiTextOnlyChatMessage {
+            role: "user".to_string(),
+            content: "z-pet connection test".to_string(),
+        }],
+        stream: false,
+        max_tokens: Some(16),
+    };
+
+    let response = match client
+        .post(opencode_go_chat_completions_url(base_url))
+        .bearer_auth(&api_key)
+        .json(&request_body)
+        .send()
+        .await
+    {
+        Ok(response) => response,
+        Err(error) => {
+            return AiConnectionDiagnostic {
+                ok: false,
+                provider_id,
+                model_id,
+                base_url: redacted_base_url.clone(),
+                endpoint_kind: "chat-completions".to_string(),
+                credential_source: "z-pet-local-file".to_string(),
+                status_code: None,
+                error_kind: Some(map_ai_transport_error(error)),
+            };
+        }
+    };
+
+    let status = response.status();
+    if status.is_success() {
+        return AiConnectionDiagnostic {
+            ok: true,
+            provider_id,
+            model_id,
+            base_url: redacted_base_url.clone(),
+            endpoint_kind: "chat-completions".to_string(),
+            credential_source: "z-pet-local-file".to_string(),
+            status_code: Some(status.as_u16()),
+            error_kind: None,
+        };
+    }
+
+    let response_body = response.text().await.unwrap_or_default();
+    AiConnectionDiagnostic {
+        ok: false,
+        provider_id,
+        model_id,
+        base_url: redacted_base_url.clone(),
+        endpoint_kind: "chat-completions".to_string(),
+        credential_source: "z-pet-local-file".to_string(),
+        status_code: Some(status.as_u16()),
+        error_kind: Some(map_ai_http_status(status, &response_body)),
+    }
 }
 
 async fn test_openai_compatible_connection(
@@ -851,6 +1006,113 @@ async fn test_openai_compatible_connection(
         status_code: last_status_code,
         error_kind: last_error_kind,
     }
+}
+
+async fn complete_opencode_go_text_chat_with_credentials(
+    credentials: Vec<String>,
+    model_id: String,
+    messages: Vec<AiTextOnlyChatMessage>,
+) -> Result<OpenAiCompatibleChatResult, String> {
+    if credentials.is_empty() {
+        return Err("missing-credential".to_string());
+    }
+
+    let mut last_error = "invalid-credential".to_string();
+
+    for credential in credentials.iter() {
+        match complete_opencode_go_text_chat(
+            credential.to_string(),
+            model_id.clone(),
+            messages.clone(),
+        )
+        .await
+        {
+            Ok(result) => return Ok(result),
+            Err(error) if error == "invalid-credential" => {
+                last_error = error;
+            }
+            Err(error) => return Err(error),
+        }
+    }
+
+    Err(last_error)
+}
+
+async fn complete_opencode_go_text_chat(
+    api_key: String,
+    model_id: String,
+    messages: Vec<AiTextOnlyChatMessage>,
+) -> Result<OpenAiCompatibleChatResult, String> {
+    complete_opencode_go_text_chat_at_base_url(api_key, model_id, messages, OPENCODE_GO_BASE_URL)
+        .await
+}
+
+async fn complete_opencode_go_text_chat_at_base_url(
+    api_key: String,
+    model_id: String,
+    messages: Vec<AiTextOnlyChatMessage>,
+    base_url: &str,
+) -> Result<OpenAiCompatibleChatResult, String> {
+    let client = reqwest::Client::builder()
+        .user_agent(AI_HTTP_USER_AGENT)
+        .build()
+        .map_err(|_| "provider-unavailable".to_string())?;
+    let request_body = OpenAiChatCompletionsRequest {
+        model: model_id,
+        messages,
+        stream: false,
+        max_tokens: None,
+    };
+    let response = client
+        .post(opencode_go_chat_completions_url(base_url))
+        .bearer_auth(&api_key)
+        .json(&request_body)
+        .send()
+        .await
+        .map_err(|_| "provider-unavailable".to_string())?;
+    let status = response.status();
+    let body = response.text().await.map_err(map_ai_transport_error)?;
+
+    if !status.is_success() {
+        return Err(map_ai_http_status(status, &body));
+    }
+
+    let text = serde_json::from_str::<OpenAiChatCompletionsResponse>(&body)
+        .map(extract_openai_chat_completions_text)
+        .map_err(|_| "provider-unavailable".to_string())?;
+
+    if text.trim().is_empty() {
+        return Err("provider-unavailable".to_string());
+    }
+
+    Ok(OpenAiCompatibleChatResult {
+        text,
+        pet_action_suggestions: Vec::new(),
+    })
+}
+
+fn opencode_go_chat_completions_url(base_url: &str) -> String {
+    format!("{}/chat/completions", base_url.trim_end_matches('/'))
+}
+
+fn extract_openai_chat_completions_text(response: OpenAiChatCompletionsResponse) -> String {
+    response
+        .choices
+        .into_iter()
+        .filter_map(|choice| {
+            choice
+                .message
+                .content
+                .filter(|text| !text.trim().is_empty())
+                .or_else(|| {
+                    choice
+                        .message
+                        .reasoning_content
+                        .filter(|text| !text.trim().is_empty())
+                })
+        })
+        .collect::<Vec<_>>()
+        .join("")
 }
 
 async fn complete_openai_compatible_text_chat_with_credentials(
@@ -1931,6 +2193,114 @@ mod tests {
         let request = request_receiver.recv().expect("request should be captured");
         assert_eq!(request.path, "/v1/responses");
         assert_eq!(request.body["stream"], true);
+        server.join().expect("test server should finish");
+    }
+
+    #[test]
+    fn opencode_go_chat_uses_native_chat_completions_payload() {
+        let listener = TcpListener::bind("127.0.0.1:0").expect("test server should bind");
+        let base_url = format!(
+            "http://{}/zen/go/v1",
+            listener
+                .local_addr()
+                .expect("test server address should resolve")
+        );
+        let (request_sender, request_receiver) = mpsc::channel();
+        let server = thread::spawn(move || {
+            respond_to_chat_request(
+                &listener,
+                200,
+                r#"{"choices":[{"message":{"role":"assistant","content":"native opencode works"}}]}"#,
+                &request_sender,
+            );
+        });
+
+        let result = tauri::async_runtime::block_on(complete_opencode_go_text_chat_at_base_url(
+            "test-key".to_string(),
+            "deepseek-v4-flash".to_string(),
+            vec![AiTextOnlyChatMessage {
+                role: "user".to_string(),
+                content: "hello".to_string(),
+            }],
+            &base_url,
+        ));
+
+        assert_eq!(
+            result.expect("OpenCode Go chat should succeed").text,
+            "native opencode works"
+        );
+        let request = request_receiver.recv().expect("request should be captured");
+        assert_eq!(request.path, "/zen/go/v1/chat/completions");
+        assert!(request.headers.contains("user-agent: z-pet/0.1.0"));
+        assert_eq!(request.body["model"], "deepseek-v4-flash");
+        assert_eq!(request.body["messages"][0]["role"], "user");
+        assert_eq!(request.body["messages"][0]["content"], "hello");
+        assert_eq!(request.body["stream"], false);
+        assert!(request.body.get("input").is_none());
+        assert!(request.body.get("tools").is_none());
+        assert!(request.body.get("max_tokens").is_none());
+        server.join().expect("test server should finish");
+    }
+
+    #[test]
+    fn opencode_go_chat_falls_back_to_reasoning_content_when_text_is_empty() {
+        let response: OpenAiChatCompletionsResponse = serde_json::from_str(
+            r#"{"choices":[{"message":{"role":"assistant","content":"","reasoning_content":"reasoning only"}}]}"#,
+        )
+        .expect("fixture should parse");
+
+        assert_eq!(
+            extract_openai_chat_completions_text(response),
+            "reasoning only"
+        );
+    }
+
+    #[test]
+    fn opencode_go_connection_test_uses_minimal_chat_completions_payload() {
+        let listener = TcpListener::bind("127.0.0.1:0").expect("test server should bind");
+        let base_url = format!(
+            "http://{}/zen/go/v1",
+            listener
+                .local_addr()
+                .expect("test server address should resolve")
+        );
+        let (request_sender, request_receiver) = mpsc::channel();
+        let server = thread::spawn(move || {
+            respond_to_chat_request(
+                &listener,
+                200,
+                r#"{"choices":[{"message":{"role":"assistant","content":"ok"}}]}"#,
+                &request_sender,
+            );
+        });
+
+        let diagnostic = tauri::async_runtime::block_on(test_opencode_go_connection_at_base_url(
+            "test-key".to_string(),
+            "opencode-go".to_string(),
+            "deepseek-v4-flash".to_string(),
+            &base_url,
+        ));
+
+        assert!(diagnostic.ok);
+        assert_eq!(diagnostic.provider_id, "opencode-go");
+        assert_eq!(diagnostic.endpoint_kind, "chat-completions");
+        assert_eq!(diagnostic.credential_source, "z-pet-local-file");
+        assert!(diagnostic
+            .base_url
+            .as_deref()
+            .unwrap_or_default()
+            .starts_with("http://127.0.0.1:"));
+        let request = request_receiver.recv().expect("request should be captured");
+        assert_eq!(request.path, "/zen/go/v1/chat/completions");
+        assert_eq!(request.body["model"], "deepseek-v4-flash");
+        assert_eq!(request.body["messages"][0]["role"], "user");
+        assert_eq!(
+            request.body["messages"][0]["content"],
+            "z-pet connection test"
+        );
+        assert_eq!(request.body["stream"], false);
+        assert_eq!(request.body["max_tokens"], 16);
+        assert!(request.body.get("input").is_none());
         server.join().expect("test server should finish");
     }
 

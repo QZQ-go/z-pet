@@ -45,14 +45,18 @@ describe("AI provider runtime boundary", () => {
     expect(consoleBootstrapSource).toContain("mountPetConsoleApp")
   })
 
-  test("exposes native OpenAI-compatible chat only behind the AI gateway runner boundary", () => {
+  test("exposes native OpenAI-compatible and OpenCode Go chat only behind the AI gateway runner boundary", () => {
     const tauriLibSource = readProjectFile("../../src-tauri/src/lib.rs")
     const cargoManifest = readProjectFile("../../src-tauri/Cargo.toml")
 
     expect(tauriLibSource).toContain("ai_complete_text_chat")
     expect(tauriLibSource).toContain("OpenAiResponsesRequest")
     expect(tauriLibSource).toContain("/responses")
-    expect(tauriLibSource).not.toContain("/chat/completions")
+    expect(tauriLibSource).toContain("/chat/completions")
+    expect(tauriLibSource).toContain("OPENCODE_GO_BASE_URL")
+    expect(tauriLibSource).not.toContain(".config/opencode")
+    expect(tauriLibSource).not.toContain("opencode.json")
+    expect(tauriLibSource).not.toContain("auth.json")
     expect(cargoManifest).toContain("reqwest")
   })
 
