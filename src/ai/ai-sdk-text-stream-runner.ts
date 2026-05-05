@@ -2,6 +2,7 @@ import type { streamText } from "ai"
 
 import type { AiTextOnlyChatMessage, AiTextStreamRequest, AiTextStreamRunner } from "./ai-gateway"
 import { AiTextStreamError } from "./ai-gateway"
+import { OPENCODE_GO_BASE_URL, resolveAiModelRoute } from "./ai-model-routing"
 import type { AiTextStreamProviderId } from "./ai-provider-registry"
 
 export type AiSdkProviderFactoryInput = {
@@ -91,32 +92,46 @@ type DefaultAiSdkModel = DefaultAiSdkStreamTextInput["model"]
 
 async function createDefaultAiSdkModel(request: AiTextStreamRequest): Promise<DefaultAiSdkModel> {
   const apiKey = requireAiTextStreamApiKey(request)
+  const route = resolveAiModelRoute(request.providerId, request.modelId)
 
-  if (request.providerId === "openai") {
+  if (route.transport === "sdk-openai") {
     const { createOpenAI } = await import("@ai-sdk/openai")
     return createOpenAI({ apiKey })(request.modelId)
   }
 
-  if (request.providerId === "anthropic") {
+  if (route.transport === "sdk-anthropic") {
     const { createAnthropic } = await import("@ai-sdk/anthropic")
-    return createAnthropic({ apiKey })(request.modelId)
+    return createAnthropic({
+      apiKey,
+      baseURL: request.providerId === "opencode-go" ? OPENCODE_GO_BASE_URL : undefined,
+    })(request.modelId)
   }
 
-  if (request.providerId === "gemini") {
+  if (route.transport === "sdk-google") {
     const { createGoogleGenerativeAI } = await import("@ai-sdk/google")
     return createGoogleGenerativeAI({ apiKey })(request.modelId)
   }
 
-  if (request.providerId === "openrouter") {
+  if (route.transport === "sdk-openrouter") {
     const { createOpenRouter } = await import("@openrouter/ai-sdk-provider")
     return createOpenRouter({ apiKey })(request.modelId)
   }
 
+  if (route.transport === "sdk-alibaba") {
+    const { createAlibaba } = await import("@ai-sdk/alibaba")
+    return createAlibaba({
+      apiKey,
+      baseURL: OPENCODE_GO_BASE_URL,
+    })(request.modelId)
+  }
+
   const { createOpenAICompatible } = await import("@ai-sdk/openai-compatible")
   return createOpenAICompatible({
-    name: "openai-compatible",
+    name: request.providerId,
     apiKey,
-    baseURL: request.baseURL ?? "",
+    baseURL: request.providerId === "opencode-go"
+      ? OPENCODE_GO_BASE_URL
+      : request.baseURL ?? "",
   })(request.modelId)
 }
 
