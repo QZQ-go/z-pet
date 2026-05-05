@@ -1,6 +1,8 @@
 import {
+  createDefaultPetActionEditorSuiteActionGroups,
   isRemovableBuiltInActionEditorActionGroupId,
   type PetActionGroupSetting,
+  type PetActionEditorSuiteActionGroupInput,
 } from './pet-action-editor-model';
 import { clonePetAiPersona, createDefaultPetAiPersona, type PetAiPersona } from './pet-ai-persona';
 import type { PetVisualSlot } from './pet-appearance';
@@ -240,17 +242,46 @@ export function createPetPreferencesService({
       }));
     },
     setActionEditorActionGroupSetting(slot, setting) {
-      return commit((currentSnapshot) => updateActiveSuite(currentSnapshot, {
-        actionEditorActionGroupSettings: {
-          ...currentSnapshot.actionEditorActionGroupSettings,
-          [slot]: setting,
-        },
-      }));
+      return commit((currentSnapshot) => {
+        const activeSuite = getActiveSuite(currentSnapshot);
+
+        return updateActiveSuite(currentSnapshot, {
+          actionEditorActionGroupSettings: {
+            ...currentSnapshot.actionEditorActionGroupSettings,
+            [slot]: setting,
+          },
+          actionGroups: (activeSuite.actionGroups ?? []).map((actionGroup) =>
+            actionGroup.visualSlot === slot && actionGroup.source !== 'user'
+              ? {
+                  ...actionGroup,
+                  durationMs: setting.durationMs,
+                  selectedAppliedActionId: setting.selectedAppliedActionId,
+                }
+              : actionGroup,
+          ),
+        });
+      });
     },
     resetActionEditorActionGroupSetting(slot) {
       return commit((currentSnapshot) => {
         const { [slot]: _removed, ...actionEditorActionGroupSettings } = currentSnapshot.actionEditorActionGroupSettings;
-        return updateActiveSuite(currentSnapshot, { actionEditorActionGroupSettings });
+        const defaultActionGroups = createDefaultPetActionEditorSuiteActionGroups({
+          actionGroupSettings: {},
+        });
+        const defaultActionGroup = defaultActionGroups.find(
+          (actionGroup) => actionGroup.visualSlot === slot && actionGroup.source !== 'user',
+        );
+
+        return updateActiveSuite(currentSnapshot, {
+          actionEditorActionGroupSettings,
+          actionGroups: defaultActionGroup
+            ? (getActiveSuite(currentSnapshot).actionGroups ?? []).map((actionGroup) =>
+                actionGroup.visualSlot === slot && actionGroup.source !== 'user'
+                  ? { ...defaultActionGroup }
+                  : actionGroup,
+              )
+            : (getActiveSuite(currentSnapshot).actionGroups ?? []),
+        });
       });
     },
     deleteActionEditorActionGroup(actionGroupId) {
@@ -342,6 +373,7 @@ function createBlankSuite(preferences: PetPreferences, name: string): PetSuite {
     appearanceSources: {},
     appearanceRefs: {},
     actionEditorActionGroupSettings: {},
+    actionGroups: createDefaultPetActionEditorSuiteActionGroups({ actionGroupSettings: {} }),
     createdActionGroups: [],
     removedActionEditorActionGroupIds: [],
     galleryItems: [],
@@ -364,6 +396,9 @@ function deleteCreatedActionGroupFromPreferences(
 
   return updateActiveSuite(preferences, {
     createdActionGroups: nextCreatedActionGroups,
+    actionGroups: (activeSuite.actionGroups ?? []).filter(
+      (actionGroup) => actionGroup.id !== actionGroupId,
+    ),
   });
 }
 
@@ -392,6 +427,9 @@ function deleteActionEditorActionGroupFromPreferences(
       ...(activeSuite.removedActionEditorActionGroupIds ?? []),
       actionGroupId,
     ],
+    actionGroups: (activeSuite.actionGroups ?? []).filter(
+      (actionGroup) => actionGroup.id !== actionGroupId,
+    ),
   });
 }
 
@@ -428,6 +466,7 @@ function cloneSuite(suite: PetSuite, overrides: Pick<PetSuite, 'id' | 'name'>): 
     appearanceSources: { ...suite.appearanceSources },
     appearanceRefs: { ...suite.appearanceRefs },
     actionEditorActionGroupSettings: cloneActionEditorActionGroupSettings(suite.actionEditorActionGroupSettings),
+    actionGroups: cloneActionEditorSuiteActionGroups(suite.actionGroups),
     createdActionGroups: suite.createdActionGroups.map((group) => ({ ...group })),
     removedActionEditorActionGroupIds: [...(suite.removedActionEditorActionGroupIds ?? [])],
     galleryItems: suite.galleryItems.map((item) => ({ ...item })),
@@ -500,6 +539,7 @@ function clonePreferences(preferences: PetPreferences): PetPreferences {
         appearanceSources: { ...suite.appearanceSources },
         appearanceRefs: { ...suite.appearanceRefs },
         actionEditorActionGroupSettings: cloneActionEditorActionGroupSettings(suite.actionEditorActionGroupSettings),
+        actionGroups: cloneActionEditorSuiteActionGroups(suite.actionGroups),
         createdActionGroups: suite.createdActionGroups.map((group) => ({ ...group })),
         removedActionEditorActionGroupIds: [...(suite.removedActionEditorActionGroupIds ?? [])],
         galleryItems: suite.galleryItems.map((item) => ({ ...item })),
@@ -520,4 +560,10 @@ function cloneActionEditorActionGroupSettings(
   return Object.fromEntries(
     Object.entries(settings).map(([slot, setting]) => [slot, { ...setting }]),
   ) as Partial<Record<PetVisualSlot, PetActionGroupSetting>>;
+}
+
+function cloneActionEditorSuiteActionGroups(
+  actionGroups: PetActionEditorSuiteActionGroupInput[] | undefined,
+): PetActionEditorSuiteActionGroupInput[] {
+  return (actionGroups ?? []).map((group) => ({ ...group }));
 }

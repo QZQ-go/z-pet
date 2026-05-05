@@ -218,6 +218,21 @@ describe('createPetPreferencesService', () => {
 			'feedback-shy',
 			'working',
 		]);
+		expect(service.getSnapshot().actionGroups?.map((group) => group.id)).not.toContain('working');
+	});
+
+	it('updates suite-owned action groups when built-in action card settings change', () => {
+		const service = createPetPreferencesService({ storage: createStorageStub() });
+
+		service.setActionEditorActionGroupSetting('feedback-shy', {
+			durationMs: 7_500,
+			selectedAppliedActionId: 'panic-shake',
+		});
+
+		expect(service.getSnapshot().actionGroups?.find((group) => group.id === 'feedback-shy')).toMatchObject({
+			durationMs: 7_500,
+			selectedAppliedActionId: 'panic-shake',
+		});
 	});
 
 	it('keeps idle unchanged when action group deletion is requested', () => {

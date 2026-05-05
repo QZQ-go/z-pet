@@ -2,6 +2,7 @@ import {
 	createDesktopPetActionEditorModel,
 	type PetActionEditorActionGroup,
 	type PetActionEditorCreatedActionGroupInput,
+	type PetActionEditorSuiteActionGroupInput,
 	type PetActionGroupSetting,
 } from "./pet-action-editor-model";
 import {
@@ -146,6 +147,7 @@ function resolveResizeAnchorFromActiveCorner(
 export function createPetRuntimeProjection({
 	appearanceSources,
 	actionEditorActionGroupSettings,
+	actionGroups,
 	createdActionGroups = [],
 	removedActionEditorActionGroupIds = [],
 }: {
@@ -153,6 +155,7 @@ export function createPetRuntimeProjection({
 	actionEditorActionGroupSettings: Partial<
 		Record<PetVisualSlot, PetActionGroupSetting>
 	>;
+	actionGroups?: PetActionEditorSuiteActionGroupInput[];
 	createdActionGroups?: PetActionEditorCreatedActionGroupInput[];
 	removedActionEditorActionGroupIds?: string[];
 }): {
@@ -163,6 +166,7 @@ export function createPetRuntimeProjection({
 	const actionEditorModel = createDesktopPetActionEditorModel({
 		appearanceSources,
 		actionGroupSettings: actionEditorActionGroupSettings,
+		actionGroups,
 		createdActionGroups,
 		removedActionEditorActionGroupIds,
 	});
@@ -276,6 +280,7 @@ export function mountPetApp(
 		actionEditorActionGroupSettings:
 			initialPreferences.actionEditorActionGroupSettings,
 		createdActionGroups: initialPreferences.createdActionGroups,
+		actionGroups: initialPreferences.actionGroups,
 		removedActionEditorActionGroupIds:
 			initialPreferences.removedActionEditorActionGroupIds ?? [],
 	});
@@ -589,6 +594,7 @@ export function mountPetApp(
 			actionEditorActionGroupSettings:
 				nextPreferences.actionEditorActionGroupSettings,
 			createdActionGroups: nextPreferences.createdActionGroups,
+			actionGroups: nextPreferences.actionGroups,
 			removedActionEditorActionGroupIds:
 				nextPreferences.removedActionEditorActionGroupIds ?? [],
 		});

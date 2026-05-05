@@ -2059,6 +2059,34 @@ describe('pet-app', () => {
     expect(projection.selectedAppliedActionIds.working).toBeUndefined();
   });
 
+  it('projects runtime availability from suite-owned action groups when present', () => {
+    const projection = createPetRuntimeProjection({
+      appearanceSources: {},
+      actionEditorActionGroupSettings: {},
+      actionGroups: [
+        {
+          id: 'idle',
+          stateGroupId: 'idle',
+          visualSlot: 'idle',
+          durationMs: 5_000,
+          selectedAppliedActionId: null,
+        },
+        {
+          id: 'feedback-shy',
+          stateGroupId: 'user-feedback',
+          visualSlot: 'feedback-shy',
+          durationMs: 7_000,
+          selectedAppliedActionId: 'panic-shake',
+        },
+      ],
+      createdActionGroups: [],
+      removedActionEditorActionGroupIds: ['feedback-shy'],
+    });
+
+    expect(projection.availableActionGroupModes).toEqual(['idle', 'feedback-shy']);
+    expect(projection.selectedAppliedActionIds['feedback-shy']).toBe('panic-shake');
+  });
+
   it('projects an empty free-activity candidate list when all built-in groups are removed', () => {
     const projection = createPetRuntimeProjection({
       appearanceSources: {},
