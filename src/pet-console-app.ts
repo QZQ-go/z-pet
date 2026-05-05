@@ -1,5 +1,6 @@
 import {
 	type AiConnectionDiagnostic,
+	getAiConnectionEndpointKind,
 	redactAiConnectionBaseURL,
 } from "./ai/ai-connection-diagnostic";
 import {
@@ -7,7 +8,10 @@ import {
 	createMemoryAiCredentialStore,
 } from "./ai/ai-credential-store";
 import { createAiGatewayService } from "./ai/ai-gateway-service";
-import { listAiProviders } from "./ai/ai-provider-registry";
+import {
+	type AiTextStreamProviderId,
+	listAiProviders,
+} from "./ai/ai-provider-registry";
 import {
 	type AiSettingsConfiguration,
 	type AiSettingsSnapshot,
@@ -22,8 +26,8 @@ import {
 	isProtectedActionEditorActionGroupId,
 	type PetActionEditorActionGroup,
 	type PetActionEditorCreatedActionGroupInput,
-	type PetActionEditorSuiteActionGroupInput,
 	type PetActionEditorStateGroupId,
+	type PetActionEditorSuiteActionGroupInput,
 	type PetActionGroupSetting,
 } from "./pet-action-editor-model";
 import {
@@ -470,7 +474,9 @@ function parsePersonaList(value: string): string[] {
 		.filter((entry) => entry.length > 0);
 }
 
-function createPetTraitsDraftFromPersona(aiPersona: PetAiPersona): PetTraitsDraft {
+function createPetTraitsDraftFromPersona(
+	aiPersona: PetAiPersona,
+): PetTraitsDraft {
 	return {
 		name: aiPersona.identity.name,
 		species: aiPersona.identity.species ?? "",
@@ -500,7 +506,9 @@ function createPetTraitsDraftFromPersona(aiPersona: PetAiPersona): PetTraitsDraf
 		catchphrases: joinPersonaList(aiPersona.speechStyle.catchphrases),
 		exampleLines: joinPersonaList(aiPersona.speechStyle.exampleLines),
 		memorySummary: aiPersona.memorySummary ?? "",
-		preferredEmotions: joinPersonaList(aiPersona.behaviorHints?.preferredEmotions),
+		preferredEmotions: joinPersonaList(
+			aiPersona.behaviorHints?.preferredEmotions,
+		),
 		actionBiases: joinPersonaList(aiPersona.behaviorHints?.actionBiases),
 		responseLength: aiPersona.behaviorHints?.responseLength ?? "",
 	};
@@ -775,15 +783,21 @@ function renderPetTraitsPanel({
 	`.trim();
 }
 
-function formatAiConnectionDiagnosticTitle(diagnostic: AiConnectionDiagnostic | null): string {
+function formatAiConnectionDiagnosticTitle(
+	diagnostic: AiConnectionDiagnostic | null,
+): string {
 	if (!diagnostic) {
 		return "尚未测试连接";
 	}
 
-	return diagnostic.ok ? "连接正常" : `连接失败：${diagnostic.errorKind ?? "unknown"}`;
+	return diagnostic.ok
+		? "连接正常"
+		: `连接失败：${diagnostic.errorKind ?? "unknown"}`;
 }
 
-function renderAiConnectionDiagnostic(diagnostic: AiConnectionDiagnostic | null): string {
+function renderAiConnectionDiagnostic(
+	diagnostic: AiConnectionDiagnostic | null,
+): string {
 	if (!diagnostic) {
 		return `
 			<div class="pet-console-section__summary" data-ai-connection-diagnostic>
@@ -806,12 +820,16 @@ function renderAiConnectionDiagnostic(diagnostic: AiConnectionDiagnostic | null)
 		<div class="pet-console-section__summary" data-ai-connection-diagnostic>
 			<p><strong>${escapeHtml(formatAiConnectionDiagnosticTitle(diagnostic))}</strong></p>
 			<div class="pet-console-summary-grid">
-				${rows.map(([label, value]) => `
+				${rows
+					.map(
+						([label, value]) => `
 					<div class="pet-console-summary-row" data-console-summary-row>
 						<span>${escapeHtml(label)}</span>
 						<strong>${escapeHtml(value)}</strong>
 					</div>
-				`).join("")}
+				`,
+					)
+					.join("")}
 			</div>
 		</div>
 	`.trim();
@@ -828,10 +846,15 @@ function renderAiConfigurationCard({
 	aiCredentialStore: AiCredentialStore;
 	isTestingAiConnection: boolean;
 }): string {
-	const provider = listAiProviders().find((candidate) => candidate.id === configuration.providerId);
+	const provider = listAiProviders().find(
+		(candidate) => candidate.id === configuration.providerId,
+	);
 	const providerName = provider?.displayName ?? configuration.providerId;
-	const credentialStatus = aiCredentialStore.getCredentialStatus(configuration.providerId).status;
-	const credentialLabel = credentialStatus === "configured" ? "已保存本机 key" : "缺少本机 key";
+	const credentialStatus = aiCredentialStore.getCredentialStatus(
+		configuration.providerId,
+	).status;
+	const credentialLabel =
+		credentialStatus === "configured" ? "已保存本机 key" : "缺少本机 key";
 	const isActive = configuration.id === activeConfigurationId;
 	const baseURLCopy = configuration.baseURL ?? "默认 provider endpoint";
 	const escapedConfigurationId = escapeHtml(configuration.id);
@@ -871,6 +894,7 @@ function renderAiConfigurationCard({
 
 function renderAiSettingsPanel({
 	aiSettings,
+	aiModelOptions,
 	aiConfigurations,
 	activeConfigurationId,
 	aiCredentialStore,
@@ -878,35 +902,57 @@ function renderAiSettingsPanel({
 	isTestingAiConnection,
 }: {
 	aiSettings: AiSettingsSnapshot;
+	aiModelOptions: readonly string[];
 	aiConfigurations: AiSettingsConfiguration[];
 	activeConfigurationId: string | null;
 	aiCredentialStore: AiCredentialStore;
 	aiConnectionDiagnostic: AiConnectionDiagnostic | null;
 	isTestingAiConnection: boolean;
 }): string {
-	const provider = listAiProviders().find((candidate) => candidate.id === aiSettings.providerId);
-	const credentialStatus = aiCredentialStore.getCredentialStatus(aiSettings.providerId).status;
-	const credentialLabel = credentialStatus === "configured" ? "已保存本机 key" : "缺少本机 key";
+	const provider = listAiProviders().find(
+		(candidate) => candidate.id === aiSettings.providerId,
+	);
+	const credentialStatus = aiCredentialStore.getCredentialStatus(
+		aiSettings.providerId,
+	).status;
+	const credentialLabel =
+		credentialStatus === "configured" ? "已保存本机 key" : "缺少本机 key";
 	const escapedModelId = escapeHtml(aiSettings.modelId);
 	const escapedBaseURL = escapeHtml(aiSettings.baseURL ?? "");
+	const modelOptionsListId = `console-ai-model-options-${provider?.id ?? aiSettings.providerId}`;
 	const providerOptions = listAiProviders()
-		.map((candidate) => `
+		.map(
+			(candidate) => `
 			<option value="${candidate.id}" ${candidate.id === aiSettings.providerId ? "selected" : ""}>${escapeHtml(candidate.displayName)}</option>
-		`)
+		`,
+		)
 		.join("");
+	const modelOptions = aiModelOptions
+		.map((modelId) => `<option value="${escapeHtml(modelId)}"></option>`)
+		.join("");
+	const modelHintCopy =
+		provider?.id === "opencode-go"
+			? "推荐从 kimi-k2.6、deepseek-v4-pro、deepseek-v4-flash、qwen3.6-plus 或 minimax-m2.7 开始；协议会按模型自动分流。"
+			: provider?.recommendedModelIds.length
+				? `推荐模型：${provider.recommendedModelIds.join(" / ")}`
+				: "模型默认值跟随 provider。";
+	const providerRequiresBaseUrl = provider?.requiresBaseUrl ?? false;
 	const envVarCopy = provider?.credentialEnvVars.length
 		? provider.credentialEnvVars.join(" / ")
 		: "OpenAI-compatible 可以只保存本机 key，或由 endpoint 自行处理认证。";
-	const configurationCards = aiConfigurations.length > 0
-		? aiConfigurations
-			.map((configuration) => renderAiConfigurationCard({
-				configuration,
-				activeConfigurationId,
-				aiCredentialStore,
-				isTestingAiConnection,
-			}))
-			.join("")
-		: `
+	const configurationCards =
+		aiConfigurations.length > 0
+			? aiConfigurations
+					.map((configuration) =>
+						renderAiConfigurationCard({
+							configuration,
+							activeConfigurationId,
+							aiCredentialStore,
+							isTestingAiConnection,
+						}),
+					)
+					.join("")
+			: `
 			<div class="pet-console-section__summary" data-ai-configuration-empty>
 				<p><strong>还没有保存的 AI 配置</strong></p>
 				<p>填写上方 4 个项目并点击“保存配置”后，这里会出现可激活、删除和测试链接的配置卡片。</p>
@@ -919,7 +965,7 @@ function renderAiSettingsPanel({
 				<div class="pet-console-section__heading">
 					<p class="pet-console-section__eyebrow">AI</p>
 					<h2>AI 设置</h2>
-					<p class="pet-console-section__caption">WeCode/OpenCode 默认兼容配置：使用 OpenAI-compatible provider、默认 WeCode endpoint 和本机 ~/.zpet/credentials.json 凭据文件。</p>
+					<p class="pet-console-section__caption">默认配置仍是 WeCode / OpenAI-compatible；现在也支持 OpenCode Go，并会按模型自动分发到合适的协议适配层。</p>
 				</div>
 				<span class="pet-console-suite-hero__status" data-ai-credential-status>${credentialLabel}</span>
 			</div>
@@ -937,16 +983,23 @@ function renderAiSettingsPanel({
 					<div class="pet-console-field__header">
 						<span class="pet-console-field__title">Model</span>
 					</div>
-					<input id="console-ai-model" class="pet-console-text-input" data-ai-setting="modelId" type="text" value="${escapedModelId}" placeholder="provider/model 或 model id" />
-					<span class="pet-console-field__hint">默认模型为 openai/gpt-5.5，保持 OpenCode provider/model 心智。</span>
+					<input id="console-ai-model" class="pet-console-text-input" data-ai-setting="modelId" list="${escapeHtml(modelOptionsListId)}" type="text" value="${escapedModelId}" placeholder="provider/model 或 model id" />
+					<datalist id="${escapeHtml(modelOptionsListId)}">${modelOptions}</datalist>
+					<span class="pet-console-field__hint">${escapeHtml(modelHintCopy)}</span>
 				</label>
-				<label class="pet-console-field" for="console-ai-base-url">
-					<div class="pet-console-field__header">
-						<span class="pet-console-field__title">Base URL</span>
-					</div>
-					<input id="console-ai-base-url" class="pet-console-text-input" data-ai-setting="baseURL" type="url" value="${escapedBaseURL}" placeholder="https://api.wecodemaster.com/v1" />
-					<span class="pet-console-field__hint">默认 endpoint 为 https://api.wecodemaster.com/v1；仅 OpenAI-compatible provider 会使用。</span>
-				</label>
+				${
+					providerRequiresBaseUrl
+						? `
+						<label class="pet-console-field" for="console-ai-base-url" data-ai-base-url-field>
+							<div class="pet-console-field__header">
+								<span class="pet-console-field__title">Base URL</span>
+							</div>
+							<input id="console-ai-base-url" class="pet-console-text-input" data-ai-setting="baseURL" type="url" value="${escapedBaseURL}" placeholder="https://api.wecodemaster.com/v1" />
+							<span class="pet-console-field__hint">默认 endpoint 为 https://api.wecodemaster.com/v1；仅 OpenAI-compatible provider 会使用。</span>
+						</label>
+					`.trim()
+						: ""
+				}
 				<label class="pet-console-field" for="console-ai-api-key">
 					<div class="pet-console-field__header">
 						<span class="pet-console-field__title">API key</span>
@@ -1208,16 +1261,16 @@ function renderActionEditorActionGroupPreviewMedia({
 
 	return renderActionEditorPreviewStage(
 		"runtime-action",
-			renderActionEditorRuntimePreview({
-				slot,
-				name,
-				previewSrc,
-				appliedActionId: previewAppliedActionId,
-				playbackMode: previewRuntimePlaybackType,
-				effectPresets: previewAppliedActionEffectPresets,
-				imageMarkerAttribute,
-			}),
-		);
+		renderActionEditorRuntimePreview({
+			slot,
+			name,
+			previewSrc,
+			appliedActionId: previewAppliedActionId,
+			playbackMode: previewRuntimePlaybackType,
+			effectPresets: previewAppliedActionEffectPresets,
+			imageMarkerAttribute,
+		}),
+	);
 }
 
 function renderActionEditorEmptyPreview({
@@ -2009,7 +2062,8 @@ function renderActionEditorPickerPage({
 	const groupDefinition = actionGroup.definition;
 	const appliedImageSrc =
 		actionGroup.source === "user"
-			? (actionGroup.editable.imageSrc ?? resolveAssetForSlot(appearance, slot).src)
+			? (actionGroup.editable.imageSrc ??
+				resolveAssetForSlot(appearance, slot).src)
 			: undefined;
 
 	return `
@@ -2110,7 +2164,11 @@ function renderCustomActionGroupImagePickerPage({
 
 function getActionEditorStateGroupFilterOptions(
 	actionGroups: readonly PetActionEditorActionGroup[],
-): Array<{ id: PetActionEditorActionGroupFilter; label: string; count: number }> {
+): Array<{
+	id: PetActionEditorActionGroupFilter;
+	label: string;
+	count: number;
+}> {
 	const options: Array<{
 		id: PetActionEditorActionGroupFilter;
 		label: string;
@@ -2154,7 +2212,10 @@ function getActionEditorFilteredActionGroupCount({
 }
 
 function getActionEditorActionGroupPageCount(itemCount: number): number {
-	return Math.max(1, Math.ceil(itemCount / ACTION_EDITOR_ACTION_GROUPS_PER_PAGE));
+	return Math.max(
+		1,
+		Math.ceil(itemCount / ACTION_EDITOR_ACTION_GROUPS_PER_PAGE),
+	);
 }
 
 function renderActionEditorActionGroupListToolbar({
@@ -2280,7 +2341,8 @@ function renderActionEditorActionCardList({
 						previewAppliedActionEffectPresets:
 							summary.previewAppliedActionEffectPresets,
 					});
-					const statusLabel = resolveActionEditorActionGroupStatusLabel(actionGroup);
+					const statusLabel =
+						resolveActionEditorActionGroupStatusLabel(actionGroup);
 					const actionSummary = summary.runtimeActionSummary;
 					const selectDisabled = !summary.canSwitchAction;
 					const actionFieldLabel = "动作模板";
@@ -2396,7 +2458,9 @@ function createActionEditorCreatedActionGroupId(): string {
 
 function getCustomActionGroupSlotOptions(
 	actionGroups: readonly PetActionEditorActionGroup[],
- 	actionGroupSettings: Partial<Record<PetVisualSlot, PetActionGroupSetting>> = {},
+	actionGroupSettings: Partial<
+		Record<PetVisualSlot, PetActionGroupSetting>
+	> = {},
 ): PetActionEditorActionGroup[] {
 	const slotOptions = actionGroups.filter(
 		(actionGroup) =>
@@ -2448,17 +2512,22 @@ function renderCustomActionGroupForm({
 		actionGroupSettings,
 	);
 	const initialActionGroup = slotOptions[0];
-	const initialSlot = draft?.visualSlot ?? initialActionGroup?.slot ?? "rest-phone";
-	const initialName = draft?.name ?? (initialActionGroup
-		? `${initialActionGroup.definition.name} 副本`
-		: "新增动作组");
+	const initialSlot =
+		draft?.visualSlot ?? initialActionGroup?.slot ?? "rest-phone";
+	const initialName =
+		draft?.name ??
+		(initialActionGroup
+			? `${initialActionGroup.definition.name} 副本`
+			: "新增动作组");
 	const stateGroupOptions = [
 		{ value: "free-activity", label: "自由活动", disabled: false },
 		{ value: "expression", label: "表情", disabled: true },
 		{ value: "user-feedback", label: "用户反馈", disabled: true },
 	];
 	const initialImageSrc = draft?.imageSrc ?? imageItems[0]?.src ?? "";
-	const selectedImageItem = imageItems.find((item) => item.src === initialImageSrc);
+	const selectedImageItem = imageItems.find(
+		(item) => item.src === initialImageSrc,
+	);
 	const selectedImageLabel = selectedImageItem
 		? "name" in selectedImageItem
 			? selectedImageItem.name
@@ -2475,7 +2544,8 @@ function renderCustomActionGroupForm({
 			: (getFreeActivityActionTemplateCatalog().find(
 					(action) => action.reviewActionId === initialSelectedAppliedActionId,
 				) ?? null);
-	const initialDurationMs = draft?.durationMs ?? initialActionGroup?.editable.durationMs ?? 5_000;
+	const initialDurationMs =
+		draft?.durationMs ?? initialActionGroup?.editable.durationMs ?? 5_000;
 
 	return `
 		<form class="pet-action-editor-picker-page pet-action-editor-create-group-page" data-action-editor-create-group-form>
@@ -2497,10 +2567,14 @@ function renderCustomActionGroupForm({
 								name: initialName,
 								previewSrc: initialImageSrc,
 								usesSystemDefault: false,
-								previewAppliedActionId: initialPreviewAction?.reviewActionId ?? null,
-								previewRuntimePlaybackType: initialPreviewAction?.playbackMode ?? null,
-								previewAppliedActionEffectPresets: initialPreviewAction?.effectPresets.join(" ") ?? "",
-								imageMarkerAttribute: "data-action-editor-create-group-image-preview",
+								previewAppliedActionId:
+									initialPreviewAction?.reviewActionId ?? null,
+								previewRuntimePlaybackType:
+									initialPreviewAction?.playbackMode ?? null,
+								previewAppliedActionEffectPresets:
+									initialPreviewAction?.effectPresets.join(" ") ?? "",
+								imageMarkerAttribute:
+									"data-action-editor-create-group-image-preview",
 							})}
 						</span>
 					</button>
@@ -2520,8 +2594,8 @@ function renderCustomActionGroupForm({
 						</div>
 						<select id="action-editor-create-group-state-group" class="pet-action-editor-action-card__select" data-action-editor-create-group-state-group disabled>
 							${stateGroupOptions
-								.map(
-									(option) => `
+								.map((option) =>
+									`
 										<option value="${escapeHtml(option.value)}"${option.value === "free-activity" ? " selected" : ""}${option.disabled ? " disabled" : ""}>${escapeHtml(option.label)}</option>
 									`.trim(),
 								)
@@ -2606,6 +2680,7 @@ function renderConsoleMarkup({
 	traitsDraft,
 	aiSettings,
 	aiSettingsFormDraft,
+	aiModelOptions,
 	aiConfigurations,
 	activeConfigurationId,
 	aiCredentialStore,
@@ -2633,7 +2708,7 @@ function renderConsoleMarkup({
 	actionEditorActionGroupSettings: Partial<
 		Record<PetVisualSlot, PetActionGroupSetting>
 	>;
-	actionGroups: PetActionEditorSuiteActionGroupInput[];
+	actionGroups?: PetActionEditorSuiteActionGroupInput[];
 	createdActionGroups: PetActionEditorCreatedActionGroupInput[];
 	removedActionEditorActionGroupIds: string[];
 	activeSection: PetConsoleSection;
@@ -2654,6 +2729,7 @@ function renderConsoleMarkup({
 	traitsDraft: PetTraitsDraft;
 	aiSettings: AiSettingsSnapshot;
 	aiSettingsFormDraft: AiSettingsSnapshot;
+	aiModelOptions: readonly string[];
 	aiConfigurations: AiSettingsConfiguration[];
 	activeConfigurationId: string | null;
 	aiCredentialStore: AiCredentialStore;
@@ -2689,10 +2765,13 @@ function renderConsoleMarkup({
 		activeActionEditorPickerActionGroupId === null
 			? null
 			: (actionEditorModel.actionGroups.find(
-					(actionGroup) => actionGroup.id === activeActionEditorPickerActionGroupId,
+					(actionGroup) =>
+						actionGroup.id === activeActionEditorPickerActionGroupId,
 				) ?? null);
 	const overrideSummary =
-		customizedCount === 0 ? "Ready with default kit" : actionEditorOverrideSummary;
+		customizedCount === 0
+			? "Ready with default kit"
+			: actionEditorOverrideSummary;
 	const metricsMarkup = renderConsoleMetrics({
 		petScale,
 		idleRestDelayMs,
@@ -2710,14 +2789,14 @@ function renderConsoleMarkup({
 					: section.id === "ai"
 						? `${aiSettings.providerId}/${aiSettings.modelId}`
 						: section.id === "assets"
-						? overrideSummary
-						: section.id === "gallery"
-							? `System ${galleryPanelSystemItems.length} · User ${scopedGalleryItems.length}`
-							: section.id === "parameters"
-								? `Idle ${formatDuration(idleRestDelayMs)} · Break ${formatDuration(restDurationMs)}`
-								: section.id === "divider"
-									? `Head ${dividerPercent}% · Other ${100 - dividerPercent}%`
-									: `Scale ${petScale.toFixed(2)}x`;
+							? overrideSummary
+							: section.id === "gallery"
+								? `System ${galleryPanelSystemItems.length} · User ${scopedGalleryItems.length}`
+								: section.id === "parameters"
+									? `Idle ${formatDuration(idleRestDelayMs)} · Break ${formatDuration(restDurationMs)}`
+									: section.id === "divider"
+										? `Head ${dividerPercent}% · Other ${100 - dividerPercent}%`
+										: `Scale ${petScale.toFixed(2)}x`;
 
 		return `
 			<button
@@ -2727,10 +2806,10 @@ function renderConsoleMarkup({
 				data-console-summary-row
 			>
 				<span class="pet-console-summary-row__copy">
-					<strong>${section.title}</strong>
-					<small>${section.summary}</small>
+					<strong>${escapeHtml(section.title)}</strong>
+					<small>${escapeHtml(section.summary)}</small>
 				</span>
-				<span class="pet-console-summary-row__meta">${summaryMeta}</span>
+				<span class="pet-console-summary-row__meta">${escapeHtml(summaryMeta)}</span>
 			</button>
 		`;
 	}).join("");
@@ -2758,6 +2837,7 @@ function renderConsoleMarkup({
 					: activeSection === "ai"
 						? renderAiSettingsPanel({
 								aiSettings: aiSettingsFormDraft,
+								aiModelOptions,
 								aiConfigurations,
 								activeConfigurationId,
 								aiCredentialStore,
@@ -2765,7 +2845,7 @@ function renderConsoleMarkup({
 								isTestingAiConnection,
 							})
 						: activeSection === "assets"
-						? `
+							? `
 					<section class="pet-console-panel" data-console-panel="assets">
 						<div class="pet-console-section__header">
 							<div class="pet-console-section__heading">
@@ -2787,44 +2867,47 @@ function renderConsoleMarkup({
 										searchQuery: actionEditorPickerSearchQuery,
 										currentItemId: actionEditorPickerCurrentItemId,
 										preferencesSnapshot: { gallerySystemItemNames },
-							})
-					: activeActionEditorAssetsPage === "create-group-picker" &&
-						customActionGroupDraft
-						? renderCustomActionGroupImagePickerPage({
-								draft: customActionGroupDraft,
-								systemItems: systemGalleryItems,
-								galleryItems: scopedGalleryItems,
-								searchQuery: actionEditorPickerSearchQuery,
-								currentItemId: actionEditorPickerCurrentItemId,
-								preferencesSnapshot: { gallerySystemItemNames },
-							})
-					: activeActionEditorAssetsPage === "create-group"
-						? renderCustomActionGroupForm({
-								actionGroups: actionEditorModel.actionGroups,
-								actionGroupSettings: actionEditorActionGroupSettings,
-								imageItems: [...scopedGalleryItems, ...systemGalleryItems],
-								draft: customActionGroupDraft,
-							})
-									: renderActionEditorActionCardList({
-										actionGroups: actionEditorModel.actionGroups,
-										appearance,
-										activeFilter: activeActionEditorActionGroupFilter,
-										activePage: activeActionEditorActionGroupPage,
-										openMenuId: openActionGroupMenuId,
 									})
+								: activeActionEditorAssetsPage === "create-group-picker" &&
+										customActionGroupDraft
+									? renderCustomActionGroupImagePickerPage({
+											draft: customActionGroupDraft,
+											systemItems: systemGalleryItems,
+											galleryItems: scopedGalleryItems,
+											searchQuery: actionEditorPickerSearchQuery,
+											currentItemId: actionEditorPickerCurrentItemId,
+											preferencesSnapshot: { gallerySystemItemNames },
+										})
+									: activeActionEditorAssetsPage === "create-group"
+										? renderCustomActionGroupForm({
+												actionGroups: actionEditorModel.actionGroups,
+												actionGroupSettings: actionEditorActionGroupSettings,
+												imageItems: [
+													...scopedGalleryItems,
+													...systemGalleryItems,
+												],
+												draft: customActionGroupDraft,
+											})
+										: renderActionEditorActionCardList({
+												actionGroups: actionEditorModel.actionGroups,
+												appearance,
+												activeFilter: activeActionEditorActionGroupFilter,
+												activePage: activeActionEditorActionGroupPage,
+												openMenuId: openActionGroupMenuId,
+											})
 						}
 					</section>
 				`.trim()
-						: activeSection === "gallery"
-							? renderGalleryPanel({
-									systemItems: galleryPanelSystemItems,
-									galleryItems: scopedGalleryItems,
-									usage: galleryUsage,
-									openMenuId: openGalleryMenuId,
-									preferencesSnapshot: { gallerySystemItemNames },
-								})
-							: activeSection === "parameters"
-								? `
+							: activeSection === "gallery"
+								? renderGalleryPanel({
+										systemItems: galleryPanelSystemItems,
+										galleryItems: scopedGalleryItems,
+										usage: galleryUsage,
+										openMenuId: openGalleryMenuId,
+										preferencesSnapshot: { gallerySystemItemNames },
+									})
+								: activeSection === "parameters"
+									? `
 					<section class="pet-console-panel" data-console-panel="parameters">
 						<div class="pet-console-section__header">
 							<div class="pet-console-section__heading">
@@ -2862,7 +2945,7 @@ function renderConsoleMarkup({
 						</details>
 					</section>
 				`.trim()
-								: `
+									: `
 						<section class="pet-console-panel" data-console-panel="divider" data-console-panel-tone="advanced">
 							<div class="pet-console-section__header">
 								<div class="pet-console-section__heading">
@@ -3018,12 +3101,15 @@ export function mountPetConsoleApp(
 ): () => void {
 	const url = new URL(window.location.href);
 	const preferencesStorage = resolveStorage(storage);
-	const aiSettingsStore = aiSettingsStoreOption ?? createStorageAiSettingsStore(preferencesStorage);
-	const aiConnectionTester = aiConnectionTesterOption ?? createAiGatewayService({
-		env: {},
-		credentialStore: aiCredentialStore,
-		runTextStream: createTauriAiTextStreamRunner(),
-	}).testConnection;
+	const aiSettingsStore =
+		aiSettingsStoreOption ?? createStorageAiSettingsStore(preferencesStorage);
+	const aiConnectionTester =
+		aiConnectionTesterOption ??
+		createAiGatewayService({
+			env: {},
+			credentialStore: aiCredentialStore,
+			runTextStream: createTauriAiTextStreamRunner(),
+		}).testConnection;
 	const preferencesService = createPetPreferencesService({
 		installedAssetRegistry,
 		storage: preferencesStorage,
@@ -3052,7 +3138,8 @@ export function mountPetConsoleApp(
 		: "overview";
 	let activeActionEditorAssetsPage: PetActionEditorAssetsPage = "list";
 	let activeActionEditorPickerActionGroupId: string | null = null;
-	let activeActionEditorActionGroupFilter: PetActionEditorActionGroupFilter = "all";
+	let activeActionEditorActionGroupFilter: PetActionEditorActionGroupFilter =
+		"all";
 	let activeActionEditorActionGroupPage = 1;
 	let actionEditorPickerSearchQuery = "";
 	let actionEditorPickerCurrentItemId: string | null = null;
@@ -3061,13 +3148,17 @@ export function mountPetConsoleApp(
 	let openSuiteMenuId: string | null = null;
 	let openActionGroupMenuId: string | null = null;
 	let pendingDeleteSuiteId: string | null = null;
-	let traitsDraft = createPetTraitsDraftFromPersona(preferences.aiPersona ?? createDefaultPetAiPersona());
+	let traitsDraft = createPetTraitsDraftFromPersona(
+		preferences.aiPersona ?? createDefaultPetAiPersona(),
+	);
 	let galleryRootEventsController: AbortController | null = null;
 	let suiteRootEventsController: AbortController | null = null;
 	let actionGroupMenuRootEventsController: AbortController | null = null;
 	let isExportingSuitePackage = false;
 	let isImportingSuitePackage = false;
-	const actionEditorOncePreviewTimers = new Set<ReturnType<typeof setTimeout>>();
+	const actionEditorOncePreviewTimers = new Set<
+		ReturnType<typeof setTimeout>
+	>();
 	let isApplyingLocalPreferenceWrite = false;
 	let detachDividerDragListeners: (() => void) | null = null;
 
@@ -3190,7 +3281,9 @@ export function mountPetConsoleApp(
 
 	function syncPreferencesSnapshot(nextPreferences: typeof preferences): void {
 		preferences = nextPreferences;
-		traitsDraft = createPetTraitsDraftFromPersona(preferences.aiPersona ?? createDefaultPetAiPersona());
+		traitsDraft = createPetTraitsDraftFromPersona(
+			preferences.aiPersona ?? createDefaultPetAiPersona(),
+		);
 		appearanceConfig = applySavedAppearanceSources(
 			appearance,
 			createSuiteScopedAppearanceSources({
@@ -3229,6 +3322,15 @@ export function mountPetConsoleApp(
 		activeActionEditorPickerActionGroupId = null;
 		actionEditorPickerSearchQuery = "";
 		actionEditorPickerCurrentItemId = null;
+	}
+
+	function getAiModelOptions(
+		providerId: AiTextStreamProviderId,
+	): readonly string[] {
+		return (
+			listAiProviders().find((provider) => provider.id === providerId)
+				?.recommendedModelIds ?? []
+		);
 	}
 
 	function createDefaultCustomActionGroupDraft(): CustomActionGroupDraft {
@@ -3550,7 +3652,8 @@ export function mountPetConsoleApp(
 			appearanceSources: preferences.appearanceSources,
 			gallerySystemItemNames: preferences.gallerySystemItemNames,
 			suiteLibrary: preferences.suiteLibrary,
-			actionEditorActionGroupSettings: preferences.actionEditorActionGroupSettings,
+			actionEditorActionGroupSettings:
+				preferences.actionEditorActionGroupSettings,
 			actionGroups: preferences.actionGroups,
 			createdActionGroups: preferences.createdActionGroups,
 			removedActionEditorActionGroupIds:
@@ -3558,6 +3661,7 @@ export function mountPetConsoleApp(
 			traitsDraft,
 			aiSettings,
 			aiSettingsFormDraft,
+			aiModelOptions: getAiModelOptions(aiSettingsFormDraft.providerId),
 			aiConfigurations: aiSettingsStore.getConfigurations(),
 			activeConfigurationId: aiSettingsStore.getActiveConfigurationId(),
 			aiCredentialStore,
@@ -3608,20 +3712,42 @@ export function mountPetConsoleApp(
 			const nameInput = root.querySelector<HTMLInputElement>(
 				'[data-traits-setting="name"]',
 			);
-			const speciesInput = root.querySelector<HTMLInputElement>('[data-traits-setting="species"]');
-			const roleInput = root.querySelector<HTMLInputElement>('[data-traits-setting="role"]');
-			const shortDescriptionInput = root.querySelector<HTMLTextAreaElement>('[data-traits-setting="shortDescription"]');
-			const relationshipInput = root.querySelector<HTMLTextAreaElement>('[data-traits-setting="relationshipToUser"]');
-			const boundariesInput = root.querySelector<HTMLTextAreaElement>('[data-traits-setting="boundaries"]');
-			const speechToneInput = root.querySelector<HTMLInputElement>('[data-traits-setting="speechTone"]');
-			const catchphrasesInput = root.querySelector<HTMLTextAreaElement>('[data-traits-setting="catchphrases"]');
-			const exampleLinesInput = root.querySelector<HTMLTextAreaElement>('[data-traits-setting="exampleLines"]');
+			const speciesInput = root.querySelector<HTMLInputElement>(
+				'[data-traits-setting="species"]',
+			);
+			const roleInput = root.querySelector<HTMLInputElement>(
+				'[data-traits-setting="role"]',
+			);
+			const shortDescriptionInput = root.querySelector<HTMLTextAreaElement>(
+				'[data-traits-setting="shortDescription"]',
+			);
+			const relationshipInput = root.querySelector<HTMLTextAreaElement>(
+				'[data-traits-setting="relationshipToUser"]',
+			);
+			const boundariesInput = root.querySelector<HTMLTextAreaElement>(
+				'[data-traits-setting="boundaries"]',
+			);
+			const speechToneInput = root.querySelector<HTMLInputElement>(
+				'[data-traits-setting="speechTone"]',
+			);
+			const catchphrasesInput = root.querySelector<HTMLTextAreaElement>(
+				'[data-traits-setting="catchphrases"]',
+			);
+			const exampleLinesInput = root.querySelector<HTMLTextAreaElement>(
+				'[data-traits-setting="exampleLines"]',
+			);
 			const memorySummaryInput = root.querySelector<HTMLTextAreaElement>(
 				'[data-traits-setting="memorySummary"]',
 			);
-			const preferredEmotionsInput = root.querySelector<HTMLTextAreaElement>('[data-traits-setting="preferredEmotions"]');
-			const actionBiasesInput = root.querySelector<HTMLTextAreaElement>('[data-traits-setting="actionBiases"]');
-			const responseLengthSelect = root.querySelector<HTMLSelectElement>('[data-traits-setting="responseLength"]');
+			const preferredEmotionsInput = root.querySelector<HTMLTextAreaElement>(
+				'[data-traits-setting="preferredEmotions"]',
+			);
+			const actionBiasesInput = root.querySelector<HTMLTextAreaElement>(
+				'[data-traits-setting="actionBiases"]',
+			);
+			const responseLengthSelect = root.querySelector<HTMLSelectElement>(
+				'[data-traits-setting="responseLength"]',
+			);
 			const personalityInputs = Object.fromEntries(
 				PET_TRAIT_DIMENSIONS.map((trait) => [
 					trait.id,
@@ -3664,9 +3790,12 @@ export function mountPetConsoleApp(
 					memorySummary: memorySummaryInput.value,
 					preferredEmotions: preferredEmotionsInput.value,
 					actionBiases: actionBiasesInput.value,
-					responseLength: responseLengthSelect.value === "short" || responseLengthSelect.value === "medium" || responseLengthSelect.value === "long"
-						? responseLengthSelect.value
-						: "",
+					responseLength:
+						responseLengthSelect.value === "short" ||
+						responseLengthSelect.value === "medium" ||
+						responseLengthSelect.value === "long"
+							? responseLengthSelect.value
+							: "",
 					personality: PET_TRAIT_DIMENSIONS.reduce<
 						Record<PetTraitDimension, number>
 					>(
@@ -3748,24 +3877,52 @@ export function mountPetConsoleApp(
 		}
 
 		if (activeSection === "ai") {
-			const providerSelect = root.querySelector<HTMLSelectElement>('[data-ai-setting="providerId"]');
-			const modelInput = root.querySelector<HTMLInputElement>('[data-ai-setting="modelId"]');
-			const baseUrlInput = root.querySelector<HTMLInputElement>('[data-ai-setting="baseURL"]');
-			const apiKeyInput = root.querySelector<HTMLInputElement>("[data-ai-credential-input]");
-			const saveConfigurationAction = root.querySelector<HTMLButtonElement>("[data-ai-configuration-save]");
-			const activateConfigurationActions = Array.from(root.querySelectorAll<HTMLButtonElement>("[data-ai-configuration-activate]"));
-			const deleteConfigurationActions = Array.from(root.querySelectorAll<HTMLButtonElement>("[data-ai-configuration-delete]"));
-			const testConfigurationActions = Array.from(root.querySelectorAll<HTMLButtonElement>("[data-ai-configuration-test]"));
+			const providerSelect = root.querySelector<HTMLSelectElement>(
+				'[data-ai-setting="providerId"]',
+			);
+			const modelInput = root.querySelector<HTMLInputElement>(
+				'[data-ai-setting="modelId"]',
+			);
+			const baseUrlInput = root.querySelector<HTMLInputElement>(
+				'[data-ai-setting="baseURL"]',
+			);
+			const apiKeyInput = root.querySelector<HTMLInputElement>(
+				"[data-ai-credential-input]",
+			);
+			const saveConfigurationAction = root.querySelector<HTMLButtonElement>(
+				"[data-ai-configuration-save]",
+			);
+			const activateConfigurationActions = Array.from(
+				root.querySelectorAll<HTMLButtonElement>(
+					"[data-ai-configuration-activate]",
+				),
+			);
+			const deleteConfigurationActions = Array.from(
+				root.querySelectorAll<HTMLButtonElement>(
+					"[data-ai-configuration-delete]",
+				),
+			);
+			const testConfigurationActions = Array.from(
+				root.querySelectorAll<HTMLButtonElement>(
+					"[data-ai-configuration-test]",
+				),
+			);
 
-			if (!providerSelect || !modelInput || !baseUrlInput || !apiKeyInput || !saveConfigurationAction) {
+			if (
+				!providerSelect ||
+				!modelInput ||
+				!apiKeyInput ||
+				!saveConfigurationAction
+			) {
 				throw new Error("Console AI settings controls failed to mount");
 			}
 
-			const readAiSettingsFormDraft = (): AiSettingsSnapshot => sanitizeAiSettingsSnapshot({
-				providerId: providerSelect.value,
-				modelId: modelInput.value,
-				baseURL: baseUrlInput.value,
-			});
+			const readAiSettingsFormDraft = (): AiSettingsSnapshot =>
+				sanitizeAiSettingsSnapshot({
+					providerId: providerSelect.value,
+					modelId: modelInput.value,
+					baseURL: baseUrlInput?.value,
+				});
 
 			const syncAiSettingsFormDraft = (): void => {
 				aiSettingsFormDraft = readAiSettingsFormDraft();
@@ -3773,26 +3930,67 @@ export function mountPetConsoleApp(
 			};
 
 			providerSelect.addEventListener("change", () => {
+				const nextProvider = listAiProviders().find(
+					(candidate) => candidate.id === providerSelect.value,
+				);
+
+				if (
+					nextProvider &&
+					nextProvider.id !== aiSettingsFormDraft.providerId
+				) {
+					modelInput.value = nextProvider.defaultModelId;
+				}
+
 				syncAiSettingsFormDraft();
 				syncMarkup();
 			});
 			modelInput.addEventListener("input", syncAiSettingsFormDraft);
-			baseUrlInput.addEventListener("input", syncAiSettingsFormDraft);
+			baseUrlInput?.addEventListener("input", syncAiSettingsFormDraft);
 
 			saveConfigurationAction.addEventListener("click", () => {
-				const savedConfiguration = aiSettingsStore.saveConfiguration(readAiSettingsFormDraft());
-				const apiKey = apiKeyInput.value.trim();
-				const saveCredential = apiKey.length > 0
-					? Promise.resolve(aiCredentialStore.setCredential(savedConfiguration.providerId, apiKey))
-					: Promise.resolve();
+				const showSaveFailureToast = (): void => {
+					toastController.show({
+						title: "AI 配置保存失败",
+						message: "本机 key 暂时无法写入，请检查凭据存储权限后重试。",
+					});
+				};
 
-				void saveCredential.then(() => {
-					aiSettings = aiSettingsStore.getSnapshot();
-					aiSettingsFormDraft = { ...aiSettings };
-					apiKeyInput.value = "";
-					aiConnectionDiagnostic = null;
-					syncMarkup();
-				});
+				let savedConfiguration: AiSettingsConfiguration;
+				let saveCredential: Promise<void>;
+
+				try {
+					savedConfiguration = aiSettingsStore.saveConfiguration(
+						readAiSettingsFormDraft(),
+					);
+					const apiKey = apiKeyInput.value.trim();
+					saveCredential =
+						apiKey.length > 0
+							? Promise.resolve(
+									aiCredentialStore.setCredential(
+										savedConfiguration.providerId,
+										apiKey,
+									),
+								)
+							: Promise.resolve();
+				} catch {
+					showSaveFailureToast();
+					return;
+				}
+
+				void saveCredential
+					.then(() => {
+						aiSettings = aiSettingsStore.getSnapshot();
+						aiSettingsFormDraft = { ...aiSettings };
+						apiKeyInput.value = "";
+						aiConnectionDiagnostic = null;
+						syncMarkup();
+						toastController.show({
+							title: "AI 配置已保存",
+							message: "已更新默认 provider、模型和本机 key 状态。",
+							tone: "success",
+						});
+					})
+					.catch(showSaveFailureToast);
 			});
 
 			activateConfigurationActions.forEach((action) => {
@@ -3834,9 +4032,9 @@ export function mountPetConsoleApp(
 					}
 
 					const configurationId = action.dataset.aiConfigurationTest;
-					const configuration = aiSettingsStore.getConfigurations().find(
-						(candidate) => candidate.id === configurationId,
-					);
+					const configuration = aiSettingsStore
+						.getConfigurations()
+						.find((candidate) => candidate.id === configurationId);
 
 					if (!configuration) {
 						return;
@@ -3863,7 +4061,10 @@ export function mountPetConsoleApp(
 								providerId: configuration.providerId,
 								modelId: configuration.modelId,
 								baseURL: redactAiConnectionBaseURL(configuration.baseURL),
-								endpointKind: configuration.providerId === "openai-compatible" ? "responses" : "sdk-adapter",
+								endpointKind: getAiConnectionEndpointKind(
+									configuration.providerId,
+									configuration.modelId,
+								),
 								credentialSource: "missing",
 								errorKind: "provider-unavailable",
 							};
@@ -4403,28 +4604,26 @@ export function mountPetConsoleApp(
 				action.addEventListener("click", async () => {
 					const actionType = action.dataset.galleryAction;
 					if (actionType === "details") {
-						await openGalleryDetailWindow(
-							action.dataset.galleryItemId ?? null,
-						);
+						await openGalleryDetailWindow(action.dataset.galleryItemId ?? null);
 						return;
 					}
 
-						if (actionType === "delete") {
-							applyLocalPreferenceUpdate(() =>
-								preferencesService.deleteGalleryItem(
-									action.dataset.galleryItemId ?? "",
-								),
-							);
-							openGalleryMenuId = null;
-							syncMarkup();
-							return;
-						}
-
+					if (actionType === "delete") {
+						applyLocalPreferenceUpdate(() =>
+							preferencesService.deleteGalleryItem(
+								action.dataset.galleryItemId ?? "",
+							),
+						);
 						openGalleryMenuId = null;
-						syncGalleryMenuState();
-					});
+						syncMarkup();
+						return;
+					}
+
+					openGalleryMenuId = null;
+					syncGalleryMenuState();
 				});
-			}
+			});
+		}
 
 		if (activeSection === "divider") {
 			const dividerPreviewFrame = root.querySelector<HTMLElement>(
@@ -4575,12 +4774,13 @@ export function mountPetConsoleApp(
 				nextCreatedActionGroups: PetActionEditorCreatedActionGroupInput[],
 			): void => {
 				applyLocalPreferenceUpdate(() => {
-					const nextActionGroups = createDefaultPetActionEditorSuiteActionGroups({
-						actionGroupSettings: preferences.actionEditorActionGroupSettings,
-						createdActionGroups: nextCreatedActionGroups,
-						removedActionEditorActionGroupIds:
-							preferences.removedActionEditorActionGroupIds ?? [],
-					});
+					const nextActionGroups =
+						createDefaultPetActionEditorSuiteActionGroups({
+							actionGroupSettings: preferences.actionEditorActionGroupSettings,
+							createdActionGroups: nextCreatedActionGroups,
+							removedActionEditorActionGroupIds:
+								preferences.removedActionEditorActionGroupIds ?? [],
+						});
 					const nextPreferences = {
 						...preferences,
 						actionGroups: nextActionGroups,
@@ -4615,7 +4815,9 @@ export function mountPetConsoleApp(
 			);
 
 			if (!createGroupOpenButton) {
-				throw new Error("Console actionEditor create group entry failed to mount");
+				throw new Error(
+					"Console actionEditor create group entry failed to mount",
+				);
 			}
 
 			createGroupOpenButton.addEventListener("click", () => {
@@ -4673,49 +4875,58 @@ export function mountPetConsoleApp(
 					!submitButton ||
 					cancelButtons.length === 0
 				) {
-					throw new Error("Console actionEditor create group form failed to mount");
+					throw new Error(
+						"Console actionEditor create group form failed to mount",
+					);
 				}
 
-				const resolveSelectedActionGroup = (): PetActionEditorActionGroup | null => {
-					const selectedSlot = customActionGroupDraft?.visualSlot ?? slotOptions[0]?.slot;
+				const resolveSelectedActionGroup =
+					(): PetActionEditorActionGroup | null => {
+						const selectedSlot =
+							customActionGroupDraft?.visualSlot ?? slotOptions[0]?.slot;
 
-					return slotOptions.find(
-						(actionGroup) => actionGroup.slot === selectedSlot,
-					) ?? null;
-				};
+						return (
+							slotOptions.find(
+								(actionGroup) => actionGroup.slot === selectedSlot,
+							) ?? null
+						);
+					};
 
 				const returnToActionEditorList = (): void => {
 					customActionGroupDraft = null;
 					activeActionEditorAssetsPage = "list";
 					syncMarkup();
 				};
-				const syncCustomActionGroupDraftFromControls = (): CustomActionGroupDraft | null => {
-					const selectedActionGroup = resolveSelectedActionGroup();
+				const syncCustomActionGroupDraftFromControls =
+					(): CustomActionGroupDraft | null => {
+						const selectedActionGroup = resolveSelectedActionGroup();
 
-					if (!selectedActionGroup) {
-						return null;
-					}
+						if (!selectedActionGroup) {
+							return null;
+						}
 
-					const selectedTemplateId = templateSelect.value.trim();
-					const availableTemplates = getFreeActivityActionTemplateCatalog();
-					const selectedAppliedActionId = availableTemplates.some(
-						(action) => action.reviewActionId === selectedTemplateId,
-					)
-						? selectedTemplateId
-						: availableTemplates[0]?.reviewActionId ?? null;
-					const existingDraft = customActionGroupDraft ?? createDefaultCustomActionGroupDraft();
+						const selectedTemplateId = templateSelect.value.trim();
+						const availableTemplates = getFreeActivityActionTemplateCatalog();
+						const selectedAppliedActionId = availableTemplates.some(
+							(action) => action.reviewActionId === selectedTemplateId,
+						)
+							? selectedTemplateId
+							: (availableTemplates[0]?.reviewActionId ?? null);
+						const existingDraft =
+							customActionGroupDraft ?? createDefaultCustomActionGroupDraft();
 
-					customActionGroupDraft = {
-						...existingDraft,
-						name:
-							nameInput.value.trim() || `${selectedActionGroup.definition.name} 副本`,
-						visualSlot: selectedActionGroup.slot,
-						durationMs: clampRestDurationMs(Number(durationInput.value)),
-						selectedAppliedActionId,
+						customActionGroupDraft = {
+							...existingDraft,
+							name:
+								nameInput.value.trim() ||
+								`${selectedActionGroup.definition.name} 副本`,
+							visualSlot: selectedActionGroup.slot,
+							durationMs: clampRestDurationMs(Number(durationInput.value)),
+							selectedAppliedActionId,
+						};
+
+						return customActionGroupDraft;
 					};
-
-					return customActionGroupDraft;
-				};
 
 				nameInput.addEventListener("input", () => {
 					syncCustomActionGroupDraftFromControls();
@@ -4794,38 +5005,50 @@ export function mountPetConsoleApp(
 					"[data-action-editor-picker-search]",
 				);
 
-				if (!pickerRoot || !backAction || !pickerSearchInput || !customActionGroupDraft) {
-					throw new Error("Console custom action-group image picker failed to mount");
+				if (
+					!pickerRoot ||
+					!backAction ||
+					!pickerSearchInput ||
+					!customActionGroupDraft
+				) {
+					throw new Error(
+						"Console custom action-group image picker failed to mount",
+					);
 				}
 
-				const resolveCreateGroupPickerState = (): ActionEditorPickerViewModel => {
-					const pickerCatalog = createActionEditorPickerCatalog();
-					const pickerItems = createActionEditorPickerItems({
-						systemItems: pickerCatalog.systemItems,
-						galleryItems: pickerCatalog.galleryItems,
-						searchQuery: actionEditorPickerSearchQuery,
-						preferencesSnapshot: preferences,
-					});
-					const appliedItemId = resolveActionEditorPickerAppliedItemIdBySrc({
-						imageSrc: customActionGroupDraft?.imageSrc ?? "",
-						systemItems: pickerCatalog.systemItems,
-						galleryItems: pickerCatalog.galleryItems,
-					});
+				const resolveCreateGroupPickerState =
+					(): ActionEditorPickerViewModel => {
+						const pickerCatalog = createActionEditorPickerCatalog();
+						const pickerItems = createActionEditorPickerItems({
+							systemItems: pickerCatalog.systemItems,
+							galleryItems: pickerCatalog.galleryItems,
+							searchQuery: actionEditorPickerSearchQuery,
+							preferencesSnapshot: preferences,
+						});
+						const appliedItemId = resolveActionEditorPickerAppliedItemIdBySrc({
+							imageSrc: customActionGroupDraft?.imageSrc ?? "",
+							systemItems: pickerCatalog.systemItems,
+							galleryItems: pickerCatalog.galleryItems,
+						});
 
-					return {
-						pickerItems,
-						appliedItemId,
-						activeCurrentItemId:
-							actionEditorPickerCurrentItemId ??
-							resolveActionEditorPickerDefaultCurrentItemId({
-								pickerItems,
-								galleryItems: pickerCatalog.galleryItems,
-								appliedItemId,
-							}),
+						return {
+							pickerItems,
+							appliedItemId,
+							activeCurrentItemId:
+								actionEditorPickerCurrentItemId ??
+								resolveActionEditorPickerDefaultCurrentItemId({
+									pickerItems,
+									galleryItems: pickerCatalog.galleryItems,
+									appliedItemId,
+								}),
+						};
 					};
-				};
 
-				const syncCreateGroupPickerSubtree = ({ replaceGrid }: { replaceGrid: boolean }): void => {
+				const syncCreateGroupPickerSubtree = ({
+					replaceGrid,
+				}: {
+					replaceGrid: boolean;
+				}): void => {
 					const pickerGrid = pickerRoot.querySelector<HTMLElement>(
 						".pet-action-editor-picker__grid",
 					);
@@ -4865,7 +5088,9 @@ export function mountPetConsoleApp(
 					});
 				};
 
-				const setCreateGroupPickerCurrentItem = (itemId: string | null): void => {
+				const setCreateGroupPickerCurrentItem = (
+					itemId: string | null,
+				): void => {
 					if (actionEditorPickerCurrentItemId === itemId) {
 						return;
 					}
@@ -4941,7 +5166,9 @@ export function mountPetConsoleApp(
 				attachCreateGroupPickerItemListeners();
 			} else if (activeActionEditorAssetsPage === "list") {
 				const actionCards = Array.from(
-					root.querySelectorAll<HTMLElement>("[data-action-editor-action-card]"),
+					root.querySelectorAll<HTMLElement>(
+						"[data-action-editor-action-card]",
+					),
 				);
 				const filterActions = Array.from(
 					root.querySelectorAll<HTMLButtonElement>(
@@ -4987,7 +5214,8 @@ export function mountPetConsoleApp(
 
 					actionGroupMenus.forEach((menu) => {
 						menu.hidden =
-							menu.dataset.actionEditorActionGroupMenu !== openActionGroupMenuId;
+							menu.dataset.actionEditorActionGroupMenu !==
+							openActionGroupMenuId;
 					});
 				};
 
@@ -5011,7 +5239,9 @@ export function mountPetConsoleApp(
 
 				const syncActionEditorActionGroupListView = (): void => {
 					const candidates = getVisibleCardCandidates();
-					const pageCount = getActionEditorActionGroupPageCount(candidates.length);
+					const pageCount = getActionEditorActionGroupPageCount(
+						candidates.length,
+					);
 					activeActionEditorActionGroupPage = Math.min(
 						Math.max(activeActionEditorActionGroupPage, 1),
 						pageCount,
@@ -5049,7 +5279,8 @@ export function mountPetConsoleApp(
 					}
 
 					if (previousPageAction) {
-						previousPageAction.disabled = activeActionEditorActionGroupPage <= 1;
+						previousPageAction.disabled =
+							activeActionEditorActionGroupPage <= 1;
 					}
 
 					if (nextPageAction) {
@@ -5081,7 +5312,10 @@ export function mountPetConsoleApp(
 					(event) => {
 						const target = event.target;
 
-						if (!(target instanceof Element) || openActionGroupMenuId === null) {
+						if (
+							!(target instanceof Element) ||
+							openActionGroupMenuId === null
+						) {
 							return;
 						}
 
@@ -5217,11 +5451,14 @@ export function mountPetConsoleApp(
 
 					const persistActionGroupSettings = (): void => {
 						if (actionGroup.source === "user") {
-							persistCreatedActionGroup(actionGroup.id, (createdActionGroup) => ({
-								...createdActionGroup,
-								durationMs: clampRestDurationMs(Number(durationInput.value)),
-								selectedAppliedActionId: actionTemplateSelect.value || null,
-							}));
+							persistCreatedActionGroup(
+								actionGroup.id,
+								(createdActionGroup) => ({
+									...createdActionGroup,
+									durationMs: clampRestDurationMs(Number(durationInput.value)),
+									selectedAppliedActionId: actionTemplateSelect.value || null,
+								}),
+							);
 							return;
 						}
 
@@ -5259,11 +5496,14 @@ export function mountPetConsoleApp(
 
 					resetAction.addEventListener("click", () => {
 						if (actionGroup.source === "user") {
-							persistCreatedActionGroup(actionGroup.id, (createdActionGroup) => {
-								const { imageSrc: _removed, ...nextCreatedActionGroup } =
-									createdActionGroup;
-								return nextCreatedActionGroup;
-							});
+							persistCreatedActionGroup(
+								actionGroup.id,
+								(createdActionGroup) => {
+									const { imageSrc: _removed, ...nextCreatedActionGroup } =
+										createdActionGroup;
+									return nextCreatedActionGroup;
+								},
+							);
 						} else {
 							applyLocalPreferenceUpdate(() =>
 								preferencesService.resetAppearanceSource(slot),
@@ -5306,7 +5546,6 @@ export function mountPetConsoleApp(
 						});
 					});
 				});
-
 			} else if (
 				activeActionEditorAssetsPage === "picker" &&
 				activeActionEditorPickerActionGroupId
@@ -5325,7 +5564,8 @@ export function mountPetConsoleApp(
 				const slot = actionGroup.slot;
 				const appliedImageSrc =
 					actionGroup.source === "user"
-						? (actionGroup.editable.imageSrc ?? resolveAssetForSlot(appearanceConfig, slot).src)
+						? (actionGroup.editable.imageSrc ??
+							resolveAssetForSlot(appearanceConfig, slot).src)
 						: undefined;
 				const backAction = root.querySelector<HTMLElement>(
 					"[data-action-editor-picker-back]",
@@ -5343,20 +5583,21 @@ export function mountPetConsoleApp(
 					);
 				}
 
-				const resolveActionEditorPickerState = (): ActionEditorPickerViewModel => {
-					const pickerCatalog = createActionEditorPickerCatalog();
+				const resolveActionEditorPickerState =
+					(): ActionEditorPickerViewModel => {
+						const pickerCatalog = createActionEditorPickerCatalog();
 
-					return resolveActionEditorPickerViewModel({
-						slot,
-						appearance: appearanceConfig,
-						appliedImageSrc,
-						systemItems: pickerCatalog.systemItems,
-						galleryItems: pickerCatalog.galleryItems,
-						searchQuery: actionEditorPickerSearchQuery,
-						preferencesSnapshot: preferences,
-						currentItemId: actionEditorPickerCurrentItemId,
-					});
-				};
+						return resolveActionEditorPickerViewModel({
+							slot,
+							appearance: appearanceConfig,
+							appliedImageSrc,
+							systemItems: pickerCatalog.systemItems,
+							galleryItems: pickerCatalog.galleryItems,
+							searchQuery: actionEditorPickerSearchQuery,
+							preferencesSnapshot: preferences,
+							currentItemId: actionEditorPickerCurrentItemId,
+						});
+					};
 
 				const syncActionEditorPickerSubtree = ({
 					replaceGrid,
@@ -5402,7 +5643,9 @@ export function mountPetConsoleApp(
 					});
 				};
 
-				const setActionEditorPickerCurrentItem = (itemId: string | null): void => {
+				const setActionEditorPickerCurrentItem = (
+					itemId: string | null,
+				): void => {
 					if (actionEditorPickerCurrentItemId === itemId) {
 						return;
 					}
@@ -5460,13 +5703,19 @@ export function mountPetConsoleApp(
 								gallerySystemItemNames: preferences.gallerySystemItemNames,
 							});
 							if (actionGroup.source === "user") {
-								persistCreatedActionGroup(actionGroup.id, (createdActionGroup) => ({
-									...createdActionGroup,
-									imageSrc: resolvedItem.src,
-								}));
+								persistCreatedActionGroup(
+									actionGroup.id,
+									(createdActionGroup) => ({
+										...createdActionGroup,
+										imageSrc: resolvedItem.src,
+									}),
+								);
 							} else {
 								applyLocalPreferenceUpdate(() =>
-									preferencesService.setAppearanceSource(slot, resolvedItem.src),
+									preferencesService.setAppearanceSource(
+										slot,
+										resolvedItem.src,
+									),
 								);
 							}
 							activeActionEditorAssetsPage = "list";

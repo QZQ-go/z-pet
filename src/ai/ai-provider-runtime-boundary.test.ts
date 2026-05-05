@@ -73,4 +73,16 @@ describe("AI provider runtime boundary", () => {
     expect(diagnosticRunnerSource).not.toContain("apiKey:")
     expect(diagnosticRunnerSource).not.toContain("request.apiKey")
   })
+
+  test("keeps OpenCode Go model suggestions static without native catalog fetching", () => {
+    const consoleBootstrapSource = readProjectFile("../pet-console-bootstrap.ts")
+    const tauriLibSource = readProjectFile("../../src-tauri/src/lib.rs")
+
+    expect(consoleBootstrapSource).not.toContain("createTauriAiModelCatalogFetcher")
+    expect(consoleBootstrapSource).not.toContain("aiModelListFetcher")
+    expect(tauriLibSource).not.toContain("ai_fetch_public_model_catalog")
+    expect(tauriLibSource).not.toContain("OPENCODE_GO_PUBLIC_MODELS_ENDPOINT")
+    expect(tauriLibSource).not.toContain("AI_LOCAL_HTTP_PROXY")
+    expect(tauriLibSource).not.toContain("127.0.0.1:7890")
+  })
 })
