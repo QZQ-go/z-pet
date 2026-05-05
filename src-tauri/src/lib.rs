@@ -121,7 +121,7 @@ struct OpenAiResponsesTool {
 #[derive(Serialize)]
 struct OpenAiConnectionTestResponsesRequest {
     model: String,
-    input: String,
+    input: Vec<AiTextOnlyChatMessage>,
     store: bool,
     stream: bool,
 }
@@ -624,6 +624,39 @@ fn redact_ai_connection_base_url(base_url: Option<String>) -> Option<String> {
         .ok()
 }
 
+fn is_openai_responses_stream_complete(body: &str) -> bool {
+    body.contains("response.completed") || body.lines().any(|line| line.trim() == "data: [DONE]")
+}
+
+async fn read_openai_responses_body(response: reqwest::Response) -> Result<String, String> {
+    let is_event_stream = response
+        .headers()
+        .get(reqwest::header::CONTENT_TYPE)
+        .and_then(|value| value.to_str().ok())
+        .map(|value| value.to_ascii_lowercase().contains("text/event-stream"))
+        .unwrap_or(false);
+
+    if !is_event_stream {
+        return response
+            .text()
+            .await
+            .map_err(map_ai_transport_error);
+    }
+
+    let mut response = response;
+    let mut body = String::new();
+
+    while let Some(chunk) = response.chunk().await.map_err(map_ai_transport_error)? {
+        body.push_str(&String::from_utf8_lossy(&chunk));
+
+        if is_openai_responses_stream_complete(&body) {
+            break;
+        }
+    }
+
+    Ok(body)
+}
+
 fn wecode_model_candidates(model_id: &str) -> Vec<String> {
     let normalized = model_id.trim();
 
@@ -752,7 +785,10 @@ async fn test_openai_compatible_connection(
     for candidate_model_id in wecode_model_candidates(&model_id).iter() {
         let request_body = OpenAiConnectionTestResponsesRequest {
             model: candidate_model_id.to_string(),
-            input: "z-pet connection test".to_string(),
+            input: vec![AiTextOnlyChatMessage {
+                role: "user".to_string(),
+                content: "z-pet connection test".to_string(),
+            }],
             store: false,
             stream: false,
         };
@@ -891,10 +927,7 @@ async fn complete_openai_compatible_text_chat(
                 .map_err(|_| "provider-unavailable".to_string())?;
 
             if response.status().is_success() {
-                let body = response
-                    .text()
-                    .await
-                    .map_err(|_| "provider-unavailable".to_string())?;
+                let body = read_openai_responses_body(response).await?;
                 let text = extract_openai_responses_stream_text(&body).or_else(|| {
                     serde_json::from_str::<OpenAiResponsesResponse>(&body)
                         .ok()
@@ -1902,12 +1935,24 @@ mod tests {
         assert_eq!(request.path, "/v1/responses");
         assert!(request.headers.contains("user-agent: z-pet/0.1.0"));
         assert_eq!(request.body["model"], "custom-model");
-        assert_eq!(request.body["input"], "z-pet connection test");
+        assert_eq!(request.body["input"][0]["role"], "user");
+        assert_eq!(request.body["input"][0]["content"], "z-pet connection test");
         assert_eq!(request.body["store"], false);
         assert_eq!(request.body["stream"], false);
         assert!(request.body.get("reasoning").is_none());
         assert!(request.body.get("messages").is_none());
         server.join().expect("test server should finish");
+    }
+
+    #[test]
+    fn openai_responses_stream_completion_detects_completed_and_done_markers() {
+        assert!(is_openai_responses_stream_complete(
+            "event: response.completed\ndata: {\"type\":\"response.completed\"}\n\n"
+        ));
+        assert!(is_openai_responses_stream_complete("data: [DONE]\n\n"));
+        assert!(!is_openai_responses_stream_complete(
+            "event: response.output_text.delta\ndata: {\"type\":\"response.output_text.delta\",\"delta\":\"你\"}\n\n"
+        ));
     }
 
     #[test]
