@@ -14,6 +14,7 @@ import {
   createPetEmotionSuggestedEvent,
 } from "./ai-chat-events"
 import type { AiCredentialResult } from "./ai-credential-boundary"
+import { resolveAiModelRoute } from "./ai-model-routing"
 import type { AiTextStreamProviderId } from "./ai-provider-registry"
 
 export type AiTextOnlyChatMessage = {
@@ -330,7 +331,7 @@ export async function* streamAiTextChat(
   })
 
   const isNativeOpenAiCompatibleCredentialBoundary =
-    runTextStream.usesNativeCredentialBoundary && input.providerId === "openai-compatible"
+    runTextStream.usesNativeCredentialBoundary && resolveAiModelRoute(input.providerId, input.modelId).usesNativeCredentialBoundary
 
   if (input.credential.status === "missing" && !isNativeOpenAiCompatibleCredentialBoundary) {
     yield createChatFailedEvent({

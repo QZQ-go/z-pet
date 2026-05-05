@@ -101,7 +101,42 @@ describe("Tauri AI text chat runner", () => {
     } satisfies Partial<AiTextStreamError>)
   })
 
+  test("routes non-native providers through the fallback runner", async () => {
+    const calls: unknown[] = []
+    const runner = createTauriAiTextStreamRunner({
+      async invoke() {
+        throw new Error("native runner should not be called")
+      },
+      fallbackRunner(request) {
+        calls.push(request)
+        return collectableTextStream("来自 SDK fallback")
+      },
+    })
+
+    await expect(collectText(runner({
+      ...baseRequest,
+      providerId: "opencode-go",
+      modelId: "qwen3.6-plus",
+      baseURL: undefined,
+    }))).resolves.toEqual(["来自 SDK fallback"])
+
+    expect(calls).toEqual([
+      {
+        ...baseRequest,
+        providerId: "opencode-go",
+        modelId: "qwen3.6-plus",
+        baseURL: undefined,
+      },
+    ])
+  })
+
   test("marks the runner as using the native credential boundary", () => {
     expect(createTauriAiTextStreamRunner().usesNativeCredentialBoundary).toBe(true)
   })
 })
+
+async function* collectableTextStream(...deltas: string[]): AsyncGenerator<string> {
+  for (const delta of deltas) {
+    yield delta
+  }
+}

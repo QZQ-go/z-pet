@@ -13,6 +13,7 @@ import type {
   AiTextStreamRequest,
   AiTextStreamRunner,
 } from "./ai-gateway"
+import { resolveAiModelRoute } from "./ai-model-routing"
 import { createDefaultAiSdkTextStreamRunner } from "./ai-sdk-text-stream-runner"
 
 export const AI_TAURI_TEXT_CHAT_COMMAND = "ai_complete_text_chat"
@@ -145,7 +146,9 @@ export function createTauriAiTextStreamRunner(
   const fallbackRunner = input.fallbackRunner ?? createDefaultAiSdkTextStreamRunner()
 
   const runner: AiTextStreamRunner = async function* runTauriTextStream(request) {
-    if (request.providerId !== "openai-compatible") {
+    const route = resolveAiModelRoute(request.providerId, request.modelId)
+
+    if (!route.usesNativeCredentialBoundary) {
       yield* fallbackRunner(request)
       return
     }
