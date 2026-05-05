@@ -147,6 +147,40 @@ describe("AI Gateway service", () => {
     ])
   })
 
+  test("resolves OpenCode Go credentials from environment variables", async () => {
+    const calls: Parameters<AiGatewayServiceTextStreamRunner>[0][] = []
+    const gateway = createAiGatewayService({
+      env: {
+        OPENCODE_API_KEY: "env-opencode-key",
+      },
+      credentialStore: createMemoryAiCredentialStore(),
+      runTextStream(request) {
+        calls.push(request)
+        return textStream("opencode")
+      },
+    })
+
+    await collectEvents(
+      gateway.streamTextChat({
+        conversationId: "conversation-1",
+        messageId: "message-1",
+        suiteId: "suite-1",
+        providerId: "opencode-go",
+        modelId: "qwen3.6-plus",
+        messages: [{ role: "user", content: "hello" }],
+      }),
+    )
+
+    expect(calls).toEqual([
+      {
+        providerId: "opencode-go",
+        modelId: "qwen3.6-plus",
+        apiKey: "env-opencode-key",
+        messages: [{ role: "user", content: "hello" }],
+      },
+    ])
+  })
+
   test("passes app-scoped OpenAI-compatible baseURL to the text stream runner", async () => {
     const calls: Parameters<AiGatewayServiceTextStreamRunner>[0][] = []
     const credentialStore = createMemoryAiCredentialStore({ "openai-compatible": "stored-compatible-key" })

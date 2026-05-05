@@ -7,13 +7,14 @@ import {
 } from "./ai-connection-diagnostic"
 import { resolveAiCredential } from "./ai-credential-boundary"
 import type { AiCredentialStore } from "./ai-credential-store"
+import { createDefaultAiConnectionTestRunner } from "./ai-default-connection-test-runner"
 import {
   type AiTextOnlyChatMessage,
   type AiTextStreamRunner,
   streamAiTextChat,
 } from "./ai-gateway"
+import { resolveAiModelRoute } from "./ai-model-routing"
 import { type AiTextStreamProviderId, getAiProvider } from "./ai-provider-registry"
-import { createTauriAiConnectionTestRunner } from "./ai-tauri-connection-test-runner"
 
 export type AiGatewayServiceTextStreamRunner = AiTextStreamRunner
 
@@ -46,7 +47,7 @@ export type AiGatewayService = {
 }
 
 export function createAiGatewayService(input: CreateAiGatewayServiceInput): AiGatewayService {
-  const testConnection = input.testConnection ?? createTauriAiConnectionTestRunner()
+  const testConnection = input.testConnection ?? createDefaultAiConnectionTestRunner()
 
   return {
     streamTextChat(chatInput) {
@@ -81,16 +82,26 @@ export function createAiGatewayService(input: CreateAiGatewayServiceInput): AiGa
           providerId: connectionInput.providerId,
           modelId: connectionInput.modelId,
           baseURL: redactAiConnectionBaseURL(connectionInput.baseURL),
-          endpointKind: getAiConnectionEndpointKind(connectionInput.providerId),
+          endpointKind: getAiConnectionEndpointKind(connectionInput.providerId, connectionInput.modelId),
           credentialSource: "missing",
           errorKind: credential.error,
         }
       }
 
-      return testConnection({
+      const route = resolveAiModelRoute(connectionInput.providerId, connectionInput.modelId)
+      const diagnostic = await testConnection({
         ...connectionInput,
         apiKey: credential.key,
       })
+
+      if (route.usesNativeCredentialBoundary) {
+        return diagnostic
+      }
+
+      return {
+        ...diagnostic,
+        credentialSource: credential.source === "env" ? "env-var" : "stored",
+      }
     },
   }
 }
