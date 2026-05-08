@@ -21,6 +21,9 @@ export function createTauriAppDataAssetStoreDriver(): TauriAppDataAssetStoreDriv
         bytes: Array.from(bytes),
       });
     },
+    deleteAssetFile(path) {
+      return invoke<void>('delete_app_data_asset_file', { path });
+    },
     async readAssetBytes(asset) {
       const path = resolveInstalledAssetPath(asset);
       if (!path) {

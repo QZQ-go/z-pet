@@ -54,6 +54,17 @@ describe('pet-tauri-app-data-asset-store', () => {
     });
   });
 
+  it('deletes asset bytes through the tauri app data command', async () => {
+    invokeMock.mockResolvedValue(undefined);
+
+    const driver = createTauriAppDataAssetStoreDriver();
+    await driver.deleteAssetFile('uploads/idle.webp');
+
+    expect(invokeMock).toHaveBeenCalledWith('delete_app_data_asset_file', {
+      path: 'uploads/idle.webp',
+    });
+  });
+
   it('reads uploaded asset bytes through the tauri app data command for zpet export', async () => {
     invokeMock.mockResolvedValue([1, 2, 3]);
 

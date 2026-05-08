@@ -2,7 +2,7 @@
 
 > 状态：active
 > 维护人：qzq
-> 最后更新：2026-05-02
+> 最后更新：2026-05-08
 > 更新触发：桌宠套组导入导出格式、用户素材存储、系统内置套组、套组图库空间、图库资产引用或资源解析路径变化
 
 ## 职责
@@ -448,7 +448,7 @@ Runtime 不读取 package，不理解 asset store，也不消费 suite 原始结
 - `src/pet-suite-package-archive.ts`：portable `.zpet` archive 的纯 TypeScript zip reader / writer，负责把 `PetSuitePackageBundle` 序列化为包含 `manifest.json` 与 `assets/*` 的 archive bytes，并从 archive bytes 读回 manifest 与 asset payload 后复用 manifest / bundle 层校验；它不负责文件选择、Tauri 文件系统、导入 staging、hash 计算或安装到 app data asset store。
 - `src/pet-suite-package-import.ts`：portable `.zpet` import staging 的最小编排边界，负责解析 archive bundle，把 manifest 中的 `package` asset refs 安装为 `user:imported/<package-id>/<asset-id>`，再把重写后的 portable suite 交给 `importPetSuitePackage()` 追加为新的本地 suite；后续应恢复导入包中的 suite gallery membership。当前已保证无效 archive、无效 package id 或安装异常会返回 `null`，不会改变 active suite。
 - `src/pet-suite-package-export.ts`：portable `.zpet` export 的最小服务边界，负责从 active suite 收集实际使用到的 user asset refs，通过注入的 export driver 读取 installed asset bytes，计算 sha256 / size / mime，生成 manifest assets 与 package asset payload，并复用 archive writer 输出 `.zpet` bytes；后续应扩展为收集 suite gallery space 中的 user/imported assets。真实控制台按钮、保存对话框和 Tauri app data bytes 读取 driver 仍等待后续 UI / Tauri wiring 落地。
-- `src/pet-app-data-asset-store.ts`：app data asset store 的最小文件层编排边界，负责通过注入的 app data driver 读取 / 清洗 installed asset index，把已校验的 upload 或 imported package asset bytes 写入确定性相对路径，并同步持久化 resolver 可消费的 installed asset index；删除、引用计数和 package 导入 staging 仍等待后续落地。
+- `src/pet-app-data-asset-store.ts`：app data asset store 的文件层编排边界，负责通过注入的 app data driver 读取 / 清洗 installed asset index，把已校验的 upload 或 imported package asset bytes 写入确定性相对路径，并同步持久化 resolver 可消费的 installed asset index；同时提供按 `PetSuiteLibrary` 统计 user asset 引用、按 asset id 删除文件与 index 记录、以及只清理未被 suite appearance / gallery membership / 旧 src 字段引用的孤儿 asset 的 GC 入口。
 - `src/pet-tauri-app-data-asset-store.ts` 与 `src-tauri/src/lib.rs`：当前 Tauri app data driver 与 Rust command 边界，负责把 asset store 相对路径写入 `AppLocalData/pet-images/`，返回绝对文件路径，并通过 Tauri v2 `assetProtocol` / `convertFileSrc()` 生成 webview 可加载 URL；`src-tauri/tauri.conf.json` 将 asset protocol scope 限制在 `$APPLOCALDATA/pet-images/**`。
 - `src/pet-preferences-service.ts`：当前 suite CRUD、active suite 切换与局部更新入口。
 - `src/pet-bundled-assets.ts`：系统内置素材来源，当前通过 Vite 静态 import 管理。
@@ -460,7 +460,6 @@ Runtime 不读取 package，不理解 asset store，也不消费 suite 原始结
 
 当前仍缺失的长期代码边界包括：
 
-- app data asset store 删除与引用计数策略。
 - `.zpet` export 的控制台入口、保存对话框和真实 Tauri app data bytes 读取 driver。
 - `.zpet` import 流水线中的图片文件头 / 尺寸校验、已写入 asset 的失败回滚与 staging 临时目录清理。
 

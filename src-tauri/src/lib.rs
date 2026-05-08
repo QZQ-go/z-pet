@@ -325,6 +325,23 @@ fn write_app_data_asset_file(
 }
 
 #[tauri::command]
+fn delete_app_data_asset_file(app_handle: tauri::AppHandle, path: String) -> Result<(), String> {
+    if !is_safe_app_data_asset_path(&path) {
+        return Err("Invalid app data asset path".to_string());
+    }
+
+    let root = app_data_asset_root(&app_handle)?;
+    let asset_path = resolve_app_data_asset_delete_path(&root, &path)?;
+
+    if let Some(asset_path) = asset_path {
+        fs::remove_file(&asset_path).map_err(|error| error.to_string())?;
+        remove_empty_app_data_asset_parent_dirs(&root, asset_path.parent());
+    }
+
+    Ok(())
+}
+
+#[tauri::command]
 fn read_app_data_asset_file(
     app_handle: tauri::AppHandle,
     path: String,
@@ -1656,6 +1673,57 @@ fn resolve_app_data_asset_read_path(root: &Path, path: &str) -> Result<PathBuf, 
     Ok(canonical_asset_path)
 }
 
+fn resolve_app_data_asset_delete_path(root: &Path, path: &str) -> Result<Option<PathBuf>, String> {
+    let canonical_root = root.canonicalize().map_err(|error| error.to_string())?;
+    let asset_path = root.join(path);
+
+    match asset_path.symlink_metadata() {
+        Ok(metadata) if metadata.file_type().is_symlink() => {
+            return Err("App data asset path must not be a symlink".to_string());
+        }
+        Ok(_) => {}
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            return Ok(None);
+        }
+        Err(error) => return Err(error.to_string()),
+    }
+
+    let canonical_asset_path = asset_path
+        .canonicalize()
+        .map_err(|error| error.to_string())?;
+
+    if !canonical_asset_path.starts_with(&canonical_root) {
+        return Err("App data asset path escaped the asset root".to_string());
+    }
+
+    let metadata = fs::metadata(&canonical_asset_path).map_err(|error| error.to_string())?;
+    if !metadata.is_file() {
+        return Err("App data asset file was not found".to_string());
+    }
+
+    Ok(Some(canonical_asset_path))
+}
+
+fn remove_empty_app_data_asset_parent_dirs(root: &Path, parent: Option<&Path>) {
+    let Ok(canonical_root) = root.canonicalize() else {
+        return;
+    };
+    let mut current_parent = parent.map(Path::to_path_buf);
+
+    while let Some(directory) = current_parent {
+        if directory == canonical_root || !directory.starts_with(&canonical_root) {
+            break;
+        }
+
+        match fs::remove_dir(&directory) {
+            Ok(()) => {
+                current_parent = directory.parent().map(Path::to_path_buf);
+            }
+            Err(_) => break,
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2526,6 +2594,72 @@ mod tests {
     }
 
     #[test]
+    fn app_data_asset_delete_path_accepts_files_inside_root_and_cleans_empty_parents() {
+        let root = create_test_root();
+        let package_dir = root.join("imported").join("pkg-1");
+        fs::create_dir_all(&package_dir).expect("package directory should be created");
+        let asset_path = package_dir.join("idle.webp");
+        fs::write(&asset_path, b"asset").expect("asset should be written");
+
+        let resolved = resolve_app_data_asset_delete_path(&root, "imported/pkg-1/idle.webp")
+            .expect("delete path should resolve")
+            .expect("asset should exist");
+
+        assert_eq!(
+            resolved,
+            asset_path
+                .canonicalize()
+                .expect("asset should canonicalize before deletion")
+        );
+
+        fs::remove_file(&resolved).expect("asset should be deleted");
+        remove_empty_app_data_asset_parent_dirs(&root, resolved.parent());
+
+        assert!(!package_dir.exists());
+        assert!(!root.join("imported").exists());
+        assert!(root.exists());
+
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn app_data_asset_delete_path_ignores_missing_files() {
+        let root = create_test_root();
+
+        let resolved = resolve_app_data_asset_delete_path(&root, "uploads/missing.webp")
+            .expect("missing asset should not fail path resolution");
+
+        assert!(resolved.is_none());
+
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn app_data_asset_delete_path_rejects_symlink_escape() {
+        let root = create_test_root();
+        let outside_file = root.with_file_name("z-pet-outside-delete-secret.webp");
+        fs::write(&outside_file, b"secret").expect("outside file should be written");
+        let uploads = root.join("uploads");
+        fs::create_dir_all(&uploads).expect("uploads directory should be created");
+        let symlink_path = uploads.join("idle.webp");
+
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(&outside_file, &symlink_path)
+            .expect("symlink should be created");
+        #[cfg(windows)]
+        std::os::windows::fs::symlink_file(&outside_file, &symlink_path)
+            .expect("symlink should be created");
+
+        let result = resolve_app_data_asset_delete_path(&root, "uploads/idle.webp");
+
+        assert!(result.is_err());
+        assert!(outside_file.exists());
+
+        let _ = fs::remove_file(outside_file);
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
     fn suite_package_write_path_accepts_zpet_files_in_existing_directories() {
         let root = create_test_root();
         let package_path = root.join("Default Pet.zpet");
@@ -2714,6 +2848,7 @@ pub fn run() {
             read_app_data_asset_index,
             write_app_data_asset_index,
             write_app_data_asset_file,
+            delete_app_data_asset_file,
             read_app_data_asset_file,
             resolve_app_data_asset_file_path,
             write_suite_package_file,

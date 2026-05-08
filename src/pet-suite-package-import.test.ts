@@ -53,6 +53,7 @@ function createDriver(): AppDataAssetStoreDriver & {
 			assetWrites.push({ path, bytes });
 			return path;
 		},
+		async deleteAssetFile() {},
 		assetPathToSrc(path) {
 			return `asset://local/${path}`;
 		},
@@ -72,6 +73,7 @@ function createFailingWriteDriver(): AppDataAssetStoreDriver {
 		async writeAssetFile() {
 			throw new Error("disk full");
 		},
+		async deleteAssetFile() {},
 		assetPathToSrc(path) {
 			return `asset://local/${path}`;
 		},
@@ -87,6 +89,7 @@ function createTauriLikeDriver(): AppDataAssetStoreDriver {
 		async writeAssetFile(path) {
 			return `/Users/qzq/Library/Application Support/com.qzq.zpet/pet-images/${path}`;
 		},
+		async deleteAssetFile() {},
 		assetPathToSrc(path) {
 			return `asset://localhost/${encodeURIComponent(path)}`;
 		},
