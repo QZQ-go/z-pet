@@ -6,6 +6,31 @@ import type { AiChatEvent } from './ai/ai-chat-events';
 import type { PetChatResponder } from './pet-chat-app';
 import { mountDefaultPetChatApp } from './pet-chat-bootstrap';
 
+function createStorageStub(): Storage {
+  const map = new Map<string, string>();
+
+  return {
+    get length() {
+      return map.size;
+    },
+    clear() {
+      map.clear();
+    },
+    getItem(key: string) {
+      return map.get(key) ?? null;
+    },
+    key(index: number) {
+      return Array.from(map.keys())[index] ?? null;
+    },
+    removeItem(key: string) {
+      map.delete(key);
+    },
+    setItem(key: string, value: string) {
+      map.set(key, value);
+    },
+  };
+}
+
 async function* streamEvents(events: readonly AiChatEvent[]): AsyncIterable<AiChatEvent> {
   for (const event of events) {
     yield event;
@@ -136,7 +161,8 @@ describe('pet chat bootstrap', () => {
 
   it('persists mock chat history in renderer storage across chat mounts', async () => {
     vi.useFakeTimers();
-    window.localStorage.clear();
+    const storage = createStorageStub();
+    vi.stubGlobal('localStorage', storage);
 
     try {
       const firstRoot = document.createElement('div');
@@ -165,7 +191,7 @@ describe('pet chat bootstrap', () => {
       expect(secondRoot.querySelector('[data-chat-messages]')?.textContent).toContain('这次会被保存吗？');
       expect(secondRoot.querySelector('[data-chat-messages]')?.textContent).toContain('我听到啦。等接上模型后，我就能更认真地陪你聊天了。');
     } finally {
-      window.localStorage.clear();
+      vi.unstubAllGlobals();
       vi.useRealTimers();
     }
   });
