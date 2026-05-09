@@ -325,7 +325,8 @@ function stableFragment(value: string): string {
 		.replace(/^-+|-+$/gu, "")
 		.toLowerCase();
 
-	return normalized.length > 0 ? normalized : `asset-${hashString(value)}`;
+	const readablePrefix = normalized.length > 0 ? normalized : "asset";
+	return `${readablePrefix}-${hashString(value)}`;
 }
 
 function hashString(value: string): string {

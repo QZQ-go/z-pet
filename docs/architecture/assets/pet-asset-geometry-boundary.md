@@ -64,13 +64,14 @@ PetVisualSlot
 - `src/pet-installed-asset-store.ts`、`src/pet-app-data-asset-store.ts`、`src/pet-app-data-asset-geometry.ts`：本机 user asset index、transparent bounds metadata、安装/导入阶段预计算与落盘回写边界。
 - `src/pet-preferences.ts`、`src/pet-preferences-service.ts`：suite library、active suite projection 与 local app state 边界。
 
-## 当前缺口
+## 当前状态
 
 - `PetAssetGeometrySnapshot` / resolver 已有运行时边界和显式 ready geometry 内存 cache；installed asset store 会持久化新安装 user asset 的 `imageSize`，并通过 installed asset registry 暴露给 resolver，作为 decode 失败时的 full-frame fallback 尺寸事实。
 - geometry pending 状态仍由 `pet-visual-frame.ts` 在刷新请求期间设置；resolver 主要产出 ready / cached / fallback snapshot。
 - `AssetRegistryEntry` 当前提供 `src` / `hitTestSrc` 和可选 `geometryMetadata.imageSize` / `geometryMetadata.transparentBounds`；透明 bounds metadata 必须携带 `imageSha256`、`alphaThreshold` 和 `algorithmVersion`，resolver 只消费匹配当前阈值与算法版本的记录。
 - suite 切换后几何计算仍优先依赖可信 metadata 或 webview 即时读取图片；失败已通过 resolver full-frame fallback 兜底，并能复用导入时生成的 `imageSize` metadata。透明 bounds 的持久化 schema、消费、runtime 成功计算后的回填，以及安装/导入时预生成 bounds 均已建立。
-- CSS 曾经把 geometry unavailable 与 resize actions 的可用性绑定在一起，这是错误边界。
+- CSS 曾经把 geometry unavailable 与 resize actions 的可用性绑定在一起，这是错误边界；当前测试已固定 pending / fallback / failed 不隐藏 resize actions。
+- Ganyu 中文文件名 gallery id 碰撞已单独收口：导入计划会为 gallery item id 和非绑定 user asset id 使用带 hash 的稳定 fragment，避免多个中文文件名归一成同一 ASCII 片段。
 
 ## 方案选择
 
@@ -224,7 +225,7 @@ preferencesService.setActiveSuiteId(suiteId)
 
 `src/pet-app.ts` 在 mode、appearance、scale 变化时刷新 geometry snapshot。pending 和 failed 不影响 resize 操作层。
 
-### Phase 4：Asset Metadata 增强（进行中）
+### Phase 4：Asset Metadata 增强（完成）
 
 installed asset store 先保存并消费 `imageSize` 与可信 `transparentBounds` schema。上传或导入 PNG / WebP asset 时复用现有 header 解析得到尺寸，并写入 installed asset index；index sanitize 会保留合法尺寸 metadata，丢弃坏 metadata，但继续兼容没有 `imageSize` 或 `transparentBounds` 的旧记录。
 
@@ -242,7 +243,7 @@ installed asset store 先保存并消费 `imageSize` 与可信 `transparentBound
 
 ### Phase 5：导入数据完整性单独收口
 
-单独修复 Ganyu 中文文件名 gallery id 碰撞，避免和 resize 几何边界改造耦合。
+已单独修复 Ganyu 中文文件名 gallery id 碰撞，避免和 resize 几何边界改造耦合。`src/pet-ganyu-suite-import.test.ts` 覆盖 Ganyu source file name 生成的 gallery item id 与 asset id 唯一性。
 
 ## Invariants
 

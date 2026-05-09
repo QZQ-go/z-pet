@@ -149,6 +149,20 @@ describe("pet-ganyu-suite-import", () => {
 		expect(plan.unboundItems).toHaveLength(21);
 	});
 
+	it("generates unique gallery and asset ids for Chinese source file names", () => {
+		const plan = createGanyuSuiteImportPlan(
+			GANYU_FILE_NAMES.map(createGalleryItem),
+		);
+		const galleryIds = plan.galleryItems.map((item) => item.id);
+		const assetIds = plan.galleryItems.map((item) => item.assetId);
+
+		expect(new Set(galleryIds).size).toBe(plan.galleryItems.length);
+		expect(new Set(assetIds).size).toBe(plan.galleryItems.length);
+		expect(plan.galleryItems.find((item) =>
+			item.originalImageName === "Q版甘雨（休息态-玩手机）.webp"
+		)?.id).toMatch(/^ganyu-gallery-q-[a-z0-9]+$/u);
+	});
+
 	it("decodes webp data URLs into installable bytes", () => {
 		const decoded = decodeGalleryItemDataUrl("data:image/webp;base64,AQID");
 
