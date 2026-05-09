@@ -4,6 +4,10 @@ import { resolveInstalledUserAssetPath, type InstalledUserAssetEntry } from './p
 import type { PetSuitePackageExportDriver } from './pet-suite-package-export';
 
 export interface TauriAppDataAssetStoreDriver extends AppDataAssetStoreDriver, PetSuitePackageExportDriver {
+  createAssetStagingDirectory(): Promise<string>;
+  writeStagedAssetFile(stagingId: string, path: string, bytes: Uint8Array): Promise<void>;
+  commitStagedAssetFile(stagingId: string, path: string): Promise<string>;
+  deleteAssetStagingDirectory(stagingId: string): Promise<void>;
   resolveAssetFilePath(path: string): Promise<string>;
 }
 
@@ -19,6 +23,27 @@ export function createTauriAppDataAssetStoreDriver(): TauriAppDataAssetStoreDriv
       return invoke<string>('write_app_data_asset_file', {
         path,
         bytes: Array.from(bytes),
+      });
+    },
+    createAssetStagingDirectory() {
+      return invoke<string>('create_app_data_asset_staging_directory');
+    },
+    writeStagedAssetFile(stagingId, path, bytes) {
+      return invoke<void>('write_app_data_staged_asset_file', {
+        stagingId,
+        path,
+        bytes: Array.from(bytes),
+      });
+    },
+    commitStagedAssetFile(stagingId, path) {
+      return invoke<string>('commit_app_data_staged_asset_file', {
+        stagingId,
+        path,
+      });
+    },
+    deleteAssetStagingDirectory(stagingId) {
+      return invoke<void>('delete_app_data_asset_staging_directory', {
+        stagingId,
       });
     },
     deleteAssetFile(path) {

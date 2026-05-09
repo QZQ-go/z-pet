@@ -54,6 +54,54 @@ describe('pet-tauri-app-data-asset-store', () => {
     });
   });
 
+  it('creates app data asset staging directories through the tauri command', async () => {
+    invokeMock.mockResolvedValue('stage-1');
+
+    const driver = createTauriAppDataAssetStoreDriver();
+
+    await expect(driver.createAssetStagingDirectory()).resolves.toBe('stage-1');
+    expect(invokeMock).toHaveBeenCalledWith('create_app_data_asset_staging_directory');
+  });
+
+  it('writes staged asset bytes through the tauri command', async () => {
+    invokeMock.mockResolvedValue(undefined);
+    const bytes = new Uint8Array([1, 2, 3]);
+
+    const driver = createTauriAppDataAssetStoreDriver();
+    await driver.writeStagedAssetFile('stage-1', 'imports/pkg-1/idle.webp', bytes);
+
+    expect(invokeMock).toHaveBeenCalledWith('write_app_data_staged_asset_file', {
+      stagingId: 'stage-1',
+      path: 'imports/pkg-1/idle.webp',
+      bytes: [1, 2, 3],
+    });
+  });
+
+  it('commits staged asset bytes through the tauri command', async () => {
+    invokeMock.mockResolvedValue('/Users/qzq/Library/Application Support/com.qzq.zpet/pet-images/uploads/idle.webp');
+
+    const driver = createTauriAppDataAssetStoreDriver();
+
+    await expect(driver.commitStagedAssetFile('stage-1', 'uploads/idle.webp')).resolves.toBe(
+      '/Users/qzq/Library/Application Support/com.qzq.zpet/pet-images/uploads/idle.webp',
+    );
+    expect(invokeMock).toHaveBeenCalledWith('commit_app_data_staged_asset_file', {
+      stagingId: 'stage-1',
+      path: 'uploads/idle.webp',
+    });
+  });
+
+  it('deletes app data asset staging directories through the tauri command', async () => {
+    invokeMock.mockResolvedValue(undefined);
+
+    const driver = createTauriAppDataAssetStoreDriver();
+    await driver.deleteAssetStagingDirectory('stage-1');
+
+    expect(invokeMock).toHaveBeenCalledWith('delete_app_data_asset_staging_directory', {
+      stagingId: 'stage-1',
+    });
+  });
+
   it('deletes asset bytes through the tauri app data command', async () => {
     invokeMock.mockResolvedValue(undefined);
 

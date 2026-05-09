@@ -14,8 +14,19 @@ export interface AppDataAssetStoreDriver {
   readIndexJson(): Promise<string | null>;
   writeIndexJson(json: string): Promise<void>;
   writeAssetFile(path: string, bytes: Uint8Array): Promise<string>;
+  createAssetStagingDirectory?(): Promise<string>;
+  writeStagedAssetFile?(stagingId: string, path: string, bytes: Uint8Array): Promise<void>;
+  commitStagedAssetFile?(stagingId: string, path: string): Promise<string>;
+  deleteAssetStagingDirectory?(stagingId: string): Promise<void>;
   deleteAssetFile(path: string): Promise<void>;
   assetPathToSrc(path: string): string;
+}
+
+interface StagedAppDataAssetStoreDriver extends AppDataAssetStoreDriver {
+  createAssetStagingDirectory(): Promise<string>;
+  writeStagedAssetFile(stagingId: string, path: string, bytes: Uint8Array): Promise<void>;
+  commitStagedAssetFile(stagingId: string, path: string): Promise<string>;
+  deleteAssetStagingDirectory(stagingId: string): Promise<void>;
 }
 
 export interface InstallUploadedAppDataAssetRequest {
@@ -54,6 +65,7 @@ export interface AppDataAssetGarbageCollectionResult {
 const USER_UPLOAD_PREFIX = 'user:upload/';
 const SAFE_PATH_FRAGMENT_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._~-]*$/;
 const SHA256_PATTERN = /^[a-f0-9]{64}$/i;
+const MAX_INSTALLABLE_IMAGE_DIMENSION = 4096;
 
 export async function loadAppDataAssetStoreIndex(
   driver: Pick<AppDataAssetStoreDriver, 'readIndexJson'>,
@@ -288,32 +300,190 @@ async function writeAssetAndIndex(
   entryInput: Omit<Parameters<typeof createInstalledAssetEntry>[0], 'installedPath' | 'bytes' | 'driver'>,
 ): Promise<InstalledUserAssetEntry> {
   const currentIndex = await loadAppDataAssetStoreIndex(driver);
-  const installedPath = await driver.writeAssetFile(path, bytes);
-  const entry = createInstalledAssetEntry({
-    ...entryInput,
-    installedPath,
-    bytes,
-    driver,
-  });
-  const nextIndex: InstalledAssetStoreIndex = {
-    version: 1,
-    assets: [
-      ...currentIndex.assets.filter((asset) => asset.assetId !== entry.assetId),
-      entry,
-    ],
-  };
+  let didWriteAsset = false;
+  let stagingDriver: StagedAppDataAssetStoreDriver | null = null;
+  let stagingId: string | null = null;
 
-  await driver.writeIndexJson(JSON.stringify(nextIndex, null, 2));
+  try {
+    let installedPath: string;
+    if (supportsStagedAssetWrites(driver)) {
+      stagingDriver = driver;
+      stagingId = await driver.createAssetStagingDirectory();
+      installedPath = await writeStagedAsset(driver, stagingId, path, bytes);
+    } else {
+      installedPath = await driver.writeAssetFile(path, bytes);
+    }
+    didWriteAsset = true;
+    const entry = createInstalledAssetEntry({
+      ...entryInput,
+      installedPath,
+      bytes,
+      driver,
+    });
+    const nextIndex: InstalledAssetStoreIndex = {
+      version: 1,
+      assets: [
+        ...currentIndex.assets.filter((asset) => asset.assetId !== entry.assetId),
+        entry,
+      ],
+    };
 
-  return entry;
+    await driver.writeIndexJson(JSON.stringify(nextIndex, null, 2));
+
+    return entry;
+  } catch (error) {
+    if (didWriteAsset) {
+      try {
+        await driver.deleteAssetFile(path);
+      } catch {
+        // Best effort rollback; preserve the original install failure.
+      }
+    }
+
+    throw error;
+  } finally {
+    if (stagingDriver && stagingId) {
+      try {
+        await stagingDriver.deleteAssetStagingDirectory(stagingId);
+      } catch {
+        // Best effort staging cleanup; preserve the primary install result.
+      }
+    }
+  }
+}
+
+async function writeStagedAsset(
+  driver: StagedAppDataAssetStoreDriver,
+  stagingId: string,
+  path: string,
+  bytes: Uint8Array,
+): Promise<string> {
+  await driver.writeStagedAssetFile(stagingId, path, bytes);
+  return driver.commitStagedAssetFile(stagingId, path);
+}
+
+function supportsStagedAssetWrites(driver: AppDataAssetStoreDriver): driver is StagedAppDataAssetStoreDriver {
+  return typeof driver.createAssetStagingDirectory === 'function'
+    && typeof driver.writeStagedAssetFile === 'function'
+    && typeof driver.commitStagedAssetFile === 'function'
+    && typeof driver.deleteAssetStagingDirectory === 'function';
 }
 
 function isInstallableAssetPayload(bytes: Uint8Array, mime: InstalledAssetMime): boolean {
-  return bytes.byteLength > 0 && isSupportedInstalledAssetMime(mime);
+  if (bytes.byteLength === 0 || !isSupportedInstalledAssetMime(mime)) {
+    return false;
+  }
+
+  const dimensions = readInstallableImageDimensions(bytes, mime);
+  return dimensions !== null
+    && dimensions.width > 0
+    && dimensions.height > 0
+    && dimensions.width <= MAX_INSTALLABLE_IMAGE_DIMENSION
+    && dimensions.height <= MAX_INSTALLABLE_IMAGE_DIMENSION;
 }
 
 function extensionForInstalledAssetMime(mime: InstalledAssetMime): 'png' | 'webp' {
   return mime === 'image/png' ? 'png' : 'webp';
+}
+
+function readInstallableImageDimensions(
+  bytes: Uint8Array,
+  mime: InstalledAssetMime,
+): { width: number; height: number } | null {
+  return mime === 'image/png'
+    ? readPngDimensions(bytes)
+    : readWebpDimensions(bytes);
+}
+
+function readPngDimensions(bytes: Uint8Array): { width: number; height: number } | null {
+  if (
+    bytes.byteLength < 24
+    || bytes[0] !== 0x89
+    || bytes[1] !== 0x50
+    || bytes[2] !== 0x4e
+    || bytes[3] !== 0x47
+    || bytes[4] !== 0x0d
+    || bytes[5] !== 0x0a
+    || bytes[6] !== 0x1a
+    || bytes[7] !== 0x0a
+    || readUint32BE(bytes, 8) !== 13
+    || bytes[12] !== 0x49
+    || bytes[13] !== 0x48
+    || bytes[14] !== 0x44
+    || bytes[15] !== 0x52
+  ) {
+    return null;
+  }
+
+  return {
+    width: readUint32BE(bytes, 16),
+    height: readUint32BE(bytes, 20),
+  };
+}
+
+function readWebpDimensions(bytes: Uint8Array): { width: number; height: number } | null {
+  if (
+    bytes.byteLength < 16
+    || bytes[0] !== 0x52
+    || bytes[1] !== 0x49
+    || bytes[2] !== 0x46
+    || bytes[3] !== 0x46
+    || bytes[8] !== 0x57
+    || bytes[9] !== 0x45
+    || bytes[10] !== 0x42
+    || bytes[11] !== 0x50
+  ) {
+    return null;
+  }
+
+  const chunkType = String.fromCharCode(bytes[12], bytes[13], bytes[14], bytes[15]);
+  if (chunkType === 'VP8X') {
+    if (bytes.byteLength < 30) {
+      return null;
+    }
+
+    return {
+      width: readUint24LE(bytes, 24) + 1,
+      height: readUint24LE(bytes, 27) + 1,
+    };
+  }
+
+  if (
+    chunkType === 'VP8 '
+    && bytes.byteLength >= 30
+    && bytes[23] === 0x9d
+    && bytes[24] === 0x01
+    && bytes[25] === 0x2a
+  ) {
+    return {
+      width: readUint16LE(bytes, 26) & 0x3fff,
+      height: readUint16LE(bytes, 28) & 0x3fff,
+    };
+  }
+
+  if (chunkType === 'VP8L' && bytes.byteLength >= 25 && bytes[20] === 0x2f) {
+    return {
+      width: (((bytes[22] & 0x3f) << 8) | bytes[21]) + 1,
+      height: (((bytes[24] & 0x0f) << 10) | (bytes[23] << 2) | ((bytes[22] & 0xc0) >> 6)) + 1,
+    };
+  }
+
+  return null;
+}
+
+function readUint32BE(bytes: Uint8Array, offset: number): number {
+  return (
+    bytes[offset] * 0x1000000
+    + ((bytes[offset + 1] << 16) | (bytes[offset + 2] << 8) | bytes[offset + 3])
+  ) >>> 0;
+}
+
+function readUint24LE(bytes: Uint8Array, offset: number): number {
+  return bytes[offset] | (bytes[offset + 1] << 8) | (bytes[offset + 2] << 16);
+}
+
+function readUint16LE(bytes: Uint8Array, offset: number): number {
+  return bytes[offset] | (bytes[offset + 1] << 8);
 }
 
 function isSafePathFragment(value: string): boolean {

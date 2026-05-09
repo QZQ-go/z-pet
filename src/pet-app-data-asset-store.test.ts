@@ -44,6 +44,49 @@ function createDriver(initialIndexJson: string | null = null): AppDataAssetStore
   };
 }
 
+type TestAppDataAssetStoreDriver = ReturnType<typeof createDriver>;
+type StagedTestAppDataAssetStoreDriver = TestAppDataAssetStoreDriver & {
+  stagingCalls: string[];
+  createAssetStagingDirectory(): Promise<string>;
+  writeStagedAssetFile(stagingId: string, path: string, bytes: Uint8Array): Promise<void>;
+  commitStagedAssetFile(stagingId: string, path: string): Promise<string>;
+  deleteAssetStagingDirectory(stagingId: string): Promise<void>;
+};
+
+function createPngBytes(width = 1, height = 1): Uint8Array {
+  const bytes = new Uint8Array(24);
+  bytes.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a], 0);
+  bytes.set([0x00, 0x00, 0x00, 0x0d], 8);
+  bytes.set([0x49, 0x48, 0x44, 0x52], 12);
+  writeUint32(bytes, 16, width);
+  writeUint32(bytes, 20, height);
+  return bytes;
+}
+
+function createWebpBytes(width = 1, height = 1): Uint8Array {
+  return new Uint8Array([
+    0x52, 0x49, 0x46, 0x46,
+    0x16, 0x00, 0x00, 0x00,
+    0x57, 0x45, 0x42, 0x50,
+    0x56, 0x50, 0x38, 0x58,
+    0x0a, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00,
+    (width - 1) & 0xff,
+    ((width - 1) >> 8) & 0xff,
+    ((width - 1) >> 16) & 0xff,
+    (height - 1) & 0xff,
+    ((height - 1) >> 8) & 0xff,
+    ((height - 1) >> 16) & 0xff,
+  ]);
+}
+
+function writeUint32(bytes: Uint8Array, offset: number, value: number): void {
+  bytes[offset] = (value >> 24) & 0xff;
+  bytes[offset + 1] = (value >> 16) & 0xff;
+  bytes[offset + 2] = (value >> 8) & 0xff;
+  bytes[offset + 3] = value & 0xff;
+}
+
 describe('pet-app-data-asset-store', () => {
   it('loads a sanitized installed asset store index from app data', async () => {
     const driver = createDriver(JSON.stringify({
@@ -82,7 +125,7 @@ describe('pet-app-data-asset-store', () => {
 
   it('installs an uploaded asset into app data and persists the resolver index', async () => {
     const driver = createDriver();
-    const bytes = new Uint8Array([1, 2, 3, 4]);
+    const bytes = createWebpBytes();
 
     await expect(installUploadedAppDataAsset(driver, {
       assetId: 'user:upload/idle',
@@ -95,7 +138,7 @@ describe('pet-app-data-asset-store', () => {
       src: 'asset://local/uploads/idle.webp',
       originalName: 'Idle Pet.webp',
       mime: 'image/webp',
-      size: 4,
+      size: bytes.byteLength,
       sha256: 'abcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcd',
       source: 'upload',
     });
@@ -111,7 +154,7 @@ describe('pet-app-data-asset-store', () => {
           src: 'asset://local/uploads/idle.webp',
           originalName: 'Idle Pet.webp',
           mime: 'image/webp',
-          size: 4,
+          size: bytes.byteLength,
           sha256: 'abcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcd',
           source: 'upload',
         },
@@ -132,7 +175,7 @@ describe('pet-app-data-asset-store', () => {
         },
       ],
     }));
-    const bytes = new Uint8Array([5, 6, 7]);
+    const bytes = createPngBytes();
 
     await expect(installImportedAppDataAsset(driver, {
       packageId: 'pkg-1',
@@ -144,7 +187,7 @@ describe('pet-app-data-asset-store', () => {
       assetId: 'user:imported/pkg-1/rest-phone',
       src: 'asset://local/imported/pkg-1/rest-phone.png',
       mime: 'image/png',
-      size: 3,
+      size: bytes.byteLength,
       sha256: '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
       source: 'imported',
       packageId: 'pkg-1',
@@ -167,7 +210,7 @@ describe('pet-app-data-asset-store', () => {
           assetId: 'user:imported/pkg-1/rest-phone',
           src: 'asset://local/imported/pkg-1/rest-phone.png',
           mime: 'image/png',
-          size: 3,
+          size: bytes.byteLength,
           sha256: '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
           source: 'imported',
           packageId: 'pkg-1',
@@ -194,6 +237,139 @@ describe('pet-app-data-asset-store', () => {
 
     expect(driver.assetWrites).toEqual([]);
     expect(driver.indexWrites).toEqual([]);
+  });
+
+  it('rejects install requests when the payload header does not match the declared image mime', async () => {
+    const driver = createDriver();
+
+    await expect(installUploadedAppDataAsset(driver, {
+      assetId: 'user:upload/idle',
+      bytes: createPngBytes(),
+      mime: 'image/webp',
+    })).resolves.toBeNull();
+
+    await expect(installImportedAppDataAsset(driver, {
+      packageId: 'pkg-1',
+      packageAssetId: 'idle',
+      bytes: createWebpBytes(),
+      mime: 'image/png',
+    })).resolves.toBeNull();
+
+    expect(driver.assetWrites).toEqual([]);
+    expect(driver.indexWrites).toEqual([]);
+  });
+
+  it('rejects install requests with invalid image dimensions before writing files', async () => {
+    const driver = createDriver();
+
+    await expect(installUploadedAppDataAsset(driver, {
+      assetId: 'user:upload/idle',
+      bytes: createPngBytes(0, 1),
+      mime: 'image/png',
+    })).resolves.toBeNull();
+
+    await expect(installImportedAppDataAsset(driver, {
+      packageId: 'pkg-1',
+      packageAssetId: 'huge',
+      bytes: createWebpBytes(4097, 1),
+      mime: 'image/webp',
+    })).resolves.toBeNull();
+
+    expect(driver.assetWrites).toEqual([]);
+    expect(driver.indexWrites).toEqual([]);
+  });
+
+  it('rolls back the asset file when index persistence fails during install', async () => {
+    const driver = createDriver();
+    driver.writeIndexJson = async () => {
+      throw new Error('index write failed');
+    };
+
+    await expect(installImportedAppDataAsset(driver, {
+      packageId: 'pkg-1',
+      packageAssetId: 'idle',
+      bytes: createWebpBytes(),
+      mime: 'image/webp',
+    })).rejects.toThrow('index write failed');
+
+    expect(driver.assetWrites.map((write) => write.path)).toEqual(['imported/pkg-1/idle.webp']);
+    expect(driver.assetDeletes).toEqual(['imported/pkg-1/idle.webp']);
+  });
+
+  it('installs through staging when the driver supports staged writes', async () => {
+    const driver = createDriver() as unknown as StagedTestAppDataAssetStoreDriver;
+    driver.stagingCalls = [];
+    driver.writeAssetFile = async () => {
+      throw new Error('direct write should not be used');
+    };
+    driver.createAssetStagingDirectory = async () => {
+      driver.stagingCalls.push('create');
+      return 'stage-1';
+    };
+    driver.writeStagedAssetFile = async (stagingId, path, bytes) => {
+      driver.stagingCalls.push(`write:${stagingId}:${path}:${bytes.byteLength}`);
+    };
+    driver.commitStagedAssetFile = async (stagingId, path) => {
+      driver.stagingCalls.push(`commit:${stagingId}:${path}`);
+      return `/app-data/pet-images/${path}`;
+    };
+    driver.deleteAssetStagingDirectory = async (stagingId) => {
+      driver.stagingCalls.push(`cleanup:${stagingId}`);
+    };
+
+    const bytes = createWebpBytes();
+
+    await expect(installImportedAppDataAsset(driver, {
+      packageId: 'pkg-1',
+      packageAssetId: 'idle',
+      bytes,
+      mime: 'image/webp',
+    })).resolves.toEqual({
+      assetId: 'user:imported/pkg-1/idle',
+      src: 'asset://local//app-data/pet-images/imported/pkg-1/idle.webp',
+      mime: 'image/webp',
+      size: bytes.byteLength,
+      source: 'imported',
+      packageId: 'pkg-1',
+    });
+
+    expect(driver.assetWrites).toEqual([]);
+    expect(driver.stagingCalls).toEqual([
+      'create',
+      `write:stage-1:imported/pkg-1/idle.webp:${bytes.byteLength}`,
+      'commit:stage-1:imported/pkg-1/idle.webp',
+      'cleanup:stage-1',
+    ]);
+  });
+
+  it('cleans staging and rolls back the committed file when staged index persistence fails', async () => {
+    const driver = createDriver() as unknown as StagedTestAppDataAssetStoreDriver;
+    driver.stagingCalls = [];
+    driver.writeIndexJson = async () => {
+      throw new Error('index write failed');
+    };
+    driver.createAssetStagingDirectory = async () => 'stage-1';
+    driver.writeStagedAssetFile = async () => {};
+    driver.commitStagedAssetFile = async (_stagingId, path) => {
+      driver.stagingCalls.push(`commit:${path}`);
+      return path;
+    };
+    driver.deleteAssetStagingDirectory = async (stagingId) => {
+      driver.stagingCalls.push(`cleanup:${stagingId}`);
+    };
+
+    await expect(installImportedAppDataAsset(driver, {
+      packageId: 'pkg-1',
+      packageAssetId: 'idle',
+      bytes: createWebpBytes(),
+      mime: 'image/webp',
+    })).rejects.toThrow('index write failed');
+
+    expect(driver.assetDeletes).toEqual(['imported/pkg-1/idle.webp']);
+    expect(driver.stagingCalls).toEqual([
+      'commit:imported/pkg-1/idle.webp',
+      'cleanup:stage-1',
+    ]);
   });
 
   it('deletes an installed asset file and removes it from the resolver index', async () => {

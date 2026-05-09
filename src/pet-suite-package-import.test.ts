@@ -37,12 +37,15 @@ function createStorageStub(): Storage {
 
 function createDriver(): AppDataAssetStoreDriver & {
 	assetWrites: { path: string; bytes: Uint8Array }[];
+	assetDeletes: string[];
 } {
 	const assetWrites: { path: string; bytes: Uint8Array }[] = [];
+	const assetDeletes: string[] = [];
 	let indexJson: string | null = null;
 
 	return {
 		assetWrites,
+		assetDeletes,
 		async readIndexJson() {
 			return indexJson;
 		},
@@ -53,7 +56,9 @@ function createDriver(): AppDataAssetStoreDriver & {
 			assetWrites.push({ path, bytes });
 			return path;
 		},
-		async deleteAssetFile() {},
+		async deleteAssetFile(path) {
+			assetDeletes.push(path);
+		},
 		assetPathToSrc(path) {
 			return `asset://local/${path}`;
 		},
@@ -96,7 +101,26 @@ function createTauriLikeDriver(): AppDataAssetStoreDriver {
 	};
 }
 
+function createWebpBytes(width = 1, height = 1): Uint8Array {
+	return new Uint8Array([
+		0x52, 0x49, 0x46, 0x46,
+		0x16, 0x00, 0x00, 0x00,
+		0x57, 0x45, 0x42, 0x50,
+		0x56, 0x50, 0x38, 0x58,
+		0x0a, 0x00, 0x00, 0x00,
+		0x00, 0x00, 0x00, 0x00,
+		(width - 1) & 0xff,
+		((width - 1) >> 8) & 0xff,
+		((width - 1) >> 16) & 0xff,
+		(height - 1) & 0xff,
+		((height - 1) >> 8) & 0xff,
+		((height - 1) >> 16) & 0xff,
+	]);
+}
+
 function createBundle(): PetSuitePackageBundle {
+	const idleBytes = createWebpBytes();
+
 	return {
 		manifest: {
 			format: "z-pet-suite",
@@ -110,7 +134,16 @@ function createBundle(): PetSuitePackageBundle {
 					working: { type: "system", assetId: "default-pet/working" },
 				},
 				actionEditorActionGroupSettings: {},
-				createdActionGroups: [],
+				createdActionGroups: [
+					{
+						id: "user-rest-phone-custom",
+						stateGroupId: "free-activity",
+						visualSlot: "rest-phone",
+						assetRef: { type: "package", assetId: "idle" },
+						durationMs: 7000,
+						selectedAppliedActionId: null,
+					},
+				],
 				galleryItems: [
 					{
 						id: "gallery-idle-candidate",
@@ -127,7 +160,7 @@ function createBundle(): PetSuitePackageBundle {
 					path: "assets/idle.webp",
 					mime: "image/webp",
 					sha256: SHA256,
-					size: 4,
+					size: idleBytes.byteLength,
 				},
 			},
 		},
@@ -136,8 +169,62 @@ function createBundle(): PetSuitePackageBundle {
 				path: "assets/idle.webp",
 				mime: "image/webp",
 				sha256: SHA256,
-				size: 4,
-				bytes: new Uint8Array([1, 2, 3, 4]),
+				size: idleBytes.byteLength,
+				bytes: idleBytes,
+			},
+		},
+	};
+}
+
+function createPartiallyInvalidBundle(): PetSuitePackageBundle {
+	const idleBytes = createWebpBytes();
+	const invalidWorkingBytes = new Uint8Array([1, 2, 3, 4]);
+
+	return {
+		manifest: {
+			format: "z-pet-suite",
+			version: 1,
+			suite: {
+				name: "Partially Invalid Archive Pet",
+				restConfig: DEFAULT_PET_REST_CONFIG,
+				appearanceSources: {},
+				appearanceRefs: {
+					idle: { type: "package", assetId: "idle" },
+					working: { type: "package", assetId: "working" },
+				},
+				actionEditorActionGroupSettings: {},
+				createdActionGroups: [],
+				galleryItems: [],
+			},
+			assets: {
+				idle: {
+					path: "assets/idle.webp",
+					mime: "image/webp",
+					sha256: SHA256,
+					size: idleBytes.byteLength,
+				},
+				working: {
+					path: "assets/working.webp",
+					mime: "image/webp",
+					sha256: SHA256,
+					size: invalidWorkingBytes.byteLength,
+				},
+			},
+		},
+		assets: {
+			idle: {
+				path: "assets/idle.webp",
+				mime: "image/webp",
+				sha256: SHA256,
+				size: idleBytes.byteLength,
+				bytes: idleBytes,
+			},
+			working: {
+				path: "assets/working.webp",
+				mime: "image/webp",
+				sha256: SHA256,
+				size: invalidWorkingBytes.byteLength,
+				bytes: invalidWorkingBytes,
 			},
 		},
 	};
@@ -170,14 +257,21 @@ describe("pet-suite-package-import", () => {
 				idle: { type: "user", assetId: "user:imported/pkg-1/idle" },
 				working: { type: "system", assetId: "default-pet/working" },
 			},
+			createdActionGroups: [
+				expect.objectContaining({
+					id: "user-rest-phone-custom",
+					assetRef: { type: "user", assetId: "user:imported/pkg-1/idle" },
+					imageSrc: "asset://local/imported/pkg-1/idle.webp",
+				}),
+			],
 		});
 		expect(
 			importedPreferences?.suiteLibrary.suites[1].actionGroups?.map(
 				(group) => group.id,
 			),
-		).toEqual(["idle"]);
+		).toEqual(["idle", "user-rest-phone-custom"]);
 		expect(driver.assetWrites).toEqual([
-			{ path: "imported/pkg-1/idle.webp", bytes: new Uint8Array([1, 2, 3, 4]) },
+			{ path: "imported/pkg-1/idle.webp", bytes: createWebpBytes() },
 		]);
 	});
 
@@ -243,7 +337,7 @@ describe("pet-suite-package-import", () => {
 
 		expect(secondImportPreferences).toEqual(firstImportPreferences);
 		expect(driver.assetWrites).toEqual([
-			{ path: "imported/pkg-1/idle.webp", bytes: new Uint8Array([1, 2, 3, 4]) },
+			{ path: "imported/pkg-1/idle.webp", bytes: createWebpBytes() },
 		]);
 		expect(secondImportPreferences?.suiteLibrary.suites).toHaveLength(2);
 		expect(
@@ -347,5 +441,24 @@ describe("pet-suite-package-import", () => {
 				},
 			),
 		).resolves.toBeNull();
+	});
+
+	it("rolls back previously installed package assets when a later asset fails validation", async () => {
+		const preferences = sanitizePetPreferences({});
+		const driver = createDriver();
+		const archiveBytes = await serializePetSuitePackageArchive(
+			createPartiallyInvalidBundle(),
+		);
+
+		await expect(
+			importPetSuitePackageArchive(preferences, archiveBytes, driver, {
+				packageId: "pkg-1",
+			}),
+		).resolves.toBeNull();
+
+		expect(driver.assetWrites).toEqual([
+			{ path: "imported/pkg-1/idle.webp", bytes: createWebpBytes() },
+		]);
+		expect(driver.assetDeletes).toEqual(["imported/pkg-1/idle.webp"]);
 	});
 });

@@ -1,8 +1,13 @@
 import {
+	deleteAppDataAsset,
 	installImportedAppDataAsset,
 	loadAppDataAssetStoreIndex,
 	type AppDataAssetStoreDriver,
 } from "./pet-app-data-asset-store";
+import type {
+	PetActionEditorCreatedActionGroupInput,
+	PetActionEditorSuiteActionGroupInput,
+} from "./pet-action-editor-model";
 import type { PetVisualSlot } from "./pet-appearance";
 import type { InstalledAssetRegistry } from "./pet-asset-registry";
 import {
@@ -17,8 +22,10 @@ import { parsePetSuitePackageArchive } from "./pet-suite-package-archive";
 import type {
 	PetSuitePackageAppearanceRefs,
 	PetSuitePackageAssetRef,
+	PetSuitePackageManifestCreatedActionGroup,
 	PetSuitePackageManifestAssets,
 	PetSuitePackageManifestGalleryItem,
+	PetSuitePackageManifestSuiteActionGroup,
 } from "./pet-suite-package-manifest";
 
 export interface ImportPetSuitePackageArchiveOptions {
@@ -63,6 +70,7 @@ export async function importPetSuitePackageArchive(
 		});
 
 		if (!installedAsset) {
+			await rollbackImportedAssets(driver, installedAssets);
 			return null;
 		}
 
@@ -72,6 +80,7 @@ export async function importPetSuitePackageArchive(
 		};
 	}
 
+	const installedAssetIds = createInstalledAssetIdMap(installedAssets);
 	const importedPreferences = importPetSuitePackage(
 		preferences,
 		{
@@ -85,18 +94,19 @@ export async function importPetSuitePackageArchive(
 						([slot, ref]) => {
 							const rewrittenRef = rewritePackageAssetRef(
 								ref,
-								Object.fromEntries(
-									Object.entries(installedAssets).map(
-										([assetId, installedAsset]) => [
-											assetId,
-											installedAsset.assetId,
-										],
-									),
-								),
+								installedAssetIds,
 							);
 							return rewrittenRef ? [[slot, rewrittenRef]] : [];
 						},
 					),
+				),
+				actionGroups: rewritePackageActionGroups(
+					bundle.manifest.suite.actionGroups,
+					installedAssetIds,
+				),
+				createdActionGroups: rewritePackageActionGroups(
+					bundle.manifest.suite.createdActionGroups,
+					installedAssetIds,
 				),
 			},
 		},
@@ -107,6 +117,7 @@ export async function importPetSuitePackageArchive(
 	);
 
 	if (!importedPreferences) {
+		await rollbackImportedAssets(driver, installedAssets);
 		return null;
 	}
 
@@ -363,6 +374,19 @@ async function tryInstallImportedAsset(
 	}
 }
 
+async function rollbackImportedAssets(
+	driver: AppDataAssetStoreDriver,
+	installedAssets: Record<string, { assetId: string; src: string }>,
+): Promise<void> {
+	for (const asset of Object.values(installedAssets).reverse()) {
+		try {
+			await deleteAppDataAsset(driver, asset.assetId);
+		} catch {
+			// Best effort cleanup; import still fails without appending a suite.
+		}
+	}
+}
+
 function rewritePackageAssetRef(
 	ref: PetSuitePackageAssetRef | undefined,
 	installedAssetIds: Record<string, string>,
@@ -377,6 +401,42 @@ function rewritePackageAssetRef(
 	}
 
 	return ref.type === "system" ? ref : undefined;
+}
+
+function createInstalledAssetIdMap(
+	installedAssets: Record<string, { assetId: string; src: string }>,
+): Record<string, string> {
+	return Object.fromEntries(
+		Object.entries(installedAssets).map(([assetId, installedAsset]) => [
+			assetId,
+			installedAsset.assetId,
+		]),
+	);
+}
+
+function rewritePackageActionGroups<
+	T extends PetSuitePackageManifestCreatedActionGroup | PetSuitePackageManifestSuiteActionGroup,
+>(
+	actionGroups: T[] | undefined,
+	installedAssetIds: Record<string, string>,
+): Array<PetActionEditorCreatedActionGroupInput | PetActionEditorSuiteActionGroupInput> | undefined {
+	if (!actionGroups) {
+		return undefined;
+	}
+
+	return actionGroups.map((actionGroup) => {
+		const rewrittenRef = rewritePackageAssetRef(actionGroup.assetRef, installedAssetIds);
+
+		if (!rewrittenRef) {
+			const { assetRef: _assetRef, ...withoutAssetRef } = actionGroup;
+			return withoutAssetRef;
+		}
+
+		return {
+			...actionGroup,
+			assetRef: rewrittenRef,
+		};
+	});
 }
 
 function isSafePackageId(packageId: string): boolean {
