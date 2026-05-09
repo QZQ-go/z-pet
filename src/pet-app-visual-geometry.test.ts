@@ -381,4 +381,110 @@ describe('pet-app visual geometry', () => {
     expect(root.querySelector<HTMLElement>('[data-action="save-resize"]')?.hidden).toBe(false);
     expect(root.querySelector<HTMLElement>('[data-action="cancel-resize"]')?.hidden).toBe(false);
   });
+
+  it('uses installed asset image size metadata for fallback visual ratios when decoding fails', async () => {
+    const root = document.createElement('div');
+    const storage = createStorageStub();
+    const installedAssetRegistry = {
+      'user:upload/wide-idle': {
+        type: 'user' as const,
+        assetId: 'user:upload/wide-idle',
+        src: 'asset://local/wide-idle.webp',
+        hitTestSrc: 'asset://local/wide-idle.webp',
+        geometryMetadata: {
+          imageSize: {
+            width: 640,
+            height: 320,
+          },
+        },
+      },
+    };
+
+    savePetPreferences(storage, {
+      petScale: 1,
+      restConfig: DEFAULT_PET_REST_CONFIG,
+      appearanceSources: {},
+      appearanceRefs: {
+        idle: { type: 'user', assetId: 'user:upload/wide-idle' },
+      },
+      dividerPercent: 50,
+      installedAssetRegistry,
+    });
+    loadPetVisualGeometryMock.mockResolvedValue(null);
+
+    mountPetApp(root, {
+      appearance: createTestAppearance(),
+      installedAssetRegistry,
+      storage,
+      windowController: createWindowControllerStub(),
+    });
+
+    await flushMicrotasks();
+
+    expect(loadPetVisualGeometryMock).toHaveBeenCalledWith('asset://local/wide-idle.webp', PET_VISUAL_FRAME_ALPHA_THRESHOLD);
+    expect(root.style.getPropertyValue('--pet-visual-left-ratio')).toBe('0.000000');
+    expect(root.style.getPropertyValue('--pet-visual-top-ratio')).toBe('0.318182');
+    expect(root.style.getPropertyValue('--pet-visual-right-ratio')).toBe('1.000000');
+    expect(root.style.getPropertyValue('--pet-visual-bottom-ratio')).toBe('0.681818');
+  });
+
+  it('persists computed transparent bounds for installed user assets', async () => {
+    const root = document.createElement('div');
+    const storage = createStorageStub();
+    const persistComputedAssetGeometry = vi.fn(async () => {});
+    const installedAssetRegistry = {
+      'user:upload/idle': {
+        type: 'user' as const,
+        assetId: 'user:upload/idle',
+        src: 'asset://local/idle.webp',
+        hitTestSrc: 'asset://local/idle.webp',
+        geometryMetadata: {
+          imageSize: {
+            width: 640,
+            height: 320,
+          },
+        },
+      },
+    };
+    const geometry: PetVisualGeometry = {
+      bounds: {
+        left: 0.1,
+        top: 0.2,
+        right: 0.9,
+        bottom: 0.8,
+      },
+      imageSize: {
+        width: 640,
+        height: 320,
+      },
+    };
+
+    savePetPreferences(storage, {
+      petScale: 1,
+      restConfig: DEFAULT_PET_REST_CONFIG,
+      appearanceSources: {},
+      appearanceRefs: {
+        idle: { type: 'user', assetId: 'user:upload/idle' },
+      },
+      dividerPercent: 50,
+      installedAssetRegistry,
+    });
+    loadPetVisualGeometryMock.mockResolvedValue(geometry);
+
+    mountPetApp(root, {
+      appearance: createTestAppearance(),
+      installedAssetRegistry,
+      persistComputedAssetGeometry,
+      storage,
+      windowController: createWindowControllerStub(),
+    });
+
+    await flushMicrotasks();
+
+    expect(persistComputedAssetGeometry).toHaveBeenCalledWith({
+      assetId: 'user:upload/idle',
+      alphaThreshold: PET_VISUAL_FRAME_ALPHA_THRESHOLD,
+      geometry,
+    });
+  });
 });

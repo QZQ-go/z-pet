@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { AppDataAssetStoreDriver } from "./pet-app-data-asset-store";
 import { sanitizePetPreferences } from "./pet-preferences";
 import { createPetPreferencesService } from "./pet-preferences-service";
@@ -273,6 +273,23 @@ describe("pet-suite-package-import", () => {
 		expect(driver.assetWrites).toEqual([
 			{ path: "imported/pkg-1/idle.webp", bytes: createWebpBytes() },
 		]);
+	});
+
+	it("precomputes transparent bounds for installed package assets", async () => {
+		const preferences = sanitizePetPreferences({});
+		const driver = createDriver();
+		const archiveBytes = await serializePetSuitePackageArchive(createBundle());
+		const precomputeTransparentBounds = vi.fn(async () => true);
+
+		await importPetSuitePackageArchive(preferences, archiveBytes, driver, {
+			packageId: "pkg-1",
+			precomputeTransparentBounds,
+		});
+
+		expect(precomputeTransparentBounds).toHaveBeenCalledWith(driver, {
+			assetId: "user:imported/pkg-1/idle",
+			src: "asset://local/imported/pkg-1/idle.webp",
+		});
 	});
 
 	it("adds imported package assets to the new suite-scoped gallery library", async () => {

@@ -2,6 +2,10 @@ import {
 	type AppDataAssetStoreDriver,
 	installUploadedAppDataAsset,
 } from "./pet-app-data-asset-store";
+import {
+	precomputeAppDataAssetTransparentBounds,
+	type PrecomputeAppDataAssetTransparentBounds,
+} from "./pet-app-data-asset-geometry";
 import type { PetVisualSlot } from "./pet-appearance";
 import { reimportGanyuGalleryItemsFromDirectory } from "./pet-gallery-import";
 import {
@@ -13,6 +17,7 @@ import {
 	sanitizePetPreferences,
 	savePetPreferences,
 } from "./pet-preferences";
+import { sha256Hex } from "./pet-sha256";
 import { createTauriAppDataAssetStoreDriver } from "./pet-tauri-app-data-asset-store";
 
 export interface GanyuImportGalleryItem extends PetGalleryItem {
@@ -223,8 +228,14 @@ export function applyGanyuSuiteImport(
 export async function installGanyuSuiteAssets(
 	plan: GanyuSuiteImportPlan,
 	driver: AppDataAssetStoreDriver,
+	options: {
+		precomputeTransparentBounds?: PrecomputeAppDataAssetTransparentBounds;
+	} = {},
 ): Promise<Record<string, InstalledGanyuAsset> | null> {
 	const installedAssets: Record<string, InstalledGanyuAsset> = {};
+	const precomputeTransparentBounds =
+		options.precomputeTransparentBounds ??
+		precomputeAppDataAssetTransparentBounds;
 
 	for (const item of plan.galleryItems) {
 		const decoded = decodeGalleryItemDataUrl(item.src);
@@ -237,6 +248,7 @@ export async function installGanyuSuiteAssets(
 			bytes: decoded.bytes,
 			mime: decoded.mime,
 			originalName: item.originalImageName,
+			sha256: await sha256Hex(decoded.bytes) ?? undefined,
 		});
 
 		if (!installedAsset) {
@@ -247,6 +259,11 @@ export async function installGanyuSuiteAssets(
 			assetId: installedAsset.assetId,
 			src: installedAsset.src,
 		};
+
+		await precomputeTransparentBounds(driver, {
+			assetId: installedAsset.assetId,
+			src: installedAsset.src,
+		});
 	}
 
 	return installedAssets;

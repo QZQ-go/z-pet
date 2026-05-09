@@ -17,7 +17,14 @@ import {
 	createSuiteScopedAppearanceSources,
 	PET_VISUAL_SLOTS,
 } from "./pet-appearance-preferences";
-import { createPetAssetGeometryResolver } from "./pet-asset-geometry";
+import {
+	createPetAssetGeometryResolver,
+	PET_ASSET_TRANSPARENT_BOUNDS_ALPHA_THRESHOLD,
+} from "./pet-asset-geometry";
+import type {
+	ComputedPetAssetGeometryEvent,
+	PetAssetGeometryMetadata,
+} from "./pet-asset-geometry";
 import type { InstalledAssetRegistry } from "./pet-asset-registry";
 import { listenToPetChatActionSuggestions } from "./pet-chat-action-events";
 import { dispatchPetChatActionSuggestedToRuntime } from "./pet-chat-action-runtime-adapter";
@@ -71,12 +78,18 @@ interface MountPetAppOptions {
 	windowController?: PetWindowController;
 	storage?: Storage;
 	installedAssetRegistry?: InstalledAssetRegistry;
+	persistComputedAssetGeometry?: (event: {
+		assetId: string;
+		alphaThreshold: number;
+		geometry: ComputedPetAssetGeometryEvent["geometry"];
+	}) => Promise<void> | void;
 }
 
 export { resolvePetLayoutContract } from "./pet-layout";
 
 const CURSOR_POLL_INTERVAL_MS = 100;
-export const PET_VISUAL_FRAME_ALPHA_THRESHOLD = 96;
+export const PET_VISUAL_FRAME_ALPHA_THRESHOLD =
+	PET_ASSET_TRANSPARENT_BOUNDS_ALPHA_THRESHOLD;
 
 function createFallbackStorage(): Pick<Storage, "getItem" | "setItem"> {
 	const map = new Map<string, string>();
@@ -143,6 +156,34 @@ function resolveResizeAnchorFromActiveCorner(
 		case "bottom-right":
 			return "top-left";
 	}
+}
+
+function resolveInstalledAssetGeometryMetadata(
+	imageUrl: string,
+	installedAssetRegistry: InstalledAssetRegistry | undefined,
+): PetAssetGeometryMetadata | undefined {
+	if (!installedAssetRegistry) {
+		return undefined;
+	}
+
+	return Object.values(installedAssetRegistry).find((entry) =>
+		entry.src === imageUrl || entry.hitTestSrc === imageUrl
+	)?.geometryMetadata;
+}
+
+function resolveInstalledAssetIdForImageUrl(
+	imageUrl: string,
+	installedAssetRegistry: InstalledAssetRegistry | undefined,
+): string | null {
+	if (!installedAssetRegistry) {
+		return null;
+	}
+
+	const entry = Object.values(installedAssetRegistry).find((candidate) =>
+		candidate.src === imageUrl || candidate.hitTestSrc === imageUrl
+	);
+
+	return entry?.type === "user" ? entry.assetId : null;
 }
 
 export function createPetRuntimeProjection({
@@ -258,6 +299,7 @@ export function mountPetApp(
 		appearance,
 		hitTester,
 		installedAssetRegistry,
+		persistComputedAssetGeometry,
 		windowController = createPetWindowController(),
 		storage,
 	}: MountPetAppOptions,
@@ -475,6 +517,22 @@ export function mountPetApp(
 	});
 	const assetGeometryResolver = createPetAssetGeometryResolver({
 		loadVisualGeometry: loadPetVisualGeometry,
+		onComputedGeometry(event) {
+			const assetId = resolveInstalledAssetIdForImageUrl(
+				event.imageUrl,
+				installedAssetRegistry,
+			);
+
+			if (!assetId) {
+				return;
+			}
+
+			void persistComputedAssetGeometry?.({
+				assetId,
+				alphaThreshold: event.alphaThreshold,
+				geometry: event.geometry,
+			});
+		},
 	});
 
 	function applySubjectFrameSize(scale: number): void {
@@ -513,8 +571,16 @@ export function mountPetApp(
 	function refreshVisualBounds(mode: PetMode = currentMode): void {
 		visualFrameController.refreshVisualBounds({
 			mode,
-			resolveSnapshot: (nextMode) =>
-				activeImageManager.resolveSnapshot(nextMode),
+			resolveSnapshot: (nextMode) => {
+				const snapshot = activeImageManager.resolveSnapshot(nextMode);
+				return {
+					...snapshot,
+					geometryMetadata: resolveInstalledAssetGeometryMetadata(
+						snapshot.hitTestSrc,
+						installedAssetRegistry,
+					),
+				};
+			},
 			alphaThreshold: PET_VISUAL_FRAME_ALPHA_THRESHOLD,
 			resolveGeometry: assetGeometryResolver.resolve,
 			stageBaseSize: {

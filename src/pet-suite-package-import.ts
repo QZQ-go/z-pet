@@ -4,6 +4,10 @@ import {
 	loadAppDataAssetStoreIndex,
 	type AppDataAssetStoreDriver,
 } from "./pet-app-data-asset-store";
+import {
+	precomputeAppDataAssetTransparentBounds,
+	type PrecomputeAppDataAssetTransparentBounds,
+} from "./pet-app-data-asset-geometry";
 import type {
 	PetActionEditorCreatedActionGroupInput,
 	PetActionEditorSuiteActionGroupInput,
@@ -30,6 +34,7 @@ import type {
 
 export interface ImportPetSuitePackageArchiveOptions {
 	packageId: string;
+	precomputeTransparentBounds?: PrecomputeAppDataAssetTransparentBounds;
 }
 
 export async function importPetSuitePackageArchive(
@@ -42,6 +47,9 @@ export async function importPetSuitePackageArchive(
 	if (!bundle || !isSafePackageId(options.packageId)) {
 		return null;
 	}
+	const precomputeTransparentBounds =
+		options.precomputeTransparentBounds ??
+		precomputeAppDataAssetTransparentBounds;
 
 	const existingInstalledAssets = await findExistingImportedPackageAssets(
 		driver,
@@ -78,6 +86,11 @@ export async function importPetSuitePackageArchive(
 			assetId: installedAsset.assetId,
 			src: installedAsset.src,
 		};
+
+		await precomputeTransparentBounds(driver, {
+			assetId: installedAsset.assetId,
+			src: installedAsset.src,
+		});
 	}
 
 	const installedAssetIds = createInstalledAssetIdMap(installedAssets);

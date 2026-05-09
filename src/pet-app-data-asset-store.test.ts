@@ -7,7 +7,9 @@ import {
   installImportedAppDataAsset,
   installUploadedAppDataAsset,
   loadAppDataAssetStoreIndex,
+  persistAppDataAssetTransparentBounds,
 } from './pet-app-data-asset-store';
+import { PET_ASSET_GEOMETRY_ALGORITHM_VERSION } from './pet-asset-geometry';
 import { DEFAULT_PET_REST_CONFIG } from './pet-runtime-contract';
 
 function createDriver(initialIndexJson: string | null = null): AppDataAssetStoreDriver & {
@@ -221,6 +223,88 @@ describe('pet-app-data-asset-store', () => {
         },
       ],
     });
+  });
+
+  it('persists computed transparent bounds for an installed asset with a sha256', async () => {
+    const driver = createDriver(JSON.stringify({
+      version: 1,
+      assets: [
+        {
+          assetId: 'user:upload/idle',
+          src: 'asset://local/uploads/idle.webp',
+          mime: 'image/webp',
+          size: 4,
+          imageSize: { width: 320, height: 240 },
+          sha256: 'abcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcd',
+          source: 'upload',
+        },
+      ],
+    }));
+
+    await expect(persistAppDataAssetTransparentBounds(driver, {
+      assetId: 'user:upload/idle',
+      alphaThreshold: 96,
+      bounds: {
+        left: 0.1,
+        top: 0.2,
+        right: 0.9,
+        bottom: 0.8,
+      },
+    })).resolves.toBe(true);
+
+    expect(JSON.parse(driver.indexWrites[driver.indexWrites.length - 1] ?? '')).toEqual({
+      version: 1,
+      assets: [
+        {
+          assetId: 'user:upload/idle',
+          src: 'asset://local/uploads/idle.webp',
+          mime: 'image/webp',
+          size: 4,
+          imageSize: { width: 320, height: 240 },
+          transparentBounds: {
+            imageSha256: 'abcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcd',
+            alphaThreshold: 96,
+            algorithmVersion: PET_ASSET_GEOMETRY_ALGORITHM_VERSION,
+            bounds: {
+              left: 0.1,
+              top: 0.2,
+              right: 0.9,
+              bottom: 0.8,
+            },
+          },
+          sha256: 'abcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcd',
+          source: 'upload',
+        },
+      ],
+    });
+  });
+
+  it('skips transparent bounds persistence when the installed asset has no sha256', async () => {
+    const driver = createDriver(JSON.stringify({
+      version: 1,
+      assets: [
+        {
+          assetId: 'user:upload/idle',
+          src: 'asset://local/uploads/idle.webp',
+          mime: 'image/webp',
+          size: 4,
+          source: 'upload',
+        },
+      ],
+    }));
+
+    await expect(persistAppDataAssetTransparentBounds(driver, {
+      assetId: 'user:upload/idle',
+      alphaThreshold: 96,
+      bounds: {
+        left: 0.1,
+        top: 0.2,
+        right: 0.9,
+        bottom: 0.8,
+      },
+    })).resolves.toBe(false);
+
+    expect(driver.indexWrites).toEqual([]);
   });
 
   it('rejects unsafe app data asset install requests before writing files', async () => {

@@ -1,4 +1,5 @@
 import type { PetVisualSlot } from './pet-appearance';
+import type { PetAssetGeometryMetadata } from './pet-asset-geometry';
 import { DEFAULT_BUNDLED_PET_ASSET_SOURCES } from './pet-bundled-assets';
 import type { SuiteAppearanceRefs } from './pet-preferences';
 
@@ -7,6 +8,7 @@ export interface AssetRegistryEntry {
   assetId: string;
   src: string;
   hitTestSrc: string;
+  geometryMetadata?: PetAssetGeometryMetadata;
 }
 
 export type InstalledAssetRegistry = Record<string, AssetRegistryEntry>;

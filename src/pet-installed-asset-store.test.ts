@@ -45,7 +45,18 @@ describe('pet-installed-asset-store', () => {
           mime: 'image/webp',
           size: 12345.7,
           imageSize: { width: 512, height: 384 },
-          sha256: 'abcdef',
+          sha256: 'abcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcd',
+          transparentBounds: {
+            imageSha256: 'ABCDEFABCDEFABCDEFABCDEFABCDEFABCDEFABCDEFABCDEFABCDEFABCDEFABCD',
+            alphaThreshold: 96,
+            algorithmVersion: 1,
+            bounds: {
+              left: 0.1,
+              top: 0.2,
+              right: 0.9,
+              bottom: 0.8,
+            },
+          },
           source: 'upload',
         },
         {
@@ -69,7 +80,18 @@ describe('pet-installed-asset-store', () => {
           mime: 'image/webp',
           size: 12346,
           imageSize: { width: 512, height: 384 },
-          sha256: 'abcdef',
+          transparentBounds: {
+            imageSha256: 'abcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcd',
+            alphaThreshold: 96,
+            algorithmVersion: 1,
+            bounds: {
+              left: 0.1,
+              top: 0.2,
+              right: 0.9,
+              bottom: 0.8,
+            },
+          },
+          sha256: 'abcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcd',
           source: 'upload',
         },
         {
@@ -130,6 +152,18 @@ describe('pet-installed-asset-store', () => {
           mime: 'image/webp',
           size: 100,
           imageSize: { width: 0, height: 256 },
+          sha256: 'abcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcd',
+          transparentBounds: {
+            imageSha256: '0000000000000000000000000000000000000000000000000000000000000000',
+            alphaThreshold: 96,
+            algorithmVersion: 1,
+            bounds: {
+              left: 0,
+              top: 0,
+              right: 1,
+              bottom: 1,
+            },
+          },
           source: 'upload',
         },
       ],
@@ -141,6 +175,7 @@ describe('pet-installed-asset-store', () => {
           src: 'asset://local/valid.webp',
           mime: 'image/webp',
           size: 100,
+          sha256: 'abcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcd',
           source: 'upload',
         },
       ],
@@ -172,6 +207,19 @@ describe('pet-installed-asset-store', () => {
           hitTestSrc: 'asset://local/idle-mask.webp',
           mime: 'image/webp',
           size: 100,
+          imageSize: { width: 512, height: 256 },
+          sha256: 'abcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcd',
+          transparentBounds: {
+            imageSha256: 'abcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcd',
+            alphaThreshold: 96,
+            algorithmVersion: 1,
+            bounds: {
+              left: 0.1,
+              top: 0.2,
+              right: 0.9,
+              bottom: 0.8,
+            },
+          },
           source: 'upload',
         },
         {
@@ -189,6 +237,20 @@ describe('pet-installed-asset-store', () => {
         assetId: 'user:upload/idle',
         src: 'asset://local/idle.webp',
         hitTestSrc: 'asset://local/idle-mask.webp',
+        geometryMetadata: {
+          imageSize: { width: 512, height: 256 },
+          transparentBounds: {
+            imageSha256: 'abcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcd',
+            alphaThreshold: 96,
+            algorithmVersion: 1,
+            bounds: {
+              left: 0.1,
+              top: 0.2,
+              right: 0.9,
+              bottom: 0.8,
+            },
+          },
+        },
       },
       'user:imported/pkg-1/working': {
         type: 'user',

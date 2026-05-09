@@ -1,6 +1,9 @@
 import "./styles.css";
 import { mountPetApp } from "./pet-app";
-import { loadAppDataAssetStoreIndex } from "./pet-app-data-asset-store";
+import {
+	loadAppDataAssetStoreIndex,
+	persistAppDataAssetTransparentBounds,
+} from "./pet-app-data-asset-store";
 import { createDefaultPetAppearanceConfig } from "./pet-appearance";
 import type { InstalledAssetRegistry } from "./pet-asset-registry";
 import {
@@ -21,9 +24,10 @@ if (!app) {
 	throw new Error("App root #app was not found");
 }
 
-async function loadInstalledAssetRegistry(): Promise<InstalledAssetRegistry> {
+async function loadInstalledAssetRegistry(
+	driver: ReturnType<typeof createTauriAppDataAssetStoreDriver>,
+): Promise<InstalledAssetRegistry> {
 	try {
-		const driver = createTauriAppDataAssetStoreDriver();
 		const index = await loadAppDataAssetStoreIndex(driver);
 		const runtimeSrcByAssetId = new Map<string, string>();
 
@@ -114,8 +118,9 @@ void (async () => {
 	const appearance = createDefaultPetAppearanceConfig({
 		...DEFAULT_BUNDLED_PET_ASSET_SOURCES,
 	});
+	const appDataAssetStoreDriver = createTauriAppDataAssetStoreDriver();
 	const installedAssetRegistry = await resolveWithBootstrapTimeout(
-		loadInstalledAssetRegistry(),
+		loadInstalledAssetRegistry(appDataAssetStoreDriver),
 		{},
 	);
 
@@ -153,5 +158,12 @@ void (async () => {
 	await mountPetApp(app, {
 		appearance,
 		installedAssetRegistry,
+		persistComputedAssetGeometry(event) {
+			return persistAppDataAssetTransparentBounds(appDataAssetStoreDriver, {
+				assetId: event.assetId,
+				alphaThreshold: event.alphaThreshold,
+				bounds: event.geometry.bounds,
+			}).then(() => undefined);
+		},
 	});
 })();

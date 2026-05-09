@@ -9,6 +9,18 @@ export interface InstalledAssetImageSize {
   height: number;
 }
 
+export interface InstalledAssetTransparentBounds {
+  imageSha256: string;
+  alphaThreshold: number;
+  algorithmVersion: number;
+  bounds: {
+    left: number;
+    top: number;
+    right: number;
+    bottom: number;
+  };
+}
+
 export interface InstalledUserAssetEntry {
   assetId: string;
   src: string;
@@ -17,6 +29,7 @@ export interface InstalledUserAssetEntry {
   mime: InstalledAssetMime;
   size: number;
   imageSize?: InstalledAssetImageSize;
+  transparentBounds?: InstalledAssetTransparentBounds;
   sha256?: string;
   source: InstalledAssetSource;
   packageId?: string;
@@ -38,6 +51,7 @@ export const DEFAULT_INSTALLED_ASSET_STORE_INDEX: InstalledAssetStoreIndex = {
 
 const USER_UPLOAD_ASSET_ID_PATTERN = /^user:upload\/[A-Za-z0-9][A-Za-z0-9._~-]*$/;
 const USER_IMPORTED_ASSET_ID_PATTERN = /^user:imported\/[A-Za-z0-9][A-Za-z0-9._~-]*\/[A-Za-z0-9][A-Za-z0-9._~-]*$/;
+const SHA256_PATTERN = /^[a-f0-9]{64}$/i;
 const MAX_INSTALLED_ASSET_IMAGE_DIMENSION = 4096;
 
 export function isSupportedInstalledAssetMime(value: unknown): value is InstalledAssetMime {
@@ -107,6 +121,7 @@ function sanitizeInstalledUserAssetEntry(value: unknown): InstalledUserAssetEntr
   const hitTestSrc = typeof candidate.hitTestSrc === 'string' ? candidate.hitTestSrc.trim() : '';
   const originalName = typeof candidate.originalName === 'string' ? candidate.originalName.trim() : '';
   const packageId = typeof candidate.packageId === 'string' ? candidate.packageId.trim() : '';
+  const sha256 = typeof candidate.sha256 === 'string' ? candidate.sha256.trim().toLowerCase() : '';
 
   if (!isUserAssetId(assetId) || src.length === 0 || !isSafeInstalledAssetSrc(src)) {
     return undefined;
@@ -132,7 +147,8 @@ function sanitizeInstalledUserAssetEntry(value: unknown): InstalledUserAssetEntr
     mime: candidate.mime,
     size: Math.round(candidate.size),
     ...(sanitizeInstalledAssetImageSize(candidate.imageSize) ?? {}),
-    ...(typeof candidate.sha256 === 'string' && candidate.sha256.trim().length > 0 ? { sha256: candidate.sha256.trim() } : {}),
+    ...(sanitizeInstalledAssetTransparentBounds(candidate.transparentBounds, sha256) ?? {}),
+    ...(sha256.length > 0 ? { sha256 } : {}),
     source: candidate.source,
     ...(packageId.length > 0 ? { packageId } : {}),
   };
@@ -167,6 +183,99 @@ function sanitizeInstalledAssetImageSize(value: unknown): { imageSize: Installed
   return { imageSize: { width, height } };
 }
 
+function sanitizeInstalledAssetTransparentBounds(
+  value: unknown,
+  assetSha256: string,
+): { transparentBounds: InstalledAssetTransparentBounds } | undefined {
+  if (!SHA256_PATTERN.test(assetSha256) || typeof value !== 'object' || value === null) {
+    return undefined;
+  }
+
+  const candidate = value as Partial<InstalledAssetTransparentBounds>;
+  const imageSha256 = typeof candidate.imageSha256 === 'string'
+    ? candidate.imageSha256.trim().toLowerCase()
+    : '';
+
+  if (imageSha256 !== assetSha256) {
+    return undefined;
+  }
+
+  if (
+    typeof candidate.alphaThreshold !== 'number'
+    || typeof candidate.algorithmVersion !== 'number'
+    || !Number.isFinite(candidate.alphaThreshold)
+    || !Number.isFinite(candidate.algorithmVersion)
+  ) {
+    return undefined;
+  }
+
+  const alphaThreshold = Math.round(candidate.alphaThreshold);
+  const algorithmVersion = Math.round(candidate.algorithmVersion);
+
+  if (
+    alphaThreshold < 0
+    || alphaThreshold > 255
+    || algorithmVersion <= 0
+    || algorithmVersion > 1000
+  ) {
+    return undefined;
+  }
+
+  const bounds = sanitizeInstalledAssetTransparentBoundsRect(candidate.bounds);
+  if (!bounds) {
+    return undefined;
+  }
+
+  return {
+    transparentBounds: {
+      imageSha256,
+      alphaThreshold,
+      algorithmVersion,
+      bounds,
+    },
+  };
+}
+
+function sanitizeInstalledAssetTransparentBoundsRect(
+  value: unknown,
+): InstalledAssetTransparentBounds['bounds'] | undefined {
+  if (typeof value !== 'object' || value === null) {
+    return undefined;
+  }
+
+  const bounds = value as Partial<InstalledAssetTransparentBounds['bounds']>;
+  if (
+    typeof bounds.left !== 'number'
+    || typeof bounds.top !== 'number'
+    || typeof bounds.right !== 'number'
+    || typeof bounds.bottom !== 'number'
+    || !Number.isFinite(bounds.left)
+    || !Number.isFinite(bounds.top)
+    || !Number.isFinite(bounds.right)
+    || !Number.isFinite(bounds.bottom)
+  ) {
+    return undefined;
+  }
+
+  if (
+    bounds.left < 0
+    || bounds.top < 0
+    || bounds.right > 1
+    || bounds.bottom > 1
+    || bounds.right <= bounds.left
+    || bounds.bottom <= bounds.top
+  ) {
+    return undefined;
+  }
+
+  return {
+    left: bounds.left,
+    top: bounds.top,
+    right: bounds.right,
+    bottom: bounds.bottom,
+  };
+}
+
 function isSafeInstalledAssetSrc(src: string): boolean {
   if (src.length === 0 || src.length > 2048) {
     return false;
@@ -185,15 +294,33 @@ export function buildInstalledUserAssetRegistry(
 ): InstalledAssetRegistry {
   return sanitizeInstalledAssetStoreIndex(index).assets.reduce<InstalledAssetRegistry>((registry, asset) => {
     const runtimeSrc = options.resolveAssetSrc?.(asset) ?? asset.src;
+    const geometryMetadata = resolveInstalledAssetGeometryMetadata(asset);
     registry[asset.assetId] = {
       type: 'user',
       assetId: asset.assetId,
       src: runtimeSrc,
       hitTestSrc: asset.hitTestSrc ? (options.resolveAssetSrc?.(asset) ?? asset.hitTestSrc) : runtimeSrc,
+      ...(geometryMetadata ? { geometryMetadata } : {}),
     };
 
     return registry;
   }, {});
+}
+
+function resolveInstalledAssetGeometryMetadata(asset: InstalledUserAssetEntry): InstalledAssetRegistry[string]['geometryMetadata'] {
+  if (!asset.imageSize && !asset.transparentBounds) {
+    return undefined;
+  }
+
+  return {
+    ...(asset.imageSize ? { imageSize: { ...asset.imageSize } } : {}),
+    ...(asset.transparentBounds ? {
+      transparentBounds: {
+        ...asset.transparentBounds,
+        bounds: { ...asset.transparentBounds.bounds },
+      },
+    } : {}),
+  };
 }
 
 export function resolveInstalledUserAssetPath(asset: InstalledUserAssetEntry): string | null {

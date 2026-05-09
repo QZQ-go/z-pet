@@ -1,8 +1,10 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import type { AppDataAssetStoreDriver } from "./pet-app-data-asset-store";
 import {
 	applyGanyuSuiteImport,
 	createGanyuSuiteImportPlan,
 	decodeGalleryItemDataUrl,
+	installGanyuSuiteAssets,
 } from "./pet-ganyu-suite-import";
 import { loadPetPreferences, type PetGalleryItem } from "./pet-preferences";
 
@@ -75,6 +77,51 @@ function createStorage(): Storage {
 			map.set(key, value);
 		},
 	};
+}
+
+function createDriver(): AppDataAssetStoreDriver & { indexWrites: string[] } {
+	const indexWrites: string[] = [];
+	let indexJson: string | null = null;
+
+	return {
+		async readIndexJson() {
+			return indexJson;
+		},
+		async writeIndexJson(json) {
+			indexJson = json;
+			indexWrites.push(json);
+		},
+		async writeAssetFile(path) {
+			return path;
+		},
+		async deleteAssetFile() {},
+		assetPathToSrc(path) {
+			return `asset://local/${path}`;
+		},
+		indexWrites,
+	};
+}
+
+function createWebpDataUrl(): string {
+	const bytes = createWebpBytes();
+	return `data:image/webp;base64,${Buffer.from(bytes).toString("base64")}`;
+}
+
+function createWebpBytes(width = 1, height = 1): Uint8Array {
+	return new Uint8Array([
+		0x52, 0x49, 0x46, 0x46,
+		0x16, 0x00, 0x00, 0x00,
+		0x57, 0x45, 0x42, 0x50,
+		0x56, 0x50, 0x38, 0x58,
+		0x0a, 0x00, 0x00, 0x00,
+		0x00, 0x00, 0x00, 0x00,
+		(width - 1) & 0xff,
+		((width - 1) >> 8) & 0xff,
+		((width - 1) >> 16) & 0xff,
+		(height - 1) & 0xff,
+		((height - 1) >> 8) & 0xff,
+		((height - 1) >> 16) & 0xff,
+	]);
 }
 
 describe("pet-ganyu-suite-import", () => {
@@ -175,5 +222,31 @@ describe("pet-ganyu-suite-import", () => {
 		);
 		expect(ganyuSuite?.galleryItems).toHaveLength(34);
 		expect(sanitizedPreferences.galleryItems).toEqual([]);
+	});
+
+	it("precomputes transparent bounds for installed Ganyu assets", async () => {
+		const driver = createDriver();
+		const precomputeTransparentBounds = vi.fn(async () => true);
+		const plan = createGanyuSuiteImportPlan([
+			{
+				...createGalleryItem("Q版甘雨.webp"),
+				src: createWebpDataUrl(),
+			},
+		]);
+
+		await installGanyuSuiteAssets(plan, driver, { precomputeTransparentBounds });
+
+		expect(precomputeTransparentBounds).toHaveBeenCalledWith(driver, {
+			assetId: "user:upload/ganyu-idle",
+			src: "asset://local/uploads/ganyu-idle.webp",
+		});
+		expect(JSON.parse(driver.indexWrites[0] ?? "")).toMatchObject({
+			assets: [
+				{
+					assetId: "user:upload/ganyu-idle",
+					sha256: "4a5d3458dfeabd63090fe08fdc8224ae61d45f0c430eee3c0544a92891af3b69",
+				},
+			],
+		});
 	});
 });

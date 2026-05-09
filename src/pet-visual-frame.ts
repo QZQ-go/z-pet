@@ -3,6 +3,7 @@ import {
 	type PetVisualGeometry,
 } from './pet-geometry';
 import type {
+	PetAssetGeometryMetadata,
 	PetAssetGeometrySnapshot,
 	ResolvePetAssetGeometryOptions,
 } from './pet-asset-geometry';
@@ -32,7 +33,10 @@ const PET_VISUAL_RATIO_PROPERTIES = [
 
 interface RefreshVisualBoundsOptions {
 	mode: PetMode;
-	resolveSnapshot: (mode: PetMode) => { hitTestSrc: string };
+	resolveSnapshot: (mode: PetMode) => {
+		hitTestSrc: string;
+		geometryMetadata?: PetAssetGeometryMetadata;
+	};
 	alphaThreshold: number;
 	resolveGeometry: (
 		options: ResolvePetAssetGeometryOptions,
@@ -295,6 +299,7 @@ export function createPetVisualFrameController({
 				imageUrl: resolvedAsset.hitTestSrc,
 				alphaThreshold,
 				stageBaseSize,
+				metadata: resolvedAsset.geometryMetadata,
 			}).then((snapshot) => {
 				if (requestId !== visualBoundsRequestId) {
 					return;

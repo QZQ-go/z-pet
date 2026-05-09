@@ -1,5 +1,6 @@
 import {
   DEFAULT_INSTALLED_ASSET_STORE_INDEX,
+  type InstalledAssetTransparentBounds,
   type InstalledAssetMime,
   type InstalledAssetStoreIndex,
   type InstalledUserAssetEntry,
@@ -8,6 +9,10 @@ import {
   resolveInstalledUserAssetPath,
   sanitizeInstalledAssetStoreIndex,
 } from './pet-installed-asset-store';
+import {
+  PET_ASSET_GEOMETRY_ALGORITHM_VERSION,
+  type ComputedPetAssetGeometryEvent,
+} from './pet-asset-geometry';
 import type { PetSuiteLibrary } from './pet-preferences';
 
 export interface AppDataAssetStoreDriver {
@@ -60,6 +65,12 @@ export interface AppDataAssetGarbageCollectionResult {
   deletedAssets: InstalledUserAssetEntry[];
   retainedAssets: InstalledUserAssetEntry[];
   failedAssets: AppDataAssetDeletionFailure[];
+}
+
+export interface PersistAppDataAssetTransparentBoundsRequest {
+  assetId: string;
+  alphaThreshold: number;
+  bounds: ComputedPetAssetGeometryEvent['geometry']['bounds'];
 }
 
 const USER_UPLOAD_PREFIX = 'user:upload/';
@@ -160,6 +171,88 @@ export async function deleteAppDataAsset(
   } satisfies InstalledAssetStoreIndex, null, 2));
 
   return asset;
+}
+
+export async function persistAppDataAssetTransparentBounds(
+  driver: Pick<AppDataAssetStoreDriver, 'readIndexJson' | 'writeIndexJson'>,
+  request: PersistAppDataAssetTransparentBoundsRequest,
+): Promise<boolean> {
+  try {
+    if (!isUserAssetId(request.assetId)) {
+      return false;
+    }
+
+    const currentIndex = await loadAppDataAssetStoreIndex(driver);
+    const asset = currentIndex.assets.find((entry) => entry.assetId === request.assetId);
+
+    if (!asset?.sha256 || !SHA256_PATTERN.test(asset.sha256)) {
+      return false;
+    }
+
+    const transparentBounds = createInstalledAssetTransparentBounds({
+      imageSha256: asset.sha256,
+      alphaThreshold: request.alphaThreshold,
+      bounds: request.bounds,
+    });
+
+    if (!transparentBounds) {
+      return false;
+    }
+
+    const nextIndex: InstalledAssetStoreIndex = {
+      version: 1,
+      assets: currentIndex.assets.map((entry) =>
+        entry.assetId === request.assetId
+          ? { ...entry, transparentBounds }
+          : entry,
+      ),
+    };
+
+    await driver.writeIndexJson(JSON.stringify(nextIndex, null, 2));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function createInstalledAssetTransparentBounds({
+  imageSha256,
+  alphaThreshold,
+  bounds,
+}: {
+  imageSha256: string;
+  alphaThreshold: number;
+  bounds: PersistAppDataAssetTransparentBoundsRequest['bounds'];
+}): InstalledAssetTransparentBounds | null {
+  if (
+    !Number.isFinite(alphaThreshold)
+    || alphaThreshold < 0
+    || alphaThreshold > 255
+    || !Number.isFinite(bounds.left)
+    || !Number.isFinite(bounds.top)
+    || !Number.isFinite(bounds.right)
+    || !Number.isFinite(bounds.bottom)
+    || bounds.left < 0
+    || bounds.top < 0
+    || bounds.right > 1
+    || bounds.bottom > 1
+    || bounds.right <= bounds.left
+    || bounds.bottom <= bounds.top
+  ) {
+    return null;
+  }
+
+  return {
+    imageSha256,
+    alphaThreshold: Math.round(alphaThreshold),
+    algorithmVersion: PET_ASSET_GEOMETRY_ALGORITHM_VERSION,
+    bounds: {
+      left: bounds.left,
+      top: bounds.top,
+      right: bounds.right,
+      bottom: bounds.bottom,
+    },
+  };
 }
 
 export function collectAppDataAssetReferenceCounts(
