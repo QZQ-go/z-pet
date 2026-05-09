@@ -1,4 +1,5 @@
 import type {
+  PetActionEditorAssetRef,
   PetActionEditorCreatedActionGroupInput,
   PetActionEditorSuiteActionGroupInput,
   PetActionGroupSetting,
@@ -21,12 +22,16 @@ import {
 	getAppliedPetActionsForMode,
 	getFreeActivityActionTemplateCatalog,
 } from './pet-applied-actions';
-import { type InstalledAssetRegistry, resolveSuiteAppearanceSources } from './pet-asset-registry';
+import type { InstalledAssetRegistry } from './pet-asset-registry';
 import { getRequiredMotionDurationMsForPresets } from './pet-motion-contract';
 import {
   DEFAULT_PET_REST_CONFIG,
   type PetRuntimeRestConfig,
 } from './pet-runtime-contract';
+import {
+  resolveActionGroupAssetSources,
+  resolveSuiteAppearanceSources,
+} from './pet-suite-asset-resolver';
 
 export interface PetPreferences {
   petScale: number;
@@ -310,7 +315,7 @@ export function sanitizeSuiteAssetRefs(value: unknown): SuiteAppearanceRefs {
   }, {});
 }
 
-function sanitizeSuiteAssetRef(value: unknown): SuiteAssetRef | undefined {
+export function sanitizeSuiteAssetRef(value: unknown): SuiteAssetRef | undefined {
   if (typeof value !== 'object' || value === null) {
     return undefined;
   }
@@ -461,6 +466,10 @@ function cloneSuiteAssetRefs(refs: SuiteAppearanceRefs): SuiteAppearanceRefs {
   }, {});
 }
 
+function cloneActionEditorAssetRef(ref: PetActionEditorAssetRef | undefined): PetActionEditorAssetRef | undefined {
+  return ref ? { ...ref } : undefined;
+}
+
 function cloneActionEditorActionGroupSettings(
   settings: Partial<Record<PetVisualSlot, PetActionGroupSetting>>,
 ): Partial<Record<PetVisualSlot, PetActionGroupSetting>> {
@@ -478,7 +487,10 @@ function cloneActionEditorActionGroupSettings(
 function cloneActionEditorSuiteActionGroups(
   actionGroups: PetActionEditorSuiteActionGroupInput[] | undefined,
 ): PetActionEditorSuiteActionGroupInput[] {
-  return (actionGroups ?? []).map((group) => ({ ...group }));
+  return (actionGroups ?? []).map((group) => ({
+    ...group,
+    ...(group.assetRef ? { assetRef: cloneActionEditorAssetRef(group.assetRef) } : {}),
+  }));
 }
 
 export function resolveActionEditorActionGroupSettingsValue(value: unknown): unknown {
@@ -641,12 +653,14 @@ function sanitizeCreatedActionGroup(
 		? selectedAppliedActionId
 		: null;
 	const requiredMotionDurationMs = resolveCreatedActionGroupRequiredMotionDurationMs(visualSlot, resolvedSelectedAppliedActionId);
+	const assetRef = sanitizeSuiteAssetRef(candidate.assetRef);
 
 	return {
 		id: candidate.id,
 		...(typeof candidate.name === 'string' ? { name: candidate.name.trim() } : {}),
 		stateGroupId: candidate.stateGroupId,
 		visualSlot,
+		...(assetRef ? { assetRef } : {}),
 		...(typeof candidate.imageSrc === 'string' ? { imageSrc: candidate.imageSrc } : {}),
 		durationMs: Math.max(Math.round(candidate.durationMs), requiredMotionDurationMs),
 		selectedAppliedActionId: resolvedSelectedAppliedActionId,
@@ -842,7 +856,10 @@ function createFallbackSuite(preferences: PetPreferencesCandidate): PetSuite {
   const appearanceSources = sanitizeAppearanceSources(preferences.appearanceSources);
   const appearanceRefs = sanitizeSuiteAssetRefs(preferences.appearanceRefs);
   const actionEditorActionGroupSettings = sanitizeActionEditorActionGroupSettings(resolveActionEditorActionGroupSettingsValue(preferences));
-  const createdActionGroups = sanitizeCreatedActionGroups(preferences.createdActionGroups);
+  const createdActionGroups = resolveActionGroupAssetSources(
+    sanitizeCreatedActionGroups(preferences.createdActionGroups),
+    preferences.installedAssetRegistry,
+  );
   const removedActionEditorActionGroupIds = sanitizeRemovedActionEditorActionGroupIds(preferences.removedActionEditorActionGroupIds);
   const fallbackActionGroups = createDefaultPetActionEditorSuiteActionGroups({
     actionGroupSettings: actionEditorActionGroupSettings,
@@ -861,7 +878,10 @@ function createFallbackSuite(preferences: PetPreferencesCandidate): PetSuite {
     }),
     appearanceRefs,
     actionEditorActionGroupSettings,
-    actionGroups: sanitizeActionEditorSuiteActionGroups(preferences.actionGroups, fallbackActionGroups),
+    actionGroups: resolveActionGroupAssetSources(
+      sanitizeActionEditorSuiteActionGroups(preferences.actionGroups, fallbackActionGroups),
+      preferences.installedAssetRegistry,
+    ),
     createdActionGroups,
     removedActionEditorActionGroupIds,
     galleryItems: [],
@@ -934,7 +954,10 @@ function sanitizeSuite(
   const appearanceRefs = sanitizeSuiteAssetRefs(candidate.appearanceRefs);
   const galleryItems = sanitizeGalleryItems(candidate.galleryItems);
   const actionEditorActionGroupSettings = sanitizeActionEditorActionGroupSettings(resolveActionEditorActionGroupSettingsValue(candidate));
-  const createdActionGroups = sanitizeCreatedActionGroups(candidate.createdActionGroups);
+  const createdActionGroups = resolveActionGroupAssetSources(
+    sanitizeCreatedActionGroups(candidate.createdActionGroups),
+    installedAssetRegistry,
+  );
   const removedActionEditorActionGroupIds = sanitizeRemovedActionEditorActionGroupIds(candidate.removedActionEditorActionGroupIds);
   const fallbackActionGroups = createDefaultPetActionEditorSuiteActionGroups({
     actionGroupSettings: actionEditorActionGroupSettings,
@@ -955,7 +978,10 @@ function sanitizeSuite(
     }),
     appearanceRefs,
     actionEditorActionGroupSettings,
-    actionGroups: sanitizeActionEditorSuiteActionGroups(candidate.actionGroups, fallbackActionGroups),
+    actionGroups: resolveActionGroupAssetSources(
+      sanitizeActionEditorSuiteActionGroups(candidate.actionGroups, fallbackActionGroups),
+      installedAssetRegistry,
+    ),
     createdActionGroups,
     removedActionEditorActionGroupIds,
     galleryItems: galleryItems.length > 0
@@ -1228,7 +1254,10 @@ function createPortableSuite(suite: PetSuite): PetPortableSuite {
     appearanceRefs: cloneSuiteAssetRefs(suite.appearanceRefs),
     actionEditorActionGroupSettings: cloneActionEditorActionGroupSettings(suite.actionEditorActionGroupSettings),
     actionGroups: cloneActionEditorSuiteActionGroups(suite.actionGroups),
-    createdActionGroups: suite.createdActionGroups.map((group) => ({ ...group })),
+    createdActionGroups: suite.createdActionGroups.map((group) => ({
+      ...group,
+      ...(group.assetRef ? { assetRef: cloneActionEditorAssetRef(group.assetRef) } : {}),
+    })),
     removedActionEditorActionGroupIds: [...(suite.removedActionEditorActionGroupIds ?? [])],
     galleryItems: cloneGalleryItems(suite.galleryItems),
     aiPersona: clonePetAiPersona(suite.aiPersona ?? createDefaultPetAiPersona()),

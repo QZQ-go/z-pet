@@ -1,0 +1,60 @@
+import type {
+  PetActionEditorCreatedActionGroupInput,
+  PetActionEditorSuiteActionGroupInput,
+} from './pet-action-editor-model';
+import type { PetVisualSlot } from './pet-appearance';
+import {
+  BUILT_IN_ASSET_REGISTRY,
+  type AssetRegistryEntry,
+  type InstalledAssetRegistry,
+} from './pet-asset-registry';
+import type { SuiteAppearanceRefs, SuiteAssetRef } from './pet-preferences';
+
+export function resolveSuiteAssetRef(
+  ref: SuiteAssetRef | undefined,
+  installedAssetRegistry: InstalledAssetRegistry = {},
+): AssetRegistryEntry | undefined {
+  if (!ref) {
+    return undefined;
+  }
+
+  const entry = ref.type === 'system'
+    ? BUILT_IN_ASSET_REGISTRY[ref.assetId]
+    : installedAssetRegistry[ref.assetId];
+
+  return entry?.type === ref.type ? entry : undefined;
+}
+
+export function resolveSuiteAppearanceSources({
+  appearanceRefs,
+  appearanceSources,
+  installedAssetRegistry = {},
+}: {
+  appearanceRefs: SuiteAppearanceRefs;
+  appearanceSources: Partial<Record<PetVisualSlot, string>>;
+  installedAssetRegistry?: InstalledAssetRegistry;
+}): Partial<Record<PetVisualSlot, string>> {
+  return Object.entries(appearanceRefs).reduce<Partial<Record<PetVisualSlot, string>>>(
+    (resolvedSources, [slot, ref]) => {
+      const entry = resolveSuiteAssetRef(ref, installedAssetRegistry);
+
+      if (entry) {
+        resolvedSources[slot as PetVisualSlot] = entry.src;
+      }
+
+      return resolvedSources;
+    },
+    { ...appearanceSources },
+  );
+}
+
+export function resolveActionGroupAssetSources<T extends PetActionEditorCreatedActionGroupInput | PetActionEditorSuiteActionGroupInput>(
+  actionGroups: T[],
+  installedAssetRegistry?: InstalledAssetRegistry,
+): T[] {
+  return actionGroups.map((actionGroup) => {
+    const entry = resolveSuiteAssetRef(actionGroup.assetRef, installedAssetRegistry);
+
+    return entry ? { ...actionGroup, imageSrc: entry.src } : actionGroup;
+  });
+}

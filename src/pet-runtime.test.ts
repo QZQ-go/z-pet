@@ -546,6 +546,60 @@ describe('pet-runtime', () => {
     expect(harness.stage.className).toBe('pet-stage pet--idle');
   });
 
+	it('uses the action group resolved visual instead of editable image storage', async () => {
+		const harness = createRuntimeHarness();
+		const random = vi.fn()
+			.mockReturnValueOnce(1)
+			.mockReturnValueOnce(0.99)
+			.mockReturnValueOnce(0.5);
+		const customActionGroup = createRuntimeFreeActivityGroups().find(
+			(group) => group.id === 'user-rest-phone',
+		);
+
+		if (!customActionGroup?.resolvedVisual) {
+			throw new Error('Expected custom action group resolved visual');
+		}
+
+		const runtime = createPetRuntime({
+			stage: harness.stage,
+			card: harness.card,
+			image: harness.image,
+			frontFace: harness.frontFace,
+			backFace: harness.backFace,
+			controlSurface: harness.controlSurface,
+			hitTester: harness.hitTester,
+			windowController: harness.windowController,
+			state: harness.state,
+			appearance: createTestAppearance(),
+			freeActivityActionGroups: [
+				{
+					...customActionGroup,
+					editable: {
+						...customActionGroup.editable,
+						imageSrc: undefined,
+					},
+					resolvedVisual: {
+						...customActionGroup.resolvedVisual,
+						src: 'data:image/png;base64,resolved-user-rest-phone',
+						hitTestSrc: 'data:image/png;base64,resolved-user-rest-phone',
+					},
+				},
+			],
+			random,
+		});
+		const backImage = harness.backFace.querySelector<HTMLImageElement>('.pet-image');
+
+		if (!backImage) {
+			throw new Error('Expected card back image to exist');
+		}
+
+		runtime.attach();
+		await vi.advanceTimersByTimeAsync(PET_IDLE_REST_DELAY_MS + PET_IDLE_REST_DELAY_JITTER_MS);
+
+		expect(harness.stage.className).toBe('pet-stage pet--rest-phone');
+		expect(backImage.getAttribute('src')).toBe('data:image/png;base64,resolved-user-rest-phone');
+	});
+
   it('stays idle after the idle timeout when free-activity action groups are explicitly empty', async () => {
     const harness = createRuntimeHarness();
     const runtime = createPetRuntime({

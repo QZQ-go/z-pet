@@ -112,19 +112,19 @@ export function createPetRuntime({
 
 	function resolveSnapshot(slot: PetMode = state.mode): PetResolvedAppearanceSnapshot | null {
 		const activeActionGroup = activeFreeActivityActionGroup;
-		const activeImageSrc = activeActionGroup?.editable.imageSrc?.trim();
+		const activeVisual = activeActionGroup?.resolvedVisual;
 
 		if (
 			activeActionGroup &&
-			activeImageSrc &&
+			activeVisual &&
 			activeActionGroup.slot === slot &&
 			state.mode === slot
 		) {
 			return {
 				slot,
-				assetKey: activeActionGroup.id,
-				src: activeImageSrc,
-				hitTestSrc: activeImageSrc,
+				assetKey: activeVisual.assetKey,
+				src: activeVisual.src,
+				hitTestSrc: activeVisual.hitTestSrc,
 			};
 		}
 

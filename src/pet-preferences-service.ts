@@ -19,6 +19,7 @@ import {
   type PetPreferences,
   type PetSuite,
   type PetWindowPosition,
+  type SuiteAssetRef,
   sanitizePetPreferences,
   savePetPreferences,
 } from './pet-preferences';
@@ -45,6 +46,7 @@ export interface PetPreferencesService {
   setDividerPercent(dividerPercent: number): PetPreferences;
   setActionEditorActionGroupSetting(slot: PetVisualSlot, setting: PetActionGroupSetting): PetPreferences;
   resetActionEditorActionGroupSetting(slot: PetVisualSlot): PetPreferences;
+  setCreatedActionGroupAsset(actionGroupId: string, selection: PetCreatedActionGroupAssetSelection): PetPreferences;
   deleteActionEditorActionGroup(actionGroupId: string): PetPreferences;
   deleteCreatedActionGroup(actionGroupId: string): PetPreferences;
   setGalleryItems(galleryItems: PetGalleryItem[]): PetPreferences;
@@ -53,6 +55,12 @@ export interface PetPreferencesService {
   setGallerySystemItemName(itemId: string, name: string): PetPreferences;
   setActiveSuitePersona(aiPersona: PetAiPersona): PetPreferences;
   resetSurfaceEditablePreferences(): PetPreferences;
+}
+
+export interface PetCreatedActionGroupAssetSelection {
+  assetRef?: SuiteAssetRef;
+  imageSrc: string;
+  galleryItem?: PetGalleryItem;
 }
 
 export function createPetPreferencesService({
@@ -295,6 +303,13 @@ export function createPetPreferencesService({
         });
       });
     },
+    setCreatedActionGroupAsset(actionGroupId, selection) {
+      return commit((currentSnapshot) => setCreatedActionGroupAssetInPreferences(
+        currentSnapshot,
+        actionGroupId,
+        selection,
+      ));
+    },
     deleteActionEditorActionGroup(actionGroupId) {
       return commit((currentSnapshot) => deleteActionEditorActionGroupFromPreferences(currentSnapshot, actionGroupId));
     },
@@ -411,6 +426,74 @@ function deleteCreatedActionGroupFromPreferences(
       (actionGroup) => actionGroup.id !== actionGroupId,
     ),
   });
+}
+
+function setCreatedActionGroupAssetInPreferences(
+  preferences: PetPreferences,
+  actionGroupId: string,
+  selection: PetCreatedActionGroupAssetSelection,
+): PetPreferences {
+  const activeSuite = getActiveSuite(preferences);
+  const hasCreatedActionGroup = activeSuite.createdActionGroups.some(
+    (actionGroup) => actionGroup.id === actionGroupId,
+  );
+
+  if (!hasCreatedActionGroup) {
+    return preferences;
+  }
+
+  const nextCreatedActionGroups = activeSuite.createdActionGroups.map((actionGroup) =>
+    actionGroup.id === actionGroupId
+      ? applyCreatedActionGroupAssetSelection(actionGroup, selection)
+      : actionGroup,
+  );
+  const nextActionGroups = (activeSuite.actionGroups ?? []).map((actionGroup) =>
+    actionGroup.id === actionGroupId
+      ? applyCreatedActionGroupAssetSelection(actionGroup, selection)
+      : actionGroup,
+  );
+  const nextGalleryItems = selection.galleryItem
+    ? appendMissingGalleryItem(activeSuite.galleryItems, selection.galleryItem)
+    : activeSuite.galleryItems;
+
+  return updateActiveSuiteGalleryItems(
+    updateActiveSuite(preferences, {
+      createdActionGroups: nextCreatedActionGroups,
+      actionGroups: nextActionGroups,
+    }),
+    nextGalleryItems,
+  );
+}
+
+function applyCreatedActionGroupAssetSelection<
+  T extends { assetRef?: SuiteAssetRef; imageSrc?: string },
+>(
+  actionGroup: T,
+  selection: PetCreatedActionGroupAssetSelection,
+): T {
+  const { assetRef: _previousAssetRef, ...actionGroupWithoutAssetRef } = actionGroup;
+
+  return {
+    ...actionGroupWithoutAssetRef,
+    ...(selection.assetRef ? { assetRef: selection.assetRef } : {}),
+    imageSrc: selection.imageSrc,
+  } as T;
+}
+
+function appendMissingGalleryItem(
+  galleryItems: PetGalleryItem[],
+  galleryItem: PetGalleryItem,
+): PetGalleryItem[] {
+  if (
+    galleryItems.some((item) =>
+      item.id === galleryItem.id ||
+      (item.assetId !== undefined && item.assetId === galleryItem.assetId),
+    )
+  ) {
+    return galleryItems;
+  }
+
+  return [...galleryItems, galleryItem];
 }
 
 function deleteActionEditorActionGroupFromPreferences(

@@ -137,4 +137,39 @@ describe("pet-gallery-usage", () => {
 			),
 		).toEqual({ active: true, locked: true });
 	});
+
+	it("marks action group asset refs as locked usage", () => {
+		const usage = collectGalleryAssetUsage({
+			activeSuiteId: "suite-1",
+			suites: [
+				{
+					id: "suite-1",
+					name: "Active Pet",
+					restConfig: DEFAULT_PET_REST_CONFIG,
+					appearanceSources: {},
+					appearanceRefs: {},
+					actionEditorActionGroupSettings: {},
+					createdActionGroups: [
+						{
+							id: "user-rest-phone-custom",
+							stateGroupId: "free-activity",
+							visualSlot: "rest-phone",
+							assetRef: {
+								type: "user",
+								assetId: "user:imported/pkg-1/rest-phone",
+							},
+							durationMs: 7000,
+							selectedAppliedActionId: null,
+						},
+					],
+					galleryItems: [],
+				},
+			],
+		});
+
+		expect(usage.byAssetId["user:imported/pkg-1/rest-phone"]).toEqual({
+			active: true,
+			locked: true,
+		});
+	});
 });

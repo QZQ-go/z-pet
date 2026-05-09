@@ -84,6 +84,29 @@ describe('pet-suite-package-bundle', () => {
     expect(listPackageAssetRefs(manifest)).toEqual(['idle', 'alt']);
   });
 
+  it('lists package asset refs from suite action groups', () => {
+    const manifest = createManifest();
+    manifest.suite.createdActionGroups = [
+      {
+        id: 'user-rest-phone-custom',
+        stateGroupId: 'free-activity',
+        visualSlot: 'rest-phone',
+        assetRef: { type: 'package', assetId: 'rest-phone' },
+        durationMs: 7000,
+        selectedAppliedActionId: null,
+      },
+    ];
+    manifest.assets['rest-phone'] = {
+      path: 'assets/rest-phone.webp',
+      mime: 'image/webp',
+      sha256: '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
+      size: 4,
+    };
+
+    expect(listPackageAssetRefs(manifest)).toEqual(['idle', 'rest-phone']);
+  });
+
+
   it('does not require payloads for system-only manifests', () => {
     const manifest: PetSuitePackageManifest = {
       ...createManifest(),

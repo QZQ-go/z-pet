@@ -212,4 +212,66 @@ describe('pet-suite-package-export', () => {
       },
     });
   });
+
+  it('packages created action group asset refs even when gallery membership is missing', async () => {
+    const preferences = sanitizePetPreferences({
+      restConfig: DEFAULT_PET_REST_CONFIG,
+      appearanceSources: {},
+      actionEditorActionGroupSettings: {},
+      createdActionGroups: [],
+      galleryItems: [],
+      gallerySystemItemNames: {},
+      dividerPercent: 35,
+      suiteLibrary: {
+        activeSuiteId: 'suite-custom',
+        suites: [
+          {
+            id: 'suite-custom',
+            name: 'Custom Export Pet',
+            restConfig: DEFAULT_PET_REST_CONFIG,
+            appearanceSources: {},
+            appearanceRefs: {},
+            actionEditorActionGroupSettings: {},
+            createdActionGroups: [
+              {
+                id: 'user-rest-phone-custom',
+                stateGroupId: 'free-activity',
+                visualSlot: 'rest-phone',
+                assetRef: { type: 'user', assetId: 'user:upload/custom-idle' },
+                imageSrc: 'asset://local/uploads/custom-idle.webp',
+                durationMs: 7000,
+                selectedAppliedActionId: null,
+              },
+            ],
+            galleryItems: [],
+          },
+        ],
+      },
+    });
+
+    const archiveBytes = await exportActivePetSuitePackageArchive(preferences, createDriver());
+
+    expect(archiveBytes).not.toBeNull();
+    if (archiveBytes === null) {
+      throw new Error('Expected export archive bytes');
+    }
+
+    const bundle = await parsePetSuitePackageArchive(archiveBytes);
+
+    expect(bundle?.manifest.suite.createdActionGroups).toEqual([
+      expect.objectContaining({
+        id: 'user-rest-phone-custom',
+        assetRef: { type: 'package', assetId: 'custom-idle' },
+      }),
+    ]);
+    expect(bundle?.manifest.suite.createdActionGroups[0]).not.toHaveProperty('imageSrc');
+    expect(bundle?.manifest.assets).toEqual({
+      'custom-idle': {
+        path: 'assets/custom-idle.webp',
+        mime: 'image/webp',
+        sha256: '9f64a747e1b97f131fabb6b447296c9b6f0201e79fb3c5356e6c77e89b6a806a',
+        size: 4,
+      },
+    });
+  });
 });

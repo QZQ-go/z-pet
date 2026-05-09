@@ -985,6 +985,44 @@ describe("pet-preferences", () => {
 		]);
 	});
 
+	it("loads stable asset refs for created action groups from storage", () => {
+		const storage = createStorageStub();
+		storage.setItem(
+			PREFERENCES_KEY,
+			JSON.stringify({
+				createdActionGroups: [
+					{
+						id: "user-free-activity-1",
+						stateGroupId: "free-activity",
+						visualSlot: "rest-phone",
+						assetRef: {
+							type: "user",
+							assetId: "user:imported/pkg-1/rest-phone",
+						},
+						imageSrc: "asset://local/imported/pkg-1/rest-phone.webp",
+						durationMs: 6400,
+						selectedAppliedActionId: null,
+					},
+				],
+			}),
+		);
+
+		expect(loadPetPreferences(storage).createdActionGroups).toEqual([
+			{
+				id: "user-free-activity-1",
+				stateGroupId: "free-activity",
+				visualSlot: "rest-phone",
+				assetRef: {
+					type: "user",
+					assetId: "user:imported/pkg-1/rest-phone",
+				},
+				imageSrc: "asset://local/imported/pkg-1/rest-phone.webp",
+				durationMs: 6400,
+				selectedAppliedActionId: null,
+			},
+		]);
+	});
+
 	it("preserves cross-slot template ids for custom free-activity action groups", () => {
 		const storage = createStorageStub();
 		storage.setItem(

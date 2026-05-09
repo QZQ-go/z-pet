@@ -14,6 +14,10 @@ export interface PetActionGroupSetting {
 	selectedAppliedActionId: string | null;
 }
 
+export type PetActionEditorAssetRef =
+	| { type: "system"; assetId: string }
+	| { type: "user"; assetId: string };
+
 export interface PetActionEditorModelInput {
 	appearanceSources: Partial<Record<PetVisualSlot, string>>;
 	actionGroupSettings: Partial<Record<PetVisualSlot, PetActionGroupSetting>>;
@@ -27,6 +31,7 @@ export interface PetActionEditorCreatedActionGroupInput {
 	name?: string;
 	stateGroupId: PetActionEditorStateGroupId;
 	visualSlot: PetVisualSlot;
+	assetRef?: PetActionEditorAssetRef;
 	imageSrc?: string;
 	durationMs: number;
 	selectedAppliedActionId: string | null;
@@ -69,6 +74,12 @@ export interface PetActionEditorActionGroupEditableProjection {
 	isCustomized: boolean;
 }
 
+export interface PetActionEditorActionGroupResolvedVisual {
+	src: string;
+	hitTestSrc: string;
+	assetKey: string;
+}
+
 export interface PetActionEditorActionGroupSummary {
 	availableAppliedActions: Array<{ id: string; label: string }>;
 	defaultAppliedActionId: string | null;
@@ -100,6 +111,7 @@ export interface PetActionEditorActionGroup {
 	slot: PetVisualSlot;
 	definition: PetActionEditorActionGroupDefinition;
 	editable: PetActionEditorActionGroupEditableProjection;
+	resolvedVisual?: PetActionEditorActionGroupResolvedVisual;
 	summary: PetActionEditorActionGroupSummary;
 	source?: "user";
 }
@@ -426,6 +438,7 @@ function createCreatedActionEditorActionGroup(
 	appearanceSources: Partial<Record<PetVisualSlot, string>>,
 ): PetActionEditorActionGroup {
 	const definition = createCreatedActionGroupDefinition(createdActionGroup);
+	const imageSrc = createdActionGroup.imageSrc?.trim();
 	const editableProjection = {
 		durationMs: createdActionGroup.durationMs,
 		selectedAppliedActionId: createdActionGroup.selectedAppliedActionId,
@@ -450,6 +463,15 @@ function createCreatedActionEditorActionGroup(
 		slot: createdActionGroup.visualSlot,
 		definition,
 		editable,
+		...(imageSrc
+			? {
+					resolvedVisual: {
+						src: imageSrc,
+						hitTestSrc: imageSrc,
+						assetKey: createdActionGroup.id,
+					},
+				}
+			: {}),
 		summary,
 		source: "user",
 	};

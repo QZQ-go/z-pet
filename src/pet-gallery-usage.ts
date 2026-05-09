@@ -31,6 +31,10 @@ export function collectGalleryAssetUsage(
 	return suiteLibrary.suites.reduce<GalleryAssetUsageMap>(
 		(usage, suite) => {
 			const isActiveSuite = suite.id === suiteLibrary.activeSuiteId;
+			const lockedState = {
+				active: isActiveSuite,
+				locked: true,
+			};
 
 			Object.values(suite.appearanceRefs).forEach((ref) => {
 				if (!ref) {
@@ -39,10 +43,7 @@ export function collectGalleryAssetUsage(
 
 				usage.byAssetId[ref.assetId] = mergeGalleryAssetUsageState(
 					usage.byAssetId[ref.assetId],
-					{
-						active: isActiveSuite,
-						locked: true,
-					},
+					lockedState,
 				);
 			});
 
@@ -56,6 +57,25 @@ export function collectGalleryAssetUsage(
 					locked: true,
 				});
 			});
+
+			for (const group of [
+				...(suite.createdActionGroups ?? []),
+				...(suite.actionGroups ?? []),
+			]) {
+				if (group.assetRef) {
+					usage.byAssetId[group.assetRef.assetId] = mergeGalleryAssetUsageState(
+						usage.byAssetId[group.assetRef.assetId],
+						lockedState,
+					);
+				}
+
+				if (group.imageSrc) {
+					usage.bySrc[group.imageSrc] = mergeGalleryAssetUsageState(
+						usage.bySrc[group.imageSrc],
+						lockedState,
+					);
+				}
+			}
 
 			return usage;
 		},

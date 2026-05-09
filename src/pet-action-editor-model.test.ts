@@ -191,6 +191,11 @@ describe("pet-action-editor-model", () => {
 				durationMs: 6400,
 				imageSrc: "data:image/png;base64,custom-rest",
 			},
+			resolvedVisual: {
+				assetKey: "user-rest-1",
+				src: "data:image/png;base64,custom-rest",
+				hitTestSrc: "data:image/png;base64,custom-rest",
+			},
 		});
 	});
 

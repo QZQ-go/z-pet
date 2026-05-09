@@ -28,7 +28,7 @@ export function listPackageAssetRefs(manifest: PetSuitePackageManifest): string[
     return assetIds;
   }, []);
 
-  return (manifest.suite.galleryItems ?? []).reduce<string[]>((assetIds, item) => {
+  const galleryAssetIds = (manifest.suite.galleryItems ?? []).reduce<string[]>((assetIds, item) => {
     const ref = item.assetRef;
     if (ref?.type === 'package' && !assetIds.includes(ref.assetId)) {
       assetIds.push(ref.assetId);
@@ -36,6 +36,18 @@ export function listPackageAssetRefs(manifest: PetSuitePackageManifest): string[
 
     return assetIds;
   }, appearanceAssetIds);
+
+  return [
+    ...(manifest.suite.actionGroups ?? []),
+    ...manifest.suite.createdActionGroups,
+  ].reduce<string[]>((assetIds, actionGroup) => {
+    const ref = actionGroup.assetRef;
+    if (ref?.type === 'package' && !assetIds.includes(ref.assetId)) {
+      assetIds.push(ref.assetId);
+    }
+
+    return assetIds;
+  }, galleryAssetIds);
 }
 
 export function validatePackageAssetPayload(

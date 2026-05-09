@@ -201,6 +201,140 @@ describe('createPetPreferencesService', () => {
 		expect(service.getSnapshot().createdActionGroups.map((group) => group.id)).toEqual(['user-rest-2']);
 	});
 
+	it('sets a created action group asset through the active suite and preserves gallery membership', () => {
+		const service = createPetPreferencesService({ storage: createStorageStub() });
+		const snapshot = service.getSnapshot();
+		const createdActionGroups = [
+			{
+				id: 'user-rest-1',
+				stateGroupId: 'free-activity' as const,
+				visualSlot: 'rest-phone' as const,
+				durationMs: 6400,
+				selectedAppliedActionId: null,
+			},
+		];
+
+		service.replacePreferences({
+			...snapshot,
+			createdActionGroups,
+			suiteLibrary: {
+				...snapshot.suiteLibrary,
+				suites: snapshot.suiteLibrary.suites.map((suite) =>
+					suite.id === snapshot.suiteLibrary.activeSuiteId
+						? {
+							...suite,
+							createdActionGroups,
+							actionGroups: [
+								...(suite.actionGroups ?? []),
+								{ ...createdActionGroups[0], source: 'user' as const },
+							],
+							galleryItems: [],
+						}
+						: suite,
+				),
+			},
+		});
+
+		const updated = service.setCreatedActionGroupAsset('user-rest-1', {
+			assetRef: { type: 'user', assetId: 'user:upload/rest-phone' },
+			imageSrc: 'asset://local/uploads/rest-phone.webp',
+			galleryItem: {
+				id: 'gallery-rest-phone',
+				assetId: 'user:upload/rest-phone',
+				name: 'Rest phone',
+				originalImageName: 'rest-phone.webp',
+				userImageName: '',
+				src: 'asset://local/uploads/rest-phone.webp',
+			},
+		});
+
+		expect(updated.createdActionGroups).toEqual([
+			expect.objectContaining({
+				id: 'user-rest-1',
+				assetRef: { type: 'user', assetId: 'user:upload/rest-phone' },
+				imageSrc: 'asset://local/uploads/rest-phone.webp',
+			}),
+		]);
+		expect(updated.suiteLibrary.suites[0].actionGroups).toEqual(
+			expect.arrayContaining([
+				expect.objectContaining({
+					id: 'user-rest-1',
+					assetRef: { type: 'user', assetId: 'user:upload/rest-phone' },
+					imageSrc: 'asset://local/uploads/rest-phone.webp',
+				}),
+			]),
+		);
+		expect(updated.galleryItems).toEqual([
+			expect.objectContaining({
+				id: 'gallery-rest-phone',
+				assetId: 'user:upload/rest-phone',
+				suiteId: 'default-suite',
+			}),
+		]);
+	});
+
+	it('clears a created action group asset ref when applying a legacy image-only selection', () => {
+		const service = createPetPreferencesService({ storage: createStorageStub() });
+		const snapshot = service.getSnapshot();
+		const createdActionGroups = [
+			{
+				id: 'user-rest-1',
+				stateGroupId: 'free-activity' as const,
+				visualSlot: 'rest-phone' as const,
+				assetRef: { type: 'user' as const, assetId: 'user:upload/rest-phone' },
+				imageSrc: 'asset://local/uploads/rest-phone.webp',
+				durationMs: 6400,
+				selectedAppliedActionId: null,
+			},
+		];
+
+		service.replacePreferences({
+			...snapshot,
+			createdActionGroups,
+			suiteLibrary: {
+				...snapshot.suiteLibrary,
+				suites: snapshot.suiteLibrary.suites.map((suite) =>
+					suite.id === snapshot.suiteLibrary.activeSuiteId
+						? {
+							...suite,
+							createdActionGroups,
+							actionGroups: [
+								...(suite.actionGroups ?? []),
+								{ ...createdActionGroups[0], source: 'user' as const },
+							],
+						}
+						: suite,
+				),
+			},
+		});
+
+		const updated = service.setCreatedActionGroupAsset('user-rest-1', {
+			imageSrc: 'data:image/png;base64,legacy-only',
+		});
+
+		expect(updated.createdActionGroups).toEqual([
+			{
+				id: 'user-rest-1',
+				stateGroupId: 'free-activity',
+				visualSlot: 'rest-phone',
+				imageSrc: 'data:image/png;base64,legacy-only',
+				durationMs: 6400,
+				selectedAppliedActionId: null,
+			},
+		]);
+		expect(updated.suiteLibrary.suites[0].actionGroups).toEqual(
+			expect.arrayContaining([
+				expect.objectContaining({
+					id: 'user-rest-1',
+					imageSrc: 'data:image/png;base64,legacy-only',
+				}),
+			]),
+		);
+		expect(updated.suiteLibrary.suites[0].actionGroups?.find(
+			(group) => group.id === 'user-rest-1',
+		)).not.toHaveProperty('assetRef');
+	});
+
 	it('marks built-in non-idle action groups removed from the active suite', () => {
 		const service = createPetPreferencesService({ storage: createStorageStub() });
 

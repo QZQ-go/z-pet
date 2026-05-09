@@ -46,7 +46,10 @@ import {
 	createSuiteScopedAppearanceSources,
 } from "./pet-appearance-preferences";
 import { getFreeActivityActionTemplateCatalog } from "./pet-applied-actions";
-import type { InstalledAssetRegistry } from "./pet-asset-registry";
+import {
+	DEFAULT_SYSTEM_ASSET_IDS,
+	type InstalledAssetRegistry,
+} from "./pet-asset-registry";
 import type { BundledSystemGalleryItem } from "./pet-bundled-assets";
 import { createPetConsoleToastController } from "./pet-console-toast";
 import {
@@ -75,6 +78,7 @@ import {
 	type PetSuiteLibrary,
 	PREFERENCES_KEY,
 	savePetPreferences,
+	type SuiteAssetRef,
 } from "./pet-preferences";
 import { createPetPreferencesService } from "./pet-preferences-service";
 import { renderPetMotionLayerStack } from "./pet-stage";
@@ -97,6 +101,7 @@ interface CustomActionGroupDraft {
 	name: string;
 	visualSlot: PetVisualSlot;
 	imageItemId: string | null;
+	assetRef?: SuiteAssetRef;
 	imageSrc: string;
 	durationMs: number;
 	selectedAppliedActionId: string | null;
@@ -262,6 +267,7 @@ type PetConsoleSection = (typeof PET_CONSOLE_SECTIONS)[number]["id"];
 
 interface PetSystemGalleryItem {
 	id: string;
+	assetId?: string;
 	title: string;
 	description: string;
 	src: string;
@@ -428,8 +434,8 @@ function resolveActionEditorActionGroupPanelState({
 	}
 	const slot = actionGroup.slot;
 	const previewSrc =
-		actionGroup.source === "user" && actionGroup.editable.imageSrc
-			? actionGroup.editable.imageSrc
+		actionGroup.source === "user" && actionGroup.resolvedVisual?.src
+			? actionGroup.resolvedVisual.src
 			: resolveAssetForSlot(appearance, slot).src;
 
 	return {
@@ -1493,11 +1499,12 @@ function createSystemGalleryItems(
 		const visualSlot = slot as PetVisualSlot;
 		const copy = PET_GALLERY_SYSTEM_COPY[visualSlot];
 
-		return {
-			id: visualSlot,
-			title: copy.title,
-			description: copy.description,
-			src: resolveAssetForSlot(appearance, visualSlot).src,
+			return {
+				id: visualSlot,
+				assetId: `system:${DEFAULT_SYSTEM_ASSET_IDS[visualSlot]}`,
+				title: copy.title,
+				description: copy.description,
+				src: resolveAssetForSlot(appearance, visualSlot).src,
 		};
 	});
 
@@ -1798,6 +1805,32 @@ function findActionEditorPickerItemById(
 	return items.find((item) => item.id === itemId) ?? null;
 }
 
+function resolveActionEditorPickerItemAssetRef(
+	item: PetGalleryItem | PetSystemGalleryItem,
+): SuiteAssetRef | undefined {
+	if (!item.assetId) {
+		return undefined;
+	}
+
+	if (item.assetId.startsWith("system:")) {
+		return { type: "system", assetId: item.assetId.slice("system:".length) };
+	}
+
+	if (item.assetId.startsWith("user:")) {
+		return { type: "user", assetId: item.assetId };
+	}
+
+	return undefined;
+}
+
+function resolveActionEditorPickerGalleryMembership(
+	item: PetGalleryItem | PetSystemGalleryItem,
+): PetGalleryItem | undefined {
+	return "originalImageName" in item && item.assetId?.startsWith("user:")
+		? item
+		: undefined;
+}
+
 function resolveActionEditorPickerAppliedItemId({
 	slot,
 	appearance,
@@ -2062,7 +2095,7 @@ function renderActionEditorPickerPage({
 	const groupDefinition = actionGroup.definition;
 	const appliedImageSrc =
 		actionGroup.source === "user"
-			? (actionGroup.editable.imageSrc ??
+			? (actionGroup.resolvedVisual?.src ??
 				resolveAssetForSlot(appearance, slot).src)
 			: undefined;
 
@@ -2328,7 +2361,7 @@ function renderActionEditorActionCardList({
 						appearance,
 						actionGroup.slot,
 					).src;
-					const previewMediaSrc = editable.imageSrc ?? previewSrc;
+	const previewMediaSrc = actionGroup.resolvedVisual?.src ?? previewSrc;
 					const previewMedia = renderActionEditorActionGroupPreviewMedia({
 						slot: actionGroup.slot,
 						name: groupDefinition.name,
@@ -2370,9 +2403,9 @@ function renderActionEditorActionCardList({
 					const escapedExplanation = escapeHtml(explanation);
 					const canDelete = canDeleteActionGroup(actionGroup);
 					const resetImageAttributes =
-						actionGroup.source === "user"
-							? `data-action-editor-reset-action-group-image="${actionGroupId}"${editable.imageSrc?.trim() ? "" : " disabled"}`
-							: `data-action-editor-reset-action-group-image="${actionGroupId}" data-action="reset-action-editor-asset" data-slot="${actionGroupSlot}"${editable.isCustomized ? "" : " disabled"}`;
+		actionGroup.source === "user"
+			? `data-action-editor-reset-action-group-image="${actionGroupId}"${actionGroup.resolvedVisual ? "" : " disabled"}`
+			: `data-action-editor-reset-action-group-image="${actionGroupId}" data-action="reset-action-editor-asset" data-slot="${actionGroupSlot}"${editable.isCustomized ? "" : " disabled"}`;
 
 					return `
 					<article class="pet-action-editor-action-card" data-action-editor-action-card="${actionGroupSlot}" data-action-editor-action-card-id="${actionGroupId}" data-action-editor-action-card-source="${actionGroupSource}" data-action-editor-state-group="${groupDefinition.behaviorState}" data-action-editor-system-role="${groupDefinition.systemRole ?? ""}" data-action-editor-uses-system-default="${summary.usesSystemDefault ? "true" : "false"}">
@@ -4975,6 +5008,7 @@ export function mountPetConsoleApp(
 							name: draft.name,
 							stateGroupId: "free-activity",
 							visualSlot: draft.visualSlot,
+							...(draft.assetRef ? { assetRef: draft.assetRef } : {}),
 							imageSrc: draft.imageSrc,
 							durationMs: draft.durationMs,
 							selectedAppliedActionId: draft.selectedAppliedActionId,
@@ -5143,6 +5177,7 @@ export function mountPetConsoleApp(
 							customActionGroupDraft = {
 								...customActionGroupDraft,
 								imageItemId: resolvedItem.id,
+								assetRef: resolveActionEditorPickerItemAssetRef(resolvedItem),
 								imageSrc: resolvedItem.src,
 							};
 							activeActionEditorAssetsPage = "create-group";
@@ -5496,14 +5531,18 @@ export function mountPetConsoleApp(
 
 					resetAction.addEventListener("click", () => {
 						if (actionGroup.source === "user") {
-							persistCreatedActionGroup(
-								actionGroup.id,
-								(createdActionGroup) => {
-									const { imageSrc: _removed, ...nextCreatedActionGroup } =
-										createdActionGroup;
-									return nextCreatedActionGroup;
-								},
-							);
+								persistCreatedActionGroup(
+									actionGroup.id,
+									(createdActionGroup) => {
+										const {
+											assetRef: _removedAssetRef,
+											imageSrc: _removedImageSrc,
+											...nextCreatedActionGroup
+										} =
+											createdActionGroup;
+										return nextCreatedActionGroup;
+									},
+								);
 						} else {
 							applyLocalPreferenceUpdate(() =>
 								preferencesService.resetAppearanceSource(slot),
@@ -5562,11 +5601,11 @@ export function mountPetConsoleApp(
 				}
 
 				const slot = actionGroup.slot;
-				const appliedImageSrc =
-					actionGroup.source === "user"
-						? (actionGroup.editable.imageSrc ??
-							resolveAssetForSlot(appearanceConfig, slot).src)
-						: undefined;
+	const appliedImageSrc =
+		actionGroup.source === "user"
+			? (actionGroup.resolvedVisual?.src ??
+				resolveAssetForSlot(appearanceConfig, slot).src)
+			: undefined;
 				const backAction = root.querySelector<HTMLElement>(
 					"[data-action-editor-picker-back]",
 				);
@@ -5701,16 +5740,20 @@ export function mountPetConsoleApp(
 
 							const resolvedItemTitle = resolveGalleryItemLabel(resolvedItem, {
 								gallerySystemItemNames: preferences.gallerySystemItemNames,
-							});
-							if (actionGroup.source === "user") {
-								persistCreatedActionGroup(
-									actionGroup.id,
-									(createdActionGroup) => ({
-										...createdActionGroup,
-										imageSrc: resolvedItem.src,
-									}),
-								);
-							} else {
+								});
+								if (actionGroup.source === "user") {
+									applyLocalPreferenceUpdate(() =>
+										preferencesService.setCreatedActionGroupAsset(
+											actionGroup.id,
+											{
+												assetRef: resolveActionEditorPickerItemAssetRef(resolvedItem),
+												imageSrc: resolvedItem.src,
+												galleryItem:
+													resolveActionEditorPickerGalleryMembership(resolvedItem),
+											},
+										),
+									);
+								} else {
 								applyLocalPreferenceUpdate(() =>
 									preferencesService.setAppearanceSource(
 										slot,

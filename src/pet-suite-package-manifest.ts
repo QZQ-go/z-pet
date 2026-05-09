@@ -1,4 +1,8 @@
 import { createDefaultPetActionEditorSuiteActionGroups } from './pet-action-editor-model';
+import type {
+  PetActionEditorCreatedActionGroupInput,
+  PetActionEditorSuiteActionGroupInput,
+} from './pet-action-editor-model';
 import { sanitizePetAiPersona } from './pet-ai-persona';
 import type { PetVisualSlot } from './pet-appearance';
 import {
@@ -28,6 +32,14 @@ export interface PetSuitePackageManifestGalleryItem extends PetGalleryItem {
   assetRef?: PetSuitePackageAssetRef;
 }
 
+export type PetSuitePackageManifestCreatedActionGroup = Omit<PetActionEditorCreatedActionGroupInput, 'assetRef'> & {
+  assetRef?: PetSuitePackageAssetRef;
+};
+
+export type PetSuitePackageManifestSuiteActionGroup = Omit<PetActionEditorSuiteActionGroupInput, 'assetRef'> & {
+  assetRef?: PetSuitePackageAssetRef;
+};
+
 export interface PetSuitePackageManifestAsset {
   path: string;
   mime: PetSuitePackageAssetMime;
@@ -37,8 +49,10 @@ export interface PetSuitePackageManifestAsset {
 
 export type PetSuitePackageManifestAssets = Record<string, PetSuitePackageManifestAsset>;
 
-export interface PetSuitePackageManifestSuite extends Omit<PetPortableSuite, 'appearanceRefs'> {
+export interface PetSuitePackageManifestSuite extends Omit<PetPortableSuite, 'appearanceRefs' | 'actionGroups' | 'createdActionGroups'> {
   appearanceRefs: PetSuitePackageAppearanceRefs;
+  actionGroups?: PetSuitePackageManifestSuiteActionGroup[];
+  createdActionGroups: PetSuitePackageManifestCreatedActionGroup[];
   galleryItems: PetSuitePackageManifestGalleryItem[];
 }
 
@@ -81,6 +95,8 @@ export function createPetSuitePackageManifest(
       ...suitePackage.suite,
       appearanceSources: {},
       appearanceRefs: rewriteUserRefsToPackageRefs(suitePackage.suite.appearanceRefs, assets),
+      actionGroups: rewriteActionGroupsToPackageRefs(suitePackage.suite.actionGroups, assets),
+      createdActionGroups: rewriteActionGroupsToPackageRefs(suitePackage.suite.createdActionGroups, assets),
       galleryItems: rewriteGalleryItemsToPackageRefs(suitePackage.suite.galleryItems, assets),
     },
     assets,
@@ -98,6 +114,8 @@ export function parsePetSuitePackageManifestJson(json: string): PetSuitePackageM
 export function serializePetSuitePackageManifest(manifest: PetSuitePackageManifest): string {
   return JSON.stringify(manifest, null, 2);
 }
+
+type ManifestActionGroup<T> = Omit<T, 'assetRef'> & { assetRef?: PetSuitePackageAssetRef };
 
 export function sanitizePetSuitePackageManifest(value: unknown): PetSuitePackageManifest | null {
   if (typeof value !== 'object' || value === null) {
@@ -172,11 +190,23 @@ function sanitizeManifestSuite(
     : sanitizePetAiPersona(candidate.aiPersona);
 
   const actionEditorActionGroupSettings = sanitizeActionEditorActionGroupSettings(resolveActionEditorActionGroupSettingsValue(candidate));
-  const createdActionGroups = sanitizeCreatedActionGroups(candidate.createdActionGroups);
+  const createdActionGroups = sanitizeManifestActionGroups(
+    sanitizeCreatedActionGroups(candidate.createdActionGroups),
+    candidate.createdActionGroups,
+    assets,
+  );
   const removedActionEditorActionGroupIds = sanitizeRemovedActionEditorActionGroupIds(candidate.removedActionEditorActionGroupIds);
+  const fallbackCreatedActionGroups = createdActionGroups.flatMap((group) => {
+    if (group.assetRef?.type === 'package') {
+      const { assetRef: _assetRef, ...withoutPackageRef } = group;
+      return [withoutPackageRef];
+    }
+
+    return [group];
+  });
   const fallbackActionGroups = createDefaultPetActionEditorSuiteActionGroups({
     actionGroupSettings: actionEditorActionGroupSettings,
-    createdActionGroups,
+    createdActionGroups: fallbackCreatedActionGroups,
     removedActionEditorActionGroupIds,
   }).filter((group) => group.id === 'idle' || group.source === 'user');
 
@@ -188,7 +218,11 @@ function sanitizeManifestSuite(
     appearanceSources: {},
     appearanceRefs,
     actionEditorActionGroupSettings,
-    actionGroups: sanitizeActionEditorSuiteActionGroups(candidate.actionGroups, fallbackActionGroups),
+    actionGroups: sanitizeManifestActionGroups(
+      sanitizeActionEditorSuiteActionGroups(candidate.actionGroups, fallbackActionGroups),
+      candidate.actionGroups,
+      assets,
+    ),
     createdActionGroups,
     removedActionEditorActionGroupIds,
     galleryItems: sanitizeManifestGalleryItems(candidate.galleryItems, assets),
@@ -222,6 +256,92 @@ function rewriteGalleryItemsToPackageRefs(
 
     return { ...item };
   });
+}
+
+function rewriteActionGroupsToPackageRefs<
+  T extends PetActionEditorCreatedActionGroupInput | PetActionEditorSuiteActionGroupInput,
+>(
+  actionGroups: T[] | undefined,
+  assets: PetSuitePackageManifestAssets,
+): Array<ManifestActionGroup<T>> | undefined {
+  if (!actionGroups) {
+    return undefined;
+  }
+
+  const assetIds = Object.keys(assets);
+
+  return actionGroups.map((actionGroup) => {
+    const { assetRef: _assetRef, imageSrc: _imageSrc, ...portableActionGroup } = actionGroup;
+
+    if (!actionGroup.assetRef) {
+      return { ...actionGroup };
+    }
+
+    if (actionGroup.assetRef.type === 'system') {
+      return {
+        ...portableActionGroup,
+        assetRef: { ...actionGroup.assetRef },
+      } as ManifestActionGroup<T>;
+    }
+
+    const matchingPackageAssetId = assetIds.find((assetId) => actionGroup.assetRef?.assetId.endsWith(`/${assetId}`));
+
+    if (!matchingPackageAssetId) {
+      const { assetRef: _assetRef, ...withoutAssetRef } = actionGroup;
+      return withoutAssetRef;
+    }
+
+    return {
+      ...portableActionGroup,
+      assetRef: { type: 'package', assetId: matchingPackageAssetId },
+    } as ManifestActionGroup<T>;
+  });
+}
+
+function sanitizeManifestActionGroups<T extends PetActionEditorCreatedActionGroupInput | PetActionEditorSuiteActionGroupInput>(
+  actionGroups: T[],
+  rawActionGroups: unknown,
+  assets: PetSuitePackageManifestAssets,
+): Array<Omit<T, 'assetRef'> & { assetRef?: PetSuitePackageAssetRef }> {
+  const rawActionGroupById = Array.isArray(rawActionGroups)
+    ? new Map(rawActionGroups.flatMap((rawActionGroup) => {
+        if (typeof rawActionGroup !== 'object' || rawActionGroup === null) {
+          return [];
+        }
+
+        const id = (rawActionGroup as { id?: unknown }).id;
+        return typeof id === 'string' ? [[id, rawActionGroup]] : [];
+      }))
+    : new Map<string, unknown>();
+
+  return actionGroups.map((actionGroup) => {
+    const rawActionGroup = rawActionGroupById.get(actionGroup.id);
+    const rawAssetRef = typeof rawActionGroup === 'object' && rawActionGroup !== null
+      ? (rawActionGroup as { assetRef?: unknown }).assetRef
+      : actionGroup.assetRef;
+    const assetRef = sanitizeManifestActionAssetRef(rawAssetRef, assets);
+
+    return {
+      ...actionGroup,
+      ...(assetRef ? { assetRef } : {}),
+    };
+  });
+}
+
+function sanitizeManifestActionAssetRef(
+  value: unknown,
+  assets: PetSuitePackageManifestAssets,
+): PetSuitePackageAssetRef | undefined {
+  const ref = sanitizeManifestAppearanceRef(value);
+  if (!ref) {
+    return undefined;
+  }
+
+  if (ref.type === 'package' && !assets[ref.assetId]) {
+    return undefined;
+  }
+
+  return ref;
 }
 
 function sanitizeManifestGalleryItems(
