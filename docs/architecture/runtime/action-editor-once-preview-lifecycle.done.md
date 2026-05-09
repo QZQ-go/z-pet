@@ -1,6 +1,6 @@
 # Action Editor Once Preview Lifecycle
 
-> 状态：active  
+> 状态：done  
 > 最后更新：2026-04-25  
 > 适用范围：独立控制台 / 动作编辑动作组卡片 preview
 

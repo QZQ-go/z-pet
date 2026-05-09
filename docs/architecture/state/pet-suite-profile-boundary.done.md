@@ -1,6 +1,6 @@
 # Pet Suite / Profile Boundary
 
-> 状态：active
+> 状态：done
 > 维护人：qzq
 > 最后更新：2026-05-09
 > 更新触发：桌宠套组、套组图库空间、套组切换、套组导入导出、跨用户分享、AI 配置或敏感凭据边界变化
@@ -141,11 +141,11 @@
 
 `src/pet-action-editor-model.ts` 的长期职责仍应是把套组中与动作组相关的数据投影成控制台可编辑、可预览、可摘要的模型。它不应升级为套组总模型，也不应拥有套组导入导出、AI 凭据或本机应用状态。
 
-动作组的长期 contract 仍由 `docs/architecture/runtime/pet-action-group-contract.md` 约束；动作编辑只能消费和投影动作组字段，不能反向定义套组全量 schema。
+动作组的长期 contract 仍由 `docs/architecture/runtime/pet-action-group-contract.done.md` 约束；动作编辑只能消费和投影动作组字段，不能反向定义套组全量 schema。
 
 ## 与 Gallery / Assets 的边界
 
-图库负责素材浏览、命名和选择；套组负责承接“当前这只桌宠自己的素材空间”。更细的 suite-owned gallery space 边界由 `docs/architecture/state/pet-suite-gallery-space.md` 定义。
+图库负责素材浏览、命名和选择；套组负责承接“当前这只桌宠自己的素材空间”。更细的 suite-owned gallery space 边界由 `docs/architecture/state/pet-suite-gallery-space.done.md` 定义。
 
 当前 `src/pet-bundled-assets.ts` 是系统内置素材来源，用户图库数据通过偏好设置参与控制台和预览窗口展示。未来导出套组时，架构上必须避免只导出本机图库引用而不导出可恢复的素材内容或可解析的系统素材引用；也必须避免只导出当前动作实际使用的素材而遗漏作者明确放入套组图库的候选替换素材。
 
@@ -204,10 +204,10 @@ AI 能力必须拆分为两类配置：
 
 更细的 AI 边界由下面四篇文档承接：
 
-- `docs/architecture/ai/ai-provider-integration.md`：provider / model / SDK adapter 接入路线
-- `docs/architecture/ai/ai-pet-persona.md`：suite-scoped AI persona、prompt assembly 和非敏感人格配置边界
-- `docs/architecture/ai/ai-credential-boundary.md`：API key、token 和本机凭据隔离规则
-- `docs/architecture/ai/ai-chat-runtime-events.md`：聊天流式回复、情绪建议和动作建议的应用级事件边界
+- `docs/architecture/ai/ai-provider-integration.done.md`：provider / model / SDK adapter 接入路线
+- `docs/architecture/ai/ai-pet-persona.done.md`：suite-scoped AI persona、prompt assembly 和非敏感人格配置边界
+- `docs/architecture/ai/ai-credential-boundary.done.md`：API key、token 和本机凭据隔离规则
+- `docs/architecture/ai/ai-chat-runtime-events.done.md`：聊天流式回复、情绪建议和动作建议的应用级事件边界
 
 ## 导入 / 导出边界
 
@@ -257,11 +257,11 @@ AI 能力必须拆分为两类配置：
 - `src/pet-gallery-preview-app.ts`：图库预览与命名写回。
 - `src/pet-gallery-import.ts`：前端侧本机图库导入封装。
 - `src/pet-bundled-assets.ts`：系统内置素材来源。
-- `docs/architecture/ai/ai-gateway.md`：AI 接入总边界。
-- `docs/architecture/ai/ai-provider-integration.md`：LLM provider 接入路线。
-- `docs/architecture/ai/ai-pet-persona.md`：AI persona 与 prompt assembly 边界。
-- `docs/architecture/ai/ai-credential-boundary.md`：AI credential-scoped data 边界。
-- `docs/architecture/ai/ai-chat-runtime-events.md`：AI 聊天事件与运行时信号边界。
+- `docs/architecture/ai/ai-gateway.done.md`：AI 接入总边界。
+- `docs/architecture/ai/ai-provider-integration.done.md`：LLM provider 接入路线。
+- `docs/architecture/ai/ai-pet-persona.done.md`：AI persona 与 prompt assembly 边界。
+- `docs/architecture/ai/ai-credential-boundary.done.md`：AI credential-scoped data 边界。
+- `docs/architecture/ai/ai-chat-runtime-events.done.md`：AI 聊天事件与运行时信号边界。
 
 ## Non-goals
 
@@ -274,7 +274,7 @@ AI 能力必须拆分为两类配置：
 - provider 私有 AI 协议
 - 任何密钥托管、云端账号体系或远程同步安全模型
 
-其中“可分享套组包如何携带素材、导入后如何安装到本机 asset store、suite 如何引用 system/user asset”的长期方案由 `docs/architecture/assets/pet-suite-package-and-asset-store.md` 承接。
+其中“可分享套组包如何携带素材、导入后如何安装到本机 asset store、suite 如何引用 system/user asset”的长期方案由 `docs/architecture/assets/pet-suite-package-and-asset-store.done.md` 承接。
 
 ## Invariants
 
@@ -306,14 +306,14 @@ AI 能力必须拆分为两类配置：
 ## Related Docs
 
 - `docs/product/桌宠套组产品说明.md`
-- `docs/architecture/assets/pet-suite-package-and-asset-store.md`
-- `docs/architecture/state/pet-suite-gallery-space.md`
-- `docs/architecture/state/preferences-state.md`
-- `docs/architecture/state/control-surface.md`
-- `docs/architecture/runtime/pet-runtime.md`
-- `docs/architecture/runtime/pet-action-group-contract.md`
-- `docs/architecture/ai/ai-gateway.md`
-- `docs/architecture/ai/ai-provider-integration.md`
-- `docs/architecture/ai/ai-pet-persona.md`
-- `docs/architecture/ai/ai-credential-boundary.md`
-- `docs/architecture/ai/ai-chat-runtime-events.md`
+- `docs/architecture/assets/pet-suite-package-and-asset-store.done.md`
+- `docs/architecture/state/pet-suite-gallery-space.done.md`
+- `docs/architecture/state/preferences-state.done.md`
+- `docs/architecture/state/control-surface.done.md`
+- `docs/architecture/runtime/pet-runtime.done.md`
+- `docs/architecture/runtime/pet-action-group-contract.done.md`
+- `docs/architecture/ai/ai-gateway.done.md`
+- `docs/architecture/ai/ai-provider-integration.done.md`
+- `docs/architecture/ai/ai-pet-persona.done.md`
+- `docs/architecture/ai/ai-credential-boundary.done.md`
+- `docs/architecture/ai/ai-chat-runtime-events.done.md`

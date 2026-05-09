@@ -1,6 +1,6 @@
 # AI Provider Integration
 
-> 状态：active
+> 状态：done
 > 维护人：qzq
 > 最后更新：2026-04-30
 > 更新触发：新增或移除 LLM provider、切换 AI SDK / provider SDK、模型元数据结构变化、聊天流式协议或工具调用能力变化
@@ -11,7 +11,7 @@
 
 它的核心结论是：**不要为每家 provider 手写一套聊天 HTTP client；应采用 OpenCode 风格的 provider registry + AI SDK provider adapter + 少量兼容转换层。**
 
-这篇文档只定义 provider 接入路线。AI persona 与 prompt assembly 边界由 `docs/architecture/ai/ai-pet-persona.md` 定义；API key 与敏感凭据边界由 `docs/architecture/ai/ai-credential-boundary.md` 定义；聊天结果如何变成桌宠情绪和动作事件由 `docs/architecture/ai/ai-chat-runtime-events.md` 定义；模型 tool/function calling、structured JSON 和外部 agent payload 如何收口成受控动作意图由 `docs/architecture/ai/ai-pet-action-intents.md` 定义。
+这篇文档只定义 provider 接入路线。AI persona 与 prompt assembly 边界由 `docs/architecture/ai/ai-pet-persona.done.md` 定义；API key 与敏感凭据边界由 `docs/architecture/ai/ai-credential-boundary.done.md` 定义；聊天结果如何变成桌宠情绪和动作事件由 `docs/architecture/ai/ai-chat-runtime-events.done.md` 定义；模型 tool/function calling、structured JSON 和外部 agent payload 如何收口成受控动作意图由 `docs/architecture/ai/ai-pet-action-intents.done.md` 定义。
 
 ## Route Decision
 
@@ -41,7 +41,7 @@
 
 第一阶段默认 WeCode / OpenAI-compatible 聊天请求执行位置固定为：**Tauri-side `ai_complete_text_chat` command**。
 
-原因是桌面端真实运行时需要避开 WebView/CORS 差异，并把默认 WeCode API key 的读取收口到 Rust/local credentials 边界。TypeScript AI Gateway 仍是应用级入口：它校验 provider、解析 credential 状态、调用 runner，并把结果转成 `ai-chat-runtime-events.md` 定义的事件；Rust command 只处理 OpenAI Responses API 请求、模型兼容转换和脱敏错误类别。
+原因是桌面端真实运行时需要避开 WebView/CORS 差异，并把默认 WeCode API key 的读取收口到 Rust/local credentials 边界。TypeScript AI Gateway 仍是应用级入口：它校验 provider、解析 credential 状态、调用 runner，并把结果转成 `ai-chat-runtime-events.done.md` 定义的事件；Rust command 只处理 OpenAI Responses API 请求、模型兼容转换和脱敏错误类别。
 
 这意味着：
 
@@ -49,7 +49,7 @@
 - Credential store 可以给 AI Gateway 提供连接状态，但 Tauri 原生聊天 command 自行从 `~/.zpet/credentials.json` 读取 key
 - Provider adapter / native command 可以在发起请求时短暂持有 key
 - Provider 原始响应只能在 AI Gateway runner / native command transform 内解析
-- executor 对外只输出 `ai-chat-runtime-events.md` 定义的应用级事件
+- executor 对外只输出 `ai-chat-runtime-events.done.md` 定义的应用级事件
 
 如果后续引入 Node sidecar、其他 Rust provider client 或系统级安全存储，迁移目标是移动 executor 的执行位置，而不是改变 UI / runtime / suite 看到的契约。
 
@@ -193,9 +193,9 @@ Provider Integration 层应把错误分成应用可理解的类别：
 
 - 聊天窗口 UI 布局
 - 桌宠情绪和动作的具体素材映射
-- API key 的具体本机凭据文件与 legacy keychain 命令实现由 `docs/architecture/ai/ai-credential-boundary.md` 和 `src/ai/ai-tauri-credential-persistence.ts` 承接
+- API key 的具体本机凭据文件与 legacy keychain 命令实现由 `docs/architecture/ai/ai-credential-boundary.done.md` 和 `src/ai/ai-tauri-credential-persistence.ts` 承接
 - OpenClaw / MCP / 外部 agent gateway 的完整协议
-- `PetActionIntent` / dispatcher 的内部动作意图链路；该边界由 `docs/architecture/ai/ai-pet-action-intents.md` 定义
+- `PetActionIntent` / dispatcher 的内部动作意图链路；该边界由 `docs/architecture/ai/ai-pet-action-intents.done.md` 定义
 - 云端账号体系或远程同步
 - 让 LLM 任意执行本机命令或修改套组配置
 
@@ -213,10 +213,10 @@ Provider Integration 层应把错误分成应用可理解的类别：
 
 ## Related Docs
 
-- `docs/architecture/ai/ai-gateway.md`
-- `docs/architecture/ai/ai-pet-persona.md`
-- `docs/architecture/ai/ai-credential-boundary.md`
-- `docs/architecture/ai/ai-chat-runtime-events.md`
-- `docs/architecture/ai/ai-pet-action-intents.md`
-- `docs/architecture/state/pet-suite-profile-boundary.md`
+- `docs/architecture/ai/ai-gateway.done.md`
+- `docs/architecture/ai/ai-pet-persona.done.md`
+- `docs/architecture/ai/ai-credential-boundary.done.md`
+- `docs/architecture/ai/ai-chat-runtime-events.done.md`
+- `docs/architecture/ai/ai-pet-action-intents.done.md`
+- `docs/architecture/state/pet-suite-profile-boundary.done.md`
 - `docs/product/AI桌宠聊天产品说明.md`

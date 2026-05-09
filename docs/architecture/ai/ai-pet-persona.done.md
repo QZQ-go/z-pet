@@ -1,6 +1,6 @@
 # AI Pet Persona
 
-> 状态：active
+> 状态：done
 > 维护人：qzq
 > 最后更新：2026-04-30
 > 更新触发：suite-scoped persona schema、prompt assembly、AI 聊天上下文、长期记忆、OpenClaw persona 借鉴或套组导入导出边界变化
@@ -150,7 +150,7 @@ PetAiPersona
   -> Pet Runtime
 ```
 
-也就是说，人格可以影响模型建议“更开心”“更害羞”“更短回复”或某类 action preference，但最终动作执行仍必须遵守 `ai-chat-runtime-events.md` 和 `ai-pet-action-intents.md` 的受控链路。
+也就是说，人格可以影响模型建议“更开心”“更害羞”“更短回复”或某类 action preference，但最终动作执行仍必须遵守 `ai-chat-runtime-events.done.md` 和 `ai-pet-action-intents.done.md` 的受控链路。
 
 禁止让 persona 字段直接包含：
 
@@ -227,10 +227,10 @@ PetAiPersona
 
 - `docs/product/AI桌宠个性产品说明.md`
 - `docs/product/AI桌宠聊天产品说明.md`
-- `docs/architecture/ai/ai-gateway.md`
-- `docs/architecture/ai/ai-provider-integration.md`
-- `docs/architecture/ai/ai-provider-configuration.md`
-- `docs/architecture/ai/ai-credential-boundary.md`
-- `docs/architecture/ai/ai-chat-runtime-events.md`
-- `docs/architecture/ai/ai-pet-action-intents.md`
-- `docs/architecture/state/pet-suite-profile-boundary.md`
+- `docs/architecture/ai/ai-gateway.done.md`
+- `docs/architecture/ai/ai-provider-integration.done.md`
+- `docs/architecture/ai/ai-provider-configuration.done.md`
+- `docs/architecture/ai/ai-credential-boundary.done.md`
+- `docs/architecture/ai/ai-chat-runtime-events.done.md`
+- `docs/architecture/ai/ai-pet-action-intents.done.md`
+- `docs/architecture/state/pet-suite-profile-boundary.done.md`

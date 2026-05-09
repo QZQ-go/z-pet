@@ -1,6 +1,6 @@
 # AI Credential Boundary
 
-> 状态：active
+> 状态：done
 > 维护人：qzq
 > 最后更新：2026-04-30
 > 更新触发：新增 provider 凭据类型、API key 保存方式变化、套组导入导出规则变化、本机 profile / local credentials file / keychain / auth store 方案变化
@@ -168,8 +168,8 @@ Tauri 侧默认本机文件凭据能力封装在 Tauri 命令后面：`ai_read_l
 
 ## Related Docs
 
-- `docs/architecture/ai/ai-gateway.md`
-- `docs/architecture/ai/ai-provider-integration.md`
-- `docs/architecture/state/pet-suite-profile-boundary.md`
-- `docs/architecture/state/preferences-state.md`
+- `docs/architecture/ai/ai-gateway.done.md`
+- `docs/architecture/ai/ai-provider-integration.done.md`
+- `docs/architecture/state/pet-suite-profile-boundary.done.md`
+- `docs/architecture/state/preferences-state.done.md`
 - `docs/product/AI桌宠聊天产品说明.md`

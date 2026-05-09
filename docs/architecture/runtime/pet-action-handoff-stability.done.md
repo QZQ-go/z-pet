@@ -1,6 +1,6 @@
 # Pet Action Handoff Stability
 
-> 状态：active
+> 状态：done
 > 维护人：qzq
 > 最后更新：2026-04-24
 > 更新触发：动作模板播放方式、runtime renderer 写入策略、motion preset keyframes、applied action handoff 规则或抽帧回归测试变化
@@ -116,7 +116,7 @@
 1. 确认 action definition 的 `baseSlot`、`effectPresets`、`durationMs`、`playbackType` 是否正确。
 2. 若 `playbackType = once`，确认 `100%` 终帧是否与后续基础动画起点对齐。
 3. 若 action 会回到 `idle` 或清掉 applied action，确认 renderer 不会在回切完成时重复写入同一图片。
-4. 若新增 motion preset，确认它落在 `src/pet-motion-contract.ts` / `pet-action-motion-semantics.md` 定义的 canonical motion layer 上。
+4. 若新增 motion preset，确认它落在 `src/pet-motion-contract.ts` / `pet-action-motion-semantics.done.md` 定义的 canonical motion layer 上。
 5. 若多个 preset 同属 `frame`，必须使用 sublayer 或独立属性槽位，不能在同一个 selector 上互相覆盖 `animation`。
 6. 补充对应回归测试后再认为该动作可进入 runtime 注册表。
 
@@ -132,9 +132,9 @@
 
 ## 与其他文档的关系
 
-- `docs/architecture/runtime/pet-runtime.md` 定义 runtime、motion layer 与 applied action handoff invariant；本文把抽帧防复发方案独立展开。
-- `docs/architecture/runtime/pet-action-motion-semantics.md` 定义 motion preset token、canonical motion layer 与命名边界；本文消费这些 layer 规则来定义 handoff 稳定性。
-- `docs/architecture/runtime/pet-action-group-contract.md` 定义动作组 contract 与字段 ownership；本文不改变动作组字段，只约束动作组执行时的视觉交接。
+- `docs/architecture/runtime/pet-runtime.done.md` 定义 runtime、motion layer 与 applied action handoff invariant；本文把抽帧防复发方案独立展开。
+- `docs/architecture/runtime/pet-action-motion-semantics.done.md` 定义 motion preset token、canonical motion layer 与命名边界；本文消费这些 layer 规则来定义 handoff 稳定性。
+- `docs/architecture/runtime/pet-action-group-contract.done.md` 定义动作组 contract 与字段 ownership；本文不改变动作组字段，只约束动作组执行时的视觉交接。
 - `docs/learning/2026-04-21-pet-action-handoff-keyframe-lessons.md` 保留旧问题复盘；本文把其中的经验提升为长期方案。
 
 ## 维护检查点

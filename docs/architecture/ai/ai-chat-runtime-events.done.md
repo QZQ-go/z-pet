@@ -1,6 +1,6 @@
 # AI Chat Runtime Events
 
-> 状态：active
+> 状态：done
 > 维护人：qzq
 > 最后更新：2026-04-30
 > 更新触发：聊天流式事件结构变化、桌宠情绪 / 动作映射变化、AI Gateway 与 Pet Runtime / Control Surface 的契约变化
@@ -13,13 +13,13 @@
 
 ## Product Source
 
-产品层事实来源是 `docs/product/AI桌宠聊天产品说明.md`。每只桌宠的人格来源与 prompt assembly 边界由 `docs/architecture/ai/ai-pet-persona.md` 定义，本文只定义人格影响模型回复后如何转成应用级事件。
+产品层事实来源是 `docs/product/AI桌宠聊天产品说明.md`。每只桌宠的人格来源与 prompt assembly 边界由 `docs/architecture/ai/ai-pet-persona.done.md` 定义，本文只定义人格影响模型回复后如何转成应用级事件。
 
 第一阶段目标是 LLM chat + 受控桌宠情绪 / 动作能力。聊天体验必须服务于“这只桌宠有生命感”，而不是把产品变成普通 LLM 客户端。
 
 第一实现切片只覆盖 text-only streaming chat：不启用工具调用，不要求 vision / audio / PDF 输入，不把 reasoning 作为 UI 依赖，情绪和动作只来自 AI Gateway 规范化后的应用级事件。
 
-长期如果接入模型原生 tool/function calling、structured JSON side-channel、MCP 或 OpenClaw adapter，它们的边界由 `docs/architecture/ai/ai-pet-action-intents.md` 定义。本文只定义下游能消费的聊天生命周期事件和桌宠表现事件，不把 provider 工具协议或 MCP request 作为 runtime contract。
+长期如果接入模型原生 tool/function calling、structured JSON side-channel、MCP 或 OpenClaw adapter，它们的边界由 `docs/architecture/ai/ai-pet-action-intents.done.md` 定义。本文只定义下游能消费的聊天生命周期事件和桌宠表现事件，不把 provider 工具协议或 MCP request 作为 runtime contract。
 
 ## Event Boundary
 
@@ -191,7 +191,7 @@ AI 可以建议情绪或动作，但最终是否执行由应用内规则决定�
 - 具体动画 CSS 或素材文件
 - 长期记忆 schema
 - 任意工具调用、MCP server 或 OpenClaw adapter
-- `PetActionIntent`、provider tool/function calling 到内部动作意图的适配细节；这些由 `ai-pet-action-intents.md` 定义
+- `PetActionIntent`、provider tool/function calling 到内部动作意图的适配细节；这些由 `ai-pet-action-intents.done.md` 定义
 - 让模型直接编辑桌宠套组
 - 让模型直接执行本机命令、浏览器自动化或系统工具
 
@@ -209,11 +209,11 @@ AI 可以建议情绪或动作，但最终是否执行由应用内规则决定�
 
 ## Related Docs
 
-- `docs/architecture/ai/ai-gateway.md`
-- `docs/architecture/ai/ai-provider-integration.md`
-- `docs/architecture/ai/ai-pet-persona.md`
-- `docs/architecture/ai/ai-credential-boundary.md`
-- `docs/architecture/ai/ai-pet-action-intents.md`
-- `docs/architecture/runtime/pet-runtime.md`
-- `docs/architecture/runtime/pet-orchestrator-design.md`
+- `docs/architecture/ai/ai-gateway.done.md`
+- `docs/architecture/ai/ai-provider-integration.done.md`
+- `docs/architecture/ai/ai-pet-persona.done.md`
+- `docs/architecture/ai/ai-credential-boundary.done.md`
+- `docs/architecture/ai/ai-pet-action-intents.done.md`
+- `docs/architecture/runtime/pet-runtime.done.md`
+- `docs/architecture/runtime/pet-orchestrator-design.done.md`
 - `docs/product/AI桌宠聊天产品说明.md`

@@ -1,6 +1,6 @@
 # Pet Runtime
 
-> 状态：active
+> 状态：done
 > 维护人：qzq
 > 最后更新：2026-04-24
 > 更新触发：模式模型、动作切换、applied action lifecycle、休息循环、素材选择规则或运行时命令变化

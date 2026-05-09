@@ -46,18 +46,18 @@ ai-gateway.planned.md
 
 存放项目的长期技术边界与代码地图，例如：
 
-- `overview.md`：项目整体架构概览
-- `host-shell-windowing.md`：Tauri 壳层、窗口、权限、asset protocol 与原生命令边界
-- `runtime/pet-scheduler-design.md`：桌宠调度器边界，负责触发时机、持续时间与切换资格
-- `runtime/pet-orchestrator-design.md`：桌宠编排器边界，负责行为语义、动作组与回退组织
-- `runtime/pet-runtime.md`：桌宠运行时边界，负责行为与视觉语义的运行时消费
-- `assets/pet-image-manager-design.md`：桌宠图片管理器边界，负责语义槽位、素材绑定与图片解析
-- `assets/pet-suite-package-and-asset-store.md`：可分享套组包、素材引用与本机 asset store 边界
-- `state/preferences-state.md`：共享偏好设置、应用状态与设置表面边界
-- `state/pet-suite-profile-boundary.md`：桌宠套组、本机应用状态与敏感凭据之间的边界
-- `state/pet-suite-gallery-space.md`：每只桌宠套组自己的可分享图库空间边界
-- `state/control-surface.md`：控制面或交互入口边界，在本项目中主要指右键菜单、控制台入口与临时编辑表面
-- `ai/ai-gateway.md`：AI 接入层总边界；provider 接入、provider 配置、桌宠个性、凭据隔离、聊天运行时事件和 AI 动作意图分别由 `ai/ai-provider-integration.md`、`ai/ai-provider-configuration.md`、`ai/ai-pet-persona.md`、`ai/ai-credential-boundary.md`、`ai/ai-chat-runtime-events.md`、`ai/ai-pet-action-intents.md` 承接
+- `overview.done.md`：项目整体架构概览
+- `host-shell-windowing.done.md`：Tauri 壳层、窗口、权限、asset protocol 与原生命令边界
+- `runtime/pet-scheduler-design.done.md`：桌宠调度器边界，负责触发时机、持续时间与切换资格
+- `runtime/pet-orchestrator-design.done.md`：桌宠编排器边界，负责行为语义、动作组与回退组织
+- `runtime/pet-runtime.done.md`：桌宠运行时边界，负责行为与视觉语义的运行时消费
+- `assets/pet-image-manager-design.done.md`：桌宠图片管理器边界，负责语义槽位、素材绑定与图片解析
+- `assets/pet-suite-package-and-asset-store.done.md`：可分享套组包、素材引用与本机 asset store 边界
+- `state/preferences-state.done.md`：共享偏好设置、应用状态与设置表面边界
+- `state/pet-suite-profile-boundary.done.md`：桌宠套组、本机应用状态与敏感凭据之间的边界
+- `state/pet-suite-gallery-space.done.md`：每只桌宠套组自己的可分享图库空间边界
+- `state/control-surface.done.md`：控制面或交互入口边界，在本项目中主要指右键菜单、控制台入口与临时编辑表面
+- `ai/ai-gateway.done.md`：AI 接入层总边界；provider 接入、provider 配置、桌宠个性、凭据隔离、聊天运行时事件和 AI 动作意图分别由 `ai/ai-provider-integration.done.md`、`ai/ai-provider-configuration.done.md`、`ai/ai-pet-persona.done.md`、`ai/ai-credential-boundary.done.md`、`ai/ai-chat-runtime-events.done.md`、`ai/ai-pet-action-intents.done.md` 承接
 
 ### `product/`
 

@@ -1,6 +1,6 @@
 # AI Provider Configuration
 
-> 状态：active
+> 状态：done
 > 维护人：qzq
 > 最后更新：2026-04-30
 > 更新触发：AI provider 设置、模型选择、连接测试、诊断字段或配置归属变化
@@ -11,7 +11,7 @@
 
 它的核心结论是：**OpenCode 只作为 provider 管理思路的参考；z-pet 的聊天配置、凭据和诊断必须内建在 z-pet 产品内，不能依赖 OpenCode 的本机配置文件或 auth store。**
 
-这篇文档承接 `ai-provider-integration.md` 的 provider 接入路线和 `ai-credential-boundary.md` 的敏感凭据边界，专门回答“用户在哪里配置 AI、应用保存什么、如何测试连接、失败时如何诊断”。每只桌宠的名字、性格、说话风格和 prompt assembly 边界由 `ai-pet-persona.md` 定义，不属于 app-scoped provider settings。
+这篇文档承接 `ai-provider-integration.done.md` 的 provider 接入路线和 `ai-credential-boundary.done.md` 的敏感凭据边界，专门回答“用户在哪里配置 AI、应用保存什么、如何测试连接、失败时如何诊断”。每只桌宠的名字、性格、说话风格和 prompt assembly 边界由 `ai-pet-persona.done.md` 定义，不属于 app-scoped provider settings。
 
 ## 配置归属
 
@@ -169,10 +169,10 @@ UI 文案应面向普通用户，诊断详情面向排障，但两者都必须�
 
 ## Related Docs
 
-- `docs/architecture/ai/ai-gateway.md`
-- `docs/architecture/ai/ai-provider-integration.md`
-- `docs/architecture/ai/ai-pet-persona.md`
-- `docs/architecture/ai/ai-credential-boundary.md`
-- `docs/architecture/ai/ai-chat-runtime-events.md`
-- `docs/architecture/state/preferences-state.md`
+- `docs/architecture/ai/ai-gateway.done.md`
+- `docs/architecture/ai/ai-provider-integration.done.md`
+- `docs/architecture/ai/ai-pet-persona.done.md`
+- `docs/architecture/ai/ai-credential-boundary.done.md`
+- `docs/architecture/ai/ai-chat-runtime-events.done.md`
+- `docs/architecture/state/preferences-state.done.md`
 - `docs/product/AI桌宠聊天产品说明.md`

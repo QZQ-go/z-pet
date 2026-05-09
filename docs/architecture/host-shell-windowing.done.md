@@ -1,6 +1,6 @@
 # Host Shell / Windowing Architecture
 
-> 状态：active
+> 状态：done
 > 维护人：qzq
 > 最后更新：2026-05-09
 > 更新触发：Tauri 窗口配置、窗口 label、capability 权限、原生命令、asset protocol 或前端窗口控制器边界变化
@@ -113,8 +113,8 @@ Rust 层注册前端可调用命令。与 Host Shell / Windowing 直接相关的
 
 这表示 Host Shell 只提供“本机 app data 素材可以被前端安全读取”的宿主通道。素材路径是否合法、素材属于 built-in / user asset / gallery / suite package 的哪一层，应继续由素材和套组文档约束：
 
-- `docs/architecture/assets/pet-image-manager-design.md`
-- `docs/architecture/assets/pet-suite-package-and-asset-store.md`
+- `docs/architecture/assets/pet-image-manager-design.done.md`
+- `docs/architecture/assets/pet-suite-package-and-asset-store.done.md`
 
 前端偏好设置层对 asset URL 也有输入校验；该校验是应用状态 / 素材边界的防线，不应被 Host Shell 文档解释为素材业务规则来源。
 
@@ -157,4 +157,4 @@ Rust 层注册前端可调用命令。与 Host Shell / Windowing 直接相关的
 - 是否需要同步 `src-tauri/capabilities/default.json` 的 `windows` 或 `permissions`
 - 是否新增了 `src-tauri/src/lib.rs` 中的原生命令
 - 是否把窗口 API 细节泄漏进 runtime、AI、偏好设置或素材业务层
-- 是否需要更新 `docs/architecture/overview.md` 和本文件的代码地图
+- 是否需要更新 `docs/architecture/overview.done.md` 和本文件的代码地图

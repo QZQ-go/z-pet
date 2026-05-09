@@ -1,6 +1,6 @@
 # AI Gateway
 
-> 状态：active
+> 状态：done
 > 维护人：qzq
 > 最后更新：2026-04-30
 > 更新触发：新增 AI 接入代码、引入外部 Agent/Provider、定义应用级 AI 事件或命令、桌宠套组中的 AI 个性配置或本机凭据边界变化
@@ -46,12 +46,12 @@
 
 这个路线拆成六篇长期子文档：
 
-- `docs/architecture/ai/ai-provider-integration.md`：provider / model / SDK adapter / transform 边界
-- `docs/architecture/ai/ai-provider-configuration.md`：z-pet 独立 provider 设置、连接测试和脱敏诊断边界
-- `docs/architecture/ai/ai-pet-persona.md`：suite-scoped 桌宠个性、prompt assembly 和 OpenClaw persona 借鉴边界
-- `docs/architecture/ai/ai-credential-boundary.md`：API key、token 和本机连接凭据边界
-- `docs/architecture/ai/ai-chat-runtime-events.md`：流式文本、情绪建议、动作建议和错误状态如何输出给 UI / runtime
-- `docs/architecture/ai/ai-pet-action-intents.md`：LLM tool/function calling、结构化动作建议、MCP / OpenClaw 外部适配如何统一收口成受控桌宠动作意图
+- `docs/architecture/ai/ai-provider-integration.done.md`：provider / model / SDK adapter / transform 边界
+- `docs/architecture/ai/ai-provider-configuration.done.md`：z-pet 独立 provider 设置、连接测试和脱敏诊断边界
+- `docs/architecture/ai/ai-pet-persona.done.md`：suite-scoped 桌宠个性、prompt assembly 和 OpenClaw persona 借鉴边界
+- `docs/architecture/ai/ai-credential-boundary.done.md`：API key、token 和本机连接凭据边界
+- `docs/architecture/ai/ai-chat-runtime-events.done.md`：流式文本、情绪建议、动作建议和错误状态如何输出给 UI / runtime
+- `docs/architecture/ai/ai-pet-action-intents.done.md`：LLM tool/function calling、结构化动作建议、MCP / OpenClaw 外部适配如何统一收口成受控桌宠动作意图
 
 ## 当前承担的内容
 
@@ -104,13 +104,13 @@ AI Gateway 不应直接负责：
 
 ## Related Docs
 
-- `docs/architecture/ai/ai-provider-integration.md`
-- `docs/architecture/ai/ai-provider-configuration.md`
-- `docs/architecture/ai/ai-pet-persona.md`
-- `docs/architecture/ai/ai-credential-boundary.md`
-- `docs/architecture/ai/ai-chat-runtime-events.md`
-- `docs/architecture/ai/ai-pet-action-intents.md`
-- `docs/architecture/state/pet-suite-profile-boundary.md`
+- `docs/architecture/ai/ai-provider-integration.done.md`
+- `docs/architecture/ai/ai-provider-configuration.done.md`
+- `docs/architecture/ai/ai-pet-persona.done.md`
+- `docs/architecture/ai/ai-credential-boundary.done.md`
+- `docs/architecture/ai/ai-chat-runtime-events.done.md`
+- `docs/architecture/ai/ai-pet-action-intents.done.md`
+- `docs/architecture/state/pet-suite-profile-boundary.done.md`
 - `docs/product/AI桌宠聊天产品说明.md`
 
 ## 维护检查点

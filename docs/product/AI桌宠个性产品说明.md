@@ -9,7 +9,7 @@
 
 这份文档回答的是：**不同桌宠为什么、以及应该如何拥有不同个性。**
 
-它关注用户能感知和编辑的桌宠人格能力，不定义具体 TypeScript schema、prompt assembly、provider 协议、记忆检索算法或 UI 布局。技术边界由 `docs/architecture/ai/ai-pet-persona.md` 承接。
+它关注用户能感知和编辑的桌宠人格能力，不定义具体 TypeScript schema、prompt assembly、provider 协议、记忆检索算法或 UI 布局。技术边界由 `docs/architecture/ai/ai-pet-persona.done.md` 承接。
 
 ## 产品定位
 

@@ -1,6 +1,6 @@
 # AI Pet Action Intents
 
-> 状态：active
+> 状态：done
 > 维护人：qzq
 > 最后更新：2026-04-30
 > 更新触发：LLM tool/function calling、结构化动作建议、MCP / OpenClaw 外部集成、AI 驱动桌宠表情或动作组、Pet Runtime / Orchestrator 接入方式变化
@@ -24,7 +24,7 @@
 
 第一阶段产品路线是 `LLM chat + 受控桌宠情绪 / 动作能力`。AI 聊天应服务于“这只桌宠有生命感”，而不是把 `z-pet` 默认改造成通用 agent 平台。
 
-因此，第一阶段不默认绑定 OpenClaw、MCP server 或完整外部 agent gateway。外部 agent 集成可以作为后续高级模式，但不能阻塞基础聊天和受控动作表现成立。OpenClaw 的 `SOUL.md` / persona 注入经验可作为 `ai-pet-persona.md` 的参考，但不改变本文的动作意图链路。
+因此，第一阶段不默认绑定 OpenClaw、MCP server 或完整外部 agent gateway。外部 agent 集成可以作为后续高级模式，但不能阻塞基础聊天和受控动作表现成立。OpenClaw 的 `SOUL.md` / persona 注入经验可作为 `ai-pet-persona.done.md` 的参考，但不改变本文的动作意图链路。
 
 ## Route Decision
 
@@ -274,12 +274,12 @@ AI 可触发能力应按风险分层：
 
 ## Related Docs
 
-- `docs/architecture/ai/ai-gateway.md`
-- `docs/architecture/ai/ai-provider-integration.md`
-- `docs/architecture/ai/ai-pet-persona.md`
-- `docs/architecture/ai/ai-chat-runtime-events.md`
-- `docs/architecture/runtime/pet-orchestrator-design.md`
-- `docs/architecture/runtime/pet-scheduler-design.md`
-- `docs/architecture/runtime/pet-runtime.md`
-- `docs/architecture/runtime/pet-action-group-contract.md`
+- `docs/architecture/ai/ai-gateway.done.md`
+- `docs/architecture/ai/ai-provider-integration.done.md`
+- `docs/architecture/ai/ai-pet-persona.done.md`
+- `docs/architecture/ai/ai-chat-runtime-events.done.md`
+- `docs/architecture/runtime/pet-orchestrator-design.done.md`
+- `docs/architecture/runtime/pet-scheduler-design.done.md`
+- `docs/architecture/runtime/pet-runtime.done.md`
+- `docs/architecture/runtime/pet-action-group-contract.done.md`
 - `docs/product/AI桌宠聊天产品说明.md`

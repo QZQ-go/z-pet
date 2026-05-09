@@ -1,6 +1,6 @@
 # Pet Action Motion Semantics
 
-> 状态：active
+> 状态：done
 > 维护人：qzq
 > 最后更新：2026-04-24
 > 更新触发：`src/pet-motion-contract.ts` 中的 motion contract 变化、`src/pet-playground-action-review-model.ts` 中的动作定义变化、`src/pet-applied-actions.ts` 的 runtime label 投影变化、`src/pet-action-editor-model.ts` / `src/pet-console-app.ts` 的摘要字段变化、动作预设 token、中文标签、英文显示名或 motion layer 承载方式变化
@@ -281,10 +281,10 @@ runtime 与 preview 不要求逐 DOM 完全一致，但不能把这张表当成�
 
 ## 与其他文档的关系
 
-- `docs/architecture/runtime/pet-action-group-contract.md` 定义动作组 contract、ownership 和 action editor 投影边界
+- `docs/architecture/runtime/pet-action-group-contract.done.md` 定义动作组 contract、ownership 和 action editor 投影边界
 - 本文补足“同一动作在不同层到底该叫什么”的语义命名规则
-- `docs/architecture/runtime/pet-runtime.md` 定义 runtime-aligned preview、unified action item 与 runtime motion layer invariant
-- `docs/architecture/runtime/pet-orchestrator-design.md`、`pet-scheduler-design.md` 继续分别负责行为组织和调度时机
+- `docs/architecture/runtime/pet-runtime.done.md` 定义 runtime-aligned preview、unified action item 与 runtime motion layer invariant
+- `docs/architecture/runtime/pet-orchestrator-design.done.md`、`pet-scheduler-design.done.md` 继续分别负责行为组织和调度时机
 
 如果以后继续拆分 `src/pet-playground-action-review-model.ts` 或 `src/pet-motion-contract.ts`，本文件应更新代码位置，但**不要改变这里已经确立的术语边界**，除非上游 contract 本身真的变化。
 

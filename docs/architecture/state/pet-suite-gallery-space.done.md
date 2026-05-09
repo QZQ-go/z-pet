@@ -1,6 +1,6 @@
 # Pet Suite Gallery Space
 
-> 状态：active
+> 状态：done
 > 维护人：qzq
 > 最后更新：2026-05-09
 > 更新触发：套组图库、图库素材归属、套组导入导出、社区分享或素材替换入口变化
@@ -149,7 +149,7 @@ type SuiteGalleryAssetRef =
 
 ## 与 Package / Asset Store 的关系
 
-`docs/architecture/assets/pet-suite-package-and-asset-store.md` 负责 `.zpet` 包格式、asset payload、installed asset store、hash 校验和 Tauri app data 文件边界。
+`docs/architecture/assets/pet-suite-package-and-asset-store.done.md` 负责 `.zpet` 包格式、asset payload、installed asset store、hash 校验和 Tauri app data 文件边界。
 
 本文只定义 gallery membership 和数据归属：哪些图库条目属于 suite，哪些素材应随 suite package 收集，以及导入后如何恢复为新 suite 的图库空间。
 
@@ -203,8 +203,8 @@ Runtime、orchestrator、scheduler、image manager 和 renderer 不理解 suite 
 
 - `docs/product/桌宠套组产品说明.md`
 - `docs/product/桌宠素材编辑流程.md`
-- `docs/architecture/state/pet-suite-profile-boundary.md`
-- `docs/architecture/state/preferences-state.md`
-- `docs/architecture/assets/pet-suite-package-and-asset-store.md`
-- `docs/architecture/assets/pet-image-manager-design.md`
-- `docs/architecture/runtime/pet-action-group-contract.md`
+- `docs/architecture/state/pet-suite-profile-boundary.done.md`
+- `docs/architecture/state/preferences-state.done.md`
+- `docs/architecture/assets/pet-suite-package-and-asset-store.done.md`
+- `docs/architecture/assets/pet-image-manager-design.done.md`
+- `docs/architecture/runtime/pet-action-group-contract.done.md`

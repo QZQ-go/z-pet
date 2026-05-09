@@ -1,6 +1,6 @@
 # Pet Action Group Contract
 
-> 状态：active
+> 状态：done
 > 维护人：qzq
 > 最后更新：2026-04-22
 > 更新触发：动作组字段变化、scheduler / orchestrator / runtime / image-manager 边界变化、动作编辑动作卡片字段变化
@@ -323,11 +323,11 @@
 
 ## 与现有文档的关系
 
-- `pet-scheduler-design.md` 定义“什么时候可以触发、持续多久、谁能打断谁”
-- `pet-orchestrator-design.md` 定义“允许后到底怎么演，以及如何回退”
-- `pet-image-manager-design.md` 定义“表演语义如何解析成图片结果”
-- `pet-runtime.md` 定义“运行时如何消费这些事实并执行”
-- `pet-action-motion-semantics.md` 定义“action expression、motion preset、base slot label、runtime label 分别叫什么，以及哪些名字不是 canonical facts”
+- `pet-scheduler-design.done.md` 定义“什么时候可以触发、持续多久、谁能打断谁”
+- `pet-orchestrator-design.done.md` 定义“允许后到底怎么演，以及如何回退”
+- `pet-image-manager-design.done.md` 定义“表演语义如何解析成图片结果”
+- `pet-runtime.done.md` 定义“运行时如何消费这些事实并执行”
+- `pet-action-motion-semantics.done.md` 定义“action expression、motion preset、base slot label、runtime label 分别叫什么，以及哪些名字不是 canonical facts”
 - 本文定义“动作组本身最少要包含什么事实，以及这些事实分别属于谁”
 
 因此本文不是替代上述文档，而是把它们在“动作组”这个交叉点上的 contract 收口成单独事实来源。

@@ -1,6 +1,6 @@
 # z-pet 架构总览
 
-> 状态：active
+> 状态：done
 > 维护人：qzq
 > 最后更新：2026-05-09
 > 更新触发：入口链路、核心模块边界、主装配文件、偏好设置边界、桌宠套组 / profile 边界、套组图库空间或 Tauri 壳层接缝变化
@@ -87,7 +87,7 @@
 
 负责“前端怎么获得桌面窗口能力”。
 
-详细边界见 `docs/architecture/host-shell-windowing.md`。
+详细边界见 `docs/architecture/host-shell-windowing.done.md`。
 
 当前主要代码位置：
 
@@ -147,7 +147,7 @@
 - `src/pet-control-surface-settings.ts`：主窗口内嵌设置残留路径的状态编排桥接
 - `src/pet-layout.ts`：主窗口布局合同与窗口尺寸推导
 
-后续维护桌宠套组时，应继续沿用 `docs/architecture/state/pet-suite-profile-boundary.md` 与 `docs/architecture/state/pet-suite-gallery-space.md` 的分层：套组数据和套组图库空间随桌宠切换、复制、导入和导出；窗口布局、主桌宠窗口位置、临时 UI 草稿、本机图库浏览偏好和敏感凭据留在本机应用状态或凭据边界。
+后续维护桌宠套组时，应继续沿用 `docs/architecture/state/pet-suite-profile-boundary.done.md` 与 `docs/architecture/state/pet-suite-gallery-space.done.md` 的分层：套组数据和套组图库空间随桌宠切换、复制、导入和导出；窗口布局、主桌宠窗口位置、临时 UI 草稿、本机图库浏览偏好和敏感凭据留在本机应用状态或凭据边界。
 
 ### 运行时与渲染
 
@@ -191,11 +191,11 @@
 - 新的渲染细节进运行时渲染器或图像相关协作者
 - 新的控制入口进控制面
 - 新的偏好设置结构、迁移与共享逻辑进应用状态 / 偏好设置层
-- 新的桌宠套组、导入导出和敏感凭据分层规则遵守 `pet-suite-profile-boundary.md` 与 `ai-credential-boundary.md`
-- 新的图库归属、可替换候选素材、套组分享素材边界遵守 `pet-suite-gallery-space.md` 与 `pet-suite-package-and-asset-store.md`
-- 新的 LLM provider 接入遵守 `ai-provider-integration.md`，新的聊天流式状态和桌宠表现信号遵守 `ai-chat-runtime-events.md`
-- 新的 AI 驱动桌宠动作、外部 agent 动作调用、MCP / OpenClaw 适配遵守 `ai-pet-action-intents.md`
-- 新的桌面能力进 Tauri 壳层，并同步遵守 `host-shell-windowing.md` 的窗口 label、capability 与原生命令边界
+- 新的桌宠套组、导入导出和敏感凭据分层规则遵守 `pet-suite-profile-boundary.done.md` 与 `ai-credential-boundary.done.md`
+- 新的图库归属、可替换候选素材、套组分享素材边界遵守 `pet-suite-gallery-space.done.md` 与 `pet-suite-package-and-asset-store.done.md`
+- 新的 LLM provider 接入遵守 `ai-provider-integration.done.md`，新的聊天流式状态和桌宠表现信号遵守 `ai-chat-runtime-events.done.md`
+- 新的 AI 驱动桌宠动作、外部 agent 动作调用、MCP / OpenClaw 适配遵守 `ai-pet-action-intents.done.md`
+- 新的桌面能力进 Tauri 壳层，并同步遵守 `host-shell-windowing.done.md` 的窗口 label、capability 与原生命令边界
 
 不要重新把职责揉回装配文件，也不要再把“控制入口”“偏好设置存储”“运行时配置消费”混写成同一层。
 

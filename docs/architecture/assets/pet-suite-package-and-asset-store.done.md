@@ -1,6 +1,6 @@
 # Pet Suite Package / Asset Store
 
-> 状态：active
+> 状态：done
 > 维护人：qzq
 > 最后更新：2026-05-09
 > 更新触发：桌宠套组导入导出格式、用户素材存储、系统内置套组、套组图库空间、图库资产引用或资源解析路径变化
@@ -126,7 +126,7 @@ interface PetSuitePolicy {
 
 ### Suite Gallery Space
 
-`Suite Gallery Space` 表示一只桌宠套组拥有的可分享图库空间。它的完整数据归属由 `docs/architecture/state/pet-suite-gallery-space.md` 定义。
+`Suite Gallery Space` 表示一只桌宠套组拥有的可分享图库空间。它的完整数据归属由 `docs/architecture/state/pet-suite-gallery-space.done.md` 定义。
 
 对 package / asset store 来说，关键规则是：`.zpet` 导出不只收集 active suite 当前动作实际引用到的 user asset，也要收集 active suite gallery space 中的非系统素材。系统素材仍通过稳定 system asset id 引用，不重复写入每个 package。
 
@@ -411,7 +411,7 @@ Runtime 不读取 package，不理解 asset store，也不消费 suite 原始结
 
 当 active suite 改变时，应用状态层应先解析 `SuiteAssetRef`，生成当前运行时需要的 `PetAppearanceConfig`、动作组设置、节奏配置，再交给 runtime、orchestrator、scheduler 和 image manager。
 
-这保持 `docs/architecture/runtime/pet-runtime.md` 与 `docs/architecture/assets/pet-image-manager-design.md` 的既有边界：运行时只执行当前行为和视觉语义，图片管理器只解析已经整理好的素材配置。
+这保持 `docs/architecture/runtime/pet-runtime.done.md` 与 `docs/architecture/assets/pet-image-manager-design.done.md` 的既有边界：运行时只执行当前行为和视觉语义，图片管理器只解析已经整理好的素材配置。
 
 ## 安全约束
 
@@ -504,10 +504,10 @@ Runtime 不读取 package，不理解 asset store，也不消费 suite 原始结
 ## Related Docs
 
 - `docs/product/桌宠套组产品说明.md`
-- `docs/architecture/state/pet-suite-profile-boundary.md`
-- `docs/architecture/state/pet-suite-gallery-space.md`
-- `docs/architecture/state/preferences-state.md`
-- `docs/architecture/assets/pet-image-manager-design.md`
-- `docs/architecture/runtime/pet-runtime.md`
-- `docs/architecture/state/control-surface.md`
-- `docs/architecture/ai/ai-gateway.md`
+- `docs/architecture/state/pet-suite-profile-boundary.done.md`
+- `docs/architecture/state/pet-suite-gallery-space.done.md`
+- `docs/architecture/state/preferences-state.done.md`
+- `docs/architecture/assets/pet-image-manager-design.done.md`
+- `docs/architecture/runtime/pet-runtime.done.md`
+- `docs/architecture/state/control-surface.done.md`
+- `docs/architecture/ai/ai-gateway.done.md`
