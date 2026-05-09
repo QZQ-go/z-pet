@@ -440,14 +440,14 @@ Runtime 不读取 package，不理解 asset store，也不消费 suite 原始结
 
 当前已经存在的相关代码：
 
-- `src/pet-preferences.ts`：当前 `SuiteAssetRef`、`PetSuite`、`PetSuiteLibrary`、`PetGalleryItem`、`PetSuitePackage`、`exportActivePetSuitePackage()`、`importPetSuitePackage()` 的事实位置。第一轮代码改造已经在 preferences / package 层落地 `appearanceRefs`，runtime 仍通过兼容的 `appearanceSources` 消费可加载 URL；`PetPortableSuite` 仍等待补充 suite gallery membership。
-- `src/pet-asset-registry.ts`：当前最小 `AssetRegistry` / resolver 位置，负责把 `default-pet/<slot>` 这类 system asset id 解析成 bundled runtime URL；也支持通过调用方传入的 installed user asset registry 解析 `user:*` 逻辑 ID。真实 user asset registry 的生成、持久化和文件 URL 转换仍等待 app data asset store 落地。
-- `src/pet-installed-asset-store.ts`：installed user asset index 的最小纯数据边界，负责整理本机 user asset 条目、校验 user asset id / mime / size，并投影出 resolver 可消费的 installed user asset registry；真实 app data 文件落盘、Tauri 文件 URL 转换和引用计数仍等待后续 asset store 落地。
-- `src/pet-suite-package-manifest.ts`：portable suite package manifest 的最小纯数据边界，负责创建、解析、序列化和清洗 `.zpet` manifest，校验 package asset refs / assets / suite metadata，并把可分享套组包与本机 installed asset registry 的边界固定下来；后续应补充 suite gallery membership 的序列化与校验。
+- `src/pet-preferences.ts`：当前 `SuiteAssetRef`、`PetSuite`、`PetSuiteLibrary`、`PetGalleryItem`、`PetSuitePackage`、`PetPortableSuite`、`exportActivePetSuitePackage()`、`importPetSuitePackage()` 的事实位置。preferences / package 层已经保留 `appearanceRefs`、动作组 refs、suite gallery membership 和 AI persona；runtime 仍通过解析后的运行时配置消费可加载 URL。
+- `src/pet-asset-registry.ts`：当前最小 `AssetRegistry` / resolver 位置，负责把 `default-pet/<slot>` 这类 system asset id 解析成 bundled runtime URL；也支持通过调用方传入的 installed user asset registry 解析 `user:*` 逻辑 ID。真实 user asset registry 由 app data asset store 读取 index 后投影产生。
+- `src/pet-installed-asset-store.ts`：installed user asset index 的最小纯数据边界，负责整理本机 user asset 条目、校验 user asset id / mime / size / image size，并投影出 resolver 可消费的 installed user asset registry；文件落盘、Tauri 文件 URL 转换和引用清理由 app data asset store 与 Tauri driver 承接。
+- `src/pet-suite-package-manifest.ts`：portable suite package manifest 的最小纯数据边界，负责创建、解析、序列化和清洗 `.zpet` manifest，校验 package asset refs / assets / suite metadata / suite gallery membership，并把可分享套组包与本机 installed asset registry 的边界固定下来。
 - `src/pet-suite-package-bundle.ts`：portable suite package bundle 的纯 TypeScript 校验层，负责在 zip、Tauri filesystem 或 UI 介入前，把已清洗的 manifest 与内存中的 package asset payload 对齐，校验 package refs、metadata 与 payload 一致性，并返回确定性的 bundle 结果或 `null`；它不读取文件、不计算 hash、不安装素材，也不触碰 suite library 状态。
 - `src/pet-suite-package-archive.ts`：portable `.zpet` archive 的纯 TypeScript zip reader / writer，负责把 `PetSuitePackageBundle` 序列化为包含 `manifest.json` 与 `assets/*` 的 archive bytes，并从 archive bytes 读回 manifest 与 asset payload 后复用 manifest / bundle 层校验；它不负责文件选择、Tauri 文件系统、导入 staging、hash 计算或安装到 app data asset store。
-- `src/pet-suite-package-import.ts`：portable `.zpet` import staging 的最小编排边界，负责解析 archive bundle，把 manifest 中的 `package` asset refs 安装为 `user:imported/<package-id>/<asset-id>`，再把重写后的 portable suite 交给 `importPetSuitePackage()` 追加为新的本地 suite；后续应恢复导入包中的 suite gallery membership。当前已保证无效 archive、无效 package id 或安装异常会返回 `null`，不会改变 active suite；若导入过程中后续 asset 安装失败，会清理本次已经写入的 imported asset。
-- `src/pet-suite-package-export.ts`：portable `.zpet` export 的最小服务边界，负责从 active suite 收集实际使用到的 user asset refs，通过注入的 export driver 读取 installed asset bytes，计算 sha256 / size / mime，生成 manifest assets 与 package asset payload，并复用 archive writer 输出 `.zpet` bytes；后续应扩展为收集 suite gallery space 中的 user/imported assets。真实控制台按钮、保存对话框和 Tauri app data bytes 读取 driver 仍等待后续 UI / Tauri wiring 落地。
+- `src/pet-suite-package-import.ts`：portable `.zpet` import staging 的最小编排边界，负责解析 archive bundle，把 manifest 中的 `package` asset refs 安装为 `user:imported/<package-id>/<asset-id>`，把 appearance refs、动作组 refs 与 gallery items 重写成本机 user refs，再追加为新的本地 suite。当前已保证无效 archive、无效 package id 或安装异常会返回 `null`，不会改变 active suite；若导入过程中后续 asset 安装失败，会清理本次已经写入的 imported asset。重复导入同内容包且已存在匹配 imported suite 时，会直接返回当前 preferences，避免继续追加重复素材空间。
+- `src/pet-suite-package-export.ts`：portable `.zpet` export 的最小服务边界，负责从 active suite 的 appearance refs、动作组 refs 与 suite gallery space 收集 user/imported asset refs，通过注入的 export driver 读取 installed asset bytes，计算 sha256 / size / mime，生成 manifest assets 与 package asset payload，并复用 archive writer 输出 `.zpet` bytes。
 - `src/pet-app-data-asset-store.ts`：app data asset store 的文件层编排边界，负责通过注入的 app data driver 读取 / 清洗 installed asset index，把已校验的 upload 或 imported package asset bytes 写入确定性相对路径，并同步持久化 resolver 可消费的 installed asset index；安装前会校验 PNG / WebP 文件头与图片尺寸，并把新安装 asset 的 `imageSize` 写入 index；当 driver 支持 staging 时，安装会先写入 staging，再 commit 到正式 asset path，index 持久化失败时会回滚刚 commit 的 asset 文件并清理 staging；同时提供按 `PetSuiteLibrary` 统计 user asset 引用、按 asset id 删除文件与 index 记录、以及只清理未被 suite appearance / gallery membership / 旧 src 字段引用的孤儿 asset 的 GC 入口。
 - `src/pet-tauri-app-data-asset-store.ts` 与 `src-tauri/src/lib.rs`：当前 Tauri app data driver 与 Rust command 边界，负责把 asset store 相对路径写入 `AppLocalData/pet-images/`，返回绝对文件路径，并通过 Tauri v2 `assetProtocol` / `convertFileSrc()` 生成 webview 可加载 URL；Tauri 文件层支持 `pet-images/.staging/<staging-id>/...` 临时写入、同根 `rename` commit、staging 清理，并继续拒绝路径逃逸与 symlink；`src-tauri/tauri.conf.json` 将 asset protocol scope 限制在 `$APPLOCALDATA/pet-images/**`。
 - `src/pet-preferences-service.ts`：当前 suite CRUD、active suite 切换与局部更新入口。
@@ -460,7 +460,6 @@ Runtime 不读取 package，不理解 asset store，也不消费 suite 原始结
 
 当前仍缺失的长期代码边界包括：
 
-- `.zpet` export 的控制台入口、保存对话框和真实 Tauri app data bytes 读取 driver。
 - `.zpet` import 流水线中的 package 级 staging 事务：当前是每个 asset install 各自 staging + commit，并在导入失败时删除本次已 commit 的 imported asset；长期可进一步升级为整包资源先全部写入同一个 staging 事务，再批量 commit。
 
 ## Non-goals

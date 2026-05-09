@@ -2,7 +2,7 @@
 
 > 状态：active
 > 维护人：qzq
-> 最后更新：2026-05-02
+> 最后更新：2026-05-09
 > 更新触发：桌宠套组、套组图库空间、套组切换、套组导入导出、跨用户分享、AI 配置或敏感凭据边界变化
 
 ## 职责
@@ -14,7 +14,7 @@
 1. 哪些数据属于一只可切换、可导入导出的桌宠套组
 2. 哪些数据只能留在当前用户设备或当前应用会话中
 3. 套组导入、导出、复制和切换时，各层应如何保持边界
-4. 未来 AI 个性配置与本机敏感凭据如何拆分
+4. AI 个性配置与本机敏感凭据如何拆分
 
 它不负责定义具体 UI 布局、公开分享市场、云同步协议或某个 provider 的私有 AI 通信细节。
 
@@ -178,7 +178,7 @@
 
 ## 与 AI Gateway 的边界
 
-未来 AI 能力必须拆分为两类配置：
+AI 能力必须拆分为两类配置：
 
 ### Shareable AI Persona Config
 
@@ -245,22 +245,23 @@
 
 ## 当前代码位置
 
-当前还没有正式的套组实现。相关现有边界如下：
+当前套组实现已经落地在统一 suite library 模型上。相关现有边界如下：
 
-- `src/pet-preferences.ts`：当前单份偏好设置的编解码、默认值、sanitize 和兼容旧字段
-- `src/pet-preferences-service.ts`：当前应用内偏好设置快照、订阅、局部更新和回写
-- `src/pet-app.ts`：主桌宠窗口把偏好设置投影给 runtime
-- `src/pet-console-app.ts`：当前控制台和动作编辑编辑表面，包含动作组编辑、图库展示和 traits 草稿
-- `src/pet-action-editor-model.ts`：动作组的控制台可编辑投影
-- `src/pet-gallery-preview-app.ts`：图库预览与命名写回
-- `src/pet-gallery-import.ts`：前端侧图库导入封装
-- `src-tauri/src/lib.rs`：当前图库 reimport 原生命令
-- `src/pet-bundled-assets.ts`：系统内置素材来源
-- `docs/architecture/ai/ai-gateway.md`：未来 AI 接入边界
-- `docs/architecture/ai/ai-provider-integration.md`：未来 LLM provider 接入路线
-- `docs/architecture/ai/ai-pet-persona.md`：未来 AI persona 与 prompt assembly 边界
-- `docs/architecture/ai/ai-credential-boundary.md`：未来 AI credential-scoped data 边界
-- `docs/architecture/ai/ai-chat-runtime-events.md`：未来 AI 聊天事件与运行时信号边界
+- `src/pet-preferences.ts`：`PetSuite`、`PetSuiteLibrary`、suite-scoped `galleryItems`、AI persona、package import/export、默认值、sanitize 和兼容旧字段的主要事实位置。
+- `src/pet-preferences-service.ts`：应用内偏好设置快照、订阅、局部更新和回写；负责 suite CRUD、active suite 切换、图库 membership 更新、动作组编辑写回与删除护栏。
+- `src/pet-app.ts`：主桌宠窗口把 active suite 投影为 runtime-facing config。
+- `src/pet-console-app.ts`：控制台套组管理、动作编辑、图库展示、AI/persona 设置与 `.zpet` 导入导出入口。
+- `src/pet-action-editor-model.ts`：动作组的控制台可编辑投影。
+- `src/pet-suite-package-manifest.ts`、`src/pet-suite-package-export.ts`、`src/pet-suite-package-import.ts`：portable `.zpet` manifest、导出 archive、导入 staging 与 suite gallery membership 恢复边界。
+- `src/pet-app-data-asset-store.ts`、`src/pet-tauri-app-data-asset-store.ts`、`src-tauri/src/lib.rs`：app data asset store、Tauri 文件写入 / staging / asset protocol 与原生命令边界。
+- `src/pet-gallery-preview-app.ts`：图库预览与命名写回。
+- `src/pet-gallery-import.ts`：前端侧本机图库导入封装。
+- `src/pet-bundled-assets.ts`：系统内置素材来源。
+- `docs/architecture/ai/ai-gateway.md`：AI 接入总边界。
+- `docs/architecture/ai/ai-provider-integration.md`：LLM provider 接入路线。
+- `docs/architecture/ai/ai-pet-persona.md`：AI persona 与 prompt assembly 边界。
+- `docs/architecture/ai/ai-credential-boundary.md`：AI credential-scoped data 边界。
+- `docs/architecture/ai/ai-chat-runtime-events.md`：AI 聊天事件与运行时信号边界。
 
 ## Non-goals
 

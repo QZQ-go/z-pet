@@ -2,7 +2,7 @@
 
 > 状态：active
 > 维护人：qzq
-> 最后更新：2026-05-02
+> 最后更新：2026-05-09
 > 更新触发：套组图库、图库素材归属、套组导入导出、社区分享或素材替换入口变化
 
 ## 职责
@@ -169,12 +169,12 @@ Runtime、orchestrator、scheduler、image manager 和 renderer 不理解 suite 
 
 当前相关代码位置：
 
-- `src/pet-preferences.ts`：当前 `PetSuite.galleryItems`、`PetGalleryItem`、suite library 和 package import/export 的主要事实位置；`PetPortableSuite` 尚未包含 gallery membership。
+- `src/pet-preferences.ts`：当前 `PetSuite.galleryItems`、`PetGalleryItem`、suite library 和 package import/export 的主要事实位置；`PetPortableSuite` 已包含 suite gallery membership，并由 `exportActivePetSuitePackage()` / `importPetSuitePackage()` 保留。
 - `src/pet-preferences-service.ts`：当前 `updateActiveSuiteGalleryItems()` 会把图库变更写回 active suite，并同步 active suite 投影。
-- `src/pet-suite-package-manifest.ts`：当前 portable manifest 尚未包含 suite gallery membership。
-- `src/pet-suite-package-export.ts`：当前 export 服务需要从“实际使用的 user asset refs”扩展到“suite gallery space 中的 user/imported assets”。
-- `src/pet-suite-package-import.ts`：当前 import 服务需要在创建新 suite 时恢复导入包中的 gallery items。
-- `src/pet-console-app.ts`：控制台中的图库展示与动作编辑素材选择入口。
+- `src/pet-suite-package-manifest.ts`：当前 portable manifest 已包含 suite gallery membership，并会把 gallery item 中的 user refs 重写为 package refs。
+- `src/pet-suite-package-export.ts`：当前 export 服务会收集 active suite gallery space 中的 user/imported assets，并把 appearance refs、动作组 refs 与图库 refs 统一打包为 portable package assets。
+- `src/pet-suite-package-import.ts`：当前 import 服务会把 manifest 中的 gallery items 恢复到新导入 suite 的 gallery membership，并把 package refs 重写成本机 user refs。
+- `src/pet-console-app.ts`：控制台中的图库展示与动作编辑素材选择入口；图库主列表使用 active suite 的 gallery items，默认系统素材只在默认套组或 picker fallback 中出现，且 user gallery item 已有删除菜单与 locked 状态。
 - `src/pet-gallery-preview-app.ts`：图库详情和命名写回入口。
 
 ## Non-goals

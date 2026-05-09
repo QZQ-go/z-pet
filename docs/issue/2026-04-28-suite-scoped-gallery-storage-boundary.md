@@ -1,25 +1,35 @@
 # Suite-scoped Gallery Storage Boundary Issue
 
-> 状态：active
+> 状态：active（剩余历史重复数据清理）
 > 日期：2026-04-28
 > 关联架构：`docs/architecture/assets/pet-suite-package-and-asset-store.md`、`docs/architecture/state/pet-suite-profile-boundary.md`、`docs/architecture/state/preferences-state.md`
 > 触发场景：重复导入 `/Users/qzq/Desktop/Q版甘雨.zpet` 后，图库中出现多套内容相同的甘雨素材
 
-## 2026-04-28 复核结论
+## 2026-05-09 复核结论
 
-本问题已按当前代码重新核验：问题真实存在，根因仍是“可见图库 membership 只有全局数组 + `suiteId` 过滤，而不是 suite 自己拥有素材空间”。
+本问题的大部分架构边界已经落地：`PetSuite.galleryItems` 已成为 suite-owned gallery membership；portable manifest / import / export 已包含 suite gallery space；控制台图库主列表按 active suite 投影；删除入口已经从“暂不支持”升级为删除当前 suite membership，并通过 usage state 禁用被引用素材。
 
-后续实现计划已更新到 `docs/superpowers/plans/2026-04-28-suite-scoped-gallery-storage.md`。实现时必须额外守住三条边界：
+当前仍保留为 active 的原因是：历史重复导入造成的已存在重复 suites / imported asset groups 尚未做一次性迁移、合并或清理。后续工作应集中在 Phase 5 的历史数据治理，而不是继续把 suite gallery ownership 当作未落地前提。
 
-- `PetGalleryItem` 需要稳定 asset identity（例如 `assetId`）；不能继续用 `src` 作为删除 / 锁定主身份。
-- 如果给 `PetSuite` 增加 `galleryItems`，必须把 `PetPortableSuite` 改为显式 export-safe schema，避免 `.zpet` 导出意外携带未使用的整套图库 membership。
-- 删除保护必须同时考虑 `appearanceRefs` 和当前仍存在的 legacy `appearanceSources` 写入路径；否则动作编辑 picker 写入的素材可能漏判 active / locked。
+当前已经守住的关键边界：
+
+- `PetGalleryItem` 已有 `assetId` 可作为 installed user asset 的稳定身份；兼容期仍保留 `src` 回退。
+- `PetSuite` 与 `PetPortableSuite` 都包含 `galleryItems`，`.zpet` manifest 也显式包含 suite gallery membership。
+- 删除保护已经通过 `collectGalleryAssetUsage()` / `resolveGalleryItemUsage()` 扫描 suite refs，并在控制台中显示 locked 状态。
+- `.zpet` 重复导入同内容包且已存在匹配 imported suite 时，会直接返回当前 preferences，避免继续追加新的可见素材空间。
 
 ## 已落地阶段
 
+- Phase 1：重复导入入口已加护栏；同内容 package 已存在匹配 imported suite 时不再追加新 suite / gallery membership。
 - Phase 2：`PetSuite.galleryItems` 已成为可见图库 membership 的事实来源。`PetPreferences.galleryItems` 与 `localAppState.galleryItems` 只保留为当前 active suite 的兼容投影。
-- Phase 3：imported / user suite 的图库主列表不再把 active appearance fallback 当作普通图库素材渲染。active 或被引用状态改由 gallery usage state 表达。
-- Phase 4：图库删除只移除未锁定的 active-suite membership，不删除 app data 文件。被 `appearanceRefs` 或 legacy `appearanceSources` 引用的素材会在 UI 中禁用删除，直到引用被解除。
+- Phase 3：imported / user suite 的图库主列表不再把 active appearance fallback 当作普通图库素材渲染。默认系统素材只在默认套组主图库或 picker fallback 中出现，active / locked 状态由 gallery usage state 表达。
+- Phase 4：图库删除只移除未锁定的 active-suite membership，不删除 app data 文件。被 suite refs 或 gallery membership 引用的素材会在 UI 中禁用删除，直到引用被解除；app data asset store 另有 orphan GC 入口处理未引用文件。
+
+## 剩余问题
+
+- Phase 5 尚未完成：需要识别旧数据中同名 / 同 manifest asset hash set 的重复 imported suites。
+- 对重复 imported asset groups 做 storage-level dedupe 前，仍需要确认没有用户自定义命名、独立使用或历史引用差异。
+- 若要提供一键清理，应优先做成可预览、可撤销或至少保守的维护入口，而不是启动时自动删除。
 
 ## 现象
 
@@ -45,91 +55,75 @@
 
 ## 当前代码事实
 
-### 1. Gallery 仍是全局集合
+### 1. Gallery membership 已归属 suite
 
-`src/pet-preferences.ts` 中同时存在：
+`src/pet-preferences.ts` 中的 `PetSuite.galleryItems` 是当前 suite-owned gallery membership 的事实位置。
 
-- `PetPreferences.galleryItems`
-- `PetPreferences.localAppState.galleryItems`
+顶层 `PetPreferences.galleryItems` 和 `PetPreferences.localAppState.galleryItems` 仍存在，但它们现在是 active suite 的兼容投影、旧数据迁移来源或 UI 同步辅助，不再是跨套组全局图库事实。
 
-`sanitizePetPreferences()` 会从 `localAppState.galleryItems` 投影出顶层 `galleryItems`。`savePetPreferences()` 又通过 `synchronizeLocalAppStateInput()` 把顶层 `galleryItems` 镜像回 `localAppState`。
+`src/pet-preferences-service.ts` 的 `setGalleryItems()`、`setGalleryItemUserImageName()` 和 `deleteGalleryItem()` 都通过 `updateActiveSuiteGalleryItems()` 写回 active suite，再同步 active suite 投影。
 
-`src/pet-preferences-service.ts` 的 `setGalleryItems()`、`setGalleryItemUserImageName()` 也会同时写顶层和 `localAppState`。
-
-因此，虽然 `PetGalleryItem` 有可选 `suiteId`，但图库事实仍然是一个全局数组，而不是 `PetSuite` 自己拥有的素材库。
-
-### 2. Suite 只保存当前使用引用，不拥有图库空间
+### 2. Suite 已拥有图库空间
 
 `PetSuite` 当前保存：
 
 - `appearanceRefs`
 - `appearanceSources`
 - `actionEditorActionGroupSettings`
+- `actionGroups`
 - `createdActionGroups`
+- `removedActionEditorActionGroupIds`
+- `galleryItems`
+- `aiPersona`
 
-它没有保存 suite-scoped gallery membership / material list。
+这意味着“这只套组实际使用哪些素材”和“这只套组素材库里有哪些候选素材”已经可以同时归属于 suite。
 
-这导致当前套组“实际使用哪些素材”与“这只套组素材库里有哪些素材”混在一起：前者在 suite refs 中，后者散落在全局 `galleryItems` 中靠 `suiteId` 过滤。
-
-### 3. `.zpet` 导入同时追加 suite 与全局 gallery
+### 3. `.zpet` 导入恢复 suite gallery membership
 
 `src/pet-suite-package-import.ts` 当前导入流程会：
 
 1. 解析 `.zpet` archive；
-2. 把 package assets 安装为 `user:imported/<package-id>/<asset-id>`；
-3. 把 package refs 重写成本机 user refs；
-4. 通过 `importPetSuitePackage()` 追加一个新 suite；
-5. 通过 `createImportedSuiteGalleryItems()` 生成一批 `PetGalleryItem`；
-6. 把这些 gallery items 追加到 `preferences.galleryItems` 和 `preferences.localAppState.galleryItems`。
+2. 检查同内容 package assets 是否已安装，并在已有匹配 imported suite 时直接返回当前 preferences；
+3. 把 package assets 安装为 `user:imported/<package-id>/<asset-id>`；
+4. 把 appearance refs、动作组 refs 与 gallery item refs 重写成本机 user refs；
+5. 通过 `importPetSuitePackage()` 追加一个新 suite；
+6. 通过 `createImportedSuiteGalleryItems()` 把 manifest 中的 suite gallery membership 恢复到新 suite。
 
-也就是说，导入包既创建 suite，又污染全局图库集合。重复导入时，如果 `packageId` 不同，就会得到另一批视觉相同但身份不同的 assets / gallery items / suite。
+导入包不再把素材追加成一个独立全局图库集合。
 
-### 4. SYSTEM / fallback 是派生展示，不是素材库事实
+### 4. SYSTEM / fallback 已收窄为展示兜底
 
-`src/pet-console-app.ts` 的 `createSystemGalleryItems()` 会从当前 active appearance 派生 system gallery cards。
+`src/pet-console-app.ts` 的主图库使用 active suite 的 `galleryItems`。默认系统素材只在默认套组主图库或动作编辑 picker fallback 中出现。
 
-这些 system cards 的设计初衷是让当前运行时使用的素材在图库 / picker 中有可见 fallback。但它们不是持久化的 gallery item，也不属于当前 suite 的素材空间。
+当 imported / user suite 使用 user asset 时，图库不再额外平铺一套由 active appearance 派生的 SYSTEM fallback card 来代表同一张图。
 
-当 active appearance 已经引用了 imported user asset 时，再把它派生成 SYSTEM card，就会让同一张图看起来像两套素材：
+### 5. 删除与锁定语义已落地第一层
 
-- 一套 user/imported gallery item；
-- 一套由 active appearance 派生出来的 SYSTEM fallback item。
+`src/pet-console-app.ts` 会为 user gallery card 渲染删除菜单；被引用素材显示 locked badge 并禁用删除。
 
-这属于显示层兜底和素材管理视图混用。
+`src/pet-preferences-service.ts` 的 `deleteGalleryItem()` 会先用 usage state 判断 locked，只有未锁定时才移除 active suite gallery membership。
 
-### 5. 删除与锁定语义尚未实现
+`src/pet-app-data-asset-store.ts` 提供 `collectAppDataAssetReferenceCounts()` 与 orphan GC 入口，用于后续清理未被 suite appearance / gallery membership / legacy src 字段引用的 app data asset 文件。
 
-`src/pet-console-app.ts` 目前只对 user gallery card 渲染 `data-gallery-action="delete"`，点击后只显示“暂不支持删除”的 toast。
-
-当前没有：
-
-- gallery item 删除服务；
-- asset 引用扫描；
-- active / locked badge；
-- 引用中素材的删除保护；
-- 无引用孤儿素材的安全清理流程。
-
-动作编辑 picker 中已有 current / applied 的临时 UI 状态，但它还没有提升为图库素材级引用状态。
-
-## 根因分类
+## 原始根因分类（已大部分修复）
 
 这不是单一渲染 bug，而是数据边界错位。
 
 ### 架构层根因
 
-可见图库空间没有真正归属于 suite。当前实现用全局 `localAppState.galleryItems` 加可选 `suiteId` 来模拟 suite 过滤。
+原始问题是可见图库空间没有真正归属于 suite，而是用全局 `localAppState.galleryItems` 加可选 `suiteId` 来模拟 suite 过滤。当前已通过 `PetSuite.galleryItems` 收口。
 
 ### 导入层根因
 
-`.zpet` 导入把 package assets 安装成新的本机 `packageId`，再追加 suite 和全局 gallery items。重复导入同一包时，如果没有稳定内容身份或 package membership 去重，就会不断增加视觉相同的新素材集。
+原始问题是 `.zpet` 导入把 package assets 安装成新的本机 `packageId`，再追加 suite 和全局 gallery items。当前重复导入入口已加同内容包识别和匹配 imported suite 护栏；历史重复数据仍待迁移处理。
 
 ### 展示层根因
 
-图库面板把 user gallery items 与 active appearance 派生出的 system fallback items 平铺在一起。fallback 保护运行时安全的职责，被暴露成了素材管理列表中的另一套素材。
+原始问题是图库面板把 user gallery items 与 active appearance 派生出的 system fallback items 平铺在一起。当前 imported / user suite 主图库已不再平铺 active appearance fallback。
 
 ### 删除层根因
 
-没有 asset reference / usage graph，因此无法表达“这张图正在被动作组使用，不能删”。缺少这个锁定模型后，系统只能依赖 fallback 可见项来避免引用断裂，这进一步放大了重复展示。
+原始问题是没有 asset reference / usage graph，因此无法表达“这张图正在被动作组使用，不能删”。当前已经有 suite refs usage state、locked UI 和 membership 删除护栏；底层文件清理继续由 app data asset store 的引用计数 / GC 边界承接。
 
 ## 正确目标模型
 
@@ -192,17 +186,17 @@ Fallback 不应作为常规图库素材显示。
 
 但不应长期生成一套 SYSTEM 可见素材与 user 素材并列。
 
-## 分期修复建议
+## 分期状态与剩余建议
 
-### Phase 1：冻结继续恶化并修复重复导入入口
+### Phase 1：冻结继续恶化并修复重复导入入口（已落地）
 
 目标：同一 `.zpet` 重复导入不再产生新的可见素材集。
 
-建议：
+已落地：
 
 - 以 package manifest assets 的 `sha256 + mime + size + package asset id` 识别同包；
-- 已存在同包 suite / gallery membership 时，导入应返回已有结果或提示已导入；
-- 避免继续追加新的 `user:imported/<new-package-id>/...` 与 `suite-N-gallery-*`；
+- 已存在同包 imported asset 且已有匹配 imported suite 时，导入直接返回当前 preferences；
+- 避免继续追加新的 `user:imported/<new-package-id>/...` 与重复 suite gallery membership；
 - 对已有重复数据暂不自动删除，避免误删用户内容。
 
 验证方向：
@@ -211,16 +205,16 @@ Fallback 不应作为常规图库素材显示。
 - 重复导入同一 archive 不新增 gallery items；
 - 重复导入同一 archive 不新增 app data asset writes。
 
-### Phase 2：引入 suite-scoped gallery membership
+### Phase 2：引入 suite-scoped gallery membership（已落地）
 
 目标：让每个 suite 真正拥有自己的图库素材空间。
 
-建议：
+已落地：
 
-- 在 `PetSuite` 中引入 suite-scoped gallery 字段或等价 membership 表；
-- `.zpet` 导入只向新 suite 的 gallery membership 写入素材；
+- 在 `PetSuite` 中引入 suite-scoped `galleryItems`；
+- `.zpet` 导入会向新 suite 的 gallery membership 写入素材；
 - 上传素材时默认写入当前 active suite 的 gallery；
-- `PetPreferences.localAppState.galleryItems` 逐步降级为 legacy / migration 输入，不再作为图库事实来源。
+- `PetPreferences.localAppState.galleryItems` 已降级为 legacy / migration 输入和 active suite 投影，不再作为图库事实来源。
 
 验证方向：
 
@@ -229,15 +223,15 @@ Fallback 不应作为常规图库素材显示。
 - 导入包不污染其他 suite 的 gallery；
 - 复制 suite 时复制 membership，但不复制底层文件。
 
-### Phase 3：移除可见 SYSTEM fallback 套组
+### Phase 3：移除可见 SYSTEM fallback 套组（已落地第一层）
 
 目标：把 active appearance fallback 从“可见素材集”改为“引用状态 / 只读提示”。
 
-建议：
+已落地：
 
-- 图库主列表不再平铺 `createSystemGalleryItems(active appearance)` 生成的所有卡片；
+- imported / user suite 图库主列表不再平铺 `createSystemGalleryItems(active appearance)` 生成的所有卡片；
 - system built-in assets 只在默认系统素材库或 picker fallback 中出现；
-- 如果当前 refs 使用某 asset，则在对应 suite gallery item 上显示 active / locked；
+- 如果当前 refs 使用某 asset，则在对应 suite gallery item 上显示 locked；
 - 只有缺失 membership 的引用才显示只读 fallback，而不是整套 SYSTEM 素材。
 
 验证方向：
@@ -246,17 +240,17 @@ Fallback 不应作为常规图库素材显示。
 - active suite 使用的图显示 active/locked；
 - 默认系统素材仍可恢复 / 可选，但不污染 imported suite gallery。
 
-### Phase 4：实现删除保护与引用扫描
+### Phase 4：实现删除保护与引用扫描（已落地第一层）
 
 目标：删除行为符合用户心智，且不破坏动作组。
 
-建议：
+已落地：
 
-- 增加引用扫描 helper，收集所有 suite 的 `appearanceRefs` 与未来 action-level refs；
-- gallery card 渲染 active / locked badge；
+- 增加 usage helper，收集 suite refs 并解析 gallery item locked 状态；
+- gallery card 渲染 locked badge；
 - locked item 禁用删除，并解释“先解除动作组引用”；
 - 未锁定 item 可从当前 suite gallery 删除；
-- 底层 asset 文件只在无 membership 且无 refs 时进入清理候选。
+- app data asset store 按 suite library 统计引用，未被 membership 或 refs 使用的底层 asset 文件可进入 GC 候选。
 
 验证方向：
 
@@ -266,7 +260,7 @@ Fallback 不应作为常规图库素材显示。
 - 删除未引用素材不会影响 runtime；
 - 删除 suite 时不会误删其他 suite 仍引用的底层 asset。
 
-### Phase 5：迁移已有重复数据
+### Phase 5：迁移已有重复数据（剩余）
 
 目标：清理历史导入造成的重复 visible material set，同时保留用户可恢复路径。
 
@@ -288,7 +282,7 @@ Fallback 不应作为常规图库素材显示。
 
 - 不应继续用 `src` 去重作为主要方案。它只能临时减少重复显示，不能解决身份、删除和迁移问题。
 - 不应把 active appearance 生成的 fallback 当作图库事实。
-- 不应在没有引用扫描的情况下实现真实删除。
+- 不应绕过已有引用扫描实现真实删除。
 - 不应直接清理 app data imported 文件夹中的重复包，除非先确认所有 suite refs 与 gallery membership 已迁移。
 
 ## 验证总清单
@@ -302,7 +296,7 @@ Fallback 不应作为常规图库素材显示。
 - locked 素材不可删除；
 - 解除引用后才可删除；
 - 删除 gallery membership 不等同于立即删除底层 asset 文件；
-- 导出仍只打包当前 suite 实际需要恢复表现的 user assets。
+- 导出应打包当前 suite gallery space 中的非系统素材，并补充打包实际引用但缺少 gallery item 的 user assets。
 
 ## 非范围
 
