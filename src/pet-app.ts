@@ -267,6 +267,8 @@ export function mountPetApp(
 		storage: preferencesStorage,
 	});
 	const initialPreferences = preferencesService.getSnapshot();
+	const savedWindowPosition =
+		initialPreferences.localAppState.petWindowPosition;
 	const state = createPetState();
 	const maxPetScale = resolveMaxPetScaleForScreenHeight(
 		window.screen?.availHeight ?? 0,
@@ -445,6 +447,11 @@ export function mountPetApp(
 	const mountedCancelResizeAction = cancelResizeAction;
 	const mountedResizeHandles = resizeHandles;
 	let lastAppliedWindowLayout: LogicalSizeValue | null = null;
+	if (savedWindowPosition) {
+		void windowController
+			.setWindowOuterPosition?.(savedWindowPosition)
+			.catch(() => {});
+	}
 	const visualFrameController = createPetVisualFrameController({
 		root,
 		stage: mountedStage,
@@ -735,6 +742,9 @@ export function mountPetApp(
 
 	void runtime.dispatch({ type: "set-interactive", interactive: false });
 	void windowController.onFocusChanged(() => {});
+	void windowController.onMoved?.((position) => {
+		preferencesService.setPetWindowPosition(position);
+	});
 	void windowController.onScaleChanged?.(() => {
 		applyPetScale(currentPetScale);
 		refreshVisualBounds(currentMode);

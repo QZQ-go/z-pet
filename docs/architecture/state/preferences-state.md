@@ -2,7 +2,7 @@
 
 > 状态：active
 > 维护人：qzq
-> 最后更新：2026-05-02
+> 最后更新：2026-05-09
 > 更新触发：偏好设置结构变化、桌宠套组 / profile 数据边界变化、套组图库空间、设置入口变化、跨窗口同步方式变化、默认值 / sanitize / migration 规则变化
 
 ## 职责
@@ -28,6 +28,7 @@
 - `galleryItems`（长期应视为 active suite gallery space 的投影或旧数据迁移入口）
 - `gallerySystemItemNames`
 - `dividerPercent`
+- `localAppState.petWindowPosition`（主桌宠窗口在本机桌面的上次位置，不随套组导出）
 
 这些字段的共同点是：
 

@@ -2,7 +2,7 @@
 
 > 状态：active
 > 维护人：qzq
-> 最后更新：2026-05-02
+> 最后更新：2026-05-09
 > 更新触发：入口链路、核心模块边界、主装配文件、偏好设置边界、桌宠套组 / profile 边界、套组图库空间或 Tauri 壳层接缝变化
 
 ## 一句话概括
@@ -147,7 +147,7 @@
 - `src/pet-control-surface-settings.ts`：主窗口内嵌设置残留路径的状态编排桥接
 - `src/pet-layout.ts`：主窗口布局合同与窗口尺寸推导
 
-后续维护桌宠套组时，应继续沿用 `docs/architecture/state/pet-suite-profile-boundary.md` 与 `docs/architecture/state/pet-suite-gallery-space.md` 的分层：套组数据和套组图库空间随桌宠切换、复制、导入和导出；窗口布局、临时 UI 草稿、本机图库浏览偏好和敏感凭据留在本机应用状态或凭据边界。
+后续维护桌宠套组时，应继续沿用 `docs/architecture/state/pet-suite-profile-boundary.md` 与 `docs/architecture/state/pet-suite-gallery-space.md` 的分层：套组数据和套组图库空间随桌宠切换、复制、导入和导出；窗口布局、主桌宠窗口位置、临时 UI 草稿、本机图库浏览偏好和敏感凭据留在本机应用状态或凭据边界。
 
 ### 运行时与渲染
 

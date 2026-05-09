@@ -3,7 +3,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createDefaultPetAppearanceConfig } from './pet-appearance';
 import type { PetHitTester } from './pet-hit-test';
-import { savePetPreferences } from './pet-preferences';
+import { loadPetPreferences, savePetPreferences } from './pet-preferences';
 import {
   DEFAULT_PET_REST_CONFIG,
   PET_FLIP_TRANSITION_MS,
@@ -104,6 +104,7 @@ function createWindowControllerSpy(): PetWindowController & {
   syncWindowSizeBottomCenterCalls: Array<{ width: number; height: number }>;
   syncWindowSizeAnchorCalls: PetWindowResizeAnchor[];
   syncWindowSizePointCalls: Array<{ current: LogicalPointValue; next: LogicalPointValue }>;
+  setWindowOuterPositionCalls: PhysicalPoint[];
   minWindowSizeCalls: Array<{ width: number; height: number } | null>;
   cursorPosition: PhysicalPoint | null;
   windowOuterPosition: PhysicalPoint | null;
@@ -112,11 +113,13 @@ function createWindowControllerSpy(): PetWindowController & {
   triggerFocusChange: (focused: boolean) => Promise<void>;
   triggerResize: (size: { width: number; height: number }) => Promise<void>;
   triggerScaleChange: () => Promise<void>;
+  triggerMove: (position: PhysicalPoint) => Promise<void>;
 } {
   const setInteractiveCalls: boolean[] = [];
   const focusChangeHandlers = new Set<(focused: boolean) => void | Promise<void>>();
   const resizeHandlers = new Set<(size: { width: number; height: number }) => void | Promise<void>>();
   const scaleChangeHandlers = new Set<(scaleFactor: number) => void | Promise<void>>();
+  const moveHandlers = new Set<(position: PhysicalPoint) => void | Promise<void>>();
 
   return {
     setInteractiveCalls,
@@ -129,6 +132,7 @@ function createWindowControllerSpy(): PetWindowController & {
     syncWindowSizeBottomCenterCalls: [],
     syncWindowSizeAnchorCalls: [],
     syncWindowSizePointCalls: [],
+    setWindowOuterPositionCalls: [],
     minWindowSizeCalls: [],
     cursorPosition: null,
     windowOuterPosition: { x: 0, y: 0 },
@@ -182,6 +186,10 @@ function createWindowControllerSpy(): PetWindowController & {
       });
       this.windowOuterSize = size;
     },
+    async setWindowOuterPosition(position): Promise<void> {
+      this.setWindowOuterPositionCalls.push(position);
+      this.windowOuterPosition = position;
+    },
     async getWindowOuterSize(): Promise<{ width: number; height: number }> {
       return this.windowOuterSize;
     },
@@ -229,6 +237,19 @@ function createWindowControllerSpy(): PetWindowController & {
     async triggerScaleChange(): Promise<void> {
       for (const handler of scaleChangeHandlers) {
         await handler(this.scaleFactor);
+      }
+    },
+    async onMoved(handler: (position: PhysicalPoint) => void | Promise<void>): Promise<() => void> {
+      moveHandlers.add(handler);
+
+      return () => {
+        moveHandlers.delete(handler);
+      };
+    },
+    async triggerMove(position: PhysicalPoint): Promise<void> {
+      this.windowOuterPosition = position;
+      for (const handler of moveHandlers) {
+        await handler(position);
       }
     },
   };
@@ -563,6 +584,51 @@ describe('pet-app', () => {
 
     expect(windowController.startDraggingCalls).toBe(1);
     expect(stage?.className).toBe('pet-stage pet--idle');
+  });
+
+  it('restores the saved desktop pet window position on mount', async () => {
+    const storage = createStorageStub();
+    const root = document.createElement('div');
+    const windowController = createWindowControllerSpy();
+
+    savePetPreferences(storage, {
+      petScale: 1,
+      restConfig: DEFAULT_PET_REST_CONFIG,
+      appearanceSources: {},
+      dividerPercent: 50,
+      localAppState: {
+        petScale: 1,
+        galleryItems: [],
+        gallerySystemItemNames: {},
+        dividerPercent: 50,
+        petWindowPosition: { x: 240, y: -120 },
+      },
+    });
+
+    await mountPetApp(root, {
+      appearance: createTestAppearance(),
+      storage,
+      windowController,
+    });
+    await flushMicrotasks();
+
+    expect(windowController.setWindowOuterPositionCalls).toEqual([{ x: 240, y: -120 }]);
+  });
+
+  it('saves moved desktop pet window positions into local app state', async () => {
+    const storage = createStorageStub();
+    const root = document.createElement('div');
+    const windowController = createWindowControllerSpy();
+
+    await mountPetApp(root, {
+      appearance: createTestAppearance(),
+      storage,
+      windowController,
+    });
+
+    await windowController.triggerMove({ x: 320, y: 240 });
+
+    expect(loadPetPreferences(storage).localAppState.petWindowPosition).toEqual({ x: 320, y: 240 });
   });
 
   it('does not start dragging from centered stage whitespace when movement crosses the drag threshold', async () => {

@@ -2,7 +2,7 @@
 
 > 状态：active
 > 维护人：qzq
-> 最后更新：2026-04-30
+> 最后更新：2026-05-09
 > 更新触发：Tauri 窗口配置、窗口 label、capability 权限、原生命令、asset protocol 或前端窗口控制器边界变化
 
 ## 职责
@@ -78,8 +78,8 @@ Host Shell / Windowing 负责“Web 前端如何被桌面宿主承载，以及�
 - 聚焦主窗口
 - 启动窗口拖拽与 resize 拖拽
 - 同步窗口尺寸，并按底部中心、中心、自定义点或命名锚点保持视觉位置
-- 读取窗口尺寸、窗口位置、光标位置与 scale factor
-- 监听 focus、resize 与 scale factor 变化
+- 设置与读取窗口位置、读取窗口尺寸、光标位置与 scale factor
+- 监听 focus、move、resize 与 scale factor 变化
 - 通过 `exit_app` 退出应用
 
 `src/pet-console-window.ts`、`src/pet-chat-window.ts` 和 `src/pet-gallery-preview-window.ts` 负责创建或聚焦独立窗口。它们应只处理窗口 label、URL、尺寸、装饰、聚焦与浏览器 fallback，不应承接对应窗口内部的业务状态。

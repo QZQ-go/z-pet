@@ -1,5 +1,5 @@
 import { invoke } from '@tauri-apps/api/core';
-import { getCurrentWindow, LogicalPosition, LogicalSize } from '@tauri-apps/api/window';
+import { getCurrentWindow, LogicalPosition, LogicalSize, PhysicalPosition } from '@tauri-apps/api/window';
 
 export interface PhysicalPoint {
   x: number;
@@ -26,6 +26,7 @@ export interface PetWindowController {
   startResizing?(corner: PetWindowResizeCorner): Promise<boolean>;
   setMinWindowSize?(size: LogicalSizeValue | null): Promise<void>;
   closeWindow(): Promise<void>;
+  setWindowOuterPosition?(position: PhysicalPoint): Promise<void>;
   syncWindowSizeKeepingBottomCenter(size: LogicalSizeValue): Promise<void>;
   syncWindowSizeKeepingCenter?(size: LogicalSizeValue): Promise<void>;
   syncWindowSizeKeepingPoint?(size: LogicalSizeValue, anchor: { current: LogicalPointValue; next?: LogicalPointValue }): Promise<void>;
@@ -35,6 +36,7 @@ export interface PetWindowController {
   getWindowOuterPosition(): Promise<PhysicalPoint | null>;
   getScaleFactor(): Promise<number>;
   onFocusChanged(handler: (focused: boolean) => void | Promise<void>): Promise<() => void>;
+  onMoved?(handler: (position: PhysicalPoint) => void | Promise<void>): Promise<() => void>;
   onResized?(handler: (size: LogicalSizeValue) => void | Promise<void>): Promise<() => void>;
   onScaleChanged?(handler: (scaleFactor: number) => void | Promise<void>): Promise<() => void>;
 }
@@ -213,6 +215,20 @@ export function createPetWindowController(): PetWindowController {
         logWindowControllerError('exit app', error);
       }
     },
+    async setWindowOuterPosition(position: PhysicalPoint): Promise<void> {
+      if (!currentWindow) {
+        return;
+      }
+
+      try {
+        await currentWindow.setPosition(new PhysicalPosition(
+          Math.round(position.x),
+          Math.round(position.y),
+        ));
+      } catch (error) {
+        logWindowControllerError('set window outer position', error);
+      }
+    },
     async syncWindowSizeKeepingBottomCenter(size: LogicalSizeValue): Promise<void> {
       await resizeWindow(size, (currentSize, nextSize) => ({
         current: resolveNamedAnchorPoint(currentSize, 'bottom-center'),
@@ -320,6 +336,21 @@ export function createPetWindowController(): PetWindowController {
         return await currentWindow.onFocusChanged(({ payload: focused }) => handler(focused));
       } catch (error) {
         logWindowControllerError('listen for focus changes', error);
+        return () => {};
+      }
+    },
+    async onMoved(handler: (position: PhysicalPoint) => void | Promise<void>): Promise<() => void> {
+      if (!currentWindow) {
+        return () => {};
+      }
+
+      try {
+        return await currentWindow.onMoved(({ payload }) => handler({
+          x: payload.x,
+          y: payload.y,
+        }));
+      } catch (error) {
+        logWindowControllerError('listen for move changes', error);
         return () => {};
       }
     },

@@ -75,6 +75,12 @@ export interface PetLocalAppState {
   galleryItems: PetGalleryItem[];
   gallerySystemItemNames: Record<string, string>;
   dividerPercent: number;
+  petWindowPosition?: PetWindowPosition;
+}
+
+export interface PetWindowPosition {
+  x: number;
+  y: number;
 }
 
 export interface PetSuitePackage {
@@ -231,6 +237,30 @@ export function clampDividerPercent(value: unknown): number {
   }
 
   return Math.min(MAX_DIVIDER_PERCENT, Math.max(MIN_DIVIDER_PERCENT, Math.round(value)));
+}
+
+export function sanitizePetWindowPosition(value: unknown): PetWindowPosition | undefined {
+  if (typeof value !== 'object' || value === null) {
+    return undefined;
+  }
+
+  const candidate = value as Partial<PetWindowPosition>;
+
+  if (
+    typeof candidate.x !== 'number' ||
+    typeof candidate.y !== 'number' ||
+    !Number.isFinite(candidate.x) ||
+    !Number.isFinite(candidate.y) ||
+    Math.abs(candidate.x) > 100_000 ||
+    Math.abs(candidate.y) > 100_000
+  ) {
+    return undefined;
+  }
+
+  return {
+    x: Math.round(candidate.x),
+    y: Math.round(candidate.y),
+  };
 }
 
 export function sanitizeRestConfig(value: unknown): PetRuntimeRestConfig {
@@ -1014,12 +1044,14 @@ function sanitizeLocalAppState(value: unknown, fallback: PetLocalAppState): PetL
   }
 
   const candidate = value as Partial<PetLocalAppState>;
+  const petWindowPosition = sanitizePetWindowPosition(candidate.petWindowPosition ?? fallback.petWindowPosition);
 
   return {
     petScale: clampPetScale(candidate.petScale),
     galleryItems: sanitizeGalleryItems(candidate.galleryItems),
     gallerySystemItemNames: sanitizeGallerySystemItemNames(candidate.gallerySystemItemNames),
     dividerPercent: clampDividerPercent(candidate.dividerPercent),
+    ...(petWindowPosition ? { petWindowPosition } : {}),
   };
 }
 
@@ -1123,18 +1155,17 @@ export function savePetPreferences(
   storage: Pick<Storage, 'getItem' | 'setItem'>,
   preferences: PetPreferencesInput,
 ): void {
-  const createdActionGroups = preferences.createdActionGroups ?? loadPetPreferences(storage, {
+  const currentPreferences = loadPetPreferences(storage, {
     installedAssetRegistry: preferences.installedAssetRegistry,
-  }).createdActionGroups;
-  const removedActionEditorActionGroupIds = preferences.removedActionEditorActionGroupIds ?? loadPetPreferences(storage, {
-    installedAssetRegistry: preferences.installedAssetRegistry,
-  }).removedActionEditorActionGroupIds ?? [];
+  });
+  const createdActionGroups = preferences.createdActionGroups ?? currentPreferences.createdActionGroups;
+  const removedActionEditorActionGroupIds = preferences.removedActionEditorActionGroupIds ?? currentPreferences.removedActionEditorActionGroupIds ?? [];
   const sanitizedPreferences = sanitizePetPreferences({
     ...preferences,
     createdActionGroups,
     removedActionEditorActionGroupIds,
     suiteLibrary: synchronizeSuiteLibraryInput(preferences, createdActionGroups, removedActionEditorActionGroupIds),
-    localAppState: synchronizeLocalAppStateInput(preferences),
+    localAppState: synchronizeLocalAppStateInput(preferences, currentPreferences.localAppState),
   });
 
   try {
@@ -1293,15 +1324,20 @@ function synchronizeSuiteLibraryInput(
   };
 }
 
-function synchronizeLocalAppStateInput(preferences: PetPreferencesInput): PetLocalAppState | undefined {
-  if (!preferences.localAppState) {
+function synchronizeLocalAppStateInput(
+  preferences: PetPreferencesInput,
+  fallbackLocalAppState?: PetLocalAppState,
+): PetLocalAppState | undefined {
+  const localAppState = preferences.localAppState ?? fallbackLocalAppState;
+
+  if (!localAppState) {
     return undefined;
   }
 
   return {
-    ...preferences.localAppState,
+    ...localAppState,
     petScale: preferences.petScale,
-    galleryItems: preferences.localAppState.galleryItems,
+    galleryItems: localAppState.galleryItems,
     gallerySystemItemNames: preferences.gallerySystemItemNames ?? {},
     dividerPercent: preferences.dividerPercent,
   };

@@ -18,6 +18,7 @@ import {
   type PetGalleryItem,
   type PetPreferences,
   type PetSuite,
+  type PetWindowPosition,
   sanitizePetPreferences,
   savePetPreferences,
 } from './pet-preferences';
@@ -36,6 +37,7 @@ export interface PetPreferencesService {
   duplicateActiveSuite(name: string): PetPreferences;
   renameActiveSuite(name: string): PetPreferences;
   deleteSuite(suiteId: string): PetPreferences;
+  setPetWindowPosition(position: PetWindowPosition): PetPreferences;
   setPetScale(petScale: number): PetPreferences;
   setRestConfig(restConfig: PetRuntimeRestConfig): PetPreferences;
   setAppearanceSource(slot: PetVisualSlot, source: string): PetPreferences;
@@ -196,6 +198,15 @@ export function createPetPreferencesService({
           },
         };
       });
+    },
+    setPetWindowPosition(position) {
+      return commit((currentSnapshot) => ({
+        ...currentSnapshot,
+        localAppState: {
+          ...currentSnapshot.localAppState,
+          petWindowPosition: { ...position },
+        },
+      }));
     },
     setPetScale(petScale) {
       return commit((currentSnapshot) => ({
@@ -550,6 +561,9 @@ function clonePreferences(preferences: PetPreferences): PetPreferences {
       ...preferences.localAppState,
       galleryItems: preferences.localAppState.galleryItems.map((item) => ({ ...item })),
       gallerySystemItemNames: { ...preferences.localAppState.gallerySystemItemNames },
+      ...(preferences.localAppState.petWindowPosition
+        ? { petWindowPosition: { ...preferences.localAppState.petWindowPosition } }
+        : {}),
     },
   };
 }
