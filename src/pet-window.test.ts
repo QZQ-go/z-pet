@@ -11,6 +11,12 @@ vi.mock('@tauri-apps/api/core', () => ({
 
 vi.mock('@tauri-apps/api/window', () => ({
   getCurrentWindow: getCurrentWindowMock,
+  PhysicalPosition: class PhysicalPosition {
+    constructor(
+      public x: number,
+      public y: number,
+    ) {}
+  },
   LogicalSize: class LogicalSize {
     constructor(
       public width: number,
@@ -60,6 +66,69 @@ describe('pet-window', () => {
     expect(invokeMock).toHaveBeenCalledOnce();
     expect(invokeMock).toHaveBeenCalledWith('exit_app');
     expect(close).not.toHaveBeenCalled();
+  });
+
+  it('shows the current tauri window when reveal is requested', async () => {
+    const show = vi.fn(async () => undefined);
+
+    getCurrentWindowMock.mockReturnValue({
+      show,
+      close: vi.fn(async () => undefined),
+      setIgnoreCursorEvents: vi.fn(async () => undefined),
+      setFocus: vi.fn(async () => undefined),
+      startDragging: vi.fn(async () => undefined),
+      outerPosition: vi.fn(async () => ({ x: 0, y: 0 })),
+      scaleFactor: vi.fn(async () => 1),
+      onFocusChanged: vi.fn(async () => () => {}),
+    });
+
+    const controller = createPetWindowController();
+
+    await controller.showWindow?.();
+
+    expect(show).toHaveBeenCalledOnce();
+  });
+
+  it('persists desktop pet window positions through the tauri window-state command', async () => {
+    invokeMock.mockResolvedValue(undefined);
+    getCurrentWindowMock.mockReturnValue({
+      close: vi.fn(async () => undefined),
+      setIgnoreCursorEvents: vi.fn(async () => undefined),
+      setFocus: vi.fn(async () => undefined),
+      startDragging: vi.fn(async () => undefined),
+      outerPosition: vi.fn(async () => ({ x: 0, y: 0 })),
+      scaleFactor: vi.fn(async () => 1),
+      onFocusChanged: vi.fn(async () => () => {}),
+    });
+
+    const controller = createPetWindowController();
+
+    await controller.saveWindowOuterPosition?.({ x: 121.4, y: -80.5 });
+
+    expect(invokeMock).toHaveBeenCalledWith('write_pet_window_state', {
+      position: { x: 121, y: -80 },
+    });
+  });
+
+  it('loads sanitized desktop pet window positions from the tauri window-state command', async () => {
+    invokeMock.mockResolvedValue({ position: { x: 120.8, y: -90.3 } });
+    getCurrentWindowMock.mockReturnValue({
+      close: vi.fn(async () => undefined),
+      setIgnoreCursorEvents: vi.fn(async () => undefined),
+      setFocus: vi.fn(async () => undefined),
+      startDragging: vi.fn(async () => undefined),
+      outerPosition: vi.fn(async () => ({ x: 0, y: 0 })),
+      scaleFactor: vi.fn(async () => 1),
+      onFocusChanged: vi.fn(async () => () => {}),
+    });
+
+    const controller = createPetWindowController();
+
+    await expect(controller.loadSavedWindowOuterPosition?.()).resolves.toEqual({
+      x: 121,
+      y: -90,
+    });
+    expect(invokeMock).toHaveBeenCalledWith('read_pet_window_state');
   });
 
   it('expands the window upward while keeping the bottom center anchored', async () => {

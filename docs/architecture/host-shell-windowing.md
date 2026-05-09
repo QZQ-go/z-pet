@@ -39,8 +39,11 @@ Host Shell / Windowing 负责“Web 前端如何被桌面宿主承载，以及�
 - `alwaysOnTop: true`
 - `resizable: true`
 - `shadow: false`
+- `visible: false`
 - `width: 360`
 - `height: 480`
+
+主桌宠窗口默认隐藏启动。Rust `setup` 会先尝试从 app local data 的 `pet-window-state.json` 读取上次桌面坐标并设置主窗口位置；前端完成首轮布局、旧偏好坐标迁移和必要定位后，再通过 window API 显示窗口。这个顺序用于避免应用重启时先出现在桌面中心再跳到用户偏好位置。
 
 `tauri.conf.json` 也定义构建接缝：开发时运行 `npm run dev` 并指向 `http://localhost:1420`，生产构建从 `../dist` 读取前端产物。
 
@@ -81,6 +84,8 @@ Host Shell / Windowing 负责“Web 前端如何被桌面宿主承载，以及�
 - 设置与读取窗口位置、读取窗口尺寸、光标位置与 scale factor
 - 监听 focus、move、resize 与 scale factor 变化
 - 通过 `exit_app` 退出应用
+- 显示隐藏启动的主窗口
+- 通过 `read_pet_window_state` / `write_pet_window_state` 读取和写入 shell 层主窗口坐标状态
 
 `src/pet-console-window.ts`、`src/pet-chat-window.ts` 和 `src/pet-gallery-preview-window.ts` 负责创建或聚焦独立窗口。它们应只处理窗口 label、URL、尺寸、装饰、聚焦与浏览器 fallback，不应承接对应窗口内部的业务状态。
 
@@ -93,6 +98,9 @@ Rust 层注册前端可调用命令。与 Host Shell / Windowing 直接相关的
 - `cursor_position`：读取宿主光标位置，供前端窗口控制与交互几何使用
 - `activate_native_app`：在 macOS 上激活原生应用
 - `exit_app`：由前端窗口控制器触发应用退出
+- `read_pet_window_state` / `write_pet_window_state`：读写 app local data 中的主桌宠窗口坐标状态
+
+此外，Rust `setup` 会在应用启动时读取主窗口坐标状态，并在主窗口显示前设置窗口位置。前端仍会把旧 `localAppState.petWindowPosition` 坐标迁移到该 shell 状态中，但启动恢复优先以 shell 状态为准。
 
 同一文件还承接本机素材读写、套组包读写和 AI credential / connection test 等命令。它们属于 Rust 原生命令层，但其领域归属分别由 assets、state/profile 和 AI Gateway 文档约束；不要因为它们同在 `lib.rs` 就把业务职责并入 Host Shell。
 

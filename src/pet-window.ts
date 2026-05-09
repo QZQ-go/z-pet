@@ -26,7 +26,10 @@ export interface PetWindowController {
   startResizing?(corner: PetWindowResizeCorner): Promise<boolean>;
   setMinWindowSize?(size: LogicalSizeValue | null): Promise<void>;
   closeWindow(): Promise<void>;
+  showWindow?(): Promise<void>;
+  loadSavedWindowOuterPosition?(): Promise<PhysicalPoint | null>;
   setWindowOuterPosition?(position: PhysicalPoint): Promise<void>;
+  saveWindowOuterPosition?(position: PhysicalPoint): Promise<void>;
   syncWindowSizeKeepingBottomCenter(size: LogicalSizeValue): Promise<void>;
   syncWindowSizeKeepingCenter?(size: LogicalSizeValue): Promise<void>;
   syncWindowSizeKeepingPoint?(size: LogicalSizeValue, anchor: { current: LogicalPointValue; next?: LogicalPointValue }): Promise<void>;
@@ -56,6 +59,29 @@ function resolveResizeDirection(corner: PetWindowResizeCorner): 'NorthWest' | 'N
 
 export function createPetWindowController(): PetWindowController {
   let currentWindow: ReturnType<typeof getCurrentWindow> | null = null;
+
+  function sanitizePhysicalPoint(value: unknown): PhysicalPoint | null {
+    if (typeof value !== 'object' || value === null) {
+      return null;
+    }
+
+    const candidate = value as Partial<PhysicalPoint>;
+    if (
+      typeof candidate.x !== 'number' ||
+      typeof candidate.y !== 'number' ||
+      !Number.isFinite(candidate.x) ||
+      !Number.isFinite(candidate.y) ||
+      Math.abs(candidate.x) > 100_000 ||
+      Math.abs(candidate.y) > 100_000
+    ) {
+      return null;
+    }
+
+    return {
+      x: Math.round(candidate.x),
+      y: Math.round(candidate.y),
+    };
+  }
 
   function resolveNamedAnchorPoint(size: LogicalSizeValue, anchor: PetWindowResizeAnchor): LogicalPointValue {
     switch (anchor) {
@@ -215,6 +241,26 @@ export function createPetWindowController(): PetWindowController {
         logWindowControllerError('exit app', error);
       }
     },
+    async showWindow(): Promise<void> {
+      if (!currentWindow) {
+        return;
+      }
+
+      try {
+        await currentWindow.show();
+      } catch (error) {
+        logWindowControllerError('show window', error);
+      }
+    },
+    async loadSavedWindowOuterPosition(): Promise<PhysicalPoint | null> {
+      try {
+        const state = await invoke<{ position?: unknown }>('read_pet_window_state');
+        return sanitizePhysicalPoint(state.position);
+      } catch (error) {
+        logWindowControllerError('load saved window outer position', error);
+        return null;
+      }
+    },
     async setWindowOuterPosition(position: PhysicalPoint): Promise<void> {
       if (!currentWindow) {
         return;
@@ -227,6 +273,18 @@ export function createPetWindowController(): PetWindowController {
         ));
       } catch (error) {
         logWindowControllerError('set window outer position', error);
+      }
+    },
+    async saveWindowOuterPosition(position: PhysicalPoint): Promise<void> {
+      try {
+        await invoke('write_pet_window_state', {
+          position: {
+            x: Math.round(position.x),
+            y: Math.round(position.y),
+          },
+        });
+      } catch (error) {
+        logWindowControllerError('save window outer position', error);
       }
     },
     async syncWindowSizeKeepingBottomCenter(size: LogicalSizeValue): Promise<void> {

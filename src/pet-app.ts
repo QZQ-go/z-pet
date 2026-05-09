@@ -450,6 +450,21 @@ export function mountPetApp(
 	let pendingInitialWindowPosition = savedWindowPosition
 		? { ...savedWindowPosition }
 		: null;
+	let pendingInitialWindowPositionSource: "legacy" | "shell" | null =
+		savedWindowPosition ? "legacy" : null;
+	let initialShellWindowStateResolved = false;
+	const initialShellWindowStatePromise = (windowController
+		.loadSavedWindowOuterPosition?.() ?? Promise.resolve(null))
+		.catch(() => null)
+		.then((shellWindowPosition) => {
+			initialShellWindowStateResolved = true;
+			if (shellWindowPosition) {
+				pendingInitialWindowPosition = shellWindowPosition;
+				pendingInitialWindowPositionSource = "shell";
+			}
+			return shellWindowPosition;
+		}) ?? Promise.resolve(null);
+	let pendingInitialWindowReveal = true;
 	const visualFrameController = createPetVisualFrameController({
 		root,
 		stage: mountedStage,
@@ -539,21 +554,41 @@ export function mountPetApp(
 					)
 				: (windowController.syncWindowSizeKeepingCenter?.(nextLayout) ??
 					windowController.syncWindowSizeKeepingBottomCenter(nextLayout));
-		const initialWindowPosition = !isEditing ? pendingInitialWindowPosition : null;
-		if (initialWindowPosition) {
-			pendingInitialWindowPosition = null;
+		const shouldRevealInitialWindow = !isEditing && pendingInitialWindowReveal;
+		if (shouldRevealInitialWindow) {
+			pendingInitialWindowReveal = false;
 		}
 
 		void resizePromise
 			.catch(() => {})
-			.then(() => {
+			.then(async () => {
+				if (!initialShellWindowStateResolved) {
+					await initialShellWindowStatePromise;
+				}
+				const initialWindowPosition = shouldRevealInitialWindow
+					? pendingInitialWindowPosition
+					: null;
+				const shouldMigrateInitialWindowPosition =
+					shouldRevealInitialWindow &&
+					pendingInitialWindowPositionSource === "legacy";
+				if (shouldRevealInitialWindow) {
+					pendingInitialWindowPosition = null;
+					pendingInitialWindowPositionSource = null;
+				}
 				lastAppliedWindowLayout = nextLayout;
 				if (initialWindowPosition) {
-					return windowController.setWindowOuterPosition?.(
+					if (shouldMigrateInitialWindowPosition) {
+						await windowController.saveWindowOuterPosition?.(
+							initialWindowPosition,
+						);
+					}
+					await windowController.setWindowOuterPosition?.(
 						initialWindowPosition,
 					);
 				}
-				return undefined;
+				if (shouldRevealInitialWindow) {
+					await windowController.showWindow?.();
+				}
 			});
 	}
 
@@ -752,6 +787,7 @@ export function mountPetApp(
 	void windowController.onFocusChanged(() => {});
 	void windowController.onMoved?.((position) => {
 		preferencesService.setPetWindowPosition(position);
+		void windowController.saveWindowOuterPosition?.(position);
 	});
 	void windowController.onScaleChanged?.(() => {
 		applyPetScale(currentPetScale);

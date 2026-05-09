@@ -60,6 +60,21 @@ fn exit_app(app_handle: tauri::AppHandle) {
     app_handle.exit(0);
 }
 
+#[tauri::command]
+fn read_pet_window_state(app_handle: tauri::AppHandle) -> Result<PetWindowState, String> {
+    let path = pet_window_state_path(&app_handle)?;
+    read_pet_window_state_file(&path)
+}
+
+#[tauri::command]
+fn write_pet_window_state(
+    app_handle: tauri::AppHandle,
+    position: Option<PetWindowPosition>,
+) -> Result<(), String> {
+    let path = pet_window_state_path(&app_handle)?;
+    write_pet_window_state_file(&path, position)
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct GalleryImportItem {
@@ -76,6 +91,7 @@ const FIREFLY_SUITE_IMPORT_DIRECTORY: &str = "/Users/qzq/Pictures/Z-Pet图像资
 const APP_DATA_ASSET_ROOT_DIRECTORY: &str = "pet-images";
 const APP_DATA_ASSET_INDEX_FILE: &str = "installed-assets.json";
 const APP_DATA_ASSET_STAGING_DIRECTORY: &str = ".staging";
+const PET_WINDOW_STATE_FILE: &str = "pet-window-state.json";
 const MAX_APP_DATA_ASSET_FILE_BYTES: u64 = 25 * 1024 * 1024;
 const MAX_SUITE_PACKAGE_FILE_BYTES: usize = 100 * 1024 * 1024;
 const AI_LOCAL_CREDENTIALS_DIRECTORY: &str = ".zpet";
@@ -94,6 +110,19 @@ const AI_PROVIDER_IDS: [&str; 6] = [
 ];
 const AI_CONNECTION_TEST_TIMEOUT: Duration = Duration::from_secs(10);
 const OPENCODE_GO_BASE_URL: &str = "https://opencode.ai/zen/go/v1";
+
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize)]
+struct PetWindowPosition {
+    x: f64,
+    y: f64,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct PetWindowState {
+    #[serde(default)]
+    position: Option<PetWindowPosition>,
+}
 
 #[derive(Clone, Deserialize, Serialize)]
 struct AiTextOnlyChatMessage {
@@ -1788,6 +1817,74 @@ fn app_data_asset_root(app_handle: &tauri::AppHandle) -> Result<PathBuf, String>
         .join(APP_DATA_ASSET_ROOT_DIRECTORY))
 }
 
+fn pet_window_state_path(app_handle: &tauri::AppHandle) -> Result<PathBuf, String> {
+    Ok(app_handle
+        .path()
+        .app_local_data_dir()
+        .map_err(|error| error.to_string())?
+        .join(PET_WINDOW_STATE_FILE))
+}
+
+fn sanitize_pet_window_position(position: PetWindowPosition) -> Option<PetWindowPosition> {
+    if !position.x.is_finite()
+        || !position.y.is_finite()
+        || position.x.abs() > 100_000.0
+        || position.y.abs() > 100_000.0
+    {
+        return None;
+    }
+
+    Some(PetWindowPosition {
+        x: position.x.round(),
+        y: position.y.round(),
+    })
+}
+
+fn read_pet_window_state_file(path: &Path) -> Result<PetWindowState, String> {
+    if !path.exists() {
+        return Ok(PetWindowState::default());
+    }
+
+    let content = fs::read_to_string(path).map_err(|error| error.to_string())?;
+    let mut state: PetWindowState =
+        serde_json::from_str(&content).map_err(|error| error.to_string())?;
+    state.position = state.position.and_then(sanitize_pet_window_position);
+
+    Ok(state)
+}
+
+fn write_pet_window_state_file(
+    path: &Path,
+    position: Option<PetWindowPosition>,
+) -> Result<(), String> {
+    let state = PetWindowState {
+        position: position.and_then(sanitize_pet_window_position),
+    };
+    let parent = path
+        .parent()
+        .ok_or_else(|| "Invalid pet window state path".to_string())?;
+    fs::create_dir_all(parent).map_err(|error| error.to_string())?;
+    let json = serde_json::to_string_pretty(&state).map_err(|error| error.to_string())?;
+    fs::write(path, json).map_err(|error| error.to_string())
+}
+
+fn restore_main_window_position(app: &mut tauri::App) -> Result<(), String> {
+    let state = read_pet_window_state(app.handle().clone())?;
+    let Some(position) = state.position else {
+        return Ok(());
+    };
+    let Some(window) = app.get_webview_window("main") else {
+        return Ok(());
+    };
+
+    window
+        .set_position(tauri::PhysicalPosition::new(
+            position.x as i32,
+            position.y as i32,
+        ))
+        .map_err(|error| error.to_string())
+}
+
 fn is_safe_app_data_asset_path(path: &str) -> bool {
     if path.is_empty() || path.len() > 512 || path.contains('\0') {
         return false;
@@ -2967,6 +3064,34 @@ mod tests {
     }
 
     #[test]
+    fn pet_window_state_round_trips_sanitized_position() {
+        let root = create_test_root();
+        let path = root.join(PET_WINDOW_STATE_FILE);
+
+        write_pet_window_state_file(&path, Some(PetWindowPosition { x: 120.6, y: -88.4 }))
+            .expect("window state should be written");
+        let state = read_pet_window_state_file(&path).expect("window state should be read");
+
+        assert_eq!(state.position, Some(PetWindowPosition { x: 121.0, y: -88.0 }));
+
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn pet_window_state_ignores_invalid_positions() {
+        let root = create_test_root();
+        let path = root.join(PET_WINDOW_STATE_FILE);
+        fs::write(&path, r#"{"position":{"x":999999,"y":10}}"#)
+            .expect("invalid state should be written");
+
+        let state = read_pet_window_state_file(&path).expect("window state should be read");
+
+        assert_eq!(state.position, None);
+
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
     fn app_data_asset_read_path_rejects_symlink_escape() {
         let root = create_test_root();
         let outside_file = root.with_file_name("z-pet-outside-secret.webp");
@@ -3328,11 +3453,19 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_store::Builder::default().build())
         .plugin(tauri_plugin_dialog::init())
+        .setup(|app| {
+            if let Err(error) = restore_main_window_position(app) {
+                eprintln!("Failed to restore main window position: {error}");
+            }
+            Ok(())
+        })
         .invoke_handler(tauri::generate_handler![
             greet,
             cursor_position,
             activate_native_app,
             exit_app,
+            read_pet_window_state,
+            write_pet_window_state,
             reimport_gallery_items,
             reimport_ganyu_gallery_items,
             reimport_firefly_gallery_items,

@@ -28,7 +28,7 @@
 - `galleryItems`（长期应视为 active suite gallery space 的投影或旧数据迁移入口）
 - `gallerySystemItemNames`
 - `dividerPercent`
-- `localAppState.petWindowPosition`（主桌宠窗口在本机桌面的上次位置，不随套组导出）
+- `localAppState.petWindowPosition`（旧版主桌宠窗口位置兼容字段；新事实源在 Host Shell 的 app local data `pet-window-state.json`，该字段仅作为迁移来源，不随套组导出）
 
 这些字段的共同点是：
 
@@ -57,6 +57,7 @@
 - `src/pet-app.ts`、`src/pet-console-app.ts` 和 `src/pet-control-surface-settings.ts` 仍然共同拥有整份偏好设置对象的不同片段
 - 某些路径为了修改局部字段，需要手动保留无关字段
 - 某些 clamp / default helper 也被领域模块直接引用，导致“偏好设置 helper”与“领域规则 helper”开始混在一起
+- 主桌宠窗口位置已经从偏好设置迁到 Host Shell app data；preferences 中的旧字段仍保留 sanitize 和 clone 支持，用于旧数据迁移与兼容读取
 
 因此，这一层当前是“已存在但尚未完全收拢”的边界，而不是已经完成的 service 层。
 

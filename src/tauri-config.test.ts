@@ -7,6 +7,7 @@ interface TauriWindowConfig {
   alwaysOnTop: boolean;
   resizable: boolean;
   shadow: boolean;
+  visible: boolean;
 }
 
 interface TauriBundleConfig {
@@ -36,6 +37,7 @@ describe('tauri window config', () => {
       alwaysOnTop: true,
       resizable: true,
       shadow: false,
+      visible: false,
     });
 
     expect(config.bundle.active).toBe(true);
