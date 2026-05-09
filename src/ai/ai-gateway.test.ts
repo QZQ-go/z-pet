@@ -147,8 +147,8 @@ describe("AI Gateway text-only executor", () => {
     expect(JSON.stringify(events)).not.toContain("secret-openai-key")
   })
 
-  test("emits a controlled pet emotion suggestion for positive assistant replies", async () => {
-    const runTextStream: AiTextStreamRunner = () => textStream("谢谢你，", "我很开心！")
+  test("does not infer pet emotion suggestions by scanning assistant reply text", async () => {
+    const runTextStream: AiTextStreamRunner = () => textStream("谢谢你，", "我没有不开心。")
 
     const events = await collectEvents(
       streamAiTextChat(
@@ -184,14 +184,7 @@ describe("AI Gateway text-only executor", () => {
         type: "chat-text-delta",
         conversationId: "conversation-1",
         messageId: "message-1",
-        delta: "我很开心！",
-      },
-      {
-        type: "pet-emotion-suggested",
-        conversationId: "conversation-1",
-        emotion: "happy",
-        intensity: "medium",
-        reason: "assistant-reply",
+        delta: "我没有不开心。",
       },
       {
         type: "chat-completed",
@@ -202,7 +195,7 @@ describe("AI Gateway text-only executor", () => {
     expect(JSON.stringify(events)).not.toContain("secret-openai-key")
   })
 
-  test("emits a controlled pet action suggestion for low-risk assistant reply cues", async () => {
+  test("does not infer pet action suggestions by scanning assistant reply text", async () => {
     const runTextStream: AiTextStreamRunner = () => textStream("摸摸头会让我", "有点害羞。")
 
     const events = await collectEvents(
@@ -220,27 +213,12 @@ describe("AI Gateway text-only executor", () => {
       ),
     )
 
-    expect(events).toContainEqual({
-      type: "pet-action-suggested",
-      conversationId: "conversation-1",
-      intent: {
-        schemaVersion: 1,
-        conversationId: "conversation-1",
-        suiteId: "suite-1",
-        source: "classifier",
-        reason: "assistant-reply",
-        actionToken: "feedback-shy",
-        emotion: "shy",
-        intensity: "low",
-        fallbackEmotion: "shy",
-        confidence: 0.7,
-      },
-    })
+    expect(events.some((event) => event.type === "pet-action-suggested")).toBe(false)
     expect(JSON.stringify(events)).not.toContain("secret-openai-key")
     expect(JSON.stringify(events)).not.toContain("tool_call_id")
   })
 
-  test("emits an expression action suggestion when assistant acknowledges playing a pet action", async () => {
+  test("does not infer expression action suggestions from assistant acknowledgements", async () => {
     const runTextStream: AiTextStreamRunner = () => textStream("可以呀，", "我来播放一个星星眼表情动作～")
 
     const events = await collectEvents(
@@ -258,25 +236,10 @@ describe("AI Gateway text-only executor", () => {
       ),
     )
 
-    expect(events).toContainEqual({
-      type: "pet-action-suggested",
-      conversationId: "conversation-1",
-      intent: {
-        schemaVersion: 1,
-        conversationId: "conversation-1",
-        suiteId: "suite-1",
-        source: "classifier",
-        reason: "assistant-reply",
-        actionToken: "expression",
-        emotion: "happy",
-        intensity: "medium",
-        fallbackEmotion: "happy",
-        confidence: 0.7,
-      },
-    })
+    expect(events.some((event) => event.type === "pet-action-suggested")).toBe(false)
   })
 
-  test("does not emit fallback pet action suggestions for ordinary mood questions", async () => {
+  test("does not infer pet expression events for ordinary mood questions", async () => {
     const runTextStream: AiTextStreamRunner = () => textStream("我现在有点害羞，", "但心情很好。")
 
     const events = await collectEvents(
@@ -294,13 +257,7 @@ describe("AI Gateway text-only executor", () => {
       ),
     )
 
-    expect(events).toContainEqual({
-      type: "pet-emotion-suggested",
-      conversationId: "conversation-1",
-      emotion: "shy",
-      intensity: "low",
-      reason: "assistant-reply",
-    })
+    expect(events.some((event) => event.type === "pet-emotion-suggested")).toBe(false)
     expect(events.some((event) => event.type === "pet-action-suggested")).toBe(false)
   })
 

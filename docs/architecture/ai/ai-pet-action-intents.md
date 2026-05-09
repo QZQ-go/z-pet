@@ -104,11 +104,11 @@ provider-specific tool payload
 - 眨眼、轻晃、短暂注意到用户等低风险表现；
 - provider 不支持工具调用时的兼容路径。
 
-本地 intent classifier 可以作为兜底：
+本地 intent classifier 只作为后续可选研究方向，当前不作为已落地兜底。若未来重新引入，不能用普通聊天文本关键词直接猜情绪或动作；必须能处理否定、反讽、引用和上下文歧义，并且默认低于 provider-native tool calling 或 structured side-channel。
 
-- 从用户消息、assistant 回复或错误类别中提取情绪；
-- 在 tool calling 失败或模型没有返回动作建议时补轻量表现；
-- 降噪，避免模型过于频繁触发动作。
+- 可以从明确的本地运行时状态、错误类别或用户显式控制输入中生成低风险表现；
+- 不应从 assistant 普通回复文本中扫 “开心 / 害羞 / 摸头” 之类关键词来补情绪或动作；
+- 必须降噪，避免模型或本地规则过于频繁触发表现。
 
 这些 fallback 仍必须输出同一套内部意图或应用级事件，不应绕过 dispatcher。
 
@@ -181,7 +181,7 @@ type PetActionIntent = {
 
 | 层 | 负责什么 | 不负责什么 |
 | --- | --- | --- |
-| `AI Gateway` | provider 输出规范化、tool calling / JSON / classifier 适配 | 执行动作、改 DOM、改套组 |
+| `AI Gateway` | provider 输出规范化、tool calling / structured JSON / 外部 adapter 适配 | 执行动作、改 DOM、改套组、扫描普通文本猜表现 |
 | `Pet Action Dispatcher` | allowlist、降级、冷却、风险分层、转 runtime-facing intent | provider 协议、素材解析、最终抢占裁决 |
 | `Pet Scheduler` | 时机、持续时间、是否允许打断 | 选择具体素材或 provider 解析 |
 | `Pet Orchestrator` | 选择动作组、组织过渡和回退上下文 | 定时器生命周期、图片路径解析 |
@@ -195,7 +195,7 @@ AI 可触发能力应按风险分层：
 
 | 风险级别 | 示例 | 默认策略 |
 | --- | --- | --- |
-| 低风险 | 表情、眨眼、轻晃、短促开心 / 害羞反馈 | 可由聊天自动触发，但需冷却和 fallback |
+| 低风险 | 表情、眨眼、轻晃、短促开心 / 害羞反馈 | 可由明确结构化建议触发，但需冷却和 fallback |
 | 中风险 | 长动作、打断当前动作、明显吸引注意的表现、较长音效 | 需要更严格 allowlist、频率限制或用户开关 |
 | 高风险 | 文件读写、安装素材包、运行本机命令、移动窗口、修改套组配置 | 默认禁止；只能走独立高级模式和明确授权 |
 
@@ -226,14 +226,14 @@ AI 可触发能力应按风险分层：
 当前代码已落地的最小切片：
 
 - `src/ai/ai-chat-events.ts` 定义最小 `PetActionIntent` 与 `pet-action-suggested` 事件；
-- `src/ai/ai-gateway.ts` 可以消费 provider-native 动作建议，并通过本地 classifier 生成低风险动作建议兜底；
+- `src/ai/ai-gateway.ts` 可以消费 provider-native 动作建议；当前不再通过扫描 assistant 普通文本生成情绪或动作建议兜底；
 - `src/pet-action-dispatcher.ts` 对动作意图做 allowlist、fallback 和 reject 裁决，并在回调前净化为 canonical intent；
 - `src/pet-chat-app.ts` / `src/pet-chat-bootstrap.ts` 只透传动作建议回调，不直接执行动作；
 - `src/pet-chat-action-events.ts` 把 chat window 中的 `pet-action-suggested` 广播为应用级事件；
 - `src/pet-chat-action-runtime-adapter.ts` 在主桌宠窗口内复用 dispatcher，把 accepted action token 转成 `play-action-group` runtime command；
 - `src/pet-runtime.ts` 通过 `play-action-group` command 播放受控动作组或表情动作组，并在短暂表现后回到主线状态。
 
-当前已经落地 OpenAI-compatible / WeCode Responses API 的首个 provider-native `suggest_pet_action` tool calling 切片；尚未落地：Anthropic / Gemini 等多 provider tool calling adapter、structured JSON side-channel、MCP / OpenClaw adapter、更完整的动作建议审计日志与权限 UI。
+当前已经落地 OpenAI-compatible / WeCode Responses API 与 OpenCode Go chat-completions 的 provider-native `suggest_pet_action` tool calling 切片；尚未落地：Anthropic / Gemini 等多 provider tool calling adapter、structured JSON side-channel、MCP / OpenClaw adapter、更完整的动作建议审计日志与权限 UI。
 
 ## Future Extensions
 

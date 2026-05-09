@@ -17,6 +17,7 @@ describe("AI model routing", () => {
       transport: "native-openai-chat-completions",
       endpointKind: "chat-completions",
       usesNativeCredentialBoundary: true,
+      toolCalls: true,
     })
     expect(resolveAiModelRoute("opencode-go", "minimax-m2.7")).toMatchObject({
       transport: "sdk-anthropic",
@@ -27,6 +28,7 @@ describe("AI model routing", () => {
       transport: "sdk-alibaba",
       endpointKind: "chat-completions",
       usesNativeCredentialBoundary: false,
+      toolCalls: false,
     })
     expect(OPENCODE_GO_BASE_URL).toBe("https://opencode.ai/zen/go/v1")
   })

@@ -1,8 +1,6 @@
 import type {
   AiChatErrorKind,
   AiChatEvent,
-  AiPetEmotion,
-  AiPetEmotionIntensity,
   PetActionIntent,
 } from "./ai-chat-events"
 import {
@@ -11,7 +9,6 @@ import {
   createChatStartedEvent,
   createChatTextDeltaEvent,
   createPetActionSuggestedEvent,
-  createPetEmotionSuggestedEvent,
 } from "./ai-chat-events"
 import type { AiCredentialResult } from "./ai-credential-boundary"
 import { resolveAiModelRoute } from "./ai-model-routing"
@@ -157,113 +154,6 @@ function mapProviderErrorToChatError(error: unknown): AiChatErrorKind {
   return "provider-unavailable"
 }
 
-function suggestPetEmotionFromAssistantReply(
-  reply: string,
-): { emotion: AiPetEmotion; intensity: AiPetEmotionIntensity } | undefined {
-  const normalizedReply = reply.toLowerCase()
-
-  if (/开心|高兴|谢谢|太好|真好|喜欢/.test(reply) || /happy|thanks|thank you|glad|great|awesome/.test(normalizedReply)) {
-    return { emotion: "happy", intensity: "medium" }
-  }
-
-  if (/抱歉|难过|伤心|委屈/.test(reply) || /sorry|sad|upset/.test(normalizedReply)) {
-    return { emotion: "sad", intensity: "low" }
-  }
-
-  if (/害羞|不好意思/.test(reply) || /shy|blush/.test(normalizedReply)) {
-    return { emotion: "shy", intensity: "low" }
-  }
-
-  if (/困了|想睡|休息/.test(reply) || /sleepy|tired/.test(normalizedReply)) {
-    return { emotion: "sleepy", intensity: "low" }
-  }
-
-  if (/不确定|困惑|没明白/.test(reply) || /confused|not sure/.test(normalizedReply)) {
-    return { emotion: "confused", intensity: "low" }
-  }
-
-  return undefined
-}
-
-function suggestPetActionIntentFromAssistantReply(
-  reply: string,
-  input: Pick<StreamAiTextChatInput, "conversationId" | "suiteId">,
-): PetActionIntent | undefined {
-  const normalizedReply = reply.toLowerCase()
-
-  if (/星星眼|表情动作|播放.*动作|做.*动作|开心挥手|挥手|蹦跶|跳舞/.test(reply) || /play.*action|pet action|happy action|wave|dance/.test(normalizedReply)) {
-    return {
-      schemaVersion: 1,
-      conversationId: input.conversationId,
-      suiteId: input.suiteId,
-      source: "classifier",
-      reason: "assistant-reply",
-      actionToken: "expression",
-      emotion: "happy",
-      intensity: "medium",
-      fallbackEmotion: "happy",
-      confidence: 0.7,
-    }
-  }
-
-  if (/害羞|不好意思/.test(reply) || /shy|blush/.test(normalizedReply)) {
-    return {
-      schemaVersion: 1,
-      conversationId: input.conversationId,
-      suiteId: input.suiteId,
-      source: "classifier",
-      reason: "assistant-reply",
-      actionToken: "feedback-shy",
-      emotion: "shy",
-      intensity: "low",
-      fallbackEmotion: "shy",
-      confidence: 0.7,
-    }
-  }
-
-  if (/摸摸头|摸头|拍拍头/.test(reply) || /head pat|pat my head/.test(normalizedReply)) {
-    return {
-      schemaVersion: 1,
-      conversationId: input.conversationId,
-      suiteId: input.suiteId,
-      source: "classifier",
-      reason: "assistant-reply",
-      actionToken: "feedback-head-pat",
-      emotion: "happy",
-      intensity: "low",
-      fallbackEmotion: "happy",
-      confidence: 0.7,
-    }
-  }
-
-  return undefined
-}
-
-function getLatestUserMessage(messages: readonly AiTextOnlyChatMessage[]): string | undefined {
-  for (let index = messages.length - 1; index >= 0; index -= 1) {
-    const message = messages[index]
-
-    if (message?.role === "user") {
-      return message.content
-    }
-  }
-
-  return undefined
-}
-
-function isExplicitPetActionRequest(message: string | undefined): boolean {
-  if (!message) {
-    return false
-  }
-
-  const normalizedMessage = message.toLowerCase()
-
-  return (
-    /播放|展示|表演|做.*动作|动作|表情|摸摸头|摸头|拍拍头|害羞一下|唱歌|哭一下|生气一下|星星眼/.test(message)
-    || /play|show|perform|do.*action|pet action|expression|reaction|head pat|pat my head|sing|cry|angry|starry eyes/.test(normalizedMessage)
-  )
-}
-
 function createPetActionIntentFromStreamSuggestion(
   suggestion: AiTextStreamPetActionSuggestion,
   input: Pick<StreamAiTextChatInput, "conversationId" | "suiteId">,
@@ -356,7 +246,6 @@ export async function* streamAiTextChat(
     const textStream = runTextStream(request)
 
     let hasTextDelta = false
-    let assistantReply = ""
     let hasPetActionSuggestion = false
     let firstPetActionIntent: PetActionIntent | undefined
     for await (const chunk of textStream) {
@@ -379,7 +268,6 @@ export async function* streamAiTextChat(
       }
 
       hasTextDelta = true
-      assistantReply += delta
       yield createChatTextDeltaEvent({
         conversationId: input.conversationId,
         messageId: input.messageId,
@@ -397,7 +285,7 @@ export async function* streamAiTextChat(
 
     if (!hasTextDelta && hasPetActionSuggestion) {
       hasTextDelta = true
-      assistantReply = createToolOnlyPetActionAcknowledgement(firstPetActionIntent)
+      const assistantReply = createToolOnlyPetActionAcknowledgement(firstPetActionIntent)
       yield createChatTextDeltaEvent({
         conversationId: input.conversationId,
         messageId: input.messageId,
@@ -405,27 +293,6 @@ export async function* streamAiTextChat(
       })
     }
 
-    const suggestedEmotion = suggestPetEmotionFromAssistantReply(assistantReply)
-    if (suggestedEmotion) {
-      yield createPetEmotionSuggestedEvent({
-        conversationId: input.conversationId,
-        emotion: suggestedEmotion.emotion,
-        intensity: suggestedEmotion.intensity,
-        reason: "assistant-reply",
-      })
-    }
-
-    const suggestedActionIntent = hasPetActionSuggestion
-      ? undefined
-      : isExplicitPetActionRequest(getLatestUserMessage(input.messages))
-        ? suggestPetActionIntentFromAssistantReply(assistantReply, input)
-        : undefined
-    if (suggestedActionIntent) {
-      yield createPetActionSuggestedEvent({
-        conversationId: input.conversationId,
-        intent: suggestedActionIntent,
-      })
-    }
   } catch (error) {
     yield createChatFailedEvent({
       conversationId: input.conversationId,

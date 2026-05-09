@@ -62,7 +62,7 @@ AI Gateway 对下游只输出应用级事件。
 - `pet-action-suggested`：建议触发一次受控动作组或相近表现
 - `pet-return-to-idle-suggested`：建议回到 idle / rest / sleep 等日常状态
 
-当前实现已落地 `pet-emotion-suggested` 与最小 `pet-action-suggested` 事件契约；thinking/return-to-idle 仍是后续 runtime-facing 扩展。`pet-action-suggested` 不由聊天 UI 直接执行，而是在宿主主桌宠窗口内通过 `src/pet-chat-action-events.ts`、`src/pet-chat-action-runtime-adapter.ts` 和 `src/pet-action-dispatcher.ts` 进入 `play-action-group` runtime command；被拒绝或不可用的动作不会绕过 dispatcher。
+当前代码保留 `pet-emotion-suggested` 与最小 `pet-action-suggested` 事件契约，但 AI Gateway 不再通过扫描 assistant 普通文本生成情绪或动作建议；情绪 / 动作表现必须来自 provider-native tool calling、structured side-channel、外部 adapter 或本地运行时 / 错误事件这类明确结构化来源。thinking/return-to-idle 仍是后续 runtime-facing 扩展。`pet-action-suggested` 不由聊天 UI 直接执行，而是在宿主主桌宠窗口内通过 `src/pet-chat-action-events.ts`、`src/pet-chat-action-runtime-adapter.ts` 和 `src/pet-action-dispatcher.ts` 进入 `play-action-group` runtime command；被拒绝或不可用的动作不会绕过 dispatcher。
 
 ### Connection State Events
 
@@ -128,7 +128,7 @@ type AiChatErrorKind =
   | "unknown"
 ```
 
-这个形状表达的是架构约束，不要求第一版一次实现所有字段。当前第一版已实现 `chat-started`、`chat-text-delta`、`chat-failed`、`chat-completed`、`pet-emotion-suggested`，并已新增最小 `pet-action-suggested` / `PetActionIntent` TypeScript contract，但不能让 provider 原始响应穿透到运行时。
+这个形状表达的是架构约束，不要求第一版一次实现所有字段。当前第一版已实现 `chat-started`、`chat-text-delta`、`chat-failed`、`chat-completed`，并已新增最小 `pet-emotion-suggested`、`pet-action-suggested` / `PetActionIntent` TypeScript contract；其中 AI Gateway 当前只从结构化 provider-native 动作建议产生动作事件，不从普通 assistant 文本推断情绪或动作。provider 原始响应不能穿透到运行时。
 
 ## Runtime Mapping
 
@@ -145,7 +145,7 @@ Pet Runtime 只接收整理后的 runtime-facing signal。
 | `chat-failed` | 表现 confused / sad，并回到可恢复状态 |
 | `chat-completed` | 结束 busy，按当前上下文回到 idle / rest / sleep |
 
-运行时不应解析 assistant 文本来猜 provider，也不应从文本中执行任意命令。所有动作都必须先经过 gateway、pet action dispatcher、scheduler 或 orchestrator 的受控映射。
+运行时不应解析 assistant 文本来猜 provider、情绪或动作，也不应从文本中执行任意命令。所有表现建议都必须先经过 gateway、pet action dispatcher、scheduler 或 orchestrator 的受控映射。
 
 当前聊天 UI 消费这些事件的位置是 `src/pet-chat-app.ts`，AI Gateway 输出事件的位置是 `src/ai/ai-gateway.ts`。
 
@@ -169,8 +169,8 @@ AI 可以建议情绪或动作，但最终是否执行由应用内规则决定�
 
 1. 用户发送消息后立即进入 `chat-started`，桌宠进入 thinking。
 2. 收到文本 delta 后，聊天 UI 逐步展示回复。
-3. Gateway 可以在回复过程中或回复完成后产生一次情绪建议。
-4. 如果建议动作可用，runtime 触发短动作；不可用时回退到 emotion。
+3. 如果 provider 通过明确结构化通道给出情绪或动作建议，Gateway 将其规范化为应用级事件；普通文本 delta 不参与关键词推断。
+4. 如果建议动作可用，runtime 触发短动作；不可用时回退到结构化 intent 中携带的 fallback emotion。
 5. 结束后发送 `chat-completed`，桌宠回到 idle 或日常状态。
 
 错误时也应走同一套事件：`chat-failed` + confused / sad 表现 + 可恢复提示，而不是只显示冰冷错误。

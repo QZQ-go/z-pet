@@ -79,7 +79,11 @@ export function resolveAiModelRoute(
     return createAiModelRoute(providerId, modelId, "sdk-alibaba", "chat-completions", false)
   }
 
-  if (OPENCODE_GO_OPENAI_COMPATIBLE_MODELS.has(normalizedModelId) || normalizedModelId.length > 0) {
+  if (OPENCODE_GO_OPENAI_COMPATIBLE_MODELS.has(normalizedModelId)) {
+    return createAiModelRoute(providerId, modelId, "native-openai-chat-completions", "chat-completions", true)
+  }
+
+  if (normalizedModelId.length > 0) {
     return createAiModelRoute(providerId, modelId, "native-openai-chat-completions", "chat-completions", false)
   }
 

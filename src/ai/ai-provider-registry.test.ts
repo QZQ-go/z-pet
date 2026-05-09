@@ -50,7 +50,7 @@ describe("AI provider registry", () => {
       credentialEnvVars: ["OPENCODE_API_KEY", "OPENCODE_GO_API_KEY"],
       defaultModelId: "kimi-k2.6",
       recommendedModelIds: ["kimi-k2.6", "deepseek-v4-pro", "deepseek-v4-flash", "qwen3.6-plus", "minimax-m2.7", "glm-5.1"],
-      phaseOne: { textStreaming: true, toolCalls: false, vision: false, reasoning: false },
+      phaseOne: { textStreaming: true, toolCalls: true, vision: false, reasoning: false },
     })
     expect(getAiProvider("opencode-go")).not.toHaveProperty("publicModelsEndpoint")
 

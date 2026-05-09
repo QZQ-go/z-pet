@@ -117,7 +117,7 @@ const AI_TEXT_STREAM_PROVIDERS: Record<AiTextStreamProviderId, AiProviderDescrip
       "minimax-m2.7",
       "glm-5.1",
     ],
-    phaseOne: PHASE_ONE_TEXT_STREAMING,
+    phaseOne: PHASE_ONE_OPENAI_COMPATIBLE_WITH_TOOLS,
   },
 }
 

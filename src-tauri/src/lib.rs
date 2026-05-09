@@ -135,7 +135,23 @@ struct OpenAiChatCompletionsRequest {
     messages: Vec<AiTextOnlyChatMessage>,
     stream: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
+    tools: Option<Vec<OpenAiChatCompletionsTool>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     max_tokens: Option<u16>,
+}
+
+#[derive(Serialize)]
+struct OpenAiChatCompletionsTool {
+    #[serde(rename = "type")]
+    tool_type: String,
+    function: OpenAiChatCompletionsFunctionTool,
+}
+
+#[derive(Serialize)]
+struct OpenAiChatCompletionsFunctionTool {
+    name: String,
+    description: String,
+    parameters: Value,
 }
 
 #[derive(Serialize)]
@@ -173,6 +189,18 @@ struct OpenAiChatCompletionChoice {
 struct OpenAiChatCompletionMessage {
     content: Option<String>,
     reasoning_content: Option<String>,
+    tool_calls: Option<Vec<OpenAiChatCompletionToolCall>>,
+}
+
+#[derive(Deserialize)]
+struct OpenAiChatCompletionToolCall {
+    function: Option<OpenAiChatCompletionFunctionCall>,
+}
+
+#[derive(Deserialize)]
+struct OpenAiChatCompletionFunctionCall {
+    name: Option<String>,
+    arguments: Option<String>,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -959,6 +987,7 @@ async fn test_opencode_go_connection_at_base_url(
             content: "z-pet connection test".to_string(),
         }],
         stream: false,
+        tools: None,
         max_tokens: Some(16),
     };
 
@@ -1161,42 +1190,78 @@ async fn complete_opencode_go_text_chat_at_base_url(
         .user_agent(AI_HTTP_USER_AGENT)
         .build()
         .map_err(|_| "provider-unavailable".to_string())?;
-    let request_body = OpenAiChatCompletionsRequest {
-        model: model_id,
-        messages,
-        stream: false,
-        max_tokens: None,
-    };
-    let response = client
-        .post(opencode_go_chat_completions_url(base_url))
-        .bearer_auth(&api_key)
-        .json(&request_body)
-        .send()
-        .await
-        .map_err(|_| "provider-unavailable".to_string())?;
-    let status = response.status();
-    let body = response.text().await.map_err(map_ai_transport_error)?;
+    let mut include_tools = supports_opencode_go_pet_action_tools(&model_id);
 
-    if !status.is_success() {
-        return Err(map_ai_http_status(status, &body));
+    loop {
+        let request_body = OpenAiChatCompletionsRequest {
+            model: model_id.clone(),
+            messages: messages.clone(),
+            stream: false,
+            tools: if include_tools {
+                Some(vec![create_suggest_pet_action_chat_completions_tool()])
+            } else {
+                None
+            },
+            max_tokens: None,
+        };
+        let response = client
+            .post(opencode_go_chat_completions_url(base_url))
+            .bearer_auth(&api_key)
+            .json(&request_body)
+            .send()
+            .await
+            .map_err(|_| "provider-unavailable".to_string())?;
+        let status = response.status();
+        let body = response.text().await.map_err(map_ai_transport_error)?;
+
+        if !status.is_success() {
+            let status_error = map_ai_http_status(status, &body);
+            if include_tools && status_error == "unsupported-capability" {
+                include_tools = false;
+                continue;
+            }
+
+            return Err(status_error);
+        }
+
+        let response = serde_json::from_str::<OpenAiChatCompletionsResponse>(&body)
+            .map_err(|_| "provider-unavailable".to_string())?;
+        let pet_action_suggestions = if include_tools {
+            extract_openai_chat_completions_pet_action_suggestions(&response)
+        } else {
+            Vec::new()
+        };
+        let text = extract_openai_chat_completions_text(response);
+
+        if text.trim().is_empty() && pet_action_suggestions.is_empty() {
+            return Err("provider-unavailable".to_string());
+        }
+
+        return Ok(OpenAiCompatibleChatResult {
+            text,
+            pet_action_suggestions,
+        });
     }
-
-    let text = serde_json::from_str::<OpenAiChatCompletionsResponse>(&body)
-        .map(extract_openai_chat_completions_text)
-        .map_err(|_| "provider-unavailable".to_string())?;
-
-    if text.trim().is_empty() {
-        return Err("provider-unavailable".to_string());
-    }
-
-    Ok(OpenAiCompatibleChatResult {
-        text,
-        pet_action_suggestions: Vec::new(),
-    })
 }
 
 fn opencode_go_chat_completions_url(base_url: &str) -> String {
     format!("{}/chat/completions", base_url.trim_end_matches('/'))
+}
+
+fn supports_opencode_go_pet_action_tools(model_id: &str) -> bool {
+    matches!(
+        model_id.trim().to_lowercase().as_str(),
+        "glm-5"
+            | "glm-5.1"
+            | "kimi-k2.5"
+            | "kimi-k2.6"
+            | "mimo-v2-pro"
+            | "mimo-v2-omni"
+            | "mimo-v2.5-pro"
+            | "mimo-v2.5"
+            | "deepseek-v4-pro"
+            | "deepseek-v4-flash"
+    )
 }
 
 fn extract_openai_chat_completions_text(response: OpenAiChatCompletionsResponse) -> String {
@@ -1217,6 +1282,30 @@ fn extract_openai_chat_completions_text(response: OpenAiChatCompletionsResponse)
         })
         .collect::<Vec<_>>()
         .join("")
+}
+
+fn extract_openai_chat_completions_pet_action_suggestions(
+    response: &OpenAiChatCompletionsResponse,
+) -> Vec<OpenAiPetActionSuggestion> {
+    response
+        .choices
+        .iter()
+        .flat_map(|choice| {
+            choice
+                .message
+                .tool_calls
+                .iter()
+                .flat_map(|tool_calls| tool_calls.iter())
+        })
+        .filter_map(|tool_call| {
+            let function = tool_call.function.as_ref()?;
+            if function.name.as_deref() != Some("suggest_pet_action") {
+                return None;
+            }
+
+            parse_openai_pet_action_suggestion_arguments(function.arguments.as_deref()?)
+        })
+        .collect()
 }
 
 async fn complete_openai_compatible_text_chat_with_credentials(
@@ -1367,56 +1456,72 @@ fn create_suggest_pet_action_tool() -> OpenAiResponsesTool {
         name: "suggest_pet_action".to_string(),
         description: "Suggest one safe, low-risk visible desktop pet expression or action only when the user explicitly asks the pet to play, show, perform, or react with a visual action. Do not call this tool for follow-up questions about what just happened or for ordinary mood questions."
             .to_string(),
-        parameters: serde_json::json!({
-            "type": "object",
-            "additionalProperties": false,
-            "required": ["actionToken"],
-            "properties": {
-                "actionToken": {
-                    "type": "string",
-                    "enum": [
-                        "feedback-head-pat",
-                        "feedback-shy",
-                        "rest-phone",
-                        "rest-tiptoe",
-                        "rest-popsicle",
-                        "rest-looking",
-                        "expression",
-                        "expression-singing",
-                        "expression-crying",
-                        "expression-angry"
-                    ],
-                    "description": "Controlled semantic pet action token for a safe, visible desktop pet expression or action group."
-                },
-                "emotion": {
-                    "type": "string",
-                    "enum": ["happy", "sad", "shy", "confused", "sleepy", "neutral"]
-                },
-                "intensity": {
-                    "type": "string",
-                    "enum": ["low", "medium", "high"]
-                },
-                "durationHintMs": {
-                    "type": "integer",
-                    "minimum": 1,
-                    "maximum": 30000
-                },
-                "interruptPolicy": {
-                    "type": "string",
-                    "enum": ["never", "if-idle", "if-lower-priority"]
-                },
-                "fallbackEmotion": {
-                    "type": "string",
-                    "enum": ["happy", "sad", "shy", "confused", "sleepy", "neutral"]
-                },
-                "confidence": {
-                    "type": "number",
-                    "minimum": 0,
-                    "maximum": 1
-                }
-            }
-        }),
+        parameters: create_suggest_pet_action_parameters(),
     }
+}
+
+fn create_suggest_pet_action_chat_completions_tool() -> OpenAiChatCompletionsTool {
+    OpenAiChatCompletionsTool {
+        tool_type: "function".to_string(),
+        function: OpenAiChatCompletionsFunctionTool {
+            name: "suggest_pet_action".to_string(),
+            description: "Suggest one safe, low-risk visible desktop pet expression or action only when the user explicitly asks the pet to play, show, perform, or react with a visual action. Do not call this tool for follow-up questions about what just happened or for ordinary mood questions."
+                .to_string(),
+            parameters: create_suggest_pet_action_parameters(),
+        },
+    }
+}
+
+fn create_suggest_pet_action_parameters() -> Value {
+    serde_json::json!({
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["actionToken"],
+        "properties": {
+            "actionToken": {
+                "type": "string",
+                "enum": [
+                    "feedback-head-pat",
+                    "feedback-shy",
+                    "rest-phone",
+                    "rest-tiptoe",
+                    "rest-popsicle",
+                    "rest-looking",
+                    "expression",
+                    "expression-singing",
+                    "expression-crying",
+                    "expression-angry"
+                ],
+                "description": "Controlled semantic pet action token for a safe, visible desktop pet expression or action group."
+            },
+            "emotion": {
+                "type": "string",
+                "enum": ["happy", "sad", "shy", "confused", "sleepy", "neutral"]
+            },
+            "intensity": {
+                "type": "string",
+                "enum": ["low", "medium", "high"]
+            },
+            "durationHintMs": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 30000
+            },
+            "interruptPolicy": {
+                "type": "string",
+                "enum": ["never", "if-idle", "if-lower-priority"]
+            },
+            "fallbackEmotion": {
+                "type": "string",
+                "enum": ["happy", "sad", "shy", "confused", "sleepy", "neutral"]
+            },
+            "confidence": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+            }
+        }
+    })
 }
 
 fn extract_openai_pet_action_suggestions(body: &str) -> Vec<OpenAiPetActionSuggestion> {
@@ -2507,7 +2612,7 @@ mod tests {
     }
 
     #[test]
-    fn opencode_go_chat_uses_native_chat_completions_payload() {
+    fn opencode_go_chat_uses_native_chat_completions_payload_with_pet_action_tool() {
         let listener = TcpListener::bind("127.0.0.1:0").expect("test server should bind");
         let base_url = format!(
             "http://{}/zen/go/v1",
@@ -2547,8 +2652,76 @@ mod tests {
         assert_eq!(request.body["messages"][0]["content"], "hello");
         assert_eq!(request.body["stream"], false);
         assert!(request.body.get("input").is_none());
-        assert!(request.body.get("tools").is_none());
+        assert_eq!(request.body["tools"][0]["type"], "function");
+        assert_eq!(
+            request.body["tools"][0]["function"]["name"],
+            "suggest_pet_action"
+        );
+        assert_eq!(
+            request.body["tools"][0]["function"]["parameters"]["required"],
+            serde_json::json!(["actionToken"])
+        );
         assert!(request.body.get("max_tokens").is_none());
+        server.join().expect("test server should finish");
+    }
+
+    #[test]
+    fn opencode_go_chat_extracts_pet_action_tool_calls_from_chat_completions() {
+        let listener = TcpListener::bind("127.0.0.1:0").expect("test server should bind");
+        let base_url = format!(
+            "http://{}/zen/go/v1",
+            listener
+                .local_addr()
+                .expect("test server address should resolve")
+        );
+        let (request_sender, request_receiver) = mpsc::channel();
+        let server = thread::spawn(move || {
+            respond_to_chat_request(
+                &listener,
+                200,
+                r#"{"choices":[{"message":{"role":"assistant","content":"可以呀","tool_calls":[{"id":"call-1","type":"function","function":{"name":"suggest_pet_action","arguments":"{\"actionToken\":\"expression\",\"emotion\":\"happy\",\"intensity\":\"medium\",\"fallbackEmotion\":\"happy\",\"confidence\":0.9,\"tool_call_id\":\"provider-call-1\"}"}}]}}]}"#,
+                &request_sender,
+            );
+        });
+
+        let result = tauri::async_runtime::block_on(complete_opencode_go_text_chat_at_base_url(
+            "test-key".to_string(),
+            "deepseek-v4-flash".to_string(),
+            vec![AiTextOnlyChatMessage {
+                role: "user".to_string(),
+                content: "播放动作".to_string(),
+            }],
+            &base_url,
+        ))
+        .expect("OpenCode Go tool call response should succeed");
+
+        assert_eq!(result.text, "可以呀");
+        assert_eq!(result.pet_action_suggestions.len(), 1);
+        assert_eq!(
+            result.pet_action_suggestions[0].action_token,
+            Some("expression".to_string())
+        );
+        assert_eq!(
+            result.pet_action_suggestions[0].emotion,
+            Some("happy".to_string())
+        );
+        assert_eq!(
+            result.pet_action_suggestions[0].intensity,
+            Some("medium".to_string())
+        );
+        assert_eq!(
+            result.pet_action_suggestions[0].fallback_emotion,
+            Some("happy".to_string())
+        );
+        assert_eq!(result.pet_action_suggestions[0].confidence, Some(0.9));
+        assert!(!serde_json::to_string(&result)
+            .expect("result should serialize")
+            .contains("tool_call_id"));
+        let request = request_receiver.recv().expect("request should be captured");
+        assert_eq!(
+            request.body["tools"][0]["function"]["name"],
+            "suggest_pet_action"
+        );
         server.join().expect("test server should finish");
     }
 
