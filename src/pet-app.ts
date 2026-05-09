@@ -447,11 +447,9 @@ export function mountPetApp(
 	const mountedCancelResizeAction = cancelResizeAction;
 	const mountedResizeHandles = resizeHandles;
 	let lastAppliedWindowLayout: LogicalSizeValue | null = null;
-	if (savedWindowPosition) {
-		void windowController
-			.setWindowOuterPosition?.(savedWindowPosition)
-			.catch(() => {});
-	}
+	let pendingInitialWindowPosition = savedWindowPosition
+		? { ...savedWindowPosition }
+		: null;
 	const visualFrameController = createPetVisualFrameController({
 		root,
 		stage: mountedStage,
@@ -541,11 +539,21 @@ export function mountPetApp(
 					)
 				: (windowController.syncWindowSizeKeepingCenter?.(nextLayout) ??
 					windowController.syncWindowSizeKeepingBottomCenter(nextLayout));
+		const initialWindowPosition = !isEditing ? pendingInitialWindowPosition : null;
+		if (initialWindowPosition) {
+			pendingInitialWindowPosition = null;
+		}
 
 		void resizePromise
 			.catch(() => {})
 			.then(() => {
 				lastAppliedWindowLayout = nextLayout;
+				if (initialWindowPosition) {
+					return windowController.setWindowOuterPosition?.(
+						initialWindowPosition,
+					);
+				}
+				return undefined;
 			});
 	}
 

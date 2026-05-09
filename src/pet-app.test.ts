@@ -105,6 +105,7 @@ function createWindowControllerSpy(): PetWindowController & {
   syncWindowSizeAnchorCalls: PetWindowResizeAnchor[];
   syncWindowSizePointCalls: Array<{ current: LogicalPointValue; next: LogicalPointValue }>;
   setWindowOuterPositionCalls: PhysicalPoint[];
+  windowOperationCalls: string[];
   minWindowSizeCalls: Array<{ width: number; height: number } | null>;
   cursorPosition: PhysicalPoint | null;
   windowOuterPosition: PhysicalPoint | null;
@@ -120,6 +121,7 @@ function createWindowControllerSpy(): PetWindowController & {
   const resizeHandlers = new Set<(size: { width: number; height: number }) => void | Promise<void>>();
   const scaleChangeHandlers = new Set<(scaleFactor: number) => void | Promise<void>>();
   const moveHandlers = new Set<(position: PhysicalPoint) => void | Promise<void>>();
+  const windowOperationCalls: string[] = [];
 
   return {
     setInteractiveCalls,
@@ -133,6 +135,7 @@ function createWindowControllerSpy(): PetWindowController & {
     syncWindowSizeAnchorCalls: [],
     syncWindowSizePointCalls: [],
     setWindowOuterPositionCalls: [],
+    windowOperationCalls,
     minWindowSizeCalls: [],
     cursorPosition: null,
     windowOuterPosition: { x: 0, y: 0 },
@@ -158,12 +161,14 @@ function createWindowControllerSpy(): PetWindowController & {
       this.closeWindowCalls += 1;
     },
     async syncWindowSizeKeepingBottomCenter(size): Promise<void> {
+      windowOperationCalls.push('sync-window-size');
       this.syncWindowSizeCalls.push(size);
       this.syncWindowSizeBottomCenterCalls.push(size);
       this.syncWindowSizeAnchorCalls.push('bottom-center');
       this.windowOuterSize = size;
     },
     async syncWindowSizeKeepingCenter(size): Promise<void> {
+      windowOperationCalls.push('sync-window-size');
       this.syncWindowSizeCalls.push(size);
       this.syncWindowSizeCenterCalls.push(size);
       this.windowOuterSize = size;
@@ -174,11 +179,13 @@ function createWindowControllerSpy(): PetWindowController & {
         return;
       }
 
+      windowOperationCalls.push('sync-window-size');
       this.syncWindowSizeCalls.push(size);
       this.syncWindowSizeAnchorCalls.push(anchor);
       this.windowOuterSize = size;
     },
     async syncWindowSizeKeepingPoint(size, anchor): Promise<void> {
+      windowOperationCalls.push('sync-window-size');
       this.syncWindowSizeCalls.push(size);
       this.syncWindowSizePointCalls.push({
         current: anchor.current,
@@ -187,6 +194,7 @@ function createWindowControllerSpy(): PetWindowController & {
       this.windowOuterSize = size;
     },
     async setWindowOuterPosition(position): Promise<void> {
+      windowOperationCalls.push('set-window-position');
       this.setWindowOuterPositionCalls.push(position);
       this.windowOuterPosition = position;
     },
@@ -586,7 +594,7 @@ describe('pet-app', () => {
     expect(stage?.className).toBe('pet-stage pet--idle');
   });
 
-  it('restores the saved desktop pet window position on mount', async () => {
+  it('restores the saved desktop pet window position after the initial layout sync', async () => {
     const storage = createStorageStub();
     const root = document.createElement('div');
     const windowController = createWindowControllerSpy();
@@ -612,6 +620,10 @@ describe('pet-app', () => {
     });
     await flushMicrotasks();
 
+    expect(windowController.windowOperationCalls).toEqual([
+      'sync-window-size',
+      'set-window-position',
+    ]);
     expect(windowController.setWindowOuterPositionCalls).toEqual([{ x: 240, y: -120 }]);
   });
 
