@@ -280,6 +280,7 @@ function createInstalledAssetEntry({
 }): InstalledUserAssetEntry {
   const normalizedOriginalName = typeof originalName === 'string' ? originalName.trim() : '';
   const normalizedSha256 = typeof sha256 === 'string' ? sha256.trim().toLowerCase() : '';
+  const imageSize = readInstallableImageDimensions(bytes, mime);
 
   return {
     assetId,
@@ -287,6 +288,7 @@ function createInstalledAssetEntry({
     ...(normalizedOriginalName.length > 0 ? { originalName: normalizedOriginalName } : {}),
     mime,
     size: bytes.byteLength,
+    ...(imageSize ? { imageSize } : {}),
     ...(SHA256_PATTERN.test(normalizedSha256) ? { sha256: normalizedSha256 } : {}),
     source,
     ...(packageId ? { packageId } : {}),

@@ -125,7 +125,7 @@ describe('pet-app-data-asset-store', () => {
 
   it('installs an uploaded asset into app data and persists the resolver index', async () => {
     const driver = createDriver();
-    const bytes = createWebpBytes();
+    const bytes = createWebpBytes(320, 240);
 
     await expect(installUploadedAppDataAsset(driver, {
       assetId: 'user:upload/idle',
@@ -139,6 +139,7 @@ describe('pet-app-data-asset-store', () => {
       originalName: 'Idle Pet.webp',
       mime: 'image/webp',
       size: bytes.byteLength,
+      imageSize: { width: 320, height: 240 },
       sha256: 'abcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcd',
       source: 'upload',
     });
@@ -155,6 +156,7 @@ describe('pet-app-data-asset-store', () => {
           originalName: 'Idle Pet.webp',
           mime: 'image/webp',
           size: bytes.byteLength,
+          imageSize: { width: 320, height: 240 },
           sha256: 'abcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcd',
           source: 'upload',
         },
@@ -175,7 +177,7 @@ describe('pet-app-data-asset-store', () => {
         },
       ],
     }));
-    const bytes = createPngBytes();
+    const bytes = createPngBytes(192, 256);
 
     await expect(installImportedAppDataAsset(driver, {
       packageId: 'pkg-1',
@@ -188,6 +190,7 @@ describe('pet-app-data-asset-store', () => {
       src: 'asset://local/imported/pkg-1/rest-phone.png',
       mime: 'image/png',
       size: bytes.byteLength,
+      imageSize: { width: 192, height: 256 },
       sha256: '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
       source: 'imported',
       packageId: 'pkg-1',
@@ -211,6 +214,7 @@ describe('pet-app-data-asset-store', () => {
           src: 'asset://local/imported/pkg-1/rest-phone.png',
           mime: 'image/png',
           size: bytes.byteLength,
+          imageSize: { width: 192, height: 256 },
           sha256: '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
           source: 'imported',
           packageId: 'pkg-1',
@@ -329,6 +333,7 @@ describe('pet-app-data-asset-store', () => {
       src: 'asset://local//app-data/pet-images/imported/pkg-1/idle.webp',
       mime: 'image/webp',
       size: bytes.byteLength,
+      imageSize: { width: 1, height: 1 },
       source: 'imported',
       packageId: 'pkg-1',
     });

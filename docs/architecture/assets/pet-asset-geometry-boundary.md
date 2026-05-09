@@ -2,7 +2,7 @@
 
 > 状态：active
 > 维护人：qzq
-> 最后更新：2026-04-27
+> 最后更新：2026-05-09
 > 更新触发：桌宠素材尺寸、透明边界、hit-test 几何、resize overlay、套组素材解析或 asset store metadata 变化
 
 ## 职责
@@ -66,7 +66,7 @@ PetVisualSlot
 
 ## 当前缺口
 
-- `PetAssetGeometrySnapshot` / resolver 已有运行时初始边界，但还没有接入 installed asset store metadata。
+- `PetAssetGeometrySnapshot` / resolver 已有运行时初始边界；installed asset store 已开始持久化新安装 user asset 的 `imageSize`，但 resolver 尚未消费该 metadata。
 - geometry pending 状态仍由 `pet-visual-frame.ts` 在刷新请求期间设置；resolver 主要产出 ready / fallback snapshot。
 - `AssetRegistryEntry` 当前只提供 `src` / `hitTestSrc`，还没有 geometry metadata 或 geometry 状态。
 - suite 切换后几何计算仍依赖 webview 即时读取图片；失败已通过 resolver full-frame fallback 兜底，但还不能复用导入时生成的 metadata。
@@ -125,7 +125,7 @@ Geometry resolver 的输入应至少包含：
 imageUrl + alphaThreshold + stageBaseSize + geometryAlgorithmVersion
 ```
 
-缓存 key 必须包含 image URL 和 alpha threshold，避免同一图片在不同阈值下复用错误结果。初期可以继续使用内存缓存；当 installed asset store 支持 metadata 后，可以把 `imageSize`、bounds、mime、hash 和算法版本写入 installed asset index。
+缓存 key 必须包含 image URL 和 alpha threshold，避免同一图片在不同阈值下复用错误结果。初期可以继续使用内存缓存；installed asset store 已为新安装 asset 持久化 `imageSize`，后续可以继续把 bounds、hash 和算法版本写入 installed asset index。
 
 geometry metadata 不应直接成为 portable suite fact，除非它随 asset hash 和算法版本一起校验。否则跨设备导入后可能因为图片内容变化或算法升级产生失真。
 
@@ -211,9 +211,11 @@ preferencesService.setActiveSuiteId(suiteId)
 
 `src/pet-app.ts` 在 mode、appearance、scale 变化时刷新 geometry snapshot。pending 和 failed 不影响 resize 操作层。
 
-### Phase 4：Asset Metadata 增强
+### Phase 4：Asset Metadata 增强（进行中）
 
-installed asset store 保存 `imageSize`、bounds、mime、hash 和算法版本。导入或首次使用时生成，后续复用。
+installed asset store 先保存 `imageSize`。上传或导入 PNG / WebP asset 时复用现有 header 解析得到尺寸，并写入 installed asset index；index sanitize 会保留合法尺寸 metadata，丢弃坏 metadata，但继续兼容没有 `imageSize` 的旧记录。
+
+透明 bounds、geometry algorithm version 与 resolver 对持久化 metadata 的消费仍属于后续阶段。bounds 不在当前切片中生成，因为它需要读取 alpha 像素或引入图像解码能力，范围应单独评估。
 
 ### Phase 5：导入数据完整性单独收口
 

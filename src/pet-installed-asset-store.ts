@@ -4,6 +4,11 @@ export type InstalledAssetStoreVersion = 1;
 export type InstalledAssetMime = 'image/png' | 'image/webp';
 export type InstalledAssetSource = 'upload' | 'imported';
 
+export interface InstalledAssetImageSize {
+  width: number;
+  height: number;
+}
+
 export interface InstalledUserAssetEntry {
   assetId: string;
   src: string;
@@ -11,6 +16,7 @@ export interface InstalledUserAssetEntry {
   originalName?: string;
   mime: InstalledAssetMime;
   size: number;
+  imageSize?: InstalledAssetImageSize;
   sha256?: string;
   source: InstalledAssetSource;
   packageId?: string;
@@ -32,6 +38,7 @@ export const DEFAULT_INSTALLED_ASSET_STORE_INDEX: InstalledAssetStoreIndex = {
 
 const USER_UPLOAD_ASSET_ID_PATTERN = /^user:upload\/[A-Za-z0-9][A-Za-z0-9._~-]*$/;
 const USER_IMPORTED_ASSET_ID_PATTERN = /^user:imported\/[A-Za-z0-9][A-Za-z0-9._~-]*\/[A-Za-z0-9][A-Za-z0-9._~-]*$/;
+const MAX_INSTALLED_ASSET_IMAGE_DIMENSION = 4096;
 
 export function isSupportedInstalledAssetMime(value: unknown): value is InstalledAssetMime {
   return value === 'image/png' || value === 'image/webp';
@@ -124,10 +131,40 @@ function sanitizeInstalledUserAssetEntry(value: unknown): InstalledUserAssetEntr
     ...(originalName.length > 0 ? { originalName } : {}),
     mime: candidate.mime,
     size: Math.round(candidate.size),
+    ...(sanitizeInstalledAssetImageSize(candidate.imageSize) ?? {}),
     ...(typeof candidate.sha256 === 'string' && candidate.sha256.trim().length > 0 ? { sha256: candidate.sha256.trim() } : {}),
     source: candidate.source,
     ...(packageId.length > 0 ? { packageId } : {}),
   };
+}
+
+function sanitizeInstalledAssetImageSize(value: unknown): { imageSize: InstalledAssetImageSize } | undefined {
+  if (typeof value !== 'object' || value === null) {
+    return undefined;
+  }
+
+  const candidate = value as Partial<InstalledAssetImageSize>;
+  if (
+    typeof candidate.width !== 'number'
+    || typeof candidate.height !== 'number'
+    || !Number.isFinite(candidate.width)
+    || !Number.isFinite(candidate.height)
+  ) {
+    return undefined;
+  }
+
+  const width = Math.round(candidate.width);
+  const height = Math.round(candidate.height);
+  if (
+    width <= 0
+    || height <= 0
+    || width > MAX_INSTALLED_ASSET_IMAGE_DIMENSION
+    || height > MAX_INSTALLED_ASSET_IMAGE_DIMENSION
+  ) {
+    return undefined;
+  }
+
+  return { imageSize: { width, height } };
 }
 
 function isSafeInstalledAssetSrc(src: string): boolean {
