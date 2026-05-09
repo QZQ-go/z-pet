@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 
 import { describe, expect, it, vi } from 'vitest';
+import type { PetAssetGeometrySnapshot } from './pet-asset-geometry';
 import type { PetVisualGeometry } from './pet-geometry';
 import { createPetVisualFrameController } from './pet-visual-frame';
 
@@ -105,5 +106,131 @@ describe('pet-visual-frame', () => {
 
 		expect(root.style.getPropertyValue('--pet-visual-left-px')).toBe('');
 		expect(overlay.getAttribute('data-visual-geometry-pending')).toBe('true');
+	});
+
+	it('applies fallback geometry snapshots without marking the overlay unavailable', () => {
+		document.body.innerHTML = `
+			<div id="root"></div>
+			<div class="pet-stage"></div>
+			<div class="pet-resize-overlay" data-visual-geometry-pending="true"></div>
+			<div data-pet-subject-frame></div>
+		`;
+
+		const root = document.querySelector<HTMLElement>('#root');
+		const stage = document.querySelector<HTMLElement>('.pet-stage');
+		const overlay = document.querySelector<HTMLElement>('.pet-resize-overlay');
+		const subjectFrame = document.querySelector<HTMLElement>('[data-pet-subject-frame]');
+
+		if (!root || !stage || !overlay || !subjectFrame) {
+			throw new Error('Expected visual-frame harness to mount');
+		}
+
+		const controller = createPetVisualFrameController({
+			root,
+			stage,
+			resizeOverlay: overlay,
+			subjectFrame,
+			getVisibleImage: () => null,
+		});
+		const snapshot: PetAssetGeometrySnapshot = {
+			status: 'fallback',
+			imageUrl: '/broken.webp',
+			alphaThreshold: 96,
+			geometry: {
+				bounds: {
+					left: 0,
+					top: 0,
+					right: 1,
+					bottom: 1,
+				},
+				imageSize: {
+					width: 320,
+					height: 440,
+				},
+			},
+			source: 'full-frame-fallback',
+		};
+
+		controller.applyGeometrySnapshot(snapshot, {
+			width: 320,
+			height: 440,
+		});
+
+		expect(overlay.getAttribute('data-visual-geometry-pending')).toBeNull();
+		expect(overlay.getAttribute('data-visual-geometry-unavailable')).toBeNull();
+		expect(root.style.getPropertyValue('--pet-visual-left-ratio')).toBe('0.000000');
+		expect(root.style.getPropertyValue('--pet-visual-top-ratio')).toBe('0.000000');
+		expect(root.style.getPropertyValue('--pet-visual-right-ratio')).toBe('1.000000');
+		expect(root.style.getPropertyValue('--pet-visual-bottom-ratio')).toBe('1.000000');
+	});
+
+	it('refreshes visual bounds through the geometry resolver snapshot boundary', async () => {
+		document.body.innerHTML = `
+			<div id="root"></div>
+			<div class="pet-stage"></div>
+			<div class="pet-resize-overlay"></div>
+			<div data-pet-subject-frame></div>
+		`;
+
+		const root = document.querySelector<HTMLElement>('#root');
+		const stage = document.querySelector<HTMLElement>('.pet-stage');
+		const overlay = document.querySelector<HTMLElement>('.pet-resize-overlay');
+		const subjectFrame = document.querySelector<HTMLElement>('[data-pet-subject-frame]');
+
+		if (!root || !stage || !overlay || !subjectFrame) {
+			throw new Error('Expected visual-frame harness to mount');
+		}
+
+		const resolveGeometry = vi.fn(async () => ({
+			status: 'fallback' as const,
+			imageUrl: '/pet.webp',
+			alphaThreshold: 96,
+			geometry: {
+				bounds: {
+					left: 0,
+					top: 0,
+					right: 1,
+					bottom: 1,
+				},
+				imageSize: {
+					width: 320,
+					height: 440,
+				},
+			},
+			source: 'full-frame-fallback' as const,
+		}));
+		const controller = createPetVisualFrameController({
+			root,
+			stage,
+			resizeOverlay: overlay,
+			subjectFrame,
+			getVisibleImage: () => null,
+		});
+
+		controller.refreshVisualBounds({
+			mode: 'idle',
+			resolveSnapshot: () => ({ hitTestSrc: '/pet.webp' }),
+			alphaThreshold: 96,
+			resolveGeometry,
+			stageBaseSize: {
+				width: 320,
+				height: 440,
+			},
+		});
+
+		expect(overlay.getAttribute('data-visual-geometry-pending')).toBe('true');
+
+		await Promise.resolve();
+
+		expect(resolveGeometry).toHaveBeenCalledWith({
+			imageUrl: '/pet.webp',
+			alphaThreshold: 96,
+			stageBaseSize: {
+				width: 320,
+				height: 440,
+			},
+		});
+		expect(overlay.getAttribute('data-visual-geometry-pending')).toBeNull();
+		expect(root.style.getPropertyValue('--pet-visual-right-ratio')).toBe('1.000000');
 	});
 });

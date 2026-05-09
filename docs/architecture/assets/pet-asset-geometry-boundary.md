@@ -47,13 +47,15 @@
 PetVisualSlot
   -> PetImageManager.resolveSnapshot(slot)
   -> { src, hitTestSrc }
-  -> loadPetVisualGeometry(hitTestSrc, alphaThreshold)
-  -> PetVisualFrameController.applyVisualGeometry()
+  -> PetAssetGeometryResolver.resolve(hitTestSrc, alphaThreshold, stageBaseSize)
+  -> PetAssetGeometrySnapshot
+  -> PetVisualFrameController.applyGeometrySnapshot()
   -> CSS vars for resize overlay
 ```
 
 主要代码位置：
 
+- `src/pet-asset-geometry.ts`：定义 `PetAssetGeometrySnapshot`、resolver 边界与 full-frame fallback snapshot。
 - `src/pet-geometry.ts`：读取图片、计算 alpha bounds、计算 contained image rect、缓存 geometry。
 - `src/pet-visual-frame.ts`：把 geometry 写入 CSS vars，控制 pending / unavailable 状态。
 - `src/pet-app.ts`：在 mode、appearance、scale 变化后触发 visual bounds refresh。
@@ -64,10 +66,10 @@ PetVisualSlot
 
 ## 当前缺口
 
-- `loadPetVisualGeometry()` 的缓存 key 只包含 image URL，未包含 `alphaThreshold` 或算法版本。
-- geometry pending / unavailable 状态由 `pet-visual-frame.ts` 私有管理，resize overlay 没有稳定状态模型。
+- `PetAssetGeometrySnapshot` / resolver 已有运行时初始边界，但还没有接入 installed asset store metadata。
+- geometry pending 状态仍由 `pet-visual-frame.ts` 在刷新请求期间设置；resolver 主要产出 ready / fallback snapshot。
 - `AssetRegistryEntry` 当前只提供 `src` / `hitTestSrc`，还没有 geometry metadata 或 geometry 状态。
-- suite 切换后几何计算仍依赖 webview 即时读取图片；失败只能在 overlay 层兜底。
+- suite 切换后几何计算仍依赖 webview 即时读取图片；失败已通过 resolver full-frame fallback 兜底，但还不能复用导入时生成的 metadata。
 - CSS 曾经把 geometry unavailable 与 resize actions 的可用性绑定在一起，这是错误边界。
 
 ## 方案选择
@@ -94,7 +96,7 @@ PetVisualSlot
 
 ## Geometry Snapshot
 
-长期应引入稳定几何快照：
+已引入稳定几何快照的初始运行时形态：
 
 ```ts
 type PetAssetGeometryStatus = 'ready' | 'fallback' | 'pending' | 'failed';
@@ -193,11 +195,19 @@ preferencesService.setActiveSuiteId(suiteId)
 
 保留当前最小修复：几何失败时回退完整 frame，不隐藏 resize 操作层。这是用户可用性的底线。
 
-### Phase 2：抽出 Geometry Resolver
+### Phase 2：抽出 Geometry Resolver（初始完成）
 
 新增 geometry snapshot / resolver，修正 cache key，让 visual frame controller 消费 snapshot，而不是直接拥有 pending / unavailable 的业务语义。
 
-### Phase 3：接入 App 装配层
+当前完成范围：
+
+- `src/pet-asset-geometry.ts` 提供 resolver / snapshot / full-frame fallback。
+- `src/pet-visual-frame.ts` 消费 snapshot，并保留 `applyVisualGeometry()` 兼容入口。
+- `src/pet-app.ts` 在装配层创建 resolver，并通过 `resolveGeometry()` 刷新当前 slot。
+
+尚未包含 installed asset store metadata 持久化。
+
+### Phase 3：接入 App 装配层（初始完成）
 
 `src/pet-app.ts` 在 mode、appearance、scale 变化时刷新 geometry snapshot。pending 和 failed 不影响 resize 操作层。
 

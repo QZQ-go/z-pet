@@ -2,6 +2,10 @@ import {
 	resolveContainedImageRect,
 	type PetVisualGeometry,
 } from './pet-geometry';
+import type {
+	PetAssetGeometrySnapshot,
+	ResolvePetAssetGeometryOptions,
+} from './pet-asset-geometry';
 import type { PetMode } from './pet-state';
 
 interface CreatePetVisualFrameControllerOptions {
@@ -30,10 +34,9 @@ interface RefreshVisualBoundsOptions {
 	mode: PetMode;
 	resolveSnapshot: (mode: PetMode) => { hitTestSrc: string };
 	alphaThreshold: number;
-	loadVisualGeometry: (
-		imageUrl: string,
-		alphaThreshold: number,
-	) => Promise<PetVisualGeometry | null>;
+	resolveGeometry: (
+		options: ResolvePetAssetGeometryOptions,
+	) => Promise<PetAssetGeometrySnapshot>;
 	stageBaseSize: {
 		width: number;
 		height: number;
@@ -197,6 +200,66 @@ export function createPetVisualFrameController({
 		});
 	}
 
+	function applyGeometrySnapshot(
+		snapshot: PetAssetGeometrySnapshot,
+		stageBaseSize: { width: number; height: number } = {
+			width: 320,
+			height: 440,
+		},
+	): void {
+		if (snapshot.status === 'pending') {
+			currentVisualGeometry = snapshot.geometry;
+			setVisualGeometryAvailability(true);
+			setVisualGeometryPending(true);
+			return;
+		}
+
+		const geometry = snapshot.geometry;
+		currentVisualGeometry = geometry;
+		setVisualGeometryPending(false);
+		setVisualGeometryAvailability(true);
+		const renderedImageRect = resolveContainedImageRect(
+			{
+				width: stageBaseSize.width,
+				height: stageBaseSize.height,
+			},
+			geometry.imageSize,
+		);
+
+		const visualRatioProperties: Array<[string, number]> = [
+			[
+				'--pet-visual-left-ratio',
+				(renderedImageRect.left +
+					renderedImageRect.width * geometry.bounds.left) /
+					stageBaseSize.width,
+			],
+			[
+				'--pet-visual-top-ratio',
+				(renderedImageRect.top +
+					renderedImageRect.height * geometry.bounds.top) /
+					stageBaseSize.height,
+			],
+			[
+				'--pet-visual-right-ratio',
+				(renderedImageRect.left +
+					renderedImageRect.width * geometry.bounds.right) /
+					stageBaseSize.width,
+			],
+			[
+				'--pet-visual-bottom-ratio',
+				(renderedImageRect.top +
+					renderedImageRect.height * geometry.bounds.bottom) /
+					stageBaseSize.height,
+			],
+		];
+
+		visualRatioProperties.forEach(([property, value]) => {
+			applySharedStyleProperty(property, Number(value).toFixed(6));
+		});
+
+		applyMeasuredVisualFrame(geometry);
+	}
+
 	return {
 		setVisualGeometryPending,
 		applyMeasuredVisualFrame,
@@ -207,55 +270,20 @@ export function createPetVisualFrameController({
 				height: 440,
 			},
 		): void {
-			currentVisualGeometry = geometry;
-			setVisualGeometryPending(false);
-			setVisualGeometryAvailability(true);
-			const renderedImageRect = resolveContainedImageRect(
-				{
-					width: stageBaseSize.width,
-					height: stageBaseSize.height,
-				},
-				geometry.imageSize,
-			);
-
-			const visualRatioProperties: Array<[string, number]> = [
-				[
-					'--pet-visual-left-ratio',
-					(renderedImageRect.left +
-						renderedImageRect.width * geometry.bounds.left) /
-						stageBaseSize.width,
-				],
-				[
-					'--pet-visual-top-ratio',
-					(renderedImageRect.top +
-						renderedImageRect.height * geometry.bounds.top) /
-						stageBaseSize.height,
-				],
-				[
-					'--pet-visual-right-ratio',
-					(renderedImageRect.left +
-						renderedImageRect.width * geometry.bounds.right) /
-						stageBaseSize.width,
-				],
-				[
-					'--pet-visual-bottom-ratio',
-					(renderedImageRect.top +
-						renderedImageRect.height * geometry.bounds.bottom) /
-						stageBaseSize.height,
-				],
-			];
-
-			visualRatioProperties.forEach(([property, value]) => {
-				applySharedStyleProperty(property, Number(value).toFixed(6));
-			});
-
-			applyMeasuredVisualFrame(geometry);
+			applyGeometrySnapshot({
+				status: 'ready',
+				imageUrl: '',
+				alphaThreshold: 0,
+				geometry,
+				source: 'computed',
+			}, stageBaseSize);
 		},
+		applyGeometrySnapshot,
 		refreshVisualBounds({
 			mode,
 			resolveSnapshot,
 			alphaThreshold,
-			loadVisualGeometry,
+			resolveGeometry,
 			stageBaseSize,
 		}: RefreshVisualBoundsOptions): void {
 			const requestId = visualBoundsRequestId + 1;
@@ -263,28 +291,16 @@ export function createPetVisualFrameController({
 			const resolvedAsset = resolveSnapshot(mode);
 			setVisualGeometryPending(true);
 
-			void loadVisualGeometry(
-				resolvedAsset.hitTestSrc,
+			void resolveGeometry({
+				imageUrl: resolvedAsset.hitTestSrc,
 				alphaThreshold,
-			).then((geometry) => {
+				stageBaseSize,
+			}).then((snapshot) => {
 				if (requestId !== visualBoundsRequestId) {
 					return;
 				}
 
-				if (!geometry) {
-					this.applyVisualGeometry({
-						bounds: {
-							left: 0,
-							top: 0,
-							right: 1,
-							bottom: 1,
-						},
-						imageSize: stageBaseSize,
-					}, stageBaseSize);
-					return;
-				}
-
-				this.applyVisualGeometry(geometry, stageBaseSize);
+				applyGeometrySnapshot(snapshot, stageBaseSize);
 			});
 		},
 	};

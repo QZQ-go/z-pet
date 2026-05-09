@@ -17,6 +17,7 @@ import {
 	createSuiteScopedAppearanceSources,
 	PET_VISUAL_SLOTS,
 } from "./pet-appearance-preferences";
+import { createPetAssetGeometryResolver } from "./pet-asset-geometry";
 import type { InstalledAssetRegistry } from "./pet-asset-registry";
 import { listenToPetChatActionSuggestions } from "./pet-chat-action-events";
 import { dispatchPetChatActionSuggestedToRuntime } from "./pet-chat-action-runtime-adapter";
@@ -472,6 +473,9 @@ export function mountPetApp(
 		subjectFrame: mountedSubjectFrame,
 		getVisibleImage: getVisiblePetImage,
 	});
+	const assetGeometryResolver = createPetAssetGeometryResolver({
+		loadVisualGeometry: loadPetVisualGeometry,
+	});
 
 	function applySubjectFrameSize(scale: number): void {
 		const { subjectFrameSize } = resolvePetLayoutContract(scale, false);
@@ -512,7 +516,7 @@ export function mountPetApp(
 			resolveSnapshot: (nextMode) =>
 				activeImageManager.resolveSnapshot(nextMode),
 			alphaThreshold: PET_VISUAL_FRAME_ALPHA_THRESHOLD,
-			loadVisualGeometry: loadPetVisualGeometry,
+			resolveGeometry: assetGeometryResolver.resolve,
 			stageBaseSize: {
 				width: PET_STAGE_BASE_WIDTH_PX,
 				height: PET_STAGE_BASE_HEIGHT_PX,
