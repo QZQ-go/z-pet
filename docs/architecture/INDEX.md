@@ -58,7 +58,7 @@
 
 ### 根目录
 
-#### [overview.done.md](./overview.done.md)
+#### [overview.done.md](overview.md)
 
 回答“项目整体是怎么拼起来的”。
 
