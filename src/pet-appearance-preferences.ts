@@ -24,6 +24,10 @@ export const PET_VISUAL_SLOTS: PetVisualSlot[] = [
 	'expression-singing',
 	'expression-crying',
 	'expression-angry',
+	'expression-happy',
+	'expression-sleepy',
+	'expression-smug',
+	'expression-confused',
 ];
 
 const PET_EXPRESSION_VISUAL_SLOTS = [
@@ -31,6 +35,10 @@ const PET_EXPRESSION_VISUAL_SLOTS = [
 	'expression-singing',
 	'expression-crying',
 	'expression-angry',
+	'expression-happy',
+	'expression-sleepy',
+	'expression-smug',
+	'expression-confused',
 ] as const satisfies readonly PetVisualSlot[];
 
 export function createSuiteScopedAppearanceSources({
@@ -107,6 +115,10 @@ export function createAppearancePreviewSources(
 			'expression-singing': '',
 			'expression-crying': '',
 			'expression-angry': '',
+			'expression-happy': '',
+			'expression-sleepy': '',
+			'expression-smug': '',
+			'expression-confused': '',
 		},
 	);
 }

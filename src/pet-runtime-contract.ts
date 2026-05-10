@@ -52,6 +52,10 @@ export type PetRuntimeActionGroupMode = Extract<
   | 'expression-singing'
   | 'expression-crying'
   | 'expression-angry'
+  | 'expression-happy'
+  | 'expression-sleepy'
+  | 'expression-smug'
+  | 'expression-confused'
 >;
 
 export type PetRuntimeRestDurationOverrides = Partial<Record<PetRuntimeRestMode, number>>;

@@ -35,6 +35,10 @@ const petVisualSlots: Array<{ slot: PetVisualSlot; label: string }> = [
   { slot: 'expression-singing', label: '表情唱歌' },
   { slot: 'expression-crying', label: '表情大哭' },
   { slot: 'expression-angry', label: '表情生气' },
+  { slot: 'expression-happy', label: '表情开心' },
+  { slot: 'expression-sleepy', label: '表情困倦' },
+  { slot: 'expression-smug', label: '表情得意' },
+  { slot: 'expression-confused', label: '表情疑惑' },
 ];
 const PET_STAGE_BASE_WIDTH_PX = 320;
 const PET_STAGE_BASE_HEIGHT_PX = 440;

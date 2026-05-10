@@ -39,6 +39,10 @@ describe('pet action dispatcher', () => {
 			'expression-singing',
 			'expression-crying',
 			'expression-angry',
+			'expression-happy',
+			'expression-sleepy',
+			'expression-smug',
+			'expression-confused',
 		] as const;
 
 		for (const actionToken of expressionTokens) {

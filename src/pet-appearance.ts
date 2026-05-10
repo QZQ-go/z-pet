@@ -50,6 +50,10 @@ export function createDefaultPetAppearanceConfig(assetSources: PetDefaultAppeara
 	const expressionSingingSource = assetSources['expression-singing'] ?? expressionSource;
 	const expressionCryingSource = assetSources['expression-crying'] ?? expressionSource;
 	const expressionAngrySource = assetSources['expression-angry'] ?? expressionSource;
+	const expressionHappySource = assetSources['expression-happy'] ?? expressionSource;
+	const expressionSleepySource = assetSources['expression-sleepy'] ?? expressionSource;
+	const expressionSmugSource = assetSources['expression-smug'] ?? expressionSource;
+	const expressionConfusedSource = assetSources['expression-confused'] ?? expressionSource;
 
   return createPetAppearanceConfig({
     assets: {
@@ -105,6 +109,22 @@ export function createDefaultPetAppearanceConfig(assetSources: PetDefaultAppeara
         key: 'expression-angry',
         src: expressionAngrySource,
       },
+      'expression-happy': {
+        key: 'expression-happy',
+        src: expressionHappySource,
+      },
+      'expression-sleepy': {
+        key: 'expression-sleepy',
+        src: expressionSleepySource,
+      },
+      'expression-smug': {
+        key: 'expression-smug',
+        src: expressionSmugSource,
+      },
+      'expression-confused': {
+        key: 'expression-confused',
+        src: expressionConfusedSource,
+      },
     },
     slotBindings: {
       idle: 'idle',
@@ -120,6 +140,10 @@ export function createDefaultPetAppearanceConfig(assetSources: PetDefaultAppeara
       'expression-singing': 'expression-singing',
       'expression-crying': 'expression-crying',
       'expression-angry': 'expression-angry',
+      'expression-happy': 'expression-happy',
+      'expression-sleepy': 'expression-sleepy',
+      'expression-smug': 'expression-smug',
+      'expression-confused': 'expression-confused',
     },
   });
 }

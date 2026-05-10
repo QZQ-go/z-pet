@@ -802,6 +802,26 @@ describe("pet-preferences", () => {
 		]);
 	});
 
+	it("drops retired bundled default image overrides so refreshed system defaults can apply", () => {
+		const storage = createStorageStub();
+		storage.setItem(
+			PREFERENCES_KEY,
+			JSON.stringify({
+				appearanceSources: {
+					idle: "/src/assets/pet-gallery-qxiaowu-idle.webp",
+					working: "/assets/pet-working-abc123.webp",
+					"rest-phone": "/src/assets/pet-xiaoz-rest-phone.webp",
+					"rest-tiptoe": "data:image/webp;base64,custom",
+				},
+			}),
+		);
+
+		expect(loadPetPreferences(storage).appearanceSources).toEqual({
+			"rest-phone": "/src/assets/pet-xiaoz-rest-phone.webp",
+			"rest-tiptoe": "data:image/webp;base64,custom",
+		});
+	});
+
 	it("sanitizes stable suite asset refs separately from runtime image sources", () => {
 		const rawPreferences = {
 			petScale: 1,
@@ -1132,6 +1152,10 @@ describe("pet-preferences", () => {
 			"expression-singing",
 			"expression-crying",
 			"expression-angry",
+			"expression-happy",
+			"expression-sleepy",
+			"expression-smug",
+			"expression-confused",
 			"working",
 		]);
 		expect(preferences.actionGroups?.find((group) => group.id === "working")).toMatchObject({

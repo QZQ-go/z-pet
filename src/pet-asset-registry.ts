@@ -27,6 +27,10 @@ export const DEFAULT_SYSTEM_ASSET_IDS = {
   'expression-singing': 'default-pet/expression-singing',
   'expression-crying': 'default-pet/expression-crying',
   'expression-angry': 'default-pet/expression-angry',
+  'expression-happy': 'default-pet/expression-happy',
+  'expression-sleepy': 'default-pet/expression-sleepy',
+  'expression-smug': 'default-pet/expression-smug',
+  'expression-confused': 'default-pet/expression-confused',
 } as const satisfies Record<PetVisualSlot, string>;
 
 export const BUILT_IN_ASSET_REGISTRY: Record<string, AssetRegistryEntry> = Object.fromEntries(

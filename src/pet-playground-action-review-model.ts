@@ -24,7 +24,11 @@ export type PetActionReviewBaseSlotId =
 	| 'expression'
 	| 'expression-singing'
 	| 'expression-crying'
-	| 'expression-angry';
+	| 'expression-angry'
+	| 'expression-happy'
+	| 'expression-sleepy'
+	| 'expression-smug'
+	| 'expression-confused';
 
 export type PetActionReviewGroupId =
 	| 'healing'
@@ -162,6 +166,30 @@ export const PET_ACTION_REVIEW_BASE_SLOTS = {
 		englishName: 'Angry Expression',
 		assetSrc: DEFAULT_BUNDLED_PET_ASSET_SOURCES['expression-angry'],
 	},
+	'expression-happy': {
+		id: 'expression-happy',
+		label: '开心表情',
+		englishName: 'Happy Expression',
+		assetSrc: DEFAULT_BUNDLED_PET_ASSET_SOURCES['expression-happy'],
+	},
+	'expression-sleepy': {
+		id: 'expression-sleepy',
+		label: '困倦表情',
+		englishName: 'Sleepy Expression',
+		assetSrc: DEFAULT_BUNDLED_PET_ASSET_SOURCES['expression-sleepy'],
+	},
+	'expression-smug': {
+		id: 'expression-smug',
+		label: '得意表情',
+		englishName: 'Smug Expression',
+		assetSrc: DEFAULT_BUNDLED_PET_ASSET_SOURCES['expression-smug'],
+	},
+	'expression-confused': {
+		id: 'expression-confused',
+		label: '疑惑表情',
+		englishName: 'Confused Expression',
+		assetSrc: DEFAULT_BUNDLED_PET_ASSET_SOURCES['expression-confused'],
+	},
 } as const satisfies Record<PetActionReviewBaseSlotId, PetActionReviewBaseSlot>;
 
 interface PetActionReviewDefinitionInput {
@@ -215,6 +243,10 @@ const {
 	'expression-singing': expressionSinging,
 	'expression-crying': expressionCrying,
 	'expression-angry': expressionAngry,
+	'expression-happy': expressionHappy,
+	'expression-sleepy': expressionSleepy,
+	'expression-smug': expressionSmug,
+	'expression-confused': expressionConfused,
 } = DEFAULT_BUNDLED_PET_ASSET_SOURCES;
 
 const PET_ACTION_REVIEW_DEFINITION_INPUTS = [
@@ -371,6 +403,62 @@ const PET_ACTION_REVIEW_DEFINITION_INPUTS = [
 		playbackType: 'once',
 		requiresNewArt: false,
 		notes: '基础版直接绑定图库里的生气表情素材。',
+	},
+	{
+		id: 'expression-happy-pop',
+		group: 'interaction',
+		label: '开心弹出',
+		englishName: 'happy expression pop',
+		description: '由 LLM 建议触发的开心表情反馈，用轻快弹出表达高兴。',
+		baseSlot: 'expression-happy',
+		baseAssetSrc: expressionHappy,
+		effectPresets: ['alert-pop', 'scale-pulse'],
+		durationMs: 1200,
+		playbackType: 'once',
+		requiresNewArt: false,
+		notes: '直接绑定小 Z 的开心表情素材。',
+	},
+	{
+		id: 'expression-sleepy-pop',
+		group: 'interaction',
+		label: '困倦弹出',
+		englishName: 'sleepy expression pop',
+		description: '由 LLM 建议触发的困倦表情反馈，用柔和停顿表达打哈欠。',
+		baseSlot: 'expression-sleepy',
+		baseAssetSrc: expressionSleepy,
+		effectPresets: ['freeze-then-release', 'micro-tilt'],
+		durationMs: 1400,
+		playbackType: 'once',
+		requiresNewArt: false,
+		notes: '直接绑定小 Z 的困倦打哈欠表情素材。',
+	},
+	{
+		id: 'expression-smug-pop',
+		group: 'interaction',
+		label: '得意弹出',
+		englishName: 'smug expression pop',
+		description: '由 LLM 建议触发的得意表情反馈，用轻微歪头表达小骄傲。',
+		baseSlot: 'expression-smug',
+		baseAssetSrc: expressionSmug,
+		effectPresets: ['micro-tilt', 'scale-pulse'],
+		durationMs: 1200,
+		playbackType: 'once',
+		requiresNewArt: false,
+		notes: '直接绑定小 Z 的得意叉腰表情素材。',
+	},
+	{
+		id: 'expression-confused-pop',
+		group: 'interaction',
+		label: '疑惑弹出',
+		englishName: 'confused expression pop',
+		description: '由 LLM 建议触发的疑惑表情反馈，用停顿和微歪头表达不解。',
+		baseSlot: 'expression-confused',
+		baseAssetSrc: expressionConfused,
+		effectPresets: ['freeze-then-release', 'micro-tilt'],
+		durationMs: 1300,
+		playbackType: 'once',
+		requiresNewArt: false,
+		notes: '直接绑定小 Z 的疑惑歪头表情素材。',
 	},
 	{
 		id: 'stumble-bounce',
@@ -565,6 +653,10 @@ const RUNTIME_REGISTERED_ACTION_IDS = new Set([
 	'expression-singing-pop',
 	'expression-crying-pop',
 	'expression-angry-pop',
+	'expression-happy-pop',
+	'expression-sleepy-pop',
+	'expression-smug-pop',
+	'expression-confused-pop',
 	'smug-tilt',
 	'panic-shake',
 	'stumble-bounce',

@@ -100,6 +100,10 @@ describe("pet-action-editor-model", () => {
 			"expression-singing",
 			"expression-crying",
 			"expression-angry",
+			"expression-happy",
+			"expression-sleepy",
+			"expression-smug",
+			"expression-confused",
 			"working",
 		]);
 
@@ -144,6 +148,10 @@ describe("pet-action-editor-model", () => {
 			"唱歌表情组",
 			"大哭表情组",
 			"生气表情组",
+			"开心表情组",
+			"困倦表情组",
+			"得意表情组",
+			"疑惑表情组",
 		]);
 		expect(model.actionGroups.map((group) => group.id)).not.toContain(
 			"expression-angry-2",
@@ -177,6 +185,10 @@ describe("pet-action-editor-model", () => {
 			"expression-singing",
 			"expression-crying",
 			"expression-angry",
+			"expression-happy",
+			"expression-sleepy",
+			"expression-smug",
+			"expression-confused",
 			"working",
 		]);
 
@@ -232,6 +244,10 @@ describe("pet-action-editor-model", () => {
 			"expression-singing",
 			"expression-crying",
 			"expression-angry",
+			"expression-happy",
+			"expression-sleepy",
+			"expression-smug",
+			"expression-confused",
 		]);
 	});
 
@@ -267,6 +283,10 @@ describe("pet-action-editor-model", () => {
 			"expression-singing",
 			"expression-crying",
 			"expression-angry",
+			"expression-happy",
+			"expression-sleepy",
+			"expression-smug",
+			"expression-confused",
 			"working",
 		]);
 	});
@@ -346,6 +366,10 @@ describe("pet-action-editor-model", () => {
 			"expression-singing",
 			"expression-crying",
 			"expression-angry",
+			"expression-happy",
+			"expression-sleepy",
+			"expression-smug",
+			"expression-confused",
 			"working",
 		]);
 		expect(model.actionGroups.map((group) => group.id)).not.toContain(
@@ -505,6 +529,10 @@ describe("pet-action-editor-model", () => {
 			["expression-singing", "expression-singing-pop", "唱歌弹出"],
 			["expression-crying", "expression-crying-pop", "大哭弹出"],
 			["expression-angry", "expression-angry-pop", "生气弹出"],
+			["expression-happy", "expression-happy-pop", "开心弹出"],
+			["expression-sleepy", "expression-sleepy-pop", "困倦弹出"],
+			["expression-smug", "expression-smug-pop", "得意弹出"],
+			["expression-confused", "expression-confused-pop", "疑惑弹出"],
 		] as const;
 
 		for (const [slot, selectedAppliedActionId, label] of expectations) {

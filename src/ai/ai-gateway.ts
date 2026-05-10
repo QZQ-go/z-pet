@@ -69,6 +69,22 @@ function getPetActionDisplayName(actionToken: string | undefined): string | unde
     return "生气表情"
   }
 
+  if (actionToken === "expression-happy") {
+    return "开心表情"
+  }
+
+  if (actionToken === "expression-sleepy") {
+    return "困倦表情"
+  }
+
+  if (actionToken === "expression-smug") {
+    return "得意表情"
+  }
+
+  if (actionToken === "expression-confused") {
+    return "疑惑表情"
+  }
+
   if (actionToken === "feedback-shy") {
     return "害羞反应"
   }

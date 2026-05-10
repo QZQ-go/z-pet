@@ -62,6 +62,10 @@ describe("pet-appearance", () => {
 			"expression-singing",
 			"expression-crying",
 			"expression-angry",
+			"expression-happy",
+			"expression-sleepy",
+			"expression-smug",
+			"expression-confused",
 		]);
 	});
 

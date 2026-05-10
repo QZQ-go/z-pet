@@ -21,6 +21,10 @@ function createStageAppearancePreviewSources(
     'expression-singing': '/src/assets/pet-expression-singing.webp',
     'expression-crying': '/src/assets/pet-expression-crying.webp',
     'expression-angry': '/src/assets/pet-expression-angry.webp',
+    'expression-happy': '/src/assets/pet-expression-happy.webp',
+    'expression-sleepy': '/src/assets/pet-expression-sleepy.webp',
+    'expression-smug': '/src/assets/pet-expression-smug.webp',
+    'expression-confused': '/src/assets/pet-expression-confused.webp',
     ...overrides,
   };
 }

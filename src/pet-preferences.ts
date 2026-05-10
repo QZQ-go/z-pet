@@ -194,6 +194,10 @@ const SUPPORTED_PET_VISUAL_SLOTS = [
   'expression-singing',
   'expression-crying',
   'expression-angry',
+  'expression-happy',
+  'expression-sleepy',
+  'expression-smug',
+  'expression-confused',
 ] as const satisfies readonly PetVisualSlot[];
 
 const SUPPORTED_CREATED_ACTION_GROUP_STATE_GROUP_IDS = [
@@ -290,7 +294,11 @@ export function sanitizeAppearanceSources(value: unknown): Partial<Record<PetVis
   return SUPPORTED_PET_VISUAL_SLOTS.reduce<Partial<Record<PetVisualSlot, string>>>((sources, slot) => {
     const source = candidate[slot];
 
-    if (typeof source === 'string' && isSafePetImageSource(source)) {
+    if (
+      typeof source === 'string' &&
+      isSafePetImageSource(source) &&
+      !isRetiredBundledDefaultImageSource(source)
+    ) {
       sources[slot] = source;
     }
 
@@ -452,6 +460,14 @@ function isSafeInstalledAssetFileName(fileName: string): boolean {
 
 function isSafeInstalledAssetPathFragment(value: string): boolean {
   return value.length > 0 && value.length <= 128 && /^[A-Za-z0-9][A-Za-z0-9._~-]*$/.test(value);
+}
+
+function isRetiredBundledDefaultImageSource(source: string): boolean {
+  const imagePath = source.split(/[?#]/, 1)[0] ?? source;
+  const fileName = imagePath.split('/').pop() ?? '';
+
+  return /^pet-(?:idle|working|rest-(?:phone|tiptoe|popsicle|looking)|feedback-(?:greeting|head-pat|phone-call|shy))(?:[-.][A-Za-z0-9_-]+)?\.webp$/i.test(fileName) ||
+    /^pet-gallery-qxiaowu-[A-Za-z0-9-]+(?:[-.][A-Za-z0-9_-]+)?\.webp$/i.test(fileName);
 }
 
 function cloneSuiteAssetRefs(refs: SuiteAppearanceRefs): SuiteAppearanceRefs {

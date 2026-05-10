@@ -10,11 +10,11 @@ import type { PetRuntimeCommand } from './pet-runtime-contract';
 type PlayActionGroupCommand = Extract<PetRuntimeCommand, { type: 'play-action-group' }>;
 
 const FALLBACK_ACTION_TOKENS_BY_EMOTION: Record<AiPetEmotion, readonly PetActionDispatcherActionToken[]> = {
-	happy: ['expression', 'expression-singing'],
+	happy: ['expression-happy', 'expression', 'expression-singing'],
 	sad: ['expression-crying', 'expression'],
 	shy: ['feedback-shy', 'expression'],
-	confused: ['expression', 'expression-angry'],
-	sleepy: ['rest-looking', 'rest-phone'],
+	confused: ['expression-confused', 'expression', 'expression-angry'],
+	sleepy: ['expression-sleepy', 'rest-looking', 'rest-phone'],
 	neutral: ['expression'],
 };
 

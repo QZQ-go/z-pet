@@ -261,6 +261,22 @@ const PET_GALLERY_SYSTEM_COPY: Record<
 		title: "表情 · 生气",
 		description: "LLM 受控触发的生气表情素材。",
 	},
+	"expression-happy": {
+		title: "表情 · 开心",
+		description: "LLM 受控触发的开心表情素材。",
+	},
+	"expression-sleepy": {
+		title: "表情 · 困倦",
+		description: "LLM 受控触发的困倦表情素材。",
+	},
+	"expression-smug": {
+		title: "表情 · 得意",
+		description: "LLM 受控触发的得意表情素材。",
+	},
+	"expression-confused": {
+		title: "表情 · 疑惑",
+		description: "LLM 受控触发的疑惑表情素材。",
+	},
 };
 
 type PetConsoleSection = (typeof PET_CONSOLE_SECTIONS)[number]["id"];

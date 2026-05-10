@@ -25,6 +25,10 @@ const expressionActionTokens = [
 	'expression-singing',
 	'expression-crying',
 	'expression-angry',
+	'expression-happy',
+	'expression-sleepy',
+	'expression-smug',
+	'expression-confused',
 ] as const;
 
 type TestPlayActionGroupCommand = {
@@ -115,7 +119,7 @@ describe('pet chat action runtime adapter', () => {
 		});
 		expect(dispatch).toHaveBeenCalledWith({
 			type: 'play-action-group',
-			actionToken: 'expression',
+			actionToken: 'expression-happy',
 		});
 	});
 

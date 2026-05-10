@@ -34,6 +34,10 @@ const DEFAULT_APPLIED_ACTION_ID_BY_MODE: Record<PetMode, string | null> = {
 	'expression-singing': 'expression-singing-pop',
 	'expression-crying': 'expression-crying-pop',
 	'expression-angry': 'expression-angry-pop',
+	'expression-happy': 'expression-happy-pop',
+	'expression-sleepy': 'expression-sleepy-pop',
+	'expression-smug': 'expression-smug-pop',
+	'expression-confused': 'expression-confused-pop',
 };
 
 function isRuntimeRegisteredActionTemplate(item: PetActionReviewCanonicalItem): boolean {

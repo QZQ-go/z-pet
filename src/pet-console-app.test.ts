@@ -2887,21 +2887,21 @@ describe("pet-console-app", () => {
 		expect(galleryGrid).not.toBeNull();
 		expect(root.querySelector("[data-gallery-actions]")).toBeNull();
 		expect(root.querySelector("[data-gallery-content]")).toBeNull();
-		expect(root.querySelectorAll("[data-gallery-card]")).toHaveLength(14);
-		expect(root.querySelectorAll("[data-gallery-caption]")).toHaveLength(14);
+		expect(root.querySelectorAll("[data-gallery-card]")).toHaveLength(18);
+		expect(root.querySelectorAll("[data-gallery-caption]")).toHaveLength(18);
 		expect(root.querySelectorAll('[data-gallery-origin="user"]')).toHaveLength(
 			1,
 		);
 		expect(
 			root.querySelectorAll('[data-gallery-origin="system"]'),
-		).toHaveLength(13);
+		).toHaveLength(17);
 		const systemLockBadges = root.querySelectorAll(
 			'[data-gallery-origin="system"] [data-gallery-lock-badge]',
 		);
 		expect(root.querySelectorAll("[data-gallery-system-badge]")).toHaveLength(
 			0,
 		);
-		expect(systemLockBadges).toHaveLength(13);
+		expect(systemLockBadges).toHaveLength(17);
 		expect(systemLockBadges[0]?.textContent).toBe("locked");
 		expect(systemLockBadges[0]?.hasAttribute("title")).toBe(false);
 		expect(
@@ -2910,10 +2910,10 @@ describe("pet-console-app", () => {
 			)?.textContent,
 		).toBe("系统内置图片，不能删除");
 		expect(root.querySelectorAll("[data-gallery-menu-trigger]")).toHaveLength(
-			14,
+			18,
 		);
 		expect(root.querySelectorAll("[data-gallery-preview-open]")).toHaveLength(
-			14,
+			18,
 		);
 		expect(
 			root.querySelectorAll(".pet-gallery-card__preview-hint"),
@@ -2933,7 +2933,7 @@ describe("pet-console-app", () => {
 		).toBe("默认待机姿势");
 		expect(userPreview?.getAttribute("aria-label")).toBe("预览 安静待机");
 		expect(root.querySelector(".pet-gallery-card__status")).toBeNull();
-		expect(galleryMeta?.textContent).toContain("System 13 · User 1");
+		expect(galleryMeta?.textContent).toContain("System 17 · User 1");
 		expect(galleryToolbar?.textContent).toContain(
 			"系统图片和用户图片都支持独立命名；预览与详情统一进入独立详情窗口。",
 		);
@@ -3170,8 +3170,8 @@ describe("pet-console-app", () => {
 
 		expect(
 			root.querySelectorAll('[data-gallery-origin="system"]'),
-		).toHaveLength(14);
-		expect(root.querySelectorAll("[data-gallery-card]")).toHaveLength(14);
+		).toHaveLength(18);
+		expect(root.querySelectorAll("[data-gallery-card]")).toHaveLength(18);
 		expect(
 			root.querySelector(
 				'[data-gallery-preview-open="bundled-greeting-phone-call"]',
@@ -3188,7 +3188,7 @@ describe("pet-console-app", () => {
 			),
 		).toBeNull();
 		expect(root.querySelector("[data-gallery-meta]")?.textContent).toContain(
-			"System 14 · User 0",
+			"System 18 · User 0",
 		);
 		expect(
 			root.querySelector<HTMLImageElement>(
@@ -3399,7 +3399,7 @@ describe("pet-console-app", () => {
 		expect(root.querySelector("[data-gallery-content]")).toBeNull();
 		expect(
 			root.querySelectorAll('[data-gallery-origin="system"]'),
-		).toHaveLength(13);
+		).toHaveLength(17);
 		expect(root.querySelectorAll("[data-gallery-system-badge]")).toHaveLength(
 			0,
 		);
@@ -3407,9 +3407,9 @@ describe("pet-console-app", () => {
 			root.querySelectorAll(
 				'[data-gallery-origin="system"] [data-gallery-lock-badge]',
 			),
-		).toHaveLength(13);
+		).toHaveLength(17);
 		expect(root.querySelectorAll("[data-gallery-menu-trigger]")).toHaveLength(
-			13,
+			17,
 		);
 		expect(root.querySelector("[data-gallery-caption]")).not.toBeNull();
 
@@ -3462,9 +3462,9 @@ describe("pet-console-app", () => {
 			root.querySelectorAll(
 				'[data-gallery-card][data-gallery-origin="system"]',
 			),
-		).toHaveLength(13);
+		).toHaveLength(17);
 		expect(root.querySelector("[data-gallery-meta]")?.textContent).toContain(
-			"System 13 · User 1",
+			"System 17 · User 1",
 		);
 		expect(root.querySelector("[data-gallery-delete]")).toBeNull();
 
@@ -3886,7 +3886,7 @@ describe("pet-console-app", () => {
 			root.querySelector('[data-action-editor-state-group-detail="free-activity"]'),
 		).toBeNull();
 		expect(root.querySelectorAll("[data-action-editor-action-card]")).toHaveLength(
-			13,
+			17,
 		);
 		expect(getVisibleActionEditorActionCards(root)).toHaveLength(5);
 		const restPhoneCard = getActionEditorActionCard(root, "rest-phone");
@@ -3989,7 +3989,7 @@ describe("pet-console-app", () => {
 			"rest-popsicle",
 			"rest-looking",
 		]);
-		expect(pageStatus?.textContent).toBe("第 1/3 页");
+		expect(pageStatus?.textContent).toBe("第 1/4 页");
 		expect(previousPage?.disabled).toBe(true);
 		expect(nextPage?.disabled).toBe(false);
 
@@ -4006,7 +4006,7 @@ describe("pet-console-app", () => {
 			"expression",
 			"expression-singing",
 		]);
-		expect(pageStatus?.textContent).toBe("第 2/3 页");
+		expect(pageStatus?.textContent).toBe("第 2/4 页");
 		expect(previousPage?.disabled).toBe(false);
 		expect(nextPage?.disabled).toBe(false);
 
@@ -4019,9 +4019,24 @@ describe("pet-console-app", () => {
 		).toEqual([
 			"expression-crying",
 			"expression-angry",
+			"expression-happy",
+			"expression-sleepy",
+			"expression-smug",
+		]);
+		expect(pageStatus?.textContent).toBe("第 3/4 页");
+		expect(nextPage?.disabled).toBe(false);
+
+		nextPage?.click();
+
+		expect(
+			getVisibleActionEditorActionCards(root).map(
+				(card) => card.dataset.actionEditorActionCard,
+			),
+		).toEqual([
+			"expression-confused",
 			"working",
 		]);
-		expect(pageStatus?.textContent).toBe("第 3/3 页");
+		expect(pageStatus?.textContent).toBe("第 4/4 页");
 		expect(nextPage?.disabled).toBe(true);
 	});
 
@@ -4089,15 +4104,16 @@ describe("pet-console-app", () => {
 			"expression-singing",
 			"expression-crying",
 			"expression-angry",
+			"expression-happy",
 		]);
-		expect(resultSummary?.textContent).toBe("表情 · 4 项");
+		expect(resultSummary?.textContent).toBe("表情 · 8 项");
 
 		allFilter?.click();
 
 		expect(allFilter?.getAttribute("aria-pressed")).toBe("true");
 		expect(getVisibleActionEditorActionCards(root)).toHaveLength(5);
-		expect(resultSummary?.textContent).toBe("全部 · 13 项");
-		expect(pageStatus?.textContent).toBe("第 1/3 页");
+		expect(resultSummary?.textContent).toBe("全部 · 17 项");
+		expect(pageStatus?.textContent).toBe("第 1/4 页");
 	});
 
 	it("places actionEditor card reset beside the preview image action inside the hover overlay", () => {

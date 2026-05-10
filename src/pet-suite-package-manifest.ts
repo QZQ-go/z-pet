@@ -82,6 +82,10 @@ const SUPPORTED_VISUAL_SLOTS = [
   'expression-singing',
   'expression-crying',
   'expression-angry',
+  'expression-happy',
+  'expression-sleepy',
+  'expression-smug',
+  'expression-confused',
 ] as const satisfies readonly PetVisualSlot[];
 
 export function createPetSuitePackageManifest(

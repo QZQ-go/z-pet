@@ -11,7 +11,11 @@ export type PetMode =
   | 'expression'
   | 'expression-singing'
   | 'expression-crying'
-  | 'expression-angry';
+  | 'expression-angry'
+  | 'expression-happy'
+  | 'expression-sleepy'
+  | 'expression-smug'
+  | 'expression-confused';
 
 export type PetMainlineMode = 'idle';
 
@@ -32,7 +36,7 @@ export function isTemporaryMode(mode: PetMode): boolean {
 }
 
 export function isExpressionMode(mode: PetMode): boolean {
-  return mode === 'expression' || mode === 'expression-singing' || mode === 'expression-crying' || mode === 'expression-angry';
+  return mode.startsWith('expression');
 }
 
 export function getMainlineMode(_mode: PetMode): PetMainlineMode {
