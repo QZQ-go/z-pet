@@ -2,7 +2,7 @@
 
 > 状态：active
 > 维护人：qzq
-> 最后更新：2026-05-09
+> 最后更新：2026-05-11
 > 更新触发：新增或删除架构文档、核心模块职责变化、桌宠套组 / profile 边界变化、套组图库空间变化、AI persona 边界变化、入口文件或关键代码位置迁移
 
 ## 目录职责
@@ -64,6 +64,13 @@
 
 - 适合第一次了解项目时阅读
 - 聚焦总览、主依赖关系和核心代码入口，包括 `src/main.ts` 中主桌宠、控制台、AI 聊天、图库预览与浏览器 playground 的 `view` 分流边界
+
+#### [codebase-organization.planned.md](./codebase-organization.planned.md)
+
+回答“当项目继续增长时，代码和目录应该如何按职责重新分组”。
+
+- 聚焦 `src/` 与 `src-tauri/src/` 的组织演进、巨型模块拆分顺序与入口装配层收缩
+- 这是面向未来的目录计划，不是当前已完成的结构事实
 
 #### [host-shell-windowing.done.md](./host-shell-windowing.done.md)
 

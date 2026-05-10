@@ -2,7 +2,7 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-05-09
+> 最后更新：2026-05-11
 > 更新触发：入口链路、核心模块边界、主装配文件、偏好设置边界、桌宠套组 / profile 边界、套组图库空间或 Tauri 壳层接缝变化
 
 ## 一句话概括
@@ -198,6 +198,19 @@
 - 新的桌面能力进 Tauri 壳层，并同步遵守 `host-shell-windowing.done.md` 的窗口 label、capability 与原生命令边界
 
 不要重新把职责揉回装配文件，也不要再把“控制入口”“偏好设置存储”“运行时配置消费”混写成同一层。
+
+## 代码组织演进
+
+除了领域边界本身，当前还需要开始收敛代码目录形状，避免业务边界只停留在文档里。
+
+这件事的目标不是改架构方向，而是把已经确认的边界搬进目录结构里：
+
+- `src/main.ts` 继续变薄，只保留入口路由
+- `src/pet-console-app.ts` 作为最优先拆分对象，按控制台 surface 继续下沉
+- `src/pet-preferences.ts` 保留聚合入口，但内部职责逐步拆开
+- `src-tauri/src/lib.rs` 按 command domain 拆文件
+
+更完整的拆分建议、推荐目录形状和迁移顺序见 `docs/architecture/codebase-organization.planned.md`。
 
 ## Unified Action Item Baseline
 

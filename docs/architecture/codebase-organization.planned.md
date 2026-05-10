@@ -1,0 +1,138 @@
+# Codebase Organization
+
+> 状态：planned
+> 维护人：qzq
+> 最后更新：2026-05-11
+> 更新触发：`src/` 或 `src-tauri/src/` 的目录重组、入口装配层拆分、巨型模块下沉、测试组织变化、代码地图失效
+
+## 目标
+
+这份文档回答的是：当项目继续增长时，代码该如何按职责重新分组，才能继续贴合现有架构边界，而不是让边界只停留在文档里。
+
+当前仓库不是“要重做架构”，而是进入了“应把已经清晰的边界搬进目录结构”的阶段。
+
+## 当前压力点
+
+当前实现已经有清楚的领域边界，但物理文件仍然偏平铺，主要压力集中在这些地方：
+
+- `src/pet-console-app.ts` 已经同时承担控制台 UI、authoring 表面、gallery、AI 设置、套组导入导出和大量 render helper
+- `src/pet-preferences.ts` 同时承担持久化 schema、sanitize、default、migration、suite library、gallery 和 package 归档相关职责
+- `src/main.ts` 仍然承担 view 路由、懒加载、安装素材注册和多个 bootstrap 分支
+- `src-tauri/src/lib.rs` 同时承接窗口状态、app data asset、suite package、gallery reimport、AI credential 和 connection test 命令
+- 对应测试也跟着长成巨型文件，尤其是控制台、应用装配和偏好设置相关测试
+
+这不是功能错误，但它会让下一轮维护更依赖“记住文件里有哪些块”，而不是依赖目录本身。
+
+## 推荐目录方向
+
+前端侧建议逐步收敛成按职责分组，而不是继续让所有 `pet-*` 文件平铺在 `src/` 根目录：
+
+```text
+src/
+  bootstrap/
+  runtime/
+  state/
+  assets/
+  console/
+  chat/
+  gallery/
+  shell/
+  playground/
+  ai/
+```
+
+这个目标不是立刻改成全新框架，而是先让入口、领域核心和 surface 代码分开站稳。
+
+## 推荐拆分顺序
+
+### 1. 先拆装配层
+
+优先把 `src/main.ts` 和各 view bootstrap 的职责压薄。
+
+建议方向：
+
+- `src/main.ts` 只保留 view router
+- 共享的 bootstrap timeout / lazy load helper 收进单独模块
+- `view=console`、`view=chat`、`view=gallery-preview`、默认主窗口各自有明确的 bootstrap 入口
+
+这样可以先把“启动规则”和“业务实现”分开，后续迁移不会影响入口语义。
+
+### 2. 再拆控制台表面
+
+`src/pet-console-app.ts` 是当前最明显的重心文件，应该优先拆成多个控制台子模块。
+
+建议按 surface 逻辑拆，而不是按纯技术层拆：
+
+- suite / gallery panel
+- action editor panel
+- AI settings panel
+- persona panel
+- import / export / package actions
+- console nav / sidebar / metrics
+
+这一步的目标不是改行为，而是把 render helper、view model、事件处理和局部业务 UI 分开。
+
+### 3. 收敛偏好设置边界
+
+`src/pet-preferences.ts` 仍然可以保留为 canonical codec 入口，但内部职责应逐步拆开：
+
+- schema / type 定义
+- default value
+- sanitize / migration
+- suite library
+- gallery space
+- portable suite package
+- storage helpers
+
+长期上，`pet-preferences.ts` 应更像一个聚合入口，而不是总账本。
+
+### 4. 再拆 Rust 命令层
+
+`src-tauri/src/lib.rs` 也需要按 command domain 分文件。
+
+建议方向：
+
+- `commands/window.rs`
+- `commands/app_data_assets.rs`
+- `commands/suite_package.rs`
+- `commands/ai.rs`
+- `commands/gallery_import.rs`
+- `platform/macos.rs`
+
+`lib.rs` 最后只做 builder 组装和 handler 注册。
+
+## 非目标
+
+这份计划不打算推动下面几件事：
+
+- 不把仓库改成 monorepo
+- 不把运行时、控制面或 AI 边界重写成另一套架构
+- 不为了“目录好看”而先改行为
+- 不把文档中的计划误写成已完成事实
+
+## 当前落点
+
+当前可以被当作迁移锚点的主要文件是：
+
+- `src/main.ts`
+- `src/pet-app.ts`
+- `src/pet-console-app.ts`
+- `src/pet-preferences.ts`
+- `src/pet-preferences-service.ts`
+- `src-tauri/src/lib.rs`
+
+相关测试也会跟着这些边界一起移动，尤其是：
+
+- `src/pet-app.test.ts`
+- `src/pet-console-app.test.ts`
+- `src/pet-preferences.test.ts`
+- `src/pet-preferences-service.test.ts`
+
+## 维护判断
+
+当后续开始真正搬文件时，判断标准很简单：
+
+- 新文件应该按职责命名，而不是按“这坨东西以前放哪”
+- 组合根应继续变薄
+- 领域规则应继续往 runtime / state / AI / shell 的既定边界里归位
+- 旧路径可以保留一段时间作为 re-export 层，但不应长期继续承载所有实现
