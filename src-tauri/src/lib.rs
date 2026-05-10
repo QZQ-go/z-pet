@@ -599,25 +599,29 @@ fn local_credentials_file_path() -> Result<PathBuf, String> {
     Ok(local_credentials_root_path()?.join(AI_LOCAL_CREDENTIALS_FILE))
 }
 
+#[cfg(unix)]
 fn set_private_directory_permissions(path: &Path) -> Result<(), String> {
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        fs::set_permissions(path, fs::Permissions::from_mode(0o700))
-            .map_err(|error| error.to_string())?;
-    }
+    use std::os::unix::fs::PermissionsExt;
 
+    fs::set_permissions(path, fs::Permissions::from_mode(0o700))
+        .map_err(|error| error.to_string())
+}
+
+#[cfg(not(unix))]
+fn set_private_directory_permissions(_path: &Path) -> Result<(), String> {
     Ok(())
 }
 
+#[cfg(unix)]
 fn set_private_file_permissions(path: &Path) -> Result<(), String> {
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        fs::set_permissions(path, fs::Permissions::from_mode(0o600))
-            .map_err(|error| error.to_string())?;
-    }
+    use std::os::unix::fs::PermissionsExt;
 
+    fs::set_permissions(path, fs::Permissions::from_mode(0o600))
+        .map_err(|error| error.to_string())
+}
+
+#[cfg(not(unix))]
+fn set_private_file_permissions(_path: &Path) -> Result<(), String> {
     Ok(())
 }
 
