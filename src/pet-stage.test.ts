@@ -223,10 +223,11 @@ describe('pet-stage', () => {
     expect(markup).toContain('class="pet-context-menu" role="menu" aria-label="Pet options" aria-orientation="vertical" hidden');
     expect(markup).toContain('pet-resize-scale-label');
     expect(markup).toContain('data-resize-scale-label');
-    expect(markup).toContain('>125%</div>');
+    expect(markup).toContain('title="双击输入目标大小"');
+    expect(markup).toContain('data-resize-scale-label-value role="textbox" aria-label="目标大小百分比" contenteditable="false">125%</span>');
     expect(markup).toContain('pet-resize-actions');
     expect(markup).toContain('pet-visual-frame');
-    expect(markup).toContain('class="pet-resize-actions">\n            <div class="pet-resize-scale-label" data-resize-scale-label>125%</div>');
+    expect(markup).toContain('class="pet-resize-actions">\n            <div class="pet-resize-scale-label" data-resize-scale-label title="双击输入目标大小">');
     expect(markup).toContain('保存');
     expect(markup).toContain('取消');
     expect(markup).toContain('data-resize-corner="top-left"');
@@ -335,6 +336,6 @@ describe('pet-stage', () => {
 
     expect(markup).toContain('<div class="pet-resize-overlay" data-tauri-drag-region="false" hidden>');
     expect(markup).toContain('pet-resize-scale-label');
-    expect(markup).toContain('data-resize-scale-label hidden');
+    expect(markup).toContain('data-resize-scale-label title="双击输入目标大小" hidden');
   });
 });

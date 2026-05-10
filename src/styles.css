@@ -871,13 +871,30 @@ body[data-playground-selection="text"] {
   font-weight: 500;
   line-height: 1.2;
   letter-spacing: 0;
-  pointer-events: none;
+  pointer-events: auto;
+  cursor: text;
   white-space: nowrap;
 }
 
 .pet-resize-scale-label::after {
   content: '|';
   color: rgba(15, 23, 42, 0.28);
+}
+
+.pet-resize-scale-label__value {
+  display: inline-block;
+  min-width: 3ch;
+  padding: 0;
+  outline: 0;
+  text-align: right;
+}
+
+.pet-resize-scale-label__value::selection {
+  background: rgba(0, 113, 227, 0.18);
+}
+
+.pet-resize-scale-label[data-editing] .pet-resize-scale-label__value {
+  min-width: 4.25ch;
 }
 
 .pet-resize-scale-label[hidden] {

@@ -206,7 +206,7 @@ export function renderPetStage({
             ${resizeCorners.map((corner) => `<button class="pet-resize-handle" type="button" aria-label="调整桌宠大小" data-resize-corner="${corner}" data-tauri-drag-region="false"${isEditing ? '' : ' hidden'}></button>`).join('')}
           </div>
           <div class="pet-resize-actions">
-            <div class="pet-resize-scale-label" data-resize-scale-label${isEditing ? '' : ' hidden'}>${scaleLabel}</div>
+            <div class="pet-resize-scale-label" data-resize-scale-label title="双击输入目标大小"${isEditing ? '' : ' hidden'}><span class="pet-resize-scale-label__value" data-resize-scale-label-value role="textbox" aria-label="目标大小百分比" contenteditable="false">${scaleLabel}</span></div>
             <button class="pet-resize-action" type="button" data-action="save-resize" data-tauri-drag-region="false"${isEditing ? '' : ' hidden'}>保存</button>
             <button class="pet-resize-action" type="button" data-action="cancel-resize" data-tauri-drag-region="false"${isEditing ? '' : ' hidden'}>取消</button>
           </div>

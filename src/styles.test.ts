@@ -425,8 +425,10 @@ function getAnimationDurationMs(animationPattern: RegExp): number {
 		expect(styles).toMatch(/\.pet-resize-action\s*{[^}]*min-height:\s*28px;[^}]*padding:\s*4px\s+9px;[^}]*border-radius:\s*8px;[^}]*color:\s*var\(--pet-context-menu-text\);[^}]*font-size:\s*13px;[^}]*font-weight:\s*500;[^}]*line-height:\s*1\.2;[^}]*letter-spacing:\s*0;[^}]*white-space:\s*nowrap;/);
 		expect(styles).toMatch(/\.pet-resize-action:hover\s*{[^}]*background:\s*var\(--pet-context-menu-hover-fill\);[^}]*color:\s*var\(--pet-context-menu-text\);[^}]*border-color:\s*transparent;/);
 		expect(styles).toMatch(/\.pet-resize-action:focus-visible\s*{[^}]*background:\s*rgba\(15,\s*23,\s*42,\s*0\.08\);[^}]*border-color:\s*var\(--pet-context-menu-border-strong\);[^}]*box-shadow:\s*0\s+0\s+0\s+1px\s+rgba\(15,\s*23,\s*42,\s*0\.12\);/);
-		expect(styles).toMatch(/\.pet-resize-scale-label\s*{[^}]*position:\s*static;[^}]*min-height:\s*28px;[^}]*transform:\s*none;[^}]*gap:\s*8px;[^}]*padding:\s*4px\s+6px\s+4px\s+9px;[^}]*border:\s*0;[^}]*background:\s*transparent;[^}]*color:\s*var\(--pet-context-menu-text\);[^}]*font-size:\s*13px;[^}]*font-weight:\s*500;[^}]*line-height:\s*1\.2;[^}]*letter-spacing:\s*0;[^}]*pointer-events:\s*none;/);
+		expect(styles).toMatch(/\.pet-resize-scale-label\s*{[^}]*position:\s*static;[^}]*min-height:\s*28px;[^}]*transform:\s*none;[^}]*gap:\s*8px;[^}]*padding:\s*4px\s+6px\s+4px\s+9px;[^}]*border:\s*0;[^}]*background:\s*transparent;[^}]*color:\s*var\(--pet-context-menu-text\);[^}]*font-size:\s*13px;[^}]*font-weight:\s*500;[^}]*line-height:\s*1\.2;[^}]*letter-spacing:\s*0;[^}]*pointer-events:\s*auto;[^}]*cursor:\s*text;/);
 		expect(styles).toMatch(/\.pet-resize-scale-label::after\s*{[^}]*content:\s*'\|';[^}]*color:\s*rgba\(15,\s*23,\s*42,\s*0\.28\);/);
+		expect(styles).toMatch(/\.pet-resize-scale-label__value\s*{[^}]*display:\s*inline-block;[^}]*min-width:\s*3ch;[^}]*padding:\s*0;[^}]*outline:\s*0;[^}]*text-align:\s*right;/);
+		expect(styles).toMatch(/\.pet-resize-scale-label\[data-editing\]\s+\.pet-resize-scale-label__value\s*{[^}]*min-width:\s*4\.25ch;/);
 	});
 
   it('softens the corner resize handles to match the rounded frame', () => {

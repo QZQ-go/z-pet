@@ -139,6 +139,30 @@ function formatResizeScaleLabel(scale: number, maxScale: number): string {
   return `${Math.round(displayPercentage)}%`;
 }
 
+function parseResizeScalePercentage(value: string): number | null {
+  const normalizedValue = value.trim().replace(/%$/, '').trim();
+
+  if (!/^\d+(?:\.\d+)?$/.test(normalizedValue)) {
+    return null;
+  }
+
+  const percentage = Number(normalizedValue);
+  return Number.isFinite(percentage) ? percentage : null;
+}
+
+function resolveScaleFromResizePercentage(percentage: number, maxScale: number): number {
+  const effectiveMaxScale = Math.min(MAX_PET_SCALE, Math.max(MIN_PET_SCALE, maxScale));
+  const labelRange = effectiveMaxScale - MIN_PET_SCALE;
+
+  if (labelRange <= 0) {
+    return MIN_PET_SCALE;
+  }
+
+  const clampedPercentage = Math.max(5, Math.min(100, percentage));
+  const normalizedScale = (clampedPercentage - 5) / 95;
+  return clampPetScale(MIN_PET_SCALE + (normalizedScale * labelRange), { max: effectiveMaxScale });
+}
+
 function clampContextMenuAxis(position: number, size: number, viewportSize: number): number {
   const shadowSafeInset = Math.min(CONTEXT_MENU_SHADOW_SAFE_INSET_PX, Math.max(0, (viewportSize - size) / 2));
   const minPosition = shadowSafeInset;
@@ -227,7 +251,9 @@ export function createPetControlSurface({
     startScreenX: number;
 		startScreenY: number;
 		startScale: number;
-	} | null = null;
+  } | null = null;
+  let isResizeScaleInputEditing = false;
+  let resizeScaleLabelValue: HTMLElement | null = null;
 	const effectiveMaxPetScale = typeof maxPetScale === 'number'
 		? Math.min(MAX_PET_SCALE, Math.max(MIN_PET_SCALE, maxPetScale))
 		: MAX_PET_SCALE;
@@ -253,6 +279,54 @@ export function createPetControlSurface({
       activeScale: getActiveScale(),
       isResizeEditing,
     };
+  }
+
+  function ensureResizeScaleEditor(): void {
+    if (!resizeScaleLabel || resizeScaleLabelValue) {
+      return;
+    }
+
+    const document = resizeScaleLabel.ownerDocument;
+    const currentLabel = resizeScaleLabel.textContent?.trim() || formatResizeScaleLabel(getActiveScale(), effectiveMaxPetScale);
+    const value = document.createElement('span');
+
+    value.className = 'pet-resize-scale-label__value';
+    value.dataset.resizeScaleLabelValue = '';
+    value.textContent = currentLabel;
+    value.contentEditable = 'false';
+    value.setAttribute('role', 'textbox');
+    value.setAttribute('aria-label', '目标大小百分比');
+
+    resizeScaleLabel.textContent = '';
+    resizeScaleLabel.append(value);
+    resizeScaleLabel.title = '双击输入目标大小';
+
+    resizeScaleLabelValue = value;
+  }
+
+  function setResizeScaleInputEditing(isEditing: boolean): void {
+    if (!resizeScaleLabel || !resizeScaleLabelValue) {
+      return;
+    }
+
+    isResizeScaleInputEditing = isEditing;
+    resizeScaleLabel.toggleAttribute('data-editing', isEditing);
+    resizeScaleLabelValue.contentEditable = isEditing ? 'plaintext-only' : 'false';
+  }
+
+  function syncResizeScaleLabel(nextScale: number): void {
+    if (!resizeScaleLabel) {
+      return;
+    }
+
+    ensureResizeScaleEditor();
+    resizeScaleLabel.hidden = !isResizeEditing;
+
+    if (!resizeScaleLabelValue || isResizeScaleInputEditing) {
+      return;
+    }
+
+    resizeScaleLabelValue.textContent = formatResizeScaleLabel(nextScale, effectiveMaxPetScale);
   }
 
 	function syncSettingsUi(): void {
@@ -325,10 +399,7 @@ export function createPetControlSurface({
     contextMenu.style.left = `${contextMenuPosition.x}px`;
     contextMenu.style.top = `${contextMenuPosition.y}px`;
     resizeOverlay.hidden = !isResizeEditing;
-    if (resizeScaleLabel) {
-      resizeScaleLabel.hidden = !isResizeEditing;
-      resizeScaleLabel.textContent = formatResizeScaleLabel(nextScale, effectiveMaxPetScale);
-    }
+    syncResizeScaleLabel(nextScale);
     resizeHandles.forEach((handle) => {
       handle.hidden = !isResizeEditing;
     });
@@ -468,8 +539,68 @@ export function createPetControlSurface({
     void dispatchRuntimeCommand({ type: 'interrupt-rest-cycle' });
   }
 
+  function startResizeScaleInputEditing(event: MouseEvent): void {
+    if (!isResizeEditing) {
+      return;
+    }
+
+    ensureResizeScaleEditor();
+
+    if (!resizeScaleLabelValue) {
+      return;
+    }
+
+    event.preventDefault();
+    event.stopPropagation();
+
+    resizeScaleLabelValue.textContent = formatResizeScaleLabel(draftPetScale, effectiveMaxPetScale);
+    setResizeScaleInputEditing(true);
+    resizeScaleLabelValue.focus();
+
+    const selection = resizeScaleLabelValue.ownerDocument.getSelection();
+    const range = resizeScaleLabelValue.ownerDocument.createRange();
+    range.selectNodeContents(resizeScaleLabelValue);
+    selection?.removeAllRanges();
+    selection?.addRange(range);
+  }
+
+  function finishResizeScaleInputEditing(options: { commit: boolean }): void {
+    if (!isResizeScaleInputEditing) {
+      return;
+    }
+
+    if (options.commit && resizeScaleLabelValue) {
+      const percentage = parseResizeScalePercentage(resizeScaleLabelValue.textContent ?? '');
+
+      if (percentage !== null) {
+        const previousState = captureUiState();
+        draftPetScale = resolveScaleFromResizePercentage(percentage, effectiveMaxPetScale);
+        setResizeScaleInputEditing(false);
+        syncUi(previousState);
+        return;
+      }
+    }
+
+    setResizeScaleInputEditing(false);
+    syncResizeScaleLabel(getActiveScale());
+  }
+
+  function handleResizeScaleInputKeyDown(event: KeyboardEvent): void {
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      finishResizeScaleInputEditing({ commit: true });
+      return;
+    }
+
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      finishResizeScaleInputEditing({ commit: false });
+    }
+  }
+
   function saveResizeEditing(): void {
     const previousState = captureUiState();
+    finishResizeScaleInputEditing({ commit: true });
     savedPetScale = draftPetScale;
 		isResizeEditing = false;
 		activeResizeCorner = null;
@@ -481,6 +612,7 @@ export function createPetControlSurface({
 
   function cancelResizeEditing(): void {
     const previousState = captureUiState();
+    finishResizeScaleInputEditing({ commit: false });
     draftPetScale = savedPetScale;
     isResizeEditing = false;
     activeResizeCorner = null;
@@ -709,6 +841,12 @@ export function createPetControlSurface({
       closeWindowAction.addEventListener('click', handleCloseWindow);
       saveResizeAction.addEventListener('click', saveResizeEditing);
       cancelResizeAction.addEventListener('click', cancelResizeEditing);
+      resizeScaleLabel?.addEventListener('dblclick', startResizeScaleInputEditing);
+      ensureResizeScaleEditor();
+      resizeScaleLabelValue?.addEventListener('keydown', handleResizeScaleInputKeyDown);
+      resizeScaleLabelValue?.addEventListener('blur', () => {
+        finishResizeScaleInputEditing({ commit: true });
+      });
       closeSettingsAction?.addEventListener('click', closeLocalSettingsPanel);
       resetSettingsAction?.addEventListener('click', () => {
         resetLocalSettingsState();

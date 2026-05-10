@@ -306,6 +306,81 @@ describe('pet-control-surface', () => {
     expect(elements.resizeHandles.every((handle) => !handle.hidden)).toBe(true);
   });
 
+  it('lets the resize scale label text accept a target percentage on double click', () => {
+    const elements = createElements();
+
+    const controlSurface = createPetControlSurface({
+      ...elements,
+      initialPetScale: MIN_PET_SCALE,
+      maxPetScale: 1.5,
+      preferencesService: createPreferencesServiceStub(),
+      windowController: createWindowControllerSpy(),
+      applyPetScale(scale) {
+        elements.root.style.setProperty('--pet-scale', String(scale));
+      },
+      openSettingsWindow() {},
+      dispatchRuntimeCommand() {},
+    });
+
+    controlSurface.attach();
+    elements.resizeAction.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+
+    const labelValue = elements.resizeScaleLabel.querySelector<HTMLElement>('[data-resize-scale-label-value]');
+
+    expect(labelValue?.textContent).toBe('5%');
+
+    elements.resizeScaleLabel.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, cancelable: true }));
+
+    if (!labelValue) {
+      throw new Error('Expected resize scale label value to mount');
+    }
+
+    expect(labelValue.contentEditable).toBe('plaintext-only');
+    expect(labelValue.textContent).toBe('5%');
+
+    labelValue.textContent = '100';
+    labelValue.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'Enter' }));
+
+    expect(labelValue.contentEditable).toBe('false');
+    expect(labelValue?.textContent).toBe('100%');
+    expect(Number(elements.root.style.getPropertyValue('--pet-scale'))).toBe(1.5);
+  });
+
+  it('cancels the inline resize scale edit with Escape', () => {
+    const elements = createElements();
+
+    const controlSurface = createPetControlSurface({
+      ...elements,
+      initialPetScale: 1,
+      maxPetScale: 1.5,
+      preferencesService: createPreferencesServiceStub(),
+      windowController: createWindowControllerSpy(),
+      applyPetScale(scale) {
+        elements.root.style.setProperty('--pet-scale', String(scale));
+      },
+      openSettingsWindow() {},
+      dispatchRuntimeCommand() {},
+    });
+
+    controlSurface.attach();
+    elements.resizeAction.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+
+    const labelValue = elements.resizeScaleLabel.querySelector<HTMLElement>('[data-resize-scale-label-value]');
+
+    elements.resizeScaleLabel.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, cancelable: true }));
+
+    if (!labelValue) {
+      throw new Error('Expected resize scale label value to mount');
+    }
+
+    labelValue.textContent = '100';
+    labelValue.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'Escape' }));
+
+    expect(labelValue.contentEditable).toBe('false');
+    expect(labelValue?.textContent).toBe('53%');
+    expect(Number(elements.root.style.getPropertyValue('--pet-scale'))).toBe(1);
+  });
+
   it('suppresses the next card click after drag threshold triggers window dragging', () => {
     const elements = createElements();
     const windowController = createWindowControllerSpy();
