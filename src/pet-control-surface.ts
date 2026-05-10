@@ -704,6 +704,17 @@ export function createPetControlSurface({
   }
 
   function handleWindowMouseUp(): void {
+    const completedManualResizeSession = manualResizeSession;
+
+    if (completedManualResizeSession) {
+      const previousState = captureUiState();
+      resetDragTracking();
+      activeResizeCorner = completedManualResizeSession.corner;
+      syncUi(previousState);
+      activeResizeCorner = null;
+      return;
+    }
+
     const shouldRefreshRestCycle = dragTriggered && !isContextMenuOpen && !isResizeEditing && !isSettingsOpen;
     resetDragTracking();
 
@@ -720,7 +731,7 @@ export function createPetControlSurface({
         manualResizeSession,
         { x: event.screenX, y: event.screenY },
       );
-      syncUi(previousState);
+      syncUi(previousState, { syncWindow: false });
       return;
     }
 

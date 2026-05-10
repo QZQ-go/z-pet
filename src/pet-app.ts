@@ -67,6 +67,7 @@ import { createPetState, type PetMode } from "./pet-state";
 import { createPetVisualFrameController } from "./pet-visual-frame";
 import {
 	createPetWindowController,
+	type LogicalPointValue,
 	type LogicalSizeValue,
 	type PetWindowController,
 	type PetWindowResizeAnchor,
@@ -156,6 +157,56 @@ function resolveResizeAnchorFromActiveCorner(
 			return "top-right";
 		case "bottom-right":
 			return "top-left";
+	}
+}
+
+function resolveSubjectFrameAnchorPoint(
+	petScale: number,
+	isEditing: boolean,
+	anchor: PetWindowResizeAnchor,
+): LogicalPointValue {
+	const contract = resolvePetLayoutContract(petScale, isEditing);
+	const left = contract.subjectFrameOffset.x;
+	const top = contract.subjectFrameOffset.y;
+	const right = left + contract.subjectFrameSize.width;
+	const bottom = top + contract.subjectFrameSize.height;
+
+	switch (anchor) {
+		case "top-left":
+			return { x: left, y: top };
+		case "top-right":
+			return { x: right, y: top };
+		case "bottom-left":
+			return { x: left, y: bottom };
+		case "bottom-center":
+			return { x: left + contract.subjectFrameSize.width / 2, y: bottom };
+		case "bottom-right":
+			return { x: right, y: bottom };
+	}
+}
+
+function resolveCenteredSubjectFrameAnchorPoint(
+	windowSize: LogicalSizeValue,
+	petScale: number,
+	anchor: PetWindowResizeAnchor,
+): LogicalPointValue {
+	const { subjectFrameSize } = resolvePetLayoutContract(petScale, true);
+	const left = (windowSize.width - subjectFrameSize.width) / 2;
+	const top = (windowSize.height - subjectFrameSize.height) / 2;
+	const right = left + subjectFrameSize.width;
+	const bottom = top + subjectFrameSize.height;
+
+	switch (anchor) {
+		case "top-left":
+			return { x: left, y: top };
+		case "top-right":
+			return { x: right, y: top };
+		case "bottom-left":
+			return { x: left, y: bottom };
+		case "bottom-center":
+			return { x: left + subjectFrameSize.width / 2, y: bottom };
+		case "bottom-right":
+			return { x: right, y: bottom };
 	}
 }
 
@@ -750,16 +801,36 @@ export function mountPetApp(
 			return;
 		}
 
+		const previousLayout = lastAppliedWindowLayout;
 		lastAppliedWindowLayout = nextLayout;
 
 		const resizePromise =
 			isEditing &&
 			activeResizeCorner &&
-			windowController.syncWindowSizeKeepingAnchor
-				? windowController.syncWindowSizeKeepingAnchor(
+			previousLayout &&
+			windowController.syncWindowSizeKeepingPoint
+				? windowController.syncWindowSizeKeepingPoint(
 						nextLayout,
-						resolveResizeAnchorFromActiveCorner(activeResizeCorner),
+						{
+							current: resolveCenteredSubjectFrameAnchorPoint(
+								previousLayout,
+								petScale,
+								resolveResizeAnchorFromActiveCorner(activeResizeCorner),
+							),
+							next: resolveSubjectFrameAnchorPoint(
+								petScale,
+								isEditing,
+								resolveResizeAnchorFromActiveCorner(activeResizeCorner),
+							),
+						},
 					)
+				: isEditing &&
+						activeResizeCorner &&
+						windowController.syncWindowSizeKeepingAnchor
+					? windowController.syncWindowSizeKeepingAnchor(
+							nextLayout,
+							resolveResizeAnchorFromActiveCorner(activeResizeCorner),
+						)
 				: (windowController.syncWindowSizeKeepingCenter?.(nextLayout) ??
 					windowController.syncWindowSizeKeepingBottomCenter(nextLayout));
 
@@ -884,6 +955,10 @@ export function mountPetApp(
 		const nextScale = clampPetScale(nextPreferences.petScale, {
 			max: maxPetScale,
 		});
+		if (controlSurface.isResizeEditing()) {
+			return;
+		}
+
 		if (Math.abs(nextScale - currentPetScale) > 0.0001) {
 			applyPetScale(nextScale);
 			syncWindowLayout({

@@ -399,6 +399,60 @@ function getLastItem<T>(items: T[]): T | undefined {
   return items[items.length - 1];
 }
 
+function resolveSubjectFrameAnchorPointForTest(
+	petScale: number,
+	isEditing: boolean,
+	anchor: PetWindowResizeAnchor,
+): LogicalPointValue {
+	const contract = resolvePetLayoutContract(petScale, isEditing);
+	const left = contract.subjectFrameOffset.x;
+	const top = contract.subjectFrameOffset.y;
+	const right = left + contract.subjectFrameSize.width;
+	const bottom = top + contract.subjectFrameSize.height;
+
+	switch (anchor) {
+		case 'top-left':
+			return { x: left, y: top };
+		case 'top-right':
+			return { x: right, y: top };
+		case 'bottom-left':
+			return { x: left, y: bottom };
+		case 'bottom-center':
+			return { x: left + contract.subjectFrameSize.width / 2, y: bottom };
+		case 'bottom-right':
+			return { x: right, y: bottom };
+	}
+}
+
+function resolveCenteredSubjectFrameAnchorPointForTest(
+	windowSize: { width: number; height: number } | undefined,
+	petScale: number,
+	anchor: PetWindowResizeAnchor,
+): LogicalPointValue | undefined {
+	if (!windowSize) {
+		return undefined;
+	}
+
+	const { subjectFrameSize } = resolvePetLayoutContract(petScale, true);
+	const left = (windowSize.width - subjectFrameSize.width) / 2;
+	const top = (windowSize.height - subjectFrameSize.height) / 2;
+	const right = left + subjectFrameSize.width;
+	const bottom = top + subjectFrameSize.height;
+
+	switch (anchor) {
+		case 'top-left':
+			return { x: left, y: top };
+		case 'top-right':
+			return { x: right, y: top };
+		case 'bottom-left':
+			return { x: left, y: bottom };
+		case 'bottom-center':
+			return { x: left + subjectFrameSize.width / 2, y: bottom };
+		case 'bottom-right':
+			return { x: right, y: bottom };
+	}
+}
+
 describe('pet-app', () => {
   describe('resolvePetLayoutContract', () => {
     it('returns the centered default layout contract at scale 1', () => {
@@ -782,6 +836,47 @@ describe('pet-app', () => {
 
     expect(loadPetPreferences(storage).localAppState.petWindowPosition).toEqual({ x: 320, y: 240 });
     expect(windowController.saveWindowOuterPositionCalls).toContainEqual({ x: 320, y: 240 });
+  });
+
+  it('keeps the resize draft scale when moving the desktop pet during resize editing', async () => {
+    vi.stubGlobal('__TAURI_INTERNALS__', {});
+    vi.spyOn(window.navigator, 'platform', 'get').mockReturnValue('Win32');
+    vi.spyOn(window.navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 (Windows NT 10.0; Win64; x64)');
+
+    const storage = createStorageStub();
+    const root = document.createElement('div');
+    const windowController = createWindowControllerSpy();
+
+    await mountPetApp(root, {
+      appearance: createTestAppearance(),
+      storage,
+      windowController,
+    });
+
+    enterResizeMode(root);
+    await flushMicrotasks();
+
+    const resizeHandle = getResizeHandle(root, 'bottom-right');
+    resizeHandle.dispatchEvent(new MouseEvent('mousedown', {
+      bubbles: true,
+      button: 0,
+      screenX: 600,
+      screenY: 500,
+    }));
+    window.dispatchEvent(new MouseEvent('mousemove', {
+      bubbles: true,
+      screenX: 660,
+      screenY: 560,
+    }));
+
+    const draftScale = Number(root.style.getPropertyValue('--pet-scale'));
+    expect(draftScale).toBeGreaterThan(1);
+
+    await windowController.triggerMove({ x: 320, y: 240 });
+
+    expect(Number(root.style.getPropertyValue('--pet-scale'))).toBeCloseTo(draftScale, 3);
+    expect(loadPetPreferences(storage).petScale).toBe(1);
+    expect(loadPetPreferences(storage).localAppState.petWindowPosition).toEqual({ x: 320, y: 240 });
   });
 
   it('does not start dragging from centered stage whitespace when movement crosses the drag threshold', async () => {
@@ -1272,7 +1367,8 @@ describe('pet-app', () => {
       screenX: 0,
       screenY: 0,
     }));
-    const syncCallCountAtMinimum = windowController.syncWindowSizeCalls.length;
+    expect(getLastItem(windowController.syncWindowSizeCalls)).not.toEqual(minimumEditingLayout);
+
     window.dispatchEvent(new MouseEvent('mousemove', {
       bubbles: true,
       screenX: -240,
@@ -1281,8 +1377,15 @@ describe('pet-app', () => {
 
     expect(windowController.startResizingCalls).toEqual([]);
     expect(Number(root.style.getPropertyValue('--pet-scale'))).toBe(0.5);
+    expect(getLastItem(windowController.syncWindowSizeCalls)).not.toEqual(minimumEditingLayout);
+
+    window.dispatchEvent(new MouseEvent('mouseup', {
+      bubbles: true,
+      screenX: -240,
+      screenY: -240,
+    }));
+
     expect(getLastItem(windowController.syncWindowSizeCalls)).toEqual(minimumEditingLayout);
-    expect(windowController.syncWindowSizeCalls).toHaveLength(syncCallCountAtMinimum);
   });
 
   it.each([
@@ -1290,7 +1393,7 @@ describe('pet-app', () => {
     ['top-right', 'bottom-left'],
     ['bottom-left', 'top-right'],
     ['bottom-right', 'top-left'],
-  ] as const)('keeps the opposite corner fixed during Windows manual resize drags from %s', async (corner, expectedAnchor) => {
+  ] as const)('defers Windows manual resize window sync until mouseup from %s', async (corner, expectedAnchor) => {
     vi.stubGlobal('__TAURI_INTERNALS__', {});
     vi.spyOn(window.navigator, 'platform', 'get').mockReturnValue('Win32');
     vi.spyOn(window.navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 (Windows NT 10.0; Win64; x64)');
@@ -1311,6 +1414,7 @@ describe('pet-app', () => {
 
     enterResizeMode(root);
     await flushMicrotasks();
+    const syncCallCountBeforeDrag = windowController.syncWindowSizeCalls.length;
 
     const resizeHandle = getResizeHandle(root, corner);
     resizeHandle.dispatchEvent(new MouseEvent('mousedown', {
@@ -1325,7 +1429,32 @@ describe('pet-app', () => {
       screenY: corner.includes('top') ? 440 : 560,
     }));
 
-    expect(getLastItem(windowController.syncWindowSizeAnchorCalls)).toBe(expectedAnchor);
+    expect(windowController.syncWindowSizeCalls).toHaveLength(syncCallCountBeforeDrag);
+    expect(getLastItem(windowController.syncWindowSizeAnchorCalls)).not.toBe(expectedAnchor);
+
+    window.dispatchEvent(new MouseEvent('mouseup', {
+      bubbles: true,
+      screenX: corner.includes('left') ? 540 : 660,
+      screenY: corner.includes('top') ? 440 : 560,
+    }));
+
+    expect(getLastItem(windowController.syncWindowSizeAnchorCalls)).not.toBe(expectedAnchor);
+    expect(getLastItem(windowController.syncWindowSizePointCalls)).toEqual({
+      current: resolveCenteredSubjectFrameAnchorPointForTest(
+        getLastItem(windowController.syncWindowSizeCalls.slice(0, syncCallCountBeforeDrag)),
+        Number(root.style.getPropertyValue('--pet-scale')),
+        expectedAnchor,
+      ),
+      next: resolveSubjectFrameAnchorPointForTest(
+        Number(root.style.getPropertyValue('--pet-scale')),
+        true,
+        expectedAnchor,
+      ),
+    });
+
+    const syncCallCountAfterMouseUp = windowController.syncWindowSizeCalls.length;
+    await windowController.triggerResize(resolvePetLayoutContract(Number(root.style.getPropertyValue('--pet-scale')), true).windowSize);
+    expect(windowController.syncWindowSizeCalls).toHaveLength(syncCallCountAfterMouseUp);
   });
 
   it('keeps the preview scale inside the available window height during manual Windows resize drags', async () => {
