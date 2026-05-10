@@ -2,7 +2,7 @@
 
 > 状态：guarded
 > 记录日期：2026-04-24
-> 关联架构：`docs/architecture/runtime/pet-runtime.done.md`、`docs/architecture/overview.done.md`
+> 关联架构：`docs/architecture/runtime/pet-runtime.done.md`、`docs/architecture/overview.md`
 > 关联代码：`src/pet-app.ts`、`src/pet-window.ts`、`src/pet-runtime-renderer.ts`、`src/styles.css`、`src/pet-stage.ts`
 
 ## 背景

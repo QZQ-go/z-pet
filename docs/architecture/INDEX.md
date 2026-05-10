@@ -58,7 +58,7 @@
 
 ### 根目录
 
-#### [overview.done.md](overview.md)
+#### [overview.md](./overview.md)
 
 回答“项目整体是怎么拼起来的”。
 
@@ -231,7 +231,7 @@
 
 ## 建议阅读顺序
 
-1. 先读 `overview.done.md`，建立整体心智模型；如果要改窗口、权限、Tauri 配置或原生命令，再读 `host-shell-windowing.done.md`
+1. 先读 `overview.md`，建立整体心智模型；如果要改窗口、权限、Tauri 配置或原生命令，再读 `host-shell-windowing.done.md`
 2. 再读 `runtime/pet-runtime.done.md`、`runtime/pet-scheduler-design.done.md`、`runtime/pet-orchestrator-design.done.md`、`runtime/pet-action-group-contract.done.md`、`runtime/pet-action-motion-semantics.done.md`、`runtime/pet-action-handoff-stability.done.md`、`runtime/action-editor-once-preview-lifecycle.done.md`、`assets/pet-image-manager-design.done.md` 和 `assets/pet-asset-geometry-boundary.done.md`，理解运行时内部的行为、编排、命名边界、动作交接稳定性、动作编辑 once preview 例外、素材边界与素材几何边界
 3. 再读 `state/preferences-state.done.md`、`state/pet-suite-profile-boundary.done.md`、`state/pet-suite-gallery-space.done.md`、`assets/pet-suite-package-and-asset-store.done.md` 和 `state/control-surface.done.md`，理解共享配置、套组/profile 数据空间、套组图库空间、可分享套组包与入口边界
 4. 最后读 `ai/ai-gateway.done.md`、`ai/ai-provider-integration.done.md`、`ai/ai-provider-configuration.done.md`、`ai/ai-pet-persona.done.md`、`ai/ai-credential-boundary.done.md`、`ai/ai-chat-runtime-events.done.md` 和 `ai/ai-pet-action-intents.done.md`，确认 AI provider 接入、独立配置归属、AI 人格、敏感凭据隔离、聊天运行时事件边界与 AI 动作意图边界

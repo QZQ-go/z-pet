@@ -46,7 +46,7 @@ ai-gateway.planned.md
 
 存放项目的长期技术边界与代码地图，例如：
 
-- `overview.done.md`：项目整体架构概览
+- `overview.md`：项目整体架构概览
 - `host-shell-windowing.done.md`：Tauri 壳层、窗口、权限、asset protocol 与原生命令边界
 - `runtime/pet-scheduler-design.done.md`：桌宠调度器边界，负责触发时机、持续时间与切换资格
 - `runtime/pet-orchestrator-design.done.md`：桌宠编排器边界，负责行为语义、动作组与回退组织

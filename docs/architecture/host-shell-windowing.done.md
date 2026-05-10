@@ -157,4 +157,4 @@ Rust 层注册前端可调用命令。与 Host Shell / Windowing 直接相关的
 - 是否需要同步 `src-tauri/capabilities/default.json` 的 `windows` 或 `permissions`
 - 是否新增了 `src-tauri/src/lib.rs` 中的原生命令
 - 是否把窗口 API 细节泄漏进 runtime、AI、偏好设置或素材业务层
-- 是否需要更新 `docs/architecture/overview.done.md` 和本文件的代码地图
+- 是否需要更新 `docs/architecture/overview.md` 和本文件的代码地图
