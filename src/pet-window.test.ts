@@ -89,6 +89,27 @@ describe('pet-window', () => {
     expect(show).toHaveBeenCalledOnce();
   });
 
+  it('centers the current tauri window when no saved position can be restored', async () => {
+    const center = vi.fn(async () => undefined);
+
+    getCurrentWindowMock.mockReturnValue({
+      center,
+      close: vi.fn(async () => undefined),
+      setIgnoreCursorEvents: vi.fn(async () => undefined),
+      setFocus: vi.fn(async () => undefined),
+      startDragging: vi.fn(async () => undefined),
+      outerPosition: vi.fn(async () => ({ x: 0, y: 0 })),
+      scaleFactor: vi.fn(async () => 1),
+      onFocusChanged: vi.fn(async () => () => {}),
+    });
+
+    const controller = createPetWindowController();
+
+    await controller.centerWindow?.();
+
+    expect(center).toHaveBeenCalledOnce();
+  });
+
   it('persists desktop pet window positions through the tauri window-state command', async () => {
     invokeMock.mockResolvedValue(undefined);
     getCurrentWindowMock.mockReturnValue({

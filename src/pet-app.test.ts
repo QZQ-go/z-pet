@@ -100,6 +100,7 @@ function createWindowControllerSpy(): PetWindowController & {
   startDraggingCalls: number;
   startResizingCalls: string[];
   closeWindowCalls: number;
+  centerWindowCalls: number;
   syncWindowSizeCalls: Array<{ width: number; height: number }>;
   syncWindowSizeCenterCalls: Array<{ width: number; height: number }>;
   syncWindowSizeBottomCenterCalls: Array<{ width: number; height: number }>;
@@ -134,6 +135,7 @@ function createWindowControllerSpy(): PetWindowController & {
     startDraggingCalls: 0,
     startResizingCalls: [],
     closeWindowCalls: 0,
+    centerWindowCalls: 0,
     syncWindowSizeCalls: [],
     syncWindowSizeCenterCalls: [],
     syncWindowSizeBottomCenterCalls: [],
@@ -158,6 +160,10 @@ function createWindowControllerSpy(): PetWindowController & {
     async showWindow(): Promise<void> {
       windowOperationCalls.push('show-window');
       this.showWindowCalls += 1;
+    },
+    async centerWindow(): Promise<void> {
+      windowOperationCalls.push('center-window');
+      this.centerWindowCalls += 1;
     },
     async loadSavedWindowOuterPosition(): Promise<PhysicalPoint | null> {
       this.loadSavedWindowOuterPositionCalls += 1;
@@ -691,6 +697,53 @@ describe('pet-app', () => {
     expect(windowController.setWindowOuterPositionCalls).toEqual([{ x: 480, y: 180 }]);
   });
 
+  it('ignores legacy desktop pet window positions outside the current screen before revealing', async () => {
+    const storage = createStorageStub();
+    const root = document.createElement('div');
+    const windowController = createWindowControllerSpy();
+
+    Object.defineProperty(window.screen, 'availWidth', {
+      configurable: true,
+      value: 1440,
+    });
+    Object.defineProperty(window.screen, 'availHeight', {
+      configurable: true,
+      value: 900,
+    });
+
+    savePetPreferences(storage, {
+      petScale: 1,
+      restConfig: DEFAULT_PET_REST_CONFIG,
+      appearanceSources: {},
+      dividerPercent: 50,
+      localAppState: {
+        petScale: 1,
+        galleryItems: [],
+        gallerySystemItemNames: {},
+        dividerPercent: 50,
+        petWindowPosition: { x: 1184, y: 2566 },
+      },
+    });
+
+    await mountPetApp(root, {
+      appearance: createTestAppearance(),
+      storage,
+      windowController,
+    });
+    await flushMicrotasks();
+
+    expect(windowController.windowOperationCalls).toEqual([
+      'sync-window-size',
+      'set-window-position',
+      'save-window-position',
+      'show-window',
+    ]);
+    expect(windowController.setWindowOuterPositionCalls).toEqual([{ x: 488, y: 158 }]);
+    expect(windowController.saveWindowOuterPositionCalls).toEqual([{ x: 488, y: 158 }]);
+    expect(windowController.centerWindowCalls).toBe(0);
+    expect(windowController.showWindowCalls).toBe(1);
+  });
+
   it('shows the desktop pet window only after the initial layout sync when no saved position exists', async () => {
     const root = document.createElement('div');
     const windowController = createWindowControllerSpy();
@@ -704,9 +757,13 @@ describe('pet-app', () => {
 
     expect(windowController.windowOperationCalls).toEqual([
       'sync-window-size',
+      'set-window-position',
+      'save-window-position',
       'show-window',
     ]);
-    expect(windowController.setWindowOuterPositionCalls).toEqual([]);
+    expect(windowController.setWindowOuterPositionCalls).toEqual([{ x: 488, y: 508 }]);
+    expect(windowController.saveWindowOuterPositionCalls).toEqual([{ x: 488, y: 508 }]);
+    expect(windowController.centerWindowCalls).toBe(0);
     expect(windowController.showWindowCalls).toBe(1);
   });
 
@@ -724,7 +781,7 @@ describe('pet-app', () => {
     await windowController.triggerMove({ x: 320, y: 240 });
 
     expect(loadPetPreferences(storage).localAppState.petWindowPosition).toEqual({ x: 320, y: 240 });
-    expect(windowController.saveWindowOuterPositionCalls).toEqual([{ x: 320, y: 240 }]);
+    expect(windowController.saveWindowOuterPositionCalls).toContainEqual({ x: 320, y: 240 });
   });
 
   it('does not start dragging from centered stage whitespace when movement crosses the drag threshold', async () => {
@@ -848,15 +905,21 @@ describe('pet-app', () => {
     await Promise.resolve();
     expect(windowController.setInteractiveCalls).toEqual([false]);
 
-    windowController.cursorPosition = { x: 60, y: 80 };
+    windowController.cursorPosition = {
+      x: (windowController.windowOuterPosition?.x ?? 0) + 60,
+      y: (windowController.windowOuterPosition?.y ?? 0) + 80,
+    };
     await vi.advanceTimersByTimeAsync(120);
 
-    expect(windowController.setInteractiveCalls).toEqual([false, true]);
+    expect(windowController.setInteractiveCalls).toContain(true);
 
-    windowController.cursorPosition = { x: 400, y: 400 };
+    windowController.cursorPosition = {
+      x: (windowController.windowOuterPosition?.x ?? 0) + 400,
+      y: (windowController.windowOuterPosition?.y ?? 0) + 400,
+    };
     await vi.advanceTimersByTimeAsync(120);
 
-    expect(windowController.setInteractiveCalls).toEqual([false, true, false]);
+    expect(windowController.setInteractiveCalls[windowController.setInteractiveCalls.length - 1]).toBe(false);
   });
 
   it('uses the current visible pet mode for hit testing instead of the whole card rectangle', async () => {

@@ -2,7 +2,7 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-05-09
+> 最后更新：2026-05-10
 > 更新触发：Tauri 窗口配置、窗口 label、capability 权限、原生命令、asset protocol 或前端窗口控制器边界变化
 
 ## 职责
@@ -43,7 +43,7 @@ Host Shell / Windowing 负责“Web 前端如何被桌面宿主承载，以及�
 - `width: 360`
 - `height: 480`
 
-主桌宠窗口默认隐藏启动。Rust `setup` 会先尝试从 app local data 的 `pet-window-state.json` 读取上次桌面坐标并设置主窗口位置；前端完成首轮布局、旧偏好坐标迁移和必要定位后，再通过 window API 显示窗口。这个顺序用于避免应用重启时先出现在桌面中心再跳到用户偏好位置。
+主桌宠窗口默认隐藏启动。Rust `setup` 会先尝试从 app local data 的 `pet-window-state.json` 读取上次桌面坐标并设置主窗口位置；该坐标必须与当前显示器工作区保持至少一小段可见重叠，否则会被视为过期离屏坐标并忽略。前端完成首轮布局、旧偏好坐标迁移和必要定位后，再通过 window API 显示窗口。这个顺序用于避免应用重启时先出现在桌面中心再跳到用户偏好位置，同时避免显示器布局变化后把桌宠恢复到屏幕外。
 
 `tauri.conf.json` 也定义构建接缝：开发时运行 `npm run dev` 并指向 `http://localhost:1420`，生产构建从 `../dist` 读取前端产物。
 

@@ -27,6 +27,7 @@ export interface PetWindowController {
   setMinWindowSize?(size: LogicalSizeValue | null): Promise<void>;
   closeWindow(): Promise<void>;
   showWindow?(): Promise<void>;
+  centerWindow?(): Promise<void>;
   loadSavedWindowOuterPosition?(): Promise<PhysicalPoint | null>;
   setWindowOuterPosition?(position: PhysicalPoint): Promise<void>;
   saveWindowOuterPosition?(position: PhysicalPoint): Promise<void>;
@@ -250,6 +251,17 @@ export function createPetWindowController(): PetWindowController {
         await currentWindow.show();
       } catch (error) {
         logWindowControllerError('show window', error);
+      }
+    },
+    async centerWindow(): Promise<void> {
+      if (!currentWindow) {
+        return;
+      }
+
+      try {
+        await currentWindow.center();
+      } catch (error) {
+        logWindowControllerError('center window', error);
       }
     },
     async loadSavedWindowOuterPosition(): Promise<PhysicalPoint | null> {

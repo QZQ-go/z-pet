@@ -63,7 +63,8 @@ fn exit_app(app_handle: tauri::AppHandle) {
 #[tauri::command]
 fn read_pet_window_state(app_handle: tauri::AppHandle) -> Result<PetWindowState, String> {
     let path = pet_window_state_path(&app_handle)?;
-    read_pet_window_state_file(&path)
+    let state = read_pet_window_state_file(&path)?;
+    sanitize_pet_window_state_for_current_desktop(&app_handle, state)
 }
 
 #[tauri::command]
@@ -122,6 +123,20 @@ struct PetWindowPosition {
 struct PetWindowState {
     #[serde(default)]
     position: Option<PetWindowPosition>,
+}
+
+#[derive(Clone, Copy, Debug)]
+struct DesktopRect {
+    x: f64,
+    y: f64,
+    width: f64,
+    height: f64,
+}
+
+#[derive(Clone, Copy, Debug)]
+struct WindowSize {
+    width: f64,
+    height: f64,
 }
 
 #[derive(Clone, Deserialize, Serialize)]
@@ -1853,6 +1868,81 @@ fn read_pet_window_state_file(path: &Path) -> Result<PetWindowState, String> {
     Ok(state)
 }
 
+fn is_pet_window_position_visible(
+    position: PetWindowPosition,
+    window_size: WindowSize,
+    desktop_areas: &[DesktopRect],
+) -> bool {
+    if window_size.width <= 0.0 || window_size.height <= 0.0 || desktop_areas.is_empty() {
+        return true;
+    }
+
+    let window_left = position.x;
+    let window_top = position.y;
+    let window_right = position.x + window_size.width;
+    let window_bottom = position.y + window_size.height;
+
+    desktop_areas.iter().any(|area| {
+        let area_left = area.x;
+        let area_top = area.y;
+        let area_right = area.x + area.width;
+        let area_bottom = area.y + area.height;
+
+        window_left >= area_left
+            && window_top >= area_top
+            && window_right <= area_right
+            && window_bottom <= area_bottom
+    })
+}
+
+fn resolve_main_window_size(app_handle: &tauri::AppHandle) -> WindowSize {
+    app_handle
+        .get_webview_window("main")
+        .and_then(|window| window.outer_size().ok())
+        .map(|size| WindowSize {
+            width: size.width as f64,
+            height: size.height as f64,
+        })
+        .unwrap_or(WindowSize {
+            width: 360.0,
+            height: 480.0,
+        })
+}
+
+fn resolve_desktop_work_areas(app_handle: &tauri::AppHandle) -> Result<Vec<DesktopRect>, String> {
+    Ok(app_handle
+        .available_monitors()
+        .map_err(|error| error.to_string())?
+        .into_iter()
+        .map(|monitor| {
+            let work_area = monitor.work_area();
+            DesktopRect {
+                x: work_area.position.x as f64,
+                y: work_area.position.y as f64,
+                width: work_area.size.width as f64,
+                height: work_area.size.height as f64,
+            }
+        })
+        .collect())
+}
+
+fn sanitize_pet_window_state_for_current_desktop(
+    app_handle: &tauri::AppHandle,
+    mut state: PetWindowState,
+) -> Result<PetWindowState, String> {
+    let Some(position) = state.position else {
+        return Ok(state);
+    };
+    let window_size = resolve_main_window_size(app_handle);
+    let desktop_areas = resolve_desktop_work_areas(app_handle)?;
+
+    if !is_pet_window_position_visible(position, window_size, &desktop_areas) {
+        state.position = None;
+    }
+
+    Ok(state)
+}
+
 fn write_pet_window_state_file(
     path: &Path,
     position: Option<PetWindowPosition>,
@@ -3089,6 +3179,36 @@ mod tests {
         assert_eq!(state.position, None);
 
         let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn pet_window_position_requires_full_fit_with_current_desktop() {
+        let desktop_areas = [DesktopRect {
+            x: 0.0,
+            y: 0.0,
+            width: 1440.0,
+            height: 900.0,
+        }];
+        let window_size = WindowSize {
+            width: 464.0,
+            height: 584.0,
+        };
+
+        assert!(is_pet_window_position_visible(
+            PetWindowPosition { x: 488.0, y: 158.0 },
+            window_size,
+            &desktop_areas,
+        ));
+        assert!(!is_pet_window_position_visible(
+            PetWindowPosition { x: 1184.0, y: 256.0 },
+            window_size,
+            &desktop_areas,
+        ));
+        assert!(!is_pet_window_position_visible(
+            PetWindowPosition { x: 1184.0, y: 2566.0 },
+            window_size,
+            &desktop_areas,
+        ));
     }
 
     #[test]

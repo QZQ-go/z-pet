@@ -70,6 +70,7 @@ import {
 	type LogicalSizeValue,
 	type PetWindowController,
 	type PetWindowResizeAnchor,
+	type PhysicalPoint,
 } from "./pet-window";
 
 interface MountPetAppOptions {
@@ -293,6 +294,88 @@ function areRestConfigsEqual(
 	);
 }
 
+function resolveScreenAvailableRect(): {
+	left: number;
+	top: number;
+	width: number;
+	height: number;
+} | null {
+	const screenWithPosition = window.screen as Screen & {
+		availLeft?: unknown;
+		availTop?: unknown;
+	};
+	const width =
+		Number.isFinite(window.screen?.availWidth) && window.screen.availWidth > 0
+			? window.screen.availWidth
+			: window.screen?.width;
+	const height =
+		Number.isFinite(window.screen?.availHeight) && window.screen.availHeight > 0
+			? window.screen.availHeight
+			: window.screen?.height;
+
+	if (
+		!Number.isFinite(width) ||
+		!Number.isFinite(height) ||
+		width <= 0 ||
+		height <= 0
+	) {
+		return null;
+	}
+
+	return {
+		left:
+			typeof screenWithPosition.availLeft === "number" &&
+			Number.isFinite(screenWithPosition.availLeft)
+				? screenWithPosition.availLeft
+				: 0,
+		top:
+			typeof screenWithPosition.availTop === "number" &&
+			Number.isFinite(screenWithPosition.availTop)
+				? screenWithPosition.availTop
+				: 0,
+		width,
+		height,
+	};
+}
+
+function isPetWindowPositionVisibleOnCurrentScreen(
+	position: PhysicalPoint,
+	windowSize: LogicalSizeValue,
+): boolean {
+	const screenRect = resolveScreenAvailableRect();
+
+	if (!screenRect) {
+		return true;
+	}
+
+	const windowLeft = position.x;
+	const windowTop = position.y;
+	const windowRight = position.x + windowSize.width;
+	const windowBottom = position.y + windowSize.height;
+	const screenRight = screenRect.left + screenRect.width;
+	const screenBottom = screenRect.top + screenRect.height;
+
+	return (
+		windowLeft >= screenRect.left &&
+		windowTop >= screenRect.top &&
+		windowRight <= screenRight &&
+		windowBottom <= screenBottom
+	);
+}
+
+function resolveFallbackWindowPosition(windowSize: LogicalSizeValue): PhysicalPoint | null {
+	const screenRect = resolveScreenAvailableRect();
+
+	if (!screenRect) {
+		return null;
+	}
+
+	return {
+		x: Math.round(screenRect.left + Math.max(0, (screenRect.width - windowSize.width) / 2)),
+		y: Math.round(screenRect.top + Math.max(0, (screenRect.height - windowSize.height) / 2)),
+	};
+}
+
 export function mountPetApp(
 	root: HTMLElement,
 	{
@@ -310,8 +393,6 @@ export function mountPetApp(
 		storage: preferencesStorage,
 	});
 	const initialPreferences = preferencesService.getSnapshot();
-	const savedWindowPosition =
-		initialPreferences.localAppState.petWindowPosition;
 	const state = createPetState();
 	const maxPetScale = resolveMaxPetScaleForScreenHeight(
 		window.screen?.availHeight ?? 0,
@@ -345,9 +426,17 @@ export function mountPetApp(
 		hitTester ??
 		createAlphaHitTester({
 			resolveSnapshot: (slot) => activeImageManager.resolveSnapshot(slot),
-		});
+	});
 	let currentPetScale = initialPetScale;
 	let currentMode: PetMode = state.mode;
+	const savedWindowPosition =
+		initialPreferences.localAppState.petWindowPosition &&
+		isPetWindowPositionVisibleOnCurrentScreen(
+			initialPreferences.localAppState.petWindowPosition,
+			resolvePetWindowLayout(initialPetScale, false),
+		)
+			? initialPreferences.localAppState.petWindowPosition
+			: undefined;
 	const initialAsset = activeImageManager.resolveSnapshot(state.mode);
 
 	root.innerHTML = renderPetStage({
@@ -607,8 +696,57 @@ export function mountPetApp(
 				isEditing ? resolvePetWindowLayout(MIN_PET_SCALE, true) : null,
 			);
 		}
+		const shouldRevealInitialWindow = !isEditing && pendingInitialWindowReveal;
+		if (shouldRevealInitialWindow) {
+			pendingInitialWindowReveal = false;
+		}
+
+		const revealInitialWindow = async (): Promise<void> => {
+			if (!initialShellWindowStateResolved) {
+				await initialShellWindowStatePromise;
+			}
+			const initialWindowPosition = shouldRevealInitialWindow
+				? pendingInitialWindowPosition
+				: null;
+			const shouldMigrateInitialWindowPosition =
+				shouldRevealInitialWindow &&
+				pendingInitialWindowPositionSource === "legacy";
+			if (shouldRevealInitialWindow) {
+				pendingInitialWindowPosition = null;
+				pendingInitialWindowPositionSource = null;
+			}
+			lastAppliedWindowLayout = nextLayout;
+			if (initialWindowPosition) {
+				if (shouldMigrateInitialWindowPosition) {
+					await windowController.saveWindowOuterPosition?.(
+						initialWindowPosition,
+					);
+				}
+				await windowController.setWindowOuterPosition?.(
+					initialWindowPosition,
+				);
+			} else if (shouldRevealInitialWindow) {
+				const fallbackWindowPosition = resolveFallbackWindowPosition(nextLayout);
+				if (fallbackWindowPosition) {
+					await windowController.setWindowOuterPosition?.(
+						fallbackWindowPosition,
+					);
+					await windowController.saveWindowOuterPosition?.(
+						fallbackWindowPosition,
+					);
+				} else {
+					await windowController.centerWindow?.();
+				}
+			}
+			if (shouldRevealInitialWindow) {
+				await windowController.showWindow?.();
+			}
+		};
 
 		if (areLogicalSizesEqual(lastAppliedWindowLayout, nextLayout)) {
+			if (shouldRevealInitialWindow) {
+				void revealInitialWindow().catch(() => {});
+			}
 			return;
 		}
 
@@ -624,42 +762,10 @@ export function mountPetApp(
 					)
 				: (windowController.syncWindowSizeKeepingCenter?.(nextLayout) ??
 					windowController.syncWindowSizeKeepingBottomCenter(nextLayout));
-		const shouldRevealInitialWindow = !isEditing && pendingInitialWindowReveal;
-		if (shouldRevealInitialWindow) {
-			pendingInitialWindowReveal = false;
-		}
 
 		void resizePromise
 			.catch(() => {})
-			.then(async () => {
-				if (!initialShellWindowStateResolved) {
-					await initialShellWindowStatePromise;
-				}
-				const initialWindowPosition = shouldRevealInitialWindow
-					? pendingInitialWindowPosition
-					: null;
-				const shouldMigrateInitialWindowPosition =
-					shouldRevealInitialWindow &&
-					pendingInitialWindowPositionSource === "legacy";
-				if (shouldRevealInitialWindow) {
-					pendingInitialWindowPosition = null;
-					pendingInitialWindowPositionSource = null;
-				}
-				lastAppliedWindowLayout = nextLayout;
-				if (initialWindowPosition) {
-					if (shouldMigrateInitialWindowPosition) {
-						await windowController.saveWindowOuterPosition?.(
-							initialWindowPosition,
-						);
-					}
-					await windowController.setWindowOuterPosition?.(
-						initialWindowPosition,
-					);
-				}
-				if (shouldRevealInitialWindow) {
-					await windowController.showWindow?.();
-				}
-			});
+			.then(revealInitialWindow);
 	}
 
 	const runtime = createPetRuntime({
