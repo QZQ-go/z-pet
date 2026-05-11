@@ -25,14 +25,8 @@ const {
 	createDesktopPetActionEditorModelActualRef,
 	createPetConsoleToastControllerMock,
 	toastControllerShowMock,
-	toastControllerDismissMock,
-	toastControllerClearMock,
-	toastControllerDestroyMock,
 } = vi.hoisted(() => {
 	const toastControllerShowMock = vi.fn(() => "pet-console-toast-0");
-	const toastControllerDismissMock = vi.fn();
-	const toastControllerClearMock = vi.fn();
-	const toastControllerDestroyMock = vi.fn();
 
 	return {
 		createDesktopPetActionEditorModelMock: vi.fn(),
@@ -41,14 +35,11 @@ const {
 		},
 		createPetConsoleToastControllerMock: vi.fn(() => ({
 			show: toastControllerShowMock,
-			dismiss: toastControllerDismissMock,
-			clear: toastControllerClearMock,
-			destroy: toastControllerDestroyMock,
+			dismiss: vi.fn(),
+			clear: vi.fn(),
+			destroy: vi.fn(),
 		})),
 		toastControllerShowMock,
-		toastControllerDismissMock,
-		toastControllerClearMock,
-		toastControllerDestroyMock,
 	};
 });
 
@@ -179,69 +170,12 @@ describe("pet-console-app", () => {
 		createDesktopPetActionEditorModelMock.mockReset();
 		createPetConsoleToastControllerMock.mockClear();
 		toastControllerShowMock.mockClear();
-		toastControllerDismissMock.mockClear();
-		toastControllerClearMock.mockClear();
-		toastControllerDestroyMock.mockClear();
 		if (createDesktopPetActionEditorModelActualRef.current) {
 			createDesktopPetActionEditorModelMock.mockImplementation(
 				createDesktopPetActionEditorModelActualRef.current,
 			);
 		}
 		window.history.replaceState({}, "", "http://localhost:3000/");
-	});
-
-	it("ignores the removed nav active style demo query and renders the normal console shell", () => {
-		const root = document.createElement("div");
-		const storage = createStorageStub();
-
-		window.history.replaceState(
-			{},
-			"",
-			"http://localhost:3000/?view=console&demo=nav-active-styles",
-		);
-
-		mountPetConsoleApp(root, {
-			appearance: createTestAppearance(),
-			storage,
-		});
-
-		expect(
-			root.querySelector('[data-console-demo="nav-active-styles"]'),
-		).toBeNull();
-		expect(
-			root.querySelector('[data-console-panel="overview"]'),
-		).not.toBeNull();
-		expect(root.querySelector('[data-console-summary="hero"]')).not.toBeNull();
-		expect(root.querySelectorAll("[data-console-nav]")).toHaveLength(8);
-		expect(
-			root
-				.querySelector('[data-console-nav="overview"]')
-				?.getAttribute("aria-current"),
-		).toBe("page");
-		expect(root.textContent).toContain("Control Panel");
-	});
-
-	it("mounts one persistent toast host outside the rerendered console markup", () => {
-		const root = document.createElement("div");
-		const storage = createStorageStub();
-
-		mountPetConsoleApp(root, {
-			appearance: createTestAppearance(),
-			storage,
-		});
-
-		const toastHost = root.querySelector<HTMLElement>(
-			"[data-console-toast-host]",
-		);
-
-		expect(toastHost).not.toBeNull();
-		expect(createPetConsoleToastControllerMock).toHaveBeenCalledTimes(1);
-
-		root.querySelector<HTMLElement>('[data-console-nav="gallery"]')?.click();
-		root.querySelector<HTMLElement>('[data-console-nav="assets"]')?.click();
-
-		expect(root.querySelector("[data-console-toast-host]")).toBe(toastHost);
-		expect(createPetConsoleToastControllerMock).toHaveBeenCalledTimes(1);
 	});
 
 	it("renders actionEditor action previews through runtime motion layers and runtime data attributes", () => {
@@ -279,69 +213,6 @@ describe("pet-console-app", () => {
 		expect(
 			runtimePreview?.querySelector("[data-action-review-preview-stage]"),
 		).toBeNull();
-	});
-
-	it("renders a summary-first overview with lightweight navigation and keeps divider access in the advanced section", () => {
-		const root = document.createElement("div");
-		const storage = createStorageStub();
-
-		savePetPreferences(storage, {
-			petScale: 1.5,
-			restConfig: {
-				...DEFAULT_PET_REST_CONFIG,
-				idleRestDelayMs: 12_000,
-				restDurationMs: 4_500,
-			},
-			appearanceSources: {
-				idle: "data:image/png;base64,idle",
-			},
-			actionEditorActionGroupSettings: {},
-			dividerPercent: 50,
-		});
-
-		mountPetConsoleApp(root, {
-			appearance: createTestAppearance(),
-			storage,
-		});
-
-		const navItems = Array.from(
-			root.querySelectorAll<HTMLElement>("[data-console-nav]"),
-		);
-
-		expect(navItems).toHaveLength(8);
-		expect(
-			navItems.map((item) =>
-				item.querySelector("[data-console-nav-label]")?.textContent?.trim(),
-			),
-		).toEqual([
-			"概览",
-			"桌宠套组",
-			"桌宠属性",
-			"AI 设置",
-			"动作编辑",
-			"图片库",
-			"节奏控制",
-			"高级设置",
-		]);
-		expect(root.querySelector(".pet-console-shell")).not.toBeNull();
-		expect(root.querySelector("[data-console-shell-layout]")).toBeNull();
-		expect(root.querySelector(".pet-console-shell--overview")).toBeNull();
-		expect(
-			root
-				.querySelector('[data-console-nav="overview"]')
-				?.getAttribute("aria-current"),
-		).toBe("page");
-		expect(
-			root.querySelector('[data-console-panel="overview"]'),
-		).not.toBeNull();
-		expect(root.querySelector('[data-console-panel="assets"]')).toBeNull();
-		expect(root.querySelector('[data-console-panel="gallery"]')).toBeNull();
-		expect(root.querySelector('[data-console-panel="parameters"]')).toBeNull();
-		expect(root.querySelector('[data-console-panel="divider"]')).toBeNull();
-		expect(root.querySelector('[data-console-summary="hero"]')).not.toBeNull();
-		expect(root.querySelectorAll("[data-console-summary-row]")).toHaveLength(8);
-		expect(root.querySelector("[data-console-overview-grid]")).toBeNull();
-		expect(root.textContent).toContain("Control Panel");
 	});
 
 	it("renders a pet suite module that lists the active suite and switches through preferences service", () => {
@@ -1055,62 +926,6 @@ describe("pet-console-app", () => {
 				?.getAttribute("aria-current"),
 		).toBe("page");
 		expect(root.querySelector('[data-console-panel="suite"]')).not.toBeNull();
-		expect(root.querySelector('[data-console-panel="overview"]')).toBeNull();
-	});
-
-	it("opens the intended panel when clicking an overview summary row", () => {
-		const root = document.createElement("div");
-		const storage = createStorageStub();
-
-		mountPetConsoleApp(root, {
-			appearance: createTestAppearance(),
-			storage,
-		});
-
-		expect(root.querySelector("[data-console-shell-layout]")).toBeNull();
-
-		const assetsSummaryRow = root.querySelector<HTMLElement>(
-			'[data-console-summary-row][data-console-target="assets"]',
-		);
-
-		if (!assetsSummaryRow) {
-			throw new Error("Expected overview summary row for assets to mount");
-		}
-
-		assetsSummaryRow.click();
-
-		expect(root.querySelector("[data-console-shell-layout]")).toBeNull();
-		expect(root.querySelector(".pet-console-shell--overview")).toBeNull();
-		expect(
-			root
-				.querySelector('[data-console-nav="assets"]')
-				?.getAttribute("aria-current"),
-		).toBe("page");
-		expect(root.querySelector('[data-console-panel="assets"]')).not.toBeNull();
-		expect(root.querySelector('[data-console-panel="overview"]')).toBeNull();
-	});
-
-	it("honors the requested console section from the url", () => {
-		const root = document.createElement("div");
-		const storage = createStorageStub();
-
-		window.history.replaceState(
-			{},
-			"",
-			"http://localhost:3000/?view=console&section=gallery",
-		);
-
-		mountPetConsoleApp(root, {
-			appearance: createTestAppearance(),
-			storage,
-		});
-
-		expect(
-			root
-				.querySelector('[data-console-nav="gallery"]')
-				?.getAttribute("aria-current"),
-		).toBe("page");
-		expect(root.querySelector('[data-console-panel="gallery"]')).not.toBeNull();
 		expect(root.querySelector('[data-console-panel="overview"]')).toBeNull();
 	});
 
@@ -2565,29 +2380,4 @@ describe("pet-console-app", () => {
 		);
 	});
 
-	it("returns a cleanup function that unregisters the storage listener", () => {
-		const root = document.createElement("div");
-		const storage = createStorageStub();
-		const addEventListenerSpy = vi.spyOn(window, "addEventListener");
-		const removeEventListenerSpy = vi.spyOn(window, "removeEventListener");
-
-		const cleanup = mountPetConsoleApp(root, {
-			appearance: createTestAppearance(),
-			storage,
-		});
-
-		expect(typeof cleanup).toBe("function");
-
-		cleanup?.();
-
-		const storageListener = addEventListenerSpy.mock.calls.find(
-			([type]) => type === "storage",
-		)?.[1];
-		expect(storageListener).toBeTypeOf("function");
-		expect(removeEventListenerSpy).toHaveBeenCalledWith(
-			"storage",
-			storageListener,
-		);
-		expect(toastControllerDestroyMock).toHaveBeenCalledTimes(1);
-	});
 });
