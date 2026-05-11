@@ -46,8 +46,6 @@ import type { BundledSystemGalleryItem } from "./pet-bundled-assets";
 import { createPetConsoleToastController } from "./pet-console-toast";
 import { collectGalleryAssetUsage } from "./pet-gallery-usage";
 import {
-	clampDividerPercent,
-	clampIdleRestDelayMs,
 	clampRestDurationMs,
 	loadPetPreferences,
 	type PetGalleryItem,
@@ -97,7 +95,12 @@ import {
 	type PetActionEditorActionGroupFilter,
 } from "./console/action-editor";
 import { renderAiSettingsPanel } from "./console/ai-settings";
+import {
+	mountDividerPanelInteractions,
+	syncDividerPanel as syncConsoleDividerPanel,
+} from "./console/divider-panel";
 import { mountGalleryPanelInteractions } from "./console/gallery-panel";
+import { mountParametersPanelInteractions } from "./console/parameters-panel";
 import { mountSuitePanelInteractions } from "./console/suite-panel";
 import {
 	clampPetTraitScore,
@@ -593,11 +596,11 @@ export function mountPetConsoleApp(
 	const actionEditorOncePreviewLifecycle =
 		createActionEditorOncePreviewLifecycleController(root);
 	let isApplyingLocalPreferenceWrite = false;
-	let detachDividerDragListeners: (() => void) | null = null;
+	let dividerPanelCleanup: (() => void) | null = null;
 
-	function clearDividerDragListeners(): void {
-		detachDividerDragListeners?.();
-		detachDividerDragListeners = null;
+	function cleanupDividerPanel(): void {
+		dividerPanelCleanup?.();
+		dividerPanelCleanup = null;
 	}
 
 	function syncPreferencesSnapshot(nextPreferences: typeof preferences): void {
@@ -802,29 +805,6 @@ export function mountPetConsoleApp(
 		}
 	}
 
-	function syncParameterPanel(): void {
-		const idleRestDelayOutput = root.querySelector<HTMLOutputElement>(
-			'[data-setting-output="idle-rest-delay"]',
-		);
-		const restDurationOutput = root.querySelector<HTMLOutputElement>(
-			'[data-setting-output="rest-duration"]',
-		);
-
-		if (idleRestDelayOutput) {
-			idleRestDelayOutput.textContent = formatDuration(
-				preferences.restConfig.idleRestDelayMs,
-			);
-		}
-
-		if (restDurationOutput) {
-			restDurationOutput.textContent = formatDuration(
-				preferences.restConfig.restDurationMs,
-			);
-		}
-
-		syncConsoleMetrics();
-	}
-
 	function syncActionEditorActionGroupPanel(actionGroupId: string): void {
 		const panelState = resolveActionEditorActionGroupPanelState({
 			actionGroupId,
@@ -917,43 +897,6 @@ export function mountPetConsoleApp(
 		}
 	}
 
-	function syncDividerPanel(): void {
-		const dividerPreview = root.querySelector<HTMLElement>(
-			"[data-divider-preview]",
-		);
-		const dividerHandle = root.querySelector<HTMLElement>(
-			"[data-divider-handle]",
-		);
-		const dividerHeadLabel = root.querySelector<HTMLElement>(
-			"[data-divider-preview-head] strong",
-		);
-		const dividerBodyLabel = root.querySelector<HTMLElement>(
-			"[data-divider-preview-body] strong",
-		);
-		const shyAreaPercent = 100 - preferences.dividerPercent;
-
-		dividerPreview?.style.setProperty(
-			"--divider-percent",
-			String(preferences.dividerPercent),
-		);
-		dividerHandle?.setAttribute(
-			"aria-valuenow",
-			String(preferences.dividerPercent),
-		);
-		dividerHandle?.setAttribute(
-			"aria-valuetext",
-			`Head area ${preferences.dividerPercent}%, Shy area ${shyAreaPercent}%`,
-		);
-
-		if (dividerHeadLabel) {
-			dividerHeadLabel.textContent = `${preferences.dividerPercent}%`;
-		}
-
-		if (dividerBodyLabel) {
-			dividerBodyLabel.textContent = `${shyAreaPercent}%`;
-		}
-	}
-
 	function syncMarkup(): void {
 		galleryRootEventsController?.abort();
 		galleryRootEventsController = null;
@@ -961,7 +904,7 @@ export function mountPetConsoleApp(
 		suiteRootEventsController = null;
 		actionGroupMenuRootEventsController?.abort();
 		actionGroupMenuRootEventsController = null;
-		clearDividerDragListeners();
+		cleanupDividerPanel();
 		actionEditorOncePreviewLifecycle.clear();
 
 		consoleMarkupHost.innerHTML = renderConsoleMarkup({
@@ -1492,66 +1435,17 @@ export function mountPetConsoleApp(
 				throw new Error("Console parameter controls failed to mount");
 			}
 
-			let lastCommittedIdleRestDelayToastMs =
-				preferences.restConfig.idleRestDelayMs;
-			let lastCommittedRestDurationToastMs =
-				preferences.restConfig.restDurationMs;
-
-			const handleRestConfigChange = (): void => {
-				applyLocalPreferenceUpdate(() =>
-					preferencesService.setRestConfig({
-						...preferences.restConfig,
-						idleRestDelayMs: clampIdleRestDelayMs(
-							Number(idleRestDelayInput.value),
-						),
-						restDurationMs: clampRestDurationMs(
-							Number(restDurationInput.value),
-						),
-					}),
-				);
-				syncParameterPanel();
-			};
-
-			idleRestDelayInput.addEventListener("input", handleRestConfigChange);
-			restDurationInput.addEventListener("input", handleRestConfigChange);
-			idleRestDelayInput.addEventListener("change", () => {
-				const nextIdleRestDelayMs = clampIdleRestDelayMs(
-					Number(idleRestDelayInput.value),
-				);
-
-				if (nextIdleRestDelayMs === lastCommittedIdleRestDelayToastMs) {
-					return;
-				}
-
-				lastCommittedIdleRestDelayToastMs = nextIdleRestDelayMs;
-				toastController.show({
-					title: "休息前等待已保存",
-					message: formatDuration(nextIdleRestDelayMs),
-					tone: "success",
-				});
-			});
-			restDurationInput.addEventListener("change", () => {
-				const nextRestDurationMs = clampRestDurationMs(
-					Number(restDurationInput.value),
-				);
-
-				if (nextRestDurationMs === lastCommittedRestDurationToastMs) {
-					return;
-				}
-
-				lastCommittedRestDurationToastMs = nextRestDurationMs;
-				toastController.show({
-					title: "休息时长已保存",
-					message: formatDuration(nextRestDurationMs),
-					tone: "success",
-				});
-			});
-
-			resetAllAction.addEventListener("click", () => {
-				applyLocalPreferenceUpdate(() =>
-					preferencesService.resetSurfaceEditablePreferences(),
-				);
-				syncMarkup();
+			mountParametersPanelInteractions({
+				root,
+				idleRestDelayInput,
+				restDurationInput,
+				resetAllAction,
+				preferencesService,
+				applyLocalPreferenceUpdate,
+				getPreferences: () => preferences,
+				syncConsoleMetrics,
+				syncMarkup,
+				toastController,
 			});
 		}
 
@@ -1611,128 +1505,19 @@ export function mountPetConsoleApp(
 				throw new Error("Console divider controls failed to mount");
 			}
 
-			let lastCommittedDividerPercentToast = preferences.dividerPercent;
-			let isDraggingDivider = false;
-
-			const getDividerPercentFromClientY = (clientY: number): number => {
-				const rect = dividerPreviewFrame.getBoundingClientRect();
-
-				if (rect.height <= 0) {
-					return preferences.dividerPercent;
-				}
-
-				return clampDividerPercent(
-					Math.round(((clientY - rect.top) / rect.height) * 100),
-				);
-			};
-
-			const applyDividerPercent = (nextDividerPercent: number): void => {
-				const clampedDividerPercent = clampDividerPercent(nextDividerPercent);
-
-				if (clampedDividerPercent === preferences.dividerPercent) {
-					return;
-				}
-
-				applyLocalPreferenceUpdate(() =>
-					preferencesService.setDividerPercent(clampedDividerPercent),
-				);
-				syncDividerPanel();
-			};
-
-			const commitDividerPercentToast = (): void => {
-				const nextDividerPercent = preferences.dividerPercent;
-
-				if (nextDividerPercent === lastCommittedDividerPercentToast) {
-					return;
-				}
-
-				lastCommittedDividerPercentToast = nextDividerPercent;
-				toastController.show({
-					title: "分区比例已保存",
-					message: `Head area ${nextDividerPercent}%`,
-					tone: "success",
-				});
-			};
-
-			const stopDividerDrag = (): void => {
-				if (!isDraggingDivider) {
-					return;
-				}
-
-				isDraggingDivider = false;
-				delete dividerPreviewFrame.dataset.dividerDragging;
-				dividerHandle.setAttribute("aria-grabbed", "false");
-				clearDividerDragListeners();
-				commitDividerPercentToast();
-			};
-
-			const handleDividerMouseMove = (event: MouseEvent): void => {
-				if (!isDraggingDivider) {
-					return;
-				}
-
-				event.preventDefault();
-				applyDividerPercent(getDividerPercentFromClientY(event.clientY));
-			};
-
-			const handleDividerMouseUp = (event: MouseEvent): void => {
-				if (!isDraggingDivider) {
-					return;
-				}
-
-				event.preventDefault();
-				stopDividerDrag();
-			};
-
-			const startDividerDrag = (event: MouseEvent): void => {
-				if (event.button !== 0) {
-					return;
-				}
-
-				event.preventDefault();
-				event.stopPropagation();
-				clearDividerDragListeners();
-				isDraggingDivider = true;
-				dividerPreviewFrame.dataset.dividerDragging = "true";
-				dividerHandle.setAttribute("aria-grabbed", "true");
-				applyDividerPercent(getDividerPercentFromClientY(event.clientY));
-				window.addEventListener("mousemove", handleDividerMouseMove);
-				window.addEventListener("mouseup", handleDividerMouseUp);
-				detachDividerDragListeners = () => {
-					window.removeEventListener("mousemove", handleDividerMouseMove);
-					window.removeEventListener("mouseup", handleDividerMouseUp);
-				};
-			};
-
-			const handleDividerKeydown = (event: KeyboardEvent): void => {
-				const step = event.shiftKey ? 10 : 1;
-				let nextDividerPercent: number | null = null;
-
-				if (event.key === "ArrowUp" || event.key === "ArrowLeft") {
-					nextDividerPercent = preferences.dividerPercent - step;
-				} else if (event.key === "ArrowDown" || event.key === "ArrowRight") {
-					nextDividerPercent = preferences.dividerPercent + step;
-				} else if (event.key === "PageUp") {
-					nextDividerPercent = preferences.dividerPercent - 10;
-				} else if (event.key === "PageDown") {
-					nextDividerPercent = preferences.dividerPercent + 10;
-				} else if (event.key === "Home") {
-					nextDividerPercent = 0;
-				} else if (event.key === "End") {
-					nextDividerPercent = 100;
-				}
-
-				if (nextDividerPercent === null) {
-					return;
-				}
-
-				event.preventDefault();
-				applyDividerPercent(nextDividerPercent);
-				commitDividerPercentToast();
-			};
-
-			dividerHandle.addEventListener("mousedown", startDividerDrag);
-			dividerHandle.addEventListener("keydown", handleDividerKeydown);
+			dividerPanelCleanup = mountDividerPanelInteractions({
+				dividerPreviewFrame,
+				dividerHandle,
+				preferencesService,
+				applyLocalPreferenceUpdate,
+				getPreferences: () => preferences,
+				syncDividerPanel: () =>
+					syncConsoleDividerPanel({
+						root,
+						preferences,
+					}),
+				toastController,
+			});
 		}
 
 		if (activeSection === "assets") {
@@ -2413,7 +2198,7 @@ export function mountPetConsoleApp(
 		actionGroupMenuRootEventsController?.abort();
 		suiteRootEventsController = null;
 		actionGroupMenuRootEventsController = null;
-		clearDividerDragListeners();
+		cleanupDividerPanel();
 		actionEditorOncePreviewLifecycle.clear();
 		unsubscribePreferences();
 		window.removeEventListener("storage", handleStorage);

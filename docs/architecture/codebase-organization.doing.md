@@ -15,7 +15,7 @@
 
 当前实现已经有清楚的领域边界，但物理文件仍然偏平铺，主要压力集中在这些地方：
 
-- `src/pet-console-app.ts` 仍然承担控制台交互装配、authoring 状态机和动作编辑偏好写回；控制台拆分已经把套组 / 图库 / 导航 / 指标 / 预览类 render helper、套组导入 / 导出 / 切换 / 删除交互、图库预览 / 上传 / 删除 / 菜单交互、动作编辑 picker / 创建动作组 / 动作组卡片 helper / picker 与列表交互 / once preview 生命周期、默认套组包导入导出适配、AI 设置面板 helper 与桌宠属性 persona helper 下沉到 `src/console/`
+- `src/pet-console-app.ts` 仍然承担控制台交互装配、authoring 状态机和动作编辑偏好写回；控制台拆分已经把套组 / 图库 / 导航 / 指标 / 预览类 render helper、套组导入 / 导出 / 切换 / 删除交互、图库预览 / 上传 / 删除 / 菜单交互、节奏参数与分割线交互、动作编辑 picker / 创建动作组 / 动作组卡片 helper / picker 与列表交互 / once preview 生命周期、默认套组包导入导出适配、AI 设置面板 helper 与桌宠属性 persona helper 下沉到 `src/console/`
 - `src/pet-preferences.ts` 已开始拆出偏好设置类型 / 常量和 in-memory service 状态 helper，但仍承担 sanitize、migration、suite library、gallery 和 portable package codec 等职责
 - `src/main.ts` 第一轮已收口为视图路由入口，不再直接承接各业务分支，但后续仍可继续压薄
 - `src-tauri/src/lib.rs` 同时承接窗口状态、app data asset、suite package、gallery reimport、AI credential 和 connection test 命令
@@ -63,7 +63,7 @@ src/
 
 建议按 surface 逻辑拆，而不是按纯技术层拆：
 
-- suite / gallery panel（面板 HTML / view model 已落到 `src/console/panels.ts`，图库预览 / 上传 / 删除 / 菜单事件绑定已落到 `src/console/gallery-panel.ts`）
+- suite / gallery / rhythm / divider panel（面板 HTML / view model 已落到 `src/console/panels.ts`，图库预览 / 上传 / 删除 / 菜单事件绑定已落到 `src/console/gallery-panel.ts`，节奏参数与分割线事件绑定已分别落到 `src/console/parameters-panel.ts` 和 `src/console/divider-panel.ts`）
 - action editor panel（picker、创建动作组表单、动作组卡片渲染 helper、picker 子树交互、动作组列表筛选分页菜单与 once preview 生命周期已落到 `src/console/action-editor.ts`）
 - AI settings panel（面板渲染已落到 `src/console/ai-settings.ts`）
 - persona panel（draft / persona 转换与面板渲染已落到 `src/console/persona.ts`）
@@ -127,8 +127,10 @@ src/
 - `src/pet-console-app.ts`
 - `src/console/action-editor.ts`
 - `src/console/ai-settings.ts`
+- `src/console/divider-panel.ts`
 - `src/console/gallery-panel.ts`
 - `src/console/panels.ts`
+- `src/console/parameters-panel.ts`
 - `src/console/persona.ts`
 - `src/console/rendering.ts`
 - `src/console/suite-panel.ts`

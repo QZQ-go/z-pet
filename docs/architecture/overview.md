@@ -139,8 +139,10 @@
 - `src/pet-console-app.ts`：独立控制台界面的交互装配入口，作为当前默认的长期 authoring 表面，负责动作组层级的稳定编辑投影、事件绑定与对共享偏好设置的写回
 - `src/console/action-editor.ts`：控制台动作编辑面板 helper，承接动作组列表卡片、图片 picker、创建动作组表单、picker / 列表交互、once preview 生命周期和局部 view model / panel state 推导
 - `src/console/ai-settings.ts`：控制台 AI 设置面板 HTML helper，负责 provider / 模型 / 本机凭据状态 / 连接诊断的界面投影
+- `src/console/divider-panel.ts`：控制台高级分割线面板交互 helper，承接预览拖拽、键盘调整、ARIA 标签同步与拖拽清理
 - `src/console/gallery-panel.ts`：控制台图库面板交互 helper，承接图库详情预览、上传、删除与菜单收合
 - `src/console/panels.ts`：控制台套组、图库、导航、指标与动作预览等面板级 HTML / view model helper
+- `src/console/parameters-panel.ts`：控制台节奏参数面板交互 helper，承接休息节奏滑杆、提交 toast 与恢复默认入口
 - `src/console/persona.ts`：控制台桌宠属性面板 helper，承接 AI persona 与 traits draft 的双向转换、性格摘要与 traits 面板渲染
 - `src/console/rendering.ts`：控制台共享的 HTML escape 与时长格式化等基础渲染辅助
 - `src/console/suite-panel.ts`：控制台套组面板交互 helper，承接套组导入、导出、切换、删除确认与菜单收合
