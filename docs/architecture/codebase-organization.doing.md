@@ -25,27 +25,58 @@
 
 ## 推荐目录方向
 
-前端侧建议逐步收敛成按职责分组，而不是继续让所有 `pet-*` 文件平铺在 `src/` 根目录：
+前端侧建议逐步收敛成按职责分组，而不是继续让所有 `pet-*` 文件平铺在 `src/` 根目录。
+
+当前 `src/assets/` 已经是 Vite 静态图片资源目录，里面主要放 WebP / SVG 等打包素材；因此代码目录不建议继续命名为 `assets/`，避免“静态资源文件”和“素材 / asset 领域逻辑”混住。代码侧长期更适合使用 `asset-store/` 承接 registry、installed asset、app data asset store、geometry 与 image manager 等边界。
 
 ```text
 src/
+  main.ts
+  styles.css
+  assets/
   bootstrap/
+  console/
+  ai/
   runtime/
   state/
-  assets/
-  console/
+  asset-store/
+  suite/
   chat/
   gallery/
   shell/
   playground/
-  ai/
 ```
 
-这个目标不是立刻改成全新框架，而是先让入口、领域核心和 surface 代码分开站稳。
+这个目标不是立刻改成全新框架，而是先让入口、领域核心和 surface 代码分开站稳。`src/main.ts` 作为唯一前端入口可以继续留在根目录；`src/styles.css` 当前仍是全局样式事实来源，也可以先留在根目录，等样式边界继续拆分后再单独收口。
+
+各目录的长期职责建议如下：
+
+- `bootstrap/`：view 路由后的启动装配，继续承接主桌宠、控制台、聊天、图库预览和 playground 的 bootstrap 入口
+- `console/`：独立控制台 surface 的面板渲染、局部 view model、事件绑定和 authoring helper
+- `ai/`：AI Gateway、provider registry、AI SDK adapter、凭据边界、provider 设置与连接诊断
+- `runtime/`：桌宠行为、调度、编排、motion contract / lifecycle、runtime renderer、stage、mode state 与反馈语义
+- `state/`：preferences codec、preferences service、应用状态 / 套组状态、共享默认值、sanitize / migration 和 suite-scoped persona 投影
+- `asset-store/`：系统素材 registry、installed user asset index、app data asset store、Tauri asset store driver、素材几何、image manager 与 visual frame
+- `suite/`：`.zpet` package manifest / bundle / archive / import / export / open / save、suite asset resolver、动作编辑 canonical model 与默认套组导入适配
+- `shell/`：Tauri / browser 窗口 helper，包括主窗口、控制台窗口、聊天窗口与图库预览窗口的创建、聚焦、URL 和 fallback
+- `chat/`：聊天窗口 UI、聊天 bootstrap、history store、AI responder adapter 与 chat action bridge
+- `gallery/`：图库预览窗口 UI、本机图库导入封装、图库 usage / membership 投影
+- `playground/`：浏览器隔离 playground shell、demo registry 与 demo model
 
 ## 推荐拆分顺序
 
-### 1. 先拆装配层
+### 1. 先搬低风险 surface 与 shell 族群
+
+第一批建议优先搬边界清楚、行为耦合较少的 surface 和窗口 helper：
+
+- `shell/`：`pet-window.ts`、`pet-console-window.ts`、`pet-chat-window.ts`、`pet-gallery-preview-window.ts`
+- `chat/`：`pet-chat-app.ts`、`pet-chat-bootstrap.ts`、`pet-chat-history-store.ts`、`pet-chat-ai-responder.ts`、`pet-chat-action-events.ts`、`pet-chat-action-runtime-adapter.ts`
+- `gallery/`：`pet-gallery-preview-app.ts`、`pet-gallery-preview-window.ts`、`pet-gallery-import.ts`、`pet-gallery-usage.ts`
+- `playground/`：`pet-playground-app.ts`、`pet-playground-registry.ts`、`pet-playground-*-demo.ts`、`pet-playground-action-review-model.ts`
+
+这一步主要是移动文件和更新 import 路径，不应顺手改变行为。测试继续与源码共置，迁移后应使用对应单测和 `npm run build` 验证路径与类型仍然正确。
+
+### 2. 继续压薄装配层
 
 优先把 `src/main.ts` 和各 view bootstrap 的职责压薄。
 
@@ -57,7 +88,7 @@ src/
 
 这样可以先把“启动规则”和“业务实现”分开，后续迁移不会影响入口语义。
 
-### 2. 再拆控制台表面
+### 3. 继续拆控制台表面
 
 `src/pet-console-app.ts` 是当前最明显的重心文件，应该优先拆成多个控制台子模块。
 
@@ -72,7 +103,27 @@ src/
 
 这一步的目标不是改行为，而是把 render helper、view model、事件处理和局部业务 UI 分开。
 
-### 3. 收敛偏好设置边界
+### 4. 搬运行时核心
+
+运行时相关文件建议在控制台 surface 稳定后整体收进 `src/runtime/`：
+
+- `pet-runtime.ts`
+- `pet-runtime-renderer.ts`
+- `pet-runtime-contract.ts`
+- `pet-scheduler.ts`
+- `pet-orchestrator.ts`
+- `pet-motion-contract.ts`
+- `pet-motion-lifecycle.ts`
+- `pet-applied-actions.ts`
+- `pet-state.ts`
+- `pet-stage.ts`
+- `pet-feedback-target.ts`
+- `pet-hit-test.ts`
+- 与运行时行为强相关的对应测试
+
+这一步可能会暴露 runtime 对 preferences helper 的少量依赖，例如 scale / divider clamp 和默认节奏常量。迁移时可以先保留依赖路径，不需要为了搬目录而同步重写边界；真正的职责下沉应在后续小步完成。
+
+### 5. 收敛偏好设置边界
 
 `src/pet-preferences.ts` 仍然可以保留为 canonical codec 入口，但内部职责应逐步拆开。第三轮已经先把 schema / type 定义、共享常量和 preferences service 的 active suite 状态 helper 下沉：
 
@@ -87,7 +138,18 @@ src/
 
 长期上，`pet-preferences.ts` 应更像一个聚合入口，而不是总账本。
 
-### 4. 再拆 Rust 命令层
+迁移到目录结构时，建议先形成 `src/state/`，把 preferences codec、preferences service、service state helper、appearance preferences、control surface settings 残留桥接和 persona 的 suite-scoped 状态投影收进去。随后再继续拆 `pet-preferences.ts` 内部的 sanitize、migration、suite library、gallery space 和 portable package codec。
+
+### 6. 收敛 suite 与 asset-store 边界
+
+在 state 基本站稳后，再把 `.zpet` 套组包和素材存储边界分别收进 `src/suite/` 与 `src/asset-store/`：
+
+- `suite/` 承接 portable suite package manifest / bundle / archive / import / export / open / save、suite asset resolver、动作编辑 canonical model 与默认套组导入适配
+- `asset-store/` 承接 asset registry、bundled asset catalog、installed asset store、app data asset store、Tauri app data asset store driver、asset geometry、app data asset geometry、image manager、visual frame 与底层 geometry helper
+
+注意：`src/assets/` 仍然只作为静态资源目录存在，不把 TypeScript 领域代码搬进去。
+
+### 7. 再拆 Rust 命令层
 
 `src-tauri/src/lib.rs` 也需要按 command domain 分文件。
 
