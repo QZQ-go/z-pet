@@ -16,7 +16,7 @@
 当前实现已经有清楚的领域边界，但物理文件仍然偏平铺，主要压力集中在这些地方：
 
 - `src/pet-console-app.ts` 仍然承担控制台交互装配、authoring 状态机、AI 设置、套组导入导出和动作编辑事件绑定；第一轮控制台拆分已经把套组 / 图库 / 导航 / 指标 / 预览类 render helper 下沉到 `src/console/`
-- `src/pet-preferences.ts` 同时承担持久化 schema、sanitize、default、migration、suite library、gallery 和 package 归档相关职责
+- `src/pet-preferences.ts` 已开始拆出偏好设置类型 / 常量和 in-memory service 状态 helper，但仍承担 sanitize、migration、suite library、gallery 和 portable package codec 等职责
 - `src/main.ts` 第一轮已收口为视图路由入口，不再直接承接各业务分支，但后续仍可继续压薄
 - `src-tauri/src/lib.rs` 同时承接窗口状态、app data asset、suite package、gallery reimport、AI credential 和 connection test 命令
 - 对应测试也跟着长成巨型文件，尤其是控制台、应用装配和偏好设置相关测试
@@ -74,15 +74,16 @@ src/
 
 ### 3. 收敛偏好设置边界
 
-`src/pet-preferences.ts` 仍然可以保留为 canonical codec 入口，但内部职责应逐步拆开：
+`src/pet-preferences.ts` 仍然可以保留为 canonical codec 入口，但内部职责应逐步拆开。第三轮已经先把 schema / type 定义、共享常量和 preferences service 的 active suite 状态 helper 下沉：
 
-- schema / type 定义
+- schema / type 定义（已落到 `src/pet-preferences-types.ts`，由 `src/pet-preferences.ts` re-export）
 - default value
 - sanitize / migration
 - suite library
 - gallery space
 - portable suite package
 - storage helpers
+- in-memory service 状态 helper（已落到 `src/pet-preferences-service-state.ts`）
 
 长期上，`pet-preferences.ts` 应更像一个聚合入口，而不是总账本。
 
@@ -127,7 +128,9 @@ src/
 - `src/console/panels.ts`
 - `src/console/rendering.ts`
 - `src/pet-preferences.ts`
+- `src/pet-preferences-types.ts`
 - `src/pet-preferences-service.ts`
+- `src/pet-preferences-service-state.ts`
 - `src-tauri/src/lib.rs`
 
 相关测试也会跟着这些边界一起移动，尤其是：

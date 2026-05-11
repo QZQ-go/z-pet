@@ -2,7 +2,7 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-05-09
+> 最后更新：2026-05-11
 > 更新触发：偏好设置结构变化、桌宠套组 / profile 数据边界变化、套组图库空间、设置入口变化、跨窗口同步方式变化、默认值 / sanitize / migration 规则变化
 
 ## 职责
@@ -42,7 +42,10 @@
 
 ## 当前代码位置
 
-- `src/pet-preferences.ts`：持久化编解码、默认值、sanitize、兼容旧字段
+- `src/pet-preferences.ts`：持久化编解码、默认值、sanitize、兼容旧字段，并继续作为旧导入路径的 re-export 入口
+- `src/pet-preferences-types.ts`：`PetPreferences`、`PetSuite`、图库项、套组 package 等 schema / type 定义与共享常量
+- `src/pet-preferences-service.ts`：in-memory preferences service，持有当前解析后的共享配置快照并提供订阅、局部更新和写回入口
+- `src/pet-preferences-service-state.ts`：preferences service 内部的 active suite 更新、复制、删除、图库投影与 snapshot clone helper
 - `src/pet-appearance-preferences.ts`：appearance override 的共享辅助
 - `src/pet-app.ts`：主窗口侧对共享偏好设置的加载、监听与回流
 - `src/pet-console-app.ts`：控制台侧对共享偏好设置的编辑与回流
@@ -50,12 +53,12 @@
 
 ## 当前边界判断
 
-当前项目已经有一个明确的共享配置入口：`src/pet-preferences.ts`。它在“读取 / 保存 / sanitize”这一层是统一的，这是当前架构的优点。
+当前项目已经有一个明确的共享配置入口：`src/pet-preferences.ts`。它在“读取 / 保存 / sanitize”这一层是统一的，这是当前架构的优点。当前也已经形成 `src/pet-preferences-service.ts` 作为 in-memory service，并把 service 内部的 active suite 状态 helper 下沉到 `src/pet-preferences-service-state.ts`。
 
 但当前代码仍然存在一个需要持续收敛的问题：
 
 - `src/pet-app.ts`、`src/pet-console-app.ts` 和 `src/pet-control-surface-settings.ts` 仍然共同拥有整份偏好设置对象的不同片段
-- 某些路径为了修改局部字段，需要手动保留无关字段
+- 局部字段写回已优先经由 `src/pet-preferences-service.ts`，但 codec 内部仍需要继续拆分 sanitize / migration / portable package 等职责
 - 某些 clamp / default helper 也被领域模块直接引用，导致“偏好设置 helper”与“领域规则 helper”开始混在一起
 - 主桌宠窗口位置已经从偏好设置迁到 Host Shell app data；preferences 中的旧字段仍保留 sanitize 和 clone 支持，用于旧数据迁移与兼容读取
 

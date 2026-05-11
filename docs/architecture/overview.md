@@ -145,7 +145,10 @@
 
 ### 应用状态与偏好设置
 
-- `src/pet-preferences.ts`：偏好设置的持久化编解码、默认值与 sanitize 边界
+- `src/pet-preferences.ts`：偏好设置的持久化编解码、默认值、sanitize 与旧路径 re-export 边界
+- `src/pet-preferences-types.ts`：偏好设置 schema / type 定义与共享常量
+- `src/pet-preferences-service.ts`：in-memory preferences service，对主窗口、控制台和图库预览提供共享配置快照、订阅与局部写回入口
+- `src/pet-preferences-service-state.ts`：preferences service 内部的 active suite 更新、复制、删除、图库投影与 snapshot clone helper
 - `src/pet-appearance-preferences.ts`：主窗口与控制台共享的素材覆写辅助
 - `src/pet-control-surface-settings.ts`：主窗口内嵌设置残留路径的状态编排桥接
 - `src/pet-layout.ts`：主窗口布局合同与窗口尺寸推导
@@ -211,7 +214,7 @@
 
 - `src/main.ts` 继续变薄，只保留入口路由
 - `src/pet-console-app.ts` 已开始作为最优先拆分对象按控制台 surface 下沉；当前已形成 `src/console/panels.ts` 与 `src/console/rendering.ts`，后续继续拆 action editor、AI settings、persona 与 package actions
-- `src/pet-preferences.ts` 保留聚合入口，但内部职责逐步拆开
+- `src/pet-preferences.ts` 保留聚合入口；类型 / 常量已下沉到 `src/pet-preferences-types.ts`，preferences service 的 suite 状态 helper 已下沉到 `src/pet-preferences-service-state.ts`
 - `src-tauri/src/lib.rs` 按 command domain 拆文件
 
 更完整的拆分建议、推荐目录形状和迁移顺序见 `docs/architecture/codebase-organization.doing.md`。
