@@ -8,17 +8,17 @@ import type { BundledSystemGalleryItem } from "../pet-bundled-assets";
 import {
 	type GalleryAssetUsageMap,
 	resolveGalleryItemUsage,
-} from "../pet-gallery-usage";
-import type { OpenPetGalleryPreviewWindowOptions } from "../pet-gallery-preview-window";
+} from "../gallery/pet-gallery-usage";
+import type { OpenPetGalleryPreviewWindowOptions } from "../shell/pet-gallery-preview-window";
 import {
 	DEFAULT_PET_SUITE_ID,
 	type PetGalleryItem,
 	type PetPreferences,
 	type PetSuite,
 	type PetSuiteLibrary,
-} from "../pet-preferences";
+} from "../state/pet-preferences";
 import { DEFAULT_SYSTEM_ASSET_IDS } from "../pet-asset-registry";
-import { renderPetMotionLayerStack } from "../pet-stage";
+import { renderPetMotionLayerStack } from "../runtime/pet-stage";
 import { escapeHtml, formatDuration } from "./rendering";
 
 type PetGalleryOrigin = "system" | "user";

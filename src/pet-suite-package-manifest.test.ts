@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { PetActionEditorSuiteActionGroupInput } from './pet-action-editor-model';
-import { DEFAULT_PET_REST_CONFIG } from './pet-runtime-contract';
+import { DEFAULT_PET_REST_CONFIG } from './runtime/pet-runtime-contract';
 import {
   createPetSuitePackageManifest,
   parsePetSuitePackageManifestJson,

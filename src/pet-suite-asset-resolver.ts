@@ -8,7 +8,7 @@ import {
   type AssetRegistryEntry,
   type InstalledAssetRegistry,
 } from './pet-asset-registry';
-import type { SuiteAppearanceRefs, SuiteAssetRef } from './pet-preferences';
+import type { SuiteAppearanceRefs, SuiteAssetRef } from './state/pet-preferences';
 
 export function resolveSuiteAssetRef(
   ref: SuiteAssetRef | undefined,

@@ -12,9 +12,9 @@ import {
 	downloadSuitePackageArchive,
 	mountPetConsoleApp,
 } from "./pet-console-app";
-import { PET_MOTION_PRESET_ONCE_DURATIONS_MS } from "./pet-motion-contract";
-import { loadPetPreferences, savePetPreferences } from "./pet-preferences";
-import { DEFAULT_PET_REST_CONFIG } from "./pet-runtime-contract";
+import { PET_MOTION_PRESET_ONCE_DURATIONS_MS } from "./runtime/pet-motion-contract";
+import { loadPetPreferences, savePetPreferences } from "./state/pet-preferences";
+import { DEFAULT_PET_REST_CONFIG } from "./runtime/pet-runtime-contract";
 
 type CreateDesktopPetActionEditorModel = (
 	input: PetActionEditorModelInput,
@@ -54,7 +54,7 @@ const {
 	};
 });
 
-vi.mock("./pet-gallery-preview-window", () => ({
+vi.mock("./shell/pet-gallery-preview-window", () => ({
 	openPetGalleryPreviewWindow: openPetGalleryPreviewWindowMock,
 }));
 

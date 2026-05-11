@@ -10,7 +10,7 @@ import {
   persistAppDataAssetTransparentBounds,
 } from './pet-app-data-asset-store';
 import { PET_ASSET_GEOMETRY_ALGORITHM_VERSION } from './pet-asset-geometry';
-import { DEFAULT_PET_REST_CONFIG } from './pet-runtime-contract';
+import { DEFAULT_PET_REST_CONFIG } from './runtime/pet-runtime-contract';
 
 function createDriver(initialIndexJson: string | null = null): AppDataAssetStoreDriver & {
   assetWrites: { path: string; bytes: Uint8Array }[];

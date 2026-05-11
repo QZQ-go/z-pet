@@ -1,5 +1,5 @@
-import { clampPetScale, MAX_PET_SCALE, MIN_PET_SCALE } from './pet-preferences';
-import type { LogicalPointValue, LogicalSizeValue } from './pet-window';
+import { clampPetScale, MAX_PET_SCALE, MIN_PET_SCALE } from './state/pet-preferences';
+import type { LogicalPointValue, LogicalSizeValue } from './shell/pet-window';
 
 export interface PetLayoutContract {
 	safeInsets: {

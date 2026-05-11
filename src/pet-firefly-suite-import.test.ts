@@ -7,7 +7,7 @@ import {
 	installFireflySuiteAssets,
 	validateFireflySuiteImportPlan,
 } from "./pet-firefly-suite-import";
-import { loadPetPreferences, type PetGalleryItem } from "./pet-preferences";
+import { loadPetPreferences, type PetGalleryItem } from "./state/pet-preferences";
 
 const FIREFLY_FILE_NAMES = [
 	"Q版流萤（休息态-吃冰棍-3）.webp",

@@ -3,8 +3,8 @@ import {
 	clampIdleRestDelayMs,
 	clampRestDurationMs,
 	type PetPreferences,
-} from "../pet-preferences";
-import type { PetPreferencesService } from "../pet-preferences-service";
+} from "../state/pet-preferences";
+import type { PetPreferencesService } from "../state/pet-preferences-service";
 import { formatDuration } from "./rendering";
 import { renderConsoleMetrics } from "./panels";
 

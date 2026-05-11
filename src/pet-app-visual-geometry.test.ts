@@ -3,8 +3,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createDefaultPetAppearanceConfig } from './pet-appearance';
 import type { PetVisualGeometry } from './pet-geometry';
-import { savePetPreferences } from './pet-preferences';
-import { DEFAULT_PET_REST_CONFIG } from './pet-runtime-contract';
+import { savePetPreferences } from './state/pet-preferences';
+import { DEFAULT_PET_REST_CONFIG } from './runtime/pet-runtime-contract';
 
 const loadPetVisualGeometryMock = vi.hoisted(() => vi.fn<(imageUrl: string, alphaThreshold: number) => Promise<PetVisualGeometry | null>>(async () => null));
 

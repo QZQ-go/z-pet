@@ -1,0 +1,154 @@
+import type { PetActionEditorCreatedActionGroupInput, PetActionEditorSuiteActionGroupInput, PetActionGroupSetting } from '../pet-action-editor-model';
+import type { PetAiPersona } from '../ai/pet-ai-persona';
+import type { PetVisualSlot } from '../pet-appearance';
+import type { InstalledAssetRegistry } from '../pet-asset-registry';
+import type { PetRuntimeRestConfig } from '../runtime/pet-runtime-contract';
+
+export interface PetPreferences {
+  petScale: number;
+  restConfig: PetRuntimeRestConfig;
+  appearanceSources: Partial<Record<PetVisualSlot, string>>;
+  appearanceRefs: SuiteAppearanceRefs;
+  actionEditorActionGroupSettings: Partial<Record<PetVisualSlot, PetActionGroupSetting>>;
+  actionGroups?: PetActionEditorSuiteActionGroupInput[];
+  createdActionGroups: PetActionEditorCreatedActionGroupInput[];
+  removedActionEditorActionGroupIds?: string[];
+  galleryItems: PetGalleryItem[];
+  aiPersona?: PetAiPersona;
+  gallerySystemItemNames: Record<string, string>;
+  dividerPercent: number;
+  suiteLibrary: PetSuiteLibrary;
+  localAppState: PetLocalAppState;
+}
+
+export interface PetSuite {
+  id: string;
+  name: string;
+  restConfig: PetRuntimeRestConfig;
+  appearanceSources: Partial<Record<PetVisualSlot, string>>;
+  appearanceRefs: SuiteAppearanceRefs;
+  actionEditorActionGroupSettings: Partial<Record<PetVisualSlot, PetActionGroupSetting>>;
+  actionGroups?: PetActionEditorSuiteActionGroupInput[];
+  createdActionGroups: PetActionEditorCreatedActionGroupInput[];
+  removedActionEditorActionGroupIds?: string[];
+  galleryItems: PetGalleryItem[];
+  aiPersona?: PetAiPersona;
+}
+
+export type SuiteAssetRef =
+  | { type: 'system'; assetId: string }
+  | { type: 'user'; assetId: string };
+
+export type SuiteAppearanceRefs = Partial<Record<PetVisualSlot, SuiteAssetRef>>;
+
+export interface PetSuiteLibrary {
+  activeSuiteId: string;
+  suites: PetSuite[];
+}
+
+export interface PetLocalAppState {
+  petScale: number;
+  galleryItems: PetGalleryItem[];
+  gallerySystemItemNames: Record<string, string>;
+  dividerPercent: number;
+  petWindowPosition?: PetWindowPosition;
+}
+
+export interface PetWindowPosition {
+  x: number;
+  y: number;
+}
+
+export interface PetSuitePackage {
+  format: 'z-pet-suite';
+  version: 1;
+  suite: PetPortableSuite;
+}
+
+export interface PetPortableSuite {
+  name: string;
+  restConfig: PetRuntimeRestConfig;
+  appearanceSources: Partial<Record<PetVisualSlot, string>>;
+  appearanceRefs: SuiteAppearanceRefs;
+  actionEditorActionGroupSettings: Partial<Record<PetVisualSlot, PetActionGroupSetting>>;
+  actionGroups?: PetActionEditorSuiteActionGroupInput[];
+  createdActionGroups: PetActionEditorCreatedActionGroupInput[];
+  removedActionEditorActionGroupIds?: string[];
+  galleryItems: PetGalleryItem[];
+  aiPersona?: PetAiPersona;
+}
+
+export interface PetGalleryItem {
+  id: string;
+  assetId?: string;
+  name: string;
+  originalImageName: string;
+  userImageName: string;
+  src: string;
+  suiteId?: string;
+}
+
+export type PetPreferencesInput = Omit<PetPreferences, 'appearanceRefs' | 'actionEditorActionGroupSettings' | 'actionGroups' | 'createdActionGroups' | 'removedActionEditorActionGroupIds' | 'galleryItems' | 'aiPersona' | 'gallerySystemItemNames' | 'suiteLibrary' | 'localAppState'> & {
+  appearanceRefs?: SuiteAppearanceRefs;
+  actionEditorActionGroupSettings?: Partial<Record<PetVisualSlot, PetActionGroupSetting>>;
+  actionGroups?: PetActionEditorSuiteActionGroupInput[];
+  createdActionGroups?: PetActionEditorCreatedActionGroupInput[];
+  removedActionEditorActionGroupIds?: string[];
+  galleryItems?: PetGalleryItem[];
+  aiPersona?: PetAiPersona;
+  gallerySystemItemNames?: Record<string, string>;
+  suiteLibrary?: PetSuiteLibrary;
+  localAppState?: PetLocalAppState;
+  installedAssetRegistry?: InstalledAssetRegistry;
+};
+
+export interface PetPreferencesLoadOptions {
+  installedAssetRegistry?: InstalledAssetRegistry;
+}
+
+export interface ImportPetSuitePackageOptions {
+  installedAssetRegistry?: InstalledAssetRegistry;
+  trustImportedPersona?: boolean;
+}
+
+export const DEFAULT_PET_SCALE = 1;
+export const MIN_PET_SCALE = 0.5;
+export const MAX_PET_SCALE = 2;
+export const DEFAULT_DIVIDER_PERCENT = 50;
+export const MIN_DIVIDER_PERCENT = 0;
+export const MAX_DIVIDER_PERCENT = 100;
+export const MIN_IDLE_REST_DELAY_MS = 5_000;
+export const MAX_IDLE_REST_DELAY_MS = 60_000;
+export const MIN_REST_DURATION_MS = 2_000;
+export const MAX_REST_DURATION_MS = 20_000;
+export const DEFAULT_PET_SUITE_ID = 'default-suite';
+export const DEFAULT_PET_SUITE_NAME = 'Default Pet';
+export const PREFERENCES_KEY = 'z-pet:preferences';
+
+export const SUPPORTED_PET_VISUAL_SLOTS = [
+  'idle',
+  'working',
+  'rest-phone',
+  'rest-tiptoe',
+  'rest-popsicle',
+  'rest-looking',
+  'feedback-head-pat',
+  'feedback-shy',
+  'feedback-phone-call',
+  'expression',
+  'expression-singing',
+  'expression-crying',
+  'expression-angry',
+  'expression-happy',
+  'expression-sleepy',
+  'expression-smug',
+  'expression-confused',
+] as const satisfies readonly PetVisualSlot[];
+
+export const SUPPORTED_CREATED_ACTION_GROUP_STATE_GROUP_IDS = [
+  'idle',
+  'free-activity',
+  'user-feedback',
+  'expression',
+  'working',
+] as const;

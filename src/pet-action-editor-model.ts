@@ -5,9 +5,9 @@ import {
 	getFreeActivityActionTemplateCatalog,
 	type PetAppliedPetAction,
 	resolveDefaultAppliedActionIdForMode,
-} from "./pet-applied-actions";
-import { getRequiredMotionDurationMsForPresets } from "./pet-motion-contract";
-import { resolveAppliedActionLivePlaybackMode } from "./pet-motion-lifecycle";
+} from "./runtime/pet-applied-actions";
+import { getRequiredMotionDurationMsForPresets } from "./runtime/pet-motion-contract";
+import { resolveAppliedActionLivePlaybackMode } from "./runtime/pet-motion-lifecycle";
 
 export interface PetActionGroupSetting {
 	durationMs: number;

@@ -8,7 +8,7 @@ import {
   type PetPreferences,
   type PetPortableSuite,
   type SuiteAssetRef,
-} from './pet-preferences';
+} from './state/pet-preferences';
 import { serializePetSuitePackageArchive } from './pet-suite-package-archive';
 import {
   createPetSuitePackageBundle,

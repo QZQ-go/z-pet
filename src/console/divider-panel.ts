@@ -3,8 +3,8 @@ import {
 	resolveAssetForSlot,
 } from "../pet-appearance";
 import type { PetConsoleToastController } from "../pet-console-toast";
-import { clampDividerPercent, type PetPreferences } from "../pet-preferences";
-import type { PetPreferencesService } from "../pet-preferences-service";
+import { clampDividerPercent, type PetPreferences } from "../state/pet-preferences";
+import type { PetPreferencesService } from "../state/pet-preferences-service";
 
 export function renderDividerPanel({
 	appearance,

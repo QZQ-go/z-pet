@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import type { AppDataAssetStoreDriver } from "./pet-app-data-asset-store";
-import { sanitizePetPreferences } from "./pet-preferences";
-import { createPetPreferencesService } from "./pet-preferences-service";
-import { DEFAULT_PET_REST_CONFIG } from "./pet-runtime-contract";
+import { sanitizePetPreferences } from "./state/pet-preferences";
+import { createPetPreferencesService } from "./state/pet-preferences-service";
+import { DEFAULT_PET_REST_CONFIG } from "./runtime/pet-runtime-contract";
 import { serializePetSuitePackageArchive } from "./pet-suite-package-archive";
 import type { PetSuitePackageBundle } from "./pet-suite-package-bundle";
 import { importPetSuitePackageArchive } from "./pet-suite-package-import";

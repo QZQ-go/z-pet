@@ -15,8 +15,8 @@ import {
 	type PetVisualSlot,
 } from "../pet-appearance";
 import type { BundledSystemGalleryItem } from "../pet-bundled-assets";
-import { collectGalleryAssetUsage } from "../pet-gallery-usage";
-import type { PetSuiteLibrary } from "../pet-preferences";
+import { collectGalleryAssetUsage } from "../gallery/pet-gallery-usage";
+import type { PetSuiteLibrary } from "../state/pet-preferences";
 import {
 	renderActionEditorActionCardList,
 	renderActionEditorPickerPage,

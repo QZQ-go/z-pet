@@ -2,10 +2,10 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createPetControlSurface } from './pet-control-surface';
-import { createPetPreferencesService } from './pet-preferences-service';
-import { loadPetPreferences, MIN_PET_SCALE, savePetPreferences } from './pet-preferences';
-import { DEFAULT_PET_REST_CONFIG, type PetRuntimeCommand } from './pet-runtime-contract';
-import type { PetWindowController } from './pet-window';
+import { createPetPreferencesService } from './state/pet-preferences-service';
+import { loadPetPreferences, MIN_PET_SCALE, savePetPreferences } from './state/pet-preferences';
+import { DEFAULT_PET_REST_CONFIG, type PetRuntimeCommand } from './runtime/pet-runtime-contract';
+import type { PetWindowController } from './shell/pet-window';
 
 function createStorageStub(): Pick<Storage, 'getItem' | 'setItem'> {
   const map = new Map<string, string>();

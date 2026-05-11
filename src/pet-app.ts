@@ -16,7 +16,7 @@ import {
 	createCustomizedSlots,
 	createSuiteScopedAppearanceSources,
 	PET_VISUAL_SLOTS,
-} from "./pet-appearance-preferences";
+} from "./state/pet-appearance-preferences";
 import {
 	createPetAssetGeometryResolver,
 	PET_ASSET_TRANSPARENT_BOUNDS_ALPHA_THRESHOLD,
@@ -26,10 +26,10 @@ import type {
 	PetAssetGeometryMetadata,
 } from "./pet-asset-geometry";
 import type { InstalledAssetRegistry } from "./pet-asset-registry";
-import { listenToPetChatActionSuggestions } from "./pet-chat-action-events";
-import { dispatchPetChatActionSuggestedToRuntime } from "./pet-chat-action-runtime-adapter";
-import { openPetChatWindow } from "./pet-chat-window";
-import { openPetConsoleWindow } from "./pet-console-window";
+import { listenToPetChatActionSuggestions } from "./chat/pet-chat-action-events";
+import { dispatchPetChatActionSuggestedToRuntime } from "./chat/pet-chat-action-runtime-adapter";
+import { openPetChatWindow } from "./shell/pet-chat-window";
+import { openPetConsoleWindow } from "./shell/pet-console-window";
 import {
 	createPetControlSurface,
 	type ResizeCorner,
@@ -38,7 +38,7 @@ import {
 	DEFAULT_PET_VISUAL_GEOMETRY,
 	loadPetVisualGeometry,
 } from "./pet-geometry";
-import { createAlphaHitTester, type PetHitTester } from "./pet-hit-test";
+import { createAlphaHitTester, type PetHitTester } from "./runtime/pet-hit-test";
 import { createPetImageManager } from "./pet-image-manager";
 import {
 	areLogicalSizesEqual,
@@ -54,16 +54,16 @@ import {
 	clampRestDurationMs,
 	MIN_PET_SCALE,
 	PREFERENCES_KEY,
-} from "./pet-preferences";
-import { createPetPreferencesService } from "./pet-preferences-service";
-import { createPetRuntime } from "./pet-runtime";
+} from "./state/pet-preferences";
+import { createPetPreferencesService } from "./state/pet-preferences-service";
+import { createPetRuntime } from "./runtime/pet-runtime";
 import type {
 	PetRuntimeAvailableActionGroupMode,
 	PetRuntimeClickFeedbackMode,
 	PetRuntimeRestConfig,
-} from "./pet-runtime-contract";
-import { renderPetStage } from "./pet-stage";
-import { createPetState, type PetMode } from "./pet-state";
+} from "./runtime/pet-runtime-contract";
+import { renderPetStage } from "./runtime/pet-stage";
+import { createPetState, type PetMode } from "./runtime/pet-state";
 import { createPetVisualFrameController } from "./pet-visual-frame";
 import {
 	createPetWindowController,
@@ -72,7 +72,7 @@ import {
 	type PetWindowController,
 	type PetWindowResizeAnchor,
 	type PhysicalPoint,
-} from "./pet-window";
+} from "./shell/pet-window";
 
 interface MountPetAppOptions {
 	appearance: PetAppearanceConfig;

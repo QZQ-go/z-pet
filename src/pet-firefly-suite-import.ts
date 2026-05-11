@@ -7,7 +7,7 @@ import {
 	type PrecomputeAppDataAssetTransparentBounds,
 } from "./pet-app-data-asset-geometry";
 import type { PetVisualSlot } from "./pet-appearance";
-import { reimportFireflyGalleryItemsFromDirectory } from "./pet-gallery-import";
+import { reimportFireflyGalleryItemsFromDirectory } from "./gallery/pet-gallery-import";
 import {
 	loadPetPreferences,
 	type PetGalleryItem,
@@ -16,7 +16,7 @@ import {
 	type SuiteAppearanceRefs,
 	sanitizePetPreferences,
 	savePetPreferences,
-} from "./pet-preferences";
+} from "./state/pet-preferences";
 import { sha256Hex } from "./pet-sha256";
 import { createTauriAppDataAssetStoreDriver } from "./pet-tauri-app-data-asset-store";
 

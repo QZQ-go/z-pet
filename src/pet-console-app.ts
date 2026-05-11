@@ -14,17 +14,17 @@ import {
 	createStorageAiSettingsStore,
 } from "./ai/ai-settings-store";
 import { createTauriAiTextStreamRunner } from "./ai/ai-tauri-text-chat-runner";
-import { createDefaultPetAiPersona } from "./pet-ai-persona";
+import { createDefaultPetAiPersona } from "./ai/pet-ai-persona";
 import type { PetAppearanceConfig } from "./pet-appearance";
 import {
 	applySavedAppearanceSources,
 	createSuiteScopedAppearanceSources,
-} from "./pet-appearance-preferences";
+} from "./state/pet-appearance-preferences";
 import type { InstalledAssetRegistry } from "./pet-asset-registry";
 import type { BundledSystemGalleryItem } from "./pet-bundled-assets";
 import { createPetConsoleToastController } from "./pet-console-toast";
-import { loadPetPreferences, PREFERENCES_KEY } from "./pet-preferences";
-import { createPetPreferencesService } from "./pet-preferences-service";
+import { loadPetPreferences, PREFERENCES_KEY } from "./state/pet-preferences";
+import { createPetPreferencesService } from "./state/pet-preferences-service";
 import { renderConsoleMarkup } from "./console/app-rendering";
 import { isPetConsoleSection, type PetConsoleSection } from "./console/panels";
 import { createActionEditorOncePreviewLifecycleController } from "./console/action-editor";

@@ -5,8 +5,8 @@ import {
 	PET_MOTION_PRESET_ONCE_DURATIONS_MS,
 	type PetActionEffectPreset,
 	UNSAFE_RUNTIME_ONCE_EFFECT_PRESETS,
-} from './pet-motion-contract';
-import { PET_ACTION_REVIEW_CANONICAL_ITEMS } from './pet-playground-action-review-model';
+} from './runtime/pet-motion-contract';
+import { PET_ACTION_REVIEW_CANONICAL_ITEMS } from './playground/pet-playground-action-review-model';
 
 const styles = readFileSync(new URL('./styles.css', import.meta.url), 'utf8');
 

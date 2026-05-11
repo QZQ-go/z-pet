@@ -1,6 +1,6 @@
-import { openPetGalleryPreviewWindow } from "../pet-gallery-preview-window";
-import type { PetGalleryItem, PetPreferences } from "../pet-preferences";
-import type { PetPreferencesService } from "../pet-preferences-service";
+import { openPetGalleryPreviewWindow } from "../shell/pet-gallery-preview-window";
+import type { PetGalleryItem, PetPreferences } from "../state/pet-preferences";
+import type { PetPreferencesService } from "../state/pet-preferences-service";
 import { findActionEditorPickerItemById } from "./action-editor";
 import {
 	createGalleryDetailWindowOptions,

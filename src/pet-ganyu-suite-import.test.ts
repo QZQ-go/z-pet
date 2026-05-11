@@ -6,7 +6,7 @@ import {
 	decodeGalleryItemDataUrl,
 	installGanyuSuiteAssets,
 } from "./pet-ganyu-suite-import";
-import { loadPetPreferences, type PetGalleryItem } from "./pet-preferences";
+import { loadPetPreferences, type PetGalleryItem } from "./state/pet-preferences";
 
 const GANYU_FILE_NAMES = [
 	"Q版甘雨.webp",

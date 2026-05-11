@@ -1,5 +1,5 @@
 export async function mountPlaygroundView(root: HTMLElement): Promise<void> {
-	const { mountPetPlaygroundApp } = await import("../pet-playground-app");
+	const { mountPetPlaygroundApp } = await import("../playground/pet-playground-app");
 
 	mountPetPlaygroundApp(root);
 }

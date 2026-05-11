@@ -7,7 +7,7 @@ import {
 	type PetAppearanceConfig,
 	resolveAssetForSlot,
 } from "../pet-appearance";
-import { applySavedAppearanceSources, createSuiteScopedAppearanceSources } from "../pet-appearance-preferences";
+import { applySavedAppearanceSources, createSuiteScopedAppearanceSources } from "../state/pet-appearance-preferences";
 import type { BundledSystemGalleryItem } from "../pet-bundled-assets";
 import type { PetConsoleToastController } from "../pet-console-toast";
 import {
@@ -15,8 +15,8 @@ import {
 	type PetGalleryItem,
 	type PetPreferences,
 	savePetPreferences,
-} from "../pet-preferences";
-import type { PetPreferencesService } from "../pet-preferences-service";
+} from "../state/pet-preferences";
+import type { PetPreferencesService } from "../state/pet-preferences-service";
 import {
 	createSuiteScopedBundledGalleryItems,
 	createSuiteScopedGalleryItems,

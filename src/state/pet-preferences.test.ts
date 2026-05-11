@@ -1,0 +1,2034 @@
+import { describe, expect, it } from "vitest";
+import {
+	createDesktopPetActionEditorModel,
+	type PetActionEditorCreatedActionGroupInput,
+} from "../pet-action-editor-model";
+import { createDefaultPetAiPersona } from "../ai/pet-ai-persona";
+import { DEFAULT_BUNDLED_PET_ASSET_SOURCES } from "../pet-bundled-assets";
+import {
+	DEFAULT_DIVIDER_PERCENT,
+	DEFAULT_PET_SCALE,
+	DEFAULT_PET_SUITE_ID,
+	DEFAULT_PET_SUITE_NAME,
+	exportActivePetSuitePackage,
+	importPetSuitePackage,
+	loadPetPreferences,
+	MAX_DIVIDER_PERCENT,
+	MAX_PET_SCALE,
+	PREFERENCES_KEY,
+	sanitizePetPreferences,
+	savePetPreferences,
+} from "./pet-preferences";
+import { DEFAULT_PET_REST_CONFIG } from "../runtime/pet-runtime-contract";
+
+function createStorageStub(): Storage {
+	const map = new Map<string, string>();
+
+	return {
+		get length() {
+			return map.size;
+		},
+		clear() {
+			map.clear();
+		},
+		getItem(key: string) {
+			return map.get(key) ?? null;
+		},
+		key(index: number) {
+			return Array.from(map.keys())[index] ?? null;
+		},
+		removeItem(key: string) {
+			map.delete(key);
+		},
+		setItem(key: string, value: string) {
+			map.set(key, value);
+		},
+	};
+}
+
+describe("pet-preferences", () => {
+	it("returns the default scale when storage is empty", () => {
+		expect(loadPetPreferences(createStorageStub())).toEqual({
+			petScale: DEFAULT_PET_SCALE,
+			restConfig: DEFAULT_PET_REST_CONFIG,
+			appearanceSources: {},
+			appearanceRefs: {},
+			actionEditorActionGroupSettings: {},
+			actionGroups: expect.arrayContaining([
+				expect.objectContaining({ id: "idle" }),
+				expect.objectContaining({ id: "working" }),
+			]),
+			createdActionGroups: [],
+			removedActionEditorActionGroupIds: [],
+			galleryItems: [],
+			aiPersona: createDefaultPetAiPersona(),
+			gallerySystemItemNames: {},
+			dividerPercent: DEFAULT_DIVIDER_PERCENT,
+			suiteLibrary: {
+				activeSuiteId: DEFAULT_PET_SUITE_ID,
+				suites: [
+					{
+						id: DEFAULT_PET_SUITE_ID,
+						name: DEFAULT_PET_SUITE_NAME,
+						restConfig: DEFAULT_PET_REST_CONFIG,
+						appearanceSources: {},
+						appearanceRefs: {},
+						actionEditorActionGroupSettings: {},
+						actionGroups: expect.arrayContaining([
+							expect.objectContaining({ id: "idle" }),
+							expect.objectContaining({ id: "working" }),
+						]),
+						createdActionGroups: [],
+						removedActionEditorActionGroupIds: [],
+						galleryItems: [],
+						aiPersona: createDefaultPetAiPersona(),
+					},
+				],
+			},
+			localAppState: {
+				petScale: DEFAULT_PET_SCALE,
+				galleryItems: [],
+				gallerySystemItemNames: {},
+				dividerPercent: DEFAULT_DIVIDER_PERCENT,
+			},
+		});
+	});
+
+	it("sanitizes suite-scoped AI persona and projects the active suite persona", () => {
+		const preferences = sanitizePetPreferences({
+			petScale: 1,
+			restConfig: DEFAULT_PET_REST_CONFIG,
+			appearanceSources: {},
+			actionEditorActionGroupSettings: {},
+			createdActionGroups: [],
+			galleryItems: [],
+			gallerySystemItemNames: {},
+			dividerPercent: 50,
+			suiteLibrary: {
+				activeSuiteId: "suite-active",
+				suites: [
+					{
+						id: "suite-active",
+						name: "Persona pet",
+						restConfig: DEFAULT_PET_REST_CONFIG,
+						appearanceSources: {},
+						actionEditorActionGroupSettings: {},
+						createdActionGroups: [],
+						aiPersona: {
+							identity: { name: "  小火花  ", species: "猫" },
+							soul: { coreTraits: [" 温柔 ", ""] },
+							speechStyle: { tone: " 元气 ", catchphrases: ["喵"] },
+							memorySummary: "用户喜欢被叫小 Q",
+						},
+					},
+				],
+			},
+		});
+
+		expect(preferences.aiPersona).toMatchObject({
+			identity: { name: "小火花", species: "猫" },
+			soul: { coreTraits: ["温柔"] },
+			speechStyle: { tone: "元气", catchphrases: ["喵"] },
+			memorySummary: "用户喜欢被叫小 Q",
+		});
+		expect(preferences.suiteLibrary.suites[0]?.aiPersona).toEqual(preferences.aiPersona);
+	});
+
+	it("migrates legacy top-level AI persona into the fallback suite", () => {
+		const preferences = sanitizePetPreferences({
+			petScale: 1,
+			restConfig: DEFAULT_PET_REST_CONFIG,
+			appearanceSources: {},
+			actionEditorActionGroupSettings: {},
+			createdActionGroups: [],
+			galleryItems: [],
+			gallerySystemItemNames: {},
+			dividerPercent: 50,
+			aiPersona: {
+				identity: { name: "旧人格" },
+				soul: { coreTraits: ["温柔"] },
+				speechStyle: { tone: "轻声" },
+			},
+		});
+
+		expect(preferences.aiPersona).toMatchObject({
+			identity: { name: "旧人格" },
+			soul: { coreTraits: ["温柔"] },
+			speechStyle: { tone: "轻声" },
+		});
+		expect(preferences.suiteLibrary.suites[0]?.aiPersona).toEqual(preferences.aiPersona);
+	});
+
+	it("loads legacy top-level AI persona from persisted preferences", () => {
+		const storage = createStorageStub();
+		storage.setItem(
+			PREFERENCES_KEY,
+			JSON.stringify({
+				petScale: 1,
+				restConfig: DEFAULT_PET_REST_CONFIG,
+				appearanceSources: {},
+				actionEditorActionGroupSettings: {},
+				createdActionGroups: [],
+				galleryItems: [],
+				gallerySystemItemNames: {},
+				dividerPercent: 50,
+				aiPersona: {
+					identity: { name: "持久化旧人格" },
+					soul: { coreTraits: ["冷静"] },
+					speechStyle: { tone: "简短" },
+				},
+			}),
+		);
+
+		const preferences = loadPetPreferences(storage);
+
+		expect(preferences.aiPersona).toMatchObject({
+			identity: { name: "持久化旧人格" },
+			soul: { coreTraits: ["冷静"] },
+			speechStyle: { tone: "简短" },
+		});
+		expect(preferences.suiteLibrary.suites[0]?.aiPersona).toEqual(preferences.aiPersona);
+	});
+
+	it("migrates legacy preferences into suite-scoped and local app state fields", () => {
+		const storage = createStorageStub();
+		storage.setItem(
+			PREFERENCES_KEY,
+			JSON.stringify({
+				petScale: 1.5,
+				restConfig: {
+					...DEFAULT_PET_REST_CONFIG,
+					idleRestDelayMs: 12_000,
+					restDurationMs: 4_500,
+				},
+				appearanceSources: {
+					idle: "data:image/png;base64,legacy-idle",
+				},
+				actionEditorActionGroupSettings: {
+					working: {
+						durationMs: 6_500,
+						selectedAppliedActionId: null,
+					},
+				},
+				createdActionGroups: [
+					{
+						id: "user-free-activity-1",
+						stateGroupId: "free-activity",
+						visualSlot: "rest-phone",
+						durationMs: 6_400,
+						selectedAppliedActionId: null,
+					},
+				],
+				galleryItems: [
+					{
+						id: "gallery-1",
+						name: "Quiet idle",
+						originalImageName: "quiet-idle.png",
+						userImageName: "安静待机",
+						src: "data:image/png;base64,gallery-idle",
+					},
+				],
+				gallerySystemItemNames: {
+					idle: "默认待机",
+				},
+				dividerPercent: 35,
+			}),
+		);
+
+		const preferences = loadPetPreferences(storage);
+
+		expect(preferences.suiteLibrary).toEqual({
+			activeSuiteId: DEFAULT_PET_SUITE_ID,
+			suites: [
+				{
+					id: DEFAULT_PET_SUITE_ID,
+					name: DEFAULT_PET_SUITE_NAME,
+					restConfig: {
+						...DEFAULT_PET_REST_CONFIG,
+						idleRestDelayMs: 12_000,
+						restDurationMs: 4_500,
+					},
+					appearanceSources: {
+						idle: "data:image/png;base64,legacy-idle",
+					},
+					appearanceRefs: {},
+					actionEditorActionGroupSettings: {
+						working: {
+							durationMs: 6_500,
+							selectedAppliedActionId: null,
+						},
+					},
+					actionGroups: expect.arrayContaining([
+						expect.objectContaining({ id: "idle" }),
+						expect.objectContaining({ id: "user-free-activity-1", source: "user" }),
+						expect.objectContaining({ id: "working", durationMs: 6_500 }),
+					]),
+					createdActionGroups: [
+						{
+							id: "user-free-activity-1",
+							stateGroupId: "free-activity",
+							visualSlot: "rest-phone",
+							durationMs: 6_400,
+							selectedAppliedActionId: null,
+						},
+					],
+					removedActionEditorActionGroupIds: [],
+					aiPersona: createDefaultPetAiPersona(),
+					galleryItems: [
+						{
+							id: "gallery-1",
+							name: "Quiet idle",
+							originalImageName: "quiet-idle.png",
+							userImageName: "安静待机",
+							src: "data:image/png;base64,gallery-idle",
+						},
+					],
+				},
+			],
+		});
+		expect(preferences.localAppState).toEqual({
+			petScale: 1.5,
+			galleryItems: [
+				{
+					id: "gallery-1",
+					name: "Quiet idle",
+					originalImageName: "quiet-idle.png",
+					userImageName: "安静待机",
+					src: "data:image/png;base64,gallery-idle",
+				},
+			],
+			gallerySystemItemNames: {
+				idle: "默认待机",
+			},
+			dividerPercent: 35,
+		});
+	});
+
+	it("projects the active suite over legacy top-level suite fields", () => {
+		const preferences = sanitizePetPreferences({
+			petScale: 1,
+			restConfig: DEFAULT_PET_REST_CONFIG,
+			appearanceSources: {
+				idle: "data:image/png;base64,legacy-idle",
+			},
+			actionEditorActionGroupSettings: {},
+			createdActionGroups: [],
+			galleryItems: [],
+			gallerySystemItemNames: {},
+			dividerPercent: 50,
+			suiteLibrary: {
+				activeSuiteId: "suite-active",
+				suites: [
+					{
+						id: "suite-active",
+						name: "Active pet",
+						restConfig: {
+							...DEFAULT_PET_REST_CONFIG,
+							idleRestDelayMs: 15_000,
+							restDurationMs: 6_000,
+						},
+						appearanceSources: {
+							working: "data:image/png;base64,active-working",
+						},
+						actionEditorActionGroupSettings: {},
+						createdActionGroups: [],
+					},
+				],
+			},
+			localAppState: {
+				petScale: 1.25,
+				galleryItems: [],
+				gallerySystemItemNames: {},
+				dividerPercent: 35,
+			},
+		});
+
+		expect(preferences.restConfig).toMatchObject({
+			idleRestDelayMs: 15_000,
+			restDurationMs: 6_000,
+		});
+		expect(preferences.appearanceSources).toEqual({
+			working: "data:image/png;base64,active-working",
+		});
+		expect(preferences.petScale).toBe(1.25);
+		expect(preferences.dividerPercent).toBe(35);
+	});
+
+	it("migrates suite-tagged gallery items into their owning suites", () => {
+		const preferences = sanitizePetPreferences({
+			petScale: 1,
+			restConfig: DEFAULT_PET_REST_CONFIG,
+			appearanceSources: {},
+			actionEditorActionGroupSettings: {},
+			createdActionGroups: [],
+			galleryItems: [
+				{
+					id: "suite-1-gallery-idle",
+					assetId: "user:imported/pkg-1/idle",
+					name: "idle",
+					originalImageName: "idle.webp",
+					userImageName: "",
+					src: "asset://local/imported/pkg-1/idle.webp",
+					suiteId: "suite-1",
+				},
+			],
+			gallerySystemItemNames: {},
+			dividerPercent: 50,
+			suiteLibrary: {
+				activeSuiteId: "suite-1",
+				suites: [
+					{
+						id: "suite-1",
+						name: "Imported Pet",
+						restConfig: DEFAULT_PET_REST_CONFIG,
+						appearanceSources: {},
+						appearanceRefs: {},
+						actionEditorActionGroupSettings: {},
+						createdActionGroups: [],
+					},
+					{
+						id: "suite-2",
+						name: "Inactive Pet",
+						restConfig: DEFAULT_PET_REST_CONFIG,
+						appearanceSources: {},
+						appearanceRefs: {},
+						actionEditorActionGroupSettings: {},
+						createdActionGroups: [],
+					},
+				],
+			},
+			localAppState: {
+				petScale: 1,
+				galleryItems: [
+					{
+						id: "suite-1-gallery-working",
+						assetId: "user:imported/pkg-1/working",
+						name: "working",
+						originalImageName: "working.webp",
+						userImageName: "",
+						src: "asset://local/imported/pkg-1/working.webp",
+						suiteId: "suite-1",
+					},
+					{
+						id: "suite-2-gallery-idle",
+						assetId: "user:imported/pkg-2/idle",
+						name: "inactive idle",
+						originalImageName: "idle.webp",
+						userImageName: "",
+						src: "asset://local/imported/pkg-2/idle.webp",
+						suiteId: "suite-2",
+					},
+				],
+				gallerySystemItemNames: {},
+				dividerPercent: 50,
+			},
+		});
+
+		expect(preferences.suiteLibrary.suites[0].galleryItems).toEqual([
+			expect.objectContaining({
+				id: "suite-1-gallery-idle",
+				assetId: "user:imported/pkg-1/idle",
+				src: "asset://local/imported/pkg-1/idle.webp",
+				suiteId: "suite-1",
+			}),
+			expect.objectContaining({
+				id: "suite-1-gallery-working",
+				assetId: "user:imported/pkg-1/working",
+				src: "asset://local/imported/pkg-1/working.webp",
+				suiteId: "suite-1",
+			}),
+		]);
+		expect(preferences.suiteLibrary.suites[1].galleryItems).toEqual([
+			expect.objectContaining({ id: "suite-2-gallery-idle", suiteId: "suite-2" }),
+		]);
+		expect(preferences.galleryItems).toEqual(preferences.suiteLibrary.suites[0].galleryItems);
+		expect(preferences.localAppState.galleryItems).toEqual(preferences.suiteLibrary.suites[0].galleryItems);
+	});
+
+	it("drops the retired temporary built-in Ganyu suite from persisted suite libraries", () => {
+		const preferences = sanitizePetPreferences({
+			petScale: 1,
+			restConfig: DEFAULT_PET_REST_CONFIG,
+			appearanceSources: {},
+			actionEditorActionGroupSettings: {},
+			createdActionGroups: [],
+			galleryItems: [],
+			gallerySystemItemNames: {},
+			dividerPercent: 50,
+			suiteLibrary: {
+				activeSuiteId: "built-in-ganyu-suite",
+				suites: [
+					{
+						id: DEFAULT_PET_SUITE_ID,
+						name: DEFAULT_PET_SUITE_NAME,
+						restConfig: DEFAULT_PET_REST_CONFIG,
+						appearanceSources: {},
+						actionEditorActionGroupSettings: {},
+						createdActionGroups: [],
+					},
+					{
+						id: "built-in-ganyu-suite",
+						name: "Q版甘雨",
+						restConfig: DEFAULT_PET_REST_CONFIG,
+						appearanceSources: {
+							idle: "/assets/pet-gallery-ganyu-idle.webp",
+						},
+						actionEditorActionGroupSettings: {},
+						createdActionGroups: [],
+					},
+				],
+			},
+			localAppState: {
+				petScale: 1,
+				galleryItems: [],
+				gallerySystemItemNames: {},
+				dividerPercent: 50,
+			},
+		});
+
+		expect(preferences.suiteLibrary.activeSuiteId).toBe(DEFAULT_PET_SUITE_ID);
+		expect(preferences.suiteLibrary.suites.map((suite) => suite.id)).toEqual([
+			DEFAULT_PET_SUITE_ID,
+		]);
+	});
+
+	it("drops retired Ganyu suites even when persisted under a local suite id", () => {
+		const preferences = sanitizePetPreferences({
+			petScale: 1,
+			restConfig: DEFAULT_PET_REST_CONFIG,
+			appearanceSources: {},
+			actionEditorActionGroupSettings: {},
+			createdActionGroups: [],
+			galleryItems: [],
+			gallerySystemItemNames: {},
+			dividerPercent: 50,
+			suiteLibrary: {
+				activeSuiteId: "suite-1",
+				suites: [
+					{
+						id: DEFAULT_PET_SUITE_ID,
+						name: DEFAULT_PET_SUITE_NAME,
+						restConfig: DEFAULT_PET_REST_CONFIG,
+						appearanceSources: {},
+						actionEditorActionGroupSettings: {},
+						createdActionGroups: [],
+					},
+					{
+						id: "suite-1",
+						name: "Q版甘雨",
+						restConfig: DEFAULT_PET_REST_CONFIG,
+						appearanceSources: {},
+						actionEditorActionGroupSettings: {},
+						createdActionGroups: [],
+					},
+					{
+						id: "suite-2",
+						name: "Retired asset refs",
+						restConfig: DEFAULT_PET_REST_CONFIG,
+						appearanceSources: {
+							idle: "/assets/pet-gallery-ganyu-idle.webp",
+						},
+						actionEditorActionGroupSettings: {},
+						createdActionGroups: [],
+					},
+				],
+			},
+			localAppState: {
+				petScale: 1,
+				galleryItems: [],
+				gallerySystemItemNames: {},
+				dividerPercent: 50,
+			},
+		});
+
+		expect(preferences.suiteLibrary.activeSuiteId).toBe(DEFAULT_PET_SUITE_ID);
+		expect(preferences.suiteLibrary.suites.map((suite) => suite.id)).toEqual([
+			DEFAULT_PET_SUITE_ID,
+		]);
+	});
+
+	it("keeps idle default unbound while preserving idle template candidates when settings are empty", () => {
+		const preferences = loadPetPreferences(createStorageStub());
+		const model = createDesktopPetActionEditorModel({
+			appearanceSources: preferences.appearanceSources,
+			actionGroupSettings: preferences.actionEditorActionGroupSettings,
+		});
+
+		expect(model.actionGroups.find((group) => group.slot === "idle")).toMatchObject({
+			summary: {
+				defaultAppliedActionId: "soft-breath",
+				selectedAppliedActionId: null,
+			},
+			editable: {
+				selectedAppliedActionId: null,
+			},
+		});
+	});
+
+	it("migrates legacy actionType-only actionEditor settings to a selected applied action id", () => {
+		const storage = createStorageStub();
+
+		storage.setItem(
+			PREFERENCES_KEY,
+			JSON.stringify({
+				actionEditorActionGroupSettings: {
+					"rest-tiptoe": {
+						actionType: "sway",
+					},
+				},
+			}),
+		);
+
+		expect(loadPetPreferences(storage).actionEditorActionGroupSettings["rest-tiptoe"]).toEqual({
+			durationMs: 5_000,
+			selectedAppliedActionId: "stretch-pop",
+		});
+	});
+
+	it("loads the pre-rename action group settings key into actionEditor settings", () => {
+		const storage = createStorageStub();
+		const legacySettingsKey = ["ter", "minalActionGroupSettings"].join("");
+
+		storage.setItem(
+			PREFERENCES_KEY,
+			JSON.stringify({
+				[legacySettingsKey]: {
+					"rest-tiptoe": {
+						durationMs: 6_500,
+						selectedAppliedActionId: "stretch-pop",
+					},
+				},
+			}),
+		);
+
+		expect(loadPetPreferences(storage).actionEditorActionGroupSettings["rest-tiptoe"]).toEqual({
+			durationMs: 6_500,
+			selectedAppliedActionId: "stretch-pop",
+		});
+	});
+
+	it("loads the intermediate pre-final settings key into actionEditor settings", () => {
+		const storage = createStorageStub();
+		const legacySettingsKey = ["action", "Studio", "ActionGroupSettings"].join("");
+
+		storage.setItem(
+			PREFERENCES_KEY,
+			JSON.stringify({
+				[legacySettingsKey]: {
+					"rest-tiptoe": {
+						durationMs: 6_500,
+						selectedAppliedActionId: "stretch-pop",
+					},
+				},
+			}),
+		);
+
+		expect(loadPetPreferences(storage).actionEditorActionGroupSettings["rest-tiptoe"]).toEqual({
+			durationMs: 6_500,
+			selectedAppliedActionId: "stretch-pop",
+		});
+	});
+
+	it("clamps invalid stored values back into the safe range", () => {
+		const storage = createStorageStub();
+		storage.setItem(
+			PREFERENCES_KEY,
+			JSON.stringify({
+				petScale: 99,
+				dividerPercent: 999,
+				restConfig: {
+					idleRestDelayMs: 999_999,
+					restDurationMs: 100,
+				},
+				appearanceSources: {
+					idle: "/custom-idle.png",
+					unknown: "/ignored.png",
+				},
+				actionEditorActionGroupSettings: {
+					"rest-phone": {
+						durationMs: 6500,
+						actionType: "sway",
+					},
+				working: {
+					durationMs: 999_999,
+					actionType: "sway",
+				},
+					"feedback-shy": {
+						durationMs: 0,
+						actionType: "sway",
+					},
+				},
+				galleryItems: [
+					{
+						id: "gallery-1",
+						src: "data:image/png;base64,one",
+					},
+					{
+						id: "",
+						name: "Ignored",
+						src: "data:image/png;base64,missing-id",
+					},
+					{
+						id: "gallery-2",
+						name: "",
+						src: "data:image/png;base64,two",
+					},
+					{
+						id: "gallery-3",
+						name: "Broken",
+						src: "",
+					},
+				],
+			}),
+		);
+
+		expect(loadPetPreferences(storage)).toMatchObject({
+			petScale: MAX_PET_SCALE,
+			restConfig: {
+				idleRestDelayMs: 60_000,
+				idleRestDelayJitterMs: DEFAULT_PET_REST_CONFIG.idleRestDelayJitterMs,
+				restDurationMs: 2_000,
+				restDurationJitterMs: DEFAULT_PET_REST_CONFIG.restDurationJitterMs,
+			},
+			appearanceSources: {
+				idle: "/custom-idle.png",
+			},
+			actionEditorActionGroupSettings: {
+				"rest-phone": {
+					durationMs: 6500,
+					selectedAppliedActionId: "paw-tap",
+				},
+				working: {
+					durationMs: 20_000,
+					selectedAppliedActionId: "stumble-bounce",
+				},
+				"feedback-shy": {
+					durationMs: 2_000,
+					selectedAppliedActionId: "smug-tilt",
+				},
+			},
+			createdActionGroups: [],
+			galleryItems: [
+				{
+					id: "gallery-1",
+					name: "Uploaded image",
+					originalImageName: "Uploaded image",
+					userImageName: "",
+					src: "data:image/png;base64,one",
+				},
+				{
+					id: "gallery-2",
+					name: "Uploaded image",
+					originalImageName: "Uploaded image",
+					userImageName: "",
+					src: "data:image/png;base64,two",
+				},
+			],
+			gallerySystemItemNames: {},
+			dividerPercent: MAX_DIVIDER_PERCENT,
+		});
+	});
+
+	it("maps legacy gallery items into the expanded metadata shape", () => {
+		const storage = createStorageStub();
+		storage.setItem(
+			PREFERENCES_KEY,
+			JSON.stringify({
+				galleryItems: [
+					{
+						id: "gallery-legacy",
+						name: "Quiet idle",
+						src: "data:image/png;base64,legacy",
+					},
+				],
+			}),
+		);
+
+		expect(loadPetPreferences(storage).galleryItems).toEqual([
+			{
+				id: "gallery-legacy",
+				name: "Quiet idle",
+				originalImageName: "Quiet idle",
+				userImageName: "",
+				src: "data:image/png;base64,legacy",
+			},
+		]);
+	});
+
+	it("rejects unsafe persisted image sources", () => {
+		const storage = createStorageStub();
+		storage.setItem(
+			PREFERENCES_KEY,
+			JSON.stringify({
+				appearanceSources: {
+					idle: "javascript:alert(1)",
+					working: "file:///Users/qzq/private.png",
+					"rest-phone": "data:text/html;base64,PHNjcmlwdD4=",
+					"rest-tiptoe": "/safe-rest-tiptoe.webp",
+				},
+				galleryItems: [
+					{
+						id: "unsafe-http",
+						name: "Remote",
+						src: "https://example.com/pet.png",
+					},
+					{
+						id: "unsafe-data",
+						name: "HTML",
+						src: "data:text/html;base64,PHNjcmlwdD4=",
+					},
+					{
+						id: "safe-data",
+						name: "Image",
+						src: "data:image/png;base64,abc",
+					},
+				],
+			}),
+		);
+
+		const preferences = loadPetPreferences(storage);
+
+		expect(preferences.appearanceSources).toEqual({
+			"rest-tiptoe": "/safe-rest-tiptoe.webp",
+		});
+		expect(preferences.galleryItems).toEqual([
+			{
+				id: "safe-data",
+				name: "Image",
+				originalImageName: "Image",
+				userImageName: "",
+				src: "data:image/png;base64,abc",
+			},
+		]);
+	});
+
+	it("drops retired bundled default image overrides so refreshed system defaults can apply", () => {
+		const storage = createStorageStub();
+		storage.setItem(
+			PREFERENCES_KEY,
+			JSON.stringify({
+				appearanceSources: {
+					idle: "/src/assets/pet-gallery-qxiaowu-idle.webp",
+					working: "/assets/pet-working-abc123.webp",
+					"rest-phone": "/src/assets/pet-xiaoz-rest-phone.webp",
+					"rest-tiptoe": "data:image/webp;base64,custom",
+				},
+			}),
+		);
+
+		expect(loadPetPreferences(storage).appearanceSources).toEqual({
+			"rest-phone": "/src/assets/pet-xiaoz-rest-phone.webp",
+			"rest-tiptoe": "data:image/webp;base64,custom",
+		});
+	});
+
+	it("sanitizes stable suite asset refs separately from runtime image sources", () => {
+		const rawPreferences = {
+			petScale: 1,
+			restConfig: DEFAULT_PET_REST_CONFIG,
+			appearanceSources: {
+				idle: "/runtime-idle.webp",
+			},
+			appearanceRefs: {
+				idle: { type: "system", assetId: "default-pet/idle" },
+				working: { type: "user", assetId: "user:upload/working" },
+				"rest-phone": { type: "package", assetId: "package-only" },
+				"rest-tiptoe": { type: "user", assetId: "../private" },
+				"feedback-shy": { type: "system", assetId: "" },
+			},
+			actionEditorActionGroupSettings: {},
+			createdActionGroups: [],
+			galleryItems: [],
+			gallerySystemItemNames: {},
+			dividerPercent: 50,
+		};
+
+		const preferences = sanitizePetPreferences(rawPreferences);
+
+		expect(preferences.appearanceSources).toEqual({
+			idle: DEFAULT_BUNDLED_PET_ASSET_SOURCES.idle,
+		});
+		expect(preferences.appearanceRefs).toEqual({
+			idle: { type: "system", assetId: "default-pet/idle" },
+			working: { type: "user", assetId: "user:upload/working" },
+		});
+		expect(preferences.suiteLibrary.suites[0].appearanceRefs).toEqual({
+			idle: { type: "system", assetId: "default-pet/idle" },
+			working: { type: "user", assetId: "user:upload/working" },
+		});
+		expect(preferences.suiteLibrary.suites[0].appearanceSources).toEqual({
+			idle: DEFAULT_BUNDLED_PET_ASSET_SOURCES.idle,
+		});
+	});
+
+	it("resolves system suite asset refs into runtime image sources", () => {
+		const preferences = sanitizePetPreferences({
+			petScale: 1,
+			restConfig: DEFAULT_PET_REST_CONFIG,
+			appearanceSources: {
+				idle: "/stale-built-output-idle.webp",
+				working: "/user-working.webp",
+			},
+			appearanceRefs: {
+				idle: { type: "system", assetId: "default-pet/idle" },
+				"rest-phone": { type: "system", assetId: "default-pet/rest-phone" },
+				working: { type: "user", assetId: "user:upload/working" },
+				"feedback-shy": { type: "system", assetId: "missing/system-asset" },
+			},
+			actionEditorActionGroupSettings: {},
+			createdActionGroups: [],
+			galleryItems: [],
+			gallerySystemItemNames: {},
+			dividerPercent: 50,
+		});
+
+		expect(preferences.appearanceSources).toEqual({
+			idle: DEFAULT_BUNDLED_PET_ASSET_SOURCES.idle,
+			"rest-phone": DEFAULT_BUNDLED_PET_ASSET_SOURCES["rest-phone"],
+			working: "/user-working.webp",
+		});
+		expect(preferences.suiteLibrary.suites[0].appearanceSources).toEqual({
+			idle: DEFAULT_BUNDLED_PET_ASSET_SOURCES.idle,
+			"rest-phone": DEFAULT_BUNDLED_PET_ASSET_SOURCES["rest-phone"],
+			working: "/user-working.webp",
+		});
+	});
+
+	it("resolves installed user asset refs when an installed asset registry is provided", () => {
+		const preferences = sanitizePetPreferences({
+			petScale: 1,
+			restConfig: DEFAULT_PET_REST_CONFIG,
+			appearanceSources: {},
+			appearanceRefs: {
+				idle: { type: "user", assetId: "user:upload/ganyu-idle" },
+			},
+			actionEditorActionGroupSettings: {},
+			createdActionGroups: [],
+			galleryItems: [],
+			gallerySystemItemNames: {},
+			dividerPercent: 50,
+			installedAssetRegistry: {
+				"user:upload/ganyu-idle": {
+					type: "user",
+					assetId: "user:upload/ganyu-idle",
+					src: "asset://ganyu-idle.webp",
+					hitTestSrc: "asset://ganyu-idle.webp",
+				},
+			},
+		});
+
+		expect(preferences.appearanceSources).toEqual({
+			idle: "asset://ganyu-idle.webp",
+		});
+		expect(preferences.suiteLibrary.suites[0].appearanceSources).toEqual({
+			idle: "asset://ganyu-idle.webp",
+		});
+	});
+
+	it("loads legacy stored preferences without actionEditor metadata", () => {
+		const storage = createStorageStub();
+		storage.setItem(
+			PREFERENCES_KEY,
+			JSON.stringify({
+				petScale: 1.5,
+				restConfig: {
+					...DEFAULT_PET_REST_CONFIG,
+					idleRestDelayMs: 12_000,
+					restDurationMs: 4_500,
+				},
+				appearanceSources: {
+					working: "data:image/png;base64,abc",
+				},
+				dividerPercent: 35,
+			}),
+		);
+
+		expect(loadPetPreferences(storage)).toMatchObject({
+			petScale: 1.5,
+			restConfig: {
+				idleRestDelayMs: 12_000,
+				idleRestDelayJitterMs: DEFAULT_PET_REST_CONFIG.idleRestDelayJitterMs,
+				restDurationMs: 4_500,
+				restDurationJitterMs: DEFAULT_PET_REST_CONFIG.restDurationJitterMs,
+			},
+			appearanceSources: {
+				working: "data:image/png;base64,abc",
+			},
+			actionEditorActionGroupSettings: {},
+			createdActionGroups: [],
+			galleryItems: [],
+			gallerySystemItemNames: {},
+			dividerPercent: 35,
+		});
+	});
+
+	it("loads and sanitizes created action groups from storage", () => {
+		const storage = createStorageStub();
+		storage.setItem(
+			PREFERENCES_KEY,
+			JSON.stringify({
+				createdActionGroups: [
+					{
+						id: "user-free-activity-1",
+						name: "摸鱼伸展",
+						stateGroupId: "free-activity",
+						visualSlot: "rest-phone",
+						imageSrc: "data:image/png;base64,custom-rest",
+						durationMs: 6400,
+						selectedAppliedActionId: null,
+					},
+					{
+						id: "",
+						stateGroupId: "free-activity",
+						visualSlot: "rest-tiptoe",
+						durationMs: 7000,
+						selectedAppliedActionId: "stretch-pop",
+					},
+					{
+						id: "missing-fields",
+						stateGroupId: "free-activity",
+					},
+				],
+			}),
+		);
+
+		expect((loadPetPreferences(storage) as { createdActionGroups: PetActionEditorCreatedActionGroupInput[] }).createdActionGroups).toEqual([
+			{
+				id: "user-free-activity-1",
+				name: "摸鱼伸展",
+				stateGroupId: "free-activity",
+				visualSlot: "rest-phone",
+				imageSrc: "data:image/png;base64,custom-rest",
+				durationMs: 6400,
+				selectedAppliedActionId: null,
+			},
+		]);
+	});
+
+	it("loads stable asset refs for created action groups from storage", () => {
+		const storage = createStorageStub();
+		storage.setItem(
+			PREFERENCES_KEY,
+			JSON.stringify({
+				createdActionGroups: [
+					{
+						id: "user-free-activity-1",
+						stateGroupId: "free-activity",
+						visualSlot: "rest-phone",
+						assetRef: {
+							type: "user",
+							assetId: "user:imported/pkg-1/rest-phone",
+						},
+						imageSrc: "asset://local/imported/pkg-1/rest-phone.webp",
+						durationMs: 6400,
+						selectedAppliedActionId: null,
+					},
+				],
+			}),
+		);
+
+		expect(loadPetPreferences(storage).createdActionGroups).toEqual([
+			{
+				id: "user-free-activity-1",
+				stateGroupId: "free-activity",
+				visualSlot: "rest-phone",
+				assetRef: {
+					type: "user",
+					assetId: "user:imported/pkg-1/rest-phone",
+				},
+				imageSrc: "asset://local/imported/pkg-1/rest-phone.webp",
+				durationMs: 6400,
+				selectedAppliedActionId: null,
+			},
+		]);
+	});
+
+	it("preserves cross-slot template ids for custom free-activity action groups", () => {
+		const storage = createStorageStub();
+		storage.setItem(
+			PREFERENCES_KEY,
+			JSON.stringify({
+				createdActionGroups: [
+					{
+						id: "user-rest-phone-panic",
+						stateGroupId: "free-activity",
+						visualSlot: "rest-phone",
+						durationMs: 7000,
+						selectedAppliedActionId: "panic-shake",
+					},
+					{
+						id: "user-rest-phone-missing",
+						stateGroupId: "free-activity",
+						visualSlot: "rest-phone",
+						durationMs: 7000,
+						selectedAppliedActionId: "missing-action",
+					},
+				],
+			}),
+		);
+
+		expect(loadPetPreferences(storage).createdActionGroups).toEqual([
+			{
+				id: "user-rest-phone-panic",
+				stateGroupId: "free-activity",
+				visualSlot: "rest-phone",
+				durationMs: 7000,
+				selectedAppliedActionId: "panic-shake",
+			},
+			{
+				id: "user-rest-phone-missing",
+				stateGroupId: "free-activity",
+				visualSlot: "rest-phone",
+				durationMs: 7000,
+				selectedAppliedActionId: null,
+			},
+		]);
+	});
+
+	it("loads and sanitizes removed non-idle action editor action group ids from storage", () => {
+		const storage = createStorageStub();
+		storage.setItem(
+			PREFERENCES_KEY,
+			JSON.stringify({
+				removedActionEditorActionGroupIds: [
+					"rest-phone",
+					"idle",
+					"rest-phone",
+					"feedback-shy",
+					"expression",
+					"working",
+					"missing-action-group",
+					" rest-tiptoe ",
+				],
+			}),
+		);
+
+		expect(loadPetPreferences(storage).removedActionEditorActionGroupIds).toEqual([
+			"rest-phone",
+			"feedback-shy",
+			"expression",
+			"working",
+			"rest-tiptoe",
+		]);
+	});
+
+	it("seeds suite-owned action groups from legacy settings and removals", () => {
+		const storage = createStorageStub();
+		storage.setItem(
+			PREFERENCES_KEY,
+			JSON.stringify({
+				actionEditorActionGroupSettings: {
+					working: {
+						durationMs: 7_000,
+						selectedAppliedActionId: "soft-breath",
+					},
+				},
+				createdActionGroups: [
+					{
+						id: "user-rest-phone",
+						name: "摸鱼动作",
+						stateGroupId: "free-activity",
+						visualSlot: "rest-phone",
+						durationMs: 6_400,
+						selectedAppliedActionId: null,
+					},
+				],
+				removedActionEditorActionGroupIds: ["feedback-shy"],
+			}),
+		);
+
+		const preferences = loadPetPreferences(storage);
+
+		expect(preferences.actionGroups?.map((group) => group.id)).toEqual([
+			"idle",
+			"rest-phone",
+			"rest-tiptoe",
+			"rest-popsicle",
+			"rest-looking",
+			"user-rest-phone",
+			"feedback-head-pat",
+			"feedback-phone-call",
+			"expression",
+			"expression-singing",
+			"expression-crying",
+			"expression-angry",
+			"expression-happy",
+			"expression-sleepy",
+			"expression-smug",
+			"expression-confused",
+			"working",
+		]);
+		expect(preferences.actionGroups?.find((group) => group.id === "working")).toMatchObject({
+			durationMs: 7_000,
+			selectedAppliedActionId: "soft-breath",
+		});
+		expect(preferences.actionGroups?.find((group) => group.id === "user-rest-phone")).toMatchObject({
+			source: "user",
+		});
+	});
+
+	it("prefers stored suite-owned action groups over legacy removal overlays", () => {
+		const storage = createStorageStub();
+		storage.setItem(
+			PREFERENCES_KEY,
+			JSON.stringify({
+				actionGroups: [
+					{
+						id: "idle",
+						stateGroupId: "idle",
+						visualSlot: "idle",
+						durationMs: 5_000,
+						selectedAppliedActionId: null,
+					},
+					{
+						id: "working",
+						stateGroupId: "working",
+						visualSlot: "working",
+						durationMs: 8_000,
+						selectedAppliedActionId: "soft-breath",
+					},
+				],
+				removedActionEditorActionGroupIds: ["working"],
+			}),
+		);
+
+		const preferences = loadPetPreferences(storage);
+
+		expect(preferences.actionGroups?.map((group) => group.id)).toEqual([
+			"idle",
+			"working",
+		]);
+	});
+
+	it("migrates legacy sway actionEditor settings to selected applied action ids", () => {
+		const storage = createStorageStub();
+
+		storage.setItem(
+			PREFERENCES_KEY,
+			JSON.stringify({
+				actionEditorActionGroupSettings: {
+					"rest-tiptoe": {
+						durationMs: 6500,
+						actionType: "sway",
+					},
+				},
+			}),
+		);
+
+		expect(loadPetPreferences(storage).actionEditorActionGroupSettings["rest-tiptoe"]).toEqual({
+			durationMs: 6500,
+			selectedAppliedActionId: "stretch-pop",
+		});
+	});
+
+	it("sanitizes invalid stored applied action ids back to the slot default", () => {
+		const storage = createStorageStub();
+
+		storage.setItem(
+			PREFERENCES_KEY,
+			JSON.stringify({
+				actionEditorActionGroupSettings: {
+					"feedback-shy": {
+						durationMs: 7000,
+						selectedAppliedActionId: "missing-action",
+					},
+				},
+			}),
+		);
+
+		expect(loadPetPreferences(storage).actionEditorActionGroupSettings["feedback-shy"]).toEqual({
+			durationMs: 7000,
+			selectedAppliedActionId: "smug-tilt",
+		});
+	});
+
+	it("falls back invalid working template ids to the slot default instead of leaving them empty", () => {
+		const storage = createStorageStub();
+
+		storage.setItem(
+			PREFERENCES_KEY,
+			JSON.stringify({
+				actionEditorActionGroupSettings: {
+					working: {
+						durationMs: 7_000,
+						selectedAppliedActionId: "missing-action",
+					},
+				},
+			}),
+		);
+
+		expect(loadPetPreferences(storage).actionEditorActionGroupSettings.working).toEqual({
+			durationMs: 7_000,
+			selectedAppliedActionId: "stumble-bounce",
+		});
+	});
+
+	it("keeps soft-breath as a valid stored selected applied action id for non-idle groups", () => {
+		const storage = createStorageStub();
+
+		storage.setItem(
+			PREFERENCES_KEY,
+			JSON.stringify({
+				actionEditorActionGroupSettings: {
+					working: {
+						durationMs: 7_000,
+						selectedAppliedActionId: "soft-breath",
+					},
+				},
+			}),
+		);
+
+		expect(loadPetPreferences(storage).actionEditorActionGroupSettings.working).toEqual({
+			durationMs: 7_000,
+			selectedAppliedActionId: "soft-breath",
+		});
+	});
+
+	it("loads expression action editor settings and appearance overrides", () => {
+		const storage = createStorageStub();
+
+		storage.setItem(
+			PREFERENCES_KEY,
+			JSON.stringify({
+				appearanceSources: {
+					expression: "data:image/webp;base64,expression",
+				},
+				actionEditorActionGroupSettings: {
+					expression: {
+						durationMs: 500,
+						selectedAppliedActionId: "expression-pop",
+					},
+				},
+			}),
+		);
+
+		expect(loadPetPreferences(storage)).toMatchObject({
+			appearanceSources: {
+				expression: "data:image/webp;base64,expression",
+			},
+			actionEditorActionGroupSettings: {
+				expression: {
+					durationMs: 900,
+					selectedAppliedActionId: "expression-pop",
+				},
+			},
+		});
+	});
+
+	it("clamps actionEditor action duration to the selected action required motion duration", () => {
+		const preferences = sanitizePetPreferences({
+			petScale: 1,
+			restConfig: undefined,
+			appearanceSources: {},
+			actionEditorActionGroupSettings: {
+				"rest-tiptoe": {
+					durationMs: 500,
+					selectedAppliedActionId: "stretch-pop",
+				},
+			},
+			createdActionGroups: [],
+			galleryItems: [],
+			gallerySystemItemNames: {},
+			dividerPercent: 50,
+		});
+
+		expect(preferences.actionEditorActionGroupSettings["rest-tiptoe"]).toEqual({
+			durationMs: 980,
+			selectedAppliedActionId: "stretch-pop",
+		});
+	});
+
+	it("clamps created action group duration to the selected action required motion duration", () => {
+		const preferences = sanitizePetPreferences({
+			petScale: 1,
+			restConfig: undefined,
+			appearanceSources: {},
+			actionEditorActionGroupSettings: {},
+			createdActionGroups: [
+				{
+					id: "custom-tiptoe",
+					stateGroupId: "free-activity",
+					visualSlot: "rest-tiptoe",
+					durationMs: 500,
+					selectedAppliedActionId: "stretch-pop",
+				},
+			],
+			galleryItems: [],
+			gallerySystemItemNames: {},
+			dividerPercent: 50,
+		});
+
+		expect(preferences.createdActionGroups).toEqual([
+			{
+				id: "custom-tiptoe",
+				stateGroupId: "free-activity",
+				visualSlot: "rest-tiptoe",
+				durationMs: 980,
+				selectedAppliedActionId: "stretch-pop",
+			},
+		]);
+	});
+
+	it("saves legacy preference payloads without actionEditor metadata as empty settings", () => {
+		const storage = createStorageStub();
+
+		savePetPreferences(storage, {
+			petScale: 1,
+			restConfig: {
+				...DEFAULT_PET_REST_CONFIG,
+				idleRestDelayMs: 12_000,
+				restDurationMs: 4_500,
+			},
+			appearanceSources: {
+				idle: "data:image/png;base64,legacy-idle",
+			},
+			dividerPercent: 50,
+		});
+
+		expect(loadPetPreferences(storage)).toMatchObject({
+			appearanceSources: {
+				idle: "data:image/png;base64,legacy-idle",
+			},
+			actionEditorActionGroupSettings: {},
+			createdActionGroups: [],
+			galleryItems: [],
+			gallerySystemItemNames: {},
+		});
+	});
+
+	it("preserves existing created action groups when saving unrelated preferences", () => {
+		const storage = createStorageStub();
+		storage.setItem(
+			PREFERENCES_KEY,
+			JSON.stringify({
+				createdActionGroups: [
+					{
+						id: "user-free-activity-1",
+						stateGroupId: "free-activity",
+						visualSlot: "rest-phone",
+						durationMs: 6400,
+						selectedAppliedActionId: null,
+					},
+				],
+			}),
+		);
+
+		savePetPreferences(storage, {
+			petScale: 1,
+			restConfig: DEFAULT_PET_REST_CONFIG,
+			appearanceSources: {},
+			actionEditorActionGroupSettings: {},
+			galleryItems: [],
+			gallerySystemItemNames: {},
+			dividerPercent: 50,
+		});
+
+		expect((loadPetPreferences(storage) as { createdActionGroups: PetActionEditorCreatedActionGroupInput[] }).createdActionGroups).toEqual([
+			{
+				id: "user-free-activity-1",
+				stateGroupId: "free-activity",
+				visualSlot: "rest-phone",
+				durationMs: 6400,
+				selectedAppliedActionId: null,
+			},
+		]);
+	});
+
+	it("saves created action groups alongside the rest of the preference payload", () => {
+		const storage = createStorageStub();
+
+		savePetPreferences(storage, {
+			petScale: 1,
+			restConfig: DEFAULT_PET_REST_CONFIG,
+			appearanceSources: {},
+			actionEditorActionGroupSettings: {},
+			createdActionGroups: [
+				{
+					id: "user-free-activity-2",
+					stateGroupId: "free-activity",
+					visualSlot: "rest-tiptoe",
+					durationMs: 5200,
+					selectedAppliedActionId: "stretch-pop",
+				},
+			],
+			galleryItems: [],
+			gallerySystemItemNames: {},
+			dividerPercent: 50,
+		});
+
+		expect(JSON.parse(storage.getItem(PREFERENCES_KEY) ?? "{}")).toMatchObject({
+			createdActionGroups: [
+				{
+					id: "user-free-activity-2",
+					stateGroupId: "free-activity",
+					visualSlot: "rest-tiptoe",
+					durationMs: 5200,
+					selectedAppliedActionId: "stretch-pop",
+				},
+			],
+		});
+	});
+
+	it("keeps actionEditor action group settings slot-keyed on disk in phase 1", () => {
+		const storage = createStorageStub();
+
+		savePetPreferences(storage, {
+			petScale: 1,
+			restConfig: DEFAULT_PET_REST_CONFIG,
+			appearanceSources: {},
+			actionEditorActionGroupSettings: {
+				"feedback-shy": {
+					durationMs: 7000,
+					selectedAppliedActionId: "panic-shake",
+				},
+			},
+			dividerPercent: 50,
+		});
+
+		expect(JSON.parse(storage.getItem(PREFERENCES_KEY) ?? "{}"))
+			.toMatchObject({
+			actionEditorActionGroupSettings: {
+				"feedback-shy": {
+					durationMs: 7000,
+					selectedAppliedActionId: "panic-shake",
+				},
+			},
+		});
+	});
+
+	it("saves and reloads a valid divider percentage", () => {
+		const storage = createStorageStub();
+		savePetPreferences(storage, {
+			petScale: 1.25,
+			restConfig: {
+				...DEFAULT_PET_REST_CONFIG,
+				idleRestDelayMs: 12_000,
+				restDurationMs: 4_500,
+			},
+			appearanceSources: {
+				working: "data:image/png;base64,abc",
+			},
+			actionEditorActionGroupSettings: {
+				"rest-phone": {
+					durationMs: 6500.2,
+					selectedAppliedActionId: null,
+				},
+				working: {
+					durationMs: 999_999,
+					selectedAppliedActionId: null,
+				},
+				"feedback-phone-call": {
+					durationMs: 2500,
+					selectedAppliedActionId: "double-take",
+				},
+			},
+			galleryItems: [
+				{
+					id: "gallery-saved",
+					name: "Quiet idle",
+					originalImageName: "quiet-idle.png",
+					userImageName: "休息室待机",
+					src: "data:image/png;base64,gallery-saved",
+				},
+				{
+					id: "gallery-fallback-name",
+					name: "",
+					originalImageName: "",
+					userImageName: "",
+					src: "data:image/png;base64,gallery-fallback",
+				},
+			],
+			dividerPercent: 35,
+		});
+
+			expect(JSON.parse(storage.getItem(PREFERENCES_KEY) ?? "{}"))
+			.toMatchObject({
+			actionEditorActionGroupSettings: {
+				"rest-phone": {
+					durationMs: 6500,
+					selectedAppliedActionId: null,
+				},
+				working: {
+					durationMs: 20_000,
+					selectedAppliedActionId: null,
+				},
+				"feedback-phone-call": {
+					durationMs: 2500,
+					selectedAppliedActionId: "double-take",
+				},
+			},
+				galleryItems: [
+					{
+						id: "gallery-saved",
+						name: "Quiet idle",
+						originalImageName: "quiet-idle.png",
+						userImageName: "休息室待机",
+						src: "data:image/png;base64,gallery-saved",
+					},
+					{
+						id: "gallery-fallback-name",
+						name: "Uploaded image",
+						originalImageName: "Uploaded image",
+					userImageName: "",
+					src: "data:image/png;base64,gallery-fallback",
+				},
+			],
+			gallerySystemItemNames: {},
+		});
+
+		expect(loadPetPreferences(storage)).toMatchObject({
+			petScale: 1.25,
+			restConfig: {
+				idleRestDelayMs: 12_000,
+				idleRestDelayJitterMs: DEFAULT_PET_REST_CONFIG.idleRestDelayJitterMs,
+				restDurationMs: 4_500,
+				restDurationJitterMs: DEFAULT_PET_REST_CONFIG.restDurationJitterMs,
+			},
+			appearanceSources: {
+				working: "data:image/png;base64,abc",
+			},
+			actionEditorActionGroupSettings: {
+				"rest-phone": {
+					durationMs: 6500,
+					selectedAppliedActionId: null,
+				},
+				working: {
+					durationMs: 20_000,
+					selectedAppliedActionId: null,
+				},
+				"feedback-phone-call": {
+					durationMs: 2500,
+					selectedAppliedActionId: "double-take",
+				},
+			},
+			createdActionGroups: [],
+			galleryItems: [
+				{
+					id: "gallery-saved",
+					name: "Quiet idle",
+					originalImageName: "quiet-idle.png",
+					userImageName: "休息室待机",
+					src: "data:image/png;base64,gallery-saved",
+				},
+				{
+					id: "gallery-fallback-name",
+					name: "Uploaded image",
+					originalImageName: "Uploaded image",
+					userImageName: "",
+					src: "data:image/png;base64,gallery-fallback",
+				},
+			],
+			gallerySystemItemNames: {},
+			dividerPercent: 35,
+		});
+	});
+
+	it("exports only the active suite into a portable package", () => {
+		const preferences = sanitizePetPreferences({
+			petScale: 1.5,
+			restConfig: DEFAULT_PET_REST_CONFIG,
+			appearanceSources: {},
+			actionEditorActionGroupSettings: {},
+			createdActionGroups: [],
+			galleryItems: [
+				{
+					id: "gallery-local-only",
+					name: "Local only",
+					originalImageName: "local.png",
+					userImageName: "本机图库",
+					src: "data:image/png;base64,local",
+				},
+			],
+			gallerySystemItemNames: {
+				idle: "本机默认名",
+			},
+			dividerPercent: 35,
+			suiteLibrary: {
+				activeSuiteId: "suite-b",
+				suites: [
+					{
+						id: "suite-a",
+						name: "Suite A",
+						restConfig: DEFAULT_PET_REST_CONFIG,
+						appearanceSources: {
+							idle: "/suite-a-idle.webp",
+						},
+						actionEditorActionGroupSettings: {},
+						createdActionGroups: [],
+					},
+					{
+						id: "suite-b",
+						name: "Suite B",
+						restConfig: {
+							...DEFAULT_PET_REST_CONFIG,
+							idleRestDelayMs: 12_000,
+							restDurationMs: 4_500,
+						},
+						appearanceSources: {
+							working: "data:image/png;base64,suite-b-working",
+						},
+						actionEditorActionGroupSettings: {
+							working: {
+								durationMs: 6_500,
+								selectedAppliedActionId: null,
+							},
+						},
+					createdActionGroups: [
+				{
+					id: "created-1",
+								stateGroupId: "free-activity",
+								visualSlot: "rest-phone",
+								durationMs: 6_400,
+								selectedAppliedActionId: null,
+							},
+						],
+					},
+				],
+			},
+			localAppState: {
+				petScale: 1.5,
+				galleryItems: [],
+				gallerySystemItemNames: {},
+				dividerPercent: 35,
+			},
+		});
+
+		expect(exportActivePetSuitePackage(preferences)).toEqual({
+			format: "z-pet-suite",
+			version: 1,
+				suite: {
+					name: "Suite B",
+				restConfig: {
+					...DEFAULT_PET_REST_CONFIG,
+					idleRestDelayMs: 12_000,
+					restDurationMs: 4_500,
+				},
+				appearanceSources: {
+					working: "data:image/png;base64,suite-b-working",
+				},
+				appearanceRefs: {},
+				actionEditorActionGroupSettings: {
+					working: {
+						durationMs: 6_500,
+						selectedAppliedActionId: null,
+					},
+				},
+				actionGroups: expect.arrayContaining([
+					expect.objectContaining({ id: "idle" }),
+					expect.objectContaining({ id: "created-1", source: "user" }),
+					expect.objectContaining({ id: "working", durationMs: 6_500 }),
+				]),
+					createdActionGroups: [
+					{
+						id: "created-1",
+						stateGroupId: "free-activity",
+						visualSlot: "rest-phone",
+						durationMs: 6_400,
+						selectedAppliedActionId: null,
+				},
+				],
+				removedActionEditorActionGroupIds: [],
+				galleryItems: [],
+					aiPersona: createDefaultPetAiPersona(),
+				},
+		});
+	});
+
+	it("exports the active suite stable asset refs without local app state", () => {
+		const preferences = sanitizePetPreferences({
+			petScale: 1.5,
+			restConfig: DEFAULT_PET_REST_CONFIG,
+			appearanceSources: {},
+			actionEditorActionGroupSettings: {},
+			createdActionGroups: [],
+			galleryItems: [],
+			gallerySystemItemNames: {},
+			dividerPercent: 35,
+			suiteLibrary: {
+				activeSuiteId: "suite-b",
+				suites: [
+					{
+						id: "suite-a",
+						name: "Suite A",
+						restConfig: DEFAULT_PET_REST_CONFIG,
+						appearanceSources: {
+							idle: "/suite-a-idle.webp",
+						},
+						appearanceRefs: {
+							idle: { type: "system", assetId: "default-pet/idle" },
+						},
+						actionEditorActionGroupSettings: {},
+						createdActionGroups: [],
+					},
+					{
+						id: "suite-b",
+						name: "Suite B",
+						restConfig: DEFAULT_PET_REST_CONFIG,
+						appearanceSources: {
+							working: "/suite-b-working.webp",
+						},
+						appearanceRefs: {
+							working: { type: "user", assetId: "user:upload/working" },
+						},
+						actionEditorActionGroupSettings: {},
+						createdActionGroups: [],
+					},
+				],
+			},
+			localAppState: {
+				petScale: 1.5,
+				galleryItems: [],
+				gallerySystemItemNames: {},
+				dividerPercent: 35,
+			},
+		});
+
+		expect(exportActivePetSuitePackage(preferences).suite).toMatchObject({
+			name: "Suite B",
+			appearanceSources: {
+				working: "/suite-b-working.webp",
+			},
+			appearanceRefs: {
+				working: { type: "user", assetId: "user:upload/working" },
+			},
+		});
+	});
+
+	it("exports and imports portable suite gallery membership", () => {
+		const preferences = sanitizePetPreferences({
+			restConfig: DEFAULT_PET_REST_CONFIG,
+			appearanceSources: {},
+			actionEditorActionGroupSettings: {},
+			createdActionGroups: [],
+			galleryItems: [],
+			gallerySystemItemNames: {},
+			dividerPercent: 50,
+			suiteLibrary: {
+				activeSuiteId: "suite-custom",
+				suites: [
+					{
+						id: "suite-custom",
+						name: "Custom Pet",
+						restConfig: DEFAULT_PET_REST_CONFIG,
+						appearanceSources: {},
+						appearanceRefs: {},
+						actionEditorActionGroupSettings: {},
+						createdActionGroups: [],
+						galleryItems: [
+							{
+								id: "candidate-smile",
+								assetId: "user:upload/smile",
+								name: "Smile candidate",
+								originalImageName: "smile.webp",
+								userImageName: "微笑",
+								src: "asset://local/uploads/smile.webp",
+								suiteId: "suite-custom",
+							},
+						],
+					},
+				],
+			},
+		});
+
+		const suitePackage = exportActivePetSuitePackage(preferences);
+
+		expect(suitePackage.suite.galleryItems).toEqual([
+			expect.objectContaining({
+				id: "candidate-smile",
+				assetId: "user:upload/smile",
+				suiteId: "suite-custom",
+			}),
+		]);
+
+		const imported = importPetSuitePackage(sanitizePetPreferences({}), suitePackage);
+
+		expect(imported?.suiteLibrary.suites[1].galleryItems).toEqual([
+			expect.objectContaining({
+				id: "candidate-smile",
+				assetId: "user:upload/smile",
+			}),
+		]);
+	});
+
+	it("imports a portable suite package as a new inactive local suite", () => {
+		const preferences = sanitizePetPreferences({
+			petScale: 1.25,
+			restConfig: DEFAULT_PET_REST_CONFIG,
+			appearanceSources: {},
+			actionEditorActionGroupSettings: {},
+			createdActionGroups: [],
+			galleryItems: [],
+			gallerySystemItemNames: {},
+			dividerPercent: 35,
+		});
+
+		const imported = importPetSuitePackage(preferences, {
+			format: "z-pet-suite",
+			version: 1,
+			suite: {
+				name: "  Imported Pet  ",
+				restConfig: {
+					...DEFAULT_PET_REST_CONFIG,
+					idleRestDelayMs: 15_000,
+					restDurationMs: 6_000,
+				},
+				appearanceSources: {
+					idle: "javascript:alert(1)",
+					working: "/imported-working.webp",
+				},
+				actionEditorActionGroupSettings: {
+					working: {
+						durationMs: 6_500,
+						selectedAppliedActionId: null,
+					},
+				},
+				createdActionGroups: [],
+			},
+		});
+
+		expect(imported).not.toBeNull();
+		expect(imported?.suiteLibrary.activeSuiteId).toBe(DEFAULT_PET_SUITE_ID);
+		expect(imported?.suiteLibrary.suites).toHaveLength(2);
+		expect(imported?.suiteLibrary.suites[1]).toMatchObject({
+			id: "suite-1",
+			name: "Imported Pet",
+			restConfig: {
+				...DEFAULT_PET_REST_CONFIG,
+				idleRestDelayMs: 15_000,
+				restDurationMs: 6_000,
+			},
+			appearanceSources: {
+				working: "/imported-working.webp",
+			},
+			actionEditorActionGroupSettings: {
+				working: {
+					durationMs: 6_500,
+					selectedAppliedActionId: null,
+				},
+			},
+		});
+		expect(imported?.petScale).toBe(1.25);
+		expect(imported?.dividerPercent).toBe(35);
+	});
+
+	it("exports suite-scoped AI persona but does not trust imported persona by default", () => {
+		const preferences = sanitizePetPreferences({
+			petScale: 1,
+			restConfig: DEFAULT_PET_REST_CONFIG,
+			appearanceSources: {},
+			actionEditorActionGroupSettings: {},
+			createdActionGroups: [],
+			galleryItems: [],
+			gallerySystemItemNames: {},
+			dividerPercent: 50,
+			suiteLibrary: {
+				activeSuiteId: DEFAULT_PET_SUITE_ID,
+				suites: [
+					{
+						id: DEFAULT_PET_SUITE_ID,
+						name: "Persona Pet",
+						restConfig: DEFAULT_PET_REST_CONFIG,
+						appearanceSources: {},
+						actionEditorActionGroupSettings: {},
+						createdActionGroups: [],
+						aiPersona: {
+							identity: { name: "小火花" },
+							soul: { coreTraits: ["温柔"] },
+							speechStyle: { tone: "元气" },
+						},
+					},
+				],
+			},
+		});
+
+		const suitePackage = exportActivePetSuitePackage(preferences);
+		const imported = importPetSuitePackage(loadPetPreferences(createStorageStub()), suitePackage);
+
+		expect(suitePackage.suite.aiPersona).toMatchObject({
+			identity: { name: "小火花" },
+			soul: { coreTraits: ["温柔"] },
+			speechStyle: { tone: "元气" },
+		});
+		expect(imported?.suiteLibrary.suites[1]?.aiPersona).toEqual(createDefaultPetAiPersona());
+	});
+
+	it("can explicitly trust imported suite persona for controlled imports", () => {
+		const preferences = loadPetPreferences(createStorageStub());
+		const imported = importPetSuitePackage(preferences, {
+			format: "z-pet-suite",
+			version: 1,
+			suite: {
+				name: "Persona Pet",
+				restConfig: DEFAULT_PET_REST_CONFIG,
+				appearanceSources: {},
+				actionEditorActionGroupSettings: {},
+				createdActionGroups: [],
+				aiPersona: {
+					identity: { name: "小火花" },
+					soul: { coreTraits: ["温柔"] },
+					speechStyle: { tone: "元气" },
+				},
+			},
+		}, { trustImportedPersona: true });
+
+		expect(imported?.suiteLibrary.suites[1]?.aiPersona).toMatchObject({
+			identity: { name: "小火花" },
+			soul: { coreTraits: ["温柔"] },
+			speechStyle: { tone: "元气" },
+		});
+	});
+
+	it("imports stable asset refs from portable suite packages", () => {
+		const preferences = sanitizePetPreferences({
+			petScale: 1.25,
+			restConfig: DEFAULT_PET_REST_CONFIG,
+			appearanceSources: {},
+			actionEditorActionGroupSettings: {},
+			createdActionGroups: [],
+			galleryItems: [],
+			gallerySystemItemNames: {},
+			dividerPercent: 35,
+		});
+
+		const imported = importPetSuitePackage(preferences, {
+			format: "z-pet-suite",
+			version: 1,
+			suite: {
+				name: "Imported Refs",
+				restConfig: DEFAULT_PET_REST_CONFIG,
+				appearanceSources: {
+					working: "/imported-working.webp",
+				},
+				appearanceRefs: {
+					working: { type: "user", assetId: "user:imported/pack/working" },
+					"rest-phone": { type: "system", assetId: "default-pet/rest-phone" },
+					"rest-tiptoe": { type: "user", assetId: "file:///private" },
+				},
+				actionEditorActionGroupSettings: {},
+				createdActionGroups: [],
+			},
+		});
+
+		expect(imported?.suiteLibrary.suites[1]).toMatchObject({
+			id: "suite-1",
+			name: "Imported Refs",
+			appearanceSources: {
+				working: "/imported-working.webp",
+			},
+			appearanceRefs: {
+				working: { type: "user", assetId: "user:imported/pack/working" },
+				"rest-phone": { type: "system", assetId: "default-pet/rest-phone" },
+			},
+		});
+		expect(imported?.appearanceRefs).toEqual({});
+	});
+
+	it("fails safely for incompatible portable suite packages", () => {
+		const preferences = loadPetPreferences(createStorageStub());
+
+		expect(importPetSuitePackage(preferences, null)).toBeNull();
+		expect(importPetSuitePackage(preferences, { format: "z-pet-suite", version: 999 })).toBeNull();
+		expect(importPetSuitePackage(preferences, { format: "wrong", version: 1, suite: {} })).toBeNull();
+		expect(preferences.suiteLibrary.suites).toHaveLength(1);
+	});
+});

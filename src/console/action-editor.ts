@@ -12,17 +12,17 @@ import {
 	type PetVisualSlot,
 	resolveAssetForSlot,
 } from "../pet-appearance";
-import { getFreeActivityActionTemplateCatalog } from "../pet-applied-actions";
+import { getFreeActivityActionTemplateCatalog } from "../runtime/pet-applied-actions";
 import {
 	getRequiredMotionDurationMsForPresets,
 	PET_ACTION_EFFECT_PRESET_SEMANTICS,
 	type PetActionEffectPreset,
-} from "../pet-motion-contract";
+} from "../runtime/pet-motion-contract";
 import {
 	type PetGalleryItem,
 	type PetPreferences,
 	type SuiteAssetRef,
-} from "../pet-preferences";
+} from "../state/pet-preferences";
 import {
 	renderActionEditorActionGroupPreviewMedia,
 	renderActionEditorEmptyPreview,

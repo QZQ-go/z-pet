@@ -1,4 +1,4 @@
-import type { PetPreferences } from "../pet-preferences";
+import type { PetPreferences } from "../state/pet-preferences";
 import { exportActivePetSuitePackageArchive } from "../pet-suite-package-export";
 import { importPetSuitePackageArchive } from "../pet-suite-package-import";
 import { openPetSuitePackageArchive } from "../pet-suite-package-open";

@@ -21,7 +21,7 @@ import {
 	type PetPreferences,
 	type SuiteAppearanceRefs,
 	type SuiteAssetRef,
-} from "./pet-preferences";
+} from "./state/pet-preferences";
 import { parsePetSuitePackageArchive } from "./pet-suite-package-archive";
 import type {
 	PetSuitePackageAppearanceRefs,

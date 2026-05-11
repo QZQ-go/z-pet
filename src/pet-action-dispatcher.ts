@@ -6,7 +6,7 @@ import type {
   PetActionIntentReason,
   PetActionIntentSource,
 } from './ai/ai-chat-events';
-import type { PetMode } from './pet-state';
+import type { PetMode } from './runtime/pet-state';
 
 export const PET_ACTION_DISPATCHER_ACTION_TOKENS = [
   'feedback-head-pat',

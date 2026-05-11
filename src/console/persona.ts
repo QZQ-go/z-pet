@@ -1,7 +1,7 @@
 import {
 	type PetAiPersona,
 	sanitizePetAiPersona,
-} from "../pet-ai-persona";
+} from "../ai/pet-ai-persona";
 import { escapeHtml } from "./rendering";
 
 export type PetTraitDimension = "gentle" | "sharp" | "humor" | "talkative";

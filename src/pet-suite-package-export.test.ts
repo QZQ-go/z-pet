@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { sanitizePetPreferences } from './pet-preferences';
-import { DEFAULT_PET_REST_CONFIG } from './pet-runtime-contract';
+import { sanitizePetPreferences } from './state/pet-preferences';
+import { DEFAULT_PET_REST_CONFIG } from './runtime/pet-runtime-contract';
 import { parsePetSuitePackageArchive } from './pet-suite-package-archive';
 import {
   exportActivePetSuitePackageArchive,

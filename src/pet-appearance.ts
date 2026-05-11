@@ -1,4 +1,4 @@
-import type { PetMode } from './pet-state';
+import type { PetMode } from './runtime/pet-state';
 
 export type PetVisualSlot = PetMode;
 export type PetAssetKey = string;

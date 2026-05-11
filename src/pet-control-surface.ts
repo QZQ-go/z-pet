@@ -1,19 +1,19 @@
 import type { PetVisualSlot } from './pet-appearance';
-import { createPetControlSurfaceSettings } from './pet-control-surface-settings';
+import { createPetControlSurfaceSettings } from './state/pet-control-surface-settings';
 import {
 	clampIdleRestDelayMs,
 	clampPetScale,
 	clampRestDurationMs,
 	MAX_PET_SCALE,
 	MIN_PET_SCALE,
-} from './pet-preferences';
-import type { PetPreferencesService } from './pet-preferences-service';
+} from './state/pet-preferences';
+import type { PetPreferencesService } from './state/pet-preferences-service';
 import {
   PET_CONTEXT_MENU_POSE_RETURN_DELAY_MS,
   type PetRuntimeCommand,
   type PetRuntimeRestConfig,
-} from './pet-runtime-contract';
-import type { PetWindowController } from './pet-window';
+} from './runtime/pet-runtime-contract';
+import type { PetWindowController } from './shell/pet-window';
 
 const DRAG_THRESHOLD_PX = 8;
 const CONTEXT_MENU_CLOSE_DELAY_MS = 2000;

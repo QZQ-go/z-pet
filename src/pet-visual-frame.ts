@@ -7,7 +7,7 @@ import type {
 	PetAssetGeometrySnapshot,
 	ResolvePetAssetGeometryOptions,
 } from './pet-asset-geometry';
-import type { PetMode } from './pet-state';
+import type { PetMode } from './runtime/pet-state';
 
 interface CreatePetVisualFrameControllerOptions {
 	root: HTMLElement;

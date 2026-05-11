@@ -8,7 +8,7 @@ function readProjectFile(path: string): string {
 
 describe("AI provider runtime boundary", () => {
   test("keeps the default chat responder on the Tauri native streaming runner", () => {
-    const responderSource = readProjectFile("../pet-chat-ai-responder.ts")
+    const responderSource = readProjectFile("../chat/pet-chat-ai-responder.ts")
 
     expect(responderSource).toContain("createTauriAiTextStreamRunner")
   })
@@ -16,7 +16,7 @@ describe("AI provider runtime boundary", () => {
   test("uses the local z-pet credentials file as the default persisted AI credential backend", () => {
     const mainSource = readProjectFile("../main.ts")
     const consoleBootstrapSource = readProjectFile("../pet-console-bootstrap.ts")
-    const responderSource = readProjectFile("../pet-chat-ai-responder.ts")
+    const responderSource = readProjectFile("../chat/pet-chat-ai-responder.ts")
 
     expect(mainSource).not.toContain("createTauriLocalFileAiCredentialPersistence")
     expect(mainSource).not.toContain("createPersistentAiCredentialStore")
@@ -32,7 +32,7 @@ describe("AI provider runtime boundary", () => {
     const chatViewSource = readProjectFile("../bootstrap/chat-view.ts")
     const galleryPreviewViewSource = readProjectFile("../bootstrap/gallery-preview-view.ts")
     const playgroundViewSource = readProjectFile("../bootstrap/playground-view.ts")
-    const bootstrapSource = readProjectFile("../pet-chat-bootstrap.ts")
+    const bootstrapSource = readProjectFile("../chat/pet-chat-bootstrap.ts")
     const consoleBootstrapSource = readProjectFile("../pet-console-bootstrap.ts")
 
     expect(mainSource).toMatch(/import\(\s*["']\.\/bootstrap\/console-view["']\s*\)/)
@@ -40,9 +40,9 @@ describe("AI provider runtime boundary", () => {
     expect(mainSource).toMatch(/import\(\s*["']\.\/bootstrap\/playground-view["']\s*\)/)
     expect(mainSource).toMatch(/import\(\s*["']\.\/bootstrap\/gallery-preview-view["']\s*\)/)
     expect(mainSource).not.toMatch(/from\s+["']\.\/pet-console-app["']/)
-    expect(chatViewSource).toMatch(/import\(\s*["']\.\.\/pet-chat-bootstrap["']\s*\)/)
-    expect(playgroundViewSource).toMatch(/import\(\s*["']\.\.\/pet-playground-app["']\s*\)/)
-    expect(galleryPreviewViewSource).toMatch(/import\(\s*["']\.\.\/pet-gallery-preview-app["']\s*\)/)
+    expect(chatViewSource).toMatch(/import\(\s*["']\.\.\/chat\/pet-chat-bootstrap["']\s*\)/)
+    expect(playgroundViewSource).toMatch(/import\(\s*["']\.\.\/playground\/pet-playground-app["']\s*\)/)
+    expect(galleryPreviewViewSource).toMatch(/import\(\s*["']\.\.\/gallery\/pet-gallery-preview-app["']\s*\)/)
     expect(mainSource).not.toMatch(/import\(\s*["']\.\/ai\/ai-credential-store["']\s*\)/)
     expect(mainSource).not.toMatch(/from\s+["']\.\/ai\/ai-credential-store["']/)
     expect(bootstrapSource).toMatch(/import\(\s*["']\.\/pet-chat-ai-responder["']\s*\)/)

@@ -3,7 +3,7 @@ import type {
   PetActionEditorCreatedActionGroupInput,
   PetActionEditorSuiteActionGroupInput,
 } from './pet-action-editor-model';
-import { sanitizePetAiPersona } from './pet-ai-persona';
+import { sanitizePetAiPersona } from './ai/pet-ai-persona';
 import type { PetVisualSlot } from './pet-appearance';
 import {
   type PetGalleryItem,
@@ -17,7 +17,7 @@ import {
   sanitizeRemovedActionEditorActionGroupIds,
   sanitizeRestConfig,
   sanitizeSuiteAssetRefs,
-} from './pet-preferences';
+} from './state/pet-preferences';
 
 export type PetSuitePackageAssetMime = 'image/png' | 'image/webp';
 

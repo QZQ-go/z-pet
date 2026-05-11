@@ -5,14 +5,14 @@ import {
 	type PetActionGroupSetting,
 } from "../pet-action-editor-model";
 import type { PetVisualSlot } from "../pet-appearance";
-import { getFreeActivityActionTemplateCatalog } from "../pet-applied-actions";
+import { getFreeActivityActionTemplateCatalog } from "../runtime/pet-applied-actions";
 import type { PetConsoleToastController } from "../pet-console-toast";
 import {
 	clampRestDurationMs,
 	type PetGalleryItem,
 	type PetPreferences,
 	savePetPreferences,
-} from "../pet-preferences";
+} from "../state/pet-preferences";
 import {
 	createActionEditorCreatedActionGroupId,
 	createActionEditorPickerItems,

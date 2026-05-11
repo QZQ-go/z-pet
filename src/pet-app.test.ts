@@ -2,16 +2,16 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createDefaultPetAppearanceConfig } from './pet-appearance';
-import type { PetHitTester } from './pet-hit-test';
-import { loadPetPreferences, savePetPreferences } from './pet-preferences';
+import type { PetHitTester } from './runtime/pet-hit-test';
+import { loadPetPreferences, savePetPreferences } from './state/pet-preferences';
 import {
   DEFAULT_PET_REST_CONFIG,
   PET_FLIP_TRANSITION_MS,
   PET_IDLE_REST_DELAY_JITTER_MS,
   PET_IDLE_REST_DELAY_MS,
   type PetRuntimeCommand,
-} from './pet-runtime-contract';
-import type { LogicalPointValue, PetWindowController, PetWindowResizeAnchor, PhysicalPoint } from './pet-window';
+} from './runtime/pet-runtime-contract';
+import type { LogicalPointValue, PetWindowController, PetWindowResizeAnchor, PhysicalPoint } from './shell/pet-window';
 
 const { openPetConsoleWindowMock, openPetChatWindowMock } = vi.hoisted(() => ({
   openPetConsoleWindowMock: vi.fn(async () => undefined),
@@ -30,16 +30,16 @@ const {
   createPetRuntimeImplementation: { current: null as null | ((options: any) => any) },
 }));
 
-vi.mock('./pet-console-window', () => ({
+vi.mock('./shell/pet-console-window', () => ({
   openPetConsoleWindow: openPetConsoleWindowMock,
 }));
 
-vi.mock('./pet-chat-window', () => ({
+vi.mock('./shell/pet-chat-window', () => ({
   openPetChatWindow: openPetChatWindowMock,
 }));
 
-vi.mock('./pet-runtime', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('./pet-runtime')>();
+vi.mock('./runtime/pet-runtime', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./runtime/pet-runtime')>();
 
   createPetRuntimeImplementation.current = (options) => {
     createPetRuntimeCallArgs.push(options as Record<string, unknown>);
