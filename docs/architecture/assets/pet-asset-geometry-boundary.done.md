@@ -62,7 +62,7 @@ PetVisualSlot
 - `src/asset-store/pet-image-manager.ts`：从 visual slot 解析当前 `src` / `hitTestSrc` snapshot。
 - `src/asset-store/pet-asset-registry.ts`：把 suite refs 解析成 runtime-facing image URLs。
 - `src/asset-store/pet-installed-asset-store.ts`、`src/asset-store/pet-app-data-asset-store.ts`、`src/asset-store/pet-app-data-asset-geometry.ts`：本机 user asset index、transparent bounds metadata、安装/导入阶段预计算与落盘回写边界。
-- `src/pet-preferences.ts`、`src/pet-preferences-service.ts`：suite library、active suite projection 与 local app state 边界。
+- `src/state/pet-preferences.ts`、`src/state/pet-preferences-service.ts`：suite library、active suite projection 与 local app state 边界。
 
 ## 当前状态
 
@@ -201,7 +201,7 @@ preferencesService.setActiveSuiteId(suiteId)
 3. `src/pet-app-visual-geometry.test.ts`：custom asset geometry 返回 null 时，resize overlay 使用 full-frame ratios，保存和取消保持可见。
 4. `src/pet-app.test.ts`：切换 suite 后保留 `petScale`，并触发当前 slot 的 geometry refresh。
 5. `src/asset-store/pet-asset-registry.test.ts`：system / user refs 均解析为 runtime-facing src / hitTestSrc，缺失 ref 不让 runtime 接触坏路径。
-6. 单独任务：`src/pet-ganyu-suite-import.test.ts` 覆盖中文文件名 id 唯一性，作为导入数据完整性修复，不耦合进 resize 几何改造。
+6. 单独任务：`src/suite/pet-ganyu-suite-import.test.ts` 覆盖中文文件名 id 唯一性，作为导入数据完整性修复，不耦合进 resize 几何改造。
 
 ## 实施阶段
 
@@ -243,7 +243,7 @@ installed asset store 先保存并消费 `imageSize` 与可信 `transparentBound
 
 ### Phase 5：导入数据完整性单独收口
 
-已单独修复 Ganyu 中文文件名 gallery id 碰撞，避免和 resize 几何边界改造耦合。`src/pet-ganyu-suite-import.test.ts` 覆盖 Ganyu source file name 生成的 gallery item id 与 asset id 唯一性。
+已单独修复 Ganyu 中文文件名 gallery id 碰撞，避免和 resize 几何边界改造耦合。`src/suite/pet-ganyu-suite-import.test.ts` 覆盖 Ganyu source file name 生成的 gallery item id 与 asset id 唯一性。
 
 ## Invariants
 

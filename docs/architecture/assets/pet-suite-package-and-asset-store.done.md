@@ -32,7 +32,7 @@
 当前仓库里已经出现两条不同性质的资源路径：
 
 1. `src/asset-store/pet-bundled-assets.ts` 通过 Vite 静态 import 管理系统内置素材。
-2. `src/pet-preferences.ts` 当前 `PetSuitePackage` 只导出 suite 字段，把 `appearanceSources` 作为字符串保存。
+2. `src/state/pet-preferences.ts` 当前 `PetSuitePackage` 只导出 suite 字段，把 `appearanceSources` 作为字符串保存。
 
 这对官方预置套组是可工作的：新增某个官方内置套组时，可以把图片放入 `src/assets/`，通过构建产物分发给所有用户。
 
@@ -395,7 +395,7 @@ Gallery 负责素材浏览、命名、预览和选择。它可以展示：
 
 ## 与 Preferences / App State 的边界
 
-`src/pet-preferences.ts` 当前仍是持久化编解码、默认值、sanitize 和 migration 的主要边界。长期上，它可以保存 suite library 和 asset refs，但不应保存：
+`src/state/pet-preferences.ts` 及其同目录 helper 当前仍是持久化编解码、默认值、sanitize 和 migration 的主要边界。长期上，它可以保存 suite library 和 asset refs，但不应保存：
 
 - 大体积图片内容
 - 作者本机绝对路径
@@ -440,7 +440,7 @@ Runtime 不读取 package，不理解 asset store，也不消费 suite 原始结
 
 当前已经存在的相关代码：
 
-- `src/pet-preferences.ts`：当前 `SuiteAssetRef`、`PetSuite`、`PetSuiteLibrary`、`PetGalleryItem`、`PetSuitePackage`、`PetPortableSuite`、`exportActivePetSuitePackage()`、`importPetSuitePackage()` 的事实位置。preferences / package 层已经保留 `appearanceRefs`、动作组 refs、suite gallery membership 和 AI persona；runtime 仍通过解析后的运行时配置消费可加载 URL。
+- `src/state/pet-preferences.ts`：当前 `SuiteAssetRef`、`PetSuite`、`PetSuiteLibrary`、`PetGalleryItem`、`PetSuitePackage`、`PetPortableSuite`、`exportActivePetSuitePackage()`、`importPetSuitePackage()` 的事实位置。preferences / package 层已经保留 `appearanceRefs`、动作组 refs、suite gallery membership 和 AI persona；runtime 仍通过解析后的运行时配置消费可加载 URL。
 - `src/asset-store/pet-asset-registry.ts`：当前最小 `AssetRegistry` / resolver 位置，负责把 `default-pet/<slot>` 这类 system asset id 解析成 bundled runtime URL；也支持通过调用方传入的 installed user asset registry 解析 `user:*` 逻辑 ID。真实 user asset registry 由 app data asset store 读取 index 后投影产生。
 - `src/asset-store/pet-installed-asset-store.ts`：installed user asset index 的最小纯数据边界，负责整理本机 user asset 条目、校验 user asset id / mime / size / image size，并投影出 resolver 可消费的 installed user asset registry；文件落盘、Tauri 文件 URL 转换和引用清理由 app data asset store 与 Tauri driver 承接。
 - `src/suite/pet-suite-package-manifest.ts`：portable suite package manifest 的最小纯数据边界，负责创建、解析、序列化和清洗 `.zpet` manifest，校验 package asset refs / assets / suite metadata / suite gallery membership，并把可分享套组包与本机 installed asset registry 的边界固定下来。
@@ -450,12 +450,12 @@ Runtime 不读取 package，不理解 asset store，也不消费 suite 原始结
 - `src/suite/pet-suite-package-export.ts`：portable `.zpet` export 的最小服务边界，负责从 active suite 的 appearance refs、动作组 refs 与 suite gallery space 收集 user/imported asset refs，通过注入的 export driver 读取 installed asset bytes，计算 sha256 / size / mime，生成 manifest assets 与 package asset payload，并复用 archive writer 输出 `.zpet` bytes。
 - `src/asset-store/pet-app-data-asset-store.ts`：app data asset store 的文件层编排边界，负责通过注入的 app data driver 读取 / 清洗 installed asset index，把已校验的 upload 或 imported package asset bytes 写入确定性相对路径，并同步持久化 resolver 可消费的 installed asset index；安装前会校验 PNG / WebP 文件头与图片尺寸，并把新安装 asset 的 `imageSize` 写入 index；当 driver 支持 staging 时，安装会先写入 staging，再 commit 到正式 asset path，index 持久化失败时会回滚刚 commit 的 asset 文件并清理 staging；同时提供按 `PetSuiteLibrary` 统计 user asset 引用、按 asset id 删除文件与 index 记录、以及只清理未被 suite appearance / gallery membership / 旧 src 字段引用的孤儿 asset 的 GC 入口。
 - `src/asset-store/pet-tauri-app-data-asset-store.ts` 与 `src-tauri/src/commands/app_data_assets.rs`：当前 Tauri app data driver 与 Rust command 边界，负责把 asset store 相对路径写入 `AppLocalData/pet-images/`，返回绝对文件路径，并通过 Tauri v2 `assetProtocol` / `convertFileSrc()` 生成 webview 可加载 URL；Tauri 文件层支持 `pet-images/.staging/<staging-id>/...` 临时写入、同根 `rename` commit、staging 清理，并继续拒绝路径逃逸与 symlink；`src-tauri/tauri.conf.json` 将 asset protocol scope 限制在 `$APPLOCALDATA/pet-images/**`。
-- `src/pet-preferences-service.ts`：当前 suite CRUD、active suite 切换与局部更新入口。
+- `src/state/pet-preferences-service.ts`：当前 suite CRUD、active suite 切换与局部更新入口。
 - `src/asset-store/pet-bundled-assets.ts`：系统内置素材来源，当前通过 Vite 静态 import 管理。
 - `src/pet-appearance.ts`：`PetAssetEntry`、slot binding 与 resolved asset 基础类型。
 - `src/asset-store/pet-image-manager.ts`：运行时图片解析边界。
-- `src/pet-console-app.ts`：控制台中的套组面板、图库、动作编辑素材选择入口。
-- `src/pet-gallery-preview-app.ts`：图库详情和命名写回。
+- `src/console/app.ts`：控制台中的套组面板、图库、动作编辑素材选择入口。
+- `src/gallery/pet-gallery-preview-app.ts`：图库详情和命名写回。
 - `src/gallery/pet-gallery-import.ts` 与 `src-tauri/src/commands/gallery_import.rs`：当前本机图库 reimport 入口；它是临时图库导入通道，不是 portable suite package 导入实现。
 
 当前仍缺失的长期代码边界包括：
@@ -492,7 +492,7 @@ Runtime 不读取 package，不理解 asset store，也不消费 suite 原始结
 
 更新本文档时，至少要核对以下事实是否仍然成立：
 
-- `src/pet-preferences.ts` 是否仍是 suite library 的持久化边界。
+- `src/state/pet-preferences.ts` 是否仍是 suite library 的持久化边界。
 - 是否已经引入独立 `AssetRegistry`；若有，代码位置是否补充到本文。
 - 是否已经引入 app data asset store；若有，安装路径和权限边界是否仍限制在应用私有目录。
 - `.zpet` 导入是否仍先 staging、校验、再安装。

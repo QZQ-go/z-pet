@@ -155,8 +155,8 @@ UI 文案应面向普通用户，诊断详情面向排障，但两者都必须�
 - `src/ai/ai-gateway-service.ts`：settings / credential / provider / connection diagnostics 的装配入口
 - `src/ai/ai-tauri-text-chat-runner.ts`：OpenAI-compatible native runner
 - `src-tauri/src/commands/ai.rs`：Tauri native command、provider HTTP 请求和连接测试诊断
-- `src/pet-console-app.ts`：控制台 AI 设置入口
-- `src/pet-chat-app.ts`：聊天失败摘要展示入口
+- `src/console/app.ts`：控制台 AI 设置入口
+- `src/chat/pet-chat-app.ts`：聊天失败摘要展示入口
 
 ## Invariants
 

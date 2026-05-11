@@ -1,40 +1,20 @@
 import {
-  createDefaultPetAiPersona,
-} from '../ai/pet-ai-persona';
-import {
   PREFERENCES_KEY,
 } from './pet-preferences-types';
 import {
-  clampDividerPercent,
-  clampPetScale,
-  sanitizeGalleryItems,
-  sanitizeGallerySystemItemNames,
-} from './pet-preferences-sanitizers';
+  createDefaultPetPreferences,
+} from './pet-preferences-defaults';
 import {
-  projectPreferencesFromSuiteLibrary,
-  sanitizeLocalAppState,
-} from './pet-preferences-projection';
+  sanitizePetPreferences,
+} from './pet-preferences-migration';
 import {
   createPetPreferencesSaveCandidate,
   parseStoredPetPreferencesCandidate,
 } from './pet-preferences-storage';
-import {
-  attachLegacyGalleryItemsToSuites,
-  cloneGalleryItems,
-  createFallbackSuite,
-  createNextImportedSuiteId,
-  createPortableSuite,
-  sanitizePetSuitePackage,
-  sanitizeSuiteLibrary,
-  type PetPreferencesCandidate,
-} from './pet-preferences-suite-library';
 import type {
-  ImportPetSuitePackageOptions,
   PetPreferences,
   PetPreferencesInput,
   PetPreferencesLoadOptions,
-  PetSuite,
-  PetSuitePackage,
 } from './pet-preferences-types';
 
 export {
@@ -55,6 +35,13 @@ export {
   sanitizeSuiteAssetRef,
   sanitizeSuiteAssetRefs,
 } from './pet-preferences-sanitizers';
+export {
+  sanitizePetPreferences,
+} from './pet-preferences-migration';
+export {
+  exportActivePetSuitePackage,
+  importPetSuitePackage,
+} from './pet-preferences-suite-package';
 export {
   DEFAULT_DIVIDER_PERCENT,
   DEFAULT_PET_SCALE,
@@ -105,26 +92,6 @@ export function loadPetPreferences(
   return sanitizePetPreferences(parsedCandidate);
 }
 
-export function sanitizePetPreferences(preferences: PetPreferencesCandidate): PetPreferences {
-  const fallbackSuite = createFallbackSuite(preferences);
-  const localAppState = sanitizeLocalAppState(preferences.localAppState, {
-    petScale: clampPetScale(preferences.petScale),
-    galleryItems: sanitizeGalleryItems(preferences.galleryItems),
-    gallerySystemItemNames: sanitizeGallerySystemItemNames(preferences.gallerySystemItemNames),
-    dividerPercent: clampDividerPercent(preferences.dividerPercent),
-  });
-  const legacyGalleryItems = [
-    ...sanitizeGalleryItems(preferences.galleryItems),
-    ...localAppState.galleryItems,
-  ];
-  const suiteLibrary = attachLegacyGalleryItemsToSuites(
-    sanitizeSuiteLibrary(preferences.suiteLibrary, fallbackSuite, preferences.installedAssetRegistry),
-    legacyGalleryItems,
-  );
-
-  return projectPreferencesFromSuiteLibrary(suiteLibrary, localAppState);
-}
-
 export function savePetPreferences(
   storage: Pick<Storage, 'getItem' | 'setItem'>,
   preferences: PetPreferencesInput,
@@ -139,53 +106,4 @@ export function savePetPreferences(
   } catch {
     // Persisting preferences is best-effort; runtime state should still update.
   }
-}
-
-export function exportActivePetSuitePackage(preferences: PetPreferences): PetSuitePackage {
-  const activeSuite = preferences.suiteLibrary.suites.find((suite) => suite.id === preferences.suiteLibrary.activeSuiteId)
-    ?? preferences.suiteLibrary.suites[0]
-    ?? createFallbackSuite(preferences);
-
-  return {
-    format: 'z-pet-suite',
-    version: 1,
-    suite: createPortableSuite(activeSuite),
-  };
-}
-
-export function importPetSuitePackage(
-  preferences: PetPreferences,
-  suitePackage: unknown,
-  options: ImportPetSuitePackageOptions = {},
-): PetPreferences | null {
-  const portableSuite = sanitizePetSuitePackage(suitePackage, options.installedAssetRegistry);
-
-  if (!portableSuite) {
-    return null;
-  }
-
-  const importedSuite: PetSuite = {
-    id: createNextImportedSuiteId(preferences.suiteLibrary.suites),
-    ...portableSuite,
-    aiPersona: options.trustImportedPersona
-      ? portableSuite.aiPersona
-      : createDefaultPetAiPersona(),
-    galleryItems: cloneGalleryItems(portableSuite.galleryItems),
-  };
-
-  return sanitizePetPreferences({
-    ...preferences,
-    suiteLibrary: {
-      activeSuiteId: preferences.suiteLibrary.activeSuiteId,
-      suites: [
-        ...preferences.suiteLibrary.suites,
-        importedSuite,
-      ],
-    },
-    localAppState: preferences.localAppState,
-  });
-}
-
-function createDefaultPetPreferences(): PetPreferences {
-  return sanitizePetPreferences({});
 }

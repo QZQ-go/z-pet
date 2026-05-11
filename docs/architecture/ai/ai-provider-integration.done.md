@@ -59,7 +59,7 @@
 - `src/ai/ai-gateway-service.ts`
 - `src/ai/ai-sdk-text-stream-runner.ts`
 - `src/ai/ai-tauri-text-chat-runner.ts`
-- `src/pet-chat-ai-responder.ts`
+- `src/chat/pet-chat-ai-responder.ts`
 - `src-tauri/src/commands/ai.rs`
 
 ### Provider Registry

@@ -70,12 +70,12 @@ Host Shell / Windowing 负责“Web 前端如何被桌面宿主承载，以及�
 
 ### 3. 前端窗口控制器与多窗口入口
 
-- `src/pet-window.ts`
-- `src/pet-console-window.ts`
-- `src/pet-chat-window.ts`
-- `src/pet-gallery-preview-window.ts`
+- `src/shell/pet-window.ts`
+- `src/shell/pet-console-window.ts`
+- `src/shell/pet-chat-window.ts`
+- `src/shell/pet-gallery-preview-window.ts`
 
-`src/pet-window.ts` 是主桌宠窗口的前端控制器，负责把 Tauri window API 收口成应用可消费的接口，包括：
+`src/shell/pet-window.ts` 是主桌宠窗口的前端控制器，负责把 Tauri window API 收口成应用可消费的接口，包括：
 
 - 切换 click-through / interactive 状态
 - 聚焦主窗口
@@ -87,7 +87,7 @@ Host Shell / Windowing 负责“Web 前端如何被桌面宿主承载，以及�
 - 显示隐藏启动的主窗口
 - 通过 `read_pet_window_state` / `write_pet_window_state` 读取和写入 shell 层主窗口坐标状态
 
-`src/pet-console-window.ts`、`src/pet-chat-window.ts` 和 `src/pet-gallery-preview-window.ts` 负责创建或聚焦独立窗口。它们应只处理窗口 label、URL、尺寸、装饰、聚焦与浏览器 fallback，不应承接对应窗口内部的业务状态。
+`src/shell/pet-console-window.ts`、`src/shell/pet-chat-window.ts` 和 `src/shell/pet-gallery-preview-window.ts` 负责创建或聚焦独立窗口。它们应只处理窗口 label、URL、尺寸、装饰、聚焦与浏览器 fallback，不应承接对应窗口内部的业务状态。
 
 ### 4. Rust 原生命令与本机资源边界
 
@@ -129,10 +129,10 @@ Rust 层注册前端可调用命令。与 Host Shell / Windowing 直接相关的
 
 | Window label | 入口语义 | 主要创建 / 装配文件 |
 | --- | --- | --- |
-| `main` | 主桌宠窗口 | `src/pet-app.ts`、`src/pet-window.ts`、`src-tauri/tauri.conf.json` |
-| `pet-console` | 独立控制台 / 长期 authoring 表面 | `src/pet-console-window.ts`、`src/pet-console-app.ts` |
-| `pet-chat` | AI 聊天窗口 | `src/pet-chat-window.ts`、`src/pet-chat-app.ts` |
-| `pet-gallery-preview` | 图库素材预览窗口 | `src/pet-gallery-preview-window.ts`、`src/pet-gallery-preview-app.ts` |
+| `main` | 主桌宠窗口 | `src/pet-app.ts`、`src/shell/pet-window.ts`、`src-tauri/tauri.conf.json` |
+| `pet-console` | 独立控制台 / 长期 authoring 表面 | `src/shell/pet-console-window.ts`、`src/console/app.ts` |
+| `pet-chat` | AI 聊天窗口 | `src/shell/pet-chat-window.ts`、`src/chat/pet-chat-app.ts` |
+| `pet-gallery-preview` | 图库素材预览窗口 | `src/shell/pet-gallery-preview-window.ts`、`src/gallery/pet-gallery-preview-app.ts` |
 
 长期约束：
 

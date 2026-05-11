@@ -120,7 +120,7 @@
 1. `Suite Library`：保存本机拥有的套组集合、当前激活套组，以及套组级持久数据
 2. `Local App State`：保存窗口、布局、临时 UI 和本机使用习惯
 
-`src/pet-preferences.ts` 仍应是持久化编解码、默认值、sanitize 和 migration 的主要边界；`src/pet-preferences-service.ts` 仍应是应用内快照、订阅和局部更新的主要边界。主窗口、控制台和图库预览只应通过这些边界消费或更新配置，不应各自拼装整份套组事实。
+`src/state/pet-preferences.ts` 及其同目录 helper 仍应是持久化编解码、默认值、sanitize 和 migration 的主要边界；`src/state/pet-preferences-service.ts` 仍应是应用内快照、订阅和局部更新的主要边界。主窗口、控制台和图库预览只应通过这些边界消费或更新配置，不应各自拼装整份套组事实。
 
 ## 与 Pet Runtime 的边界
 
@@ -247,14 +247,14 @@ AI 能力必须拆分为两类配置：
 
 当前套组实现已经落地在统一 suite library 模型上。相关现有边界如下：
 
-- `src/pet-preferences.ts`：`PetSuite`、`PetSuiteLibrary`、suite-scoped `galleryItems`、AI persona、package import/export、默认值、sanitize 和兼容旧字段的主要事实位置。
-- `src/pet-preferences-service.ts`：应用内偏好设置快照、订阅、局部更新和回写；负责 suite CRUD、active suite 切换、图库 membership 更新、动作组编辑写回与删除护栏。
+- `src/state/pet-preferences.ts` 及其同目录 helper：`PetSuite`、`PetSuiteLibrary`、suite-scoped `galleryItems`、AI persona、package import/export、默认值、sanitize 和兼容旧字段的主要事实位置。
+- `src/state/pet-preferences-service.ts`：应用内偏好设置快照、订阅、局部更新和回写；负责 suite CRUD、active suite 切换、图库 membership 更新、动作组编辑写回与删除护栏。
 - `src/pet-app.ts`：主桌宠窗口把 active suite 投影为 runtime-facing config。
-- `src/pet-console-app.ts`：控制台套组管理、动作编辑、图库展示、AI/persona 设置与 `.zpet` 导入导出入口。
+- `src/console/app.ts`：控制台套组管理、动作编辑、图库展示、AI/persona 设置与 `.zpet` 导入导出入口。
 - `src/suite/pet-action-editor-model.ts`：动作组的控制台可编辑投影。
 - `src/suite/pet-suite-package-manifest.ts`、`src/suite/pet-suite-package-export.ts`、`src/suite/pet-suite-package-import.ts`：portable `.zpet` manifest、导出 archive、导入 staging 与 suite gallery membership 恢复边界。
 - `src/asset-store/pet-app-data-asset-store.ts`、`src/asset-store/pet-tauri-app-data-asset-store.ts`、`src-tauri/src/commands/app_data_assets.rs`、`src-tauri/src/commands/window.rs`：app data asset store、Tauri 文件写入 / staging / asset protocol 与原生命令边界。
-- `src/pet-gallery-preview-app.ts`：图库预览与命名写回。
+- `src/gallery/pet-gallery-preview-app.ts`：图库预览与命名写回。
 - `src/gallery/pet-gallery-import.ts`：前端侧本机图库导入封装。
 - `src/asset-store/pet-bundled-assets.ts`：系统内置素材来源。
 - `docs/architecture/ai/ai-gateway.done.md`：AI 接入总边界。

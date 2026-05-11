@@ -26,10 +26,10 @@
 `index.html` -> `src/main.ts` -> `src/bootstrap/*-view.ts` -> 根据 `view` 参数选择：
 
 - 无 `view`：进入 `src/pet-app.ts`，作为主桌宠窗口装配入口
-- `view=console`：进入 `src/bootstrap/console-view.ts`，再装配 `src/pet-console-bootstrap.ts` / `src/pet-console-app.ts`，作为独立控制台窗口装配入口
-- `view=chat`：进入 `src/bootstrap/chat-view.ts`，再装配 `src/pet-chat-bootstrap.ts` / `src/pet-chat-app.ts`，作为 AI 聊天窗口装配入口；它消费 `AI Gateway` 输出的规范化聊天事件，不拥有 provider、凭据或运行时动作调度
-- `view=gallery-preview`：进入 `src/bootstrap/gallery-preview-view.ts`，再装配 `src/pet-gallery-preview-app.ts`，作为独立图库预览入口；它只承接图库图片详情、缩放、命名编辑与跨窗口同步
-- `view=playground`：进入 `src/bootstrap/playground-view.ts`，再装配 `src/pet-playground-app.ts`，作为浏览器隔离的 UI / demo 试验场；它不是正式桌宠运行时或长期 authoring 表面，不能反向定义 runtime、suite、preferences 或 control surface 的 canonical contract
+- `view=console`：进入 `src/bootstrap/console-view.ts`，再装配 `src/bootstrap/console-app.ts` / `src/console/app.ts`，作为独立控制台窗口装配入口
+- `view=chat`：进入 `src/bootstrap/chat-view.ts`，再装配 `src/chat/pet-chat-bootstrap.ts` / `src/chat/pet-chat-app.ts`，作为 AI 聊天窗口装配入口；它消费 `AI Gateway` 输出的规范化聊天事件，不拥有 provider、凭据或运行时动作调度
+- `view=gallery-preview`：进入 `src/bootstrap/gallery-preview-view.ts`，再装配 `src/gallery/pet-gallery-preview-app.ts`，作为独立图库预览入口；它只承接图库图片详情、缩放、命名编辑与跨窗口同步
+- `view=playground`：进入 `src/bootstrap/playground-view.ts`，再装配 `src/playground/pet-playground-app.ts`，作为浏览器隔离的 UI / demo 试验场；它不是正式桌宠运行时或长期 authoring 表面，不能反向定义 runtime、suite、preferences 或 control surface 的 canonical contract
 
 主桌宠窗口内部会把控制入口、应用状态、运行时、窗口控制器与视觉框架控制器组合起来；独立控制台窗口则以应用状态 / 偏好设置边界中整理出的当前激活套组为共享配置来源，负责当前桌宠长期定制，并承接动作组层级当前稳定开放的编辑范围：素材、时长与动作模板。AI 聊天、图库预览和 playground 都是辅助入口：前两者是可由主窗口或控制台打开的独立 surface，playground 仅服务开发期隔离验证。
 
@@ -41,11 +41,11 @@
 
 当前主要代码位置：
 
-- `src/pet-preferences.ts`
-- `src/pet-appearance-preferences.ts`
+- `src/state/pet-preferences.ts`
+- `src/state/pet-appearance-preferences.ts`
 - `src/pet-app.ts`
-- `src/pet-console-app.ts`
-- `src/pet-control-surface-settings.ts`
+- `src/console/app.ts`
+- `src/state/pet-control-surface-settings.ts`
 
 长期目标不是让这些文件继续共同拥有整份配置对象，而是逐步收敛成：
 
@@ -61,12 +61,12 @@
 
 当前主要代码位置：
 
-- `src/pet-runtime.ts`
-- `src/pet-runtime-renderer.ts`
-- `src/pet-runtime-contract.ts`
-- `src/pet-state.ts`
+- `src/runtime/pet-runtime.ts`
+- `src/runtime/pet-runtime-renderer.ts`
+- `src/runtime/pet-runtime-contract.ts`
+- `src/runtime/pet-state.ts`
 - `src/pet-appearance.ts`
-- `src/pet-stage.ts`
+- `src/runtime/pet-stage.ts`
 
 运行时只消费已经整理好的配置，不直接拥有偏好设置的存储流程。
 
@@ -77,8 +77,8 @@
 当前主要代码位置：
 
 - `src/pet-control-surface.ts`
-- `src/pet-console-app.ts`
-- `src/pet-console-window.ts`
+- `src/console/app.ts`
+- `src/shell/pet-console-window.ts`
 - `src/pet-app.ts`
 
 控制面负责菜单、控制台导航、临时编辑入口与动作分发；其中独立控制台是当前默认的长期 authoring 表面，但控制面本身不应承担整份偏好设置对象的长期所有权，也不拥有桌宠整体行为主线。
@@ -91,10 +91,10 @@
 
 当前主要代码位置：
 
-- `src/pet-window.ts`
-- `src/pet-console-window.ts`
-- `src/pet-chat-window.ts`
-- `src/pet-gallery-preview-window.ts`
+- `src/shell/pet-window.ts`
+- `src/shell/pet-console-window.ts`
+- `src/shell/pet-chat-window.ts`
+- `src/shell/pet-gallery-preview-window.ts`
 - `src-tauri/src/commands/window.rs`
 - `src-tauri/src/lib.rs`
 - `src-tauri/tauri.conf.json`
@@ -115,10 +115,10 @@
 - `src/ai/ai-credential-store.ts`
 - `src/ai/ai-tauri-credential-persistence.ts`
 - `src/ai/ai-settings-store.ts`
-- `src/pet-chat-ai-responder.ts`
-- `src/pet-chat-history-store.ts`
-- `src/pet-chat-app.ts`
-- `src/pet-console-app.ts` 的 `AI 设置` section
+- `src/chat/pet-chat-ai-responder.ts`
+- `src/chat/pet-chat-history-store.ts`
+- `src/chat/pet-chat-app.ts`
+- `src/console/app.ts` 的 `AI 设置` section
 - `src-tauri/src/commands/ai.rs` 的 AI local credentials command 与 legacy keychain command
 
 ## 关键依赖规则
@@ -137,7 +137,7 @@
 - `src/main.ts`：只做 `view` 路由，把主桌宠、控制台、AI 聊天、图库预览与浏览器 playground 分派到对应 `src/bootstrap/*-view.ts`
 - `src/bootstrap/*.ts`：入口装配层，收口 view 路由后的延迟加载、共享上下文与辅助参数
 - `src/pet-app.ts`：主桌宠的组合根，负责连接运行时、控制入口、窗口控制、视觉框架控制器与偏好设置回流
-- `src/pet-console-app.ts`：独立控制台界面的交互装配入口，作为当前默认的长期 authoring 表面，负责跨面板状态串联、偏好设置订阅与控制台各 panel helper 的组合
+- `src/console/app.ts`：独立控制台界面的交互装配入口，作为当前默认的长期 authoring 表面，负责跨面板状态串联、偏好设置订阅与控制台各 panel helper 的组合
 - `src/console/action-editor.ts`：控制台动作编辑面板 helper，承接动作组列表卡片、图片 picker、创建动作组表单 HTML、picker / 列表子树交互、once preview 生命周期和局部 view model / panel state 推导
 - `src/console/action-editor-panel.ts`：控制台动作编辑面板交互 helper，承接 assets 页状态机、动作组卡片设置保存和图库 catalog 适配
 - `src/console/action-editor-create-group-panel.ts`：控制台动作编辑创建动作组支线交互 helper，承接创建动作组入口、表单、create-group picker、提交与偏好写回
@@ -152,42 +152,42 @@
 - `src/console/rendering.ts`：控制台共享的 HTML escape 与时长格式化等基础渲染辅助
 - `src/console/suite-panel.ts`：控制台套组面板交互 helper，承接套组导入、导出、切换、删除确认与菜单收合
 - `src/console/suite-package-actions.ts`：控制台默认 `.zpet` 套组包导入导出适配与浏览器下载 helper
-- `src/pet-chat-app.ts`：AI 聊天窗口 UI，作为聊天 surface 消费规范化聊天事件；provider、凭据和连接诊断边界仍归 `AI Gateway` 与控制台 AI 设置承接
-- `src/pet-gallery-preview-app.ts`：独立图库预览界面
-- `src/pet-playground-app.ts`：浏览器隔离 playground shell，只承载临时 UI demo、样式验证和小交互试验，不作为生产运行时入口或默认 authoring 表面
+- `src/chat/pet-chat-app.ts`：AI 聊天窗口 UI，作为聊天 surface 消费规范化聊天事件；provider、凭据和连接诊断边界仍归 `AI Gateway` 与控制台 AI 设置承接
+- `src/gallery/pet-gallery-preview-app.ts`：独立图库预览界面
+- `src/playground/pet-playground-app.ts`：浏览器隔离 playground shell，只承载临时 UI demo、样式验证和小交互试验，不作为生产运行时入口或默认 authoring 表面
 
 ### 应用状态与偏好设置
 
-- `src/pet-preferences.ts`：偏好设置的持久化编解码、默认值、sanitize 与旧路径 re-export 边界
-- `src/pet-preferences-types.ts`：偏好设置 schema / type 定义与共享常量
-- `src/pet-preferences-service.ts`：in-memory preferences service，对主窗口、控制台和图库预览提供共享配置快照、订阅与局部写回入口
-- `src/pet-preferences-service-state.ts`：preferences service 内部的 active suite 更新、复制、删除、图库投影与 snapshot clone helper
-- `src/pet-appearance-preferences.ts`：主窗口与控制台共享的素材覆写辅助
-- `src/pet-control-surface-settings.ts`：主窗口内嵌设置残留路径的状态编排桥接
+- `src/state/pet-preferences.ts`：偏好设置的持久化编解码、默认值、sanitize 与旧路径 re-export 边界
+- `src/state/pet-preferences-types.ts`：偏好设置 schema / type 定义与共享常量
+- `src/state/pet-preferences-service.ts`：in-memory preferences service，对主窗口、控制台和图库预览提供共享配置快照、订阅与局部写回入口
+- `src/state/pet-preferences-service-state.ts`：preferences service 内部的 active suite 更新、复制、删除、图库投影与 snapshot clone helper
+- `src/state/pet-appearance-preferences.ts`：主窗口与控制台共享的素材覆写辅助
+- `src/state/pet-control-surface-settings.ts`：主窗口内嵌设置残留路径的状态编排桥接
 - `src/pet-layout.ts`：主窗口布局合同与窗口尺寸推导
 
 后续维护桌宠套组时，应继续沿用 `docs/architecture/state/pet-suite-profile-boundary.done.md` 与 `docs/architecture/state/pet-suite-gallery-space.done.md` 的分层：套组数据和套组图库空间随桌宠切换、复制、导入和导出；窗口布局、主桌宠窗口位置、临时 UI 草稿、本机图库浏览偏好和敏感凭据留在本机应用状态或凭据边界。
 
 ### 运行时与渲染
 
-- `src/pet-runtime.ts`：运行时核心，处理模式切换、休息循环、交互性同步与运行时命令
-- `src/pet-runtime-renderer.ts`：运行时渲染器，负责舞台 class、双面翻牌与当前可见素材同步
-- `src/pet-runtime-contract.ts`：运行时命令与默认节奏配置
-- `src/pet-state.ts`：桌宠模式模型
-- `src/pet-stage.ts`：舞台 DOM 渲染
-- `src/pet-hit-test.ts`、`src/asset-store/pet-geometry.ts`：命中区域与视觉几何辅助
-- `src/pet-feedback-target.ts`：把点击位置翻译为反馈语义目标
+- `src/runtime/pet-runtime.ts`：运行时核心，处理模式切换、休息循环、交互性同步与运行时命令
+- `src/runtime/pet-runtime-renderer.ts`：运行时渲染器，负责舞台 class、双面翻牌与当前可见素材同步
+- `src/runtime/pet-runtime-contract.ts`：运行时命令与默认节奏配置
+- `src/runtime/pet-state.ts`：桌宠模式模型
+- `src/runtime/pet-stage.ts`：舞台 DOM 渲染
+- `src/runtime/pet-hit-test.ts`、`src/asset-store/pet-geometry.ts`：命中区域与视觉几何辅助
+- `src/runtime/pet-feedback-target.ts`：把点击位置翻译为反馈语义目标
 - `src/asset-store/pet-visual-frame.ts`：管理视觉边界异步加载与 resize overlay 对齐
 
 ### 控制与导航入口
 
 - `src/pet-control-surface.ts`：右键菜单、缩放编辑、设置入口与动作分发
-- `src/pet-console-window.ts`：打开或聚焦独立控制台窗口
-- `src/pet-chat-window.ts`：打开或聚焦 AI 聊天窗口
-- `src/pet-gallery-preview-window.ts`：打开或聚焦图库预览窗口
-- `src/pet-playground-app.ts`：浏览器 playground 入口；不由 Tauri window helper 打开，也不属于控制面默认导航目标
+- `src/shell/pet-console-window.ts`：打开或聚焦独立控制台窗口
+- `src/shell/pet-chat-window.ts`：打开或聚焦 AI 聊天窗口
+- `src/shell/pet-gallery-preview-window.ts`：打开或聚焦图库预览窗口
+- `src/playground/pet-playground-app.ts`：浏览器 playground 入口；不由 Tauri window helper 打开，也不属于控制面默认导航目标
 - `src/pet-app.ts`：把主窗口控制入口接到运行时与共享配置
-- `src/pet-console-app.ts`：独立控制台窗口的长期 authoring 交互装配
+- `src/console/app.ts`：独立控制台窗口的长期 authoring 交互装配
 - `src/console/action-editor.ts`：控制台动作编辑面板的卡片、picker、创建动作组 HTML、列表子树交互与 preview 生命周期 helper
 - `src/console/action-editor-panel.ts`：控制台动作编辑面板的 assets 页状态机、卡片设置保存与图库 catalog 适配 helper
 - `src/console/action-editor-create-group-panel.ts`：控制台动作编辑创建动作组支线的入口、表单、picker 与提交 helper
@@ -196,14 +196,14 @@
 - `src/console/panels.ts`：控制台 suite / gallery / nav / metrics 等已下沉的面板渲染 helper
 - `src/console/suite-panel.ts`：控制台套组面板导入 / 导出 / 切换 / 删除交互 helper
 - `src/console/traits-panel.ts`：控制台桌宠属性面板控件读写和 AI persona 写回 helper
-- `src/pet-chat-app.ts`：AI 聊天窗口 UI，消费规范化聊天事件
-- `src/pet-chat-ai-responder.ts`：聊天 UI 到 AI Gateway 的 responder 适配层
-- `src/pet-chat-history-store.ts`：聊天历史的本地持久化编解码、sanitize、版本化 snapshot 与 Storage 边界；只保存用户可见消息和低敏元数据，不保存凭据或 provider 原始响应
+- `src/chat/pet-chat-app.ts`：AI 聊天窗口 UI，消费规范化聊天事件
+- `src/chat/pet-chat-ai-responder.ts`：聊天 UI 到 AI Gateway 的 responder 适配层
+- `src/chat/pet-chat-history-store.ts`：聊天历史的本地持久化编解码、sanitize、版本化 snapshot 与 Storage 边界；只保存用户可见消息和低敏元数据，不保存凭据或 provider 原始响应
 
 ### Tauri 壳层
 
-- `src/pet-window.ts`：前端侧窗口控制器封装
-- `src/pet-console-window.ts`、`src/pet-chat-window.ts`、`src/pet-gallery-preview-window.ts`：独立窗口创建、聚焦与浏览器 fallback
+- `src/shell/pet-window.ts`：前端侧窗口控制器封装
+- `src/shell/pet-console-window.ts`、`src/shell/pet-chat-window.ts`、`src/shell/pet-gallery-preview-window.ts`：独立窗口创建、聚焦与浏览器 fallback
 - `src-tauri/src/lib.rs`：Tauri 命令注册入口
 - `src-tauri/src/commands/window.rs`：原生 app 激活、光标位置与应用退出等窗口相关原生命令
 - `src-tauri/src/commands/app_data_assets.rs`：app data asset 文件与 staging 相关命令
@@ -238,8 +238,8 @@
 这件事的目标不是改架构方向，而是把已经确认的边界搬进目录结构里：
 
 - `src/main.ts` 继续变薄，只保留入口路由
-- `src/pet-console-app.ts` 已开始作为最优先拆分对象按控制台 surface 下沉；当前已形成 `src/console/panels.ts`、`src/console/action-editor.ts`、`src/console/action-editor-panel.ts`、`src/console/action-editor-create-group-panel.ts`、`src/console/ai-settings.ts`、`src/console/ai-settings-panel.ts`、`src/console/divider-panel.ts`、`src/console/gallery-panel.ts`、`src/console/parameters-panel.ts`、`src/console/persona.ts`、`src/console/traits-panel.ts`、`src/console/rendering.ts`、`src/console/suite-panel.ts` 与 `src/console/suite-package-actions.ts`，后续继续拆剩余事件绑定
-- `src/pet-preferences.ts` 保留聚合入口；类型 / 常量已下沉到 `src/pet-preferences-types.ts`，preferences service 的 suite 状态 helper 已下沉到 `src/pet-preferences-service-state.ts`
+- `src/console/app.ts` 已开始作为最优先拆分对象按控制台 surface 下沉；当前已形成 `src/console/panels.ts`、`src/console/action-editor.ts`、`src/console/action-editor-panel.ts`、`src/console/action-editor-create-group-panel.ts`、`src/console/ai-settings.ts`、`src/console/ai-settings-panel.ts`、`src/console/divider-panel.ts`、`src/console/gallery-panel.ts`、`src/console/parameters-panel.ts`、`src/console/persona.ts`、`src/console/traits-panel.ts`、`src/console/rendering.ts`、`src/console/suite-panel.ts` 与 `src/console/suite-package-actions.ts`，后续继续拆剩余事件绑定
+- `src/state/pet-preferences.ts` 保留聚合入口；类型 / 常量已下沉到 `src/state/pet-preferences-types.ts`，preferences service 的 suite 状态 helper 已下沉到 `src/state/pet-preferences-service-state.ts`
 - `src-tauri/src/lib.rs` 只保留 handler 注册，具体命令在 `src-tauri/src/commands/*`
 
 更完整的拆分建议、推荐目录形状和迁移顺序见 `docs/architecture/codebase-organization.doing.md`。

@@ -30,7 +30,7 @@
 - 动作卡片上的播放类型仍显示 `单次播放`。
 - action editor model、动作组 contract、持久化选择和 runtime-consumable fact 仍保持 `once`。
 - preview action phase 应输出 `data-pet-playback-mode="once"`，而不是把 once 转成 `loop`。
-- action phase 的时长来自 `src/pet-motion-contract.ts` 中的 once duration / preset requirement，不应为了拉长间隔而整体放慢动作。
+- action phase 的时长来自 `src/runtime/pet-motion-contract.ts` 中的 once duration / preset requirement，不应为了拉长间隔而整体放慢动作。
 - idle hold 是 preview-only 节奏，不属于 scheduler、orchestrator 或真实 runtime state。
 
 ## 为什么不用 CSS infinite cadence
@@ -46,12 +46,12 @@
 
 ## 当前代码落点
 
-- `src/pet-console-app.ts`
+- `src/console/app.ts`
   - 渲染 runtime preview DOM。
   - 给 once preview 保留 preview-only 的 `data-action-editor-preview-action-id` / `data-action-editor-preview-effect-presets`，用于后续重新挂回 action phase。
   - 在控制台挂载和局部重绘后 armed preview lifecycle timer。
   - action phase 结束时清掉 `data-pet-applied-action-id`、`data-pet-playback-mode`、`data-pet-effect-presets`，并把 preview stage 标记回 idle。
-- `src/pet-motion-contract.ts`
+- `src/runtime/pet-motion-contract.ts`
   - 持有 motion preset once duration 与 required duration 计算。
   - preview lifecycle 只消费这些 duration，不重新定义 CSS duration。
 - `src/styles.css`

@@ -24,13 +24,13 @@
 ## 当前代码位置
 
 - `src/pet-control-surface.ts`：主桌宠窗口内的控制入口与命令分发
-- `src/pet-console-app.ts`：独立控制台界面，当前既是控制表面也是偏好设置编辑面
-- `src/pet-console-window.ts`：打开或复用控制台窗口
-- `src/pet-chat-window.ts`：打开或复用 AI 聊天窗口
-- `src/pet-gallery-preview-window.ts`：打开或复用图库预览窗口
+- `src/console/app.ts`：独立控制台界面，当前既是控制表面也是偏好设置编辑面
+- `src/shell/pet-console-window.ts`：打开或复用控制台窗口
+- `src/shell/pet-chat-window.ts`：打开或复用 AI 聊天窗口
+- `src/shell/pet-gallery-preview-window.ts`：打开或复用图库预览窗口
 - `src/pet-app.ts`：把控制面与运行时、窗口控制器接起来
 
-说明：`src/pet-control-surface-settings.ts` 仍然存在，但它是主窗口内嵌设置残留路径的桥接协作者，不应再被当作控制面长期扩展方向的核心事实来源。
+说明：`src/state/pet-control-surface-settings.ts` 仍然存在，但它是主窗口内嵌设置残留路径的桥接协作者，不应再被当作控制面长期扩展方向的核心事实来源。
 
 ## 当前负责的事情
 

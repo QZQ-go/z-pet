@@ -42,9 +42,12 @@
 
 ## 当前代码位置
 
-- `src/state/pet-preferences.ts`：持久化编解码 public façade、默认值入口、兼容旧字段，并继续作为旧导入路径的 re-export 入口
+- `src/state/pet-preferences.ts`：持久化读取 / 保存和 public re-export 聚合入口
 - `src/state/pet-preferences-types.ts`：`PetPreferences`、`PetSuite`、图库项、套组 package 等 schema / type 定义与共享常量
 - `src/state/pet-preferences-sanitizers.ts`：偏好设置 clamp、sanitize 与旧字段兼容 helper
+- `src/state/pet-preferences-defaults.ts`：默认 preferences 创建入口
+- `src/state/pet-preferences-migration.ts`：preferences sanitize / migration assembly 入口
+- `src/state/pet-preferences-suite-package.ts`：active suite package import / export façade
 - `src/state/pet-preferences-suite-library.ts`：suite library sanitize、旧图库迁移、suite clone helper 与 portable `.zpet` package codec
 - `src/state/pet-preferences-projection.ts`：active suite 投影、local app state sanitize 与保存前 local app state 同步 helper
 - `src/state/pet-preferences-storage.ts`：持久化 JSON 兼容解析、旧字段 migration candidate 组装与保存前 candidate 组装 helper
@@ -52,17 +55,17 @@
 - `src/state/pet-preferences-service-state.ts`：preferences service 内部的 active suite 更新、复制、删除、图库投影与 snapshot clone helper
 - `src/state/pet-appearance-preferences.ts`：appearance override 的共享辅助
 - `src/pet-app.ts`：主窗口侧对共享偏好设置的加载、监听与回流
-- `src/pet-console-app.ts`：控制台侧对共享偏好设置的编辑与回流
+- `src/console/app.ts`：控制台侧对共享偏好设置的编辑与回流
 - `src/state/pet-control-surface-settings.ts`：主窗口内嵌设置残留路径的桥接协作者
 
 ## 当前边界判断
 
-当前项目已经有一个明确的共享配置入口：`src/state/pet-preferences.ts`。它在“读取 / 保存 / sanitize”这一层是统一的，这是当前架构的优点。当前也已经形成 `src/state/pet-preferences-service.ts` 作为 in-memory service，并把 service 内部的 active suite 状态 helper 下沉到 `src/state/pet-preferences-service-state.ts`，suite library / portable package helper 下沉到 `src/state/pet-preferences-suite-library.ts`，active suite / local app state projection helper 下沉到 `src/state/pet-preferences-projection.ts`，storage candidate helper 下沉到 `src/state/pet-preferences-storage.ts`。
+当前项目已经有一个明确的共享配置入口：`src/state/pet-preferences.ts`。它在“读取 / 保存 / public re-export”这一层是统一的，这是当前架构的优点。当前也已经形成 `src/state/pet-preferences-service.ts` 作为 in-memory service，并把 service 内部的 active suite 状态 helper 下沉到 `src/state/pet-preferences-service-state.ts`，suite library / portable package helper 下沉到 `src/state/pet-preferences-suite-library.ts`，active suite / local app state projection helper 下沉到 `src/state/pet-preferences-projection.ts`，storage candidate helper 下沉到 `src/state/pet-preferences-storage.ts`，default preferences 下沉到 `src/state/pet-preferences-defaults.ts`，sanitize / migration assembly 下沉到 `src/state/pet-preferences-migration.ts`，active suite package import / export façade 下沉到 `src/state/pet-preferences-suite-package.ts`。
 
 但当前代码仍然存在一个需要持续收敛的问题：
 
-- `src/pet-app.ts`、`src/pet-console-app.ts` 和 `src/pet-control-surface-settings.ts` 仍然共同拥有整份偏好设置对象的不同片段
-- 局部字段写回已优先经由 `src/state/pet-preferences-service.ts`，但 codec 内部仍需要继续拆分 migration 和 public package façade 等职责
+- `src/pet-app.ts`、`src/console/app.ts` 和 `src/state/pet-control-surface-settings.ts` 仍然共同拥有整份偏好设置对象的不同片段
+- 局部字段写回已优先经由 `src/state/pet-preferences-service.ts`，但主窗口和控制台仍会消费较宽的 preferences snapshot
 - 某些 clamp / default helper 也被领域模块直接引用，导致“偏好设置 helper”与“领域规则 helper”开始混在一起
 - 主桌宠窗口位置已经从偏好设置迁到 Host Shell app data；preferences 中的旧字段仍保留 sanitize 和 clone 支持，用于旧数据迁移与兼容读取
 
@@ -162,7 +165,7 @@
 更新本文档时，至少要核对以下事实是否仍然成立：
 
 - `PetPreferences` 是否仍表示长期共享配置
-- `src/state/pet-preferences.ts` 是否仍只承接 public façade、编解码装配和 migration 入口
+- `src/state/pet-preferences.ts` 是否仍只承接 public re-export 与读取 / 保存装配入口
 - 是否已经出现独立的 preferences service；若有，本文是否已写明它的职责
 - 是否已经出现正式的 suite library；若有，本文是否已说明它与 `pet-suite-profile-boundary.done.md` 的关系
 - `galleryItems` 是否仍只是 active suite gallery projection / migration helper，而不是重新变成全局图库事实源

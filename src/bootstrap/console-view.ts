@@ -1,5 +1,5 @@
 import { BUNDLED_SYSTEM_GALLERY_ITEMS } from "../asset-store/pet-bundled-assets";
-import { mountDefaultPetConsoleApp } from "../pet-console-bootstrap";
+import { mountDefaultPetConsoleApp } from "./console-app";
 import { createDefaultPetBootstrapContext } from "./default-pet-context";
 
 async function runBundledSuiteImportFromUrl(params: URLSearchParams): Promise<void> {
