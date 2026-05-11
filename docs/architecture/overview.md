@@ -137,6 +137,7 @@
 - `src/bootstrap/*.ts`：入口装配层，收口 view 路由后的延迟加载、共享上下文与辅助参数
 - `src/pet-app.ts`：主桌宠的组合根，负责连接运行时、控制入口、窗口控制、视觉框架控制器与偏好设置回流
 - `src/pet-console-app.ts`：独立控制台界面的交互装配入口，作为当前默认的长期 authoring 表面，负责动作组层级的稳定编辑投影、事件绑定与对共享偏好设置的写回
+- `src/console/action-editor.ts`：控制台动作编辑面板 helper，承接动作组列表卡片、图片 picker、创建动作组表单和局部 view model / panel state 推导
 - `src/console/ai-settings.ts`：控制台 AI 设置面板 HTML helper，负责 provider / 模型 / 本机凭据状态 / 连接诊断的界面投影
 - `src/console/panels.ts`：控制台套组、图库、导航、指标与动作预览等面板级 HTML / view model helper
 - `src/console/persona.ts`：控制台桌宠属性面板 helper，承接 AI persona 与 traits draft 的双向转换、性格摘要与 traits 面板渲染
@@ -177,6 +178,7 @@
 - `src/pet-playground-app.ts`：浏览器 playground 入口；不由 Tauri window helper 打开，也不属于控制面默认导航目标
 - `src/pet-app.ts`：把主窗口控制入口接到运行时与共享配置
 - `src/pet-console-app.ts`：独立控制台窗口的长期 authoring 交互装配
+- `src/console/action-editor.ts`：控制台动作编辑面板的卡片、picker 与创建动作组 helper
 - `src/console/panels.ts`：控制台 suite / gallery / nav / metrics 等已下沉的面板渲染 helper
 - `src/pet-chat-app.ts`：AI 聊天窗口 UI，消费规范化聊天事件
 - `src/pet-chat-ai-responder.ts`：聊天 UI 到 AI Gateway 的 responder 适配层
@@ -215,7 +217,7 @@
 这件事的目标不是改架构方向，而是把已经确认的边界搬进目录结构里：
 
 - `src/main.ts` 继续变薄，只保留入口路由
-- `src/pet-console-app.ts` 已开始作为最优先拆分对象按控制台 surface 下沉；当前已形成 `src/console/panels.ts`、`src/console/ai-settings.ts`、`src/console/persona.ts` 与 `src/console/rendering.ts`，后续继续拆 action editor 与 package actions
+- `src/pet-console-app.ts` 已开始作为最优先拆分对象按控制台 surface 下沉；当前已形成 `src/console/panels.ts`、`src/console/action-editor.ts`、`src/console/ai-settings.ts`、`src/console/persona.ts` 与 `src/console/rendering.ts`，后续继续拆 package actions 与剩余事件绑定
 - `src/pet-preferences.ts` 保留聚合入口；类型 / 常量已下沉到 `src/pet-preferences-types.ts`，preferences service 的 suite 状态 helper 已下沉到 `src/pet-preferences-service-state.ts`
 - `src-tauri/src/lib.rs` 按 command domain 拆文件
 

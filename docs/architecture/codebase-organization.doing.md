@@ -15,7 +15,7 @@
 
 当前实现已经有清楚的领域边界，但物理文件仍然偏平铺，主要压力集中在这些地方：
 
-- `src/pet-console-app.ts` 仍然承担控制台交互装配、authoring 状态机、套组导入导出和动作编辑事件绑定；控制台拆分已经把套组 / 图库 / 导航 / 指标 / 预览类 render helper、AI 设置面板 helper 与桌宠属性 persona helper 下沉到 `src/console/`
+- `src/pet-console-app.ts` 仍然承担控制台交互装配、authoring 状态机、套组导入导出和动作编辑事件绑定；控制台拆分已经把套组 / 图库 / 导航 / 指标 / 预览类 render helper、动作编辑 picker / 创建动作组 / 动作组卡片 helper、AI 设置面板 helper 与桌宠属性 persona helper 下沉到 `src/console/`
 - `src/pet-preferences.ts` 已开始拆出偏好设置类型 / 常量和 in-memory service 状态 helper，但仍承担 sanitize、migration、suite library、gallery 和 portable package codec 等职责
 - `src/main.ts` 第一轮已收口为视图路由入口，不再直接承接各业务分支，但后续仍可继续压薄
 - `src-tauri/src/lib.rs` 同时承接窗口状态、app data asset、suite package、gallery reimport、AI credential 和 connection test 命令
@@ -64,7 +64,7 @@ src/
 建议按 surface 逻辑拆，而不是按纯技术层拆：
 
 - suite / gallery panel（第一片已落到 `src/console/panels.ts`）
-- action editor panel
+- action editor panel（picker、创建动作组表单与动作组卡片渲染 helper 已落到 `src/console/action-editor.ts`）
 - AI settings panel（面板渲染已落到 `src/console/ai-settings.ts`）
 - persona panel（draft / persona 转换与面板渲染已落到 `src/console/persona.ts`）
 - import / export / package actions
@@ -125,6 +125,7 @@ src/
 - `src/bootstrap/playground-view.ts`
 - `src/pet-app.ts`
 - `src/pet-console-app.ts`
+- `src/console/action-editor.ts`
 - `src/console/ai-settings.ts`
 - `src/console/panels.ts`
 - `src/console/persona.ts`
