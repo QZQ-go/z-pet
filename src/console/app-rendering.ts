@@ -1,0 +1,307 @@
+import type { AiConnectionDiagnostic } from "../ai/ai-connection-diagnostic";
+import type { AiCredentialStore } from "../ai/ai-credential-store";
+import type {
+	AiSettingsConfiguration,
+	AiSettingsSnapshot,
+} from "../ai/ai-settings-store";
+import {
+	createDesktopPetActionEditorModel,
+	type PetActionEditorCreatedActionGroupInput,
+	type PetActionEditorSuiteActionGroupInput,
+	type PetActionGroupSetting,
+} from "../pet-action-editor-model";
+import {
+	type PetAppearanceConfig,
+	type PetVisualSlot,
+} from "../pet-appearance";
+import type { BundledSystemGalleryItem } from "../pet-bundled-assets";
+import { collectGalleryAssetUsage } from "../pet-gallery-usage";
+import type { PetSuiteLibrary } from "../pet-preferences";
+import {
+	renderActionEditorActionCardList,
+	renderActionEditorPickerPage,
+	renderCustomActionGroupForm,
+	renderCustomActionGroupImagePickerPage,
+	type CustomActionGroupDraft,
+	type PetActionEditorActionGroupFilter,
+} from "./action-editor";
+import type { PetActionEditorAssetsPage } from "./action-editor-panel";
+import { renderAiSettingsPanel } from "./ai-settings";
+import { renderDividerPanel } from "./divider-panel";
+import {
+	createSuiteScopedBundledGalleryItems,
+	createSuiteScopedGalleryItems,
+	createSystemGalleryItems,
+	isDefaultPetSuite,
+	PET_CONSOLE_SECTIONS,
+	renderConsoleSidebar,
+	renderGalleryPanel,
+	renderPetSuitePanel,
+	renderSuiteDeleteConfirmation,
+	resolveActivePetSuite,
+	shouldHideUserGalleryDuplicateSystemItem,
+	type PetConsoleSection,
+} from "./panels";
+import {
+	renderPetTraitsPanel,
+	resolvePetTraitsDisplayName,
+	resolvePetTraitsDominantSummary,
+	type PetTraitsDraft,
+} from "./persona";
+import { renderParametersPanel } from "./parameters-panel";
+import { escapeHtml, formatDuration } from "./rendering";
+
+export function renderConsoleMarkup({
+	petScale,
+	idleRestDelayMs,
+	restDurationMs,
+	dividerPercent,
+	appearance,
+	appearanceSources,
+	actionEditorActionGroupSettings,
+	actionGroups,
+	createdActionGroups,
+	removedActionEditorActionGroupIds,
+	bundledGalleryItems,
+	gallerySystemItemNames,
+	suiteLibrary,
+	traitsDraft,
+	aiSettings,
+	aiSettingsFormDraft,
+	aiModelOptions,
+	aiConfigurations,
+	activeConfigurationId,
+	aiCredentialStore,
+	aiConnectionDiagnostic,
+	isTestingAiConnection,
+	activeSection,
+	openGalleryMenuId,
+	openSuiteMenuId,
+	openActionGroupMenuId,
+	pendingDeleteSuiteId,
+	activeActionEditorAssetsPage,
+	activeActionEditorPickerActionGroupId,
+	activeActionEditorActionGroupFilter,
+	activeActionEditorActionGroupPage,
+	actionEditorPickerSearchQuery,
+	actionEditorPickerCurrentItemId,
+	customActionGroupDraft,
+}: {
+	petScale: number;
+	idleRestDelayMs: number;
+	restDurationMs: number;
+	dividerPercent: number;
+	appearance: PetAppearanceConfig;
+	appearanceSources: Partial<Record<PetVisualSlot, string>>;
+	actionEditorActionGroupSettings: Partial<
+		Record<PetVisualSlot, PetActionGroupSetting>
+	>;
+	actionGroups?: PetActionEditorSuiteActionGroupInput[];
+	createdActionGroups: PetActionEditorCreatedActionGroupInput[];
+	removedActionEditorActionGroupIds: string[];
+	activeSection: PetConsoleSection;
+	openGalleryMenuId: string | null;
+	openSuiteMenuId: string | null;
+	openActionGroupMenuId: string | null;
+	pendingDeleteSuiteId: string | null;
+	activeActionEditorAssetsPage: PetActionEditorAssetsPage;
+	activeActionEditorPickerActionGroupId: string | null;
+	activeActionEditorActionGroupFilter: PetActionEditorActionGroupFilter;
+	activeActionEditorActionGroupPage: number;
+	actionEditorPickerSearchQuery: string;
+	actionEditorPickerCurrentItemId: string | null;
+	customActionGroupDraft: CustomActionGroupDraft | null;
+	bundledGalleryItems: readonly BundledSystemGalleryItem[];
+	gallerySystemItemNames: Record<string, string>;
+	suiteLibrary: PetSuiteLibrary;
+	traitsDraft: PetTraitsDraft;
+	aiSettings: AiSettingsSnapshot;
+	aiSettingsFormDraft: AiSettingsSnapshot;
+	aiModelOptions: readonly string[];
+	aiConfigurations: AiSettingsConfiguration[];
+	activeConfigurationId: string | null;
+	aiCredentialStore: AiCredentialStore;
+	aiConnectionDiagnostic: AiConnectionDiagnostic | null;
+	isTestingAiConnection: boolean;
+}): string {
+	const customizedCount = Object.keys(appearanceSources).length;
+	const activeSuite = resolveActivePetSuite(suiteLibrary);
+	const scopedGalleryItems = createSuiteScopedGalleryItems(activeSuite);
+	const galleryUsage = collectGalleryAssetUsage(suiteLibrary);
+	const systemGalleryItems = createSystemGalleryItems(
+		appearance,
+		createSuiteScopedBundledGalleryItems(bundledGalleryItems, activeSuite),
+	).filter(
+		(item) =>
+			!shouldHideUserGalleryDuplicateSystemItem({
+				item,
+				galleryItems: scopedGalleryItems,
+			}),
+	);
+	const galleryPanelSystemItems = isDefaultPetSuite(activeSuite)
+		? systemGalleryItems
+		: [];
+	const actionEditorModel = createDesktopPetActionEditorModel({
+		appearanceSources,
+		actionGroupSettings: actionEditorActionGroupSettings,
+		actionGroups,
+		createdActionGroups,
+		removedActionEditorActionGroupIds,
+	});
+	const actionEditorOverrideSummary = `${actionEditorModel.actionGroups.length} 个动作组 · ${customizedCount} 个图片覆盖`;
+	const activeActionEditorPickerActionGroup =
+		activeActionEditorPickerActionGroupId === null
+			? null
+			: (actionEditorModel.actionGroups.find(
+					(actionGroup) =>
+						actionGroup.id === activeActionEditorPickerActionGroupId,
+				) ?? null);
+	const overrideSummary =
+		customizedCount === 0
+			? "Ready with default kit"
+			: actionEditorOverrideSummary;
+	const overviewSummaryRows = PET_CONSOLE_SECTIONS.map((section) => {
+		const summaryMeta =
+			section.id === "suite"
+				? `${activeSuite.name} · ${suiteLibrary.suites.length} 个套组`
+				: section.id === "traits"
+					? `${resolvePetTraitsDisplayName(traitsDraft)} · ${resolvePetTraitsDominantSummary(traitsDraft)}`
+					: section.id === "ai"
+						? `${aiSettings.providerId}/${aiSettings.modelId}`
+						: section.id === "assets"
+							? overrideSummary
+							: section.id === "gallery"
+								? `System ${galleryPanelSystemItems.length} · User ${scopedGalleryItems.length}`
+								: section.id === "parameters"
+									? `Idle ${formatDuration(idleRestDelayMs)} · Break ${formatDuration(restDurationMs)}`
+									: section.id === "divider"
+										? `Head ${dividerPercent}% · Other ${100 - dividerPercent}%`
+										: `Scale ${petScale.toFixed(2)}x`;
+
+		return `
+			<button
+				class="pet-console-summary-row"
+				type="button"
+				data-console-target="${section.id}"
+				data-console-summary-row
+			>
+				<span class="pet-console-summary-row__copy">
+					<strong>${escapeHtml(section.title)}</strong>
+					<small>${escapeHtml(section.summary)}</small>
+				</span>
+				<span class="pet-console-summary-row__meta">${escapeHtml(summaryMeta)}</span>
+			</button>
+		`;
+	}).join("");
+	const panelMarkup =
+		activeSection === "overview"
+			? `
+				<section class="pet-console-panel pet-console-panel--overview" data-console-panel="overview">
+					<div class="pet-console-summary-hero" data-console-summary="hero">
+						<p class="pet-console-section__eyebrow">Overview</p>
+						<h2>Control Panel</h2>
+						<p class="pet-console-section__caption">先看当前状态，再进入动作编辑、图库、节奏或高级设置。</p>
+					</div>
+					<div class="pet-console-summary-list" aria-label="Current configuration summary">
+						${overviewSummaryRows}
+					</div>
+				</section>
+			`.trim()
+			: activeSection === "suite"
+				? renderPetSuitePanel({
+						suiteLibrary,
+						openMenuId: openSuiteMenuId,
+					})
+				: activeSection === "traits"
+					? renderPetTraitsPanel({ traitsDraft })
+					: activeSection === "ai"
+						? renderAiSettingsPanel({
+								aiSettings: aiSettingsFormDraft,
+								aiModelOptions,
+								aiConfigurations,
+								activeConfigurationId,
+								aiCredentialStore,
+								aiConnectionDiagnostic,
+								isTestingAiConnection,
+							})
+						: activeSection === "assets"
+							? `
+					<section class="pet-console-panel" data-console-panel="assets">
+						<div class="pet-console-section__header">
+							<div class="pet-console-section__heading">
+								<p class="pet-console-section__eyebrow">Assets</p>
+								<h2>动作编辑</h2>
+								<p class="pet-console-section__caption">默认直接展示动作组平铺卡片；图片覆盖继续即时写入偏好并同步到当前桌宠外观，选择器返回后回到同一平铺列表。</p>
+							</div>
+							<button class="pet-console-button pet-console-button--primary" type="button" data-action-editor-create-group-open>增加动作组</button>
+						</div>
+						${
+							activeActionEditorPickerActionGroup &&
+							activeActionEditorAssetsPage === "picker"
+								? renderActionEditorPickerPage({
+										actionGroup: activeActionEditorPickerActionGroup,
+										slot: activeActionEditorPickerActionGroup.slot,
+										appearance,
+										systemItems: systemGalleryItems,
+										galleryItems: scopedGalleryItems,
+										searchQuery: actionEditorPickerSearchQuery,
+										currentItemId: actionEditorPickerCurrentItemId,
+										preferencesSnapshot: { gallerySystemItemNames },
+									})
+								: activeActionEditorAssetsPage === "create-group-picker" &&
+										customActionGroupDraft
+									? renderCustomActionGroupImagePickerPage({
+											draft: customActionGroupDraft,
+											systemItems: systemGalleryItems,
+											galleryItems: scopedGalleryItems,
+											searchQuery: actionEditorPickerSearchQuery,
+											currentItemId: actionEditorPickerCurrentItemId,
+											preferencesSnapshot: { gallerySystemItemNames },
+										})
+									: activeActionEditorAssetsPage === "create-group"
+										? renderCustomActionGroupForm({
+												actionGroups: actionEditorModel.actionGroups,
+												actionGroupSettings: actionEditorActionGroupSettings,
+												imageItems: [
+													...scopedGalleryItems,
+													...systemGalleryItems,
+												],
+												draft: customActionGroupDraft,
+											})
+										: renderActionEditorActionCardList({
+												actionGroups: actionEditorModel.actionGroups,
+												appearance,
+												activeFilter: activeActionEditorActionGroupFilter,
+												activePage: activeActionEditorActionGroupPage,
+												openMenuId: openActionGroupMenuId,
+											})
+						}
+					</section>
+				`.trim()
+							: activeSection === "gallery"
+								? renderGalleryPanel({
+										systemItems: galleryPanelSystemItems,
+										galleryItems: scopedGalleryItems,
+										usage: galleryUsage,
+										openMenuId: openGalleryMenuId,
+										preferencesSnapshot: { gallerySystemItemNames },
+									})
+								: activeSection === "parameters"
+									? renderParametersPanel({
+											petScale,
+											idleRestDelayMs,
+											restDurationMs,
+											customizedCount,
+										})
+									: renderDividerPanel({ appearance, dividerPercent });
+
+	return `
+	    <div class="pet-console-shell">
+	      ${renderConsoleSidebar({ activeSection })}
+	      <main class="pet-console-main">
+	        ${panelMarkup}
+	      </main>
+	      ${renderSuiteDeleteConfirmation({ suiteLibrary, pendingDeleteSuiteId })}
+	    </div>
+	  `.trim();
+}

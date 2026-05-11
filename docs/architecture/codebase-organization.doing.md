@@ -15,7 +15,7 @@
 
 当前实现已经有清楚的领域边界，但物理文件仍然偏平铺，主要压力集中在这些地方：
 
-- `src/pet-console-app.ts` 仍然承担控制台交互装配和跨面板状态串联；控制台拆分已经把套组 / 图库 / 导航 / 指标 / 预览类 render helper、套组导入 / 导出 / 切换 / 删除交互、图库预览 / 上传 / 删除 / 菜单交互、节奏参数与分割线交互、动作编辑 picker / 创建动作组 / 动作组卡片 render helper、picker 与列表子树交互 / once preview 生命周期、动作编辑 assets 页状态机与偏好写回、创建动作组表单与 image picker 支线、默认套组包导入导出适配、AI 设置面板渲染与交互 helper、桌宠属性 persona helper 与 traits 面板交互下沉到 `src/console/`
+- `src/pet-console-app.ts` 仍然承担控制台交互装配和跨面板状态串联；控制台拆分已经把套组 / 图库 / 导航 / 指标 / 预览类 render helper、控制台整体 markup 组装、套组导入 / 导出 / 切换 / 删除交互、图库预览 / 上传 / 删除 / 菜单交互、节奏参数与分割线面板渲染及交互、动作编辑 picker / 创建动作组 / 动作组卡片 render helper、picker 与列表子树交互 / once preview 生命周期、动作编辑 assets 页状态机与偏好写回、创建动作组表单与 image picker 支线、默认套组包导入导出适配、AI 设置面板渲染与交互 helper、桌宠属性 persona helper 与 traits 面板交互下沉到 `src/console/`
 - `src/pet-preferences.ts` 已开始拆出偏好设置类型 / 常量和 in-memory service 状态 helper，但仍承担 sanitize、migration、suite library、gallery 和 portable package codec 等职责
 - `src/main.ts` 第一轮已收口为视图路由入口，不再直接承接各业务分支，但后续仍可继续压薄
 - `src-tauri/src/lib.rs` 同时承接窗口状态、app data asset、suite package、gallery reimport、AI credential 和 connection test 命令
@@ -94,12 +94,12 @@ src/
 
 建议按 surface 逻辑拆，而不是按纯技术层拆：
 
-- suite / gallery / rhythm / divider panel（面板 HTML / view model 已落到 `src/console/panels.ts`，图库预览 / 上传 / 删除 / 菜单事件绑定已落到 `src/console/gallery-panel.ts`，节奏参数与分割线事件绑定已分别落到 `src/console/parameters-panel.ts` 和 `src/console/divider-panel.ts`）
+- suite / gallery / rhythm / divider panel（套组 / 图库面板 HTML 与 view model 已落到 `src/console/panels.ts`，图库预览 / 上传 / 删除 / 菜单事件绑定已落到 `src/console/gallery-panel.ts`，节奏参数与分割线面板渲染及事件绑定已分别落到 `src/console/parameters-panel.ts` 和 `src/console/divider-panel.ts`）
 - action editor panel（picker、动作组卡片渲染 helper、picker 子树交互、动作组列表筛选分页菜单与 once preview 生命周期已落到 `src/console/action-editor.ts`；assets 页状态机、卡片设置保存和图库 catalog 适配已落到 `src/console/action-editor-panel.ts`；创建动作组表单、create-group picker 支线与创建动作组提交已落到 `src/console/action-editor-create-group-panel.ts`）
 - AI settings panel（面板渲染已落到 `src/console/ai-settings.ts`，provider / 模型草稿、配置保存 / 激活 / 删除与连接测试交互已落到 `src/console/ai-settings-panel.ts`）
 - persona panel（draft / persona 转换与面板渲染已落到 `src/console/persona.ts`，traits 控件读写、AI persona 写回与面板摘要同步已落到 `src/console/traits-panel.ts`）
 - import / export / package actions（默认 `.zpet` 导入导出适配与下载 helper 已落到 `src/console/suite-package-actions.ts`，套组面板导入 / 导出 / 切换 / 删除事件绑定已落到 `src/console/suite-panel.ts`）
-- console nav / sidebar / metrics（第一片已落到 `src/console/panels.ts`，共享渲染辅助在 `src/console/rendering.ts`）
+- console nav / sidebar / metrics（第一片已落到 `src/console/panels.ts`，共享渲染辅助在 `src/console/rendering.ts`，控制台整体 markup 组装已落到 `src/console/app-rendering.ts`）
 
 这一步的目标不是改行为，而是把 render helper、view model、事件处理和局部业务 UI 分开。
 
@@ -188,6 +188,7 @@ src/
 - `src/pet-app.ts`
 - `src/pet-console-app.ts`
 - `src/console/action-editor.ts`
+- `src/console/app-rendering.ts`
 - `src/console/action-editor-panel.ts`
 - `src/console/action-editor-create-group-panel.ts`
 - `src/console/ai-settings.ts`

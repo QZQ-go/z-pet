@@ -1,6 +1,71 @@
+import {
+	type PetAppearanceConfig,
+	resolveAssetForSlot,
+} from "../pet-appearance";
 import type { PetConsoleToastController } from "../pet-console-toast";
 import { clampDividerPercent, type PetPreferences } from "../pet-preferences";
 import type { PetPreferencesService } from "../pet-preferences-service";
+
+export function renderDividerPanel({
+	appearance,
+	dividerPercent,
+}: {
+	appearance: PetAppearanceConfig;
+	dividerPercent: number;
+}): string {
+	const idlePreviewSrc = resolveAssetForSlot(appearance, "idle").src;
+	const shyAreaPercent = 100 - dividerPercent;
+
+	return `
+		<section class="pet-console-panel" data-console-panel="divider" data-console-panel-tone="advanced">
+			<div class="pet-console-section__header">
+				<div class="pet-console-section__heading">
+					<p class="pet-console-section__eyebrow">Advanced</p>
+					<h2>高级设置</h2>
+					<p class="pet-console-section__caption">这里收纳低频技术项。现在可以直接拖动待机预览里的分割线，并继续提供实时标签与本地持久化。</p>
+				</div>
+			</div>
+			<div class="pet-console-divider-grid">
+				<div class="pet-console-divider-preview" data-divider-preview style="--divider-percent: ${dividerPercent}">
+					<span class="pet-console-divider-preview__help" data-divider-help tabindex="0" aria-label="查看分割线拖动说明" aria-describedby="console-divider-help-tooltip"><svg data-divider-help-icon viewBox="0 0 20 20" width="14" height="14" aria-hidden="true" focusable="false"><circle cx="10" cy="10" r="8" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M10 8.7v5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><circle cx="10" cy="5.9" r="1" fill="currentColor"/></svg></span>
+					<span class="pet-console-divider-preview__tooltip" id="console-divider-help-tooltip" data-divider-help-tooltip role="tooltip">把鼠标放到预览中的横线上拖动；键盘用户可聚焦横线后用 ↑ / ↓ 或 PageUp / PageDown 调整。</span>
+					<p class="pet-console-asset-card__preview-label">Idle preview</p>
+					<div class="pet-console-divider-preview__frame" data-divider-preview-frame>
+						<div class="pet-console-divider-preview__zone pet-console-divider-preview__zone--head" aria-hidden="true"></div>
+						<div class="pet-console-divider-preview__zone pet-console-divider-preview__zone--body" aria-hidden="true"></div>
+						<img
+							class="pet-console-divider-preview__image"
+							data-divider-preview-image
+							src="${idlePreviewSrc}"
+							alt="Idle divider preview"
+						/>
+						<div
+							class="pet-console-divider-preview__line"
+							data-divider-handle
+							role="slider"
+							tabindex="0"
+							aria-label="调整桌宠分割线"
+							aria-orientation="vertical"
+							aria-valuemin="0"
+							aria-valuemax="100"
+							aria-valuenow="${dividerPercent}"
+							aria-valuetext="Head area ${dividerPercent}%, Shy area ${shyAreaPercent}%"
+							aria-grabbed="false"
+						></div>
+						<div class="pet-console-divider-preview__copy pet-console-divider-preview__copy--head" data-divider-preview-head>
+							<span>Head pat</span>
+							<strong>${dividerPercent}%</strong>
+						</div>
+						<div class="pet-console-divider-preview__copy pet-console-divider-preview__copy--body" data-divider-preview-body>
+							<span>Shy zone</span>
+							<strong>${shyAreaPercent}%</strong>
+						</div>
+					</div>
+				</div>
+			</div>
+		</section>
+	`.trim();
+}
 
 export interface MountDividerPanelInteractionsOptions {
 	dividerPreviewFrame: HTMLElement;

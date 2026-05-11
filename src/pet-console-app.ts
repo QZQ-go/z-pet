@@ -9,26 +9,13 @@ import {
 	listAiProviders,
 } from "./ai/ai-provider-registry";
 import {
-	type AiSettingsConfiguration,
 	type AiSettingsSnapshot,
 	type AiSettingsStore,
 	createStorageAiSettingsStore,
 } from "./ai/ai-settings-store";
 import { createTauriAiTextStreamRunner } from "./ai/ai-tauri-text-chat-runner";
-import {
-	createDesktopPetActionEditorModel,
-	type PetActionEditorCreatedActionGroupInput,
-	type PetActionEditorSuiteActionGroupInput,
-	type PetActionGroupSetting,
-} from "./pet-action-editor-model";
-import {
-	createDefaultPetAiPersona,
-} from "./pet-ai-persona";
-import {
-	type PetAppearanceConfig,
-	type PetVisualSlot,
-	resolveAssetForSlot,
-} from "./pet-appearance";
+import { createDefaultPetAiPersona } from "./pet-ai-persona";
+import type { PetAppearanceConfig } from "./pet-appearance";
 import {
 	applySavedAppearanceSources,
 	createSuiteScopedAppearanceSources,
@@ -36,46 +23,17 @@ import {
 import type { InstalledAssetRegistry } from "./pet-asset-registry";
 import type { BundledSystemGalleryItem } from "./pet-bundled-assets";
 import { createPetConsoleToastController } from "./pet-console-toast";
-import { collectGalleryAssetUsage } from "./pet-gallery-usage";
-import {
-	loadPetPreferences,
-	type PetSuiteLibrary,
-	PREFERENCES_KEY,
-} from "./pet-preferences";
+import { loadPetPreferences, PREFERENCES_KEY } from "./pet-preferences";
 import { createPetPreferencesService } from "./pet-preferences-service";
-import {
-	createSuiteScopedBundledGalleryItems,
-	createSuiteScopedGalleryItems,
-	createSystemGalleryItems,
-	isDefaultPetSuite,
-	isPetConsoleSection,
-	PET_CONSOLE_SECTIONS,
-	renderConsoleMetrics,
-	renderConsoleSidebar,
-	renderGalleryPanel,
-	renderPetSuitePanel,
-	renderSuiteDeleteConfirmation,
-	resolveActivePetSuite,
-	shouldHideUserGalleryDuplicateSystemItem,
-	type PetConsoleSection,
-} from "./console/panels";
-import {
-	createActionEditorOncePreviewLifecycleController,
-	renderActionEditorActionCardList,
-	renderActionEditorPickerPage,
-	renderCustomActionGroupForm,
-	renderCustomActionGroupImagePickerPage,
-	type CustomActionGroupDraft,
-	type PetActionEditorActionGroupFilter,
-} from "./console/action-editor";
+import { renderConsoleMarkup } from "./console/app-rendering";
+import { isPetConsoleSection, type PetConsoleSection } from "./console/panels";
+import { createActionEditorOncePreviewLifecycleController } from "./console/action-editor";
 import {
 	createActionEditorGalleryCatalog,
 	createDefaultActionEditorPanelState,
 	mountActionEditorPanelInteractions,
 	resetActionEditorPickerState,
-	type PetActionEditorAssetsPage,
 } from "./console/action-editor-panel";
-import { renderAiSettingsPanel } from "./console/ai-settings";
 import { mountAiSettingsPanelInteractions } from "./console/ai-settings-panel";
 import {
 	mountDividerPanelInteractions,
@@ -85,14 +43,8 @@ import { mountGalleryPanelInteractions } from "./console/gallery-panel";
 import { mountParametersPanelInteractions } from "./console/parameters-panel";
 import { mountTraitsPanelInteractions } from "./console/traits-panel";
 import { mountSuitePanelInteractions } from "./console/suite-panel";
-import {
-	createPetTraitsDraftFromPersona,
-	renderPetTraitsPanel,
-	resolvePetTraitsDisplayName,
-	resolvePetTraitsDominantSummary,
-	type PetTraitsDraft,
-} from "./console/persona";
-import { escapeHtml, formatDuration } from "./console/rendering";
+import { createPetTraitsDraftFromPersona } from "./console/persona";
+import { formatDuration } from "./console/rendering";
 import {
 	createDefaultSuitePackageExporter,
 	createDefaultSuitePackageImporter,
@@ -151,349 +103,6 @@ function resolveStorage(
 
 	return createFallbackStorage();
 }
-function renderConsoleMarkup({
-	petScale,
-	idleRestDelayMs,
-	restDurationMs,
-	dividerPercent,
-	appearance,
-	appearanceSources,
-	actionEditorActionGroupSettings,
-	actionGroups,
-	createdActionGroups,
-	removedActionEditorActionGroupIds,
-	bundledGalleryItems,
-	gallerySystemItemNames,
-	suiteLibrary,
-	traitsDraft,
-	aiSettings,
-	aiSettingsFormDraft,
-	aiModelOptions,
-	aiConfigurations,
-	activeConfigurationId,
-	aiCredentialStore,
-	aiConnectionDiagnostic,
-	isTestingAiConnection,
-	activeSection,
-	openGalleryMenuId,
-	openSuiteMenuId,
-	openActionGroupMenuId,
-	pendingDeleteSuiteId,
-	activeActionEditorAssetsPage,
-	activeActionEditorPickerActionGroupId,
-	activeActionEditorActionGroupFilter,
-	activeActionEditorActionGroupPage,
-	actionEditorPickerSearchQuery,
-	actionEditorPickerCurrentItemId,
-	customActionGroupDraft,
-}: {
-	petScale: number;
-	idleRestDelayMs: number;
-	restDurationMs: number;
-	dividerPercent: number;
-	appearance: PetAppearanceConfig;
-	appearanceSources: Partial<Record<PetVisualSlot, string>>;
-	actionEditorActionGroupSettings: Partial<
-		Record<PetVisualSlot, PetActionGroupSetting>
-	>;
-	actionGroups?: PetActionEditorSuiteActionGroupInput[];
-	createdActionGroups: PetActionEditorCreatedActionGroupInput[];
-	removedActionEditorActionGroupIds: string[];
-	activeSection: PetConsoleSection;
-	openGalleryMenuId: string | null;
-	openSuiteMenuId: string | null;
-	openActionGroupMenuId: string | null;
-	pendingDeleteSuiteId: string | null;
-	activeActionEditorAssetsPage: PetActionEditorAssetsPage;
-	activeActionEditorPickerActionGroupId: string | null;
-	activeActionEditorActionGroupFilter: PetActionEditorActionGroupFilter;
-	activeActionEditorActionGroupPage: number;
-	actionEditorPickerSearchQuery: string;
-	actionEditorPickerCurrentItemId: string | null;
-	customActionGroupDraft: CustomActionGroupDraft | null;
-	bundledGalleryItems: readonly BundledSystemGalleryItem[];
-	gallerySystemItemNames: Record<string, string>;
-	suiteLibrary: PetSuiteLibrary;
-	traitsDraft: PetTraitsDraft;
-	aiSettings: AiSettingsSnapshot;
-	aiSettingsFormDraft: AiSettingsSnapshot;
-	aiModelOptions: readonly string[];
-	aiConfigurations: AiSettingsConfiguration[];
-	activeConfigurationId: string | null;
-	aiCredentialStore: AiCredentialStore;
-	aiConnectionDiagnostic: AiConnectionDiagnostic | null;
-	isTestingAiConnection: boolean;
-}): string {
-	const customizedCount = Object.keys(appearanceSources).length;
-	const activeSuite = resolveActivePetSuite(suiteLibrary);
-	const scopedGalleryItems = createSuiteScopedGalleryItems(activeSuite);
-	const galleryUsage = collectGalleryAssetUsage(suiteLibrary);
-	const systemGalleryItems = createSystemGalleryItems(
-		appearance,
-		createSuiteScopedBundledGalleryItems(bundledGalleryItems, activeSuite),
-	).filter(
-		(item) =>
-			!shouldHideUserGalleryDuplicateSystemItem({
-				item,
-				galleryItems: scopedGalleryItems,
-			}),
-	);
-	const galleryPanelSystemItems = isDefaultPetSuite(activeSuite)
-		? systemGalleryItems
-		: [];
-	const actionEditorModel = createDesktopPetActionEditorModel({
-		appearanceSources,
-		actionGroupSettings: actionEditorActionGroupSettings,
-		actionGroups,
-		createdActionGroups,
-		removedActionEditorActionGroupIds,
-	});
-	const actionEditorOverrideSummary = `${actionEditorModel.actionGroups.length} 个动作组 · ${customizedCount} 个图片覆盖`;
-	const activeActionEditorPickerActionGroup =
-		activeActionEditorPickerActionGroupId === null
-			? null
-			: (actionEditorModel.actionGroups.find(
-					(actionGroup) =>
-						actionGroup.id === activeActionEditorPickerActionGroupId,
-				) ?? null);
-	const overrideSummary =
-		customizedCount === 0
-			? "Ready with default kit"
-			: actionEditorOverrideSummary;
-	const metricsMarkup = renderConsoleMetrics({
-		petScale,
-		idleRestDelayMs,
-		restDurationMs,
-		customizedCount,
-	});
-	const idlePreviewSrc = resolveAssetForSlot(appearance, "idle").src;
-	const shyAreaPercent = 100 - dividerPercent;
-	const overviewSummaryRows = PET_CONSOLE_SECTIONS.map((section) => {
-		const summaryMeta =
-			section.id === "suite"
-				? `${activeSuite.name} · ${suiteLibrary.suites.length} 个套组`
-				: section.id === "traits"
-					? `${resolvePetTraitsDisplayName(traitsDraft)} · ${resolvePetTraitsDominantSummary(traitsDraft)}`
-					: section.id === "ai"
-						? `${aiSettings.providerId}/${aiSettings.modelId}`
-						: section.id === "assets"
-							? overrideSummary
-							: section.id === "gallery"
-								? `System ${galleryPanelSystemItems.length} · User ${scopedGalleryItems.length}`
-								: section.id === "parameters"
-									? `Idle ${formatDuration(idleRestDelayMs)} · Break ${formatDuration(restDurationMs)}`
-									: section.id === "divider"
-										? `Head ${dividerPercent}% · Other ${100 - dividerPercent}%`
-										: `Scale ${petScale.toFixed(2)}x`;
-
-		return `
-			<button
-				class="pet-console-summary-row"
-				type="button"
-				data-console-target="${section.id}"
-				data-console-summary-row
-			>
-				<span class="pet-console-summary-row__copy">
-					<strong>${escapeHtml(section.title)}</strong>
-					<small>${escapeHtml(section.summary)}</small>
-				</span>
-				<span class="pet-console-summary-row__meta">${escapeHtml(summaryMeta)}</span>
-			</button>
-		`;
-	}).join("");
-	const panelMarkup =
-		activeSection === "overview"
-			? `
-				<section class="pet-console-panel pet-console-panel--overview" data-console-panel="overview">
-					<div class="pet-console-summary-hero" data-console-summary="hero">
-						<p class="pet-console-section__eyebrow">Overview</p>
-						<h2>Control Panel</h2>
-						<p class="pet-console-section__caption">先看当前状态，再进入动作编辑、图库、节奏或高级设置。</p>
-					</div>
-					<div class="pet-console-summary-list" aria-label="Current configuration summary">
-						${overviewSummaryRows}
-					</div>
-				</section>
-			`.trim()
-			: activeSection === "suite"
-				? renderPetSuitePanel({
-						suiteLibrary,
-						openMenuId: openSuiteMenuId,
-					})
-				: activeSection === "traits"
-					? renderPetTraitsPanel({ traitsDraft })
-					: activeSection === "ai"
-						? renderAiSettingsPanel({
-								aiSettings: aiSettingsFormDraft,
-								aiModelOptions,
-								aiConfigurations,
-								activeConfigurationId,
-								aiCredentialStore,
-								aiConnectionDiagnostic,
-								isTestingAiConnection,
-							})
-						: activeSection === "assets"
-							? `
-					<section class="pet-console-panel" data-console-panel="assets">
-						<div class="pet-console-section__header">
-							<div class="pet-console-section__heading">
-								<p class="pet-console-section__eyebrow">Assets</p>
-								<h2>动作编辑</h2>
-								<p class="pet-console-section__caption">默认直接展示动作组平铺卡片；图片覆盖继续即时写入偏好并同步到当前桌宠外观，选择器返回后回到同一平铺列表。</p>
-							</div>
-							<button class="pet-console-button pet-console-button--primary" type="button" data-action-editor-create-group-open>增加动作组</button>
-						</div>
-						${
-							activeActionEditorPickerActionGroup &&
-							activeActionEditorAssetsPage === "picker"
-								? renderActionEditorPickerPage({
-										actionGroup: activeActionEditorPickerActionGroup,
-										slot: activeActionEditorPickerActionGroup.slot,
-										appearance,
-										systemItems: systemGalleryItems,
-										galleryItems: scopedGalleryItems,
-										searchQuery: actionEditorPickerSearchQuery,
-										currentItemId: actionEditorPickerCurrentItemId,
-										preferencesSnapshot: { gallerySystemItemNames },
-									})
-								: activeActionEditorAssetsPage === "create-group-picker" &&
-										customActionGroupDraft
-									? renderCustomActionGroupImagePickerPage({
-											draft: customActionGroupDraft,
-											systemItems: systemGalleryItems,
-											galleryItems: scopedGalleryItems,
-											searchQuery: actionEditorPickerSearchQuery,
-											currentItemId: actionEditorPickerCurrentItemId,
-											preferencesSnapshot: { gallerySystemItemNames },
-										})
-									: activeActionEditorAssetsPage === "create-group"
-										? renderCustomActionGroupForm({
-												actionGroups: actionEditorModel.actionGroups,
-												actionGroupSettings: actionEditorActionGroupSettings,
-												imageItems: [
-													...scopedGalleryItems,
-													...systemGalleryItems,
-												],
-												draft: customActionGroupDraft,
-											})
-										: renderActionEditorActionCardList({
-												actionGroups: actionEditorModel.actionGroups,
-												appearance,
-												activeFilter: activeActionEditorActionGroupFilter,
-												activePage: activeActionEditorActionGroupPage,
-												openMenuId: openActionGroupMenuId,
-											})
-						}
-					</section>
-				`.trim()
-							: activeSection === "gallery"
-								? renderGalleryPanel({
-										systemItems: galleryPanelSystemItems,
-										galleryItems: scopedGalleryItems,
-										usage: galleryUsage,
-										openMenuId: openGalleryMenuId,
-										preferencesSnapshot: { gallerySystemItemNames },
-									})
-								: activeSection === "parameters"
-									? `
-					<section class="pet-console-panel" data-console-panel="parameters">
-						<div class="pet-console-section__header">
-							<div class="pet-console-section__heading">
-								<p class="pet-console-section__eyebrow">Rhythm</p>
-								<h2>节奏控制</h2>
-								<p class="pet-console-section__caption">微调桌宠何时进入摸鱼状态，以及每次停留多久后回到待机。</p>
-							</div>
-						</div>
-						${metricsMarkup}
-						<div class="pet-console-section__summary" data-console-summary="parameters">
-							<p>先调整两条核心节奏滑杆；重置全部属于低频操作，收纳在下方高级设置中。</p>
-						</div>
-						<div class="pet-console-slider-grid" data-console-primary-controls="parameters">
-							<label class="pet-console-field" for="console-idle-rest-delay">
-								<div class="pet-console-field__header">
-									<span class="pet-console-field__title">空闲切换频率</span>
-									<output data-setting-output="idle-rest-delay">${formatDuration(idleRestDelayMs)}</output>
-								</div>
-								<input id="console-idle-rest-delay" data-setting="idle-rest-delay" type="range" min="5000" max="60000" step="1000" value="${idleRestDelayMs}" />
-								<span class="pet-console-field__hint">控制桌宠从待机切换到休息循环的节奏。</span>
-							</label>
-							<label class="pet-console-field" for="console-rest-duration">
-								<div class="pet-console-field__header">
-									<span class="pet-console-field__title">摸鱼停留时长</span>
-									<output data-setting-output="rest-duration">${formatDuration(restDurationMs)}</output>
-								</div>
-								<input id="console-rest-duration" data-setting="rest-duration" type="range" min="2000" max="20000" step="500" value="${restDurationMs}" />
-								<span class="pet-console-field__hint">决定每次摸鱼动作维持多久后再回到待机姿态。</span>
-							</label>
-						</div>
-						<details data-console-advanced="parameters">
-							<summary>高级操作</summary>
-							<p>恢复默认会清空当前运行中的素材覆盖，并将休息节奏恢复为预设值，同时保留当前缩放、分割线与图库内容。</p>
-							<button class="pet-console-button pet-console-button--ghost" type="button" data-action="reset-all">恢复默认</button>
-						</details>
-					</section>
-				`.trim()
-									: `
-						<section class="pet-console-panel" data-console-panel="divider" data-console-panel-tone="advanced">
-							<div class="pet-console-section__header">
-								<div class="pet-console-section__heading">
-									<p class="pet-console-section__eyebrow">Advanced</p>
-									<h2>高级设置</h2>
-									<p class="pet-console-section__caption">这里收纳低频技术项。现在可以直接拖动待机预览里的分割线，并继续提供实时标签与本地持久化。</p>
-								</div>
-							</div>
-							<div class="pet-console-divider-grid">
-								<div class="pet-console-divider-preview" data-divider-preview style="--divider-percent: ${dividerPercent}">
-									<span class="pet-console-divider-preview__help" data-divider-help tabindex="0" aria-label="查看分割线拖动说明" aria-describedby="console-divider-help-tooltip"><svg data-divider-help-icon viewBox="0 0 20 20" width="14" height="14" aria-hidden="true" focusable="false"><circle cx="10" cy="10" r="8" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M10 8.7v5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><circle cx="10" cy="5.9" r="1" fill="currentColor"/></svg></span>
-									<span class="pet-console-divider-preview__tooltip" id="console-divider-help-tooltip" data-divider-help-tooltip role="tooltip">把鼠标放到预览中的横线上拖动；键盘用户可聚焦横线后用 ↑ / ↓ 或 PageUp / PageDown 调整。</span>
-									<p class="pet-console-asset-card__preview-label">Idle preview</p>
-									<div class="pet-console-divider-preview__frame" data-divider-preview-frame>
-										<div class="pet-console-divider-preview__zone pet-console-divider-preview__zone--head" aria-hidden="true"></div>
-										<div class="pet-console-divider-preview__zone pet-console-divider-preview__zone--body" aria-hidden="true"></div>
-										<img
-											class="pet-console-divider-preview__image"
-											data-divider-preview-image
-											src="${idlePreviewSrc}"
-											alt="Idle divider preview"
-										/>
-										<div
-											class="pet-console-divider-preview__line"
-											data-divider-handle
-											role="slider"
-											tabindex="0"
-											aria-label="调整桌宠分割线"
-											aria-orientation="vertical"
-											aria-valuemin="0"
-											aria-valuemax="100"
-											aria-valuenow="${dividerPercent}"
-											aria-valuetext="Head area ${dividerPercent}%, Shy area ${shyAreaPercent}%"
-											aria-grabbed="false"
-										></div>
-										<div class="pet-console-divider-preview__copy pet-console-divider-preview__copy--head" data-divider-preview-head>
-											<span>Head pat</span>
-											<strong>${dividerPercent}%</strong>
-										</div>
-										<div class="pet-console-divider-preview__copy pet-console-divider-preview__copy--body" data-divider-preview-body>
-											<span>Shy zone</span>
-											<strong>${shyAreaPercent}%</strong>
-										</div>
-									</div>
-								</div>
-							</div>
-						</section>
-					`.trim();
-
-	return `
-	    <div class="pet-console-shell">
-	      ${renderConsoleSidebar({ activeSection })}
-	      <main class="pet-console-main">
-	        ${panelMarkup}
-	      </main>
-	      ${renderSuiteDeleteConfirmation({ suiteLibrary, pendingDeleteSuiteId })}
-	    </div>
-	  `.trim();
-}
-
 export function mountPetConsoleApp(
 	root: HTMLElement,
 	{
