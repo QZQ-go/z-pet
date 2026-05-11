@@ -1,17 +1,17 @@
 // @vitest-environment jsdom
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { savePetPreferences } from './state/pet-preferences';
-import type { PetHitTester } from './runtime/pet-hit-test';
+import { savePetPreferences } from '../state/pet-preferences';
+import type { PetHitTester } from '../runtime/pet-hit-test';
 import {
   DEFAULT_PET_REST_CONFIG,
   PET_FLIP_TRANSITION_MS,
-} from './runtime/pet-runtime-contract';
+} from '../runtime/pet-runtime-contract';
 
 import {
   mountPetApp,
   resolvePetLayoutContract,
-} from './pet-app';
+} from '../pet-app';
 import {
   createHitTesterSpy,
   createStorageStub,
@@ -20,7 +20,7 @@ import {
   enterResizeMode,
   flushMicrotasks,
   getVisiblePetImage,
-} from './pet-app/test-helpers';
+} from './test-helpers';
 
 describe('pet-app', () => {
   describe('resolvePetLayoutContract', () => {

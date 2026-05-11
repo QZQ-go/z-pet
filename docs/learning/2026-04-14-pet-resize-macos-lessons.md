@@ -150,7 +150,7 @@ fallback 不能只是把旧坏逻辑重新打开。
 - `src/pet-app.ts`
 - `src/pet-window.ts`
 - `src/pet-control-surface.test.ts`
-- `src/pet-app.test.ts`
+- `src/pet-app/app.integration.test.ts`
 - `src/pet-window.test.ts`
 - `src-tauri/tauri.conf.json`
 - `src-tauri/capabilities/default.json`

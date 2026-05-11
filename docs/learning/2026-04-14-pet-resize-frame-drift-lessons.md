@@ -196,15 +196,15 @@
 - `src/styles.css`
 - `src/pet-layout-contract.test.ts`
 - `src/pet-stage.test.ts`
-- `src/pet-app-visual-geometry.test.ts`
-- `src/pet-app.test.ts`
+- `src/pet-app/visual-geometry.integration.test.ts`
+- `src/pet-app/app.integration.test.ts`
 
 ## 验证方式
 
 本次修复后使用以下命令验证：
 
 ```bash
-npx vitest run src/pet-layout-contract.test.ts src/pet-stage.test.ts src/pet-app-visual-geometry.test.ts src/pet-app.test.ts
+npx vitest run src/pet-layout-contract.test.ts src/runtime/pet-stage.test.ts src/pet-app/visual-geometry.integration.test.ts src/pet-app/app.integration.test.ts
 npm run build
 ```
 

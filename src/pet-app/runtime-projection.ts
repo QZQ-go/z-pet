@@ -14,6 +14,12 @@ import type {
 } from "../runtime/pet-runtime-contract";
 import type { PetMode } from "../runtime/pet-state";
 
+export interface PetRuntimeProjection {
+	freeActivityActionGroups: PetActionEditorActionGroup[];
+	availableActionGroupModes: PetRuntimeAvailableActionGroupMode[];
+	selectedAppliedActionIds: Partial<Record<PetVisualSlot, string | null>>;
+}
+
 export function createPetRuntimeProjection({
 	appearanceSources,
 	actionEditorActionGroupSettings,
@@ -28,11 +34,7 @@ export function createPetRuntimeProjection({
 	actionGroups?: PetActionEditorSuiteActionGroupInput[];
 	createdActionGroups?: PetActionEditorCreatedActionGroupInput[];
 	removedActionEditorActionGroupIds?: string[];
-}): {
-	freeActivityActionGroups: PetActionEditorActionGroup[];
-	availableActionGroupModes: PetRuntimeAvailableActionGroupMode[];
-	selectedAppliedActionIds: Partial<Record<PetVisualSlot, string | null>>;
-} {
+}): PetRuntimeProjection {
 	const actionEditorModel = createDesktopPetActionEditorModel({
 		appearanceSources,
 		actionGroupSettings: actionEditorActionGroupSettings,

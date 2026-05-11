@@ -198,8 +198,8 @@ preferencesService.setActiveSuiteId(suiteId)
 
 1. `src/asset-store/pet-geometry.test.ts`：cache key 包含 alpha threshold，同一 URL 不同 threshold 不复用错误结果。
 2. `src/asset-store/pet-visual-frame.test.ts`：pending / failed / fallback 不隐藏 resize actions。
-3. `src/pet-app-visual-geometry.test.ts`：custom asset geometry 返回 null 时，resize overlay 使用 full-frame ratios，保存和取消保持可见。
-4. `src/pet-app.test.ts`：切换 suite 后保留 `petScale`，并触发当前 slot 的 geometry refresh。
+3. `src/pet-app/visual-geometry.integration.test.ts`：custom asset geometry 返回 null 时，resize overlay 使用 full-frame ratios，保存和取消保持可见。
+4. `src/pet-app/app.integration.test.ts`：切换 suite 后保留 `petScale`，并触发当前 slot 的 geometry refresh。
 5. `src/asset-store/pet-asset-registry.test.ts`：system / user refs 均解析为 runtime-facing src / hitTestSrc，缺失 ref 不让 runtime 接触坏路径。
 6. 单独任务：`src/suite/pet-ganyu-suite-import.test.ts` 覆盖中文文件名 id 唯一性，作为导入数据完整性修复，不耦合进 resize 几何改造。
 

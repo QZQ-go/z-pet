@@ -1,22 +1,22 @@
 // @vitest-environment jsdom
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { createDefaultPetAppearanceConfig } from './pet-appearance';
-import type { PetVisualGeometry } from './asset-store/pet-geometry';
-import { savePetPreferences } from './state/pet-preferences';
-import { DEFAULT_PET_REST_CONFIG } from './runtime/pet-runtime-contract';
+import { createDefaultPetAppearanceConfig } from '../pet-appearance';
+import type { PetVisualGeometry } from '../asset-store/pet-geometry';
+import { savePetPreferences } from '../state/pet-preferences';
+import { DEFAULT_PET_REST_CONFIG } from '../runtime/pet-runtime-contract';
 
 const loadPetVisualGeometryMock = vi.hoisted(() => vi.fn<(imageUrl: string, alphaThreshold: number) => Promise<PetVisualGeometry | null>>(async () => null));
 
-vi.mock('./asset-store/pet-geometry', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('./asset-store/pet-geometry')>();
+vi.mock('../asset-store/pet-geometry', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../asset-store/pet-geometry')>();
   return {
     ...actual,
     loadPetVisualGeometry: loadPetVisualGeometryMock,
   };
 });
 
-import { mountPetApp, PET_VISUAL_FRAME_ALPHA_THRESHOLD } from './pet-app';
+import { mountPetApp, PET_VISUAL_FRAME_ALPHA_THRESHOLD } from '../pet-app';
 
 function createWindowControllerStub() {
   const resizeHandlers = new Set<(size: { width: number; height: number }) => void | Promise<void>>();

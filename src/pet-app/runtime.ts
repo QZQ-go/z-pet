@@ -1,0 +1,81 @@
+import type { createPetImageManager } from "../asset-store/pet-image-manager";
+import type { PetControlSurface } from "../pet-control-surface";
+import type { PetHitTester } from "../runtime/pet-hit-test";
+import { createPetRuntime, type PetRuntime } from "../runtime/pet-runtime";
+import type { PetMode, PetState } from "../runtime/pet-state";
+import type { PetPreferences } from "../state/pet-preferences";
+import type { PetWindowController } from "../shell/pet-window";
+import type { MountedPetAppElements } from "./mounted-elements";
+import type { PetRuntimeProjection } from "./runtime-projection";
+import {
+	resolveClickFeedbackDurationOverrides,
+	resolveRestDurationOverrides,
+} from "./runtime-projection";
+
+type PetImageManager = ReturnType<typeof createPetImageManager>;
+
+interface CreateMountedPetRuntimeOptions {
+	elements: Pick<
+		MountedPetAppElements,
+		"stage" | "card" | "frontFace" | "backFace"
+	>;
+	windowController: PetWindowController;
+	state: PetState;
+	imageManager: PetImageManager;
+	initialPreferences: PetPreferences;
+	initialRuntimeProjection: PetRuntimeProjection;
+	getControlSurface: () => PetControlSurface;
+	getActiveHitTester: () => PetHitTester;
+	onModeChanged: (mode: PetMode) => void;
+}
+
+export function createMountedPetRuntime({
+	elements,
+	windowController,
+	state,
+	imageManager,
+	initialPreferences,
+	initialRuntimeProjection,
+	getControlSurface,
+	getActiveHitTester,
+	onModeChanged,
+}: CreateMountedPetRuntimeOptions): PetRuntime {
+	return createPetRuntime({
+		stage: elements.stage,
+		card: elements.card,
+		frontFace: elements.frontFace ?? undefined,
+		backFace: elements.backFace ?? undefined,
+		controlSurface: {
+			hasActivePointerGesture: () =>
+				getControlSurface().hasActivePointerGesture(),
+			isContextMenuOpen: () => getControlSurface().isContextMenuOpen(),
+			isResizeEditing: () => getControlSurface().isResizeEditing(),
+			consumeSuppressedClick: () => getControlSurface().consumeSuppressedClick(),
+			syncPointerProtection: (pointer) =>
+				getControlSurface().syncPointerProtection(pointer),
+		},
+		hitTester: {
+			isInteractiveAt(args) {
+				return getActiveHitTester().isInteractiveAt(args);
+			},
+		},
+		windowController,
+		state,
+		imageManager,
+		restConfig: initialPreferences.restConfig,
+		restDurationOverrides: resolveRestDurationOverrides(
+			initialPreferences.actionEditorActionGroupSettings,
+		),
+		feedbackDurationOverrides: resolveClickFeedbackDurationOverrides(
+			initialPreferences.actionEditorActionGroupSettings,
+		),
+		selectedAppliedActionIds:
+			initialRuntimeProjection.selectedAppliedActionIds,
+		freeActivityActionGroups:
+			initialRuntimeProjection.freeActivityActionGroups,
+		availableActionGroupModes:
+			initialRuntimeProjection.availableActionGroupModes,
+		dividerPercent: initialPreferences.dividerPercent,
+		onModeChanged,
+	});
+}
