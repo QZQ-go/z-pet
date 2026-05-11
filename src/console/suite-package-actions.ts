@@ -1,0 +1,108 @@
+import type { PetPreferences } from "../pet-preferences";
+import { exportActivePetSuitePackageArchive } from "../pet-suite-package-export";
+import { importPetSuitePackageArchive } from "../pet-suite-package-import";
+import { openPetSuitePackageArchive } from "../pet-suite-package-open";
+import { savePetSuitePackageArchive } from "../pet-suite-package-save";
+import { createTauriAppDataAssetStoreDriver } from "../pet-tauri-app-data-asset-store";
+import { resolveActivePetSuite } from "./panels";
+
+export type PetSuitePackageExportResult =
+	| { status: "saved"; path: string }
+	| { status: "cancelled" }
+	| { status: "failed" };
+
+export interface PetSuitePackageExporter {
+	exportActiveSuite(
+		preferences: PetPreferences,
+	): Promise<PetSuitePackageExportResult>;
+}
+
+export type PetSuitePackageImportResult =
+	| { status: "imported"; preferences: PetPreferences }
+	| { status: "cancelled" }
+	| { status: "failed" };
+
+export interface PetSuitePackageImporter {
+	importSuitePackage(
+		preferences: PetPreferences,
+	): Promise<PetSuitePackageImportResult>;
+}
+
+export function createDefaultSuitePackageExporter(): PetSuitePackageExporter {
+	const driver = createTauriAppDataAssetStoreDriver();
+
+	return {
+		async exportActiveSuite(preferences) {
+			const archiveBytes = await exportActivePetSuitePackageArchive(
+				preferences,
+				driver,
+			);
+			if (!archiveBytes) {
+				return { status: "failed" };
+			}
+
+			const activeSuite = resolveActivePetSuite(preferences.suiteLibrary);
+			const savedPath = await savePetSuitePackageArchive(
+				archiveBytes,
+				`${sanitizeSuitePackageFileName(activeSuite.name)}.zpet`,
+			);
+
+			return savedPath
+				? { status: "saved", path: savedPath }
+				: { status: "cancelled" };
+		},
+	};
+}
+
+export function createDefaultSuitePackageImporter(): PetSuitePackageImporter {
+	const driver = createTauriAppDataAssetStoreDriver();
+
+	return {
+		async importSuitePackage(preferences) {
+			const openedPackage = await openPetSuitePackageArchive();
+			if (!openedPackage) {
+				return { status: "cancelled" };
+			}
+
+			const importedPreferences = await importPetSuitePackageArchive(
+				preferences,
+				openedPackage.bytes,
+				driver,
+				{ packageId: openedPackage.packageId },
+			);
+
+			return importedPreferences
+				? { status: "imported", preferences: importedPreferences }
+				: { status: "failed" };
+		},
+	};
+}
+
+export function sanitizeSuitePackageFileName(name: string): string {
+	const normalizedName = name
+		.trim()
+		.replace(/[\\/:*?"<>|]+/gu, "-")
+		.replace(/\s+/gu, " ")
+		.slice(0, 80)
+		.trim();
+
+	return normalizedName.length > 0 ? normalizedName : "z-pet-suite";
+}
+
+export function downloadSuitePackageArchive(
+	bytes: Uint8Array,
+	fileName: string,
+): void {
+	const blob = new Blob([bytes], { type: "application/octet-stream" });
+	const url = URL.createObjectURL(blob);
+	const anchor = document.createElement("a");
+	anchor.href = url;
+	anchor.download = fileName;
+	anchor.rel = "noopener";
+	document.body.append(anchor);
+	anchor.click();
+	anchor.remove();
+	setTimeout(() => {
+		URL.revokeObjectURL(url);
+	}, 0);
+}

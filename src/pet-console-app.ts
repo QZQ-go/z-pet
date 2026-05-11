@@ -47,27 +47,16 @@ import { createPetConsoleToastController } from "./pet-console-toast";
 import { openPetGalleryPreviewWindow } from "./pet-gallery-preview-window";
 import { collectGalleryAssetUsage } from "./pet-gallery-usage";
 import {
-	getRequiredMotionDurationMsForPresets,
-	PET_ACTION_EFFECT_PRESET_SEMANTICS,
-	type PetActionEffectPreset,
-} from "./pet-motion-contract";
-import {
 	clampDividerPercent,
 	clampIdleRestDelayMs,
 	clampRestDurationMs,
 	loadPetPreferences,
 	type PetGalleryItem,
-	type PetPreferences,
 	type PetSuiteLibrary,
 	PREFERENCES_KEY,
 	savePetPreferences,
 } from "./pet-preferences";
 import { createPetPreferencesService } from "./pet-preferences-service";
-import { exportActivePetSuitePackageArchive } from "./pet-suite-package-export";
-import { importPetSuitePackageArchive } from "./pet-suite-package-import";
-import { openPetSuitePackageArchive } from "./pet-suite-package-open";
-import { savePetSuitePackageArchive } from "./pet-suite-package-save";
-import { createTauriAppDataAssetStoreDriver } from "./pet-tauri-app-data-asset-store";
 import {
 	canShowSuiteDeleteAction,
 	createGalleryDetailWindowOptions,
@@ -92,13 +81,14 @@ import {
 } from "./console/panels";
 import {
 	createActionEditorCreatedActionGroupId,
+	createActionEditorOncePreviewLifecycleController,
 	createActionEditorPickerItems,
 	findActionEditorPickerItemById,
 	formatActionEditorActionSummaryMeta,
-	getActionEditorActionGroupPageCount,
 	getCustomActionGroupSlotOptions,
+	mountActionEditorActionGroupListInteractions,
+	mountActionEditorPickerInteractions,
 	renderActionEditorActionCardList,
-	renderActionEditorPickerItemsMarkup,
 	renderActionEditorPickerPage,
 	renderCustomActionGroupForm,
 	renderCustomActionGroupImagePickerPage,
@@ -108,7 +98,6 @@ import {
 	resolveActionEditorPickerGalleryMembership,
 	resolveActionEditorPickerItemAssetRef,
 	resolveActionEditorPickerViewModel,
-	type ActionEditorPickerViewModel,
 	type CustomActionGroupDraft,
 	type PetActionEditorActionGroupFilter,
 } from "./console/action-editor";
@@ -126,15 +115,20 @@ import {
 	type PetTraitsDraft,
 } from "./console/persona";
 import { escapeHtml, formatDuration } from "./console/rendering";
+import {
+	createDefaultSuitePackageExporter,
+	createDefaultSuitePackageImporter,
+	type PetSuitePackageExporter,
+	type PetSuitePackageImporter,
+} from "./console/suite-package-actions";
+
+export { downloadSuitePackageArchive } from "./console/suite-package-actions";
 
 type PetActionEditorAssetsPage =
 	| "list"
 	| "picker"
 	| "create-group"
 	| "create-group-picker";
-
-const ACTION_EDITOR_ACTION_GROUPS_PER_PAGE = 5;
-const ACTION_EDITOR_ONCE_PREVIEW_CYCLE_DURATION_MS = 4000;
 
 interface MountPetConsoleAppOptions {
 	appearance: PetAppearanceConfig;
@@ -151,28 +145,6 @@ interface MountPetConsoleAppOptions {
 type PetConsoleAiConnectionTester = (
 	input: AiSettingsSnapshot,
 ) => Promise<AiConnectionDiagnostic>;
-
-type PetSuitePackageExportResult =
-	| { status: "saved"; path: string }
-	| { status: "cancelled" }
-	| { status: "failed" };
-
-interface PetSuitePackageExporter {
-	exportActiveSuite(
-		preferences: PetPreferences,
-	): Promise<PetSuitePackageExportResult>;
-}
-
-type PetSuitePackageImportResult =
-	| { status: "imported"; preferences: PetPreferences }
-	| { status: "cancelled" }
-	| { status: "failed" };
-
-interface PetSuitePackageImporter {
-	importSuitePackage(
-		preferences: PetPreferences,
-	): Promise<PetSuitePackageImportResult>;
-}
 
 function createFallbackStorage(): Pick<Storage, "getItem" | "setItem"> {
 	const map = new Map<string, string>();
@@ -575,85 +547,6 @@ function renderConsoleMarkup({
 	  `.trim();
 }
 
-function createDefaultSuitePackageExporter(): PetSuitePackageExporter {
-	const driver = createTauriAppDataAssetStoreDriver();
-
-	return {
-		async exportActiveSuite(preferences) {
-			const archiveBytes = await exportActivePetSuitePackageArchive(
-				preferences,
-				driver,
-			);
-			if (!archiveBytes) {
-				return { status: "failed" };
-			}
-
-			const activeSuite = resolveActivePetSuite(preferences.suiteLibrary);
-			const savedPath = await savePetSuitePackageArchive(
-				archiveBytes,
-				`${sanitizeSuitePackageFileName(activeSuite.name)}.zpet`,
-			);
-
-			return savedPath
-				? { status: "saved", path: savedPath }
-				: { status: "cancelled" };
-		},
-	};
-}
-
-function createDefaultSuitePackageImporter(): PetSuitePackageImporter {
-	const driver = createTauriAppDataAssetStoreDriver();
-
-	return {
-		async importSuitePackage(preferences) {
-			const openedPackage = await openPetSuitePackageArchive();
-			if (!openedPackage) {
-				return { status: "cancelled" };
-			}
-
-			const importedPreferences = await importPetSuitePackageArchive(
-				preferences,
-				openedPackage.bytes,
-				driver,
-				{ packageId: openedPackage.packageId },
-			);
-
-			return importedPreferences
-				? { status: "imported", preferences: importedPreferences }
-				: { status: "failed" };
-		},
-	};
-}
-
-function sanitizeSuitePackageFileName(name: string): string {
-	const normalizedName = name
-		.trim()
-		.replace(/[\\/:*?"<>|]+/gu, "-")
-		.replace(/\s+/gu, " ")
-		.slice(0, 80)
-		.trim();
-
-	return normalizedName.length > 0 ? normalizedName : "z-pet-suite";
-}
-
-export function downloadSuitePackageArchive(
-	bytes: Uint8Array,
-	fileName: string,
-): void {
-	const blob = new Blob([bytes], { type: "application/octet-stream" });
-	const url = URL.createObjectURL(blob);
-	const anchor = document.createElement("a");
-	anchor.href = url;
-	anchor.download = fileName;
-	anchor.rel = "noopener";
-	document.body.append(anchor);
-	anchor.click();
-	anchor.remove();
-	setTimeout(() => {
-		URL.revokeObjectURL(url);
-	}, 0);
-}
-
 export function mountPetConsoleApp(
 	root: HTMLElement,
 	{
@@ -725,127 +618,14 @@ export function mountPetConsoleApp(
 	let actionGroupMenuRootEventsController: AbortController | null = null;
 	let isExportingSuitePackage = false;
 	let isImportingSuitePackage = false;
-	const actionEditorOncePreviewTimers = new Set<
-		ReturnType<typeof setTimeout>
-	>();
+	const actionEditorOncePreviewLifecycle =
+		createActionEditorOncePreviewLifecycleController(root);
 	let isApplyingLocalPreferenceWrite = false;
 	let detachDividerDragListeners: (() => void) | null = null;
-
-	function clearActionEditorOncePreviewTimers(): void {
-		actionEditorOncePreviewTimers.forEach((timerId) => {
-			clearTimeout(timerId);
-		});
-		actionEditorOncePreviewTimers.clear();
-	}
 
 	function clearDividerDragListeners(): void {
 		detachDividerDragListeners?.();
 		detachDividerDragListeners = null;
-	}
-
-	function setActionEditorPreviewActionState(preview: HTMLElement): void {
-		const actionId = preview.dataset.actionEditorPreviewActionId;
-
-		if (!actionId) {
-			return;
-		}
-
-		preview.dataset.actionEditorRuntimePreview = "action";
-		preview.dataset.petAppliedActionId = actionId;
-		preview.dataset.petPlaybackMode = "once";
-
-		const effectPresets = preview.dataset.actionEditorPreviewEffectPresets;
-		if (effectPresets && effectPresets.trim().length > 0) {
-			preview.dataset.petEffectPresets = effectPresets;
-		} else {
-			delete preview.dataset.petEffectPresets;
-		}
-
-		preview
-			.closest<HTMLElement>("[data-action-editor-preview-stage]")
-			?.setAttribute("data-action-editor-preview-stage", "runtime-action");
-	}
-
-	function setActionEditorPreviewIdleState(preview: HTMLElement): void {
-		preview.dataset.actionEditorRuntimePreview = "idle";
-		delete preview.dataset.petAppliedActionId;
-		delete preview.dataset.petPlaybackMode;
-		delete preview.dataset.petEffectPresets;
-		preview
-			.closest<HTMLElement>("[data-action-editor-preview-stage]")
-			?.setAttribute("data-action-editor-preview-stage", "runtime-idle");
-	}
-
-	function parseActionEditorPreviewEffectPresets(
-		effectPresets: string | undefined,
-	): PetActionEffectPreset[] {
-		if (!effectPresets) {
-			return [];
-		}
-
-		return effectPresets
-			.split(/\s+/u)
-			.filter(
-				(preset): preset is PetActionEffectPreset =>
-					preset in PET_ACTION_EFFECT_PRESET_SEMANTICS,
-			);
-	}
-
-	function getActionEditorPreviewOnceDurationMs(preview: HTMLElement): number {
-		return Math.max(
-			1,
-			getRequiredMotionDurationMsForPresets(
-				parseActionEditorPreviewEffectPresets(
-					preview.dataset.actionEditorPreviewEffectPresets,
-				),
-			),
-		);
-	}
-
-	function scheduleActionEditorOncePreviewCycle(preview: HTMLElement): void {
-		if (!root.contains(preview)) {
-			return;
-		}
-
-		const onceDurationMs = getActionEditorPreviewOnceDurationMs(preview);
-		const actionTimerId = setTimeout(() => {
-			actionEditorOncePreviewTimers.delete(actionTimerId);
-
-			if (!root.contains(preview)) {
-				return;
-			}
-
-			setActionEditorPreviewIdleState(preview);
-
-			const idleHoldMs = Math.max(
-				0,
-				ACTION_EDITOR_ONCE_PREVIEW_CYCLE_DURATION_MS - onceDurationMs,
-			);
-			const restartTimerId = setTimeout(() => {
-				actionEditorOncePreviewTimers.delete(restartTimerId);
-
-				if (!root.contains(preview)) {
-					return;
-				}
-
-				setActionEditorPreviewActionState(preview);
-				scheduleActionEditorOncePreviewCycle(preview);
-			}, idleHoldMs);
-
-			actionEditorOncePreviewTimers.add(restartTimerId);
-		}, onceDurationMs);
-
-		actionEditorOncePreviewTimers.add(actionTimerId);
-	}
-
-	function armActionEditorOncePreviewLifecycles(): void {
-		Array.from(
-			root.querySelectorAll<HTMLElement>(
-				'[data-action-editor-runtime-preview="action"][data-pet-playback-mode="once"][data-action-editor-preview-action-id]',
-			),
-		).forEach((preview) => {
-			scheduleActionEditorOncePreviewCycle(preview);
-		});
 	}
 
 	function syncPreferencesSnapshot(nextPreferences: typeof preferences): void {
@@ -1151,7 +931,7 @@ export function mountPetConsoleApp(
 		}
 
 		if (previewWrap) {
-			clearActionEditorOncePreviewTimers();
+			actionEditorOncePreviewLifecycle.clear();
 			previewWrap.innerHTML = `
 				<span class="pet-console-asset-card__preview-label">Preview</span>
 				${previewMediaMarkup}
@@ -1161,7 +941,7 @@ export function mountPetConsoleApp(
 					aria-hidden="true"
 				>更换图片</span>
 			`.trim();
-			armActionEditorOncePreviewLifecycles();
+			actionEditorOncePreviewLifecycle.arm();
 		}
 	}
 
@@ -1210,7 +990,7 @@ export function mountPetConsoleApp(
 		actionGroupMenuRootEventsController?.abort();
 		actionGroupMenuRootEventsController = null;
 		clearDividerDragListeners();
-		clearActionEditorOncePreviewTimers();
+		actionEditorOncePreviewLifecycle.clear();
 
 		consoleMarkupHost.innerHTML = renderConsoleMarkup({
 			petScale: preferences.petScale,
@@ -1250,7 +1030,7 @@ export function mountPetConsoleApp(
 			actionEditorPickerCurrentItemId,
 			customActionGroupDraft,
 		});
-		armActionEditorOncePreviewLifecycles();
+		actionEditorOncePreviewLifecycle.arm();
 
 		const sectionActions = Array.from(
 			root.querySelectorAll<HTMLElement>("[data-console-target]"),
@@ -2586,8 +2366,23 @@ export function mountPetConsoleApp(
 					);
 				}
 
-				const resolveCreateGroupPickerState =
-					(): ActionEditorPickerViewModel => {
+				backAction.addEventListener("click", () => {
+					activeActionEditorAssetsPage = "create-group";
+					resetActionEditorPickerState();
+					syncMarkup();
+				});
+				mountActionEditorPickerInteractions({
+					pickerRoot,
+					pickerSearchInput,
+					getSearchQuery: () => actionEditorPickerSearchQuery,
+					setSearchQuery: (query) => {
+						actionEditorPickerSearchQuery = query;
+					},
+					getCurrentItemId: () => actionEditorPickerCurrentItemId,
+					setCurrentItemId: (itemId) => {
+						actionEditorPickerCurrentItemId = itemId;
+					},
+					resolvePickerState: () => {
 						const pickerCatalog = createActionEditorPickerCatalog();
 						const pickerItems = createActionEditorPickerItems({
 							systemItems: pickerCatalog.systemItems,
@@ -2612,129 +2407,36 @@ export function mountPetConsoleApp(
 									appliedItemId,
 								}),
 						};
-					};
+					},
+					getPreferencesSnapshot: () => preferences,
+					onSelectItem: (itemId) => {
+						const pickerCatalog = refreshActionEditorPickerCatalog();
+						const resolvedItem = findActionEditorPickerItemById(
+							pickerCatalog.allItems,
+							itemId,
+						);
 
-				const syncCreateGroupPickerSubtree = ({
-					replaceGrid,
-				}: {
-					replaceGrid: boolean;
-				}): void => {
-					const pickerGrid = pickerRoot.querySelector<HTMLElement>(
-						".pet-action-editor-picker__grid",
-					);
-					const pickerState = resolveCreateGroupPickerState();
-
-					pickerRoot.dataset.actionEditorPickerAppliedItem =
-						pickerState.appliedItemId ?? "";
-
-					if (pickerSearchInput.value !== actionEditorPickerSearchQuery) {
-						pickerSearchInput.value = actionEditorPickerSearchQuery;
-					}
-
-					if (!pickerGrid) {
-						return;
-					}
-
-					if (replaceGrid) {
-						pickerGrid.innerHTML = renderActionEditorPickerItemsMarkup({
-							...pickerState,
-							preferencesSnapshot: preferences,
-						});
-						attachCreateGroupPickerItemListeners();
-						return;
-					}
-
-					Array.from(
-						pickerGrid.querySelectorAll<HTMLButtonElement>(
-							"[data-action-editor-picker-item]",
-						),
-					).forEach((item) => {
-						const itemId = item.dataset.actionEditorPickerItem;
-
-						item.dataset.actionEditorPickerItemCurrent =
-							itemId === pickerState.activeCurrentItemId ? "true" : "false";
-						item.dataset.actionEditorPickerItemApplied =
-							itemId === pickerState.appliedItemId ? "true" : "false";
-					});
-				};
-
-				const setCreateGroupPickerCurrentItem = (
-					itemId: string | null,
-				): void => {
-					if (actionEditorPickerCurrentItemId === itemId) {
-						return;
-					}
-
-					actionEditorPickerCurrentItemId = itemId;
-					syncCreateGroupPickerSubtree({ replaceGrid: false });
-				};
-
-				const attachCreateGroupPickerItemListeners = (): void => {
-					Array.from(
-						pickerRoot.querySelectorAll<HTMLButtonElement>(
-							"[data-action-editor-picker-item]",
-						),
-					).forEach((item) => {
-						const itemId = item.dataset.actionEditorPickerItem;
-
-						if (!itemId) {
+						if (!resolvedItem || !customActionGroupDraft) {
+							actionEditorPickerCurrentItemId = null;
+							syncMarkup();
+							toastController.show({
+								title: "选择失败",
+								message: "所选图片已无法解析，请重新选择。",
+							});
 							return;
 						}
 
-						item.addEventListener("mouseenter", () => {
-							setCreateGroupPickerCurrentItem(itemId);
-						});
-						item.addEventListener("mouseleave", () => {
-							setCreateGroupPickerCurrentItem(null);
-						});
-						item.addEventListener("focus", () => {
-							setCreateGroupPickerCurrentItem(itemId);
-						});
-						item.addEventListener("blur", () => {
-							setCreateGroupPickerCurrentItem(null);
-						});
-						item.addEventListener("click", () => {
-							const pickerCatalog = refreshActionEditorPickerCatalog();
-							const resolvedItem = findActionEditorPickerItemById(
-								pickerCatalog.allItems,
-								itemId,
-							);
-
-							if (!resolvedItem || !customActionGroupDraft) {
-								actionEditorPickerCurrentItemId = null;
-								syncMarkup();
-								toastController.show({
-									title: "选择失败",
-									message: "所选图片已无法解析，请重新选择。",
-								});
-								return;
-							}
-
-							customActionGroupDraft = {
-								...customActionGroupDraft,
-								imageItemId: resolvedItem.id,
-								assetRef: resolveActionEditorPickerItemAssetRef(resolvedItem),
-								imageSrc: resolvedItem.src,
-							};
-							activeActionEditorAssetsPage = "create-group";
-							resetActionEditorPickerState();
-							syncMarkup();
-						});
-					});
-				};
-
-				backAction.addEventListener("click", () => {
-					activeActionEditorAssetsPage = "create-group";
-					resetActionEditorPickerState();
-					syncMarkup();
+						customActionGroupDraft = {
+							...customActionGroupDraft,
+							imageItemId: resolvedItem.id,
+							assetRef: resolveActionEditorPickerItemAssetRef(resolvedItem),
+							imageSrc: resolvedItem.src,
+						};
+						activeActionEditorAssetsPage = "create-group";
+						resetActionEditorPickerState();
+						syncMarkup();
+					},
 				});
-				pickerSearchInput.addEventListener("input", () => {
-					actionEditorPickerSearchQuery = pickerSearchInput.value;
-					actionEditorPickerCurrentItemId = null;
-					syncCreateGroupPickerSubtree({ replaceGrid: true });
-				});
-
-				attachCreateGroupPickerItemListeners();
 			} else if (activeActionEditorAssetsPage === "list") {
 				const actionCards = Array.from(
 					root.querySelectorAll<HTMLElement>(
@@ -2774,210 +2476,39 @@ export function mountPetConsoleApp(
 					),
 				);
 
-				const syncActionGroupMenuState = (): void => {
-					actionGroupMenuTriggers.forEach((trigger) => {
-						const targetId = trigger.dataset.actionEditorActionGroupMenuTrigger;
-						trigger.setAttribute(
-							"aria-expanded",
-							targetId && openActionGroupMenuId === targetId ? "true" : "false",
-						);
-					});
-
-					actionGroupMenus.forEach((menu) => {
-						menu.hidden =
-							menu.dataset.actionEditorActionGroupMenu !==
-							openActionGroupMenuId;
-					});
-				};
-
-				const getActiveFilterLabel = (): string => {
-					const activeAction = filterActions.find(
-						(action) =>
-							action.dataset.actionEditorStateFilter ===
-							activeActionEditorActionGroupFilter,
-					);
-
-					return activeAction?.textContent?.trim() ?? "全部";
-				};
-
-				const getVisibleCardCandidates = (): HTMLElement[] =>
-					actionCards.filter(
-						(card) =>
-							activeActionEditorActionGroupFilter === "all" ||
-							card.dataset.actionEditorStateGroup ===
-								activeActionEditorActionGroupFilter,
-					);
-
-				const syncActionEditorActionGroupListView = (): void => {
-					const candidates = getVisibleCardCandidates();
-					const pageCount = getActionEditorActionGroupPageCount(
-						candidates.length,
-					);
-					activeActionEditorActionGroupPage = Math.min(
-						Math.max(activeActionEditorActionGroupPage, 1),
-						pageCount,
-					);
-					const startIndex =
-						(activeActionEditorActionGroupPage - 1) *
-						ACTION_EDITOR_ACTION_GROUPS_PER_PAGE;
-					const visibleCards = new Set(
-						candidates.slice(
-							startIndex,
-							startIndex + ACTION_EDITOR_ACTION_GROUPS_PER_PAGE,
-						),
-					);
-
-					actionCards.forEach((card) => {
-						card.hidden = !visibleCards.has(card);
-					});
-
-					filterActions.forEach((action) => {
-						action.setAttribute(
-							"aria-pressed",
-							action.dataset.actionEditorStateFilter ===
-								activeActionEditorActionGroupFilter
-								? "true"
-								: "false",
-						);
-					});
-
-					if (resultSummary) {
-						resultSummary.textContent = `${getActiveFilterLabel()} · ${candidates.length} 项`;
-					}
-
-					if (paginationStatus) {
-						paginationStatus.textContent = `第 ${activeActionEditorActionGroupPage}/${pageCount} 页`;
-					}
-
-					if (previousPageAction) {
-						previousPageAction.disabled =
-							activeActionEditorActionGroupPage <= 1;
-					}
-
-					if (nextPageAction) {
-						nextPageAction.disabled =
-							activeActionEditorActionGroupPage >= pageCount;
-					}
-
-					if (openActionGroupMenuId !== null) {
-						const openMenuCard = actionCards.find((card) =>
-							card.querySelector(
-								`[data-action-editor-action-group-menu="${openActionGroupMenuId}"]`,
-							),
-						);
-
-						if (openMenuCard?.hidden !== false) {
-							openActionGroupMenuId = null;
-						}
-					}
-
-					syncActionGroupMenuState();
-				};
-
 				actionGroupMenuRootEventsController = new AbortController();
-				const actionGroupMenuRootSignal =
-					actionGroupMenuRootEventsController.signal;
-
-				root.addEventListener(
-					"click",
-					(event) => {
-						const target = event.target;
-
-						if (
-							!(target instanceof Element) ||
-							openActionGroupMenuId === null
-						) {
-							return;
-						}
-
-						if (
-							target.closest("[data-action-editor-action-group-menu]") ||
-							target.closest("[data-action-editor-action-group-menu-trigger]")
-						) {
-							return;
-						}
-
-						openActionGroupMenuId = null;
-						syncActionGroupMenuState();
+				mountActionEditorActionGroupListInteractions({
+					root,
+					signal: actionGroupMenuRootEventsController.signal,
+					actionCards,
+					filterActions,
+					previousPageAction,
+					nextPageAction,
+					resultSummary,
+					paginationStatus,
+					actionGroupMenuTriggers,
+					actionGroupMenus,
+					actionGroupMenuActions,
+					getActiveFilter: () => activeActionEditorActionGroupFilter,
+					setActiveFilter: (filter) => {
+						activeActionEditorActionGroupFilter = filter;
 					},
-					{ signal: actionGroupMenuRootSignal },
-				);
-
-				root.addEventListener(
-					"keydown",
-					(event) => {
-						if (event.key !== "Escape" || openActionGroupMenuId === null) {
-							return;
-						}
-
-						openActionGroupMenuId = null;
-						syncActionGroupMenuState();
+					getActivePage: () => activeActionEditorActionGroupPage,
+					setActivePage: (page) => {
+						activeActionEditorActionGroupPage = page;
 					},
-					{ signal: actionGroupMenuRootSignal },
-				);
-
-				actionGroupMenuTriggers.forEach((trigger) => {
-					trigger.addEventListener("click", () => {
-						const targetId = trigger.dataset.actionEditorActionGroupMenuTrigger;
-
-						if (!targetId) {
-							return;
-						}
-
-						openActionGroupMenuId =
-							openActionGroupMenuId === targetId ? null : targetId;
-						syncActionGroupMenuState();
-					});
-				});
-
-				actionGroupMenuActions.forEach((action) => {
-					action.addEventListener("click", () => {
-						if (action.dataset.actionEditorActionGroupMenuAction !== "delete") {
-							openActionGroupMenuId = null;
-							syncActionGroupMenuState();
-							return;
-						}
-
-						const actionGroupId = action.dataset.actionEditorDeleteActionGroup;
-
-						if (!actionGroupId) {
-							return;
-						}
-
+					getOpenMenuId: () => openActionGroupMenuId,
+					setOpenMenuId: (menuId) => {
+						openActionGroupMenuId = menuId;
+					},
+					onDeleteActionGroup: (actionGroupId) => {
 						applyLocalPreferenceUpdate(() =>
 							preferencesService.deleteActionEditorActionGroup(actionGroupId),
 						);
 						openActionGroupMenuId = null;
 						syncMarkup();
-					});
+					},
 				});
-
-				filterActions.forEach((action) => {
-					action.addEventListener("click", () => {
-						const nextFilter = action.dataset.actionEditorStateFilter;
-
-						if (!nextFilter) {
-							return;
-						}
-
-						activeActionEditorActionGroupFilter =
-							nextFilter as PetActionEditorActionGroupFilter;
-						activeActionEditorActionGroupPage = 1;
-						syncActionEditorActionGroupListView();
-					});
-				});
-
-				previousPageAction?.addEventListener("click", () => {
-					activeActionEditorActionGroupPage -= 1;
-					syncActionEditorActionGroupListView();
-				});
-
-				nextPageAction?.addEventListener("click", () => {
-					activeActionEditorActionGroupPage += 1;
-					syncActionEditorActionGroupListView();
-				});
-
-				syncActionEditorActionGroupListView();
 
 				actionCards.forEach((actionCard) => {
 					const actionGroupId = actionCard.dataset.actionEditorActionCardId;
@@ -3137,11 +2668,11 @@ export function mountPetConsoleApp(
 				}
 
 				const slot = actionGroup.slot;
-	const appliedImageSrc =
-		actionGroup.source === "user"
-			? (actionGroup.resolvedVisual?.src ??
-				resolveAssetForSlot(appearanceConfig, slot).src)
-			: undefined;
+				const appliedImageSrc =
+					actionGroup.source === "user"
+						? (actionGroup.resolvedVisual?.src ??
+							resolveAssetForSlot(appearanceConfig, slot).src)
+						: undefined;
 				const backAction = root.querySelector<HTMLElement>(
 					"[data-action-editor-picker-back]",
 				);
@@ -3158,8 +2689,24 @@ export function mountPetConsoleApp(
 					);
 				}
 
-				const resolveActionEditorPickerState =
-					(): ActionEditorPickerViewModel => {
+				backAction.addEventListener("click", () => {
+					activeActionEditorAssetsPage = "list";
+					resetActionEditorPickerState();
+					syncMarkup();
+				});
+
+				mountActionEditorPickerInteractions({
+					pickerRoot,
+					pickerSearchInput,
+					getSearchQuery: () => actionEditorPickerSearchQuery,
+					setSearchQuery: (query) => {
+						actionEditorPickerSearchQuery = query;
+					},
+					getCurrentItemId: () => actionEditorPickerCurrentItemId,
+					setCurrentItemId: (itemId) => {
+						actionEditorPickerCurrentItemId = itemId;
+					},
+					resolvePickerState: () => {
 						const pickerCatalog = createActionEditorPickerCatalog();
 
 						return resolveActionEditorPickerViewModel({
@@ -3172,156 +2719,53 @@ export function mountPetConsoleApp(
 							preferencesSnapshot: preferences,
 							currentItemId: actionEditorPickerCurrentItemId,
 						});
-					};
+					},
+					getPreferencesSnapshot: () => preferences,
+					onSelectItem: (itemId) => {
+						const pickerCatalog = refreshActionEditorPickerCatalog();
+						const resolvedItem = findActionEditorPickerItemById(
+							pickerCatalog.allItems,
+							itemId,
+						);
 
-				const syncActionEditorPickerSubtree = ({
-					replaceGrid,
-				}: {
-					replaceGrid: boolean;
-				}): void => {
-					const pickerGrid = pickerRoot.querySelector<HTMLElement>(
-						".pet-action-editor-picker__grid",
-					);
-					const pickerState = resolveActionEditorPickerState();
-
-					pickerRoot.dataset.actionEditorPickerAppliedItem =
-						pickerState.appliedItemId ?? "";
-
-					if (pickerSearchInput.value !== actionEditorPickerSearchQuery) {
-						pickerSearchInput.value = actionEditorPickerSearchQuery;
-					}
-
-					if (!pickerGrid) {
-						return;
-					}
-
-					if (replaceGrid) {
-						pickerGrid.innerHTML = renderActionEditorPickerItemsMarkup({
-							...pickerState,
-							preferencesSnapshot: preferences,
-						});
-						attachActionEditorPickerItemListeners();
-						return;
-					}
-
-					Array.from(
-						pickerGrid.querySelectorAll<HTMLButtonElement>(
-							"[data-action-editor-picker-item]",
-						),
-					).forEach((item) => {
-						const itemId = item.dataset.actionEditorPickerItem;
-
-						item.dataset.actionEditorPickerItemCurrent =
-							itemId === pickerState.activeCurrentItemId ? "true" : "false";
-						item.dataset.actionEditorPickerItemApplied =
-							itemId === pickerState.appliedItemId ? "true" : "false";
-					});
-				};
-
-				const setActionEditorPickerCurrentItem = (
-					itemId: string | null,
-				): void => {
-					if (actionEditorPickerCurrentItemId === itemId) {
-						return;
-					}
-
-					actionEditorPickerCurrentItemId = itemId;
-					syncActionEditorPickerSubtree({ replaceGrid: false });
-				};
-
-				const attachActionEditorPickerItemListeners = (): void => {
-					Array.from(
-						pickerRoot.querySelectorAll<HTMLButtonElement>(
-							"[data-action-editor-picker-item]",
-						),
-					).forEach((item) => {
-						const itemId = item.dataset.actionEditorPickerItem;
-
-						if (!itemId) {
+						if (!resolvedItem) {
+							actionEditorPickerCurrentItemId = null;
+							syncMarkup();
+							toastController.show({
+								title: "应用失败",
+								message: "所选图片已无法解析，请重新选择。",
+							});
 							return;
 						}
 
-						item.addEventListener("mouseenter", () => {
-							setActionEditorPickerCurrentItem(itemId);
+						const resolvedItemTitle = resolveGalleryItemLabel(resolvedItem, {
+							gallerySystemItemNames: preferences.gallerySystemItemNames,
 						});
 
-						item.addEventListener("mouseleave", () => {
-							setActionEditorPickerCurrentItem(null);
-						});
-
-						item.addEventListener("focus", () => {
-							setActionEditorPickerCurrentItem(itemId);
-						});
-
-						item.addEventListener("blur", () => {
-							setActionEditorPickerCurrentItem(null);
-						});
-
-						item.addEventListener("click", () => {
-							const pickerCatalog = refreshActionEditorPickerCatalog();
-							const resolvedItem = findActionEditorPickerItemById(
-								pickerCatalog.allItems,
-								itemId,
+						if (actionGroup.source === "user") {
+							applyLocalPreferenceUpdate(() =>
+								preferencesService.setCreatedActionGroupAsset(actionGroup.id, {
+									assetRef: resolveActionEditorPickerItemAssetRef(resolvedItem),
+									imageSrc: resolvedItem.src,
+									galleryItem:
+										resolveActionEditorPickerGalleryMembership(resolvedItem),
+								}),
 							);
-
-							if (!resolvedItem) {
-								actionEditorPickerCurrentItemId = null;
-								syncMarkup();
-								toastController.show({
-									title: "应用失败",
-									message: "所选图片已无法解析，请重新选择。",
-								});
-								return;
-							}
-
-							const resolvedItemTitle = resolveGalleryItemLabel(resolvedItem, {
-								gallerySystemItemNames: preferences.gallerySystemItemNames,
-								});
-								if (actionGroup.source === "user") {
-									applyLocalPreferenceUpdate(() =>
-										preferencesService.setCreatedActionGroupAsset(
-											actionGroup.id,
-											{
-												assetRef: resolveActionEditorPickerItemAssetRef(resolvedItem),
-												imageSrc: resolvedItem.src,
-												galleryItem:
-													resolveActionEditorPickerGalleryMembership(resolvedItem),
-											},
-										),
-									);
-								} else {
-								applyLocalPreferenceUpdate(() =>
-									preferencesService.setAppearanceSource(
-										slot,
-										resolvedItem.src,
-									),
-								);
-							}
-							activeActionEditorAssetsPage = "list";
-							resetActionEditorPickerState();
-							syncMarkup();
-							toastController.show({
-								title: "图片已应用",
-								message: resolvedItemTitle,
-								tone: "success",
-							});
+						} else {
+							applyLocalPreferenceUpdate(() =>
+								preferencesService.setAppearanceSource(slot, resolvedItem.src),
+							);
+						}
+						activeActionEditorAssetsPage = "list";
+						resetActionEditorPickerState();
+						syncMarkup();
+						toastController.show({
+							title: "图片已应用",
+							message: resolvedItemTitle,
+							tone: "success",
 						});
-					});
-				};
-
-				backAction.addEventListener("click", () => {
-					activeActionEditorAssetsPage = "list";
-					resetActionEditorPickerState();
-					syncMarkup();
+					},
 				});
-
-				pickerSearchInput.addEventListener("input", () => {
-					actionEditorPickerSearchQuery = pickerSearchInput.value;
-					actionEditorPickerCurrentItemId = null;
-					syncActionEditorPickerSubtree({ replaceGrid: true });
-				});
-
-				attachActionEditorPickerItemListeners();
 			}
 		}
 	}
@@ -3345,7 +2789,7 @@ export function mountPetConsoleApp(
 		suiteRootEventsController = null;
 		actionGroupMenuRootEventsController = null;
 		clearDividerDragListeners();
-		clearActionEditorOncePreviewTimers();
+		actionEditorOncePreviewLifecycle.clear();
 		unsubscribePreferences();
 		window.removeEventListener("storage", handleStorage);
 		toastController.destroy();
