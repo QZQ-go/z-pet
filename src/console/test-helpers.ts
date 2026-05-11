@@ -1,3 +1,4 @@
+import { expect } from "vitest";
 import { createDefaultPetAppearanceConfig } from "../pet-appearance";
 import { DEFAULT_PET_REST_CONFIG } from "../runtime/pet-runtime-contract";
 import { savePetPreferences } from "../state/pet-preferences";
@@ -74,6 +75,119 @@ export function getActionEditorActionCard(
 	}
 
 	return card;
+}
+
+export function getVisibleActionEditorActionCards(root: HTMLElement): HTMLElement[] {
+	return Array.from(
+		root.querySelectorAll<HTMLElement>("[data-action-editor-action-card]"),
+	).filter((card) => !card.hidden);
+}
+
+export function openRestPhoneActionEditorCard(root: HTMLElement): HTMLElement {
+	openActionEditorAssetsPanel(root);
+
+	return getActionEditorActionCard(root, "rest-phone");
+}
+
+export function openActionEditorCreateGroupForm(
+	root: HTMLElement,
+): HTMLFormElement {
+	openActionEditorAssetsPanel(root);
+
+	const openButton = root.querySelector<HTMLButtonElement>(
+		"[data-action-editor-create-group-open]",
+	);
+
+	if (!openButton) {
+		throw new Error("Expected custom action-group open button to mount");
+	}
+
+	openButton.click();
+
+	const form = root.querySelector<HTMLFormElement>(
+		"[data-action-editor-create-group-form]",
+	);
+
+	if (!form) {
+		throw new Error("Expected custom action-group form to mount");
+	}
+
+	return form;
+}
+
+export function expectActionEditorRuntimePreview(
+	card: HTMLElement,
+	expected: {
+		actionEditorPreviewStage: "runtime-action" | "runtime-idle";
+		runtimePreview: "action" | "idle";
+		appliedActionId: string | null;
+		playbackMode: "once" | "loop" | null;
+		effectPresets: string;
+	},
+): HTMLElement {
+	const sharedPreviewStage = card.querySelector<HTMLElement>(
+		"[data-action-editor-preview-stage]",
+	);
+	const runtimePreview = card.querySelector<HTMLElement>(
+		`[data-action-editor-runtime-preview="${expected.runtimePreview}"]`,
+	);
+
+	if (!sharedPreviewStage || !runtimePreview) {
+		throw new Error("Expected actionEditor runtime preview stage to mount");
+	}
+
+	expect(card.querySelector("[data-action-review-preview-stage]")).toBeNull();
+	expect(
+		sharedPreviewStage.classList.contains(
+			"pet-action-editor-action-card__preview-stage",
+		),
+	).toBe(true);
+	expect(sharedPreviewStage.dataset.actionEditorPreviewStage).toBe(
+		expected.actionEditorPreviewStage,
+	);
+	expect(sharedPreviewStage.contains(runtimePreview)).toBe(true);
+	expect(runtimePreview.classList.contains("pet-stage")).toBe(true);
+	expect(runtimePreview.dataset.actionEditorRuntimePreview).toBe(
+		expected.runtimePreview,
+	);
+
+	if (expected.appliedActionId === null) {
+		expect(
+			runtimePreview.getAttribute("data-pet-applied-action-id"),
+		).toBeNull();
+	} else {
+		expect(runtimePreview.dataset.petAppliedActionId).toBe(
+			expected.appliedActionId,
+		);
+	}
+
+	if (expected.playbackMode === null) {
+		expect(runtimePreview.getAttribute("data-pet-playback-mode")).toBeNull();
+	} else {
+		expect(runtimePreview.dataset.petPlaybackMode).toBe(expected.playbackMode);
+	}
+
+	if (expected.effectPresets.length === 0) {
+		expect(runtimePreview.getAttribute("data-pet-effect-presets")).toBeNull();
+	} else {
+		expect(runtimePreview.dataset.petEffectPresets).toBe(
+			expected.effectPresets,
+		);
+	}
+
+	expect(
+		runtimePreview.querySelector(
+			'[data-pet-motion-sublayer="overshoot-bounce"]',
+		),
+	).not.toBeNull();
+	expect(
+		runtimePreview.querySelector('[data-pet-motion-layer="tilt"]'),
+	).not.toBeNull();
+	expect(
+		runtimePreview.querySelector('[data-pet-motion-layer="scale"]'),
+	).not.toBeNull();
+
+	return runtimePreview;
 }
 
 export function openRestPhoneActionEditorPicker(

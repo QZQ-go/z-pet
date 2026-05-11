@@ -1,0 +1,154 @@
+import { describe, expect, it } from 'vitest';
+import { createPetRuntimeProjection } from './runtime-projection';
+
+function getLastItem<T>(items: T[]): T | undefined {
+  return items[items.length - 1];
+}
+
+describe('createPetRuntimeProjection', () => {
+  it('projects created free-activity groups into the runtime-facing candidate list', () => {
+    const projection = createPetRuntimeProjection({
+      appearanceSources: {},
+      actionEditorActionGroupSettings: {},
+      createdActionGroups: [
+        {
+          id: 'user-rest-phone',
+          stateGroupId: 'free-activity',
+          visualSlot: 'rest-phone',
+          durationMs: 6400,
+          selectedAppliedActionId: 'soft-breath',
+        },
+      ],
+    });
+
+    expect(projection.freeActivityActionGroups.map((group) => group.id)).toEqual([
+      'rest-phone',
+      'rest-tiptoe',
+      'rest-popsicle',
+      'rest-looking',
+      'user-rest-phone',
+    ]);
+    expect(projection.availableActionGroupModes).toContain('rest-phone');
+    expect(getLastItem(projection.freeActivityActionGroups)).toMatchObject({
+      id: 'user-rest-phone',
+      source: 'user',
+      editable: {
+        durationMs: 6400,
+        selectedAppliedActionId: 'soft-breath',
+      },
+      summary: {
+        runtimeSelectedAppliedActionId: 'soft-breath',
+      },
+    });
+  });
+
+  it('keeps the runtime-facing candidate list unchanged when no created free-activity groups exist', () => {
+    const projection = createPetRuntimeProjection({
+      appearanceSources: {},
+      actionEditorActionGroupSettings: {},
+      createdActionGroups: [],
+    });
+
+    expect(projection.freeActivityActionGroups.map((group) => group.id)).toEqual([
+      'rest-phone',
+      'rest-tiptoe',
+      'rest-popsicle',
+      'rest-looking',
+    ]);
+  });
+
+  it('removes built-in free-activity groups from the runtime-facing candidate list', () => {
+    const projection = createPetRuntimeProjection({
+      appearanceSources: {},
+      actionEditorActionGroupSettings: {},
+      createdActionGroups: [],
+      removedActionEditorActionGroupIds: ['rest-phone'],
+    });
+
+    expect(projection.freeActivityActionGroups.map((group) => group.id)).toEqual([
+      'rest-tiptoe',
+      'rest-popsicle',
+      'rest-looking',
+    ]);
+    expect(projection.selectedAppliedActionIds.idle).toBeNull();
+  });
+
+  it('removes built-in non-idle groups from runtime-facing availability', () => {
+    const projection = createPetRuntimeProjection({
+      appearanceSources: {},
+      actionEditorActionGroupSettings: {},
+      createdActionGroups: [],
+      removedActionEditorActionGroupIds: ['feedback-shy', 'expression', 'working', 'idle'],
+    });
+
+    expect(projection.availableActionGroupModes).toContain('idle');
+    expect(projection.availableActionGroupModes).not.toContain('feedback-shy');
+    expect(projection.availableActionGroupModes).not.toContain('expression');
+    expect(projection.availableActionGroupModes).not.toContain('working');
+    expect(projection.selectedAppliedActionIds['feedback-shy']).toBeUndefined();
+    expect(projection.selectedAppliedActionIds.expression).toBeUndefined();
+    expect(projection.selectedAppliedActionIds.working).toBeUndefined();
+  });
+
+  it('projects runtime availability from suite-owned action groups when present', () => {
+    const projection = createPetRuntimeProjection({
+      appearanceSources: {},
+      actionEditorActionGroupSettings: {},
+      actionGroups: [
+        {
+          id: 'idle',
+          stateGroupId: 'idle',
+          visualSlot: 'idle',
+          durationMs: 5_000,
+          selectedAppliedActionId: null,
+        },
+        {
+          id: 'feedback-shy',
+          stateGroupId: 'user-feedback',
+          visualSlot: 'feedback-shy',
+          durationMs: 7_000,
+          selectedAppliedActionId: 'panic-shake',
+        },
+      ],
+      createdActionGroups: [],
+      removedActionEditorActionGroupIds: ['feedback-shy'],
+    });
+
+    expect(projection.availableActionGroupModes).toEqual(['idle', 'feedback-shy']);
+    expect(projection.selectedAppliedActionIds['feedback-shy']).toBe('panic-shake');
+  });
+
+  it('projects an empty free-activity candidate list when all built-in groups are removed', () => {
+    const projection = createPetRuntimeProjection({
+      appearanceSources: {},
+      actionEditorActionGroupSettings: {},
+      createdActionGroups: [],
+      removedActionEditorActionGroupIds: [
+        'rest-phone',
+        'rest-tiptoe',
+        'rest-popsicle',
+        'rest-looking',
+      ],
+    });
+
+    expect(projection.freeActivityActionGroups).toEqual([]);
+  });
+
+  it('derives runtime selected action ids from the actionEditor summary instead of raw editable selections', () => {
+    const projection = createPetRuntimeProjection({
+      appearanceSources: {},
+      actionEditorActionGroupSettings: {
+        'feedback-shy': {
+          durationMs: 7000,
+          selectedAppliedActionId: 'panic-shake',
+        },
+      },
+      createdActionGroups: [],
+    });
+
+    expect(projection.selectedAppliedActionIds.idle).toBeNull();
+    expect(projection.selectedAppliedActionIds['feedback-shy']).toBe('panic-shake');
+    expect(projection.selectedAppliedActionIds['rest-phone']).toBe('paw-tap');
+  });
+
+});
