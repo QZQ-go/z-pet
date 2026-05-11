@@ -1,7 +1,6 @@
 import {
 	createDefaultPetActionEditorSuiteActionGroups,
 	createDesktopPetActionEditorModel,
-	type PetActionEditorActionGroup,
 	type PetActionEditorCreatedActionGroupInput,
 } from "../pet-action-editor-model";
 import {
@@ -9,7 +8,6 @@ import {
 	resolveAssetForSlot,
 } from "../pet-appearance";
 import { applySavedAppearanceSources, createSuiteScopedAppearanceSources } from "../pet-appearance-preferences";
-import { getFreeActivityActionTemplateCatalog } from "../pet-applied-actions";
 import type { BundledSystemGalleryItem } from "../pet-bundled-assets";
 import type { PetConsoleToastController } from "../pet-console-toast";
 import {
@@ -29,16 +27,11 @@ import {
 	type PetSystemGalleryItem,
 } from "./panels";
 import {
-	createActionEditorCreatedActionGroupId,
-	createActionEditorPickerItems,
 	findActionEditorPickerItemById,
 	formatActionEditorActionSummaryMeta,
-	getCustomActionGroupSlotOptions,
 	mountActionEditorActionGroupListInteractions,
 	mountActionEditorPickerInteractions,
 	resolveActionEditorActionGroupPanelState,
-	resolveActionEditorPickerAppliedItemIdBySrc,
-	resolveActionEditorPickerDefaultCurrentItemId,
 	resolveActionEditorPickerGalleryMembership,
 	resolveActionEditorPickerItemAssetRef,
 	resolveActionEditorPickerViewModel,
@@ -46,6 +39,7 @@ import {
 	type CustomActionGroupDraft,
 	type PetActionEditorActionGroupFilter,
 } from "./action-editor";
+import { mountActionEditorCreateGroupPanelInteractions } from "./action-editor-create-group-panel";
 import { formatDuration } from "./rendering";
 
 export type PetActionEditorAssetsPage =
@@ -163,52 +157,6 @@ export interface MountActionEditorPanelInteractionsOptions {
 	toastController: PetConsoleToastController;
 	actionEditorOncePreviewLifecycle: ActionEditorOncePreviewLifecycleController;
 	preferencesStorage: Pick<Storage, "getItem" | "setItem">;
-}
-
-function createDefaultCustomActionGroupDraft({
-	appearance,
-	bundledGalleryItems,
-	preferences,
-}: {
-	appearance: PetAppearanceConfig;
-	bundledGalleryItems: readonly BundledSystemGalleryItem[];
-	preferences: PetPreferences;
-}): CustomActionGroupDraft {
-	const actionEditorModel = createDesktopPetActionEditorModel({
-		appearanceSources: preferences.appearanceSources,
-		actionGroupSettings: preferences.actionEditorActionGroupSettings,
-		actionGroups: preferences.actionGroups,
-		createdActionGroups: preferences.createdActionGroups,
-		removedActionEditorActionGroupIds:
-			preferences.removedActionEditorActionGroupIds ?? [],
-	});
-	const slotOptions = getCustomActionGroupSlotOptions(
-		actionEditorModel.actionGroups,
-		preferences.actionEditorActionGroupSettings,
-	);
-	const initialActionGroup = slotOptions[0];
-	const visualSlot = initialActionGroup?.slot ?? "rest-phone";
-	const pickerCatalog = createActionEditorPickerCatalog({
-		appearance,
-		bundledGalleryItems,
-		preferencesSnapshot: preferences,
-	});
-	const initialImageItem = pickerCatalog.allItems[0] ?? null;
-	const selectedAppliedActionId =
-		initialActionGroup?.editable.selectedAppliedActionId ??
-		getFreeActivityActionTemplateCatalog()[0]?.reviewActionId ??
-		null;
-
-	return {
-		name: initialActionGroup
-			? `${initialActionGroup.definition.name} 副本`
-			: "新增动作组",
-		visualSlot,
-		imageItemId: initialImageItem?.id ?? null,
-		imageSrc: initialImageItem?.src ?? "",
-		durationMs: initialActionGroup?.editable.durationMs ?? 5_000,
-		selectedAppliedActionId,
-	};
 }
 
 function syncActionEditorActionGroupPanel({
@@ -389,26 +337,6 @@ export function mountActionEditorPanelInteractions({
 
 		persistCreatedActionGroups(nextCreatedActionGroups);
 	};
-	const createGroupOpenButton = root.querySelector<HTMLButtonElement>(
-		"[data-action-editor-create-group-open]",
-	);
-
-	if (!createGroupOpenButton) {
-		throw new Error("Console actionEditor create group entry failed to mount");
-	}
-
-	createGroupOpenButton.addEventListener("click", () => {
-		state.customActionGroupDraft = createDefaultCustomActionGroupDraft({
-			appearance,
-			bundledGalleryItems,
-			preferences: getPreferences(),
-		});
-		state.activeAssetsPage = "create-group";
-		state.activePickerActionGroupId = null;
-		state.pickerSearchQuery = "";
-		state.pickerCurrentItemId = null;
-		syncMarkup();
-	});
 
 	const preferences = getPreferences();
 	const actionEditorModel = createDesktopPetActionEditorModel({
@@ -419,266 +347,21 @@ export function mountActionEditorPanelInteractions({
 		removedActionEditorActionGroupIds:
 			preferences.removedActionEditorActionGroupIds ?? [],
 	});
+	mountActionEditorCreateGroupPanelInteractions({
+		root,
+		state,
+		actionGroups: actionEditorModel.actionGroups,
+		actionGroupSettings: preferences.actionEditorActionGroupSettings,
+		createPickerCatalog,
+		refreshPickerCatalog,
+		applyLocalPreferenceUpdate,
+		getPreferences,
+		syncMarkup,
+		toastController,
+		preferencesStorage,
+	});
 
-	if (state.activeAssetsPage === "create-group") {
-		const createGroupForm = root.querySelector<HTMLFormElement>(
-			"[data-action-editor-create-group-form]",
-		);
-		const nameInput = root.querySelector<HTMLInputElement>(
-			"[data-action-editor-create-group-name]",
-		);
-		const imagePreviewTrigger = root.querySelector<HTMLButtonElement>(
-			"[data-action-editor-create-group-image-preview-trigger]",
-		);
-		const stateGroupSelect = root.querySelector<HTMLSelectElement>(
-			"[data-action-editor-create-group-state-group]",
-		);
-		const templateSelect = root.querySelector<HTMLSelectElement>(
-			"[data-action-editor-create-group-template]",
-		);
-		const durationInput = root.querySelector<HTMLInputElement>(
-			"[data-action-editor-create-group-duration]",
-		);
-		const durationOutput = root.querySelector<HTMLOutputElement>(
-			"[data-action-editor-create-group-duration-output]",
-		);
-		const submitButton = root.querySelector<HTMLButtonElement>(
-			"[data-action-editor-create-group-submit]",
-		);
-		const cancelButtons = Array.from(
-			root.querySelectorAll<HTMLButtonElement>(
-				"[data-action-editor-create-group-cancel]",
-			),
-		);
-		const slotOptions = getCustomActionGroupSlotOptions(
-			actionEditorModel.actionGroups,
-			preferences.actionEditorActionGroupSettings,
-		);
-
-		if (
-			!createGroupForm ||
-			!nameInput ||
-			!imagePreviewTrigger ||
-			!stateGroupSelect ||
-			!templateSelect ||
-			!durationInput ||
-			!durationOutput ||
-			!submitButton ||
-			cancelButtons.length === 0
-		) {
-			throw new Error("Console actionEditor create group form failed to mount");
-		}
-
-		const resolveSelectedActionGroup = (): PetActionEditorActionGroup | null => {
-			const selectedSlot =
-				state.customActionGroupDraft?.visualSlot ?? slotOptions[0]?.slot;
-
-			return (
-				slotOptions.find((actionGroup) => actionGroup.slot === selectedSlot) ??
-				null
-			);
-		};
-
-		const returnToActionEditorList = (): void => {
-			state.customActionGroupDraft = null;
-			state.activeAssetsPage = "list";
-			syncMarkup();
-		};
-		const syncCustomActionGroupDraftFromControls =
-			(): CustomActionGroupDraft | null => {
-				const selectedActionGroup = resolveSelectedActionGroup();
-
-				if (!selectedActionGroup) {
-					return null;
-				}
-
-				const selectedTemplateId = templateSelect.value.trim();
-				const availableTemplates = getFreeActivityActionTemplateCatalog();
-				const selectedAppliedActionId = availableTemplates.some(
-					(action) => action.reviewActionId === selectedTemplateId,
-				)
-					? selectedTemplateId
-					: (availableTemplates[0]?.reviewActionId ?? null);
-				const existingDraft =
-					state.customActionGroupDraft ??
-					createDefaultCustomActionGroupDraft({
-						appearance,
-						bundledGalleryItems,
-						preferences: getPreferences(),
-					});
-
-				state.customActionGroupDraft = {
-					...existingDraft,
-					name:
-						nameInput.value.trim() ||
-						`${selectedActionGroup.definition.name} 副本`,
-					visualSlot: selectedActionGroup.slot,
-					durationMs: clampRestDurationMs(Number(durationInput.value)),
-					selectedAppliedActionId,
-				};
-
-				return state.customActionGroupDraft;
-			};
-
-		nameInput.addEventListener("input", () => {
-			syncCustomActionGroupDraftFromControls();
-		});
-		templateSelect.addEventListener("change", () => {
-			syncCustomActionGroupDraftFromControls();
-			syncMarkup();
-		});
-		imagePreviewTrigger.addEventListener("click", () => {
-			if (!syncCustomActionGroupDraftFromControls()) {
-				return;
-			}
-
-			state.activeAssetsPage = "create-group-picker";
-			state.activePickerActionGroupId = null;
-			state.pickerSearchQuery = "";
-			state.pickerCurrentItemId = null;
-			syncMarkup();
-		});
-		durationInput.addEventListener("input", () => {
-			durationOutput.textContent = formatDuration(
-				clampRestDurationMs(Number(durationInput.value)),
-			);
-			syncCustomActionGroupDraftFromControls();
-		});
-		cancelButtons.forEach((cancelButton) => {
-			cancelButton.addEventListener("click", returnToActionEditorList);
-		});
-		const submitCustomActionGroup = (): void => {
-			const selectedActionGroup = resolveSelectedActionGroup();
-
-			if (!selectedActionGroup) {
-				return;
-			}
-
-			const draft = syncCustomActionGroupDraftFromControls();
-
-			if (!draft) {
-				return;
-			}
-
-			persistCreatedActionGroups([
-				...getPreferences().createdActionGroups,
-				{
-					id: createActionEditorCreatedActionGroupId(),
-					name: draft.name,
-					stateGroupId: "free-activity",
-					visualSlot: draft.visualSlot,
-					...(draft.assetRef ? { assetRef: draft.assetRef } : {}),
-					imageSrc: draft.imageSrc,
-					durationMs: draft.durationMs,
-					selectedAppliedActionId: draft.selectedAppliedActionId,
-				},
-			]);
-			state.customActionGroupDraft = null;
-			state.activeActionGroupFilter = "free-activity";
-			state.activeActionGroupPage = 1;
-			returnToActionEditorList();
-		};
-
-		createGroupForm.addEventListener("submit", (event) => {
-			event.preventDefault();
-			submitCustomActionGroup();
-		});
-		submitButton.addEventListener("click", (event) => {
-			event.preventDefault();
-			submitCustomActionGroup();
-		});
-	} else if (state.activeAssetsPage === "create-group-picker") {
-		const pickerRoot = root.querySelector<HTMLElement>(
-			"[data-action-editor-picker]",
-		);
-		const backAction = root.querySelector<HTMLElement>(
-			"[data-action-editor-picker-back]",
-		);
-		const pickerSearchInput = root.querySelector<HTMLInputElement>(
-			"[data-action-editor-picker-search]",
-		);
-
-		if (
-			!pickerRoot ||
-			!backAction ||
-			!pickerSearchInput ||
-			!state.customActionGroupDraft
-		) {
-			throw new Error("Console custom action-group image picker failed to mount");
-		}
-
-		backAction.addEventListener("click", () => {
-			state.activeAssetsPage = "create-group";
-			resetActionEditorPickerState(state);
-			syncMarkup();
-		});
-		mountActionEditorPickerInteractions({
-			pickerRoot,
-			pickerSearchInput,
-			getSearchQuery: () => state.pickerSearchQuery,
-			setSearchQuery: (query) => {
-				state.pickerSearchQuery = query;
-			},
-			getCurrentItemId: () => state.pickerCurrentItemId,
-			setCurrentItemId: (itemId) => {
-				state.pickerCurrentItemId = itemId;
-			},
-			resolvePickerState: () => {
-				const pickerCatalog = createPickerCatalog();
-				const pickerItems = createActionEditorPickerItems({
-					systemItems: pickerCatalog.systemItems,
-					galleryItems: pickerCatalog.galleryItems,
-					searchQuery: state.pickerSearchQuery,
-					preferencesSnapshot: getPreferences(),
-				});
-				const appliedItemId = resolveActionEditorPickerAppliedItemIdBySrc({
-					imageSrc: state.customActionGroupDraft?.imageSrc ?? "",
-					systemItems: pickerCatalog.systemItems,
-					galleryItems: pickerCatalog.galleryItems,
-				});
-
-				return {
-					pickerItems,
-					appliedItemId,
-					activeCurrentItemId:
-						state.pickerCurrentItemId ??
-						resolveActionEditorPickerDefaultCurrentItemId({
-							pickerItems,
-							galleryItems: pickerCatalog.galleryItems,
-							appliedItemId,
-						}),
-				};
-			},
-			getPreferencesSnapshot: getPreferences,
-			onSelectItem: (itemId) => {
-				const pickerCatalog = refreshPickerCatalog();
-				const resolvedItem = findActionEditorPickerItemById(
-					pickerCatalog.allItems,
-					itemId,
-				);
-
-				if (!resolvedItem || !state.customActionGroupDraft) {
-					state.pickerCurrentItemId = null;
-					syncMarkup();
-					toastController.show({
-						title: "选择失败",
-						message: "所选图片已无法解析，请重新选择。",
-					});
-					return;
-				}
-
-				state.customActionGroupDraft = {
-					...state.customActionGroupDraft,
-					imageItemId: resolvedItem.id,
-					assetRef: resolveActionEditorPickerItemAssetRef(resolvedItem),
-					imageSrc: resolvedItem.src,
-				};
-				state.activeAssetsPage = "create-group";
-				resetActionEditorPickerState(state);
-				syncMarkup();
-			},
-		});
-	} else if (state.activeAssetsPage === "list") {
+	if (state.activeAssetsPage === "list") {
 		const actionCards = Array.from(
 			root.querySelectorAll<HTMLElement>("[data-action-editor-action-card]"),
 		);
