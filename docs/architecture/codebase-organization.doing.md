@@ -16,7 +16,7 @@
 当前实现已经有清楚的领域边界，但物理文件仍然偏平铺，主要压力集中在这些地方：
 
 - `src/pet-console-app.ts` 仍然承担控制台交互装配和跨面板状态串联；控制台拆分已经把套组 / 图库 / 导航 / 指标 / 预览类 render helper、控制台整体 markup 组装、套组导入 / 导出 / 切换 / 删除交互、图库预览 / 上传 / 删除 / 菜单交互、节奏参数与分割线面板渲染及交互、动作编辑 picker / 创建动作组 / 动作组卡片 render helper、picker 与列表子树交互 / once preview 生命周期、动作编辑 assets 页状态机与偏好写回、创建动作组表单与 image picker 支线、默认套组包导入导出适配、AI 设置面板渲染与交互 helper、桌宠属性 persona helper 与 traits 面板交互下沉到 `src/console/`
-- `src/state/pet-preferences.ts` 已开始拆出偏好设置类型 / 常量和 in-memory service 状态 helper，但仍承担 sanitize、migration、suite library、gallery 和 portable package codec 等职责
+- `src/state/pet-preferences.ts` 已开始拆出偏好设置类型 / 常量、sanitize helper 和 in-memory service 状态 helper，但仍承担 migration、suite library、gallery 投影和 portable package codec 等职责
 - `src/main.ts` 第一轮已收口为视图路由入口，不再直接承接各业务分支，但后续仍可继续压薄
 - `src-tauri/src/lib.rs` 同时承接窗口状态、app data asset、suite package、gallery reimport、AI credential 和 connection test 命令
 - 对应测试也跟着长成巨型文件，尤其是控制台、应用装配和偏好设置相关测试
@@ -127,11 +127,12 @@ src/
 
 ### 5. 收敛偏好设置边界
 
-`src/state/pet-preferences.ts` 仍然可以保留为 canonical codec 入口，但内部职责应逐步拆开。第三轮已经先把 schema / type 定义、共享常量和 preferences service 的 active suite 状态 helper 下沉：
+`src/state/pet-preferences.ts` 仍然可以保留为 canonical codec 入口，但内部职责应逐步拆开。第三轮已经先把 schema / type 定义、共享常量、preferences service 的 active suite 状态 helper 和 preferences sanitizer helper 下沉：
 
 - schema / type 定义（已落到 `src/state/pet-preferences-types.ts`，由 `src/state/pet-preferences.ts` re-export）
 - default value
-- sanitize / migration
+- sanitize helper（已落到 `src/state/pet-preferences-sanitizers.ts`，由 `src/state/pet-preferences.ts` re-export）
+- migration
 - suite library
 - gallery space
 - portable suite package
@@ -140,7 +141,7 @@ src/
 
 长期上，`pet-preferences.ts` 应更像一个聚合入口，而不是总账本。
 
-`src/state/` 已经形成，并承接 preferences codec、preferences service、service state helper、appearance preferences 与 control surface settings 残留桥接。`pet-ai-persona.ts` 作为 AI persona schema / sanitize 已收进 `src/ai/`，没有混入 state。随后再继续拆 `pet-preferences.ts` 内部的 sanitize、migration、suite library、gallery space 和 portable package codec。
+`src/state/` 已经形成，并承接 preferences codec、preferences sanitizer helper、preferences service、service state helper、appearance preferences 与 control surface settings 残留桥接。`pet-ai-persona.ts` 作为 AI persona schema / sanitize 已收进 `src/ai/`，没有混入 state。随后再继续拆 `pet-preferences.ts` 内部的 migration、suite library、gallery space 和 portable package codec。
 
 ### 6. 收敛 suite 与 asset-store 边界
 
@@ -234,6 +235,7 @@ src/
 - `src/console/suite-package-actions.ts`
 - `src/console/traits-panel.ts`
 - `src/state/pet-preferences.ts`
+- `src/state/pet-preferences-sanitizers.ts`
 - `src/state/pet-preferences-types.ts`
 - `src/state/pet-preferences-service.ts`
 - `src/state/pet-preferences-service-state.ts`

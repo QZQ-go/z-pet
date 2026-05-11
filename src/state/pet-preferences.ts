@@ -4,50 +4,42 @@ import type {
   PetActionEditorSuiteActionGroupInput,
   PetActionGroupSetting,
 } from '../pet-action-editor-model';
-import {
-  createDefaultPetActionEditorSuiteActionGroups,
-  getPetActionEditorActionGroupDefinition,
-  isBuiltInActionEditorActionGroupId,
-  isRemovableBuiltInActionEditorActionGroupId,
-} from '../pet-action-editor-model';
+import { createDefaultPetActionEditorSuiteActionGroups } from '../pet-action-editor-model';
 import {
   clonePetAiPersona,
   createDefaultPetAiPersona,
   sanitizePetAiPersona,
 } from '../ai/pet-ai-persona';
 import type { PetVisualSlot } from '../pet-appearance';
-import {
-	adaptAppliedPetActionForMode,
-	getAppliedPetActionsForMode,
-	getFreeActivityActionTemplateCatalog,
-} from '../runtime/pet-applied-actions';
 import type { InstalledAssetRegistry } from '../pet-asset-registry';
-import { getRequiredMotionDurationMsForPresets } from '../runtime/pet-motion-contract';
 import {
   DEFAULT_PET_REST_CONFIG,
-  type PetRuntimeRestConfig,
 } from '../runtime/pet-runtime-contract';
 import {
   resolveActionGroupAssetSources,
   resolveSuiteAppearanceSources,
 } from '../pet-suite-asset-resolver';
 import {
-  DEFAULT_DIVIDER_PERCENT,
-  DEFAULT_PET_SCALE,
   DEFAULT_PET_SUITE_ID,
   DEFAULT_PET_SUITE_NAME,
-  MAX_DIVIDER_PERCENT,
-  MAX_IDLE_REST_DELAY_MS,
-  MAX_PET_SCALE,
-  MAX_REST_DURATION_MS,
-  MIN_DIVIDER_PERCENT,
-  MIN_IDLE_REST_DELAY_MS,
-  MIN_PET_SCALE,
-  MIN_REST_DURATION_MS,
   PREFERENCES_KEY,
-  SUPPORTED_CREATED_ACTION_GROUP_STATE_GROUP_IDS,
   SUPPORTED_PET_VISUAL_SLOTS,
 } from './pet-preferences-types';
+import {
+  clampDividerPercent,
+  clampPetScale,
+  resolveActionEditorActionGroupSettingsValue,
+  sanitizeActionEditorActionGroupSettings,
+  sanitizeActionEditorSuiteActionGroups,
+  sanitizeAppearanceSources,
+  sanitizeCreatedActionGroups,
+  sanitizeGalleryItems,
+  sanitizeGallerySystemItemNames,
+  sanitizePetWindowPosition,
+  sanitizeRemovedActionEditorActionGroupIds,
+  sanitizeRestConfig,
+  sanitizeSuiteAssetRefs,
+} from './pet-preferences-sanitizers';
 import type {
   ImportPetSuitePackageOptions,
   PetGalleryItem,
@@ -59,11 +51,28 @@ import type {
   PetSuite,
   PetSuiteLibrary,
   PetSuitePackage,
-  PetWindowPosition,
   SuiteAppearanceRefs,
   SuiteAssetRef,
 } from './pet-preferences-types';
 
+export {
+  clampDividerPercent,
+  clampIdleRestDelayMs,
+  clampPetScale,
+  clampRestDurationMs,
+  resolveActionEditorActionGroupSettingsValue,
+  sanitizeActionEditorActionGroupSettings,
+  sanitizeActionEditorSuiteActionGroups,
+  sanitizeAppearanceSources,
+  sanitizeCreatedActionGroups,
+  sanitizeGalleryItems,
+  sanitizeGallerySystemItemNames,
+  sanitizePetWindowPosition,
+  sanitizeRemovedActionEditorActionGroupIds,
+  sanitizeRestConfig,
+  sanitizeSuiteAssetRef,
+  sanitizeSuiteAssetRefs,
+} from './pet-preferences-sanitizers';
 export {
   DEFAULT_DIVIDER_PERCENT,
   DEFAULT_PET_SCALE,
@@ -113,275 +122,8 @@ interface PetPreferencesCandidate {
   installedAssetRegistry?: InstalledAssetRegistry;
 }
 
-const DEFAULT_ACTION_EDITOR_ACTION_GROUP_DURATION_MS = 5_000;
-const LEGACY_ACTION_EDITOR_ACTION_GROUP_SETTINGS_KEYS = [
-  ['ter', 'minalActionGroupSettings'].join(''),
-  ['action', 'Studio', 'ActionGroupSettings'].join(''),
-];
 const RETIRED_BUILT_IN_SUITE_IDS = new Set(['built-in-ganyu-suite']);
 const RETIRED_BUILT_IN_SUITE_NAMES = new Set(['Q版甘雨']);
-
-interface ClampPetScaleOptions {
-  max?: number;
-}
-
-export function clampPetScale(value: unknown, options: ClampPetScaleOptions = {}): number {
-  if (typeof value !== 'number' || Number.isNaN(value)) {
-    return DEFAULT_PET_SCALE;
-  }
-
-  const effectiveMax = typeof options.max === 'number' && Number.isFinite(options.max)
-    ? Math.min(MAX_PET_SCALE, Math.max(MIN_PET_SCALE, options.max))
-    : MAX_PET_SCALE;
-
-  return Math.min(effectiveMax, Math.max(MIN_PET_SCALE, value));
-}
-
-export function clampIdleRestDelayMs(value: unknown): number {
-  if (typeof value !== 'number' || Number.isNaN(value)) {
-    return DEFAULT_PET_REST_CONFIG.idleRestDelayMs;
-  }
-
-  return Math.min(MAX_IDLE_REST_DELAY_MS, Math.max(MIN_IDLE_REST_DELAY_MS, Math.round(value)));
-}
-
-export function clampRestDurationMs(value: unknown): number {
-  if (typeof value !== 'number' || Number.isNaN(value)) {
-    return DEFAULT_PET_REST_CONFIG.restDurationMs;
-  }
-
-  return Math.min(MAX_REST_DURATION_MS, Math.max(MIN_REST_DURATION_MS, Math.round(value)));
-}
-
-export function clampDividerPercent(value: unknown): number {
-  if (typeof value !== 'number' || Number.isNaN(value)) {
-    return DEFAULT_DIVIDER_PERCENT;
-  }
-
-  return Math.min(MAX_DIVIDER_PERCENT, Math.max(MIN_DIVIDER_PERCENT, Math.round(value)));
-}
-
-export function sanitizePetWindowPosition(value: unknown): PetWindowPosition | undefined {
-  if (typeof value !== 'object' || value === null) {
-    return undefined;
-  }
-
-  const candidate = value as Partial<PetWindowPosition>;
-
-  if (
-    typeof candidate.x !== 'number' ||
-    typeof candidate.y !== 'number' ||
-    !Number.isFinite(candidate.x) ||
-    !Number.isFinite(candidate.y) ||
-    Math.abs(candidate.x) > 100_000 ||
-    Math.abs(candidate.y) > 100_000
-  ) {
-    return undefined;
-  }
-
-  return {
-    x: Math.round(candidate.x),
-    y: Math.round(candidate.y),
-  };
-}
-
-export function sanitizeRestConfig(value: unknown): PetRuntimeRestConfig {
-  const parsed = typeof value === 'object' && value !== null
-    ? value as Partial<PetRuntimeRestConfig>
-    : {};
-
-  return {
-    idleRestDelayMs: clampIdleRestDelayMs(parsed.idleRestDelayMs),
-    idleRestDelayJitterMs: DEFAULT_PET_REST_CONFIG.idleRestDelayJitterMs,
-    restDurationMs: clampRestDurationMs(parsed.restDurationMs),
-    restDurationJitterMs: DEFAULT_PET_REST_CONFIG.restDurationJitterMs,
-  };
-}
-
-export function sanitizeAppearanceSources(value: unknown): Partial<Record<PetVisualSlot, string>> {
-  if (typeof value !== 'object' || value === null) {
-    return {};
-  }
-
-  const candidate = value as Partial<Record<PetVisualSlot, unknown>>;
-  return SUPPORTED_PET_VISUAL_SLOTS.reduce<Partial<Record<PetVisualSlot, string>>>((sources, slot) => {
-    const source = candidate[slot];
-
-    if (
-      typeof source === 'string' &&
-      isSafePetImageSource(source) &&
-      !isRetiredBundledDefaultImageSource(source)
-    ) {
-      sources[slot] = source;
-    }
-
-    return sources;
-  }, {});
-}
-
-export function sanitizeSuiteAssetRefs(value: unknown): SuiteAppearanceRefs {
-  if (typeof value !== 'object' || value === null) {
-    return {};
-  }
-
-  const candidate = value as Partial<Record<PetVisualSlot, unknown>>;
-  return SUPPORTED_PET_VISUAL_SLOTS.reduce<SuiteAppearanceRefs>((refs, slot) => {
-    const ref = sanitizeSuiteAssetRef(candidate[slot]);
-
-    if (ref) {
-      refs[slot] = ref;
-    }
-
-    return refs;
-  }, {});
-}
-
-export function sanitizeSuiteAssetRef(value: unknown): SuiteAssetRef | undefined {
-  if (typeof value !== 'object' || value === null) {
-    return undefined;
-  }
-
-  const candidate = value as Partial<SuiteAssetRef>;
-
-  if (
-    (candidate.type !== 'system' && candidate.type !== 'user') ||
-    typeof candidate.assetId !== 'string' ||
-    !isSafeSuiteAssetId(candidate.assetId)
-  ) {
-    return undefined;
-  }
-
-  return {
-    type: candidate.type,
-    assetId: candidate.assetId.trim(),
-  };
-}
-
-function isSafeSuiteAssetId(assetId: string): boolean {
-  const normalizedAssetId = assetId.trim();
-
-  if (normalizedAssetId.length === 0 || normalizedAssetId.length > 256) {
-    return false;
-  }
-
-  if (normalizedAssetId.includes('://') || normalizedAssetId.includes('..')) {
-    return false;
-  }
-
-  if (Array.from(normalizedAssetId).some((character) => {
-    const codePoint = character.codePointAt(0) ?? 0;
-    return codePoint < 32 || codePoint === 127;
-  })) {
-    return false;
-  }
-
-  return /^[A-Za-z0-9][A-Za-z0-9._~:@/-]*$/.test(normalizedAssetId);
-}
-
-function isSafePetImageSource(source: string): boolean {
-  if (source.length === 0 || source.length > 2_000_000 || source.includes('"') || source.includes("'") || source.includes('<') || source.includes('>')) {
-    return false;
-  }
-
-  if (Array.from(source).some((character) => {
-    const codePoint = character.codePointAt(0) ?? 0;
-    return codePoint < 32 || codePoint === 127;
-  })) {
-    return false;
-  }
-
-  if (/^data:image\/(?:png|jpeg|jpg|gif|webp|avif|svg\+xml);base64,[a-z0-9+/=_-]+$/iu.test(source)) {
-    return true;
-  }
-
-  if (isSafeTauriAssetImageSource(source)) {
-    return true;
-  }
-
-  return /^\/[A-Za-z0-9._~!$&()*+,;=:@%/-]+\.(?:png|jpe?g|gif|webp|avif|svg)$/iu.test(source);
-}
-
-function isSafeTauriAssetImageSource(source: string): boolean {
-  try {
-    const url = new URL(source);
-    if (
-      url.username.length > 0 ||
-      url.password.length > 0 ||
-      url.port.length > 0 ||
-      url.search.length > 0 ||
-      url.hash.length > 0
-    ) {
-      return false;
-    }
-
-    if (url.protocol === 'asset:' && !['', 'local', 'localhost'].includes(url.hostname)) {
-      return false;
-    }
-
-    if (url.protocol !== 'asset:' && !(url.protocol === 'http:' && url.hostname === 'asset.localhost')) {
-      return false;
-    }
-
-    return isSafeInstalledAssetStorePath(url.hostname, url.pathname);
-  } catch {
-    return false;
-  }
-}
-
-function isSafeInstalledAssetStorePath(hostname: string, pathname: string): boolean {
-  let segments: string[];
-  try {
-    segments = decodeURIComponent(pathname).split('/').filter(Boolean);
-  } catch {
-    return false;
-  }
-
-  if (segments.some((segment) => segment.length === 0 || segment === '.' || segment === '..' || segment.includes('\\'))) {
-    return false;
-  }
-
-  const storeSegments = hostname === 'local'
-    ? segments
-    : segments.includes('pet-images')
-      ? segments.slice(segments.lastIndexOf('pet-images') + 1)
-      : segments;
-
-  return isSafeInstalledAssetRelativePath(storeSegments);
-}
-
-function isSafeInstalledAssetRelativePath(segments: string[]): boolean {
-  if (segments.length === 2 && segments[0] === 'uploads') {
-    return isSafeInstalledAssetFileName(segments[1]);
-  }
-
-  return segments.length === 3 &&
-    segments[0] === 'imported' &&
-    isSafeInstalledAssetPathFragment(segments[1]) &&
-    isSafeInstalledAssetFileName(segments[2]);
-}
-
-function isSafeInstalledAssetFileName(fileName: string): boolean {
-  const dotIndex = fileName.lastIndexOf('.');
-  if (dotIndex <= 0) {
-    return false;
-  }
-
-  const baseName = fileName.slice(0, dotIndex);
-  const extension = fileName.slice(dotIndex + 1).toLowerCase();
-  return isSafeInstalledAssetPathFragment(baseName) && (extension === 'png' || extension === 'webp');
-}
-
-function isSafeInstalledAssetPathFragment(value: string): boolean {
-  return value.length > 0 && value.length <= 128 && /^[A-Za-z0-9][A-Za-z0-9._~-]*$/.test(value);
-}
-
-function isRetiredBundledDefaultImageSource(source: string): boolean {
-  const imagePath = source.split(/[?#]/, 1)[0] ?? source;
-  const fileName = imagePath.split('/').pop() ?? '';
-
-  return /^pet-(?:idle|working|rest-(?:phone|tiptoe|popsicle|looking)|feedback-(?:greeting|head-pat|phone-call|shy))(?:[-.][A-Za-z0-9_-]+)?\.webp$/i.test(fileName) ||
-    /^pet-gallery-qxiaowu-[A-Za-z0-9-]+(?:[-.][A-Za-z0-9_-]+)?\.webp$/i.test(fileName);
-}
 
 function cloneSuiteAssetRefs(refs: SuiteAppearanceRefs): SuiteAppearanceRefs {
   return SUPPORTED_PET_VISUAL_SLOTS.reduce<SuiteAppearanceRefs>((clonedRefs, slot) => {
@@ -422,332 +164,6 @@ function cloneActionEditorSuiteActionGroups(
   }));
 }
 
-export function resolveActionEditorActionGroupSettingsValue(value: unknown): unknown {
-  if (typeof value !== 'object' || value === null) {
-    return undefined;
-  }
-
-  const candidate = value as {
-    actionEditorActionGroupSettings?: unknown;
-  } & Record<string, unknown>;
-
-  if (candidate.actionEditorActionGroupSettings !== undefined) {
-    return candidate.actionEditorActionGroupSettings;
-  }
-
-  for (const key of LEGACY_ACTION_EDITOR_ACTION_GROUP_SETTINGS_KEYS) {
-    if (candidate[key] !== undefined) {
-      return candidate[key];
-    }
-  }
-
-  return undefined;
-}
-
-function sanitizeActionEditorActionGroupSetting(
-	value: unknown,
-	slot: PetVisualSlot,
-): PetActionGroupSetting | undefined {
-	if (typeof value !== 'object' || value === null) {
-		return undefined;
-	}
-
-	const candidate = value as Partial<PetActionGroupSetting> & { actionType?: unknown };
-	const runtimeActions = getAppliedPetActionsForMode(slot);
-	const runtimeDefaultAppliedActionId = runtimeActions[0]?.reviewActionId ?? null;
-	const hasLegacyActionType = typeof candidate.actionType === 'string';
-	const hasStoredSelectedAppliedActionId = typeof candidate.selectedAppliedActionId === 'string';
-	const durationMs = typeof candidate.durationMs === 'number' && Number.isFinite(candidate.durationMs)
-		? hasStoredSelectedAppliedActionId
-			? Math.min(MAX_REST_DURATION_MS, Math.max(0, Math.round(candidate.durationMs)))
-			: clampRestDurationMs(candidate.durationMs)
-		: hasLegacyActionType && runtimeDefaultAppliedActionId !== null
-			? DEFAULT_ACTION_EDITOR_ACTION_GROUP_DURATION_MS
-			: undefined;
-
-	if (durationMs === undefined) {
-		return undefined;
-	}
-
-	const selectedAppliedActionId = hasStoredSelectedAppliedActionId
-		? candidate.selectedAppliedActionId
-		: null;
-	const storedSelectedAppliedActionId = typeof selectedAppliedActionId === 'string'
-		? selectedAppliedActionId
-		: null;
-	const resolvedSelectedAppliedActionId = storedSelectedAppliedActionId !== null
-		? runtimeActions.some((action) => action.reviewActionId === storedSelectedAppliedActionId)
-			? storedSelectedAppliedActionId
-			: runtimeDefaultAppliedActionId
-		: hasLegacyActionType
-			? runtimeDefaultAppliedActionId
-			: null;
-	const requiredMotionDurationMs = resolveRequiredMotionDurationMs(slot, resolvedSelectedAppliedActionId);
-
-	return {
-		durationMs: Math.max(durationMs, requiredMotionDurationMs),
-		selectedAppliedActionId: resolvedSelectedAppliedActionId,
-	};
-}
-
-function resolveRequiredMotionDurationMs(slot: PetVisualSlot, selectedAppliedActionId: string | null): number {
-	if (selectedAppliedActionId === null) {
-		return 0;
-	}
-
-	const action = getAppliedPetActionsForMode(slot).find(
-		(candidate) => candidate.reviewActionId === selectedAppliedActionId,
-	);
-
-	return action ? getRequiredMotionDurationMsForPresets(action.effectPresets) : 0;
-}
-
-function resolveCreatedActionGroupRequiredMotionDurationMs(
-	slot: PetVisualSlot,
-	selectedAppliedActionId: string | null,
-): number {
-	if (selectedAppliedActionId === null) {
-		return 0;
-	}
-
-	const action = adaptAppliedPetActionForMode(selectedAppliedActionId, slot);
-
-	return action ? getRequiredMotionDurationMsForPresets(action.effectPresets) : 0;
-}
-
-export function sanitizeActionEditorActionGroupSettings(
-  value: unknown,
-): Partial<Record<PetVisualSlot, PetActionGroupSetting>> {
-  if (typeof value !== 'object' || value === null) {
-    return {};
-  }
-
-  const candidate = value as Partial<Record<PetVisualSlot, unknown>>;
-
-	return SUPPORTED_PET_VISUAL_SLOTS.reduce<Partial<Record<PetVisualSlot, PetActionGroupSetting>>>((settings, slot) => {
-		const sanitizedSetting = sanitizeActionEditorActionGroupSetting(candidate[slot], slot);
-
-		if (sanitizedSetting) {
-			settings[slot] = sanitizedSetting;
-		}
-
-    return settings;
-  }, {});
-}
-
-function sanitizeCreatedActionGroup(
-	value: unknown,
-): PetActionEditorCreatedActionGroupInput | undefined {
-	if (typeof value !== 'object' || value === null) {
-		return undefined;
-	}
-
-	const candidate = value as Partial<PetActionEditorCreatedActionGroupInput>;
-
-	if (
-		typeof candidate.id !== 'string' ||
-		candidate.id.length === 0 ||
-		typeof candidate.stateGroupId !== 'string' ||
-		!SUPPORTED_CREATED_ACTION_GROUP_STATE_GROUP_IDS.includes(candidate.stateGroupId as typeof SUPPORTED_CREATED_ACTION_GROUP_STATE_GROUP_IDS[number]) ||
-		typeof candidate.visualSlot !== 'string' ||
-		!SUPPORTED_PET_VISUAL_SLOTS.includes(candidate.visualSlot as typeof SUPPORTED_PET_VISUAL_SLOTS[number]) ||
-		typeof candidate.durationMs !== 'number' ||
-		!Number.isFinite(candidate.durationMs)
-	) {
-		return undefined;
-	}
-
-	if (
-		candidate.name !== undefined &&
-		(typeof candidate.name !== 'string' || candidate.name.trim().length === 0)
-	) {
-		return undefined;
-	}
-
-	if (
-		candidate.imageSrc !== undefined &&
-		(typeof candidate.imageSrc !== 'string' || !isSafePetImageSource(candidate.imageSrc))
-	) {
-		return undefined;
-	}
-
-	if (candidate.selectedAppliedActionId !== null && typeof candidate.selectedAppliedActionId !== 'string') {
-		return undefined;
-	}
-
-	const visualSlot = candidate.visualSlot as PetVisualSlot;
-	const selectedAppliedActionId = candidate.selectedAppliedActionId;
-	const resolvedSelectedAppliedActionId = typeof selectedAppliedActionId === 'string'
-		&& getFreeActivityActionTemplateCatalog().some((action) => action.reviewActionId === selectedAppliedActionId)
-		? selectedAppliedActionId
-		: null;
-	const requiredMotionDurationMs = resolveCreatedActionGroupRequiredMotionDurationMs(visualSlot, resolvedSelectedAppliedActionId);
-	const assetRef = sanitizeSuiteAssetRef(candidate.assetRef);
-
-	return {
-		id: candidate.id,
-		...(typeof candidate.name === 'string' ? { name: candidate.name.trim() } : {}),
-		stateGroupId: candidate.stateGroupId,
-		visualSlot,
-		...(assetRef ? { assetRef } : {}),
-		...(typeof candidate.imageSrc === 'string' ? { imageSrc: candidate.imageSrc } : {}),
-		durationMs: Math.max(Math.round(candidate.durationMs), requiredMotionDurationMs),
-		selectedAppliedActionId: resolvedSelectedAppliedActionId,
-	};
-}
-
-export function sanitizeCreatedActionGroups(value: unknown): PetActionEditorCreatedActionGroupInput[] {
-	if (!Array.isArray(value)) {
-		return [];
-	}
-
-	return value.reduce<PetActionEditorCreatedActionGroupInput[]>((groups, candidate) => {
-		const sanitizedGroup = sanitizeCreatedActionGroup(candidate);
-
-		if (sanitizedGroup) {
-			groups.push(sanitizedGroup);
-		}
-
-		return groups;
-	}, []);
-}
-
-function sanitizeActionEditorSuiteActionGroup(
-	value: unknown,
-): PetActionEditorSuiteActionGroupInput | undefined {
-	const sanitizedGroup = sanitizeCreatedActionGroup(value);
-
-	if (!sanitizedGroup) {
-		return undefined;
-	}
-
-	if (isBuiltInActionEditorActionGroupId(sanitizedGroup.id)) {
-		const definition = getPetActionEditorActionGroupDefinition(sanitizedGroup.id);
-
-		if (
-			definition.behaviorState !== sanitizedGroup.stateGroupId ||
-			definition.visualSlot !== sanitizedGroup.visualSlot
-		) {
-			return undefined;
-		}
-
-		return sanitizedGroup;
-	}
-
-	const candidate = value as Partial<PetActionEditorSuiteActionGroupInput>;
-
-	if (candidate.source !== 'user') {
-		return undefined;
-	}
-
-	return {
-		...sanitizedGroup,
-		source: 'user',
-	};
-}
-
-export function sanitizeActionEditorSuiteActionGroups(
-	value: unknown,
-	fallback: PetActionEditorSuiteActionGroupInput[],
-): PetActionEditorSuiteActionGroupInput[] {
-	if (!Array.isArray(value)) {
-		return fallback.map((group) => ({ ...group }));
-	}
-
-	const seenIds = new Set<string>();
-	const sanitizedGroups = value.reduce<PetActionEditorSuiteActionGroupInput[]>((groups, candidate) => {
-		const sanitizedGroup = sanitizeActionEditorSuiteActionGroup(candidate);
-
-		if (!sanitizedGroup || seenIds.has(sanitizedGroup.id)) {
-			return groups;
-		}
-
-		seenIds.add(sanitizedGroup.id);
-		groups.push(sanitizedGroup);
-		return groups;
-	}, []);
-
-	if (!sanitizedGroups.some((group) => group.id === 'idle')) {
-		const idleGroup = fallback.find((group) => group.id === 'idle');
-		if (idleGroup) {
-			sanitizedGroups.unshift({ ...idleGroup });
-		}
-	}
-
-	return sanitizedGroups;
-}
-
-export function sanitizeRemovedActionEditorActionGroupIds(value: unknown): string[] {
-  if (!Array.isArray(value)) {
-    return [];
-  }
-
-  const seenIds = new Set<string>();
-
-  return value.reduce<string[]>((ids, candidate) => {
-    if (typeof candidate !== 'string') {
-      return ids;
-    }
-
-    const id = candidate.trim();
-
-    if (!isRemovableBuiltInActionEditorActionGroupId(id) || seenIds.has(id)) {
-      return ids;
-    }
-
-    seenIds.add(id);
-    ids.push(id);
-    return ids;
-  }, []);
-}
-
-export function sanitizeGalleryItems(value: unknown): PetGalleryItem[] {
-  if (!Array.isArray(value)) {
-    return [];
-  }
-
-  return value.reduce<PetGalleryItem[]>((items, candidate) => {
-    if (typeof candidate !== 'object' || candidate === null) {
-      return items;
-    }
-
-    const entry = candidate as Partial<PetGalleryItem>;
-
-    if (
-      typeof entry.id !== 'string' ||
-      entry.id.length === 0 ||
-      typeof entry.src !== 'string' ||
-      !isSafePetImageSource(entry.src)
-    ) {
-      return items;
-    }
-
-    items.push({
-      id: entry.id,
-      ...(typeof entry.assetId === 'string' && isSafeSuiteAssetId(entry.assetId)
-        ? { assetId: entry.assetId.trim() }
-        : {}),
-      name: typeof entry.name === 'string' && entry.name.length > 0
-        ? entry.name
-        : 'Uploaded image',
-      originalImageName: typeof entry.originalImageName === 'string' && entry.originalImageName.length > 0
-        ? entry.originalImageName
-        : typeof entry.name === 'string' && entry.name.length > 0
-          ? entry.name
-          : 'Uploaded image',
-      userImageName: typeof entry.userImageName === 'string'
-        ? entry.userImageName
-        : '',
-      src: entry.src,
-      ...(typeof entry.suiteId === 'string' && entry.suiteId.trim().length > 0
-        ? { suiteId: entry.suiteId.trim() }
-        : {}),
-    });
-
-    return items;
-  }, []);
-}
-
 function cloneGalleryItems(galleryItems: PetGalleryItem[]): PetGalleryItem[] {
   return galleryItems.map((item) => ({ ...item }));
 }
@@ -757,28 +173,6 @@ function normalizeSuiteGalleryItems(galleryItems: unknown, suiteId: string): Pet
     ...item,
     suiteId,
   }));
-}
-
-export function sanitizeGallerySystemItemNames(value: unknown): Record<string, string> {
-  if (typeof value !== 'object' || value === null) {
-    return {};
-  }
-
-  return Object.entries(value).reduce<Record<string, string>>((names, [itemId, rawName]) => {
-    if (typeof rawName !== 'string') {
-      return names;
-    }
-
-    const normalizedItemId = itemId.trim();
-    const normalizedName = rawName.trim();
-
-    if (normalizedItemId.length === 0 || normalizedName.length === 0) {
-      return names;
-    }
-
-    names[normalizedItemId] = normalizedName;
-    return names;
-  }, {});
 }
 
 function createFallbackSuite(preferences: PetPreferencesCandidate): PetSuite {
