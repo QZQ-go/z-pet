@@ -15,7 +15,7 @@
 
 当前实现已经有清楚的领域边界，但物理文件仍然偏平铺，主要压力集中在这些地方：
 
-- `src/pet-app.ts` 仍然是主桌宠窗口的组合根；近期已把 preferences storage fallback、Windows Tauri runtime 判断、runtime projection / duration overrides、resize anchor / subject frame anchor / 窗口可见性 / fallback 首显位置 helper，以及 mount 后 DOM 元素收集与验证、窗口/外部事件接线下沉到 `src/pet-app/`，根文件继续保留 `mountPetApp` 与对外兼容导出。后续若继续拆，应优先切 runtime preference sync 和 runtime / control surface 接线，而不是改行为
+- `src/pet-app.ts` 仍然是主桌宠窗口的组合根；近期已把 preferences storage fallback、Windows Tauri runtime 判断、runtime projection / duration overrides、runtime preference sync、chat action bridge、resize anchor / subject frame anchor / 窗口可见性 / fallback 首显位置 helper，以及 mount 后 DOM 元素收集与验证、窗口/外部事件接线下沉到 `src/pet-app/`，根文件继续保留 `mountPetApp` 与对外兼容导出。后续若继续拆，应优先切 runtime / control surface 接线，而不是改行为
 - `src/console/app.ts` 仍然承担控制台顶层交互装配和跨面板状态串联；控制台拆分已经把套组 / 图库 / 导航 / 指标 / 预览类 render helper、控制台整体 markup 组装、套组导入 / 导出 / 切换 / 删除交互、图库预览 / 上传 / 删除 / 菜单交互、节奏参数与分割线面板渲染及交互、动作编辑 picker / 创建动作组 / 动作组卡片 render helper、picker 与列表子树交互 / once preview 生命周期、动作编辑 assets 页状态机与偏好写回、创建动作组表单与 image picker 支线、默认套组包导入导出适配、AI 设置面板渲染与交互 helper、桌宠属性 persona helper 与 traits 面板交互、metrics 同步和 preferences storage fallback 下沉到 `src/console/`。`src/pet-console-app.ts` 只保留兼容 re-export
 - `src/state/pet-preferences.ts` 已继续压薄为 preferences load / save 和 public re-export 聚合入口；偏好设置类型 / 常量、sanitize helper、migration assembly、default preferences、suite library / portable package helper、active suite package import / export façade、projection helper、storage candidate helper 和 in-memory service 状态 helper 已经下沉到 `src/state/pet-preferences-*`
 - `src/main.ts` 第一轮已收口为视图路由入口，不再直接承接各业务分支，但后续仍可继续压薄
@@ -54,8 +54,7 @@ src/
 各目录的长期职责建议如下：
 
 - `bootstrap/`：view 路由后的启动装配，继续承接主桌宠、控制台、聊天、图库预览和 playground 的 bootstrap 入口
-- `pet-app/`：主桌宠窗口装配层的局部 helper，包括 preferences storage fallback、运行环境判断、runtime projection、窗口布局锚点与首显位置计算；`src/pet-app.ts` 保留 mount 根和对外兼容导出
-- `pet-app/`：主桌宠窗口装配层的局部 helper，包括 preferences storage fallback、运行环境判断、runtime projection、窗口布局锚点、首显位置计算、mount 后 DOM 元素收集与窗口接线；`src/pet-app.ts` 保留 mount 根和对外兼容导出
+- `pet-app/`：主桌宠窗口装配层的局部 helper，包括 preferences storage fallback、运行环境判断、runtime projection、runtime preference sync、chat action bridge、窗口布局锚点、首显位置计算、mount 后 DOM 元素收集与窗口接线；`src/pet-app.ts` 保留 mount 根和对外兼容导出
 - `console/`：独立控制台 surface 的面板渲染、局部 view model、事件绑定和 authoring helper
 - `ai/`：AI Gateway、provider registry、AI SDK adapter、凭据边界、provider 设置与连接诊断
 - `runtime/`：桌宠行为、调度、编排、motion contract / lifecycle、runtime renderer、stage、mode state 与反馈语义
@@ -99,11 +98,13 @@ src/
 - preferences storage fallback（已落到 `src/pet-app/preferences-storage.ts`）
 - Windows Tauri runtime 判断（已落到 `src/pet-app/runtime-environment.ts`）
 - runtime projection、rest / click feedback duration overrides 和 rest config 比较（已落到 `src/pet-app/runtime-projection.ts`，并由 `src/pet-app.ts` 继续 re-export `createPetRuntimeProjection`）
+- runtime preference sync（已落到 `src/pet-app/runtime-preferences.ts`）
+- chat action bridge（已落到 `src/pet-app/chat-action-bridge.ts`）
 - resize anchor、subject frame anchor、窗口可见性与 fallback 首显位置 helper（已落到 `src/pet-app/window-layout.ts`）
 - mount 后 DOM 元素收集、类型化与必需元素验证（已落到 `src/pet-app/mounted-elements.ts`）
 - 窗口与外部事件接线（已落到 `src/pet-app/window-listeners.ts`）
 
-后续更适合继续拆 runtime preference sync 和 chat action bridge 等边界。这里仍应保持行为不变，避免把“装配层变薄”和“交互语义重写”混成同一轮。
+后续更适合继续拆 runtime / control surface 接线等边界。这里仍应保持行为不变，避免把“装配层变薄”和“交互语义重写”混成同一轮。
 
 ### 3. 继续拆控制台表面
 
@@ -240,7 +241,9 @@ src/
 - `src/runtime/pet-feedback-target.ts`
 - `src/runtime/pet-hit-test.ts`
 - `src/pet-app.ts`
+- `src/pet-app/chat-action-bridge.ts`
 - `src/pet-app/mounted-elements.ts`
+- `src/pet-app/runtime-preferences.ts`
 - `src/pet-app/window-listeners.ts`
 - `src/pet-app/preferences-storage.ts`
 - `src/pet-app/runtime-environment.ts`

@@ -1,0 +1,75 @@
+import type { PetAppearanceConfig } from "../pet-appearance";
+import type { PetRuntime } from "../runtime/pet-runtime";
+import type {
+	PetRuntimeAvailableActionGroupMode,
+	PetRuntimeFreeActivityActionGroups,
+	PetRuntimeRestConfig,
+} from "../runtime/pet-runtime-contract";
+import type { PetMode } from "../runtime/pet-state";
+import type { PetPreferences } from "../state/pet-preferences";
+import {
+	areRestConfigsEqual,
+	resolveClickFeedbackDurationOverrides,
+	resolveRestDurationOverrides,
+} from "./runtime-projection";
+
+interface PetRuntimePreferenceProjection {
+	selectedAppliedActionIds: Partial<Record<PetMode, string | null>>;
+	freeActivityActionGroups: PetRuntimeFreeActivityActionGroups;
+	availableActionGroupModes: readonly PetRuntimeAvailableActionGroupMode[];
+}
+
+interface SyncPetRuntimePreferencesOptions {
+	runtime: PetRuntime;
+	previousRestConfig: PetRuntimeRestConfig;
+	nextPreferences: PetPreferences;
+	nextAppearance: PetAppearanceConfig;
+	runtimeProjection: PetRuntimePreferenceProjection;
+}
+
+export function syncPetRuntimePreferences({
+	runtime,
+	previousRestConfig,
+	nextPreferences,
+	nextAppearance,
+	runtimeProjection,
+}: SyncPetRuntimePreferencesOptions): void {
+	if (!areRestConfigsEqual(previousRestConfig, nextPreferences.restConfig)) {
+		void runtime.dispatch({
+			type: "update-rest-config",
+			restConfig: nextPreferences.restConfig,
+		});
+	}
+	void runtime.dispatch({
+		type: "update-rest-duration-overrides",
+		restDurationOverrides: resolveRestDurationOverrides(
+			nextPreferences.actionEditorActionGroupSettings,
+		),
+	});
+	void runtime.dispatch({
+		type: "update-feedback-duration-overrides",
+		feedbackDurationOverrides: resolveClickFeedbackDurationOverrides(
+			nextPreferences.actionEditorActionGroupSettings,
+		),
+	});
+	void runtime.dispatch({
+		type: "update-selected-applied-actions",
+		selectedAppliedActionIds: runtimeProjection.selectedAppliedActionIds,
+	});
+	void runtime.dispatch({
+		type: "update-free-activity-action-groups",
+		freeActivityActionGroups: runtimeProjection.freeActivityActionGroups,
+	});
+	void runtime.dispatch({
+		type: "update-available-action-group-modes",
+		availableActionGroupModes: runtimeProjection.availableActionGroupModes,
+	});
+	void runtime.dispatch({
+		type: "update-divider-percent",
+		dividerPercent: nextPreferences.dividerPercent,
+	});
+	void runtime.dispatch({
+		type: "update-appearance",
+		appearance: nextAppearance,
+	});
+}

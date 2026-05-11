@@ -17,13 +17,12 @@ import type {
 	PetAssetGeometryMetadata,
 } from "./asset-store/pet-asset-geometry";
 import type { InstalledAssetRegistry } from "./asset-store/pet-asset-registry";
-import { listenToPetChatActionSuggestions } from "./chat/pet-chat-action-events";
-import { dispatchPetChatActionSuggestedToRuntime } from "./chat/pet-chat-action-runtime-adapter";
+import { attachPetChatActionRuntimeBridge } from "./pet-app/chat-action-bridge";
 import { collectMountedPetAppElements } from "./pet-app/mounted-elements";
 import { isWindowsTauriRuntime } from "./pet-app/runtime-environment";
+import { syncPetRuntimePreferences } from "./pet-app/runtime-preferences";
 import { attachPetWindowListeners } from "./pet-app/window-listeners";
 import {
-	areRestConfigsEqual,
 	createPetRuntimeProjection,
 	resolveClickFeedbackDurationOverrides,
 	resolveRestDurationOverrides,
@@ -512,46 +511,12 @@ export function mountPetApp(
 			});
 		}
 
-		if (!areRestConfigsEqual(previousRestConfig, nextPreferences.restConfig)) {
-			void runtime.dispatch({
-				type: "update-rest-config",
-				restConfig: nextPreferences.restConfig,
-			});
-		}
-		void runtime.dispatch({
-			type: "update-rest-duration-overrides",
-			restDurationOverrides: resolveRestDurationOverrides(
-				nextPreferences.actionEditorActionGroupSettings,
-			),
-		});
-		void runtime.dispatch({
-			type: "update-feedback-duration-overrides",
-			feedbackDurationOverrides: resolveClickFeedbackDurationOverrides(
-				nextPreferences.actionEditorActionGroupSettings,
-			),
-		});
-		void runtime.dispatch({
-			type: "update-selected-applied-actions",
-			selectedAppliedActionIds:
-				activeRuntimeProjection.selectedAppliedActionIds,
-		});
-		void runtime.dispatch({
-			type: "update-free-activity-action-groups",
-			freeActivityActionGroups:
-				activeRuntimeProjection.freeActivityActionGroups,
-		});
-		void runtime.dispatch({
-			type: "update-available-action-group-modes",
-			availableActionGroupModes:
-				activeRuntimeProjection.availableActionGroupModes,
-		});
-		void runtime.dispatch({
-			type: "update-divider-percent",
-			dividerPercent: nextPreferences.dividerPercent,
-		});
-		void runtime.dispatch({
-			type: "update-appearance",
-			appearance: nextAppearance,
+		syncPetRuntimePreferences({
+			runtime,
+			previousRestConfig,
+			nextPreferences,
+			nextAppearance,
+			runtimeProjection: activeRuntimeProjection,
 		});
 		refreshVisualBounds(currentMode);
 
@@ -577,14 +542,13 @@ export function mountPetApp(
 		applyPreferencesSnapshot(nextPreferences);
 	});
 
-	void listenToPetChatActionSuggestions((event) => {
-		void dispatchPetChatActionSuggestedToRuntime(event, {
-			availableActionTokens: activeRuntimeProjection.availableActionGroupModes,
-			dispatchRuntimeCommand(command) {
-				return runtime.dispatch(command);
-			},
-		}).catch(() => {});
-	}).catch(() => {});
+	attachPetChatActionRuntimeBridge({
+		getAvailableActionTokens: () =>
+			activeRuntimeProjection.availableActionGroupModes,
+		dispatchRuntimeCommand(command) {
+			return runtime.dispatch(command);
+		},
+	});
 
 	const controlSurface = createPetControlSurface({
 		card: mountedCard,
