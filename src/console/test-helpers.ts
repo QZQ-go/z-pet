@@ -57,6 +57,47 @@ export function openDividerPanel(root: HTMLElement): void {
 	root.querySelector<HTMLElement>('[data-console-nav="divider"]')?.click();
 }
 
+export function openActionEditorAssetsPanel(root: HTMLElement): void {
+	root.querySelector<HTMLElement>('[data-console-nav="assets"]')?.click();
+}
+
+export function getActionEditorActionCard(
+	root: HTMLElement,
+	slot: string,
+): HTMLElement {
+	const card = root.querySelector<HTMLElement>(
+		`[data-action-editor-action-card="${slot}"]`,
+	);
+
+	if (!card) {
+		throw new Error(`Expected ${slot} actionEditor card to mount`);
+	}
+
+	return card;
+}
+
+export function openRestPhoneActionEditorPicker(
+	root: HTMLElement,
+	triggerType: "choose-library" | "preview" = "choose-library",
+): HTMLButtonElement {
+	openActionEditorAssetsPanel(root);
+
+	const selector =
+		triggerType === "preview"
+			? '[data-action-editor-preview-trigger="rest-phone"]'
+			: '[data-action-editor-choose-library="rest-phone"]';
+	const trigger = root.querySelector<HTMLButtonElement>(selector);
+
+	if (!trigger) {
+		throw new Error(
+			`Expected rest-phone actionEditor ${triggerType} trigger to mount`,
+		);
+	}
+
+	trigger.click();
+	return trigger;
+}
+
 export function seedTwoSuitePreferences(
 	storage: Storage,
 	activeSuiteId = "default-suite",
