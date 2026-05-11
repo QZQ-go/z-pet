@@ -8,6 +8,7 @@ import {
 	createStorageStub,
 	createTestAppearance,
 	openGalleryPanel,
+	openSuitePanel,
 } from "./test-helpers";
 
 const {
@@ -767,6 +768,584 @@ describe("gallery-panel", () => {
 		});
 		expect(loadPetPreferences(storage)).toEqual(preferencesBeforePreview);
 		expect(root.querySelector("[data-gallery-preview-overlay]")).toBeNull();
+	});
+
+
+	it("does not render active appearance fallback as main gallery items for non-default suites", () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+
+		savePetPreferences(storage, {
+			petScale: 1,
+			restConfig: DEFAULT_PET_REST_CONFIG,
+			appearanceSources: {},
+			actionEditorActionGroupSettings: {},
+			dividerPercent: 50,
+			suiteLibrary: {
+				activeSuiteId: "default-suite",
+				suites: [
+					{
+						id: "default-suite",
+						name: "Default",
+						restConfig: DEFAULT_PET_REST_CONFIG,
+						appearanceSources: {},
+						appearanceRefs: {},
+						actionEditorActionGroupSettings: {},
+						createdActionGroups: [],
+						galleryItems: [],
+					},
+					{
+						id: "suite-ganyu",
+						name: "甘雨套组",
+						restConfig: DEFAULT_PET_REST_CONFIG,
+						appearanceSources: {
+							idle: "data:image/png;base64,ganyu-idle",
+							working: "data:image/png;base64,ganyu-working",
+						},
+						appearanceRefs: {},
+						actionEditorActionGroupSettings: {},
+						createdActionGroups: [],
+						galleryItems: [],
+					},
+				],
+			},
+		});
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+		openSuitePanel(root);
+
+		const switchToGanyu = root.querySelector<HTMLButtonElement>(
+			'[data-suite-switch="suite-ganyu"]',
+		);
+
+		if (!switchToGanyu) {
+			throw new Error("Expected Ganyu suite switch button to mount");
+		}
+
+		switchToGanyu.click();
+		openGalleryPanel(root);
+
+		expect(root.querySelector('[data-gallery-item-id="idle"]')).toBeNull();
+		expect(root.querySelector('[data-gallery-item-id="working"]')).toBeNull();
+		expect(root.querySelector('[data-gallery-origin="system"]')).toBeNull();
+		expect(root.querySelector("[data-gallery-meta]")?.textContent).toContain(
+			"System 0 · User 0",
+		);
+	});
+
+
+	it("shows only the active Ganyu suite library instead of mixing XiaoWu and Ganyu images", () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+
+		savePetPreferences(storage, {
+			petScale: 1,
+			restConfig: DEFAULT_PET_REST_CONFIG,
+			appearanceSources: {},
+			actionEditorActionGroupSettings: {},
+			galleryItems: [
+				{
+					id: "gallery-xiaowu-idle",
+					name: "Q版小舞待机",
+					originalImageName: "Q版小舞.webp",
+					userImageName: "",
+					src: "data:image/png;base64,xiaowu-idle",
+				},
+				{
+					id: "ganyu-gallery-idle",
+					name: "Q版甘雨",
+					originalImageName: "Q版甘雨.webp",
+					userImageName: "",
+					src: "data:image/png;base64,ganyu-idle",
+					suiteId: "user-ganyu-suite",
+				},
+			],
+			dividerPercent: 50,
+			suiteLibrary: {
+				activeSuiteId: "default-suite",
+				suites: [
+					{
+						id: "default-suite",
+						name: "Default",
+						restConfig: DEFAULT_PET_REST_CONFIG,
+						appearanceSources: {},
+						appearanceRefs: {},
+						actionEditorActionGroupSettings: {},
+						createdActionGroups: [],
+						galleryItems: [],
+					},
+					{
+						id: "user-ganyu-suite",
+						name: "Q版甘雨",
+						restConfig: DEFAULT_PET_REST_CONFIG,
+						appearanceSources: {
+							idle: "data:image/png;base64,ganyu-idle",
+						},
+						appearanceRefs: {
+							idle: { type: "user", assetId: "user:upload/ganyu-idle" },
+						},
+						actionEditorActionGroupSettings: {},
+						createdActionGroups: [],
+						galleryItems: [],
+					},
+				],
+			},
+		});
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+			bundledGalleryItems: [
+				{
+					id: "bundled-xiaowu-phone-call",
+					title: "Q版小舞（触发态-打电话）",
+					description: "小舞图库项",
+					src: "/xiaowu-phone-call.webp",
+				},
+			],
+		});
+		openSuitePanel(root);
+
+		root
+			.querySelector<HTMLButtonElement>(
+				'[data-suite-switch="user-ganyu-suite"]',
+			)
+			?.click();
+		openGalleryPanel(root);
+
+		expect(
+			root.querySelector('[data-gallery-item-id="ganyu-gallery-idle"]'),
+		).not.toBeNull();
+		expect(
+			root.querySelector('[data-gallery-item-id="gallery-xiaowu-idle"]'),
+		).toBeNull();
+		expect(
+			root.querySelector('[data-gallery-item-id="bundled-xiaowu-phone-call"]'),
+		).toBeNull();
+		expect(root.querySelector("[data-gallery-meta]")?.textContent).toContain(
+			"System 0 · User 1",
+		);
+	});
+
+
+	it("scopes uploaded gallery images by active suite id for future pet suites", () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+
+		savePetPreferences(storage, {
+			petScale: 1,
+			restConfig: DEFAULT_PET_REST_CONFIG,
+			appearanceSources: {},
+			actionEditorActionGroupSettings: {},
+			galleryItems: [
+				{
+					id: "gallery-default-idle",
+					name: "Default idle",
+					originalImageName: "default-idle.webp",
+					userImageName: "",
+					src: "data:image/png;base64,default-idle",
+				},
+				{
+					id: "gallery-luna-idle",
+					name: "Luna idle",
+					originalImageName: "luna-idle.webp",
+					userImageName: "",
+					src: "data:image/png;base64,luna-idle",
+					suiteId: "suite-luna",
+				},
+			],
+			dividerPercent: 50,
+			suiteLibrary: {
+				activeSuiteId: "default-suite",
+				suites: [
+					{
+						id: "default-suite",
+						name: "Default",
+						restConfig: DEFAULT_PET_REST_CONFIG,
+						appearanceSources: {},
+						appearanceRefs: {},
+						actionEditorActionGroupSettings: {},
+						createdActionGroups: [],
+						galleryItems: [],
+					},
+					{
+						id: "suite-luna",
+						name: "Luna",
+						restConfig: DEFAULT_PET_REST_CONFIG,
+						appearanceSources: {
+							idle: "data:image/png;base64,luna-idle",
+						},
+						appearanceRefs: {},
+						actionEditorActionGroupSettings: {},
+						createdActionGroups: [],
+						galleryItems: [],
+					},
+				],
+			},
+		});
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+		openSuitePanel(root);
+
+		root
+			.querySelector<HTMLButtonElement>('[data-suite-switch="suite-luna"]')
+			?.click();
+		openGalleryPanel(root);
+
+		expect(
+			root.querySelector('[data-gallery-item-id="gallery-luna-idle"]'),
+		).not.toBeNull();
+		expect(
+			root.querySelector('[data-gallery-item-id="gallery-default-idle"]'),
+		).toBeNull();
+		expect(root.querySelector("[data-gallery-meta]")?.textContent).toContain(
+			"System 0 · User 1",
+		);
+	});
+
+
+	it("renders the gallery from the active suite material library only", () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+
+		savePetPreferences(storage, {
+			petScale: 1,
+			restConfig: DEFAULT_PET_REST_CONFIG,
+			appearanceSources: {},
+			actionEditorActionGroupSettings: {},
+			dividerPercent: 50,
+			suiteLibrary: {
+				activeSuiteId: "suite-b",
+				suites: [
+					{
+						id: "suite-a",
+						name: "Suite A",
+						restConfig: DEFAULT_PET_REST_CONFIG,
+						appearanceSources: {},
+						appearanceRefs: {},
+						actionEditorActionGroupSettings: {},
+						createdActionGroups: [],
+						galleryItems: [
+							{
+								id: "a-idle",
+								name: "idle",
+								originalImageName: "a.webp",
+								userImageName: "",
+								src: "/a.webp",
+								assetId: "user:imported/pkg-a/idle",
+								suiteId: "suite-a",
+							},
+						],
+					},
+					{
+						id: "suite-b",
+						name: "Suite B",
+						restConfig: DEFAULT_PET_REST_CONFIG,
+						appearanceSources: {},
+						appearanceRefs: {},
+						actionEditorActionGroupSettings: {},
+						createdActionGroups: [],
+						galleryItems: [
+							{
+								id: "b-idle",
+								name: "idle",
+								originalImageName: "b.webp",
+								userImageName: "",
+								src: "/b.webp",
+								assetId: "user:imported/pkg-b/idle",
+								suiteId: "suite-b",
+							},
+						],
+					},
+				],
+			},
+		});
+
+		mountPetConsoleApp(root, { appearance: createTestAppearance(), storage });
+		openGalleryPanel(root);
+
+		expect(
+			root.querySelector(
+				'[data-gallery-origin="user"][data-gallery-item-id="b-idle"]',
+			),
+		).not.toBeNull();
+		expect(root.querySelector('[data-gallery-item-id="a-idle"]')).toBeNull();
+		expect(root.querySelector('[data-gallery-origin="system"]')).toBeNull();
+		expect(root.querySelector("[data-gallery-meta]")?.textContent).toContain(
+			"System 0 · User 1",
+		);
+	});
+
+
+	it("marks non-deletable current-suite gallery materials as locked", () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+
+		savePetPreferences(storage, {
+			petScale: 1,
+			restConfig: DEFAULT_PET_REST_CONFIG,
+			appearanceSources: {},
+			actionEditorActionGroupSettings: {},
+			dividerPercent: 50,
+			suiteLibrary: {
+				activeSuiteId: "suite-1",
+				suites: [
+					{
+						id: "suite-1",
+						name: "Imported Pet",
+						restConfig: DEFAULT_PET_REST_CONFIG,
+						appearanceSources: {},
+						appearanceRefs: {
+							idle: { type: "user", assetId: "user:imported/pkg-1/idle" },
+						},
+						actionEditorActionGroupSettings: {},
+						createdActionGroups: [],
+						galleryItems: [
+							{
+								id: "suite-1-gallery-idle",
+								name: "idle",
+								originalImageName: "idle.webp",
+								userImageName: "",
+								src: "/idle.webp",
+								assetId: "user:imported/pkg-1/idle",
+								suiteId: "suite-1",
+							},
+						],
+					},
+				],
+			},
+		});
+
+		mountPetConsoleApp(root, { appearance: createTestAppearance(), storage });
+		openGalleryPanel(root);
+
+		const lockBadge = root.querySelector<HTMLElement>(
+			'[data-gallery-item-id="suite-1-gallery-idle"] [data-gallery-lock-badge]',
+		);
+
+		expect(lockBadge?.textContent).toBe("locked");
+		expect(lockBadge?.hasAttribute("title")).toBe(false);
+		const lockHint = root.querySelector<HTMLElement>(
+			'[data-gallery-item-id="suite-1-gallery-idle"] [data-gallery-lock-hint]',
+		);
+
+		expect(lockHint?.textContent).toBe(
+			"当前有动作组正在使用，解除引用后可删除",
+		);
+		expect(lockBadge?.getAttribute("aria-describedby")).toBe(lockHint?.id);
+		expect(root.textContent).not.toContain("active");
+	});
+
+
+	it("disables deleting locked active-suite gallery materials with an explanatory title", () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+
+		savePetPreferences(storage, {
+			petScale: 1,
+			restConfig: DEFAULT_PET_REST_CONFIG,
+			appearanceSources: {},
+			actionEditorActionGroupSettings: {},
+			dividerPercent: 50,
+			suiteLibrary: {
+				activeSuiteId: "suite-1",
+				suites: [
+					{
+						id: "suite-1",
+						name: "Imported Pet",
+						restConfig: DEFAULT_PET_REST_CONFIG,
+						appearanceSources: {},
+						appearanceRefs: {
+							idle: { type: "user", assetId: "user:imported/pkg-1/idle" },
+						},
+						actionEditorActionGroupSettings: {},
+						createdActionGroups: [],
+						galleryItems: [
+							{
+								id: "suite-1-gallery-idle",
+								name: "idle",
+								originalImageName: "idle.webp",
+								userImageName: "",
+								src: "/idle.webp",
+								assetId: "user:imported/pkg-1/idle",
+								suiteId: "suite-1",
+							},
+						],
+					},
+				],
+			},
+		});
+
+		mountPetConsoleApp(root, { appearance: createTestAppearance(), storage });
+		openGalleryPanel(root);
+
+		const deleteAction = root.querySelector<HTMLButtonElement>(
+			'[data-gallery-action="delete"][data-gallery-item-id="suite-1-gallery-idle"]',
+		);
+
+		expect(deleteAction).not.toBeNull();
+		expect(deleteAction?.disabled).toBe(true);
+		expect(deleteAction?.getAttribute("title")).toBe(
+			"当前有动作组正在使用，解除引用后可删除",
+		);
+	});
+
+
+	it("removes an unlocked active-suite gallery card through the delete action", () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+
+		savePetPreferences(storage, {
+			petScale: 1,
+			restConfig: DEFAULT_PET_REST_CONFIG,
+			appearanceSources: {},
+			actionEditorActionGroupSettings: {},
+			dividerPercent: 50,
+			suiteLibrary: {
+				activeSuiteId: "suite-1",
+				suites: [
+					{
+						id: "suite-1",
+						name: "Imported Pet",
+						restConfig: DEFAULT_PET_REST_CONFIG,
+						appearanceSources: {},
+						appearanceRefs: {},
+						actionEditorActionGroupSettings: {},
+						createdActionGroups: [],
+						galleryItems: [
+							{
+								id: "suite-1-gallery-unused",
+								name: "unused",
+								originalImageName: "unused.webp",
+								userImageName: "",
+								src: "/unused.webp",
+								assetId: "user:imported/pkg-1/unused",
+								suiteId: "suite-1",
+							},
+						],
+					},
+				],
+			},
+		});
+
+		mountPetConsoleApp(root, { appearance: createTestAppearance(), storage });
+		openGalleryPanel(root);
+
+		expect(
+			root.querySelector('[data-gallery-item-id="suite-1-gallery-unused"]'),
+		).not.toBeNull();
+
+		root
+			.querySelector<HTMLButtonElement>(
+				'[data-gallery-menu-trigger="suite-1-gallery-unused"]',
+			)
+			?.click();
+		root
+			.querySelector<HTMLButtonElement>(
+				'[data-gallery-action="delete"][data-gallery-item-id="suite-1-gallery-unused"]',
+			)
+			?.click();
+
+		expect(
+			root.querySelector('[data-gallery-item-id="suite-1-gallery-unused"]'),
+		).toBeNull();
+		expect(loadPetPreferences(storage).galleryItems).toEqual([]);
+		expect(
+			loadPetPreferences(storage).suiteLibrary.suites[0]?.galleryItems,
+		).toEqual([]);
+	});
+
+
+	it("does not duplicate user gallery assets as system gallery cards when they share the same image", () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+
+		savePetPreferences(storage, {
+			petScale: 1,
+			restConfig: DEFAULT_PET_REST_CONFIG,
+			appearanceSources: {},
+			actionEditorActionGroupSettings: {},
+			galleryItems: [
+				{
+					id: "suite-1-gallery-idle",
+					name: "idle",
+					originalImageName: "idle.webp",
+					userImageName: "",
+					src: "/idle.webp",
+					suiteId: "suite-1",
+				},
+				{
+					id: "suite-1-gallery-working",
+					name: "working",
+					originalImageName: "working.webp",
+					userImageName: "",
+					src: "/working.webp",
+					suiteId: "suite-1",
+				},
+			],
+			dividerPercent: 50,
+			suiteLibrary: {
+				activeSuiteId: "suite-1",
+				suites: [
+					{
+						id: "default-suite",
+						name: "Default",
+						restConfig: DEFAULT_PET_REST_CONFIG,
+						appearanceSources: {},
+						appearanceRefs: {},
+						actionEditorActionGroupSettings: {},
+						createdActionGroups: [],
+						galleryItems: [],
+					},
+					{
+						id: "suite-1",
+						name: "Imported Pet",
+						restConfig: DEFAULT_PET_REST_CONFIG,
+						appearanceSources: {},
+						appearanceRefs: {},
+						actionEditorActionGroupSettings: {},
+						createdActionGroups: [],
+						galleryItems: [],
+					},
+				],
+			},
+		});
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+		openGalleryPanel(root);
+
+		expect(
+			root.querySelector(
+				'[data-gallery-origin="user"][data-gallery-item-id="suite-1-gallery-idle"]',
+			),
+		).not.toBeNull();
+		expect(
+			root.querySelector(
+				'[data-gallery-origin="user"][data-gallery-item-id="suite-1-gallery-working"]',
+			),
+		).not.toBeNull();
+		expect(
+			root.querySelector(
+				'[data-gallery-origin="system"][data-gallery-item-id="idle"]',
+			),
+		).toBeNull();
+		expect(
+			root.querySelector(
+				'[data-gallery-origin="system"][data-gallery-item-id="working"]',
+			),
+		).toBeNull();
+		expect(root.querySelector("[data-gallery-meta]")?.textContent).toContain(
+			"System 0 · User 2",
+		);
 	});
 
 });

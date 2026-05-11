@@ -1,0 +1,636 @@
+// @vitest-environment jsdom
+
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type {
+	PetActionEditorModel,
+	PetActionEditorModelInput,
+} from "../suite/pet-action-editor-model";
+import { DEFAULT_PET_REST_CONFIG } from "../runtime/pet-runtime-contract";
+import { loadPetPreferences, savePetPreferences } from "../state/pet-preferences";
+import { mountPetConsoleApp } from "./app";
+import {
+	createStorageStub,
+	createTestAppearance,
+	expectActionEditorRuntimePreview,
+	getActionEditorActionCard,
+	getVisibleActionEditorActionCards,
+	openActionEditorAssetsPanel,
+	openRestPhoneActionEditorCard,
+	seedTwoSuitePreferences,
+} from "./test-helpers";
+
+type CreateDesktopPetActionEditorModel = (
+	input: PetActionEditorModelInput,
+) => PetActionEditorModel;
+
+const {
+	createDesktopPetActionEditorModelMock,
+	createDesktopPetActionEditorModelActualRef,
+	createPetConsoleToastControllerMock,
+	toastControllerShowMock,
+} = vi.hoisted(() => {
+	const toastControllerShowMock = vi.fn(() => "pet-console-toast-0");
+
+	return {
+		createDesktopPetActionEditorModelMock: vi.fn(),
+		createDesktopPetActionEditorModelActualRef: {
+			current: null as null | CreateDesktopPetActionEditorModel,
+		},
+		createPetConsoleToastControllerMock: vi.fn(() => ({
+			show: toastControllerShowMock,
+			dismiss: vi.fn(),
+			clear: vi.fn(),
+			destroy: vi.fn(),
+		})),
+		toastControllerShowMock,
+	};
+});
+
+vi.mock("../pet-console-toast", () => ({
+	createPetConsoleToastController: createPetConsoleToastControllerMock,
+}));
+
+vi.mock("../suite/pet-action-editor-model", async (importOriginal) => {
+	const actual = await importOriginal<typeof import("../suite/pet-action-editor-model")>();
+
+	createDesktopPetActionEditorModelActualRef.current =
+		actual.createDesktopPetActionEditorModel;
+	createDesktopPetActionEditorModelMock.mockImplementation(
+		actual.createDesktopPetActionEditorModel,
+	);
+
+	return {
+		...actual,
+		createDesktopPetActionEditorModel: createDesktopPetActionEditorModelMock,
+	};
+});
+
+describe("action-editor-card", () => {
+	afterEach(() => {
+		document.body.innerHTML = "";
+		vi.restoreAllMocks();
+		vi.unstubAllGlobals();
+		createDesktopPetActionEditorModelMock.mockReset();
+		createPetConsoleToastControllerMock.mockClear();
+		toastControllerShowMock.mockClear();
+		if (createDesktopPetActionEditorModelActualRef.current) {
+			createDesktopPetActionEditorModelMock.mockImplementation(
+				createDesktopPetActionEditorModelActualRef.current,
+			);
+		}
+		window.history.replaceState({}, "", "http://localhost:3000/");
+	});
+
+	it("renders 动作编辑 as a flat action-group card list with tags in the right-side meta stack", () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+
+		openActionEditorAssetsPanel(root);
+
+		expect(root.textContent).toContain("动作编辑");
+		expect(root.querySelector("[data-action-editor-state-group-entry]")).toBeNull();
+		expect(
+			root.querySelector('[data-action-editor-state-group-detail="free-activity"]'),
+		).toBeNull();
+		expect(root.querySelectorAll("[data-action-editor-action-card]")).toHaveLength(
+			17,
+		);
+		expect(getVisibleActionEditorActionCards(root)).toHaveLength(5);
+		const restPhoneCard = getActionEditorActionCard(root, "rest-phone");
+		const expressionCard = getActionEditorActionCard(root, "expression");
+		const expressionSingingCard = getActionEditorActionCard(root, "expression-singing");
+		const restPhoneTag = restPhoneCard.querySelector<HTMLElement>(
+			'[data-action-editor-state-tag="free-activity"]',
+		);
+		const restPhoneMetaStack = restPhoneCard.querySelector<HTMLElement>(
+			".pet-action-editor-action-card__meta-stack",
+		);
+
+		expect(restPhoneTag).not.toBeNull();
+		expect(restPhoneTag?.textContent).toBe("自由活动");
+		expect(restPhoneMetaStack?.contains(restPhoneTag as Node)).toBe(true);
+		expect(
+			restPhoneCard
+				.querySelector(".pet-action-editor-action-card__copy")
+				?.contains(restPhoneTag as Node),
+		).toBe(false);
+		expect(
+			restPhoneCard.querySelector(".pet-action-editor-action-card__state-meta"),
+		).toBeNull();
+		expect(
+			restPhoneCard.querySelector('[data-settings-status="rest-phone"]')
+				?.textContent,
+		).toBe("Default");
+		expect(
+			restPhoneMetaStack?.querySelector('[data-settings-status="rest-phone"]'),
+		).not.toBeNull();
+		expect(
+			root.querySelector(
+				'[data-action-editor-action-card="rest-phone"] [data-action-editor-duration="rest-phone"]',
+			),
+		).not.toBeNull();
+		expect(
+			expressionCard.querySelector<HTMLElement>(
+				'[data-action-editor-state-tag="expression"]',
+			)?.textContent,
+		).toBe("表情");
+		expect(expressionCard.textContent).toContain("星星眼表情组");
+		expect(expressionSingingCard.textContent).toContain("唱歌表情组");
+	});
+
+
+	it("renders non-default suite blank expression action previews as an empty state", () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		seedTwoSuitePreferences(storage, "suite-bunny");
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+
+		openActionEditorAssetsPanel(root);
+
+		const expressionCard = getActionEditorActionCard(root, "expression");
+		const expressionImage = expressionCard.querySelector(
+			'img[data-settings-preview="expression"]',
+		);
+		const emptyPreview = expressionCard.querySelector<HTMLElement>(
+			'[data-action-editor-empty-preview="expression"]',
+		);
+
+		expect(expressionImage).toBeNull();
+		expect(emptyPreview).not.toBeNull();
+		expect(emptyPreview?.textContent).toContain("未配置素材");
+	});
+
+
+	it("paginates the actionEditor action-group list to five visible cards per page", () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+
+		openActionEditorAssetsPanel(root);
+
+		const nextPage = root.querySelector<HTMLButtonElement>(
+			'[data-action-editor-pagination="next"]',
+		);
+		const previousPage = root.querySelector<HTMLButtonElement>(
+			'[data-action-editor-pagination="previous"]',
+		);
+		const pageStatus = root.querySelector<HTMLElement>(
+			"[data-action-editor-pagination-status]",
+		);
+
+		expect(root.querySelector("[data-action-editor-list-toolbar]")).not.toBeNull();
+		expect(
+			getVisibleActionEditorActionCards(root).map(
+				(card) => card.dataset.actionEditorActionCard,
+			),
+		).toEqual([
+			"idle",
+			"rest-phone",
+			"rest-tiptoe",
+			"rest-popsicle",
+			"rest-looking",
+		]);
+		expect(pageStatus?.textContent).toBe("第 1/4 页");
+		expect(previousPage?.disabled).toBe(true);
+		expect(nextPage?.disabled).toBe(false);
+
+		nextPage?.click();
+
+		expect(
+			getVisibleActionEditorActionCards(root).map(
+				(card) => card.dataset.actionEditorActionCard,
+			),
+		).toEqual([
+			"feedback-head-pat",
+			"feedback-shy",
+			"feedback-phone-call",
+			"expression",
+			"expression-singing",
+		]);
+		expect(pageStatus?.textContent).toBe("第 2/4 页");
+		expect(previousPage?.disabled).toBe(false);
+		expect(nextPage?.disabled).toBe(false);
+
+		nextPage?.click();
+
+		expect(
+			getVisibleActionEditorActionCards(root).map(
+				(card) => card.dataset.actionEditorActionCard,
+			),
+		).toEqual([
+			"expression-crying",
+			"expression-angry",
+			"expression-happy",
+			"expression-sleepy",
+			"expression-smug",
+		]);
+		expect(pageStatus?.textContent).toBe("第 3/4 页");
+		expect(nextPage?.disabled).toBe(false);
+
+		nextPage?.click();
+
+		expect(
+			getVisibleActionEditorActionCards(root).map(
+				(card) => card.dataset.actionEditorActionCard,
+			),
+		).toEqual([
+			"expression-confused",
+			"working",
+		]);
+		expect(pageStatus?.textContent).toBe("第 4/4 页");
+		expect(nextPage?.disabled).toBe(true);
+	});
+
+
+	it("filters actionEditor action groups by status group tags and resets pagination", () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+
+		openActionEditorAssetsPanel(root);
+
+		root
+			.querySelector<HTMLButtonElement>('[data-action-editor-pagination="next"]')
+			?.click();
+
+		const freeActivityFilter = root.querySelector<HTMLButtonElement>(
+			'[data-action-editor-state-filter="free-activity"]',
+		);
+		const expressionFilter = root.querySelector<HTMLButtonElement>(
+			'[data-action-editor-state-filter="expression"]',
+		);
+		const allFilter = root.querySelector<HTMLButtonElement>(
+			'[data-action-editor-state-filter="all"]',
+		);
+		const pageStatus = root.querySelector<HTMLElement>(
+			"[data-action-editor-pagination-status]",
+		);
+		const resultSummary = root.querySelector<HTMLElement>(
+			"[data-action-editor-list-summary]",
+		);
+
+		freeActivityFilter?.click();
+
+		expect(freeActivityFilter?.getAttribute("aria-pressed")).toBe("true");
+		expect(allFilter?.getAttribute("aria-pressed")).toBe("false");
+		expect(
+			getVisibleActionEditorActionCards(root).map(
+				(card) => card.dataset.actionEditorActionCard,
+			),
+		).toEqual(["rest-phone", "rest-tiptoe", "rest-popsicle", "rest-looking"]);
+		expect(pageStatus?.textContent).toBe("第 1/1 页");
+		expect(resultSummary?.textContent).toBe("自由活动 · 4 项");
+		expect(
+			root.querySelector<HTMLButtonElement>(
+				'[data-action-editor-pagination="previous"]',
+			)?.disabled,
+		).toBe(true);
+		expect(
+			root.querySelector<HTMLButtonElement>('[data-action-editor-pagination="next"]')
+				?.disabled,
+		).toBe(true);
+
+		expressionFilter?.click();
+
+		expect(expressionFilter?.getAttribute("aria-pressed")).toBe("true");
+		expect(
+			getVisibleActionEditorActionCards(root).map(
+				(card) => card.dataset.actionEditorActionCard,
+			),
+		).toEqual([
+			"expression",
+			"expression-singing",
+			"expression-crying",
+			"expression-angry",
+			"expression-happy",
+		]);
+		expect(resultSummary?.textContent).toBe("表情 · 8 项");
+
+		allFilter?.click();
+
+		expect(allFilter?.getAttribute("aria-pressed")).toBe("true");
+		expect(getVisibleActionEditorActionCards(root)).toHaveLength(5);
+		expect(resultSummary?.textContent).toBe("全部 · 17 项");
+		expect(pageStatus?.textContent).toBe("第 1/4 页");
+	});
+
+
+	it("places actionEditor card reset beside the preview image action inside the hover overlay", () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+
+		openActionEditorAssetsPanel(root);
+
+		const card = getActionEditorActionCard(root, "idle");
+		const previewActions = card.querySelector<HTMLElement>(
+			"[data-action-editor-preview-actions]",
+		);
+		const chooseLibrary = card.querySelector<HTMLButtonElement>(
+			'[data-action-editor-choose-library="idle"]',
+		);
+		const reset = card.querySelector<HTMLButtonElement>(
+			'[data-action="reset-action-editor-asset"][data-slot="idle"]',
+		);
+		const toolbar = card.querySelector<HTMLElement>(
+			".pet-action-editor-action-card__toolbar",
+		);
+
+		expect(previewActions).not.toBeNull();
+		expect(chooseLibrary).not.toBeNull();
+		expect(reset).not.toBeNull();
+		expect(previewActions?.contains(chooseLibrary)).toBe(true);
+		expect(previewActions?.contains(reset)).toBe(true);
+		expect(toolbar?.contains(chooseLibrary)).not.toBe(true);
+		expect(toolbar?.contains(reset)).not.toBe(true);
+		expect(
+			card
+				.querySelector(".pet-action-editor-action-card__preview-shell")
+				?.contains(previewActions),
+		).toBe(true);
+		expect(card.textContent).not.toContain("当前仅支持从图片库替换素材");
+	});
+
+
+	it("renders actionEditor cards and picker copy from layered action-group fields without flat aliases", () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+
+		createDesktopPetActionEditorModelMock.mockImplementation(() => ({
+			actionGroups: [
+				{
+					id: "feedback-shy",
+					slot: "feedback-shy",
+					definition: {
+						id: "feedback-shy",
+						behaviorState: "user-feedback",
+						visualSlot: "feedback-shy",
+						name: "害羞反馈组",
+						description: "用户触发害羞反馈时使用的动作。",
+						stateGroupName: "用户反馈状态组",
+						stateGroupTag: "用户反馈",
+						stateGroupRuleSummary: "可打断当前状态，结束后回到原状态。",
+					},
+					editable: {
+						durationMs: 7000,
+						selectedAppliedActionId: "panic-shake",
+						isCustomized: true,
+					},
+					summary: {
+						availableAppliedActions: [
+							{ id: "smug-tilt", label: "得意歪头" },
+							{ id: "panic-shake", label: "害羞抖动" },
+						],
+						defaultAppliedActionId: "smug-tilt",
+						selectedAppliedActionId: "panic-shake",
+						previewAppliedActionId: "panic-shake",
+						selectedAppliedActionLabel: "害羞抖动",
+						runtimeActionLabels: ["得意歪头", "害羞抖动"],
+						runtimeActionSummary: "当前动作：害羞抖动",
+						canSwitchAction: true,
+						selectedTemplatePlaybackType: "once",
+						selectedTemplatePlaybackLabel: "单次播放",
+						selectedAppliedActionEffectPresets: "micro-tilt",
+						previewTemplatePlaybackType: "once",
+						previewAppliedActionEffectPresets: "micro-tilt",
+						hasRuntimeAction: true,
+						stateGroupId: "user-feedback",
+						stateGroupName: "用户反馈状态组",
+						stateGroupTag: "用户反馈",
+						stateGroupRuleSummary: "可打断当前状态，结束后回到原状态。",
+					},
+				},
+			],
+		}));
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+
+		openActionEditorAssetsPanel(root);
+
+		const actionCard = getActionEditorActionCard(root, "feedback-shy");
+		const previewTrigger = actionCard.querySelector<HTMLButtonElement>(
+			'[data-action-editor-preview-trigger="feedback-shy"]',
+		);
+
+		if (!previewTrigger) {
+			throw new Error("Expected feedback-shy preview trigger to mount");
+		}
+
+		const stateTag = actionCard.querySelector<HTMLElement>(
+			'[data-action-editor-state-tag="user-feedback"]',
+		);
+		const metaStack = actionCard.querySelector<HTMLElement>(
+			".pet-action-editor-action-card__meta-stack",
+		);
+
+		expect(stateTag?.textContent).toBe("用户反馈");
+		expect(metaStack?.contains(stateTag as Node)).toBe(true);
+		expect(
+			actionCard
+				.querySelector(".pet-action-editor-action-card__copy")
+				?.contains(stateTag as Node),
+		).toBe(false);
+		expect(actionCard.textContent).toContain("害羞反馈组");
+		expect(
+			actionCard.querySelector(".pet-action-editor-action-card__description")
+				?.textContent,
+		).toBe("用户触发害羞反馈时使用的动作。可打断当前状态，结束后回到原状态。");
+		expect(
+			actionCard.querySelector(".pet-action-editor-action-card__rule-summary"),
+		).toBeNull();
+		expect(actionCard.textContent).toContain("7s");
+		expect(actionCard.textContent).toContain("当前动作：害羞抖动");
+		expect(actionCard.textContent).toContain("播放类型");
+		expect(actionCard.textContent).toContain("单次播放");
+		expect(actionCard.textContent).toContain("Custom");
+		expectActionEditorRuntimePreview(actionCard, {
+			actionEditorPreviewStage: "runtime-action",
+			runtimePreview: "action",
+			appliedActionId: "panic-shake",
+			playbackMode: "once",
+			effectPresets: "micro-tilt",
+		});
+
+		previewTrigger.click();
+
+		const pickerPage = root.querySelector<HTMLElement>(
+			'[data-action-editor-picker-page="feedback-shy"]',
+		);
+
+		expect(pickerPage).not.toBeNull();
+		expect(pickerPage?.querySelector("h2")?.textContent).toBe("害羞反馈组");
+		expect(pickerPage?.textContent).toContain("Action Editor / user-feedback");
+		expect(pickerPage?.textContent).toContain(
+			"为 feedback-shy 选择图片。当前动作：害羞抖动。",
+		);
+	});
+
+
+	it("renders actionEditor action cards with always-visible controls instead of collapsed details", () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+
+		const actionCard = openRestPhoneActionEditorCard(root);
+
+		expect(root.querySelectorAll("[data-action-editor-action-group]")).toHaveLength(
+			0,
+		);
+		expect(actionCard.querySelector("details")).toBeNull();
+		expect(
+			actionCard.querySelector('[data-action-editor-choose-library="rest-phone"]'),
+		).not.toBeNull();
+		expect(
+			actionCard.querySelector('[data-action-editor-action-template="rest-phone"]'),
+		).not.toBeNull();
+		expect(actionCard.textContent).toContain(
+			"修改后会在下次进入该动作组时生效",
+		);
+	});
+
+
+	it("shows a toast when resetting a actionEditor asset back to default", () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+
+		savePetPreferences(storage, {
+			petScale: 1,
+			restConfig: DEFAULT_PET_REST_CONFIG,
+			appearanceSources: {
+				"rest-phone": "data:image/png;base64,custom-rest-phone",
+			},
+			actionEditorActionGroupSettings: {},
+			dividerPercent: 50,
+		});
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+
+		const actionCard = openRestPhoneActionEditorCard(root);
+		const resetButton = actionCard.querySelector<HTMLButtonElement>(
+			'[data-action="reset-action-editor-asset"][data-slot="rest-phone"]',
+		);
+
+		if (!resetButton) {
+			throw new Error("Expected rest-phone reset button to mount");
+		}
+
+		resetButton.click();
+
+		expect(
+			loadPetPreferences(storage).appearanceSources["rest-phone"],
+		).toBeUndefined();
+		expect(toastControllerShowMock).toHaveBeenCalledWith({
+			title: "已恢复默认图片",
+			message: "手机动作组",
+			tone: "success",
+		});
+	});
+
+
+	it("shows runtime-applied action labels in flat actionEditor cards and removes legacy action-type copy", () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+
+		savePetPreferences(storage, {
+			petScale: 1,
+			restConfig: DEFAULT_PET_REST_CONFIG,
+			appearanceSources: {},
+			actionEditorActionGroupSettings: {
+				"feedback-shy": {
+					durationMs: 7000,
+					selectedAppliedActionId: "smug-tilt",
+				},
+			},
+			dividerPercent: 50,
+		});
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+
+		openActionEditorAssetsPanel(root);
+
+		expect(getActionEditorActionCard(root, "rest-tiptoe").textContent).toContain(
+			"当前模板：跳一跳",
+		);
+		expect(getActionEditorActionCard(root, "rest-tiptoe").textContent).toContain(
+			"单次播放",
+		);
+		expect(getActionEditorActionCard(root, "feedback-shy").textContent).toContain(
+			"当前模板：得意歪头",
+		);
+		expect(getActionEditorActionCard(root, "feedback-shy").textContent).toContain(
+			"循环播放",
+		);
+		expect(getActionEditorActionCard(root, "feedback-shy").textContent).toContain(
+			"动作模板",
+		);
+		expect(getActionEditorActionCard(root, "feedback-shy").textContent).toContain(
+			"播放类型",
+		);
+		expect(getActionEditorActionCard(root, "feedback-shy").textContent).toContain(
+			"修改后会在下次进入该动作组时生效",
+		);
+		expect(getActionEditorActionCard(root, "feedback-shy").textContent).toContain(
+			"静息",
+		);
+		expect(
+			getActionEditorActionCard(root, "feedback-shy").textContent,
+		).not.toContain("动作类型（兼容字段）");
+	});
+
+
+	it("renders idle as unbound by default and keeps the card out of the empty-state branch", () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+
+		openActionEditorAssetsPanel(root);
+
+		const idleCard = getActionEditorActionCard(root, "idle");
+
+		expect(idleCard.textContent).toContain("可选模板：静息");
+		expect(idleCard.textContent).not.toContain("当前没有可选动作");
+		expect(
+			idleCard.querySelector('[data-action-editor-summary-meta="idle"]')
+				?.textContent,
+		).toContain("可选模板：静息");
+	});
+
+});

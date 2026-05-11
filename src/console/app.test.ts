@@ -234,4 +234,64 @@ describe("console app", () => {
 		);
 		expect(toastControllerDestroyMock).toHaveBeenCalledTimes(1);
 	});
+
+	it("cleans up divider drag listeners when switching sections", () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		const removeEventListenerSpy = vi.spyOn(window, "removeEventListener");
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+
+		root.querySelector<HTMLElement>('[data-console-nav="divider"]')?.click();
+		const dividerHandle = root.querySelector<HTMLElement>(
+			"[data-divider-handle]",
+		);
+
+		if (!dividerHandle) {
+			throw new Error("Expected divider handle to mount");
+		}
+
+		dividerHandle.dispatchEvent(
+			new MouseEvent("mousedown", {
+				bubbles: true,
+				button: 0,
+				clientY: 20,
+			}),
+		);
+		root.querySelector<HTMLElement>('[data-console-nav="gallery"]')?.click();
+
+		const removedListenerTypes = removeEventListenerSpy.mock.calls.map(
+			([type]) => type,
+		);
+		expect(removedListenerTypes).toContain("mousemove");
+		expect(removedListenerTypes).toContain("mouseup");
+	});
+
+	it("honors the requested pet-suite section from the url", () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+
+		window.history.replaceState(
+			{},
+			"",
+			"http://localhost:3000/?view=console&section=suite",
+		);
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+
+		expect(
+			root
+				.querySelector('[data-console-nav="suite"]')
+				?.getAttribute("aria-current"),
+		).toBe("page");
+		expect(root.querySelector('[data-console-panel="suite"]')).not.toBeNull();
+		expect(root.querySelector('[data-console-panel="overview"]')).toBeNull();
+	});
+
 });

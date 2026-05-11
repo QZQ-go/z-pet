@@ -504,4 +504,125 @@ describe("suite-panel", () => {
 
 		expect(importButton.disabled).toBe(false);
 	});
+
+	it("renders a pet suite module that lists the active suite and switches through preferences service", () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+
+		savePetPreferences(storage, {
+			petScale: 1,
+			restConfig: {
+				...DEFAULT_PET_REST_CONFIG,
+				idleRestDelayMs: 12_000,
+				restDurationMs: 4_500,
+			},
+			appearanceSources: {
+				idle: "data:image/png;base64,bunny-idle",
+			},
+			actionEditorActionGroupSettings: {},
+			dividerPercent: 50,
+			suiteLibrary: {
+				activeSuiteId: "suite-bunny",
+				suites: [
+					{
+						id: "suite-bunny",
+						name: "棉花兔",
+						restConfig: {
+							...DEFAULT_PET_REST_CONFIG,
+							idleRestDelayMs: 12_000,
+							restDurationMs: 4_500,
+						},
+						appearanceSources: {
+							idle: "data:image/png;base64,bunny-idle",
+						},
+						appearanceRefs: {},
+						actionEditorActionGroupSettings: {},
+						createdActionGroups: [],
+						galleryItems: [],
+						aiPersona: {
+							schemaVersion: 1,
+							identity: { name: "棉花兔" },
+							soul: { coreTraits: ["温柔 70", "毒舌 10", "幽默 40", "话痨 55"] },
+							speechStyle: { tone: "温柔 70 · 话痨 55" },
+							memorySummary: "喜欢胡萝卜。",
+						},
+					},
+					{
+						id: "suite-fox",
+						name: "夜巡狐",
+						restConfig: {
+							...DEFAULT_PET_REST_CONFIG,
+							idleRestDelayMs: 30_000,
+							restDurationMs: 8_000,
+						},
+						appearanceSources: {
+							working: "data:image/png;base64,fox-working",
+						},
+						appearanceRefs: {},
+						actionEditorActionGroupSettings: {},
+						createdActionGroups: [],
+						galleryItems: [],
+						aiPersona: {
+							schemaVersion: 1,
+							identity: { name: "夜巡狐" },
+							soul: { coreTraits: ["温柔 25", "毒舌 65", "幽默 82", "话痨 40"] },
+							speechStyle: { tone: "幽默 82 · 毒舌 65" },
+							memorySummary: "喜欢夜间巡逻。",
+						},
+					},
+				],
+			},
+		});
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+		openSuitePanel(root);
+
+		expect(root.querySelector('[data-console-panel="suite"]')).not.toBeNull();
+		expect(root.querySelector("[data-suite-library]")).not.toBeNull();
+		expect(root.querySelector("[data-suite-active-name]")?.textContent).toBe(
+			"棉花兔",
+		);
+		expect(root.querySelectorAll("[data-suite-card]")).toHaveLength(2);
+		expect(
+			root
+				.querySelector('[data-suite-card="suite-bunny"]')
+				?.getAttribute("data-suite-active"),
+		).toBe("true");
+		expect(
+			root.querySelector('[data-suite-card="suite-bunny"]')?.textContent,
+		).toContain("当前使用");
+
+		root
+			.querySelector<HTMLButtonElement>('[data-suite-switch="suite-fox"]')
+			?.click();
+
+		const savedPreferences = loadPetPreferences(storage);
+		expect(savedPreferences.suiteLibrary.activeSuiteId).toBe("suite-fox");
+		expect(savedPreferences.restConfig.idleRestDelayMs).toBe(30_000);
+		expect(savedPreferences.appearanceSources).toEqual({
+			working: "data:image/png;base64,fox-working",
+		});
+		expect(root.querySelector("[data-suite-active-name]")?.textContent).toBe(
+			"夜巡狐",
+		);
+		expect(
+			root
+				.querySelector('[data-suite-card="suite-fox"]')
+				?.getAttribute("data-suite-active"),
+		).toBe("true");
+		expect(toastControllerShowMock).toHaveBeenCalledWith({
+			title: "桌宠套组已切换",
+			message: "夜巡狐",
+			tone: "success",
+		});
+
+		root.querySelector<HTMLElement>('[data-console-nav="traits"]')?.click();
+		expect(root.querySelector<HTMLInputElement>('[data-traits-setting="name"]')?.value).toBe("夜巡狐");
+		expect(root.querySelector<HTMLInputElement>('[data-traits-setting="humor"]')?.value).toBe("82");
+		expect(root.querySelector<HTMLTextAreaElement>('[data-traits-setting="memorySummary"]')?.value).toBe("喜欢夜间巡逻。");
+	});
+
 });

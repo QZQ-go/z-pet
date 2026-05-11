@@ -26,25 +26,19 @@ import { createPetConsoleToastController } from "../pet-console-toast";
 import { loadPetPreferences, PREFERENCES_KEY } from "../state/pet-preferences";
 import { createPetPreferencesService } from "../state/pet-preferences-service";
 import { renderConsoleMarkup } from "./app-rendering";
-import { isPetConsoleSection, type PetConsoleSection } from "./panels";
+import { type PetConsoleSection, isPetConsoleSection } from "./panels";
 import { createActionEditorOncePreviewLifecycleController } from "./action-editor";
 import {
 	createActionEditorGalleryCatalog,
 	createDefaultActionEditorPanelState,
-	mountActionEditorPanelInteractions,
-	resetActionEditorPickerState,
 } from "./action-editor-panel";
-import { mountAiSettingsPanelInteractions } from "./ai-settings-panel";
 import {
-	mountDividerPanelInteractions,
-	syncDividerPanel as syncConsoleDividerPanel,
-} from "./divider-panel";
-import { mountGalleryPanelInteractions } from "./gallery-panel";
-import { mountParametersPanelInteractions } from "./parameters-panel";
-import { mountTraitsPanelInteractions } from "./traits-panel";
-import { mountSuitePanelInteractions } from "./suite-panel";
+	type MountedConsoleSectionInteractions,
+	mountActiveConsoleSectionInteractions,
+} from "./app-section-interactions";
 import { createPetTraitsDraftFromPersona } from "./persona";
 import { syncConsoleMetrics as syncConsoleMetricsDisplay } from "./metrics";
+import { mountConsoleNavigation } from "./navigation";
 import { resolveConsolePreferencesStorage } from "./preferences-storage";
 import {
 	createDefaultSuitePackageExporter,
@@ -129,19 +123,21 @@ export function mountPetConsoleApp(
 	let traitsDraft = createPetTraitsDraftFromPersona(
 		preferences.aiPersona ?? createDefaultPetAiPersona(),
 	);
-	let galleryRootEventsController: AbortController | null = null;
-	let suiteRootEventsController: AbortController | null = null;
-	let actionEditorPanelRootEventsController: AbortController | null = null;
+	let mountedSectionInteractions: MountedConsoleSectionInteractions = {
+		galleryRootEventsController: null,
+		suiteRootEventsController: null,
+		actionEditorPanelRootEventsController: null,
+		dividerPanelCleanup: null,
+	};
 	let isExportingSuitePackage = false;
 	let isImportingSuitePackage = false;
 	const actionEditorOncePreviewLifecycle =
 		createActionEditorOncePreviewLifecycleController(root);
 	let isApplyingLocalPreferenceWrite = false;
-	let dividerPanelCleanup: (() => void) | null = null;
 
 	function cleanupDividerPanel(): void {
-		dividerPanelCleanup?.();
-		dividerPanelCleanup = null;
+		mountedSectionInteractions.dividerPanelCleanup?.();
+		mountedSectionInteractions.dividerPanelCleanup = null;
 	}
 
 	function syncPreferencesSnapshot(nextPreferences: typeof preferences): void {
@@ -211,13 +207,16 @@ export function mountPetConsoleApp(
 	}
 
 	function syncMarkup(): void {
-		galleryRootEventsController?.abort();
-		galleryRootEventsController = null;
-		suiteRootEventsController?.abort();
-		suiteRootEventsController = null;
-		actionEditorPanelRootEventsController?.abort();
-		actionEditorPanelRootEventsController = null;
+		mountedSectionInteractions.galleryRootEventsController?.abort();
+		mountedSectionInteractions.suiteRootEventsController?.abort();
+		mountedSectionInteractions.actionEditorPanelRootEventsController?.abort();
 		cleanupDividerPanel();
+		mountedSectionInteractions = {
+			galleryRootEventsController: null,
+			suiteRootEventsController: null,
+			actionEditorPanelRootEventsController: null,
+			dividerPanelCleanup: null,
+		};
 		actionEditorOncePreviewLifecycle.clear();
 
 		consoleMarkupHost.innerHTML = renderConsoleMarkup({
@@ -263,275 +262,92 @@ export function mountPetConsoleApp(
 		});
 		actionEditorOncePreviewLifecycle.arm();
 
-		const sectionActions = Array.from(
-			root.querySelectorAll<HTMLElement>("[data-console-target]"),
-		);
-
-		sectionActions.forEach((action) => {
-			action.addEventListener("click", () => {
-				const target = action.dataset.consoleTarget;
-
-				if (!isPetConsoleSection(target) || target === activeSection) {
-					return;
-				}
-
-				activeSection = target;
-				openGalleryMenuId = null;
-				openSuiteMenuId = null;
-				actionEditorPanelState.openActionGroupMenuId = null;
-				pendingDeleteSuiteId = null;
-				resetActionEditorPickerState(actionEditorPanelState);
-				if (target === "assets") {
-					actionEditorPanelState.activeAssetsPage = "list";
-				}
-				syncMarkup();
-			});
+		mountConsoleNavigation({
+			root,
+			getActiveSection: () => activeSection,
+			setActiveSection: (nextSection) => {
+				activeSection = nextSection;
+			},
+			setOpenGalleryMenuId: (menuId) => {
+				openGalleryMenuId = menuId;
+			},
+			setOpenSuiteMenuId: (menuId) => {
+				openSuiteMenuId = menuId;
+			},
+			setPendingDeleteSuiteId: (suiteId) => {
+				pendingDeleteSuiteId = suiteId;
+			},
+			actionEditorPanelState,
+			syncMarkup,
 		});
 
-		if (activeSection === "traits") {
-			mountTraitsPanelInteractions({
-				root,
-				preferencesService,
-				applyLocalPreferenceUpdate,
-				getPreferences: () => preferences,
-				initialTraitsDraft: traitsDraft,
-				setTraitsDraft: (nextTraitsDraft) => {
-					traitsDraft = nextTraitsDraft;
-				},
-			});
-		}
-
-		if (activeSection === "ai") {
-			mountAiSettingsPanelInteractions({
-				root,
-				aiSettingsStore,
-				aiCredentialStore,
-				aiConnectionTester,
-				initialAiSettingsFormDraft: aiSettingsFormDraft,
-				initialIsTestingAiConnection: isTestingAiConnection,
-				setAiSettings: (nextAiSettings) => {
-					aiSettings = nextAiSettings;
-				},
-				setAiSettingsFormDraft: (nextAiSettingsFormDraft) => {
-					aiSettingsFormDraft = nextAiSettingsFormDraft;
-				},
-				setAiConnectionDiagnostic: (nextAiConnectionDiagnostic) => {
-					aiConnectionDiagnostic = nextAiConnectionDiagnostic;
-				},
-				setIsTestingAiConnection: (nextIsTestingAiConnection) => {
-					isTestingAiConnection = nextIsTestingAiConnection;
-				},
-				syncMarkup,
-				toastController,
-			});
-		}
-
-		if (activeSection === "suite") {
-			const suitePanel = root.querySelector<HTMLElement>(
-				'[data-console-panel="suite"]',
-			);
-			const importAction = root.querySelector<HTMLButtonElement>(
-				"[data-suite-import]",
-			);
-			const exportAction = root.querySelector<HTMLButtonElement>(
-				"[data-suite-export]",
-			);
-			const switchActions = Array.from(
-				root.querySelectorAll<HTMLButtonElement>("[data-suite-switch]"),
-			);
-			const suiteMenuTriggers = Array.from(
-				root.querySelectorAll<HTMLButtonElement>("[data-suite-menu-trigger]"),
-			);
-			const suiteMenus = Array.from(
-				root.querySelectorAll<HTMLElement>("[data-suite-menu]"),
-			);
-			const suiteMenuActions = Array.from(
-				root.querySelectorAll<HTMLButtonElement>("[data-suite-action]"),
-			);
-			const deleteCancelActions = Array.from(
-				root.querySelectorAll<HTMLElement>("[data-suite-delete-cancel]"),
-			);
-			const deleteConfirmAction = root.querySelector<HTMLButtonElement>(
-				"[data-suite-delete-confirm]",
-			);
-			const deleteDialog = root.querySelector<HTMLElement>(
-				"[data-suite-delete-dialog]",
-			);
-
-			if (!suitePanel || !exportAction || !importAction) {
-				throw new Error("Console pet suite controls failed to mount");
-			}
-
-			suiteRootEventsController = new AbortController();
-			mountSuitePanelInteractions({
-				root,
-				signal: suiteRootEventsController.signal,
-				importAction,
-				exportAction,
-				switchActions,
-				suiteMenuTriggers,
-				suiteMenus,
-				suiteMenuActions,
-				deleteCancelActions,
-				deleteConfirmAction,
-				deleteDialog,
-				preferencesService,
-				applyLocalPreferenceUpdate,
-				getPreferences: () => preferences,
-				getOpenSuiteMenuId: () => openSuiteMenuId,
-				setOpenSuiteMenuId: (menuId) => {
-					openSuiteMenuId = menuId;
-				},
-				getPendingDeleteSuiteId: () => pendingDeleteSuiteId,
-				setPendingDeleteSuiteId: (suiteId) => {
-					pendingDeleteSuiteId = suiteId;
-				},
-				clearGalleryMenu: () => {
-					openGalleryMenuId = null;
-				},
-				resetActionEditorPickerState: () => {
-					resetActionEditorPickerState(actionEditorPanelState);
-				},
-				syncMarkup,
-				toastController,
-				suitePackageExporter,
-				suitePackageImporter,
-				getIsImportingSuitePackage: () => isImportingSuitePackage,
-				setIsImportingSuitePackage: (nextValue) => {
-					isImportingSuitePackage = nextValue;
-				},
-				getIsExportingSuitePackage: () => isExportingSuitePackage,
-				setIsExportingSuitePackage: (nextValue) => {
-					isExportingSuitePackage = nextValue;
-				},
-			});
-		}
-
-		if (activeSection === "parameters") {
-			const idleRestDelayInput = root.querySelector<HTMLInputElement>(
-				'[data-setting="idle-rest-delay"]',
-			);
-			const restDurationInput = root.querySelector<HTMLInputElement>(
-				'[data-setting="rest-duration"]',
-			);
-			const resetAllAction = root.querySelector<HTMLElement>(
-				'[data-action="reset-all"]',
-			);
-
-			if (!idleRestDelayInput || !restDurationInput || !resetAllAction) {
-				throw new Error("Console parameter controls failed to mount");
-			}
-
-			mountParametersPanelInteractions({
-				root,
-				idleRestDelayInput,
-				restDurationInput,
-				resetAllAction,
-				preferencesService,
-				applyLocalPreferenceUpdate,
-				getPreferences: () => preferences,
-				syncConsoleMetrics,
-				syncMarkup,
-				toastController,
-			});
-		}
-
-		if (activeSection === "gallery") {
-			const galleryPanel = root.querySelector<HTMLElement>(
-				'[data-console-panel="gallery"]',
-			);
-			const galleryUploadInput = root.querySelector<HTMLInputElement>(
-				"[data-gallery-upload]",
-			);
-			const previewActions = Array.from(
-				root.querySelectorAll<HTMLButtonElement>("[data-gallery-preview-open]"),
-			);
-			const menuTriggers = Array.from(
-				root.querySelectorAll<HTMLButtonElement>("[data-gallery-menu-trigger]"),
-			);
-			const menus = Array.from(
-				root.querySelectorAll<HTMLElement>("[data-gallery-menu]"),
-			);
-			const menuActions = Array.from(
-				root.querySelectorAll<HTMLButtonElement>("[data-gallery-action]"),
-			);
-			if (!galleryPanel) {
-				throw new Error("Console gallery controls failed to mount");
-			}
-
-			galleryRootEventsController = new AbortController();
-			mountGalleryPanelInteractions({
-				root,
-				signal: galleryRootEventsController.signal,
-				previewActions,
-				uploadInput: galleryUploadInput,
-				menuTriggers,
-				menus,
-				menuActions,
-				preferencesService,
-				applyLocalPreferenceUpdate,
-				getPreferences: () => preferences,
-				createGalleryCatalog,
-				getOpenGalleryMenuId: () => openGalleryMenuId,
-				setOpenGalleryMenuId: (menuId) => {
-					openGalleryMenuId = menuId;
-				},
-				syncMarkup,
-			});
-		}
-
-		if (activeSection === "divider") {
-			const dividerPreviewFrame = root.querySelector<HTMLElement>(
-				"[data-divider-preview-frame]",
-			);
-			const dividerHandle = root.querySelector<HTMLElement>(
-				"[data-divider-handle]",
-			);
-
-			if (!dividerPreviewFrame || !dividerHandle) {
-				throw new Error("Console divider controls failed to mount");
-			}
-
-			dividerPanelCleanup = mountDividerPanelInteractions({
-				dividerPreviewFrame,
-				dividerHandle,
-				preferencesService,
-				applyLocalPreferenceUpdate,
-				getPreferences: () => preferences,
-				syncDividerPanel: () =>
-					syncConsoleDividerPanel({
-						root,
-						preferences,
-					}),
-				toastController,
-			});
-		}
-
-		if (activeSection === "assets") {
-			actionEditorPanelRootEventsController = new AbortController();
-			mountActionEditorPanelInteractions({
-				root,
-				signal: actionEditorPanelRootEventsController.signal,
-				state: actionEditorPanelState,
-				appearance,
-				getAppearanceConfig: () => appearanceConfig,
-				bundledGalleryItems,
-				preferencesService,
-				applyLocalPreferenceUpdate,
-				getPreferences: () => preferences,
-				refreshPreferences: () => {
-					const latestPreferences = loadPetPreferences(preferencesStorage, {
-						installedAssetRegistry,
-					});
-					syncPreferencesSnapshot(latestPreferences);
-					return latestPreferences;
-				},
-				syncMarkup,
-				toastController,
-				actionEditorOncePreviewLifecycle,
-				preferencesStorage,
-			});
-		}
+		mountedSectionInteractions = mountActiveConsoleSectionInteractions({
+			root,
+			activeSection,
+			appearance,
+			appearanceConfig,
+			bundledGalleryItems,
+			preferencesService,
+			applyLocalPreferenceUpdate,
+			getPreferences: () => preferences,
+			syncMarkup,
+			syncConsoleMetrics,
+			toastController,
+			traitsDraft,
+			setTraitsDraft: (nextTraitsDraft) => {
+				traitsDraft = nextTraitsDraft;
+			},
+			aiSettingsStore,
+			aiCredentialStore,
+			aiConnectionTester,
+			aiSettingsFormDraft,
+			isTestingAiConnection,
+			setAiSettings: (nextAiSettings) => {
+				aiSettings = nextAiSettings;
+			},
+			setAiSettingsFormDraft: (nextAiSettingsFormDraft) => {
+				aiSettingsFormDraft = nextAiSettingsFormDraft;
+			},
+			setAiConnectionDiagnostic: (nextAiConnectionDiagnostic) => {
+				aiConnectionDiagnostic = nextAiConnectionDiagnostic;
+			},
+			setIsTestingAiConnection: (nextIsTestingAiConnection) => {
+				isTestingAiConnection = nextIsTestingAiConnection;
+			},
+			createGalleryCatalog,
+			getOpenGalleryMenuId: () => openGalleryMenuId,
+			setOpenGalleryMenuId: (menuId) => {
+				openGalleryMenuId = menuId;
+			},
+			getOpenSuiteMenuId: () => openSuiteMenuId,
+			setOpenSuiteMenuId: (menuId) => {
+				openSuiteMenuId = menuId;
+			},
+			getPendingDeleteSuiteId: () => pendingDeleteSuiteId,
+			setPendingDeleteSuiteId: (suiteId) => {
+				pendingDeleteSuiteId = suiteId;
+			},
+			actionEditorPanelState,
+			suitePackageExporter,
+			suitePackageImporter,
+			getIsImportingSuitePackage: () => isImportingSuitePackage,
+			setIsImportingSuitePackage: (nextValue) => {
+				isImportingSuitePackage = nextValue;
+			},
+			getIsExportingSuitePackage: () => isExportingSuitePackage,
+			setIsExportingSuitePackage: (nextValue) => {
+				isExportingSuitePackage = nextValue;
+			},
+			refreshPreferences: () => {
+				const latestPreferences = loadPetPreferences(preferencesStorage, {
+					installedAssetRegistry,
+				});
+				syncPreferencesSnapshot(latestPreferences);
+				return latestPreferences;
+			},
+			actionEditorOncePreviewLifecycle,
+			preferencesStorage,
+		});
 	}
 
 	syncMarkup();
@@ -547,13 +363,11 @@ export function mountPetConsoleApp(
 	window.addEventListener("storage", handleStorage);
 
 	return () => {
-		galleryRootEventsController?.abort();
-		suiteRootEventsController?.abort();
-		if (actionEditorPanelRootEventsController) {
-			actionEditorPanelRootEventsController.abort();
-		}
-		suiteRootEventsController = null;
-		actionEditorPanelRootEventsController = null;
+		mountedSectionInteractions.galleryRootEventsController?.abort();
+		mountedSectionInteractions.suiteRootEventsController?.abort();
+		mountedSectionInteractions.actionEditorPanelRootEventsController?.abort();
+		mountedSectionInteractions.suiteRootEventsController = null;
+		mountedSectionInteractions.actionEditorPanelRootEventsController = null;
 		cleanupDividerPanel();
 		actionEditorOncePreviewLifecycle.clear();
 		unsubscribePreferences();
