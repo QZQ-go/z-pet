@@ -50,6 +50,10 @@ export function openGalleryPanel(root: HTMLElement): void {
 	root.querySelector<HTMLElement>('[data-console-nav="gallery"]')?.click();
 }
 
+export function openAiPanel(root: HTMLElement): void {
+	root.querySelector<HTMLElement>('[data-console-nav="ai"]')?.click();
+}
+
 export function openParametersPanel(root: HTMLElement): void {
 	root.querySelector<HTMLElement>('[data-console-nav="parameters"]')?.click();
 }
@@ -210,6 +214,19 @@ export function openRestPhoneActionEditorPicker(
 
 	trigger.click();
 	return trigger;
+}
+
+export function getAiModelOptionValues(root: HTMLElement): string[] {
+	const modelOptions = root.querySelector<HTMLDataListElement>(
+		"datalist[id^='console-ai-model-options-']",
+	);
+
+	if (!modelOptions) {
+		throw new Error("Expected AI model datalist to mount");
+	}
+
+	return Array.from(modelOptions.querySelectorAll<HTMLOptionElement>("option"))
+		.map((option) => option.value);
 }
 
 export function seedTwoSuitePreferences(

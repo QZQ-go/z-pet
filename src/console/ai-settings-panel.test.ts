@@ -1,0 +1,608 @@
+// @vitest-environment jsdom
+
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { createMemoryAiCredentialStore } from "../ai/ai-credential-store";
+import {
+	AI_SETTINGS_KEY,
+	createMemoryAiSettingsStore,
+} from "../ai/ai-settings-store";
+import { mountPetConsoleApp } from "./app";
+import {
+	createStorageStub,
+	createTestAppearance,
+	getAiModelOptionValues,
+	openAiPanel,
+} from "./test-helpers";
+
+const { createPetConsoleToastControllerMock, toastControllerShowMock } =
+	vi.hoisted(() => {
+		const toastControllerShowMock = vi.fn(() => "pet-console-toast-0");
+
+		return {
+			createPetConsoleToastControllerMock: vi.fn(() => ({
+				show: toastControllerShowMock,
+				dismiss: vi.fn(),
+				clear: vi.fn(),
+				destroy: vi.fn(),
+			})),
+			toastControllerShowMock,
+		};
+	});
+
+vi.mock("../pet-console-toast", () => ({
+	createPetConsoleToastController: createPetConsoleToastControllerMock,
+}));
+
+describe("ai-settings-panel", () => {
+	afterEach(() => {
+		vi.restoreAllMocks();
+		vi.unstubAllGlobals();
+		createPetConsoleToastControllerMock.mockClear();
+		toastControllerShowMock.mockClear();
+		window.history.replaceState({}, "", "http://localhost:3000/");
+	});
+
+	it("renders AI settings as a saved configuration form and list", async () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		const aiSettingsStore = createMemoryAiSettingsStore({
+			providerId: "openai-compatible",
+			modelId: "local-model",
+			baseURL: "http://localhost:11434/v1",
+		});
+		const aiCredentialStore = createMemoryAiCredentialStore({
+			"openai-compatible": "stored-compatible-key",
+		});
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+			aiSettingsStore,
+			aiCredentialStore,
+		});
+
+		openAiPanel(root);
+
+		expect(root.querySelector('[data-console-panel="ai"]')).not.toBeNull();
+		expect(
+			root.querySelector("[data-ai-credential-status]")?.textContent,
+		).toContain("已保存本机 key");
+
+		const providerSelect = root.querySelector<HTMLSelectElement>(
+			'[data-ai-setting="providerId"]',
+		);
+		const modelInput = root.querySelector<HTMLInputElement>(
+			'[data-ai-setting="modelId"]',
+		);
+		const baseUrlInput = root.querySelector<HTMLInputElement>(
+			'[data-ai-setting="baseURL"]',
+		);
+		const apiKeyInput = root.querySelector<HTMLInputElement>(
+			"[data-ai-credential-input]",
+		);
+		const saveConfigAction = root.querySelector<HTMLButtonElement>(
+			"[data-ai-configuration-save]",
+		);
+
+		if (
+			!providerSelect ||
+			!modelInput ||
+			!baseUrlInput ||
+			!apiKeyInput ||
+			!saveConfigAction
+		) {
+			throw new Error("Expected AI settings controls to mount");
+		}
+
+		expect(providerSelect.value).toBe("openai-compatible");
+		expect(modelInput.value).toBe("local-model");
+		expect(baseUrlInput.value).toBe("http://localhost:11434/v1");
+		expect(root.querySelector('[data-ai-credential-action="save"]')).toBeNull();
+		expect(
+			root.querySelector('[data-ai-credential-action="delete"]'),
+		).toBeNull();
+		expect(saveConfigAction.textContent).toContain("保存配置");
+
+		providerSelect.value = "anthropic";
+		providerSelect.dispatchEvent(new Event("change", { bubbles: true }));
+		expect(
+			root.querySelector<HTMLInputElement>('[data-ai-setting="baseURL"]'),
+		).toBeNull();
+		modelInput.value = "claude-sonnet-4-5";
+		modelInput.dispatchEvent(new Event("input", { bubbles: true }));
+
+		expect(aiSettingsStore.getSnapshot()).toEqual({
+			providerId: "openai-compatible",
+			modelId: "local-model",
+			baseURL: "http://localhost:11434/v1",
+		});
+
+		apiKeyInput.value = "new-anthropic-key";
+		saveConfigAction.click();
+
+		await vi.waitFor(() =>
+			expect(aiCredentialStore.getCredential("anthropic")).toBe(
+				"new-anthropic-key",
+			),
+		);
+		expect(aiSettingsStore.getSnapshot()).toEqual({
+			providerId: "anthropic",
+			modelId: "claude-sonnet-4-5",
+		});
+		expect(
+			root.querySelector("[data-ai-credential-status]")?.textContent,
+		).toContain("已保存本机 key");
+		expect(root.querySelectorAll("[data-ai-configuration-card]")).toHaveLength(
+			2,
+		);
+		expect(
+			root.querySelector("[data-ai-configuration-card]")?.textContent,
+		).toContain("openai-compatible");
+		expect(root.textContent).toContain("claude-sonnet-4-5");
+	});
+
+	it("renders AI settings with WeCode/OpenCode defaults", () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+
+		openAiPanel(root);
+
+		const providerSelect = root.querySelector<HTMLSelectElement>(
+			'[data-ai-setting="providerId"]',
+		);
+		const modelInput = root.querySelector<HTMLInputElement>(
+			'[data-ai-setting="modelId"]',
+		);
+		const baseUrlInput = root.querySelector<HTMLInputElement>(
+			'[data-ai-setting="baseURL"]',
+		);
+
+		if (!providerSelect || !modelInput || !baseUrlInput) {
+			throw new Error("Expected AI settings controls to mount");
+		}
+
+		expect(providerSelect.value).toBe("openai-compatible");
+		expect(modelInput.value).toBe("openai/gpt-5.5");
+		expect(baseUrlInput.value).toBe("https://api.wecodemaster.com/v1");
+		expect(root.textContent).toContain(
+			"默认配置仍是 WeCode / OpenAI-compatible；现在也支持 OpenCode Go",
+		);
+		expect(root.textContent).toContain("WECODE_API_KEY");
+		expect(root.textContent).toContain(
+			"API key 默认保存在本机 ~/.zpet/credentials.json，不会触发系统钥匙串授权；该文件仍包含敏感明文，请勿分享。",
+		);
+	});
+
+	it("renders OpenCode Go model suggestions and hides the Base URL field", () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		const aiSettingsStore = createMemoryAiSettingsStore({
+			providerId: "opencode-go",
+			modelId: "kimi-k2.6",
+		});
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+			aiSettingsStore,
+		});
+
+		openAiPanel(root);
+
+		const providerSelect = root.querySelector<HTMLSelectElement>(
+			'[data-ai-setting="providerId"]',
+		);
+		const modelInput = root.querySelector<HTMLInputElement>(
+			'[data-ai-setting="modelId"]',
+		);
+		const modelOptions = root.querySelector<HTMLDataListElement>(
+			"datalist[id^='console-ai-model-options-']",
+		);
+
+		if (!providerSelect || !modelInput || !modelOptions) {
+			throw new Error("Expected OpenCode Go AI controls to mount");
+		}
+
+		expect(providerSelect.value).toBe("opencode-go");
+		expect(modelInput.value).toBe("kimi-k2.6");
+		expect(root.querySelector("[data-ai-base-url-field]")).toBeNull();
+		expect(modelOptions.innerHTML).toContain("deepseek-v4-pro");
+		expect(modelOptions.innerHTML).toContain("deepseek-v4-flash");
+		expect(modelOptions.innerHTML).toContain("qwen3.6-plus");
+		expect(modelOptions.innerHTML).toContain("minimax-m2.7");
+		expect(root.textContent).toContain(
+			"推荐从 kimi-k2.6、deepseek-v4-pro、deepseek-v4-flash、qwen3.6-plus 或 minimax-m2.7 开始",
+		);
+		expect(root.textContent).toContain("OPENCODE_API_KEY / OPENCODE_GO_API_KEY");
+		expect(root.querySelector("[data-ai-model-list-refresh-status]")).toBeNull();
+	});
+
+	it("saves OpenCode Go settings, clears the key input, and reports success", async () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		const aiSettingsStore = createMemoryAiSettingsStore();
+		const aiCredentialStore = createMemoryAiCredentialStore();
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+			aiSettingsStore,
+			aiCredentialStore,
+		});
+		openAiPanel(root);
+
+		const providerSelect = root.querySelector<HTMLSelectElement>(
+			'[data-ai-setting="providerId"]',
+		);
+		if (!providerSelect) {
+			throw new Error("Expected AI provider select to mount");
+		}
+
+		providerSelect.value = "opencode-go";
+		providerSelect.dispatchEvent(new Event("change", { bubbles: true }));
+
+		const modelInput = root.querySelector<HTMLInputElement>(
+			'[data-ai-setting="modelId"]',
+		);
+		const apiKeyInput = root.querySelector<HTMLInputElement>(
+			"[data-ai-credential-input]",
+		);
+		const saveConfigAction = root.querySelector<HTMLButtonElement>(
+			"[data-ai-configuration-save]",
+		);
+		if (!modelInput || !apiKeyInput || !saveConfigAction) {
+			throw new Error("Expected OpenCode Go save controls to mount");
+		}
+
+		modelInput.value = "qwen3.6-plus";
+		modelInput.dispatchEvent(new Event("input", { bubbles: true }));
+		apiKeyInput.value = "opencode-go-test-key";
+		saveConfigAction.click();
+
+		await vi.waitFor(() =>
+			expect(aiCredentialStore.getCredential("opencode-go")).toBe(
+				"opencode-go-test-key",
+			),
+		);
+		expect(aiSettingsStore.getSnapshot()).toEqual({
+			providerId: "opencode-go",
+			modelId: "qwen3.6-plus",
+		});
+		expect(
+			root.querySelector<HTMLInputElement>("[data-ai-credential-input]")?.value,
+		).toBe("");
+		expect(
+			root.querySelector("[data-ai-credential-status]")?.textContent,
+		).toContain("已保存本机 key");
+		expect(root.querySelectorAll("[data-ai-configuration-card]")).toHaveLength(
+			1,
+		);
+		expect(root.textContent).toContain("qwen3.6-plus");
+		expect(toastControllerShowMock).toHaveBeenCalledWith({
+			title: "AI 配置已保存",
+			message: "已更新默认 provider、模型和本机 key 状态。",
+			tone: "success",
+		});
+		expect(JSON.stringify(toastControllerShowMock.mock.calls)).not.toContain(
+			"opencode-go-test-key",
+		);
+	});
+
+	it("reports OpenCode Go credential persistence failures without leaking the key", async () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		const aiSettingsStore = createMemoryAiSettingsStore();
+		const aiCredentialStore = createMemoryAiCredentialStore();
+		const setCredential = vi.fn(async () => {
+			throw new Error("raw provider body with opencode-go-failing-key");
+		});
+		aiCredentialStore.setCredential = setCredential;
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+			aiSettingsStore,
+			aiCredentialStore,
+		});
+		openAiPanel(root);
+
+		const providerSelect = root.querySelector<HTMLSelectElement>(
+			'[data-ai-setting="providerId"]',
+		);
+		if (!providerSelect) {
+			throw new Error("Expected AI provider select to mount");
+		}
+
+		providerSelect.value = "opencode-go";
+		providerSelect.dispatchEvent(new Event("change", { bubbles: true }));
+
+		const modelInput = root.querySelector<HTMLInputElement>(
+			'[data-ai-setting="modelId"]',
+		);
+		const apiKeyInput = root.querySelector<HTMLInputElement>(
+			"[data-ai-credential-input]",
+		);
+		const saveConfigAction = root.querySelector<HTMLButtonElement>(
+			"[data-ai-configuration-save]",
+		);
+		if (!modelInput || !apiKeyInput || !saveConfigAction) {
+			throw new Error("Expected OpenCode Go save controls to mount");
+		}
+
+		modelInput.value = "kimi-k2.6";
+		modelInput.dispatchEvent(new Event("input", { bubbles: true }));
+		apiKeyInput.value = "opencode-go-failing-key";
+		saveConfigAction.click();
+
+		await vi.waitFor(() => {
+			expect(toastControllerShowMock).toHaveBeenCalledWith({
+				title: "AI 配置保存失败",
+				message: "本机 key 暂时无法写入，请检查凭据存储权限后重试。",
+			});
+		});
+		expect(setCredential).toHaveBeenCalledWith(
+			"opencode-go",
+			"opencode-go-failing-key",
+		);
+		expect(toastControllerShowMock).not.toHaveBeenCalledWith(
+			expect.objectContaining({
+				title: "AI 配置已保存",
+			}),
+		);
+		expect(JSON.stringify(toastControllerShowMock.mock.calls)).not.toContain(
+			"opencode-go-failing-key",
+		);
+		expect(JSON.stringify(toastControllerShowMock.mock.calls)).not.toContain(
+			"raw provider body",
+		);
+	});
+
+	it("keeps OpenCode Go model suggestions static without rendering model-list refresh status", () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		const aiSettingsStore = createMemoryAiSettingsStore({
+			providerId: "opencode-go",
+			modelId: "kimi-k2.6",
+		});
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+			aiSettingsStore,
+		});
+		openAiPanel(root);
+
+		expect(root.querySelector("[data-ai-model-list-refresh-status]")).toBeNull();
+		expect(root.textContent).not.toContain(
+			"获取失败或列表为空，已使用内置推荐模型",
+		);
+		expect(root.textContent).not.toContain("正在获取 OpenCode Go 模型列表");
+		expect(getAiModelOptionValues(root)).toEqual([
+			"kimi-k2.6",
+			"deepseek-v4-pro",
+			"deepseek-v4-flash",
+			"qwen3.6-plus",
+			"minimax-m2.7",
+			"glm-5.1",
+		]);
+	});
+
+	it("uses static OpenCode Go recommendations when toggling away and back", () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+		openAiPanel(root);
+
+		const providerSelect = root.querySelector<HTMLSelectElement>(
+			'[data-ai-setting="providerId"]',
+		);
+		if (!providerSelect) {
+			throw new Error("Expected AI provider select to mount");
+		}
+
+		providerSelect.value = "opencode-go";
+		providerSelect.dispatchEvent(new Event("change", { bubbles: true }));
+
+		expect(getAiModelOptionValues(root)).toContain("deepseek-v4-flash");
+
+		const anthropicProviderSelect = root.querySelector<HTMLSelectElement>(
+			'[data-ai-setting="providerId"]',
+		);
+		if (!anthropicProviderSelect) {
+			throw new Error("Expected rerendered AI provider select to mount");
+		}
+
+		anthropicProviderSelect.value = "anthropic";
+		anthropicProviderSelect.dispatchEvent(new Event("change", { bubbles: true }));
+		expect(root.querySelector("[data-ai-model-list-refresh-status]")).toBeNull();
+
+		const openCodeGoProviderSelect = root.querySelector<HTMLSelectElement>(
+			'[data-ai-setting="providerId"]',
+		);
+		if (!openCodeGoProviderSelect) {
+			throw new Error("Expected rerendered AI provider select to mount");
+		}
+
+		openCodeGoProviderSelect.value = "opencode-go";
+		openCodeGoProviderSelect.dispatchEvent(
+			new Event("change", { bubbles: true }),
+		);
+
+		expect(root.querySelector("[data-ai-model-list-refresh-status]")).toBeNull();
+		expect(getAiModelOptionValues(root)).toEqual([
+			"kimi-k2.6",
+			"deepseek-v4-pro",
+			"deepseek-v4-flash",
+			"qwen3.6-plus",
+			"minimax-m2.7",
+			"glm-5.1",
+		]);
+	});
+
+	it("does not persist provider settings or credentials when showing static OpenCode Go models", () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		const aiSettingsStore = createMemoryAiSettingsStore({
+			providerId: "opencode-go",
+			modelId: "kimi-k2.6",
+		});
+		const aiCredentialStore = createMemoryAiCredentialStore({
+			"opencode-go": "stored-opencode-key",
+		});
+		const initialSnapshot = aiSettingsStore.getSnapshot();
+		const initialConfigurations = aiSettingsStore.getConfigurations();
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+			aiSettingsStore,
+			aiCredentialStore,
+		});
+		openAiPanel(root);
+
+		expect(getAiModelOptionValues(root)).toContain("deepseek-v4-flash");
+		expect(aiSettingsStore.getSnapshot()).toEqual(initialSnapshot);
+		expect(aiSettingsStore.getConfigurations()).toEqual(initialConfigurations);
+		expect(aiCredentialStore.getCredential("opencode-go")).toBe(
+			"stored-opencode-key",
+		);
+		expect(storage.getItem(AI_SETTINGS_KEY)).toBeNull();
+	});
+
+	it("escapes custom OpenCode Go model ids when saved settings appear in overview", async () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		const maliciousModelId = '</span><img data-ai-model-xss src="x" />';
+		const aiSettingsStore = createMemoryAiSettingsStore({
+			providerId: "opencode-go",
+			modelId: "kimi-k2.6",
+		});
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+			aiSettingsStore,
+		});
+		openAiPanel(root);
+
+		const modelInput = root.querySelector<HTMLInputElement>(
+			'[data-ai-setting="modelId"]',
+		);
+		const saveConfigAction = root.querySelector<HTMLButtonElement>(
+			"[data-ai-configuration-save]",
+		);
+		if (!modelInput || !saveConfigAction) {
+			throw new Error("Expected AI model input and save action to mount");
+		}
+
+		modelInput.value = maliciousModelId;
+		modelInput.dispatchEvent(new Event("input", { bubbles: true }));
+		saveConfigAction.click();
+		await vi.waitFor(() => {
+			expect(aiSettingsStore.getSnapshot().modelId).toBe(maliciousModelId);
+		});
+
+		root.querySelector<HTMLElement>('[data-console-nav="overview"]')?.click();
+
+		expect(root.querySelector("[data-ai-model-xss]")).toBeNull();
+		expect(
+			root.querySelector('[data-console-panel="overview"]')?.textContent,
+		).toContain(maliciousModelId);
+	});
+
+	it("activates, tests, and deletes saved AI configurations from the configuration list", async () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		const calls: unknown[] = [];
+		const aiSettingsStore = createMemoryAiSettingsStore({
+			providerId: "openai-compatible",
+			modelId: "openai/gpt-5.5",
+			baseURL: "https://api.wecodemaster.com/v1",
+		});
+		const anthropicConfig = aiSettingsStore.saveConfiguration({
+			providerId: "anthropic",
+			modelId: "claude-sonnet-4-5",
+		});
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+			aiSettingsStore,
+			aiConnectionTester(input) {
+				calls.push(input);
+				return Promise.resolve({
+					ok: true,
+					providerId: input.providerId,
+					modelId: input.modelId,
+					baseURL: "https://api.wecodemaster.com/v1?api_key=secret",
+					endpointKind: "responses",
+					credentialSource: "z-pet-local-file",
+					statusCode: 200,
+				});
+			},
+		});
+
+		openAiPanel(root);
+
+		const activateAction = root.querySelector<HTMLButtonElement>(
+			`[data-ai-configuration-activate="${anthropicConfig.id}"]`,
+		);
+		const testAction = root.querySelector<HTMLButtonElement>(
+			`[data-ai-configuration-test="${anthropicConfig.id}"]`,
+		);
+		const deleteAction = root.querySelector<HTMLButtonElement>(
+			`[data-ai-configuration-delete="${anthropicConfig.id}"]`,
+		);
+		if (!activateAction || !testAction || !deleteAction) {
+			throw new Error("Expected AI configuration actions to mount");
+		}
+
+		activateAction.click();
+
+		expect(aiSettingsStore.getSnapshot()).toEqual({
+			providerId: "anthropic",
+			modelId: "claude-sonnet-4-5",
+		});
+		expect(
+			root.querySelector<HTMLSelectElement>('[data-ai-setting="providerId"]')
+				?.value,
+		).toBe("anthropic");
+
+		testAction.click();
+
+		await vi.waitFor(() => {
+			expect(
+				root.querySelector("[data-ai-connection-diagnostic]")?.textContent,
+			).toContain("连接正常");
+		});
+
+		expect(calls).toEqual([
+			{
+				providerId: "anthropic",
+				modelId: "claude-sonnet-4-5",
+			},
+		]);
+		expect(
+			root.querySelector("[data-ai-connection-diagnostic]")?.textContent,
+		).toContain("responses");
+		expect(
+			root.querySelector("[data-ai-connection-diagnostic]")?.textContent,
+		).toContain("z-pet-local-file");
+		expect(
+			root.querySelector("[data-ai-connection-diagnostic]")?.textContent,
+		).toContain("https://api.wecodemaster.com");
+		expect(root.textContent).not.toContain("secret");
+
+		deleteAction.click();
+		expect(root.textContent).not.toContain("claude-sonnet-4-5");
+	});
+});
