@@ -58,7 +58,6 @@ import {
 } from "./pet-preferences";
 import { createPetPreferencesService } from "./pet-preferences-service";
 import {
-	canShowSuiteDeleteAction,
 	createGalleryDetailWindowOptions,
 	createGalleryItemId,
 	createSuiteScopedBundledGalleryItems,
@@ -102,6 +101,7 @@ import {
 	type PetActionEditorActionGroupFilter,
 } from "./console/action-editor";
 import { renderAiSettingsPanel } from "./console/ai-settings";
+import { mountSuitePanelInteractions } from "./console/suite-panel";
 import {
 	clampPetTraitScore,
 	createPetAiPersonaFromTraitsDraft,
@@ -1462,268 +1462,47 @@ export function mountPetConsoleApp(
 				throw new Error("Console pet suite controls failed to mount");
 			}
 
-			const syncSuiteMenuState = (): void => {
-				suiteMenuTriggers.forEach((trigger) => {
-					const targetId = trigger.dataset.suiteMenuTrigger;
-					trigger.setAttribute(
-						"aria-expanded",
-						targetId && openSuiteMenuId === targetId ? "true" : "false",
-					);
-				});
-
-				suiteMenus.forEach((menu) => {
-					menu.hidden = menu.dataset.suiteMenu !== openSuiteMenuId;
-				});
-			};
-
 			suiteRootEventsController = new AbortController();
-			const suiteRootSignal = suiteRootEventsController.signal;
-
-			root.addEventListener(
-				"click",
-				(event) => {
-					const target = event.target;
-
-					if (!(target instanceof Element) || openSuiteMenuId === null) {
-						return;
-					}
-
-					if (
-						target.closest("[data-suite-menu]") ||
-						target.closest("[data-suite-menu-trigger]")
-					) {
-						return;
-					}
-
-					openSuiteMenuId = null;
-					syncSuiteMenuState();
+			mountSuitePanelInteractions({
+				root,
+				signal: suiteRootEventsController.signal,
+				importAction,
+				exportAction,
+				switchActions,
+				suiteMenuTriggers,
+				suiteMenus,
+				suiteMenuActions,
+				deleteCancelActions,
+				deleteConfirmAction,
+				deleteDialog,
+				preferencesService,
+				applyLocalPreferenceUpdate,
+				getPreferences: () => preferences,
+				getOpenSuiteMenuId: () => openSuiteMenuId,
+				setOpenSuiteMenuId: (menuId) => {
+					openSuiteMenuId = menuId;
 				},
-				{ signal: suiteRootSignal },
-			);
-
-			root.addEventListener(
-				"keydown",
-				(event) => {
-					if (event.key !== "Escape") {
-						return;
-					}
-
-					if (pendingDeleteSuiteId !== null) {
-						pendingDeleteSuiteId = null;
-						syncMarkup();
-						return;
-					}
-
-					if (openSuiteMenuId === null) {
-						return;
-					}
-
-					openSuiteMenuId = null;
-					syncSuiteMenuState();
-				},
-				{ signal: suiteRootSignal },
-			);
-
-			importAction.addEventListener("click", async () => {
-				if (isImportingSuitePackage) {
-					return;
-				}
-
-				isImportingSuitePackage = true;
-				importAction.disabled = true;
-
-				try {
-					const importResult =
-						await suitePackageImporter.importSuitePackage(preferences);
-					if (importResult.status === "cancelled") {
-						return;
-					}
-
-					if (importResult.status === "failed") {
-						toastController.show({
-							title: "导入失败",
-							message: "导入套组失败，请确认文件完整后重试。",
-						});
-						return;
-					}
-
-					applyLocalPreferenceUpdate(() =>
-						preferencesService.replacePreferences(importResult.preferences),
-					);
-					resetActionEditorPickerState();
-					openGalleryMenuId = null;
-					openSuiteMenuId = null;
-					pendingDeleteSuiteId = null;
-					syncMarkup();
-					toastController.show({
-						title: "套组已导入",
-						message: "已导入套组，当前桌宠未切换。",
-						tone: "success",
-					});
-				} catch {
-					toastController.show({
-						title: "导入失败",
-						message: "导入套组失败，请确认文件完整后重试。",
-					});
-				} finally {
-					isImportingSuitePackage = false;
-					if (root.contains(importAction)) {
-						importAction.disabled = false;
-					}
-				}
-			});
-
-			exportAction.addEventListener("click", async () => {
-				if (isExportingSuitePackage) {
-					return;
-				}
-
-				isExportingSuitePackage = true;
-				exportAction.disabled = true;
-
-				try {
-					const exportResult =
-						await suitePackageExporter.exportActiveSuite(preferences);
-					if (exportResult.status === "failed") {
-						toastController.show({
-							title: "导出失败",
-							message: "当前套组素材暂时无法打包，请稍后重试。",
-						});
-						return;
-					}
-
-					if (exportResult.status === "cancelled") {
-						toastController.show({
-							title: "已取消导出",
-							message: "没有写入 .zpet 文件。",
-						});
-						return;
-					}
-
-					toastController.show({
-						title: "套组已导出",
-						message: exportResult.path,
-						tone: "success",
-					});
-				} catch {
-					toastController.show({
-						title: "导出失败",
-						message: "当前套组素材暂时无法打包，请稍后重试。",
-					});
-				} finally {
-					isExportingSuitePackage = false;
-					if (root.contains(exportAction)) {
-						exportAction.disabled = false;
-					}
-				}
-			});
-
-			switchActions.forEach((action) => {
-				action.addEventListener("click", () => {
-					const suiteId = action.dataset.suiteSwitch;
-
-					if (!suiteId || suiteId === preferences.suiteLibrary.activeSuiteId) {
-						return;
-					}
-
-					const nextPreferences = applyLocalPreferenceUpdate(() =>
-						preferencesService.setActiveSuiteId(suiteId),
-					);
-					const nextSuite = resolveActivePetSuite(nextPreferences.suiteLibrary);
-
-					resetActionEditorPickerState();
-					openGalleryMenuId = null;
-					openSuiteMenuId = null;
-					pendingDeleteSuiteId = null;
-					syncMarkup();
-					toastController.show({
-						title: "桌宠套组已切换",
-						message: nextSuite.name,
-						tone: "success",
-					});
-				});
-			});
-
-			suiteMenuTriggers.forEach((trigger) => {
-				trigger.addEventListener("click", () => {
-					const targetId = trigger.dataset.suiteMenuTrigger;
-
-					if (!targetId) {
-						return;
-					}
-
-					openSuiteMenuId = openSuiteMenuId === targetId ? null : targetId;
-					syncSuiteMenuState();
-				});
-			});
-
-			suiteMenuActions.forEach((action) => {
-				action.addEventListener("click", () => {
-					const actionType = action.dataset.suiteAction;
-					const suiteId = action.dataset.suiteId;
-
-					if (actionType !== "delete" || !suiteId) {
-						return;
-					}
-
-					const suite = preferences.suiteLibrary.suites.find(
-						(candidate) => candidate.id === suiteId,
-					);
-
-					if (
-						!suite ||
-						!canShowSuiteDeleteAction(suite, preferences.suiteLibrary)
-					) {
-						return;
-					}
-
-					openSuiteMenuId = null;
+				getPendingDeleteSuiteId: () => pendingDeleteSuiteId,
+				setPendingDeleteSuiteId: (suiteId) => {
 					pendingDeleteSuiteId = suiteId;
-					syncMarkup();
-				});
+				},
+				clearGalleryMenu: () => {
+					openGalleryMenuId = null;
+				},
+				resetActionEditorPickerState,
+				syncMarkup,
+				toastController,
+				suitePackageExporter,
+				suitePackageImporter,
+				getIsImportingSuitePackage: () => isImportingSuitePackage,
+				setIsImportingSuitePackage: (nextValue) => {
+					isImportingSuitePackage = nextValue;
+				},
+				getIsExportingSuitePackage: () => isExportingSuitePackage,
+				setIsExportingSuitePackage: (nextValue) => {
+					isExportingSuitePackage = nextValue;
+				},
 			});
-
-			deleteCancelActions.forEach((action) => {
-				action.addEventListener("click", () => {
-					pendingDeleteSuiteId = null;
-					syncMarkup();
-				});
-			});
-
-			deleteConfirmAction?.addEventListener("click", () => {
-				const suiteId = deleteConfirmAction.dataset.suiteDeleteConfirm;
-				if (!suiteId) {
-					return;
-				}
-
-				const suite = preferences.suiteLibrary.suites.find(
-					(candidate) => candidate.id === suiteId,
-				);
-
-				if (
-					!suite ||
-					!canShowSuiteDeleteAction(suite, preferences.suiteLibrary)
-				) {
-					pendingDeleteSuiteId = null;
-					syncMarkup();
-					return;
-				}
-
-				applyLocalPreferenceUpdate(() =>
-					preferencesService.deleteSuite(suiteId),
-				);
-				openSuiteMenuId = null;
-				pendingDeleteSuiteId = null;
-				resetActionEditorPickerState();
-				syncMarkup();
-				toastController.show({
-					title: "套组已删除",
-					message: suite.name,
-					tone: "success",
-				});
-			});
-
-			deleteDialog?.focus();
 		}
 
 		if (activeSection === "parameters") {

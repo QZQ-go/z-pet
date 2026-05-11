@@ -142,6 +142,7 @@
 - `src/console/panels.ts`：控制台套组、图库、导航、指标与动作预览等面板级 HTML / view model helper
 - `src/console/persona.ts`：控制台桌宠属性面板 helper，承接 AI persona 与 traits draft 的双向转换、性格摘要与 traits 面板渲染
 - `src/console/rendering.ts`：控制台共享的 HTML escape 与时长格式化等基础渲染辅助
+- `src/console/suite-panel.ts`：控制台套组面板交互 helper，承接套组导入、导出、切换、删除确认与菜单收合
 - `src/console/suite-package-actions.ts`：控制台默认 `.zpet` 套组包导入导出适配与浏览器下载 helper
 - `src/pet-chat-app.ts`：AI 聊天窗口 UI，作为聊天 surface 消费规范化聊天事件；provider、凭据和连接诊断边界仍归 `AI Gateway` 与控制台 AI 设置承接
 - `src/pet-gallery-preview-app.ts`：独立图库预览界面
@@ -181,6 +182,7 @@
 - `src/pet-console-app.ts`：独立控制台窗口的长期 authoring 交互装配
 - `src/console/action-editor.ts`：控制台动作编辑面板的卡片、picker、创建动作组、列表交互与 preview 生命周期 helper
 - `src/console/panels.ts`：控制台 suite / gallery / nav / metrics 等已下沉的面板渲染 helper
+- `src/console/suite-panel.ts`：控制台套组面板导入 / 导出 / 切换 / 删除交互 helper
 - `src/pet-chat-app.ts`：AI 聊天窗口 UI，消费规范化聊天事件
 - `src/pet-chat-ai-responder.ts`：聊天 UI 到 AI Gateway 的 responder 适配层
 - `src/pet-chat-history-store.ts`：聊天历史的本地持久化编解码、sanitize、版本化 snapshot 与 Storage 边界；只保存用户可见消息和低敏元数据，不保存凭据或 provider 原始响应
@@ -218,7 +220,7 @@
 这件事的目标不是改架构方向，而是把已经确认的边界搬进目录结构里：
 
 - `src/main.ts` 继续变薄，只保留入口路由
-- `src/pet-console-app.ts` 已开始作为最优先拆分对象按控制台 surface 下沉；当前已形成 `src/console/panels.ts`、`src/console/action-editor.ts`、`src/console/ai-settings.ts`、`src/console/persona.ts`、`src/console/rendering.ts` 与 `src/console/suite-package-actions.ts`，后续继续拆剩余事件绑定
+- `src/pet-console-app.ts` 已开始作为最优先拆分对象按控制台 surface 下沉；当前已形成 `src/console/panels.ts`、`src/console/action-editor.ts`、`src/console/ai-settings.ts`、`src/console/persona.ts`、`src/console/rendering.ts`、`src/console/suite-panel.ts` 与 `src/console/suite-package-actions.ts`，后续继续拆剩余事件绑定
 - `src/pet-preferences.ts` 保留聚合入口；类型 / 常量已下沉到 `src/pet-preferences-types.ts`，preferences service 的 suite 状态 helper 已下沉到 `src/pet-preferences-service-state.ts`
 - `src-tauri/src/lib.rs` 按 command domain 拆文件
 

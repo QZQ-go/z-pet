@@ -1,0 +1,334 @@
+import type { PetConsoleToastController } from "../pet-console-toast";
+import type { PetPreferences } from "../pet-preferences";
+import type { PetPreferencesService } from "../pet-preferences-service";
+import { canShowSuiteDeleteAction, resolveActivePetSuite } from "./panels";
+import type {
+	PetSuitePackageExporter,
+	PetSuitePackageImporter,
+} from "./suite-package-actions";
+
+export interface MountSuitePanelInteractionsOptions {
+	root: HTMLElement;
+	signal: AbortSignal;
+	importAction: HTMLButtonElement;
+	exportAction: HTMLButtonElement;
+	switchActions: HTMLButtonElement[];
+	suiteMenuTriggers: HTMLButtonElement[];
+	suiteMenus: HTMLElement[];
+	suiteMenuActions: HTMLButtonElement[];
+	deleteCancelActions: HTMLElement[];
+	deleteConfirmAction: HTMLButtonElement | null;
+	deleteDialog: HTMLElement | null;
+	preferencesService: PetPreferencesService;
+	applyLocalPreferenceUpdate: (
+		update: () => PetPreferences,
+	) => PetPreferences;
+	getPreferences: () => PetPreferences;
+	getOpenSuiteMenuId: () => string | null;
+	setOpenSuiteMenuId: (menuId: string | null) => void;
+	getPendingDeleteSuiteId: () => string | null;
+	setPendingDeleteSuiteId: (suiteId: string | null) => void;
+	clearGalleryMenu: () => void;
+	resetActionEditorPickerState: () => void;
+	syncMarkup: () => void;
+	toastController: PetConsoleToastController;
+	suitePackageExporter: PetSuitePackageExporter;
+	suitePackageImporter: PetSuitePackageImporter;
+	getIsImportingSuitePackage: () => boolean;
+	setIsImportingSuitePackage: (isImporting: boolean) => void;
+	getIsExportingSuitePackage: () => boolean;
+	setIsExportingSuitePackage: (isExporting: boolean) => void;
+}
+
+export function mountSuitePanelInteractions({
+	root,
+	signal,
+	importAction,
+	exportAction,
+	switchActions,
+	suiteMenuTriggers,
+	suiteMenus,
+	suiteMenuActions,
+	deleteCancelActions,
+	deleteConfirmAction,
+	deleteDialog,
+	preferencesService,
+	applyLocalPreferenceUpdate,
+	getPreferences,
+	getOpenSuiteMenuId,
+	setOpenSuiteMenuId,
+	getPendingDeleteSuiteId,
+	setPendingDeleteSuiteId,
+	clearGalleryMenu,
+	resetActionEditorPickerState,
+	syncMarkup,
+	toastController,
+	suitePackageExporter,
+	suitePackageImporter,
+	getIsImportingSuitePackage,
+	setIsImportingSuitePackage,
+	getIsExportingSuitePackage,
+	setIsExportingSuitePackage,
+}: MountSuitePanelInteractionsOptions): void {
+	const syncSuiteMenuState = (): void => {
+		suiteMenuTriggers.forEach((trigger) => {
+			const targetId = trigger.dataset.suiteMenuTrigger;
+			trigger.setAttribute(
+				"aria-expanded",
+				targetId && getOpenSuiteMenuId() === targetId ? "true" : "false",
+			);
+		});
+
+		suiteMenus.forEach((menu) => {
+			menu.hidden = menu.dataset.suiteMenu !== getOpenSuiteMenuId();
+		});
+	};
+
+	root.addEventListener(
+		"click",
+		(event) => {
+			const target = event.target;
+
+			if (!(target instanceof Element) || getOpenSuiteMenuId() === null) {
+				return;
+			}
+
+			if (
+				target.closest("[data-suite-menu]") ||
+				target.closest("[data-suite-menu-trigger]")
+			) {
+				return;
+			}
+
+			setOpenSuiteMenuId(null);
+			syncSuiteMenuState();
+		},
+		{ signal },
+	);
+
+	root.addEventListener(
+		"keydown",
+		(event) => {
+			if (event.key !== "Escape") {
+				return;
+			}
+
+			if (getPendingDeleteSuiteId() !== null) {
+				setPendingDeleteSuiteId(null);
+				syncMarkup();
+				return;
+			}
+
+			if (getOpenSuiteMenuId() === null) {
+				return;
+			}
+
+			setOpenSuiteMenuId(null);
+			syncSuiteMenuState();
+		},
+		{ signal },
+	);
+
+	importAction.addEventListener("click", async () => {
+		if (getIsImportingSuitePackage()) {
+			return;
+		}
+
+		setIsImportingSuitePackage(true);
+		importAction.disabled = true;
+
+		try {
+			const importResult = await suitePackageImporter.importSuitePackage(
+				getPreferences(),
+			);
+
+			if (importResult.status === "cancelled") {
+				return;
+			}
+
+			if (importResult.status === "failed") {
+				toastController.show({
+					title: "导入失败",
+					message: "导入套组失败，请确认文件完整后重试。",
+				});
+				return;
+			}
+
+			applyLocalPreferenceUpdate(() =>
+				preferencesService.replacePreferences(importResult.preferences),
+			);
+			resetActionEditorPickerState();
+			clearGalleryMenu();
+			setOpenSuiteMenuId(null);
+			setPendingDeleteSuiteId(null);
+			syncMarkup();
+			toastController.show({
+				title: "套组已导入",
+				message: "已导入套组，当前桌宠未切换。",
+				tone: "success",
+			});
+		} catch {
+			toastController.show({
+				title: "导入失败",
+				message: "导入套组失败，请确认文件完整后重试。",
+			});
+		} finally {
+			setIsImportingSuitePackage(false);
+			if (root.contains(importAction)) {
+				importAction.disabled = false;
+			}
+		}
+	});
+
+	exportAction.addEventListener("click", async () => {
+		if (getIsExportingSuitePackage()) {
+			return;
+		}
+
+		setIsExportingSuitePackage(true);
+		exportAction.disabled = true;
+
+		try {
+			const exportResult = await suitePackageExporter.exportActiveSuite(
+				getPreferences(),
+			);
+
+			if (exportResult.status === "failed") {
+				toastController.show({
+					title: "导出失败",
+					message: "当前套组素材暂时无法打包，请稍后重试。",
+				});
+				return;
+			}
+
+			if (exportResult.status === "cancelled") {
+				toastController.show({
+					title: "已取消导出",
+					message: "没有写入 .zpet 文件。",
+				});
+				return;
+			}
+
+			toastController.show({
+				title: "套组已导出",
+				message: exportResult.path,
+				tone: "success",
+			});
+		} catch {
+			toastController.show({
+				title: "导出失败",
+				message: "当前套组素材暂时无法打包，请稍后重试。",
+			});
+		} finally {
+			setIsExportingSuitePackage(false);
+			if (root.contains(exportAction)) {
+				exportAction.disabled = false;
+			}
+		}
+	});
+
+	switchActions.forEach((action) => {
+		action.addEventListener("click", () => {
+			const suiteId = action.dataset.suiteSwitch;
+
+			if (!suiteId || suiteId === getPreferences().suiteLibrary.activeSuiteId) {
+				return;
+			}
+
+			const nextPreferences = applyLocalPreferenceUpdate(() =>
+				preferencesService.setActiveSuiteId(suiteId),
+			);
+			const nextSuite = resolveActivePetSuite(nextPreferences.suiteLibrary);
+
+			resetActionEditorPickerState();
+			clearGalleryMenu();
+			setOpenSuiteMenuId(null);
+			setPendingDeleteSuiteId(null);
+			syncMarkup();
+			toastController.show({
+				title: "桌宠套组已切换",
+				message: nextSuite.name,
+				tone: "success",
+			});
+		});
+	});
+
+	suiteMenuTriggers.forEach((trigger) => {
+		trigger.addEventListener("click", () => {
+			const targetId = trigger.dataset.suiteMenuTrigger;
+
+			if (!targetId) {
+				return;
+			}
+
+			setOpenSuiteMenuId(getOpenSuiteMenuId() === targetId ? null : targetId);
+			syncSuiteMenuState();
+		});
+	});
+
+	suiteMenuActions.forEach((action) => {
+		action.addEventListener("click", () => {
+			const actionType = action.dataset.suiteAction;
+			const suiteId = action.dataset.suiteId;
+
+			if (actionType !== "delete" || !suiteId) {
+				return;
+			}
+
+			const suite = getPreferences().suiteLibrary.suites.find(
+				(candidate) => candidate.id === suiteId,
+			);
+
+			if (
+				!suite ||
+				!canShowSuiteDeleteAction(suite, getPreferences().suiteLibrary)
+			) {
+				return;
+			}
+
+			setOpenSuiteMenuId(null);
+			setPendingDeleteSuiteId(suiteId);
+			syncMarkup();
+		});
+	});
+
+	deleteCancelActions.forEach((action) => {
+		action.addEventListener("click", () => {
+			setPendingDeleteSuiteId(null);
+			syncMarkup();
+		});
+	});
+
+	deleteConfirmAction?.addEventListener("click", () => {
+		const suiteId = deleteConfirmAction.dataset.suiteDeleteConfirm;
+		if (!suiteId) {
+			return;
+		}
+
+		const suite = getPreferences().suiteLibrary.suites.find(
+			(candidate) => candidate.id === suiteId,
+		);
+
+		if (
+			!suite ||
+			!canShowSuiteDeleteAction(suite, getPreferences().suiteLibrary)
+		) {
+			setPendingDeleteSuiteId(null);
+			syncMarkup();
+			return;
+		}
+
+		applyLocalPreferenceUpdate(() => preferencesService.deleteSuite(suiteId));
+		setOpenSuiteMenuId(null);
+		setPendingDeleteSuiteId(null);
+		resetActionEditorPickerState();
+		syncMarkup();
+		toastController.show({
+			title: "套组已删除",
+			message: suite.name,
+			tone: "success",
+		});
+	});
+
+	deleteDialog?.focus();
+}
