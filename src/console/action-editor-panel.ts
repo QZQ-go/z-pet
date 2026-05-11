@@ -2,13 +2,13 @@ import {
 	createDefaultPetActionEditorSuiteActionGroups,
 	createDesktopPetActionEditorModel,
 	type PetActionEditorCreatedActionGroupInput,
-} from "../pet-action-editor-model";
+} from "../suite/pet-action-editor-model";
 import {
 	type PetAppearanceConfig,
 	resolveAssetForSlot,
 } from "../pet-appearance";
 import { applySavedAppearanceSources, createSuiteScopedAppearanceSources } from "../state/pet-appearance-preferences";
-import type { BundledSystemGalleryItem } from "../pet-bundled-assets";
+import type { BundledSystemGalleryItem } from "../asset-store/pet-bundled-assets";
 import type { PetConsoleToastController } from "../pet-console-toast";
 import {
 	clampRestDurationMs,

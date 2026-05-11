@@ -2,9 +2,9 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createDefaultPetAppearanceConfig, replacePetAssetSource } from '../pet-appearance';
-import { resolveContainedImageRect } from '../pet-geometry';
+import { resolveContainedImageRect } from '../asset-store/pet-geometry';
 import { type AlphaRaster, createAlphaHitTester, isAlphaHit, mapViewportPointToImagePixel } from './pet-hit-test';
-import { createPetImageManager } from '../pet-image-manager';
+import { createPetImageManager } from '../asset-store/pet-image-manager';
 
 const imageLoadCalls: string[] = [];
 let originalCreateElement: typeof document.createElement;

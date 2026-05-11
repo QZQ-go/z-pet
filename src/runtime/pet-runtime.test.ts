@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { createDesktopPetActionEditorModel } from '../pet-action-editor-model';
+import { createDesktopPetActionEditorModel } from '../suite/pet-action-editor-model';
 import { createDefaultPetAppearanceConfig } from '../pet-appearance';
 import type { PetHitTester } from './pet-hit-test';
-import { createPetImageManager } from '../pet-image-manager';
+import { createPetImageManager } from '../asset-store/pet-image-manager';
 import { createPetRuntime } from './pet-runtime';
 import {
   DEFAULT_PET_REST_CONFIG,

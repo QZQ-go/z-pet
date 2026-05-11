@@ -91,6 +91,7 @@ Host Shell / Windowing 负责“Web 前端如何被桌面宿主承载，以及�
 
 ### 4. Rust 原生命令与本机资源边界
 
+- `src-tauri/src/commands/window.rs`
 - `src-tauri/src/lib.rs`
 
 Rust 层注册前端可调用命令。与 Host Shell / Windowing 直接相关的命令包括：
@@ -155,6 +156,6 @@ Rust 层注册前端可调用命令。与 Host Shell / Windowing 直接相关的
 - 是否改动了 `src-tauri/tauri.conf.json` 的窗口默认形态或 asset protocol scope
 - 是否新增、删除或重命名了窗口 label
 - 是否需要同步 `src-tauri/capabilities/default.json` 的 `windows` 或 `permissions`
-- 是否新增了 `src-tauri/src/lib.rs` 中的原生命令
+- 是否新增了 `src-tauri/src/commands/window.rs` 中的原生命令，或者需要同步 `src-tauri/src/lib.rs` 的 handler 注册
 - 是否把窗口 API 细节泄漏进 runtime、AI、偏好设置或素材业务层
 - 是否需要更新 `docs/architecture/overview.md` 和本文件的代码地图

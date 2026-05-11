@@ -1,13 +1,13 @@
-import type { PetVisualSlot } from "./pet-appearance";
+import type { PetVisualSlot } from "../pet-appearance";
 import {
 	adaptAppliedPetActionForMode,
 	getAppliedPetActionsForMode,
 	getFreeActivityActionTemplateCatalog,
 	type PetAppliedPetAction,
 	resolveDefaultAppliedActionIdForMode,
-} from "./runtime/pet-applied-actions";
-import { getRequiredMotionDurationMsForPresets } from "./runtime/pet-motion-contract";
-import { resolveAppliedActionLivePlaybackMode } from "./runtime/pet-motion-lifecycle";
+} from "../runtime/pet-applied-actions";
+import { getRequiredMotionDurationMsForPresets } from "../runtime/pet-motion-contract";
+import { resolveAppliedActionLivePlaybackMode } from "../runtime/pet-motion-lifecycle";
 
 export interface PetActionGroupSetting {
 	durationMs: number;

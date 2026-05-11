@@ -1,14 +1,14 @@
-import { loadAppDataAssetStoreIndex } from './pet-app-data-asset-store';
-import type { PetVisualSlot } from './pet-appearance';
-import { DEFAULT_SYSTEM_ASSET_IDS } from './pet-asset-registry';
-import type { InstalledUserAssetEntry } from './pet-installed-asset-store';
+import { loadAppDataAssetStoreIndex } from '../asset-store/pet-app-data-asset-store';
+import type { PetVisualSlot } from '../pet-appearance';
+import { DEFAULT_SYSTEM_ASSET_IDS } from '../asset-store/pet-asset-registry';
+import type { InstalledUserAssetEntry } from '../asset-store/pet-installed-asset-store';
 import {
   exportActivePetSuitePackage,
   type PetGalleryItem,
   type PetPreferences,
   type PetPortableSuite,
   type SuiteAssetRef,
-} from './state/pet-preferences';
+} from '../state/pet-preferences';
 import { serializePetSuitePackageArchive } from './pet-suite-package-archive';
 import {
   createPetSuitePackageBundle,

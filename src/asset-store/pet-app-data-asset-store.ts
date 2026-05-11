@@ -13,7 +13,7 @@ import {
   PET_ASSET_GEOMETRY_ALGORITHM_VERSION,
   type ComputedPetAssetGeometryEvent,
 } from './pet-asset-geometry';
-import type { PetSuiteLibrary } from './state/pet-preferences';
+import type { PetSuiteLibrary } from '../state/pet-preferences';
 
 export interface AppDataAssetStoreDriver {
   readIndexJson(): Promise<string | null>;

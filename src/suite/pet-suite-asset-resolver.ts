@@ -2,13 +2,13 @@ import type {
   PetActionEditorCreatedActionGroupInput,
   PetActionEditorSuiteActionGroupInput,
 } from './pet-action-editor-model';
-import type { PetVisualSlot } from './pet-appearance';
+import type { PetVisualSlot } from '../pet-appearance';
 import {
   BUILT_IN_ASSET_REGISTRY,
   type AssetRegistryEntry,
   type InstalledAssetRegistry,
-} from './pet-asset-registry';
-import type { SuiteAppearanceRefs, SuiteAssetRef } from './state/pet-preferences';
+} from '../asset-store/pet-asset-registry';
+import type { SuiteAppearanceRefs, SuiteAssetRef } from '../state/pet-preferences';
 
 export function resolveSuiteAssetRef(
   ref: SuiteAssetRef | undefined,

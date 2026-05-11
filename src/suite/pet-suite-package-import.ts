@@ -3,17 +3,17 @@ import {
 	installImportedAppDataAsset,
 	loadAppDataAssetStoreIndex,
 	type AppDataAssetStoreDriver,
-} from "./pet-app-data-asset-store";
+} from "../asset-store/pet-app-data-asset-store";
 import {
 	precomputeAppDataAssetTransparentBounds,
 	type PrecomputeAppDataAssetTransparentBounds,
-} from "./pet-app-data-asset-geometry";
+} from "../asset-store/pet-app-data-asset-geometry";
 import type {
 	PetActionEditorCreatedActionGroupInput,
 	PetActionEditorSuiteActionGroupInput,
 } from "./pet-action-editor-model";
-import type { PetVisualSlot } from "./pet-appearance";
-import type { InstalledAssetRegistry } from "./pet-asset-registry";
+import type { PetVisualSlot } from "../pet-appearance";
+import type { InstalledAssetRegistry } from "../asset-store/pet-asset-registry";
 import {
 	importPetSuitePackage,
 	sanitizePetPreferences,
@@ -21,7 +21,7 @@ import {
 	type PetPreferences,
 	type SuiteAppearanceRefs,
 	type SuiteAssetRef,
-} from "./state/pet-preferences";
+} from "../state/pet-preferences";
 import { parsePetSuitePackageArchive } from "./pet-suite-package-archive";
 import type {
 	PetSuitePackageAppearanceRefs,

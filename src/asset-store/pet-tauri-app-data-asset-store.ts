@@ -1,7 +1,7 @@
 import { convertFileSrc, invoke } from '@tauri-apps/api/core';
 import type { AppDataAssetStoreDriver } from './pet-app-data-asset-store';
 import { resolveInstalledUserAssetPath, type InstalledUserAssetEntry } from './pet-installed-asset-store';
-import type { PetSuitePackageExportDriver } from './pet-suite-package-export';
+import type { PetSuitePackageExportDriver } from '../suite/pet-suite-package-export';
 
 export interface TauriAppDataAssetStoreDriver extends AppDataAssetStoreDriver, PetSuitePackageExportDriver {
   createAssetStagingDirectory(): Promise<string>;

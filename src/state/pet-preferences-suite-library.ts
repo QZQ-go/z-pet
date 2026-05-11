@@ -3,22 +3,22 @@ import type {
   PetActionEditorCreatedActionGroupInput,
   PetActionEditorSuiteActionGroupInput,
   PetActionGroupSetting,
-} from '../pet-action-editor-model';
-import { createDefaultPetActionEditorSuiteActionGroups } from '../pet-action-editor-model';
+} from '../suite/pet-action-editor-model';
+import { createDefaultPetActionEditorSuiteActionGroups } from '../suite/pet-action-editor-model';
 import {
   clonePetAiPersona,
   createDefaultPetAiPersona,
   sanitizePetAiPersona,
 } from '../ai/pet-ai-persona';
 import type { PetVisualSlot } from '../pet-appearance';
-import type { InstalledAssetRegistry } from '../pet-asset-registry';
+import type { InstalledAssetRegistry } from '../asset-store/pet-asset-registry';
 import {
   DEFAULT_PET_REST_CONFIG,
 } from '../runtime/pet-runtime-contract';
 import {
   resolveActionGroupAssetSources,
   resolveSuiteAppearanceSources,
-} from '../pet-suite-asset-resolver';
+} from '../suite/pet-suite-asset-resolver';
 import {
   DEFAULT_PET_SUITE_ID,
   DEFAULT_PET_SUITE_NAME,

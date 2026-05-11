@@ -50,7 +50,7 @@ App-scoped provider settings 是当前设备上的非敏感用户设置，属于
 
 API key、access token、refresh token 和私有代理认证只属于 z-pet 的 credential store。
 
-当前桌面端默认使用用户目录下的本机凭据文件 `~/.zpet/credentials.json` 保存这些 secret，长期入口是 `src/ai/ai-tauri-credential-persistence.ts` 和 `src-tauri/src/lib.rs` 中的 local credentials command。该文件不会触发系统 keychain 授权，但包含敏感明文，必须使用私有目录/文件权限保护。Chat UI、Pet Runtime、套组导入导出、日志和普通 preferences 都不能读取明文 key。
+当前桌面端默认使用用户目录下的本机凭据文件 `~/.zpet/credentials.json` 保存这些 secret，长期入口是 `src/ai/ai-tauri-credential-persistence.ts` 和 `src-tauri/src/commands/ai.rs` 中的 local credentials command。该文件不会触发系统 keychain 授权，但包含敏感明文，必须使用私有目录/文件权限保护。Chat UI、Pet Runtime、套组导入导出、日志和普通 preferences 都不能读取明文 key。
 
 ## 用户配置体验
 
@@ -154,7 +154,7 @@ UI 文案应面向普通用户，诊断详情面向排障，但两者都必须�
 - `src/ai/ai-gateway.ts`：聊天事件与错误分类
 - `src/ai/ai-gateway-service.ts`：settings / credential / provider / connection diagnostics 的装配入口
 - `src/ai/ai-tauri-text-chat-runner.ts`：OpenAI-compatible native runner
-- `src-tauri/src/lib.rs`：Tauri native command、provider HTTP 请求和连接测试诊断
+- `src-tauri/src/commands/ai.rs`：Tauri native command、provider HTTP 请求和连接测试诊断
 - `src/pet-console-app.ts`：控制台 AI 设置入口
 - `src/pet-chat-app.ts`：聊天失败摘要展示入口
 

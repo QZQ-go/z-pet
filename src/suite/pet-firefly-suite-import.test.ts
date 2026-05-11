@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import type { AppDataAssetStoreDriver } from "./pet-app-data-asset-store";
+import type { AppDataAssetStoreDriver } from "../asset-store/pet-app-data-asset-store";
 import {
 	applyFireflySuiteImport,
 	createFireflySuiteImportPlan,
@@ -7,7 +7,7 @@ import {
 	installFireflySuiteAssets,
 	validateFireflySuiteImportPlan,
 } from "./pet-firefly-suite-import";
-import { loadPetPreferences, type PetGalleryItem } from "./state/pet-preferences";
+import { loadPetPreferences, type PetGalleryItem } from "../state/pet-preferences";
 
 const FIREFLY_FILE_NAMES = [
 	"Q版流萤（休息态-吃冰棍-3）.webp",

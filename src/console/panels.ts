@@ -4,7 +4,7 @@ import {
 	type PetVisualSlot,
 	resolveAssetForSlot,
 } from "../pet-appearance";
-import type { BundledSystemGalleryItem } from "../pet-bundled-assets";
+import type { BundledSystemGalleryItem } from "../asset-store/pet-bundled-assets";
 import {
 	type GalleryAssetUsageMap,
 	resolveGalleryItemUsage,
@@ -17,7 +17,7 @@ import {
 	type PetSuite,
 	type PetSuiteLibrary,
 } from "../state/pet-preferences";
-import { DEFAULT_SYSTEM_ASSET_IDS } from "../pet-asset-registry";
+import { DEFAULT_SYSTEM_ASSET_IDS } from "../asset-store/pet-asset-registry";
 import { renderPetMotionLayerStack } from "../runtime/pet-stage";
 import { escapeHtml, formatDuration } from "./rendering";
 

@@ -4,7 +4,7 @@ import {
 	type PetActionEditorCreatedActionGroupInput,
 	type PetActionEditorSuiteActionGroupInput,
 	type PetActionGroupSetting,
-} from "./pet-action-editor-model";
+} from "./suite/pet-action-editor-model";
 import {
 	createPetStageVisualSnapshot,
 	type PetAppearanceConfig,
@@ -20,12 +20,12 @@ import {
 import {
 	createPetAssetGeometryResolver,
 	PET_ASSET_TRANSPARENT_BOUNDS_ALPHA_THRESHOLD,
-} from "./pet-asset-geometry";
+} from "./asset-store/pet-asset-geometry";
 import type {
 	ComputedPetAssetGeometryEvent,
 	PetAssetGeometryMetadata,
-} from "./pet-asset-geometry";
-import type { InstalledAssetRegistry } from "./pet-asset-registry";
+} from "./asset-store/pet-asset-geometry";
+import type { InstalledAssetRegistry } from "./asset-store/pet-asset-registry";
 import { listenToPetChatActionSuggestions } from "./chat/pet-chat-action-events";
 import { dispatchPetChatActionSuggestedToRuntime } from "./chat/pet-chat-action-runtime-adapter";
 import { openPetChatWindow } from "./shell/pet-chat-window";
@@ -37,9 +37,9 @@ import {
 import {
 	DEFAULT_PET_VISUAL_GEOMETRY,
 	loadPetVisualGeometry,
-} from "./pet-geometry";
+} from "./asset-store/pet-geometry";
 import { createAlphaHitTester, type PetHitTester } from "./runtime/pet-hit-test";
-import { createPetImageManager } from "./pet-image-manager";
+import { createPetImageManager } from "./asset-store/pet-image-manager";
 import {
 	areLogicalSizesEqual,
 	PET_STAGE_BASE_HEIGHT_PX,
@@ -64,7 +64,7 @@ import type {
 } from "./runtime/pet-runtime-contract";
 import { renderPetStage } from "./runtime/pet-stage";
 import { createPetState, type PetMode } from "./runtime/pet-state";
-import { createPetVisualFrameController } from "./pet-visual-frame";
+import { createPetVisualFrameController } from "./asset-store/pet-visual-frame";
 import {
 	createPetWindowController,
 	type LogicalPointValue,

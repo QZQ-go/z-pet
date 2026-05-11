@@ -1,10 +1,10 @@
 import {
   createDefaultPetActionEditorSuiteActionGroups,
   type PetActionGroupSetting,
-} from '../pet-action-editor-model';
+} from '../suite/pet-action-editor-model';
 import { type PetAiPersona } from '../ai/pet-ai-persona';
 import type { PetVisualSlot } from '../pet-appearance';
-import type { InstalledAssetRegistry } from '../pet-asset-registry';
+import type { InstalledAssetRegistry } from '../asset-store/pet-asset-registry';
 import {
   collectGalleryAssetUsage,
   resolveGalleryItemUsage,

@@ -2,7 +2,7 @@ import type {
   PetActionEditorCreatedActionGroupInput,
   PetActionEditorSuiteActionGroupInput,
   PetActionGroupSetting,
-} from '../pet-action-editor-model';
+} from '../suite/pet-action-editor-model';
 import {
   adaptAppliedPetActionForMode,
   getAppliedPetActionsForMode,
@@ -12,7 +12,7 @@ import {
   getPetActionEditorActionGroupDefinition,
   isBuiltInActionEditorActionGroupId,
   isRemovableBuiltInActionEditorActionGroupId,
-} from '../pet-action-editor-model';
+} from '../suite/pet-action-editor-model';
 import type { PetVisualSlot } from '../pet-appearance';
 import { getRequiredMotionDurationMsForPresets } from '../runtime/pet-motion-contract';
 import {

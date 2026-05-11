@@ -6,7 +6,7 @@ import { AI_SETTINGS_KEY, createMemoryAiSettingsStore } from "./ai/ai-settings-s
 import type {
 	PetActionEditorModel,
 	PetActionEditorModelInput,
-} from "./pet-action-editor-model";
+} from "./suite/pet-action-editor-model";
 import { createDefaultPetAppearanceConfig } from "./pet-appearance";
 import {
 	downloadSuitePackageArchive,
@@ -62,8 +62,8 @@ vi.mock("./pet-console-toast", () => ({
 	createPetConsoleToastController: createPetConsoleToastControllerMock,
 }));
 
-vi.mock("./pet-action-editor-model", async (importOriginal) => {
-	const actual = await importOriginal<typeof import("./pet-action-editor-model")>();
+vi.mock("./suite/pet-action-editor-model", async (importOriginal) => {
+	const actual = await importOriginal<typeof import("./suite/pet-action-editor-model")>();
 
 	createDesktopPetActionEditorModelActualRef.current =
 		actual.createDesktopPetActionEditorModel;

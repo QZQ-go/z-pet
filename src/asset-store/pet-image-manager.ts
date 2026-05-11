@@ -4,7 +4,7 @@ import {
   type PetAssetKey,
   type PetVisualSlot,
   resolveAssetForSlot,
-} from './pet-appearance';
+} from '../pet-appearance';
 
 export interface PetResolvedAppearanceSnapshot {
   slot: PetVisualSlot;

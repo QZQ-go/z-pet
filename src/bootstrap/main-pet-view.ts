@@ -1,6 +1,6 @@
 import {
 	persistAppDataAssetTransparentBounds,
-} from "../pet-app-data-asset-store";
+} from "../asset-store/pet-app-data-asset-store";
 import { mountPetApp } from "../pet-app";
 import { createDefaultPetBootstrapContext } from "./default-pet-context";
 

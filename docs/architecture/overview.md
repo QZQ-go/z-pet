@@ -95,6 +95,7 @@
 - `src/pet-console-window.ts`
 - `src/pet-chat-window.ts`
 - `src/pet-gallery-preview-window.ts`
+- `src-tauri/src/commands/window.rs`
 - `src-tauri/src/lib.rs`
 - `src-tauri/tauri.conf.json`
 - `src-tauri/capabilities/default.json`
@@ -118,7 +119,7 @@
 - `src/pet-chat-history-store.ts`
 - `src/pet-chat-app.ts`
 - `src/pet-console-app.ts` 的 `AI 设置` section
-- `src-tauri/src/lib.rs` 的 AI local credentials command 与 legacy keychain command
+- `src-tauri/src/commands/ai.rs` 的 AI local credentials command 与 legacy keychain command
 
 ## 关键依赖规则
 
@@ -174,9 +175,9 @@
 - `src/pet-runtime-contract.ts`：运行时命令与默认节奏配置
 - `src/pet-state.ts`：桌宠模式模型
 - `src/pet-stage.ts`：舞台 DOM 渲染
-- `src/pet-hit-test.ts`、`src/pet-geometry.ts`：命中区域与视觉几何辅助
+- `src/pet-hit-test.ts`、`src/asset-store/pet-geometry.ts`：命中区域与视觉几何辅助
 - `src/pet-feedback-target.ts`：把点击位置翻译为反馈语义目标
-- `src/pet-visual-frame.ts`：管理视觉边界异步加载与 resize overlay 对齐
+- `src/asset-store/pet-visual-frame.ts`：管理视觉边界异步加载与 resize overlay 对齐
 
 ### 控制与导航入口
 
@@ -203,7 +204,12 @@
 
 - `src/pet-window.ts`：前端侧窗口控制器封装
 - `src/pet-console-window.ts`、`src/pet-chat-window.ts`、`src/pet-gallery-preview-window.ts`：独立窗口创建、聚焦与浏览器 fallback
-- `src-tauri/src/lib.rs`：Tauri 命令注册、原生 app 激活、光标位置与应用退出等原生命令
+- `src-tauri/src/lib.rs`：Tauri 命令注册入口
+- `src-tauri/src/commands/window.rs`：原生 app 激活、光标位置与应用退出等窗口相关原生命令
+- `src-tauri/src/commands/app_data_assets.rs`：app data asset 文件与 staging 相关命令
+- `src-tauri/src/commands/suite_package.rs`：suite package 文件读写命令
+- `src-tauri/src/commands/gallery_import.rs`：图库重导入命令
+- `src-tauri/src/commands/ai.rs`：AI credential、连接测试与文本聊天命令
 - `src-tauri/tauri.conf.json`：主桌宠窗口透明、无边框、置顶、尺寸与 asset protocol 配置
 - `src-tauri/capabilities/default.json`：`main`、`pet-console`、`pet-chat` 与 `pet-gallery-preview` 窗口能力声明
 
@@ -234,7 +240,7 @@
 - `src/main.ts` 继续变薄，只保留入口路由
 - `src/pet-console-app.ts` 已开始作为最优先拆分对象按控制台 surface 下沉；当前已形成 `src/console/panels.ts`、`src/console/action-editor.ts`、`src/console/action-editor-panel.ts`、`src/console/action-editor-create-group-panel.ts`、`src/console/ai-settings.ts`、`src/console/ai-settings-panel.ts`、`src/console/divider-panel.ts`、`src/console/gallery-panel.ts`、`src/console/parameters-panel.ts`、`src/console/persona.ts`、`src/console/traits-panel.ts`、`src/console/rendering.ts`、`src/console/suite-panel.ts` 与 `src/console/suite-package-actions.ts`，后续继续拆剩余事件绑定
 - `src/pet-preferences.ts` 保留聚合入口；类型 / 常量已下沉到 `src/pet-preferences-types.ts`，preferences service 的 suite 状态 helper 已下沉到 `src/pet-preferences-service-state.ts`
-- `src-tauri/src/lib.rs` 按 command domain 拆文件
+- `src-tauri/src/lib.rs` 只保留 handler 注册，具体命令在 `src-tauri/src/commands/*`
 
 更完整的拆分建议、推荐目录形状和迁移顺序见 `docs/architecture/codebase-organization.doing.md`。
 

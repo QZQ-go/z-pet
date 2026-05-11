@@ -9,12 +9,12 @@ import {
 	type PetActionEditorCreatedActionGroupInput,
 	type PetActionEditorSuiteActionGroupInput,
 	type PetActionGroupSetting,
-} from "../pet-action-editor-model";
+} from "../suite/pet-action-editor-model";
 import {
 	type PetAppearanceConfig,
 	type PetVisualSlot,
 } from "../pet-appearance";
-import type { BundledSystemGalleryItem } from "../pet-bundled-assets";
+import type { BundledSystemGalleryItem } from "../asset-store/pet-bundled-assets";
 import { collectGalleryAssetUsage } from "../gallery/pet-gallery-usage";
 import type { PetSuiteLibrary } from "../state/pet-preferences";
 import {

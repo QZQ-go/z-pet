@@ -2,9 +2,9 @@ import { describe, expect, it } from "vitest";
 import {
 	createDesktopPetActionEditorModel,
 	type PetActionEditorCreatedActionGroupInput,
-} from "../pet-action-editor-model";
+} from "../suite/pet-action-editor-model";
 import { createDefaultPetAiPersona } from "../ai/pet-ai-persona";
-import { DEFAULT_BUNDLED_PET_ASSET_SOURCES } from "../pet-bundled-assets";
+import { DEFAULT_BUNDLED_PET_ASSET_SOURCES } from "../asset-store/pet-bundled-assets";
 import {
 	DEFAULT_DIVIDER_PERCENT,
 	DEFAULT_PET_SCALE,

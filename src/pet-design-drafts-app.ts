@@ -1,4 +1,4 @@
-import { BUNDLED_SYSTEM_GALLERY_ITEMS } from './pet-bundled-assets';
+import { BUNDLED_SYSTEM_GALLERY_ITEMS } from './asset-store/pet-bundled-assets';
 
 interface DesignDraftPickerItem {
 	id: string;

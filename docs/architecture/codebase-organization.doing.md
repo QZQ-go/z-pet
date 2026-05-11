@@ -18,7 +18,7 @@
 - `src/pet-console-app.ts` 仍然承担控制台交互装配和跨面板状态串联；控制台拆分已经把套组 / 图库 / 导航 / 指标 / 预览类 render helper、控制台整体 markup 组装、套组导入 / 导出 / 切换 / 删除交互、图库预览 / 上传 / 删除 / 菜单交互、节奏参数与分割线面板渲染及交互、动作编辑 picker / 创建动作组 / 动作组卡片 render helper、picker 与列表子树交互 / once preview 生命周期、动作编辑 assets 页状态机与偏好写回、创建动作组表单与 image picker 支线、默认套组包导入导出适配、AI 设置面板渲染与交互 helper、桌宠属性 persona helper 与 traits 面板交互下沉到 `src/console/`
 - `src/state/pet-preferences.ts` 已开始拆出偏好设置类型 / 常量、sanitize helper、suite library / portable package helper、projection helper、storage candidate helper 和 in-memory service 状态 helper，但仍承担 migration 入口、public façade 和套组导入 / 导出装配等职责
 - `src/main.ts` 第一轮已收口为视图路由入口，不再直接承接各业务分支，但后续仍可继续压薄
-- `src-tauri/src/lib.rs` 同时承接窗口状态、app data asset、suite package、gallery reimport、AI credential 和 connection test 命令
+- `src-tauri/src/lib.rs` 仍是 Tauri 命令注册入口，但窗口状态、app data asset、suite package、gallery reimport、AI credential 和 connection test 已经分别下沉到 `src-tauri/src/commands/*`
 - 对应测试也跟着长成巨型文件，尤其是控制台、应用装配和偏好设置相关测试
 
 这不是功能错误，但它会让下一轮维护更依赖“记住文件里有哪些块”，而不是依赖目录本身。
@@ -145,7 +145,7 @@ src/
 
 ### 6. 收敛 suite 与 asset-store 边界
 
-在 state 基本站稳后，再把 `.zpet` 套组包和素材存储边界分别收进 `src/suite/` 与 `src/asset-store/`：
+`.zpet` 套组包和素材存储边界已经分别收进 `src/suite/` 与 `src/asset-store/`：
 
 - `suite/` 承接 portable suite package manifest / bundle / archive / import / export / open / save、suite asset resolver、动作编辑 canonical model 与默认套组导入适配
 - `asset-store/` 承接 asset registry、bundled asset catalog、installed asset store、app data asset store、Tauri app data asset store driver、asset geometry、app data asset geometry、image manager、visual frame 与底层 geometry helper
@@ -154,7 +154,7 @@ src/
 
 ### 7. 再拆 Rust 命令层
 
-`src-tauri/src/lib.rs` 也需要按 command domain 分文件。
+`src-tauri/src/lib.rs` 已按 command domain 拆成多个模块，`lib.rs` 现在主要负责 builder 组装和 handler 注册。
 
 建议方向：
 
@@ -244,7 +244,33 @@ src/
 - `src/state/pet-preferences-service-state.ts`
 - `src/state/pet-appearance-preferences.ts`
 - `src/state/pet-control-surface-settings.ts`
+- `src/asset-store/pet-bundled-assets.ts`
+- `src/asset-store/pet-asset-registry.ts`
+- `src/asset-store/pet-installed-asset-store.ts`
+- `src/asset-store/pet-app-data-asset-store.ts`
+- `src/asset-store/pet-app-data-asset-geometry.ts`
+- `src/asset-store/pet-asset-geometry.ts`
+- `src/asset-store/pet-geometry.ts`
+- `src/asset-store/pet-image-manager.ts`
+- `src/asset-store/pet-visual-frame.ts`
+- `src/suite/pet-action-editor-model.ts`
+- `src/suite/pet-suite-asset-resolver.ts`
+- `src/suite/pet-suite-package-manifest.ts`
+- `src/suite/pet-suite-package-bundle.ts`
+- `src/suite/pet-suite-package-archive.ts`
+- `src/suite/pet-suite-package-import.ts`
+- `src/suite/pet-suite-package-export.ts`
+- `src/suite/pet-suite-package-open.ts`
+- `src/suite/pet-suite-package-save.ts`
+- `src/suite/pet-ganyu-suite-import.ts`
+- `src/suite/pet-firefly-suite-import.ts`
 - `src-tauri/src/lib.rs`
+- `src-tauri/src/commands/window.rs`
+- `src-tauri/src/commands/app_data_assets.rs`
+- `src-tauri/src/commands/suite_package.rs`
+- `src-tauri/src/commands/gallery_import.rs`
+- `src-tauri/src/commands/ai.rs`
+- `src-tauri/src/platform/macos.rs`
 
 相关测试也会跟着这些边界一起移动，尤其是：
 

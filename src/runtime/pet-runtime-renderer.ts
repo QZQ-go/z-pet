@@ -1,5 +1,5 @@
 import type { PetAppliedPetAction } from './pet-applied-actions';
-import type { PetResolvedAppearanceSnapshot } from '../pet-image-manager';
+import type { PetResolvedAppearanceSnapshot } from '../asset-store/pet-image-manager';
 import {
 	PET_FLIP_TO_IDLE_CLASS,
 	PET_FLIP_TO_WORKING_CLASS,

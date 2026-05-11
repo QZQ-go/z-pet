@@ -1,4 +1,4 @@
-import { DEFAULT_BUNDLED_PET_ASSET_SOURCES } from '../pet-bundled-assets';
+import { DEFAULT_BUNDLED_PET_ASSET_SOURCES } from '../asset-store/pet-bundled-assets';
 import type { PetActionEffectPreset } from '../runtime/pet-motion-contract';
 export {
 	PET_ACTION_EFFECT_PRESET_SEMANTICS,

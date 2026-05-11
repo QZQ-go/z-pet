@@ -29,7 +29,7 @@
 - `src/pet-feedback-target.ts`：点击反馈语义判断
 - `src/pet-stage.ts`：把运行时结果渲染到舞台
 - `src/pet-hit-test.ts`：按透明度判断是否命中桌宠
-- `src/pet-geometry.ts`：视觉边界和缩放相关几何数据
+- `src/asset-store/pet-geometry.ts`：视觉边界和缩放相关几何数据
 
 ## 输入与输出
 

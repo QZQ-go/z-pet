@@ -1,9 +1,9 @@
 import type { PetPreferences } from "../state/pet-preferences";
-import { exportActivePetSuitePackageArchive } from "../pet-suite-package-export";
-import { importPetSuitePackageArchive } from "../pet-suite-package-import";
-import { openPetSuitePackageArchive } from "../pet-suite-package-open";
-import { savePetSuitePackageArchive } from "../pet-suite-package-save";
-import { createTauriAppDataAssetStoreDriver } from "../pet-tauri-app-data-asset-store";
+import { exportActivePetSuitePackageArchive } from "../suite/pet-suite-package-export";
+import { importPetSuitePackageArchive } from "../suite/pet-suite-package-import";
+import { openPetSuitePackageArchive } from "../suite/pet-suite-package-open";
+import { savePetSuitePackageArchive } from "../suite/pet-suite-package-save";
+import { createTauriAppDataAssetStoreDriver } from "../asset-store/pet-tauri-app-data-asset-store";
 import { resolveActivePetSuite } from "./panels";
 
 export type PetSuitePackageExportResult =

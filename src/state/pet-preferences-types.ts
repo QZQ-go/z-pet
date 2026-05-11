@@ -1,7 +1,7 @@
-import type { PetActionEditorCreatedActionGroupInput, PetActionEditorSuiteActionGroupInput, PetActionGroupSetting } from '../pet-action-editor-model';
+import type { PetActionEditorCreatedActionGroupInput, PetActionEditorSuiteActionGroupInput, PetActionGroupSetting } from '../suite/pet-action-editor-model';
 import type { PetAiPersona } from '../ai/pet-ai-persona';
 import type { PetVisualSlot } from '../pet-appearance';
-import type { InstalledAssetRegistry } from '../pet-asset-registry';
+import type { InstalledAssetRegistry } from '../asset-store/pet-asset-registry';
 import type { PetRuntimeRestConfig } from '../runtime/pet-runtime-contract';
 
 export interface PetPreferences {

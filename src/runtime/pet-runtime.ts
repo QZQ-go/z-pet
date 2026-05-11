@@ -1,8 +1,8 @@
-import type { PetActionEditorActionGroup } from '../pet-action-editor-model';
+import type { PetActionEditorActionGroup } from '../suite/pet-action-editor-model';
 import type { PetAppearanceConfig } from '../pet-appearance';
 import { resolvePetFeedbackTarget } from './pet-feedback-target';
 import type { PetHitTester } from './pet-hit-test';
-import { createPetImageManager, type PetResolvedAppearanceSnapshot } from '../pet-image-manager';
+import { createPetImageManager, type PetResolvedAppearanceSnapshot } from '../asset-store/pet-image-manager';
 import { createPetMotionLifecycle } from './pet-motion-lifecycle';
 import { createPetOrchestrator, type PetTransitionPlan } from './pet-orchestrator';
 import { clampDividerPercent, DEFAULT_DIVIDER_PERCENT } from '../state/pet-preferences';

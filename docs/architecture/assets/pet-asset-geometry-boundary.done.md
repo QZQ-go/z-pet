@@ -55,13 +55,13 @@ PetVisualSlot
 
 主要代码位置：
 
-- `src/pet-asset-geometry.ts`：定义 `PetAssetGeometrySnapshot`、resolver 边界、ready geometry 内存 cache、runtime computed callback 与 fallback snapshot。
-- `src/pet-geometry.ts`：读取图片、计算 alpha bounds、计算 contained image rect，并保留 loader 层缓存。
-- `src/pet-visual-frame.ts`：把 geometry 写入 CSS vars，控制 pending / unavailable 状态。
+- `src/asset-store/pet-asset-geometry.ts`：定义 `PetAssetGeometrySnapshot`、resolver 边界、ready geometry 内存 cache、runtime computed callback 与 fallback snapshot。
+- `src/asset-store/pet-geometry.ts`：读取图片、计算 alpha bounds、计算 contained image rect，并保留 loader 层缓存。
+- `src/asset-store/pet-visual-frame.ts`：把 geometry 写入 CSS vars，控制 pending / unavailable 状态。
 - `src/pet-app.ts`：在 mode、appearance、scale 变化后触发 visual bounds refresh。
-- `src/pet-image-manager.ts`：从 visual slot 解析当前 `src` / `hitTestSrc` snapshot。
-- `src/pet-asset-registry.ts`：把 suite refs 解析成 runtime-facing image URLs。
-- `src/pet-installed-asset-store.ts`、`src/pet-app-data-asset-store.ts`、`src/pet-app-data-asset-geometry.ts`：本机 user asset index、transparent bounds metadata、安装/导入阶段预计算与落盘回写边界。
+- `src/asset-store/pet-image-manager.ts`：从 visual slot 解析当前 `src` / `hitTestSrc` snapshot。
+- `src/asset-store/pet-asset-registry.ts`：把 suite refs 解析成 runtime-facing image URLs。
+- `src/asset-store/pet-installed-asset-store.ts`、`src/asset-store/pet-app-data-asset-store.ts`、`src/asset-store/pet-app-data-asset-geometry.ts`：本机 user asset index、transparent bounds metadata、安装/导入阶段预计算与落盘回写边界。
 - `src/pet-preferences.ts`、`src/pet-preferences-service.ts`：suite library、active suite projection 与 local app state 边界。
 
 ## 当前状态
@@ -139,7 +139,7 @@ interface InstalledAssetTransparentBounds {
 }
 ```
 
-resolver 只在 `alphaThreshold` 与当前请求一致、`algorithmVersion` 与当前 resolver 算法版本一致、`imageSha256` 为合法 hash 且 registry 投影来自同一 asset hash 时消费该 metadata，并返回 `source: 'metadata-cache'`。当 runtime loader 成功计算出 `computed` geometry 时，resolver 会发出 computed event；`src/pet-app.ts` 根据当前 `hitTestSrc` 映射 installed asset id，`src/pet-app-data-asset-store.ts` 再以现有 asset `sha256` 写回 transparent bounds metadata。安装/导入流程也会通过 `src/pet-app-data-asset-geometry.ts` 预生成 bounds，减少首次运行时计算。
+resolver 只在 `alphaThreshold` 与当前请求一致、`algorithmVersion` 与当前 resolver 算法版本一致、`imageSha256` 为合法 hash 且 registry 投影来自同一 asset hash 时消费该 metadata，并返回 `source: 'metadata-cache'`。当 runtime loader 成功计算出 `computed` geometry 时，resolver 会发出 computed event；`src/pet-app.ts` 根据当前 `hitTestSrc` 映射 installed asset id，`src/asset-store/pet-app-data-asset-store.ts` 再以现有 asset `sha256` 写回 transparent bounds metadata。安装/导入流程也会通过 `src/asset-store/pet-app-data-asset-geometry.ts` 预生成 bounds，减少首次运行时计算。
 
 geometry metadata 不应直接成为 portable suite fact，除非它随 asset hash 和算法版本一起校验。否则跨设备导入后可能因为图片内容变化或算法升级产生失真。
 
@@ -196,11 +196,11 @@ preferencesService.setActiveSuiteId(suiteId)
 
 后续实现必须覆盖：
 
-1. `src/pet-geometry.test.ts`：cache key 包含 alpha threshold，同一 URL 不同 threshold 不复用错误结果。
-2. `src/pet-visual-frame.test.ts`：pending / failed / fallback 不隐藏 resize actions。
+1. `src/asset-store/pet-geometry.test.ts`：cache key 包含 alpha threshold，同一 URL 不同 threshold 不复用错误结果。
+2. `src/asset-store/pet-visual-frame.test.ts`：pending / failed / fallback 不隐藏 resize actions。
 3. `src/pet-app-visual-geometry.test.ts`：custom asset geometry 返回 null 时，resize overlay 使用 full-frame ratios，保存和取消保持可见。
 4. `src/pet-app.test.ts`：切换 suite 后保留 `petScale`，并触发当前 slot 的 geometry refresh。
-5. `src/pet-asset-registry.test.ts`：system / user refs 均解析为 runtime-facing src / hitTestSrc，缺失 ref 不让 runtime 接触坏路径。
+5. `src/asset-store/pet-asset-registry.test.ts`：system / user refs 均解析为 runtime-facing src / hitTestSrc，缺失 ref 不让 runtime 接触坏路径。
 6. 单独任务：`src/pet-ganyu-suite-import.test.ts` 覆盖中文文件名 id 唯一性，作为导入数据完整性修复，不耦合进 resize 几何改造。
 
 ## 实施阶段
@@ -215,8 +215,8 @@ preferencesService.setActiveSuiteId(suiteId)
 
 当前完成范围：
 
-- `src/pet-asset-geometry.ts` 提供 resolver / snapshot / ready geometry 内存 cache / full-frame fallback。
-- `src/pet-visual-frame.ts` 消费 snapshot，并保留 `applyVisualGeometry()` 兼容入口。
+- `src/asset-store/pet-asset-geometry.ts` 提供 resolver / snapshot / ready geometry 内存 cache / full-frame fallback。
+- `src/asset-store/pet-visual-frame.ts` 消费 snapshot，并保留 `applyVisualGeometry()` 兼容入口。
 - `src/pet-app.ts` 在装配层创建 resolver，并通过 `resolveGeometry()` 刷新当前 slot。
 
 此阶段不包含 installed asset store metadata 持久化。
@@ -231,13 +231,13 @@ installed asset store 先保存并消费 `imageSize` 与可信 `transparentBound
 
 当前完成范围：
 
-- `src/pet-installed-asset-store.ts` 会把合法 `imageSize` 投影成 `AssetRegistryEntry.geometryMetadata.imageSize`。
-- `src/pet-installed-asset-store.ts` 会清洗并保留与 asset `sha256` 匹配的 `transparentBounds`，并投影成 `AssetRegistryEntry.geometryMetadata.transparentBounds`。
+- `src/asset-store/pet-installed-asset-store.ts` 会把合法 `imageSize` 投影成 `AssetRegistryEntry.geometryMetadata.imageSize`。
+- `src/asset-store/pet-installed-asset-store.ts` 会清洗并保留与 asset `sha256` 匹配的 `transparentBounds`，并投影成 `AssetRegistryEntry.geometryMetadata.transparentBounds`。
 - `src/pet-app.ts` 在刷新当前 slot 几何时，根据 resolved `hitTestSrc` 从 installed asset registry 查找 metadata 并传给 resolver。
-- `src/pet-asset-geometry.ts` 在 metadata 的 `alphaThreshold` / `algorithmVersion` 匹配当前请求时，使用 persisted transparent bounds 生成 `metadata-cache` ready snapshot；在 runtime decode 失败或返回 `null` 时，使用 `imageSize` metadata 生成 `metadata-fallback` snapshot，bounds 仍是完整 frame；在 runtime 成功计算 bounds 时，通过 computed event 触发 app-data index 回写。
-- `src/pet-app-data-asset-store.ts` 提供 `persistAppDataAssetTransparentBounds()`，只为存在合法 `sha256` 的 installed user asset 写入 bounds；asset 缺失、缺少 hash、bounds 非法或写盘失败时安全 no-op。
-- `src/pet-app-data-asset-geometry.ts` 负责在安装/导入阶段调用 browser 几何 loader，并把成功结果回写到 app-data index。
-- `src/pet-suite-package-import.ts`、`src/pet-ganyu-suite-import.ts`、`src/pet-firefly-suite-import.ts` 已在各自安装流程中接入预计算，优先在素材导入落盘时生成 transparent bounds。
+- `src/asset-store/pet-asset-geometry.ts` 在 metadata 的 `alphaThreshold` / `algorithmVersion` 匹配当前请求时，使用 persisted transparent bounds 生成 `metadata-cache` ready snapshot；在 runtime decode 失败或返回 `null` 时，使用 `imageSize` metadata 生成 `metadata-fallback` snapshot，bounds 仍是完整 frame；在 runtime 成功计算 bounds 时，通过 computed event 触发 app-data index 回写。
+- `src/asset-store/pet-app-data-asset-store.ts` 提供 `persistAppDataAssetTransparentBounds()`，只为存在合法 `sha256` 的 installed user asset 写入 bounds；asset 缺失、缺少 hash、bounds 非法或写盘失败时安全 no-op。
+- `src/asset-store/pet-app-data-asset-geometry.ts` 负责在安装/导入阶段调用 browser 几何 loader，并把成功结果回写到 app-data index。
+- `src/suite/pet-suite-package-import.ts`、`src/suite/pet-ganyu-suite-import.ts`、`src/suite/pet-firefly-suite-import.ts` 已在各自安装流程中接入预计算，优先在素材导入落盘时生成 transparent bounds。
 
 安装/导入时自动预生成 transparent bounds 已完成；`.zpet` 导入仍然只信任 package 内 manifest / asset 对应关系，不直接携带外部几何事实。
 

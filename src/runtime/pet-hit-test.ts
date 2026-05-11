@@ -1,5 +1,5 @@
-import { resolveContainedImageRect } from '../pet-geometry';
-import type { PetResolvedAppearanceSnapshot } from '../pet-image-manager';
+import { resolveContainedImageRect } from '../asset-store/pet-geometry';
+import type { PetResolvedAppearanceSnapshot } from '../asset-store/pet-image-manager';
 import { getHitTestTargetMode, type PetState } from './pet-state';
 
 export interface ViewportPoint {

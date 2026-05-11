@@ -60,7 +60,7 @@
 - `src/ai/ai-sdk-text-stream-runner.ts`
 - `src/ai/ai-tauri-text-chat-runner.ts`
 - `src/pet-chat-ai-responder.ts`
-- `src-tauri/src/lib.rs`
+- `src-tauri/src/commands/ai.rs`
 
 ### Provider Registry
 
@@ -114,7 +114,7 @@ WeCode / OpenCode 默认连接也应作为 `openai-compatible` 的一组默认�
 
 如果某个 provider 不在内置集合中，优先让用户配置 OpenAI-compatible endpoint，而不是立即引入新的私有协议。
 
-当前代码位置：`src/ai/ai-tauri-text-chat-runner.ts` 和 `src-tauri/src/lib.rs`。默认 runner 对 OpenAI-compatible 与 OpenCode Go 聊天调用 Tauri command；Rust 侧按 WeCode / OpenAI-compatible 链路使用 OpenAI Responses API `/v1/responses`，请求体使用 `input`、`reasoning`、`tools`、`store` 与 `stream`，并在 `tools` 不被 endpoint 支持时重试无工具请求；OpenCode Go 的已知 OpenAI-compatible chat-completions 模型（包括 `deepseek-v4-flash`）使用 `/chat/completions` 的 function tool schema，并解析 `message.tool_calls` 为内部动作建议。其他 provider 仍可通过 `src/ai/ai-sdk-text-stream-runner.ts` 作为兼容 fallback，按 provider 动态 import 对应 SDK 包。
+当前代码位置：`src/ai/ai-tauri-text-chat-runner.ts` 和 `src-tauri/src/commands/ai.rs`。默认 runner 对 OpenAI-compatible 与 OpenCode Go 聊天调用 Tauri command；Rust 侧按 WeCode / OpenAI-compatible 链路使用 OpenAI Responses API `/v1/responses`，请求体使用 `input`、`reasoning`、`tools`、`store` 与 `stream`，并在 `tools` 不被 endpoint 支持时重试无工具请求；OpenCode Go 的已知 OpenAI-compatible chat-completions 模型（包括 `deepseek-v4-flash`）使用 `/chat/completions` 的 function tool schema，并解析 `message.tool_calls` 为内部动作建议。其他 provider 仍可通过 `src/ai/ai-sdk-text-stream-runner.ts` 作为兼容 fallback，按 provider 动态 import 对应 SDK 包。
 
 ### Provider Transform
 

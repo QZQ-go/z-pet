@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { PetActionEditorCreatedActionGroupInput } from './pet-action-editor-model';
-import { DEFAULT_BUNDLED_PET_ASSET_SOURCES } from './pet-bundled-assets';
+import { DEFAULT_BUNDLED_PET_ASSET_SOURCES } from '../asset-store/pet-bundled-assets';
 import {
   resolveActionGroupAssetSources,
   resolveSuiteAssetRef,

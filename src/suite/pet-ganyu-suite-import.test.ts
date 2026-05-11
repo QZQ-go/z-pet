@@ -1,12 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
-import type { AppDataAssetStoreDriver } from "./pet-app-data-asset-store";
+import type { AppDataAssetStoreDriver } from "../asset-store/pet-app-data-asset-store";
 import {
 	applyGanyuSuiteImport,
 	createGanyuSuiteImportPlan,
 	decodeGalleryItemDataUrl,
 	installGanyuSuiteAssets,
 } from "./pet-ganyu-suite-import";
-import { loadPetPreferences, type PetGalleryItem } from "./state/pet-preferences";
+import { loadPetPreferences, type PetGalleryItem } from "../state/pet-preferences";
 
 const GANYU_FILE_NAMES = [
 	"Q版甘雨.webp",

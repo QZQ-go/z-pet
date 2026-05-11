@@ -3,7 +3,7 @@ import {
   isRemovableBuiltInActionEditorActionGroupId,
   type PetActionGroupSetting,
   type PetActionEditorSuiteActionGroupInput,
-} from '../pet-action-editor-model';
+} from '../suite/pet-action-editor-model';
 import {
   clonePetAiPersona,
   createDefaultPetAiPersona,

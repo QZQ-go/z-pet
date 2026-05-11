@@ -1,10 +1,10 @@
-import { BUNDLED_SYSTEM_GALLERY_ITEMS } from "../pet-bundled-assets";
+import { BUNDLED_SYSTEM_GALLERY_ITEMS } from "../asset-store/pet-bundled-assets";
 import { mountDefaultPetConsoleApp } from "../pet-console-bootstrap";
 import { createDefaultPetBootstrapContext } from "./default-pet-context";
 
 async function runBundledSuiteImportFromUrl(params: URLSearchParams): Promise<void> {
 	if (params.get("dryRunGanyuSuite") === "1" || params.get("importGanyuSuite") === "1") {
-		const { runGanyuSuiteImport } = await import("../pet-ganyu-suite-import");
+		const { runGanyuSuiteImport } = await import("../suite/pet-ganyu-suite-import");
 		const summary = await runGanyuSuiteImport({
 			storage: window.localStorage,
 			dryRun: params.get("dryRunGanyuSuite") === "1",
@@ -14,7 +14,7 @@ async function runBundledSuiteImportFromUrl(params: URLSearchParams): Promise<vo
 	}
 
 	if (params.get("dryRunFireflySuite") === "1" || params.get("importFireflySuite") === "1") {
-		const { runFireflySuiteImport } = await import("../pet-firefly-suite-import");
+		const { runFireflySuiteImport } = await import("../suite/pet-firefly-suite-import");
 		const summary = await runFireflySuiteImport({
 			storage: window.localStorage,
 			dryRun: params.get("dryRunFireflySuite") === "1",

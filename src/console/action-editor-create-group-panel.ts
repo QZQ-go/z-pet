@@ -3,7 +3,7 @@ import {
 	type PetActionEditorActionGroup,
 	type PetActionEditorCreatedActionGroupInput,
 	type PetActionGroupSetting,
-} from "../pet-action-editor-model";
+} from "../suite/pet-action-editor-model";
 import type { PetVisualSlot } from "../pet-appearance";
 import { getFreeActivityActionTemplateCatalog } from "../runtime/pet-applied-actions";
 import type { PetConsoleToastController } from "../pet-console-toast";

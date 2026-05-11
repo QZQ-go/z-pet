@@ -1,17 +1,17 @@
 import {
 	loadAppDataAssetStoreIndex,
-} from "../pet-app-data-asset-store";
+} from "../asset-store/pet-app-data-asset-store";
 import { createDefaultPetAppearanceConfig } from "../pet-appearance";
-import type { InstalledAssetRegistry } from "../pet-asset-registry";
-import { DEFAULT_BUNDLED_PET_ASSET_SOURCES } from "../pet-bundled-assets";
+import type { InstalledAssetRegistry } from "../asset-store/pet-asset-registry";
+import { DEFAULT_BUNDLED_PET_ASSET_SOURCES } from "../asset-store/pet-bundled-assets";
 import {
 	buildInstalledUserAssetRegistry,
 	resolveInstalledUserAssetPath,
-} from "../pet-installed-asset-store";
+} from "../asset-store/pet-installed-asset-store";
 import {
 	createTauriAppDataAssetStoreDriver,
 	type TauriAppDataAssetStoreDriver,
-} from "../pet-tauri-app-data-asset-store";
+} from "../asset-store/pet-tauri-app-data-asset-store";
 import { resolveWithBootstrapTimeout } from "./bootstrap-timeout";
 
 export interface DefaultPetBootstrapContext {

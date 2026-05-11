@@ -6,7 +6,7 @@ import {
 	type PetActionEditorStateGroupId,
 	type PetActionEditorSuiteActionGroupInput,
 	type PetActionGroupSetting,
-} from "../pet-action-editor-model";
+} from "../suite/pet-action-editor-model";
 import {
 	type PetAppearanceConfig,
 	type PetVisualSlot,

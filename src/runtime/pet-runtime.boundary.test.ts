@@ -105,7 +105,7 @@ afterEach(() => {
   vi.resetModules();
   vi.unmock('./pet-scheduler');
   vi.unmock('./pet-orchestrator');
-  vi.unmock('../pet-image-manager');
+  vi.unmock('../asset-store/pet-image-manager');
 });
 
 describe('pet-runtime boundary composition', () => {
@@ -159,7 +159,7 @@ describe('pet-runtime boundary composition', () => {
     vi.doMock('./pet-orchestrator', () => ({
       createPetOrchestrator: vi.fn(() => orchestrator),
     }));
-    vi.doMock('../pet-image-manager', () => ({
+    vi.doMock('../asset-store/pet-image-manager', () => ({
       createPetImageManager: vi.fn(({ appearance: currentAppearance }: { appearance: PetAppearanceConfig }) => ({
         updateAppearance: vi.fn(),
         getAppearance: vi.fn(() => currentAppearance),
@@ -239,7 +239,7 @@ describe('pet-runtime boundary composition', () => {
         })),
       })),
     }));
-    vi.doMock('../pet-image-manager', () => ({
+    vi.doMock('../asset-store/pet-image-manager', () => ({
       createPetImageManager: vi.fn(() => ({
         updateAppearance,
         getAppearance: vi.fn(() => currentAppearance),

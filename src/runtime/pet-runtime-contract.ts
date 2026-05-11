@@ -1,4 +1,4 @@
-import type { PetActionEditorActionGroup } from '../pet-action-editor-model';
+import type { PetActionEditorActionGroup } from '../suite/pet-action-editor-model';
 import type { PetAppearanceConfig } from '../pet-appearance';
 import type { PetMode } from './pet-state';
 

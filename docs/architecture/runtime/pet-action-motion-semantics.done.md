@@ -3,7 +3,7 @@
 > 状态：done
 > 维护人：qzq
 > 最后更新：2026-04-24
-> 更新触发：`src/pet-motion-contract.ts` 中的 motion contract 变化、`src/pet-playground-action-review-model.ts` 中的动作定义变化、`src/pet-applied-actions.ts` 的 runtime label 投影变化、`src/pet-action-editor-model.ts` / `src/pet-console-app.ts` 的摘要字段变化、动作预设 token、中文标签、英文显示名或 motion layer 承载方式变化
+> 更新触发：`src/runtime/pet-motion-contract.ts` 中的 motion contract 变化、`src/playground/pet-playground-action-review-model.ts` 中的动作定义变化、`src/runtime/pet-applied-actions.ts` 的 runtime label 投影变化、`src/suite/pet-action-editor-model.ts` / `src/pet-console-app.ts` 的摘要字段变化、动作预设 token、中文标签、英文显示名或 motion layer 承载方式变化
 
 ## 职责
 
@@ -35,7 +35,7 @@
   - 把 action definition 投影成 runtime applied action
   - 允许 `runtimeLabelOverride`，例如把 `soft-breath` 的运行时 label 改成 `静息`
   - applied action 当前也不持有独立英文显示名，只持有 `reviewActionId` 和最终 `label`
-- `src/pet-action-editor-model.ts`
+- `src/suite/pet-action-editor-model.ts`
   - 生成 action editor action group 的 editable projection 和 derived summary
   - 当前会生成 `runtimeActionLabels`、`runtimeActionSummary`、`selectedAppliedActionEffectPresets` 等摘要字段
 - `src/pet-console-app.ts`
@@ -140,7 +140,7 @@ human-readable English name 指的是面向人看的英文动作名，例如 `So
 
 derived summary 是从 runtime 或 action editor model 算出来的摘要，不是 contract 事实。
 
-当前例子见 `src/pet-action-editor-model.ts`：
+当前例子见 `src/suite/pet-action-editor-model.ts`：
 
 - `runtimeActionLabels`
 - `runtimeActionSummary`
@@ -164,8 +164,8 @@ derived summary 是从 runtime 或 action editor model 算出来的摘要，不�
 | --- | --- | --- | --- |
 | Canonical action facts | `src/pet-playground-action-review-model.ts` | action id、中文标签、英文显示名、base slot、effect preset 引用、时长、loop mode、说明 | 不允许被 UI 文案覆盖成新的 canonical 名字，也不允许把英文显示名和技术 ID / token 混写 |
 | Canonical motion contract facts | `src/pet-motion-contract.ts` | motion preset token、中文标签、英文显示名、handoff metadata、canonical motion layer、once duration、runtime-once safety rule | 不允许由 review model、action editor summary、CSS selector 或 renderer dataset 反向重定义 |
-| Editable projection | `src/pet-action-editor-model.ts` 中 `editable`，以及与之配套的 appearance / duration 设置 | 当前开放编辑的 `durationMs`、`selectedAppliedActionId`，以及该动作组对应素材是否自定义 | 不允许伪装成动作 contract 全量字段 |
-| Derived summary | `src/pet-action-editor-model.ts` 中 `summary`，`src/pet-console-app.ts` 中的动作编辑文案 | 当前动作摘要、候选 applied action、可切换性、effect preset 摘要字符串、运行时投影 label | 不允许反向定义 canonical action 或 motion token |
+| Editable projection | `src/suite/pet-action-editor-model.ts` 中 `editable`，以及与之配套的 appearance / duration 设置 | 当前开放编辑的 `durationMs`、`selectedAppliedActionId`，以及该动作组对应素材是否自定义 | 不允许伪装成动作 contract 全量字段 |
+| Derived summary | `src/suite/pet-action-editor-model.ts` 中 `summary`，`src/pet-console-app.ts` 中的动作编辑文案 | 当前动作摘要、候选 applied action、可切换性、effect preset 摘要字符串、运行时投影 label | 不允许反向定义 canonical action 或 motion token |
 
 当前 action editor 的稳定边界是：**动作编辑只编辑投影，动作编辑摘要只描述当前视图，canonical action 仍由上游 definition 持有。**
 
@@ -187,7 +187,7 @@ derived summary 是从 runtime 或 action editor model 算出来的摘要，不�
 
 ### `当前动作` 文案
 
-`src/pet-action-editor-model.ts` 的 `createRuntimeActionSummary()` 当前会输出：
+`src/suite/pet-action-editor-model.ts` 的 `createRuntimeActionSummary()` 当前会输出：
 
 - `当前动作：${selectedAppliedActionLabel}`
 - `当前已应用动作：${runtimeActionLabels.join(' / ')}`
@@ -196,7 +196,7 @@ derived summary 是从 runtime 或 action editor model 算出来的摘要，不�
 
 ### `selectedAppliedActionEffectPresets`
 
-该字段来自 `src/pet-action-editor-model.ts`，本质是把 selected applied action 的 `effectPresets` join 成字符串。
+该字段来自 `src/suite/pet-action-editor-model.ts`，本质是把 selected applied action 的 `effectPresets` join 成字符串。
 
 因此它是 derived summary，不是新的 canonical motion schema。canonical motion token 仍然来自 `PetActionEffectPreset`。
 

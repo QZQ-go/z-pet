@@ -1,6 +1,6 @@
 import { strToU8, zipSync } from 'fflate';
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_PET_REST_CONFIG } from './runtime/pet-runtime-contract';
+import { DEFAULT_PET_REST_CONFIG } from '../runtime/pet-runtime-contract';
 import {
   parsePetSuitePackageArchive,
   serializePetSuitePackageArchive,

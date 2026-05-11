@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { DEFAULT_BUNDLED_PET_ASSET_SOURCES } from '../pet-bundled-assets';
+import { DEFAULT_BUNDLED_PET_ASSET_SOURCES } from '../asset-store/pet-bundled-assets';
 import {
   createPetPreferencesService,
   type PetPreferencesService,
