@@ -1,0 +1,507 @@
+// @vitest-environment jsdom
+
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { DEFAULT_PET_REST_CONFIG } from "../runtime/pet-runtime-contract";
+import { loadPetPreferences, savePetPreferences } from "../state/pet-preferences";
+import { mountPetConsoleApp } from "./app";
+import {
+	createStorageStub,
+	createTestAppearance,
+	openSuitePanel,
+	seedTwoSuitePreferences,
+} from "./test-helpers";
+
+const { createPetConsoleToastControllerMock, toastControllerShowMock } =
+	vi.hoisted(() => {
+		const toastControllerShowMock = vi.fn(() => "pet-console-toast-0");
+
+		return {
+			createPetConsoleToastControllerMock: vi.fn(() => ({
+				show: toastControllerShowMock,
+				dismiss: vi.fn(),
+				clear: vi.fn(),
+				destroy: vi.fn(),
+			})),
+			toastControllerShowMock,
+		};
+	});
+
+vi.mock("../pet-console-toast", () => ({
+	createPetConsoleToastController: createPetConsoleToastControllerMock,
+}));
+
+describe("suite-panel", () => {
+	afterEach(() => {
+		vi.restoreAllMocks();
+		vi.unstubAllGlobals();
+		createPetConsoleToastControllerMock.mockClear();
+		toastControllerShowMock.mockClear();
+		window.history.replaceState({}, "", "http://localhost:3000/");
+	});
+
+	it("shows the suite delete menu only for deletable suites", () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		seedTwoSuitePreferences(storage);
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+		openSuitePanel(root);
+
+		const defaultCard = root.querySelector<HTMLElement>(
+			'[data-suite-card="default-suite"]',
+		);
+		const bunnyCard = root.querySelector<HTMLElement>(
+			'[data-suite-card="suite-bunny"]',
+		);
+
+		if (!defaultCard || !bunnyCard) {
+			throw new Error("Expected both suite cards to mount");
+		}
+
+		expect(defaultCard.querySelector("[data-suite-menu-trigger]")).toBeNull();
+
+		const trigger = bunnyCard.querySelector<HTMLButtonElement>(
+			'[data-suite-menu-trigger="suite-bunny"]',
+		);
+		const menu = bunnyCard.querySelector<HTMLElement>(
+			'[data-suite-menu="suite-bunny"]',
+		);
+
+		if (!trigger || !menu) {
+			throw new Error("Expected deletable suite menu controls to mount");
+		}
+
+		expect(trigger.getAttribute("aria-expanded")).toBe("false");
+		expect(menu.hidden).toBe(true);
+
+		trigger.click();
+
+		expect(trigger.getAttribute("aria-expanded")).toBe("true");
+		expect(menu.hidden).toBe(false);
+		expect(
+			menu.querySelector('[data-suite-action="delete"]')?.textContent?.trim(),
+		).toBe("删除套组");
+	});
+
+	it("confirms suite deletion and falls back when deleting the active suite", async () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		seedTwoSuitePreferences(storage, "suite-bunny");
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+		openSuitePanel(root);
+
+		root
+			.querySelector<HTMLButtonElement>(
+				'[data-suite-menu-trigger="suite-bunny"]',
+			)
+			?.click();
+		root
+			.querySelector<HTMLButtonElement>('[data-suite-action="delete"]')
+			?.click();
+
+		const dialog = root.querySelector<HTMLElement>(
+			"[data-suite-delete-dialog]",
+		);
+		const modal = root.querySelector<HTMLElement>("[data-suite-delete-modal]");
+		const suitePanel = root.querySelector<HTMLElement>(
+			'[data-console-panel="suite"]',
+		);
+		if (!dialog) {
+			throw new Error("Expected suite delete confirmation dialog to mount");
+		}
+		if (!modal || !suitePanel) {
+			throw new Error("Expected suite delete confirmation modal to mount");
+		}
+
+		expect(modal.contains(dialog)).toBe(true);
+		expect(suitePanel.querySelector("[data-suite-delete-dialog]")).toBeNull();
+		expect(dialog.textContent).toContain("棉花兔");
+		expect(dialog.textContent).toContain("删除后会自动切换到其他套组");
+
+		dialog
+			.querySelector<HTMLButtonElement>("[data-suite-delete-confirm]")
+			?.click();
+		await Promise.resolve();
+
+		const persistedPreferences = loadPetPreferences(storage);
+		expect(persistedPreferences.suiteLibrary.activeSuiteId).toBe(
+			"default-suite",
+		);
+		expect(
+			persistedPreferences.suiteLibrary.suites.map((suite) => suite.id),
+		).toEqual(["default-suite"]);
+		expect(root.querySelector('[data-suite-card="suite-bunny"]')).toBeNull();
+		expect(root.querySelector("[data-suite-delete-dialog]")).toBeNull();
+		expect(toastControllerShowMock).toHaveBeenCalledWith({
+			title: "套组已删除",
+			message: "棉花兔",
+			tone: "success",
+		});
+	});
+
+	it("cancels suite deletion without changing preferences", () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		seedTwoSuitePreferences(storage);
+		const beforePreferences = loadPetPreferences(storage);
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+		openSuitePanel(root);
+
+		root
+			.querySelector<HTMLButtonElement>(
+				'[data-suite-menu-trigger="suite-bunny"]',
+			)
+			?.click();
+		root
+			.querySelector<HTMLButtonElement>('[data-suite-action="delete"]')
+			?.click();
+
+		const dialog = root.querySelector<HTMLElement>(
+			"[data-suite-delete-dialog]",
+		);
+		if (!dialog) {
+			throw new Error("Expected suite delete confirmation dialog to mount");
+		}
+
+		dialog
+			.querySelector<HTMLButtonElement>("[data-suite-delete-cancel]")
+			?.click();
+
+		expect(loadPetPreferences(storage)).toEqual(beforePreferences);
+		expect(
+			root.querySelector('[data-suite-card="suite-bunny"]'),
+		).not.toBeNull();
+		expect(root.querySelector("[data-suite-delete-dialog]")).toBeNull();
+		expect(toastControllerShowMock).not.toHaveBeenCalledWith(
+			expect.objectContaining({ title: "套组已删除" }),
+		);
+	});
+
+	it("removes suite panel root listeners when the console unmounts", () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		seedTwoSuitePreferences(storage);
+
+		const dispose = mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+		openSuitePanel(root);
+
+		root
+			.querySelector<HTMLButtonElement>(
+				'[data-suite-menu-trigger="suite-bunny"]',
+			)
+			?.click();
+		root
+			.querySelector<HTMLButtonElement>('[data-suite-action="delete"]')
+			?.click();
+
+		const dialog = root.querySelector<HTMLElement>(
+			"[data-suite-delete-dialog]",
+		);
+		if (!dialog) {
+			throw new Error("Expected suite delete confirmation dialog to mount");
+		}
+
+		dispose();
+		root.dispatchEvent(
+			new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+		);
+
+		expect(root.querySelector("[data-suite-delete-dialog]")).toBe(dialog);
+	});
+
+	it("exports the active pet suite from the suite panel and reports success", async () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		const exportActiveSuite = vi.fn(async () => ({
+			status: "saved" as const,
+			path: "/Users/qzq/Downloads/棉花兔.zpet",
+		}));
+
+		savePetPreferences(storage, {
+			petScale: 1,
+			restConfig: DEFAULT_PET_REST_CONFIG,
+			appearanceSources: {
+				idle: "data:image/webp;base64,AQID",
+				working: "data:image/webp;base64,BAUG",
+			},
+			appearanceRefs: {
+				idle: { type: "user", assetId: "user:imported/pkg-1/idle" },
+				working: { type: "user", assetId: "user:imported/pkg-1/working" },
+			},
+			actionEditorActionGroupSettings: {},
+			dividerPercent: 50,
+			suiteLibrary: {
+				activeSuiteId: "suite-bunny",
+				suites: [
+					{
+						id: "suite-bunny",
+						name: "棉花兔",
+						restConfig: DEFAULT_PET_REST_CONFIG,
+						appearanceSources: {},
+						appearanceRefs: {},
+						actionEditorActionGroupSettings: {},
+						createdActionGroups: [],
+						galleryItems: [],
+						aiPersona: {
+							schemaVersion: 1,
+							identity: { name: "棉花兔" },
+							soul: { coreTraits: ["温柔 70", "毒舌 10", "幽默 40", "话痨 55"] },
+							speechStyle: { tone: "温柔 70 · 话痨 55" },
+							memorySummary: "喜欢胡萝卜。",
+						},
+					},
+				],
+			},
+		});
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+			suitePackageExporter: { exportActiveSuite },
+		});
+		openSuitePanel(root);
+
+		const exportButton = root.querySelector<HTMLButtonElement>(
+			"[data-suite-export]",
+		);
+
+		if (!exportButton) {
+			throw new Error("Expected suite export button to mount");
+		}
+
+		exportButton.click();
+		await Promise.resolve();
+		await Promise.resolve();
+
+		expect(exportActiveSuite).toHaveBeenCalledWith(
+			expect.objectContaining({
+				suiteLibrary: expect.objectContaining({ activeSuiteId: "suite-bunny" }),
+			}),
+		);
+		expect(toastControllerShowMock).toHaveBeenCalledWith({
+			title: "套组已导出",
+			message: "/Users/qzq/Downloads/棉花兔.zpet",
+			tone: "success",
+		});
+	});
+
+	it("reports export failure without changing the active pet suite", async () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		const exportActiveSuite = vi.fn(async () => ({
+			status: "failed" as const,
+		}));
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+			suitePackageExporter: { exportActiveSuite },
+		});
+		openSuitePanel(root);
+
+		root.querySelector<HTMLButtonElement>("[data-suite-export]")?.click();
+		await Promise.resolve();
+		await Promise.resolve();
+
+		expect(loadPetPreferences(storage).suiteLibrary.activeSuiteId).toBe(
+			"default-suite",
+		);
+		expect(toastControllerShowMock).toHaveBeenCalledWith({
+			title: "导出失败",
+			message: "当前套组素材暂时无法打包，请稍后重试。",
+		});
+	});
+
+	it("reports when suite package export is cancelled before writing", async () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		const exportActiveSuite = vi.fn(async () => ({
+			status: "cancelled" as const,
+		}));
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+			suitePackageExporter: { exportActiveSuite },
+		});
+		openSuitePanel(root);
+
+		root.querySelector<HTMLButtonElement>("[data-suite-export]")?.click();
+		await Promise.resolve();
+		await Promise.resolve();
+
+		expect(toastControllerShowMock).toHaveBeenCalledWith({
+			title: "已取消导出",
+			message: "没有写入 .zpet 文件。",
+		});
+	});
+
+	it("imports a pet suite from the suite panel without switching the active suite", async () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		const importSuitePackage = vi.fn(async (preferences) => ({
+			status: "imported" as const,
+			preferences: {
+				...preferences,
+				suiteLibrary: {
+					...preferences.suiteLibrary,
+					suites: [
+						...preferences.suiteLibrary.suites,
+						{
+							id: "suite-imported",
+							name: "导入的桌宠",
+							restConfig: DEFAULT_PET_REST_CONFIG,
+							appearanceSources: {},
+							appearanceRefs: {},
+							actionEditorActionGroupSettings: {},
+							createdActionGroups: [],
+							galleryItems: [],
+						},
+					],
+				},
+			},
+		}));
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+			suitePackageImporter: { importSuitePackage },
+		});
+		openSuitePanel(root);
+
+		const importButton = root.querySelector<HTMLButtonElement>(
+			"[data-suite-import]",
+		);
+		if (!importButton) {
+			throw new Error("Expected suite import button to mount");
+		}
+
+		importButton.click();
+		await Promise.resolve();
+		await Promise.resolve();
+
+		const persistedPreferences = loadPetPreferences(storage);
+		expect(importSuitePackage).toHaveBeenCalledWith(
+			expect.objectContaining({
+				suiteLibrary: expect.objectContaining({
+					activeSuiteId: "default-suite",
+				}),
+			}),
+		);
+		expect(persistedPreferences.suiteLibrary.activeSuiteId).toBe(
+			"default-suite",
+		);
+		expect(
+			root.querySelector('[data-suite-card="suite-imported"]'),
+		).not.toBeNull();
+		expect(toastControllerShowMock).toHaveBeenCalledWith({
+			title: "套组已导入",
+			message: "已导入套组，当前桌宠未切换。",
+			tone: "success",
+		});
+	});
+
+	it("does not show an error when suite package import is cancelled", async () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		const importSuitePackage = vi.fn(async () => ({
+			status: "cancelled" as const,
+		}));
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+			suitePackageImporter: { importSuitePackage },
+		});
+		openSuitePanel(root);
+
+		root.querySelector<HTMLButtonElement>("[data-suite-import]")?.click();
+		await Promise.resolve();
+		await Promise.resolve();
+
+		expect(toastControllerShowMock).not.toHaveBeenCalledWith(
+			expect.objectContaining({ title: "导入失败" }),
+		);
+	});
+
+	it("reports suite package import failure without switching the active suite", async () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		const importSuitePackage = vi.fn(async () => ({
+			status: "failed" as const,
+		}));
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+			suitePackageImporter: { importSuitePackage },
+		});
+		openSuitePanel(root);
+
+		root.querySelector<HTMLButtonElement>("[data-suite-import]")?.click();
+		await Promise.resolve();
+		await Promise.resolve();
+
+		expect(loadPetPreferences(storage).suiteLibrary.activeSuiteId).toBe(
+			"default-suite",
+		);
+		expect(toastControllerShowMock).toHaveBeenCalledWith({
+			title: "导入失败",
+			message: "导入套组失败，请确认文件完整后重试。",
+		});
+	});
+
+	it("prevents duplicate suite imports while one import is pending", async () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		let resolveImport: (value: { status: "cancelled" }) => void = () => {
+			throw new Error("Import promise resolver was not initialized");
+		};
+		const importSuitePackage = vi.fn(
+			() =>
+				new Promise<{ status: "cancelled" }>((resolve) => {
+					resolveImport = resolve;
+				}),
+		);
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+			suitePackageImporter: { importSuitePackage },
+		});
+		openSuitePanel(root);
+
+		const importButton = root.querySelector<HTMLButtonElement>(
+			"[data-suite-import]",
+		);
+		if (!importButton) {
+			throw new Error("Expected suite import button to mount");
+		}
+
+		importButton.click();
+		importButton.click();
+
+		expect(importSuitePackage).toHaveBeenCalledTimes(1);
+		expect(importButton.disabled).toBe(true);
+
+		resolveImport({ status: "cancelled" });
+		await Promise.resolve();
+		await Promise.resolve();
+
+		expect(importButton.disabled).toBe(false);
+	});
+});

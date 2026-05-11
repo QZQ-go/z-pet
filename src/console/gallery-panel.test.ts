@@ -1,0 +1,772 @@
+// @vitest-environment jsdom
+
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { mountPetConsoleApp } from "./app";
+import { loadPetPreferences, savePetPreferences } from "../state/pet-preferences";
+import { DEFAULT_PET_REST_CONFIG } from "../runtime/pet-runtime-contract";
+import {
+	createStorageStub,
+	createTestAppearance,
+	openGalleryPanel,
+} from "./test-helpers";
+
+const {
+	openPetGalleryPreviewWindowMock,
+	createPetConsoleToastControllerMock,
+	toastControllerShowMock,
+} = vi.hoisted(() => {
+	const toastControllerShowMock = vi.fn(() => "pet-console-toast-0");
+
+	return {
+		openPetGalleryPreviewWindowMock: vi.fn(async () => undefined),
+		createPetConsoleToastControllerMock: vi.fn(() => ({
+			show: toastControllerShowMock,
+			dismiss: vi.fn(),
+			clear: vi.fn(),
+			destroy: vi.fn(),
+		})),
+		toastControllerShowMock,
+	};
+});
+
+vi.mock("../shell/pet-gallery-preview-window", () => ({
+	openPetGalleryPreviewWindow: openPetGalleryPreviewWindowMock,
+}));
+
+vi.mock("../pet-console-toast", () => ({
+	createPetConsoleToastController: createPetConsoleToastControllerMock,
+}));
+
+function openSystemGalleryPreview(
+	root: HTMLElement,
+	slot = "idle",
+): HTMLButtonElement {
+	const trigger = root.querySelector<HTMLButtonElement>(
+		`[data-gallery-origin="system"] [data-gallery-preview-open="${slot}"]`,
+	);
+
+	if (!trigger) {
+		throw new Error(`Expected gallery preview trigger for ${slot} to mount`);
+	}
+
+	trigger.click();
+	return trigger;
+}
+
+describe("gallery-panel", () => {
+	afterEach(() => {
+		document.body.innerHTML = "";
+		vi.restoreAllMocks();
+		vi.unstubAllGlobals();
+		openPetGalleryPreviewWindowMock.mockReset();
+		createPetConsoleToastControllerMock.mockClear();
+		toastControllerShowMock.mockClear();
+		window.history.replaceState({}, "", "http://localhost:3000/");
+	});
+
+	it("renders the gallery as a flat image-first grid with centered captions and read-only system menus", () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+
+		savePetPreferences(storage, {
+			petScale: 1,
+			restConfig: DEFAULT_PET_REST_CONFIG,
+			appearanceSources: {},
+			actionEditorActionGroupSettings: {},
+			galleryItems: [
+				{
+					id: "gallery-1",
+					name: "Quiet idle",
+					originalImageName: "quiet-idle.png",
+					userImageName: "安静待机",
+					src: "data:image/png;base64,gallery-idle",
+				},
+			],
+			gallerySystemItemNames: {
+				idle: "默认待机姿势",
+			},
+			dividerPercent: 50,
+		});
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+
+		root.querySelector<HTMLElement>('[data-console-nav="gallery"]')?.click();
+
+		const galleryPanel = root.querySelector<HTMLElement>(
+			'[data-console-panel="gallery"]',
+		);
+		const galleryToolbar = root.querySelector<HTMLElement>(
+			"[data-gallery-toolbar]",
+		);
+		const galleryToolbarSummary = root.querySelector<HTMLElement>(
+			"[data-gallery-toolbar-summary]",
+		);
+		const galleryMeta = root.querySelector<HTMLElement>("[data-gallery-meta]");
+		const galleryGrid = root.querySelector<HTMLElement>("[data-gallery-grid]");
+		const idleMenuTrigger = root.querySelector<HTMLButtonElement>(
+			'[data-gallery-menu-trigger="idle"]',
+		);
+		const userPreview = root.querySelector<HTMLButtonElement>(
+			'[data-gallery-preview-open="gallery-1"]',
+		);
+		const userMenuTrigger = root.querySelector<HTMLButtonElement>(
+			'[data-gallery-menu-trigger="gallery-1"]',
+		);
+
+		expect(galleryPanel).not.toBeNull();
+		expect(root.querySelector('[data-console-panel="overview"]')).toBeNull();
+		expect(galleryToolbar).not.toBeNull();
+		expect(galleryToolbarSummary).toBeNull();
+		expect(galleryMeta).not.toBeNull();
+		expect(galleryGrid).not.toBeNull();
+		expect(root.querySelector("[data-gallery-actions]")).toBeNull();
+		expect(root.querySelector("[data-gallery-content]")).toBeNull();
+		expect(root.querySelectorAll("[data-gallery-card]")).toHaveLength(18);
+		expect(root.querySelectorAll("[data-gallery-caption]")).toHaveLength(18);
+		expect(root.querySelectorAll('[data-gallery-origin="user"]')).toHaveLength(
+			1,
+		);
+		expect(
+			root.querySelectorAll('[data-gallery-origin="system"]'),
+		).toHaveLength(17);
+		const systemLockBadges = root.querySelectorAll(
+			'[data-gallery-origin="system"] [data-gallery-lock-badge]',
+		);
+		expect(root.querySelectorAll("[data-gallery-system-badge]")).toHaveLength(
+			0,
+		);
+		expect(systemLockBadges).toHaveLength(17);
+		expect(systemLockBadges[0]?.textContent).toBe("locked");
+		expect(systemLockBadges[0]?.hasAttribute("title")).toBe(false);
+		expect(
+			root.querySelector<HTMLElement>(
+				'[data-gallery-origin="system"] [data-gallery-lock-hint]',
+			)?.textContent,
+		).toBe("系统内置图片，不能删除");
+		expect(root.querySelectorAll("[data-gallery-menu-trigger]")).toHaveLength(
+			18,
+		);
+		expect(root.querySelectorAll("[data-gallery-preview-open]")).toHaveLength(
+			18,
+		);
+		expect(
+			root.querySelectorAll(".pet-gallery-card__preview-hint"),
+		).toHaveLength(0);
+		expect(userPreview?.hasAttribute("aria-describedby")).toBe(false);
+		expect(root.querySelector("[data-gallery-reimport]")).toBeNull();
+		expect(root.querySelector("[data-gallery-delete]")).toBeNull();
+		const userCaption = root.querySelector<HTMLElement>(
+			'[data-gallery-item-id="gallery-1"] [data-gallery-caption]',
+		);
+		expect(userCaption).not.toBeNull();
+		expect(userCaption?.textContent).toBe("安静待机");
+		expect(
+			root.querySelector<HTMLElement>(
+				'[data-gallery-item-id="idle"] [data-gallery-caption]',
+			)?.textContent,
+		).toBe("默认待机姿势");
+		expect(userPreview?.getAttribute("aria-label")).toBe("预览 安静待机");
+		expect(root.querySelector(".pet-gallery-card__status")).toBeNull();
+		expect(galleryMeta?.textContent).toContain("System 17 · User 1");
+		expect(galleryToolbar?.textContent).toContain(
+			"系统图片和用户图片都支持独立命名；预览与详情统一进入独立详情窗口。",
+		);
+		expect(galleryToolbar?.textContent).toContain("上传图片");
+		expect(root.textContent).not.toContain(
+			"轻点图片可查看预览；更多操作暂为 UI 占位。",
+		);
+		expect(root.textContent).not.toContain("点击预览");
+		expect(root.textContent).toContain("统一平铺浏览 · 预览与详情共用独立窗口");
+		expect(
+			root.querySelector(
+				'[data-gallery-origin="user"] [data-gallery-system-badge]',
+			),
+		).toBeNull();
+
+		if (!idleMenuTrigger || !userPreview || !userMenuTrigger) {
+			throw new Error("Expected gallery preview and menu triggers to mount");
+		}
+
+		idleMenuTrigger.click();
+
+		const idleMenu = root.querySelector<HTMLElement>(
+			'[data-gallery-menu="idle"]',
+		);
+
+		expect(idleMenu).not.toBeNull();
+		expect(idleMenu?.hidden).toBe(false);
+		expect(
+			root.querySelector(
+				'[data-gallery-action="details"][data-gallery-item-id="idle"]',
+			),
+		).not.toBeNull();
+		expect(
+			root.querySelector(
+				'[data-gallery-action="delete"][data-gallery-item-id="idle"]',
+			),
+		).toBeNull();
+
+		const preferencesBeforePreview = loadPetPreferences(storage);
+
+		userPreview.click();
+
+		expect(loadPetPreferences(storage)).toEqual(preferencesBeforePreview);
+		expect(openPetGalleryPreviewWindowMock).toHaveBeenCalledWith({
+			itemId: "gallery-1",
+			src: "data:image/png;base64,gallery-idle",
+			title: "安静待机",
+			fallbackTitle: "Quiet idle",
+			originalImageName: "quiet-idle.png",
+			editable: true,
+		});
+		expect(root.querySelector("[data-gallery-preview-overlay]")).toBeNull();
+
+		userMenuTrigger.click();
+
+		const detailsAction = root.querySelector<HTMLButtonElement>(
+			'[data-gallery-action="details"][data-gallery-item-id="gallery-1"]',
+		);
+		const deleteAction = root.querySelector<HTMLButtonElement>(
+			'[data-gallery-action="delete"][data-gallery-item-id="gallery-1"]',
+		);
+
+		expect(detailsAction).not.toBeNull();
+		expect(deleteAction).not.toBeNull();
+
+		detailsAction?.click();
+
+		expect(openPetGalleryPreviewWindowMock).toHaveBeenNthCalledWith(2, {
+			itemId: "gallery-1",
+			src: "data:image/png;base64,gallery-idle",
+			title: "安静待机",
+			fallbackTitle: "Quiet idle",
+			originalImageName: "quiet-idle.png",
+			editable: true,
+		});
+		expect(root.querySelector("[data-gallery-feedback]")).toBeNull();
+
+		userMenuTrigger.click();
+
+		deleteAction?.click();
+
+		expect(loadPetPreferences(storage).galleryItems).toEqual([]);
+		expect(loadPetPreferences(storage).appearanceSources).toEqual({});
+		expect(root.querySelector('[data-gallery-item-id="gallery-1"]')).toBeNull();
+		expect(root.querySelector("[data-gallery-feedback]")).toBeNull();
+		expect(toastControllerShowMock).not.toHaveBeenCalledWith(
+			expect.objectContaining({ title: "暂不支持删除" }),
+		);
+	});
+
+	it("prefers user-defined, then original, then legacy names for gallery captions and preview labels", () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+
+		savePetPreferences(storage, {
+			petScale: 1,
+			restConfig: DEFAULT_PET_REST_CONFIG,
+			appearanceSources: {},
+			actionEditorActionGroupSettings: {},
+			galleryItems: [
+				{
+					id: "gallery-user-name",
+					name: "Legacy name",
+					originalImageName: "original-name.webp",
+					userImageName: "用户命名",
+					src: "data:image/png;base64,user-name",
+				},
+				{
+					id: "gallery-original-name",
+					name: "Legacy fallback",
+					originalImageName: "camera-roll.webp",
+					userImageName: "",
+					src: "data:image/png;base64,original-name",
+				},
+				{
+					id: "gallery-legacy-name",
+					name: "Only legacy",
+					originalImageName: "",
+					userImageName: "",
+					src: "data:image/png;base64,legacy-name",
+				},
+			],
+			gallerySystemItemNames: {
+				idle: "默认待机姿势",
+			},
+			dividerPercent: 50,
+		});
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+
+		openGalleryPanel(root);
+
+		expect(
+			root.querySelector<HTMLElement>(
+				'[data-gallery-item-id="gallery-user-name"] [data-gallery-caption]',
+			)?.textContent,
+		).toBe("用户命名");
+		expect(
+			root.querySelector<HTMLElement>(
+				'[data-gallery-item-id="idle"] [data-gallery-caption]',
+			)?.textContent,
+		).toBe("默认待机姿势");
+		expect(
+			root.querySelector<HTMLElement>(
+				'[data-gallery-item-id="gallery-original-name"] [data-gallery-caption]',
+			)?.textContent,
+		).toBe("Legacy fallback");
+		expect(
+			root.querySelector<HTMLElement>(
+				'[data-gallery-item-id="gallery-legacy-name"] [data-gallery-caption]',
+			)?.textContent,
+		).toBe("Only legacy");
+		expect(
+			root
+				.querySelector<HTMLButtonElement>(
+					'[data-gallery-preview-open="gallery-user-name"]',
+				)
+				?.getAttribute("aria-label"),
+		).toBe("预览 用户命名");
+		expect(
+			root
+				.querySelector<HTMLButtonElement>('[data-gallery-preview-open="idle"]')
+				?.getAttribute("aria-label"),
+		).toBe("预览 默认待机姿势");
+		expect(
+			root.querySelector<HTMLImageElement>(
+				'[data-gallery-item-id="gallery-original-name"] .pet-gallery-card__image',
+			)?.alt,
+		).toBe("Legacy fallback");
+
+		root
+			.querySelector<HTMLButtonElement>(
+				'[data-gallery-preview-open="gallery-user-name"]',
+			)
+			?.click();
+		root
+			.querySelector<HTMLButtonElement>(
+				'[data-gallery-preview-open="gallery-original-name"]',
+			)
+			?.click();
+		root
+			.querySelector<HTMLButtonElement>(
+				'[data-gallery-preview-open="gallery-legacy-name"]',
+			)
+			?.click();
+
+		expect(openPetGalleryPreviewWindowMock).toHaveBeenNthCalledWith(1, {
+			itemId: "gallery-user-name",
+			src: "data:image/png;base64,user-name",
+			title: "用户命名",
+			fallbackTitle: "Legacy name",
+			originalImageName: "original-name.webp",
+			editable: true,
+		});
+		expect(openPetGalleryPreviewWindowMock).toHaveBeenNthCalledWith(2, {
+			itemId: "gallery-original-name",
+			src: "data:image/png;base64,original-name",
+			title: "Legacy fallback",
+			fallbackTitle: "Legacy fallback",
+			originalImageName: "camera-roll.webp",
+			editable: true,
+		});
+		expect(openPetGalleryPreviewWindowMock).toHaveBeenNthCalledWith(3, {
+			itemId: "gallery-legacy-name",
+			src: "data:image/png;base64,legacy-name",
+			title: "Only legacy",
+			fallbackTitle: "Only legacy",
+			originalImageName: "Only legacy",
+			editable: true,
+		});
+	});
+
+	it("renders bundled gallery-only system images without binding them to runtime slots", () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+			bundledGalleryItems: [
+				{
+					id: "bundled-greeting-phone-call",
+					title: "Q版小舞（触发态-打电话）",
+					description: "导入到系统图库，暂不接入运行时。",
+					src: "/bundled-phone-call.webp",
+				},
+			],
+		});
+
+		openGalleryPanel(root);
+
+		expect(
+			root.querySelectorAll('[data-gallery-origin="system"]'),
+		).toHaveLength(18);
+		expect(root.querySelectorAll("[data-gallery-card]")).toHaveLength(18);
+		expect(
+			root.querySelector(
+				'[data-gallery-preview-open="bundled-greeting-phone-call"]',
+			),
+		).not.toBeNull();
+		expect(
+			root.querySelector(
+				'[data-gallery-menu-trigger="bundled-greeting-phone-call"]',
+			),
+		).not.toBeNull();
+		expect(
+			root.querySelector(
+				'[data-gallery-action="delete"][data-gallery-item-id="bundled-greeting-phone-call"]',
+			),
+		).toBeNull();
+		expect(root.querySelector("[data-gallery-meta]")?.textContent).toContain(
+			"System 18 · User 0",
+		);
+		expect(
+			root.querySelector<HTMLImageElement>(
+				'[data-gallery-item-id="bundled-greeting-phone-call"] .pet-gallery-card__image',
+			)?.alt,
+		).toBe("Q版小舞（触发态-打电话）");
+		expect(
+			root.querySelector<HTMLElement>(
+				'[data-gallery-item-id="bundled-greeting-phone-call"] [data-gallery-caption]',
+			)?.textContent,
+		).toBe("Q版小舞（触发态-打电话）");
+	});
+
+	it("dismisses an open gallery menu on outside click and Escape", () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		document.body.append(root);
+
+		savePetPreferences(storage, {
+			petScale: 1,
+			restConfig: DEFAULT_PET_REST_CONFIG,
+			appearanceSources: {},
+			actionEditorActionGroupSettings: {},
+			galleryItems: [
+				{
+					id: "gallery-1",
+					name: "Quiet idle",
+					originalImageName: "quiet-idle.png",
+					userImageName: "安静待机",
+					src: "data:image/png;base64,gallery-idle",
+				},
+			],
+			dividerPercent: 50,
+		});
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+
+		root.querySelector<HTMLElement>('[data-console-nav="gallery"]')?.click();
+
+		const userMenuTrigger = root.querySelector<HTMLButtonElement>(
+			'[data-gallery-menu-trigger="gallery-1"]',
+		);
+
+		if (!userMenuTrigger) {
+			throw new Error("Expected user gallery menu trigger to mount");
+		}
+
+		userMenuTrigger.click();
+		expect(
+			root.querySelector<HTMLElement>('[data-gallery-menu="gallery-1"]')
+				?.hidden,
+		).toBe(false);
+
+		root.querySelector<HTMLElement>(".pet-console-sidebar__intro")?.click();
+		expect(
+			root.querySelector<HTMLElement>('[data-gallery-menu="gallery-1"]')
+				?.hidden,
+		).toBe(true);
+
+		root
+			.querySelector<HTMLButtonElement>(
+				'[data-gallery-menu-trigger="gallery-1"]',
+			)
+			?.click();
+		expect(
+			root.querySelector<HTMLElement>('[data-gallery-menu="gallery-1"]')
+				?.hidden,
+		).toBe(false);
+
+		root
+			.querySelector<HTMLButtonElement>(
+				'[data-gallery-menu-trigger="gallery-1"]',
+			)
+			?.dispatchEvent(
+				new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+			);
+		expect(
+			root.querySelector<HTMLElement>('[data-gallery-menu="gallery-1"]')
+				?.hidden,
+		).toBe(true);
+	});
+
+	it("toggles gallery menus without rebuilding the gallery DOM", () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		document.body.append(root);
+
+		savePetPreferences(storage, {
+			petScale: 1,
+			restConfig: DEFAULT_PET_REST_CONFIG,
+			appearanceSources: {},
+			actionEditorActionGroupSettings: {},
+			galleryItems: [
+				{
+					id: "gallery-1",
+					name: "Quiet idle",
+					originalImageName: "quiet-idle.png",
+					userImageName: "",
+					src: "data:image/png;base64,gallery-idle",
+				},
+			],
+			dividerPercent: 50,
+		});
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+
+		root.querySelector<HTMLElement>('[data-console-nav="gallery"]')?.click();
+
+		const galleryGrid = root.querySelector<HTMLElement>("[data-gallery-grid]");
+		const galleryCard = root.querySelector<HTMLElement>(
+			'[data-gallery-item-id="gallery-1"]',
+		);
+		const galleryMenu = root.querySelector<HTMLElement>(
+			'[data-gallery-menu="gallery-1"]',
+		);
+		const galleryTrigger = root.querySelector<HTMLButtonElement>(
+			'[data-gallery-menu-trigger="gallery-1"]',
+		);
+
+		if (!galleryGrid || !galleryCard || !galleryMenu || !galleryTrigger) {
+			throw new Error("Expected gallery DOM nodes to mount");
+		}
+
+		galleryTrigger.click();
+
+		expect(root.querySelector("[data-gallery-grid]")).toBe(galleryGrid);
+		expect(root.querySelector('[data-gallery-item-id="gallery-1"]')).toBe(
+			galleryCard,
+		);
+		expect(root.querySelector('[data-gallery-menu="gallery-1"]')).toBe(
+			galleryMenu,
+		);
+		expect(root.querySelector('[data-gallery-menu-trigger="gallery-1"]')).toBe(
+			galleryTrigger,
+		);
+		expect(galleryMenu.hidden).toBe(false);
+		expect(galleryTrigger.getAttribute("aria-expanded")).toBe("true");
+
+		root.querySelector<HTMLElement>(".pet-console-sidebar__intro")?.click();
+
+		expect(root.querySelector("[data-gallery-grid]")).toBe(galleryGrid);
+		expect(root.querySelector('[data-gallery-item-id="gallery-1"]')).toBe(
+			galleryCard,
+		);
+		expect(root.querySelector('[data-gallery-menu="gallery-1"]')).toBe(
+			galleryMenu,
+		);
+		expect(root.querySelector('[data-gallery-menu-trigger="gallery-1"]')).toBe(
+			galleryTrigger,
+		);
+		expect(galleryMenu.hidden).toBe(true);
+		expect(galleryTrigger.getAttribute("aria-expanded")).toBe("false");
+	});
+
+	it("keeps upload persistence in the gallery and routes new actions through placeholder menus", async () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+
+		class MockFileReader {
+			result: string | ArrayBuffer | null = null;
+			private listeners = new Map<string, Array<() => void>>();
+
+			addEventListener(type: string, listener: () => void): void {
+				const existing = this.listeners.get(type) ?? [];
+				existing.push(listener);
+				this.listeners.set(type, existing);
+			}
+
+			readAsDataURL(): void {
+				this.result = "data:image/png;base64,gallery-upload";
+				for (const listener of this.listeners.get("load") ?? []) {
+					listener();
+				}
+			}
+		}
+
+		vi.stubGlobal("FileReader", MockFileReader);
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+
+		root.querySelector<HTMLElement>('[data-console-nav="gallery"]')?.click();
+
+		const galleryPanel = root.querySelector<HTMLElement>(
+			'[data-console-panel="gallery"]',
+		);
+		const galleryHeader = root.querySelector<HTMLElement>(
+			"[data-gallery-toolbar]",
+		);
+		const galleryGrid = root.querySelector<HTMLElement>("[data-gallery-grid]");
+
+		expect(galleryPanel).not.toBeNull();
+		expect(root.querySelector('[data-console-panel="overview"]')).toBeNull();
+		expect(galleryPanel?.textContent).toContain("Gallery");
+		expect(galleryPanel?.textContent).toContain("图片库");
+		expect(root.querySelector('[data-console-summary="gallery"]')).toBeNull();
+		expect(galleryHeader).not.toBeNull();
+		expect(galleryGrid).not.toBeNull();
+		expect(root.querySelector("[data-gallery-actions]")).toBeNull();
+		expect(root.querySelector("[data-gallery-content]")).toBeNull();
+		expect(
+			root.querySelectorAll('[data-gallery-origin="system"]'),
+		).toHaveLength(17);
+		expect(root.querySelectorAll("[data-gallery-system-badge]")).toHaveLength(
+			0,
+		);
+		expect(
+			root.querySelectorAll(
+				'[data-gallery-origin="system"] [data-gallery-lock-badge]',
+			),
+		).toHaveLength(17);
+		expect(root.querySelectorAll("[data-gallery-menu-trigger]")).toHaveLength(
+			17,
+		);
+		expect(root.querySelector("[data-gallery-caption]")).not.toBeNull();
+
+		if (!galleryHeader || !galleryGrid) {
+			throw new Error("Expected gallery toolbar and grid to mount");
+		}
+
+		const uploadInput = root.querySelector<HTMLInputElement>(
+			"[data-gallery-upload]",
+		);
+
+		if (!uploadInput) {
+			throw new Error("Expected gallery upload input to mount");
+		}
+
+		Object.defineProperty(uploadInput, "files", {
+			configurable: true,
+			value: [new File(["gallery"], "quiet-room.png", { type: "image/png" })],
+		});
+
+		uploadInput.dispatchEvent(new Event("change", { bubbles: true }));
+		await new Promise((resolve) => setTimeout(resolve, 0));
+		await Promise.resolve();
+		await Promise.resolve();
+
+		const uploadedPreferences = loadPetPreferences(storage);
+
+		expect(uploadedPreferences.appearanceSources).toEqual({});
+		expect(uploadedPreferences.galleryItems).toHaveLength(1);
+		expect(uploadedPreferences.galleryItems[0]).toMatchObject({
+			name: "quiet-room",
+			originalImageName: "quiet-room.png",
+			userImageName: "",
+			src: "data:image/png;base64,gallery-upload",
+		});
+		expect(
+			root.querySelector<HTMLElement>(
+				`[data-gallery-item-id="${uploadedPreferences.galleryItems[0]?.id}"] [data-gallery-caption]`,
+			)?.textContent,
+		).toBe("quiet-room");
+		expect(
+			root
+				.querySelector('[data-console-nav="gallery"]')
+				?.getAttribute("aria-current"),
+		).toBe("page");
+		expect(
+			root.querySelectorAll('[data-gallery-card][data-gallery-origin="user"]'),
+		).toHaveLength(1);
+		expect(
+			root.querySelectorAll(
+				'[data-gallery-card][data-gallery-origin="system"]',
+			),
+		).toHaveLength(17);
+		expect(root.querySelector("[data-gallery-meta]")?.textContent).toContain(
+			"System 17 · User 1",
+		);
+		expect(root.querySelector("[data-gallery-delete]")).toBeNull();
+
+		const uploadedItemId = uploadedPreferences.galleryItems[0]?.id;
+
+		if (!uploadedItemId) {
+			throw new Error("Expected uploaded gallery item to have an id");
+		}
+
+		root
+			.querySelector<HTMLButtonElement>(
+				`[data-gallery-menu-trigger="${uploadedItemId}"]`,
+			)
+			?.click();
+
+		const detailsAction = root.querySelector<HTMLButtonElement>(
+			`[data-gallery-action="details"][data-gallery-item-id="${uploadedItemId}"]`,
+		);
+
+		expect(detailsAction).not.toBeNull();
+
+		detailsAction?.click();
+
+		expect(openPetGalleryPreviewWindowMock).toHaveBeenCalledWith({
+			itemId: uploadedItemId,
+			src: "data:image/png;base64,gallery-upload",
+			title: "quiet-room",
+			fallbackTitle: "quiet-room",
+			originalImageName: "quiet-room.png",
+			editable: true,
+		});
+		expect(loadPetPreferences(storage).galleryItems).toHaveLength(1);
+		expect(loadPetPreferences(storage).appearanceSources).toEqual({});
+		expect(root.querySelector("[data-gallery-feedback]")).toBeNull();
+		expect(
+			root
+				.querySelector('[data-console-nav="gallery"]')
+				?.getAttribute("aria-current"),
+		).toBe("page");
+	});
+
+	it("opens a system gallery image preview in a standalone window", () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		const preferencesBeforePreview = loadPetPreferences(storage);
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+
+		openGalleryPanel(root);
+
+		openSystemGalleryPreview(root);
+
+		expect(openPetGalleryPreviewWindowMock).toHaveBeenCalledWith({
+			itemId: "idle",
+			src: "/idle.webp",
+			title: "待机默认",
+			fallbackTitle: "待机默认",
+			originalImageName: "idle.webp",
+			editable: true,
+		});
+		expect(loadPetPreferences(storage)).toEqual(preferencesBeforePreview);
+		expect(root.querySelector("[data-gallery-preview-overlay]")).toBeNull();
+	});
+
+});

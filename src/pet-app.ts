@@ -1,21 +1,12 @@
 import {
-	createDesktopPetActionEditorModel,
-	type PetActionEditorActionGroup,
-	type PetActionEditorCreatedActionGroupInput,
-	type PetActionEditorSuiteActionGroupInput,
-	type PetActionGroupSetting,
-} from "./suite/pet-action-editor-model";
-import {
 	createPetStageVisualSnapshot,
 	type PetAppearanceConfig,
-	type PetVisualSlot,
 } from "./pet-appearance";
 import {
 	applySavedAppearanceSources,
 	createAppearancePreviewSources,
 	createCustomizedSlots,
 	createSuiteScopedAppearanceSources,
-	PET_VISUAL_SLOTS,
 } from "./state/pet-appearance-preferences";
 import {
 	createPetAssetGeometryResolver,
@@ -28,6 +19,23 @@ import type {
 import type { InstalledAssetRegistry } from "./asset-store/pet-asset-registry";
 import { listenToPetChatActionSuggestions } from "./chat/pet-chat-action-events";
 import { dispatchPetChatActionSuggestedToRuntime } from "./chat/pet-chat-action-runtime-adapter";
+import { collectMountedPetAppElements } from "./pet-app/mounted-elements";
+import { isWindowsTauriRuntime } from "./pet-app/runtime-environment";
+import { attachPetWindowListeners } from "./pet-app/window-listeners";
+import {
+	areRestConfigsEqual,
+	createPetRuntimeProjection,
+	resolveClickFeedbackDurationOverrides,
+	resolveRestDurationOverrides,
+} from "./pet-app/runtime-projection";
+import { resolvePetAppPreferencesStorage } from "./pet-app/preferences-storage";
+import {
+	isPetWindowPositionVisibleOnCurrentScreen,
+	resolveCenteredSubjectFrameAnchorPoint,
+	resolveFallbackWindowPosition,
+	resolveResizeAnchorFromActiveCorner,
+	resolveSubjectFrameAnchorPoint,
+} from "./pet-app/window-layout";
 import { openPetChatWindow } from "./shell/pet-chat-window";
 import { openPetConsoleWindow } from "./shell/pet-console-window";
 import {
@@ -46,32 +54,18 @@ import {
 	PET_STAGE_BASE_WIDTH_PX,
 	resolveMaxPetScaleForScreenHeight,
 	resolvePetLayoutContract,
-	resolvePetScaleFromWindowSize,
 	resolvePetWindowLayout,
 } from "./pet-layout";
-import {
-	clampPetScale,
-	clampRestDurationMs,
-	MIN_PET_SCALE,
-	PREFERENCES_KEY,
-} from "./state/pet-preferences";
+import { clampPetScale, MIN_PET_SCALE } from "./state/pet-preferences";
 import { createPetPreferencesService } from "./state/pet-preferences-service";
 import { createPetRuntime } from "./runtime/pet-runtime";
-import type {
-	PetRuntimeAvailableActionGroupMode,
-	PetRuntimeClickFeedbackMode,
-	PetRuntimeRestConfig,
-} from "./runtime/pet-runtime-contract";
 import { renderPetStage } from "./runtime/pet-stage";
 import { createPetState, type PetMode } from "./runtime/pet-state";
 import { createPetVisualFrameController } from "./asset-store/pet-visual-frame";
 import {
 	createPetWindowController,
-	type LogicalPointValue,
 	type LogicalSizeValue,
 	type PetWindowController,
-	type PetWindowResizeAnchor,
-	type PhysicalPoint,
 } from "./shell/pet-window";
 
 interface MountPetAppOptions {
@@ -88,127 +82,10 @@ interface MountPetAppOptions {
 }
 
 export { resolvePetLayoutContract } from "./pet-layout";
+export { createPetRuntimeProjection } from "./pet-app/runtime-projection";
 
-const CURSOR_POLL_INTERVAL_MS = 100;
 export const PET_VISUAL_FRAME_ALPHA_THRESHOLD =
 	PET_ASSET_TRANSPARENT_BOUNDS_ALPHA_THRESHOLD;
-
-function createFallbackStorage(): Pick<Storage, "getItem" | "setItem"> {
-	const map = new Map<string, string>();
-
-	return {
-		getItem(key: string): string | null {
-			return map.get(key) ?? null;
-		},
-		setItem(key: string, value: string): void {
-			map.set(key, value);
-		},
-	};
-}
-
-function resolveStorage(
-	candidate: Storage | undefined,
-): Pick<Storage, "getItem" | "setItem"> {
-	if (
-		candidate &&
-		typeof candidate.getItem === "function" &&
-		typeof candidate.setItem === "function"
-	) {
-		return candidate;
-	}
-
-	const globalStorage = window.localStorage;
-
-	if (
-		globalStorage &&
-		typeof globalStorage.getItem === "function" &&
-		typeof globalStorage.setItem === "function"
-	) {
-		return globalStorage;
-	}
-
-	return createFallbackStorage();
-}
-function isWindowsTauriRuntime(): boolean {
-	if (typeof window === "undefined" || typeof navigator === "undefined") {
-		return false;
-	}
-
-	const tauriRuntimePresent =
-		"__TAURI_INTERNALS__" in window || "__TAURI__" in window;
-	if (!tauriRuntimePresent) {
-		return false;
-	}
-
-	const userAgent = navigator.userAgent || "";
-	const platform = navigator.platform || "";
-	return /win/i.test(userAgent) || /win/i.test(platform);
-}
-
-function resolveResizeAnchorFromActiveCorner(
-	corner: ResizeCorner,
-): PetWindowResizeAnchor {
-	switch (corner) {
-		case "top-left":
-			return "bottom-right";
-		case "top-right":
-			return "bottom-left";
-		case "bottom-left":
-			return "top-right";
-		case "bottom-right":
-			return "top-left";
-	}
-}
-
-function resolveSubjectFrameAnchorPoint(
-	petScale: number,
-	isEditing: boolean,
-	anchor: PetWindowResizeAnchor,
-): LogicalPointValue {
-	const contract = resolvePetLayoutContract(petScale, isEditing);
-	const left = contract.subjectFrameOffset.x;
-	const top = contract.subjectFrameOffset.y;
-	const right = left + contract.subjectFrameSize.width;
-	const bottom = top + contract.subjectFrameSize.height;
-
-	switch (anchor) {
-		case "top-left":
-			return { x: left, y: top };
-		case "top-right":
-			return { x: right, y: top };
-		case "bottom-left":
-			return { x: left, y: bottom };
-		case "bottom-center":
-			return { x: left + contract.subjectFrameSize.width / 2, y: bottom };
-		case "bottom-right":
-			return { x: right, y: bottom };
-	}
-}
-
-function resolveCenteredSubjectFrameAnchorPoint(
-	windowSize: LogicalSizeValue,
-	petScale: number,
-	anchor: PetWindowResizeAnchor,
-): LogicalPointValue {
-	const { subjectFrameSize } = resolvePetLayoutContract(petScale, true);
-	const left = (windowSize.width - subjectFrameSize.width) / 2;
-	const top = (windowSize.height - subjectFrameSize.height) / 2;
-	const right = left + subjectFrameSize.width;
-	const bottom = top + subjectFrameSize.height;
-
-	switch (anchor) {
-		case "top-left":
-			return { x: left, y: top };
-		case "top-right":
-			return { x: right, y: top };
-		case "bottom-left":
-			return { x: left, y: bottom };
-		case "bottom-center":
-			return { x: left + subjectFrameSize.width / 2, y: bottom };
-		case "bottom-right":
-			return { x: right, y: bottom };
-	}
-}
 
 function resolveInstalledAssetGeometryMetadata(
 	imageUrl: string,
@@ -238,195 +115,6 @@ function resolveInstalledAssetIdForImageUrl(
 	return entry?.type === "user" ? entry.assetId : null;
 }
 
-export function createPetRuntimeProjection({
-	appearanceSources,
-	actionEditorActionGroupSettings,
-	actionGroups,
-	createdActionGroups = [],
-	removedActionEditorActionGroupIds = [],
-}: {
-	appearanceSources: Partial<Record<PetVisualSlot, string>>;
-	actionEditorActionGroupSettings: Partial<
-		Record<PetVisualSlot, PetActionGroupSetting>
-	>;
-	actionGroups?: PetActionEditorSuiteActionGroupInput[];
-	createdActionGroups?: PetActionEditorCreatedActionGroupInput[];
-	removedActionEditorActionGroupIds?: string[];
-}): {
-	freeActivityActionGroups: PetActionEditorActionGroup[];
-	availableActionGroupModes: PetRuntimeAvailableActionGroupMode[];
-	selectedAppliedActionIds: Partial<Record<PetVisualSlot, string | null>>;
-} {
-	const actionEditorModel = createDesktopPetActionEditorModel({
-		appearanceSources,
-		actionGroupSettings: actionEditorActionGroupSettings,
-		actionGroups,
-		createdActionGroups,
-		removedActionEditorActionGroupIds,
-	});
-
-	const availableActionGroupModes = Array.from(
-		new Set(
-			actionEditorModel.actionGroups.map(
-				(actionGroup) => actionGroup.slot,
-			),
-		),
-	);
-
-	return {
-		freeActivityActionGroups: actionEditorModel.actionGroups.filter(
-			(actionGroup) => actionGroup.summary.stateGroupId === "free-activity",
-		),
-		availableActionGroupModes,
-		selectedAppliedActionIds: actionEditorModel.actionGroups.reduce<
-			Partial<Record<PetVisualSlot, string | null>>
-		>((selectedAppliedActionIds, actionGroup) => {
-			selectedAppliedActionIds[actionGroup.slot] =
-				actionGroup.summary.runtimeSelectedAppliedActionId;
-			return selectedAppliedActionIds;
-		}, {}),
-	};
-}
-
-const REST_DURATION_OVERRIDE_SLOTS = [
-	"rest-phone",
-	"rest-tiptoe",
-	"rest-popsicle",
-	"rest-looking",
-] as const satisfies readonly PetMode[];
-
-const CLICK_FEEDBACK_DURATION_OVERRIDE_SLOTS = [
-	"feedback-head-pat",
-	"feedback-shy",
-] as const satisfies readonly PetMode[];
-
-function resolveRestDurationOverrides(
-	actionGroupSettings: Partial<Record<PetVisualSlot, PetActionGroupSetting>>,
-): Partial<Record<PetMode, number>> {
-	return REST_DURATION_OVERRIDE_SLOTS.reduce<Partial<Record<PetMode, number>>>(
-		(overrides, slot) => {
-			const durationMs = actionGroupSettings[slot]?.durationMs;
-
-			if (typeof durationMs === "number" && Number.isFinite(durationMs)) {
-				overrides[slot] = clampRestDurationMs(durationMs);
-			}
-
-			return overrides;
-		},
-		{},
-	);
-}
-
-function resolveClickFeedbackDurationOverrides(
-	actionGroupSettings: Partial<Record<PetVisualSlot, PetActionGroupSetting>>,
-): Partial<Record<PetRuntimeClickFeedbackMode, number>> {
-	return CLICK_FEEDBACK_DURATION_OVERRIDE_SLOTS.reduce<
-		Partial<Record<PetRuntimeClickFeedbackMode, number>>
-	>((overrides, slot) => {
-		const durationMs = actionGroupSettings[slot]?.durationMs;
-
-		if (typeof durationMs === "number" && Number.isFinite(durationMs)) {
-			overrides[slot] = clampRestDurationMs(durationMs);
-		}
-
-		return overrides;
-	}, {});
-}
-
-function areRestConfigsEqual(
-	left: PetRuntimeRestConfig,
-	right: PetRuntimeRestConfig,
-): boolean {
-	return (
-		left.idleRestDelayMs === right.idleRestDelayMs &&
-		left.idleRestDelayJitterMs === right.idleRestDelayJitterMs &&
-		left.restDurationMs === right.restDurationMs &&
-		left.restDurationJitterMs === right.restDurationJitterMs
-	);
-}
-
-function resolveScreenAvailableRect(): {
-	left: number;
-	top: number;
-	width: number;
-	height: number;
-} | null {
-	const screenWithPosition = window.screen as Screen & {
-		availLeft?: unknown;
-		availTop?: unknown;
-	};
-	const width =
-		Number.isFinite(window.screen?.availWidth) && window.screen.availWidth > 0
-			? window.screen.availWidth
-			: window.screen?.width;
-	const height =
-		Number.isFinite(window.screen?.availHeight) && window.screen.availHeight > 0
-			? window.screen.availHeight
-			: window.screen?.height;
-
-	if (
-		!Number.isFinite(width) ||
-		!Number.isFinite(height) ||
-		width <= 0 ||
-		height <= 0
-	) {
-		return null;
-	}
-
-	return {
-		left:
-			typeof screenWithPosition.availLeft === "number" &&
-			Number.isFinite(screenWithPosition.availLeft)
-				? screenWithPosition.availLeft
-				: 0,
-		top:
-			typeof screenWithPosition.availTop === "number" &&
-			Number.isFinite(screenWithPosition.availTop)
-				? screenWithPosition.availTop
-				: 0,
-		width,
-		height,
-	};
-}
-
-function isPetWindowPositionVisibleOnCurrentScreen(
-	position: PhysicalPoint,
-	windowSize: LogicalSizeValue,
-): boolean {
-	const screenRect = resolveScreenAvailableRect();
-
-	if (!screenRect) {
-		return true;
-	}
-
-	const windowLeft = position.x;
-	const windowTop = position.y;
-	const windowRight = position.x + windowSize.width;
-	const windowBottom = position.y + windowSize.height;
-	const screenRight = screenRect.left + screenRect.width;
-	const screenBottom = screenRect.top + screenRect.height;
-
-	return (
-		windowLeft >= screenRect.left &&
-		windowTop >= screenRect.top &&
-		windowRight <= screenRight &&
-		windowBottom <= screenBottom
-	);
-}
-
-function resolveFallbackWindowPosition(windowSize: LogicalSizeValue): PhysicalPoint | null {
-	const screenRect = resolveScreenAvailableRect();
-
-	if (!screenRect) {
-		return null;
-	}
-
-	return {
-		x: Math.round(screenRect.left + Math.max(0, (screenRect.width - windowSize.width) / 2)),
-		y: Math.round(screenRect.top + Math.max(0, (screenRect.height - windowSize.height) / 2)),
-	};
-}
-
 export function mountPetApp(
 	root: HTMLElement,
 	{
@@ -438,7 +126,7 @@ export function mountPetApp(
 		storage,
 	}: MountPetAppOptions,
 ): void {
-	const preferencesStorage = resolveStorage(storage);
+	const preferencesStorage = resolvePetAppPreferencesStorage(storage);
 	const preferencesService = createPetPreferencesService({
 		installedAssetRegistry,
 		storage: preferencesStorage,
@@ -514,121 +202,36 @@ export function mountPetApp(
 		},
 	});
 
-	const stage = root.querySelector<HTMLElement>(".pet-stage");
-	const card = root.querySelector<HTMLElement>(".pet-card");
-	const subjectFrame = root.querySelector<HTMLElement>(
-		"[data-pet-subject-frame]",
-	);
-	const frontFace = root.querySelector<HTMLElement>(".pet-card__face--front");
-	const backFace = root.querySelector<HTMLElement>(".pet-card__face--back");
-	const frontImage =
-		frontFace?.querySelector<HTMLImageElement>(".pet-image") ?? null;
-	const backImage =
-		backFace?.querySelector<HTMLImageElement>(".pet-image") ?? null;
-	const contextMenu = root.querySelector<HTMLElement>(".pet-context-menu");
-	const chatAction = root.querySelector<HTMLElement>(
-		'[data-action="open-chat"]',
-	);
-	const resizeAction = root.querySelector<HTMLElement>(
-		'[data-action="resize"]',
-	);
-	const settingsAction = root.querySelector<HTMLElement>(
-		'[data-action="open-settings"]',
-	);
-	const closeWindowAction = root.querySelector<HTMLElement>(
-		'[data-action="close-window"]',
-	);
-	const resizeOverlay = root.querySelector<HTMLElement>(".pet-resize-overlay");
-	const resizeScaleLabel = root.querySelector<HTMLElement>(
-		"[data-resize-scale-label]",
-	);
-	const saveResizeAction = root.querySelector<HTMLElement>(
-		'[data-action="save-resize"]',
-	);
-	const cancelResizeAction = root.querySelector<HTMLElement>(
-		'[data-action="cancel-resize"]',
-	);
-	const resizeHandles = Array.from(
-		root.querySelectorAll<HTMLElement>(".pet-resize-handle"),
-	);
-	const settingsPanel = root.querySelector<HTMLElement>(".pet-settings-panel");
-	const closeSettingsAction = root.querySelector<HTMLElement>(
-		'[data-action="close-settings"]',
-	);
-	const resetSettingsAction = root.querySelector<HTMLElement>(
-		'[data-action="reset-settings"]',
-	);
-	const idleRestDelayInput = root.querySelector<HTMLInputElement>(
-		'[data-setting="idle-rest-delay"]',
-	);
-	const idleRestDelayOutput = root.querySelector<HTMLOutputElement>(
-		'[data-setting-output="idle-rest-delay"]',
-	);
-	const restDurationInput = root.querySelector<HTMLInputElement>(
-		'[data-setting="rest-duration"]',
-	);
-	const restDurationOutput = root.querySelector<HTMLOutputElement>(
-		'[data-setting-output="rest-duration"]',
-	);
-	const appearancePreviews = Object.fromEntries(
-		PET_VISUAL_SLOTS.map((slot) => [
-			slot,
-			root.querySelector<HTMLImageElement>(`[data-settings-preview="${slot}"]`),
-		]),
-	) as Partial<Record<PetVisualSlot, HTMLImageElement>>;
-	const appearanceStatusTexts = Object.fromEntries(
-		PET_VISUAL_SLOTS.map((slot) => [
-			slot,
-			root.querySelector<HTMLElement>(`[data-settings-status="${slot}"]`),
-		]),
-	) as Partial<Record<PetVisualSlot, HTMLElement>>;
-	const appearanceInputs = Object.fromEntries(
-		PET_VISUAL_SLOTS.map((slot) => [
-			slot,
-			root.querySelector<HTMLInputElement>(`[data-settings-input="${slot}"]`),
-		]),
-	) as Partial<Record<PetVisualSlot, HTMLInputElement>>;
-	const appearanceResetActions = Object.fromEntries(
-		PET_VISUAL_SLOTS.map((slot) => [
-			slot,
-			root.querySelector<HTMLElement>(
-				`[data-action="reset-asset"][data-slot="${slot}"]`,
-			),
-		]),
-	) as Partial<Record<PetVisualSlot, HTMLElement>>;
-
-	if (
-		!stage ||
-		!card ||
-		!subjectFrame ||
-		!contextMenu ||
-		!chatAction ||
-		!resizeAction ||
-		!settingsAction ||
-		!closeWindowAction ||
-		!resizeOverlay ||
-		!resizeScaleLabel ||
-		!saveResizeAction ||
-		!cancelResizeAction ||
-		resizeHandles.length === 0
-	) {
-		throw new Error("Pet stage failed to mount");
-	}
-
-	const mountedStage = stage;
-	const mountedCard = card;
-	const mountedSubjectFrame = subjectFrame;
-	const mountedFrontImage = frontImage;
-	const mountedBackImage = backImage;
-	const mountedContextMenu = contextMenu;
-	const mountedChatAction = chatAction;
-	const mountedResizeOverlay = resizeOverlay;
-	const mountedResizeAction = resizeAction;
-	const mountedSettingsAction = settingsAction;
-	const mountedCloseWindowAction = closeWindowAction;
-	const mountedSaveResizeAction = saveResizeAction;
-	const mountedCancelResizeAction = cancelResizeAction;
-	const mountedResizeHandles = resizeHandles;
+	const {
+		stage: mountedStage,
+		card: mountedCard,
+		subjectFrame: mountedSubjectFrame,
+		frontFace,
+		backFace,
+		frontImage: mountedFrontImage,
+		backImage: mountedBackImage,
+		contextMenu: mountedContextMenu,
+		chatAction: mountedChatAction,
+		resizeAction: mountedResizeAction,
+		settingsAction: mountedSettingsAction,
+		closeWindowAction: mountedCloseWindowAction,
+		resizeOverlay: mountedResizeOverlay,
+		resizeScaleLabel,
+		saveResizeAction: mountedSaveResizeAction,
+		cancelResizeAction: mountedCancelResizeAction,
+		resizeHandles: mountedResizeHandles,
+		settingsPanel,
+		closeSettingsAction,
+		resetSettingsAction,
+		idleRestDelayInput,
+		idleRestDelayOutput,
+		restDurationInput,
+		restDurationOutput,
+		appearancePreviews,
+		appearanceStatusTexts,
+		appearanceInputs,
+		appearanceResetActions,
+	} = collectMountedPetAppElements(root);
 	let lastAppliedWindowLayout: LogicalSizeValue | null = null;
 	let pendingInitialWindowPosition = savedWindowPosition
 		? { ...savedWindowPosition }
@@ -1035,60 +638,19 @@ export function mountPetApp(
 	refreshVisualBounds(currentMode);
 
 	void runtime.dispatch({ type: "set-interactive", interactive: false });
-	void windowController.onFocusChanged(() => {});
-	void windowController.onMoved?.((position) => {
-		preferencesService.setPetWindowPosition(position);
-		void windowController.saveWindowOuterPosition?.(position);
+	attachPetWindowListeners({
+		windowController,
+		preferencesService,
+		runtime,
+		controlSurface,
+		maxPetScale,
+		shouldDeferNativeResizeCorrection,
+		getCurrentPetScale: () => currentPetScale,
+		getCurrentMode: () => currentMode,
+		setLastAppliedWindowLayout(layout) {
+			lastAppliedWindowLayout = layout;
+		},
+		applyPetScale,
+		refreshVisualBounds,
 	});
-	void windowController.onScaleChanged?.(() => {
-		applyPetScale(currentPetScale);
-		refreshVisualBounds(currentMode);
-		window.dispatchEvent(new Event("resize"));
-	});
-	void windowController.onResized?.((size) => {
-		if (!controlSurface.isResizeEditing()) {
-			return;
-		}
-
-		const activeResizeCorner = controlSurface.getActiveResizeCorner();
-		if (shouldDeferNativeResizeCorrection && activeResizeCorner) {
-			return;
-		}
-
-		const nextScale = resolvePetScaleFromWindowSize(size, maxPetScale, true);
-		controlSurface.syncResizePreviewScale(nextScale);
-
-		const expectedLayout = resolvePetWindowLayout(nextScale, true);
-		if (areLogicalSizesEqual(size, expectedLayout)) {
-			lastAppliedWindowLayout = expectedLayout;
-			return;
-		}
-
-		const correction =
-			activeResizeCorner && windowController.syncWindowSizeKeepingAnchor
-				? windowController.syncWindowSizeKeepingAnchor(
-						expectedLayout,
-						resolveResizeAnchorFromActiveCorner(activeResizeCorner),
-					)
-				: (windowController.syncWindowSizeKeepingCenter?.(expectedLayout) ??
-					windowController.syncWindowSizeKeepingBottomCenter(expectedLayout));
-
-		void correction
-			.catch(() => {})
-			.then(() => {
-				lastAppliedWindowLayout = expectedLayout;
-			});
-	});
-
-	window.addEventListener("storage", (event) => {
-		if (event.key && event.key !== PREFERENCES_KEY) {
-			return;
-		}
-
-		preferencesService.reloadFromStorage();
-	});
-
-	window.setInterval(() => {
-		void runtime.syncInteractivityFromCursor();
-	}, CURSOR_POLL_INTERVAL_MS);
 }
