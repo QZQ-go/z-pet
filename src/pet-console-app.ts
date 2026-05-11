@@ -44,7 +44,6 @@ import { getFreeActivityActionTemplateCatalog } from "./pet-applied-actions";
 import type { InstalledAssetRegistry } from "./pet-asset-registry";
 import type { BundledSystemGalleryItem } from "./pet-bundled-assets";
 import { createPetConsoleToastController } from "./pet-console-toast";
-import { openPetGalleryPreviewWindow } from "./pet-gallery-preview-window";
 import { collectGalleryAssetUsage } from "./pet-gallery-usage";
 import {
 	clampDividerPercent,
@@ -58,12 +57,9 @@ import {
 } from "./pet-preferences";
 import { createPetPreferencesService } from "./pet-preferences-service";
 import {
-	createGalleryDetailWindowOptions,
-	createGalleryItemId,
 	createSuiteScopedBundledGalleryItems,
 	createSuiteScopedGalleryItems,
 	createSystemGalleryItems,
-	formatGalleryItemName,
 	isDefaultPetSuite,
 	isPetConsoleSection,
 	PET_CONSOLE_SECTIONS,
@@ -101,6 +97,7 @@ import {
 	type PetActionEditorActionGroupFilter,
 } from "./console/action-editor";
 import { renderAiSettingsPanel } from "./console/ai-settings";
+import { mountGalleryPanelInteractions } from "./console/gallery-panel";
 import { mountSuitePanelInteractions } from "./console/suite-panel";
 import {
 	clampPetTraitScore,
@@ -179,31 +176,6 @@ function resolveStorage(
 
 	return createFallbackStorage();
 }
-function readFileAsDataUrl(file: File): Promise<string> {
-	return new Promise((resolve, reject) => {
-		const reader = new FileReader();
-
-		reader.addEventListener(
-			"load",
-			() => {
-				if (typeof reader.result === "string") {
-					resolve(reader.result);
-					return;
-				}
-
-				reject(new Error("Unsupported file reader result"));
-			},
-			{ once: true },
-		);
-		reader.addEventListener(
-			"error",
-			() => reject(reader.error ?? new Error("Failed to read image file")),
-			{ once: true },
-		);
-		reader.readAsDataURL(file);
-	});
-}
-
 function renderConsoleMarkup({
 	petScale,
 	idleRestDelayMs,
@@ -1590,166 +1562,40 @@ export function mountPetConsoleApp(
 			const galleryUploadInput = root.querySelector<HTMLInputElement>(
 				"[data-gallery-upload]",
 			);
-			const galleryPreviewActions = Array.from(
+			const previewActions = Array.from(
 				root.querySelectorAll<HTMLButtonElement>("[data-gallery-preview-open]"),
 			);
-			const galleryMenuTriggers = Array.from(
+			const menuTriggers = Array.from(
 				root.querySelectorAll<HTMLButtonElement>("[data-gallery-menu-trigger]"),
 			);
-			const galleryMenus = Array.from(
+			const menus = Array.from(
 				root.querySelectorAll<HTMLElement>("[data-gallery-menu]"),
 			);
-			const galleryMenuActions = Array.from(
+			const menuActions = Array.from(
 				root.querySelectorAll<HTMLButtonElement>("[data-gallery-action]"),
 			);
 			if (!galleryPanel) {
 				throw new Error("Console gallery controls failed to mount");
 			}
 
-			const syncGalleryMenuState = (): void => {
-				galleryMenuTriggers.forEach((trigger) => {
-					const targetId = trigger.dataset.galleryMenuTrigger;
-					trigger.setAttribute(
-						"aria-expanded",
-						targetId && openGalleryMenuId === targetId ? "true" : "false",
-					);
-				});
-
-				galleryMenus.forEach((menu) => {
-					menu.hidden = menu.dataset.galleryMenu !== openGalleryMenuId;
-				});
-			};
-
 			galleryRootEventsController = new AbortController();
-			const galleryRootSignal = galleryRootEventsController.signal;
-			const openGalleryDetailWindow = async (
-				itemId: string | null,
-			): Promise<void> => {
-				const galleryItem = findActionEditorPickerItemById(
-					createGalleryCatalog().allItems,
-					itemId,
-				);
-
-				if (!galleryItem) {
-					return;
-				}
-
-				openGalleryMenuId = null;
-				syncGalleryMenuState();
-				await openPetGalleryPreviewWindow(
-					createGalleryDetailWindowOptions(galleryItem, {
-						gallerySystemItemNames: preferences.gallerySystemItemNames,
-					}),
-				);
-			};
-
-			root.addEventListener(
-				"click",
-				(event) => {
-					const target = event.target;
-
-					if (!(target instanceof Element) || openGalleryMenuId === null) {
-						return;
-					}
-
-					if (
-						target.closest("[data-gallery-menu]") ||
-						target.closest("[data-gallery-menu-trigger]")
-					) {
-						return;
-					}
-
-					openGalleryMenuId = null;
-					syncGalleryMenuState();
+			mountGalleryPanelInteractions({
+				root,
+				signal: galleryRootEventsController.signal,
+				previewActions,
+				uploadInput: galleryUploadInput,
+				menuTriggers,
+				menus,
+				menuActions,
+				preferencesService,
+				applyLocalPreferenceUpdate,
+				getPreferences: () => preferences,
+				createGalleryCatalog,
+				getOpenGalleryMenuId: () => openGalleryMenuId,
+				setOpenGalleryMenuId: (menuId) => {
+					openGalleryMenuId = menuId;
 				},
-				{ signal: galleryRootSignal },
-			);
-
-			root.addEventListener(
-				"keydown",
-				(event) => {
-					if (event.key !== "Escape" || openGalleryMenuId === null) {
-						return;
-					}
-
-					openGalleryMenuId = null;
-					syncGalleryMenuState();
-				},
-				{ signal: galleryRootSignal },
-			);
-
-			galleryPreviewActions.forEach((action) => {
-				action.addEventListener("click", async () => {
-					await openGalleryDetailWindow(
-						action.dataset.galleryPreviewOpen ?? null,
-					);
-				});
-			});
-
-			galleryUploadInput?.addEventListener("change", async () => {
-				const files = Array.from(galleryUploadInput.files ?? []);
-
-				if (files.length === 0) {
-					return;
-				}
-
-				const nextGalleryItems = await Promise.all(
-					files.map(async (file) => ({
-						id: createGalleryItemId(),
-						name: formatGalleryItemName(file.name),
-						originalImageName:
-							file.name.trim().length > 0 ? file.name.trim() : "Uploaded image",
-						userImageName: "",
-						src: await readFileAsDataUrl(file),
-					})),
-				);
-
-				applyLocalPreferenceUpdate(() =>
-					preferencesService.setGalleryItems([
-						...preferences.galleryItems,
-						...nextGalleryItems,
-					]),
-				);
-				openGalleryMenuId = null;
-				galleryUploadInput.value = "";
-				syncMarkup();
-			});
-
-			galleryMenuTriggers.forEach((trigger) => {
-				trigger.addEventListener("click", () => {
-					const targetId = trigger.dataset.galleryMenuTrigger;
-
-					if (!targetId) {
-						return;
-					}
-
-					openGalleryMenuId = openGalleryMenuId === targetId ? null : targetId;
-					syncGalleryMenuState();
-				});
-			});
-
-			galleryMenuActions.forEach((action) => {
-				action.addEventListener("click", async () => {
-					const actionType = action.dataset.galleryAction;
-					if (actionType === "details") {
-						await openGalleryDetailWindow(action.dataset.galleryItemId ?? null);
-						return;
-					}
-
-					if (actionType === "delete") {
-						applyLocalPreferenceUpdate(() =>
-							preferencesService.deleteGalleryItem(
-								action.dataset.galleryItemId ?? "",
-							),
-						);
-						openGalleryMenuId = null;
-						syncMarkup();
-						return;
-					}
-
-					openGalleryMenuId = null;
-					syncGalleryMenuState();
-				});
+				syncMarkup,
 			});
 		}
 
