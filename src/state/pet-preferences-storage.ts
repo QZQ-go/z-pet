@@ -1,0 +1,82 @@
+import {
+  resolveActionEditorActionGroupSettingsValue,
+} from './pet-preferences-sanitizers';
+import {
+  synchronizeLocalAppStateInput,
+} from './pet-preferences-projection';
+import {
+  synchronizeSuiteLibraryInput,
+  type PetPreferencesCandidate,
+} from './pet-preferences-suite-library';
+import type {
+  PetPreferences,
+  PetPreferencesInput,
+  PetPreferencesLoadOptions,
+} from './pet-preferences-types';
+
+interface StoredPetPreferencesValue {
+  petScale?: unknown;
+  restConfig?: unknown;
+  idleRestDelayMs?: unknown;
+  restDurationMs?: unknown;
+  appearanceSources?: unknown;
+  appearanceRefs?: unknown;
+  actionEditorActionGroupSettings?: unknown;
+  actionGroups?: unknown;
+  createdActionGroups?: unknown;
+  removedActionEditorActionGroupIds?: unknown;
+  galleryItems?: unknown;
+  aiPersona?: unknown;
+  gallerySystemItemNames?: unknown;
+  dividerPercent?: unknown;
+  suiteLibrary?: unknown;
+  localAppState?: unknown;
+}
+
+export function parseStoredPetPreferencesCandidate(
+  rawValue: string,
+  options: PetPreferencesLoadOptions = {},
+): PetPreferencesCandidate | null {
+  try {
+    const parsed = JSON.parse(rawValue) as StoredPetPreferencesValue;
+
+    return {
+      petScale: parsed.petScale,
+      restConfig: parsed.restConfig ?? {
+        idleRestDelayMs: parsed.idleRestDelayMs,
+        restDurationMs: parsed.restDurationMs,
+      },
+      appearanceSources: parsed.appearanceSources,
+      appearanceRefs: parsed.appearanceRefs,
+      actionEditorActionGroupSettings: resolveActionEditorActionGroupSettingsValue(parsed),
+      actionGroups: parsed.actionGroups,
+      createdActionGroups: parsed.createdActionGroups,
+      removedActionEditorActionGroupIds: parsed.removedActionEditorActionGroupIds,
+      galleryItems: parsed.galleryItems,
+      aiPersona: parsed.aiPersona,
+      gallerySystemItemNames: parsed.gallerySystemItemNames,
+      dividerPercent: parsed.dividerPercent,
+      suiteLibrary: parsed.suiteLibrary,
+      localAppState: parsed.localAppState,
+      installedAssetRegistry: options.installedAssetRegistry,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function createPetPreferencesSaveCandidate(
+  preferences: PetPreferencesInput,
+  currentPreferences: PetPreferences,
+): PetPreferencesCandidate {
+  const createdActionGroups = preferences.createdActionGroups ?? currentPreferences.createdActionGroups;
+  const removedActionEditorActionGroupIds = preferences.removedActionEditorActionGroupIds ?? currentPreferences.removedActionEditorActionGroupIds ?? [];
+
+  return {
+    ...preferences,
+    createdActionGroups,
+    removedActionEditorActionGroupIds,
+    suiteLibrary: synchronizeSuiteLibraryInput(preferences, createdActionGroups, removedActionEditorActionGroupIds),
+    localAppState: synchronizeLocalAppStateInput(preferences, currentPreferences.localAppState),
+  };
+}
