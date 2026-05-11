@@ -1,6 +1,6 @@
 # Codebase Organization
 
-> 状态：planned
+> 状态：doing
 > 维护人：qzq
 > 最后更新：2026-05-11
 > 更新触发：`src/` 或 `src-tauri/src/` 的目录重组、入口装配层拆分、巨型模块下沉、测试组织变化、代码地图失效
@@ -17,7 +17,7 @@
 
 - `src/pet-console-app.ts` 已经同时承担控制台 UI、authoring 表面、gallery、AI 设置、套组导入导出和大量 render helper
 - `src/pet-preferences.ts` 同时承担持久化 schema、sanitize、default、migration、suite library、gallery 和 package 归档相关职责
-- `src/main.ts` 仍然承担 view 路由、懒加载、安装素材注册和多个 bootstrap 分支
+- `src/main.ts` 第一轮已收口为视图路由入口，不再直接承接各业务分支，但后续仍可继续压薄
 - `src-tauri/src/lib.rs` 同时承接窗口状态、app data asset、suite package、gallery reimport、AI credential 和 connection test 命令
 - 对应测试也跟着长成巨型文件，尤其是控制台、应用装配和偏好设置相关测试
 
@@ -52,7 +52,7 @@ src/
 建议方向：
 
 - `src/main.ts` 只保留 view router
-- 共享的 bootstrap timeout / lazy load helper 收进单独模块
+- 共享的 bootstrap timeout / default pet context 已收进 `src/bootstrap/`
 - `view=console`、`view=chat`、`view=gallery-preview`、默认主窗口各自有明确的 bootstrap 入口
 
 这样可以先把“启动规则”和“业务实现”分开，后续迁移不会影响入口语义。
@@ -115,6 +115,13 @@ src/
 当前可以被当作迁移锚点的主要文件是：
 
 - `src/main.ts`
+- `src/bootstrap/bootstrap-timeout.ts`
+- `src/bootstrap/default-pet-context.ts`
+- `src/bootstrap/main-pet-view.ts`
+- `src/bootstrap/console-view.ts`
+- `src/bootstrap/chat-view.ts`
+- `src/bootstrap/gallery-preview-view.ts`
+- `src/bootstrap/playground-view.ts`
 - `src/pet-app.ts`
 - `src/pet-console-app.ts`
 - `src/pet-preferences.ts`

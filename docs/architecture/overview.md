@@ -23,13 +23,13 @@
 
 ## 主链路
 
-`index.html` -> `src/main.ts` -> 根据 `view` 参数选择：
+`index.html` -> `src/main.ts` -> `src/bootstrap/*-view.ts` -> 根据 `view` 参数选择：
 
 - 无 `view`：进入 `src/pet-app.ts`，作为主桌宠窗口装配入口
-- `view=console`：进入 `src/pet-console-app.ts`，作为独立控制台窗口装配入口
-- `view=chat`：进入 `src/pet-chat-app.ts`，作为 AI 聊天窗口装配入口；它消费 `AI Gateway` 输出的规范化聊天事件，不拥有 provider、凭据或运行时动作调度
-- `view=gallery-preview`：进入 `src/pet-gallery-preview-app.ts`，作为独立图库预览入口；它只承接图库图片详情、缩放、命名编辑与跨窗口同步
-- `view=playground`：进入 `src/pet-playground-app.ts`，作为浏览器隔离的 UI / demo 试验场；它不是正式桌宠运行时或长期 authoring 表面，不能反向定义 runtime、suite、preferences 或 control surface 的 canonical contract
+- `view=console`：进入 `src/bootstrap/console-view.ts`，再装配 `src/pet-console-bootstrap.ts` / `src/pet-console-app.ts`，作为独立控制台窗口装配入口
+- `view=chat`：进入 `src/bootstrap/chat-view.ts`，再装配 `src/pet-chat-bootstrap.ts` / `src/pet-chat-app.ts`，作为 AI 聊天窗口装配入口；它消费 `AI Gateway` 输出的规范化聊天事件，不拥有 provider、凭据或运行时动作调度
+- `view=gallery-preview`：进入 `src/bootstrap/gallery-preview-view.ts`，再装配 `src/pet-gallery-preview-app.ts`，作为独立图库预览入口；它只承接图库图片详情、缩放、命名编辑与跨窗口同步
+- `view=playground`：进入 `src/bootstrap/playground-view.ts`，再装配 `src/pet-playground-app.ts`，作为浏览器隔离的 UI / demo 试验场；它不是正式桌宠运行时或长期 authoring 表面，不能反向定义 runtime、suite、preferences 或 control surface 的 canonical contract
 
 主桌宠窗口内部会把控制入口、应用状态、运行时、窗口控制器与视觉框架控制器组合起来；独立控制台窗口则以应用状态 / 偏好设置边界中整理出的当前激活套组为共享配置来源，负责当前桌宠长期定制，并承接动作组层级当前稳定开放的编辑范围：素材、时长与动作模板。AI 聊天、图库预览和 playground 都是辅助入口：前两者是可由主窗口或控制台打开的独立 surface，playground 仅服务开发期隔离验证。
 
@@ -122,7 +122,7 @@
 
 ## 关键依赖规则
 
-- `src/main.ts` 只负责入口选择，不承担业务决策；新增 `view` 必须在本总览中说明长期边界，尤其要区分正式 surface、辅助 surface 与开发期 playground
+- `src/main.ts` 只负责入口选择，不承担业务决策；新增 `view` 先在 `src/bootstrap/` 形成明确入口，再在本总览中说明长期边界，尤其要区分正式 surface、辅助 surface 与开发期 playground
 - `App State / Preferences` 负责共享配置的读写、默认值、套组数据空间与跨窗口同步边界
 - `Pet Runtime` 决定模式、动作、休息循环和素材切换
 - `Control Surface` 只表达命令、导航和 authoring 入口，不直接决定桌宠内部行为或整体行为主线
@@ -133,7 +133,8 @@
 
 ### 入口与装配
 
-- `src/main.ts`：按 `view` 切换主桌宠、控制台、AI 聊天、图库预览与浏览器 playground
+- `src/main.ts`：只做 `view` 路由，把主桌宠、控制台、AI 聊天、图库预览与浏览器 playground 分派到对应 `src/bootstrap/*-view.ts`
+- `src/bootstrap/*.ts`：入口装配层，收口 view 路由后的延迟加载、共享上下文与辅助参数
 - `src/pet-app.ts`：主桌宠的组合根，负责连接运行时、控制入口、窗口控制、视觉框架控制器与偏好设置回流
 - `src/pet-console-app.ts`：独立控制台界面，作为当前默认的长期 authoring 表面，负责动作组层级的稳定编辑投影与对共享偏好设置的写回
 - `src/pet-chat-app.ts`：AI 聊天窗口 UI，作为聊天 surface 消费规范化聊天事件；provider、凭据和连接诊断边界仍归 `AI Gateway` 与控制台 AI 设置承接
@@ -210,7 +211,7 @@
 - `src/pet-preferences.ts` 保留聚合入口，但内部职责逐步拆开
 - `src-tauri/src/lib.rs` 按 command domain 拆文件
 
-更完整的拆分建议、推荐目录形状和迁移顺序见 `docs/architecture/codebase-organization.planned.md`。
+更完整的拆分建议、推荐目录形状和迁移顺序见 `docs/architecture/codebase-organization.doing.md`。
 
 ## Unified Action Item Baseline
 

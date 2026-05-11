@@ -65,7 +65,7 @@
 - 适合第一次了解项目时阅读
 - 聚焦总览、主依赖关系和核心代码入口，包括 `src/main.ts` 中主桌宠、控制台、AI 聊天、图库预览与浏览器 playground 的 `view` 分流边界
 
-#### [codebase-organization.planned.md](./codebase-organization.planned.md)
+#### [codebase-organization.doing.md](./codebase-organization.doing.md)
 
 回答“当项目继续增长时，代码和目录应该如何按职责重新分组”。
 
