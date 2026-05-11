@@ -1,8 +1,4 @@
-import {
-	type AiConnectionDiagnostic,
-	getAiConnectionEndpointKind,
-	redactAiConnectionBaseURL,
-} from "./ai/ai-connection-diagnostic";
+import type { AiConnectionDiagnostic } from "./ai/ai-connection-diagnostic";
 import {
 	type AiCredentialStore,
 	createMemoryAiCredentialStore,
@@ -17,7 +13,6 @@ import {
 	type AiSettingsSnapshot,
 	type AiSettingsStore,
 	createStorageAiSettingsStore,
-	sanitizeAiSettingsSnapshot,
 } from "./ai/ai-settings-store";
 import { createTauriAiTextStreamRunner } from "./ai/ai-tauri-text-chat-runner";
 import {
@@ -95,23 +90,20 @@ import {
 	type PetActionEditorActionGroupFilter,
 } from "./console/action-editor";
 import { renderAiSettingsPanel } from "./console/ai-settings";
+import { mountAiSettingsPanelInteractions } from "./console/ai-settings-panel";
 import {
 	mountDividerPanelInteractions,
 	syncDividerPanel as syncConsoleDividerPanel,
 } from "./console/divider-panel";
 import { mountGalleryPanelInteractions } from "./console/gallery-panel";
 import { mountParametersPanelInteractions } from "./console/parameters-panel";
+import { mountTraitsPanelInteractions } from "./console/traits-panel";
 import { mountSuitePanelInteractions } from "./console/suite-panel";
 import {
-	clampPetTraitScore,
-	createPetAiPersonaFromTraitsDraft,
 	createPetTraitsDraftFromPersona,
-	PET_TRAIT_DIMENSIONS,
 	renderPetTraitsPanel,
 	resolvePetTraitsDisplayName,
 	resolvePetTraitsDominantSummary,
-	resolvePetTraitsPreferencePreview,
-	type PetTraitDimension,
 	type PetTraitsDraft,
 } from "./console/persona";
 import { escapeHtml, formatDuration } from "./console/rendering";
@@ -973,371 +965,40 @@ export function mountPetConsoleApp(
 		});
 
 		if (activeSection === "traits") {
-			const nameInput = root.querySelector<HTMLInputElement>(
-				'[data-traits-setting="name"]',
-			);
-			const speciesInput = root.querySelector<HTMLInputElement>(
-				'[data-traits-setting="species"]',
-			);
-			const roleInput = root.querySelector<HTMLInputElement>(
-				'[data-traits-setting="role"]',
-			);
-			const shortDescriptionInput = root.querySelector<HTMLTextAreaElement>(
-				'[data-traits-setting="shortDescription"]',
-			);
-			const relationshipInput = root.querySelector<HTMLTextAreaElement>(
-				'[data-traits-setting="relationshipToUser"]',
-			);
-			const boundariesInput = root.querySelector<HTMLTextAreaElement>(
-				'[data-traits-setting="boundaries"]',
-			);
-			const speechToneInput = root.querySelector<HTMLInputElement>(
-				'[data-traits-setting="speechTone"]',
-			);
-			const catchphrasesInput = root.querySelector<HTMLTextAreaElement>(
-				'[data-traits-setting="catchphrases"]',
-			);
-			const exampleLinesInput = root.querySelector<HTMLTextAreaElement>(
-				'[data-traits-setting="exampleLines"]',
-			);
-			const memorySummaryInput = root.querySelector<HTMLTextAreaElement>(
-				'[data-traits-setting="memorySummary"]',
-			);
-			const preferredEmotionsInput = root.querySelector<HTMLTextAreaElement>(
-				'[data-traits-setting="preferredEmotions"]',
-			);
-			const actionBiasesInput = root.querySelector<HTMLTextAreaElement>(
-				'[data-traits-setting="actionBiases"]',
-			);
-			const responseLengthSelect = root.querySelector<HTMLSelectElement>(
-				'[data-traits-setting="responseLength"]',
-			);
-			const personalityInputs = Object.fromEntries(
-				PET_TRAIT_DIMENSIONS.map((trait) => [
-					trait.id,
-					root.querySelector<HTMLInputElement>(
-						`[data-traits-setting="${trait.id}"]`,
-					),
-				]),
-			) as Record<PetTraitDimension, HTMLInputElement | null>;
-
-			if (
-				!nameInput ||
-				!speciesInput ||
-				!roleInput ||
-				!shortDescriptionInput ||
-				!relationshipInput ||
-				!boundariesInput ||
-				!speechToneInput ||
-				!catchphrasesInput ||
-				!exampleLinesInput ||
-				!memorySummaryInput ||
-				!preferredEmotionsInput ||
-				!actionBiasesInput ||
-				!responseLengthSelect ||
-				PET_TRAIT_DIMENSIONS.some((trait) => !personalityInputs[trait.id])
-			) {
-				throw new Error("Console pet traits controls failed to mount");
-			}
-
-			const syncTraitsPanel = (): void => {
-				traitsDraft = {
-					name: nameInput.value,
-					species: speciesInput.value,
-					role: roleInput.value,
-					shortDescription: shortDescriptionInput.value,
-					relationshipToUser: relationshipInput.value,
-					boundaries: boundariesInput.value,
-					speechTone: speechToneInput.value,
-					catchphrases: catchphrasesInput.value,
-					exampleLines: exampleLinesInput.value,
-					memorySummary: memorySummaryInput.value,
-					preferredEmotions: preferredEmotionsInput.value,
-					actionBiases: actionBiasesInput.value,
-					responseLength:
-						responseLengthSelect.value === "short" ||
-						responseLengthSelect.value === "medium" ||
-						responseLengthSelect.value === "long"
-							? responseLengthSelect.value
-							: "",
-					personality: PET_TRAIT_DIMENSIONS.reduce<
-						Record<PetTraitDimension, number>
-					>(
-						(nextPersonality, trait) => {
-							nextPersonality[trait.id] = clampPetTraitScore(
-								Number(personalityInputs[trait.id]?.value ?? 50),
-							);
-							return nextPersonality;
-						},
-						{
-							gentle: 50,
-							sharp: 50,
-							humor: 50,
-							talkative: 50,
-						},
-					),
-				};
-				applyLocalPreferenceUpdate(() =>
-					preferencesService.setActiveSuitePersona(
-						createPetAiPersonaFromTraitsDraft(
-							traitsDraft,
-							preferences.aiPersona ?? createDefaultPetAiPersona(),
-						),
-					),
-				);
-
-				const nameDisplay = root.querySelector<HTMLElement>(
-					'[data-traits-display="name"]',
-				);
-				const toneDisplay = root.querySelector<HTMLElement>(
-					'[data-traits-display="tone"]',
-				);
-				const preferenceDisplay = root.querySelector<HTMLElement>(
-					'[data-traits-display="preference"]',
-				);
-
-				if (nameDisplay) {
-					nameDisplay.textContent = resolvePetTraitsDisplayName(traitsDraft);
-				}
-
-				if (toneDisplay) {
-					toneDisplay.textContent =
-						resolvePetTraitsDominantSummary(traitsDraft);
-				}
-
-				if (preferenceDisplay) {
-					preferenceDisplay.textContent =
-						resolvePetTraitsPreferencePreview(traitsDraft);
-				}
-
-				PET_TRAIT_DIMENSIONS.forEach((trait) => {
-					const output = root.querySelector<HTMLOutputElement>(
-						`[data-traits-output="${trait.id}"]`,
-					);
-
-					if (output) {
-						output.textContent = String(traitsDraft.personality[trait.id]);
-					}
-				});
-			};
-
-			nameInput.addEventListener("input", syncTraitsPanel);
-			speciesInput.addEventListener("input", syncTraitsPanel);
-			roleInput.addEventListener("input", syncTraitsPanel);
-			shortDescriptionInput.addEventListener("input", syncTraitsPanel);
-			relationshipInput.addEventListener("input", syncTraitsPanel);
-			boundariesInput.addEventListener("input", syncTraitsPanel);
-			speechToneInput.addEventListener("input", syncTraitsPanel);
-			catchphrasesInput.addEventListener("input", syncTraitsPanel);
-			exampleLinesInput.addEventListener("input", syncTraitsPanel);
-			memorySummaryInput.addEventListener("input", syncTraitsPanel);
-			preferredEmotionsInput.addEventListener("input", syncTraitsPanel);
-			actionBiasesInput.addEventListener("input", syncTraitsPanel);
-			responseLengthSelect.addEventListener("input", syncTraitsPanel);
-			responseLengthSelect.addEventListener("change", syncTraitsPanel);
-			PET_TRAIT_DIMENSIONS.forEach((trait) => {
-				personalityInputs[trait.id]?.addEventListener("input", syncTraitsPanel);
+			mountTraitsPanelInteractions({
+				root,
+				preferencesService,
+				applyLocalPreferenceUpdate,
+				getPreferences: () => preferences,
+				initialTraitsDraft: traitsDraft,
+				setTraitsDraft: (nextTraitsDraft) => {
+					traitsDraft = nextTraitsDraft;
+				},
 			});
 		}
 
 		if (activeSection === "ai") {
-			const providerSelect = root.querySelector<HTMLSelectElement>(
-				'[data-ai-setting="providerId"]',
-			);
-			const modelInput = root.querySelector<HTMLInputElement>(
-				'[data-ai-setting="modelId"]',
-			);
-			const baseUrlInput = root.querySelector<HTMLInputElement>(
-				'[data-ai-setting="baseURL"]',
-			);
-			const apiKeyInput = root.querySelector<HTMLInputElement>(
-				"[data-ai-credential-input]",
-			);
-			const saveConfigurationAction = root.querySelector<HTMLButtonElement>(
-				"[data-ai-configuration-save]",
-			);
-			const activateConfigurationActions = Array.from(
-				root.querySelectorAll<HTMLButtonElement>(
-					"[data-ai-configuration-activate]",
-				),
-			);
-			const deleteConfigurationActions = Array.from(
-				root.querySelectorAll<HTMLButtonElement>(
-					"[data-ai-configuration-delete]",
-				),
-			);
-			const testConfigurationActions = Array.from(
-				root.querySelectorAll<HTMLButtonElement>(
-					"[data-ai-configuration-test]",
-				),
-			);
-
-			if (
-				!providerSelect ||
-				!modelInput ||
-				!apiKeyInput ||
-				!saveConfigurationAction
-			) {
-				throw new Error("Console AI settings controls failed to mount");
-			}
-
-			const readAiSettingsFormDraft = (): AiSettingsSnapshot =>
-				sanitizeAiSettingsSnapshot({
-					providerId: providerSelect.value,
-					modelId: modelInput.value,
-					baseURL: baseUrlInput?.value,
-				});
-
-			const syncAiSettingsFormDraft = (): void => {
-				aiSettingsFormDraft = readAiSettingsFormDraft();
-				aiConnectionDiagnostic = null;
-			};
-
-			providerSelect.addEventListener("change", () => {
-				const nextProvider = listAiProviders().find(
-					(candidate) => candidate.id === providerSelect.value,
-				);
-
-				if (
-					nextProvider &&
-					nextProvider.id !== aiSettingsFormDraft.providerId
-				) {
-					modelInput.value = nextProvider.defaultModelId;
-				}
-
-				syncAiSettingsFormDraft();
-				syncMarkup();
-			});
-			modelInput.addEventListener("input", syncAiSettingsFormDraft);
-			baseUrlInput?.addEventListener("input", syncAiSettingsFormDraft);
-
-			saveConfigurationAction.addEventListener("click", () => {
-				const showSaveFailureToast = (): void => {
-					toastController.show({
-						title: "AI 配置保存失败",
-						message: "本机 key 暂时无法写入，请检查凭据存储权限后重试。",
-					});
-				};
-
-				let savedConfiguration: AiSettingsConfiguration;
-				let saveCredential: Promise<void>;
-
-				try {
-					savedConfiguration = aiSettingsStore.saveConfiguration(
-						readAiSettingsFormDraft(),
-					);
-					const apiKey = apiKeyInput.value.trim();
-					saveCredential =
-						apiKey.length > 0
-							? Promise.resolve(
-									aiCredentialStore.setCredential(
-										savedConfiguration.providerId,
-										apiKey,
-									),
-								)
-							: Promise.resolve();
-				} catch {
-					showSaveFailureToast();
-					return;
-				}
-
-				void saveCredential
-					.then(() => {
-						aiSettings = aiSettingsStore.getSnapshot();
-						aiSettingsFormDraft = { ...aiSettings };
-						apiKeyInput.value = "";
-						aiConnectionDiagnostic = null;
-						syncMarkup();
-						toastController.show({
-							title: "AI 配置已保存",
-							message: "已更新默认 provider、模型和本机 key 状态。",
-							tone: "success",
-						});
-					})
-					.catch(showSaveFailureToast);
-			});
-
-			activateConfigurationActions.forEach((action) => {
-				action.addEventListener("click", () => {
-					const configurationId = action.dataset.aiConfigurationActivate;
-
-					if (!configurationId) {
-						return;
-					}
-
-					aiSettingsStore.activateConfiguration(configurationId);
-					aiSettings = aiSettingsStore.getSnapshot();
-					aiSettingsFormDraft = { ...aiSettings };
-					aiConnectionDiagnostic = null;
-					syncMarkup();
-				});
-			});
-
-			deleteConfigurationActions.forEach((action) => {
-				action.addEventListener("click", () => {
-					const configurationId = action.dataset.aiConfigurationDelete;
-
-					if (!configurationId) {
-						return;
-					}
-
-					aiSettingsStore.deleteConfiguration(configurationId);
-					aiSettings = aiSettingsStore.getSnapshot();
-					aiSettingsFormDraft = { ...aiSettings };
-					aiConnectionDiagnostic = null;
-					syncMarkup();
-				});
-			});
-
-			testConfigurationActions.forEach((action) => {
-				action.addEventListener("click", () => {
-					if (isTestingAiConnection) {
-						return;
-					}
-
-					const configurationId = action.dataset.aiConfigurationTest;
-					const configuration = aiSettingsStore
-						.getConfigurations()
-						.find((candidate) => candidate.id === configurationId);
-
-					if (!configuration) {
-						return;
-					}
-
-					isTestingAiConnection = true;
-					syncMarkup();
-					const connectionTestSnapshot: AiSettingsSnapshot = {
-						providerId: configuration.providerId,
-						modelId: configuration.modelId,
-					};
-
-					if (configuration.baseURL) {
-						connectionTestSnapshot.baseURL = configuration.baseURL;
-					}
-
-					void aiConnectionTester(connectionTestSnapshot)
-						.then((diagnostic) => {
-							aiConnectionDiagnostic = diagnostic;
-						})
-						.catch(() => {
-							aiConnectionDiagnostic = {
-								ok: false,
-								providerId: configuration.providerId,
-								modelId: configuration.modelId,
-								baseURL: redactAiConnectionBaseURL(configuration.baseURL),
-								endpointKind: getAiConnectionEndpointKind(
-									configuration.providerId,
-									configuration.modelId,
-								),
-								credentialSource: "missing",
-								errorKind: "provider-unavailable",
-							};
-						})
-						.finally(() => {
-							isTestingAiConnection = false;
-							syncMarkup();
-						});
-				});
+			mountAiSettingsPanelInteractions({
+				root,
+				aiSettingsStore,
+				aiCredentialStore,
+				aiConnectionTester,
+				initialAiSettingsFormDraft: aiSettingsFormDraft,
+				initialIsTestingAiConnection: isTestingAiConnection,
+				setAiSettings: (nextAiSettings) => {
+					aiSettings = nextAiSettings;
+				},
+				setAiSettingsFormDraft: (nextAiSettingsFormDraft) => {
+					aiSettingsFormDraft = nextAiSettingsFormDraft;
+				},
+				setAiConnectionDiagnostic: (nextAiConnectionDiagnostic) => {
+					aiConnectionDiagnostic = nextAiConnectionDiagnostic;
+				},
+				setIsTestingAiConnection: (nextIsTestingAiConnection) => {
+					isTestingAiConnection = nextIsTestingAiConnection;
+				},
+				syncMarkup,
+				toastController,
 			});
 		}
 

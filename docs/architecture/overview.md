@@ -139,11 +139,13 @@
 - `src/pet-console-app.ts`：独立控制台界面的交互装配入口，作为当前默认的长期 authoring 表面，负责动作组层级的稳定编辑投影、事件绑定与对共享偏好设置的写回
 - `src/console/action-editor.ts`：控制台动作编辑面板 helper，承接动作组列表卡片、图片 picker、创建动作组表单、picker / 列表交互、once preview 生命周期和局部 view model / panel state 推导
 - `src/console/ai-settings.ts`：控制台 AI 设置面板 HTML helper，负责 provider / 模型 / 本机凭据状态 / 连接诊断的界面投影
+- `src/console/ai-settings-panel.ts`：控制台 AI 设置面板交互 helper，承接 provider / 模型草稿、配置保存 / 激活 / 删除、连接测试与本机 key 写入入口
 - `src/console/divider-panel.ts`：控制台高级分割线面板交互 helper，承接预览拖拽、键盘调整、ARIA 标签同步与拖拽清理
 - `src/console/gallery-panel.ts`：控制台图库面板交互 helper，承接图库详情预览、上传、删除与菜单收合
 - `src/console/panels.ts`：控制台套组、图库、导航、指标与动作预览等面板级 HTML / view model helper
 - `src/console/parameters-panel.ts`：控制台节奏参数面板交互 helper，承接休息节奏滑杆、提交 toast 与恢复默认入口
 - `src/console/persona.ts`：控制台桌宠属性面板 helper，承接 AI persona 与 traits draft 的双向转换、性格摘要与 traits 面板渲染
+- `src/console/traits-panel.ts`：控制台桌宠属性面板交互 helper，承接 traits 控件读写、AI persona 写回与面板摘要同步
 - `src/console/rendering.ts`：控制台共享的 HTML escape 与时长格式化等基础渲染辅助
 - `src/console/suite-panel.ts`：控制台套组面板交互 helper，承接套组导入、导出、切换、删除确认与菜单收合
 - `src/console/suite-package-actions.ts`：控制台默认 `.zpet` 套组包导入导出适配与浏览器下载 helper
@@ -184,9 +186,11 @@
 - `src/pet-app.ts`：把主窗口控制入口接到运行时与共享配置
 - `src/pet-console-app.ts`：独立控制台窗口的长期 authoring 交互装配
 - `src/console/action-editor.ts`：控制台动作编辑面板的卡片、picker、创建动作组、列表交互与 preview 生命周期 helper
+- `src/console/ai-settings-panel.ts`：控制台 AI 设置面板保存、切换、删除与连接测试交互 helper
 - `src/console/gallery-panel.ts`：控制台图库面板预览、上传、删除与菜单交互 helper
 - `src/console/panels.ts`：控制台 suite / gallery / nav / metrics 等已下沉的面板渲染 helper
 - `src/console/suite-panel.ts`：控制台套组面板导入 / 导出 / 切换 / 删除交互 helper
+- `src/console/traits-panel.ts`：控制台桌宠属性面板控件读写和 AI persona 写回 helper
 - `src/pet-chat-app.ts`：AI 聊天窗口 UI，消费规范化聊天事件
 - `src/pet-chat-ai-responder.ts`：聊天 UI 到 AI Gateway 的 responder 适配层
 - `src/pet-chat-history-store.ts`：聊天历史的本地持久化编解码、sanitize、版本化 snapshot 与 Storage 边界；只保存用户可见消息和低敏元数据，不保存凭据或 provider 原始响应
@@ -224,7 +228,7 @@
 这件事的目标不是改架构方向，而是把已经确认的边界搬进目录结构里：
 
 - `src/main.ts` 继续变薄，只保留入口路由
-- `src/pet-console-app.ts` 已开始作为最优先拆分对象按控制台 surface 下沉；当前已形成 `src/console/panels.ts`、`src/console/action-editor.ts`、`src/console/ai-settings.ts`、`src/console/gallery-panel.ts`、`src/console/persona.ts`、`src/console/rendering.ts`、`src/console/suite-panel.ts` 与 `src/console/suite-package-actions.ts`，后续继续拆剩余事件绑定
+- `src/pet-console-app.ts` 已开始作为最优先拆分对象按控制台 surface 下沉；当前已形成 `src/console/panels.ts`、`src/console/action-editor.ts`、`src/console/ai-settings.ts`、`src/console/ai-settings-panel.ts`、`src/console/divider-panel.ts`、`src/console/gallery-panel.ts`、`src/console/parameters-panel.ts`、`src/console/persona.ts`、`src/console/traits-panel.ts`、`src/console/rendering.ts`、`src/console/suite-panel.ts` 与 `src/console/suite-package-actions.ts`，后续继续拆剩余事件绑定
 - `src/pet-preferences.ts` 保留聚合入口；类型 / 常量已下沉到 `src/pet-preferences-types.ts`，preferences service 的 suite 状态 helper 已下沉到 `src/pet-preferences-service-state.ts`
 - `src-tauri/src/lib.rs` 按 command domain 拆文件
 
