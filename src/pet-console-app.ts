@@ -16,9 +16,7 @@ import {
 } from "./ai/ai-settings-store";
 import { createTauriAiTextStreamRunner } from "./ai/ai-tauri-text-chat-runner";
 import {
-	createDefaultPetActionEditorSuiteActionGroups,
 	createDesktopPetActionEditorModel,
-	type PetActionEditorActionGroup,
 	type PetActionEditorCreatedActionGroupInput,
 	type PetActionEditorSuiteActionGroupInput,
 	type PetActionGroupSetting,
@@ -35,18 +33,14 @@ import {
 	applySavedAppearanceSources,
 	createSuiteScopedAppearanceSources,
 } from "./pet-appearance-preferences";
-import { getFreeActivityActionTemplateCatalog } from "./pet-applied-actions";
 import type { InstalledAssetRegistry } from "./pet-asset-registry";
 import type { BundledSystemGalleryItem } from "./pet-bundled-assets";
 import { createPetConsoleToastController } from "./pet-console-toast";
 import { collectGalleryAssetUsage } from "./pet-gallery-usage";
 import {
-	clampRestDurationMs,
 	loadPetPreferences,
-	type PetGalleryItem,
 	type PetSuiteLibrary,
 	PREFERENCES_KEY,
-	savePetPreferences,
 } from "./pet-preferences";
 import { createPetPreferencesService } from "./pet-preferences-service";
 import {
@@ -62,33 +56,25 @@ import {
 	renderPetSuitePanel,
 	renderSuiteDeleteConfirmation,
 	resolveActivePetSuite,
-	resolveGalleryItemLabel,
 	shouldHideUserGalleryDuplicateSystemItem,
 	type PetConsoleSection,
-	type PetSystemGalleryItem,
 } from "./console/panels";
 import {
-	createActionEditorCreatedActionGroupId,
 	createActionEditorOncePreviewLifecycleController,
-	createActionEditorPickerItems,
-	findActionEditorPickerItemById,
-	formatActionEditorActionSummaryMeta,
-	getCustomActionGroupSlotOptions,
-	mountActionEditorActionGroupListInteractions,
-	mountActionEditorPickerInteractions,
 	renderActionEditorActionCardList,
 	renderActionEditorPickerPage,
 	renderCustomActionGroupForm,
 	renderCustomActionGroupImagePickerPage,
-	resolveActionEditorActionGroupPanelState,
-	resolveActionEditorPickerAppliedItemIdBySrc,
-	resolveActionEditorPickerDefaultCurrentItemId,
-	resolveActionEditorPickerGalleryMembership,
-	resolveActionEditorPickerItemAssetRef,
-	resolveActionEditorPickerViewModel,
 	type CustomActionGroupDraft,
 	type PetActionEditorActionGroupFilter,
 } from "./console/action-editor";
+import {
+	createActionEditorGalleryCatalog,
+	createDefaultActionEditorPanelState,
+	mountActionEditorPanelInteractions,
+	resetActionEditorPickerState,
+	type PetActionEditorAssetsPage,
+} from "./console/action-editor-panel";
 import { renderAiSettingsPanel } from "./console/ai-settings";
 import { mountAiSettingsPanelInteractions } from "./console/ai-settings-panel";
 import {
@@ -115,12 +101,6 @@ import {
 } from "./console/suite-package-actions";
 
 export { downloadSuitePackageArchive } from "./console/suite-package-actions";
-
-type PetActionEditorAssetsPage =
-	| "list"
-	| "picker"
-	| "create-group"
-	| "create-group-picker";
 
 interface MountPetConsoleAppOptions {
 	appearance: PetAppearanceConfig;
@@ -565,24 +545,16 @@ export function mountPetConsoleApp(
 	let activeSection: PetConsoleSection = isPetConsoleSection(initialSection)
 		? initialSection
 		: "overview";
-	let activeActionEditorAssetsPage: PetActionEditorAssetsPage = "list";
-	let activeActionEditorPickerActionGroupId: string | null = null;
-	let activeActionEditorActionGroupFilter: PetActionEditorActionGroupFilter =
-		"all";
-	let activeActionEditorActionGroupPage = 1;
-	let actionEditorPickerSearchQuery = "";
-	let actionEditorPickerCurrentItemId: string | null = null;
-	let customActionGroupDraft: CustomActionGroupDraft | null = null;
+	const actionEditorPanelState = createDefaultActionEditorPanelState();
 	let openGalleryMenuId: string | null = null;
 	let openSuiteMenuId: string | null = null;
-	let openActionGroupMenuId: string | null = null;
 	let pendingDeleteSuiteId: string | null = null;
 	let traitsDraft = createPetTraitsDraftFromPersona(
 		preferences.aiPersona ?? createDefaultPetAiPersona(),
 	);
 	let galleryRootEventsController: AbortController | null = null;
 	let suiteRootEventsController: AbortController | null = null;
-	let actionGroupMenuRootEventsController: AbortController | null = null;
+	let actionEditorPanelRootEventsController: AbortController | null = null;
 	let isExportingSuitePackage = false;
 	let isImportingSuitePackage = false;
 	const actionEditorOncePreviewLifecycle =
@@ -634,12 +606,6 @@ export function mountPetConsoleApp(
 		}
 	}
 
-	function resetActionEditorPickerState(): void {
-		activeActionEditorPickerActionGroupId = null;
-		actionEditorPickerSearchQuery = "";
-		actionEditorPickerCurrentItemId = null;
-	}
-
 	function getAiModelOptions(
 		providerId: AiTextStreamProviderId,
 	): readonly string[] {
@@ -649,115 +615,18 @@ export function mountPetConsoleApp(
 		);
 	}
 
-	function createDefaultCustomActionGroupDraft(): CustomActionGroupDraft {
-		const actionEditorModel = createDesktopPetActionEditorModel({
-			appearanceSources: preferences.appearanceSources,
-			actionGroupSettings: preferences.actionEditorActionGroupSettings,
-			actionGroups: preferences.actionGroups,
-			createdActionGroups: preferences.createdActionGroups,
-			removedActionEditorActionGroupIds:
-				preferences.removedActionEditorActionGroupIds ?? [],
-		});
-		const slotOptions = getCustomActionGroupSlotOptions(
-			actionEditorModel.actionGroups,
-			preferences.actionEditorActionGroupSettings,
-		);
-		const initialActionGroup = slotOptions[0];
-		const visualSlot = initialActionGroup?.slot ?? "rest-phone";
-		const pickerCatalog = createActionEditorPickerCatalog();
-		const initialImageItem = pickerCatalog.allItems[0] ?? null;
-		const selectedAppliedActionId =
-			initialActionGroup?.editable.selectedAppliedActionId ??
-			getFreeActivityActionTemplateCatalog()[0]?.reviewActionId ??
-			null;
-
-		return {
-			name: initialActionGroup
-				? `${initialActionGroup.definition.name} 副本`
-				: "新增动作组",
-			visualSlot,
-			imageItemId: initialImageItem?.id ?? null,
-			imageSrc: initialImageItem?.src ?? "",
-			durationMs: initialActionGroup?.editable.durationMs ?? 5_000,
-			selectedAppliedActionId,
-		};
-	}
-
-	function openActionEditorPickerForActionGroup(actionGroupId: string): void {
-		activeActionEditorAssetsPage = "picker";
-		activeActionEditorPickerActionGroupId = actionGroupId;
-		actionEditorPickerSearchQuery = "";
-		actionEditorPickerCurrentItemId = null;
-		openGalleryMenuId = null;
-		syncMarkup();
-	}
-
-	function createActionEditorPickerCatalog(
-		preferencesSnapshot: typeof preferences = preferences,
-	): {
-		systemItems: PetSystemGalleryItem[];
-		galleryItems: PetGalleryItem[];
-		allItems: (PetGalleryItem | PetSystemGalleryItem)[];
-	} {
-		const activeSuite = resolveActivePetSuite(preferencesSnapshot.suiteLibrary);
-		const systemItems = createSystemGalleryItems(
-			applySavedAppearanceSources(
-				appearance,
-				createSuiteScopedAppearanceSources({
-					appearanceSources: preferencesSnapshot.appearanceSources,
-					suiteLibrary: preferencesSnapshot.suiteLibrary,
-				}),
-			),
-			createSuiteScopedBundledGalleryItems(bundledGalleryItems, activeSuite),
-		);
-		const galleryItems = createSuiteScopedGalleryItems(activeSuite);
-		const visibleSystemItems = systemItems.filter(
-			(item) =>
-				!shouldHideUserGalleryDuplicateSystemItem({
-					item,
-					galleryItems,
-				}),
-		);
-
-		return {
-			systemItems: visibleSystemItems,
-			galleryItems,
-			allItems: [...galleryItems, ...visibleSystemItems],
-		};
-	}
-
-	function refreshActionEditorPickerCatalog(): {
-		systemItems: PetSystemGalleryItem[];
-		galleryItems: PetGalleryItem[];
-		allItems: (PetGalleryItem | PetSystemGalleryItem)[];
-	} {
-		const latestPreferences = loadPetPreferences(preferencesStorage, {
-			installedAssetRegistry,
-		});
-		syncPreferencesSnapshot(latestPreferences);
-		return createActionEditorPickerCatalog(latestPreferences);
-	}
-
 	function createGalleryCatalog(
 		preferencesSnapshot: typeof preferences = preferences,
 	): {
-		systemItems: PetSystemGalleryItem[];
-		galleryItems: PetGalleryItem[];
-		allItems: (PetGalleryItem | PetSystemGalleryItem)[];
+		systemItems: ReturnType<typeof createActionEditorGalleryCatalog>["systemItems"];
+		galleryItems: ReturnType<typeof createActionEditorGalleryCatalog>["galleryItems"];
+		allItems: ReturnType<typeof createActionEditorGalleryCatalog>["allItems"];
 	} {
-		const catalog = createActionEditorPickerCatalog(preferencesSnapshot);
-		const userItemSources = new Set(
-			catalog.galleryItems.map((item) => item.src.trim()),
-		);
-		const systemItems = catalog.systemItems.filter(
-			(item) => !userItemSources.has(item.src.trim()),
-		);
-
-		return {
-			systemItems,
-			galleryItems: catalog.galleryItems,
-			allItems: [...catalog.galleryItems, ...systemItems],
-		};
+		return createActionEditorGalleryCatalog({
+			appearance,
+			bundledGalleryItems,
+			preferencesSnapshot,
+		});
 	}
 
 	function syncConsoleMetrics(): void {
@@ -797,105 +666,13 @@ export function mountPetConsoleApp(
 		}
 	}
 
-	function syncActionEditorActionGroupPanel(actionGroupId: string): void {
-		const panelState = resolveActionEditorActionGroupPanelState({
-			actionGroupId,
-			appearance: appearanceConfig,
-			appearanceSources: preferences.appearanceSources,
-			actionGroupSettings: preferences.actionEditorActionGroupSettings,
-			createdActionGroups: preferences.createdActionGroups,
-			removedActionEditorActionGroupIds:
-				preferences.removedActionEditorActionGroupIds ?? [],
-		});
-
-		if (!panelState) {
-			return;
-		}
-
-		const {
-			durationMs,
-			statusLabel,
-			runtimeActionSummary,
-			selectedAppliedActionId,
-			selectedTemplatePlaybackLabel,
-			previewMediaMarkup,
-		} = panelState;
-		const summaryMeta = root.querySelector<HTMLElement>(
-			`[data-action-editor-summary-meta="${actionGroupId}"]`,
-		);
-		const statusOutput = root.querySelector<HTMLElement>(
-			`[data-settings-status="${actionGroupId}"]`,
-		);
-		const durationOutput = root.querySelector<HTMLOutputElement>(
-			`[data-action-editor-duration-output="${actionGroupId}"]`,
-		);
-		const durationInput = root.querySelector<HTMLInputElement>(
-			`[data-action-editor-duration="${actionGroupId}"]`,
-		);
-		const actionTemplateSelect = root.querySelector<HTMLSelectElement>(
-			`[data-action-editor-action-template="${actionGroupId}"]`,
-		);
-		const templatePlaybackOutput = root.querySelector<HTMLOutputElement>(
-			`[data-action-editor-template-playback="${actionGroupId}"]`,
-		);
-		const previewWrap = root.querySelector<HTMLElement>(
-			`[data-action-editor-preview-trigger="${actionGroupId}"] .pet-console-asset-card__preview-wrap`,
-		);
-
-		if (summaryMeta) {
-			summaryMeta.setAttribute(
-				"data-action-editor-runtime-action-summary",
-				runtimeActionSummary,
-			);
-			summaryMeta.textContent = formatActionEditorActionSummaryMeta({
-				durationMs,
-				runtimeActionSummary,
-				statusLabel,
-			});
-		}
-
-		if (statusOutput) {
-			statusOutput.textContent = statusLabel;
-		}
-
-		if (durationOutput) {
-			durationOutput.textContent = formatDuration(durationMs);
-		}
-
-		if (durationInput) {
-			durationInput.value = String(durationMs);
-		}
-
-		if (actionTemplateSelect) {
-			actionTemplateSelect.value = selectedAppliedActionId ?? "";
-		}
-
-		if (templatePlaybackOutput) {
-			templatePlaybackOutput.textContent = selectedTemplatePlaybackLabel ?? "";
-		}
-
-		if (previewWrap) {
-			actionEditorOncePreviewLifecycle.clear();
-			previewWrap.innerHTML = `
-				<span class="pet-console-asset-card__preview-label">Preview</span>
-				${previewMediaMarkup}
-				<span
-					class="pet-action-editor-action-card__preview-overlay"
-					data-action-editor-preview-overlay="${actionGroupId}"
-					aria-hidden="true"
-				>更换图片</span>
-			`.trim();
-			actionEditorOncePreviewLifecycle.arm();
-		}
-	}
-
 	function syncMarkup(): void {
 		galleryRootEventsController?.abort();
 		galleryRootEventsController = null;
 		suiteRootEventsController?.abort();
 		suiteRootEventsController = null;
-		actionGroupMenuRootEventsController?.abort();
-		actionGroupMenuRootEventsController = null;
+		actionEditorPanelRootEventsController?.abort();
+		actionEditorPanelRootEventsController = null;
 		cleanupDividerPanel();
 		actionEditorOncePreviewLifecycle.clear();
 
@@ -927,15 +704,18 @@ export function mountPetConsoleApp(
 			activeSection,
 			openGalleryMenuId,
 			openSuiteMenuId,
-			openActionGroupMenuId,
+			openActionGroupMenuId: actionEditorPanelState.openActionGroupMenuId,
 			pendingDeleteSuiteId,
-			activeActionEditorAssetsPage,
-			activeActionEditorPickerActionGroupId,
-			activeActionEditorActionGroupFilter,
-			activeActionEditorActionGroupPage,
-			actionEditorPickerSearchQuery,
-			actionEditorPickerCurrentItemId,
-			customActionGroupDraft,
+			activeActionEditorAssetsPage: actionEditorPanelState.activeAssetsPage,
+			activeActionEditorPickerActionGroupId:
+				actionEditorPanelState.activePickerActionGroupId,
+			activeActionEditorActionGroupFilter:
+				actionEditorPanelState.activeActionGroupFilter,
+			activeActionEditorActionGroupPage:
+				actionEditorPanelState.activeActionGroupPage,
+			actionEditorPickerSearchQuery: actionEditorPanelState.pickerSearchQuery,
+			actionEditorPickerCurrentItemId: actionEditorPanelState.pickerCurrentItemId,
+			customActionGroupDraft: actionEditorPanelState.customActionGroupDraft,
 		});
 		actionEditorOncePreviewLifecycle.arm();
 
@@ -954,11 +734,11 @@ export function mountPetConsoleApp(
 				activeSection = target;
 				openGalleryMenuId = null;
 				openSuiteMenuId = null;
-				openActionGroupMenuId = null;
+				actionEditorPanelState.openActionGroupMenuId = null;
 				pendingDeleteSuiteId = null;
-				resetActionEditorPickerState();
+				resetActionEditorPickerState(actionEditorPanelState);
 				if (target === "assets") {
-					activeActionEditorAssetsPage = "list";
+					actionEditorPanelState.activeAssetsPage = "list";
 				}
 				syncMarkup();
 			});
@@ -1065,7 +845,9 @@ export function mountPetConsoleApp(
 				clearGalleryMenu: () => {
 					openGalleryMenuId = null;
 				},
-				resetActionEditorPickerState,
+				resetActionEditorPickerState: () => {
+					resetActionEditorPickerState(actionEditorPanelState);
+				},
 				syncMarkup,
 				toastController,
 				suitePackageExporter,
@@ -1182,662 +964,29 @@ export function mountPetConsoleApp(
 		}
 
 		if (activeSection === "assets") {
-			const actionEditorModel = createDesktopPetActionEditorModel({
-				appearanceSources: preferences.appearanceSources,
-				actionGroupSettings: preferences.actionEditorActionGroupSettings,
-				actionGroups: preferences.actionGroups,
-				createdActionGroups: preferences.createdActionGroups,
-				removedActionEditorActionGroupIds:
-					preferences.removedActionEditorActionGroupIds ?? [],
+			actionEditorPanelRootEventsController = new AbortController();
+			mountActionEditorPanelInteractions({
+				root,
+				signal: actionEditorPanelRootEventsController.signal,
+				state: actionEditorPanelState,
+				appearance,
+				getAppearanceConfig: () => appearanceConfig,
+				bundledGalleryItems,
+				preferencesService,
+				applyLocalPreferenceUpdate,
+				getPreferences: () => preferences,
+				refreshPreferences: () => {
+					const latestPreferences = loadPetPreferences(preferencesStorage, {
+						installedAssetRegistry,
+					});
+					syncPreferencesSnapshot(latestPreferences);
+					return latestPreferences;
+				},
+				syncMarkup,
+				toastController,
+				actionEditorOncePreviewLifecycle,
+				preferencesStorage,
 			});
-			const persistCreatedActionGroups = (
-				nextCreatedActionGroups: PetActionEditorCreatedActionGroupInput[],
-			): void => {
-				applyLocalPreferenceUpdate(() => {
-					const nextActionGroups =
-						createDefaultPetActionEditorSuiteActionGroups({
-							actionGroupSettings: preferences.actionEditorActionGroupSettings,
-							createdActionGroups: nextCreatedActionGroups,
-							removedActionEditorActionGroupIds:
-								preferences.removedActionEditorActionGroupIds ?? [],
-						});
-					const nextPreferences = {
-						...preferences,
-						actionGroups: nextActionGroups,
-						createdActionGroups: nextCreatedActionGroups,
-					};
-
-					savePetPreferences(preferencesStorage, nextPreferences);
-					return nextPreferences;
-				});
-			};
-			const persistCreatedActionGroup = (
-				actionGroupId: string,
-				updateCreatedActionGroup: (
-					createdActionGroup: PetActionEditorCreatedActionGroupInput,
-				) => PetActionEditorCreatedActionGroupInput,
-			): void => {
-				const nextCreatedActionGroups = preferences.createdActionGroups.map(
-					(createdActionGroup) =>
-						createdActionGroup.id === actionGroupId
-							? updateCreatedActionGroup(createdActionGroup)
-							: createdActionGroup,
-				);
-
-				if (nextCreatedActionGroups === preferences.createdActionGroups) {
-					return;
-				}
-
-				persistCreatedActionGroups(nextCreatedActionGroups);
-			};
-			const createGroupOpenButton = root.querySelector<HTMLButtonElement>(
-				"[data-action-editor-create-group-open]",
-			);
-
-			if (!createGroupOpenButton) {
-				throw new Error(
-					"Console actionEditor create group entry failed to mount",
-				);
-			}
-
-			createGroupOpenButton.addEventListener("click", () => {
-				customActionGroupDraft = createDefaultCustomActionGroupDraft();
-				activeActionEditorAssetsPage = "create-group";
-				activeActionEditorPickerActionGroupId = null;
-				actionEditorPickerSearchQuery = "";
-				actionEditorPickerCurrentItemId = null;
-				syncMarkup();
-			});
-
-			if (activeActionEditorAssetsPage === "create-group") {
-				const createGroupForm = root.querySelector<HTMLFormElement>(
-					"[data-action-editor-create-group-form]",
-				);
-				const nameInput = root.querySelector<HTMLInputElement>(
-					"[data-action-editor-create-group-name]",
-				);
-				const imagePreviewTrigger = root.querySelector<HTMLButtonElement>(
-					"[data-action-editor-create-group-image-preview-trigger]",
-				);
-				const stateGroupSelect = root.querySelector<HTMLSelectElement>(
-					"[data-action-editor-create-group-state-group]",
-				);
-				const templateSelect = root.querySelector<HTMLSelectElement>(
-					"[data-action-editor-create-group-template]",
-				);
-				const durationInput = root.querySelector<HTMLInputElement>(
-					"[data-action-editor-create-group-duration]",
-				);
-				const durationOutput = root.querySelector<HTMLOutputElement>(
-					"[data-action-editor-create-group-duration-output]",
-				);
-				const submitButton = root.querySelector<HTMLButtonElement>(
-					"[data-action-editor-create-group-submit]",
-				);
-				const cancelButtons = Array.from(
-					root.querySelectorAll<HTMLButtonElement>(
-						"[data-action-editor-create-group-cancel]",
-					),
-				);
-				const slotOptions = getCustomActionGroupSlotOptions(
-					actionEditorModel.actionGroups,
-					preferences.actionEditorActionGroupSettings,
-				);
-
-				if (
-					!createGroupForm ||
-					!nameInput ||
-					!imagePreviewTrigger ||
-					!stateGroupSelect ||
-					!templateSelect ||
-					!durationInput ||
-					!durationOutput ||
-					!submitButton ||
-					cancelButtons.length === 0
-				) {
-					throw new Error(
-						"Console actionEditor create group form failed to mount",
-					);
-				}
-
-				const resolveSelectedActionGroup =
-					(): PetActionEditorActionGroup | null => {
-						const selectedSlot =
-							customActionGroupDraft?.visualSlot ?? slotOptions[0]?.slot;
-
-						return (
-							slotOptions.find(
-								(actionGroup) => actionGroup.slot === selectedSlot,
-							) ?? null
-						);
-					};
-
-				const returnToActionEditorList = (): void => {
-					customActionGroupDraft = null;
-					activeActionEditorAssetsPage = "list";
-					syncMarkup();
-				};
-				const syncCustomActionGroupDraftFromControls =
-					(): CustomActionGroupDraft | null => {
-						const selectedActionGroup = resolveSelectedActionGroup();
-
-						if (!selectedActionGroup) {
-							return null;
-						}
-
-						const selectedTemplateId = templateSelect.value.trim();
-						const availableTemplates = getFreeActivityActionTemplateCatalog();
-						const selectedAppliedActionId = availableTemplates.some(
-							(action) => action.reviewActionId === selectedTemplateId,
-						)
-							? selectedTemplateId
-							: (availableTemplates[0]?.reviewActionId ?? null);
-						const existingDraft =
-							customActionGroupDraft ?? createDefaultCustomActionGroupDraft();
-
-						customActionGroupDraft = {
-							...existingDraft,
-							name:
-								nameInput.value.trim() ||
-								`${selectedActionGroup.definition.name} 副本`,
-							visualSlot: selectedActionGroup.slot,
-							durationMs: clampRestDurationMs(Number(durationInput.value)),
-							selectedAppliedActionId,
-						};
-
-						return customActionGroupDraft;
-					};
-
-				nameInput.addEventListener("input", () => {
-					syncCustomActionGroupDraftFromControls();
-				});
-				templateSelect.addEventListener("change", () => {
-					syncCustomActionGroupDraftFromControls();
-					syncMarkup();
-				});
-				imagePreviewTrigger.addEventListener("click", () => {
-					if (!syncCustomActionGroupDraftFromControls()) {
-						return;
-					}
-
-					activeActionEditorAssetsPage = "create-group-picker";
-					activeActionEditorPickerActionGroupId = null;
-					actionEditorPickerSearchQuery = "";
-					actionEditorPickerCurrentItemId = null;
-					syncMarkup();
-				});
-				durationInput.addEventListener("input", () => {
-					durationOutput.textContent = formatDuration(
-						clampRestDurationMs(Number(durationInput.value)),
-					);
-					syncCustomActionGroupDraftFromControls();
-				});
-				cancelButtons.forEach((cancelButton) => {
-					cancelButton.addEventListener("click", returnToActionEditorList);
-				});
-				const submitCustomActionGroup = (): void => {
-					const selectedActionGroup = resolveSelectedActionGroup();
-
-					if (!selectedActionGroup) {
-						return;
-					}
-
-					const draft = syncCustomActionGroupDraftFromControls();
-
-					if (!draft) {
-						return;
-					}
-
-					persistCreatedActionGroups([
-						...preferences.createdActionGroups,
-						{
-							id: createActionEditorCreatedActionGroupId(),
-							name: draft.name,
-							stateGroupId: "free-activity",
-							visualSlot: draft.visualSlot,
-							...(draft.assetRef ? { assetRef: draft.assetRef } : {}),
-							imageSrc: draft.imageSrc,
-							durationMs: draft.durationMs,
-							selectedAppliedActionId: draft.selectedAppliedActionId,
-						},
-					]);
-					customActionGroupDraft = null;
-					activeActionEditorActionGroupFilter = "free-activity";
-					activeActionEditorActionGroupPage = 1;
-					returnToActionEditorList();
-				};
-
-				createGroupForm.addEventListener("submit", (event) => {
-					event.preventDefault();
-					submitCustomActionGroup();
-				});
-				submitButton.addEventListener("click", (event) => {
-					event.preventDefault();
-					submitCustomActionGroup();
-				});
-			} else if (activeActionEditorAssetsPage === "create-group-picker") {
-				const pickerRoot = root.querySelector<HTMLElement>(
-					"[data-action-editor-picker]",
-				);
-				const backAction = root.querySelector<HTMLElement>(
-					"[data-action-editor-picker-back]",
-				);
-				const pickerSearchInput = root.querySelector<HTMLInputElement>(
-					"[data-action-editor-picker-search]",
-				);
-
-				if (
-					!pickerRoot ||
-					!backAction ||
-					!pickerSearchInput ||
-					!customActionGroupDraft
-				) {
-					throw new Error(
-						"Console custom action-group image picker failed to mount",
-					);
-				}
-
-				backAction.addEventListener("click", () => {
-					activeActionEditorAssetsPage = "create-group";
-					resetActionEditorPickerState();
-					syncMarkup();
-				});
-				mountActionEditorPickerInteractions({
-					pickerRoot,
-					pickerSearchInput,
-					getSearchQuery: () => actionEditorPickerSearchQuery,
-					setSearchQuery: (query) => {
-						actionEditorPickerSearchQuery = query;
-					},
-					getCurrentItemId: () => actionEditorPickerCurrentItemId,
-					setCurrentItemId: (itemId) => {
-						actionEditorPickerCurrentItemId = itemId;
-					},
-					resolvePickerState: () => {
-						const pickerCatalog = createActionEditorPickerCatalog();
-						const pickerItems = createActionEditorPickerItems({
-							systemItems: pickerCatalog.systemItems,
-							galleryItems: pickerCatalog.galleryItems,
-							searchQuery: actionEditorPickerSearchQuery,
-							preferencesSnapshot: preferences,
-						});
-						const appliedItemId = resolveActionEditorPickerAppliedItemIdBySrc({
-							imageSrc: customActionGroupDraft?.imageSrc ?? "",
-							systemItems: pickerCatalog.systemItems,
-							galleryItems: pickerCatalog.galleryItems,
-						});
-
-						return {
-							pickerItems,
-							appliedItemId,
-							activeCurrentItemId:
-								actionEditorPickerCurrentItemId ??
-								resolveActionEditorPickerDefaultCurrentItemId({
-									pickerItems,
-									galleryItems: pickerCatalog.galleryItems,
-									appliedItemId,
-								}),
-						};
-					},
-					getPreferencesSnapshot: () => preferences,
-					onSelectItem: (itemId) => {
-						const pickerCatalog = refreshActionEditorPickerCatalog();
-						const resolvedItem = findActionEditorPickerItemById(
-							pickerCatalog.allItems,
-							itemId,
-						);
-
-						if (!resolvedItem || !customActionGroupDraft) {
-							actionEditorPickerCurrentItemId = null;
-							syncMarkup();
-							toastController.show({
-								title: "选择失败",
-								message: "所选图片已无法解析，请重新选择。",
-							});
-							return;
-						}
-
-						customActionGroupDraft = {
-							...customActionGroupDraft,
-							imageItemId: resolvedItem.id,
-							assetRef: resolveActionEditorPickerItemAssetRef(resolvedItem),
-							imageSrc: resolvedItem.src,
-						};
-						activeActionEditorAssetsPage = "create-group";
-						resetActionEditorPickerState();
-						syncMarkup();
-					},
-				});
-			} else if (activeActionEditorAssetsPage === "list") {
-				const actionCards = Array.from(
-					root.querySelectorAll<HTMLElement>(
-						"[data-action-editor-action-card]",
-					),
-				);
-				const filterActions = Array.from(
-					root.querySelectorAll<HTMLButtonElement>(
-						"[data-action-editor-state-filter]",
-					),
-				);
-				const previousPageAction = root.querySelector<HTMLButtonElement>(
-					'[data-action-editor-pagination="previous"]',
-				);
-				const nextPageAction = root.querySelector<HTMLButtonElement>(
-					'[data-action-editor-pagination="next"]',
-				);
-				const resultSummary = root.querySelector<HTMLElement>(
-					"[data-action-editor-list-summary]",
-				);
-				const paginationStatus = root.querySelector<HTMLElement>(
-					"[data-action-editor-pagination-status]",
-				);
-				const actionGroupMenuTriggers = Array.from(
-					root.querySelectorAll<HTMLButtonElement>(
-						"[data-action-editor-action-group-menu-trigger]",
-					),
-				);
-				const actionGroupMenus = Array.from(
-					root.querySelectorAll<HTMLElement>(
-						"[data-action-editor-action-group-menu]",
-					),
-				);
-				const actionGroupMenuActions = Array.from(
-					root.querySelectorAll<HTMLButtonElement>(
-						"[data-action-editor-action-group-menu-action]",
-					),
-				);
-
-				actionGroupMenuRootEventsController = new AbortController();
-				mountActionEditorActionGroupListInteractions({
-					root,
-					signal: actionGroupMenuRootEventsController.signal,
-					actionCards,
-					filterActions,
-					previousPageAction,
-					nextPageAction,
-					resultSummary,
-					paginationStatus,
-					actionGroupMenuTriggers,
-					actionGroupMenus,
-					actionGroupMenuActions,
-					getActiveFilter: () => activeActionEditorActionGroupFilter,
-					setActiveFilter: (filter) => {
-						activeActionEditorActionGroupFilter = filter;
-					},
-					getActivePage: () => activeActionEditorActionGroupPage,
-					setActivePage: (page) => {
-						activeActionEditorActionGroupPage = page;
-					},
-					getOpenMenuId: () => openActionGroupMenuId,
-					setOpenMenuId: (menuId) => {
-						openActionGroupMenuId = menuId;
-					},
-					onDeleteActionGroup: (actionGroupId) => {
-						applyLocalPreferenceUpdate(() =>
-							preferencesService.deleteActionEditorActionGroup(actionGroupId),
-						);
-						openActionGroupMenuId = null;
-						syncMarkup();
-					},
-				});
-
-				actionCards.forEach((actionCard) => {
-					const actionGroupId = actionCard.dataset.actionEditorActionCardId;
-					const actionGroup = actionEditorModel.actionGroups.find(
-						(candidate) => candidate.id === actionGroupId,
-					);
-
-					if (!actionGroupId || !actionGroup) {
-						return;
-					}
-					const slot = actionGroup.slot;
-
-					const chooseLibraryAction =
-						actionCard.querySelector<HTMLButtonElement>(
-							`[data-action-editor-choose-library="${actionGroupId}"]`,
-						);
-					const previewTrigger = actionCard.querySelector<HTMLButtonElement>(
-						`[data-action-editor-preview-trigger="${actionGroupId}"]`,
-					);
-					const resetAction = actionCard.querySelector<HTMLButtonElement>(
-						`[data-action-editor-reset-action-group-image="${actionGroupId}"]`,
-					);
-					const durationInput = actionCard.querySelector<HTMLInputElement>(
-						`[data-action-editor-duration="${actionGroupId}"]`,
-					);
-					const actionTemplateSelect =
-						actionCard.querySelector<HTMLSelectElement>(
-							`[data-action-editor-action-template="${actionGroupId}"]`,
-						);
-
-					if (
-						!chooseLibraryAction ||
-						!previewTrigger ||
-						!resetAction ||
-						!durationInput ||
-						!actionTemplateSelect
-					) {
-						throw new Error(
-							`Console actionEditor controls for ${slot} failed to mount`,
-						);
-					}
-
-					const persistActionGroupSettings = (): void => {
-						if (actionGroup.source === "user") {
-							persistCreatedActionGroup(
-								actionGroup.id,
-								(createdActionGroup) => ({
-									...createdActionGroup,
-									durationMs: clampRestDurationMs(Number(durationInput.value)),
-									selectedAppliedActionId: actionTemplateSelect.value || null,
-								}),
-							);
-							return;
-						}
-
-						applyLocalPreferenceUpdate(() =>
-							preferencesService.setActionEditorActionGroupSetting(slot, {
-								durationMs: clampRestDurationMs(Number(durationInput.value)),
-								selectedAppliedActionId: actionTemplateSelect.value || null,
-							}),
-						);
-					};
-
-					const persistDurationSettings = (): void => {
-						persistActionGroupSettings();
-						syncActionEditorActionGroupPanel(actionGroup.id);
-					};
-
-					const persistSelectedAction = (): void => {
-						persistActionGroupSettings();
-						syncActionEditorActionGroupPanel(actionGroup.id);
-					};
-					const actionGroupTitle =
-						actionCard.querySelector<HTMLElement>("h3")?.textContent?.trim() ??
-						slot;
-					let lastCommittedDurationToastMs = clampRestDurationMs(
-						Number(durationInput.value),
-					);
-
-					chooseLibraryAction.addEventListener("click", () => {
-						openActionEditorPickerForActionGroup(actionGroup.id);
-					});
-
-					previewTrigger.addEventListener("click", () => {
-						openActionEditorPickerForActionGroup(actionGroup.id);
-					});
-
-					resetAction.addEventListener("click", () => {
-						if (actionGroup.source === "user") {
-								persistCreatedActionGroup(
-									actionGroup.id,
-									(createdActionGroup) => {
-										const {
-											assetRef: _removedAssetRef,
-											imageSrc: _removedImageSrc,
-											...nextCreatedActionGroup
-										} =
-											createdActionGroup;
-										return nextCreatedActionGroup;
-									},
-								);
-						} else {
-							applyLocalPreferenceUpdate(() =>
-								preferencesService.resetAppearanceSource(slot),
-							);
-						}
-						actionEditorPickerCurrentItemId = null;
-						syncMarkup();
-						toastController.show({
-							title: "已恢复默认图片",
-							message: actionGroupTitle,
-							tone: "success",
-						});
-					});
-
-					durationInput.addEventListener("input", persistDurationSettings);
-					durationInput.addEventListener("change", () => {
-						const nextDurationMs = clampRestDurationMs(
-							Number(durationInput.value),
-						);
-
-						if (nextDurationMs === lastCommittedDurationToastMs) {
-							return;
-						}
-
-						lastCommittedDurationToastMs = nextDurationMs;
-						toastController.show({
-							title: "停留时长已保存",
-							message: `${actionGroupTitle} · ${formatDuration(nextDurationMs)}`,
-							tone: "success",
-						});
-					});
-					actionTemplateSelect.addEventListener("change", () => {
-						persistSelectedAction();
-						toastController.show({
-							title: "动作模板已保存",
-							message:
-								actionTemplateSelect.selectedOptions[0]?.textContent?.trim() ??
-								actionGroupTitle,
-							tone: "success",
-						});
-					});
-				});
-			} else if (
-				activeActionEditorAssetsPage === "picker" &&
-				activeActionEditorPickerActionGroupId
-			) {
-				const actionGroup = actionEditorModel.actionGroups.find(
-					(candidate) => candidate.id === activeActionEditorPickerActionGroupId,
-				);
-
-				if (!actionGroup) {
-					activeActionEditorAssetsPage = "list";
-					resetActionEditorPickerState();
-					syncMarkup();
-					return;
-				}
-
-				const slot = actionGroup.slot;
-				const appliedImageSrc =
-					actionGroup.source === "user"
-						? (actionGroup.resolvedVisual?.src ??
-							resolveAssetForSlot(appearanceConfig, slot).src)
-						: undefined;
-				const backAction = root.querySelector<HTMLElement>(
-					"[data-action-editor-picker-back]",
-				);
-				const pickerSearchInput = root.querySelector<HTMLInputElement>(
-					"[data-action-editor-picker-search]",
-				);
-				const pickerRoot = root.querySelector<HTMLElement>(
-					"[data-action-editor-picker]",
-				);
-
-				if (!backAction || !pickerSearchInput || !pickerRoot) {
-					throw new Error(
-						`Console actionEditor picker page for ${slot} failed to mount`,
-					);
-				}
-
-				backAction.addEventListener("click", () => {
-					activeActionEditorAssetsPage = "list";
-					resetActionEditorPickerState();
-					syncMarkup();
-				});
-
-				mountActionEditorPickerInteractions({
-					pickerRoot,
-					pickerSearchInput,
-					getSearchQuery: () => actionEditorPickerSearchQuery,
-					setSearchQuery: (query) => {
-						actionEditorPickerSearchQuery = query;
-					},
-					getCurrentItemId: () => actionEditorPickerCurrentItemId,
-					setCurrentItemId: (itemId) => {
-						actionEditorPickerCurrentItemId = itemId;
-					},
-					resolvePickerState: () => {
-						const pickerCatalog = createActionEditorPickerCatalog();
-
-						return resolveActionEditorPickerViewModel({
-							slot,
-							appearance: appearanceConfig,
-							appliedImageSrc,
-							systemItems: pickerCatalog.systemItems,
-							galleryItems: pickerCatalog.galleryItems,
-							searchQuery: actionEditorPickerSearchQuery,
-							preferencesSnapshot: preferences,
-							currentItemId: actionEditorPickerCurrentItemId,
-						});
-					},
-					getPreferencesSnapshot: () => preferences,
-					onSelectItem: (itemId) => {
-						const pickerCatalog = refreshActionEditorPickerCatalog();
-						const resolvedItem = findActionEditorPickerItemById(
-							pickerCatalog.allItems,
-							itemId,
-						);
-
-						if (!resolvedItem) {
-							actionEditorPickerCurrentItemId = null;
-							syncMarkup();
-							toastController.show({
-								title: "应用失败",
-								message: "所选图片已无法解析，请重新选择。",
-							});
-							return;
-						}
-
-						const resolvedItemTitle = resolveGalleryItemLabel(resolvedItem, {
-							gallerySystemItemNames: preferences.gallerySystemItemNames,
-						});
-
-						if (actionGroup.source === "user") {
-							applyLocalPreferenceUpdate(() =>
-								preferencesService.setCreatedActionGroupAsset(actionGroup.id, {
-									assetRef: resolveActionEditorPickerItemAssetRef(resolvedItem),
-									imageSrc: resolvedItem.src,
-									galleryItem:
-										resolveActionEditorPickerGalleryMembership(resolvedItem),
-								}),
-							);
-						} else {
-							applyLocalPreferenceUpdate(() =>
-								preferencesService.setAppearanceSource(slot, resolvedItem.src),
-							);
-						}
-						activeActionEditorAssetsPage = "list";
-						resetActionEditorPickerState();
-						syncMarkup();
-						toastController.show({
-							title: "图片已应用",
-							message: resolvedItemTitle,
-							tone: "success",
-						});
-					},
-				});
-			}
 		}
 	}
 
@@ -1856,9 +1005,11 @@ export function mountPetConsoleApp(
 	return () => {
 		galleryRootEventsController?.abort();
 		suiteRootEventsController?.abort();
-		actionGroupMenuRootEventsController?.abort();
+		if (actionEditorPanelRootEventsController) {
+			actionEditorPanelRootEventsController.abort();
+		}
 		suiteRootEventsController = null;
-		actionGroupMenuRootEventsController = null;
+		actionEditorPanelRootEventsController = null;
 		cleanupDividerPanel();
 		actionEditorOncePreviewLifecycle.clear();
 		unsubscribePreferences();
