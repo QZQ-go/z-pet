@@ -15,7 +15,7 @@
 
 当前实现已经有清楚的领域边界，但物理文件仍然偏平铺，主要压力集中在这些地方：
 
-- `src/pet-console-app.ts` 已经同时承担控制台 UI、authoring 表面、gallery、AI 设置、套组导入导出和大量 render helper
+- `src/pet-console-app.ts` 仍然承担控制台交互装配、authoring 状态机、AI 设置、套组导入导出和动作编辑事件绑定；第一轮控制台拆分已经把套组 / 图库 / 导航 / 指标 / 预览类 render helper 下沉到 `src/console/`
 - `src/pet-preferences.ts` 同时承担持久化 schema、sanitize、default、migration、suite library、gallery 和 package 归档相关职责
 - `src/main.ts` 第一轮已收口为视图路由入口，不再直接承接各业务分支，但后续仍可继续压薄
 - `src-tauri/src/lib.rs` 同时承接窗口状态、app data asset、suite package、gallery reimport、AI credential 和 connection test 命令
@@ -63,12 +63,12 @@ src/
 
 建议按 surface 逻辑拆，而不是按纯技术层拆：
 
-- suite / gallery panel
+- suite / gallery panel（第一片已落到 `src/console/panels.ts`）
 - action editor panel
 - AI settings panel
 - persona panel
 - import / export / package actions
-- console nav / sidebar / metrics
+- console nav / sidebar / metrics（第一片已落到 `src/console/panels.ts`，共享渲染辅助在 `src/console/rendering.ts`）
 
 这一步的目标不是改行为，而是把 render helper、view model、事件处理和局部业务 UI 分开。
 
@@ -124,6 +124,8 @@ src/
 - `src/bootstrap/playground-view.ts`
 - `src/pet-app.ts`
 - `src/pet-console-app.ts`
+- `src/console/panels.ts`
+- `src/console/rendering.ts`
 - `src/pet-preferences.ts`
 - `src/pet-preferences-service.ts`
 - `src-tauri/src/lib.rs`

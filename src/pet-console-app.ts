@@ -36,7 +36,6 @@ import {
 	sanitizePetAiPersona,
 } from "./pet-ai-persona";
 import {
-	getPetSlotBindings,
 	type PetAppearanceConfig,
 	type PetVisualSlot,
 	resolveAssetForSlot,
@@ -46,21 +45,11 @@ import {
 	createSuiteScopedAppearanceSources,
 } from "./pet-appearance-preferences";
 import { getFreeActivityActionTemplateCatalog } from "./pet-applied-actions";
-import {
-	DEFAULT_SYSTEM_ASSET_IDS,
-	type InstalledAssetRegistry,
-} from "./pet-asset-registry";
+import type { InstalledAssetRegistry } from "./pet-asset-registry";
 import type { BundledSystemGalleryItem } from "./pet-bundled-assets";
 import { createPetConsoleToastController } from "./pet-console-toast";
-import {
-	type OpenPetGalleryPreviewWindowOptions,
-	openPetGalleryPreviewWindow,
-} from "./pet-gallery-preview-window";
-import {
-	collectGalleryAssetUsage,
-	type GalleryAssetUsageMap,
-	resolveGalleryItemUsage,
-} from "./pet-gallery-usage";
+import { openPetGalleryPreviewWindow } from "./pet-gallery-preview-window";
+import { collectGalleryAssetUsage } from "./pet-gallery-usage";
 import {
 	getRequiredMotionDurationMsForPresets,
 	PET_ACTION_EFFECT_PRESET_SEMANTICS,
@@ -70,25 +59,46 @@ import {
 	clampDividerPercent,
 	clampIdleRestDelayMs,
 	clampRestDurationMs,
-	DEFAULT_PET_SUITE_ID,
 	loadPetPreferences,
 	type PetGalleryItem,
 	type PetPreferences,
-	type PetSuite,
 	type PetSuiteLibrary,
 	PREFERENCES_KEY,
 	savePetPreferences,
 	type SuiteAssetRef,
 } from "./pet-preferences";
 import { createPetPreferencesService } from "./pet-preferences-service";
-import { renderPetMotionLayerStack } from "./pet-stage";
 import { exportActivePetSuitePackageArchive } from "./pet-suite-package-export";
 import { importPetSuitePackageArchive } from "./pet-suite-package-import";
 import { openPetSuitePackageArchive } from "./pet-suite-package-open";
 import { savePetSuitePackageArchive } from "./pet-suite-package-save";
 import { createTauriAppDataAssetStoreDriver } from "./pet-tauri-app-data-asset-store";
+import {
+	canShowSuiteDeleteAction,
+	createGalleryDetailWindowOptions,
+	createGalleryItemId,
+	createSuiteScopedBundledGalleryItems,
+	createSuiteScopedGalleryItems,
+	createSystemGalleryItems,
+	formatGalleryItemName,
+	isDefaultPetSuite,
+	isPetConsoleSection,
+	PET_CONSOLE_SECTIONS,
+	renderActionEditorActionGroupPreviewMedia,
+	renderActionEditorEmptyPreview,
+	renderConsoleMetrics,
+	renderConsoleSidebar,
+	renderGalleryPanel,
+	renderPetSuitePanel,
+	renderSuiteDeleteConfirmation,
+	resolveActivePetSuite,
+	resolveGalleryItemLabel,
+	shouldHideUserGalleryDuplicateSystemItem,
+	type PetConsoleSection,
+	type PetSystemGalleryItem,
+} from "./console/panels";
+import { escapeHtml, formatDuration } from "./console/rendering";
 
-type PetGalleryOrigin = "system" | "user";
 type PetActionEditorAssetsPage =
 	| "list"
 	| "picker"
@@ -127,57 +137,6 @@ interface PetTraitsDraft {
 const ACTION_EDITOR_ACTION_GROUPS_PER_PAGE = 5;
 const ACTION_EDITOR_ONCE_PREVIEW_CYCLE_DURATION_MS = 4000;
 
-const PET_CONSOLE_SECTIONS = [
-	{
-		id: "overview",
-		title: "概览",
-		eyebrow: "Overview",
-		summary: "当前状态、覆盖情况与关键入口。",
-	},
-	{
-		id: "suite",
-		title: "桌宠套组",
-		eyebrow: "Suite",
-		summary: "查看本机套组，并切换当前正在使用的桌宠。",
-	},
-	{
-		id: "traits",
-		title: "桌宠属性",
-		eyebrow: "Traits",
-		summary: "定义名字、性格与个人偏好。",
-	},
-	{
-		id: "ai",
-		title: "AI 设置",
-		eyebrow: "AI",
-		summary: "连接 provider、选择模型并保存本机凭据。",
-	},
-	{
-		id: "assets",
-		title: "动作编辑",
-		eyebrow: "Assets",
-		summary: "平铺查看并编辑动作组。",
-	},
-	{
-		id: "gallery",
-		title: "图片库",
-		eyebrow: "Gallery",
-		summary: "浏览系统图片，并管理上传图库。",
-	},
-	{
-		id: "parameters",
-		title: "节奏控制",
-		eyebrow: "Rhythm",
-		summary: "调整待机与摸鱼节奏。",
-	},
-	{
-		id: "divider",
-		title: "高级设置",
-		eyebrow: "Advanced",
-		summary: "低频技术项与分割线调整。",
-	},
-] as const;
-
 const PET_TRAIT_DIMENSIONS: ReadonlyArray<{
 	id: PetTraitDimension;
 	title: string;
@@ -204,90 +163,6 @@ const PET_TRAIT_DIMENSIONS: ReadonlyArray<{
 		hint: "更主动展开话题，回应也更长。",
 	},
 ];
-
-const PET_GALLERY_SYSTEM_COPY: Record<
-	PetVisualSlot,
-	{ title: string; description: string }
-> = {
-	idle: {
-		title: "待机默认",
-		description: "系统默认的静息姿态。",
-	},
-	working: {
-		title: "工作状态",
-		description: "系统工作中的展示素材。",
-	},
-	"rest-phone": {
-		title: "自由活动 · 手机",
-		description: "系统自由活动中的拿手机动作。",
-	},
-	"rest-tiptoe": {
-		title: "自由活动 · 踮脚",
-		description: "系统自由活动中的踮脚动作。",
-	},
-	"rest-popsicle": {
-		title: "自由活动 · 冰棍",
-		description: "系统自由活动中的吃冰棍动作。",
-	},
-	"rest-looking": {
-		title: "自由活动 · 张望",
-		description: "系统自由活动中的张望动作。",
-	},
-	"feedback-head-pat": {
-		title: "交互反馈 · 摸头",
-		description: "系统保留的摸头反馈素材。",
-	},
-	"feedback-shy": {
-		title: "交互反馈 · 害羞",
-		description: "系统保留的害羞反馈素材。",
-	},
-	"feedback-phone-call": {
-		title: "交互反馈 · 电话",
-		description: "系统保留的电话反馈素材。",
-	},
-	expression: {
-		title: "表情 · 星星眼",
-		description: "LLM 受控触发的基础表情素材。",
-	},
-	"expression-singing": {
-		title: "表情 · 唱歌",
-		description: "LLM 受控触发的唱歌表情素材。",
-	},
-	"expression-crying": {
-		title: "表情 · 大哭",
-		description: "LLM 受控触发的大哭表情素材。",
-	},
-	"expression-angry": {
-		title: "表情 · 生气",
-		description: "LLM 受控触发的生气表情素材。",
-	},
-	"expression-happy": {
-		title: "表情 · 开心",
-		description: "LLM 受控触发的开心表情素材。",
-	},
-	"expression-sleepy": {
-		title: "表情 · 困倦",
-		description: "LLM 受控触发的困倦表情素材。",
-	},
-	"expression-smug": {
-		title: "表情 · 得意",
-		description: "LLM 受控触发的得意表情素材。",
-	},
-	"expression-confused": {
-		title: "表情 · 疑惑",
-		description: "LLM 受控触发的疑惑表情素材。",
-	},
-};
-
-type PetConsoleSection = (typeof PET_CONSOLE_SECTIONS)[number]["id"];
-
-interface PetSystemGalleryItem {
-	id: string;
-	assetId?: string;
-	title: string;
-	description: string;
-	src: string;
-}
 
 interface MountPetConsoleAppOptions {
 	appearance: PetAppearanceConfig;
@@ -385,13 +260,6 @@ function readFileAsDataUrl(file: File): Promise<string> {
 	});
 }
 
-function formatDuration(milliseconds: number): string {
-	const seconds = milliseconds / 1000;
-	return Number.isInteger(seconds)
-		? `${seconds.toFixed(0)}s`
-		: `${seconds.toFixed(1)}s`;
-}
-
 function formatActionEditorActionSummaryMeta({
 	durationMs,
 	runtimeActionSummary,
@@ -474,15 +342,6 @@ function resolveActionEditorActionGroupPanelState({
 				actionGroup.summary.previewAppliedActionEffectPresets,
 		}),
 	};
-}
-
-function escapeHtml(value: string): string {
-	return value
-		.replace(/&/g, "&amp;")
-		.replace(/</g, "&lt;")
-		.replace(/>/g, "&gt;")
-		.replace(/"/g, "&quot;")
-		.replace(/'/g, "&#39;");
 }
 
 function joinPersonaList(values: string[] | undefined): string {
@@ -1044,746 +903,6 @@ function renderAiSettingsPanel({
 	`.trim();
 }
 
-function resolveActivePetSuite(suiteLibrary: PetSuiteLibrary): PetSuite {
-	return (
-		suiteLibrary.suites.find(
-			(suite) => suite.id === suiteLibrary.activeSuiteId,
-		) ?? suiteLibrary.suites[0]
-	);
-}
-
-function formatSuiteCardMeta(suite: PetSuite): string {
-	const overrideCount = Object.keys(suite.appearanceSources).length;
-	const createdActionGroupCount = suite.createdActionGroups.length;
-
-	return `${overrideCount} 个图片覆盖 · ${createdActionGroupCount} 个新增动作组`;
-}
-
-function canShowSuiteDeleteAction(
-	suite: PetSuite,
-	suiteLibrary: PetSuiteLibrary,
-): boolean {
-	return suite.id !== DEFAULT_PET_SUITE_ID && suiteLibrary.suites.length > 1;
-}
-
-function renderSuiteDeleteConfirmation({
-	suiteLibrary,
-	pendingDeleteSuiteId,
-}: {
-	suiteLibrary: PetSuiteLibrary;
-	pendingDeleteSuiteId: string | null;
-}): string {
-	const pendingSuite = suiteLibrary.suites.find(
-		(suite) => suite.id === pendingDeleteSuiteId,
-	);
-
-	if (!pendingSuite || !canShowSuiteDeleteAction(pendingSuite, suiteLibrary)) {
-		return "";
-	}
-
-	const suiteName = escapeHtml(pendingSuite.name);
-	const isDeletingActiveSuite = pendingSuite.id === suiteLibrary.activeSuiteId;
-
-	return `
-		<div class="pet-console-suite-delete-modal" data-suite-delete-modal>
-			<div class="pet-console-suite-delete-scrim" data-suite-delete-cancel></div>
-			<div class="pet-console-suite-delete-dialog" data-suite-delete-dialog role="dialog" aria-modal="true" aria-labelledby="suite-delete-title" tabindex="-1">
-				<div class="pet-console-section__heading">
-					<p class="pet-console-section__eyebrow">Delete Suite</p>
-					<h3 id="suite-delete-title">删除「${suiteName}」？</h3>
-					<p>此操作会从本机套组列表移除「${suiteName}」。</p>
-					${isDeletingActiveSuite ? "<p>删除后会自动切换到其他套组。</p>" : ""}
-				</div>
-				<div class="pet-console-suite-hero__actions">
-					<button class="pet-console-button pet-console-button--ghost" type="button" data-suite-delete-cancel>取消</button>
-					<button class="pet-console-button pet-console-button--primary" type="button" data-suite-delete-confirm="${escapeHtml(pendingSuite.id)}">确认删除</button>
-				</div>
-			</div>
-		</div>
-	`.trim();
-}
-
-function renderPetSuitePanel({
-	suiteLibrary,
-	openMenuId,
-}: {
-	suiteLibrary: PetSuiteLibrary;
-	openMenuId: string | null;
-}): string {
-	const activeSuite = resolveActivePetSuite(suiteLibrary);
-	const suiteCountLabel = `${suiteLibrary.suites.length} 个本机套组`;
-
-	return `
-		<section class="pet-console-panel" data-console-panel="suite">
-			<div class="pet-console-section__header">
-				<div class="pet-console-section__heading">
-					<p class="pet-console-section__eyebrow">Suite Library</p>
-					<h2>桌宠套组</h2>
-					<p class="pet-console-section__caption">切换当前正在使用的完整桌宠；窗口状态、图库浏览习惯和本机凭据不会跟随套组切换。</p>
-				</div>
-			</div>
-			<div class="pet-console-suite-hero" data-suite-library>
-				<div>
-					<p class="pet-console-section__eyebrow">Active Suite</p>
-					<h3 data-suite-active-name>${escapeHtml(activeSuite.name)}</h3>
-					<p>${suiteCountLabel} · ${escapeHtml(formatSuiteCardMeta(activeSuite))}</p>
-				</div>
-				<div class="pet-console-suite-hero__actions">
-					<span class="pet-console-suite-hero__status">当前使用</span>
-					<button class="pet-console-button pet-console-button--ghost" type="button" data-suite-import>导入套组</button>
-					<button class="pet-console-button pet-console-button--primary" type="button" data-suite-export>导出套组</button>
-				</div>
-			</div>
-			<div class="pet-console-suite-grid" aria-label="桌宠套组列表">
-				${suiteLibrary.suites
-					.map((suite) => {
-						const isActiveSuite = suite.id === activeSuite.id;
-						const suiteId = escapeHtml(suite.id);
-						const suiteName = escapeHtml(suite.name);
-						const suiteMeta = escapeHtml(formatSuiteCardMeta(suite));
-						const switchCopy = isActiveSuite ? "当前使用" : "切换到此套组";
-						const canDeleteSuite = canShowSuiteDeleteAction(
-							suite,
-							suiteLibrary,
-						);
-						const isMenuOpen = openMenuId === suite.id;
-
-						return `
-							<article class="pet-console-suite-card" data-suite-card="${suiteId}" data-suite-active="${isActiveSuite ? "true" : "false"}">
-								<div class="pet-console-suite-card__copy">
-									<p class="pet-console-section__eyebrow">Pet Suite</p>
-									<h3>${suiteName}</h3>
-									<p>${suiteMeta}</p>
-								</div>
-								<div class="pet-console-suite-hero__actions">
-									<button
-										class="pet-console-button ${isActiveSuite ? "pet-console-button--ghost" : "pet-console-button--primary"}"
-										type="button"
-										data-suite-switch="${suiteId}"
-										${isActiveSuite ? "disabled" : ""}
-									>
-										${switchCopy}
-									</button>
-									${
-										canDeleteSuite
-											? `
-												<span class="pet-console-suite-menu-wrap">
-													<button
-														class="pet-console-button pet-console-suite-menu-trigger"
-														type="button"
-														data-suite-menu-trigger="${suiteId}"
-														aria-haspopup="menu"
-														aria-controls="suite-menu-${suiteId}"
-														aria-expanded="${isMenuOpen ? "true" : "false"}"
-														aria-label="更多操作"
-													>
-														⋯
-													</button>
-													<div
-														class="pet-console-suite-menu"
-														id="suite-menu-${suiteId}"
-														data-suite-menu="${suiteId}"
-														role="menu"
-														${isMenuOpen ? "" : "hidden"}
-													>
-														<button
-															class="pet-context-menu__action"
-															type="button"
-															data-suite-action="delete"
-															data-suite-id="${suiteId}"
-															role="menuitem"
-														>
-															删除套组
-														</button>
-													</div>
-												</span>
-											`.trim()
-											: ""
-									}
-								</div>
-							</article>
-						`;
-					})
-					.join("")}
-			</div>
-		</section>
-	`.trim();
-}
-
-function resolveFirstNonEmptyGalleryLabel(...values: unknown[]): string | null {
-	for (const value of values) {
-		if (typeof value !== "string") {
-			continue;
-		}
-
-		const normalizedValue = value.trim();
-
-		if (normalizedValue.length > 0) {
-			return normalizedValue;
-		}
-	}
-
-	return null;
-}
-
-function renderActionEditorActionGroupPreviewMedia({
-	slot,
-	name,
-	previewSrc,
-	usesSystemDefault,
-	previewAppliedActionId,
-	previewRuntimePlaybackType,
-	previewAppliedActionEffectPresets,
-	imageMarkerAttribute,
-}: {
-	slot: PetVisualSlot;
-	name: string;
-	previewSrc: string;
-	usesSystemDefault: boolean;
-	previewAppliedActionId: string | null;
-	previewRuntimePlaybackType: "once" | "loop" | null;
-	previewAppliedActionEffectPresets: string;
-	imageMarkerAttribute?: "data-action-editor-create-group-image-preview";
-}): string {
-	const escapedSlot = escapeHtml(slot);
-	const escapedName = escapeHtml(name);
-	const escapedPreviewSrc = escapeHtml(previewSrc);
-	const hasPreviewSource = previewSrc.trim().length > 0;
-	const imageMarkerAttributeMarkup = imageMarkerAttribute
-		? ` ${imageMarkerAttribute}`
-		: "";
-
-	if (!hasPreviewSource) {
-		return renderActionEditorPreviewStage(
-			"runtime-idle",
-			renderActionEditorEmptyPreview({ slot, label: name }),
-		);
-	}
-
-	if (
-		slot === "idle" &&
-		(usesSystemDefault || previewAppliedActionId === "soft-breath")
-	) {
-		return renderActionEditorPreviewStage(
-			"runtime-idle",
-			renderActionEditorRuntimePreview({
-				slot,
-				name,
-				previewSrc,
-				appliedActionId: null,
-				playbackMode: null,
-				effectPresets: "",
-			}),
-		);
-	}
-
-	if (previewAppliedActionId === null || previewRuntimePlaybackType === null) {
-		return `<img class="pet-console-asset-card__preview pet-action-editor-action-card__preview" data-settings-preview="${escapedSlot}"${imageMarkerAttributeMarkup} src="${escapedPreviewSrc}" alt="${escapedName}" />`;
-	}
-
-	return renderActionEditorPreviewStage(
-		"runtime-action",
-		renderActionEditorRuntimePreview({
-			slot,
-			name,
-			previewSrc,
-			appliedActionId: previewAppliedActionId,
-			playbackMode: previewRuntimePlaybackType,
-			effectPresets: previewAppliedActionEffectPresets,
-			imageMarkerAttribute,
-		}),
-	);
-}
-
-function renderActionEditorEmptyPreview({
-	slot,
-	label,
-}: {
-	slot: string;
-	label: string;
-}): string {
-	return `
-		<span
-			class="pet-action-editor-empty-preview"
-			data-action-editor-empty-preview="${escapeHtml(slot)}"
-			role="img"
-			aria-label="${escapeHtml(label)} 未配置素材"
-		>
-			<span class="pet-action-editor-empty-preview__text">未配置素材</span>
-		</span>
-	`.trim();
-}
-
-function renderActionEditorPreviewStage(
-	previewStageType: "runtime-action" | "runtime-idle",
-	previewContent: string,
-): string {
-	return `
-		<span
-			class="pet-action-editor-action-card__preview-stage"
-			data-action-editor-preview-stage="${previewStageType}"
-		>
-			${previewContent}
-		</span>
-	`.trim();
-}
-
-function renderActionEditorRuntimePreview({
-	slot,
-	name,
-	previewSrc,
-	appliedActionId,
-	playbackMode,
-	effectPresets,
-	imageMarkerAttribute,
-}: {
-	slot: string;
-	name: string;
-	previewSrc: string;
-	appliedActionId: string | null;
-	playbackMode: "once" | "loop" | null;
-	effectPresets: string;
-	imageMarkerAttribute?: "data-action-editor-create-group-image-preview";
-}): string {
-	const runtimePreviewType = appliedActionId !== null ? "action" : "idle";
-	const escapedSlot = escapeHtml(slot);
-	const escapedName = escapeHtml(name);
-	const escapedPreviewSrc = escapeHtml(previewSrc);
-
-	if (previewSrc.trim().length === 0) {
-		return renderActionEditorEmptyPreview({ slot, label: name });
-	}
-
-	const appliedActionAttribute =
-		appliedActionId === null
-			? ""
-			: `data-pet-applied-action-id="${escapeHtml(appliedActionId)}"`;
-	const playbackModeAttribute =
-		playbackMode === null
-			? ""
-			: `data-pet-playback-mode="${escapeHtml(playbackMode)}"`;
-	const effectPresetsAttribute =
-		effectPresets.length === 0
-			? ""
-			: `data-pet-effect-presets="${escapeHtml(effectPresets)}"`;
-	const previewActionAttribute =
-		appliedActionId === null || playbackMode !== "once"
-			? ""
-			: `data-action-editor-preview-action-id="${escapeHtml(appliedActionId)}"`;
-	const previewEffectPresetsAttribute =
-		appliedActionId === null ||
-		playbackMode !== "once" ||
-		effectPresets.length === 0
-			? ""
-			: `data-action-editor-preview-effect-presets="${escapeHtml(effectPresets)}"`;
-	const imageMarkerAttributeMarkup = imageMarkerAttribute
-		? ` ${imageMarkerAttribute}`
-		: "";
-
-	return `
-		<span
-			class="pet-stage pet-action-editor-action-card__runtime-preview-stage"
-			data-action-editor-runtime-preview="${runtimePreviewType}"
-			${appliedActionAttribute}
-			${playbackModeAttribute}
-			${effectPresetsAttribute}
-			${previewActionAttribute}
-			${previewEffectPresetsAttribute}
-		>
-			<span class="pet-card pet-card--idle pet-card--front-visible">
-				<span class="pet-card__flip-layer">
-					<span
-						class="pet-card__face pet-card__face--front pet-card__face--idle"
-						data-pet-face-visibility="visible"
-					>
-						${renderPetMotionLayerStack(
-							`
-							<img
-								class="pet-image pet-console-asset-card__preview pet-action-editor-action-card__preview pet-card__image pet-card__image--front"
-								data-settings-preview="${escapedSlot}"
-								${imageMarkerAttributeMarkup}
-								src="${escapedPreviewSrc}"
-								alt="${escapedName}"
-								draggable="false"
-							/>
-						`.trim(),
-						)}
-					</span>
-				</span>
-			</span>
-		</span>
-	`.trim();
-}
-
-function resolveUserGalleryItemLabel(item: PetGalleryItem): string {
-	const candidate = item as PetGalleryItem & {
-		imageName?: unknown;
-		userImageName?: unknown;
-		originalImageName?: unknown;
-	};
-
-	return (
-		resolveFirstNonEmptyGalleryLabel(
-			candidate.userImageName,
-			candidate.imageName,
-			candidate.name,
-			candidate.originalImageName,
-		) ?? "Uploaded image"
-	);
-}
-
-function resolveSystemGalleryItemLabel(
-	item: PetSystemGalleryItem,
-	preferencesSnapshot: Pick<PetPreferences, "gallerySystemItemNames">,
-): string {
-	return (
-		resolveFirstNonEmptyGalleryLabel(
-			preferencesSnapshot.gallerySystemItemNames[item.id],
-			item.title,
-		) ?? item.title
-	);
-}
-
-function resolveGalleryItemLabel(
-	item: PetGalleryItem | PetSystemGalleryItem,
-	preferencesSnapshot: Pick<PetPreferences, "gallerySystemItemNames">,
-): string {
-	return "title" in item
-		? resolveSystemGalleryItemLabel(item, preferencesSnapshot)
-		: resolveUserGalleryItemLabel(item);
-}
-
-function resolveGalleryFallbackTitle(
-	item: PetGalleryItem | PetSystemGalleryItem,
-): string {
-	if ("title" in item) {
-		return item.title;
-	}
-
-	return (
-		resolveFirstNonEmptyGalleryLabel(item.name, item.originalImageName) ??
-		"Uploaded image"
-	);
-}
-
-function resolveGalleryOriginalImageName(
-	item: PetGalleryItem | PetSystemGalleryItem,
-): string {
-	if ("title" in item) {
-		const path = item.src.split(/[?#]/u, 1)[0] ?? item.src;
-		const fileName = path.split("/").pop()?.trim() ?? "";
-
-		return fileName.length > 0 ? fileName : item.title;
-	}
-
-	return item.originalImageName.trim().length > 0
-		? item.originalImageName
-		: resolveGalleryFallbackTitle(item);
-}
-
-function createGalleryDetailWindowOptions(
-	item: PetGalleryItem | PetSystemGalleryItem,
-	preferencesSnapshot: Pick<PetPreferences, "gallerySystemItemNames">,
-): OpenPetGalleryPreviewWindowOptions {
-	return {
-		itemId: item.id,
-		src: item.src,
-		title: resolveGalleryItemLabel(item, preferencesSnapshot),
-		fallbackTitle: resolveGalleryFallbackTitle(item),
-		originalImageName: resolveGalleryOriginalImageName(item),
-		editable: true,
-	};
-}
-
-function createGalleryItemId(): string {
-	return `gallery-${Date.now()}-${Math.random().toString(16).slice(2, 10)}`;
-}
-
-function formatGalleryItemName(fileName: string): string {
-	const normalizedName = fileName.replace(/\.[^.]+$/, "").trim();
-
-	return normalizedName.length > 0 ? normalizedName : "Uploaded image";
-}
-
-function createSystemGalleryItems(
-	appearance: PetAppearanceConfig,
-	bundledGalleryItems: readonly BundledSystemGalleryItem[] = [],
-): PetSystemGalleryItem[] {
-	const slotBindings = getPetSlotBindings(appearance);
-
-	const slotItems = Object.keys(slotBindings).map((slot) => {
-		const visualSlot = slot as PetVisualSlot;
-		const copy = PET_GALLERY_SYSTEM_COPY[visualSlot];
-
-			return {
-				id: visualSlot,
-				assetId: `system:${DEFAULT_SYSTEM_ASSET_IDS[visualSlot]}`,
-				title: copy.title,
-				description: copy.description,
-				src: resolveAssetForSlot(appearance, visualSlot).src,
-		};
-	});
-
-	return [...slotItems, ...bundledGalleryItems.map((item) => ({ ...item }))];
-}
-
-function isDefaultPetSuite(suite: PetSuite): boolean {
-	return suite.id === DEFAULT_PET_SUITE_ID;
-}
-
-function shouldHideUserGalleryDuplicateSystemItem({
-	item,
-	galleryItems,
-}: {
-	item: PetSystemGalleryItem;
-	galleryItems: readonly PetGalleryItem[];
-}): boolean {
-	const systemItemSource = item.src.trim();
-
-	return galleryItems.some(
-		(galleryItem) => galleryItem.src.trim() === systemItemSource,
-	);
-}
-
-function createSuiteScopedGalleryItems(
-	activeSuite: PetSuite,
-): PetGalleryItem[] {
-	return activeSuite.galleryItems.map((item) => ({
-		...item,
-		suiteId: activeSuite.id,
-	}));
-}
-
-function createSuiteScopedBundledGalleryItems(
-	bundledGalleryItems: readonly BundledSystemGalleryItem[],
-	activeSuite: PetSuite,
-): readonly BundledSystemGalleryItem[] {
-	return isDefaultPetSuite(activeSuite) ? bundledGalleryItems : [];
-}
-
-function isPetConsoleSection(
-	value: string | undefined,
-): value is PetConsoleSection {
-	return PET_CONSOLE_SECTIONS.some((section) => section.id === value);
-}
-
-function renderConsoleNav({
-	activeSection,
-}: {
-	activeSection: PetConsoleSection;
-}): string {
-	return `
-		<nav class="pet-console-nav" aria-label="Control panel sections">
-			${PET_CONSOLE_SECTIONS.map(
-				(section) => `
-					<button
-						class="pet-console-nav__action"
-						type="button"
-						data-console-nav="${section.id}"
-						data-console-target="${section.id}"
-						aria-current="${activeSection === section.id ? "page" : "false"}"
-					>
-						<span data-console-nav-label>${section.title}</span>
-					</button>
-				`,
-			).join("")}
-		</nav>
-	`.trim();
-}
-
-function renderConsoleSidebar({
-	activeSection,
-}: {
-	activeSection: PetConsoleSection;
-}): string {
-	return `
-		<aside class="pet-console-sidebar">
-			<div class="pet-console-sidebar__intro">
-				<p class="pet-console-sidebar__eyebrow">z-pet</p>
-				<h1 class="pet-console-sidebar__title">Control Panel</h1>
-				<p class="pet-console-sidebar__lead">轻量导航，只负责在各设置区之间跳转。</p>
-			</div>
-			${renderConsoleNav({ activeSection })}
-		</aside>
-	`.trim();
-}
-
-function renderGalleryCards({
-	items,
-	origin,
-	usage,
-	openMenuId,
-	preferencesSnapshot,
-}: {
-	items: readonly (PetGalleryItem | PetSystemGalleryItem)[];
-	origin: PetGalleryOrigin;
-	usage?: GalleryAssetUsageMap;
-	openMenuId: string | null;
-	preferencesSnapshot: Pick<PetPreferences, "gallerySystemItemNames">;
-}): string {
-	return items
-		.map((item) => {
-			const itemId = escapeHtml(item.id);
-			const title = escapeHtml(
-				resolveGalleryItemLabel(item, preferencesSnapshot),
-			);
-			const itemUsage =
-				origin === "user" && usage
-					? resolveGalleryItemUsage(item as PetGalleryItem, usage)
-					: null;
-			const lockedReason =
-				origin === "system"
-					? "系统内置图片，不能删除"
-					: itemUsage?.locked
-						? "当前有动作组正在使用，解除引用后可删除"
-						: "";
-			const isDeleteLocked = itemUsage?.locked ?? false;
-			const deleteTitle = isDeleteLocked ? lockedReason : "";
-			const isMenuOpen = openMenuId === item.id;
-			const src = escapeHtml(item.src);
-			const lockHintId = lockedReason ? `gallery-lock-hint-${itemId}` : "";
-			const lockHint = escapeHtml(lockedReason);
-
-			return `
-				<article
-					class="pet-gallery-card"
-					data-gallery-card
-					data-gallery-origin="${origin}"
-					data-gallery-item-id="${itemId}"
-				>
-					<div class="pet-gallery-card__preview">
-						${
-							lockedReason
-								? `
-									<span
-										class="pet-gallery-card__lock-badge"
-										data-gallery-lock-badge
-										tabindex="0"
-										aria-describedby="${lockHintId}"
-									>locked</span>
-									<span
-										class="pet-gallery-card__lock-hint"
-										id="${lockHintId}"
-										data-gallery-lock-hint
-									>${lockHint}</span>
-								`.trim()
-								: ""
-						}
-						<button
-							class="pet-gallery-card__preview-button"
-							type="button"
-							data-gallery-preview-open="${itemId}"
-							data-gallery-item-src="${src}"
-							data-gallery-item-title="${title}"
-							aria-label="预览 ${title}"
-						>
-							<img class="pet-gallery-card__image" src="${src}" alt="${title}" />
-						</button>
-						<button
-							class="pet-console-button pet-gallery-card__menu-trigger"
-							type="button"
-							data-gallery-menu-trigger="${itemId}"
-							aria-haspopup="menu"
-							aria-controls="gallery-menu-${itemId}"
-							aria-expanded="${isMenuOpen ? "true" : "false"}"
-							aria-label="更多操作"
-						>
-							⋯
-						</button>
-						<div
-							class="pet-gallery-card__menu"
-							id="gallery-menu-${itemId}"
-							data-gallery-menu="${itemId}"
-							role="menu"
-							${isMenuOpen ? "" : "hidden"}
-						>
-							<button
-								class="pet-context-menu__action"
-								type="button"
-								data-gallery-action="details"
-								data-gallery-item-id="${itemId}"
-								role="menuitem"
-							>
-								查看详情
-							</button>
-							${
-								origin === "user"
-									? `
-									<button
-										class="pet-context-menu__action"
-										type="button"
-										data-gallery-action="delete"
-										data-gallery-item-id="${itemId}"
-										role="menuitem"
-										${isDeleteLocked ? "disabled" : ""}
-										${deleteTitle ? `title="${escapeHtml(deleteTitle)}"` : ""}
-									>
-										删除
-									</button>
-								`.trim()
-									: ""
-							}
-						</div>
-					</div>
-					<p class="pet-gallery-card__caption" data-gallery-caption title="${title}">${title}</p>
-				</article>
-			`.trim();
-		})
-		.join("");
-}
-
-function renderGalleryPanel({
-	systemItems,
-	galleryItems,
-	usage,
-	openMenuId,
-	preferencesSnapshot,
-}: {
-	systemItems: readonly PetSystemGalleryItem[];
-	galleryItems: readonly PetGalleryItem[];
-	usage: GalleryAssetUsageMap;
-	openMenuId: string | null;
-	preferencesSnapshot: Pick<PetPreferences, "gallerySystemItemNames">;
-}): string {
-	const combinedItems = [
-		...galleryItems.map((item) => ({ item, origin: "user" as const })),
-		...systemItems.map((item) => ({ item, origin: "system" as const })),
-	];
-	const countsLabel = `System ${systemItems.length} · User ${galleryItems.length}`;
-	const caption =
-		"系统图片和用户图片都支持独立命名；预览与详情统一进入独立详情窗口。";
-	const metaSummary = "统一平铺浏览 · 预览与详情共用独立窗口";
-
-	return `
-		<section class="pet-console-panel" data-console-panel="gallery">
-			<div class="pet-gallery-panel__toolbar" data-gallery-toolbar>
-				<div class="pet-console-section__heading">
-					<p class="pet-console-section__eyebrow">Gallery</p>
-					<h2>图片库</h2>
-					<p class="pet-console-section__caption">${caption}</p>
-				</div>
-				<label class="pet-console-button pet-console-button--primary"><span>上传图片</span><input data-gallery-upload type="file" accept="image/*" multiple /></label>
-			</div>
-			<div class="pet-gallery-panel__meta" data-gallery-meta>
-				<span>${countsLabel}</span>
-				<span>${metaSummary}</span>
-			</div>
-			<div class="pet-gallery-grid" data-gallery-grid>
-				${combinedItems
-					.map(({ item, origin }) =>
-						renderGalleryCards({
-							items: [item],
-							origin,
-							usage,
-							openMenuId,
-							preferencesSnapshot,
-						}),
-					)
-					.join("")}
-			</div>
-		</section>
-	`.trim();
-}
 
 function createActionEditorPickerItems({
 	systemItems,
@@ -2679,38 +1798,6 @@ function renderCustomActionGroupForm({
 	`.trim();
 }
 
-function renderConsoleMetrics({
-	petScale,
-	idleRestDelayMs,
-	restDurationMs,
-	customizedCount,
-}: {
-	petScale: number;
-	idleRestDelayMs: number;
-	restDurationMs: number;
-	customizedCount: number;
-}): string {
-	return `
-		<dl class="pet-console-metrics">
-			<div class="pet-console-metric">
-				<dt>Scale</dt>
-				<dd data-console-metric="scale">${petScale.toFixed(2)}x</dd>
-			</div>
-			<div class="pet-console-metric">
-				<dt>Idle Loop</dt>
-				<dd data-console-metric="idle-rest-delay">${formatDuration(idleRestDelayMs)}</dd>
-			</div>
-			<div class="pet-console-metric">
-				<dt>Break Stay</dt>
-				<dd data-console-metric="rest-duration">${formatDuration(restDurationMs)}</dd>
-			</div>
-			<div class="pet-console-metric">
-				<dt>Overrides</dt>
-				<dd data-console-metric="override-count">${customizedCount}</dd>
-			</div>
-		</dl>
-	`.trim();
-}
 
 function renderConsoleMarkup({
 	petScale,

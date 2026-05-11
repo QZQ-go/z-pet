@@ -136,7 +136,9 @@
 - `src/main.ts`：只做 `view` 路由，把主桌宠、控制台、AI 聊天、图库预览与浏览器 playground 分派到对应 `src/bootstrap/*-view.ts`
 - `src/bootstrap/*.ts`：入口装配层，收口 view 路由后的延迟加载、共享上下文与辅助参数
 - `src/pet-app.ts`：主桌宠的组合根，负责连接运行时、控制入口、窗口控制、视觉框架控制器与偏好设置回流
-- `src/pet-console-app.ts`：独立控制台界面，作为当前默认的长期 authoring 表面，负责动作组层级的稳定编辑投影与对共享偏好设置的写回
+- `src/pet-console-app.ts`：独立控制台界面的交互装配入口，作为当前默认的长期 authoring 表面，负责动作组层级的稳定编辑投影、事件绑定与对共享偏好设置的写回
+- `src/console/panels.ts`：控制台套组、图库、导航、指标与动作预览等面板级 HTML / view model helper
+- `src/console/rendering.ts`：控制台共享的 HTML escape 与时长格式化等基础渲染辅助
 - `src/pet-chat-app.ts`：AI 聊天窗口 UI，作为聊天 surface 消费规范化聊天事件；provider、凭据和连接诊断边界仍归 `AI Gateway` 与控制台 AI 设置承接
 - `src/pet-gallery-preview-app.ts`：独立图库预览界面
 - `src/pet-playground-app.ts`：浏览器隔离 playground shell，只承载临时 UI demo、样式验证和小交互试验，不作为生产运行时入口或默认 authoring 表面
@@ -169,7 +171,8 @@
 - `src/pet-gallery-preview-window.ts`：打开或聚焦图库预览窗口
 - `src/pet-playground-app.ts`：浏览器 playground 入口；不由 Tauri window helper 打开，也不属于控制面默认导航目标
 - `src/pet-app.ts`：把主窗口控制入口接到运行时与共享配置
-- `src/pet-console-app.ts`：独立控制台窗口的长期 authoring 界面
+- `src/pet-console-app.ts`：独立控制台窗口的长期 authoring 交互装配
+- `src/console/panels.ts`：控制台 suite / gallery / nav / metrics 等已下沉的面板渲染 helper
 - `src/pet-chat-app.ts`：AI 聊天窗口 UI，消费规范化聊天事件
 - `src/pet-chat-ai-responder.ts`：聊天 UI 到 AI Gateway 的 responder 适配层
 - `src/pet-chat-history-store.ts`：聊天历史的本地持久化编解码、sanitize、版本化 snapshot 与 Storage 边界；只保存用户可见消息和低敏元数据，不保存凭据或 provider 原始响应
@@ -207,7 +210,7 @@
 这件事的目标不是改架构方向，而是把已经确认的边界搬进目录结构里：
 
 - `src/main.ts` 继续变薄，只保留入口路由
-- `src/pet-console-app.ts` 作为最优先拆分对象，按控制台 surface 继续下沉
+- `src/pet-console-app.ts` 已开始作为最优先拆分对象按控制台 surface 下沉；当前已形成 `src/console/panels.ts` 与 `src/console/rendering.ts`，后续继续拆 action editor、AI settings、persona 与 package actions
 - `src/pet-preferences.ts` 保留聚合入口，但内部职责逐步拆开
 - `src-tauri/src/lib.rs` 按 command domain 拆文件
 
