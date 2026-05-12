@@ -1,0 +1,77 @@
+import type { AiCredentialStore } from "../ai/ai-credential-store";
+import type { AiSettingsStore } from "../ai/ai-settings-store";
+import type { BundledSystemGalleryItem } from "../asset-store/pet-bundled-assets";
+import type { ActionEditorPanelState } from "./action-editor-panel";
+import type { ConsoleAiSettingsStateController } from "./ai-settings-state";
+import { getConsoleAiModelOptions } from "./ai-settings-wiring";
+import type { RenderConsoleMarkupOptions } from "./app-rendering";
+import type { ConsolePreferencesStateController } from "./preferences-state";
+import type { ConsoleSurfaceStateController } from "./surface-state";
+
+export interface CreateConsoleRenderModelOptions {
+	preferencesState: ConsolePreferencesStateController;
+	aiSettingsState: ConsoleAiSettingsStateController;
+	surfaceState: ConsoleSurfaceStateController;
+	actionEditorPanelState: ActionEditorPanelState;
+	aiSettingsStore: AiSettingsStore;
+	aiCredentialStore: AiCredentialStore;
+	bundledGalleryItems: readonly BundledSystemGalleryItem[];
+}
+
+export function createConsoleRenderModel({
+	preferencesState,
+	aiSettingsState,
+	surfaceState,
+	actionEditorPanelState,
+	aiSettingsStore,
+	aiCredentialStore,
+	bundledGalleryItems,
+}: CreateConsoleRenderModelOptions): RenderConsoleMarkupOptions {
+	const preferences = preferencesState.getPreferences();
+	const aiState = aiSettingsState.getSnapshot();
+	const surfaceSnapshot = surfaceState.getSnapshot();
+
+	return {
+		petScale: preferences.petScale,
+		idleRestDelayMs: preferences.restConfig.idleRestDelayMs,
+		restDurationMs: preferences.restConfig.restDurationMs,
+		dividerPercent: preferences.dividerPercent,
+		appearance: preferencesState.getAppearanceConfig(),
+		appearanceSources: preferences.appearanceSources,
+		gallerySystemItemNames: preferences.gallerySystemItemNames,
+		suiteLibrary: preferences.suiteLibrary,
+		actionEditorActionGroupSettings:
+			preferences.actionEditorActionGroupSettings,
+		actionGroups: preferences.actionGroups,
+		createdActionGroups: preferences.createdActionGroups,
+		removedActionEditorActionGroupIds:
+			preferences.removedActionEditorActionGroupIds ?? [],
+		traitsDraft: preferencesState.getTraitsDraft(),
+		aiSettings: aiState.aiSettings,
+		aiSettingsFormDraft: aiState.aiSettingsFormDraft,
+		aiModelOptions: getConsoleAiModelOptions(
+			aiState.aiSettingsFormDraft.providerId,
+		),
+		aiConfigurations: aiSettingsStore.getConfigurations(),
+		activeConfigurationId: aiSettingsStore.getActiveConfigurationId(),
+		aiCredentialStore,
+		aiConnectionDiagnostic: aiState.aiConnectionDiagnostic,
+		isTestingAiConnection: aiState.isTestingAiConnection,
+		bundledGalleryItems,
+		activeSection: surfaceSnapshot.activeSection,
+		openGalleryMenuId: surfaceSnapshot.openGalleryMenuId,
+		openSuiteMenuId: surfaceSnapshot.openSuiteMenuId,
+		openActionGroupMenuId: actionEditorPanelState.openActionGroupMenuId,
+		pendingDeleteSuiteId: surfaceSnapshot.pendingDeleteSuiteId,
+		activeActionEditorAssetsPage: actionEditorPanelState.activeAssetsPage,
+		activeActionEditorPickerActionGroupId:
+			actionEditorPanelState.activePickerActionGroupId,
+		activeActionEditorActionGroupFilter:
+			actionEditorPanelState.activeActionGroupFilter,
+		activeActionEditorActionGroupPage:
+			actionEditorPanelState.activeActionGroupPage,
+		actionEditorPickerSearchQuery: actionEditorPanelState.pickerSearchQuery,
+		actionEditorPickerCurrentItemId: actionEditorPanelState.pickerCurrentItemId,
+		customActionGroupDraft: actionEditorPanelState.customActionGroupDraft,
+	};
+}

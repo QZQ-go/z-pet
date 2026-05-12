@@ -16,7 +16,7 @@
 当前实现已经有清楚的领域边界，但物理文件仍然偏平铺，主要压力集中在这些地方：
 
 - `src/pet-app.ts` 仍然是主桌宠窗口的组合根；近期已把 preferences storage fallback、Windows Tauri runtime 判断、runtime projection / duration overrides、runtime preference sync、preferences snapshot 应用、preferences -> appearance snapshot adapter、chat action bridge、主窗口 control surface controller / 装配接线、主窗口 layout contract、resize anchor / subject frame anchor / 窗口可见性 / fallback 首显位置 helper，以及 mount 后 DOM 元素收集与验证、窗口/外部事件接线、窗口布局同步 / 首显 reveal coordinator、visual geometry / frame 接线、runtime 创建接线、首屏 render helper、首屏 stage view model、首屏初始装配状态派生、app scale style 接线和 preferences -> runtime projection adapter 下沉到 `src/pet-app/`，并把 runtime projection 纯函数测试拆到 `src/pet-app/runtime-projection.test.ts`，主窗口 control surface 单测拆到 `src/pet-app/control-surface.test.ts`，layout contract 单测拆到 `src/pet-app/layout.test.ts`，主桌宠测试夹具拆到 `src/pet-app/test-helpers.ts`，右键菜单 / 控制台入口 / 聊天入口等 control surface 集成用例拆到 `src/pet-app/control-surface.integration.test.ts`，窗口首显 / 位置恢复 / resize 生命周期集成用例拆到 `src/pet-app/window-layout.integration.test.ts`，外部 preferences reload / runtime projection 同步集成用例拆到 `src/pet-app/runtime-sync.integration.test.ts`。根文件继续保留 `mountPetApp` 与对外兼容导出，`src/pet-control-surface.ts` 与 `src/pet-layout.ts` 仅作为旧路径兼容 re-export。后续若继续拆，应优先切更细的首屏偏好派生 helper 或剩余装配状态对象，而不是改行为
-- `src/console/app.ts` 仍然承担控制台顶层状态串联；控制台拆分已经把套组 / 图库 / 导航 / 指标 / 预览类 render helper、控制台整体 markup 组装、section 导航接线、active section 面板交互分发与清理生命周期、控制台 active section / 菜单 / busy 状态 controller、套组导入 / 导出 / 切换 / 删除交互、图库预览 / 上传 / 删除 / 菜单交互、节奏参数与分割线面板渲染及交互、动作编辑 picker / 创建动作组 / 动作组卡片 render helper、picker 与列表子树交互 / once preview 生命周期、动作编辑 assets 页状态机与偏好写回、创建动作组表单与 image picker 支线、默认套组包导入导出适配、AI 设置面板渲染与交互 helper、AI settings wiring、AI settings 派生状态 controller、console preferences projection、preferences 派生状态 controller、桌宠属性 persona helper 与 traits 面板交互、metrics 同步、toast controller 和 preferences storage fallback 下沉到 `src/console/`。`src/pet-console-app.ts` 只保留兼容 re-export
+- `src/console/app.ts` 仍然承担控制台顶层状态串联；控制台拆分已经把套组 / 图库 / 导航 / 指标 / 预览类 render helper、控制台整体 markup 组装、markup 入参 render model、section interaction context / 长参数装配、section 导航接线、active section 面板交互分发与清理生命周期、控制台 active section / 菜单 / busy 状态 controller、套组导入 / 导出 / 切换 / 删除交互、图库预览 / 上传 / 删除 / 菜单交互、节奏参数与分割线面板渲染及交互、动作编辑 picker / 创建动作组 / 动作组卡片 render helper、picker 与列表子树交互 / once preview 生命周期、动作编辑 assets 页状态机与偏好写回、创建动作组表单与 image picker 支线、默认套组包导入导出适配、AI 设置面板渲染与交互 helper、AI settings wiring、AI settings 派生状态 controller、console preferences projection、preferences 派生状态 controller、桌宠属性 persona helper 与 traits 面板交互、metrics 同步、toast controller 和 preferences storage fallback 下沉到 `src/console/`。`src/pet-console-app.ts` 只保留兼容 re-export
 - `src/state/pet-preferences.ts` 已继续压薄为 preferences load / save 和 public re-export 聚合入口；偏好设置类型 / 常量、sanitize helper、migration assembly、default preferences、suite library / portable package helper、active suite package import / export façade、projection helper、storage candidate helper 和 in-memory service 状态 helper 已经下沉到 `src/state/pet-preferences-*`
 - `src/main.ts` 第一轮已收口为视图路由入口，不再直接承接各业务分支，但后续仍可继续压薄
 - `src-tauri/src/lib.rs` 现在主要是 Tauri builder 与命令注册入口；窗口状态、app data asset、suite package、gallery reimport、AI credential 和 connection test 已经分别下沉到 `src-tauri/src/commands/*`
@@ -132,10 +132,10 @@ src/
 - persona panel（draft / persona 转换与面板渲染已落到 `src/console/persona.ts`，console preferences projection 已落到 `src/console/preferences-projection.ts`，traits 控件读写、AI persona 写回与面板摘要同步已落到 `src/console/traits-panel.ts`）
 - preferences state（preferences snapshot、appearanceConfig / traitsDraft 派生和本地 preference 写入门禁已落到 `src/console/preferences-state.ts`）
 - import / export / package actions（默认 `.zpet` 导入导出适配与下载 helper 已落到 `src/console/suite-package-actions.ts`，套组面板导入 / 导出 / 切换 / 删除事件绑定已落到 `src/console/suite-panel.ts`）
-- console nav / sidebar / metrics（第一片已落到 `src/console/panels.ts`，共享渲染辅助在 `src/console/rendering.ts`，控制台整体 markup 组装已落到 `src/console/app-rendering.ts`，section 导航接线已落到 `src/console/navigation.ts`，active section / 菜单 / 导入导出 busy 状态已落到 `src/console/surface-state.ts`，active section 面板交互分发与清理生命周期已落到 `src/console/app-section-interactions.ts`，metrics 同步已落到 `src/console/metrics.ts`）
+- console nav / sidebar / metrics（第一片已落到 `src/console/panels.ts`，共享渲染辅助在 `src/console/rendering.ts`，控制台整体 markup 组装已落到 `src/console/app-rendering.ts`，preferences / AI / surface / action editor 状态到 markup 入参的投影已落到 `src/console/app-render-model.ts`，active section interaction context 装配已落到 `src/console/app-section-interaction-context.ts`，section 导航接线已落到 `src/console/navigation.ts`，active section / 菜单 / 导入导出 busy 状态已落到 `src/console/surface-state.ts`，active section 面板交互分发与清理生命周期已落到 `src/console/app-section-interactions.ts`，metrics 同步已落到 `src/console/metrics.ts`）
 - console toast / storage fallback（控制台 toast controller 已落到 `src/console/pet-console-toast.ts`，preferences storage fallback 已落到 `src/console/preferences-storage.ts`）
 
-测试也应跟随 surface 边界共置：suite panel、suite package download、gallery grid / menu / upload / preview、parameters / divider、AI settings、action editor picker 子页面、action editor 创建动作组 / 删除支线、persona / traits 面板、toast controller 和控制台应用装配用例已拆到 `src/console/suite-panel.test.ts`、`src/console/suite-package-actions.test.ts`、`src/console/gallery-panel.test.ts`、`src/console/parameters-panel.test.ts`、`src/console/divider-panel.test.ts`、`src/console/ai-settings-panel.test.ts`、`src/console/ai-settings-wiring.test.ts`、`src/console/action-editor-panel.test.ts`、`src/console/action-editor-create-group-panel.test.ts`、`src/console/traits-panel.test.ts`、`src/console/pet-console-toast.test.ts` 和 `src/console/app.test.ts`，共享测试 helper 暂落在 `src/console/test-helpers.ts`。控制台 preferences / AI / surface state controller 测试已落到 `src/console/preferences-state.test.ts`、`src/console/ai-settings-state.test.ts` 和 `src/console/surface-state.test.ts`。控制台 action editor 卡片主体、duration / template 持久化和 runtime preview 生命周期测试已继续拆到 `src/console/action-editor-card.test.ts`、`src/console/action-editor-duration-template.test.ts` 和 `src/console/action-editor-preview.test.ts`，原 `src/pet-console-app.test.ts` 已删除。
+测试也应跟随 surface 边界共置：suite panel、suite package download、gallery grid / menu / upload / preview、parameters / divider、AI settings、action editor picker 子页面、action editor 创建动作组 / 删除支线、persona / traits 面板、toast controller 和控制台应用装配用例已拆到 `src/console/suite-panel.test.ts`、`src/console/suite-package-actions.test.ts`、`src/console/gallery-panel.test.ts`、`src/console/parameters-panel.test.ts`、`src/console/divider-panel.test.ts`、`src/console/ai-settings-panel.test.ts`、`src/console/ai-settings-wiring.test.ts`、`src/console/action-editor-panel.test.ts`、`src/console/action-editor-create-group-panel.test.ts`、`src/console/traits-panel.test.ts`、`src/console/pet-console-toast.test.ts` 和 `src/console/app.test.ts`，共享测试 helper 暂落在 `src/console/test-helpers.ts`。控制台 preferences / AI / surface state controller 测试已落到 `src/console/preferences-state.test.ts`、`src/console/ai-settings-state.test.ts` 和 `src/console/surface-state.test.ts`，markup 入参投影测试已落到 `src/console/app-render-model.test.ts`，section interaction context 装配测试已落到 `src/console/app-section-interaction-context.test.ts`。控制台 action editor 卡片主体、duration / template 持久化和 runtime preview 生命周期测试已继续拆到 `src/console/action-editor-card.test.ts`、`src/console/action-editor-duration-template.test.ts` 和 `src/console/action-editor-preview.test.ts`，原 `src/pet-console-app.test.ts` 已删除。
 
 这一步的目标不是改行为，而是把 render helper、view model、事件处理和局部业务 UI 分开。
 
@@ -172,7 +172,7 @@ src/
 - suite library / portable package helper（已落到 `src/state/pet-preferences-suite-library.ts`）
 - active suite package import / export façade（已落到 `src/state/pet-preferences-suite-package.ts`，由 `src/state/pet-preferences.ts` re-export）
 - active suite / local app state projection helper（已落到 `src/state/pet-preferences-projection.ts`）
-- gallery space
+- suite-scoped gallery space / membership 仍由 suite library preferences helpers 与 projection / service 状态协作承接（主要落在 `src/state/pet-preferences-suite-library.ts`、`src/state/pet-preferences-projection.ts` 和 `src/state/pet-preferences-service-state.ts`）
 - storage candidate helper（已落到 `src/state/pet-preferences-storage.ts`）
 - in-memory service 状态 helper（已落到 `src/state/pet-preferences-service-state.ts`）
 
@@ -186,6 +186,8 @@ src/
 
 - `suite/` 承接 portable suite package manifest / bundle / archive / import / export / open / save、suite asset resolver、动作编辑 canonical model 与默认套组导入适配
 - `asset-store/` 承接 appearance / slot binding 基础类型、asset registry、bundled asset catalog、installed asset store、app data asset store、Tauri app data asset store driver、asset geometry、app data asset geometry、image manager、visual frame 与底层 geometry helper；根目录 `src/pet-appearance.ts` 仅保留兼容 re-export
+
+根目录仍保留少量跨边界契约测试，例如 `src/pet-layout-contract.test.ts` 目前覆盖 `styles.css` 与 runtime stage / layout contract 之间的组合约束；后续若继续迁移测试位置，应先确认它更适合归入 `src/pet-app/`、`src/runtime/` 还是样式契约测试层。
 
 注意：`src/assets/` 仍然只作为静态资源目录存在，不把 TypeScript 领域代码搬进去。
 
@@ -292,7 +294,11 @@ src/
 - `src/console/app.test.ts`
 - `src/console/app.ts`
 - `src/console/action-editor.ts`
+- `src/console/app-render-model.ts`
+- `src/console/app-render-model.test.ts`
 - `src/console/app-rendering.ts`
+- `src/console/app-section-interaction-context.ts`
+- `src/console/app-section-interaction-context.test.ts`
 - `src/console/app-section-interactions.ts`
 - `src/console/app-section-interactions.test.ts`
 - `src/console/navigation.ts`
@@ -351,6 +357,7 @@ src/
 - `src/asset-store/pet-asset-registry.ts`
 - `src/asset-store/pet-installed-asset-store.ts`
 - `src/asset-store/pet-app-data-asset-store.ts`
+- `src/asset-store/pet-tauri-app-data-asset-store.ts`
 - `src/asset-store/pet-app-data-asset-geometry.ts`
 - `src/asset-store/pet-asset-geometry.ts`
 - `src/asset-store/pet-geometry.ts`
@@ -390,6 +397,8 @@ src/
 - `src/console/action-editor-card.test.ts`
 - `src/console/action-editor-duration-template.test.ts`
 - `src/console/action-editor-preview.test.ts`
+- `src/console/app-render-model.test.ts`
+- `src/console/app-section-interaction-context.test.ts`
 - `src/console/app-section-interactions.test.ts`
 - `src/console/gallery-panel.test.ts`
 - `src/console/parameters-panel.test.ts`

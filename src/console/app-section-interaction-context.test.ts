@@ -1,0 +1,118 @@
+// @vitest-environment jsdom
+
+import { describe, expect, it, vi } from "vitest";
+import { createMemoryAiCredentialStore } from "../ai/ai-credential-store";
+import { createMemoryAiSettingsStore } from "../ai/ai-settings-store";
+import { createDefaultPetPreferences } from "../state/pet-preferences-defaults";
+import { createPetPreferencesService } from "../state/pet-preferences-service";
+import { createConsoleAiSettingsState } from "./ai-settings-state";
+import { createDefaultActionEditorPanelState } from "./action-editor-panel";
+import { createConsoleSectionInteractionMountOptions } from "./app-section-interaction-context";
+import { createConsolePreferencesState } from "./preferences-state";
+import { createConsoleSurfaceState } from "./surface-state";
+import { createStorageStub, createTestAppearance } from "./test-helpers";
+
+describe("console app section interaction context", () => {
+	it("projects live controllers into active section interaction options", () => {
+		const root = document.createElement("div");
+		const appearance = createTestAppearance();
+		const preferences = createDefaultPetPreferences();
+		const storage = createStorageStub();
+		const preferencesService = createPetPreferencesService({ storage });
+		const preferencesState = createConsolePreferencesState({
+			appearance,
+			preferences,
+		});
+		const aiSettingsStore = createMemoryAiSettingsStore();
+		const aiSettingsState = createConsoleAiSettingsState(
+			aiSettingsStore.getSnapshot(),
+		);
+		aiSettingsState.setIsTestingAiConnection(true);
+		const surfaceState = createConsoleSurfaceState({
+			initialSection: "suite",
+		});
+		surfaceState.setOpenSuiteMenuId("suite-1");
+		surfaceState.setIsImportingSuitePackage(true);
+		const actionEditorPanelState = createDefaultActionEditorPanelState();
+		actionEditorPanelState.openActionGroupMenuId = "rest-phone";
+		const syncMarkup = vi.fn();
+		const actionEditorOncePreviewLifecycle = {
+			arm: vi.fn(),
+			clear: vi.fn(),
+		};
+		const toastController = {
+			show: vi.fn(() => "toast-1"),
+			dismiss: vi.fn(),
+			clear: vi.fn(),
+			destroy: vi.fn(),
+		};
+		const suitePackageExporter = {
+			exportActiveSuite: vi.fn(),
+		};
+		const suitePackageImporter = {
+			importSuitePackage: vi.fn(),
+		};
+		const aiConnectionTester = vi.fn();
+
+		const options = createConsoleSectionInteractionMountOptions({
+			root,
+			appearance,
+			bundledGalleryItems: [],
+			installedAssetRegistry: undefined,
+			preferencesService,
+			preferencesStorage: storage,
+			preferencesState,
+			aiSettingsStore,
+			aiCredentialStore: createMemoryAiCredentialStore(),
+			aiConnectionTester,
+			aiSettingsState,
+			surfaceState,
+			actionEditorPanelState,
+			suitePackageExporter,
+			suitePackageImporter,
+			syncMarkup,
+			actionEditorOncePreviewLifecycle,
+			toastController,
+		});
+
+		expect(options.activeSection).toBe("suite");
+		expect(options.appearanceConfig).toEqual(
+			preferencesState.getAppearanceConfig(),
+		);
+		expect(options.traitsDraft).toEqual(preferencesState.getTraitsDraft());
+		expect(options.aiSettingsFormDraft).toEqual(
+			aiSettingsState.getSnapshot().aiSettingsFormDraft,
+		);
+		expect(options.isTestingAiConnection).toBe(true);
+		expect(options.getOpenSuiteMenuId()).toBe("suite-1");
+		expect(options.getIsImportingSuitePackage()).toBe(true);
+		expect(options.actionEditorPanelState.openActionGroupMenuId).toBe(
+			"rest-phone",
+		);
+
+		options.setOpenGalleryMenuId("gallery-1");
+		options.setTraitsDraft({
+			...options.traitsDraft,
+			name: "Draft name",
+		});
+		options.setIsExportingSuitePackage(true);
+		options.syncMarkup();
+
+		expect(surfaceState.getSnapshot().openGalleryMenuId).toBe("gallery-1");
+		expect(preferencesState.getTraitsDraft().name).toBe("Draft name");
+		expect(surfaceState.getSnapshot().isExportingSuitePackage).toBe(true);
+		expect(syncMarkup).toHaveBeenCalledTimes(1);
+
+		const latestPreferences = preferencesService.setPetScale(1.2);
+		const refreshedPreferences = options.refreshPreferences();
+
+		expect(refreshedPreferences.petScale).toBe(latestPreferences.petScale);
+		expect(preferencesState.getPreferences().petScale).toBe(
+			latestPreferences.petScale,
+		);
+
+		const catalog = options.createGalleryCatalog();
+
+		expect(catalog.systemItems.length).toBeGreaterThan(0);
+	});
+});

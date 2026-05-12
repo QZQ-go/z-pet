@@ -51,42 +51,7 @@ import {
 import { renderParametersPanel } from "./parameters-panel";
 import { escapeHtml, formatDuration } from "./rendering";
 
-export function renderConsoleMarkup({
-	petScale,
-	idleRestDelayMs,
-	restDurationMs,
-	dividerPercent,
-	appearance,
-	appearanceSources,
-	actionEditorActionGroupSettings,
-	actionGroups,
-	createdActionGroups,
-	removedActionEditorActionGroupIds,
-	bundledGalleryItems,
-	gallerySystemItemNames,
-	suiteLibrary,
-	traitsDraft,
-	aiSettings,
-	aiSettingsFormDraft,
-	aiModelOptions,
-	aiConfigurations,
-	activeConfigurationId,
-	aiCredentialStore,
-	aiConnectionDiagnostic,
-	isTestingAiConnection,
-	activeSection,
-	openGalleryMenuId,
-	openSuiteMenuId,
-	openActionGroupMenuId,
-	pendingDeleteSuiteId,
-	activeActionEditorAssetsPage,
-	activeActionEditorPickerActionGroupId,
-	activeActionEditorActionGroupFilter,
-	activeActionEditorActionGroupPage,
-	actionEditorPickerSearchQuery,
-	actionEditorPickerCurrentItemId,
-	customActionGroupDraft,
-}: {
+export interface RenderConsoleMarkupOptions {
 	petScale: number;
 	idleRestDelayMs: number;
 	restDurationMs: number;
@@ -123,7 +88,44 @@ export function renderConsoleMarkup({
 	aiCredentialStore: AiCredentialStore;
 	aiConnectionDiagnostic: AiConnectionDiagnostic | null;
 	isTestingAiConnection: boolean;
-}): string {
+}
+
+export function renderConsoleMarkup({
+	petScale,
+	idleRestDelayMs,
+	restDurationMs,
+	dividerPercent,
+	appearance,
+	appearanceSources,
+	actionEditorActionGroupSettings,
+	actionGroups,
+	createdActionGroups,
+	removedActionEditorActionGroupIds,
+	bundledGalleryItems,
+	gallerySystemItemNames,
+	suiteLibrary,
+	traitsDraft,
+	aiSettings,
+	aiSettingsFormDraft,
+	aiModelOptions,
+	aiConfigurations,
+	activeConfigurationId,
+	aiCredentialStore,
+	aiConnectionDiagnostic,
+	isTestingAiConnection,
+	activeSection,
+	openGalleryMenuId,
+	openSuiteMenuId,
+	openActionGroupMenuId,
+	pendingDeleteSuiteId,
+	activeActionEditorAssetsPage,
+	activeActionEditorPickerActionGroupId,
+	activeActionEditorActionGroupFilter,
+	activeActionEditorActionGroupPage,
+	actionEditorPickerSearchQuery,
+	actionEditorPickerCurrentItemId,
+	customActionGroupDraft,
+}: RenderConsoleMarkupOptions): string {
 	const customizedCount = Object.keys(appearanceSources).length;
 	const activeSuite = resolveActivePetSuite(suiteLibrary);
 	const scopedGalleryItems = createSuiteScopedGalleryItems(activeSuite);
