@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { createPetRuntimeProjection } from './runtime-projection';
+import {
+  createPetRuntimeProjection,
+  createPetRuntimeProjectionFromPreferences,
+} from './runtime-projection';
 
 function getLastItem<T>(items: T[]): T | undefined {
   return items[items.length - 1];
@@ -151,4 +154,59 @@ describe('createPetRuntimeProjection', () => {
     expect(projection.selectedAppliedActionIds['rest-phone']).toBe('paw-tap');
   });
 
+});
+
+describe('createPetRuntimeProjectionFromPreferences', () => {
+  it('adapts preference fields into the runtime projection input', () => {
+    const preferences: Parameters<
+      typeof createPetRuntimeProjectionFromPreferences
+    >[0] = {
+      appearanceSources: {
+        'feedback-shy': '/custom-shy.webp',
+      },
+      actionEditorActionGroupSettings: {
+        'feedback-shy': {
+          durationMs: 7000,
+          selectedAppliedActionId: 'panic-shake',
+        },
+      },
+      actionGroups: [
+        {
+          id: 'idle',
+          stateGroupId: 'idle',
+          visualSlot: 'idle',
+          durationMs: 5_000,
+          selectedAppliedActionId: null,
+        },
+        {
+          id: 'feedback-shy',
+          stateGroupId: 'user-feedback',
+          visualSlot: 'feedback-shy',
+          durationMs: 7_000,
+          selectedAppliedActionId: 'panic-shake',
+        },
+      ],
+      createdActionGroups: [
+        {
+          id: 'user-rest-phone',
+          stateGroupId: 'free-activity',
+          visualSlot: 'rest-phone',
+          durationMs: 6400,
+          selectedAppliedActionId: 'soft-breath',
+        },
+      ],
+      removedActionEditorActionGroupIds: undefined,
+    };
+
+    expect(createPetRuntimeProjectionFromPreferences(preferences)).toEqual(
+      createPetRuntimeProjection({
+        appearanceSources: preferences.appearanceSources,
+        actionEditorActionGroupSettings:
+          preferences.actionEditorActionGroupSettings,
+        actionGroups: preferences.actionGroups,
+        createdActionGroups: preferences.createdActionGroups,
+        removedActionEditorActionGroupIds: [],
+      }),
+    );
+  });
 });

@@ -3,17 +3,10 @@ import {
 	type AiCredentialStore,
 	createMemoryAiCredentialStore,
 } from "../ai/ai-credential-store";
-import { createAiGatewayService } from "../ai/ai-gateway-service";
-import {
-	type AiTextStreamProviderId,
-	listAiProviders,
-} from "../ai/ai-provider-registry";
 import {
 	type AiSettingsSnapshot,
 	type AiSettingsStore,
-	createStorageAiSettingsStore,
 } from "../ai/ai-settings-store";
-import { createTauriAiTextStreamRunner } from "../ai/ai-tauri-text-chat-runner";
 import { createDefaultPetAiPersona } from "../ai/pet-ai-persona";
 import type { PetAppearanceConfig } from "../pet-appearance";
 import {
@@ -43,6 +36,11 @@ import { syncConsoleMetrics as syncConsoleMetricsDisplay } from "./metrics";
 import { mountConsoleNavigation } from "./navigation";
 import { resolveConsolePreferencesStorage } from "./preferences-storage";
 import {
+	getConsoleAiModelOptions,
+	resolveConsoleAiSettingsWiring,
+	type PetConsoleAiConnectionTester,
+} from "./ai-settings-wiring";
+import {
 	createDefaultSuitePackageExporter,
 	createDefaultSuitePackageImporter,
 	type PetSuitePackageExporter,
@@ -63,10 +61,6 @@ interface MountPetConsoleAppOptions {
 	installedAssetRegistry?: InstalledAssetRegistry;
 }
 
-type PetConsoleAiConnectionTester = (
-	input: AiSettingsSnapshot,
-) => Promise<AiConnectionDiagnostic>;
-
 export function mountPetConsoleApp(
 	root: HTMLElement,
 	{
@@ -83,15 +77,13 @@ export function mountPetConsoleApp(
 ): () => void {
 	const url = new URL(window.location.href);
 	const preferencesStorage = resolveConsolePreferencesStorage(storage);
-	const aiSettingsStore =
-		aiSettingsStoreOption ?? createStorageAiSettingsStore(preferencesStorage);
-	const aiConnectionTester =
-		aiConnectionTesterOption ??
-		createAiGatewayService({
-			env: {},
-			credentialStore: aiCredentialStore,
-			runTextStream: createTauriAiTextStreamRunner(),
-		}).testConnection;
+	const { aiSettingsStore, aiConnectionTester } =
+		resolveConsoleAiSettingsWiring({
+			preferencesStorage,
+			aiSettingsStore: aiSettingsStoreOption,
+			aiCredentialStore,
+			aiConnectionTester: aiConnectionTesterOption,
+		});
 	const preferencesService = createPetPreferencesService({
 		installedAssetRegistry,
 		storage: preferencesStorage,
@@ -172,15 +164,6 @@ export function mountPetConsoleApp(
 		}
 	}
 
-	function getAiModelOptions(
-		providerId: AiTextStreamProviderId,
-	): readonly string[] {
-		return (
-			listAiProviders().find((provider) => provider.id === providerId)
-				?.recommendedModelIds ?? []
-		);
-	}
-
 	function createGalleryCatalog(
 		preferencesSnapshot: typeof preferences = preferences,
 	): {
@@ -221,7 +204,7 @@ export function mountPetConsoleApp(
 			traitsDraft,
 			aiSettings,
 			aiSettingsFormDraft,
-			aiModelOptions: getAiModelOptions(aiSettingsFormDraft.providerId),
+			aiModelOptions: getConsoleAiModelOptions(aiSettingsFormDraft.providerId),
 			aiConfigurations: aiSettingsStore.getConfigurations(),
 			activeConfigurationId: aiSettingsStore.getActiveConfigurationId(),
 			aiCredentialStore,

@@ -11,7 +11,7 @@ import type { PetPreferences } from "../state/pet-preferences";
 import { clampPetScale } from "../state/pet-preferences";
 import type { createPetImageManager } from "../asset-store/pet-image-manager";
 import {
-	createPetRuntimeProjection,
+	createPetRuntimeProjectionFromPreferences,
 	type PetRuntimeProjection,
 } from "./runtime-projection";
 import { syncPetRuntimePreferences } from "./runtime-preferences";
@@ -42,18 +42,6 @@ export interface PetAppPreferencesSnapshotController {
 	applySnapshot(nextPreferences: PetPreferences): void;
 }
 
-function createRuntimeProjection(preferences: PetPreferences): PetRuntimeProjection {
-	return createPetRuntimeProjection({
-		appearanceSources: preferences.appearanceSources,
-		actionEditorActionGroupSettings:
-			preferences.actionEditorActionGroupSettings,
-		createdActionGroups: preferences.createdActionGroups,
-		actionGroups: preferences.actionGroups,
-		removedActionEditorActionGroupIds:
-			preferences.removedActionEditorActionGroupIds ?? [],
-	});
-}
-
 export function createPetAppPreferencesSnapshotController({
 	baseAppearance,
 	initialPreferences,
@@ -68,7 +56,8 @@ export function createPetAppPreferencesSnapshotController({
 	refreshVisualBounds,
 	syncWindowLayout,
 }: CreatePetAppPreferencesSnapshotControllerOptions): PetAppPreferencesSnapshotController {
-	let activeRuntimeProjection = createRuntimeProjection(initialPreferences);
+	let activeRuntimeProjection =
+		createPetRuntimeProjectionFromPreferences(initialPreferences);
 	let activeRestConfig = { ...initialPreferences.restConfig };
 	let activeAppearanceSources = createSuiteScopedAppearanceSources({
 		appearanceSources: initialPreferences.appearanceSources,
@@ -101,7 +90,8 @@ export function createPetAppPreferencesSnapshotController({
 			appearanceSources: nextPreferences.appearanceSources,
 			suiteLibrary: nextPreferences.suiteLibrary,
 		});
-		activeRuntimeProjection = createRuntimeProjection(nextPreferences);
+		activeRuntimeProjection =
+			createPetRuntimeProjectionFromPreferences(nextPreferences);
 		const nextAppearance = applySavedAppearanceSources(
 			baseAppearance,
 			activeAppearanceSources,

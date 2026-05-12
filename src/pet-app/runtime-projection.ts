@@ -6,7 +6,10 @@ import {
 	type PetActionGroupSetting,
 } from "../suite/pet-action-editor-model";
 import type { PetVisualSlot } from "../pet-appearance";
-import { clampRestDurationMs } from "../state/pet-preferences";
+import {
+	clampRestDurationMs,
+	type PetPreferences,
+} from "../state/pet-preferences";
 import type {
 	PetRuntimeAvailableActionGroupMode,
 	PetRuntimeClickFeedbackMode,
@@ -64,6 +67,27 @@ export function createPetRuntimeProjection({
 			return selectedAppliedActionIds;
 		}, {}),
 	};
+}
+
+export function createPetRuntimeProjectionFromPreferences(
+	preferences: Pick<
+		PetPreferences,
+		| "appearanceSources"
+		| "actionEditorActionGroupSettings"
+		| "actionGroups"
+		| "createdActionGroups"
+		| "removedActionEditorActionGroupIds"
+	>,
+): PetRuntimeProjection {
+	return createPetRuntimeProjection({
+		appearanceSources: preferences.appearanceSources,
+		actionEditorActionGroupSettings:
+			preferences.actionEditorActionGroupSettings,
+		actionGroups: preferences.actionGroups,
+		createdActionGroups: preferences.createdActionGroups,
+		removedActionEditorActionGroupIds:
+			preferences.removedActionEditorActionGroupIds ?? [],
+	});
 }
 
 const REST_DURATION_OVERRIDE_SLOTS = [

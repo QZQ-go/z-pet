@@ -14,7 +14,7 @@ import { createMountedPetRuntime } from "./pet-app/runtime";
 import { isWindowsTauriRuntime } from "./pet-app/runtime-environment";
 import { attachPetWindowListeners } from "./pet-app/window-listeners";
 import { createPetWindowLayoutSyncController } from "./pet-app/window-layout-sync";
-import { createPetRuntimeProjection } from "./pet-app/runtime-projection";
+import { createPetRuntimeProjectionFromPreferences } from "./pet-app/runtime-projection";
 import { resolvePetAppPreferencesStorage } from "./pet-app/preferences-storage";
 import {
 	isPetWindowPositionVisibleOnCurrentScreen,
@@ -79,15 +79,8 @@ export function mountPetApp(
 	const initialPetScale = clampPetScale(initialPreferences.petScale, {
 		max: maxPetScale,
 	});
-	const initialRuntimeProjection = createPetRuntimeProjection({
-		appearanceSources: initialPreferences.appearanceSources,
-		actionEditorActionGroupSettings:
-			initialPreferences.actionEditorActionGroupSettings,
-		createdActionGroups: initialPreferences.createdActionGroups,
-		actionGroups: initialPreferences.actionGroups,
-		removedActionEditorActionGroupIds:
-			initialPreferences.removedActionEditorActionGroupIds ?? [],
-	});
+	const initialRuntimeProjection =
+		createPetRuntimeProjectionFromPreferences(initialPreferences);
 	const initialAppearanceSources = createSuiteScopedAppearanceSources({
 		appearanceSources: initialPreferences.appearanceSources,
 		suiteLibrary: initialPreferences.suiteLibrary,
