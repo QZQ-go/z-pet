@@ -4,7 +4,7 @@ import {
 	PET_ACTION_DISPATCHER_ACTION_TOKENS,
 	type PetActionDispatcherActionToken,
 	type PetActionDispatchResult,
-} from '../pet-action-dispatcher';
+} from '../ai/pet-action-dispatcher';
 import type { PetRuntimeCommand } from '../runtime/pet-runtime-contract';
 
 type PlayActionGroupCommand = Extract<PetRuntimeCommand, { type: 'play-action-group' }>;

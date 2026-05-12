@@ -20,7 +20,7 @@
 - `src/state/pet-preferences.ts` 已继续压薄为 preferences load / save 和 public re-export 聚合入口；偏好设置类型 / 常量、sanitize helper、migration assembly、default preferences、suite library / portable package helper、active suite package import / export façade、projection helper、storage candidate helper 和 in-memory service 状态 helper 已经下沉到 `src/state/pet-preferences-*`
 - `src/main.ts` 第一轮已收口为视图路由入口，不再直接承接各业务分支，但后续仍可继续压薄
 - `src-tauri/src/lib.rs` 现在主要是 Tauri builder 与命令注册入口；窗口状态、app data asset、suite package、gallery reimport、AI credential 和 connection test 已经分别下沉到 `src-tauri/src/commands/*`
-- 对应测试也跟着按 surface 边界拆分；原 `src/pet-console-app.test.ts` 已拆空并删除，suite panel、suite package download、gallery grid / menu / upload / preview / suite-scoped library、parameters / divider、AI settings、action editor picker 子页面、action editor 创建动作组 / 删除支线、action editor 卡片主体、duration / template 持久化、runtime preview 生命周期、persona / traits 面板和控制台应用装配用例已分别落到 `src/console/*`
+- 对应测试也跟着按 surface 边界拆分；原 `src/pet-console-app.test.ts` 已拆空并删除，AI 动作意图 dispatcher 及测试已收进 `src/ai/`，suite panel、suite package download、gallery grid / menu / upload / preview / suite-scoped library、parameters / divider、AI settings、action editor picker 子页面、action editor 创建动作组 / 删除支线、action editor 卡片主体、duration / template 持久化、runtime preview 生命周期、persona / traits 面板和控制台应用装配用例已分别落到 `src/console/*`
 
 这不是功能错误，但它会让下一轮维护更依赖“记住文件里有哪些块”，而不是依赖目录本身。
 
@@ -56,7 +56,7 @@ src/
 - `bootstrap/`：view 路由后的启动装配，继续承接主桌宠、控制台、聊天、图库预览和 playground 的 bootstrap 入口
 - `pet-app/`：主桌宠窗口装配层的局部 helper，包括 preferences storage fallback、运行环境判断、runtime projection、runtime preference sync、preferences snapshot 应用、chat action bridge、窗口布局锚点、首显位置计算、control surface 装配、窗口布局同步、visual geometry / frame 接线、mount 后 DOM 元素收集与窗口接线；`src/pet-app.ts` 保留 mount 根和对外兼容导出
 - `console/`：独立控制台 surface 的面板渲染、局部 view model、事件绑定和 authoring helper
-- `ai/`：AI Gateway、provider registry、AI SDK adapter、凭据边界、provider 设置与连接诊断
+- `ai/`：AI Gateway、provider registry、AI SDK adapter、凭据边界、provider 设置与连接诊断、AI 动作意图 dispatcher
 - `runtime/`：桌宠行为、调度、编排、motion contract / lifecycle、runtime renderer、stage、mode state 与反馈语义
 - `state/`：preferences codec、preferences service、应用状态 / 套组状态、共享默认值、sanitize / migration 和 suite-scoped persona 投影
 - `asset-store/`：系统素材 registry、installed user asset index、app data asset store、Tauri asset store driver、素材几何、image manager 与 visual frame
@@ -230,6 +230,7 @@ src/
 - `src/chat/pet-chat-action-events.ts`
 - `src/chat/pet-chat-action-runtime-adapter.ts`
 - `src/ai/pet-ai-persona.ts`
+- `src/ai/pet-action-dispatcher.ts`
 - `src/gallery/pet-gallery-preview-app.ts`
 - `src/gallery/pet-gallery-import.ts`
 - `src/gallery/pet-gallery-usage.ts`

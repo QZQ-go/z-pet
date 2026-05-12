@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import type { PetActionIntent } from './ai/ai-chat-events';
+import type { PetActionIntent } from './ai-chat-events';
 import { dispatchPetActionIntent } from './pet-action-dispatcher';
 
 const baseIntent: PetActionIntent = {

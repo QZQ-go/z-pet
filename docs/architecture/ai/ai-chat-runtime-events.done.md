@@ -62,7 +62,7 @@ AI Gateway 对下游只输出应用级事件。
 - `pet-action-suggested`：建议触发一次受控动作组或相近表现
 - `pet-return-to-idle-suggested`：建议回到 idle / rest / sleep 等日常状态
 
-当前代码保留 `pet-emotion-suggested` 与最小 `pet-action-suggested` 事件契约，但 AI Gateway 不再通过扫描 assistant 普通文本生成情绪或动作建议；情绪 / 动作表现必须来自 provider-native tool calling、structured side-channel、外部 adapter 或本地运行时 / 错误事件这类明确结构化来源。thinking/return-to-idle 仍是后续 runtime-facing 扩展。`pet-action-suggested` 不由聊天 UI 直接执行，而是在宿主主桌宠窗口内通过 `src/chat/pet-chat-action-events.ts`、`src/chat/pet-chat-action-runtime-adapter.ts` 和 `src/pet-action-dispatcher.ts` 进入 `play-action-group` runtime command；被拒绝或不可用的动作不会绕过 dispatcher。
+当前代码保留 `pet-emotion-suggested` 与最小 `pet-action-suggested` 事件契约，但 AI Gateway 不再通过扫描 assistant 普通文本生成情绪或动作建议；情绪 / 动作表现必须来自 provider-native tool calling、structured side-channel、外部 adapter 或本地运行时 / 错误事件这类明确结构化来源。thinking/return-to-idle 仍是后续 runtime-facing 扩展。`pet-action-suggested` 不由聊天 UI 直接执行，而是在宿主主桌宠窗口内通过 `src/chat/pet-chat-action-events.ts`、`src/chat/pet-chat-action-runtime-adapter.ts` 和 `src/ai/pet-action-dispatcher.ts` 进入 `play-action-group` runtime command；被拒绝或不可用的动作不会绕过 dispatcher。
 
 ### Connection State Events
 
