@@ -232,18 +232,17 @@
 
 不要重新把职责揉回装配文件，也不要再把“控制入口”“偏好设置存储”“运行时配置消费”混写成同一层。
 
-## 代码组织演进
+## 代码组织事实
 
-除了领域边界本身，当前还需要开始收敛代码目录形状，避免业务边界只停留在文档里。
+除了领域边界本身，当前代码目录已经基本按职责收口，长期维护重点是保持这些边界清楚，而不是继续做无差别大拆：
 
-这件事的目标不是改架构方向，而是把已经确认的边界搬进目录结构里：
+- `src/main.ts` 是唯一前端入口和轻量 view router，只负责选择主桌宠、控制台、聊天、图库预览或 playground bootstrap
+- `src/pet-app.ts` 是主桌宠窗口组合根，保留 `mountPetApp` 和装配顺序；主桌宠 helper 已下沉到 `src/pet-app/`
+- `src/console/app.ts` 是控制台组合根，保留 `mountPetConsoleApp`、顶层状态创建、重绘和 teardown 接线；面板渲染、render model、section interaction context、局部状态 controller 与事件处理已下沉到 `src/console/`
+- `src/state/pet-preferences.ts` 是 preferences 聚合入口；类型、默认值、sanitize、migration、service state、suite library、package facade、projection 与 storage helper 已下沉到 `src/state/`
+- `src-tauri/src/lib.rs` 是 Tauri builder 与 handler 注册组合根，具体命令在 `src-tauri/src/commands/*`
 
-- `src/main.ts` 继续变薄，只保留入口路由
-- `src/console/app.ts` 已开始作为最优先拆分对象按控制台 surface 下沉；当前已形成 `src/console/panels.ts`、`src/console/action-editor.ts`、`src/console/action-editor-panel.ts`、`src/console/action-editor-create-group-panel.ts`、`src/console/ai-settings.ts`、`src/console/ai-settings-panel.ts`、`src/console/divider-panel.ts`、`src/console/gallery-panel.ts`、`src/console/parameters-panel.ts`、`src/console/persona.ts`、`src/console/traits-panel.ts`、`src/console/rendering.ts`、`src/console/suite-panel.ts` 与 `src/console/suite-package-actions.ts`，后续继续拆剩余事件绑定
-- `src/state/pet-preferences.ts` 保留聚合入口；类型 / 常量已下沉到 `src/state/pet-preferences-types.ts`，preferences service 的 suite 状态 helper 已下沉到 `src/state/pet-preferences-service-state.ts`
-- `src-tauri/src/lib.rs` 只保留 handler 注册，具体命令在 `src-tauri/src/commands/*`
-
-更完整的拆分建议、推荐目录形状和迁移顺序见 `docs/architecture/codebase-organization.doing.md`。
+更完整的当前目录事实、组合根保留判断和后续维护触发条件见 `docs/architecture/codebase-organization.done.md`。
 
 ## Unified Action Item Baseline
 
