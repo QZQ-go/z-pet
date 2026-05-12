@@ -1,4 +1,4 @@
-import type { PetConsoleToastController } from "../pet-console-toast";
+import type { PetConsoleToastController } from "./pet-console-toast";
 import type { PetPreferences } from "../state/pet-preferences";
 import type { PetPreferencesService } from "../state/pet-preferences-service";
 import { canShowSuiteDeleteAction, resolveActivePetSuite } from "./panels";

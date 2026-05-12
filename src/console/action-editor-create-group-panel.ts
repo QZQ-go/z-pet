@@ -6,7 +6,7 @@ import {
 } from "../suite/pet-action-editor-model";
 import type { PetVisualSlot } from "../pet-appearance";
 import { getFreeActivityActionTemplateCatalog } from "../runtime/pet-applied-actions";
-import type { PetConsoleToastController } from "../pet-console-toast";
+import type { PetConsoleToastController } from "./pet-console-toast";
 import {
 	clampRestDurationMs,
 	type PetGalleryItem,

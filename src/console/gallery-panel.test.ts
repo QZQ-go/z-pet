@@ -34,7 +34,7 @@ vi.mock("../shell/pet-gallery-preview-window", () => ({
 	openPetGalleryPreviewWindow: openPetGalleryPreviewWindowMock,
 }));
 
-vi.mock("../pet-console-toast", () => ({
+vi.mock("./pet-console-toast", () => ({
 	createPetConsoleToastController: createPetConsoleToastControllerMock,
 }));
 

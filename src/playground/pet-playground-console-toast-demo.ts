@@ -1,4 +1,4 @@
-import { createPetConsoleToastController } from '../pet-console-toast';
+import { createPetConsoleToastController } from '../console/pet-console-toast';
 import type { PetPlaygroundDemoDefinition } from './pet-playground-registry';
 
 interface PetConsoleToastTemplateOption {

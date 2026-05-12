@@ -1,15 +1,8 @@
-import {
-	createPetStageVisualSnapshot,
-	type PetAppearanceConfig,
-	type PetVisualSlot,
-} from "../pet-appearance";
-import {
-	createAppearancePreviewSources,
-	createCustomizedSlots,
-} from "../state/pet-appearance-preferences";
+import type { PetAppearanceConfig, PetVisualSlot } from "../pet-appearance";
 import type { PetRuntimeRestConfig } from "../runtime/pet-runtime-contract";
 import { renderPetStage } from "../runtime/pet-stage";
 import type { PetMode } from "../runtime/pet-state";
+import { createInitialPetAppStageViewModel } from "./initial-view-model";
 
 interface RenderInitialPetAppStageOptions {
 	mode: PetMode;
@@ -30,27 +23,13 @@ export function renderInitialPetAppStage({
 	appearance,
 	appearanceSources,
 }: RenderInitialPetAppStageOptions): string {
-	return renderPetStage({
-		visualSnapshot: createPetStageVisualSnapshot({
-			mode,
-			frontAssetSrc,
-			backAssetSrc,
-		}),
+	return renderPetStage(createInitialPetAppStageViewModel({
+		mode,
+		frontAssetSrc,
+		backAssetSrc,
 		petScale,
-		settingsUi: {
-			isOpen: false,
-			idleRestDelayMs: restConfig.idleRestDelayMs,
-			restDurationMs: restConfig.restDurationMs,
-			appearancePreviewSources:
-				createAppearancePreviewSources(appearance),
-			customizedSlots: createCustomizedSlots(appearanceSources),
-		},
-		resizeUi: {
-			isMenuOpen: false,
-			menuX: 0,
-			menuY: 0,
-			isEditing: false,
-			scaleLabel: "100%",
-		},
-	});
+		restConfig,
+		appearance,
+		appearanceSources,
+	}));
 }

@@ -3,7 +3,7 @@ import type { AiCredentialStore } from "../ai/ai-credential-store";
 import type { AiSettingsSnapshot, AiSettingsStore } from "../ai/ai-settings-store";
 import type { PetAppearanceConfig } from "../pet-appearance";
 import type { BundledSystemGalleryItem } from "../asset-store/pet-bundled-assets";
-import type { PetConsoleToastController } from "../pet-console-toast";
+import type { PetConsoleToastController } from "./pet-console-toast";
 import type { PetPreferences } from "../state/pet-preferences";
 import type { PetPreferencesService } from "../state/pet-preferences-service";
 import type { ActionEditorOncePreviewLifecycleController } from "./action-editor";

@@ -10,7 +10,7 @@ import {
 import type { AiCredentialStore } from "../ai/ai-credential-store";
 import { listAiProviders } from "../ai/ai-provider-registry";
 import { sanitizeAiSettingsSnapshot } from "../ai/ai-settings-store";
-import type { PetConsoleToastController } from "../pet-console-toast";
+import type { PetConsoleToastController } from "./pet-console-toast";
 
 export interface MountAiSettingsPanelInteractionsOptions {
 	root: HTMLElement;

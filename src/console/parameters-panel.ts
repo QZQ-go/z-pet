@@ -1,4 +1,4 @@
-import type { PetConsoleToastController } from "../pet-console-toast";
+import type { PetConsoleToastController } from "./pet-console-toast";
 import {
 	clampIdleRestDelayMs,
 	clampRestDurationMs,

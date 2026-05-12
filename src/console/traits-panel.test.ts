@@ -14,7 +14,7 @@ const { createPetConsoleToastControllerMock } = vi.hoisted(() => ({
 	})),
 }));
 
-vi.mock("../pet-console-toast", () => ({
+vi.mock("./pet-console-toast", () => ({
 	createPetConsoleToastController: createPetConsoleToastControllerMock,
 }));
 

@@ -23,7 +23,7 @@ const {
 	};
 });
 
-vi.mock("../pet-console-toast", () => ({
+vi.mock("./pet-console-toast", () => ({
 	createPetConsoleToastController: createPetConsoleToastControllerMock,
 }));
 

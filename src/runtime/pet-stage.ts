@@ -1,7 +1,7 @@
 import type { PetStageVisualSnapshot, PetVisualSlot } from '../pet-appearance';
 import { getPetModeClass, type PetMode } from './pet-state';
 
-interface RenderPetStageOptions {
+export interface RenderPetStageOptions {
   visualSnapshot: PetStageVisualSnapshot;
   petScale?: number;
   resizeUi?: {

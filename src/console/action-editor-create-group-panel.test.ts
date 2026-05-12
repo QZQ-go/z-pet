@@ -28,7 +28,7 @@ const { createPetConsoleToastControllerMock, toastControllerShowMock } =
 		};
 	});
 
-vi.mock("../pet-console-toast", () => ({
+vi.mock("./pet-console-toast", () => ({
 	createPetConsoleToastController: createPetConsoleToastControllerMock,
 }));
 

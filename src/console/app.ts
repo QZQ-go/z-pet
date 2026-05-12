@@ -22,7 +22,7 @@ import {
 } from "../state/pet-appearance-preferences";
 import type { InstalledAssetRegistry } from "../asset-store/pet-asset-registry";
 import type { BundledSystemGalleryItem } from "../asset-store/pet-bundled-assets";
-import { createPetConsoleToastController } from "../pet-console-toast";
+import { createPetConsoleToastController } from "./pet-console-toast";
 import { loadPetPreferences, PREFERENCES_KEY } from "../state/pet-preferences";
 import { createPetPreferencesService } from "../state/pet-preferences-service";
 import { renderConsoleMarkup } from "./app-rendering";

@@ -9,7 +9,7 @@ import {
 } from "../pet-appearance";
 import { applySavedAppearanceSources, createSuiteScopedAppearanceSources } from "../state/pet-appearance-preferences";
 import type { BundledSystemGalleryItem } from "../asset-store/pet-bundled-assets";
-import type { PetConsoleToastController } from "../pet-console-toast";
+import type { PetConsoleToastController } from "./pet-console-toast";
 import {
 	clampRestDurationMs,
 	type PetGalleryItem,
