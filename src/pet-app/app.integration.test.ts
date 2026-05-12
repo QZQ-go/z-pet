@@ -98,6 +98,7 @@ describe('pet-app', () => {
   beforeEach(() => {
     vi.useFakeTimers();
     vi.clearAllMocks();
+    vi.stubGlobal('localStorage', createStorageStub());
     Object.defineProperty(window.screen, 'availHeight', {
       configurable: true,
       value: 1600,

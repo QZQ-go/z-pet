@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createDefaultPetAppearanceConfig } from '../pet-appearance';
 import type { PetVisualGeometry } from '../asset-store/pet-geometry';
 import { savePetPreferences } from '../state/pet-preferences';
@@ -132,6 +132,11 @@ function enterResizeMode(root: HTMLElement): void {
 describe('pet-app visual geometry', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.stubGlobal('localStorage', createStorageStub());
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
   });
 
   it('measures overlay visual bounds with the stricter frame threshold', async () => {

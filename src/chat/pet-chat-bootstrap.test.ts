@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { AiChatEvent } from '../ai/ai-chat-events';
 import type { PetChatResponder } from './pet-chat-app';
@@ -38,6 +38,15 @@ async function* streamEvents(events: readonly AiChatEvent[]): AsyncIterable<AiCh
 }
 
 describe('pet chat bootstrap', () => {
+  beforeEach(() => {
+    vi.stubGlobal('localStorage', createStorageStub());
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  });
+
   it('mounts the chat app with the default AI responder when responder creation succeeds', async () => {
     const root = document.createElement('div');
     const submittedMessages: unknown[] = [];
