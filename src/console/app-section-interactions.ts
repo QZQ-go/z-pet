@@ -39,6 +39,29 @@ export interface MountedConsoleSectionInteractions {
 	dividerPanelCleanup: (() => void) | null;
 }
 
+export function createEmptyMountedConsoleSectionInteractions(): MountedConsoleSectionInteractions {
+	return {
+		galleryRootEventsController: null,
+		suiteRootEventsController: null,
+		actionEditorPanelRootEventsController: null,
+		dividerPanelCleanup: null,
+	};
+}
+
+export function cleanupMountedConsoleSectionInteractions(
+	mounted: MountedConsoleSectionInteractions,
+): void {
+	mounted.galleryRootEventsController?.abort();
+	mounted.suiteRootEventsController?.abort();
+	mounted.actionEditorPanelRootEventsController?.abort();
+	mounted.dividerPanelCleanup?.();
+
+	mounted.galleryRootEventsController = null;
+	mounted.suiteRootEventsController = null;
+	mounted.actionEditorPanelRootEventsController = null;
+	mounted.dividerPanelCleanup = null;
+}
+
 export interface MountActiveConsoleSectionInteractionsOptions {
 	root: HTMLElement;
 	activeSection: PetConsoleSection;
@@ -132,12 +155,7 @@ export function mountActiveConsoleSectionInteractions({
 	actionEditorOncePreviewLifecycle,
 	preferencesStorage,
 }: MountActiveConsoleSectionInteractionsOptions): MountedConsoleSectionInteractions {
-	const mounted: MountedConsoleSectionInteractions = {
-		galleryRootEventsController: null,
-		suiteRootEventsController: null,
-		actionEditorPanelRootEventsController: null,
-		dividerPanelCleanup: null,
-	};
+	const mounted = createEmptyMountedConsoleSectionInteractions();
 
 	if (activeSection === "traits") {
 		mountTraitsPanelInteractions({

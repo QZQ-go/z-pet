@@ -15,8 +15,8 @@
 
 当前实现已经有清楚的领域边界，但物理文件仍然偏平铺，主要压力集中在这些地方：
 
-- `src/pet-app.ts` 仍然是主桌宠窗口的组合根；近期已把 preferences storage fallback、Windows Tauri runtime 判断、runtime projection / duration overrides、runtime preference sync、preferences snapshot 应用、chat action bridge、resize anchor / subject frame anchor / 窗口可见性 / fallback 首显位置 helper，以及 mount 后 DOM 元素收集与验证、窗口/外部事件接线、control surface 装配、窗口布局同步 / 首显 reveal coordinator、visual geometry / frame 接线、runtime 创建接线、首屏 render helper 与首屏 stage view model 下沉到 `src/pet-app/`，并把 runtime projection 纯函数测试拆到 `src/pet-app/runtime-projection.test.ts`，主桌宠测试夹具拆到 `src/pet-app/test-helpers.ts`，右键菜单 / 控制台入口 / 聊天入口等 control surface 集成用例拆到 `src/pet-app/control-surface.integration.test.ts`，窗口首显 / 位置恢复 / resize 生命周期集成用例拆到 `src/pet-app/window-layout.integration.test.ts`，外部 preferences reload / runtime projection 同步集成用例拆到 `src/pet-app/runtime-sync.integration.test.ts`。根文件继续保留 `mountPetApp` 与对外兼容导出。后续若继续拆，应优先切 app scale style 接线或更细的首屏偏好派生 helper，而不是改行为
-- `src/console/app.ts` 仍然承担控制台顶层状态串联；控制台拆分已经把套组 / 图库 / 导航 / 指标 / 预览类 render helper、控制台整体 markup 组装、section 导航接线、active section 面板交互分发、套组导入 / 导出 / 切换 / 删除交互、图库预览 / 上传 / 删除 / 菜单交互、节奏参数与分割线面板渲染及交互、动作编辑 picker / 创建动作组 / 动作组卡片 render helper、picker 与列表子树交互 / once preview 生命周期、动作编辑 assets 页状态机与偏好写回、创建动作组表单与 image picker 支线、默认套组包导入导出适配、AI 设置面板渲染与交互 helper、桌宠属性 persona helper 与 traits 面板交互、metrics 同步、toast controller 和 preferences storage fallback 下沉到 `src/console/`。`src/pet-console-app.ts` 只保留兼容 re-export
+- `src/pet-app.ts` 仍然是主桌宠窗口的组合根；近期已把 preferences storage fallback、Windows Tauri runtime 判断、runtime projection / duration overrides、runtime preference sync、preferences snapshot 应用、chat action bridge、resize anchor / subject frame anchor / 窗口可见性 / fallback 首显位置 helper，以及 mount 后 DOM 元素收集与验证、窗口/外部事件接线、control surface 装配、窗口布局同步 / 首显 reveal coordinator、visual geometry / frame 接线、runtime 创建接线、首屏 render helper、首屏 stage view model 和 app scale style 接线下沉到 `src/pet-app/`，并把 runtime projection 纯函数测试拆到 `src/pet-app/runtime-projection.test.ts`，主桌宠测试夹具拆到 `src/pet-app/test-helpers.ts`，右键菜单 / 控制台入口 / 聊天入口等 control surface 集成用例拆到 `src/pet-app/control-surface.integration.test.ts`，窗口首显 / 位置恢复 / resize 生命周期集成用例拆到 `src/pet-app/window-layout.integration.test.ts`，外部 preferences reload / runtime projection 同步集成用例拆到 `src/pet-app/runtime-sync.integration.test.ts`。根文件继续保留 `mountPetApp` 与对外兼容导出。后续若继续拆，应优先切更细的首屏偏好派生 helper 或剩余装配状态对象，而不是改行为
+- `src/console/app.ts` 仍然承担控制台顶层状态串联；控制台拆分已经把套组 / 图库 / 导航 / 指标 / 预览类 render helper、控制台整体 markup 组装、section 导航接线、active section 面板交互分发与清理生命周期、套组导入 / 导出 / 切换 / 删除交互、图库预览 / 上传 / 删除 / 菜单交互、节奏参数与分割线面板渲染及交互、动作编辑 picker / 创建动作组 / 动作组卡片 render helper、picker 与列表子树交互 / once preview 生命周期、动作编辑 assets 页状态机与偏好写回、创建动作组表单与 image picker 支线、默认套组包导入导出适配、AI 设置面板渲染与交互 helper、桌宠属性 persona helper 与 traits 面板交互、metrics 同步、toast controller 和 preferences storage fallback 下沉到 `src/console/`。`src/pet-console-app.ts` 只保留兼容 re-export
 - `src/state/pet-preferences.ts` 已继续压薄为 preferences load / save 和 public re-export 聚合入口；偏好设置类型 / 常量、sanitize helper、migration assembly、default preferences、suite library / portable package helper、active suite package import / export façade、projection helper、storage candidate helper 和 in-memory service 状态 helper 已经下沉到 `src/state/pet-preferences-*`
 - `src/main.ts` 第一轮已收口为视图路由入口，不再直接承接各业务分支，但后续仍可继续压薄
 - `src-tauri/src/lib.rs` 现在主要是 Tauri builder 与命令注册入口；窗口状态、app data asset、suite package、gallery reimport、AI credential 和 connection test 已经分别下沉到 `src-tauri/src/commands/*`
@@ -102,6 +102,7 @@ src/
 - runtime preference sync（已落到 `src/pet-app/runtime-preferences.ts`）
 - preferences snapshot 应用、active appearance / runtime projection / rest config / hit tester 状态 controller（已落到 `src/pet-app/preferences-snapshot.ts`）
 - 首屏 stage view model（已落到 `src/pet-app/initial-view-model.ts`）与 `renderPetStage` 初始 markup 组装（已落到 `src/pet-app/initial-rendering.ts`）
+- app scale style 接线（已落到 `src/pet-app/scale-style.ts`）
 - chat action bridge（已落到 `src/pet-app/chat-action-bridge.ts`）
 - resize anchor、subject frame anchor、窗口可见性与 fallback 首显位置 helper（已落到 `src/pet-app/window-layout.ts`）
 - mount 后 DOM 元素收集、类型化与必需元素验证（已落到 `src/pet-app/mounted-elements.ts`）
@@ -112,7 +113,7 @@ src/
 - 主桌宠测试夹具（已落到 `src/pet-app/test-helpers.ts`）、control surface 集成测试（已落到 `src/pet-app/control-surface.integration.test.ts`）、window layout / resize 集成测试（已落到 `src/pet-app/window-layout.integration.test.ts`）与 runtime sync 集成测试（已落到 `src/pet-app/runtime-sync.integration.test.ts`）
 - 主桌宠应用装配集成测试已从根目录 `src/pet-app.test.ts` 迁到 `src/pet-app/app.integration.test.ts`，visual geometry 集成测试已从 `src/pet-app-visual-geometry.test.ts` 迁到 `src/pet-app/visual-geometry.integration.test.ts`
 
-后续更适合继续拆 app scale style 接线、更细的首屏偏好派生 helper 或主桌宠测试位置等边界。这里仍应保持行为不变，避免把“装配层变薄”和“交互语义重写”混成同一轮。
+后续更适合继续拆更细的首屏偏好派生 helper、剩余装配状态对象或主桌宠测试位置等边界。这里仍应保持行为不变，避免把“装配层变薄”和“交互语义重写”混成同一轮。
 
 ### 3. 继续拆控制台表面
 
@@ -125,7 +126,7 @@ src/
 - AI settings panel（面板渲染已落到 `src/console/ai-settings.ts`，provider / 模型草稿、配置保存 / 激活 / 删除与连接测试交互已落到 `src/console/ai-settings-panel.ts`）
 - persona panel（draft / persona 转换与面板渲染已落到 `src/console/persona.ts`，traits 控件读写、AI persona 写回与面板摘要同步已落到 `src/console/traits-panel.ts`）
 - import / export / package actions（默认 `.zpet` 导入导出适配与下载 helper 已落到 `src/console/suite-package-actions.ts`，套组面板导入 / 导出 / 切换 / 删除事件绑定已落到 `src/console/suite-panel.ts`）
-- console nav / sidebar / metrics（第一片已落到 `src/console/panels.ts`，共享渲染辅助在 `src/console/rendering.ts`，控制台整体 markup 组装已落到 `src/console/app-rendering.ts`，section 导航接线已落到 `src/console/navigation.ts`，active section 面板交互分发已落到 `src/console/app-section-interactions.ts`，metrics 同步已落到 `src/console/metrics.ts`）
+- console nav / sidebar / metrics（第一片已落到 `src/console/panels.ts`，共享渲染辅助在 `src/console/rendering.ts`，控制台整体 markup 组装已落到 `src/console/app-rendering.ts`，section 导航接线已落到 `src/console/navigation.ts`，active section 面板交互分发与清理生命周期已落到 `src/console/app-section-interactions.ts`，metrics 同步已落到 `src/console/metrics.ts`）
 - console toast / storage fallback（控制台 toast controller 已落到 `src/console/pet-console-toast.ts`，preferences storage fallback 已落到 `src/console/preferences-storage.ts`）
 
 测试也应跟随 surface 边界共置：suite panel、suite package download、gallery grid / menu / upload / preview、parameters / divider、AI settings、action editor picker 子页面、action editor 创建动作组 / 删除支线、persona / traits 面板、toast controller 和控制台应用装配用例已拆到 `src/console/suite-panel.test.ts`、`src/console/suite-package-actions.test.ts`、`src/console/gallery-panel.test.ts`、`src/console/parameters-panel.test.ts`、`src/console/divider-panel.test.ts`、`src/console/ai-settings-panel.test.ts`、`src/console/action-editor-panel.test.ts`、`src/console/action-editor-create-group-panel.test.ts`、`src/console/traits-panel.test.ts`、`src/console/pet-console-toast.test.ts` 和 `src/console/app.test.ts`，共享测试 helper 暂落在 `src/console/test-helpers.ts`。控制台 action editor 卡片主体、duration / template 持久化和 runtime preview 生命周期测试已继续拆到 `src/console/action-editor-card.test.ts`、`src/console/action-editor-duration-template.test.ts` 和 `src/console/action-editor-preview.test.ts`，原 `src/pet-console-app.test.ts` 已删除。
@@ -256,6 +257,8 @@ src/
 - `src/pet-app/initial-rendering.ts`
 - `src/pet-app/initial-view-model.ts`
 - `src/pet-app/initial-view-model.test.ts`
+- `src/pet-app/scale-style.ts`
+- `src/pet-app/scale-style.test.ts`
 - `src/pet-app/mounted-elements.ts`
 - `src/pet-app/preferences-snapshot.ts`
 - `src/pet-app/runtime.ts`
@@ -278,6 +281,7 @@ src/
 - `src/console/action-editor.ts`
 - `src/console/app-rendering.ts`
 - `src/console/app-section-interactions.ts`
+- `src/console/app-section-interactions.test.ts`
 - `src/console/navigation.ts`
 - `src/console/navigation.test.ts`
 - `src/console/action-editor-panel.ts`
@@ -350,6 +354,7 @@ src/
 
 - `src/pet-app/app.integration.test.ts`
 - `src/pet-app/visual-geometry.integration.test.ts`
+- `src/pet-app/scale-style.test.ts`
 - `src/pet-app/runtime-projection.test.ts`
 - `src/pet-app/control-surface.integration.test.ts`
 - `src/pet-app/runtime-sync.integration.test.ts`
@@ -357,6 +362,7 @@ src/
 - `src/console/action-editor-card.test.ts`
 - `src/console/action-editor-duration-template.test.ts`
 - `src/console/action-editor-preview.test.ts`
+- `src/console/app-section-interactions.test.ts`
 - `src/console/gallery-panel.test.ts`
 - `src/console/parameters-panel.test.ts`
 - `src/console/divider-panel.test.ts`

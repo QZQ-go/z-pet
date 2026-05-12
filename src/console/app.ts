@@ -33,6 +33,8 @@ import {
 	createDefaultActionEditorPanelState,
 } from "./action-editor-panel";
 import {
+	cleanupMountedConsoleSectionInteractions,
+	createEmptyMountedConsoleSectionInteractions,
 	type MountedConsoleSectionInteractions,
 	mountActiveConsoleSectionInteractions,
 } from "./app-section-interactions";
@@ -123,22 +125,13 @@ export function mountPetConsoleApp(
 	let traitsDraft = createPetTraitsDraftFromPersona(
 		preferences.aiPersona ?? createDefaultPetAiPersona(),
 	);
-	let mountedSectionInteractions: MountedConsoleSectionInteractions = {
-		galleryRootEventsController: null,
-		suiteRootEventsController: null,
-		actionEditorPanelRootEventsController: null,
-		dividerPanelCleanup: null,
-	};
+	let mountedSectionInteractions: MountedConsoleSectionInteractions =
+		createEmptyMountedConsoleSectionInteractions();
 	let isExportingSuitePackage = false;
 	let isImportingSuitePackage = false;
 	const actionEditorOncePreviewLifecycle =
 		createActionEditorOncePreviewLifecycleController(root);
 	let isApplyingLocalPreferenceWrite = false;
-
-	function cleanupDividerPanel(): void {
-		mountedSectionInteractions.dividerPanelCleanup?.();
-		mountedSectionInteractions.dividerPanelCleanup = null;
-	}
 
 	function syncPreferencesSnapshot(nextPreferences: typeof preferences): void {
 		preferences = nextPreferences;
@@ -207,16 +200,7 @@ export function mountPetConsoleApp(
 	}
 
 	function syncMarkup(): void {
-		mountedSectionInteractions.galleryRootEventsController?.abort();
-		mountedSectionInteractions.suiteRootEventsController?.abort();
-		mountedSectionInteractions.actionEditorPanelRootEventsController?.abort();
-		cleanupDividerPanel();
-		mountedSectionInteractions = {
-			galleryRootEventsController: null,
-			suiteRootEventsController: null,
-			actionEditorPanelRootEventsController: null,
-			dividerPanelCleanup: null,
-		};
+		cleanupMountedConsoleSectionInteractions(mountedSectionInteractions);
 		actionEditorOncePreviewLifecycle.clear();
 
 		consoleMarkupHost.innerHTML = renderConsoleMarkup({
@@ -363,12 +347,7 @@ export function mountPetConsoleApp(
 	window.addEventListener("storage", handleStorage);
 
 	return () => {
-		mountedSectionInteractions.galleryRootEventsController?.abort();
-		mountedSectionInteractions.suiteRootEventsController?.abort();
-		mountedSectionInteractions.actionEditorPanelRootEventsController?.abort();
-		mountedSectionInteractions.suiteRootEventsController = null;
-		mountedSectionInteractions.actionEditorPanelRootEventsController = null;
-		cleanupDividerPanel();
+		cleanupMountedConsoleSectionInteractions(mountedSectionInteractions);
 		actionEditorOncePreviewLifecycle.clear();
 		unsubscribePreferences();
 		window.removeEventListener("storage", handleStorage);

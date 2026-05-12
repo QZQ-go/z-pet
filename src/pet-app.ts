@@ -20,11 +20,11 @@ import {
 	isPetWindowPositionVisibleOnCurrentScreen,
 } from "./pet-app/window-layout";
 import { createPetAppVisualGeometryController } from "./pet-app/visual-geometry";
+import { applyPetScaleStyle } from "./pet-app/scale-style";
 import type { PetHitTester } from "./runtime/pet-hit-test";
 import { createPetImageManager } from "./asset-store/pet-image-manager";
 import {
 	resolveMaxPetScaleForScreenHeight,
-	resolvePetLayoutContract,
 	resolvePetWindowLayout,
 } from "./pet-layout";
 import { clampPetScale } from "./state/pet-preferences";
@@ -122,7 +122,6 @@ export function mountPetApp(
 	});
 
 	const mountedElements = collectMountedPetAppElements(root);
-	const { stage: mountedStage } = mountedElements;
 	const windowLayoutSync = createPetWindowLayoutSyncController({
 		windowController,
 		initialWindowPosition: savedWindowPosition,
@@ -135,28 +134,13 @@ export function mountPetApp(
 		persistComputedAssetGeometry,
 	});
 
-	function applySubjectFrameSize(scale: number): void {
-		const { subjectFrameSize } = resolvePetLayoutContract(scale, false);
-		const frameProperties: Array<[string, string]> = [
-			["--pet-subject-frame-width", `${subjectFrameSize.width}px`],
-			["--pet-subject-frame-height", `${subjectFrameSize.height}px`],
-		];
-
-		frameProperties.forEach(([property, value]) => {
-			root.style.setProperty(property, value);
-			mountedStage.style.setProperty(property, value);
-		});
-	}
-
-	function applySharedStyleProperty(property: string, value: string): void {
-		root.style.setProperty(property, value);
-		mountedStage.style.setProperty(property, value);
-	}
-
 	function applyPetScale(scale: number): void {
 		currentPetScale = scale;
-		applySharedStyleProperty("--pet-scale", String(scale));
-		applySubjectFrameSize(scale);
+		applyPetScaleStyle({
+			root,
+			stage: mountedElements.stage,
+			scale,
+		});
 		visualGeometryController.applyMeasuredVisualFrame();
 	}
 
