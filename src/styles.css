@@ -23,6 +23,10 @@
   --pet-context-menu-shadow: 0 10px 24px rgba(15, 23, 42, 0.14), 0 2px 8px rgba(15, 23, 42, 0.08);
   --pet-context-menu-text: rgba(15, 23, 42, 0.92);
   --pet-resize-frame-padding: 10px;
+  --pet-resize-frame-stroke: rgba(255, 255, 255, 0.36);
+  --pet-resize-corner-stroke: rgba(255, 255, 255, 0.88);
+  --pet-resize-corner-size: clamp(24px, calc(var(--pet-subject-frame-width, var(--pet-stage-width)) * 0.09), 38px);
+  --pet-resize-corner-thickness: 3px;
   --pet-visual-left-ratio: 0.206671;
   --pet-visual-top-ratio: 0.073340;
   --pet-visual-right-ratio: 0.786789;
@@ -846,11 +850,10 @@ body[data-playground-selection="text"] {
   top: calc(var(--pet-visual-top-px, calc(var(--pet-subject-frame-height, var(--pet-stage-height)) * var(--pet-visual-top-ratio, 0))) - var(--pet-resize-frame-padding));
   right: calc((var(--pet-subject-frame-width, var(--pet-stage-width)) - var(--pet-visual-right-px, calc(var(--pet-subject-frame-width, var(--pet-stage-width)) * var(--pet-visual-right-ratio, 1)))) - var(--pet-resize-frame-padding));
   bottom: calc((var(--pet-subject-frame-height, var(--pet-stage-height)) - var(--pet-visual-bottom-px, calc(var(--pet-subject-frame-height, var(--pet-stage-height)) * var(--pet-visual-bottom-ratio, 1)))) - var(--pet-resize-frame-padding));
-  border-radius: 20px;
-  box-shadow:
-    inset 0 0 0 1.5px rgba(104, 81, 61, 0.34),
-    0 0 0 1px rgba(255, 255, 255, 0.58),
-    0 12px 28px rgba(38, 37, 30, 0.05);
+  box-sizing: border-box;
+  border: 2px dashed var(--pet-resize-frame-stroke);
+  border-radius: 9px;
+  box-shadow: 0 10px 24px rgba(15, 23, 42, 0.05);
   pointer-events: none;
 }
 
@@ -903,48 +906,63 @@ body[data-playground-selection="text"] {
 
 .pet-resize-handle {
   position: absolute;
-  width: 14px;
-  height: 14px;
+  width: var(--pet-resize-corner-size);
+  height: var(--pet-resize-corner-size);
   padding: 0;
-  border: 1px solid rgba(104, 81, 61, 0.22);
-  border-radius: 999px;
-  background:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.96), rgba(235, 234, 229, 0.92));
-  box-shadow: 0 5px 12px rgba(38, 37, 30, 0.1), 0 0 0 1px rgba(255, 255, 255, 0.38);
+  border: 0 solid var(--pet-resize-corner-stroke);
+  border-radius: 2px;
+  background: transparent;
+  filter:
+    drop-shadow(0 1px 0 rgba(255, 255, 255, 0.5))
+    drop-shadow(0 5px 10px rgba(15, 23, 42, 0.08));
+  box-sizing: border-box;
   opacity: 1;
   pointer-events: auto;
-  transition: transform 140ms ease, box-shadow 140ms ease, border-color 140ms ease, background-color 140ms ease;
+  transition: filter 140ms ease, transform 140ms ease;
 }
 
 .pet-resize-handle[data-resize-corner="top-left"] {
-  top: -7px;
-  left: -7px;
+  top: -1px;
+  left: -1px;
+  border-top-width: var(--pet-resize-corner-thickness);
+  border-left-width: var(--pet-resize-corner-thickness);
+  transform-origin: top left;
   cursor: nwse-resize;
 }
 
 .pet-resize-handle[data-resize-corner="top-right"] {
-  top: -7px;
-  right: -7px;
+  top: -1px;
+  right: -1px;
+  border-top-width: var(--pet-resize-corner-thickness);
+  border-right-width: var(--pet-resize-corner-thickness);
+  transform-origin: top right;
   cursor: nesw-resize;
 }
 
 .pet-resize-handle[data-resize-corner="bottom-left"] {
-  bottom: -7px;
-  left: -7px;
+  bottom: -1px;
+  left: -1px;
+  border-bottom-width: var(--pet-resize-corner-thickness);
+  border-left-width: var(--pet-resize-corner-thickness);
+  transform-origin: bottom left;
   cursor: nesw-resize;
 }
 
 .pet-resize-handle[data-resize-corner="bottom-right"] {
-  right: -7px;
-  bottom: -7px;
+  right: -1px;
+  bottom: -1px;
+  border-right-width: var(--pet-resize-corner-thickness);
+  border-bottom-width: var(--pet-resize-corner-thickness);
+  transform-origin: bottom right;
   cursor: nwse-resize;
 }
 
 .pet-resize-handle:hover,
 .pet-resize-handle:active {
-  border-color: rgba(104, 81, 61, 0.42);
-  box-shadow: 0 8px 16px rgba(38, 37, 30, 0.14), 0 0 0 1px rgba(255, 255, 255, 0.5);
-  transform: scale(1.06);
+  filter:
+    drop-shadow(0 1px 0 rgba(255, 255, 255, 0.58))
+    drop-shadow(0 7px 14px rgba(15, 23, 42, 0.12));
+  transform: scale(1.02);
 }
 
 .pet-resize-handle[hidden],
