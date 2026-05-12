@@ -2,8 +2,8 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-04-24
-> 更新触发：模式模型、动作切换、applied action lifecycle、休息循环、素材选择规则或运行时命令变化
+> 最后更新：2026-05-13
+> 更新触发：模式模型、动作切换、applied action lifecycle、休息循环、素材选择规则、alert-pop 终帧姿态或运行时命令变化
 
 ## 职责
 
@@ -179,7 +179,7 @@ once action 的完成计时不属于 renderer 职责。`src/runtime/pet-motion-l
 
 - `src/runtime/pet-runtime.test.ts`：一次性 rest/action 播放完成后必须清掉 stage 上的 applied action 数据；
 - `src/runtime/pet-motion-lifecycle.test.ts`：once completion、重复 sync、不新旧 action completion 混淆，以及 manual head-pat live loop 投影；
-- `src/styles.test.ts`：一次性动作终帧必须对齐基础 `pet-sway` 的起始倾角；
+- `src/styles.test.ts`：一次性动作终帧必须回到 motion layer ownership 下的接管姿态；外层 sublayer 不能复制基础 `pet-sway` 的旋转；
 - `docs/learning/2026-04-21-pet-action-handoff-keyframe-lessons.md`：保留这条规则形成时的排障复盘，但不再作为唯一事实来源。
 
 ## 维护检查点

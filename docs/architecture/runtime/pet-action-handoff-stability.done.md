@@ -2,8 +2,8 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-04-24
-> 更新触发：动作模板播放方式、runtime renderer 写入策略、motion preset keyframes、applied action handoff 规则或抽帧回归测试变化
+> 最后更新：2026-05-13
+> 更新触发：动作模板播放方式、runtime renderer 写入策略、motion preset keyframes、applied action handoff 规则、alert-pop 终帧姿态或抽帧回归测试变化
 
 ## 职责
 
@@ -23,7 +23,7 @@
 
 表现是：一次性动作结束、基础持续动画接管的瞬间，画面立刻偏一下。
 
-根因是：前一个 `once` keyframe 的 `100%` 终帧没有对齐后续基础动画或 loop 动画的 `0%` 起始姿态。例如 `alert-once` 结束在中性旋转，而 `pet-sway` 起点是 `rotate: -1deg`。
+根因是：前一个 `once` keyframe 的 `100%` 终帧没有对齐后续基础动画或 loop 动画的接管姿态。当前 motion layer contract 下，基础 `.pet-image` 持续拥有 `pet-sway`；因此 `alert-once` 这类外层 sublayer 必须在终帧收回到自身中性旋转 `rotate: 0deg`，不能复制基础 `pet-sway` 的 `rotate: -1deg`。
 
 这类问题属于 motion keyframe 边界问题，不应优先通过 runtime 状态机、延迟清理或额外过渡状态遮盖。
 
@@ -70,6 +70,8 @@
 
 - 所有 runtime 注册的 `once` action 必须拥有可解释的结束姿态。
 - `once` action 的 `100%` 终帧必须对齐后续接管动画的起始姿态。
+- 会在 once completion 时被清掉的 sublayer 不应使用 `steps(1, end)` 这类终点硬跳来释放位置；例如 `freeze-then-release` 必须在 completion 之前先回到中性姿态并短暂保持，避免清理 applied action 时出现“从上方掉回原点”的瞬移。
+- 基础 `.pet-image` 已经持续拥有 `pet-breathe` / `pet-sway`；会被清掉的 once sublayer 终帧必须回到自身中性值，不能复制基础层当前旋转或缩放，否则清理 sublayer 时会移除一份重复姿态并产生抽帧。
 - 对齐维度至少包括：`transform`、`rotate`、`clip-path`、`filter`、`opacity`。
 - 如果某个 `once` action 结束后清掉 applied action 并回到基础持续动效，优先检查 keyframes，而不是先改 runtime。
 - 如果某个 motion preset 使用同一 canonical layer 中的多个 sublayer，必须确保 sublayer 之间不会竞争同一个 `animation` 或同一份 transform 责任。
@@ -98,7 +100,7 @@
 ### 必须保留的短期护栏
 
 1. `pet-runtime-renderer` 回归测试：返回 `idle` 的 flip 完成后，不应再次写入已落地 face 的相同 `src`。
-2. `styles.test.ts` 回归测试：关键 `once` keyframe 的 `100%` 必须对齐 `pet-sway` 或对应基础动画的起始姿态。
+2. `styles.test.ts` 回归测试：关键 `once` keyframe 的 `100%` 必须回到当前 motion layer ownership 下的接管姿态，例如 `alert-once` 的外层终帧 `rotate: 0deg`，不能叠加基础 `pet-sway` 的旋转。
 3. runtime 测试：一次性 applied action 完成后应清理 dataset，并保持当前 mode / visual slot 语义正确。
 
 ### 后续可增强但暂不强制的护栏

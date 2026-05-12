@@ -52,7 +52,7 @@ const oncePresetCssContracts: Partial<Record<PetActionEffectPreset, {
 	'freeze-then-release': {
 		keyframesName: 'pet-action-review-freeze-once',
 		keyframesUntil: '@keyframes pet-action-review-peek-loop',
-		onceAnimation: /animation:\s*pet-action-review-freeze-once\s+1\.2s\s+steps\(1,\s*end\)\s+1\s+both;/,
+		onceAnimation: /animation:\s*pet-action-review-freeze-once\s+1\.2s\s+cubic-bezier\(0\.2,\s*0\.8,\s*0\.2,\s*1\)\s+1\s+both;/,
 		neutralProperties: {
 			transform: /100%\s*{[\s\S]*transform:\s*translateY\(0\);[\s\S]*}/,
 			filter: /100%\s*{[\s\S]*filter:\s*saturate\(1\);[\s\S]*}/,
@@ -295,7 +295,7 @@ function getAnimationDurationMs(animationPattern: RegExp): number {
 			/animation:\s*pet-action-review-bob-once\s+780ms\s+cubic-bezier\(0\.22,\s*1,\s*0\.36,\s*1\)\s+1\s+both;/,
 		]);
 		expectRuleContains(freezeOnceSelector, [
-			/animation:\s*pet-action-review-freeze-once\s+1\.2s\s+steps\(1,\s*end\)\s+1\s+both;/,
+			/animation:\s*pet-action-review-freeze-once\s+1\.2s\s+cubic-bezier\(0\.2,\s*0\.8,\s*0\.2,\s*1\)\s+1\s+both;/,
 		]);
 		expectRuleContains(alertOnceSelector, [
 			/animation:\s*pet-action-review-alert-once\s+780ms\s+cubic-bezier\(0\.16,\s*1,\s*0\.3,\s*1\)\s+1\s+both;/,
@@ -334,8 +334,8 @@ function getAnimationDurationMs(animationPattern: RegExp): number {
 			{
 				preset: 'freeze-then-release',
 				target: '.pet-motion-frame-freeze',
-				loop: /animation:\s*pet-action-review-freeze-loop\s+2\.2s\s+steps\(1,\s*end\)\s+infinite;/,
-				once: /animation:\s*pet-action-review-freeze-once\s+1\.2s\s+steps\(1,\s*end\)\s+1\s+both;/,
+				loop: /animation:\s*pet-action-review-freeze-loop\s+2\.2s\s+cubic-bezier\(0\.2,\s*0\.8,\s*0\.2,\s*1\)\s+infinite;/,
+				once: /animation:\s*pet-action-review-freeze-once\s+1\.2s\s+cubic-bezier\(0\.2,\s*0\.8,\s*0\.2,\s*1\)\s+1\s+both;/,
 			},
 			{
 				preset: 'peek-hide-reveal',
@@ -1048,6 +1048,17 @@ function getAnimationDurationMs(animationPattern: RegExp): number {
 
 		expect(alertOnceKeyframes, 'Expected alert-once keyframes block').not.toBeNull();
 		expect(alertOnceKeyframes?.[0]).toMatch(/100%\s*{[\s\S]*transform:\s*translateY\(0\)\s+scale\(1\);[\s\S]*rotate:\s*0deg;/);
+		expect(alertOnceKeyframes?.[0]).not.toMatch(/100%\s*{[\s\S]*rotate:\s*-1deg;/);
+	});
+
+	it('lets freeze-once settle before applied-action cleanup removes the motion layer', () => {
+		const freezeOnceKeyframes = styles.match(
+			/@keyframes\s+pet-action-review-freeze-once\s*{[\s\S]*?}\s*@keyframes\s+pet-action-review-peek-loop/,
+		);
+
+		expect(freezeOnceKeyframes, 'Expected freeze-once keyframes block').not.toBeNull();
+		expect(styles).not.toMatch(/pet-action-review-freeze-once\s+1\.2s\s+steps\(1,\s*end\)/);
+		expect(freezeOnceKeyframes?.[0]).toMatch(/82%,\s*100%\s*{[\s\S]*transform:\s*translateY\(0\);[\s\S]*filter:\s*saturate\(1\);[\s\S]*}/);
 	});
 
 	it('lets the live overshoot-once action settle without stacking extra rotation over base sway', () => {

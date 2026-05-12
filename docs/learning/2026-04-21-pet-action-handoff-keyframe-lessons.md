@@ -1,5 +1,7 @@
 # 桌宠动作交接关键帧错位问题复盘（action handoff hitch）
 
+> 2026-05-13 补充：本文记录的是当时排查“终帧与后续基础动画起点不一致”的经验。当前 runtime 已经引入 motion layer ownership：基础 `.pet-image` 持续拥有 `pet-breathe` / `pet-sway`，外层 once sublayer 在清理前应回到自身中性值，而不是复制基础层的 `rotate: -1deg`。当前长期事实以 `docs/architecture/runtime/pet-action-handoff-stability.done.md` 和 `docs/issue/closed/2026-04-24-pet-action-handoff-motion-layer-reset.md` 为准。
+
 ## 背景
 
 这次问题出现在桌宠右键菜单触发的 `feedback-phone-call` 姿态上。
