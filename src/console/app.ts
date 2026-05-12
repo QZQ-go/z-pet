@@ -7,12 +7,7 @@ import {
 	type AiSettingsSnapshot,
 	type AiSettingsStore,
 } from "../ai/ai-settings-store";
-import { createDefaultPetAiPersona } from "../ai/pet-ai-persona";
 import type { PetAppearanceConfig } from "../pet-appearance";
-import {
-	applySavedAppearanceSources,
-	createSuiteScopedAppearanceSources,
-} from "../state/pet-appearance-preferences";
 import type { InstalledAssetRegistry } from "../asset-store/pet-asset-registry";
 import type { BundledSystemGalleryItem } from "../asset-store/pet-bundled-assets";
 import { createPetConsoleToastController } from "./pet-console-toast";
@@ -31,10 +26,10 @@ import {
 	type MountedConsoleSectionInteractions,
 	mountActiveConsoleSectionInteractions,
 } from "./app-section-interactions";
-import { createPetTraitsDraftFromPersona } from "./persona";
 import { syncConsoleMetrics as syncConsoleMetricsDisplay } from "./metrics";
 import { mountConsoleNavigation } from "./navigation";
 import { resolveConsolePreferencesStorage } from "./preferences-storage";
+import { createConsolePreferencesProjection } from "./preferences-projection";
 import {
 	getConsoleAiModelOptions,
 	resolveConsoleAiSettingsWiring,
@@ -100,13 +95,13 @@ export function mountPetConsoleApp(
 	let aiSettingsFormDraft: AiSettingsSnapshot = { ...aiSettings };
 	let aiConnectionDiagnostic: AiConnectionDiagnostic | null = null;
 	let isTestingAiConnection = false;
-	let appearanceConfig = applySavedAppearanceSources(
+	let {
+		appearanceConfig,
+		traitsDraft,
+	} = createConsolePreferencesProjection({
 		appearance,
-		createSuiteScopedAppearanceSources({
-			appearanceSources: preferences.appearanceSources,
-			suiteLibrary: preferences.suiteLibrary,
-		}),
-	);
+		preferences,
+	});
 	let activeSection: PetConsoleSection = isPetConsoleSection(initialSection)
 		? initialSection
 		: "overview";
@@ -114,9 +109,6 @@ export function mountPetConsoleApp(
 	let openGalleryMenuId: string | null = null;
 	let openSuiteMenuId: string | null = null;
 	let pendingDeleteSuiteId: string | null = null;
-	let traitsDraft = createPetTraitsDraftFromPersona(
-		preferences.aiPersona ?? createDefaultPetAiPersona(),
-	);
 	let mountedSectionInteractions: MountedConsoleSectionInteractions =
 		createEmptyMountedConsoleSectionInteractions();
 	let isExportingSuitePackage = false;
@@ -127,16 +119,13 @@ export function mountPetConsoleApp(
 
 	function syncPreferencesSnapshot(nextPreferences: typeof preferences): void {
 		preferences = nextPreferences;
-		traitsDraft = createPetTraitsDraftFromPersona(
-			preferences.aiPersona ?? createDefaultPetAiPersona(),
-		);
-		appearanceConfig = applySavedAppearanceSources(
+		const projection = createConsolePreferencesProjection({
 			appearance,
-			createSuiteScopedAppearanceSources({
-				appearanceSources: preferences.appearanceSources,
-				suiteLibrary: preferences.suiteLibrary,
-			}),
-		);
+			preferences,
+		});
+
+		appearanceConfig = projection.appearanceConfig;
+		traitsDraft = projection.traitsDraft;
 	}
 
 	const unsubscribePreferences = preferencesService.subscribe(

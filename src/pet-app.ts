@@ -1,10 +1,7 @@
 import type { PetAppearanceConfig } from "./pet-appearance";
-import {
-	applySavedAppearanceSources,
-	createSuiteScopedAppearanceSources,
-} from "./state/pet-appearance-preferences";
 import type { ComputedPetAssetGeometryEvent } from "./asset-store/pet-asset-geometry";
 import type { InstalledAssetRegistry } from "./asset-store/pet-asset-registry";
+import { createPetAppAppearanceSnapshotFromPreferences } from "./pet-app/appearance-snapshot";
 import { attachPetChatActionRuntimeBridge } from "./pet-app/chat-action-bridge";
 import { createMountedPetControlSurface } from "./pet-app/control-surface";
 import { renderInitialPetAppStage } from "./pet-app/initial-rendering";
@@ -81,14 +78,13 @@ export function mountPetApp(
 	});
 	const initialRuntimeProjection =
 		createPetRuntimeProjectionFromPreferences(initialPreferences);
-	const initialAppearanceSources = createSuiteScopedAppearanceSources({
-		appearanceSources: initialPreferences.appearanceSources,
-		suiteLibrary: initialPreferences.suiteLibrary,
+	const {
+		appearance: initialAppearance,
+		appearanceSources: initialAppearanceSources,
+	} = createPetAppAppearanceSnapshotFromPreferences({
+		baseAppearance: appearance,
+		preferences: initialPreferences,
 	});
-	const initialAppearance = applySavedAppearanceSources(
-		appearance,
-		initialAppearanceSources,
-	);
 	const activeImageManager = createPetImageManager({
 		appearance: initialAppearance,
 	});

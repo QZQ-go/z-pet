@@ -1,8 +1,4 @@
 import type { PetAppearanceConfig } from "../pet-appearance";
-import {
-	applySavedAppearanceSources,
-	createSuiteScopedAppearanceSources,
-} from "../state/pet-appearance-preferences";
 import { createAlphaHitTester, type PetHitTester } from "../runtime/pet-hit-test";
 import type { PetRuntime } from "../runtime/pet-runtime";
 import type { PetRuntimeRestConfig } from "../runtime/pet-runtime-contract";
@@ -16,6 +12,7 @@ import {
 } from "./runtime-projection";
 import { syncPetRuntimePreferences } from "./runtime-preferences";
 import type { SyncPetWindowLayoutOptions } from "./window-layout-sync";
+import { createPetAppAppearanceSnapshotFromPreferences } from "./appearance-snapshot";
 
 type PetImageManager = ReturnType<typeof createPetImageManager>;
 
@@ -59,14 +56,10 @@ export function createPetAppPreferencesSnapshotController({
 	let activeRuntimeProjection =
 		createPetRuntimeProjectionFromPreferences(initialPreferences);
 	let activeRestConfig = { ...initialPreferences.restConfig };
-	let activeAppearanceSources = createSuiteScopedAppearanceSources({
-		appearanceSources: initialPreferences.appearanceSources,
-		suiteLibrary: initialPreferences.suiteLibrary,
-	});
-	let activeAppearance = applySavedAppearanceSources(
+	let activeAppearance = createPetAppAppearanceSnapshotFromPreferences({
 		baseAppearance,
-		activeAppearanceSources,
-	);
+		preferences: initialPreferences,
+	}).appearance;
 	let activeHitTester =
 		providedHitTester ??
 		createAlphaHitTester({
@@ -86,16 +79,12 @@ export function createPetAppPreferencesSnapshotController({
 	function applySnapshot(nextPreferences: PetPreferences): void {
 		const previousRestConfig = activeRestConfig;
 		activeRestConfig = { ...nextPreferences.restConfig };
-		activeAppearanceSources = createSuiteScopedAppearanceSources({
-			appearanceSources: nextPreferences.appearanceSources,
-			suiteLibrary: nextPreferences.suiteLibrary,
-		});
 		activeRuntimeProjection =
 			createPetRuntimeProjectionFromPreferences(nextPreferences);
-		const nextAppearance = applySavedAppearanceSources(
+		const nextAppearance = createPetAppAppearanceSnapshotFromPreferences({
 			baseAppearance,
-			activeAppearanceSources,
-		);
+			preferences: nextPreferences,
+		}).appearance;
 
 		activeAppearance = nextAppearance;
 		imageManager.updateAppearance(nextAppearance);
