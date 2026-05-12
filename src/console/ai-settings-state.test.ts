@@ -1,0 +1,47 @@
+import { describe, expect, it } from "vitest";
+import type { AiConnectionDiagnostic } from "../ai/ai-connection-diagnostic";
+import { createDefaultAiSettingsSnapshot } from "../ai/ai-settings-store";
+import { createConsoleAiSettingsState } from "./ai-settings-state";
+
+describe("console AI settings state", () => {
+	it("tracks settings, form draft, diagnostic, and testing state", () => {
+		const initialAiSettings = createDefaultAiSettingsSnapshot();
+		const controller = createConsoleAiSettingsState(initialAiSettings);
+
+		expect(controller.getSnapshot()).toEqual({
+			aiSettings: initialAiSettings,
+			aiSettingsFormDraft: initialAiSettings,
+			aiConnectionDiagnostic: null,
+			isTestingAiConnection: false,
+		});
+
+		const nextAiSettings = {
+			...initialAiSettings,
+			modelId: "model-next",
+		};
+		const nextFormDraft = {
+			...nextAiSettings,
+			baseURL: "https://example.test/v1",
+		};
+		const diagnostic: AiConnectionDiagnostic = {
+			ok: true,
+			providerId: nextFormDraft.providerId,
+			modelId: nextFormDraft.modelId,
+			baseURL: "https://example.test/v1",
+			endpointKind: "chat-completions",
+			credentialSource: "stored",
+		};
+
+		controller.setAiSettings(nextAiSettings);
+		controller.setAiSettingsFormDraft(nextFormDraft);
+		controller.setAiConnectionDiagnostic(diagnostic);
+		controller.setIsTestingAiConnection(true);
+
+		expect(controller.getSnapshot()).toEqual({
+			aiSettings: nextAiSettings,
+			aiSettingsFormDraft: nextFormDraft,
+			aiConnectionDiagnostic: diagnostic,
+			isTestingAiConnection: true,
+		});
+	});
+});

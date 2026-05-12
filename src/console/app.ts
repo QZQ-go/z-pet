@@ -1,12 +1,8 @@
-import type { AiConnectionDiagnostic } from "../ai/ai-connection-diagnostic";
 import {
 	type AiCredentialStore,
 	createMemoryAiCredentialStore,
 } from "../ai/ai-credential-store";
-import {
-	type AiSettingsSnapshot,
-	type AiSettingsStore,
-} from "../ai/ai-settings-store";
+import type { AiSettingsStore } from "../ai/ai-settings-store";
 import type { PetAppearanceConfig } from "../asset-store/pet-appearance";
 import type { InstalledAssetRegistry } from "../asset-store/pet-asset-registry";
 import type { BundledSystemGalleryItem } from "../asset-store/pet-bundled-assets";
@@ -14,7 +10,7 @@ import { createPetConsoleToastController } from "./pet-console-toast";
 import { loadPetPreferences, PREFERENCES_KEY } from "../state/pet-preferences";
 import { createPetPreferencesService } from "../state/pet-preferences-service";
 import { renderConsoleMarkup } from "./app-rendering";
-import { type PetConsoleSection, isPetConsoleSection } from "./panels";
+import { createConsoleAiSettingsState } from "./ai-settings-state";
 import { createActionEditorOncePreviewLifecycleController } from "./action-editor";
 import {
 	createActionEditorGalleryCatalog,
@@ -29,7 +25,8 @@ import {
 import { syncConsoleMetrics as syncConsoleMetricsDisplay } from "./metrics";
 import { mountConsoleNavigation } from "./navigation";
 import { resolveConsolePreferencesStorage } from "./preferences-storage";
-import { createConsolePreferencesProjection } from "./preferences-projection";
+import { createConsolePreferencesState } from "./preferences-state";
+import { createConsoleSurfaceState } from "./surface-state";
 import {
 	getConsoleAiModelOptions,
 	resolveConsoleAiSettingsWiring,
@@ -90,49 +87,25 @@ export function mountPetConsoleApp(
 	root.replaceChildren(consoleMarkupHost, consoleToastHost);
 	const toastController = createPetConsoleToastController(consoleToastHost);
 	const initialSection = url.searchParams.get("section") ?? undefined;
-	let preferences = preferencesService.getSnapshot();
-	let aiSettings = aiSettingsStore.getSnapshot();
-	let aiSettingsFormDraft: AiSettingsSnapshot = { ...aiSettings };
-	let aiConnectionDiagnostic: AiConnectionDiagnostic | null = null;
-	let isTestingAiConnection = false;
-	let {
-		appearanceConfig,
-		traitsDraft,
-	} = createConsolePreferencesProjection({
+	const preferencesState = createConsolePreferencesState({
 		appearance,
-		preferences,
+		preferences: preferencesService.getSnapshot(),
 	});
-	let activeSection: PetConsoleSection = isPetConsoleSection(initialSection)
-		? initialSection
-		: "overview";
+	const aiSettingsState = createConsoleAiSettingsState(
+		aiSettingsStore.getSnapshot(),
+	);
+	const surfaceState = createConsoleSurfaceState({ initialSection });
 	const actionEditorPanelState = createDefaultActionEditorPanelState();
-	let openGalleryMenuId: string | null = null;
-	let openSuiteMenuId: string | null = null;
-	let pendingDeleteSuiteId: string | null = null;
 	let mountedSectionInteractions: MountedConsoleSectionInteractions =
 		createEmptyMountedConsoleSectionInteractions();
-	let isExportingSuitePackage = false;
-	let isImportingSuitePackage = false;
 	const actionEditorOncePreviewLifecycle =
 		createActionEditorOncePreviewLifecycleController(root);
-	let isApplyingLocalPreferenceWrite = false;
-
-	function syncPreferencesSnapshot(nextPreferences: typeof preferences): void {
-		preferences = nextPreferences;
-		const projection = createConsolePreferencesProjection({
-			appearance,
-			preferences,
-		});
-
-		appearanceConfig = projection.appearanceConfig;
-		traitsDraft = projection.traitsDraft;
-	}
 
 	const unsubscribePreferences = preferencesService.subscribe(
 		(nextPreferences) => {
-			syncPreferencesSnapshot(nextPreferences);
+			preferencesState.syncSnapshot(nextPreferences);
 
-			if (isApplyingLocalPreferenceWrite) {
+			if (preferencesState.isApplyingLocalPreferenceWrite()) {
 				return;
 			}
 
@@ -140,21 +113,8 @@ export function mountPetConsoleApp(
 		},
 	);
 
-	function applyLocalPreferenceUpdate(
-		update: () => typeof preferences,
-	): typeof preferences {
-		isApplyingLocalPreferenceWrite = true;
-		try {
-			const nextPreferences = update();
-			syncPreferencesSnapshot(nextPreferences);
-			return nextPreferences;
-		} finally {
-			isApplyingLocalPreferenceWrite = false;
-		}
-	}
-
 	function createGalleryCatalog(
-		preferencesSnapshot: typeof preferences = preferences,
+		preferencesSnapshot = preferencesState.getPreferences(),
 	): {
 		systemItems: ReturnType<typeof createActionEditorGalleryCatalog>["systemItems"];
 		galleryItems: ReturnType<typeof createActionEditorGalleryCatalog>["galleryItems"];
@@ -168,12 +128,20 @@ export function mountPetConsoleApp(
 	}
 
 	function syncConsoleMetrics(): void {
-		syncConsoleMetricsDisplay({ root, preferences });
+		syncConsoleMetricsDisplay({
+			root,
+			preferences: preferencesState.getPreferences(),
+		});
 	}
 
 	function syncMarkup(): void {
 		cleanupMountedConsoleSectionInteractions(mountedSectionInteractions);
 		actionEditorOncePreviewLifecycle.clear();
+		const preferences = preferencesState.getPreferences();
+		const appearanceConfig = preferencesState.getAppearanceConfig();
+		const traitsDraft = preferencesState.getTraitsDraft();
+		const aiState = aiSettingsState.getSnapshot();
+		const surfaceSnapshot = surfaceState.getSnapshot();
 
 		consoleMarkupHost.innerHTML = renderConsoleMarkup({
 			petScale: preferences.petScale,
@@ -191,20 +159,22 @@ export function mountPetConsoleApp(
 			removedActionEditorActionGroupIds:
 				preferences.removedActionEditorActionGroupIds ?? [],
 			traitsDraft,
-			aiSettings,
-			aiSettingsFormDraft,
-			aiModelOptions: getConsoleAiModelOptions(aiSettingsFormDraft.providerId),
+			aiSettings: aiState.aiSettings,
+			aiSettingsFormDraft: aiState.aiSettingsFormDraft,
+			aiModelOptions: getConsoleAiModelOptions(
+				aiState.aiSettingsFormDraft.providerId,
+			),
 			aiConfigurations: aiSettingsStore.getConfigurations(),
 			activeConfigurationId: aiSettingsStore.getActiveConfigurationId(),
 			aiCredentialStore,
-			aiConnectionDiagnostic,
-			isTestingAiConnection,
+			aiConnectionDiagnostic: aiState.aiConnectionDiagnostic,
+			isTestingAiConnection: aiState.isTestingAiConnection,
 			bundledGalleryItems,
-			activeSection,
-			openGalleryMenuId,
-			openSuiteMenuId,
+			activeSection: surfaceSnapshot.activeSection,
+			openGalleryMenuId: surfaceSnapshot.openGalleryMenuId,
+			openSuiteMenuId: surfaceSnapshot.openSuiteMenuId,
 			openActionGroupMenuId: actionEditorPanelState.openActionGroupMenuId,
-			pendingDeleteSuiteId,
+			pendingDeleteSuiteId: surfaceSnapshot.pendingDeleteSuiteId,
 			activeActionEditorAssetsPage: actionEditorPanelState.activeAssetsPage,
 			activeActionEditorPickerActionGroupId:
 				actionEditorPanelState.activePickerActionGroupId,
@@ -220,85 +190,63 @@ export function mountPetConsoleApp(
 
 		mountConsoleNavigation({
 			root,
-			getActiveSection: () => activeSection,
-			setActiveSection: (nextSection) => {
-				activeSection = nextSection;
-			},
-			setOpenGalleryMenuId: (menuId) => {
-				openGalleryMenuId = menuId;
-			},
-			setOpenSuiteMenuId: (menuId) => {
-				openSuiteMenuId = menuId;
-			},
-			setPendingDeleteSuiteId: (suiteId) => {
-				pendingDeleteSuiteId = suiteId;
-			},
+			getActiveSection: () => surfaceState.getSnapshot().activeSection,
+			setActiveSection: surfaceState.setActiveSection,
+			setOpenGalleryMenuId: surfaceState.setOpenGalleryMenuId,
+			setOpenSuiteMenuId: surfaceState.setOpenSuiteMenuId,
+			setPendingDeleteSuiteId: surfaceState.setPendingDeleteSuiteId,
 			actionEditorPanelState,
 			syncMarkup,
 		});
 
 		mountedSectionInteractions = mountActiveConsoleSectionInteractions({
 			root,
-			activeSection,
+			activeSection: surfaceSnapshot.activeSection,
 			appearance,
 			appearanceConfig,
 			bundledGalleryItems,
 			preferencesService,
-			applyLocalPreferenceUpdate,
-			getPreferences: () => preferences,
+			applyLocalPreferenceUpdate: preferencesState.applyLocalPreferenceUpdate,
+			getPreferences: () => preferencesState.getPreferences(),
 			syncMarkup,
 			syncConsoleMetrics,
 			toastController,
 			traitsDraft,
 			setTraitsDraft: (nextTraitsDraft) => {
-				traitsDraft = nextTraitsDraft;
+				preferencesState.setTraitsDraft(nextTraitsDraft);
 			},
 			aiSettingsStore,
 			aiCredentialStore,
 			aiConnectionTester,
-			aiSettingsFormDraft,
-			isTestingAiConnection,
-			setAiSettings: (nextAiSettings) => {
-				aiSettings = nextAiSettings;
-			},
-			setAiSettingsFormDraft: (nextAiSettingsFormDraft) => {
-				aiSettingsFormDraft = nextAiSettingsFormDraft;
-			},
-			setAiConnectionDiagnostic: (nextAiConnectionDiagnostic) => {
-				aiConnectionDiagnostic = nextAiConnectionDiagnostic;
-			},
-			setIsTestingAiConnection: (nextIsTestingAiConnection) => {
-				isTestingAiConnection = nextIsTestingAiConnection;
-			},
+			aiSettingsFormDraft: aiState.aiSettingsFormDraft,
+			isTestingAiConnection: aiState.isTestingAiConnection,
+			setAiSettings: aiSettingsState.setAiSettings,
+			setAiSettingsFormDraft: aiSettingsState.setAiSettingsFormDraft,
+			setAiConnectionDiagnostic: aiSettingsState.setAiConnectionDiagnostic,
+			setIsTestingAiConnection: aiSettingsState.setIsTestingAiConnection,
 			createGalleryCatalog,
-			getOpenGalleryMenuId: () => openGalleryMenuId,
-			setOpenGalleryMenuId: (menuId) => {
-				openGalleryMenuId = menuId;
-			},
-			getOpenSuiteMenuId: () => openSuiteMenuId,
-			setOpenSuiteMenuId: (menuId) => {
-				openSuiteMenuId = menuId;
-			},
-			getPendingDeleteSuiteId: () => pendingDeleteSuiteId,
-			setPendingDeleteSuiteId: (suiteId) => {
-				pendingDeleteSuiteId = suiteId;
-			},
+			getOpenGalleryMenuId: () =>
+				surfaceState.getSnapshot().openGalleryMenuId,
+			setOpenGalleryMenuId: surfaceState.setOpenGalleryMenuId,
+			getOpenSuiteMenuId: () => surfaceState.getSnapshot().openSuiteMenuId,
+			setOpenSuiteMenuId: surfaceState.setOpenSuiteMenuId,
+			getPendingDeleteSuiteId: () =>
+				surfaceState.getSnapshot().pendingDeleteSuiteId,
+			setPendingDeleteSuiteId: surfaceState.setPendingDeleteSuiteId,
 			actionEditorPanelState,
 			suitePackageExporter,
 			suitePackageImporter,
-			getIsImportingSuitePackage: () => isImportingSuitePackage,
-			setIsImportingSuitePackage: (nextValue) => {
-				isImportingSuitePackage = nextValue;
-			},
-			getIsExportingSuitePackage: () => isExportingSuitePackage,
-			setIsExportingSuitePackage: (nextValue) => {
-				isExportingSuitePackage = nextValue;
-			},
+			getIsImportingSuitePackage: () =>
+				surfaceState.getSnapshot().isImportingSuitePackage,
+			setIsImportingSuitePackage: surfaceState.setIsImportingSuitePackage,
+			getIsExportingSuitePackage: () =>
+				surfaceState.getSnapshot().isExportingSuitePackage,
+			setIsExportingSuitePackage: surfaceState.setIsExportingSuitePackage,
 			refreshPreferences: () => {
 				const latestPreferences = loadPetPreferences(preferencesStorage, {
 					installedAssetRegistry,
 				});
-				syncPreferencesSnapshot(latestPreferences);
+				preferencesState.syncSnapshot(latestPreferences);
 				return latestPreferences;
 			},
 			actionEditorOncePreviewLifecycle,

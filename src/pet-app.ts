@@ -1,33 +1,20 @@
 import type { PetAppearanceConfig } from "./asset-store/pet-appearance";
 import type { ComputedPetAssetGeometryEvent } from "./asset-store/pet-asset-geometry";
 import type { InstalledAssetRegistry } from "./asset-store/pet-asset-registry";
-import { createPetAppAppearanceSnapshotFromPreferences } from "./pet-app/appearance-snapshot";
 import { attachPetChatActionRuntimeBridge } from "./pet-app/chat-action-bridge";
 import { createMountedPetControlSurface } from "./pet-app/control-surface";
+import { createPetAppInitialMountState } from "./pet-app/initial-mount-state";
 import { renderInitialPetAppStage } from "./pet-app/initial-rendering";
 import { collectMountedPetAppElements } from "./pet-app/mounted-elements";
 import { createPetAppPreferencesSnapshotController } from "./pet-app/preferences-snapshot";
 import { createMountedPetRuntime } from "./pet-app/runtime";
-import { isWindowsTauriRuntime } from "./pet-app/runtime-environment";
 import { attachPetWindowListeners } from "./pet-app/window-listeners";
 import { createPetWindowLayoutSyncController } from "./pet-app/window-layout-sync";
-import { createPetRuntimeProjectionFromPreferences } from "./pet-app/runtime-projection";
-import { resolvePetAppPreferencesStorage } from "./pet-app/preferences-storage";
-import {
-	isPetWindowPositionVisibleOnCurrentScreen,
-} from "./pet-app/window-layout";
 import { createPetAppVisualGeometryController } from "./pet-app/visual-geometry";
 import { applyPetScaleStyle } from "./pet-app/scale-style";
 import type { PetHitTester } from "./runtime/pet-hit-test";
-import { createPetImageManager } from "./asset-store/pet-image-manager";
-import {
-	resolveMaxPetScaleForScreenHeight,
-	resolvePetWindowLayout,
-} from "./pet-app/layout";
-import { clampPetScale } from "./state/pet-preferences";
-import { createPetPreferencesService } from "./state/pet-preferences-service";
 import type { PetRuntime } from "./runtime/pet-runtime";
-import { createPetState, type PetMode } from "./runtime/pet-state";
+import type { PetMode } from "./runtime/pet-state";
 import type { PetControlSurface } from "./pet-app/control-surface";
 import {
 	createPetWindowController,
@@ -62,43 +49,26 @@ export function mountPetApp(
 		storage,
 	}: MountPetAppOptions,
 ): void {
-	const preferencesStorage = resolvePetAppPreferencesStorage(storage);
-	const preferencesService = createPetPreferencesService({
-		installedAssetRegistry,
-		storage: preferencesStorage,
-	});
-	const initialPreferences = preferencesService.getSnapshot();
-	const state = createPetState();
-	const maxPetScale = resolveMaxPetScaleForScreenHeight(
-		window.screen?.availHeight ?? 0,
-	);
-	const shouldDeferNativeResizeCorrection = isWindowsTauriRuntime();
-	const initialPetScale = clampPetScale(initialPreferences.petScale, {
-		max: maxPetScale,
-	});
-	const initialRuntimeProjection =
-		createPetRuntimeProjectionFromPreferences(initialPreferences);
 	const {
-		appearance: initialAppearance,
-		appearanceSources: initialAppearanceSources,
-	} = createPetAppAppearanceSnapshotFromPreferences({
-		baseAppearance: appearance,
-		preferences: initialPreferences,
-	});
-	const activeImageManager = createPetImageManager({
-		appearance: initialAppearance,
+		preferencesService,
+		initialPreferences,
+		state,
+		maxPetScale,
+		shouldDeferNativeResizeCorrection,
+		initialPetScale,
+		initialRuntimeProjection,
+		initialAppearance,
+		initialAppearanceSources,
+		activeImageManager,
+		savedWindowPosition,
+		initialAsset,
+	} = createPetAppInitialMountState({
+		appearance,
+		storage,
+		installedAssetRegistry,
 	});
 	let currentPetScale = initialPetScale;
 	let currentMode: PetMode = state.mode;
-	const savedWindowPosition =
-		initialPreferences.localAppState.petWindowPosition &&
-		isPetWindowPositionVisibleOnCurrentScreen(
-			initialPreferences.localAppState.petWindowPosition,
-			resolvePetWindowLayout(initialPetScale, false),
-		)
-			? initialPreferences.localAppState.petWindowPosition
-			: undefined;
-	const initialAsset = activeImageManager.resolveSnapshot(state.mode);
 
 	root.innerHTML = renderInitialPetAppStage({
 		mode: state.mode,
