@@ -1,4 +1,4 @@
-import type { PetVisualSlot } from "../pet-appearance";
+import type { PetVisualSlot } from "../asset-store/pet-appearance";
 import { PET_VISUAL_SLOTS } from "../state/pet-appearance-preferences";
 
 export interface MountedPetAppElements {

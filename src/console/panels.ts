@@ -3,7 +3,7 @@ import {
 	type PetAppearanceConfig,
 	type PetVisualSlot,
 	resolveAssetForSlot,
-} from "../pet-appearance";
+} from "../asset-store/pet-appearance";
 import type { BundledSystemGalleryItem } from "../asset-store/pet-bundled-assets";
 import {
 	type GalleryAssetUsageMap,

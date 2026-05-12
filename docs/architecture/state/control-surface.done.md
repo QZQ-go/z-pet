@@ -2,7 +2,7 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-04-30
+> 最后更新：2026-05-12
 > 更新触发：新增控制入口、菜单动作变化、控制台能力变化、桌宠套组入口变化、设置表面归属变化
 
 ## 职责
@@ -23,7 +23,8 @@
 
 ## 当前代码位置
 
-- `src/pet-control-surface.ts`：主桌宠窗口内的控制入口与命令分发
+- `src/pet-app/control-surface.ts`：主桌宠窗口内的控制入口、缩放编辑、命令分发与 mount 装配接线
+- `src/pet-control-surface.ts`：旧路径兼容 re-export，不再承载主实现
 - `src/console/app.ts`：独立控制台界面，当前既是控制表面也是偏好设置编辑面
 - `src/shell/pet-console-window.ts`：打开或复用控制台窗口
 - `src/shell/pet-chat-window.ts`：打开或复用 AI 聊天窗口
@@ -117,7 +118,7 @@
 - 控制台是否仍通过 `view=console` 进入
 - AI 聊天窗口是否仍通过 `view=chat` 进入，并且只消费 AI Gateway 的规范化聊天事件
 - 图库预览窗口是否仍通过 `view=gallery-preview` 进入，并且只承接图库图片详情 surface
-- `src/pet-control-surface.ts` 是否仍是主窗口控制入口
+- `src/pet-app/control-surface.ts` 是否仍是主窗口控制入口
 - 右键菜单中的 `Settings` 是否仍路由到独立控制台，而不是默认打开主窗口重设置面板
 - 独立控制台是否仍被视为默认的长期 authoring 表面，而不是退回为普通 settings 面板
 - 控制面是否仍只投影当前稳定开放的动作组编辑范围：素材、时长、动作模板

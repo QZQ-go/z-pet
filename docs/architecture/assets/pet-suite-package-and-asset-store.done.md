@@ -452,7 +452,7 @@ Runtime 不读取 package，不理解 asset store，也不消费 suite 原始结
 - `src/asset-store/pet-tauri-app-data-asset-store.ts` 与 `src-tauri/src/commands/app_data_assets.rs`：当前 Tauri app data driver 与 Rust command 边界，负责把 asset store 相对路径写入 `AppLocalData/pet-images/`，返回绝对文件路径，并通过 Tauri v2 `assetProtocol` / `convertFileSrc()` 生成 webview 可加载 URL；Tauri 文件层支持 `pet-images/.staging/<staging-id>/...` 临时写入、同根 `rename` commit、staging 清理，并继续拒绝路径逃逸与 symlink；`src-tauri/tauri.conf.json` 将 asset protocol scope 限制在 `$APPLOCALDATA/pet-images/**`。
 - `src/state/pet-preferences-service.ts`：当前 suite CRUD、active suite 切换与局部更新入口。
 - `src/asset-store/pet-bundled-assets.ts`：系统内置素材来源，当前通过 Vite 静态 import 管理。
-- `src/pet-appearance.ts`：`PetAssetEntry`、slot binding 与 resolved asset 基础类型。
+- `src/asset-store/pet-appearance.ts`：`PetAssetEntry`、slot binding 与 resolved asset 基础类型；`src/pet-appearance.ts` 仅保留旧路径兼容 re-export。
 - `src/asset-store/pet-image-manager.ts`：运行时图片解析边界。
 - `src/console/app.ts`：控制台中的套组面板、图库、动作编辑素材选择入口。
 - `src/gallery/pet-gallery-preview-app.ts`：图库详情和命名写回。

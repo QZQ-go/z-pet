@@ -1,4 +1,4 @@
-import type { PetAppearanceConfig, PetVisualSlot } from "../pet-appearance";
+import type { PetAppearanceConfig, PetVisualSlot } from "../asset-store/pet-appearance";
 import type { PetRuntimeRestConfig } from "../runtime/pet-runtime-contract";
 import { renderPetStage } from "../runtime/pet-stage";
 import type { PetMode } from "../runtime/pet-state";

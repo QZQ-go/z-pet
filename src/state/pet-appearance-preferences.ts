@@ -4,7 +4,7 @@ import {
 	type PetVisualSlot,
 	replacePetAssetSource,
 	resolveAssetForSlot,
-} from '../pet-appearance';
+} from '../asset-store/pet-appearance';
 import {
 	DEFAULT_PET_SUITE_ID,
 	type PetSuiteLibrary,

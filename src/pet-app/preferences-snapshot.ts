@@ -1,4 +1,4 @@
-import type { PetAppearanceConfig } from "../pet-appearance";
+import type { PetAppearanceConfig } from "../asset-store/pet-appearance";
 import { createAlphaHitTester, type PetHitTester } from "../runtime/pet-hit-test";
 import type { PetRuntime } from "../runtime/pet-runtime";
 import type { PetRuntimeRestConfig } from "../runtime/pet-runtime-contract";

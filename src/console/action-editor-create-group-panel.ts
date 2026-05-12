@@ -4,7 +4,7 @@ import {
 	type PetActionEditorCreatedActionGroupInput,
 	type PetActionGroupSetting,
 } from "../suite/pet-action-editor-model";
-import type { PetVisualSlot } from "../pet-appearance";
+import type { PetVisualSlot } from "../asset-store/pet-appearance";
 import { getFreeActivityActionTemplateCatalog } from "../runtime/pet-applied-actions";
 import type { PetConsoleToastController } from "./pet-console-toast";
 import {

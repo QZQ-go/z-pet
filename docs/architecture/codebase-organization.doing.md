@@ -15,7 +15,7 @@
 
 当前实现已经有清楚的领域边界，但物理文件仍然偏平铺，主要压力集中在这些地方：
 
-- `src/pet-app.ts` 仍然是主桌宠窗口的组合根；近期已把 preferences storage fallback、Windows Tauri runtime 判断、runtime projection / duration overrides、runtime preference sync、preferences snapshot 应用、preferences -> appearance snapshot adapter、chat action bridge、resize anchor / subject frame anchor / 窗口可见性 / fallback 首显位置 helper，以及 mount 后 DOM 元素收集与验证、窗口/外部事件接线、control surface 装配、窗口布局同步 / 首显 reveal coordinator、visual geometry / frame 接线、runtime 创建接线、首屏 render helper、首屏 stage view model、app scale style 接线和 preferences -> runtime projection adapter 下沉到 `src/pet-app/`，并把 runtime projection 纯函数测试拆到 `src/pet-app/runtime-projection.test.ts`，主桌宠测试夹具拆到 `src/pet-app/test-helpers.ts`，右键菜单 / 控制台入口 / 聊天入口等 control surface 集成用例拆到 `src/pet-app/control-surface.integration.test.ts`，窗口首显 / 位置恢复 / resize 生命周期集成用例拆到 `src/pet-app/window-layout.integration.test.ts`，外部 preferences reload / runtime projection 同步集成用例拆到 `src/pet-app/runtime-sync.integration.test.ts`。根文件继续保留 `mountPetApp` 与对外兼容导出。后续若继续拆，应优先切更细的首屏偏好派生 helper 或剩余装配状态对象，而不是改行为
+- `src/pet-app.ts` 仍然是主桌宠窗口的组合根；近期已把 preferences storage fallback、Windows Tauri runtime 判断、runtime projection / duration overrides、runtime preference sync、preferences snapshot 应用、preferences -> appearance snapshot adapter、chat action bridge、主窗口 control surface controller / 装配接线、主窗口 layout contract、resize anchor / subject frame anchor / 窗口可见性 / fallback 首显位置 helper，以及 mount 后 DOM 元素收集与验证、窗口/外部事件接线、窗口布局同步 / 首显 reveal coordinator、visual geometry / frame 接线、runtime 创建接线、首屏 render helper、首屏 stage view model、app scale style 接线和 preferences -> runtime projection adapter 下沉到 `src/pet-app/`，并把 runtime projection 纯函数测试拆到 `src/pet-app/runtime-projection.test.ts`，主窗口 control surface 单测拆到 `src/pet-app/control-surface.test.ts`，layout contract 单测拆到 `src/pet-app/layout.test.ts`，主桌宠测试夹具拆到 `src/pet-app/test-helpers.ts`，右键菜单 / 控制台入口 / 聊天入口等 control surface 集成用例拆到 `src/pet-app/control-surface.integration.test.ts`，窗口首显 / 位置恢复 / resize 生命周期集成用例拆到 `src/pet-app/window-layout.integration.test.ts`，外部 preferences reload / runtime projection 同步集成用例拆到 `src/pet-app/runtime-sync.integration.test.ts`。根文件继续保留 `mountPetApp` 与对外兼容导出，`src/pet-control-surface.ts` 与 `src/pet-layout.ts` 仅作为旧路径兼容 re-export。后续若继续拆，应优先切更细的首屏偏好派生 helper 或剩余装配状态对象，而不是改行为
 - `src/console/app.ts` 仍然承担控制台顶层状态串联；控制台拆分已经把套组 / 图库 / 导航 / 指标 / 预览类 render helper、控制台整体 markup 组装、section 导航接线、active section 面板交互分发与清理生命周期、套组导入 / 导出 / 切换 / 删除交互、图库预览 / 上传 / 删除 / 菜单交互、节奏参数与分割线面板渲染及交互、动作编辑 picker / 创建动作组 / 动作组卡片 render helper、picker 与列表子树交互 / once preview 生命周期、动作编辑 assets 页状态机与偏好写回、创建动作组表单与 image picker 支线、默认套组包导入导出适配、AI 设置面板渲染与交互 helper、AI settings wiring、console preferences projection、桌宠属性 persona helper 与 traits 面板交互、metrics 同步、toast controller 和 preferences storage fallback 下沉到 `src/console/`。`src/pet-console-app.ts` 只保留兼容 re-export
 - `src/state/pet-preferences.ts` 已继续压薄为 preferences load / save 和 public re-export 聚合入口；偏好设置类型 / 常量、sanitize helper、migration assembly、default preferences、suite library / portable package helper、active suite package import / export façade、projection helper、storage candidate helper 和 in-memory service 状态 helper 已经下沉到 `src/state/pet-preferences-*`
 - `src/main.ts` 第一轮已收口为视图路由入口，不再直接承接各业务分支，但后续仍可继续压薄
@@ -54,12 +54,12 @@ src/
 各目录的长期职责建议如下：
 
 - `bootstrap/`：view 路由后的启动装配，继续承接主桌宠、控制台、聊天、图库预览和 playground 的 bootstrap 入口
-- `pet-app/`：主桌宠窗口装配层的局部 helper，包括 preferences storage fallback、运行环境判断、runtime projection、runtime preference sync、preferences snapshot 应用、chat action bridge、窗口布局锚点、首显位置计算、control surface 装配、窗口布局同步、visual geometry / frame 接线、mount 后 DOM 元素收集与窗口接线；`src/pet-app.ts` 保留 mount 根和对外兼容导出
+- `pet-app/`：主桌宠窗口装配层的局部 helper，包括 preferences storage fallback、运行环境判断、runtime projection、runtime preference sync、preferences snapshot 应用、chat action bridge、主窗口 control surface controller、窗口 layout contract、窗口布局锚点、首显位置计算、control surface 装配、窗口布局同步、visual geometry / frame 接线、mount 后 DOM 元素收集与窗口接线；`src/pet-app.ts` 保留 mount 根和对外兼容导出
 - `console/`：独立控制台 surface 的面板渲染、局部 view model、事件绑定和 authoring helper
 - `ai/`：AI Gateway、provider registry、AI SDK adapter、凭据边界、provider 设置与连接诊断、AI 动作意图 dispatcher
 - `runtime/`：桌宠行为、调度、编排、motion contract / lifecycle、runtime renderer、stage、mode state 与反馈语义
 - `state/`：preferences codec、preferences service、应用状态 / 套组状态、共享默认值、sanitize / migration 和 suite-scoped persona 投影
-- `asset-store/`：系统素材 registry、installed user asset index、app data asset store、Tauri asset store driver、素材几何、image manager 与 visual frame
+- `asset-store/`：系统素材 registry、appearance / slot binding 基础类型、installed user asset index、app data asset store、Tauri asset store driver、素材几何、image manager 与 visual frame
 - `suite/`：`.zpet` package manifest / bundle / archive / import / export / open / save、suite asset resolver、动作编辑 canonical model 与默认套组导入适配
 - `shell/`：Tauri / browser 窗口 helper，包括主窗口、控制台窗口、聊天窗口与图库预览窗口的创建、聚焦、URL 和 fallback
 - `chat/`：聊天窗口 UI、聊天 bootstrap、history store、AI responder adapter 与 chat action bridge
@@ -105,14 +105,15 @@ src/
 - preferences snapshot 应用、active appearance / runtime projection / rest config / hit tester 状态 controller（已落到 `src/pet-app/preferences-snapshot.ts`）
 - 首屏 stage view model（已落到 `src/pet-app/initial-view-model.ts`）与 `renderPetStage` 初始 markup 组装（已落到 `src/pet-app/initial-rendering.ts`）
 - app scale style 接线（已落到 `src/pet-app/scale-style.ts`）
+- 主窗口 layout contract 与窗口尺寸 / scale 推导（已落到 `src/pet-app/layout.ts`，根目录 `src/pet-layout.ts` 仅保留兼容 re-export）
 - chat action bridge（已落到 `src/pet-app/chat-action-bridge.ts`）
 - resize anchor、subject frame anchor、窗口可见性与 fallback 首显位置 helper（已落到 `src/pet-app/window-layout.ts`）
 - mount 后 DOM 元素收集、类型化与必需元素验证（已落到 `src/pet-app/mounted-elements.ts`）
 - 窗口与外部事件接线（已落到 `src/pet-app/window-listeners.ts`）
-- control surface 装配接线（已落到 `src/pet-app/control-surface.ts`）
+- 主窗口 control surface controller 与装配接线（已落到 `src/pet-app/control-surface.ts`，根目录 `src/pet-control-surface.ts` 仅保留兼容 re-export）
 - 窗口布局同步、初次 reveal、legacy / shell 位置迁移与 resize anchor 策略 coordinator（已落到 `src/pet-app/window-layout-sync.ts`）
 - visual geometry / frame 接线、installed asset metadata 读取与 computed geometry 持久化桥接（已落到 `src/pet-app/visual-geometry.ts`）
-- 主桌宠测试夹具（已落到 `src/pet-app/test-helpers.ts`）、control surface 集成测试（已落到 `src/pet-app/control-surface.integration.test.ts`）、window layout / resize 集成测试（已落到 `src/pet-app/window-layout.integration.test.ts`）与 runtime sync 集成测试（已落到 `src/pet-app/runtime-sync.integration.test.ts`）
+- 主桌宠测试夹具（已落到 `src/pet-app/test-helpers.ts`）、主窗口 control surface 单测（已落到 `src/pet-app/control-surface.test.ts`）、layout contract 单测（已落到 `src/pet-app/layout.test.ts`）、control surface 集成测试（已落到 `src/pet-app/control-surface.integration.test.ts`）、window layout / resize 集成测试（已落到 `src/pet-app/window-layout.integration.test.ts`）与 runtime sync 集成测试（已落到 `src/pet-app/runtime-sync.integration.test.ts`）
 - 主桌宠应用装配集成测试已从根目录 `src/pet-app.test.ts` 迁到 `src/pet-app/app.integration.test.ts`，visual geometry 集成测试已从 `src/pet-app-visual-geometry.test.ts` 迁到 `src/pet-app/visual-geometry.integration.test.ts`
 
 后续更适合继续拆更细的首屏偏好派生 helper、剩余装配状态对象或主桌宠测试位置等边界。这里仍应保持行为不变，避免把“装配层变薄”和“交互语义重写”混成同一轮。
@@ -181,7 +182,7 @@ src/
 `.zpet` 套组包和素材存储边界已经分别收进 `src/suite/` 与 `src/asset-store/`：
 
 - `suite/` 承接 portable suite package manifest / bundle / archive / import / export / open / save、suite asset resolver、动作编辑 canonical model 与默认套组导入适配
-- `asset-store/` 承接 asset registry、bundled asset catalog、installed asset store、app data asset store、Tauri app data asset store driver、asset geometry、app data asset geometry、image manager、visual frame 与底层 geometry helper
+- `asset-store/` 承接 appearance / slot binding 基础类型、asset registry、bundled asset catalog、installed asset store、app data asset store、Tauri app data asset store driver、asset geometry、app data asset geometry、image manager、visual frame 与底层 geometry helper；根目录 `src/pet-appearance.ts` 仅保留兼容 re-export
 
 注意：`src/assets/` 仍然只作为静态资源目录存在，不把 TypeScript 领域代码搬进去。
 
@@ -258,6 +259,9 @@ src/
 - `src/pet-app/appearance-snapshot.test.ts`
 - `src/pet-app/chat-action-bridge.ts`
 - `src/pet-app/control-surface.ts`
+- `src/pet-app/control-surface.test.ts`
+- `src/pet-app/layout.ts`
+- `src/pet-app/layout.test.ts`
 - `src/pet-app/initial-rendering.ts`
 - `src/pet-app/initial-view-model.ts`
 - `src/pet-app/initial-view-model.test.ts`
@@ -330,6 +334,8 @@ src/
 - `src/state/pet-preferences-service-state.ts`
 - `src/state/pet-appearance-preferences.ts`
 - `src/state/pet-control-surface-settings.ts`
+- `src/asset-store/pet-appearance.ts`
+- `src/asset-store/pet-appearance.test.ts`
 - `src/asset-store/pet-bundled-assets.ts`
 - `src/asset-store/pet-asset-registry.ts`
 - `src/asset-store/pet-installed-asset-store.ts`
@@ -364,6 +370,8 @@ src/
 - `src/pet-app/appearance-snapshot.test.ts`
 - `src/pet-app/visual-geometry.integration.test.ts`
 - `src/pet-app/scale-style.test.ts`
+- `src/pet-app/control-surface.test.ts`
+- `src/pet-app/layout.test.ts`
 - `src/pet-app/runtime-projection.test.ts`
 - `src/pet-app/control-surface.integration.test.ts`
 - `src/pet-app/runtime-sync.integration.test.ts`

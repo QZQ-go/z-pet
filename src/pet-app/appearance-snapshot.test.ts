@@ -4,7 +4,7 @@ import {
 	createSuiteScopedAppearanceSources,
 } from "../state/pet-appearance-preferences";
 import { DEFAULT_PET_REST_CONFIG } from "../runtime/pet-runtime-contract";
-import { createDefaultPetAppearanceConfig } from "../pet-appearance";
+import { createDefaultPetAppearanceConfig } from "../asset-store/pet-appearance";
 import type { PetPreferences } from "../state/pet-preferences";
 import { createPetAppAppearanceSnapshotFromPreferences } from "./appearance-snapshot";
 

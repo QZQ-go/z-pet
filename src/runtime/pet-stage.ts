@@ -1,4 +1,4 @@
-import type { PetStageVisualSnapshot, PetVisualSlot } from '../pet-appearance';
+import type { PetStageVisualSnapshot, PetVisualSlot } from '../asset-store/pet-appearance';
 import { getPetModeClass, type PetMode } from './pet-state';
 
 export interface RenderPetStageOptions {

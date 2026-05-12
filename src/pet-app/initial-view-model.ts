@@ -2,7 +2,7 @@ import {
 	createPetStageVisualSnapshot,
 	type PetAppearanceConfig,
 	type PetVisualSlot,
-} from "../pet-appearance";
+} from "../asset-store/pet-appearance";
 import {
 	createAppearancePreviewSources,
 	createCustomizedSlots,

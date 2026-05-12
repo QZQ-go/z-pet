@@ -1,4 +1,4 @@
-import type { PetVisualSlot } from '../pet-appearance';
+import type { PetVisualSlot } from './pet-appearance';
 import type { PetAssetGeometryMetadata } from './pet-asset-geometry';
 import { DEFAULT_BUNDLED_PET_ASSET_SOURCES } from './pet-bundled-assets';
 import type { SuiteAppearanceRefs } from '../state/pet-preferences';

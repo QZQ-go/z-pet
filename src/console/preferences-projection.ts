@@ -1,5 +1,5 @@
 import { createDefaultPetAiPersona } from "../ai/pet-ai-persona";
-import type { PetAppearanceConfig } from "../pet-appearance";
+import type { PetAppearanceConfig } from "../asset-store/pet-appearance";
 import {
 	applySavedAppearanceSources,
 	createSuiteScopedAppearanceSources,

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { describe, expect, it } from "vitest";
-import { resolvePetLayoutContract } from "../pet-layout";
+import { resolvePetLayoutContract } from "./layout";
 import { applyPetScaleStyle } from "./scale-style";
 
 describe("scale-style", () => {

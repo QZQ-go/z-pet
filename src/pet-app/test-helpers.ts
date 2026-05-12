@@ -1,4 +1,4 @@
-import { createDefaultPetAppearanceConfig } from "../pet-appearance";
+import { createDefaultPetAppearanceConfig } from "../asset-store/pet-appearance";
 import type { PetHitTester } from "../runtime/pet-hit-test";
 import type {
 	LogicalPointValue,

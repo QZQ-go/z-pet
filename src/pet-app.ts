@@ -1,4 +1,4 @@
-import type { PetAppearanceConfig } from "./pet-appearance";
+import type { PetAppearanceConfig } from "./asset-store/pet-appearance";
 import type { ComputedPetAssetGeometryEvent } from "./asset-store/pet-asset-geometry";
 import type { InstalledAssetRegistry } from "./asset-store/pet-asset-registry";
 import { createPetAppAppearanceSnapshotFromPreferences } from "./pet-app/appearance-snapshot";
@@ -23,12 +23,12 @@ import { createPetImageManager } from "./asset-store/pet-image-manager";
 import {
 	resolveMaxPetScaleForScreenHeight,
 	resolvePetWindowLayout,
-} from "./pet-layout";
+} from "./pet-app/layout";
 import { clampPetScale } from "./state/pet-preferences";
 import { createPetPreferencesService } from "./state/pet-preferences-service";
 import type { PetRuntime } from "./runtime/pet-runtime";
 import { createPetState, type PetMode } from "./runtime/pet-state";
-import type { PetControlSurface } from "./pet-control-surface";
+import type { PetControlSurface } from "./pet-app/control-surface";
 import {
 	createPetWindowController,
 	type PetWindowController,
@@ -47,7 +47,7 @@ interface MountPetAppOptions {
 	}) => Promise<void> | void;
 }
 
-export { resolvePetLayoutContract } from "./pet-layout";
+export { resolvePetLayoutContract } from "./pet-app/layout";
 export { createPetRuntimeProjection } from "./pet-app/runtime-projection";
 export { PET_VISUAL_FRAME_ALPHA_THRESHOLD } from "./pet-app/visual-geometry";
 

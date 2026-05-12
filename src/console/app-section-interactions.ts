@@ -1,7 +1,7 @@
 import type { AiConnectionDiagnostic } from "../ai/ai-connection-diagnostic";
 import type { AiCredentialStore } from "../ai/ai-credential-store";
 import type { AiSettingsSnapshot, AiSettingsStore } from "../ai/ai-settings-store";
-import type { PetAppearanceConfig } from "../pet-appearance";
+import type { PetAppearanceConfig } from "../asset-store/pet-appearance";
 import type { BundledSystemGalleryItem } from "../asset-store/pet-bundled-assets";
 import type { PetConsoleToastController } from "./pet-console-toast";
 import type { PetPreferences } from "../state/pet-preferences";

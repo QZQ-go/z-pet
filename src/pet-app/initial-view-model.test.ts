@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_PET_REST_CONFIG } from "../runtime/pet-runtime-contract";
-import { createDefaultPetAppearanceConfig } from "../pet-appearance";
+import { createDefaultPetAppearanceConfig } from "../asset-store/pet-appearance";
 import { createInitialPetAppStageViewModel } from "./initial-view-model";
 
 function createInitialViewModelAppearance() {

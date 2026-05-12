@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createDefaultPetAppearanceConfig } from "../pet-appearance";
+import { createDefaultPetAppearanceConfig } from "../asset-store/pet-appearance";
 import { createAppearancePreviewSources } from "../state/pet-appearance-preferences";
 import { sanitizePetPreferences } from "../state/pet-preferences";
 import { createConsolePreferencesProjection } from "./preferences-projection";

@@ -1,5 +1,5 @@
 import type { PetActionEditorActionGroup } from '../suite/pet-action-editor-model';
-import type { PetAppearanceConfig } from '../pet-appearance';
+import type { PetAppearanceConfig } from '../asset-store/pet-appearance';
 import type { PetMode } from './pet-state';
 
 export const PET_IDLE_REST_DELAY_MS = 20_000;

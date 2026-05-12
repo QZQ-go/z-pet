@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { describe, expect, it } from 'vitest';
-import { createPetStageVisualSnapshot, type PetVisualSlot } from '../pet-appearance';
+import { createPetStageVisualSnapshot, type PetVisualSlot } from '../asset-store/pet-appearance';
 import { renderPetMotionLayerStack, renderPetStage } from './pet-stage';
 
 function createStageAppearancePreviewSources(

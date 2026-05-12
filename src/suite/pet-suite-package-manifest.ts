@@ -4,7 +4,7 @@ import type {
   PetActionEditorSuiteActionGroupInput,
 } from './pet-action-editor-model';
 import { sanitizePetAiPersona } from '../ai/pet-ai-persona';
-import type { PetVisualSlot } from '../pet-appearance';
+import type { PetVisualSlot } from '../asset-store/pet-appearance';
 import {
   type PetGalleryItem,
   type PetPortableSuite,

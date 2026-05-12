@@ -6,7 +6,7 @@ import {
 import {
 	type PetAppearanceConfig,
 	resolveAssetForSlot,
-} from "../pet-appearance";
+} from "../asset-store/pet-appearance";
 import { applySavedAppearanceSources, createSuiteScopedAppearanceSources } from "../state/pet-appearance-preferences";
 import type { BundledSystemGalleryItem } from "../asset-store/pet-bundled-assets";
 import type { PetConsoleToastController } from "./pet-console-toast";

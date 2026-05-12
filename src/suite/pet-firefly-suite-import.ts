@@ -6,7 +6,7 @@ import {
 	precomputeAppDataAssetTransparentBounds,
 	type PrecomputeAppDataAssetTransparentBounds,
 } from "../asset-store/pet-app-data-asset-geometry";
-import type { PetVisualSlot } from "../pet-appearance";
+import type { PetVisualSlot } from "../asset-store/pet-appearance";
 import { reimportFireflyGalleryItemsFromDirectory } from "../gallery/pet-gallery-import";
 import {
 	loadPetPreferences,

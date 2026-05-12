@@ -1,4 +1,4 @@
-import { resolvePetLayoutContract } from "../pet-layout";
+import { resolvePetLayoutContract } from "./layout";
 
 export interface ApplyPetScaleStyleOptions {
 	root: HTMLElement;

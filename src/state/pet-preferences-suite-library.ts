@@ -10,7 +10,7 @@ import {
   createDefaultPetAiPersona,
   sanitizePetAiPersona,
 } from '../ai/pet-ai-persona';
-import type { PetVisualSlot } from '../pet-appearance';
+import type { PetVisualSlot } from '../asset-store/pet-appearance';
 import type { InstalledAssetRegistry } from '../asset-store/pet-asset-registry';
 import {
   DEFAULT_PET_REST_CONFIG,

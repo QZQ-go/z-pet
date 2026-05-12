@@ -1,4 +1,4 @@
-import type { PetAppearanceConfig, PetVisualSlot } from "../pet-appearance";
+import type { PetAppearanceConfig, PetVisualSlot } from "../asset-store/pet-appearance";
 import {
 	applySavedAppearanceSources,
 	createSuiteScopedAppearanceSources,

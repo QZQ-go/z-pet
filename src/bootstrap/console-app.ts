@@ -5,7 +5,7 @@ import {
 import { createTauriLocalFileAiCredentialPersistence } from "../ai/ai-tauri-credential-persistence";
 import type { InstalledAssetRegistry } from "../asset-store/pet-asset-registry";
 import type { BundledSystemGalleryItem } from "../asset-store/pet-bundled-assets";
-import type { PetAppearanceConfig } from "../pet-appearance";
+import type { PetAppearanceConfig } from "../asset-store/pet-appearance";
 import { mountPetConsoleApp } from "../console/app";
 import { resolveWithBootstrapTimeout } from "./bootstrap-timeout";
 

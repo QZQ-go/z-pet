@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createDefaultPetAppearanceConfig, type PetAppearanceConfig, resolveAssetForSlot } from '../pet-appearance';
+import { createDefaultPetAppearanceConfig, type PetAppearanceConfig, resolveAssetForSlot } from '../asset-store/pet-appearance';
 import type { PetRuntimeRestConfig } from './pet-runtime-contract';
 import type { PhysicalPoint } from '../shell/pet-window';
 

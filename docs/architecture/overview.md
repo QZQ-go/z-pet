@@ -65,7 +65,7 @@
 - `src/runtime/pet-runtime-renderer.ts`
 - `src/runtime/pet-runtime-contract.ts`
 - `src/runtime/pet-state.ts`
-- `src/pet-appearance.ts`
+- `src/asset-store/pet-appearance.ts`
 - `src/runtime/pet-stage.ts`
 
 运行时只消费已经整理好的配置，不直接拥有偏好设置的存储流程。
@@ -76,7 +76,7 @@
 
 当前主要代码位置：
 
-- `src/pet-control-surface.ts`
+- `src/pet-app/control-surface.ts`
 - `src/console/app.ts`
 - `src/shell/pet-console-window.ts`
 - `src/pet-app.ts`
@@ -164,7 +164,7 @@
 - `src/state/pet-preferences-service-state.ts`：preferences service 内部的 active suite 更新、复制、删除、图库投影与 snapshot clone helper
 - `src/state/pet-appearance-preferences.ts`：主窗口与控制台共享的素材覆写辅助
 - `src/state/pet-control-surface-settings.ts`：主窗口内嵌设置残留路径的状态编排桥接
-- `src/pet-layout.ts`：主窗口布局合同与窗口尺寸推导
+- `src/pet-app/layout.ts`：主窗口布局合同与窗口尺寸推导；`src/pet-layout.ts` 仅保留旧路径兼容 re-export
 
 后续维护桌宠套组时，应继续沿用 `docs/architecture/state/pet-suite-profile-boundary.done.md` 与 `docs/architecture/state/pet-suite-gallery-space.done.md` 的分层：套组数据和套组图库空间随桌宠切换、复制、导入和导出；窗口布局、主桌宠窗口位置、临时 UI 草稿、本机图库浏览偏好和敏感凭据留在本机应用状态或凭据边界。
 
@@ -176,12 +176,13 @@
 - `src/runtime/pet-state.ts`：桌宠模式模型
 - `src/runtime/pet-stage.ts`：舞台 DOM 渲染
 - `src/runtime/pet-hit-test.ts`、`src/asset-store/pet-geometry.ts`：命中区域与视觉几何辅助
+- `src/asset-store/pet-appearance.ts`：素材条目、slot binding 与按模式解析素材的基础契约；`src/pet-appearance.ts` 仅保留旧路径兼容 re-export
 - `src/runtime/pet-feedback-target.ts`：把点击位置翻译为反馈语义目标
 - `src/asset-store/pet-visual-frame.ts`：管理视觉边界异步加载与 resize overlay 对齐
 
 ### 控制与导航入口
 
-- `src/pet-control-surface.ts`：右键菜单、缩放编辑、设置入口与动作分发
+- `src/pet-app/control-surface.ts`：右键菜单、缩放编辑、设置入口、动作分发与主窗口控制入口装配；`src/pet-control-surface.ts` 仅保留旧路径兼容 re-export
 - `src/shell/pet-console-window.ts`：打开或聚焦独立控制台窗口
 - `src/shell/pet-chat-window.ts`：打开或聚焦 AI 聊天窗口
 - `src/shell/pet-gallery-preview-window.ts`：打开或聚焦图库预览窗口

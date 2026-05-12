@@ -1,4 +1,4 @@
-import type { PetAppearanceConfig } from "../pet-appearance";
+import type { PetAppearanceConfig } from "../asset-store/pet-appearance";
 import type { PetRuntime } from "../runtime/pet-runtime";
 import type {
 	PetRuntimeAvailableActionGroupMode,

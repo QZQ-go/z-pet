@@ -11,7 +11,7 @@ import {
 	type PetAppearanceConfig,
 	type PetVisualSlot,
 	resolveAssetForSlot,
-} from "../pet-appearance";
+} from "../asset-store/pet-appearance";
 import { getFreeActivityActionTemplateCatalog } from "../runtime/pet-applied-actions";
 import {
 	getRequiredMotionDurationMsForPresets,

@@ -1,5 +1,5 @@
 import { loadAppDataAssetStoreIndex } from '../asset-store/pet-app-data-asset-store';
-import type { PetVisualSlot } from '../pet-appearance';
+import type { PetVisualSlot } from '../asset-store/pet-appearance';
 import { DEFAULT_SYSTEM_ASSET_IDS } from '../asset-store/pet-asset-registry';
 import type { InstalledUserAssetEntry } from '../asset-store/pet-installed-asset-store';
 import {

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createDefaultPetAppearanceConfig } from '../pet-appearance';
+import { createDefaultPetAppearanceConfig } from '../asset-store/pet-appearance';
 import type { PetVisualGeometry } from '../asset-store/pet-geometry';
 import { savePetPreferences } from '../state/pet-preferences';
 import { DEFAULT_PET_REST_CONFIG } from '../runtime/pet-runtime-contract';

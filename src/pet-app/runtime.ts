@@ -1,5 +1,5 @@
 import type { createPetImageManager } from "../asset-store/pet-image-manager";
-import type { PetControlSurface } from "../pet-control-surface";
+import type { PetControlSurface } from "./control-surface";
 import type { PetHitTester } from "../runtime/pet-hit-test";
 import { createPetRuntime, type PetRuntime } from "../runtime/pet-runtime";
 import type { PetMode, PetState } from "../runtime/pet-state";

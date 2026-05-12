@@ -1,5 +1,5 @@
 import { expect } from "vitest";
-import { createDefaultPetAppearanceConfig } from "../pet-appearance";
+import { createDefaultPetAppearanceConfig } from "../asset-store/pet-appearance";
 import { DEFAULT_PET_REST_CONFIG } from "../runtime/pet-runtime-contract";
 import { savePetPreferences } from "../state/pet-preferences";
 

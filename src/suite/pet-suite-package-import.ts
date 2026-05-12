@@ -12,7 +12,7 @@ import type {
 	PetActionEditorCreatedActionGroupInput,
 	PetActionEditorSuiteActionGroupInput,
 } from "./pet-action-editor-model";
-import type { PetVisualSlot } from "../pet-appearance";
+import type { PetVisualSlot } from "../asset-store/pet-appearance";
 import type { InstalledAssetRegistry } from "../asset-store/pet-asset-registry";
 import {
 	importPetSuitePackage,

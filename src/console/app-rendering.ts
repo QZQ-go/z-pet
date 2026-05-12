@@ -13,7 +13,7 @@ import {
 import {
 	type PetAppearanceConfig,
 	type PetVisualSlot,
-} from "../pet-appearance";
+} from "../asset-store/pet-appearance";
 import type { BundledSystemGalleryItem } from "../asset-store/pet-bundled-assets";
 import { collectGalleryAssetUsage } from "../gallery/pet-gallery-usage";
 import type { PetSuiteLibrary } from "../state/pet-preferences";

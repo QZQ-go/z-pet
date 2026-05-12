@@ -1,5 +1,5 @@
-import type { ResizeCorner } from "../pet-control-surface";
-import { resolvePetLayoutContract } from "../pet-layout";
+import type { ResizeCorner } from "./control-surface";
+import { resolvePetLayoutContract } from "./layout";
 import type {
 	LogicalPointValue,
 	LogicalSizeValue,

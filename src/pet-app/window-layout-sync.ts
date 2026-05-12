@@ -1,7 +1,7 @@
 import {
 	areLogicalSizesEqual,
 	resolvePetWindowLayout,
-} from "../pet-layout";
+} from "./layout";
 import { MIN_PET_SCALE } from "../state/pet-preferences";
 import type {
 	LogicalSizeValue,

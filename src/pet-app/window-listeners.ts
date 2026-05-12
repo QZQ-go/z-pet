@@ -1,5 +1,5 @@
-import { areLogicalSizesEqual, resolvePetScaleFromWindowSize, resolvePetWindowLayout } from "../pet-layout";
-import type { PetControlSurface } from "../pet-control-surface";
+import { areLogicalSizesEqual, resolvePetScaleFromWindowSize, resolvePetWindowLayout } from "./layout";
+import type { PetControlSurface } from "./control-surface";
 import type { PetRuntime } from "../runtime/pet-runtime";
 import type { PetMode } from "../runtime/pet-state";
 import { PREFERENCES_KEY } from "../state/pet-preferences";

@@ -1,5 +1,5 @@
 import type { PetActionEditorActionGroup } from '../suite/pet-action-editor-model';
-import type { PetAppearanceConfig } from '../pet-appearance';
+import type { PetAppearanceConfig } from '../asset-store/pet-appearance';
 import { resolvePetFeedbackTarget } from './pet-feedback-target';
 import type { PetHitTester } from './pet-hit-test';
 import { createPetImageManager, type PetResolvedAppearanceSnapshot } from '../asset-store/pet-image-manager';

@@ -47,7 +47,7 @@ import petXiaozExpressionSmugAkimbo3Url from "../assets/pet-xiaoz-expression-smu
 import petXiaozExpressionConfusedTiltUrl from "../assets/pet-xiaoz-expression-confused-tilt.webp";
 import petXiaozExpressionConfusedTilt2Url from "../assets/pet-xiaoz-expression-confused-tilt-2.webp";
 import petXiaozExpressionConfusedTilt3Url from "../assets/pet-xiaoz-expression-confused-tilt-3.webp";
-import type { PetVisualSlot } from "../pet-appearance";
+import type { PetVisualSlot } from "./pet-appearance";
 
 export interface BundledSystemGalleryItem {
 	id: string;

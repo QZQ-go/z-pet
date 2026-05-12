@@ -1,7 +1,7 @@
 import {
 	type PetAppearanceConfig,
 	resolveAssetForSlot,
-} from "../pet-appearance";
+} from "../asset-store/pet-appearance";
 import type { PetConsoleToastController } from "./pet-console-toast";
 import { clampDividerPercent, type PetPreferences } from "../state/pet-preferences";
 import type { PetPreferencesService } from "../state/pet-preferences-service";

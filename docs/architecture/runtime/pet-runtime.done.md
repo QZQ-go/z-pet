@@ -25,7 +25,7 @@
 - `src/runtime/pet-motion-contract.ts`：定义 motion preset、handoff metadata、canonical motion layer、once duration 和 runtime action validation
 - `src/runtime/pet-runtime-contract.ts`：运行时命令和默认节奏配置
 - `src/runtime/pet-state.ts`：模式类型与基础状态工具
-- `src/pet-appearance.ts`：按模式解析素材
+- `src/asset-store/pet-appearance.ts`：按模式解析素材；`src/pet-appearance.ts` 仅保留旧路径兼容 re-export
 - `src/runtime/pet-feedback-target.ts`：点击反馈语义判断
 - `src/runtime/pet-stage.ts`：把运行时结果渲染到舞台
 - `src/runtime/pet-hit-test.ts`：按透明度判断是否命中桌宠

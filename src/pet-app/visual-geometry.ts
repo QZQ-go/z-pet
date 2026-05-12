@@ -16,7 +16,7 @@ import { createPetVisualFrameController } from "../asset-store/pet-visual-frame"
 import {
 	PET_STAGE_BASE_HEIGHT_PX,
 	PET_STAGE_BASE_WIDTH_PX,
-} from "../pet-layout";
+} from "./layout";
 import type { PetMode } from "../runtime/pet-state";
 import type { MountedPetAppElements } from "./mounted-elements";
 

@@ -13,7 +13,7 @@ import {
   isBuiltInActionEditorActionGroupId,
   isRemovableBuiltInActionEditorActionGroupId,
 } from '../suite/pet-action-editor-model';
-import type { PetVisualSlot } from '../pet-appearance';
+import type { PetVisualSlot } from '../asset-store/pet-appearance';
 import { getRequiredMotionDurationMsForPresets } from '../runtime/pet-motion-contract';
 import {
   DEFAULT_PET_REST_CONFIG,

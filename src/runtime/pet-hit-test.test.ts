@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createDefaultPetAppearanceConfig, replacePetAssetSource } from '../pet-appearance';
+import { createDefaultPetAppearanceConfig, replacePetAssetSource } from '../asset-store/pet-appearance';
 import { resolveContainedImageRect } from '../asset-store/pet-geometry';
 import { type AlphaRaster, createAlphaHitTester, isAlphaHit, mapViewportPointToImagePixel } from './pet-hit-test';
 import { createPetImageManager } from '../asset-store/pet-image-manager';

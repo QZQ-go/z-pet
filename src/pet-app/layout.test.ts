@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { describe, expect, it } from 'vitest';
-import { resolvePetLayoutContract, resolvePetScaleFromWindowSize } from './pet-layout';
+import { resolvePetLayoutContract, resolvePetScaleFromWindowSize } from './layout';
 
 describe('pet-layout', () => {
 	it('returns the centered default layout contract at scale 1', () => {

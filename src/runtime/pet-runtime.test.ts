@@ -2,7 +2,7 @@
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createDesktopPetActionEditorModel } from '../suite/pet-action-editor-model';
-import { createDefaultPetAppearanceConfig } from '../pet-appearance';
+import { createDefaultPetAppearanceConfig } from '../asset-store/pet-appearance';
 import type { PetHitTester } from './pet-hit-test';
 import { createPetImageManager } from '../asset-store/pet-image-manager';
 import { createPetRuntime } from './pet-runtime';

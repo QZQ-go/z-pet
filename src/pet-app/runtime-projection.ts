@@ -5,7 +5,7 @@ import {
 	type PetActionEditorSuiteActionGroupInput,
 	type PetActionGroupSetting,
 } from "../suite/pet-action-editor-model";
-import type { PetVisualSlot } from "../pet-appearance";
+import type { PetVisualSlot } from "../asset-store/pet-appearance";
 import {
 	clampRestDurationMs,
 	type PetPreferences,

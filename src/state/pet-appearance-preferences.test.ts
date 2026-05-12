@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { describe, expect, it } from 'vitest';
-import { createDefaultPetAppearanceConfig } from '../pet-appearance';
+import { createDefaultPetAppearanceConfig } from '../asset-store/pet-appearance';
 import {
 	applySavedAppearanceSources,
 	createAppearancePreviewSources,

@@ -1,4 +1,4 @@
-import type { PetVisualSlot } from "../pet-appearance";
+import type { PetVisualSlot } from "../asset-store/pet-appearance";
 import {
 	adaptAppliedPetActionForMode,
 	getAppliedPetActionsForMode,
