@@ -328,6 +328,60 @@ describe('pet-control-surface', () => {
     expect(runtimeCommands).toContainEqual({ type: 'refresh-rest-cycle' });
   });
 
+  it('passes the last dragged resize corner into the exit layout sync when saving', async () => {
+    const elements = createElements();
+    const syncWindowLayout = vi.fn(async () => {});
+
+    const controlSurface = createPetControlSurface({
+      ...elements,
+      initialPetScale: 1,
+      preferencesService: createPreferencesServiceStub(),
+      windowController: createWindowControllerSpy(false),
+      applyPetScale(scale) {
+        elements.root.style.setProperty('--pet-scale', String(scale));
+      },
+      syncWindowLayout,
+      openSettingsWindow() {},
+      dispatchRuntimeCommand() {},
+    });
+
+    controlSurface.attach();
+    elements.resizeAction.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    syncWindowLayout.mockClear();
+
+    const resizeHandle = getResizeHandle(elements, 'top-right');
+    resizeHandle.dispatchEvent(new MouseEvent('mousedown', {
+      bubbles: true,
+      button: 0,
+      screenX: 600,
+      screenY: 500,
+    }));
+    await Promise.resolve();
+
+    window.dispatchEvent(new MouseEvent('mousemove', {
+      bubbles: true,
+      screenX: 660,
+      screenY: 440,
+    }));
+    window.dispatchEvent(new MouseEvent('mouseup', {
+      bubbles: true,
+      screenX: 660,
+      screenY: 440,
+    }));
+
+    syncWindowLayout.mockClear();
+    elements.saveResizeAction.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    await Promise.resolve();
+
+    expect(syncWindowLayout).toHaveBeenCalledWith(
+      expect.objectContaining({
+        isEditing: false,
+        wasEditing: true,
+        activeResizeCorner: 'top-right',
+      }),
+    );
+  });
+
   it('clears stale document selection when resize editing starts and finishes', async () => {
     const elements = createElements();
     const removeAllRanges = vi.fn();

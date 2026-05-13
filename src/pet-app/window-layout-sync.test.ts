@@ -163,4 +163,90 @@ describe("pet window layout sync", () => {
 		);
 		expect(windowController.syncWindowSizeKeepingCenter).not.toHaveBeenCalled();
 	});
+
+	it("keeps the dragged corner anchor when exiting resize editing", async () => {
+		const editingLayout = resolvePetLayoutContract(1, true).windowSize;
+		const runtimeLayout = resolvePetLayoutContract(1, false).windowSize;
+		const windowController = {
+			loadSavedWindowOuterPosition: vi.fn(async () => null),
+			syncWindowSizeKeepingPoint: vi.fn(async () => {}),
+			syncWindowSizeKeepingCenter: vi.fn(async () => {}),
+			syncWindowSizeKeepingBottomCenter: vi.fn(async () => {}),
+			getWindowOuterSize: vi.fn(async () => runtimeLayout),
+		} satisfies Pick<
+			PetWindowController,
+			| "loadSavedWindowOuterPosition"
+			| "syncWindowSizeKeepingPoint"
+			| "syncWindowSizeKeepingCenter"
+			| "syncWindowSizeKeepingBottomCenter"
+			| "getWindowOuterSize"
+		>;
+		const layoutSync = createPetWindowLayoutSyncController({
+			windowController: windowController as unknown as PetWindowController,
+		});
+
+		await Promise.resolve();
+		await Promise.resolve();
+		await Promise.resolve();
+		layoutSync.setLastAppliedWindowLayout(editingLayout);
+		await layoutSync.syncWindowLayout({
+			petScale: 1,
+			previousPetScale: 1,
+			isEditing: false,
+			wasEditing: true,
+			activeResizeCorner: "top-right",
+		});
+
+		expect(windowController.syncWindowSizeKeepingPoint).toHaveBeenCalledWith(
+			runtimeLayout,
+			{
+				current: { x: 72, y: 512 },
+				next: { x: 72, y: 512 },
+			},
+		);
+		expect(windowController.syncWindowSizeKeepingCenter).not.toHaveBeenCalled();
+	});
+
+	it("uses the previous scale for the current drag anchor while resize editing stays active", async () => {
+		const previousScale = 1;
+		const nextScale = 1.1;
+		const previousLayout = resolvePetLayoutContract(previousScale, true).windowSize;
+		const nextLayout = resolvePetLayoutContract(nextScale, true).windowSize;
+		const windowController = {
+			loadSavedWindowOuterPosition: vi.fn(async () => null),
+			syncWindowSizeKeepingPoint: vi.fn(async () => {}),
+			syncWindowSizeKeepingCenter: vi.fn(async () => {}),
+			syncWindowSizeKeepingBottomCenter: vi.fn(async () => {}),
+		} satisfies Pick<
+			PetWindowController,
+			| "loadSavedWindowOuterPosition"
+			| "syncWindowSizeKeepingPoint"
+			| "syncWindowSizeKeepingCenter"
+			| "syncWindowSizeKeepingBottomCenter"
+		>;
+		const layoutSync = createPetWindowLayoutSyncController({
+			windowController: windowController as unknown as PetWindowController,
+		});
+
+		await Promise.resolve();
+		await Promise.resolve();
+		await Promise.resolve();
+		layoutSync.setLastAppliedWindowLayout(previousLayout);
+		await layoutSync.syncWindowLayout({
+			petScale: nextScale,
+			previousPetScale: previousScale,
+			isEditing: true,
+			wasEditing: true,
+			activeResizeCorner: "top-right",
+		});
+
+		expect(windowController.syncWindowSizeKeepingPoint).toHaveBeenCalledWith(
+			nextLayout,
+			{
+				current: { x: 72, y: 512 },
+				next: { x: 72, y: 556 },
+			},
+		);
+		expect(windowController.syncWindowSizeKeepingCenter).not.toHaveBeenCalled();
+	});
 });

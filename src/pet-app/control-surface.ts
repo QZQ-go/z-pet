@@ -111,6 +111,7 @@ export interface PetControlSurface {
   hasActivePointerGesture(): boolean;
   isContextMenuOpen(): boolean;
   isResizeEditing(): boolean;
+  hasActiveManualResizeSession(): boolean;
   getActiveResizeCorner(): ResizeCorner | null;
   syncResizePreviewScale(scale: number): void;
   syncPointerProtection(pointer: { x: number; y: number; cursorInsidePet: boolean }): void;
@@ -257,6 +258,8 @@ export function createPetControlSurface({
 	let contextMenuPosition = { x: 0, y: 0 };
 	let contextMenuCloseTimeoutId: number | null = null;
 	let activeResizeCorner: ResizeCorner | null = null;
+	let lastResizeCorner: ResizeCorner | null = null;
+	let pendingResizeExitCorner: ResizeCorner | null = null;
 	let manualResizeSession: {
     corner: ResizeCorner;
     startScreenX: number;
@@ -443,16 +446,21 @@ export function createPetControlSurface({
     cancelResizeAction.hidden = !resizeControlsVisible;
     syncSettingsUi();
 
-    if (options.syncWindow !== false) {
-      await syncWindowLayout?.({
-        petScale: nextScale,
-        previousPetScale: previousState.activeScale,
-        isEditing: isResizeEditing,
-        wasEditing: previousState.isResizeEditing,
-        activeResizeCorner: activeResizeCorner,
-      });
-    }
-  }
+	    if (options.syncWindow !== false) {
+			const windowSyncResizeCorner =
+				!isResizeEditing && previousState.isResizeEditing
+					? pendingResizeExitCorner
+					: activeResizeCorner;
+
+	      await syncWindowLayout?.({
+	        petScale: nextScale,
+	        previousPetScale: previousState.activeScale,
+	        isEditing: isResizeEditing,
+	        wasEditing: previousState.isResizeEditing,
+	        activeResizeCorner: windowSyncResizeCorner,
+	      });
+	    }
+	  }
 
   function cancelScheduledContextMenuClose(): void {
     if (contextMenuCloseTimeoutId === null) {
@@ -572,6 +580,8 @@ export function createPetControlSurface({
     isSettingsOpen = false;
     isResizeEditing = true;
     activeResizeCorner = null;
+    lastResizeCorner = null;
+    pendingResizeExitCorner = null;
     draftPetScale = savedPetScale;
     syncUi(previousState);
     void dispatchRuntimeCommand({ type: 'interrupt-rest-cycle' });
@@ -640,6 +650,7 @@ export function createPetControlSurface({
     try {
       await syncUi(previousState);
     } finally {
+      pendingResizeExitCorner = null;
       isResizeExitSettling = false;
       isResizeExitClosing = true;
       await syncUi(captureUiState(), { syncWindow: false });
@@ -658,6 +669,7 @@ export function createPetControlSurface({
     finishResizeScaleInputEditing({ commit: true });
     isResizeExitClosing = false;
     savedPetScale = draftPetScale;
+		pendingResizeExitCorner = activeResizeCorner ?? lastResizeCorner;
 		isResizeEditing = false;
     isResizeExitSettling = true;
 		activeResizeCorner = null;
@@ -677,6 +689,7 @@ export function createPetControlSurface({
     finishResizeScaleInputEditing({ commit: false });
     isResizeExitClosing = false;
     draftPetScale = savedPetScale;
+    pendingResizeExitCorner = activeResizeCorner ?? lastResizeCorner;
     isResizeEditing = false;
     isResizeExitSettling = true;
     activeResizeCorner = null;
@@ -772,10 +785,7 @@ export function createPetControlSurface({
     const completedManualResizeSession = manualResizeSession;
 
     if (completedManualResizeSession) {
-      const previousState = captureUiState();
       resetDragTracking();
-      activeResizeCorner = completedManualResizeSession.corner;
-      syncUi(previousState);
       activeResizeCorner = null;
       return;
     }
@@ -796,7 +806,7 @@ export function createPetControlSurface({
         manualResizeSession,
         { x: event.screenX, y: event.screenY },
       );
-      syncUi(previousState, { syncWindow: false });
+      void syncUi(previousState);
       return;
     }
 
@@ -863,6 +873,7 @@ export function createPetControlSurface({
     event.stopPropagation();
     clearDocumentSelection();
     activeResizeCorner = corner;
+    lastResizeCorner = corner;
 
     if (shouldUseManualResize()) {
       startManualResizeSession(corner, event);
@@ -966,6 +977,9 @@ export function createPetControlSurface({
     },
     isResizeEditing(): boolean {
       return isResizeEditing;
+    },
+    hasActiveManualResizeSession(): boolean {
+      return manualResizeSession !== null;
     },
     getActiveResizeCorner(): ResizeCorner | null {
       return activeResizeCorner;

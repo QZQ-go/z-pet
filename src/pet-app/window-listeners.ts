@@ -54,6 +54,10 @@ export function attachPetWindowListeners({
 			return;
 		}
 
+		if (controlSurface.hasActiveManualResizeSession()) {
+			return;
+		}
+
 		const activeResizeCorner = controlSurface.getActiveResizeCorner();
 		if (shouldDeferNativeResizeCorrection && activeResizeCorner) {
 			return;

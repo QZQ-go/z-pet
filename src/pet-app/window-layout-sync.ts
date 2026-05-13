@@ -10,7 +10,6 @@ import type {
 } from "../shell/pet-window";
 import type { ResizeCorner } from "./control-surface";
 import {
-	resolveCenteredSubjectFrameAnchorPoint,
 	resolveFallbackWindowPosition,
 	resolveResizeAnchorFromActiveCorner,
 	resolveSubjectFrameAnchorPoint,
@@ -166,7 +165,24 @@ export function createPetWindowLayoutSyncController({
 		lastAppliedWindowLayout = nextLayout;
 
 		const resizePromise =
-			isEditing !== wasEditing &&
+			wasEditing &&
+			!isEditing &&
+			activeResizeCorner &&
+			previousLayout &&
+			windowController.syncWindowSizeKeepingPoint
+				? windowController.syncWindowSizeKeepingPoint(nextLayout, {
+						current: resolveSubjectFrameAnchorPoint(
+							previousScale,
+							true,
+							resolveResizeAnchorFromActiveCorner(activeResizeCorner),
+						),
+						next: resolveSubjectFrameAnchorPoint(
+							petScale,
+							false,
+							resolveResizeAnchorFromActiveCorner(activeResizeCorner),
+						),
+					})
+				: isEditing !== wasEditing &&
 			previousLayout &&
 			windowController.syncWindowSizeKeepingPoint
 				? windowController.syncWindowSizeKeepingPoint(nextLayout, {
@@ -186,9 +202,9 @@ export function createPetWindowLayoutSyncController({
 			previousLayout &&
 			windowController.syncWindowSizeKeepingPoint
 				? windowController.syncWindowSizeKeepingPoint(nextLayout, {
-						current: resolveCenteredSubjectFrameAnchorPoint(
-							previousLayout,
-							petScale,
+						current: resolveSubjectFrameAnchorPoint(
+							previousScale,
+							true,
 							resolveResizeAnchorFromActiveCorner(activeResizeCorner),
 						),
 						next: resolveSubjectFrameAnchorPoint(

@@ -16,7 +16,6 @@ import {
 	flushMicrotasks,
 	getLastItem,
 	getResizeHandle,
-	resolveCenteredSubjectFrameAnchorPointForTest,
 	resolveSubjectFrameAnchorPointForTest,
 } from "./test-helpers";
 
@@ -540,7 +539,7 @@ describe("pet-app window layout", () => {
 				screenY: 0,
 			}),
 		);
-		expect(getLastItem(windowController.syncWindowSizeCalls)).not.toEqual(
+		expect(getLastItem(windowController.syncWindowSizeCalls)).toEqual(
 			minimumEditingLayout,
 		);
 
@@ -554,7 +553,7 @@ describe("pet-app window layout", () => {
 
 		expect(windowController.startResizingCalls).toEqual([]);
 		expect(Number(root.style.getPropertyValue("--pet-scale"))).toBe(0.5);
-		expect(getLastItem(windowController.syncWindowSizeCalls)).not.toEqual(
+		expect(getLastItem(windowController.syncWindowSizeCalls)).toEqual(
 			minimumEditingLayout,
 		);
 
@@ -577,7 +576,7 @@ describe("pet-app window layout", () => {
 		["bottom-left", "top-right"],
 		["bottom-right", "top-left"],
 	] as const)(
-		"defers Windows manual resize window sync until mouseup from %s",
+		"syncs Windows manual resize window sync during drag from %s",
 		async (corner, expectedAnchor) => {
 			vi.stubGlobal("__TAURI_INTERNALS__", {});
 			vi.spyOn(window.navigator, "platform", "get").mockReturnValue("Win32");
@@ -622,32 +621,12 @@ describe("pet-app window layout", () => {
 			);
 
 			expect(windowController.syncWindowSizeCalls).toHaveLength(
-				syncCallCountBeforeDrag,
-			);
-			expect(getLastItem(windowController.syncWindowSizeAnchorCalls)).not.toBe(
-				expectedAnchor,
-			);
-
-			window.dispatchEvent(
-				new MouseEvent("mouseup", {
-					bubbles: true,
-					screenX: corner.includes("left") ? 540 : 660,
-					screenY: corner.includes("top") ? 440 : 560,
-				}),
-			);
-
-			expect(getLastItem(windowController.syncWindowSizeAnchorCalls)).not.toBe(
-				expectedAnchor,
+				syncCallCountBeforeDrag + 1,
 			);
 			expect(getLastItem(windowController.syncWindowSizePointCalls)).toEqual({
-				current: resolveCenteredSubjectFrameAnchorPointForTest(
-					getLastItem(
-						windowController.syncWindowSizeCalls.slice(
-							0,
-							syncCallCountBeforeDrag,
-						),
-					),
-					Number(root.style.getPropertyValue("--pet-scale")),
+				current: resolveSubjectFrameAnchorPointForTest(
+					1,
+					true,
 					expectedAnchor,
 				),
 				next: resolveSubjectFrameAnchorPointForTest(
@@ -657,8 +636,18 @@ describe("pet-app window layout", () => {
 				),
 			});
 
-			const syncCallCountAfterMouseUp =
+			const syncCallCountAfterMove =
 				windowController.syncWindowSizeCalls.length;
+			window.dispatchEvent(
+				new MouseEvent("mouseup", {
+					bubbles: true,
+					screenX: corner.includes("left") ? 540 : 660,
+					screenY: corner.includes("top") ? 440 : 560,
+				}),
+			);
+			expect(windowController.syncWindowSizeCalls).toHaveLength(
+				syncCallCountAfterMove,
+			);
 			await windowController.triggerResize(
 				resolvePetLayoutContract(
 					Number(root.style.getPropertyValue("--pet-scale")),
@@ -666,7 +655,7 @@ describe("pet-app window layout", () => {
 				).windowSize,
 			);
 			expect(windowController.syncWindowSizeCalls).toHaveLength(
-				syncCallCountAfterMouseUp,
+				syncCallCountAfterMove,
 			);
 		},
 	);
