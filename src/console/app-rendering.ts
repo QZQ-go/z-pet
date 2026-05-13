@@ -45,7 +45,7 @@ import {
 import {
 	renderPetTraitsPanel,
 	resolvePetTraitsDisplayName,
-	resolvePetTraitsDominantSummary,
+	resolvePetTraitsIdentitySummary,
 	type PetTraitsDraft,
 } from "./persona";
 import { renderParametersPanel } from "./parameters-panel";
@@ -167,7 +167,7 @@ export function renderConsoleMarkup({
 			section.id === "suite"
 				? `${activeSuite.name} · ${suiteLibrary.suites.length} 个套组`
 				: section.id === "traits"
-					? `${resolvePetTraitsDisplayName(traitsDraft)} · ${resolvePetTraitsDominantSummary(traitsDraft)}`
+					? `${resolvePetTraitsDisplayName(traitsDraft)} · ${resolvePetTraitsIdentitySummary(traitsDraft)}`
 					: section.id === "ai"
 						? `${aiSettings.providerId}/${aiSettings.modelId}`
 						: section.id === "assets"

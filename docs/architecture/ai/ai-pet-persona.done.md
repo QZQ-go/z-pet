@@ -24,6 +24,7 @@ OpenClaw 的 persona 主要通过 agent workspace 中的 `SOUL.md`、`IDENTITY.m
 1. 人格上下文应显式、可读、可审计。
 2. 人格应作为 system-level context 注入，而不是混在 user message 中。
 3. 身份、性格、记忆和能力边界应分层，避免一个超长 prompt 承担所有职责。
+4. 默认用户编辑表面应偏向短而清晰的自由文本，而不是暴露大量结构化字段。
 
 第一阶段不把 OpenClaw workspace、agent gateway、hook、skill 或 MCP 作为默认依赖。未来如果接入 OpenClaw adapter，它也只能把外部请求转换成 `PetActionIntent` 或应用级事件，不能绕过本文定义的人格、凭据和运行时边界。
 
@@ -71,6 +72,15 @@ Persona assembly、suite export、runtime event、日志和控制台普通状态
 ## 建议的 Persona Shape
 
 第一阶段建议采用轻量结构，而不是直接引入 OpenClaw 多 Markdown 文件 workspace。
+
+实现层可以保留分层 schema 以便导入导出、sanitize 和未来高级模式使用；默认控制台 UI 不应一比一暴露所有字段。当前默认编辑模型应收敛为：
+
+- name：这只桌宠的显示名称；
+- identity brief：一句或一小段描述这只桌宠是谁；
+- soul prompt：一段类似 `SOUL.md` 的自由文本，承接性格、语气、相处关系和边界；
+- non-sensitive memory / preference summary：用户明确允许保存的轻量偏好摘要。
+
+从旧结构或导入包读取到 species、role、core traits、tone、catchphrases、example lines、action biases 等细分字段时，可以在控制台投影为 identity brief / soul prompt 文本，避免丢失语义；用户保存后进入当前轻量默认模型。
 
 架构概念如下：
 
@@ -194,6 +204,7 @@ PetAiPersona
 - `src/state/pet-preferences.ts`：suite persona 的 sanitize、active suite projection、导出和导入信任边界；
 - `src/state/pet-preferences-service.ts`：`setActiveSuitePersona` 和 suite copy/create 时的 persona 克隆；
 - `src/console/app.ts`：桌宠属性面板的轻量 persona 编辑入口，保存到当前 active suite；
+- `src/console/persona.ts`、`src/console/traits-panel.ts`：默认控制台仅暴露名称、身份简介、灵魂设定和非敏感记忆；旧的细分 persona 字段投影为自由文本以保持兼容；
 - `src/suite/pet-suite-package-manifest.ts`：`.zpet` manifest 的 persona sanitize；manifest 可以保留显式 persona 字段，但默认导入路径不自动信任它；
 - `src-tauri/src/commands/ai.rs`：原生 provider 请求执行点，只应接收组装后的 messages，不应读取套组或凭据以外的 persona schema。
 
@@ -214,6 +225,7 @@ PetAiPersona
 长期维护时必须守住以下规则：
 
 - AI persona 是 suite-scoped 非敏感配置；
+- 默认桌宠属性 UI 以少量自由文本承接人格，不把底层 persona schema 的所有字段都暴露为必填或可见参数；
 - provider settings 是 app-scoped data；
 - API key / token 是 credential-scoped secrets；
 - persona 必须通过 AI Gateway / context assembler 进入模型上下文；

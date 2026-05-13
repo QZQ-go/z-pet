@@ -757,7 +757,7 @@ describe("suite-panel", () => {
 
 		root.querySelector<HTMLElement>('[data-console-nav="traits"]')?.click();
 		expect(root.querySelector<HTMLInputElement>('[data-traits-setting="name"]')?.value).toBe("夜巡狐");
-		expect(root.querySelector<HTMLInputElement>('[data-traits-setting="humor"]')?.value).toBe("82");
+		expect(root.querySelector<HTMLTextAreaElement>('[data-traits-setting="soulPrompt"]')?.value).toContain("幽默 82");
 		expect(root.querySelector<HTMLTextAreaElement>('[data-traits-setting="memorySummary"]')?.value).toBe("喜欢夜间巡逻。");
 	});
 

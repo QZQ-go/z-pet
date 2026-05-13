@@ -72,7 +72,7 @@ describe("console preferences state", () => {
 		});
 
 		expect(controller.getTraitsDraft().name).toBe("Synced name");
-		expect(controller.getTraitsDraft().personality.gentle).toBe(80);
-		expect(controller.getTraitsDraft().speechTone).toBe("bright");
+		expect(controller.getTraitsDraft().soulPrompt).toContain("温柔 80");
+		expect(controller.getTraitsDraft().soulPrompt).toContain("说话风格：bright");
 	});
 });

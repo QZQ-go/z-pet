@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { loadPetPreferences } from "../state/pet-preferences";
+import { loadPetPreferences, PREFERENCES_KEY } from "../state/pet-preferences";
 import { mountPetConsoleApp } from "./app";
 import { createStorageStub, createTestAppearance } from "./test-helpers";
 
@@ -30,7 +30,7 @@ describe("traits-panel", () => {
 		window.history.replaceState({}, "", "http://localhost:3000/");
 	});
 
-	it("switches to the pet-traits page and saves trait inputs to suite persona", () => {
+	it("switches to the pet-traits page and saves compact persona inputs to suite persona", () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
 
@@ -51,17 +51,11 @@ describe("traits-panel", () => {
 		const nameInput = root.querySelector<HTMLInputElement>(
 			'[data-traits-setting="name"]',
 		);
-		const gentleInput = root.querySelector<HTMLInputElement>(
-			'[data-traits-setting="gentle"]',
+		const identityInput = root.querySelector<HTMLTextAreaElement>(
+			'[data-traits-setting="identityBrief"]',
 		);
-		const sharpInput = root.querySelector<HTMLInputElement>(
-			'[data-traits-setting="sharp"]',
-		);
-		const humorInput = root.querySelector<HTMLInputElement>(
-			'[data-traits-setting="humor"]',
-		);
-		const talkativeInput = root.querySelector<HTMLInputElement>(
-			'[data-traits-setting="talkative"]',
+		const soulInput = root.querySelector<HTMLTextAreaElement>(
+			'[data-traits-setting="soulPrompt"]',
 		);
 		const preferenceInput = root.querySelector<HTMLTextAreaElement>(
 			'[data-traits-setting="memorySummary"]',
@@ -69,55 +63,46 @@ describe("traits-panel", () => {
 
 		if (
 			!nameInput ||
-			!gentleInput ||
-			!sharpInput ||
-			!humorInput ||
-			!talkativeInput ||
+			!identityInput ||
+			!soulInput ||
 			!preferenceInput
 		) {
 			throw new Error("Expected pet traits controls to mount");
 		}
 
 		nameInput.value = "阿桃";
-		gentleInput.value = "82";
-		sharpInput.value = "18";
-		humorInput.value = "73";
-		talkativeInput.value = "91";
+		identityInput.value = "一只桃子味的桌面陪伴者。";
+		soulInput.value = "温柔但会接梗\n喜欢深夜聊天\n边界：不假装读取本机文件";
 		preferenceInput.value = "喜欢深夜聊天和夸夸。";
 
 		nameInput.dispatchEvent(new Event("input", { bubbles: true }));
-		gentleInput.dispatchEvent(new Event("input", { bubbles: true }));
-		sharpInput.dispatchEvent(new Event("input", { bubbles: true }));
-		humorInput.dispatchEvent(new Event("input", { bubbles: true }));
-		talkativeInput.dispatchEvent(new Event("input", { bubbles: true }));
+		identityInput.dispatchEvent(new Event("input", { bubbles: true }));
+		soulInput.dispatchEvent(new Event("input", { bubbles: true }));
 		preferenceInput.dispatchEvent(new Event("input", { bubbles: true }));
 
 		expect(
 			root.querySelector('[data-traits-display="name"]')?.textContent,
 		).toContain("阿桃");
 		expect(
-			root.querySelector('[data-traits-output="gentle"]')?.textContent?.trim(),
-		).toBe("82");
-		expect(
-			root.querySelector('[data-traits-output="sharp"]')?.textContent?.trim(),
-		).toBe("18");
-		expect(
-			root.querySelector('[data-traits-output="humor"]')?.textContent?.trim(),
-		).toBe("73");
-		expect(
-			root
-				.querySelector('[data-traits-output="talkative"]')
-				?.textContent?.trim(),
-		).toBe("91");
+			root.querySelector('[data-traits-display="identity"]')?.textContent,
+		).toContain("一只桃子味的桌面陪伴者。");
 		expect(
 			root.querySelector('[data-traits-display="preference"]')?.textContent,
-		).toContain("喜欢深夜聊天和夸夸。");
+		).toContain("温柔但会接梗");
 
 		const savedPreferences = loadPetPreferences(storage);
 		expect(savedPreferences.aiPersona).toMatchObject({
-			identity: { name: "阿桃" },
-			soul: { coreTraits: ["温柔 82", "毒舌 18", "幽默 73", "话痨 91"] },
-			speechStyle: { tone: "话痨 91 · 温柔 82" },
+			identity: {
+				name: "阿桃",
+				shortDescription: "一只桃子味的桌面陪伴者。",
+			},
+			soul: {
+				coreTraits: [
+					"温柔但会接梗",
+					"喜欢深夜聊天",
+					"边界：不假装读取本机文件",
+				],
+			},
 			memorySummary: "喜欢深夜聊天和夸夸。",
 		});
 		expect(savedPreferences.suiteLibrary.suites[0]?.aiPersona).toEqual(
@@ -137,9 +122,42 @@ describe("traits-panel", () => {
 		).toBe("阿桃");
 	});
 
-	it("renders and saves sectioned AI persona fields in the traits panel", () => {
-		const root = document.createElement("div");
+	it("folds existing sectioned AI persona data into compact editable text", () => {
 		const storage = createStorageStub();
+		storage.setItem(
+			PREFERENCES_KEY,
+			JSON.stringify({
+				aiPersona: {
+					schemaVersion: 1,
+					identity: {
+						name: "夜巡狐",
+						species: "狐狸",
+						role: "夜间巡逻员",
+						shortDescription: "总是在夜里守着桌面的机灵小狐狸。",
+					},
+					soul: {
+						coreTraits: ["机灵", "轻微毒舌"],
+						relationshipToUser: "把用户当作一起巡逻的搭档。",
+						boundaries: ["不假装能读取本机文件", "不替用户做危险决定"],
+					},
+					speechStyle: {
+						tone: "轻快、警觉、偶尔吐槽",
+						catchphrases: ["巡逻开始", "尾巴雷达启动"],
+						exampleLines: [
+							"我刚刚绕桌面巡了一圈，一切安全。",
+							"要不要休息一下？",
+						],
+					},
+					behaviorHints: {
+						preferredEmotions: ["curious", "happy"],
+						actionBiases: ["巡逻时更常看向屏幕", "开心时摇尾巴"],
+						responseLength: "short",
+					},
+					memorySummary: "用户喜欢被叫队长。",
+				},
+			}),
+		);
+		const root = document.createElement("div");
 
 		mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
@@ -148,114 +166,52 @@ describe("traits-panel", () => {
 
 		openTraitsPanel(root);
 
-		const speciesInput = root.querySelector<HTMLInputElement>(
-			'[data-traits-setting="species"]',
+		const identityInput = root.querySelector<HTMLTextAreaElement>(
+			'[data-traits-setting="identityBrief"]',
 		);
-		const roleInput = root.querySelector<HTMLInputElement>(
-			'[data-traits-setting="role"]',
-		);
-		const shortDescriptionInput = root.querySelector<HTMLTextAreaElement>(
-			'[data-traits-setting="shortDescription"]',
-		);
-		const relationshipInput = root.querySelector<HTMLTextAreaElement>(
-			'[data-traits-setting="relationshipToUser"]',
-		);
-		const boundariesInput = root.querySelector<HTMLTextAreaElement>(
-			'[data-traits-setting="boundaries"]',
-		);
-		const speechToneInput = root.querySelector<HTMLInputElement>(
-			'[data-traits-setting="speechTone"]',
-		);
-		const catchphrasesInput = root.querySelector<HTMLTextAreaElement>(
-			'[data-traits-setting="catchphrases"]',
-		);
-		const exampleLinesInput = root.querySelector<HTMLTextAreaElement>(
-			'[data-traits-setting="exampleLines"]',
+		const soulInput = root.querySelector<HTMLTextAreaElement>(
+			'[data-traits-setting="soulPrompt"]',
 		);
 		const memorySummaryInput = root.querySelector<HTMLTextAreaElement>(
 			'[data-traits-setting="memorySummary"]',
 		);
-		const preferredEmotionsInput = root.querySelector<HTMLTextAreaElement>(
-			'[data-traits-setting="preferredEmotions"]',
-		);
-		const actionBiasesInput = root.querySelector<HTMLTextAreaElement>(
-			'[data-traits-setting="actionBiases"]',
-		);
-		const responseLengthSelect = root.querySelector<HTMLSelectElement>(
-			'[data-traits-setting="responseLength"]',
-		);
 
 		if (
-			!speciesInput ||
-			!roleInput ||
-			!shortDescriptionInput ||
-			!relationshipInput ||
-			!boundariesInput ||
-			!speechToneInput ||
-			!catchphrasesInput ||
-			!exampleLinesInput ||
-			!memorySummaryInput ||
-			!preferredEmotionsInput ||
-			!actionBiasesInput ||
-			!responseLengthSelect
+			!identityInput ||
+			!soulInput ||
+			!memorySummaryInput
 		) {
-			throw new Error("Expected sectioned persona fields to mount");
+			throw new Error("Expected compact persona fields to mount");
 		}
 
-		speciesInput.value = "狐狸";
-		roleInput.value = "夜间巡逻员";
-		shortDescriptionInput.value = "总是在夜里守着桌面的机灵小狐狸。";
-		relationshipInput.value = "把用户当作一起巡逻的搭档。";
-		boundariesInput.value = "不假装能读取本机文件\n不替用户做危险决定";
-		speechToneInput.value = "轻快、警觉、偶尔吐槽";
-		catchphrasesInput.value = "巡逻开始\n尾巴雷达启动";
-		exampleLinesInput.value = "我刚刚绕桌面巡了一圈，一切安全。\n要不要休息一下？";
+		expect(identityInput.value).toBe(
+			"狐狸；夜间巡逻员；总是在夜里守着桌面的机灵小狐狸。",
+		);
+		expect(soulInput.value).toContain("机灵");
+		expect(soulInput.value).toContain("与用户关系：把用户当作一起巡逻的搭档。");
+		expect(soulInput.value).toContain("边界：不假装能读取本机文件");
+		expect(soulInput.value).toContain("说话风格：轻快、警觉、偶尔吐槽");
+		expect(soulInput.value).toContain("口癖：巡逻开始");
+		expect(soulInput.value).toContain("示例：我刚刚绕桌面巡了一圈，一切安全。");
+		expect(soulInput.value).toContain("偏好情绪：curious");
+		expect(soulInput.value).toContain("动作倾向：开心时摇尾巴");
+		expect(soulInput.value).toContain("回复长短：short");
+		expect(memorySummaryInput.value).toBe("用户喜欢被叫队长。");
+
+		identityInput.value = "一只喜欢巡逻的桌面狐狸。";
+		soulInput.value = "轻快、警觉、偶尔吐槽\n把用户当作巡逻搭档";
 		memorySummaryInput.value = "用户喜欢被叫队长。";
-		preferredEmotionsInput.value = "curious\nhappy";
-		actionBiasesInput.value = "巡逻时更常看向屏幕\n开心时摇尾巴";
-		responseLengthSelect.value = "short";
-
-		for (const control of [
-			speciesInput,
-			roleInput,
-			shortDescriptionInput,
-			relationshipInput,
-			boundariesInput,
-			speechToneInput,
-			catchphrasesInput,
-			exampleLinesInput,
-			memorySummaryInput,
-			preferredEmotionsInput,
-			actionBiasesInput,
-			responseLengthSelect,
-		]) {
-			control.dispatchEvent(new Event("input", { bubbles: true }));
-		}
+		identityInput.dispatchEvent(new Event("input", { bubbles: true }));
+		soulInput.dispatchEvent(new Event("input", { bubbles: true }));
+		memorySummaryInput.dispatchEvent(new Event("input", { bubbles: true }));
 
 		const savedPreferences = loadPetPreferences(storage);
 		expect(savedPreferences.aiPersona).toMatchObject({
 			identity: {
-				species: "狐狸",
-				role: "夜间巡逻员",
-				shortDescription: "总是在夜里守着桌面的机灵小狐狸。",
+				name: "夜巡狐",
+				shortDescription: "一只喜欢巡逻的桌面狐狸。",
 			},
-			soul: {
-				relationshipToUser: "把用户当作一起巡逻的搭档。",
-				boundaries: ["不假装能读取本机文件", "不替用户做危险决定"],
-			},
-			speechStyle: {
-				tone: "轻快、警觉、偶尔吐槽",
-				catchphrases: ["巡逻开始", "尾巴雷达启动"],
-				exampleLines: [
-					"我刚刚绕桌面巡了一圈，一切安全。",
-					"要不要休息一下？",
-				],
-			},
-			behaviorHints: {
-				preferredEmotions: ["curious", "happy"],
-				actionBiases: ["巡逻时更常看向屏幕", "开心时摇尾巴"],
-				responseLength: "short",
-			},
+			soul: { coreTraits: ["轻快、警觉、偶尔吐槽", "把用户当作巡逻搭档"] },
 			memorySummary: "用户喜欢被叫队长。",
 		});
 		expect(savedPreferences.suiteLibrary.suites[0]?.aiPersona).toEqual(

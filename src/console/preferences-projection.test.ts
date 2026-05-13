@@ -49,14 +49,9 @@ describe("preferences-projection", () => {
 
 		expect(projection.traitsDraft).toMatchObject({
 			name: "小纸",
-			species: "paper spirit",
-			relationshipToUser: "写代码搭子",
-			speechTone: "轻快",
-			catchphrases: "收到",
-			responseLength: "short",
+			identityBrief: "paper spirit",
+			soulPrompt: "温柔 80\n幽默 65\n与用户关系：写代码搭子\n说话风格：轻快\n口癖：收到\n回复长短：short",
 		});
-		expect(projection.traitsDraft.personality.gentle).toBe(80);
-		expect(projection.traitsDraft.personality.humor).toBe(65);
 	});
 
 	it("uses the default persona fallback when preferences omit AI persona", () => {
@@ -67,10 +62,9 @@ describe("preferences-projection", () => {
 
 		expect(projection.traitsDraft).toMatchObject({
 			name: "",
-			species: "",
-			role: "",
-			speechTone: "",
-			responseLength: "",
+			identityBrief: "",
+			soulPrompt: "",
+			memorySummary: "",
 		});
 	});
 
