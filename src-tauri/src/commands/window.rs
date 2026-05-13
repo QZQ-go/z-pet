@@ -56,12 +56,27 @@ pub(crate) fn write_pet_window_state(
     write_pet_window_state_file(&path, position)
 }
 
+#[tauri::command]
+pub(crate) fn sync_pet_window_frame(
+    app_handle: tauri::AppHandle,
+    position: PetWindowPosition,
+    size: PetWindowSize,
+) -> Result<(), String> {
+    sync_main_window_frame(app_handle, position, size)
+}
+
 const PET_WINDOW_STATE_FILE: &str = "pet-window-state.json";
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize)]
 pub(crate) struct PetWindowPosition {
     x: f64,
     y: f64,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize)]
+pub(crate) struct PetWindowSize {
+    width: f64,
+    height: f64,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]
@@ -209,6 +224,72 @@ fn write_pet_window_state_file(
     fs::create_dir_all(parent).map_err(|error| error.to_string())?;
     let json = serde_json::to_string_pretty(&state).map_err(|error| error.to_string())?;
     fs::write(path, json).map_err(|error| error.to_string())
+}
+
+fn sanitize_pet_window_size(size: PetWindowSize) -> Result<PetWindowSize, String> {
+    if !size.width.is_finite()
+        || !size.height.is_finite()
+        || size.width <= 0.0
+        || size.height <= 0.0
+        || size.width > 100_000.0
+        || size.height > 100_000.0
+    {
+        return Err("Invalid pet window size".to_string());
+    }
+
+    Ok(PetWindowSize {
+        width: size.width.round().max(1.0),
+        height: size.height.round().max(1.0),
+    })
+}
+
+#[cfg(target_os = "macos")]
+fn sync_main_window_frame(
+    app_handle: tauri::AppHandle,
+    position: PetWindowPosition,
+    size: PetWindowSize,
+) -> Result<(), String> {
+    use core_graphics::display::CGDisplay;
+    use objc2_app_kit::NSWindow;
+    use objc2_foundation::{NSPoint, NSRect, NSSize};
+
+    let position =
+        sanitize_pet_window_position(position).ok_or_else(|| "Invalid pet window position".to_string())?;
+    let size = sanitize_pet_window_size(size)?;
+    let window = app_handle
+        .get_webview_window("main")
+        .ok_or_else(|| "Main window not found".to_string())?;
+    let ns_window = window.ns_window().map_err(|error| error.to_string())?;
+    let ns_window: &NSWindow = unsafe { &*ns_window.cast() };
+    let screen_height = CGDisplay::main().pixels_high() as f64;
+    let frame = NSRect::new(
+        NSPoint::new(position.x, screen_height - position.y - size.height),
+        NSSize::new(size.width, size.height),
+    );
+
+    ns_window.setFrame_display(frame, true);
+    Ok(())
+}
+
+#[cfg(not(target_os = "macos"))]
+fn sync_main_window_frame(
+    app_handle: tauri::AppHandle,
+    position: PetWindowPosition,
+    size: PetWindowSize,
+) -> Result<(), String> {
+    let position =
+        sanitize_pet_window_position(position).ok_or_else(|| "Invalid pet window position".to_string())?;
+    let size = sanitize_pet_window_size(size)?;
+    let window = app_handle
+        .get_webview_window("main")
+        .ok_or_else(|| "Main window not found".to_string())?;
+
+    window
+        .set_size(tauri::LogicalSize::new(size.width, size.height))
+        .map_err(|error| error.to_string())?;
+    window
+        .set_position(tauri::LogicalPosition::new(position.x, position.y))
+        .map_err(|error| error.to_string())
 }
 
 pub(crate) fn restore_main_window_position(app: &mut tauri::App) -> Result<(), String> {

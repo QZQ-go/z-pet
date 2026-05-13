@@ -43,6 +43,7 @@ type ScaleChangedEvent = {
 describe('pet-window', () => {
   beforeEach(() => {
     vi.resetAllMocks();
+    vi.unstubAllGlobals();
   });
 
   it('exits the tauri app when requested from the pet window controller', async () => {
@@ -212,6 +213,85 @@ describe('pet-window', () => {
 
     expect(position).toBeDefined();
     expect(position).toMatchObject({ x: 270, y: 430 });
+  });
+
+  it('schedules position and size together when a centered resize also moves the window', async () => {
+    invokeMock.mockRejectedValueOnce(new Error('native frame sync unavailable'));
+    let resolvePosition!: () => void;
+    const setPosition = vi.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          resolvePosition = resolve;
+        }),
+    );
+    const setSize = vi.fn(async () => undefined);
+
+    getCurrentWindowMock.mockReturnValue({
+      close: vi.fn(async () => undefined),
+      setIgnoreCursorEvents: vi.fn(async () => undefined),
+      setFocus: vi.fn(async () => undefined),
+      startDragging: vi.fn(async () => undefined),
+      setSize,
+      setPosition,
+      outerPosition: vi.fn(async () => ({ x: 300, y: 500 })),
+      outerSize: vi.fn(async () => ({ width: 360, height: 556 })),
+      scaleFactor: vi.fn(async () => 1),
+      onFocusChanged: vi.fn(async () => () => {}),
+    });
+
+    const controller = createPetWindowController();
+    const resizePromise = controller.syncWindowSizeKeepingCenter?.({
+      width: 504,
+      height: 480,
+    });
+
+    for (let index = 0; index < 4; index += 1) {
+      await Promise.resolve();
+    }
+
+    expect(setPosition).toHaveBeenCalledOnce();
+    expect(setSize).toHaveBeenCalledOnce();
+
+    resolvePosition();
+    await resizePromise;
+  });
+
+  it('uses the native frame sync command in the tauri runtime when a resize also moves the window', async () => {
+    vi.stubGlobal('__TAURI_INTERNALS__', {});
+    vi.stubGlobal('navigator', {
+      platform: 'MacIntel',
+      userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)',
+    });
+    invokeMock.mockResolvedValue(undefined);
+    const setSize = vi.fn(async () => undefined);
+    const setPosition = vi.fn(async () => undefined);
+
+    getCurrentWindowMock.mockReturnValue({
+      close: vi.fn(async () => undefined),
+      setIgnoreCursorEvents: vi.fn(async () => undefined),
+      setFocus: vi.fn(async () => undefined),
+      startDragging: vi.fn(async () => undefined),
+      setSize,
+      setPosition,
+      outerPosition: vi.fn(async () => ({ x: 300, y: 500 })),
+      outerSize: vi.fn(async () => ({ width: 360, height: 556 })),
+      scaleFactor: vi.fn(async () => 1),
+      onFocusChanged: vi.fn(async () => () => {}),
+    });
+
+    const controller = createPetWindowController();
+
+    await controller.syncWindowSizeKeepingCenter?.({
+      width: 504,
+      height: 480,
+    });
+
+    expect(invokeMock).toHaveBeenCalledWith('sync_pet_window_frame', {
+      position: { x: 228, y: 538 },
+      size: { width: 504, height: 480 },
+    });
+    expect(setPosition).not.toHaveBeenCalled();
+    expect(setSize).not.toHaveBeenCalled();
   });
 
   it('can keep the top-left corner anchored while resizing', async () => {

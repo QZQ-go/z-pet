@@ -23,6 +23,7 @@ const DRAG_THRESHOLD_PX = 8;
 const CONTEXT_MENU_CLOSE_DELAY_MS = 2000;
 const CONTEXT_MENU_GRACE_PX = 8;
 const CONTEXT_MENU_SHADOW_SAFE_INSET_PX = 18;
+const RESIZE_EXIT_CLOSING_ANIMATION_MS = 200;
 
 export type ResizeCorner = 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right';
 
@@ -91,14 +92,14 @@ interface CreatePetControlSurfaceOptions extends PetControlSurfaceElements {
   maxPetScale?: number;
   preferencesService: PetPreferencesService;
   windowController: Pick<PetWindowController, 'focusWindow' | 'startDragging' | 'startResizing' | 'getWindowOuterSize' | 'closeWindow'>;
-  applyPetScale: (scale: number) => void;
+  applyPetScale: (scale: number, options?: { resizeLayoutActive?: boolean }) => void;
   syncWindowLayout?: (layout: {
     petScale: number;
     previousPetScale: number;
     isEditing: boolean;
     wasEditing: boolean;
     activeResizeCorner: ResizeCorner | null;
-  }) => void;
+  }) => Promise<void> | void;
   openChatWindow?: () => void | Promise<void>;
   openSettingsWindow?: () => void | Promise<void>;
   dispatchRuntimeCommand: (command: PetRuntimeCommand) => void | Promise<void>;
@@ -246,6 +247,8 @@ export function createPetControlSurface({
   let isContextMenuOpen = false;
   let isContextMenuHovered = false;
   let isResizeEditing = false;
+  let isResizeExitSettling = false;
+  let isResizeExitClosing = false;
 	let isSettingsOpen = false;
 	let contextMenuPosition = { x: 0, y: 0 };
 	let contextMenuCloseTimeoutId: number | null = null;
@@ -324,7 +327,7 @@ export function createPetControlSurface({
     }
 
     ensureResizeScaleEditor();
-    resizeScaleLabel.hidden = !isResizeEditing;
+    resizeScaleLabel.hidden = !areResizeControlsVisible();
 
     if (!resizeScaleLabelValue || isResizeScaleInputEditing) {
       return;
@@ -391,28 +394,53 @@ export function createPetControlSurface({
     });
   }
 
-  function syncUi(
+  function isResizeChromeVisible(): boolean {
+    return isResizeEditing || isResizeExitSettling || isResizeExitClosing;
+  }
+
+  function isResizeLayoutActive(): boolean {
+    return isResizeEditing || isResizeExitSettling;
+  }
+
+  function areResizeControlsVisible(): boolean {
+    return isResizeEditing || isResizeExitSettling;
+  }
+
+  function waitForResizeExitClosingAnimation(): Promise<void> {
+    return new Promise((resolve) => {
+      window.setTimeout(resolve, RESIZE_EXIT_CLOSING_ANIMATION_MS);
+    });
+  }
+
+  async function syncUi(
     previousState: UiStateSnapshot = captureUiState(),
     options: { syncWindow?: boolean } = {},
-  ): void {
+  ): Promise<void> {
     const nextScale = getActiveScale();
+    const resizeChromeVisible = isResizeChromeVisible();
+    const resizeControlsVisible = areResizeControlsVisible();
 
-    applyPetScale(nextScale);
+    applyPetScale(nextScale, { resizeLayoutActive: isResizeLayoutActive() });
 
     contextMenu.hidden = !isContextMenuOpen;
     contextMenu.style.left = `${contextMenuPosition.x}px`;
     contextMenu.style.top = `${contextMenuPosition.y}px`;
-    resizeOverlay.hidden = !isResizeEditing;
+    resizeOverlay.hidden = !resizeChromeVisible;
+    if (isResizeExitClosing) {
+      resizeOverlay.dataset.resizeExitClosing = 'true';
+    } else {
+      delete resizeOverlay.dataset.resizeExitClosing;
+    }
     syncResizeScaleLabel(nextScale);
     resizeHandles.forEach((handle) => {
-      handle.hidden = !isResizeEditing;
+      handle.hidden = !resizeChromeVisible;
     });
-    saveResizeAction.hidden = !isResizeEditing;
-    cancelResizeAction.hidden = !isResizeEditing;
+    saveResizeAction.hidden = !resizeControlsVisible;
+    cancelResizeAction.hidden = !resizeControlsVisible;
     syncSettingsUi();
 
     if (options.syncWindow !== false) {
-      syncWindowLayout?.({
+      await syncWindowLayout?.({
         petScale: nextScale,
         previousPetScale: previousState.activeScale,
         isEditing: isResizeEditing,
@@ -602,27 +630,54 @@ export function createPetControlSurface({
     }
   }
 
+  async function finishResizeExit(previousState: UiStateSnapshot): Promise<void> {
+    try {
+      await syncUi(previousState);
+    } finally {
+      isResizeExitSettling = false;
+      isResizeExitClosing = true;
+      await syncUi(captureUiState(), { syncWindow: false });
+      await waitForResizeExitClosingAnimation();
+      isResizeExitClosing = false;
+      await syncUi(captureUiState(), { syncWindow: false });
+    }
+  }
+
   function saveResizeEditing(): void {
+    if (isResizeExitSettling) {
+      return;
+    }
+
     const previousState = captureUiState();
     finishResizeScaleInputEditing({ commit: true });
+    isResizeExitClosing = false;
     savedPetScale = draftPetScale;
 		isResizeEditing = false;
+    isResizeExitSettling = true;
 		activeResizeCorner = null;
 		manualResizeSession = null;
 		settings.persistScale(savedPetScale);
-		syncUi(previousState);
-		void dispatchRuntimeCommand({ type: 'refresh-rest-cycle' });
+		void finishResizeExit(previousState).then(() => {
+      void dispatchRuntimeCommand({ type: 'refresh-rest-cycle' });
+    });
 	}
 
   function cancelResizeEditing(): void {
+    if (isResizeExitSettling) {
+      return;
+    }
+
     const previousState = captureUiState();
     finishResizeScaleInputEditing({ commit: false });
+    isResizeExitClosing = false;
     draftPetScale = savedPetScale;
     isResizeEditing = false;
+    isResizeExitSettling = true;
     activeResizeCorner = null;
     manualResizeSession = null;
-    syncUi(previousState);
-    void dispatchRuntimeCommand({ type: 'refresh-rest-cycle' });
+    void finishResizeExit(previousState).then(() => {
+      void dispatchRuntimeCommand({ type: 'refresh-rest-cycle' });
+    });
   }
 
   function openLocalSettingsPanel(): void {
@@ -944,7 +999,7 @@ interface CreateMountedPetControlSurfaceOptions {
 	maxPetScale: number;
 	preferencesService: PetPreferencesService;
 	windowController: PetWindowController;
-	applyPetScale: (scale: number) => void;
+	applyPetScale: (scale: number, options?: { resizeLayoutActive?: boolean }) => void;
 	syncWindowLayout: (layout: {
 		petScale: number;
 		previousPetScale: number;

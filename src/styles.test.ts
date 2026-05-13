@@ -413,8 +413,10 @@ function getAnimationDurationMs(animationPattern: RegExp): number {
     expect(styles).not.toMatch(/--pet-subject-base-width:\s*min\(88vw,\s*320px\);/);
     expect(styles).not.toMatch(/--pet-subject-base-height:\s*min\(92vh,\s*440px\);/);
     expect(styles).toMatch(/\.pet-shell\s*{[^}]*display:\s*grid;[^}]*place-items:\s*center;[^}]*padding:\s*var\(--pet-safe-inset\);[^}]*box-sizing:\s*border-box;/);
+    expect(styles).toMatch(/\[data-pet-resize-layout-active="true"\]\s+\.pet-shell\s*{[^}]*align-items:\s*start;[^}]*justify-items:\s*center;/);
     expect(styles).toMatch(/\.pet-stage\s*{[^}]*width:\s*var\(--pet-subject-frame-width,\s*var\(--pet-stage-width\)\);[^}]*height:\s*var\(--pet-subject-frame-height,\s*var\(--pet-stage-height\)\);/);
     expect(styles).toMatch(/\.pet-stage\s*{[^}]*display:\s*grid;[^}]*place-items:\s*center;/);
+    expect(styles).toMatch(/\.pet-stage\[data-pet-resize-layout-active="true"\]\s*{[^}]*align-self:\s*start;/);
     expect(styles).toMatch(/\.pet-central-stage\s*{[^}]*display:\s*grid;[^}]*place-items:\s*center;/);
     expect(styles).toMatch(/\.pet-subject-frame\s*{[^}]*position:\s*relative;[^}]*width:\s*var\(--pet-subject-frame-width,\s*var\(--pet-stage-width\)\);[^}]*height:\s*var\(--pet-subject-frame-height,\s*var\(--pet-stage-height\)\);/);
     expect(styles).not.toMatch(/\.pet-shell\s*{[^}]*align-items:\s*flex-end;/);
@@ -434,6 +436,17 @@ function getAnimationDurationMs(animationPattern: RegExp): number {
 		expect(styles).toMatch(/\.pet-resize-scale-label::after\s*{[^}]*content:\s*'\|';[^}]*color:\s*rgba\(15,\s*23,\s*42,\s*0\.28\);/);
 		expect(styles).toMatch(/\.pet-resize-scale-label__value\s*{[^}]*display:\s*inline-block;[^}]*min-width:\s*3ch;[^}]*padding:\s*0;[^}]*outline:\s*0;[^}]*text-align:\s*right;/);
 		expect(styles).toMatch(/\.pet-resize-scale-label\[data-editing\]\s+\.pet-resize-scale-label__value\s*{[^}]*min-width:\s*4\.25ch;/);
+	});
+
+	it('animates the resize frame out from an explicit closing state', () => {
+		expect(styles).toMatch(/\.pet-resize-overlay\[data-resize-exit-closing="true"\]\s+\.pet-visual-frame\s*{[^}]*animation:\s*pet-resize-frame-exit\s+200ms\s+cubic-bezier\(0\.22,\s*1,\s*0\.36,\s*1\)\s+1\s+both;/);
+		expect(styles).toMatch(/\.pet-resize-overlay\[data-resize-exit-closing="true"\]\s+\.pet-resize-handle\s*{[^}]*animation:\s*pet-resize-handle-exit\s+200ms\s+cubic-bezier\(0\.22,\s*1,\s*0\.36,\s*1\)\s+1\s+both;/);
+		expect(styles).toMatch(/@keyframes\s+pet-resize-frame-exit\s*{[\s\S]*opacity:\s*1;[\s\S]*transform:\s*scale\(1\);[\s\S]*opacity:\s*0;[\s\S]*transform:\s*scale\(1\.045\);[\s\S]*}/);
+		expect(styles).toMatch(/@keyframes\s+pet-resize-handle-exit\s*{[\s\S]*opacity:\s*1;[\s\S]*transform:\s*scale\(1\);[\s\S]*opacity:\s*0;[\s\S]*transform:\s*scale\(1\.12\);[\s\S]*}/);
+		expect(styles).not.toMatch(/\.pet-resize-overlay\[data-resize-exit-closing="true"\]\s+\.pet-visual-frame\s*{[^}]*left:/);
+		expect(styles).not.toMatch(/\.pet-resize-overlay\[data-resize-exit-closing="true"\]\s+\.pet-visual-frame\s*{[^}]*top:/);
+		expect(styles).not.toMatch(/\.pet-resize-overlay\[data-resize-exit-closing="true"\]\s+\.pet-visual-frame\s*{[^}]*right:/);
+		expect(styles).not.toMatch(/\.pet-resize-overlay\[data-resize-exit-closing="true"\]\s+\.pet-visual-frame\s*{[^}]*bottom:/);
 	});
 
   it('renders the resize corners as square bracket handles', () => {

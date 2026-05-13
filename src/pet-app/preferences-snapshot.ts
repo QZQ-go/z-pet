@@ -26,7 +26,7 @@ interface CreatePetAppPreferencesSnapshotControllerOptions {
 	getCurrentPetScale: () => number;
 	getCurrentMode: () => PetMode;
 	isResizeEditing: () => boolean;
-	applyPetScale: (scale: number) => void;
+	applyPetScale: (scale: number, options?: { resizeLayoutActive?: boolean }) => void;
 	refreshVisualBounds: (mode?: PetMode) => void;
 	syncWindowLayout: (options: SyncPetWindowLayoutOptions) => void;
 }

@@ -365,6 +365,11 @@ body[data-playground-selection="text"] {
   background: transparent;
 }
 
+[data-pet-resize-layout-active="true"] .pet-shell {
+  align-items: start;
+  justify-items: center;
+}
+
 .pet-stage {
   width: var(--pet-subject-frame-width, var(--pet-stage-width));
   height: var(--pet-subject-frame-height, var(--pet-stage-height));
@@ -373,6 +378,10 @@ body[data-playground-selection="text"] {
   place-items: center;
   background: transparent;
   perspective: 1200px;
+}
+
+.pet-stage[data-pet-resize-layout-active="true"] {
+  align-self: start;
 }
 
 .pet-central-stage {
@@ -857,6 +866,10 @@ body[data-playground-selection="text"] {
   pointer-events: none;
 }
 
+.pet-resize-overlay[data-resize-exit-closing="true"] .pet-visual-frame {
+  animation: pet-resize-frame-exit 200ms cubic-bezier(0.22, 1, 0.36, 1) 1 both;
+}
+
 .pet-resize-scale-label {
   position: static;
   display: inline-flex;
@@ -963,6 +976,10 @@ body[data-playground-selection="text"] {
     drop-shadow(0 1px 0 rgba(255, 255, 255, 0.58))
     drop-shadow(0 7px 14px rgba(15, 23, 42, 0.12));
   transform: scale(1.02);
+}
+
+.pet-resize-overlay[data-resize-exit-closing="true"] .pet-resize-handle {
+  animation: pet-resize-handle-exit 200ms cubic-bezier(0.22, 1, 0.36, 1) 1 both;
 }
 
 .pet-resize-handle[hidden],
@@ -5509,6 +5526,30 @@ details[data-console-advanced] > p {
 		opacity: 0.8;
 		transform: scale(1.08);
 	}
+}
+
+@keyframes pet-resize-frame-exit {
+  0% {
+    opacity: 1;
+    transform: scale(1);
+  }
+
+  100% {
+    opacity: 0;
+    transform: scale(1.045);
+  }
+}
+
+@keyframes pet-resize-handle-exit {
+  0% {
+    opacity: 1;
+    transform: scale(1);
+  }
+
+  100% {
+    opacity: 0;
+    transform: scale(1.12);
+  }
 }
 
 @keyframes pet-breathe {

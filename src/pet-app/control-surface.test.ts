@@ -193,7 +193,7 @@ describe('pet-control-surface', () => {
     vi.restoreAllMocks();
   });
 
-  it('opens the menu, enters resize mode, and saves the new scale', () => {
+  it('opens the menu, enters resize mode, and saves the new scale', async () => {
     const elements = createElements();
     const windowController = createWindowControllerSpy();
     const runtimeCommands: PetRuntimeCommand[] = [];
@@ -241,9 +241,90 @@ describe('pet-control-surface', () => {
     expect(windowController.focusWindowCalls).toBe(1);
     expect(windowController.startResizingCalls).toEqual(['bottom-right']);
     expect(elements.contextMenu.hidden).toBe(true);
-    expect(elements.resizeOverlay.hidden).toBe(true);
-    expect(elements.resizeScaleLabel.hidden).toBe(true);
+    expect(elements.resizeOverlay.hidden).toBe(false);
+    expect(elements.resizeScaleLabel.hidden).toBe(false);
     expect(Number(elements.root.style.getPropertyValue('--pet-scale'))).toBe(1.5);
+
+    for (let index = 0; index < 4; index += 1) {
+      await Promise.resolve();
+    }
+
+    expect(elements.resizeOverlay.hidden).toBe(false);
+    expect(elements.resizeOverlay.dataset.resizeExitClosing).toBe('true');
+    expect(elements.resizeScaleLabel.hidden).toBe(true);
+    await vi.advanceTimersByTimeAsync(220);
+    await Promise.resolve();
+
+    expect(elements.resizeOverlay.hidden).toBe(true);
+    expect(runtimeCommands).toContainEqual({ type: 'refresh-rest-cycle' });
+  });
+
+  it('keeps resize controls visible until the exit window layout settles', async () => {
+    const elements = createElements();
+    const runtimeCommands: PetRuntimeCommand[] = [];
+    const resizeLayoutStates: Array<boolean | undefined> = [];
+    let resolveLayout!: () => void;
+    const syncWindowLayout = vi.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          resolveLayout = resolve;
+        }),
+    );
+
+    const controlSurface = createPetControlSurface({
+      ...elements,
+      initialPetScale: 1,
+      preferencesService: createPreferencesServiceStub(),
+      windowController: createWindowControllerSpy(),
+      applyPetScale(scale, options) {
+        elements.root.style.setProperty('--pet-scale', String(scale));
+        resizeLayoutStates.push(options?.resizeLayoutActive);
+      },
+      syncWindowLayout,
+      openSettingsWindow() {},
+      dispatchRuntimeCommand(command) {
+        runtimeCommands.push(command);
+      },
+    });
+
+    controlSurface.attach();
+
+    vi.spyOn(elements.contextMenu, 'getBoundingClientRect').mockReturnValue({
+      x: 0, y: 0, width: 80, height: 40, top: 0, right: 80, bottom: 40, left: 0, toJSON: () => ({}),
+    });
+
+    elements.card.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 80, clientY: 120 }));
+    elements.resizeAction.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+
+    await Promise.resolve();
+    syncWindowLayout.mockClear();
+    runtimeCommands.length = 0;
+    resizeLayoutStates.length = 0;
+    controlSurface.syncResizePreviewScale(1.25);
+
+    elements.cancelResizeAction.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+
+    expect(syncWindowLayout).toHaveBeenCalledOnce();
+    expect(elements.resizeOverlay.hidden).toBe(false);
+    expect(elements.cancelResizeAction.hidden).toBe(false);
+    expect(resizeLayoutStates[resizeLayoutStates.length - 1]).toBe(true);
+    expect(runtimeCommands).not.toContainEqual({ type: 'refresh-rest-cycle' });
+
+    resolveLayout();
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(elements.resizeOverlay.hidden).toBe(false);
+    expect(elements.resizeOverlay.dataset.resizeExitClosing).toBe('true');
+    expect(elements.cancelResizeAction.hidden).toBe(true);
+    expect(resizeLayoutStates[resizeLayoutStates.length - 1]).toBe(false);
+    expect(runtimeCommands).not.toContainEqual({ type: 'refresh-rest-cycle' });
+
+    await vi.advanceTimersByTimeAsync(220);
+    await Promise.resolve();
+
+    expect(elements.resizeOverlay.hidden).toBe(true);
+    expect(elements.resizeOverlay.dataset.resizeExitClosing).toBeUndefined();
     expect(runtimeCommands).toContainEqual({ type: 'refresh-rest-cycle' });
   });
 

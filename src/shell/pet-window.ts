@@ -58,6 +58,23 @@ function resolveResizeDirection(corner: PetWindowResizeCorner): 'NorthWest' | 'N
   }
 }
 
+function isTauriRuntime(): boolean {
+  return Boolean(
+    (globalThis as { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__
+      || (globalThis as { __TAURI__?: unknown }).__TAURI__,
+  );
+}
+
+function isMacOSRuntime(): boolean {
+  if (typeof navigator === 'undefined') {
+    return false;
+  }
+
+  const userAgent = navigator.userAgent || '';
+  const platform = navigator.platform || '';
+  return /mac/i.test(userAgent) || /mac/i.test(platform);
+}
+
 export function createPetWindowController(): PetWindowController {
   let currentWindow: ReturnType<typeof getCurrentWindow> | null = null;
 
@@ -139,8 +156,19 @@ export function createPetWindowController(): PetWindowController {
       const positionChanged = roundedNextX !== roundedCurrentX || roundedNextY !== roundedCurrentY;
 
       if (positionChanged) {
-        await currentWindow.setPosition(new LogicalPosition(roundedNextX, roundedNextY));
-        await currentWindow.setSize(new LogicalSize(nextWidth, nextHeight));
+        const didSyncNativeFrame = await syncWindowFrameNatively({
+          position: { x: roundedNextX, y: roundedNextY },
+          size: { width: nextWidth, height: nextHeight },
+        });
+
+        if (didSyncNativeFrame) {
+          return;
+        }
+
+        await Promise.all([
+          currentWindow.setSize(new LogicalSize(nextWidth, nextHeight)),
+          currentWindow.setPosition(new LogicalPosition(roundedNextX, roundedNextY)),
+        ]);
         return;
       }
 
@@ -154,6 +182,32 @@ export function createPetWindowController(): PetWindowController {
   function logWindowControllerError(action: string, error: unknown): void {
     if (import.meta.env.DEV) {
       console.debug(`[pet-window] ${action} failed`, error);
+    }
+  }
+
+  async function syncWindowFrameNatively(options: {
+    position: LogicalPointValue;
+    size: LogicalSizeValue;
+  }): Promise<boolean> {
+    if (!isTauriRuntime() || !isMacOSRuntime()) {
+      return false;
+    }
+
+    try {
+      await invoke('sync_pet_window_frame', {
+        position: {
+          x: Math.round(options.position.x),
+          y: Math.round(options.position.y),
+        },
+        size: {
+          width: Math.max(1, Math.round(options.size.width)),
+          height: Math.max(1, Math.round(options.size.height)),
+        },
+      });
+      return true;
+    } catch (error) {
+      logWindowControllerError('sync native window frame', error);
+      return false;
     }
   }
 

@@ -22,6 +22,7 @@ pub fn run() {
             window::exit_app,
             window::read_pet_window_state,
             window::write_pet_window_state,
+            window::sync_pet_window_frame,
             gallery_import::reimport_gallery_items,
             gallery_import::reimport_ganyu_gallery_items,
             gallery_import::reimport_firefly_gallery_items,

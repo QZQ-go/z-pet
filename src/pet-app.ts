@@ -93,12 +93,16 @@ export function mountPetApp(
 		persistComputedAssetGeometry,
 	});
 
-	function applyPetScale(scale: number): void {
+	function applyPetScale(
+		scale: number,
+		options: { resizeLayoutActive?: boolean } = {},
+	): void {
 		currentPetScale = scale;
 		applyPetScaleStyle({
 			root,
 			stage: mountedElements.stage,
 			scale,
+			resizeLayoutActive: options.resizeLayoutActive ?? false,
 		});
 		visualGeometryController.applyMeasuredVisualFrame();
 	}

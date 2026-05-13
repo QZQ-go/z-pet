@@ -1,0 +1,166 @@
+// @vitest-environment jsdom
+
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { resolvePetLayoutContract } from "./layout";
+import { createPetWindowLayoutSyncController } from "./window-layout-sync";
+import type { LogicalSizeValue, PetWindowController } from "../shell/pet-window";
+
+describe("pet window layout sync", () => {
+	beforeEach(() => {
+		vi.useFakeTimers();
+	});
+
+	afterEach(() => {
+		vi.useRealTimers();
+		vi.restoreAllMocks();
+	});
+
+	it("waits for the observed window size before completing resize edit exit", async () => {
+		const editingLayout = resolvePetLayoutContract(1, true).windowSize;
+		const runtimeLayout = resolvePetLayoutContract(1, false).windowSize;
+		let observedWindowSize: LogicalSizeValue = editingLayout;
+		let resolved = false;
+		let getWindowOuterSizeCalls = 0;
+		const windowController = {
+			loadSavedWindowOuterPosition: vi.fn(async () => null),
+			syncWindowSizeKeepingCenter: vi.fn(async () => {}),
+			syncWindowSizeKeepingBottomCenter: vi.fn(async () => {}),
+			getWindowOuterSize: vi.fn(async () => {
+				getWindowOuterSizeCalls += 1;
+				return observedWindowSize;
+			}),
+		} satisfies Pick<
+			PetWindowController,
+			| "loadSavedWindowOuterPosition"
+			| "syncWindowSizeKeepingCenter"
+			| "syncWindowSizeKeepingBottomCenter"
+			| "getWindowOuterSize"
+		>;
+		const layoutSync = createPetWindowLayoutSyncController({
+			windowController: windowController as unknown as PetWindowController,
+		});
+
+		await Promise.resolve();
+		await Promise.resolve();
+		await Promise.resolve();
+		observedWindowSize = runtimeLayout;
+		await layoutSync.syncWindowLayout({
+			petScale: 1,
+			isEditing: false,
+			wasEditing: false,
+			activeResizeCorner: null,
+		});
+		observedWindowSize = editingLayout;
+		layoutSync.setLastAppliedWindowLayout(editingLayout);
+		const syncPromise = layoutSync
+			.syncWindowLayout({
+				petScale: 1,
+				isEditing: false,
+				wasEditing: true,
+				activeResizeCorner: null,
+			})
+			.then(() => {
+				resolved = true;
+			});
+
+		for (let index = 0; index < 4; index += 1) {
+			await Promise.resolve();
+		}
+		expect(getWindowOuterSizeCalls).toBeGreaterThan(0);
+		expect(resolved).toBe(false);
+
+		observedWindowSize = runtimeLayout;
+		await vi.advanceTimersByTimeAsync(40);
+		expect(windowController.syncWindowSizeKeepingCenter).toHaveBeenCalledWith(
+			runtimeLayout,
+		);
+		expect(getWindowOuterSizeCalls).toBeGreaterThan(1);
+		await syncPromise;
+
+		expect(resolved).toBe(true);
+	});
+
+	it("keeps the subject frame anchored when entering resize editing", async () => {
+		const runtimeLayout = resolvePetLayoutContract(1, false).windowSize;
+		const editingLayout = resolvePetLayoutContract(1, true).windowSize;
+		const windowController = {
+			loadSavedWindowOuterPosition: vi.fn(async () => null),
+			syncWindowSizeKeepingPoint: vi.fn(async () => {}),
+			syncWindowSizeKeepingCenter: vi.fn(async () => {}),
+			syncWindowSizeKeepingBottomCenter: vi.fn(async () => {}),
+		} satisfies Pick<
+			PetWindowController,
+			| "loadSavedWindowOuterPosition"
+			| "syncWindowSizeKeepingPoint"
+			| "syncWindowSizeKeepingCenter"
+			| "syncWindowSizeKeepingBottomCenter"
+		>;
+		const layoutSync = createPetWindowLayoutSyncController({
+			windowController: windowController as unknown as PetWindowController,
+		});
+
+		await Promise.resolve();
+		await Promise.resolve();
+		await Promise.resolve();
+		layoutSync.setLastAppliedWindowLayout(runtimeLayout);
+		await layoutSync.syncWindowLayout({
+			petScale: 1,
+			previousPetScale: 1,
+			isEditing: true,
+			wasEditing: false,
+			activeResizeCorner: null,
+		});
+
+		expect(windowController.syncWindowSizeKeepingPoint).toHaveBeenCalledWith(
+			editingLayout,
+			{
+				current: { x: 72, y: 72 },
+				next: { x: 72, y: 72 },
+			},
+		);
+		expect(windowController.syncWindowSizeKeepingCenter).not.toHaveBeenCalled();
+	});
+
+	it("keeps the subject frame anchored when exiting resize editing", async () => {
+		const editingLayout = resolvePetLayoutContract(1, true).windowSize;
+		const runtimeLayout = resolvePetLayoutContract(1, false).windowSize;
+		const windowController = {
+			loadSavedWindowOuterPosition: vi.fn(async () => null),
+			syncWindowSizeKeepingPoint: vi.fn(async () => {}),
+			syncWindowSizeKeepingCenter: vi.fn(async () => {}),
+			syncWindowSizeKeepingBottomCenter: vi.fn(async () => {}),
+			getWindowOuterSize: vi.fn(async () => runtimeLayout),
+		} satisfies Pick<
+			PetWindowController,
+			| "loadSavedWindowOuterPosition"
+			| "syncWindowSizeKeepingPoint"
+			| "syncWindowSizeKeepingCenter"
+			| "syncWindowSizeKeepingBottomCenter"
+			| "getWindowOuterSize"
+		>;
+		const layoutSync = createPetWindowLayoutSyncController({
+			windowController: windowController as unknown as PetWindowController,
+		});
+
+		await Promise.resolve();
+		await Promise.resolve();
+		await Promise.resolve();
+		layoutSync.setLastAppliedWindowLayout(editingLayout);
+		await layoutSync.syncWindowLayout({
+			petScale: 1,
+			previousPetScale: 1,
+			isEditing: false,
+			wasEditing: true,
+			activeResizeCorner: null,
+		});
+
+		expect(windowController.syncWindowSizeKeepingPoint).toHaveBeenCalledWith(
+			runtimeLayout,
+			{
+				current: { x: 72, y: 72 },
+				next: { x: 72, y: 72 },
+			},
+		);
+		expect(windowController.syncWindowSizeKeepingCenter).not.toHaveBeenCalled();
+	});
+});

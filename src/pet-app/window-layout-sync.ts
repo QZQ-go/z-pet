@@ -17,16 +17,19 @@ import {
 } from "./window-layout";
 
 type InitialWindowPositionSource = "legacy" | "shell";
+const WINDOW_LAYOUT_SETTLE_POLL_INTERVAL_MS = 16;
+const WINDOW_LAYOUT_SETTLE_TIMEOUT_MS = 200;
 
 export interface SyncPetWindowLayoutOptions {
 	petScale: number;
+	previousPetScale?: number;
 	isEditing: boolean;
 	wasEditing: boolean;
 	activeResizeCorner: ResizeCorner | null;
 }
 
 export interface PetWindowLayoutSyncController {
-	syncWindowLayout(options: SyncPetWindowLayoutOptions): void;
+	syncWindowLayout(options: SyncPetWindowLayoutOptions): Promise<void>;
 	setLastAppliedWindowLayout(layout: LogicalSizeValue | null): void;
 }
 
@@ -63,12 +66,46 @@ export function createPetWindowLayoutSyncController({
 		lastAppliedWindowLayout = layout;
 	}
 
-	function syncWindowLayout({
+	function delay(ms: number): Promise<void> {
+		return new Promise((resolve) => {
+			window.setTimeout(resolve, ms);
+		});
+	}
+
+	async function waitForObservedWindowLayout(
+		targetLayout: LogicalSizeValue,
+	): Promise<void> {
+		if (!windowController.getWindowOuterSize) {
+			return;
+		}
+
+		const deadline = Date.now() + WINDOW_LAYOUT_SETTLE_TIMEOUT_MS;
+
+		while (true) {
+			const observedLayout = await windowController.getWindowOuterSize().catch(
+				() => null,
+			);
+
+			if (areLogicalSizesEqual(observedLayout, targetLayout)) {
+				return;
+			}
+
+			if (Date.now() >= deadline) {
+				return;
+			}
+
+			await delay(WINDOW_LAYOUT_SETTLE_POLL_INTERVAL_MS);
+		}
+	}
+
+	async function syncWindowLayout({
 		petScale,
+		previousPetScale,
 		isEditing,
 		wasEditing,
 		activeResizeCorner,
-	}: SyncPetWindowLayoutOptions): void {
+	}: SyncPetWindowLayoutOptions): Promise<void> {
+		const previousScale = previousPetScale ?? petScale;
 		const nextLayout = resolvePetWindowLayout(petScale, isEditing);
 		if (isEditing !== wasEditing) {
 			void windowController.setMinWindowSize?.(
@@ -120,7 +157,7 @@ export function createPetWindowLayoutSyncController({
 
 		if (areLogicalSizesEqual(lastAppliedWindowLayout, nextLayout)) {
 			if (shouldRevealInitialWindow) {
-				void revealInitialWindow().catch(() => {});
+				await revealInitialWindow();
 			}
 			return;
 		}
@@ -129,7 +166,22 @@ export function createPetWindowLayoutSyncController({
 		lastAppliedWindowLayout = nextLayout;
 
 		const resizePromise =
-			isEditing &&
+			isEditing !== wasEditing &&
+			previousLayout &&
+			windowController.syncWindowSizeKeepingPoint
+				? windowController.syncWindowSizeKeepingPoint(nextLayout, {
+						current: resolveSubjectFrameAnchorPoint(
+							previousScale,
+							wasEditing,
+							"top-left",
+						),
+						next: resolveSubjectFrameAnchorPoint(
+							petScale,
+							isEditing,
+							"top-left",
+						),
+					})
+				: isEditing &&
 			activeResizeCorner &&
 			previousLayout &&
 			windowController.syncWindowSizeKeepingPoint
@@ -155,9 +207,11 @@ export function createPetWindowLayoutSyncController({
 					: (windowController.syncWindowSizeKeepingCenter?.(nextLayout) ??
 						windowController.syncWindowSizeKeepingBottomCenter(nextLayout));
 
-		void resizePromise
-			.catch(() => {})
-			.then(revealInitialWindow);
+		await resizePromise.catch(() => {});
+		if (wasEditing && !isEditing) {
+			await waitForObservedWindowLayout(nextLayout);
+		}
+		await revealInitialWindow();
 	}
 
 	return {

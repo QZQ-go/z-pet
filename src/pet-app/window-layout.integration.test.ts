@@ -318,7 +318,7 @@ describe("pet-app window layout", () => {
 		expect(Number(root.style.getPropertyValue("--pet-scale"))).toBe(1);
 	});
 
-	it("uses center-stable window syncing for centered-layout resizes outside explicit corner drags", async () => {
+	it("keeps the subject frame anchored when entering resize editing without a corner drag", async () => {
 		const root = document.createElement("div");
 		const windowController = createWindowControllerSpy();
 		const restingWindowSize = resolvePetLayoutContract(1, false).windowSize;
@@ -338,9 +338,13 @@ describe("pet-app window layout", () => {
 
 		enterResizeMode(root);
 		await vi.waitFor(() => {
-			expect(windowController.syncWindowSizeCenterCalls).toContainEqual(
+			expect(windowController.syncWindowSizeCalls).toContainEqual(
 				editingWindowSize,
 			);
+			expect(windowController.syncWindowSizePointCalls).toContainEqual({
+				current: { x: 72, y: 72 },
+				next: { x: 72, y: 72 },
+			});
 		});
 
 		expect(windowController.syncWindowSizeBottomCenterCalls).toEqual([]);
@@ -364,9 +368,10 @@ describe("pet-app window layout", () => {
 
 		enterResizeMode(root);
 		await vi.waitFor(() => {
-			expect(windowController.syncWindowSizeCenterCalls).toContainEqual(
-				editingWindowSize,
-			);
+			expect(windowController.syncWindowSizePointCalls).toContainEqual({
+				current: { x: 72, y: 72 },
+				next: { x: 72, y: 72 },
+			});
 		});
 
 		const centerCallCountBeforeCorrection =
@@ -927,6 +932,10 @@ describe("pet-app window layout", () => {
 		expect(stage?.className).toBe("pet-stage pet--idle");
 
 		await vi.advanceTimersByTimeAsync(1);
+
+		expect(stage?.className).toBe("pet-stage pet--idle");
+
+		await vi.advanceTimersByTimeAsync(200);
 
 		expect(stage?.className).toBe("pet-stage pet--rest-phone");
 	});

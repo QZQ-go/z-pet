@@ -19,7 +19,7 @@ interface AttachPetWindowListenersOptions {
 	getCurrentPetScale: () => number;
 	getCurrentMode: () => PetMode;
 	setLastAppliedWindowLayout: (layout: LogicalSizeValue | null) => void;
-	applyPetScale: (scale: number) => void;
+	applyPetScale: (scale: number, options?: { resizeLayoutActive?: boolean }) => void;
 	refreshVisualBounds: (mode?: PetMode) => void;
 }
 
@@ -43,7 +43,9 @@ export function attachPetWindowListeners({
 	});
 	void windowController.onScaleChanged?.(() => {
 		const currentMode = getCurrentMode();
-		applyPetScale(getCurrentPetScale());
+		applyPetScale(getCurrentPetScale(), {
+			resizeLayoutActive: controlSurface.isResizeEditing(),
+		});
 		refreshVisualBounds(currentMode);
 		window.dispatchEvent(new Event("resize"));
 	});
