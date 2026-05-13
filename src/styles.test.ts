@@ -638,18 +638,51 @@ function getAnimationDurationMs(animationPattern: RegExp): number {
 			/border-radius:\s*20px;/,
 			/background:[\s\S]*var\(--pet-console-surface\);/,
 		]);
-		expectRuleContains('.pet-console-text-input,\n.pet-console-textarea', [
+		expectRuleContains('.pet-console-text-input,\n.pet-console-textarea,\n.pet-console-select', [
 			/box-sizing:\s*border-box;/,
 			/width:\s*100%;/,
 			/border:\s*1px\s+solid\s+var\(--pet-console-border\);/,
 			/border-radius:\s*14px;/,
 			/color:\s*var\(--pet-console-text\);/,
+			/appearance:\s*none;/,
+			/font-family:\s*var\(--pet-console-font-body\);/,
+			/font-size:\s*14px;/,
+			/line-height:\s*1\.35;/,
 		]);
 		expect(styles).toMatch(/\.pet-console-textarea\s*{[^}]*resize:\s*vertical;[^}]*min-height:\s*140px;/);
-		expectRuleContains('.pet-console-text-input:focus-visible,\n.pet-console-textarea:focus-visible', [
+		expectRuleContains('.pet-console-text-input:focus-visible,\n.pet-console-textarea:focus-visible,\n.pet-console-select:focus-visible', [
 			/outline:\s*2px\s+solid\s+color-mix\(in srgb,\s*var\(--pet-console-accent\)\s*72%,\s*white\s*28%\);/,
 			/outline-offset:\s*2px;/,
 		]);
+	});
+
+	it('keeps the AI settings form controls visually aligned', () => {
+		expectRuleContains('.pet-console-slider-grid[data-ai-settings-form]', [
+			/align-items:\s*stretch;/,
+			/grid-template-columns:\s*repeat\(2,\s*minmax\(320px,\s*1fr\)\);/,
+			/gap:\s*16px;/,
+		]);
+		expectRuleContains('.pet-console-slider-grid[data-ai-settings-form] .pet-console-field', [
+			/gap:\s*10px;/,
+			/min-height:\s*156px;/,
+			/padding:\s*20px\s+22px;/,
+		]);
+		expectRuleContains('.pet-console-slider-grid[data-ai-settings-form] .pet-console-field__title', [
+			/font-family:\s*var\(--pet-console-font-display\);/,
+			/font-size:\s*15px;/,
+			/font-weight:\s*600;/,
+			/line-height:\s*1\.3;/,
+			/letter-spacing:\s*0;/,
+		]);
+		expectRuleContains('.pet-console-slider-grid[data-ai-settings-form] .pet-console-field__hint', [
+			/font-size:\s*12px;/,
+			/line-height:\s*1\.5;/,
+		]);
+		expectRuleContains('.pet-console-text-input,\n.pet-console-select', [
+			/min-height:\s*48px;/,
+			/padding:\s*0\s+14px;/,
+		]);
+		expect(styles).toMatch(/\n\.pet-console-select\s*\{\n\s*padding-right:\s*38px;/);
 	});
 
 	it('adds a quiet console toast stack and a settings-like playground shell for toast feedback demos', () => {
