@@ -98,7 +98,7 @@ describe("action-editor-card", () => {
 			root.querySelector('[data-action-editor-state-group-detail="free-activity"]'),
 		).toBeNull();
 		expect(root.querySelectorAll("[data-action-editor-action-card]")).toHaveLength(
-			17,
+			16,
 		);
 		expect(getVisibleActionEditorActionCards(root)).toHaveLength(5);
 		const restPhoneCard = getActionEditorActionCard(root, "rest-phone");
@@ -201,7 +201,7 @@ describe("action-editor-card", () => {
 			"rest-phone",
 			"rest-tiptoe",
 			"rest-popsicle",
-			"rest-looking",
+			"feedback-head-pat",
 		]);
 		expect(pageStatus?.textContent).toBe("第 1/4 页");
 		expect(previousPage?.disabled).toBe(true);
@@ -214,11 +214,11 @@ describe("action-editor-card", () => {
 				(card) => card.dataset.actionEditorActionCard,
 			),
 		).toEqual([
-			"feedback-head-pat",
 			"feedback-shy",
 			"feedback-phone-call",
 			"expression",
 			"expression-singing",
+			"expression-crying",
 		]);
 		expect(pageStatus?.textContent).toBe("第 2/4 页");
 		expect(previousPage?.disabled).toBe(false);
@@ -231,11 +231,11 @@ describe("action-editor-card", () => {
 				(card) => card.dataset.actionEditorActionCard,
 			),
 		).toEqual([
-			"expression-crying",
 			"expression-angry",
 			"expression-happy",
 			"expression-sleepy",
 			"expression-smug",
+			"expression-confused",
 		]);
 		expect(pageStatus?.textContent).toBe("第 3/4 页");
 		expect(nextPage?.disabled).toBe(false);
@@ -247,7 +247,6 @@ describe("action-editor-card", () => {
 				(card) => card.dataset.actionEditorActionCard,
 			),
 		).toEqual([
-			"expression-confused",
 			"working",
 		]);
 		expect(pageStatus?.textContent).toBe("第 4/4 页");
@@ -294,9 +293,9 @@ describe("action-editor-card", () => {
 			getVisibleActionEditorActionCards(root).map(
 				(card) => card.dataset.actionEditorActionCard,
 			),
-		).toEqual(["rest-phone", "rest-tiptoe", "rest-popsicle", "rest-looking"]);
+		).toEqual(["rest-phone", "rest-tiptoe", "rest-popsicle"]);
 		expect(pageStatus?.textContent).toBe("第 1/1 页");
-		expect(resultSummary?.textContent).toBe("自由活动 · 4 项");
+		expect(resultSummary?.textContent).toBe("自由活动 · 3 项");
 		expect(
 			root.querySelector<HTMLButtonElement>(
 				'[data-action-editor-pagination="previous"]',
@@ -327,7 +326,7 @@ describe("action-editor-card", () => {
 
 		expect(allFilter?.getAttribute("aria-pressed")).toBe("true");
 		expect(getVisibleActionEditorActionCards(root)).toHaveLength(5);
-		expect(resultSummary?.textContent).toBe("全部 · 17 项");
+		expect(resultSummary?.textContent).toBe("全部 · 16 项");
 		expect(pageStatus?.textContent).toBe("第 1/4 页");
 	});
 

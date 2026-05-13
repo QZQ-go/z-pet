@@ -22,6 +22,7 @@ import {
   type PetRuntimeRestConfig,
 } from '../runtime/pet-runtime-contract';
 import {
+  addDefaultSuiteFromTemplateToPreferences,
   canDeleteSuite,
   clonePreferences,
   cloneSuite,
@@ -47,6 +48,7 @@ export interface PetPreferencesService {
   replacePreferences(preferences: PetPreferences): PetPreferences;
   setActiveSuiteId(suiteId: string): PetPreferences;
   createSuite(name: string): PetPreferences;
+  addDefaultSuiteFromTemplate(): PetPreferences;
   duplicateActiveSuite(name: string): PetPreferences;
   renameActiveSuite(name: string): PetPreferences;
   deleteSuite(suiteId: string): PetPreferences;
@@ -148,6 +150,9 @@ export function createPetPreferencesService({
           },
         };
       });
+    },
+    addDefaultSuiteFromTemplate() {
+      return commit((currentSnapshot) => addDefaultSuiteFromTemplateToPreferences(currentSnapshot));
     },
     duplicateActiveSuite(name) {
       return commit((currentSnapshot) => {

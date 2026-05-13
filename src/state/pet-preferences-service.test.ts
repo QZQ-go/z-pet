@@ -67,6 +67,36 @@ describe('createPetPreferencesService', () => {
 		});
 	});
 
+	it('adds a fresh default working suite from the system template and activates it', () => {
+		const service = createPetPreferencesService({ storage: createStorageStub() });
+		service.createSuite('Custom Pet');
+		service.deleteSuite('default-suite');
+
+		const added = service.addDefaultSuiteFromTemplate();
+
+		expect(added.suiteLibrary.activeSuiteId).toBe('suite-2');
+		expect(added.suiteLibrary.suites.map((suite) => suite.id)).toEqual([
+			'suite-1',
+			'suite-2',
+		]);
+		expect(added.suiteLibrary.suites[1]).toMatchObject({
+			id: 'suite-2',
+			name: 'Default Pet',
+			provenance: {
+				type: 'template-seeded',
+				templateId: 'default-pet',
+				templateVersion: 1,
+			},
+			restConfig: DEFAULT_PET_REST_CONFIG,
+			appearanceSources: {},
+			appearanceRefs: {},
+			createdActionGroups: [],
+			removedActionEditorActionGroupIds: [],
+			galleryItems: [],
+		});
+		expect(added.restConfig).toEqual(DEFAULT_PET_REST_CONFIG);
+	});
+
   it('notifies subscribers after targeted writes while preserving unrelated fields', () => {
     const storage = createStorageStub();
     const service = createPetPreferencesService({ storage });

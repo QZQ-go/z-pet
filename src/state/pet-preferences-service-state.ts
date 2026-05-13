@@ -14,6 +14,7 @@ import {
   DEFAULT_PET_SUITE_NAME,
 } from './pet-preferences-types';
 import {
+  DEFAULT_SYSTEM_SUITE_TEMPLATE,
   getSystemSuiteTemplate,
 } from './pet-system-suite-template';
 import {
@@ -179,6 +180,27 @@ export function cloneSuite(suite: PetSuite, overrides: Pick<PetSuite, 'id' | 'na
     removedActionEditorActionGroupIds: [...(suite.removedActionEditorActionGroupIds ?? [])],
     galleryItems: cloneGalleryItems(suite.galleryItems),
     aiPersona: clonePetAiPersona(suite.aiPersona ?? createDefaultPetAiPersona()),
+  };
+}
+
+export function addDefaultSuiteFromTemplateToPreferences(
+  preferences: PetPreferences,
+): PetPreferences {
+  const suite = DEFAULT_SYSTEM_SUITE_TEMPLATE.createWorkingSuite({
+    id: createNextSuiteId(preferences),
+  });
+  const suiteLibrary = {
+    activeSuiteId: suite.id,
+    suites: [
+      ...preferences.suiteLibrary.suites,
+      suite,
+    ],
+  };
+
+  return {
+    ...preferences,
+    ...suite,
+    suiteLibrary,
   };
 }
 

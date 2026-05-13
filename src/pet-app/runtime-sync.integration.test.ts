@@ -504,7 +504,6 @@ describe("pet-app runtime sync", () => {
 				"rest-phone",
 				"rest-tiptoe",
 				"rest-popsicle",
-				"rest-looking",
 			],
 			dividerPercent: 50,
 		});
@@ -521,7 +520,6 @@ describe("pet-app runtime sync", () => {
 				"rest-phone",
 				"rest-tiptoe",
 				"rest-popsicle",
-				"rest-looking",
 			]),
 		});
 	});

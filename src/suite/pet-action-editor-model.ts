@@ -172,18 +172,6 @@ const ACTION_EDITOR_ACTION_GROUP_DEFINITIONS = [
 		stateGroupRuleSummary: "空闲后触发，随机选择动作组，再回到静息态。",
 	},
 	{
-		id: "rest-looking",
-		behaviorState: "free-activity",
-		visualSlot: "rest-looking",
-		name: "张望动作组",
-		description: "自由活动中的四处张望表现。",
-		systemRole: null,
-		isFallbackAnchor: false,
-		stateGroupName: "自由活动状态组",
-		stateGroupTag: "自由活动",
-		stateGroupRuleSummary: "空闲后触发，随机选择动作组，再回到静息态。",
-	},
-	{
 		id: "feedback-head-pat",
 		behaviorState: "user-feedback",
 		visualSlot: "feedback-head-pat",

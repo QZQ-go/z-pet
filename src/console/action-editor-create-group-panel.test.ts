@@ -111,7 +111,6 @@ describe("action-editor-create-group-panel", () => {
 				"rest-phone",
 				"rest-tiptoe",
 				"rest-popsicle",
-				"rest-looking",
 			],
 			galleryItems: [],
 			gallerySystemItemNames: {},

@@ -209,6 +209,27 @@ current working suite
 
 如果恢复过程中发现模板缺失或模板资源无法解析，应失败得安全：保持当前 suite 不变，并给控制面返回可解释错误。
 
+### 添加默认套组
+
+添加默认套组是用户显式发起的 suite seed 操作，用于默认 working suite 已被删除，或用户想再获得一份干净默认桌宠的场景。
+
+推荐语义是：
+
+```text
+System Suite Template
+  -> create new local working suite
+  -> append to suite library
+  -> activate the new suite
+```
+
+它与恢复默认的区别是：
+
+- 恢复默认会重建当前 template-seeded working suite；
+- 添加默认套组会创建一只新的 template-seeded working suite；
+- 添加默认套组不覆盖当前或其他 suite；
+- 新 suite 使用新的本机 suite id，provenance 仍为 `template-seeded`；
+- 新 suite 后续仍可编辑、导出、删除和恢复默认。
+
 ### 应用升级
 
 应用升级可以更新 System Suite Template 和 built-in assets，但不应静默覆盖用户 working suite。
@@ -232,6 +253,7 @@ Preferences / App State 负责：
 - 在缺少 suite 时从 System Suite Template seed working suite；
 - 根据 provenance / policy 计算 suite 管理能力；
 - 执行用户显式恢复默认；
+- 执行用户显式添加默认套组；
 - sanitize / migrate 旧的 `default-suite` 数据；
 - 生成 runtime-facing projection。
 
@@ -307,11 +329,11 @@ Action Editor 编辑当前 active suite。
 - `src/state/pet-system-suite-template.ts`：System Suite Template Registry 与默认模板 seed/reset 来源；
 - `src/state/pet-suite-policy.ts`：suite provenance sanitize、template-seeded 判断与 suite policy projection；
 - `src/state/pet-preferences-suite-library.ts`：默认 working suite seed、旧 `default-suite` provenance migration、suite library sanitize 与 portable suite sanitize；
-- `src/state/pet-preferences-service-state.ts`：suite CRUD helper、policy-driven delete guard、duplicate provenance 转换与 template reset helper；
-- `src/state/pet-preferences-service.ts`：suite 创建、复制、删除、重命名、active suite 更新与 `resetActiveSuiteFromTemplate` 服务入口；
+- `src/state/pet-preferences-service-state.ts`：suite CRUD helper、policy-driven delete guard、duplicate provenance 转换、template seed helper 与 template reset helper；
+- `src/state/pet-preferences-service.ts`：suite 创建、从默认模板添加套组、复制、删除、重命名、active suite 更新与 `resetActiveSuiteFromTemplate` 服务入口；
 - `src/state/pet-preferences-types.ts`：`PetSuiteProvenance`、`PetSuitePolicy` 与 suite/package 类型位置；
 - `src/asset-store/pet-asset-registry.ts`：当前 built-in asset id 与 system asset resolver 位置；
-- `src/console/panels.ts` 与 `src/console/suite-panel.ts`：suite card、删除入口、导入导出入口、恢复默认入口与 suite policy 消费位置；
+- `src/console/panels.ts` 与 `src/console/suite-panel.ts`：suite card、删除入口、导入导出入口、添加默认套组入口、恢复默认入口与 suite policy 消费位置；
 - `src/state/pet-appearance-preferences.ts`：基于 template-seeded provenance 保留默认表情 fallback 的投影位置；
 - `src/suite/pet-suite-package-export.ts`、`src/suite/pet-suite-package-import.ts` 与 `src/suite/pet-suite-package-manifest.ts`：portable package export/import 边界与 provenance metadata 保留/导入降权策略。
 
@@ -325,6 +347,7 @@ Action Editor 编辑当前 active suite。
 - system asset ref 只表示素材来源，不表示 suite 本体只读。
 - 用户编辑 working suite 不应破坏底层 System Suite Template。
 - 恢复默认必须是用户显式动作，不能由应用升级静默触发。
+- 添加默认套组必须创建新的 working suite，不能覆盖现有 suite。
 - 应用升级可以更新模板，但不能覆盖用户已有 suite。
 - suite 管理能力由 policy 投影决定，不应由固定 suite id 散落判断。
 - `.zpet` 导出的是用户可见 suite，不是 system template。

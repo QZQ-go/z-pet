@@ -244,6 +244,7 @@ export function renderPetSuitePanel({
 				</div>
 				<div class="pet-console-suite-hero__actions">
 					<span class="pet-console-suite-hero__status">当前使用</span>
+					<button class="pet-console-button pet-console-button--ghost" type="button" data-suite-add-default>添加默认套组</button>
 					<button class="pet-console-button pet-console-button--ghost" type="button" data-suite-import>导入套组</button>
 					<button class="pet-console-button pet-console-button--primary" type="button" data-suite-export>导出套组</button>
 				</div>

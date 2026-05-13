@@ -1198,7 +1198,6 @@ describe("pet-preferences", () => {
 			"rest-phone",
 			"rest-tiptoe",
 			"rest-popsicle",
-			"rest-looking",
 			"user-rest-phone",
 			"feedback-head-pat",
 			"feedback-phone-call",

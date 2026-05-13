@@ -164,6 +164,61 @@ describe("suite-panel", () => {
 		});
 	});
 
+	it("adds a fresh default suite from the suite panel and switches to it", async () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		seedTwoSuitePreferences(storage, "suite-bunny");
+		let preferences = loadPetPreferences(storage);
+		preferences = {
+			...preferences,
+			suiteLibrary: {
+				activeSuiteId: "suite-bunny",
+				suites: preferences.suiteLibrary.suites.filter(
+					(suite) => suite.id !== "default-suite",
+				),
+			},
+		};
+		savePetPreferences(storage, preferences);
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+		openSuitePanel(root);
+
+		const addDefaultButton = root.querySelector<HTMLButtonElement>(
+			"[data-suite-add-default]",
+		);
+		if (!addDefaultButton) {
+			throw new Error("Expected add default suite button to mount");
+		}
+
+		addDefaultButton.click();
+		await Promise.resolve();
+
+		const persistedPreferences = loadPetPreferences(storage);
+		expect(persistedPreferences.suiteLibrary.activeSuiteId).toBe("suite-1");
+		expect(persistedPreferences.suiteLibrary.suites.map((suite) => suite.id)).toEqual([
+			"suite-bunny",
+			"suite-1",
+		]);
+		expect(persistedPreferences.suiteLibrary.suites[1]).toMatchObject({
+			id: "suite-1",
+			name: "Default Pet",
+			provenance: {
+				type: "template-seeded",
+				templateId: "default-pet",
+				templateVersion: 1,
+			},
+		});
+		expect(root.querySelector('[data-suite-card="suite-1"]')).not.toBeNull();
+		expect(toastControllerShowMock).toHaveBeenCalledWith({
+			title: "已添加默认套组",
+			message: "Default Pet",
+			tone: "success",
+		});
+	});
+
 	it("confirms suite deletion and falls back when deleting the active suite", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();

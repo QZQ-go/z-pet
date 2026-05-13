@@ -11,6 +11,7 @@ import type {
 export interface MountSuitePanelInteractionsOptions {
 	root: HTMLElement;
 	signal: AbortSignal;
+	addDefaultAction: HTMLButtonElement;
 	importAction: HTMLButtonElement;
 	exportAction: HTMLButtonElement;
 	switchActions: HTMLButtonElement[];
@@ -44,6 +45,7 @@ export interface MountSuitePanelInteractionsOptions {
 export function mountSuitePanelInteractions({
 	root,
 	signal,
+	addDefaultAction,
 	importAction,
 	exportAction,
 	switchActions,
@@ -129,6 +131,24 @@ export function mountSuitePanelInteractions({
 		},
 		{ signal },
 	);
+
+	addDefaultAction.addEventListener("click", () => {
+		const nextPreferences = applyLocalPreferenceUpdate(() =>
+			preferencesService.addDefaultSuiteFromTemplate(),
+		);
+		const nextSuite = resolveActivePetSuite(nextPreferences.suiteLibrary);
+
+		setOpenSuiteMenuId(null);
+		setPendingDeleteSuiteId(null);
+		clearGalleryMenu();
+		resetActionEditorPickerState();
+		syncMarkup();
+		toastController.show({
+			title: "已添加默认套组",
+			message: nextSuite.name,
+			tone: "success",
+		});
+	});
 
 	importAction.addEventListener("click", async () => {
 		if (getIsImportingSuitePackage()) {

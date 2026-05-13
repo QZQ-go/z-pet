@@ -28,7 +28,6 @@ describe('createPetRuntimeProjection', () => {
       'rest-phone',
       'rest-tiptoe',
       'rest-popsicle',
-      'rest-looking',
       'user-rest-phone',
     ]);
     expect(projection.availableActionGroupModes).toContain('rest-phone');
@@ -56,7 +55,6 @@ describe('createPetRuntimeProjection', () => {
       'rest-phone',
       'rest-tiptoe',
       'rest-popsicle',
-      'rest-looking',
     ]);
   });
 
@@ -71,7 +69,6 @@ describe('createPetRuntimeProjection', () => {
     expect(projection.freeActivityActionGroups.map((group) => group.id)).toEqual([
       'rest-tiptoe',
       'rest-popsicle',
-      'rest-looking',
     ]);
     expect(projection.selectedAppliedActionIds.idle).toBeNull();
   });
@@ -130,7 +127,6 @@ describe('createPetRuntimeProjection', () => {
         'rest-phone',
         'rest-tiptoe',
         'rest-popsicle',
-        'rest-looking',
       ],
     });
 
