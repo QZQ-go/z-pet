@@ -1,9 +1,34 @@
 # Suite-scoped Gallery Storage Boundary Issue
 
-> 状态：active（剩余历史重复数据清理）
+> 状态：active（暂缓开发；剩余历史重复数据清理）
 > 日期：2026-04-28
 > 关联架构：`docs/architecture/assets/pet-suite-package-and-asset-store.done.md`、`docs/architecture/state/pet-suite-profile-boundary.done.md`、`docs/architecture/state/preferences-state.done.md`
 > 触发场景：重复导入 `/Users/qzq/Desktop/Q版甘雨.zpet` 后，图库中出现多套内容相同的甘雨素材
+
+## 2026-05-13 产品决策：暂缓开发 Phase 5
+
+当前不应继续开发 Phase 5。
+
+这份 issue 仍应保留为 active，因为历史重复导入造成的重复 imported suites / imported asset groups 还没有治理完。但从当前产品阶段看，Phase 5 应被定位为“历史数据治理 / 分享体验正式化前的维护项”，而不是当前桌宠主线必须立即投入的功能开发。
+
+原因：
+
+- 当前已经堵住继续恶化的入口：重复导入同内容 `.zpet` 且已有匹配 imported suite 时，不再继续追加新的 suite / gallery membership。
+- 当前产品最关键的 suite-scoped gallery 心智已经成立：每只桌宠套组拥有自己的图库空间，且这个空间随套组保存、复制、导入和导出。
+- 剩余问题主要影响历史本机数据的整洁度，而不是阻塞动作 authoring、套组管理、AI 个性或聊天生命感等当前核心产品形态继续推进。
+- 过早做通用 storage-level dedupe 容易把“底层文件内容相同”和“用户作品身份相同”混为一谈；两只不同桌宠可以共享相同素材，但不一定是同一只重复桌宠。
+- 重复导入同一个 `.zpet` 不应成为“复制套组”的产品入口。如果用户想复制一只桌宠，应使用 suite duplicate；重复导入同一文件更适合按幂等导入或历史清理处理。
+
+因此，短期只保留现有护栏和文档记录，不新增迁移脚本、自动合并、启动时清理或 storage-level dedupe。
+
+后续重新启动 Phase 5 的合适时机：
+
+- 导入 / 导出 / 分享体验准备进入更正式的用户使用阶段；
+- 套组管理表面已经具备足够稳定的查看、复制、删除和恢复路径；
+- 需要把已有测试数据或早期用户数据清理成可解释状态；
+- 已经能向用户清楚展示“疑似重复导入的套组”，并允许用户预览、保留、合并或忽略。
+
+未来如果实现 Phase 5，应优先做成可预览、保守、可恢复的维护入口，而不是启动时自动删除。判断重复时应优先比较 package provenance、manifest asset hash set、suite 名称、gallery membership 和用户是否已经改名 / 编辑 / 独立引用；只有极高置信度、未编辑、无引用差异的候选，才适合提供快速清理。
 
 ## 2026-05-09 复核结论
 
