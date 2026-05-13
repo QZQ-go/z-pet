@@ -109,7 +109,7 @@ describe("action-editor-duration-template", () => {
 			Array.from(actionTemplateSelect.options).map((option) =>
 				option.textContent?.trim(),
 			),
-		).toEqual(["爪爪轻点", "静息"]);
+		).toEqual(expect.arrayContaining(["爪爪轻点", "静息", "害羞抖动"]));
 
 		durationInput.value = "6500";
 		durationInput.dispatchEvent(new Event("input", { bubbles: true }));
@@ -202,7 +202,7 @@ describe("action-editor-duration-template", () => {
 		expect(restPhoneCard.textContent).not.toContain("当前没有可选动作");
 		expect(
 			Array.from(select.options).map((option) => option.textContent?.trim()),
-		).toEqual(["爪爪轻点", "静息"]);
+		).toEqual(expect.arrayContaining(["爪爪轻点", "静息", "害羞抖动"]));
 		expect(select.disabled).toBe(false);
 	});
 
@@ -229,7 +229,7 @@ describe("action-editor-duration-template", () => {
 			Array.from(select?.options ?? []).map((option) =>
 				option.textContent?.trim(),
 			),
-		).toEqual(["得意歪头", "害羞抖动", "静息"]);
+		).toEqual(expect.arrayContaining(["得意歪头", "害羞抖动", "静息"]));
 
 		if (!select) {
 			throw new Error("Expected feedback-shy select to mount");
@@ -370,7 +370,7 @@ describe("action-editor-duration-template", () => {
 		expect(select.disabled).toBe(false);
 		expect(
 			Array.from(select.options).map((option) => option.textContent?.trim()),
-		).toEqual(["得意歪头", "害羞抖动", "静息"]);
+		).toEqual(expect.arrayContaining(["得意歪头", "害羞抖动", "静息"]));
 	});
 
 

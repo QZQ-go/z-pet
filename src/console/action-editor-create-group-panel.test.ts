@@ -290,23 +290,27 @@ describe("action-editor-create-group-panel", () => {
 		expect(root.querySelector("[data-action-editor-list-toolbar]")).not.toBeNull();
 	});
 
-	it("locks created action groups to the free-activity state group", () => {
+	it("lets created action groups choose any non-idle state group and base slot", () => {
 		const root = document.createElement("div");
+		const storage = createStorageStub();
 
 		mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
-			storage: createStorageStub(),
+			storage,
 		});
 		const form = openActionEditorCreateGroupForm(root);
 		const stateGroupSelect = form.querySelector<HTMLSelectElement>(
 			"[data-action-editor-create-group-state-group]",
 		);
+		const slotSelect = form.querySelector<HTMLSelectElement>(
+			"[data-action-editor-create-group-slot]",
+		);
 
-		if (!stateGroupSelect) {
-			throw new Error("Expected action-group state selector to mount");
+		if (!stateGroupSelect || !slotSelect) {
+			throw new Error("Expected action-group creation selectors to mount");
 		}
 
-		expect(stateGroupSelect.disabled).toBe(true);
+		expect(stateGroupSelect.disabled).toBe(false);
 		expect(stateGroupSelect.value).toBe("free-activity");
 		expect(
 			form.querySelector('[for="action-editor-create-group-state-group"]')
@@ -314,15 +318,46 @@ describe("action-editor-create-group-panel", () => {
 		).toContain("归属状态组");
 		expect(Array.from(stateGroupSelect.options).map((option) => option.value)).toEqual([
 			"free-activity",
-			"expression",
 			"user-feedback",
+			"expression",
+			"working",
 		]);
-		expect(Array.from(stateGroupSelect.options).map((option) => option.disabled)).toEqual([
-			false,
-			true,
-			true,
+		expect(Array.from(slotSelect.options).map((option) => option.value)).toEqual([
+			"rest-phone",
+			"rest-tiptoe",
+			"rest-popsicle",
 		]);
-		expect(form.querySelector("[data-action-editor-create-group-slot]")).toBeNull();
+
+		stateGroupSelect.value = "user-feedback";
+		stateGroupSelect.dispatchEvent(new Event("change", { bubbles: true }));
+
+		const updatedForm = root.querySelector<HTMLFormElement>(
+			"[data-action-editor-create-group-form]",
+		);
+		const updatedSlotSelect = updatedForm?.querySelector<HTMLSelectElement>(
+			"[data-action-editor-create-group-slot]",
+		);
+		const submitButton = updatedForm?.querySelector<HTMLButtonElement>(
+			"[data-action-editor-create-group-submit]",
+		);
+
+		if (!updatedSlotSelect || !submitButton) {
+			throw new Error("Expected updated action-group creation selectors to mount");
+		}
+
+		expect(updatedSlotSelect.value).toBe("feedback-head-pat");
+		expect(Array.from(updatedSlotSelect.options).map((option) => option.value)).toEqual([
+			"feedback-head-pat",
+			"feedback-shy",
+			"feedback-phone-call",
+		]);
+
+		submitButton.click();
+
+		expect(loadPetPreferences(storage).createdActionGroups[0]).toMatchObject({
+			stateGroupId: "user-feedback",
+			visualSlot: "feedback-head-pat",
+		});
 	});
 
 	it("offers all runtime templates when creating a custom free-activity action group", () => {

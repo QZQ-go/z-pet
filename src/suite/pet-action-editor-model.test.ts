@@ -281,7 +281,7 @@ describe("pet-action-editor-model", () => {
 			canEditTemplate: true,
 			canDelete: true,
 			canBindToTriggers: true,
-			templateCatalogScope: "compatible-runtime-templates",
+			templateCatalogScope: "all-runtime-templates",
 		});
 		expect(userGroup?.authoringPolicy).toMatchObject({
 			canDelete: true,
@@ -329,7 +329,7 @@ describe("pet-action-editor-model", () => {
 		]);
 	});
 
-	it("lets created free-activity groups choose any runtime action template", () => {
+	it("lets non-idle built-in and created groups choose any runtime action template", () => {
 		const model = createModelWithCreatedActionGroups([
 			{
 				id: "user-rest-phone-panic",
@@ -344,6 +344,7 @@ describe("pet-action-editor-model", () => {
 			(group) => group.id === "user-rest-phone-panic",
 		);
 		const builtInRestPhone = model.actionGroups.find((group) => group.id === "rest-phone");
+		const builtInWorking = model.actionGroups.find((group) => group.id === "working");
 
 		expect(createdGroup).toMatchObject({
 			source: "user",
@@ -366,13 +367,18 @@ describe("pet-action-editor-model", () => {
 			id: "thinking-tilt",
 			label: "思考歪头",
 		});
-		expect(builtInRestPhone?.summary.availableAppliedActions).toEqual([
-			{ id: "paw-tap", label: "爪爪轻点" },
-			{ id: "soft-breath", label: "静息" },
-		]);
+		expect(builtInRestPhone?.authoringPolicy.templateCatalogScope).toBe("all-runtime-templates");
+		expect(builtInRestPhone?.summary.availableAppliedActions).toContainEqual({
+			id: "panic-shake",
+			label: "害羞抖动",
+		});
+		expect(builtInWorking?.summary.availableAppliedActions).toContainEqual({
+			id: "panic-shake",
+			label: "害羞抖动",
+		});
 	});
 
-	it("ignores created action-group instances outside approved free-activity scope", () => {
+	it("accepts created action-group instances in non-idle state groups and rejects idle", () => {
 		const model = createModelWithCreatedActionGroups([
 			{
 				id: "user-rest-2",
@@ -382,9 +388,16 @@ describe("pet-action-editor-model", () => {
 				selectedAppliedActionId: null,
 			},
 			{
-				id: "bad-working-1",
+				id: "user-working-1",
 				stateGroupId: "working",
 				visualSlot: "working",
+				durationMs: 5000,
+				selectedAppliedActionId: null,
+			},
+			{
+				id: "bad-idle-1",
+				stateGroupId: "idle",
+				visualSlot: "idle",
 				durationMs: 5000,
 				selectedAppliedActionId: null,
 			},
@@ -408,9 +421,10 @@ describe("pet-action-editor-model", () => {
 			"expression-smug",
 			"expression-confused",
 			"working",
+			"user-working-1",
 		]);
 		expect(model.actionGroups.map((group) => group.id)).not.toContain(
-			"bad-working-1",
+			"bad-idle-1",
 		);
 	});
 
@@ -516,7 +530,7 @@ describe("pet-action-editor-model", () => {
 		expect(idle?.definition.stateGroupRuleSummary).toContain("默认回到这里");
 	});
 
-	it("exposes registered slot-scoped templates for rest-phone and working by default", () => {
+	it("exposes the full runtime template catalog for non-idle groups by default", () => {
 		const model = createDesktopPetActionEditorModel({
 			appearanceSources: {},
 			actionGroupSettings: {},
@@ -533,14 +547,18 @@ describe("pet-action-editor-model", () => {
 				selectedAppliedActionId: "paw-tap",
 			},
 			summary: {
-				availableAppliedActions: [
-					{ id: "paw-tap", label: "爪爪轻点" },
-					{ id: "soft-breath", label: "静息" },
-				],
 				selectedAppliedActionLabel: "爪爪轻点",
 				canSwitchAction: true,
 				hasRuntimeAction: true,
 			},
+		});
+		expect(restPhone?.summary.availableAppliedActions).toContainEqual({
+			id: "paw-tap",
+			label: "爪爪轻点",
+		});
+		expect(restPhone?.summary.availableAppliedActions).toContainEqual({
+			id: "panic-shake",
+			label: "害羞抖动",
 		});
 
 		expect(working).toMatchObject({
@@ -548,15 +566,18 @@ describe("pet-action-editor-model", () => {
 				selectedAppliedActionId: "stumble-bounce",
 			},
 			summary: {
-				availableAppliedActions: [
-					{ id: "stumble-bounce", label: "踉跄回弹" },
-					{ id: "thinking-tilt", label: "思考歪头" },
-					{ id: "soft-breath", label: "静息" },
-				],
 				selectedAppliedActionLabel: "踉跄回弹",
 				canSwitchAction: true,
 				hasRuntimeAction: true,
 			},
+		});
+		expect(working?.summary.availableAppliedActions).toContainEqual({
+			id: "stumble-bounce",
+			label: "踉跄回弹",
+		});
+		expect(working?.summary.availableAppliedActions).toContainEqual({
+			id: "panic-shake",
+			label: "害羞抖动",
 		});
 	});
 
@@ -580,15 +601,19 @@ describe("pet-action-editor-model", () => {
 					selectedAppliedActionId,
 				},
 				summary: {
-					availableAppliedActions: [
-						{ id: selectedAppliedActionId, label },
-						{ id: "soft-breath", label: "静息" },
-					],
 					selectedAppliedActionLabel: label,
 					canSwitchAction: true,
 					hasRuntimeAction: true,
 					previewRuntimePlaybackType: "once",
 				},
+			});
+			expect(expressionGroup.summary.availableAppliedActions).toContainEqual({
+				id: selectedAppliedActionId,
+				label,
+			});
+			expect(expressionGroup.summary.availableAppliedActions).toContainEqual({
+				id: "panic-shake",
+				label: "害羞抖动",
 			});
 		}
 		expect(getActionGroup("expression").summary.selectedAppliedActionEffectPresets).toContain(
@@ -596,7 +621,7 @@ describe("pet-action-editor-model", () => {
 		);
 	});
 
-	it("appends soft-breath as the only cross-group fallback template without changing the group default", () => {
+	it("keeps the group default while exposing cross-group templates", () => {
 		const model = createDesktopPetActionEditorModel({
 			appearanceSources: {},
 			actionGroupSettings: {},
@@ -610,14 +635,18 @@ describe("pet-action-editor-model", () => {
 				selectedAppliedActionId: "paw-tap",
 			},
 			summary: {
-				availableAppliedActions: [
-					{ id: "paw-tap", label: "爪爪轻点" },
-					{ id: "soft-breath", label: "静息" },
-				],
 				defaultAppliedActionId: "paw-tap",
 				selectedAppliedActionLabel: "爪爪轻点",
 				canSwitchAction: true,
 			},
+		});
+		expect(restPhone?.summary.availableAppliedActions).toContainEqual({
+			id: "paw-tap",
+			label: "爪爪轻点",
+		});
+		expect(restPhone?.summary.availableAppliedActions).toContainEqual({
+			id: "panic-shake",
+			label: "害羞抖动",
 		});
 	});
 
@@ -643,7 +672,6 @@ describe("pet-action-editor-model", () => {
 				selectedAppliedActionId: "stretch-pop",
 			},
 				summary: {
-					runtimeActionLabels: ["跳一跳", "静息"],
 					runtimeActionSummary: "当前模板：跳一跳",
 					selectedAppliedActionLabel: "跳一跳",
 					selectedTemplatePlaybackType: "once",
@@ -660,17 +688,21 @@ describe("pet-action-editor-model", () => {
 				selectedAppliedActionId: "smug-tilt",
 			},
 			summary: {
-				availableAppliedActions: [
-					{ id: "smug-tilt", label: "得意歪头" },
-					{ id: "panic-shake", label: "害羞抖动" },
-					{ id: "soft-breath", label: "静息" },
-				],
-				runtimeActionLabels: ["得意歪头", "害羞抖动", "静息"],
 				runtimeActionSummary: "当前模板：得意歪头",
 				selectedAppliedActionLabel: "得意歪头",
 				selectedTemplatePlaybackType: "loop",
 				selectedTemplatePlaybackLabel: "循环播放",
 			},
+		});
+		expect(tiptoeGroup?.summary.runtimeActionLabels).toContain("跳一跳");
+		expect(tiptoeGroup?.summary.runtimeActionLabels).toContain("害羞抖动");
+		expect(shyGroup?.summary.availableAppliedActions).toContainEqual({
+			id: "smug-tilt",
+			label: "得意歪头",
+		});
+		expect(shyGroup?.summary.availableAppliedActions).toContainEqual({
+			id: "panic-shake",
+			label: "害羞抖动",
 		});
 		expect(shyGroup?.summary.selectedAppliedActionEffectPresets).toContain(
 			"micro-tilt",
@@ -739,11 +771,14 @@ describe("pet-action-editor-model", () => {
 			},
 		});
 
-		expect(shyGroup?.summary.availableAppliedActions).toEqual([
-			{ id: "smug-tilt", label: "得意歪头" },
-			{ id: "panic-shake", label: "害羞抖动" },
-			{ id: "soft-breath", label: "静息" },
-		]);
+		expect(shyGroup?.summary.availableAppliedActions).toContainEqual({
+			id: "smug-tilt",
+			label: "得意歪头",
+		});
+		expect(shyGroup?.summary.availableAppliedActions).toContainEqual({
+			id: "panic-shake",
+			label: "害羞抖动",
+		});
 		expect(shyGroup?.summary.defaultAppliedActionId).toBe("smug-tilt");
 		expect(shyGroup?.editable.selectedAppliedActionId).toBe("panic-shake");
 		expect(shyGroup?.summary.runtimeSelectedAppliedActionId).toBe(
@@ -765,11 +800,14 @@ describe("pet-action-editor-model", () => {
 	it("exposes switchable action facts when multiple actions exist", () => {
 		const shyGroup = getActionGroup("feedback-shy");
 
-		expect(shyGroup?.summary.availableAppliedActions).toEqual([
-			{ id: "smug-tilt", label: "得意歪头" },
-			{ id: "panic-shake", label: "害羞抖动" },
-			{ id: "soft-breath", label: "静息" },
-		]);
+		expect(shyGroup?.summary.availableAppliedActions).toContainEqual({
+			id: "smug-tilt",
+			label: "得意歪头",
+		});
+		expect(shyGroup?.summary.availableAppliedActions).toContainEqual({
+			id: "panic-shake",
+			label: "害羞抖动",
+		});
 		expect(shyGroup?.summary.defaultAppliedActionId).toBe("smug-tilt");
 		expect(shyGroup?.editable.selectedAppliedActionId).toBe("smug-tilt");
 		expect(shyGroup?.summary.runtimeSelectedAppliedActionId).toBe("smug-tilt");

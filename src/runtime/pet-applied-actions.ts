@@ -155,15 +155,19 @@ export function getAppliedPetActionsForMode(mode: PetMode): PetAppliedPetAction[
 	return [...slotLocalActions, globalIdleFallback];
 }
 
-export function getFreeActivityActionTemplateCatalog(): PetAppliedPetAction[] {
+export function getRuntimeActionTemplateCatalog(): PetAppliedPetAction[] {
 	return [...PET_APPLIED_PET_ACTIONS];
+}
+
+export function getFreeActivityActionTemplateCatalog(): PetAppliedPetAction[] {
+	return getRuntimeActionTemplateCatalog();
 }
 
 export function adaptAppliedPetActionForMode(
 	reviewActionId: string,
 	mode: PetMode,
 ): PetAppliedPetAction | null {
-	const actionTemplate = getFreeActivityActionTemplateCatalog().find(
+	const actionTemplate = getRuntimeActionTemplateCatalog().find(
 		(action) => action.reviewActionId === reviewActionId,
 	);
 

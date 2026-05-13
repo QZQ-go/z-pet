@@ -2,7 +2,7 @@ import type { PetVisualSlot } from "../asset-store/pet-appearance";
 import {
 	adaptAppliedPetActionForMode,
 	getAppliedPetActionsForMode,
-	getFreeActivityActionTemplateCatalog,
+	getRuntimeActionTemplateCatalog,
 	type PetAppliedPetAction,
 	resolveDefaultAppliedActionIdForMode,
 } from "../runtime/pet-applied-actions";
@@ -345,8 +345,8 @@ const ACTION_EDITOR_ACTION_GROUP_SLOT_BY_ID = Object.fromEntries(
 	]),
 ) as Record<PetActionEditorActionGroupId, PetVisualSlot>;
 
-const APPROVED_CREATED_ACTION_GROUP_STATE_GROUP_ID: PetActionEditorStateGroupId =
-	"free-activity";
+const CREATED_ACTION_GROUP_STATE_GROUP_INSERTION_ORDER =
+	ACTION_EDITOR_STATE_GROUP_IDS.filter((stateGroupId) => stateGroupId !== "idle");
 
 const PROTECTED_ACTION_EDITOR_ACTION_GROUP_IDS = new Set<string>(
 	ACTION_EDITOR_ACTION_GROUP_DEFINITIONS
@@ -399,7 +399,8 @@ export function createDefaultPetActionEditorSuiteActionGroups({
 			isRemovableBuiltInActionEditorActionGroupId(id),
 		),
 	);
-	const builtInActionGroups = ACTION_EDITOR_ACTION_GROUP_DEFINITIONS
+	const builtInActionGroups: PetActionEditorSuiteActionGroupInput[] =
+		ACTION_EDITOR_ACTION_GROUP_DEFINITIONS
 		.filter((definition) => !removedActionGroupIds.has(definition.id))
 		.map((definition) => {
 			const setting = actionGroupSettings[definition.visualSlot];
@@ -421,38 +422,27 @@ export function createDefaultPetActionEditorSuiteActionGroups({
 	const idleGroupCount = builtInActionGroups.filter(
 		(actionGroup) => actionGroup.stateGroupId === "idle",
 	).length;
-	const firstFreeActivityGroupIndex = builtInActionGroups.findIndex(
-		(actionGroup) => actionGroup.stateGroupId === APPROVED_CREATED_ACTION_GROUP_STATE_GROUP_ID,
-	);
-	const freeActivityGroupCount = builtInActionGroups.filter(
-		(actionGroup) => actionGroup.stateGroupId === APPROVED_CREATED_ACTION_GROUP_STATE_GROUP_ID,
-	).length;
 
 	if (approvedCreatedActionGroups.length === 0) {
 		return builtInActionGroups;
 	}
 
-	const insertionIndex =
-		firstFreeActivityGroupIndex === -1 || freeActivityGroupCount === 0
-			? idleGroupCount
-			: firstFreeActivityGroupIndex + freeActivityGroupCount;
-	return [
-		...builtInActionGroups.slice(0, insertionIndex),
-		...approvedCreatedActionGroups,
-		...builtInActionGroups.slice(insertionIndex),
-	];
+	return insertCreatedActionGroupsByStateGroup(
+		builtInActionGroups,
+		approvedCreatedActionGroups,
+		idleGroupCount,
+		(actionGroup) => actionGroup.stateGroupId,
+	);
 }
 
 function isApprovedCreatedActionGroup(
 	createdActionGroup: PetActionEditorCreatedActionGroupInput,
 ): boolean {
 	return (
-		createdActionGroup.stateGroupId ===
-			APPROVED_CREATED_ACTION_GROUP_STATE_GROUP_ID &&
+		createdActionGroup.stateGroupId !== "idle" &&
 		ACTION_EDITOR_ACTION_GROUP_DEFINITIONS.some(
 			(definition) =>
-				definition.behaviorState ===
-					APPROVED_CREATED_ACTION_GROUP_STATE_GROUP_ID &&
+				definition.behaviorState === createdActionGroup.stateGroupId &&
 				definition.visualSlot === createdActionGroup.visualSlot,
 		)
 	);
@@ -463,8 +453,7 @@ function createCreatedActionGroupDefinition(
 ): PetActionEditorActionGroupDefinition {
 	const template = ACTION_EDITOR_ACTION_GROUP_DEFINITIONS.find(
 		(definition) =>
-			definition.behaviorState ===
-				APPROVED_CREATED_ACTION_GROUP_STATE_GROUP_ID &&
+			definition.behaviorState === createdActionGroup.stateGroupId &&
 			definition.visualSlot === createdActionGroup.visualSlot,
 	);
 
@@ -501,7 +490,7 @@ function createCreatedActionEditorActionGroup(
 		createdActionGroup.visualSlot,
 		definition,
 		editableProjection,
-		{ useFreeActivityTemplateCatalog: true },
+		{ useRuntimeActionTemplateCatalog: true },
 	);
 	const editable = {
 		...editableProjection,
@@ -525,7 +514,7 @@ function createCreatedActionEditorActionGroup(
 		summary,
 		authoringPolicy: createActionGroupAuthoringPolicy(definition, {
 			source: "user",
-			useFreeActivityTemplateCatalog: true,
+			useRuntimeActionTemplateCatalog: true,
 		}),
 		source: "user",
 	};
@@ -652,10 +641,11 @@ function createActionGroupSummary(
 	slot: PetVisualSlot,
 	definition: PetActionEditorActionGroupDefinition,
 	editable: PetActionEditorActionGroupEditableProjection,
-	options: { useFreeActivityTemplateCatalog?: boolean } = {},
+	options: { useRuntimeActionTemplateCatalog?: boolean } = {},
 ): PetActionEditorActionGroupSummary {
-	const appliedActions = options.useFreeActivityTemplateCatalog
-		? getFreeActivityActionTemplateCatalog()
+	const appliedActions =
+		options.useRuntimeActionTemplateCatalog || definition.behaviorState !== "idle"
+		? getRuntimeActionTemplateCatalog()
 				.map((action) =>
 					adaptAppliedPetActionForMode(action.reviewActionId, slot),
 				)
@@ -744,7 +734,7 @@ function createActionGroupAuthoringPolicy(
 	definition: PetActionEditorActionGroupDefinition,
 	options: {
 		source?: "user";
-		useFreeActivityTemplateCatalog?: boolean;
+		useRuntimeActionTemplateCatalog?: boolean;
 	} = {},
 ): PetActionGroupAuthoringPolicy {
 	if (definition.behaviorState === "idle" || definition.isFallbackAnchor) {
@@ -767,10 +757,44 @@ function createActionGroupAuthoringPolicy(
 			options.source === "user" ||
 			isRemovableBuiltInActionEditorActionGroupId(definition.id),
 		canBindToTriggers: true,
-		templateCatalogScope: options.useFreeActivityTemplateCatalog
-			? "all-runtime-templates"
-			: "compatible-runtime-templates",
+		templateCatalogScope: "all-runtime-templates",
 	};
+}
+
+function insertCreatedActionGroupsByStateGroup<T>(
+	builtInActionGroups: readonly T[],
+	createdActionGroups: readonly T[],
+	idleGroupCount: number,
+	resolveStateGroupId: (actionGroup: T) => PetActionEditorStateGroupId,
+): T[] {
+	let nextActionGroups = [...builtInActionGroups];
+
+	for (const stateGroupId of CREATED_ACTION_GROUP_STATE_GROUP_INSERTION_ORDER) {
+		const createdForStateGroup = createdActionGroups.filter(
+			(actionGroup) => resolveStateGroupId(actionGroup) === stateGroupId,
+		);
+
+		if (createdForStateGroup.length === 0) {
+			continue;
+		}
+
+		let lastBuiltInIndex = -1;
+		for (let index = nextActionGroups.length - 1; index >= 0; index -= 1) {
+			if (resolveStateGroupId(nextActionGroups[index]) === stateGroupId) {
+				lastBuiltInIndex = index;
+				break;
+			}
+		}
+		const insertionIndex =
+			lastBuiltInIndex === -1 ? idleGroupCount : lastBuiltInIndex + 1;
+		nextActionGroups = [
+			...nextActionGroups.slice(0, insertionIndex),
+			...createdForStateGroup,
+			...nextActionGroups.slice(insertionIndex),
+		];
+	}
+
+	return nextActionGroups;
 }
 
 function createActionEditorActionGroup(
@@ -850,16 +874,6 @@ export function createDesktopPetActionEditorModel({
 				actionGroupSettings,
 			),
 	);
-	const firstFreeActivityGroupIndex =
-		visibleActionGroupDefinitions.findIndex(
-			(definition) =>
-				definition.behaviorState ===
-				APPROVED_CREATED_ACTION_GROUP_STATE_GROUP_ID,
-		);
-	const freeActivityGroupCount = visibleActionGroupDefinitions.filter(
-		(definition) =>
-			definition.behaviorState === APPROVED_CREATED_ACTION_GROUP_STATE_GROUP_ID,
-	).length;
 	const idleGroupCount = visibleActionGroupDefinitions.filter(
 		(definition) => definition.behaviorState === "idle",
 	).length;
@@ -878,16 +892,12 @@ export function createDesktopPetActionEditorModel({
 		};
 	}
 
-	const insertionIndex =
-		firstFreeActivityGroupIndex === -1 || freeActivityGroupCount === 0
-			? idleGroupCount
-			: firstFreeActivityGroupIndex + freeActivityGroupCount;
-
 	return {
-		actionGroups: [
-			...builtInActionGroups.slice(0, insertionIndex),
-			...approvedCreatedActionGroups,
-			...builtInActionGroups.slice(insertionIndex),
-		],
+		actionGroups: insertCreatedActionGroupsByStateGroup(
+			builtInActionGroups,
+			approvedCreatedActionGroups,
+			idleGroupCount,
+			(actionGroup) => actionGroup.definition.behaviorState,
+		),
 	};
 }

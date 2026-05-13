@@ -14,6 +14,7 @@ import {
 	clampRestDurationMs,
 	type PetGalleryItem,
 	type PetPreferences,
+	type PetTriggerToken,
 	savePetPreferences,
 } from "../state/pet-preferences";
 import type { PetPreferencesService } from "../state/pet-preferences-service";
@@ -397,6 +398,11 @@ export function mountActionEditorPanelInteractions({
 				"[data-action-editor-action-group-menu-action]",
 			),
 		);
+		const triggerBindingSelects = Array.from(
+			root.querySelectorAll<HTMLSelectElement>(
+				"[data-action-editor-trigger-binding]",
+			),
+		);
 
 		mountActionEditorActionGroupListInteractions({
 			root,
@@ -570,6 +576,39 @@ export function mountActionEditorPanelInteractions({
 					message:
 						actionTemplateSelect.selectedOptions[0]?.textContent?.trim() ??
 						actionGroupTitle,
+					tone: "success",
+				});
+			});
+		});
+
+		triggerBindingSelects.forEach((select) => {
+			select.addEventListener("change", () => {
+				const token = select.dataset
+					.actionEditorTriggerBinding as PetTriggerToken | undefined;
+
+				if (!token) {
+					return;
+				}
+
+				const selectedActionGroupId = select.value.trim() || null;
+				applyLocalPreferenceUpdate(() => {
+					const preferences = getPreferences();
+					const nextPreferences = {
+						...preferences,
+						triggerBindings: {
+							...preferences.triggerBindings,
+							[token]: selectedActionGroupId,
+						},
+					};
+
+					savePetPreferences(preferencesStorage, nextPreferences);
+					return nextPreferences;
+				});
+				syncMarkup();
+				toastController.show({
+					title: "触发映射已保存",
+					message:
+						select.selectedOptions[0]?.textContent?.trim() ?? "无响应",
 					tone: "success",
 				});
 			});

@@ -150,6 +150,69 @@ describe("action-editor-panel", () => {
 		expect(root.textContent).toContain("当前模板：害羞抖动");
 	});
 
+	it("renders and persists suite trigger bindings from the action editor list", () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+
+		openActionEditorAssetsPanel(root);
+
+		const headBindingSelect = root.querySelector<HTMLSelectElement>(
+			'[data-action-editor-trigger-binding="pet-click.head"]',
+		);
+		const bodyBindingSelect = root.querySelector<HTMLSelectElement>(
+			'[data-action-editor-trigger-binding="pet-click.body"]',
+		);
+		const contextMenuBindingSelect = root.querySelector<HTMLSelectElement>(
+			'[data-action-editor-trigger-binding="context-menu.feedback"]',
+		);
+
+		if (!headBindingSelect || !bodyBindingSelect || !contextMenuBindingSelect) {
+			throw new Error("Expected action editor trigger binding controls to mount");
+		}
+
+		expect(headBindingSelect.value).toBe("feedback-head-pat");
+		expect(bodyBindingSelect.value).toBe("feedback-shy");
+		expect(contextMenuBindingSelect.value).toBe("feedback-phone-call");
+		expect(Array.from(headBindingSelect.options).map((option) => option.value)).toContain(
+			"expression-happy",
+		);
+
+		headBindingSelect.value = "expression-happy";
+		headBindingSelect.dispatchEvent(new Event("change", { bubbles: true }));
+
+		expect(loadPetPreferences(storage).triggerBindings["pet-click.head"]).toBe(
+			"expression-happy",
+		);
+		expect(
+			loadPetPreferences(storage).suiteLibrary.suites[0]?.triggerBindings?.[
+				"pet-click.head"
+			],
+		).toBe("expression-happy");
+		expect(toastControllerShowMock).toHaveBeenCalledWith({
+			title: "触发映射已保存",
+			message: "开心表情组",
+			tone: "success",
+		});
+
+		const nextHeadBindingSelect = root.querySelector<HTMLSelectElement>(
+			'[data-action-editor-trigger-binding="pet-click.head"]',
+		);
+
+		if (!nextHeadBindingSelect) {
+			throw new Error("Expected remounted trigger binding control");
+		}
+
+		nextHeadBindingSelect.value = "";
+		nextHeadBindingSelect.dispatchEvent(new Event("change", { bubbles: true }));
+
+		expect(loadPetPreferences(storage).triggerBindings["pet-click.head"]).toBeNull();
+	});
+
 	it("returns from the actionEditor picker child page to the flat actionEditor action list", () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();

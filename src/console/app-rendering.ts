@@ -17,6 +17,7 @@ import {
 import type { BundledSystemGalleryItem } from "../asset-store/pet-bundled-assets";
 import { collectGalleryAssetUsage } from "../gallery/pet-gallery-usage";
 import type { PetSuiteLibrary } from "../state/pet-preferences";
+import type { PetTriggerBindings } from "../state/pet-trigger-bindings";
 import {
 	renderActionEditorActionCardList,
 	renderActionEditorPickerPage,
@@ -64,6 +65,7 @@ export interface RenderConsoleMarkupOptions {
 	actionGroups?: PetActionEditorSuiteActionGroupInput[];
 	createdActionGroups: PetActionEditorCreatedActionGroupInput[];
 	removedActionEditorActionGroupIds: string[];
+	triggerBindings: PetTriggerBindings;
 	activeSection: PetConsoleSection;
 	openGalleryMenuId: string | null;
 	openSuiteMenuId: string | null;
@@ -101,6 +103,7 @@ export function renderConsoleMarkup({
 	actionGroups,
 	createdActionGroups,
 	removedActionEditorActionGroupIds,
+	triggerBindings,
 	bundledGalleryItems,
 	gallerySystemItemNames,
 	suiteLibrary,
@@ -270,9 +273,10 @@ export function renderConsoleMarkup({
 												],
 												draft: customActionGroupDraft,
 											})
-										: renderActionEditorActionCardList({
+											: renderActionEditorActionCardList({
 												actionGroups: actionEditorModel.actionGroups,
 												appearance,
+												triggerBindings,
 												activeFilter: activeActionEditorActionGroupFilter,
 												activePage: activeActionEditorActionGroupPage,
 												openMenuId: openActionGroupMenuId,

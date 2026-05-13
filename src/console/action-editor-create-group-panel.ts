@@ -2,6 +2,7 @@ import {
 	createDefaultPetActionEditorSuiteActionGroups,
 	type PetActionEditorActionGroup,
 	type PetActionEditorCreatedActionGroupInput,
+	type PetActionEditorStateGroupId,
 	type PetActionGroupSetting,
 } from "../suite/pet-action-editor-model";
 import type { PetVisualSlot } from "../asset-store/pet-appearance";
@@ -88,6 +89,7 @@ function createDefaultCustomActionGroupDraft({
 		actionGroupSettings,
 	);
 	const initialActionGroup = slotOptions[0];
+	const stateGroupId = initialActionGroup?.definition.behaviorState ?? "free-activity";
 	const visualSlot = initialActionGroup?.slot ?? "rest-phone";
 	const initialImageItem = createPickerCatalog().allItems[0] ?? null;
 	const selectedAppliedActionId =
@@ -99,6 +101,7 @@ function createDefaultCustomActionGroupDraft({
 		name: initialActionGroup
 			? `${initialActionGroup.definition.name} 副本`
 			: "新增动作组",
+		stateGroupId,
 		visualSlot,
 		imageItemId: initialImageItem?.id ?? null,
 		imageSrc: initialImageItem?.src ?? "",
@@ -213,11 +216,22 @@ export function mountActionEditorCreateGroupPanelInteractions({
 
 		const resolveSelectedActionGroup =
 			(): PetActionEditorActionGroup | null => {
+				const selectedStateGroupId =
+					(state.customActionGroupDraft?.stateGroupId ??
+						stateGroupSelect.value) as PetActionEditorStateGroupId;
 				const selectedSlot =
 					state.customActionGroupDraft?.visualSlot ?? slotOptions[0]?.slot;
+				const selectedSlotOptions = getCustomActionGroupSlotOptions(
+					actionGroups,
+					actionGroupSettings,
+					selectedStateGroupId,
+				);
 
 				return (
-					slotOptions.find((actionGroup) => actionGroup.slot === selectedSlot) ??
+					selectedSlotOptions.find(
+						(actionGroup) => actionGroup.slot === selectedSlot,
+					) ??
+					selectedSlotOptions[0] ??
 					null
 				);
 			};
@@ -249,6 +263,7 @@ export function mountActionEditorCreateGroupPanelInteractions({
 					name:
 						nameInput.value.trim() ||
 						`${selectedActionGroup.definition.name} 副本`,
+					stateGroupId: selectedActionGroup.definition.behaviorState,
 					visualSlot: selectedActionGroup.slot,
 					durationMs: clampRestDurationMs(Number(durationInput.value)),
 					selectedAppliedActionId,
@@ -264,6 +279,59 @@ export function mountActionEditorCreateGroupPanelInteractions({
 			syncCustomActionGroupDraftFromControls();
 			syncMarkup();
 		});
+		stateGroupSelect.addEventListener("change", () => {
+			const selectedStateGroupId =
+				stateGroupSelect.value as PetActionEditorStateGroupId;
+			const selectedSlotOptions = getCustomActionGroupSlotOptions(
+				actionGroups,
+				actionGroupSettings,
+				selectedStateGroupId,
+			);
+			const selectedActionGroup = selectedSlotOptions[0];
+
+			if (!selectedActionGroup) {
+				return;
+			}
+
+			const existingDraft = state.customActionGroupDraft ?? createDefaultDraft();
+			state.customActionGroupDraft = {
+				...existingDraft,
+				name: `${selectedActionGroup.definition.name} 副本`,
+				stateGroupId: selectedActionGroup.definition.behaviorState,
+				visualSlot: selectedActionGroup.slot,
+				durationMs: selectedActionGroup.editable.durationMs,
+				selectedAppliedActionId:
+					selectedActionGroup.editable.selectedAppliedActionId ??
+					getFreeActivityActionTemplateCatalog()[0]?.reviewActionId ??
+					null,
+			};
+			syncMarkup();
+		});
+		root
+			.querySelector<HTMLSelectElement>(
+				"[data-action-editor-create-group-slot]",
+			)
+			?.addEventListener("change", (event) => {
+				const selectedSlot = (event.currentTarget as HTMLSelectElement)
+					.value as PetVisualSlot;
+				const selectedActionGroup =
+					slotOptions.find((actionGroup) => actionGroup.slot === selectedSlot) ??
+					null;
+
+				if (!selectedActionGroup) {
+					return;
+				}
+
+				const existingDraft = state.customActionGroupDraft ?? createDefaultDraft();
+				state.customActionGroupDraft = {
+					...existingDraft,
+					name: nameInput.value.trim() || `${selectedActionGroup.definition.name} 副本`,
+					stateGroupId: selectedActionGroup.definition.behaviorState,
+					visualSlot: selectedActionGroup.slot,
+					durationMs: clampRestDurationMs(Number(durationInput.value)),
+				};
+				syncMarkup();
+			});
 		imagePreviewTrigger.addEventListener("click", () => {
 			if (!syncCustomActionGroupDraftFromControls()) {
 				return;
@@ -300,7 +368,7 @@ export function mountActionEditorCreateGroupPanelInteractions({
 				{
 					id: createActionEditorCreatedActionGroupId(),
 					name: draft.name,
-					stateGroupId: "free-activity",
+					stateGroupId: draft.stateGroupId,
 					visualSlot: draft.visualSlot,
 					...(draft.assetRef ? { assetRef: draft.assetRef } : {}),
 					imageSrc: draft.imageSrc,

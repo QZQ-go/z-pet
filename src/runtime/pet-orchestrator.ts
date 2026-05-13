@@ -6,7 +6,7 @@ import {
 	type PetAppliedPetAction,
 } from './pet-applied-actions';
 import type { PetRuntimeActionGroupMode } from './pet-runtime-contract';
-import { getMainlineMode, isRestMode, type PetMainlineMode, type PetMode } from './pet-state';
+import { getMainlineMode, type PetMainlineMode, type PetMode } from './pet-state';
 
 export type PetOrchestratorIntent =
   | { type: 'toggle-working' }
@@ -54,10 +54,10 @@ export function createPetOrchestrator({
 		const preferredAppliedActionId = preferredAppliedActionIds[nextMode] ?? null;
 
 		if (preferredAppliedActionId !== null) {
-			return (isRestMode(nextMode)
-				? adaptAppliedPetActionForMode(preferredAppliedActionId, nextMode)
-				: null) ??
-				getAppliedPetActionForMode(nextMode, preferredAppliedActionId);
+			return (
+				adaptAppliedPetActionForMode(preferredAppliedActionId, nextMode) ??
+				getAppliedPetActionForMode(nextMode, preferredAppliedActionId)
+			);
 		}
 
 		const candidates = getSlotLocalAppliedPetActionsForMode(nextMode);

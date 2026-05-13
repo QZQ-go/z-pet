@@ -46,6 +46,7 @@ export function createConsoleRenderModel({
 		createdActionGroups: preferences.createdActionGroups,
 		removedActionEditorActionGroupIds:
 			preferences.removedActionEditorActionGroupIds ?? [],
+		triggerBindings: preferences.triggerBindings,
 		traitsDraft: preferencesState.getTraitsDraft(),
 		aiSettings: aiState.aiSettings,
 		aiSettingsFormDraft: aiState.aiSettingsFormDraft,

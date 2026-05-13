@@ -18,6 +18,8 @@ import {
 	type PetActionEffectPreset,
 } from "../runtime/pet-motion-contract";
 import {
+	type PetTriggerBindings,
+	type PetTriggerToken,
 	type PetGalleryItem,
 	type PetPreferences,
 	type SuiteAssetRef,
@@ -32,6 +34,7 @@ import { escapeHtml, formatDuration } from "./rendering";
 
 export interface CustomActionGroupDraft {
 	name: string;
+	stateGroupId: PetActionEditorStateGroupId;
 	visualSlot: PetVisualSlot;
 	imageItemId: string | null;
 	assetRef?: SuiteAssetRef;
@@ -945,27 +948,20 @@ export function createActionEditorCreatedActionGroupId(): string {
 }
 
 export function getCustomActionGroupSlotOptions(
-	actionGroups: readonly PetActionEditorActionGroup[],
+	_actionGroups: readonly PetActionEditorActionGroup[],
 	actionGroupSettings: Partial<
 		Record<PetVisualSlot, PetActionGroupSetting>
 	> = {},
+	stateGroupId?: PetActionEditorStateGroupId,
 ): PetActionEditorActionGroup[] {
-	const slotOptions = actionGroups.filter(
-		(actionGroup) =>
-			actionGroup.definition.behaviorState === "free-activity" &&
-			actionGroup.source !== "user",
-	);
-
-	if (slotOptions.length > 0) {
-		return slotOptions;
-	}
-
 	return createDesktopPetActionEditorModel({
 		appearanceSources: {},
 		actionGroupSettings,
 	}).actionGroups.filter(
 		(actionGroup) =>
-			actionGroup.definition.behaviorState === "free-activity" &&
+			actionGroup.definition.behaviorState !== "idle" &&
+			(!stateGroupId ||
+				actionGroup.definition.behaviorState === stateGroupId) &&
 			actionGroup.source !== "user",
 	);
 }
@@ -999,19 +995,31 @@ export function renderCustomActionGroupForm({
 		actionGroups,
 		actionGroupSettings,
 	);
+	const stateGroupOptions = createCustomActionGroupStateGroupOptions(slotOptions);
+	const initialStateGroupId =
+		draft?.stateGroupId ??
+		stateGroupOptions[0]?.value ??
+		"free-activity";
+	const visibleSlotOptions = getCustomActionGroupSlotOptions(
+		actionGroups,
+		actionGroupSettings,
+		initialStateGroupId,
+	);
 	const initialActionGroup = slotOptions[0];
 	const initialSlot =
-		draft?.visualSlot ?? initialActionGroup?.slot ?? "rest-phone";
+		draft?.visualSlot ??
+		visibleSlotOptions[0]?.slot ??
+		initialActionGroup?.slot ??
+		"rest-phone";
+	const initialSlotActionGroup =
+		visibleSlotOptions.find((actionGroup) => actionGroup.slot === initialSlot) ??
+		visibleSlotOptions[0] ??
+		initialActionGroup;
 	const initialName =
 		draft?.name ??
-		(initialActionGroup
-			? `${initialActionGroup.definition.name} 副本`
+		(initialSlotActionGroup
+			? `${initialSlotActionGroup.definition.name} 副本`
 			: "新增动作组");
-	const stateGroupOptions = [
-		{ value: "free-activity", label: "自由活动", disabled: false },
-		{ value: "expression", label: "表情", disabled: true },
-		{ value: "user-feedback", label: "用户反馈", disabled: true },
-	];
 	const initialImageSrc = draft?.imageSrc ?? imageItems[0]?.src ?? "";
 	const selectedImageItem = imageItems.find(
 		(item) => item.src === initialImageSrc,
@@ -1023,7 +1031,7 @@ export function renderCustomActionGroupForm({
 		: "默认图片";
 	const initialSelectedAppliedActionId =
 		draft?.selectedAppliedActionId ??
-		initialActionGroup?.editable.selectedAppliedActionId ??
+		initialSlotActionGroup?.editable.selectedAppliedActionId ??
 		getFreeActivityActionTemplateCatalog()[0]?.reviewActionId ??
 		null;
 	const initialPreviewAction =
@@ -1042,7 +1050,7 @@ export function renderCustomActionGroupForm({
 				<div class="pet-console-section__heading">
 					<p class="pet-console-section__eyebrow">Add Action Group</p>
 					<h3>增加动作组</h3>
-					<p class="pet-console-section__caption">为自由活动添加一个全新的动作组；素材、模板和时长会保存到这条用户动作组记录中。</p>
+					<p class="pet-console-section__caption">添加一个非静息动作组；素材、模板和时长会保存到这条用户动作组记录中。</p>
 				</div>
 			</div>
 			<div class="pet-action-editor-create-group-page__body" data-action-editor-create-group-layout>
@@ -1080,16 +1088,31 @@ export function renderCustomActionGroupForm({
 						<div class="pet-console-field__header">
 							<span class="pet-console-field__title">归属状态组</span>
 						</div>
-						<select id="action-editor-create-group-state-group" class="pet-action-editor-action-card__select" data-action-editor-create-group-state-group disabled>
+						<select id="action-editor-create-group-state-group" class="pet-action-editor-action-card__select" data-action-editor-create-group-state-group>
 							${stateGroupOptions
 								.map((option) =>
 									`
-										<option value="${escapeHtml(option.value)}"${option.value === "free-activity" ? " selected" : ""}${option.disabled ? " disabled" : ""}>${escapeHtml(option.label)}</option>
+										<option value="${escapeHtml(option.value)}"${option.value === initialStateGroupId ? " selected" : ""}>${escapeHtml(option.label)}</option>
 									`.trim(),
 								)
 								.join("")}
 						</select>
-						<span class="pet-console-field__hint">当前只能添加到自由活动；表情、用户反馈等状态组暂未开放新增动作组。</span>
+						<span class="pet-console-field__hint">静息状态组作为系统兜底，不参与新增。</span>
+					</label>
+					<label class="pet-console-field" for="action-editor-create-group-slot">
+						<div class="pet-console-field__header">
+							<span class="pet-console-field__title">基准动作槽位</span>
+						</div>
+						<select id="action-editor-create-group-slot" class="pet-action-editor-action-card__select" data-action-editor-create-group-slot>
+							${visibleSlotOptions
+								.map((actionGroup) =>
+									`
+										<option value="${escapeHtml(actionGroup.slot)}"${actionGroup.slot === initialSlot ? " selected" : ""}>${escapeHtml(actionGroup.definition.name)}</option>
+									`.trim(),
+								)
+								.join("")}
+						</select>
+						<span class="pet-console-field__hint">新动作组会复用这个槽位的运行时语义，但拥有自己的图片、模板和时长。</span>
 					</label>
 					<label class="pet-console-field" for="action-editor-create-group-template">
 						<div class="pet-console-field__header">
@@ -1116,6 +1139,27 @@ export function renderCustomActionGroupForm({
 			</div>
 		</form>
 	`.trim();
+}
+
+function createCustomActionGroupStateGroupOptions(
+	slotOptions: readonly PetActionEditorActionGroup[],
+): Array<{ value: PetActionEditorStateGroupId; label: string }> {
+	const options: Array<{ value: PetActionEditorStateGroupId; label: string }> = [];
+
+	for (const actionGroup of slotOptions) {
+		const value = actionGroup.definition.behaviorState;
+
+		if (options.some((option) => option.value === value)) {
+			continue;
+		}
+
+		options.push({
+			value,
+			label: actionGroup.definition.stateGroupTag,
+		});
+	}
+
+	return options;
 }
 
 export function formatActionEditorActionSummaryMeta({
@@ -1311,12 +1355,14 @@ function renderActionEditorActionGroupListToolbar({
 export function renderActionEditorActionCardList({
 	actionGroups,
 	appearance,
+	triggerBindings,
 	activeFilter,
 	activePage,
 	openMenuId,
 }: {
 	actionGroups: readonly PetActionEditorActionGroup[];
 	appearance: PetAppearanceConfig;
+	triggerBindings: PetTriggerBindings;
 	activeFilter: PetActionEditorActionGroupFilter;
 	activePage: number;
 	openMenuId: string | null;
@@ -1352,6 +1398,10 @@ export function renderActionEditorActionCardList({
 			actionGroups,
 			activeFilter,
 			activePage,
+		})}
+		${renderActionEditorTriggerBindingsPanel({
+			actionGroups,
+			triggerBindings,
 		})}
 		<div class="pet-action-editor-action-card-list" aria-label="Action Editor action groups">
 			${actionGroups
@@ -1489,5 +1539,63 @@ export function renderActionEditorActionCardList({
 				})
 				.join("")}
 		</div>
+	`.trim();
+}
+
+const ACTION_EDITOR_RUNTIME_TRIGGER_TOKENS = [
+	{
+		token: "pet-click.head",
+		label: "点击头部",
+	},
+	{
+		token: "pet-click.body",
+		label: "点击身体",
+	},
+	{
+		token: "context-menu.feedback",
+		label: "右键菜单反馈",
+	},
+] as const satisfies ReadonlyArray<{ token: PetTriggerToken; label: string }>;
+
+function renderActionEditorTriggerBindingsPanel({
+	actionGroups,
+	triggerBindings,
+}: {
+	actionGroups: readonly PetActionEditorActionGroup[];
+	triggerBindings: PetTriggerBindings;
+}): string {
+	const bindableActionGroups = actionGroups.filter(
+		(actionGroup) => actionGroup.authoringPolicy?.canBindToTriggers ?? true,
+	);
+
+	return `
+		<section class="pet-action-editor-trigger-bindings" data-action-editor-trigger-bindings aria-label="触发映射">
+			${ACTION_EDITOR_RUNTIME_TRIGGER_TOKENS.map(({ token, label }) => {
+				const currentActionGroupId = triggerBindings[token] ?? "";
+				const currentActionGroup = bindableActionGroups.find(
+					(actionGroup) => actionGroup.id === currentActionGroupId,
+				);
+				const currentLabel = currentActionGroup?.definition.name ?? "无响应";
+
+				return `
+					<label class="pet-console-field pet-action-editor-trigger-bindings__field" data-action-editor-trigger-binding-row="${token}" for="action-editor-trigger-binding-${token}">
+						<div class="pet-console-field__header">
+							<span class="pet-console-field__title">${label}</span>
+							<output data-action-editor-trigger-binding-summary="${token}">${escapeHtml(currentLabel)}</output>
+						</div>
+						<select id="action-editor-trigger-binding-${token}" class="pet-action-editor-action-card__select" data-action-editor-trigger-binding="${token}" data-action-editor-trigger-binding-current="${escapeHtml(currentActionGroupId)}">
+							<option value=""${currentActionGroupId === "" ? " selected" : ""}>无响应</option>
+							${bindableActionGroups
+								.map(
+									(actionGroup) =>
+										`<option value="${escapeHtml(actionGroup.id)}"${actionGroup.id === currentActionGroupId ? " selected" : ""}>${escapeHtml(actionGroup.definition.name)}</option>`,
+								)
+								.join("")}
+						</select>
+						<span class="pet-console-field__hint">保存到当前桌宠套组；指向已删除动作组时会自动变成无响应。</span>
+					</label>
+				`;
+			}).join("")}
+		</section>
 	`.trim();
 }

@@ -253,7 +253,7 @@ describe('createPetOrchestrator', () => {
 		expect(orchestrator.getMode()).toBe('rest-phone');
 	});
 
-	it('keeps non-rest selected templates slot-local instead of adapting arbitrary templates', () => {
+	it('adapts non-rest selected templates through the runtime template adapter', () => {
 		const orchestrator = createPetOrchestrator({
 			initialMode: 'idle',
 			selectedAppliedActionIds: { working: 'panic-shake' },
@@ -266,9 +266,9 @@ describe('createPetOrchestrator', () => {
 			animateFlip: true,
 			returnTo: null,
 			appliedAction: expect.objectContaining({
-				reviewActionId: 'stumble-bounce',
+				reviewActionId: 'panic-shake',
 				mode: 'working',
-				label: '踉跄回弹',
+				label: '害羞抖动',
 			}),
 		});
 	});
