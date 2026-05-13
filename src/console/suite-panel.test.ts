@@ -39,7 +39,7 @@ describe("suite-panel", () => {
 		window.history.replaceState({}, "", "http://localhost:3000/");
 	});
 
-	it("shows the suite delete menu only for deletable suites", () => {
+	it("shows suite management actions from suite policy", () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
 		seedTwoSuitePreferences(storage);
@@ -61,7 +61,21 @@ describe("suite-panel", () => {
 			throw new Error("Expected both suite cards to mount");
 		}
 
-		expect(defaultCard.querySelector("[data-suite-menu-trigger]")).toBeNull();
+		const defaultTrigger = defaultCard.querySelector<HTMLButtonElement>(
+			'[data-suite-menu-trigger="default-suite"]',
+		);
+		if (!defaultTrigger) {
+			throw new Error("Expected template-seeded suite menu controls to mount");
+		}
+
+		defaultTrigger.click();
+
+		expect(
+			defaultCard.querySelector('[data-suite-action="reset-from-template"]')?.textContent?.trim(),
+		).toBe("恢复默认");
+		expect(
+			defaultCard.querySelector('[data-suite-action="delete"]')?.textContent?.trim(),
+		).toBe("删除套组");
 
 		const trigger = bunnyCard.querySelector<HTMLButtonElement>(
 			'[data-suite-menu-trigger="suite-bunny"]',
@@ -86,6 +100,70 @@ describe("suite-panel", () => {
 		).toBe("删除套组");
 	});
 
+	it("resets the active template-seeded suite from the suite panel", async () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		seedTwoSuitePreferences(storage);
+		let preferences = loadPetPreferences(storage);
+		preferences = {
+			...preferences,
+			restConfig: {
+				...DEFAULT_PET_REST_CONFIG,
+				idleRestDelayMs: 15_000,
+			},
+			appearanceSources: {
+				idle: "data:image/png;base64,custom-idle",
+			},
+			suiteLibrary: {
+				...preferences.suiteLibrary,
+				suites: preferences.suiteLibrary.suites.map((suite) =>
+					suite.id === "default-suite"
+						? {
+							...suite,
+							restConfig: {
+								...DEFAULT_PET_REST_CONFIG,
+								idleRestDelayMs: 15_000,
+							},
+							appearanceSources: {
+								idle: "data:image/png;base64,custom-idle",
+							},
+						}
+						: suite,
+				),
+			},
+		};
+		savePetPreferences(storage, preferences);
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+		openSuitePanel(root);
+
+		root
+			.querySelector<HTMLButtonElement>(
+				'[data-suite-menu-trigger="default-suite"]',
+			)
+			?.click();
+		root
+			.querySelector<HTMLButtonElement>('[data-suite-action="reset-from-template"]')
+			?.click();
+		await Promise.resolve();
+
+		const persistedPreferences = loadPetPreferences(storage);
+		expect(persistedPreferences.suiteLibrary.suites[0]).toMatchObject({
+			id: "default-suite",
+			name: "Default Pet",
+			restConfig: DEFAULT_PET_REST_CONFIG,
+			appearanceSources: {},
+		});
+		expect(toastControllerShowMock).toHaveBeenCalledWith({
+			title: "已恢复默认",
+			message: "Default Pet",
+			tone: "success",
+		});
+	});
+
 	it("confirms suite deletion and falls back when deleting the active suite", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
@@ -103,7 +181,8 @@ describe("suite-panel", () => {
 			)
 			?.click();
 		root
-			.querySelector<HTMLButtonElement>('[data-suite-action="delete"]')
+			.querySelector<HTMLElement>('[data-suite-card="suite-bunny"]')
+			?.querySelector<HTMLButtonElement>('[data-suite-action="delete"]')
 			?.click();
 
 		const dialog = root.querySelector<HTMLElement>(
@@ -164,7 +243,8 @@ describe("suite-panel", () => {
 			)
 			?.click();
 		root
-			.querySelector<HTMLButtonElement>('[data-suite-action="delete"]')
+			.querySelector<HTMLElement>('[data-suite-card="suite-bunny"]')
+			?.querySelector<HTMLButtonElement>('[data-suite-action="delete"]')
 			?.click();
 
 		const dialog = root.querySelector<HTMLElement>(
@@ -205,7 +285,8 @@ describe("suite-panel", () => {
 			)
 			?.click();
 		root
-			.querySelector<HTMLButtonElement>('[data-suite-action="delete"]')
+			.querySelector<HTMLElement>('[data-suite-card="suite-bunny"]')
+			?.querySelector<HTMLButtonElement>('[data-suite-action="delete"]')
 			?.click();
 
 		const dialog = root.querySelector<HTMLElement>(

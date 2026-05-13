@@ -44,6 +44,7 @@ export function importPetSuitePackage(
   const importedSuite: PetSuite = {
     id: createNextImportedSuiteId(preferences.suiteLibrary.suites),
     ...portableSuite,
+    provenance: { type: 'imported' },
     aiPersona: options.trustImportedPersona
       ? portableSuite.aiPersona
       : createDefaultPetAiPersona(),

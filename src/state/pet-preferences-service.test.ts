@@ -32,10 +32,10 @@ function createStorageStub(): Storage {
 }
 
 describe('createPetPreferencesService', () => {
-  it('loads the sanitized snapshot once and exposes it to consumers', () => {
-    const service = createPetPreferencesService({
-      storage: createStorageStub(),
-    });
+	it('loads the sanitized snapshot once and exposes it to consumers', () => {
+		const service = createPetPreferencesService({
+			storage: createStorageStub(),
+		});
 
     expect(service.getSnapshot()).toMatchObject({
 			petScale: 1,
@@ -46,6 +46,24 @@ describe('createPetPreferencesService', () => {
 			galleryItems: [],
 			gallerySystemItemNames: {},
 			dividerPercent: 50,
+		});
+	});
+
+	it('creates and duplicates suites as user-owned working copies', () => {
+		const service = createPetPreferencesService({ storage: createStorageStub() });
+
+		const created = service.createSuite('Custom Pet');
+		expect(created.suiteLibrary.suites[1]).toMatchObject({
+			id: 'suite-1',
+			name: 'Custom Pet',
+			provenance: { type: 'user' },
+		});
+
+		const duplicated = service.duplicateActiveSuite('Custom Pet Copy');
+		expect(duplicated.suiteLibrary.suites[2]).toMatchObject({
+			id: 'suite-2',
+			name: 'Custom Pet Copy',
+			provenance: { type: 'user' },
 		});
 	});
 
@@ -596,6 +614,48 @@ describe('createPetPreferencesService', () => {
     expect(updated.localAppState.dividerPercent).toBe(35);
   });
 
+	it('deletes the template-seeded working suite when another suite remains', () => {
+		const service = createPetPreferencesService({ storage: createStorageStub() });
+		service.createSuite('Custom Pet');
+
+		const updated = service.deleteSuite('default-suite');
+
+		expect(updated.suiteLibrary.activeSuiteId).toBe('suite-1');
+		expect(updated.suiteLibrary.suites.map((suite) => suite.id)).toEqual(['suite-1']);
+	});
+
+	it('resets the active template-seeded working suite from the system template', () => {
+		const service = createPetPreferencesService({ storage: createStorageStub() });
+		service.setRestConfig({
+			...DEFAULT_PET_REST_CONFIG,
+			idleRestDelayMs: 15_000,
+			restDurationMs: 6_000,
+		});
+		service.setAppearanceSource('idle', 'data:image/png;base64,custom-idle');
+		service.setDividerPercent(35);
+
+		const updated = service.resetActiveSuiteFromTemplate();
+
+		expect(updated.suiteLibrary.activeSuiteId).toBe('default-suite');
+		expect(updated.suiteLibrary.suites[0]).toMatchObject({
+			id: 'default-suite',
+			name: 'Default Pet',
+			provenance: {
+				type: 'template-seeded',
+				templateId: 'default-pet',
+				templateVersion: 1,
+			},
+			restConfig: DEFAULT_PET_REST_CONFIG,
+			appearanceSources: {},
+			appearanceRefs: {},
+			createdActionGroups: [],
+			removedActionEditorActionGroupIds: [],
+			galleryItems: [],
+		});
+		expect(updated.dividerPercent).toBe(35);
+		expect(updated.localAppState.dividerPercent).toBe(35);
+	});
+
   it('switches the active suite projection while preserving local app state', () => {
     const storage = createStorageStub();
     storage.setItem(
@@ -924,17 +984,14 @@ describe('createPetPreferencesService', () => {
     expect(deleted.restConfig).toEqual(DEFAULT_PET_REST_CONFIG);
   });
 
-  it('keeps the default suite when another suite exists and delete is requested', () => {
+  it('deletes the template-seeded working suite when another suite exists', () => {
     const service = createPetPreferencesService({ storage: createStorageStub() });
     service.createSuite('Second pet');
 
     const afterDelete = service.deleteSuite('default-suite');
 
     expect(afterDelete.suiteLibrary.activeSuiteId).toBe('suite-1');
-    expect(afterDelete.suiteLibrary.suites.map((suite) => suite.id)).toEqual([
-      'default-suite',
-      'suite-1',
-    ]);
+    expect(afterDelete.suiteLibrary.suites.map((suite) => suite.id)).toEqual(['suite-1']);
   });
 
   it('does nothing when delete is requested for a missing suite id', () => {

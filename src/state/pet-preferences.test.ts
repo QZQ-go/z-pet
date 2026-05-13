@@ -70,6 +70,11 @@ describe("pet-preferences", () => {
 					{
 						id: DEFAULT_PET_SUITE_ID,
 						name: DEFAULT_PET_SUITE_NAME,
+						provenance: {
+							type: "template-seeded",
+							templateId: "default-pet",
+							templateVersion: 1,
+						},
 						restConfig: DEFAULT_PET_REST_CONFIG,
 						appearanceSources: {},
 						appearanceRefs: {},
@@ -90,6 +95,50 @@ describe("pet-preferences", () => {
 				galleryItems: [],
 				gallerySystemItemNames: {},
 				dividerPercent: DEFAULT_DIVIDER_PERCENT,
+			},
+		});
+	});
+
+	it("migrates the legacy default suite into a template-seeded working suite", () => {
+		const preferences = sanitizePetPreferences({
+			petScale: 1,
+			restConfig: DEFAULT_PET_REST_CONFIG,
+			appearanceSources: {},
+			actionEditorActionGroupSettings: {},
+			createdActionGroups: [],
+			galleryItems: [],
+			gallerySystemItemNames: {},
+			dividerPercent: 50,
+			suiteLibrary: {
+				activeSuiteId: DEFAULT_PET_SUITE_ID,
+				suites: [
+					{
+						id: DEFAULT_PET_SUITE_ID,
+						name: "用户改过的默认桌宠",
+						restConfig: {
+							...DEFAULT_PET_REST_CONFIG,
+							idleRestDelayMs: 15_000,
+						},
+						appearanceSources: {
+							idle: "data:image/png;base64,custom-idle",
+						},
+						actionEditorActionGroupSettings: {},
+						createdActionGroups: [],
+					},
+				],
+			},
+		});
+
+		expect(preferences.suiteLibrary.suites[0]).toMatchObject({
+			id: DEFAULT_PET_SUITE_ID,
+			name: "用户改过的默认桌宠",
+			provenance: {
+				type: "template-seeded",
+				templateId: "default-pet",
+				templateVersion: 1,
+			},
+			appearanceSources: {
+				idle: "data:image/png;base64,custom-idle",
 			},
 		});
 	});
@@ -240,12 +289,17 @@ describe("pet-preferences", () => {
 		expect(preferences.suiteLibrary).toEqual({
 			activeSuiteId: DEFAULT_PET_SUITE_ID,
 			suites: [
-				{
-					id: DEFAULT_PET_SUITE_ID,
-					name: DEFAULT_PET_SUITE_NAME,
-					restConfig: {
-						...DEFAULT_PET_REST_CONFIG,
-						idleRestDelayMs: 12_000,
+					{
+						id: DEFAULT_PET_SUITE_ID,
+						name: DEFAULT_PET_SUITE_NAME,
+						provenance: {
+							type: "template-seeded",
+							templateId: "default-pet",
+							templateVersion: 1,
+						},
+						restConfig: {
+							...DEFAULT_PET_REST_CONFIG,
+							idleRestDelayMs: 12_000,
 						restDurationMs: 4_500,
 					},
 					appearanceSources: {
@@ -1698,6 +1752,9 @@ describe("pet-preferences", () => {
 			version: 1,
 				suite: {
 					name: "Suite B",
+				provenance: {
+					type: "user",
+				},
 				restConfig: {
 					...DEFAULT_PET_REST_CONFIG,
 					idleRestDelayMs: 12_000,
@@ -1892,6 +1949,9 @@ describe("pet-preferences", () => {
 		expect(imported?.suiteLibrary.suites[1]).toMatchObject({
 			id: "suite-1",
 			name: "Imported Pet",
+			provenance: {
+				type: "imported",
+			},
 			restConfig: {
 				...DEFAULT_PET_REST_CONFIG,
 				idleRestDelayMs: 15_000,

@@ -178,7 +178,7 @@
 - 聚焦套组数据空间、导入导出、切换、复制与敏感 AI 配置边界
 - 明确 suite-scoped data、app-scoped data 和 credential-scoped data 的归属
 
-#### [state/default-suite-template-and-working-copy.planned.md](./state/default-suite-template-and-working-copy.planned.md)
+#### [state/default-suite-template-and-working-copy.done.md](./state/default-suite-template-and-working-copy.done.md)
 
 回答“系统默认桌宠如何埋在底层作为模板，同时让用户看到的是可自由编辑、可恢复的默认工作副本”。
 

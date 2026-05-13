@@ -31,6 +31,7 @@ import {
   deleteCreatedActionGroupFromPreferences,
   getActiveSuite,
   normalizeSuiteName,
+  resetSuiteFromTemplateInPreferences,
   setCreatedActionGroupAssetInPreferences,
   type PetCreatedActionGroupAssetSelection,
   updateActiveSuite,
@@ -57,6 +58,7 @@ export interface PetPreferencesService {
   setDividerPercent(dividerPercent: number): PetPreferences;
   setActionEditorActionGroupSetting(slot: PetVisualSlot, setting: PetActionGroupSetting): PetPreferences;
   resetActionEditorActionGroupSetting(slot: PetVisualSlot): PetPreferences;
+  resetActiveSuiteFromTemplate(): PetPreferences;
   setCreatedActionGroupAsset(actionGroupId: string, selection: PetCreatedActionGroupAssetSelection): PetPreferences;
   deleteActionEditorActionGroup(actionGroupId: string): PetPreferences;
   deleteCreatedActionGroup(actionGroupId: string): PetPreferences;
@@ -307,6 +309,12 @@ export function createPetPreferencesService({
             : (getActiveSuite(currentSnapshot).actionGroups ?? []),
         });
       });
+    },
+    resetActiveSuiteFromTemplate() {
+      return commit((currentSnapshot) => resetSuiteFromTemplateInPreferences(
+        currentSnapshot,
+        currentSnapshot.suiteLibrary.activeSuiteId,
+      ));
     },
     setCreatedActionGroupAsset(actionGroupId, selection) {
       return commit((currentSnapshot) => setCreatedActionGroupAssetInPreferences(

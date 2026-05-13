@@ -11,11 +11,12 @@ import {
 } from "../gallery/pet-gallery-usage";
 import type { OpenPetGalleryPreviewWindowOptions } from "../shell/pet-gallery-preview-window";
 import {
-	DEFAULT_PET_SUITE_ID,
+	isTemplateSeededSuite,
 	type PetGalleryItem,
 	type PetPreferences,
 	type PetSuite,
 	type PetSuiteLibrary,
+	projectPetSuitePolicy,
 } from "../state/pet-preferences";
 import { DEFAULT_SYSTEM_ASSET_IDS } from "../asset-store/pet-asset-registry";
 import { renderPetMotionLayerStack } from "../runtime/pet-stage";
@@ -176,7 +177,7 @@ export function canShowSuiteDeleteAction(
 	suite: PetSuite,
 	suiteLibrary: PetSuiteLibrary,
 ): boolean {
-	return suite.id !== DEFAULT_PET_SUITE_ID && suiteLibrary.suites.length > 1;
+	return projectPetSuitePolicy(suite, suiteLibrary).canDelete;
 }
 
 export function renderSuiteDeleteConfirmation({
@@ -259,6 +260,9 @@ export function renderPetSuitePanel({
 							suite,
 							suiteLibrary,
 						);
+						const suitePolicy = projectPetSuitePolicy(suite, suiteLibrary);
+						const canResetSuite = isActiveSuite && suitePolicy.canResetFromTemplate;
+						const hasMenuActions = canDeleteSuite || canResetSuite;
 						const isMenuOpen = openMenuId === suite.id;
 
 						return `
@@ -278,7 +282,7 @@ export function renderPetSuitePanel({
 										${switchCopy}
 									</button>
 									${
-										canDeleteSuite
+										hasMenuActions
 											? `
 												<span class="pet-console-suite-menu-wrap">
 													<button
@@ -299,6 +303,24 @@ export function renderPetSuitePanel({
 														role="menu"
 														${isMenuOpen ? "" : "hidden"}
 													>
+														${
+															canResetSuite
+																? `
+																	<button
+																		class="pet-context-menu__action"
+																		type="button"
+																		data-suite-action="reset-from-template"
+																		data-suite-id="${suiteId}"
+																		role="menuitem"
+																	>
+																		恢复默认
+																	</button>
+																`.trim()
+																: ""
+														}
+														${
+															canDeleteSuite
+																? `
 														<button
 															class="pet-context-menu__action"
 															type="button"
@@ -308,6 +330,9 @@ export function renderPetSuitePanel({
 														>
 															删除套组
 														</button>
+																`.trim()
+																: ""
+														}
 													</div>
 												</span>
 											`.trim()
@@ -641,7 +666,7 @@ export function createSystemGalleryItems(
 }
 
 export function isDefaultPetSuite(suite: PetSuite): boolean {
-	return suite.id === DEFAULT_PET_SUITE_ID;
+	return isTemplateSeededSuite(suite);
 }
 
 export function shouldHideUserGalleryDuplicateSystemItem({

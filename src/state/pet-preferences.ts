@@ -43,10 +43,16 @@ export {
   importPetSuitePackage,
 } from './pet-preferences-suite-package';
 export {
+  isTemplateSeededSuite,
+  projectPetSuitePolicy,
+} from './pet-suite-policy';
+export {
   DEFAULT_DIVIDER_PERCENT,
   DEFAULT_PET_SCALE,
   DEFAULT_PET_SUITE_ID,
   DEFAULT_PET_SUITE_NAME,
+  DEFAULT_SYSTEM_SUITE_TEMPLATE_ID,
+  DEFAULT_SYSTEM_SUITE_TEMPLATE_VERSION,
   MAX_DIVIDER_PERCENT,
   MAX_IDLE_REST_DELAY_MS,
   MAX_PET_SCALE,
@@ -68,6 +74,8 @@ export type {
   PetSuite,
   PetSuiteLibrary,
   PetSuitePackage,
+  PetSuitePolicy,
+  PetSuiteProvenance,
   PetWindowPosition,
   SuiteAppearanceRefs,
   SuiteAssetRef,

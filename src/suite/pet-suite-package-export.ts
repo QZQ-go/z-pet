@@ -4,6 +4,7 @@ import { DEFAULT_SYSTEM_ASSET_IDS } from '../asset-store/pet-asset-registry';
 import type { InstalledUserAssetEntry } from '../asset-store/pet-installed-asset-store';
 import {
   exportActivePetSuitePackage,
+  isTemplateSeededSuite,
   type PetGalleryItem,
   type PetPreferences,
   type PetPortableSuite,
@@ -40,10 +41,10 @@ export async function exportActivePetSuitePackageArchive(
   const manifestAssets: PetSuitePackageManifestAssets = {};
   const payloads: PetSuitePackageAssetPayloads = {};
 
-  const exportAppearanceRefs = resolveExportAppearanceRefs(preferences, suitePackage.suite.appearanceRefs);
   const activeSuite = preferences.suiteLibrary.suites.find(
     (suite) => suite.id === preferences.suiteLibrary.activeSuiteId,
   );
+  const exportAppearanceRefs = resolveExportAppearanceRefs(activeSuite, suitePackage.suite.appearanceRefs);
   const packagedAssetsByUserAssetId = new Map<string, string>();
 
   for (const [rawSlot, ref] of Object.entries(exportAppearanceRefs)) {
@@ -224,13 +225,12 @@ async function packageActionGroupAssetRef({
 }
 
 function resolveExportAppearanceRefs(
-  preferences: PetPreferences,
+  activeSuite: PetPreferences['suiteLibrary']['suites'][number] | undefined,
   appearanceRefs: PetSuitePackageAppearanceRefs,
 ): PetSuitePackageAppearanceRefs {
-  const activeSuiteId = preferences.suiteLibrary.activeSuiteId;
   const hasRefs = Object.keys(appearanceRefs).length > 0;
 
-  if (activeSuiteId !== 'default-suite' || hasRefs) {
+  if (!isTemplateSeededSuite(activeSuite) || hasRefs) {
     return appearanceRefs;
   }
 

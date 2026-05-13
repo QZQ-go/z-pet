@@ -11,9 +11,14 @@ import {
 import type { PetVisualSlot } from '../asset-store/pet-appearance';
 import { DEFAULT_PET_REST_CONFIG } from '../runtime/pet-runtime-contract';
 import {
-  DEFAULT_PET_SUITE_ID,
   DEFAULT_PET_SUITE_NAME,
 } from './pet-preferences-types';
+import {
+  getSystemSuiteTemplate,
+} from './pet-system-suite-template';
+import {
+  projectPetSuitePolicy,
+} from './pet-suite-policy';
 import type {
   PetGalleryItem,
   PetLocalAppState,
@@ -32,6 +37,7 @@ export function createBlankSuite(preferences: PetPreferences, name: string): Pet
   return {
     id: createNextSuiteId(preferences),
     name: normalizeSuiteName(name),
+    provenance: { type: 'user' },
     restConfig: { ...DEFAULT_PET_REST_CONFIG },
     appearanceSources: {},
     appearanceRefs: {},
@@ -155,13 +161,15 @@ export function getActiveSuite(preferences: PetPreferences): PetSuite {
 }
 
 export function canDeleteSuite(preferences: PetPreferences, suiteId: string): boolean {
-  return suiteId !== DEFAULT_PET_SUITE_ID && preferences.suiteLibrary.suites.length > 1;
+  const suite = preferences.suiteLibrary.suites.find((candidate) => candidate.id === suiteId);
+  return projectPetSuitePolicy(suite, preferences.suiteLibrary).canDelete;
 }
 
 export function cloneSuite(suite: PetSuite, overrides: Pick<PetSuite, 'id' | 'name'>): PetSuite {
   return {
     id: overrides.id,
     name: overrides.name,
+    provenance: { type: 'user' },
     restConfig: { ...suite.restConfig },
     appearanceSources: { ...suite.appearanceSources },
     appearanceRefs: { ...suite.appearanceRefs },
@@ -171,6 +179,37 @@ export function cloneSuite(suite: PetSuite, overrides: Pick<PetSuite, 'id' | 'na
     removedActionEditorActionGroupIds: [...(suite.removedActionEditorActionGroupIds ?? [])],
     galleryItems: cloneGalleryItems(suite.galleryItems),
     aiPersona: clonePetAiPersona(suite.aiPersona ?? createDefaultPetAiPersona()),
+  };
+}
+
+export function resetSuiteFromTemplateInPreferences(
+  preferences: PetPreferences,
+  suiteId: string,
+): PetPreferences {
+  const suite = preferences.suiteLibrary.suites.find((candidate) => candidate.id === suiteId);
+  const policy = projectPetSuitePolicy(suite, preferences.suiteLibrary);
+
+  if (!suite || !policy.canResetFromTemplate || !policy.resetTemplateId) {
+    return preferences;
+  }
+
+  const template = getSystemSuiteTemplate(policy.resetTemplateId);
+  if (!template) {
+    return preferences;
+  }
+
+  const resetSuite = template.createWorkingSuite({ id: suite.id });
+  const suiteLibrary = {
+    ...preferences.suiteLibrary,
+    suites: preferences.suiteLibrary.suites.map((candidate) =>
+      candidate.id === suite.id ? resetSuite : candidate,
+    ),
+  };
+
+  return {
+    ...preferences,
+    ...resetSuite,
+    suiteLibrary,
   };
 }
 

@@ -2,6 +2,7 @@ import type { PetConsoleToastController } from "./pet-console-toast";
 import type { PetPreferences } from "../state/pet-preferences";
 import type { PetPreferencesService } from "../state/pet-preferences-service";
 import { canShowSuiteDeleteAction, resolveActivePetSuite } from "./panels";
+import { projectPetSuitePolicy } from "../state/pet-preferences";
 import type {
 	PetSuitePackageExporter,
 	PetSuitePackageImporter,
@@ -271,7 +272,7 @@ export function mountSuitePanelInteractions({
 			const actionType = action.dataset.suiteAction;
 			const suiteId = action.dataset.suiteId;
 
-			if (actionType !== "delete" || !suiteId) {
+			if (!suiteId) {
 				return;
 			}
 
@@ -279,8 +280,31 @@ export function mountSuitePanelInteractions({
 				(candidate) => candidate.id === suiteId,
 			);
 
+			if (!suite) {
+				return;
+			}
+
+			if (actionType === "reset-from-template") {
+				const nextPreferences = applyLocalPreferenceUpdate(() =>
+					preferencesService.resetActiveSuiteFromTemplate(),
+				);
+				const nextSuite = resolveActivePetSuite(nextPreferences.suiteLibrary);
+
+				setOpenSuiteMenuId(null);
+				setPendingDeleteSuiteId(null);
+				resetActionEditorPickerState();
+				clearGalleryMenu();
+				syncMarkup();
+				toastController.show({
+					title: "已恢复默认",
+					message: nextSuite.name,
+					tone: "success",
+				});
+				return;
+			}
+
 			if (
-				!suite ||
+				actionType !== "delete" ||
 				!canShowSuiteDeleteAction(suite, getPreferences().suiteLibrary)
 			) {
 				return;
@@ -311,7 +335,7 @@ export function mountSuitePanelInteractions({
 
 		if (
 			!suite ||
-			!canShowSuiteDeleteAction(suite, getPreferences().suiteLibrary)
+			!projectPetSuitePolicy(suite, getPreferences().suiteLibrary).canDelete
 		) {
 			setPendingDeleteSuiteId(null);
 			syncMarkup();

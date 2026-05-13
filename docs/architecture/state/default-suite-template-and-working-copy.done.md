@@ -1,6 +1,6 @@
 # Default Suite Template / Working Copy Boundary
 
-> 状态：planned
+> 状态：done
 > 维护人：qzq
 > 最后更新：2026-05-13
 > 更新触发：默认桌宠可编辑体验、系统内置套组保护、恢复默认、suite provenance / policy 或 System Registry seed 规则变化
@@ -302,16 +302,18 @@ Action Editor 编辑当前 active suite。
 
 ## 当前代码落点
 
-当前尚未完整实现本方案，但相关基础已经存在：
+本方案已经在当前代码中落地，主要位置如下：
 
-- `src/state/pet-preferences-suite-library.ts`：当前默认 suite、suite library sanitize、portable suite sanitize 的主要边界；后续适合承接 template seed 与旧 `default-suite` migration；
-- `src/state/pet-preferences-service-state.ts`：当前 suite CRUD helper 与 `DEFAULT_PET_SUITE_ID` 删除保护位置；后续应改为 suite policy；
-- `src/state/pet-preferences-service.ts`：当前 suite 创建、复制、删除、重命名和 active suite 更新入口；后续适合增加 reset-from-template 服务方法；
-- `src/state/pet-preferences-types.ts`：当前 `PetSuite` / `PetSuiteLibrary` 类型位置；后续应增加 provenance / template source metadata；
+- `src/state/pet-system-suite-template.ts`：System Suite Template Registry 与默认模板 seed/reset 来源；
+- `src/state/pet-suite-policy.ts`：suite provenance sanitize、template-seeded 判断与 suite policy projection；
+- `src/state/pet-preferences-suite-library.ts`：默认 working suite seed、旧 `default-suite` provenance migration、suite library sanitize 与 portable suite sanitize；
+- `src/state/pet-preferences-service-state.ts`：suite CRUD helper、policy-driven delete guard、duplicate provenance 转换与 template reset helper；
+- `src/state/pet-preferences-service.ts`：suite 创建、复制、删除、重命名、active suite 更新与 `resetActiveSuiteFromTemplate` 服务入口；
+- `src/state/pet-preferences-types.ts`：`PetSuiteProvenance`、`PetSuitePolicy` 与 suite/package 类型位置；
 - `src/asset-store/pet-asset-registry.ts`：当前 built-in asset id 与 system asset resolver 位置；
-- `src/console/panels.ts` 与 `src/console/suite-panel.ts`：当前 suite card、删除入口、导入导出入口位置；后续应消费 suite policy；
-- `src/state/pet-appearance-preferences.ts`：当前仍存在基于 `DEFAULT_PET_SUITE_ID` 的默认套组特殊判断，后续应改为 policy 或 projection 语义；
-- `src/suite/pet-suite-package-export.ts` 与 `src/suite/pet-suite-package-import.ts`：当前 portable package export/import 边界，后续应确认 provenance metadata 的导出导入策略。
+- `src/console/panels.ts` 与 `src/console/suite-panel.ts`：suite card、删除入口、导入导出入口、恢复默认入口与 suite policy 消费位置；
+- `src/state/pet-appearance-preferences.ts`：基于 template-seeded provenance 保留默认表情 fallback 的投影位置；
+- `src/suite/pet-suite-package-export.ts`、`src/suite/pet-suite-package-import.ts` 与 `src/suite/pet-suite-package-manifest.ts`：portable package export/import 边界与 provenance metadata 保留/导入降权策略。
 
 ## Invariants
 

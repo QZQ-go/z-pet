@@ -24,6 +24,8 @@ import {
   DEFAULT_PET_SUITE_NAME,
   SUPPORTED_PET_VISUAL_SLOTS,
 } from './pet-preferences-types';
+import { sanitizePetSuiteProvenance } from './pet-suite-policy';
+import { createDefaultTemplateSeededSuite } from './pet-system-suite-template';
 import {
   resolveActionEditorActionGroupSettingsValue,
   sanitizeActionEditorActionGroupSettings,
@@ -117,6 +119,20 @@ function normalizeSuiteGalleryItems(galleryItems: unknown, suiteId: string): Pet
 }
 
 export function createFallbackSuite(preferences: PetPreferencesCandidate): PetSuite {
+  if (
+    preferences.restConfig === undefined &&
+    preferences.appearanceSources === undefined &&
+    preferences.appearanceRefs === undefined &&
+    preferences.actionEditorActionGroupSettings === undefined &&
+    preferences.actionGroups === undefined &&
+    preferences.createdActionGroups === undefined &&
+    preferences.removedActionEditorActionGroupIds === undefined &&
+    preferences.galleryItems === undefined &&
+    preferences.aiPersona === undefined
+  ) {
+    return createDefaultTemplateSeededSuite();
+  }
+
   const appearanceSources = sanitizeAppearanceSources(preferences.appearanceSources);
   const appearanceRefs = sanitizeSuiteAssetRefs(preferences.appearanceRefs);
   const actionEditorActionGroupSettings = sanitizeActionEditorActionGroupSettings(resolveActionEditorActionGroupSettingsValue(preferences));
@@ -134,6 +150,7 @@ export function createFallbackSuite(preferences: PetPreferencesCandidate): PetSu
   return {
     id: DEFAULT_PET_SUITE_ID,
     name: DEFAULT_PET_SUITE_NAME,
+    provenance: sanitizePetSuiteProvenance(undefined, DEFAULT_PET_SUITE_ID),
     restConfig: sanitizeRestConfig(preferences.restConfig),
     appearanceSources: resolveSuiteAppearanceSources({
       appearanceRefs,
@@ -234,6 +251,7 @@ function sanitizeSuite(
     name: typeof candidate.name === 'string' && candidate.name.trim().length > 0
       ? candidate.name.trim()
       : fallback.name,
+    provenance: sanitizePetSuiteProvenance(candidate.provenance, id),
     restConfig: sanitizeRestConfig(candidate.restConfig),
     appearanceSources: resolveSuiteAppearanceSources({
       appearanceRefs,
@@ -331,6 +349,7 @@ export function sanitizeSuiteLibrary(
 export function createPortableSuite(suite: PetSuite): PetPortableSuite {
   return {
     name: suite.name,
+    provenance: suite.provenance ? { ...suite.provenance } : undefined,
     restConfig: { ...suite.restConfig },
     appearanceSources: { ...suite.appearanceSources },
     appearanceRefs: cloneSuiteAssetRefs(suite.appearanceRefs),
@@ -363,6 +382,7 @@ export function sanitizePetSuitePackage(
   const fallbackSuite: PetSuite = {
     id: DEFAULT_PET_SUITE_ID,
     name: DEFAULT_PET_SUITE_NAME,
+    provenance: sanitizePetSuiteProvenance(undefined, DEFAULT_PET_SUITE_ID),
     restConfig: DEFAULT_PET_REST_CONFIG,
     appearanceSources: {},
     appearanceRefs: {},

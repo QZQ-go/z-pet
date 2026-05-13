@@ -24,6 +24,7 @@ export interface PetPreferences {
 export interface PetSuite {
   id: string;
   name: string;
+  provenance?: PetSuiteProvenance;
   restConfig: PetRuntimeRestConfig;
   appearanceSources: Partial<Record<PetVisualSlot, string>>;
   appearanceRefs: SuiteAppearanceRefs;
@@ -33,6 +34,21 @@ export interface PetSuite {
   removedActionEditorActionGroupIds?: string[];
   galleryItems: PetGalleryItem[];
   aiPersona?: PetAiPersona;
+}
+
+export type PetSuiteProvenance =
+  | { type: 'template-seeded'; templateId: string; templateVersion: number }
+  | { type: 'user' }
+  | { type: 'imported'; packageId?: string };
+
+export interface PetSuitePolicy {
+  canEdit: boolean;
+  canRename: boolean;
+  canDelete: boolean;
+  canDuplicate: boolean;
+  canExport: boolean;
+  canResetFromTemplate: boolean;
+  resetTemplateId?: string;
 }
 
 export type SuiteAssetRef =
@@ -67,6 +83,7 @@ export interface PetSuitePackage {
 
 export interface PetPortableSuite {
   name: string;
+  provenance?: PetSuiteProvenance;
   restConfig: PetRuntimeRestConfig;
   appearanceSources: Partial<Record<PetVisualSlot, string>>;
   appearanceRefs: SuiteAppearanceRefs;
@@ -123,6 +140,8 @@ export const MIN_REST_DURATION_MS = 2_000;
 export const MAX_REST_DURATION_MS = 20_000;
 export const DEFAULT_PET_SUITE_ID = 'default-suite';
 export const DEFAULT_PET_SUITE_NAME = 'Default Pet';
+export const DEFAULT_SYSTEM_SUITE_TEMPLATE_ID = 'default-pet';
+export const DEFAULT_SYSTEM_SUITE_TEMPLATE_VERSION = 1;
 export const PREFERENCES_KEY = 'z-pet:preferences';
 
 export const SUPPORTED_PET_VISUAL_SLOTS = [

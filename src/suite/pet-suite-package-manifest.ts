@@ -18,6 +18,7 @@ import {
   sanitizeRestConfig,
   sanitizeSuiteAssetRefs,
 } from '../state/pet-preferences';
+import { sanitizePetSuiteProvenance } from '../state/pet-suite-policy';
 
 export type PetSuitePackageAssetMime = 'image/png' | 'image/webp';
 
@@ -218,6 +219,9 @@ function sanitizeManifestSuite(
     name: typeof candidate.name === 'string' && candidate.name.trim().length > 0
       ? candidate.name.trim()
       : 'Imported Pet',
+    provenance: candidate.provenance === undefined
+      ? undefined
+      : sanitizePetSuiteProvenance(candidate.provenance, 'portable-suite'),
     restConfig: sanitizeRestConfig(candidate.restConfig),
     appearanceSources: {},
     appearanceRefs,

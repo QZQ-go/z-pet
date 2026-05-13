@@ -6,7 +6,7 @@ import {
 	resolveAssetForSlot,
 } from '../asset-store/pet-appearance';
 import {
-	DEFAULT_PET_SUITE_ID,
+	isTemplateSeededSuite,
 	type PetSuiteLibrary,
 } from './pet-preferences';
 
@@ -55,7 +55,7 @@ export function createSuiteScopedAppearanceSources({
 		...appearanceSources,
 	};
 
-	if (!activeSuite || activeSuite.id === DEFAULT_PET_SUITE_ID) {
+	if (!activeSuite || isTemplateSeededSuite(activeSuite)) {
 		return scopedSources;
 	}
 
