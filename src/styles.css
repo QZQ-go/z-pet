@@ -3155,36 +3155,76 @@ animation: pet-action-review-tilt-once 900ms cubic-bezier(0.22, 1, 0.36, 1) 1 bo
 }
 
 .pet-playground-action-review {
-	width: min(100%, 1180px);
+	width: min(100%, 1600px);
+	--pet-action-review-preview-window-width: 420px;
+	--pet-action-review-subject-height: 360px;
+}
+
+.pet-playground-action-review__console-header {
+	display: grid;
+	gap: 6px;
+	margin-bottom: 20px;
+}
+
+.pet-playground-action-review__console-title {
+	margin: 0;
+	color: var(--pet-console-text);
+	font-family: var(--pet-console-font-display);
+	font-size: 34px;
+	font-weight: 600;
+	line-height: 1.1;
+	letter-spacing: 0;
 }
 
 .pet-playground-action-review__layout {
 	display: grid;
-	grid-template-columns: minmax(0, 1.6fr) minmax(320px, 380px);
-	gap: 24px;
+	grid-template-columns: minmax(0, 1fr) minmax(220px, 260px);
+	gap: 20px;
 	align-items: start;
 }
 
-.pet-playground-action-review__preview-pane,
-.pet-playground-action-review__card {
+.pet-playground-action-review__compare-stack {
+	display: grid;
+	grid-template-columns: minmax(260px, 0.9fr) repeat(2, minmax(280px, 1fr));
+	gap: 14px;
+	align-items: stretch;
+}
+
+.pet-playground-action-review__preview-pane {
+	display: flex;
+	flex-direction: column;
+	gap: 18px;
+	padding: 0;
+	border: 0;
+	border-radius: 0;
+	background: transparent;
+	box-shadow: none;
+	backdrop-filter: none;
+	-webkit-backdrop-filter: none;
+}
+
+.pet-playground-action-review__compare-pane {
+	min-width: 0;
+	display: flex;
+	flex-direction: column;
+	gap: 14px;
+	padding: 16px;
 	border: 1px solid var(--pet-console-border);
+	border-radius: 18px;
 	background: color-mix(in srgb, var(--pet-console-surface) 88%, transparent);
 	box-shadow: 0 12px 32px rgba(0, 0, 0, 0.05);
 	backdrop-filter: blur(18px) saturate(140%);
 	-webkit-backdrop-filter: blur(18px) saturate(140%);
 }
 
-.pet-playground-action-review__preview-pane {
-	position: sticky;
-	top: 24px;
-	display: flex;
-	flex-direction: column;
-	gap: 18px;
-	padding: 24px;
-	border-radius: 24px;
+.pet-playground-action-review__canonical-pane,
+.pet-playground-action-review__compare-pane[data-action-development-console-pane="authoring-preview"],
+.pet-playground-action-review__runtime-pane {
+	min-height: 100%;
 }
 
 .pet-playground-action-review__preview-copy,
+	.pet-playground-action-review__compare-copy,
 	.pet-playground-action-review__card-copy,
 	.pet-playground-action-review__card-meta,
 	.pet-playground-action-review__detail-metadata {
@@ -3194,6 +3234,17 @@ animation: pet-action-review-tilt-once 900ms cubic-bezier(0.22, 1, 0.36, 1) 1 bo
 
 .pet-playground-action-review__preview-copy {
 	gap: 6px;
+}
+
+.pet-playground-action-review__preview-summary {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	padding-top: 8px;
+}
+
+.pet-playground-action-review__compare-copy {
+	gap: 5px;
 }
 
 .pet-playground-action-review__preview-eyebrow,
@@ -3208,6 +3259,7 @@ animation: pet-action-review-tilt-once 900ms cubic-bezier(0.22, 1, 0.36, 1) 1 bo
 }
 
 .pet-playground-action-review__preview-title,
+	.pet-playground-action-review__compare-title,
 	.pet-playground-action-review__card-title {
 	margin: 0;
 	color: var(--pet-console-text);
@@ -3230,8 +3282,15 @@ animation: pet-action-review-tilt-once 900ms cubic-bezier(0.22, 1, 0.36, 1) 1 bo
 	font-weight: 600;
 }
 
+.pet-playground-action-review__compare-title {
+	font-size: 19px;
+	line-height: 1.18;
+	letter-spacing: 0;
+	font-weight: 600;
+}
+
 .pet-playground-action-review__card-title {
-	font-size: 18px;
+	font-size: 15px;
 	line-height: 1.18;
 	letter-spacing: -0.02em;
 	font-weight: 600;
@@ -3243,7 +3302,7 @@ animation: pet-action-review-tilt-once 900ms cubic-bezier(0.22, 1, 0.36, 1) 1 bo
 }
 
 .pet-playground-action-review__card-english-name {
-	font-size: 12px;
+	font-size: 11px;
 	font-weight: 500;
 }
 
@@ -3253,6 +3312,8 @@ animation: pet-action-review-tilt-once 900ms cubic-bezier(0.22, 1, 0.36, 1) 1 bo
 	.pet-playground-action-review__card-intention,
 	.pet-playground-action-review__card-status,
 	.pet-playground-action-review__card-effects,
+	.pet-playground-action-review__console-field,
+	.pet-playground-action-review__runtime-empty,
 	.pet-playground-action-review__semantic-caption,
 	.pet-playground-action-review__semantic-row-title,
 	.pet-playground-action-review__semantic-motion-title,
@@ -3265,14 +3326,50 @@ animation: pet-action-review-tilt-once 900ms cubic-bezier(0.22, 1, 0.36, 1) 1 bo
 	letter-spacing: -0.12px;
 }
 
+.pet-playground-action-review__console-fields {
+	display: grid;
+	gap: 8px;
+}
+
+.pet-playground-action-review__console-field {
+	display: grid;
+	gap: 3px;
+	padding: 8px 0;
+	border-top: 1px solid var(--pet-context-menu-border);
+	word-break: break-word;
+}
+
+.pet-playground-action-review__console-field span {
+	color: var(--pet-console-subtle);
+	font-family: var(--pet-console-font-display);
+	font-size: 10px;
+	font-weight: 600;
+	letter-spacing: 0.12em;
+	text-transform: uppercase;
+}
+
+.pet-playground-action-review__console-field strong {
+	color: var(--pet-console-text);
+	font-family: var(--pet-console-font-mono);
+	font-size: 11px;
+	font-weight: 500;
+	line-height: 1.45;
+	letter-spacing: 0.02em;
+}
+
 .pet-playground-action-review__preview-stage {
 	position: relative;
-	min-height: 560px;
+	width: min(100%, var(--pet-action-review-preview-window-width));
+	aspect-ratio: 3 / 4;
+	height: auto;
+	min-height: 0;
+	align-self: center;
 	display: grid;
 	place-items: center;
-	padding: 32px;
+	box-sizing: border-box;
+	padding: 18px;
 	overflow: hidden;
-	border-radius: 20px;
+	border-radius: 14px;
 	background: var(--pet-console-bg);
 	box-shadow: inset 0 0 0 1px var(--pet-console-border);
 	isolation: isolate;
@@ -3302,7 +3399,8 @@ animation: pet-action-review-tilt-once 900ms cubic-bezier(0.22, 1, 0.36, 1) 1 bo
 
 .pet-playground-action-review__preview-frame {
 	width: min(100%, 540px);
-	min-height: 460px;
+	height: var(--pet-action-review-subject-height);
+	min-height: 0;
 	transform-origin: center bottom;
 	will-change: transform, filter;
 	filter: drop-shadow(0 18px 24px rgba(15, 23, 42, 0.12));
@@ -3321,10 +3419,10 @@ animation: pet-action-review-tilt-once 900ms cubic-bezier(0.22, 1, 0.36, 1) 1 bo
 }
 
 .pet-playground-action-review__preview-image {
-	width: 100%;
-	height: 100%;
-	max-width: 540px;
-	max-height: 460px;
+	width: auto;
+	height: var(--pet-action-review-subject-height);
+	max-width: 100%;
+	max-height: var(--pet-action-review-subject-height);
 	display: block;
 	object-fit: contain;
 	object-position: center bottom;
@@ -3333,8 +3431,10 @@ animation: pet-action-review-tilt-once 900ms cubic-bezier(0.22, 1, 0.36, 1) 1 bo
 }
 
 .pet-playground-action-review__preview-status {
-	display: flex;
-	flex-wrap: wrap;
+	width: min(100%, var(--pet-action-review-preview-window-width));
+	align-self: center;
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
 	gap: 8px;
 }
 
@@ -3351,20 +3451,127 @@ animation: pet-action-review-tilt-once 900ms cubic-bezier(0.22, 1, 0.36, 1) 1 bo
 	text-transform: uppercase;
 }
 
+.pet-playground-action-review__runtime-stage.pet-stage {
+	width: min(100%, var(--pet-action-review-preview-window-width));
+	aspect-ratio: 3 / 4;
+	height: auto;
+	min-height: 0;
+	align-self: center;
+	display: grid;
+	place-items: center;
+	box-sizing: border-box;
+	overflow: hidden;
+	border-radius: 14px;
+	background: var(--pet-console-bg);
+	box-shadow: inset 0 0 0 1px var(--pet-console-border);
+}
+
+.pet-playground-action-review__runtime-stage .pet-card {
+	width: 100%;
+	height: 100%;
+	min-height: 0;
+	border: 0;
+	background: transparent;
+	box-shadow: none;
+	cursor: default;
+}
+
+.pet-playground-action-review__runtime-stage .pet-card__flip-layer,
+.pet-playground-action-review__runtime-stage .pet-card__face,
+.pet-playground-action-review__runtime-stage .pet-motion-frame,
+.pet-playground-action-review__runtime-stage .pet-motion-frame-bob,
+.pet-playground-action-review__runtime-stage .pet-motion-frame-overshoot,
+.pet-playground-action-review__runtime-stage .pet-motion-frame-freeze,
+.pet-playground-action-review__runtime-stage .pet-motion-frame-alert,
+.pet-playground-action-review__runtime-stage .pet-motion-tilt,
+.pet-playground-action-review__runtime-stage .pet-motion-scale,
+.pet-playground-action-review__runtime-stage .pet-motion-mask {
+	width: 100%;
+	height: 100%;
+	display: grid;
+	place-items: center;
+}
+
+.pet-playground-action-review__runtime-image {
+	width: auto;
+	height: var(--pet-action-review-subject-height);
+	max-width: 100%;
+	max-height: var(--pet-action-review-subject-height);
+	min-height: 0;
+	object-fit: contain;
+	object-position: center;
+	filter: drop-shadow(0 18px 24px rgba(15, 23, 42, 0.12));
+}
+
+.pet-playground-action-review__runtime-empty {
+	width: min(100%, var(--pet-action-review-preview-window-width));
+	aspect-ratio: 3 / 4;
+	height: auto;
+	min-height: 0;
+	align-self: center;
+	display: grid;
+	align-content: center;
+	justify-items: center;
+	box-sizing: border-box;
+	gap: 6px;
+	padding: 24px;
+	border-radius: 14px;
+	background: var(--pet-console-bg);
+	box-shadow: inset 0 0 0 1px var(--pet-console-border);
+	text-align: center;
+}
+
+.pet-playground-action-review__runtime-empty p {
+	margin: 0;
+	color: var(--pet-console-text);
+	font-family: var(--pet-console-font-display);
+	font-size: 16px;
+	font-weight: 600;
+	line-height: 1.25;
+}
+
+.pet-playground-action-review__runtime-empty span {
+	max-width: 260px;
+}
+
 .pet-playground-action-review__review-panel {
 	display: flex;
 	flex-direction: column;
-	gap: 18px;
+	gap: 12px;
 	min-width: 0;
 }
 
-.pet-playground-action-review__group-nav-list {
-	display: flex;
-	flex-wrap: wrap;
-	gap: 8px;
+.pet-playground-action-review__group-select-wrap {
+	display: grid;
+	gap: 6px;
 }
 
-[data-action-review-group-nav],
+.pet-playground-action-review__group-select-label {
+	color: var(--pet-console-subtle);
+	font-family: var(--pet-console-font-display);
+	font-size: 10px;
+	font-weight: 600;
+	letter-spacing: 0.12em;
+	text-transform: uppercase;
+}
+
+.pet-playground-action-review__group-select {
+	width: 100%;
+	min-height: 36px;
+	padding: 6px 12px;
+	border: 1px solid var(--pet-context-menu-border);
+	border-radius: 8px;
+	color: var(--pet-console-text);
+	background: color-mix(in srgb, var(--pet-context-menu-fill) 88%, var(--pet-console-surface) 12%);
+	font-family: var(--pet-console-font-body);
+	font-size: 13px;
+	font-weight: 500;
+	line-height: 1.2;
+	letter-spacing: 0;
+	cursor: pointer;
+	transition: background-color 140ms ease, border-color 140ms ease, box-shadow 140ms ease;
+}
+
 .pet-playground-action-review__primary-action,
 .pet-playground-action-review__secondary-action {
 	display: inline-flex;
@@ -3383,15 +3590,14 @@ animation: pet-action-review-tilt-once 900ms cubic-bezier(0.22, 1, 0.36, 1) 1 bo
 	transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease, box-shadow 140ms ease;
 }
 
-[data-action-review-group-nav],
 .pet-playground-action-review__secondary-action {
 	color: var(--pet-console-text);
 	background: color-mix(in srgb, var(--pet-context-menu-fill) 88%, var(--pet-console-surface) 12%);
 	border-color: var(--pet-context-menu-border);
 }
 
-[data-action-review-group-nav]:hover,
-[data-action-review-group-nav]:focus-visible,
+.pet-playground-action-review__group-select:hover,
+.pet-playground-action-review__group-select:focus-visible,
 .pet-playground-action-review__secondary-action:hover,
 .pet-playground-action-review__secondary-action:focus-visible {
 	color: var(--pet-console-text);
@@ -3399,12 +3605,6 @@ animation: pet-action-review-tilt-once 900ms cubic-bezier(0.22, 1, 0.36, 1) 1 bo
 	background: color-mix(in srgb, var(--pet-context-menu-fill) 96%, var(--pet-context-menu-hover-fill));
 	box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.08);
 	outline: none;
-}
-
-[data-action-review-group-nav][aria-pressed="true"] {
-	border-color: transparent;
-	background: color-mix(in srgb, var(--pet-console-surface) 84%, var(--pet-console-surface-soft) 16%);
-	box-shadow: none;
 }
 
 .pet-playground-action-review__primary-action {
@@ -3423,15 +3623,20 @@ animation: pet-action-review-tilt-once 900ms cubic-bezier(0.22, 1, 0.36, 1) 1 bo
 
 .pet-playground-action-review__grid {
 	display: grid;
-	gap: 12px;
+	gap: 8px;
 }
 
 .pet-playground-action-review__card {
-	display: flex;
-	flex-direction: column;
-	gap: 12px;
-	padding: 16px;
-	border-radius: 20px;
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: 8px;
+	padding: 10px 12px;
+	border: 1px solid var(--pet-console-border);
+	border-radius: 12px;
+	background: color-mix(in srgb, var(--pet-console-surface) 88%, transparent);
+	box-shadow: 0 12px 32px rgba(0, 0, 0, 0.05);
+	backdrop-filter: blur(18px) saturate(140%);
+	-webkit-backdrop-filter: blur(18px) saturate(140%);
 }
 
 .pet-playground-action-review__card[data-selected="true"] {
@@ -3481,7 +3686,27 @@ animation: pet-action-review-tilt-once 900ms cubic-bezier(0.22, 1, 0.36, 1) 1 bo
 }
 
 .pet-playground-action-review__card-controls {
-	justify-content: flex-start;
+	display: grid;
+	grid-template-columns: repeat(3, minmax(0, 1fr));
+	justify-content: stretch;
+	gap: 6px;
+}
+
+.pet-playground-action-review__card-controls .pet-playground-action-review__secondary-action {
+	width: 100%;
+	min-height: 28px;
+	padding: 4px 8px;
+	font-size: 12px;
+	white-space: nowrap;
+}
+
+.pet-playground-action-review__card-controls .pet-playground-action-review__secondary-action[aria-pressed="true"] {
+	border-color: transparent;
+	background: var(--pet-console-surface-strong);
+}
+
+.pet-playground-action-review__card[data-action-review-item-role="system-baseline"] .pet-playground-action-review__card-controls {
+	grid-template-columns: minmax(0, 1fr);
 }
 
 .pet-playground-action-review__detail-panel {
@@ -3585,12 +3810,12 @@ animation: pet-action-review-tilt-once 900ms cubic-bezier(0.22, 1, 0.36, 1) 1 bo
 		grid-template-columns: minmax(0, 1fr);
 	}
 
-	.pet-playground-action-review__preview-pane {
-		position: static;
+	.pet-playground-action-review__compare-stack {
+		grid-template-columns: minmax(0, 1fr);
 	}
 
-	.pet-playground-action-review__preview-stage {
-		min-height: 420px;
+	.pet-playground-action-review__preview-frame {
+		min-height: 360px;
 	}
 }
 

@@ -17,7 +17,7 @@ describe('pet-playground-registry', () => {
 		expect(getPetPlaygroundDemoById('gallery-image-detail-window')?.label).toBe(
 			'图库图片详情窗',
 		);
-		expect(getPetPlaygroundDemoById('pet-action-review')?.label).toBe('桌宠动作评审');
+		expect(getPetPlaygroundDemoById('pet-action-review')?.label).toBe('桌宠动作开发控制台');
 		expect(getPetPlaygroundDemoById('pet-console-toast-feedback')?.label).toBe('控制台提示反馈');
 		expect(getPetPlaygroundDemoById('action-group-card-refactor')).toBeUndefined();
 		expect(getPetPlaygroundDemoById('pet-applied-actions')).toBeUndefined();
