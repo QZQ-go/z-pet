@@ -83,10 +83,13 @@ type SuiteAssetRef =
 
 `Suite Provenance` 表示一只套组来自哪里，而不是表示另一种 suite schema。
 
-长期上，系统内置套组、用户创建套组和导入套组都应进入同一个 `PetSuite` 模型，只通过来源与能力策略区分：
+长期上，用户可见套组都应进入同一个 `PetSuite` 模型，只通过来源与能力策略区分。系统默认桌宠本体应优先作为 `System Suite Template` 留在底层；用户列表中出现的是由模板 seed 出来的 working suite，而不是模板本体：
 
 ```ts
-type SuiteProvenance = "system" | "user" | "imported";
+type SuiteProvenance =
+  | { type: "template-seeded"; templateId: string; templateVersion: number }
+  | { type: "user" }
+  | { type: "imported"; packageId?: string };
 
 interface PetSuitePolicy {
   canDelete: boolean;
@@ -94,29 +97,31 @@ interface PetSuitePolicy {
   canRename: boolean;
   canEdit: boolean;
   canDuplicate: boolean;
+  canResetFromTemplate: boolean;
 }
 ```
 
 其中：
 
-- `system` 表示由应用内置模板生成的官方套组。
+- `template-seeded` 表示由系统默认模板生成、但属于用户可编辑空间的本地 working suite。
 - `user` 表示用户新建、复制或长期编辑出的本机套组。
 - `imported` 表示从 portable package 导入后属于当前用户的套组。
 
-`provenance` 与 policy 只影响控制面和 suite management 行为，不影响 runtime 投影。Runtime、action editor model 和 image manager 不应因为套组是 system 或 user 而走不同消费路径。
+`provenance` 与 policy 只影响控制面和 suite management 行为，不影响 runtime 投影。Runtime、action editor model 和 image manager 不应因为套组是 template-seeded、user 或 imported 而走不同消费路径。
 
 ### System Registry
 
-`System Registry` 表示随应用代码和安装包一起分发的内置套组与内置素材注册表。
+`System Registry` 表示随应用代码和安装包一起分发的内置套组模板与内置素材注册表。
 
-系统套组“扁平化”为统一 `PetSuite` 消费模型，不表示它们失去内置来源。长期边界应是：
+系统模板不应作为用户日常编辑对象直接暴露。长期边界应是：
 
-1. `System Registry` 是 built-in suite 和 built-in asset 的来源。
+1. `System Registry` 是 system suite template 和 built-in asset 的来源。
 2. Suite library 是运行、切换、管理和 runtime 投影时消费的统一模型。
-3. 应用首次启动、用户数据缺失或默认系统套组需要补齐时，可以从 `System Registry` seed / refresh `provenance: "system"` 的 suite。
-4. 用户复制 system suite 后，复制结果必须成为新的 `provenance: "user"` suite，并拥有独立 suite id，后续不再被 `System Registry` 刷新覆盖。
+3. 应用首次启动或用户数据缺失时，从 `System Registry` seed 一个 `template-seeded` working suite。
+4. 用户编辑的是 working suite；底层 template 不被用户编辑，也不被导出为 `.zpet`。
+5. 应用升级可以更新 template，但不能静默覆盖用户已有 working suite；只有用户显式恢复默认时，才从 template 重建 suite-scoped data。
 
-因此，system suite 扁平化只扁平化**消费模型**，不扁平化或删除**来源机制**。工程仍然可以通过代码注册、Vite 静态 import 或后续内置 manifest 保持开箱即用的默认桌宠。
+因此，system template 和 user-visible suite 的关系是 seed / reset，而不是“只读 system suite 与 user suite 并列展示”。工程仍然可以通过代码注册、Vite 静态 import 或后续内置 manifest 保持开箱即用的默认桌宠。
 
 ### Installed Asset Store
 
@@ -315,47 +320,42 @@ PetVisualSlot
 
 ## Suite Provenance 与 Capability Policy
 
-官方内置套组、用户新建套组和用户导入套组在架构上应是平级的 `PetSuite`。它们不应发展成三套互相平行的 suite schema、三套路由或三套 runtime 消费模型。
+由系统模板 seed 出来的默认工作副本、用户新建套组和用户导入套组在架构上应是平级的 `PetSuite`。它们不应发展成三套互相平行的 suite schema、三套路由或三套 runtime 消费模型。
 
 差异应收敛到两层：
 
-1. `provenance`：说明这只套组来自 system、user 还是 imported。
+1. `provenance`：说明这只套组来自 system template seed、user creation 还是 imported package。
 2. `capability policy`：说明这只套组当前允许哪些管理操作。
 
 这意味着 suite library 可以统一保存：
 
 ```text
 Suite Library
-  PetSuite(provenance: system, policy: non-deletable / non-exportable / duplicable)
+  PetSuite(provenance: template-seeded, policy: editable / exportable / resettable)
   PetSuite(provenance: user, policy: deletable / exportable / editable)
   PetSuite(provenance: imported, policy: deletable / exportable / editable)
 ```
 
 控制台只渲染一类 suite card；删除、导出、重命名、编辑和复制按钮由 policy 决定是否出现或可用。应用状态层仍从 active suite 生成同一种 runtime-facing config。
 
-### Built-in Suite
+### System Suite Template
 
-Built-in suite 可以由代码、Vite 静态 import 或内置 manifest 注册。它的素材来自应用 bundle，适合默认套组、官方示例和预装角色。
+System Suite Template 可以由代码、Vite 静态 import 或内置 manifest 注册。它的素材来自应用 bundle，适合默认套组、官方示例和预装角色。
 
-Built-in suite 进入 suite library 后仍然是一只 `PetSuite`，但通常带有：
+默认模板本体不进入用户 suite library。应用首次启动时，应由它 seed 出一只用户可见 working suite，通常带有：
 
-- `provenance: "system"`
-- `canDelete: false`
-- `canExport: false`
-- `canRename: false`
-- `canEdit: false` 或只允许有限编辑
+- `provenance.type: "template-seeded"`
+- `canEdit: true`
+- `canExport: true`
+- `canRename: true`
 - `canDuplicate: true`
+- `canResetFromTemplate: true`
 
-它可以随应用升级刷新，因为它不是用户创作内容。刷新来源是 `System Registry`，而不是用户 suite library 自己重新解释内置代码。
+模板本体可以随应用升级刷新，因为它不是用户创作内容。刷新来源是 `System Registry`。但已经 seed 到 suite library 中的 working suite 属于用户数据，不应被应用升级静默覆盖。
 
-用户如果想编辑或分享某个 system suite，应先复制它。复制结果应成为新的 user suite：
+用户如果想恢复默认，应显式触发 reset-from-template。恢复结果仍然是一只用户可见 `PetSuite`，而不是把底层模板本体暴露出来。
 
-- `provenance: "user"`
-- 拥有新的 suite id
-- 可以删除、重命名、编辑和导出
-- 后续不再被 system template 刷新覆盖
-
-因此，`System Registry` 是 built-in suite 的来源，不是与 user suite 平行的第二套消费模型。
+因此，`System Registry` 是 system template 的来源，不是与 user suite 平行的第二套消费模型。
 
 如果某个 system asset id 在应用升级后无法解析，resolver 应失败得安全：优先回退到默认系统素材或明确的缺失占位，而不是让 runtime、image manager 或 renderer 直接接触不存在的文件路径。
 
@@ -482,7 +482,7 @@ Runtime 不读取 package，不理解 asset store，也不消费 suite 原始结
 - Suite 中记录的是稳定 asset ref，不是本机构建 URL 或作者私有路径。
 - Built-in assets 通过 system asset id 恢复。
 - User assets 如果被 suite 使用，或已经加入 suite gallery space，导出时必须进入 package。
-- System、user、imported suite 使用同一个 `PetSuite` 模型，只通过 provenance 与 capability policy 区分管理行为。
+- Template-seeded、user、imported suite 使用同一个 `PetSuite` 模型，只通过 provenance 与 capability policy 区分管理行为；System Suite Template 本体不作为用户日常编辑套组暴露。
 - Gallery 不拥有 suite package；suite gallery space 记录这只桌宠拥有的可分享素材空间。
 - Runtime 不读取 package、不理解 asset store。
 - Import 默认创建新本地 suite，不覆盖已有 suite，不破坏 active suite。
@@ -497,13 +497,14 @@ Runtime 不读取 package，不理解 asset store，也不消费 suite 原始结
 - 是否已经引入 app data asset store；若有，安装路径和权限边界是否仍限制在应用私有目录。
 - `.zpet` 导入是否仍先 staging、校验、再安装。
 - suite export 是否仍打包当前 suite gallery space 中的 user/imported assets，并补充打包历史数据中实际使用但缺少 gallery item 的 user assets。
-- built-in suite 与 user suite 是否仍有独立覆盖/升级规则。
-- system/user/imported suite 是否仍保持同一个 `PetSuite` 模型，而不是分裂成多套消费路径。
+- System Suite Template 与用户 working suite 是否仍保持 seed / reset 关系，而不是把模板本体作为用户日常编辑套组暴露。
+- template-seeded/user/imported suite 是否仍保持同一个 `PetSuite` 模型，而不是分裂成多套消费路径。
 - runtime 是否仍只消费解析后的 runtime-facing config。
 
 ## Related Docs
 
 - `docs/product/桌宠套组产品说明.md`
+- `docs/architecture/state/default-suite-template-and-working-copy.planned.md`
 - `docs/architecture/state/pet-suite-profile-boundary.done.md`
 - `docs/architecture/state/pet-suite-gallery-space.done.md`
 - `docs/architecture/state/preferences-state.done.md`

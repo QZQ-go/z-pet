@@ -176,6 +176,20 @@
 - 当前套组如何投影给 runtime
 - AI 凭据如何保存
 
+## 与默认系统模板的边界
+
+系统默认桌宠不应作为用户日常编辑对象直接暴露在 suite library 中。长期上，底层 `System Suite Template` 只负责 seed / reset；用户看到、编辑、导出和复制的是由模板生成的本地 working suite。
+
+对本 profile boundary 来说，关键规则是：
+
+- working suite 是普通 suite-scoped data；
+- working suite 与 user/imported suite 使用同一个 `PetSuite` 模型；
+- 用户编辑 working suite 不应修改底层系统模板；
+- 恢复默认是用户显式动作，由 Preferences / App State 从系统模板重建 suite-scoped data；
+- 应用升级可以更新系统模板，但不能静默覆盖用户已有 working suite。
+
+更细的模板、恢复默认和 suite policy 边界由 `docs/architecture/state/default-suite-template-and-working-copy.planned.md` 承接。
+
 ## 与 AI Gateway 的边界
 
 AI 能力必须拆分为两类配置：
@@ -282,6 +296,7 @@ AI 能力必须拆分为两类配置：
 
 - 一个套组是一只完整桌宠，不是全局设置项集合
 - 套组之间的数据空间必须独立
+- 系统默认模板是 seed / reset 来源，不是用户日常编辑套组
 - 导入套组默认创建新本地套组，不覆盖已有套组
 - runtime 只消费整理后的 runtime-facing config，不读取套组原始存储
 - action editor 只投影当前套组的动作组编辑面，不拥有套组全量事实
@@ -306,6 +321,7 @@ AI 能力必须拆分为两类配置：
 ## Related Docs
 
 - `docs/product/桌宠套组产品说明.md`
+- `docs/architecture/state/default-suite-template-and-working-copy.planned.md`
 - `docs/architecture/assets/pet-suite-package-and-asset-store.done.md`
 - `docs/architecture/state/pet-suite-gallery-space.done.md`
 - `docs/architecture/state/preferences-state.done.md`

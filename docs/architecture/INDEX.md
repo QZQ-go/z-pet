@@ -2,8 +2,8 @@
 
 > 状态：active
 > 维护人：qzq
-> 最后更新：2026-05-12
-> 更新触发：新增或删除架构文档、核心模块职责变化、桌宠套组 / profile 边界变化、套组图库空间变化、AI persona 边界变化、入口文件或关键代码位置迁移
+> 最后更新：2026-05-13
+> 更新触发：新增或删除架构文档、核心模块职责变化、默认系统模板 / 用户工作副本边界变化、桌宠套组 / profile 边界变化、套组图库空间变化、AI persona 边界变化、入口文件或关键代码位置迁移
 
 ## 目录职责
 
@@ -177,6 +177,13 @@
 
 - 聚焦套组数据空间、导入导出、切换、复制与敏感 AI 配置边界
 - 明确 suite-scoped data、app-scoped data 和 credential-scoped data 的归属
+
+#### [state/default-suite-template-and-working-copy.planned.md](./state/default-suite-template-and-working-copy.planned.md)
+
+回答“系统默认桌宠如何埋在底层作为模板，同时让用户看到的是可自由编辑、可恢复的默认工作副本”。
+
+- 聚焦 System Suite Template、用户可见 working suite、恢复默认、应用升级刷新和 suite policy 边界
+- 明确系统默认模板不是用户日常编辑对象，默认工作副本与 user/imported suite 使用同一个 `PetSuite` 消费模型
 
 #### [state/pet-suite-gallery-space.done.md](./state/pet-suite-gallery-space.done.md)
 
