@@ -328,6 +328,51 @@ describe('pet-control-surface', () => {
     expect(runtimeCommands).toContainEqual({ type: 'refresh-rest-cycle' });
   });
 
+  it('clears stale document selection when resize editing starts and finishes', async () => {
+    const elements = createElements();
+    const removeAllRanges = vi.fn();
+
+    vi.spyOn(document, 'getSelection').mockReturnValue({
+      removeAllRanges,
+    } as unknown as Selection);
+
+    const controlSurface = createPetControlSurface({
+      ...elements,
+      initialPetScale: 1,
+      preferencesService: createPreferencesServiceStub(),
+      windowController: createWindowControllerSpy(false),
+      applyPetScale(scale) {
+        elements.root.style.setProperty('--pet-scale', String(scale));
+      },
+      openSettingsWindow() {},
+      dispatchRuntimeCommand() {},
+    });
+
+    controlSurface.attach();
+    elements.resizeAction.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+
+    expect(removeAllRanges).toHaveBeenCalledTimes(1);
+
+    const resizeHandle = getResizeHandle(elements, 'bottom-right');
+    resizeHandle.dispatchEvent(new MouseEvent('mousedown', {
+      bubbles: true,
+      button: 0,
+      screenX: 600,
+      screenY: 500,
+    }));
+    await Promise.resolve();
+
+    expect(removeAllRanges).toHaveBeenCalledTimes(2);
+
+    window.dispatchEvent(new MouseEvent('mouseup', {
+      bubbles: true,
+      screenX: 640,
+      screenY: 540,
+    }));
+
+    expect(removeAllRanges).toHaveBeenCalledTimes(3);
+  });
+
   it('dispatches a delayed phone-call close command when the context menu closes', () => {
     const elements = createElements();
     const runtimeCommands: PetRuntimeCommand[] = [];
