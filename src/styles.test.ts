@@ -1368,6 +1368,23 @@ function getAnimationDurationMs(animationPattern: RegExp): number {
 	    expect(styles).not.toMatch(/\.pet-gallery-panel__content\s*\{/);
 	  });
 
+	it('prevents WebKit selection and image dragging on the main pet surface', () => {
+		expectRuleContains('body', [
+			/user-select:\s*none;/,
+			/-webkit-user-select:\s*none;/,
+		]);
+		expectRuleContains('.pet-card', [
+			/user-select:\s*none;/,
+			/-webkit-user-select:\s*none;/,
+			/-webkit-user-drag:\s*none;/,
+		]);
+		expectRuleContains('.pet-image', [
+			/user-select:\s*none;/,
+			/-webkit-user-select:\s*none;/,
+			/-webkit-user-drag:\s*none;/,
+		]);
+	});
+
 	it('styles the playground as a restrained light-surface demo shell', () => {
 		expectRuleContains('body[data-playground-selection="text"]', [
 			/user-select:\s*text;/,

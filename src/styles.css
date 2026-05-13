@@ -60,6 +60,7 @@ body,
 
 body {
   user-select: none;
+  -webkit-user-select: none;
 }
 
 body[data-playground-selection="text"] {
@@ -772,6 +773,9 @@ body[data-playground-selection="text"] {
   border: 0;
   background: transparent;
   cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-user-drag: none;
   appearance: none;
   -webkit-appearance: none;
 }
@@ -898,6 +902,8 @@ body[data-playground-selection="text"] {
 
 .pet-resize-scale-label[data-editing] .pet-resize-scale-label__value {
   min-width: 4.25ch;
+  user-select: text;
+  -webkit-user-select: text;
 }
 
 .pet-resize-scale-label[hidden] {
@@ -1022,6 +1028,9 @@ body[data-playground-selection="text"] {
   object-fit: contain;
   object-position: center;
   pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-user-drag: none;
   transform-origin: center;
 }
 

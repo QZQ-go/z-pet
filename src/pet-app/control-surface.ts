@@ -196,6 +196,10 @@ function readFileAsDataUrl(file: File): Promise<string> {
   });
 }
 
+function clearDocumentSelection(): void {
+  document.getSelection()?.removeAllRanges();
+}
+
 function resolveDragOriginElement(card: HTMLElement): HTMLElement | null {
   if (card.matches('.pet-card')) {
     return card;
@@ -492,6 +496,7 @@ export function createPetControlSurface({
   }
 
   function resetDragTracking(): void {
+    clearDocumentSelection();
     dragStartPosition = null;
     dragTriggered = false;
     manualResizeSession = null;
@@ -534,6 +539,7 @@ export function createPetControlSurface({
 
 	function enterResizeEditing(): void {
     const previousState = captureUiState();
+    clearDocumentSelection();
     closeContextMenu({ refreshRestCycle: false });
     isSettingsOpen = false;
     isResizeEditing = true;
@@ -800,6 +806,7 @@ export function createPetControlSurface({
 
     event.preventDefault();
     event.stopPropagation();
+    clearDocumentSelection();
     activeResizeCorner = corner;
 
     if (shouldUseManualResize()) {
