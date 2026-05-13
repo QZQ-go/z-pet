@@ -2,12 +2,12 @@
 
 > 状态：planned
 > 维护人：qzq
-> 最后更新：2026-05-12
-> 更新触发：动作编辑产品原则变化、静息 fallback 边界变化、非静息动作组自由编辑能力、触发映射与动作模板适配能力规划
+> 最后更新：2026-05-13
+> 更新触发：动作编辑产品原则变化、静息 fallback 边界变化、非静息动作组自由编辑能力、触发映射与动作模板适配能力规划、默认系统模板 / 用户工作副本边界变化
 
 ## 职责
 
-这份文档定义 `z-pet` 后续实现“除静息状态组外，动作组尽量向用户开放最大限度自由编辑”时的长期架构边界。
+这份文档定义 `z-pet` 后续实现“除静息状态组外，动作组尽量向用户开放最大限度自由编辑”时，围绕**用户可见 active PetSuite** 的长期架构边界。
 
 它承接产品层的结论：
 
@@ -18,9 +18,35 @@
 
 本文不定义具体 UI 布局，也不要求一次性实现所有高级编排能力。它定义的是后续实现时各层应如何拆职责。
 
+它也不把底层 `System Suite Template` 当作动作编辑或运行时的表面对象。系统默认桌宠已经由 `docs/architecture/state/default-suite-template-and-working-copy.done.md` 收口为：
+
+```text
+System Suite Template
+  -> seed / reset
+User-visible Working Suite
+  -> normal PetSuite
+```
+
+因此本文里的“默认动作组”“默认触发绑定”都应理解为：系统模板在 seed / reset 时写入用户可见 working suite 的初始事实。seed 完成后，动作编辑、触发映射、导入导出和 runtime projection 都应消费同一只 active `PetSuite`，而不是在表面层区分“底层系统动作组”和“用户动作组”两套对象。
+
 ## 核心原则
 
-### 1. Idle Fallback Invariant
+### 1. Unified Suite Surface
+
+表面层应保持完全统一的桌宠套组形态。
+
+长期规则是：
+
+- 动作编辑编辑的是当前 active `PetSuite` 中的动作组；
+- 默认 working suite、用户新建 suite 和 imported suite 使用同一套动作组消费路径；
+- `template-seeded` provenance 只说明 suite 最初来自系统模板，不让 runtime 或 action editor 进入另一条只读系统路径；
+- system asset ref 只说明素材来源，不说明动作组或 suite 本体不可编辑；
+- 系统模板只负责 seed / reset，不拥有用户日常编辑过程中的动作组事实；
+- 若需要展示“来自默认模板”或支持“恢复默认”，应通过 suite policy / action authoring policy 的投影表达，而不是在 UI 或 runtime 中直接读取 System Suite Template。
+
+这条原则的重点是：系统底层可以保留可靠默认来源，但用户日常看到和编辑的对象应始终是一只完整、普通、可导出、可复制的桌宠套组。
+
+### 2. Idle Fallback Invariant
 
 `idle` / `静息状态组` 是唯一必须保留的系统 fallback。
 
@@ -34,16 +60,16 @@
 
 这条 invariant 允许其他动作组高度自由。系统稳定性不应依赖“摸头、害羞、工作、自由活动”等非静息动作组一定存在。
 
-### 2. Default Mapping Is Not Hard Rule
+### 3. Default Mapping Is Not Hard Rule
 
-默认桌宠可以继续内置一套行为映射，例如：
+默认桌宠模板可以继续 seed 一套初始行为映射，例如：
 
 - 头部点击默认触发摸头反馈；
 - 下半部分点击默认触发害羞反馈；
 - 空闲后默认进入自由活动动作组；
 - AI 情绪默认映射到某些表情动作组。
 
-但这些都应被理解为 **默认映射**，不是运行时硬规则。
+但这些都应被理解为写入 working suite 的 **默认映射**，不是运行时硬规则，也不是底层 System Suite Template 在运行时持续施加的隐藏规则。
 
 用户后续应可以把某个触发重新绑定到其他可执行动作组，例如：
 
@@ -75,14 +101,15 @@ Suite action groups
 - 当前动作模板绑定
 - 时长或结束条件
 - 是否为系统 fallback
-- 是否来自系统默认或用户创建
+- 可选的来源 / seed 元数据，用于 policy、恢复或展示，但不改变它作为 suite action group 的表面形态
 
 与当前模型相比，后续关键变化是：
 
-- 非静息系统动作组不应被视为必须保守维护的系统结构；
-- 非静息系统动作组可以被删除、禁用或重写；
+- 由系统模板 seed 出来的非静息动作组不应被视为必须保守维护的系统结构；
+- 由系统模板 seed 出来的非静息动作组可以在 working suite 中被删除、禁用或重写；
 - 用户创建动作组不应长期只局限在自由活动家族，除非产品刻意限制某个阶段的入口；
 - 动作组 `id` 与触发语义应解耦，不能继续默认把 `feedback-head-pat` 等同于“头部点击”。
+- action editor / runtime 不应因为 suite provenance 是 `template-seeded` 就直接读取 System Suite Template 或走特殊消费路径。
 
 ### 2. Action Authoring Policy
 
@@ -139,7 +166,7 @@ type PetTriggerBinding = {
 
 - `actionGroupId: null` 表示这个触发无响应；
 - 指向已删除或不可用动作组时，投影层应把它整理为无响应或 fallback；
-- 默认绑定由系统模板提供，但应随套组保存和导出；
+- 默认绑定由系统模板在 seed / reset 时写入 working suite，之后应作为 suite-scoped fact 随套组保存和导出；
 - 触发绑定属于 suite-scoped data，因为它决定“这只桌宠如何回应用户”。
 
 控制面只负责把用户操作翻译成触发 token，例如把点击区域翻译为 `pet-click.head` 或 `pet-click.body`。它不应直接决定最终动作组。
@@ -233,6 +260,7 @@ Control Surface / AI / Scheduler
 
 - 保存 suite-scoped action groups；
 - 保存 suite-scoped trigger bindings；
+- 从 System Suite Template seed / reset working suite，并在完成后把结果作为普通 suite fact 保存；
 - sanitize / migrate 旧字段；
 - 生成 runtime-facing projection；
 - 处理删除动作组后的悬空引用。
@@ -242,6 +270,7 @@ Control Surface / AI / Scheduler
 - 执行动作；
 - 解释 DOM 事件；
 - 解析 provider tool call。
+- 让 action editor 或 runtime 直接消费 System Suite Template。
 
 ### Action Editor
 
@@ -252,12 +281,14 @@ Control Surface / AI / Scheduler
 - 编辑非静息动作组的素材、时长、模板、触发绑定；
 - 阻止用户删除或破坏静息 fallback；
 - 对悬空触发绑定或不可适配模板给出可理解反馈。
+- 在表面层把 template-seeded working suite 当作普通 active suite 编辑。
 
 不负责：
 
 - 直接操纵 runtime 内部状态；
 - 把 UI 下拉框当作 runtime truth；
 - 绕过 projection 写运行时配置。
+- 把 System Suite Template 当作当前编辑对象。
 
 ### Control Surface
 
@@ -306,18 +337,22 @@ Control Surface / AI / Scheduler
 
 建议按下面顺序落地：
 
-1. 固定 `idle` fallback policy：只有静息不可删除，非静息动作组删除为空态必须安全。
-2. 抽出 authoring policy：把可删、可编辑、模板选择范围从 UI 特判迁到模型投影。
-3. 引入 trigger token：先把头部 / 下半部分点击从固定 action id 改成默认 trigger binding。
-4. 把 trigger bindings 放入 suite-scoped data：随套组复制、导入、导出。
-5. 放宽非静息模板选择：用 template catalog + adapter 替代 slot-only 下拉。
-6. 扩展动作组创建：从只允许自由活动，逐步开放到更多非静息行为家族。
-7. 给控制台补触发映射编辑入口：让用户能直接改“什么触发什么动作”。
+1. 固定统一 suite surface：action editor / runtime 只消费 active `PetSuite` projection，System Suite Template 只用于 seed / reset。
+2. 固定 `idle` fallback policy：只有静息不可删除，非静息动作组删除为空态必须安全。
+3. 抽出 authoring policy：把可删、可编辑、模板选择范围从 UI 特判迁到模型投影。
+4. 引入 trigger token：先把头部 / 下半部分点击从固定 action id 改成默认 trigger binding。
+5. 把 trigger bindings 放入 suite-scoped data：随套组复制、导入、导出；默认绑定只在 seed / reset 时由系统模板生成。
+6. 放宽非静息模板选择：用 template catalog + adapter 替代 slot-only 下拉。
+7. 扩展动作组创建：从只允许自由活动，逐步开放到更多非静息行为家族。
+8. 给控制台补触发映射编辑入口：让用户能直接改“什么触发什么动作”。
 
 ## 当前代码落点
 
 当前尚未完整实现本方案，但相关基础已经存在：
 
+- `src/state/pet-system-suite-template.ts`：System Suite Template Registry 与默认模板 seed/reset 来源；
+- `src/state/pet-suite-policy.ts`：suite provenance、template-seeded 判断与 suite policy projection；
+- `src/state/pet-preferences-suite-library.ts`：默认 working suite seed、旧 `default-suite` provenance migration、suite library sanitize 与 portable suite sanitize；
 - `src/suite/pet-action-editor-model.ts`：动作组定义、可删除保护、创建动作组与模板摘要投影；
 - `src/console/action-editor.ts`：动作编辑卡片、模板选择、动作组列表与创建入口；
 - `src/console/action-editor-panel.ts`：动作组卡片交互和偏好写回；
@@ -333,6 +368,8 @@ Control Surface / AI / Scheduler
 
 更新本文档或实现相关能力时，至少要核对：
 
+- action editor / runtime 是否仍只消费 active `PetSuite` projection，而不是直接消费 System Suite Template；
+- template-seeded working suite 是否在表面层仍与 user/imported suite 使用同一套动作组形态；
 - `idle` 是否仍不可删除，并且仍可作为系统 fallback；
 - 非静息动作组删除后，点击、自动调度、AI 触发是否都能安全无响应或降级；
 - 控制面是否仍只产生 trigger token，而不是重新写死 action group id；
@@ -341,3 +378,10 @@ Control Surface / AI / Scheduler
 - runtime 是否只消费 projection，不读取持久化 schema；
 - template adapter 是否负责兼容性校验，而不是让任意字符串直接进入 runtime；
 - 动作编辑 preview 是否仍对齐 projection 和 runtime truth。
+
+## Related Docs
+
+- `docs/architecture/state/default-suite-template-and-working-copy.done.md`
+- `docs/product/桌宠套组产品说明.md`
+- `docs/product/动作编辑产品说明.md`
+- `docs/product/桌宠编辑模型.md`

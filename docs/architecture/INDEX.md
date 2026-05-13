@@ -113,7 +113,7 @@
 
 回答“除静息状态组外，动作组如何长期开放为高自由度用户可编辑对象”。
 
-- 聚焦静息 fallback invariant、非静息动作组自由编辑、触发映射、模板适配和删除空态
+- 聚焦统一 active PetSuite 表面、静息 fallback invariant、非静息动作组自由编辑、触发映射、模板适配和删除空态
 - 明确默认触发映射不是运行时硬规则，控制面应产生 trigger token，应用状态层投影到 runtime-facing action plan
 
 #### [runtime/pet-action-motion-semantics.done.md](./runtime/pet-action-motion-semantics.done.md)
