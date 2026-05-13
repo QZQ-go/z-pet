@@ -16,6 +16,7 @@ import {
   sanitizeCreatedActionGroups,
   sanitizeRemovedActionEditorActionGroupIds,
   sanitizeRestConfig,
+  sanitizePetTriggerBindings,
   sanitizeSuiteAssetRefs,
 } from '../state/pet-preferences';
 import { sanitizePetSuiteProvenance } from '../state/pet-suite-policy';
@@ -219,9 +220,9 @@ function sanitizeManifestSuite(
     name: typeof candidate.name === 'string' && candidate.name.trim().length > 0
       ? candidate.name.trim()
       : 'Imported Pet',
-    provenance: candidate.provenance === undefined
-      ? undefined
-      : sanitizePetSuiteProvenance(candidate.provenance, 'portable-suite'),
+    ...(candidate.provenance === undefined
+      ? {}
+      : { provenance: sanitizePetSuiteProvenance(candidate.provenance, 'portable-suite') }),
     restConfig: sanitizeRestConfig(candidate.restConfig),
     appearanceSources: {},
     appearanceRefs,
@@ -233,6 +234,7 @@ function sanitizeManifestSuite(
     ),
     createdActionGroups,
     removedActionEditorActionGroupIds,
+    triggerBindings: sanitizePetTriggerBindings(candidate.triggerBindings),
     galleryItems: sanitizeManifestGalleryItems(candidate.galleryItems, assets),
     ...(sanitizedPersona ? { aiPersona: sanitizedPersona } : {}),
   };

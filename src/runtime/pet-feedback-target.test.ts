@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { resolvePetFeedbackTarget } from './pet-feedback-target';
 
 describe('pet-feedback-target', () => {
-	it('resolves head-pat when the pointer lands within the configured head region', () => {
+	it('resolves the head click token when the pointer lands within the configured head region', () => {
 		expect(
 			resolvePetFeedbackTarget({
 				cardRect: {
@@ -14,10 +14,10 @@ describe('pet-feedback-target', () => {
 				clientY: 40,
 				dividerPercent: 40,
 			}),
-		).toBe('feedback-head-pat');
+		).toBe('pet-click.head');
 	});
 
-	it('resolves shy when the pointer lands below the configured head region', () => {
+	it('resolves the body click token when the pointer lands below the configured head region', () => {
 		expect(
 			resolvePetFeedbackTarget({
 				cardRect: {
@@ -27,6 +27,6 @@ describe('pet-feedback-target', () => {
 				clientY: 140,
 				dividerPercent: 40,
 			}),
-		).toBe('feedback-shy');
+		).toBe('pet-click.body');
 	});
 });

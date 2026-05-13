@@ -17,6 +17,8 @@ import {
   type PetRuntimeRestConfig,
   type PetRuntimeRestDurationOverrides,
   type PetRuntimeRestMode,
+  type PetRuntimeTriggerBindings,
+  type PetRuntimeTriggerToken,
 } from './pet-runtime-contract';
 import { createPetRuntimeRenderer } from './pet-runtime-renderer';
 import { createPetScheduler, type PetSchedulerRestTargetCandidate } from './pet-scheduler';
@@ -47,6 +49,7 @@ interface CreatePetRuntimeOptions {
   restDurationOverrides?: PetRuntimeRestDurationOverrides;
   feedbackDurationOverrides?: PetRuntimeClickFeedbackDurationOverrides;
 	selectedAppliedActionIds?: Partial<Record<PetMode, string | null>>;
+	triggerBindings?: PetRuntimeTriggerBindings;
 	freeActivityActionGroups?: PetActionEditorActionGroup[];
 	availableActionGroupModes?: readonly PetRuntimeAvailableActionGroupMode[];
 	dividerPercent?: number;
@@ -76,6 +79,7 @@ export function createPetRuntime({
   restDurationOverrides: initialRestDurationOverrides = {},
   feedbackDurationOverrides: initialFeedbackDurationOverrides = {},
 	selectedAppliedActionIds: initialSelectedAppliedActionIds = {},
+	triggerBindings: initialTriggerBindings,
 	freeActivityActionGroups: initialFreeActivityActionGroups,
 	availableActionGroupModes: initialAvailableActionGroupModes,
 	dividerPercent: initialDividerPercent = DEFAULT_DIVIDER_PERCENT,
@@ -92,6 +96,7 @@ export function createPetRuntime({
   let feedbackDurationOverrides = { ...initialFeedbackDurationOverrides };
   let freeActivityActionGroups = [...(initialFreeActivityActionGroups ?? [])];
   let selectedAppliedActionIds = { ...initialSelectedAppliedActionIds };
+  let triggerBindings = createRuntimeTriggerBindings(initialTriggerBindings);
   let availableActionGroupModes = initialAvailableActionGroupModes
     ? createAvailableActionGroupModeSet(initialAvailableActionGroupModes)
     : null;
@@ -365,7 +370,7 @@ export function createPetRuntime({
   }
 
 	function isClickFeedbackMode(mode: PetMode): mode is PetRuntimeClickFeedbackMode {
-		return mode === 'feedback-head-pat' || mode === 'feedback-shy';
+		return mode === 'feedback-head-pat' || mode === 'feedback-shy' || mode === 'feedback-phone-call';
 	}
 
 	function createAvailableActionGroupModeSet(
@@ -376,6 +381,28 @@ export function createPetRuntime({
 
 	function isActionGroupModeAvailable(mode: PetMode): boolean {
 		return availableActionGroupModes === null || availableActionGroupModes.has(mode);
+	}
+
+	function createRuntimeTriggerBindings(
+		bindings: PetRuntimeTriggerBindings | undefined,
+	): PetRuntimeTriggerBindings {
+		return {
+			'pet-click.head': bindings ? bindings['pet-click.head'] : 'feedback-head-pat',
+			'pet-click.body': bindings ? bindings['pet-click.body'] : 'feedback-shy',
+			'context-menu.feedback': bindings ? bindings['context-menu.feedback'] : 'feedback-phone-call',
+		};
+	}
+
+	function resolveRuntimeTrigger(
+		triggerToken: PetRuntimeTriggerToken,
+	): PetRuntimeTriggerBindings[PetRuntimeTriggerToken] {
+		const actionToken = triggerBindings[triggerToken];
+
+		if (!actionToken || !isActionGroupModeAvailable(actionToken)) {
+			return null;
+		}
+
+		return actionToken;
 	}
 
 	function returnUnavailableCurrentModeToIdle(): void {
@@ -437,6 +464,18 @@ export function createPetRuntime({
 		scheduleClickFeedbackReturn(activeClickFeedbackTimer.mode, activeClickFeedbackTimer);
 	}
 
+	function applyTriggeredActionGroup(target: PetRuntimeTriggerBindings[PetRuntimeTriggerToken]): void {
+		if (!target) {
+			return;
+		}
+
+		applyTransitionPlan(orchestrator.handleIntent(
+			isClickFeedbackMode(target)
+				? { type: 'user-feedback', target }
+				: { type: 'play-action-group', target },
+		));
+	}
+
 	function handleCardClick(event: MouseEvent): void {
     if (controlSurface.isResizeEditing() || controlSurface.hasActivePointerGesture()) {
       event.preventDefault();
@@ -448,13 +487,14 @@ export function createPetRuntime({
       return;
     }
 
-		const target = resolvePetFeedbackTarget({
+		const triggerToken = resolvePetFeedbackTarget({
 			cardRect: card.getBoundingClientRect(),
 			clientY: event.clientY,
 			dividerPercent,
 		});
+		const target = resolveRuntimeTrigger(triggerToken);
 
-		if (!isActionGroupModeAvailable(target)) {
+		if (!target) {
 			event.preventDefault();
 			return;
 		}
@@ -463,7 +503,7 @@ export function createPetRuntime({
 		clearContextMenuPoseReturnTimeout();
 		scheduler.interrupt();
 
-    applyTransitionPlan(orchestrator.handleIntent({ type: 'user-feedback', target }));
+		applyTriggeredActionGroup(target);
 		if (isClickFeedbackMode(target)) {
 			scheduleClickFeedbackReturn(target);
 		}
@@ -526,14 +566,16 @@ export function createPetRuntime({
 			}
 
 			if (command.type === 'open-context-menu-pose') {
-				if (!isActionGroupModeAvailable('feedback-phone-call')) {
+				const target = resolveRuntimeTrigger('context-menu.feedback');
+
+				if (!target) {
 					return Promise.resolve();
 				}
 
         clearFeedbackReturnTimeout();
         clearContextMenuPoseReturnTimeout();
         scheduler.interrupt();
-        applyTransitionPlan(orchestrator.handleIntent({ type: 'user-feedback', target: 'feedback-phone-call' }));
+        applyTriggeredActionGroup(target);
         return Promise.resolve();
       }
 
@@ -581,6 +623,11 @@ export function createPetRuntime({
 				...command.selectedAppliedActionIds,
 			};
 			orchestrator.updateSelectedAppliedActionIds(command.selectedAppliedActionIds);
+			return Promise.resolve();
+		}
+
+		if (command.type === 'update-trigger-bindings') {
+			triggerBindings = createRuntimeTriggerBindings(command.triggerBindings);
 			return Promise.resolve();
 		}
 

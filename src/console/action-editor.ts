@@ -1,6 +1,5 @@
 import {
 	createDesktopPetActionEditorModel,
-	isProtectedActionEditorActionGroupId,
 	type PetActionEditorActionGroup,
 	type PetActionEditorCreatedActionGroupInput,
 	type PetActionEditorStateGroupId,
@@ -1324,9 +1323,7 @@ export function renderActionEditorActionCardList({
 }): string {
 	const canDeleteActionGroup = (
 		actionGroup: PetActionEditorActionGroup,
-	): boolean =>
-		actionGroup.source === "user" ||
-		!isProtectedActionEditorActionGroupId(actionGroup.id);
+	): boolean => actionGroup.authoringPolicy?.canDelete ?? true;
 	const renderActionGroupMenu = ({
 		actionGroupId,
 		canDelete,
@@ -1385,7 +1382,9 @@ export function renderActionEditorActionCardList({
 					const statusLabel =
 						resolveActionEditorActionGroupStatusLabel(actionGroup);
 					const actionSummary = summary.runtimeActionSummary;
-					const selectDisabled = !summary.canSwitchAction;
+					const selectDisabled =
+						!summary.canSwitchAction ||
+						!(actionGroup.authoringPolicy?.canEditTemplate ?? true);
 					const actionFieldLabel = "动作模板";
 					const actionFieldHint =
 						summary.availableAppliedActions.length === 0

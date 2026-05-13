@@ -1,6 +1,7 @@
 import { strToU8, zipSync } from 'fflate';
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_PET_REST_CONFIG } from '../runtime/pet-runtime-contract';
+import { DEFAULT_PET_TRIGGER_BINDINGS } from '../state/pet-preferences';
 import {
   parsePetSuitePackageArchive,
   serializePetSuitePackageArchive,
@@ -69,6 +70,7 @@ describe('pet-suite-package-archive', () => {
           ...bundle.manifest.suite,
           actionGroups: [IDLE_ACTION_GROUP],
           removedActionEditorActionGroupIds: [],
+          triggerBindings: DEFAULT_PET_TRIGGER_BINDINGS,
         },
       },
     });

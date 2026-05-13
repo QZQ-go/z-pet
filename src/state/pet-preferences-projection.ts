@@ -15,6 +15,10 @@ import {
   cloneGalleryItems,
   cloneSuiteAssetRefs,
 } from './pet-preferences-suite-library';
+import {
+  clonePetTriggerBindings,
+  DEFAULT_PET_TRIGGER_BINDINGS,
+} from './pet-trigger-bindings';
 import type {
   PetLocalAppState,
   PetPreferences,
@@ -60,6 +64,7 @@ export function projectPreferencesFromSuiteLibrary(
     actionGroups: cloneActionEditorSuiteActionGroups(activeSuite.actionGroups),
     createdActionGroups: activeSuite.createdActionGroups.map((group) => ({ ...group })),
     removedActionEditorActionGroupIds: [...(activeSuite.removedActionEditorActionGroupIds ?? [])],
+    triggerBindings: clonePetTriggerBindings(activeSuite.triggerBindings ?? DEFAULT_PET_TRIGGER_BINDINGS),
     galleryItems: cloneGalleryItems(activeSuiteGalleryItems),
     aiPersona: clonePetAiPersona(activeSuite.aiPersona ?? createDefaultPetAiPersona()),
     gallerySystemItemNames: { ...projectedLocalAppState.gallerySystemItemNames },

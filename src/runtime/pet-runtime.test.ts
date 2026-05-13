@@ -802,6 +802,69 @@ describe('pet-runtime', () => {
     expect(harness.stage.className).toBe('pet-stage pet--feedback-shy');
   });
 
+  it('resolves click feedback through runtime trigger bindings', () => {
+    const harness = createRuntimeHarness();
+    const runtime = createPetRuntime({
+      stage: harness.stage,
+      card: harness.card,
+      image: harness.image,
+      frontFace: harness.frontFace,
+      backFace: harness.backFace,
+      controlSurface: harness.controlSurface,
+      hitTester: harness.hitTester,
+      windowController: harness.windowController,
+      state: harness.state,
+      appearance: createTestAppearance(),
+      triggerBindings: {
+        'pet-click.head': 'expression-happy',
+        'pet-click.body': null,
+        'context-menu.feedback': 'feedback-phone-call',
+      },
+    });
+
+    runtime.attach();
+    harness.card.dispatchEvent(new MouseEvent('click', { bubbles: true, clientY: 40 }));
+    expect(harness.stage.className).toBe('pet-stage pet--expression-happy');
+
+    harness.card.dispatchEvent(new MouseEvent('click', { bubbles: true, clientY: 140 }));
+    expect(harness.stage.className).toBe('pet-stage pet--expression-happy');
+  });
+
+  it('updates runtime trigger bindings without remounting', async () => {
+    const harness = createRuntimeHarness();
+    const runtime = createPetRuntime({
+      stage: harness.stage,
+      card: harness.card,
+      image: harness.image,
+      frontFace: harness.frontFace,
+      backFace: harness.backFace,
+      controlSurface: harness.controlSurface,
+      hitTester: harness.hitTester,
+      windowController: harness.windowController,
+      state: harness.state,
+      appearance: createTestAppearance(),
+    });
+
+    runtime.attach();
+    await runtime.dispatch({
+      type: 'update-trigger-bindings',
+      triggerBindings: {
+        'pet-click.head': null,
+        'pet-click.body': 'expression-happy',
+        'context-menu.feedback': null,
+      },
+    });
+
+    harness.card.dispatchEvent(new MouseEvent('click', { bubbles: true, clientY: 40 }));
+    expect(harness.stage.className).toBe('pet-stage pet--idle');
+
+    harness.card.dispatchEvent(new MouseEvent('click', { bubbles: true, clientY: 140 }));
+    expect(harness.stage.className).toBe('pet-stage pet--expression-happy');
+
+    await runtime.dispatch({ type: 'open-context-menu-pose' });
+    expect(harness.stage.className).toBe('pet-stage pet--expression-happy');
+  });
+
 	it('plays an expression action group from a runtime command and returns to idle', async () => {
 		const harness = createRuntimeHarness();
 		const runtime = createPetRuntime({

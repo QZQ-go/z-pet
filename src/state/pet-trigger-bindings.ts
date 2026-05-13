@@ -1,0 +1,66 @@
+export const PET_TRIGGER_TOKENS = [
+  'pet-click.head',
+  'pet-click.body',
+  'context-menu.feedback',
+  'scheduler.free-activity',
+  'ai.expression.happy',
+  'ai.expression.shy',
+] as const;
+
+export type PetTriggerToken = typeof PET_TRIGGER_TOKENS[number];
+
+export type PetTriggerBindings = Record<PetTriggerToken, string | null>;
+
+export const DEFAULT_PET_TRIGGER_BINDINGS: PetTriggerBindings = {
+  'pet-click.head': 'feedback-head-pat',
+  'pet-click.body': 'feedback-shy',
+  'context-menu.feedback': 'feedback-phone-call',
+  'scheduler.free-activity': null,
+  'ai.expression.happy': 'expression-happy',
+  'ai.expression.shy': 'feedback-shy',
+};
+
+export function clonePetTriggerBindings(
+  bindings: PetTriggerBindings,
+): PetTriggerBindings {
+  return { ...bindings };
+}
+
+function isSafeActionGroupId(value: string): boolean {
+  const normalizedValue = value.trim();
+
+  return (
+    normalizedValue.length > 0 &&
+    normalizedValue.length <= 128 &&
+    !normalizedValue.includes('://') &&
+    !normalizedValue.includes('..') &&
+    /^[A-Za-z0-9][A-Za-z0-9._:-]*$/.test(normalizedValue)
+  );
+}
+
+export function sanitizePetTriggerBindings(
+  value: unknown,
+  fallback: PetTriggerBindings = DEFAULT_PET_TRIGGER_BINDINGS,
+): PetTriggerBindings {
+  const candidate =
+    typeof value === 'object' && value !== null
+      ? (value as Partial<Record<PetTriggerToken, unknown>>)
+      : {};
+
+  return PET_TRIGGER_TOKENS.reduce<PetTriggerBindings>((bindings, token) => {
+    const actionGroupId = candidate[token];
+
+    if (actionGroupId === null) {
+      bindings[token] = null;
+      return bindings;
+    }
+
+    if (typeof actionGroupId === 'string' && isSafeActionGroupId(actionGroupId)) {
+      bindings[token] = actionGroupId.trim();
+      return bindings;
+    }
+
+    bindings[token] = fallback[token];
+    return bindings;
+  }, {} as PetTriggerBindings);
+}

@@ -248,6 +248,48 @@ describe("pet-action-editor-model", () => {
 		]);
 	});
 
+	it("projects authoring policy for idle fallback and editable non-idle groups", () => {
+		const model = createModelWithCreatedActionGroups([
+			{
+				id: "user-rest-policy",
+				stateGroupId: "free-activity",
+				visualSlot: "rest-phone",
+				durationMs: 6400,
+				selectedAppliedActionId: null,
+			},
+		]);
+		const idle = model.actionGroups.find((group) => group.id === "idle");
+		const feedback = model.actionGroups.find(
+			(group) => group.id === "feedback-shy",
+		);
+		const userGroup = model.actionGroups.find(
+			(group) => group.id === "user-rest-policy",
+		);
+
+		expect(idle?.authoringPolicy).toEqual({
+			canEditAsset: true,
+			canEditDuration: true,
+			canEditTemplate: false,
+			canDelete: false,
+			canBindToTriggers: false,
+			templateCatalogScope: "fallback-only",
+			protectedReason: "idle-fallback",
+		});
+		expect(feedback?.authoringPolicy).toMatchObject({
+			canEditAsset: true,
+			canEditDuration: true,
+			canEditTemplate: true,
+			canDelete: true,
+			canBindToTriggers: true,
+			templateCatalogScope: "compatible-runtime-templates",
+		});
+		expect(userGroup?.authoringPolicy).toMatchObject({
+			canDelete: true,
+			canBindToTriggers: true,
+			templateCatalogScope: "all-runtime-templates",
+		});
+	});
+
 	it("keeps created free-activity groups visible after all built-in free-activity groups are removed", () => {
 		const model = createDesktopPetActionEditorModel({
 			appearanceSources: {},

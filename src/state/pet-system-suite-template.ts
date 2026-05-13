@@ -7,6 +7,7 @@ import {
   DEFAULT_SYSTEM_SUITE_TEMPLATE_ID,
   DEFAULT_SYSTEM_SUITE_TEMPLATE_VERSION,
 } from './pet-preferences-types';
+import { DEFAULT_PET_TRIGGER_BINDINGS } from './pet-trigger-bindings';
 import type { PetSuite } from './pet-preferences-types';
 
 export interface SystemSuiteTemplate {
@@ -34,6 +35,7 @@ export const DEFAULT_SYSTEM_SUITE_TEMPLATE: SystemSuiteTemplate = {
       actionGroups: createDefaultPetActionEditorSuiteActionGroups({ actionGroupSettings: {} }),
       createdActionGroups: [],
       removedActionEditorActionGroupIds: [],
+      triggerBindings: { ...DEFAULT_PET_TRIGGER_BINDINGS },
       galleryItems: [],
       aiPersona: createDefaultPetAiPersona(),
     };

@@ -2,6 +2,9 @@ import { describe, expect, it } from 'vitest';
 import type { PetActionEditorSuiteActionGroupInput } from './pet-action-editor-model';
 import { DEFAULT_PET_REST_CONFIG } from '../runtime/pet-runtime-contract';
 import {
+  DEFAULT_PET_TRIGGER_BINDINGS,
+} from '../state/pet-preferences';
+import {
   createPetSuitePackageManifest,
   parsePetSuitePackageManifestJson,
   serializePetSuitePackageManifest,
@@ -43,6 +46,7 @@ describe('pet-suite-package-manifest', () => {
         actionGroups: [IDLE_ACTION_GROUP, WORKING_ACTION_GROUP],
         createdActionGroups: [],
         removedActionEditorActionGroupIds: [],
+        triggerBindings: DEFAULT_PET_TRIGGER_BINDINGS,
         galleryItems: [
           {
             id: 'gallery-working',
@@ -93,6 +97,7 @@ describe('pet-suite-package-manifest', () => {
         actionGroups: [IDLE_ACTION_GROUP, WORKING_ACTION_GROUP],
         createdActionGroups: [],
         removedActionEditorActionGroupIds: [],
+        triggerBindings: DEFAULT_PET_TRIGGER_BINDINGS,
         galleryItems: [
           expect.objectContaining({
             id: 'gallery-working',
@@ -174,6 +179,7 @@ describe('pet-suite-package-manifest', () => {
         actionGroups: [IDLE_ACTION_GROUP],
         createdActionGroups: [],
         removedActionEditorActionGroupIds: [],
+        triggerBindings: DEFAULT_PET_TRIGGER_BINDINGS,
         galleryItems: [],
       },
       assets: {

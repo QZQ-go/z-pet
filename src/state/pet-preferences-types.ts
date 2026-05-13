@@ -3,6 +3,7 @@ import type { PetAiPersona } from '../ai/pet-ai-persona';
 import type { PetVisualSlot } from '../asset-store/pet-appearance';
 import type { InstalledAssetRegistry } from '../asset-store/pet-asset-registry';
 import type { PetRuntimeRestConfig } from '../runtime/pet-runtime-contract';
+import type { PetTriggerBindings } from './pet-trigger-bindings';
 
 export interface PetPreferences {
   petScale: number;
@@ -13,6 +14,7 @@ export interface PetPreferences {
   actionGroups?: PetActionEditorSuiteActionGroupInput[];
   createdActionGroups: PetActionEditorCreatedActionGroupInput[];
   removedActionEditorActionGroupIds?: string[];
+  triggerBindings: PetTriggerBindings;
   galleryItems: PetGalleryItem[];
   aiPersona?: PetAiPersona;
   gallerySystemItemNames: Record<string, string>;
@@ -32,6 +34,7 @@ export interface PetSuite {
   actionGroups?: PetActionEditorSuiteActionGroupInput[];
   createdActionGroups: PetActionEditorCreatedActionGroupInput[];
   removedActionEditorActionGroupIds?: string[];
+  triggerBindings?: PetTriggerBindings;
   galleryItems: PetGalleryItem[];
   aiPersona?: PetAiPersona;
 }
@@ -91,6 +94,7 @@ export interface PetPortableSuite {
   actionGroups?: PetActionEditorSuiteActionGroupInput[];
   createdActionGroups: PetActionEditorCreatedActionGroupInput[];
   removedActionEditorActionGroupIds?: string[];
+  triggerBindings?: PetTriggerBindings;
   galleryItems: PetGalleryItem[];
   aiPersona?: PetAiPersona;
 }
@@ -105,12 +109,13 @@ export interface PetGalleryItem {
   suiteId?: string;
 }
 
-export type PetPreferencesInput = Omit<PetPreferences, 'appearanceRefs' | 'actionEditorActionGroupSettings' | 'actionGroups' | 'createdActionGroups' | 'removedActionEditorActionGroupIds' | 'galleryItems' | 'aiPersona' | 'gallerySystemItemNames' | 'suiteLibrary' | 'localAppState'> & {
+export type PetPreferencesInput = Omit<PetPreferences, 'appearanceRefs' | 'actionEditorActionGroupSettings' | 'actionGroups' | 'createdActionGroups' | 'removedActionEditorActionGroupIds' | 'triggerBindings' | 'galleryItems' | 'aiPersona' | 'gallerySystemItemNames' | 'suiteLibrary' | 'localAppState'> & {
   appearanceRefs?: SuiteAppearanceRefs;
   actionEditorActionGroupSettings?: Partial<Record<PetVisualSlot, PetActionGroupSetting>>;
   actionGroups?: PetActionEditorSuiteActionGroupInput[];
   createdActionGroups?: PetActionEditorCreatedActionGroupInput[];
   removedActionEditorActionGroupIds?: string[];
+  triggerBindings?: PetTriggerBindings;
   galleryItems?: PetGalleryItem[];
   aiPersona?: PetAiPersona;
   gallerySystemItemNames?: Record<string, string>;

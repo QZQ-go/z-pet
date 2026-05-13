@@ -1,6 +1,15 @@
 import {
   PREFERENCES_KEY,
 } from './pet-preferences-types';
+export type {
+  PetTriggerBindings,
+  PetTriggerToken,
+} from './pet-trigger-bindings';
+export {
+  DEFAULT_PET_TRIGGER_BINDINGS,
+  PET_TRIGGER_TOKENS,
+  sanitizePetTriggerBindings,
+} from './pet-trigger-bindings';
 import {
   createDefaultPetPreferences,
 } from './pet-preferences-defaults';

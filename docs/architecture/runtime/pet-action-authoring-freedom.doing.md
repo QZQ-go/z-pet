@@ -1,9 +1,9 @@
 # Pet Action Authoring Freedom
 
-> 状态：planned
+> 状态：doing
 > 维护人：qzq
 > 最后更新：2026-05-13
-> 更新触发：动作编辑产品原则变化、静息 fallback 边界变化、非静息动作组自由编辑能力、触发映射与动作模板适配能力规划、默认系统模板 / 用户工作副本边界变化
+> 更新触发：首轮落地 suite-scoped trigger bindings、runtime trigger projection、action authoring policy 投影、点击触发 token 解析和非静息动作组空态验证
 
 ## 职责
 
@@ -337,29 +337,35 @@ Control Surface / AI / Scheduler
 
 建议按下面顺序落地：
 
-1. 固定统一 suite surface：action editor / runtime 只消费 active `PetSuite` projection，System Suite Template 只用于 seed / reset。
-2. 固定 `idle` fallback policy：只有静息不可删除，非静息动作组删除为空态必须安全。
-3. 抽出 authoring policy：把可删、可编辑、模板选择范围从 UI 特判迁到模型投影。
-4. 引入 trigger token：先把头部 / 下半部分点击从固定 action id 改成默认 trigger binding。
-5. 把 trigger bindings 放入 suite-scoped data：随套组复制、导入、导出；默认绑定只在 seed / reset 时由系统模板生成。
+1. 已落地：固定统一 suite surface：action editor / runtime 只消费 active `PetSuite` projection，System Suite Template 只用于 seed / reset。
+2. 已落地：固定 `idle` fallback policy：只有静息不可删除，非静息动作组删除为空态必须安全。
+3. 已落地首轮：抽出 authoring policy：把可删、可编辑、模板选择范围从 UI 特判迁到模型投影。
+4. 已落地首轮：引入 trigger token：先把头部 / 下半部分点击从固定 action id 改成默认 trigger binding。
+5. 已落地首轮：把 trigger bindings 放入 suite-scoped data：随套组复制、导入、导出；默认绑定只在 seed / reset 时由系统模板生成。
 6. 放宽非静息模板选择：用 template catalog + adapter 替代 slot-only 下拉。
 7. 扩展动作组创建：从只允许自由活动，逐步开放到更多非静息行为家族。
 8. 给控制台补触发映射编辑入口：让用户能直接改“什么触发什么动作”。
 
 ## 当前代码落点
 
-当前尚未完整实现本方案，但相关基础已经存在：
+当前正在落地本方案。已完成首轮运行时与状态层切片，但模板 catalog / adapter、更多行为家族创建入口和触发映射编辑 UI 仍待继续推进。
 
 - `src/state/pet-system-suite-template.ts`：System Suite Template Registry 与默认模板 seed/reset 来源；
 - `src/state/pet-suite-policy.ts`：suite provenance、template-seeded 判断与 suite policy projection；
-- `src/state/pet-preferences-suite-library.ts`：默认 working suite seed、旧 `default-suite` provenance migration、suite library sanitize 与 portable suite sanitize；
-- `src/suite/pet-action-editor-model.ts`：动作组定义、可删除保护、创建动作组与模板摘要投影；
-- `src/console/action-editor.ts`：动作编辑卡片、模板选择、动作组列表与创建入口；
+- `src/state/pet-trigger-bindings.ts`：suite-scoped trigger token、默认绑定、clone 与 sanitize；
+- `src/state/pet-preferences-types.ts`：`PetPreferences` / `PetSuite` / `PetPortableSuite` 的 `triggerBindings` 字段；
+- `src/state/pet-preferences-suite-library.ts`：默认 working suite seed、旧 `default-suite` provenance migration、suite library sanitize、portable suite sanitize 与 trigger binding 悬空引用整理；
+- `src/state/pet-preferences-service-state.ts`：删除动作组时同步把指向该动作组的 trigger binding 整理为无响应；
+- `src/suite/pet-action-editor-model.ts`：动作组定义、可删除保护、创建动作组、模板摘要投影与 `ActionGroupAuthoringPolicy`；
+- `src/console/action-editor.ts`：动作编辑卡片、模板选择、动作组列表与创建入口；删除 / 模板控件已消费 authoring policy；
 - `src/console/action-editor-panel.ts`：动作组卡片交互和偏好写回；
 - `src/console/action-editor-create-group-panel.ts`：当前用户创建动作组入口；
-- `src/runtime/pet-feedback-target.ts`：当前点击位置到固定反馈动作组的映射，后续应收口为 trigger token 解析；
-- `src/pet-app/control-surface.ts`：主窗口用户输入入口，后续应只发 trigger token 或 runtime command；
-- `src/pet-app/runtime-projection.ts`：当前从 preferences / suite action groups 投影到 runtime-facing 配置的最小边界，后续适合扩展 trigger bindings；
+- `src/runtime/pet-feedback-target.ts`：点击位置解析为 `pet-click.head` / `pet-click.body` trigger token；
+- `src/pet-app/control-surface.ts`：主窗口用户输入入口，仍负责控制面事件和 runtime command 分发；
+- `src/pet-app/runtime-projection.ts`：从 preferences / suite action groups / trigger bindings 投影到 runtime-facing 配置；悬空或已删除目标会投影为无响应；
+- `src/pet-app/runtime-preferences.ts`：偏好变化时同步 runtime trigger bindings；
+- `src/runtime/pet-runtime-contract.ts`：runtime trigger binding command 与可消费 token 类型；
+- `src/runtime/pet-runtime.ts`：点击和 context-menu feedback 通过 runtime trigger bindings 解析目标动作组；目标为空或不可用时安全无响应；
 - `src/runtime/pet-orchestrator.ts`：当前根据 intent 和 selected action template 组织 transition plan；
 - `src/runtime/pet-applied-actions.ts`：当前动作模板 registry、slot-local 查询与 template adaptation 基础能力；
 - `src/ai/pet-action-dispatcher.ts`：AI 动作意图进入运行时前的 allowlist / fallback 边界。

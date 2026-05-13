@@ -106,6 +106,19 @@ export interface PetActionEditorActionGroupSummary {
 	stateGroupRuleSummary: string;
 }
 
+export interface PetActionGroupAuthoringPolicy {
+	canEditAsset: boolean;
+	canEditDuration: boolean;
+	canEditTemplate: boolean;
+	canDelete: boolean;
+	canBindToTriggers: boolean;
+	templateCatalogScope:
+		| "fallback-only"
+		| "compatible-runtime-templates"
+		| "all-runtime-templates";
+	protectedReason?: "idle-fallback";
+}
+
 export interface PetActionEditorActionGroup {
 	id: PetActionEditorActionGroupId;
 	slot: PetVisualSlot;
@@ -113,6 +126,7 @@ export interface PetActionEditorActionGroup {
 	editable: PetActionEditorActionGroupEditableProjection;
 	resolvedVisual?: PetActionEditorActionGroupResolvedVisual;
 	summary: PetActionEditorActionGroupSummary;
+	authoringPolicy: PetActionGroupAuthoringPolicy;
 	source?: "user";
 }
 
@@ -506,9 +520,13 @@ function createCreatedActionEditorActionGroup(
 						hitTestSrc: imageSrc,
 						assetKey: createdActionGroup.id,
 					},
-				}
+		}
 			: {}),
 		summary,
+		authoringPolicy: createActionGroupAuthoringPolicy(definition, {
+			source: "user",
+			useFreeActivityTemplateCatalog: true,
+		}),
 		source: "user",
 	};
 }
@@ -546,6 +564,7 @@ function createBuiltInSuiteActionEditorActionGroup(
 		definition,
 		editable,
 		summary,
+		authoringPolicy: createActionGroupAuthoringPolicy(definition),
 	};
 }
 
@@ -721,6 +740,39 @@ function createActionGroupSummary(
 	};
 }
 
+function createActionGroupAuthoringPolicy(
+	definition: PetActionEditorActionGroupDefinition,
+	options: {
+		source?: "user";
+		useFreeActivityTemplateCatalog?: boolean;
+	} = {},
+): PetActionGroupAuthoringPolicy {
+	if (definition.behaviorState === "idle" || definition.isFallbackAnchor) {
+		return {
+			canEditAsset: true,
+			canEditDuration: true,
+			canEditTemplate: false,
+			canDelete: false,
+			canBindToTriggers: false,
+			templateCatalogScope: "fallback-only",
+			protectedReason: "idle-fallback",
+		};
+	}
+
+	return {
+		canEditAsset: true,
+		canEditDuration: true,
+		canEditTemplate: true,
+		canDelete:
+			options.source === "user" ||
+			isRemovableBuiltInActionEditorActionGroupId(definition.id),
+		canBindToTriggers: true,
+		templateCatalogScope: options.useFreeActivityTemplateCatalog
+			? "all-runtime-templates"
+			: "compatible-runtime-templates",
+	};
+}
+
 function createActionEditorActionGroup(
 	definition: PetActionEditorActionGroupDefinition,
 	appearanceSources: Partial<Record<PetVisualSlot, string>>,
@@ -750,6 +802,7 @@ function createActionEditorActionGroup(
 		definition,
 		editable,
 		summary,
+		authoringPolicy: createActionGroupAuthoringPolicy(definition),
 	};
 }
 

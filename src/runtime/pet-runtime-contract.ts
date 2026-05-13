@@ -1,5 +1,6 @@
 import type { PetActionEditorActionGroup } from '../suite/pet-action-editor-model';
 import type { PetAppearanceConfig } from '../asset-store/pet-appearance';
+import type { PetTriggerToken } from '../state/pet-trigger-bindings';
 import type { PetMode } from './pet-state';
 
 export const PET_IDLE_REST_DELAY_MS = 20_000;
@@ -35,7 +36,7 @@ export type PetRuntimeRestMode = Extract<
 
 export type PetRuntimeClickFeedbackMode = Extract<
   PetMode,
-  'feedback-head-pat' | 'feedback-shy'
+  'feedback-head-pat' | 'feedback-shy' | 'feedback-phone-call'
 >;
 
 export type PetRuntimeAvailableActionGroupMode = PetMode;
@@ -44,6 +45,7 @@ export type PetRuntimeActionGroupMode = Extract<
   PetMode,
   | 'feedback-head-pat'
   | 'feedback-shy'
+  | 'feedback-phone-call'
   | 'rest-phone'
   | 'rest-tiptoe'
   | 'rest-popsicle'
@@ -61,6 +63,11 @@ export type PetRuntimeActionGroupMode = Extract<
 export type PetRuntimeRestDurationOverrides = Partial<Record<PetRuntimeRestMode, number>>;
 export type PetRuntimeClickFeedbackDurationOverrides = Partial<Record<PetRuntimeClickFeedbackMode, number>>;
 export type PetRuntimeFreeActivityActionGroups = PetActionEditorActionGroup[];
+export type PetRuntimeTriggerToken = Extract<
+  PetTriggerToken,
+  'pet-click.head' | 'pet-click.body' | 'context-menu.feedback'
+>;
+export type PetRuntimeTriggerBindings = Record<PetRuntimeTriggerToken, PetRuntimeActionGroupMode | null>;
 
 export type PetRuntimeCommand =
   | { type: 'set-interactive'; interactive: boolean }
@@ -73,6 +80,7 @@ export type PetRuntimeCommand =
   | { type: 'update-rest-duration-overrides'; restDurationOverrides: PetRuntimeRestDurationOverrides }
   | { type: 'update-feedback-duration-overrides'; feedbackDurationOverrides: PetRuntimeClickFeedbackDurationOverrides }
   | { type: 'update-selected-applied-actions'; selectedAppliedActionIds: Partial<Record<PetMode, string | null>> }
+  | { type: 'update-trigger-bindings'; triggerBindings: PetRuntimeTriggerBindings }
   | { type: 'update-free-activity-action-groups'; freeActivityActionGroups: PetRuntimeFreeActivityActionGroups }
   | { type: 'update-available-action-group-modes'; availableActionGroupModes: readonly PetRuntimeAvailableActionGroupMode[] }
   | { type: 'play-action-group'; actionToken: PetRuntimeActionGroupMode }

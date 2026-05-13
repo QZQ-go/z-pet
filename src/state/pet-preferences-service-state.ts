@@ -27,6 +27,12 @@ import type {
   PetSuite,
   SuiteAssetRef,
 } from './pet-preferences-types';
+import {
+  clonePetTriggerBindings,
+  DEFAULT_PET_TRIGGER_BINDINGS,
+  PET_TRIGGER_TOKENS,
+  type PetTriggerBindings,
+} from './pet-trigger-bindings';
 
 export interface PetCreatedActionGroupAssetSelection {
   assetRef?: SuiteAssetRef;
@@ -46,6 +52,7 @@ export function createBlankSuite(preferences: PetPreferences, name: string): Pet
     actionGroups: createDefaultPetActionEditorSuiteActionGroups({ actionGroupSettings: {} }),
     createdActionGroups: [],
     removedActionEditorActionGroupIds: [],
+    triggerBindings: { ...DEFAULT_PET_TRIGGER_BINDINGS },
     galleryItems: [],
     aiPersona: preferences.aiPersona,
   };
@@ -68,6 +75,10 @@ export function deleteCreatedActionGroupFromPreferences(
     createdActionGroups: nextCreatedActionGroups,
     actionGroups: (activeSuite.actionGroups ?? []).filter(
       (actionGroup) => actionGroup.id !== actionGroupId,
+    ),
+    triggerBindings: removeActionGroupTriggerBindings(
+      activeSuite.triggerBindings,
+      actionGroupId,
     ),
   });
 }
@@ -137,6 +148,10 @@ export function deleteActionEditorActionGroupFromPreferences(
     actionGroups: (activeSuite.actionGroups ?? []).filter(
       (actionGroup) => actionGroup.id !== actionGroupId,
     ),
+    triggerBindings: removeActionGroupTriggerBindings(
+      activeSuite.triggerBindings,
+      actionGroupId,
+    ),
   });
 }
 
@@ -178,6 +193,7 @@ export function cloneSuite(suite: PetSuite, overrides: Pick<PetSuite, 'id' | 'na
     actionGroups: cloneActionEditorSuiteActionGroups(suite.actionGroups),
     createdActionGroups: suite.createdActionGroups.map((group) => ({ ...group })),
     removedActionEditorActionGroupIds: [...(suite.removedActionEditorActionGroupIds ?? [])],
+    triggerBindings: clonePetTriggerBindings(suite.triggerBindings ?? DEFAULT_PET_TRIGGER_BINDINGS),
     galleryItems: cloneGalleryItems(suite.galleryItems),
     aiPersona: clonePetAiPersona(suite.aiPersona ?? createDefaultPetAiPersona()),
   };
@@ -289,6 +305,7 @@ export function clonePreferences(preferences: PetPreferences): PetPreferences {
     actionEditorActionGroupSettings: cloneActionEditorActionGroupSettings(preferences.actionEditorActionGroupSettings),
     createdActionGroups: preferences.createdActionGroups.map((group) => ({ ...group })),
     removedActionEditorActionGroupIds: [...(preferences.removedActionEditorActionGroupIds ?? [])],
+    triggerBindings: clonePetTriggerBindings(preferences.triggerBindings ?? DEFAULT_PET_TRIGGER_BINDINGS),
     galleryItems: cloneGalleryItems(preferences.galleryItems),
     aiPersona: clonePetAiPersona(preferences.aiPersona ?? createDefaultPetAiPersona()),
     gallerySystemItemNames: { ...preferences.gallerySystemItemNames },
@@ -303,12 +320,28 @@ export function clonePreferences(preferences: PetPreferences): PetPreferences {
         actionGroups: cloneActionEditorSuiteActionGroups(suite.actionGroups),
         createdActionGroups: suite.createdActionGroups.map((group) => ({ ...group })),
         removedActionEditorActionGroupIds: [...(suite.removedActionEditorActionGroupIds ?? [])],
+        triggerBindings: clonePetTriggerBindings(suite.triggerBindings ?? DEFAULT_PET_TRIGGER_BINDINGS),
         galleryItems: cloneGalleryItems(suite.galleryItems),
         aiPersona: clonePetAiPersona(suite.aiPersona ?? createDefaultPetAiPersona()),
       })),
     },
     localAppState: cloneLocalAppState(preferences.localAppState),
   };
+}
+
+function removeActionGroupTriggerBindings(
+  triggerBindings: PetTriggerBindings | undefined,
+  actionGroupId: string,
+): PetTriggerBindings {
+  const nextTriggerBindings = clonePetTriggerBindings(triggerBindings ?? DEFAULT_PET_TRIGGER_BINDINGS);
+
+  for (const token of PET_TRIGGER_TOKENS) {
+    if (nextTriggerBindings[token] === actionGroupId) {
+      nextTriggerBindings[token] = null;
+    }
+  }
+
+  return nextTriggerBindings;
 }
 
 function applyCreatedActionGroupAssetSelection<

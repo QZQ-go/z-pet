@@ -25,6 +25,7 @@ interface StoredPetPreferencesValue {
   actionGroups?: unknown;
   createdActionGroups?: unknown;
   removedActionEditorActionGroupIds?: unknown;
+  triggerBindings?: unknown;
   galleryItems?: unknown;
   aiPersona?: unknown;
   gallerySystemItemNames?: unknown;
@@ -52,6 +53,7 @@ export function parseStoredPetPreferencesCandidate(
       actionGroups: parsed.actionGroups,
       createdActionGroups: parsed.createdActionGroups,
       removedActionEditorActionGroupIds: parsed.removedActionEditorActionGroupIds,
+      triggerBindings: parsed.triggerBindings,
       galleryItems: parsed.galleryItems,
       aiPersona: parsed.aiPersona,
       gallerySystemItemNames: parsed.gallerySystemItemNames,
@@ -71,11 +73,13 @@ export function createPetPreferencesSaveCandidate(
 ): PetPreferencesCandidate {
   const createdActionGroups = preferences.createdActionGroups ?? currentPreferences.createdActionGroups;
   const removedActionEditorActionGroupIds = preferences.removedActionEditorActionGroupIds ?? currentPreferences.removedActionEditorActionGroupIds ?? [];
+  const triggerBindings = preferences.triggerBindings ?? currentPreferences.triggerBindings;
 
   return {
     ...preferences,
     createdActionGroups,
     removedActionEditorActionGroupIds,
+    triggerBindings,
     suiteLibrary: synchronizeSuiteLibraryInput(preferences, createdActionGroups, removedActionEditorActionGroupIds),
     localAppState: synchronizeLocalAppStateInput(preferences, currentPreferences.localAppState),
   };

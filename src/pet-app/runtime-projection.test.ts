@@ -88,6 +88,49 @@ describe('createPetRuntimeProjection', () => {
     expect(projection.selectedAppliedActionIds['feedback-shy']).toBeUndefined();
     expect(projection.selectedAppliedActionIds.expression).toBeUndefined();
     expect(projection.selectedAppliedActionIds.working).toBeUndefined();
+    expect(projection.triggerBindings['pet-click.body']).toBeNull();
+  });
+
+  it('projects suite trigger bindings into runtime-facing action tokens', () => {
+    const projection = createPetRuntimeProjection({
+      appearanceSources: {},
+      actionEditorActionGroupSettings: {},
+      createdActionGroups: [],
+      triggerBindings: {
+        'pet-click.head': 'expression-happy',
+        'pet-click.body': null,
+        'context-menu.feedback': 'feedback-phone-call',
+        'scheduler.free-activity': null,
+        'ai.expression.happy': 'expression-happy',
+        'ai.expression.shy': 'feedback-shy',
+      },
+    });
+
+    expect(projection.triggerBindings).toEqual({
+      'pet-click.head': 'expression-happy',
+      'pet-click.body': null,
+      'context-menu.feedback': 'feedback-phone-call',
+    });
+  });
+
+  it('projects trigger bindings that point to deleted action groups as no response', () => {
+    const projection = createPetRuntimeProjection({
+      appearanceSources: {},
+      actionEditorActionGroupSettings: {},
+      createdActionGroups: [],
+      removedActionEditorActionGroupIds: ['feedback-head-pat'],
+      triggerBindings: {
+        'pet-click.head': 'feedback-head-pat',
+        'pet-click.body': 'feedback-shy',
+        'context-menu.feedback': 'feedback-phone-call',
+        'scheduler.free-activity': null,
+        'ai.expression.happy': 'expression-happy',
+        'ai.expression.shy': 'feedback-shy',
+      },
+    });
+
+    expect(projection.triggerBindings['pet-click.head']).toBeNull();
+    expect(projection.triggerBindings['pet-click.body']).toBe('feedback-shy');
   });
 
   it('projects runtime availability from suite-owned action groups when present', () => {
