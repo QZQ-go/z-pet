@@ -27,6 +27,7 @@ import {
 import {
   clonePetTriggerBindings,
   DEFAULT_PET_TRIGGER_BINDINGS,
+  SCHEDULER_FREE_ACTIVITY_POOL_BINDING_ID,
   sanitizePetTriggerBindings,
 } from './pet-trigger-bindings';
 import { sanitizePetSuiteProvenance } from './pet-suite-policy';
@@ -123,7 +124,9 @@ function resolveSuiteTriggerBindings(
   return Object.fromEntries(
     Object.entries(sanitizedBindings).map(([token, actionGroupId]) => [
       token,
-      actionGroupId !== null && availableActionGroupIds.has(actionGroupId)
+      actionGroupId === SCHEDULER_FREE_ACTIVITY_POOL_BINDING_ID
+        ? actionGroupId
+        : actionGroupId !== null && availableActionGroupIds.has(actionGroupId)
         ? actionGroupId
         : null,
     ]),

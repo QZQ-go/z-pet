@@ -10,6 +10,7 @@ import {
   DEFAULT_PET_REST_CONFIG,
   PET_FEEDBACK_DURATION_MS,
 	type PetRuntimeAvailableActionGroupMode,
+	type PetRuntimeActionGroups,
 	type PetRuntimeClickFeedbackDurationOverrides,
 	type PetRuntimeClickFeedbackMode,
 	type PetRuntimeCommand,
@@ -17,6 +18,7 @@ import {
   type PetRuntimeRestConfig,
   type PetRuntimeRestDurationOverrides,
   type PetRuntimeRestMode,
+  type PetRuntimeTriggerBindingTarget,
   type PetRuntimeTriggerBindings,
   type PetRuntimeTriggerToken,
 } from './pet-runtime-contract';
@@ -50,6 +52,7 @@ interface CreatePetRuntimeOptions {
   feedbackDurationOverrides?: PetRuntimeClickFeedbackDurationOverrides;
 	selectedAppliedActionIds?: Partial<Record<PetMode, string | null>>;
 	triggerBindings?: PetRuntimeTriggerBindings;
+	actionGroups?: PetActionEditorActionGroup[];
 	freeActivityActionGroups?: PetActionEditorActionGroup[];
 	availableActionGroupModes?: readonly PetRuntimeAvailableActionGroupMode[];
 	dividerPercent?: number;
@@ -80,6 +83,7 @@ export function createPetRuntime({
   feedbackDurationOverrides: initialFeedbackDurationOverrides = {},
 	selectedAppliedActionIds: initialSelectedAppliedActionIds = {},
 	triggerBindings: initialTriggerBindings,
+	actionGroups: initialActionGroups,
 	freeActivityActionGroups: initialFreeActivityActionGroups,
 	availableActionGroupModes: initialAvailableActionGroupModes,
 	dividerPercent: initialDividerPercent = DEFAULT_DIVIDER_PERCENT,
@@ -94,13 +98,14 @@ export function createPetRuntime({
   let dividerPercent = clampDividerPercent(initialDividerPercent);
   let restDurationOverrides = { ...initialRestDurationOverrides };
   let feedbackDurationOverrides = { ...initialFeedbackDurationOverrides };
+  let actionGroups: PetRuntimeActionGroups = [...(initialActionGroups ?? initialFreeActivityActionGroups ?? [])];
   let freeActivityActionGroups = [...(initialFreeActivityActionGroups ?? [])];
   let selectedAppliedActionIds = { ...initialSelectedAppliedActionIds };
   let triggerBindings = createRuntimeTriggerBindings(initialTriggerBindings);
   let availableActionGroupModes = initialAvailableActionGroupModes
     ? createAvailableActionGroupModeSet(initialAvailableActionGroupModes)
     : null;
-  let activeFreeActivityActionGroup: PetActionEditorActionGroup | null = null;
+  let activeRuntimeActionGroup: PetActionEditorActionGroup | null = null;
   let activeClickFeedbackTimer:
 		| {
 			mode: PetRuntimeClickFeedbackMode;
@@ -116,7 +121,7 @@ export function createPetRuntime({
 	let renderer: ReturnType<typeof createPetRuntimeRenderer>;
 
 	function resolveSnapshot(slot: PetMode = state.mode): PetResolvedAppearanceSnapshot | null {
-		const activeActionGroup = activeFreeActivityActionGroup;
+		const activeActionGroup = activeRuntimeActionGroup;
 		const activeVisual = activeActionGroup?.resolvedVisual;
 
 		if (
@@ -202,8 +207,8 @@ export function createPetRuntime({
 
 	function applyTransitionPlan(plan: PetTransitionPlan): void {
 		state = { mode: plan.to };
-		if (!isRestMode(plan.to)) {
-			activeFreeActivityActionGroup = null;
+		if (plan.to === 'idle') {
+			activeRuntimeActionGroup = null;
 		}
 		renderedAppliedAction = plan.appliedAction;
 		motionLifecycle.syncAppliedAction(renderedAppliedAction);
@@ -219,9 +224,17 @@ export function createPetRuntime({
 
 	function createSchedulerRestTargetCandidates(
 		groups: PetRuntimeFreeActivityActionGroups,
+		scheduledTarget: PetRuntimeTriggerBindingTarget | null | undefined,
 	): PetSchedulerRestTargetCandidate[] {
+		if (scheduledTarget === null) {
+			return [];
+		}
+
 		return groups
-			.filter((group) => isRestMode(group.slot))
+			.filter((group) =>
+				isRestMode(group.slot) &&
+				(scheduledTarget === undefined || scheduledTarget.actionGroupId.length === 0 || group.id === scheduledTarget.actionGroupId),
+			)
 			.map((group) => ({
 				target: group.slot as PetRuntimeRestMode,
 				actionGroupId: group.id,
@@ -241,6 +254,19 @@ export function createPetRuntime({
 		) ?? null;
 	}
 
+	function resolveRuntimeActionGroup(
+		actionGroupId: string | undefined,
+		actionToken: PetRuntimeAvailableActionGroupMode,
+	): PetActionEditorActionGroup | null {
+		if (!actionGroupId) {
+			return null;
+		}
+
+		return actionGroups.find(
+			(group) => group.id === actionGroupId && group.slot === actionToken,
+		) ?? null;
+	}
+
 	function prepareFreeActivityTransition({
 		actionGroupId,
 		target,
@@ -249,7 +275,7 @@ export function createPetRuntime({
 		target: PetRuntimeRestMode;
 	}): void {
 		const actionGroup = resolveFreeActivityActionGroup(actionGroupId, target);
-		activeFreeActivityActionGroup = actionGroup;
+		activeRuntimeActionGroup = actionGroup;
 
 		if (typeof orchestrator.updateSelectedAppliedActionIds === 'function') {
 			orchestrator.updateSelectedAppliedActionIds({
@@ -261,8 +287,8 @@ export function createPetRuntime({
   const scheduler = createPetScheduler({
     getMode: () => orchestrator.getMode(),
     getRestDurationOverrideMs: (mode) =>
-      activeFreeActivityActionGroup?.slot === mode
-        ? activeFreeActivityActionGroup.editable.durationMs
+      activeRuntimeActionGroup?.slot === mode
+        ? activeRuntimeActionGroup.editable.durationMs
         : restDurationOverrides[mode],
     isEligibleForRest: () => isRestCycleEligible(),
     onIntent(intent) {
@@ -287,7 +313,10 @@ export function createPetRuntime({
     restTargetCandidates:
       initialFreeActivityActionGroups === undefined
         ? undefined
-        : createSchedulerRestTargetCandidates(freeActivityActionGroups),
+        : createSchedulerRestTargetCandidates(
+            freeActivityActionGroups,
+            triggerBindings['scheduler.free-activity'],
+          ),
   });
 
 	function clearFeedbackReturnTimeout(): void {
@@ -387,22 +416,35 @@ export function createPetRuntime({
 		bindings: PetRuntimeTriggerBindings | undefined,
 	): PetRuntimeTriggerBindings {
 		return {
-			'pet-click.head': bindings ? bindings['pet-click.head'] : 'feedback-head-pat',
-			'pet-click.body': bindings ? bindings['pet-click.body'] : 'feedback-shy',
-			'context-menu.feedback': bindings ? bindings['context-menu.feedback'] : 'feedback-phone-call',
+			'pet-click.head': bindings ? bindings['pet-click.head'] : { actionGroupId: 'feedback-head-pat', actionToken: 'feedback-head-pat' },
+			'pet-click.body': bindings ? bindings['pet-click.body'] : { actionGroupId: 'feedback-shy', actionToken: 'feedback-shy' },
+			'context-menu.feedback': bindings ? bindings['context-menu.feedback'] : { actionGroupId: 'feedback-phone-call', actionToken: 'feedback-phone-call' },
+			'scheduler.free-activity': bindings ? bindings['scheduler.free-activity'] : { actionGroupId: '', actionToken: 'rest-phone' },
+			'ai.expression.happy': bindings ? bindings['ai.expression.happy'] : { actionGroupId: 'expression-happy', actionToken: 'expression-happy' },
+			'ai.expression.shy': bindings ? bindings['ai.expression.shy'] : { actionGroupId: 'feedback-shy', actionToken: 'feedback-shy' },
 		};
 	}
 
 	function resolveRuntimeTrigger(
 		triggerToken: PetRuntimeTriggerToken,
 	): PetRuntimeTriggerBindings[PetRuntimeTriggerToken] {
-		const actionToken = triggerBindings[triggerToken];
+		const target = triggerBindings[triggerToken];
 
-		if (!actionToken || !isActionGroupModeAvailable(actionToken)) {
+		if (!target || !isActionGroupModeAvailable(target.actionToken)) {
 			return null;
 		}
 
-		return actionToken;
+		return target;
+	}
+
+	function areRuntimeTriggerBindingTargetsEqual(
+		left: PetRuntimeTriggerBindingTarget | null,
+		right: PetRuntimeTriggerBindingTarget | null,
+	): boolean {
+		return (
+			left?.actionGroupId === right?.actionGroupId &&
+			left?.actionToken === right?.actionToken
+		);
 	}
 
 	function returnUnavailableCurrentModeToIdle(): void {
@@ -412,13 +454,17 @@ export function createPetRuntime({
 
 		clearFeedbackReturnTimeout();
 		clearContextMenuPoseReturnTimeout();
-		activeFreeActivityActionGroup = null;
+		activeRuntimeActionGroup = null;
 		scheduler.interrupt();
 		applyTransitionPlan(orchestrator.handleIntent({ type: 'scheduler-return' }));
 		scheduler.refresh();
 	}
 
 	function resolveClickFeedbackDurationMs(mode: PetRuntimeClickFeedbackMode): number {
+		if (activeRuntimeActionGroup?.slot === mode) {
+			return activeRuntimeActionGroup.editable.durationMs;
+		}
+
 		return feedbackDurationOverrides[mode] ?? PET_FEEDBACK_DURATION_MS;
 	}
 
@@ -436,6 +482,7 @@ export function createPetRuntime({
 		feedbackReturnTimeoutId = window.setTimeout(() => {
 			feedbackReturnTimeoutId = null;
 			activeClickFeedbackTimer = null;
+			activeRuntimeActionGroup = null;
 			applyTransitionPlan(orchestrator.handleIntent({ type: 'scheduler-return' }));
 			scheduler.refresh();
 		}, remainingMs);
@@ -446,6 +493,7 @@ export function createPetRuntime({
 		feedbackReturnTimeoutId = window.setTimeout(() => {
 			feedbackReturnTimeoutId = null;
 			activeClickFeedbackTimer = null;
+			activeRuntimeActionGroup = null;
 			applyTransitionPlan(orchestrator.handleIntent({ type: 'scheduler-return' }));
 			scheduler.refresh();
 		}, delayMs);
@@ -469,10 +517,14 @@ export function createPetRuntime({
 			return;
 		}
 
+		activeRuntimeActionGroup = resolveRuntimeActionGroup(
+			target.actionGroupId,
+			target.actionToken,
+		);
 		applyTransitionPlan(orchestrator.handleIntent(
-			isClickFeedbackMode(target)
-				? { type: 'user-feedback', target }
-				: { type: 'play-action-group', target },
+			isClickFeedbackMode(target.actionToken)
+				? { type: 'user-feedback', target: target.actionToken }
+				: { type: 'play-action-group', target: target.actionToken },
 		));
 	}
 
@@ -504,8 +556,8 @@ export function createPetRuntime({
 		scheduler.interrupt();
 
 		applyTriggeredActionGroup(target);
-		if (isClickFeedbackMode(target)) {
-			scheduleClickFeedbackReturn(target);
+		if (isClickFeedbackMode(target.actionToken)) {
+			scheduleClickFeedbackReturn(target.actionToken);
 		}
     scheduler.refresh();
   }
@@ -533,11 +585,12 @@ export function createPetRuntime({
       if (command.type === 'interrupt-rest-cycle') {
         clearFeedbackReturnTimeout();
         clearContextMenuPoseReturnTimeout();
-        activeFreeActivityActionGroup = null;
+        activeRuntimeActionGroup = null;
         const shouldReturn = isTemporaryMode(state.mode);
         scheduler.interrupt();
 
         if (shouldReturn) {
+          activeRuntimeActionGroup = null;
           applyTransitionPlan(orchestrator.handleIntent({ type: 'scheduler-return' }));
         }
 
@@ -547,11 +600,12 @@ export function createPetRuntime({
 			if (command.type === 'refresh-rest-cycle') {
         clearFeedbackReturnTimeout();
         clearContextMenuPoseReturnTimeout();
-        activeFreeActivityActionGroup = null;
+        activeRuntimeActionGroup = null;
         const wasTemporaryMode = isTemporaryMode(state.mode);
         scheduler.interrupt();
 
         if (wasTemporaryMode) {
+          activeRuntimeActionGroup = null;
           applyTransitionPlan(orchestrator.handleIntent({ type: 'scheduler-return' }));
         }
 
@@ -583,6 +637,7 @@ export function createPetRuntime({
         clearContextMenuPoseReturnTimeout();
         contextMenuPoseReturnTimeoutId = window.setTimeout(() => {
           contextMenuPoseReturnTimeoutId = null;
+          activeRuntimeActionGroup = null;
           applyTransitionPlan(orchestrator.handleIntent({ type: 'scheduler-return' }));
           scheduler.refresh();
           void syncInteractivityFromCursor();
@@ -627,7 +682,38 @@ export function createPetRuntime({
 		}
 
 		if (command.type === 'update-trigger-bindings') {
+			const previousSchedulerTarget = triggerBindings['scheduler.free-activity'];
 			triggerBindings = createRuntimeTriggerBindings(command.triggerBindings);
+			const nextSchedulerTarget = triggerBindings['scheduler.free-activity'];
+			scheduler.updateRestTargetCandidates(
+				createSchedulerRestTargetCandidates(
+					freeActivityActionGroups,
+					nextSchedulerTarget,
+				),
+			);
+			const schedulerResponsivenessChanged =
+				(previousSchedulerTarget === null) !== (nextSchedulerTarget === null);
+			if (
+				schedulerResponsivenessChanged &&
+				!areRuntimeTriggerBindingTargetsEqual(previousSchedulerTarget, nextSchedulerTarget)
+			) {
+				scheduler.refresh();
+			}
+			return Promise.resolve();
+		}
+
+		if (command.type === 'update-action-groups') {
+			actionGroups = [...command.actionGroups];
+			if (
+				activeRuntimeActionGroup &&
+				!actionGroups.some(
+					(group) =>
+						group.id === activeRuntimeActionGroup?.id &&
+						group.slot === activeRuntimeActionGroup.slot,
+				)
+			) {
+				activeRuntimeActionGroup = null;
+			}
 			return Promise.resolve();
 		}
 
@@ -636,14 +722,14 @@ export function createPetRuntime({
 			let clearedActiveFreeActivityActionGroup = false;
 
 			if (
-				activeFreeActivityActionGroup &&
+				activeRuntimeActionGroup &&
 				!freeActivityActionGroups.some(
 					(group) =>
-						group.id === activeFreeActivityActionGroup?.id &&
-						group.slot === activeFreeActivityActionGroup.slot,
+						group.id === activeRuntimeActionGroup?.id &&
+						group.slot === activeRuntimeActionGroup.slot,
 				)
 			) {
-				activeFreeActivityActionGroup = null;
+				activeRuntimeActionGroup = null;
 				clearedActiveFreeActivityActionGroup = true;
 			}
 
@@ -651,10 +737,15 @@ export function createPetRuntime({
 				isRestMode(state.mode) &&
 				!freeActivityActionGroups.some((group) => group.slot === state.mode);
 
-			scheduler.updateRestTargetCandidates(createSchedulerRestTargetCandidates(freeActivityActionGroups));
+			scheduler.updateRestTargetCandidates(
+				createSchedulerRestTargetCandidates(
+					freeActivityActionGroups,
+					triggerBindings['scheduler.free-activity'],
+				),
+			);
 
 			if (shouldReturnUnavailableRestMode) {
-				activeFreeActivityActionGroup = null;
+				activeRuntimeActionGroup = null;
 				scheduler.interrupt();
 				applyTransitionPlan(orchestrator.handleIntent({ type: 'scheduler-return' }));
 				scheduler.refresh();
@@ -682,12 +773,16 @@ export function createPetRuntime({
 			clearFeedbackReturnTimeout();
 			clearContextMenuPoseReturnTimeout();
 			scheduler.interrupt();
+			activeRuntimeActionGroup = resolveRuntimeActionGroup(
+				command.actionGroupId,
+				command.actionToken,
+			);
 			applyTransitionPlan(orchestrator.handleIntent({
 				type: 'play-action-group',
 				target: command.actionToken,
 			}));
 			if (isTemporaryMode(command.actionToken)) {
-				scheduleActionGroupReturn();
+				scheduleActionGroupReturn(activeRuntimeActionGroup?.editable.durationMs);
 			}
 			return Promise.resolve();
 		}

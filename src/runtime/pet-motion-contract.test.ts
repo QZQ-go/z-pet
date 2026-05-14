@@ -7,6 +7,7 @@ import {
 	getPetActionEffectPresetLabel,
 	getPetMotionPresetLayer,
 	getRequiredMotionDurationMsForPresets,
+	checkRuntimeActionMotionContract,
 	isRuntimeOnceSafeEffectPreset,
 	validateRuntimeActionMotionContract,
 	type PetActionEffectPreset,
@@ -69,6 +70,30 @@ describe('pet motion contract', () => {
 			playbackType: 'once',
 			durationMs: 1200,
 		})).toThrow('unsafe-blink uses runtime-once-unsafe motion preset soft-opacity-breath.');
+	});
+
+	it('returns typed failure reasons for runtime action compatibility checks', () => {
+		expect(checkRuntimeActionMotionContract({
+			actionId: 'unsafe-blink',
+			effectPresets: ['soft-opacity-breath'],
+			playbackType: 'once',
+			durationMs: 1200,
+		})).toMatchObject({
+			ok: false,
+			reasonCode: 'runtime-once-unsafe-preset',
+			requiredDurationMs: 1000,
+		});
+
+		expect(checkRuntimeActionMotionContract({
+			actionId: 'too-short-peek',
+			effectPresets: ['peek-hide-reveal'],
+			playbackType: 'once',
+			durationMs: 900,
+		})).toMatchObject({
+			ok: false,
+			reasonCode: 'duration-too-short',
+			requiredDurationMs: 1100,
+		});
 	});
 
 	it('rejects runtime once actions shorter than their required motion duration', () => {

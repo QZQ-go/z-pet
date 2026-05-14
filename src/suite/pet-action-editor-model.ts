@@ -1,7 +1,9 @@
 import type { PetVisualSlot } from "../asset-store/pet-appearance";
 import {
 	adaptAppliedPetActionForMode,
+	adaptAppliedPetActionForModeResult,
 	getAppliedPetActionsForMode,
+	getRuntimeActionTemplateCatalogEntries,
 	getRuntimeActionTemplateCatalog,
 	type PetAppliedPetAction,
 	resolveDefaultAppliedActionIdForMode,
@@ -81,6 +83,15 @@ export interface PetActionEditorActionGroupResolvedVisual {
 }
 
 export interface PetActionEditorActionGroupSummary {
+	templateCatalogEntries: Array<{
+		id: string;
+		label: string;
+		baseSlot: PetVisualSlot;
+		playbackMode: "once" | "loop";
+		compatible: boolean;
+		reasonCode?: string;
+		message?: string;
+	}>;
 	availableAppliedActions: Array<{ id: string; label: string }>;
 	defaultAppliedActionId: string | null;
 	selectedAppliedActionId: string | null;
@@ -94,6 +105,8 @@ export interface PetActionEditorActionGroupSummary {
 	canSwitchAction: boolean;
 	selectedTemplatePlaybackType: "once" | "loop" | null;
 	selectedTemplatePlaybackLabel: string | null;
+	selectedTemplateCompatibility: "system-default" | "compatible" | "fallback";
+	selectedTemplateFailureReason: string | null;
 	selectedAppliedActionEffectPresets: string;
 	previewTemplatePlaybackType: "once" | "loop" | null;
 	previewRuntimePlaybackType: "once" | "loop" | null;
@@ -651,6 +664,32 @@ function createActionGroupSummary(
 				)
 				.filter((action): action is PetAppliedPetAction => action !== null)
 		: getAppliedPetActionsForMode(slot);
+	const templateCatalogEntries =
+		options.useRuntimeActionTemplateCatalog || definition.behaviorState !== "idle"
+			? getRuntimeActionTemplateCatalogEntries().map((entry) => {
+					const adaptation = adaptAppliedPetActionForModeResult(entry.id, slot);
+
+					return {
+						id: entry.id,
+						label: resolveActionEditorAppliedActionLabel(slot, entry.label),
+						baseSlot: entry.baseSlot as PetVisualSlot,
+						playbackMode: entry.playbackMode,
+						compatible: adaptation.ok,
+						...(!adaptation.ok
+							? {
+									reasonCode: adaptation.reasonCode,
+									message: adaptation.message,
+								}
+							: {}),
+					};
+				})
+			: getAppliedPetActionsForMode(slot).map((action) => ({
+					id: action.reviewActionId,
+					label: resolveActionEditorAppliedActionLabel(slot, action.label),
+					baseSlot: action.definition.baseSlot as PetVisualSlot,
+					playbackMode: action.playbackMode,
+					compatible: true,
+				}));
 	const availableAppliedActions = appliedActions.map((action) => ({
 		id: action.reviewActionId,
 		label: resolveActionEditorAppliedActionLabel(slot, action.label),
@@ -667,6 +706,10 @@ function createActionGroupSummary(
 		definition,
 		editable.selectedAppliedActionId,
 	);
+	const selectedTemplateAdaptation =
+		!shouldKeepNullSelection && editable.selectedAppliedActionId
+			? adaptAppliedPetActionForModeResult(editable.selectedAppliedActionId, slot)
+			: null;
 	const selectedAppliedAction = shouldKeepNullSelection
 		? null
 		: editable.selectedAppliedActionId
@@ -675,6 +718,15 @@ function createActionGroupSummary(
 						action.reviewActionId === editable.selectedAppliedActionId,
 				) ?? defaultAppliedAction)
 			: defaultAppliedAction;
+	const selectedTemplateFailureReason =
+		selectedTemplateAdaptation && !selectedTemplateAdaptation.ok
+			? selectedTemplateAdaptation.message
+			: null;
+	const selectedTemplateCompatibility = shouldKeepNullSelection
+		? "system-default"
+		: selectedTemplateFailureReason
+			? "fallback"
+			: "compatible";
 	const previewAppliedAction = selectedAppliedAction ?? defaultAppliedAction;
 	const requiredMotionDurationMs = previewAppliedAction
 		? getRequiredMotionDurationMsForPresets(previewAppliedAction.effectPresets)
@@ -696,6 +748,7 @@ function createActionGroupSummary(
 		: (selectedAppliedAction?.reviewActionId ?? null);
 
 	return {
+		templateCatalogEntries,
 		availableAppliedActions,
 		defaultAppliedActionId: defaultAppliedAction?.reviewActionId ?? null,
 		selectedAppliedActionId: selectedAppliedAction?.reviewActionId ?? null,
@@ -715,6 +768,8 @@ function createActionGroupSummary(
 			selectedTemplatePlaybackType === null
 				? null
 				: getTemplatePlaybackLabel(selectedTemplatePlaybackType),
+		selectedTemplateCompatibility,
+		selectedTemplateFailureReason,
 		selectedAppliedActionEffectPresets:
 			selectedAppliedAction?.effectPresets.join(" ") ?? "",
 		previewTemplatePlaybackType,

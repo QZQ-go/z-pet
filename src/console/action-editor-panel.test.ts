@@ -170,14 +170,36 @@ describe("action-editor-panel", () => {
 		const contextMenuBindingSelect = root.querySelector<HTMLSelectElement>(
 			'[data-action-editor-trigger-binding="context-menu.feedback"]',
 		);
+		const schedulerBindingSelect = root.querySelector<HTMLSelectElement>(
+			'[data-action-editor-trigger-binding="scheduler.free-activity"]',
+		);
+		const aiHappyBindingSelect = root.querySelector<HTMLSelectElement>(
+			'[data-action-editor-trigger-binding="ai.expression.happy"]',
+		);
+		const aiShyBindingSelect = root.querySelector<HTMLSelectElement>(
+			'[data-action-editor-trigger-binding="ai.expression.shy"]',
+		);
 
-		if (!headBindingSelect || !bodyBindingSelect || !contextMenuBindingSelect) {
+		if (
+			!headBindingSelect ||
+			!bodyBindingSelect ||
+			!contextMenuBindingSelect ||
+			!schedulerBindingSelect ||
+			!aiHappyBindingSelect ||
+			!aiShyBindingSelect
+		) {
 			throw new Error("Expected action editor trigger binding controls to mount");
 		}
 
 		expect(headBindingSelect.value).toBe("feedback-head-pat");
 		expect(bodyBindingSelect.value).toBe("feedback-shy");
 		expect(contextMenuBindingSelect.value).toBe("feedback-phone-call");
+		expect(schedulerBindingSelect.value).toBe("scheduler.free-activity.pool");
+		expect(Array.from(schedulerBindingSelect.options).map((option) => option.value)).toContain(
+			"rest-phone",
+		);
+		expect(aiHappyBindingSelect.value).toBe("expression-happy");
+		expect(aiShyBindingSelect.value).toBe("feedback-shy");
 		expect(Array.from(headBindingSelect.options).map((option) => option.value)).toContain(
 			"expression-happy",
 		);

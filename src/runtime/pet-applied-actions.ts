@@ -1,4 +1,9 @@
-import { validateRuntimeActionMotionContract } from './pet-motion-contract';
+import {
+	checkRuntimeActionMotionContract,
+	validateRuntimeActionMotionContract,
+	type RuntimeActionMotionContractCheckResult,
+	type RuntimeActionMotionContractFailureReason,
+} from './pet-motion-contract';
 import {
 	getPetActionReviewDefinitionById,
 	PET_ACTION_REVIEW_CANONICAL_ITEMS,
@@ -19,6 +24,32 @@ export interface PetAppliedPetAction {
 	playbackMode: 'once' | 'loop';
 	definition: PetActionReviewDefinition;
 }
+
+export interface PetRuntimeActionTemplateCatalogEntry {
+	id: string;
+	label: string;
+	baseSlot: PetMode;
+	playbackMode: 'once' | 'loop';
+	effectPresets: readonly PetActionEffectPreset[];
+	compatibility: RuntimeActionMotionContractCheckResult;
+}
+
+export type AdaptAppliedPetActionFailureReason =
+	| 'missing-template'
+	| RuntimeActionMotionContractFailureReason;
+
+export type AdaptAppliedPetActionResult =
+	| {
+			ok: true;
+			adaptedAction: PetAppliedPetAction;
+			template: PetRuntimeActionTemplateCatalogEntry;
+	  }
+	| {
+			ok: false;
+			reasonCode: AdaptAppliedPetActionFailureReason;
+			message: string;
+			template?: PetRuntimeActionTemplateCatalogEntry;
+	  };
 
 const DEFAULT_APPLIED_ACTION_ID_BY_MODE: Record<PetMode, string | null> = {
 	idle: 'soft-breath',
@@ -159,6 +190,22 @@ export function getRuntimeActionTemplateCatalog(): PetAppliedPetAction[] {
 	return [...PET_APPLIED_PET_ACTIONS];
 }
 
+export function getRuntimeActionTemplateCatalogEntries(): PetRuntimeActionTemplateCatalogEntry[] {
+	return getRuntimeActionTemplateCatalog().map((action) => ({
+		id: action.reviewActionId,
+		label: action.label,
+		baseSlot: action.definition.baseSlot as PetMode,
+		playbackMode: action.playbackMode,
+		effectPresets: action.effectPresets,
+		compatibility: checkRuntimeActionMotionContract({
+			actionId: action.reviewActionId,
+			effectPresets: action.effectPresets,
+			playbackType: action.playbackMode,
+			durationMs: action.definition.durationMs,
+		}),
+	}));
+}
+
 export function getFreeActivityActionTemplateCatalog(): PetAppliedPetAction[] {
 	return getRuntimeActionTemplateCatalog();
 }
@@ -167,18 +214,63 @@ export function adaptAppliedPetActionForMode(
 	reviewActionId: string,
 	mode: PetMode,
 ): PetAppliedPetAction | null {
+	const result = adaptAppliedPetActionForModeResult(reviewActionId, mode);
+
+	return result.ok ? result.adaptedAction : null;
+}
+
+export function adaptAppliedPetActionForModeResult(
+	reviewActionId: string,
+	mode: PetMode,
+): AdaptAppliedPetActionResult {
 	const actionTemplate = getRuntimeActionTemplateCatalog().find(
 		(action) => action.reviewActionId === reviewActionId,
 	);
 
 	if (!actionTemplate) {
-		return null;
+		return {
+			ok: false,
+			reasonCode: 'missing-template',
+			message: `Action template ${reviewActionId} is not registered in the runtime template catalog.`,
+		};
 	}
 
-	return {
+	const template = getRuntimeActionTemplateCatalogEntries().find(
+		(entry) => entry.id === actionTemplate.reviewActionId,
+	);
+	const compatibility = template?.compatibility ?? checkRuntimeActionMotionContract({
+		actionId: actionTemplate.reviewActionId,
+		effectPresets: actionTemplate.effectPresets,
+		playbackType: actionTemplate.playbackMode,
+		durationMs: actionTemplate.definition.durationMs,
+	});
+
+	if (!compatibility.ok) {
+		return {
+			ok: false,
+			reasonCode: compatibility.reasonCode,
+			message: compatibility.message,
+			...(template ? { template } : {}),
+		};
+	}
+
+	const adaptedAction = {
 		...actionTemplate,
 		mode,
 		triggerType: inferAppliedActionTriggerType(mode),
+	};
+
+	return {
+		ok: true,
+		adaptedAction,
+		template: template ?? {
+			id: actionTemplate.reviewActionId,
+			label: actionTemplate.label,
+			baseSlot: actionTemplate.definition.baseSlot as PetMode,
+			playbackMode: actionTemplate.playbackMode,
+			effectPresets: actionTemplate.effectPresets,
+			compatibility,
+		},
 	};
 }
 

@@ -23,6 +23,7 @@ import {
 	type PetGalleryItem,
 	type PetPreferences,
 	type SuiteAssetRef,
+	SCHEDULER_FREE_ACTIVITY_POOL_BINDING_ID,
 } from "../state/pet-preferences";
 import {
 	renderActionEditorActionGroupPreviewMedia,
@@ -1437,9 +1438,10 @@ export function renderActionEditorActionCardList({
 						!(actionGroup.authoringPolicy?.canEditTemplate ?? true);
 					const actionFieldLabel = "动作模板";
 					const actionFieldHint =
-						summary.availableAppliedActions.length === 0
+						summary.selectedTemplateFailureReason ??
+						(summary.availableAppliedActions.length === 0
 							? "该动作组尚未注册模板。"
-							: "修改后会在下次进入该动作组时生效。";
+							: "修改后会在下次进入该动作组时生效。");
 					const playbackFieldMarkup =
 						summary.selectedTemplatePlaybackLabel === null
 							? ""
@@ -1546,16 +1548,76 @@ const ACTION_EDITOR_RUNTIME_TRIGGER_TOKENS = [
 	{
 		token: "pet-click.head",
 		label: "点击头部",
+		hint: "保存到当前桌宠套组；指向已删除动作组时会自动变成无响应。",
 	},
 	{
 		token: "pet-click.body",
 		label: "点击身体",
+		hint: "保存到当前桌宠套组；指向已删除动作组时会自动变成无响应。",
 	},
 	{
 		token: "context-menu.feedback",
 		label: "右键菜单反馈",
+		hint: "保存到当前桌宠套组；指向已删除动作组时会自动变成无响应。",
 	},
-] as const satisfies ReadonlyArray<{ token: PetTriggerToken; label: string }>;
+	{
+		token: "scheduler.free-activity",
+		label: "空闲自由活动",
+		hint: "选择一个自由活动动作组作为空闲自动触发目标；无响应表示跳过自由活动。",
+	},
+	{
+		token: "ai.expression.happy",
+		label: "AI 开心表情",
+		hint: "AI 触发开心情绪时优先播放这里绑定的动作组。",
+	},
+	{
+		token: "ai.expression.shy",
+		label: "AI 害羞表情",
+		hint: "AI 触发害羞情绪时优先播放这里绑定的动作组。",
+	},
+] as const satisfies ReadonlyArray<{ token: PetTriggerToken; label: string; hint: string }>;
+
+function resolveActionEditorTriggerBindableGroups({
+	token,
+	actionGroups,
+}: {
+	token: PetTriggerToken;
+	actionGroups: readonly PetActionEditorActionGroup[];
+}): PetActionEditorActionGroup[] {
+	const bindableActionGroups = actionGroups.filter(
+		(actionGroup) => actionGroup.authoringPolicy?.canBindToTriggers ?? true,
+	);
+
+	if (token === "scheduler.free-activity") {
+		return bindableActionGroups.filter(
+			(actionGroup) => actionGroup.summary.stateGroupId === "free-activity",
+		);
+	}
+
+	return bindableActionGroups;
+}
+
+function resolveActionEditorTriggerBindingLabel({
+	token,
+	actionGroupId,
+	actionGroups,
+}: {
+	token: PetTriggerToken;
+	actionGroupId: string;
+	actionGroups: readonly PetActionEditorActionGroup[];
+}): string {
+	if (
+		token === "scheduler.free-activity" &&
+		actionGroupId === SCHEDULER_FREE_ACTIVITY_POOL_BINDING_ID
+	) {
+		return "随机自由活动";
+	}
+
+	return (
+		actionGroups.find((actionGroup) => actionGroup.id === actionGroupId)
+			?.definition.name ?? "无响应"
+	);
+}
 
 function renderActionEditorTriggerBindingsPanel({
 	actionGroups,
@@ -1564,18 +1626,23 @@ function renderActionEditorTriggerBindingsPanel({
 	actionGroups: readonly PetActionEditorActionGroup[];
 	triggerBindings: PetTriggerBindings;
 }): string {
-	const bindableActionGroups = actionGroups.filter(
-		(actionGroup) => actionGroup.authoringPolicy?.canBindToTriggers ?? true,
-	);
-
 	return `
 		<section class="pet-action-editor-trigger-bindings" data-action-editor-trigger-bindings aria-label="触发映射">
-			${ACTION_EDITOR_RUNTIME_TRIGGER_TOKENS.map(({ token, label }) => {
+			${ACTION_EDITOR_RUNTIME_TRIGGER_TOKENS.map(({ token, label, hint }) => {
+				const bindableActionGroups = resolveActionEditorTriggerBindableGroups({
+					token,
+					actionGroups,
+				});
 				const currentActionGroupId = triggerBindings[token] ?? "";
-				const currentActionGroup = bindableActionGroups.find(
-					(actionGroup) => actionGroup.id === currentActionGroupId,
-				);
-				const currentLabel = currentActionGroup?.definition.name ?? "无响应";
+				const currentLabel = resolveActionEditorTriggerBindingLabel({
+					token,
+					actionGroupId: currentActionGroupId,
+					actionGroups: bindableActionGroups,
+				});
+				const schedulerPoolOption =
+					token === "scheduler.free-activity"
+						? `<option value="${SCHEDULER_FREE_ACTIVITY_POOL_BINDING_ID}"${currentActionGroupId === SCHEDULER_FREE_ACTIVITY_POOL_BINDING_ID ? " selected" : ""}>随机自由活动</option>`
+						: "";
 
 				return `
 					<label class="pet-console-field pet-action-editor-trigger-bindings__field" data-action-editor-trigger-binding-row="${token}" for="action-editor-trigger-binding-${token}">
@@ -1585,6 +1652,7 @@ function renderActionEditorTriggerBindingsPanel({
 						</div>
 						<select id="action-editor-trigger-binding-${token}" class="pet-action-editor-action-card__select" data-action-editor-trigger-binding="${token}" data-action-editor-trigger-binding-current="${escapeHtml(currentActionGroupId)}">
 							<option value=""${currentActionGroupId === "" ? " selected" : ""}>无响应</option>
+							${schedulerPoolOption}
 							${bindableActionGroups
 								.map(
 									(actionGroup) =>
@@ -1592,7 +1660,7 @@ function renderActionEditorTriggerBindingsPanel({
 								)
 								.join("")}
 						</select>
-						<span class="pet-console-field__hint">保存到当前桌宠套组；指向已删除动作组时会自动变成无响应。</span>
+						<span class="pet-console-field__hint">${hint}</span>
 					</label>
 				`;
 			}).join("")}

@@ -2,8 +2,10 @@ import { describe, expect, it } from 'vitest';
 
 import {
 	adaptAppliedPetActionForMode,
+	adaptAppliedPetActionForModeResult,
 	getAppliedPetActionsForMode,
 	getFreeActivityActionTemplateCatalog,
+	getRuntimeActionTemplateCatalogEntries,
 	getRuntimeActionTemplateCatalog,
 	PET_APPLIED_PET_ACTIONS,
 	resolveDefaultAppliedActionIdForMode,
@@ -101,6 +103,12 @@ describe('pet-applied-actions', () => {
 		);
 		expect(getFreeActivityActionTemplateCatalog().map((action) => action.reviewActionId)).toContain('panic-shake');
 		expect(getFreeActivityActionTemplateCatalog().map((action) => action.reviewActionId)).toContain('thinking-tilt');
+		expect(getRuntimeActionTemplateCatalogEntries()).toContainEqual(expect.objectContaining({
+			id: 'panic-shake',
+			baseSlot: 'feedback-shy',
+			playbackMode: 'once',
+			compatibility: expect.objectContaining({ ok: true }),
+		}));
 	});
 
 	it('adapts a chosen template onto any non-idle target mode', () => {
@@ -122,5 +130,20 @@ describe('pet-applied-actions', () => {
 		});
 		expect(workingAction?.definition.baseSlot).toBe('feedback-shy');
 		expect(adaptAppliedPetActionForMode('missing-template', 'rest-phone')).toBeNull();
+		expect(adaptAppliedPetActionForModeResult('missing-template', 'rest-phone')).toMatchObject({
+			ok: false,
+			reasonCode: 'missing-template',
+		});
+		expect(adaptAppliedPetActionForModeResult('panic-shake', 'rest-phone')).toMatchObject({
+			ok: true,
+			adaptedAction: {
+				reviewActionId: 'panic-shake',
+				mode: 'rest-phone',
+			},
+			template: {
+				id: 'panic-shake',
+				baseSlot: 'feedback-shy',
+			},
+		});
 	});
 });

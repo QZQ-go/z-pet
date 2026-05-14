@@ -107,9 +107,24 @@ describe('createPetRuntimeProjection', () => {
     });
 
     expect(projection.triggerBindings).toEqual({
-      'pet-click.head': 'expression-happy',
+      'pet-click.head': {
+        actionGroupId: 'expression-happy',
+        actionToken: 'expression-happy',
+      },
       'pet-click.body': null,
-      'context-menu.feedback': 'feedback-phone-call',
+      'context-menu.feedback': {
+        actionGroupId: 'feedback-phone-call',
+        actionToken: 'feedback-phone-call',
+      },
+      'scheduler.free-activity': null,
+      'ai.expression.happy': {
+        actionGroupId: 'expression-happy',
+        actionToken: 'expression-happy',
+      },
+      'ai.expression.shy': {
+        actionGroupId: 'feedback-shy',
+        actionToken: 'feedback-shy',
+      },
     });
   });
 
@@ -130,7 +145,43 @@ describe('createPetRuntimeProjection', () => {
     });
 
     expect(projection.triggerBindings['pet-click.head']).toBeNull();
-    expect(projection.triggerBindings['pet-click.body']).toBe('feedback-shy');
+    expect(projection.triggerBindings['pet-click.body']).toEqual({
+      actionGroupId: 'feedback-shy',
+      actionToken: 'feedback-shy',
+    });
+    expect(projection.triggerBindings['ai.expression.happy']).toEqual({
+      actionGroupId: 'expression-happy',
+      actionToken: 'expression-happy',
+    });
+  });
+
+  it('keeps custom action group ids while projecting their runtime action token', () => {
+    const projection = createPetRuntimeProjection({
+      appearanceSources: {},
+      actionEditorActionGroupSettings: {},
+      createdActionGroups: [
+        {
+          id: 'user-rest-phone',
+          stateGroupId: 'free-activity',
+          visualSlot: 'rest-phone',
+          durationMs: 6400,
+          selectedAppliedActionId: 'soft-breath',
+        },
+      ],
+      triggerBindings: {
+        'pet-click.head': 'feedback-head-pat',
+        'pet-click.body': 'feedback-shy',
+        'context-menu.feedback': 'feedback-phone-call',
+        'scheduler.free-activity': 'user-rest-phone',
+        'ai.expression.happy': 'expression-happy',
+        'ai.expression.shy': 'feedback-shy',
+      },
+    });
+
+    expect(projection.triggerBindings['scheduler.free-activity']).toEqual({
+      actionGroupId: 'user-rest-phone',
+      actionToken: 'rest-phone',
+    });
   });
 
   it('projects runtime availability from suite-owned action groups when present', () => {

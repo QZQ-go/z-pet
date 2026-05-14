@@ -11,11 +11,13 @@ export type PetTriggerToken = typeof PET_TRIGGER_TOKENS[number];
 
 export type PetTriggerBindings = Record<PetTriggerToken, string | null>;
 
+export const SCHEDULER_FREE_ACTIVITY_POOL_BINDING_ID = 'scheduler.free-activity.pool';
+
 export const DEFAULT_PET_TRIGGER_BINDINGS: PetTriggerBindings = {
   'pet-click.head': 'feedback-head-pat',
   'pet-click.body': 'feedback-shy',
   'context-menu.feedback': 'feedback-phone-call',
-  'scheduler.free-activity': null,
+  'scheduler.free-activity': SCHEDULER_FREE_ACTIVITY_POOL_BINDING_ID,
   'ai.expression.happy': 'expression-happy',
   'ai.expression.shy': 'feedback-shy',
 };

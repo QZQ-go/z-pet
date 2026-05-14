@@ -3,6 +3,7 @@ import { dispatchPetChatActionSuggestedToRuntime } from "../chat/pet-chat-action
 import type {
 	PetRuntimeAvailableActionGroupMode,
 	PetRuntimeCommand,
+	PetRuntimeTriggerBindings,
 } from "../runtime/pet-runtime-contract";
 
 type PlayActionGroupCommand = Extract<
@@ -12,16 +13,19 @@ type PlayActionGroupCommand = Extract<
 
 interface AttachPetChatActionRuntimeBridgeOptions {
 	getAvailableActionTokens(): readonly PetRuntimeAvailableActionGroupMode[];
+	getTriggerBindings(): PetRuntimeTriggerBindings;
 	dispatchRuntimeCommand(command: PlayActionGroupCommand): Promise<void>;
 }
 
 export function attachPetChatActionRuntimeBridge({
 	getAvailableActionTokens,
+	getTriggerBindings,
 	dispatchRuntimeCommand,
 }: AttachPetChatActionRuntimeBridgeOptions): void {
 	void listenToPetChatActionSuggestions((event) => {
 		void dispatchPetChatActionSuggestedToRuntime(event, {
 			availableActionTokens: getAvailableActionTokens(),
+			triggerBindings: getTriggerBindings(),
 			dispatchRuntimeCommand,
 		}).catch(() => {});
 	}).catch(() => {});

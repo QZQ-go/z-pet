@@ -2,6 +2,7 @@ import type { PetAppearanceConfig } from "../asset-store/pet-appearance";
 import type { PetRuntime } from "../runtime/pet-runtime";
 import type {
 	PetRuntimeAvailableActionGroupMode,
+	PetRuntimeActionGroups,
 	PetRuntimeFreeActivityActionGroups,
 	PetRuntimeRestConfig,
 	PetRuntimeTriggerBindings,
@@ -17,6 +18,7 @@ import {
 interface PetRuntimePreferenceProjection {
 	selectedAppliedActionIds: Partial<Record<PetMode, string | null>>;
 	triggerBindings: PetRuntimeTriggerBindings;
+	actionGroups: PetRuntimeActionGroups;
 	freeActivityActionGroups: PetRuntimeFreeActivityActionGroups;
 	availableActionGroupModes: readonly PetRuntimeAvailableActionGroupMode[];
 }
@@ -61,6 +63,10 @@ export function syncPetRuntimePreferences({
 	void runtime.dispatch({
 		type: "update-trigger-bindings",
 		triggerBindings: runtimeProjection.triggerBindings,
+	});
+	void runtime.dispatch({
+		type: "update-action-groups",
+		actionGroups: runtimeProjection.actionGroups,
 	});
 	void runtime.dispatch({
 		type: "update-free-activity-action-groups",

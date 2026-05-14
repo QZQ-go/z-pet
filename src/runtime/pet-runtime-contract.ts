@@ -62,12 +62,23 @@ export type PetRuntimeActionGroupMode = Extract<
 
 export type PetRuntimeRestDurationOverrides = Partial<Record<PetRuntimeRestMode, number>>;
 export type PetRuntimeClickFeedbackDurationOverrides = Partial<Record<PetRuntimeClickFeedbackMode, number>>;
+export type PetRuntimeActionGroups = PetActionEditorActionGroup[];
 export type PetRuntimeFreeActivityActionGroups = PetActionEditorActionGroup[];
 export type PetRuntimeTriggerToken = Extract<
   PetTriggerToken,
-  'pet-click.head' | 'pet-click.body' | 'context-menu.feedback'
+  | 'pet-click.head'
+  | 'pet-click.body'
+  | 'context-menu.feedback'
+  | 'scheduler.free-activity'
+  | 'ai.expression.happy'
+  | 'ai.expression.shy'
 >;
-export type PetRuntimeTriggerBindings = Record<PetRuntimeTriggerToken, PetRuntimeActionGroupMode | null>;
+export interface PetRuntimeTriggerBindingTarget {
+  actionGroupId: string;
+  actionToken: PetRuntimeActionGroupMode;
+}
+
+export type PetRuntimeTriggerBindings = Record<PetRuntimeTriggerToken, PetRuntimeTriggerBindingTarget | null>;
 
 export type PetRuntimeCommand =
   | { type: 'set-interactive'; interactive: boolean }
@@ -81,8 +92,9 @@ export type PetRuntimeCommand =
   | { type: 'update-feedback-duration-overrides'; feedbackDurationOverrides: PetRuntimeClickFeedbackDurationOverrides }
   | { type: 'update-selected-applied-actions'; selectedAppliedActionIds: Partial<Record<PetMode, string | null>> }
   | { type: 'update-trigger-bindings'; triggerBindings: PetRuntimeTriggerBindings }
+  | { type: 'update-action-groups'; actionGroups: PetRuntimeActionGroups }
   | { type: 'update-free-activity-action-groups'; freeActivityActionGroups: PetRuntimeFreeActivityActionGroups }
   | { type: 'update-available-action-group-modes'; availableActionGroupModes: readonly PetRuntimeAvailableActionGroupMode[] }
-  | { type: 'play-action-group'; actionToken: PetRuntimeActionGroupMode }
+  | { type: 'play-action-group'; actionToken: PetRuntimeActionGroupMode; actionGroupId?: string }
   | { type: 'update-divider-percent'; dividerPercent: number }
   | { type: 'update-appearance'; appearance: PetAppearanceConfig };

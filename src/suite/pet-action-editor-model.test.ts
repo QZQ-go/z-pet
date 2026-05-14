@@ -485,9 +485,13 @@ describe("pet-action-editor-model", () => {
 			},
 			summary: {
 				selectedAppliedActionLabel: "得意歪头",
+				selectedTemplateCompatibility: "fallback",
 			},
 		});
 		expect(group.summary.runtimeActionSummary).toContain("得意歪头");
+		expect(group.summary.selectedTemplateFailureReason).toContain(
+			"missing-action",
+		);
 	});
 
 	it("derives duration, customization status, and runtime summaries per flat action group", () => {
