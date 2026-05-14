@@ -4,6 +4,7 @@ import type {
 	AiSettingsConfiguration,
 	AiSettingsSnapshot,
 } from "../ai/ai-settings-store";
+import type { ConsoleAiSettingsFormMode } from "./ai-settings-state";
 import {
 	createDesktopPetActionEditorModel,
 	type PetActionEditorCreatedActionGroupInput,
@@ -81,6 +82,8 @@ export interface RenderConsoleMarkupOptions {
 	traitsDraft: PetTraitsDraft;
 	aiSettings: AiSettingsSnapshot;
 	aiSettingsFormDraft: AiSettingsSnapshot;
+	aiSettingsFormMode: ConsoleAiSettingsFormMode;
+	aiSettingsEditingConfigurationId: string | null;
 	aiModelOptions: readonly string[];
 	aiConfigurations: AiSettingsConfiguration[];
 	activeConfigurationId: string | null;
@@ -105,6 +108,8 @@ export function renderConsoleMarkup({
 	traitsDraft,
 	aiSettings,
 	aiSettingsFormDraft,
+	aiSettingsFormMode,
+	aiSettingsEditingConfigurationId,
 	aiModelOptions,
 	aiConfigurations,
 	activeConfigurationId,
@@ -214,7 +219,10 @@ export function renderConsoleMarkup({
 					? renderPetTraitsPanel({ traitsDraft })
 					: activeSection === "ai"
 						? renderAiSettingsPanel({
+								activeAiSettings: aiSettings,
 								aiSettings: aiSettingsFormDraft,
+								aiSettingsFormMode,
+								aiSettingsEditingConfigurationId,
 								aiModelOptions,
 								aiConfigurations,
 								activeConfigurationId,

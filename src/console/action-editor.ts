@@ -1,58 +1,58 @@
 import {
-	createDesktopPetActionEditorModel,
-	type PetActionEditorActionGroup,
-	type PetActionEditorCreatedActionGroupInput,
-	type PetActionEditorStateGroupId,
-	type PetActionEditorSuiteActionGroupInput,
-	type PetActionGroupSetting,
+  createDesktopPetActionEditorModel,
+  type PetActionEditorActionGroup,
+  type PetActionEditorCreatedActionGroupInput,
+  type PetActionEditorStateGroupId,
+  type PetActionEditorSuiteActionGroupInput,
+  type PetActionGroupSetting,
 } from "../suite/pet-action-editor-model";
 import {
-	type PetAppearanceConfig,
-	type PetVisualSlot,
-	resolveAssetForSlot,
+  type PetAppearanceConfig,
+  type PetVisualSlot,
+  resolveAssetForSlot,
 } from "../asset-store/pet-appearance";
 import { getFreeActivityActionTemplateCatalog } from "../runtime/pet-applied-actions";
 import {
-	getRequiredMotionDurationMsForPresets,
-	PET_ACTION_EFFECT_PRESET_SEMANTICS,
-	type PetActionEffectPreset,
+  getRequiredMotionDurationMsForPresets,
+  PET_ACTION_EFFECT_PRESET_SEMANTICS,
+  type PetActionEffectPreset,
 } from "../runtime/pet-motion-contract";
 import {
-	type PetTriggerBindings,
-	type PetTriggerToken,
-	type PetGalleryItem,
-	type PetPreferences,
-	type SuiteAssetRef,
-	SCHEDULER_FREE_ACTIVITY_POOL_BINDING_ID,
+  type PetTriggerBindings,
+  type PetTriggerToken,
+  type PetGalleryItem,
+  type PetPreferences,
+  type SuiteAssetRef,
+  SCHEDULER_FREE_ACTIVITY_POOL_BINDING_ID,
 } from "../state/pet-preferences";
 import {
-	renderActionEditorActionGroupPreviewMedia,
-	renderActionEditorEmptyPreview,
-	resolveGalleryItemLabel,
-	type PetSystemGalleryItem,
+  renderActionEditorActionGroupPreviewMedia,
+  renderActionEditorEmptyPreview,
+  resolveGalleryItemLabel,
+  type PetSystemGalleryItem,
 } from "./panels";
 import { escapeHtml, formatDuration } from "./rendering";
 
 export interface CustomActionGroupDraft {
-	name: string;
-	stateGroupId: PetActionEditorStateGroupId;
-	visualSlot: PetVisualSlot;
-	imageItemId: string | null;
-	assetRef?: SuiteAssetRef;
-	imageSrc: string;
-	durationMs: number;
-	selectedAppliedActionId: string | null;
+  name: string;
+  stateGroupId: PetActionEditorStateGroupId;
+  visualSlot: PetVisualSlot;
+  imageItemId: string | null;
+  assetRef?: SuiteAssetRef;
+  imageSrc: string;
+  durationMs: number;
+  selectedAppliedActionId: string | null;
 }
 
 export interface ActionEditorPickerViewModel {
-	pickerItems: (PetGalleryItem | PetSystemGalleryItem)[];
-	appliedItemId: string | null;
-	activeCurrentItemId: string | null;
+  pickerItems: (PetGalleryItem | PetSystemGalleryItem)[];
+  appliedItemId: string | null;
+  activeCurrentItemId: string | null;
 }
 
 export type PetActionEditorActionGroupFilter =
-	| "all"
-	| PetActionEditorStateGroupId;
+  | "all"
+  | PetActionEditorStateGroupId;
 
 type ActionEditorTriggerSource = "none" | "scheduler" | "user" | "ai";
 
@@ -60,329 +60,329 @@ export const ACTION_EDITOR_ACTION_GROUPS_PER_PAGE = 5;
 const ACTION_EDITOR_ONCE_PREVIEW_CYCLE_DURATION_MS = 4000;
 
 export interface ActionEditorOncePreviewLifecycleController {
-	arm(): void;
-	clear(): void;
+  arm(): void;
+  clear(): void;
 }
 
 function setActionEditorPreviewActionState(preview: HTMLElement): void {
-	const actionId = preview.dataset.actionEditorPreviewActionId;
+  const actionId = preview.dataset.actionEditorPreviewActionId;
 
-	if (!actionId) {
-		return;
-	}
+  if (!actionId) {
+    return;
+  }
 
-	preview.dataset.actionEditorRuntimePreview = "action";
-	preview.dataset.petAppliedActionId = actionId;
-	preview.dataset.petPlaybackMode = "once";
+  preview.dataset.actionEditorRuntimePreview = "action";
+  preview.dataset.petAppliedActionId = actionId;
+  preview.dataset.petPlaybackMode = "once";
 
-	const effectPresets = preview.dataset.actionEditorPreviewEffectPresets;
-	if (effectPresets && effectPresets.trim().length > 0) {
-		preview.dataset.petEffectPresets = effectPresets;
-	} else {
-		delete preview.dataset.petEffectPresets;
-	}
+  const effectPresets = preview.dataset.actionEditorPreviewEffectPresets;
+  if (effectPresets && effectPresets.trim().length > 0) {
+    preview.dataset.petEffectPresets = effectPresets;
+  } else {
+    delete preview.dataset.petEffectPresets;
+  }
 
-	preview
-		.closest<HTMLElement>("[data-action-editor-preview-stage]")
-		?.setAttribute("data-action-editor-preview-stage", "runtime-action");
+  preview
+    .closest<HTMLElement>("[data-action-editor-preview-stage]")
+    ?.setAttribute("data-action-editor-preview-stage", "runtime-action");
 }
 
 function setActionEditorPreviewIdleState(preview: HTMLElement): void {
-	preview.dataset.actionEditorRuntimePreview = "idle";
-	delete preview.dataset.petAppliedActionId;
-	delete preview.dataset.petPlaybackMode;
-	delete preview.dataset.petEffectPresets;
-	preview
-		.closest<HTMLElement>("[data-action-editor-preview-stage]")
-		?.setAttribute("data-action-editor-preview-stage", "runtime-idle");
+  preview.dataset.actionEditorRuntimePreview = "idle";
+  delete preview.dataset.petAppliedActionId;
+  delete preview.dataset.petPlaybackMode;
+  delete preview.dataset.petEffectPresets;
+  preview
+    .closest<HTMLElement>("[data-action-editor-preview-stage]")
+    ?.setAttribute("data-action-editor-preview-stage", "runtime-idle");
 }
 
 function parseActionEditorPreviewEffectPresets(
-	effectPresets: string | undefined,
+  effectPresets: string | undefined,
 ): PetActionEffectPreset[] {
-	if (!effectPresets) {
-		return [];
-	}
+  if (!effectPresets) {
+    return [];
+  }
 
-	return effectPresets
-		.split(/\s+/u)
-		.filter(
-			(preset): preset is PetActionEffectPreset =>
-				preset in PET_ACTION_EFFECT_PRESET_SEMANTICS,
-		);
+  return effectPresets
+    .split(/\s+/u)
+    .filter(
+      (preset): preset is PetActionEffectPreset =>
+        preset in PET_ACTION_EFFECT_PRESET_SEMANTICS,
+    );
 }
 
 function getActionEditorPreviewOnceDurationMs(preview: HTMLElement): number {
-	return Math.max(
-		1,
-		getRequiredMotionDurationMsForPresets(
-			parseActionEditorPreviewEffectPresets(
-				preview.dataset.actionEditorPreviewEffectPresets,
-			),
-		),
-	);
+  return Math.max(
+    1,
+    getRequiredMotionDurationMsForPresets(
+      parseActionEditorPreviewEffectPresets(
+        preview.dataset.actionEditorPreviewEffectPresets,
+      ),
+    ),
+  );
 }
 
 export function createActionEditorOncePreviewLifecycleController(
-	root: HTMLElement,
+  root: HTMLElement,
 ): ActionEditorOncePreviewLifecycleController {
-	const timers = new Set<ReturnType<typeof setTimeout>>();
+  const timers = new Set<ReturnType<typeof setTimeout>>();
 
-	const clear = (): void => {
-		timers.forEach((timerId) => {
-			clearTimeout(timerId);
-		});
-		timers.clear();
-	};
+  const clear = (): void => {
+    timers.forEach((timerId) => {
+      clearTimeout(timerId);
+    });
+    timers.clear();
+  };
 
-	const scheduleCycle = (preview: HTMLElement): void => {
-		if (!root.contains(preview)) {
-			return;
-		}
+  const scheduleCycle = (preview: HTMLElement): void => {
+    if (!root.contains(preview)) {
+      return;
+    }
 
-		const onceDurationMs = getActionEditorPreviewOnceDurationMs(preview);
-		const actionTimerId = setTimeout(() => {
-			timers.delete(actionTimerId);
+    const onceDurationMs = getActionEditorPreviewOnceDurationMs(preview);
+    const actionTimerId = setTimeout(() => {
+      timers.delete(actionTimerId);
 
-			if (!root.contains(preview)) {
-				return;
-			}
+      if (!root.contains(preview)) {
+        return;
+      }
 
-			setActionEditorPreviewIdleState(preview);
+      setActionEditorPreviewIdleState(preview);
 
-			const idleHoldMs = Math.max(
-				0,
-				ACTION_EDITOR_ONCE_PREVIEW_CYCLE_DURATION_MS - onceDurationMs,
-			);
-			const restartTimerId = setTimeout(() => {
-				timers.delete(restartTimerId);
+      const idleHoldMs = Math.max(
+        0,
+        ACTION_EDITOR_ONCE_PREVIEW_CYCLE_DURATION_MS - onceDurationMs,
+      );
+      const restartTimerId = setTimeout(() => {
+        timers.delete(restartTimerId);
 
-				if (!root.contains(preview)) {
-					return;
-				}
+        if (!root.contains(preview)) {
+          return;
+        }
 
-				setActionEditorPreviewActionState(preview);
-				scheduleCycle(preview);
-			}, idleHoldMs);
+        setActionEditorPreviewActionState(preview);
+        scheduleCycle(preview);
+      }, idleHoldMs);
 
-			timers.add(restartTimerId);
-		}, onceDurationMs);
+      timers.add(restartTimerId);
+    }, onceDurationMs);
 
-		timers.add(actionTimerId);
-	};
+    timers.add(actionTimerId);
+  };
 
-	return {
-		arm() {
-			Array.from(
-				root.querySelectorAll<HTMLElement>(
-					'[data-action-editor-runtime-preview="action"][data-pet-playback-mode="once"][data-action-editor-preview-action-id]',
-				),
-			).forEach((preview) => {
-				scheduleCycle(preview);
-			});
-		},
-		clear,
-	};
+  return {
+    arm() {
+      Array.from(
+        root.querySelectorAll<HTMLElement>(
+          '[data-action-editor-runtime-preview="action"][data-pet-playback-mode="once"][data-action-editor-preview-action-id]',
+        ),
+      ).forEach((preview) => {
+        scheduleCycle(preview);
+      });
+    },
+    clear,
+  };
 }
 
 export function createActionEditorPickerItems({
-	systemItems,
-	galleryItems,
-	searchQuery,
-	preferencesSnapshot,
+  systemItems,
+  galleryItems,
+  searchQuery,
+  preferencesSnapshot,
 }: {
-	systemItems: readonly PetSystemGalleryItem[];
-	galleryItems: readonly PetGalleryItem[];
-	searchQuery: string;
-	preferencesSnapshot: Pick<PetPreferences, "gallerySystemItemNames">;
+  systemItems: readonly PetSystemGalleryItem[];
+  galleryItems: readonly PetGalleryItem[];
+  searchQuery: string;
+  preferencesSnapshot: Pick<PetPreferences, "gallerySystemItemNames">;
 }): (PetGalleryItem | PetSystemGalleryItem)[] {
-	const normalizedQuery = searchQuery.trim().toLowerCase();
-	const combinedItems = [...galleryItems, ...systemItems];
+  const normalizedQuery = searchQuery.trim().toLowerCase();
+  const combinedItems = [...galleryItems, ...systemItems];
 
-	if (normalizedQuery.length === 0) {
-		return combinedItems;
-	}
+  if (normalizedQuery.length === 0) {
+    return combinedItems;
+  }
 
-	return combinedItems.filter((item) =>
-		resolveGalleryItemLabel(item, preferencesSnapshot)
-			.toLowerCase()
-			.includes(normalizedQuery),
-	);
+  return combinedItems.filter((item) =>
+    resolveGalleryItemLabel(item, preferencesSnapshot)
+      .toLowerCase()
+      .includes(normalizedQuery),
+  );
 }
 
 export function findActionEditorPickerItemById(
-	items: readonly (PetGalleryItem | PetSystemGalleryItem)[],
-	itemId: string | null,
+  items: readonly (PetGalleryItem | PetSystemGalleryItem)[],
+  itemId: string | null,
 ): PetGalleryItem | PetSystemGalleryItem | null {
-	if (!itemId) {
-		return null;
-	}
+  if (!itemId) {
+    return null;
+  }
 
-	return items.find((item) => item.id === itemId) ?? null;
+  return items.find((item) => item.id === itemId) ?? null;
 }
 
 export function resolveActionEditorPickerItemAssetRef(
-	item: PetGalleryItem | PetSystemGalleryItem,
+  item: PetGalleryItem | PetSystemGalleryItem,
 ): SuiteAssetRef | undefined {
-	if (!item.assetId) {
-		return undefined;
-	}
+  if (!item.assetId) {
+    return undefined;
+  }
 
-	if (item.assetId.startsWith("system:")) {
-		return { type: "system", assetId: item.assetId.slice("system:".length) };
-	}
+  if (item.assetId.startsWith("system:")) {
+    return { type: "system", assetId: item.assetId.slice("system:".length) };
+  }
 
-	if (item.assetId.startsWith("user:")) {
-		return { type: "user", assetId: item.assetId };
-	}
+  if (item.assetId.startsWith("user:")) {
+    return { type: "user", assetId: item.assetId };
+  }
 
-	return undefined;
+  return undefined;
 }
 
 export function resolveActionEditorPickerGalleryMembership(
-	item: PetGalleryItem | PetSystemGalleryItem,
+  item: PetGalleryItem | PetSystemGalleryItem,
 ): PetGalleryItem | undefined {
-	return "originalImageName" in item && item.assetId?.startsWith("user:")
-		? item
-		: undefined;
+  return "originalImageName" in item && item.assetId?.startsWith("user:")
+    ? item
+    : undefined;
 }
 
 function resolveActionEditorPickerAppliedItemId({
-	slot,
-	appearance,
-	systemItems,
-	galleryItems,
+  slot,
+  appearance,
+  systemItems,
+  galleryItems,
 }: {
-	slot: PetVisualSlot;
-	appearance: PetAppearanceConfig;
-	systemItems: readonly PetSystemGalleryItem[];
-	galleryItems: readonly PetGalleryItem[];
+  slot: PetVisualSlot;
+  appearance: PetAppearanceConfig;
+  systemItems: readonly PetSystemGalleryItem[];
+  galleryItems: readonly PetGalleryItem[];
 }): string | null {
-	const appliedSrc = resolveAssetForSlot(appearance, slot).src;
-	const combinedItems = [...galleryItems, ...systemItems];
+  const appliedSrc = resolveAssetForSlot(appearance, slot).src;
+  const combinedItems = [...galleryItems, ...systemItems];
 
-	return (
-		combinedItems.find((item) => item.src === appliedSrc)?.id ??
-		systemItems.find((item) => item.id === slot)?.id ??
-		null
-	);
+  return (
+    combinedItems.find((item) => item.src === appliedSrc)?.id ??
+    systemItems.find((item) => item.id === slot)?.id ??
+    null
+  );
 }
 
 export function resolveActionEditorPickerAppliedItemIdBySrc({
-	imageSrc,
-	systemItems,
-	galleryItems,
+  imageSrc,
+  systemItems,
+  galleryItems,
 }: {
-	imageSrc: string;
-	systemItems: readonly PetSystemGalleryItem[];
-	galleryItems: readonly PetGalleryItem[];
+  imageSrc: string;
+  systemItems: readonly PetSystemGalleryItem[];
+  galleryItems: readonly PetGalleryItem[];
 }): string | null {
-	const normalizedImageSrc = imageSrc.trim();
-	const combinedItems = [...galleryItems, ...systemItems];
+  const normalizedImageSrc = imageSrc.trim();
+  const combinedItems = [...galleryItems, ...systemItems];
 
-	if (normalizedImageSrc.length === 0) {
-		return combinedItems[0]?.id ?? null;
-	}
+  if (normalizedImageSrc.length === 0) {
+    return combinedItems[0]?.id ?? null;
+  }
 
-	return (
-		combinedItems.find((item) => item.src.trim() === normalizedImageSrc)?.id ??
-		combinedItems[0]?.id ??
-		null
-	);
+  return (
+    combinedItems.find((item) => item.src.trim() === normalizedImageSrc)?.id ??
+    combinedItems[0]?.id ??
+    null
+  );
 }
 
 export function resolveActionEditorPickerDefaultCurrentItemId({
-	pickerItems,
-	galleryItems,
-	appliedItemId,
+  pickerItems,
+  galleryItems,
+  appliedItemId,
 }: {
-	pickerItems: readonly (PetGalleryItem | PetSystemGalleryItem)[];
-	galleryItems: readonly PetGalleryItem[];
-	appliedItemId: string | null;
+  pickerItems: readonly (PetGalleryItem | PetSystemGalleryItem)[];
+  galleryItems: readonly PetGalleryItem[];
+  appliedItemId: string | null;
 }): string | null {
-	if (
-		appliedItemId &&
-		pickerItems.some((item) => item.id === appliedItemId) &&
-		galleryItems.some((item) => item.id === appliedItemId)
-	) {
-		return appliedItemId;
-	}
+  if (
+    appliedItemId &&
+    pickerItems.some((item) => item.id === appliedItemId) &&
+    galleryItems.some((item) => item.id === appliedItemId)
+  ) {
+    return appliedItemId;
+  }
 
-	return pickerItems[0]?.id ?? null;
+  return pickerItems[0]?.id ?? null;
 }
 
 export function resolveActionEditorPickerViewModel({
-	slot,
-	appearance,
-	appliedImageSrc,
-	systemItems,
-	galleryItems,
-	searchQuery,
-	preferencesSnapshot,
-	currentItemId,
+  slot,
+  appearance,
+  appliedImageSrc,
+  systemItems,
+  galleryItems,
+  searchQuery,
+  preferencesSnapshot,
+  currentItemId,
 }: {
-	slot: PetVisualSlot;
-	appearance: PetAppearanceConfig;
-	appliedImageSrc?: string | null;
-	systemItems: readonly PetSystemGalleryItem[];
-	galleryItems: readonly PetGalleryItem[];
-	searchQuery: string;
-	preferencesSnapshot: Pick<PetPreferences, "gallerySystemItemNames">;
-	currentItemId: string | null;
+  slot: PetVisualSlot;
+  appearance: PetAppearanceConfig;
+  appliedImageSrc?: string | null;
+  systemItems: readonly PetSystemGalleryItem[];
+  galleryItems: readonly PetGalleryItem[];
+  searchQuery: string;
+  preferencesSnapshot: Pick<PetPreferences, "gallerySystemItemNames">;
+  currentItemId: string | null;
 }): ActionEditorPickerViewModel {
-	const pickerItems = createActionEditorPickerItems({
-		systemItems,
-		galleryItems,
-		searchQuery,
-		preferencesSnapshot,
-	});
-	const appliedItemId =
-		appliedImageSrc === undefined
-			? resolveActionEditorPickerAppliedItemId({
-					slot,
-					appearance,
-					systemItems,
-					galleryItems,
-				})
-			: resolveActionEditorPickerAppliedItemIdBySrc({
-					imageSrc: appliedImageSrc ?? "",
-					systemItems,
-					galleryItems,
-				});
-	const activeCurrentItemId =
-		currentItemId ??
-		resolveActionEditorPickerDefaultCurrentItemId({
-			pickerItems,
-			galleryItems,
-			appliedItemId,
-		});
+  const pickerItems = createActionEditorPickerItems({
+    systemItems,
+    galleryItems,
+    searchQuery,
+    preferencesSnapshot,
+  });
+  const appliedItemId =
+    appliedImageSrc === undefined
+      ? resolveActionEditorPickerAppliedItemId({
+          slot,
+          appearance,
+          systemItems,
+          galleryItems,
+        })
+      : resolveActionEditorPickerAppliedItemIdBySrc({
+          imageSrc: appliedImageSrc ?? "",
+          systemItems,
+          galleryItems,
+        });
+  const activeCurrentItemId =
+    currentItemId ??
+    resolveActionEditorPickerDefaultCurrentItemId({
+      pickerItems,
+      galleryItems,
+      appliedItemId,
+    });
 
-	return {
-		pickerItems,
-		appliedItemId,
-		activeCurrentItemId,
-	};
+  return {
+    pickerItems,
+    appliedItemId,
+    activeCurrentItemId,
+  };
 }
 
 export function renderActionEditorPickerItemsMarkup({
-	pickerItems,
-	activeCurrentItemId,
-	appliedItemId,
-	preferencesSnapshot,
+  pickerItems,
+  activeCurrentItemId,
+  appliedItemId,
+  preferencesSnapshot,
 }: Pick<
-	ActionEditorPickerViewModel,
-	"pickerItems" | "activeCurrentItemId" | "appliedItemId"
+  ActionEditorPickerViewModel,
+  "pickerItems" | "activeCurrentItemId" | "appliedItemId"
 > & {
-	preferencesSnapshot: Pick<PetPreferences, "gallerySystemItemNames">;
+  preferencesSnapshot: Pick<PetPreferences, "gallerySystemItemNames">;
 }): string {
-	return pickerItems
-		.map((item) => {
-			const itemId = escapeHtml(item.id);
-			const title = escapeHtml(
-				resolveGalleryItemLabel(item, preferencesSnapshot),
-			);
+  return pickerItems
+    .map((item) => {
+      const itemId = escapeHtml(item.id);
+      const title = escapeHtml(
+        resolveGalleryItemLabel(item, preferencesSnapshot),
+      );
 
-			return `
+      return `
 				<button
 					class="pet-action-editor-picker__item"
 					type="button"
@@ -393,391 +393,390 @@ export function renderActionEditorPickerItemsMarkup({
 					data-action-editor-picker-item-applied="${item.id === appliedItemId ? "true" : "false"}"
 				>
 					${
-						item.src.trim().length > 0
-							? `<img class="pet-gallery-card__image pet-action-editor-picker__item-image" src="${escapeHtml(item.src)}" alt="${title}" />`
-							: renderActionEditorEmptyPreview({ slot: item.id, label: title })
-					}
+            item.src.trim().length > 0
+              ? `<img class="pet-gallery-card__image pet-action-editor-picker__item-image" src="${escapeHtml(item.src)}" alt="${title}" />`
+              : renderActionEditorEmptyPreview({ slot: item.id, label: title })
+          }
 					<span>${title}</span>
 				</button>
 			`.trim();
-		})
-		.join("");
+    })
+    .join("");
 }
 
 export function mountActionEditorPickerInteractions({
-	pickerRoot,
-	pickerSearchInput,
-	getSearchQuery,
-	setSearchQuery,
-	getCurrentItemId,
-	setCurrentItemId,
-	resolvePickerState,
-	getPreferencesSnapshot,
-	onSelectItem,
+  pickerRoot,
+  pickerSearchInput,
+  getSearchQuery,
+  setSearchQuery,
+  getCurrentItemId,
+  setCurrentItemId,
+  resolvePickerState,
+  getPreferencesSnapshot,
+  onSelectItem,
 }: {
-	pickerRoot: HTMLElement;
-	pickerSearchInput: HTMLInputElement;
-	getSearchQuery: () => string;
-	setSearchQuery: (query: string) => void;
-	getCurrentItemId: () => string | null;
-	setCurrentItemId: (itemId: string | null) => void;
-	resolvePickerState: () => ActionEditorPickerViewModel;
-	getPreferencesSnapshot: () => Pick<PetPreferences, "gallerySystemItemNames">;
-	onSelectItem: (itemId: string) => void;
+  pickerRoot: HTMLElement;
+  pickerSearchInput: HTMLInputElement;
+  getSearchQuery: () => string;
+  setSearchQuery: (query: string) => void;
+  getCurrentItemId: () => string | null;
+  setCurrentItemId: (itemId: string | null) => void;
+  resolvePickerState: () => ActionEditorPickerViewModel;
+  getPreferencesSnapshot: () => Pick<PetPreferences, "gallerySystemItemNames">;
+  onSelectItem: (itemId: string) => void;
 }): void {
-	const syncPickerSubtree = ({
-		replaceGrid,
-	}: {
-		replaceGrid: boolean;
-	}): void => {
-		const pickerGrid = pickerRoot.querySelector<HTMLElement>(
-			".pet-action-editor-picker__grid",
-		);
-		const pickerState = resolvePickerState();
-		const searchQuery = getSearchQuery();
+  const syncPickerSubtree = ({
+    replaceGrid,
+  }: {
+    replaceGrid: boolean;
+  }): void => {
+    const pickerGrid = pickerRoot.querySelector<HTMLElement>(
+      ".pet-action-editor-picker__grid",
+    );
+    const pickerState = resolvePickerState();
+    const searchQuery = getSearchQuery();
 
-		pickerRoot.dataset.actionEditorPickerAppliedItem =
-			pickerState.appliedItemId ?? "";
+    pickerRoot.dataset.actionEditorPickerAppliedItem =
+      pickerState.appliedItemId ?? "";
 
-		if (pickerSearchInput.value !== searchQuery) {
-			pickerSearchInput.value = searchQuery;
-		}
+    if (pickerSearchInput.value !== searchQuery) {
+      pickerSearchInput.value = searchQuery;
+    }
 
-		if (!pickerGrid) {
-			return;
-		}
+    if (!pickerGrid) {
+      return;
+    }
 
-		if (replaceGrid) {
-			pickerGrid.innerHTML = renderActionEditorPickerItemsMarkup({
-				...pickerState,
-				preferencesSnapshot: getPreferencesSnapshot(),
-			});
-			attachPickerItemListeners();
-			return;
-		}
+    if (replaceGrid) {
+      pickerGrid.innerHTML = renderActionEditorPickerItemsMarkup({
+        ...pickerState,
+        preferencesSnapshot: getPreferencesSnapshot(),
+      });
+      attachPickerItemListeners();
+      return;
+    }
 
-		Array.from(
-			pickerGrid.querySelectorAll<HTMLButtonElement>(
-				"[data-action-editor-picker-item]",
-			),
-		).forEach((item) => {
-			const itemId = item.dataset.actionEditorPickerItem;
+    Array.from(
+      pickerGrid.querySelectorAll<HTMLButtonElement>(
+        "[data-action-editor-picker-item]",
+      ),
+    ).forEach((item) => {
+      const itemId = item.dataset.actionEditorPickerItem;
 
-			item.dataset.actionEditorPickerItemCurrent =
-				itemId === pickerState.activeCurrentItemId ? "true" : "false";
-			item.dataset.actionEditorPickerItemApplied =
-				itemId === pickerState.appliedItemId ? "true" : "false";
-		});
-	};
+      item.dataset.actionEditorPickerItemCurrent =
+        itemId === pickerState.activeCurrentItemId ? "true" : "false";
+      item.dataset.actionEditorPickerItemApplied =
+        itemId === pickerState.appliedItemId ? "true" : "false";
+    });
+  };
 
-	const setPickerCurrentItem = (itemId: string | null): void => {
-		if (getCurrentItemId() === itemId) {
-			return;
-		}
+  const setPickerCurrentItem = (itemId: string | null): void => {
+    if (getCurrentItemId() === itemId) {
+      return;
+    }
 
-		setCurrentItemId(itemId);
-		syncPickerSubtree({ replaceGrid: false });
-	};
+    setCurrentItemId(itemId);
+    syncPickerSubtree({ replaceGrid: false });
+  };
 
-	function attachPickerItemListeners(): void {
-		Array.from(
-			pickerRoot.querySelectorAll<HTMLButtonElement>(
-				"[data-action-editor-picker-item]",
-			),
-		).forEach((item) => {
-			const itemId = item.dataset.actionEditorPickerItem;
+  function attachPickerItemListeners(): void {
+    Array.from(
+      pickerRoot.querySelectorAll<HTMLButtonElement>(
+        "[data-action-editor-picker-item]",
+      ),
+    ).forEach((item) => {
+      const itemId = item.dataset.actionEditorPickerItem;
 
-			if (!itemId) {
-				return;
-			}
+      if (!itemId) {
+        return;
+      }
 
-			item.addEventListener("mouseenter", () => {
-				setPickerCurrentItem(itemId);
-			});
-			item.addEventListener("mouseleave", () => {
-				setPickerCurrentItem(null);
-			});
-			item.addEventListener("focus", () => {
-				setPickerCurrentItem(itemId);
-			});
-			item.addEventListener("blur", () => {
-				setPickerCurrentItem(null);
-			});
-			item.addEventListener("click", () => {
-				onSelectItem(itemId);
-			});
-		});
-	}
+      item.addEventListener("mouseenter", () => {
+        setPickerCurrentItem(itemId);
+      });
+      item.addEventListener("mouseleave", () => {
+        setPickerCurrentItem(null);
+      });
+      item.addEventListener("focus", () => {
+        setPickerCurrentItem(itemId);
+      });
+      item.addEventListener("blur", () => {
+        setPickerCurrentItem(null);
+      });
+      item.addEventListener("click", () => {
+        onSelectItem(itemId);
+      });
+    });
+  }
 
-	pickerSearchInput.addEventListener("input", () => {
-		setSearchQuery(pickerSearchInput.value);
-		setCurrentItemId(null);
-		syncPickerSubtree({ replaceGrid: true });
-	});
+  pickerSearchInput.addEventListener("input", () => {
+    setSearchQuery(pickerSearchInput.value);
+    setCurrentItemId(null);
+    syncPickerSubtree({ replaceGrid: true });
+  });
 
-	attachPickerItemListeners();
+  attachPickerItemListeners();
 }
 
 export function mountActionEditorActionGroupListInteractions({
-	root,
-	signal,
-	actionCards,
-	filterActions,
-	previousPageAction,
-	nextPageAction,
-	resultSummary,
-	paginationStatus,
-	actionGroupMenuTriggers,
-	actionGroupMenus,
-	actionGroupMenuActions,
-	getActiveFilter,
-	setActiveFilter,
-	getActivePage,
-	setActivePage,
-	getOpenMenuId,
-	setOpenMenuId,
-	onDeleteActionGroup,
+  root,
+  signal,
+  actionCards,
+  filterActions,
+  previousPageAction,
+  nextPageAction,
+  resultSummary,
+  paginationStatus,
+  actionGroupMenuTriggers,
+  actionGroupMenus,
+  actionGroupMenuActions,
+  getActiveFilter,
+  setActiveFilter,
+  getActivePage,
+  setActivePage,
+  getOpenMenuId,
+  setOpenMenuId,
+  onDeleteActionGroup,
 }: {
-	root: HTMLElement;
-	signal: AbortSignal;
-	actionCards: readonly HTMLElement[];
-	filterActions: readonly HTMLButtonElement[];
-	previousPageAction: HTMLButtonElement | null;
-	nextPageAction: HTMLButtonElement | null;
-	resultSummary: HTMLElement | null;
-	paginationStatus: HTMLElement | null;
-	actionGroupMenuTriggers: readonly HTMLButtonElement[];
-	actionGroupMenus: readonly HTMLElement[];
-	actionGroupMenuActions: readonly HTMLButtonElement[];
-	getActiveFilter: () => PetActionEditorActionGroupFilter;
-	setActiveFilter: (filter: PetActionEditorActionGroupFilter) => void;
-	getActivePage: () => number;
-	setActivePage: (page: number) => void;
-	getOpenMenuId: () => string | null;
-	setOpenMenuId: (menuId: string | null) => void;
-	onDeleteActionGroup: (actionGroupId: string) => void;
+  root: HTMLElement;
+  signal: AbortSignal;
+  actionCards: readonly HTMLElement[];
+  filterActions: readonly HTMLButtonElement[];
+  previousPageAction: HTMLButtonElement | null;
+  nextPageAction: HTMLButtonElement | null;
+  resultSummary: HTMLElement | null;
+  paginationStatus: HTMLElement | null;
+  actionGroupMenuTriggers: readonly HTMLButtonElement[];
+  actionGroupMenus: readonly HTMLElement[];
+  actionGroupMenuActions: readonly HTMLButtonElement[];
+  getActiveFilter: () => PetActionEditorActionGroupFilter;
+  setActiveFilter: (filter: PetActionEditorActionGroupFilter) => void;
+  getActivePage: () => number;
+  setActivePage: (page: number) => void;
+  getOpenMenuId: () => string | null;
+  setOpenMenuId: (menuId: string | null) => void;
+  onDeleteActionGroup: (actionGroupId: string) => void;
 }): void {
-	const syncActionGroupMenuState = (): void => {
-		const openMenuId = getOpenMenuId();
+  const syncActionGroupMenuState = (): void => {
+    const openMenuId = getOpenMenuId();
 
-		actionGroupMenuTriggers.forEach((trigger) => {
-			const targetId = trigger.dataset.actionEditorActionGroupMenuTrigger;
-			trigger.setAttribute(
-				"aria-expanded",
-				targetId && openMenuId === targetId ? "true" : "false",
-			);
-		});
+    actionGroupMenuTriggers.forEach((trigger) => {
+      const targetId = trigger.dataset.actionEditorActionGroupMenuTrigger;
+      trigger.setAttribute(
+        "aria-expanded",
+        targetId && openMenuId === targetId ? "true" : "false",
+      );
+    });
 
-		actionGroupMenus.forEach((menu) => {
-			menu.hidden = menu.dataset.actionEditorActionGroupMenu !== openMenuId;
-		});
-	};
+    actionGroupMenus.forEach((menu) => {
+      menu.hidden = menu.dataset.actionEditorActionGroupMenu !== openMenuId;
+    });
+  };
 
-	const getActiveFilterLabel = (): string => {
-		const activeFilter = getActiveFilter();
-		const activeAction = filterActions.find(
-			(action) => action.dataset.actionEditorStateFilter === activeFilter,
-		);
+  const getActiveFilterLabel = (): string => {
+    const activeFilter = getActiveFilter();
+    const activeAction = filterActions.find(
+      (action) => action.dataset.actionEditorStateFilter === activeFilter,
+    );
 
-		return activeAction?.textContent?.trim() ?? "全部";
-	};
+    return activeAction?.textContent?.trim() ?? "全部";
+  };
 
-	const getVisibleCardCandidates = (): HTMLElement[] => {
-		const activeFilter = getActiveFilter();
+  const getVisibleCardCandidates = (): HTMLElement[] => {
+    const activeFilter = getActiveFilter();
 
-		return actionCards.filter(
-			(card) =>
-				activeFilter === "all" ||
-				card.dataset.actionEditorStateGroup === activeFilter,
-		);
-	};
+    return actionCards.filter(
+      (card) =>
+        activeFilter === "all" ||
+        card.dataset.actionEditorStateGroup === activeFilter,
+    );
+  };
 
-	const syncListView = (): void => {
-		const candidates = getVisibleCardCandidates();
-		const pageCount = getActionEditorActionGroupPageCount(candidates.length);
-		const activePage = Math.min(Math.max(getActivePage(), 1), pageCount);
-		setActivePage(activePage);
+  const syncListView = (): void => {
+    const candidates = getVisibleCardCandidates();
+    const pageCount = getActionEditorActionGroupPageCount(candidates.length);
+    const activePage = Math.min(Math.max(getActivePage(), 1), pageCount);
+    setActivePage(activePage);
 
-		const startIndex =
-			(activePage - 1) * ACTION_EDITOR_ACTION_GROUPS_PER_PAGE;
-		const visibleCards = new Set(
-			candidates.slice(
-				startIndex,
-				startIndex + ACTION_EDITOR_ACTION_GROUPS_PER_PAGE,
-			),
-		);
+    const startIndex = (activePage - 1) * ACTION_EDITOR_ACTION_GROUPS_PER_PAGE;
+    const visibleCards = new Set(
+      candidates.slice(
+        startIndex,
+        startIndex + ACTION_EDITOR_ACTION_GROUPS_PER_PAGE,
+      ),
+    );
 
-		actionCards.forEach((card) => {
-			card.hidden = !visibleCards.has(card);
-		});
+    actionCards.forEach((card) => {
+      card.hidden = !visibleCards.has(card);
+    });
 
-		filterActions.forEach((action) => {
-			action.setAttribute(
-				"aria-pressed",
-				action.dataset.actionEditorStateFilter === getActiveFilter()
-					? "true"
-					: "false",
-			);
-		});
+    filterActions.forEach((action) => {
+      action.setAttribute(
+        "aria-pressed",
+        action.dataset.actionEditorStateFilter === getActiveFilter()
+          ? "true"
+          : "false",
+      );
+    });
 
-		if (resultSummary) {
-			resultSummary.textContent = `${getActiveFilterLabel()} · ${candidates.length} 项`;
-		}
+    if (resultSummary) {
+      resultSummary.textContent = `${getActiveFilterLabel()} · ${candidates.length} 项`;
+    }
 
-		if (paginationStatus) {
-			paginationStatus.textContent = `第 ${activePage}/${pageCount} 页`;
-		}
+    if (paginationStatus) {
+      paginationStatus.textContent = `第 ${activePage}/${pageCount} 页`;
+    }
 
-		if (previousPageAction) {
-			previousPageAction.disabled = activePage <= 1;
-		}
+    if (previousPageAction) {
+      previousPageAction.disabled = activePage <= 1;
+    }
 
-		if (nextPageAction) {
-			nextPageAction.disabled = activePage >= pageCount;
-		}
+    if (nextPageAction) {
+      nextPageAction.disabled = activePage >= pageCount;
+    }
 
-		const openMenuId = getOpenMenuId();
-		if (openMenuId !== null) {
-			const openMenuCard = actionCards.find((card) =>
-				card.querySelector(
-					`[data-action-editor-action-group-menu="${openMenuId}"]`,
-				),
-			);
+    const openMenuId = getOpenMenuId();
+    if (openMenuId !== null) {
+      const openMenuCard = actionCards.find((card) =>
+        card.querySelector(
+          `[data-action-editor-action-group-menu="${openMenuId}"]`,
+        ),
+      );
 
-			if (openMenuCard?.hidden !== false) {
-				setOpenMenuId(null);
-			}
-		}
+      if (openMenuCard?.hidden !== false) {
+        setOpenMenuId(null);
+      }
+    }
 
-		syncActionGroupMenuState();
-	};
+    syncActionGroupMenuState();
+  };
 
-	root.addEventListener(
-		"click",
-		(event) => {
-			const target = event.target;
+  root.addEventListener(
+    "click",
+    (event) => {
+      const target = event.target;
 
-			if (!(target instanceof Element) || getOpenMenuId() === null) {
-				return;
-			}
+      if (!(target instanceof Element) || getOpenMenuId() === null) {
+        return;
+      }
 
-			if (
-				target.closest("[data-action-editor-action-group-menu]") ||
-				target.closest("[data-action-editor-action-group-menu-trigger]")
-			) {
-				return;
-			}
+      if (
+        target.closest("[data-action-editor-action-group-menu]") ||
+        target.closest("[data-action-editor-action-group-menu-trigger]")
+      ) {
+        return;
+      }
 
-			setOpenMenuId(null);
-			syncActionGroupMenuState();
-		},
-		{ signal },
-	);
+      setOpenMenuId(null);
+      syncActionGroupMenuState();
+    },
+    { signal },
+  );
 
-	root.addEventListener(
-		"keydown",
-		(event) => {
-			if (event.key !== "Escape" || getOpenMenuId() === null) {
-				return;
-			}
+  root.addEventListener(
+    "keydown",
+    (event) => {
+      if (event.key !== "Escape" || getOpenMenuId() === null) {
+        return;
+      }
 
-			setOpenMenuId(null);
-			syncActionGroupMenuState();
-		},
-		{ signal },
-	);
+      setOpenMenuId(null);
+      syncActionGroupMenuState();
+    },
+    { signal },
+  );
 
-	actionGroupMenuTriggers.forEach((trigger) => {
-		trigger.addEventListener("click", () => {
-			const targetId = trigger.dataset.actionEditorActionGroupMenuTrigger;
+  actionGroupMenuTriggers.forEach((trigger) => {
+    trigger.addEventListener("click", () => {
+      const targetId = trigger.dataset.actionEditorActionGroupMenuTrigger;
 
-			if (!targetId) {
-				return;
-			}
+      if (!targetId) {
+        return;
+      }
 
-			setOpenMenuId(getOpenMenuId() === targetId ? null : targetId);
-			syncActionGroupMenuState();
-		});
-	});
+      setOpenMenuId(getOpenMenuId() === targetId ? null : targetId);
+      syncActionGroupMenuState();
+    });
+  });
 
-	actionGroupMenuActions.forEach((action) => {
-		action.addEventListener("click", () => {
-			if (action.dataset.actionEditorActionGroupMenuAction !== "delete") {
-				setOpenMenuId(null);
-				syncActionGroupMenuState();
-				return;
-			}
+  actionGroupMenuActions.forEach((action) => {
+    action.addEventListener("click", () => {
+      if (action.dataset.actionEditorActionGroupMenuAction !== "delete") {
+        setOpenMenuId(null);
+        syncActionGroupMenuState();
+        return;
+      }
 
-			const actionGroupId = action.dataset.actionEditorDeleteActionGroup;
+      const actionGroupId = action.dataset.actionEditorDeleteActionGroup;
 
-			if (!actionGroupId) {
-				return;
-			}
+      if (!actionGroupId) {
+        return;
+      }
 
-			onDeleteActionGroup(actionGroupId);
-		});
-	});
+      onDeleteActionGroup(actionGroupId);
+    });
+  });
 
-	filterActions.forEach((action) => {
-		action.addEventListener("click", () => {
-			const nextFilter = action.dataset.actionEditorStateFilter;
+  filterActions.forEach((action) => {
+    action.addEventListener("click", () => {
+      const nextFilter = action.dataset.actionEditorStateFilter;
 
-			if (!nextFilter) {
-				return;
-			}
+      if (!nextFilter) {
+        return;
+      }
 
-			setActiveFilter(nextFilter as PetActionEditorActionGroupFilter);
-			setActivePage(1);
-			syncListView();
-		});
-	});
+      setActiveFilter(nextFilter as PetActionEditorActionGroupFilter);
+      setActivePage(1);
+      syncListView();
+    });
+  });
 
-	previousPageAction?.addEventListener("click", () => {
-		setActivePage(getActivePage() - 1);
-		syncListView();
-	});
+  previousPageAction?.addEventListener("click", () => {
+    setActivePage(getActivePage() - 1);
+    syncListView();
+  });
 
-	nextPageAction?.addEventListener("click", () => {
-		setActivePage(getActivePage() + 1);
-		syncListView();
-	});
+  nextPageAction?.addEventListener("click", () => {
+    setActivePage(getActivePage() + 1);
+    syncListView();
+  });
 
-	syncListView();
+  syncListView();
 }
 
 function renderActionEditorPicker({
-	slot,
-	actionSummary,
-	appearance,
-	appliedImageSrc,
-	systemItems,
-	galleryItems,
-	searchQuery,
-	currentItemId,
-	preferencesSnapshot,
+  slot,
+  actionSummary,
+  appearance,
+  appliedImageSrc,
+  systemItems,
+  galleryItems,
+  searchQuery,
+  currentItemId,
+  preferencesSnapshot,
 }: {
-	slot: PetVisualSlot;
-	actionSummary: string;
-	appearance: PetAppearanceConfig;
-	appliedImageSrc?: string | null;
-	systemItems: readonly PetSystemGalleryItem[];
-	galleryItems: readonly PetGalleryItem[];
-	searchQuery: string;
-	currentItemId: string | null;
-	preferencesSnapshot: Pick<PetPreferences, "gallerySystemItemNames">;
+  slot: PetVisualSlot;
+  actionSummary: string;
+  appearance: PetAppearanceConfig;
+  appliedImageSrc?: string | null;
+  systemItems: readonly PetSystemGalleryItem[];
+  galleryItems: readonly PetGalleryItem[];
+  searchQuery: string;
+  currentItemId: string | null;
+  preferencesSnapshot: Pick<PetPreferences, "gallerySystemItemNames">;
 }): string {
-	const viewModel = resolveActionEditorPickerViewModel({
-		slot,
-		appearance,
-		appliedImageSrc,
-		systemItems,
-		galleryItems,
-		searchQuery,
-		preferencesSnapshot,
-		currentItemId,
-	});
+  const viewModel = resolveActionEditorPickerViewModel({
+    slot,
+    appearance,
+    appliedImageSrc,
+    systemItems,
+    galleryItems,
+    searchQuery,
+    preferencesSnapshot,
+    currentItemId,
+  });
 
-	return `
+  return `
 		<section class="pet-action-editor-picker" data-action-editor-picker data-action-editor-picker-applied-item="${escapeHtml(viewModel.appliedItemId ?? "")}">
 			<div class="pet-action-editor-picker__header">
 				<div class="pet-console-section__heading">
@@ -815,42 +814,42 @@ function renderActionEditorPicker({
 			</label>
 			<div class="pet-action-editor-picker__grid">
 				${renderActionEditorPickerItemsMarkup({
-					...viewModel,
-					preferencesSnapshot,
-				})}
+          ...viewModel,
+          preferencesSnapshot,
+        })}
 			</div>
 		</section>
 	`.trim();
 }
 
 export function renderActionEditorPickerPage({
-	actionGroup,
-	slot,
-	appearance,
-	systemItems,
-	galleryItems,
-	searchQuery,
-	currentItemId,
-	preferencesSnapshot,
+  actionGroup,
+  slot,
+  appearance,
+  systemItems,
+  galleryItems,
+  searchQuery,
+  currentItemId,
+  preferencesSnapshot,
 }: {
-	actionGroup: PetActionEditorActionGroup;
-	slot: PetVisualSlot;
-	appearance: PetAppearanceConfig;
-	systemItems: readonly PetSystemGalleryItem[];
-	galleryItems: readonly PetGalleryItem[];
-	searchQuery: string;
-	currentItemId: string | null;
-	preferencesSnapshot: Pick<PetPreferences, "gallerySystemItemNames">;
+  actionGroup: PetActionEditorActionGroup;
+  slot: PetVisualSlot;
+  appearance: PetAppearanceConfig;
+  systemItems: readonly PetSystemGalleryItem[];
+  galleryItems: readonly PetGalleryItem[];
+  searchQuery: string;
+  currentItemId: string | null;
+  preferencesSnapshot: Pick<PetPreferences, "gallerySystemItemNames">;
 }): string {
-	const actionSummary = actionGroup.summary.runtimeActionSummary;
-	const groupDefinition = actionGroup.definition;
-	const appliedImageSrc =
-		actionGroup.source === "user"
-			? (actionGroup.resolvedVisual?.src ??
-				resolveAssetForSlot(appearance, slot).src)
-			: undefined;
+  const actionSummary = actionGroup.summary.runtimeActionSummary;
+  const groupDefinition = actionGroup.definition;
+  const appliedImageSrc =
+    actionGroup.source === "user"
+      ? (actionGroup.resolvedVisual?.src ??
+        resolveAssetForSlot(appearance, slot).src)
+      : undefined;
 
-	return `
+  return `
 		<div class="pet-action-editor-picker-page" data-action-editor-picker-page="${slot}">
 			<div class="pet-action-editor-picker-page__header">
 				<div class="pet-console-section__heading">
@@ -860,55 +859,55 @@ export function renderActionEditorPickerPage({
 				</div>
 			</div>
 			${renderActionEditorPicker({
-				slot,
-				actionSummary,
-				appearance,
-				appliedImageSrc,
-				systemItems,
-				galleryItems,
-				searchQuery,
-				currentItemId,
-				preferencesSnapshot,
-			})}
+        slot,
+        actionSummary,
+        appearance,
+        appliedImageSrc,
+        systemItems,
+        galleryItems,
+        searchQuery,
+        currentItemId,
+        preferencesSnapshot,
+      })}
 		</div>
 	`.trim();
 }
 
 export function renderCustomActionGroupImagePickerPage({
-	draft,
-	systemItems,
-	galleryItems,
-	searchQuery,
-	currentItemId,
-	preferencesSnapshot,
+  draft,
+  systemItems,
+  galleryItems,
+  searchQuery,
+  currentItemId,
+  preferencesSnapshot,
 }: {
-	draft: CustomActionGroupDraft;
-	systemItems: readonly PetSystemGalleryItem[];
-	galleryItems: readonly PetGalleryItem[];
-	searchQuery: string;
-	currentItemId: string | null;
-	preferencesSnapshot: Pick<PetPreferences, "gallerySystemItemNames">;
+  draft: CustomActionGroupDraft;
+  systemItems: readonly PetSystemGalleryItem[];
+  galleryItems: readonly PetGalleryItem[];
+  searchQuery: string;
+  currentItemId: string | null;
+  preferencesSnapshot: Pick<PetPreferences, "gallerySystemItemNames">;
 }): string {
-	const pickerItems = createActionEditorPickerItems({
-		systemItems,
-		galleryItems,
-		searchQuery,
-		preferencesSnapshot,
-	});
-	const appliedItemId = resolveActionEditorPickerAppliedItemIdBySrc({
-		imageSrc: draft.imageSrc,
-		systemItems,
-		galleryItems,
-	});
-	const activeCurrentItemId =
-		currentItemId ??
-		resolveActionEditorPickerDefaultCurrentItemId({
-			pickerItems,
-			galleryItems,
-			appliedItemId,
-		});
+  const pickerItems = createActionEditorPickerItems({
+    systemItems,
+    galleryItems,
+    searchQuery,
+    preferencesSnapshot,
+  });
+  const appliedItemId = resolveActionEditorPickerAppliedItemIdBySrc({
+    imageSrc: draft.imageSrc,
+    systemItems,
+    galleryItems,
+  });
+  const activeCurrentItemId =
+    currentItemId ??
+    resolveActionEditorPickerDefaultCurrentItemId({
+      pickerItems,
+      galleryItems,
+      appliedItemId,
+    });
 
-	return `
+  return `
 		<div class="pet-action-editor-picker-page" data-action-editor-create-group-picker-page="${draft.visualSlot}">
 			<div class="pet-action-editor-picker-page__header">
 				<div class="pet-console-section__heading">
@@ -935,11 +934,11 @@ export function renderCustomActionGroupImagePickerPage({
 				</label>
 				<div class="pet-action-editor-picker__grid">
 					${renderActionEditorPickerItemsMarkup({
-						pickerItems,
-						appliedItemId,
-						activeCurrentItemId,
-						preferencesSnapshot,
-					})}
+            pickerItems,
+            appliedItemId,
+            activeCurrentItemId,
+            preferencesSnapshot,
+          })}
 				</div>
 			</section>
 		</div>
@@ -947,106 +946,107 @@ export function renderCustomActionGroupImagePickerPage({
 }
 
 export function createActionEditorCreatedActionGroupId(): string {
-	return `created-free-activity-${Date.now()}-${Math.random().toString(16).slice(2, 10)}`;
+  return `created-free-activity-${Date.now()}-${Math.random().toString(16).slice(2, 10)}`;
 }
 
 export function getCustomActionGroupSlotOptions(
-	_actionGroups: readonly PetActionEditorActionGroup[],
-	actionGroupSettings: Partial<
-		Record<PetVisualSlot, PetActionGroupSetting>
-	> = {},
-	stateGroupId?: PetActionEditorStateGroupId,
+  _actionGroups: readonly PetActionEditorActionGroup[],
+  actionGroupSettings: Partial<
+    Record<PetVisualSlot, PetActionGroupSetting>
+  > = {},
+  stateGroupId?: PetActionEditorStateGroupId,
 ): PetActionEditorActionGroup[] {
-	return createDesktopPetActionEditorModel({
-		appearanceSources: {},
-		actionGroupSettings,
-	}).actionGroups.filter(
-		(actionGroup) =>
-			actionGroup.definition.behaviorState !== "idle" &&
-			(!stateGroupId ||
-				actionGroup.definition.behaviorState === stateGroupId) &&
-			actionGroup.source !== "user",
-	);
+  return createDesktopPetActionEditorModel({
+    appearanceSources: {},
+    actionGroupSettings,
+  }).actionGroups.filter(
+    (actionGroup) =>
+      actionGroup.definition.behaviorState !== "idle" &&
+      (!stateGroupId ||
+        actionGroup.definition.behaviorState === stateGroupId) &&
+      actionGroup.source !== "user",
+  );
 }
 
 function renderCustomActionGroupTemplateOptions(
-	selectedAppliedActionId: string | null,
+  selectedAppliedActionId: string | null,
 ): string {
-	return getFreeActivityActionTemplateCatalog()
-		.map((action) => {
-			const selected = action.reviewActionId === selectedAppliedActionId;
+  return getFreeActivityActionTemplateCatalog()
+    .map((action) => {
+      const selected = action.reviewActionId === selectedAppliedActionId;
 
-			return `
+      return `
 				<option value="${escapeHtml(action.reviewActionId)}"${selected ? " selected" : ""}>${escapeHtml(action.label)}</option>
 			`.trim();
-		})
-		.join("");
+    })
+    .join("");
 }
 
 export function renderCustomActionGroupForm({
-	actionGroups,
-	actionGroupSettings,
-	imageItems,
-	draft,
+  actionGroups,
+  actionGroupSettings,
+  imageItems,
+  draft,
 }: {
-	actionGroups: readonly PetActionEditorActionGroup[];
-	actionGroupSettings: Partial<Record<PetVisualSlot, PetActionGroupSetting>>;
-	imageItems: readonly (PetGalleryItem | PetSystemGalleryItem)[];
-	draft: CustomActionGroupDraft | null;
+  actionGroups: readonly PetActionEditorActionGroup[];
+  actionGroupSettings: Partial<Record<PetVisualSlot, PetActionGroupSetting>>;
+  imageItems: readonly (PetGalleryItem | PetSystemGalleryItem)[];
+  draft: CustomActionGroupDraft | null;
 }): string {
-	const slotOptions = getCustomActionGroupSlotOptions(
-		actionGroups,
-		actionGroupSettings,
-	);
-	const stateGroupOptions = createCustomActionGroupStateGroupOptions(slotOptions);
-	const initialStateGroupId =
-		draft?.stateGroupId ??
-		stateGroupOptions[0]?.value ??
-		"free-activity";
-	const visibleSlotOptions = getCustomActionGroupSlotOptions(
-		actionGroups,
-		actionGroupSettings,
-		initialStateGroupId,
-	);
-	const initialActionGroup = slotOptions[0];
-	const initialSlot =
-		draft?.visualSlot ??
-		visibleSlotOptions[0]?.slot ??
-		initialActionGroup?.slot ??
-		"rest-phone";
-	const initialSlotActionGroup =
-		visibleSlotOptions.find((actionGroup) => actionGroup.slot === initialSlot) ??
-		visibleSlotOptions[0] ??
-		initialActionGroup;
-	const initialName =
-		draft?.name ??
-		(initialSlotActionGroup
-			? `${initialSlotActionGroup.definition.name} 副本`
-			: "新增动作组");
-	const initialImageSrc = draft?.imageSrc ?? imageItems[0]?.src ?? "";
-	const selectedImageItem = imageItems.find(
-		(item) => item.src === initialImageSrc,
-	);
-	const selectedImageLabel = selectedImageItem
-		? "name" in selectedImageItem
-			? selectedImageItem.name
-			: selectedImageItem.title
-		: "默认图片";
-	const initialSelectedAppliedActionId =
-		draft?.selectedAppliedActionId ??
-		initialSlotActionGroup?.editable.selectedAppliedActionId ??
-		getFreeActivityActionTemplateCatalog()[0]?.reviewActionId ??
-		null;
-	const initialPreviewAction =
-		initialSelectedAppliedActionId === null
-			? null
-			: (getFreeActivityActionTemplateCatalog().find(
-					(action) => action.reviewActionId === initialSelectedAppliedActionId,
-				) ?? null);
-	const initialDurationMs =
-		draft?.durationMs ?? initialActionGroup?.editable.durationMs ?? 5_000;
+  const slotOptions = getCustomActionGroupSlotOptions(
+    actionGroups,
+    actionGroupSettings,
+  );
+  const stateGroupOptions =
+    createCustomActionGroupStateGroupOptions(slotOptions);
+  const initialStateGroupId =
+    draft?.stateGroupId ?? stateGroupOptions[0]?.value ?? "free-activity";
+  const visibleSlotOptions = getCustomActionGroupSlotOptions(
+    actionGroups,
+    actionGroupSettings,
+    initialStateGroupId,
+  );
+  const initialActionGroup = slotOptions[0];
+  const initialSlot =
+    draft?.visualSlot ??
+    visibleSlotOptions[0]?.slot ??
+    initialActionGroup?.slot ??
+    "rest-phone";
+  const initialSlotActionGroup =
+    visibleSlotOptions.find(
+      (actionGroup) => actionGroup.slot === initialSlot,
+    ) ??
+    visibleSlotOptions[0] ??
+    initialActionGroup;
+  const initialName =
+    draft?.name ??
+    (initialSlotActionGroup
+      ? `${initialSlotActionGroup.definition.name} 副本`
+      : "新增动作组");
+  const initialImageSrc = draft?.imageSrc ?? imageItems[0]?.src ?? "";
+  const selectedImageItem = imageItems.find(
+    (item) => item.src === initialImageSrc,
+  );
+  const selectedImageLabel = selectedImageItem
+    ? "name" in selectedImageItem
+      ? selectedImageItem.name
+      : selectedImageItem.title
+    : "默认图片";
+  const initialSelectedAppliedActionId =
+    draft?.selectedAppliedActionId ??
+    initialSlotActionGroup?.editable.selectedAppliedActionId ??
+    getFreeActivityActionTemplateCatalog()[0]?.reviewActionId ??
+    null;
+  const initialPreviewAction =
+    initialSelectedAppliedActionId === null
+      ? null
+      : (getFreeActivityActionTemplateCatalog().find(
+          (action) => action.reviewActionId === initialSelectedAppliedActionId,
+        ) ?? null);
+  const initialDurationMs =
+    draft?.durationMs ?? initialActionGroup?.editable.durationMs ?? 5_000;
 
-	return `
+  return `
 		<form class="pet-action-editor-picker-page pet-action-editor-create-group-page" data-action-editor-create-group-form>
 			<div class="pet-action-editor-picker-page__header">
 				<button class="pet-console-button pet-console-button--ghost" type="button" data-action-editor-create-group-cancel>返回动作编辑</button>
@@ -1062,19 +1062,19 @@ export function renderCustomActionGroupForm({
 						<span class="pet-console-asset-card__preview-wrap pet-action-editor-action-card__preview-wrap">
 							<span class="pet-console-asset-card__preview-label">Preview</span>
 							${renderActionEditorActionGroupPreviewMedia({
-								slot: initialSlot,
-								name: initialName,
-								previewSrc: initialImageSrc,
-								usesSystemDefault: false,
-								previewAppliedActionId:
-									initialPreviewAction?.reviewActionId ?? null,
-								previewRuntimePlaybackType:
-									initialPreviewAction?.playbackMode ?? null,
-								previewAppliedActionEffectPresets:
-									initialPreviewAction?.effectPresets.join(" ") ?? "",
-								imageMarkerAttribute:
-									"data-action-editor-create-group-image-preview",
-							})}
+                slot: initialSlot,
+                name: initialName,
+                previewSrc: initialImageSrc,
+                usesSystemDefault: false,
+                previewAppliedActionId:
+                  initialPreviewAction?.reviewActionId ?? null,
+                previewRuntimePlaybackType:
+                  initialPreviewAction?.playbackMode ?? null,
+                previewAppliedActionEffectPresets:
+                  initialPreviewAction?.effectPresets.join(" ") ?? "",
+                imageMarkerAttribute:
+                  "data-action-editor-create-group-image-preview",
+              })}
 						</span>
 					</button>
 					<p class="pet-action-editor-create-group-page__preview-note">点击左侧预览即可从当前套组图库更换图片；它不会覆盖同槽位的系统动作组。</p>
@@ -1093,12 +1093,12 @@ export function renderCustomActionGroupForm({
 						</div>
 						<select id="action-editor-create-group-state-group" class="pet-action-editor-action-card__select" data-action-editor-create-group-state-group>
 							${stateGroupOptions
-								.map((option) =>
-									`
+                .map((option) =>
+                  `
 										<option value="${escapeHtml(option.value)}"${option.value === initialStateGroupId ? " selected" : ""}>${escapeHtml(option.label)}</option>
 									`.trim(),
-								)
-								.join("")}
+                )
+                .join("")}
 						</select>
 						<span class="pet-console-field__hint">静息状态组作为系统兜底，不参与新增。</span>
 					</label>
@@ -1108,12 +1108,12 @@ export function renderCustomActionGroupForm({
 						</div>
 						<select id="action-editor-create-group-slot" class="pet-action-editor-action-card__select" data-action-editor-create-group-slot>
 							${visibleSlotOptions
-								.map((actionGroup) =>
-									`
+                .map((actionGroup) =>
+                  `
 										<option value="${escapeHtml(actionGroup.slot)}"${actionGroup.slot === initialSlot ? " selected" : ""}>${escapeHtml(actionGroup.definition.name)}</option>
 									`.trim(),
-								)
-								.join("")}
+                )
+                .join("")}
 						</select>
 						<span class="pet-console-field__hint">新动作组会复用这个槽位的运行时语义，但拥有自己的图片、模板和时长。</span>
 					</label>
@@ -1145,192 +1145,193 @@ export function renderCustomActionGroupForm({
 }
 
 function createCustomActionGroupStateGroupOptions(
-	slotOptions: readonly PetActionEditorActionGroup[],
+  slotOptions: readonly PetActionEditorActionGroup[],
 ): Array<{ value: PetActionEditorStateGroupId; label: string }> {
-	const options: Array<{ value: PetActionEditorStateGroupId; label: string }> = [];
+  const options: Array<{ value: PetActionEditorStateGroupId; label: string }> =
+    [];
 
-	for (const actionGroup of slotOptions) {
-		const value = actionGroup.definition.behaviorState;
+  for (const actionGroup of slotOptions) {
+    const value = actionGroup.definition.behaviorState;
 
-		if (options.some((option) => option.value === value)) {
-			continue;
-		}
+    if (options.some((option) => option.value === value)) {
+      continue;
+    }
 
-		options.push({
-			value,
-			label: actionGroup.definition.stateGroupTag,
-		});
-	}
+    options.push({
+      value,
+      label: actionGroup.definition.stateGroupTag,
+    });
+  }
 
-	return options;
+  return options;
 }
 
 export function formatActionEditorActionSummaryMeta({
-	durationMs,
-	runtimeActionSummary,
-	statusLabel,
+  durationMs,
+  runtimeActionSummary,
+  statusLabel,
 }: {
-	durationMs: number;
-	runtimeActionSummary: string;
-	statusLabel: string;
+  durationMs: number;
+  runtimeActionSummary: string;
+  statusLabel: string;
 }): string {
-	return `${formatDuration(durationMs)} · ${runtimeActionSummary} · ${statusLabel}`;
+  return `${formatDuration(durationMs)} · ${runtimeActionSummary} · ${statusLabel}`;
 }
 
 export function resolveActionEditorActionGroupStatusLabel(
-	actionGroup: PetActionEditorActionGroup,
+  actionGroup: PetActionEditorActionGroup,
 ): "Custom" | "Default" {
-	return actionGroup.editable.isCustomized ? "Custom" : "Default";
+  return actionGroup.editable.isCustomized ? "Custom" : "Default";
 }
 
 export function resolveActionEditorActionGroupPanelState({
-	actionGroupId,
-	appearance,
-	appearanceSources,
-	actionGroupSettings,
-	actionGroups,
-	createdActionGroups,
-	removedActionEditorActionGroupIds,
+  actionGroupId,
+  appearance,
+  appearanceSources,
+  actionGroupSettings,
+  actionGroups,
+  createdActionGroups,
+  removedActionEditorActionGroupIds,
 }: {
-	actionGroupId: string;
-	appearance: PetAppearanceConfig;
-	appearanceSources: Partial<Record<PetVisualSlot, string>>;
-	actionGroupSettings: Partial<Record<PetVisualSlot, PetActionGroupSetting>>;
-	actionGroups?: PetActionEditorSuiteActionGroupInput[];
-	createdActionGroups: PetActionEditorCreatedActionGroupInput[];
-	removedActionEditorActionGroupIds: string[];
+  actionGroupId: string;
+  appearance: PetAppearanceConfig;
+  appearanceSources: Partial<Record<PetVisualSlot, string>>;
+  actionGroupSettings: Partial<Record<PetVisualSlot, PetActionGroupSetting>>;
+  actionGroups?: PetActionEditorSuiteActionGroupInput[];
+  createdActionGroups: PetActionEditorCreatedActionGroupInput[];
+  removedActionEditorActionGroupIds: string[];
 }): {
-	durationMs: number;
-	statusLabel: string;
-	runtimeActionSummary: string;
-	selectedAppliedActionId: string | null;
-	selectedTemplatePlaybackLabel: string | null;
-	previewMediaMarkup: string;
+  durationMs: number;
+  statusLabel: string;
+  runtimeActionSummary: string;
+  selectedAppliedActionId: string | null;
+  selectedTemplatePlaybackLabel: string | null;
+  previewMediaMarkup: string;
 } | null {
-	const actionEditorModel = createDesktopPetActionEditorModel({
-		appearanceSources,
-		actionGroupSettings,
-		actionGroups,
-		createdActionGroups,
-		removedActionEditorActionGroupIds,
-	});
-	const actionGroup = actionEditorModel.actionGroups.find(
-		(entry) => entry.id === actionGroupId,
-	);
+  const actionEditorModel = createDesktopPetActionEditorModel({
+    appearanceSources,
+    actionGroupSettings,
+    actionGroups,
+    createdActionGroups,
+    removedActionEditorActionGroupIds,
+  });
+  const actionGroup = actionEditorModel.actionGroups.find(
+    (entry) => entry.id === actionGroupId,
+  );
 
-	if (!actionGroup) {
-		return null;
-	}
-	const slot = actionGroup.slot;
-	const previewSrc =
-		actionGroup.source === "user" && actionGroup.resolvedVisual?.src
-			? actionGroup.resolvedVisual.src
-			: resolveAssetForSlot(appearance, slot).src;
+  if (!actionGroup) {
+    return null;
+  }
+  const slot = actionGroup.slot;
+  const previewSrc =
+    actionGroup.source === "user" && actionGroup.resolvedVisual?.src
+      ? actionGroup.resolvedVisual.src
+      : resolveAssetForSlot(appearance, slot).src;
 
-	return {
-		durationMs: actionGroup.editable.durationMs,
-		statusLabel: resolveActionEditorActionGroupStatusLabel(actionGroup),
-		runtimeActionSummary: actionGroup.summary.runtimeActionSummary,
-		selectedAppliedActionId: actionGroup.summary.selectedAppliedActionId,
-		selectedTemplatePlaybackLabel:
-			actionGroup.summary.selectedTemplatePlaybackLabel,
-		previewMediaMarkup: renderActionEditorActionGroupPreviewMedia({
-			slot,
-			name: actionGroup.definition.name,
-			previewSrc,
-			usesSystemDefault: actionGroup.summary.usesSystemDefault,
-			previewAppliedActionId: actionGroup.summary.previewAppliedActionId,
-			previewRuntimePlaybackType:
-				actionGroup.summary.previewRuntimePlaybackType ??
-				actionGroup.summary.previewTemplatePlaybackType,
-			previewAppliedActionEffectPresets:
-				actionGroup.summary.previewAppliedActionEffectPresets,
-		}),
-	};
+  return {
+    durationMs: actionGroup.editable.durationMs,
+    statusLabel: resolveActionEditorActionGroupStatusLabel(actionGroup),
+    runtimeActionSummary: actionGroup.summary.runtimeActionSummary,
+    selectedAppliedActionId: actionGroup.summary.selectedAppliedActionId,
+    selectedTemplatePlaybackLabel:
+      actionGroup.summary.selectedTemplatePlaybackLabel,
+    previewMediaMarkup: renderActionEditorActionGroupPreviewMedia({
+      slot,
+      name: actionGroup.definition.name,
+      previewSrc,
+      usesSystemDefault: actionGroup.summary.usesSystemDefault,
+      previewAppliedActionId: actionGroup.summary.previewAppliedActionId,
+      previewRuntimePlaybackType:
+        actionGroup.summary.previewRuntimePlaybackType ??
+        actionGroup.summary.previewTemplatePlaybackType,
+      previewAppliedActionEffectPresets:
+        actionGroup.summary.previewAppliedActionEffectPresets,
+    }),
+  };
 }
 
 function getActionEditorStateGroupFilterOptions(
-	actionGroups: readonly PetActionEditorActionGroup[],
+  actionGroups: readonly PetActionEditorActionGroup[],
 ): Array<{
-	id: PetActionEditorActionGroupFilter;
-	label: string;
-	count: number;
+  id: PetActionEditorActionGroupFilter;
+  label: string;
+  count: number;
 }> {
-	const options: Array<{
-		id: PetActionEditorActionGroupFilter;
-		label: string;
-		count: number;
-	}> = [{ id: "all", label: "全部", count: actionGroups.length }];
+  const options: Array<{
+    id: PetActionEditorActionGroupFilter;
+    label: string;
+    count: number;
+  }> = [{ id: "all", label: "全部", count: actionGroups.length }];
 
-	for (const actionGroup of actionGroups) {
-		const existingOption = options.find(
-			(option) => option.id === actionGroup.definition.behaviorState,
-		);
+  for (const actionGroup of actionGroups) {
+    const existingOption = options.find(
+      (option) => option.id === actionGroup.definition.behaviorState,
+    );
 
-		if (existingOption) {
-			existingOption.count += 1;
-			continue;
-		}
+    if (existingOption) {
+      existingOption.count += 1;
+      continue;
+    }
 
-		options.push({
-			id: actionGroup.definition.behaviorState,
-			label: actionGroup.definition.stateGroupTag,
-			count: 1,
-		});
-	}
+    options.push({
+      id: actionGroup.definition.behaviorState,
+      label: actionGroup.definition.stateGroupTag,
+      count: 1,
+    });
+  }
 
-	return options;
+  return options;
 }
 
 function getActionEditorFilteredActionGroupCount({
-	actionGroups,
-	filter,
+  actionGroups,
+  filter,
 }: {
-	actionGroups: readonly PetActionEditorActionGroup[];
-	filter: PetActionEditorActionGroupFilter;
+  actionGroups: readonly PetActionEditorActionGroup[];
+  filter: PetActionEditorActionGroupFilter;
 }): number {
-	if (filter === "all") {
-		return actionGroups.length;
-	}
+  if (filter === "all") {
+    return actionGroups.length;
+  }
 
-	return actionGroups.filter(
-		(actionGroup) => actionGroup.definition.behaviorState === filter,
-	).length;
+  return actionGroups.filter(
+    (actionGroup) => actionGroup.definition.behaviorState === filter,
+  ).length;
 }
 
 export function getActionEditorActionGroupPageCount(itemCount: number): number {
-	return Math.max(
-		1,
-		Math.ceil(itemCount / ACTION_EDITOR_ACTION_GROUPS_PER_PAGE),
-	);
+  return Math.max(
+    1,
+    Math.ceil(itemCount / ACTION_EDITOR_ACTION_GROUPS_PER_PAGE),
+  );
 }
 
 function renderActionEditorActionGroupListToolbar({
-	actionGroups,
-	activeFilter,
-	activePage,
+  actionGroups,
+  activeFilter,
+  activePage,
 }: {
-	actionGroups: readonly PetActionEditorActionGroup[];
-	activeFilter: PetActionEditorActionGroupFilter;
-	activePage: number;
+  actionGroups: readonly PetActionEditorActionGroup[];
+  activeFilter: PetActionEditorActionGroupFilter;
+  activePage: number;
 }): string {
-	const filterOptions = getActionEditorStateGroupFilterOptions(actionGroups);
-	const activeOption =
-		filterOptions.find((option) => option.id === activeFilter) ??
-		filterOptions[0];
-	const filteredCount = getActionEditorFilteredActionGroupCount({
-		actionGroups,
-		filter: activeOption.id,
-	});
-	const pageCount = getActionEditorActionGroupPageCount(filteredCount);
-	const clampedPage = Math.min(Math.max(activePage, 1), pageCount);
+  const filterOptions = getActionEditorStateGroupFilterOptions(actionGroups);
+  const activeOption =
+    filterOptions.find((option) => option.id === activeFilter) ??
+    filterOptions[0];
+  const filteredCount = getActionEditorFilteredActionGroupCount({
+    actionGroups,
+    filter: activeOption.id,
+  });
+  const pageCount = getActionEditorActionGroupPageCount(filteredCount);
+  const clampedPage = Math.min(Math.max(activePage, 1), pageCount);
 
-	return `
+  return `
 		<div class="pet-action-editor-list-controls" data-action-editor-list-toolbar>
 			<div class="pet-action-editor-list-controls__filters" role="group" aria-label="按状态组筛选动作组">
 				${filterOptions
-					.map(
-						(option) => `
+          .map(
+            (option) => `
 							<button
 								class="pet-console-button pet-action-editor-list-controls__filter"
 								type="button"
@@ -1340,8 +1341,8 @@ function renderActionEditorActionGroupListToolbar({
 								${option.label}
 							</button>
 						`,
-					)
-					.join("")}
+          )
+          .join("")}
 			</div>
 			<div class="pet-action-editor-list-controls__meta">
 				<span data-action-editor-list-summary>${activeOption.label} · ${filteredCount} 项</span>
@@ -1356,37 +1357,37 @@ function renderActionEditorActionGroupListToolbar({
 }
 
 export function renderActionEditorActionCardList({
-	actionGroups,
-	appearance,
-	triggerBindings,
-	activeFilter,
-	activePage,
-	openMenuId,
+  actionGroups,
+  appearance,
+  triggerBindings,
+  activeFilter,
+  activePage,
+  openMenuId,
 }: {
-	actionGroups: readonly PetActionEditorActionGroup[];
-	appearance: PetAppearanceConfig;
-	triggerBindings: PetTriggerBindings;
-	activeFilter: PetActionEditorActionGroupFilter;
-	activePage: number;
-	openMenuId: string | null;
+  actionGroups: readonly PetActionEditorActionGroup[];
+  appearance: PetAppearanceConfig;
+  triggerBindings: PetTriggerBindings;
+  activeFilter: PetActionEditorActionGroupFilter;
+  activePage: number;
+  openMenuId: string | null;
 }): string {
-	const canDeleteActionGroup = (
-		actionGroup: PetActionEditorActionGroup,
-	): boolean => actionGroup.authoringPolicy?.canDelete ?? true;
-	const renderActionGroupMenu = ({
-		actionGroupId,
-		canDelete,
-	}: {
-		actionGroupId: string;
-		canDelete: boolean;
-	}): string => {
-		const menuOpen = openMenuId === actionGroupId;
-		const menuId = `action-editor-action-group-menu-${actionGroupId}`;
-		const disabledDeleteAttributes = canDelete
-			? ""
-			: ' disabled aria-disabled="true" title="默认待机动作组是系统兜底，始终保留。"';
+  const canDeleteActionGroup = (
+    actionGroup: PetActionEditorActionGroup,
+  ): boolean => actionGroup.authoringPolicy?.canDelete ?? true;
+  const renderActionGroupMenu = ({
+    actionGroupId,
+    canDelete,
+  }: {
+    actionGroupId: string;
+    canDelete: boolean;
+  }): string => {
+    const menuOpen = openMenuId === actionGroupId;
+    const menuId = `action-editor-action-group-menu-${actionGroupId}`;
+    const disabledDeleteAttributes = canDelete
+      ? ""
+      : ' disabled aria-disabled="true" title="默认待机动作组是系统兜底，始终保留。"';
 
-		return `
+    return `
 			<div class="pet-action-editor-action-card__menu-wrap">
 				<button class="pet-console-button pet-action-editor-action-card__menu-trigger" type="button" data-action-editor-action-group-menu-trigger="${actionGroupId}" aria-haspopup="menu" aria-controls="${menuId}" aria-expanded="${menuOpen ? "true" : "false"}" aria-label="更多操作">⋯</button>
 				<div class="pet-action-editor-action-card__menu" id="${menuId}" data-action-editor-action-group-menu="${actionGroupId}" role="menu"${menuOpen ? "" : " hidden"}>
@@ -1394,77 +1395,77 @@ export function renderActionEditorActionCardList({
 				</div>
 			</div>
 		`.trim();
-	};
+  };
 
-	return `
+  return `
 		${renderActionEditorActionGroupListToolbar({
-			actionGroups,
-			activeFilter,
-			activePage,
-		})}
+      actionGroups,
+      activeFilter,
+      activePage,
+    })}
 		<div class="pet-action-editor-action-card-list" aria-label="Action Editor action groups">
 			${actionGroups
-				.map((actionGroup) => {
-					const groupDefinition = actionGroup.definition;
-					const editable = actionGroup.editable;
-					const summary = actionGroup.summary;
-					const actionGroupId = escapeHtml(actionGroup.id);
-					const actionGroupSlot = escapeHtml(actionGroup.slot);
-					const actionGroupSource = actionGroup.source ?? "system";
-					const previewSrc = resolveAssetForSlot(
-						appearance,
-						actionGroup.slot,
-					).src;
-					const previewMediaSrc = actionGroup.resolvedVisual?.src ?? previewSrc;
-					const previewMedia = renderActionEditorActionGroupPreviewMedia({
-						slot: actionGroup.slot,
-						name: groupDefinition.name,
-						previewSrc: previewMediaSrc,
-						usesSystemDefault: summary.usesSystemDefault,
-						previewAppliedActionId: summary.previewAppliedActionId,
-						previewRuntimePlaybackType:
-							summary.previewRuntimePlaybackType ??
-							summary.previewTemplatePlaybackType,
-						previewAppliedActionEffectPresets:
-							summary.previewAppliedActionEffectPresets,
-					});
-					const statusLabel =
-						resolveActionEditorActionGroupStatusLabel(actionGroup);
-					const actionSummary = summary.runtimeActionSummary;
-					const selectDisabled =
-						!summary.canSwitchAction ||
-						!(actionGroup.authoringPolicy?.canEditTemplate ?? true);
-					const boundTriggerOptions = ACTION_EDITOR_RUNTIME_TRIGGER_TOKENS.filter(
-						({ token }) =>
-							isActionEditorActionGroupMatchedByTrigger({
-								actionGroup,
-								token,
-								triggerBindings,
-							}),
-					).slice(0, 1);
-					const triggerTagsMarkup =
-						boundTriggerOptions.length === 0
-							? '<span data-action-editor-trigger-tag="unbound">未绑定触发</span>'
-							: boundTriggerOptions
-									.map(
-										({ token, label }) =>
-											`<span data-action-editor-trigger-tag="${token}">${label}</span>`,
-									)
-									.join("");
-					const triggerFieldMarkup = renderActionEditorTriggerField({
-						actionGroup,
-						triggerBindings,
-					});
-					const actionFieldLabel = "动作模板";
-					const actionFieldHint =
-						summary.selectedTemplateFailureReason ??
-						(summary.availableAppliedActions.length === 0
-							? "该动作组尚未注册模板。"
-							: "修改后会在下次进入该动作组时生效。");
-					const playbackFieldMarkup =
-						summary.selectedTemplatePlaybackLabel === null
-							? ""
-							: `
+        .map((actionGroup) => {
+          const groupDefinition = actionGroup.definition;
+          const editable = actionGroup.editable;
+          const summary = actionGroup.summary;
+          const actionGroupId = escapeHtml(actionGroup.id);
+          const actionGroupSlot = escapeHtml(actionGroup.slot);
+          const actionGroupSource = actionGroup.source ?? "system";
+          const previewSrc = resolveAssetForSlot(
+            appearance,
+            actionGroup.slot,
+          ).src;
+          const previewMediaSrc = actionGroup.resolvedVisual?.src ?? previewSrc;
+          const previewMedia = renderActionEditorActionGroupPreviewMedia({
+            slot: actionGroup.slot,
+            name: groupDefinition.name,
+            previewSrc: previewMediaSrc,
+            usesSystemDefault: summary.usesSystemDefault,
+            previewAppliedActionId: summary.previewAppliedActionId,
+            previewRuntimePlaybackType:
+              summary.previewRuntimePlaybackType ??
+              summary.previewTemplatePlaybackType,
+            previewAppliedActionEffectPresets:
+              summary.previewAppliedActionEffectPresets,
+          });
+          const statusLabel =
+            resolveActionEditorActionGroupStatusLabel(actionGroup);
+          const actionSummary = summary.runtimeActionSummary;
+          const selectDisabled =
+            !summary.canSwitchAction ||
+            !(actionGroup.authoringPolicy?.canEditTemplate ?? true);
+          const boundTriggerOptions =
+            ACTION_EDITOR_RUNTIME_TRIGGER_TOKENS.filter(({ token }) =>
+              isActionEditorActionGroupMatchedByTrigger({
+                actionGroup,
+                token,
+                triggerBindings,
+              }),
+            ).slice(0, 1);
+          const triggerTagsMarkup =
+            boundTriggerOptions.length === 0
+              ? '<span data-action-editor-trigger-tag="unbound">未绑定触发</span>'
+              : boundTriggerOptions
+                  .map(
+                    ({ token, label }) =>
+                      `<span data-action-editor-trigger-tag="${token}">${label}</span>`,
+                  )
+                  .join("");
+          const triggerFieldMarkup = renderActionEditorTriggerField({
+            actionGroup,
+            triggerBindings,
+          });
+          const actionFieldLabel = "动作模板";
+          const actionFieldHint =
+            summary.selectedTemplateFailureReason ??
+            (summary.availableAppliedActions.length === 0
+              ? "该动作组尚未注册模板。"
+              : "修改后会在下次进入该动作组时生效。");
+          const playbackFieldMarkup =
+            summary.selectedTemplatePlaybackLabel === null
+              ? ""
+              : `
 								<label class="pet-console-field">
 									<div class="pet-console-field__header">
 										<span class="pet-console-field__title">播放类型</span>
@@ -1473,19 +1474,19 @@ export function renderActionEditorActionCardList({
 									<span class="pet-console-field__hint">播放类型由当前动作模板决定，不在这里单独修改。</span>
 								</label>
 							`.trim();
-					const idleDefaultOption = summary.usesSystemDefault
-						? '<option value="" selected>默认待机</option>'
-						: "";
-					const cardSummaryMeta = `${groupDefinition.stateGroupName} · ${formatDuration(editable.durationMs)} · ${actionSummary}`;
-					const explanation = `${groupDefinition.description}${groupDefinition.stateGroupRuleSummary}`;
-					const escapedExplanation = escapeHtml(explanation);
-					const canDelete = canDeleteActionGroup(actionGroup);
-					const resetImageAttributes =
-						actionGroup.source === "user"
-							? `data-action-editor-reset-action-group-image="${actionGroupId}"${actionGroup.resolvedVisual ? "" : " disabled"}`
-							: `data-action-editor-reset-action-group-image="${actionGroupId}" data-action="reset-action-editor-asset" data-slot="${actionGroupSlot}"${editable.isCustomized ? "" : " disabled"}`;
+          const idleDefaultOption = summary.usesSystemDefault
+            ? '<option value="" selected>默认待机</option>'
+            : "";
+          const cardSummaryMeta = `${groupDefinition.stateGroupName} · ${formatDuration(editable.durationMs)} · ${actionSummary}`;
+          const explanation = `${groupDefinition.description}${groupDefinition.stateGroupRuleSummary}`;
+          const escapedExplanation = escapeHtml(explanation);
+          const canDelete = canDeleteActionGroup(actionGroup);
+          const resetImageAttributes =
+            actionGroup.source === "user"
+              ? `data-action-editor-reset-action-group-image="${actionGroupId}"${actionGroup.resolvedVisual ? "" : " disabled"}`
+              : `data-action-editor-reset-action-group-image="${actionGroupId}" data-action="reset-action-editor-asset" data-slot="${actionGroupSlot}"${editable.isCustomized ? "" : " disabled"}`;
 
-					return `
+          return `
 					<article class="pet-action-editor-action-card" data-action-editor-action-card="${actionGroupSlot}" data-action-editor-action-card-id="${actionGroupId}" data-action-editor-action-card-source="${actionGroupSource}" data-action-editor-state-group="${groupDefinition.behaviorState}" data-action-editor-system-role="${groupDefinition.systemRole ?? ""}" data-action-editor-uses-system-default="${summary.usesSystemDefault ? "true" : "false"}">
 								<div class="pet-action-editor-action-card__header">
 									<div class="pet-action-editor-action-card__copy">
@@ -1540,15 +1541,15 @@ export function renderActionEditorActionCardList({
 							</div>
 													<select id="action-editor-action-template-${actionGroupId}" class="pet-action-editor-action-card__select" data-action-editor-action-template="${actionGroupId}"${selectDisabled ? " disabled" : ""}>
 								${
-									summary.availableAppliedActions.length === 0
-										? `<option value="" selected>该动作组尚未注册模板</option>`
-										: `${idleDefaultOption}${summary.availableAppliedActions
-												.map(
-													(action) =>
-														`<option value="${action.id}"${action.id === summary.selectedAppliedActionId ? " selected" : ""}>${action.label}</option>`,
-												)
-												.join("")}`
-								}
+                  summary.availableAppliedActions.length === 0
+                    ? `<option value="" selected>该动作组尚未注册模板</option>`
+                    : `${idleDefaultOption}${summary.availableAppliedActions
+                        .map(
+                          (action) =>
+                            `<option value="${action.id}"${action.id === summary.selectedAppliedActionId ? " selected" : ""}>${action.label}</option>`,
+                        )
+                        .join("")}`
+                }
 							</select>
 													<span class="pet-console-field__hint">${actionFieldHint}</span>
 												</label>
@@ -1559,212 +1560,244 @@ export function renderActionEditorActionCardList({
 								</div>
 							</article>
 						`;
-				})
-				.join("")}
+        })
+        .join("")}
 		</div>
 	`.trim();
 }
 
 const ACTION_EDITOR_RUNTIME_TRIGGER_TOKENS = [
-	{
-		token: "pet-click.head",
-		label: "点击头部",
-		hint: "保存到当前桌宠套组；指向已删除动作组时会自动变成无响应。",
-	},
-	{
-		token: "pet-click.body",
-		label: "点击身体",
-		hint: "保存到当前桌宠套组；指向已删除动作组时会自动变成无响应。",
-	},
-	{
-		token: "context-menu.feedback",
-		label: "右键菜单反馈",
-		hint: "保存到当前桌宠套组；指向已删除动作组时会自动变成无响应。",
-	},
-	{
-		token: "scheduler.free-activity",
-		label: "空闲自由活动",
-		hint: "选择一个自由活动动作组作为空闲自动触发目标；无响应表示跳过自由活动。",
-	},
-	{
-		token: "ai.expression.happy",
-		label: "AI 开心表情",
-		hint: "AI 触发开心情绪时优先播放这里绑定的动作组。",
-	},
-	{
-		token: "ai.expression.shy",
-		label: "AI 害羞表情",
-		hint: "AI 触发害羞情绪时优先播放这里绑定的动作组。",
-	},
-] as const satisfies ReadonlyArray<{ token: PetTriggerToken; label: string; hint: string }>;
+  {
+    token: "pet-click.head",
+    label: "点击头部",
+    hint: "保存到当前桌宠套组；指向已删除动作组时会自动变成无响应。",
+  },
+  {
+    token: "pet-click.body",
+    label: "点击身体",
+    hint: "保存到当前桌宠套组；指向已删除动作组时会自动变成无响应。",
+  },
+  {
+    token: "context-menu.feedback",
+    label: "右键菜单反馈",
+    hint: "保存到当前桌宠套组；指向已删除动作组时会自动变成无响应。",
+  },
+  {
+    token: "scheduler.free-activity",
+    label: "空闲自由活动",
+    hint: "选择一个自由活动动作组作为空闲自动触发目标；无响应表示跳过自由活动。",
+  },
+  {
+    token: "ai.action.expression",
+    label: "星星眼时播放",
+    hint: "AI tool-call 请求星星眼表情时优先播放这里绑定的动作组。",
+  },
+  {
+    token: "ai.action.expression-singing",
+    label: "唱歌时播放",
+    hint: "AI tool-call 请求唱歌表情时优先播放这里绑定的动作组。",
+  },
+  {
+    token: "ai.action.expression-crying",
+    label: "大哭时播放",
+    hint: "AI tool-call 请求大哭表情时优先播放这里绑定的动作组。",
+  },
+  {
+    token: "ai.action.expression-angry",
+    label: "生气时播放",
+    hint: "AI tool-call 请求生气表情时优先播放这里绑定的动作组。",
+  },
+  {
+    token: "ai.expression.happy",
+    label: "开心时播放",
+    hint: "AI 触发开心情绪时优先播放这里绑定的动作组。",
+  },
+  {
+    token: "ai.expression.shy",
+    label: "害羞时播放",
+    hint: "AI 触发害羞情绪时优先播放这里绑定的动作组。",
+  },
+] as const satisfies ReadonlyArray<{
+  token: PetTriggerToken;
+  label: string;
+  hint: string;
+}>;
 
 const ACTION_EDITOR_TRIGGER_SOURCE_OPTIONS = [
-	{ source: "none", label: "无触发" },
-	{ source: "scheduler", label: "空闲自动" },
-	{ source: "user", label: "用户操作" },
-	{ source: "ai", label: "AI 表情" },
+  { source: "none", label: "无触发" },
+  { source: "scheduler", label: "空闲自动" },
+  { source: "user", label: "用户操作" },
+  { source: "ai", label: "AI 情绪入口" },
 ] as const satisfies ReadonlyArray<{
-	source: ActionEditorTriggerSource;
-	label: string;
+  source: ActionEditorTriggerSource;
+  label: string;
 }>;
 
 const ACTION_EDITOR_TRIGGER_TOKEN_SOURCES: Record<
-	PetTriggerToken,
-	Exclude<ActionEditorTriggerSource, "none">
+  PetTriggerToken,
+  Exclude<ActionEditorTriggerSource, "none">
 > = {
-	"pet-click.head": "user",
-	"pet-click.body": "user",
-	"context-menu.feedback": "user",
-	"scheduler.free-activity": "scheduler",
-	"ai.expression.happy": "ai",
-	"ai.expression.shy": "ai",
+  "pet-click.head": "user",
+  "pet-click.body": "user",
+  "context-menu.feedback": "user",
+  "scheduler.free-activity": "scheduler",
+  "ai.action.expression": "ai",
+  "ai.action.expression-singing": "ai",
+  "ai.action.expression-crying": "ai",
+  "ai.action.expression-angry": "ai",
+  "ai.expression.happy": "ai",
+  "ai.expression.shy": "ai",
 };
 
 function resolveActionEditorTriggerOptionsForSource(
-	source: ActionEditorTriggerSource,
+  source: ActionEditorTriggerSource,
 ): Array<(typeof ACTION_EDITOR_RUNTIME_TRIGGER_TOKENS)[number]> {
-	if (source === "none") {
-		return [];
-	}
+  if (source === "none") {
+    return [];
+  }
 
-	return ACTION_EDITOR_RUNTIME_TRIGGER_TOKENS.filter(
-		(option) => ACTION_EDITOR_TRIGGER_TOKEN_SOURCES[option.token] === source,
-	);
+  return ACTION_EDITOR_RUNTIME_TRIGGER_TOKENS.filter(
+    (option) => ACTION_EDITOR_TRIGGER_TOKEN_SOURCES[option.token] === source,
+  );
 }
 
 function isActionEditorActionGroupMatchedByTrigger({
-	actionGroup,
-	token,
-	triggerBindings,
+  actionGroup,
+  token,
+  triggerBindings,
 }: {
-	actionGroup: PetActionEditorActionGroup;
-	token: PetTriggerToken;
-	triggerBindings: PetTriggerBindings;
+  actionGroup: PetActionEditorActionGroup;
+  token: PetTriggerToken;
+  triggerBindings: PetTriggerBindings;
 }): boolean {
-	const binding = triggerBindings[token];
+  const binding = triggerBindings[token];
 
-	if (
-		token === "scheduler.free-activity" &&
-		binding === SCHEDULER_FREE_ACTIVITY_POOL_BINDING_ID
-	) {
-		return actionGroup.summary.stateGroupId === "free-activity";
-	}
+  if (
+    token === "scheduler.free-activity" &&
+    binding === SCHEDULER_FREE_ACTIVITY_POOL_BINDING_ID
+  ) {
+    return actionGroup.summary.stateGroupId === "free-activity";
+  }
 
-	return binding === actionGroup.id;
+  return binding === actionGroup.id;
 }
 
 function resolveActionEditorTriggerSourceOptions({
-	actionGroup,
+  actionGroup,
 }: {
-	actionGroup: PetActionEditorActionGroup;
+  actionGroup: PetActionEditorActionGroup;
 }): Array<(typeof ACTION_EDITOR_TRIGGER_SOURCE_OPTIONS)[number]> {
-	if (!(actionGroup.authoringPolicy?.canBindToTriggers ?? true)) {
-		return [];
-	}
+  if (!(actionGroup.authoringPolicy?.canBindToTriggers ?? true)) {
+    return [];
+  }
 
-	return ACTION_EDITOR_TRIGGER_SOURCE_OPTIONS.filter(
-		(option) =>
-			option.source !== "scheduler" ||
-			actionGroup.summary.stateGroupId === "free-activity",
-	);
+  return ACTION_EDITOR_TRIGGER_SOURCE_OPTIONS.filter(
+    (option) =>
+      option.source !== "scheduler" ||
+      actionGroup.summary.stateGroupId === "free-activity",
+  );
 }
 
 function renderActionEditorTriggerTargetControl({
-	actionGroupId,
-	source,
-	token,
+  actionGroupId,
+  source,
+  token,
 }: {
-	actionGroupId: string;
-	source: ActionEditorTriggerSource;
-	token: PetTriggerToken | null;
+  actionGroupId: string;
+  source: ActionEditorTriggerSource;
+  token: PetTriggerToken | null;
 }): string {
-	if (source === "scheduler") {
-		return `
+  if (source === "scheduler") {
+    return `
 			<div class="pet-action-editor-action-card__trigger-fixed-target" data-action-editor-trigger-fixed-target="${actionGroupId}">
 				随机自由活动
 			</div>
 		`.trim();
-	}
+  }
 
-	const tokenOptions = resolveActionEditorTriggerOptionsForSource(source);
+  const tokenOptions = resolveActionEditorTriggerOptionsForSource(source);
 
-	if (tokenOptions.length === 0) {
-		return "";
-	}
+  if (tokenOptions.length === 0) {
+    return "";
+  }
 
-	return `
+  return `
 		<select class="pet-action-editor-action-card__select pet-action-editor-action-card__trigger-target" data-action-editor-trigger-target="${actionGroupId}">
 			${tokenOptions
-				.map(
-					(option) =>
-						`<option value="${option.token}"${option.token === token ? " selected" : ""}>${option.label}</option>`,
-				)
-				.join("")}
+        .map(
+          (option) =>
+            `<option value="${option.token}"${option.token === token ? " selected" : ""}>${option.label}</option>`,
+        )
+        .join("")}
 		</select>
 	`.trim();
 }
 
 function renderActionEditorTriggerRuleRow({
-	actionGroup,
-	token,
+  actionGroup,
+  token,
 }: {
-	actionGroup: PetActionEditorActionGroup;
-	token: PetTriggerToken | null;
+  actionGroup: PetActionEditorActionGroup;
+  token: PetTriggerToken | null;
 }): string {
-	const actionGroupId = escapeHtml(actionGroup.id);
-	const source: ActionEditorTriggerSource = token
-		? ACTION_EDITOR_TRIGGER_TOKEN_SOURCES[token]
-		: "none";
-	const sourceOptions = resolveActionEditorTriggerSourceOptions({ actionGroup });
+  const actionGroupId = escapeHtml(actionGroup.id);
+  const source: ActionEditorTriggerSource = token
+    ? ACTION_EDITOR_TRIGGER_TOKEN_SOURCES[token]
+    : "none";
+  const sourceOptions = resolveActionEditorTriggerSourceOptions({
+    actionGroup,
+  });
 
-	return `
+  return `
 		<div class="pet-action-editor-action-card__trigger-rule" data-action-editor-trigger-rule="${actionGroupId}" data-action-editor-trigger-current-token="${token ?? ""}">
 			<select class="pet-action-editor-action-card__select pet-action-editor-action-card__trigger-source" data-action-editor-trigger-source="${actionGroupId}">
 				${sourceOptions
-					.map(
-						(option) =>
-							`<option value="${option.source}"${option.source === source ? " selected" : ""}>${option.label}</option>`,
-					)
-					.join("")}
+          .map(
+            (option) =>
+              `<option value="${option.source}"${option.source === source ? " selected" : ""}>${option.label}</option>`,
+          )
+          .join("")}
 			</select>
 			${renderActionEditorTriggerTargetControl({
-				actionGroupId,
-				source,
-				token,
-			})}
+        actionGroupId,
+        source,
+        token,
+      })}
 		</div>
 	`.trim();
 }
 
 function resolveActionEditorPrimaryTriggerToken({
-	actionGroup,
-	triggerBindings,
+  actionGroup,
+  triggerBindings,
 }: {
-	actionGroup: PetActionEditorActionGroup;
-	triggerBindings: PetTriggerBindings;
+  actionGroup: PetActionEditorActionGroup;
+  triggerBindings: PetTriggerBindings;
 }): PetTriggerToken | null {
-	return (
-		ACTION_EDITOR_RUNTIME_TRIGGER_TOKENS.find(({ token }) =>
-			isActionEditorActionGroupMatchedByTrigger({
-				actionGroup,
-				token,
-				triggerBindings,
-			}),
-		)?.token ?? null
-	);
+  return (
+    ACTION_EDITOR_RUNTIME_TRIGGER_TOKENS.find(({ token }) =>
+      isActionEditorActionGroupMatchedByTrigger({
+        actionGroup,
+        token,
+        triggerBindings,
+      }),
+    )?.token ?? null
+  );
 }
 
 function renderActionEditorTriggerField({
-	actionGroup,
-	triggerBindings,
+  actionGroup,
+  triggerBindings,
 }: {
-	actionGroup: PetActionEditorActionGroup;
-	triggerBindings: PetTriggerBindings;
+  actionGroup: PetActionEditorActionGroup;
+  triggerBindings: PetTriggerBindings;
 }): string {
-	const sourceOptions = resolveActionEditorTriggerSourceOptions({ actionGroup });
+  const sourceOptions = resolveActionEditorTriggerSourceOptions({
+    actionGroup,
+  });
 
-	if (sourceOptions.length === 0) {
-		return `
+  if (sourceOptions.length === 0) {
+    return `
 			<label class="pet-console-field pet-action-editor-action-card__trigger-field">
 				<div class="pet-console-field__header">
 					<span class="pet-console-field__title">触发方式</span>
@@ -1772,21 +1805,21 @@ function renderActionEditorTriggerField({
 				<span class="pet-console-field__hint">这个动作组暂不支持触发绑定。</span>
 			</label>
 		`.trim();
-	}
+  }
 
-	const primaryToken = resolveActionEditorPrimaryTriggerToken({
-		actionGroup,
-		triggerBindings,
-	});
+  const primaryToken = resolveActionEditorPrimaryTriggerToken({
+    actionGroup,
+    triggerBindings,
+  });
 
-	return `
+  return `
 		<fieldset class="pet-console-field pet-action-editor-action-card__trigger-field">
 			<legend class="pet-console-field__title">触发方式</legend>
 			<div class="pet-action-editor-action-card__trigger-rules" data-action-editor-trigger-rules="${escapeHtml(actionGroup.id)}">
 				${renderActionEditorTriggerRuleRow({
-					actionGroup,
-					token: primaryToken,
-				})}
+          actionGroup,
+          token: primaryToken,
+        })}
 			</div>
 			<span class="pet-console-field__hint">每个动作组当前只绑定一种触发；需要多入口时可复制动作组再分别绑定。</span>
 		</fieldset>

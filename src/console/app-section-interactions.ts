@@ -14,6 +14,7 @@ import {
 	resetActionEditorPickerState,
 } from "./action-editor-panel";
 import { mountAiSettingsPanelInteractions } from "./ai-settings-panel";
+import type { ConsoleAiSettingsStateController } from "./ai-settings-state";
 import {
 	mountDividerPanelInteractions,
 	syncDividerPanel as syncConsoleDividerPanel,
@@ -87,6 +88,7 @@ export interface MountActiveConsoleSectionInteractionsOptions {
 	isTestingAiConnection: boolean;
 	setAiSettings: (aiSettings: AiSettingsSnapshot) => void;
 	setAiSettingsFormDraft: (aiSettingsFormDraft: AiSettingsSnapshot) => void;
+	setAiSettingsFormMode: ConsoleAiSettingsStateController["setAiSettingsFormMode"];
 	setAiConnectionDiagnostic: (
 		aiConnectionDiagnostic: AiConnectionDiagnostic | null,
 	) => void;
@@ -132,6 +134,7 @@ export function mountActiveConsoleSectionInteractions({
 	isTestingAiConnection,
 	setAiSettings,
 	setAiSettingsFormDraft,
+	setAiSettingsFormMode,
 	setAiConnectionDiagnostic,
 	setIsTestingAiConnection,
 	createGalleryCatalog,
@@ -175,6 +178,7 @@ export function mountActiveConsoleSectionInteractions({
 			initialIsTestingAiConnection: isTestingAiConnection,
 			setAiSettings,
 			setAiSettingsFormDraft,
+			setAiSettingsFormMode,
 			setAiConnectionDiagnostic,
 			setIsTestingAiConnection,
 			syncMarkup,

@@ -48,6 +48,8 @@ export function createConsoleRenderModel({
 		traitsDraft: preferencesState.getTraitsDraft(),
 		aiSettings: aiState.aiSettings,
 		aiSettingsFormDraft: aiState.aiSettingsFormDraft,
+		aiSettingsFormMode: aiState.aiSettingsFormMode,
+		aiSettingsEditingConfigurationId: aiState.aiSettingsEditingConfigurationId,
 		aiModelOptions: getConsoleAiModelOptions(
 			aiState.aiSettingsFormDraft.providerId,
 		),

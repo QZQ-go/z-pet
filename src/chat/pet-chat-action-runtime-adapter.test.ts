@@ -1,273 +1,370 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from "vitest";
 
-import type { AiPetActionSuggestedEvent } from '../ai/ai-chat-events';
-import { dispatchPetChatActionSuggestedToRuntime } from './pet-chat-action-runtime-adapter';
+import type { AiPetActionSuggestedEvent } from "../ai/ai-chat-events";
+import { dispatchPetChatActionSuggestedToRuntime } from "./pet-chat-action-runtime-adapter";
 
 const expressionEvent: AiPetActionSuggestedEvent = {
-	type: 'pet-action-suggested',
-	conversationId: 'conversation-1',
-	intent: {
-		schemaVersion: 1,
-		conversationId: 'conversation-1',
-		suiteId: 'suite-1',
-		source: 'classifier',
-		reason: 'assistant-reply',
-		actionToken: 'expression-singing',
-		emotion: 'happy',
-		intensity: 'medium',
-		fallbackEmotion: 'happy',
-		confidence: 0.7,
-	},
+  type: "pet-action-suggested",
+  conversationId: "conversation-1",
+  intent: {
+    schemaVersion: 1,
+    conversationId: "conversation-1",
+    suiteId: "suite-1",
+    source: "classifier",
+    reason: "assistant-reply",
+    actionToken: "expression-singing",
+    emotion: "happy",
+    intensity: "medium",
+    fallbackEmotion: "happy",
+    confidence: 0.7,
+  },
 };
 
 const expressionActionTokens = [
-	'expression',
-	'expression-singing',
-	'expression-crying',
-	'expression-angry',
-	'expression-happy',
-	'expression-sleepy',
-	'expression-smug',
-	'expression-confused',
+  "expression",
+  "expression-singing",
+  "expression-crying",
+  "expression-angry",
+  "expression-happy",
+  "expression-sleepy",
+  "expression-smug",
+  "expression-confused",
 ] as const;
 
 type TestPlayActionGroupCommand = {
-	type: 'play-action-group';
-	actionToken: string;
-	actionGroupId?: string;
+  type: "play-action-group";
+  actionToken: string;
+  actionGroupId?: string;
 };
 
 const defaultRuntimeTriggerBindings = {
-	'pet-click.head': { actionGroupId: 'feedback-head-pat', actionToken: 'feedback-head-pat' },
-	'pet-click.body': { actionGroupId: 'feedback-shy', actionToken: 'feedback-shy' },
-	'context-menu.feedback': { actionGroupId: 'feedback-phone-call', actionToken: 'feedback-phone-call' },
-	'scheduler.free-activity': { actionGroupId: 'rest-phone', actionToken: 'rest-phone' },
-	'ai.expression.happy': { actionGroupId: 'expression-happy', actionToken: 'expression-happy' },
-	'ai.expression.shy': { actionGroupId: 'feedback-shy', actionToken: 'feedback-shy' },
+  "pet-click.head": {
+    actionGroupId: "feedback-head-pat",
+    actionToken: "feedback-head-pat",
+  },
+  "pet-click.body": {
+    actionGroupId: "feedback-shy",
+    actionToken: "feedback-shy",
+  },
+  "context-menu.feedback": {
+    actionGroupId: "feedback-phone-call",
+    actionToken: "feedback-phone-call",
+  },
+  "scheduler.free-activity": {
+    actionGroupId: "rest-phone",
+    actionToken: "rest-phone",
+  },
+  "ai.action.expression": {
+    actionGroupId: "expression",
+    actionToken: "expression",
+  },
+  "ai.action.expression-singing": {
+    actionGroupId: "expression-singing",
+    actionToken: "expression-singing",
+  },
+  "ai.action.expression-crying": {
+    actionGroupId: "expression-crying",
+    actionToken: "expression-crying",
+  },
+  "ai.action.expression-angry": {
+    actionGroupId: "expression-angry",
+    actionToken: "expression-angry",
+  },
+  "ai.expression.happy": {
+    actionGroupId: "expression-happy",
+    actionToken: "expression-happy",
+  },
+  "ai.expression.shy": {
+    actionGroupId: "feedback-shy",
+    actionToken: "feedback-shy",
+  },
 } as const;
 
-describe('pet chat action runtime adapter', () => {
-	it.each([
-		[null, 'invalid-intent'],
-		['pet-action-suggested', 'invalid-intent'],
-		[{ type: 'chat-completed', conversationId: 'conversation-1' }, 'invalid-intent'],
-		[{ type: 'pet-action-suggested', conversationId: 'conversation-1' }, 'invalid-intent'],
-		[{ type: 'pet-action-suggested', conversationId: 'conversation-1', intent: null }, 'invalid-intent'],
-		[
-			{
-				type: 'pet-action-suggested',
-				conversationId: 'conversation-1',
-				intent: {
-					...expressionEvent.intent,
-					schemaVersion: 2,
-				},
-			},
-			'unsupported-schema-version',
-		],
-	] as const)('rejects malformed outer event payloads without dispatching runtime commands %#', async (event, reason) => {
-		const dispatch = vi.fn(async (_command: TestPlayActionGroupCommand): Promise<void> => {});
+describe("pet chat action runtime adapter", () => {
+  it.each([
+    [null, "invalid-intent"],
+    ["pet-action-suggested", "invalid-intent"],
+    [
+      { type: "chat-completed", conversationId: "conversation-1" },
+      "invalid-intent",
+    ],
+    [
+      { type: "pet-action-suggested", conversationId: "conversation-1" },
+      "invalid-intent",
+    ],
+    [
+      {
+        type: "pet-action-suggested",
+        conversationId: "conversation-1",
+        intent: null,
+      },
+      "invalid-intent",
+    ],
+    [
+      {
+        type: "pet-action-suggested",
+        conversationId: "conversation-1",
+        intent: {
+          ...expressionEvent.intent,
+          schemaVersion: 2,
+        },
+      },
+      "unsupported-schema-version",
+    ],
+  ] as const)(
+    "rejects malformed outer event payloads without dispatching runtime commands %#",
+    async (event, reason) => {
+      const dispatch = vi.fn(
+        async (_command: TestPlayActionGroupCommand): Promise<void> => {},
+      );
 
-		const result = await dispatchPetChatActionSuggestedToRuntime(event, {
-			availableActionTokens: expressionActionTokens,
-			dispatchRuntimeCommand: dispatch,
-		});
+      const result = await dispatchPetChatActionSuggestedToRuntime(event, {
+        availableActionTokens: expressionActionTokens,
+        dispatchRuntimeCommand: dispatch,
+      });
 
-		expect(result).toEqual({
-			status: 'rejected',
-			reason,
-		});
-		expect(dispatch).not.toHaveBeenCalled();
-	});
+      expect(result).toEqual({
+        status: "rejected",
+        reason,
+      });
+      expect(dispatch).not.toHaveBeenCalled();
+    },
+  );
 
-	it.each(expressionActionTokens)('dispatches accepted chat %s action suggestions to the runtime command boundary', async (actionToken) => {
-		const dispatch = vi.fn(async (_command: TestPlayActionGroupCommand): Promise<void> => {});
-		const event: AiPetActionSuggestedEvent = {
-			...expressionEvent,
-			intent: {
-				...expressionEvent.intent,
-				actionToken,
-			},
-		};
+  it.each(expressionActionTokens)(
+    "dispatches accepted chat %s action suggestions to the runtime command boundary",
+    async (actionToken) => {
+      const dispatch = vi.fn(
+        async (_command: TestPlayActionGroupCommand): Promise<void> => {},
+      );
+      const event: AiPetActionSuggestedEvent = {
+        ...expressionEvent,
+        intent: {
+          ...expressionEvent.intent,
+          actionToken,
+        },
+      };
 
-		const result = await dispatchPetChatActionSuggestedToRuntime(event, {
-			availableActionTokens: expressionActionTokens,
-			dispatchRuntimeCommand: dispatch,
-		});
+      const result = await dispatchPetChatActionSuggestedToRuntime(event, {
+        availableActionTokens: expressionActionTokens,
+        dispatchRuntimeCommand: dispatch,
+      });
 
-		expect(result).toEqual({
-			status: 'accepted',
-			actionToken,
-			reason: 'allowlisted-action',
-		});
-		expect(dispatch).toHaveBeenCalledWith({
-			type: 'play-action-group',
-			actionToken,
-		});
-	});
+      expect(result).toEqual({
+        status: "accepted",
+        actionToken,
+        reason: "allowlisted-action",
+      });
+      expect(dispatch).toHaveBeenCalledWith({
+        type: "play-action-group",
+        actionToken,
+      });
+    },
+  );
 
-	it('falls back emotion-only chat action suggestions to a visible runtime action group', async () => {
-		const dispatch = vi.fn(async (_command: TestPlayActionGroupCommand): Promise<void> => {});
-		const event: AiPetActionSuggestedEvent = {
-			...expressionEvent,
-			intent: {
-				...expressionEvent.intent,
-				actionToken: undefined,
-				emotion: 'happy',
-				fallbackEmotion: 'happy',
-			},
-		};
+  it("falls back emotion-only chat action suggestions to a visible runtime action group", async () => {
+    const dispatch = vi.fn(
+      async (_command: TestPlayActionGroupCommand): Promise<void> => {},
+    );
+    const event: AiPetActionSuggestedEvent = {
+      ...expressionEvent,
+      intent: {
+        ...expressionEvent.intent,
+        actionToken: undefined,
+        emotion: "happy",
+        fallbackEmotion: "happy",
+      },
+    };
 
-		const result = await dispatchPetChatActionSuggestedToRuntime(event, {
-			availableActionTokens: expressionActionTokens,
-			dispatchRuntimeCommand: dispatch,
-		});
+    const result = await dispatchPetChatActionSuggestedToRuntime(event, {
+      availableActionTokens: expressionActionTokens,
+      dispatchRuntimeCommand: dispatch,
+    });
 
-		expect(result).toEqual({
-			status: 'fallback-emotion',
-			emotion: 'happy',
-			reason: 'emotion-only-intent',
-		});
-		expect(dispatch).toHaveBeenCalledWith({
-			type: 'play-action-group',
-			actionToken: 'expression-happy',
-		});
-	});
+    expect(result).toEqual({
+      status: "fallback-emotion",
+      emotion: "happy",
+      reason: "emotion-only-intent",
+    });
+    expect(dispatch).toHaveBeenCalledWith({
+      type: "play-action-group",
+      actionToken: "expression-happy",
+    });
+  });
 
-	it('routes AI happy expression suggestions through suite trigger bindings', async () => {
-		const dispatch = vi.fn(async (_command: TestPlayActionGroupCommand): Promise<void> => {});
-		const event: AiPetActionSuggestedEvent = {
-			...expressionEvent,
-			intent: {
-				...expressionEvent.intent,
-				actionToken: 'expression-happy',
-				emotion: 'happy',
-				fallbackEmotion: 'happy',
-			},
-		};
+  it("routes AI happy expression suggestions through suite trigger bindings", async () => {
+    const dispatch = vi.fn(
+      async (_command: TestPlayActionGroupCommand): Promise<void> => {},
+    );
+    const event: AiPetActionSuggestedEvent = {
+      ...expressionEvent,
+      intent: {
+        ...expressionEvent.intent,
+        actionToken: "expression-happy",
+        emotion: "happy",
+        fallbackEmotion: "happy",
+      },
+    };
 
-		const result = await dispatchPetChatActionSuggestedToRuntime(event, {
-			availableActionTokens: [...expressionActionTokens, 'feedback-head-pat'],
-			triggerBindings: {
-				...defaultRuntimeTriggerBindings,
-				'ai.expression.happy': {
-					actionGroupId: 'feedback-head-pat',
-					actionToken: 'feedback-head-pat',
-				},
-			},
-			dispatchRuntimeCommand: dispatch,
-		});
+    const result = await dispatchPetChatActionSuggestedToRuntime(event, {
+      availableActionTokens: [...expressionActionTokens, "feedback-head-pat"],
+      triggerBindings: {
+        ...defaultRuntimeTriggerBindings,
+        "ai.expression.happy": {
+          actionGroupId: "feedback-head-pat",
+          actionToken: "feedback-head-pat",
+        },
+      },
+      dispatchRuntimeCommand: dispatch,
+    });
 
-		expect(result.status).toBe('accepted');
-		expect(dispatch).toHaveBeenCalledWith({
-			type: 'play-action-group',
-			actionGroupId: 'feedback-head-pat',
-			actionToken: 'feedback-head-pat',
-		});
-	});
+    expect(result.status).toBe("accepted");
+    expect(dispatch).toHaveBeenCalledWith({
+      type: "play-action-group",
+      actionGroupId: "feedback-head-pat",
+      actionToken: "feedback-head-pat",
+    });
+  });
 
-	it('treats a null AI emotion trigger binding as no runtime response', async () => {
-		const dispatch = vi.fn(async (_command: TestPlayActionGroupCommand): Promise<void> => {});
-		const event: AiPetActionSuggestedEvent = {
-			...expressionEvent,
-			intent: {
-				...expressionEvent.intent,
-				actionToken: undefined,
-				emotion: 'happy',
-				fallbackEmotion: 'happy',
-			},
-		};
+  it("routes explicit AI expression action suggestions through suite trigger bindings", async () => {
+    const dispatch = vi.fn(
+      async (_command: TestPlayActionGroupCommand): Promise<void> => {},
+    );
 
-		const result = await dispatchPetChatActionSuggestedToRuntime(event, {
-			availableActionTokens: expressionActionTokens,
-			triggerBindings: {
-				...defaultRuntimeTriggerBindings,
-				'ai.expression.happy': null,
-			},
-			dispatchRuntimeCommand: dispatch,
-		});
+    const result = await dispatchPetChatActionSuggestedToRuntime(
+      expressionEvent,
+      {
+        availableActionTokens: [...expressionActionTokens, "feedback-head-pat"],
+        triggerBindings: {
+          ...defaultRuntimeTriggerBindings,
+          "ai.action.expression-singing": {
+            actionGroupId: "feedback-head-pat",
+            actionToken: "feedback-head-pat",
+          },
+        },
+        dispatchRuntimeCommand: dispatch,
+      },
+    );
 
-		expect(result).toEqual({
-			status: 'fallback-emotion',
-			emotion: 'happy',
-			reason: 'emotion-only-intent',
-		});
-		expect(dispatch).not.toHaveBeenCalled();
-	});
+    expect(result.status).toBe("accepted");
+    expect(dispatch).toHaveBeenCalledWith({
+      type: "play-action-group",
+      actionGroupId: "feedback-head-pat",
+      actionToken: "feedback-head-pat",
+    });
+  });
 
-	it('falls back unavailable chat action suggestions to a visible runtime action group', async () => {
-		const dispatch = vi.fn(async (_command: TestPlayActionGroupCommand): Promise<void> => {});
-		const event: AiPetActionSuggestedEvent = {
-			...expressionEvent,
-			intent: {
-				...expressionEvent.intent,
-				actionToken: 'expression-angry',
-				emotion: 'happy',
-				fallbackEmotion: 'happy',
-			},
-		};
+  it("treats a null AI emotion trigger binding as no runtime response", async () => {
+    const dispatch = vi.fn(
+      async (_command: TestPlayActionGroupCommand): Promise<void> => {},
+    );
+    const event: AiPetActionSuggestedEvent = {
+      ...expressionEvent,
+      intent: {
+        ...expressionEvent.intent,
+        actionToken: undefined,
+        emotion: "happy",
+        fallbackEmotion: "happy",
+      },
+    };
 
-		const result = await dispatchPetChatActionSuggestedToRuntime(event, {
-			availableActionTokens: ['expression'],
-			dispatchRuntimeCommand: dispatch,
-		});
+    const result = await dispatchPetChatActionSuggestedToRuntime(event, {
+      availableActionTokens: expressionActionTokens,
+      triggerBindings: {
+        ...defaultRuntimeTriggerBindings,
+        "ai.expression.happy": null,
+      },
+      dispatchRuntimeCommand: dispatch,
+    });
 
-		expect(result).toEqual({
-			status: 'fallback-emotion',
-			emotion: 'happy',
-			reason: 'action-unavailable',
-		});
-		expect(dispatch).toHaveBeenCalledWith({
-			type: 'play-action-group',
-			actionToken: 'expression',
-		});
-	});
+    expect(result).toEqual({
+      status: "fallback-emotion",
+      emotion: "happy",
+      reason: "emotion-only-intent",
+    });
+    expect(dispatch).not.toHaveBeenCalled();
+  });
 
-	it('does not dispatch fallback emotion commands when no visible fallback action token is available', async () => {
-		const dispatch = vi.fn(async (_command: TestPlayActionGroupCommand): Promise<void> => {});
-		const event: AiPetActionSuggestedEvent = {
-			...expressionEvent,
-			intent: {
-				...expressionEvent.intent,
-				actionToken: undefined,
-				emotion: 'sleepy',
-				fallbackEmotion: 'sleepy',
-			},
-		};
+  it("falls back unavailable chat action suggestions to a visible runtime action group", async () => {
+    const dispatch = vi.fn(
+      async (_command: TestPlayActionGroupCommand): Promise<void> => {},
+    );
+    const event: AiPetActionSuggestedEvent = {
+      ...expressionEvent,
+      intent: {
+        ...expressionEvent.intent,
+        actionToken: "expression-angry",
+        emotion: "happy",
+        fallbackEmotion: "happy",
+      },
+    };
 
-		const result = await dispatchPetChatActionSuggestedToRuntime(event, {
-			availableActionTokens: ['expression'],
-			dispatchRuntimeCommand: dispatch,
-		});
+    const result = await dispatchPetChatActionSuggestedToRuntime(event, {
+      availableActionTokens: ["expression"],
+      dispatchRuntimeCommand: dispatch,
+    });
 
-		expect(result).toEqual({
-			status: 'fallback-emotion',
-			emotion: 'sleepy',
-			reason: 'emotion-only-intent',
-		});
-		expect(dispatch).not.toHaveBeenCalled();
-	});
+    expect(result).toEqual({
+      status: "fallback-emotion",
+      emotion: "happy",
+      reason: "action-unavailable",
+    });
+    expect(dispatch).toHaveBeenCalledWith({
+      type: "play-action-group",
+      actionToken: "expression",
+    });
+  });
 
-	it('does not dispatch runtime commands for rejected chat action suggestions', async () => {
-		const dispatch = vi.fn(async (_command: TestPlayActionGroupCommand): Promise<void> => {});
+  it("does not dispatch fallback emotion commands when no visible fallback action token is available", async () => {
+    const dispatch = vi.fn(
+      async (_command: TestPlayActionGroupCommand): Promise<void> => {},
+    );
+    const event: AiPetActionSuggestedEvent = {
+      ...expressionEvent,
+      intent: {
+        ...expressionEvent.intent,
+        actionToken: undefined,
+        emotion: "sleepy",
+        fallbackEmotion: "sleepy",
+      },
+    };
 
-		const result = await dispatchPetChatActionSuggestedToRuntime(
-			{
-				...expressionEvent,
-				intent: {
-					...expressionEvent.intent,
-					actionToken: 'tauri:move-window',
-				},
-			},
-			{
-				availableActionTokens: ['expression-singing'],
-				dispatchRuntimeCommand: dispatch,
-			},
-		);
+    const result = await dispatchPetChatActionSuggestedToRuntime(event, {
+      availableActionTokens: ["expression"],
+      dispatchRuntimeCommand: dispatch,
+    });
 
-		expect(result).toEqual({
-			status: 'rejected',
-			reason: 'unknown-action-token',
-		});
-		expect(dispatch).not.toHaveBeenCalled();
-	});
+    expect(result).toEqual({
+      status: "fallback-emotion",
+      emotion: "sleepy",
+      reason: "emotion-only-intent",
+    });
+    expect(dispatch).not.toHaveBeenCalled();
+  });
+
+  it("does not dispatch runtime commands for rejected chat action suggestions", async () => {
+    const dispatch = vi.fn(
+      async (_command: TestPlayActionGroupCommand): Promise<void> => {},
+    );
+
+    const result = await dispatchPetChatActionSuggestedToRuntime(
+      {
+        ...expressionEvent,
+        intent: {
+          ...expressionEvent.intent,
+          actionToken: "tauri:move-window",
+        },
+      },
+      {
+        availableActionTokens: ["expression-singing"],
+        dispatchRuntimeCommand: dispatch,
+      },
+    );
+
+    expect(result).toEqual({
+      status: "rejected",
+      reason: "unknown-action-token",
+    });
+    expect(dispatch).not.toHaveBeenCalled();
+  });
 });

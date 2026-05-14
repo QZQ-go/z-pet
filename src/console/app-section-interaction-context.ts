@@ -87,6 +87,7 @@ export function createConsoleSectionInteractionMountOptions({
 		isTestingAiConnection: aiState.isTestingAiConnection,
 		setAiSettings: aiSettingsState.setAiSettings,
 		setAiSettingsFormDraft: aiSettingsState.setAiSettingsFormDraft,
+		setAiSettingsFormMode: aiSettingsState.setAiSettingsFormMode,
 		setAiConnectionDiagnostic: aiSettingsState.setAiConnectionDiagnostic,
 		setIsTestingAiConnection: aiSettingsState.setIsTestingAiConnection,
 		createGalleryCatalog(preferencesSnapshot = preferencesState.getPreferences()) {

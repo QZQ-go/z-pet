@@ -11,6 +11,8 @@ describe("console AI settings state", () => {
 		expect(controller.getSnapshot()).toEqual({
 			aiSettings: initialAiSettings,
 			aiSettingsFormDraft: initialAiSettings,
+			aiSettingsFormMode: "closed",
+			aiSettingsEditingConfigurationId: null,
 			aiConnectionDiagnostic: null,
 			isTestingAiConnection: false,
 		});
@@ -34,12 +36,15 @@ describe("console AI settings state", () => {
 
 		controller.setAiSettings(nextAiSettings);
 		controller.setAiSettingsFormDraft(nextFormDraft);
+		controller.setAiSettingsFormMode("edit", "configuration-1");
 		controller.setAiConnectionDiagnostic(diagnostic);
 		controller.setIsTestingAiConnection(true);
 
 		expect(controller.getSnapshot()).toEqual({
 			aiSettings: nextAiSettings,
 			aiSettingsFormDraft: nextFormDraft,
+			aiSettingsFormMode: "edit",
+			aiSettingsEditingConfigurationId: "configuration-1",
 			aiConnectionDiagnostic: diagnostic,
 			isTestingAiConnection: true,
 		});

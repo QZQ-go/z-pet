@@ -54,6 +54,26 @@ export function openAiPanel(root: HTMLElement): void {
 	root.querySelector<HTMLElement>('[data-console-nav="ai"]')?.click();
 }
 
+export function openAiSettingsForm(root: HTMLElement): HTMLFormElement {
+	const openButton = root.querySelector<HTMLButtonElement>(
+		'[data-ai-settings-form-open="create"]',
+	);
+
+	if (!openButton) {
+		throw new Error("Expected AI settings form open button to mount");
+	}
+
+	openButton.click();
+
+	const form = root.querySelector<HTMLFormElement>("[data-ai-settings-form]");
+
+	if (!form) {
+		throw new Error("Expected AI settings form to mount");
+	}
+
+	return form;
+}
+
 export function openDividerPanel(root: HTMLElement): void {
 	root.querySelector<HTMLElement>('[data-console-nav="divider"]')?.click();
 }

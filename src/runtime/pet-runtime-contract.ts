@@ -1,7 +1,7 @@
-import type { PetActionEditorActionGroup } from '../suite/pet-action-editor-model';
-import type { PetAppearanceConfig } from '../asset-store/pet-appearance';
-import type { PetTriggerToken } from '../state/pet-trigger-bindings';
-import type { PetMode } from './pet-state';
+import type { PetActionEditorActionGroup } from "../suite/pet-action-editor-model";
+import type { PetAppearanceConfig } from "../asset-store/pet-appearance";
+import type { PetTriggerToken } from "../state/pet-trigger-bindings";
+import type { PetMode } from "./pet-state";
 
 export const PET_IDLE_REST_DELAY_MS = 20_000;
 export const PET_IDLE_REST_DELAY_JITTER_MS = 2_000;
@@ -11,9 +11,9 @@ export const PET_FEEDBACK_DURATION_MS = 2_000;
 export const PET_CONTEXT_MENU_POSE_RETURN_DELAY_MS = 1_000;
 
 export const PET_FLIP_TRANSITION_MS = 680;
-export const PET_FLIP_TRANSITION_CLASS = 'pet-card--flipping';
-export const PET_FLIP_TO_WORKING_CLASS = 'pet-card--flipping-to-working';
-export const PET_FLIP_TO_IDLE_CLASS = 'pet-card--flipping-to-idle';
+export const PET_FLIP_TRANSITION_CLASS = "pet-card--flipping";
+export const PET_FLIP_TO_WORKING_CLASS = "pet-card--flipping-to-working";
+export const PET_FLIP_TO_IDLE_CLASS = "pet-card--flipping-to-idle";
 
 export interface PetRuntimeRestConfig {
   idleRestDelayMs: number;
@@ -41,70 +41,103 @@ export const DEFAULT_PET_SCHEDULER_CONFIG: PetSchedulerConfig = {
 
 export type PetRuntimeRestMode = Extract<
   PetMode,
-  'rest-phone' | 'rest-tiptoe' | 'rest-popsicle' | 'rest-looking'
+  "rest-phone" | "rest-tiptoe" | "rest-popsicle" | "rest-looking"
 >;
 
 export type PetRuntimeClickFeedbackMode = Extract<
   PetMode,
-  'feedback-head-pat' | 'feedback-shy' | 'feedback-phone-call'
+  "feedback-head-pat" | "feedback-shy" | "feedback-phone-call"
 >;
 
 export type PetRuntimeAvailableActionGroupMode = PetMode;
 
 export type PetRuntimeActionGroupMode = Extract<
   PetMode,
-  | 'feedback-head-pat'
-  | 'feedback-shy'
-  | 'feedback-phone-call'
-  | 'rest-phone'
-  | 'rest-tiptoe'
-  | 'rest-popsicle'
-  | 'rest-looking'
-  | 'expression'
-  | 'expression-singing'
-  | 'expression-crying'
-  | 'expression-angry'
-  | 'expression-happy'
-  | 'expression-sleepy'
-  | 'expression-smug'
-  | 'expression-confused'
+  | "feedback-head-pat"
+  | "feedback-shy"
+  | "feedback-phone-call"
+  | "rest-phone"
+  | "rest-tiptoe"
+  | "rest-popsicle"
+  | "rest-looking"
+  | "expression"
+  | "expression-singing"
+  | "expression-crying"
+  | "expression-angry"
+  | "expression-happy"
+  | "expression-sleepy"
+  | "expression-smug"
+  | "expression-confused"
 >;
 
-export type PetRuntimeRestDurationOverrides = Partial<Record<PetRuntimeRestMode, number>>;
-export type PetRuntimeClickFeedbackDurationOverrides = Partial<Record<PetRuntimeClickFeedbackMode, number>>;
+export type PetRuntimeRestDurationOverrides = Partial<
+  Record<PetRuntimeRestMode, number>
+>;
+export type PetRuntimeClickFeedbackDurationOverrides = Partial<
+  Record<PetRuntimeClickFeedbackMode, number>
+>;
 export type PetRuntimeActionGroups = PetActionEditorActionGroup[];
 export type PetRuntimeFreeActivityActionGroups = PetActionEditorActionGroup[];
 export type PetRuntimeTriggerToken = Extract<
   PetTriggerToken,
-  | 'pet-click.head'
-  | 'pet-click.body'
-  | 'context-menu.feedback'
-  | 'scheduler.free-activity'
-  | 'ai.expression.happy'
-  | 'ai.expression.shy'
+  | "pet-click.head"
+  | "pet-click.body"
+  | "context-menu.feedback"
+  | "scheduler.free-activity"
+  | "ai.action.expression"
+  | "ai.action.expression-singing"
+  | "ai.action.expression-crying"
+  | "ai.action.expression-angry"
+  | "ai.expression.happy"
+  | "ai.expression.shy"
 >;
 export interface PetRuntimeTriggerBindingTarget {
   actionGroupId: string;
   actionToken: PetRuntimeActionGroupMode;
 }
 
-export type PetRuntimeTriggerBindings = Record<PetRuntimeTriggerToken, PetRuntimeTriggerBindingTarget | null>;
+export type PetRuntimeTriggerBindings = Record<
+  PetRuntimeTriggerToken,
+  PetRuntimeTriggerBindingTarget | null
+>;
 
 export type PetRuntimeCommand =
-  | { type: 'set-interactive'; interactive: boolean }
-  | { type: 'refresh-interactivity' }
-  | { type: 'interrupt-rest-cycle' }
-  | { type: 'refresh-rest-cycle' }
-  | { type: 'open-context-menu-pose' }
-  | { type: 'close-context-menu-pose'; delayMs: number }
-  | { type: 'update-scheduler-config'; schedulerConfig: PetSchedulerConfig }
-  | { type: 'update-rest-duration-overrides'; restDurationOverrides: PetRuntimeRestDurationOverrides }
-  | { type: 'update-feedback-duration-overrides'; feedbackDurationOverrides: PetRuntimeClickFeedbackDurationOverrides }
-  | { type: 'update-selected-applied-actions'; selectedAppliedActionIds: Partial<Record<PetMode, string | null>> }
-  | { type: 'update-trigger-bindings'; triggerBindings: PetRuntimeTriggerBindings }
-  | { type: 'update-action-groups'; actionGroups: PetRuntimeActionGroups }
-  | { type: 'update-free-activity-action-groups'; freeActivityActionGroups: PetRuntimeFreeActivityActionGroups }
-  | { type: 'update-available-action-group-modes'; availableActionGroupModes: readonly PetRuntimeAvailableActionGroupMode[] }
-  | { type: 'play-action-group'; actionToken: PetRuntimeActionGroupMode; actionGroupId?: string }
-  | { type: 'update-divider-percent'; dividerPercent: number }
-  | { type: 'update-appearance'; appearance: PetAppearanceConfig };
+  | { type: "set-interactive"; interactive: boolean }
+  | { type: "refresh-interactivity" }
+  | { type: "interrupt-rest-cycle" }
+  | { type: "refresh-rest-cycle" }
+  | { type: "open-context-menu-pose" }
+  | { type: "close-context-menu-pose"; delayMs: number }
+  | { type: "update-scheduler-config"; schedulerConfig: PetSchedulerConfig }
+  | {
+      type: "update-rest-duration-overrides";
+      restDurationOverrides: PetRuntimeRestDurationOverrides;
+    }
+  | {
+      type: "update-feedback-duration-overrides";
+      feedbackDurationOverrides: PetRuntimeClickFeedbackDurationOverrides;
+    }
+  | {
+      type: "update-selected-applied-actions";
+      selectedAppliedActionIds: Partial<Record<PetMode, string | null>>;
+    }
+  | {
+      type: "update-trigger-bindings";
+      triggerBindings: PetRuntimeTriggerBindings;
+    }
+  | { type: "update-action-groups"; actionGroups: PetRuntimeActionGroups }
+  | {
+      type: "update-free-activity-action-groups";
+      freeActivityActionGroups: PetRuntimeFreeActivityActionGroups;
+    }
+  | {
+      type: "update-available-action-group-modes";
+      availableActionGroupModes: readonly PetRuntimeAvailableActionGroupMode[];
+    }
+  | {
+      type: "play-action-group";
+      actionToken: PetRuntimeActionGroupMode;
+      actionGroupId?: string;
+    }
+  | { type: "update-divider-percent"; dividerPercent: number }
+  | { type: "update-appearance"; appearance: PetAppearanceConfig };

@@ -149,6 +149,10 @@ type PetTriggerToken =
   | "pet-click.body"
   | "context-menu.feedback"
   | "scheduler.free-activity"
+  | "ai.action.expression"
+  | "ai.action.expression-singing"
+  | "ai.action.expression-crying"
+  | "ai.action.expression-angry"
   | "ai.expression.happy"
   | "ai.expression.shy"
 ```

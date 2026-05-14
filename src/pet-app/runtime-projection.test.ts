@@ -1,288 +1,326 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from "vitest";
 import {
   createPetRuntimeProjection,
   createPetRuntimeProjectionFromPreferences,
-} from './runtime-projection';
+} from "./runtime-projection";
 
 function getLastItem<T>(items: T[]): T | undefined {
   return items[items.length - 1];
 }
 
-describe('createPetRuntimeProjection', () => {
-  it('projects created free-activity groups into the runtime-facing candidate list', () => {
+describe("createPetRuntimeProjection", () => {
+  it("projects created free-activity groups into the runtime-facing candidate list", () => {
     const projection = createPetRuntimeProjection({
       appearanceSources: {},
       actionEditorActionGroupSettings: {},
       createdActionGroups: [
         {
-          id: 'user-rest-phone',
-          stateGroupId: 'free-activity',
-          visualSlot: 'rest-phone',
+          id: "user-rest-phone",
+          stateGroupId: "free-activity",
+          visualSlot: "rest-phone",
           durationMs: 6400,
-          selectedAppliedActionId: 'soft-breath',
+          selectedAppliedActionId: "soft-breath",
         },
       ],
     });
 
-    expect(projection.freeActivityActionGroups.map((group) => group.id)).toEqual([
-      'rest-phone',
-      'rest-tiptoe',
-      'rest-popsicle',
-      'user-rest-phone',
+    expect(
+      projection.freeActivityActionGroups.map((group) => group.id),
+    ).toEqual([
+      "rest-phone",
+      "rest-tiptoe",
+      "rest-popsicle",
+      "user-rest-phone",
     ]);
-    expect(projection.availableActionGroupModes).toContain('rest-phone');
+    expect(projection.availableActionGroupModes).toContain("rest-phone");
     expect(getLastItem(projection.freeActivityActionGroups)).toMatchObject({
-      id: 'user-rest-phone',
-      source: 'user',
+      id: "user-rest-phone",
+      source: "user",
       editable: {
         durationMs: 6400,
-        selectedAppliedActionId: 'soft-breath',
+        selectedAppliedActionId: "soft-breath",
       },
       summary: {
-        runtimeSelectedAppliedActionId: 'soft-breath',
+        runtimeSelectedAppliedActionId: "soft-breath",
       },
     });
   });
 
-  it('keeps the runtime-facing candidate list unchanged when no created free-activity groups exist', () => {
+  it("keeps the runtime-facing candidate list unchanged when no created free-activity groups exist", () => {
     const projection = createPetRuntimeProjection({
       appearanceSources: {},
       actionEditorActionGroupSettings: {},
       createdActionGroups: [],
     });
 
-    expect(projection.freeActivityActionGroups.map((group) => group.id)).toEqual([
-      'rest-phone',
-      'rest-tiptoe',
-      'rest-popsicle',
-    ]);
+    expect(
+      projection.freeActivityActionGroups.map((group) => group.id),
+    ).toEqual(["rest-phone", "rest-tiptoe", "rest-popsicle"]);
   });
 
-  it('removes built-in free-activity groups from the runtime-facing candidate list', () => {
+  it("removes built-in free-activity groups from the runtime-facing candidate list", () => {
     const projection = createPetRuntimeProjection({
       appearanceSources: {},
       actionEditorActionGroupSettings: {},
       createdActionGroups: [],
-      removedActionEditorActionGroupIds: ['rest-phone'],
+      removedActionEditorActionGroupIds: ["rest-phone"],
     });
 
-    expect(projection.freeActivityActionGroups.map((group) => group.id)).toEqual([
-      'rest-tiptoe',
-      'rest-popsicle',
-    ]);
+    expect(
+      projection.freeActivityActionGroups.map((group) => group.id),
+    ).toEqual(["rest-tiptoe", "rest-popsicle"]);
     expect(projection.selectedAppliedActionIds.idle).toBeNull();
   });
 
-  it('removes built-in non-idle groups from runtime-facing availability', () => {
-    const projection = createPetRuntimeProjection({
-      appearanceSources: {},
-      actionEditorActionGroupSettings: {},
-      createdActionGroups: [],
-      removedActionEditorActionGroupIds: ['feedback-shy', 'expression', 'working', 'idle'],
-    });
-
-    expect(projection.availableActionGroupModes).toContain('idle');
-    expect(projection.availableActionGroupModes).not.toContain('feedback-shy');
-    expect(projection.availableActionGroupModes).not.toContain('expression');
-    expect(projection.availableActionGroupModes).not.toContain('working');
-    expect(projection.selectedAppliedActionIds['feedback-shy']).toBeUndefined();
-    expect(projection.selectedAppliedActionIds.expression).toBeUndefined();
-    expect(projection.selectedAppliedActionIds.working).toBeUndefined();
-    expect(projection.triggerBindings['pet-click.body']).toBeNull();
-  });
-
-  it('projects suite trigger bindings into runtime-facing action tokens', () => {
-    const projection = createPetRuntimeProjection({
-      appearanceSources: {},
-      actionEditorActionGroupSettings: {},
-      createdActionGroups: [],
-      triggerBindings: {
-        'pet-click.head': 'expression-happy',
-        'pet-click.body': null,
-        'context-menu.feedback': 'feedback-phone-call',
-        'scheduler.free-activity': null,
-        'ai.expression.happy': 'expression-happy',
-        'ai.expression.shy': 'feedback-shy',
-      },
-    });
-
-    expect(projection.triggerBindings).toEqual({
-      'pet-click.head': {
-        actionGroupId: 'expression-happy',
-        actionToken: 'expression-happy',
-      },
-      'pet-click.body': null,
-      'context-menu.feedback': {
-        actionGroupId: 'feedback-phone-call',
-        actionToken: 'feedback-phone-call',
-      },
-      'scheduler.free-activity': null,
-      'ai.expression.happy': {
-        actionGroupId: 'expression-happy',
-        actionToken: 'expression-happy',
-      },
-      'ai.expression.shy': {
-        actionGroupId: 'feedback-shy',
-        actionToken: 'feedback-shy',
-      },
-    });
-  });
-
-  it('projects trigger bindings that point to deleted action groups as no response', () => {
-    const projection = createPetRuntimeProjection({
-      appearanceSources: {},
-      actionEditorActionGroupSettings: {},
-      createdActionGroups: [],
-      removedActionEditorActionGroupIds: ['feedback-head-pat'],
-      triggerBindings: {
-        'pet-click.head': 'feedback-head-pat',
-        'pet-click.body': 'feedback-shy',
-        'context-menu.feedback': 'feedback-phone-call',
-        'scheduler.free-activity': null,
-        'ai.expression.happy': 'expression-happy',
-        'ai.expression.shy': 'feedback-shy',
-      },
-    });
-
-    expect(projection.triggerBindings['pet-click.head']).toBeNull();
-    expect(projection.triggerBindings['pet-click.body']).toEqual({
-      actionGroupId: 'feedback-shy',
-      actionToken: 'feedback-shy',
-    });
-    expect(projection.triggerBindings['ai.expression.happy']).toEqual({
-      actionGroupId: 'expression-happy',
-      actionToken: 'expression-happy',
-    });
-  });
-
-  it('keeps custom action group ids while projecting their runtime action token', () => {
-    const projection = createPetRuntimeProjection({
-      appearanceSources: {},
-      actionEditorActionGroupSettings: {},
-      createdActionGroups: [
-        {
-          id: 'user-rest-phone',
-          stateGroupId: 'free-activity',
-          visualSlot: 'rest-phone',
-          durationMs: 6400,
-          selectedAppliedActionId: 'soft-breath',
-        },
-      ],
-      triggerBindings: {
-        'pet-click.head': 'feedback-head-pat',
-        'pet-click.body': 'feedback-shy',
-        'context-menu.feedback': 'feedback-phone-call',
-        'scheduler.free-activity': 'user-rest-phone',
-        'ai.expression.happy': 'expression-happy',
-        'ai.expression.shy': 'feedback-shy',
-      },
-    });
-
-    expect(projection.triggerBindings['scheduler.free-activity']).toEqual({
-      actionGroupId: 'user-rest-phone',
-      actionToken: 'rest-phone',
-    });
-  });
-
-  it('projects runtime availability from suite-owned action groups when present', () => {
-    const projection = createPetRuntimeProjection({
-      appearanceSources: {},
-      actionEditorActionGroupSettings: {},
-      actionGroups: [
-        {
-          id: 'idle',
-          stateGroupId: 'idle',
-          visualSlot: 'idle',
-          durationMs: 5_000,
-          selectedAppliedActionId: null,
-        },
-        {
-          id: 'feedback-shy',
-          stateGroupId: 'user-feedback',
-          visualSlot: 'feedback-shy',
-          durationMs: 7_000,
-          selectedAppliedActionId: 'panic-shake',
-        },
-      ],
-      createdActionGroups: [],
-      removedActionEditorActionGroupIds: ['feedback-shy'],
-    });
-
-    expect(projection.availableActionGroupModes).toEqual(['idle', 'feedback-shy']);
-    expect(projection.selectedAppliedActionIds['feedback-shy']).toBe('panic-shake');
-  });
-
-  it('projects an empty free-activity candidate list when all built-in groups are removed', () => {
+  it("removes built-in non-idle groups from runtime-facing availability", () => {
     const projection = createPetRuntimeProjection({
       appearanceSources: {},
       actionEditorActionGroupSettings: {},
       createdActionGroups: [],
       removedActionEditorActionGroupIds: [
-        'rest-phone',
-        'rest-tiptoe',
-        'rest-popsicle',
+        "feedback-shy",
+        "expression",
+        "working",
+        "idle",
+      ],
+    });
+
+    expect(projection.availableActionGroupModes).toContain("idle");
+    expect(projection.availableActionGroupModes).not.toContain("feedback-shy");
+    expect(projection.availableActionGroupModes).not.toContain("expression");
+    expect(projection.availableActionGroupModes).not.toContain("working");
+    expect(projection.selectedAppliedActionIds["feedback-shy"]).toBeUndefined();
+    expect(projection.selectedAppliedActionIds.expression).toBeUndefined();
+    expect(projection.selectedAppliedActionIds.working).toBeUndefined();
+    expect(projection.triggerBindings["pet-click.body"]).toBeNull();
+  });
+
+  it("projects suite trigger bindings into runtime-facing action tokens", () => {
+    const projection = createPetRuntimeProjection({
+      appearanceSources: {},
+      actionEditorActionGroupSettings: {},
+      createdActionGroups: [],
+      triggerBindings: {
+        "pet-click.head": "expression-happy",
+        "pet-click.body": null,
+        "context-menu.feedback": "feedback-phone-call",
+        "scheduler.free-activity": null,
+        "ai.action.expression": "expression",
+        "ai.action.expression-singing": "expression-singing",
+        "ai.action.expression-crying": "expression-crying",
+        "ai.action.expression-angry": "expression-angry",
+        "ai.expression.happy": "expression-happy",
+        "ai.expression.shy": "feedback-shy",
+      },
+    });
+
+    expect(projection.triggerBindings).toEqual({
+      "pet-click.head": {
+        actionGroupId: "expression-happy",
+        actionToken: "expression-happy",
+      },
+      "pet-click.body": null,
+      "context-menu.feedback": {
+        actionGroupId: "feedback-phone-call",
+        actionToken: "feedback-phone-call",
+      },
+      "scheduler.free-activity": null,
+      "ai.action.expression": {
+        actionGroupId: "expression",
+        actionToken: "expression",
+      },
+      "ai.action.expression-singing": {
+        actionGroupId: "expression-singing",
+        actionToken: "expression-singing",
+      },
+      "ai.action.expression-crying": {
+        actionGroupId: "expression-crying",
+        actionToken: "expression-crying",
+      },
+      "ai.action.expression-angry": {
+        actionGroupId: "expression-angry",
+        actionToken: "expression-angry",
+      },
+      "ai.expression.happy": {
+        actionGroupId: "expression-happy",
+        actionToken: "expression-happy",
+      },
+      "ai.expression.shy": {
+        actionGroupId: "feedback-shy",
+        actionToken: "feedback-shy",
+      },
+    });
+  });
+
+  it("projects trigger bindings that point to deleted action groups as no response", () => {
+    const projection = createPetRuntimeProjection({
+      appearanceSources: {},
+      actionEditorActionGroupSettings: {},
+      createdActionGroups: [],
+      removedActionEditorActionGroupIds: ["feedback-head-pat"],
+      triggerBindings: {
+        "pet-click.head": "feedback-head-pat",
+        "pet-click.body": "feedback-shy",
+        "context-menu.feedback": "feedback-phone-call",
+        "scheduler.free-activity": null,
+        "ai.action.expression": "expression",
+        "ai.action.expression-singing": "expression-singing",
+        "ai.action.expression-crying": "expression-crying",
+        "ai.action.expression-angry": "expression-angry",
+        "ai.expression.happy": "expression-happy",
+        "ai.expression.shy": "feedback-shy",
+      },
+    });
+
+    expect(projection.triggerBindings["pet-click.head"]).toBeNull();
+    expect(projection.triggerBindings["pet-click.body"]).toEqual({
+      actionGroupId: "feedback-shy",
+      actionToken: "feedback-shy",
+    });
+    expect(projection.triggerBindings["ai.expression.happy"]).toEqual({
+      actionGroupId: "expression-happy",
+      actionToken: "expression-happy",
+    });
+  });
+
+  it("keeps custom action group ids while projecting their runtime action token", () => {
+    const projection = createPetRuntimeProjection({
+      appearanceSources: {},
+      actionEditorActionGroupSettings: {},
+      createdActionGroups: [
+        {
+          id: "user-rest-phone",
+          stateGroupId: "free-activity",
+          visualSlot: "rest-phone",
+          durationMs: 6400,
+          selectedAppliedActionId: "soft-breath",
+        },
+      ],
+      triggerBindings: {
+        "pet-click.head": "feedback-head-pat",
+        "pet-click.body": "feedback-shy",
+        "context-menu.feedback": "feedback-phone-call",
+        "scheduler.free-activity": "user-rest-phone",
+        "ai.action.expression": "expression",
+        "ai.action.expression-singing": "expression-singing",
+        "ai.action.expression-crying": "expression-crying",
+        "ai.action.expression-angry": "expression-angry",
+        "ai.expression.happy": "expression-happy",
+        "ai.expression.shy": "feedback-shy",
+      },
+    });
+
+    expect(projection.triggerBindings["scheduler.free-activity"]).toEqual({
+      actionGroupId: "user-rest-phone",
+      actionToken: "rest-phone",
+    });
+  });
+
+  it("projects runtime availability from suite-owned action groups when present", () => {
+    const projection = createPetRuntimeProjection({
+      appearanceSources: {},
+      actionEditorActionGroupSettings: {},
+      actionGroups: [
+        {
+          id: "idle",
+          stateGroupId: "idle",
+          visualSlot: "idle",
+          durationMs: 5_000,
+          selectedAppliedActionId: null,
+        },
+        {
+          id: "feedback-shy",
+          stateGroupId: "user-feedback",
+          visualSlot: "feedback-shy",
+          durationMs: 7_000,
+          selectedAppliedActionId: "panic-shake",
+        },
+      ],
+      createdActionGroups: [],
+      removedActionEditorActionGroupIds: ["feedback-shy"],
+    });
+
+    expect(projection.availableActionGroupModes).toEqual([
+      "idle",
+      "feedback-shy",
+    ]);
+    expect(projection.selectedAppliedActionIds["feedback-shy"]).toBe(
+      "panic-shake",
+    );
+  });
+
+  it("projects an empty free-activity candidate list when all built-in groups are removed", () => {
+    const projection = createPetRuntimeProjection({
+      appearanceSources: {},
+      actionEditorActionGroupSettings: {},
+      createdActionGroups: [],
+      removedActionEditorActionGroupIds: [
+        "rest-phone",
+        "rest-tiptoe",
+        "rest-popsicle",
       ],
     });
 
     expect(projection.freeActivityActionGroups).toEqual([]);
   });
 
-  it('derives runtime selected action ids from the actionEditor summary instead of raw editable selections', () => {
+  it("derives runtime selected action ids from the actionEditor summary instead of raw editable selections", () => {
     const projection = createPetRuntimeProjection({
       appearanceSources: {},
       actionEditorActionGroupSettings: {
-        'feedback-shy': {
+        "feedback-shy": {
           durationMs: 7000,
-          selectedAppliedActionId: 'panic-shake',
+          selectedAppliedActionId: "panic-shake",
         },
       },
       createdActionGroups: [],
     });
 
     expect(projection.selectedAppliedActionIds.idle).toBeNull();
-    expect(projection.selectedAppliedActionIds['feedback-shy']).toBe('panic-shake');
-    expect(projection.selectedAppliedActionIds['rest-phone']).toBe('paw-tap');
+    expect(projection.selectedAppliedActionIds["feedback-shy"]).toBe(
+      "panic-shake",
+    );
+    expect(projection.selectedAppliedActionIds["rest-phone"]).toBe("paw-tap");
   });
-
 });
 
-describe('createPetRuntimeProjectionFromPreferences', () => {
-  it('adapts preference fields into the runtime projection input', () => {
+describe("createPetRuntimeProjectionFromPreferences", () => {
+  it("adapts preference fields into the runtime projection input", () => {
     const preferences: Parameters<
       typeof createPetRuntimeProjectionFromPreferences
     >[0] = {
       appearanceSources: {
-        'feedback-shy': '/custom-shy.webp',
+        "feedback-shy": "/custom-shy.webp",
       },
       actionEditorActionGroupSettings: {
-        'feedback-shy': {
+        "feedback-shy": {
           durationMs: 7000,
-          selectedAppliedActionId: 'panic-shake',
+          selectedAppliedActionId: "panic-shake",
         },
       },
       actionGroups: [
         {
-          id: 'idle',
-          stateGroupId: 'idle',
-          visualSlot: 'idle',
+          id: "idle",
+          stateGroupId: "idle",
+          visualSlot: "idle",
           durationMs: 5_000,
           selectedAppliedActionId: null,
         },
         {
-          id: 'feedback-shy',
-          stateGroupId: 'user-feedback',
-          visualSlot: 'feedback-shy',
+          id: "feedback-shy",
+          stateGroupId: "user-feedback",
+          visualSlot: "feedback-shy",
           durationMs: 7_000,
-          selectedAppliedActionId: 'panic-shake',
+          selectedAppliedActionId: "panic-shake",
         },
       ],
       createdActionGroups: [
         {
-          id: 'user-rest-phone',
-          stateGroupId: 'free-activity',
-          visualSlot: 'rest-phone',
+          id: "user-rest-phone",
+          stateGroupId: "free-activity",
+          visualSlot: "rest-phone",
           durationMs: 6400,
-          selectedAppliedActionId: 'soft-breath',
+          selectedAppliedActionId: "soft-breath",
         },
       ],
       removedActionEditorActionGroupIds: undefined,

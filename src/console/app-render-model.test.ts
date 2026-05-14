@@ -86,6 +86,8 @@ describe("console app render model", () => {
 		expect(model.removedActionEditorActionGroupIds).toEqual([]);
 		expect(model.aiSettings.modelId).toBe("active-model");
 		expect(model.aiSettingsFormDraft.modelId).toBe("draft-model");
+		expect(model.aiSettingsFormMode).toBe("closed");
+		expect(model.aiSettingsEditingConfigurationId).toBeNull();
 		expect(model.aiModelOptions).toContain("openai/gpt-5.5");
 		expect(model.activeConfigurationId).toBe(activeConfiguration.id);
 		expect(model.aiConfigurations).toEqual(

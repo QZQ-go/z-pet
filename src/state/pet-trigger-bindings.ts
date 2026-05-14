@@ -1,25 +1,34 @@
 export const PET_TRIGGER_TOKENS = [
-  'pet-click.head',
-  'pet-click.body',
-  'context-menu.feedback',
-  'scheduler.free-activity',
-  'ai.expression.happy',
-  'ai.expression.shy',
+  "pet-click.head",
+  "pet-click.body",
+  "context-menu.feedback",
+  "scheduler.free-activity",
+  "ai.action.expression",
+  "ai.action.expression-singing",
+  "ai.action.expression-crying",
+  "ai.action.expression-angry",
+  "ai.expression.happy",
+  "ai.expression.shy",
 ] as const;
 
-export type PetTriggerToken = typeof PET_TRIGGER_TOKENS[number];
+export type PetTriggerToken = (typeof PET_TRIGGER_TOKENS)[number];
 
 export type PetTriggerBindings = Record<PetTriggerToken, string | null>;
 
-export const SCHEDULER_FREE_ACTIVITY_POOL_BINDING_ID = 'scheduler.free-activity.pool';
+export const SCHEDULER_FREE_ACTIVITY_POOL_BINDING_ID =
+  "scheduler.free-activity.pool";
 
 export const DEFAULT_PET_TRIGGER_BINDINGS: PetTriggerBindings = {
-  'pet-click.head': 'feedback-head-pat',
-  'pet-click.body': 'feedback-shy',
-  'context-menu.feedback': 'feedback-phone-call',
-  'scheduler.free-activity': SCHEDULER_FREE_ACTIVITY_POOL_BINDING_ID,
-  'ai.expression.happy': 'expression-happy',
-  'ai.expression.shy': 'feedback-shy',
+  "pet-click.head": "feedback-head-pat",
+  "pet-click.body": "feedback-shy",
+  "context-menu.feedback": "feedback-phone-call",
+  "scheduler.free-activity": SCHEDULER_FREE_ACTIVITY_POOL_BINDING_ID,
+  "ai.action.expression": "expression",
+  "ai.action.expression-singing": "expression-singing",
+  "ai.action.expression-crying": "expression-crying",
+  "ai.action.expression-angry": "expression-angry",
+  "ai.expression.happy": "expression-happy",
+  "ai.expression.shy": "feedback-shy",
 };
 
 export function clonePetTriggerBindings(
@@ -34,8 +43,8 @@ function isSafeActionGroupId(value: string): boolean {
   return (
     normalizedValue.length > 0 &&
     normalizedValue.length <= 128 &&
-    !normalizedValue.includes('://') &&
-    !normalizedValue.includes('..') &&
+    !normalizedValue.includes("://") &&
+    !normalizedValue.includes("..") &&
     /^[A-Za-z0-9][A-Za-z0-9._:-]*$/.test(normalizedValue)
   );
 }
@@ -45,7 +54,7 @@ export function sanitizePetTriggerBindings(
   fallback: PetTriggerBindings = DEFAULT_PET_TRIGGER_BINDINGS,
 ): PetTriggerBindings {
   const candidate =
-    typeof value === 'object' && value !== null
+    typeof value === "object" && value !== null
       ? (value as Partial<Record<PetTriggerToken, unknown>>)
       : {};
 
@@ -57,7 +66,10 @@ export function sanitizePetTriggerBindings(
       return bindings;
     }
 
-    if (typeof actionGroupId === 'string' && isSafeActionGroupId(actionGroupId)) {
+    if (
+      typeof actionGroupId === "string" &&
+      isSafeActionGroupId(actionGroupId)
+    ) {
       bindings[token] = actionGroupId.trim();
       return bindings;
     }

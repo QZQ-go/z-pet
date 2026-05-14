@@ -1,13 +1,16 @@
 import {
 	type AiConnectionDiagnostic,
+	getAiConnectionEndpointKind,
 	redactAiConnectionBaseURL,
 } from "../ai/ai-connection-diagnostic";
 import type { AiCredentialStore } from "../ai/ai-credential-store";
 import { listAiProviders } from "../ai/ai-provider-registry";
+import { resolveAiModelRoute } from "../ai/ai-model-routing";
 import type {
 	AiSettingsConfiguration,
 	AiSettingsSnapshot,
 } from "../ai/ai-settings-store";
+import type { ConsoleAiSettingsFormMode } from "./ai-settings-state";
 import { escapeHtml } from "./rendering";
 
 function formatAiConnectionDiagnosticTitle(
@@ -85,33 +88,31 @@ function renderAiConfigurationCard({
 	const isActive = configuration.id === activeConfigurationId;
 	const baseURLCopy = configuration.baseURL ?? "默认 provider endpoint";
 	const escapedConfigurationId = escapeHtml(configuration.id);
+	const route = resolveAiModelRoute(configuration.providerId, configuration.modelId);
 
 	return `
-		<div class="pet-console-section__summary" data-ai-configuration-card="${escapedConfigurationId}">
-			<div class="pet-console-section__header">
-				<div class="pet-console-section__heading">
-					<p class="pet-console-section__eyebrow">${escapeHtml(configuration.providerId)}</p>
-					<h3>${escapeHtml(providerName)}</h3>
-					<p>${escapeHtml(configuration.modelId)}</p>
+		<div class="pet-ai-config-card" data-ai-configuration-card="${escapedConfigurationId}" data-ai-configuration-active="${isActive ? "true" : "false"}">
+			<div class="pet-ai-config-card__main">
+				<div class="pet-ai-config-card__title-row">
+					<span class="pet-ai-provider-mark" aria-hidden="true">${escapeHtml(providerName.slice(0, 1).toUpperCase())}</span>
+					<div class="pet-ai-config-card__title">
+						<p class="pet-console-section__eyebrow">${escapeHtml(configuration.providerId)}</p>
+						<h3>${escapeHtml(providerName)}</h3>
+					</div>
 				</div>
+				<div class="pet-ai-config-card__meta">
+					<span>${escapeHtml(configuration.modelId)}</span>
+					<span>${escapeHtml(route.endpointKind)}</span>
+					<span>${escapeHtml(baseURLCopy)}</span>
+				</div>
+			</div>
+			<div class="pet-ai-config-card__status">
 				<span class="pet-console-suite-hero__status">${isActive ? "使用中" : credentialLabel}</span>
+				<span>${route.toolCalls ? "Tool calls" : "Text stream"}</span>
 			</div>
-			<div class="pet-console-summary-grid">
-				<div class="pet-console-summary-row" data-console-summary-row>
-					<span>Model</span>
-					<strong>${escapeHtml(configuration.modelId)}</strong>
-				</div>
-				<div class="pet-console-summary-row" data-console-summary-row>
-					<span>Base URL</span>
-					<strong>${escapeHtml(baseURLCopy)}</strong>
-				</div>
-				<div class="pet-console-summary-row" data-console-summary-row>
-					<span>Credential</span>
-					<strong>${escapeHtml(credentialLabel)}</strong>
-				</div>
-			</div>
-			<div class="pet-console-toolbar">
+			<div class="pet-ai-config-card__actions">
 				<button class="pet-console-button ${isActive ? "pet-console-button--ghost" : "pet-console-button--primary"}" type="button" data-ai-configuration-activate="${escapedConfigurationId}" ${isActive ? "disabled" : ""}>激活使用</button>
+				<button class="pet-console-button pet-console-button--ghost" type="button" data-ai-configuration-edit="${escapedConfigurationId}">编辑</button>
 				<button class="pet-console-button pet-console-button--ghost" type="button" data-ai-configuration-delete="${escapedConfigurationId}">删除配置</button>
 				<button class="pet-console-button pet-console-button--ghost" type="button" data-ai-configuration-test="${escapedConfigurationId}" ${isTestingAiConnection ? "disabled" : ""}>${isTestingAiConnection ? "测试中…" : "测试链接"}</button>
 			</div>
@@ -119,31 +120,24 @@ function renderAiConfigurationCard({
 	`.trim();
 }
 
-export function renderAiSettingsPanel({
+function renderAiSettingsFormDialog({
 	aiSettings,
 	aiModelOptions,
-	aiConfigurations,
-	activeConfigurationId,
-	aiCredentialStore,
-	aiConnectionDiagnostic,
-	isTestingAiConnection,
+	aiSettingsFormMode,
+	aiSettingsEditingConfigurationId,
 }: {
 	aiSettings: AiSettingsSnapshot;
 	aiModelOptions: readonly string[];
-	aiConfigurations: AiSettingsConfiguration[];
-	activeConfigurationId: string | null;
-	aiCredentialStore: AiCredentialStore;
-	aiConnectionDiagnostic: AiConnectionDiagnostic | null;
-	isTestingAiConnection: boolean;
+	aiSettingsFormMode: ConsoleAiSettingsFormMode;
+	aiSettingsEditingConfigurationId: string | null;
 }): string {
+	if (aiSettingsFormMode === "closed") {
+		return "";
+	}
+
 	const provider = listAiProviders().find(
 		(candidate) => candidate.id === aiSettings.providerId,
 	);
-	const credentialStatus = aiCredentialStore.getCredentialStatus(
-		aiSettings.providerId,
-	).status;
-	const credentialLabel =
-		credentialStatus === "configured" ? "已保存本机 key" : "缺少本机 key";
 	const escapedModelId = escapeHtml(aiSettings.modelId);
 	const escapedBaseURL = escapeHtml(aiSettings.baseURL ?? "");
 	const modelOptionsListId = `console-ai-model-options-${provider?.id ?? aiSettings.providerId}`;
@@ -159,14 +153,174 @@ export function renderAiSettingsPanel({
 		.join("");
 	const modelHintCopy =
 		provider?.id === "opencode-go"
-			? "推荐从 kimi-k2.6、deepseek-v4-pro、deepseek-v4-flash、qwen3.6-plus 或 minimax-m2.7 开始；协议会按模型自动分流。"
+			? "常用预设：kimi-k2.6、deepseek-v4-pro、deepseek-v4-flash、qwen3.6-plus、minimax-m2.7、glm-5.1。"
 			: provider?.recommendedModelIds.length
 				? `推荐模型：${provider.recommendedModelIds.join(" / ")}`
-				: "模型默认值跟随 provider。";
+				: "模型默认值跟随 provider catalog。";
 	const providerRequiresBaseUrl = provider?.requiresBaseUrl ?? false;
 	const envVarCopy = provider?.credentialEnvVars.length
 		? provider.credentialEnvVars.join(" / ")
 		: "OpenAI-compatible 可以只保存本机 key，或由 endpoint 自行处理认证。";
+	const route = resolveAiModelRoute(aiSettings.providerId, aiSettings.modelId);
+	const endpointKind = getAiConnectionEndpointKind(
+		aiSettings.providerId,
+		aiSettings.modelId,
+	);
+	const dialogTitle =
+		aiSettingsFormMode === "edit" ? "编辑 AI 配置" : "新建 AI 配置";
+	const editingAttribute = aiSettingsEditingConfigurationId
+		? ` data-ai-editing-configuration="${escapeHtml(aiSettingsEditingConfigurationId)}"`
+		: "";
+
+	return `
+		<div class="pet-ai-config-modal" data-ai-settings-dialog${editingAttribute}>
+			<button class="pet-ai-config-modal__scrim" type="button" aria-label="关闭 AI 配置表单" data-ai-settings-form-cancel></button>
+			<form class="pet-ai-config-dialog" data-ai-settings-form>
+				<div class="pet-ai-config-dialog__topbar">
+					<div>
+						<p class="pet-console-section__eyebrow">AI Provider</p>
+						<h3>${dialogTitle}</h3>
+					</div>
+					<button class="pet-ai-config-dialog__close" type="button" aria-label="关闭" data-ai-settings-form-cancel>×</button>
+				</div>
+				<div class="pet-ai-config-dialog__body">
+					<section class="pet-ai-config-form-section">
+						<h4>基础服务商参数配置</h4>
+						<div class="pet-ai-config-form-table">
+							<label class="pet-ai-config-form-row" for="console-ai-provider">
+								<span class="pet-ai-config-form-row__label">服务商名称 *</span>
+								<span class="pet-ai-config-form-row__control">
+									<select id="console-ai-provider" class="pet-console-select" data-ai-setting="providerId">
+										${providerOptions}
+									</select>
+								</span>
+							</label>
+							<label class="pet-ai-config-form-row" for="console-ai-auth-mode">
+								<span class="pet-ai-config-form-row__label">认证方式</span>
+								<span class="pet-ai-config-form-row__control">
+									<select id="console-ai-auth-mode" class="pet-console-select" data-ai-auth-mode disabled>
+										<option>API Key</option>
+									</select>
+								</span>
+							</label>
+							<label class="pet-ai-config-form-row" for="console-ai-api-key">
+								<span class="pet-ai-config-form-row__label">API 密钥 *</span>
+								<span class="pet-ai-config-form-row__control">
+									<input id="console-ai-api-key" class="pet-console-text-input" data-ai-credential-input type="password" autocomplete="off" placeholder="输入您的 API Key" />
+									<small>Env: ${escapeHtml(envVarCopy)}</small>
+								</span>
+							</label>
+							<div class="pet-ai-config-form-row" data-ai-api-address-row>
+								<span class="pet-ai-config-form-row__label">API 地址</span>
+								<span class="pet-ai-config-form-row__control pet-ai-config-endpoint-stack">
+									${
+										providerRequiresBaseUrl
+											? `<input id="console-ai-base-url" class="pet-console-text-input" data-ai-setting="baseURL" data-ai-base-url-field type="url" value="${escapedBaseURL}" placeholder="https://api.wecodemaster.com/v1" />`
+											: `<input class="pet-console-text-input" value="${escapeHtml(provider?.displayName ?? aiSettings.providerId)} 默认 endpoint" disabled />`
+									}
+									<output>${escapeHtml(endpointKind)}</output>
+								</span>
+							</div>
+							<label class="pet-ai-config-form-row" for="console-ai-request-format">
+								<span class="pet-ai-config-form-row__label">请求格式</span>
+								<span class="pet-ai-config-form-row__control">
+									<select id="console-ai-request-format" class="pet-console-select" data-ai-request-format disabled>
+										<option>${escapeHtml(route.endpointKind === "sdk-adapter" ? "AI SDK adapter" : route.endpointKind)}</option>
+									</select>
+								</span>
+							</label>
+							<label class="pet-ai-config-form-row" for="console-ai-model">
+								<span class="pet-ai-config-form-row__label">选择模型 *</span>
+								<span class="pet-ai-config-form-row__control">
+									<input id="console-ai-model" class="pet-console-text-input" data-ai-setting="modelId" list="${escapeHtml(modelOptionsListId)}" type="text" value="${escapedModelId}" placeholder="provider/model 或 model id" />
+									<datalist id="${escapeHtml(modelOptionsListId)}">${modelOptions}</datalist>
+									<small>${escapeHtml(modelHintCopy)}</small>
+								</span>
+							</label>
+							<div class="pet-ai-config-model-box">
+								<div class="pet-ai-config-model-box__header">
+									<strong>${escapedModelId}</strong>
+									<span>${route.toolCalls ? "支持动作建议" : "文本聊天"}</span>
+								</div>
+								<div class="pet-ai-config-model-grid">
+									<label class="pet-ai-config-mini-field">
+										<span>模型分类</span>
+										<select class="pet-console-select" data-ai-model-kind disabled>
+											<option>文本</option>
+										</select>
+									</label>
+									<label class="pet-ai-config-mini-field">
+										<span>上下文窗口大小</span>
+										<input class="pet-console-text-input" data-ai-context-window type="number" value="200000" min="1" step="1000" disabled />
+									</label>
+									<label class="pet-ai-config-mini-field">
+										<span>最大输出 Tokens</span>
+										<input class="pet-console-text-input" data-ai-output-tokens type="number" value="32000" min="1" step="100" disabled />
+									</label>
+									<label class="pet-ai-config-mini-field">
+										<span>推理模式</span>
+										<select class="pet-console-select" data-ai-reasoning-mode disabled>
+											<option>API 默认</option>
+										</select>
+									</label>
+								</div>
+							</div>
+						</div>
+					</section>
+					<section class="pet-ai-config-form-section pet-ai-config-form-section--advanced">
+						<div>
+							<h4>高级设置</h4>
+							<p>高级参数当前跟随 provider adapter，避免把尚未接入运行时的值写入普通设置。</p>
+						</div>
+						<span class="pet-console-suite-hero__status">API 默认</span>
+					</section>
+				</div>
+				<div class="pet-ai-config-dialog__footer">
+					<button class="pet-console-button pet-console-button--ghost" type="button" data-ai-settings-form-cancel>取消</button>
+					<button class="pet-console-button pet-console-button--primary" type="submit" data-ai-configuration-save>保存</button>
+				</div>
+			</form>
+		</div>
+	`.trim();
+}
+
+export function renderAiSettingsPanel({
+	activeAiSettings,
+	aiSettings,
+	aiSettingsFormMode,
+	aiSettingsEditingConfigurationId,
+	aiModelOptions,
+	aiConfigurations,
+	activeConfigurationId,
+	aiCredentialStore,
+	aiConnectionDiagnostic,
+	isTestingAiConnection,
+}: {
+	activeAiSettings: AiSettingsSnapshot;
+	aiSettings: AiSettingsSnapshot;
+	aiSettingsFormMode: ConsoleAiSettingsFormMode;
+	aiSettingsEditingConfigurationId: string | null;
+	aiModelOptions: readonly string[];
+	aiConfigurations: AiSettingsConfiguration[];
+	activeConfigurationId: string | null;
+	aiCredentialStore: AiCredentialStore;
+	aiConnectionDiagnostic: AiConnectionDiagnostic | null;
+	isTestingAiConnection: boolean;
+}): string {
+	const activeProvider = listAiProviders().find(
+		(candidate) => candidate.id === activeAiSettings.providerId,
+	);
+	const credentialStatus = aiCredentialStore.getCredentialStatus(
+		activeAiSettings.providerId,
+	).status;
+	const credentialLabel =
+		credentialStatus === "configured" ? "已保存本机 key" : "缺少本机 key";
+	const activeRoute = resolveAiModelRoute(
+		activeAiSettings.providerId,
+		activeAiSettings.modelId,
+	);
+	const activeBaseURLCopy =
+		activeAiSettings.baseURL ?? "默认 provider endpoint";
 	const configurationCards =
 		aiConfigurations.length > 0
 			? aiConfigurations
@@ -180,9 +334,9 @@ export function renderAiSettingsPanel({
 					)
 					.join("")
 			: `
-			<div class="pet-console-section__summary" data-ai-configuration-empty>
+			<div class="pet-ai-config-empty" data-ai-configuration-empty>
 				<p><strong>还没有保存的 AI 配置</strong></p>
-				<p>填写上方 4 个项目并点击“保存配置”后，这里会出现可激活、删除和测试链接的配置卡片。</p>
+				<p>点击“新建配置”后填写服务商、认证、API 地址和模型；保存后这里会出现可激活、编辑、删除和测试连接的配置。</p>
 			</div>
 		`.trim();
 
@@ -192,59 +346,43 @@ export function renderAiSettingsPanel({
 				<div class="pet-console-section__heading">
 					<p class="pet-console-section__eyebrow">AI</p>
 					<h2>AI 设置</h2>
-					<p class="pet-console-section__caption">默认配置仍是 WeCode / OpenAI-compatible；现在也支持 OpenCode Go，并会按模型自动分发到合适的协议适配层。</p>
+					<p class="pet-console-section__caption">AI 设置只展示本机 provider 配置；新增或编辑会打开独立表单，凭据仍保存到本机 credential store。</p>
 				</div>
-				<span class="pet-console-suite-hero__status" data-ai-credential-status>${credentialLabel}</span>
-			</div>
-			<div class="pet-console-slider-grid" data-ai-settings-form>
-				<label class="pet-console-field" for="console-ai-provider">
-					<div class="pet-console-field__header">
-						<span class="pet-console-field__title">Provider</span>
-					</div>
-					<select id="console-ai-provider" class="pet-console-select" data-ai-setting="providerId">
-						${providerOptions}
-					</select>
-					<span class="pet-console-field__hint">默认选择 WeCode / OpenAI-compatible endpoint；如需直连其他厂商可切换 provider。</span>
-				</label>
-				<label class="pet-console-field" for="console-ai-model">
-					<div class="pet-console-field__header">
-						<span class="pet-console-field__title">Model</span>
-					</div>
-					<input id="console-ai-model" class="pet-console-text-input" data-ai-setting="modelId" list="${escapeHtml(modelOptionsListId)}" type="text" value="${escapedModelId}" placeholder="provider/model 或 model id" />
-					<datalist id="${escapeHtml(modelOptionsListId)}">${modelOptions}</datalist>
-					<span class="pet-console-field__hint">${escapeHtml(modelHintCopy)}</span>
-				</label>
-				${
-					providerRequiresBaseUrl
-						? `
-						<label class="pet-console-field" for="console-ai-base-url" data-ai-base-url-field>
-							<div class="pet-console-field__header">
-								<span class="pet-console-field__title">Base URL</span>
-							</div>
-							<input id="console-ai-base-url" class="pet-console-text-input" data-ai-setting="baseURL" type="url" value="${escapedBaseURL}" placeholder="https://api.wecodemaster.com/v1" />
-							<span class="pet-console-field__hint">默认 endpoint 为 https://api.wecodemaster.com/v1；仅 OpenAI-compatible provider 会使用。</span>
-						</label>
-					`.trim()
-						: ""
-				}
-				<label class="pet-console-field" for="console-ai-api-key">
-					<div class="pet-console-field__header">
-						<span class="pet-console-field__title">API key</span>
-					</div>
-					<input id="console-ai-api-key" class="pet-console-text-input" data-ai-credential-input type="password" autocomplete="off" placeholder="粘贴本机 API key" />
-					<span class="pet-console-field__hint">Env: ${escapeHtml(envVarCopy)}</span>
-				</label>
-			</div>
-			<div class="pet-console-section__summary" data-ai-settings-summary>
-				<p>API key 默认保存在本机 ~/.zpet/credentials.json，不会触发系统钥匙串授权；该文件仍包含敏感明文，请勿分享。</p>
 				<div class="pet-console-toolbar">
-					<button class="pet-console-button pet-console-button--primary" type="button" data-ai-configuration-save>保存配置</button>
+					<button class="pet-console-button pet-console-button--primary" type="button" data-ai-settings-form-open="create">新建配置</button>
 				</div>
 			</div>
-			<div data-ai-configuration-list>
+			<div class="pet-ai-active-summary" data-ai-settings-summary>
+				<div>
+					<p class="pet-console-section__eyebrow">Default Connection</p>
+					<h3>${escapeHtml(activeProvider?.displayName ?? activeAiSettings.providerId)}</h3>
+					<p>${escapeHtml(activeAiSettings.providerId)} / ${escapeHtml(activeAiSettings.modelId)}</p>
+				</div>
+				<div class="pet-ai-active-summary__grid">
+					<div>
+						<span>Endpoint</span>
+						<strong>${escapeHtml(activeRoute.endpointKind)}</strong>
+					</div>
+					<div>
+						<span>Base URL</span>
+						<strong>${escapeHtml(activeBaseURLCopy)}</strong>
+					</div>
+					<div>
+						<span>Credential</span>
+						<strong data-ai-credential-status>${credentialLabel}</strong>
+					</div>
+				</div>
+			</div>
+			<div class="pet-ai-config-list" data-ai-configuration-list>
 				${configurationCards}
 			</div>
 			${renderAiConnectionDiagnostic(aiConnectionDiagnostic)}
+			${renderAiSettingsFormDialog({
+				aiSettings,
+				aiModelOptions,
+				aiSettingsFormMode,
+				aiSettingsEditingConfigurationId,
+			})}
 		</section>
 	`.trim();
 }

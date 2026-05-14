@@ -12,6 +12,7 @@ import {
 	createTestAppearance,
 	getAiModelOptionValues,
 	openAiPanel,
+	openAiSettingsForm,
 } from "./test-helpers";
 
 const { createPetConsoleToastControllerMock, toastControllerShowMock } =
@@ -68,6 +69,9 @@ describe("ai-settings-panel", () => {
 			root.querySelector("[data-ai-credential-status]")?.textContent,
 		).toContain("已保存本机 key");
 
+		expect(root.querySelector("[data-ai-settings-dialog]")).toBeNull();
+		openAiSettingsForm(root);
+
 		const providerSelect = root.querySelector<HTMLSelectElement>(
 			'[data-ai-setting="providerId"]',
 		);
@@ -101,7 +105,7 @@ describe("ai-settings-panel", () => {
 		expect(
 			root.querySelector('[data-ai-credential-action="delete"]'),
 		).toBeNull();
-		expect(saveConfigAction.textContent).toContain("保存配置");
+		expect(saveConfigAction.textContent).toContain("保存");
 
 		providerSelect.value = "anthropic";
 		providerSelect.dispatchEvent(new Event("change", { bubbles: true }));
@@ -151,6 +155,7 @@ describe("ai-settings-panel", () => {
 		});
 
 		openAiPanel(root);
+		openAiSettingsForm(root);
 
 		const providerSelect = root.querySelector<HTMLSelectElement>(
 			'[data-ai-setting="providerId"]',
@@ -169,13 +174,9 @@ describe("ai-settings-panel", () => {
 		expect(providerSelect.value).toBe("openai-compatible");
 		expect(modelInput.value).toBe("openai/gpt-5.5");
 		expect(baseUrlInput.value).toBe("https://api.wecodemaster.com/v1");
-		expect(root.textContent).toContain(
-			"默认配置仍是 WeCode / OpenAI-compatible；现在也支持 OpenCode Go",
-		);
+		expect(root.textContent).toContain("AI 设置只展示本机 provider 配置");
 		expect(root.textContent).toContain("WECODE_API_KEY");
-		expect(root.textContent).toContain(
-			"API key 默认保存在本机 ~/.zpet/credentials.json，不会触发系统钥匙串授权；该文件仍包含敏感明文，请勿分享。",
-		);
+		expect(root.textContent).toContain("基础服务商参数配置");
 	});
 
 	it("renders OpenCode Go model suggestions and hides the Base URL field", () => {
@@ -193,6 +194,7 @@ describe("ai-settings-panel", () => {
 		});
 
 		openAiPanel(root);
+		openAiSettingsForm(root);
 
 		const providerSelect = root.querySelector<HTMLSelectElement>(
 			'[data-ai-setting="providerId"]',
@@ -216,7 +218,7 @@ describe("ai-settings-panel", () => {
 		expect(modelOptions.innerHTML).toContain("qwen3.6-plus");
 		expect(modelOptions.innerHTML).toContain("minimax-m2.7");
 		expect(root.textContent).toContain(
-			"推荐从 kimi-k2.6、deepseek-v4-pro、deepseek-v4-flash、qwen3.6-plus 或 minimax-m2.7 开始",
+			"常用预设：kimi-k2.6、deepseek-v4-pro、deepseek-v4-flash、qwen3.6-plus、minimax-m2.7、glm-5.1。",
 		);
 		expect(root.textContent).toContain("OPENCODE_API_KEY / OPENCODE_GO_API_KEY");
 		expect(root.querySelector("[data-ai-model-list-refresh-status]")).toBeNull();
@@ -235,6 +237,7 @@ describe("ai-settings-panel", () => {
 			aiCredentialStore,
 		});
 		openAiPanel(root);
+		openAiSettingsForm(root);
 
 		const providerSelect = root.querySelector<HTMLSelectElement>(
 			'[data-ai-setting="providerId"]',
@@ -273,9 +276,7 @@ describe("ai-settings-panel", () => {
 			providerId: "opencode-go",
 			modelId: "qwen3.6-plus",
 		});
-		expect(
-			root.querySelector<HTMLInputElement>("[data-ai-credential-input]")?.value,
-		).toBe("");
+		expect(root.querySelector("[data-ai-settings-dialog]")).toBeNull();
 		expect(
 			root.querySelector("[data-ai-credential-status]")?.textContent,
 		).toContain("已保存本机 key");
@@ -310,6 +311,7 @@ describe("ai-settings-panel", () => {
 			aiCredentialStore,
 		});
 		openAiPanel(root);
+		openAiSettingsForm(root);
 
 		const providerSelect = root.querySelector<HTMLSelectElement>(
 			'[data-ai-setting="providerId"]',
@@ -376,6 +378,7 @@ describe("ai-settings-panel", () => {
 			aiSettingsStore,
 		});
 		openAiPanel(root);
+		openAiSettingsForm(root);
 
 		expect(root.querySelector("[data-ai-model-list-refresh-status]")).toBeNull();
 		expect(root.textContent).not.toContain(
@@ -401,6 +404,7 @@ describe("ai-settings-panel", () => {
 			storage,
 		});
 		openAiPanel(root);
+		openAiSettingsForm(root);
 
 		const providerSelect = root.querySelector<HTMLSelectElement>(
 			'[data-ai-setting="providerId"]',
@@ -468,6 +472,7 @@ describe("ai-settings-panel", () => {
 			aiCredentialStore,
 		});
 		openAiPanel(root);
+		openAiSettingsForm(root);
 
 		expect(getAiModelOptionValues(root)).toContain("deepseek-v4-flash");
 		expect(aiSettingsStore.getSnapshot()).toEqual(initialSnapshot);
@@ -493,6 +498,7 @@ describe("ai-settings-panel", () => {
 			aiSettingsStore,
 		});
 		openAiPanel(root);
+		openAiSettingsForm(root);
 
 		const modelInput = root.querySelector<HTMLInputElement>(
 			'[data-ai-setting="modelId"]',
@@ -572,10 +578,10 @@ describe("ai-settings-panel", () => {
 			providerId: "anthropic",
 			modelId: "claude-sonnet-4-5",
 		});
-		expect(
-			root.querySelector<HTMLSelectElement>('[data-ai-setting="providerId"]')
-				?.value,
-		).toBe("anthropic");
+		expect(root.querySelector("[data-ai-settings-dialog]")).toBeNull();
+		expect(root.querySelector("[data-ai-settings-summary]")?.textContent).toContain(
+			"anthropic / claude-sonnet-4-5",
+		);
 
 		testAction.click();
 
