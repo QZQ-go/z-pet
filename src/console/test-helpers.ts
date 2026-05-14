@@ -54,10 +54,6 @@ export function openAiPanel(root: HTMLElement): void {
 	root.querySelector<HTMLElement>('[data-console-nav="ai"]')?.click();
 }
 
-export function openParametersPanel(root: HTMLElement): void {
-	root.querySelector<HTMLElement>('[data-console-nav="parameters"]')?.click();
-}
-
 export function openDividerPanel(root: HTMLElement): void {
 	root.querySelector<HTMLElement>('[data-console-nav="divider"]')?.click();
 }

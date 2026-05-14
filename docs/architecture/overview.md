@@ -2,8 +2,8 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-05-11
-> 更新触发：入口链路、核心模块边界、主装配文件、偏好设置边界、桌宠套组 / profile 边界、套组图库空间或 Tauri 壳层接缝变化
+> 最后更新：2026-05-14
+> 更新触发：控制台移除节奏控制 section，代码地图同步删除 parameters 面板职责
 
 ## 一句话概括
 
@@ -145,8 +145,7 @@
 - `src/console/ai-settings-panel.ts`：控制台 AI 设置面板交互 helper，承接 provider / 模型草稿、配置保存 / 激活 / 删除、连接测试与本机 key 写入入口
 - `src/console/divider-panel.ts`：控制台高级分割线面板交互 helper，承接预览拖拽、键盘调整、ARIA 标签同步与拖拽清理
 - `src/console/gallery-panel.ts`：控制台图库面板交互 helper，承接图库详情预览、上传、删除与菜单收合
-- `src/console/panels.ts`：控制台套组、图库、导航、指标与动作预览等面板级 HTML / view model helper
-- `src/console/parameters-panel.ts`：控制台节奏参数面板交互 helper，承接休息节奏滑杆、提交 toast 与恢复默认入口
+- `src/console/panels.ts`：控制台套组、图库、导航与动作预览等面板级 HTML / view model helper
 - `src/console/persona.ts`：控制台桌宠属性面板 helper，承接 AI persona 与 traits draft 的双向转换、性格摘要与 traits 面板渲染
 - `src/console/traits-panel.ts`：控制台桌宠属性面板交互 helper，承接 traits 控件读写、AI persona 写回与面板摘要同步
 - `src/console/rendering.ts`：控制台共享的 HTML escape 与时长格式化等基础渲染辅助
@@ -194,7 +193,7 @@
 - `src/console/action-editor-create-group-panel.ts`：控制台动作编辑创建动作组支线的入口、表单、picker 与提交 helper
 - `src/console/ai-settings-panel.ts`：控制台 AI 设置面板保存、切换、删除与连接测试交互 helper
 - `src/console/gallery-panel.ts`：控制台图库面板预览、上传、删除与菜单交互 helper
-- `src/console/panels.ts`：控制台 suite / gallery / nav / metrics 等已下沉的面板渲染 helper
+- `src/console/panels.ts`：控制台 suite / gallery / nav 等已下沉的面板渲染 helper
 - `src/console/suite-panel.ts`：控制台套组面板导入 / 导出 / 切换 / 删除交互 helper
 - `src/console/traits-panel.ts`：控制台桌宠属性面板控件读写和 AI persona 写回 helper
 - `src/chat/pet-chat-app.ts`：AI 聊天窗口 UI，消费规范化聊天事件

@@ -19,7 +19,6 @@ import {
 	syncDividerPanel as syncConsoleDividerPanel,
 } from "./divider-panel";
 import { mountGalleryPanelInteractions } from "./gallery-panel";
-import { mountParametersPanelInteractions } from "./parameters-panel";
 import type { PetConsoleSection } from "./panels";
 import { mountSuitePanelInteractions } from "./suite-panel";
 import type {
@@ -74,7 +73,6 @@ export interface MountActiveConsoleSectionInteractionsOptions {
 	) => PetPreferences;
 	getPreferences: () => PetPreferences;
 	syncMarkup: () => void;
-	syncConsoleMetrics: () => void;
 	toastController: PetConsoleToastController;
 	traitsDraft: ReturnType<typeof import("./persona").createPetTraitsDraftFromPersona>;
 	setTraitsDraft: (
@@ -124,7 +122,6 @@ export function mountActiveConsoleSectionInteractions({
 	applyLocalPreferenceUpdate,
 	getPreferences,
 	syncMarkup,
-	syncConsoleMetrics,
 	toastController,
 	traitsDraft,
 	setTraitsDraft,
@@ -259,35 +256,6 @@ export function mountActiveConsoleSectionInteractions({
 			setIsImportingSuitePackage,
 			getIsExportingSuitePackage,
 			setIsExportingSuitePackage,
-		});
-	}
-
-	if (activeSection === "parameters") {
-		const idleRestDelayInput = root.querySelector<HTMLInputElement>(
-			'[data-setting="idle-rest-delay"]',
-		);
-		const restDurationInput = root.querySelector<HTMLInputElement>(
-			'[data-setting="rest-duration"]',
-		);
-		const resetAllAction = root.querySelector<HTMLElement>(
-			'[data-action="reset-all"]',
-		);
-
-		if (!idleRestDelayInput || !restDurationInput || !resetAllAction) {
-			throw new Error("Console parameter controls failed to mount");
-		}
-
-		mountParametersPanelInteractions({
-			root,
-			idleRestDelayInput,
-			restDurationInput,
-			resetAllAction,
-			preferencesService,
-			applyLocalPreferenceUpdate,
-			getPreferences,
-			syncConsoleMetrics,
-			syncMarkup,
-			toastController,
 		});
 	}
 

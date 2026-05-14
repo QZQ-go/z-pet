@@ -3,7 +3,7 @@
 > 状态：active
 > 维护人：qzq
 > 最后更新：2026-05-14
-> 更新触发：Pet Action Authoring Freedom 落地 runtime trigger targets、scheduler / AI trigger 编辑入口与结构化模板适配结果，并进入 done
+> 更新触发：控制台移除节奏控制 section，并新增未来 scheduler config / action duration schema 清理规划
 
 ## 目录职责
 
@@ -199,6 +199,13 @@
 - 聚焦右键菜单、独立控制台、临时编辑态和窗口入口
 - 包含控制入口相关的主要代码位置
 
+#### [state/scheduler-config-and-action-duration.planned.md](./state/scheduler-config-and-action-duration.planned.md)
+
+回答“未来如何把自动触发节奏、动作组时长和 runtime jitter 从旧 `restConfig` 中拆开”。
+
+- 聚焦未来 schema 目标形态、migration 顺序和非目标
+- 当前只是规划；现有 `restConfig`、package 兼容、runtime command 和 scheduler 消费路径仍保留
+
 ### `ai/`：AI provider、人格、凭据、事件与动作意图
 
 #### [ai/ai-gateway.done.md](./ai/ai-gateway.done.md)
@@ -254,7 +261,7 @@
 
 1. 先读 `overview.md`，建立整体心智模型；如果要改窗口、权限、Tauri 配置或原生命令，再读 `host-shell-windowing.done.md`
 2. 再读 `runtime/pet-runtime.done.md`、`runtime/pet-scheduler-design.done.md`、`runtime/pet-orchestrator-design.done.md`、`runtime/pet-action-group-contract.done.md`、`runtime/pet-action-authoring-freedom.done.md`、`runtime/pet-action-motion-semantics.done.md`、`runtime/pet-action-handoff-stability.done.md`、`runtime/action-editor-once-preview-lifecycle.done.md`、`assets/pet-image-manager-design.done.md` 和 `assets/pet-asset-geometry-boundary.done.md`，理解运行时内部的行为、编排、动作组自由编辑规划、命名边界、动作交接稳定性、动作编辑 once preview 例外、素材边界与素材几何边界
-3. 再读 `state/preferences-state.done.md`、`state/pet-suite-profile-boundary.done.md`、`state/pet-suite-gallery-space.done.md`、`assets/pet-suite-package-and-asset-store.done.md` 和 `state/control-surface.done.md`，理解共享配置、套组/profile 数据空间、套组图库空间、可分享套组包与入口边界
+3. 再读 `state/preferences-state.done.md`、`state/pet-suite-profile-boundary.done.md`、`state/pet-suite-gallery-space.done.md`、`assets/pet-suite-package-and-asset-store.done.md`、`state/control-surface.done.md` 和 `state/scheduler-config-and-action-duration.planned.md`，理解共享配置、套组/profile 数据空间、套组图库空间、可分享套组包、入口边界与未来 scheduler / action duration schema 清理方向
 4. 最后读 `ai/ai-gateway.done.md`、`ai/ai-provider-integration.done.md`、`ai/ai-provider-configuration.done.md`、`ai/ai-pet-persona.done.md`、`ai/ai-credential-boundary.done.md`、`ai/ai-chat-runtime-events.done.md` 和 `ai/ai-pet-action-intents.done.md`，确认 AI provider 接入、独立配置归属、AI 人格、敏感凭据隔离、聊天运行时事件边界与 AI 动作意图边界
 
 ## 质量标准

@@ -905,7 +905,7 @@ describe("action-editor-panel", () => {
 
 		expect(root.querySelector("[data-action-editor-picker]")).not.toBeNull();
 
-		root.querySelector<HTMLElement>('[data-console-nav="parameters"]')?.click();
+		root.querySelector<HTMLElement>('[data-console-nav="divider"]')?.click();
 		root.querySelector<HTMLElement>('[data-console-nav="gallery"]')?.click();
 
 		expect(root.querySelector('[data-console-panel="gallery"]')).not.toBeNull();

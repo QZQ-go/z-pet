@@ -58,7 +58,7 @@ describe("console app", () => {
 			root.querySelector('[data-console-panel="overview"]'),
 		).not.toBeNull();
 		expect(root.querySelector('[data-console-summary="hero"]')).not.toBeNull();
-		expect(root.querySelectorAll("[data-console-nav]")).toHaveLength(8);
+		expect(root.querySelectorAll("[data-console-nav]")).toHaveLength(7);
 		expect(
 			root
 				.querySelector('[data-console-nav="overview"]')
@@ -117,7 +117,7 @@ describe("console app", () => {
 			root.querySelectorAll<HTMLElement>("[data-console-nav]"),
 		);
 
-		expect(navItems).toHaveLength(8);
+		expect(navItems).toHaveLength(7);
 		expect(
 			navItems.map((item) =>
 				item.querySelector("[data-console-nav-label]")?.textContent?.trim(),
@@ -129,7 +129,6 @@ describe("console app", () => {
 			"AI 设置",
 			"动作编辑",
 			"图片库",
-			"节奏控制",
 			"高级设置",
 		]);
 		expect(root.querySelector(".pet-console-shell")).not.toBeNull();
@@ -145,10 +144,11 @@ describe("console app", () => {
 		).not.toBeNull();
 		expect(root.querySelector('[data-console-panel="assets"]')).toBeNull();
 		expect(root.querySelector('[data-console-panel="gallery"]')).toBeNull();
+		expect(root.querySelector('[data-console-nav="parameters"]')).toBeNull();
 		expect(root.querySelector('[data-console-panel="parameters"]')).toBeNull();
 		expect(root.querySelector('[data-console-panel="divider"]')).toBeNull();
 		expect(root.querySelector('[data-console-summary="hero"]')).not.toBeNull();
-		expect(root.querySelectorAll("[data-console-summary-row]")).toHaveLength(8);
+		expect(root.querySelectorAll("[data-console-summary-row]")).toHaveLength(7);
 		expect(root.querySelector("[data-console-overview-grid]")).toBeNull();
 		expect(root.textContent).toContain("Control Panel");
 	});

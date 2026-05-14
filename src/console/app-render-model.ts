@@ -33,8 +33,6 @@ export function createConsoleRenderModel({
 
 	return {
 		petScale: preferences.petScale,
-		idleRestDelayMs: preferences.restConfig.idleRestDelayMs,
-		restDurationMs: preferences.restConfig.restDurationMs,
 		dividerPercent: preferences.dividerPercent,
 		appearance: preferencesState.getAppearanceConfig(),
 		appearanceSources: preferences.appearanceSources,

@@ -2,8 +2,8 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-05-12
-> 更新触发：`src/` 或 `src-tauri/src/` 的目录重组、入口装配层职责变化、组合根边界变化、关键测试位置迁移、代码地图失效
+> 最后更新：2026-05-14
+> 更新触发：控制台移除节奏控制 section，代码地图同步删除 parameters 面板职责
 
 ## 目标
 
@@ -27,7 +27,7 @@
 当前 `src/` 的主要职责目录如下：
 
 - `pet-app/`：主桌宠窗口装配层 helper，包括初始状态派生、初始渲染、DOM 元素收集、preferences snapshot 应用、runtime 创建接线、runtime preference sync、scale style、layout contract、window layout sync、control surface controller、chat action bridge、visual geometry 和窗口事件接线
-- `console/`：独立控制台 surface，包括 markup 渲染、render model、section interaction context、导航、surface state、preferences state、AI settings state / wiring、suite / gallery / parameters / divider / action editor / persona / traits 面板交互、toast 和测试 helper
+- `console/`：独立控制台 surface，包括 markup 渲染、render model、section interaction context、导航、surface state、preferences state、AI settings state / wiring、suite / gallery / divider / action editor / persona / traits 面板交互、toast 和测试 helper
 - `ai/`：AI Gateway、provider registry、AI SDK adapter、凭据边界、provider 设置与连接诊断、聊天运行事件和 AI 动作意图 dispatcher
 - `runtime/`：桌宠行为运行时、调度器、编排器、motion contract / lifecycle、renderer、stage、mode state、反馈语义和 hit test
 - `state/`：preferences codec、defaults、sanitize、migration、service、service state、storage candidate、suite library / portable package helper、active suite package import / export facade、projection、appearance preferences 与 control surface settings 桥接

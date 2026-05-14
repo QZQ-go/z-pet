@@ -20,7 +20,7 @@ import {
 } from "../state/pet-preferences";
 import { DEFAULT_SYSTEM_ASSET_IDS } from "../asset-store/pet-asset-registry";
 import { renderPetMotionLayerStack } from "../runtime/pet-stage";
-import { escapeHtml, formatDuration } from "./rendering";
+import { escapeHtml } from "./rendering";
 
 type PetGalleryOrigin = "system" | "user";
 export const PET_CONSOLE_SECTIONS = [
@@ -59,12 +59,6 @@ export const PET_CONSOLE_SECTIONS = [
 		title: "图片库",
 		eyebrow: "Gallery",
 		summary: "浏览系统图片，并管理上传图库。",
-	},
-	{
-		id: "parameters",
-		title: "节奏控制",
-		eyebrow: "Rhythm",
-		summary: "调整待机与摸鱼节奏。",
 	},
 	{
 		id: "divider",
@@ -921,37 +915,5 @@ export function renderGalleryPanel({
 					.join("")}
 			</div>
 		</section>
-	`.trim();
-}
-export function renderConsoleMetrics({
-	petScale,
-	idleRestDelayMs,
-	restDurationMs,
-	customizedCount,
-}: {
-	petScale: number;
-	idleRestDelayMs: number;
-	restDurationMs: number;
-	customizedCount: number;
-}): string {
-	return `
-		<dl class="pet-console-metrics">
-			<div class="pet-console-metric">
-				<dt>Scale</dt>
-				<dd data-console-metric="scale">${petScale.toFixed(2)}x</dd>
-			</div>
-			<div class="pet-console-metric">
-				<dt>Idle Loop</dt>
-				<dd data-console-metric="idle-rest-delay">${formatDuration(idleRestDelayMs)}</dd>
-			</div>
-			<div class="pet-console-metric">
-				<dt>Break Stay</dt>
-				<dd data-console-metric="rest-duration">${formatDuration(restDurationMs)}</dd>
-			</div>
-			<div class="pet-console-metric">
-				<dt>Overrides</dt>
-				<dd data-console-metric="override-count">${customizedCount}</dd>
-			</div>
-		</dl>
 	`.trim();
 }

@@ -49,13 +49,10 @@ import {
 	resolvePetTraitsIdentitySummary,
 	type PetTraitsDraft,
 } from "./persona";
-import { renderParametersPanel } from "./parameters-panel";
-import { escapeHtml, formatDuration } from "./rendering";
+import { escapeHtml } from "./rendering";
 
 export interface RenderConsoleMarkupOptions {
 	petScale: number;
-	idleRestDelayMs: number;
-	restDurationMs: number;
 	dividerPercent: number;
 	appearance: PetAppearanceConfig;
 	appearanceSources: Partial<Record<PetVisualSlot, string>>;
@@ -94,8 +91,6 @@ export interface RenderConsoleMarkupOptions {
 
 export function renderConsoleMarkup({
 	petScale,
-	idleRestDelayMs,
-	restDurationMs,
 	dividerPercent,
 	appearance,
 	appearanceSources,
@@ -177,11 +172,9 @@ export function renderConsoleMarkup({
 							? overrideSummary
 							: section.id === "gallery"
 								? `System ${galleryPanelSystemItems.length} · User ${scopedGalleryItems.length}`
-								: section.id === "parameters"
-									? `Idle ${formatDuration(idleRestDelayMs)} · Break ${formatDuration(restDurationMs)}`
-									: section.id === "divider"
-										? `Head ${dividerPercent}% · Other ${100 - dividerPercent}%`
-										: `Scale ${petScale.toFixed(2)}x`;
+								: section.id === "divider"
+									? `Head ${dividerPercent}% · Other ${100 - dividerPercent}%`
+									: `Scale ${petScale.toFixed(2)}x`;
 
 		return `
 			<button
@@ -205,7 +198,7 @@ export function renderConsoleMarkup({
 					<div class="pet-console-summary-hero" data-console-summary="hero">
 						<p class="pet-console-section__eyebrow">Overview</p>
 						<h2>Control Panel</h2>
-						<p class="pet-console-section__caption">先看当前状态，再进入动作编辑、图库、节奏或高级设置。</p>
+						<p class="pet-console-section__caption">先看当前状态，再进入动作编辑、图库或高级设置。</p>
 					</div>
 					<div class="pet-console-summary-list" aria-label="Current configuration summary">
 						${overviewSummaryRows}
@@ -284,22 +277,15 @@ export function renderConsoleMarkup({
 						}
 					</section>
 				`.trim()
-							: activeSection === "gallery"
-								? renderGalleryPanel({
-										systemItems: galleryPanelSystemItems,
-										galleryItems: scopedGalleryItems,
-										usage: galleryUsage,
-										openMenuId: openGalleryMenuId,
-										preferencesSnapshot: { gallerySystemItemNames },
-									})
-								: activeSection === "parameters"
-									? renderParametersPanel({
-											petScale,
-											idleRestDelayMs,
-											restDurationMs,
-											customizedCount,
+								: activeSection === "gallery"
+									? renderGalleryPanel({
+											systemItems: galleryPanelSystemItems,
+											galleryItems: scopedGalleryItems,
+											usage: galleryUsage,
+											openMenuId: openGalleryMenuId,
+											preferencesSnapshot: { gallerySystemItemNames },
 										})
-									: renderDividerPanel({ appearance, dividerPercent });
+								: renderDividerPanel({ appearance, dividerPercent });
 
 	return `
 	    <div class="pet-console-shell">

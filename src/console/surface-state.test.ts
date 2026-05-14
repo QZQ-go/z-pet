@@ -6,8 +6,12 @@ describe("console surface state", () => {
 		const fallbackState = createConsoleSurfaceState({
 			initialSection: "missing",
 		});
+		const removedParametersState = createConsoleSurfaceState({
+			initialSection: "parameters",
+		});
 
 		expect(fallbackState.getSnapshot().activeSection).toBe("overview");
+		expect(removedParametersState.getSnapshot().activeSection).toBe("overview");
 
 		const state = createConsoleSurfaceState({
 			initialSection: "suite",

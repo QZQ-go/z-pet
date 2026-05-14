@@ -71,8 +71,6 @@ describe("console app render model", () => {
 		});
 
 		expect(model.petScale).toBe(1.4);
-		expect(model.idleRestDelayMs).toBe(15_000);
-		expect(model.restDurationMs).toBe(6_000);
 		expect(model.dividerPercent).toBe(42);
 		expect(model.appearance).toEqual(preferencesState.getAppearanceConfig());
 		expect(model.appearanceSources).toEqual({

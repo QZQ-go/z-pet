@@ -13,7 +13,6 @@ import {
 import type { ConsoleAiSettingsStateController } from "./ai-settings-state";
 import type { PetConsoleAiConnectionTester } from "./ai-settings-wiring";
 import type { MountActiveConsoleSectionInteractionsOptions } from "./app-section-interactions";
-import { syncConsoleMetrics as syncConsoleMetricsDisplay } from "./metrics";
 import type { PetConsoleToastController } from "./pet-console-toast";
 import type { ConsolePreferencesStateController } from "./preferences-state";
 import type { ConsoleSurfaceStateController } from "./surface-state";
@@ -76,12 +75,6 @@ export function createConsoleSectionInteractionMountOptions({
 		applyLocalPreferenceUpdate: preferencesState.applyLocalPreferenceUpdate,
 		getPreferences: () => preferencesState.getPreferences(),
 		syncMarkup,
-		syncConsoleMetrics: () => {
-			syncConsoleMetricsDisplay({
-				root,
-				preferences: preferencesState.getPreferences(),
-			});
-		},
 		toastController,
 		traitsDraft: preferencesState.getTraitsDraft(),
 		setTraitsDraft: (nextTraitsDraft) => {
