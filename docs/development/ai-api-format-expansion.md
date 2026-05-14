@@ -2,7 +2,7 @@
 
 > 类型：development task plan
 > 创建日期：2026-05-14
-> 状态：wave 0 done; wave 1 done; wave 2 done; wave 3 done; wave 4 done; wave 5 planned
+> 状态：wave 0 done; wave 1 done; wave 2 done; wave 3 done; wave 4 done; wave 5 deferred / post-MVP
 > 参考项目：`/Users/qzq/Project/BitFun`
 
 ## 背景
@@ -272,7 +272,21 @@ BitFun 的 AI adapter 已经把 provider 品牌和 API 请求格式拆开。它�
 
 ## 波次 5：可选高级方言
 
-目标：
+状态：暂缓 / post-MVP（2026-05-14）。
+
+结论：
+
+- 产品早期不纳入实现范围
+- 仅保留为后续候选能力和准入条件记录
+- 若未来出现明确用户需求，再按独立开发任务重新评估、拆分和验收
+
+原因：
+
+- 波次 0 到 4 已覆盖当前产品早期所需的主流公开 API 格式与兼容 fallback
+- `gemini-code-assist` 牵涉 Gemini CLI OAuth、token refresh、Code Assist project 发现 / onboard，凭据边界和失败诊断复杂度明显高于早期收益
+- `codex-chatgpt-responses` 依赖 ChatGPT backend 方言，不属于普通公开 API，维护风险不适合进入早期产品主线
+
+若后续重启，目标是：
 
 - 评估是否接入 Gemini Code Assist、Codex ChatGPT backend 等非普通公开 API 方言
 - 避免把这些特殊规则污染基础格式 adapter
@@ -314,6 +328,6 @@ BitFun 的 AI adapter 已经把 provider 品牌和 API 请求格式拆开。它�
 3. 波次 2
 4. 波次 3
 5. 波次 4 的剩余设置界面重构
-6. 波次 5
+6. 波次 5（已暂缓到 post-MVP，仅在出现明确用户需求时重启）
 
 原因是 chat-completions 正式化已经复用了现有代码，并把 provider 和 apiFormat 的边界打出来；Anthropic 和 Gemini 接入时已经沿用这条格式分派路线，后续设置重构也应继续避免扩散临时判断。
