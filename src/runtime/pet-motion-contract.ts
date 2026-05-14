@@ -164,26 +164,67 @@ export interface RuntimeActionMotionContractInput {
 	readonly durationMs: number;
 }
 
-export function validateRuntimeActionMotionContract(action: RuntimeActionMotionContractInput): void {
+export type RuntimeActionMotionContractFailureReason =
+	| 'runtime-once-unsafe-preset'
+	| 'missing-handoff-metadata'
+	| 'duration-too-short';
+
+export type RuntimeActionMotionContractCheckResult =
+	| { ok: true; requiredDurationMs: number }
+	| {
+			ok: false;
+			reasonCode: RuntimeActionMotionContractFailureReason;
+			message: string;
+			requiredDurationMs: number;
+	  };
+
+export function checkRuntimeActionMotionContract(
+	action: RuntimeActionMotionContractInput,
+): RuntimeActionMotionContractCheckResult {
+	const requiredDurationMs = getRequiredMotionDurationMsForPresets(action.effectPresets);
+
 	if (action.playbackType !== 'once') {
-		return;
+		return { ok: true, requiredDurationMs };
 	}
 
 	for (const preset of action.effectPresets) {
 		const semantic = PET_ACTION_EFFECT_PRESET_SEMANTICS[preset];
 
 		if (!isRuntimeOnceSafeEffectPreset(preset)) {
-			throw new Error(`${action.actionId} uses runtime-once-unsafe motion preset ${preset}.`);
+			return {
+				ok: false,
+				reasonCode: 'runtime-once-unsafe-preset',
+				message: `${action.actionId} uses runtime-once-unsafe motion preset ${preset}.`,
+				requiredDurationMs,
+			};
 		}
 
 		if (!semantic.handoff) {
-			throw new Error(`${action.actionId} uses runtime once preset ${preset} without handoff metadata.`);
+			return {
+				ok: false,
+				reasonCode: 'missing-handoff-metadata',
+				message: `${action.actionId} uses runtime once preset ${preset} without handoff metadata.`,
+				requiredDurationMs,
+			};
 		}
 	}
 
-	const requiredDurationMs = getRequiredMotionDurationMsForPresets(action.effectPresets);
-
 	if (action.durationMs < requiredDurationMs) {
-		throw new Error(`${action.actionId} duration ${action.durationMs}ms is shorter than required motion duration ${requiredDurationMs}ms.`);
+		return {
+			ok: false,
+			reasonCode: 'duration-too-short',
+			message: `${action.actionId} duration ${action.durationMs}ms is shorter than required motion duration ${requiredDurationMs}ms.`,
+			requiredDurationMs,
+		};
+	}
+
+	return { ok: true, requiredDurationMs };
+}
+
+export function validateRuntimeActionMotionContract(action: RuntimeActionMotionContractInput): void {
+	const result = checkRuntimeActionMotionContract(action);
+
+	if (!result.ok) {
+		throw new Error(result.message);
 	}
 }

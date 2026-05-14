@@ -623,6 +623,44 @@ describe('pet-runtime', () => {
     expect(harness.stage.className).toBe('pet-stage pet--idle');
   });
 
+	it('stays idle when the scheduler free-activity trigger binding is set to no response', async () => {
+		const harness = createRuntimeHarness();
+		const actionEditorModel = createDesktopPetActionEditorModel({
+			appearanceSources: {},
+			actionGroupSettings: {},
+		});
+		const runtime = createPetRuntime({
+			stage: harness.stage,
+			card: harness.card,
+			image: harness.image,
+			frontFace: harness.frontFace,
+			backFace: harness.backFace,
+			controlSurface: harness.controlSurface,
+			hitTester: harness.hitTester,
+			windowController: harness.windowController,
+			state: harness.state,
+			appearance: createTestAppearance(),
+			actionGroups: actionEditorModel.actionGroups,
+			freeActivityActionGroups: actionEditorModel.actionGroups.filter(
+				(group) => group.summary.stateGroupId === 'free-activity',
+			),
+			triggerBindings: {
+				'pet-click.head': { actionGroupId: 'feedback-head-pat', actionToken: 'feedback-head-pat' },
+				'pet-click.body': { actionGroupId: 'feedback-shy', actionToken: 'feedback-shy' },
+				'context-menu.feedback': { actionGroupId: 'feedback-phone-call', actionToken: 'feedback-phone-call' },
+				'scheduler.free-activity': null,
+				'ai.expression.happy': { actionGroupId: 'expression-happy', actionToken: 'expression-happy' },
+				'ai.expression.shy': { actionGroupId: 'feedback-shy', actionToken: 'feedback-shy' },
+			},
+			random: vi.fn(() => 0),
+		});
+
+		runtime.attach();
+		await vi.advanceTimersByTimeAsync(PET_IDLE_REST_DELAY_MS + PET_IDLE_REST_DELAY_JITTER_MS);
+
+		expect(harness.stage.className).toBe('pet-stage pet--idle');
+	});
+
   it('uses updated free-activity candidates without restarting the active idle countdown', async () => {
     const harness = createRuntimeHarness();
     const random = vi.fn()
@@ -816,9 +854,12 @@ describe('pet-runtime', () => {
       state: harness.state,
       appearance: createTestAppearance(),
       triggerBindings: {
-        'pet-click.head': 'expression-happy',
+        'pet-click.head': { actionGroupId: 'expression-happy', actionToken: 'expression-happy' },
         'pet-click.body': null,
-        'context-menu.feedback': 'feedback-phone-call',
+        'context-menu.feedback': { actionGroupId: 'feedback-phone-call', actionToken: 'feedback-phone-call' },
+        'scheduler.free-activity': { actionGroupId: 'rest-phone', actionToken: 'rest-phone' },
+        'ai.expression.happy': { actionGroupId: 'expression-happy', actionToken: 'expression-happy' },
+        'ai.expression.shy': { actionGroupId: 'feedback-shy', actionToken: 'feedback-shy' },
       },
     });
 
@@ -850,8 +891,11 @@ describe('pet-runtime', () => {
       type: 'update-trigger-bindings',
       triggerBindings: {
         'pet-click.head': null,
-        'pet-click.body': 'expression-happy',
+        'pet-click.body': { actionGroupId: 'expression-happy', actionToken: 'expression-happy' },
         'context-menu.feedback': null,
+        'scheduler.free-activity': { actionGroupId: 'rest-phone', actionToken: 'rest-phone' },
+        'ai.expression.happy': { actionGroupId: 'expression-happy', actionToken: 'expression-happy' },
+        'ai.expression.shy': { actionGroupId: 'feedback-shy', actionToken: 'feedback-shy' },
       },
     });
 

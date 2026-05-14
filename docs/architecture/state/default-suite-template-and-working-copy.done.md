@@ -360,4 +360,4 @@ Action Editor 编辑当前 active suite。
 - `docs/architecture/state/pet-suite-profile-boundary.done.md`
 - `docs/architecture/state/pet-suite-gallery-space.done.md`
 - `docs/architecture/assets/pet-suite-package-and-asset-store.done.md`
-- `docs/architecture/runtime/pet-action-authoring-freedom.planned.md`
+- `docs/architecture/runtime/pet-action-authoring-freedom.done.md`

@@ -11,17 +11,20 @@ import {
 	type PetTriggerBindings,
 	type PetTriggerToken,
 	type PetPreferences,
+	SCHEDULER_FREE_ACTIVITY_POOL_BINDING_ID,
 } from "../state/pet-preferences";
 import type {
 	PetRuntimeAvailableActionGroupMode,
 	PetRuntimeActionGroupMode,
 	PetRuntimeClickFeedbackMode,
 	PetRuntimeRestConfig,
+	PetRuntimeTriggerBindingTarget,
 	PetRuntimeTriggerBindings,
 } from "../runtime/pet-runtime-contract";
 import type { PetMode } from "../runtime/pet-state";
 
 export interface PetRuntimeProjection {
+	actionGroups: PetActionEditorActionGroup[];
 	freeActivityActionGroups: PetActionEditorActionGroup[];
 	availableActionGroupModes: PetRuntimeAvailableActionGroupMode[];
 	selectedAppliedActionIds: Partial<Record<PetVisualSlot, string | null>>;
@@ -63,8 +66,15 @@ export function createPetRuntimeProjection({
 	const availableActionGroupIds = new Set(
 		actionEditorModel.actionGroups.map((actionGroup) => actionGroup.id),
 	);
+	const actionGroupModeById = new Map(
+		actionEditorModel.actionGroups.map((actionGroup) => [
+			actionGroup.id,
+			actionGroup.slot as PetRuntimeActionGroupMode,
+		]),
+	);
 
 	return {
+		actionGroups: actionEditorModel.actionGroups,
 		freeActivityActionGroups: actionEditorModel.actionGroups.filter(
 			(actionGroup) => actionGroup.summary.stateGroupId === "free-activity",
 		),
@@ -79,6 +89,7 @@ export function createPetRuntimeProjection({
 		triggerBindings: resolveRuntimeTriggerBindings(
 			triggerBindings,
 			availableActionGroupIds,
+			actionGroupModeById,
 		),
 	};
 }
@@ -86,26 +97,48 @@ export function createPetRuntimeProjection({
 function resolveRuntimeTriggerBindings(
 	triggerBindings: PetTriggerBindings | undefined,
 	availableActionGroupIds: ReadonlySet<string>,
+	actionGroupModeById: ReadonlyMap<string, PetRuntimeActionGroupMode>,
 ): PetRuntimeTriggerBindings {
 	const fallbackBindings = {
 		"pet-click.head": "feedback-head-pat",
 		"pet-click.body": "feedback-shy",
 		"context-menu.feedback": "feedback-phone-call",
-	} satisfies Partial<Record<PetTriggerToken, PetRuntimeAvailableActionGroupMode>>;
+		"scheduler.free-activity": SCHEDULER_FREE_ACTIVITY_POOL_BINDING_ID,
+		"ai.expression.happy": "expression-happy",
+		"ai.expression.shy": "feedback-shy",
+	} satisfies Partial<Record<PetTriggerToken, string | null>>;
 	const bindings = triggerBindings ?? (fallbackBindings as PetTriggerBindings);
 
 	return {
 		"pet-click.head": resolveRuntimeTriggerBinding(
 			bindings["pet-click.head"],
 			availableActionGroupIds,
+			actionGroupModeById,
 		),
 		"pet-click.body": resolveRuntimeTriggerBinding(
 			bindings["pet-click.body"],
 			availableActionGroupIds,
+			actionGroupModeById,
 		),
 		"context-menu.feedback": resolveRuntimeTriggerBinding(
 			bindings["context-menu.feedback"],
 			availableActionGroupIds,
+			actionGroupModeById,
+		),
+		"scheduler.free-activity": resolveRuntimeTriggerBinding(
+			bindings["scheduler.free-activity"],
+			availableActionGroupIds,
+			actionGroupModeById,
+		),
+		"ai.expression.happy": resolveRuntimeTriggerBinding(
+			bindings["ai.expression.happy"],
+			availableActionGroupIds,
+			actionGroupModeById,
+		),
+		"ai.expression.shy": resolveRuntimeTriggerBinding(
+			bindings["ai.expression.shy"],
+			availableActionGroupIds,
+			actionGroupModeById,
 		),
 	};
 }
@@ -113,12 +146,29 @@ function resolveRuntimeTriggerBindings(
 function resolveRuntimeTriggerBinding(
 	actionGroupId: string | null | undefined,
 	availableActionGroupIds: ReadonlySet<string>,
-): PetRuntimeActionGroupMode | null {
+	actionGroupModeById: ReadonlyMap<string, PetRuntimeActionGroupMode>,
+): PetRuntimeTriggerBindingTarget | null {
+	if (actionGroupId === SCHEDULER_FREE_ACTIVITY_POOL_BINDING_ID) {
+		return {
+			actionGroupId: "",
+			actionToken: "rest-phone",
+		};
+	}
+
 	if (!actionGroupId || !availableActionGroupIds.has(actionGroupId)) {
 		return null;
 	}
 
-	return actionGroupId as PetRuntimeActionGroupMode;
+	const actionToken = actionGroupModeById.get(actionGroupId);
+
+	if (!actionToken) {
+		return null;
+	}
+
+	return {
+		actionGroupId,
+		actionToken,
+	};
 }
 
 export function createPetRuntimeProjectionFromPreferences(

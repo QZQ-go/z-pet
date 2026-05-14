@@ -5,7 +5,12 @@ import {
 	type PetActionDispatcherActionToken,
 	type PetActionDispatchResult,
 } from '../ai/pet-action-dispatcher';
-import type { PetRuntimeCommand } from '../runtime/pet-runtime-contract';
+import type {
+	PetRuntimeCommand,
+	PetRuntimeTriggerBindingTarget,
+	PetRuntimeTriggerBindings,
+	PetRuntimeTriggerToken,
+} from '../runtime/pet-runtime-contract';
 
 type PlayActionGroupCommand = Extract<PetRuntimeCommand, { type: 'play-action-group' }>;
 
@@ -20,6 +25,7 @@ const FALLBACK_ACTION_TOKENS_BY_EMOTION: Record<AiPetEmotion, readonly PetAction
 
 export interface DispatchPetChatActionSuggestedToRuntimeOptions {
 	availableActionTokens?: readonly string[];
+	triggerBindings?: PetRuntimeTriggerBindings;
 	dispatchRuntimeCommand(command: PlayActionGroupCommand): Promise<void>;
 }
 
@@ -33,6 +39,74 @@ function getIntentFromSuggestedEvent(event: unknown): unknown {
 	}
 
 	return event.intent;
+}
+
+function getIntentEmotion(intent: unknown): AiPetEmotion | undefined {
+	if (!isRecord(intent)) {
+		return undefined;
+	}
+
+	const emotion = intent.fallbackEmotion ?? intent.emotion;
+
+	return typeof emotion === 'string' && emotion in FALLBACK_ACTION_TOKENS_BY_EMOTION
+		? emotion as AiPetEmotion
+		: undefined;
+}
+
+function resolveAcceptedActionTriggerToken(
+	actionToken: PetActionDispatcherActionToken,
+	intent: unknown,
+): PetRuntimeTriggerToken | null {
+	if (actionToken === 'expression-happy') {
+		return 'ai.expression.happy';
+	}
+
+	if (actionToken === 'feedback-shy') {
+		return 'ai.expression.shy';
+	}
+
+	const emotion = getIntentEmotion(intent);
+	if (emotion === 'happy') {
+		return 'ai.expression.happy';
+	}
+
+	if (emotion === 'shy') {
+		return 'ai.expression.shy';
+	}
+
+	return null;
+}
+
+function resolveAiTriggerTarget(
+	triggerToken: PetRuntimeTriggerToken | null,
+	options: Pick<DispatchPetChatActionSuggestedToRuntimeOptions, 'availableActionTokens' | 'triggerBindings'>,
+): PetRuntimeTriggerBindingTarget | null | undefined {
+	if (!triggerToken || !options.triggerBindings) {
+		return undefined;
+	}
+
+	const target = options.triggerBindings[triggerToken];
+
+	if (!target) {
+		return null;
+	}
+
+	const availableActionTokenSet = new Set(options.availableActionTokens ?? PET_ACTION_DISPATCHER_ACTION_TOKENS);
+	return availableActionTokenSet.has(target.actionToken)
+		? target
+		: null;
+}
+
+function resolveEmotionTriggerToken(emotion: AiPetEmotion): PetRuntimeTriggerToken | null {
+	if (emotion === 'happy') {
+		return 'ai.expression.happy';
+	}
+
+	if (emotion === 'shy') {
+		return 'ai.expression.shy';
+	}
+
+	return null;
 }
 
 function resolveFallbackActionToken(
@@ -51,7 +125,8 @@ export async function dispatchPetChatActionSuggestedToRuntime(
 	options: DispatchPetChatActionSuggestedToRuntimeOptions,
 ): Promise<PetActionDispatchResult> {
 	let acceptedActionToken: PetActionDispatcherActionToken | undefined;
-	const result = dispatchPetActionIntent(getIntentFromSuggestedEvent(event), {
+	const intent = getIntentFromSuggestedEvent(event);
+	const result = dispatchPetActionIntent(intent, {
 		availableActionTokens: options.availableActionTokens,
 		onActionAccepted(actionToken) {
 			acceptedActionToken = actionToken;
@@ -59,18 +134,37 @@ export async function dispatchPetChatActionSuggestedToRuntime(
 	});
 
 	if (result.status === 'accepted' && acceptedActionToken) {
+		const triggerBoundTarget = resolveAiTriggerTarget(
+			resolveAcceptedActionTriggerToken(acceptedActionToken, intent),
+			options,
+		);
+
+		if (triggerBoundTarget === null) {
+			return result;
+		}
+
 		await options.dispatchRuntimeCommand({
 			type: 'play-action-group',
-			actionToken: acceptedActionToken,
+			actionToken: triggerBoundTarget?.actionToken ?? acceptedActionToken,
+			...(triggerBoundTarget ? { actionGroupId: triggerBoundTarget.actionGroupId } : {}),
 		});
 	}
 
 	if (result.status === 'fallback-emotion') {
-		const fallbackActionToken = resolveFallbackActionToken(result.emotion, options.availableActionTokens);
+		const triggerBoundTarget = resolveAiTriggerTarget(
+			resolveEmotionTriggerToken(result.emotion),
+			options,
+		);
+		const fallbackActionToken =
+			triggerBoundTarget === undefined
+				? resolveFallbackActionToken(result.emotion, options.availableActionTokens)
+				: triggerBoundTarget?.actionToken;
+
 		if (fallbackActionToken) {
 			await options.dispatchRuntimeCommand({
 				type: 'play-action-group',
 				actionToken: fallbackActionToken,
+				...(triggerBoundTarget ? { actionGroupId: triggerBoundTarget.actionGroupId } : {}),
 			});
 		}
 	}

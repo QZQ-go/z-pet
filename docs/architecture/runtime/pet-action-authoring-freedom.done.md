@@ -1,9 +1,9 @@
 # Pet Action Authoring Freedom
 
-> 状态：doing
+> 状态：done
 > 维护人：qzq
-> 最后更新：2026-05-13
-> 更新触发：继续落地 runtime template catalog / adapter、非静息动作组创建入口与动作编辑触发映射编辑 UI
+> 最后更新：2026-05-14
+> 更新触发：落地 runtime trigger targets、scheduler / AI trigger 可视化编辑入口与结构化模板适配结果
 
 ## 职责
 
@@ -345,11 +345,11 @@ Control Surface / AI / Scheduler
 6. 已落地：放宽非静息模板选择，用 runtime template catalog + adapter 替代 slot-only 下拉；运行时对所有非静息 selected template 走 adapter。
 7. 已落地：扩展动作组创建，从只允许自由活动开放到更多非静息行为家族，并保留静息 fallback 不可新增。
 8. 已落地首轮：给控制台补触发映射编辑入口，让用户能直接改当前 runtime 消费的点击 / 右键反馈触发。
-9. 后续继续扩展 scheduler / AI trigger 的可视化编辑入口与更细的模板兼容性失败原因。
+9. 已落地：扩展 scheduler / AI trigger 的可视化编辑入口，并把模板适配结果整理为结构化成功 / 失败事实。
 
 ## 当前代码落点
 
-当前正在落地本方案。已完成 suite-scoped trigger bindings、runtime trigger projection、action authoring policy、非静息 runtime template catalog / adapter、更多行为家族创建入口和首轮触发映射编辑 UI。scheduler / AI trigger 的用户可视化编辑入口和更细的模板兼容性失败原因仍待继续推进。
+当前方案已落地。已完成 suite-scoped trigger bindings、runtime trigger target projection、action authoring policy、非静息 runtime template catalog / adapter、更多行为家族创建入口、点击 / 右键 / scheduler / AI trigger 映射编辑 UI，以及结构化模板适配成功 / 失败结果。
 
 - `src/state/pet-system-suite-template.ts`：System Suite Template Registry 与默认模板 seed/reset 来源；
 - `src/state/pet-suite-policy.ts`：suite provenance、template-seeded 判断与 suite policy projection；
@@ -358,17 +358,19 @@ Control Surface / AI / Scheduler
 - `src/state/pet-preferences-suite-library.ts`：默认 working suite seed、旧 `default-suite` provenance migration、suite library sanitize、portable suite sanitize 与 trigger binding 悬空引用整理；
 - `src/state/pet-preferences-service-state.ts`：删除动作组时同步把指向该动作组的 trigger binding 整理为无响应；
 - `src/suite/pet-action-editor-model.ts`：动作组定义、可删除保护、创建动作组、模板摘要投影、全非静息 runtime template catalog 消费与 `ActionGroupAuthoringPolicy`；
-- `src/console/action-editor.ts`：动作编辑卡片、全模板选择、动作组列表、非静息创建入口与当前 runtime trigger binding 编辑 UI；删除 / 模板控件已消费 authoring policy；
+- `src/console/action-editor.ts`：动作编辑卡片、全模板选择、动作组列表、非静息创建入口与点击 / 右键 / scheduler / AI trigger binding 编辑 UI；删除 / 模板控件已消费 authoring policy；
 - `src/console/action-editor-panel.ts`：动作组卡片交互、触发映射选择器和偏好写回；
 - `src/console/action-editor-create-group-panel.ts`：当前用户创建非静息动作组入口；
 - `src/runtime/pet-feedback-target.ts`：点击位置解析为 `pet-click.head` / `pet-click.body` trigger token；
 - `src/pet-app/control-surface.ts`：主窗口用户输入入口，仍负责控制面事件和 runtime command 分发；
-- `src/pet-app/runtime-projection.ts`：从 preferences / suite action groups / trigger bindings 投影到 runtime-facing 配置；悬空或已删除目标会投影为无响应；
+- `src/pet-app/runtime-projection.ts`：从 preferences / suite action groups / trigger bindings 投影到 runtime-facing 配置；保留 actionGroupId 与 actionToken，悬空或已删除目标会投影为无响应；
 - `src/pet-app/runtime-preferences.ts`：偏好变化时同步 runtime trigger bindings；
-- `src/runtime/pet-runtime-contract.ts`：runtime trigger binding command 与可消费 token 类型；
-- `src/runtime/pet-runtime.ts`：点击和 context-menu feedback 通过 runtime trigger bindings 解析目标动作组；目标为空或不可用时安全无响应；
+- `src/runtime/pet-runtime-contract.ts`：runtime trigger binding target command 与可消费 token 类型；
+- `src/runtime/pet-runtime.ts`：点击、context-menu feedback 与 scheduler free-activity 通过 runtime trigger bindings 解析目标动作组；目标为空或不可用时安全无响应；
 - `src/runtime/pet-orchestrator.ts`：当前根据 intent 和 selected action template 组织 transition plan，进入非静息动作组时按 selected template 走 runtime adapter；
-- `src/runtime/pet-applied-actions.ts`：当前动作模板 registry、runtime template catalog、slot-local 查询与 template adaptation 基础能力；
+- `src/runtime/pet-applied-actions.ts`：当前动作模板 registry、runtime template catalog、slot-local 查询与结构化 template adaptation 结果；
+- `src/runtime/pet-motion-contract.ts`：模板 motion contract 的 typed check 与原有 throw-style validator；
+- `src/chat/pet-chat-action-runtime-adapter.ts`：AI happy / shy trigger binding 到 runtime action command 的桥接；
 - `src/ai/pet-action-dispatcher.ts`：AI 动作意图进入运行时前的 allowlist / fallback 边界。
 
 ## 维护检查点

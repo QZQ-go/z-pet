@@ -155,6 +155,9 @@ export function mountPetApp(
 		getAvailableActionTokens: () =>
 			preferencesSnapshotController.getActiveRuntimeProjection()
 				.availableActionGroupModes,
+		getTriggerBindings: () =>
+			preferencesSnapshotController.getActiveRuntimeProjection()
+				.triggerBindings,
 		dispatchRuntimeCommand(command) {
 			return runtime.dispatch(command);
 		},
