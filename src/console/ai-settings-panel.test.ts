@@ -538,6 +538,9 @@ describe("ai-settings-panel", () => {
 			providerId: "anthropic",
 			modelId: "claude-sonnet-4-5",
 		});
+		aiSettingsStore.activateConfiguration(
+			aiSettingsStore.getConfigurations()[0]?.id ?? "",
+		);
 
 		mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
@@ -582,8 +585,57 @@ describe("ai-settings-panel", () => {
 		expect(root.querySelector("[data-ai-settings-summary]")?.textContent).toContain(
 			"anthropic / claude-sonnet-4-5",
 		);
+		expect(
+			root
+				.querySelector<HTMLElement>(
+					`[data-ai-configuration-card="${anthropicConfig.id}"]`,
+				)
+				?.dataset.aiConfigurationActive,
+		).toBe("true");
+		const deactivateAction = root.querySelector<HTMLButtonElement>(
+			`[data-ai-configuration-deactivate="${anthropicConfig.id}"]`,
+		);
+		if (!deactivateAction) {
+			throw new Error("Expected AI configuration deactivate action to mount");
+		}
+		expect(deactivateAction.textContent).toContain("停止使用");
+		expect(root.textContent).not.toContain("使用中");
 
-		testAction.click();
+		deactivateAction.click();
+
+		expect(aiSettingsStore.getActiveConfigurationId()).toBeNull();
+		expect(aiSettingsStore.getSnapshot()).toEqual({
+			providerId: "openai-compatible",
+			modelId: "openai/gpt-5.5",
+			baseURL: "https://api.wecodemaster.com/v1",
+		});
+		expect(
+			root
+				.querySelector<HTMLElement>(
+					`[data-ai-configuration-card="${anthropicConfig.id}"]`,
+				)
+				?.dataset.aiConfigurationActive,
+		).toBe("false");
+		expect(
+			root.querySelector<HTMLButtonElement>(
+				`[data-ai-configuration-activate="${anthropicConfig.id}"]`,
+			)?.textContent,
+		).toContain("激活使用");
+
+		root
+			.querySelector<HTMLButtonElement>(
+				`[data-ai-configuration-activate="${anthropicConfig.id}"]`,
+			)
+			?.click();
+
+		const activeTestAction = root.querySelector<HTMLButtonElement>(
+			`[data-ai-configuration-test="${anthropicConfig.id}"]`,
+		);
+		if (!activeTestAction) {
+			throw new Error("Expected active AI configuration test action to mount");
+		}
+
+		activeTestAction.click();
 
 		await vi.waitFor(() => {
 			expect(
@@ -608,7 +660,11 @@ describe("ai-settings-panel", () => {
 		).toContain("https://api.wecodemaster.com");
 		expect(root.textContent).not.toContain("secret");
 
-		deleteAction.click();
+		root
+			.querySelector<HTMLButtonElement>(
+				`[data-ai-configuration-delete="${anthropicConfig.id}"]`,
+			)
+			?.click();
 		expect(root.textContent).not.toContain("claude-sonnet-4-5");
 	});
 });

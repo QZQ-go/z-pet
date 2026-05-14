@@ -124,6 +124,29 @@ describe("AI settings store", () => {
     })
   })
 
+  test("deactivates the current AI configuration without deleting it", () => {
+    const store = createMemoryAiSettingsStore()
+    const anthropicConfig = store.saveConfiguration({
+      providerId: "anthropic",
+      modelId: "claude-sonnet-4-5",
+    })
+
+    store.deactivateConfiguration(anthropicConfig.id)
+
+    expect(store.getActiveConfigurationId()).toBeNull()
+    expect(store.getConfigurations()).toEqual([
+      {
+        id: anthropicConfig.id,
+        providerId: "anthropic",
+        modelId: "claude-sonnet-4-5",
+      },
+    ])
+    expect(store.getSnapshot()).toEqual(createDefaultAiSettingsSnapshot())
+
+    store.deactivateConfiguration(anthropicConfig.id)
+    expect(store.getActiveConfigurationId()).toBeNull()
+  })
+
   test("persists saved AI configurations without API keys and migrates legacy snapshots", () => {
     const storage = createStorageStub()
     const store = createStorageAiSettingsStore(storage)

@@ -29,11 +29,7 @@ function renderAiConnectionDiagnostic(
 	diagnostic: AiConnectionDiagnostic | null,
 ): string {
 	if (!diagnostic) {
-		return `
-			<div class="pet-console-section__summary" data-ai-connection-diagnostic>
-				<p>测试结果会显示 provider、模型、endpoint、凭据来源和错误类别；不会显示 API key、Authorization header 或 provider 原始响应。</p>
-			</div>
-		`.trim();
+		return "";
 	}
 
 	const redactedBaseURL = redactAiConnectionBaseURL(diagnostic.baseURL);
@@ -68,27 +64,31 @@ function renderAiConnectionDiagnostic(
 function renderAiConfigurationCard({
 	configuration,
 	activeConfigurationId,
-	aiCredentialStore,
 	isTestingAiConnection,
 }: {
 	configuration: AiSettingsConfiguration;
 	activeConfigurationId: string | null;
-	aiCredentialStore: AiCredentialStore;
 	isTestingAiConnection: boolean;
 }): string {
 	const provider = listAiProviders().find(
 		(candidate) => candidate.id === configuration.providerId,
 	);
 	const providerName = provider?.displayName ?? configuration.providerId;
-	const credentialStatus = aiCredentialStore.getCredentialStatus(
-		configuration.providerId,
-	).status;
-	const credentialLabel =
-		credentialStatus === "configured" ? "已保存本机 key" : "缺少本机 key";
 	const isActive = configuration.id === activeConfigurationId;
 	const baseURLCopy = configuration.baseURL ?? "默认 provider endpoint";
 	const escapedConfigurationId = escapeHtml(configuration.id);
 	const route = resolveAiModelRoute(configuration.providerId, configuration.modelId);
+	const activationAction = isActive
+		? {
+				attribute: "data-ai-configuration-deactivate",
+				className: "pet-console-button--ghost",
+				label: "停止使用",
+			}
+		: {
+				attribute: "data-ai-configuration-activate",
+				className: "pet-console-button--primary",
+				label: "激活使用",
+			};
 
 	return `
 		<div class="pet-ai-config-card" data-ai-configuration-card="${escapedConfigurationId}" data-ai-configuration-active="${isActive ? "true" : "false"}">
@@ -106,12 +106,8 @@ function renderAiConfigurationCard({
 					<span>${escapeHtml(baseURLCopy)}</span>
 				</div>
 			</div>
-			<div class="pet-ai-config-card__status">
-				<span class="pet-console-suite-hero__status">${isActive ? "使用中" : credentialLabel}</span>
-				<span>${route.toolCalls ? "Tool calls" : "Text stream"}</span>
-			</div>
 			<div class="pet-ai-config-card__actions">
-				<button class="pet-console-button ${isActive ? "pet-console-button--ghost" : "pet-console-button--primary"}" type="button" data-ai-configuration-activate="${escapedConfigurationId}" ${isActive ? "disabled" : ""}>激活使用</button>
+				<button class="pet-console-button ${activationAction.className}" type="button" ${activationAction.attribute}="${escapedConfigurationId}">${activationAction.label}</button>
 				<button class="pet-console-button pet-console-button--ghost" type="button" data-ai-configuration-edit="${escapedConfigurationId}">编辑</button>
 				<button class="pet-console-button pet-console-button--ghost" type="button" data-ai-configuration-delete="${escapedConfigurationId}">删除配置</button>
 				<button class="pet-console-button pet-console-button--ghost" type="button" data-ai-configuration-test="${escapedConfigurationId}" ${isTestingAiConnection ? "disabled" : ""}>${isTestingAiConnection ? "测试中…" : "测试链接"}</button>
@@ -240,7 +236,7 @@ function renderAiSettingsFormDialog({
 							<div class="pet-ai-config-model-box">
 								<div class="pet-ai-config-model-box__header">
 									<strong>${escapedModelId}</strong>
-									<span>${route.toolCalls ? "支持动作建议" : "文本聊天"}</span>
+									<span>API 默认</span>
 								</div>
 								<div class="pet-ai-config-model-grid">
 									<label class="pet-ai-config-mini-field">
@@ -328,7 +324,6 @@ export function renderAiSettingsPanel({
 						renderAiConfigurationCard({
 							configuration,
 							activeConfigurationId,
-							aiCredentialStore,
 							isTestingAiConnection,
 						}),
 					)

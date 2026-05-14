@@ -98,6 +98,11 @@ export function mountAiSettingsPanelInteractions({
 	const activateConfigurationActions = Array.from(
 		root.querySelectorAll<HTMLButtonElement>("[data-ai-configuration-activate]"),
 	);
+	const deactivateConfigurationActions = Array.from(
+		root.querySelectorAll<HTMLButtonElement>(
+			"[data-ai-configuration-deactivate]",
+		),
+	);
 	const editConfigurationActions = Array.from(
 		root.querySelectorAll<HTMLButtonElement>("[data-ai-configuration-edit]"),
 	);
@@ -261,6 +266,24 @@ export function mountAiSettingsPanelInteractions({
 			}
 
 			aiSettingsStore.activateConfiguration(configurationId);
+			const nextAiSettings = aiSettingsStore.getSnapshot();
+			aiSettingsFormDraft = { ...nextAiSettings };
+			setAiSettings(nextAiSettings);
+			setAiSettingsFormDraft(aiSettingsFormDraft);
+			setAiConnectionDiagnostic(null);
+			syncMarkup();
+		});
+	});
+
+	deactivateConfigurationActions.forEach((action) => {
+		action.addEventListener("click", () => {
+			const configurationId = action.dataset.aiConfigurationDeactivate;
+
+			if (!configurationId) {
+				return;
+			}
+
+			aiSettingsStore.deactivateConfiguration(configurationId);
 			const nextAiSettings = aiSettingsStore.getSnapshot();
 			aiSettingsFormDraft = { ...nextAiSettings };
 			setAiSettings(nextAiSettings);

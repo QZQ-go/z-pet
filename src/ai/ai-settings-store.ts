@@ -23,6 +23,7 @@ export type AiSettingsStore = {
   getActiveConfigurationId: () => string | null
   saveConfiguration: (snapshot: unknown) => AiSettingsConfiguration
   activateConfiguration: (configurationId: string) => void
+  deactivateConfiguration: (configurationId: string) => void
   deleteConfiguration: (configurationId: string) => void
 }
 
@@ -116,12 +117,15 @@ function sanitizeAiSettingsState(value: unknown): AiSettingsState {
 
   if (rawConfigurations) {
     const configurations = dedupeConfigurations(rawConfigurations.map(sanitizeAiSettingsConfiguration))
+    const hasActiveConfigurationId = "activeConfigurationId" in candidate
     const requestedActiveConfigurationId = typeof candidate.activeConfigurationId === "string"
       ? candidate.activeConfigurationId
       : null
-    const activeConfigurationId = configurations.some((configuration) => configuration.id === requestedActiveConfigurationId)
-      ? requestedActiveConfigurationId
-      : configurations[0]?.id ?? null
+    const activeConfigurationId = requestedActiveConfigurationId === null
+      ? (hasActiveConfigurationId ? null : configurations[0]?.id ?? null)
+      : configurations.some((configuration) => configuration.id === requestedActiveConfigurationId)
+        ? requestedActiveConfigurationId
+        : configurations[0]?.id ?? null
 
     return {
       activeConfigurationId,
@@ -211,6 +215,18 @@ function createAiSettingsStoreApi(
       writeState({
         ...state,
         activeConfigurationId: configurationId,
+      })
+    },
+    deactivateConfiguration(configurationId) {
+      const state = readState()
+
+      if (state.activeConfigurationId !== configurationId) {
+        return
+      }
+
+      writeState({
+        ...state,
+        activeConfigurationId: null,
       })
     },
     deleteConfiguration(configurationId) {
