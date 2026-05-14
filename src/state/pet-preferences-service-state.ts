@@ -171,6 +171,25 @@ export function normalizeSuiteName(name: string): string {
   return normalizedName.length > 0 ? normalizedName : DEFAULT_PET_SUITE_NAME;
 }
 
+export function createUniqueSuiteName(preferences: PetPreferences, name: string): string {
+  const baseName = normalizeSuiteName(name);
+  const existingNames = new Set(
+    preferences.suiteLibrary.suites.map((suite) => normalizeSuiteName(suite.name)),
+  );
+
+  if (!existingNames.has(baseName)) {
+    return baseName;
+  }
+
+  for (let index = 1; ; index += 1) {
+    const candidateName = `${baseName}(${index})`;
+
+    if (!existingNames.has(candidateName)) {
+      return candidateName;
+    }
+  }
+}
+
 export function getActiveSuite(preferences: PetPreferences): PetSuite {
   return preferences.suiteLibrary.suites.find((suite) => suite.id === preferences.suiteLibrary.activeSuiteId)
     ?? preferences.suiteLibrary.suites[0];
@@ -204,9 +223,10 @@ export function addDefaultSuiteFromTemplateToPreferences(
 ): PetPreferences {
   const suite = DEFAULT_SYSTEM_SUITE_TEMPLATE.createWorkingSuite({
     id: createNextSuiteId(preferences),
+    name: createUniqueSuiteName(preferences, DEFAULT_PET_SUITE_NAME),
   });
   const suiteLibrary = {
-    activeSuiteId: suite.id,
+    activeSuiteId: preferences.suiteLibrary.activeSuiteId,
     suites: [
       ...preferences.suiteLibrary.suites,
       suite,
@@ -215,7 +235,6 @@ export function addDefaultSuiteFromTemplateToPreferences(
 
   return {
     ...preferences,
-    ...suite,
     suiteLibrary,
   };
 }

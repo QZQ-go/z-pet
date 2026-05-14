@@ -219,7 +219,7 @@ current working suite
 System Suite Template
   -> create new local working suite
   -> append to suite library
-  -> activate the new suite
+  -> keep the current active suite unchanged
 ```
 
 它与恢复默认的区别是：
@@ -227,6 +227,7 @@ System Suite Template
 - 恢复默认会重建当前 template-seeded working suite；
 - 添加默认套组会创建一只新的 template-seeded working suite；
 - 添加默认套组不覆盖当前或其他 suite；
+- 添加默认套组不自动切换当前 active suite，用户可以在套组列表中手动切换；
 - 新 suite 使用新的本机 suite id，provenance 仍为 `template-seeded`；
 - 新 suite 后续仍可编辑、导出、删除和恢复默认。
 

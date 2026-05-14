@@ -46,7 +46,7 @@ describe('pet-suite-package-export', () => {
 
 		const bundle = await parsePetSuitePackageArchive(archiveBytes);
 
-		expect(bundle?.manifest.suite.name).toBe('Default Pet');
+		expect(bundle?.manifest.suite.name).toBe('猫娘小Z');
 		expect(bundle?.manifest.suite.appearanceRefs).toMatchObject({
 			idle: { type: 'system', assetId: 'default-pet/idle' },
 			working: { type: 'system', assetId: 'default-pet/working' },

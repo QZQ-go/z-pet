@@ -136,7 +136,9 @@ export function mountSuitePanelInteractions({
 		const nextPreferences = applyLocalPreferenceUpdate(() =>
 			preferencesService.addDefaultSuiteFromTemplate(),
 		);
-		const nextSuite = resolveActivePetSuite(nextPreferences.suiteLibrary);
+		const addedSuite = nextPreferences.suiteLibrary.suites[
+			nextPreferences.suiteLibrary.suites.length - 1
+		] ?? resolveActivePetSuite(nextPreferences.suiteLibrary);
 
 		setOpenSuiteMenuId(null);
 		setPendingDeleteSuiteId(null);
@@ -145,7 +147,7 @@ export function mountSuitePanelInteractions({
 		syncMarkup();
 		toastController.show({
 			title: "已添加默认套组",
-			message: nextSuite.name,
+			message: addedSuite.name,
 			tone: "success",
 		});
 	});

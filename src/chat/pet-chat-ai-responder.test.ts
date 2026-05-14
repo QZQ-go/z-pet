@@ -269,7 +269,7 @@ describe('pet chat AI responder', () => {
         suites: [
           {
             id: 'default-suite',
-            name: 'Default Pet',
+            name: '猫娘小Z',
             restConfig: DEFAULT_PET_REST_CONFIG,
             appearanceSources: {},
             appearanceRefs: {},

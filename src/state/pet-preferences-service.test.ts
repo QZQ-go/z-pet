@@ -67,21 +67,26 @@ describe('createPetPreferencesService', () => {
 		});
 	});
 
-	it('adds a fresh default working suite from the system template and activates it', () => {
+	it('adds a fresh default working suite from the system template without activating it', () => {
 		const service = createPetPreferencesService({ storage: createStorageStub() });
 		service.createSuite('Custom Pet');
+		service.setRestConfig({
+			...DEFAULT_PET_REST_CONFIG,
+			idleRestDelayMs: 12_000,
+			restDurationMs: 4_500,
+		});
 		service.deleteSuite('default-suite');
 
 		const added = service.addDefaultSuiteFromTemplate();
 
-		expect(added.suiteLibrary.activeSuiteId).toBe('suite-2');
+		expect(added.suiteLibrary.activeSuiteId).toBe('suite-1');
 		expect(added.suiteLibrary.suites.map((suite) => suite.id)).toEqual([
 			'suite-1',
 			'suite-2',
 		]);
 		expect(added.suiteLibrary.suites[1]).toMatchObject({
 			id: 'suite-2',
-			name: 'Default Pet',
+			name: '猫娘小Z',
 			provenance: {
 				type: 'template-seeded',
 				templateId: 'default-pet',
@@ -94,7 +99,30 @@ describe('createPetPreferencesService', () => {
 			removedActionEditorActionGroupIds: [],
 			galleryItems: [],
 		});
-		expect(added.restConfig).toEqual(DEFAULT_PET_REST_CONFIG);
+		expect(added.restConfig).toEqual({
+			...DEFAULT_PET_REST_CONFIG,
+			idleRestDelayMs: 12_000,
+			restDurationMs: 4_500,
+		});
+	});
+
+	it('adds numeric suffixes to default template suites when the default name already exists', () => {
+		const service = createPetPreferencesService({ storage: createStorageStub() });
+
+		const firstAdded = service.addDefaultSuiteFromTemplate();
+		const secondAdded = service.addDefaultSuiteFromTemplate();
+
+		expect(firstAdded.suiteLibrary.suites.map((suite) => suite.name)).toEqual([
+			'猫娘小Z',
+			'猫娘小Z(1)',
+		]);
+		expect(firstAdded.suiteLibrary.activeSuiteId).toBe('default-suite');
+		expect(secondAdded.suiteLibrary.suites.map((suite) => suite.name)).toEqual([
+			'猫娘小Z',
+			'猫娘小Z(1)',
+			'猫娘小Z(2)',
+		]);
+		expect(secondAdded.suiteLibrary.activeSuiteId).toBe('default-suite');
 	});
 
   it('notifies subscribers after targeted writes while preserving unrelated fields', () => {
@@ -669,7 +697,7 @@ describe('createPetPreferencesService', () => {
 		expect(updated.suiteLibrary.activeSuiteId).toBe('default-suite');
 		expect(updated.suiteLibrary.suites[0]).toMatchObject({
 			id: 'default-suite',
-			name: 'Default Pet',
+			name: '猫娘小Z',
 			provenance: {
 				type: 'template-seeded',
 				templateId: 'default-pet',
@@ -986,7 +1014,7 @@ describe('createPetPreferencesService', () => {
     const service = createPetPreferencesService({ storage: createStorageStub() });
 
     expect(service.renameActiveSuite('  阿桃  ').suiteLibrary.suites[0]?.name).toBe('阿桃');
-    expect(service.renameActiveSuite('   ').suiteLibrary.suites[0]?.name).toBe('Default Pet');
+    expect(service.renameActiveSuite('   ').suiteLibrary.suites[0]?.name).toBe('猫娘小Z');
   });
 
   it('deletes inactive suites without changing the active suite or local app state', () => {

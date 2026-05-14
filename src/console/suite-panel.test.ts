@@ -153,18 +153,18 @@ describe("suite-panel", () => {
 		const persistedPreferences = loadPetPreferences(storage);
 		expect(persistedPreferences.suiteLibrary.suites[0]).toMatchObject({
 			id: "default-suite",
-			name: "Default Pet",
+			name: "猫娘小Z",
 			restConfig: DEFAULT_PET_REST_CONFIG,
 			appearanceSources: {},
 		});
 		expect(toastControllerShowMock).toHaveBeenCalledWith({
 			title: "已恢复默认",
-			message: "Default Pet",
+			message: "猫娘小Z",
 			tone: "success",
 		});
 	});
 
-	it("adds a fresh default suite from the suite panel and switches to it", async () => {
+	it("adds a fresh default suite from the suite panel without switching to it", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
 		seedTwoSuitePreferences(storage, "suite-bunny");
@@ -197,14 +197,14 @@ describe("suite-panel", () => {
 		await Promise.resolve();
 
 		const persistedPreferences = loadPetPreferences(storage);
-		expect(persistedPreferences.suiteLibrary.activeSuiteId).toBe("suite-1");
+		expect(persistedPreferences.suiteLibrary.activeSuiteId).toBe("suite-bunny");
 		expect(persistedPreferences.suiteLibrary.suites.map((suite) => suite.id)).toEqual([
 			"suite-bunny",
 			"suite-1",
 		]);
 		expect(persistedPreferences.suiteLibrary.suites[1]).toMatchObject({
 			id: "suite-1",
-			name: "Default Pet",
+			name: "猫娘小Z",
 			provenance: {
 				type: "template-seeded",
 				templateId: "default-pet",
@@ -214,7 +214,7 @@ describe("suite-panel", () => {
 		expect(root.querySelector('[data-suite-card="suite-1"]')).not.toBeNull();
 		expect(toastControllerShowMock).toHaveBeenCalledWith({
 			title: "已添加默认套组",
-			message: "Default Pet",
+			message: "猫娘小Z",
 			tone: "success",
 		});
 	});
