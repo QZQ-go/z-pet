@@ -4,6 +4,7 @@ import type { AiTextStreamProviderId } from "./ai-provider-catalog"
 export type AiProviderTransport =
   | "native-openai-responses"
   | "native-openai-chat-completions"
+  | "native-anthropic-messages"
   | "sdk-openai"
   | "sdk-anthropic"
   | "sdk-google"
@@ -14,6 +15,7 @@ export type AiProviderTransport =
 export type AiApiFormat =
   | "openai-responses"
   | "openai-chat-completions"
+  | "anthropic-messages"
   | "ai-sdk-adapter-fallback"
 
 export type AiModelRoute = {
@@ -67,12 +69,20 @@ export function resolveAiModelRoute(
     return createAiModelRoute(providerId, modelId, "openai-responses", "native-openai-responses", "responses", true)
   }
 
+  if (apiFormat === "anthropic-messages" && providerId === "anthropic") {
+    return createAiModelRoute(providerId, modelId, "anthropic-messages", "native-anthropic-messages", "messages", true)
+  }
+
   if (providerId === "openai") {
     return createAiModelRoute(providerId, modelId, "ai-sdk-adapter-fallback", "sdk-openai", "sdk-adapter", false)
   }
 
   if (providerId === "anthropic") {
-    return createAiModelRoute(providerId, modelId, "ai-sdk-adapter-fallback", "sdk-anthropic", "sdk-adapter", false)
+    if (apiFormat === "ai-sdk-adapter-fallback") {
+      return createAiModelRoute(providerId, modelId, "ai-sdk-adapter-fallback", "sdk-anthropic", "sdk-adapter", false)
+    }
+
+    return createAiModelRoute(providerId, modelId, "anthropic-messages", "native-anthropic-messages", "messages", true)
   }
 
   if (providerId === "gemini") {
@@ -123,6 +133,6 @@ function createAiModelRoute(
     transport,
     endpointKind,
     toolCalls,
-    usesNativeCredentialBoundary: transport === "native-openai-responses" || transport === "native-openai-chat-completions",
+    usesNativeCredentialBoundary: transport === "native-openai-responses" || transport === "native-openai-chat-completions" || transport === "native-anthropic-messages",
   }
 }

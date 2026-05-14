@@ -2,7 +2,7 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-04-30
+> 最后更新：2026-05-14
 > 更新触发：LLM tool/function calling、结构化动作建议、MCP / OpenClaw 外部集成、AI 驱动桌宠表情或动作组、Pet Runtime / Orchestrator 接入方式变化
 
 ## 职责
@@ -93,6 +93,8 @@ provider-specific tool payload
 ```
 
 禁止让 `Pet Runtime`、`Control Surface`、`Action Editor` 或桌宠套组直接依赖 provider 私有字段、tool call id、raw arguments、SDK chunk 或 Authorization 信息。
+
+当前 native adapter 已把 OpenAI Responses、OpenAI-compatible chat-completions 和 Anthropic Messages API 的工具结构分别转换为同一个内部动作建议。Anthropic 路线只在 `src-tauri/src/commands/ai.rs` 内部处理 `tools[].input_schema`、`tool_use.input` 和 stream 中的 `input_json_delta`，不会把 provider `tool_use` id 或原始 payload 传给 TypeScript runtime。
 
 ## Structured JSON and Classifier Fallbacks
 

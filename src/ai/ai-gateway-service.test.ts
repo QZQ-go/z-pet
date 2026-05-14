@@ -285,8 +285,9 @@ describe("AI Gateway service", () => {
       ok: false,
       providerId: "anthropic",
       modelId: "claude-sonnet-4-5",
-      apiFormat: "ai-sdk-adapter-fallback",
-      endpointKind: "sdk-adapter",
+      baseURL: undefined,
+      apiFormat: "anthropic-messages",
+      endpointKind: "messages",
       credentialSource: "missing",
       errorKind: "missing-credential",
     })

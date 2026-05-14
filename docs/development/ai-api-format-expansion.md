@@ -2,7 +2,7 @@
 
 > 类型：development task plan
 > 创建日期：2026-05-14
-> 状态：wave 0 done; wave 1 done; wave 2 planned
+> 状态：wave 0 done; wave 1 done; wave 2 done; wave 3 planned
 > 参考项目：`/Users/qzq/Project/BitFun`
 
 ## 背景
@@ -137,6 +137,8 @@ BitFun 的 AI adapter 已经把 provider 品牌和 API 请求格式拆开。它�
 
 ## 波次 2：Anthropic Messages API
 
+状态：已完成（2026-05-14）。
+
 目标：
 
 - 原生支持 Anthropic `/v1/messages`
@@ -156,6 +158,28 @@ BitFun 的 AI adapter 已经把 provider 品牌和 API 请求格式拆开。它�
 - 纯文本聊天可流式返回
 - tool call 不把 provider 原始 payload 泄漏给 runtime
 - 缺 key、无效 key、模型不可用和限流能映射到现有错误类别
+
+落地结果：
+
+- `AiApiFormat` 已新增 `anthropic-messages`，Anthropic 官方 provider 默认解析为 `native-anthropic-messages` / `messages`
+- Anthropic 设置允许保存 `anthropic-messages` 或显式回退 `ai-sdk-adapter-fallback`
+- Anthropic provider catalog 已有默认 base URL `https://api.anthropic.com/v1`，控制台表单允许配置 Anthropic-compatible endpoint
+- Tauri `ai_complete_text_chat` 已支持 Anthropic `/v1/messages`，请求使用 `x-api-key`、`anthropic-version`、顶层 `system`、`messages` 与 Anthropic `tools[].input_schema`
+- Anthropic SSE parser 已收集 text delta，并把 `tool_use` / `input_json_delta` 转成统一 `PetActionIntent` 路线，不向 runtime 泄漏 provider tool id 或 raw payload
+- Anthropic 连接测试使用最小 `/v1/messages` payload，并继续输出脱敏 `AiConnectionDiagnostic`
+
+验收记录：
+
+- `npm test` 已通过（2026-05-14）
+- `npm run build` 已通过（2026-05-14）
+- `cargo test` 已通过（2026-05-14）
+
+完成后回填：
+
+- `docs/architecture/ai/ai-provider-integration.done.md` 已回填
+- `docs/architecture/ai/ai-provider-configuration.done.md` 已回填
+- `docs/architecture/ai/ai-chat-runtime-events.done.md` 已回填
+- `docs/architecture/ai/ai-pet-action-intents.done.md` 已回填
 
 ## 波次 3：Gemini GenerateContent API
 

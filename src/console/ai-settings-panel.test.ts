@@ -110,8 +110,9 @@ describe("ai-settings-panel", () => {
 		providerSelect.value = "anthropic";
 		providerSelect.dispatchEvent(new Event("change", { bubbles: true }));
 		expect(
-			root.querySelector<HTMLInputElement>('[data-ai-setting="baseURL"]'),
-		).toBeNull();
+			root.querySelector<HTMLInputElement>('[data-ai-setting="baseURL"]')
+				?.value,
+		).toBe("https://api.anthropic.com/v1");
 		modelInput.value = "claude-sonnet-4-5";
 		modelInput.dispatchEvent(new Event("input", { bubbles: true }));
 
@@ -132,6 +133,7 @@ describe("ai-settings-panel", () => {
 		expect(aiSettingsStore.getSnapshot()).toEqual({
 			providerId: "anthropic",
 			modelId: "claude-sonnet-4-5",
+			baseURL: "https://api.anthropic.com/v1",
 		});
 		expect(
 			root.querySelector("[data-ai-credential-status]")?.textContent,
@@ -614,9 +616,9 @@ describe("ai-settings-panel", () => {
 					ok: true,
 					providerId: input.providerId,
 					modelId: input.modelId,
-					baseURL: "https://api.wecodemaster.com/v1?api_key=secret",
-					apiFormat: "openai-responses",
-					endpointKind: "responses",
+					baseURL: "https://api.anthropic.com/v1?api_key=secret",
+					apiFormat: "anthropic-messages",
+					endpointKind: "messages",
 					credentialSource: "z-pet-local-file",
 					statusCode: 200,
 				});
@@ -625,15 +627,21 @@ describe("ai-settings-panel", () => {
 
 		openAiPanel(root);
 
-		const activateAction = root.querySelector<HTMLButtonElement>(
-			`[data-ai-configuration-activate="${anthropicConfig.id}"]`,
+		const findConfigurationAction = (
+			attributeName: string,
+		): HTMLButtonElement | undefined =>
+			Array.from(root.querySelectorAll<HTMLButtonElement>(`[${attributeName}]`)).find(
+				(action) => action.getAttribute(attributeName) === anthropicConfig.id,
+			);
+		const findConfigurationCard = (): HTMLElement | undefined =>
+			Array.from(root.querySelectorAll<HTMLElement>("[data-ai-configuration-card]")).find(
+				(card) => card.dataset.aiConfigurationCard === anthropicConfig.id,
+			);
+		const activateAction = findConfigurationAction(
+			"data-ai-configuration-activate",
 		);
-		const testAction = root.querySelector<HTMLButtonElement>(
-			`[data-ai-configuration-test="${anthropicConfig.id}"]`,
-		);
-		const deleteAction = root.querySelector<HTMLButtonElement>(
-			`[data-ai-configuration-delete="${anthropicConfig.id}"]`,
-		);
+		const testAction = findConfigurationAction("data-ai-configuration-test");
+		const deleteAction = findConfigurationAction("data-ai-configuration-delete");
 		if (!activateAction || !testAction || !deleteAction) {
 			throw new Error("Expected AI configuration actions to mount");
 		}
@@ -643,20 +651,17 @@ describe("ai-settings-panel", () => {
 		expect(aiSettingsStore.getSnapshot()).toEqual({
 			providerId: "anthropic",
 			modelId: "claude-sonnet-4-5",
+			baseURL: "https://api.anthropic.com/v1",
 		});
 		expect(root.querySelector("[data-ai-settings-dialog]")).toBeNull();
 		expect(root.querySelector("[data-ai-settings-summary]")?.textContent).toContain(
 			"anthropic / claude-sonnet-4-5",
 		);
 		expect(
-			root
-				.querySelector<HTMLElement>(
-					`[data-ai-configuration-card="${anthropicConfig.id}"]`,
-				)
-				?.dataset.aiConfigurationActive,
+			findConfigurationCard()?.dataset.aiConfigurationActive,
 		).toBe("true");
-		const deactivateAction = root.querySelector<HTMLButtonElement>(
-			`[data-ai-configuration-deactivate="${anthropicConfig.id}"]`,
+		const deactivateAction = findConfigurationAction(
+			"data-ai-configuration-deactivate",
 		);
 		if (!deactivateAction) {
 			throw new Error("Expected AI configuration deactivate action to mount");
@@ -673,26 +678,16 @@ describe("ai-settings-panel", () => {
 			baseURL: "https://api.wecodemaster.com/v1",
 		});
 		expect(
-			root
-				.querySelector<HTMLElement>(
-					`[data-ai-configuration-card="${anthropicConfig.id}"]`,
-				)
-				?.dataset.aiConfigurationActive,
+			findConfigurationCard()?.dataset.aiConfigurationActive,
 		).toBe("false");
 		expect(
-			root.querySelector<HTMLButtonElement>(
-				`[data-ai-configuration-activate="${anthropicConfig.id}"]`,
-			)?.textContent,
+			findConfigurationAction("data-ai-configuration-activate")?.textContent,
 		).toContain("激活使用");
 
-		root
-			.querySelector<HTMLButtonElement>(
-				`[data-ai-configuration-activate="${anthropicConfig.id}"]`,
-			)
-			?.click();
+		findConfigurationAction("data-ai-configuration-activate")?.click();
 
-		const activeTestAction = root.querySelector<HTMLButtonElement>(
-			`[data-ai-configuration-test="${anthropicConfig.id}"]`,
+		const activeTestAction = findConfigurationAction(
+			"data-ai-configuration-test",
 		);
 		if (!activeTestAction) {
 			throw new Error("Expected active AI configuration test action to mount");
@@ -710,24 +705,24 @@ describe("ai-settings-panel", () => {
 			{
 				providerId: "anthropic",
 				modelId: "claude-sonnet-4-5",
+				baseURL: "https://api.anthropic.com/v1",
 			},
 		]);
 		expect(
 			root.querySelector("[data-ai-connection-diagnostic]")?.textContent,
-		).toContain("responses");
+		).toContain("anthropic-messages");
+		expect(
+			root.querySelector("[data-ai-connection-diagnostic]")?.textContent,
+		).toContain("messages");
 		expect(
 			root.querySelector("[data-ai-connection-diagnostic]")?.textContent,
 		).toContain("z-pet-local-file");
 		expect(
 			root.querySelector("[data-ai-connection-diagnostic]")?.textContent,
-		).toContain("https://api.wecodemaster.com");
+		).toContain("https://api.anthropic.com");
 		expect(root.textContent).not.toContain("secret");
 
-		root
-			.querySelector<HTMLButtonElement>(
-				`[data-ai-configuration-delete="${anthropicConfig.id}"]`,
-			)
-			?.click();
+		findConfigurationAction("data-ai-configuration-delete")?.click();
 		expect(root.textContent).not.toContain("claude-sonnet-4-5");
 	});
 });

@@ -117,4 +117,46 @@ describe("Tauri AI connection test runner", () => {
     ])
     expect(JSON.stringify(calls)).not.toContain("secret-key-that-must-stay-out-of-tauri-args")
   })
+
+  test("passes Anthropic Messages diagnostics to Tauri without passing API keys", async () => {
+    const calls: unknown[] = []
+    const runner = createTauriAiConnectionTestRunner({
+      async invoke(command, args) {
+        calls.push([command, args])
+        return {
+          ok: true,
+          providerId: "anthropic",
+          modelId: "claude-sonnet-4-5",
+          baseURL: "https://api.anthropic.com",
+          apiFormat: "anthropic-messages",
+          endpointKind: "messages",
+          credentialSource: "z-pet-local-file",
+        }
+      },
+    })
+
+    await expect(runner({
+      providerId: "anthropic",
+      modelId: "claude-sonnet-4-5",
+      apiKey: "secret-key-that-must-stay-out-of-tauri-args",
+      baseURL: "https://api.anthropic.com/v1",
+    })).resolves.toMatchObject({
+      ok: true,
+      apiFormat: "anthropic-messages",
+      endpointKind: "messages",
+    })
+
+    expect(calls).toEqual([
+      [
+        AI_TAURI_TEST_CONNECTION_COMMAND,
+        {
+          providerId: "anthropic",
+          modelId: "claude-sonnet-4-5",
+          apiFormat: undefined,
+          baseURL: "https://api.anthropic.com/v1",
+        },
+      ],
+    ])
+    expect(JSON.stringify(calls)).not.toContain("secret-key-that-must-stay-out-of-tauri-args")
+  })
 })

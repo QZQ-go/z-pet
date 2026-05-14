@@ -129,6 +129,10 @@ function getAiApiFormatOptions(
 		return ["openai-chat-completions"];
 	}
 
+	if (providerId === "anthropic") {
+		return ["anthropic-messages", "ai-sdk-adapter-fallback"];
+	}
+
 	return ["ai-sdk-adapter-fallback"];
 }
 
@@ -170,6 +174,9 @@ function renderAiSettingsFormDialog({
 				? `推荐模型：${provider.recommendedModelIds.join(" / ")}`
 				: "模型默认值跟随 provider catalog。";
 	const providerRequiresBaseUrl = provider?.requiresBaseUrl ?? false;
+	const baseUrlPlaceholder = providerRequiresBaseUrl
+		? (provider?.defaultBaseURL ?? "https://api.example.com/v1")
+		: "";
 	const envVarCopy = provider?.credentialEnvVars.length
 		? provider.credentialEnvVars.join(" / ")
 		: "OpenAI-compatible 可以只保存本机 key，或由 endpoint 自行处理认证。";
@@ -237,7 +244,7 @@ function renderAiSettingsFormDialog({
 								<span class="pet-ai-config-form-row__control pet-ai-config-endpoint-stack">
 									${
 										providerRequiresBaseUrl
-											? `<input id="console-ai-base-url" class="pet-console-text-input" data-ai-setting="baseURL" data-ai-base-url-field type="url" value="${escapedBaseURL}" placeholder="https://api.wecodemaster.com/v1" />`
+											? `<input id="console-ai-base-url" class="pet-console-text-input" data-ai-setting="baseURL" data-ai-base-url-field type="url" value="${escapedBaseURL}" placeholder="${escapeHtml(baseUrlPlaceholder)}" />`
 											: `<input class="pet-console-text-input" value="${escapeHtml(provider?.displayName ?? aiSettings.providerId)} 默认 endpoint" disabled />`
 									}
 									<output>${escapeHtml(endpointKind)}</output>

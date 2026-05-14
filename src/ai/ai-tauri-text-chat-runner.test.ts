@@ -200,6 +200,41 @@ describe("Tauri AI text chat runner", () => {
     expect(JSON.stringify(calls)).not.toContain("secret-wecode-key")
   })
 
+  test("routes Anthropic Messages through the native command without passing the API key", async () => {
+    const calls: unknown[] = []
+    const runner = createTauriAiTextStreamRunner({
+      async invoke(command, args) {
+        calls.push([command, args])
+        return "anthropic native reply"
+      },
+      fallbackRunner() {
+        throw new Error("SDK fallback should not be called")
+      },
+    })
+
+    await expect(collectText(runner({
+      ...baseRequest,
+      providerId: "anthropic",
+      modelId: "claude-sonnet-4-5",
+      apiKey: "secret-anthropic-key",
+      baseURL: "https://api.anthropic.com/v1",
+    }))).resolves.toEqual(["anthropic native reply"])
+
+    expect(calls).toEqual([
+      [
+        AI_TAURI_TEXT_CHAT_COMMAND,
+        {
+          providerId: "anthropic",
+          modelId: "claude-sonnet-4-5",
+          apiFormat: undefined,
+          baseURL: "https://api.anthropic.com/v1",
+          messages: [{ role: "user", content: "hello" }],
+        },
+      ],
+    ])
+    expect(JSON.stringify(calls)).not.toContain("secret-anthropic-key")
+  })
+
   test("marks the runner as using the native credential boundary", () => {
     expect(createTauriAiTextStreamRunner().usesNativeCredentialBoundary).toBe(true)
   })

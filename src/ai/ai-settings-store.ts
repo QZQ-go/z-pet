@@ -53,7 +53,7 @@ function isAiProviderId(value: unknown): value is AiTextStreamProviderId {
 }
 
 function isAiApiFormat(value: unknown): value is AiApiFormat {
-  return value === "openai-responses" || value === "openai-chat-completions" || value === "ai-sdk-adapter-fallback"
+  return value === "openai-responses" || value === "openai-chat-completions" || value === "anthropic-messages" || value === "ai-sdk-adapter-fallback"
 }
 
 function sanitizeAiApiFormat(providerId: AiTextStreamProviderId, value: unknown): AiApiFormat | undefined {
@@ -66,6 +66,10 @@ function sanitizeAiApiFormat(providerId: AiTextStreamProviderId, value: unknown)
   }
 
   if (providerId === "opencode-go" && value === "openai-chat-completions") {
+    return value
+  }
+
+  if (providerId === "anthropic" && (value === "anthropic-messages" || value === "ai-sdk-adapter-fallback")) {
     return value
   }
 
@@ -93,7 +97,7 @@ export function sanitizeAiSettingsSnapshot(value: unknown): AiSettingsSnapshot {
     snapshot.apiFormat = apiFormat
   }
 
-  if (providerId === "openai-compatible") {
+  if (provider.requiresBaseUrl) {
     snapshot.baseURL = rawBaseURL || provider.defaultBaseURL
   }
 

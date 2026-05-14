@@ -95,6 +95,29 @@ describe("AI settings store", () => {
         baseURL: "http://localhost:11434/v1",
       },
     ])
+
+    const anthropicConfiguration = store.saveConfiguration({
+      providerId: "anthropic",
+      modelId: "claude-sonnet-4-5",
+      apiFormat: "anthropic-messages",
+      baseURL: "https://anthropic-compatible.example/v1",
+      apiKey: "secret-key-that-must-not-persist",
+    })
+
+    expect(store.getSnapshot()).toEqual({
+      providerId: "anthropic",
+      modelId: "claude-sonnet-4-5",
+      apiFormat: "anthropic-messages",
+      baseURL: "https://anthropic-compatible.example/v1",
+    })
+    const configurations = store.getConfigurations()
+    expect(configurations[configurations.length - 1]).toEqual({
+      id: anthropicConfiguration.id,
+      providerId: "anthropic",
+      modelId: "claude-sonnet-4-5",
+      apiFormat: "anthropic-messages",
+      baseURL: "https://anthropic-compatible.example/v1",
+    })
   })
 
   test("persists app-scoped AI settings without storing API keys", () => {
@@ -111,6 +134,7 @@ describe("AI settings store", () => {
     expect(store.getSnapshot()).toEqual({
       providerId: "anthropic",
       modelId: "claude-sonnet-4-5",
+      baseURL: "https://ignored.example/v1",
     })
     expect(storage.getItem(AI_SETTINGS_KEY)).not.toContain("secret-key-that-must-not-persist")
   })
@@ -134,6 +158,7 @@ describe("AI settings store", () => {
         id: anthropicConfig.id,
         providerId: "anthropic",
         modelId: "claude-sonnet-4-5",
+        baseURL: "https://api.anthropic.com/v1",
       },
       {
         id: compatibleConfig.id,
@@ -148,6 +173,7 @@ describe("AI settings store", () => {
     expect(store.getSnapshot()).toEqual({
       providerId: "anthropic",
       modelId: "claude-sonnet-4-5",
+      baseURL: "https://api.anthropic.com/v1",
     })
   })
 
@@ -166,6 +192,7 @@ describe("AI settings store", () => {
         id: anthropicConfig.id,
         providerId: "anthropic",
         modelId: "claude-sonnet-4-5",
+        baseURL: "https://api.anthropic.com/v1",
       },
     ])
     expect(store.getSnapshot()).toEqual(createDefaultAiSettingsSnapshot())
@@ -209,6 +236,7 @@ describe("AI settings store", () => {
         id: expect.any(String),
         providerId: "anthropic",
         modelId: "claude-sonnet-4-5",
+        baseURL: "https://ignored.example/v1",
       },
     ])
   })

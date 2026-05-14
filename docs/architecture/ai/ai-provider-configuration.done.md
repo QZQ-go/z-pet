@@ -26,7 +26,7 @@ Provider catalog 是应用内置的非敏感 provider 元数据，代码位置�
 - provider id，例如 `openai`、`anthropic`、`gemini`、`openrouter`、`openai-compatible`
 - provider 展示名
 - 默认 base URL 或是否允许用户自定义 base URL
-- 默认 `apiFormat` 或可推导的请求格式，例如 `openai-responses`、`openai-chat-completions`、`ai-sdk-adapter-fallback`
+- 默认 `apiFormat` 或可推导的请求格式，例如 `openai-responses`、`openai-chat-completions`、`anthropic-messages`、`ai-sdk-adapter-fallback`
 - 默认模型或推荐模型列表
 - 需要的 credential 类型和提示文案
 - 当前阶段是否支持聊天、流式输出、tool call、vision 等能力
@@ -50,7 +50,9 @@ App-scoped provider settings 是当前设备上的非敏感用户设置，属于
 
 这些设置不随 `.zpet` 套组导出，也不从 OpenCode 配置文件导入为运行时事实来源。未来可以提供“参考 OpenCode 填充表单”的一次性导入能力，但导入后仍由 z-pet 自己保存和展示。
 
-波次 1 后，`apiFormat` 属于 app-scoped provider settings / route diagnostic 的非敏感配置事实，不属于 credential，也不能随 `.zpet` 套组导出。OpenAI-compatible 配置可以显式保存 `openai-chat-completions`，默认 WeCode 配置仍可省略该字段并由 route resolver 推导为 `openai-responses`。
+波次 2 后，`apiFormat` 属于 app-scoped provider settings / route diagnostic 的非敏感配置事实，不属于 credential，也不能随 `.zpet` 套组导出。OpenAI-compatible 配置可以显式保存 `openai-chat-completions`，默认 WeCode 配置仍可省略该字段并由 route resolver 推导为 `openai-responses`；Anthropic 配置默认推导为 `anthropic-messages`，也可以显式保存 `anthropic-messages` 或选择 `ai-sdk-adapter-fallback` 作为兼容逃生路线。
+
+Anthropic provider catalog 当前内置默认 base URL `https://api.anthropic.com/v1`，并允许保存 Anthropic-compatible endpoint 的自定义 base URL；该值仍是 app-scoped 非敏感设置，不进入套组导出。控制台 AI 设置表单切换到 Anthropic provider 时会同步默认模型、默认 base URL 和默认请求格式。
 
 ### Credential-scoped Secrets
 
@@ -66,7 +68,7 @@ API key、access token、refresh token 和私有代理认证只属于 z-pet 的 
 
 1. Provider 选择：从 provider catalog 中选择。
 2. Model 输入或选择：优先使用 catalog 推荐值，同时允许 OpenAI-compatible 自定义模型 ID。
-3. Base URL 设置：仅对 OpenAI-compatible 或支持自定义 endpoint 的 provider 展示。
+3. Base URL 设置：仅对 OpenAI-compatible、Anthropic 或支持自定义 endpoint 的 provider 展示。
 4. API key 输入：保存到 z-pet credential store，不在表单草稿或普通 store 中持久化。
 5. 测试连接：用当前 provider/model/baseURL/key 发起最小请求，并返回脱敏诊断。
 
@@ -88,8 +90,8 @@ API key、access token、refresh token 和私有代理认证只属于 z-pet 的 
 - `providerId`
 - `modelId`
 - redacted `baseURL` 或 host
-- `apiFormat`，例如 `openai-responses`、`openai-chat-completions`、`ai-sdk-adapter-fallback`
-- endpoint 类别或路径摘要，例如 `responses`、`chat-completions`、SDK adapter
+- `apiFormat`，例如 `openai-responses`、`openai-chat-completions`、`anthropic-messages`、`ai-sdk-adapter-fallback`
+- endpoint 类别或路径摘要，例如 `responses`、`chat-completions`、`messages`、SDK adapter
 - credential source，例如 `z-pet-local-file`、`env-var`、`missing`
 - HTTP status code 或应用错误类别
 - `missing-credential`、`invalid-credential`、`model-unavailable`、`provider-unavailable`、`rate-limited`、`request-timeout` 等错误类型

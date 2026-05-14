@@ -24,6 +24,8 @@ const AI_PROVIDER_IDS: [&str; 6] = [
 ];
 const AI_CONNECTION_TEST_TIMEOUT: Duration = Duration::from_secs(10);
 const OPENCODE_GO_BASE_URL: &str = "https://opencode.ai/zen/go/v1";
+const ANTHROPIC_MESSAGES_BASE_URL: &str = "https://api.anthropic.com/v1";
+const ANTHROPIC_VERSION: &str = "2023-06-01";
 
 #[derive(Clone, Deserialize, Serialize)]
 pub(crate) struct AiTextOnlyChatMessage {
@@ -75,6 +77,31 @@ struct OpenAiChatCompletionsTool {
     #[serde(rename = "type")]
     tool_type: String,
     function: OpenAiChatCompletionsFunctionTool,
+}
+
+#[derive(Serialize)]
+struct AnthropicMessagesRequest {
+    model: String,
+    messages: Vec<AnthropicMessage>,
+    max_tokens: u16,
+    stream: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    system: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    tools: Option<Vec<AnthropicTool>>,
+}
+
+#[derive(Clone, Serialize)]
+struct AnthropicMessage {
+    role: String,
+    content: String,
+}
+
+#[derive(Serialize)]
+struct AnthropicTool {
+    name: String,
+    description: String,
+    input_schema: Value,
 }
 
 #[derive(Serialize)]
@@ -131,6 +158,20 @@ struct OpenAiChatCompletionToolCall {
 struct OpenAiChatCompletionFunctionCall {
     name: Option<String>,
     arguments: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct AnthropicMessagesResponse {
+    content: Vec<AnthropicContentBlock>,
+}
+
+#[derive(Deserialize)]
+struct AnthropicContentBlock {
+    #[serde(rename = "type")]
+    block_type: String,
+    text: Option<String>,
+    name: Option<String>,
+    input: Option<Value>,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -465,6 +506,16 @@ fn normalize_openai_compatible_base_url(base_url: Option<String>) -> String {
         .to_string()
 }
 
+fn normalize_anthropic_messages_base_url(base_url: Option<String>) -> String {
+    base_url
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .unwrap_or(ANTHROPIC_MESSAGES_BASE_URL)
+        .trim_end_matches('/')
+        .to_string()
+}
+
 fn redact_url_origin(url: &str) -> Option<String> {
     reqwest::Url::parse(url)
         .map(|url| url.origin().ascii_serialization())
@@ -473,6 +524,10 @@ fn redact_url_origin(url: &str) -> Option<String> {
 
 fn redact_ai_connection_base_url(base_url: Option<String>) -> Option<String> {
     redact_url_origin(&normalize_openai_compatible_base_url(base_url))
+}
+
+fn redact_anthropic_messages_base_url(base_url: Option<String>) -> Option<String> {
+    redact_url_origin(&normalize_anthropic_messages_base_url(base_url))
 }
 
 fn redact_opencode_go_base_url() -> Option<String> {
@@ -488,6 +543,13 @@ fn resolve_native_ai_api_format(provider_id: &str, api_format: Option<String>) -
                 "openai-responses".to_string()
             }
         }
+        "anthropic" => {
+            if api_format.as_deref() == Some("ai-sdk-adapter-fallback") {
+                "ai-sdk-adapter-fallback".to_string()
+            } else {
+                "anthropic-messages".to_string()
+            }
+        }
         "opencode-go" => "openai-chat-completions".to_string(),
         _ => "ai-sdk-adapter-fallback".to_string(),
     }
@@ -496,6 +558,7 @@ fn resolve_native_ai_api_format(provider_id: &str, api_format: Option<String>) -
 fn endpoint_kind_for_api_format(api_format: &str) -> String {
     match api_format {
         "openai-chat-completions" => "chat-completions".to_string(),
+        "anthropic-messages" => "messages".to_string(),
         "openai-responses" => "responses".to_string(),
         _ => "sdk-adapter".to_string(),
     }
@@ -512,6 +575,8 @@ fn resolve_openai_chat_completions_base_url(provider_id: &str, base_url: Option<
 fn redact_native_ai_base_url(provider_id: &str, base_url: Option<String>) -> Option<String> {
     if provider_id == "opencode-go" {
         redact_opencode_go_base_url()
+    } else if provider_id == "anthropic" {
+        redact_anthropic_messages_base_url(base_url)
     } else {
         redact_ai_connection_base_url(base_url)
     }
@@ -605,6 +670,16 @@ pub(crate) async fn ai_complete_text_chat(
         .await;
     }
 
+    if provider_id == "anthropic" && resolved_api_format == "anthropic-messages" {
+        return complete_anthropic_messages_text_chat_with_credentials(
+            credentials,
+            model_id,
+            base_url,
+            messages,
+        )
+        .await;
+    }
+
     Err("unsupported-capability".to_string())
 }
 
@@ -620,7 +695,10 @@ pub(crate) async fn ai_test_connection(
     let endpoint_kind = endpoint_kind_for_api_format(&api_format);
     let redacted_base_url = redact_native_ai_base_url(&provider_id, base_url.clone());
 
-    if provider_id != "openai-compatible" && provider_id != "opencode-go" {
+    if provider_id != "openai-compatible"
+        && provider_id != "opencode-go"
+        && provider_id != "anthropic"
+    {
         return Ok(AiConnectionDiagnostic {
             ok: false,
             provider_id,
@@ -666,6 +744,26 @@ pub(crate) async fn ai_test_connection(
         });
     };
 
+    if api_format == "ai-sdk-adapter-fallback" {
+        return Ok(AiConnectionDiagnostic {
+            ok: false,
+            provider_id,
+            model_id,
+            base_url: redacted_base_url,
+            api_format,
+            endpoint_kind,
+            credential_source: "z-pet-local-file".to_string(),
+            status_code: None,
+            error_kind: Some("unsupported-capability".to_string()),
+        });
+    }
+
+    if api_format == "anthropic-messages" && provider_id == "anthropic" {
+        return Ok(
+            test_anthropic_messages_connection(api_key, provider_id, model_id, base_url).await,
+        );
+    }
+
     if api_format == "openai-chat-completions" {
         return Ok(test_openai_chat_completions_connection_at_base_url(
             api_key,
@@ -677,6 +775,98 @@ pub(crate) async fn ai_test_connection(
     }
 
     Ok(test_openai_compatible_connection(api_key, provider_id, model_id, base_url).await)
+}
+
+async fn test_anthropic_messages_connection(
+    api_key: String,
+    provider_id: String,
+    model_id: String,
+    base_url: Option<String>,
+) -> AiConnectionDiagnostic {
+    let normalized_base_url = normalize_anthropic_messages_base_url(base_url.clone());
+    let redacted_base_url = redact_url_origin(&normalized_base_url);
+    let client = match reqwest::Client::builder()
+        .user_agent(AI_HTTP_USER_AGENT)
+        .timeout(AI_CONNECTION_TEST_TIMEOUT)
+        .build()
+    {
+        Ok(client) => client,
+        Err(_) => {
+            return AiConnectionDiagnostic {
+                ok: false,
+                provider_id,
+                model_id,
+                base_url: redacted_base_url,
+                api_format: "anthropic-messages".to_string(),
+                endpoint_kind: "messages".to_string(),
+                credential_source: "z-pet-local-file".to_string(),
+                status_code: None,
+                error_kind: Some("provider-unavailable".to_string()),
+            };
+        }
+    };
+    let request_body = AnthropicMessagesRequest {
+        model: model_id.clone(),
+        messages: vec![AnthropicMessage {
+            role: "user".to_string(),
+            content: "z-pet connection test".to_string(),
+        }],
+        max_tokens: 16,
+        stream: false,
+        system: None,
+        tools: None,
+    };
+    let response = match client
+        .post(anthropic_messages_url(&normalized_base_url))
+        .header("x-api-key", &api_key)
+        .header("anthropic-version", ANTHROPIC_VERSION)
+        .json(&request_body)
+        .send()
+        .await
+    {
+        Ok(response) => response,
+        Err(error) => {
+            return AiConnectionDiagnostic {
+                ok: false,
+                provider_id,
+                model_id,
+                base_url: redacted_base_url,
+                api_format: "anthropic-messages".to_string(),
+                endpoint_kind: "messages".to_string(),
+                credential_source: "z-pet-local-file".to_string(),
+                status_code: None,
+                error_kind: Some(map_ai_transport_error(error)),
+            };
+        }
+    };
+
+    let status = response.status();
+    if status.is_success() {
+        return AiConnectionDiagnostic {
+            ok: true,
+            provider_id,
+            model_id,
+            base_url: redacted_base_url,
+            api_format: "anthropic-messages".to_string(),
+            endpoint_kind: "messages".to_string(),
+            credential_source: "z-pet-local-file".to_string(),
+            status_code: Some(status.as_u16()),
+            error_kind: None,
+        };
+    }
+
+    let response_body = response.text().await.unwrap_or_default();
+    AiConnectionDiagnostic {
+        ok: false,
+        provider_id,
+        model_id,
+        base_url: redacted_base_url,
+        api_format: "anthropic-messages".to_string(),
+        endpoint_kind: "messages".to_string(),
+        credential_source: "z-pet-local-file".to_string(),
+        status_code: Some(status.as_u16()),
+        error_kind: Some(map_ai_http_status(status, &response_body)),
+    }
 }
 
 async fn test_openai_chat_completions_connection_at_base_url(
@@ -873,6 +1063,155 @@ async fn test_openai_compatible_connection(
         status_code: last_status_code,
         error_kind: last_error_kind,
     }
+}
+
+async fn complete_anthropic_messages_text_chat_with_credentials(
+    credentials: Vec<String>,
+    model_id: String,
+    base_url: Option<String>,
+    messages: Vec<AiTextOnlyChatMessage>,
+) -> Result<OpenAiCompatibleChatResult, String> {
+    if credentials.is_empty() {
+        return Err("missing-credential".to_string());
+    }
+
+    let mut last_error = "invalid-credential".to_string();
+
+    for credential in credentials.iter() {
+        match complete_anthropic_messages_text_chat(
+            credential.to_string(),
+            model_id.clone(),
+            base_url.clone(),
+            messages.clone(),
+        )
+        .await
+        {
+            Ok(result) => return Ok(result),
+            Err(error) if error == "invalid-credential" => {
+                last_error = error;
+            }
+            Err(error) => return Err(error),
+        }
+    }
+
+    Err(last_error)
+}
+
+async fn complete_anthropic_messages_text_chat(
+    api_key: String,
+    model_id: String,
+    base_url: Option<String>,
+    messages: Vec<AiTextOnlyChatMessage>,
+) -> Result<OpenAiCompatibleChatResult, String> {
+    let normalized_base_url = normalize_anthropic_messages_base_url(base_url);
+    let (system, anthropic_messages) = create_anthropic_messages(messages)?;
+    let client = reqwest::Client::builder()
+        .user_agent(AI_HTTP_USER_AGENT)
+        .build()
+        .map_err(|_| "provider-unavailable".to_string())?;
+    let mut include_tools = true;
+
+    loop {
+        let request_body = AnthropicMessagesRequest {
+            model: model_id.clone(),
+            messages: anthropic_messages.clone(),
+            max_tokens: 1024,
+            stream: true,
+            system: system.clone(),
+            tools: if include_tools {
+                Some(vec![create_suggest_pet_action_anthropic_tool()])
+            } else {
+                None
+            },
+        };
+        let response = client
+            .post(anthropic_messages_url(&normalized_base_url))
+            .header("x-api-key", &api_key)
+            .header("anthropic-version", ANTHROPIC_VERSION)
+            .json(&request_body)
+            .send()
+            .await
+            .map_err(|_| "provider-unavailable".to_string())?;
+        let status = response.status();
+        let body = response.text().await.map_err(map_ai_transport_error)?;
+
+        if !status.is_success() {
+            let status_error = map_ai_http_status(status, &body);
+            if include_tools && status_error == "unsupported-capability" {
+                include_tools = false;
+                continue;
+            }
+
+            return Err(status_error);
+        }
+
+        let text = extract_anthropic_messages_stream_text(&body).or_else(|| {
+            serde_json::from_str::<AnthropicMessagesResponse>(&body)
+                .ok()
+                .map(extract_anthropic_messages_text)
+                .filter(|text| !text.trim().is_empty())
+        });
+        let pet_action_suggestions = if include_tools {
+            extract_anthropic_pet_action_suggestions(&body)
+        } else {
+            Vec::new()
+        };
+
+        if let Some(text) = text {
+            return Ok(OpenAiCompatibleChatResult {
+                text,
+                pet_action_suggestions,
+            });
+        }
+
+        if !pet_action_suggestions.is_empty() {
+            return Ok(OpenAiCompatibleChatResult {
+                text: String::new(),
+                pet_action_suggestions,
+            });
+        }
+
+        return Err("provider-unavailable".to_string());
+    }
+}
+
+fn create_anthropic_messages(
+    messages: Vec<AiTextOnlyChatMessage>,
+) -> Result<(Option<String>, Vec<AnthropicMessage>), String> {
+    let mut system_messages = Vec::new();
+    let mut anthropic_messages = Vec::new();
+
+    for message in messages {
+        let content = message.content.trim().to_string();
+        if content.is_empty() {
+            continue;
+        }
+
+        match message.role.as_str() {
+            "system" => system_messages.push(content),
+            "user" | "assistant" => anthropic_messages.push(AnthropicMessage {
+                role: message.role,
+                content,
+            }),
+            _ => {}
+        }
+    }
+
+    if anthropic_messages.is_empty() {
+        return Err("unsupported-capability".to_string());
+    }
+
+    let system = if system_messages.is_empty() {
+        None
+    } else {
+        Some(system_messages.join("\n\n"))
+    };
+
+    Ok((system, anthropic_messages))
+}
+
+fn anthropic_messages_url(base_url: &str) -> String {
+    format!("{}/messages", base_url.trim_end_matches('/'))
 }
 
 async fn complete_openai_chat_completions_text_chat_with_credentials(
@@ -1206,6 +1545,15 @@ fn create_suggest_pet_action_chat_completions_tool() -> OpenAiChatCompletionsToo
     }
 }
 
+fn create_suggest_pet_action_anthropic_tool() -> AnthropicTool {
+    AnthropicTool {
+        name: "suggest_pet_action".to_string(),
+        description: "Suggest one safe, low-risk visible desktop pet expression or action only when the user explicitly asks the pet to play, show, perform, or react with a visual action. Do not call this tool for follow-up questions about what just happened or for ordinary mood questions."
+            .to_string(),
+        input_schema: create_suggest_pet_action_parameters(),
+    }
+}
+
 fn create_suggest_pet_action_parameters() -> Value {
     serde_json::json!({
         "type": "object",
@@ -1256,6 +1604,114 @@ fn create_suggest_pet_action_parameters() -> Value {
             }
         }
     })
+}
+
+fn extract_anthropic_messages_text(response: AnthropicMessagesResponse) -> String {
+    response
+        .content
+        .into_iter()
+        .filter(|block| block.block_type == "text")
+        .filter_map(|block| block.text)
+        .collect::<Vec<_>>()
+        .join("")
+}
+
+fn extract_anthropic_messages_stream_text(body: &str) -> Option<String> {
+    let deltas = anthropic_stream_data_events(body)
+        .into_iter()
+        .filter_map(|event| {
+            let delta = event.get("delta")?;
+            if delta.get("type").and_then(Value::as_str) != Some("text_delta") {
+                return None;
+            }
+
+            delta
+                .get("text")
+                .and_then(Value::as_str)
+                .map(str::to_string)
+        })
+        .collect::<Vec<_>>();
+    let text = deltas.join("");
+
+    if text.trim().is_empty() {
+        None
+    } else {
+        Some(text)
+    }
+}
+
+fn extract_anthropic_pet_action_suggestions(body: &str) -> Vec<OpenAiPetActionSuggestion> {
+    if let Ok(response) = serde_json::from_str::<AnthropicMessagesResponse>(body) {
+        return response
+            .content
+            .into_iter()
+            .filter(|block| {
+                block.block_type == "tool_use"
+                    && block.name.as_deref() == Some("suggest_pet_action")
+            })
+            .filter_map(|block| {
+                block
+                    .input
+                    .as_ref()
+                    .and_then(parse_openai_pet_action_suggestion_value)
+            })
+            .collect();
+    }
+
+    extract_anthropic_pet_action_suggestions_from_stream(body)
+}
+
+fn extract_anthropic_pet_action_suggestions_from_stream(
+    body: &str,
+) -> Vec<OpenAiPetActionSuggestion> {
+    let mut tool_blocks: HashMap<u64, (Option<String>, String)> = HashMap::new();
+
+    for event in anthropic_stream_data_events(body) {
+        let Some(index) = event.get("index").and_then(Value::as_u64) else {
+            continue;
+        };
+
+        if event.get("type").and_then(Value::as_str) == Some("content_block_start") {
+            if let Some(content_block) = event.get("content_block") {
+                let block_type = content_block.get("type").and_then(Value::as_str);
+                if block_type == Some("tool_use") {
+                    let name = content_block
+                        .get("name")
+                        .and_then(Value::as_str)
+                        .map(str::to_string);
+                    tool_blocks.insert(index, (name, String::new()));
+                }
+            }
+            continue;
+        }
+
+        let Some((_, partial_json)) = tool_blocks.get_mut(&index) else {
+            continue;
+        };
+        let Some(delta) = event.get("delta") else {
+            continue;
+        };
+
+        if delta.get("type").and_then(Value::as_str) == Some("input_json_delta") {
+            if let Some(partial) = delta.get("partial_json").and_then(Value::as_str) {
+                partial_json.push_str(partial);
+            }
+        }
+    }
+
+    tool_blocks
+        .into_values()
+        .filter(|(name, _)| name.as_deref() == Some("suggest_pet_action"))
+        .filter_map(|(_, partial_json)| parse_openai_pet_action_suggestion_arguments(&partial_json))
+        .collect()
+}
+
+fn anthropic_stream_data_events(body: &str) -> Vec<Value> {
+    body.lines()
+        .filter_map(|line| line.strip_prefix("data: "))
+        .filter(|data| data.trim() != "[DONE]")
+        .filter_map(|data| serde_json::from_str::<Value>(data).ok())
+        .collect()
 }
 
 fn extract_openai_pet_action_suggestions(body: &str) -> Vec<OpenAiPetActionSuggestion> {
@@ -1323,6 +1779,10 @@ fn parse_openai_pet_action_suggestion_arguments(
     let Ok(value) = serde_json::from_str::<Value>(arguments) else {
         return None;
     };
+    parse_openai_pet_action_suggestion_value(&value)
+}
+
+fn parse_openai_pet_action_suggestion_value(value: &Value) -> Option<OpenAiPetActionSuggestion> {
     let object = value.as_object()?;
 
     let action_token = object
@@ -1973,6 +2433,76 @@ mod tests {
     }
 
     #[test]
+    fn anthropic_messages_chat_uses_messages_payload_and_collects_stream_events() {
+        let listener = TcpListener::bind("127.0.0.1:0").expect("test server should bind");
+        let base_url = format!(
+            "http://{}/v1",
+            listener
+                .local_addr()
+                .expect("test server address should resolve")
+        );
+        let (request_sender, request_receiver) = mpsc::channel();
+        let server = thread::spawn(move || {
+            respond_to_chat_request(
+                &listener,
+                200,
+                "event: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"你\"}}\n\nevent: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"好\"}}\n\nevent: message_stop\ndata: {\"type\":\"message_stop\"}\n\n",
+                &request_sender,
+            );
+        });
+
+        let result = tauri::async_runtime::block_on(complete_anthropic_messages_text_chat(
+            "test-key".to_string(),
+            "claude-sonnet-4-5".to_string(),
+            Some(base_url),
+            vec![
+                AiTextOnlyChatMessage {
+                    role: "system".to_string(),
+                    content: "你是桌宠小助手".to_string(),
+                },
+                AiTextOnlyChatMessage {
+                    role: "user".to_string(),
+                    content: "hello".to_string(),
+                },
+            ],
+        ))
+        .expect("Anthropic stream text should succeed");
+
+        assert_eq!(result.text, "你好");
+        let request = request_receiver.recv().expect("request should be captured");
+        assert_eq!(request.path, "/v1/messages");
+        assert!(request.headers.contains("x-api-key: test-key"));
+        assert!(request.headers.contains("anthropic-version: 2023-06-01"));
+        assert_eq!(request.body["model"], "claude-sonnet-4-5");
+        assert_eq!(request.body["system"], "你是桌宠小助手");
+        assert_eq!(request.body["messages"][0]["role"], "user");
+        assert_eq!(request.body["messages"][0]["content"], "hello");
+        assert_eq!(request.body["stream"], true);
+        assert_eq!(request.body["tools"][0]["name"], "suggest_pet_action");
+        assert_eq!(
+            request.body["tools"][0]["input_schema"]["required"],
+            serde_json::json!(["actionToken"])
+        );
+        assert!(request.body.get("input").is_none());
+        server.join().expect("test server should finish");
+    }
+
+    #[test]
+    fn anthropic_messages_chat_extracts_tool_use_without_raw_provider_payload() {
+        let body = "event: content_block_start\ndata: {\"type\":\"content_block_start\",\"index\":1,\"content_block\":{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"suggest_pet_action\",\"input\":{}}}\n\nevent: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":1,\"delta\":{\"type\":\"input_json_delta\",\"partial_json\":\"{\\\"actionToken\\\":\\\"expression\\\",\"}}\n\nevent: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":1,\"delta\":{\"type\":\"input_json_delta\",\"partial_json\":\"\\\"emotion\\\":\\\"happy\\\",\\\"confidence\\\":0.9}\"}}\n\nevent: content_block_stop\ndata: {\"type\":\"content_block_stop\",\"index\":1}\n\n";
+
+        let suggestions = extract_anthropic_pet_action_suggestions(body);
+
+        assert_eq!(suggestions.len(), 1);
+        assert_eq!(suggestions[0].action_token, Some("expression".to_string()));
+        assert_eq!(suggestions[0].emotion, Some("happy".to_string()));
+        assert_eq!(suggestions[0].confidence, Some(0.9));
+        assert!(!serde_json::to_string(&suggestions)
+            .expect("suggestions should serialize")
+            .contains("toolu_1"));
+    }
+
+    #[test]
     fn opencode_go_chat_uses_native_chat_completions_payload_with_pet_action_tool() {
         let listener = TcpListener::bind("127.0.0.1:0").expect("test server should bind");
         let base_url = format!(
@@ -1991,16 +2521,17 @@ mod tests {
             );
         });
 
-        let result = tauri::async_runtime::block_on(complete_openai_chat_completions_text_chat_at_base_url(
-            "test-key".to_string(),
-            "deepseek-v4-flash".to_string(),
-            base_url.clone(),
-            vec![AiTextOnlyChatMessage {
-                role: "user".to_string(),
-                content: "hello".to_string(),
-            }],
-            true,
-        ));
+        let result =
+            tauri::async_runtime::block_on(complete_openai_chat_completions_text_chat_at_base_url(
+                "test-key".to_string(),
+                "deepseek-v4-flash".to_string(),
+                base_url.clone(),
+                vec![AiTextOnlyChatMessage {
+                    role: "user".to_string(),
+                    content: "hello".to_string(),
+                }],
+                true,
+            ));
 
         assert_eq!(
             result.expect("OpenCode Go chat should succeed").text,
@@ -2046,17 +2577,18 @@ mod tests {
             );
         });
 
-        let result = tauri::async_runtime::block_on(complete_openai_chat_completions_text_chat_at_base_url(
-            "test-key".to_string(),
-            "deepseek-v4-flash".to_string(),
-            base_url.clone(),
-            vec![AiTextOnlyChatMessage {
-                role: "user".to_string(),
-                content: "播放动作".to_string(),
-            }],
-            true,
-        ))
-        .expect("OpenCode Go tool call response should succeed");
+        let result =
+            tauri::async_runtime::block_on(complete_openai_chat_completions_text_chat_at_base_url(
+                "test-key".to_string(),
+                "deepseek-v4-flash".to_string(),
+                base_url.clone(),
+                vec![AiTextOnlyChatMessage {
+                    role: "user".to_string(),
+                    content: "播放动作".to_string(),
+                }],
+                true,
+            ))
+            .expect("OpenCode Go tool call response should succeed");
 
         assert_eq!(result.text, "可以呀");
         assert_eq!(result.pet_action_suggestions.len(), 1);
@@ -2113,8 +2645,8 @@ mod tests {
             );
         });
 
-        let result = tauri::async_runtime::block_on(
-            complete_openai_chat_completions_text_chat_at_base_url(
+        let result =
+            tauri::async_runtime::block_on(complete_openai_chat_completions_text_chat_at_base_url(
                 "test-key".to_string(),
                 "local-model".to_string(),
                 base_url,
@@ -2123,9 +2655,8 @@ mod tests {
                     content: "hello".to_string(),
                 }],
                 true,
-            ),
-        )
-        .expect("chat-completions request should retry without tools");
+            ))
+            .expect("chat-completions request should retry without tools");
 
         assert_eq!(result.text, "fallback without tools works");
         assert!(result.pet_action_suggestions.is_empty());
@@ -2177,12 +2708,13 @@ mod tests {
             );
         });
 
-        let diagnostic = tauri::async_runtime::block_on(test_openai_chat_completions_connection_at_base_url(
-            "test-key".to_string(),
-            "opencode-go".to_string(),
-            "deepseek-v4-flash".to_string(),
-            &base_url,
-        ));
+        let diagnostic =
+            tauri::async_runtime::block_on(test_openai_chat_completions_connection_at_base_url(
+                "test-key".to_string(),
+                "opencode-go".to_string(),
+                "deepseek-v4-flash".to_string(),
+                &base_url,
+            ));
 
         assert!(diagnostic.ok);
         assert_eq!(diagnostic.provider_id, "opencode-go");
@@ -2227,14 +2759,13 @@ mod tests {
             );
         });
 
-        let diagnostic = tauri::async_runtime::block_on(
-            test_openai_chat_completions_connection_at_base_url(
+        let diagnostic =
+            tauri::async_runtime::block_on(test_openai_chat_completions_connection_at_base_url(
                 "test-key".to_string(),
                 "openai-compatible".to_string(),
                 "local-model".to_string(),
                 &base_url,
-            ),
-        );
+            ));
 
         assert!(diagnostic.ok);
         assert_eq!(diagnostic.provider_id, "openai-compatible");
@@ -2243,7 +2774,10 @@ mod tests {
         let request = request_receiver.recv().expect("request should be captured");
         assert_eq!(request.path, "/v1/chat/completions");
         assert_eq!(request.body["model"], "local-model");
-        assert_eq!(request.body["messages"][0]["content"], "z-pet connection test");
+        assert_eq!(
+            request.body["messages"][0]["content"],
+            "z-pet connection test"
+        );
         assert!(request.body.get("input").is_none());
         server.join().expect("test server should finish");
     }
@@ -2281,6 +2815,53 @@ mod tests {
         assert_eq!(request.body["stream"], false);
         assert!(request.body.get("reasoning").is_none());
         assert!(request.body.get("messages").is_none());
+        server.join().expect("test server should finish");
+    }
+
+    #[test]
+    fn anthropic_messages_connection_test_uses_minimal_messages_payload() {
+        let listener = TcpListener::bind("127.0.0.1:0").expect("test server should bind");
+        let base_url = format!(
+            "http://{}/v1",
+            listener
+                .local_addr()
+                .expect("test server address should resolve")
+        );
+        let (request_sender, request_receiver) = mpsc::channel();
+        let server = thread::spawn(move || {
+            respond_to_chat_request(
+                &listener,
+                200,
+                r#"{"content":[{"type":"text","text":"ok"}]}"#,
+                &request_sender,
+            );
+        });
+
+        let diagnostic = tauri::async_runtime::block_on(test_anthropic_messages_connection(
+            "test-key".to_string(),
+            "anthropic".to_string(),
+            "claude-sonnet-4-5".to_string(),
+            Some(base_url),
+        ));
+
+        assert!(diagnostic.ok);
+        assert_eq!(diagnostic.provider_id, "anthropic");
+        assert_eq!(diagnostic.api_format, "anthropic-messages");
+        assert_eq!(diagnostic.endpoint_kind, "messages");
+        assert_eq!(diagnostic.credential_source, "z-pet-local-file");
+        let request = request_receiver.recv().expect("request should be captured");
+        assert_eq!(request.path, "/v1/messages");
+        assert!(request.headers.contains("x-api-key: test-key"));
+        assert!(request.headers.contains("anthropic-version: 2023-06-01"));
+        assert_eq!(request.body["model"], "claude-sonnet-4-5");
+        assert_eq!(request.body["messages"][0]["role"], "user");
+        assert_eq!(
+            request.body["messages"][0]["content"],
+            "z-pet connection test"
+        );
+        assert_eq!(request.body["stream"], false);
+        assert_eq!(request.body["max_tokens"], 16);
+        assert!(request.body.get("tools").is_none());
         server.join().expect("test server should finish");
     }
 

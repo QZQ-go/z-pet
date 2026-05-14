@@ -46,4 +46,21 @@ describe("AI model routing", () => {
       toolCalls: true,
     })
   })
+
+  test("routes Anthropic Messages API through the native credential boundary by default", () => {
+    expect(resolveAiModelRoute("anthropic", "claude-sonnet-4-5")).toMatchObject({
+      apiFormat: "anthropic-messages",
+      transport: "native-anthropic-messages",
+      endpointKind: "messages",
+      usesNativeCredentialBoundary: true,
+      toolCalls: true,
+    })
+    expect(resolveAiModelRoute("anthropic", "claude-sonnet-4-5", "ai-sdk-adapter-fallback")).toMatchObject({
+      apiFormat: "ai-sdk-adapter-fallback",
+      transport: "sdk-anthropic",
+      endpointKind: "sdk-adapter",
+      usesNativeCredentialBoundary: false,
+      toolCalls: false,
+    })
+  })
 })

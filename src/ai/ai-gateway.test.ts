@@ -505,7 +505,7 @@ describe("AI Gateway text-only executor", () => {
     ])
   })
 
-  test("does not let native credential boundary runners bypass missing credentials for other providers", async () => {
+  test("does not let native credential boundary runners bypass missing credentials for SDK providers", async () => {
     const calls: Parameters<AiTextStreamRunner>[0][] = []
     const runTextStream: AiTextStreamRunner = (request) => {
       calls.push(request)
@@ -519,9 +519,9 @@ describe("AI Gateway text-only executor", () => {
           conversationId: "conversation-1",
           messageId: "message-1",
           suiteId: "suite-1",
-          providerId: "anthropic",
-          modelId: "claude-sonnet-4-5",
-          credential: { status: "missing", providerId: "anthropic", error: "missing-credential" },
+          providerId: "gemini",
+          modelId: "gemini-2.5-flash",
+          credential: { status: "missing", providerId: "gemini", error: "missing-credential" },
           messages: [{ role: "user", content: "hello" }],
         },
         runTextStream,
@@ -535,8 +535,8 @@ describe("AI Gateway text-only executor", () => {
         conversationId: "conversation-1",
         messageId: "message-1",
         suiteId: "suite-1",
-        providerId: "anthropic",
-        modelId: "claude-sonnet-4-5",
+        providerId: "gemini",
+        modelId: "gemini-2.5-flash",
       },
       {
         type: "chat-failed",

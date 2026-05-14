@@ -170,6 +170,11 @@ export function mountAiSettingsPanelInteractions({
 
 			if (nextProvider && nextProvider.id !== aiSettingsFormDraft.providerId) {
 				modelInput.value = nextProvider.defaultModelId;
+				if (baseUrlInput) {
+					baseUrlInput.value = nextProvider.requiresBaseUrl
+						? nextProvider.defaultBaseURL
+						: "";
+				}
 			}
 
 			aiSettingsFormDraft = readAiSettingsFormDraft({
