@@ -235,6 +235,41 @@ describe("Tauri AI text chat runner", () => {
     expect(JSON.stringify(calls)).not.toContain("secret-anthropic-key")
   })
 
+  test("routes Gemini GenerateContent through the native command without passing the API key", async () => {
+    const calls: unknown[] = []
+    const runner = createTauriAiTextStreamRunner({
+      async invoke(command, args) {
+        calls.push([command, args])
+        return "gemini native reply"
+      },
+      fallbackRunner() {
+        throw new Error("SDK fallback should not be called")
+      },
+    })
+
+    await expect(collectText(runner({
+      ...baseRequest,
+      providerId: "gemini",
+      modelId: "gemini-2.5-flash",
+      apiKey: "secret-gemini-key",
+      baseURL: undefined,
+    }))).resolves.toEqual(["gemini native reply"])
+
+    expect(calls).toEqual([
+      [
+        AI_TAURI_TEXT_CHAT_COMMAND,
+        {
+          providerId: "gemini",
+          modelId: "gemini-2.5-flash",
+          apiFormat: undefined,
+          baseURL: undefined,
+          messages: [{ role: "user", content: "hello" }],
+        },
+      ],
+    ])
+    expect(JSON.stringify(calls)).not.toContain("secret-gemini-key")
+  })
+
   test("marks the runner as using the native credential boundary", () => {
     expect(createTauriAiTextStreamRunner().usesNativeCredentialBoundary).toBe(true)
   })

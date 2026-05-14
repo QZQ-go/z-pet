@@ -22,9 +22,9 @@
 3. 默认 provider 集合至少覆盖：OpenAI、Anthropic、Google Gemini、OpenRouter、OpenAI-compatible endpoint。
 4. 模型、上下文长度、输出长度、是否支持 tool call / reasoning / vision 等能力通过 metadata 进入 gateway，而不是散落在 UI 判断里。
 5. Provider-specific 差异只允许存在于 gateway 内部的 adapter / transform 层。
-6. Provider / model 路由必须显式解析出 `apiFormat`，当前稳定格式为 `openai-responses`、`openai-chat-completions`、`anthropic-messages` 和 `ai-sdk-adapter-fallback`；请求构造、stream 解析、tool schema 与连接诊断应优先基于 `apiFormat` 判断，而不是继续把协议差异隐含在 provider id、model id 或 baseURL 特例中。
+6. Provider / model 路由必须显式解析出 `apiFormat`，当前稳定格式为 `openai-responses`、`openai-chat-completions`、`anthropic-messages`、`gemini-generate-content` 和 `ai-sdk-adapter-fallback`；请求构造、stream 解析、tool schema 与连接诊断应优先基于 `apiFormat` 判断，而不是继续把协议差异隐含在 provider id、model id 或 baseURL 特例中。
 
-第一阶段默认仍以 text streaming chat 为基础能力。OpenAI-compatible / WeCode Responses API、OpenCode Go chat-completions 与 Anthropic Messages API 路径已经启用低风险 `suggest_pet_action` tool calling 切片；如果 endpoint 或模型不支持 `tools` 参数，native command 会降级重试无工具请求，让基础文本聊天继续工作，但不会再通过扫描 assistant 普通文本生成情绪或动作建议。tool call、reasoning、vision、audio、PDF 等更完整模型能力可以进入 metadata，但不能让下游依赖 provider 私有工具协议；启用的 tool call 也只能在 AI Gateway 内部转换为 provider-neutral 的应用级事件或 `PetActionIntent`。
+第一阶段默认仍以 text streaming chat 为基础能力。OpenAI-compatible / WeCode Responses API、OpenCode Go chat-completions、Anthropic Messages API 与 Gemini GenerateContent 路径已经启用低风险 `suggest_pet_action` tool calling 切片；如果 endpoint 或模型不支持 `tools` / function declarations 参数，native command 会降级重试无工具请求，让基础文本聊天继续工作，但不会再通过扫描 assistant 普通文本生成情绪或动作建议。tool call、reasoning、vision、audio、PDF 等更完整模型能力可以进入 metadata，但不能让下游依赖 provider 私有工具协议；启用的 tool call 也只能在 AI Gateway 内部转换为 provider-neutral 的应用级事件或 `PetActionIntent`。
 
 长期上可以参考 OpenCode 的分层方式：Models.dev 或同类模型元数据提供 provider / model 信息，AI SDK provider 包负责主流请求和流式协议，应用自己维护本地 provider / model 连接设置、凭据和兼容转换。
 
@@ -115,16 +115,17 @@ WeCode / OpenCode 默认连接也应作为 `openai-compatible` 的一组默认�
 
 如果某个 provider 不在内置集合中，优先让用户配置 OpenAI-compatible endpoint，而不是立即引入新的私有协议。
 
-当前路由层已经把协议覆盖显式命名为 `AiApiFormat`。波次 2 后的稳定格式覆盖为：
+当前路由层已经把协议覆盖显式命名为 `AiApiFormat`。波次 3 后的稳定格式覆盖为：
 
 - `openai-responses`：默认 WeCode / OpenAI-compatible 路线，Tauri native command 请求 `/v1/responses`
 - `openai-chat-completions`：OpenAI-compatible `chat/completions` 路线，Tauri native command 请求 `/chat/completions`；OpenCode Go 已知 OpenAI-compatible 模型复用该格式
 - `anthropic-messages`：Anthropic 官方 provider 默认路线，Tauri native command 请求 `/v1/messages`；请求使用 `x-api-key`、`anthropic-version`、顶层 `system`、`messages`、`tools[].input_schema`，并解析 SSE text delta / `tool_use` 为统一输出
-- `ai-sdk-adapter-fallback`：OpenAI、Gemini、OpenRouter 与部分 OpenCode Go SDK 模型仍通过 AI SDK provider adapter 兼容发起；Anthropic 也保留显式 fallback 作为兼容逃生路线
+- `gemini-generate-content`：Gemini 官方 provider 默认路线，Tauri native command 请求 `/v1beta/models/{model}:streamGenerateContent?alt=sse`；请求使用 `x-goog-api-key`、`contents`、`systemInstruction`、`generationConfig`、`tools[].functionDeclarations`，并解析 SSE text parts / `functionCall.args` 为统一输出
+- `ai-sdk-adapter-fallback`：OpenAI、OpenRouter 与部分 OpenCode Go SDK 模型仍通过 AI SDK provider adapter 兼容发起；Anthropic 与 Gemini 也保留显式 fallback 作为兼容逃生路线
 
 `apiFormat` 是运行时协议选择依据；provider id 继续表达服务商或兼容入口，不能单独承担请求格式判断。
 
-当前代码位置：`src/ai/ai-tauri-text-chat-runner.ts` 和 `src-tauri/src/commands/ai.rs`。默认 runner 根据 `resolveAiModelRoute` 返回的 `apiFormat` 选择 native endpoint 或 SDK fallback；默认 WeCode / OpenAI-compatible 路线使用 OpenAI Responses API `/v1/responses`，请求体使用 `input`、`reasoning`、`tools`、`store` 与 `stream`，并在 `tools` 不被 endpoint 支持时重试无工具请求；显式选择 `openai-chat-completions` 的 OpenAI-compatible 配置和 OpenCode Go 的已知 chat-completions 模型使用 `/chat/completions` 的 function tool schema，并解析 `message.tool_calls` 为内部动作建议；Anthropic 官方 provider 默认使用 `/v1/messages`，把 system 消息提升为顶层 `system` 字段，把 `suggest_pet_action` 转成 Anthropic `input_schema` 工具，并解析 text delta / tool JSON delta。其他 provider 仍可通过 `src/ai/ai-sdk-text-stream-runner.ts` 作为兼容 fallback，按 provider 动态 import 对应 SDK 包。
+当前代码位置：`src/ai/ai-tauri-text-chat-runner.ts` 和 `src-tauri/src/commands/ai.rs`。默认 runner 根据 `resolveAiModelRoute` 返回的 `apiFormat` 选择 native endpoint 或 SDK fallback；默认 WeCode / OpenAI-compatible 路线使用 OpenAI Responses API `/v1/responses`，请求体使用 `input`、`reasoning`、`tools`、`store` 与 `stream`，并在 `tools` 不被 endpoint 支持时重试无工具请求；显式选择 `openai-chat-completions` 的 OpenAI-compatible 配置和 OpenCode Go 的已知 chat-completions 模型使用 `/chat/completions` 的 function tool schema，并解析 `message.tool_calls` 为内部动作建议；Anthropic 官方 provider 默认使用 `/v1/messages`，把 system 消息提升为顶层 `system` 字段，把 `suggest_pet_action` 转成 Anthropic `input_schema` 工具，并解析 text delta / tool JSON delta；Gemini 官方 provider 默认使用 `streamGenerateContent`，把 system 消息映射为 `systemInstruction`，把 `suggest_pet_action` 转成 Gemini function declaration，并解析 text parts / function call args。其他 provider 仍可通过 `src/ai/ai-sdk-text-stream-runner.ts` 作为兼容 fallback，按 provider 动态 import 对应 SDK 包。
 
 ### Provider Transform
 
@@ -147,7 +148,7 @@ Transform 只能输出 gateway 内部统一事件，不应把 provider 原始响
 1. 聊天入口提交用户消息、provider id、model id、suite id 和可选 baseURL。
 2. AI Gateway 从本机 credential 边界读取 provider key 或连接信息。
 3. Provider Registry 校验 provider，并把 provider / model / baseURL 交给 route resolver。
-4. Route resolver 返回包含 `apiFormat` 的 model route；Provider Adapter 或 Tauri native command 根据 `apiFormat` 选择 `/v1/responses`、`/chat/completions`、`/v1/messages` 或 SDK fallback。
+4. Route resolver 返回包含 `apiFormat` 的 model route；Provider Adapter 或 Tauri native command 根据 `apiFormat` 选择 `/v1/responses`、`/chat/completions`、`/v1/messages`、Gemini `streamGenerateContent` 或 SDK fallback。
 5. Provider Transform 把 Tauri command / SDK / provider 响应转成 gateway 内部统一 stream；tool call 会先按当前 `apiFormat` 解析，再规范化为动作建议 chunk。
 6. AI Gateway 输出应用级 chat event，交给聊天 UI 消费。
 

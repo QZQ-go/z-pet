@@ -104,19 +104,31 @@ describe("AI settings store", () => {
       apiKey: "secret-key-that-must-not-persist",
     })
 
+    const geminiConfiguration = store.saveConfiguration({
+      providerId: "gemini",
+      modelId: "gemini-2.5-flash",
+      apiFormat: "gemini-generate-content",
+      apiKey: "secret-key-that-must-not-persist",
+    })
+
     expect(store.getSnapshot()).toEqual({
-      providerId: "anthropic",
-      modelId: "claude-sonnet-4-5",
-      apiFormat: "anthropic-messages",
-      baseURL: "https://anthropic-compatible.example/v1",
+      providerId: "gemini",
+      modelId: "gemini-2.5-flash",
+      apiFormat: "gemini-generate-content",
     })
     const configurations = store.getConfigurations()
-    expect(configurations[configurations.length - 1]).toEqual({
+    expect(configurations[configurations.length - 2]).toEqual({
       id: anthropicConfiguration.id,
       providerId: "anthropic",
       modelId: "claude-sonnet-4-5",
       apiFormat: "anthropic-messages",
       baseURL: "https://anthropic-compatible.example/v1",
+    })
+    expect(configurations[configurations.length - 1]).toEqual({
+      id: geminiConfiguration.id,
+      providerId: "gemini",
+      modelId: "gemini-2.5-flash",
+      apiFormat: "gemini-generate-content",
     })
   })
 

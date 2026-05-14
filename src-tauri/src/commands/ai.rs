@@ -26,6 +26,7 @@ const AI_CONNECTION_TEST_TIMEOUT: Duration = Duration::from_secs(10);
 const OPENCODE_GO_BASE_URL: &str = "https://opencode.ai/zen/go/v1";
 const ANTHROPIC_MESSAGES_BASE_URL: &str = "https://api.anthropic.com/v1";
 const ANTHROPIC_VERSION: &str = "2023-06-01";
+const GEMINI_GENERATE_CONTENT_BASE_URL: &str = "https://generativelanguage.googleapis.com/v1beta";
 
 #[derive(Clone, Deserialize, Serialize)]
 pub(crate) struct AiTextOnlyChatMessage {
@@ -105,6 +106,57 @@ struct AnthropicTool {
 }
 
 #[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct GeminiGenerateContentRequest {
+    contents: Vec<GeminiContent>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    system_instruction: Option<GeminiContent>,
+    generation_config: GeminiGenerationConfig,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    tools: Option<Vec<GeminiTool>>,
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+struct GeminiContent {
+    role: String,
+    parts: Vec<GeminiPart>,
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct GeminiPart {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    text: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    function_call: Option<GeminiFunctionCall>,
+}
+
+#[derive(Clone, Deserialize, Serialize)]
+struct GeminiFunctionCall {
+    name: Option<String>,
+    args: Option<Value>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct GeminiGenerationConfig {
+    max_output_tokens: u16,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct GeminiTool {
+    function_declarations: Vec<GeminiFunctionDeclaration>,
+}
+
+#[derive(Serialize)]
+struct GeminiFunctionDeclaration {
+    name: String,
+    description: String,
+    parameters: Value,
+}
+
+#[derive(Serialize)]
 struct OpenAiChatCompletionsFunctionTool {
     name: String,
     description: String,
@@ -172,6 +224,16 @@ struct AnthropicContentBlock {
     text: Option<String>,
     name: Option<String>,
     input: Option<Value>,
+}
+
+#[derive(Deserialize)]
+struct GeminiGenerateContentResponse {
+    candidates: Option<Vec<GeminiCandidate>>,
+}
+
+#[derive(Deserialize)]
+struct GeminiCandidate {
+    content: Option<GeminiContent>,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -516,6 +578,16 @@ fn normalize_anthropic_messages_base_url(base_url: Option<String>) -> String {
         .to_string()
 }
 
+fn normalize_gemini_generate_content_base_url(base_url: Option<String>) -> String {
+    base_url
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .unwrap_or(GEMINI_GENERATE_CONTENT_BASE_URL)
+        .trim_end_matches('/')
+        .to_string()
+}
+
 fn redact_url_origin(url: &str) -> Option<String> {
     reqwest::Url::parse(url)
         .map(|url| url.origin().ascii_serialization())
@@ -528,6 +600,10 @@ fn redact_ai_connection_base_url(base_url: Option<String>) -> Option<String> {
 
 fn redact_anthropic_messages_base_url(base_url: Option<String>) -> Option<String> {
     redact_url_origin(&normalize_anthropic_messages_base_url(base_url))
+}
+
+fn redact_gemini_generate_content_base_url(base_url: Option<String>) -> Option<String> {
+    redact_url_origin(&normalize_gemini_generate_content_base_url(base_url))
 }
 
 fn redact_opencode_go_base_url() -> Option<String> {
@@ -550,6 +626,13 @@ fn resolve_native_ai_api_format(provider_id: &str, api_format: Option<String>) -
                 "anthropic-messages".to_string()
             }
         }
+        "gemini" => {
+            if api_format.as_deref() == Some("ai-sdk-adapter-fallback") {
+                "ai-sdk-adapter-fallback".to_string()
+            } else {
+                "gemini-generate-content".to_string()
+            }
+        }
         "opencode-go" => "openai-chat-completions".to_string(),
         _ => "ai-sdk-adapter-fallback".to_string(),
     }
@@ -559,6 +642,7 @@ fn endpoint_kind_for_api_format(api_format: &str) -> String {
     match api_format {
         "openai-chat-completions" => "chat-completions".to_string(),
         "anthropic-messages" => "messages".to_string(),
+        "gemini-generate-content" => "generate-content".to_string(),
         "openai-responses" => "responses".to_string(),
         _ => "sdk-adapter".to_string(),
     }
@@ -577,6 +661,8 @@ fn redact_native_ai_base_url(provider_id: &str, base_url: Option<String>) -> Opt
         redact_opencode_go_base_url()
     } else if provider_id == "anthropic" {
         redact_anthropic_messages_base_url(base_url)
+    } else if provider_id == "gemini" {
+        redact_gemini_generate_content_base_url(base_url)
     } else {
         redact_ai_connection_base_url(base_url)
     }
@@ -680,6 +766,16 @@ pub(crate) async fn ai_complete_text_chat(
         .await;
     }
 
+    if provider_id == "gemini" && resolved_api_format == "gemini-generate-content" {
+        return complete_gemini_generate_content_text_chat_with_credentials(
+            credentials,
+            model_id,
+            base_url,
+            messages,
+        )
+        .await;
+    }
+
     Err("unsupported-capability".to_string())
 }
 
@@ -698,6 +794,7 @@ pub(crate) async fn ai_test_connection(
     if provider_id != "openai-compatible"
         && provider_id != "opencode-go"
         && provider_id != "anthropic"
+        && provider_id != "gemini"
     {
         return Ok(AiConnectionDiagnostic {
             ok: false,
@@ -761,6 +858,13 @@ pub(crate) async fn ai_test_connection(
     if api_format == "anthropic-messages" && provider_id == "anthropic" {
         return Ok(
             test_anthropic_messages_connection(api_key, provider_id, model_id, base_url).await,
+        );
+    }
+
+    if api_format == "gemini-generate-content" && provider_id == "gemini" {
+        return Ok(
+            test_gemini_generate_content_connection(api_key, provider_id, model_id, base_url)
+                .await,
         );
     }
 
@@ -863,6 +967,103 @@ async fn test_anthropic_messages_connection(
         base_url: redacted_base_url,
         api_format: "anthropic-messages".to_string(),
         endpoint_kind: "messages".to_string(),
+        credential_source: "z-pet-local-file".to_string(),
+        status_code: Some(status.as_u16()),
+        error_kind: Some(map_ai_http_status(status, &response_body)),
+    }
+}
+
+async fn test_gemini_generate_content_connection(
+    api_key: String,
+    provider_id: String,
+    model_id: String,
+    base_url: Option<String>,
+) -> AiConnectionDiagnostic {
+    let normalized_base_url = normalize_gemini_generate_content_base_url(base_url);
+    let redacted_base_url = redact_url_origin(&normalized_base_url);
+    let client = match reqwest::Client::builder()
+        .user_agent(AI_HTTP_USER_AGENT)
+        .timeout(AI_CONNECTION_TEST_TIMEOUT)
+        .build()
+    {
+        Ok(client) => client,
+        Err(_) => {
+            return AiConnectionDiagnostic {
+                ok: false,
+                provider_id,
+                model_id,
+                base_url: redacted_base_url,
+                api_format: "gemini-generate-content".to_string(),
+                endpoint_kind: "generate-content".to_string(),
+                credential_source: "z-pet-local-file".to_string(),
+                status_code: None,
+                error_kind: Some("provider-unavailable".to_string()),
+            };
+        }
+    };
+    let request_body = GeminiGenerateContentRequest {
+        contents: vec![GeminiContent {
+            role: "user".to_string(),
+            parts: vec![GeminiPart {
+                text: Some("z-pet connection test".to_string()),
+                function_call: None,
+            }],
+        }],
+        system_instruction: None,
+        generation_config: GeminiGenerationConfig {
+            max_output_tokens: 16,
+        },
+        tools: None,
+    };
+    let response = match client
+        .post(gemini_stream_generate_content_url(
+            &normalized_base_url,
+            &model_id,
+        ))
+        .header("x-goog-api-key", &api_key)
+        .json(&request_body)
+        .send()
+        .await
+    {
+        Ok(response) => response,
+        Err(error) => {
+            return AiConnectionDiagnostic {
+                ok: false,
+                provider_id,
+                model_id,
+                base_url: redacted_base_url,
+                api_format: "gemini-generate-content".to_string(),
+                endpoint_kind: "generate-content".to_string(),
+                credential_source: "z-pet-local-file".to_string(),
+                status_code: None,
+                error_kind: Some(map_ai_transport_error(error)),
+            };
+        }
+    };
+
+    let status = response.status();
+    if status.is_success() {
+        return AiConnectionDiagnostic {
+            ok: true,
+            provider_id,
+            model_id,
+            base_url: redacted_base_url,
+            api_format: "gemini-generate-content".to_string(),
+            endpoint_kind: "generate-content".to_string(),
+            credential_source: "z-pet-local-file".to_string(),
+            status_code: Some(status.as_u16()),
+            error_kind: None,
+        };
+    }
+
+    let response_body = response.text().await.unwrap_or_default();
+    AiConnectionDiagnostic {
+        ok: false,
+        provider_id,
+        model_id,
+        base_url: redacted_base_url,
+        api_format: "gemini-generate-content".to_string(),
+        endpoint_kind: "generate-content".to_string(),
         credential_source: "z-pet-local-file".to_string(),
         status_code: Some(status.as_u16()),
         error_kind: Some(map_ai_http_status(status, &response_body)),
@@ -1214,6 +1415,178 @@ fn anthropic_messages_url(base_url: &str) -> String {
     format!("{}/messages", base_url.trim_end_matches('/'))
 }
 
+async fn complete_gemini_generate_content_text_chat_with_credentials(
+    credentials: Vec<String>,
+    model_id: String,
+    base_url: Option<String>,
+    messages: Vec<AiTextOnlyChatMessage>,
+) -> Result<OpenAiCompatibleChatResult, String> {
+    if credentials.is_empty() {
+        return Err("missing-credential".to_string());
+    }
+
+    let mut last_error = "invalid-credential".to_string();
+
+    for credential in credentials.iter() {
+        match complete_gemini_generate_content_text_chat(
+            credential.to_string(),
+            model_id.clone(),
+            base_url.clone(),
+            messages.clone(),
+        )
+        .await
+        {
+            Ok(result) => return Ok(result),
+            Err(error) if error == "invalid-credential" => {
+                last_error = error;
+            }
+            Err(error) => return Err(error),
+        }
+    }
+
+    Err(last_error)
+}
+
+async fn complete_gemini_generate_content_text_chat(
+    api_key: String,
+    model_id: String,
+    base_url: Option<String>,
+    messages: Vec<AiTextOnlyChatMessage>,
+) -> Result<OpenAiCompatibleChatResult, String> {
+    let normalized_base_url = normalize_gemini_generate_content_base_url(base_url);
+    let (system_instruction, contents) = create_gemini_generate_content_messages(messages)?;
+    let client = reqwest::Client::builder()
+        .user_agent(AI_HTTP_USER_AGENT)
+        .build()
+        .map_err(|_| "provider-unavailable".to_string())?;
+    let mut include_tools = true;
+
+    loop {
+        let request_body = GeminiGenerateContentRequest {
+            contents: contents.clone(),
+            system_instruction: system_instruction.clone(),
+            generation_config: GeminiGenerationConfig {
+                max_output_tokens: 1024,
+            },
+            tools: if include_tools {
+                Some(vec![create_suggest_pet_action_gemini_tool()])
+            } else {
+                None
+            },
+        };
+        let response = client
+            .post(gemini_stream_generate_content_url(
+                &normalized_base_url,
+                &model_id,
+            ))
+            .header("x-goog-api-key", &api_key)
+            .json(&request_body)
+            .send()
+            .await
+            .map_err(|_| "provider-unavailable".to_string())?;
+        let status = response.status();
+        let body = response.text().await.map_err(map_ai_transport_error)?;
+
+        if !status.is_success() {
+            let status_error = map_ai_http_status(status, &body);
+            if include_tools && status_error == "unsupported-capability" {
+                include_tools = false;
+                continue;
+            }
+
+            return Err(status_error);
+        }
+
+        let text = extract_gemini_generate_content_stream_text(&body).or_else(|| {
+            serde_json::from_str::<GeminiGenerateContentResponse>(&body)
+                .ok()
+                .map(extract_gemini_generate_content_text)
+                .filter(|text| !text.trim().is_empty())
+        });
+        let pet_action_suggestions = if include_tools {
+            extract_gemini_pet_action_suggestions(&body)
+        } else {
+            Vec::new()
+        };
+
+        if let Some(text) = text {
+            return Ok(OpenAiCompatibleChatResult {
+                text,
+                pet_action_suggestions,
+            });
+        }
+
+        if !pet_action_suggestions.is_empty() {
+            return Ok(OpenAiCompatibleChatResult {
+                text: String::new(),
+                pet_action_suggestions,
+            });
+        }
+
+        return Err("provider-unavailable".to_string());
+    }
+}
+
+fn create_gemini_generate_content_messages(
+    messages: Vec<AiTextOnlyChatMessage>,
+) -> Result<(Option<GeminiContent>, Vec<GeminiContent>), String> {
+    let mut system_parts = Vec::new();
+    let mut contents = Vec::new();
+
+    for message in messages {
+        let content = message.content.trim().to_string();
+        if content.is_empty() {
+            continue;
+        }
+
+        match message.role.as_str() {
+            "system" => system_parts.push(GeminiPart {
+                text: Some(content),
+                function_call: None,
+            }),
+            "user" => contents.push(GeminiContent {
+                role: "user".to_string(),
+                parts: vec![GeminiPart {
+                    text: Some(content),
+                    function_call: None,
+                }],
+            }),
+            "assistant" => contents.push(GeminiContent {
+                role: "model".to_string(),
+                parts: vec![GeminiPart {
+                    text: Some(content),
+                    function_call: None,
+                }],
+            }),
+            _ => {}
+        }
+    }
+
+    if contents.is_empty() {
+        return Err("unsupported-capability".to_string());
+    }
+
+    let system_instruction = if system_parts.is_empty() {
+        None
+    } else {
+        Some(GeminiContent {
+            role: "user".to_string(),
+            parts: system_parts,
+        })
+    };
+
+    Ok((system_instruction, contents))
+}
+
+fn gemini_stream_generate_content_url(base_url: &str, model_id: &str) -> String {
+    let encoded_model_id = model_id.trim().replace('/', "%2F");
+    format!(
+        "{}/models/{}:streamGenerateContent?alt=sse",
+        base_url.trim_end_matches('/'),
+        encoded_model_id
+    )
+}
+
 async fn complete_openai_chat_completions_text_chat_with_credentials(
     credentials: Vec<String>,
     model_id: String,
@@ -1554,6 +1927,17 @@ fn create_suggest_pet_action_anthropic_tool() -> AnthropicTool {
     }
 }
 
+fn create_suggest_pet_action_gemini_tool() -> GeminiTool {
+    GeminiTool {
+        function_declarations: vec![GeminiFunctionDeclaration {
+            name: "suggest_pet_action".to_string(),
+            description: "Suggest one safe, low-risk visible desktop pet expression or action only when the user explicitly asks the pet to play, show, perform, or react with a visual action. Do not call this tool for follow-up questions about what just happened or for ordinary mood questions."
+                .to_string(),
+            parameters: create_suggest_pet_action_parameters(),
+        }],
+    }
+}
+
 fn create_suggest_pet_action_parameters() -> Value {
     serde_json::json!({
         "type": "object",
@@ -1706,7 +2090,74 @@ fn extract_anthropic_pet_action_suggestions_from_stream(
         .collect()
 }
 
+fn extract_gemini_generate_content_text(response: GeminiGenerateContentResponse) -> String {
+    response
+        .candidates
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|candidate| candidate.content)
+        .flat_map(|content| content.parts)
+        .filter_map(|part| part.text)
+        .collect::<Vec<_>>()
+        .join("")
+}
+
+fn extract_gemini_generate_content_stream_text(body: &str) -> Option<String> {
+    let text = gemini_stream_data_events(body)
+        .into_iter()
+        .filter_map(|event| serde_json::from_value::<GeminiGenerateContentResponse>(event).ok())
+        .map(extract_gemini_generate_content_text)
+        .collect::<Vec<_>>()
+        .join("");
+
+    if text.trim().is_empty() {
+        None
+    } else {
+        Some(text)
+    }
+}
+
+fn extract_gemini_pet_action_suggestions(body: &str) -> Vec<OpenAiPetActionSuggestion> {
+    if let Ok(response) = serde_json::from_str::<GeminiGenerateContentResponse>(body) {
+        return extract_gemini_pet_action_suggestions_from_response(response);
+    }
+
+    gemini_stream_data_events(body)
+        .into_iter()
+        .filter_map(|event| serde_json::from_value::<GeminiGenerateContentResponse>(event).ok())
+        .flat_map(extract_gemini_pet_action_suggestions_from_response)
+        .collect()
+}
+
+fn extract_gemini_pet_action_suggestions_from_response(
+    response: GeminiGenerateContentResponse,
+) -> Vec<OpenAiPetActionSuggestion> {
+    response
+        .candidates
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|candidate| candidate.content)
+        .flat_map(|content| content.parts)
+        .filter_map(|part| part.function_call)
+        .filter(|function_call| function_call.name.as_deref() == Some("suggest_pet_action"))
+        .filter_map(|function_call| {
+            function_call
+                .args
+                .as_ref()
+                .and_then(parse_openai_pet_action_suggestion_value)
+        })
+        .collect()
+}
+
 fn anthropic_stream_data_events(body: &str) -> Vec<Value> {
+    body.lines()
+        .filter_map(|line| line.strip_prefix("data: "))
+        .filter(|data| data.trim() != "[DONE]")
+        .filter_map(|data| serde_json::from_str::<Value>(data).ok())
+        .collect()
+}
+
+fn gemini_stream_data_events(body: &str) -> Vec<Value> {
     body.lines()
         .filter_map(|line| line.strip_prefix("data: "))
         .filter(|data| data.trim() != "[DONE]")
@@ -2861,6 +3312,186 @@ mod tests {
         );
         assert_eq!(request.body["stream"], false);
         assert_eq!(request.body["max_tokens"], 16);
+        assert!(request.body.get("tools").is_none());
+        server.join().expect("test server should finish");
+    }
+
+    #[test]
+    fn gemini_generate_content_chat_uses_contents_system_instruction_tools_and_collects_stream_events(
+    ) {
+        let listener = TcpListener::bind("127.0.0.1:0").expect("test server should bind");
+        let base_url = format!(
+            "http://{}/v1beta",
+            listener
+                .local_addr()
+                .expect("test server address should resolve")
+        );
+        let (request_sender, request_receiver) = mpsc::channel();
+        let server = thread::spawn(move || {
+            respond_to_chat_request(
+                &listener,
+                200,
+                "data: {\"candidates\":[{\"content\":{\"role\":\"model\",\"parts\":[{\"text\":\"你\"}]}}]}\n\ndata: {\"candidates\":[{\"content\":{\"role\":\"model\",\"parts\":[{\"text\":\"好\"}]}}]}\n\n",
+                &request_sender,
+            );
+        });
+
+        let result = tauri::async_runtime::block_on(complete_gemini_generate_content_text_chat(
+            "test-key".to_string(),
+            "gemini-2.5-flash".to_string(),
+            Some(base_url),
+            vec![
+                AiTextOnlyChatMessage {
+                    role: "system".to_string(),
+                    content: "你是桌宠小助手".to_string(),
+                },
+                AiTextOnlyChatMessage {
+                    role: "user".to_string(),
+                    content: "hello".to_string(),
+                },
+            ],
+        ))
+        .expect("Gemini stream text should succeed");
+
+        assert_eq!(result.text, "你好");
+        let request = request_receiver.recv().expect("request should be captured");
+        assert_eq!(
+            request.path,
+            "/v1beta/models/gemini-2.5-flash:streamGenerateContent?alt=sse"
+        );
+        assert!(request.headers.contains("x-goog-api-key: test-key"));
+        assert_eq!(request.body["systemInstruction"]["parts"][0]["text"], "你是桌宠小助手");
+        assert_eq!(request.body["contents"][0]["role"], "user");
+        assert_eq!(request.body["contents"][0]["parts"][0]["text"], "hello");
+        assert_eq!(request.body["generationConfig"]["maxOutputTokens"], 1024);
+        assert_eq!(
+            request.body["tools"][0]["functionDeclarations"][0]["name"],
+            "suggest_pet_action"
+        );
+        assert_eq!(
+            request.body["tools"][0]["functionDeclarations"][0]["parameters"]["required"],
+            serde_json::json!(["actionToken"])
+        );
+        assert!(request.body.get("messages").is_none());
+        server.join().expect("test server should finish");
+    }
+
+    #[test]
+    fn gemini_generate_content_extracts_function_call_without_raw_provider_payload() {
+        let body = r#"data: {"candidates":[{"content":{"role":"model","parts":[{"functionCall":{"name":"suggest_pet_action","args":{"actionToken":"expression","emotion":"happy","confidence":0.9,"providerCallId":"raw-call-1"}}}]}}]}"#;
+
+        let suggestions = extract_gemini_pet_action_suggestions(body);
+
+        assert_eq!(suggestions.len(), 1);
+        assert_eq!(suggestions[0].action_token, Some("expression".to_string()));
+        assert_eq!(suggestions[0].emotion, Some("happy".to_string()));
+        assert_eq!(suggestions[0].confidence, Some(0.9));
+        assert!(!serde_json::to_string(&suggestions)
+            .expect("suggestions should serialize")
+            .contains("raw-call-1"));
+    }
+
+    #[test]
+    fn gemini_generate_content_retries_without_tools_when_endpoint_rejects_function_declarations(
+    ) {
+        let listener = TcpListener::bind("127.0.0.1:0").expect("test server should bind");
+        let base_url = format!(
+            "http://{}/v1beta",
+            listener
+                .local_addr()
+                .expect("test server address should resolve")
+        );
+        let (request_sender, request_receiver) = mpsc::channel();
+        let server = thread::spawn(move || {
+            respond_to_chat_request(
+                &listener,
+                400,
+                "{\"error\":\"function calling is not supported\"}",
+                &request_sender,
+            );
+            respond_to_chat_request(
+                &listener,
+                200,
+                "{\"candidates\":[{\"content\":{\"role\":\"model\",\"parts\":[{\"text\":\"fallback without tools works\"}]}}]}",
+                &request_sender,
+            );
+        });
+
+        let result = tauri::async_runtime::block_on(complete_gemini_generate_content_text_chat(
+            "test-key".to_string(),
+            "gemini-2.5-flash".to_string(),
+            Some(base_url),
+            vec![AiTextOnlyChatMessage {
+                role: "user".to_string(),
+                content: "hello".to_string(),
+            }],
+        ))
+        .expect("Gemini request should retry without tools");
+
+        assert_eq!(result.text, "fallback without tools works");
+        assert!(result.pet_action_suggestions.is_empty());
+        let first_request = request_receiver
+            .recv()
+            .expect("first request should be captured");
+        let second_request = request_receiver
+            .recv()
+            .expect("second request should be captured");
+        assert_eq!(
+            first_request.body["tools"][0]["functionDeclarations"][0]["name"],
+            "suggest_pet_action"
+        );
+        assert!(second_request.body.get("tools").is_none());
+        server.join().expect("test server should finish");
+    }
+
+    #[test]
+    fn gemini_generate_content_connection_test_uses_minimal_payload() {
+        let listener = TcpListener::bind("127.0.0.1:0").expect("test server should bind");
+        let base_url = format!(
+            "http://{}/v1beta",
+            listener
+                .local_addr()
+                .expect("test server address should resolve")
+        );
+        let (request_sender, request_receiver) = mpsc::channel();
+        let server = thread::spawn(move || {
+            respond_to_chat_request(
+                &listener,
+                200,
+                r#"{"candidates":[{"content":{"role":"model","parts":[{"text":"ok"}]}}]}"#,
+                &request_sender,
+            );
+        });
+
+        let diagnostic = tauri::async_runtime::block_on(test_gemini_generate_content_connection(
+            "test-key".to_string(),
+            "gemini".to_string(),
+            "gemini-2.5-flash".to_string(),
+            Some(base_url),
+        ));
+
+        assert!(diagnostic.ok);
+        assert_eq!(diagnostic.provider_id, "gemini");
+        assert_eq!(diagnostic.api_format, "gemini-generate-content");
+        assert_eq!(diagnostic.endpoint_kind, "generate-content");
+        assert_eq!(diagnostic.credential_source, "z-pet-local-file");
+        assert!(diagnostic
+            .base_url
+            .as_deref()
+            .unwrap_or_default()
+            .starts_with("http://127.0.0.1:"));
+        let request = request_receiver.recv().expect("request should be captured");
+        assert_eq!(
+            request.path,
+            "/v1beta/models/gemini-2.5-flash:streamGenerateContent?alt=sse"
+        );
+        assert!(request.headers.contains("x-goog-api-key: test-key"));
+        assert_eq!(request.body["contents"][0]["role"], "user");
+        assert_eq!(
+            request.body["contents"][0]["parts"][0]["text"],
+            "z-pet connection test"
+        );
+        assert_eq!(request.body["generationConfig"]["maxOutputTokens"], 16);
         assert!(request.body.get("tools").is_none());
         server.join().expect("test server should finish");
     }

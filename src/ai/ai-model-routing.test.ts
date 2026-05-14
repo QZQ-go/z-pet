@@ -63,4 +63,21 @@ describe("AI model routing", () => {
       toolCalls: false,
     })
   })
+
+  test("routes Gemini GenerateContent through the native credential boundary by default", () => {
+    expect(resolveAiModelRoute("gemini", "gemini-2.5-flash")).toMatchObject({
+      apiFormat: "gemini-generate-content",
+      transport: "native-gemini-generate-content",
+      endpointKind: "generate-content",
+      usesNativeCredentialBoundary: true,
+      toolCalls: true,
+    })
+    expect(resolveAiModelRoute("gemini", "gemini-2.5-flash", "ai-sdk-adapter-fallback")).toMatchObject({
+      apiFormat: "ai-sdk-adapter-fallback",
+      transport: "sdk-google",
+      endpointKind: "sdk-adapter",
+      usesNativeCredentialBoundary: false,
+      toolCalls: false,
+    })
+  })
 })

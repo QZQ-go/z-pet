@@ -2,7 +2,7 @@ import type { AiChatErrorKind } from "./ai-chat-events"
 import { type AiApiFormat, resolveAiModelRoute } from "./ai-model-routing"
 import type { AiTextStreamProviderId } from "./ai-provider-registry"
 
-export type AiConnectionEndpointKind = "responses" | "chat-completions" | "messages" | "sdk-adapter"
+export type AiConnectionEndpointKind = "responses" | "chat-completions" | "messages" | "generate-content" | "sdk-adapter"
 
 export type AiConnectionCredentialSource = "z-pet-local-file" | "z-pet-keychain" | "stored" | "env-var" | "missing"
 

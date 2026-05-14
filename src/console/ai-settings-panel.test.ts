@@ -231,6 +231,49 @@ describe("ai-settings-panel", () => {
 		expect(root.querySelector("[data-ai-model-list-refresh-status]")).toBeNull();
 	});
 
+	it("renders Gemini GenerateContent as the default Gemini request format", () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		const aiSettingsStore = createMemoryAiSettingsStore({
+			providerId: "gemini",
+			modelId: "gemini-2.5-flash",
+		});
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+			aiSettingsStore,
+		});
+
+		openAiPanel(root);
+		openAiSettingsForm(root);
+
+		const providerSelect = root.querySelector<HTMLSelectElement>(
+			'[data-ai-setting="providerId"]',
+		);
+		const modelInput = root.querySelector<HTMLInputElement>(
+			'[data-ai-setting="modelId"]',
+		);
+		const apiFormatSelect = root.querySelector<HTMLSelectElement>(
+			'[data-ai-setting="apiFormat"]',
+		);
+
+		if (!providerSelect || !modelInput || !apiFormatSelect) {
+			throw new Error("Expected Gemini AI controls to mount");
+		}
+
+		expect(providerSelect.value).toBe("gemini");
+		expect(modelInput.value).toBe("gemini-2.5-flash");
+		expect(apiFormatSelect.value).toBe("gemini-generate-content");
+		expect(Array.from(apiFormatSelect.options).map((option) => option.value)).toEqual([
+			"gemini-generate-content",
+			"ai-sdk-adapter-fallback",
+		]);
+		expect(apiFormatSelect.disabled).toBe(false);
+		expect(root.querySelector("[data-ai-base-url-field]")).toBeNull();
+		expect(root.textContent).toContain("GOOGLE_GENERATIVE_AI_API_KEY / GEMINI_API_KEY");
+	});
+
 	it("saves OpenCode Go settings, clears the key input, and reports success", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();

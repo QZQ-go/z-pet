@@ -5,6 +5,7 @@ export type AiProviderTransport =
   | "native-openai-responses"
   | "native-openai-chat-completions"
   | "native-anthropic-messages"
+  | "native-gemini-generate-content"
   | "sdk-openai"
   | "sdk-anthropic"
   | "sdk-google"
@@ -16,6 +17,7 @@ export type AiApiFormat =
   | "openai-responses"
   | "openai-chat-completions"
   | "anthropic-messages"
+  | "gemini-generate-content"
   | "ai-sdk-adapter-fallback"
 
 export type AiModelRoute = {
@@ -86,7 +88,11 @@ export function resolveAiModelRoute(
   }
 
   if (providerId === "gemini") {
-    return createAiModelRoute(providerId, modelId, "ai-sdk-adapter-fallback", "sdk-google", "sdk-adapter", false)
+    if (apiFormat === "ai-sdk-adapter-fallback") {
+      return createAiModelRoute(providerId, modelId, "ai-sdk-adapter-fallback", "sdk-google", "sdk-adapter", false)
+    }
+
+    return createAiModelRoute(providerId, modelId, "gemini-generate-content", "native-gemini-generate-content", "generate-content", true)
   }
 
   if (providerId === "openrouter") {
@@ -133,6 +139,6 @@ function createAiModelRoute(
     transport,
     endpointKind,
     toolCalls,
-    usesNativeCredentialBoundary: transport === "native-openai-responses" || transport === "native-openai-chat-completions" || transport === "native-anthropic-messages",
+    usesNativeCredentialBoundary: transport === "native-openai-responses" || transport === "native-openai-chat-completions" || transport === "native-anthropic-messages" || transport === "native-gemini-generate-content",
   }
 }

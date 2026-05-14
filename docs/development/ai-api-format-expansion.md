@@ -2,7 +2,7 @@
 
 > 类型：development task plan
 > 创建日期：2026-05-14
-> 状态：wave 0 done; wave 1 done; wave 2 done; wave 3 planned
+> 状态：wave 0 done; wave 1 done; wave 2 done; wave 3 done; wave 4 planned
 > 参考项目：`/Users/qzq/Project/BitFun`
 
 ## 背景
@@ -13,7 +13,7 @@
 
 - `openai-compatible` 默认 WeCode 路线走 Tauri 原生命令，并请求 OpenAI Responses API：`POST {baseURL}/responses`
 - `opencode-go` 的部分模型走原生 OpenAI-compatible `chat/completions`
-- OpenAI、Anthropic、Gemini、OpenRouter 等 provider 仍可通过 AI SDK fallback 发起请求，但 z-pet 自己没有完整拥有它们的原生请求格式、SSE 解析、工具调用和诊断行为
+- OpenAI、OpenRouter 与部分兼容 provider 仍可通过 AI SDK fallback 发起请求；Anthropic 和 Gemini 已有 native format 路线，后续仍需继续收口设置体验和高级方言边界
 
 BitFun 的 AI adapter 已经把 provider 品牌和 API 请求格式拆开。它明面上支持 5 种请求格式：
 
@@ -183,6 +183,8 @@ BitFun 的 AI adapter 已经把 provider 品牌和 API 请求格式拆开。它�
 
 ## 波次 3：Gemini GenerateContent API
 
+状态：已完成（2026-05-14）。
+
 目标：
 
 - 原生支持 Gemini `streamGenerateContent`
@@ -201,6 +203,29 @@ BitFun 的 AI adapter 已经把 provider 品牌和 API 请求格式拆开。它�
 - Gemini 文本聊天可用
 - 连接测试能脱敏展示 base URL / endpoint kind
 - tool call 解析进入统一 `PetActionIntent` 路线
+
+落地结果：
+
+- `AiApiFormat` 已新增 `gemini-generate-content`，Gemini 官方 provider 默认解析为 `native-gemini-generate-content` / `generate-content`
+- Gemini 设置允许保存 `gemini-generate-content` 或显式回退 `ai-sdk-adapter-fallback`
+- Tauri `ai_complete_text_chat` 已支持 Gemini `streamGenerateContent`，请求使用 `x-goog-api-key`、`contents`、`systemInstruction`、`generationConfig` 与 Gemini `tools[].functionDeclarations`
+- Gemini endpoint 由 native command 拼接为 `/models/{model}:streamGenerateContent?alt=sse`，默认 base URL 为 `https://generativelanguage.googleapis.com/v1beta`
+- Gemini SSE parser 已收集 text parts，并把 `functionCall.args` 转成统一 `PetActionIntent` 路线，不向 runtime 泄漏 provider raw payload
+- Gemini 连接测试使用最小 GenerateContent payload，并继续输出脱敏 `AiConnectionDiagnostic`
+
+验收记录：
+
+- 定向 `npm test` 已通过（2026-05-14，覆盖 routing / settings / Tauri runner / connection runner / console AI settings）
+- `cargo test` 已通过（2026-05-14，覆盖 Gemini request builder、SSE parser、tool parser、连接测试）
+
+完成后回填：
+
+- `docs/architecture/ai/ai-provider-integration.done.md` 已回填
+- `docs/architecture/ai/ai-provider-configuration.done.md` 已回填
+- `docs/architecture/ai/ai-chat-runtime-events.done.md` 已回填
+- `docs/architecture/ai/ai-pet-action-intents.done.md` 已回填
+- `docs/architecture/ai/ai-gateway.done.md` 已回填
+- `docs/architecture/ai/ai-credential-boundary.done.md` 已回填
 
 ## 波次 4：设置界面重构
 
@@ -269,4 +294,4 @@ BitFun 的 AI adapter 已经把 provider 品牌和 API 请求格式拆开。它�
 5. 波次 4 的剩余设置界面重构
 6. 波次 5
 
-原因是 chat-completions 正式化已经复用了现有代码，并把 provider 和 apiFormat 的边界打出来；Anthropic 和 Gemini 再接入时应继续沿用这条格式分派路线，避免扩散临时判断。
+原因是 chat-completions 正式化已经复用了现有代码，并把 provider 和 apiFormat 的边界打出来；Anthropic 和 Gemini 接入时已经沿用这条格式分派路线，后续设置重构也应继续避免扩散临时判断。

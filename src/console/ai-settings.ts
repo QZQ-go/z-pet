@@ -133,6 +133,10 @@ function getAiApiFormatOptions(
 		return ["anthropic-messages", "ai-sdk-adapter-fallback"];
 	}
 
+	if (providerId === "gemini") {
+		return ["gemini-generate-content", "ai-sdk-adapter-fallback"];
+	}
+
 	return ["ai-sdk-adapter-fallback"];
 }
 

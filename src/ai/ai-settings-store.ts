@@ -53,7 +53,7 @@ function isAiProviderId(value: unknown): value is AiTextStreamProviderId {
 }
 
 function isAiApiFormat(value: unknown): value is AiApiFormat {
-  return value === "openai-responses" || value === "openai-chat-completions" || value === "anthropic-messages" || value === "ai-sdk-adapter-fallback"
+  return value === "openai-responses" || value === "openai-chat-completions" || value === "anthropic-messages" || value === "gemini-generate-content" || value === "ai-sdk-adapter-fallback"
 }
 
 function sanitizeAiApiFormat(providerId: AiTextStreamProviderId, value: unknown): AiApiFormat | undefined {
@@ -70,6 +70,10 @@ function sanitizeAiApiFormat(providerId: AiTextStreamProviderId, value: unknown)
   }
 
   if (providerId === "anthropic" && (value === "anthropic-messages" || value === "ai-sdk-adapter-fallback")) {
+    return value
+  }
+
+  if (providerId === "gemini" && (value === "gemini-generate-content" || value === "ai-sdk-adapter-fallback")) {
     return value
   }
 

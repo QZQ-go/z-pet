@@ -94,7 +94,7 @@ provider-specific tool payload
 
 禁止让 `Pet Runtime`、`Control Surface`、`Action Editor` 或桌宠套组直接依赖 provider 私有字段、tool call id、raw arguments、SDK chunk 或 Authorization 信息。
 
-当前 native adapter 已把 OpenAI Responses、OpenAI-compatible chat-completions 和 Anthropic Messages API 的工具结构分别转换为同一个内部动作建议。Anthropic 路线只在 `src-tauri/src/commands/ai.rs` 内部处理 `tools[].input_schema`、`tool_use.input` 和 stream 中的 `input_json_delta`，不会把 provider `tool_use` id 或原始 payload 传给 TypeScript runtime。
+当前 native adapter 已把 OpenAI Responses、OpenAI-compatible chat-completions、Anthropic Messages API 和 Gemini GenerateContent 的工具结构分别转换为同一个内部动作建议。Anthropic 路线只在 `src-tauri/src/commands/ai.rs` 内部处理 `tools[].input_schema`、`tool_use.input` 和 stream 中的 `input_json_delta`；Gemini 路线只在同一 native command 内部处理 `tools[].functionDeclarations` 与 `functionCall.args`。这些 provider tool id 或原始 payload 都不会传给 TypeScript runtime。
 
 ## Structured JSON and Classifier Fallbacks
 
@@ -235,7 +235,7 @@ AI 可触发能力应按风险分层：
 - `src/chat/pet-chat-action-runtime-adapter.ts` 在主桌宠窗口内复用 dispatcher，把 accepted action token 转成 `play-action-group` runtime command；
 - `src/runtime/pet-runtime.ts` 通过 `play-action-group` command 播放受控动作组或表情动作组，并在短暂表现后回到主线状态。
 
-当前已经落地 OpenAI-compatible / WeCode Responses API 与 OpenCode Go chat-completions 的 provider-native `suggest_pet_action` tool calling 切片；尚未落地：Anthropic / Gemini 等多 provider tool calling adapter、structured JSON side-channel、MCP / OpenClaw adapter、更完整的动作建议审计日志与权限 UI。
+当前已经落地 OpenAI-compatible / WeCode Responses API、OpenCode Go chat-completions、Anthropic Messages API 与 Gemini GenerateContent 的 provider-native `suggest_pet_action` tool calling 切片；尚未落地：structured JSON side-channel、MCP / OpenClaw adapter、更完整的动作建议审计日志与权限 UI。
 
 ## Future Extensions
 

@@ -159,4 +159,45 @@ describe("Tauri AI connection test runner", () => {
     ])
     expect(JSON.stringify(calls)).not.toContain("secret-key-that-must-stay-out-of-tauri-args")
   })
+
+  test("passes Gemini GenerateContent diagnostics to Tauri without passing API keys", async () => {
+    const calls: unknown[] = []
+    const runner = createTauriAiConnectionTestRunner({
+      async invoke(command, args) {
+        calls.push([command, args])
+        return {
+          ok: true,
+          providerId: "gemini",
+          modelId: "gemini-2.5-flash",
+          baseURL: "https://generativelanguage.googleapis.com",
+          apiFormat: "gemini-generate-content",
+          endpointKind: "generate-content",
+          credentialSource: "z-pet-local-file",
+        }
+      },
+    })
+
+    await expect(runner({
+      providerId: "gemini",
+      modelId: "gemini-2.5-flash",
+      apiKey: "secret-key-that-must-stay-out-of-tauri-args",
+    })).resolves.toMatchObject({
+      ok: true,
+      apiFormat: "gemini-generate-content",
+      endpointKind: "generate-content",
+    })
+
+    expect(calls).toEqual([
+      [
+        AI_TAURI_TEST_CONNECTION_COMMAND,
+        {
+          providerId: "gemini",
+          modelId: "gemini-2.5-flash",
+          apiFormat: undefined,
+          baseURL: undefined,
+        },
+      ],
+    ])
+    expect(JSON.stringify(calls)).not.toContain("secret-key-that-must-stay-out-of-tauri-args")
+  })
 })

@@ -2,7 +2,7 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-04-30
+> 最后更新：2026-05-14
 > 更新触发：新增 AI 接入代码、引入外部 Agent/Provider、定义应用级 AI 事件或命令、桌宠套组中的 AI 个性配置或本机凭据边界变化
 
 ## 职责
@@ -20,10 +20,10 @@
 - `src/ai/ai-gateway.ts`：应用级文本聊天 executor，把 provider stream 转成 `AiChatEvent`
 - `src/ai/ai-gateway-service.ts`：credential 解析、provider 校验与 Gateway service 入口
 - `src/ai/ai-sdk-text-stream-runner.ts`：AI SDK provider adapter，按 provider 动态加载 SDK 包
-- `src/ai/ai-tauri-text-chat-runner.ts`：Tauri 原生聊天 runner，默认把 OpenAI-compatible 聊天交给 Rust 命令执行
+- `src/ai/ai-tauri-text-chat-runner.ts`：Tauri 原生聊天 runner，把已原生拥有的 API format 交给 Rust 命令执行
 - `src/ai/ai-credential-store.ts`：前端侧 credential store 抽象与持久化驱动接口
 - `src/ai/ai-tauri-credential-persistence.ts`：通过 Tauri command 调用默认本机 `~/.zpet/credentials.json` 凭据文件的持久化驱动；legacy keychain 驱动保留为兼容能力
-- `src-tauri/src/commands/ai.rs`：Tauri 侧 `ai_complete_text_chat` 命令，从 `~/.zpet/credentials.json` 读取 key，并按 WeCode / OpenAI-compatible 链路请求 OpenAI Responses API `/v1/responses`
+- `src-tauri/src/commands/ai.rs`：Tauri 侧 `ai_complete_text_chat` 与 `ai_test_connection` 命令，从 `~/.zpet/credentials.json` 读取 key，并按 `apiFormat` 请求 OpenAI Responses、OpenAI-compatible chat-completions、Anthropic Messages 或 Gemini GenerateContent
 - `src/ai/pet-action-dispatcher.ts`：provider-neutral `PetActionIntent` 进入运行时前的最小 allowlist / fallback / reject 裁决层；当前不直接执行 Runtime 动作
 - `src/chat/pet-chat-ai-responder.ts`：Chat UI 到 AI Gateway 的 responder 适配层
 
@@ -36,13 +36,13 @@
 
 ## 第一阶段技术路线
 
-第一阶段 AI Gateway 采用 OpenCode 风格路线：provider registry + AI SDK provider adapter + provider transform。
+第一阶段 AI Gateway 采用 OpenCode 风格路线：provider registry + API format route + provider adapter / transform。
 
-也就是说，`z-pet` 不为每家 LLM provider 手写独立聊天 HTTP client。Gateway 内部应优先通过成熟 SDK 接入 OpenAI、Anthropic、Gemini、OpenRouter 和 OpenAI-compatible endpoint，再把 provider 私有 stream 规范化为应用级聊天事件。
+也就是说，`z-pet` 不让 UI、Runtime 或套组直接拼 provider HTTP payload；公开且稳定、需要本机凭据边界或更强诊断的 API format 由 native adapter 拥有，其他路线继续通过成熟 SDK fallback 保持兼容。Gateway 内部把 provider 私有 stream 规范化为应用级聊天事件。
 
 当前默认连接面向 WeCode / OpenAI-compatible 服务，但 gateway 仍把它当作 `openai-compatible` 处理：默认 `baseURL` 是 `https://api.wecodemaster.com/v1`，默认 model 是 `openai/gpt-5.5`。Gateway 不引入新的 `wecode` provider id，也不读取用户本机 OpenCode 配置文件或 auth store。OpenCode 只作为 provider 管理方式参考；z-pet 的 provider settings、credential store、连接测试和诊断都应由 z-pet 自己拥有。
 
-第一阶段默认 WeCode / OpenAI-compatible 聊天请求由 Tauri-side `ai_complete_text_chat` 命令执行，TypeScript AI Gateway 仍负责 provider 校验、credential 状态判断和应用级事件输出。Rust 命令从本机 `~/.zpet/credentials.json` 读取 key，并按 WeCode / OpenAI-compatible 链路调用 OpenAI Responses API：`POST {baseURL}/responses`，wire model 使用 `gpt-5.5` 这类模型自身 ID。命令只返回规范化文本或脱敏错误类别；Chat UI、Control Surface、Pet Runtime 和桌宠套组都不能读取明文凭据或 provider 原始响应。provider / model / baseURL 这类非敏感设置由 app-scoped AI settings store 保存。后续如迁移到 Node sidecar、系统 keychain 或其他隔离执行边界，对外仍应保持同一套应用级事件契约。
+第一阶段已原生拥有的聊天请求由 Tauri-side `ai_complete_text_chat` 命令执行，TypeScript AI Gateway 仍负责 provider 校验、credential 状态判断和应用级事件输出。Rust 命令从本机 `~/.zpet/credentials.json` 读取 key，并按 `apiFormat` 调用 OpenAI Responses API `POST {baseURL}/responses`、OpenAI-compatible `/chat/completions`、Anthropic `/messages` 或 Gemini `streamGenerateContent`。命令只返回规范化文本、动作建议或脱敏错误类别；Chat UI、Control Surface、Pet Runtime 和桌宠套组都不能读取明文凭据或 provider 原始响应。provider / model / baseURL / apiFormat 这类非敏感设置由 app-scoped AI settings store 保存。后续如迁移到 Node sidecar、系统 keychain 或其他隔离执行边界，对外仍应保持同一套应用级事件契约。
 
 这个路线拆成六篇长期子文档：
 
@@ -55,13 +55,13 @@
 
 ## 当前承担的内容
 
-- Provider / model / baseURL 到 AI SDK provider adapter 的映射
+- Provider / model / baseURL / apiFormat 到 native adapter 或 AI SDK fallback 的映射
 - Suite-scoped persona 到 system-level chat context 的组装边界
 - API key / token 的本机凭据边界和缺失凭据错误
 - 请求与流式响应的规范化
 - AI 状态到应用级聊天事件的映射
 - 错误状态、取消状态与 recoverable setup 状态
-- 模型原生 tool/function calling、structured JSON 或外部 agent payload 到内部 `PetActionIntent` 的规范化边界；当前情绪和动作表现不再从 assistant 普通文本推断，动作建议只消费 provider-native `suggest_pet_action` 结果，已接入 OpenAI-compatible / WeCode Responses API 与 OpenCode Go chat-completions 的低风险动作 tool calling 切片
+- 模型原生 tool/function calling、structured JSON 或外部 agent payload 到内部 `PetActionIntent` 的规范化边界；当前情绪和动作表现不再从 assistant 普通文本推断，动作建议只消费 provider-native `suggest_pet_action` 结果，已接入 OpenAI-compatible / WeCode Responses API、OpenCode Go chat-completions、Anthropic Messages API 与 Gemini GenerateContent 的低风险动作 tool calling 切片
 
 典型输出应是类似下面的高层信号：
 
