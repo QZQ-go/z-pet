@@ -170,6 +170,12 @@ export function mountAiSettingsPanelInteractions({
 
 			if (nextProvider && nextProvider.id !== aiSettingsFormDraft.providerId) {
 				modelInput.value = nextProvider.defaultModelId;
+				const nextApiFormatSelect = root.querySelector<HTMLSelectElement>(
+					'[data-ai-setting="apiFormat"]',
+				);
+				if (nextApiFormatSelect) {
+					nextApiFormatSelect.value = nextProvider.defaultApiFormat;
+				}
 				if (baseUrlInput) {
 					baseUrlInput.value = nextProvider.requiresBaseUrl
 						? nextProvider.defaultBaseURL

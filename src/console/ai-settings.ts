@@ -121,23 +121,39 @@ function renderAiConfigurationCard({
 function getAiApiFormatOptions(
 	providerId: AiSettingsSnapshot["providerId"],
 ): readonly AiApiFormat[] {
-	if (providerId === "openai-compatible") {
-		return ["openai-responses", "openai-chat-completions"];
+	return listAiProviders().find((candidate) => candidate.id === providerId)
+		?.supportedApiFormats ?? ["ai-sdk-adapter-fallback"];
+}
+
+function getAiModelHintCopy(
+	provider: ReturnType<typeof listAiProviders>[number] | undefined,
+	apiFormat: AiApiFormat,
+): string {
+	if (!provider) {
+		return "模型默认值跟随 provider catalog。";
 	}
 
-	if (providerId === "opencode-go") {
-		return ["openai-chat-completions"];
+	const recommendedModelIds =
+		provider.recommendedModelIdsByApiFormat?.[apiFormat]
+		?? provider.recommendedModelIds;
+
+	if (provider.id === "openai-compatible" && apiFormat === "openai-chat-completions") {
+		return `兼容 chat/completions endpoint 常用模型：${recommendedModelIds.join(" / ")}`;
 	}
 
-	if (providerId === "anthropic") {
-		return ["anthropic-messages", "ai-sdk-adapter-fallback"];
+	if (provider.id === "openai-compatible" && apiFormat === "openai-responses") {
+		return `Responses 默认推荐：${recommendedModelIds.join(" / ")}`;
 	}
 
-	if (providerId === "gemini") {
-		return ["gemini-generate-content", "ai-sdk-adapter-fallback"];
+	if (provider.id === "opencode-go") {
+		return `常用预设：${recommendedModelIds.join(" / ")}。`;
 	}
 
-	return ["ai-sdk-adapter-fallback"];
+	if (recommendedModelIds.length > 0) {
+		return `推荐模型：${recommendedModelIds.join(" / ")}`;
+	}
+
+	return "模型默认值跟随 provider catalog。";
 }
 
 function renderAiSettingsFormDialog({
@@ -168,15 +184,6 @@ function renderAiSettingsFormDialog({
 		`,
 		)
 		.join("");
-	const modelOptions = aiModelOptions
-		.map((modelId) => `<option value="${escapeHtml(modelId)}"></option>`)
-		.join("");
-	const modelHintCopy =
-		provider?.id === "opencode-go"
-			? "常用预设：kimi-k2.6、deepseek-v4-pro、deepseek-v4-flash、qwen3.6-plus、minimax-m2.7、glm-5.1。"
-			: provider?.recommendedModelIds.length
-				? `推荐模型：${provider.recommendedModelIds.join(" / ")}`
-				: "模型默认值跟随 provider catalog。";
 	const providerRequiresBaseUrl = provider?.requiresBaseUrl ?? false;
 	const baseUrlPlaceholder = providerRequiresBaseUrl
 		? (provider?.defaultBaseURL ?? "https://api.example.com/v1")
@@ -185,6 +192,10 @@ function renderAiSettingsFormDialog({
 		? provider.credentialEnvVars.join(" / ")
 		: "OpenAI-compatible 可以只保存本机 key，或由 endpoint 自行处理认证。";
 	const route = resolveAiModelRoute(aiSettings.providerId, aiSettings.modelId, aiSettings.apiFormat);
+	const modelOptions = aiModelOptions
+		.map((modelId) => `<option value="${escapeHtml(modelId)}"></option>`)
+		.join("");
+	const modelHintCopy = getAiModelHintCopy(provider, route.apiFormat);
 	const endpointKind = getAiConnectionEndpointKind(
 		aiSettings.providerId,
 		aiSettings.modelId,
@@ -217,7 +228,7 @@ function renderAiSettingsFormDialog({
 					<button class="pet-ai-config-dialog__close" type="button" aria-label="关闭" data-ai-settings-form-cancel>×</button>
 				</div>
 				<div class="pet-ai-config-dialog__body">
-					<section class="pet-ai-config-form-section">
+					<section class="pet-ai-config-form-section" data-ai-settings-basic-section>
 						<h4>基础服务商参数配置</h4>
 						<div class="pet-ai-config-form-table">
 							<label class="pet-ai-config-form-row" for="console-ai-provider">
@@ -254,14 +265,6 @@ function renderAiSettingsFormDialog({
 									<output>${escapeHtml(endpointKind)}</output>
 								</span>
 							</div>
-							<label class="pet-ai-config-form-row" for="console-ai-request-format">
-								<span class="pet-ai-config-form-row__label">请求格式</span>
-								<span class="pet-ai-config-form-row__control">
-									<select id="console-ai-request-format" class="pet-console-select" data-ai-setting="apiFormat" ${apiFormatSelectDisabled ? "disabled" : ""}>
-										${apiFormatOptionsMarkup}
-									</select>
-								</span>
-							</label>
 							<label class="pet-ai-config-form-row" for="console-ai-model">
 								<span class="pet-ai-config-form-row__label">选择模型 *</span>
 								<span class="pet-ai-config-form-row__control">
@@ -300,12 +303,20 @@ function renderAiSettingsFormDialog({
 							</div>
 						</div>
 					</section>
-					<section class="pet-ai-config-form-section pet-ai-config-form-section--advanced">
+					<section class="pet-ai-config-form-section pet-ai-config-form-section--advanced" data-ai-settings-advanced-section>
 						<div>
 							<h4>高级设置</h4>
-							<p>高级参数当前跟随 provider adapter，避免把尚未接入运行时的值写入普通设置。</p>
+							<p>默认按 provider preset 推导；兼容 endpoint 或 SDK fallback 场景可在这里切换。</p>
 						</div>
-						<span class="pet-console-suite-hero__status">API 默认</span>
+						<label class="pet-ai-config-form-row pet-ai-config-form-row--advanced" for="console-ai-request-format">
+							<span class="pet-ai-config-form-row__label">请求格式</span>
+							<span class="pet-ai-config-form-row__control">
+								<select id="console-ai-request-format" class="pet-console-select" data-ai-setting="apiFormat" ${apiFormatSelectDisabled ? "disabled" : ""}>
+									${apiFormatOptionsMarkup}
+								</select>
+								<small>${escapeHtml(apiFormatSelectDisabled ? "此 provider 只有一个可用请求格式。" : "切换后会按该格式更新模型推荐和连接诊断。")}</small>
+							</span>
+						</label>
 					</section>
 				</div>
 				<div class="pet-ai-config-dialog__footer">

@@ -725,8 +725,7 @@
 }
 
 .pet-ai-config-form-section--advanced {
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
+  align-items: stretch;
   padding: 16px 18px;
   border: 1px solid var(--pet-console-border);
   border-radius: 18px;
@@ -735,6 +734,11 @@
 
 .pet-ai-config-form-section--advanced p {
   margin: 6px 0 0;
+}
+
+.pet-ai-config-form-row--advanced {
+  padding: 0;
+  border-bottom: 0;
 }
 
 .pet-console-divider-grid {
@@ -1276,4 +1280,3 @@
   outline: 2px solid color-mix(in srgb, var(--pet-console-accent) 72%, white 28%);
   outline-offset: 2px;
 }
-

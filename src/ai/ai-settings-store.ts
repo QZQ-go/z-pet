@@ -61,23 +61,7 @@ function sanitizeAiApiFormat(providerId: AiTextStreamProviderId, value: unknown)
     return undefined
   }
 
-  if (providerId === "openai-compatible" && (value === "openai-responses" || value === "openai-chat-completions")) {
-    return value
-  }
-
-  if (providerId === "opencode-go" && value === "openai-chat-completions") {
-    return value
-  }
-
-  if (providerId === "anthropic" && (value === "anthropic-messages" || value === "ai-sdk-adapter-fallback")) {
-    return value
-  }
-
-  if (providerId === "gemini" && (value === "gemini-generate-content" || value === "ai-sdk-adapter-fallback")) {
-    return value
-  }
-
-  return undefined
+  return getAiProvider(providerId).supportedApiFormats.includes(value) ? value : undefined
 }
 
 function readRecord(value: unknown): Record<string, unknown> {

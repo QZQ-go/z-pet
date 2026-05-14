@@ -1,8 +1,15 @@
 import { describe, expect, test } from "vitest"
 
+import { listAiProviders } from "./ai-provider-registry"
 import { OPENCODE_GO_BASE_URL, resolveAiModelRoute } from "./ai-model-routing"
 
 describe("AI model routing", () => {
+  test("keeps provider preset default API formats aligned with model routing", () => {
+    for (const provider of listAiProviders()) {
+      expect(resolveAiModelRoute(provider.id, provider.defaultModelId).apiFormat).toBe(provider.defaultApiFormat)
+    }
+  })
+
   test("keeps WeCode on the native OpenAI responses transport", () => {
     expect(resolveAiModelRoute("openai-compatible", "openai/gpt-5.5")).toMatchObject({
       apiFormat: "openai-responses",

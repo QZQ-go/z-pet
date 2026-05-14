@@ -2,6 +2,10 @@ import type { AiConnectionDiagnostic } from "../ai/ai-connection-diagnostic";
 import type { AiCredentialStore } from "../ai/ai-credential-store";
 import { createAiGatewayService } from "../ai/ai-gateway-service";
 import {
+	type AiApiFormat,
+	resolveAiModelRoute,
+} from "../ai/ai-model-routing";
+import {
 	type AiTextStreamProviderId,
 	listAiProviders,
 } from "../ai/ai-provider-registry";
@@ -31,11 +35,17 @@ export interface ConsoleAiSettingsWiring {
 
 export function getConsoleAiModelOptions(
 	providerId: AiTextStreamProviderId,
+	apiFormat?: AiApiFormat,
 ): readonly string[] {
-	return (
-		listAiProviders().find((provider) => provider.id === providerId)
-			?.recommendedModelIds ?? []
-	);
+	const provider = listAiProviders().find((candidate) => candidate.id === providerId);
+	if (!provider) {
+		return [];
+	}
+
+	const route = resolveAiModelRoute(providerId, provider.defaultModelId, apiFormat);
+
+	return provider.recommendedModelIdsByApiFormat?.[route.apiFormat]
+		?? provider.recommendedModelIds;
 }
 
 export function resolveConsoleAiSettingsWiring({

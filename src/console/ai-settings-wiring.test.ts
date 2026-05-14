@@ -22,6 +22,18 @@ describe("ai-settings-wiring", () => {
 		]);
 	});
 
+	it("returns API-format-specific model recommendations when the catalog provides them", () => {
+		expect(getConsoleAiModelOptions("openai-compatible")).toEqual([
+			"openai/gpt-5.5",
+			"gpt-5.5",
+		]);
+		expect(getConsoleAiModelOptions("openai-compatible", "openai-chat-completions")).toEqual([
+			"gpt-4o-mini",
+			"gpt-4.1-mini",
+			"local-model",
+		]);
+	});
+
 	it("keeps injected AI settings store and connection tester unchanged", () => {
 		const aiSettingsStore = createMemoryAiSettingsStore({
 			providerId: "anthropic",

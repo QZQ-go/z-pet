@@ -1,3 +1,5 @@
+import type { AiApiFormat } from "./ai-model-routing"
+
 export const AI_TEXT_STREAM_PROVIDER_IDS = [
   "openai",
   "anthropic",
@@ -23,6 +25,9 @@ type AiProviderDescriptorBase = {
   credentialEnvVars: readonly string[]
   defaultModelId: string
   recommendedModelIds: readonly string[]
+  recommendedModelIdsByApiFormat?: Partial<Record<AiApiFormat, readonly string[]>>
+  defaultApiFormat: AiApiFormat
+  supportedApiFormats: readonly AiApiFormat[]
   phaseOne: AiProviderPhaseOneCapabilities
 }
 
@@ -59,6 +64,8 @@ const AI_TEXT_STREAM_PROVIDERS: Record<AiTextStreamProviderId, AiProviderDescrip
     requiresBaseUrl: false,
     defaultModelId: "gpt-4o-mini",
     recommendedModelIds: ["gpt-4o-mini", "gpt-4.1-mini"],
+    defaultApiFormat: "ai-sdk-adapter-fallback",
+    supportedApiFormats: ["ai-sdk-adapter-fallback"],
     phaseOne: PHASE_ONE_TEXT_STREAMING,
   },
   anthropic: {
@@ -70,6 +77,8 @@ const AI_TEXT_STREAM_PROVIDERS: Record<AiTextStreamProviderId, AiProviderDescrip
     defaultBaseURL: "https://api.anthropic.com/v1",
     defaultModelId: "claude-sonnet-4-5",
     recommendedModelIds: ["claude-sonnet-4-5", "claude-haiku-4-5"],
+    defaultApiFormat: "anthropic-messages",
+    supportedApiFormats: ["anthropic-messages", "ai-sdk-adapter-fallback"],
     phaseOne: PHASE_ONE_TEXT_STREAMING,
   },
   gemini: {
@@ -80,6 +89,8 @@ const AI_TEXT_STREAM_PROVIDERS: Record<AiTextStreamProviderId, AiProviderDescrip
     requiresBaseUrl: false,
     defaultModelId: "gemini-2.5-flash",
     recommendedModelIds: ["gemini-2.5-flash", "gemini-2.5-pro"],
+    defaultApiFormat: "gemini-generate-content",
+    supportedApiFormats: ["gemini-generate-content", "ai-sdk-adapter-fallback"],
     phaseOne: PHASE_ONE_TEXT_STREAMING,
   },
   openrouter: {
@@ -90,6 +101,8 @@ const AI_TEXT_STREAM_PROVIDERS: Record<AiTextStreamProviderId, AiProviderDescrip
     requiresBaseUrl: false,
     defaultModelId: "openai/gpt-4o-mini",
     recommendedModelIds: ["openai/gpt-4o-mini", "anthropic/claude-sonnet-4"],
+    defaultApiFormat: "ai-sdk-adapter-fallback",
+    supportedApiFormats: ["ai-sdk-adapter-fallback"],
     phaseOne: PHASE_ONE_TEXT_STREAMING,
   },
   "openai-compatible": {
@@ -100,7 +113,13 @@ const AI_TEXT_STREAM_PROVIDERS: Record<AiTextStreamProviderId, AiProviderDescrip
     requiresBaseUrl: true,
     defaultModelId: "openai/gpt-5.5",
     recommendedModelIds: ["openai/gpt-5.5", "gpt-5.5"],
+    recommendedModelIdsByApiFormat: {
+      "openai-responses": ["openai/gpt-5.5", "gpt-5.5"],
+      "openai-chat-completions": ["gpt-4o-mini", "gpt-4.1-mini", "local-model"],
+    },
     defaultBaseURL: "https://api.wecodemaster.com/v1",
+    defaultApiFormat: "openai-responses",
+    supportedApiFormats: ["openai-responses", "openai-chat-completions"],
     phaseOne: PHASE_ONE_OPENAI_COMPATIBLE_WITH_TOOLS,
   },
   "opencode-go": {
@@ -118,6 +137,8 @@ const AI_TEXT_STREAM_PROVIDERS: Record<AiTextStreamProviderId, AiProviderDescrip
       "minimax-m2.7",
       "glm-5.1",
     ],
+    defaultApiFormat: "openai-chat-completions",
+    supportedApiFormats: ["openai-chat-completions"],
     phaseOne: PHASE_ONE_OPENAI_COMPATIBLE_WITH_TOOLS,
   },
 }

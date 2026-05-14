@@ -19,21 +19,21 @@ AI 聊天配置拆成三层，每层有明确所有者。
 
 ### Provider Catalog
 
-Provider catalog 是应用内置的非敏感 provider 元数据，代码位置是 `src/ai/ai-provider-registry.ts`。
+Provider catalog 是应用内置的非敏感 provider 元数据，代码位置是 `src/ai/ai-provider-catalog.ts`；`src/ai/ai-provider-registry.ts` 只作为对外 re-export 入口。
 
 它包含：
 
 - provider id，例如 `openai`、`anthropic`、`gemini`、`openrouter`、`openai-compatible`
 - provider 展示名
 - 默认 base URL 或是否允许用户自定义 base URL
-- 默认 `apiFormat` 或可推导的请求格式，例如 `openai-responses`、`openai-chat-completions`、`anthropic-messages`、`gemini-generate-content`、`ai-sdk-adapter-fallback`
-- 默认模型或推荐模型列表
+- 默认 `apiFormat` 和支持的请求格式集合，例如 `openai-responses`、`openai-chat-completions`、`anthropic-messages`、`gemini-generate-content`、`ai-sdk-adapter-fallback`
+- 默认模型、推荐模型列表，或按 `apiFormat` 细分的推荐模型列表
 - 需要的 credential 类型和提示文案
 - 当前阶段是否支持聊天、流式输出、tool call、vision 等能力
 
 Catalog 不保存用户 key，也不读取 OpenCode 或其他外部应用配置。OpenCode 的价值只体现在分层方式：provider registry、model metadata、adapter 和 transform 应保持分离。
 
-Catalog 可以提供 provider 的默认请求格式，但它不等于最终运行时路线；最终 `apiFormat` 应由 provider、model、baseURL 和兼容规则解析得到。
+Catalog 必须提供 provider preset 的 `defaultApiFormat` 和 `supportedApiFormats`，设置页和 settings store 以它作为格式选项与保存校验的事实来源。模型推荐也可以按 `apiFormat` 细分，例如 OpenAI-compatible Responses 与 chat-completions 推荐不同模型 ID 形态。它仍不等于最终运行时路线；最终 `apiFormat` 应由 provider、model、baseURL 和兼容规则解析得到。
 
 ### App-scoped Provider Settings
 
@@ -69,10 +69,12 @@ API key、access token、refresh token 和私有代理认证只属于 z-pet 的 
 第一阶段至少包含：
 
 1. Provider 选择：从 provider catalog 中选择。
-2. Model 输入或选择：优先使用 catalog 推荐值，同时允许 OpenAI-compatible 自定义模型 ID。
+2. Model 输入或选择：优先使用 catalog 推荐值；当 catalog 提供 provider preset + apiFormat 维度的推荐时，表单应随请求格式切换更新推荐项，同时允许 OpenAI-compatible 自定义模型 ID。
 3. Base URL 设置：仅对 OpenAI-compatible、Anthropic 或支持自定义 endpoint 的 provider 展示。
 4. API key 输入：保存到 z-pet credential store，不在表单草稿或普通 store 中持久化。
 5. 测试连接：用当前 provider/model/baseURL/key 发起最小请求，并返回脱敏诊断。
+
+请求格式属于高级设置：默认用户只需要理解 provider、凭据、base URL 和模型；只有配置兼容 endpoint、SDK fallback 或非默认协议时，才需要显式切换 `apiFormat`。
 
 设置页保存后，聊天入口只消费“当前默认 AI 连接配置”，不再要求用户在聊天窗口理解 provider 细节。
 

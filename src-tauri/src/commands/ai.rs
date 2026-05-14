@@ -2373,6 +2373,43 @@ mod tests {
     }
 
     #[test]
+    fn native_api_format_resolver_tracks_provider_preset_defaults() {
+        let cases = [
+            ("openai", None, "ai-sdk-adapter-fallback"),
+            ("openrouter", None, "ai-sdk-adapter-fallback"),
+            ("openai-compatible", None, "openai-responses"),
+            (
+                "openai-compatible",
+                Some("openai-chat-completions"),
+                "openai-chat-completions",
+            ),
+            ("anthropic", None, "anthropic-messages"),
+            (
+                "anthropic",
+                Some("ai-sdk-adapter-fallback"),
+                "ai-sdk-adapter-fallback",
+            ),
+            ("gemini", None, "gemini-generate-content"),
+            (
+                "gemini",
+                Some("ai-sdk-adapter-fallback"),
+                "ai-sdk-adapter-fallback",
+            ),
+            ("opencode-go", None, "openai-chat-completions"),
+        ];
+
+        for (provider_id, requested_api_format, expected_api_format) in cases {
+            assert_eq!(
+                resolve_native_ai_api_format(
+                    provider_id,
+                    requested_api_format.map(str::to_string),
+                ),
+                expected_api_format
+            );
+        }
+    }
+
+    #[test]
     fn local_credentials_file_round_trips_sanitized_provider_keys() {
         let root = create_test_root();
         let path = root.join(AI_LOCAL_CREDENTIALS_FILE);

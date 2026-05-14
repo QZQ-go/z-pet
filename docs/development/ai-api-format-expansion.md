@@ -2,7 +2,7 @@
 
 > 类型：development task plan
 > 创建日期：2026-05-14
-> 状态：wave 0 done; wave 1 done; wave 2 done; wave 3 done; wave 4 planned
+> 状态：wave 0 done; wave 1 done; wave 2 done; wave 3 done; wave 4 done; wave 5 planned
 > 参考项目：`/Users/qzq/Project/BitFun`
 
 ## 背景
@@ -229,6 +229,8 @@ BitFun 的 AI adapter 已经把 provider 品牌和 API 请求格式拆开。它�
 
 ## 波次 4：设置界面重构
 
+状态：已完成（2026-05-14）。
+
 目标：
 
 - 把“服务商 provider”和“请求格式 apiFormat”在 UI / state 中拆开
@@ -247,6 +249,26 @@ BitFun 的 AI adapter 已经把 provider 品牌和 API 请求格式拆开。它�
 - 旧配置可读、可保存、可测试
 - 默认用户仍看到低复杂度表单
 - 高级用户可以配置同一 provider 的不同格式 endpoint
+
+已落地：
+
+- Provider catalog 已新增 `defaultApiFormat` 与 `supportedApiFormats`，把 provider preset 的默认请求格式和高级可选格式收口到内置 catalog
+- `AiSettingsStore` 保存配置时改为按 provider catalog 的 `supportedApiFormats` 校验 `apiFormat`，不再在 settings store 内重复维护 provider-format allowlist
+- 控制台 AI 设置表单的请求格式选项改为读取 provider catalog；切换 provider preset 时会重置到新 provider 的 `defaultApiFormat`
+- 控制台 AI 设置表单已把“请求格式”从基础参数区移入高级设置区，默认用户的基础表单只保留 provider、凭据、base URL 和模型
+- 模型推荐已开始按 provider preset + apiFormat 分层；OpenAI-compatible Responses 与 chat-completions 会展示不同推荐模型和 datalist
+- 路由测试已增加 catalog 默认格式与 `resolveAiModelRoute` 默认解析结果的对齐断言
+- Rust native resolver 已增加 provider preset 默认格式对照测试，降低 TS catalog 与 Tauri command 默认分派漂移风险
+
+验收记录：
+
+- `npm test` 已通过（2026-05-14，覆盖 settings store、routing、console AI settings 和全量前端测试）
+- `npm run build` 已通过（2026-05-14）
+- `cargo test` 已通过（2026-05-14，覆盖 native api format resolver 默认分派）
+
+完成后回填：
+
+- `docs/architecture/ai/ai-provider-configuration.done.md` 已回填 provider catalog 格式归属、高级请求格式入口和按格式推荐模型
 
 ## 波次 5：可选高级方言
 

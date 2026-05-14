@@ -180,7 +180,18 @@ describe("ai-settings-panel", () => {
 		expect(modelInput.value).toBe("openai/gpt-5.5");
 		expect(baseUrlInput.value).toBe("https://api.wecodemaster.com/v1");
 		expect(apiFormatSelect.value).toBe("openai-responses");
+		expect(Array.from(apiFormatSelect.options).map((option) => option.value)).toEqual([
+			"openai-responses",
+			"openai-chat-completions",
+		]);
 		expect(apiFormatSelect.disabled).toBe(false);
+		expect(
+			root.querySelector("[data-ai-settings-basic-section]")?.textContent,
+		).not.toContain("请求格式");
+		expect(
+			root.querySelector("[data-ai-settings-advanced-section]")?.textContent,
+		).toContain("请求格式");
+		expect(root.textContent).toContain("Responses 默认推荐：openai/gpt-5.5 / gpt-5.5");
 		expect(root.textContent).toContain("AI 设置只展示本机 provider 配置");
 		expect(root.textContent).toContain("WECODE_API_KEY");
 		expect(root.textContent).toContain("基础服务商参数配置");
@@ -213,20 +224,32 @@ describe("ai-settings-panel", () => {
 			"datalist[id^='console-ai-model-options-']",
 		);
 
-		if (!providerSelect || !modelInput || !modelOptions) {
+		const apiFormatSelect = root.querySelector<HTMLSelectElement>(
+			'[data-ai-setting="apiFormat"]',
+		);
+
+		if (!providerSelect || !modelInput || !modelOptions || !apiFormatSelect) {
 			throw new Error("Expected OpenCode Go AI controls to mount");
 		}
 
 		expect(providerSelect.value).toBe("opencode-go");
 		expect(modelInput.value).toBe("kimi-k2.6");
+		expect(apiFormatSelect.value).toBe("openai-chat-completions");
+		expect(Array.from(apiFormatSelect.options).map((option) => option.value)).toEqual([
+			"openai-chat-completions",
+		]);
+		expect(apiFormatSelect.disabled).toBe(true);
 		expect(root.querySelector("[data-ai-base-url-field]")).toBeNull();
 		expect(modelOptions.innerHTML).toContain("deepseek-v4-pro");
 		expect(modelOptions.innerHTML).toContain("deepseek-v4-flash");
 		expect(modelOptions.innerHTML).toContain("qwen3.6-plus");
 		expect(modelOptions.innerHTML).toContain("minimax-m2.7");
 		expect(root.textContent).toContain(
-			"常用预设：kimi-k2.6、deepseek-v4-pro、deepseek-v4-flash、qwen3.6-plus、minimax-m2.7、glm-5.1。",
+			"常用预设：kimi-k2.6 / deepseek-v4-pro / deepseek-v4-flash / qwen3.6-plus / minimax-m2.7 / glm-5.1。",
 		);
+		expect(
+			root.querySelector("[data-ai-settings-advanced-section]")?.textContent,
+		).toContain("此 provider 只有一个可用请求格式。");
 		expect(root.textContent).toContain("OPENCODE_API_KEY / OPENCODE_GO_API_KEY");
 		expect(root.querySelector("[data-ai-model-list-refresh-status]")).toBeNull();
 	});
@@ -272,6 +295,89 @@ describe("ai-settings-panel", () => {
 		expect(apiFormatSelect.disabled).toBe(false);
 		expect(root.querySelector("[data-ai-base-url-field]")).toBeNull();
 		expect(root.textContent).toContain("GOOGLE_GENERATIVE_AI_API_KEY / GEMINI_API_KEY");
+	});
+
+	it("resets request format to the provider preset default when switching providers", () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		const aiSettingsStore = createMemoryAiSettingsStore({
+			providerId: "gemini",
+			modelId: "gemini-2.5-flash",
+			apiFormat: "ai-sdk-adapter-fallback",
+		});
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+			aiSettingsStore,
+		});
+
+		openAiPanel(root);
+		openAiSettingsForm(root);
+
+		const providerSelect = root.querySelector<HTMLSelectElement>(
+			'[data-ai-setting="providerId"]',
+		);
+		const apiFormatSelect = root.querySelector<HTMLSelectElement>(
+			'[data-ai-setting="apiFormat"]',
+		);
+
+		if (!providerSelect || !apiFormatSelect) {
+			throw new Error("Expected AI provider and request format controls to mount");
+		}
+
+		expect(apiFormatSelect.value).toBe("ai-sdk-adapter-fallback");
+
+		providerSelect.value = "anthropic";
+		providerSelect.dispatchEvent(new Event("change", { bubbles: true }));
+
+		const nextApiFormatSelect = root.querySelector<HTMLSelectElement>(
+			'[data-ai-setting="apiFormat"]',
+		);
+		if (!nextApiFormatSelect) {
+			throw new Error("Expected rerendered request format control to mount");
+		}
+
+		expect(nextApiFormatSelect.value).toBe("anthropic-messages");
+		expect(Array.from(nextApiFormatSelect.options).map((option) => option.value)).toEqual([
+			"anthropic-messages",
+			"ai-sdk-adapter-fallback",
+		]);
+		expect(root.textContent).toContain("推荐模型：claude-sonnet-4-5 / claude-haiku-4-5");
+	});
+
+	it("updates OpenAI-compatible model recommendations when request format changes", () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+		openAiPanel(root);
+		openAiSettingsForm(root);
+
+		const apiFormatSelect = root.querySelector<HTMLSelectElement>(
+			'[data-ai-setting="apiFormat"]',
+		);
+		if (!apiFormatSelect) {
+			throw new Error("Expected AI request format control to mount");
+		}
+
+		expect(root.textContent).toContain("Responses 默认推荐：openai/gpt-5.5 / gpt-5.5");
+		expect(getAiModelOptionValues(root)).toEqual(["openai/gpt-5.5", "gpt-5.5"]);
+
+		apiFormatSelect.value = "openai-chat-completions";
+		apiFormatSelect.dispatchEvent(new Event("change", { bubbles: true }));
+
+		expect(root.textContent).toContain(
+			"兼容 chat/completions endpoint 常用模型：gpt-4o-mini / gpt-4.1-mini / local-model",
+		);
+		expect(getAiModelOptionValues(root)).toEqual([
+			"gpt-4o-mini",
+			"gpt-4.1-mini",
+			"local-model",
+		]);
 	});
 
 	it("saves OpenCode Go settings, clears the key input, and reports success", async () => {

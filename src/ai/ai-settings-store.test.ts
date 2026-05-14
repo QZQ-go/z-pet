@@ -132,6 +132,36 @@ describe("AI settings store", () => {
     })
   })
 
+  test("drops API format overrides that are not supported by the selected provider preset", () => {
+    expect(sanitizeAiSettingsSnapshot({
+      providerId: "openai",
+      modelId: "gpt-4o-mini",
+      apiFormat: "openai-responses",
+    })).toEqual({
+      providerId: "openai",
+      modelId: "gpt-4o-mini",
+    })
+
+    expect(sanitizeAiSettingsSnapshot({
+      providerId: "gemini",
+      modelId: "gemini-2.5-flash",
+      apiFormat: "anthropic-messages",
+    })).toEqual({
+      providerId: "gemini",
+      modelId: "gemini-2.5-flash",
+    })
+
+    expect(sanitizeAiSettingsSnapshot({
+      providerId: "gemini",
+      modelId: "gemini-2.5-flash",
+      apiFormat: "ai-sdk-adapter-fallback",
+    })).toEqual({
+      providerId: "gemini",
+      modelId: "gemini-2.5-flash",
+      apiFormat: "ai-sdk-adapter-fallback",
+    })
+  })
+
   test("persists app-scoped AI settings without storing API keys", () => {
     const storage = createStorageStub()
     const store = createStorageAiSettingsStore(storage)
