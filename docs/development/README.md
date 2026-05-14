@@ -1,0 +1,20 @@
+# Development Docs
+
+`docs/development/` 存放正在推进或准备拆分推进的开发任务文档。
+
+这里的文档回答的是：
+
+- 某项较大的工程工作为什么要分波次做
+- 每一波次的目标、边界、验收方式是什么
+- 哪些长期文档需要在实现稳定后回填
+
+它不同于 `docs/architecture/`：
+
+- `architecture/` 记录长期架构边界、职责划分与当前代码落点
+- `development/` 记录尚在推进中的任务计划、迁移路径和阶段性检查点
+
+当一份 development 文档中的结论已经落地并稳定，应把长期边界提升或同步到 `docs/architecture/`、`docs/product/` 或 `docs/design/`，然后在原任务文档中标记完成状态或保留为历史追溯资料。
+
+## 当前任务
+
+- [AI API 格式扩展路线](./ai-api-format-expansion.md)
