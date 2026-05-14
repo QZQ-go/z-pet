@@ -54,6 +54,8 @@ export type PetActionEditorActionGroupFilter =
 	| "all"
 	| PetActionEditorStateGroupId;
 
+type ActionEditorTriggerSource = "none" | "scheduler" | "user" | "ai";
+
 export const ACTION_EDITOR_ACTION_GROUPS_PER_PAGE = 5;
 const ACTION_EDITOR_ONCE_PREVIEW_CYCLE_DURATION_MS = 4000;
 
@@ -1400,10 +1402,6 @@ export function renderActionEditorActionCardList({
 			activeFilter,
 			activePage,
 		})}
-		${renderActionEditorTriggerBindingsPanel({
-			actionGroups,
-			triggerBindings,
-		})}
 		<div class="pet-action-editor-action-card-list" aria-label="Action Editor action groups">
 			${actionGroups
 				.map((actionGroup) => {
@@ -1436,6 +1434,27 @@ export function renderActionEditorActionCardList({
 					const selectDisabled =
 						!summary.canSwitchAction ||
 						!(actionGroup.authoringPolicy?.canEditTemplate ?? true);
+					const boundTriggerOptions = ACTION_EDITOR_RUNTIME_TRIGGER_TOKENS.filter(
+						({ token }) =>
+							isActionEditorActionGroupMatchedByTrigger({
+								actionGroup,
+								token,
+								triggerBindings,
+							}),
+					).slice(0, 1);
+					const triggerTagsMarkup =
+						boundTriggerOptions.length === 0
+							? '<span data-action-editor-trigger-tag="unbound">未绑定触发</span>'
+							: boundTriggerOptions
+									.map(
+										({ token, label }) =>
+											`<span data-action-editor-trigger-tag="${token}">${label}</span>`,
+									)
+									.join("");
+					const triggerFieldMarkup = renderActionEditorTriggerField({
+						actionGroup,
+						triggerBindings,
+					});
 					const actionFieldLabel = "动作模板";
 					const actionFieldHint =
 						summary.selectedTemplateFailureReason ??
@@ -1477,6 +1496,7 @@ export function renderActionEditorActionCardList({
 										<div class="pet-action-editor-action-card__menu-row">
 											<div class="pet-action-editor-action-card__tag-row" aria-label="动作组标签">
 												<span data-action-editor-state-tag="${groupDefinition.behaviorState}">${groupDefinition.stateGroupTag}</span>
+												${triggerTagsMarkup}
 												<strong data-settings-status="${actionGroupId}">${statusLabel}</strong>
 											</div>
 											${renderActionGroupMenu({ actionGroupId: actionGroup.id, canDelete })}
@@ -1532,6 +1552,7 @@ export function renderActionEditorActionCardList({
 							</select>
 													<span class="pet-console-field__hint">${actionFieldHint}</span>
 												</label>
+												${triggerFieldMarkup}
 												${playbackFieldMarkup}
 										</div>
 									</div>
@@ -1577,93 +1598,197 @@ const ACTION_EDITOR_RUNTIME_TRIGGER_TOKENS = [
 	},
 ] as const satisfies ReadonlyArray<{ token: PetTriggerToken; label: string; hint: string }>;
 
-function resolveActionEditorTriggerBindableGroups({
-	token,
-	actionGroups,
-}: {
-	token: PetTriggerToken;
-	actionGroups: readonly PetActionEditorActionGroup[];
-}): PetActionEditorActionGroup[] {
-	const bindableActionGroups = actionGroups.filter(
-		(actionGroup) => actionGroup.authoringPolicy?.canBindToTriggers ?? true,
-	);
+const ACTION_EDITOR_TRIGGER_SOURCE_OPTIONS = [
+	{ source: "none", label: "无触发" },
+	{ source: "scheduler", label: "空闲自动" },
+	{ source: "user", label: "用户操作" },
+	{ source: "ai", label: "AI 表情" },
+] as const satisfies ReadonlyArray<{
+	source: ActionEditorTriggerSource;
+	label: string;
+}>;
 
-	if (token === "scheduler.free-activity") {
-		return bindableActionGroups.filter(
-			(actionGroup) => actionGroup.summary.stateGroupId === "free-activity",
-		);
+const ACTION_EDITOR_TRIGGER_TOKEN_SOURCES: Record<
+	PetTriggerToken,
+	Exclude<ActionEditorTriggerSource, "none">
+> = {
+	"pet-click.head": "user",
+	"pet-click.body": "user",
+	"context-menu.feedback": "user",
+	"scheduler.free-activity": "scheduler",
+	"ai.expression.happy": "ai",
+	"ai.expression.shy": "ai",
+};
+
+function resolveActionEditorTriggerOptionsForSource(
+	source: ActionEditorTriggerSource,
+): Array<(typeof ACTION_EDITOR_RUNTIME_TRIGGER_TOKENS)[number]> {
+	if (source === "none") {
+		return [];
 	}
 
-	return bindableActionGroups;
-}
-
-function resolveActionEditorTriggerBindingLabel({
-	token,
-	actionGroupId,
-	actionGroups,
-}: {
-	token: PetTriggerToken;
-	actionGroupId: string;
-	actionGroups: readonly PetActionEditorActionGroup[];
-}): string {
-	if (
-		token === "scheduler.free-activity" &&
-		actionGroupId === SCHEDULER_FREE_ACTIVITY_POOL_BINDING_ID
-	) {
-		return "随机自由活动";
-	}
-
-	return (
-		actionGroups.find((actionGroup) => actionGroup.id === actionGroupId)
-			?.definition.name ?? "无响应"
+	return ACTION_EDITOR_RUNTIME_TRIGGER_TOKENS.filter(
+		(option) => ACTION_EDITOR_TRIGGER_TOKEN_SOURCES[option.token] === source,
 	);
 }
 
-function renderActionEditorTriggerBindingsPanel({
-	actionGroups,
+function isActionEditorActionGroupMatchedByTrigger({
+	actionGroup,
+	token,
 	triggerBindings,
 }: {
-	actionGroups: readonly PetActionEditorActionGroup[];
+	actionGroup: PetActionEditorActionGroup;
+	token: PetTriggerToken;
+	triggerBindings: PetTriggerBindings;
+}): boolean {
+	const binding = triggerBindings[token];
+
+	if (
+		token === "scheduler.free-activity" &&
+		binding === SCHEDULER_FREE_ACTIVITY_POOL_BINDING_ID
+	) {
+		return actionGroup.summary.stateGroupId === "free-activity";
+	}
+
+	return binding === actionGroup.id;
+}
+
+function resolveActionEditorTriggerSourceOptions({
+	actionGroup,
+}: {
+	actionGroup: PetActionEditorActionGroup;
+}): Array<(typeof ACTION_EDITOR_TRIGGER_SOURCE_OPTIONS)[number]> {
+	if (!(actionGroup.authoringPolicy?.canBindToTriggers ?? true)) {
+		return [];
+	}
+
+	return ACTION_EDITOR_TRIGGER_SOURCE_OPTIONS.filter(
+		(option) =>
+			option.source !== "scheduler" ||
+			actionGroup.summary.stateGroupId === "free-activity",
+	);
+}
+
+function renderActionEditorTriggerTargetControl({
+	actionGroupId,
+	source,
+	token,
+}: {
+	actionGroupId: string;
+	source: ActionEditorTriggerSource;
+	token: PetTriggerToken | null;
+}): string {
+	if (source === "scheduler") {
+		return `
+			<div class="pet-action-editor-action-card__trigger-fixed-target" data-action-editor-trigger-fixed-target="${actionGroupId}">
+				随机自由活动
+			</div>
+		`.trim();
+	}
+
+	const tokenOptions = resolveActionEditorTriggerOptionsForSource(source);
+
+	if (tokenOptions.length === 0) {
+		return "";
+	}
+
+	return `
+		<select class="pet-action-editor-action-card__select pet-action-editor-action-card__trigger-target" data-action-editor-trigger-target="${actionGroupId}">
+			${tokenOptions
+				.map(
+					(option) =>
+						`<option value="${option.token}"${option.token === token ? " selected" : ""}>${option.label}</option>`,
+				)
+				.join("")}
+		</select>
+	`.trim();
+}
+
+function renderActionEditorTriggerRuleRow({
+	actionGroup,
+	token,
+}: {
+	actionGroup: PetActionEditorActionGroup;
+	token: PetTriggerToken | null;
+}): string {
+	const actionGroupId = escapeHtml(actionGroup.id);
+	const source: ActionEditorTriggerSource = token
+		? ACTION_EDITOR_TRIGGER_TOKEN_SOURCES[token]
+		: "none";
+	const sourceOptions = resolveActionEditorTriggerSourceOptions({ actionGroup });
+
+	return `
+		<div class="pet-action-editor-action-card__trigger-rule" data-action-editor-trigger-rule="${actionGroupId}" data-action-editor-trigger-current-token="${token ?? ""}">
+			<select class="pet-action-editor-action-card__select pet-action-editor-action-card__trigger-source" data-action-editor-trigger-source="${actionGroupId}">
+				${sourceOptions
+					.map(
+						(option) =>
+							`<option value="${option.source}"${option.source === source ? " selected" : ""}>${option.label}</option>`,
+					)
+					.join("")}
+			</select>
+			${renderActionEditorTriggerTargetControl({
+				actionGroupId,
+				source,
+				token,
+			})}
+		</div>
+	`.trim();
+}
+
+function resolveActionEditorPrimaryTriggerToken({
+	actionGroup,
+	triggerBindings,
+}: {
+	actionGroup: PetActionEditorActionGroup;
+	triggerBindings: PetTriggerBindings;
+}): PetTriggerToken | null {
+	return (
+		ACTION_EDITOR_RUNTIME_TRIGGER_TOKENS.find(({ token }) =>
+			isActionEditorActionGroupMatchedByTrigger({
+				actionGroup,
+				token,
+				triggerBindings,
+			}),
+		)?.token ?? null
+	);
+}
+
+function renderActionEditorTriggerField({
+	actionGroup,
+	triggerBindings,
+}: {
+	actionGroup: PetActionEditorActionGroup;
 	triggerBindings: PetTriggerBindings;
 }): string {
-	return `
-		<section class="pet-action-editor-trigger-bindings" data-action-editor-trigger-bindings aria-label="触发映射">
-			${ACTION_EDITOR_RUNTIME_TRIGGER_TOKENS.map(({ token, label, hint }) => {
-				const bindableActionGroups = resolveActionEditorTriggerBindableGroups({
-					token,
-					actionGroups,
-				});
-				const currentActionGroupId = triggerBindings[token] ?? "";
-				const currentLabel = resolveActionEditorTriggerBindingLabel({
-					token,
-					actionGroupId: currentActionGroupId,
-					actionGroups: bindableActionGroups,
-				});
-				const schedulerPoolOption =
-					token === "scheduler.free-activity"
-						? `<option value="${SCHEDULER_FREE_ACTIVITY_POOL_BINDING_ID}"${currentActionGroupId === SCHEDULER_FREE_ACTIVITY_POOL_BINDING_ID ? " selected" : ""}>随机自由活动</option>`
-						: "";
+	const sourceOptions = resolveActionEditorTriggerSourceOptions({ actionGroup });
 
-				return `
-					<label class="pet-console-field pet-action-editor-trigger-bindings__field" data-action-editor-trigger-binding-row="${token}" for="action-editor-trigger-binding-${token}">
-						<div class="pet-console-field__header">
-							<span class="pet-console-field__title">${label}</span>
-							<output data-action-editor-trigger-binding-summary="${token}">${escapeHtml(currentLabel)}</output>
-						</div>
-						<select id="action-editor-trigger-binding-${token}" class="pet-action-editor-action-card__select" data-action-editor-trigger-binding="${token}" data-action-editor-trigger-binding-current="${escapeHtml(currentActionGroupId)}">
-							<option value=""${currentActionGroupId === "" ? " selected" : ""}>无响应</option>
-							${schedulerPoolOption}
-							${bindableActionGroups
-								.map(
-									(actionGroup) =>
-										`<option value="${escapeHtml(actionGroup.id)}"${actionGroup.id === currentActionGroupId ? " selected" : ""}>${escapeHtml(actionGroup.definition.name)}</option>`,
-								)
-								.join("")}
-						</select>
-						<span class="pet-console-field__hint">${hint}</span>
-					</label>
-				`;
-			}).join("")}
-		</section>
+	if (sourceOptions.length === 0) {
+		return `
+			<label class="pet-console-field pet-action-editor-action-card__trigger-field">
+				<div class="pet-console-field__header">
+					<span class="pet-console-field__title">触发方式</span>
+				</div>
+				<span class="pet-console-field__hint">这个动作组暂不支持触发绑定。</span>
+			</label>
+		`.trim();
+	}
+
+	const primaryToken = resolveActionEditorPrimaryTriggerToken({
+		actionGroup,
+		triggerBindings,
+	});
+
+	return `
+		<fieldset class="pet-console-field pet-action-editor-action-card__trigger-field">
+			<legend class="pet-console-field__title">触发方式</legend>
+			<div class="pet-action-editor-action-card__trigger-rules" data-action-editor-trigger-rules="${escapeHtml(actionGroup.id)}">
+				${renderActionEditorTriggerRuleRow({
+					actionGroup,
+					token: primaryToken,
+				})}
+			</div>
+			<span class="pet-console-field__hint">每个动作组当前只绑定一种触发；需要多入口时可复制动作组再分别绑定。</span>
+		</fieldset>
 	`.trim();
 }

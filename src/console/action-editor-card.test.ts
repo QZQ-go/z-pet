@@ -102,6 +102,7 @@ describe("action-editor-card", () => {
 		);
 		expect(getVisibleActionEditorActionCards(root)).toHaveLength(5);
 		const restPhoneCard = getActionEditorActionCard(root, "rest-phone");
+		const headPatCard = getActionEditorActionCard(root, "feedback-head-pat");
 		const expressionCard = getActionEditorActionCard(root, "expression");
 		const expressionSingingCard = getActionEditorActionCard(root, "expression-singing");
 		const restPhoneTag = restPhoneCard.querySelector<HTMLElement>(
@@ -126,6 +127,10 @@ describe("action-editor-card", () => {
 			restPhoneCard.querySelector('[data-settings-status="rest-phone"]')
 				?.textContent,
 		).toBe("Default");
+		expect(
+			headPatCard.querySelector('[data-action-editor-trigger-tag="pet-click.head"]')
+				?.textContent,
+		).toBe("点击头部");
 		expect(
 			restPhoneMetaStack?.querySelector('[data-settings-status="rest-phone"]'),
 		).not.toBeNull();
@@ -328,6 +333,7 @@ describe("action-editor-card", () => {
 		expect(getVisibleActionEditorActionCards(root)).toHaveLength(5);
 		expect(resultSummary?.textContent).toBe("全部 · 16 项");
 		expect(pageStatus?.textContent).toBe("第 1/4 页");
+		expect(root.querySelector('[data-action-editor-state-filter^="trigger:"]')).toBeNull();
 	});
 
 
@@ -510,6 +516,13 @@ describe("action-editor-card", () => {
 		expect(
 			actionCard.querySelector('[data-action-editor-action-template="rest-phone"]'),
 		).not.toBeNull();
+		expect(
+			actionCard.querySelector(
+				'[data-action-editor-trigger-rule="rest-phone"][data-action-editor-trigger-current-token="scheduler.free-activity"] [data-action-editor-trigger-source]',
+			),
+		).not.toBeNull();
+		expect(actionCard.textContent).toContain("随机自由活动");
+		expect(actionCard.textContent).toContain("触发方式");
 		expect(actionCard.textContent).toContain(
 			"修改后会在下次进入该动作组时生效",
 		);

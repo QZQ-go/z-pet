@@ -15,6 +15,7 @@ import {
 	type PetGalleryItem,
 	type PetPreferences,
 	type PetTriggerToken,
+	SCHEDULER_FREE_ACTIVITY_POOL_BINDING_ID,
 	savePetPreferences,
 } from "../state/pet-preferences";
 import type { PetPreferencesService } from "../state/pet-preferences-service";
@@ -398,12 +399,16 @@ export function mountActionEditorPanelInteractions({
 				"[data-action-editor-action-group-menu-action]",
 			),
 		);
-		const triggerBindingSelects = Array.from(
+		const triggerRuleSourceSelects = Array.from(
 			root.querySelectorAll<HTMLSelectElement>(
-				"[data-action-editor-trigger-binding]",
+				"[data-action-editor-trigger-source]",
 			),
 		);
-
+		const triggerRuleTargetSelects = Array.from(
+			root.querySelectorAll<HTMLSelectElement>(
+				"[data-action-editor-trigger-target]",
+			),
+		);
 		mountActionEditorActionGroupListInteractions({
 			root,
 			signal,
@@ -581,38 +586,137 @@ export function mountActionEditorPanelInteractions({
 			});
 		});
 
-		triggerBindingSelects.forEach((select) => {
-			select.addEventListener("change", () => {
-				const token = select.dataset
-					.actionEditorTriggerBinding as PetTriggerToken | undefined;
+		const resolveDefaultTriggerToken = (
+			source: string,
+		): PetTriggerToken | null => {
+			if (source === "scheduler") {
+				return "scheduler.free-activity";
+			}
 
-				if (!token) {
+			if (source === "user") {
+				return "pet-click.head";
+			}
+
+			if (source === "ai") {
+				return "ai.expression.happy";
+			}
+
+			return null;
+		};
+
+		const persistTriggerRule = ({
+			actionGroupId,
+			previousToken,
+			nextToken,
+			nextActionGroupId,
+		}: {
+			actionGroupId: string;
+			previousToken: PetTriggerToken | null;
+			nextToken: PetTriggerToken | null;
+			nextActionGroupId: string | null;
+		}): void => {
+			applyLocalPreferenceUpdate(() => {
+				const preferences = getPreferences();
+				const nextTriggerBindings = {
+					...preferences.triggerBindings,
+				};
+
+				for (const token of Object.keys(
+					nextTriggerBindings,
+				) as PetTriggerToken[]) {
+					const binding = nextTriggerBindings[token];
+					if (
+						binding === actionGroupId ||
+						(previousToken && token === previousToken)
+					) {
+						nextTriggerBindings[token] = null;
+					}
+				}
+
+				if (nextToken) {
+					nextTriggerBindings[nextToken] = nextActionGroupId;
+				}
+
+				const nextPreferences = {
+					...preferences,
+					triggerBindings: nextTriggerBindings,
+				};
+
+				savePetPreferences(preferencesStorage, nextPreferences);
+				return nextPreferences;
+			});
+			syncMarkup();
+			toastController.show({
+				title: "触发映射已保存",
+				message: nextActionGroupId
+					? (root
+							.querySelector(
+								`[data-action-editor-action-card-id="${actionGroupId}"] h3`,
+							)
+							?.textContent?.trim() ?? actionGroupId)
+					: "无响应",
+				tone: "success",
+			});
+		};
+
+		triggerRuleSourceSelects.forEach((select) => {
+			select.addEventListener("change", () => {
+				const actionGroupId = select.dataset.actionEditorTriggerSource;
+				const rule = select.closest<HTMLElement>(
+					"[data-action-editor-trigger-rule]",
+				);
+
+				if (!actionGroupId || !rule) {
 					return;
 				}
 
-				const selectedActionGroupId = select.value.trim() || null;
-				applyLocalPreferenceUpdate(() => {
-					const preferences = getPreferences();
-					const nextPreferences = {
-						...preferences,
-						triggerBindings: {
-							...preferences.triggerBindings,
-							[token]: selectedActionGroupId,
-						},
-					};
+				const previousToken =
+					(rule.dataset.actionEditorTriggerCurrentToken || null) as
+						| PetTriggerToken
+						| null;
+				const nextToken = resolveDefaultTriggerToken(select.value);
+				const nextActionGroupId =
+					nextToken === null
+						? null
+						: nextToken === "scheduler.free-activity"
+							? SCHEDULER_FREE_ACTIVITY_POOL_BINDING_ID
+							: actionGroupId;
 
-					savePetPreferences(preferencesStorage, nextPreferences);
-					return nextPreferences;
-				});
-				syncMarkup();
-				toastController.show({
-					title: "触发映射已保存",
-					message:
-						select.selectedOptions[0]?.textContent?.trim() ?? "无响应",
-					tone: "success",
+				persistTriggerRule({
+					actionGroupId,
+					previousToken,
+					nextToken,
+					nextActionGroupId,
 				});
 			});
 		});
+
+		triggerRuleTargetSelects.forEach((select) => {
+			select.addEventListener("change", () => {
+				const actionGroupId = select.dataset.actionEditorTriggerTarget;
+				const rule = select.closest<HTMLElement>(
+					"[data-action-editor-trigger-rule]",
+				);
+				const nextToken = select.value as PetTriggerToken;
+
+				if (!actionGroupId || !rule) {
+					return;
+				}
+
+				const previousToken =
+					(rule.dataset.actionEditorTriggerCurrentToken || null) as
+						| PetTriggerToken
+						| null;
+
+				persistTriggerRule({
+					actionGroupId,
+					previousToken,
+					nextToken,
+					nextActionGroupId: actionGroupId,
+				});
+			});
+		});
+
 	} else if (
 		state.activeAssetsPage === "picker" &&
 		state.activePickerActionGroupId

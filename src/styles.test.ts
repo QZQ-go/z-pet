@@ -1639,8 +1639,8 @@ function getAnimationDurationMs(animationPattern: RegExp): number {
       /gap:\s*8px;/,
       /justify-content:\s*flex-end;/,
     ]);
-    expectRuleContains(/\.pet-action-editor-action-card__tag-row\s+\[data-action-editor-state-tag\]/, [
-      /display:\s*inline-flex;/,
+	    expectRuleContains(/\.pet-action-editor-action-card__tag-row\s+\[data-action-editor-state-tag\]/, [
+	      /display:\s*inline-flex;/,
       /align-items:\s*center;/,
       /justify-content:\s*center;/,
       /padding:\s*3px\s+8px;/,
@@ -1649,8 +1649,14 @@ function getAnimationDurationMs(animationPattern: RegExp): number {
       /color:\s*var\(--pet-console-subtle\);/,
       /font-size:\s*11px;/,
       /letter-spacing:\s*0\.16em;/,
-      /text-transform:\s*uppercase;/,
-    ]);
+	      /text-transform:\s*uppercase;/,
+	    ]);
+	    expectRuleContains(/\.pet-action-editor-action-card__tag-row\s+\[data-action-editor-trigger-tag\]/, [
+	      /background:\s*color-mix\(in srgb,\s*var\(--pet-console-accent\)\s+12%,\s*var\(--pet-console-surface-strong\)\);/,
+	      /color:\s*var\(--pet-console-text\);/,
+	      /letter-spacing:\s*0;/,
+	      /text-transform:\s*none;/,
+	    ]);
     expectNoRule('.pet-action-editor-action-card__state-meta');
     [
       '.pet-action-editor-state-group-list',
@@ -1802,11 +1808,28 @@ function getAnimationDurationMs(animationPattern: RegExp): number {
       /gap:\s*8px;/,
     ]);
     expectNoRule('.pet-action-editor-action-card__hint');
-    expectRuleContains('.pet-action-editor-action-card__field-grid', [
-      /display:\s*grid;/,
-      /grid-template-columns:\s*repeat\(2,\s*minmax\(0,\s*1fr\)\);/,
-      /gap:\s*16px;/,
-    ]);
+	    expectRuleContains('.pet-action-editor-action-card__field-grid', [
+	      /display:\s*grid;/,
+	      /grid-template-columns:\s*repeat\(2,\s*minmax\(0,\s*1fr\)\);/,
+	      /gap:\s*16px;/,
+	    ]);
+		    expectRuleContains('.pet-action-editor-action-card__trigger-rules', [
+		      /display:\s*flex;/,
+		      /flex-direction:\s*column;/,
+		      /gap:\s*10px;/,
+		    ]);
+		    expectRuleContains('.pet-action-editor-action-card__trigger-rule', [
+		      /display:\s*grid;/,
+		      /grid-template-columns:\s*minmax\(0,\s*0\.82fr\)\s+minmax\(0,\s*1fr\);/,
+		      /align-items:\s*center;/,
+		      /gap:\s*10px;/,
+		    ]);
+		    expectRuleContains('.pet-action-editor-action-card__trigger-fixed-target', [
+		      /min-height:\s*38px;/,
+		      /display:\s*flex;/,
+		      /align-items:\s*center;/,
+		      /border-radius:\s*10px;/,
+		    ]);
     expectRuleContains('.pet-console-asset-card__preview-wrap', [
       /padding:\s*12px;/,
     ]);

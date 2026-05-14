@@ -279,6 +279,7 @@ Control Surface / AI / Scheduler
 - 展示动作组；
 - 展示 authoring policy；
 - 编辑非静息动作组的素材、时长、模板、触发绑定；
+- 在动作组卡片上展示触发标签，并把点击、右键、调度与 AI 触发方式作为动作组自身的单一可编辑属性呈现；多入口复用留给后续复制动作组能力承接；
 - 阻止用户删除或破坏静息 fallback；
 - 对悬空触发绑定或不可适配模板给出可理解反馈。
 - 在表面层把 template-seeded working suite 当作普通 active suite 编辑。
@@ -358,8 +359,8 @@ Control Surface / AI / Scheduler
 - `src/state/pet-preferences-suite-library.ts`：默认 working suite seed、旧 `default-suite` provenance migration、suite library sanitize、portable suite sanitize 与 trigger binding 悬空引用整理；
 - `src/state/pet-preferences-service-state.ts`：删除动作组时同步把指向该动作组的 trigger binding 整理为无响应；
 - `src/suite/pet-action-editor-model.ts`：动作组定义、可删除保护、创建动作组、模板摘要投影、全非静息 runtime template catalog 消费与 `ActionGroupAuthoringPolicy`；
-- `src/console/action-editor.ts`：动作编辑卡片、全模板选择、动作组列表、非静息创建入口与点击 / 右键 / scheduler / AI trigger binding 编辑 UI；删除 / 模板控件已消费 authoring policy；
-- `src/console/action-editor-panel.ts`：动作组卡片交互、触发映射选择器和偏好写回；
+- `src/console/action-editor.ts`：动作编辑卡片、全模板选择、动作组列表、非静息创建入口与卡片内点击 / 右键 / scheduler / AI 触发方式编辑 UI；删除 / 模板控件已消费 authoring policy；
+- `src/console/action-editor-panel.ts`：动作组卡片交互、触发来源 / 具体触发规则行和偏好写回；
 - `src/console/action-editor-create-group-panel.ts`：当前用户创建非静息动作组入口；
 - `src/runtime/pet-feedback-target.ts`：点击位置解析为 `pet-click.head` / `pet-click.body` trigger token；
 - `src/pet-app/control-surface.ts`：主窗口用户输入入口，仍负责控制面事件和 runtime command 分发；

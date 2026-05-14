@@ -150,7 +150,7 @@ describe("action-editor-panel", () => {
 		expect(root.textContent).toContain("当前模板：害羞抖动");
 	});
 
-	it("renders and persists suite trigger bindings from the action editor list", () => {
+	it("renders and persists suite trigger bindings from action-group cards", () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
 
@@ -161,51 +161,49 @@ describe("action-editor-panel", () => {
 
 		openActionEditorAssetsPanel(root);
 
-		const headBindingSelect = root.querySelector<HTMLSelectElement>(
-			'[data-action-editor-trigger-binding="pet-click.head"]',
+		expect(root.querySelector("[data-action-editor-trigger-bindings]")).toBeNull();
+
+		const headBindingSource = root.querySelector<HTMLSelectElement>(
+			'[data-action-editor-trigger-rule="feedback-head-pat"][data-action-editor-trigger-current-token="pet-click.head"] [data-action-editor-trigger-source]',
 		);
-		const bodyBindingSelect = root.querySelector<HTMLSelectElement>(
-			'[data-action-editor-trigger-binding="pet-click.body"]',
+		const bodyBindingSource = root.querySelector<HTMLSelectElement>(
+			'[data-action-editor-trigger-rule="feedback-shy"][data-action-editor-trigger-current-token="pet-click.body"] [data-action-editor-trigger-source]',
 		);
-		const contextMenuBindingSelect = root.querySelector<HTMLSelectElement>(
-			'[data-action-editor-trigger-binding="context-menu.feedback"]',
+		const contextMenuBindingSource = root.querySelector<HTMLSelectElement>(
+			'[data-action-editor-trigger-rule="feedback-phone-call"][data-action-editor-trigger-current-token="context-menu.feedback"] [data-action-editor-trigger-source]',
 		);
-		const schedulerBindingSelect = root.querySelector<HTMLSelectElement>(
-			'[data-action-editor-trigger-binding="scheduler.free-activity"]',
+		const schedulerRestPhoneSource = root.querySelector<HTMLSelectElement>(
+			'[data-action-editor-trigger-rule="rest-phone"][data-action-editor-trigger-current-token="scheduler.free-activity"] [data-action-editor-trigger-source]',
 		);
-		const aiHappyBindingSelect = root.querySelector<HTMLSelectElement>(
-			'[data-action-editor-trigger-binding="ai.expression.happy"]',
-		);
-		const aiShyBindingSelect = root.querySelector<HTMLSelectElement>(
-			'[data-action-editor-trigger-binding="ai.expression.shy"]',
+		const aiHappyBindingSource = root.querySelector<HTMLSelectElement>(
+			'[data-action-editor-trigger-rule="expression-happy"][data-action-editor-trigger-current-token="ai.expression.happy"] [data-action-editor-trigger-source]',
 		);
 
 		if (
-			!headBindingSelect ||
-			!bodyBindingSelect ||
-			!contextMenuBindingSelect ||
-			!schedulerBindingSelect ||
-			!aiHappyBindingSelect ||
-			!aiShyBindingSelect
+			!headBindingSource ||
+			!bodyBindingSource ||
+			!contextMenuBindingSource ||
+			!schedulerRestPhoneSource ||
+			!aiHappyBindingSource
 		) {
 			throw new Error("Expected action editor trigger binding controls to mount");
 		}
 
-		expect(headBindingSelect.value).toBe("feedback-head-pat");
-		expect(bodyBindingSelect.value).toBe("feedback-shy");
-		expect(contextMenuBindingSelect.value).toBe("feedback-phone-call");
-		expect(schedulerBindingSelect.value).toBe("scheduler.free-activity.pool");
-		expect(Array.from(schedulerBindingSelect.options).map((option) => option.value)).toContain(
-			"rest-phone",
-		);
-		expect(aiHappyBindingSelect.value).toBe("expression-happy");
-		expect(aiShyBindingSelect.value).toBe("feedback-shy");
-		expect(Array.from(headBindingSelect.options).map((option) => option.value)).toContain(
-			"expression-happy",
-		);
+		expect(headBindingSource.value).toBe("user");
+		expect(bodyBindingSource.value).toBe("user");
+		expect(contextMenuBindingSource.value).toBe("user");
+		expect(schedulerRestPhoneSource.value).toBe("scheduler");
+		expect(aiHappyBindingSource.value).toBe("ai");
+		expect(
+			root.querySelector(
+				'[data-action-editor-trigger-rule="feedback-shy"][data-action-editor-trigger-current-token="ai.expression.shy"]',
+			),
+		).toBeNull();
 
-		headBindingSelect.value = "expression-happy";
-		headBindingSelect.dispatchEvent(new Event("change", { bubbles: true }));
+		aiHappyBindingSource.value = "user";
+		aiHappyBindingSource.dispatchEvent(
+			new Event("change", { bubbles: true }),
+		);
 
 		expect(loadPetPreferences(storage).triggerBindings["pet-click.head"]).toBe(
 			"expression-happy",
@@ -215,22 +213,28 @@ describe("action-editor-panel", () => {
 				"pet-click.head"
 			],
 		).toBe("expression-happy");
+		expect(
+			loadPetPreferences(storage).triggerBindings["ai.expression.happy"],
+		).toBeNull();
 		expect(toastControllerShowMock).toHaveBeenCalledWith({
 			title: "触发映射已保存",
 			message: "开心表情组",
 			tone: "success",
 		});
 
-		const nextHeadBindingSelect = root.querySelector<HTMLSelectElement>(
-			'[data-action-editor-trigger-binding="pet-click.head"]',
+		const nextExpressionHappyHeadSource = root.querySelector<HTMLSelectElement>(
+			'[data-action-editor-trigger-rule="expression-happy"][data-action-editor-trigger-current-token="pet-click.head"] [data-action-editor-trigger-source]',
 		);
 
-		if (!nextHeadBindingSelect) {
+		if (!nextExpressionHappyHeadSource) {
 			throw new Error("Expected remounted trigger binding control");
 		}
 
-		nextHeadBindingSelect.value = "";
-		nextHeadBindingSelect.dispatchEvent(new Event("change", { bubbles: true }));
+		expect(nextExpressionHappyHeadSource.value).toBe("user");
+		nextExpressionHappyHeadSource.value = "none";
+		nextExpressionHappyHeadSource.dispatchEvent(
+			new Event("change", { bubbles: true }),
+		);
 
 		expect(loadPetPreferences(storage).triggerBindings["pet-click.head"]).toBeNull();
 	});
