@@ -253,8 +253,8 @@ fn sync_main_window_frame(
     use objc2_app_kit::NSWindow;
     use objc2_foundation::{NSPoint, NSRect, NSSize};
 
-    let position =
-        sanitize_pet_window_position(position).ok_or_else(|| "Invalid pet window position".to_string())?;
+    let position = sanitize_pet_window_position(position)
+        .ok_or_else(|| "Invalid pet window position".to_string())?;
     let size = sanitize_pet_window_size(size)?;
     let window = app_handle
         .get_webview_window("main")
@@ -277,8 +277,8 @@ fn sync_main_window_frame(
     position: PetWindowPosition,
     size: PetWindowSize,
 ) -> Result<(), String> {
-    let position =
-        sanitize_pet_window_position(position).ok_or_else(|| "Invalid pet window position".to_string())?;
+    let position = sanitize_pet_window_position(position)
+        .ok_or_else(|| "Invalid pet window position".to_string())?;
     let size = sanitize_pet_window_size(size)?;
     let window = app_handle
         .get_webview_window("main")
