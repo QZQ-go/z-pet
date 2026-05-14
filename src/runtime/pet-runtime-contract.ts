@@ -22,11 +22,21 @@ export interface PetRuntimeRestConfig {
   restDurationJitterMs: number;
 }
 
+export interface PetSchedulerConfig {
+  freeActivityDelayMs: number;
+  freeActivityDelayJitterMs: number;
+}
+
 export const DEFAULT_PET_REST_CONFIG: PetRuntimeRestConfig = {
   idleRestDelayMs: PET_IDLE_REST_DELAY_MS,
   idleRestDelayJitterMs: PET_IDLE_REST_DELAY_JITTER_MS,
   restDurationMs: PET_REST_DURATION_MS,
   restDurationJitterMs: PET_REST_DURATION_JITTER_MS,
+};
+
+export const DEFAULT_PET_SCHEDULER_CONFIG: PetSchedulerConfig = {
+  freeActivityDelayMs: PET_IDLE_REST_DELAY_MS,
+  freeActivityDelayJitterMs: PET_IDLE_REST_DELAY_JITTER_MS,
 };
 
 export type PetRuntimeRestMode = Extract<
@@ -87,7 +97,7 @@ export type PetRuntimeCommand =
   | { type: 'refresh-rest-cycle' }
   | { type: 'open-context-menu-pose' }
   | { type: 'close-context-menu-pose'; delayMs: number }
-  | { type: 'update-rest-config'; restConfig: PetRuntimeRestConfig }
+  | { type: 'update-scheduler-config'; schedulerConfig: PetSchedulerConfig }
   | { type: 'update-rest-duration-overrides'; restDurationOverrides: PetRuntimeRestDurationOverrides }
   | { type: 'update-feedback-duration-overrides'; feedbackDurationOverrides: PetRuntimeClickFeedbackDurationOverrides }
   | { type: 'update-selected-applied-actions'; selectedAppliedActionIds: Partial<Record<PetMode, string | null>> }

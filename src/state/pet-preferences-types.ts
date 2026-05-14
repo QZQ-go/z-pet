@@ -2,11 +2,12 @@ import type { PetActionEditorCreatedActionGroupInput, PetActionEditorSuiteAction
 import type { PetAiPersona } from '../ai/pet-ai-persona';
 import type { PetVisualSlot } from '../asset-store/pet-appearance';
 import type { InstalledAssetRegistry } from '../asset-store/pet-asset-registry';
-import type { PetRuntimeRestConfig } from '../runtime/pet-runtime-contract';
+import type { PetRuntimeRestConfig, PetSchedulerConfig } from '../runtime/pet-runtime-contract';
 import type { PetTriggerBindings } from './pet-trigger-bindings';
 
 export interface PetPreferences {
   petScale: number;
+  schedulerConfig?: PetSchedulerConfig;
   restConfig: PetRuntimeRestConfig;
   appearanceSources: Partial<Record<PetVisualSlot, string>>;
   appearanceRefs: SuiteAppearanceRefs;
@@ -27,7 +28,8 @@ export interface PetSuite {
   id: string;
   name: string;
   provenance?: PetSuiteProvenance;
-  restConfig: PetRuntimeRestConfig;
+  schedulerConfig?: PetSchedulerConfig;
+  restConfig?: PetRuntimeRestConfig;
   appearanceSources: Partial<Record<PetVisualSlot, string>>;
   appearanceRefs: SuiteAppearanceRefs;
   actionEditorActionGroupSettings: Partial<Record<PetVisualSlot, PetActionGroupSetting>>;
@@ -87,7 +89,8 @@ export interface PetSuitePackage {
 export interface PetPortableSuite {
   name: string;
   provenance?: PetSuiteProvenance;
-  restConfig: PetRuntimeRestConfig;
+  schedulerConfig?: PetSchedulerConfig;
+  restConfig?: PetRuntimeRestConfig;
   appearanceSources: Partial<Record<PetVisualSlot, string>>;
   appearanceRefs: SuiteAppearanceRefs;
   actionEditorActionGroupSettings: Partial<Record<PetVisualSlot, PetActionGroupSetting>>;
@@ -109,7 +112,9 @@ export interface PetGalleryItem {
   suiteId?: string;
 }
 
-export type PetPreferencesInput = Omit<PetPreferences, 'appearanceRefs' | 'actionEditorActionGroupSettings' | 'actionGroups' | 'createdActionGroups' | 'removedActionEditorActionGroupIds' | 'triggerBindings' | 'galleryItems' | 'aiPersona' | 'gallerySystemItemNames' | 'suiteLibrary' | 'localAppState'> & {
+export type PetPreferencesInput = Omit<PetPreferences, 'schedulerConfig' | 'restConfig' | 'appearanceRefs' | 'actionEditorActionGroupSettings' | 'actionGroups' | 'createdActionGroups' | 'removedActionEditorActionGroupIds' | 'triggerBindings' | 'galleryItems' | 'aiPersona' | 'gallerySystemItemNames' | 'suiteLibrary' | 'localAppState'> & {
+  schedulerConfig?: PetSchedulerConfig;
+  restConfig?: PetRuntimeRestConfig;
   appearanceRefs?: SuiteAppearanceRefs;
   actionEditorActionGroupSettings?: Partial<Record<PetVisualSlot, PetActionGroupSetting>>;
   actionGroups?: PetActionEditorSuiteActionGroupInput[];

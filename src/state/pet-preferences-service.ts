@@ -19,7 +19,9 @@ import {
 } from './pet-preferences';
 import {
   DEFAULT_PET_REST_CONFIG,
+  DEFAULT_PET_SCHEDULER_CONFIG,
   type PetRuntimeRestConfig,
+  type PetSchedulerConfig,
 } from '../runtime/pet-runtime-contract';
 import {
   addDefaultSuiteFromTemplateToPreferences,
@@ -54,6 +56,7 @@ export interface PetPreferencesService {
   deleteSuite(suiteId: string): PetPreferences;
   setPetWindowPosition(position: PetWindowPosition): PetPreferences;
   setPetScale(petScale: number): PetPreferences;
+  setSchedulerConfig(schedulerConfig: PetSchedulerConfig): PetPreferences;
   setRestConfig(restConfig: PetRuntimeRestConfig): PetPreferences;
   setAppearanceSource(slot: PetVisualSlot, source: string): PetPreferences;
   resetAppearanceSource(slot: PetVisualSlot): PetPreferences;
@@ -238,8 +241,17 @@ export function createPetPreferencesService({
         },
       }));
     },
+    setSchedulerConfig(schedulerConfig) {
+      return commit((currentSnapshot) => updateActiveSuite(currentSnapshot, {
+        schedulerConfig: { ...schedulerConfig },
+      }));
+    },
     setRestConfig(restConfig) {
       return commit((currentSnapshot) => updateActiveSuite(currentSnapshot, {
+        schedulerConfig: {
+          freeActivityDelayMs: restConfig.idleRestDelayMs,
+          freeActivityDelayJitterMs: restConfig.idleRestDelayJitterMs,
+        },
         restConfig: { ...restConfig },
       }));
     },
@@ -401,6 +413,7 @@ export function createPetPreferencesService({
     },
     resetSurfaceEditablePreferences() {
       return commit((currentSnapshot) => updateActiveSuite(currentSnapshot, {
+        schedulerConfig: { ...DEFAULT_PET_SCHEDULER_CONFIG },
         restConfig: { ...DEFAULT_PET_REST_CONFIG },
         appearanceSources: {},
         appearanceRefs: {},

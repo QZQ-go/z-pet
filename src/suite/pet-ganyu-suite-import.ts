@@ -157,7 +157,7 @@ export function applyGanyuSuiteImport(
 	const ganyuSuite: PetSuite = {
 		id: GANYU_SUITE_ID,
 		name: GANYU_SUITE_NAME,
-		restConfig: { ...sourceSuite.restConfig },
+		schedulerConfig: sourceSuite.schedulerConfig ? { ...sourceSuite.schedulerConfig } : undefined,
 		appearanceSources: Object.entries(SLOT_FILE_NAMES).reduce<
 			PetSuite["appearanceSources"]
 		>((sources, [slot, fileName]) => {

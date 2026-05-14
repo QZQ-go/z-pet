@@ -16,8 +16,10 @@ import {
 import type { PetVisualSlot } from '../asset-store/pet-appearance';
 import { getRequiredMotionDurationMsForPresets } from '../runtime/pet-motion-contract';
 import {
+  DEFAULT_PET_SCHEDULER_CONFIG,
   DEFAULT_PET_REST_CONFIG,
   type PetRuntimeRestConfig,
+  type PetSchedulerConfig,
 } from '../runtime/pet-runtime-contract';
 import {
   DEFAULT_DIVIDER_PERCENT,
@@ -67,6 +69,14 @@ export function clampIdleRestDelayMs(value: unknown): number {
   }
 
   return Math.min(MAX_IDLE_REST_DELAY_MS, Math.max(MIN_IDLE_REST_DELAY_MS, Math.round(value)));
+}
+
+function clampIdleRestDelayJitterMs(value: unknown): number {
+  if (typeof value !== 'number' || Number.isNaN(value)) {
+    return DEFAULT_PET_SCHEDULER_CONFIG.freeActivityDelayJitterMs;
+  }
+
+  return Math.min(MAX_IDLE_REST_DELAY_MS, Math.max(0, Math.round(value)));
 }
 
 export function clampRestDurationMs(value: unknown): number {
@@ -119,6 +129,20 @@ export function sanitizeRestConfig(value: unknown): PetRuntimeRestConfig {
     idleRestDelayJitterMs: DEFAULT_PET_REST_CONFIG.idleRestDelayJitterMs,
     restDurationMs: clampRestDurationMs(parsed.restDurationMs),
     restDurationJitterMs: DEFAULT_PET_REST_CONFIG.restDurationJitterMs,
+  };
+}
+
+export function sanitizeSchedulerConfig(value: unknown, legacyRestConfig?: unknown): PetSchedulerConfig {
+  const parsed = typeof value === 'object' && value !== null
+    ? value as Partial<PetSchedulerConfig>
+    : {};
+  const legacy = typeof legacyRestConfig === 'object' && legacyRestConfig !== null
+    ? legacyRestConfig as Partial<PetRuntimeRestConfig>
+    : {};
+
+  return {
+    freeActivityDelayMs: clampIdleRestDelayMs(parsed.freeActivityDelayMs ?? legacy.idleRestDelayMs),
+    freeActivityDelayJitterMs: clampIdleRestDelayJitterMs(parsed.freeActivityDelayJitterMs ?? legacy.idleRestDelayJitterMs),
   };
 }
 
@@ -422,12 +446,16 @@ export function sanitizeActionEditorActionGroupSettings(
 
 function sanitizeCreatedActionGroup(
 	value: unknown,
+	fallbackDurationMs?: number,
 ): PetActionEditorCreatedActionGroupInput | undefined {
 	if (typeof value !== 'object' || value === null) {
 		return undefined;
 	}
 
 	const candidate = value as Partial<PetActionEditorCreatedActionGroupInput>;
+	const candidateDurationMs = typeof candidate.durationMs === 'number' && Number.isFinite(candidate.durationMs)
+		? candidate.durationMs
+		: fallbackDurationMs;
 
 	if (
 		typeof candidate.id !== 'string' ||
@@ -436,8 +464,8 @@ function sanitizeCreatedActionGroup(
 		!SUPPORTED_CREATED_ACTION_GROUP_STATE_GROUP_IDS.includes(candidate.stateGroupId as typeof SUPPORTED_CREATED_ACTION_GROUP_STATE_GROUP_IDS[number]) ||
 		typeof candidate.visualSlot !== 'string' ||
 		!SUPPORTED_PET_VISUAL_SLOTS.includes(candidate.visualSlot as typeof SUPPORTED_PET_VISUAL_SLOTS[number]) ||
-		typeof candidate.durationMs !== 'number' ||
-		!Number.isFinite(candidate.durationMs)
+		typeof candidateDurationMs !== 'number' ||
+		!Number.isFinite(candidateDurationMs)
 	) {
 		return undefined;
 	}
@@ -476,18 +504,18 @@ function sanitizeCreatedActionGroup(
 		visualSlot,
 		...(assetRef ? { assetRef } : {}),
 		...(typeof candidate.imageSrc === 'string' ? { imageSrc: candidate.imageSrc } : {}),
-		durationMs: Math.max(Math.round(candidate.durationMs), requiredMotionDurationMs),
+		durationMs: Math.max(Math.round(candidateDurationMs), requiredMotionDurationMs),
 		selectedAppliedActionId: resolvedSelectedAppliedActionId,
 	};
 }
 
-export function sanitizeCreatedActionGroups(value: unknown): PetActionEditorCreatedActionGroupInput[] {
+export function sanitizeCreatedActionGroups(value: unknown, fallbackDurationMs?: number): PetActionEditorCreatedActionGroupInput[] {
 	if (!Array.isArray(value)) {
 		return [];
 	}
 
 	return value.reduce<PetActionEditorCreatedActionGroupInput[]>((groups, candidate) => {
-		const sanitizedGroup = sanitizeCreatedActionGroup(candidate);
+		const sanitizedGroup = sanitizeCreatedActionGroup(candidate, fallbackDurationMs);
 
 		if (sanitizedGroup) {
 			groups.push(sanitizedGroup);
@@ -499,8 +527,9 @@ export function sanitizeCreatedActionGroups(value: unknown): PetActionEditorCrea
 
 function sanitizeActionEditorSuiteActionGroup(
 	value: unknown,
+	fallbackDurationMs?: number,
 ): PetActionEditorSuiteActionGroupInput | undefined {
-	const sanitizedGroup = sanitizeCreatedActionGroup(value);
+	const sanitizedGroup = sanitizeCreatedActionGroup(value, fallbackDurationMs);
 
 	if (!sanitizedGroup) {
 		return undefined;
@@ -534,6 +563,7 @@ function sanitizeActionEditorSuiteActionGroup(
 export function sanitizeActionEditorSuiteActionGroups(
 	value: unknown,
 	fallback: PetActionEditorSuiteActionGroupInput[],
+	fallbackDurationMs?: number,
 ): PetActionEditorSuiteActionGroupInput[] {
 	if (!Array.isArray(value)) {
 		return fallback.map((group) => ({ ...group }));
@@ -541,7 +571,7 @@ export function sanitizeActionEditorSuiteActionGroups(
 
 	const seenIds = new Set<string>();
 	const sanitizedGroups = value.reduce<PetActionEditorSuiteActionGroupInput[]>((groups, candidate) => {
-		const sanitizedGroup = sanitizeActionEditorSuiteActionGroup(candidate);
+		const sanitizedGroup = sanitizeActionEditorSuiteActionGroup(candidate, fallbackDurationMs);
 
 		if (!sanitizedGroup || seenIds.has(sanitizedGroup.id)) {
 			return groups;
@@ -654,4 +684,3 @@ export function sanitizeGallerySystemItemNames(value: unknown): Record<string, s
     return names;
   }, {});
 }
-

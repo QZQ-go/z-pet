@@ -2,8 +2,8 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-05-11
-> 更新触发：偏好设置结构变化、桌宠套组 / profile 数据边界变化、套组图库空间、设置入口变化、跨窗口同步方式变化、默认值 / sanitize / migration 规则变化
+> 最后更新：2026-05-14
+> 更新触发：新增 suite-scoped schedulerConfig，并将旧 restConfig 收敛为兼容 / migration 入口
 
 ## 职责
 
@@ -21,7 +21,8 @@
 当前 `PetPreferences` 是共享偏好设置的持久化入口，并且已经开始承接 suite library。它包含以下会被保存或投影的配置：
 
 - `petScale`
-- `restConfig`
+- `schedulerConfig`
+- `restConfig`（旧数据兼容投影；新保存 / 新导出的 suite schema 不再写入）
 - `appearanceSources`
 - `actionEditorActionGroupSettings`
 - `createdActionGroups`
@@ -39,6 +40,8 @@
 它们不是“控制台专属状态”，也不是“右键菜单专属状态”。引入桌宠套组后，其中一部分字段应属于 suite-scoped data，另一部分应保留为 app-scoped data；具体分层以 `pet-suite-profile-boundary.done.md` 与 `pet-suite-gallery-space.done.md` 为准。
 
 特别地，长期事实源不应是“全局 `galleryItems`”。每只桌宠套组应拥有自己的 suite gallery space；顶层 `PetPreferences.galleryItems` 或 `PetLocalAppState.galleryItems` 只能作为当前 active suite 的投影、旧数据迁移来源或跨窗口 UI 同步辅助。
+
+同样，长期事实源不应再是 suite-level `restConfig`。自动自由活动触发时机归 `PetSuite.schedulerConfig`；动作停留时长归动作组 `durationMs`；`PetPreferences.restConfig` 仅作为旧控制面桥接、旧存储和旧包读取的兼容投影。
 
 ## 当前代码位置
 

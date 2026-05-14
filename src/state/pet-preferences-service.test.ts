@@ -4,7 +4,7 @@ import {
   createPetPreferencesService,
   type PetPreferencesService,
 } from './pet-preferences-service';
-import { DEFAULT_PET_REST_CONFIG } from '../runtime/pet-runtime-contract';
+import { DEFAULT_PET_REST_CONFIG, DEFAULT_PET_SCHEDULER_CONFIG } from '../runtime/pet-runtime-contract';
 
 function createStorageStub(): Storage {
   const map = new Map<string, string>();
@@ -102,7 +102,7 @@ describe('createPetPreferencesService', () => {
 		expect(added.restConfig).toEqual({
 			...DEFAULT_PET_REST_CONFIG,
 			idleRestDelayMs: 12_000,
-			restDurationMs: 4_500,
+			restDurationMs: DEFAULT_PET_REST_CONFIG.restDurationMs,
 		});
 	});
 
@@ -955,13 +955,13 @@ describe('createPetPreferencesService', () => {
         },
       },
     });
-    expect(originalSuite?.restConfig).toMatchObject({
-      idleRestDelayMs: 12_000,
-      restDurationMs: 4_500,
+    expect(originalSuite?.schedulerConfig).toMatchObject({
+      ...DEFAULT_PET_SCHEDULER_CONFIG,
+      freeActivityDelayMs: 12_000,
     });
-    expect(duplicatedSuite?.restConfig).toMatchObject({
-      idleRestDelayMs: 15_000,
-      restDurationMs: 6_000,
+    expect(duplicatedSuite?.schedulerConfig).toMatchObject({
+      ...DEFAULT_PET_SCHEDULER_CONFIG,
+      freeActivityDelayMs: 15_000,
     });
   });
 

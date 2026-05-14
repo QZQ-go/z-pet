@@ -1,16 +1,17 @@
 import type { PetAppearanceConfig } from "../asset-store/pet-appearance";
 import type { PetRuntime } from "../runtime/pet-runtime";
+import { DEFAULT_PET_SCHEDULER_CONFIG } from "../runtime/pet-runtime-contract";
 import type {
 	PetRuntimeAvailableActionGroupMode,
 	PetRuntimeActionGroups,
 	PetRuntimeFreeActivityActionGroups,
-	PetRuntimeRestConfig,
 	PetRuntimeTriggerBindings,
+	PetSchedulerConfig,
 } from "../runtime/pet-runtime-contract";
 import type { PetMode } from "../runtime/pet-state";
 import type { PetPreferences } from "../state/pet-preferences";
 import {
-	areRestConfigsEqual,
+	areSchedulerConfigsEqual,
 	resolveClickFeedbackDurationOverrides,
 	resolveRestDurationOverrides,
 } from "./runtime-projection";
@@ -25,7 +26,7 @@ interface PetRuntimePreferenceProjection {
 
 interface SyncPetRuntimePreferencesOptions {
 	runtime: PetRuntime;
-	previousRestConfig: PetRuntimeRestConfig;
+	previousSchedulerConfig: PetSchedulerConfig;
 	nextPreferences: PetPreferences;
 	nextAppearance: PetAppearanceConfig;
 	runtimeProjection: PetRuntimePreferenceProjection;
@@ -33,15 +34,17 @@ interface SyncPetRuntimePreferencesOptions {
 
 export function syncPetRuntimePreferences({
 	runtime,
-	previousRestConfig,
+	previousSchedulerConfig,
 	nextPreferences,
 	nextAppearance,
 	runtimeProjection,
 }: SyncPetRuntimePreferencesOptions): void {
-	if (!areRestConfigsEqual(previousRestConfig, nextPreferences.restConfig)) {
+	const nextSchedulerConfig = nextPreferences.schedulerConfig ?? DEFAULT_PET_SCHEDULER_CONFIG;
+
+	if (!areSchedulerConfigsEqual(previousSchedulerConfig, nextSchedulerConfig)) {
 		void runtime.dispatch({
-			type: "update-rest-config",
-			restConfig: nextPreferences.restConfig,
+			type: "update-scheduler-config",
+			schedulerConfig: nextSchedulerConfig,
 		});
 	}
 	void runtime.dispatch({

@@ -2,6 +2,7 @@ import type { createPetImageManager } from "../asset-store/pet-image-manager";
 import type { PetControlSurface } from "./control-surface";
 import type { PetHitTester } from "../runtime/pet-hit-test";
 import { createPetRuntime, type PetRuntime } from "../runtime/pet-runtime";
+import { DEFAULT_PET_SCHEDULER_CONFIG } from "../runtime/pet-runtime-contract";
 import type { PetMode, PetState } from "../runtime/pet-state";
 import type { PetPreferences } from "../state/pet-preferences";
 import type { PetWindowController } from "../shell/pet-window";
@@ -62,7 +63,7 @@ export function createMountedPetRuntime({
 		windowController,
 		state,
 		imageManager,
-		restConfig: initialPreferences.restConfig,
+		schedulerConfig: initialPreferences.schedulerConfig ?? DEFAULT_PET_SCHEDULER_CONFIG,
 		restDurationOverrides: resolveRestDurationOverrides(
 			initialPreferences.actionEditorActionGroupSettings,
 		),

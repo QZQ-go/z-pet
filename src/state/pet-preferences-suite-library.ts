@@ -14,6 +14,7 @@ import type { PetVisualSlot } from '../asset-store/pet-appearance';
 import type { InstalledAssetRegistry } from '../asset-store/pet-asset-registry';
 import {
   DEFAULT_PET_REST_CONFIG,
+  DEFAULT_PET_SCHEDULER_CONFIG,
 } from '../runtime/pet-runtime-contract';
 import {
   resolveActionGroupAssetSources,
@@ -34,6 +35,7 @@ import { sanitizePetSuiteProvenance } from './pet-suite-policy';
 import { createDefaultTemplateSeededSuite } from './pet-system-suite-template';
 import {
   resolveActionEditorActionGroupSettingsValue,
+  clampRestDurationMs,
   sanitizeActionEditorActionGroupSettings,
   sanitizeActionEditorSuiteActionGroups,
   sanitizeAppearanceSources,
@@ -41,6 +43,7 @@ import {
   sanitizeGalleryItems,
   sanitizeRemovedActionEditorActionGroupIds,
   sanitizeRestConfig,
+  sanitizeSchedulerConfig,
   sanitizeSuiteAssetRefs,
 } from './pet-preferences-sanitizers';
 import type {
@@ -55,6 +58,7 @@ import type {
 
 export interface PetPreferencesCandidate {
   petScale?: unknown;
+  schedulerConfig?: unknown;
   restConfig?: unknown;
   appearanceSources?: unknown;
   appearanceRefs?: unknown;
@@ -144,8 +148,45 @@ function normalizeSuiteGalleryItems(galleryItems: unknown, suiteId: string): Pet
   }));
 }
 
+function resolveLegacyRestDurationFallbackMs(value: unknown): number | undefined {
+  if (typeof value !== 'object' || value === null) {
+    return undefined;
+  }
+
+  const restConfig = value as { restDurationMs?: unknown };
+  return typeof restConfig.restDurationMs === 'number' && Number.isFinite(restConfig.restDurationMs)
+    ? clampRestDurationMs(restConfig.restDurationMs)
+    : undefined;
+}
+
+function applyLegacyRestDurationFallbackToActionGroupSettings(
+  settings: Partial<Record<PetVisualSlot, PetActionGroupSetting>>,
+  fallbackDurationMs: number | undefined,
+): Partial<Record<PetVisualSlot, PetActionGroupSetting>> {
+  if (fallbackDurationMs === undefined) {
+    return settings;
+  }
+
+  return SUPPORTED_PET_VISUAL_SLOTS.reduce<Partial<Record<PetVisualSlot, PetActionGroupSetting>>>((nextSettings, slot) => {
+    const existingSetting = nextSettings[slot];
+
+    if (
+      slot.startsWith('rest-') &&
+      (!existingSetting || typeof existingSetting.durationMs !== 'number')
+    ) {
+      nextSettings[slot] = {
+        durationMs: fallbackDurationMs,
+        selectedAppliedActionId: existingSetting?.selectedAppliedActionId ?? null,
+      };
+    }
+
+    return nextSettings;
+  }, { ...settings });
+}
+
 export function createFallbackSuite(preferences: PetPreferencesCandidate): PetSuite {
   if (
+    preferences.schedulerConfig === undefined &&
     preferences.restConfig === undefined &&
     preferences.appearanceSources === undefined &&
     preferences.appearanceRefs === undefined &&
@@ -161,19 +202,24 @@ export function createFallbackSuite(preferences: PetPreferencesCandidate): PetSu
 
   const appearanceSources = sanitizeAppearanceSources(preferences.appearanceSources);
   const appearanceRefs = sanitizeSuiteAssetRefs(preferences.appearanceRefs);
+  const legacyRestDurationFallbackMs = resolveLegacyRestDurationFallbackMs(preferences.restConfig);
   const actionEditorActionGroupSettings = sanitizeActionEditorActionGroupSettings(resolveActionEditorActionGroupSettingsValue(preferences));
+  const actionGroupDurationSettings = applyLegacyRestDurationFallbackToActionGroupSettings(
+    actionEditorActionGroupSettings,
+    preferences.actionGroups === undefined ? legacyRestDurationFallbackMs : undefined,
+  );
   const createdActionGroups = resolveActionGroupAssetSources(
-    sanitizeCreatedActionGroups(preferences.createdActionGroups),
+    sanitizeCreatedActionGroups(preferences.createdActionGroups, legacyRestDurationFallbackMs),
     preferences.installedAssetRegistry,
   );
   const removedActionEditorActionGroupIds = sanitizeRemovedActionEditorActionGroupIds(preferences.removedActionEditorActionGroupIds);
   const fallbackActionGroups = createDefaultPetActionEditorSuiteActionGroups({
-    actionGroupSettings: actionEditorActionGroupSettings,
+    actionGroupSettings: actionGroupDurationSettings,
     createdActionGroups,
     removedActionEditorActionGroupIds,
   });
   const actionGroups = resolveActionGroupAssetSources(
-    sanitizeActionEditorSuiteActionGroups(preferences.actionGroups, fallbackActionGroups),
+    sanitizeActionEditorSuiteActionGroups(preferences.actionGroups, fallbackActionGroups, legacyRestDurationFallbackMs),
     preferences.installedAssetRegistry,
   );
 
@@ -181,6 +227,7 @@ export function createFallbackSuite(preferences: PetPreferencesCandidate): PetSu
     id: DEFAULT_PET_SUITE_ID,
     name: DEFAULT_PET_SUITE_NAME,
     provenance: sanitizePetSuiteProvenance(undefined, DEFAULT_PET_SUITE_ID),
+    schedulerConfig: sanitizeSchedulerConfig(preferences.schedulerConfig, preferences.restConfig),
     restConfig: sanitizeRestConfig(preferences.restConfig),
     appearanceSources: resolveSuiteAppearanceSources({
       appearanceRefs,
@@ -262,19 +309,24 @@ function sanitizeSuite(
   const appearanceSources = sanitizeAppearanceSources(candidate.appearanceSources);
   const appearanceRefs = sanitizeSuiteAssetRefs(candidate.appearanceRefs);
   const galleryItems = sanitizeGalleryItems(candidate.galleryItems);
+  const legacyRestDurationFallbackMs = resolveLegacyRestDurationFallbackMs(candidate.restConfig);
   const actionEditorActionGroupSettings = sanitizeActionEditorActionGroupSettings(resolveActionEditorActionGroupSettingsValue(candidate));
+  const actionGroupDurationSettings = applyLegacyRestDurationFallbackToActionGroupSettings(
+    actionEditorActionGroupSettings,
+    candidate.actionGroups === undefined ? legacyRestDurationFallbackMs : undefined,
+  );
   const createdActionGroups = resolveActionGroupAssetSources(
-    sanitizeCreatedActionGroups(candidate.createdActionGroups),
+    sanitizeCreatedActionGroups(candidate.createdActionGroups, legacyRestDurationFallbackMs),
     installedAssetRegistry,
   );
   const removedActionEditorActionGroupIds = sanitizeRemovedActionEditorActionGroupIds(candidate.removedActionEditorActionGroupIds);
   const fallbackActionGroups = createDefaultPetActionEditorSuiteActionGroups({
-    actionGroupSettings: actionEditorActionGroupSettings,
+    actionGroupSettings: actionGroupDurationSettings,
     createdActionGroups,
     removedActionEditorActionGroupIds,
   });
   const actionGroups = resolveActionGroupAssetSources(
-    sanitizeActionEditorSuiteActionGroups(candidate.actionGroups, fallbackActionGroups),
+    sanitizeActionEditorSuiteActionGroups(candidate.actionGroups, fallbackActionGroups, legacyRestDurationFallbackMs),
     installedAssetRegistry,
   );
 
@@ -284,6 +336,7 @@ function sanitizeSuite(
       ? candidate.name.trim()
       : fallback.name,
     provenance: sanitizePetSuiteProvenance(candidate.provenance, id),
+    schedulerConfig: sanitizeSchedulerConfig(candidate.schedulerConfig, candidate.restConfig),
     restConfig: sanitizeRestConfig(candidate.restConfig),
     appearanceSources: resolveSuiteAppearanceSources({
       appearanceRefs,
@@ -380,7 +433,7 @@ export function createPortableSuite(suite: PetSuite): PetPortableSuite {
   return {
     name: suite.name,
     provenance: suite.provenance ? { ...suite.provenance } : undefined,
-    restConfig: { ...suite.restConfig },
+    schedulerConfig: { ...(suite.schedulerConfig ?? DEFAULT_PET_SCHEDULER_CONFIG) },
     appearanceSources: { ...suite.appearanceSources },
     appearanceRefs: cloneSuiteAssetRefs(suite.appearanceRefs),
     actionEditorActionGroupSettings: cloneActionEditorActionGroupSettings(suite.actionEditorActionGroupSettings),
@@ -414,7 +467,8 @@ export function sanitizePetSuitePackage(
     id: DEFAULT_PET_SUITE_ID,
     name: DEFAULT_PET_SUITE_NAME,
     provenance: sanitizePetSuiteProvenance(undefined, DEFAULT_PET_SUITE_ID),
-    restConfig: DEFAULT_PET_REST_CONFIG,
+    schedulerConfig: { ...DEFAULT_PET_SCHEDULER_CONFIG },
+    restConfig: { ...DEFAULT_PET_REST_CONFIG },
     appearanceSources: {},
     appearanceRefs: {},
     actionEditorActionGroupSettings: {},
@@ -471,7 +525,7 @@ export function synchronizeSuiteLibraryInput(
 
             return {
               ...suite,
-              restConfig: preferences.restConfig,
+              schedulerConfig: preferences.schedulerConfig ?? suite.schedulerConfig ?? DEFAULT_PET_SCHEDULER_CONFIG,
               appearanceSources: preferences.appearanceSources,
               appearanceRefs: preferences.appearanceRefs ?? suite.appearanceRefs,
               actionEditorActionGroupSettings,

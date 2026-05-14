@@ -19,6 +19,7 @@ import {
   clonePetTriggerBindings,
   DEFAULT_PET_TRIGGER_BINDINGS,
 } from './pet-trigger-bindings';
+import { DEFAULT_PET_REST_CONFIG } from '../runtime/pet-runtime-contract';
 import type {
   PetLocalAppState,
   PetPreferences,
@@ -49,6 +50,10 @@ export function projectPreferencesFromSuiteLibrary(
 ): PetPreferences {
   const activeSuite = suiteLibrary.suites.find((suite) => suite.id === suiteLibrary.activeSuiteId)
     ?? suiteLibrary.suites[0];
+  const activeSchedulerConfig = activeSuite.schedulerConfig ?? {
+    freeActivityDelayMs: activeSuite.restConfig?.idleRestDelayMs ?? DEFAULT_PET_REST_CONFIG.idleRestDelayMs,
+    freeActivityDelayJitterMs: activeSuite.restConfig?.idleRestDelayJitterMs ?? DEFAULT_PET_REST_CONFIG.idleRestDelayJitterMs,
+  };
   const activeSuiteGalleryItems = cloneGalleryItems(activeSuite.galleryItems);
   const projectedLocalAppState = {
     ...localAppState,
@@ -57,7 +62,12 @@ export function projectPreferencesFromSuiteLibrary(
 
   return {
     petScale: projectedLocalAppState.petScale,
-    restConfig: { ...activeSuite.restConfig },
+    schedulerConfig: { ...activeSchedulerConfig },
+    restConfig: {
+      ...(activeSuite.restConfig ?? DEFAULT_PET_REST_CONFIG),
+      idleRestDelayMs: activeSchedulerConfig.freeActivityDelayMs,
+      idleRestDelayJitterMs: activeSchedulerConfig.freeActivityDelayJitterMs,
+    },
     appearanceSources: { ...activeSuite.appearanceSources },
     appearanceRefs: cloneSuiteAssetRefs(activeSuite.appearanceRefs),
     actionEditorActionGroupSettings: cloneActionEditorActionGroupSettings(activeSuite.actionEditorActionGroupSettings),

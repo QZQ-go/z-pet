@@ -1,4 +1,10 @@
-import { DEFAULT_PET_REST_CONFIG, type PetRuntimeRestConfig, type PetRuntimeRestMode } from './pet-runtime-contract';
+import {
+  DEFAULT_PET_SCHEDULER_CONFIG,
+  PET_REST_DURATION_JITTER_MS,
+  PET_REST_DURATION_MS,
+  type PetRuntimeRestMode,
+  type PetSchedulerConfig,
+} from './pet-runtime-contract';
 import { isRestMode, type PetMode } from './pet-state';
 
 export type PetSchedulerRestTarget = 'rest-phone' | 'rest-tiptoe' | 'rest-popsicle' | 'rest-looking';
@@ -28,7 +34,7 @@ interface CreatePetSchedulerOptions {
   isEligibleForRest: () => boolean;
   onIntent: (intent: PetSchedulerIntent) => void;
   random?: () => number;
-  restConfig?: PetRuntimeRestConfig;
+  schedulerConfig?: PetSchedulerConfig;
   restTargetCandidates?: PetSchedulerRestTargetCandidate[];
 }
 
@@ -45,10 +51,10 @@ export function createPetScheduler({
   isEligibleForRest,
   onIntent,
   random = Math.random,
-  restConfig: initialRestConfig = DEFAULT_PET_REST_CONFIG,
+  schedulerConfig: initialSchedulerConfig = DEFAULT_PET_SCHEDULER_CONFIG,
   restTargetCandidates: initialRestTargetCandidates,
 }: CreatePetSchedulerOptions) {
-  let restConfig = { ...initialRestConfig };
+  let schedulerConfig = { ...initialSchedulerConfig };
   let restTargetCandidates = normalizeRestTargetCandidates(initialRestTargetCandidates);
   let idleRestTimeoutId: TimerHandle = null;
   let restReturnTimeoutId: TimerHandle = null;
@@ -149,7 +155,7 @@ export function createPetScheduler({
           ? { type: 'request-enter-rest', target: restTarget.target, actionGroupId: restTarget.actionGroupId }
           : { type: 'request-enter-rest', target: restTarget.target },
       );
-    }, getJitteredDelay(restConfig.idleRestDelayMs, restConfig.idleRestDelayJitterMs));
+    }, getJitteredDelay(schedulerConfig.freeActivityDelayMs, schedulerConfig.freeActivityDelayJitterMs));
   }
 
   function scheduleRestReturn(timerState?: ActiveRestReturnTimer): void {
@@ -164,9 +170,9 @@ export function createPetScheduler({
     const activeTimer = timerState ?? {
       mode: activeRestMode,
       startedAtMs: Date.now(),
-      jitterOffsetMs: getJitterOffset(restConfig.restDurationJitterMs),
+      jitterOffsetMs: getJitterOffset(PET_REST_DURATION_JITTER_MS),
     };
-    const restDurationMs = getRestDurationOverrideMs?.(activeRestMode) ?? restConfig.restDurationMs;
+    const restDurationMs = getRestDurationOverrideMs?.(activeRestMode) ?? PET_REST_DURATION_MS;
     const targetDurationMs = Math.max(0, Math.round(restDurationMs + activeTimer.jitterOffsetMs));
     const elapsedMs = Math.max(0, Date.now() - activeTimer.startedAtMs);
     const remainingMs = Math.max(0, targetDurationMs - elapsedMs);
@@ -214,8 +220,8 @@ export function createPetScheduler({
     }
   }
 
-  function updateConfig(nextConfig: PetRuntimeRestConfig): void {
-    restConfig = { ...nextConfig };
+  function updateSchedulerConfig(nextConfig: PetSchedulerConfig): void {
+    schedulerConfig = { ...nextConfig };
     refresh();
   }
 
@@ -236,7 +242,7 @@ export function createPetScheduler({
     refresh,
     interrupt,
     interruptAndReturn,
-    updateConfig,
+    updateSchedulerConfig,
     updateRestTargetCandidates,
     rescheduleActiveRestReturn,
   };

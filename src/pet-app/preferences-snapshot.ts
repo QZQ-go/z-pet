@@ -1,7 +1,7 @@
 import type { PetAppearanceConfig } from "../asset-store/pet-appearance";
 import { createAlphaHitTester, type PetHitTester } from "../runtime/pet-hit-test";
 import type { PetRuntime } from "../runtime/pet-runtime";
-import type { PetRuntimeRestConfig } from "../runtime/pet-runtime-contract";
+import { DEFAULT_PET_SCHEDULER_CONFIG, type PetSchedulerConfig } from "../runtime/pet-runtime-contract";
 import type { PetMode } from "../runtime/pet-state";
 import type { PetPreferences } from "../state/pet-preferences";
 import { clampPetScale } from "../state/pet-preferences";
@@ -34,7 +34,7 @@ interface CreatePetAppPreferencesSnapshotControllerOptions {
 export interface PetAppPreferencesSnapshotController {
 	getActiveAppearance(): PetAppearanceConfig;
 	getActiveRuntimeProjection(): PetRuntimeProjection;
-	getActiveRestConfig(): PetRuntimeRestConfig;
+	getActiveSchedulerConfig(): PetSchedulerConfig;
 	getActiveHitTester(): PetHitTester;
 	applySnapshot(nextPreferences: PetPreferences): void;
 }
@@ -55,7 +55,7 @@ export function createPetAppPreferencesSnapshotController({
 }: CreatePetAppPreferencesSnapshotControllerOptions): PetAppPreferencesSnapshotController {
 	let activeRuntimeProjection =
 		createPetRuntimeProjectionFromPreferences(initialPreferences);
-	let activeRestConfig = { ...initialPreferences.restConfig };
+	let activeSchedulerConfig = { ...(initialPreferences.schedulerConfig ?? DEFAULT_PET_SCHEDULER_CONFIG) };
 	let activeAppearance = createPetAppAppearanceSnapshotFromPreferences({
 		baseAppearance,
 		preferences: initialPreferences,
@@ -77,8 +77,8 @@ export function createPetAppPreferencesSnapshotController({
 	}
 
 	function applySnapshot(nextPreferences: PetPreferences): void {
-		const previousRestConfig = activeRestConfig;
-		activeRestConfig = { ...nextPreferences.restConfig };
+		const previousSchedulerConfig = activeSchedulerConfig;
+		activeSchedulerConfig = { ...(nextPreferences.schedulerConfig ?? DEFAULT_PET_SCHEDULER_CONFIG) };
 		activeRuntimeProjection =
 			createPetRuntimeProjectionFromPreferences(nextPreferences);
 		const nextAppearance = createPetAppAppearanceSnapshotFromPreferences({
@@ -92,7 +92,7 @@ export function createPetAppPreferencesSnapshotController({
 
 		syncPetRuntimePreferences({
 			runtime,
-			previousRestConfig,
+			previousSchedulerConfig,
 			nextPreferences,
 			nextAppearance,
 			runtimeProjection: activeRuntimeProjection,
@@ -124,8 +124,8 @@ export function createPetAppPreferencesSnapshotController({
 		getActiveRuntimeProjection() {
 			return activeRuntimeProjection;
 		},
-		getActiveRestConfig() {
-			return activeRestConfig;
+		getActiveSchedulerConfig() {
+			return activeSchedulerConfig;
 		},
 		getActiveHitTester() {
 			return activeHitTester;

@@ -20,7 +20,7 @@ import {
 	sanitizePetPreferences,
 	savePetPreferences,
 } from "./pet-preferences";
-import { DEFAULT_PET_REST_CONFIG } from "../runtime/pet-runtime-contract";
+import { DEFAULT_PET_REST_CONFIG, DEFAULT_PET_SCHEDULER_CONFIG } from "../runtime/pet-runtime-contract";
 
 function createStorageStub(): Storage {
 	const map = new Map<string, string>();
@@ -51,6 +51,7 @@ describe("pet-preferences", () => {
 	it("returns the default scale when storage is empty", () => {
 		expect(loadPetPreferences(createStorageStub())).toEqual({
 			petScale: DEFAULT_PET_SCALE,
+			schedulerConfig: DEFAULT_PET_SCHEDULER_CONFIG,
 			restConfig: DEFAULT_PET_REST_CONFIG,
 			appearanceSources: {},
 			appearanceRefs: {},
@@ -77,6 +78,7 @@ describe("pet-preferences", () => {
 							templateId: "default-pet",
 							templateVersion: 1,
 						},
+						schedulerConfig: DEFAULT_PET_SCHEDULER_CONFIG,
 						restConfig: DEFAULT_PET_REST_CONFIG,
 						appearanceSources: {},
 						appearanceRefs: {},
@@ -248,10 +250,9 @@ describe("pet-preferences", () => {
 			PREFERENCES_KEY,
 			JSON.stringify({
 				petScale: 1.5,
-				restConfig: {
-					...DEFAULT_PET_REST_CONFIG,
-					idleRestDelayMs: 12_000,
-					restDurationMs: 4_500,
+				schedulerConfig: {
+					...DEFAULT_PET_SCHEDULER_CONFIG,
+					freeActivityDelayMs: 12_000,
 				},
 				appearanceSources: {
 					idle: "data:image/png;base64,legacy-idle",
@@ -302,9 +303,11 @@ describe("pet-preferences", () => {
 						},
 						restConfig: {
 							...DEFAULT_PET_REST_CONFIG,
-							idleRestDelayMs: 12_000,
-						restDurationMs: 4_500,
-					},
+						},
+						schedulerConfig: {
+							...DEFAULT_PET_SCHEDULER_CONFIG,
+							freeActivityDelayMs: 12_000,
+						},
 					appearanceSources: {
 						idle: "data:image/png;base64,legacy-idle",
 					},
@@ -1431,11 +1434,14 @@ describe("pet-preferences", () => {
 
 		savePetPreferences(storage, {
 			petScale: 1,
-			restConfig: {
-				...DEFAULT_PET_REST_CONFIG,
-				idleRestDelayMs: 12_000,
-				restDurationMs: 4_500,
-			},
+						restConfig: {
+							...DEFAULT_PET_REST_CONFIG,
+							restDurationMs: DEFAULT_PET_REST_CONFIG.restDurationMs,
+						},
+						schedulerConfig: {
+							...DEFAULT_PET_SCHEDULER_CONFIG,
+							freeActivityDelayMs: 12_000,
+						},
 			appearanceSources: {
 				idle: "data:image/png;base64,legacy-idle",
 			},
@@ -1638,7 +1644,7 @@ describe("pet-preferences", () => {
 			restConfig: {
 				idleRestDelayMs: 12_000,
 				idleRestDelayJitterMs: DEFAULT_PET_REST_CONFIG.idleRestDelayJitterMs,
-				restDurationMs: 4_500,
+				restDurationMs: DEFAULT_PET_REST_CONFIG.restDurationMs,
 				restDurationJitterMs: DEFAULT_PET_REST_CONFIG.restDurationJitterMs,
 			},
 			appearanceSources: {
@@ -1721,6 +1727,10 @@ describe("pet-preferences", () => {
 							idleRestDelayMs: 12_000,
 							restDurationMs: 4_500,
 						},
+						schedulerConfig: {
+							...DEFAULT_PET_SCHEDULER_CONFIG,
+							freeActivityDelayMs: 12_000,
+						},
 						appearanceSources: {
 							working: "data:image/png;base64,suite-b-working",
 						},
@@ -1758,10 +1768,9 @@ describe("pet-preferences", () => {
 				provenance: {
 					type: "user",
 				},
-				restConfig: {
-					...DEFAULT_PET_REST_CONFIG,
-					idleRestDelayMs: 12_000,
-					restDurationMs: 4_500,
+				schedulerConfig: {
+					...DEFAULT_PET_SCHEDULER_CONFIG,
+					freeActivityDelayMs: 12_000,
 				},
 				appearanceSources: {
 					working: "data:image/png;base64,suite-b-working",
@@ -1956,10 +1965,9 @@ describe("pet-preferences", () => {
 			provenance: {
 				type: "imported",
 			},
-			restConfig: {
-				...DEFAULT_PET_REST_CONFIG,
-				idleRestDelayMs: 15_000,
-				restDurationMs: 6_000,
+			schedulerConfig: {
+				...DEFAULT_PET_SCHEDULER_CONFIG,
+				freeActivityDelayMs: 15_000,
 			},
 			appearanceSources: {
 				working: "/imported-working.webp",

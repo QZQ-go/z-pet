@@ -7,7 +7,7 @@ import {
 	createAppearancePreviewSources,
 	createCustomizedSlots,
 } from "../state/pet-appearance-preferences";
-import type { PetRuntimeRestConfig } from "../runtime/pet-runtime-contract";
+import { DEFAULT_PET_REST_CONFIG, DEFAULT_PET_SCHEDULER_CONFIG, type PetRuntimeRestConfig, type PetSchedulerConfig } from "../runtime/pet-runtime-contract";
 import type { RenderPetStageOptions } from "../runtime/pet-stage";
 import type { PetMode } from "../runtime/pet-state";
 
@@ -16,7 +16,8 @@ export interface CreateInitialPetAppStageViewModelOptions {
 	frontAssetSrc: string;
 	backAssetSrc: string;
 	petScale: number;
-	restConfig: PetRuntimeRestConfig;
+	schedulerConfig?: PetSchedulerConfig;
+	restConfig?: PetRuntimeRestConfig;
 	appearance: PetAppearanceConfig;
 	appearanceSources: Partial<Record<PetVisualSlot, string>>;
 }
@@ -26,10 +27,16 @@ export function createInitialPetAppStageViewModel({
 	frontAssetSrc,
 	backAssetSrc,
 	petScale,
+	schedulerConfig,
 	restConfig,
 	appearance,
 	appearanceSources,
 }: CreateInitialPetAppStageViewModelOptions): RenderPetStageOptions {
+	const effectiveSchedulerConfig = schedulerConfig ?? {
+		freeActivityDelayMs: restConfig?.idleRestDelayMs ?? DEFAULT_PET_SCHEDULER_CONFIG.freeActivityDelayMs,
+		freeActivityDelayJitterMs: restConfig?.idleRestDelayJitterMs ?? DEFAULT_PET_SCHEDULER_CONFIG.freeActivityDelayJitterMs,
+	};
+
 	return {
 		visualSnapshot: createPetStageVisualSnapshot({
 			mode,
@@ -39,8 +46,8 @@ export function createInitialPetAppStageViewModel({
 		petScale,
 		settingsUi: {
 			isOpen: false,
-			idleRestDelayMs: restConfig.idleRestDelayMs,
-			restDurationMs: restConfig.restDurationMs,
+			idleRestDelayMs: effectiveSchedulerConfig.freeActivityDelayMs,
+			restDurationMs: restConfig?.restDurationMs ?? DEFAULT_PET_REST_CONFIG.restDurationMs,
 			appearancePreviewSources: createAppearancePreviewSources(appearance),
 			customizedSlots: createCustomizedSlots(appearanceSources),
 		},

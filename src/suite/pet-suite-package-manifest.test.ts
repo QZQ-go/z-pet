@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { PetActionEditorSuiteActionGroupInput } from './pet-action-editor-model';
-import { DEFAULT_PET_REST_CONFIG } from '../runtime/pet-runtime-contract';
+import { DEFAULT_PET_REST_CONFIG, DEFAULT_PET_SCHEDULER_CONFIG } from '../runtime/pet-runtime-contract';
 import {
   DEFAULT_PET_TRIGGER_BINDINGS,
 } from '../state/pet-preferences';
@@ -33,7 +33,7 @@ describe('pet-suite-package-manifest', () => {
       version: 1,
       suite: {
         name: 'Example Pet',
-        restConfig: DEFAULT_PET_REST_CONFIG,
+        schedulerConfig: DEFAULT_PET_SCHEDULER_CONFIG,
         appearanceSources: {
           idle: '/local-preview.webp',
         },
@@ -86,7 +86,7 @@ describe('pet-suite-package-manifest', () => {
       version: 1,
       suite: {
         name: 'Example Pet',
-        restConfig: DEFAULT_PET_REST_CONFIG,
+        schedulerConfig: DEFAULT_PET_SCHEDULER_CONFIG,
         appearanceSources: {},
         appearanceRefs: {
           idle: { type: 'system', assetId: 'default-pet/idle' },
@@ -132,7 +132,7 @@ describe('pet-suite-package-manifest', () => {
       version: 1,
       suite: {
         name: '  Imported Pet  ',
-        restConfig: DEFAULT_PET_REST_CONFIG,
+        schedulerConfig: DEFAULT_PET_SCHEDULER_CONFIG,
         appearanceSources: {
           idle: '/local-preview.webp',
         },
@@ -168,7 +168,7 @@ describe('pet-suite-package-manifest', () => {
       version: 1,
       suite: {
         name: 'Imported Pet',
-        restConfig: DEFAULT_PET_REST_CONFIG,
+        schedulerConfig: DEFAULT_PET_SCHEDULER_CONFIG,
         appearanceSources: {},
         appearanceRefs: {
           idle: { type: 'package', assetId: 'idle' },

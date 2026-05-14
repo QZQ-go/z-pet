@@ -17,9 +17,9 @@ import type {
 	PetRuntimeAvailableActionGroupMode,
 	PetRuntimeActionGroupMode,
 	PetRuntimeClickFeedbackMode,
-	PetRuntimeRestConfig,
 	PetRuntimeTriggerBindingTarget,
 	PetRuntimeTriggerBindings,
+	PetSchedulerConfig,
 } from "../runtime/pet-runtime-contract";
 import type { PetMode } from "../runtime/pet-state";
 
@@ -238,14 +238,12 @@ export function resolveClickFeedbackDurationOverrides(
 	}, {});
 }
 
-export function areRestConfigsEqual(
-	left: PetRuntimeRestConfig,
-	right: PetRuntimeRestConfig,
+export function areSchedulerConfigsEqual(
+	left: PetSchedulerConfig,
+	right: PetSchedulerConfig,
 ): boolean {
 	return (
-		left.idleRestDelayMs === right.idleRestDelayMs &&
-		left.idleRestDelayJitterMs === right.idleRestDelayJitterMs &&
-		left.restDurationMs === right.restDurationMs &&
-		left.restDurationJitterMs === right.restDurationJitterMs
+		left.freeActivityDelayMs === right.freeActivityDelayMs &&
+		left.freeActivityDelayJitterMs === right.freeActivityDelayJitterMs
 	);
 }

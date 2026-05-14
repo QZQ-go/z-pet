@@ -7,7 +7,6 @@ import type { PetHitTester } from './pet-hit-test';
 import { createPetImageManager } from '../asset-store/pet-image-manager';
 import { createPetRuntime } from './pet-runtime';
 import {
-  DEFAULT_PET_REST_CONFIG,
   PET_FEEDBACK_DURATION_MS,
   PET_FLIP_TO_IDLE_CLASS,
   PET_FLIP_TO_WORKING_CLASS,
@@ -1523,7 +1522,7 @@ describe('pet-runtime', () => {
     expect(random).toHaveBeenCalledTimes(6);
   });
 
-  it('reschedules the idle rest timer when the rest config changes', async () => {
+  it('reschedules the idle rest timer when the scheduler config changes', async () => {
     const harness = createRuntimeHarness();
     const random = vi.fn(() => 0);
     const runtime = createPetRuntime({
@@ -1542,13 +1541,10 @@ describe('pet-runtime', () => {
 
     runtime.attach();
     await runtime.dispatch({
-      type: 'update-rest-config',
-      restConfig: {
-        ...DEFAULT_PET_REST_CONFIG,
-        idleRestDelayMs: 5_000,
-        idleRestDelayJitterMs: 0,
-        restDurationMs: 3_000,
-        restDurationJitterMs: 0,
+      type: 'update-scheduler-config',
+      schedulerConfig: {
+        freeActivityDelayMs: 5_000,
+        freeActivityDelayJitterMs: 0,
       },
     });
 

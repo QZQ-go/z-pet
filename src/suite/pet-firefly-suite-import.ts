@@ -171,7 +171,7 @@ export function applyFireflySuiteImport(
 	const fireflySuite: PetSuite = {
 		id: FIREFLY_SUITE_ID,
 		name: FIREFLY_SUITE_NAME,
-		restConfig: { ...sourceSuite.restConfig },
+		schedulerConfig: sourceSuite.schedulerConfig ? { ...sourceSuite.schedulerConfig } : undefined,
 		appearanceSources: Object.entries(SLOT_FILE_NAMES).reduce<
 			PetSuite["appearanceSources"]
 		>((sources, [slot, fileName]) => {

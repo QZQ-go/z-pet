@@ -16,6 +16,7 @@ import {
   sanitizeCreatedActionGroups,
   sanitizeRemovedActionEditorActionGroupIds,
   sanitizeRestConfig,
+  sanitizeSchedulerConfig,
   sanitizePetTriggerBindings,
   sanitizeSuiteAssetRefs,
 } from '../state/pet-preferences';
@@ -195,9 +196,16 @@ function sanitizeManifestSuite(
     ? undefined
     : sanitizePetAiPersona(candidate.aiPersona);
 
+  const legacyRestDurationFallbackMs = candidate.restConfig === undefined
+    ? undefined
+    : sanitizeRestConfig(candidate.restConfig).restDurationMs;
   const actionEditorActionGroupSettings = sanitizeActionEditorActionGroupSettings(resolveActionEditorActionGroupSettingsValue(candidate));
+  const actionGroupDurationSettings = applyLegacyRestDurationFallbackToManifestSettings(
+    actionEditorActionGroupSettings,
+    candidate.actionGroups === undefined ? legacyRestDurationFallbackMs : undefined,
+  );
   const createdActionGroups = sanitizeManifestActionGroups(
-    sanitizeCreatedActionGroups(candidate.createdActionGroups),
+    sanitizeCreatedActionGroups(candidate.createdActionGroups, legacyRestDurationFallbackMs),
     candidate.createdActionGroups,
     assets,
   );
@@ -211,7 +219,7 @@ function sanitizeManifestSuite(
     return [group];
   });
   const fallbackActionGroups = createDefaultPetActionEditorSuiteActionGroups({
-    actionGroupSettings: actionEditorActionGroupSettings,
+    actionGroupSettings: actionGroupDurationSettings,
     createdActionGroups: fallbackCreatedActionGroups,
     removedActionEditorActionGroupIds,
   }).filter((group) => group.id === 'idle' || group.source === 'user');
@@ -223,12 +231,12 @@ function sanitizeManifestSuite(
     ...(candidate.provenance === undefined
       ? {}
       : { provenance: sanitizePetSuiteProvenance(candidate.provenance, 'portable-suite') }),
-    restConfig: sanitizeRestConfig(candidate.restConfig),
+    schedulerConfig: sanitizeSchedulerConfig(candidate.schedulerConfig, candidate.restConfig),
     appearanceSources: {},
     appearanceRefs,
     actionEditorActionGroupSettings,
     actionGroups: sanitizeManifestActionGroups(
-      sanitizeActionEditorSuiteActionGroups(candidate.actionGroups, fallbackActionGroups),
+      sanitizeActionEditorSuiteActionGroups(candidate.actionGroups, fallbackActionGroups, legacyRestDurationFallbackMs),
       candidate.actionGroups,
       assets,
     ),
@@ -238,6 +246,31 @@ function sanitizeManifestSuite(
     galleryItems: sanitizeManifestGalleryItems(candidate.galleryItems, assets),
     ...(sanitizedPersona ? { aiPersona: sanitizedPersona } : {}),
   };
+}
+
+function applyLegacyRestDurationFallbackToManifestSettings(
+  settings: ReturnType<typeof sanitizeActionEditorActionGroupSettings>,
+  fallbackDurationMs: number | undefined,
+): ReturnType<typeof sanitizeActionEditorActionGroupSettings> {
+  if (fallbackDurationMs === undefined) {
+    return settings;
+  }
+
+  return SUPPORTED_VISUAL_SLOTS.reduce<ReturnType<typeof sanitizeActionEditorActionGroupSettings>>((nextSettings, slot) => {
+    const existingSetting = nextSettings[slot];
+
+    if (
+      slot.startsWith('rest-') &&
+      (!existingSetting || typeof existingSetting.durationMs !== 'number')
+    ) {
+      nextSettings[slot] = {
+        durationMs: fallbackDurationMs,
+        selectedAppliedActionId: existingSetting?.selectedAppliedActionId ?? null,
+      };
+    }
+
+    return nextSettings;
+  }, { ...settings });
 }
 
 function rewriteGalleryItemsToPackageRefs(

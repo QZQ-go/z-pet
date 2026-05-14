@@ -7,7 +7,7 @@ import { createPetMotionLifecycle } from './pet-motion-lifecycle';
 import { createPetOrchestrator, type PetTransitionPlan } from './pet-orchestrator';
 import { clampDividerPercent, DEFAULT_DIVIDER_PERCENT } from '../state/pet-preferences';
 import {
-  DEFAULT_PET_REST_CONFIG,
+  DEFAULT_PET_SCHEDULER_CONFIG,
   PET_FEEDBACK_DURATION_MS,
 	type PetRuntimeAvailableActionGroupMode,
 	type PetRuntimeActionGroups,
@@ -18,6 +18,7 @@ import {
   type PetRuntimeRestConfig,
   type PetRuntimeRestDurationOverrides,
   type PetRuntimeRestMode,
+  type PetSchedulerConfig,
   type PetRuntimeTriggerBindingTarget,
   type PetRuntimeTriggerBindings,
   type PetRuntimeTriggerToken,
@@ -48,6 +49,7 @@ interface CreatePetRuntimeOptions {
   appearance?: PetAppearanceConfig;
   imageManager?: Pick<ReturnType<typeof createPetImageManager>, 'updateAppearance' | 'resolveSnapshot'>;
   restConfig?: PetRuntimeRestConfig;
+  schedulerConfig?: PetSchedulerConfig;
   restDurationOverrides?: PetRuntimeRestDurationOverrides;
   feedbackDurationOverrides?: PetRuntimeClickFeedbackDurationOverrides;
 	selectedAppliedActionIds?: Partial<Record<PetMode, string | null>>;
@@ -78,7 +80,8 @@ export function createPetRuntime({
   state: initialState,
   appearance,
   imageManager: providedImageManager,
-  restConfig: initialRestConfig = DEFAULT_PET_REST_CONFIG,
+  restConfig: initialRestConfig,
+  schedulerConfig: providedSchedulerConfig,
   restDurationOverrides: initialRestDurationOverrides = {},
   feedbackDurationOverrides: initialFeedbackDurationOverrides = {},
 	selectedAppliedActionIds: initialSelectedAppliedActionIds = {},
@@ -91,6 +94,10 @@ export function createPetRuntime({
   random = Math.random,
 }: CreatePetRuntimeOptions): PetRuntime {
 	let state = initialState;
+  const initialSchedulerConfig = providedSchedulerConfig ?? {
+    freeActivityDelayMs: initialRestConfig?.idleRestDelayMs ?? DEFAULT_PET_SCHEDULER_CONFIG.freeActivityDelayMs,
+    freeActivityDelayJitterMs: initialRestConfig?.idleRestDelayJitterMs ?? DEFAULT_PET_SCHEDULER_CONFIG.freeActivityDelayJitterMs,
+  };
 	let isInteractive: boolean | null = null;
 	let cursorPollInFlight = false;
 	let feedbackReturnTimeoutId: number | null = null;
@@ -309,7 +316,7 @@ export function createPetRuntime({
       scheduler.refresh();
     },
     random,
-    restConfig: initialRestConfig,
+    schedulerConfig: initialSchedulerConfig,
     restTargetCandidates:
       initialFreeActivityActionGroups === undefined
         ? undefined
@@ -645,10 +652,10 @@ export function createPetRuntime({
         return Promise.resolve();
       }
 
-      if (command.type === 'update-rest-config') {
+      if (command.type === 'update-scheduler-config') {
         clearFeedbackReturnTimeout();
         clearContextMenuPoseReturnTimeout();
-        scheduler.updateConfig(command.restConfig);
+        scheduler.updateSchedulerConfig(command.schedulerConfig);
         return Promise.resolve();
       }
 

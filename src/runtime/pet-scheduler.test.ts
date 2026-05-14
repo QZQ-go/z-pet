@@ -200,7 +200,7 @@ describe('createPetScheduler', () => {
     expect(onIntent).not.toHaveBeenCalled();
   });
 
-  it('rebuilds the idle timer when the rest config changes', () => {
+  it('rebuilds the idle timer when the scheduler config changes', () => {
     const onIntent = vi.fn();
     const scheduler = createPetScheduler({
       getMode: () => 'idle',
@@ -210,12 +210,9 @@ describe('createPetScheduler', () => {
     });
 
     scheduler.refresh();
-    scheduler.updateConfig({
-      ...DEFAULT_PET_REST_CONFIG,
-      idleRestDelayMs: 5_000,
-      idleRestDelayJitterMs: 0,
-      restDurationMs: 3_000,
-      restDurationJitterMs: 0,
+    scheduler.updateSchedulerConfig({
+      freeActivityDelayMs: 5_000,
+      freeActivityDelayJitterMs: 0,
     });
 
     vi.advanceTimersByTime(4_999);

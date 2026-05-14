@@ -1,5 +1,5 @@
 import type { PetVisualSlot } from '../asset-store/pet-appearance';
-import type { PetRuntimeRestConfig } from '../runtime/pet-runtime-contract';
+import { DEFAULT_PET_REST_CONFIG, type PetRuntimeRestConfig } from '../runtime/pet-runtime-contract';
 import type { PetPreferencesService } from './pet-preferences-service';
 
 interface CreatePetControlSurfaceSettingsOptions {
@@ -21,7 +21,12 @@ export function createPetControlSurfaceSettings({
 
 	return {
 		getRestConfig(): PetRuntimeRestConfig {
-			return { ...getSnapshot().restConfig };
+			const { restConfig, schedulerConfig } = getSnapshot();
+			return {
+				...(restConfig ?? DEFAULT_PET_REST_CONFIG),
+				idleRestDelayMs: schedulerConfig?.freeActivityDelayMs ?? DEFAULT_PET_REST_CONFIG.idleRestDelayMs,
+				idleRestDelayJitterMs: schedulerConfig?.freeActivityDelayJitterMs ?? DEFAULT_PET_REST_CONFIG.idleRestDelayJitterMs,
+			};
 		},
 		getAppearanceSources(): Partial<Record<PetVisualSlot, string>> {
 			return { ...getSnapshot().appearanceSources };

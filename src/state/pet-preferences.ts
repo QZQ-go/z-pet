@@ -42,6 +42,7 @@ export {
   sanitizePetWindowPosition,
   sanitizeRemovedActionEditorActionGroupIds,
   sanitizeRestConfig,
+  sanitizeSchedulerConfig,
   sanitizeSuiteAssetRef,
   sanitizeSuiteAssetRefs,
 } from './pet-preferences-sanitizers';
@@ -120,7 +121,17 @@ export function savePetPreferences(
   const sanitizedPreferences = sanitizePetPreferences(createPetPreferencesSaveCandidate(preferences, currentPreferences));
 
   try {
-    storage.setItem(PREFERENCES_KEY, JSON.stringify(sanitizedPreferences));
+    const { restConfig: _legacyRestConfig, ...storedPreferences } = {
+      ...sanitizedPreferences,
+      suiteLibrary: {
+        ...sanitizedPreferences.suiteLibrary,
+        suites: sanitizedPreferences.suiteLibrary.suites.map((suite) => {
+          const { restConfig: _suiteLegacyRestConfig, ...storedSuite } = suite;
+          return storedSuite;
+        }),
+      },
+    };
+    storage.setItem(PREFERENCES_KEY, JSON.stringify(storedPreferences));
   } catch {
     // Persisting preferences is best-effort; runtime state should still update.
   }

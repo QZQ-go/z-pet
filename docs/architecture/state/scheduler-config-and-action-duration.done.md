@@ -1,9 +1,9 @@
 # Scheduler Config and Action Duration
 
-> 状态：planned
+> 状态：done
 > 维护人：qzq
 > 最后更新：2026-05-14
-> 更新触发：控制台移除节奏控制 section 后，沉淀未来彻底清理 `restConfig` schema 的目标形态
+> 更新触发：落地 suite-scoped `schedulerConfig`、动作组 `durationMs` 与旧 `restConfig` 兼容迁移边界
 
 ## 背景
 
@@ -19,26 +19,26 @@
 
 ## 当前事实
 
-本规划尚未落地。当前代码仍应保持以下兼容：
+本方案已经落地。当前长期事实是：
 
-- `PetPreferences.restConfig` 与 `PetSuite.restConfig` 继续存在
-- `.zpet` package manifest 继续读写 `restConfig`
-- `sanitizeRestConfig` 继续兼容旧字段与旧包
-- runtime 继续接受 `update-rest-config`
-- scheduler 继续消费 `idleRestDelayMs`、`idleRestDelayJitterMs`、`restDurationMs` 和 `restDurationJitterMs`
-- 动作编辑中的动作组 `durationMs` 继续通过 runtime projection 覆盖对应动作组的真实停留时长
-
-也就是说，当前阶段只是移除了用户可见的控制台节奏入口，并没有做 schema migration。
+- `PetSuite.schedulerConfig` 与 `PetPreferences.schedulerConfig` 是自动自由活动触发时机的 suite-scoped 配置
+- 新保存的 preferences 与新导出的 `.zpet` package manifest 不再写入 suite-level `restConfig`
+- `sanitizeRestConfig` 继续作为旧数据 / 旧包兼容 helper 存在
+- `PetPreferences.restConfig` 仍作为运行中兼容投影保留，方便旧控制面桥接与旧测试入口读取，但不再是新 schema 的事实来源
+- runtime command 已收敛为 `update-scheduler-config`
+- scheduler 只消费 `freeActivityDelayMs` 与 `freeActivityDelayJitterMs`
+- 自由活动和其他动作的停留时长来自动作组 `durationMs`
+- `restDurationJitterMs` 不再进入 suite schema，作为 runtime 内部返回时机抖动常量保留
 
 ## 目标结构
 
-未来彻底清理 schema 时，应把当前 `restConfig` 拆成两个长期边界。
+当前 schema 已把旧 `restConfig` 拆成两个长期边界。
 
 ### Scheduler Config
 
 Scheduler config 只回答“什么时候自动触发某类行为”。
 
-建议目标形态：
+当前形态：
 
 ```ts
 interface PetSchedulerConfig {
@@ -69,23 +69,18 @@ interface PetActionEditorSuiteActionGroupInput {
 
 `restDurationJitterMs` 这类针对返回时机的随机偏移不应作为用户编辑模型出现。
 
-未来可以有两种选择：
+当前实现采用第一种：作为 runtime 内部常量保留，不进入 suite schema。
 
-- 作为 runtime 内部常量保留，不进入 suite schema
-- 如果确实需要随套组表达“活泼程度”，则纳入明确命名的 scheduler policy，而不是继续叫 `restDurationJitterMs`
+## Migration 结果
 
-默认建议是第一种：先把 jitter 留在 runtime 内部。
-
-## Migration 方向
-
-未来迁移应按下面顺序做，避免打断旧数据与旧包：
+迁移已经按下面方向落地，避免打断旧数据与旧包：
 
 1. 新增 `schedulerConfig`，读取旧 `restConfig.idleRestDelayMs` 和 `restConfig.idleRestDelayJitterMs` 生成默认值。
 2. 确认所有 built-in 与 created action groups 都有显式 `durationMs`。
 3. 读取旧 `restConfig.restDurationMs` 时，只把它当作旧数据 fallback；缺失动作组 duration 时才迁移进去。
 4. 保存新格式时停止写入 `restConfig`，但 package import 继续接受旧格式。
 5. runtime command 从 `update-rest-config` 收敛为更明确的 scheduler config 更新；动作组时长只通过 action group projection 更新。
-6. 删除或归档旧 `restConfig` 相关测试，只保留 migration 兼容测试。
+6. 旧 `restConfig` 相关断言收敛为 migration / compatibility 覆盖。
 
 ## 非目标
 
@@ -95,7 +90,7 @@ interface PetActionEditorSuiteActionGroupInput {
 
 ## 维护检查点
 
-真正落地本规划时，至少需要同步检查：
+维护本文档时，至少需要同步检查：
 
 - `src/runtime/pet-runtime-contract.ts` 的 rest config contract
 - `src/runtime/pet-scheduler.ts` 的 delay / return scheduling 输入

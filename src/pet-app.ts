@@ -14,6 +14,7 @@ import { createPetAppVisualGeometryController } from "./pet-app/visual-geometry"
 import { applyPetScaleStyle } from "./pet-app/scale-style";
 import type { PetHitTester } from "./runtime/pet-hit-test";
 import type { PetRuntime } from "./runtime/pet-runtime";
+import { DEFAULT_PET_SCHEDULER_CONFIG } from "./runtime/pet-runtime-contract";
 import type { PetMode } from "./runtime/pet-state";
 import type { PetControlSurface } from "./pet-app/control-surface";
 import {
@@ -75,7 +76,7 @@ export function mountPetApp(
 		frontAssetSrc: initialAsset.src,
 		backAssetSrc: initialAsset.src,
 		petScale: initialPetScale,
-		restConfig: initialPreferences.restConfig,
+		schedulerConfig: initialPreferences.schedulerConfig ?? DEFAULT_PET_SCHEDULER_CONFIG,
 		appearance: initialAppearance,
 		appearanceSources: initialAppearanceSources,
 	});

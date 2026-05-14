@@ -1,6 +1,6 @@
 import { createDefaultPetAiPersona } from '../ai/pet-ai-persona';
 import { createDefaultPetActionEditorSuiteActionGroups } from '../suite/pet-action-editor-model';
-import { DEFAULT_PET_REST_CONFIG } from '../runtime/pet-runtime-contract';
+import { DEFAULT_PET_REST_CONFIG, DEFAULT_PET_SCHEDULER_CONFIG } from '../runtime/pet-runtime-contract';
 import {
   DEFAULT_PET_SUITE_ID,
   DEFAULT_PET_SUITE_NAME,
@@ -28,6 +28,7 @@ export const DEFAULT_SYSTEM_SUITE_TEMPLATE: SystemSuiteTemplate = {
         templateId: DEFAULT_SYSTEM_SUITE_TEMPLATE_ID,
         templateVersion: DEFAULT_SYSTEM_SUITE_TEMPLATE_VERSION,
       },
+      schedulerConfig: { ...DEFAULT_PET_SCHEDULER_CONFIG },
       restConfig: { ...DEFAULT_PET_REST_CONFIG },
       appearanceSources: {},
       appearanceRefs: {},

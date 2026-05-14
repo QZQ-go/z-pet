@@ -16,6 +16,7 @@ import type {
 
 interface StoredPetPreferencesValue {
   petScale?: unknown;
+  schedulerConfig?: unknown;
   restConfig?: unknown;
   idleRestDelayMs?: unknown;
   restDurationMs?: unknown;
@@ -43,6 +44,7 @@ export function parseStoredPetPreferencesCandidate(
 
     return {
       petScale: parsed.petScale,
+      schedulerConfig: parsed.schedulerConfig,
       restConfig: parsed.restConfig ?? {
         idleRestDelayMs: parsed.idleRestDelayMs,
         restDurationMs: parsed.restDurationMs,

@@ -9,7 +9,7 @@ import {
   createDefaultPetAiPersona,
 } from '../ai/pet-ai-persona';
 import type { PetVisualSlot } from '../asset-store/pet-appearance';
-import { DEFAULT_PET_REST_CONFIG } from '../runtime/pet-runtime-contract';
+import { DEFAULT_PET_REST_CONFIG, DEFAULT_PET_SCHEDULER_CONFIG } from '../runtime/pet-runtime-contract';
 import {
   DEFAULT_PET_SUITE_NAME,
 } from './pet-preferences-types';
@@ -45,6 +45,7 @@ export function createBlankSuite(preferences: PetPreferences, name: string): Pet
     id: createNextSuiteId(preferences),
     name: normalizeSuiteName(name),
     provenance: { type: 'user' },
+    schedulerConfig: { ...DEFAULT_PET_SCHEDULER_CONFIG },
     restConfig: { ...DEFAULT_PET_REST_CONFIG },
     appearanceSources: {},
     appearanceRefs: {},
@@ -205,7 +206,8 @@ export function cloneSuite(suite: PetSuite, overrides: Pick<PetSuite, 'id' | 'na
     id: overrides.id,
     name: overrides.name,
     provenance: { type: 'user' },
-    restConfig: { ...suite.restConfig },
+    schedulerConfig: { ...(suite.schedulerConfig ?? DEFAULT_PET_SCHEDULER_CONFIG) },
+    restConfig: { ...(suite.restConfig ?? DEFAULT_PET_REST_CONFIG) },
     appearanceSources: { ...suite.appearanceSources },
     appearanceRefs: { ...suite.appearanceRefs },
     actionEditorActionGroupSettings: cloneActionEditorActionGroupSettings(suite.actionEditorActionGroupSettings),
@@ -318,7 +320,7 @@ export function updateActiveSuiteGalleryItems(
 export function clonePreferences(preferences: PetPreferences): PetPreferences {
   return {
     ...preferences,
-    restConfig: { ...preferences.restConfig },
+    schedulerConfig: { ...(preferences.schedulerConfig ?? DEFAULT_PET_SCHEDULER_CONFIG) },
     appearanceSources: { ...preferences.appearanceSources },
     appearanceRefs: { ...preferences.appearanceRefs },
     actionEditorActionGroupSettings: cloneActionEditorActionGroupSettings(preferences.actionEditorActionGroupSettings),
@@ -332,7 +334,7 @@ export function clonePreferences(preferences: PetPreferences): PetPreferences {
       activeSuiteId: preferences.suiteLibrary.activeSuiteId,
       suites: preferences.suiteLibrary.suites.map((suite) => ({
         ...suite,
-        restConfig: { ...suite.restConfig },
+        schedulerConfig: { ...(suite.schedulerConfig ?? DEFAULT_PET_SCHEDULER_CONFIG) },
         appearanceSources: { ...suite.appearanceSources },
         appearanceRefs: { ...suite.appearanceRefs },
         actionEditorActionGroupSettings: cloneActionEditorActionGroupSettings(suite.actionEditorActionGroupSettings),

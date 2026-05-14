@@ -1,6 +1,6 @@
 import { strToU8, zipSync } from 'fflate';
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_PET_REST_CONFIG } from '../runtime/pet-runtime-contract';
+import { DEFAULT_PET_SCHEDULER_CONFIG } from '../runtime/pet-runtime-contract';
 import { DEFAULT_PET_TRIGGER_BINDINGS } from '../state/pet-preferences';
 import {
   parsePetSuitePackageArchive,
@@ -24,7 +24,7 @@ function createBundle(): PetSuitePackageBundle {
       version: 1,
       suite: {
         name: 'Archive Pet',
-        restConfig: DEFAULT_PET_REST_CONFIG,
+        schedulerConfig: DEFAULT_PET_SCHEDULER_CONFIG,
         appearanceSources: {},
         appearanceRefs: {
           idle: { type: 'package', assetId: 'idle' },
