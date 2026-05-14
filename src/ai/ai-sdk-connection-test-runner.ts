@@ -67,8 +67,8 @@ export function createAiSdkConnectionTestRunner(
         providerId: request.providerId,
         modelId: request.modelId,
         baseURL: redactAiConnectionBaseURL(request.baseURL),
-        apiFormat: getAiConnectionApiFormat(request.providerId, request.modelId),
-        endpointKind: getAiConnectionEndpointKind(request.providerId, request.modelId),
+        apiFormat: getAiConnectionApiFormat(request.providerId, request.modelId, request.apiFormat),
+        endpointKind: getAiConnectionEndpointKind(request.providerId, request.modelId, request.apiFormat),
         credentialSource: "stored",
       }
     } catch (error) {
@@ -77,8 +77,8 @@ export function createAiSdkConnectionTestRunner(
         providerId: request.providerId,
         modelId: request.modelId,
         baseURL: redactAiConnectionBaseURL(request.baseURL),
-        apiFormat: getAiConnectionApiFormat(request.providerId, request.modelId),
-        endpointKind: getAiConnectionEndpointKind(request.providerId, request.modelId),
+        apiFormat: getAiConnectionApiFormat(request.providerId, request.modelId, request.apiFormat),
+        endpointKind: getAiConnectionEndpointKind(request.providerId, request.modelId, request.apiFormat),
         credentialSource: "stored",
         statusCode: getProviderErrorStatusCode(error),
         errorKind: getChatErrorKind(error),

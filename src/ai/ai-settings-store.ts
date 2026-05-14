@@ -3,12 +3,14 @@ import {
   type AiTextStreamProviderId,
   getAiProvider,
 } from "./ai-provider-registry"
+import type { AiApiFormat } from "./ai-model-routing"
 
 export const AI_SETTINGS_KEY = "z-pet.ai-settings.v1"
 
 export type AiSettingsSnapshot = {
   providerId: AiTextStreamProviderId
   modelId: string
+  apiFormat?: AiApiFormat
   baseURL?: string
 }
 
@@ -50,6 +52,26 @@ function isAiProviderId(value: unknown): value is AiTextStreamProviderId {
   return typeof value === "string" && AI_TEXT_STREAM_PROVIDER_IDS.includes(value as AiTextStreamProviderId)
 }
 
+function isAiApiFormat(value: unknown): value is AiApiFormat {
+  return value === "openai-responses" || value === "openai-chat-completions" || value === "ai-sdk-adapter-fallback"
+}
+
+function sanitizeAiApiFormat(providerId: AiTextStreamProviderId, value: unknown): AiApiFormat | undefined {
+  if (!isAiApiFormat(value)) {
+    return undefined
+  }
+
+  if (providerId === "openai-compatible" && (value === "openai-responses" || value === "openai-chat-completions")) {
+    return value
+  }
+
+  if (providerId === "opencode-go" && value === "openai-chat-completions") {
+    return value
+  }
+
+  return undefined
+}
+
 function readRecord(value: unknown): Record<string, unknown> {
   return value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {}
 }
@@ -65,6 +87,11 @@ export function sanitizeAiSettingsSnapshot(value: unknown): AiSettingsSnapshot {
     providerId,
     modelId,
   }
+  const apiFormat = sanitizeAiApiFormat(providerId, candidate.apiFormat)
+
+  if (apiFormat) {
+    snapshot.apiFormat = apiFormat
+  }
 
   if (providerId === "openai-compatible") {
     snapshot.baseURL = rawBaseURL || provider.defaultBaseURL
@@ -74,7 +101,15 @@ export function sanitizeAiSettingsSnapshot(value: unknown): AiSettingsSnapshot {
 }
 
 function createAiSettingsConfigurationId(snapshot: AiSettingsSnapshot): string {
-  return [snapshot.providerId, snapshot.modelId, snapshot.baseURL ?? ""]
+  const parts = [snapshot.providerId, snapshot.modelId]
+
+  if (snapshot.apiFormat) {
+    parts.push(`format:${snapshot.apiFormat}`)
+  }
+
+  parts.push(snapshot.baseURL ?? "")
+
+  return parts
     .map((part) => encodeURIComponent(part))
     .join("__")
 }
@@ -160,6 +195,10 @@ function snapshotFromState(state: AiSettingsState): AiSettingsSnapshot {
   const snapshot: AiSettingsSnapshot = {
     providerId: activeConfiguration.providerId,
     modelId: activeConfiguration.modelId,
+  }
+
+  if (activeConfiguration.apiFormat) {
+    snapshot.apiFormat = activeConfiguration.apiFormat
   }
 
   if (activeConfiguration.baseURL) {

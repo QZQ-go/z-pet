@@ -15,8 +15,8 @@ export function createDefaultAiConnectionTestRunner(
   const sdkRunner = input.sdkRunner ?? createAiSdkConnectionTestRunner()
 
   return (request) => {
-    const route = resolveAiModelRoute(request.providerId, request.modelId)
-    if (route.apiFormat === "openai-responses" || route.apiFormat === "opencode-go-chat-completions") {
+    const route = resolveAiModelRoute(request.providerId, request.modelId, request.apiFormat)
+    if (route.usesNativeCredentialBoundary) {
       return nativeRunner(request)
     }
 

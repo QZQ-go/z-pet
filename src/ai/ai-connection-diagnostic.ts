@@ -21,6 +21,7 @@ export type AiConnectionDiagnostic = {
 export type AiConnectionTestRequest = {
   providerId: AiTextStreamProviderId
   modelId: string
+  apiFormat?: AiApiFormat
   apiKey?: string
   baseURL?: string
 }
@@ -32,15 +33,17 @@ export type AiConnectionTestRunner = (
 export function getAiConnectionEndpointKind(
   providerId: AiTextStreamProviderId,
   modelId: string,
+  apiFormat?: AiApiFormat,
 ): AiConnectionEndpointKind {
-  return resolveAiModelRoute(providerId, modelId).endpointKind
+  return resolveAiModelRoute(providerId, modelId, apiFormat).endpointKind
 }
 
 export function getAiConnectionApiFormat(
   providerId: AiTextStreamProviderId,
   modelId: string,
+  apiFormat?: AiApiFormat,
 ): AiApiFormat {
-  return resolveAiModelRoute(providerId, modelId).apiFormat
+  return resolveAiModelRoute(providerId, modelId, apiFormat).apiFormat
 }
 
 export function redactAiConnectionBaseURL(baseURL: string | undefined): string | undefined {

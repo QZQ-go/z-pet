@@ -70,6 +70,33 @@ describe("AI settings store", () => {
     })
   })
 
+  test("persists explicit non-sensitive API format overrides", () => {
+    const store = createMemoryAiSettingsStore()
+    const configuration = store.saveConfiguration({
+      providerId: "openai-compatible",
+      modelId: "local-model",
+      apiFormat: "openai-chat-completions",
+      baseURL: "http://localhost:11434/v1",
+      apiKey: "secret-key-that-must-not-persist",
+    })
+
+    expect(store.getSnapshot()).toEqual({
+      providerId: "openai-compatible",
+      modelId: "local-model",
+      apiFormat: "openai-chat-completions",
+      baseURL: "http://localhost:11434/v1",
+    })
+    expect(store.getConfigurations()).toEqual([
+      {
+        id: configuration.id,
+        providerId: "openai-compatible",
+        modelId: "local-model",
+        apiFormat: "openai-chat-completions",
+        baseURL: "http://localhost:11434/v1",
+      },
+    ])
+  })
+
   test("persists app-scoped AI settings without storing API keys", () => {
     const storage = createStorageStub()
     const store = createStorageAiSettingsStore(storage)

@@ -1,6 +1,7 @@
 import { type AiCredentialStore, createPersistentAiCredentialStore } from '../ai/ai-credential-store';
 import type { AiTextStreamRunner } from '../ai/ai-gateway';
 import { type AiGatewayService, createAiGatewayService } from '../ai/ai-gateway-service';
+import type { AiApiFormat } from '../ai/ai-model-routing';
 import type { AiTextStreamProviderId } from '../ai/ai-provider-registry';
 import {
   type AiSettingsStore,
@@ -24,6 +25,7 @@ export interface CreatePetChatAiResponderInput {
   service: AiGatewayService;
   providerId: AiTextStreamProviderId;
   modelId: string;
+  apiFormat?: AiApiFormat;
   baseURL?: string;
   suiteId: string;
   aiPersona?: PetAiPersona;
@@ -37,6 +39,7 @@ export interface CreateDefaultPetChatAiResponderInput {
   runTextStream?: AiTextStreamRunner;
   providerId?: AiTextStreamProviderId;
   modelId?: string;
+  apiFormat?: AiApiFormat;
   baseURL?: string;
   suiteId?: string;
   aiPersona?: PetAiPersona;
@@ -64,6 +67,7 @@ export function createPetChatAiResponder(input: CreatePetChatAiResponderInput): 
       suiteId: input.suiteId,
       providerId: input.providerId,
       modelId: input.modelId,
+      apiFormat: input.apiFormat,
       baseURL: input.baseURL,
       messages: [
         { role: 'system' as const, content: systemPrompt },
@@ -95,6 +99,7 @@ export async function createDefaultPetChatAiResponder(
     service,
     providerId: input.providerId ?? aiSettings.providerId,
     modelId: input.modelId ?? aiSettings.modelId,
+    apiFormat: input.apiFormat ?? aiSettings.apiFormat,
     baseURL: input.baseURL ?? aiSettings.baseURL,
     suiteId: input.suiteId ?? petPreferences?.suiteLibrary.activeSuiteId ?? DEFAULT_SUITE_ID,
     aiPersona: input.aiPersona ?? petPreferences?.aiPersona,

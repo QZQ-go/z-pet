@@ -166,14 +166,19 @@ describe("ai-settings-panel", () => {
 		const baseUrlInput = root.querySelector<HTMLInputElement>(
 			'[data-ai-setting="baseURL"]',
 		);
+		const apiFormatSelect = root.querySelector<HTMLSelectElement>(
+			'[data-ai-setting="apiFormat"]',
+		);
 
-		if (!providerSelect || !modelInput || !baseUrlInput) {
+		if (!providerSelect || !modelInput || !baseUrlInput || !apiFormatSelect) {
 			throw new Error("Expected AI settings controls to mount");
 		}
 
 		expect(providerSelect.value).toBe("openai-compatible");
 		expect(modelInput.value).toBe("openai/gpt-5.5");
 		expect(baseUrlInput.value).toBe("https://api.wecodemaster.com/v1");
+		expect(apiFormatSelect.value).toBe("openai-responses");
+		expect(apiFormatSelect.disabled).toBe(false);
 		expect(root.textContent).toContain("AI 设置只展示本机 provider 配置");
 		expect(root.textContent).toContain("WECODE_API_KEY");
 		expect(root.textContent).toContain("基础服务商参数配置");
@@ -292,6 +297,63 @@ describe("ai-settings-panel", () => {
 		expect(JSON.stringify(toastControllerShowMock.mock.calls)).not.toContain(
 			"opencode-go-test-key",
 		);
+	});
+
+	it("saves an explicit OpenAI-compatible chat-completions configuration", async () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		const aiSettingsStore = createMemoryAiSettingsStore();
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+			aiSettingsStore,
+		});
+		openAiPanel(root);
+		openAiSettingsForm(root);
+
+		const modelInput = root.querySelector<HTMLInputElement>(
+			'[data-ai-setting="modelId"]',
+		);
+		const apiFormatSelect = root.querySelector<HTMLSelectElement>(
+			'[data-ai-setting="apiFormat"]',
+		);
+		const baseUrlInput = root.querySelector<HTMLInputElement>(
+			'[data-ai-setting="baseURL"]',
+		);
+		const saveConfigAction = root.querySelector<HTMLButtonElement>(
+			"[data-ai-configuration-save]",
+		);
+		if (!modelInput || !apiFormatSelect || !baseUrlInput || !saveConfigAction) {
+			throw new Error("Expected OpenAI-compatible format controls to mount");
+		}
+
+		modelInput.value = "local-model";
+		modelInput.dispatchEvent(new Event("input", { bubbles: true }));
+		apiFormatSelect.value = "openai-chat-completions";
+		apiFormatSelect.dispatchEvent(new Event("change", { bubbles: true }));
+		const rerenderedBaseUrlInput = root.querySelector<HTMLInputElement>(
+			'[data-ai-setting="baseURL"]',
+		);
+		const rerenderedSaveConfigAction = root.querySelector<HTMLButtonElement>(
+			"[data-ai-configuration-save]",
+		);
+		if (!rerenderedBaseUrlInput || !rerenderedSaveConfigAction) {
+			throw new Error("Expected rerendered OpenAI-compatible controls to mount");
+		}
+		rerenderedBaseUrlInput.value = "http://localhost:11434/v1";
+		rerenderedBaseUrlInput.dispatchEvent(new Event("input", { bubbles: true }));
+		rerenderedSaveConfigAction.click();
+
+		await vi.waitFor(() =>
+			expect(aiSettingsStore.getSnapshot()).toEqual({
+				providerId: "openai-compatible",
+				modelId: "local-model",
+				apiFormat: "openai-chat-completions",
+				baseURL: "http://localhost:11434/v1",
+			}),
+		);
+		expect(root.textContent).toContain("openai-chat-completions");
 	});
 
 	it("reports OpenCode Go credential persistence failures without leaking the key", async () => {

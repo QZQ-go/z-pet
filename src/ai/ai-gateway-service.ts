@@ -14,7 +14,7 @@ import {
   type AiTextStreamRunner,
   streamAiTextChat,
 } from "./ai-gateway"
-import { resolveAiModelRoute } from "./ai-model-routing"
+import { type AiApiFormat, resolveAiModelRoute } from "./ai-model-routing"
 import { type AiTextStreamProviderId, getAiProvider } from "./ai-provider-registry"
 
 export type AiGatewayServiceTextStreamRunner = AiTextStreamRunner
@@ -32,6 +32,7 @@ export type AiGatewayServiceTextChatInput = {
   suiteId: string
   providerId: AiTextStreamProviderId
   modelId: string
+  apiFormat?: AiApiFormat
   baseURL?: string
   messages: readonly AiTextOnlyChatMessage[]
 }
@@ -39,6 +40,7 @@ export type AiGatewayServiceTextChatInput = {
 export type AiGatewayServiceConnectionTestInput = {
   providerId: AiTextStreamProviderId
   modelId: string
+  apiFormat?: AiApiFormat
   baseURL?: string
 }
 
@@ -83,14 +85,14 @@ export function createAiGatewayService(input: CreateAiGatewayServiceInput): AiGa
           providerId: connectionInput.providerId,
           modelId: connectionInput.modelId,
           baseURL: redactAiConnectionBaseURL(connectionInput.baseURL),
-          apiFormat: getAiConnectionApiFormat(connectionInput.providerId, connectionInput.modelId),
-          endpointKind: getAiConnectionEndpointKind(connectionInput.providerId, connectionInput.modelId),
+          apiFormat: getAiConnectionApiFormat(connectionInput.providerId, connectionInput.modelId, connectionInput.apiFormat),
+          endpointKind: getAiConnectionEndpointKind(connectionInput.providerId, connectionInput.modelId, connectionInput.apiFormat),
           credentialSource: "missing",
           errorKind: credential.error,
         }
       }
 
-      const route = resolveAiModelRoute(connectionInput.providerId, connectionInput.modelId)
+      const route = resolveAiModelRoute(connectionInput.providerId, connectionInput.modelId, connectionInput.apiFormat)
       const diagnostic = await testConnection({
         ...connectionInput,
         apiKey: credential.key,

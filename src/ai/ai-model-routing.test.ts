@@ -15,7 +15,7 @@ describe("AI model routing", () => {
 
   test("routes OpenCode Go models by protocol family", () => {
     expect(resolveAiModelRoute("opencode-go", "kimi-k2.6")).toMatchObject({
-      apiFormat: "opencode-go-chat-completions",
+      apiFormat: "openai-chat-completions",
       transport: "native-openai-chat-completions",
       endpointKind: "chat-completions",
       usesNativeCredentialBoundary: true,
@@ -35,5 +35,15 @@ describe("AI model routing", () => {
       toolCalls: false,
     })
     expect(OPENCODE_GO_BASE_URL).toBe("https://opencode.ai/zen/go/v1")
+  })
+
+  test("allows OpenAI-compatible endpoints to explicitly use chat-completions", () => {
+    expect(resolveAiModelRoute("openai-compatible", "local-model", "openai-chat-completions")).toMatchObject({
+      apiFormat: "openai-chat-completions",
+      transport: "native-openai-chat-completions",
+      endpointKind: "chat-completions",
+      usesNativeCredentialBoundary: true,
+      toolCalls: true,
+    })
   })
 })

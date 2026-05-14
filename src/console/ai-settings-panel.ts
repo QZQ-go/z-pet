@@ -41,15 +41,18 @@ export interface MountAiSettingsPanelInteractionsOptions {
 function readAiSettingsFormDraft({
 	providerSelect,
 	modelInput,
+	apiFormatSelect,
 	baseUrlInput,
 }: {
 	providerSelect: HTMLSelectElement;
 	modelInput: HTMLInputElement;
+	apiFormatSelect: HTMLSelectElement | null;
 	baseUrlInput: HTMLInputElement | null;
 }): AiSettingsSnapshot {
 	return sanitizeAiSettingsSnapshot({
 		providerId: providerSelect.value,
 		modelId: modelInput.value,
+		apiFormat: apiFormatSelect?.disabled ? undefined : apiFormatSelect?.value,
 		baseURL: baseUrlInput?.value,
 	});
 }
@@ -86,6 +89,9 @@ export function mountAiSettingsPanelInteractions({
 	);
 	const baseUrlInput = root.querySelector<HTMLInputElement>(
 		'[data-ai-setting="baseURL"]',
+	);
+	const apiFormatSelect = root.querySelector<HTMLSelectElement>(
+		'[data-ai-setting="apiFormat"]',
 	);
 	const apiKeyInput = root.querySelector<HTMLInputElement>(
 		"[data-ai-credential-input]",
@@ -169,6 +175,9 @@ export function mountAiSettingsPanelInteractions({
 			aiSettingsFormDraft = readAiSettingsFormDraft({
 				providerSelect,
 				modelInput,
+				apiFormatSelect: root.querySelector<HTMLSelectElement>(
+					'[data-ai-setting="apiFormat"]',
+				),
 				baseUrlInput,
 			});
 			setAiSettingsFormDraft(aiSettingsFormDraft);
@@ -179,6 +188,7 @@ export function mountAiSettingsPanelInteractions({
 			aiSettingsFormDraft = readAiSettingsFormDraft({
 				providerSelect,
 				modelInput,
+				apiFormatSelect,
 				baseUrlInput,
 			});
 			setAiSettingsFormDraft(aiSettingsFormDraft);
@@ -188,10 +198,22 @@ export function mountAiSettingsPanelInteractions({
 			aiSettingsFormDraft = readAiSettingsFormDraft({
 				providerSelect,
 				modelInput,
+				apiFormatSelect,
 				baseUrlInput,
 			});
 			setAiSettingsFormDraft(aiSettingsFormDraft);
 			setAiConnectionDiagnostic(null);
+		});
+		apiFormatSelect?.addEventListener("change", () => {
+			aiSettingsFormDraft = readAiSettingsFormDraft({
+				providerSelect,
+				modelInput,
+				apiFormatSelect,
+				baseUrlInput,
+			});
+			setAiSettingsFormDraft(aiSettingsFormDraft);
+			setAiConnectionDiagnostic(null);
+			syncMarkup();
 		});
 
 		const saveConfiguration = (): void => {
@@ -210,6 +232,7 @@ export function mountAiSettingsPanelInteractions({
 					readAiSettingsFormDraft({
 						providerSelect,
 						modelInput,
+						apiFormatSelect,
 						baseUrlInput,
 					}),
 				);
@@ -333,6 +356,7 @@ export function mountAiSettingsPanelInteractions({
 			const connectionTestSnapshot: AiSettingsSnapshot = {
 				providerId: configuration.providerId,
 				modelId: configuration.modelId,
+				apiFormat: configuration.apiFormat,
 			};
 
 			if (configuration.baseURL) {
@@ -352,10 +376,12 @@ export function mountAiSettingsPanelInteractions({
 						apiFormat: getAiConnectionApiFormat(
 							configuration.providerId,
 							configuration.modelId,
+							configuration.apiFormat,
 						),
 						endpointKind: getAiConnectionEndpointKind(
 							configuration.providerId,
 							configuration.modelId,
+							configuration.apiFormat,
 						),
 						credentialSource: "missing",
 						errorKind: "provider-unavailable",
@@ -397,6 +423,10 @@ function createSnapshotFromConfiguration(
 		providerId: configuration.providerId,
 		modelId: configuration.modelId,
 	};
+
+	if (configuration.apiFormat) {
+		snapshot.apiFormat = configuration.apiFormat;
+	}
 
 	if (configuration.baseURL) {
 		snapshot.baseURL = configuration.baseURL;

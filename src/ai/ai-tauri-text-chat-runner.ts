@@ -28,6 +28,7 @@ export type CreateTauriAiTextStreamRunnerInput = {
 type TauriTextChatCommandArgs = {
   providerId: AiTextStreamRequest["providerId"]
   modelId: string
+  apiFormat?: AiTextStreamRequest["apiFormat"]
   baseURL?: string
   messages: AiTextStreamRequest["messages"]
 }
@@ -49,6 +50,7 @@ function createTauriTextChatCommandArgs(request: AiTextStreamRequest): TauriText
   return {
     providerId: request.providerId,
     modelId: request.modelId,
+    apiFormat: request.apiFormat,
     baseURL: request.baseURL,
     messages: request.messages,
   }
@@ -146,7 +148,7 @@ export function createTauriAiTextStreamRunner(
   const fallbackRunner = input.fallbackRunner ?? createDefaultAiSdkTextStreamRunner()
 
   const runner: AiTextStreamRunner = async function* runTauriTextStream(request) {
-    const route = resolveAiModelRoute(request.providerId, request.modelId)
+    const route = resolveAiModelRoute(request.providerId, request.modelId, request.apiFormat)
 
     if (!route.usesNativeCredentialBoundary) {
       yield* fallbackRunner(request)

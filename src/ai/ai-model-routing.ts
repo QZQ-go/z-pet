@@ -13,7 +13,7 @@ export type AiProviderTransport =
 
 export type AiApiFormat =
   | "openai-responses"
-  | "opencode-go-chat-completions"
+  | "openai-chat-completions"
   | "ai-sdk-adapter-fallback"
 
 export type AiModelRoute = {
@@ -54,7 +54,19 @@ export const OPENCODE_GO_BASE_URL = "https://opencode.ai/zen/go/v1"
 export function resolveAiModelRoute(
   providerId: AiTextStreamProviderId,
   modelId: string,
+  apiFormat?: AiApiFormat,
 ): AiModelRoute {
+  if (apiFormat === "openai-chat-completions" && (providerId === "openai-compatible" || providerId === "opencode-go")) {
+    const toolCalls = providerId === "openai-compatible"
+      ? true
+      : OPENCODE_GO_OPENAI_COMPATIBLE_MODELS.has(modelId.trim().toLowerCase())
+    return createAiModelRoute(providerId, modelId, "openai-chat-completions", "native-openai-chat-completions", "chat-completions", toolCalls)
+  }
+
+  if (apiFormat === "openai-responses" && providerId === "openai-compatible") {
+    return createAiModelRoute(providerId, modelId, "openai-responses", "native-openai-responses", "responses", true)
+  }
+
   if (providerId === "openai") {
     return createAiModelRoute(providerId, modelId, "ai-sdk-adapter-fallback", "sdk-openai", "sdk-adapter", false)
   }
@@ -86,11 +98,11 @@ export function resolveAiModelRoute(
   }
 
   if (OPENCODE_GO_OPENAI_COMPATIBLE_MODELS.has(normalizedModelId)) {
-    return createAiModelRoute(providerId, modelId, "opencode-go-chat-completions", "native-openai-chat-completions", "chat-completions", true)
+    return createAiModelRoute(providerId, modelId, "openai-chat-completions", "native-openai-chat-completions", "chat-completions", true)
   }
 
   if (normalizedModelId.length > 0) {
-    return createAiModelRoute(providerId, modelId, "opencode-go-chat-completions", "native-openai-chat-completions", "chat-completions", false)
+    return createAiModelRoute(providerId, modelId, "openai-chat-completions", "native-openai-chat-completions", "chat-completions", false)
   }
 
   return createAiModelRoute(providerId, modelId, "ai-sdk-adapter-fallback", "sdk-openai-compatible", "chat-completions", false)

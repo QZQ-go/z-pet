@@ -24,4 +24,32 @@ describe("default AI connection test runner", () => {
     expect(nativeRunner).toHaveBeenCalledTimes(1)
     expect(sdkRunner).not.toHaveBeenCalled()
   })
+
+  test("dispatches explicit OpenAI-compatible chat-completions diagnostics to the native runner", async () => {
+    const nativeRunner = vi.fn().mockResolvedValue({ ok: true, providerId: "openai-compatible", modelId: "local-model" })
+    const sdkRunner = vi.fn().mockResolvedValue({ ok: true, providerId: "openai-compatible", modelId: "local-model" })
+    const runner = createDefaultAiConnectionTestRunner({ nativeRunner, sdkRunner })
+
+    await runner({
+      providerId: "openai-compatible",
+      modelId: "local-model",
+      apiFormat: "openai-chat-completions",
+      apiKey: "test-key",
+      baseURL: "http://localhost:11434/v1",
+    })
+
+    expect(nativeRunner).toHaveBeenCalledTimes(1)
+    expect(sdkRunner).not.toHaveBeenCalled()
+  })
+
+  test("keeps SDK chat-completions fallback routes out of the native runner", async () => {
+    const nativeRunner = vi.fn().mockResolvedValue({ ok: true, providerId: "opencode-go", modelId: "qwen3.6-plus" })
+    const sdkRunner = vi.fn().mockResolvedValue({ ok: true, providerId: "opencode-go", modelId: "qwen3.6-plus" })
+    const runner = createDefaultAiConnectionTestRunner({ nativeRunner, sdkRunner })
+
+    await runner({ providerId: "opencode-go", modelId: "qwen3.6-plus", apiKey: "test-key" })
+
+    expect(nativeRunner).not.toHaveBeenCalled()
+    expect(sdkRunner).toHaveBeenCalledTimes(1)
+  })
 })

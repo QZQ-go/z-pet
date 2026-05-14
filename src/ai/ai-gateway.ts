@@ -12,6 +12,7 @@ import {
 } from "./ai-chat-events"
 import type { AiCredentialResult } from "./ai-credential-boundary"
 import { resolveAiModelRoute } from "./ai-model-routing"
+import type { AiApiFormat } from "./ai-model-routing"
 import type { AiTextStreamProviderId } from "./ai-provider-registry"
 
 export type AiTextOnlyChatMessage = {
@@ -22,6 +23,7 @@ export type AiTextOnlyChatMessage = {
 export type AiTextStreamRequest = {
   providerId: AiTextStreamProviderId
   modelId: string
+  apiFormat?: AiApiFormat
   apiKey?: string
   baseURL?: string
   messages: readonly AiTextOnlyChatMessage[]
@@ -219,6 +221,7 @@ export type StreamAiTextChatInput = {
   suiteId: string
   providerId: AiTextStreamProviderId
   modelId: string
+  apiFormat?: AiApiFormat
   baseURL?: string
   credential: AiCredentialResult
   messages: readonly AiTextOnlyChatMessage[]
@@ -237,7 +240,7 @@ export async function* streamAiTextChat(
   })
 
   const isNativeOpenAiCompatibleCredentialBoundary =
-    runTextStream.usesNativeCredentialBoundary && resolveAiModelRoute(input.providerId, input.modelId).usesNativeCredentialBoundary
+    runTextStream.usesNativeCredentialBoundary && resolveAiModelRoute(input.providerId, input.modelId, input.apiFormat).usesNativeCredentialBoundary
 
   if (input.credential.status === "missing" && !isNativeOpenAiCompatibleCredentialBoundary) {
     yield createChatFailedEvent({
@@ -251,6 +254,7 @@ export async function* streamAiTextChat(
     const request: AiTextStreamRequest = {
       providerId: input.providerId,
       modelId: input.modelId,
+      apiFormat: input.apiFormat,
       baseURL: input.baseURL,
       messages: input.messages,
     }

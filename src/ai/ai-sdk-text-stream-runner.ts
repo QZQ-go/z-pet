@@ -92,7 +92,7 @@ type DefaultAiSdkModel = DefaultAiSdkStreamTextInput["model"]
 
 async function createDefaultAiSdkModel(request: AiTextStreamRequest): Promise<DefaultAiSdkModel> {
   const apiKey = requireAiTextStreamApiKey(request)
-  const route = resolveAiModelRoute(request.providerId, request.modelId)
+  const route = resolveAiModelRoute(request.providerId, request.modelId, request.apiFormat)
 
   if (route.transport === "sdk-openai") {
     const { createOpenAI } = await import("@ai-sdk/openai")

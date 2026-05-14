@@ -2,7 +2,7 @@
 
 > 类型：development task plan
 > 创建日期：2026-05-14
-> 状态：wave 0 done; wave 1 planned
+> 状态：wave 0 done; wave 1 done; wave 2 planned
 > 参考项目：`/Users/qzq/Project/BitFun`
 
 ## 背景
@@ -72,10 +72,10 @@ BitFun 的 AI adapter 已经把 provider 品牌和 API 请求格式拆开。它�
 落地结果：
 
 - `src/ai/ai-model-routing.ts` 已新增 `AiApiFormat`
-- 当前稳定覆盖为 `openai-responses`、`opencode-go-chat-completions`、`ai-sdk-adapter-fallback`
+- 当前稳定覆盖为 `openai-responses`、`openai-chat-completions`、`ai-sdk-adapter-fallback`
 - `AiModelRoute` 和 `AiConnectionDiagnostic` 都显式携带 `apiFormat`
 - 默认 WeCode / OpenAI-compatible 仍解析为 `openai-responses` 并走 `/responses`
-- OpenCode Go 已知 OpenAI-compatible 模型仍解析为 `opencode-go-chat-completions` 并走 `/chat/completions`
+- OpenCode Go 已知 OpenAI-compatible 模型仍解析为 `openai-chat-completions` 并走 `/chat/completions`
 - 连接测试分派以 `apiFormat` 为依据；`endpointKind` 保留为 UI / 诊断中的 endpoint 摘要
 
 验收：
@@ -91,6 +91,8 @@ BitFun 的 AI adapter 已经把 provider 品牌和 API 请求格式拆开。它�
 - `docs/architecture/ai/ai-provider-configuration.done.md` 已回填
 
 ## 波次 1：把 chat-completions 正式化
+
+状态：已完成（2026-05-14）。
 
 目标：
 
@@ -112,6 +114,26 @@ BitFun 的 AI adapter 已经把 provider 品牌和 API 请求格式拆开。它�
 - OpenCode Go 现有模型继续可用
 - 新增一个自定义 OpenAI-compatible chat-completions 配置可通过连接测试
 - 不支持 tools 的 endpoint 能降级为纯文本聊天
+
+落地结果：
+
+- `AiApiFormat` 已把 OpenCode Go 特例格式提升为通用 `openai-chat-completions`
+- `AiSettingsSnapshot` / 保存配置 / 聊天入口 / 连接测试请求已支持非敏感 `apiFormat` 字段；默认 WeCode 配置仍不写入显式格式，继续推导为 `openai-responses`
+- AI 设置表单允许 OpenAI-compatible 在 `openai-responses` 与 `openai-chat-completions` 间显式切换；OpenCode Go 仍使用固定推荐模型和固定 endpoint
+- Tauri text chat 与 connection test command 已接收 `apiFormat`，按格式选择 `/responses` 或 `/chat/completions`
+- Rust 侧 chat-completions builder、URL builder、response parser 和 tool parser 已变为通用 OpenAI chat-completions helper；OpenCode Go 只保留 base URL、推荐模型和 credential provider 差异
+- chat-completions 路线连接测试使用最小无工具 payload；聊天请求在 endpoint / model 拒绝 `tools` 时重试无工具请求并保留纯文本聊天
+
+验收记录：
+
+- `npm test` 已通过（2026-05-14）
+- `npm run build` 已通过（2026-05-14）
+- `cargo test` 已通过（2026-05-14）
+
+完成后回填：
+
+- `docs/architecture/ai/ai-provider-integration.done.md` 已回填
+- `docs/architecture/ai/ai-provider-configuration.done.md` 已回填
 
 ## 波次 2：Anthropic Messages API
 
@@ -218,9 +240,9 @@ BitFun 的 AI adapter 已经把 provider 品牌和 API 请求格式拆开。它�
 
 1. 波次 0
 2. 波次 1
-3. 波次 4 的最小迁移字段
-4. 波次 2
-5. 波次 3
+3. 波次 2
+4. 波次 3
+5. 波次 4 的剩余设置界面重构
 6. 波次 5
 
-原因是 chat-completions 正式化可以最大程度复用现有代码，也能先把 provider 和 apiFormat 的边界打出来；Anthropic 和 Gemini 再接入时就不会继续扩散临时判断。
+原因是 chat-completions 正式化已经复用了现有代码，并把 provider 和 apiFormat 的边界打出来；Anthropic 和 Gemini 再接入时应继续沿用这条格式分派路线，避免扩散临时判断。

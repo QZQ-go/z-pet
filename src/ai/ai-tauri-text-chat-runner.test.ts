@@ -39,6 +39,7 @@ describe("Tauri AI text chat runner", () => {
         {
           providerId: "openai-compatible",
           modelId: "openai/gpt-5.5",
+          apiFormat: undefined,
           baseURL: "https://api.wecodemaster.com/v1",
           messages: [{ role: "user", content: "hello" }],
         },
@@ -127,6 +128,7 @@ describe("Tauri AI text chat runner", () => {
         {
           providerId: "opencode-go",
           modelId: "deepseek-v4-flash",
+          apiFormat: undefined,
           baseURL: undefined,
           messages: [{ role: "user", content: "hello" }],
         },
@@ -162,6 +164,40 @@ describe("Tauri AI text chat runner", () => {
         baseURL: undefined,
       },
     ])
+  })
+
+  test("passes explicit chat-completions format to the native command", async () => {
+    const calls: unknown[] = []
+    const runner = createTauriAiTextStreamRunner({
+      async invoke(command, args) {
+        calls.push([command, args])
+        return "custom compatible reply"
+      },
+      fallbackRunner() {
+        throw new Error("SDK fallback should not be called")
+      },
+    })
+
+    await expect(collectText(runner({
+      ...baseRequest,
+      modelId: "local-model",
+      apiFormat: "openai-chat-completions",
+      baseURL: "http://localhost:11434/v1",
+    }))).resolves.toEqual(["custom compatible reply"])
+
+    expect(calls).toEqual([
+      [
+        AI_TAURI_TEXT_CHAT_COMMAND,
+        {
+          providerId: "openai-compatible",
+          modelId: "local-model",
+          apiFormat: "openai-chat-completions",
+          baseURL: "http://localhost:11434/v1",
+          messages: [{ role: "user", content: "hello" }],
+        },
+      ],
+    ])
+    expect(JSON.stringify(calls)).not.toContain("secret-wecode-key")
   })
 
   test("marks the runner as using the native credential boundary", () => {

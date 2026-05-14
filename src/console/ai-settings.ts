@@ -6,6 +6,7 @@ import {
 import type { AiCredentialStore } from "../ai/ai-credential-store";
 import { listAiProviders } from "../ai/ai-provider-registry";
 import { resolveAiModelRoute } from "../ai/ai-model-routing";
+import type { AiApiFormat } from "../ai/ai-model-routing";
 import type {
 	AiSettingsConfiguration,
 	AiSettingsSnapshot,
@@ -78,7 +79,7 @@ function renderAiConfigurationCard({
 	const isActive = configuration.id === activeConfigurationId;
 	const baseURLCopy = configuration.baseURL ?? "默认 provider endpoint";
 	const escapedConfigurationId = escapeHtml(configuration.id);
-	const route = resolveAiModelRoute(configuration.providerId, configuration.modelId);
+	const route = resolveAiModelRoute(configuration.providerId, configuration.modelId, configuration.apiFormat);
 	const activationAction = isActive
 		? {
 				attribute: "data-ai-configuration-deactivate",
@@ -115,6 +116,20 @@ function renderAiConfigurationCard({
 			</div>
 		</div>
 	`.trim();
+}
+
+function getAiApiFormatOptions(
+	providerId: AiSettingsSnapshot["providerId"],
+): readonly AiApiFormat[] {
+	if (providerId === "openai-compatible") {
+		return ["openai-responses", "openai-chat-completions"];
+	}
+
+	if (providerId === "opencode-go") {
+		return ["openai-chat-completions"];
+	}
+
+	return ["ai-sdk-adapter-fallback"];
 }
 
 function renderAiSettingsFormDialog({
@@ -158,11 +173,21 @@ function renderAiSettingsFormDialog({
 	const envVarCopy = provider?.credentialEnvVars.length
 		? provider.credentialEnvVars.join(" / ")
 		: "OpenAI-compatible 可以只保存本机 key，或由 endpoint 自行处理认证。";
-	const route = resolveAiModelRoute(aiSettings.providerId, aiSettings.modelId);
+	const route = resolveAiModelRoute(aiSettings.providerId, aiSettings.modelId, aiSettings.apiFormat);
 	const endpointKind = getAiConnectionEndpointKind(
 		aiSettings.providerId,
 		aiSettings.modelId,
+		aiSettings.apiFormat,
 	);
+	const apiFormatOptions = getAiApiFormatOptions(aiSettings.providerId);
+	const apiFormatSelectDisabled = apiFormatOptions.length <= 1;
+	const apiFormatOptionsMarkup = apiFormatOptions
+		.map(
+			(apiFormat) => `
+			<option value="${escapeHtml(apiFormat)}" ${apiFormat === route.apiFormat ? "selected" : ""}>${escapeHtml(apiFormat)}</option>
+		`,
+		)
+		.join("");
 	const dialogTitle =
 		aiSettingsFormMode === "edit" ? "编辑 AI 配置" : "新建 AI 配置";
 	const editingAttribute = aiSettingsEditingConfigurationId
@@ -221,8 +246,8 @@ function renderAiSettingsFormDialog({
 							<label class="pet-ai-config-form-row" for="console-ai-request-format">
 								<span class="pet-ai-config-form-row__label">请求格式</span>
 								<span class="pet-ai-config-form-row__control">
-									<select id="console-ai-request-format" class="pet-console-select" data-ai-request-format disabled>
-										<option>${escapeHtml(route.apiFormat)}</option>
+									<select id="console-ai-request-format" class="pet-console-select" data-ai-setting="apiFormat" ${apiFormatSelectDisabled ? "disabled" : ""}>
+										${apiFormatOptionsMarkup}
 									</select>
 								</span>
 							</label>
@@ -315,6 +340,7 @@ export function renderAiSettingsPanel({
 	const activeRoute = resolveAiModelRoute(
 		activeAiSettings.providerId,
 		activeAiSettings.modelId,
+		activeAiSettings.apiFormat,
 	);
 	const activeBaseURLCopy =
 		activeAiSettings.baseURL ?? "默认 provider endpoint";

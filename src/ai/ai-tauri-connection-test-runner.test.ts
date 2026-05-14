@@ -44,6 +44,7 @@ describe("Tauri AI connection test runner", () => {
         {
           providerId: "openai-compatible",
           modelId: "openai/gpt-5.5",
+          apiFormat: undefined,
           baseURL: "https://api.wecodemaster.com/v1",
         },
       ],
@@ -72,5 +73,48 @@ describe("Tauri AI connection test runner", () => {
       credentialSource: "z-pet-local-file",
       errorKind: "invalid-credential",
     })
+  })
+
+  test("passes explicit chat-completions format without passing API keys", async () => {
+    const calls: unknown[] = []
+    const runner = createTauriAiConnectionTestRunner({
+      async invoke(command, args) {
+        calls.push([command, args])
+        return {
+          ok: true,
+          providerId: "openai-compatible",
+          modelId: "local-model",
+          baseURL: "http://localhost:11434",
+          apiFormat: "openai-chat-completions",
+          endpointKind: "chat-completions",
+          credentialSource: "z-pet-local-file",
+        }
+      },
+    })
+
+    await expect(runner({
+      providerId: "openai-compatible",
+      modelId: "local-model",
+      apiFormat: "openai-chat-completions",
+      apiKey: "secret-key-that-must-stay-out-of-tauri-args",
+      baseURL: "http://localhost:11434/v1",
+    })).resolves.toMatchObject({
+      ok: true,
+      apiFormat: "openai-chat-completions",
+      endpointKind: "chat-completions",
+    })
+
+    expect(calls).toEqual([
+      [
+        AI_TAURI_TEST_CONNECTION_COMMAND,
+        {
+          providerId: "openai-compatible",
+          modelId: "local-model",
+          apiFormat: "openai-chat-completions",
+          baseURL: "http://localhost:11434/v1",
+        },
+      ],
+    ])
+    expect(JSON.stringify(calls)).not.toContain("secret-key-that-must-stay-out-of-tauri-args")
   })
 })

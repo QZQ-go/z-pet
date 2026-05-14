@@ -24,6 +24,7 @@ export type CreateTauriAiConnectionTestRunnerInput = {
 type TauriConnectionTestCommandArgs = {
   providerId: AiConnectionTestRequest["providerId"]
   modelId: string
+  apiFormat?: AiConnectionTestRequest["apiFormat"]
   baseURL?: string
 }
 
@@ -46,6 +47,7 @@ function createTauriConnectionTestCommandArgs(
   return {
     providerId: request.providerId,
     modelId: request.modelId,
+    apiFormat: request.apiFormat,
     baseURL: request.baseURL,
   }
 }
@@ -63,7 +65,7 @@ export function createTauriAiConnectionTestRunner(
       ) as AiConnectionDiagnostic
       return {
         ...diagnostic,
-        apiFormat: diagnostic.apiFormat ?? getAiConnectionApiFormat(request.providerId, request.modelId),
+        apiFormat: diagnostic.apiFormat ?? getAiConnectionApiFormat(request.providerId, request.modelId, request.apiFormat),
       }
     } catch (error) {
       return {
@@ -71,8 +73,8 @@ export function createTauriAiConnectionTestRunner(
         providerId: request.providerId,
         modelId: request.modelId,
         baseURL: redactAiConnectionBaseURL(request.baseURL),
-        apiFormat: getAiConnectionApiFormat(request.providerId, request.modelId),
-        endpointKind: getAiConnectionEndpointKind(request.providerId, request.modelId),
+        apiFormat: getAiConnectionApiFormat(request.providerId, request.modelId, request.apiFormat),
+        endpointKind: getAiConnectionEndpointKind(request.providerId, request.modelId, request.apiFormat),
         credentialSource: "z-pet-local-file",
         errorKind: isAiChatErrorKind(error) ? error : "provider-unavailable",
       }

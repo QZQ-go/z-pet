@@ -26,7 +26,7 @@ Provider catalog 是应用内置的非敏感 provider 元数据，代码位置�
 - provider id，例如 `openai`、`anthropic`、`gemini`、`openrouter`、`openai-compatible`
 - provider 展示名
 - 默认 base URL 或是否允许用户自定义 base URL
-- 默认 `apiFormat` 或可推导的请求格式，例如 `openai-responses`、`opencode-go-chat-completions`、`ai-sdk-adapter-fallback`
+- 默认 `apiFormat` 或可推导的请求格式，例如 `openai-responses`、`openai-chat-completions`、`ai-sdk-adapter-fallback`
 - 默认模型或推荐模型列表
 - 需要的 credential 类型和提示文案
 - 当前阶段是否支持聊天、流式输出、tool call、vision 等能力
@@ -50,7 +50,7 @@ App-scoped provider settings 是当前设备上的非敏感用户设置，属于
 
 这些设置不随 `.zpet` 套组导出，也不从 OpenCode 配置文件导入为运行时事实来源。未来可以提供“参考 OpenCode 填充表单”的一次性导入能力，但导入后仍由 z-pet 自己保存和展示。
 
-波次 0 后，`apiFormat` 属于 app-scoped provider settings / route diagnostic 的非敏感配置事实，不属于 credential，也不能随 `.zpet` 套组导出。
+波次 1 后，`apiFormat` 属于 app-scoped provider settings / route diagnostic 的非敏感配置事实，不属于 credential，也不能随 `.zpet` 套组导出。OpenAI-compatible 配置可以显式保存 `openai-chat-completions`，默认 WeCode 配置仍可省略该字段并由 route resolver 推导为 `openai-responses`。
 
 ### Credential-scoped Secrets
 
@@ -88,7 +88,7 @@ API key、access token、refresh token 和私有代理认证只属于 z-pet 的 
 - `providerId`
 - `modelId`
 - redacted `baseURL` 或 host
-- `apiFormat`，例如 `openai-responses`、`opencode-go-chat-completions`、`ai-sdk-adapter-fallback`
+- `apiFormat`，例如 `openai-responses`、`openai-chat-completions`、`ai-sdk-adapter-fallback`
 - endpoint 类别或路径摘要，例如 `responses`、`chat-completions`、SDK adapter
 - credential source，例如 `z-pet-local-file`、`env-var`、`missing`
 - HTTP status code 或应用错误类别
