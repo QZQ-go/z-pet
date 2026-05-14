@@ -1,0 +1,287 @@
+[data-design-drafts-root] {
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 32px;
+  padding: 32px;
+  box-sizing: border-box;
+  overflow: auto;
+  background: #f5f5f7;
+  color: #1d1d1f;
+}
+
+[data-design-drafts-header] {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+[data-design-drafts-title] {
+  margin: 0;
+  font-family: "SF Pro Display", "SF Pro Text", -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Helvetica Neue", sans-serif;
+  font-size: 40px;
+  font-weight: 600;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+}
+
+[data-design-drafts-copy] {
+  max-width: 640px;
+  margin: 0;
+  color: rgba(29, 29, 31, 0.68);
+  font-size: 17px;
+  line-height: 1.47;
+  letter-spacing: -0.01em;
+}
+
+[data-design-drafts-columns] {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 24px;
+  align-items: start;
+}
+
+[data-design-draft] {
+  --pet-design-draft-panel-fill: rgba(255, 255, 255, 0.82);
+  --pet-design-draft-panel-border: rgba(29, 29, 31, 0.08);
+  --pet-design-draft-panel-shadow: 0 10px 30px rgba(15, 23, 42, 0.06);
+  --pet-design-draft-panel-filter: none;
+  --pet-design-draft-search-fill: rgba(255, 255, 255, 0.72);
+  --pet-design-draft-search-border: rgba(29, 29, 31, 0.08);
+  --pet-design-draft-search-border-width: 1px;
+  --pet-design-draft-search-padding: 10px 12px;
+  --pet-design-draft-search-radius: 16px;
+  --pet-design-draft-grid-gap: 10px;
+  --pet-design-draft-card-fill: rgba(255, 255, 255, 0.56);
+  --pet-design-draft-card-border: rgba(29, 29, 31, 0.06);
+  --pet-design-draft-image-frame-fill:
+    radial-gradient(circle at top, rgba(0, 113, 227, 0.08), transparent 72%),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.94), rgba(248, 248, 250, 0.82));
+  --pet-design-draft-selection-fill: rgba(29, 29, 31, 0.05);
+  --pet-design-draft-selection-border: rgba(29, 29, 31, 0.12);
+  --pet-design-draft-selection-shadow: 0 0 0 1px rgba(29, 29, 31, 0.06);
+  --pet-design-draft-selected-fill: rgba(255, 255, 255, 0.66);
+  --pet-design-draft-selected-border: rgba(29, 29, 31, 0.1);
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  min-width: 0;
+  padding: 20px;
+  border: 1px solid var(--pet-design-draft-panel-border);
+  border-radius: 24px;
+  background: var(--pet-design-draft-panel-fill);
+  box-shadow: var(--pet-design-draft-panel-shadow);
+  backdrop-filter: var(--pet-design-draft-panel-filter);
+  -webkit-backdrop-filter: var(--pet-design-draft-panel-filter);
+}
+
+[data-design-draft-header] {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+[data-design-draft-title] {
+  margin: 0;
+  font-family: "SF Pro Display", "SF Pro Text", -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Helvetica Neue", sans-serif;
+  font-size: 28px;
+  font-weight: 600;
+  line-height: 1.14;
+  letter-spacing: -0.02em;
+}
+
+[data-design-draft-note] {
+  margin: 0;
+  color: rgba(29, 29, 31, 0.68);
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+[data-design-draft-helper-copy] {
+  margin: 0;
+  color: rgba(29, 29, 31, 0.68);
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+[data-design-draft-search-row] {
+  display: flex;
+  align-items: center;
+  padding: var(--pet-design-draft-search-padding);
+  border: var(--pet-design-draft-search-border-width) solid var(--pet-design-draft-search-border);
+  border-radius: var(--pet-design-draft-search-radius);
+  background: var(--pet-design-draft-search-fill);
+}
+
+[data-design-draft-search-label] {
+  width: 100%;
+  display: grid;
+  gap: 4px;
+}
+
+[data-design-draft-search-copy] {
+  color: rgba(29, 29, 31, 0.48);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+[data-design-draft-search-row]:focus-within {
+  border-color: rgba(0, 113, 227, 0.2);
+  box-shadow: 0 0 0 3px rgba(0, 113, 227, 0.08);
+}
+
+[data-design-draft-search] {
+  width: 100%;
+  border: 0;
+  outline: none;
+  background: transparent;
+  font: inherit;
+  font-size: 14px;
+  color: inherit;
+}
+
+[data-design-draft-search]::placeholder {
+  color: rgba(29, 29, 31, 0.42);
+}
+
+[data-design-draft-grid] {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--pet-design-draft-grid-gap);
+}
+
+[data-design-draft-thumbnail] {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding: 10px;
+  border: 1px solid var(--pet-design-draft-card-border);
+  border-radius: 18px;
+  background: var(--pet-design-draft-card-fill);
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 140ms ease, background-color 140ms ease, box-shadow 140ms ease, transform 140ms ease;
+}
+
+[data-design-draft-thumbnail]:hover {
+  transform: translateY(-1px);
+}
+
+[data-design-draft-thumbnail]:focus-visible {
+  outline: none;
+  border-color: rgba(0, 113, 227, 0.2);
+  box-shadow: 0 0 0 3px rgba(0, 113, 227, 0.08);
+}
+
+[data-design-draft-thumbnail-label] {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.4;
+}
+
+[data-design-draft-thumbnail-image] {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  border-radius: 14px;
+  background: var(--pet-design-draft-image-frame-fill);
+  object-fit: contain;
+  object-position: center bottom;
+}
+
+[data-design-draft-item][data-selected="true"] {
+  border-color: var(--pet-design-draft-selection-border);
+  background: var(--pet-design-draft-selection-fill);
+  box-shadow: var(--pet-design-draft-selection-shadow);
+}
+
+[data-design-draft-selected] {
+  display: grid;
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid var(--pet-design-draft-selected-border);
+  border-radius: 18px;
+  background: var(--pet-design-draft-selected-fill);
+}
+
+[data-design-draft-selected-heading] {
+  margin: 0;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: rgba(29, 29, 31, 0.48);
+}
+
+[data-design-draft-selected-image] {
+  width: min(100%, 220px);
+  aspect-ratio: 4 / 3;
+  justify-self: center;
+  border-radius: 16px;
+  background: var(--pet-design-draft-image-frame-fill);
+  object-fit: contain;
+  object-position: center bottom;
+}
+
+[data-design-draft-selected-label] {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.4;
+}
+
+[data-design-draft="floating-glass"] {
+  --pet-design-draft-panel-fill: rgba(255, 255, 255, 0.58);
+  --pet-design-draft-panel-border: rgba(255, 255, 255, 0.62);
+  --pet-design-draft-panel-shadow: 0 20px 40px rgba(15, 23, 42, 0.12);
+  --pet-design-draft-panel-filter: blur(24px) saturate(160%);
+  --pet-design-draft-search-fill: rgba(255, 255, 255, 0.4);
+  --pet-design-draft-search-border: rgba(255, 255, 255, 0.52);
+  --pet-design-draft-card-fill: rgba(255, 255, 255, 0.32);
+  --pet-design-draft-card-border: rgba(255, 255, 255, 0.5);
+  --pet-design-draft-selected-fill: rgba(255, 255, 255, 0.52);
+  --pet-design-draft-selection-fill: rgba(255, 255, 255, 0.84);
+  --pet-design-draft-selection-shadow: 0 16px 32px rgba(15, 23, 42, 0.08);
+}
+
+[data-design-draft="apple-quiet"] {
+  --pet-design-draft-search-fill: #fafafc;
+  --pet-design-draft-search-border: rgba(29, 29, 31, 0.04);
+  --pet-design-draft-search-border-width: 3px;
+  --pet-design-draft-search-padding: 8px 14px;
+  --pet-design-draft-search-radius: 11px;
+}
+
+[data-design-draft="floating-glass-quiet-search"] {
+  --pet-design-draft-panel-fill: rgba(255, 255, 255, 0.58);
+  --pet-design-draft-panel-border: rgba(255, 255, 255, 0.62);
+  --pet-design-draft-panel-shadow: 0 20px 40px rgba(15, 23, 42, 0.12);
+  --pet-design-draft-panel-filter: blur(24px) saturate(160%);
+  --pet-design-draft-search-fill: #fafafc;
+  --pet-design-draft-search-border: rgba(29, 29, 31, 0.04);
+  --pet-design-draft-search-border-width: 3px;
+  --pet-design-draft-search-padding: 8px 14px;
+  --pet-design-draft-search-radius: 11px;
+  --pet-design-draft-card-fill: rgba(255, 255, 255, 0.32);
+  --pet-design-draft-card-border: rgba(255, 255, 255, 0.5);
+  --pet-design-draft-selected-fill: rgba(255, 255, 255, 0.52);
+  --pet-design-draft-selection-fill: rgba(255, 255, 255, 0.84);
+  --pet-design-draft-selection-shadow: 0 16px 32px rgba(15, 23, 42, 0.08);
+}
+
+@media (max-width: 720px) {
+  [data-design-drafts-root] {
+    gap: 24px;
+    padding: 24px;
+  }
+
+  [data-design-drafts-title] {
+    font-size: 32px;
+  }
+}
+

@@ -3,7 +3,7 @@
 > 状态：done
 > 维护人：qzq
 > 最后更新：2026-05-14
-> 更新触发：控制台移除节奏控制 section，代码地图同步删除 parameters 面板职责
+> 更新触发：全局样式拆分为聚合入口与 surface / domain 样式分片
 
 ## 目标
 
@@ -22,7 +22,7 @@
 - `src/bootstrap/playground-view.ts`：浏览器 playground / design drafts 启动入口
 - `src/bootstrap/bootstrap-timeout.ts` 与 `src/bootstrap/default-pet-context.ts`：共享启动辅助
 
-`src/styles.css` 仍是全局样式事实来源。样式边界尚未独立目录化，但这不是当前组织问题；除非后续样式体量或 surface 隔离需求明显增长，否则可以继续保留在根目录。
+`src/styles.css` 是全局样式聚合入口，只通过 `@import` 按 cascade 顺序引入 `src/styles/` 下的样式分片。实际样式按基础、主桌宠 stage、控制台、action editor、图库、playground、聊天、响应式覆盖与 motion keyframes 等 surface / domain 边界放在 `src/styles/*.css`。新增样式应优先进入对应分片；只有需要改变全局加载顺序或新增新的顶层样式边界时，才修改聚合入口。
 
 当前 `src/` 的主要职责目录如下：
 

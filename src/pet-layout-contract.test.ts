@@ -1,9 +1,9 @@
-import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { createPetStageVisualSnapshot } from './asset-store/pet-appearance';
 import { renderPetStage } from './runtime/pet-stage';
+import { readStylesheet } from './stylesheet-test-helper';
 
-const styles = readFileSync(new URL('./styles.css', import.meta.url), 'utf8');
+const styles = readStylesheet(new URL('./styles.css', import.meta.url));
 
 describe('pet layout contract', () => {
   it('renders explicit subject-frame dimensions alongside the current scale', () => {

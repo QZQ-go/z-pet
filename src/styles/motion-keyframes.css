@@ -1,0 +1,300 @@
+@keyframes pet-action-review-bob-loop {
+	0%,
+	100% {
+		transform: translateY(0);
+	}
+
+	50% {
+		transform: translateY(-10px);
+	}
+}
+
+@keyframes pet-action-review-bob-once {
+	0% {
+		transform: translateY(12px);
+	}
+
+	55% {
+		transform: translateY(-8px);
+	}
+
+	100% {
+		transform: translateY(0);
+	}
+}
+
+@keyframes pet-action-review-scale-loop {
+	0%,
+	100% {
+		transform: scale(1);
+	}
+
+	50% {
+		transform: scale(1.06);
+	}
+}
+
+@keyframes pet-action-review-scale-once {
+	0% {
+		transform: scale(0.94);
+	}
+
+	60% {
+		transform: scale(1.08);
+	}
+
+	100% {
+		transform: scale(1);
+	}
+}
+
+@keyframes pet-action-review-tilt-loop {
+	0%,
+	100% {
+		transform: rotate(-1.5deg);
+	}
+
+	50% {
+		transform: rotate(1.75deg);
+	}
+}
+
+@keyframes pet-action-review-tilt-once {
+	0% {
+		transform: rotate(0deg);
+	}
+
+	40% {
+		transform: rotate(-4deg);
+	}
+
+	100% {
+		transform: rotate(0deg);
+	}
+}
+
+@keyframes pet-action-review-overshoot-loop {
+	0%,
+	100% {
+		transform: translateY(0) scale(1);
+	}
+
+	35% {
+		transform: translateY(-18px) scale(1.03);
+	}
+
+	60% {
+		transform: translateY(4px) scale(0.985);
+	}
+}
+
+@keyframes pet-action-review-overshoot-once {
+	0% {
+		transform: translateY(16px) scale(0.94);
+	}
+
+	42% {
+		transform: translateY(-26px) scale(1.05);
+	}
+
+	72% {
+		transform: translateY(8px) scale(0.985);
+	}
+
+	100% {
+		transform: translateY(0) scale(1);
+		rotate: 0deg;
+	}
+}
+
+@keyframes pet-action-review-freeze-loop {
+	0%,
+	36% {
+		transform: translateY(0);
+		filter: saturate(0.94);
+	}
+
+	52% {
+		transform: translateY(-8px);
+		filter: saturate(1.08);
+	}
+
+	82%,
+	100% {
+		transform: translateY(0);
+		filter: saturate(1);
+	}
+}
+
+@keyframes pet-action-review-freeze-once {
+	0%,
+	32% {
+		transform: translateY(0);
+		filter: saturate(0.9);
+	}
+
+	55% {
+		transform: translateY(-10px);
+		filter: saturate(1.12);
+	}
+
+	82%,
+	100% {
+		transform: translateY(0);
+		filter: saturate(1);
+	}
+}
+
+@keyframes pet-action-review-peek-loop {
+	0%,
+	100% {
+		clip-path: inset(0 0 0 0 round 18px);
+		transform: translateX(0);
+	}
+
+	35% {
+		clip-path: inset(0 16% 0 0 round 18px);
+		transform: translateX(12px);
+	}
+
+	65% {
+		clip-path: inset(0 0 0 10% round 18px);
+		transform: translateX(-8px);
+	}
+}
+
+@keyframes pet-action-review-peek-once {
+	0% {
+		clip-path: inset(0 32% 0 0 round 18px);
+		transform: translateX(18px);
+	}
+
+	55% {
+		clip-path: inset(0 0 0 0 round 18px);
+		transform: translateX(0);
+	}
+
+	100% {
+		clip-path: inset(0 0 0 0 round 18px);
+		transform: translateX(0);
+	}
+}
+
+@keyframes pet-action-review-opacity-loop {
+	0%,
+	100% {
+		opacity: 1;
+		filter: saturate(1) brightness(1);
+	}
+
+	50% {
+		opacity: 0.72;
+		filter: saturate(0.88) brightness(1.08);
+	}
+}
+
+@keyframes pet-action-review-opacity-once {
+	0% {
+		opacity: 0.42;
+		filter: saturate(0.82) brightness(1.06);
+	}
+
+	100% {
+		opacity: 1;
+		filter: saturate(1) brightness(1);
+	}
+}
+
+@keyframes pet-action-review-alert-loop {
+	0%,
+	100% {
+		transform: translateY(0) scale(1);
+	}
+
+	18% {
+		transform: translateY(-18px) scale(1.08);
+	}
+
+	42% {
+		transform: translateY(2px) scale(0.98);
+	}
+}
+
+@keyframes pet-action-review-alert-once {
+	0% {
+		transform: translateY(16px) scale(0.92);
+	}
+
+	38% {
+		transform: translateY(-28px) scale(1.1);
+	}
+
+	72% {
+		transform: translateY(4px) scale(0.985);
+	}
+
+	100% {
+		transform: translateY(0) scale(1);
+		rotate: 0deg;
+	}
+}
+
+@keyframes pet-action-review-alert-halo {
+	0%,
+	100% {
+		opacity: 0.32;
+		transform: scale(0.92);
+	}
+
+	25% {
+		opacity: 0.8;
+		transform: scale(1.08);
+	}
+}
+
+@keyframes pet-resize-frame-exit {
+  0% {
+    opacity: 1;
+    transform: scale(1);
+  }
+
+  100% {
+    opacity: 0;
+    transform: scale(1.045);
+  }
+}
+
+@keyframes pet-resize-handle-exit {
+  0% {
+    opacity: 1;
+    transform: scale(1);
+  }
+
+  100% {
+    opacity: 0;
+    transform: scale(1.12);
+  }
+}
+
+@keyframes pet-breathe {
+  0%,
+  100% {
+    transform: scaleX(1) scaleY(1);
+  }
+
+  50% {
+    transform: scaleX(1.02) scaleY(0.985);
+  }
+}
+
+@keyframes pet-sway {
+  0%,
+  100% {
+    rotate: -1deg;
+  }
+
+  50% {
+    rotate: 1deg;
+  }
+}
+

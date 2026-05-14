@@ -1,4 +1,3 @@
-import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
 	PET_ACTION_EFFECT_PRESET_SEMANTICS,
@@ -7,8 +6,9 @@ import {
 	UNSAFE_RUNTIME_ONCE_EFFECT_PRESETS,
 } from './runtime/pet-motion-contract';
 import { PET_ACTION_REVIEW_CANONICAL_ITEMS } from './playground/pet-playground-action-review-model';
+import { readStylesheet } from './stylesheet-test-helper';
 
-const styles = readFileSync(new URL('./styles.css', import.meta.url), 'utf8');
+const styles = readStylesheet(new URL('./styles.css', import.meta.url));
 
 const runtimeOnceActionPresets = Array.from(new Set(
 	PET_ACTION_REVIEW_CANONICAL_ITEMS
