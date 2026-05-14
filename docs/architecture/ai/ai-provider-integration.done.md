@@ -2,7 +2,7 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-04-30
+> 最后更新：2026-05-14
 > 更新触发：新增或移除 LLM provider、切换 AI SDK / provider SDK、模型元数据结构变化、聊天流式协议或工具调用能力变化
 
 ## 职责
@@ -22,6 +22,7 @@
 3. 默认 provider 集合至少覆盖：OpenAI、Anthropic、Google Gemini、OpenRouter、OpenAI-compatible endpoint。
 4. 模型、上下文长度、输出长度、是否支持 tool call / reasoning / vision 等能力通过 metadata 进入 gateway，而不是散落在 UI 判断里。
 5. Provider-specific 差异只允许存在于 gateway 内部的 adapter / transform 层。
+6. Provider / model 路由必须显式解析出 `apiFormat`，当前稳定格式为 `openai-responses`、`opencode-go-chat-completions` 和 `ai-sdk-adapter-fallback`；请求构造、stream 解析、tool schema 与连接诊断应优先基于 `apiFormat` 判断，而不是继续把协议差异隐含在 provider id、model id 或 baseURL 特例中。
 
 第一阶段默认仍以 text streaming chat 为基础能力。OpenAI-compatible / WeCode Responses API 与 OpenCode Go chat-completions 路径已经启用低风险 `suggest_pet_action` tool calling 切片；如果 endpoint 或模型不支持 `tools` 参数，native command 会降级重试无工具请求，让基础文本聊天继续工作，但不会再通过扫描 assistant 普通文本生成情绪或动作建议。tool call、reasoning、vision、audio、PDF 等更完整模型能力可以进入 metadata，但不能让下游依赖 provider 私有工具协议；启用的 tool call 也只能在 AI Gateway 内部转换为 provider-neutral 的应用级事件或 `PetActionIntent`。
 
@@ -29,7 +30,7 @@
 
 ## 默认 WeCode / OpenAI-compatible 配置
 
-当前默认聊天连接复用现有 `openai-compatible` provider 配置，不新增 `wecode` provider id。默认 base URL 是 `https://api.wecodemaster.com/v1`，默认应用内模型引用是 `openai/gpt-5.5`；按 WeCode / OpenAI-compatible 实际链路请求时，Rust command 会调用 OpenAI Responses API `/v1/responses`，并把 wire model 规范化为模型自身 ID（例如 `gpt-5.5`）。
+当前默认聊天连接复用现有 `openai-compatible` provider 配置，不新增 `wecode` provider id。默认 base URL 是 `https://api.wecodemaster.com/v1`，默认应用内模型引用是 `openai/gpt-5.5`；`resolveAiModelRoute` 会把这条默认路线解析为 `apiFormat: openai-responses`，Rust command 按该格式请求 OpenAI Responses API `/v1/responses`，并把 wire model 规范化为模型自身 ID（例如 `gpt-5.5`）。
 
 这只是 `z-pet` 内置的 OpenAI-compatible 默认值。凭据仍走 `AI Credential Boundary`：默认 Tauri 原生聊天路径优先从本机 `~/.zpet/credentials.json` 读取用户在应用内保存的凭据。OpenCode 只作为 provider 管理分层的参考，不作为 z-pet 的运行时配置或凭据来源；如果未来要借鉴 OpenCode 配置，也只能作为用户显式触发的一次性导入。
 
@@ -114,7 +115,15 @@ WeCode / OpenCode 默认连接也应作为 `openai-compatible` 的一组默认�
 
 如果某个 provider 不在内置集合中，优先让用户配置 OpenAI-compatible endpoint，而不是立即引入新的私有协议。
 
-当前代码位置：`src/ai/ai-tauri-text-chat-runner.ts` 和 `src-tauri/src/commands/ai.rs`。默认 runner 对 OpenAI-compatible 与 OpenCode Go 聊天调用 Tauri command；Rust 侧按 WeCode / OpenAI-compatible 链路使用 OpenAI Responses API `/v1/responses`，请求体使用 `input`、`reasoning`、`tools`、`store` 与 `stream`，并在 `tools` 不被 endpoint 支持时重试无工具请求；OpenCode Go 的已知 OpenAI-compatible chat-completions 模型（包括 `deepseek-v4-flash`）使用 `/chat/completions` 的 function tool schema，并解析 `message.tool_calls` 为内部动作建议。其他 provider 仍可通过 `src/ai/ai-sdk-text-stream-runner.ts` 作为兼容 fallback，按 provider 动态 import 对应 SDK 包。
+当前路由层已经把协议覆盖显式命名为 `AiApiFormat`。波次 0 的稳定格式覆盖为：
+
+- `openai-responses`：默认 WeCode / OpenAI-compatible 路线，Tauri native command 请求 `/v1/responses`
+- `opencode-go-chat-completions`：OpenCode Go 已知 OpenAI-compatible 模型路线，Tauri native command 请求 `/chat/completions`
+- `ai-sdk-adapter-fallback`：OpenAI、Anthropic、Gemini、OpenRouter 与部分 OpenCode Go SDK 模型仍通过 AI SDK provider adapter 兼容发起
+
+`apiFormat` 是运行时协议选择依据；provider id 继续表达服务商或兼容入口，不能单独承担请求格式判断。
+
+当前代码位置：`src/ai/ai-tauri-text-chat-runner.ts` 和 `src-tauri/src/commands/ai.rs`。默认 runner 根据 `resolveAiModelRoute` 返回的 `apiFormat` 选择 native endpoint 或 SDK fallback；默认 WeCode / OpenAI-compatible 路线使用 OpenAI Responses API `/v1/responses`，请求体使用 `input`、`reasoning`、`tools`、`store` 与 `stream`，并在 `tools` 不被 endpoint 支持时重试无工具请求；OpenCode Go 的已知 chat-completions 模型（包括 `deepseek-v4-flash`）使用 `/chat/completions` 的 function tool schema，并解析 `message.tool_calls` 为内部动作建议。其他 provider 仍可通过 `src/ai/ai-sdk-text-stream-runner.ts` 作为兼容 fallback，按 provider 动态 import 对应 SDK 包。
 
 ### Provider Transform
 
@@ -136,9 +145,9 @@ Transform 只能输出 gateway 内部统一事件，不应把 provider 原始响
 
 1. 聊天入口提交用户消息、provider id、model id、suite id 和可选 baseURL。
 2. AI Gateway 从本机 credential 边界读取 provider key 或连接信息。
-3. Provider Registry 校验 provider，并把 provider / model 交给 adapter。
-4. Provider Adapter 对默认 OpenAI-compatible 聊天调用 Tauri command，由 Rust 从 `~/.zpet/credentials.json` 读取 key，并按 OpenAI Responses API `/v1/responses` 发起 provider 请求；其他 provider 可走 SDK fallback。
-5. Provider Transform 把 Tauri command / SDK / provider 响应转成 gateway 内部统一 stream；OpenAI-compatible / WeCode 的 `suggest_pet_action` tool call 会先被规范化为动作建议 chunk。
+3. Provider Registry 校验 provider，并把 provider / model / baseURL 交给 route resolver。
+4. Route resolver 返回包含 `apiFormat` 的 model route；Provider Adapter 或 Tauri native command 根据 `apiFormat` 选择 `/v1/responses`、`/chat/completions` 或 SDK fallback。
+5. Provider Transform 把 Tauri command / SDK / provider 响应转成 gateway 内部统一 stream；tool call 会先按当前 `apiFormat` 解析，再规范化为动作建议 chunk。
 6. AI Gateway 输出应用级 chat event，交给聊天 UI 消费。
 
 接入 suite-scoped persona / prompt 时，应把它作为 Gateway 入参或上游上下文装配步骤加入，不应让 provider adapter 直接读取套组数据；具体 provider / model / baseURL 仍来自 app-scoped settings。

@@ -5,6 +5,7 @@ import {
   type AiConnectionDiagnostic,
   type AiConnectionTestRequest,
   type AiConnectionTestRunner,
+  getAiConnectionApiFormat,
   getAiConnectionEndpointKind,
   redactAiConnectionBaseURL,
 } from "./ai-connection-diagnostic"
@@ -56,16 +57,21 @@ export function createTauriAiConnectionTestRunner(
 
   return async function runTauriConnectionTest(request) {
     try {
-      return await invoke(
+      const diagnostic = await invoke(
         AI_TAURI_TEST_CONNECTION_COMMAND,
         createTauriConnectionTestCommandArgs(request),
       ) as AiConnectionDiagnostic
+      return {
+        ...diagnostic,
+        apiFormat: diagnostic.apiFormat ?? getAiConnectionApiFormat(request.providerId, request.modelId),
+      }
     } catch (error) {
       return {
         ok: false,
         providerId: request.providerId,
         modelId: request.modelId,
         baseURL: redactAiConnectionBaseURL(request.baseURL),
+        apiFormat: getAiConnectionApiFormat(request.providerId, request.modelId),
         endpointKind: getAiConnectionEndpointKind(request.providerId, request.modelId),
         credentialSource: "z-pet-local-file",
         errorKind: isAiChatErrorKind(error) ? error : "provider-unavailable",

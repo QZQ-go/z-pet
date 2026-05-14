@@ -1,5 +1,5 @@
 import type { AiChatErrorKind } from "./ai-chat-events"
-import { resolveAiModelRoute } from "./ai-model-routing"
+import { type AiApiFormat, resolveAiModelRoute } from "./ai-model-routing"
 import type { AiTextStreamProviderId } from "./ai-provider-registry"
 
 export type AiConnectionEndpointKind = "responses" | "chat-completions" | "messages" | "sdk-adapter"
@@ -11,6 +11,7 @@ export type AiConnectionDiagnostic = {
   providerId: AiTextStreamProviderId
   modelId: string
   baseURL?: string
+  apiFormat: AiApiFormat
   endpointKind: AiConnectionEndpointKind
   credentialSource: AiConnectionCredentialSource
   statusCode?: number
@@ -33,6 +34,13 @@ export function getAiConnectionEndpointKind(
   modelId: string,
 ): AiConnectionEndpointKind {
   return resolveAiModelRoute(providerId, modelId).endpointKind
+}
+
+export function getAiConnectionApiFormat(
+  providerId: AiTextStreamProviderId,
+  modelId: string,
+): AiApiFormat {
+  return resolveAiModelRoute(providerId, modelId).apiFormat
 }
 
 export function redactAiConnectionBaseURL(baseURL: string | undefined): string | undefined {

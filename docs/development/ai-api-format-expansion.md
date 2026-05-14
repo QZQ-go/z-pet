@@ -2,7 +2,7 @@
 
 > 类型：development task plan
 > 创建日期：2026-05-14
-> 状态：planned
+> 状态：wave 0 done; wave 1 planned
 > 参考项目：`/Users/qzq/Project/BitFun`
 
 ## 背景
@@ -54,6 +54,8 @@ BitFun 的 AI adapter 已经把 provider 品牌和 API 请求格式拆开。它�
 
 ## 波次 0：现状盘点与格式抽象
 
+状态：已完成（2026-05-14）。
+
 目标：
 
 - 保留现有行为不变
@@ -67,16 +69,26 @@ BitFun 的 AI adapter 已经把 provider 品牌和 API 请求格式拆开。它�
 - 文档化当前格式覆盖：Responses、OpenCode Go chat-completions、SDK adapter fallback
 - 增加测试固定当前默认 WeCode 仍走 `/responses`
 
+落地结果：
+
+- `src/ai/ai-model-routing.ts` 已新增 `AiApiFormat`
+- 当前稳定覆盖为 `openai-responses`、`opencode-go-chat-completions`、`ai-sdk-adapter-fallback`
+- `AiModelRoute` 和 `AiConnectionDiagnostic` 都显式携带 `apiFormat`
+- 默认 WeCode / OpenAI-compatible 仍解析为 `openai-responses` 并走 `/responses`
+- OpenCode Go 已知 OpenAI-compatible 模型仍解析为 `opencode-go-chat-completions` 并走 `/chat/completions`
+- 连接测试分派以 `apiFormat` 为依据；`endpointKind` 保留为 UI / 诊断中的 endpoint 摘要
+
 验收：
 
-- `npm test`
-- `npm run build`
-- 默认 AI 设置和连接测试行为不变
+- `npm test` 已通过（2026-05-14）
+- `npm run build` 已通过（2026-05-14）
+- `cargo test` 已通过（2026-05-14，覆盖本轮 Rust diagnostic 字段更新）
+- 默认 AI 设置和连接测试行为保持不变
 
 完成后回填：
 
-- `docs/architecture/ai/ai-provider-integration.done.md`
-- `docs/architecture/ai/ai-provider-configuration.done.md`
+- `docs/architecture/ai/ai-provider-integration.done.md` 已回填
+- `docs/architecture/ai/ai-provider-configuration.done.md` 已回填
 
 ## 波次 1：把 chat-completions 正式化
 

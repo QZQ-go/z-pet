@@ -30,7 +30,8 @@ describe("console AI settings state", () => {
 			providerId: nextFormDraft.providerId,
 			modelId: nextFormDraft.modelId,
 			baseURL: "https://example.test/v1",
-			endpointKind: "chat-completions",
+			apiFormat: "openai-responses",
+			endpointKind: "responses",
 			credentialSource: "stored",
 		};
 

@@ -159,6 +159,7 @@ pub(crate) struct AiConnectionDiagnostic {
     provider_id: String,
     model_id: String,
     base_url: Option<String>,
+    api_format: String,
     endpoint_kind: String,
     credential_source: String,
     status_code: Option<u16>,
@@ -571,6 +572,11 @@ pub(crate) async fn ai_test_connection(
     } else {
         "responses"
     };
+    let api_format = if provider_id == "opencode-go" {
+        "opencode-go-chat-completions"
+    } else {
+        "openai-responses"
+    };
     let redacted_base_url = if provider_id == "opencode-go" {
         redact_opencode_go_base_url()
     } else {
@@ -583,6 +589,7 @@ pub(crate) async fn ai_test_connection(
             provider_id,
             model_id,
             base_url: redacted_base_url,
+            api_format: "ai-sdk-adapter-fallback".to_string(),
             endpoint_kind: "sdk-adapter".to_string(),
             credential_source: "missing".to_string(),
             status_code: None,
@@ -596,6 +603,7 @@ pub(crate) async fn ai_test_connection(
             provider_id,
             model_id,
             base_url: redacted_base_url,
+            api_format: api_format.to_string(),
             endpoint_kind: endpoint_kind.to_string(),
             credential_source: "z-pet-local-file".to_string(),
             status_code: None,
@@ -613,6 +621,7 @@ pub(crate) async fn ai_test_connection(
             provider_id,
             model_id,
             base_url: redacted_base_url,
+            api_format: api_format.to_string(),
             endpoint_kind: endpoint_kind.to_string(),
             credential_source: "missing".to_string(),
             status_code: None,
@@ -655,6 +664,7 @@ async fn test_opencode_go_connection_at_base_url(
                 provider_id,
                 model_id,
                 base_url: redacted_base_url.clone(),
+                api_format: "opencode-go-chat-completions".to_string(),
                 endpoint_kind: "chat-completions".to_string(),
                 credential_source: "z-pet-local-file".to_string(),
                 status_code: None,
@@ -688,6 +698,7 @@ async fn test_opencode_go_connection_at_base_url(
                 provider_id,
                 model_id,
                 base_url: redacted_base_url.clone(),
+                api_format: "opencode-go-chat-completions".to_string(),
                 endpoint_kind: "chat-completions".to_string(),
                 credential_source: "z-pet-local-file".to_string(),
                 status_code: None,
@@ -703,6 +714,7 @@ async fn test_opencode_go_connection_at_base_url(
             provider_id,
             model_id,
             base_url: redacted_base_url.clone(),
+            api_format: "opencode-go-chat-completions".to_string(),
             endpoint_kind: "chat-completions".to_string(),
             credential_source: "z-pet-local-file".to_string(),
             status_code: Some(status.as_u16()),
@@ -716,6 +728,7 @@ async fn test_opencode_go_connection_at_base_url(
         provider_id,
         model_id,
         base_url: redacted_base_url.clone(),
+        api_format: "opencode-go-chat-completions".to_string(),
         endpoint_kind: "chat-completions".to_string(),
         credential_source: "z-pet-local-file".to_string(),
         status_code: Some(status.as_u16()),
@@ -745,6 +758,7 @@ async fn test_openai_compatible_connection(
                 provider_id,
                 model_id,
                 base_url: redact_ai_connection_base_url(base_url),
+                api_format: "openai-responses".to_string(),
                 endpoint_kind: "responses".to_string(),
                 credential_source: "z-pet-local-file".to_string(),
                 status_code: None,
@@ -780,6 +794,7 @@ async fn test_openai_compatible_connection(
                     provider_id,
                     model_id,
                     base_url: redact_ai_connection_base_url(base_url),
+                    api_format: "openai-responses".to_string(),
                     endpoint_kind: "responses".to_string(),
                     credential_source: "z-pet-local-file".to_string(),
                     status_code: None,
@@ -795,6 +810,7 @@ async fn test_openai_compatible_connection(
                 provider_id,
                 model_id,
                 base_url: redact_ai_connection_base_url(base_url),
+                api_format: "openai-responses".to_string(),
                 endpoint_kind: "responses".to_string(),
                 credential_source: "z-pet-local-file".to_string(),
                 status_code: Some(status.as_u16()),
@@ -817,6 +833,7 @@ async fn test_openai_compatible_connection(
         provider_id,
         model_id,
         base_url: redact_ai_connection_base_url(base_url),
+        api_format: "openai-responses".to_string(),
         endpoint_kind: "responses".to_string(),
         credential_source: "z-pet-local-file".to_string(),
         status_code: last_status_code,
@@ -2076,6 +2093,7 @@ mod tests {
 
         assert!(diagnostic.ok);
         assert_eq!(diagnostic.provider_id, "opencode-go");
+        assert_eq!(diagnostic.api_format, "opencode-go-chat-completions");
         assert_eq!(diagnostic.endpoint_kind, "chat-completions");
         assert_eq!(diagnostic.credential_source, "z-pet-local-file");
         assert!(diagnostic
@@ -2119,6 +2137,7 @@ mod tests {
         ));
 
         assert!(diagnostic.ok);
+        assert_eq!(diagnostic.api_format, "openai-responses");
         let request = request_receiver.recv().expect("request should be captured");
         assert_eq!(request.path, "/v1/responses");
         assert!(request.headers.contains("user-agent: z-pet/0.1.0"));

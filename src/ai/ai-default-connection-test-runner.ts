@@ -16,6 +16,10 @@ export function createDefaultAiConnectionTestRunner(
 
   return (request) => {
     const route = resolveAiModelRoute(request.providerId, request.modelId)
-    return route.usesNativeCredentialBoundary ? nativeRunner(request) : sdkRunner(request)
+    if (route.apiFormat === "openai-responses" || route.apiFormat === "opencode-go-chat-completions") {
+      return nativeRunner(request)
+    }
+
+    return sdkRunner(request)
   }
 }

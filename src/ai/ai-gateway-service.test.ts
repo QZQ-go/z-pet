@@ -271,6 +271,7 @@ describe("AI Gateway service", () => {
           ok: true,
           providerId: request.providerId,
           modelId: request.modelId,
+          apiFormat: "ai-sdk-adapter-fallback",
           endpointKind: "sdk-adapter",
           credentialSource: "stored",
         })
@@ -284,6 +285,7 @@ describe("AI Gateway service", () => {
       ok: false,
       providerId: "anthropic",
       modelId: "claude-sonnet-4-5",
+      apiFormat: "ai-sdk-adapter-fallback",
       endpointKind: "sdk-adapter",
       credentialSource: "missing",
       errorKind: "missing-credential",
@@ -308,6 +310,7 @@ describe("AI Gateway service", () => {
           providerId: request.providerId,
           modelId: request.modelId,
           baseURL: "https://api.wecodemaster.com",
+          apiFormat: "openai-responses",
           endpointKind: "responses",
           credentialSource: "z-pet-local-file",
         })
@@ -323,6 +326,7 @@ describe("AI Gateway service", () => {
       providerId: "openai-compatible",
       modelId: "openai/gpt-5.5",
       baseURL: "https://api.wecodemaster.com",
+      apiFormat: "openai-responses",
       endpointKind: "responses",
       credentialSource: "z-pet-local-file",
     })

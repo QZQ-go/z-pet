@@ -2,6 +2,7 @@ import type { AiChatEvent } from "./ai-chat-events"
 import {
   type AiConnectionDiagnostic,
   type AiConnectionTestRunner,
+  getAiConnectionApiFormat,
   getAiConnectionEndpointKind,
   redactAiConnectionBaseURL,
 } from "./ai-connection-diagnostic"
@@ -82,6 +83,7 @@ export function createAiGatewayService(input: CreateAiGatewayServiceInput): AiGa
           providerId: connectionInput.providerId,
           modelId: connectionInput.modelId,
           baseURL: redactAiConnectionBaseURL(connectionInput.baseURL),
+          apiFormat: getAiConnectionApiFormat(connectionInput.providerId, connectionInput.modelId),
           endpointKind: getAiConnectionEndpointKind(connectionInput.providerId, connectionInput.modelId),
           credentialSource: "missing",
           errorKind: credential.error,

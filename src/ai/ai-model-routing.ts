@@ -11,9 +11,15 @@ export type AiProviderTransport =
   | "sdk-openai-compatible"
   | "sdk-alibaba"
 
+export type AiApiFormat =
+  | "openai-responses"
+  | "opencode-go-chat-completions"
+  | "ai-sdk-adapter-fallback"
+
 export type AiModelRoute = {
   providerId: AiTextStreamProviderId
   modelId: string
+  apiFormat: AiApiFormat
   transport: AiProviderTransport
   endpointKind: AiConnectionEndpointKind
   toolCalls: boolean
@@ -50,49 +56,50 @@ export function resolveAiModelRoute(
   modelId: string,
 ): AiModelRoute {
   if (providerId === "openai") {
-    return createAiModelRoute(providerId, modelId, "sdk-openai", "sdk-adapter", false)
+    return createAiModelRoute(providerId, modelId, "ai-sdk-adapter-fallback", "sdk-openai", "sdk-adapter", false)
   }
 
   if (providerId === "anthropic") {
-    return createAiModelRoute(providerId, modelId, "sdk-anthropic", "sdk-adapter", false)
+    return createAiModelRoute(providerId, modelId, "ai-sdk-adapter-fallback", "sdk-anthropic", "sdk-adapter", false)
   }
 
   if (providerId === "gemini") {
-    return createAiModelRoute(providerId, modelId, "sdk-google", "sdk-adapter", false)
+    return createAiModelRoute(providerId, modelId, "ai-sdk-adapter-fallback", "sdk-google", "sdk-adapter", false)
   }
 
   if (providerId === "openrouter") {
-    return createAiModelRoute(providerId, modelId, "sdk-openrouter", "sdk-adapter", false)
+    return createAiModelRoute(providerId, modelId, "ai-sdk-adapter-fallback", "sdk-openrouter", "sdk-adapter", false)
   }
 
   if (providerId === "openai-compatible") {
-    return createAiModelRoute(providerId, modelId, "native-openai-responses", "responses", true)
+    return createAiModelRoute(providerId, modelId, "openai-responses", "native-openai-responses", "responses", true)
   }
 
   const normalizedModelId = modelId.trim().toLowerCase()
 
   if (OPENCODE_GO_ANTHROPIC_MODELS.has(normalizedModelId)) {
-    return createAiModelRoute(providerId, modelId, "sdk-anthropic", "messages", false)
+    return createAiModelRoute(providerId, modelId, "ai-sdk-adapter-fallback", "sdk-anthropic", "messages", false)
   }
 
   if (OPENCODE_GO_ALIBABA_MODELS.has(normalizedModelId)) {
-    return createAiModelRoute(providerId, modelId, "sdk-alibaba", "chat-completions", false)
+    return createAiModelRoute(providerId, modelId, "ai-sdk-adapter-fallback", "sdk-alibaba", "chat-completions", false)
   }
 
   if (OPENCODE_GO_OPENAI_COMPATIBLE_MODELS.has(normalizedModelId)) {
-    return createAiModelRoute(providerId, modelId, "native-openai-chat-completions", "chat-completions", true)
+    return createAiModelRoute(providerId, modelId, "opencode-go-chat-completions", "native-openai-chat-completions", "chat-completions", true)
   }
 
   if (normalizedModelId.length > 0) {
-    return createAiModelRoute(providerId, modelId, "native-openai-chat-completions", "chat-completions", false)
+    return createAiModelRoute(providerId, modelId, "opencode-go-chat-completions", "native-openai-chat-completions", "chat-completions", false)
   }
 
-  return createAiModelRoute(providerId, modelId, "sdk-openai-compatible", "chat-completions", false)
+  return createAiModelRoute(providerId, modelId, "ai-sdk-adapter-fallback", "sdk-openai-compatible", "chat-completions", false)
 }
 
 function createAiModelRoute(
   providerId: AiTextStreamProviderId,
   modelId: string,
+  apiFormat: AiApiFormat,
   transport: AiProviderTransport,
   endpointKind: AiConnectionEndpointKind,
   toolCalls: boolean,
@@ -100,6 +107,7 @@ function createAiModelRoute(
   return {
     providerId,
     modelId,
+    apiFormat,
     transport,
     endpointKind,
     toolCalls,

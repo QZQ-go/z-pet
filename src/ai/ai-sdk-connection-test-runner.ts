@@ -1,5 +1,5 @@
 import type { AiConnectionDiagnostic, AiConnectionTestRunner } from "./ai-connection-diagnostic"
-import { getAiConnectionEndpointKind, redactAiConnectionBaseURL } from "./ai-connection-diagnostic"
+import { getAiConnectionApiFormat, getAiConnectionEndpointKind, redactAiConnectionBaseURL } from "./ai-connection-diagnostic"
 import { type AiTextStreamRunner, AiTextStreamError } from "./ai-gateway"
 import { createDefaultAiSdkTextStreamRunner } from "./ai-sdk-text-stream-runner"
 
@@ -67,6 +67,7 @@ export function createAiSdkConnectionTestRunner(
         providerId: request.providerId,
         modelId: request.modelId,
         baseURL: redactAiConnectionBaseURL(request.baseURL),
+        apiFormat: getAiConnectionApiFormat(request.providerId, request.modelId),
         endpointKind: getAiConnectionEndpointKind(request.providerId, request.modelId),
         credentialSource: "stored",
       }
@@ -76,6 +77,7 @@ export function createAiSdkConnectionTestRunner(
         providerId: request.providerId,
         modelId: request.modelId,
         baseURL: redactAiConnectionBaseURL(request.baseURL),
+        apiFormat: getAiConnectionApiFormat(request.providerId, request.modelId),
         endpointKind: getAiConnectionEndpointKind(request.providerId, request.modelId),
         credentialSource: "stored",
         statusCode: getProviderErrorStatusCode(error),

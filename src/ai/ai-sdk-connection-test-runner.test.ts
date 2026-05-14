@@ -22,6 +22,7 @@ describe("AI SDK connection test runner", () => {
       ok: true,
       providerId: "opencode-go",
       modelId: "qwen3.6-plus",
+      apiFormat: "ai-sdk-adapter-fallback",
       endpointKind: "chat-completions",
       credentialSource: "stored",
     })
@@ -41,6 +42,7 @@ describe("AI SDK connection test runner", () => {
       ok: false,
       providerId: "opencode-go",
       modelId: "minimax-m2.7",
+      apiFormat: "ai-sdk-adapter-fallback",
       endpointKind: "messages",
       credentialSource: "stored",
       errorKind: "rate-limited",

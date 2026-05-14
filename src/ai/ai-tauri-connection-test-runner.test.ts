@@ -16,6 +16,7 @@ describe("Tauri AI connection test runner", () => {
           providerId: "openai-compatible",
           modelId: "openai/gpt-5.5",
           baseURL: "https://api.wecodemaster.com",
+          apiFormat: "openai-responses",
           endpointKind: "responses",
           credentialSource: "z-pet-local-file",
         }
@@ -32,6 +33,7 @@ describe("Tauri AI connection test runner", () => {
       providerId: "openai-compatible",
       modelId: "openai/gpt-5.5",
       baseURL: "https://api.wecodemaster.com",
+      apiFormat: "openai-responses",
       endpointKind: "responses",
       credentialSource: "z-pet-local-file",
     })
@@ -65,6 +67,7 @@ describe("Tauri AI connection test runner", () => {
       providerId: "openai-compatible",
       modelId: "openai/gpt-5.5",
       baseURL: "https://api.wecodemaster.com",
+      apiFormat: "openai-responses",
       endpointKind: "responses",
       credentialSource: "z-pet-local-file",
       errorKind: "invalid-credential",

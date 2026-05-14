@@ -36,6 +36,7 @@ function renderAiConnectionDiagnostic(
 	const rows = [
 		["Provider", diagnostic.providerId],
 		["Model", diagnostic.modelId],
+		["Format", diagnostic.apiFormat],
 		["Endpoint", diagnostic.endpointKind],
 		["Credential", diagnostic.credentialSource],
 		...(redactedBaseURL ? [["Base URL", redactedBaseURL]] : []),
@@ -102,7 +103,7 @@ function renderAiConfigurationCard({
 				</div>
 				<div class="pet-ai-config-card__meta">
 					<span>${escapeHtml(configuration.modelId)}</span>
-					<span>${escapeHtml(route.endpointKind)}</span>
+					<span>${escapeHtml(route.apiFormat)}</span>
 					<span>${escapeHtml(baseURLCopy)}</span>
 				</div>
 			</div>
@@ -221,7 +222,7 @@ function renderAiSettingsFormDialog({
 								<span class="pet-ai-config-form-row__label">请求格式</span>
 								<span class="pet-ai-config-form-row__control">
 									<select id="console-ai-request-format" class="pet-console-select" data-ai-request-format disabled>
-										<option>${escapeHtml(route.endpointKind === "sdk-adapter" ? "AI SDK adapter" : route.endpointKind)}</option>
+										<option>${escapeHtml(route.apiFormat)}</option>
 									</select>
 								</span>
 							</label>
@@ -354,6 +355,10 @@ export function renderAiSettingsPanel({
 					<p>${escapeHtml(activeAiSettings.providerId)} / ${escapeHtml(activeAiSettings.modelId)}</p>
 				</div>
 				<div class="pet-ai-active-summary__grid">
+					<div>
+						<span>Format</span>
+						<strong>${escapeHtml(activeRoute.apiFormat)}</strong>
+					</div>
 					<div>
 						<span>Endpoint</span>
 						<strong>${escapeHtml(activeRoute.endpointKind)}</strong>

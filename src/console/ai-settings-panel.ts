@@ -5,6 +5,7 @@ import type {
 } from "../ai/ai-settings-store";
 import {
 	type AiConnectionDiagnostic,
+	getAiConnectionApiFormat,
 	getAiConnectionEndpointKind,
 	redactAiConnectionBaseURL,
 } from "../ai/ai-connection-diagnostic";
@@ -348,6 +349,10 @@ export function mountAiSettingsPanelInteractions({
 						providerId: configuration.providerId,
 						modelId: configuration.modelId,
 						baseURL: redactAiConnectionBaseURL(configuration.baseURL),
+						apiFormat: getAiConnectionApiFormat(
+							configuration.providerId,
+							configuration.modelId,
+						),
 						endpointKind: getAiConnectionEndpointKind(
 							configuration.providerId,
 							configuration.modelId,

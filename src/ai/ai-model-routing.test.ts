@@ -5,6 +5,7 @@ import { OPENCODE_GO_BASE_URL, resolveAiModelRoute } from "./ai-model-routing"
 describe("AI model routing", () => {
   test("keeps WeCode on the native OpenAI responses transport", () => {
     expect(resolveAiModelRoute("openai-compatible", "openai/gpt-5.5")).toMatchObject({
+      apiFormat: "openai-responses",
       transport: "native-openai-responses",
       endpointKind: "responses",
       usesNativeCredentialBoundary: true,
@@ -14,17 +15,20 @@ describe("AI model routing", () => {
 
   test("routes OpenCode Go models by protocol family", () => {
     expect(resolveAiModelRoute("opencode-go", "kimi-k2.6")).toMatchObject({
+      apiFormat: "opencode-go-chat-completions",
       transport: "native-openai-chat-completions",
       endpointKind: "chat-completions",
       usesNativeCredentialBoundary: true,
       toolCalls: true,
     })
     expect(resolveAiModelRoute("opencode-go", "minimax-m2.7")).toMatchObject({
+      apiFormat: "ai-sdk-adapter-fallback",
       transport: "sdk-anthropic",
       endpointKind: "messages",
       usesNativeCredentialBoundary: false,
     })
     expect(resolveAiModelRoute("opencode-go", "qwen3.6-plus")).toMatchObject({
+      apiFormat: "ai-sdk-adapter-fallback",
       transport: "sdk-alibaba",
       endpointKind: "chat-completions",
       usesNativeCredentialBoundary: false,

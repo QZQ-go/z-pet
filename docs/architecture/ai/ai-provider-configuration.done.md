@@ -2,7 +2,7 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-04-30
+> 最后更新：2026-05-14
 > 更新触发：AI provider 设置、模型选择、连接测试、诊断字段或配置归属变化
 
 ## 职责
@@ -26,11 +26,14 @@ Provider catalog 是应用内置的非敏感 provider 元数据，代码位置�
 - provider id，例如 `openai`、`anthropic`、`gemini`、`openrouter`、`openai-compatible`
 - provider 展示名
 - 默认 base URL 或是否允许用户自定义 base URL
+- 默认 `apiFormat` 或可推导的请求格式，例如 `openai-responses`、`opencode-go-chat-completions`、`ai-sdk-adapter-fallback`
 - 默认模型或推荐模型列表
 - 需要的 credential 类型和提示文案
 - 当前阶段是否支持聊天、流式输出、tool call、vision 等能力
 
 Catalog 不保存用户 key，也不读取 OpenCode 或其他外部应用配置。OpenCode 的价值只体现在分层方式：provider registry、model metadata、adapter 和 transform 应保持分离。
+
+Catalog 可以提供 provider 的默认请求格式，但它不等于最终运行时路线；最终 `apiFormat` 应由 provider、model、baseURL 和兼容规则解析得到。
 
 ### App-scoped Provider Settings
 
@@ -41,10 +44,13 @@ App-scoped provider settings 是当前设备上的非敏感用户设置，属于
 - 当前启用的 provider
 - 当前默认 provider / model
 - OpenAI-compatible 自定义 base URL
+- 当前配置解析出的 `apiFormat` 或用于迁移旧配置的格式推断结果
 - provider 展示排序或最近使用记录
 - 连接测试的最近脱敏状态
 
 这些设置不随 `.zpet` 套组导出，也不从 OpenCode 配置文件导入为运行时事实来源。未来可以提供“参考 OpenCode 填充表单”的一次性导入能力，但导入后仍由 z-pet 自己保存和展示。
+
+波次 0 后，`apiFormat` 属于 app-scoped provider settings / route diagnostic 的非敏感配置事实，不属于 credential，也不能随 `.zpet` 套组导出。
 
 ### Credential-scoped Secrets
 
@@ -82,7 +88,8 @@ API key、access token、refresh token 和私有代理认证只属于 z-pet 的 
 - `providerId`
 - `modelId`
 - redacted `baseURL` 或 host
-- endpoint 类别，例如 `responses`、`chat-completions`、SDK adapter
+- `apiFormat`，例如 `openai-responses`、`opencode-go-chat-completions`、`ai-sdk-adapter-fallback`
+- endpoint 类别或路径摘要，例如 `responses`、`chat-completions`、SDK adapter
 - credential source，例如 `z-pet-local-file`、`env-var`、`missing`
 - HTTP status code 或应用错误类别
 - `missing-credential`、`invalid-credential`、`model-unavailable`、`provider-unavailable`、`rate-limited`、`request-timeout` 等错误类型
@@ -102,7 +109,7 @@ API key、access token、refresh token 和私有代理认证只属于 z-pet 的 
 1. Chat UI 提交用户消息和当前桌宠上下文。
 2. AI Gateway 读取 z-pet app-scoped provider settings。
 3. AI Gateway 通过 credential boundary 获取当前 provider 的 credential 状态。
-4. Provider adapter 或 Tauri native command 发起请求。
+4. AI Gateway 解析包含 `apiFormat` 的 model route，Provider adapter 或 Tauri native command 根据该格式发起请求。
 5. Provider transform 输出统一聊天事件。
 6. Chat UI 展示文本、失败类别和必要的脱敏诊断摘要。
 7. Pet Runtime 只消费应用级事件或受控动作意图，不理解 provider 配置。

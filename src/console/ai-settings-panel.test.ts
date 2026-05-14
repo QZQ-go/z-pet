@@ -553,6 +553,7 @@ describe("ai-settings-panel", () => {
 					providerId: input.providerId,
 					modelId: input.modelId,
 					baseURL: "https://api.wecodemaster.com/v1?api_key=secret",
+					apiFormat: "openai-responses",
 					endpointKind: "responses",
 					credentialSource: "z-pet-local-file",
 					statusCode: 200,
