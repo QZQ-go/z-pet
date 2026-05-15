@@ -425,6 +425,22 @@
   font-weight: 600;
 }
 
+.pet-ai-action-capability-note {
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid rgba(176, 93, 0, 0.28);
+  border-radius: 8px;
+  background: rgba(255, 244, 229, 0.72);
+  color: #7a3f00;
+  font-family: var(--pet-console-font-body);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.pet-ai-active-summary > .pet-ai-action-capability-note {
+  grid-column: 1 / -1;
+}
+
 .pet-ai-config-list {
   display: grid;
   gap: 12px;
@@ -503,6 +519,18 @@
   display: grid;
   gap: 8px;
   justify-items: start;
+  color: var(--pet-console-muted);
+  font-family: var(--pet-console-font-body);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.pet-ai-config-card__status strong {
+  color: #7a3f00;
+  font-family: var(--pet-console-font-display);
+  font-size: 13px;
+  line-height: 1.35;
+  font-weight: 600;
 }
 
 .pet-ai-config-card__actions {

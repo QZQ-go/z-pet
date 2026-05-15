@@ -333,6 +333,12 @@ describe("ai-settings-panel", () => {
 		expect(
 			root.querySelector("[data-ai-settings-advanced-section]")?.textContent,
 		).toContain("当前格式仅支持文本聊天，AI 动作 tool-call 不可用。");
+		expect(
+			root.querySelector("[data-ai-settings-summary]")?.textContent,
+		).toContain("当前服务商 / 模型 / 请求格式不会触发桌宠表情或动作");
+		expect(
+			root.querySelector("[data-ai-settings-advanced-section]")?.textContent,
+		).toContain("聊天仍可正常使用");
 	});
 
 	it("shows enabled SDK fallback request formats as supporting AI actions", () => {
@@ -359,6 +365,38 @@ describe("ai-settings-panel", () => {
 		expect(
 			root.querySelector("[data-ai-settings-advanced-section]")?.textContent,
 		).toContain("当前格式支持 AI 动作 tool-call。");
+		expect(root.querySelector("[data-ai-action-capability-warning]")).toBeNull();
+	});
+
+	it("marks saved text-only AI configurations before activation", () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		const aiSettingsStore = createMemoryAiSettingsStore({
+			providerId: "openai-compatible",
+			modelId: "openai/gpt-5.5",
+		});
+		const textOnlyConfig = aiSettingsStore.saveConfiguration({
+			providerId: "gemini",
+			modelId: "gemini-2.5-flash",
+			apiFormat: "ai-sdk-adapter-fallback",
+		});
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+			aiSettingsStore,
+		});
+
+		openAiPanel(root);
+
+		const textOnlyCard = Array.from(
+			root.querySelectorAll<HTMLElement>("[data-ai-configuration-card]"),
+		).find((card) => card.dataset.aiConfigurationCard === textOnlyConfig.id);
+
+		expect(textOnlyCard?.textContent).toContain("仅文本聊天");
+		expect(textOnlyCard?.textContent).toContain(
+			"当前服务商 / 模型 / 请求格式不会触发桌宠表情或动作",
+		);
 	});
 
 	it("resets request format to the provider preset default when switching providers", () => {

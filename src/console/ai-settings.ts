@@ -49,6 +49,7 @@ function renderAiConnectionDiagnostic(
 		...(redactedBaseURL ? [["Base URL", redactedBaseURL]] : []),
 		...(diagnostic.statusCode ? [["HTTP", String(diagnostic.statusCode)]] : []),
 	];
+	const unavailableNotice = getAiActionToolUnavailableNotice(route);
 
 	return `
 		<div class="pet-console-section__summary" data-ai-connection-diagnostic>
@@ -65,6 +66,11 @@ function renderAiConnectionDiagnostic(
 					)
 					.join("")}
 			</div>
+			${
+				unavailableNotice
+					? `<p class="pet-ai-action-capability-note" data-ai-action-capability-warning>${escapeHtml(unavailableNotice)}</p>`
+					: ""
+			}
 		</div>
 	`.trim();
 }
@@ -77,6 +83,12 @@ function getAiActionToolCapabilityHint(route: Pick<AiModelRoute, "toolCalls">): 
 	return route.toolCalls
 		? "当前格式支持 AI 动作 tool-call。"
 		: "当前格式仅支持文本聊天，AI 动作 tool-call 不可用。";
+}
+
+function getAiActionToolUnavailableNotice(route: Pick<AiModelRoute, "toolCalls">): string {
+	return route.toolCalls
+		? ""
+		: "当前服务商 / 模型 / 请求格式不会触发桌宠表情或动作；聊天仍可正常使用。请切换到支持 AI 动作的请求格式或模型后再启用表情能力。";
 }
 
 function renderAiConfigurationCard({
@@ -96,6 +108,7 @@ function renderAiConfigurationCard({
 	const baseURLCopy = configuration.baseURL ?? "默认 provider endpoint";
 	const escapedConfigurationId = escapeHtml(configuration.id);
 	const route = resolveAiModelRoute(configuration.providerId, configuration.modelId, configuration.apiFormat);
+	const unavailableNotice = getAiActionToolUnavailableNotice(route);
 	const activationAction = isActive
 		? {
 				attribute: "data-ai-configuration-deactivate",
@@ -125,6 +138,16 @@ function renderAiConfigurationCard({
 					<span>${escapeHtml(baseURLCopy)}</span>
 				</div>
 			</div>
+			${
+				unavailableNotice
+					? `
+			<div class="pet-ai-config-card__status" data-ai-configuration-action-warning>
+				<strong>仅文本聊天</strong>
+				<span>${escapeHtml(unavailableNotice)}</span>
+			</div>
+			`
+					: ""
+			}
 			<div class="pet-ai-config-card__actions">
 				<button class="pet-console-button ${activationAction.className}" type="button" ${activationAction.attribute}="${escapedConfigurationId}">${activationAction.label}</button>
 				<button class="pet-console-button pet-console-button--ghost" type="button" data-ai-configuration-edit="${escapedConfigurationId}">编辑</button>
@@ -227,6 +250,7 @@ function renderAiSettingsFormDialog({
 		`,
 		)
 		.join("");
+	const unavailableNotice = getAiActionToolUnavailableNotice(route);
 	const dialogTitle =
 		aiSettingsFormMode === "edit" ? "编辑 AI 配置" : "新建 AI 配置";
 	const editingAttribute = aiSettingsEditingConfigurationId
@@ -332,6 +356,11 @@ function renderAiSettingsFormDialog({
 									${apiFormatOptionsMarkup}
 								</select>
 								<small>${escapeHtml(apiFormatSelectDisabled ? `此 provider 只有一个可用请求格式。${getAiActionToolCapabilityHint(route)}` : `切换后会按该格式更新模型推荐和连接诊断。${getAiActionToolCapabilityHint(route)}`)}</small>
+								${
+									unavailableNotice
+										? `<p class="pet-ai-action-capability-note" data-ai-action-capability-warning>${escapeHtml(unavailableNotice)}</p>`
+										: ""
+								}
 							</span>
 						</label>
 					</section>
@@ -381,6 +410,7 @@ export function renderAiSettingsPanel({
 		activeAiSettings.modelId,
 		activeAiSettings.apiFormat,
 	);
+	const activeActionUnavailableNotice = getAiActionToolUnavailableNotice(activeRoute);
 	const activeBaseURLCopy =
 		activeAiSettings.baseURL ?? "默认 provider endpoint";
 	const configurationCards =
@@ -441,6 +471,11 @@ export function renderAiSettingsPanel({
 						<strong data-ai-credential-status>${credentialLabel}</strong>
 					</div>
 				</div>
+				${
+					activeActionUnavailableNotice
+						? `<p class="pet-ai-action-capability-note" data-ai-action-capability-warning>${escapeHtml(activeActionUnavailableNotice)}</p>`
+						: ""
+				}
 			</div>
 			<div class="pet-ai-config-list" data-ai-configuration-list>
 				${configurationCards}
