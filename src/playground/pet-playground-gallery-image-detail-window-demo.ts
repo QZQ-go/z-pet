@@ -1,4 +1,4 @@
-import sampleImageUrl from '../assets/pet-gallery-qxiaowu-expression-starry-eyes.webp';
+import { DEFAULT_BUNDLED_PET_ASSET_SOURCES } from '../asset-store/pet-bundled-assets';
 import type { PetPlaygroundDemoDefinition } from './pet-playground-registry';
 
 interface GalleryImageDetailDemoState {
@@ -20,7 +20,9 @@ const GALLERY_DETAIL_DEMO_MAX_SCALE = 4;
 const GALLERY_DETAIL_DEMO_SCALE_STEP = 0.1;
 const GALLERY_DETAIL_DEMO_FALLBACK_STAGE_WIDTH = 720;
 const GALLERY_DETAIL_DEMO_FALLBACK_STAGE_HEIGHT = 520;
-const GALLERY_DETAIL_DEMO_INITIAL_NAME = 'Q版小舞（表情-星星眼）';
+const GALLERY_DETAIL_DEMO_INITIAL_NAME = '默认静息素材';
+const GALLERY_DETAIL_DEMO_INITIAL_FILE_NAME = 'pet-xiaoz-idle.webp';
+const GALLERY_DETAIL_DEMO_IMAGE_URL = DEFAULT_BUNDLED_PET_ASSET_SOURCES.idle;
 
 function clampGalleryDetailScale(value: number): number {
 	return Math.max(
@@ -85,7 +87,7 @@ export const petPlaygroundGalleryImageDetailWindowDemo: PetPlaygroundDemoDefinit
 							<img
 								class="pet-playground-gallery-detail__image"
 								data-playground-gallery-detail-image
-								src="${sampleImageUrl}"
+								src="${GALLERY_DETAIL_DEMO_IMAGE_URL}"
 								alt="${GALLERY_DETAIL_DEMO_INITIAL_NAME}"
 								draggable="false"
 							/>
@@ -124,11 +126,11 @@ export const petPlaygroundGalleryImageDetailWindowDemo: PetPlaygroundDemoDefinit
 						</div>
 						<div class="pet-playground-gallery-detail__row">
 							<span class="pet-playground-gallery-detail__row-label">原始文件名</span>
-							<span class="pet-playground-gallery-detail__row-value" data-playground-gallery-detail-meta="original-name">pet-gallery-qxiaowu-expression-starry-eyes.webp</span>
+							<span class="pet-playground-gallery-detail__row-value" data-playground-gallery-detail-meta="original-name">${GALLERY_DETAIL_DEMO_INITIAL_FILE_NAME}</span>
 						</div>
 						<div class="pet-playground-gallery-detail__row">
 							<span class="pet-playground-gallery-detail__row-label">分辨率</span>
-							<span class="pet-playground-gallery-detail__row-value" data-playground-gallery-detail-meta="resolution">1024 × 1024</span>
+							<span class="pet-playground-gallery-detail__row-value" data-playground-gallery-detail-meta="resolution">1529 × 2048</span>
 						</div>
 						<div class="pet-playground-gallery-detail__row">
 							<span class="pet-playground-gallery-detail__row-label">文件类型</span>
@@ -136,7 +138,7 @@ export const petPlaygroundGalleryImageDetailWindowDemo: PetPlaygroundDemoDefinit
 						</div>
 						<div class="pet-playground-gallery-detail__row">
 							<span class="pet-playground-gallery-detail__row-label">文件大小</span>
-							<span class="pet-playground-gallery-detail__row-value" data-playground-gallery-detail-meta="file-size">182 KB</span>
+							<span class="pet-playground-gallery-detail__row-value" data-playground-gallery-detail-meta="file-size">301 KB</span>
 						</div>
 					</section>
 				</aside>

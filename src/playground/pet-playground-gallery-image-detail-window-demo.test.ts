@@ -33,7 +33,9 @@ describe('pet-playground-gallery-image-detail-window-demo', () => {
 		expect(root.querySelector('[data-playground-gallery-detail-preview-stage]')).not.toBeNull();
 		expect(root.querySelector('[data-playground-gallery-detail-inspector]')).not.toBeNull();
 		expect(root.querySelector('[data-playground-gallery-detail-mode]')?.getAttribute('data-playground-gallery-detail-mode')).toBe('read');
-		expect(root.querySelector('[data-playground-gallery-detail-name]')?.textContent).toContain('Q版小舞');
+		expect(root.querySelector('[data-playground-gallery-detail-name]')?.textContent).toContain('默认静息素材');
+		expect(root.querySelector('[data-playground-gallery-detail-image]')?.getAttribute('src')).toContain('pet-xiaoz-idle.webp');
+		expect(root.querySelector('[data-playground-gallery-detail-meta="original-name"]')?.textContent).toBe('pet-xiaoz-idle.webp');
 		expect(root.querySelector('[data-playground-gallery-detail-name-input]')).toBeNull();
 		expect(root.textContent).toContain('试验场演示');
 		expect(root.textContent).toContain('合并后的图片详情窗');
