@@ -30,6 +30,7 @@
 
   .pet-console-slider-grid,
   .pet-console-slider-grid[data-ai-settings-form],
+  .pet-console-traits-detail,
   .pet-ai-active-summary,
   .pet-console-metrics,
   .pet-console-asset-grid,
@@ -55,6 +56,23 @@
 
   .pet-console-asset-card {
     grid-template-columns: 1fr;
+  }
+
+  .pet-console-field--inline {
+    grid-template-columns: 1fr;
+  }
+
+  .pet-console-traits-inspector__header,
+  .pet-console-traits-read__row {
+    grid-template-columns: 1fr;
+  }
+
+  .pet-console-traits-inspector__header [data-traits-mode-action] {
+    justify-self: start;
+  }
+
+  .pet-console-traits-preview__stage {
+    min-height: 300px;
   }
 
   .pet-ai-active-summary__grid {
@@ -114,6 +132,18 @@
   .pet-console-field,
   .pet-console-asset-card {
     padding: 14px;
+  }
+
+  .pet-console-traits-preview {
+    padding: 14px;
+  }
+
+  .pet-console-traits-inspector {
+    padding: 14px;
+  }
+
+  .pet-console-traits-preview__stage {
+    min-height: 260px;
   }
 
   .pet-ai-config-modal {

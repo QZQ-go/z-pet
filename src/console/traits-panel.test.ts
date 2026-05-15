@@ -47,6 +47,25 @@ describe("traits-panel", () => {
 				?.getAttribute("aria-current"),
 		).toBe("page");
 		expect(root.querySelector('[data-console-panel="traits"]')).not.toBeNull();
+		expect(
+			root.querySelector(".pet-console-traits-preview__image"),
+		).not.toBeNull();
+		expect(
+			root.querySelector(".pet-console-traits-form"),
+		).not.toBeNull();
+		expect(root.querySelector<HTMLElement>("[data-traits-read]")?.hidden).toBe(
+			false,
+		);
+		expect(root.querySelector<HTMLElement>("[data-traits-form]")?.hidden).toBe(
+			true,
+		);
+		root.querySelector<HTMLButtonElement>('[data-traits-mode-action="edit"]')?.click();
+		expect(root.querySelector<HTMLElement>("[data-traits-read]")?.hidden).toBe(
+			true,
+		);
+		expect(root.querySelector<HTMLElement>("[data-traits-form]")?.hidden).toBe(
+			false,
+		);
 
 		const nameInput = root.querySelector<HTMLInputElement>(
 			'[data-traits-setting="name"]',
@@ -84,10 +103,16 @@ describe("traits-panel", () => {
 			root.querySelector('[data-traits-display="name"]')?.textContent,
 		).toContain("阿桃");
 		expect(
-			root.querySelector('[data-traits-display="identity"]')?.textContent,
+			root.querySelector('[data-traits-display="identity"]'),
+		).toBeNull();
+		expect(
+			root.querySelector('[data-traits-display="preference"]'),
+		).toBeNull();
+		expect(
+			root.querySelector('[data-traits-read-value="identityBrief"]')?.textContent,
 		).toContain("一只桃子味的桌面陪伴者。");
 		expect(
-			root.querySelector('[data-traits-display="preference"]')?.textContent,
+			root.querySelector('[data-traits-read-value="soulPrompt"]')?.textContent,
 		).toContain("温柔但会接梗");
 
 		const savedPreferences = loadPetPreferences(storage);

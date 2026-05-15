@@ -4,8 +4,6 @@ import type { PetPreferencesService } from "../state/pet-preferences-service";
 import {
 	createPetAiPersonaFromTraitsDraft,
 	createPetTraitsDraftFromPersona,
-	resolvePetTraitsIdentitySummary,
-	resolvePetTraitsPreferencePreview,
 	resolvePetTraitsDisplayName,
 	type PetTraitsDraft,
 } from "./persona";
@@ -30,6 +28,7 @@ export function mountTraitsPanelInteractions({
 	setTraitsDraft,
 }: MountTraitsPanelInteractionsOptions): void {
 	let traitsDraft = initialTraitsDraft;
+	let isEditingTraits = false;
 
 	const nameInput = root.querySelector<HTMLInputElement>(
 		'[data-traits-setting="name"]',
@@ -43,39 +42,84 @@ export function mountTraitsPanelInteractions({
 	const memorySummaryInput = root.querySelector<HTMLTextAreaElement>(
 		'[data-traits-setting="memorySummary"]',
 	);
+	const traitsInspector = root.querySelector<HTMLElement>(
+		"[data-traits-inspector]",
+	);
+	const traitsReadPanel = root.querySelector<HTMLElement>("[data-traits-read]");
+	const traitsForm = root.querySelector<HTMLElement>("[data-traits-form]");
+	const modeAction = root.querySelector<HTMLButtonElement>(
+		"[data-traits-mode-action]",
+	);
 
 	if (
 		!nameInput ||
 		!identityBriefInput ||
 		!soulPromptInput ||
-		!memorySummaryInput
+		!memorySummaryInput ||
+		!traitsInspector ||
+		!traitsReadPanel ||
+		!traitsForm ||
+		!modeAction
 	) {
 		throw new Error("Console pet traits controls failed to mount");
 	}
+
+	const resolveReadValue = (value: string): string => {
+		const normalizedValue = value.trim();
+		return normalizedValue.length > 0 ? normalizedValue : "未填写";
+	};
 
 	const syncTraitsPanel = (): void => {
 		const nameDisplay = root.querySelector<HTMLElement>(
 			'[data-traits-display="name"]',
 		);
-		const toneDisplay = root.querySelector<HTMLElement>(
-			'[data-traits-display="identity"]',
+		const readName = root.querySelector<HTMLElement>(
+			'[data-traits-read-value="name"]',
 		);
-		const preferenceDisplay = root.querySelector<HTMLElement>(
-			'[data-traits-display="preference"]',
+		const readIdentityBrief = root.querySelector<HTMLElement>(
+			'[data-traits-read-value="identityBrief"]',
 		);
+		const readSoulPrompt = root.querySelector<HTMLElement>(
+			'[data-traits-read-value="soulPrompt"]',
+		);
+		const readMemorySummary = root.querySelector<HTMLElement>(
+			'[data-traits-read-value="memorySummary"]',
+		);
+		const displayName = resolvePetTraitsDisplayName(traitsDraft);
 
 		if (nameDisplay) {
-			nameDisplay.textContent = resolvePetTraitsDisplayName(traitsDraft);
+			nameDisplay.textContent = displayName;
 		}
 
-		if (toneDisplay) {
-			toneDisplay.textContent = resolvePetTraitsIdentitySummary(traitsDraft);
+		if (readName) {
+			readName.textContent = displayName;
 		}
 
-		if (preferenceDisplay) {
-			preferenceDisplay.textContent =
-				resolvePetTraitsPreferencePreview(traitsDraft);
+		if (readIdentityBrief) {
+			readIdentityBrief.textContent = resolveReadValue(
+				traitsDraft.identityBrief,
+			);
 		}
+
+		if (readSoulPrompt) {
+			readSoulPrompt.textContent = resolveReadValue(traitsDraft.soulPrompt);
+		}
+
+		if (readMemorySummary) {
+			readMemorySummary.textContent = resolveReadValue(
+				traitsDraft.memorySummary,
+			);
+		}
+	};
+
+	const syncTraitsMode = (): void => {
+		traitsInspector.dataset.traitsMode = isEditingTraits ? "edit" : "read";
+		traitsReadPanel.hidden = isEditingTraits;
+		traitsForm.hidden = !isEditingTraits;
+		modeAction.dataset.traitsModeAction = isEditingTraits ? "done" : "edit";
+		modeAction.textContent = isEditingTraits ? "完成" : "编辑";
+		modeAction.classList.toggle("pet-console-button--primary", isEditingTraits);
+		modeAction.classList.toggle("pet-console-button--ghost", !isEditingTraits);
 	};
 
 	const syncTraitsDraftFromControls = (): void => {
@@ -104,6 +148,15 @@ export function mountTraitsPanelInteractions({
 	identityBriefInput.addEventListener("input", syncTraitsDraftFromControls);
 	soulPromptInput.addEventListener("input", syncTraitsDraftFromControls);
 	memorySummaryInput.addEventListener("input", syncTraitsDraftFromControls);
+	modeAction.addEventListener("click", () => {
+		isEditingTraits = !isEditingTraits;
+		syncTraitsMode();
+
+		if (isEditingTraits) {
+			nameInput.focus();
+		}
+	});
 
 	syncTraitsPanel();
+	syncTraitsMode();
 }
