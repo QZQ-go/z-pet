@@ -30,7 +30,7 @@ describe("AI provider registry", () => {
       recommendedModelIds: ["gpt-4o-mini", "gpt-4.1-mini"],
       defaultApiFormat: "ai-sdk-adapter-fallback",
       supportedApiFormats: ["ai-sdk-adapter-fallback"],
-      phaseOne: { textStreaming: true, toolCalls: false, vision: false, reasoning: false },
+      phaseOne: { textStreaming: true, toolCalls: true, vision: false, reasoning: false },
     })
 
     expect(getAiProvider("openai-compatible")).toMatchObject({
@@ -70,6 +70,12 @@ describe("AI provider registry", () => {
       recommendedModelIds: ["kimi-k2.6", "deepseek-v4-pro", "deepseek-v4-flash", "qwen3.6-plus", "minimax-m2.7", "glm-5.1"],
       defaultApiFormat: "openai-chat-completions",
       supportedApiFormats: ["openai-chat-completions"],
+      phaseOne: { textStreaming: true, toolCalls: true, vision: false, reasoning: false },
+    })
+    expect(getAiProvider("openrouter")).toMatchObject({
+      id: "openrouter",
+      defaultApiFormat: "ai-sdk-adapter-fallback",
+      supportedApiFormats: ["ai-sdk-adapter-fallback"],
       phaseOne: { textStreaming: true, toolCalls: true, vision: false, reasoning: false },
     })
     expect(getAiProvider("opencode-go")).not.toHaveProperty("publicModelsEndpoint")

@@ -2,7 +2,7 @@
 
 > 类型：development task plan
 > 创建日期：2026-05-15
-> 状态：wave 1 done; wave 2 done; wave 3 done; wave 4 done; wave 5 done
+> 状态：wave 1 done; wave 2 done; wave 3 done; wave 4 done; wave 5 done; SDK fallback tool-call route done
 > 前置文档：`docs/development/ai-api-format-expansion.md`
 
 ## 背景
@@ -40,12 +40,12 @@
 
 这些路线解析出的结果不会携带 provider tool id、raw payload、credentials、DOM selector、本机路径或 Tauri command 名称，下游只看到应用级动作建议。
 
-### 当前不能落地动作的路线
+### SDK fallback 动作能力边界
 
-`ai-sdk-adapter-fallback` 当前只负责文本流式兼容。它没有向 AI SDK `streamText` 传入 tools，也不会把 SDK tool events 转换成 `pet-action-suggestion`。因此以下场景当前只能文本聊天，不能按项目规则触发表情：
+`ai-sdk-adapter-fallback` 已在后续路线中补齐受控 SDK tools 接入，但仍按 route 分批开放。当前 OpenAI 官方 provider 与 OpenRouter fallback 会向 AI SDK `streamText` 传入 `suggest_pet_action`，并把合法 SDK `tool-call.input` 转换成 `pet-action-suggestion`；provider / model 拒绝 tools 时会重试一次无工具纯文本请求。
 
-- OpenAI 官方 provider 的 SDK fallback 路线；
-- OpenRouter SDK fallback 路线；
+以下场景当前仍只能文本聊天，不能按项目规则触发表情：
+
 - 用户把 Anthropic / Gemini 显式切回 `ai-sdk-adapter-fallback` 的路线；
 - OpenCode Go 中被路由到 SDK fallback 的 Anthropic / Alibaba 模型。
 
@@ -290,16 +290,18 @@ TypeScript dispatcher / runtime 还支持：
 
 决策：
 
-- 当前选择方案 A：`ai-sdk-adapter-fallback` 继续作为纯文本兼容路线，不在本波次向 AI SDK `streamText` 注入 tools，也不把 SDK provider events 转成 `pet-action-suggestion`；
+- 当时选择方案 A：`ai-sdk-adapter-fallback` 继续作为纯文本兼容路线，不在本波次向 AI SDK `streamText` 注入 tools，也不把 SDK provider events 转成 `pet-action-suggestion`；
 - 动作 tool-call 能力继续限定在已接入的 native API format：OpenAI Responses、OpenAI chat-completions、Anthropic Messages、Gemini GenerateContent；
 - 如果后续 OpenAI 官方 provider 或 OpenRouter 的动作调用成为明确产品需求，再单独设计方案 B。
 
+说明：该决策已经被后续“AI SDK fallback tool-call 接入”部分取代；当前 OpenAI 官方 provider 与 OpenRouter SDK fallback 已开放动作 tool-call，其他未验证 fallback 仍沿用方案 A 的纯文本边界。
+
 落地结果：
 
-- `src/ai/ai-model-routing.test.ts` 已固定 OpenAI、OpenRouter、Anthropic/Gemini 显式 SDK fallback、OpenCode Go SDK fallback 模型的 `toolCalls: false`；
+- `src/ai/ai-model-routing.test.ts` 当时已固定 OpenAI、OpenRouter、Anthropic/Gemini 显式 SDK fallback、OpenCode Go SDK fallback 模型的 `toolCalls: false`；后续 SDK fallback tool-call 接入已把 OpenAI / OpenRouter 调整为 `toolCalls: true`；
 - `src/console/ai-settings.ts` 已在默认连接摘要、配置卡片、连接诊断和请求格式说明中展示当前路线是“文本与 AI 动作”还是“仅文本聊天”；
 - `src/console/ai-settings-panel.test.ts` 已覆盖 native route 显示支持 AI 动作、SDK fallback 显示仅文本，以及连接诊断展示动作能力状态；
-- `src/ai/ai-sdk-text-stream-runner.test.ts` 已显式确认 SDK fallback 不向 AI SDK `streamText` 传入 tools，并会忽略 SDK tool events，只产出文本兼容 chunk；
+- `src/ai/ai-sdk-text-stream-runner.test.ts` 当时已显式确认 SDK fallback 不向 AI SDK `streamText` 传入 tools，并会忽略 SDK tool events，只产出文本兼容 chunk；后续测试已改为覆盖启用 route 注入 tools、未启用 route 继续忽略 SDK tool events；
 - `src/ai/ai-tauri-text-chat-runner.test.ts` 与 `src/ai/ai-default-connection-test-runner.test.ts` 继续确认 SDK fallback 不走 native tool-call 路线。
 
 验收记录：
@@ -339,7 +341,7 @@ TypeScript dispatcher / runtime 还支持：
 
 落地结果：
 
-- `docs/architecture/ai/ai-provider-integration.done.md` 已补齐各 `apiFormat` 的 tool schema adapter / action chunk 能力矩阵，并明确 `ai-sdk-adapter-fallback` 的 `toolCalls: false` 纯文本边界；
+- `docs/architecture/ai/ai-provider-integration.done.md` 已补齐各 `apiFormat` 的 tool schema adapter / action chunk 能力矩阵，并明确 `ai-sdk-adapter-fallback` 的 route-level 动作能力边界；
 - `docs/architecture/ai/ai-pet-action-intents.done.md` 已补齐当前 native tool-call 可建议的 `actionToken` 范围，并记录 explicit action token、emotion-only fallback 与 suite-scoped trigger binding 的关系；
 - `docs/architecture/ai/ai-chat-runtime-events.done.md` 已更新 native tool-call / SDK fallback 的事件边界，并确认新增 token 不改变 `pet-action-suggested` 事件 shape；
 - `docs/architecture/runtime/pet-action-authoring-freedom.done.md` 已同步 AI explicit action trigger binding 的 runtime adapter 落点；
@@ -353,11 +355,11 @@ TypeScript dispatcher / runtime 还支持：
 
 ## 后续路线：AI SDK fallback tool-call 接入
 
-状态：planned。
+状态：已完成（2026-05-15，OpenAI / OpenRouter SDK fallback 先行开放）。
 
 背景：
 
-当前 `ai-sdk-adapter-fallback` 已明确保持纯文本兼容路线，因此 OpenAI 官方 provider、OpenRouter、Anthropic / Gemini 显式 SDK fallback，以及 OpenCode Go 中被路由到 SDK fallback 的模型都不能触发桌宠表情 / 动作。AI SDK 本身支持 `streamText({ tools })`、`fullStream` 中的 `tool-call` part、`onStepFinish.toolCalls`，以及 `experimental_onToolCallStart` / `experimental_onToolCallFinish` 这类 tool lifecycle callback；后续可以在 SDK fallback 内补齐 `suggest_pet_action` adapter。
+`ai-sdk-adapter-fallback` 在 wave 4 中曾明确保持纯文本兼容路线，因此当时 OpenAI 官方 provider、OpenRouter、Anthropic / Gemini 显式 SDK fallback，以及 OpenCode Go 中被路由到 SDK fallback 的模型都不能触发桌宠表情 / 动作。AI SDK 本身支持 `streamText({ tools })`、`fullStream` 中的 `tool-call` part、`onStepFinish.toolCalls`，以及 `experimental_onToolCallStart` / `experimental_onToolCallFinish` 这类 tool lifecycle callback；本轮已在 SDK fallback 内补齐 `suggest_pet_action` adapter，并先开放 OpenAI 官方 provider 与 OpenRouter route。
 
 目标：
 
@@ -384,7 +386,7 @@ TypeScript dispatcher / runtime 还支持：
    - 当 SDK provider / model 拒绝 tools 或返回 unsupported capability 时，重试一次无 tools 文本请求；
    - 降级后 route / 诊断应能解释“文本可用、AI 动作不可用”，不能把它误报为 provider 完全不可用。
 5. **route 能力开放**
-   - 在 SDK fallback tool-call 稳定后，再把 OpenAI 官方 provider、OpenRouter 或其他已验证 SDK provider 的 `resolveAiModelRoute(...).toolCalls` 从 `false` 调整为有条件 `true`；
+   - 在 SDK fallback tool-call 稳定后，再把 OpenAI 官方 provider、OpenRouter 或其他已验证 SDK provider 的 `resolveAiModelRoute(...).toolCalls` 从 `false` 调整为有条件 `true`；当前已先开放 OpenAI 官方 provider 与 OpenRouter；
    - Anthropic / Gemini 显式 `ai-sdk-adapter-fallback` 是否开放动作，应按 SDK provider fixture 单独验证，不应自动继承 native route 能力；
    - 更新 AI 设置页、连接诊断、provider catalog、architecture / product 文档和能力矩阵测试。
 
@@ -395,6 +397,21 @@ TypeScript dispatcher / runtime 还支持：
 - SDK provider / model 拒绝 tools 时会降级到纯文本聊天；
 - SDK fallback 的 `toolCalls` route 矩阵、设置页文案和连接诊断一致；
 - 既有 native `apiFormat` 行为不回退。
+
+落地结果：
+
+- `src/ai/pet-action-tool-schema.ts` 已新增 TypeScript 侧 `suggest_pet_action` 业务 schema，复用 dispatcher 已允许的动作 token，并提供 SDK tool-call input 到 `AiTextStreamPetActionSuggestion` 的安全字段复制；
+- `src/ai/ai-sdk-text-stream-runner.ts` 会在 route-level `toolCalls: true` 时向 AI SDK `streamText` 注入 `tools.suggest_pet_action`，解析 `fullStream` 中 `toolName === "suggest_pet_action"` 的 `tool-call.input` 为 `pet-action-suggestion` chunk；
+- SDK runner 会忽略非 pet tool、`tool-input-*`、`tool-result` 和 malformed input；输出 chunk 不包含 SDK `toolCallId`、`providerMetadata`、tool result、provider raw payload 或本机命令名；
+- SDK provider / model 拒绝 tools 时会重试一次无工具文本请求，避免动作能力失败破坏基础聊天；
+- `src/ai/ai-model-routing.ts` 已把 OpenAI 官方 provider 与 OpenRouter 的 `ai-sdk-adapter-fallback` route 开放为 `toolCalls: true`；Anthropic / Gemini 显式 fallback 与 OpenCode Go SDK fallback 模型仍保持 `toolCalls: false`；
+- `src/console/ai-settings.ts` 继续以 route-level `toolCalls` 显示“文本与 AI 动作”或“仅文本聊天”，设置页测试已覆盖启用和未启用 SDK fallback 两类文案；
+- 长期 architecture / product 文档已同步 SDK fallback 的 route-level 动作能力边界。
+
+验收记录：
+
+- `npx vitest run src/ai/ai-sdk-text-stream-runner.test.ts src/ai/ai-model-routing.test.ts src/ai/ai-provider-registry.test.ts src/ai/ai-tauri-text-chat-runner.test.ts src/console/ai-settings-panel.test.ts` 已通过（2026-05-15）；
+- `npm run build` 已通过（2026-05-15）。
 
 ## 风险
 
@@ -407,7 +424,7 @@ TypeScript dispatcher / runtime 还支持：
 
 ## 历史建议优先级
 
-本节保留最初拆分时的建议顺序，用于解释当时为什么先补 native tool schema。实际落地中 wave 4 已在 wave 5 前完成，并选择 `ai-sdk-adapter-fallback` 继续保持纯文本路线。
+本节保留最初拆分时的建议顺序，用于解释当时为什么先补 native tool schema。实际落地中 wave 4 曾在 wave 5 前完成，并先选择 `ai-sdk-adapter-fallback` 继续保持纯文本路线；随后又单独完成 SDK fallback tool-call 接入，先开放 OpenAI 官方 provider 与 OpenRouter。
 
 原建议优先顺序：
 

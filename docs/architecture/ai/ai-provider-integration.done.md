@@ -121,11 +121,11 @@ WeCode / OpenCode 默认连接也应作为 `openai-compatible` 的一组默认�
 - `openai-chat-completions`：OpenAI-compatible `chat/completions` 路线，Tauri native command 请求 `/chat/completions`；OpenCode Go 已知 OpenAI-compatible 模型复用该格式
 - `anthropic-messages`：Anthropic 官方 provider 默认路线，Tauri native command 请求 `/v1/messages`；请求使用 `x-api-key`、`anthropic-version`、顶层 `system`、`messages`、`tools[].input_schema`，并解析 SSE text delta / `tool_use` 为统一输出
 - `gemini-generate-content`：Gemini 官方 provider 默认路线，Tauri native command 请求 `/v1beta/models/{model}:streamGenerateContent?alt=sse`；请求使用 `x-goog-api-key`、`contents`、`systemInstruction`、`generationConfig`、`tools[].functionDeclarations`，并解析 SSE text parts / `functionCall.args` 为统一输出
-- `ai-sdk-adapter-fallback`：OpenAI、OpenRouter 与部分 OpenCode Go SDK 模型仍通过 AI SDK provider adapter 兼容发起；Anthropic 与 Gemini 也保留显式 fallback 作为兼容逃生路线。该格式当前保持纯文本兼容，不注入 `suggest_pet_action` tools，也不会从 SDK tool events 生成 `pet-action-suggestion`
+- `ai-sdk-adapter-fallback`：OpenAI、OpenRouter 与部分 OpenCode Go SDK 模型仍通过 AI SDK provider adapter 兼容发起；Anthropic 与 Gemini 也保留显式 fallback 作为兼容逃生路线。该格式按 route 开放动作能力：OpenAI 官方 provider 与 OpenRouter fallback 会注入 `suggest_pet_action` tools 并解析 SDK `tool-call` part；Anthropic / Gemini 显式 fallback 与 OpenCode Go SDK fallback 模型仍保持仅文本兼容
 
 `apiFormat` 是运行时协议选择依据；provider id 继续表达服务商或兼容入口，不能单独承担请求格式判断。
 
-当前代码位置：`src/ai/ai-tauri-text-chat-runner.ts` 和 `src-tauri/src/commands/ai.rs`。默认 runner 根据 `resolveAiModelRoute` 返回的 `apiFormat` 选择 native endpoint 或 SDK fallback；默认 WeCode / OpenAI-compatible 路线使用 OpenAI Responses API `/v1/responses`，请求体使用 `input`、`reasoning`、`tools`、`store` 与 `stream`，并在 `tools` 不被 endpoint 支持时重试无工具请求；显式选择 `openai-chat-completions` 的 OpenAI-compatible 配置和 OpenCode Go 的已知 chat-completions 模型使用 `/chat/completions` 的 function tool schema，并解析 `message.tool_calls` 为内部动作建议；Anthropic 官方 provider 默认使用 `/v1/messages`，把 system 消息提升为顶层 `system` 字段，把 `suggest_pet_action` 转成 Anthropic `input_schema` 工具，并解析 text delta / tool JSON delta；Gemini 官方 provider 默认使用 `streamGenerateContent`，把 system 消息映射为 `systemInstruction`，把 `suggest_pet_action` 转成 Gemini function declaration，并解析 text parts / function call args。其他 provider 仍可通过 `src/ai/ai-sdk-text-stream-runner.ts` 作为兼容 fallback，按 provider 动态 import 对应 SDK 包。
+当前代码位置：`src/ai/ai-tauri-text-chat-runner.ts`、`src/ai/ai-sdk-text-stream-runner.ts` 和 `src-tauri/src/commands/ai.rs`。默认 runner 根据 `resolveAiModelRoute` 返回的 `apiFormat` 选择 native endpoint 或 SDK fallback；默认 WeCode / OpenAI-compatible 路线使用 OpenAI Responses API `/v1/responses`，请求体使用 `input`、`reasoning`、`tools`、`store` 与 `stream`，并在 `tools` 不被 endpoint 支持时重试无工具请求；显式选择 `openai-chat-completions` 的 OpenAI-compatible 配置和 OpenCode Go 的已知 chat-completions 模型使用 `/chat/completions` 的 function tool schema，并解析 `message.tool_calls` 为内部动作建议；Anthropic 官方 provider 默认使用 `/v1/messages`，把 system 消息提升为顶层 `system` 字段，把 `suggest_pet_action` 转成 Anthropic `input_schema` 工具，并解析 text delta / tool JSON delta；Gemini 官方 provider 默认使用 `streamGenerateContent`，把 system 消息映射为 `systemInstruction`，把 `suggest_pet_action` 转成 Gemini function declaration，并解析 text parts / function call args。其他 provider 仍可通过 `src/ai/ai-sdk-text-stream-runner.ts` 作为兼容 fallback，按 provider 动态 import 对应 SDK 包；当 route-level `toolCalls` 为 true 时，SDK fallback 会向 AI SDK `streamText` 注入应用级 `suggest_pet_action` tool，并只把合法 `tool-call.input` 规范化成 `pet-action-suggestion` chunk。
 
 ### Tool Schema Adapter and Action Capability
 
@@ -137,9 +137,9 @@ WeCode / OpenCode 默认连接也应作为 `openai-compatible` 的一组默认�
 | `openai-chat-completions` | `suggest_pet_action` -> `tools[].function` | 支持 | endpoint 拒绝 tools 时重试无工具文本请求 |
 | `anthropic-messages` | `suggest_pet_action` -> `tools[].input_schema` | 支持 | endpoint 拒绝 tools 时重试无工具文本请求 |
 | `gemini-generate-content` | `suggest_pet_action` -> `tools[].functionDeclarations` | 支持 | endpoint 拒绝 tools 时重试无工具文本请求 |
-| `ai-sdk-adapter-fallback` | 不注入 tools | 不支持 | 只保留文本流式兼容 |
+| `ai-sdk-adapter-fallback` | route-level `toolCalls: true` 时注入 AI SDK `tools.suggest_pet_action` | OpenAI / OpenRouter fallback 支持；未验证 fallback 不支持 | provider 拒绝 tools 时重试无工具文本请求 |
 
-四条 native 路线共享同一套业务 schema，只在外层转换 provider 方言；当前 `actionToken.enum` 由 Rust 侧 `PET_ACTION_TOOL_ACTION_TOKENS` 统一生成。SDK fallback 路线的 `toolCalls` 必须保持 `false`：OpenAI 官方 provider、OpenRouter、Anthropic / Gemini 显式 fallback 和 OpenCode Go SDK fallback 模型都只能保证文本聊天，不应被 UI 或诊断表达成支持 AI 动作。
+四条 native 路线共享同一套业务 schema，只在外层转换 provider 方言；当前 `actionToken.enum` 由 Rust 侧 `PET_ACTION_TOOL_ACTION_TOKENS` 统一生成。SDK fallback 路线在 TypeScript 侧通过 `src/ai/pet-action-tool-schema.ts` 复用同一批可建议动作 token，OpenAI 官方 provider 与 OpenRouter 已开放 `toolCalls: true`；Anthropic / Gemini 显式 fallback 和 OpenCode Go SDK fallback 模型仍保持 `toolCalls: false`，不应被 UI 或诊断表达成支持 AI 动作。
 
 最终动作能力判断的事实来源是 route resolver 输出的 `AiModelRoute.toolCalls`，而不是单独的 provider id、model id、catalog phaseOne 字段或 baseURL 特例。设置页、连接诊断和 runner 都应消费同一条 route 结果，避免 native route 支持动作而 fallback route 仍只支持文本时出现 UI 误导。
 

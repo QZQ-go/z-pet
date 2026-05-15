@@ -1,9 +1,15 @@
-import type { streamText } from "ai"
+import type { streamText, ToolSet } from "ai"
 
-import type { AiTextOnlyChatMessage, AiTextStreamRequest, AiTextStreamRunner } from "./ai-gateway"
+import type { AiTextOnlyChatMessage, AiTextStreamChunk, AiTextStreamRequest, AiTextStreamRunner } from "./ai-gateway"
 import { AiTextStreamError } from "./ai-gateway"
 import { OPENCODE_GO_BASE_URL, resolveAiModelRoute } from "./ai-model-routing"
 import type { AiTextStreamProviderId } from "./ai-provider-registry"
+import {
+  createSuggestPetActionToolJsonSchema,
+  parseSuggestPetActionToolInput,
+  SUGGEST_PET_ACTION_TOOL_NAME,
+  type SuggestPetActionToolInput,
+} from "./pet-action-tool-schema"
 
 export type AiSdkProviderFactoryInput = {
   apiKey: string
@@ -17,12 +23,18 @@ export type AiSdkProviderFactoryMap<TModel> = Record<AiTextStreamProviderId, AiS
 export type AiSdkStreamTextInput<TModel> = {
   model: TModel
   messages: readonly AiTextOnlyChatMessage[]
+  tools?: AiSdkToolSet
 }
 
 export type AiSdkStreamPart = {
   type: string
   text?: unknown
   error?: unknown
+  toolName?: unknown
+  input?: unknown
+  toolCallId?: unknown
+  providerMetadata?: unknown
+  output?: unknown
 }
 
 export type AiSdkStreamTextResult = {
@@ -32,6 +44,8 @@ export type AiSdkStreamTextResult = {
 
 export type AiSdkStreamText<TModel> = (input: AiSdkStreamTextInput<TModel>) => AiSdkStreamTextResult
 
+export type AiSdkToolSet = ToolSet
+
 export type CreateAiSdkTextStreamRunnerInput<TModel> = {
   providerFactories: AiSdkProviderFactoryMap<TModel>
   streamText: AiSdkStreamText<TModel>
@@ -40,12 +54,28 @@ export type CreateAiSdkTextStreamRunnerInput<TModel> = {
 export function createAiSdkTextStreamRunner<TModel>(
   input: CreateAiSdkTextStreamRunnerInput<TModel>,
 ): AiTextStreamRunner {
-  return (request) => {
+  return async function* runAiSdkTextStream(request) {
     const createModel = input.providerFactories[request.providerId]
     const model = createModel({ apiKey: requireAiTextStreamApiKey(request), baseURL: request.baseURL })(request.modelId)
-    const result = input.streamText({ model, messages: request.messages })
+    const route = resolveAiModelRoute(request.providerId, request.modelId, request.apiFormat)
+    const streamInput: AiSdkStreamTextInput<TModel> = {
+      model,
+      messages: request.messages,
+    }
 
-    return streamAiSdkTextResult(result)
+    if (route.toolCalls) {
+      streamInput.tools = await createAiSdkPetActionTools()
+    }
+
+    try {
+      yield* streamAiSdkTextResult(input.streamText(streamInput), { parsePetActionTools: route.toolCalls })
+    } catch (error) {
+      if (!route.toolCalls || !isAiSdkToolUnsupportedError(error)) {
+        throw error
+      }
+
+      yield* streamAiSdkTextResult(input.streamText({ model, messages: request.messages }), { parsePetActionTools: false })
+    }
   }
 }
 
@@ -57,7 +87,10 @@ function requireAiTextStreamApiKey(request: AiTextStreamRequest): string {
   return request.apiKey
 }
 
-async function* streamAiSdkTextResult(result: AiSdkStreamTextResult): AsyncGenerator<string> {
+async function* streamAiSdkTextResult(
+  result: AiSdkStreamTextResult,
+  options: { parsePetActionTools: boolean } = { parsePetActionTools: false },
+): AsyncGenerator<AiTextStreamChunk> {
   if (!result.fullStream) {
     yield* result.textStream
     return
@@ -65,10 +98,11 @@ async function* streamAiSdkTextResult(result: AiSdkStreamTextResult): AsyncGener
 
   const reasoningDeltas: string[] = []
   let hasTextDelta = false
+  let hasPetActionSuggestion = false
 
   for await (const part of result.fullStream) {
     if (part.type === "error") {
-      throw new Error("AI SDK stream error")
+      throw part.error instanceof Error ? part.error : new Error("AI SDK stream error")
     }
 
     if ((part.type === "text-delta" || part.type === "text") && typeof part.text === "string") {
@@ -80,11 +114,66 @@ async function* streamAiSdkTextResult(result: AiSdkStreamTextResult): AsyncGener
     if ((part.type === "reasoning-delta" || part.type === "reasoning") && typeof part.text === "string") {
       reasoningDeltas.push(part.text)
     }
+
+    if (options.parsePetActionTools && part.type === "tool-call" && part.toolName === SUGGEST_PET_ACTION_TOOL_NAME) {
+      const intent = parseSuggestPetActionToolInput(part.input)
+      if (intent) {
+        hasPetActionSuggestion = true
+        yield {
+          type: "pet-action-suggestion",
+          intent,
+        }
+      }
+    }
   }
 
-  if (!hasTextDelta) {
+  if (!hasTextDelta && !hasPetActionSuggestion) {
     yield* reasoningDeltas
   }
+}
+
+async function createAiSdkPetActionTools(): Promise<AiSdkToolSet> {
+  const { jsonSchema, tool } = await import("ai")
+  const createJsonSchema = jsonSchema<SuggestPetActionToolInput>
+
+  return {
+    [SUGGEST_PET_ACTION_TOOL_NAME]: tool<SuggestPetActionToolInput>({
+      description: "Suggest a safe desktop pet expression or action. The application decides whether and how to play it.",
+      inputSchema: createJsonSchema(createSuggestPetActionToolJsonSchema() as Parameters<typeof createJsonSchema>[0]),
+    }),
+  }
+}
+
+function getErrorStatusCode(error: unknown): number | undefined {
+  if (typeof error !== "object" || error === null || !("statusCode" in error)) {
+    return undefined
+  }
+
+  const statusCode = error.statusCode
+  return typeof statusCode === "number" ? statusCode : undefined
+}
+
+function getErrorMessage(error: unknown): string {
+  if (error instanceof Error) {
+    return error.message
+  }
+
+  return typeof error === "string" ? error : ""
+}
+
+function isAiSdkToolUnsupportedError(error: unknown): boolean {
+  const statusCode = getErrorStatusCode(error)
+  if (statusCode === 400 || statusCode === 404 || statusCode === 422) {
+    return true
+  }
+
+  const message = getErrorMessage(error).toLowerCase()
+  return message.includes("tool") && (
+    message.includes("unsupported")
+    || message.includes("not support")
+    || message.includes("unknown parameter")
+    || message.includes("invalid parameter")
+  )
 }
 
 type DefaultAiSdkStreamTextInput = Parameters<typeof streamText>[0]
@@ -141,13 +230,24 @@ export function createDefaultAiSdkTextStreamRunner(): AiTextStreamRunner {
       import("ai"),
       createDefaultAiSdkModel(request),
     ])
-    const result = streamText({
+    const route = resolveAiModelRoute(request.providerId, request.modelId, request.apiFormat)
+    const streamInput: Parameters<typeof streamText>[0] = {
       model,
       messages: [...request.messages],
-    })
+      ...(route.toolCalls ? { tools: await createAiSdkPetActionTools() } : {}),
+    }
 
-    for await (const delta of streamAiSdkTextResult(result)) {
-      yield delta
+    try {
+      yield* streamAiSdkTextResult(streamText(streamInput), { parsePetActionTools: route.toolCalls })
+    } catch (error) {
+      if (!route.toolCalls || !isAiSdkToolUnsupportedError(error)) {
+        throw error
+      }
+
+      yield* streamAiSdkTextResult(streamText({
+        model,
+        messages: [...request.messages],
+      }), { parsePetActionTools: false })
     }
   }
 }

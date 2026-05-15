@@ -309,7 +309,7 @@ describe("ai-settings-panel", () => {
 		expect(root.textContent).toContain("GOOGLE_GENERATIVE_AI_API_KEY / GEMINI_API_KEY");
 	});
 
-	it("explains that SDK fallback request formats are text-only", () => {
+	it("explains that unverified SDK fallback request formats are text-only", () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
 		const aiSettingsStore = createMemoryAiSettingsStore({
@@ -333,6 +333,32 @@ describe("ai-settings-panel", () => {
 		expect(
 			root.querySelector("[data-ai-settings-advanced-section]")?.textContent,
 		).toContain("当前格式仅支持文本聊天，AI 动作 tool-call 不可用。");
+	});
+
+	it("shows enabled SDK fallback request formats as supporting AI actions", () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		const aiSettingsStore = createMemoryAiSettingsStore({
+			providerId: "openai",
+			modelId: "gpt-4.1-mini",
+			apiFormat: "ai-sdk-adapter-fallback",
+		});
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+			aiSettingsStore,
+		});
+
+		openAiPanel(root);
+		openAiSettingsForm(root);
+
+		expect(
+			root.querySelector("[data-ai-tool-call-capability]")?.textContent,
+		).toContain("文本与 AI 动作");
+		expect(
+			root.querySelector("[data-ai-settings-advanced-section]")?.textContent,
+		).toContain("当前格式支持 AI 动作 tool-call。");
 	});
 
 	it("resets request format to the provider preset default when switching providers", () => {

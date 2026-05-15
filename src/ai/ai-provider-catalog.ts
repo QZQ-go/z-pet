@@ -41,9 +41,9 @@ export type AiProviderDescriptor =
       defaultBaseURL?: never
     })
 
-const PHASE_ONE_TEXT_STREAMING: AiProviderPhaseOneCapabilities = {
+const PHASE_ONE_TEXT_STREAMING_WITH_SDK_TOOLS: AiProviderPhaseOneCapabilities = {
   textStreaming: true,
-  toolCalls: false,
+  toolCalls: true,
   vision: false,
   reasoning: false,
 }
@@ -66,7 +66,7 @@ const AI_TEXT_STREAM_PROVIDERS: Record<AiTextStreamProviderId, AiProviderDescrip
     recommendedModelIds: ["gpt-4o-mini", "gpt-4.1-mini"],
     defaultApiFormat: "ai-sdk-adapter-fallback",
     supportedApiFormats: ["ai-sdk-adapter-fallback"],
-    phaseOne: PHASE_ONE_TEXT_STREAMING,
+    phaseOne: PHASE_ONE_TEXT_STREAMING_WITH_SDK_TOOLS,
   },
   anthropic: {
     id: "anthropic",
@@ -103,7 +103,7 @@ const AI_TEXT_STREAM_PROVIDERS: Record<AiTextStreamProviderId, AiProviderDescrip
     recommendedModelIds: ["openai/gpt-4o-mini", "anthropic/claude-sonnet-4"],
     defaultApiFormat: "ai-sdk-adapter-fallback",
     supportedApiFormats: ["ai-sdk-adapter-fallback"],
-    phaseOne: PHASE_ONE_TEXT_STREAMING,
+    phaseOne: PHASE_ONE_TEXT_STREAMING_WITH_SDK_TOOLS,
   },
   "openai-compatible": {
     id: "openai-compatible",

@@ -74,9 +74,9 @@ describe("AI SDK text stream runner", () => {
   })
 
   test("creates the selected provider model and returns textStream deltas", async () => {
-    const streamCalls: { model: FakeModel; messages: unknown }[] = []
+    const streamCalls: unknown[] = []
     const streamText: AiSdkStreamText<FakeModel> = (input) => {
-      streamCalls.push({ model: input.model, messages: input.messages })
+      streamCalls.push(input)
       return { textStream: textStream("hello", " ai") }
     }
     const runTextStream = createAiSdkTextStreamRunner({
@@ -95,22 +95,21 @@ describe("AI SDK text stream runner", () => {
       ),
     ).resolves.toEqual(["hello", " ai"])
 
-    expect(streamCalls).toEqual([
-      {
-        model: {
-          providerId: "openai",
-          modelId: "gpt-4.1-mini",
-          apiKey: "secret-openai-key",
-        },
-        messages: [{ role: "user", content: "hello" }],
+    expect(streamCalls[0]).toMatchObject({
+      model: {
+        providerId: "openai",
+        modelId: "gpt-4.1-mini",
+        apiKey: "secret-openai-key",
       },
-    ])
+      messages: [{ role: "user", content: "hello" }],
+    })
+    expect(streamCalls[0]).toHaveProperty("tools.suggest_pet_action")
   })
 
   test("passes baseURL to OpenAI-compatible provider factories", async () => {
-    const streamCalls: { model: FakeModel; messages: unknown }[] = []
+    const streamCalls: unknown[] = []
     const streamText: AiSdkStreamText<FakeModel> = (input) => {
-      streamCalls.push({ model: input.model, messages: input.messages })
+      streamCalls.push(input)
       return { textStream: textStream("compatible") }
     }
     const runTextStream = createAiSdkTextStreamRunner({
@@ -128,7 +127,15 @@ describe("AI SDK text stream runner", () => {
       }),
     )
 
-    expect(streamCalls[0]?.model).toEqual({
+    expect(streamCalls[0]).toMatchObject({
+      model: {
+        providerId: "openai-compatible",
+        modelId: "local-model",
+        apiKey: "compatible-key",
+        baseURL: "http://localhost:11434/v1",
+      },
+    })
+    expect((streamCalls[0] as { model?: unknown }).model).toEqual({
       providerId: "openai-compatible",
       modelId: "local-model",
       apiKey: "compatible-key",
@@ -159,7 +166,7 @@ describe("AI SDK text stream runner", () => {
     ).resolves.toEqual(["来自 fullStream 的回复"])
   })
 
-  test("does not pass tools and ignores SDK tool events in fallback streams", async () => {
+  test("passes suggest_pet_action tools and emits pet action suggestions for enabled SDK fallback routes", async () => {
     const streamCalls: unknown[] = []
     const streamText: AiSdkStreamText<FakeModel> = (input) => {
       streamCalls.push(input)
@@ -168,7 +175,18 @@ describe("AI SDK text stream runner", () => {
         fullStream: fullStream(
           {
             type: "tool-call",
-            text: JSON.stringify({ actionToken: "expression-happy" }),
+            toolCallId: "sdk-call-1",
+            toolName: "suggest_pet_action",
+            input: {
+              actionToken: "expression-happy",
+              emotion: "happy",
+              intensity: "medium",
+              fallbackEmotion: "happy",
+              confidence: 0.9,
+              tool_call_id: "raw-provider-call",
+              tauriCommand: "move_window",
+            },
+            providerMetadata: { secretProviderPayload: true },
           },
           { type: "text-delta", text: "fallback text" },
         ),
@@ -188,10 +206,60 @@ describe("AI SDK text stream runner", () => {
       }),
     )
 
-    expect(chunks).toEqual(["fallback text"])
+    expect(chunks).toEqual([
+      {
+        type: "pet-action-suggestion",
+        intent: {
+          actionToken: "expression-happy",
+          emotion: "happy",
+          intensity: "medium",
+          fallbackEmotion: "happy",
+          confidence: 0.9,
+        },
+      },
+      "fallback text",
+    ])
+    expect(streamCalls[0]).toHaveProperty("tools.suggest_pet_action")
+    expect(JSON.stringify(chunks)).not.toContain("sdk-call-1")
+    expect(JSON.stringify(chunks)).not.toContain("raw-provider-call")
+    expect(JSON.stringify(chunks)).not.toContain("move_window")
+    expect(JSON.stringify(chunks)).not.toContain("secretProviderPayload")
+  })
+
+  test("keeps unverified SDK fallback routes text-only without tools", async () => {
+    const streamCalls: unknown[] = []
+    const streamText: AiSdkStreamText<FakeModel> = (input) => {
+      streamCalls.push(input)
+      return {
+        textStream: textStream(),
+        fullStream: fullStream(
+          {
+            type: "tool-call",
+            toolCallId: "sdk-call-1",
+            toolName: "suggest_pet_action",
+            input: { actionToken: "expression-happy" },
+          },
+          { type: "text-delta", text: "text-only" },
+        ),
+      }
+    }
+    const runTextStream = createAiSdkTextStreamRunner({
+      providerFactories: createProviderFactories(),
+      streamText,
+    })
+
+    const chunks = await collectText(
+      runTextStream({
+        providerId: "anthropic",
+        modelId: "claude-sonnet-4-5",
+        apiFormat: "ai-sdk-adapter-fallback",
+        apiKey: "secret-anthropic-key",
+        messages: [{ role: "user", content: "播放一个开心表情" }],
+      }),
+    )
+
+    expect(chunks).toEqual(["text-only"])
     expect(streamCalls[0]).not.toHaveProperty("tools")
-    expect(JSON.stringify(chunks)).not.toContain("pet-action-suggestion")
-    expect(JSON.stringify(chunks)).not.toContain("expression-happy")
   })
 
   test("falls back to reasoning deltas only when no text deltas are available", async () => {
@@ -215,5 +283,86 @@ describe("AI SDK text stream runner", () => {
         }),
       ),
     ).resolves.toEqual(["推理字段里的回复"])
+  })
+
+  test("ignores non-pet SDK tool parts and malformed pet action inputs", async () => {
+    const streamText: AiSdkStreamText<FakeModel> = () => ({
+      textStream: textStream(),
+      fullStream: fullStream(
+        {
+          type: "tool-input-start",
+          toolCallId: "sdk-call-1",
+          toolName: "suggest_pet_action",
+        },
+        {
+          type: "tool-call",
+          toolCallId: "sdk-call-2",
+          toolName: "search",
+          input: { query: "expression-happy" },
+        },
+        {
+          type: "tool-call",
+          toolCallId: "sdk-call-3",
+          toolName: "suggest_pet_action",
+          input: { emotion: "ecstatic", confidence: 2 },
+        },
+        {
+          type: "tool-result",
+          toolCallId: "sdk-call-4",
+          toolName: "suggest_pet_action",
+          input: { actionToken: "expression-happy" },
+          output: { actionToken: "expression-happy" },
+        },
+        { type: "text-delta", text: "still chatting" },
+      ),
+    })
+    const runTextStream = createAiSdkTextStreamRunner({
+      providerFactories: createProviderFactories(),
+      streamText,
+    })
+
+    await expect(
+      collectText(
+        runTextStream({
+          providerId: "openai",
+          modelId: "gpt-4.1-mini",
+          apiKey: "secret-openai-key",
+          messages: [{ role: "user", content: "hello" }],
+        }),
+      ),
+    ).resolves.toEqual(["still chatting"])
+  })
+
+  test("retries SDK fallback without tools when the provider rejects tool parameters", async () => {
+    const streamCalls: unknown[] = []
+    const streamText: AiSdkStreamText<FakeModel> = (input) => {
+      streamCalls.push(input)
+      if ("tools" in input) {
+        const error = new Error("tools unsupported by this model") as Error & { statusCode: number }
+        error.statusCode = 400
+        throw error
+      }
+
+      return { textStream: textStream("plain fallback") }
+    }
+    const runTextStream = createAiSdkTextStreamRunner({
+      providerFactories: createProviderFactories(),
+      streamText,
+    })
+
+    await expect(
+      collectText(
+        runTextStream({
+          providerId: "openrouter",
+          modelId: "openai/gpt-4o-mini",
+          apiKey: "secret-openrouter-key",
+          messages: [{ role: "user", content: "hello" }],
+        }),
+      ),
+    ).resolves.toEqual(["plain fallback"])
+
+    expect(streamCalls).toHaveLength(2)
+    expect(streamCalls[0]).toHaveProperty("tools.suggest_pet_action")
+    expect(streamCalls[1]).not.toHaveProperty("tools")
   })
 })

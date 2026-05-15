@@ -121,7 +121,7 @@ provider-specific tool payload
 
 emotion-only fallback 和 explicit `actionToken` 是两条不同入口。当前 suite-scoped emotion trigger 只稳定开放 `ai.expression.happy` 与 `ai.expression.shy`；`sleepy`、`confused`、`sad`、`neutral` 暂不新增长期 emotion trigger，仍走 dispatcher / adapter 的受控本地 fallback。`expression-smug` 暂不新增 `smug` emotion，只能通过 explicit `actionToken` 或用户绑定到其他触发入口来触达。
 
-`ai-sdk-adapter-fallback` 当前是纯文本兼容路线，不向 AI SDK 注入 `suggest_pet_action` tools，也不会把 SDK tool events 转成 `pet-action-suggested`。如果未来要让 OpenAI 官方 provider、OpenRouter 或其他 SDK fallback 支持动作，需要单独设计 SDK tool event 到 `PetActionIntent` 的转换，并继续保证 raw payload 不穿透到 runtime。
+`ai-sdk-adapter-fallback` 当前按 route 开放动作能力。OpenAI 官方 provider 与 OpenRouter fallback 会向 AI SDK `streamText` 注入 `suggest_pet_action` tool，并只从 `fullStream` 中 `toolName === "suggest_pet_action"` 的 `tool-call.input` 复制应用级字段，输出同形 `pet-action-suggested`；`toolCallId`、`providerMetadata`、tool result、provider raw payload、credentials 和本机命令名都不能穿透到 `PetActionIntent`。Anthropic / Gemini 显式 SDK fallback 与 OpenCode Go SDK fallback 模型仍保持纯文本兼容，不解析 SDK tool events。
 
 ## Structured JSON and Classifier Fallbacks
 

@@ -55,7 +55,7 @@ AI 桌宠聊天长期应支持下面这些用户能力：
 
 如果用户已经在应用里保存了凭据，聊天优先使用已保存凭据；否则才把 `WECODE_API_KEY` 当作高级用户的环境变量 fallback。任何真实 key 都不应进入源码、测试、桌宠套组、导出包、日志或文档。
 
-不同 provider / 请求格式的桌宠动作能力可以不同。当前 OpenAI Responses、OpenAI-compatible chat-completions、Anthropic Messages 和 Gemini GenerateContent 路线可以通过受控 tool-call 触发 AI 动作；`ai-sdk-adapter-fallback` 路线只保证文本聊天兼容，产品界面应把它表达为“仅文本聊天”，避免用户误以为所有 provider 都能触发表情动作。即使某个 SDK provider 自己产生 tool event，当前 fallback 路线也不会把它转换成桌宠动作建议。
+不同 provider / 请求格式的桌宠动作能力可以不同。当前 OpenAI Responses、OpenAI-compatible chat-completions、Anthropic Messages 和 Gemini GenerateContent 路线可以通过受控 tool-call 触发 AI 动作；OpenAI 官方 provider 与 OpenRouter 的 `ai-sdk-adapter-fallback` 路线也已接入受控 `suggest_pet_action` tool-call。Anthropic / Gemini 显式 SDK fallback 与 OpenCode Go SDK fallback 模型仍只保证文本聊天兼容。产品界面应按当前 route 表达“文本与 AI 动作”或“仅文本聊天”，避免用户误以为所有 provider 都能触发表情动作。
 
 AI 明确建议的表情动作入口属于当前桌宠套组的触发绑定。用户可以在动作编辑中把这些 AI 动作入口重定向到其他动作组，或设为无响应；这让“这只桌宠如何回应 AI 建议”保持为套组 authoring 的一部分。
 
@@ -122,7 +122,7 @@ AI 桌宠聊天第一阶段产品范围应包括：
 - 当前桌宠的基础人格配置；
 - 文本对话与流式回复体验；
 - 对话过程中的思考表现，以及来自明确结构化建议或本地错误事件的基础情绪表现；
-- 基于 native provider tool calling 受控触发已有动作组或相近表现，并在不支持 tools 时回退到纯文本聊天；
+- 基于 native provider tool calling 或已启用的 SDK fallback tools 受控触发已有动作组或相近表现，并在不支持 tools 时回退到纯文本聊天；
 - 对仅文本 fallback 路线给出用户可理解的动作能力提示；
 - AI 凭据与可分享套组内容之间的敏感信息边界。
 

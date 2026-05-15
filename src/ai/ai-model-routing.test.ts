@@ -33,6 +33,7 @@ describe("AI model routing", () => {
       transport: "sdk-anthropic",
       endpointKind: "messages",
       usesNativeCredentialBoundary: false,
+      toolCalls: false,
     })
     expect(resolveAiModelRoute("opencode-go", "qwen3.6-plus")).toMatchObject({
       apiFormat: "ai-sdk-adapter-fallback",
@@ -88,14 +89,18 @@ describe("AI model routing", () => {
     })
   })
 
-  test("keeps AI SDK fallback routes text-only without tool calls", () => {
+  test("enables tool calls only for verified AI SDK fallback routes", () => {
     expect(resolveAiModelRoute("openai", "gpt-4.1-mini")).toMatchObject({
       apiFormat: "ai-sdk-adapter-fallback",
-      toolCalls: false,
+      transport: "sdk-openai",
+      usesNativeCredentialBoundary: false,
+      toolCalls: true,
     })
     expect(resolveAiModelRoute("openrouter", "openai/gpt-4o-mini")).toMatchObject({
       apiFormat: "ai-sdk-adapter-fallback",
-      toolCalls: false,
+      transport: "sdk-openrouter",
+      usesNativeCredentialBoundary: false,
+      toolCalls: true,
     })
     expect(resolveAiModelRoute("anthropic", "claude-sonnet-4-5", "ai-sdk-adapter-fallback")).toMatchObject({
       apiFormat: "ai-sdk-adapter-fallback",
@@ -109,5 +114,12 @@ describe("AI model routing", () => {
       apiFormat: "ai-sdk-adapter-fallback",
       toolCalls: false,
     })
+  })
+
+  test("keeps provider catalog default route tool call metadata aligned", () => {
+    for (const provider of listAiProviders()) {
+      const route = resolveAiModelRoute(provider.id, provider.defaultModelId, provider.defaultApiFormat)
+      expect(provider.phaseOne.toolCalls).toBe(route.toolCalls)
+    }
   })
 })

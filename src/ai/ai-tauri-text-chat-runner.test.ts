@@ -207,6 +207,42 @@ describe("Tauri AI text chat runner", () => {
     ])
   })
 
+  test("passes SDK fallback pet action suggestion chunks through unchanged", async () => {
+    const runner = createTauriAiTextStreamRunner({
+      async invoke() {
+        throw new Error("native runner should not be called")
+      },
+      fallbackRunner() {
+        return collectableTextStream(
+          "来自 SDK fallback",
+          {
+            type: "pet-action-suggestion",
+            intent: {
+              actionToken: "expression-happy",
+              emotion: "happy",
+            },
+          },
+        )
+      },
+    })
+
+    await expect(collectText(runner({
+      ...baseRequest,
+      providerId: "openai",
+      modelId: "gpt-4.1-mini",
+      baseURL: undefined,
+    }))).resolves.toEqual([
+      "来自 SDK fallback",
+      {
+        type: "pet-action-suggestion",
+        intent: {
+          actionToken: "expression-happy",
+          emotion: "happy",
+        },
+      },
+    ])
+  })
+
   test("passes explicit chat-completions format to the native command", async () => {
     const calls: unknown[] = []
     const runner = createTauriAiTextStreamRunner({
@@ -316,7 +352,7 @@ describe("Tauri AI text chat runner", () => {
   })
 })
 
-async function* collectableTextStream(...deltas: string[]): AsyncGenerator<string> {
+async function* collectableTextStream(...deltas: AiTextStreamChunk[]): AsyncGenerator<AiTextStreamChunk> {
   for (const delta of deltas) {
     yield delta
   }

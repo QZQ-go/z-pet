@@ -17,7 +17,7 @@
 
 第一阶段目标是 LLM chat + 受控桌宠情绪 / 动作能力。聊天体验必须服务于“这只桌宠有生命感”，而不是把产品变成普通 LLM 客户端。
 
-第一阶段仍以 text-only streaming chat 作为基础能力，不要求 vision / audio / PDF 输入，也不把 reasoning 作为 UI 依赖。当前 native `apiFormat` 已启用受控 `suggest_pet_action` tool-call 切片，但下游仍只消费 AI Gateway 规范化后的应用级事件；`ai-sdk-adapter-fallback` 继续保持纯文本兼容，不产生动作事件。
+第一阶段仍以 text-only streaming chat 作为基础能力，不要求 vision / audio / PDF 输入，也不把 reasoning 作为 UI 依赖。当前 native `apiFormat` 已启用受控 `suggest_pet_action` tool-call 切片，但下游仍只消费 AI Gateway 规范化后的应用级事件；`ai-sdk-adapter-fallback` 在 route-level `toolCalls` 开启时也可以从 AI SDK `tool-call` part 生成同形动作事件，未开启的 fallback route 继续保持纯文本兼容。
 
 模型原生 tool/function calling、后续 structured JSON side-channel、MCP 或 OpenClaw adapter 的 provider / 外部协议边界由 `docs/architecture/ai/ai-pet-action-intents.done.md` 定义。本文只定义下游能消费的聊天生命周期事件和桌宠表现事件，不把 provider 工具协议或 MCP request 作为 runtime contract。
 

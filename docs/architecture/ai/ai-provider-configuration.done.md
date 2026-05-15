@@ -35,7 +35,7 @@ Catalog 不保存用户 key，也不读取 OpenCode 或其他外部应用配置�
 
 Catalog 必须提供 provider preset 的 `defaultApiFormat` 和 `supportedApiFormats`，设置页和 settings store 以它作为格式选项与保存校验的事实来源。模型推荐也可以按 `apiFormat` 细分，例如 OpenAI-compatible Responses 与 chat-completions 推荐不同模型 ID 形态。它仍不等于最终运行时路线；最终 `apiFormat` 和动作能力应由 provider、model、baseURL 和兼容规则解析得到。
 
-当前动作能力的用户可见事实来源是 `resolveAiModelRoute(...).toolCalls`。Provider catalog 的 `phaseOne.toolCalls` 只描述 provider 默认路线是否已经接入 tool-call 切片；同一个 provider 显式切到 `ai-sdk-adapter-fallback` 时仍必须显示为“仅文本聊天”。
+当前动作能力的用户可见事实来源是 `resolveAiModelRoute(...).toolCalls`。Provider catalog 的 `phaseOne.toolCalls` 只描述 provider 默认路线是否已经接入 tool-call 切片；同一个 provider 显式切到 `ai-sdk-adapter-fallback` 时不能自动继承 native 能力，必须按 route 结果展示。当前 OpenAI 官方 provider 与 OpenRouter 的默认 SDK fallback route 已开放“文本与 AI 动作”，Anthropic / Gemini 显式 SDK fallback 与 OpenCode Go SDK fallback 模型仍显示为“仅文本聊天”。
 
 ### App-scoped Provider Settings
 
@@ -78,7 +78,7 @@ API key、access token、refresh token 和私有代理认证只属于 z-pet 的 
 
 请求格式属于高级设置：默认用户只需要理解 provider、凭据、base URL 和模型；只有配置兼容 endpoint、SDK fallback 或非默认协议时，才需要显式切换 `apiFormat`。
 
-设置页应根据当前解析出的 route 展示动作能力状态：native tool-call 路线显示“文本与 AI 动作”，`ai-sdk-adapter-fallback` 或 route-level `toolCalls: false` 显示“仅文本聊天”。这条状态是用户理解“为什么同一个 provider 有时能触发表情、有时只能聊天”的主要入口。
+设置页应根据当前解析出的 route 展示动作能力状态：native tool-call 路线和已启用 SDK tools 的 fallback 路线显示“文本与 AI 动作”，route-level `toolCalls: false` 显示“仅文本聊天”。这条状态是用户理解“为什么同一个 provider 有时能触发表情、有时只能聊天”的主要入口。
 
 设置页保存后，聊天入口只消费“当前默认 AI 连接配置”，不再要求用户在聊天窗口理解 provider 细节。
 
