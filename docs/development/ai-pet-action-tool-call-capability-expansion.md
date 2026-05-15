@@ -1,0 +1,294 @@
+# AI 桌宠动作 Tool Call 能力扩展路线
+
+> 类型：development task plan
+> 创建日期：2026-05-15
+> 状态：planned
+> 前置文档：`docs/development/ai-api-format-expansion.md`
+
+## 背景
+
+`AI API 格式扩展路线` 已经把主流请求格式接入到运行时路由中。当前稳定覆盖包括：
+
+- `openai-responses`
+- `openai-chat-completions`
+- `anthropic-messages`
+- `gemini-generate-content`
+- `ai-sdk-adapter-fallback`
+
+但是“格式可用”和“AI 能稳定调用桌宠表情 / 动作”不是同一件事。
+
+项目当前的动作调用规则是：AI 不能通过普通 assistant 文本触发表情，也不能把 provider 原始 tool payload 透传给 runtime。模型必须通过结构化 `suggest_pet_action` tool/function call 产生动作建议，再由 AI Gateway 规范化为 `PetActionIntent`，最后经过 dispatcher、trigger binding 和 runtime command 才能落地。
+
+因此，多 API 格式接入完成后，还需要单独收口以下问题：
+
+- 每个支持 native tool/function calling 的 `apiFormat` 是否都携带了等价的 `suggest_pet_action` schema；
+- 每个格式的 provider-specific tool result 是否都能转成统一动作建议；
+- AI tool schema 暴露的 `actionToken` 是否和 TypeScript dispatcher / runtime / action editor 已落地能力一致；
+- 不支持 tools 的 endpoint / model 是否只降级为纯文本聊天，而不是误以为动作也可用；
+- `ai-sdk-adapter-fallback` 是否继续保持文本兼容路线，还是补齐 AI SDK tools 以支持动作调用。
+
+## 当前事实
+
+### 已接通的 native tool-call 路线
+
+当前 `src-tauri/src/commands/ai.rs` 已经为下列 native 格式生成并解析 `suggest_pet_action`：
+
+- OpenAI Responses：请求使用 `tools[].type/name/parameters`，响应从 Responses output / stream 中提取 `function_call.arguments`
+- OpenAI chat-completions：请求使用 `tools[].function`，响应从 `message.tool_calls[].function.arguments` 提取
+- Anthropic Messages：请求使用 `tools[].input_schema`，响应从 `tool_use.input` 或 stream `input_json_delta` 提取
+- Gemini GenerateContent：请求使用 `tools[].functionDeclarations`，响应从 `functionCall.args` 提取
+
+这些路线解析出的结果不会携带 provider tool id、raw payload、credentials、DOM selector、本机路径或 Tauri command 名称，下游只看到应用级动作建议。
+
+### 当前不能落地动作的路线
+
+`ai-sdk-adapter-fallback` 当前只负责文本流式兼容。它没有向 AI SDK `streamText` 传入 tools，也不会把 SDK tool events 转换成 `pet-action-suggestion`。因此以下场景当前只能文本聊天，不能按项目规则触发表情：
+
+- OpenAI 官方 provider 的 SDK fallback 路线；
+- OpenRouter SDK fallback 路线；
+- 用户把 Anthropic / Gemini 显式切回 `ai-sdk-adapter-fallback` 的路线；
+- OpenCode Go 中被路由到 SDK fallback 的 Anthropic / Alibaba 模型。
+
+### 当前能力不一致点
+
+Rust 侧 `suggest_pet_action` schema 暴露的 `actionToken` enum 目前少于 TypeScript dispatcher / runtime 已支持的动作。
+
+Rust tool schema 当前开放：
+
+- `feedback-head-pat`
+- `feedback-shy`
+- `rest-phone`
+- `rest-tiptoe`
+- `rest-popsicle`
+- `rest-looking`
+- `expression`
+- `expression-singing`
+- `expression-crying`
+- `expression-angry`
+
+TypeScript dispatcher / runtime 当前还支持：
+
+- `expression-happy`
+- `expression-sleepy`
+- `expression-smug`
+- `expression-confused`
+
+这会导致模型无法通过明确 `actionToken` 调用这些已经落地的表情。部分表情可以通过 emotion fallback 间接触发，例如 `happy`、`sleepy`、`confused`，但 `expression-smug` 没有当前 emotion fallback 等价项，基本无法从 AI tool-call 路线触达。
+
+## 目标
+
+- 让已落地的低风险桌宠动作能力在 AI tool schema、dispatcher、runtime 和 action editor 之间保持一致；
+- 让每个 native API format 使用等价的 `suggest_pet_action` 业务 schema，只在外层适配 provider 方言；
+- 防止 Rust tool enum、TS dispatcher allowlist、runtime action mode、trigger binding 再次漂移；
+- 明确 `ai-sdk-adapter-fallback` 的动作能力边界；
+- 保持 Chat UI、Pet Runtime 和 Pet Suite 只消费 provider-neutral `PetActionIntent`，不依赖 provider 原始 tool payload。
+
+## 非目标
+
+- 不引入任意本机命令执行、文件读写、窗口控制或素材配置修改能力；
+- 不让 LLM 直接新增、删除、重命名或修改动作组；
+- 不把 MCP / OpenClaw 作为基础聊天动作调用的前置依赖；
+- 不把 provider raw tool payload、tool call id、API key 或完整请求体暴露给 TypeScript runtime；
+- 不要求所有 fallback provider 在第一波都支持动作调用。
+
+## 推荐概念
+
+- `petActionToolSchema`：内部业务 schema，描述 `suggest_pet_action` 可接受字段和 token；
+- `toolSchemaAdapter`：把内部 schema 转成 OpenAI Responses、chat-completions、Anthropic、Gemini 或 AI SDK 格式；
+- `actionCapabilityRegistry`：桌宠当前允许 AI 建议的低风险动作 token 来源，至少应和 dispatcher / runtime 可执行能力对齐；
+- `actionToolCapability`：路由层标记某条 provider/model/apiFormat 是否请求 tools，以及 tools 被拒绝后如何降级；
+- `toollessTextFallback`：endpoint / model 拒绝 tools 时的纯文本降级路线。
+
+这些概念不要求一次性全部新增成独立模块，但实现时应避免继续把 token enum 手写散落在 Rust schema、TypeScript dispatcher 和测试 fixture 中。
+
+## 波次 0：现状固化与能力矩阵
+
+状态：planned。
+
+目标：
+
+- 不改变运行时行为；
+- 用测试和文档固定当前每条 `apiFormat` 的动作能力状态；
+- 明确哪些 token 已在 runtime 落地但没有暴露给 AI tool schema。
+
+建议改动：
+
+- 补一份能力矩阵测试或快照，覆盖：
+  - `resolveAiModelRoute(...).toolCalls`
+  - native command 是否带 `suggest_pet_action`
+  - SDK fallback 是否不带 tools
+  - endpoint 拒绝 tools 后是否重试无工具请求
+- 在 Rust 测试中显式断言当前 tool enum；
+- 在 TS 测试中显式断言 dispatcher token 与 runtime action group mode 的关系；
+- 标注当前不一致项，作为后续波次修复依据。
+
+验收：
+
+- `npm test` 通过；
+- `cargo test` 通过；
+- 文档中的能力矩阵能解释当前用户可见行为。
+
+## 波次 1：统一 AI 可调用动作 token
+
+状态：planned。
+
+目标：
+
+- 让 `suggest_pet_action` schema 暴露的 `actionToken` 和已落地低风险动作能力对齐；
+- 优先补齐当前已在 runtime / dispatcher 存在但未暴露给模型的表情 token。
+
+建议改动：
+
+- 把 Rust `create_suggest_pet_action_parameters()` 的 `actionToken.enum` 补齐：
+  - `expression-happy`
+  - `expression-sleepy`
+  - `expression-smug`
+  - `expression-confused`
+- 检查是否需要同时加入未来已稳定的低风险 token，例如后续新增表情动作组；
+- 为 Rust tool schema 增加测试，确保上述 token 出现在所有格式共享的 schema 中；
+- 为 TS dispatcher 增加测试，确保 Rust schema 所列 token 都能被 dispatcher canonicalize 或被明确拒绝。
+
+验收：
+
+- OpenAI Responses、chat-completions、Anthropic、Gemini 的请求 schema 都包含新增表情 token；
+- 模型返回 `expression-happy`、`expression-sleepy`、`expression-smug`、`expression-confused` 时，native parser 能输出动作建议；
+- dispatcher 不再把这些 token 当作 unknown action；
+- runtime adapter 能把 accepted token 转成 `play-action-group` command。
+
+## 波次 2：补齐 trigger binding 与 fallback 语义
+
+状态：planned。
+
+目标：
+
+- 让 AI 明确动作 token、emotion fallback 和 suite trigger binding 的优先级清晰；
+- 避免“可解析但用户自定义绑定后不符合预期”的情况。
+
+建议改动：
+
+- 复查 `src/chat/pet-chat-action-runtime-adapter.ts` 中：
+  - explicit `actionToken` 的 trigger binding 映射；
+  - emotion-only fallback 的动作选择；
+  - happy / shy 以外 emotion 是否需要套组级 trigger binding；
+- 明确 `expression-smug` 是否需要 emotion 语义。如果需要，评估新增 `smug` emotion 是否值得；如果不需要，保持只能通过 explicit `actionToken` 触发；
+- 确认用户在动作编辑中替换某个表情动作组后，AI trigger 仍能通过 action group id / actionToken 找到正确目标；
+- 对 “binding 为 null 表示禁用” 的行为补齐测试，避免 AI fallback 绕过用户禁用。
+
+验收：
+
+- explicit action token 优先触发同名 action group，除非 trigger binding 明确改写或禁用；
+- emotion-only intent 只使用允许的 fallback token；
+- 用户禁用某个 AI trigger 后，不会通过 fallback 绕回同一个动作；
+- 表情动作结束后仍回到主线 idle。
+
+## 波次 3：Native 格式一致性测试
+
+状态：planned。
+
+目标：
+
+- 确认四条 native tool-call 格式在业务能力上等价；
+- provider 方言只影响外层 schema 形状和 parser，不影响内部 `PetActionIntent`。
+
+建议改动：
+
+- 为每个 native 格式增加同一组动作 token fixture：
+  - `expression-happy`
+  - `expression-sleepy`
+  - `expression-smug`
+  - `expression-confused`
+- 分别测试：
+  - 请求 schema 携带 token enum；
+  - response / stream 中的 tool call 能解析；
+  - provider raw 字段不会进入 `OpenAiPetActionSuggestion` 序列化结果；
+  - malformed tool arguments 被忽略，文本聊天仍可完成。
+- 保留 endpoint / model 拒绝 tools 时的纯文本降级测试。
+
+验收：
+
+- `cargo test` 覆盖 OpenAI Responses、OpenAI chat-completions、Anthropic Messages、Gemini GenerateContent 的新增 token；
+- `npm test` 覆盖 native result 到 `PetActionIntent` 再到 runtime command 的转换；
+- 不支持 tools 的 endpoint 不会触发动作，也不会导致基础聊天失败。
+
+## 波次 4：评估 AI SDK fallback 的动作能力
+
+状态：planned / decision needed。
+
+目标：
+
+- 决定 `ai-sdk-adapter-fallback` 是否继续作为纯文本兼容路线，还是补齐 tool calling；
+- 如果补齐，确保不同 SDK provider 的 tool events 仍转换成同一套 `PetActionIntent`。
+
+方案 A：保持 fallback 纯文本
+
+- 优点：实现简单，风险低，和当前文档事实一致；
+- 缺点：OpenAI 官方 provider、OpenRouter 等 fallback 路线不能调用桌宠动作；
+- 需要 UI / 诊断明确提示：该格式不支持 AI 动作 tool-call。
+
+方案 B：为 AI SDK fallback 接入 tools
+
+- 优点：OpenAI / OpenRouter / SDK provider 也能调用桌宠表情；
+- 缺点：需要处理 AI SDK tool call event、provider 差异、stream result 和错误诊断；复杂度高于 native schema enum 对齐；
+- 需要保证 SDK tool result 不把 provider raw payload 泄漏给 runtime。
+
+建议：
+
+- MVP 优先选择方案 A，并把能力限制在设置 / 诊断 / 文档中表达清楚；
+- 只有当 OpenAI 官方 provider 或 OpenRouter 动作调用成为明确产品需求时，再单独开方案 B。
+
+验收：
+
+- 如果选择方案 A：`ai-sdk-adapter-fallback` 的 `toolCalls` 保持 false，UI 或诊断能解释“文本可用、动作不可用”；
+- 如果选择方案 B：AI SDK runner 必须输出 `pet-action-suggestion` chunk，并新增 provider 覆盖测试。
+
+## 波次 5：长期文档回填
+
+状态：planned。
+
+目标：
+
+- 当波次 1 到 3 稳定落地后，把长期事实同步到 architecture / product 文档；
+- 保留本文为开发路线和历史追溯。
+
+需要回填：
+
+- `docs/architecture/ai/ai-provider-integration.done.md`
+  - 更新各 apiFormat 的 tool schema adapter 状态；
+  - 明确 fallback 格式的动作能力边界。
+- `docs/architecture/ai/ai-pet-action-intents.done.md`
+  - 更新当前可由 AI tool-call 建议的 action token 范围；
+  - 记录 explicit action token、emotion fallback、trigger binding 的关系。
+- `docs/architecture/ai/ai-chat-runtime-events.done.md`
+  - 确认新增 token 不改变 `pet-action-suggested` 事件 shape。
+- `docs/architecture/runtime/pet-action-authoring-freedom.done.md`
+  - 如动作编辑中的 AI trigger binding 语义变化，需要同步。
+- `docs/product/AI桌宠聊天产品说明.md`
+  - 如果 UI 明确展示某些 provider 支持 / 不支持动作调用，应同步用户可理解的产品行为。
+
+验收：
+
+- development 文档中的已落地波次标注完成；
+- architecture 文档不再和代码事实冲突；
+- 新增 token 的用户可见行为和设置说明一致。
+
+## 风险
+
+- Rust schema、TS dispatcher、runtime action mode、action editor model 继续漂移；
+- AI tool schema 暴露了 runtime 不能执行或当前套组不可用的 token；
+- emotion fallback 绕过用户通过 trigger binding 做出的禁用选择；
+- SDK fallback 补 tools 后把 provider raw payload 泄漏到 TypeScript runtime；
+- endpoint 不支持 tools 时误判为模型不可用，破坏基础文本聊天；
+- action token 增多后模型过度调用表情，需要后续冷却 / 频率限制补上。
+
+## 建议优先级
+
+建议优先顺序：
+
+1. 波次 0：先用测试和矩阵固定当前差异；
+2. 波次 1：补齐已落地表情 token 的 tool schema；
+3. 波次 3：确保四条 native 格式一致；
+4. 波次 2：补齐 trigger binding 与 fallback 语义；
+5. 波次 5：回填长期文档；
+6. 波次 4：按产品需求决定是否扩展 SDK fallback。
+
+原因是当前最直接的用户可见问题来自 native tool schema token 不完整；SDK fallback 的动作能力属于更大的兼容扩展，不应阻塞已落地 native 路线的能力对齐。

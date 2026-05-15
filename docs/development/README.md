@@ -18,3 +18,4 @@
 ## 当前任务
 
 - [AI API 格式扩展路线](./ai-api-format-expansion.md)
+- [AI 桌宠动作 Tool Call 能力扩展路线](./ai-pet-action-tool-call-capability-expansion.md)
