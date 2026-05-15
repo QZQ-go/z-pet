@@ -61,9 +61,12 @@ describe("preferences-projection", () => {
 		});
 
 		expect(projection.traitsDraft).toMatchObject({
-			name: "",
-			identityBrief: "",
-			soulPrompt: "",
+			name: "猫娘小Z",
+			identityBrief:
+				"一只猫娘；主人的桌面陪伴小宠物，最喜欢主人了；银白双马尾、黑猫、蝴蝶结饰件、可爱的小短裙和皮鞋；",
+			soulPrompt: expect.stringContaining(
+				"性格：元气，开朗，傲娇，温柔，可爱",
+			),
 			memorySummary: "",
 		});
 	});
