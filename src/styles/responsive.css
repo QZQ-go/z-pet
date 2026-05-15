@@ -36,10 +36,7 @@
   .pet-ai-config-card,
   .pet-ai-config-form-row,
   .pet-ai-config-model-grid,
-  .pet-action-editor-action-card__field-grid,
-  .pet-playground-console-toast__editor-grid,
-  .pet-playground-console-toast__rail-metrics,
-  .pet-playground-console-toast__summary-grid {
+  .pet-action-editor-action-card__field-grid {
     grid-template-columns: 1fr;
   }
 
@@ -49,10 +46,6 @@
   .pet-action-editor-create-group-page__parameters {
     grid-template-columns: 1fr;
   }
-
-	.pet-playground-console-toast__duration-controls {
-		grid-template-columns: 1fr;
-	}
 
 	.pet-console-toast-region {
 		top: 16px;
@@ -166,4 +159,3 @@
     height: calc(100vh - 32px);
   }
 }
-

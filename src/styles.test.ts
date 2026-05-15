@@ -704,7 +704,7 @@ function getAnimationDurationMs(animationPattern: RegExp): number {
 		expect(styles).toMatch(/\n\.pet-console-select\s*\{\n\s*padding-right:\s*38px;/);
 	});
 
-	it('adds a quiet console toast stack and a settings-like playground shell for toast feedback demos', () => {
+	it('adds a quiet console toast stack for control panel feedback', () => {
 		expectRuleContains('.pet-console-toast-region', [
 			/position:\s*absolute;/,
 			/top:\s*24px;/,
@@ -720,22 +720,6 @@ function getAnimationDurationMs(animationPattern: RegExp): number {
 		]);
 		expectRuleContains('.pet-console-toast[data-tone="success"]', [
 			/border-color:\s*rgba\(0,\s*113,\s*227,\s*0\.18\);/,
-		]);
-		expectRuleContains('.pet-playground-console-toast__shell', [
-			/position:\s*relative;/,
-			/width:\s*min\(100%,\s*1120px\);/,
-			/border:\s*1px\s+solid\s+var\(--pet-console-border\);/,
-			/border-radius:\s*28px;/,
-		]);
-		expectRuleContains('.pet-playground-console-toast__editor-grid', [
-			/display:\s*grid;/,
-			/grid-template-columns:\s*repeat\(2,\s*minmax\(0,\s*1fr\)\);/,
-			/gap:\s*16px;/,
-		]);
-		expectRuleContains('.pet-playground-console-toast__duration-input', [
-			/min-height:\s*38px;/,
-			/border:\s*1px\s+solid\s+var\(--pet-console-border\);/,
-			/border-radius:\s*10px;/,
 		]);
 		expect(styles).not.toMatch(/\.pet-playground-action-review[^\n]*data-action-editor-runtime-preview/);
 		expect(styles).not.toMatch(/\[data-action-review-preview-stage\][^\n]*pet-action-editor-action-card__/);
