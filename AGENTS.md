@@ -15,6 +15,12 @@
 - 前端入口链路是 `index.html` -> `src/main.ts`。
 - 其他代码结构请按需查阅 docs/architecture
 
+## Worktree 约定
+- 仓库统一使用根目录下的 `.worktrees/` 作为本地 worktree 容器，不在项目外部单独散放 worktree。
+- 新 worktree 建议用 `git worktree add .worktrees/<name> <branch>` 创建，`<name>` 尽量和分支名保持一致。
+- 使用完及时 `git worktree remove`，保持主工作区只放当前仓库主线内容。
+- `.worktrees/` 已加入忽略列表，并被测试配置排除。
+
 ## 测试与验证
 - 测试文件与源码共置，位于 `src/*.test.ts`；依赖 DOM 的测试通过文件内的 `// @vitest-environment jsdom` pragma 指定环境，而不是单独维护 Vitest 配置。
 - `npm run build` 实际执行的是 `tsc && vite build`，应视为必须通过的类型检查与构建验证步骤。

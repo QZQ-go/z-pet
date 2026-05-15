@@ -48,7 +48,7 @@ const PHASE_ONE_TEXT_STREAMING: AiProviderPhaseOneCapabilities = {
   reasoning: false,
 }
 
-const PHASE_ONE_OPENAI_COMPATIBLE_WITH_TOOLS: AiProviderPhaseOneCapabilities = {
+const PHASE_ONE_TEXT_STREAMING_WITH_NATIVE_TOOLS: AiProviderPhaseOneCapabilities = {
   textStreaming: true,
   toolCalls: true,
   vision: false,
@@ -79,7 +79,7 @@ const AI_TEXT_STREAM_PROVIDERS: Record<AiTextStreamProviderId, AiProviderDescrip
     recommendedModelIds: ["claude-sonnet-4-5", "claude-haiku-4-5"],
     defaultApiFormat: "anthropic-messages",
     supportedApiFormats: ["anthropic-messages", "ai-sdk-adapter-fallback"],
-    phaseOne: PHASE_ONE_TEXT_STREAMING,
+    phaseOne: PHASE_ONE_TEXT_STREAMING_WITH_NATIVE_TOOLS,
   },
   gemini: {
     id: "gemini",
@@ -91,7 +91,7 @@ const AI_TEXT_STREAM_PROVIDERS: Record<AiTextStreamProviderId, AiProviderDescrip
     recommendedModelIds: ["gemini-2.5-flash", "gemini-2.5-pro"],
     defaultApiFormat: "gemini-generate-content",
     supportedApiFormats: ["gemini-generate-content", "ai-sdk-adapter-fallback"],
-    phaseOne: PHASE_ONE_TEXT_STREAMING,
+    phaseOne: PHASE_ONE_TEXT_STREAMING_WITH_NATIVE_TOOLS,
   },
   openrouter: {
     id: "openrouter",
@@ -120,7 +120,7 @@ const AI_TEXT_STREAM_PROVIDERS: Record<AiTextStreamProviderId, AiProviderDescrip
     defaultBaseURL: "https://api.wecodemaster.com/v1",
     defaultApiFormat: "openai-responses",
     supportedApiFormats: ["openai-responses", "openai-chat-completions"],
-    phaseOne: PHASE_ONE_OPENAI_COMPATIBLE_WITH_TOOLS,
+    phaseOne: PHASE_ONE_TEXT_STREAMING_WITH_NATIVE_TOOLS,
   },
   "opencode-go": {
     id: "opencode-go",
@@ -139,7 +139,7 @@ const AI_TEXT_STREAM_PROVIDERS: Record<AiTextStreamProviderId, AiProviderDescrip
     ],
     defaultApiFormat: "openai-chat-completions",
     supportedApiFormats: ["openai-chat-completions"],
-    phaseOne: PHASE_ONE_OPENAI_COMPATIBLE_WITH_TOOLS,
+    phaseOne: PHASE_ONE_TEXT_STREAMING_WITH_NATIVE_TOOLS,
   },
 }
 

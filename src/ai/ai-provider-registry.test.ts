@@ -47,6 +47,20 @@ describe("AI provider registry", () => {
       phaseOne: { textStreaming: true, toolCalls: true, vision: false, reasoning: false },
     })
 
+    expect(getAiProvider("anthropic")).toMatchObject({
+      id: "anthropic",
+      defaultApiFormat: "anthropic-messages",
+      supportedApiFormats: ["anthropic-messages", "ai-sdk-adapter-fallback"],
+      phaseOne: { textStreaming: true, toolCalls: true, vision: false, reasoning: false },
+    })
+
+    expect(getAiProvider("gemini")).toMatchObject({
+      id: "gemini",
+      defaultApiFormat: "gemini-generate-content",
+      supportedApiFormats: ["gemini-generate-content", "ai-sdk-adapter-fallback"],
+      phaseOne: { textStreaming: true, toolCalls: true, vision: false, reasoning: false },
+    })
+
     expect(getAiProvider("opencode-go")).toMatchObject({
       id: "opencode-go",
       displayName: "OpenCode Go",

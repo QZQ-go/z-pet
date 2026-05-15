@@ -381,7 +381,7 @@ Control Surface / AI / Scheduler
 - `src/runtime/pet-orchestrator.ts`：当前根据 intent 和 selected action template 组织 transition plan，进入非静息动作组时按 selected template 走 runtime adapter；
 - `src/runtime/pet-applied-actions.ts`：当前动作模板 registry、runtime template catalog、slot-local 查询与结构化 template adaptation 结果；
 - `src/runtime/pet-motion-contract.ts`：模板 motion contract 的 typed check 与原有 throw-style validator；
-- `src/chat/pet-chat-action-runtime-adapter.ts`：AI happy / shy trigger binding 到 runtime action command 的桥接；
+- `src/chat/pet-chat-action-runtime-adapter.ts`：AI explicit action token 到 `ai.action.*` trigger binding 的桥接，binding 为 `null` 时按用户禁用处理，并保留 `happy` / `shy` emotion-only trigger fallback；
 - `src/ai/pet-action-dispatcher.ts`：AI 动作意图进入运行时前的 allowlist / fallback 边界。
 
 ## 维护检查点
@@ -402,6 +402,7 @@ Control Surface / AI / Scheduler
 ## Related Docs
 
 - `docs/architecture/state/default-suite-template-and-working-copy.done.md`
+- `docs/architecture/ai/ai-pet-action-intents.done.md`
 - `docs/product/桌宠套组产品说明.md`
 - `docs/product/动作编辑产品说明.md`
 - `docs/product/桌宠编辑模型.md`

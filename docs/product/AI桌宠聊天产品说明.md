@@ -1,8 +1,8 @@
 # Desktop Pet AI Chat Product Overview
 
-> 状态：planned
+> 状态：active
 > 维护人：qzq
-> 最后更新：2026-04-30
+> 最后更新：2026-05-15
 > 更新触发：AI 聊天、桌宠人格、情绪表达、LLM / Agent / MCP 接入方向或 OpenClaw 集成策略变化
 
 ## 这份文档回答什么
@@ -46,6 +46,7 @@ AI 桌宠聊天长期应支持下面这些用户能力：
 - 为当前桌宠配置名字、性格、说话风格和角色设定；
 - 为当前桌宠配置非 provider 绑定的回复能力倾向；
 - 在缺少本机 AI 凭据时，清楚知道需要补充连接设置；
+- 在 AI 设置和连接诊断中看懂当前请求格式是“文本与 AI 动作”还是“仅文本聊天”；
 - 在不暴露敏感信息的前提下，把非敏感人格配置随桌宠套组保存和分享。
 
 这些能力的核心目标是：让聊天成为桌宠人格的一部分，而不是一个和桌宠运行时彼此独立的附加窗口。
@@ -54,7 +55,9 @@ AI 桌宠聊天长期应支持下面这些用户能力：
 
 如果用户已经在应用里保存了凭据，聊天优先使用已保存凭据；否则才把 `WECODE_API_KEY` 当作高级用户的环境变量 fallback。任何真实 key 都不应进入源码、测试、桌宠套组、导出包、日志或文档。
 
-不同 provider / 请求格式的桌宠动作能力可以不同。当前 OpenAI Responses、OpenAI-compatible chat-completions、Anthropic Messages 和 Gemini GenerateContent 路线可以通过受控 tool-call 触发 AI 动作；`ai-sdk-adapter-fallback` 路线只保证文本聊天兼容，产品界面应把它表达为“仅文本聊天”，避免用户误以为所有 provider 都能触发表情动作。
+不同 provider / 请求格式的桌宠动作能力可以不同。当前 OpenAI Responses、OpenAI-compatible chat-completions、Anthropic Messages 和 Gemini GenerateContent 路线可以通过受控 tool-call 触发 AI 动作；`ai-sdk-adapter-fallback` 路线只保证文本聊天兼容，产品界面应把它表达为“仅文本聊天”，避免用户误以为所有 provider 都能触发表情动作。即使某个 SDK provider 自己产生 tool event，当前 fallback 路线也不会把它转换成桌宠动作建议。
+
+AI 明确建议的表情动作入口属于当前桌宠套组的触发绑定。用户可以在动作编辑中把这些 AI 动作入口重定向到其他动作组，或设为无响应；这让“这只桌宠如何回应 AI 建议”保持为套组 authoring 的一部分。
 
 ## 聊天中的生命感来自哪里
 
@@ -119,7 +122,8 @@ AI 桌宠聊天第一阶段产品范围应包括：
 - 当前桌宠的基础人格配置；
 - 文本对话与流式回复体验；
 - 对话过程中的思考表现，以及来自明确结构化建议或本地错误事件的基础情绪表现；
-- 基于 provider-native tool calling 受控触发已有动作组或相近表现；
+- 基于 native provider tool calling 受控触发已有动作组或相近表现，并在不支持 tools 时回退到纯文本聊天；
+- 对仅文本 fallback 路线给出用户可理解的动作能力提示；
 - AI 凭据与可分享套组内容之间的敏感信息边界。
 
 ## 当前非范围
@@ -128,6 +132,7 @@ AI 桌宠聊天第一阶段产品范围应包括：
 
 - 默认绑定 OpenClaw 或其他完整 agent gateway；
 - 默认开放任意本机命令、浏览器自动化或系统级工具；
+- 要求所有 provider / fallback 路线都支持桌宠动作调用；
 - 让 LLM 无限制改写桌宠动作配置、套组数据或应用设置；
 - 把 API key、访问令牌或用户私密上下文随桌宠套组导出；
 - 把聊天窗口做成与桌宠表现无关的普通 LLM 客户端。
@@ -142,7 +147,7 @@ AI 桌宠聊天第一阶段产品范围应包括：
 - 提供 OpenClaw adapter，让已有 OpenClaw Gateway 可以驱动桌宠；
 - 支持更丰富的长期记忆与偏好，但必须让用户理解并控制哪些内容会被保存；
 - 支持更细的情绪到动作映射，让不同桌宠套组拥有不同表达习惯；
-- 允许用户在动作编辑中为 AI 常用情绪补充专属动作组。
+- 允许用户在动作编辑中为更多 AI 常用情绪补充专属动作组。
 
 这些扩展都应建立在同一个前提上：桌宠的 AI 能力服务于“这只桌宠是谁、如何陪伴用户”，而不是把产品重心转移成通用 agent 平台。
 

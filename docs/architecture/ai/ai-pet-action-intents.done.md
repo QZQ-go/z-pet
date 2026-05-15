@@ -96,6 +96,33 @@ provider-specific tool payload
 
 当前 native adapter 已把 OpenAI Responses、OpenAI-compatible chat-completions、Anthropic Messages API 和 Gemini GenerateContent 的工具结构分别转换为同一个内部动作建议。Anthropic 路线只在 `src-tauri/src/commands/ai.rs` 内部处理 `tools[].input_schema`、`tool_use.input` 和 stream 中的 `input_json_delta`；Gemini 路线只在同一 native command 内部处理 `tools[].functionDeclarations` 与 `functionCall.args`。这些 provider tool id 或原始 payload 都不会传给 TypeScript runtime。
 
+## Current Tool-call Action Tokens
+
+当前 `suggest_pet_action` tool-call 只开放已经在 dispatcher、runtime 和动作编辑 trigger binding 中落地的低风险动作 token：
+
+- `feedback-head-pat`
+- `feedback-shy`
+- `rest-phone`
+- `rest-tiptoe`
+- `rest-popsicle`
+- `rest-looking`
+- `expression`
+- `expression-singing`
+- `expression-crying`
+- `expression-angry`
+- `expression-happy`
+- `expression-sleepy`
+- `expression-smug`
+- `expression-confused`
+
+这些 token 是应用级语义，不是 provider tool id、素材路径、CSS 动画名或 Tauri command 名。四条 native `apiFormat` 使用等价 enum；OpenAI Responses、OpenAI chat-completions、Anthropic Messages 和 Gemini GenerateContent 只改变 provider 外层 schema 形状，不改变内部动作能力。
+
+明确的 `actionToken` 会先进入 dispatcher allowlist，再由主桌宠窗口的 runtime adapter 查询对应 `ai.action.*` suite-scoped trigger binding。`ai.action.expression`、`ai.action.expression-singing`、`ai.action.expression-crying`、`ai.action.expression-angry`、`ai.action.expression-happy`、`ai.action.expression-sleepy`、`ai.action.expression-smug` 和 `ai.action.expression-confused` 都可以被动作编辑重定向或设为 `null` 禁用；禁用后不会绕过 trigger binding 继续播放同名动作组。
+
+emotion-only fallback 和 explicit `actionToken` 是两条不同入口。当前 suite-scoped emotion trigger 只稳定开放 `ai.expression.happy` 与 `ai.expression.shy`；`sleepy`、`confused`、`sad`、`neutral` 暂不新增长期 emotion trigger，仍走 dispatcher / adapter 的受控本地 fallback。`expression-smug` 暂不新增 `smug` emotion，只能通过 explicit `actionToken` 或用户绑定到其他触发入口来触达。
+
+`ai-sdk-adapter-fallback` 当前是纯文本兼容路线，不向 AI SDK 注入 `suggest_pet_action` tools，也不会把 SDK tool events 转成 `pet-action-suggested`。如果未来要让 OpenAI 官方 provider、OpenRouter 或其他 SDK fallback 支持动作，需要单独设计 SDK tool event 到 `PetActionIntent` 的转换，并继续保证 raw payload 不穿透到 runtime。
+
 ## Structured JSON and Classifier Fallbacks
 
 `PetActionIntent` 不要求每个 provider 都支持原生 tool calling。

@@ -2,7 +2,7 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-05-14
+> 最后更新：2026-05-15
 > 更新触发：新增或移除 LLM provider、切换 AI SDK / provider SDK、模型元数据结构变化、聊天流式协议或工具调用能力变化
 
 ## 职责
@@ -99,7 +99,7 @@ WeCode / OpenCode 默认连接也应作为 `openai-compatible` 的一组默认�
 - 是否支持 tool call
 - 是否支持 reasoning 或 provider-specific thinking 字段
 
-桌宠聊天第一阶段以 text streaming 为基础能力；OpenAI-compatible / WeCode 的低风险动作建议 tool calling 已作为受控切片启用。其他能力可以作为 metadata 保留，但不应让第一版 UI 依赖尚未实现的能力。
+桌宠聊天第一阶段以 text streaming 为基础能力；OpenAI Responses、OpenAI-compatible chat-completions、Anthropic Messages 和 Gemini GenerateContent 的低风险动作建议 tool calling 已作为受控切片启用。Provider-level metadata 只能表达 provider 默认路线的大致能力；用户可见的动作能力必须以 `resolveAiModelRoute(...).toolCalls` 为准，因为同一个 provider 可能同时提供 native tools 路线和 `ai-sdk-adapter-fallback` 仅文本路线。
 
 ### Provider Adapter
 
@@ -126,6 +126,22 @@ WeCode / OpenCode 默认连接也应作为 `openai-compatible` 的一组默认�
 `apiFormat` 是运行时协议选择依据；provider id 继续表达服务商或兼容入口，不能单独承担请求格式判断。
 
 当前代码位置：`src/ai/ai-tauri-text-chat-runner.ts` 和 `src-tauri/src/commands/ai.rs`。默认 runner 根据 `resolveAiModelRoute` 返回的 `apiFormat` 选择 native endpoint 或 SDK fallback；默认 WeCode / OpenAI-compatible 路线使用 OpenAI Responses API `/v1/responses`，请求体使用 `input`、`reasoning`、`tools`、`store` 与 `stream`，并在 `tools` 不被 endpoint 支持时重试无工具请求；显式选择 `openai-chat-completions` 的 OpenAI-compatible 配置和 OpenCode Go 的已知 chat-completions 模型使用 `/chat/completions` 的 function tool schema，并解析 `message.tool_calls` 为内部动作建议；Anthropic 官方 provider 默认使用 `/v1/messages`，把 system 消息提升为顶层 `system` 字段，把 `suggest_pet_action` 转成 Anthropic `input_schema` 工具，并解析 text delta / tool JSON delta；Gemini 官方 provider 默认使用 `streamGenerateContent`，把 system 消息映射为 `systemInstruction`，把 `suggest_pet_action` 转成 Gemini function declaration，并解析 text parts / function call args。其他 provider 仍可通过 `src/ai/ai-sdk-text-stream-runner.ts` 作为兼容 fallback，按 provider 动态 import 对应 SDK 包。
+
+### Tool Schema Adapter and Action Capability
+
+`apiFormat` 同时决定当前路线是否请求 AI 动作 tool-call。当前能力矩阵如下：
+
+| `apiFormat` | tool schema adapter | action chunk | fallback 行为 |
+| --- | --- | --- | --- |
+| `openai-responses` | `suggest_pet_action` -> `tools[].type/name/parameters` | 支持 | endpoint 拒绝 tools 时重试无工具文本请求 |
+| `openai-chat-completions` | `suggest_pet_action` -> `tools[].function` | 支持 | endpoint 拒绝 tools 时重试无工具文本请求 |
+| `anthropic-messages` | `suggest_pet_action` -> `tools[].input_schema` | 支持 | endpoint 拒绝 tools 时重试无工具文本请求 |
+| `gemini-generate-content` | `suggest_pet_action` -> `tools[].functionDeclarations` | 支持 | endpoint 拒绝 tools 时重试无工具文本请求 |
+| `ai-sdk-adapter-fallback` | 不注入 tools | 不支持 | 只保留文本流式兼容 |
+
+四条 native 路线共享同一套业务 schema，只在外层转换 provider 方言；当前 `actionToken.enum` 由 Rust 侧 `PET_ACTION_TOOL_ACTION_TOKENS` 统一生成。SDK fallback 路线的 `toolCalls` 必须保持 `false`：OpenAI 官方 provider、OpenRouter、Anthropic / Gemini 显式 fallback 和 OpenCode Go SDK fallback 模型都只能保证文本聊天，不应被 UI 或诊断表达成支持 AI 动作。
+
+最终动作能力判断的事实来源是 route resolver 输出的 `AiModelRoute.toolCalls`，而不是单独的 provider id、model id、catalog phaseOne 字段或 baseURL 特例。设置页、连接诊断和 runner 都应消费同一条 route 结果，避免 native route 支持动作而 fallback route 仍只支持文本时出现 UI 误导。
 
 ### Provider Transform
 

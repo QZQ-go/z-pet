@@ -2,7 +2,7 @@
 
 > 类型：development task plan
 > 创建日期：2026-05-15
-> 状态：wave 1 done; wave 2 done; wave 3 done; wave 4 done; wave 5 planned
+> 状态：wave 1 done; wave 2 done; wave 3 done; wave 4 done; wave 5 done
 > 前置文档：`docs/development/ai-api-format-expansion.md`
 
 ## 背景
@@ -309,7 +309,7 @@ TypeScript dispatcher / runtime 还支持：
 
 ## 波次 5：长期文档回填
 
-状态：planned。
+状态：已完成（2026-05-15）。
 
 目标：
 
@@ -337,6 +337,20 @@ TypeScript dispatcher / runtime 还支持：
 - architecture 文档不再和代码事实冲突；
 - 新增 token 的用户可见行为和设置说明一致。
 
+落地结果：
+
+- `docs/architecture/ai/ai-provider-integration.done.md` 已补齐各 `apiFormat` 的 tool schema adapter / action chunk 能力矩阵，并明确 `ai-sdk-adapter-fallback` 的 `toolCalls: false` 纯文本边界；
+- `docs/architecture/ai/ai-pet-action-intents.done.md` 已补齐当前 native tool-call 可建议的 `actionToken` 范围，并记录 explicit action token、emotion-only fallback 与 suite-scoped trigger binding 的关系；
+- `docs/architecture/ai/ai-chat-runtime-events.done.md` 已更新 native tool-call / SDK fallback 的事件边界，并确认新增 token 不改变 `pet-action-suggested` 事件 shape；
+- `docs/architecture/runtime/pet-action-authoring-freedom.done.md` 已同步 AI explicit action trigger binding 的 runtime adapter 落点；
+- `docs/product/AI桌宠聊天产品说明.md` 与 `docs/product/INDEX.md` 已同步用户可见的“文本与 AI 动作”/“仅文本聊天”能力说明。
+- `src/ai/ai-provider-catalog.ts` 已同步 Anthropic / Gemini 默认 native route 的 provider-level `phaseOne.toolCalls`，并在长期文档中明确最终动作能力以 route-level `resolveAiModelRoute(...).toolCalls` 为准。
+
+验收记录：
+
+- 文档回填与代码事实核对完成（2026-05-15）；
+- 针对 provider catalog 元数据同步补充了测试，并通过前端构建验证。
+
 ## 风险
 
 - Rust schema、TS dispatcher、runtime action mode、action editor model 继续漂移；
@@ -346,9 +360,11 @@ TypeScript dispatcher / runtime 还支持：
 - endpoint 不支持 tools 时误判为模型不可用，破坏基础文本聊天；
 - action token 增多后模型过度调用表情，需要后续冷却 / 频率限制补上。
 
-## 建议优先级
+## 历史建议优先级
 
-建议优先顺序：
+本节保留最初拆分时的建议顺序，用于解释当时为什么先补 native tool schema。实际落地中 wave 4 已在 wave 5 前完成，并选择 `ai-sdk-adapter-fallback` 继续保持纯文本路线。
+
+原建议优先顺序：
 
 1. 波次 0：先用测试和矩阵固定当前差异；
 2. 波次 1：补齐已落地表情 token 的 tool schema；

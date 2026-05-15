@@ -2,7 +2,7 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-05-14
+> 最后更新：2026-05-15
 > 更新触发：AI provider 设置、模型选择、连接测试、诊断字段或配置归属变化
 
 ## 职责
@@ -29,11 +29,13 @@ Provider catalog 是应用内置的非敏感 provider 元数据，代码位置�
 - 默认 `apiFormat` 和支持的请求格式集合，例如 `openai-responses`、`openai-chat-completions`、`anthropic-messages`、`gemini-generate-content`、`ai-sdk-adapter-fallback`
 - 默认模型、推荐模型列表，或按 `apiFormat` 细分的推荐模型列表
 - 需要的 credential 类型和提示文案
-- 当前阶段是否支持聊天、流式输出、tool call、vision 等能力
+- 当前阶段默认路线是否支持聊天、流式输出、tool call、vision 等能力
 
 Catalog 不保存用户 key，也不读取 OpenCode 或其他外部应用配置。OpenCode 的价值只体现在分层方式：provider registry、model metadata、adapter 和 transform 应保持分离。
 
-Catalog 必须提供 provider preset 的 `defaultApiFormat` 和 `supportedApiFormats`，设置页和 settings store 以它作为格式选项与保存校验的事实来源。模型推荐也可以按 `apiFormat` 细分，例如 OpenAI-compatible Responses 与 chat-completions 推荐不同模型 ID 形态。它仍不等于最终运行时路线；最终 `apiFormat` 应由 provider、model、baseURL 和兼容规则解析得到。
+Catalog 必须提供 provider preset 的 `defaultApiFormat` 和 `supportedApiFormats`，设置页和 settings store 以它作为格式选项与保存校验的事实来源。模型推荐也可以按 `apiFormat` 细分，例如 OpenAI-compatible Responses 与 chat-completions 推荐不同模型 ID 形态。它仍不等于最终运行时路线；最终 `apiFormat` 和动作能力应由 provider、model、baseURL 和兼容规则解析得到。
+
+当前动作能力的用户可见事实来源是 `resolveAiModelRoute(...).toolCalls`。Provider catalog 的 `phaseOne.toolCalls` 只描述 provider 默认路线是否已经接入 tool-call 切片；同一个 provider 显式切到 `ai-sdk-adapter-fallback` 时仍必须显示为“仅文本聊天”。
 
 ### App-scoped Provider Settings
 
@@ -76,6 +78,8 @@ API key、access token、refresh token 和私有代理认证只属于 z-pet 的 
 
 请求格式属于高级设置：默认用户只需要理解 provider、凭据、base URL 和模型；只有配置兼容 endpoint、SDK fallback 或非默认协议时，才需要显式切换 `apiFormat`。
 
+设置页应根据当前解析出的 route 展示动作能力状态：native tool-call 路线显示“文本与 AI 动作”，`ai-sdk-adapter-fallback` 或 route-level `toolCalls: false` 显示“仅文本聊天”。这条状态是用户理解“为什么同一个 provider 有时能触发表情、有时只能聊天”的主要入口。
+
 设置页保存后，聊天入口只消费“当前默认 AI 连接配置”，不再要求用户在聊天窗口理解 provider 细节。
 
 ## 连接测试
@@ -96,6 +100,7 @@ API key、access token、refresh token 和私有代理认证只属于 z-pet 的 
 - redacted `baseURL` 或 host
 - `apiFormat`，例如 `openai-responses`、`openai-chat-completions`、`anthropic-messages`、`gemini-generate-content`、`ai-sdk-adapter-fallback`
 - endpoint 类别或路径摘要，例如 `responses`、`chat-completions`、`messages`、`generate-content`、SDK adapter
+- 当前 route 的动作能力，例如“文本与 AI 动作”或“仅文本聊天”
 - credential source，例如 `z-pet-local-file`、`env-var`、`missing`
 - HTTP status code 或应用错误类别
 - `missing-credential`、`invalid-credential`、`model-unavailable`、`provider-unavailable`、`rate-limited`、`request-timeout` 等错误类型
@@ -159,6 +164,7 @@ UI 文案应面向普通用户，诊断详情面向排障，但两者都必须�
 当前相关代码位置：
 
 - `src/ai/ai-provider-registry.ts`：provider catalog
+- `src/ai/ai-model-routing.ts`：provider/model/apiFormat 到 route-level `toolCalls` 的解析
 - `src/ai/ai-settings-store.ts`：app-scoped AI provider settings
 - `src/ai/ai-connection-diagnostic.ts`：连接测试的统一脱敏诊断契约
 - `src/ai/ai-credential-store.ts`：credential store 抽象
@@ -169,6 +175,7 @@ UI 文案应面向普通用户，诊断详情面向排障，但两者都必须�
 - `src/ai/ai-tauri-text-chat-runner.ts`：OpenAI-compatible native runner
 - `src-tauri/src/commands/ai.rs`：Tauri native command、provider HTTP 请求和连接测试诊断
 - `src/console/app.ts`：控制台 AI 设置入口
+- `src/console/ai-settings.ts`：设置页和连接诊断中的动作能力提示
 - `src/chat/pet-chat-app.ts`：聊天失败摘要展示入口
 
 ## Invariants
