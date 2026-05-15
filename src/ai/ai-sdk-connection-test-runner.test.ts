@@ -10,20 +10,20 @@ async function* textStream(...chunks: string[]): AsyncGenerator<string> {
 }
 
 describe("AI SDK connection test runner", () => {
-  test("returns chat-completions diagnostics for OpenCode Go Qwen models", async () => {
+  test("returns SDK adapter diagnostics for OpenRouter models", async () => {
     const runTextStream: AiTextStreamRunner = () => textStream("hello")
     const runner = createAiSdkConnectionTestRunner({ runTextStream })
 
     await expect(runner({
-      providerId: "opencode-go",
-      modelId: "qwen3.6-plus",
+      providerId: "openrouter",
+      modelId: "openai/gpt-4o-mini",
       apiKey: "test-key",
     })).resolves.toEqual({
       ok: true,
-      providerId: "opencode-go",
-      modelId: "qwen3.6-plus",
+      providerId: "openrouter",
+      modelId: "openai/gpt-4o-mini",
       apiFormat: "ai-sdk-adapter-fallback",
-      endpointKind: "chat-completions",
+      endpointKind: "sdk-adapter",
       credentialSource: "stored",
     })
   })
@@ -35,15 +35,15 @@ describe("AI SDK connection test runner", () => {
     const runner = createAiSdkConnectionTestRunner({ runTextStream })
 
     await expect(runner({
-      providerId: "opencode-go",
-      modelId: "minimax-m2.7",
+      providerId: "openrouter",
+      modelId: "openai/gpt-4o-mini",
       apiKey: "test-key",
     })).resolves.toEqual({
       ok: false,
-      providerId: "opencode-go",
-      modelId: "minimax-m2.7",
+      providerId: "openrouter",
+      modelId: "openai/gpt-4o-mini",
       apiFormat: "ai-sdk-adapter-fallback",
-      endpointKind: "messages",
+      endpointKind: "sdk-adapter",
       credentialSource: "stored",
       errorKind: "rate-limited",
     })

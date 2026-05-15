@@ -32,13 +32,17 @@ export type AiSettingsStore = {
 export type AiSettingsStorage = Pick<Storage, "getItem" | "setItem">
 
 export function createDefaultAiSettingsSnapshot(): AiSettingsSnapshot {
-  const provider = getAiProvider("openai-compatible")
-
-  return {
+  const provider = getAiProvider("openai")
+  const snapshot: AiSettingsSnapshot = {
     providerId: provider.id,
     modelId: provider.defaultModelId,
-    baseURL: provider.defaultBaseURL,
   }
+
+  if (provider.defaultBaseURL) {
+    snapshot.baseURL = provider.defaultBaseURL
+  }
+
+  return snapshot
 }
 
 const DEFAULT_AI_SETTINGS = createDefaultAiSettingsSnapshot()
@@ -85,7 +89,7 @@ export function sanitizeAiSettingsSnapshot(value: unknown): AiSettingsSnapshot {
     snapshot.apiFormat = apiFormat
   }
 
-  if (provider.requiresBaseUrl) {
+  if (provider.requiresBaseUrl && (rawBaseURL || provider.defaultBaseURL)) {
     snapshot.baseURL = rawBaseURL || provider.defaultBaseURL
   }
 

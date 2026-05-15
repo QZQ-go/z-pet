@@ -88,7 +88,7 @@ describe("console app render model", () => {
 		expect(model.aiSettingsFormDraft.modelId).toBe("draft-model");
 		expect(model.aiSettingsFormMode).toBe("closed");
 		expect(model.aiSettingsEditingConfigurationId).toBeNull();
-		expect(model.aiModelOptions).toContain("openai/gpt-5.5");
+		expect(model.aiModelOptions).toContain("gpt-4o-mini");
 		expect(model.activeConfigurationId).toBe(activeConfiguration.id);
 		expect(model.aiConfigurations).toEqual(
 			aiSettingsStore.getConfigurations(),

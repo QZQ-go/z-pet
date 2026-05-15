@@ -51,12 +51,6 @@ function createProviderFactories(): AiSdkProviderFactoryMap<FakeModel> {
       apiKey,
       baseURL,
     }),
-    "opencode-go": ({ apiKey, baseURL }) => (modelId) => ({
-      providerId: "opencode-go",
-      modelId,
-      apiKey,
-      baseURL,
-    }),
   }
 }
 
@@ -69,7 +63,6 @@ describe("AI SDK text stream runner", () => {
     expect(() => require.resolve("@ai-sdk/google")).not.toThrow()
     expect(() => require.resolve("@openrouter/ai-sdk-provider")).not.toThrow()
     expect(() => require.resolve("@ai-sdk/openai-compatible")).not.toThrow()
-    expect(() => require.resolve("@ai-sdk/alibaba")).not.toThrow()
     expect(() => require.resolve("ai")).not.toThrow()
   })
 

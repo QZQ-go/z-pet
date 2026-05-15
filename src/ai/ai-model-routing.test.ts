@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest"
 
 import { listAiProviders } from "./ai-provider-registry"
-import { OPENCODE_GO_BASE_URL, resolveAiModelRoute } from "./ai-model-routing"
+import { resolveAiModelRoute } from "./ai-model-routing"
 
 describe("AI model routing", () => {
   test("keeps provider preset default API formats aligned with model routing", () => {
@@ -10,39 +10,14 @@ describe("AI model routing", () => {
     }
   })
 
-  test("keeps WeCode on the native OpenAI responses transport", () => {
-    expect(resolveAiModelRoute("openai-compatible", "openai/gpt-5.5")).toMatchObject({
+  test("keeps OpenAI-compatible responses on the native transport by default", () => {
+    expect(resolveAiModelRoute("openai-compatible", "gpt-4o-mini")).toMatchObject({
       apiFormat: "openai-responses",
       transport: "native-openai-responses",
       endpointKind: "responses",
       usesNativeCredentialBoundary: true,
       toolCalls: true,
     })
-  })
-
-  test("routes OpenCode Go models by protocol family", () => {
-    expect(resolveAiModelRoute("opencode-go", "kimi-k2.6")).toMatchObject({
-      apiFormat: "openai-chat-completions",
-      transport: "native-openai-chat-completions",
-      endpointKind: "chat-completions",
-      usesNativeCredentialBoundary: true,
-      toolCalls: true,
-    })
-    expect(resolveAiModelRoute("opencode-go", "minimax-m2.7")).toMatchObject({
-      apiFormat: "ai-sdk-adapter-fallback",
-      transport: "sdk-anthropic",
-      endpointKind: "messages",
-      usesNativeCredentialBoundary: false,
-      toolCalls: false,
-    })
-    expect(resolveAiModelRoute("opencode-go", "qwen3.6-plus")).toMatchObject({
-      apiFormat: "ai-sdk-adapter-fallback",
-      transport: "sdk-alibaba",
-      endpointKind: "chat-completions",
-      usesNativeCredentialBoundary: false,
-      toolCalls: false,
-    })
-    expect(OPENCODE_GO_BASE_URL).toBe("https://opencode.ai/zen/go/v1")
   })
 
   test("allows OpenAI-compatible endpoints to explicitly use chat-completions", () => {
@@ -107,10 +82,6 @@ describe("AI model routing", () => {
       toolCalls: false,
     })
     expect(resolveAiModelRoute("gemini", "gemini-2.5-flash", "ai-sdk-adapter-fallback")).toMatchObject({
-      apiFormat: "ai-sdk-adapter-fallback",
-      toolCalls: false,
-    })
-    expect(resolveAiModelRoute("opencode-go", "qwen3.6-plus")).toMatchObject({
       apiFormat: "ai-sdk-adapter-fallback",
       toolCalls: false,
     })

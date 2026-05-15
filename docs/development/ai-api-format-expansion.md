@@ -2,7 +2,7 @@
 
 > 类型：development task plan
 > 创建日期：2026-05-14
-> 状态：wave 0 done; wave 1 done; wave 2 done; wave 3 done; wave 4 done; wave 5 deferred / post-MVP
+> 状态：wave 0 done; wave 1 done; wave 2 done; wave 3 done; wave 4 done; wave 5 deferred / post-MVP; productization cleanup done 2026-05-15
 > 参考项目：`/Users/qzq/Project/BitFun`
 
 ## 背景
@@ -11,9 +11,10 @@
 
 当前事实是：
 
-- `openai-compatible` 默认 WeCode 路线走 Tauri 原生命令，并请求 OpenAI Responses API：`POST {baseURL}/responses`
-- `opencode-go` 的部分模型走原生 OpenAI-compatible `chat/completions`
+- 默认新建 AI 配置使用 OpenAI 官方 provider；`openai-compatible` 只作为高级用户手动填写兼容 endpoint 的通用入口
+- `openai-compatible` 可显式选择 OpenAI Responses API：`POST {baseURL}/responses`，或 OpenAI-compatible `chat/completions`
 - OpenAI、OpenRouter 与部分兼容 provider 仍可通过 AI SDK fallback 发起请求；Anthropic 和 Gemini 已有 native format 路线，后续仍需继续收口设置体验和高级方言边界
+- WeCode、OpenCode Go 这类测试期/小众服务商已经从内置 provider catalog、默认配置和设置页移除；历史 superpowers 计划只保留为追溯资料
 
 BitFun 的 AI adapter 已经把 provider 品牌和 API 请求格式拆开。它明面上支持 5 种请求格式：
 
@@ -47,7 +48,7 @@ BitFun 的 AI adapter 已经把 provider 品牌和 API 请求格式拆开。它�
 建议后续逐步引入这些概念，而不是一次性大迁移：
 
 - `apiFormat`：请求格式，例如 `openai-chat-completions`、`openai-responses`、`anthropic-messages`、`gemini-generate-content`
-- `providerPreset`：用户可选服务商模板，例如 WeCode、OpenAI、OpenRouter、Anthropic、Gemini、OpenCode Go
+- `providerPreset`：用户可选服务商模板，例如 OpenAI、OpenRouter、Anthropic、Gemini、OpenAI-compatible endpoint
 - `modelRoute`：由 provider、model、baseURL、apiFormat 推导出来的运行时执行路线
 - `streamParser`：把 provider SSE / JSON response 转成统一 `AiTextStreamChunk`
 - `toolSchemaAdapter`：把内部 `suggest_pet_action` 描述转换成各格式的 tool/function schema
@@ -66,16 +67,16 @@ BitFun 的 AI adapter 已经把 provider 品牌和 API 请求格式拆开。它�
 
 - 在 AI routing 层新增统一 `AiApiFormat` 类型
 - 让 `resolveAiModelRoute` 返回 `apiFormat`，不要只返回 `endpointKind`
-- 文档化当前格式覆盖：Responses、OpenCode Go chat-completions、SDK adapter fallback
-- 增加测试固定当前默认 WeCode 仍走 `/responses`
+- 文档化当前格式覆盖：Responses、chat-completions、SDK adapter fallback
+- 增加测试固定 OpenAI-compatible 默认 route 仍走 `/responses`
 
 落地结果：
 
 - `src/ai/ai-model-routing.ts` 已新增 `AiApiFormat`
 - 当前稳定覆盖为 `openai-responses`、`openai-chat-completions`、`ai-sdk-adapter-fallback`
 - `AiModelRoute` 和 `AiConnectionDiagnostic` 都显式携带 `apiFormat`
-- 默认 WeCode / OpenAI-compatible 仍解析为 `openai-responses` 并走 `/responses`
-- OpenCode Go 已知 OpenAI-compatible 模型仍解析为 `openai-chat-completions` 并走 `/chat/completions`
+- OpenAI-compatible 默认仍解析为 `openai-responses` 并走 `/responses`
+- OpenAI-compatible 显式 chat-completions 配置解析为 `openai-chat-completions` 并走 `/chat/completions`
 - 连接测试分派以 `apiFormat` 为依据；`endpointKind` 保留为 UI / 诊断中的 endpoint 摘要
 
 验收：
@@ -96,7 +97,7 @@ BitFun 的 AI adapter 已经把 provider 品牌和 API 请求格式拆开。它�
 
 目标：
 
-- 将 OpenAI-compatible `chat/completions` 从 OpenCode Go 特例提升为一等格式
+- 将 OpenAI-compatible `chat/completions` 提升为一等格式
 - 允许 provider preset 或高级设置显式选择 chat-completions
 - 统一文本、tool call、错误诊断和连接测试行为
 
@@ -105,23 +106,23 @@ BitFun 的 AI adapter 已经把 provider 品牌和 API 请求格式拆开。它�
 - 新增 `openai-chat-completions` route 分支
 - 抽出通用 chat-completions request builder
 - 抽出通用 chat-completions response/tool parser
-- 让 OpenCode Go 复用通用 builder，只保留自己的 base URL、模型推荐和凭据来源差异
+- 让通用 OpenAI-compatible endpoint 复用同一套 builder，不再把某个小众服务商作为协议特例
 - 连接测试按 `apiFormat` 判断 endpoint，而不是硬编码 provider id
 
 验收：
 
-- WeCode Responses 路线不回退
-- OpenCode Go 现有模型继续可用
+- OpenAI-compatible Responses 路线不回退
+- OpenAI-compatible chat-completions endpoint 继续可用
 - 新增一个自定义 OpenAI-compatible chat-completions 配置可通过连接测试
 - 不支持 tools 的 endpoint 能降级为纯文本聊天
 
 落地结果：
 
-- `AiApiFormat` 已把 OpenCode Go 特例格式提升为通用 `openai-chat-completions`
-- `AiSettingsSnapshot` / 保存配置 / 聊天入口 / 连接测试请求已支持非敏感 `apiFormat` 字段；默认 WeCode 配置仍不写入显式格式，继续推导为 `openai-responses`
-- AI 设置表单允许 OpenAI-compatible 在 `openai-responses` 与 `openai-chat-completions` 间显式切换；OpenCode Go 仍使用固定推荐模型和固定 endpoint
+- `AiApiFormat` 已把 chat-completions 提升为通用 `openai-chat-completions`
+- `AiSettingsSnapshot` / 保存配置 / 聊天入口 / 连接测试请求已支持非敏感 `apiFormat` 字段；OpenAI-compatible 默认配置继续推导为 `openai-responses`
+- AI 设置表单允许 OpenAI-compatible 在 `openai-responses` 与 `openai-chat-completions` 间显式切换；OpenCode Go 已从内置 provider preset 移除
 - Tauri text chat 与 connection test command 已接收 `apiFormat`，按格式选择 `/responses` 或 `/chat/completions`
-- Rust 侧 chat-completions builder、URL builder、response parser 和 tool parser 已变为通用 OpenAI chat-completions helper；OpenCode Go 只保留 base URL、推荐模型和 credential provider 差异
+- Rust 侧 chat-completions builder、URL builder、response parser 和 tool parser 已变为通用 OpenAI chat-completions helper；产品配置不再保留 OpenCode Go 专属 base URL、推荐模型和 credential provider 差异
 - chat-completions 路线连接测试使用最小无工具 payload；聊天请求在 endpoint / model 拒绝 `tools` 时重试无工具请求并保留纯文本聊天
 
 验收记录：
@@ -239,7 +240,7 @@ BitFun 的 AI adapter 已经把 provider 品牌和 API 请求格式拆开。它�
 建议改动：
 
 - AI 设置表单增加或内部保存 `apiFormat`
-- provider 下拉改为 preset 语义：OpenAI、WeCode、OpenRouter、Anthropic、Gemini、OpenCode Go 等
+- provider 下拉改为 preset 语义：OpenAI、OpenRouter、Anthropic、Gemini、OpenAI-compatible endpoint 等
 - 高级设置允许切换请求格式
 - 模型推荐根据 preset + apiFormat 生成
 - 迁移旧配置：没有 `apiFormat` 的配置按 provider/model/baseURL 推断

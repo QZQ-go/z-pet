@@ -97,11 +97,11 @@ Tauri 侧默认本机文件凭据能力封装在 Tauri 命令后面：`ai_read_l
 - `GOOGLE_GENERATIVE_AI_API_KEY`
 - `GEMINI_API_KEY`
 - `OPENROUTER_API_KEY`
-- `WECODE_API_KEY`
+- `OPENAI_COMPATIBLE_API_KEY`
 
 环境变量应被视为 credential source，而不是 suite config。应用可以读取它们来建立连接状态，但不得把环境变量值写入套组、导出包、日志或普通 preferences。
 
-如果同一 provider 同时存在环境变量和本机 credential store，具体优先级应由 AI Gateway 固定并保持可解释。第一阶段 TypeScript SDK fallback 路径的优先级是：用户在应用内显式保存的凭据优先，其次读取环境变量，最后返回 missing credential。默认 WeCode / OpenAI-compatible native chat 路径复用 `openai-compatible` provider id，Tauri command 应使用 `~/.zpet/credentials.json` 里的 z-pet 已保存凭据。OpenCode 的本机 auth store 不属于 z-pet credential boundary；如果未来需要参考 OpenCode 配置，也只能作为用户显式触发的一次性导入。
+如果同一 provider 同时存在环境变量和本机 credential store，具体优先级应由 AI Gateway 固定并保持可解释。第一阶段 TypeScript SDK fallback 路径的优先级是：用户在应用内显式保存的凭据优先，其次读取环境变量，最后返回 missing credential。OpenAI-compatible native chat 路径复用 `openai-compatible` provider id，Tauri command 应使用 `~/.zpet/credentials.json` 里的 z-pet 已保存凭据。OpenCode 的本机 auth store 不属于 z-pet credential boundary；如果未来需要参考 OpenCode 配置，也只能作为用户显式触发的一次性导入。
 
 真实 API key 不得出现在源码、测试、桌宠套组、导出包、日志或文档中。示例、fixture 和截图也只能展示变量名或脱敏状态，不能包含看起来像真实密钥的占位字符串。
 
@@ -164,7 +164,7 @@ Tauri 侧默认本机文件凭据能力封装在 Tauri 命令后面：`ai_read_l
 - 缺少凭据是可恢复状态，不是套组损坏
 - 错误展示和日志必须使用脱敏后的错误类别
 - credential store 是 AI Gateway 的依赖，不是 UI 的全局变量
-- 默认 WeCode / OpenAI-compatible native chat 凭据来自应用保存到 `~/.zpet/credentials.json` 的 `openai-compatible` key；OpenCode `auth.json` 不应作为 z-pet 默认运行时凭据来源
+- OpenAI-compatible native chat 凭据来自应用保存到 `~/.zpet/credentials.json` 的 `openai-compatible` key；OpenCode `auth.json` 不应作为 z-pet 默认运行时凭据来源
 
 ## Related Docs
 

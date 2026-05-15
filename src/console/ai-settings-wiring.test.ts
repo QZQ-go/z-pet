@@ -12,20 +12,16 @@ import {
 
 describe("ai-settings-wiring", () => {
 	it("returns provider model recommendations for console AI rendering", () => {
-		expect(getConsoleAiModelOptions("opencode-go")).toEqual([
-			"kimi-k2.6",
-			"deepseek-v4-pro",
-			"deepseek-v4-flash",
-			"qwen3.6-plus",
-			"minimax-m2.7",
-			"glm-5.1",
+		expect(getConsoleAiModelOptions("openrouter")).toEqual([
+			"openai/gpt-4o-mini",
+			"anthropic/claude-sonnet-4",
 		]);
 	});
 
 	it("returns API-format-specific model recommendations when the catalog provides them", () => {
 		expect(getConsoleAiModelOptions("openai-compatible")).toEqual([
-			"openai/gpt-5.5",
-			"gpt-5.5",
+			"gpt-4o-mini",
+			"gpt-4.1-mini",
 		]);
 		expect(getConsoleAiModelOptions("openai-compatible", "openai-chat-completions")).toEqual([
 			"gpt-4o-mini",
@@ -59,11 +55,11 @@ describe("ai-settings-wiring", () => {
 			JSON.stringify({
 				configurations: [
 					{
-						providerId: "opencode-go",
-						modelId: "kimi-k2.6",
+						providerId: "openrouter",
+						modelId: "openai/gpt-4o-mini",
 					},
 				],
-				activeConfigurationId: "opencode-go__kimi-k2.6__",
+				activeConfigurationId: "openrouter__openai%2Fgpt-4o-mini__",
 			}),
 		);
 
@@ -73,8 +69,8 @@ describe("ai-settings-wiring", () => {
 		});
 
 		expect(wiring.aiSettingsStore.getSnapshot()).toEqual({
-			providerId: "opencode-go",
-			modelId: "kimi-k2.6",
+			providerId: "openrouter",
+			modelId: "openai/gpt-4o-mini",
 		});
 	});
 
@@ -87,13 +83,13 @@ describe("ai-settings-wiring", () => {
 		await expect(
 			wiring.aiConnectionTester({
 				providerId: "openai-compatible",
-				modelId: "openai/gpt-5.5",
+				modelId: "gpt-4o-mini",
 				baseURL: "https://example.test/v1",
 			}),
 		).resolves.toMatchObject({
 			ok: false,
 			providerId: "openai-compatible",
-			modelId: "openai/gpt-5.5",
+			modelId: "gpt-4o-mini",
 			baseURL: "https://example.test",
 			credentialSource: "missing",
 		});

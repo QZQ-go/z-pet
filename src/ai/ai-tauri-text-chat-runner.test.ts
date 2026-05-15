@@ -143,12 +143,12 @@ describe("Tauri AI text chat runner", () => {
     } satisfies Partial<AiTextStreamError>)
   })
 
-  test("routes OpenCode Go chat-completions models through the native command", async () => {
+  test("routes explicit OpenAI-compatible chat-completions through the native command", async () => {
     const calls: unknown[] = []
     const runner = createTauriAiTextStreamRunner({
       async invoke(command, args) {
         calls.push([command, args])
-        return "OpenCode Go native reply"
+        return "OpenAI-compatible native reply"
       },
       fallbackRunner() {
         throw new Error("SDK fallback should not be called")
@@ -157,25 +157,26 @@ describe("Tauri AI text chat runner", () => {
 
     await expect(collectText(runner({
       ...baseRequest,
-      providerId: "opencode-go",
-      modelId: "deepseek-v4-flash",
-      apiKey: "secret-opencode-go-key",
-      baseURL: undefined,
-    }))).resolves.toEqual(["OpenCode Go native reply"])
+      providerId: "openai-compatible",
+      modelId: "local-model",
+      apiFormat: "openai-chat-completions",
+      apiKey: "secret-compatible-key",
+      baseURL: "http://localhost:11434/v1",
+    }))).resolves.toEqual(["OpenAI-compatible native reply"])
 
     expect(calls).toEqual([
       [
         AI_TAURI_TEXT_CHAT_COMMAND,
         {
-          providerId: "opencode-go",
-          modelId: "deepseek-v4-flash",
-          apiFormat: undefined,
-          baseURL: undefined,
+          providerId: "openai-compatible",
+          modelId: "local-model",
+          apiFormat: "openai-chat-completions",
+          baseURL: "http://localhost:11434/v1",
           messages: [{ role: "user", content: "hello" }],
         },
       ],
     ])
-    expect(JSON.stringify(calls)).not.toContain("secret-opencode-go-key")
+    expect(JSON.stringify(calls)).not.toContain("secret-compatible-key")
   })
 
   test("routes non-native providers through the fallback runner", async () => {
@@ -192,16 +193,16 @@ describe("Tauri AI text chat runner", () => {
 
     await expect(collectText(runner({
       ...baseRequest,
-      providerId: "opencode-go",
-      modelId: "qwen3.6-plus",
+      providerId: "openrouter",
+      modelId: "openai/gpt-4o-mini",
       baseURL: undefined,
     }))).resolves.toEqual(["来自 SDK fallback"])
 
     expect(calls).toEqual([
       {
         ...baseRequest,
-        providerId: "opencode-go",
-        modelId: "qwen3.6-plus",
+        providerId: "openrouter",
+        modelId: "openai/gpt-4o-mini",
         baseURL: undefined,
       },
     ])

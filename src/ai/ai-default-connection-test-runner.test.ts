@@ -3,23 +3,12 @@ import { describe, expect, test, vi } from "vitest"
 import { createDefaultAiConnectionTestRunner } from "./ai-default-connection-test-runner"
 
 describe("default AI connection test runner", () => {
-  test("dispatches WeCode diagnostics to the native runner", async () => {
-    const nativeRunner = vi.fn().mockResolvedValue({ ok: true, providerId: "openai-compatible", modelId: "openai/gpt-5.5" })
-    const sdkRunner = vi.fn().mockResolvedValue({ ok: true, providerId: "openai-compatible", modelId: "openai/gpt-5.5" })
+  test("dispatches OpenAI-compatible responses diagnostics to the native runner", async () => {
+    const nativeRunner = vi.fn().mockResolvedValue({ ok: true, providerId: "openai-compatible", modelId: "gpt-4o-mini" })
+    const sdkRunner = vi.fn().mockResolvedValue({ ok: true, providerId: "openai-compatible", modelId: "gpt-4o-mini" })
     const runner = createDefaultAiConnectionTestRunner({ nativeRunner, sdkRunner })
 
-    await runner({ providerId: "openai-compatible", modelId: "openai/gpt-5.5" })
-
-    expect(nativeRunner).toHaveBeenCalledTimes(1)
-    expect(sdkRunner).not.toHaveBeenCalled()
-  })
-
-  test("dispatches OpenCode Go chat-completions diagnostics to the native runner", async () => {
-    const nativeRunner = vi.fn().mockResolvedValue({ ok: true, providerId: "opencode-go", modelId: "deepseek-v4-flash" })
-    const sdkRunner = vi.fn().mockResolvedValue({ ok: true, providerId: "opencode-go", modelId: "deepseek-v4-flash" })
-    const runner = createDefaultAiConnectionTestRunner({ nativeRunner, sdkRunner })
-
-    await runner({ providerId: "opencode-go", modelId: "deepseek-v4-flash", apiKey: "test-key" })
+    await runner({ providerId: "openai-compatible", modelId: "gpt-4o-mini" })
 
     expect(nativeRunner).toHaveBeenCalledTimes(1)
     expect(sdkRunner).not.toHaveBeenCalled()
@@ -80,12 +69,12 @@ describe("default AI connection test runner", () => {
     expect(sdkRunner).toHaveBeenCalledTimes(1)
   })
 
-  test("keeps SDK chat-completions fallback routes out of the native runner", async () => {
-    const nativeRunner = vi.fn().mockResolvedValue({ ok: true, providerId: "opencode-go", modelId: "qwen3.6-plus" })
-    const sdkRunner = vi.fn().mockResolvedValue({ ok: true, providerId: "opencode-go", modelId: "qwen3.6-plus" })
+  test("keeps OpenRouter SDK fallback routes out of the native runner", async () => {
+    const nativeRunner = vi.fn().mockResolvedValue({ ok: true, providerId: "openrouter", modelId: "openai/gpt-4o-mini" })
+    const sdkRunner = vi.fn().mockResolvedValue({ ok: true, providerId: "openrouter", modelId: "openai/gpt-4o-mini" })
     const runner = createDefaultAiConnectionTestRunner({ nativeRunner, sdkRunner })
 
-    await runner({ providerId: "opencode-go", modelId: "qwen3.6-plus", apiKey: "test-key" })
+    await runner({ providerId: "openrouter", modelId: "openai/gpt-4o-mini", apiKey: "test-key" })
 
     expect(nativeRunner).not.toHaveBeenCalled()
     expect(sdkRunner).toHaveBeenCalledTimes(1)

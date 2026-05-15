@@ -147,7 +147,7 @@ describe("ai-settings-panel", () => {
 		expect(root.textContent).toContain("claude-sonnet-4-5");
 	});
 
-	it("renders AI settings with WeCode/OpenCode defaults", () => {
+	it("renders AI settings with mainstream OpenAI defaults", () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
 
@@ -165,26 +165,24 @@ describe("ai-settings-panel", () => {
 		const modelInput = root.querySelector<HTMLInputElement>(
 			'[data-ai-setting="modelId"]',
 		);
-		const baseUrlInput = root.querySelector<HTMLInputElement>(
-			'[data-ai-setting="baseURL"]',
-		);
 		const apiFormatSelect = root.querySelector<HTMLSelectElement>(
 			'[data-ai-setting="apiFormat"]',
 		);
 
-		if (!providerSelect || !modelInput || !baseUrlInput || !apiFormatSelect) {
+		if (!providerSelect || !modelInput || !apiFormatSelect) {
 			throw new Error("Expected AI settings controls to mount");
 		}
 
-		expect(providerSelect.value).toBe("openai-compatible");
-		expect(modelInput.value).toBe("openai/gpt-5.5");
-		expect(baseUrlInput.value).toBe("https://api.wecodemaster.com/v1");
-		expect(apiFormatSelect.value).toBe("openai-responses");
+		expect(providerSelect.value).toBe("openai");
+		expect(Array.from(providerSelect.options).map((option) => option.value)).not.toContain("opencode-go");
+		expect(Array.from(providerSelect.options).map((option) => option.textContent)).not.toContain("WeCode / OpenAI-compatible endpoint");
+		expect(modelInput.value).toBe("gpt-4o-mini");
+		expect(root.querySelector("[data-ai-base-url-field]")).toBeNull();
+		expect(apiFormatSelect.value).toBe("ai-sdk-adapter-fallback");
 		expect(Array.from(apiFormatSelect.options).map((option) => option.value)).toEqual([
-			"openai-responses",
-			"openai-chat-completions",
+			"ai-sdk-adapter-fallback",
 		]);
-		expect(apiFormatSelect.disabled).toBe(false);
+		expect(apiFormatSelect.disabled).toBe(true);
 		expect(
 			root.querySelector("[data-ai-settings-basic-section]")?.textContent,
 		).not.toContain("请求格式");
@@ -197,18 +195,18 @@ describe("ai-settings-panel", () => {
 		expect(
 			root.querySelector("[data-ai-settings-advanced-section]")?.textContent,
 		).toContain("当前格式支持 AI 动作 tool-call。");
-		expect(root.textContent).toContain("Responses 默认推荐：openai/gpt-5.5 / gpt-5.5");
+		expect(root.textContent).toContain("推荐模型：gpt-4o-mini / gpt-4.1-mini");
 		expect(root.textContent).toContain("AI 设置只展示本机 provider 配置");
-		expect(root.textContent).toContain("WECODE_API_KEY");
+		expect(root.textContent).toContain("OPENAI_API_KEY");
 		expect(root.textContent).toContain("基础服务商参数配置");
 	});
 
-	it("renders OpenCode Go model suggestions and hides the Base URL field", () => {
+	it("renders generic OpenAI-compatible settings without special supplier defaults", () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
 		const aiSettingsStore = createMemoryAiSettingsStore({
-			providerId: "opencode-go",
-			modelId: "kimi-k2.6",
+			providerId: "openai-compatible",
+			modelId: "gpt-4o-mini",
 		});
 
 		mountPetConsoleApp(root, {
@@ -235,31 +233,32 @@ describe("ai-settings-panel", () => {
 		);
 
 		if (!providerSelect || !modelInput || !modelOptions || !apiFormatSelect) {
-			throw new Error("Expected OpenCode Go AI controls to mount");
+			throw new Error("Expected OpenAI-compatible AI controls to mount");
 		}
 
-		expect(providerSelect.value).toBe("opencode-go");
-		expect(modelInput.value).toBe("kimi-k2.6");
-		expect(apiFormatSelect.value).toBe("openai-chat-completions");
+		expect(providerSelect.value).toBe("openai-compatible");
+		expect(modelInput.value).toBe("gpt-4o-mini");
+		expect(apiFormatSelect.value).toBe("openai-responses");
 		expect(Array.from(apiFormatSelect.options).map((option) => option.value)).toEqual([
+			"openai-responses",
 			"openai-chat-completions",
 		]);
-		expect(apiFormatSelect.disabled).toBe(true);
-		expect(root.querySelector("[data-ai-base-url-field]")).toBeNull();
-		expect(modelOptions.innerHTML).toContain("deepseek-v4-pro");
-		expect(modelOptions.innerHTML).toContain("deepseek-v4-flash");
-		expect(modelOptions.innerHTML).toContain("qwen3.6-plus");
-		expect(modelOptions.innerHTML).toContain("minimax-m2.7");
+		expect(apiFormatSelect.disabled).toBe(false);
+		expect(root.querySelector("[data-ai-base-url-field]")).not.toBeNull();
+		expect(modelOptions.innerHTML).toContain("gpt-4o-mini");
+		expect(modelOptions.innerHTML).toContain("gpt-4.1-mini");
 		expect(root.textContent).toContain(
-			"常用预设：kimi-k2.6 / deepseek-v4-pro / deepseek-v4-flash / qwen3.6-plus / minimax-m2.7 / glm-5.1。",
+			"Responses 默认推荐：gpt-4o-mini / gpt-4.1-mini",
 		);
 		expect(
 			root.querySelector("[data-ai-settings-advanced-section]")?.textContent,
-		).toContain("此 provider 只有一个可用请求格式。");
+		).toContain("切换后会按该格式更新模型推荐和连接诊断。");
 		expect(
 			root.querySelector("[data-ai-tool-call-capability]")?.textContent,
 		).toContain("文本与 AI 动作");
-		expect(root.textContent).toContain("OPENCODE_API_KEY / OPENCODE_GO_API_KEY");
+		expect(root.textContent).toContain("OPENAI_COMPATIBLE_API_KEY");
+		expect(root.textContent).not.toContain("OPENCODE_API_KEY");
+		expect(root.textContent).not.toContain("WeCode");
 		expect(root.querySelector("[data-ai-model-list-refresh-status]")).toBeNull();
 	});
 
@@ -459,18 +458,30 @@ describe("ai-settings-panel", () => {
 		openAiPanel(root);
 		openAiSettingsForm(root);
 
+		const providerSelect = root.querySelector<HTMLSelectElement>(
+			'[data-ai-setting="providerId"]',
+		);
 		const apiFormatSelect = root.querySelector<HTMLSelectElement>(
 			'[data-ai-setting="apiFormat"]',
 		);
-		if (!apiFormatSelect) {
+		if (!providerSelect || !apiFormatSelect) {
 			throw new Error("Expected AI request format control to mount");
 		}
 
-		expect(root.textContent).toContain("Responses 默认推荐：openai/gpt-5.5 / gpt-5.5");
-		expect(getAiModelOptionValues(root)).toEqual(["openai/gpt-5.5", "gpt-5.5"]);
+		providerSelect.value = "openai-compatible";
+		providerSelect.dispatchEvent(new Event("change", { bubbles: true }));
 
-		apiFormatSelect.value = "openai-chat-completions";
-		apiFormatSelect.dispatchEvent(new Event("change", { bubbles: true }));
+		expect(root.textContent).toContain("Responses 默认推荐：gpt-4o-mini / gpt-4.1-mini");
+		expect(getAiModelOptionValues(root)).toEqual(["gpt-4o-mini", "gpt-4.1-mini"]);
+
+		const rerenderedApiFormatSelect = root.querySelector<HTMLSelectElement>(
+			'[data-ai-setting="apiFormat"]',
+		);
+		if (!rerenderedApiFormatSelect) {
+			throw new Error("Expected rerendered AI request format control to mount");
+		}
+		rerenderedApiFormatSelect.value = "openai-chat-completions";
+		rerenderedApiFormatSelect.dispatchEvent(new Event("change", { bubbles: true }));
 
 		expect(root.textContent).toContain(
 			"兼容 chat/completions endpoint 常用模型：gpt-4o-mini / gpt-4.1-mini / local-model",
@@ -482,7 +493,7 @@ describe("ai-settings-panel", () => {
 		]);
 	});
 
-	it("saves OpenCode Go settings, clears the key input, and reports success", async () => {
+	it("saves OpenAI settings, clears the key input, and reports success", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
 		const aiSettingsStore = createMemoryAiSettingsStore();
@@ -497,16 +508,6 @@ describe("ai-settings-panel", () => {
 		openAiPanel(root);
 		openAiSettingsForm(root);
 
-		const providerSelect = root.querySelector<HTMLSelectElement>(
-			'[data-ai-setting="providerId"]',
-		);
-		if (!providerSelect) {
-			throw new Error("Expected AI provider select to mount");
-		}
-
-		providerSelect.value = "opencode-go";
-		providerSelect.dispatchEvent(new Event("change", { bubbles: true }));
-
 		const modelInput = root.querySelector<HTMLInputElement>(
 			'[data-ai-setting="modelId"]',
 		);
@@ -517,22 +518,22 @@ describe("ai-settings-panel", () => {
 			"[data-ai-configuration-save]",
 		);
 		if (!modelInput || !apiKeyInput || !saveConfigAction) {
-			throw new Error("Expected OpenCode Go save controls to mount");
+			throw new Error("Expected OpenAI save controls to mount");
 		}
 
-		modelInput.value = "qwen3.6-plus";
+		modelInput.value = "gpt-4.1-mini";
 		modelInput.dispatchEvent(new Event("input", { bubbles: true }));
-		apiKeyInput.value = "opencode-go-test-key";
+		apiKeyInput.value = "openai-test-key";
 		saveConfigAction.click();
 
 		await vi.waitFor(() =>
-			expect(aiCredentialStore.getCredential("opencode-go")).toBe(
-				"opencode-go-test-key",
+			expect(aiCredentialStore.getCredential("openai")).toBe(
+				"openai-test-key",
 			),
 		);
 		expect(aiSettingsStore.getSnapshot()).toEqual({
-			providerId: "opencode-go",
-			modelId: "qwen3.6-plus",
+			providerId: "openai",
+			modelId: "gpt-4.1-mini",
 		});
 		expect(root.querySelector("[data-ai-settings-dialog]")).toBeNull();
 		expect(
@@ -541,14 +542,14 @@ describe("ai-settings-panel", () => {
 		expect(root.querySelectorAll("[data-ai-configuration-card]")).toHaveLength(
 			1,
 		);
-		expect(root.textContent).toContain("qwen3.6-plus");
+		expect(root.textContent).toContain("gpt-4.1-mini");
 		expect(toastControllerShowMock).toHaveBeenCalledWith({
 			title: "AI 配置已保存",
 			message: "已更新默认 provider、模型和本机 key 状态。",
 			tone: "success",
 		});
 		expect(JSON.stringify(toastControllerShowMock.mock.calls)).not.toContain(
-			"opencode-go-test-key",
+			"openai-test-key",
 		);
 	});
 
@@ -564,6 +565,15 @@ describe("ai-settings-panel", () => {
 		});
 		openAiPanel(root);
 		openAiSettingsForm(root);
+
+		const providerSelect = root.querySelector<HTMLSelectElement>(
+			'[data-ai-setting="providerId"]',
+		);
+		if (!providerSelect) {
+			throw new Error("Expected AI provider select to mount");
+		}
+		providerSelect.value = "openai-compatible";
+		providerSelect.dispatchEvent(new Event("change", { bubbles: true }));
 
 		const modelInput = root.querySelector<HTMLInputElement>(
 			'[data-ai-setting="modelId"]',
@@ -609,13 +619,13 @@ describe("ai-settings-panel", () => {
 		expect(root.textContent).toContain("openai-chat-completions");
 	});
 
-	it("reports OpenCode Go credential persistence failures without leaking the key", async () => {
+	it("reports OpenAI credential persistence failures without leaking the key", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
 		const aiSettingsStore = createMemoryAiSettingsStore();
 		const aiCredentialStore = createMemoryAiCredentialStore();
 		const setCredential = vi.fn(async () => {
-			throw new Error("raw provider body with opencode-go-failing-key");
+			throw new Error("raw provider body with openai-failing-key");
 		});
 		aiCredentialStore.setCredential = setCredential;
 
@@ -628,16 +638,6 @@ describe("ai-settings-panel", () => {
 		openAiPanel(root);
 		openAiSettingsForm(root);
 
-		const providerSelect = root.querySelector<HTMLSelectElement>(
-			'[data-ai-setting="providerId"]',
-		);
-		if (!providerSelect) {
-			throw new Error("Expected AI provider select to mount");
-		}
-
-		providerSelect.value = "opencode-go";
-		providerSelect.dispatchEvent(new Event("change", { bubbles: true }));
-
 		const modelInput = root.querySelector<HTMLInputElement>(
 			'[data-ai-setting="modelId"]',
 		);
@@ -648,12 +648,12 @@ describe("ai-settings-panel", () => {
 			"[data-ai-configuration-save]",
 		);
 		if (!modelInput || !apiKeyInput || !saveConfigAction) {
-			throw new Error("Expected OpenCode Go save controls to mount");
+			throw new Error("Expected OpenAI save controls to mount");
 		}
 
-		modelInput.value = "kimi-k2.6";
+		modelInput.value = "gpt-4.1-mini";
 		modelInput.dispatchEvent(new Event("input", { bubbles: true }));
-		apiKeyInput.value = "opencode-go-failing-key";
+		apiKeyInput.value = "openai-failing-key";
 		saveConfigAction.click();
 
 		await vi.waitFor(() => {
@@ -663,8 +663,8 @@ describe("ai-settings-panel", () => {
 			});
 		});
 		expect(setCredential).toHaveBeenCalledWith(
-			"opencode-go",
-			"opencode-go-failing-key",
+			"openai",
+			"openai-failing-key",
 		);
 		expect(toastControllerShowMock).not.toHaveBeenCalledWith(
 			expect.objectContaining({
@@ -672,25 +672,20 @@ describe("ai-settings-panel", () => {
 			}),
 		);
 		expect(JSON.stringify(toastControllerShowMock.mock.calls)).not.toContain(
-			"opencode-go-failing-key",
+			"openai-failing-key",
 		);
 		expect(JSON.stringify(toastControllerShowMock.mock.calls)).not.toContain(
 			"raw provider body",
 		);
 	});
 
-	it("keeps OpenCode Go model suggestions static without rendering model-list refresh status", () => {
+	it("does not render model-list refresh status for built-in providers", () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
-		const aiSettingsStore = createMemoryAiSettingsStore({
-			providerId: "opencode-go",
-			modelId: "kimi-k2.6",
-		});
 
 		mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
-			aiSettingsStore,
 		});
 		openAiPanel(root);
 		openAiSettingsForm(root);
@@ -701,16 +696,12 @@ describe("ai-settings-panel", () => {
 		);
 		expect(root.textContent).not.toContain("正在获取 OpenCode Go 模型列表");
 		expect(getAiModelOptionValues(root)).toEqual([
-			"kimi-k2.6",
-			"deepseek-v4-pro",
-			"deepseek-v4-flash",
-			"qwen3.6-plus",
-			"minimax-m2.7",
-			"glm-5.1",
+			"gpt-4o-mini",
+			"gpt-4.1-mini",
 		]);
 	});
 
-	it("uses static OpenCode Go recommendations when toggling away and back", () => {
+	it("uses static OpenAI-compatible recommendations when toggling away and back", () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
 
@@ -728,10 +719,10 @@ describe("ai-settings-panel", () => {
 			throw new Error("Expected AI provider select to mount");
 		}
 
-		providerSelect.value = "opencode-go";
+		providerSelect.value = "openai-compatible";
 		providerSelect.dispatchEvent(new Event("change", { bubbles: true }));
 
-		expect(getAiModelOptionValues(root)).toContain("deepseek-v4-flash");
+		expect(getAiModelOptionValues(root)).toContain("gpt-4.1-mini");
 
 		const anthropicProviderSelect = root.querySelector<HTMLSelectElement>(
 			'[data-ai-setting="providerId"]',
@@ -744,38 +735,34 @@ describe("ai-settings-panel", () => {
 		anthropicProviderSelect.dispatchEvent(new Event("change", { bubbles: true }));
 		expect(root.querySelector("[data-ai-model-list-refresh-status]")).toBeNull();
 
-		const openCodeGoProviderSelect = root.querySelector<HTMLSelectElement>(
+		const compatibleProviderSelect = root.querySelector<HTMLSelectElement>(
 			'[data-ai-setting="providerId"]',
 		);
-		if (!openCodeGoProviderSelect) {
+		if (!compatibleProviderSelect) {
 			throw new Error("Expected rerendered AI provider select to mount");
 		}
 
-		openCodeGoProviderSelect.value = "opencode-go";
-		openCodeGoProviderSelect.dispatchEvent(
+		compatibleProviderSelect.value = "openai-compatible";
+		compatibleProviderSelect.dispatchEvent(
 			new Event("change", { bubbles: true }),
 		);
 
 		expect(root.querySelector("[data-ai-model-list-refresh-status]")).toBeNull();
 		expect(getAiModelOptionValues(root)).toEqual([
-			"kimi-k2.6",
-			"deepseek-v4-pro",
-			"deepseek-v4-flash",
-			"qwen3.6-plus",
-			"minimax-m2.7",
-			"glm-5.1",
+			"gpt-4o-mini",
+			"gpt-4.1-mini",
 		]);
 	});
 
-	it("does not persist provider settings or credentials when showing static OpenCode Go models", () => {
+	it("does not persist provider settings or credentials when showing static model recommendations", () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
 		const aiSettingsStore = createMemoryAiSettingsStore({
-			providerId: "opencode-go",
-			modelId: "kimi-k2.6",
+			providerId: "openai-compatible",
+			modelId: "gpt-4o-mini",
 		});
 		const aiCredentialStore = createMemoryAiCredentialStore({
-			"opencode-go": "stored-opencode-key",
+			"openai-compatible": "stored-compatible-key",
 		});
 		const initialSnapshot = aiSettingsStore.getSnapshot();
 		const initialConfigurations = aiSettingsStore.getConfigurations();
@@ -789,22 +776,22 @@ describe("ai-settings-panel", () => {
 		openAiPanel(root);
 		openAiSettingsForm(root);
 
-		expect(getAiModelOptionValues(root)).toContain("deepseek-v4-flash");
+		expect(getAiModelOptionValues(root)).toContain("gpt-4.1-mini");
 		expect(aiSettingsStore.getSnapshot()).toEqual(initialSnapshot);
 		expect(aiSettingsStore.getConfigurations()).toEqual(initialConfigurations);
-		expect(aiCredentialStore.getCredential("opencode-go")).toBe(
-			"stored-opencode-key",
+		expect(aiCredentialStore.getCredential("openai-compatible")).toBe(
+			"stored-compatible-key",
 		);
 		expect(storage.getItem(AI_SETTINGS_KEY)).toBeNull();
 	});
 
-	it("escapes custom OpenCode Go model ids when saved settings appear in overview", async () => {
+	it("escapes custom model ids when saved settings appear in overview", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
 		const maliciousModelId = '</span><img data-ai-model-xss src="x" />';
 		const aiSettingsStore = createMemoryAiSettingsStore({
-			providerId: "opencode-go",
-			modelId: "kimi-k2.6",
+			providerId: "openai-compatible",
+			modelId: "gpt-4o-mini",
 		});
 
 		mountPetConsoleApp(root, {
@@ -846,8 +833,8 @@ describe("ai-settings-panel", () => {
 		const calls: unknown[] = [];
 		const aiSettingsStore = createMemoryAiSettingsStore({
 			providerId: "openai-compatible",
-			modelId: "openai/gpt-5.5",
-			baseURL: "https://api.wecodemaster.com/v1",
+			modelId: "gpt-4o-mini",
+			baseURL: "https://api.example.com/v1",
 		});
 		const anthropicConfig = aiSettingsStore.saveConfiguration({
 			providerId: "anthropic",
@@ -924,9 +911,8 @@ describe("ai-settings-panel", () => {
 
 		expect(aiSettingsStore.getActiveConfigurationId()).toBeNull();
 		expect(aiSettingsStore.getSnapshot()).toEqual({
-			providerId: "openai-compatible",
-			modelId: "openai/gpt-5.5",
-			baseURL: "https://api.wecodemaster.com/v1",
+			providerId: "openai",
+			modelId: "gpt-4o-mini",
 		});
 		expect(
 			findConfigurationCard()?.dataset.aiConfigurationActive,

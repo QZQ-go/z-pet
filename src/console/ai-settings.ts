@@ -173,9 +173,10 @@ function getAiModelHintCopy(
 		return "模型默认值跟随 provider catalog。";
 	}
 
-	const recommendedModelIds =
+	const recommendedModelIds: readonly string[] =
 		provider.recommendedModelIdsByApiFormat?.[apiFormat]
-		?? provider.recommendedModelIds;
+		?? provider.recommendedModelIds
+		?? [];
 
 	if (provider.id === "openai-compatible" && apiFormat === "openai-chat-completions") {
 		return `兼容 chat/completions endpoint 常用模型：${recommendedModelIds.join(" / ")}`;
@@ -183,10 +184,6 @@ function getAiModelHintCopy(
 
 	if (provider.id === "openai-compatible" && apiFormat === "openai-responses") {
 		return `Responses 默认推荐：${recommendedModelIds.join(" / ")}`;
-	}
-
-	if (provider.id === "opencode-go") {
-		return `常用预设：${recommendedModelIds.join(" / ")}。`;
 	}
 
 	if (recommendedModelIds.length > 0) {

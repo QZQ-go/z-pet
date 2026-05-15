@@ -111,11 +111,11 @@ describe("AI Gateway service", () => {
     ])
   })
 
-  test("falls back to WECODE_API_KEY for openai-compatible providers", async () => {
+  test("falls back to OPENAI_COMPATIBLE_API_KEY for openai-compatible providers", async () => {
     const calls: Parameters<AiGatewayServiceTextStreamRunner>[0][] = []
     const gateway = createAiGatewayService({
       env: {
-        WECODE_API_KEY: "env-compatible-key",
+        OPENAI_COMPATIBLE_API_KEY: "env-compatible-key",
       },
       credentialStore: createMemoryAiCredentialStore(),
       runTextStream(request) {
@@ -130,8 +130,8 @@ describe("AI Gateway service", () => {
         messageId: "message-1",
         suiteId: "suite-1",
         providerId: "openai-compatible",
-        modelId: "openai/gpt-5.5",
-        baseURL: "https://api.wecodemaster.com/v1",
+        modelId: "gpt-4o-mini",
+        baseURL: "https://api.example.com/v1",
         messages: [{ role: "user", content: "hello" }],
       }),
     )
@@ -139,43 +139,9 @@ describe("AI Gateway service", () => {
     expect(calls).toEqual([
       {
         providerId: "openai-compatible",
-        modelId: "openai/gpt-5.5",
+        modelId: "gpt-4o-mini",
         apiKey: "env-compatible-key",
-        baseURL: "https://api.wecodemaster.com/v1",
-        messages: [{ role: "user", content: "hello" }],
-      },
-    ])
-  })
-
-  test("resolves OpenCode Go credentials from environment variables", async () => {
-    const calls: Parameters<AiGatewayServiceTextStreamRunner>[0][] = []
-    const gateway = createAiGatewayService({
-      env: {
-        OPENCODE_API_KEY: "env-opencode-key",
-      },
-      credentialStore: createMemoryAiCredentialStore(),
-      runTextStream(request) {
-        calls.push(request)
-        return textStream("opencode")
-      },
-    })
-
-    await collectEvents(
-      gateway.streamTextChat({
-        conversationId: "conversation-1",
-        messageId: "message-1",
-        suiteId: "suite-1",
-        providerId: "opencode-go",
-        modelId: "qwen3.6-plus",
-        messages: [{ role: "user", content: "hello" }],
-      }),
-    )
-
-    expect(calls).toEqual([
-      {
-        providerId: "opencode-go",
-        modelId: "qwen3.6-plus",
-        apiKey: "env-opencode-key",
+        baseURL: "https://api.example.com/v1",
         messages: [{ role: "user", content: "hello" }],
       },
     ])

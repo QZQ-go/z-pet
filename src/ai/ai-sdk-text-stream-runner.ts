@@ -2,7 +2,7 @@ import type { streamText, ToolSet } from "ai"
 
 import type { AiTextOnlyChatMessage, AiTextStreamChunk, AiTextStreamRequest, AiTextStreamRunner } from "./ai-gateway"
 import { AiTextStreamError } from "./ai-gateway"
-import { OPENCODE_GO_BASE_URL, resolveAiModelRoute } from "./ai-model-routing"
+import { resolveAiModelRoute } from "./ai-model-routing"
 import type { AiTextStreamProviderId } from "./ai-provider-registry"
 import {
   createSuggestPetActionToolJsonSchema,
@@ -190,10 +190,7 @@ async function createDefaultAiSdkModel(request: AiTextStreamRequest): Promise<De
 
   if (route.transport === "sdk-anthropic") {
     const { createAnthropic } = await import("@ai-sdk/anthropic")
-    return createAnthropic({
-      apiKey,
-      baseURL: request.providerId === "opencode-go" ? OPENCODE_GO_BASE_URL : undefined,
-    })(request.modelId)
+    return createAnthropic({ apiKey })(request.modelId)
   }
 
   if (route.transport === "sdk-google") {
@@ -206,21 +203,11 @@ async function createDefaultAiSdkModel(request: AiTextStreamRequest): Promise<De
     return createOpenRouter({ apiKey })(request.modelId)
   }
 
-  if (route.transport === "sdk-alibaba") {
-    const { createAlibaba } = await import("@ai-sdk/alibaba")
-    return createAlibaba({
-      apiKey,
-      baseURL: OPENCODE_GO_BASE_URL,
-    })(request.modelId)
-  }
-
   const { createOpenAICompatible } = await import("@ai-sdk/openai-compatible")
   return createOpenAICompatible({
     name: request.providerId,
     apiKey,
-    baseURL: request.providerId === "opencode-go"
-      ? OPENCODE_GO_BASE_URL
-      : request.baseURL ?? "",
+    baseURL: request.baseURL ?? "",
   })(request.modelId)
 }
 

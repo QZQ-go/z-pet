@@ -51,11 +51,11 @@ AI 桌宠聊天长期应支持下面这些用户能力：
 
 这些能力的核心目标是：让聊天成为桌宠人格的一部分，而不是一个和桌宠运行时彼此独立的附加窗口。
 
-第一阶段默认连接可以直接给出 WeCode / OpenCode 兼容服务的开箱配置：provider 仍显示和保存为 `openai-compatible`，endpoint 默认是 `https://api.wecodemaster.com/v1`，模型默认是 `openai/gpt-5.5`。产品上不新增独立的 `wecode` provider，也不假设用户已经安装或配置了本机 OpenCode。
+第一阶段默认连接应面向主流 provider：OpenAI、Anthropic、Google Gemini、OpenRouter，以及高级用户可手动填写的通用 `openai-compatible` endpoint。新建 AI 配置默认使用 OpenAI 官方 provider；通用兼容 endpoint 不再内置 WeCode、OpenCode Go 或其他小众服务商的品牌、固定 base URL、模型列表或专属环境变量。
 
-如果用户已经在应用里保存了凭据，聊天优先使用已保存凭据；否则才把 `WECODE_API_KEY` 当作高级用户的环境变量 fallback。任何真实 key 都不应进入源码、测试、桌宠套组、导出包、日志或文档。
+如果用户已经在应用里保存了凭据，聊天优先使用已保存凭据；否则才读取当前 provider catalog 声明的主流环境变量 fallback，例如 `OPENAI_API_KEY`、`ANTHROPIC_API_KEY`、`GOOGLE_GENERATIVE_AI_API_KEY`、`GEMINI_API_KEY`、`OPENROUTER_API_KEY` 或通用 `OPENAI_COMPATIBLE_API_KEY`。任何真实 key 都不应进入源码、测试、桌宠套组、导出包、日志或文档。
 
-不同 provider / 请求格式的桌宠动作能力可以不同。当前 OpenAI Responses、OpenAI-compatible chat-completions、Anthropic Messages 和 Gemini GenerateContent 路线可以通过受控 tool-call 触发 AI 动作；OpenAI 官方 provider 与 OpenRouter 的 `ai-sdk-adapter-fallback` 路线也已接入受控 `suggest_pet_action` tool-call。Anthropic / Gemini 显式 SDK fallback 与 OpenCode Go SDK fallback 模型仍只保证文本聊天兼容。产品界面应按当前 route 表达“文本与 AI 动作”或“仅文本聊天”，避免用户误以为所有 provider 都能触发表情动作。
+不同 provider / 请求格式的桌宠动作能力可以不同。当前 OpenAI Responses、OpenAI-compatible chat-completions、Anthropic Messages 和 Gemini GenerateContent 路线可以通过受控 tool-call 触发 AI 动作；OpenAI 官方 provider 与 OpenRouter 的 `ai-sdk-adapter-fallback` 路线也已接入受控 `suggest_pet_action` tool-call。Anthropic / Gemini 显式 SDK fallback 仍只保证文本聊天兼容。产品界面应按当前 route 表达“文本与 AI 动作”或“仅文本聊天”，避免用户误以为所有 provider 都能触发表情动作。
 
 AI 明确建议的表情动作入口属于当前桌宠套组的触发绑定。用户可以在动作编辑中把这些 AI 动作入口重定向到其他动作组，或设为无响应；这让“这只桌宠如何回应 AI 建议”保持为套组 authoring 的一部分。
 

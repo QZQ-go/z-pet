@@ -47,7 +47,7 @@
 以下场景当前仍只能文本聊天，不能按项目规则触发表情：
 
 - 用户把 Anthropic / Gemini 显式切回 `ai-sdk-adapter-fallback` 的路线；
-- OpenCode Go 中被路由到 SDK fallback 的 Anthropic / Alibaba 模型。
+- Anthropic / Gemini 中被显式切到 SDK fallback 的模型。
 
 ### 历史能力不一致点（波次 1 已修正）
 
@@ -298,7 +298,7 @@ TypeScript dispatcher / runtime 还支持：
 
 落地结果：
 
-- `src/ai/ai-model-routing.test.ts` 当时已固定 OpenAI、OpenRouter、Anthropic/Gemini 显式 SDK fallback、OpenCode Go SDK fallback 模型的 `toolCalls: false`；后续 SDK fallback tool-call 接入已把 OpenAI / OpenRouter 调整为 `toolCalls: true`；
+- `src/ai/ai-model-routing.test.ts` 当时已固定 OpenAI、OpenRouter、Anthropic/Gemini 显式 SDK fallback 的 `toolCalls: false`；后续 SDK fallback tool-call 接入已把 OpenAI / OpenRouter 调整为 `toolCalls: true`；
 - `src/console/ai-settings.ts` 已在默认连接摘要、配置卡片、连接诊断和请求格式说明中展示当前路线是“文本与 AI 动作”还是“仅文本聊天”；
 - `src/console/ai-settings-panel.test.ts` 已覆盖 native route 显示支持 AI 动作、SDK fallback 显示仅文本，以及连接诊断展示动作能力状态；
 - `src/ai/ai-sdk-text-stream-runner.test.ts` 当时已显式确认 SDK fallback 不向 AI SDK `streamText` 传入 tools，并会忽略 SDK tool events，只产出文本兼容 chunk；后续测试已改为覆盖启用 route 注入 tools、未启用 route 继续忽略 SDK tool events；
@@ -359,7 +359,7 @@ TypeScript dispatcher / runtime 还支持：
 
 背景：
 
-`ai-sdk-adapter-fallback` 在 wave 4 中曾明确保持纯文本兼容路线，因此当时 OpenAI 官方 provider、OpenRouter、Anthropic / Gemini 显式 SDK fallback，以及 OpenCode Go 中被路由到 SDK fallback 的模型都不能触发桌宠表情 / 动作。AI SDK 本身支持 `streamText({ tools })`、`fullStream` 中的 `tool-call` part、`onStepFinish.toolCalls`，以及 `experimental_onToolCallStart` / `experimental_onToolCallFinish` 这类 tool lifecycle callback；本轮已在 SDK fallback 内补齐 `suggest_pet_action` adapter，并先开放 OpenAI 官方 provider 与 OpenRouter route。
+`ai-sdk-adapter-fallback` 在 wave 4 中曾明确保持纯文本兼容路线，因此当时 OpenAI 官方 provider、OpenRouter、Anthropic / Gemini 显式 SDK fallback 都不能触发桌宠表情 / 动作。AI SDK 本身支持 `streamText({ tools })`、`fullStream` 中的 `tool-call` part、`onStepFinish.toolCalls`，以及 `experimental_onToolCallStart` / `experimental_onToolCallFinish` 这类 tool lifecycle callback；本轮已在 SDK fallback 内补齐 `suggest_pet_action` adapter，并先开放 OpenAI 官方 provider 与 OpenRouter route。
 
 目标：
 
@@ -404,7 +404,7 @@ TypeScript dispatcher / runtime 还支持：
 - `src/ai/ai-sdk-text-stream-runner.ts` 会在 route-level `toolCalls: true` 时向 AI SDK `streamText` 注入 `tools.suggest_pet_action`，解析 `fullStream` 中 `toolName === "suggest_pet_action"` 的 `tool-call.input` 为 `pet-action-suggestion` chunk；
 - SDK runner 会忽略非 pet tool、`tool-input-*`、`tool-result` 和 malformed input；输出 chunk 不包含 SDK `toolCallId`、`providerMetadata`、tool result、provider raw payload 或本机命令名；
 - SDK provider / model 拒绝 tools 时会重试一次无工具文本请求，避免动作能力失败破坏基础聊天；
-- `src/ai/ai-model-routing.ts` 已把 OpenAI 官方 provider 与 OpenRouter 的 `ai-sdk-adapter-fallback` route 开放为 `toolCalls: true`；Anthropic / Gemini 显式 fallback 与 OpenCode Go SDK fallback 模型仍保持 `toolCalls: false`；
+- `src/ai/ai-model-routing.ts` 已把 OpenAI 官方 provider 与 OpenRouter 的 `ai-sdk-adapter-fallback` route 开放为 `toolCalls: true`；Anthropic / Gemini 显式 fallback 仍保持 `toolCalls: false`；
 - `src/console/ai-settings.ts` 继续以 route-level `toolCalls` 显示“文本与 AI 动作”或“仅文本聊天”，设置页测试已覆盖启用和未启用 SDK fallback 两类文案；
 - 长期 architecture / product 文档已同步 SDK fallback 的 route-level 动作能力边界。
 

@@ -34,11 +34,10 @@ function createStorageStub(): Storage {
 }
 
 describe("AI settings store", () => {
-  test("creates the default OpenAI-compatible settings snapshot", () => {
+  test("creates the default OpenAI settings snapshot", () => {
     expect(createDefaultAiSettingsSnapshot()).toEqual({
-      providerId: "openai-compatible",
-      modelId: "openai/gpt-5.5",
-      baseURL: "https://api.wecodemaster.com/v1",
+      providerId: "openai",
+      modelId: "gpt-4o-mini",
     })
   })
 
@@ -53,20 +52,18 @@ describe("AI settings store", () => {
       baseURL: "http://localhost:11434/v1",
     })
     expect(sanitizeAiSettingsSnapshot({ providerId: "unknown", modelId: "" })).toEqual({
-      providerId: "openai-compatible",
-      modelId: "openai/gpt-5.5",
-      baseURL: "https://api.wecodemaster.com/v1",
+      providerId: "openai",
+      modelId: "gpt-4o-mini",
     })
   })
 
-  test("fills the default OpenAI-compatible baseURL when it is missing", () => {
+  test("does not invent a default OpenAI-compatible baseURL when it is missing", () => {
     expect(sanitizeAiSettingsSnapshot({
       providerId: "openai-compatible",
-      modelId: "openai/gpt-5.5",
+      modelId: "gpt-4o-mini",
     })).toEqual({
       providerId: "openai-compatible",
-      modelId: "openai/gpt-5.5",
-      baseURL: "https://api.wecodemaster.com/v1",
+      modelId: "gpt-4o-mini",
     })
   })
 

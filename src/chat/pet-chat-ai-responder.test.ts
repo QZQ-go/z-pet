@@ -325,7 +325,7 @@ describe('pet chat AI responder', () => {
     const runnerRequests: Parameters<AiTextStreamRunner>[0][] = [];
     const responder = await createDefaultPetChatAiResponder({
       credentialStore: createMemoryAiCredentialStore({
-        'openai-compatible': 'stored-compatible-key',
+        openai: 'stored-openai-key',
       }),
       runTextStream(request) {
         runnerRequests.push(request);
@@ -342,10 +342,9 @@ describe('pet chat AI responder', () => {
 
     expect(runnerRequests).toEqual([
       {
-        providerId: 'openai-compatible',
-        modelId: 'openai/gpt-5.5',
-        apiKey: 'stored-compatible-key',
-        baseURL: 'https://api.wecodemaster.com/v1',
+        providerId: 'openai',
+        modelId: 'gpt-4o-mini',
+        apiKey: 'stored-openai-key',
         messages: [
           expect.objectContaining({ role: 'system' }),
           { role: 'user', content: 'hello' },

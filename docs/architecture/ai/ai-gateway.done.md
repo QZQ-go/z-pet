@@ -40,7 +40,7 @@
 
 也就是说，`z-pet` 不让 UI、Runtime 或套组直接拼 provider HTTP payload；公开且稳定、需要本机凭据边界或更强诊断的 API format 由 native adapter 拥有，其他路线继续通过成熟 SDK fallback 保持兼容。Gateway 内部把 provider 私有 stream 规范化为应用级聊天事件。
 
-当前默认连接面向 WeCode / OpenAI-compatible 服务，但 gateway 仍把它当作 `openai-compatible` 处理：默认 `baseURL` 是 `https://api.wecodemaster.com/v1`，默认 model 是 `openai/gpt-5.5`。Gateway 不引入新的 `wecode` provider id，也不读取用户本机 OpenCode 配置文件或 auth store。OpenCode 只作为 provider 管理方式参考；z-pet 的 provider settings、credential store、连接测试和诊断都应由 z-pet 自己拥有。
+当前默认连接面向主流 provider，新建 AI 配置默认使用 OpenAI 官方 provider 与 `gpt-4o-mini`。`openai-compatible` 仍作为高级用户手动填写兼容 endpoint 的通用入口，但不再内置 WeCode、OpenCode Go 或其他小众服务商的品牌、固定 base URL、模型列表或专属环境变量。Gateway 不引入新的 `wecode` provider id，也不读取用户本机 OpenCode 配置文件或 auth store。OpenCode 只作为 provider 管理方式参考；z-pet 的 provider settings、credential store、连接测试和诊断都应由 z-pet 自己拥有。
 
 第一阶段已原生拥有的聊天请求由 Tauri-side `ai_complete_text_chat` 命令执行，TypeScript AI Gateway 仍负责 provider 校验、credential 状态判断和应用级事件输出。Rust 命令从本机 `~/.zpet/credentials.json` 读取 key，并按 `apiFormat` 调用 OpenAI Responses API `POST {baseURL}/responses`、OpenAI-compatible `/chat/completions`、Anthropic `/messages` 或 Gemini `streamGenerateContent`。命令只返回规范化文本、动作建议或脱敏错误类别；Chat UI、Control Surface、Pet Runtime 和桌宠套组都不能读取明文凭据或 provider 原始响应。provider / model / baseURL / apiFormat 这类非敏感设置由 app-scoped AI settings store 保存。后续如迁移到 Node sidecar、系统 keychain 或其他隔离执行边界，对外仍应保持同一套应用级事件契约。
 
@@ -61,7 +61,7 @@
 - 请求与流式响应的规范化
 - AI 状态到应用级聊天事件的映射
 - 错误状态、取消状态与 recoverable setup 状态
-- 模型原生 tool/function calling、structured JSON 或外部 agent payload 到内部 `PetActionIntent` 的规范化边界；当前情绪和动作表现不再从 assistant 普通文本推断，动作建议只消费 provider-native `suggest_pet_action` 结果，已接入 OpenAI-compatible / WeCode Responses API、OpenCode Go chat-completions、Anthropic Messages API 与 Gemini GenerateContent 的低风险动作 tool calling 切片
+- 模型原生 tool/function calling、structured JSON 或外部 agent payload 到内部 `PetActionIntent` 的规范化边界；当前情绪和动作表现不再从 assistant 普通文本推断，动作建议只消费 provider-native `suggest_pet_action` 结果，已接入 OpenAI-compatible Responses / chat-completions、Anthropic Messages API 与 Gemini GenerateContent 的低风险动作 tool calling 切片
 
 典型输出应是类似下面的高层信号：
 
@@ -76,7 +76,7 @@
 
 当前已经落地的是 app-scoped provider 设置：provider、model 和 OpenAI-compatible `baseURL`。这些设置不属于桌宠套组，也不会随套组包导出。
 
-默认 WeCode / OpenAI-compatible 设置同样属于 app-scoped provider 设置。它可以给新用户提供开箱即用的 OpenAI-compatible 默认项，但不能把 endpoint、model 或凭据混入桌宠套组导出。
+默认 OpenAI 设置和用户手动保存的 OpenAI-compatible 设置同样属于 app-scoped provider 设置，不能把 endpoint、model 或凭据混入桌宠套组导出。
 
 但 provider API key、access token、账号凭据、本机路径和其他敏感连接信息必须留在本机凭据边界。导入别人分享的套组后，如果缺少本机凭据，AI Gateway 应把它表达为需要本机补充连接设置，而不是要求套组包携带原作者密钥。
 

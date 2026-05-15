@@ -35,7 +35,7 @@ Catalog 不保存用户 key，也不读取 OpenCode 或其他外部应用配置�
 
 Catalog 必须提供 provider preset 的 `defaultApiFormat` 和 `supportedApiFormats`，设置页和 settings store 以它作为格式选项与保存校验的事实来源。模型推荐也可以按 `apiFormat` 细分，例如 OpenAI-compatible Responses 与 chat-completions 推荐不同模型 ID 形态。它仍不等于最终运行时路线；最终 `apiFormat` 和动作能力应由 provider、model、baseURL 和兼容规则解析得到。
 
-当前动作能力的用户可见事实来源是 `resolveAiModelRoute(...).toolCalls`。Provider catalog 的 `phaseOne.toolCalls` 只描述 provider 默认路线是否已经接入 tool-call 切片；同一个 provider 显式切到 `ai-sdk-adapter-fallback` 时不能自动继承 native 能力，必须按 route 结果展示。当前 OpenAI 官方 provider 与 OpenRouter 的默认 SDK fallback route 已开放“文本与 AI 动作”，Anthropic / Gemini 显式 SDK fallback 与 OpenCode Go SDK fallback 模型仍显示为“仅文本聊天”。
+当前动作能力的用户可见事实来源是 `resolveAiModelRoute(...).toolCalls`。Provider catalog 的 `phaseOne.toolCalls` 只描述 provider 默认路线是否已经接入 tool-call 切片；同一个 provider 显式切到 `ai-sdk-adapter-fallback` 时不能自动继承 native 能力，必须按 route 结果展示。当前 OpenAI 官方 provider 与 OpenRouter 的默认 SDK fallback route 已开放“文本与 AI 动作”，Anthropic / Gemini 显式 SDK fallback 仍显示为“仅文本聊天”。
 
 ### App-scoped Provider Settings
 
@@ -52,7 +52,7 @@ App-scoped provider settings 是当前设备上的非敏感用户设置，属于
 
 这些设置不随 `.zpet` 套组导出，也不从 OpenCode 配置文件导入为运行时事实来源。未来可以提供“参考 OpenCode 填充表单”的一次性导入能力，但导入后仍由 z-pet 自己保存和展示。
 
-波次 3 后，`apiFormat` 属于 app-scoped provider settings / route diagnostic 的非敏感配置事实，不属于 credential，也不能随 `.zpet` 套组导出。OpenAI-compatible 配置可以显式保存 `openai-chat-completions`，默认 WeCode 配置仍可省略该字段并由 route resolver 推导为 `openai-responses`；Anthropic 配置默认推导为 `anthropic-messages`，也可以显式保存 `anthropic-messages` 或选择 `ai-sdk-adapter-fallback` 作为兼容逃生路线；Gemini 配置默认推导为 `gemini-generate-content`，也可以显式保存 `gemini-generate-content` 或选择 `ai-sdk-adapter-fallback` 作为兼容逃生路线。
+波次 3 后，`apiFormat` 属于 app-scoped provider settings / route diagnostic 的非敏感配置事实，不属于 credential，也不能随 `.zpet` 套组导出。OpenAI-compatible 配置默认推导为 `openai-responses`，也可以显式保存 `openai-chat-completions`；Anthropic 配置默认推导为 `anthropic-messages`，也可以显式保存 `anthropic-messages` 或选择 `ai-sdk-adapter-fallback` 作为兼容逃生路线；Gemini 配置默认推导为 `gemini-generate-content`，也可以显式保存 `gemini-generate-content` 或选择 `ai-sdk-adapter-fallback` 作为兼容逃生路线。
 
 Anthropic provider catalog 当前内置默认 base URL `https://api.anthropic.com/v1`，并允许保存 Anthropic-compatible endpoint 的自定义 base URL；该值仍是 app-scoped 非敏感设置，不进入套组导出。控制台 AI 设置表单切换到 Anthropic provider 时会同步默认模型、默认 base URL 和默认请求格式。
 
@@ -125,7 +125,7 @@ API key、access token、refresh token 和私有代理认证只属于 z-pet 的 
 6. Chat UI 展示文本、失败类别和必要的脱敏诊断摘要。
 7. Pet Runtime 只消费应用级事件或受控动作意图，不理解 provider 配置。
 
-OpenAI-compatible / WeCode 可以继续走 Tauri native command，以规避 WebView/CORS 并把 key 使用收口到本机边界；但它必须使用 z-pet 自己的 provider settings 和 credential store。
+OpenAI-compatible 可以继续走 Tauri native command，以规避 WebView/CORS 并把 key 使用收口到本机边界；但它必须使用 z-pet 自己的 provider settings 和 credential store。
 
 ## 与 OpenCode 的关系
 

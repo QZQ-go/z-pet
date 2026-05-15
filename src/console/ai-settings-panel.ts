@@ -176,11 +176,11 @@ export function mountAiSettingsPanelInteractions({
 				if (nextApiFormatSelect) {
 					nextApiFormatSelect.value = nextProvider.defaultApiFormat;
 				}
-				if (baseUrlInput) {
-					baseUrlInput.value = nextProvider.requiresBaseUrl
-						? nextProvider.defaultBaseURL
-						: "";
-				}
+					if (baseUrlInput) {
+						baseUrlInput.value = nextProvider.requiresBaseUrl
+							? nextProvider.defaultBaseURL ?? ""
+							: "";
+					}
 			}
 
 			aiSettingsFormDraft = readAiSettingsFormDraft({

@@ -6,7 +6,6 @@ export const AI_TEXT_STREAM_PROVIDER_IDS = [
   "gemini",
   "openrouter",
   "openai-compatible",
-  "opencode-go",
 ] as const
 
 export type AiTextStreamProviderId = (typeof AI_TEXT_STREAM_PROVIDER_IDS)[number]
@@ -34,7 +33,7 @@ type AiProviderDescriptorBase = {
 export type AiProviderDescriptor =
   | (AiProviderDescriptorBase & {
       requiresBaseUrl: true
-      defaultBaseURL: string
+      defaultBaseURL?: string
     })
   | (AiProviderDescriptorBase & {
       requiresBaseUrl: false
@@ -107,38 +106,18 @@ const AI_TEXT_STREAM_PROVIDERS: Record<AiTextStreamProviderId, AiProviderDescrip
   },
   "openai-compatible": {
     id: "openai-compatible",
-    displayName: "WeCode / OpenAI-compatible endpoint",
+    displayName: "OpenAI-compatible endpoint",
     adapterPackage: "@ai-sdk/openai-compatible",
-    credentialEnvVars: ["WECODE_API_KEY"],
+    credentialEnvVars: ["OPENAI_COMPATIBLE_API_KEY"],
     requiresBaseUrl: true,
-    defaultModelId: "openai/gpt-5.5",
-    recommendedModelIds: ["openai/gpt-5.5", "gpt-5.5"],
+    defaultModelId: "gpt-4o-mini",
+    recommendedModelIds: ["gpt-4o-mini", "gpt-4.1-mini", "local-model"],
     recommendedModelIdsByApiFormat: {
-      "openai-responses": ["openai/gpt-5.5", "gpt-5.5"],
+      "openai-responses": ["gpt-4o-mini", "gpt-4.1-mini"],
       "openai-chat-completions": ["gpt-4o-mini", "gpt-4.1-mini", "local-model"],
     },
-    defaultBaseURL: "https://api.wecodemaster.com/v1",
     defaultApiFormat: "openai-responses",
     supportedApiFormats: ["openai-responses", "openai-chat-completions"],
-    phaseOne: PHASE_ONE_TEXT_STREAMING_WITH_NATIVE_TOOLS,
-  },
-  "opencode-go": {
-    id: "opencode-go",
-    displayName: "OpenCode Go",
-    adapterPackage: "@ai-sdk/openai-compatible",
-    credentialEnvVars: ["OPENCODE_API_KEY", "OPENCODE_GO_API_KEY"],
-    requiresBaseUrl: false,
-    defaultModelId: "kimi-k2.6",
-    recommendedModelIds: [
-      "kimi-k2.6",
-      "deepseek-v4-pro",
-      "deepseek-v4-flash",
-      "qwen3.6-plus",
-      "minimax-m2.7",
-      "glm-5.1",
-    ],
-    defaultApiFormat: "openai-chat-completions",
-    supportedApiFormats: ["openai-chat-completions"],
     phaseOne: PHASE_ONE_TEXT_STREAMING_WITH_NATIVE_TOOLS,
   },
 }

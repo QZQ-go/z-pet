@@ -121,7 +121,7 @@ provider-specific tool payload
 
 emotion-only fallback 和 explicit `actionToken` 是两条不同入口。当前 suite-scoped emotion trigger 只稳定开放 `ai.expression.happy` 与 `ai.expression.shy`；`sleepy`、`confused`、`sad`、`neutral` 暂不新增长期 emotion trigger，仍走 dispatcher / adapter 的受控本地 fallback。`expression-smug` 暂不新增 `smug` emotion，只能通过 explicit `actionToken` 或用户绑定到其他触发入口来触达。
 
-`ai-sdk-adapter-fallback` 当前按 route 开放动作能力。OpenAI 官方 provider 与 OpenRouter fallback 会向 AI SDK `streamText` 注入 `suggest_pet_action` tool，并只从 `fullStream` 中 `toolName === "suggest_pet_action"` 的 `tool-call.input` 复制应用级字段，输出同形 `pet-action-suggested`；`toolCallId`、`providerMetadata`、tool result、provider raw payload、credentials 和本机命令名都不能穿透到 `PetActionIntent`。Anthropic / Gemini 显式 SDK fallback 与 OpenCode Go SDK fallback 模型仍保持纯文本兼容，不解析 SDK tool events。
+`ai-sdk-adapter-fallback` 当前按 route 开放动作能力。OpenAI 官方 provider 与 OpenRouter fallback 会向 AI SDK `streamText` 注入 `suggest_pet_action` tool，并只从 `fullStream` 中 `toolName === "suggest_pet_action"` 的 `tool-call.input` 复制应用级字段，输出同形 `pet-action-suggested`；`toolCallId`、`providerMetadata`、tool result、provider raw payload、credentials 和本机命令名都不能穿透到 `PetActionIntent`。Anthropic / Gemini 显式 SDK fallback 仍保持纯文本兼容，不解析 SDK tool events。
 
 ## Structured JSON and Classifier Fallbacks
 
@@ -262,7 +262,7 @@ AI 可触发能力应按风险分层：
 - `src/chat/pet-chat-action-runtime-adapter.ts` 在主桌宠窗口内复用 dispatcher，把 accepted action token 转成 `play-action-group` runtime command；明确的 `expression` / `expression-singing` / `expression-crying` / `expression-angry` / `expression-happy` / `expression-sleepy` / `expression-smug` / `expression-confused` 会先查对应 `ai.action.*` trigger binding，emotion-only fallback 目前只把 `happy` / `shy` 作为 suite-scoped emotion trigger，其余情绪走受控本地 fallback token；
 - `src/runtime/pet-runtime.ts` 通过 `play-action-group` command 播放受控动作组或表情动作组，并在短暂表现后回到主线状态。
 
-当前已经落地 OpenAI-compatible / WeCode Responses API、OpenCode Go chat-completions、Anthropic Messages API 与 Gemini GenerateContent 的 provider-native `suggest_pet_action` tool calling 切片；尚未落地：structured JSON side-channel、MCP / OpenClaw adapter、更完整的动作建议审计日志与权限 UI。
+当前已经落地 OpenAI-compatible Responses / chat-completions、Anthropic Messages API 与 Gemini GenerateContent 的 provider-native `suggest_pet_action` tool calling 切片；尚未落地：structured JSON side-channel、MCP / OpenClaw adapter、更完整的动作建议审计日志与权限 UI。
 
 ## Future Extensions
 

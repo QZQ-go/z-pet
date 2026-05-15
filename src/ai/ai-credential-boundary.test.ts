@@ -36,19 +36,19 @@ describe("AI credential boundary", () => {
     })
   })
 
-  test("falls back to WECODE_API_KEY for openai-compatible", () => {
+  test("falls back to OPENAI_COMPATIBLE_API_KEY for openai-compatible", () => {
     expect(
       resolveAiCredential({
         providerId: "openai-compatible",
         env: {
-          WECODE_API_KEY: "compatible-key",
+          OPENAI_COMPATIBLE_API_KEY: "compatible-key",
         },
-        envVarNames: ["WECODE_API_KEY"],
+        envVarNames: ["OPENAI_COMPATIBLE_API_KEY"],
       }),
     ).toEqual({
       status: "available",
       source: "env",
-      envVarName: "WECODE_API_KEY",
+      envVarName: "OPENAI_COMPATIBLE_API_KEY",
       key: "compatible-key",
     })
   })
