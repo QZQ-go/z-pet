@@ -191,6 +191,12 @@ describe("ai-settings-panel", () => {
 		expect(
 			root.querySelector("[data-ai-settings-advanced-section]")?.textContent,
 		).toContain("请求格式");
+		expect(
+			root.querySelector("[data-ai-tool-call-capability]")?.textContent,
+		).toContain("文本与 AI 动作");
+		expect(
+			root.querySelector("[data-ai-settings-advanced-section]")?.textContent,
+		).toContain("当前格式支持 AI 动作 tool-call。");
 		expect(root.textContent).toContain("Responses 默认推荐：openai/gpt-5.5 / gpt-5.5");
 		expect(root.textContent).toContain("AI 设置只展示本机 provider 配置");
 		expect(root.textContent).toContain("WECODE_API_KEY");
@@ -250,6 +256,9 @@ describe("ai-settings-panel", () => {
 		expect(
 			root.querySelector("[data-ai-settings-advanced-section]")?.textContent,
 		).toContain("此 provider 只有一个可用请求格式。");
+		expect(
+			root.querySelector("[data-ai-tool-call-capability]")?.textContent,
+		).toContain("文本与 AI 动作");
 		expect(root.textContent).toContain("OPENCODE_API_KEY / OPENCODE_GO_API_KEY");
 		expect(root.querySelector("[data-ai-model-list-refresh-status]")).toBeNull();
 	});
@@ -294,7 +303,36 @@ describe("ai-settings-panel", () => {
 		]);
 		expect(apiFormatSelect.disabled).toBe(false);
 		expect(root.querySelector("[data-ai-base-url-field]")).toBeNull();
+		expect(
+			root.querySelector("[data-ai-settings-advanced-section]")?.textContent,
+		).toContain("当前格式支持 AI 动作 tool-call。");
 		expect(root.textContent).toContain("GOOGLE_GENERATIVE_AI_API_KEY / GEMINI_API_KEY");
+	});
+
+	it("explains that SDK fallback request formats are text-only", () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		const aiSettingsStore = createMemoryAiSettingsStore({
+			providerId: "gemini",
+			modelId: "gemini-2.5-flash",
+			apiFormat: "ai-sdk-adapter-fallback",
+		});
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+			aiSettingsStore,
+		});
+
+		openAiPanel(root);
+		openAiSettingsForm(root);
+
+		expect(
+			root.querySelector("[data-ai-tool-call-capability]")?.textContent,
+		).toContain("仅文本聊天");
+		expect(
+			root.querySelector("[data-ai-settings-advanced-section]")?.textContent,
+		).toContain("当前格式仅支持文本聊天，AI 动作 tool-call 不可用。");
 	});
 
 	it("resets request format to the provider preset default when switching providers", () => {
@@ -863,6 +901,9 @@ describe("ai-settings-panel", () => {
 		expect(
 			root.querySelector("[data-ai-connection-diagnostic]")?.textContent,
 		).toContain("messages");
+		expect(
+			root.querySelector("[data-ai-connection-diagnostic]")?.textContent,
+		).toContain("文本与 AI 动作");
 		expect(
 			root.querySelector("[data-ai-connection-diagnostic]")?.textContent,
 		).toContain("z-pet-local-file");

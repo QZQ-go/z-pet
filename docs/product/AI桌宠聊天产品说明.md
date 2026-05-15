@@ -54,6 +54,8 @@ AI 桌宠聊天长期应支持下面这些用户能力：
 
 如果用户已经在应用里保存了凭据，聊天优先使用已保存凭据；否则才把 `WECODE_API_KEY` 当作高级用户的环境变量 fallback。任何真实 key 都不应进入源码、测试、桌宠套组、导出包、日志或文档。
 
+不同 provider / 请求格式的桌宠动作能力可以不同。当前 OpenAI Responses、OpenAI-compatible chat-completions、Anthropic Messages 和 Gemini GenerateContent 路线可以通过受控 tool-call 触发 AI 动作；`ai-sdk-adapter-fallback` 路线只保证文本聊天兼容，产品界面应把它表达为“仅文本聊天”，避免用户误以为所有 provider 都能触发表情动作。
+
 ## 聊天中的生命感来自哪里
 
 桌宠的生命感不只来自文本回复，而来自文本、状态和受控表现信号之间的配合。

@@ -2364,6 +2364,13 @@ mod tests {
     use std::time::{SystemTime, UNIX_EPOCH};
 
     static TEST_ROOT_COUNTER: AtomicU64 = AtomicU64::new(0);
+    const EXPANDED_EXPRESSION_ACTION_TOKEN_FIXTURES: &[(&str, &str)] = &[
+        ("expression-happy", "happy"),
+        ("expression-sleepy", "sleepy"),
+        ("expression-smug", "neutral"),
+        ("expression-confused", "confused"),
+    ];
+
     fn create_test_root() -> PathBuf {
         let counter = TEST_ROOT_COUNTER.fetch_add(1, Ordering::Relaxed);
         let unique_name = format!(
@@ -2456,41 +2463,126 @@ mod tests {
     }
 
     #[test]
-    fn native_pet_action_parsers_accept_expanded_expression_tokens() {
-        let openai_responses_suggestions = extract_openai_pet_action_suggestions(
-            "{\"output\":[{\"type\":\"function_call\",\"name\":\"suggest_pet_action\",\"arguments\":\"{\\\"actionToken\\\":\\\"expression-happy\\\",\\\"emotion\\\":\\\"happy\\\"}\"}]}",
-        );
-        assert_eq!(
-            openai_responses_suggestions[0].action_token,
-            Some("expression-happy".to_string())
-        );
+    fn native_pet_action_parsers_accept_expanded_expression_tokens_in_all_formats() {
+        for (action_token, emotion) in EXPANDED_EXPRESSION_ACTION_TOKEN_FIXTURES {
+            let arguments = serde_json::json!({
+                "actionToken": action_token,
+                "emotion": emotion,
+            })
+            .to_string();
+
+            let openai_responses_body = serde_json::json!({
+                "output": [{
+                    "type": "function_call",
+                    "name": "suggest_pet_action",
+                    "arguments": arguments,
+                }]
+            })
+            .to_string();
+            assert_eq!(
+                extract_openai_pet_action_suggestions(&openai_responses_body)[0].action_token,
+                Some((*action_token).to_string()),
+                "OpenAI Responses parser should accept {action_token}"
+            );
+
+            let chat_completions_body = serde_json::json!({
+                "choices": [{
+                    "message": {
+                        "role": "assistant",
+                        "tool_calls": [{
+                            "type": "function",
+                            "function": {
+                                "name": "suggest_pet_action",
+                                "arguments": arguments,
+                            }
+                        }]
+                    }
+                }]
+            })
+            .to_string();
+            let chat_completions_response: OpenAiChatCompletionsResponse =
+                serde_json::from_str(&chat_completions_body).expect("fixture should parse");
+            assert_eq!(
+                extract_openai_chat_completions_pet_action_suggestions(&chat_completions_response)
+                    [0]
+                .action_token,
+                Some((*action_token).to_string()),
+                "OpenAI chat-completions parser should accept {action_token}"
+            );
+
+            let anthropic_body = format!(
+                "event: content_block_start\ndata: {}\n\nevent: content_block_delta\ndata: {}\n\nevent: content_block_stop\ndata: {{\"type\":\"content_block_stop\",\"index\":1}}\n\n",
+                serde_json::json!({
+                    "type": "content_block_start",
+                    "index": 1,
+                    "content_block": {
+                        "type": "tool_use",
+                        "id": "toolu_1",
+                        "name": "suggest_pet_action",
+                        "input": {},
+                    },
+                }),
+                serde_json::json!({
+                    "type": "content_block_delta",
+                    "index": 1,
+                    "delta": {
+                        "type": "input_json_delta",
+                        "partial_json": arguments,
+                    },
+                })
+            );
+            assert_eq!(
+                extract_anthropic_pet_action_suggestions(&anthropic_body)[0].action_token,
+                Some((*action_token).to_string()),
+                "Anthropic Messages parser should accept {action_token}"
+            );
+
+            let gemini_body = format!(
+                "data: {}\n\n",
+                serde_json::json!({
+                    "candidates": [{
+                        "content": {
+                            "role": "model",
+                            "parts": [{
+                                "functionCall": {
+                                    "name": "suggest_pet_action",
+                                    "args": {
+                                        "actionToken": action_token,
+                                        "emotion": emotion,
+                                    },
+                                },
+                            }],
+                        },
+                    }],
+                })
+            );
+            assert_eq!(
+                extract_gemini_pet_action_suggestions(&gemini_body)[0].action_token,
+                Some((*action_token).to_string()),
+                "Gemini GenerateContent parser should accept {action_token}"
+            );
+        }
+    }
+
+    #[test]
+    fn native_pet_action_parsers_ignore_malformed_tool_arguments() {
+        let openai_responses_body = "{\"output\":[{\"type\":\"function_call\",\"name\":\"suggest_pet_action\",\"arguments\":\"not-json\"}]}";
+        assert!(extract_openai_pet_action_suggestions(openai_responses_body).is_empty());
 
         let chat_completions_response: OpenAiChatCompletionsResponse = serde_json::from_str(
-            r#"{"choices":[{"message":{"role":"assistant","tool_calls":[{"type":"function","function":{"name":"suggest_pet_action","arguments":"{\"actionToken\":\"expression-sleepy\",\"emotion\":\"sleepy\"}"}}]}}]}"#,
+            r#"{"choices":[{"message":{"role":"assistant","tool_calls":[{"type":"function","function":{"name":"suggest_pet_action","arguments":"not-json"}}]}}]}"#,
         )
         .expect("fixture should parse");
-        let chat_completions_suggestions =
-            extract_openai_chat_completions_pet_action_suggestions(&chat_completions_response);
-        assert_eq!(
-            chat_completions_suggestions[0].action_token,
-            Some("expression-sleepy".to_string())
+        assert!(
+            extract_openai_chat_completions_pet_action_suggestions(&chat_completions_response)
+                .is_empty()
         );
 
-        let anthropic_suggestions = extract_anthropic_pet_action_suggestions(
-            "event: content_block_start\ndata: {\"type\":\"content_block_start\",\"index\":1,\"content_block\":{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"suggest_pet_action\",\"input\":{}}}\n\nevent: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":1,\"delta\":{\"type\":\"input_json_delta\",\"partial_json\":\"{\\\"actionToken\\\":\\\"expression-smug\\\"}\"}}\n\nevent: content_block_stop\ndata: {\"type\":\"content_block_stop\",\"index\":1}\n\n",
-        );
-        assert_eq!(
-            anthropic_suggestions[0].action_token,
-            Some("expression-smug".to_string())
-        );
+        let anthropic_body = "event: content_block_start\ndata: {\"type\":\"content_block_start\",\"index\":1,\"content_block\":{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"suggest_pet_action\",\"input\":{}}}\n\nevent: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":1,\"delta\":{\"type\":\"input_json_delta\",\"partial_json\":\"not-json\"}}\n\nevent: content_block_stop\ndata: {\"type\":\"content_block_stop\",\"index\":1}\n\n";
+        assert!(extract_anthropic_pet_action_suggestions(anthropic_body).is_empty());
 
-        let gemini_suggestions = extract_gemini_pet_action_suggestions(
-            r#"data: {"candidates":[{"content":{"role":"model","parts":[{"functionCall":{"name":"suggest_pet_action","args":{"actionToken":"expression-confused","emotion":"confused"}}}]}}]}"#,
-        );
-        assert_eq!(
-            gemini_suggestions[0].action_token,
-            Some("expression-confused".to_string())
-        );
+        let gemini_body = r#"data: {"candidates":[{"content":{"role":"model","parts":[{"functionCall":{"name":"suggest_pet_action","args":"not-an-object"}}]}}]}"#;
+        assert!(extract_gemini_pet_action_suggestions(gemini_body).is_empty());
     }
 
     #[test]

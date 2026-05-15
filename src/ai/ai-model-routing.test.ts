@@ -87,4 +87,27 @@ describe("AI model routing", () => {
       toolCalls: false,
     })
   })
+
+  test("keeps AI SDK fallback routes text-only without tool calls", () => {
+    expect(resolveAiModelRoute("openai", "gpt-4.1-mini")).toMatchObject({
+      apiFormat: "ai-sdk-adapter-fallback",
+      toolCalls: false,
+    })
+    expect(resolveAiModelRoute("openrouter", "openai/gpt-4o-mini")).toMatchObject({
+      apiFormat: "ai-sdk-adapter-fallback",
+      toolCalls: false,
+    })
+    expect(resolveAiModelRoute("anthropic", "claude-sonnet-4-5", "ai-sdk-adapter-fallback")).toMatchObject({
+      apiFormat: "ai-sdk-adapter-fallback",
+      toolCalls: false,
+    })
+    expect(resolveAiModelRoute("gemini", "gemini-2.5-flash", "ai-sdk-adapter-fallback")).toMatchObject({
+      apiFormat: "ai-sdk-adapter-fallback",
+      toolCalls: false,
+    })
+    expect(resolveAiModelRoute("opencode-go", "qwen3.6-plus")).toMatchObject({
+      apiFormat: "ai-sdk-adapter-fallback",
+      toolCalls: false,
+    })
+  })
 })

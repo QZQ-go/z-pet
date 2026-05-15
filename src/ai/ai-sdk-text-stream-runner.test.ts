@@ -159,6 +159,41 @@ describe("AI SDK text stream runner", () => {
     ).resolves.toEqual(["来自 fullStream 的回复"])
   })
 
+  test("does not pass tools and ignores SDK tool events in fallback streams", async () => {
+    const streamCalls: unknown[] = []
+    const streamText: AiSdkStreamText<FakeModel> = (input) => {
+      streamCalls.push(input)
+      return {
+        textStream: textStream(),
+        fullStream: fullStream(
+          {
+            type: "tool-call",
+            text: JSON.stringify({ actionToken: "expression-happy" }),
+          },
+          { type: "text-delta", text: "fallback text" },
+        ),
+      }
+    }
+    const runTextStream = createAiSdkTextStreamRunner({
+      providerFactories: createProviderFactories(),
+      streamText,
+    })
+
+    const chunks = await collectText(
+      runTextStream({
+        providerId: "openai",
+        modelId: "gpt-4.1-mini",
+        apiKey: "secret-openai-key",
+        messages: [{ role: "user", content: "播放一个开心表情" }],
+      }),
+    )
+
+    expect(chunks).toEqual(["fallback text"])
+    expect(streamCalls[0]).not.toHaveProperty("tools")
+    expect(JSON.stringify(chunks)).not.toContain("pet-action-suggestion")
+    expect(JSON.stringify(chunks)).not.toContain("expression-happy")
+  })
+
   test("falls back to reasoning deltas only when no text deltas are available", async () => {
     const streamText: AiSdkStreamText<FakeModel> = () => ({
       textStream: textStream(),

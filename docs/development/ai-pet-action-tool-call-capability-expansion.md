@@ -2,7 +2,7 @@
 
 > 类型：development task plan
 > 创建日期：2026-05-15
-> 状态：wave 1 done; wave 2 done; wave 3 planned
+> 状态：wave 1 done; wave 2 done; wave 3 done; wave 4 done; wave 5 planned
 > 前置文档：`docs/development/ai-api-format-expansion.md`
 
 ## 背景
@@ -215,7 +215,7 @@ TypeScript dispatcher / runtime 还支持：
 
 ## 波次 3：Native 格式一致性测试
 
-状态：planned。
+状态：已完成（2026-05-15）。
 
 目标：
 
@@ -242,9 +242,24 @@ TypeScript dispatcher / runtime 还支持：
 - `npm test` 覆盖 native result 到 `PetActionIntent` 再到 runtime command 的转换；
 - 不支持 tools 的 endpoint 不会触发动作，也不会导致基础聊天失败。
 
+落地结果：
+
+- `src-tauri/src/commands/ai.rs` 已新增同一组 expanded expression token fixture，OpenAI Responses、OpenAI chat-completions、Anthropic Messages、Gemini GenerateContent 四条 native parser 都覆盖 `expression-happy`、`expression-sleepy`、`expression-smug`、`expression-confused`；
+- Rust parser 测试已补齐 malformed tool arguments 忽略行为，坏参数不会产生 `OpenAiPetActionSuggestion`；
+- 既有 native schema adapter enum 测试继续固定四种 provider 方言共享同一组业务 token；
+- `src/ai/ai-tauri-text-chat-runner.test.ts` 已覆盖 native structured result 到前端 `pet-action-suggestion` chunk 的新增表情 token，并确认 provider raw payload 不进入前端 chunk；
+- TS dispatcher 与 chat runtime adapter 既有矩阵继续覆盖新增 token 到 `PetActionIntent` / runtime command 边界；
+- 现有 endpoint / model 拒绝 tools 后重试无工具请求测试继续固定纯文本降级行为。
+
+验收记录：
+
+- `cargo fmt --manifest-path src-tauri/Cargo.toml --check` 已通过（2026-05-15）；
+- `cargo test --manifest-path src-tauri/Cargo.toml commands::ai` 已通过（2026-05-15）；
+- `npx vitest run src/ai/ai-tauri-text-chat-runner.test.ts src/chat/pet-chat-action-runtime-adapter.test.ts src/ai/pet-action-dispatcher.test.ts src/ai/ai-gateway.test.ts src/ai/ai-model-routing.test.ts` 已通过（2026-05-15）。
+
 ## 波次 4：评估 AI SDK fallback 的动作能力
 
-状态：planned / decision needed。
+状态：已完成（2026-05-15，选择方案 A）。
 
 目标：
 
@@ -272,6 +287,25 @@ TypeScript dispatcher / runtime 还支持：
 
 - 如果选择方案 A：`ai-sdk-adapter-fallback` 的 `toolCalls` 保持 false，UI 或诊断能解释“文本可用、动作不可用”；
 - 如果选择方案 B：AI SDK runner 必须输出 `pet-action-suggestion` chunk，并新增 provider 覆盖测试。
+
+决策：
+
+- 当前选择方案 A：`ai-sdk-adapter-fallback` 继续作为纯文本兼容路线，不在本波次向 AI SDK `streamText` 注入 tools，也不把 SDK provider events 转成 `pet-action-suggestion`；
+- 动作 tool-call 能力继续限定在已接入的 native API format：OpenAI Responses、OpenAI chat-completions、Anthropic Messages、Gemini GenerateContent；
+- 如果后续 OpenAI 官方 provider 或 OpenRouter 的动作调用成为明确产品需求，再单独设计方案 B。
+
+落地结果：
+
+- `src/ai/ai-model-routing.test.ts` 已固定 OpenAI、OpenRouter、Anthropic/Gemini 显式 SDK fallback、OpenCode Go SDK fallback 模型的 `toolCalls: false`；
+- `src/console/ai-settings.ts` 已在默认连接摘要、配置卡片、连接诊断和请求格式说明中展示当前路线是“文本与 AI 动作”还是“仅文本聊天”；
+- `src/console/ai-settings-panel.test.ts` 已覆盖 native route 显示支持 AI 动作、SDK fallback 显示仅文本，以及连接诊断展示动作能力状态；
+- `src/ai/ai-sdk-text-stream-runner.test.ts` 已显式确认 SDK fallback 不向 AI SDK `streamText` 传入 tools，并会忽略 SDK tool events，只产出文本兼容 chunk；
+- `src/ai/ai-tauri-text-chat-runner.test.ts` 与 `src/ai/ai-default-connection-test-runner.test.ts` 继续确认 SDK fallback 不走 native tool-call 路线。
+
+验收记录：
+
+- `npx vitest run src/console/ai-settings-panel.test.ts src/ai/ai-model-routing.test.ts src/ai/ai-tauri-text-chat-runner.test.ts src/ai/ai-default-connection-test-runner.test.ts src/ai/ai-sdk-text-stream-runner.test.ts` 已通过（2026-05-15）；
+- `npm run build` 已通过（2026-05-15）。
 
 ## 波次 5：长期文档回填
 

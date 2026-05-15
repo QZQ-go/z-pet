@@ -11,6 +11,13 @@ const baseRequest: AiTextStreamRequest = {
   messages: [{ role: "user", content: "hello" }],
 }
 
+const expandedExpressionActionTokens = [
+  "expression-happy",
+  "expression-sleepy",
+  "expression-smug",
+  "expression-confused",
+] as const
+
 async function collectText(stream: AsyncIterable<AiTextStreamChunk>): Promise<AiTextStreamChunk[]> {
   const chunks: AiTextStreamChunk[] = []
 
@@ -89,6 +96,40 @@ describe("Tauri AI text chat runner", () => {
     expect(JSON.stringify(chunks)).not.toContain("tool_call_id")
     expect(JSON.stringify(chunks)).not.toContain("move_window")
   })
+
+  test.each(expandedExpressionActionTokens)(
+    "yields native %s pet action suggestions without provider raw payload",
+    async (actionToken) => {
+      const runner = createTauriAiTextStreamRunner({
+        async invoke() {
+          return {
+            text: "可以呀",
+            petActionSuggestions: [
+              {
+                actionToken,
+                tool_call_id: "provider-call-1",
+                rawPayload: { tauriCommand: "move_window" },
+              },
+            ],
+          }
+        },
+      })
+
+      const chunks = await collectText(runner(baseRequest))
+
+      expect(chunks).toEqual([
+        "可以呀",
+        {
+          type: "pet-action-suggestion",
+          intent: {
+            actionToken,
+          },
+        },
+      ])
+      expect(JSON.stringify(chunks)).not.toContain("provider-call-1")
+      expect(JSON.stringify(chunks)).not.toContain("move_window")
+    },
+  )
 
   test("maps native error categories to AiTextStreamError", async () => {
     const runner = createTauriAiTextStreamRunner({

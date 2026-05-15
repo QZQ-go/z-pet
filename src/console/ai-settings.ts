@@ -6,7 +6,7 @@ import {
 import type { AiCredentialStore } from "../ai/ai-credential-store";
 import { listAiProviders } from "../ai/ai-provider-registry";
 import { resolveAiModelRoute } from "../ai/ai-model-routing";
-import type { AiApiFormat } from "../ai/ai-model-routing";
+import type { AiApiFormat, AiModelRoute } from "../ai/ai-model-routing";
 import type {
 	AiSettingsConfiguration,
 	AiSettingsSnapshot,
@@ -34,11 +34,17 @@ function renderAiConnectionDiagnostic(
 	}
 
 	const redactedBaseURL = redactAiConnectionBaseURL(diagnostic.baseURL);
+	const route = resolveAiModelRoute(
+		diagnostic.providerId,
+		diagnostic.modelId,
+		diagnostic.apiFormat,
+	);
 	const rows = [
 		["Provider", diagnostic.providerId],
 		["Model", diagnostic.modelId],
 		["Format", diagnostic.apiFormat],
 		["Endpoint", diagnostic.endpointKind],
+		["AI Actions", formatAiActionToolCapability(route)],
 		["Credential", diagnostic.credentialSource],
 		...(redactedBaseURL ? [["Base URL", redactedBaseURL]] : []),
 		...(diagnostic.statusCode ? [["HTTP", String(diagnostic.statusCode)]] : []),
@@ -61,6 +67,16 @@ function renderAiConnectionDiagnostic(
 			</div>
 		</div>
 	`.trim();
+}
+
+function formatAiActionToolCapability(route: Pick<AiModelRoute, "toolCalls">): string {
+	return route.toolCalls ? "文本与 AI 动作" : "仅文本聊天";
+}
+
+function getAiActionToolCapabilityHint(route: Pick<AiModelRoute, "toolCalls">): string {
+	return route.toolCalls
+		? "当前格式支持 AI 动作 tool-call。"
+		: "当前格式仅支持文本聊天，AI 动作 tool-call 不可用。";
 }
 
 function renderAiConfigurationCard({
@@ -105,6 +121,7 @@ function renderAiConfigurationCard({
 				<div class="pet-ai-config-card__meta">
 					<span>${escapeHtml(configuration.modelId)}</span>
 					<span>${escapeHtml(route.apiFormat)}</span>
+					<span>${escapeHtml(formatAiActionToolCapability(route))}</span>
 					<span>${escapeHtml(baseURLCopy)}</span>
 				</div>
 			</div>
@@ -314,7 +331,7 @@ function renderAiSettingsFormDialog({
 								<select id="console-ai-request-format" class="pet-console-select" data-ai-setting="apiFormat" ${apiFormatSelectDisabled ? "disabled" : ""}>
 									${apiFormatOptionsMarkup}
 								</select>
-								<small>${escapeHtml(apiFormatSelectDisabled ? "此 provider 只有一个可用请求格式。" : "切换后会按该格式更新模型推荐和连接诊断。")}</small>
+								<small>${escapeHtml(apiFormatSelectDisabled ? `此 provider 只有一个可用请求格式。${getAiActionToolCapabilityHint(route)}` : `切换后会按该格式更新模型推荐和连接诊断。${getAiActionToolCapabilityHint(route)}`)}</small>
 							</span>
 						</label>
 					</section>
@@ -410,6 +427,10 @@ export function renderAiSettingsPanel({
 					<div>
 						<span>Endpoint</span>
 						<strong>${escapeHtml(activeRoute.endpointKind)}</strong>
+					</div>
+					<div>
+						<span>AI 动作</span>
+						<strong data-ai-tool-call-capability>${escapeHtml(formatAiActionToolCapability(activeRoute))}</strong>
 					</div>
 					<div>
 						<span>Base URL</span>

@@ -121,7 +121,7 @@ WeCode / OpenCode 默认连接也应作为 `openai-compatible` 的一组默认�
 - `openai-chat-completions`：OpenAI-compatible `chat/completions` 路线，Tauri native command 请求 `/chat/completions`；OpenCode Go 已知 OpenAI-compatible 模型复用该格式
 - `anthropic-messages`：Anthropic 官方 provider 默认路线，Tauri native command 请求 `/v1/messages`；请求使用 `x-api-key`、`anthropic-version`、顶层 `system`、`messages`、`tools[].input_schema`，并解析 SSE text delta / `tool_use` 为统一输出
 - `gemini-generate-content`：Gemini 官方 provider 默认路线，Tauri native command 请求 `/v1beta/models/{model}:streamGenerateContent?alt=sse`；请求使用 `x-goog-api-key`、`contents`、`systemInstruction`、`generationConfig`、`tools[].functionDeclarations`，并解析 SSE text parts / `functionCall.args` 为统一输出
-- `ai-sdk-adapter-fallback`：OpenAI、OpenRouter 与部分 OpenCode Go SDK 模型仍通过 AI SDK provider adapter 兼容发起；Anthropic 与 Gemini 也保留显式 fallback 作为兼容逃生路线
+- `ai-sdk-adapter-fallback`：OpenAI、OpenRouter 与部分 OpenCode Go SDK 模型仍通过 AI SDK provider adapter 兼容发起；Anthropic 与 Gemini 也保留显式 fallback 作为兼容逃生路线。该格式当前保持纯文本兼容，不注入 `suggest_pet_action` tools，也不会从 SDK tool events 生成 `pet-action-suggestion`
 
 `apiFormat` 是运行时协议选择依据；provider id 继续表达服务商或兼容入口，不能单独承担请求格式判断。
 
