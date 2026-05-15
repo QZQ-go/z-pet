@@ -2,11 +2,12 @@
 
 `docs/` 用来存放项目的长期文档、长期规范与可追溯设计资料。
 
-当前仓库的长期文档主要分成四条主线，另有三条补充开发、经验与问题目录：
+当前仓库的长期文档主要分成四条主线，另有四条补充草稿、开发、经验与问题目录：
 
 - `architecture/`：稳定的技术边界、职责划分与代码位置；内部按运行时、素材、状态与 AI 做浅层分组
 - `product/`：面向用户能力的产品定义、信息架构与长期 authoring 主线
 - `design/`：视觉语言、布局、交互与 UI 设计规范
+- `draft/`：尚未进入正式路线的协作草稿、方案假设与待评审设计；稳定后应提升到 product / architecture / design / development
 - `development/`：正在推进或准备分波次推进的开发任务、迁移路线与验收清单
 - `superpowers/`：agent 生成的 specs / plans，保留为历史追溯资料，而不是默认长期事实来源
 - `learning/`：疑难问题、排障经验与后续可复用的经验记录
@@ -24,7 +25,7 @@
 - 能被当前代码事实验证
 - 需要表达架构方案的落地进度
 
-`product/`、`design/`、`development/`、`learning/` 和 `superpowers/` 不使用该命名规则；`issue/` 继续通过目录位置（如 `issue/closed/`）表达问题状态。
+`product/`、`design/`、`draft/`、`development/`、`learning/` 和 `superpowers/` 不使用该命名规则；`issue/` 继续通过目录位置（如 `issue/closed/`）表达问题状态。
 
 状态命名格式为：
 
@@ -84,6 +85,18 @@ ai-gateway.planned.md
 - `context-menu-ui-design.md`：右键菜单 UI 设计
 
 说明：`design/` 现在应优先理解为**视觉 / 交互设计**，而不是所有“设计想法”的总目录。若一份文档主要定义系统职责、数据边界、触发时机或运行时协作，它应进入 `architecture/`，而不是继续混放在 `design/`。
+
+### `draft/`
+
+存放尚未进入正式开发路线或长期事实层的协作草稿。
+
+这一层回答的是：
+
+- 某个方向是否值得继续推进
+- 当前讨论中的方案假设、取舍和开放问题是什么
+- 后续如果落地，应提升到哪些正式文档目录
+
+`draft/` 不应被当作当前产品承诺或架构事实来源。草稿稳定后，应按性质提升到 `product/`、`architecture/`、`design/` 或 `development/`，并在草稿中保留状态说明或迁移去向。
 
 ### `development/`
 
