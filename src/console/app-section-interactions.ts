@@ -15,10 +15,7 @@ import {
 } from "./action-editor-panel";
 import { mountAiSettingsPanelInteractions } from "./ai-settings-panel";
 import type { ConsoleAiSettingsStateController } from "./ai-settings-state";
-import {
-	mountDividerPanelInteractions,
-	syncDividerPanel as syncConsoleDividerPanel,
-} from "./divider-panel";
+import { mountDividerPanelInteractions } from "./divider-panel";
 import { mountGalleryPanelInteractions } from "./gallery-panel";
 import type { PetConsoleSection } from "./panels";
 import { mountSuitePanelInteractions } from "./suite-panel";
@@ -166,6 +163,56 @@ export function mountActiveConsoleSectionInteractions({
 			initialTraitsDraft: traitsDraft,
 			setTraitsDraft,
 		});
+		const dividerPreviewFrame = root.querySelector<HTMLElement>(
+			"[data-divider-preview-frame]",
+		);
+		const dividerHandle = root.querySelector<HTMLElement>(
+			"[data-divider-handle]",
+		);
+		const dividerEditor = root.querySelector<HTMLElement>(
+			"[data-divider-editor]",
+		);
+		const menuTrigger = root.querySelector<HTMLButtonElement>(
+			"[data-traits-preview-menu-trigger]",
+		);
+		const menu = root.querySelector<HTMLElement>("[data-traits-preview-menu]");
+		const openAction = root.querySelector<HTMLButtonElement>(
+			"[data-traits-divider-open]",
+		);
+		const cancelAction = root.querySelector<HTMLButtonElement>(
+			"[data-divider-cancel]",
+		);
+		const saveAction = root.querySelector<HTMLButtonElement>(
+			"[data-divider-save]",
+		);
+
+		if (
+			!dividerPreviewFrame ||
+			!dividerHandle ||
+			!dividerEditor ||
+			!menuTrigger ||
+			!menu ||
+			!openAction ||
+			!cancelAction ||
+			!saveAction
+		) {
+			throw new Error("Console divider controls failed to mount");
+		}
+
+		mounted.dividerPanelCleanup = mountDividerPanelInteractions({
+			dividerPreviewFrame,
+			dividerHandle,
+			dividerEditor,
+			menuTrigger,
+			menu,
+			openAction,
+			cancelAction,
+			saveAction,
+			preferencesService,
+			applyLocalPreferenceUpdate,
+			getPreferences,
+			toastController,
+		});
 	}
 
 	if (activeSection === "ai") {
@@ -302,33 +349,6 @@ export function mountActiveConsoleSectionInteractions({
 			getOpenGalleryMenuId,
 			setOpenGalleryMenuId,
 			syncMarkup,
-		});
-	}
-
-	if (activeSection === "divider") {
-		const dividerPreviewFrame = root.querySelector<HTMLElement>(
-			"[data-divider-preview-frame]",
-		);
-		const dividerHandle = root.querySelector<HTMLElement>(
-			"[data-divider-handle]",
-		);
-
-		if (!dividerPreviewFrame || !dividerHandle) {
-			throw new Error("Console divider controls failed to mount");
-		}
-
-		mounted.dividerPanelCleanup = mountDividerPanelInteractions({
-			dividerPreviewFrame,
-			dividerHandle,
-			preferencesService,
-			applyLocalPreferenceUpdate,
-			getPreferences,
-			syncDividerPanel: () =>
-				syncConsoleDividerPanel({
-					root,
-					preferences: getPreferences(),
-				}),
-			toastController,
 		});
 	}
 

@@ -54,7 +54,7 @@ describe("divider-panel", () => {
 		window.history.replaceState({}, "", "http://localhost:3000/");
 	});
 
-	it("switches to the divider page and renders the persisted divider preview around the idle asset", () => {
+	it("opens divider calibration directly over the traits preview", () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
 
@@ -73,11 +73,18 @@ describe("divider-panel", () => {
 
 		openDividerPanel(root);
 
-		expect(root.querySelector('[data-console-panel="divider"]')).not.toBeNull();
+		expect(root.querySelector('[data-console-panel="traits"]')).not.toBeNull();
+		expect(root.querySelector("[data-divider-editor]")?.hasAttribute("hidden")).toBe(false);
+		expect(
+			root.querySelector(".pet-console-traits-preview__stage [data-divider-editor]"),
+		).not.toBeNull();
+		expect(
+			root.querySelector("[data-traits-preview-menu-trigger]")?.hasAttribute("hidden"),
+		).toBe(true);
 		expect(root.querySelector('[data-console-panel="overview"]')).toBeNull();
 		expect(
 			root.querySelector('[data-console-panel-tone="advanced"]'),
-		).not.toBeNull();
+		).toBeNull();
 		expect(root.querySelector('[data-console-summary="divider"]')).toBeNull();
 		expect(root.querySelector("[data-divider-direct-control]")).toBeNull();
 		expect(root.textContent).not.toContain(
@@ -122,10 +129,13 @@ describe("divider-panel", () => {
 				?.style.getPropertyValue("--divider-percent"),
 		).toBe("35");
 		expect(
-			root
-				.querySelector<HTMLImageElement>("[data-divider-preview-image]")
-				?.getAttribute("src"),
-		).toBe("/idle.webp");
+			root.querySelector<HTMLImageElement>("[data-divider-preview-image]"),
+		).toBeNull();
+		expect(
+			root.querySelector<HTMLImageElement>(
+				".pet-console-traits-preview__image",
+			),
+		).not.toBeNull();
 		expect(
 			root.querySelector<HTMLElement>("[data-divider-preview-head]")
 				?.textContent,
@@ -147,7 +157,7 @@ describe("divider-panel", () => {
 		).toContain("65%");
 	});
 
-	it("persists keyboard divider changes, updates the preview, and keeps the divider page active", () => {
+	it("keeps keyboard divider changes as a draft until users save from the traits preview", () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
 
@@ -181,13 +191,13 @@ describe("divider-panel", () => {
 			);
 		}
 
-		expect(loadPetPreferences(storage).dividerPercent).toBe(35);
+		expect(loadPetPreferences(storage).dividerPercent).toBe(50);
 		expect(
 			root
-				.querySelector('[data-console-nav="divider"]')
+				.querySelector('[data-console-nav="traits"]')
 				?.getAttribute("aria-current"),
 		).toBe("page");
-		expect(root.querySelector('[data-console-panel="divider"]')).not.toBeNull();
+		expect(root.querySelector('[data-console-panel="traits"]')).not.toBeNull();
 		expect(
 			root
 				.querySelector<HTMLElement>("[data-divider-preview]")
@@ -205,9 +215,17 @@ describe("divider-panel", () => {
 			root.querySelector<HTMLElement>("[data-divider-preview-body]")
 				?.textContent,
 		).toContain("65%");
+
+		root.querySelector<HTMLButtonElement>("[data-divider-save]")?.click();
+
+		expect(loadPetPreferences(storage).dividerPercent).toBe(35);
+		expect(root.querySelector("[data-divider-editor]")?.hasAttribute("hidden")).toBe(true);
+		expect(
+			root.querySelector("[data-traits-preview-menu-trigger]")?.hasAttribute("hidden"),
+		).toBe(false);
 	});
 
-	it("lets users drag the preview divider line to persist the divider ratio directly", () => {
+	it("lets users drag the preview divider line and persist the draft on save", () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
 
@@ -246,7 +264,7 @@ describe("divider-panel", () => {
 		);
 		window.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }));
 
-		expect(loadPetPreferences(storage).dividerPercent).toBe(35);
+		expect(loadPetPreferences(storage).dividerPercent).toBe(50);
 		expect(
 			root
 				.querySelector<HTMLElement>("[data-divider-preview]")
@@ -264,6 +282,65 @@ describe("divider-panel", () => {
 			root.querySelector<HTMLElement>("[data-divider-preview-body]")
 				?.textContent,
 		).toContain("65%");
+
+		root.querySelector<HTMLButtonElement>("[data-divider-save]")?.click();
+
+		expect(loadPetPreferences(storage).dividerPercent).toBe(35);
+	});
+
+	it("cancels divider draft changes and reopens with the persisted ratio", () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		document.body.append(root);
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+
+		openDividerPanel(root);
+
+		const dividerHandle = root.querySelector<HTMLElement>(
+			"[data-divider-handle]",
+		);
+
+		if (!dividerHandle) {
+			throw new Error("Expected divider handle to mount");
+		}
+
+		dividerHandle.dispatchEvent(
+			new KeyboardEvent("keydown", {
+				bubbles: true,
+				key: "PageUp",
+			}),
+		);
+
+		expect(
+			root
+				.querySelector<HTMLElement>("[data-divider-preview]")
+				?.style.getPropertyValue("--divider-percent"),
+		).toBe("40");
+
+		root.querySelector<HTMLButtonElement>("[data-divider-cancel]")?.click();
+
+		expect(loadPetPreferences(storage).dividerPercent).toBe(50);
+		expect(root.querySelector("[data-divider-editor]")?.hasAttribute("hidden")).toBe(true);
+		expect(document.activeElement).toBe(
+			root.querySelector("[data-traits-preview-menu-trigger]"),
+		);
+
+		openDividerPanel(root);
+
+		expect(
+			root
+				.querySelector<HTMLElement>("[data-divider-preview]")
+				?.style.getPropertyValue("--divider-percent"),
+		).toBe("50");
+		expect(
+			root.querySelector<HTMLElement>("[data-divider-handle]")?.getAttribute(
+				"aria-valuenow",
+			),
+		).toBe("50");
 	});
 
 	it("shows a success toast when the divider ratio is committed with a new value", () => {
@@ -306,6 +383,9 @@ describe("divider-panel", () => {
 		);
 		window.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }));
 		expect(dividerHandle.getAttribute("aria-grabbed")).toBe("false");
+
+		expect(loadPetPreferences(storage).dividerPercent).toBe(50);
+		root.querySelector<HTMLButtonElement>("[data-divider-save]")?.click();
 
 		expect(toastControllerShowMock).toHaveBeenCalledWith({
 			title: "分区比例已保存",

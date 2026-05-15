@@ -4,7 +4,11 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_PET_REST_CONFIG } from "../runtime/pet-runtime-contract";
 import { savePetPreferences } from "../state/pet-preferences";
 import { mountPetConsoleApp } from "./app";
-import { createStorageStub, createTestAppearance } from "./test-helpers";
+import {
+	createStorageStub,
+	createTestAppearance,
+	openDividerPanel,
+} from "./test-helpers";
 
 const {
 	createPetConsoleToastControllerMock,
@@ -58,7 +62,7 @@ describe("console app", () => {
 			root.querySelector('[data-console-panel="overview"]'),
 		).not.toBeNull();
 		expect(root.querySelector('[data-console-summary="hero"]')).not.toBeNull();
-		expect(root.querySelectorAll("[data-console-nav]")).toHaveLength(7);
+		expect(root.querySelectorAll("[data-console-nav]")).toHaveLength(6);
 		expect(
 			root
 				.querySelector('[data-console-nav="overview"]')
@@ -90,7 +94,7 @@ describe("console app", () => {
 		expect(createPetConsoleToastControllerMock).toHaveBeenCalledTimes(1);
 	});
 
-	it("renders a summary-first overview with lightweight navigation and keeps divider access in the advanced section", () => {
+	it("renders a summary-first overview with lightweight navigation and keeps divider access inside traits", () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
 
@@ -117,7 +121,7 @@ describe("console app", () => {
 			root.querySelectorAll<HTMLElement>("[data-console-nav]"),
 		);
 
-		expect(navItems).toHaveLength(7);
+		expect(navItems).toHaveLength(6);
 		expect(
 			navItems.map((item) =>
 				item.querySelector("[data-console-nav-label]")?.textContent?.trim(),
@@ -129,7 +133,6 @@ describe("console app", () => {
 			"AI 设置",
 			"动作编辑",
 			"图片库",
-			"高级设置",
 		]);
 		expect(root.querySelector(".pet-console-shell")).not.toBeNull();
 		expect(root.querySelector("[data-console-shell-layout]")).toBeNull();
@@ -146,9 +149,10 @@ describe("console app", () => {
 		expect(root.querySelector('[data-console-panel="gallery"]')).toBeNull();
 		expect(root.querySelector('[data-console-nav="parameters"]')).toBeNull();
 		expect(root.querySelector('[data-console-panel="parameters"]')).toBeNull();
+		expect(root.querySelector('[data-console-nav="divider"]')).toBeNull();
 		expect(root.querySelector('[data-console-panel="divider"]')).toBeNull();
 		expect(root.querySelector('[data-console-summary="hero"]')).not.toBeNull();
-		expect(root.querySelectorAll("[data-console-summary-row]")).toHaveLength(7);
+		expect(root.querySelectorAll("[data-console-summary-row]")).toHaveLength(6);
 		expect(root.querySelector("[data-console-overview-grid]")).toBeNull();
 		expect(root.textContent).toContain("Control Panel");
 	});
@@ -245,7 +249,7 @@ describe("console app", () => {
 			storage,
 		});
 
-		root.querySelector<HTMLElement>('[data-console-nav="divider"]')?.click();
+		openDividerPanel(root);
 		const dividerHandle = root.querySelector<HTMLElement>(
 			"[data-divider-handle]",
 		);

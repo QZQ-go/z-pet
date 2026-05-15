@@ -1469,19 +1469,59 @@ function getAnimationDurationMs(animationPattern: RegExp): number {
 		expect(styles).not.toMatch(/\.pet-playground-toolbar\s*\{/);
 	});
 
-  it('keeps the divider preview surface and labels available inside the advanced section', () => {
-    expectRuleContains('.pet-console-divider-grid', [
-      /display:\s*grid;/,
-      /grid-template-columns:\s*minmax\(260px,\s*320px\)\s+minmax\(0,\s*1fr\);/,
-      /align-items:\s*start;/,
+  it('keeps the divider calibration surface available from the traits preview menu', () => {
+    expectRuleContains('.pet-console-traits-preview__menu-trigger', [
+      /position:\s*absolute;/,
+      /top:\s*10px;/,
+      /right:\s*10px;/,
+      /width:\s*38px;/,
+      /min-width:\s*38px;/,
+      /min-height:\s*36px;/,
+      /border-color:\s*transparent;/,
+      /box-shadow:\s*none;/,
+      /backdrop-filter:\s*blur\(14px\)\s+saturate\(130%\);/,
     ]);
-    expectRuleContains('.pet-console-divider-preview', [
-      /--divider-percent:\s*50;/,
-      /position:\s*relative;/,
+    expectRuleContains('.pet-console-traits-preview__menu-trigger[hidden]', [
+      /display:\s*none;/,
+    ]);
+    expectRuleContains('.pet-console-traits-preview__menu', [
+      /position:\s*absolute;/,
+      /top:\s*54px;/,
+      /right:\s*10px;/,
       /display:\s*flex;/,
       /flex-direction:\s*column;/,
-      /border:\s*1px\s+solid\s+var\(--pet-console-border\);/,
-      /background:\s*var\(--pet-console-surface\);/,
+      /min-width:\s*148px;/,
+      /padding:\s*5px;/,
+      /border-radius:\s*12px;/,
+      /box-shadow:\s*var\(--pet-context-menu-shadow\);/,
+    ]);
+    expectRuleContains('.pet-console-divider-editor', [
+      /position:\s*absolute;/,
+      /inset:\s*0;/,
+      /display:\s*block;/,
+      /pointer-events:\s*none;/,
+    ]);
+    expectRuleContains('.pet-console-divider-editor[hidden]', [
+      /display:\s*none;/,
+    ]);
+    expectRuleContains('.pet-console-divider-editor__toolbar', [
+      /position:\s*absolute;/,
+      /right:\s*12px;/,
+      /bottom:\s*12px;/,
+      /display:\s*flex;/,
+      /pointer-events:\s*auto;/,
+    ]);
+    expectRuleContains('.pet-console-divider-editor .pet-console-divider-preview', [
+      /position:\s*absolute;/,
+      /inset:\s*0;/,
+      /display:\s*block;/,
+      /isolation:\s*isolate;/,
+      /pointer-events:\s*none;/,
+    ]);
+    expectRuleContains('.pet-console-divider-editor__toolbar .pet-console-divider-preview__help', [
+      /position:\s*static;/,
+      /width:\s*28px;/,
+      /height:\s*28px;/,
     ]);
     expectRuleContains('.pet-console-divider-preview__help', [
       /position:\s*absolute;/,
@@ -1505,17 +1545,12 @@ function getAnimationDurationMs(animationPattern: RegExp): number {
       /opacity:\s*1;/,
       /transform:\s*translateY\(0\);/,
     ]);
-    expectRuleContains('.pet-console-divider-preview__frame', [
-      /position:\s*relative;/,
-      /min-height:\s*280px;/,
-      /overflow:\s*hidden;/,
-      /isolation:\s*isolate;/,
-    ]);
     expectRuleContains('.pet-console-divider-preview__line', [
       /top:\s*calc\(var\(--divider-percent\)\s*\*\s*1%\);/,
       /border-top:\s*1px\s+solid\s+rgba\(29,\s*29,\s*31,\s*0\.48\);/,
       /cursor:\s*ns-resize;/,
       /touch-action:\s*none;/,
+      /pointer-events:\s*auto;/,
     ]);
     expectRuleContains('.pet-console-divider-preview__line::before', [
       /height:\s*20px;/,

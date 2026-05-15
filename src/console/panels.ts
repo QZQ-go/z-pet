@@ -60,12 +60,6 @@ export const PET_CONSOLE_SECTIONS = [
 		eyebrow: "Gallery",
 		summary: "浏览系统图片，并管理上传图库。",
 	},
-	{
-		id: "divider",
-		title: "高级设置",
-		eyebrow: "Advanced",
-		summary: "低频技术项与分割线调整。",
-	},
 ] as const;
 
 export type PetConsoleSection = (typeof PET_CONSOLE_SECTIONS)[number]["id"];

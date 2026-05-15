@@ -1,90 +1,74 @@
-import {
-	type PetAppearanceConfig,
-	resolveAssetForSlot,
-} from "../asset-store/pet-appearance";
 import type { PetConsoleToastController } from "./pet-console-toast";
 import { clampDividerPercent, type PetPreferences } from "../state/pet-preferences";
 import type { PetPreferencesService } from "../state/pet-preferences-service";
 
-export function renderDividerPanel({
-	appearance,
+export function renderDividerEditor({
 	dividerPercent,
 }: {
-	appearance: PetAppearanceConfig;
 	dividerPercent: number;
 }): string {
-	const idlePreviewSrc = resolveAssetForSlot(appearance, "idle").src;
 	const shyAreaPercent = 100 - dividerPercent;
 
 	return `
-		<section class="pet-console-panel" data-console-panel="divider" data-console-panel-tone="advanced">
-			<div class="pet-console-section__header">
-				<div class="pet-console-section__heading">
-					<p class="pet-console-section__eyebrow">Advanced</p>
-					<h2>高级设置</h2>
-					<p class="pet-console-section__caption">这里收纳低频技术项。现在可以直接拖动待机预览里的分割线，并继续提供实时标签与本地持久化。</p>
+		<div class="pet-console-divider-editor" data-divider-editor data-divider-preview-frame hidden>
+			<div class="pet-console-divider-preview" data-divider-preview style="--divider-percent: ${dividerPercent}">
+				<div class="pet-console-divider-preview__zone pet-console-divider-preview__zone--head" aria-hidden="true"></div>
+				<div class="pet-console-divider-preview__zone pet-console-divider-preview__zone--body" aria-hidden="true"></div>
+				<div
+					class="pet-console-divider-preview__line"
+					data-divider-handle
+					role="slider"
+					tabindex="0"
+					aria-label="调整桌宠分割线"
+					aria-orientation="vertical"
+					aria-valuemin="0"
+					aria-valuemax="100"
+					aria-valuenow="${dividerPercent}"
+					aria-valuetext="Head area ${dividerPercent}%, Shy area ${shyAreaPercent}%"
+					aria-grabbed="false"
+				></div>
+				<div class="pet-console-divider-preview__copy pet-console-divider-preview__copy--head" data-divider-preview-head>
+					<span>Head pat</span>
+					<strong>${dividerPercent}%</strong>
 				</div>
-			</div>
-			<div class="pet-console-divider-grid">
-				<div class="pet-console-divider-preview" data-divider-preview style="--divider-percent: ${dividerPercent}">
+				<div class="pet-console-divider-preview__copy pet-console-divider-preview__copy--body" data-divider-preview-body>
+					<span>Shy zone</span>
+					<strong>${shyAreaPercent}%</strong>
+				</div>
+				<div class="pet-console-divider-editor__toolbar">
 					<span class="pet-console-divider-preview__help" data-divider-help tabindex="0" aria-label="查看分割线拖动说明" aria-describedby="console-divider-help-tooltip"><svg data-divider-help-icon viewBox="0 0 20 20" width="14" height="14" aria-hidden="true" focusable="false"><circle cx="10" cy="10" r="8" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M10 8.7v5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><circle cx="10" cy="5.9" r="1" fill="currentColor"/></svg></span>
 					<span class="pet-console-divider-preview__tooltip" id="console-divider-help-tooltip" data-divider-help-tooltip role="tooltip">把鼠标放到预览中的横线上拖动；键盘用户可聚焦横线后用 ↑ / ↓ 或 PageUp / PageDown 调整。</span>
-					<p class="pet-console-asset-card__preview-label">Idle preview</p>
-					<div class="pet-console-divider-preview__frame" data-divider-preview-frame>
-						<div class="pet-console-divider-preview__zone pet-console-divider-preview__zone--head" aria-hidden="true"></div>
-						<div class="pet-console-divider-preview__zone pet-console-divider-preview__zone--body" aria-hidden="true"></div>
-						<img
-							class="pet-console-divider-preview__image"
-							data-divider-preview-image
-							src="${idlePreviewSrc}"
-							alt="Idle divider preview"
-						/>
-						<div
-							class="pet-console-divider-preview__line"
-							data-divider-handle
-							role="slider"
-							tabindex="0"
-							aria-label="调整桌宠分割线"
-							aria-orientation="vertical"
-							aria-valuemin="0"
-							aria-valuemax="100"
-							aria-valuenow="${dividerPercent}"
-							aria-valuetext="Head area ${dividerPercent}%, Shy area ${shyAreaPercent}%"
-							aria-grabbed="false"
-						></div>
-						<div class="pet-console-divider-preview__copy pet-console-divider-preview__copy--head" data-divider-preview-head>
-							<span>Head pat</span>
-							<strong>${dividerPercent}%</strong>
-						</div>
-						<div class="pet-console-divider-preview__copy pet-console-divider-preview__copy--body" data-divider-preview-body>
-							<span>Shy zone</span>
-							<strong>${shyAreaPercent}%</strong>
-						</div>
-					</div>
+					<button class="pet-console-button pet-console-button--ghost" type="button" data-divider-cancel>取消</button>
+					<button class="pet-console-button pet-console-button--primary" type="button" data-divider-save>保存</button>
 				</div>
 			</div>
-		</section>
+		</div>
 	`.trim();
 }
 
 export interface MountDividerPanelInteractionsOptions {
 	dividerPreviewFrame: HTMLElement;
 	dividerHandle: HTMLElement;
+	dividerEditor: HTMLElement;
+	menuTrigger: HTMLButtonElement;
+	menu: HTMLElement;
+	openAction: HTMLButtonElement;
+	cancelAction: HTMLButtonElement;
+	saveAction: HTMLButtonElement;
 	preferencesService: PetPreferencesService;
 	applyLocalPreferenceUpdate: (
 		update: () => PetPreferences,
 	) => PetPreferences;
 	getPreferences: () => PetPreferences;
-	syncDividerPanel: () => void;
 	toastController: PetConsoleToastController;
 }
 
 export function syncDividerPanel({
 	root,
-	preferences,
+	dividerPercent,
 }: {
 	root: HTMLElement;
-	preferences: PetPreferences;
+	dividerPercent: number;
 }): void {
 	const dividerPreview = root.querySelector<HTMLElement>(
 		"[data-divider-preview]",
@@ -98,23 +82,23 @@ export function syncDividerPanel({
 	const dividerBodyLabel = root.querySelector<HTMLElement>(
 		"[data-divider-preview-body] strong",
 	);
-	const shyAreaPercent = 100 - preferences.dividerPercent;
+	const shyAreaPercent = 100 - dividerPercent;
 
 	dividerPreview?.style.setProperty(
 		"--divider-percent",
-		String(preferences.dividerPercent),
+		String(dividerPercent),
 	);
 	dividerHandle?.setAttribute(
 		"aria-valuenow",
-		String(preferences.dividerPercent),
+		String(dividerPercent),
 	);
 	dividerHandle?.setAttribute(
 		"aria-valuetext",
-		`Head area ${preferences.dividerPercent}%, Shy area ${shyAreaPercent}%`,
+		`Head area ${dividerPercent}%, Shy area ${shyAreaPercent}%`,
 	);
 
 	if (dividerHeadLabel) {
-		dividerHeadLabel.textContent = `${preferences.dividerPercent}%`;
+		dividerHeadLabel.textContent = `${dividerPercent}%`;
 	}
 
 	if (dividerBodyLabel) {
@@ -125,13 +109,18 @@ export function syncDividerPanel({
 export function mountDividerPanelInteractions({
 	dividerPreviewFrame,
 	dividerHandle,
+	dividerEditor,
+	menuTrigger,
+	menu,
+	openAction,
+	cancelAction,
+	saveAction,
 	preferencesService,
 	applyLocalPreferenceUpdate,
 	getPreferences,
-	syncDividerPanel,
 	toastController,
 }: MountDividerPanelInteractionsOptions): () => void {
-	let lastCommittedDividerPercentToast = getPreferences().dividerPercent;
+	let draftDividerPercent = getPreferences().dividerPercent;
 	let isDraggingDivider = false;
 	let detachDragListeners: (() => void) | null = null;
 
@@ -144,7 +133,7 @@ export function mountDividerPanelInteractions({
 		const rect = dividerPreviewFrame.getBoundingClientRect();
 
 		if (rect.height <= 0) {
-			return getPreferences().dividerPercent;
+			return draftDividerPercent;
 		}
 
 		return clampDividerPercent(
@@ -152,32 +141,41 @@ export function mountDividerPanelInteractions({
 		);
 	};
 
-	const applyDividerPercent = (nextDividerPercent: number): void => {
-		const clampedDividerPercent = clampDividerPercent(nextDividerPercent);
-
-		if (clampedDividerPercent === getPreferences().dividerPercent) {
-			return;
-		}
-
-		applyLocalPreferenceUpdate(() =>
-			preferencesService.setDividerPercent(clampedDividerPercent),
-		);
-		syncDividerPanel();
+	const syncDividerDraft = (): void => {
+		syncDividerPanel({
+			root: dividerEditor,
+			dividerPercent: draftDividerPercent,
+		});
 	};
 
-	const commitDividerPercentToast = (): void => {
-		const nextDividerPercent = getPreferences().dividerPercent;
+	const applyDividerDraft = (nextDividerPercent: number): void => {
+		const clampedDividerPercent = clampDividerPercent(nextDividerPercent);
 
-		if (nextDividerPercent === lastCommittedDividerPercentToast) {
+		if (clampedDividerPercent === draftDividerPercent) {
 			return;
 		}
 
-		lastCommittedDividerPercentToast = nextDividerPercent;
-		toastController.show({
-			title: "分区比例已保存",
-			message: `Head area ${nextDividerPercent}%`,
-			tone: "success",
-		});
+		draftDividerPercent = clampedDividerPercent;
+		syncDividerDraft();
+	};
+
+	const setMenuOpen = (isOpen: boolean): void => {
+		menu.hidden = !isOpen;
+		menuTrigger.setAttribute("aria-expanded", isOpen ? "true" : "false");
+	};
+
+	const setEditorOpen = (isOpen: boolean): void => {
+		if (!isOpen) {
+			stopDividerDrag();
+		}
+
+		dividerEditor.hidden = !isOpen;
+		menuTrigger.hidden = isOpen;
+
+		if (isOpen) {
+			draftDividerPercent = getPreferences().dividerPercent;
+			syncDividerDraft();
+		}
 	};
 
 	const stopDividerDrag = (): void => {
@@ -189,7 +187,6 @@ export function mountDividerPanelInteractions({
 		delete dividerPreviewFrame.dataset.dividerDragging;
 		dividerHandle.setAttribute("aria-grabbed", "false");
 		clearDragListeners();
-		commitDividerPercentToast();
 	};
 
 	const handleDividerMouseMove = (event: MouseEvent): void => {
@@ -198,7 +195,7 @@ export function mountDividerPanelInteractions({
 		}
 
 		event.preventDefault();
-		applyDividerPercent(getDividerPercentFromClientY(event.clientY));
+		applyDividerDraft(getDividerPercentFromClientY(event.clientY));
 	};
 
 	const handleDividerMouseUp = (event: MouseEvent): void => {
@@ -221,7 +218,7 @@ export function mountDividerPanelInteractions({
 		isDraggingDivider = true;
 		dividerPreviewFrame.dataset.dividerDragging = "true";
 		dividerHandle.setAttribute("aria-grabbed", "true");
-		applyDividerPercent(getDividerPercentFromClientY(event.clientY));
+		applyDividerDraft(getDividerPercentFromClientY(event.clientY));
 		window.addEventListener("mousemove", handleDividerMouseMove);
 		window.addEventListener("mouseup", handleDividerMouseUp);
 		detachDragListeners = () => {
@@ -235,17 +232,22 @@ export function mountDividerPanelInteractions({
 		let nextDividerPercent: number | null = null;
 
 		if (event.key === "ArrowUp" || event.key === "ArrowLeft") {
-			nextDividerPercent = getPreferences().dividerPercent - step;
+			nextDividerPercent = draftDividerPercent - step;
 		} else if (event.key === "ArrowDown" || event.key === "ArrowRight") {
-			nextDividerPercent = getPreferences().dividerPercent + step;
+			nextDividerPercent = draftDividerPercent + step;
 		} else if (event.key === "PageUp") {
-			nextDividerPercent = getPreferences().dividerPercent - 10;
+			nextDividerPercent = draftDividerPercent - 10;
 		} else if (event.key === "PageDown") {
-			nextDividerPercent = getPreferences().dividerPercent + 10;
+			nextDividerPercent = draftDividerPercent + 10;
 		} else if (event.key === "Home") {
 			nextDividerPercent = 0;
 		} else if (event.key === "End") {
 			nextDividerPercent = 100;
+		} else if (event.key === "Escape") {
+			event.preventDefault();
+			setEditorOpen(false);
+			menuTrigger.focus();
+			return;
 		}
 
 		if (nextDividerPercent === null) {
@@ -253,14 +255,52 @@ export function mountDividerPanelInteractions({
 		}
 
 		event.preventDefault();
-		applyDividerPercent(nextDividerPercent);
-		commitDividerPercentToast();
+		applyDividerDraft(nextDividerPercent);
 	};
 
+	const saveDividerDraft = (): void => {
+		const persistedDividerPercent = getPreferences().dividerPercent;
+
+		if (draftDividerPercent !== persistedDividerPercent) {
+			applyLocalPreferenceUpdate(() =>
+				preferencesService.setDividerPercent(draftDividerPercent),
+			);
+		}
+
+		setEditorOpen(false);
+		menuTrigger.focus();
+		toastController.show({
+			title: "分区比例已保存",
+			message: `Head area ${draftDividerPercent}%`,
+			tone: "success",
+		});
+	};
+
+	const closeMenu = (): void => {
+		setMenuOpen(false);
+	};
+
+	menuTrigger.addEventListener("click", (event) => {
+		event.stopPropagation();
+		setMenuOpen(menu.hidden);
+	});
+	openAction.addEventListener("click", () => {
+		setMenuOpen(false);
+		setEditorOpen(true);
+		dividerHandle.focus();
+	});
+	cancelAction.addEventListener("click", () => {
+		setEditorOpen(false);
+		menuTrigger.focus();
+	});
+	saveAction.addEventListener("click", saveDividerDraft);
 	dividerHandle.addEventListener("mousedown", startDividerDrag);
 	dividerHandle.addEventListener("keydown", handleDividerKeydown);
+	window.addEventListener("click", closeMenu);
+	syncDividerDraft();
 
 	return () => {
 		clearDragListeners();
+		window.removeEventListener("click", closeMenu);
 	};
 }

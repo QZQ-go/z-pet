@@ -29,7 +29,6 @@ import {
 } from "./action-editor";
 import type { PetActionEditorAssetsPage } from "./action-editor-panel";
 import { renderAiSettingsPanel } from "./ai-settings";
-import { renderDividerPanel } from "./divider-panel";
 import {
 	createSuiteScopedBundledGalleryItems,
 	createSuiteScopedGalleryItems,
@@ -177,9 +176,7 @@ export function renderConsoleMarkup({
 							? overrideSummary
 							: section.id === "gallery"
 								? `System ${galleryPanelSystemItems.length} · User ${scopedGalleryItems.length}`
-								: section.id === "divider"
-									? `Head ${dividerPercent}% · Other ${100 - dividerPercent}%`
-									: `Scale ${petScale.toFixed(2)}x`;
+								: `Scale ${petScale.toFixed(2)}x`;
 
 		return `
 			<button
@@ -203,7 +200,7 @@ export function renderConsoleMarkup({
 					<div class="pet-console-summary-hero" data-console-summary="hero">
 						<p class="pet-console-section__eyebrow">Overview</p>
 						<h2>Control Panel</h2>
-						<p class="pet-console-section__caption">先看当前状态，再进入动作编辑、图库或高级设置。</p>
+						<p class="pet-console-section__caption">先看当前状态，再进入桌宠属性、动作编辑或图库。</p>
 					</div>
 					<div class="pet-console-summary-list" aria-label="Current configuration summary">
 						${overviewSummaryRows}
@@ -216,7 +213,7 @@ export function renderConsoleMarkup({
 						openMenuId: openSuiteMenuId,
 					})
 				: activeSection === "traits"
-					? renderPetTraitsPanel({ traitsDraft })
+					? renderPetTraitsPanel({ dividerPercent, traitsDraft })
 					: activeSection === "ai"
 						? renderAiSettingsPanel({
 								activeAiSettings: aiSettings,
@@ -293,7 +290,7 @@ export function renderConsoleMarkup({
 											openMenuId: openGalleryMenuId,
 											preferencesSnapshot: { gallerySystemItemNames },
 										})
-								: renderDividerPanel({ appearance, dividerPercent });
+									: "";
 
 	return `
 	    <div class="pet-console-shell">

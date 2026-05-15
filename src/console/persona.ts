@@ -4,6 +4,7 @@ import {
 } from "../ai/pet-ai-persona";
 import { DEFAULT_BUNDLED_PET_ASSET_SOURCES } from "../asset-store/pet-bundled-assets";
 import { renderPetMotionLayerStack } from "../runtime/pet-stage";
+import { renderDividerEditor } from "./divider-panel";
 import { escapeHtml } from "./rendering";
 
 export interface PetTraitsDraft {
@@ -87,8 +88,10 @@ function resolvePetTraitsDetailValue(value: string): string {
 }
 
 export function renderPetTraitsPanel({
+	dividerPercent,
 	traitsDraft,
 }: {
+	dividerPercent: number;
 	traitsDraft: PetTraitsDraft;
 }): string {
 	const escapedName = escapeHtml(traitsDraft.name);
@@ -118,10 +121,24 @@ export function renderPetTraitsPanel({
 			</div>
 			<div class="pet-console-traits-detail">
 				<aside class="pet-console-traits-preview" data-traits-summary>
-					<div class="pet-console-traits-preview__stage" aria-hidden="true">
+					<div class="pet-console-traits-preview__stage">
+						<button
+							class="pet-console-button pet-console-traits-preview__menu-trigger"
+							type="button"
+							data-traits-preview-menu-trigger
+							aria-label="更多操作"
+							aria-haspopup="menu"
+							aria-expanded="false"
+						>
+							⋯
+						</button>
+						<div class="pet-console-traits-preview__menu" data-traits-preview-menu role="menu" hidden>
+							<button class="pet-context-menu__action" type="button" role="menuitem" data-traits-divider-open>调整分割线</button>
+						</div>
 						<div class="pet-console-traits-preview__pet">
 							${idlePreviewMarkup}
 						</div>
+						${renderDividerEditor({ dividerPercent })}
 					</div>
 					<div class="pet-console-traits-summary">
 						<div class="pet-console-traits-summary__headline">

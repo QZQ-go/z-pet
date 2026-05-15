@@ -54,6 +54,10 @@ export function openAiPanel(root: HTMLElement): void {
 	root.querySelector<HTMLElement>('[data-console-nav="ai"]')?.click();
 }
 
+export function openTraitsPanel(root: HTMLElement): void {
+	root.querySelector<HTMLElement>('[data-console-nav="traits"]')?.click();
+}
+
 export function openAiSettingsForm(root: HTMLElement): HTMLFormElement {
 	const openButton = root.querySelector<HTMLButtonElement>(
 		'[data-ai-settings-form-open="create"]',
@@ -75,7 +79,26 @@ export function openAiSettingsForm(root: HTMLElement): HTMLFormElement {
 }
 
 export function openDividerPanel(root: HTMLElement): void {
-	root.querySelector<HTMLElement>('[data-console-nav="divider"]')?.click();
+	openTraitsPanel(root);
+	const menuTrigger = root.querySelector<HTMLButtonElement>(
+		"[data-traits-preview-menu-trigger]",
+	);
+
+	if (!menuTrigger) {
+		throw new Error("Expected traits preview menu trigger to mount");
+	}
+
+	menuTrigger.click();
+
+	const openAction = root.querySelector<HTMLButtonElement>(
+		"[data-traits-divider-open]",
+	);
+
+	if (!openAction) {
+		throw new Error("Expected divider menu action to mount");
+	}
+
+	openAction.click();
 }
 
 export function openActionEditorAssetsPanel(root: HTMLElement): void {
