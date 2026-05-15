@@ -195,7 +195,16 @@ describe("action-editor-panel", () => {
       '[data-action-editor-trigger-rule="expression-angry"][data-action-editor-trigger-current-token="ai.action.expression-angry"] [data-action-editor-trigger-source]',
     );
     const aiHappyBindingSource = root.querySelector<HTMLSelectElement>(
-      '[data-action-editor-trigger-rule="expression-happy"][data-action-editor-trigger-current-token="ai.expression.happy"] [data-action-editor-trigger-source]',
+      '[data-action-editor-trigger-rule="expression-happy"][data-action-editor-trigger-current-token="ai.action.expression-happy"] [data-action-editor-trigger-source]',
+    );
+    const aiSleepyBindingSource = root.querySelector<HTMLSelectElement>(
+      '[data-action-editor-trigger-rule="expression-sleepy"][data-action-editor-trigger-current-token="ai.action.expression-sleepy"] [data-action-editor-trigger-source]',
+    );
+    const aiSmugBindingSource = root.querySelector<HTMLSelectElement>(
+      '[data-action-editor-trigger-rule="expression-smug"][data-action-editor-trigger-current-token="ai.action.expression-smug"] [data-action-editor-trigger-source]',
+    );
+    const aiConfusedBindingSource = root.querySelector<HTMLSelectElement>(
+      '[data-action-editor-trigger-rule="expression-confused"][data-action-editor-trigger-current-token="ai.action.expression-confused"] [data-action-editor-trigger-source]',
     );
 
     if (
@@ -207,7 +216,10 @@ describe("action-editor-panel", () => {
       !aiSingingBindingSource ||
       !aiCryingBindingSource ||
       !aiAngryBindingSource ||
-      !aiHappyBindingSource
+      !aiHappyBindingSource ||
+      !aiSleepyBindingSource ||
+      !aiSmugBindingSource ||
+      !aiConfusedBindingSource
     ) {
       throw new Error(
         "Expected action editor trigger binding controls to mount",
@@ -223,6 +235,9 @@ describe("action-editor-panel", () => {
     expect(aiCryingBindingSource.value).toBe("ai");
     expect(aiAngryBindingSource.value).toBe("ai");
     expect(aiHappyBindingSource.value).toBe("ai");
+    expect(aiSleepyBindingSource.value).toBe("ai");
+    expect(aiSmugBindingSource.value).toBe("ai");
+    expect(aiConfusedBindingSource.value).toBe("ai");
     expect(
       root.querySelector(
         '[data-action-editor-trigger-rule="feedback-shy"][data-action-editor-trigger-current-token="ai.expression.shy"]',
@@ -241,7 +256,7 @@ describe("action-editor-panel", () => {
       ],
     ).toBe("expression-happy");
     expect(
-      loadPetPreferences(storage).triggerBindings["ai.expression.happy"],
+      loadPetPreferences(storage).triggerBindings["ai.action.expression-happy"],
     ).toBeNull();
     expect(toastControllerShowMock).toHaveBeenCalledWith({
       title: "触发映射已保存",

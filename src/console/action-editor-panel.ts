@@ -618,6 +618,22 @@ export function mountActionEditorPanelInteractions({
           return "ai.action.expression-angry";
         }
 
+        if (actionGroupId === "expression-happy") {
+          return "ai.action.expression-happy";
+        }
+
+        if (actionGroupId === "expression-sleepy") {
+          return "ai.action.expression-sleepy";
+        }
+
+        if (actionGroupId === "expression-smug") {
+          return "ai.action.expression-smug";
+        }
+
+        if (actionGroupId === "expression-confused") {
+          return "ai.action.expression-confused";
+        }
+
         if (actionGroupId === "feedback-shy") {
           return "ai.expression.shy";
         }

@@ -2,8 +2,8 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-05-14
-> 更新触发：落地 runtime trigger targets、scheduler / AI trigger 可视化编辑入口与结构化模板适配结果
+> 最后更新：2026-05-15
+> 更新触发：补齐 AI explicit expression action trigger tokens，支持 sleepy / smug / confused 等表情动作的套组级改写与禁用
 
 ## 职责
 
@@ -153,6 +153,10 @@ type PetTriggerToken =
   | "ai.action.expression-singing"
   | "ai.action.expression-crying"
   | "ai.action.expression-angry"
+  | "ai.action.expression-happy"
+  | "ai.action.expression-sleepy"
+  | "ai.action.expression-smug"
+  | "ai.action.expression-confused"
   | "ai.expression.happy"
   | "ai.expression.shy"
 ```
@@ -172,6 +176,8 @@ type PetTriggerBinding = {
 - 指向已删除或不可用动作组时，投影层应把它整理为无响应或 fallback；
 - 默认绑定由系统模板在 seed / reset 时写入 working suite，之后应作为 suite-scoped fact 随套组保存和导出；
 - 触发绑定属于 suite-scoped data，因为它决定“这只桌宠如何回应用户”。
+
+AI trigger token 分两层：`ai.action.*` 表达模型明确给出的 action token，应允许用户按具体表情动作组改写或禁用；`ai.expression.*` 表达 emotion-only fallback，目前只稳定开放 `happy` / `shy` 两个情绪入口。`expression-smug` 暂不新增 `smug` emotion，只能通过 explicit `actionToken` 触发或绑定。
 
 控制面只负责把用户操作翻译成触发 token，例如把点击区域翻译为 `pet-click.head` 或 `pet-click.body`。它不应直接决定最终动作组。
 

@@ -81,7 +81,19 @@ function resolveAcceptedActionTriggerToken(
   }
 
   if (actionToken === "expression-happy") {
-    return "ai.expression.happy";
+    return "ai.action.expression-happy";
+  }
+
+  if (actionToken === "expression-sleepy") {
+    return "ai.action.expression-sleepy";
+  }
+
+  if (actionToken === "expression-smug") {
+    return "ai.action.expression-smug";
+  }
+
+  if (actionToken === "expression-confused") {
+    return "ai.action.expression-confused";
   }
 
   if (actionToken === "feedback-shy") {

@@ -106,6 +106,10 @@ function resolveRuntimeTriggerBindings(
     "ai.action.expression-singing": "expression-singing",
     "ai.action.expression-crying": "expression-crying",
     "ai.action.expression-angry": "expression-angry",
+    "ai.action.expression-happy": "expression-happy",
+    "ai.action.expression-sleepy": "expression-sleepy",
+    "ai.action.expression-smug": "expression-smug",
+    "ai.action.expression-confused": "expression-confused",
     "ai.expression.happy": "expression-happy",
     "ai.expression.shy": "feedback-shy",
   } satisfies Partial<Record<PetTriggerToken, string | null>>;
@@ -149,6 +153,26 @@ function resolveRuntimeTriggerBindings(
     ),
     "ai.action.expression-angry": resolveRuntimeTriggerBinding(
       bindings["ai.action.expression-angry"],
+      availableActionGroupIds,
+      actionGroupModeById,
+    ),
+    "ai.action.expression-happy": resolveRuntimeTriggerBinding(
+      bindings["ai.action.expression-happy"],
+      availableActionGroupIds,
+      actionGroupModeById,
+    ),
+    "ai.action.expression-sleepy": resolveRuntimeTriggerBinding(
+      bindings["ai.action.expression-sleepy"],
+      availableActionGroupIds,
+      actionGroupModeById,
+    ),
+    "ai.action.expression-smug": resolveRuntimeTriggerBinding(
+      bindings["ai.action.expression-smug"],
+      availableActionGroupIds,
+      actionGroupModeById,
+    ),
+    "ai.action.expression-confused": resolveRuntimeTriggerBinding(
+      bindings["ai.action.expression-confused"],
       availableActionGroupIds,
       actionGroupModeById,
     ),

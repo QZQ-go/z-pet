@@ -1608,6 +1608,26 @@ const ACTION_EDITOR_RUNTIME_TRIGGER_TOKENS = [
     hint: "AI tool-call 请求生气表情时优先播放这里绑定的动作组。",
   },
   {
+    token: "ai.action.expression-happy",
+    label: "开心表情时播放",
+    hint: "AI tool-call 明确请求开心表情时优先播放这里绑定的动作组。",
+  },
+  {
+    token: "ai.action.expression-sleepy",
+    label: "困倦时播放",
+    hint: "AI tool-call 明确请求困倦表情时优先播放这里绑定的动作组。",
+  },
+  {
+    token: "ai.action.expression-smug",
+    label: "得意时播放",
+    hint: "AI tool-call 明确请求得意表情时优先播放这里绑定的动作组。",
+  },
+  {
+    token: "ai.action.expression-confused",
+    label: "疑惑时播放",
+    hint: "AI tool-call 明确请求疑惑表情时优先播放这里绑定的动作组。",
+  },
+  {
     token: "ai.expression.happy",
     label: "开心时播放",
     hint: "AI 触发开心情绪时优先播放这里绑定的动作组。",
@@ -1645,6 +1665,10 @@ const ACTION_EDITOR_TRIGGER_TOKEN_SOURCES: Record<
   "ai.action.expression-singing": "ai",
   "ai.action.expression-crying": "ai",
   "ai.action.expression-angry": "ai",
+  "ai.action.expression-happy": "ai",
+  "ai.action.expression-sleepy": "ai",
+  "ai.action.expression-smug": "ai",
+  "ai.action.expression-confused": "ai",
   "ai.expression.happy": "ai",
   "ai.expression.shy": "ai",
 };

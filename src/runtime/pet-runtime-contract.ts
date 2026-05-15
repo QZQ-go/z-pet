@@ -88,6 +88,10 @@ export type PetRuntimeTriggerToken = Extract<
   | "ai.action.expression-singing"
   | "ai.action.expression-crying"
   | "ai.action.expression-angry"
+  | "ai.action.expression-happy"
+  | "ai.action.expression-sleepy"
+  | "ai.action.expression-smug"
+  | "ai.action.expression-confused"
   | "ai.expression.happy"
   | "ai.expression.shy"
 >;

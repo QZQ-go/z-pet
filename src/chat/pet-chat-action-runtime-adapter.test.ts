@@ -70,6 +70,22 @@ const defaultRuntimeTriggerBindings = {
     actionGroupId: "expression-angry",
     actionToken: "expression-angry",
   },
+  "ai.action.expression-happy": {
+    actionGroupId: "expression-happy",
+    actionToken: "expression-happy",
+  },
+  "ai.action.expression-sleepy": {
+    actionGroupId: "expression-sleepy",
+    actionToken: "expression-sleepy",
+  },
+  "ai.action.expression-smug": {
+    actionGroupId: "expression-smug",
+    actionToken: "expression-smug",
+  },
+  "ai.action.expression-confused": {
+    actionGroupId: "expression-confused",
+    actionToken: "expression-confused",
+  },
   "ai.expression.happy": {
     actionGroupId: "expression-happy",
     actionToken: "expression-happy",
@@ -210,7 +226,7 @@ describe("pet chat action runtime adapter", () => {
       availableActionTokens: [...expressionActionTokens, "feedback-head-pat"],
       triggerBindings: {
         ...defaultRuntimeTriggerBindings,
-        "ai.expression.happy": {
+        "ai.action.expression-happy": {
           actionGroupId: "feedback-head-pat",
           actionToken: "feedback-head-pat",
         },
@@ -281,6 +297,37 @@ describe("pet chat action runtime adapter", () => {
       status: "fallback-emotion",
       emotion: "happy",
       reason: "emotion-only-intent",
+    });
+    expect(dispatch).not.toHaveBeenCalled();
+  });
+
+  it("treats a null explicit AI action trigger binding as no runtime response", async () => {
+    const dispatch = vi.fn(
+      async (_command: TestPlayActionGroupCommand): Promise<void> => {},
+    );
+    const event: AiPetActionSuggestedEvent = {
+      ...expressionEvent,
+      intent: {
+        ...expressionEvent.intent,
+        actionToken: "expression-sleepy",
+        emotion: "sleepy",
+        fallbackEmotion: "sleepy",
+      },
+    };
+
+    const result = await dispatchPetChatActionSuggestedToRuntime(event, {
+      availableActionTokens: expressionActionTokens,
+      triggerBindings: {
+        ...defaultRuntimeTriggerBindings,
+        "ai.action.expression-sleepy": null,
+      },
+      dispatchRuntimeCommand: dispatch,
+    });
+
+    expect(result).toEqual({
+      status: "accepted",
+      actionToken: "expression-sleepy",
+      reason: "allowlisted-action",
     });
     expect(dispatch).not.toHaveBeenCalled();
   });

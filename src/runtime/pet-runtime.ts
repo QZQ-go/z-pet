@@ -526,6 +526,30 @@ export function createPetRuntime({
             actionGroupId: "expression-angry",
             actionToken: "expression-angry",
           },
+      "ai.action.expression-happy": bindings
+        ? bindings["ai.action.expression-happy"]
+        : {
+            actionGroupId: "expression-happy",
+            actionToken: "expression-happy",
+          },
+      "ai.action.expression-sleepy": bindings
+        ? bindings["ai.action.expression-sleepy"]
+        : {
+            actionGroupId: "expression-sleepy",
+            actionToken: "expression-sleepy",
+          },
+      "ai.action.expression-smug": bindings
+        ? bindings["ai.action.expression-smug"]
+        : {
+            actionGroupId: "expression-smug",
+            actionToken: "expression-smug",
+          },
+      "ai.action.expression-confused": bindings
+        ? bindings["ai.action.expression-confused"]
+        : {
+            actionGroupId: "expression-confused",
+            actionToken: "expression-confused",
+          },
       "ai.expression.happy": bindings
         ? bindings["ai.expression.happy"]
         : {

@@ -2,8 +2,8 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-05-14
-> 更新触发：LLM tool/function calling、结构化动作建议、MCP / OpenClaw 外部集成、AI 驱动桌宠表情或动作组、Pet Runtime / Orchestrator 接入方式变化
+> 最后更新：2026-05-15
+> 更新触发：AI tool-call 可建议的表情 action token 与 suite-scoped trigger binding 映射变化
 
 ## 职责
 
@@ -232,7 +232,7 @@ AI 可触发能力应按风险分层：
 - `src/ai/pet-action-dispatcher.ts` 对动作意图做 allowlist、fallback 和 reject 裁决，并在回调前净化为 canonical intent；
 - `src/chat/pet-chat-app.ts` / `src/chat/pet-chat-bootstrap.ts` 只透传动作建议回调，不直接执行动作；
 - `src/chat/pet-chat-action-events.ts` 把 chat window 中的 `pet-action-suggested` 广播为应用级事件；
-- `src/chat/pet-chat-action-runtime-adapter.ts` 在主桌宠窗口内复用 dispatcher，把 accepted action token 转成 `play-action-group` runtime command；
+- `src/chat/pet-chat-action-runtime-adapter.ts` 在主桌宠窗口内复用 dispatcher，把 accepted action token 转成 `play-action-group` runtime command；明确的 `expression` / `expression-singing` / `expression-crying` / `expression-angry` / `expression-happy` / `expression-sleepy` / `expression-smug` / `expression-confused` 会先查对应 `ai.action.*` trigger binding，emotion-only fallback 目前只把 `happy` / `shy` 作为 suite-scoped emotion trigger，其余情绪走受控本地 fallback token；
 - `src/runtime/pet-runtime.ts` 通过 `play-action-group` command 播放受控动作组或表情动作组，并在短暂表现后回到主线状态。
 
 当前已经落地 OpenAI-compatible / WeCode Responses API、OpenCode Go chat-completions、Anthropic Messages API 与 Gemini GenerateContent 的 provider-native `suggest_pet_action` tool calling 切片；尚未落地：structured JSON side-channel、MCP / OpenClaw adapter、更完整的动作建议审计日志与权限 UI。

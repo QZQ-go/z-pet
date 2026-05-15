@@ -2,7 +2,7 @@
 
 > 类型：development task plan
 > 创建日期：2026-05-15
-> 状态：planned
+> 状态：wave 1 done; wave 2 done; wave 3 planned
 > 前置文档：`docs/development/ai-api-format-expansion.md`
 
 ## 背景
@@ -49,11 +49,11 @@
 - 用户把 Anthropic / Gemini 显式切回 `ai-sdk-adapter-fallback` 的路线；
 - OpenCode Go 中被路由到 SDK fallback 的 Anthropic / Alibaba 模型。
 
-### 当前能力不一致点
+### 历史能力不一致点（波次 1 已修正）
 
-Rust 侧 `suggest_pet_action` schema 暴露的 `actionToken` enum 目前少于 TypeScript dispatcher / runtime 已支持的动作。
+波次 1 前，Rust 侧 `suggest_pet_action` schema 暴露的 `actionToken` enum 少于 TypeScript dispatcher / runtime 已支持的动作。
 
-Rust tool schema 当前开放：
+当时 Rust tool schema 只开放：
 
 - `feedback-head-pat`
 - `feedback-shy`
@@ -66,14 +66,14 @@ Rust tool schema 当前开放：
 - `expression-crying`
 - `expression-angry`
 
-TypeScript dispatcher / runtime 当前还支持：
+TypeScript dispatcher / runtime 还支持：
 
 - `expression-happy`
 - `expression-sleepy`
 - `expression-smug`
 - `expression-confused`
 
-这会导致模型无法通过明确 `actionToken` 调用这些已经落地的表情。部分表情可以通过 emotion fallback 间接触发，例如 `happy`、`sleepy`、`confused`，但 `expression-smug` 没有当前 emotion fallback 等价项，基本无法从 AI tool-call 路线触达。
+这曾导致模型无法通过明确 `actionToken` 调用这些已经落地的表情。部分表情可以通过 emotion fallback 间接触发，例如 `happy`、`sleepy`、`confused`，但 `expression-smug` 没有当前 emotion fallback 等价项，基本无法从 AI tool-call 路线触达。2026-05-15 的波次 1 已把 Rust schema 补齐到和 dispatcher / runtime 的低风险表情 token 对齐。
 
 ## 目标
 
@@ -130,7 +130,7 @@ TypeScript dispatcher / runtime 当前还支持：
 
 ## 波次 1：统一 AI 可调用动作 token
 
-状态：planned。
+状态：已完成（2026-05-15）。
 
 目标：
 
@@ -155,9 +155,26 @@ TypeScript dispatcher / runtime 当前还支持：
 - dispatcher 不再把这些 token 当作 unknown action；
 - runtime adapter 能把 accepted token 转成 `play-action-group` command。
 
+落地结果：
+
+- `src-tauri/src/commands/ai.rs` 已新增 `PET_ACTION_TOOL_ACTION_TOKENS`，`create_suggest_pet_action_parameters()` 由该常量生成 `actionToken.enum`，避免 Rust schema 内继续散落手写 token 列表；
+- Rust schema 已补齐 `expression-happy`、`expression-sleepy`、`expression-smug`、`expression-confused`；
+- OpenAI Responses、OpenAI chat-completions、Anthropic Messages、Gemini GenerateContent 四种 native tool schema adapter 已通过同一组 enum 测试固定；
+- 四种 native parser 已覆盖新增表情 token fixture，并继续只输出应用级 `OpenAiPetActionSuggestion`；
+- TS dispatcher 与 runtime adapter 现有测试已确认上述 token 能被 canonicalize，并能转成 `play-action-group` runtime command。
+
+验收记录：
+
+- `npx vitest run src/ai/pet-action-dispatcher.test.ts src/chat/pet-chat-action-runtime-adapter.test.ts src/ai/ai-model-routing.test.ts` 已通过（2026-05-15）；
+- `cargo test --manifest-path src-tauri/Cargo.toml commands::ai` 已通过（2026-05-15）；
+- `cargo fmt --manifest-path src-tauri/Cargo.toml --check` 已通过（2026-05-15）；
+- `npm test` 已通过（2026-05-15）；
+- `npm run build` 已通过（2026-05-15）；
+- `cargo test --manifest-path src-tauri/Cargo.toml` 已通过（2026-05-15）。
+
 ## 波次 2：补齐 trigger binding 与 fallback 语义
 
-状态：planned。
+状态：已完成（2026-05-15）。
 
 目标：
 
@@ -180,6 +197,21 @@ TypeScript dispatcher / runtime 当前还支持：
 - emotion-only intent 只使用允许的 fallback token；
 - 用户禁用某个 AI trigger 后，不会通过 fallback 绕回同一个动作；
 - 表情动作结束后仍回到主线 idle。
+
+落地结果：
+
+- `src/state/pet-trigger-bindings.ts` 已新增 `ai.action.expression-happy`、`ai.action.expression-sleepy`、`ai.action.expression-smug`、`ai.action.expression-confused`，默认分别绑定到同名表情动作组；
+- `src/chat/pet-chat-action-runtime-adapter.ts` 已把 explicit `expression-happy` / `expression-sleepy` / `expression-smug` / `expression-confused` 映射到 dedicated `ai.action.*` trigger binding；binding 为 `null` 时不再继续派发 runtime command；
+- emotion-only fallback 仍只把 `happy` / `shy` 作为 suite-scoped emotion trigger；`sleepy`、`confused`、`sad`、`neutral` 暂不新增长期 emotion trigger，仍使用受控本地 fallback token 顺序；`expression-smug` 暂不新增 `smug` emotion，只通过 explicit `actionToken` 触发；
+- runtime projection、runtime command contract、action editor 触发方式 UI 已同步新增 explicit expression trigger token，用户可以在动作编辑中重定向或禁用这些 AI 动作入口；
+- 长期架构文档 `docs/architecture/runtime/pet-action-authoring-freedom.done.md` 与 `docs/architecture/ai/ai-pet-action-intents.done.md` 已回填。
+
+验收记录：
+
+- `npx vitest run src/chat/pet-chat-action-runtime-adapter.test.ts src/pet-app/runtime-projection.test.ts src/runtime/pet-runtime.test.ts src/console/action-editor-panel.test.ts src/console/action-editor-card.test.ts src/state/pet-preferences.test.ts src/suite/pet-suite-package-manifest.test.ts` 已通过（2026-05-15）；
+- `npm run build` 已通过（2026-05-15）；
+- `npm test` 已通过（2026-05-15）；
+- `cargo test --manifest-path src-tauri/Cargo.toml` 已通过（2026-05-15）。
 
 ## 波次 3：Native 格式一致性测试
 

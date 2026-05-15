@@ -27,6 +27,22 @@ const OPENCODE_GO_BASE_URL: &str = "https://opencode.ai/zen/go/v1";
 const ANTHROPIC_MESSAGES_BASE_URL: &str = "https://api.anthropic.com/v1";
 const ANTHROPIC_VERSION: &str = "2023-06-01";
 const GEMINI_GENERATE_CONTENT_BASE_URL: &str = "https://generativelanguage.googleapis.com/v1beta";
+const PET_ACTION_TOOL_ACTION_TOKENS: &[&str] = &[
+    "feedback-head-pat",
+    "feedback-shy",
+    "rest-phone",
+    "rest-tiptoe",
+    "rest-popsicle",
+    "rest-looking",
+    "expression",
+    "expression-singing",
+    "expression-crying",
+    "expression-angry",
+    "expression-happy",
+    "expression-sleepy",
+    "expression-smug",
+    "expression-confused",
+];
 
 #[derive(Clone, Deserialize, Serialize)]
 pub(crate) struct AiTextOnlyChatMessage {
@@ -862,10 +878,13 @@ pub(crate) async fn ai_test_connection(
     }
 
     if api_format == "gemini-generate-content" && provider_id == "gemini" {
-        return Ok(
-            test_gemini_generate_content_connection(api_key, provider_id, model_id, base_url)
-                .await,
-        );
+        return Ok(test_gemini_generate_content_connection(
+            api_key,
+            provider_id,
+            model_id,
+            base_url,
+        )
+        .await);
     }
 
     if api_format == "openai-chat-completions" {
@@ -1946,18 +1965,7 @@ fn create_suggest_pet_action_parameters() -> Value {
         "properties": {
             "actionToken": {
                 "type": "string",
-                "enum": [
-                    "feedback-head-pat",
-                    "feedback-shy",
-                    "rest-phone",
-                    "rest-tiptoe",
-                    "rest-popsicle",
-                    "rest-looking",
-                    "expression",
-                    "expression-singing",
-                    "expression-crying",
-                    "expression-angry"
-                ],
+                "enum": PET_ACTION_TOOL_ACTION_TOKENS,
                 "description": "Controlled semantic pet action token for a safe, visible desktop pet expression or action group."
             },
             "emotion": {
@@ -2400,13 +2408,89 @@ mod tests {
 
         for (provider_id, requested_api_format, expected_api_format) in cases {
             assert_eq!(
-                resolve_native_ai_api_format(
-                    provider_id,
-                    requested_api_format.map(str::to_string),
-                ),
+                resolve_native_ai_api_format(provider_id, requested_api_format.map(str::to_string),),
                 expected_api_format
             );
         }
+    }
+
+    #[test]
+    fn suggest_pet_action_parameters_include_all_ai_callable_action_tokens() {
+        let parameters = create_suggest_pet_action_parameters();
+
+        assert_eq!(
+            parameters["properties"]["actionToken"]["enum"],
+            serde_json::json!(PET_ACTION_TOOL_ACTION_TOKENS)
+        );
+        assert!(parameters["properties"]["actionToken"]["enum"]
+            .as_array()
+            .expect("action token enum should be an array")
+            .iter()
+            .any(|token| token.as_str() == Some("expression-smug")));
+    }
+
+    #[test]
+    fn native_tool_schema_adapters_share_the_ai_callable_action_token_enum() {
+        let expected = serde_json::json!(PET_ACTION_TOOL_ACTION_TOKENS);
+
+        assert_eq!(
+            create_suggest_pet_action_tool().parameters["properties"]["actionToken"]["enum"],
+            expected
+        );
+        assert_eq!(
+            create_suggest_pet_action_chat_completions_tool()
+                .function
+                .parameters["properties"]["actionToken"]["enum"],
+            expected
+        );
+        assert_eq!(
+            create_suggest_pet_action_anthropic_tool().input_schema["properties"]["actionToken"]
+                ["enum"],
+            expected
+        );
+        assert_eq!(
+            create_suggest_pet_action_gemini_tool().function_declarations[0].parameters
+                ["properties"]["actionToken"]["enum"],
+            expected
+        );
+    }
+
+    #[test]
+    fn native_pet_action_parsers_accept_expanded_expression_tokens() {
+        let openai_responses_suggestions = extract_openai_pet_action_suggestions(
+            "{\"output\":[{\"type\":\"function_call\",\"name\":\"suggest_pet_action\",\"arguments\":\"{\\\"actionToken\\\":\\\"expression-happy\\\",\\\"emotion\\\":\\\"happy\\\"}\"}]}",
+        );
+        assert_eq!(
+            openai_responses_suggestions[0].action_token,
+            Some("expression-happy".to_string())
+        );
+
+        let chat_completions_response: OpenAiChatCompletionsResponse = serde_json::from_str(
+            r#"{"choices":[{"message":{"role":"assistant","tool_calls":[{"type":"function","function":{"name":"suggest_pet_action","arguments":"{\"actionToken\":\"expression-sleepy\",\"emotion\":\"sleepy\"}"}}]}}]}"#,
+        )
+        .expect("fixture should parse");
+        let chat_completions_suggestions =
+            extract_openai_chat_completions_pet_action_suggestions(&chat_completions_response);
+        assert_eq!(
+            chat_completions_suggestions[0].action_token,
+            Some("expression-sleepy".to_string())
+        );
+
+        let anthropic_suggestions = extract_anthropic_pet_action_suggestions(
+            "event: content_block_start\ndata: {\"type\":\"content_block_start\",\"index\":1,\"content_block\":{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"suggest_pet_action\",\"input\":{}}}\n\nevent: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":1,\"delta\":{\"type\":\"input_json_delta\",\"partial_json\":\"{\\\"actionToken\\\":\\\"expression-smug\\\"}\"}}\n\nevent: content_block_stop\ndata: {\"type\":\"content_block_stop\",\"index\":1}\n\n",
+        );
+        assert_eq!(
+            anthropic_suggestions[0].action_token,
+            Some("expression-smug".to_string())
+        );
+
+        let gemini_suggestions = extract_gemini_pet_action_suggestions(
+            r#"data: {"candidates":[{"content":{"role":"model","parts":[{"functionCall":{"name":"suggest_pet_action","args":{"actionToken":"expression-confused","emotion":"confused"}}}]}}]}"#,
+        );
+        assert_eq!(
+            gemini_suggestions[0].action_token,
+            Some("expression-confused".to_string())
+        );
     }
 
     #[test]
@@ -2727,18 +2811,7 @@ mod tests {
         );
         assert_eq!(
             request.body["tools"][0]["parameters"]["properties"]["actionToken"]["enum"],
-            serde_json::json!([
-                "feedback-head-pat",
-                "feedback-shy",
-                "rest-phone",
-                "rest-tiptoe",
-                "rest-popsicle",
-                "rest-looking",
-                "expression",
-                "expression-singing",
-                "expression-crying",
-                "expression-angry"
-            ])
+            serde_json::json!(PET_ACTION_TOOL_ACTION_TOKENS)
         );
         server.join().expect("test server should finish");
     }
@@ -3397,7 +3470,10 @@ mod tests {
             "/v1beta/models/gemini-2.5-flash:streamGenerateContent?alt=sse"
         );
         assert!(request.headers.contains("x-goog-api-key: test-key"));
-        assert_eq!(request.body["systemInstruction"]["parts"][0]["text"], "你是桌宠小助手");
+        assert_eq!(
+            request.body["systemInstruction"]["parts"][0]["text"],
+            "你是桌宠小助手"
+        );
         assert_eq!(request.body["contents"][0]["role"], "user");
         assert_eq!(request.body["contents"][0]["parts"][0]["text"], "hello");
         assert_eq!(request.body["generationConfig"]["maxOutputTokens"], 1024);
@@ -3429,8 +3505,7 @@ mod tests {
     }
 
     #[test]
-    fn gemini_generate_content_retries_without_tools_when_endpoint_rejects_function_declarations(
-    ) {
+    fn gemini_generate_content_retries_without_tools_when_endpoint_rejects_function_declarations() {
         let listener = TcpListener::bind("127.0.0.1:0").expect("test server should bind");
         let base_url = format!(
             "http://{}/v1beta",
