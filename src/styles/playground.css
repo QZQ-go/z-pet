@@ -188,6 +188,7 @@
 	width: min(100%, 1600px);
 	--pet-action-review-preview-window-width: 420px;
 	--pet-action-review-subject-height: 360px;
+	--pet-action-review-motion-safe-inset: 24px;
 }
 
 .pet-playground-action-review__console-header {
@@ -429,7 +430,11 @@
 
 .pet-playground-action-review__preview-frame {
 	width: min(100%, 540px);
-	height: var(--pet-action-review-subject-height);
+	height: min(
+		var(--pet-action-review-subject-height),
+		calc(100% - var(--pet-action-review-motion-safe-inset))
+	);
+	max-height: calc(100% - var(--pet-action-review-motion-safe-inset));
 	min-height: 0;
 	transform-origin: center bottom;
 	will-change: transform, filter;
@@ -450,9 +455,9 @@
 
 .pet-playground-action-review__preview-image {
 	width: auto;
-	height: var(--pet-action-review-subject-height);
+	height: 100%;
 	max-width: 100%;
-	max-height: var(--pet-action-review-subject-height);
+	max-height: 100%;
 	display: block;
 	object-fit: contain;
 	object-position: center bottom;
@@ -524,9 +529,12 @@
 
 .pet-playground-action-review__runtime-image {
 	width: auto;
-	height: var(--pet-action-review-subject-height);
+	height: min(
+		var(--pet-action-review-subject-height),
+		calc(100% - var(--pet-action-review-motion-safe-inset))
+	);
 	max-width: 100%;
-	max-height: var(--pet-action-review-subject-height);
+	max-height: calc(100% - var(--pet-action-review-motion-safe-inset));
 	min-height: 0;
 	object-fit: contain;
 	object-position: center;
@@ -1512,4 +1520,3 @@ animation: pet-action-review-tilt-once 900ms cubic-bezier(0.22, 1, 0.36, 1) 1 bo
 		flex-direction: column;
 	}
 }
-
