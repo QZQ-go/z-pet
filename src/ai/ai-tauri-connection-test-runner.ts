@@ -25,7 +25,7 @@ type TauriConnectionTestCommandArgs = {
   providerId: AiConnectionTestRequest["providerId"]
   modelId: string
   apiFormat?: AiConnectionTestRequest["apiFormat"]
-  baseURL?: string
+  baseUrl?: string
 }
 
 function isAiChatErrorKind(value: unknown): value is AiChatErrorKind {
@@ -48,7 +48,7 @@ function createTauriConnectionTestCommandArgs(
     providerId: request.providerId,
     modelId: request.modelId,
     apiFormat: request.apiFormat,
-    baseURL: request.baseURL,
+    baseUrl: request.baseURL,
   }
 }
 

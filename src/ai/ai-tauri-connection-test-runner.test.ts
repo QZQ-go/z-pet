@@ -45,7 +45,7 @@ describe("Tauri AI connection test runner", () => {
           providerId: "openai-compatible",
           modelId: "openai/gpt-5.5",
           apiFormat: undefined,
-          baseURL: "https://api.wecodemaster.com/v1",
+          baseUrl: "https://api.wecodemaster.com/v1",
         },
       ],
     ])
@@ -111,7 +111,7 @@ describe("Tauri AI connection test runner", () => {
           providerId: "openai-compatible",
           modelId: "local-model",
           apiFormat: "openai-chat-completions",
-          baseURL: "http://localhost:11434/v1",
+          baseUrl: "http://localhost:11434/v1",
         },
       ],
     ])
@@ -153,7 +153,7 @@ describe("Tauri AI connection test runner", () => {
           providerId: "anthropic",
           modelId: "claude-sonnet-4-5",
           apiFormat: undefined,
-          baseURL: "https://api.anthropic.com/v1",
+          baseUrl: "https://api.anthropic.com/v1",
         },
       ],
     ])
@@ -194,7 +194,7 @@ describe("Tauri AI connection test runner", () => {
           providerId: "gemini",
           modelId: "gemini-2.5-flash",
           apiFormat: undefined,
-          baseURL: undefined,
+          baseUrl: undefined,
         },
       ],
     ])

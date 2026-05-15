@@ -53,6 +53,7 @@ pub(crate) struct AiTextOnlyChatMessage {
 #[derive(Serialize)]
 struct OpenAiResponsesRequest {
     model: String,
+    instructions: String,
     input: Vec<AiTextOnlyChatMessage>,
     reasoning: OpenAiResponsesReasoning,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -73,6 +74,7 @@ struct OpenAiResponsesTool {
 #[derive(Serialize)]
 struct OpenAiConnectionTestResponsesRequest {
     model: String,
+    instructions: String,
     input: Vec<AiTextOnlyChatMessage>,
     store: bool,
     stream: bool,
@@ -728,6 +730,32 @@ fn wecode_model_candidates(model_id: &str) -> Vec<String> {
     vec![normalized.to_string()]
 }
 
+fn create_openai_responses_instructions_and_input(
+    messages: Vec<AiTextOnlyChatMessage>,
+) -> (String, Vec<AiTextOnlyChatMessage>) {
+    let mut system_messages = Vec::new();
+    let mut input_messages = Vec::new();
+
+    for message in messages {
+        if message.role == "system" {
+            let content = message.content.trim();
+            if !content.is_empty() {
+                system_messages.push(content.to_string());
+            }
+        } else {
+            input_messages.push(message);
+        }
+    }
+
+    let instructions = if system_messages.is_empty() {
+        "You are a z-pet assistant.".to_string()
+    } else {
+        system_messages.join("\n\n")
+    };
+
+    (instructions, input_messages)
+}
+
 #[tauri::command]
 pub(crate) async fn ai_complete_text_chat(
     provider_id: String,
@@ -1216,6 +1244,7 @@ async fn test_openai_compatible_connection(
     for candidate_model_id in wecode_model_candidates(&model_id).iter() {
         let request_body = OpenAiConnectionTestResponsesRequest {
             model: candidate_model_id.to_string(),
+            instructions: "You are a z-pet connection test responder.".to_string(),
             input: vec![AiTextOnlyChatMessage {
                 role: "user".to_string(),
                 content: "z-pet connection test".to_string(),
@@ -1821,6 +1850,7 @@ async fn complete_openai_compatible_text_chat(
         .map_err(|_| "provider-unavailable".to_string())?;
     let candidates = wecode_model_candidates(&model_id);
     let mut last_status_error = "model-unavailable".to_string();
+    let (instructions, input_messages) = create_openai_responses_instructions_and_input(messages);
 
     for candidate_model_id in candidates.iter() {
         let mut include_tools = true;
@@ -1828,7 +1858,8 @@ async fn complete_openai_compatible_text_chat(
         loop {
             let request_body = OpenAiResponsesRequest {
                 model: candidate_model_id.to_string(),
-                input: messages.clone(),
+                instructions: instructions.clone(),
+                input: input_messages.clone(),
                 reasoning: OpenAiResponsesReasoning {
                     effort: "high".to_string(),
                 },
@@ -2800,10 +2831,16 @@ mod tests {
             "test-key".to_string(),
             "openai/gpt-5.5".to_string(),
             Some(base_url),
-            vec![AiTextOnlyChatMessage {
-                role: "user".to_string(),
-                content: "hello".to_string(),
-            }],
+            vec![
+                AiTextOnlyChatMessage {
+                    role: "system".to_string(),
+                    content: "你是桌宠小助手".to_string(),
+                },
+                AiTextOnlyChatMessage {
+                    role: "user".to_string(),
+                    content: "hello".to_string(),
+                },
+            ],
         ));
 
         assert_eq!(
@@ -2821,8 +2858,16 @@ mod tests {
         assert!(first_request.headers.contains("user-agent: z-pet/0.1.0"));
         assert_eq!(first_request.body["model"], "gpt-5.5");
         assert_eq!(second_request.body["model"], "openai/gpt-5.5");
+        assert_eq!(second_request.body["instructions"], "你是桌宠小助手");
         assert_eq!(second_request.body["input"][0]["role"], "user");
         assert_eq!(second_request.body["input"][0]["content"], "hello");
+        assert_eq!(
+            second_request.body["input"]
+                .as_array()
+                .expect("input should be an array")
+                .len(),
+            1
+        );
         assert_eq!(second_request.body["reasoning"]["effort"], "high");
         assert_eq!(second_request.body["store"], false);
         assert_eq!(second_request.body["stream"], true);
@@ -3081,6 +3126,7 @@ mod tests {
         );
         let request = request_receiver.recv().expect("request should be captured");
         assert_eq!(request.path, "/v1/responses");
+        assert_eq!(request.body["instructions"], "You are a z-pet assistant.");
         assert_eq!(request.body["stream"], true);
         server.join().expect("test server should finish");
     }
@@ -3462,6 +3508,10 @@ mod tests {
         assert_eq!(request.path, "/v1/responses");
         assert!(request.headers.contains("user-agent: z-pet/0.1.0"));
         assert_eq!(request.body["model"], "custom-model");
+        assert_eq!(
+            request.body["instructions"],
+            "You are a z-pet connection test responder."
+        );
         assert_eq!(request.body["input"][0]["role"], "user");
         assert_eq!(request.body["input"][0]["content"], "z-pet connection test");
         assert_eq!(request.body["store"], false);
