@@ -2,8 +2,12 @@
 
 > 类型：development task plan
 > 创建日期：2026-05-16
-> 状态：planned
+> 状态：in-progress
 > 参考方向：Open WebUI 的成熟聊天交互清单；z-pet 自身的 companion chat 产品定位
+
+## 进度记录
+
+- 2026-05-17：完成 Wave 1 主体实现。聊天窗口已升级为更稳定的三层结构：左侧会话搜索与摘要、顶部当前桌宠上下文、连接 / 能力 / 状态条、消息区和带能力提示的 composer；同时补充窄窗口样式规则。验证通过 `npm test` 与 `npm run build`。
 
 ## 背景
 

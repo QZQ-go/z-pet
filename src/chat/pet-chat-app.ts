@@ -157,6 +157,20 @@ function getSessionPreview(session: PetChatSession): string {
   return `${speaker}：${text}`;
 }
 
+function normalizeSessionSearch(value: string): string {
+	return value.trim().toLocaleLowerCase();
+}
+
+function getSessionSearchText(session: PetChatSession, activeSessionId: string): string {
+	return [
+		getSessionTitle(session, activeSessionId),
+		getSessionPreview(session),
+		...session.messages.map((message) => message.text),
+	]
+		.join('\n')
+		.toLocaleLowerCase();
+}
+
 function renderSessionRow(
 	session: PetChatSession,
 	activeSessionId: string,
@@ -254,6 +268,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 	let deleteSessionId: string | undefined;
 	let activeSessionId = '';
 	let draftText = '';
+	let sessionSearchQuery = '';
   const respond = options.respond;
   const chatHistoryStore = options.chatHistoryStore;
   const persistedSnapshot = chatHistoryStore?.getSnapshot();
@@ -355,48 +370,74 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
     return [...sessions].sort((left, right) => right.updatedAt - left.updatedAt);
   }
 
+	function getVisibleOrderedSessions(): PetChatSession[] {
+		const query = normalizeSessionSearch(sessionSearchQuery);
+		const orderedSessions = getOrderedSessions();
+
+		if (!query) {
+			return orderedSessions;
+		}
+
+		return orderedSessions.filter((session) => getSessionSearchText(session, activeSessionId).includes(query));
+	}
+
 	function render(): void {
 		const activeSession = getActiveSession();
 		const isThinking = thinkingSessionId === activeSession.id;
 		const renameSession = getSessionById(renameSessionId);
 		const deleteSession = getSessionById(deleteSessionId);
+		const orderedSessions = getOrderedSessions();
+		const visibleSessions = getVisibleOrderedSessions();
+		const routeCapability = respond ? '文本 + AI 动作' : '文本聊天';
+		const connectionSummary = respond ? 'AI Gateway 已连接 · 支持 AI 动作' : '本地模拟 · 文本聊天';
+		const statusText = isThinking ? '正在思考' : respond ? 'AI 连接' : '本地模拟';
+		const shouldShowIntro = activeSession.messages.length === 0;
 
 		root.innerHTML = `
       <main class="pet-chat-shell">
         <aside class="pet-chat-history" data-chat-history-panel aria-label="聊天记录">
           <div class="pet-chat-history__header">
-            <p class="pet-chat-history__eyebrow">CONVERSATIONS</p>
-            <h2 class="pet-chat-history__title">聊天记录</h2>
+            <div>
+              <p class="pet-chat-history__eyebrow">CONVERSATIONS</p>
+              <h2 class="pet-chat-history__title">聊天记录</h2>
+            </div>
+            <button class="pet-chat-history__new" data-chat-new-session type="button"${thinkingSessionId ? ' disabled' : ''} aria-label="新建会话">＋</button>
           </div>
-			<button class="pet-chat-history__new" data-chat-new-session type="button"${thinkingSessionId ? ' disabled' : ''}>新建会话</button>
+          <label class="pet-chat-history__search">
+            <span>搜索会话</span>
+            <input data-chat-session-search type="search" value="${escapeHtml(sessionSearchQuery)}" placeholder="搜索标题或消息" autocomplete="off" />
+          </label>
 			<nav class="pet-chat-history__list" data-chat-session-list aria-label="最近会话">
-				${getOrderedSessions().map((session) => renderSessionRow(session, activeSessionId, openMenuSessionId, Boolean(thinkingSessionId))).join('')}
+				${visibleSessions.length > 0 ? visibleSessions.map((session) => renderSessionRow(session, activeSessionId, openMenuSessionId, Boolean(thinkingSessionId))).join('') : `<p class="pet-chat-history__empty" data-chat-session-empty>${sessionSearchQuery ? '没有找到匹配的会话。' : '还没有更多会话。'}</p>`}
 			</nav>
-          <button class="pet-chat-history__load-more" data-chat-load-more type="button" disabled>加载更多</button>
+          <p class="pet-chat-history__summary" data-chat-history-summary>${visibleSessions.length} / ${orderedSessions.length} 段对话</p>
         </aside>
         <section class="pet-chat-workspace" data-chat-workspace>
           <header class="pet-chat-header">
             <div class="pet-chat-header__identity">
               <div class="pet-chat-header__avatar" aria-hidden="true">宠</div>
               <div>
-                <p class="pet-chat-eyebrow">AI PET CHAT</p>
-                <h1 class="pet-chat-title">和当前桌宠聊天</h1>
+                <h1 class="pet-chat-title">当前桌宠</h1>
+                <p class="pet-chat-header__summary" data-chat-header-summary>${connectionSummary}</p>
               </div>
             </div>
-            <span class="pet-chat-status" data-chat-status data-chat-status-state="${respond ? 'connected' : 'mock'}"><span class="pet-chat-status__dot" aria-hidden="true"></span>${respond ? 'AI 连接' : '本地模拟'}</span>
-          </header>
-          <section class="pet-chat-intro" data-chat-empty-note>
-            <div class="pet-chat-intro__copy">
-              <strong>和当前桌宠聊点什么。</strong>
-              <span>${respond ? '已连接 AI Gateway；这里会展示模型的流式回复和可恢复错误。' : '当前还没有连接模型；这里先展示前端交互、思考状态和模板回复。'}</span>
+            <div class="pet-chat-header__meta">
+              <span class="pet-chat-status" data-chat-status data-chat-status-state="${isThinking ? 'thinking' : respond ? 'connected' : 'mock'}"><span class="pet-chat-status__dot" aria-hidden="true"></span><span data-chat-companion-state>${statusText}</span></span>
             </div>
-          </section>
+          </header>
+          ${shouldShowIntro ? `<section class="pet-chat-intro" data-chat-empty-note>
+            <strong>和当前桌宠聊点什么。</strong>
+            <span>${respond ? '已连接 AI Gateway；这里会展示模型的流式回复和可恢复错误。' : '当前还没有连接模型；这里先展示前端交互、思考状态和模板回复。'}</span>
+          </section>` : ''}
           <section class="pet-chat-messages" data-chat-messages role="log" aria-label="聊天消息" aria-live="polite">
             ${activeSession.messages.map(renderMessage).join('')}
             ${isThinking ? '<article class="pet-chat-message pet-chat-message--pet" data-chat-typing><div class="pet-chat-message__avatar" aria-hidden="true">宠</div><div class="pet-chat-message__bubble pet-chat-message__bubble--typing">正在想怎么回答…</div></article>' : ''}
           </section>
           <form class="pet-chat-composer" data-chat-composer data-chat-composer-busy="${isThinking ? 'true' : 'false'}">
-            <label class="pet-chat-composer__label" for="pet-chat-input">输入消息</label>
+            <div class="pet-chat-composer__topline">
+              <label class="pet-chat-composer__label" for="pet-chat-input">输入消息</label>
+              <span data-chat-composer-capability>${respond ? '当前模型可建议桌宠动作' : `当前连接仅支持${routeCapability}`}</span>
+            </div>
             <div class="pet-chat-composer__dock">
               <textarea id="pet-chat-input" class="pet-chat-input" data-chat-input rows="2" placeholder="和桌宠说点什么…">${escapeHtml(draftText)}</textarea>
               <button class="pet-chat-send" data-chat-send type="submit" disabled>${isThinking ? '思考中' : '发送'}</button>
@@ -497,6 +538,16 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 	}
 
 	function bindHistory(): void {
+		const searchInput = root.querySelector<HTMLInputElement>('[data-chat-session-search]');
+		searchInput?.addEventListener('input', () => {
+			sessionSearchQuery = searchInput.value;
+			render();
+			const nextSearchInput = root.querySelector<HTMLInputElement>('[data-chat-session-search]');
+			nextSearchInput?.focus();
+			const cursorPosition = nextSearchInput?.value.length ?? 0;
+			nextSearchInput?.setSelectionRange(cursorPosition, cursorPosition);
+		});
+
 		const newSessionButton = root.querySelector<HTMLButtonElement>('[data-chat-new-session]');
     newSessionButton?.addEventListener('click', () => {
       if (thinkingSessionId) {
@@ -507,6 +558,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
       sessions.push(session);
       activeSessionId = session.id;
 			draftText = '';
+			sessionSearchQuery = '';
 			openMenuSessionId = undefined;
 			persistSessions();
 			render();

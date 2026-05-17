@@ -595,6 +595,7 @@ function getAnimationDurationMs(animationPattern: RegExp): number {
       /--pet-console-hover:\s*#0066cc;/,
       /--pet-console-shadow:\s*rgba\(0,\s*0,\s*0,\s*0\.08\)\s*0\s+12px\s+32px;/,
       /height:\s*100vh;/,
+      /grid-template-columns:\s*minmax\(236px,\s*268px\)\s+minmax\(0,\s*1fr\);/,
       /min-height:\s*100vh;/,
       /overflow:\s*hidden;/,
       /background:\s*var\(--pet-console-bg\);/,
@@ -606,7 +607,7 @@ function getAnimationDurationMs(animationPattern: RegExp): number {
     expectRuleContains('.pet-chat-header', [
       /display:\s*flex;/,
       /justify-content:\s*space-between;/,
-      /padding:\s*14px\s+16px;/,
+      /padding:\s*12px\s+16px;/,
       /border:\s*1px\s+solid\s+var\(--pet-console-border\);/,
       /border-radius:\s*12px;/,
       /background:\s*color-mix\(in srgb,\s*var\(--pet-console-surface\)\s*88%,\s*transparent\);/,
@@ -617,6 +618,17 @@ function getAnimationDurationMs(animationPattern: RegExp): number {
       /border-radius:\s*999px;/,
       /background:\s*var\(--pet-console-text\);/,
     ]);
+    expectRuleContains('.pet-chat-header__summary', [
+      /margin:\s*4px\s+0\s+0;/,
+      /font-size:\s*13px;/,
+      /line-height:\s*1\.35;/,
+    ]);
+    expectRuleContains('.pet-chat-history__search input', [
+      /min-height:\s*36px;/,
+      /border-radius:\s*10px;/,
+      /background:\s*color-mix\(in srgb,\s*var\(--pet-console-surface\)\s*88%,\s*var\(--pet-console-surface-soft\)\s*12%\);/,
+    ]);
+    expectNoRule('.pet-chat-context');
     expectNoRule('.pet-chat-suggestions');
     expectNoRule('.pet-chat-suggestion');
     expectNoRule('.pet-chat-suggestion:hover');
@@ -648,6 +660,7 @@ function getAnimationDurationMs(animationPattern: RegExp): number {
     expectRuleContains('.pet-chat-composer', [
       /min-height:\s*0;/,
     ]);
+    expect(styles).toMatch(/@media\s*\(max-width:\s*720px\)\s*{[\s\S]*?\.pet-chat-shell\s*{[\s\S]*?grid-template-columns:\s*minmax\(0,\s*1fr\);/);
   });
 
 	it('adds a compact traits detail layout with a live preview and aligned form controls', () => {
@@ -1068,14 +1081,15 @@ function getAnimationDurationMs(animationPattern: RegExp): number {
 			/border-radius:\s*14px;/,
 		]);
 		expectRuleContains('.pet-playground-action-review__preview-frame', [
-			/height:\s*var\(--pet-action-review-subject-height\);/,
+			/height:\s*min\(\s*var\(--pet-action-review-subject-height\),\s*calc\(100%\s*-\s*var\(--pet-action-review-motion-safe-inset\)\)\s*\);/,
+			/max-height:\s*calc\(100%\s*-\s*var\(--pet-action-review-motion-safe-inset\)\);/,
 			/min-height:\s*0;/,
 		]);
 		expectRuleContains('.pet-playground-action-review__preview-image', [
 			/width:\s*auto;/,
-			/height:\s*var\(--pet-action-review-subject-height\);/,
+			/height:\s*100%;/,
 			/max-width:\s*100%;/,
-			/max-height:\s*var\(--pet-action-review-subject-height\);/,
+			/max-height:\s*100%;/,
 		]);
 		expectRuleContains(/\.pet-playground-action-review__runtime-stage \.pet-card__flip-layer,[\s\S]*?\.pet-playground-action-review__runtime-stage \.pet-motion-mask/, [
 			/display:\s*grid;/,
@@ -1083,9 +1097,9 @@ function getAnimationDurationMs(animationPattern: RegExp): number {
 		]);
 		expectRuleContains('.pet-playground-action-review__runtime-image', [
 			/width:\s*auto;/,
-			/height:\s*var\(--pet-action-review-subject-height\);/,
+			/height:\s*min\(\s*var\(--pet-action-review-subject-height\),\s*calc\(100%\s*-\s*var\(--pet-action-review-motion-safe-inset\)\)\s*\);/,
 			/max-width:\s*100%;/,
-			/max-height:\s*var\(--pet-action-review-subject-height\);/,
+			/max-height:\s*calc\(100%\s*-\s*var\(--pet-action-review-motion-safe-inset\)\);/,
 		]);
 		expectRuleContains('.pet-playground-action-review__runtime-empty', [
 			/width:\s*min\(100%,\s*var\(--pet-action-review-preview-window-width\)\);/,

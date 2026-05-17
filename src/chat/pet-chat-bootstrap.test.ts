@@ -72,7 +72,7 @@ describe('pet chat bootstrap', () => {
 
     expect(createResponder).toHaveBeenCalledTimes(1);
     expect(root.querySelector('[data-chat-status]')?.textContent).toContain('AI 连接');
-    expect(root.querySelector('[data-chat-empty-note]')?.textContent).toContain('AI Gateway');
+    expect(root.querySelector('[data-chat-header-summary]')?.textContent).toContain('AI Gateway 已连接');
 
     const input = root.querySelector<HTMLTextAreaElement>('[data-chat-input]');
     const send = root.querySelector<HTMLButtonElement>('[data-chat-send]');
@@ -165,7 +165,7 @@ describe('pet chat bootstrap', () => {
 
     expect(createResponder).toHaveBeenCalledTimes(1);
     expect(root.querySelector('[data-chat-status]')?.textContent).toContain('本地模拟');
-    expect(root.querySelector('[data-chat-empty-note]')?.textContent).toContain('当前还没有连接模型');
+    expect(root.querySelector('[data-chat-header-summary]')?.textContent).toContain('本地模拟 · 文本聊天');
   });
 
   it('persists mock chat history in renderer storage across chat mounts', async () => {
