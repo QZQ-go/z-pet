@@ -612,8 +612,8 @@
 
 .pet-chat-message {
   display: flex;
-  align-items: flex-end;
-  gap: 8px;
+  align-items: flex-start;
+  gap: 10px;
   max-width: 88%;
 }
 
@@ -658,6 +658,7 @@
   display: grid;
   gap: 6px;
   min-width: 0;
+  max-width: min(680px, 100%);
 }
 
 .pet-chat-message__bubble {
