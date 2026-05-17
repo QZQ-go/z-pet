@@ -37,10 +37,13 @@ describe("pet-chat-app", () => {
 		);
 		expect(root.querySelector("[data-chat-empty-note]")).toBeNull();
 		expect(root.querySelector("[data-chat-header-summary]")?.textContent).toContain(
-			"本地模拟 · 文本聊天",
+			"本地模拟 · 仅文本聊天",
 		);
 		expect(root.querySelector("[data-chat-companion-state]")?.textContent).toContain(
 			"本地模拟",
+		);
+		expect(root.querySelector("[data-chat-runtime-status]")?.textContent).toContain(
+			"当前没有连接模型",
 		);
 		expect(
 			root.querySelector("[data-chat-messages]")?.getAttribute("role"),
@@ -870,6 +873,9 @@ describe("pet-chat-app", () => {
 		expect(root.querySelector("[data-chat-companion-state]")?.textContent).toContain(
 			"正在思考",
 		);
+		expect(root.querySelector("[data-chat-runtime-status]")?.textContent).toContain(
+			"正在等模型回应",
+		);
 		expect(root.textContent).toContain("今天一起工作吗？");
 		expect(root.querySelector("[data-chat-typing]")?.textContent).toContain(
 			"正在想怎么回答",
@@ -952,6 +958,33 @@ describe("pet-chat-app", () => {
 		);
 		expect(root.querySelector("[data-chat-header-summary]")?.textContent).toContain(
 			"AI Gateway 已连接",
+		);
+		expect(root.querySelector("[data-chat-runtime-status]")?.textContent).toContain(
+			"当前连接可回复文本",
+		);
+	});
+
+	it("can describe a connected text-only route without promising pet actions", () => {
+		const root = document.createElement("div");
+
+		mountPetChatApp(root, {
+			routeCapability: "text-only",
+			respond() {
+				return streamEvents([]);
+			},
+		});
+
+		expect(root.querySelector("[data-chat-header-summary]")?.textContent).toContain(
+			"AI Gateway 已连接 · 仅文本聊天",
+		);
+		expect(root.querySelector("[data-chat-composer-capability]")?.textContent).toContain(
+			"当前连接仅支持文本聊天",
+		);
+		expect(root.querySelector("[data-chat-runtime-status]")?.textContent).toContain(
+			"不会触发桌宠表情或动作",
+		);
+		expect(root.querySelector("[data-chat-runtime-status]")?.getAttribute("data-chat-runtime-status-state")).toBe(
+			"text-only",
 		);
 	});
 
@@ -1258,6 +1291,12 @@ describe("pet-chat-app", () => {
 
 		expect(root.textContent).toContain("当然可以。");
 		expect(root.querySelectorAll("[data-chat-message]")).toHaveLength(3);
+		expect(root.querySelector("[data-chat-runtime-status]")?.textContent).toContain(
+			"收到情绪建议",
+		);
+		expect(root.querySelector("[data-chat-runtime-status]")?.textContent).toContain(
+			"开心",
+		);
 	});
 
 	it("forwards pet action suggestions without adding chat history messages", async () => {
@@ -1332,6 +1371,12 @@ describe("pet-chat-app", () => {
 
 		expect(root.textContent).toContain("当然可以。");
 		expect(root.querySelectorAll("[data-chat-message]")).toHaveLength(3);
+		expect(root.querySelector("[data-chat-runtime-status]")?.textContent).toContain(
+			"收到动作建议",
+		);
+		expect(root.querySelector("[data-chat-runtime-status]")?.textContent).toContain(
+			"feedback-shy",
+		);
 	});
 
 	it("renders a recoverable AI chat failure without leaking raw provider details", async () => {
@@ -1375,6 +1420,12 @@ describe("pet-chat-app", () => {
 		});
 		expect(root.textContent).not.toContain("api-key");
 		expect(root.textContent).not.toContain("Authorization");
+		expect(root.querySelector("[data-chat-runtime-status]")?.textContent).toContain(
+			"连接需要处理",
+		);
+		expect(root.querySelector("[data-chat-runtime-status]")?.textContent).toContain(
+			"需要先补充本机 AI 连接设置",
+		);
 	});
 
 	it("keeps recoverable AI failure copy out of the next model request", async () => {

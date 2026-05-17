@@ -23,6 +23,24 @@ interface PetChatSession {
 	currentMessageId?: string;
 }
 
+export type PetChatRouteCapability = 'pet-actions' | 'text-only';
+
+type PetChatRuntimeStatusKind =
+  | 'connected'
+  | 'mock'
+  | 'text-only'
+  | 'thinking'
+  | 'streaming'
+  | 'emotion'
+  | 'action'
+  | 'error';
+
+interface PetChatRuntimeStatus {
+  kind: PetChatRuntimeStatusKind;
+  label: string;
+  detail: string;
+}
+
 export interface PetChatResponderInput {
   messages: readonly AiTextOnlyChatMessage[];
 }
@@ -31,6 +49,7 @@ export type PetChatResponder = (input: PetChatResponderInput) => AsyncIterable<A
 
 export interface MountPetChatAppOptions {
   respond?: PetChatResponder;
+  routeCapability?: PetChatRouteCapability;
   onPetEmotionSuggested?: (event: AiPetEmotionSuggestedEvent) => void;
   onPetActionSuggested?: (event: AiPetActionSuggestedEvent) => void;
   chatHistoryStore?: PetChatHistoryStore;
@@ -49,6 +68,59 @@ const ERROR_MESSAGES: Record<AiChatErrorKind, string> = {
   'unsupported-capability': '当前模型还不支持这类聊天请求。',
   unknown: 'AI 聊天遇到未知问题，请稍后再试。',
 };
+
+const EMOTION_LABELS: Record<AiPetEmotionSuggestedEvent['emotion'], string> = {
+  happy: '开心',
+  sad: '低落',
+  shy: '害羞',
+  confused: '困惑',
+  sleepy: '困了',
+  neutral: '平静',
+};
+
+function getPetActionIntentLabel(event: AiPetActionSuggestedEvent): string {
+  return event.intent.actionToken ?? event.intent.emotion ?? event.intent.fallbackEmotion ?? '动作';
+}
+
+function getIdleRuntimeStatus({
+  respond,
+  routeCapability,
+}: {
+  respond: PetChatResponder | undefined;
+  routeCapability: PetChatRouteCapability;
+}): PetChatRuntimeStatus {
+  if (!respond) {
+    return {
+      kind: 'mock',
+      label: '本地模拟',
+      detail: '当前没有连接模型；聊天窗口只展示本地交互预览。',
+    };
+  }
+
+  if (routeCapability === 'text-only') {
+    return {
+      kind: 'text-only',
+      label: '仅文本聊天',
+      detail: '当前连接不会触发桌宠表情或动作；基础聊天仍可正常使用。',
+    };
+  }
+
+  return {
+    kind: 'connected',
+    label: 'AI 连接',
+    detail: '当前连接可回复文本，也可以建议桌宠动作。',
+  };
+}
+
+function renderRuntimeStatus(status: PetChatRuntimeStatus): string {
+  return `
+    <section class="pet-chat-runtime-status pet-chat-runtime-status--${status.kind}" data-chat-runtime-status data-chat-runtime-status-state="${status.kind}" aria-live="polite">
+      <span class="pet-chat-runtime-status__dot" aria-hidden="true"></span>
+      <span class="pet-chat-runtime-status__label">${escapeHtml(status.label)}</span>
+      <span class="pet-chat-runtime-status__detail">${escapeHtml(status.detail)}</span>
+    </section>
+  `.trim();
+}
 
 function isAiChatErrorKind(value: string | undefined): value is AiChatErrorKind {
   return Boolean(value && value in ERROR_MESSAGES);
@@ -454,7 +526,9 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 	let editingMessageId: string | undefined;
 	let sessionSearchQuery = '';
   const respond = options.respond;
+  const routeCapability: PetChatRouteCapability = options.routeCapability ?? (respond ? 'pet-actions' : 'text-only');
   const chatHistoryStore = options.chatHistoryStore;
+  let runtimeStatus: PetChatRuntimeStatus = getIdleRuntimeStatus({ respond, routeCapability });
   const persistedSnapshot = chatHistoryStore?.getSnapshot();
   const sessions: PetChatSession[] = persistedSnapshot
     ? persistedSnapshot.sessions.map(hydrateSession)
@@ -636,9 +710,8 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 		const branchStateByMessageId = new Map(
 			activeMessages.map((message) => [message.id, getBranchState(message, getChildrenByParentId(activeSession.messages))]),
 		);
-		const routeCapability = respond ? '文本 + AI 动作' : '文本聊天';
-		const connectionSummary = respond ? 'AI Gateway 已连接 · 支持 AI 动作' : '本地模拟 · 文本聊天';
-		const statusText = isThinking ? '正在思考' : respond ? 'AI 连接' : '本地模拟';
+		const routeCapabilityLabel = respond && routeCapability === 'pet-actions' ? '文本与 AI 动作' : '仅文本聊天';
+		const connectionSummary = respond ? `AI Gateway 已连接 · ${routeCapabilityLabel}` : '本地模拟 · 仅文本聊天';
 		const shouldShowIntro = activeMessages.length === 0;
 
 		root.innerHTML = `
@@ -670,9 +743,10 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
               </div>
             </div>
             <div class="pet-chat-header__meta">
-              <span class="pet-chat-status" data-chat-status data-chat-status-state="${isThinking ? 'thinking' : respond ? 'connected' : 'mock'}"><span class="pet-chat-status__dot" aria-hidden="true"></span><span data-chat-companion-state>${statusText}</span></span>
+              <span class="pet-chat-status" data-chat-status data-chat-status-state="${runtimeStatus.kind}"><span class="pet-chat-status__dot" aria-hidden="true"></span><span data-chat-companion-state>${escapeHtml(runtimeStatus.label)}</span></span>
             </div>
           </header>
+          ${renderRuntimeStatus(runtimeStatus)}
           ${shouldShowIntro ? `<section class="pet-chat-intro" data-chat-empty-note>
             <strong>和当前桌宠聊点什么。</strong>
             <span>${respond ? '已连接 AI Gateway；这里会展示模型的流式回复和可恢复错误。' : '当前还没有连接模型；这里先展示前端交互、思考状态和模板回复。'}</span>
@@ -684,7 +758,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
           <form class="pet-chat-composer" data-chat-composer data-chat-composer-busy="${isThinking ? 'true' : 'false'}">
             <div class="pet-chat-composer__topline">
               <label class="pet-chat-composer__label" for="pet-chat-input">输入消息</label>
-              <span data-chat-composer-capability>${respond ? '当前模型可建议桌宠动作' : `当前连接仅支持${routeCapability}`}</span>
+              <span data-chat-composer-capability>${respond && routeCapability === 'pet-actions' ? '当前模型可建议桌宠动作' : '当前连接仅支持文本聊天'}</span>
             </div>
             <div class="pet-chat-composer__dock">
               <textarea id="pet-chat-input" class="pet-chat-input" data-chat-input rows="2" placeholder="和桌宠说点什么…">${escapeHtml(draftText)}</textarea>
@@ -781,6 +855,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 
 		if (wasActiveSession) {
 			draftText = '';
+      resetRuntimeStatus();
 		}
 		closeConversationManagement();
 		persistSessions();
@@ -810,6 +885,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 			draftText = '';
 			sessionSearchQuery = '';
 			openMenuSessionId = undefined;
+      resetRuntimeStatus();
 			persistSessions();
 			render();
 		});
@@ -856,6 +932,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 			activeSessionId = sessionId;
 			draftText = '';
 			openMenuSessionId = undefined;
+      resetRuntimeStatus();
 			persistSessions();
 			render();
 		});
@@ -916,6 +993,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
       }
 
       thinkingSessionId = undefined;
+      resetRuntimeStatus();
       session.messages.push({
         id: createMessageId(),
         role: 'pet',
@@ -1015,8 +1093,17 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
     void clipboard.writeText(text);
   }
 
+  function resetRuntimeStatus(): void {
+    runtimeStatus = getIdleRuntimeStatus({ respond, routeCapability });
+  }
+
   function startReplyForSession(session: PetChatSession): void {
     thinkingSessionId = session.id;
+    runtimeStatus = {
+      kind: 'thinking',
+      label: '正在思考',
+      detail: '当前桌宠已经收到消息，正在等模型回应。',
+    };
     persistSessions();
     render();
 
@@ -1166,7 +1253,22 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 
     try {
       for await (const event of respond({ messages: toAiMessages(session) })) {
+        if (event.type === 'chat-started') {
+          runtimeStatus = {
+            kind: 'thinking',
+            label: '正在思考',
+            detail: '模型已开始处理这条消息。',
+          };
+          render();
+          continue;
+        }
+
         if (event.type === 'chat-text-delta') {
+          runtimeStatus = {
+            kind: 'streaming',
+            label: '正在回复',
+            detail: '文字回复正在流式到达，桌宠会保持轻量忙碌状态。',
+          };
           assistantMessage ??= pushAssistantMessage(session, '');
           assistantMessage.text += event.delta;
           session.updatedAt = Date.now();
@@ -1177,6 +1279,11 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 
         if (event.type === 'chat-failed') {
           thinkingSessionId = undefined;
+          runtimeStatus = {
+            kind: 'error',
+            label: '连接需要处理',
+            detail: ERROR_MESSAGES[event.error],
+          };
           pushAssistantErrorMessage(session, event.error);
           persistSessions();
           render();
@@ -1184,27 +1291,50 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
         }
 
         if (event.type === 'pet-emotion-suggested') {
+          runtimeStatus = {
+            kind: 'emotion',
+            label: '收到情绪建议',
+            detail: `模型建议桌宠表现为${EMOTION_LABELS[event.emotion]}。`,
+          };
           options.onPetEmotionSuggested?.(event);
+          render();
           continue;
         }
 
         if (event.type === 'pet-action-suggested') {
+          runtimeStatus = {
+            kind: 'action',
+            label: '收到动作建议',
+            detail: `动作建议已交给主桌宠窗口处理：${getPetActionIntentLabel(event)}。`,
+          };
           options.onPetActionSuggested?.(event);
+          render();
           continue;
         }
 
         if (event.type === 'chat-completed') {
           thinkingSessionId = undefined;
+          if (runtimeStatus.kind === 'thinking' || runtimeStatus.kind === 'streaming') {
+            resetRuntimeStatus();
+          }
           render();
           return;
         }
       }
     } catch {
+      runtimeStatus = {
+        kind: 'error',
+        label: '连接需要处理',
+        detail: ERROR_MESSAGES['provider-unavailable'],
+      };
       pushAssistantErrorMessage(session, 'provider-unavailable');
       persistSessions();
     }
 
     thinkingSessionId = undefined;
+    if (runtimeStatus.kind === 'thinking' || runtimeStatus.kind === 'streaming') {
+      resetRuntimeStatus();
+    }
     persistSessions();
     render();
   }

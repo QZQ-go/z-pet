@@ -1,5 +1,11 @@
 import type { AiPetActionSuggestedEvent, AiPetEmotionSuggestedEvent } from "../ai/ai-chat-events";
-import { mountPetChatApp, type PetChatResponder } from "./pet-chat-app";
+import { resolveAiModelRoute } from "../ai/ai-model-routing";
+import {
+	createDefaultAiSettingsSnapshot,
+	createStorageAiSettingsStore,
+	type AiSettingsStore,
+} from "../ai/ai-settings-store";
+import { mountPetChatApp, type PetChatResponder, type PetChatRouteCapability } from "./pet-chat-app";
 import {
 	createStoragePetChatHistoryStore,
 	type PetChatHistoryStore,
@@ -11,6 +17,8 @@ export type PetChatResponderFactory = () => Promise<PetChatResponder>;
 
 export interface MountDefaultPetChatAppOptions {
 	createResponder?: PetChatResponderFactory;
+	routeCapability?: PetChatRouteCapability;
+	aiSettingsStore?: AiSettingsStore;
 	onPetEmotionSuggested?: (event: AiPetEmotionSuggestedEvent) => void;
 	onPetActionSuggested?: (event: AiPetActionSuggestedEvent) => void;
 	chatHistoryStore?: PetChatHistoryStore;
@@ -40,6 +48,30 @@ function createDefaultChatHistoryStore(): PetChatHistoryStore | undefined {
 	}
 }
 
+function resolveDefaultRouteCapability(options: MountDefaultPetChatAppOptions): PetChatRouteCapability {
+	if (options.routeCapability) {
+		return options.routeCapability;
+	}
+
+	if (options.aiSettingsStore) {
+		const aiSettings = options.aiSettingsStore.getSnapshot();
+		const route = resolveAiModelRoute(aiSettings.providerId, aiSettings.modelId, aiSettings.apiFormat);
+
+		return route.toolCalls ? "pet-actions" : "text-only";
+	}
+
+	if (options.createResponder) {
+		return "pet-actions";
+	}
+
+	const aiSettings = typeof window === "undefined"
+		? createDefaultAiSettingsSnapshot()
+		: createStorageAiSettingsStore(window.localStorage).getSnapshot();
+	const route = resolveAiModelRoute(aiSettings.providerId, aiSettings.modelId, aiSettings.apiFormat);
+
+	return route.toolCalls ? "pet-actions" : "text-only";
+}
+
 export async function mountDefaultPetChatApp(
 	root: HTMLElement,
 	options: MountDefaultPetChatAppOptions = {},
@@ -54,6 +86,7 @@ export async function mountDefaultPetChatApp(
 
 		mountPetChatApp(root, {
 			respond,
+			routeCapability: resolveDefaultRouteCapability(options),
 			onPetEmotionSuggested: options.onPetEmotionSuggested,
 			onPetActionSuggested: options.onPetActionSuggested,
 			chatHistoryStore,
@@ -62,6 +95,7 @@ export async function mountDefaultPetChatApp(
 		return { mode: "ai" };
 	} catch {
 		mountPetChatApp(root, {
+			routeCapability: "text-only",
 			onPetEmotionSuggested: options.onPetEmotionSuggested,
 			onPetActionSuggested: options.onPetActionSuggested,
 			chatHistoryStore,

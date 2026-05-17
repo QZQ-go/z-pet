@@ -3,6 +3,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { AiChatEvent } from '../ai/ai-chat-events';
+import { createMemoryAiSettingsStore } from '../ai/ai-settings-store';
 import type { PetChatResponder } from './pet-chat-app';
 import { mountDefaultPetChatApp } from './pet-chat-bootstrap';
 
@@ -155,6 +156,32 @@ describe('pet chat bootstrap', () => {
     });
   });
 
+  it('passes text-only route capability into the mounted chat app', async () => {
+    const root = document.createElement('div');
+    const createResponder = vi.fn<() => Promise<PetChatResponder>>(async () => () => streamEvents([]));
+
+    await expect(mountDefaultPetChatApp(root, { createResponder, routeCapability: 'text-only' })).resolves.toEqual({ mode: 'ai' });
+
+    expect(root.querySelector('[data-chat-header-summary]')?.textContent).toContain('AI Gateway 已连接 · 仅文本聊天');
+    expect(root.querySelector('[data-chat-runtime-status]')?.textContent).toContain('不会触发桌宠表情或动作');
+    expect(root.querySelector('[data-chat-composer-capability]')?.textContent).toContain('当前连接仅支持文本聊天');
+  });
+
+  it('derives text-only capability from the active AI route when settings are available', async () => {
+    const root = document.createElement('div');
+    const createResponder = vi.fn<() => Promise<PetChatResponder>>(async () => () => streamEvents([]));
+    const aiSettingsStore = createMemoryAiSettingsStore({
+      providerId: 'anthropic',
+      modelId: 'claude-sonnet-4-5',
+      apiFormat: 'ai-sdk-adapter-fallback',
+    });
+
+    await expect(mountDefaultPetChatApp(root, { createResponder, aiSettingsStore })).resolves.toEqual({ mode: 'ai' });
+
+    expect(root.querySelector('[data-chat-header-summary]')?.textContent).toContain('AI Gateway 已连接 · 仅文本聊天');
+    expect(root.querySelector('[data-chat-runtime-status]')?.getAttribute('data-chat-runtime-status-state')).toBe('text-only');
+  });
+
   it('falls back to the local mock chat only when default responder creation fails', async () => {
     const root = document.createElement('div');
     const createResponder = vi.fn<() => Promise<PetChatResponder>>(async () => {
@@ -165,7 +192,7 @@ describe('pet chat bootstrap', () => {
 
     expect(createResponder).toHaveBeenCalledTimes(1);
     expect(root.querySelector('[data-chat-status]')?.textContent).toContain('本地模拟');
-    expect(root.querySelector('[data-chat-header-summary]')?.textContent).toContain('本地模拟 · 文本聊天');
+    expect(root.querySelector('[data-chat-header-summary]')?.textContent).toContain('本地模拟 · 仅文本聊天');
   });
 
   it('persists mock chat history in renderer storage across chat mounts', async () => {

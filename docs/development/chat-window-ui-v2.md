@@ -2,7 +2,7 @@
 
 > 类型：development task plan
 > 创建日期：2026-05-16
-> 状态：in-progress
+> 状态：done
 > 参考方向：Open WebUI 的成熟聊天交互清单；z-pet 自身的 companion chat 产品定位
 
 ## 进度记录
@@ -10,6 +10,7 @@
 - 2026-05-17：完成 Wave 1 主体实现。聊天窗口已升级为更稳定的三层结构：左侧会话搜索与摘要、顶部当前桌宠上下文、连接 / 能力 / 状态条、消息区和带能力提示的 composer；同时补充窄窗口样式规则。验证通过 `npm test` 与 `npm run build`。
 - 2026-05-17：完成 Wave 2 主体实现。消息区新增低噪音 hover/focus 操作栏，支持复制消息、复制代码块、用户消息线性编辑后重发、assistant 重新生成和可恢复失败重试；补充基础安全 Markdown 渲染（段落、列表、inline code、fenced code block），错误消息继续保持 `includeInAiHistory: false`。验证通过 `npx vitest run src/chat/pet-chat-app.test.ts src/chat/pet-chat-bootstrap.test.ts src/chat/pet-chat-history-store.test.ts src/styles.test.ts` 与 `npm run build`。
 - 2026-05-17：完成 Wave 3 主体实现。聊天 UI 现在从 `currentMessageId` 派生当前可见链路，`childrenIds` 仅在运行时由 `parentId` 计算；编辑历史 user 消息、assistant 重新生成和失败重试会保留旧分支并切换到新分支，存在 sibling 分支时显示轻量切换控件。验证通过 `npx vitest run src/chat/pet-chat-app.test.ts src/chat/pet-chat-bootstrap.test.ts src/chat/pet-chat-history-store.test.ts src/styles.test.ts` 与 `npm run build`。
+- 2026-05-17：完成 Wave 4 主体实现。聊天窗口新增低噪音桌宠运行状态条，覆盖本地模拟、仅文本 route、thinking、streaming、脱敏错误、情绪建议和动作建议；默认挂载会按当前 AI route 的 `toolCalls` 能力显示“文本与 AI 动作”或“仅文本聊天”，聊天 UI 仍只展示动作建议，不直接执行动作。验证通过 `npx vitest run src/chat/pet-chat-app.test.ts src/chat/pet-chat-bootstrap.test.ts src/chat/pet-chat-history-store.test.ts src/styles.test.ts` 与 `npm run build`。
 
 ## 背景
 
