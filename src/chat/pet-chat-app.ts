@@ -576,19 +576,6 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
     });
   }
 
-  function createInitialPetMessage(): PetChatMessage {
-    const now = Date.now();
-    const message: PetChatMessage = {
-      id: createMessageId(),
-      role: 'pet',
-      text: '你好呀，我在这里。现在还是前端预览模式，但我已经准备好陪你聊天了。',
-      includeInAiHistory: false,
-      createdAt: now,
-    };
-
-    return message;
-  }
-
   function getChildrenByParentId(messages: readonly PetChatMessage[]): Map<string, PetChatMessage[]> {
     const childrenByParentId = new Map<string, PetChatMessage[]>();
 
@@ -634,11 +621,12 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
   }
 
   function getBranchState(message: PetChatMessage, childrenByParentId: Map<string, PetChatMessage[]>): PetChatBranchState | undefined {
-    if (!message.parentId) {
-      return undefined;
-    }
+    const siblings = message.parentId
+      ? childrenByParentId.get(message.parentId) ?? []
+      : getActiveSession().messages
+          .filter((candidate) => !candidate.parentId)
+          .sort((left, right) => left.createdAt - right.createdAt || left.id.localeCompare(right.id));
 
-    const siblings = childrenByParentId.get(message.parentId) ?? [];
     if (siblings.length <= 1) {
       return undefined;
     }
@@ -649,15 +637,12 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 
   function createSession(): PetChatSession {
     const now = Date.now();
-    const session: PetChatSession = {
+    return {
       id: createSessionId(),
-      messages: [createInitialPetMessage()],
+      messages: [],
       createdAt: now,
       updatedAt: now,
     };
-    session.currentMessageId = session.messages[session.messages.length - 1]?.id;
-
-    return session;
   }
 
   syncNextIdsFromSessions();
@@ -1068,11 +1053,15 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 
     const session = getActiveSession();
     const message = session.messages.find((candidate) => candidate.id === messageId);
-    if (!message?.parentId) {
+    if (!message) {
       return;
     }
 
-    const siblings = getChildrenByParentId(session.messages).get(message.parentId) ?? [];
+    const siblings = message.parentId
+      ? getChildrenByParentId(session.messages).get(message.parentId) ?? []
+      : session.messages
+          .filter((candidate) => !candidate.parentId)
+          .sort((left, right) => left.createdAt - right.createdAt || left.id.localeCompare(right.id));
     const currentIndex = siblings.findIndex((candidate) => candidate.id === message.id);
     const nextSibling = siblings[currentIndex + direction];
     if (!nextSibling) {

@@ -23,7 +23,7 @@ describe("pet-chat-app", () => {
 		vi.unstubAllGlobals();
 	});
 
-	it("renders the frontend-only chat shell with an initial pet message", () => {
+	it("renders the frontend-only chat shell with an empty new conversation", () => {
 		const root = document.createElement("div");
 
 		mountPetChatApp(root);
@@ -35,7 +35,9 @@ describe("pet-chat-app", () => {
 		expect(root.querySelector("[data-chat-status]")?.textContent).toContain(
 			"本地模拟",
 		);
-		expect(root.querySelector("[data-chat-empty-note]")).toBeNull();
+		expect(root.querySelector("[data-chat-empty-note]")?.textContent).toContain(
+			"和当前桌宠聊点什么。",
+		);
 		expect(root.querySelector("[data-chat-header-summary]")?.textContent).toContain(
 			"本地模拟 · 仅文本聊天",
 		);
@@ -48,8 +50,8 @@ describe("pet-chat-app", () => {
 		expect(
 			root.querySelector("[data-chat-messages]")?.getAttribute("role"),
 		).toBe("log");
-		expect(root.querySelectorAll("[data-chat-message]")).toHaveLength(1);
-		expect(root.textContent).toContain("你好呀，我在这里。");
+		expect(root.querySelectorAll("[data-chat-message]")).toHaveLength(0);
+		expect(root.textContent).not.toContain("你好呀，我在这里。");
 	});
 
 	it("renders a chat history rail with new conversation and current session affordances", () => {
@@ -143,7 +145,9 @@ describe("pet-chat-app", () => {
 		root.querySelector<HTMLButtonElement>("[data-chat-new-session]")?.click();
 
 		const activeMessages = root.querySelector("[data-chat-messages]");
-		expect(activeMessages?.textContent).toContain("你好呀，我在这里。");
+		expect(root.querySelector("[data-chat-empty-note]")?.textContent).toContain(
+			"和当前桌宠聊点什么。",
+		);
 		expect(activeMessages?.textContent).not.toContain("今天一起工作吗？");
 		expect(root.querySelectorAll("[data-chat-session-row]")).toHaveLength(2);
 		expect(
@@ -423,26 +427,19 @@ describe("pet-chat-app", () => {
 			})),
 		).toEqual([
 			{
-				role: "assistant",
-				content:
-					"你好呀，我在这里。现在还是前端预览模式，但我已经准备好陪你聊天了。",
-				includeInAiHistory: false,
-				parentId: undefined,
-			},
-			{
 				role: "user",
 				content: "今天一起工作吗？",
 				includeInAiHistory: true,
-				parentId: "message-1",
+				parentId: undefined,
 			},
 			{
 				role: "assistant",
 				content: "我听到啦。等接上模型后，我就能更认真地陪你聊天了。",
 				includeInAiHistory: true,
-				parentId: "message-2",
+				parentId: "message-1",
 			},
 		]);
-		expect(snapshot.sessions[0]?.currentMessageId).toBe("message-3");
+		expect(snapshot.sessions[0]?.currentMessageId).toBe("message-2");
 	});
 
 	it("renames a conversation title without changing its messages", () => {
@@ -735,8 +732,8 @@ describe("pet-chat-app", () => {
 		expect(snapshot.sessions[0]?.id).not.toBe("session-1");
 		expect(snapshot.sessions[0]?.title).toBe("未命名会话");
 		expect(root.querySelectorAll("[data-chat-session-row]")).toHaveLength(1);
-		expect(root.querySelector("[data-chat-messages]")?.textContent).toContain(
-			"你好呀，我在这里。",
+		expect(root.querySelector("[data-chat-empty-note]")?.textContent).toContain(
+			"和当前桌宠聊点什么。",
 		);
 		expect(root.querySelector("[data-chat-messages]")?.textContent).not.toContain(
 			"最后一段对话",
@@ -827,7 +824,7 @@ describe("pet-chat-app", () => {
 		expect(root.querySelector("[data-chat-suggestion]")).toBeNull();
 		expect(input.value).toBe("");
 		expect(send.disabled).toBe(true);
-		expect(root.querySelectorAll("[data-chat-message]")).toHaveLength(1);
+		expect(root.querySelectorAll("[data-chat-message]")).toHaveLength(0);
 	});
 
 	it("keeps send disabled for blank input and enables it for text", () => {
@@ -1111,37 +1108,30 @@ describe("pet-chat-app", () => {
 		}))).toEqual([
 			{
 				id: "message-1",
-				role: "assistant",
-				content:
-					"你好呀，我在这里。现在还是前端预览模式，但我已经准备好陪你聊天了。",
+				role: "user",
+				content: "旧问题",
 				parentId: undefined,
 			},
 			{
 				id: "message-2",
-				role: "user",
-				content: "旧问题",
+				role: "assistant",
+				content: "旧回复",
 				parentId: "message-1",
 			},
 			{
 				id: "message-3",
-				role: "assistant",
-				content: "旧回复",
-				parentId: "message-2",
+				role: "user",
+				content: "新问题",
+				parentId: undefined,
 			},
 			{
 				id: "message-4",
-				role: "user",
-				content: "新问题",
-				parentId: "message-1",
-			},
-			{
-				id: "message-5",
 				role: "assistant",
 				content: "新回复",
-				parentId: "message-4",
+				parentId: "message-3",
 			},
 		]);
-		expect(snapshot.sessions[0]?.currentMessageId).toBe("message-5");
+		expect(snapshot.sessions[0]?.currentMessageId).toBe("message-4");
 		expect(root.querySelector("[data-chat-branch-switcher]")?.textContent).toContain(
 			"2 / 2",
 		);
@@ -1152,7 +1142,7 @@ describe("pet-chat-app", () => {
 		expect(root.querySelector("[data-chat-messages]")?.textContent).toContain("旧回复");
 		expect(root.querySelector("[data-chat-messages]")?.textContent).not.toContain("新问题");
 		expect(chatHistoryStore.getSnapshot().sessions[0]?.currentMessageId).toBe(
-			"message-3",
+			"message-2",
 		);
 	});
 
@@ -1214,15 +1204,9 @@ describe("pet-chat-app", () => {
 			content: message.content,
 			parentId: message.parentId,
 		}))).toEqual([
-			{
-				role: "assistant",
-				content:
-					"你好呀，我在这里。现在还是前端预览模式，但我已经准备好陪你聊天了。",
-				parentId: undefined,
-			},
-			{ role: "user", content: "再说一次", parentId: "message-1" },
-			{ role: "assistant", content: "第一版回复", parentId: "message-2" },
-			{ role: "assistant", content: "第二版回复", parentId: "message-2" },
+			{ role: "user", content: "再说一次", parentId: undefined },
+			{ role: "assistant", content: "第一版回复", parentId: "message-1" },
+			{ role: "assistant", content: "第二版回复", parentId: "message-1" },
 		]);
 		expect(root.querySelector("[data-chat-branch-switcher]")?.textContent).toContain(
 			"2 / 2",
@@ -1290,7 +1274,7 @@ describe("pet-chat-app", () => {
 		});
 
 		expect(root.textContent).toContain("当然可以。");
-		expect(root.querySelectorAll("[data-chat-message]")).toHaveLength(3);
+		expect(root.querySelectorAll("[data-chat-message]")).toHaveLength(2);
 		expect(root.querySelector("[data-chat-runtime-status]")?.textContent).toContain(
 			"收到情绪建议",
 		);
@@ -1370,7 +1354,7 @@ describe("pet-chat-app", () => {
 		});
 
 		expect(root.textContent).toContain("当然可以。");
-		expect(root.querySelectorAll("[data-chat-message]")).toHaveLength(3);
+		expect(root.querySelectorAll("[data-chat-message]")).toHaveLength(2);
 		expect(root.querySelector("[data-chat-runtime-status]")?.textContent).toContain(
 			"收到动作建议",
 		);
@@ -1684,7 +1668,7 @@ describe("pet-chat-app", () => {
 				bubbles: true,
 			}),
 		);
-		expect(root.querySelectorAll("[data-chat-message]")).toHaveLength(1);
+		expect(root.querySelectorAll("[data-chat-message]")).toHaveLength(0);
 
 		input.dispatchEvent(
 			new KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
