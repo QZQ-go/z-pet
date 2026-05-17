@@ -668,6 +668,56 @@ function getAnimationDurationMs(animationPattern: RegExp): number {
       /background:\s*var\(--pet-console-accent\);/,
       /color:\s*#fff;/,
     ]);
+    expectRuleContains('.pet-chat-message__stack', [
+      /display:\s*grid;/,
+      /gap:\s*6px;/,
+      /min-width:\s*0;/,
+    ]);
+    expectRuleContains('.pet-chat-message--error .pet-chat-message__bubble', [
+      /border-color:\s*rgba\(207,\s*45,\s*86,\s*0\.18\);/,
+      /background:\s*rgba\(207,\s*45,\s*86,\s*0\.08\);/,
+    ]);
+    expectRuleContains('.pet-chat-message__content', [
+      /display:\s*grid;/,
+      /gap:\s*8px;/,
+    ]);
+    expectRuleContains('.pet-chat-code-block pre', [
+      /max-width:\s*min\(560px,\s*68vw\);/,
+      /overflow:\s*auto;/,
+      /border-radius:\s*8px;/,
+      /background:\s*#1d1d1f;/,
+    ]);
+    expectRuleContains('.pet-chat-message__actions', [
+      /display:\s*inline-flex;/,
+      /gap:\s*6px;/,
+      /opacity:\s*0;/,
+      /pointer-events:\s*none;/,
+    ]);
+    expectRuleContains('.pet-chat-message:hover .pet-chat-message__actions,\n.pet-chat-message:focus-within .pet-chat-message__actions', [
+      /opacity:\s*1;/,
+      /pointer-events:\s*auto;/,
+    ]);
+    expectRuleContains('.pet-chat-code-block__copy,\n.pet-chat-message__action', [
+      /border-radius:\s*999px;/,
+      /font-size:\s*11px;/,
+      /font-weight:\s*600;/,
+    ]);
+    expectRuleContains('.pet-chat-message__branches', [
+      /display:\s*inline-flex;/,
+      /align-items:\s*center;/,
+      /gap:\s*6px;/,
+      /font-size:\s*11px;/,
+    ]);
+    expectRuleContains('.pet-chat-message__branch', [
+      /width:\s*24px;/,
+      /height:\s*24px;/,
+      /border-radius:\s*999px;/,
+      /cursor:\s*pointer;/,
+    ]);
+    expectRuleContains('.pet-chat-message__branch:disabled', [
+      /cursor:\s*default;/,
+      /opacity:\s*0\.38;/,
+    ]);
     expectRuleContains('.pet-chat-composer__dock', [
       /display:\s*grid;/,
       /grid-template-columns:\s*minmax\(0,\s*1fr\)\s+auto;/,

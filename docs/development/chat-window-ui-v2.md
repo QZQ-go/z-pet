@@ -8,6 +8,8 @@
 ## 进度记录
 
 - 2026-05-17：完成 Wave 1 主体实现。聊天窗口已升级为更稳定的三层结构：左侧会话搜索与摘要、顶部当前桌宠上下文、连接 / 能力 / 状态条、消息区和带能力提示的 composer；同时补充窄窗口样式规则。验证通过 `npm test` 与 `npm run build`。
+- 2026-05-17：完成 Wave 2 主体实现。消息区新增低噪音 hover/focus 操作栏，支持复制消息、复制代码块、用户消息线性编辑后重发、assistant 重新生成和可恢复失败重试；补充基础安全 Markdown 渲染（段落、列表、inline code、fenced code block），错误消息继续保持 `includeInAiHistory: false`。验证通过 `npx vitest run src/chat/pet-chat-app.test.ts src/chat/pet-chat-bootstrap.test.ts src/chat/pet-chat-history-store.test.ts src/styles.test.ts` 与 `npm run build`。
+- 2026-05-17：完成 Wave 3 主体实现。聊天 UI 现在从 `currentMessageId` 派生当前可见链路，`childrenIds` 仅在运行时由 `parentId` 计算；编辑历史 user 消息、assistant 重新生成和失败重试会保留旧分支并切换到新分支，存在 sibling 分支时显示轻量切换控件。验证通过 `npx vitest run src/chat/pet-chat-app.test.ts src/chat/pet-chat-bootstrap.test.ts src/chat/pet-chat-history-store.test.ts src/styles.test.ts` 与 `npm run build`。
 
 ## 背景
 

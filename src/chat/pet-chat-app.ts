@@ -11,6 +11,7 @@ interface PetChatMessage {
   includeInAiHistory: boolean;
   createdAt: number;
   parentId?: string;
+  errorKind?: AiChatErrorKind;
 }
 
 interface PetChatSession {
@@ -19,6 +20,7 @@ interface PetChatSession {
 	messages: PetChatMessage[];
 	createdAt: number;
 	updatedAt: number;
+	currentMessageId?: string;
 }
 
 export interface PetChatResponderInput {
@@ -48,6 +50,10 @@ const ERROR_MESSAGES: Record<AiChatErrorKind, string> = {
   unknown: 'AI 聊天遇到未知问题，请稍后再试。',
 };
 
+function isAiChatErrorKind(value: string | undefined): value is AiChatErrorKind {
+  return Boolean(value && value in ERROR_MESSAGES);
+}
+
 function escapeHtml(value: string): string {
   return value
     .replace(/&/g, '&amp;')
@@ -57,11 +63,132 @@ function escapeHtml(value: string): string {
     .replace(/'/g, '&#39;');
 }
 
-function renderMessage(message: PetChatMessage): string {
+function renderInlineMarkdown(value: string): string {
+  return escapeHtml(value).replace(/`([^`]+)`/g, '<code>$1</code>');
+}
+
+function renderMarkdownBlock(text: string): string {
+  const lines = text.split(/\r?\n/);
+  const blocks: string[] = [];
+  let paragraphLines: string[] = [];
+  let listItems: string[] = [];
+  let codeLines: string[] = [];
+  let isInCodeBlock = false;
+
+  function flushParagraph(): void {
+    if (paragraphLines.length === 0) {
+      return;
+    }
+
+    blocks.push(`<p>${renderInlineMarkdown(paragraphLines.join(' '))}</p>`);
+    paragraphLines = [];
+  }
+
+  function flushList(): void {
+    if (listItems.length === 0) {
+      return;
+    }
+
+    blocks.push(`<ul>${listItems.map((item) => `<li>${renderInlineMarkdown(item)}</li>`).join('')}</ul>`);
+    listItems = [];
+  }
+
+  function flushCodeBlock(): void {
+    const code = codeLines.join('\n');
+    blocks.push(`<div class="pet-chat-code-block"><button class="pet-chat-code-block__copy" data-chat-copy-code type="button" data-chat-copy-text="${escapeHtml(code)}">复制代码</button><pre><code>${escapeHtml(code)}</code></pre></div>`);
+    codeLines = [];
+  }
+
+  for (const line of lines) {
+    if (line.trim().startsWith('```')) {
+      if (isInCodeBlock) {
+        flushCodeBlock();
+        isInCodeBlock = false;
+      } else {
+        flushParagraph();
+        flushList();
+        isInCodeBlock = true;
+      }
+      continue;
+    }
+
+    if (isInCodeBlock) {
+      codeLines.push(line);
+      continue;
+    }
+
+    if (!line.trim()) {
+      flushParagraph();
+      flushList();
+      continue;
+    }
+
+    const listMatch = line.match(/^\s*[-*]\s+(.+)$/);
+    if (listMatch) {
+      flushParagraph();
+      listItems.push(listMatch[1] ?? '');
+      continue;
+    }
+
+    flushList();
+    paragraphLines.push(line.trim());
+  }
+
+  if (isInCodeBlock) {
+    flushCodeBlock();
+  }
+  flushParagraph();
+  flushList();
+
+  return blocks.join('');
+}
+
+function getMessageActionLabel(message: PetChatMessage): string {
+  if (message.role === 'user') {
+    return '编辑消息';
+  }
+
+  if (message.errorKind) {
+    return '重试';
+  }
+
+  return message.includeInAiHistory ? '重新生成' : '复制消息';
+}
+
+interface PetChatBranchState {
+  branchIndex: number;
+  branchCount: number;
+}
+
+function renderMessage(message: PetChatMessage, branchState?: PetChatBranchState): string {
+  const escapedMessageId = escapeHtml(message.id);
+  const actionButton = message.role === 'user'
+    ? `<button class="pet-chat-message__action" data-chat-edit-message data-chat-message-id="${escapedMessageId}" type="button">编辑</button>`
+    : message.errorKind
+      ? `<button class="pet-chat-message__action" data-chat-retry-message data-chat-message-id="${escapedMessageId}" type="button">重试</button>`
+      : message.includeInAiHistory
+        ? `<button class="pet-chat-message__action" data-chat-regenerate-message data-chat-message-id="${escapedMessageId}" type="button">重新生成</button>`
+        : '';
+
   return `
-    <article class="pet-chat-message pet-chat-message--${message.role}" data-chat-message="${message.role}" data-chat-message-id="${message.id}">
+    <article class="pet-chat-message pet-chat-message--${message.role}${message.errorKind ? ' pet-chat-message--error' : ''}" data-chat-message="${message.role}" data-chat-message-id="${escapedMessageId}"${message.errorKind ? ` data-chat-message-error="${escapeHtml(message.errorKind)}"` : ''}>
       <div class="pet-chat-message__avatar" aria-hidden="true">${message.role === 'pet' ? '宠' : '你'}</div>
-      <div class="pet-chat-message__bubble">${escapeHtml(message.text).replace(/\n/g, '<br />')}</div>
+      <div class="pet-chat-message__stack">
+        <div class="pet-chat-message__bubble">
+          <div class="pet-chat-message__content">${renderMarkdownBlock(message.text)}</div>
+        </div>
+        <div class="pet-chat-message__actions" aria-label="${escapeHtml(getMessageActionLabel(message))}">
+          <button class="pet-chat-message__action" data-chat-copy-message data-chat-message-id="${escapedMessageId}" type="button">复制</button>
+          ${actionButton}
+        </div>
+        ${branchState && branchState.branchCount > 1 ? `
+          <div class="pet-chat-message__branches" data-chat-branch-switcher data-chat-message-id="${escapedMessageId}">
+            <button class="pet-chat-message__branch" data-chat-branch-previous data-chat-message-id="${escapedMessageId}" type="button"${branchState.branchIndex <= 0 ? ' disabled' : ''} aria-label="上一条分支">‹</button>
+            <span>${branchState.branchIndex + 1} / ${branchState.branchCount}</span>
+            <button class="pet-chat-message__branch" data-chat-branch-next data-chat-message-id="${escapedMessageId}" type="button"${branchState.branchIndex >= branchState.branchCount - 1 ? ' disabled' : ''} aria-label="下一条分支">›</button>
+          </div>
+        ` : ''}
+      </div>
     </article>
   `.trim();
 }
@@ -121,6 +248,7 @@ function hydrateSession(session: PetChatHistorySession): PetChatSession {
 		title: session.title,
 		createdAt: fromPersistedDate(session.createdAt),
 		updatedAt: fromPersistedDate(session.updatedAt),
+		currentMessageId: session.currentMessageId,
 		messages: session.messages.map((message) => ({
       id: message.id,
       role: message.role === 'user' ? 'user' : 'pet',
@@ -128,6 +256,7 @@ function hydrateSession(session: PetChatHistorySession): PetChatSession {
       includeInAiHistory: message.includeInAiHistory,
       createdAt: fromPersistedDate(message.createdAt),
       parentId: message.parentId,
+      errorKind: isAiChatErrorKind(message.metadata?.errorCode) ? message.metadata.errorCode : undefined,
     })),
   };
 }
@@ -322,6 +451,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 	let deleteSessionId: string | undefined;
 	let activeSessionId = '';
 	let draftText = '';
+	let editingMessageId: string | undefined;
 	let sessionSearchQuery = '';
   const respond = options.respond;
   const chatHistoryStore = options.chatHistoryStore;
@@ -358,7 +488,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
         title: getPersistedSessionTitle(session),
         createdAt: toPersistedDate(session.createdAt),
         updatedAt: toPersistedDate(session.updatedAt),
-        currentMessageId: session.messages[session.messages.length - 1]?.id,
+        currentMessageId: getCurrentMessageId(session),
         messages: session.messages.map((message) => ({
           id: message.id,
           role: message.role === 'user' ? 'user' : 'assistant',
@@ -366,6 +496,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
           createdAt: toPersistedDate(message.createdAt),
           parentId: message.parentId,
           includeInAiHistory: message.includeInAiHistory,
+          metadata: message.errorKind ? { errorCode: message.errorKind } : undefined,
         })),
       })),
     });
@@ -384,6 +515,64 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
     return message;
   }
 
+  function getChildrenByParentId(messages: readonly PetChatMessage[]): Map<string, PetChatMessage[]> {
+    const childrenByParentId = new Map<string, PetChatMessage[]>();
+
+    for (const message of messages) {
+      if (!message.parentId) {
+        continue;
+      }
+
+      const siblings = childrenByParentId.get(message.parentId) ?? [];
+      siblings.push(message);
+      childrenByParentId.set(message.parentId, siblings);
+    }
+
+    for (const siblings of childrenByParentId.values()) {
+      siblings.sort((left, right) => left.createdAt - right.createdAt || left.id.localeCompare(right.id));
+    }
+
+    return childrenByParentId;
+  }
+
+  function getCurrentMessageId(session: PetChatSession): string | undefined {
+    if (session.currentMessageId && session.messages.some((message) => message.id === session.currentMessageId)) {
+      return session.currentMessageId;
+    }
+
+    return session.messages[session.messages.length - 1]?.id;
+  }
+
+  function getVisibleMessages(session: PetChatSession): PetChatMessage[] {
+    const messageById = new Map(session.messages.map((message) => [message.id, message]));
+    const currentMessageId = getCurrentMessageId(session);
+    const chain: PetChatMessage[] = [];
+    let currentMessage = currentMessageId ? messageById.get(currentMessageId) : undefined;
+    const visitedIds = new Set<string>();
+
+    while (currentMessage && !visitedIds.has(currentMessage.id)) {
+      chain.push(currentMessage);
+      visitedIds.add(currentMessage.id);
+      currentMessage = currentMessage.parentId ? messageById.get(currentMessage.parentId) : undefined;
+    }
+
+    return chain.reverse();
+  }
+
+  function getBranchState(message: PetChatMessage, childrenByParentId: Map<string, PetChatMessage[]>): PetChatBranchState | undefined {
+    if (!message.parentId) {
+      return undefined;
+    }
+
+    const siblings = childrenByParentId.get(message.parentId) ?? [];
+    if (siblings.length <= 1) {
+      return undefined;
+    }
+
+    const branchIndex = siblings.findIndex((candidate) => candidate.id === message.id);
+    return branchIndex >= 0 ? { branchIndex, branchCount: siblings.length } : undefined;
+  }
+
   function createSession(): PetChatSession {
     const now = Date.now();
     const session: PetChatSession = {
@@ -392,6 +581,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
       createdAt: now,
       updatedAt: now,
     };
+    session.currentMessageId = session.messages[session.messages.length - 1]?.id;
 
     return session;
   }
@@ -442,10 +632,14 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 		const deleteSession = getSessionById(deleteSessionId);
 		const orderedSessions = getOrderedSessions();
 		const visibleSessions = getVisibleOrderedSessions();
+		const activeMessages = getVisibleMessages(activeSession);
+		const branchStateByMessageId = new Map(
+			activeMessages.map((message) => [message.id, getBranchState(message, getChildrenByParentId(activeSession.messages))]),
+		);
 		const routeCapability = respond ? '文本 + AI 动作' : '文本聊天';
 		const connectionSummary = respond ? 'AI Gateway 已连接 · 支持 AI 动作' : '本地模拟 · 文本聊天';
 		const statusText = isThinking ? '正在思考' : respond ? 'AI 连接' : '本地模拟';
-		const shouldShowIntro = activeSession.messages.length === 0;
+		const shouldShowIntro = activeMessages.length === 0;
 
 		root.innerHTML = `
       <main class="pet-chat-shell">
@@ -484,7 +678,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
             <span>${respond ? '已连接 AI Gateway；这里会展示模型的流式回复和可恢复错误。' : '当前还没有连接模型；这里先展示前端交互、思考状态和模板回复。'}</span>
           </section>` : ''}
           <section class="pet-chat-messages" data-chat-messages role="log" aria-label="聊天消息" aria-live="polite">
-            ${activeSession.messages.map(renderMessage).join('')}
+            ${activeMessages.map((message) => renderMessage(message, branchStateByMessageId.get(message.id))).join('')}
             ${isThinking ? '<article class="pet-chat-message pet-chat-message--pet" data-chat-typing><div class="pet-chat-message__avatar" aria-hidden="true">宠</div><div class="pet-chat-message__bubble pet-chat-message__bubble--typing">正在想怎么回答…</div></article>' : ''}
           </section>
           <form class="pet-chat-composer" data-chat-composer data-chat-composer-busy="${isThinking ? 'true' : 'false'}">
@@ -506,6 +700,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 
 		bindHistory();
 		bindDialogs();
+		bindMessageActions();
 		bindComposer();
 		scrollMessagesToLatest();
 	}
@@ -515,6 +710,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 		renameSessionId = undefined;
 		renameDraft = '';
 		deleteSessionId = undefined;
+		editingMessageId = undefined;
 	}
 
 	function openRenameDialog(sessionId: string): void {
@@ -726,8 +922,9 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
         text: SIMULATED_REPLY,
         includeInAiHistory: true,
         createdAt: Date.now(),
-        parentId: session.messages[session.messages.length - 1]?.id,
+        parentId: getCurrentMessageId(session),
       });
+      session.currentMessageId = session.messages[session.messages.length - 1]?.id;
       session.updatedAt = Date.now();
       persistSessions();
       render();
@@ -735,7 +932,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
   }
 
   function toAiMessages(session: PetChatSession): AiTextOnlyChatMessage[] {
-    return session.messages
+    return getVisibleMessages(session)
       .filter((message) => message.includeInAiHistory)
       .map((message) => ({
         role: message.role === 'user' ? 'user' : 'assistant',
@@ -750,12 +947,209 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
       text,
       includeInAiHistory,
       createdAt: Date.now(),
-      parentId: session.messages[session.messages.length - 1]?.id,
+      parentId: getCurrentMessageId(session),
     };
 
     session.messages.push(message);
+    session.currentMessageId = message.id;
     session.updatedAt = Date.now();
     return message;
+  }
+
+  function pushAssistantErrorMessage(session: PetChatSession, errorKind: AiChatErrorKind): PetChatMessage {
+    const message = pushAssistantMessage(session, ERROR_MESSAGES[errorKind], false);
+    message.errorKind = errorKind;
+    return message;
+  }
+
+  function findMessageIndex(session: PetChatSession, messageId: string | undefined): number {
+    return messageId ? session.messages.findIndex((message) => message.id === messageId) : -1;
+  }
+
+  function setCurrentBranchFromMessage(session: PetChatSession, messageId: string): void {
+    const childrenByParentId = getChildrenByParentId(session.messages);
+    let currentMessageId = messageId;
+
+    while (true) {
+      const children = childrenByParentId.get(currentMessageId) ?? [];
+      if (children.length === 0) {
+        break;
+      }
+
+      currentMessageId = children[children.length - 1]?.id ?? currentMessageId;
+    }
+
+    session.currentMessageId = currentMessageId;
+    session.updatedAt = Date.now();
+  }
+
+  function switchSiblingBranch(messageId: string, direction: -1 | 1): void {
+    if (thinkingSessionId) {
+      return;
+    }
+
+    const session = getActiveSession();
+    const message = session.messages.find((candidate) => candidate.id === messageId);
+    if (!message?.parentId) {
+      return;
+    }
+
+    const siblings = getChildrenByParentId(session.messages).get(message.parentId) ?? [];
+    const currentIndex = siblings.findIndex((candidate) => candidate.id === message.id);
+    const nextSibling = siblings[currentIndex + direction];
+    if (!nextSibling) {
+      return;
+    }
+
+    setCurrentBranchFromMessage(session, nextSibling.id);
+    persistSessions();
+    render();
+  }
+
+  function copyTextToClipboard(text: string): void {
+    const clipboard = navigator.clipboard;
+    if (!clipboard?.writeText) {
+      return;
+    }
+
+    void clipboard.writeText(text);
+  }
+
+  function startReplyForSession(session: PetChatSession): void {
+    thinkingSessionId = session.id;
+    persistSessions();
+    render();
+
+    if (respond) {
+      void queueAiReply(session.id);
+      return;
+    }
+
+    queueSimulatedReply(session.id);
+  }
+
+  function retryFromMessage(messageId: string): void {
+    if (thinkingSessionId) {
+      return;
+    }
+
+    const session = getActiveSession();
+    const index = findMessageIndex(session, messageId);
+    if (index < 0) {
+      return;
+    }
+
+    const message = session.messages[index];
+    if (!message || message.role !== 'pet') {
+      return;
+    }
+
+    session.currentMessageId = message.parentId;
+    session.updatedAt = Date.now();
+    startReplyForSession(session);
+  }
+
+  function regenerateFromMessage(messageId: string): void {
+    if (thinkingSessionId) {
+      return;
+    }
+
+    const session = getActiveSession();
+    const index = findMessageIndex(session, messageId);
+    if (index < 0) {
+      return;
+    }
+
+    const message = session.messages[index];
+    if (!message || message.role !== 'pet' || message.errorKind) {
+      return;
+    }
+
+    session.currentMessageId = message.parentId;
+    session.updatedAt = Date.now();
+    startReplyForSession(session);
+  }
+
+  function startEditingMessage(messageId: string): void {
+    if (thinkingSessionId) {
+      return;
+    }
+
+    const session = getActiveSession();
+    const message = session.messages.find((candidate) => candidate.id === messageId);
+    if (!message || message.role !== 'user') {
+      return;
+    }
+
+    editingMessageId = message.id;
+    draftText = message.text;
+    render();
+    const input = root.querySelector<HTMLTextAreaElement>('[data-chat-input]');
+    input?.focus();
+    input?.setSelectionRange(input.value.length, input.value.length);
+  }
+
+  function bindMessageActions(): void {
+    root.querySelectorAll<HTMLButtonElement>('[data-chat-copy-message]').forEach((button) => {
+      button.addEventListener('click', () => {
+        const session = getActiveSession();
+        const message = session.messages.find((candidate) => candidate.id === button.dataset.chatMessageId);
+        if (message) {
+          copyTextToClipboard(message.text);
+        }
+      });
+    });
+
+    root.querySelectorAll<HTMLButtonElement>('[data-chat-copy-code]').forEach((button) => {
+      button.addEventListener('click', () => {
+        copyTextToClipboard(button.dataset.chatCopyText ?? '');
+      });
+    });
+
+    root.querySelectorAll<HTMLButtonElement>('[data-chat-edit-message]').forEach((button) => {
+      button.addEventListener('click', () => {
+        const messageId = button.dataset.chatMessageId;
+        if (messageId) {
+          startEditingMessage(messageId);
+        }
+      });
+    });
+
+    root.querySelectorAll<HTMLButtonElement>('[data-chat-regenerate-message]').forEach((button) => {
+      button.addEventListener('click', () => {
+        const messageId = button.dataset.chatMessageId;
+        if (messageId) {
+          regenerateFromMessage(messageId);
+        }
+      });
+    });
+
+    root.querySelectorAll<HTMLButtonElement>('[data-chat-retry-message]').forEach((button) => {
+      button.addEventListener('click', () => {
+        const messageId = button.dataset.chatMessageId;
+        if (messageId) {
+          retryFromMessage(messageId);
+        }
+      });
+    });
+
+    root.querySelectorAll<HTMLButtonElement>('[data-chat-branch-previous]').forEach((button) => {
+      button.addEventListener('click', () => {
+        const messageId = button.dataset.chatMessageId;
+        if (messageId) {
+          switchSiblingBranch(messageId, -1);
+        }
+      });
+    });
+
+    root.querySelectorAll<HTMLButtonElement>('[data-chat-branch-next]').forEach((button) => {
+      button.addEventListener('click', () => {
+        const messageId = button.dataset.chatMessageId;
+        if (messageId) {
+          switchSiblingBranch(messageId, 1);
+        }
+      });
+    });
   }
 
   async function queueAiReply(sessionId: string): Promise<void> {
@@ -783,7 +1177,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 
         if (event.type === 'chat-failed') {
           thinkingSessionId = undefined;
-          pushAssistantMessage(session, ERROR_MESSAGES[event.error], false);
+          pushAssistantErrorMessage(session, event.error);
           persistSessions();
           render();
           return;
@@ -806,7 +1200,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
         }
       }
     } catch {
-      pushAssistantMessage(session, ERROR_MESSAGES['provider-unavailable'], false);
+      pushAssistantErrorMessage(session, 'provider-unavailable');
       persistSessions();
     }
 
@@ -822,28 +1216,49 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
     }
 
     const session = getActiveSession();
+    if (editingMessageId) {
+      const messageIndex = findMessageIndex(session, editingMessageId);
+      const message = session.messages[messageIndex];
+      if (!message || message.role !== 'user') {
+        editingMessageId = undefined;
+        draftText = text;
+        render();
+        return;
+      }
+
+      const editedMessage: PetChatMessage = {
+        id: createMessageId(),
+        role: 'user',
+        text,
+        includeInAiHistory: true,
+        createdAt: Date.now(),
+        parentId: message.parentId,
+      };
+      session.messages.push(editedMessage);
+      session.currentMessageId = editedMessage.id;
+      session.updatedAt = Date.now();
+      editingMessageId = undefined;
+      draftText = '';
+      input.value = '';
+      root.querySelector<HTMLButtonElement>('[data-chat-send]')?.setAttribute('disabled', '');
+      startReplyForSession(session);
+      return;
+    }
+
     session.messages.push({
       id: createMessageId(),
       role: 'user',
       text,
       includeInAiHistory: true,
       createdAt: Date.now(),
-      parentId: session.messages[session.messages.length - 1]?.id,
+      parentId: getCurrentMessageId(session),
     });
+    session.currentMessageId = session.messages[session.messages.length - 1]?.id;
     session.updatedAt = Date.now();
-    thinkingSessionId = session.id;
     draftText = '';
     input.value = '';
     root.querySelector<HTMLButtonElement>('[data-chat-send]')?.setAttribute('disabled', '');
-    persistSessions();
-    render();
-
-    if (respond) {
-      void queueAiReply(session.id);
-      return;
-    }
-
-    queueSimulatedReply(session.id);
+    startReplyForSession(session);
   }
 
   function bindComposer(): void {
