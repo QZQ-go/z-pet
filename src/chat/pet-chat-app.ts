@@ -133,16 +133,6 @@ function getIdleRuntimeStatus({
   };
 }
 
-function renderRuntimeStatus(status: PetChatRuntimeStatus): string {
-  return `
-    <section class="pet-chat-runtime-status pet-chat-runtime-status--${status.kind}" data-chat-runtime-status data-chat-runtime-status-state="${status.kind}" aria-live="polite">
-      <span class="pet-chat-runtime-status__dot" aria-hidden="true"></span>
-      <span class="pet-chat-runtime-status__label">${escapeHtml(status.label)}</span>
-      <span class="pet-chat-runtime-status__detail">${escapeHtml(status.detail)}</span>
-    </section>
-  `.trim();
-}
-
 function isAiChatErrorKind(value: string | undefined): value is AiChatErrorKind {
   return Boolean(value && value in ERROR_MESSAGES);
 }
@@ -771,11 +761,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
                 <p class="pet-chat-header__summary" data-chat-header-summary>${connectionSummary}</p>
               </div>
             </div>
-            <div class="pet-chat-header__meta">
-              <span class="pet-chat-status" data-chat-status data-chat-status-state="${runtimeStatus.kind}"><span class="pet-chat-status__dot" aria-hidden="true"></span><span data-chat-companion-state>${escapeHtml(runtimeStatus.label)}</span></span>
-            </div>
           </header>
-          ${renderRuntimeStatus(runtimeStatus)}
           ${shouldShowIntro ? `<section class="pet-chat-intro" data-chat-empty-note>
             <strong>和当前桌宠聊点什么。</strong>
             <span>${respond ? '已连接 AI Gateway；这里会展示模型的流式回复和可恢复错误。' : '当前还没有连接模型；这里先展示前端交互、思考状态和模板回复。'}</span>
@@ -791,10 +777,6 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
               <div class="pet-chat-composer__toolbar" data-chat-composer-toolbar>
                 <div class="pet-chat-composer__tools">
                   <button class="pet-chat-composer__icon-button" data-chat-attach type="button" disabled aria-label="添加附件">+</button>
-                  <span class="pet-chat-composer__status" data-chat-composer-status data-chat-composer-capability>
-                    <span class="pet-chat-composer__status-dot" aria-hidden="true"></span>
-                    ${escapeHtml(runtimeStatus.label)}
-                  </span>
                 </div>
                 <div class="pet-chat-composer__routing" aria-label="当前聊天链路">
                   <span class="pet-chat-composer__route-chip">${respond ? 'AI Gateway' : '本地模拟'}</span>
@@ -807,11 +789,6 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
                   </button>
                 </div>
               </div>
-            </div>
-            <div class="pet-chat-composer__context" data-chat-composer-context>
-              <span>当前桌宠</span>
-              <span>${connectionSummary}</span>
-              <span>${respond ? 'Enter 发送，Shift+Enter 换行' : '前端模拟，不会发送到模型'}</span>
             </div>
           </form>
         </section>
