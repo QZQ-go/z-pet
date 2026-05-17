@@ -741,15 +741,34 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
             ${isThinking ? '<article class="pet-chat-message pet-chat-message--pet" data-chat-typing><div class="pet-chat-message__avatar" aria-hidden="true">宠</div><div class="pet-chat-message__bubble pet-chat-message__bubble--typing">正在想怎么回答…</div></article>' : ''}
           </section>
           <form class="pet-chat-composer" data-chat-composer data-chat-composer-busy="${isThinking ? 'true' : 'false'}">
-            <div class="pet-chat-composer__topline">
+            <div class="pet-chat-composer__surface" data-chat-composer-surface>
               <label class="pet-chat-composer__label" for="pet-chat-input">输入消息</label>
-              <span data-chat-composer-capability>${respond && routeCapability === 'pet-actions' ? '当前模型可建议桌宠动作' : '当前连接仅支持文本聊天'}</span>
+              <textarea id="pet-chat-input" class="pet-chat-input" data-chat-input rows="3" placeholder="可向当前桌宠说任何事。输入 @ 提及设置或状态">${escapeHtml(draftText)}</textarea>
+              <div class="pet-chat-composer__toolbar" data-chat-composer-toolbar>
+                <div class="pet-chat-composer__tools">
+                  <button class="pet-chat-composer__icon-button" data-chat-attach type="button" disabled aria-label="添加附件">+</button>
+                  <span class="pet-chat-composer__mode" data-chat-composer-capability>
+                    <span class="pet-chat-composer__mode-mark" aria-hidden="true">!</span>
+                    ${respond && routeCapability === 'pet-actions' ? '文本与 AI 动作' : '仅文本聊天'}
+                  </span>
+                </div>
+                <div class="pet-chat-composer__routing" aria-label="当前聊天链路">
+                  <span class="pet-chat-composer__route-chip">${respond ? 'AI Gateway' : '本地模拟'}</span>
+                  <span class="pet-chat-composer__route-chip">${respond ? '当前模型' : '预览模式'}</span>
+                  <button class="pet-chat-send" data-chat-send type="submit" disabled aria-label="${isThinking ? '正在思考' : '发送消息'}">
+                    <svg class="pet-chat-send__icon" viewBox="0 0 20 20" width="18" height="18" aria-hidden="true" focusable="false">
+                      <path d="M10 15.5V4.8M5.8 9l4.2-4.2L14.2 9" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
+                    </svg>
+                    <span class="pet-chat-send__label">${isThinking ? '思考中' : '发送'}</span>
+                  </button>
+                </div>
+              </div>
             </div>
-            <div class="pet-chat-composer__dock">
-              <textarea id="pet-chat-input" class="pet-chat-input" data-chat-input rows="2" placeholder="和桌宠说点什么…">${escapeHtml(draftText)}</textarea>
-              <button class="pet-chat-send" data-chat-send type="submit" disabled>${isThinking ? '思考中' : '发送'}</button>
+            <div class="pet-chat-composer__context" data-chat-composer-context>
+              <span>当前桌宠</span>
+              <span>${connectionSummary}</span>
+              <span>${respond ? 'Enter 发送，Shift+Enter 换行' : '前端模拟，不会发送到模型'}</span>
             </div>
-            <p class="pet-chat-composer__hint">${respond ? '通过 AI Gateway 发送；按 Enter 发送，Shift+Enter 换行。' : '前端模拟，不会发送到模型。按 Enter 发送，Shift+Enter 换行。'}</p>
           </form>
         </section>
 		</main>

@@ -822,8 +822,17 @@ describe("pet-chat-app", () => {
 		}
 
 		expect(root.querySelector("[data-chat-suggestion]")).toBeNull();
+		expect(root.querySelector("[data-chat-composer-surface]")).not.toBeNull();
+		expect(root.querySelector("[data-chat-composer-toolbar]")).not.toBeNull();
+		expect(root.querySelector("[data-chat-composer-context]")?.textContent).toContain(
+			"当前桌宠",
+		);
+		expect(root.querySelector("[data-chat-attach]")?.getAttribute("aria-label")).toBe(
+			"添加附件",
+		);
 		expect(input.value).toBe("");
 		expect(send.disabled).toBe(true);
+		expect(send.getAttribute("aria-label")).toBe("发送消息");
 		expect(root.querySelectorAll("[data-chat-message]")).toHaveLength(0);
 	});
 
@@ -975,7 +984,7 @@ describe("pet-chat-app", () => {
 			"AI Gateway 已连接 · 仅文本聊天",
 		);
 		expect(root.querySelector("[data-chat-composer-capability]")?.textContent).toContain(
-			"当前连接仅支持文本聊天",
+			"仅文本聊天",
 		);
 		expect(root.querySelector("[data-chat-runtime-status]")?.textContent).toContain(
 			"不会触发桌宠表情或动作",

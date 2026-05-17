@@ -164,7 +164,7 @@ describe('pet chat bootstrap', () => {
 
     expect(root.querySelector('[data-chat-header-summary]')?.textContent).toContain('AI Gateway 已连接 · 仅文本聊天');
     expect(root.querySelector('[data-chat-runtime-status]')?.textContent).toContain('不会触发桌宠表情或动作');
-    expect(root.querySelector('[data-chat-composer-capability]')?.textContent).toContain('当前连接仅支持文本聊天');
+    expect(root.querySelector('[data-chat-composer-capability]')?.textContent).toContain('仅文本聊天');
   });
 
   it('derives text-only capability from the active AI route when settings are available', async () => {
