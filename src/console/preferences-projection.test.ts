@@ -26,6 +26,7 @@ describe("preferences-projection", () => {
 				schemaVersion: 1,
 				identity: {
 					name: "小纸",
+					avatarSrc: "data:image/png;base64,AVATAR",
 					species: "paper spirit",
 				},
 				soul: {
@@ -49,6 +50,7 @@ describe("preferences-projection", () => {
 
 		expect(projection.traitsDraft).toMatchObject({
 			name: "小纸",
+			avatarSrc: "data:image/png;base64,AVATAR",
 			identityBrief: "paper spirit",
 			soulPrompt: "温柔 80\n幽默 65\n与用户关系：写代码搭子\n说话风格：轻快\n口癖：收到\n回复长短：short",
 		});
@@ -62,6 +64,7 @@ describe("preferences-projection", () => {
 
 		expect(projection.traitsDraft).toMatchObject({
 			name: "猫娘小Z",
+			avatarSrc: expect.stringContaining("pet-xiaoz-avatar.webp"),
 			identityBrief:
 				"一只猫娘；主人的桌面陪伴小宠物，最喜欢主人了；银白双马尾、黑猫、蝴蝶结饰件、可爱的小短裙和皮鞋；",
 			soulPrompt: expect.stringContaining(

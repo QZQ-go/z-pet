@@ -1,4 +1,5 @@
 import {
+	createDefaultPetAiPersona,
 	type PetAiPersona,
 	sanitizePetAiPersona,
 } from "../ai/pet-ai-persona";
@@ -9,6 +10,7 @@ import { escapeHtml } from "./rendering";
 
 export interface PetTraitsDraft {
 	name: string;
+	avatarSrc: string;
 	identityBrief: string;
 	soulPrompt: string;
 	memorySummary: string;
@@ -30,6 +32,7 @@ export function createPetTraitsDraftFromPersona(
 ): PetTraitsDraft {
 	return {
 		name: aiPersona.identity.name,
+		avatarSrc: aiPersona.identity.avatarSrc ?? resolveDefaultPetTraitsAvatarSrc(),
 		identityBrief: createIdentityBrief(aiPersona),
 		soulPrompt: createSoulPrompt(aiPersona),
 		memorySummary: aiPersona.memorySummary ?? "",
@@ -44,6 +47,7 @@ export function createPetAiPersonaFromTraitsDraft(
 		...previousPersona,
 		identity: {
 			name: traitsDraft.name,
+			avatarSrc: traitsDraft.avatarSrc,
 			shortDescription: traitsDraft.identityBrief,
 		},
 		soul: {
@@ -62,6 +66,17 @@ export function resolvePetTraitsDisplayName(
 ): string {
 	const normalizedName = traitsDraft.name.trim();
 	return normalizedName.length > 0 ? normalizedName : "未命名桌宠";
+}
+
+export function resolveDefaultPetTraitsAvatarSrc(): string {
+	return createDefaultPetAiPersona().identity.avatarSrc ?? "";
+}
+
+export function resolvePetTraitsAvatarSrc(traitsDraft: PetTraitsDraft): string {
+	const normalizedAvatarSrc = traitsDraft.avatarSrc.trim();
+	return normalizedAvatarSrc.length > 0
+		? normalizedAvatarSrc
+		: resolveDefaultPetTraitsAvatarSrc();
 }
 
 export function resolvePetTraitsPreferencePreview(
@@ -95,10 +110,12 @@ export function renderPetTraitsPanel({
 	traitsDraft: PetTraitsDraft;
 }): string {
 	const escapedName = escapeHtml(traitsDraft.name);
+	const escapedAvatarSrc = escapeHtml(resolvePetTraitsAvatarSrc(traitsDraft));
 	const escapedIdentityBrief = escapeHtml(traitsDraft.identityBrief);
 	const escapedSoulPrompt = escapeHtml(traitsDraft.soulPrompt);
 	const escapedMemorySummary = escapeHtml(traitsDraft.memorySummary);
 	const displayName = escapeHtml(resolvePetTraitsDisplayName(traitsDraft));
+	const avatarAlt = `${displayName}头像`;
 	const identityDetail = escapeHtml(
 		resolvePetTraitsDetailValue(traitsDraft.identityBrief),
 	);
@@ -157,6 +174,12 @@ export function renderPetTraitsPanel({
 					</div>
 					<div class="pet-console-traits-read" data-traits-read>
 						<div class="pet-console-traits-read__row">
+							<span class="pet-console-traits-read__label">头像</span>
+							<div class="pet-console-traits-read__avatar">
+								<img data-traits-read-avatar src="${escapedAvatarSrc}" alt="${avatarAlt}" draggable="false" />
+							</div>
+						</div>
+						<div class="pet-console-traits-read__row">
 							<span class="pet-console-traits-read__label">名称</span>
 							<p class="pet-console-traits-read__value" data-traits-read-value="name">${displayName}</p>
 						</div>
@@ -174,6 +197,34 @@ export function renderPetTraitsPanel({
 						</div>
 					</div>
 					<div class="pet-console-traits-form" data-traits-form aria-label="桌宠属性表单" hidden>
+						<div class="pet-console-field pet-console-field--inline pet-console-traits-avatar-field">
+							<div class="pet-console-field__copy">
+								<span class="pet-console-field__title">头像</span>
+								<span class="pet-console-field__hint">保存到当前套组，图片必须是方形。</span>
+							</div>
+							<div class="pet-console-traits-avatar-editor">
+								<img
+									class="pet-console-traits-avatar-editor__preview"
+									data-traits-avatar-preview
+									src="${escapedAvatarSrc}"
+									alt="${avatarAlt}"
+									draggable="false"
+								/>
+								<div class="pet-console-traits-avatar-editor__controls">
+									<label class="pet-console-button pet-console-button--ghost" for="console-pet-traits-avatar">
+										上传头像
+										<input
+											id="console-pet-traits-avatar"
+											data-traits-setting="avatarSrc"
+											type="file"
+											accept="image/png,image/webp,image/jpeg"
+										/>
+									</label>
+									<button class="pet-console-button pet-console-button--ghost" type="button" data-traits-avatar-reset>恢复默认</button>
+									<p class="pet-console-traits-avatar-editor__status" data-traits-avatar-status aria-live="polite"></p>
+								</div>
+							</div>
+						</div>
 						<label class="pet-console-field pet-console-field--inline" for="console-pet-traits-name">
 							<div class="pet-console-field__copy">
 								<span class="pet-console-field__title">名称</span>

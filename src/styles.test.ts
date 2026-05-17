@@ -800,7 +800,11 @@ function getAnimationDurationMs(animationPattern: RegExp): number {
 		]);
 		expectRuleContains('.pet-console-traits-summary', [
 			/display:\s*grid;/,
-			/gap:\s*12px;/,
+			/gap:\s*8px;/,
+		]);
+		expectRuleContains('.pet-console-traits-read__avatar img,\n.pet-console-traits-avatar-editor__preview', [
+			/aspect-ratio:\s*1;/,
+			/object-fit:\s*cover;/,
 		]);
 		expectRuleContains('.pet-console-traits-summary__headline h3', [
 			/font-size:\s*26px;/,
@@ -839,6 +843,12 @@ function getAnimationDurationMs(animationPattern: RegExp): number {
 			/padding:\s*14px\s+16px;/,
 			/border-radius:\s*14px;/,
 		]);
+		expectRuleContains('.pet-console-traits-avatar-editor', [
+			/display:\s*grid;/,
+			/grid-template-columns:\s*96px\s+minmax\(0,\s*1fr\);/,
+			/align-items:\s*center;/,
+		]);
+		expect(styles).toMatch(/\.pet-console-traits-avatar-editor__preview\s*\{[\s\S]*width:\s*96px;/);
 		expectRuleContains('.pet-console-text-input,\n.pet-console-textarea,\n.pet-console-select', [
 			/box-sizing:\s*border-box;/,
 			/width:\s*100%;/,
@@ -982,7 +992,7 @@ function getAnimationDurationMs(animationPattern: RegExp): number {
   });
 
   it('pulls console action buttons toward the existing menu button language', () => {
-    expectRuleContains('.pet-console-button', [
+    expectRuleContains(/^\.pet-console-button/m, [
       /display:\s*inline-flex;/,
       /align-items:\s*center;/,
       /justify-content:\s*center;/,

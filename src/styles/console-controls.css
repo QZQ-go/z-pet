@@ -164,7 +164,7 @@
   box-shadow: 0 0 0 1px rgba(0, 113, 227, 0.2);
 }
 
-.pet-console-button--primary input[type="file"] {
+.pet-console-button input[type="file"] {
   position: absolute;
   inset: 0;
   opacity: 0;

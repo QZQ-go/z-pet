@@ -53,6 +53,12 @@ describe("traits-panel", () => {
 		expect(
 			root.querySelector(".pet-console-traits-form"),
 		).not.toBeNull();
+		expect(
+			root.querySelector('[data-traits-setting="avatarSrc"]'),
+		).not.toBeNull();
+		expect(
+			root.querySelector<HTMLImageElement>("[data-traits-avatar-preview]")?.src,
+		).toContain("pet-xiaoz-avatar.webp");
 		expect(root.querySelector<HTMLElement>("[data-traits-read]")?.hidden).toBe(
 			false,
 		);
@@ -119,6 +125,7 @@ describe("traits-panel", () => {
 		expect(savedPreferences.aiPersona).toMatchObject({
 			identity: {
 				name: "阿桃",
+				avatarSrc: expect.stringContaining("pet-xiaoz-avatar.webp"),
 				shortDescription: "一只桃子味的桌面陪伴者。",
 			},
 			soul: {
@@ -145,6 +152,118 @@ describe("traits-panel", () => {
 				'[data-traits-setting="name"]',
 			)?.value,
 		).toBe("阿桃");
+	});
+
+	it("saves uploaded square avatars and rejects non-square images", async () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		const imageDimensions = new Map<string, { width: number; height: number }>();
+
+		class MockFileReader {
+			result: string | ArrayBuffer | null = null;
+			private listeners = new Map<string, Array<() => void>>();
+
+			addEventListener(type: string, listener: () => void): void {
+				const existing = this.listeners.get(type) ?? [];
+				existing.push(listener);
+				this.listeners.set(type, existing);
+			}
+
+			readAsDataURL(file: File): void {
+				this.result =
+					file.name === "square.webp"
+						? "data:image/webp;base64,SQUARE"
+						: "data:image/webp;base64,WIDE";
+				for (const listener of this.listeners.get("load") ?? []) {
+					listener();
+				}
+			}
+		}
+
+		class MockImage {
+			naturalWidth = 0;
+			naturalHeight = 0;
+			width = 0;
+			height = 0;
+			private listeners = new Map<string, Array<() => void>>();
+
+			addEventListener(type: string, listener: () => void): void {
+				const existing = this.listeners.get(type) ?? [];
+				existing.push(listener);
+				this.listeners.set(type, existing);
+			}
+
+			set src(value: string) {
+				const dimensions = imageDimensions.get(value) ?? { width: 1, height: 1 };
+				this.naturalWidth = dimensions.width;
+				this.naturalHeight = dimensions.height;
+				this.width = dimensions.width;
+				this.height = dimensions.height;
+				queueMicrotask(() => {
+					for (const listener of this.listeners.get("load") ?? []) {
+						listener();
+					}
+				});
+			}
+		}
+
+		imageDimensions.set("data:image/webp;base64,SQUARE", {
+			width: 128,
+			height: 128,
+		});
+		imageDimensions.set("data:image/webp;base64,WIDE", {
+			width: 128,
+			height: 96,
+		});
+		vi.stubGlobal("FileReader", MockFileReader);
+		vi.stubGlobal("Image", MockImage);
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+
+		openTraitsPanel(root);
+		root.querySelector<HTMLButtonElement>('[data-traits-mode-action="edit"]')?.click();
+
+		const avatarInput = root.querySelector<HTMLInputElement>(
+			'[data-traits-setting="avatarSrc"]',
+		);
+
+		if (!avatarInput) {
+			throw new Error("Expected avatar upload input to mount");
+		}
+
+		Object.defineProperty(avatarInput, "files", {
+			value: [new File(["wide"], "wide.webp", { type: "image/webp" })],
+			configurable: true,
+		});
+		avatarInput.dispatchEvent(new Event("change", { bubbles: true }));
+		await new Promise((resolve) => setTimeout(resolve, 0));
+
+		expect(root.querySelector("[data-traits-avatar-status]")?.textContent).toBe(
+			"头像必须是方形图片。",
+		);
+		expect(loadPetPreferences(storage).aiPersona?.identity.avatarSrc).toContain(
+			"pet-xiaoz-avatar.webp",
+		);
+
+		Object.defineProperty(avatarInput, "files", {
+			value: [new File(["square"], "square.webp", { type: "image/webp" })],
+			configurable: true,
+		});
+		avatarInput.dispatchEvent(new Event("change", { bubbles: true }));
+		await new Promise((resolve) => setTimeout(resolve, 0));
+
+		expect(root.querySelector("[data-traits-avatar-status]")?.textContent).toBe(
+			"",
+		);
+		expect(loadPetPreferences(storage).aiPersona?.identity.avatarSrc).toBe(
+			"data:image/webp;base64,SQUARE",
+		);
+		expect(
+			root.querySelector<HTMLImageElement>("[data-traits-avatar-preview]")?.src,
+		).toBe("data:image/webp;base64,SQUARE");
 	});
 
 	it("folds existing sectioned AI persona data into compact editable text", () => {

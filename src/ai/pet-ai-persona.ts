@@ -1,7 +1,10 @@
+import petXiaozAvatarUrl from '../assets/pet-xiaoz-avatar.webp';
+
 export interface PetAiPersona {
   schemaVersion: 1;
   identity: {
     name: string;
+    avatarSrc?: string;
     species?: string;
     role?: string;
     shortDescription?: string;
@@ -26,6 +29,8 @@ export interface PetAiPersona {
 
 const MAX_SHORT_TEXT_LENGTH = 120;
 const MAX_LONG_TEXT_LENGTH = 600;
+const MAX_AVATAR_URL_LENGTH = 600;
+const MAX_AVATAR_DATA_URL_LENGTH = 1_500_000;
 const MAX_LIST_ITEMS = 6;
 const SECRET_PATTERN = /api[_-]?key|access[_-]?token|authorization|bearer\s+[a-z0-9._-]+|password\s*[:=]|secret\s*[:=]|token\s*[:=]|sk-[a-z0-9_-]{12,}|ghp_[a-z0-9_]{12,}|xox[baprs]-[a-z0-9-]{12,}|eyj[a-z0-9_-]+\.[a-z0-9_-]+\.[a-z0-9_-]+|-----begin\s+(?:rsa\s+)?private\s+key-----/iu;
 
@@ -34,6 +39,7 @@ export function createDefaultPetAiPersona(): PetAiPersona {
     schemaVersion: 1,
     identity: {
       name: '猫娘小Z',
+      avatarSrc: petXiaozAvatarUrl,
       shortDescription: '一只猫娘；主人的桌面陪伴小宠物，最喜欢主人了；银白双马尾、黑猫、蝴蝶结饰件、可爱的小短裙和皮鞋；',
     },
     soul: {
@@ -72,6 +78,7 @@ export function sanitizePetAiPersona(value: unknown): PetAiPersona {
     schemaVersion: 1,
     identity: {
       name: sanitizePersonaText(identity.name, MAX_SHORT_TEXT_LENGTH) ?? '',
+      avatarSrc: sanitizePersonaAvatarSrc(identity.avatarSrc),
       species: sanitizePersonaText(identity.species, MAX_SHORT_TEXT_LENGTH),
       role: sanitizePersonaText(identity.role, MAX_SHORT_TEXT_LENGTH),
       shortDescription: sanitizePersonaText(identity.shortDescription, MAX_LONG_TEXT_LENGTH),
@@ -194,6 +201,30 @@ function sanitizePersonaText(value: unknown, maxLength: number): string | undefi
   return normalized.slice(0, maxLength);
 }
 
+function sanitizePersonaAvatarSrc(value: unknown): string | undefined {
+  if (typeof value !== 'string') {
+    return undefined;
+  }
+
+  const normalized = value.trim();
+  if (normalized.length === 0 || SECRET_PATTERN.test(normalized)) {
+    return undefined;
+  }
+
+  if (/^data:image\/(?:png|webp|jpeg);base64,[a-z0-9+/=\s]+$/iu.test(normalized)) {
+    return normalized.length <= MAX_AVATAR_DATA_URL_LENGTH ? normalized : undefined;
+  }
+
+  if (
+    normalized.length <= MAX_AVATAR_URL_LENGTH
+    && /^(?:\/|\.\/|\.\.\/)[^\s"'`<>]+\.(?:png|webp|jpe?g)(?:\?[^\s"'`<>]*)?$/iu.test(normalized)
+  ) {
+    return normalized;
+  }
+
+  return undefined;
+}
+
 function sanitizePersonaTextList(value: unknown, maxItems: number, maxLength: number): string[] {
   if (!Array.isArray(value)) {
     return [];
@@ -227,6 +258,7 @@ function stripEmptyPersonaOptionals(persona: PetAiPersona): PetAiPersona {
     identity: {
       name: persona.identity.name ?? '',
       ...stripEmptyObjectFields({
+        avatarSrc: persona.identity.avatarSrc,
         species: persona.identity.species,
         role: persona.identity.role,
         shortDescription: persona.identity.shortDescription,

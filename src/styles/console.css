@@ -1207,7 +1207,28 @@
 
 .pet-console-traits-summary {
   display: grid;
-  gap: 12px;
+  gap: 8px;
+}
+
+.pet-console-traits-read__avatar img,
+.pet-console-traits-avatar-editor__preview {
+  display: block;
+  aspect-ratio: 1;
+  object-fit: cover;
+  border: 1px solid rgba(29, 29, 31, 0.1);
+  background: var(--pet-console-surface-strong);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+}
+
+.pet-console-traits-read__avatar {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.pet-console-traits-read__avatar img {
+  width: 72px;
+  border-radius: 18px;
 }
 
 .pet-console-traits-summary__headline {
@@ -1335,6 +1356,46 @@
 
 .pet-console-field--textarea {
   align-items: stretch;
+}
+
+.pet-console-traits-avatar-field {
+  align-items: center;
+}
+
+.pet-console-traits-avatar-editor {
+  display: grid;
+  grid-template-columns: 96px minmax(0, 1fr);
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+
+.pet-console-traits-avatar-editor__preview {
+  width: 96px;
+  border-radius: 20px;
+}
+
+.pet-console-traits-avatar-editor__controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+
+.pet-console-traits-avatar-editor__controls .pet-console-button {
+  position: relative;
+  overflow: hidden;
+}
+
+.pet-console-traits-avatar-editor__status {
+  flex-basis: 100%;
+  min-height: 18px;
+  margin: 0;
+  color: var(--pet-console-muted);
+  font-family: var(--pet-console-font-body);
+  font-size: 12px;
+  line-height: 1.5;
 }
 
 .pet-console-suite-hero {

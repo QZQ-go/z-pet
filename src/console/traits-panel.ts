@@ -4,6 +4,8 @@ import type { PetPreferencesService } from "../state/pet-preferences-service";
 import {
 	createPetAiPersonaFromTraitsDraft,
 	createPetTraitsDraftFromPersona,
+	resolveDefaultPetTraitsAvatarSrc,
+	resolvePetTraitsAvatarSrc,
 	resolvePetTraitsDisplayName,
 	type PetTraitsDraft,
 } from "./persona";
@@ -33,6 +35,15 @@ export function mountTraitsPanelInteractions({
 	const nameInput = root.querySelector<HTMLInputElement>(
 		'[data-traits-setting="name"]',
 	);
+	const avatarInput = root.querySelector<HTMLInputElement>(
+		'[data-traits-setting="avatarSrc"]',
+	);
+	const avatarReset = root.querySelector<HTMLButtonElement>(
+		"[data-traits-avatar-reset]",
+	);
+	const avatarStatus = root.querySelector<HTMLElement>(
+		"[data-traits-avatar-status]",
+	);
 	const identityBriefInput = root.querySelector<HTMLTextAreaElement>(
 		'[data-traits-setting="identityBrief"]',
 	);
@@ -53,6 +64,9 @@ export function mountTraitsPanelInteractions({
 
 	if (
 		!nameInput ||
+		!avatarInput ||
+		!avatarReset ||
+		!avatarStatus ||
 		!identityBriefInput ||
 		!soulPromptInput ||
 		!memorySummaryInput ||
@@ -69,9 +83,63 @@ export function mountTraitsPanelInteractions({
 		return normalizedValue.length > 0 ? normalizedValue : "未填写";
 	};
 
+	const readFileAsDataUrl = (file: File): Promise<string> =>
+		new Promise((resolve, reject) => {
+			const reader = new FileReader();
+
+			reader.addEventListener(
+				"load",
+				() => {
+					if (typeof reader.result === "string") {
+						resolve(reader.result);
+						return;
+					}
+
+					reject(new Error("Unsupported avatar file reader result"));
+				},
+				{ once: true },
+			);
+			reader.addEventListener(
+				"error",
+				() => reject(reader.error ?? new Error("Failed to read avatar image")),
+				{ once: true },
+			);
+			reader.readAsDataURL(file);
+		});
+
+	const readImageDimensions = (
+		src: string,
+	): Promise<{ width: number; height: number }> =>
+		new Promise((resolve, reject) => {
+			const image = new Image();
+
+			image.addEventListener(
+				"load",
+				() => {
+					resolve({
+						width: image.naturalWidth || image.width,
+						height: image.naturalHeight || image.height,
+					});
+				},
+				{ once: true },
+			);
+			image.addEventListener(
+				"error",
+				() => reject(new Error("Failed to decode avatar image")),
+				{ once: true },
+			);
+			image.src = src;
+		});
+
 	const syncTraitsPanel = (): void => {
 		const nameDisplay = root.querySelector<HTMLElement>(
 			'[data-traits-display="name"]',
+		);
+		const avatarPreviews = root.querySelectorAll<HTMLImageElement>(
+			"[data-traits-avatar-preview]",
+		);
+		const readAvatar = root.querySelector<HTMLImageElement>(
+			"[data-traits-read-avatar]",
 		);
 		const readName = root.querySelector<HTMLElement>(
 			'[data-traits-read-value="name"]',
@@ -86,9 +154,20 @@ export function mountTraitsPanelInteractions({
 			'[data-traits-read-value="memorySummary"]',
 		);
 		const displayName = resolvePetTraitsDisplayName(traitsDraft);
+		const avatarSrc = resolvePetTraitsAvatarSrc(traitsDraft);
 
 		if (nameDisplay) {
 			nameDisplay.textContent = displayName;
+		}
+
+		avatarPreviews.forEach((preview) => {
+			preview.src = avatarSrc;
+			preview.alt = `${displayName}头像`;
+		});
+
+		if (readAvatar) {
+			readAvatar.src = avatarSrc;
+			readAvatar.alt = `${displayName}头像`;
 		}
 
 		if (readName) {
@@ -122,13 +201,7 @@ export function mountTraitsPanelInteractions({
 		modeAction.classList.toggle("pet-console-button--ghost", !isEditingTraits);
 	};
 
-	const syncTraitsDraftFromControls = (): void => {
-		const nextTraitsDraft: PetTraitsDraft = {
-			name: nameInput.value,
-			identityBrief: identityBriefInput.value,
-			soulPrompt: soulPromptInput.value,
-			memorySummary: memorySummaryInput.value,
-		};
+	const commitTraitsDraft = (nextTraitsDraft: PetTraitsDraft): void => {
 		const nextPreferences = applyLocalPreferenceUpdate(() =>
 			preferencesService.setActiveSuitePersona(
 				createPetAiPersonaFromTraitsDraft(
@@ -144,10 +217,57 @@ export function mountTraitsPanelInteractions({
 		syncTraitsPanel();
 	};
 
+	const syncTraitsDraftFromControls = (): void => {
+		avatarStatus.textContent = "";
+		commitTraitsDraft({
+			name: nameInput.value,
+			avatarSrc: traitsDraft.avatarSrc,
+			identityBrief: identityBriefInput.value,
+			soulPrompt: soulPromptInput.value,
+			memorySummary: memorySummaryInput.value,
+		});
+	};
+
 	nameInput.addEventListener("input", syncTraitsDraftFromControls);
 	identityBriefInput.addEventListener("input", syncTraitsDraftFromControls);
 	soulPromptInput.addEventListener("input", syncTraitsDraftFromControls);
 	memorySummaryInput.addEventListener("input", syncTraitsDraftFromControls);
+	avatarInput.addEventListener("change", () => {
+		void (async () => {
+			const file = avatarInput.files?.[0];
+
+			if (!file) {
+				return;
+			}
+
+			try {
+				const avatarSrc = await readFileAsDataUrl(file);
+				const { width, height } = await readImageDimensions(avatarSrc);
+
+				if (width === 0 || height === 0 || width !== height) {
+					avatarStatus.textContent = "头像必须是方形图片。";
+					return;
+				}
+
+				avatarStatus.textContent = "";
+				commitTraitsDraft({
+					...traitsDraft,
+					avatarSrc,
+				});
+			} catch {
+				avatarStatus.textContent = "头像读取失败，请换一张图片。";
+			} finally {
+				avatarInput.value = "";
+			}
+		})();
+	});
+	avatarReset.addEventListener("click", () => {
+		avatarStatus.textContent = "";
+		commitTraitsDraft({
+			...traitsDraft,
+			avatarSrc: resolveDefaultPetTraitsAvatarSrc(),
+		});
+	});
 	modeAction.addEventListener("click", () => {
 		isEditingTraits = !isEditingTraits;
 		syncTraitsMode();

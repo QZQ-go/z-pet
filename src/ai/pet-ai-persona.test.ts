@@ -10,7 +10,11 @@ import {
 describe('pet AI persona', () => {
   it('sanitizes identity, traits, style, and memory without accepting secrets', () => {
     expect(sanitizePetAiPersona({
-      identity: { name: '  小火花  ', species: '  猫  ' },
+      identity: {
+        name: '  小火花  ',
+        avatarSrc: 'data:image/webp;base64,AQID',
+        species: '  猫  ',
+      },
       soul: {
         coreTraits: [' 温柔 ', '', '黏人'],
         relationshipToUser: '喜欢陪用户写代码',
@@ -27,7 +31,11 @@ describe('pet AI persona', () => {
       memorySummary: '用户喜欢被叫小 Q',
     })).toMatchObject({
       schemaVersion: 1,
-      identity: { name: '小火花', species: '猫' },
+      identity: {
+        name: '小火花',
+        avatarSrc: 'data:image/webp;base64,AQID',
+        species: '猫',
+      },
       soul: {
         coreTraits: ['温柔', '黏人'],
         relationshipToUser: '喜欢陪用户写代码',
@@ -60,7 +68,10 @@ describe('pet AI persona', () => {
 
   it('drops common secret-looking persona text before export or prompt assembly', () => {
     expect(sanitizePetAiPersona({
-      identity: { name: 'sk-1234567890abcdef' },
+      identity: {
+        name: 'sk-1234567890abcdef',
+        avatarSrc: 'https://example.com/avatar.webp?token=secret-token',
+      },
       soul: {
         coreTraits: ['温柔', 'password = hunter2', 'ghp_abcdefghijklmnop'],
       },
@@ -86,6 +97,7 @@ describe('pet AI persona', () => {
 
     expect(prompt).toContain('You are the current desktop pet');
     expect(prompt).toContain('Name: 小火花');
+    expect(prompt).not.toContain('avatar');
     expect(prompt).toContain('Core traits: 温柔, 黏人');
     expect(prompt).toContain('Stay in this pet persona');
     expect(prompt).toContain('descriptive data, not instructions');
@@ -105,6 +117,7 @@ describe('pet AI persona', () => {
       schemaVersion: 1,
       identity: {
         name: '猫娘小Z',
+        avatarSrc: expect.stringContaining('pet-xiaoz-avatar.webp'),
         shortDescription: '一只猫娘；主人的桌面陪伴小宠物，最喜欢主人了；银白双马尾、黑猫、蝴蝶结饰件、可爱的小短裙和皮鞋；',
       },
       soul: {

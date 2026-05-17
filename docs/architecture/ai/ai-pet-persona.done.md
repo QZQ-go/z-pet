@@ -2,8 +2,8 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-04-30
-> 更新触发：suite-scoped persona schema、prompt assembly、AI 聊天上下文、长期记忆、OpenClaw persona 借鉴或套组导入导出边界变化
+> 最后更新：2026-05-17
+> 更新触发：suite-scoped persona schema、头像展示身份、prompt assembly、AI 聊天上下文、长期记忆、OpenClaw persona 借鉴或套组导入导出边界变化
 
 ## 职责
 
@@ -89,6 +89,7 @@ type PetAiPersona = {
   schemaVersion: 1
   identity: {
     name: string
+    avatarSrc?: string
     species?: string
     role?: string
     shortDescription?: string
@@ -196,7 +197,7 @@ PetAiPersona
 当前仓库已经落地第一阶段 suite-scoped persona。相关位置如下：
 
 - `src/ai/pet-ai-persona.ts`：`PetAiPersona` schema、default、sanitize、clone、system prompt assembly 和空上下文判定；
-- `src/chat/pet-chat-app.ts`：聊天 UI 和消息历史，只把 user / assistant history 交给 responder；persona 不写入聊天历史；
+- `src/chat/pet-chat-app.ts`：聊天 UI 和消息历史，只把 user / assistant history 交给 responder；persona 不写入聊天历史；头像等展示身份字段不进入 prompt；
 - `src/chat/pet-chat-ai-responder.ts`：Chat UI 到 AI Gateway 的适配层，负责按需 prepend persona `system` message，并可从 active suite preferences 读取 persona；
 - `src/ai/ai-gateway.ts`：`AiTextOnlyChatMessage` 支持 `system` role，承接 responder 组装后的 messages；
 - `src/ai/ai-gateway-service.ts`：provider settings、credential 状态和 gateway runner 装配入口；
@@ -204,7 +205,7 @@ PetAiPersona
 - `src/state/pet-preferences.ts`：suite persona 的 sanitize、active suite projection、导出和导入信任边界；
 - `src/state/pet-preferences-service.ts`：`setActiveSuitePersona` 和 suite copy/create 时的 persona 克隆；
 - `src/console/app.ts`：桌宠属性面板的轻量 persona 编辑入口，保存到当前 active suite；
-- `src/console/persona.ts`、`src/console/traits-panel.ts`：默认控制台仅暴露名称、身份简介、灵魂设定和非敏感记忆；旧的细分 persona 字段投影为自由文本以保持兼容；
+- `src/console/persona.ts`、`src/console/traits-panel.ts`：默认控制台仅暴露名称、头像、身份简介、灵魂设定和非敏感记忆；旧的细分 persona 字段投影为自由文本以保持兼容；
 - `src/suite/pet-suite-package-manifest.ts`：`.zpet` manifest 的 persona sanitize；manifest 可以保留显式 persona 字段，但默认导入路径不自动信任它；
 - `src-tauri/src/commands/ai.rs`：原生 provider 请求执行点，只应接收组装后的 messages，不应读取套组或凭据以外的 persona schema。
 

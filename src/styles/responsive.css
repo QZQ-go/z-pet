@@ -62,6 +62,14 @@
     grid-template-columns: 1fr;
   }
 
+  .pet-console-traits-avatar-editor {
+    grid-template-columns: 80px minmax(0, 1fr);
+  }
+
+  .pet-console-traits-avatar-editor__preview {
+    width: 80px;
+  }
+
   .pet-console-traits-inspector__header,
   .pet-console-traits-read__row {
     grid-template-columns: 1fr;
@@ -117,6 +125,15 @@
 @media (max-width: 520px) {
   .pet-console-main {
     padding: 16px;
+  }
+
+  .pet-console-traits-summary {
+    align-items: start;
+  }
+
+  .pet-console-traits-avatar-editor {
+    grid-template-columns: 1fr;
+    justify-items: start;
   }
 
   .pet-gallery-preview-window {
