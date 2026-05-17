@@ -2,13 +2,13 @@ import { WebviewWindow } from '@tauri-apps/api/webviewWindow';
 
 export const PET_CHAT_WINDOW_LABEL = 'pet-chat';
 
-const PET_CHAT_WINDOW_DEFAULT_WIDTH = 800;
+const PET_CHAT_WINDOW_DEFAULT_WIDTH = 960;
 const PET_CHAT_WINDOW_DEFAULT_HEIGHT = 670;
 const PET_CHAT_WINDOW_MIN_WIDTH = 800;
 const PET_CHAT_WINDOW_MIN_HEIGHT = 560;
-const PET_CHAT_WINDOW_MAX_WIDTH = 980;
+const PET_CHAT_WINDOW_MAX_WIDTH = 1100;
 const PET_CHAT_WINDOW_MAX_HEIGHT = 920;
-const PET_CHAT_WINDOW_WIDTH_RATIO = 0.5868;
+const PET_CHAT_WINDOW_WIDTH_RATIO = 0.68;
 const PET_CHAT_WINDOW_HEIGHT_RATIO = 0.792;
 
 function clampWindowDimension(value: number, min: number, max: number): number {

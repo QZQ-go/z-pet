@@ -79,7 +79,7 @@ describe('pet-chat-window', () => {
     expect(getPetChatWindowOptions()).toMatchObject({
       url: 'http://localhost:3000/?view=chat',
       title: 'z-pet Chat',
-      width: 845,
+      width: 979,
       height: 713,
       minWidth: 800,
       minHeight: 560,
