@@ -695,24 +695,29 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 		const branchStateByMessageId = new Map(
 			activeMessages.map((message) => [message.id, getBranchState(message, getChildrenByParentId(activeSession.messages))]),
 		);
-		const routeCapabilityLabel = respond && routeCapability === 'pet-actions' ? '文本与 AI 动作' : '仅文本聊天';
-		const connectionSummary = respond ? `AI Gateway 已连接 · ${routeCapabilityLabel}` : '本地模拟 · 仅文本聊天';
 		const shouldShowIntro = activeMessages.length === 0;
 
 		root.innerHTML = `
       <main class="pet-chat-shell">
         <aside class="pet-chat-history" data-chat-history-panel aria-label="聊天记录">
-          <div class="pet-chat-history__header">
-            <div>
-              <p class="pet-chat-history__eyebrow">CONVERSATIONS</p>
-              <h2 class="pet-chat-history__title">聊天记录</h2>
+          <div class="pet-chat-history__masthead">
+            <div class="pet-chat-history__brand">
+              <span class="pet-chat-history__brand-mark" aria-hidden="true">宠</span>
+              <div>
+                <p class="pet-chat-history__eyebrow">Z-PET CHAT</p>
+                <h2 class="pet-chat-history__title">聊天记录</h2>
+              </div>
             </div>
-            <button class="pet-chat-history__new" data-chat-new-session type="button"${thinkingSessionId ? ' disabled' : ''} aria-label="新建会话">＋</button>
+            <button class="pet-chat-history__new" data-chat-new-session type="button"${thinkingSessionId ? ' disabled' : ''} aria-label="新建会话">
+              <span aria-hidden="true">＋</span>
+              <span>新对话</span>
+            </button>
           </div>
           <label class="pet-chat-history__search">
-            <span>搜索会话</span>
-            <input data-chat-session-search type="search" value="${escapeHtml(sessionSearchQuery)}" placeholder="搜索标题或消息" autocomplete="off" />
+            <span>搜索</span>
+            <input data-chat-session-search type="search" value="${escapeHtml(sessionSearchQuery)}" placeholder="标题或消息" autocomplete="off" />
           </label>
+          <div class="pet-chat-history__section-label">最近对话</div>
 			<nav class="pet-chat-history__list" data-chat-session-list aria-label="最近会话">
 				${visibleSessions.length > 0 ? visibleSessions.map((session) => renderSessionRow(session, activeSessionId, openMenuSessionId, Boolean(thinkingSessionId))).join('') : `<p class="pet-chat-history__empty" data-chat-session-empty>${sessionSearchQuery ? '没有找到匹配的会话。' : '还没有更多会话。'}</p>`}
 			</nav>
@@ -724,32 +729,29 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
               <div class="pet-chat-header__avatar" aria-hidden="true">宠</div>
               <div>
                 <h1 class="pet-chat-title">当前桌宠</h1>
-                <p class="pet-chat-header__summary" data-chat-header-summary>${connectionSummary}</p>
               </div>
             </div>
-            <div class="pet-chat-header__meta">
-              <span class="pet-chat-status" data-chat-status data-chat-status-state="${runtimeStatus.kind}"><span class="pet-chat-status__dot" aria-hidden="true"></span><span data-chat-companion-state>${escapeHtml(runtimeStatus.label)}</span></span>
-            </div>
           </header>
-          ${renderRuntimeStatus(runtimeStatus)}
-          ${shouldShowIntro ? `<section class="pet-chat-intro" data-chat-empty-note>
-            <strong>和当前桌宠聊点什么。</strong>
-            <span>${respond ? '已连接 AI Gateway；这里会展示模型的流式回复和可恢复错误。' : '当前还没有连接模型；这里先展示前端交互、思考状态和模板回复。'}</span>
-          </section>` : ''}
-          <section class="pet-chat-messages" data-chat-messages role="log" aria-label="聊天消息" aria-live="polite">
-            ${activeMessages.map((message) => renderMessage(message, branchStateByMessageId.get(message.id))).join('')}
-            ${isThinking ? '<article class="pet-chat-message pet-chat-message--pet" data-chat-typing><div class="pet-chat-message__avatar" aria-hidden="true">宠</div><div class="pet-chat-message__bubble pet-chat-message__bubble--typing">正在想怎么回答…</div></article>' : ''}
+          <section class="pet-chat-stage${shouldShowIntro ? ' pet-chat-stage--empty' : ''}" data-chat-stage>
+            ${shouldShowIntro ? `<div class="pet-chat-intro" data-chat-empty-note>
+              <h2>要和当前桌宠聊什么？</h2>
+              <p>和当前桌宠聊点什么。消息、思考状态和回复会在这里沉入对话流。</p>
+            </div>` : ''}
+            <section class="pet-chat-messages" data-chat-messages role="log" aria-label="聊天消息" aria-live="polite">
+              ${activeMessages.map((message) => renderMessage(message, branchStateByMessageId.get(message.id))).join('')}
+              ${isThinking ? '<article class="pet-chat-message pet-chat-message--pet" data-chat-typing><div class="pet-chat-message__avatar" aria-hidden="true">宠</div><div class="pet-chat-message__bubble pet-chat-message__bubble--typing">正在想怎么回答…</div></article>' : ''}
+            </section>
           </section>
           <form class="pet-chat-composer" data-chat-composer data-chat-composer-busy="${isThinking ? 'true' : 'false'}">
-            <div class="pet-chat-composer__topline">
-              <label class="pet-chat-composer__label" for="pet-chat-input">输入消息</label>
-              <span data-chat-composer-capability>${respond && routeCapability === 'pet-actions' ? '当前模型可建议桌宠动作' : '当前连接仅支持文本聊天'}</span>
-            </div>
             <div class="pet-chat-composer__dock">
-              <textarea id="pet-chat-input" class="pet-chat-input" data-chat-input rows="2" placeholder="和桌宠说点什么…">${escapeHtml(draftText)}</textarea>
-              <button class="pet-chat-send" data-chat-send type="submit" disabled>${isThinking ? '思考中' : '发送'}</button>
+              <textarea id="pet-chat-input" class="pet-chat-input" data-chat-input rows="2" aria-label="输入消息" placeholder="问问桌宠，或者说说现在的事…">${escapeHtml(draftText)}</textarea>
+              <button class="pet-chat-send" data-chat-send type="submit" disabled aria-label="${isThinking ? '思考中' : '发送'}">${isThinking ? '思考中' : '↑'}</button>
             </div>
-            <p class="pet-chat-composer__hint">${respond ? '通过 AI Gateway 发送；按 Enter 发送，Shift+Enter 换行。' : '前端模拟，不会发送到模型。按 Enter 发送，Shift+Enter 换行。'}</p>
+            <div class="pet-chat-composer__footer">
+              ${renderRuntimeStatus(runtimeStatus)}
+              <span data-chat-composer-capability>${respond && routeCapability === 'pet-actions' ? '当前模型可建议桌宠动作' : '当前连接仅支持文本聊天'}</span>
+              <span>${respond ? 'AI Gateway · Enter 发送' : '前端模拟 · Enter 发送'}</span>
+            </div>
           </form>
         </section>
 		</main>

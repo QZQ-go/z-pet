@@ -595,8 +595,10 @@ function getAnimationDurationMs(animationPattern: RegExp): number {
       /--pet-console-hover:\s*#0066cc;/,
       /--pet-console-shadow:\s*rgba\(0,\s*0,\s*0,\s*0\.08\)\s*0\s+12px\s+32px;/,
       /height:\s*100vh;/,
-      /grid-template-columns:\s*minmax\(236px,\s*268px\)\s+minmax\(0,\s*1fr\);/,
+      /grid-template-columns:\s*minmax\(260px,\s*304px\)\s+minmax\(0,\s*1fr\);/,
       /min-height:\s*100vh;/,
+      /padding:\s*0;/,
+      /gap:\s*0;/,
       /overflow:\s*hidden;/,
       /background:\s*var\(--pet-console-bg\);/,
       /color:\s*var\(--pet-console-text\);/,
@@ -607,29 +609,25 @@ function getAnimationDurationMs(animationPattern: RegExp): number {
     expectRuleContains('.pet-chat-header', [
       /display:\s*flex;/,
       /justify-content:\s*space-between;/,
-      /padding:\s*12px\s+16px;/,
-      /border:\s*1px\s+solid\s+var\(--pet-console-border\);/,
-      /border-radius:\s*12px;/,
-      /background:\s*color-mix\(in srgb,\s*var\(--pet-console-surface\)\s*88%,\s*transparent\);/,
+      /padding:\s*0\s+0\s+16px;/,
+      /border-bottom:\s*1px\s+solid\s+var\(--pet-console-border\);/,
     ]);
     expectRuleContains('.pet-chat-header__avatar', [
-      /width:\s*38px;/,
-      /height:\s*38px;/,
-      /border-radius:\s*999px;/,
+      /width:\s*34px;/,
+      /height:\s*34px;/,
+      /border-radius:\s*8px;/,
       /background:\s*var\(--pet-console-text\);/,
     ]);
-    expectRuleContains('.pet-chat-header__summary', [
-      /margin:\s*4px\s+0\s+0;/,
-      /font-size:\s*13px;/,
-      /line-height:\s*1\.35;/,
-    ]);
+    expectNoRule('.pet-chat-header__summary');
+    expectNoRule('.pet-chat-header__meta');
+    expectNoRule('.pet-chat-status');
+    expectNoRule('.pet-chat-status--quiet');
+    expectNoRule('.pet-chat-status__dot');
     expectRuleContains('.pet-chat-runtime-status', [
-      /display:\s*grid;/,
+      /display:\s*inline-grid;/,
       /grid-template-columns:\s*auto\s+auto\s+minmax\(0,\s*1fr\);/,
-      /min-height:\s*38px;/,
-      /padding:\s*8px\s+12px;/,
-      /border-radius:\s*12px;/,
-      /font-size:\s*12px;/,
+      /min-width:\s*0;/,
+      /font-size:\s*11px;/,
     ]);
     expectRuleContains('.pet-chat-runtime-status__detail', [
       /overflow:\s*hidden;/,
@@ -643,9 +641,17 @@ function getAnimationDurationMs(animationPattern: RegExp): number {
       /background:\s*#34c759;/,
     ]);
     expectRuleContains('.pet-chat-history__search input', [
-      /min-height:\s*38px;/,
+      /min-height:\s*34px;/,
       /border-radius:\s*8px;/,
-      /background:\s*color-mix\(in srgb,\s*var\(--pet-console-surface\)\s*82%,\s*var\(--pet-console-surface-soft\)\s*18%\);/,
+      /background:\s*color-mix\(in srgb,\s*var\(--pet-console-surface\)\s*70%,\s*transparent\);/,
+    ]);
+    expectRuleContains('.pet-chat-stage', [
+      /display:\s*grid;/,
+      /grid-template-rows:\s*minmax\(0,\s*1fr\);/,
+      /overflow:\s*hidden;/,
+    ]);
+    expectRuleContains('.pet-chat-stage--empty', [
+      /place-items:\s*center;/,
     ]);
     expectRuleContains('.pet-chat-history__item', [
       /position:\s*relative;/,
@@ -740,11 +746,10 @@ function getAnimationDurationMs(animationPattern: RegExp): number {
     expectRuleContains('.pet-chat-composer__dock', [
       /display:\s*grid;/,
       /grid-template-columns:\s*minmax\(0,\s*1fr\)\s+auto;/,
-      /border-radius:\s*12px;/,
+      /border-radius:\s*8px;/,
     ]);
     expectRuleContains('.pet-chat-composer__dock:focus-within', [
-      /border-color:\s*color-mix\(in srgb,\s*var\(--pet-console-accent\)\s*36%,\s*var\(--pet-console-border\)\);/,
-      /box-shadow:\s*0\s+0\s+0\s+3px\s+rgba\(0,\s*113,\s*227,\s*0\.12\);/,
+      /box-shadow:\s*none;/,
     ]);
     expectRuleContains('.pet-chat-input:focus,\n.pet-chat-input:focus-visible', [
       /outline:\s*2px\s+solid\s+color-mix\(in srgb,\s*var\(--pet-console-accent\)\s*72%,\s*white\s*28%\);/,
@@ -760,6 +765,8 @@ function getAnimationDurationMs(animationPattern: RegExp): number {
     ]);
     expectRuleContains('.pet-chat-composer', [
       /min-height:\s*0;/,
+      /width:\s*min\(920px,\s*100%\);/,
+      /justify-self:\s*center;/,
     ]);
     expect(styles).toMatch(/@media\s*\(max-width:\s*720px\)\s*{[\s\S]*?\.pet-chat-shell\s*{[\s\S]*?grid-template-columns:\s*minmax\(0,\s*1fr\);/);
     expect(styles).toMatch(/@media\s*\(max-width:\s*720px\)\s*{[\s\S]*?\.pet-chat-history__list\s*{[\s\S]*?flex-direction:\s*row;[\s\S]*?overflow-x:\s*auto;[\s\S]*?overflow-y:\s*hidden;/);
