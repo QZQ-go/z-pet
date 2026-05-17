@@ -1,4 +1,5 @@
 import type { AiPetActionSuggestedEvent, AiPetEmotionSuggestedEvent } from "../ai/ai-chat-events";
+import { createDefaultPetAiPersona } from "../ai/pet-ai-persona";
 import { resolveAiModelRoute } from "../ai/ai-model-routing";
 import {
 	createDefaultAiSettingsSnapshot,
@@ -10,6 +11,7 @@ import {
 	createStoragePetChatHistoryStore,
 	type PetChatHistoryStore,
 } from "./pet-chat-history-store";
+import { loadPetPreferences } from "../state/pet-preferences";
 
 export type PetChatBootstrapMode = "ai" | "mock";
 
@@ -22,6 +24,7 @@ export interface MountDefaultPetChatAppOptions {
 	onPetEmotionSuggested?: (event: AiPetEmotionSuggestedEvent) => void;
 	onPetActionSuggested?: (event: AiPetActionSuggestedEvent) => void;
 	chatHistoryStore?: PetChatHistoryStore;
+	petPreferencesStorage?: Pick<Storage, "getItem">;
 }
 
 export interface MountDefaultPetChatAppResult {
@@ -58,6 +61,51 @@ function resolveDefaultAiSettingsSnapshot(options: MountDefaultPetChatAppOptions
 		: createStorageAiSettingsStore(window.localStorage).getSnapshot();
 }
 
+function resolveDefaultPetPreferencesStorage(
+	storage: Pick<Storage, "getItem"> | undefined,
+): Pick<Storage, "getItem"> | undefined {
+	if (storage) {
+		return storage;
+	}
+
+	if (typeof window === "undefined") {
+		return undefined;
+	}
+
+	return window.localStorage;
+}
+
+function resolveDefaultCompanionIdentity(options: MountDefaultPetChatAppOptions) {
+	const fallbackPersona = createDefaultPetAiPersona();
+	const storage = resolveDefaultPetPreferencesStorage(options.petPreferencesStorage);
+
+	if (!storage) {
+		return {
+			name: fallbackPersona.identity.name,
+			avatarSrc: fallbackPersona.identity.avatarSrc,
+		};
+	}
+
+	try {
+		const preferences = loadPetPreferences(storage);
+		const activeSuite =
+			preferences.suiteLibrary.suites.find(
+				(suite) => suite.id === preferences.suiteLibrary.activeSuiteId,
+			) ?? preferences.suiteLibrary.suites[0];
+		const aiPersona = preferences.aiPersona ?? activeSuite?.aiPersona ?? fallbackPersona;
+
+		return {
+			name: aiPersona.identity.name || activeSuite?.name || fallbackPersona.identity.name,
+			avatarSrc: aiPersona.identity.avatarSrc || fallbackPersona.identity.avatarSrc,
+		};
+	} catch {
+		return {
+			name: fallbackPersona.identity.name,
+			avatarSrc: fallbackPersona.identity.avatarSrc,
+		};
+	}
+}
+
 function resolveDefaultRouteCapability(options: MountDefaultPetChatAppOptions): PetChatRouteCapability {
 	if (options.routeCapability) {
 		return options.routeCapability;
@@ -90,6 +138,7 @@ export async function mountDefaultPetChatApp(
 		options.chatHistoryStore ?? createDefaultChatHistoryStore();
 	const aiSettings = resolveDefaultAiSettingsSnapshot(options);
 	const routeCapability = resolveDefaultRouteCapability(options);
+	const companionIdentity = resolveDefaultCompanionIdentity(options);
 
 	try {
 		const respond = await createResponder();
@@ -98,6 +147,7 @@ export async function mountDefaultPetChatApp(
 			respond,
 			routeCapability,
 			modelLabel: aiSettings.modelId,
+			companionIdentity,
 			onPetEmotionSuggested: options.onPetEmotionSuggested,
 			onPetActionSuggested: options.onPetActionSuggested,
 			chatHistoryStore,
@@ -107,6 +157,7 @@ export async function mountDefaultPetChatApp(
 	} catch {
 		mountPetChatApp(root, {
 			routeCapability: "text-only",
+			companionIdentity,
 			onPetEmotionSuggested: options.onPetEmotionSuggested,
 			onPetActionSuggested: options.onPetActionSuggested,
 			chatHistoryStore,

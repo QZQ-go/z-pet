@@ -536,12 +536,14 @@
 }
 
 .pet-chat-header__avatar {
+  position: relative;
   display: grid;
   width: 38px;
   height: 38px;
   flex: 0 0 auto;
   place-items: center;
   border-radius: 999px;
+  overflow: hidden;
   background: var(--pet-console-text);
   color: #fff;
   font-size: 14px;
@@ -697,16 +699,35 @@
 }
 
 .pet-chat-message__avatar {
+  position: relative;
   display: grid;
   width: 28px;
   height: 28px;
   flex: 0 0 auto;
   place-items: center;
   border-radius: 999px;
+  overflow: hidden;
   background: var(--pet-console-surface-strong);
   color: var(--pet-console-muted);
   font-size: 12px;
   font-weight: 600;
+}
+
+.pet-chat-header__avatar img,
+.pet-chat-message__avatar img {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.pet-chat-avatar__fallback {
+  display: grid;
+  width: 100%;
+  height: 100%;
+  place-items: center;
 }
 
 .pet-chat-message__stack {

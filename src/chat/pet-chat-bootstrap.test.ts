@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { AiChatEvent } from '../ai/ai-chat-events';
 import { createMemoryAiSettingsStore } from '../ai/ai-settings-store';
+import { PREFERENCES_KEY } from '../state/pet-preferences';
 import type { PetChatResponder } from './pet-chat-app';
 import { mountDefaultPetChatApp } from './pet-chat-bootstrap';
 
@@ -93,6 +94,45 @@ describe('pet chat bootstrap', () => {
     expect(submittedMessages).toEqual([
       [{ role: 'user', content: '现在能走真实链路了吗？' }],
     ]);
+  });
+
+  it('hydrates the chat companion identity from active suite preferences', async () => {
+    const root = document.createElement('div');
+    const storage = createStorageStub();
+    const avatarSrc = 'data:image/png;base64,AVATAR';
+    storage.setItem(PREFERENCES_KEY, JSON.stringify({
+      suiteLibrary: {
+        activeSuiteId: 'suite-a',
+        suites: [
+          {
+            id: 'suite-a',
+            name: '阿桃',
+            aiPersona: {
+              schemaVersion: 1,
+              identity: {
+                name: '阿桃',
+                avatarSrc,
+              },
+              soul: {
+                coreTraits: ['安静陪伴'],
+              },
+              speechStyle: {
+                tone: '',
+              },
+            },
+          },
+        ],
+      },
+    }));
+    const createResponder = vi.fn<() => Promise<PetChatResponder>>(async () => () => streamEvents([]));
+
+    await expect(mountDefaultPetChatApp(root, {
+      createResponder,
+      petPreferencesStorage: storage,
+    })).resolves.toEqual({ mode: 'ai' });
+
+    expect(root.querySelector('[data-chat-companion-name]')?.textContent).toContain('阿桃');
+    expect(root.querySelector('.pet-chat-header__avatar img')?.getAttribute('src')).toBe(avatarSrc);
   });
 
   it('threads pet action suggestions from the mounted chat app to the host callback', async () => {

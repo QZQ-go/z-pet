@@ -1,5 +1,6 @@
 import type { AiChatErrorKind, AiChatEvent, AiPetActionSuggestedEvent, AiPetEmotionSuggestedEvent } from '../ai/ai-chat-events';
 import type { AiTextOnlyChatMessage } from '../ai/ai-gateway';
+import { createDefaultPetAiPersona } from '../ai/pet-ai-persona';
 import type { PetChatHistorySession, PetChatHistoryStore } from './pet-chat-history-store';
 
 type PetChatMessageRole = 'pet' | 'user';
@@ -47,10 +48,16 @@ export interface PetChatResponderInput {
 
 export type PetChatResponder = (input: PetChatResponderInput) => AsyncIterable<AiChatEvent>;
 
+export interface PetChatCompanionIdentity {
+  name?: string;
+  avatarSrc?: string;
+}
+
 export interface MountPetChatAppOptions {
   respond?: PetChatResponder;
   routeCapability?: PetChatRouteCapability;
   modelLabel?: string;
+  companionIdentity?: PetChatCompanionIdentity;
   onPetEmotionSuggested?: (event: AiPetEmotionSuggestedEvent) => void;
   onPetActionSuggested?: (event: AiPetActionSuggestedEvent) => void;
   chatHistoryStore?: PetChatHistoryStore;
@@ -78,6 +85,19 @@ const EMOTION_LABELS: Record<AiPetEmotionSuggestedEvent['emotion'], string> = {
   sleepy: '困了',
   neutral: '平静',
 };
+
+interface ResolvedPetChatCompanionIdentity {
+  name: string;
+  avatarSrc: string;
+}
+
+function resolveCompanionIdentity(input: PetChatCompanionIdentity | undefined): ResolvedPetChatCompanionIdentity {
+  const defaultPersona = createDefaultPetAiPersona();
+  const name = input?.name?.trim() || defaultPersona.identity.name || '当前桌宠';
+  const avatarSrc = input?.avatarSrc?.trim() || defaultPersona.identity.avatarSrc || '';
+
+  return { name, avatarSrc };
+}
 
 function getPetActionIntentLabel(event: AiPetActionSuggestedEvent): string {
   return event.intent.actionToken ?? event.intent.emotion ?? event.intent.fallbackEmotion ?? '动作';
@@ -233,7 +253,27 @@ interface PetChatBranchState {
   branchCount: number;
 }
 
-function renderMessage(message: PetChatMessage, branchState?: PetChatBranchState): string {
+function renderCompanionAvatar(className: string, companionIdentity: ResolvedPetChatCompanionIdentity): string {
+  const escapedAvatarSrc = escapeHtml(companionIdentity.avatarSrc);
+  const fallbackLabel = escapeHtml(companionIdentity.name.slice(0, 1) || '宠');
+
+  return `
+    <div class="${className}" aria-hidden="true" data-chat-companion-avatar>
+      ${escapedAvatarSrc ? `<img src="${escapedAvatarSrc}" alt="" draggable="false" />` : ''}
+      <span class="pet-chat-avatar__fallback">${fallbackLabel}</span>
+    </div>
+  `.trim();
+}
+
+function renderMessageAvatar(message: PetChatMessage, companionIdentity: ResolvedPetChatCompanionIdentity): string {
+  if (message.role === 'user') {
+    return '<div class="pet-chat-message__avatar pet-chat-message__avatar--user" aria-hidden="true">你</div>';
+  }
+
+  return renderCompanionAvatar('pet-chat-message__avatar pet-chat-message__avatar--pet', companionIdentity);
+}
+
+function renderMessage(message: PetChatMessage, companionIdentity: ResolvedPetChatCompanionIdentity, branchState?: PetChatBranchState): string {
   const escapedMessageId = escapeHtml(message.id);
   const actionButton = message.role === 'user'
     ? `<button class="pet-chat-message__action" data-chat-edit-message data-chat-message-id="${escapedMessageId}" type="button">编辑</button>`
@@ -245,7 +285,7 @@ function renderMessage(message: PetChatMessage, branchState?: PetChatBranchState
 
   return `
     <article class="pet-chat-message pet-chat-message--${message.role}${message.errorKind ? ' pet-chat-message--error' : ''}" data-chat-message="${message.role}" data-chat-message-id="${escapedMessageId}"${message.errorKind ? ` data-chat-message-error="${escapeHtml(message.errorKind)}"` : ''}>
-      <div class="pet-chat-message__avatar" aria-hidden="true">${message.role === 'pet' ? '宠' : '你'}</div>
+      ${renderMessageAvatar(message, companionIdentity)}
       <div class="pet-chat-message__stack">
         <div class="pet-chat-message__bubble">
           <div class="pet-chat-message__content">${renderMarkdownBlock(message.text)}</div>
@@ -529,6 +569,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
   const respond = options.respond;
   const routeCapability: PetChatRouteCapability = options.routeCapability ?? (respond ? 'pet-actions' : 'text-only');
   const chatHistoryStore = options.chatHistoryStore;
+  const companionIdentity = resolveCompanionIdentity(options.companionIdentity);
   let runtimeStatus: PetChatRuntimeStatus = getIdleRuntimeStatus({ respond, routeCapability });
   const persistedSnapshot = chatHistoryStore?.getSnapshot();
   const sessions: PetChatSession[] = persistedSnapshot
@@ -699,6 +740,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 		const routeCapabilityLabel = respond && routeCapability === 'pet-actions' ? '文本与 AI 动作' : '仅文本聊天';
 		const connectionSummary = respond ? `AI Gateway 已连接 · ${routeCapabilityLabel}` : '本地模拟 · 仅文本聊天';
 		const modelLabel = options.modelLabel?.trim() || (respond ? '当前模型' : '预览模式');
+		const companionName = companionIdentity.name;
 		const shouldShowIntro = activeMessages.length === 0;
 
 		root.innerHTML = `
@@ -723,9 +765,9 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
         <section class="pet-chat-workspace" data-chat-workspace>
           <header class="pet-chat-header">
             <div class="pet-chat-header__identity">
-              <div class="pet-chat-header__avatar" aria-hidden="true">宠</div>
+              ${renderCompanionAvatar('pet-chat-header__avatar', companionIdentity)}
               <div>
-                <h1 class="pet-chat-title">当前桌宠</h1>
+                <h1 class="pet-chat-title" data-chat-companion-name>${escapeHtml(companionName)}</h1>
                 <p class="pet-chat-header__summary" data-chat-header-summary>${connectionSummary}</p>
               </div>
             </div>
@@ -739,8 +781,8 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
             <span>${respond ? '已连接 AI Gateway；这里会展示模型的流式回复和可恢复错误。' : '当前还没有连接模型；这里先展示前端交互、思考状态和模板回复。'}</span>
           </section>` : ''}
           <section class="pet-chat-messages" data-chat-messages role="log" aria-label="聊天消息" aria-live="polite">
-            ${activeMessages.map((message) => renderMessage(message, branchStateByMessageId.get(message.id))).join('')}
-            ${isThinking ? '<article class="pet-chat-message pet-chat-message--pet" data-chat-typing><div class="pet-chat-message__avatar" aria-hidden="true">宠</div><div class="pet-chat-message__bubble pet-chat-message__bubble--typing">正在想怎么回答…</div></article>' : ''}
+            ${activeMessages.map((message) => renderMessage(message, companionIdentity, branchStateByMessageId.get(message.id))).join('')}
+            ${isThinking ? `<article class="pet-chat-message pet-chat-message--pet" data-chat-typing>${renderCompanionAvatar('pet-chat-message__avatar pet-chat-message__avatar--pet', companionIdentity)}<div class="pet-chat-message__bubble pet-chat-message__bubble--typing">正在想怎么回答…</div></article>` : ''}
           </section>
           <form class="pet-chat-composer" data-chat-composer data-chat-composer-busy="${isThinking ? 'true' : 'false'}">
             <div class="pet-chat-composer__surface" data-chat-composer-surface>

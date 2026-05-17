@@ -2,6 +2,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AiChatEvent } from "../ai/ai-chat-events";
+import { createDefaultPetAiPersona } from "../ai/pet-ai-persona";
 import { mountPetChatApp } from "./pet-chat-app";
 import { createMemoryPetChatHistoryStore } from "./pet-chat-history-store";
 
@@ -25,13 +26,19 @@ describe("pet-chat-app", () => {
 
 	it("renders the frontend-only chat shell with an empty new conversation", () => {
 		const root = document.createElement("div");
+		const defaultPersona = createDefaultPetAiPersona();
 
 		mountPetChatApp(root);
 
 		expect(root.querySelector(".pet-chat-shell")).not.toBeNull();
 		const headerAvatar = root.querySelector(".pet-chat-header__avatar");
 		expect(headerAvatar).not.toBeNull();
-		expect(headerAvatar?.textContent).toContain("宠");
+		expect(headerAvatar?.querySelector("img")?.getAttribute("src")).toBe(
+			defaultPersona.identity.avatarSrc,
+		);
+		expect(root.querySelector("[data-chat-companion-name]")?.textContent).toContain(
+			"猫娘小Z",
+		);
 		expect(root.querySelector("[data-chat-empty-note]")?.textContent).toContain(
 			"和当前桌宠聊点什么。",
 		);
@@ -52,6 +59,51 @@ describe("pet-chat-app", () => {
 		).toBe("log");
 		expect(root.querySelectorAll("[data-chat-message]")).toHaveLength(0);
 		expect(root.textContent).not.toContain("你好呀，我在这里。");
+	});
+
+	it("uses the configured companion avatar for the header and pet messages", () => {
+		const root = document.createElement("div");
+		const avatarSrc = "data:image/png;base64,AVATAR";
+		const chatHistoryStore = createMemoryPetChatHistoryStore({
+			schemaVersion: 1,
+			sessions: [
+				{
+					id: "session-1",
+					createdAt: "2026-04-30T10:00:00.000Z",
+					updatedAt: "2026-04-30T10:01:00.000Z",
+					currentMessageId: "message-1",
+					messages: [
+						{
+							id: "message-1",
+							role: "assistant",
+							content: "阿桃在这里。",
+							createdAt: "2026-04-30T10:01:00.000Z",
+							includeInAiHistory: true,
+						},
+					],
+				},
+			],
+		});
+
+		mountPetChatApp(root, {
+			chatHistoryStore,
+			companionIdentity: {
+				name: "阿桃",
+				avatarSrc,
+			},
+		});
+
+		expect(root.querySelector("[data-chat-companion-name]")?.textContent).toContain(
+			"阿桃",
+		);
+		expect(
+			root.querySelector(".pet-chat-header__avatar img")?.getAttribute("src"),
+		).toBe(avatarSrc);
+		expect(
+			root
+				.querySelector('[data-chat-message="pet"] .pet-chat-message__avatar img')
+				?.getAttribute("src"),
+		).toBe(avatarSrc);
 	});
 
 	it("renders a chat history rail with new conversation and current session affordances", () => {
@@ -792,7 +844,7 @@ describe("pet-chat-app", () => {
 			.querySelector<HTMLFormElement>("[data-chat-rename-form]")
 			?.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
 
-		expect(root.querySelector("img")).toBeNull();
+		expect(root.querySelector("[data-chat-history-panel] img")).toBeNull();
 		expect(root.querySelector("[data-chat-history-panel]")?.textContent).toContain(
 			'<img src="x" onerror="alert(1)">',
 		);
@@ -807,7 +859,7 @@ describe("pet-chat-app", () => {
 		expect(root.querySelector("[data-chat-delete-dialog]")?.textContent).toContain(
 			'<img src="x" onerror="alert(1)">',
 		);
-		expect(root.querySelector("img")).toBeNull();
+		expect(root.querySelector("[data-chat-delete-dialog] img")).toBeNull();
 	});
 
 	it("keeps the top intro focused without quick starter prompt buttons", () => {
@@ -1595,7 +1647,7 @@ describe("pet-chat-app", () => {
 		await vi.waitFor(() => expect(root.querySelector(".pet-chat-code-block")).not.toBeNull());
 
 		expect(root.querySelector("script")).toBeNull();
-		expect(root.querySelector("img")).toBeNull();
+		expect(root.querySelector(".pet-chat-message__content img")).toBeNull();
 		expect(root.querySelector(".pet-chat-message__content code")?.textContent).toBe(
 			"inline",
 		);
