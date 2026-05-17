@@ -119,11 +119,17 @@ export function mountAiSettingsPanelInteractions({
 	const editConfigurationActions = Array.from(
 		root.querySelectorAll<HTMLButtonElement>("[data-ai-configuration-edit]"),
 	);
+	const addModelActions = Array.from(
+		root.querySelectorAll<HTMLButtonElement>("[data-ai-configuration-add-model]"),
+	);
 	const deleteConfigurationActions = Array.from(
 		root.querySelectorAll<HTMLButtonElement>("[data-ai-configuration-delete]"),
 	);
 	const testConfigurationActions = Array.from(
 		root.querySelectorAll<HTMLButtonElement>("[data-ai-configuration-test]"),
+	);
+	const modelSelectActions = Array.from(
+		root.querySelectorAll<HTMLSelectElement>("[data-ai-configuration-model-select]"),
 	);
 
 	openFormActions.forEach((action) => {
@@ -152,6 +158,25 @@ export function mountAiSettingsPanelInteractions({
 			aiSettingsFormDraft = createSnapshotFromConfiguration(configuration);
 			setAiSettingsFormDraft(aiSettingsFormDraft);
 			setAiSettingsFormMode("edit", configuration.id);
+			setAiConnectionDiagnostic(null);
+			syncMarkup();
+		});
+	});
+
+	addModelActions.forEach((action) => {
+		action.addEventListener("click", () => {
+			const configuration = readConfigurationById({
+				aiSettingsStore,
+				configurationId: action.dataset.aiConfigurationAddModel,
+			});
+
+			if (!configuration) {
+				return;
+			}
+
+			aiSettingsFormDraft = createSnapshotFromConfiguration(configuration);
+			setAiSettingsFormDraft(aiSettingsFormDraft);
+			setAiSettingsFormMode("add-model");
 			setAiConnectionDiagnostic(null);
 			syncMarkup();
 		});
@@ -316,6 +341,37 @@ export function mountAiSettingsPanelInteractions({
 			saveConfiguration();
 		});
 	}
+
+	modelSelectActions.forEach((action) => {
+		action.addEventListener("change", () => {
+			const configurationId = action.dataset.aiConfigurationModelSelect;
+			const modelId = action.value;
+
+			if (!configurationId || !modelId) {
+				return;
+			}
+
+			const configuration = readConfigurationById({
+				aiSettingsStore,
+				configurationId,
+			});
+
+			if (!configuration) {
+				return;
+			}
+
+			aiSettingsStore.saveConfiguration({
+				...createSnapshotFromConfiguration(configuration),
+				modelId,
+			});
+			const nextAiSettings = aiSettingsStore.getSnapshot();
+			aiSettingsFormDraft = { ...nextAiSettings };
+			setAiSettings(nextAiSettings);
+			setAiSettingsFormDraft(aiSettingsFormDraft);
+			setAiConnectionDiagnostic(null);
+			syncMarkup();
+		});
+	});
 
 	activateConfigurationActions.forEach((action) => {
 		action.addEventListener("click", () => {

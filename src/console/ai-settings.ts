@@ -103,28 +103,114 @@ function getAiActionToolUnavailableNotice(route: Pick<AiModelRoute, "toolCalls">
 		: "当前服务商 / 模型 / 请求格式不会触发桌宠表情或动作；聊天仍可正常使用。请切换到支持 AI 动作的请求格式或模型后再启用表情能力。";
 }
 
-function renderAiConfigurationCard({
-	configuration,
-	activeConfigurationId,
-	isTestingAiConnection,
-}: {
-	configuration: AiSettingsConfiguration;
-	activeConfigurationId: string | null;
-	isTestingAiConnection: boolean;
-}): string {
-	const provider = listAiProviders().find(
-		(candidate) => candidate.id === configuration.providerId,
-	);
-	const providerName = provider?.displayName ?? configuration.providerId;
+type AiConfigurationCardGroup = {
+	key: string;
+	serviceName: string;
+	configurations: AiSettingsConfiguration[];
+};
+
+function getAiConfigurationGroupKey(
+	configuration: AiSettingsConfiguration,
+): string {
 	const serviceName = getAiServiceName(
 		configuration.providerId,
 		configuration.serviceName,
 	);
+	const route = resolveAiModelRoute(
+		configuration.providerId,
+		configuration.modelId,
+		configuration.apiFormat,
+	);
+
+	return [
+		serviceName,
+		configuration.providerId,
+		route.apiFormat,
+		configuration.baseURL ?? "",
+	]
+		.map((part) => encodeURIComponent(part))
+		.join("__");
+}
+
+function groupAiConfigurations(
+	configurations: AiSettingsConfiguration[],
+): AiConfigurationCardGroup[] {
+	const groups: AiConfigurationCardGroup[] = [];
+
+	configurations.forEach((configuration) => {
+		const key = getAiConfigurationGroupKey(configuration);
+		const existingGroup = groups.find((group) => group.key === key);
+
+		if (existingGroup) {
+			existingGroup.configurations.push(configuration);
+			return;
+		}
+
+		groups.push({
+			key,
+			serviceName: getAiServiceName(
+				configuration.providerId,
+				configuration.serviceName,
+			),
+			configurations: [configuration],
+		});
+	});
+
+	return groups;
+}
+
+function getSelectedConfigurationForGroup(
+	group: AiConfigurationCardGroup,
+	activeConfigurationId: string | null,
+): AiSettingsConfiguration {
+	return (
+		group.configurations.find(
+			(configuration) => configuration.id === activeConfigurationId,
+		) ?? group.configurations[0]
+	);
+}
+
+function renderAiConfigurationCard({
+	group,
+	activeConfigurationId,
+	isTestingAiConnection,
+	aiCredentialStore,
+}: {
+	group: AiConfigurationCardGroup;
+	activeConfigurationId: string | null;
+	isTestingAiConnection: boolean;
+	aiCredentialStore: AiCredentialStore;
+}): string {
+	const configuration = getSelectedConfigurationForGroup(
+		group,
+		activeConfigurationId,
+	);
+	const provider = listAiProviders().find(
+		(candidate) => candidate.id === configuration.providerId,
+	);
+	const providerName = provider?.displayName ?? configuration.providerId;
 	const isActive = configuration.id === activeConfigurationId;
 	const baseURLCopy = configuration.baseURL ?? "默认 provider endpoint";
 	const escapedConfigurationId = escapeHtml(configuration.id);
+	const escapedGroupKey = escapeHtml(group.key);
+	const escapedServiceName = escapeHtml(group.serviceName);
 	const route = resolveAiModelRoute(configuration.providerId, configuration.modelId, configuration.apiFormat);
 	const unavailableNotice = getAiActionToolUnavailableNotice(route);
+	const credentialStatus = aiCredentialStore.getCredentialStatus(
+		configuration.providerId,
+	).status;
+	const credentialLabel =
+		credentialStatus === "configured" ? "已保存本机 key" : "缺少本机 key";
+	const modelIds = configuration.modelIds.length > 0
+		? configuration.modelIds
+		: [configuration.modelId];
+	const modelOptions = modelIds
+		.map(
+			(modelId) => `
+				<option value="${escapeHtml(modelId)}" ${modelId === configuration.modelId ? "selected" : ""}>${escapeHtml(modelId)}</option>
+			`,
+		)
+		.join("");
 	const activationAction = isActive
 		? {
 				attribute: "data-ai-configuration-deactivate",
@@ -138,22 +224,30 @@ function renderAiConfigurationCard({
 			};
 
 	return `
-		<div class="pet-ai-config-card" data-ai-configuration-card="${escapedConfigurationId}" data-ai-configuration-active="${isActive ? "true" : "false"}">
+		<div class="pet-ai-config-card" data-ai-configuration-card="${escapedConfigurationId}" data-ai-configuration-group="${escapedGroupKey}" data-ai-configuration-active="${isActive ? "true" : "false"}">
 			<div class="pet-ai-config-card__main">
 				<div class="pet-ai-config-card__title-row">
-					<span class="pet-ai-provider-mark" aria-hidden="true">${escapeHtml(serviceName.slice(0, 1).toUpperCase())}</span>
+					<span class="pet-ai-provider-mark" aria-hidden="true">${escapeHtml(group.serviceName.slice(0, 1).toUpperCase())}</span>
 					<div class="pet-ai-config-card__title">
 						<p class="pet-console-section__eyebrow">服务商名称</p>
-						<h3>${escapeHtml(serviceName)}</h3>
+						<h3>${escapedServiceName}</h3>
 					</div>
 				</div>
 				<div class="pet-ai-config-card__meta">
 					<span>${escapeHtml(providerName)}</span>
-					<span>${escapeHtml(configuration.modelId)}</span>
 					<span>${escapeHtml(route.apiFormat)}</span>
+					<span>${escapeHtml(route.endpointKind)}</span>
 					<span>${escapeHtml(formatAiActionToolCapability(route))}</span>
 					<span>${escapeHtml(baseURLCopy)}</span>
+					<span>${escapeHtml(credentialLabel)}</span>
+					<span>${escapeHtml(`${modelIds.length} 个模型`)}</span>
 				</div>
+				<label class="pet-ai-config-mini-field" for="console-ai-model-${escapedConfigurationId}">
+					<span>模型</span>
+					<select id="console-ai-model-${escapedConfigurationId}" class="pet-console-select" data-ai-configuration-model-select="${escapedConfigurationId}" aria-label="${escapedServiceName} 模型">
+						${modelOptions}
+					</select>
+				</label>
 			</div>
 			${
 				unavailableNotice
@@ -168,7 +262,8 @@ function renderAiConfigurationCard({
 			<div class="pet-ai-config-card__actions">
 				<button class="pet-console-button ${activationAction.className}" type="button" ${activationAction.attribute}="${escapedConfigurationId}">${activationAction.label}</button>
 				<button class="pet-console-button pet-console-button--ghost" type="button" data-ai-configuration-edit="${escapedConfigurationId}">编辑</button>
-				<button class="pet-console-button pet-console-button--ghost" type="button" data-ai-configuration-delete="${escapedConfigurationId}">删除配置</button>
+				<button class="pet-console-button pet-console-button--ghost" type="button" data-ai-configuration-add-model="${escapedConfigurationId}">添加模型</button>
+				<button class="pet-console-button pet-console-button--ghost" type="button" data-ai-configuration-delete="${escapedConfigurationId}">删除连接</button>
 				<button class="pet-console-button pet-console-button--ghost" type="button" data-ai-configuration-test="${escapedConfigurationId}" ${isTestingAiConnection ? "disabled" : ""}>${isTestingAiConnection ? "测试中…" : "测试链接"}</button>
 			</div>
 		</div>
@@ -269,7 +364,11 @@ function renderAiSettingsFormDialog({
 		.join("");
 	const unavailableNotice = getAiActionToolUnavailableNotice(route);
 	const dialogTitle =
-		aiSettingsFormMode === "edit" ? "编辑 AI 配置" : "新建 AI 配置";
+		aiSettingsFormMode === "edit"
+			? "编辑 AI 配置"
+			: aiSettingsFormMode === "add-model"
+				? "添加模型"
+				: "新建 AI 配置";
 	const editingAttribute = aiSettingsEditingConfigurationId
 		? ` data-ai-editing-configuration="${escapeHtml(aiSettingsEditingConfigurationId)}"`
 		: "";
@@ -449,19 +548,20 @@ export function renderAiSettingsPanel({
 		activeAiSettings.baseURL ?? "默认 provider endpoint";
 	const configurationCards =
 		aiConfigurations.length > 0
-			? aiConfigurations
-					.map((configuration) =>
+			? groupAiConfigurations(aiConfigurations)
+					.map((group) =>
 						renderAiConfigurationCard({
-							configuration,
+							group,
 							activeConfigurationId,
 							isTestingAiConnection,
+							aiCredentialStore,
 						}),
 					)
 					.join("")
 			: `
 			<div class="pet-ai-config-empty" data-ai-configuration-empty>
 				<p><strong>还没有保存的 AI 配置</strong></p>
-				<p>点击“新建配置”后填写服务商名称、端点协议、认证、API 地址和模型；保存后这里会出现可激活、编辑、删除和测试连接的配置。</p>
+				<p>点击“新建配置”后填写服务商名称、端点协议、认证和 API 地址；模型会作为连接下的可选项展示，可在连接卡片内继续添加。</p>
 			</div>
 		`.trim();
 

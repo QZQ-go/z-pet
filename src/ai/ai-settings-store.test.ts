@@ -90,6 +90,7 @@ describe("AI settings store", () => {
         providerId: "openai-compatible",
         serviceName: "本地模型桥",
         modelId: "local-model",
+        modelIds: ["local-model"],
         apiFormat: "openai-chat-completions",
         baseURL: "http://localhost:11434/v1",
       },
@@ -123,6 +124,7 @@ describe("AI settings store", () => {
       providerId: "anthropic",
       serviceName: "Anthropic",
       modelId: "claude-sonnet-4-5",
+      modelIds: ["claude-sonnet-4-5"],
       apiFormat: "anthropic-messages",
       baseURL: "https://anthropic-compatible.example/v1",
     })
@@ -131,6 +133,7 @@ describe("AI settings store", () => {
       providerId: "gemini",
       serviceName: "Google Gemini",
       modelId: "gemini-2.5-flash",
+      modelIds: ["gemini-2.5-flash"],
       apiFormat: "gemini-generate-content",
     })
   })
@@ -151,6 +154,7 @@ describe("AI settings store", () => {
         providerId: "openai-compatible",
         serviceName: "家用 OpenAI 桥接",
         modelId: "local-model",
+        modelIds: ["local-model"],
         baseURL: "http://localhost:11434/v1",
       },
     ])
@@ -159,6 +163,73 @@ describe("AI settings store", () => {
       modelId: "local-model",
       baseURL: "http://localhost:11434/v1",
     })
+  })
+
+  test("groups models under the same service connection instead of duplicating configurations", () => {
+    const store = createMemoryAiSettingsStore()
+    const firstConfiguration = store.saveConfiguration({
+      providerId: "openai-compatible",
+      serviceName: "ICU",
+      modelId: "gpt-5.4",
+      apiFormat: "openai-responses",
+      baseURL: "https://rehdasu.cn/v1",
+    })
+    const secondConfiguration = store.saveConfiguration({
+      providerId: "openai-compatible",
+      serviceName: "ICU",
+      modelId: "gpt-5.5",
+      apiFormat: "openai-responses",
+      baseURL: "https://rehdasu.cn/v1",
+    })
+
+    expect(secondConfiguration.id).toBe(firstConfiguration.id)
+    expect(store.getConfigurations()).toEqual([
+      {
+        id: firstConfiguration.id,
+        providerId: "openai-compatible",
+        serviceName: "ICU",
+        modelId: "gpt-5.5",
+        modelIds: ["gpt-5.5", "gpt-5.4"],
+        apiFormat: "openai-responses",
+        baseURL: "https://rehdasu.cn/v1",
+      },
+    ])
+    expect(store.getSnapshot()).toEqual({
+      providerId: "openai-compatible",
+      modelId: "gpt-5.5",
+      apiFormat: "openai-responses",
+      baseURL: "https://rehdasu.cn/v1",
+    })
+  })
+
+  test("groups omitted default API format and explicit default API format as one connection", () => {
+    const store = createMemoryAiSettingsStore()
+    const firstConfiguration = store.saveConfiguration({
+      providerId: "openai-compatible",
+      serviceName: "ICU",
+      modelId: "gpt-5.4",
+      baseURL: "https://rehdasu.cn/v1",
+    })
+    const secondConfiguration = store.saveConfiguration({
+      providerId: "openai-compatible",
+      serviceName: "ICU",
+      modelId: "gpt-5.5",
+      apiFormat: "openai-responses",
+      baseURL: "https://rehdasu.cn/v1",
+    })
+
+    expect(secondConfiguration.id).toBe(firstConfiguration.id)
+    expect(store.getConfigurations()).toEqual([
+      {
+        id: firstConfiguration.id,
+        providerId: "openai-compatible",
+        serviceName: "ICU",
+        modelId: "gpt-5.5",
+        modelIds: ["gpt-5.5", "gpt-5.4"],
+        apiFormat: "openai-responses",
+        baseURL: "https://rehdasu.cn/v1",
+      },
+    ])
   })
 
   test("drops API format overrides that are not supported by the selected provider preset", () => {
@@ -232,6 +303,7 @@ describe("AI settings store", () => {
         providerId: "anthropic",
         serviceName: "Anthropic",
         modelId: "claude-sonnet-4-5",
+        modelIds: ["claude-sonnet-4-5"],
         baseURL: "https://api.anthropic.com/v1",
       },
       {
@@ -239,6 +311,7 @@ describe("AI settings store", () => {
         providerId: "openai-compatible",
         serviceName: "OpenAI-compatible endpoint",
         modelId: "local-model",
+        modelIds: ["local-model"],
         baseURL: "http://localhost:11434/v1",
       },
     ])
@@ -269,6 +342,7 @@ describe("AI settings store", () => {
         providerId: "anthropic",
         serviceName: "Anthropic",
         modelId: "claude-sonnet-4-5",
+        modelIds: ["claude-sonnet-4-5"],
         baseURL: "https://api.anthropic.com/v1",
       },
     ])
@@ -299,6 +373,7 @@ describe("AI settings store", () => {
         providerId: "openai-compatible",
         serviceName: "OpenAI-compatible endpoint",
         modelId: "local-model",
+        modelIds: ["local-model"],
         baseURL: "http://localhost:11434/v1",
       },
     ])
@@ -316,9 +391,81 @@ describe("AI settings store", () => {
         providerId: "anthropic",
         serviceName: "Anthropic",
         modelId: "claude-sonnet-4-5",
+        modelIds: ["claude-sonnet-4-5"],
         baseURL: "https://ignored.example/v1",
       },
     ])
+  })
+
+  test("migrates legacy flat configurations into grouped service connections", () => {
+    const legacyStorage = createStorageStub()
+    legacyStorage.setItem(AI_SETTINGS_KEY, JSON.stringify({
+      activeConfigurationId: "legacy-icu-gpt-5.4",
+      configurations: [
+        {
+          id: "legacy-icu-gpt-5.4",
+          providerId: "openai-compatible",
+          serviceName: "ICU",
+          modelId: "gpt-5.4",
+          apiFormat: "openai-responses",
+          baseURL: "https://rehdasu.cn/v1",
+        },
+        {
+          id: "legacy-icu-gpt-5.5",
+          providerId: "openai-compatible",
+          serviceName: "ICU",
+          modelId: "gpt-5.5",
+          apiFormat: "openai-responses",
+          baseURL: "https://rehdasu.cn/v1",
+        },
+        {
+          id: "legacy-opencode-deepseek",
+          providerId: "openai-compatible",
+          serviceName: "opencode go",
+          modelId: "deepseek-v4-flash",
+          apiFormat: "openai-chat-completions",
+          baseURL: "https://api.opencodigo.example/v1",
+        },
+        {
+          id: "legacy-opencode-glm",
+          providerId: "openai-compatible",
+          serviceName: "opencode go",
+          modelId: "glm-4.5",
+          apiFormat: "openai-chat-completions",
+          baseURL: "https://api.opencodigo.example/v1",
+        },
+      ],
+    }))
+
+    const store = createStorageAiSettingsStore(legacyStorage)
+    const configurations = store.getConfigurations()
+    const icuConfiguration = configurations.find((configuration) => configuration.serviceName === "ICU")
+    const opencodeConfiguration = configurations.find((configuration) => configuration.serviceName === "opencode go")
+
+    expect(configurations).toHaveLength(2)
+    expect(icuConfiguration).toMatchObject({
+      providerId: "openai-compatible",
+      serviceName: "ICU",
+      modelId: "gpt-5.4",
+      modelIds: ["gpt-5.4", "gpt-5.5"],
+      apiFormat: "openai-responses",
+      baseURL: "https://rehdasu.cn/v1",
+    })
+    expect(opencodeConfiguration).toMatchObject({
+      providerId: "openai-compatible",
+      serviceName: "opencode go",
+      modelId: "glm-4.5",
+      modelIds: ["glm-4.5", "deepseek-v4-flash"],
+      apiFormat: "openai-chat-completions",
+      baseURL: "https://api.opencodigo.example/v1",
+    })
+    expect(store.getActiveConfigurationId()).toBe(icuConfiguration?.id)
+    expect(store.getSnapshot()).toEqual({
+      providerId: "openai-compatible",
+      modelId: "gpt-5.4",
+      apiFormat: "openai-responses",
+      baseURL: "https://rehdasu.cn/v1",
+    })
   })
 
   test("deletes configurations and keeps a valid active snapshot", () => {
@@ -344,6 +491,7 @@ describe("AI settings store", () => {
         providerId: "openai-compatible",
         serviceName: "OpenAI-compatible endpoint",
         modelId: "local-model",
+        modelIds: ["local-model"],
         baseURL: "http://localhost:11434/v1",
       },
     ])

@@ -1,7 +1,7 @@
 import type { AiConnectionDiagnostic } from "../ai/ai-connection-diagnostic";
 import type { AiSettingsSnapshot } from "../ai/ai-settings-store";
 
-export type ConsoleAiSettingsFormMode = "closed" | "create" | "edit";
+export type ConsoleAiSettingsFormMode = "closed" | "create" | "edit" | "add-model";
 
 export interface ConsoleAiSettingsStateSnapshot {
 	aiSettings: AiSettingsSnapshot;

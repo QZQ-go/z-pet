@@ -2,8 +2,8 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-05-15
-> 更新触发：AI provider 设置、模型选择、连接测试、诊断字段或配置归属变化
+> 最后更新：2026-05-17
+> 更新触发：AI provider 设置、模型选择、连接与模型分层、连接测试、诊断字段或配置归属变化
 
 ## 职责
 
@@ -44,6 +44,8 @@ App-scoped provider settings 是当前设备上的非敏感用户设置，属于
 它包含：
 
 - 每条 AI 连接的用户自定义显示名，用来让用户区分“这条连接叫什么”，而不是把 provider preset 当成名字
+- 每条 AI 连接下的模型集合；同一个服务名、provider preset、请求格式和 base URL 保存不同模型时，应合并到同一条连接记录，而不是新增重复连接
+- 当前连接的当前选中模型；运行时仍通过 `AiSettingsSnapshot.modelId` 消费一个明确模型，但设置列表通过 `modelIds` 表达同一连接下可切换的模型
 - 当前启用的 provider
 - 当前默认 provider / model
 - OpenAI-compatible 自定义 base URL
@@ -73,7 +75,7 @@ API key、access token、refresh token 和私有代理认证只属于 z-pet 的 
 
 1. 连接名称：用户可自定义每条连接的显示名，用于配置列表、总览和当前连接摘要。
 2. Provider 选择：从 provider catalog 中选择端点协议 / provider preset。
-3. Model 输入或选择：优先使用 catalog 推荐值；当 catalog 提供 provider preset + apiFormat 维度的推荐时，表单应随请求格式切换更新推荐项，同时允许 OpenAI-compatible 自定义模型 ID。
+3. Model 输入或选择：模型属于当前连接下的可选项。优先使用 catalog 推荐值；当 catalog 提供 provider preset + apiFormat 维度的推荐时，表单应随请求格式切换更新推荐项，同时允许 OpenAI-compatible 自定义模型 ID。同一连接保存多个模型时，列表应显示一个连接卡片和模型选择控件，而不是为每个模型重复显示 endpoint / key 配置。
 4. Base URL 设置：仅对 OpenAI-compatible、Anthropic 或支持自定义 endpoint 的 provider 展示。
 5. API key 输入：保存到 z-pet credential store，不在表单草稿或普通 store 中持久化。
 6. 测试连接：用当前 provider/model/baseURL/key 发起最小请求，并返回脱敏诊断。
@@ -83,6 +85,8 @@ API key、access token、refresh token 和私有代理认证只属于 z-pet 的 
 设置页应根据当前解析出的 route 展示动作能力状态：native tool-call 路线和已启用 SDK tools 的 fallback 路线显示“文本与 AI 动作”，route-level `toolCalls: false` 显示“仅文本聊天”。这条状态是用户理解“为什么同一个 provider 有时能触发表情、有时只能聊天”的主要入口。
 
 设置页保存后，聊天入口只消费“当前默认 AI 连接配置”，不再要求用户在聊天窗口理解 provider 细节。
+
+连接记录的身份由非敏感连接参数决定，当前实现以 service name、provider preset、请求格式和 base URL 作为合并边界；`modelId` 不参与连接身份。这样 ICU 这类同 endpoint 同 key 的 `gpt-5.4` / `gpt-5.5` 会落到同一张连接卡片，OpenCode Go 这类订阅服务也可以在同一连接下保留 DeepSeek、GLM、Gemini 等模型 ID。
 
 ## 连接测试
 

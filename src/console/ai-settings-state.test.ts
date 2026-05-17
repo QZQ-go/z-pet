@@ -49,5 +49,12 @@ describe("console AI settings state", () => {
 			aiConnectionDiagnostic: diagnostic,
 			isTestingAiConnection: true,
 		});
+
+		controller.setAiSettingsFormMode("add-model", "configuration-1");
+
+		expect(controller.getSnapshot()).toMatchObject({
+			aiSettingsFormMode: "add-model",
+			aiSettingsEditingConfigurationId: null,
+		});
 	});
 });

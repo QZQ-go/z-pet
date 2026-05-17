@@ -17,6 +17,7 @@ export type AiSettingsSnapshot = {
 
 export type AiSettingsConfiguration = AiSettingsSnapshot & {
   id: string
+  modelIds: string[]
 }
 
 export type AiSettingsStore = {
@@ -77,12 +78,46 @@ function readRecord(value: unknown): Record<string, unknown> {
   return value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {}
 }
 
+function readAiConfigurationModelIds(value: unknown): string[] {
+  const rawModelIds = Array.isArray(value) ? value : []
+  const modelIds: string[] = []
+
+  rawModelIds.forEach((item) => {
+    const rawModelId = typeof item === "string"
+      ? item
+      : readRecord(item).modelId
+    const modelId = typeof rawModelId === "string" ? rawModelId.trim() : ""
+
+    if (modelId && !modelIds.includes(modelId)) {
+      modelIds.push(modelId)
+    }
+  })
+
+  return modelIds
+}
+
+function readAiSettingsConfigurationModelIds(candidate: Record<string, unknown>): string[] {
+  const modelIds: string[] = []
+
+  for (const modelId of [
+    ...readAiConfigurationModelIds(candidate.modelIds),
+    ...readAiConfigurationModelIds(candidate.models),
+  ]) {
+    if (!modelIds.includes(modelId)) {
+      modelIds.push(modelId)
+    }
+  }
+
+  return modelIds
+}
+
 export function sanitizeAiSettingsSnapshot(value: unknown): AiSettingsSnapshot {
   const candidate = readRecord(value)
   const providerId = isAiProviderId(candidate.providerId) ? candidate.providerId : DEFAULT_AI_SETTINGS.providerId
   const rawModelId = typeof candidate.modelId === "string" ? candidate.modelId.trim() : ""
   const provider = getAiProvider(providerId)
-  const modelId = rawModelId || provider.defaultModelId
+  const modelIds = readAiSettingsConfigurationModelIds(candidate)
+  const modelId = rawModelId || modelIds[0] || provider.defaultModelId
   const rawBaseURL = typeof candidate.baseURL === "string" ? candidate.baseURL.trim() : ""
   const snapshot: AiSettingsSnapshot = {
     providerId,
@@ -125,28 +160,55 @@ function sanitizeAiSettingsConfigurationServiceName(
 }
 
 function createAiSettingsConfigurationId(snapshot: AiSettingsSnapshot): string {
-  const parts = [snapshot.providerId, snapshot.modelId]
-
-  if (snapshot.apiFormat) {
-    parts.push(`format:${snapshot.apiFormat}`)
-  }
-
-  parts.push(snapshot.baseURL ?? "")
+  const serviceName = snapshot.serviceName?.trim()
+    || getDefaultAiServiceName(snapshot.providerId)
+  const apiFormat = snapshot.apiFormat ?? getAiProvider(snapshot.providerId).defaultApiFormat
+  const parts = [
+    `provider:${snapshot.providerId}`,
+    `service:${serviceName}`,
+    `format:${apiFormat}`,
+    `baseURL:${snapshot.baseURL ?? ""}`,
+  ]
 
   return parts
     .map((part) => encodeURIComponent(part))
     .join("__")
 }
 
+function sanitizeAiConfigurationModelIds(
+  primaryModelId: string,
+  value: unknown,
+): string[] {
+  const modelIds = [primaryModelId, ...readAiConfigurationModelIds(value)]
+  const uniqueModelIds: string[] = []
+
+  modelIds.forEach((modelId) => {
+    if (!uniqueModelIds.includes(modelId)) {
+      uniqueModelIds.push(modelId)
+    }
+  })
+
+  return uniqueModelIds.length > 0 ? uniqueModelIds : [primaryModelId]
+}
+
 function sanitizeAiSettingsConfiguration(value: unknown): AiSettingsConfiguration {
+  const candidate = readRecord(value)
   const snapshot = sanitizeAiSettingsSnapshot(value)
+  const serviceName = sanitizeAiSettingsConfigurationServiceName(
+    snapshot.providerId,
+    candidate.serviceName,
+  )
 
   return {
-    id: createAiSettingsConfigurationId(snapshot),
+    id: createAiSettingsConfigurationId({
+      ...snapshot,
+      serviceName,
+    }),
     ...snapshot,
-    serviceName: sanitizeAiSettingsConfigurationServiceName(
-      snapshot.providerId,
-      readRecord(value).serviceName,
+    serviceName,
+    modelIds: sanitizeAiConfigurationModelIds(
+      snapshot.modelId,
+      readAiSettingsConfigurationModelIds(candidate),
     ),
   }
 }
@@ -158,6 +220,22 @@ function sameConfiguration(
   return left.id === right.id
 }
 
+function mergeConfigurationModels(
+  existing: AiSettingsConfiguration,
+  incoming: AiSettingsConfiguration,
+): AiSettingsConfiguration {
+  return {
+    ...existing,
+    ...incoming,
+    apiFormat: incoming.apiFormat ?? existing.apiFormat,
+    baseURL: incoming.baseURL ?? existing.baseURL,
+    modelIds: sanitizeAiConfigurationModelIds(incoming.modelId, [
+      ...existing.modelIds,
+      ...incoming.modelIds,
+    ]),
+  }
+}
+
 function dedupeConfigurations(configurations: AiSettingsConfiguration[]): AiSettingsConfiguration[] {
   const nextConfigurations: AiSettingsConfiguration[] = []
 
@@ -165,7 +243,10 @@ function dedupeConfigurations(configurations: AiSettingsConfiguration[]): AiSett
     const existingIndex = nextConfigurations.findIndex((candidate) => sameConfiguration(candidate, configuration))
 
     if (existingIndex >= 0) {
-      nextConfigurations[existingIndex] = configuration
+      nextConfigurations[existingIndex] = mergeConfigurationModels(
+        nextConfigurations[existingIndex],
+        configuration,
+      )
     } else {
       nextConfigurations.push(configuration)
     }
@@ -179,16 +260,53 @@ function sanitizeAiSettingsState(value: unknown): AiSettingsState {
   const rawConfigurations = Array.isArray(candidate.configurations) ? candidate.configurations : null
 
   if (rawConfigurations) {
-    const configurations = dedupeConfigurations(rawConfigurations.map(sanitizeAiSettingsConfiguration))
+    const sanitizedEntries = rawConfigurations.map((rawConfiguration) => ({
+      rawConfiguration: readRecord(rawConfiguration),
+      configuration: sanitizeAiSettingsConfiguration(rawConfiguration),
+    }))
+    let configurations = dedupeConfigurations(
+      sanitizedEntries.map((entry) => entry.configuration),
+    )
     const hasActiveConfigurationId = "activeConfigurationId" in candidate
     const requestedActiveConfigurationId = typeof candidate.activeConfigurationId === "string"
       ? candidate.activeConfigurationId
       : null
+    let activeSanitizedConfiguration = requestedActiveConfigurationId
+      ? sanitizedEntries.find((entry) => entry.rawConfiguration.id === requestedActiveConfigurationId)
+        ?? sanitizedEntries.find((entry) => entry.configuration.id === requestedActiveConfigurationId)
+      : hasActiveConfigurationId
+        ? null
+        : sanitizedEntries[0] ?? null
     const activeConfigurationId = requestedActiveConfigurationId === null
       ? (hasActiveConfigurationId ? null : configurations[0]?.id ?? null)
-      : configurations.some((configuration) => configuration.id === requestedActiveConfigurationId)
+      : activeSanitizedConfiguration
+        ? activeSanitizedConfiguration.configuration.id
+        : configurations.some((configuration) => configuration.id === requestedActiveConfigurationId)
         ? requestedActiveConfigurationId
         : configurations[0]?.id ?? null
+
+    if (!activeSanitizedConfiguration && activeConfigurationId) {
+      activeSanitizedConfiguration = sanitizedEntries.find((entry) => (
+        entry.configuration.id === activeConfigurationId
+      )) ?? null
+    }
+
+    if (activeSanitizedConfiguration) {
+      configurations = configurations.map((configuration) => {
+        if (configuration.id !== activeSanitizedConfiguration.configuration.id) {
+          return configuration
+        }
+
+        return {
+          ...configuration,
+          modelId: activeSanitizedConfiguration.configuration.modelId,
+          modelIds: sanitizeAiConfigurationModelIds(
+            activeSanitizedConfiguration.configuration.modelId,
+            configuration.modelIds,
+          ),
+        }
+      })
+    }
 
     return {
       activeConfigurationId,
@@ -237,7 +355,7 @@ function snapshotFromState(state: AiSettingsState): AiSettingsSnapshot {
 }
 
 function cloneConfiguration(configuration: AiSettingsConfiguration): AiSettingsConfiguration {
-  return { ...configuration }
+  return { ...configuration, modelIds: [...configuration.modelIds] }
 }
 
 function createAiSettingsStoreApi(
@@ -248,6 +366,8 @@ function createAiSettingsStoreApi(
     const configuration = sanitizeAiSettingsConfiguration(nextSnapshot)
     const state = readState()
     const configurations = dedupeConfigurations([...state.configurations, configuration])
+    const savedConfiguration = configurations.find((candidate) => candidate.id === configuration.id)
+      ?? configuration
     const nextState = {
       activeConfigurationId: configuration.id,
       configurations,
@@ -255,7 +375,7 @@ function createAiSettingsStoreApi(
 
     writeState(nextState)
 
-    return cloneConfiguration(configuration)
+    return cloneConfiguration(savedConfiguration)
   }
 
   return {

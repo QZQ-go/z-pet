@@ -147,6 +147,88 @@ describe("ai-settings-panel", () => {
 		expect(root.textContent).toContain("claude-sonnet-4-5");
 	});
 
+	it("groups one service endpoint into one card with model selection", () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		const aiSettingsStore = createMemoryAiSettingsStore({
+			providerId: "openai-compatible",
+			serviceName: "ICU",
+			modelId: "gpt-5.4",
+			apiFormat: "openai-responses",
+			baseURL: "https://rehdasu.cn/v1",
+		});
+		aiSettingsStore.saveConfiguration({
+			providerId: "openai-compatible",
+			serviceName: "ICU",
+			modelId: "gpt-5.5",
+			apiFormat: "openai-responses",
+			baseURL: "https://rehdasu.cn/v1",
+		});
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+			aiSettingsStore,
+		});
+
+		openAiPanel(root);
+
+		const cards = Array.from(
+			root.querySelectorAll<HTMLElement>("[data-ai-configuration-card]"),
+		);
+		expect(cards).toHaveLength(1);
+		expect(cards[0]?.textContent).toContain("ICU");
+		expect(cards[0]?.textContent).toContain("2 个模型");
+		expect(cards[0]?.textContent).toContain("https://rehdasu.cn/v1");
+
+		const modelSelect = cards[0]?.querySelector<HTMLSelectElement>(
+			"[data-ai-configuration-model-select]",
+		);
+		if (!modelSelect) {
+			throw new Error("Expected grouped AI model selector to mount");
+		}
+
+		expect(Array.from(modelSelect.options).map((option) => option.textContent)).toEqual([
+			"gpt-5.5",
+			"gpt-5.4",
+		]);
+		expect(modelSelect.value).toBe("gpt-5.5");
+
+		modelSelect.value = "gpt-5.4";
+		modelSelect.dispatchEvent(new Event("change", { bubbles: true }));
+
+		expect(aiSettingsStore.getSnapshot()).toEqual({
+			providerId: "openai-compatible",
+			modelId: "gpt-5.4",
+			apiFormat: "openai-responses",
+			baseURL: "https://rehdasu.cn/v1",
+		});
+		expect(root.querySelectorAll("[data-ai-configuration-card]")).toHaveLength(1);
+
+		const addModelAction = root.querySelector<HTMLButtonElement>(
+			"[data-ai-configuration-add-model]",
+		);
+		if (!addModelAction) {
+			throw new Error("Expected grouped AI add-model action to mount");
+		}
+
+		addModelAction.click();
+
+		expect(root.querySelector("[data-ai-settings-dialog]")?.textContent).toContain(
+			"添加模型",
+		);
+		expect(
+			root.querySelector<HTMLInputElement>('[data-ai-setting="serviceName"]')
+				?.value,
+		).toBe("ICU");
+		expect(
+			root.querySelector<HTMLInputElement>('[data-ai-setting="modelId"]')?.value,
+		).toBe("gpt-5.4");
+		expect(
+			root.querySelector<HTMLInputElement>('[data-ai-setting="baseURL"]')?.value,
+		).toBe("https://rehdasu.cn/v1");
+	});
+
 	it("renders AI settings with mainstream OpenAI defaults", () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
