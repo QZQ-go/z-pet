@@ -3,6 +3,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { AiChatEvent } from '../ai/ai-chat-events';
+import type { AiSettingsSnapshot } from '../ai/ai-settings-store';
 import { createMemoryAiSettingsStore } from '../ai/ai-settings-store';
 import { PREFERENCES_KEY } from '../state/pet-preferences';
 import type { PetChatResponder } from './pet-chat-app';
@@ -222,6 +223,69 @@ describe('pet chat bootstrap', () => {
     expect(root.querySelector('[data-chat-header-summary]')?.textContent).toContain('AI Gateway 已连接 · 仅文本聊天');
     expect(root.querySelector('[data-chat-model-label]')?.textContent).toContain('claude-sonnet-4-5');
     expect(root.querySelector('[data-chat-status]')).toBeNull();
+  });
+
+  it('passes switched AI settings to the responder factory from the default mount', async () => {
+    const root = document.createElement('div');
+    const requestedSettings: AiSettingsSnapshot[] = [];
+    const aiSettingsStore = createMemoryAiSettingsStore({
+      activeConfigurationId: 'openai__gpt-4o-mini__',
+      configurations: [
+        {
+          id: 'openai__gpt-4o-mini__',
+          providerId: 'openai',
+          modelId: 'gpt-4o-mini',
+        },
+        {
+          id: 'openrouter__openai%2Fgpt-4o-mini__',
+          providerId: 'openrouter',
+          modelId: 'openai/gpt-4o-mini',
+        },
+      ],
+    });
+    const createResponder = vi.fn<(aiSettings?: AiSettingsSnapshot) => Promise<PetChatResponder>>(async (aiSettings) => {
+      if (aiSettings) {
+        requestedSettings.push(aiSettings);
+      }
+
+      return () => streamEvents([
+        {
+          type: 'chat-text-delta',
+          conversationId: 'conversation-1',
+          messageId: 'reply-1',
+          delta: aiSettings ? `${aiSettings.providerId}/${aiSettings.modelId}` : 'missing-settings',
+        },
+        {
+          type: 'chat-completed',
+          conversationId: 'conversation-1',
+          messageId: 'reply-1',
+        },
+      ]);
+    });
+
+    await expect(mountDefaultPetChatApp(root, { createResponder, aiSettingsStore })).resolves.toEqual({ mode: 'ai' });
+
+    root.querySelector<HTMLButtonElement>('[data-chat-provider-switch]')?.click();
+    root.querySelector<HTMLButtonElement>('[data-chat-provider-option="openrouter"]')?.click();
+
+    const input = root.querySelector<HTMLTextAreaElement>('[data-chat-input]');
+    const send = root.querySelector<HTMLButtonElement>('[data-chat-send]');
+
+    if (!input || !send) {
+      throw new Error('Expected chat composer controls to mount');
+    }
+
+    input.value = '切换 provider 后发送';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    send.click();
+
+    await vi.waitFor(() => {
+      expect(root.textContent).toContain('openrouter/openai/gpt-4o-mini');
+    });
+    expect(requestedSettings[requestedSettings.length - 1]).toEqual({
+      providerId: 'openrouter',
+      modelId: 'openai/gpt-4o-mini',
+    });
   });
 
   it('falls back to the local mock chat only when default responder creation fails', async () => {

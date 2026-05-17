@@ -911,6 +911,12 @@
   gap: 8px;
 }
 
+.pet-chat-composer__route-select {
+  position: relative;
+  display: inline-flex;
+  min-width: 0;
+}
+
 .pet-chat-composer__icon-button,
 .pet-chat-send {
   display: inline-grid;
@@ -938,6 +944,7 @@
 .pet-chat-composer__route-chip {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   min-height: 34px;
   max-width: 176px;
   border: 1px solid transparent;
@@ -947,6 +954,9 @@
   font-weight: 600;
   line-height: 1;
   white-space: nowrap;
+  font-family: inherit;
+  cursor: pointer;
+  transition: border-color 140ms ease, background-color 140ms ease, color 140ms ease, box-shadow 140ms ease;
 }
 
 .pet-chat-composer__route-chip {
@@ -955,6 +965,34 @@
   background: color-mix(in srgb, var(--pet-console-surface-strong) 72%, transparent);
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.pet-chat-composer__route-chip:hover:not(:disabled),
+.pet-chat-composer__route-chip:focus-visible {
+  border-color: color-mix(in srgb, var(--pet-console-accent) 24%, var(--pet-console-border-strong));
+  background: color-mix(in srgb, var(--pet-console-surface) 78%, rgba(0, 113, 227, 0.12));
+  color: var(--pet-console-text);
+  box-shadow: 0 0 0 3px rgba(0, 113, 227, 0.08);
+  outline: none;
+}
+
+.pet-chat-composer__route-chip:disabled {
+  cursor: default;
+}
+
+.pet-chat-composer__route-menu {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 8px);
+  z-index: 12;
+  width: max-content;
+  min-width: min(220px, 70vw);
+  max-width: min(280px, 82vw);
+}
+
+.pet-chat-composer__route-option {
+  justify-content: space-between;
+  gap: 16px;
 }
 
 .pet-chat-send {
@@ -1054,6 +1092,10 @@
   }
 
   .pet-chat-composer__route-chip {
+    max-width: 38vw;
+  }
+
+  .pet-chat-composer__route-select {
     max-width: 38vw;
   }
 

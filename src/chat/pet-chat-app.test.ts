@@ -2,6 +2,8 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AiChatEvent } from "../ai/ai-chat-events";
+import type { AiSettingsSnapshot } from "../ai/ai-settings-store";
+import { createMemoryAiSettingsStore } from "../ai/ai-settings-store";
 import { createDefaultPetAiPersona } from "../ai/pet-ai-persona";
 import { mountPetChatApp } from "./pet-chat-app";
 import { createMemoryPetChatHistoryStore } from "./pet-chat-history-store";
@@ -53,6 +55,120 @@ describe("pet-chat-app", () => {
 		).toBe("log");
 		expect(root.querySelectorAll("[data-chat-message]")).toHaveLength(0);
 		expect(root.textContent).not.toContain("你好呀，我在这里。");
+	});
+
+	it("switches provider through the AI settings store before creating the next responder", async () => {
+		const root = document.createElement("div");
+		const responderSettings: AiSettingsSnapshot[] = [];
+		const aiSettingsStore = createMemoryAiSettingsStore({
+			activeConfigurationId: "openai__gpt-4o-mini__",
+			configurations: [
+				{
+					id: "openai__gpt-4o-mini__",
+					providerId: "openai",
+					modelId: "gpt-4o-mini",
+				},
+				{
+					id: "anthropic__claude-sonnet-4-5__format%3Aanthropic-messages__https%3A%2F%2Fapi.anthropic.com%2Fv1",
+					providerId: "anthropic",
+					modelId: "claude-sonnet-4-5",
+					apiFormat: "anthropic-messages",
+					baseURL: "https://api.anthropic.com/v1",
+				},
+			],
+		});
+
+		mountPetChatApp(root, {
+			aiSettingsStore,
+			createResponder: async (aiSettings) => {
+				responderSettings.push(aiSettings);
+
+				return () => streamEvents([
+					{
+						type: "chat-text-delta",
+						conversationId: "conversation-1",
+						messageId: "reply-1",
+						delta: `${aiSettings.providerId}:${aiSettings.modelId}`,
+					},
+					{
+						type: "chat-completed",
+						conversationId: "conversation-1",
+						messageId: "reply-1",
+					},
+				]);
+			},
+		});
+
+		expect(root.querySelector("[data-chat-provider-switch]")?.textContent).toContain(
+			"OpenAI",
+		);
+		root.querySelector<HTMLButtonElement>("[data-chat-provider-switch]")?.click();
+		root
+			.querySelector<HTMLButtonElement>(
+				'[data-chat-provider-option="anthropic"]',
+			)
+			?.click();
+		expect(aiSettingsStore.getSnapshot().providerId).toBe("anthropic");
+		expect(root.querySelector("[data-chat-provider-switch]")?.textContent).toContain(
+			"Anthropic",
+		);
+
+		const input = root.querySelector<HTMLTextAreaElement>("[data-chat-input]");
+		const send = root.querySelector<HTMLButtonElement>("[data-chat-send]");
+
+		if (!input || !send) {
+			throw new Error("Expected chat composer controls to mount");
+		}
+
+		input.value = "切换后这条走哪个 provider？";
+		input.dispatchEvent(new Event("input", { bubbles: true }));
+		send.click();
+
+		await vi.waitFor(() => {
+			expect(root.textContent).toContain("anthropic:claude-sonnet-4-5");
+		});
+		expect(responderSettings).toEqual([
+			{
+				providerId: "anthropic",
+				modelId: "claude-sonnet-4-5",
+				apiFormat: "anthropic-messages",
+				baseURL: "https://api.anthropic.com/v1",
+			},
+		]);
+	});
+
+	it("switches models from current provider configuration and catalog recommendations", () => {
+		const root = document.createElement("div");
+		const aiSettingsStore = createMemoryAiSettingsStore({
+			activeConfigurationId: "openai__custom-openai-model__",
+			configurations: [
+				{
+					id: "openai__custom-openai-model__",
+					providerId: "openai",
+					modelId: "custom-openai-model",
+				},
+			],
+		});
+
+		mountPetChatApp(root, {
+			aiSettingsStore,
+			createResponder: async () => () => streamEvents([]),
+		});
+
+		const modelSwitch = root.querySelector<HTMLButtonElement>("[data-chat-model-switch]");
+		expect(modelSwitch?.textContent).toContain("custom-openai-model");
+
+		modelSwitch?.click();
+		root
+			.querySelector<HTMLButtonElement>(
+				'[data-chat-model-option="gpt-4o-mini"]',
+			)
+			?.click();
+
+		expect(aiSettingsStore.getSnapshot().modelId).toBe("gpt-4o-mini");
+		expect(root.querySelector("[data-chat-model-label]")?.textContent).toContain(
+			"gpt-4o-mini",
+		);
 	});
 
 	it("uses the configured companion avatar for the header and pet messages", () => {

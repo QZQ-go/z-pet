@@ -4,9 +4,15 @@ import { resolveAiModelRoute } from "../ai/ai-model-routing";
 import {
 	createDefaultAiSettingsSnapshot,
 	createStorageAiSettingsStore,
+	type AiSettingsSnapshot,
 	type AiSettingsStore,
 } from "../ai/ai-settings-store";
-import { mountPetChatApp, type PetChatResponder, type PetChatRouteCapability } from "./pet-chat-app";
+import {
+	mountPetChatApp,
+	type PetChatResponder,
+	type PetChatResponderFactory,
+	type PetChatRouteCapability,
+} from "./pet-chat-app";
 import {
 	createStoragePetChatHistoryStore,
 	type PetChatHistoryStore,
@@ -15,10 +21,10 @@ import { loadPetPreferences } from "../state/pet-preferences";
 
 export type PetChatBootstrapMode = "ai" | "mock";
 
-export type PetChatResponderFactory = () => Promise<PetChatResponder>;
+export type DefaultPetChatResponderFactory = (aiSettings?: AiSettingsSnapshot) => Promise<PetChatResponder>;
 
 export interface MountDefaultPetChatAppOptions {
-	createResponder?: PetChatResponderFactory;
+	createResponder?: DefaultPetChatResponderFactory;
 	routeCapability?: PetChatRouteCapability;
 	aiSettingsStore?: AiSettingsStore;
 	onPetEmotionSuggested?: (event: AiPetEmotionSuggestedEvent) => void;
@@ -31,12 +37,17 @@ export interface MountDefaultPetChatAppResult {
 	mode: PetChatBootstrapMode;
 }
 
-async function createLazyDefaultPetChatAiResponder(): Promise<PetChatResponder> {
+async function createLazyDefaultPetChatAiResponder(aiSettings?: AiSettingsSnapshot): Promise<PetChatResponder> {
 	const { createDefaultPetChatAiResponder } = await import(
 		"./pet-chat-ai-responder"
 	);
 
-	return createDefaultPetChatAiResponder();
+	return createDefaultPetChatAiResponder(aiSettings ? {
+		providerId: aiSettings.providerId,
+		modelId: aiSettings.modelId,
+		apiFormat: aiSettings.apiFormat,
+		baseURL: aiSettings.baseURL,
+	} : undefined);
 }
 
 function createDefaultChatHistoryStore(): PetChatHistoryStore | undefined {
@@ -59,6 +70,18 @@ function resolveDefaultAiSettingsSnapshot(options: MountDefaultPetChatAppOptions
 	return typeof window === "undefined"
 		? createDefaultAiSettingsSnapshot()
 		: createStorageAiSettingsStore(window.localStorage).getSnapshot();
+}
+
+function resolveDefaultAiSettingsStore(options: MountDefaultPetChatAppOptions): AiSettingsStore | undefined {
+	if (options.aiSettingsStore) {
+		return options.aiSettingsStore;
+	}
+
+	if (typeof window === "undefined") {
+		return undefined;
+	}
+
+	return createStorageAiSettingsStore(window.localStorage);
 }
 
 function resolveDefaultPetPreferencesStorage(
@@ -136,15 +159,21 @@ export async function mountDefaultPetChatApp(
 		options.createResponder ?? createLazyDefaultPetChatAiResponder;
 	const chatHistoryStore =
 		options.chatHistoryStore ?? createDefaultChatHistoryStore();
-	const aiSettings = resolveDefaultAiSettingsSnapshot(options);
+	const aiSettingsStore = resolveDefaultAiSettingsStore(options);
+	const aiSettings = aiSettingsStore?.getSnapshot() ?? resolveDefaultAiSettingsSnapshot(options);
 	const routeCapability = resolveDefaultRouteCapability(options);
 	const companionIdentity = resolveDefaultCompanionIdentity(options);
 
 	try {
-		const respond = await createResponder();
+		const respond = await createResponder(aiSettings);
+		const dynamicCreateResponder: PetChatResponderFactory | undefined = aiSettingsStore
+			? (nextAiSettings) => createResponder(nextAiSettings)
+			: undefined;
 
 		mountPetChatApp(root, {
-			respond,
+			respond: dynamicCreateResponder ? undefined : respond,
+			createResponder: dynamicCreateResponder,
+			aiSettingsStore,
 			routeCapability,
 			modelLabel: aiSettings.modelId,
 			companionIdentity,

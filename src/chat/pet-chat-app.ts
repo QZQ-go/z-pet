@@ -1,5 +1,8 @@
 import type { AiChatErrorKind, AiChatEvent, AiPetActionSuggestedEvent, AiPetEmotionSuggestedEvent } from '../ai/ai-chat-events';
 import type { AiTextOnlyChatMessage } from '../ai/ai-gateway';
+import { resolveAiModelRoute } from '../ai/ai-model-routing';
+import { getAiProvider, type AiTextStreamProviderId } from '../ai/ai-provider-registry';
+import type { AiSettingsSnapshot, AiSettingsStore } from '../ai/ai-settings-store';
 import { createDefaultPetAiPersona } from '../ai/pet-ai-persona';
 import type { PetChatHistorySession, PetChatHistoryStore } from './pet-chat-history-store';
 
@@ -25,6 +28,7 @@ interface PetChatSession {
 }
 
 export type PetChatRouteCapability = 'pet-actions' | 'text-only';
+type PetChatRoutingMenuKind = 'provider' | 'model';
 
 type PetChatRuntimeStatusKind =
   | 'connected'
@@ -47,6 +51,7 @@ export interface PetChatResponderInput {
 }
 
 export type PetChatResponder = (input: PetChatResponderInput) => AsyncIterable<AiChatEvent>;
+export type PetChatResponderFactory = (aiSettings: AiSettingsSnapshot) => Promise<PetChatResponder>;
 
 export interface PetChatCompanionIdentity {
   name?: string;
@@ -55,6 +60,8 @@ export interface PetChatCompanionIdentity {
 
 export interface MountPetChatAppOptions {
   respond?: PetChatResponder;
+  createResponder?: PetChatResponderFactory;
+  aiSettingsStore?: AiSettingsStore;
   routeCapability?: PetChatRouteCapability;
   modelLabel?: string;
   companionIdentity?: PetChatCompanionIdentity;
@@ -105,12 +112,14 @@ function getPetActionIntentLabel(event: AiPetActionSuggestedEvent): string {
 
 function getIdleRuntimeStatus({
   respond,
+  createResponder,
   routeCapability,
 }: {
   respond: PetChatResponder | undefined;
+  createResponder: PetChatResponderFactory | undefined;
   routeCapability: PetChatRouteCapability;
 }): PetChatRuntimeStatus {
-  if (!respond) {
+  if (!respond && !createResponder) {
     return {
       kind: 'mock',
       label: '本地模拟',
@@ -131,6 +140,96 @@ function getIdleRuntimeStatus({
     label: 'AI 连接',
     detail: '当前连接可回复文本，也可以建议桌宠动作。',
   };
+}
+
+function dedupeStrings(values: readonly string[]): string[] {
+  return values.reduce<string[]>((deduped, value) => {
+    const trimmed = value.trim();
+
+    if (trimmed && !deduped.includes(trimmed)) {
+      deduped.push(trimmed);
+    }
+
+    return deduped;
+  }, []);
+}
+
+function resolveCurrentAiSettings(aiSettingsStore: AiSettingsStore | undefined): AiSettingsSnapshot | undefined {
+  return aiSettingsStore?.getSnapshot();
+}
+
+function getRouteCapabilityFromSettings(aiSettings: AiSettingsSnapshot | undefined, fallback: PetChatRouteCapability): PetChatRouteCapability {
+  if (!aiSettings) {
+    return fallback;
+  }
+
+  const route = resolveAiModelRoute(aiSettings.providerId, aiSettings.modelId, aiSettings.apiFormat);
+
+  return route.toolCalls ? 'pet-actions' : 'text-only';
+}
+
+function getProviderLabel(providerId: AiTextStreamProviderId | undefined, fallback: string): string {
+  return providerId ? getAiProvider(providerId).displayName : fallback;
+}
+
+function getProviderSwitchOptions(aiSettingsStore: AiSettingsStore, currentSettings: AiSettingsSnapshot): AiTextStreamProviderId[] {
+  return dedupeStrings([
+    currentSettings.providerId,
+    ...aiSettingsStore.getConfigurations().map((configuration) => configuration.providerId),
+  ]) as AiTextStreamProviderId[];
+}
+
+function getModelSwitchOptions(aiSettingsStore: AiSettingsStore, currentSettings: AiSettingsSnapshot): string[] {
+  const provider = getAiProvider(currentSettings.providerId);
+  const recommendedByFormat = currentSettings.apiFormat
+    ? provider.recommendedModelIdsByApiFormat?.[currentSettings.apiFormat] ?? []
+    : provider.recommendedModelIdsByApiFormat?.[provider.defaultApiFormat] ?? [];
+
+  return dedupeStrings([
+    currentSettings.modelId,
+    ...aiSettingsStore
+      .getConfigurations()
+      .filter((configuration) => configuration.providerId === currentSettings.providerId)
+      .map((configuration) => configuration.modelId),
+    ...recommendedByFormat,
+    ...provider.recommendedModelIds,
+  ]);
+}
+
+function renderRoutingMenu({
+  id,
+  optionKind,
+  options,
+  currentValue,
+  getLabel,
+  isOpen,
+}: {
+  id: string;
+  optionKind: PetChatRoutingMenuKind;
+  options: readonly string[];
+  currentValue: string;
+  getLabel: (value: string) => string;
+  isOpen: boolean;
+}): string {
+  return `
+    <div id="${escapeHtml(id)}" class="pet-chat-composer__route-menu pet-context-menu" role="menu"${isOpen ? '' : ' hidden'}>
+      <div class="pet-context-menu__group">
+        ${options.map((value) => {
+          const isSelected = value === currentValue;
+          const dataAttribute = optionKind === 'provider'
+            ? `data-chat-provider-option="${escapeHtml(value)}"`
+            : `data-chat-model-option="${escapeHtml(value)}"`;
+
+          return `
+            <button class="pet-context-menu__action pet-chat-composer__route-option" ${dataAttribute} type="button" role="menuitemradio" aria-checked="${isSelected ? 'true' : 'false'}">
+              <span>${escapeHtml(getLabel(value))}</span>
+              ${isSelected ? '<span aria-hidden="true">✓</span>' : ''}
+            </button>
+          `.trim();
+        }).join('')}
+      </div>
+    </div>
+  `.trim();
 }
 
 function isAiChatErrorKind(value: string | undefined): value is AiChatErrorKind {
@@ -556,11 +655,18 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 	let draftText = '';
 	let editingMessageId: string | undefined;
 	let sessionSearchQuery = '';
+  let openRoutingMenu: PetChatRoutingMenuKind | undefined;
   const respond = options.respond;
-  const routeCapability: PetChatRouteCapability = options.routeCapability ?? (respond ? 'pet-actions' : 'text-only');
+  const createResponder = options.createResponder;
+  const aiSettingsStore = options.aiSettingsStore;
+  const fallbackRouteCapability: PetChatRouteCapability = options.routeCapability ?? ((respond || createResponder) ? 'pet-actions' : 'text-only');
   const chatHistoryStore = options.chatHistoryStore;
   const companionIdentity = resolveCompanionIdentity(options.companionIdentity);
-  let runtimeStatus: PetChatRuntimeStatus = getIdleRuntimeStatus({ respond, routeCapability });
+  let runtimeStatus: PetChatRuntimeStatus = getIdleRuntimeStatus({
+    respond,
+    createResponder,
+    routeCapability: getActiveRouteCapability(),
+  });
   const persistedSnapshot = chatHistoryStore?.getSnapshot();
   const sessions: PetChatSession[] = persistedSnapshot
     ? persistedSnapshot.sessions.map(hydrateSession)
@@ -701,6 +807,14 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 		return sessionId ? sessions.find((candidate) => candidate.id === sessionId) : undefined;
 	}
 
+  function getActiveRouteCapability(): PetChatRouteCapability {
+    if (options.routeCapability) {
+      return options.routeCapability;
+    }
+
+    return getRouteCapabilityFromSettings(resolveCurrentAiSettings(aiSettingsStore), fallbackRouteCapability);
+  }
+
   function getOrderedSessions(): PetChatSession[] {
     return [...sessions].sort((left, right) => right.updatedAt - left.updatedAt);
   }
@@ -718,6 +832,8 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 
 	function render(): void {
 		const activeSession = getActiveSession();
+    const currentAiSettings = resolveCurrentAiSettings(aiSettingsStore);
+    const routeCapability = getActiveRouteCapability();
 		const isThinking = thinkingSessionId === activeSession.id;
 		const renameSession = getSessionById(renameSessionId);
 		const deleteSession = getSessionById(deleteSessionId);
@@ -727,9 +843,20 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 		const branchStateByMessageId = new Map(
 			activeMessages.map((message) => [message.id, getBranchState(message, getChildrenByParentId(activeSession.messages))]),
 		);
-		const routeCapabilityLabel = respond && routeCapability === 'pet-actions' ? '文本与 AI 动作' : '仅文本聊天';
-		const connectionSummary = respond ? `AI Gateway 已连接 · ${routeCapabilityLabel}` : '本地模拟 · 仅文本聊天';
-		const modelLabel = options.modelLabel?.trim() || (respond ? '当前模型' : '预览模式');
+		const isAiConnected = Boolean(respond || createResponder);
+		const routeCapabilityLabel = isAiConnected && routeCapability === 'pet-actions' ? '文本与 AI 动作' : '仅文本聊天';
+		const connectionSummary = isAiConnected ? `AI Gateway 已连接 · ${routeCapabilityLabel}` : '本地模拟 · 仅文本聊天';
+		const providerLabel = getProviderLabel(currentAiSettings?.providerId, isAiConnected ? 'AI Gateway' : '本地模拟');
+		const modelLabel = currentAiSettings?.modelId || options.modelLabel?.trim() || (isAiConnected ? '当前模型' : '预览模式');
+    const providerOptions = currentAiSettings && aiSettingsStore
+      ? getProviderSwitchOptions(aiSettingsStore, currentAiSettings)
+      : [];
+    const modelOptions = currentAiSettings && aiSettingsStore
+      ? getModelSwitchOptions(aiSettingsStore, currentAiSettings)
+      : [];
+    const isRoutingDisabled = Boolean(thinkingSessionId);
+    const providerMenuId = 'pet-chat-provider-menu';
+    const modelMenuId = 'pet-chat-model-menu';
 		const companionName = companionIdentity.name;
 		const shouldShowIntro = activeMessages.length === 0;
 
@@ -776,8 +903,28 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
                   <button class="pet-chat-composer__icon-button" data-chat-attach type="button" disabled aria-label="添加附件">+</button>
                 </div>
                 <div class="pet-chat-composer__routing" aria-label="当前聊天链路">
-                  <span class="pet-chat-composer__route-chip">${respond ? 'AI Gateway' : '本地模拟'}</span>
-                  <span class="pet-chat-composer__route-chip" data-chat-model-label>${escapeHtml(modelLabel)}</span>
+                  <div class="pet-chat-composer__route-select">
+                    <button class="pet-chat-composer__route-chip" data-chat-provider-switch type="button" aria-label="切换 AI Provider" aria-haspopup="menu" aria-expanded="${openRoutingMenu === 'provider' ? 'true' : 'false'}" aria-controls="${providerMenuId}"${!aiSettingsStore || providerOptions.length <= 1 || isRoutingDisabled ? ' disabled' : ''}>${escapeHtml(providerLabel)}</button>
+                    ${renderRoutingMenu({
+                      id: providerMenuId,
+                      optionKind: 'provider',
+                      options: providerOptions,
+                      currentValue: currentAiSettings?.providerId ?? '',
+                      getLabel: (providerId) => getProviderLabel(providerId as AiTextStreamProviderId, providerId),
+                      isOpen: openRoutingMenu === 'provider',
+                    })}
+                  </div>
+                  <div class="pet-chat-composer__route-select">
+                    <button class="pet-chat-composer__route-chip" data-chat-model-switch data-chat-model-label type="button" aria-label="切换 AI 模型" aria-haspopup="menu" aria-expanded="${openRoutingMenu === 'model' ? 'true' : 'false'}" aria-controls="${modelMenuId}"${!aiSettingsStore || modelOptions.length <= 1 || isRoutingDisabled ? ' disabled' : ''}>${escapeHtml(modelLabel)}</button>
+                    ${renderRoutingMenu({
+                      id: modelMenuId,
+                      optionKind: 'model',
+                      options: modelOptions,
+                      currentValue: currentAiSettings?.modelId ?? '',
+                      getLabel: (modelId) => modelId,
+                      isOpen: openRoutingMenu === 'model',
+                    })}
+                  </div>
                   <button class="pet-chat-send" data-chat-send type="submit" disabled aria-label="${isThinking ? '正在思考' : '发送消息'}">
                     <svg class="pet-chat-send__icon" viewBox="0 0 20 20" width="18" height="18" aria-hidden="true" focusable="false">
                       <path d="M10 15.5V4.8M5.8 9l4.2-4.2L14.2 9" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
@@ -803,6 +950,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 
 	function closeConversationManagement(): void {
 		openMenuSessionId = undefined;
+    openRoutingMenu = undefined;
 		renameSessionId = undefined;
 		renameDraft = '';
 		deleteSessionId = undefined;
@@ -960,6 +1108,80 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 		});
 	});
 	}
+
+  function toggleRoutingMenu(menu: PetChatRoutingMenuKind): void {
+    if (!aiSettingsStore || thinkingSessionId) {
+      return;
+    }
+
+    const currentSettings = aiSettingsStore.getSnapshot();
+    const optionCount = menu === 'provider'
+      ? getProviderSwitchOptions(aiSettingsStore, currentSettings).length
+      : getModelSwitchOptions(aiSettingsStore, currentSettings).length;
+
+    if (optionCount <= 1) {
+      return;
+    }
+
+    openRoutingMenu = openRoutingMenu === menu ? undefined : menu;
+    render();
+  }
+
+  function selectProvider(providerId: string | undefined): void {
+    if (!aiSettingsStore || thinkingSessionId || !providerId) {
+      return;
+    }
+
+    const currentSettings = aiSettingsStore.getSnapshot();
+    const providerOptions = getProviderSwitchOptions(aiSettingsStore, currentSettings);
+    const nextProviderId = providerOptions.find((candidate) => candidate === providerId);
+
+    if (!nextProviderId) {
+      return;
+    }
+
+    const nextConfiguration = aiSettingsStore
+      .getConfigurations()
+      .find((configuration) => configuration.providerId === nextProviderId);
+
+    if (nextConfiguration) {
+      aiSettingsStore.activateConfiguration(nextConfiguration.id);
+    } else {
+      const provider = getAiProvider(nextProviderId);
+      aiSettingsStore.setSnapshot({
+        providerId: provider.id,
+        modelId: provider.defaultModelId,
+        apiFormat: provider.defaultApiFormat,
+        ...(provider.defaultBaseURL ? { baseURL: provider.defaultBaseURL } : {}),
+      });
+    }
+
+    openRoutingMenu = undefined;
+    resetRuntimeStatus();
+    render();
+  }
+
+  function selectModel(modelId: string | undefined): void {
+    if (!aiSettingsStore || thinkingSessionId || !modelId) {
+      return;
+    }
+
+    const currentSettings = aiSettingsStore.getSnapshot();
+    const modelOptions = getModelSwitchOptions(aiSettingsStore, currentSettings);
+    const nextModelId = modelOptions.find((candidate) => candidate === modelId);
+
+    if (!nextModelId) {
+      return;
+    }
+
+    aiSettingsStore.setSnapshot({
+      ...currentSettings,
+      modelId: nextModelId,
+    });
+    openRoutingMenu = undefined;
+    resetRuntimeStatus();
+    render();
+  }
 
 	function bindDialogs(): void {
 		root.querySelectorAll<HTMLElement>('[data-chat-rename-cancel], [data-chat-delete-cancel]').forEach((control) => {
@@ -1120,7 +1342,11 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
   }
 
   function resetRuntimeStatus(): void {
-    runtimeStatus = getIdleRuntimeStatus({ respond, routeCapability });
+    runtimeStatus = getIdleRuntimeStatus({
+      respond,
+      createResponder,
+      routeCapability: getActiveRouteCapability(),
+    });
   }
 
   function startReplyForSession(session: PetChatSession): void {
@@ -1133,7 +1359,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
     persistSessions();
     render();
 
-    if (respond) {
+    if (respond || createResponder) {
       void queueAiReply(session.id);
       return;
     }
@@ -1266,7 +1492,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
   }
 
   async function queueAiReply(sessionId: string): Promise<void> {
-    if (!respond) {
+    if (!respond && !createResponder) {
       return;
     }
 
@@ -1278,7 +1504,16 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
     let assistantMessage: PetChatMessage | undefined;
 
     try {
-      for await (const event of respond({ messages: toAiMessages(session) })) {
+      const aiSettings = resolveCurrentAiSettings(aiSettingsStore);
+      const activeRespond = createResponder && aiSettings
+        ? await createResponder(aiSettings)
+        : respond;
+
+      if (!activeRespond) {
+        throw new Error('AI responder is not available');
+      }
+
+      for await (const event of activeRespond({ messages: toAiMessages(session) })) {
         if (event.type === 'chat-started') {
           runtimeStatus = {
             kind: 'thinking',
@@ -1428,6 +1663,22 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 
     const composerInput = input;
     const composerSend = send;
+    root.querySelector<HTMLButtonElement>('[data-chat-provider-switch]')?.addEventListener('click', () => {
+      toggleRoutingMenu('provider');
+    });
+    root.querySelector<HTMLButtonElement>('[data-chat-model-switch]')?.addEventListener('click', () => {
+      toggleRoutingMenu('model');
+    });
+    root.querySelectorAll<HTMLButtonElement>('[data-chat-provider-option]').forEach((button) => {
+      button.addEventListener('click', () => {
+        selectProvider(button.dataset.chatProviderOption);
+      });
+    });
+    root.querySelectorAll<HTMLButtonElement>('[data-chat-model-option]').forEach((button) => {
+      button.addEventListener('click', () => {
+        selectModel(button.dataset.chatModelOption);
+      });
+    });
 
     function syncSendState(): void {
       draftText = composerInput.value;
