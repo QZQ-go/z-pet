@@ -40,8 +40,9 @@ describe("pet-chat-app", () => {
 			"猫娘小Z",
 		);
 		expect(root.querySelector("[data-chat-empty-note]")?.textContent).toContain(
-			"和当前桌宠聊点什么。",
+			"今天想聊什么？",
 		);
+		expect(root.querySelector(".pet-chat-intro")).toBeNull();
 		expect(root.querySelector("[data-chat-header-summary]")?.textContent).toContain(
 			"本地模拟 · 仅文本聊天",
 		);
@@ -191,7 +192,7 @@ describe("pet-chat-app", () => {
 
 		const activeMessages = root.querySelector("[data-chat-messages]");
 		expect(root.querySelector("[data-chat-empty-note]")?.textContent).toContain(
-			"和当前桌宠聊点什么。",
+			"今天想聊什么？",
 		);
 		expect(activeMessages?.textContent).not.toContain("今天一起工作吗？");
 		expect(root.querySelectorAll("[data-chat-session-row]")).toHaveLength(2);
@@ -778,7 +779,7 @@ describe("pet-chat-app", () => {
 		expect(snapshot.sessions[0]?.title).toBe("未命名会话");
 		expect(root.querySelectorAll("[data-chat-session-row]")).toHaveLength(1);
 		expect(root.querySelector("[data-chat-empty-note]")?.textContent).toContain(
-			"和当前桌宠聊点什么。",
+			"今天想聊什么？",
 		);
 		expect(root.querySelector("[data-chat-messages]")?.textContent).not.toContain(
 			"最后一段对话",

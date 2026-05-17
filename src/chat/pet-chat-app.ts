@@ -762,11 +762,8 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
               </div>
             </div>
           </header>
-          ${shouldShowIntro ? `<section class="pet-chat-intro" data-chat-empty-note>
-            <strong>和当前桌宠聊点什么。</strong>
-            <span>${respond ? '已连接 AI Gateway；这里会展示模型的流式回复和可恢复错误。' : '当前还没有连接模型；这里先展示前端交互、思考状态和模板回复。'}</span>
-          </section>` : ''}
           <section class="pet-chat-messages" data-chat-messages role="log" aria-label="聊天消息" aria-live="polite">
+            ${shouldShowIntro ? '<div class="pet-chat-empty" data-chat-empty-note>今天想聊什么？</div>' : ''}
             ${activeMessages.map((message) => renderMessage(message, companionIdentity, branchStateByMessageId.get(message.id))).join('')}
             ${isThinking ? `<article class="pet-chat-message pet-chat-message--pet" data-chat-typing>${renderCompanionAvatar('pet-chat-message__avatar pet-chat-message__avatar--pet', companionIdentity)}<div class="pet-chat-message__bubble pet-chat-message__bubble--typing">正在想怎么回答…</div></article>` : ''}
           </section>

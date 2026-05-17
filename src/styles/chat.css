@@ -574,31 +574,6 @@
   line-height: 1.35;
 }
 
-.pet-chat-intro {
-  min-height: 0;
-  border: 1px solid var(--pet-console-border);
-  background: color-mix(in srgb, var(--pet-console-surface) 92%, transparent);
-  box-shadow: var(--pet-console-shadow);
-  backdrop-filter: blur(18px) saturate(140%);
-}
-
-.pet-chat-intro {
-  display: grid;
-  padding: 16px;
-  border-radius: 12px;
-  color: var(--pet-console-muted);
-  font-size: 13px;
-  line-height: 1.5;
-}
-
-.pet-chat-intro {
-  gap: 4px;
-}
-
-.pet-chat-intro strong {
-  color: var(--pet-console-text);
-}
-
 .pet-chat-messages {
   display: flex;
   min-height: 0;
@@ -608,6 +583,19 @@
   padding: 6px 4px 10px;
   scroll-behavior: smooth;
   scrollbar-gutter: stable;
+}
+
+.pet-chat-empty {
+  display: grid;
+  flex: 1 1 auto;
+  place-items: center;
+  min-height: 180px;
+  color: var(--pet-console-muted);
+  font-family: "SF Pro Display", "SF Pro Icons", "Helvetica Neue", Helvetica, Arial, sans-serif;
+  font-size: 30px;
+  font-weight: 500;
+  line-height: 1.18;
+  text-align: center;
 }
 
 .pet-chat-message {
