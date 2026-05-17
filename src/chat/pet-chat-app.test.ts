@@ -66,7 +66,7 @@ describe("pet-chat-app", () => {
 		expect(sessionRows).toHaveLength(1);
 		expect(sessionRows[0]?.getAttribute("aria-current")).toBe("page");
 		expect(sessionRows[0]?.textContent).toContain("当前会话");
-		expect(sessionRows[0]?.textContent).toContain("1 条消息");
+		expect(sessionRows[0]?.textContent).not.toContain("条消息");
 		expect(root.querySelector("[data-chat-history-summary]")?.textContent).toContain(
 			"1 / 1 段对话",
 		);

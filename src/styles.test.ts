@@ -624,9 +624,41 @@ function getAnimationDurationMs(animationPattern: RegExp): number {
       /line-height:\s*1\.35;/,
     ]);
     expectRuleContains('.pet-chat-history__search input', [
-      /min-height:\s*36px;/,
-      /border-radius:\s*10px;/,
-      /background:\s*color-mix\(in srgb,\s*var\(--pet-console-surface\)\s*88%,\s*var\(--pet-console-surface-soft\)\s*12%\);/,
+      /min-height:\s*38px;/,
+      /border-radius:\s*8px;/,
+      /background:\s*color-mix\(in srgb,\s*var\(--pet-console-surface\)\s*82%,\s*var\(--pet-console-surface-soft\)\s*18%\);/,
+    ]);
+    expectRuleContains('.pet-chat-history__item', [
+      /position:\s*relative;/,
+      /display:\s*block;/,
+    ]);
+    expectRuleContains('.pet-chat-history__row', [
+      /grid-template-columns:\s*minmax\(0,\s*1fr\);/,
+      /min-height:\s*68px;/,
+      /padding:\s*11px\s+44px\s+11px\s+14px;/,
+      /border-radius:\s*8px;/,
+      /background:\s*transparent;/,
+    ]);
+    expectRuleContains('.pet-chat-history__row-side', [
+      /display:\s*inline-flex;/,
+      /align-items:\s*center;/,
+      /gap:\s*6px;/,
+    ]);
+    expectRuleContains('.pet-chat-history__menu-wrap', [
+      /position:\s*absolute;/,
+      /top:\s*9px;/,
+      /right:\s*8px;/,
+    ]);
+    expectRuleContains('.pet-chat-history__menu-trigger', [
+      /width:\s*28px;/,
+      /border-radius:\s*999px;/,
+      /background:\s*transparent;/,
+      /opacity:\s*0;/,
+    ]);
+    expectRuleContains('.pet-chat-history__row::before', [
+      /left:\s*0;/,
+      /background:\s*var\(--pet-console-accent\);/,
+      /opacity:\s*0;/,
     ]);
     expectNoRule('.pet-chat-context');
     expectNoRule('.pet-chat-suggestions');
@@ -661,6 +693,8 @@ function getAnimationDurationMs(animationPattern: RegExp): number {
       /min-height:\s*0;/,
     ]);
     expect(styles).toMatch(/@media\s*\(max-width:\s*720px\)\s*{[\s\S]*?\.pet-chat-shell\s*{[\s\S]*?grid-template-columns:\s*minmax\(0,\s*1fr\);/);
+    expect(styles).toMatch(/@media\s*\(max-width:\s*720px\)\s*{[\s\S]*?\.pet-chat-history__list\s*{[\s\S]*?flex-direction:\s*row;[\s\S]*?overflow-x:\s*auto;[\s\S]*?overflow-y:\s*hidden;/);
+    expect(styles).toMatch(/@media\s*\(max-width:\s*720px\)\s*{[\s\S]*?\.pet-chat-history__item\s*{[\s\S]*?flex:\s*0\s+0\s+min\(228px,\s*76vw\);/);
   });
 
 	it('adds a compact traits detail layout with a live preview and aligned form controls', () => {

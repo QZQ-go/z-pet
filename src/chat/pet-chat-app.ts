@@ -157,6 +157,50 @@ function getSessionPreview(session: PetChatSession): string {
   return `${speaker}：${text}`;
 }
 
+function getSessionPreviewParts(session: PetChatSession): { speaker: string; text: string } {
+  const latestMessage = session.messages[session.messages.length - 1];
+  if (!latestMessage) {
+    return { speaker: '新', text: '还没有消息' };
+  }
+
+  return {
+    speaker: latestMessage.role === 'user' ? '你' : '宠',
+    text: latestMessage.text.length > 28 ? `${latestMessage.text.slice(0, 28)}…` : latestMessage.text,
+  };
+}
+
+function padTwoDigits(value: number): string {
+  return String(value).padStart(2, '0');
+}
+
+function isSameLocalDate(left: Date, right: Date): boolean {
+  return left.getFullYear() === right.getFullYear()
+    && left.getMonth() === right.getMonth()
+    && left.getDate() === right.getDate();
+}
+
+function formatSessionUpdatedAt(updatedAt: number, nowTimestamp = Date.now()): string {
+  const updatedDate = new Date(updatedAt);
+  const now = new Date(nowTimestamp);
+
+  if (isSameLocalDate(updatedDate, now)) {
+    return `${padTwoDigits(updatedDate.getHours())}:${padTwoDigits(updatedDate.getMinutes())}`;
+  }
+
+  const yesterday = new Date(now);
+  yesterday.setDate(now.getDate() - 1);
+
+  if (isSameLocalDate(updatedDate, yesterday)) {
+    return '昨天';
+  }
+
+  if (updatedDate.getFullYear() === now.getFullYear()) {
+    return `${updatedDate.getMonth() + 1}月${updatedDate.getDate()}日`;
+  }
+
+  return `${updatedDate.getFullYear()}/${updatedDate.getMonth() + 1}/${updatedDate.getDate()}`;
+}
+
 function normalizeSessionSearch(value: string): string {
 	return value.trim().toLocaleLowerCase();
 }
@@ -182,15 +226,25 @@ function renderSessionRow(
 	const isMenuOpen = session.id === openMenuSessionId;
 	const escapedSessionId = escapeHtml(session.id);
 	const menuId = `pet-chat-session-menu-${escapedSessionId}`;
+	const preview = getSessionPreviewParts(session);
+	const updatedAtIso = escapeHtml(toPersistedDate(session.updatedAt));
+	const updatedAtLabel = formatSessionUpdatedAt(session.updatedAt);
 
 	return `
-		<div class="pet-chat-history__item" data-chat-session-item>
+		<div class="pet-chat-history__item" data-chat-session-item data-chat-session-active="${isActive ? 'true' : 'false'}">
 			<button class="pet-chat-history__row" data-chat-session-row data-chat-session-id="${escapedSessionId}" type="button"${isActive ? ' aria-current="page"' : ''}>
 				<span class="pet-chat-history__row-copy">
-					<strong>${escapeHtml(title)}</strong>
-					<small>${escapeHtml(getSessionPreview(session))}</small>
+					<span class="pet-chat-history__row-heading">
+						<strong>${escapeHtml(title)}</strong>
+						<span class="pet-chat-history__row-side">
+							<time datetime="${updatedAtIso}">${escapeHtml(updatedAtLabel)}</time>
+						</span>
+					</span>
+					<span class="pet-chat-history__row-preview">
+						<span class="pet-chat-history__row-speaker">${escapeHtml(preview.speaker)}</span>
+						<small>${escapeHtml(preview.text)}</small>
+					</span>
 				</span>
-				<span class="pet-chat-history__row-meta">${session.messages.length} 条消息</span>
 			</button>
 			<div class="pet-chat-history__menu-wrap">
 				<button class="pet-chat-history__menu-trigger" data-chat-session-menu-trigger data-chat-session-id="${escapedSessionId}" type="button" aria-label="管理 ${escapeHtml(title)}" aria-haspopup="menu" aria-expanded="${isMenuOpen ? 'true' : 'false'}" aria-controls="${menuId}"${isManagementDisabled ? ' disabled' : ''}>⋯</button>
