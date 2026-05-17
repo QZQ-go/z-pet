@@ -742,10 +742,7 @@ function getAnimationDurationMs(animationPattern: RegExp): number {
       /border-radius:\s*24px;/,
       /backdrop-filter:\s*blur\(18px\)\s+saturate\(140%\);/,
     ]);
-    expectRuleContains('.pet-chat-composer__surface:focus-within', [
-      /border-color:\s*color-mix\(in srgb,\s*var\(--pet-console-accent\)\s*36%,\s*var\(--pet-console-border\)\);/,
-      /box-shadow:\s*0\s+0\s+0\s+3px\s+rgba\(0,\s*113,\s*227,\s*0\.12\),\s*var\(--pet-console-shadow\);/,
-    ]);
+    expectNoRule('.pet-chat-composer__surface:focus-within');
     expectRuleContains('.pet-chat-input:focus,\n.pet-chat-input:focus-visible', [
       /outline:\s*none;/,
     ]);
@@ -768,6 +765,16 @@ function getAnimationDurationMs(animationPattern: RegExp): number {
       /display:\s*flex;/,
       /justify-content:\s*space-between;/,
     ]);
+    expectRuleContains('.pet-chat-composer__status', [
+      /gap:\s*8px;/,
+      /color:\s*var\(--pet-console-text\);/,
+    ]);
+    expectRuleContains('.pet-chat-composer__status-dot', [
+      /width:\s*7px;/,
+      /background:\s*var\(--pet-console-accent\);/,
+    ]);
+    expectNoRule('.pet-chat-composer__mode');
+    expectNoRule('.pet-chat-composer__mode-mark');
     expectRuleContains('.pet-chat-composer__context', [
       /display:\s*flex;/,
       /gap:\s*14px;/,

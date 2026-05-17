@@ -827,6 +827,13 @@ describe("pet-chat-app", () => {
 		expect(root.querySelector("[data-chat-composer-context]")?.textContent).toContain(
 			"当前桌宠",
 		);
+		expect(root.querySelector("[data-chat-composer-status]")?.textContent).toContain(
+			"本地模拟",
+		);
+		expect(root.querySelector("[data-chat-model-label]")?.textContent).toContain(
+			"预览模式",
+		);
+		expect(root.querySelector(".pet-chat-composer__mode-mark")).toBeNull();
 		expect(root.querySelector("[data-chat-attach]")?.getAttribute("aria-label")).toBe(
 			"添加附件",
 		);
@@ -985,6 +992,9 @@ describe("pet-chat-app", () => {
 		);
 		expect(root.querySelector("[data-chat-composer-capability]")?.textContent).toContain(
 			"仅文本聊天",
+		);
+		expect(root.querySelector("[data-chat-model-label]")?.textContent).toContain(
+			"当前模型",
 		);
 		expect(root.querySelector("[data-chat-runtime-status]")?.textContent).toContain(
 			"不会触发桌宠表情或动作",

@@ -50,6 +50,7 @@ export type PetChatResponder = (input: PetChatResponderInput) => AsyncIterable<A
 export interface MountPetChatAppOptions {
   respond?: PetChatResponder;
   routeCapability?: PetChatRouteCapability;
+  modelLabel?: string;
   onPetEmotionSuggested?: (event: AiPetEmotionSuggestedEvent) => void;
   onPetActionSuggested?: (event: AiPetActionSuggestedEvent) => void;
   chatHistoryStore?: PetChatHistoryStore;
@@ -697,6 +698,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 		);
 		const routeCapabilityLabel = respond && routeCapability === 'pet-actions' ? '文本与 AI 动作' : '仅文本聊天';
 		const connectionSummary = respond ? `AI Gateway 已连接 · ${routeCapabilityLabel}` : '本地模拟 · 仅文本聊天';
+		const modelLabel = options.modelLabel?.trim() || (respond ? '当前模型' : '预览模式');
 		const shouldShowIntro = activeMessages.length === 0;
 
 		root.innerHTML = `
@@ -747,14 +749,14 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
               <div class="pet-chat-composer__toolbar" data-chat-composer-toolbar>
                 <div class="pet-chat-composer__tools">
                   <button class="pet-chat-composer__icon-button" data-chat-attach type="button" disabled aria-label="添加附件">+</button>
-                  <span class="pet-chat-composer__mode" data-chat-composer-capability>
-                    <span class="pet-chat-composer__mode-mark" aria-hidden="true">!</span>
-                    ${respond && routeCapability === 'pet-actions' ? '文本与 AI 动作' : '仅文本聊天'}
+                  <span class="pet-chat-composer__status" data-chat-composer-status data-chat-composer-capability>
+                    <span class="pet-chat-composer__status-dot" aria-hidden="true"></span>
+                    ${escapeHtml(runtimeStatus.label)}
                   </span>
                 </div>
                 <div class="pet-chat-composer__routing" aria-label="当前聊天链路">
                   <span class="pet-chat-composer__route-chip">${respond ? 'AI Gateway' : '本地模拟'}</span>
-                  <span class="pet-chat-composer__route-chip">${respond ? '当前模型' : '预览模式'}</span>
+                  <span class="pet-chat-composer__route-chip" data-chat-model-label>${escapeHtml(modelLabel)}</span>
                   <button class="pet-chat-send" data-chat-send type="submit" disabled aria-label="${isThinking ? '正在思考' : '发送消息'}">
                     <svg class="pet-chat-send__icon" viewBox="0 0 20 20" width="18" height="18" aria-hidden="true" focusable="false">
                       <path d="M10 15.5V4.8M5.8 9l4.2-4.2L14.2 9" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>

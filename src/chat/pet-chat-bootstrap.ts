@@ -48,13 +48,23 @@ function createDefaultChatHistoryStore(): PetChatHistoryStore | undefined {
 	}
 }
 
+function resolveDefaultAiSettingsSnapshot(options: MountDefaultPetChatAppOptions) {
+	if (options.aiSettingsStore) {
+		return options.aiSettingsStore.getSnapshot();
+	}
+
+	return typeof window === "undefined"
+		? createDefaultAiSettingsSnapshot()
+		: createStorageAiSettingsStore(window.localStorage).getSnapshot();
+}
+
 function resolveDefaultRouteCapability(options: MountDefaultPetChatAppOptions): PetChatRouteCapability {
 	if (options.routeCapability) {
 		return options.routeCapability;
 	}
 
 	if (options.aiSettingsStore) {
-		const aiSettings = options.aiSettingsStore.getSnapshot();
+		const aiSettings = resolveDefaultAiSettingsSnapshot(options);
 		const route = resolveAiModelRoute(aiSettings.providerId, aiSettings.modelId, aiSettings.apiFormat);
 
 		return route.toolCalls ? "pet-actions" : "text-only";
@@ -64,9 +74,7 @@ function resolveDefaultRouteCapability(options: MountDefaultPetChatAppOptions): 
 		return "pet-actions";
 	}
 
-	const aiSettings = typeof window === "undefined"
-		? createDefaultAiSettingsSnapshot()
-		: createStorageAiSettingsStore(window.localStorage).getSnapshot();
+	const aiSettings = resolveDefaultAiSettingsSnapshot(options);
 	const route = resolveAiModelRoute(aiSettings.providerId, aiSettings.modelId, aiSettings.apiFormat);
 
 	return route.toolCalls ? "pet-actions" : "text-only";
@@ -80,13 +88,16 @@ export async function mountDefaultPetChatApp(
 		options.createResponder ?? createLazyDefaultPetChatAiResponder;
 	const chatHistoryStore =
 		options.chatHistoryStore ?? createDefaultChatHistoryStore();
+	const aiSettings = resolveDefaultAiSettingsSnapshot(options);
+	const routeCapability = resolveDefaultRouteCapability(options);
 
 	try {
 		const respond = await createResponder();
 
 		mountPetChatApp(root, {
 			respond,
-			routeCapability: resolveDefaultRouteCapability(options),
+			routeCapability,
+			modelLabel: aiSettings.modelId,
 			onPetEmotionSuggested: options.onPetEmotionSuggested,
 			onPetActionSuggested: options.onPetActionSuggested,
 			chatHistoryStore,

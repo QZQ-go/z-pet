@@ -74,6 +74,7 @@ describe('pet chat bootstrap', () => {
     expect(createResponder).toHaveBeenCalledTimes(1);
     expect(root.querySelector('[data-chat-status]')?.textContent).toContain('AI 连接');
     expect(root.querySelector('[data-chat-header-summary]')?.textContent).toContain('AI Gateway 已连接');
+    expect(root.querySelector('[data-chat-model-label]')?.textContent).toContain('gpt-4o-mini');
 
     const input = root.querySelector<HTMLTextAreaElement>('[data-chat-input]');
     const send = root.querySelector<HTMLButtonElement>('[data-chat-send]');
@@ -180,6 +181,7 @@ describe('pet chat bootstrap', () => {
 
     expect(root.querySelector('[data-chat-header-summary]')?.textContent).toContain('AI Gateway 已连接 · 仅文本聊天');
     expect(root.querySelector('[data-chat-runtime-status]')?.getAttribute('data-chat-runtime-status-state')).toBe('text-only');
+    expect(root.querySelector('[data-chat-model-label]')?.textContent).toContain('claude-sonnet-4-5');
   });
 
   it('falls back to the local mock chat only when default responder creation fails', async () => {
