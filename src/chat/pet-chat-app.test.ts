@@ -35,9 +35,15 @@ describe("pet-chat-app", () => {
 		expect(root.querySelector("[data-chat-empty-note]")?.textContent).toContain(
 			"和当前桌宠聊点什么。",
 		);
-		expect(root.querySelector("[data-chat-status]")).toBeNull();
-		expect(root.querySelector("[data-chat-header-summary]")).toBeNull();
-		expect(root.querySelector("[data-chat-companion-state]")).toBeNull();
+		expect(root.querySelector("[data-chat-status]")?.textContent).toContain(
+			"本地模拟",
+		);
+		expect(root.querySelector("[data-chat-header-summary]")?.textContent).toContain(
+			"本地模拟 · 仅文本聊天",
+		);
+		expect(root.querySelector("[data-chat-companion-state]")?.textContent).toContain(
+			"本地模拟",
+		);
 		expect(root.querySelector("[data-chat-runtime-status]")?.textContent).toContain(
 			"当前没有连接模型",
 		);
@@ -816,8 +822,17 @@ describe("pet-chat-app", () => {
 		}
 
 		expect(root.querySelector("[data-chat-suggestion]")).toBeNull();
+		expect(root.querySelector("[data-chat-composer-surface]")).not.toBeNull();
+		expect(root.querySelector("[data-chat-composer-toolbar]")).not.toBeNull();
+		expect(root.querySelector("[data-chat-composer-context]")?.textContent).toContain(
+			"当前桌宠",
+		);
+		expect(root.querySelector("[data-chat-attach]")?.getAttribute("aria-label")).toBe(
+			"添加附件",
+		);
 		expect(input.value).toBe("");
 		expect(send.disabled).toBe(true);
+		expect(send.getAttribute("aria-label")).toBe("发送消息");
 		expect(root.querySelectorAll("[data-chat-message]")).toHaveLength(0);
 	});
 
@@ -861,7 +876,9 @@ describe("pet-chat-app", () => {
 		expect(root.querySelector("[data-chat-send]")?.textContent).toContain(
 			"思考中",
 		);
-		expect(root.querySelector("[data-chat-companion-state]")).toBeNull();
+		expect(root.querySelector("[data-chat-companion-state]")?.textContent).toContain(
+			"正在思考",
+		);
 		expect(root.querySelector("[data-chat-runtime-status]")?.textContent).toContain(
 			"正在等模型回应",
 		);
@@ -942,8 +959,12 @@ describe("pet-chat-app", () => {
 				},
 			],
 		]);
-		expect(root.querySelector("[data-chat-status]")).toBeNull();
-		expect(root.querySelector("[data-chat-header-summary]")).toBeNull();
+		expect(root.querySelector("[data-chat-status]")?.textContent).toContain(
+			"AI 连接",
+		);
+		expect(root.querySelector("[data-chat-header-summary]")?.textContent).toContain(
+			"AI Gateway 已连接",
+		);
 		expect(root.querySelector("[data-chat-runtime-status]")?.textContent).toContain(
 			"当前连接可回复文本",
 		);
@@ -959,9 +980,11 @@ describe("pet-chat-app", () => {
 			},
 		});
 
-		expect(root.querySelector("[data-chat-header-summary]")).toBeNull();
+		expect(root.querySelector("[data-chat-header-summary]")?.textContent).toContain(
+			"AI Gateway 已连接 · 仅文本聊天",
+		);
 		expect(root.querySelector("[data-chat-composer-capability]")?.textContent).toContain(
-			"当前连接仅支持文本聊天",
+			"仅文本聊天",
 		);
 		expect(root.querySelector("[data-chat-runtime-status]")?.textContent).toContain(
 			"不会触发桌宠表情或动作",

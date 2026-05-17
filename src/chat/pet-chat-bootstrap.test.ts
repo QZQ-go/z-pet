@@ -72,8 +72,8 @@ describe('pet chat bootstrap', () => {
     await expect(mountDefaultPetChatApp(root, { createResponder })).resolves.toEqual({ mode: 'ai' });
 
     expect(createResponder).toHaveBeenCalledTimes(1);
-    expect(root.querySelector('[data-chat-status]')).toBeNull();
-    expect(root.querySelector('[data-chat-header-summary]')).toBeNull();
+    expect(root.querySelector('[data-chat-status]')?.textContent).toContain('AI 连接');
+    expect(root.querySelector('[data-chat-header-summary]')?.textContent).toContain('AI Gateway 已连接');
 
     const input = root.querySelector<HTMLTextAreaElement>('[data-chat-input]');
     const send = root.querySelector<HTMLButtonElement>('[data-chat-send]');
@@ -162,9 +162,9 @@ describe('pet chat bootstrap', () => {
 
     await expect(mountDefaultPetChatApp(root, { createResponder, routeCapability: 'text-only' })).resolves.toEqual({ mode: 'ai' });
 
-    expect(root.querySelector('[data-chat-header-summary]')).toBeNull();
+    expect(root.querySelector('[data-chat-header-summary]')?.textContent).toContain('AI Gateway 已连接 · 仅文本聊天');
     expect(root.querySelector('[data-chat-runtime-status]')?.textContent).toContain('不会触发桌宠表情或动作');
-    expect(root.querySelector('[data-chat-composer-capability]')?.textContent).toContain('当前连接仅支持文本聊天');
+    expect(root.querySelector('[data-chat-composer-capability]')?.textContent).toContain('仅文本聊天');
   });
 
   it('derives text-only capability from the active AI route when settings are available', async () => {
@@ -178,7 +178,7 @@ describe('pet chat bootstrap', () => {
 
     await expect(mountDefaultPetChatApp(root, { createResponder, aiSettingsStore })).resolves.toEqual({ mode: 'ai' });
 
-    expect(root.querySelector('[data-chat-header-summary]')).toBeNull();
+    expect(root.querySelector('[data-chat-header-summary]')?.textContent).toContain('AI Gateway 已连接 · 仅文本聊天');
     expect(root.querySelector('[data-chat-runtime-status]')?.getAttribute('data-chat-runtime-status-state')).toBe('text-only');
   });
 
@@ -191,8 +191,8 @@ describe('pet chat bootstrap', () => {
     await expect(mountDefaultPetChatApp(root, { createResponder })).resolves.toEqual({ mode: 'mock' });
 
     expect(createResponder).toHaveBeenCalledTimes(1);
-    expect(root.querySelector('[data-chat-status]')).toBeNull();
-    expect(root.querySelector('[data-chat-header-summary]')).toBeNull();
+    expect(root.querySelector('[data-chat-status]')?.textContent).toContain('本地模拟');
+    expect(root.querySelector('[data-chat-header-summary]')?.textContent).toContain('本地模拟 · 仅文本聊天');
   });
 
   it('persists mock chat history in renderer storage across chat mounts', async () => {
