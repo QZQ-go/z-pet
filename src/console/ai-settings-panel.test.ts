@@ -143,7 +143,7 @@ describe("ai-settings-panel", () => {
 		);
 		expect(
 			root.querySelector("[data-ai-configuration-card]")?.textContent,
-		).toContain("openai-compatible");
+		).toContain("OpenAI-compatible endpoint");
 		expect(root.textContent).toContain("claude-sonnet-4-5");
 	});
 
@@ -196,9 +196,9 @@ describe("ai-settings-panel", () => {
 			root.querySelector("[data-ai-settings-advanced-section]")?.textContent,
 		).toContain("当前格式支持 AI 动作 tool-call。");
 		expect(root.textContent).toContain("推荐模型：gpt-4o-mini / gpt-4.1-mini");
-		expect(root.textContent).toContain("AI 设置只展示本机 provider 配置");
+		expect(root.textContent).toContain("AI 设置只展示本机连接配置");
 		expect(root.textContent).toContain("OPENAI_API_KEY");
-		expect(root.textContent).toContain("基础服务商参数配置");
+		expect(root.textContent).toContain("基础连接参数配置");
 	});
 
 	it("renders generic OpenAI-compatible settings without special supplier defaults", () => {
@@ -892,9 +892,9 @@ describe("ai-settings-panel", () => {
 			baseURL: "https://api.anthropic.com/v1",
 		});
 		expect(root.querySelector("[data-ai-settings-dialog]")).toBeNull();
-		expect(root.querySelector("[data-ai-settings-summary]")?.textContent).toContain(
-			"anthropic / claude-sonnet-4-5",
-		);
+			expect(root.querySelector("[data-ai-settings-summary]")?.textContent).toContain(
+				"Anthropic / claude-sonnet-4-5",
+			);
 		expect(
 			findConfigurationCard()?.dataset.aiConfigurationActive,
 		).toBe("true");

@@ -71,6 +71,7 @@ describe("AI settings store", () => {
     const store = createMemoryAiSettingsStore()
     const configuration = store.saveConfiguration({
       providerId: "openai-compatible",
+      serviceName: "本地模型桥",
       modelId: "local-model",
       apiFormat: "openai-chat-completions",
       baseURL: "http://localhost:11434/v1",
@@ -87,6 +88,7 @@ describe("AI settings store", () => {
       {
         id: configuration.id,
         providerId: "openai-compatible",
+        serviceName: "本地模型桥",
         modelId: "local-model",
         apiFormat: "openai-chat-completions",
         baseURL: "http://localhost:11434/v1",
@@ -95,6 +97,7 @@ describe("AI settings store", () => {
 
     const anthropicConfiguration = store.saveConfiguration({
       providerId: "anthropic",
+      serviceName: "Anthropic",
       modelId: "claude-sonnet-4-5",
       apiFormat: "anthropic-messages",
       baseURL: "https://anthropic-compatible.example/v1",
@@ -103,6 +106,7 @@ describe("AI settings store", () => {
 
     const geminiConfiguration = store.saveConfiguration({
       providerId: "gemini",
+      serviceName: "Google Gemini",
       modelId: "gemini-2.5-flash",
       apiFormat: "gemini-generate-content",
       apiKey: "secret-key-that-must-not-persist",
@@ -117,6 +121,7 @@ describe("AI settings store", () => {
     expect(configurations[configurations.length - 2]).toEqual({
       id: anthropicConfiguration.id,
       providerId: "anthropic",
+      serviceName: "Anthropic",
       modelId: "claude-sonnet-4-5",
       apiFormat: "anthropic-messages",
       baseURL: "https://anthropic-compatible.example/v1",
@@ -124,8 +129,35 @@ describe("AI settings store", () => {
     expect(configurations[configurations.length - 1]).toEqual({
       id: geminiConfiguration.id,
       providerId: "gemini",
+      serviceName: "Google Gemini",
       modelId: "gemini-2.5-flash",
       apiFormat: "gemini-generate-content",
+    })
+  })
+
+  test("keeps custom service names separate from provider routing", () => {
+    const store = createMemoryAiSettingsStore()
+
+    const configuration = store.saveConfiguration({
+      providerId: "openai-compatible",
+      serviceName: "家用 OpenAI 桥接",
+      modelId: "local-model",
+      baseURL: "http://localhost:11434/v1",
+    })
+
+    expect(store.getConfigurations()).toEqual([
+      {
+        id: configuration.id,
+        providerId: "openai-compatible",
+        serviceName: "家用 OpenAI 桥接",
+        modelId: "local-model",
+        baseURL: "http://localhost:11434/v1",
+      },
+    ])
+    expect(store.getSnapshot()).toEqual({
+      providerId: "openai-compatible",
+      modelId: "local-model",
+      baseURL: "http://localhost:11434/v1",
     })
   })
 
@@ -183,11 +215,13 @@ describe("AI settings store", () => {
 
     const anthropicConfig = store.saveConfiguration({
       providerId: "anthropic",
+      serviceName: "Anthropic",
       modelId: " claude-sonnet-4-5 ",
       apiKey: "secret-key-that-must-not-persist",
     })
     const compatibleConfig = store.saveConfiguration({
       providerId: "openai-compatible",
+      serviceName: "OpenAI-compatible endpoint",
       modelId: " local-model ",
       baseURL: " http://localhost:11434/v1 ",
     })
@@ -196,12 +230,14 @@ describe("AI settings store", () => {
       {
         id: anthropicConfig.id,
         providerId: "anthropic",
+        serviceName: "Anthropic",
         modelId: "claude-sonnet-4-5",
         baseURL: "https://api.anthropic.com/v1",
       },
       {
         id: compatibleConfig.id,
         providerId: "openai-compatible",
+        serviceName: "OpenAI-compatible endpoint",
         modelId: "local-model",
         baseURL: "http://localhost:11434/v1",
       },
@@ -220,6 +256,7 @@ describe("AI settings store", () => {
     const store = createMemoryAiSettingsStore()
     const anthropicConfig = store.saveConfiguration({
       providerId: "anthropic",
+      serviceName: "Anthropic",
       modelId: "claude-sonnet-4-5",
     })
 
@@ -230,6 +267,7 @@ describe("AI settings store", () => {
       {
         id: anthropicConfig.id,
         providerId: "anthropic",
+        serviceName: "Anthropic",
         modelId: "claude-sonnet-4-5",
         baseURL: "https://api.anthropic.com/v1",
       },
@@ -246,6 +284,7 @@ describe("AI settings store", () => {
 
     const savedConfig = store.saveConfiguration({
       providerId: "openai-compatible",
+      serviceName: "OpenAI-compatible endpoint",
       modelId: "local-model",
       baseURL: "http://localhost:11434/v1",
       apiKey: "secret-key-that-must-not-persist",
@@ -258,6 +297,7 @@ describe("AI settings store", () => {
       {
         id: savedConfig.id,
         providerId: "openai-compatible",
+        serviceName: "OpenAI-compatible endpoint",
         modelId: "local-model",
         baseURL: "http://localhost:11434/v1",
       },
@@ -274,6 +314,7 @@ describe("AI settings store", () => {
       {
         id: expect.any(String),
         providerId: "anthropic",
+        serviceName: "Anthropic",
         modelId: "claude-sonnet-4-5",
         baseURL: "https://ignored.example/v1",
       },
@@ -284,10 +325,12 @@ describe("AI settings store", () => {
     const store = createMemoryAiSettingsStore()
     const anthropicConfig = store.saveConfiguration({
       providerId: "anthropic",
+      serviceName: "Anthropic",
       modelId: "claude-sonnet-4-5",
     })
     const compatibleConfig = store.saveConfiguration({
       providerId: "openai-compatible",
+      serviceName: "OpenAI-compatible endpoint",
       modelId: "local-model",
       baseURL: "http://localhost:11434/v1",
     })
@@ -299,6 +342,7 @@ describe("AI settings store", () => {
       {
         id: compatibleConfig.id,
         providerId: "openai-compatible",
+        serviceName: "OpenAI-compatible endpoint",
         modelId: "local-model",
         baseURL: "http://localhost:11434/v1",
       },

@@ -9,6 +9,7 @@ export const AI_SETTINGS_KEY = "z-pet.ai-settings.v1"
 
 export type AiSettingsSnapshot = {
   providerId: AiTextStreamProviderId
+  serviceName?: string
   modelId: string
   apiFormat?: AiApiFormat
   baseURL?: string
@@ -56,6 +57,10 @@ function isAiProviderId(value: unknown): value is AiTextStreamProviderId {
   return typeof value === "string" && AI_TEXT_STREAM_PROVIDER_IDS.includes(value as AiTextStreamProviderId)
 }
 
+function getDefaultAiServiceName(providerId: AiTextStreamProviderId): string {
+  return getAiProvider(providerId).displayName
+}
+
 function isAiApiFormat(value: unknown): value is AiApiFormat {
   return value === "openai-responses" || value === "openai-chat-completions" || value === "anthropic-messages" || value === "gemini-generate-content" || value === "ai-sdk-adapter-fallback"
 }
@@ -89,11 +94,34 @@ export function sanitizeAiSettingsSnapshot(value: unknown): AiSettingsSnapshot {
     snapshot.apiFormat = apiFormat
   }
 
+  if (typeof candidate.serviceName === "string") {
+    const serviceName = candidate.serviceName.trim()
+
+    if (serviceName) {
+      snapshot.serviceName = serviceName
+    }
+  }
+
   if (provider.requiresBaseUrl && (rawBaseURL || provider.defaultBaseURL)) {
     snapshot.baseURL = rawBaseURL || provider.defaultBaseURL
   }
 
   return snapshot
+}
+
+function sanitizeAiSettingsConfigurationServiceName(
+  providerId: AiTextStreamProviderId,
+  value: unknown,
+): string {
+  if (typeof value === "string") {
+    const serviceName = value.trim()
+
+    if (serviceName) {
+      return serviceName
+    }
+  }
+
+  return getDefaultAiServiceName(providerId)
 }
 
 function createAiSettingsConfigurationId(snapshot: AiSettingsSnapshot): string {
@@ -116,6 +144,10 @@ function sanitizeAiSettingsConfiguration(value: unknown): AiSettingsConfiguratio
   return {
     id: createAiSettingsConfigurationId(snapshot),
     ...snapshot,
+    serviceName: sanitizeAiSettingsConfigurationServiceName(
+      snapshot.providerId,
+      readRecord(value).serviceName,
+    ),
   }
 }
 

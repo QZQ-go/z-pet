@@ -44,6 +44,7 @@ AI 桌宠聊天长期应支持下面这些用户能力：
 - 用自然语言和桌宠对话；
 - 看到桌宠在思考、开心、委屈、害羞、困倦等场景下产生可见表现；
 - 为当前桌宠配置名字、性格、说话风格和角色设定；
+- 为每条 AI 连接起一个用户自定义名称，并从端点协议 / provider preset 中选择底层连接方式；
 - 为当前桌宠配置非 provider 绑定的回复能力倾向；
 - 在缺少本机 AI 凭据时，清楚知道需要补充连接设置；
 - 在 AI 设置和连接诊断中看懂当前请求格式是“文本与 AI 动作”还是“仅文本聊天”；
@@ -51,7 +52,7 @@ AI 桌宠聊天长期应支持下面这些用户能力：
 
 这些能力的核心目标是：让聊天成为桌宠人格的一部分，而不是一个和桌宠运行时彼此独立的附加窗口。
 
-第一阶段默认连接应面向主流 provider：OpenAI、Anthropic、Google Gemini、OpenRouter，以及高级用户可手动填写的通用 `openai-compatible` endpoint。新建 AI 配置默认使用 OpenAI 官方 provider；通用兼容 endpoint 不再内置 WeCode、OpenCode Go 或其他小众服务商的品牌、固定 base URL、模型列表或专属环境变量。
+第一阶段默认连接应面向主流 provider：OpenAI、Anthropic、Google Gemini、OpenRouter，以及高级用户可手动填写的通用 `openai-compatible` endpoint。新建 AI 配置时，用户自定义连接名称和底层 provider preset 是两件事：前者用于列表和摘要，后者决定协议、默认端点和模型选择。通用兼容 endpoint 不再内置 WeCode、OpenCode Go 或其他小众服务商的品牌、固定 base URL、模型列表或专属环境变量。
 
 如果用户已经在应用里保存了凭据，聊天优先使用已保存凭据；否则才读取当前 provider catalog 声明的主流环境变量 fallback，例如 `OPENAI_API_KEY`、`ANTHROPIC_API_KEY`、`GOOGLE_GENERATIVE_AI_API_KEY`、`GEMINI_API_KEY`、`OPENROUTER_API_KEY` 或通用 `OPENAI_COMPATIBLE_API_KEY`。任何真实 key 都不应进入源码、测试、桌宠套组、导出包、日志或文档。
 

@@ -39,17 +39,20 @@ export interface MountAiSettingsPanelInteractionsOptions {
 }
 
 function readAiSettingsFormDraft({
+	serviceNameInput,
 	providerSelect,
 	modelInput,
 	apiFormatSelect,
 	baseUrlInput,
 }: {
+	serviceNameInput: HTMLInputElement | null;
 	providerSelect: HTMLSelectElement;
 	modelInput: HTMLInputElement;
 	apiFormatSelect: HTMLSelectElement | null;
 	baseUrlInput: HTMLInputElement | null;
 }): AiSettingsSnapshot {
 	return sanitizeAiSettingsSnapshot({
+		serviceName: serviceNameInput?.value,
 		providerId: providerSelect.value,
 		modelId: modelInput.value,
 		apiFormat: apiFormatSelect?.disabled ? undefined : apiFormatSelect?.value,
@@ -83,6 +86,9 @@ export function mountAiSettingsPanelInteractions({
 	);
 	const providerSelect = root.querySelector<HTMLSelectElement>(
 		'[data-ai-setting="providerId"]',
+	);
+	const serviceNameInput = root.querySelector<HTMLInputElement>(
+		'[data-ai-setting="serviceName"]',
 	);
 	const modelInput = root.querySelector<HTMLInputElement>(
 		'[data-ai-setting="modelId"]',
@@ -167,8 +173,22 @@ export function mountAiSettingsPanelInteractions({
 			const nextProvider = listAiProviders().find(
 				(candidate) => candidate.id === providerSelect.value,
 			);
+			const previousProvider = listAiProviders().find(
+				(candidate) => candidate.id === aiSettingsFormDraft.providerId,
+			);
 
 			if (nextProvider && nextProvider.id !== aiSettingsFormDraft.providerId) {
+				const currentServiceName = serviceNameInput?.value.trim() ?? "";
+				const previousServiceName =
+					previousProvider?.displayName ?? aiSettingsFormDraft.providerId;
+
+				if (
+					serviceNameInput &&
+					(currentServiceName.length === 0 ||
+						currentServiceName === previousServiceName)
+				) {
+					serviceNameInput.value = nextProvider.displayName;
+				}
 				modelInput.value = nextProvider.defaultModelId;
 				const nextApiFormatSelect = root.querySelector<HTMLSelectElement>(
 					'[data-ai-setting="apiFormat"]',
@@ -176,14 +196,15 @@ export function mountAiSettingsPanelInteractions({
 				if (nextApiFormatSelect) {
 					nextApiFormatSelect.value = nextProvider.defaultApiFormat;
 				}
-					if (baseUrlInput) {
-						baseUrlInput.value = nextProvider.requiresBaseUrl
-							? nextProvider.defaultBaseURL ?? ""
-							: "";
-					}
+				if (baseUrlInput) {
+					baseUrlInput.value = nextProvider.requiresBaseUrl
+						? nextProvider.defaultBaseURL ?? ""
+						: "";
+				}
 			}
 
 			aiSettingsFormDraft = readAiSettingsFormDraft({
+				serviceNameInput,
 				providerSelect,
 				modelInput,
 				apiFormatSelect: root.querySelector<HTMLSelectElement>(
@@ -197,6 +218,7 @@ export function mountAiSettingsPanelInteractions({
 		});
 		modelInput.addEventListener("input", () => {
 			aiSettingsFormDraft = readAiSettingsFormDraft({
+				serviceNameInput,
 				providerSelect,
 				modelInput,
 				apiFormatSelect,
@@ -207,6 +229,7 @@ export function mountAiSettingsPanelInteractions({
 		});
 		baseUrlInput?.addEventListener("input", () => {
 			aiSettingsFormDraft = readAiSettingsFormDraft({
+				serviceNameInput,
 				providerSelect,
 				modelInput,
 				apiFormatSelect,
@@ -217,6 +240,7 @@ export function mountAiSettingsPanelInteractions({
 		});
 		apiFormatSelect?.addEventListener("change", () => {
 			aiSettingsFormDraft = readAiSettingsFormDraft({
+				serviceNameInput,
 				providerSelect,
 				modelInput,
 				apiFormatSelect,
@@ -241,6 +265,7 @@ export function mountAiSettingsPanelInteractions({
 			try {
 				savedConfiguration = aiSettingsStore.saveConfiguration(
 					readAiSettingsFormDraft({
+						serviceNameInput,
 						providerSelect,
 						modelInput,
 						apiFormatSelect,
@@ -432,6 +457,7 @@ function createSnapshotFromConfiguration(
 ): AiSettingsSnapshot {
 	const snapshot: AiSettingsSnapshot = {
 		providerId: configuration.providerId,
+		serviceName: configuration.serviceName,
 		modelId: configuration.modelId,
 	};
 

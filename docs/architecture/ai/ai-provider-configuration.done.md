@@ -43,6 +43,7 @@ App-scoped provider settings 是当前设备上的非敏感用户设置，属于
 
 它包含：
 
+- 每条 AI 连接的用户自定义显示名，用来让用户区分“这条连接叫什么”，而不是把 provider preset 当成名字
 - 当前启用的 provider
 - 当前默认 provider / model
 - OpenAI-compatible 自定义 base URL
@@ -70,11 +71,12 @@ API key、access token、refresh token 和私有代理认证只属于 z-pet 的 
 
 第一阶段至少包含：
 
-1. Provider 选择：从 provider catalog 中选择。
-2. Model 输入或选择：优先使用 catalog 推荐值；当 catalog 提供 provider preset + apiFormat 维度的推荐时，表单应随请求格式切换更新推荐项，同时允许 OpenAI-compatible 自定义模型 ID。
-3. Base URL 设置：仅对 OpenAI-compatible、Anthropic 或支持自定义 endpoint 的 provider 展示。
-4. API key 输入：保存到 z-pet credential store，不在表单草稿或普通 store 中持久化。
-5. 测试连接：用当前 provider/model/baseURL/key 发起最小请求，并返回脱敏诊断。
+1. 连接名称：用户可自定义每条连接的显示名，用于配置列表、总览和当前连接摘要。
+2. Provider 选择：从 provider catalog 中选择端点协议 / provider preset。
+3. Model 输入或选择：优先使用 catalog 推荐值；当 catalog 提供 provider preset + apiFormat 维度的推荐时，表单应随请求格式切换更新推荐项，同时允许 OpenAI-compatible 自定义模型 ID。
+4. Base URL 设置：仅对 OpenAI-compatible、Anthropic 或支持自定义 endpoint 的 provider 展示。
+5. API key 输入：保存到 z-pet credential store，不在表单草稿或普通 store 中持久化。
+6. 测试连接：用当前 provider/model/baseURL/key 发起最小请求，并返回脱敏诊断。
 
 请求格式属于高级设置：默认用户只需要理解 provider、凭据、base URL 和模型；只有配置兼容 endpoint、SDK fallback 或非默认协议时，才需要显式切换 `apiFormat`。
 

@@ -26,6 +26,18 @@ function formatAiConnectionDiagnosticTitle(
 		: `连接失败：${diagnostic.errorKind ?? "unknown"}`;
 }
 
+function getAiProviderDisplayName(providerId: string): string {
+	return listAiProviders().find((candidate) => candidate.id === providerId)
+		?.displayName ?? providerId;
+}
+
+function getAiServiceName(
+	providerId: string,
+	serviceName: string | undefined,
+): string {
+	return serviceName?.trim() || getAiProviderDisplayName(providerId);
+}
+
 function renderAiConnectionDiagnostic(
 	diagnostic: AiConnectionDiagnostic | null,
 ): string {
@@ -104,6 +116,10 @@ function renderAiConfigurationCard({
 		(candidate) => candidate.id === configuration.providerId,
 	);
 	const providerName = provider?.displayName ?? configuration.providerId;
+	const serviceName = getAiServiceName(
+		configuration.providerId,
+		configuration.serviceName,
+	);
 	const isActive = configuration.id === activeConfigurationId;
 	const baseURLCopy = configuration.baseURL ?? "默认 provider endpoint";
 	const escapedConfigurationId = escapeHtml(configuration.id);
@@ -125,13 +141,14 @@ function renderAiConfigurationCard({
 		<div class="pet-ai-config-card" data-ai-configuration-card="${escapedConfigurationId}" data-ai-configuration-active="${isActive ? "true" : "false"}">
 			<div class="pet-ai-config-card__main">
 				<div class="pet-ai-config-card__title-row">
-					<span class="pet-ai-provider-mark" aria-hidden="true">${escapeHtml(providerName.slice(0, 1).toUpperCase())}</span>
+					<span class="pet-ai-provider-mark" aria-hidden="true">${escapeHtml(serviceName.slice(0, 1).toUpperCase())}</span>
 					<div class="pet-ai-config-card__title">
-						<p class="pet-console-section__eyebrow">${escapeHtml(configuration.providerId)}</p>
-						<h3>${escapeHtml(providerName)}</h3>
+						<p class="pet-console-section__eyebrow">服务商名称</p>
+						<h3>${escapeHtml(serviceName)}</h3>
 					</div>
 				</div>
 				<div class="pet-ai-config-card__meta">
+					<span>${escapeHtml(providerName)}</span>
 					<span>${escapeHtml(configuration.modelId)}</span>
 					<span>${escapeHtml(route.apiFormat)}</span>
 					<span>${escapeHtml(formatAiActionToolCapability(route))}</span>
@@ -212,6 +229,9 @@ function renderAiSettingsFormDialog({
 		(candidate) => candidate.id === aiSettings.providerId,
 	);
 	const escapedModelId = escapeHtml(aiSettings.modelId);
+	const escapedServiceName = escapeHtml(
+		getAiServiceName(aiSettings.providerId, aiSettings.serviceName),
+	);
 	const escapedBaseURL = escapeHtml(aiSettings.baseURL ?? "");
 	const modelOptionsListId = `console-ai-model-options-${provider?.id ?? aiSettings.providerId}`;
 	const providerOptions = listAiProviders()
@@ -267,14 +287,22 @@ function renderAiSettingsFormDialog({
 				</div>
 				<div class="pet-ai-config-dialog__body">
 					<section class="pet-ai-config-form-section" data-ai-settings-basic-section>
-						<h4>基础服务商参数配置</h4>
+						<h4>基础连接参数配置</h4>
 						<div class="pet-ai-config-form-table">
-							<label class="pet-ai-config-form-row" for="console-ai-provider">
+							<label class="pet-ai-config-form-row" for="console-ai-service-name">
 								<span class="pet-ai-config-form-row__label">服务商名称 *</span>
+								<span class="pet-ai-config-form-row__control">
+									<input id="console-ai-service-name" class="pet-console-text-input" data-ai-setting="serviceName" type="text" value="${escapedServiceName}" placeholder="例如：工作用 OpenAI" />
+									<small>这是你给这条连接起的名字，不是端点协议。</small>
+								</span>
+							</label>
+							<label class="pet-ai-config-form-row" for="console-ai-provider">
+								<span class="pet-ai-config-form-row__label">端点协议 *</span>
 								<span class="pet-ai-config-form-row__control">
 									<select id="console-ai-provider" class="pet-console-select" data-ai-setting="providerId">
 										${providerOptions}
 									</select>
+									<small>选择底层请求协议和默认端点预设。</small>
 								</span>
 							</label>
 							<label class="pet-ai-config-form-row" for="console-ai-auth-mode">
@@ -397,6 +425,15 @@ export function renderAiSettingsPanel({
 	const activeProvider = listAiProviders().find(
 		(candidate) => candidate.id === activeAiSettings.providerId,
 	);
+	const activeConfiguration = aiConfigurations.find(
+		(configuration) => configuration.id === activeConfigurationId,
+	);
+	const activeConfigurationName = activeConfiguration
+		? getAiServiceName(
+				activeConfiguration.providerId,
+				activeConfiguration.serviceName,
+			)
+		: getAiProviderDisplayName(activeAiSettings.providerId);
 	const credentialStatus = aiCredentialStore.getCredentialStatus(
 		activeAiSettings.providerId,
 	).status;
@@ -424,7 +461,7 @@ export function renderAiSettingsPanel({
 			: `
 			<div class="pet-ai-config-empty" data-ai-configuration-empty>
 				<p><strong>还没有保存的 AI 配置</strong></p>
-				<p>点击“新建配置”后填写服务商、认证、API 地址和模型；保存后这里会出现可激活、编辑、删除和测试连接的配置。</p>
+				<p>点击“新建配置”后填写服务商名称、端点协议、认证、API 地址和模型；保存后这里会出现可激活、编辑、删除和测试连接的配置。</p>
 			</div>
 		`.trim();
 
@@ -434,7 +471,7 @@ export function renderAiSettingsPanel({
 				<div class="pet-console-section__heading">
 					<p class="pet-console-section__eyebrow">AI</p>
 					<h2>AI 设置</h2>
-					<p class="pet-console-section__caption">AI 设置只展示本机 provider 配置；新增或编辑会打开独立表单，凭据仍保存到本机 credential store。</p>
+					<p class="pet-console-section__caption">AI 设置只展示本机连接配置；新增或编辑会打开独立表单，凭据仍保存到本机 credential store。</p>
 				</div>
 				<div class="pet-console-toolbar">
 					<button class="pet-console-button pet-console-button--primary" type="button" data-ai-settings-form-open="create">新建配置</button>
@@ -443,8 +480,8 @@ export function renderAiSettingsPanel({
 			<div class="pet-ai-active-summary" data-ai-settings-summary>
 				<div>
 					<p class="pet-console-section__eyebrow">Default Connection</p>
-					<h3>${escapeHtml(activeProvider?.displayName ?? activeAiSettings.providerId)}</h3>
-					<p>${escapeHtml(activeAiSettings.providerId)} / ${escapeHtml(activeAiSettings.modelId)}</p>
+					<h3>${escapeHtml(activeConfigurationName)}</h3>
+					<p>${escapeHtml(activeProvider?.displayName ?? activeAiSettings.providerId)} / ${escapeHtml(activeAiSettings.modelId)}</p>
 				</div>
 				<div class="pet-ai-active-summary__grid">
 					<div>

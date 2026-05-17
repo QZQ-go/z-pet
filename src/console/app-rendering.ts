@@ -160,6 +160,9 @@ export function renderConsoleMarkup({
 					(actionGroup) =>
 						actionGroup.id === activeActionEditorPickerActionGroupId,
 				) ?? null);
+	const activeAiConfiguration = aiConfigurations.find(
+		(configuration) => configuration.id === activeConfigurationId,
+	);
 	const overrideSummary =
 		customizedCount === 0
 			? "Ready with default kit"
@@ -171,7 +174,7 @@ export function renderConsoleMarkup({
 				: section.id === "traits"
 					? `${resolvePetTraitsDisplayName(traitsDraft)} · ${resolvePetTraitsIdentitySummary(traitsDraft)}`
 					: section.id === "ai"
-						? `${aiSettings.providerId}/${aiSettings.modelId}`
+						? `${activeAiConfiguration?.serviceName ?? aiSettings.providerId}/${aiSettings.modelId}`
 						: section.id === "assets"
 							? overrideSummary
 							: section.id === "gallery"
