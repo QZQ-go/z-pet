@@ -215,18 +215,122 @@ describe("ai-settings-panel", () => {
 		addModelAction.click();
 
 		expect(root.querySelector("[data-ai-settings-dialog]")?.textContent).toContain(
-			"添加模型",
+			"管理模型",
 		);
 		expect(
 			root.querySelector<HTMLInputElement>('[data-ai-setting="serviceName"]')
 				?.value,
 		).toBe("ICU");
 		expect(
-			root.querySelector<HTMLInputElement>('[data-ai-setting="modelId"]')?.value,
-		).toBe("gpt-5.4");
+			root.querySelector("[data-ai-model-list]")?.textContent,
+		).toContain("gpt-5.4");
+		expect(
+			root.querySelector("[data-ai-model-list]")?.textContent,
+		).toContain("gpt-5.5");
 		expect(
 			root.querySelector<HTMLInputElement>('[data-ai-setting="baseURL"]')?.value,
 		).toBe("https://rehdasu.cn/v1");
+	});
+
+	it("creates one AI connection with multiple models from the first dialog", async () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		const aiSettingsStore = createMemoryAiSettingsStore();
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+			aiSettingsStore,
+		});
+		openAiPanel(root);
+		openAiSettingsForm(root);
+
+		const providerSelect = root.querySelector<HTMLSelectElement>(
+			'[data-ai-setting="providerId"]',
+		);
+		if (!providerSelect) {
+			throw new Error("Expected AI provider select to mount");
+		}
+		providerSelect.value = "openai-compatible";
+		providerSelect.dispatchEvent(new Event("change", { bubbles: true }));
+
+		const serviceNameInput = root.querySelector<HTMLInputElement>(
+			'[data-ai-setting="serviceName"]',
+		);
+		const baseUrlInput = root.querySelector<HTMLInputElement>(
+			'[data-ai-setting="baseURL"]',
+		);
+		const modelListInput = root.querySelector<HTMLTextAreaElement>(
+			"[data-ai-model-list-input]",
+		);
+		const addModelAction = root.querySelector<HTMLButtonElement>(
+			"[data-ai-model-list-add]",
+		);
+		const saveConfigAction = root.querySelector<HTMLButtonElement>(
+			"[data-ai-configuration-save]",
+		);
+
+		if (!serviceNameInput || !baseUrlInput || !modelListInput || !addModelAction || !saveConfigAction) {
+			throw new Error("Expected multi-model connection controls to mount");
+		}
+
+		serviceNameInput.value = "ICU";
+		serviceNameInput.dispatchEvent(new Event("input", { bubbles: true }));
+		baseUrlInput.value = "https://rehdasu.cn/v1";
+		baseUrlInput.dispatchEvent(new Event("input", { bubbles: true }));
+		modelListInput.value = "gpt-5.4\ngpt-5.5, deepseek-v4-flash";
+		addModelAction.click();
+
+		expect(
+			Array.from(root.querySelectorAll("[data-ai-model-list-item]")).map((item) =>
+				item.getAttribute("data-ai-model-list-item"),
+			),
+		).toEqual([
+			"gpt-4o-mini",
+			"gpt-5.4",
+			"gpt-5.5",
+			"deepseek-v4-flash",
+		]);
+
+		const defaultAction = Array.from(
+			root.querySelectorAll<HTMLButtonElement>("[data-ai-model-list-default]"),
+		).find((action) => action.dataset.aiModelListDefault === "gpt-5.5");
+		if (!defaultAction) {
+			throw new Error("Expected gpt-5.5 default action to mount");
+		}
+		defaultAction.click();
+
+		const rerenderedSaveConfigAction = root.querySelector<HTMLButtonElement>(
+			"[data-ai-configuration-save]",
+		);
+		if (!rerenderedSaveConfigAction) {
+			throw new Error("Expected rerendered save action to mount");
+		}
+		rerenderedSaveConfigAction.click();
+
+		await vi.waitFor(() =>
+			expect(aiSettingsStore.getSnapshot()).toEqual({
+				providerId: "openai-compatible",
+				modelId: "gpt-5.5",
+				apiFormat: "openai-responses",
+				baseURL: "https://rehdasu.cn/v1",
+			}),
+		);
+
+		expect(aiSettingsStore.getConfigurations()).toMatchObject([
+			{
+				serviceName: "ICU",
+				modelId: "gpt-5.5",
+				modelIds: [
+					"gpt-5.5",
+					"gpt-4o-mini",
+					"gpt-5.4",
+					"deepseek-v4-flash",
+				],
+			},
+		]);
+		expect(root.querySelectorAll("[data-ai-configuration-card]")).toHaveLength(1);
+		expect(root.textContent).toContain("4 个模型");
 	});
 
 	it("renders AI settings with mainstream OpenAI defaults", () => {

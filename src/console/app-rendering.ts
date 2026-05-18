@@ -5,6 +5,7 @@ import type {
 	AiSettingsSnapshot,
 } from "../ai/ai-settings-store";
 import type { ConsoleAiSettingsFormMode } from "./ai-settings-state";
+import type { ConsoleAiSettingsFormDraft } from "./ai-settings-state";
 import {
 	createDesktopPetActionEditorModel,
 	type PetActionEditorCreatedActionGroupInput,
@@ -80,7 +81,7 @@ export interface RenderConsoleMarkupOptions {
 	suiteLibrary: PetSuiteLibrary;
 	traitsDraft: PetTraitsDraft;
 	aiSettings: AiSettingsSnapshot;
-	aiSettingsFormDraft: AiSettingsSnapshot;
+	aiSettingsFormDraft: ConsoleAiSettingsFormDraft;
 	aiSettingsFormMode: ConsoleAiSettingsFormMode;
 	aiSettingsEditingConfigurationId: string | null;
 	aiModelOptions: readonly string[];

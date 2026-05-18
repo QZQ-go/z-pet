@@ -15,6 +15,7 @@ import {
 } from "./action-editor-panel";
 import { mountAiSettingsPanelInteractions } from "./ai-settings-panel";
 import type { ConsoleAiSettingsStateController } from "./ai-settings-state";
+import type { ConsoleAiSettingsFormDraft } from "./ai-settings-state";
 import { mountDividerPanelInteractions } from "./divider-panel";
 import { mountGalleryPanelInteractions } from "./gallery-panel";
 import type { PetConsoleSection } from "./panels";
@@ -81,10 +82,10 @@ export interface MountActiveConsoleSectionInteractionsOptions {
 	aiSettingsStore: AiSettingsStore;
 	aiCredentialStore: AiCredentialStore;
 	aiConnectionTester: PetConsoleAiConnectionTester;
-	aiSettingsFormDraft: AiSettingsSnapshot;
+	aiSettingsFormDraft: ConsoleAiSettingsFormDraft;
 	isTestingAiConnection: boolean;
 	setAiSettings: (aiSettings: AiSettingsSnapshot) => void;
-	setAiSettingsFormDraft: (aiSettingsFormDraft: AiSettingsSnapshot) => void;
+	setAiSettingsFormDraft: (aiSettingsFormDraft: ConsoleAiSettingsFormDraft) => void;
 	setAiSettingsFormMode: ConsoleAiSettingsStateController["setAiSettingsFormMode"];
 	setAiConnectionDiagnostic: (
 		aiConnectionDiagnostic: AiConnectionDiagnostic | null,

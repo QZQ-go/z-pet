@@ -35,6 +35,8 @@
   .pet-console-metrics,
   .pet-console-asset-grid,
   .pet-ai-config-card,
+  .pet-ai-config-model-entry,
+  .pet-ai-config-model-item,
   .pet-ai-config-form-row,
   .pet-ai-config-model-grid,
   .pet-action-editor-action-card__field-grid {
@@ -88,6 +90,10 @@
   }
 
   .pet-ai-config-card__actions {
+    justify-content: flex-start;
+  }
+
+  .pet-ai-config-model-item__actions {
     justify-content: flex-start;
   }
 

@@ -4,7 +4,10 @@ import { createMemoryAiSettingsStore } from "../ai/ai-settings-store";
 import { DEFAULT_PET_REST_CONFIG } from "../runtime/pet-runtime-contract";
 import { savePetPreferences } from "../state/pet-preferences";
 import { createPetPreferencesService } from "../state/pet-preferences-service";
-import { createConsoleAiSettingsState } from "./ai-settings-state";
+import {
+	createConsoleAiSettingsFormDraft,
+	createConsoleAiSettingsState,
+} from "./ai-settings-state";
 import { createDefaultActionEditorPanelState } from "./action-editor-panel";
 import { createConsoleRenderModel } from "./app-render-model";
 import { createConsolePreferencesState } from "./preferences-state";
@@ -43,11 +46,11 @@ describe("console app render model", () => {
 		const aiSettingsState = createConsoleAiSettingsState(
 			aiSettingsStore.getSnapshot(),
 		);
-		aiSettingsState.setAiSettingsFormDraft({
+		aiSettingsState.setAiSettingsFormDraft(createConsoleAiSettingsFormDraft({
 			providerId: "openai-compatible",
 			modelId: "draft-model",
 			baseURL: "https://draft.example.test/v1",
-		});
+		}));
 		aiSettingsState.setIsTestingAiConnection(true);
 		const surfaceState = createConsoleSurfaceState({
 			initialSection: "gallery",

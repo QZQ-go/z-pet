@@ -12,7 +12,11 @@ import {
 import type { AiCredentialStore } from "../ai/ai-credential-store";
 import { listAiProviders } from "../ai/ai-provider-registry";
 import { sanitizeAiSettingsSnapshot } from "../ai/ai-settings-store";
-import type { ConsoleAiSettingsFormMode } from "./ai-settings-state";
+import {
+	createConsoleAiSettingsFormDraft,
+	type ConsoleAiSettingsFormDraft,
+	type ConsoleAiSettingsFormMode,
+} from "./ai-settings-state";
 import type { PetConsoleToastController } from "./pet-console-toast";
 
 export interface MountAiSettingsPanelInteractionsOptions {
@@ -22,10 +26,10 @@ export interface MountAiSettingsPanelInteractionsOptions {
 	aiConnectionTester: (
 		input: AiSettingsSnapshot,
 	) => Promise<AiConnectionDiagnostic>;
-	initialAiSettingsFormDraft: AiSettingsSnapshot;
+	initialAiSettingsFormDraft: ConsoleAiSettingsFormDraft;
 	initialIsTestingAiConnection: boolean;
 	setAiSettings: (aiSettings: AiSettingsSnapshot) => void;
-	setAiSettingsFormDraft: (aiSettingsFormDraft: AiSettingsSnapshot) => void;
+	setAiSettingsFormDraft: (aiSettingsFormDraft: ConsoleAiSettingsFormDraft) => void;
 	setAiSettingsFormMode: (
 		aiSettingsFormMode: ConsoleAiSettingsFormMode,
 		editingConfigurationId?: string | null,
@@ -42,22 +46,27 @@ function readAiSettingsFormDraft({
 	serviceNameInput,
 	providerSelect,
 	modelInput,
+	modelItems,
 	apiFormatSelect,
 	baseUrlInput,
 }: {
 	serviceNameInput: HTMLInputElement | null;
 	providerSelect: HTMLSelectElement;
 	modelInput: HTMLInputElement;
+	modelItems: readonly string[];
 	apiFormatSelect: HTMLSelectElement | null;
 	baseUrlInput: HTMLInputElement | null;
-}): AiSettingsSnapshot {
-	return sanitizeAiSettingsSnapshot({
+}): ConsoleAiSettingsFormDraft {
+	const snapshot = sanitizeAiSettingsSnapshot({
 		serviceName: serviceNameInput?.value,
 		providerId: providerSelect.value,
 		modelId: modelInput.value,
+		modelIds: modelItems,
 		apiFormat: apiFormatSelect?.disabled ? undefined : apiFormatSelect?.value,
 		baseURL: baseUrlInput?.value,
 	});
+
+	return createConsoleAiSettingsFormDraft(snapshot, modelItems);
 }
 
 export function mountAiSettingsPanelInteractions({
@@ -77,6 +86,7 @@ export function mountAiSettingsPanelInteractions({
 }: MountAiSettingsPanelInteractionsOptions): void {
 	let aiSettingsFormDraft = initialAiSettingsFormDraft;
 	let isTestingAiConnection = initialIsTestingAiConnection;
+	let modelItems = [...aiSettingsFormDraft.modelIds];
 
 	const openFormActions = Array.from(
 		root.querySelectorAll<HTMLButtonElement>("[data-ai-settings-form-open]"),
@@ -92,6 +102,9 @@ export function mountAiSettingsPanelInteractions({
 	);
 	const modelInput = root.querySelector<HTMLInputElement>(
 		'[data-ai-setting="modelId"]',
+	);
+	const modelListInput = root.querySelector<HTMLTextAreaElement>(
+		"[data-ai-model-list-input]",
 	);
 	const baseUrlInput = root.querySelector<HTMLInputElement>(
 		'[data-ai-setting="baseURL"]',
@@ -122,6 +135,15 @@ export function mountAiSettingsPanelInteractions({
 	const addModelActions = Array.from(
 		root.querySelectorAll<HTMLButtonElement>("[data-ai-configuration-add-model]"),
 	);
+	const addModelToDraftAction = root.querySelector<HTMLButtonElement>(
+		"[data-ai-model-list-add]",
+	);
+	const modelDefaultActions = Array.from(
+		root.querySelectorAll<HTMLButtonElement>("[data-ai-model-list-default]"),
+	);
+	const modelRemoveActions = Array.from(
+		root.querySelectorAll<HTMLButtonElement>("[data-ai-model-list-remove]"),
+	);
 	const deleteConfigurationActions = Array.from(
 		root.querySelectorAll<HTMLButtonElement>("[data-ai-configuration-delete]"),
 	);
@@ -132,11 +154,56 @@ export function mountAiSettingsPanelInteractions({
 		root.querySelectorAll<HTMLSelectElement>("[data-ai-configuration-model-select]"),
 	);
 
+	const updateFormDraft = (): void => {
+		if (!providerSelect || !modelInput) {
+			return;
+		}
+
+		aiSettingsFormDraft = readAiSettingsFormDraft({
+			serviceNameInput,
+			providerSelect,
+			modelInput,
+			modelItems,
+			apiFormatSelect: root.querySelector<HTMLSelectElement>(
+				'[data-ai-setting="apiFormat"]',
+			),
+			baseUrlInput,
+		});
+		modelItems = [...aiSettingsFormDraft.modelIds];
+		setAiSettingsFormDraft(aiSettingsFormDraft);
+		setAiConnectionDiagnostic(null);
+	};
+
+	const addDraftModels = (rawValue: string): boolean => {
+		const incomingModelIds = parseAiModelListInput(rawValue);
+
+		if (!incomingModelIds.length || !modelInput) {
+			return false;
+		}
+
+		const previousModelCount = modelItems.length;
+		incomingModelIds.forEach((modelId) => {
+			if (!modelItems.includes(modelId)) {
+				modelItems.push(modelId);
+			}
+		});
+
+		if (!modelInput.value.trim()) {
+			modelInput.value = modelItems[0] ?? incomingModelIds[0] ?? "";
+		}
+
+		updateFormDraft();
+		return modelItems.length !== previousModelCount;
+	};
+
 	openFormActions.forEach((action) => {
 		action.addEventListener("click", () => {
 			const mode =
 				action.dataset.aiSettingsFormOpen === "edit" ? "edit" : "create";
-			aiSettingsFormDraft = aiSettingsStore.getSnapshot();
+			aiSettingsFormDraft = createConsoleAiSettingsFormDraft(
+				aiSettingsStore.getSnapshot(),
+			);
+			modelItems = [...aiSettingsFormDraft.modelIds];
 			setAiSettingsFormDraft(aiSettingsFormDraft);
 			setAiSettingsFormMode(mode);
 			setAiConnectionDiagnostic(null);
@@ -155,7 +222,8 @@ export function mountAiSettingsPanelInteractions({
 				return;
 			}
 
-			aiSettingsFormDraft = createSnapshotFromConfiguration(configuration);
+			aiSettingsFormDraft = createDraftFromConfiguration(configuration);
+			modelItems = [...aiSettingsFormDraft.modelIds];
 			setAiSettingsFormDraft(aiSettingsFormDraft);
 			setAiSettingsFormMode("edit", configuration.id);
 			setAiConnectionDiagnostic(null);
@@ -174,7 +242,8 @@ export function mountAiSettingsPanelInteractions({
 				return;
 			}
 
-			aiSettingsFormDraft = createSnapshotFromConfiguration(configuration);
+			aiSettingsFormDraft = createDraftFromConfiguration(configuration);
+			modelItems = [...aiSettingsFormDraft.modelIds];
 			setAiSettingsFormDraft(aiSettingsFormDraft);
 			setAiSettingsFormMode("add-model");
 			setAiConnectionDiagnostic(null);
@@ -185,7 +254,10 @@ export function mountAiSettingsPanelInteractions({
 	cancelFormActions.forEach((action) => {
 		action.addEventListener("click", () => {
 			action.closest("form")?.reset();
-			aiSettingsFormDraft = aiSettingsStore.getSnapshot();
+			aiSettingsFormDraft = createConsoleAiSettingsFormDraft(
+				aiSettingsStore.getSnapshot(),
+			);
+			modelItems = [...aiSettingsFormDraft.modelIds];
 			setAiSettingsFormDraft(aiSettingsFormDraft);
 			setAiSettingsFormMode("closed");
 			setAiConnectionDiagnostic(null);
@@ -215,6 +287,7 @@ export function mountAiSettingsPanelInteractions({
 					serviceNameInput.value = nextProvider.displayName;
 				}
 				modelInput.value = nextProvider.defaultModelId;
+				modelItems = [nextProvider.defaultModelId];
 				const nextApiFormatSelect = root.querySelector<HTMLSelectElement>(
 					'[data-ai-setting="apiFormat"]',
 				);
@@ -228,52 +301,89 @@ export function mountAiSettingsPanelInteractions({
 				}
 			}
 
-			aiSettingsFormDraft = readAiSettingsFormDraft({
-				serviceNameInput,
-				providerSelect,
-				modelInput,
-				apiFormatSelect: root.querySelector<HTMLSelectElement>(
-					'[data-ai-setting="apiFormat"]',
-				),
-				baseUrlInput,
-			});
-			setAiSettingsFormDraft(aiSettingsFormDraft);
-			setAiConnectionDiagnostic(null);
+			updateFormDraft();
 			syncMarkup();
 		});
 		modelInput.addEventListener("input", () => {
-			aiSettingsFormDraft = readAiSettingsFormDraft({
-				serviceNameInput,
-				providerSelect,
-				modelInput,
-				apiFormatSelect,
-				baseUrlInput,
-			});
-			setAiSettingsFormDraft(aiSettingsFormDraft);
-			setAiConnectionDiagnostic(null);
+			const modelId = modelInput.value.trim();
+
+			if (modelId && !modelItems.includes(modelId)) {
+				modelItems = [modelId, ...modelItems];
+			}
+
+			updateFormDraft();
 		});
 		baseUrlInput?.addEventListener("input", () => {
-			aiSettingsFormDraft = readAiSettingsFormDraft({
-				serviceNameInput,
-				providerSelect,
-				modelInput,
-				apiFormatSelect,
-				baseUrlInput,
-			});
-			setAiSettingsFormDraft(aiSettingsFormDraft);
-			setAiConnectionDiagnostic(null);
+			updateFormDraft();
 		});
 		apiFormatSelect?.addEventListener("change", () => {
-			aiSettingsFormDraft = readAiSettingsFormDraft({
-				serviceNameInput,
-				providerSelect,
-				modelInput,
-				apiFormatSelect,
-				baseUrlInput,
-			});
-			setAiSettingsFormDraft(aiSettingsFormDraft);
-			setAiConnectionDiagnostic(null);
+			updateFormDraft();
 			syncMarkup();
+		});
+
+		addModelToDraftAction?.addEventListener("click", () => {
+			const added = addDraftModels(modelListInput?.value ?? "");
+
+			if (added && modelListInput) {
+				modelListInput.value = "";
+			}
+
+			if (added) {
+				syncMarkup();
+			}
+		});
+
+		modelListInput?.addEventListener("keydown", (event) => {
+			if (event.key !== "Enter") {
+				return;
+			}
+
+			event.preventDefault();
+			const added = addDraftModels(modelListInput.value);
+
+			if (added) {
+				modelListInput.value = "";
+				syncMarkup();
+			}
+		});
+
+		modelDefaultActions.forEach((action) => {
+			action.addEventListener("click", () => {
+				const modelId = action.dataset.aiModelListDefault;
+
+				if (!modelId) {
+					return;
+				}
+
+				modelInput.value = modelId;
+				updateFormDraft();
+				syncMarkup();
+			});
+		});
+
+		modelRemoveActions.forEach((action) => {
+			action.addEventListener("click", () => {
+				const modelId = action.dataset.aiModelListRemove;
+
+				if (!modelId || !modelInput) {
+					return;
+				}
+
+				const nextModelItems = modelItems.filter((candidate) => candidate !== modelId);
+
+				if (!nextModelItems.length) {
+					return;
+				}
+
+				modelItems = nextModelItems;
+
+				if (modelInput.value === modelId) {
+					modelInput.value = modelItems[0] ?? "";
+				}
+
+				updateFormDraft();
+				syncMarkup();
+			});
 		});
 
 		const saveConfiguration = (): void => {
@@ -293,6 +403,7 @@ export function mountAiSettingsPanelInteractions({
 						serviceNameInput,
 						providerSelect,
 						modelInput,
+						modelItems,
 						apiFormatSelect,
 						baseUrlInput,
 					}),
@@ -315,7 +426,8 @@ export function mountAiSettingsPanelInteractions({
 			void saveCredential
 				.then(() => {
 					const nextAiSettings = aiSettingsStore.getSnapshot();
-					aiSettingsFormDraft = { ...nextAiSettings };
+					aiSettingsFormDraft = createConsoleAiSettingsFormDraft(nextAiSettings);
+					modelItems = [...aiSettingsFormDraft.modelIds];
 					setAiSettings(nextAiSettings);
 					setAiSettingsFormDraft(aiSettingsFormDraft);
 					setAiSettingsFormMode("closed");
@@ -365,7 +477,8 @@ export function mountAiSettingsPanelInteractions({
 				modelId,
 			});
 			const nextAiSettings = aiSettingsStore.getSnapshot();
-			aiSettingsFormDraft = { ...nextAiSettings };
+			aiSettingsFormDraft = createConsoleAiSettingsFormDraft(nextAiSettings);
+			modelItems = [...aiSettingsFormDraft.modelIds];
 			setAiSettings(nextAiSettings);
 			setAiSettingsFormDraft(aiSettingsFormDraft);
 			setAiConnectionDiagnostic(null);
@@ -383,7 +496,8 @@ export function mountAiSettingsPanelInteractions({
 
 			aiSettingsStore.activateConfiguration(configurationId);
 			const nextAiSettings = aiSettingsStore.getSnapshot();
-			aiSettingsFormDraft = { ...nextAiSettings };
+			aiSettingsFormDraft = createConsoleAiSettingsFormDraft(nextAiSettings);
+			modelItems = [...aiSettingsFormDraft.modelIds];
 			setAiSettings(nextAiSettings);
 			setAiSettingsFormDraft(aiSettingsFormDraft);
 			setAiConnectionDiagnostic(null);
@@ -401,7 +515,8 @@ export function mountAiSettingsPanelInteractions({
 
 			aiSettingsStore.deactivateConfiguration(configurationId);
 			const nextAiSettings = aiSettingsStore.getSnapshot();
-			aiSettingsFormDraft = { ...nextAiSettings };
+			aiSettingsFormDraft = createConsoleAiSettingsFormDraft(nextAiSettings);
+			modelItems = [...aiSettingsFormDraft.modelIds];
 			setAiSettings(nextAiSettings);
 			setAiSettingsFormDraft(aiSettingsFormDraft);
 			setAiConnectionDiagnostic(null);
@@ -419,7 +534,8 @@ export function mountAiSettingsPanelInteractions({
 
 			aiSettingsStore.deleteConfiguration(configurationId);
 			const nextAiSettings = aiSettingsStore.getSnapshot();
-			aiSettingsFormDraft = { ...nextAiSettings };
+			aiSettingsFormDraft = createConsoleAiSettingsFormDraft(nextAiSettings);
+			modelItems = [...aiSettingsFormDraft.modelIds];
 			setAiSettings(nextAiSettings);
 			setAiSettingsFormDraft(aiSettingsFormDraft);
 			setAiConnectionDiagnostic(null);
@@ -526,4 +642,22 @@ function createSnapshotFromConfiguration(
 	}
 
 	return snapshot;
+}
+
+function createDraftFromConfiguration(
+	configuration: AiSettingsConfiguration,
+): ConsoleAiSettingsFormDraft {
+	return createConsoleAiSettingsFormDraft(
+		createSnapshotFromConfiguration(configuration),
+		configuration.modelIds,
+	);
+}
+
+function parseAiModelListInput(value: string): string[] {
+	return value
+		.split(/[\n,，]+/)
+		.map((modelId) => modelId.trim())
+		.filter((modelId, index, modelIds) => (
+			modelId.length > 0 && modelIds.indexOf(modelId) === index
+		));
 }

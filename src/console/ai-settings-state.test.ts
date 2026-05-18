@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 import type { AiConnectionDiagnostic } from "../ai/ai-connection-diagnostic";
 import { createDefaultAiSettingsSnapshot } from "../ai/ai-settings-store";
-import { createConsoleAiSettingsState } from "./ai-settings-state";
+import {
+	createConsoleAiSettingsFormDraft,
+	createConsoleAiSettingsState,
+} from "./ai-settings-state";
 
 describe("console AI settings state", () => {
 	it("tracks settings, form draft, diagnostic, and testing state", () => {
@@ -10,7 +13,7 @@ describe("console AI settings state", () => {
 
 		expect(controller.getSnapshot()).toEqual({
 			aiSettings: initialAiSettings,
-			aiSettingsFormDraft: initialAiSettings,
+			aiSettingsFormDraft: createConsoleAiSettingsFormDraft(initialAiSettings),
 			aiSettingsFormMode: "closed",
 			aiSettingsEditingConfigurationId: null,
 			aiConnectionDiagnostic: null,
@@ -22,7 +25,7 @@ describe("console AI settings state", () => {
 			modelId: "model-next",
 		};
 		const nextFormDraft = {
-			...nextAiSettings,
+			...createConsoleAiSettingsFormDraft(nextAiSettings),
 			baseURL: "https://example.test/v1",
 		};
 		const diagnostic: AiConnectionDiagnostic = {

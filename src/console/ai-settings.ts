@@ -11,7 +11,10 @@ import type {
 	AiSettingsConfiguration,
 	AiSettingsSnapshot,
 } from "../ai/ai-settings-store";
-import type { ConsoleAiSettingsFormMode } from "./ai-settings-state";
+import type {
+	ConsoleAiSettingsFormDraft,
+	ConsoleAiSettingsFormMode,
+} from "./ai-settings-state";
 import { escapeHtml } from "./rendering";
 
 function formatAiConnectionDiagnosticTitle(
@@ -261,8 +264,8 @@ function renderAiConfigurationCard({
 			}
 			<div class="pet-ai-config-card__actions">
 				<button class="pet-console-button ${activationAction.className}" type="button" ${activationAction.attribute}="${escapedConfigurationId}">${activationAction.label}</button>
-				<button class="pet-console-button pet-console-button--ghost" type="button" data-ai-configuration-edit="${escapedConfigurationId}">编辑</button>
-				<button class="pet-console-button pet-console-button--ghost" type="button" data-ai-configuration-add-model="${escapedConfigurationId}">添加模型</button>
+				<button class="pet-console-button pet-console-button--ghost" type="button" data-ai-configuration-edit="${escapedConfigurationId}">编辑连接</button>
+				<button class="pet-console-button pet-console-button--ghost" type="button" data-ai-configuration-add-model="${escapedConfigurationId}">管理模型</button>
 				<button class="pet-console-button pet-console-button--ghost" type="button" data-ai-configuration-delete="${escapedConfigurationId}">删除连接</button>
 				<button class="pet-console-button pet-console-button--ghost" type="button" data-ai-configuration-test="${escapedConfigurationId}" ${isTestingAiConnection ? "disabled" : ""}>${isTestingAiConnection ? "测试中…" : "测试链接"}</button>
 			</div>
@@ -305,13 +308,70 @@ function getAiModelHintCopy(
 	return "模型默认值跟随 provider catalog。";
 }
 
+function renderAiSettingsModelEditor({
+	aiSettings,
+	aiModelOptions,
+	modelOptionsListId,
+	modelHintCopy,
+}: {
+	aiSettings: ConsoleAiSettingsFormDraft;
+	aiModelOptions: readonly string[];
+	modelOptionsListId: string;
+	modelHintCopy: string;
+}): string {
+	const modelIds = aiSettings.modelIds.length > 0
+		? aiSettings.modelIds
+		: [aiSettings.modelId];
+	const escapedCurrentModelId = escapeHtml(aiSettings.modelId);
+	const modelOptions = aiModelOptions
+		.map((modelId) => `<option value="${escapeHtml(modelId)}"></option>`)
+		.join("");
+	const modelRows = modelIds
+		.map((modelId) => {
+			const escapedModelId = escapeHtml(modelId);
+			const isDefault = modelId === aiSettings.modelId;
+
+			return `
+				<li class="pet-ai-config-model-item" data-ai-model-list-item="${escapedModelId}">
+					<div>
+						<strong>${escapedModelId}</strong>
+						${isDefault ? "<span>默认模型</span>" : ""}
+					</div>
+					<div class="pet-ai-config-model-item__actions">
+						<button class="pet-console-button pet-console-button--ghost" type="button" data-ai-model-list-default="${escapedModelId}" ${isDefault ? "disabled" : ""}>设为默认</button>
+						<button class="pet-console-button pet-console-button--ghost" type="button" data-ai-model-list-remove="${escapedModelId}" ${modelIds.length <= 1 ? "disabled" : ""}>移除</button>
+					</div>
+				</li>
+			`;
+		})
+		.join("");
+
+	return `
+		<div class="pet-ai-config-form-row pet-ai-config-form-row--models">
+			<span class="pet-ai-config-form-row__label">模型列表 *</span>
+			<div class="pet-ai-config-form-row__control">
+				<input id="console-ai-model" data-ai-setting="modelId" type="hidden" value="${escapedCurrentModelId}" />
+				<div class="pet-ai-config-model-entry">
+					<textarea id="console-ai-model-entry" class="pet-console-text-input pet-ai-config-model-entry__input" data-ai-model-list-input rows="2" placeholder="输入模型 ID，回车添加；也可粘贴多行"></textarea>
+					<button class="pet-console-button pet-console-button--ghost" type="button" data-ai-model-list-add>添加</button>
+				</div>
+				<datalist id="${escapeHtml(modelOptionsListId)}">${modelOptions}</datalist>
+				<small>${escapeHtml(modelHintCopy)} 支持粘贴多行或用逗号批量添加。</small>
+				<ul class="pet-ai-config-model-list" data-ai-model-list>
+					${modelRows}
+				</ul>
+			</div>
+		</div>
+	`.trim();
+}
+
 function renderAiSettingsFormDialog({
 	aiSettings,
 	aiModelOptions,
 	aiSettingsFormMode,
 	aiSettingsEditingConfigurationId,
 }: {
-	aiSettings: AiSettingsSnapshot;
+	aiSettings: ConsoleAiSettingsFormDraft;
 	aiModelOptions: readonly string[];
 	aiSettingsFormMode: ConsoleAiSettingsFormMode;
 	aiSettingsEditingConfigurationId: string | null;
@@ -344,9 +404,6 @@ function renderAiSettingsFormDialog({
 		? provider.credentialEnvVars.join(" / ")
 		: "OpenAI-compatible 可以只保存本机 key，或由 endpoint 自行处理认证。";
 	const route = resolveAiModelRoute(aiSettings.providerId, aiSettings.modelId, aiSettings.apiFormat);
-	const modelOptions = aiModelOptions
-		.map((modelId) => `<option value="${escapeHtml(modelId)}"></option>`)
-		.join("");
 	const modelHintCopy = getAiModelHintCopy(provider, route.apiFormat);
 	const endpointKind = getAiConnectionEndpointKind(
 		aiSettings.providerId,
@@ -365,10 +422,10 @@ function renderAiSettingsFormDialog({
 	const unavailableNotice = getAiActionToolUnavailableNotice(route);
 	const dialogTitle =
 		aiSettingsFormMode === "edit"
-			? "编辑 AI 配置"
+			? "编辑 AI 连接"
 			: aiSettingsFormMode === "add-model"
-				? "添加模型"
-				: "新建 AI 配置";
+				? "管理模型"
+				: "新建 AI 连接";
 	const editingAttribute = aiSettingsEditingConfigurationId
 		? ` data-ai-editing-configuration="${escapeHtml(aiSettingsEditingConfigurationId)}"`
 		: "";
@@ -430,18 +487,16 @@ function renderAiSettingsFormDialog({
 									<output>${escapeHtml(endpointKind)}</output>
 								</span>
 							</div>
-							<label class="pet-ai-config-form-row" for="console-ai-model">
-								<span class="pet-ai-config-form-row__label">选择模型 *</span>
-								<span class="pet-ai-config-form-row__control">
-									<input id="console-ai-model" class="pet-console-text-input" data-ai-setting="modelId" list="${escapeHtml(modelOptionsListId)}" type="text" value="${escapedModelId}" placeholder="provider/model 或 model id" />
-									<datalist id="${escapeHtml(modelOptionsListId)}">${modelOptions}</datalist>
-									<small>${escapeHtml(modelHintCopy)}</small>
-								</span>
-							</label>
+							${renderAiSettingsModelEditor({
+								aiSettings,
+								aiModelOptions,
+								modelOptionsListId,
+								modelHintCopy,
+							})}
 							<div class="pet-ai-config-model-box">
 								<div class="pet-ai-config-model-box__header">
 									<strong>${escapedModelId}</strong>
-									<span>API 默认</span>
+									<span>当前默认</span>
 								</div>
 								<div class="pet-ai-config-model-grid">
 									<label class="pet-ai-config-mini-field">
@@ -511,7 +566,7 @@ export function renderAiSettingsPanel({
 	isTestingAiConnection,
 }: {
 	activeAiSettings: AiSettingsSnapshot;
-	aiSettings: AiSettingsSnapshot;
+	aiSettings: ConsoleAiSettingsFormDraft;
 	aiSettingsFormMode: ConsoleAiSettingsFormMode;
 	aiSettingsEditingConfigurationId: string | null;
 	aiModelOptions: readonly string[];
@@ -561,7 +616,7 @@ export function renderAiSettingsPanel({
 			: `
 			<div class="pet-ai-config-empty" data-ai-configuration-empty>
 				<p><strong>还没有保存的 AI 配置</strong></p>
-				<p>点击“新建配置”后填写服务商名称、端点协议、认证和 API 地址；模型会作为连接下的可选项展示，可在连接卡片内继续添加。</p>
+				<p>点击“新建连接”后填写服务商名称、端点协议、认证和 API 地址；模型会作为连接下的可选项展示，可在连接卡片内继续管理。</p>
 			</div>
 		`.trim();
 
@@ -571,10 +626,10 @@ export function renderAiSettingsPanel({
 				<div class="pet-console-section__heading">
 					<p class="pet-console-section__eyebrow">AI</p>
 					<h2>AI 设置</h2>
-					<p class="pet-console-section__caption">AI 设置只展示本机连接配置；新增或编辑会打开独立表单，凭据仍保存到本机 credential store。</p>
+					<p class="pet-console-section__caption">AI 设置只展示本机连接配置；一条连接可以保存多个模型，凭据仍保存到本机 credential store。</p>
 				</div>
 				<div class="pet-console-toolbar">
-					<button class="pet-console-button pet-console-button--primary" type="button" data-ai-settings-form-open="create">新建配置</button>
+					<button class="pet-console-button pet-console-button--primary" type="button" data-ai-settings-form-open="create">新建连接</button>
 				</div>
 			</div>
 			<div class="pet-ai-active-summary" data-ai-settings-summary>
