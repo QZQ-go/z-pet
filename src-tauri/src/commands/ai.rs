@@ -287,6 +287,31 @@ pub(crate) struct AiConnectionDiagnostic {
     error_kind: Option<String>,
 }
 
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct AiDiscoveredModel {
+    id: String,
+    display_name: Option<String>,
+    source: String,
+    context_window_tokens: Option<u64>,
+    max_output_tokens: Option<u64>,
+    supports_tool_calls: Option<bool>,
+    supports_vision: Option<bool>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct AiModelDiscoveryResult {
+    ok: bool,
+    provider_id: String,
+    base_url: Option<String>,
+    api_format: String,
+    models: Vec<AiDiscoveredModel>,
+    last_seen_at: Option<String>,
+    status_code: Option<u16>,
+    error_kind: Option<String>,
+}
+
 #[derive(Deserialize, Serialize)]
 struct AiLocalCredentialsFile {
     version: u8,
@@ -713,9 +738,21 @@ fn resolve_openai_chat_completions_base_url(provider_id: &str, base_url: Option<
     }
 }
 
+fn resolve_ai_models_base_url(provider_id: &str, base_url: Option<String>) -> String {
+    match provider_id {
+        "openai" => "https://api.openai.com/v1".to_string(),
+        "openrouter" => "https://openrouter.ai/api/v1".to_string(),
+        _ => normalize_openai_compatible_base_url(base_url),
+    }
+}
+
 fn redact_native_ai_base_url(provider_id: &str, base_url: Option<String>) -> Option<String> {
     if provider_id == "opencode-go" {
         redact_opencode_go_base_url()
+    } else if provider_id == "openai" {
+        redact_url_origin("https://api.openai.com/v1")
+    } else if provider_id == "openrouter" {
+        redact_url_origin("https://openrouter.ai/api/v1")
     } else if provider_id == "anthropic" {
         redact_anthropic_messages_base_url(base_url)
     } else if provider_id == "gemini" {
@@ -967,6 +1004,218 @@ pub(crate) async fn ai_test_connection(
     }
 
     Ok(test_openai_compatible_connection(api_key, provider_id, model_id, base_url).await)
+}
+
+#[tauri::command]
+pub(crate) async fn ai_discover_models(
+    provider_id: String,
+    api_format: Option<String>,
+    credential_ref: Option<String>,
+    base_url: Option<String>,
+) -> Result<AiModelDiscoveryResult, String> {
+    let provider_id = validate_ai_provider_id(&provider_id)?.to_string();
+    let api_format = resolve_native_ai_api_format(&provider_id, api_format);
+    let redacted_base_url = redact_native_ai_base_url(&provider_id, base_url.clone());
+
+    if provider_id != "openai"
+        && provider_id != "openai-compatible"
+        && provider_id != "openrouter"
+    {
+        return Ok(AiModelDiscoveryResult {
+            ok: false,
+            provider_id,
+            base_url: redacted_base_url,
+            api_format,
+            models: Vec::new(),
+            last_seen_at: None,
+            status_code: None,
+            error_kind: Some("unsupported-capability".to_string()),
+        });
+    }
+
+    let credential = ai_get_local_credential_for_ref(credential_ref, provider_id.clone())?
+        .map(|value| value.trim().to_string())
+        .filter(|value| !value.is_empty());
+
+    let Some(api_key) = credential else {
+        return Ok(AiModelDiscoveryResult {
+            ok: false,
+            provider_id,
+            base_url: redacted_base_url,
+            api_format,
+            models: Vec::new(),
+            last_seen_at: None,
+            status_code: None,
+            error_kind: Some("missing-credential".to_string()),
+        });
+    };
+
+    Ok(discover_openai_models(api_key, provider_id, api_format, base_url).await)
+}
+
+async fn discover_openai_models(
+    api_key: String,
+    provider_id: String,
+    api_format: String,
+    base_url: Option<String>,
+) -> AiModelDiscoveryResult {
+    let normalized_base_url = resolve_ai_models_base_url(&provider_id, base_url);
+    let redacted_base_url = redact_url_origin(&normalized_base_url);
+    let client = match reqwest::Client::builder()
+        .user_agent(AI_HTTP_USER_AGENT)
+        .timeout(AI_CONNECTION_TEST_TIMEOUT)
+        .build()
+    {
+        Ok(client) => client,
+        Err(_) => {
+            return AiModelDiscoveryResult {
+                ok: false,
+                provider_id,
+                base_url: redacted_base_url,
+                api_format,
+                models: Vec::new(),
+                last_seen_at: None,
+                status_code: None,
+                error_kind: Some("provider-unavailable".to_string()),
+            };
+        }
+    };
+    let response = match client
+        .get(format!("{}/models", normalized_base_url))
+        .bearer_auth(api_key)
+        .send()
+        .await
+    {
+        Ok(response) => response,
+        Err(error) => {
+            return AiModelDiscoveryResult {
+                ok: false,
+                provider_id,
+                base_url: redacted_base_url,
+                api_format,
+                models: Vec::new(),
+                last_seen_at: None,
+                status_code: None,
+                error_kind: Some(map_ai_transport_error(error)),
+            };
+        }
+    };
+
+    let status = response.status();
+    let status_code = Some(status.as_u16());
+    let body = response.text().await.unwrap_or_default();
+
+    if !status.is_success() {
+        return AiModelDiscoveryResult {
+            ok: false,
+            provider_id,
+            base_url: redacted_base_url,
+            api_format,
+            models: Vec::new(),
+            last_seen_at: None,
+            status_code,
+            error_kind: Some(map_ai_http_status(status, &body)),
+        };
+    }
+
+    let models = parse_openai_models_response(&body);
+
+    AiModelDiscoveryResult {
+        ok: true,
+        provider_id,
+        base_url: redacted_base_url,
+        api_format,
+        models,
+        last_seen_at: Some(current_timestamp_string()),
+        status_code,
+        error_kind: None,
+    }
+}
+
+fn parse_openai_models_response(body: &str) -> Vec<AiDiscoveredModel> {
+    let Ok(value) = serde_json::from_str::<Value>(body) else {
+        return Vec::new();
+    };
+    let Some(data) = value.get("data").and_then(Value::as_array) else {
+        return Vec::new();
+    };
+    let mut models: Vec<AiDiscoveredModel> = Vec::new();
+
+    for item in data {
+        let Some(id) = item.get("id").and_then(Value::as_str).map(str::trim) else {
+            continue;
+        };
+
+        if id.is_empty() || models.iter().any(|model| model.id == id) {
+            continue;
+        }
+
+        let display_name = item
+            .get("name")
+            .or_else(|| item.get("display_name"))
+            .or_else(|| item.get("displayName"))
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+            .map(str::to_string);
+        let context_window_tokens = item
+            .get("context_length")
+            .or_else(|| item.get("contextWindowTokens"))
+            .and_then(Value::as_u64);
+        let max_output_tokens = item
+            .get("max_completion_tokens")
+            .or_else(|| item.get("max_output_tokens"))
+            .or_else(|| item.get("maxOutputTokens"))
+            .and_then(Value::as_u64);
+        let supports_tool_calls = parse_openai_model_supported_parameter(item, "tools")
+            .or_else(|| parse_openai_model_supported_parameter(item, "tool_calls"));
+        let supports_vision = parse_openai_model_supported_modality(item, "image")
+            .or_else(|| parse_openai_model_supported_modality(item, "vision"));
+
+        models.push(AiDiscoveredModel {
+            id: id.to_string(),
+            display_name,
+            source: "remote".to_string(),
+            context_window_tokens,
+            max_output_tokens,
+            supports_tool_calls,
+            supports_vision,
+        });
+    }
+
+    models
+}
+
+fn parse_openai_model_supported_parameter(item: &Value, parameter: &str) -> Option<bool> {
+    item.get("supported_parameters")
+        .and_then(Value::as_array)
+        .map(|parameters| {
+            parameters
+                .iter()
+                .filter_map(Value::as_str)
+                .any(|candidate| candidate == parameter)
+        })
+}
+
+fn parse_openai_model_supported_modality(item: &Value, modality: &str) -> Option<bool> {
+    item.get("architecture")
+        .and_then(|architecture| architecture.get("input_modalities"))
+        .and_then(Value::as_array)
+        .map(|modalities| {
+            modalities
+                .iter()
+                .filter_map(Value::as_str)
+                .any(|candidate| candidate == modality)
+        })
+}
+
+fn current_timestamp_string() -> String {
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    match SystemTime::now().duration_since(UNIX_EPOCH) {
+        Ok(duration) => format!("unix:{}", duration.as_secs()),
+        Err(_) => "unix:0".to_string(),
+    }
 }
 
 async fn test_anthropic_messages_connection(
@@ -2491,6 +2740,60 @@ mod tests {
                 expected_api_format
             );
         }
+    }
+
+    #[test]
+    fn openai_models_response_parser_dedupes_and_keeps_safe_metadata() {
+        let body = serde_json::json!({
+            "data": [
+                {
+                    "id": "openai/gpt-4o-mini",
+                    "name": "GPT 4o Mini",
+                    "context_length": 128000,
+                    "max_completion_tokens": 16384,
+                    "supported_parameters": ["tools", "temperature"],
+                    "architecture": {
+                        "input_modalities": ["text", "image"]
+                    }
+                },
+                {
+                    "id": "openai/gpt-4o-mini",
+                    "name": "Duplicate"
+                },
+                {
+                    "id": "  "
+                },
+                {
+                    "id": "local-model",
+                    "display_name": "Local Model",
+                    "supported_parameters": ["temperature"],
+                    "architecture": {
+                        "input_modalities": ["text"]
+                    }
+                }
+            ],
+            "secret": "provider body must not be surfaced"
+        })
+        .to_string();
+
+        let models = parse_openai_models_response(&body);
+
+        assert_eq!(models.len(), 2);
+        assert_eq!(models[0].id, "openai/gpt-4o-mini");
+        assert_eq!(models[0].display_name.as_deref(), Some("GPT 4o Mini"));
+        assert_eq!(models[0].context_window_tokens, Some(128000));
+        assert_eq!(models[0].max_output_tokens, Some(16384));
+        assert_eq!(models[0].supports_tool_calls, Some(true));
+        assert_eq!(models[0].supports_vision, Some(true));
+        assert_eq!(models[1].id, "local-model");
+        assert_eq!(models[1].display_name.as_deref(), Some("Local Model"));
+        assert_eq!(models[1].supports_tool_calls, Some(false));
+        assert_eq!(models[1].supports_vision, Some(false));
+        assert!(
+            !serde_json::to_string(&models)
+                .expect("models should serialize")
+                .contains("provider body must not be surfaced")
+        );
     }
 
     #[test]

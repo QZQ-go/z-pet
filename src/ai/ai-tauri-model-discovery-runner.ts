@@ -1,0 +1,80 @@
+import { invoke as tauriInvoke } from "@tauri-apps/api/core"
+
+import type { AiChatErrorKind } from "./ai-chat-events"
+import {
+  type AiModelDiscoveryRequest,
+  type AiModelDiscoveryResult,
+  type AiModelDiscoveryRunner,
+} from "./ai-model-discovery"
+import { getAiConnectionApiFormat, redactAiConnectionBaseURL } from "./ai-connection-diagnostic"
+
+export const AI_TAURI_DISCOVER_MODELS_COMMAND = "ai_discover_models"
+
+export type AiTauriModelDiscoveryInvoker = (
+  command: string,
+  args?: Record<string, unknown>,
+) => Promise<unknown>
+
+export type CreateTauriAiModelDiscoveryRunnerInput = {
+  invoke?: AiTauriModelDiscoveryInvoker
+}
+
+type TauriModelDiscoveryCommandArgs = {
+  providerId: AiModelDiscoveryRequest["providerId"]
+  apiFormat?: AiModelDiscoveryRequest["apiFormat"]
+  credentialRef?: AiModelDiscoveryRequest["credentialRef"]
+  baseUrl?: string
+}
+
+function isAiChatErrorKind(value: unknown): value is AiChatErrorKind {
+  return (
+    value === "missing-credential" ||
+    value === "invalid-credential" ||
+    value === "provider-unavailable" ||
+    value === "model-unavailable" ||
+    value === "rate-limited" ||
+    value === "request-timeout" ||
+    value === "unsupported-capability" ||
+    value === "unknown"
+  )
+}
+
+function createTauriModelDiscoveryCommandArgs(
+  request: AiModelDiscoveryRequest,
+): TauriModelDiscoveryCommandArgs {
+  return {
+    providerId: request.providerId,
+    apiFormat: request.apiFormat,
+    credentialRef: request.credentialRef,
+    baseUrl: request.baseURL,
+  }
+}
+
+export function createTauriAiModelDiscoveryRunner(
+  input: CreateTauriAiModelDiscoveryRunnerInput = {},
+): AiModelDiscoveryRunner {
+  const invoke = input.invoke ?? ((command, args) => tauriInvoke(command, args))
+
+  return async function runTauriModelDiscovery(request) {
+    try {
+      const result = await invoke(
+        AI_TAURI_DISCOVER_MODELS_COMMAND,
+        createTauriModelDiscoveryCommandArgs(request),
+      ) as AiModelDiscoveryResult
+      return {
+        ...result,
+        models: Array.isArray(result.models) ? result.models : [],
+        apiFormat: result.apiFormat ?? getAiConnectionApiFormat(request.providerId, "", request.apiFormat),
+      }
+    } catch (error) {
+      return {
+        ok: false,
+        providerId: request.providerId,
+        baseURL: redactAiConnectionBaseURL(request.baseURL),
+        apiFormat: getAiConnectionApiFormat(request.providerId, "", request.apiFormat),
+        models: [],
+        errorKind: isAiChatErrorKind(error) ? error : "provider-unavailable",
+      }
+    }
+  }
+}

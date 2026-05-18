@@ -1,4 +1,5 @@
 import type { AiConnectionDiagnostic } from "../ai/ai-connection-diagnostic";
+import type { AiModelDiscoveryResult } from "../ai/ai-model-discovery";
 import type { AiSettingsSnapshot } from "../ai/ai-settings-store";
 
 export type ConsoleAiSettingsFormMode = "closed" | "create" | "edit" | "add-model";
@@ -13,7 +14,9 @@ export interface ConsoleAiSettingsStateSnapshot {
 	aiSettingsFormMode: ConsoleAiSettingsFormMode;
 	aiSettingsEditingConfigurationId: string | null;
 	aiConnectionDiagnostic: AiConnectionDiagnostic | null;
+	aiModelDiscoveryResult: AiModelDiscoveryResult | null;
 	isTestingAiConnection: boolean;
+	isDiscoveringAiModels: boolean;
 }
 
 export interface ConsoleAiSettingsStateController {
@@ -27,7 +30,9 @@ export interface ConsoleAiSettingsStateController {
 	setAiConnectionDiagnostic(
 	aiConnectionDiagnostic: AiConnectionDiagnostic | null,
 	): void;
+	setAiModelDiscoveryResult(aiModelDiscoveryResult: AiModelDiscoveryResult | null): void;
 	setIsTestingAiConnection(isTestingAiConnection: boolean): void;
+	setIsDiscoveringAiModels(isDiscoveringAiModels: boolean): void;
 }
 
 export function createConsoleAiSettingsFormDraft(
@@ -54,7 +59,9 @@ export function createConsoleAiSettingsState(
 	let aiSettingsFormMode: ConsoleAiSettingsFormMode = "closed";
 	let aiSettingsEditingConfigurationId: string | null = null;
 	let aiConnectionDiagnostic: AiConnectionDiagnostic | null = null;
+	let aiModelDiscoveryResult: AiModelDiscoveryResult | null = null;
 	let isTestingAiConnection = false;
+	let isDiscoveringAiModels = false;
 
 	return {
 		getSnapshot() {
@@ -64,7 +71,9 @@ export function createConsoleAiSettingsState(
 				aiSettingsFormMode,
 				aiSettingsEditingConfigurationId,
 				aiConnectionDiagnostic,
+				aiModelDiscoveryResult,
 				isTestingAiConnection,
+				isDiscoveringAiModels,
 			};
 		},
 		setAiSettings(nextAiSettings) {
@@ -81,8 +90,14 @@ export function createConsoleAiSettingsState(
 		setAiConnectionDiagnostic(nextAiConnectionDiagnostic) {
 			aiConnectionDiagnostic = nextAiConnectionDiagnostic;
 		},
+		setAiModelDiscoveryResult(nextAiModelDiscoveryResult) {
+			aiModelDiscoveryResult = nextAiModelDiscoveryResult;
+		},
 		setIsTestingAiConnection(nextIsTestingAiConnection) {
 			isTestingAiConnection = nextIsTestingAiConnection;
+		},
+		setIsDiscoveringAiModels(nextIsDiscoveringAiModels) {
+			isDiscoveringAiModels = nextIsDiscoveringAiModels;
 		},
 	};
 }

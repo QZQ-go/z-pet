@@ -1,5 +1,7 @@
 import type { AiConnectionDiagnostic } from "../ai/ai-connection-diagnostic";
 import type { AiCredentialStore } from "../ai/ai-credential-store";
+import type { AiModelDiscoveryResult } from "../ai/ai-model-discovery";
+import { createTauriAiModelDiscoveryRunner } from "../ai/ai-tauri-model-discovery-runner";
 import { createAiGatewayService } from "../ai/ai-gateway-service";
 import {
 	type AiApiFormat,
@@ -21,16 +23,22 @@ export type PetConsoleAiConnectionTester = (
 	input: AiSettingsSnapshot,
 ) => Promise<AiConnectionDiagnostic>;
 
+export type PetConsoleAiModelDiscoverer = (
+	input: AiSettingsSnapshot,
+) => Promise<AiModelDiscoveryResult>;
+
 export interface ResolveConsoleAiSettingsWiringOptions {
 	preferencesStorage: AiSettingsStorage;
 	aiSettingsStore?: AiSettingsStore;
 	aiCredentialStore: AiCredentialStore;
 	aiConnectionTester?: PetConsoleAiConnectionTester;
+	aiModelDiscoverer?: PetConsoleAiModelDiscoverer;
 }
 
 export interface ConsoleAiSettingsWiring {
 	aiSettingsStore: AiSettingsStore;
 	aiConnectionTester: PetConsoleAiConnectionTester;
+	aiModelDiscoverer: PetConsoleAiModelDiscoverer;
 }
 
 export function getConsoleAiModelOptions(
@@ -53,6 +61,7 @@ export function resolveConsoleAiSettingsWiring({
 	aiSettingsStore,
 	aiCredentialStore,
 	aiConnectionTester,
+	aiModelDiscoverer,
 }: ResolveConsoleAiSettingsWiringOptions): ConsoleAiSettingsWiring {
 	const resolvedAiSettingsStore =
 		aiSettingsStore ?? createStorageAiSettingsStore(preferencesStorage);
@@ -63,9 +72,12 @@ export function resolveConsoleAiSettingsWiring({
 			credentialStore: aiCredentialStore,
 			runTextStream: createTauriAiTextStreamRunner(),
 		}).testConnection;
+	const resolvedAiModelDiscoverer =
+		aiModelDiscoverer ?? createTauriAiModelDiscoveryRunner();
 
 	return {
 		aiSettingsStore: resolvedAiSettingsStore,
 		aiConnectionTester: resolvedAiConnectionTester,
+		aiModelDiscoverer: resolvedAiModelDiscoverer,
 	};
 }

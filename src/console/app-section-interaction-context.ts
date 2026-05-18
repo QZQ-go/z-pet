@@ -11,7 +11,10 @@ import {
 	type ActionEditorPanelState,
 } from "./action-editor-panel";
 import type { ConsoleAiSettingsStateController } from "./ai-settings-state";
-import type { PetConsoleAiConnectionTester } from "./ai-settings-wiring";
+import type {
+	PetConsoleAiConnectionTester,
+	PetConsoleAiModelDiscoverer,
+} from "./ai-settings-wiring";
 import type { MountActiveConsoleSectionInteractionsOptions } from "./app-section-interactions";
 import type { PetConsoleToastController } from "./pet-console-toast";
 import type { ConsolePreferencesStateController } from "./preferences-state";
@@ -32,6 +35,7 @@ export interface CreateConsoleSectionInteractionMountOptionsOptions {
 	aiSettingsStore: AiSettingsStore;
 	aiCredentialStore: AiCredentialStore;
 	aiConnectionTester: PetConsoleAiConnectionTester;
+	aiModelDiscoverer: PetConsoleAiModelDiscoverer;
 	aiSettingsState: ConsoleAiSettingsStateController;
 	surfaceState: ConsoleSurfaceStateController;
 	actionEditorPanelState: ActionEditorPanelState;
@@ -53,6 +57,7 @@ export function createConsoleSectionInteractionMountOptions({
 	aiSettingsStore,
 	aiCredentialStore,
 	aiConnectionTester,
+	aiModelDiscoverer,
 	aiSettingsState,
 	surfaceState,
 	actionEditorPanelState,
@@ -83,13 +88,18 @@ export function createConsoleSectionInteractionMountOptions({
 		aiSettingsStore,
 		aiCredentialStore,
 		aiConnectionTester,
+		aiModelDiscoverer,
 		aiSettingsFormDraft: aiState.aiSettingsFormDraft,
+		aiModelDiscoveryResult: aiState.aiModelDiscoveryResult,
 		isTestingAiConnection: aiState.isTestingAiConnection,
+		isDiscoveringAiModels: aiState.isDiscoveringAiModels,
 		setAiSettings: aiSettingsState.setAiSettings,
 		setAiSettingsFormDraft: aiSettingsState.setAiSettingsFormDraft,
 		setAiSettingsFormMode: aiSettingsState.setAiSettingsFormMode,
 		setAiConnectionDiagnostic: aiSettingsState.setAiConnectionDiagnostic,
+		setAiModelDiscoveryResult: aiSettingsState.setAiModelDiscoveryResult,
 		setIsTestingAiConnection: aiSettingsState.setIsTestingAiConnection,
+		setIsDiscoveringAiModels: aiSettingsState.setIsDiscoveringAiModels,
 		createGalleryCatalog(preferencesSnapshot = preferencesState.getPreferences()) {
 			return createActionEditorGalleryCatalog({
 				appearance,

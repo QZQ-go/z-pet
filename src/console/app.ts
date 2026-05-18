@@ -30,6 +30,7 @@ import { createConsoleSurfaceState } from "./surface-state";
 import {
 	resolveConsoleAiSettingsWiring,
 	type PetConsoleAiConnectionTester,
+	type PetConsoleAiModelDiscoverer,
 } from "./ai-settings-wiring";
 import {
 	createDefaultSuitePackageExporter,
@@ -46,6 +47,7 @@ interface MountPetConsoleAppOptions {
 	aiSettingsStore?: AiSettingsStore;
 	aiCredentialStore?: AiCredentialStore;
 	aiConnectionTester?: PetConsoleAiConnectionTester;
+	aiModelDiscoverer?: PetConsoleAiModelDiscoverer;
 	bundledGalleryItems?: readonly BundledSystemGalleryItem[];
 	suitePackageExporter?: PetSuitePackageExporter;
 	suitePackageImporter?: PetSuitePackageImporter;
@@ -60,6 +62,7 @@ export function mountPetConsoleApp(
 		aiSettingsStore: aiSettingsStoreOption,
 		aiCredentialStore = createMemoryAiCredentialStore(),
 		aiConnectionTester: aiConnectionTesterOption,
+		aiModelDiscoverer: aiModelDiscovererOption,
 		bundledGalleryItems = [],
 		suitePackageExporter = createDefaultSuitePackageExporter(),
 		suitePackageImporter = createDefaultSuitePackageImporter(),
@@ -68,12 +71,13 @@ export function mountPetConsoleApp(
 ): () => void {
 	const url = new URL(window.location.href);
 	const preferencesStorage = resolveConsolePreferencesStorage(storage);
-	const { aiSettingsStore, aiConnectionTester } =
+	const { aiSettingsStore, aiConnectionTester, aiModelDiscoverer } =
 		resolveConsoleAiSettingsWiring({
 			preferencesStorage,
 			aiSettingsStore: aiSettingsStoreOption,
 			aiCredentialStore,
 			aiConnectionTester: aiConnectionTesterOption,
+			aiModelDiscoverer: aiModelDiscovererOption,
 		});
 	const preferencesService = createPetPreferencesService({
 		installedAssetRegistry,
@@ -152,6 +156,7 @@ export function mountPetConsoleApp(
 				aiSettingsStore,
 				aiCredentialStore,
 				aiConnectionTester,
+				aiModelDiscoverer,
 				aiSettingsState,
 				surfaceState,
 				actionEditorPanelState,

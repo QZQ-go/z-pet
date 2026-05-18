@@ -53,6 +53,7 @@ describe("console app section interaction context", () => {
 			importSuitePackage: vi.fn(),
 		};
 		const aiConnectionTester = vi.fn();
+		const aiModelDiscoverer = vi.fn();
 
 		const options = createConsoleSectionInteractionMountOptions({
 			root,
@@ -65,6 +66,7 @@ describe("console app section interaction context", () => {
 			aiSettingsStore,
 			aiCredentialStore: createMemoryAiCredentialStore(),
 			aiConnectionTester,
+			aiModelDiscoverer,
 			aiSettingsState,
 			surfaceState,
 			actionEditorPanelState,
@@ -83,6 +85,8 @@ describe("console app section interaction context", () => {
 		expect(options.aiSettingsFormDraft).toEqual(
 			aiSettingsState.getSnapshot().aiSettingsFormDraft,
 		);
+		expect(options.aiModelDiscoverer).toBe(aiModelDiscoverer);
+		expect(options.isDiscoveringAiModels).toBe(false);
 		expect(options.isTestingAiConnection).toBe(true);
 		expect(options.getOpenSuiteMenuId()).toBe("suite-1");
 		expect(options.getIsImportingSuitePackage()).toBe(true);

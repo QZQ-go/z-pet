@@ -76,7 +76,7 @@ API key、access token、refresh token 和私有代理认证只属于 z-pet 的 
 
 1. 连接名称：用户可自定义每条连接的显示名，用于配置列表、总览和当前连接摘要。
 2. Provider 选择：从 provider catalog 中选择端点协议 / provider preset。
-3. Model 选择与管理：模型属于当前连接下的可选项。新建连接和管理模型都优先展示 catalog 推荐模型 checkbox；当 catalog 提供 provider preset + apiFormat 维度的推荐时，表单应随请求格式切换更新推荐项，同时允许 OpenAI-compatible 通过高级入口手动添加未知模型 ID。同一连接保存多个模型时，列表应显示一个连接卡片和“默认模型”选择控件，而不是为每个模型重复显示 endpoint / key 配置。
+3. Model 选择与管理：模型属于当前连接下的可选项。新建连接和管理模型都优先展示 catalog 推荐模型 checkbox；当 catalog 提供 provider preset + apiFormat 维度的推荐时，表单应随请求格式切换更新推荐项，同时允许 OpenAI-compatible 通过高级入口手动添加未知模型 ID。同一连接保存多个模型时，列表应显示一个连接卡片和“默认模型”选择控件，而不是为每个模型重复显示 endpoint / key 配置。支持远端模型发现的连接还可以在模型管理表面点击“刷新模型”，通过 Tauri native boundary 拉取 `/models` 并把远端模型合并进当前连接模型列表；发现失败必须是可恢复状态，不能删除手动模型或已保存模型。
 4. Base URL 设置：仅对 OpenAI-compatible、Anthropic 或支持自定义 endpoint 的 provider 展示。
 5. API key 输入：保存到 z-pet credential store 的当前连接 credential ref，不在表单草稿或普通 store 中持久化。
 6. 测试连接：用当前 provider/model/baseURL/credentialRef 发起最小请求，并返回脱敏诊断。
@@ -174,13 +174,15 @@ UI 文案应面向普通用户，诊断详情面向排障，但两者都必须�
 - `src/ai/ai-model-routing.ts`：provider/model/apiFormat 到 route-level `toolCalls` 的解析
 - `src/ai/ai-settings-store.ts`：app-scoped AI provider settings
 - `src/ai/ai-connection-diagnostic.ts`：连接测试的统一脱敏诊断契约
+- `src/ai/ai-model-discovery.ts`：远端模型发现的统一脱敏结果契约
+- `src/ai/ai-tauri-model-discovery-runner.ts`：连接级远端模型发现 runner
 - `src/ai/ai-credential-store.ts`：credential store 抽象
 - `src/ai/ai-tauri-credential-persistence.ts`：Tauri local file credential persistence 与 legacy keychain persistence
 - `src/ai/ai-tauri-connection-test-runner.ts`：OpenAI-compatible native 连接测试 runner
 - `src/ai/ai-gateway.ts`：聊天事件与错误分类
 - `src/ai/ai-gateway-service.ts`：settings / credential / provider / connection diagnostics 的装配入口
 - `src/ai/ai-tauri-text-chat-runner.ts`：OpenAI-compatible native runner
-- `src-tauri/src/commands/ai.rs`：Tauri native command、provider HTTP 请求和连接测试诊断
+- `src-tauri/src/commands/ai.rs`：Tauri native command、provider HTTP 请求、连接测试诊断和远端模型发现
 - `src/console/app.ts`：控制台 AI 设置入口
 - `src/console/ai-settings.ts`：设置页和连接诊断中的动作能力提示
 - `src/chat/pet-chat-app.ts`：聊天失败摘要展示入口

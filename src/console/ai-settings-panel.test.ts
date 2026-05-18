@@ -1178,4 +1178,127 @@ describe("ai-settings-panel", () => {
 		findConfigurationAction("data-ai-configuration-delete")?.click();
 		expect(root.textContent).not.toContain("claude-sonnet-4-5");
 	});
+
+	it("refreshes remote models in model management and preserves manual models", async () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		const calls: unknown[] = [];
+		const aiSettingsStore = createMemoryAiSettingsStore({
+			providerId: "openai-compatible",
+			modelId: "manual-model",
+			modelIds: ["manual-model"],
+			baseURL: "https://api.example.com/v1",
+		});
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+			aiSettingsStore,
+			aiModelDiscoverer(input) {
+				calls.push(input);
+				return Promise.resolve({
+					ok: true,
+					providerId: input.providerId,
+					baseURL: "https://api.example.com",
+					apiFormat: "openai-responses",
+					models: [
+						{ id: "remote-alpha", displayName: "Remote Alpha", source: "remote" },
+						{ id: "manual-model", source: "remote" },
+					],
+					lastSeenAt: "2026-05-18T00:00:00.000Z",
+					statusCode: 200,
+				});
+			},
+		});
+
+		openAiPanel(root);
+		root.querySelector<HTMLButtonElement>("[data-ai-configuration-add-model]")?.click();
+
+		const refreshAction = root.querySelector<HTMLButtonElement>(
+			"[data-ai-model-discovery-refresh]",
+		);
+		if (!refreshAction) {
+			throw new Error("Expected model discovery refresh action to mount");
+		}
+
+		refreshAction.click();
+
+		await vi.waitFor(() => {
+			expect(root.querySelector("[data-ai-model-discovery]")?.textContent).toContain(
+				"Remote Alpha",
+			);
+		});
+
+		expect(withoutCredentialRefs(calls)).toEqual([
+			expect.objectContaining({
+				providerId: "openai-compatible",
+				modelId: "manual-model",
+				apiFormat: "openai-responses",
+				baseURL: "https://api.example.com/v1",
+			}),
+		]);
+		expect(
+			Array.from(root.querySelectorAll("[data-ai-model-list-item]")).map((item) =>
+				item.getAttribute("data-ai-model-list-item"),
+			),
+		).toEqual(["manual-model", "remote-alpha"]);
+
+		root.querySelector<HTMLButtonElement>("[data-ai-configuration-save]")?.click();
+
+		await vi.waitFor(() =>
+			expect(withoutCredentialRefs(aiSettingsStore.getSnapshot())).toEqual({
+				providerId: "openai-compatible",
+				modelId: "manual-model",
+				apiFormat: "openai-responses",
+				baseURL: "https://api.example.com/v1",
+			}),
+		);
+		expect(withoutCredentialRefs(aiSettingsStore.getConfigurations()[0])).toMatchObject({
+			modelIds: ["manual-model", "remote-alpha"],
+		});
+	});
+
+	it("keeps saved models when remote model discovery fails", async () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		const aiSettingsStore = createMemoryAiSettingsStore({
+			providerId: "openai-compatible",
+			modelId: "manual-model",
+			modelIds: ["manual-model"],
+			baseURL: "https://api.example.com/v1",
+		});
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+			aiSettingsStore,
+			aiModelDiscoverer(input) {
+				return Promise.resolve({
+					ok: false,
+					providerId: input.providerId,
+					baseURL: "https://api.example.com",
+					apiFormat: "openai-responses",
+					models: [],
+					errorKind: "invalid-credential",
+					statusCode: 401,
+				});
+			},
+		});
+
+		openAiPanel(root);
+		root.querySelector<HTMLButtonElement>("[data-ai-configuration-add-model]")?.click();
+		root.querySelector<HTMLButtonElement>("[data-ai-model-discovery-refresh]")?.click();
+
+		await vi.waitFor(() => {
+			expect(root.querySelector("[data-ai-model-discovery]")?.textContent).toContain(
+				"刷新失败：invalid-credential",
+			);
+		});
+
+		expect(
+			Array.from(root.querySelectorAll("[data-ai-model-list-item]")).map((item) =>
+				item.getAttribute("data-ai-model-list-item"),
+			),
+		).toEqual(["manual-model"]);
+	});
 });

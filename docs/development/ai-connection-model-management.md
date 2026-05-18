@@ -241,7 +241,7 @@ Anthropic 和 Gemini 后续按各自 API 和 SDK 能力单独补齐。
 
 ## 波次 3：远端模型发现
 
-状态：planned。
+状态：done。
 
 目标：
 
@@ -276,6 +276,13 @@ Anthropic 和 Gemini 后续按各自 API 和 SDK 能力单独补齐。
 - `docs/architecture/ai/ai-provider-integration.done.md`
 - `docs/architecture/ai/ai-provider-configuration.done.md`
 - `docs/product/AI桌宠聊天产品说明.md`
+
+完成记录：
+
+- 已新增连接级 model discovery runner 与 Tauri `ai_discover_models` command；前端只传 provider、base URL、apiFormat 和 credential ref，不传明文 key。
+- OpenAI、OpenAI-compatible 与 OpenRouter 通过 `/models` 拉取远端模型，并统一输出脱敏 `AiDiscoveredModel[]`。
+- 模型管理表面已提供“刷新模型”入口、刷新状态、失败类别和远端模型选择；刷新成功会把远端模型合并进当前连接模型列表，保留手动模型。
+- 远端发现失败只展示脱敏错误类别，不删除已保存模型，也不暴露 provider 原始响应、Authorization header 或包含 secret 的 URL。
 
 ## 波次 4：模型 metadata 与高级映射
 

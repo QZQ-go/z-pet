@@ -10,6 +10,7 @@ import {
 	redactAiConnectionBaseURL,
 } from "../ai/ai-connection-diagnostic";
 import type { AiCredentialStore } from "../ai/ai-credential-store";
+import type { AiModelDiscoveryResult } from "../ai/ai-model-discovery";
 import { listAiProviders } from "../ai/ai-provider-registry";
 import { sanitizeAiSettingsSnapshot } from "../ai/ai-settings-store";
 import {
@@ -26,8 +27,13 @@ export interface MountAiSettingsPanelInteractionsOptions {
 	aiConnectionTester: (
 		input: AiSettingsSnapshot,
 	) => Promise<AiConnectionDiagnostic>;
+	aiModelDiscoverer: (
+		input: AiSettingsSnapshot,
+	) => Promise<AiModelDiscoveryResult>;
 	initialAiSettingsFormDraft: ConsoleAiSettingsFormDraft;
+	initialAiModelDiscoveryResult: AiModelDiscoveryResult | null;
 	initialIsTestingAiConnection: boolean;
+	initialIsDiscoveringAiModels: boolean;
 	setAiSettings: (aiSettings: AiSettingsSnapshot) => void;
 	setAiSettingsFormDraft: (aiSettingsFormDraft: ConsoleAiSettingsFormDraft) => void;
 	setAiSettingsFormMode: (
@@ -37,7 +43,11 @@ export interface MountAiSettingsPanelInteractionsOptions {
 	setAiConnectionDiagnostic: (
 		aiConnectionDiagnostic: AiConnectionDiagnostic | null,
 	) => void;
+	setAiModelDiscoveryResult: (
+		aiModelDiscoveryResult: AiModelDiscoveryResult | null,
+	) => void;
 	setIsTestingAiConnection: (isTestingAiConnection: boolean) => void;
+	setIsDiscoveringAiModels: (isDiscoveringAiModels: boolean) => void;
 	syncMarkup: () => void;
 	toastController: PetConsoleToastController;
 }
@@ -77,19 +87,28 @@ export function mountAiSettingsPanelInteractions({
 	aiSettingsStore,
 	aiCredentialStore,
 	aiConnectionTester,
+	aiModelDiscoverer,
 	initialAiSettingsFormDraft,
+	initialAiModelDiscoveryResult,
 	initialIsTestingAiConnection,
+	initialIsDiscoveringAiModels,
 	setAiSettings,
 	setAiSettingsFormDraft,
 	setAiSettingsFormMode,
 	setAiConnectionDiagnostic,
+	setAiModelDiscoveryResult,
 	setIsTestingAiConnection,
+	setIsDiscoveringAiModels,
 	syncMarkup,
 	toastController,
 }: MountAiSettingsPanelInteractionsOptions): void {
 	let aiSettingsFormDraft = initialAiSettingsFormDraft;
 	let isTestingAiConnection = initialIsTestingAiConnection;
+	let isDiscoveringAiModels = initialIsDiscoveringAiModels;
 	let modelItems = [...aiSettingsFormDraft.modelIds];
+	if (initialAiModelDiscoveryResult) {
+		setAiModelDiscoveryResult(initialAiModelDiscoveryResult);
+	}
 
 	const openFormActions = Array.from(
 		root.querySelectorAll<HTMLButtonElement>("[data-ai-settings-form-open]"),
@@ -158,6 +177,12 @@ export function mountAiSettingsPanelInteractions({
 	);
 	const recommendedModelActions = Array.from(
 		root.querySelectorAll<HTMLInputElement>("[data-ai-recommended-model]"),
+	);
+	const discoveredModelActions = Array.from(
+		root.querySelectorAll<HTMLInputElement>("[data-ai-discovered-model]"),
+	);
+	const discoverModelsAction = root.querySelector<HTMLButtonElement>(
+		"[data-ai-model-discovery-refresh]",
 	);
 
 	const updateFormDraft = (): void => {
@@ -245,6 +270,7 @@ export function mountAiSettingsPanelInteractions({
 			setAiSettingsFormDraft(aiSettingsFormDraft);
 			setAiSettingsFormMode(mode);
 			setAiConnectionDiagnostic(null);
+			setAiModelDiscoveryResult(null);
 			syncMarkup();
 		});
 	});
@@ -265,6 +291,7 @@ export function mountAiSettingsPanelInteractions({
 			setAiSettingsFormDraft(aiSettingsFormDraft);
 			setAiSettingsFormMode("edit", configuration.id);
 			setAiConnectionDiagnostic(null);
+			setAiModelDiscoveryResult(null);
 			syncMarkup();
 		});
 	});
@@ -285,6 +312,7 @@ export function mountAiSettingsPanelInteractions({
 			setAiSettingsFormDraft(aiSettingsFormDraft);
 			setAiSettingsFormMode("add-model");
 			setAiConnectionDiagnostic(null);
+			setAiModelDiscoveryResult(null);
 			syncMarkup();
 		});
 	});
@@ -299,6 +327,7 @@ export function mountAiSettingsPanelInteractions({
 			setAiSettingsFormDraft(aiSettingsFormDraft);
 			setAiSettingsFormMode("closed");
 			setAiConnectionDiagnostic(null);
+			setAiModelDiscoveryResult(null);
 			syncMarkup();
 		});
 	});
@@ -375,6 +404,81 @@ export function mountAiSettingsPanelInteractions({
 
 				syncMarkup();
 			});
+		});
+
+		discoveredModelActions.forEach((action) => {
+			action.addEventListener("change", () => {
+				const changed = syncRecommendedModel(action.value, action.checked);
+
+				if (!changed) {
+					action.checked = modelItems.includes(action.value);
+					return;
+				}
+
+				syncMarkup();
+			});
+		});
+
+		discoverModelsAction?.addEventListener("click", () => {
+			if (isDiscoveringAiModels) {
+				return;
+			}
+
+			const discoverySnapshot = readAiSettingsFormDraft({
+				serviceNameInput,
+				providerSelect,
+				modelInput,
+				modelItems,
+				apiFormatSelect,
+				baseUrlInput,
+			});
+
+			isDiscoveringAiModels = true;
+			setIsDiscoveringAiModels(true);
+			syncMarkup();
+
+			void aiModelDiscoverer(discoverySnapshot)
+				.then((result) => {
+					setAiModelDiscoveryResult(result);
+					if (!result.ok) {
+						return;
+					}
+
+					const previousModelCount = modelItems.length;
+					result.models.forEach((model) => {
+						if (model.id && !modelItems.includes(model.id)) {
+							modelItems.push(model.id);
+						}
+					});
+
+					if (!modelInput.value.trim()) {
+						modelInput.value = modelItems[0] ?? "";
+					}
+
+					if (modelItems.length !== previousModelCount) {
+						updateFormDraft();
+					}
+				})
+				.catch(() => {
+					const failedResult: AiModelDiscoveryResult = {
+						ok: false,
+						providerId: discoverySnapshot.providerId,
+						baseURL: redactAiConnectionBaseURL(discoverySnapshot.baseURL),
+						apiFormat: getAiConnectionApiFormat(
+							discoverySnapshot.providerId,
+							discoverySnapshot.modelId,
+							discoverySnapshot.apiFormat,
+						),
+						models: [],
+						errorKind: "provider-unavailable",
+					};
+					setAiModelDiscoveryResult(failedResult);
+				})
+				.finally(() => {
+					isDiscoveringAiModels = false;
+					setIsDiscoveringAiModels(false);
+					syncMarkup();
+				});
 		});
 
 		addModelToDraftAction?.addEventListener("click", () => {
@@ -491,6 +595,7 @@ export function mountAiSettingsPanelInteractions({
 						apiKeyInput.value = "";
 					}
 					setAiConnectionDiagnostic(null);
+					setAiModelDiscoveryResult(null);
 					syncMarkup();
 					toastController.show({
 						title: "AI 配置已保存",

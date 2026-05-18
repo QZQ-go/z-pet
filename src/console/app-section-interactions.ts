@@ -1,5 +1,6 @@
 import type { AiConnectionDiagnostic } from "../ai/ai-connection-diagnostic";
 import type { AiCredentialStore } from "../ai/ai-credential-store";
+import type { AiModelDiscoveryResult } from "../ai/ai-model-discovery";
 import type { AiSettingsSnapshot, AiSettingsStore } from "../ai/ai-settings-store";
 import type { PetAppearanceConfig } from "../asset-store/pet-appearance";
 import type { BundledSystemGalleryItem } from "../asset-store/pet-bundled-assets";
@@ -29,6 +30,10 @@ import { mountTraitsPanelInteractions } from "./traits-panel";
 type PetConsoleAiConnectionTester = (
 	input: AiSettingsSnapshot,
 ) => Promise<AiConnectionDiagnostic>;
+
+type PetConsoleAiModelDiscoverer = (
+	input: AiSettingsSnapshot,
+) => Promise<AiModelDiscoveryResult>;
 
 export interface MountedConsoleSectionInteractions {
 	galleryRootEventsController: AbortController | null;
@@ -82,15 +87,22 @@ export interface MountActiveConsoleSectionInteractionsOptions {
 	aiSettingsStore: AiSettingsStore;
 	aiCredentialStore: AiCredentialStore;
 	aiConnectionTester: PetConsoleAiConnectionTester;
+	aiModelDiscoverer: PetConsoleAiModelDiscoverer;
 	aiSettingsFormDraft: ConsoleAiSettingsFormDraft;
+	aiModelDiscoveryResult: AiModelDiscoveryResult | null;
 	isTestingAiConnection: boolean;
+	isDiscoveringAiModels: boolean;
 	setAiSettings: (aiSettings: AiSettingsSnapshot) => void;
 	setAiSettingsFormDraft: (aiSettingsFormDraft: ConsoleAiSettingsFormDraft) => void;
 	setAiSettingsFormMode: ConsoleAiSettingsStateController["setAiSettingsFormMode"];
 	setAiConnectionDiagnostic: (
 		aiConnectionDiagnostic: AiConnectionDiagnostic | null,
 	) => void;
+	setAiModelDiscoveryResult: (
+		aiModelDiscoveryResult: AiModelDiscoveryResult | null,
+	) => void;
 	setIsTestingAiConnection: (isTestingAiConnection: boolean) => void;
+	setIsDiscoveringAiModels: (isDiscoveringAiModels: boolean) => void;
 	createGalleryCatalog: (
 		preferencesSnapshot?: PetPreferences,
 	) => ReturnType<typeof createActionEditorGalleryCatalog>;
@@ -128,13 +140,18 @@ export function mountActiveConsoleSectionInteractions({
 	aiSettingsStore,
 	aiCredentialStore,
 	aiConnectionTester,
+	aiModelDiscoverer,
 	aiSettingsFormDraft,
+	aiModelDiscoveryResult,
 	isTestingAiConnection,
+	isDiscoveringAiModels,
 	setAiSettings,
 	setAiSettingsFormDraft,
 	setAiSettingsFormMode,
 	setAiConnectionDiagnostic,
+	setAiModelDiscoveryResult,
 	setIsTestingAiConnection,
+	setIsDiscoveringAiModels,
 	createGalleryCatalog,
 	getOpenGalleryMenuId,
 	setOpenGalleryMenuId,
@@ -222,13 +239,18 @@ export function mountActiveConsoleSectionInteractions({
 			aiSettingsStore,
 			aiCredentialStore,
 			aiConnectionTester,
+			aiModelDiscoverer,
 			initialAiSettingsFormDraft: aiSettingsFormDraft,
+			initialAiModelDiscoveryResult: aiModelDiscoveryResult,
 			initialIsTestingAiConnection: isTestingAiConnection,
+			initialIsDiscoveringAiModels: isDiscoveringAiModels,
 			setAiSettings,
 			setAiSettingsFormDraft,
 			setAiSettingsFormMode,
 			setAiConnectionDiagnostic,
+			setAiModelDiscoveryResult,
 			setIsTestingAiConnection,
+			setIsDiscoveringAiModels,
 			syncMarkup,
 			toastController,
 		});

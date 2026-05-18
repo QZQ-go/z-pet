@@ -2,7 +2,7 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-05-15
+> 最后更新：2026-05-18
 > 更新触发：新增或移除 LLM provider、切换 AI SDK / provider SDK、模型元数据结构变化、聊天流式协议或工具调用能力变化
 
 ## 职责
@@ -100,6 +100,8 @@ OpenAI-compatible endpoint 应作为通用 provider 分类进入 registry；WeCo
 - 是否支持 reasoning 或 provider-specific thinking 字段
 
 桌宠聊天第一阶段以 text streaming 为基础能力；OpenAI Responses、OpenAI-compatible chat-completions、Anthropic Messages 和 Gemini GenerateContent 的低风险动作建议 tool calling 已作为受控切片启用。Provider-level metadata 只能表达 provider 默认路线的大致能力；用户可见的动作能力必须以 `resolveAiModelRoute(...).toolCalls` 为准，因为同一个 provider 可能同时提供 native tools 路线和 `ai-sdk-adapter-fallback` 仅文本路线。
+
+当前模型发现已经作为连接级能力进入 provider integration 边界：`src/ai/ai-tauri-model-discovery-runner.ts` 调用 Tauri `ai_discover_models` command，Rust 侧在 `src-tauri/src/commands/ai.rs` 使用当前连接的 provider、base URL、`apiFormat` 和 credential ref 发起最小 `/models` 请求。第一阶段支持 OpenAI、OpenAI-compatible 和 OpenRouter；Anthropic 与 Gemini 仍依赖内置推荐与手动模型，后续按各自 API 能力补齐。Discovery 输出统一的 `AiDiscoveredModel[]`，只包含模型 ID、展示名和少量脱敏能力字段，不把 provider 原始响应、Authorization header 或包含 key 的 URL 返回给 UI。
 
 ### Provider Adapter
 

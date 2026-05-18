@@ -43,6 +43,7 @@ pub fn run() {
             ai::ai_delete_credential,
             ai::ai_read_local_credentials,
             ai::ai_write_local_credentials,
+            ai::ai_discover_models,
             ai::ai_test_connection,
             ai::ai_complete_text_chat
         ])

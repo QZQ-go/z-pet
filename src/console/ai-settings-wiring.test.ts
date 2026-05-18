@@ -10,6 +10,22 @@ import {
 	resolveConsoleAiSettingsWiring,
 } from "./ai-settings-wiring";
 
+function withoutCredentialRefs<T>(value: T): T {
+	if (value && typeof value === "object" && !Array.isArray(value)) {
+		const next: Record<string, unknown> = {};
+
+		for (const [key, item] of Object.entries(value)) {
+			if (key !== "credentialRef") {
+				next[key] = item;
+			}
+		}
+
+		return next as T;
+	}
+
+	return value;
+}
+
 describe("ai-settings-wiring", () => {
 	it("returns provider model recommendations for console AI rendering", () => {
 		expect(getConsoleAiModelOptions("openrouter")).toEqual([
@@ -30,22 +46,25 @@ describe("ai-settings-wiring", () => {
 		]);
 	});
 
-	it("keeps injected AI settings store and connection tester unchanged", () => {
+	it("keeps injected AI settings store, connection tester, and model discoverer unchanged", () => {
 		const aiSettingsStore = createMemoryAiSettingsStore({
 			providerId: "anthropic",
 			modelId: "claude-sonnet-4-5",
 		});
 		const aiConnectionTester = vi.fn();
+		const aiModelDiscoverer = vi.fn();
 
 		const wiring = resolveConsoleAiSettingsWiring({
 			preferencesStorage: createStorageStub(),
 			aiSettingsStore,
 			aiCredentialStore: createMemoryAiCredentialStore(),
 			aiConnectionTester,
+			aiModelDiscoverer,
 		});
 
 		expect(wiring.aiSettingsStore).toBe(aiSettingsStore);
 		expect(wiring.aiConnectionTester).toBe(aiConnectionTester);
+		expect(wiring.aiModelDiscoverer).toBe(aiModelDiscoverer);
 	});
 
 	it("creates a storage-backed AI settings store when none is injected", () => {
@@ -68,7 +87,7 @@ describe("ai-settings-wiring", () => {
 			aiCredentialStore: createMemoryAiCredentialStore(),
 		});
 
-		expect(wiring.aiSettingsStore.getSnapshot()).toEqual({
+		expect(withoutCredentialRefs(wiring.aiSettingsStore.getSnapshot())).toEqual({
 			providerId: "openrouter",
 			modelId: "openai/gpt-4o-mini",
 		});

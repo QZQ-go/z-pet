@@ -766,6 +766,62 @@
   line-height: 1.4;
 }
 
+.pet-ai-config-discovery {
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--pet-console-border);
+  border-radius: 12px;
+  background: var(--pet-console-surface-soft);
+}
+
+.pet-ai-config-discovery__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+}
+
+.pet-ai-config-discovery__header div {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.pet-ai-config-discovery__header strong {
+  color: var(--pet-console-text);
+  font-family: var(--pet-console-font-display);
+  font-size: 14px;
+  line-height: 1.3;
+}
+
+.pet-ai-config-discovered-models {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.pet-ai-config-discovered-model {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  min-height: 34px;
+  padding: 7px 10px;
+  border: 1px solid var(--pet-console-border);
+  border-radius: 12px;
+  background: var(--pet-console-surface);
+  color: var(--pet-console-text);
+  font-family: var(--pet-console-font-body);
+  font-size: 13px;
+  line-height: 1.3;
+}
+
+.pet-ai-config-discovered-model span {
+  overflow-wrap: anywhere;
+}
+
 .pet-ai-config-manual-models {
   display: grid;
   gap: 10px;

@@ -52,6 +52,14 @@ describe("console app render model", () => {
 			baseURL: "https://draft.example.test/v1",
 		}));
 		aiSettingsState.setIsTestingAiConnection(true);
+		aiSettingsState.setIsDiscoveringAiModels(true);
+		aiSettingsState.setAiModelDiscoveryResult({
+			ok: true,
+			providerId: "openai-compatible",
+			baseURL: "https://draft.example.test",
+			apiFormat: "openai-responses",
+			models: [{ id: "remote-model", source: "remote" }],
+		});
 		const surfaceState = createConsoleSurfaceState({
 			initialSection: "gallery",
 		});
@@ -96,6 +104,8 @@ describe("console app render model", () => {
 		expect(model.aiConfigurations).toEqual(
 			aiSettingsStore.getConfigurations(),
 		);
+		expect(model.aiModelDiscoveryResult?.models[0]?.id).toBe("remote-model");
+		expect(model.isDiscoveringAiModels).toBe(true);
 		expect(model.isTestingAiConnection).toBe(true);
 	});
 });

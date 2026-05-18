@@ -1,5 +1,6 @@
 import type { AiConnectionDiagnostic } from "../ai/ai-connection-diagnostic";
 import type { AiCredentialStore } from "../ai/ai-credential-store";
+import type { AiModelDiscoveryResult } from "../ai/ai-model-discovery";
 import type {
 	AiSettingsConfiguration,
 	AiSettingsSnapshot,
@@ -89,7 +90,9 @@ export interface RenderConsoleMarkupOptions {
 	activeConfigurationId: string | null;
 	aiCredentialStore: AiCredentialStore;
 	aiConnectionDiagnostic: AiConnectionDiagnostic | null;
+	aiModelDiscoveryResult: AiModelDiscoveryResult | null;
 	isTestingAiConnection: boolean;
+	isDiscoveringAiModels: boolean;
 }
 
 export function renderConsoleMarkup({
@@ -115,7 +118,9 @@ export function renderConsoleMarkup({
 	activeConfigurationId,
 	aiCredentialStore,
 	aiConnectionDiagnostic,
+	aiModelDiscoveryResult,
 	isTestingAiConnection,
+	isDiscoveringAiModels,
 	activeSection,
 	openGalleryMenuId,
 	openSuiteMenuId,
@@ -229,7 +234,9 @@ export function renderConsoleMarkup({
 								activeConfigurationId,
 								aiCredentialStore,
 								aiConnectionDiagnostic,
+								aiModelDiscoveryResult,
 								isTestingAiConnection,
+								isDiscoveringAiModels,
 							})
 						: activeSection === "assets"
 							? `

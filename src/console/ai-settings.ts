@@ -4,6 +4,7 @@ import {
 	redactAiConnectionBaseURL,
 } from "../ai/ai-connection-diagnostic";
 import type { AiCredentialStore } from "../ai/ai-credential-store";
+import type { AiModelDiscoveryResult } from "../ai/ai-model-discovery";
 import { listAiProviders } from "../ai/ai-provider-registry";
 import { resolveAiModelRoute } from "../ai/ai-model-routing";
 import type { AiApiFormat, AiModelRoute } from "../ai/ai-model-routing";
@@ -312,11 +313,15 @@ function getAiModelHintCopy(
 function renderAiSettingsModelEditor({
 	aiSettings,
 	aiModelOptions,
+	aiModelDiscoveryResult,
+	isDiscoveringAiModels,
 	modelOptionsListId,
 	modelHintCopy,
 }: {
 	aiSettings: ConsoleAiSettingsFormDraft;
 	aiModelOptions: readonly string[];
+	aiModelDiscoveryResult: AiModelDiscoveryResult | null;
+	isDiscoveringAiModels: boolean;
 	modelOptionsListId: string;
 	modelHintCopy: string;
 }): string {
@@ -359,6 +364,12 @@ function renderAiSettingsModelEditor({
 						currentModelId: aiSettings.modelId,
 					})}
 				</div>
+				${renderAiDiscoveredModelOptions({
+					aiModelDiscoveryResult,
+					modelIds,
+					currentModelId: aiSettings.modelId,
+					isDiscoveringAiModels,
+				})}
 				<datalist id="${escapeHtml(modelOptionsListId)}">${modelOptions}</datalist>
 				<small>${escapeHtml(modelHintCopy)}</small>
 				<details class="pet-ai-config-manual-models" data-ai-manual-models>
@@ -372,6 +383,58 @@ function renderAiSettingsModelEditor({
 					${modelRows}
 				</ul>
 			</div>
+		</div>
+	`.trim();
+}
+
+function renderAiDiscoveredModelOptions({
+	aiModelDiscoveryResult,
+	modelIds,
+	currentModelId,
+	isDiscoveringAiModels,
+}: {
+	aiModelDiscoveryResult: AiModelDiscoveryResult | null;
+	modelIds: readonly string[];
+	currentModelId: string;
+	isDiscoveringAiModels: boolean;
+}): string {
+	const discoveredModels = aiModelDiscoveryResult?.ok
+		? aiModelDiscoveryResult.models
+		: [];
+	const discoverySummary = aiModelDiscoveryResult
+		? aiModelDiscoveryResult.ok
+			? `上次刷新：${aiModelDiscoveryResult.lastSeenAt ?? "刚刚"}，发现 ${discoveredModels.length} 个模型。`
+			: `刷新失败：${aiModelDiscoveryResult.errorKind ?? "unknown"}`
+		: "从当前连接拉取远端模型列表，已有模型和手动模型会保留。";
+	const modelOptions = discoveredModels
+		.map((model) => {
+			const escapedModelId = escapeHtml(model.id);
+			const checked = modelIds.includes(model.id) ? "checked" : "";
+			const isDefault = model.id === currentModelId;
+
+			return `
+				<label class="pet-ai-config-discovered-model">
+					<input type="checkbox" data-ai-discovered-model="${escapedModelId}" value="${escapedModelId}" ${checked} />
+					<span>${escapeHtml(model.displayName ?? model.id)}${isDefault ? " · 默认" : ""}</span>
+				</label>
+			`;
+		})
+		.join("");
+
+	return `
+		<div class="pet-ai-config-discovery" data-ai-model-discovery>
+			<div class="pet-ai-config-discovery__header">
+				<div>
+					<strong>远端模型</strong>
+					<small>${escapeHtml(discoverySummary)}</small>
+				</div>
+				<button class="pet-console-button pet-console-button--ghost" type="button" data-ai-model-discovery-refresh ${isDiscoveringAiModels ? "disabled" : ""}>${isDiscoveringAiModels ? "刷新中…" : "刷新模型"}</button>
+			</div>
+			${
+				modelOptions
+					? `<div class="pet-ai-config-discovered-models">${modelOptions}</div>`
+					: ""
+			}
 		</div>
 	`.trim();
 }
@@ -408,11 +471,15 @@ function renderAiRecommendedModelOptions({
 function renderAiSettingsFormDialog({
 	aiSettings,
 	aiModelOptions,
+	aiModelDiscoveryResult,
+	isDiscoveringAiModels,
 	aiSettingsFormMode,
 	aiSettingsEditingConfigurationId,
 }: {
 	aiSettings: ConsoleAiSettingsFormDraft;
 	aiModelOptions: readonly string[];
+	aiModelDiscoveryResult: AiModelDiscoveryResult | null;
+	isDiscoveringAiModels: boolean;
 	aiSettingsFormMode: ConsoleAiSettingsFormMode;
 	aiSettingsEditingConfigurationId: string | null;
 }): string {
@@ -472,6 +539,8 @@ function renderAiSettingsFormDialog({
 	const modelEditor = renderAiSettingsModelEditor({
 		aiSettings,
 		aiModelOptions,
+		aiModelDiscoveryResult,
+		isDiscoveringAiModels,
 		modelOptionsListId,
 		modelHintCopy,
 	});
@@ -642,7 +711,9 @@ export function renderAiSettingsPanel({
 	activeConfigurationId,
 	aiCredentialStore,
 	aiConnectionDiagnostic,
+	aiModelDiscoveryResult,
 	isTestingAiConnection,
+	isDiscoveringAiModels,
 }: {
 	activeAiSettings: AiSettingsSnapshot;
 	aiSettings: ConsoleAiSettingsFormDraft;
@@ -653,7 +724,9 @@ export function renderAiSettingsPanel({
 	activeConfigurationId: string | null;
 	aiCredentialStore: AiCredentialStore;
 	aiConnectionDiagnostic: AiConnectionDiagnostic | null;
+	aiModelDiscoveryResult: AiModelDiscoveryResult | null;
 	isTestingAiConnection: boolean;
+	isDiscoveringAiModels: boolean;
 }): string {
 	const activeProvider = listAiProviders().find(
 		(candidate) => candidate.id === activeAiSettings.providerId,
@@ -753,6 +826,8 @@ export function renderAiSettingsPanel({
 			${renderAiSettingsFormDialog({
 				aiSettings,
 				aiModelOptions,
+				aiModelDiscoveryResult,
+				isDiscoveringAiModels,
 				aiSettingsFormMode,
 				aiSettingsEditingConfigurationId,
 			})}
