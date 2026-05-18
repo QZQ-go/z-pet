@@ -110,6 +110,10 @@ function getPetActionIntentLabel(event: AiPetActionSuggestedEvent): string {
   return event.intent.actionToken ?? event.intent.emotion ?? event.intent.fallbackEmotion ?? '动作';
 }
 
+function isComposingInputText(event: KeyboardEvent): boolean {
+  return event.isComposing || event.keyCode === 229;
+}
+
 function getIdleRuntimeStatus({
   respond,
   createResponder,
@@ -1687,7 +1691,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 
     input.addEventListener('input', syncSendState);
     input.addEventListener('keydown', (event) => {
-      if (event.key !== 'Enter' || event.shiftKey) {
+      if (event.key !== 'Enter' || event.shiftKey || isComposingInputText(event)) {
         return;
       }
 

@@ -1820,4 +1820,27 @@ describe("pet-chat-app", () => {
 		);
 		expect(root.textContent).toContain("第一行");
 	});
+
+	it("does not send when Enter confirms input method composition", () => {
+		const root = document.createElement("div");
+		mountPetChatApp(root);
+
+		const input = root.querySelector<HTMLTextAreaElement>("[data-chat-input]");
+		if (!input) {
+			throw new Error("Expected chat input to mount");
+		}
+
+		input.value = "你是gpt";
+		input.dispatchEvent(new Event("input", { bubbles: true }));
+		input.dispatchEvent(
+			new KeyboardEvent("keydown", {
+				key: "Enter",
+				isComposing: true,
+				bubbles: true,
+			}),
+		);
+
+		expect(root.querySelectorAll("[data-chat-message]")).toHaveLength(0);
+		expect(input.value).toBe("你是gpt");
+	});
 });
