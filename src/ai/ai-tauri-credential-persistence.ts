@@ -1,6 +1,7 @@
 import { invoke as tauriInvoke } from "@tauri-apps/api/core"
 
 import type { AiCredentialPersistenceDriver, AiMemoryCredentialStoreSeed } from "./ai-credential-store"
+import { isAiCredentialStoreRef } from "./ai-credential-store"
 import { AI_TEXT_STREAM_PROVIDER_IDS, type AiTextStreamProviderId } from "./ai-provider-registry"
 
 export const AI_KEYCHAIN_GET_CREDENTIAL_COMMAND = "ai_get_credential"
@@ -26,13 +27,17 @@ function sanitizeCredentialSnapshot(value: unknown): AiMemoryCredentialStoreSeed
   }
 
   const snapshot: AiMemoryCredentialStoreSeed = {}
-  const record = value as Partial<Record<AiTextStreamProviderId, unknown>>
+  const record = value as Record<string, unknown>
 
-  for (const providerId of AI_TEXT_STREAM_PROVIDER_IDS) {
-    const credential = sanitizeKeychainCredential(record[providerId])
+  for (const [credentialRef, value] of Object.entries(record)) {
+    if (!isAiCredentialStoreRef(credentialRef)) {
+      continue
+    }
+
+    const credential = sanitizeKeychainCredential(value)
 
     if (credential) {
-      snapshot[providerId] = credential
+      snapshot[credentialRef] = credential
     }
   }
 

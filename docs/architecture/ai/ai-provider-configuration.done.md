@@ -2,7 +2,7 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-05-17
+> 最后更新：2026-05-18
 > 更新触发：AI provider 设置、模型选择、连接与模型分层、连接测试、诊断字段或配置归属变化
 
 ## 职责
@@ -50,6 +50,7 @@ App-scoped provider settings 是当前设备上的非敏感用户设置，属于
 - 当前默认 provider / model
 - OpenAI-compatible 自定义 base URL
 - 当前配置解析出的 `apiFormat` 或用于迁移旧配置的格式推断结果
+- 当前连接的 `credentialRef`；应用保存的 key 使用连接级 `ai-connection:<connectionId>`，旧 provider id key 仅作为兼容迁移 fallback
 - provider 展示排序或最近使用记录
 - 连接测试的最近脱敏状态
 
@@ -59,13 +60,13 @@ App-scoped provider settings 是当前设备上的非敏感用户设置，属于
 
 Anthropic provider catalog 当前内置默认 base URL `https://api.anthropic.com/v1`，并允许保存 Anthropic-compatible endpoint 的自定义 base URL；该值仍是 app-scoped 非敏感设置，不进入套组导出。控制台 AI 设置表单切换到 Anthropic provider 时会同步默认模型、默认 base URL 和默认请求格式。
 
-Gemini provider catalog 当前使用官方 GenerateContent 默认 endpoint，由 Tauri native command 内部默认到 `https://generativelanguage.googleapis.com/v1beta` 并在诊断中只返回 origin。控制台 AI 设置表单默认展示 `gemini-generate-content`，保留 `ai-sdk-adapter-fallback` 作为显式兼容路线；Gemini API key 仍通过 `gemini` provider 的本机 credential store 或 `GOOGLE_GENERATIVE_AI_API_KEY` / `GEMINI_API_KEY` 环境变量提供。
+Gemini provider catalog 当前使用官方 GenerateContent 默认 endpoint，由 Tauri native command 内部默认到 `https://generativelanguage.googleapis.com/v1beta` 并在诊断中只返回 origin。控制台 AI 设置表单默认展示 `gemini-generate-content`，保留 `ai-sdk-adapter-fallback` 作为显式兼容路线；Gemini API key 通过当前连接 credential ref、本机旧 `gemini` provider key fallback 或 `GOOGLE_GENERATIVE_AI_API_KEY` / `GEMINI_API_KEY` 环境变量提供。
 
 ### Credential-scoped Secrets
 
 API key、access token、refresh token 和私有代理认证只属于 z-pet 的 credential store。
 
-当前桌面端默认使用用户目录下的本机凭据文件 `~/.zpet/credentials.json` 保存这些 secret，长期入口是 `src/ai/ai-tauri-credential-persistence.ts` 和 `src-tauri/src/commands/ai.rs` 中的 local credentials command。该文件不会触发系统 keychain 授权，但包含敏感明文，必须使用私有目录/文件权限保护。Chat UI、Pet Runtime、套组导入导出、日志和普通 preferences 都不能读取明文 key。
+当前桌面端默认使用用户目录下的本机凭据文件 `~/.zpet/credentials.json` 保存这些 secret，长期入口是 `src/ai/ai-tauri-credential-persistence.ts` 和 `src-tauri/src/commands/ai.rs` 中的 local credentials command。该文件不会触发系统 keychain 授权，但包含敏感明文，必须使用私有目录/文件权限保护。Chat UI、Pet Runtime、套组导入导出、日志和普通 preferences 都不能读取明文 key。新保存的 API key 绑定连接级 credential ref；旧 provider id key 会继续作为迁移 fallback，避免已有用户立刻断连。
 
 ## 用户配置体验
 
@@ -75,10 +76,10 @@ API key、access token、refresh token 和私有代理认证只属于 z-pet 的 
 
 1. 连接名称：用户可自定义每条连接的显示名，用于配置列表、总览和当前连接摘要。
 2. Provider 选择：从 provider catalog 中选择端点协议 / provider preset。
-3. Model 输入或选择：模型属于当前连接下的可选项。优先使用 catalog 推荐值；当 catalog 提供 provider preset + apiFormat 维度的推荐时，表单应随请求格式切换更新推荐项，同时允许 OpenAI-compatible 自定义模型 ID。同一连接保存多个模型时，列表应显示一个连接卡片和模型选择控件，而不是为每个模型重复显示 endpoint / key 配置。
+3. Model 选择与管理：模型属于当前连接下的可选项。新建连接和管理模型都优先展示 catalog 推荐模型 checkbox；当 catalog 提供 provider preset + apiFormat 维度的推荐时，表单应随请求格式切换更新推荐项，同时允许 OpenAI-compatible 通过高级入口手动添加未知模型 ID。同一连接保存多个模型时，列表应显示一个连接卡片和“默认模型”选择控件，而不是为每个模型重复显示 endpoint / key 配置。
 4. Base URL 设置：仅对 OpenAI-compatible、Anthropic 或支持自定义 endpoint 的 provider 展示。
-5. API key 输入：保存到 z-pet credential store，不在表单草稿或普通 store 中持久化。
-6. 测试连接：用当前 provider/model/baseURL/key 发起最小请求，并返回脱敏诊断。
+5. API key 输入：保存到 z-pet credential store 的当前连接 credential ref，不在表单草稿或普通 store 中持久化。
+6. 测试连接：用当前 provider/model/baseURL/credentialRef 发起最小请求，并返回脱敏诊断。
 
 请求格式属于高级设置：默认用户只需要理解 provider、凭据、base URL 和模型；只有配置兼容 endpoint、SDK fallback 或非默认协议时，才需要显式切换 `apiFormat`。
 
@@ -86,7 +87,7 @@ API key、access token、refresh token 和私有代理认证只属于 z-pet 的 
 
 设置页保存后，聊天入口只消费“当前默认 AI 连接配置”，不再要求用户在聊天窗口理解 provider 细节。
 
-连接记录的身份由非敏感连接参数决定，当前实现以 service name、provider preset、请求格式和 base URL 作为合并边界；`modelId` 不参与连接身份。这样 ICU 这类同 endpoint 同 key 的 `gpt-5.4` / `gpt-5.5` 会落到同一张连接卡片，OpenCode Go 这类订阅服务也可以在同一连接下保留 DeepSeek、GLM、Gemini 等模型 ID。
+连接记录的身份由非敏感连接参数决定，当前实现以 service name、provider preset、请求格式和 base URL 作为合并边界；`modelId` 不参与连接身份。每条连接拥有一个连接级 credential ref，新保存的 key 绑定该 ref，允许同一 provider 下多个 endpoint 或账号保存不同 key。这样 ICU 这类同 endpoint 同 key 的 `gpt-5.4` / `gpt-5.5` 会落到同一张连接卡片，OpenCode Go 这类订阅服务也可以在同一连接下保留 DeepSeek、GLM、Gemini 等模型 ID。
 
 ## 连接测试
 
@@ -95,7 +96,7 @@ API key、access token、refresh token 和私有代理认证只属于 z-pet 的 
 测试请求要求：
 
 - 通过 AI Gateway 或 Tauri native command 发起，不能从 UI 直接拼 provider 请求。
-- 使用当前 provider settings 和 credential store。
+- 使用当前 provider settings、当前连接 credential ref 和 credential store。
 - 请求 payload 尽量小，避免消耗大量 token。
 - 返回统一 `AiConnectionDiagnostic`，而不是 provider 原始响应。
 
@@ -125,7 +126,7 @@ API key、access token、refresh token 和私有代理认证只属于 z-pet 的 
 
 1. Chat UI 提交用户消息和当前桌宠上下文。
 2. AI Gateway 读取 z-pet app-scoped provider settings。
-3. AI Gateway 通过 credential boundary 获取当前 provider 的 credential 状态。
+3. AI Gateway 通过 credential boundary 获取当前连接 credential ref 的 credential 状态，并兼容旧 provider id key 与环境变量 fallback。
 4. AI Gateway 解析包含 `apiFormat` 的 model route，Provider adapter 或 Tauri native command 根据该格式发起请求。
 5. Provider transform 输出统一聊天事件。
 6. Chat UI 展示文本、失败类别和必要的脱敏诊断摘要。
@@ -155,7 +156,7 @@ z-pet 不应依赖 OpenCode 的这些运行时事实：
 
 AI 配置和聊天都必须使用同一套错误类别：
 
-- `missing-credential`：z-pet credential store 中缺少当前 provider key
+- `missing-credential`：z-pet credential store 和环境变量中缺少当前连接可用 key
 - `invalid-credential`：key 存在但 provider 拒绝
 - `model-unavailable`：模型不存在、账号无权限或 endpoint 不支持该模型
 - `provider-unavailable`：网络、DNS、CORS/native transport 或 provider 服务不可用

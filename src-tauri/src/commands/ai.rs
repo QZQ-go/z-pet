@@ -308,6 +308,29 @@ fn validate_ai_provider_id(provider_id: &str) -> Result<&str, String> {
     }
 }
 
+fn validate_ai_credential_ref(credential_ref: &str) -> Result<&str, String> {
+    if validate_ai_provider_id(credential_ref).is_ok() {
+        return Ok(credential_ref);
+    }
+
+    let Some(connection_id) = credential_ref.strip_prefix("ai-connection:") else {
+        return Err("Unsupported AI credential ref".to_string());
+    };
+
+    if connection_id.is_empty() || connection_id.len() > 512 {
+        return Err("Unsupported AI credential ref".to_string());
+    }
+
+    if connection_id
+        .chars()
+        .any(|character| character.is_control())
+    {
+        return Err("Unsupported AI credential ref".to_string());
+    }
+
+    Ok(credential_ref)
+}
+
 fn ai_keychain_entry(provider_id: &str) -> Result<Entry, String> {
     Entry::new(AI_KEYCHAIN_SERVICE, validate_ai_provider_id(provider_id)?)
         .map_err(|error| error.to_string())
@@ -416,7 +439,7 @@ fn sanitize_ai_local_credentials(
     let mut sanitized = HashMap::new();
 
     for (provider_id, credential) in credentials {
-        let provider_id = validate_ai_provider_id(&provider_id)?.to_string();
+        let provider_id = validate_ai_credential_ref(&provider_id)?.to_string();
         let credential = credential.trim().to_string();
 
         if !credential.is_empty() {
@@ -452,7 +475,7 @@ fn read_local_credentials_file(path: &Path) -> Result<HashMap<String, String>, S
             continue;
         }
 
-        if validate_ai_provider_id(&provider_id).is_err() {
+        if validate_ai_credential_ref(&provider_id).is_err() {
             continue;
         }
 
@@ -516,9 +539,25 @@ pub(crate) fn ai_write_local_credentials(
     write_local_credentials_file(&path, credentials)
 }
 
-fn ai_get_local_credential(provider_id: String) -> Result<Option<String>, String> {
+fn ai_get_local_credential_for_ref(
+    credential_ref: Option<String>,
+    provider_id: String,
+) -> Result<Option<String>, String> {
     let provider_id = validate_ai_provider_id(&provider_id)?.to_string();
-    Ok(ai_read_local_credentials()?.remove(&provider_id))
+    let mut credentials = ai_read_local_credentials()?;
+    let normalized_ref = credential_ref
+        .map(|value| value.trim().to_string())
+        .filter(|value| !value.is_empty());
+
+    if let Some(credential_ref) = normalized_ref {
+        let credential_ref = validate_ai_credential_ref(&credential_ref)?.to_string();
+
+        if let Some(credential) = credentials.remove(&credential_ref) {
+            return Ok(Some(credential));
+        }
+    }
+
+    Ok(credentials.remove(&provider_id))
 }
 
 fn map_ai_http_status(status: reqwest::StatusCode, body: &str) -> String {
@@ -761,6 +800,7 @@ pub(crate) async fn ai_complete_text_chat(
     provider_id: String,
     model_id: String,
     api_format: Option<String>,
+    credential_ref: Option<String>,
     base_url: Option<String>,
     messages: Vec<AiTextOnlyChatMessage>,
 ) -> Result<OpenAiCompatibleChatResult, String> {
@@ -771,7 +811,7 @@ pub(crate) async fn ai_complete_text_chat(
         return Err("unsupported-capability".to_string());
     }
 
-    let credentials = ai_get_local_credential(provider_id.clone())?
+    let credentials = ai_get_local_credential_for_ref(credential_ref, provider_id.clone())?
         .map(|value| value.trim().to_string())
         .filter(|value| !value.is_empty())
         .into_iter()
@@ -828,6 +868,7 @@ pub(crate) async fn ai_test_connection(
     provider_id: String,
     model_id: String,
     api_format: Option<String>,
+    credential_ref: Option<String>,
     base_url: Option<String>,
 ) -> Result<AiConnectionDiagnostic, String> {
     let provider_id = validate_ai_provider_id(&provider_id)?.to_string();
@@ -867,7 +908,7 @@ pub(crate) async fn ai_test_connection(
         });
     }
 
-    let credential = ai_get_local_credential(provider_id.clone())?
+    let credential = ai_get_local_credential_for_ref(credential_ref, provider_id.clone())?
         .map(|value| value.trim().to_string())
         .filter(|value| !value.is_empty());
 
@@ -2657,6 +2698,47 @@ mod tests {
                 "opencode-go".to_string(),
                 "stored-opencode-go-key".to_string()
             )])
+        );
+
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn local_credentials_file_round_trips_connection_refs_and_legacy_provider_fallback() {
+        let root = create_test_root();
+        let path = root.join(AI_LOCAL_CREDENTIALS_FILE);
+        let mut credentials = HashMap::new();
+        credentials.insert(
+            "ai-connection:icu".to_string(),
+            " stored-icu-key ".to_string(),
+        );
+        credentials.insert(
+            "openai-compatible".to_string(),
+            " stored-compatible-key ".to_string(),
+        );
+
+        write_local_credentials_file(&path, credentials).expect("credentials should be written");
+
+        assert_eq!(
+            read_local_credentials_file(&path).expect("credentials should be read"),
+            HashMap::from([
+                ("ai-connection:icu".to_string(), "stored-icu-key".to_string()),
+                (
+                    "openai-compatible".to_string(),
+                    "stored-compatible-key".to_string()
+                ),
+            ])
+        );
+
+        let mut read_credentials =
+            read_local_credentials_file(&path).expect("credentials should be read");
+        assert_eq!(
+            read_credentials.remove("ai-connection:icu"),
+            Some("stored-icu-key".to_string())
+        );
+        assert_eq!(
+            read_credentials.remove("openai-compatible"),
+            Some("stored-compatible-key".to_string())
         );
 
         let _ = fs::remove_dir_all(root);

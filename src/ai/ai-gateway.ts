@@ -11,6 +11,7 @@ import {
   createPetActionSuggestedEvent,
 } from "./ai-chat-events"
 import type { AiCredentialResult } from "./ai-credential-boundary"
+import type { AiCredentialRef } from "./ai-credential-store"
 import { resolveAiModelRoute } from "./ai-model-routing"
 import type { AiApiFormat } from "./ai-model-routing"
 import type { AiTextStreamProviderId } from "./ai-provider-registry"
@@ -24,6 +25,7 @@ export type AiTextStreamRequest = {
   providerId: AiTextStreamProviderId
   modelId: string
   apiFormat?: AiApiFormat
+  credentialRef?: AiCredentialRef
   apiKey?: string
   baseURL?: string
   messages: readonly AiTextOnlyChatMessage[]
@@ -223,6 +225,7 @@ export type StreamAiTextChatInput = {
   modelId: string
   apiFormat?: AiApiFormat
   baseURL?: string
+  credentialRef?: AiCredentialRef
   credential: AiCredentialResult
   messages: readonly AiTextOnlyChatMessage[]
 }
@@ -255,6 +258,7 @@ export async function* streamAiTextChat(
       providerId: input.providerId,
       modelId: input.modelId,
       apiFormat: input.apiFormat,
+      credentialRef: input.credentialRef,
       baseURL: input.baseURL,
       messages: input.messages,
     }

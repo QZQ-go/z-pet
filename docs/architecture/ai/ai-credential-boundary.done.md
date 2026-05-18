@@ -2,7 +2,7 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-04-30
+> 最后更新：2026-05-18
 > 更新触发：新增 provider 凭据类型、API key 保存方式变化、套组导入导出规则变化、本机 profile / local credentials file / keychain / auth store 方案变化
 
 ## 职责
@@ -46,7 +46,7 @@ AI 相关数据必须拆成三类。
 
 必须留在本机凭据边界的敏感信息：
 
-- provider API key
+- AI connection API key
 - access token
 - refresh token
 - OAuth account credential
@@ -62,7 +62,7 @@ AI 相关数据必须拆成三类。
 
 credential store 的职责是：
 
-- 按 provider id 保存、读取、删除本机凭据
+- 按 credential ref 保存、读取、删除本机凭据；当前应用保存的 key 使用 `ai-connection:<connectionId>`，旧 provider id key 仅作为兼容 fallback
 - 给 AI Gateway 提供最小读取接口
 - 给设置表面提供连接状态，例如已连接、缺少凭据、凭据无效
 - 支持凭据更新后通知 AI Gateway 刷新连接状态
@@ -70,7 +70,7 @@ credential store 的职责是：
 
 Tauri 侧默认本机文件凭据能力封装在 Tauri 命令后面：`ai_read_local_credentials`、`ai_write_local_credentials`。前端模块只应调用“保存 / 删除 / 检查连接状态 / 发起聊天”这类意图接口，不应长期持有明文 key。`ai_get_credential`、`ai_set_credential`、`ai_delete_credential` 是 legacy keychain command，仅用于后续迁移或兼容场景。
 
-第一阶段已原生拥有的 provider 请求由 Tauri-side `ai_complete_text_chat` 执行，Rust command 在发起 OpenAI Responses API、OpenAI-compatible chat-completions、Anthropic Messages API 或 Gemini GenerateContent 请求时从 `~/.zpet/credentials.json` 读取当前 provider 的明文 key。这个风险只在本机桌面应用内接受，不能扩大到 Chat UI、Control Surface、Pet Runtime、日志、套组导出或普通 preferences。Gemini native 路线使用 `gemini` provider credential，并通过 `x-goog-api-key` header 发送，连接诊断只返回脱敏 origin、`apiFormat`、endpoint kind 和错误类别。后续如果 executor 迁移到 sidecar、系统 keychain 或其他隔离执行边界，credential store 的外部契约不应变化。
+第一阶段已原生拥有的 provider 请求由 Tauri-side `ai_complete_text_chat` 执行，Rust command 在发起 OpenAI Responses API、OpenAI-compatible chat-completions、Anthropic Messages API 或 Gemini GenerateContent 请求时从 `~/.zpet/credentials.json` 读取当前连接 credential ref 对应的明文 key；如果连接级 key 缺失，才回退读取旧 provider id key。这个风险只在本机桌面应用内接受，不能扩大到 Chat UI、Control Surface、Pet Runtime、日志、套组导出或普通 preferences。Gemini native 路线通过当前连接 credential ref 取 key，并通过 `x-goog-api-key` header 发送，连接诊断只返回脱敏 origin、`apiFormat`、endpoint kind 和错误类别。后续如果 executor 迁移到 sidecar、系统 keychain 或其他隔离执行边界，credential store 的外部契约不应变化。
 
 ## Access Rules
 
@@ -86,7 +86,7 @@ Tauri 侧默认本机文件凭据能力封装在 Tauri 命令后面：`ai_read_l
 | Pet Suite import/export | 不可以 | 导入导出必须排除 credential-scoped data |
 | Action Editor / Gallery | 不可以 | 与 provider 凭据无关 |
 
-如果某个模块需要知道“当前 provider 是否可用”，credential store 应返回状态枚举，而不是返回 key 本身。
+如果某个模块需要知道“当前 AI 连接是否可用”，credential store 应返回状态枚举，而不是返回 key 本身。
 
 ## Environment Variables
 
@@ -101,7 +101,7 @@ Tauri 侧默认本机文件凭据能力封装在 Tauri 命令后面：`ai_read_l
 
 环境变量应被视为 credential source，而不是 suite config。应用可以读取它们来建立连接状态，但不得把环境变量值写入套组、导出包、日志或普通 preferences。
 
-如果同一 provider 同时存在环境变量和本机 credential store，具体优先级应由 AI Gateway 固定并保持可解释。第一阶段 TypeScript SDK fallback 路径的优先级是：用户在应用内显式保存的凭据优先，其次读取环境变量，最后返回 missing credential。OpenAI-compatible native chat 路径复用 `openai-compatible` provider id，Tauri command 应使用 `~/.zpet/credentials.json` 里的 z-pet 已保存凭据。OpenCode 的本机 auth store 不属于 z-pet credential boundary；如果未来需要参考 OpenCode 配置，也只能作为用户显式触发的一次性导入。
+如果同一 provider 同时存在连接级本机凭据、旧 provider id 本机凭据和环境变量，具体优先级应由 AI Gateway 固定并保持可解释。当前优先级是：`ai-connection:<connectionId>` 显式保存的凭据优先，其次旧 provider id key 作为迁移 fallback，其次读取 provider catalog 声明的环境变量，最后返回 missing credential。OpenAI-compatible native chat 路径也接收当前连接 credential ref，由 Tauri command 在本机文件中解析连接级 key 并兼容旧 `openai-compatible` key。OpenCode 的本机 auth store 不属于 z-pet credential boundary；如果未来需要参考 OpenCode 配置，也只能作为用户显式触发的一次性导入。
 
 真实 API key 不得出现在源码、测试、桌宠套组、导出包、日志或文档中。示例、fixture 和截图也只能展示变量名或脱敏状态，不能包含看起来像真实密钥的占位字符串。
 
@@ -164,7 +164,7 @@ Tauri 侧默认本机文件凭据能力封装在 Tauri 命令后面：`ai_read_l
 - 缺少凭据是可恢复状态，不是套组损坏
 - 错误展示和日志必须使用脱敏后的错误类别
 - credential store 是 AI Gateway 的依赖，不是 UI 的全局变量
-- OpenAI-compatible native chat 凭据来自应用保存到 `~/.zpet/credentials.json` 的 `openai-compatible` key；OpenCode `auth.json` 不应作为 z-pet 默认运行时凭据来源
+- native chat 凭据来自应用保存到 `~/.zpet/credentials.json` 的连接级 `ai-connection:<connectionId>` key，并兼容旧 provider id key；OpenCode `auth.json` 不应作为 z-pet 默认运行时凭据来源
 
 ## Related Docs
 

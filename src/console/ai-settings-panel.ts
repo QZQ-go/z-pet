@@ -51,10 +51,10 @@ function readAiSettingsFormDraft({
 	baseUrlInput,
 }: {
 	serviceNameInput: HTMLInputElement | null;
-	providerSelect: HTMLSelectElement;
+	providerSelect: HTMLSelectElement | HTMLInputElement;
 	modelInput: HTMLInputElement;
 	modelItems: readonly string[];
-	apiFormatSelect: HTMLSelectElement | null;
+	apiFormatSelect?: HTMLSelectElement | HTMLInputElement | null;
 	baseUrlInput: HTMLInputElement | null;
 }): ConsoleAiSettingsFormDraft {
 	const snapshot = sanitizeAiSettingsSnapshot({
@@ -62,7 +62,10 @@ function readAiSettingsFormDraft({
 		providerId: providerSelect.value,
 		modelId: modelInput.value,
 		modelIds: modelItems,
-		apiFormat: apiFormatSelect?.disabled ? undefined : apiFormatSelect?.value,
+		credentialRef: modelInput.dataset.aiCredentialRef,
+		apiFormat: apiFormatSelect instanceof HTMLSelectElement && apiFormatSelect.disabled
+			? undefined
+			: apiFormatSelect?.value,
 		baseURL: baseUrlInput?.value,
 	});
 
@@ -94,11 +97,11 @@ export function mountAiSettingsPanelInteractions({
 	const cancelFormActions = Array.from(
 		root.querySelectorAll<HTMLButtonElement>("[data-ai-settings-form-cancel]"),
 	);
-	const providerSelect = root.querySelector<HTMLSelectElement>(
-		'[data-ai-setting="providerId"]',
+	const providerSelect = root.querySelector<HTMLSelectElement | HTMLInputElement>(
+		'[data-ai-setting="providerId"], [data-ai-model-provider-id]',
 	);
 	const serviceNameInput = root.querySelector<HTMLInputElement>(
-		'[data-ai-setting="serviceName"]',
+		'[data-ai-setting="serviceName"], [data-ai-model-service-name]',
 	);
 	const modelInput = root.querySelector<HTMLInputElement>(
 		'[data-ai-setting="modelId"]',
@@ -107,10 +110,10 @@ export function mountAiSettingsPanelInteractions({
 		"[data-ai-model-list-input]",
 	);
 	const baseUrlInput = root.querySelector<HTMLInputElement>(
-		'[data-ai-setting="baseURL"]',
+		'[data-ai-setting="baseURL"], [data-ai-model-base-url]',
 	);
-	const apiFormatSelect = root.querySelector<HTMLSelectElement>(
-		'[data-ai-setting="apiFormat"]',
+	const apiFormatSelect = root.querySelector<HTMLSelectElement | HTMLInputElement>(
+		'[data-ai-setting="apiFormat"], [data-ai-model-api-format]',
 	);
 	const apiKeyInput = root.querySelector<HTMLInputElement>(
 		"[data-ai-credential-input]",
@@ -153,6 +156,9 @@ export function mountAiSettingsPanelInteractions({
 	const modelSelectActions = Array.from(
 		root.querySelectorAll<HTMLSelectElement>("[data-ai-configuration-model-select]"),
 	);
+	const recommendedModelActions = Array.from(
+		root.querySelectorAll<HTMLInputElement>("[data-ai-recommended-model]"),
+	);
 
 	const updateFormDraft = (): void => {
 		if (!providerSelect || !modelInput) {
@@ -164,8 +170,8 @@ export function mountAiSettingsPanelInteractions({
 			providerSelect,
 			modelInput,
 			modelItems,
-			apiFormatSelect: root.querySelector<HTMLSelectElement>(
-				'[data-ai-setting="apiFormat"]',
+			apiFormatSelect: root.querySelector<HTMLSelectElement | HTMLInputElement>(
+				'[data-ai-setting="apiFormat"], [data-ai-model-api-format]',
 			),
 			baseUrlInput,
 		});
@@ -194,6 +200,38 @@ export function mountAiSettingsPanelInteractions({
 
 		updateFormDraft();
 		return modelItems.length !== previousModelCount;
+	};
+
+	const syncRecommendedModel = (modelId: string, checked: boolean): boolean => {
+		if (!modelInput || !modelId) {
+			return false;
+		}
+
+		if (checked) {
+			if (!modelItems.includes(modelId)) {
+				modelItems.push(modelId);
+			}
+
+			if (!modelInput.value.trim()) {
+				modelInput.value = modelId;
+			}
+
+			updateFormDraft();
+			return true;
+		}
+
+		if (!modelItems.includes(modelId) || modelItems.length <= 1) {
+			return false;
+		}
+
+		modelItems = modelItems.filter((candidate) => candidate !== modelId);
+
+		if (modelInput.value === modelId) {
+			modelInput.value = modelItems[0] ?? "";
+		}
+
+		updateFormDraft();
+		return true;
 	};
 
 	openFormActions.forEach((action) => {
@@ -265,8 +303,13 @@ export function mountAiSettingsPanelInteractions({
 		});
 	});
 
-	if (providerSelect && modelInput && apiKeyInput && saveConfigurationAction) {
+	if (providerSelect && modelInput && saveConfigurationAction) {
 		providerSelect.addEventListener("change", () => {
+			if (!(providerSelect instanceof HTMLSelectElement)) {
+				updateFormDraft();
+				return;
+			}
+
 			const nextProvider = listAiProviders().find(
 				(candidate) => candidate.id === providerSelect.value,
 			);
@@ -289,7 +332,7 @@ export function mountAiSettingsPanelInteractions({
 				modelInput.value = nextProvider.defaultModelId;
 				modelItems = [nextProvider.defaultModelId];
 				const nextApiFormatSelect = root.querySelector<HTMLSelectElement>(
-					'[data-ai-setting="apiFormat"]',
+					'select[data-ai-setting="apiFormat"]',
 				);
 				if (nextApiFormatSelect) {
 					nextApiFormatSelect.value = nextProvider.defaultApiFormat;
@@ -319,6 +362,19 @@ export function mountAiSettingsPanelInteractions({
 		apiFormatSelect?.addEventListener("change", () => {
 			updateFormDraft();
 			syncMarkup();
+		});
+
+		recommendedModelActions.forEach((action) => {
+			action.addEventListener("change", () => {
+				const changed = syncRecommendedModel(action.value, action.checked);
+
+				if (!changed) {
+					action.checked = modelItems.includes(action.value);
+					return;
+				}
+
+				syncMarkup();
+			});
 		});
 
 		addModelToDraftAction?.addEventListener("click", () => {
@@ -394,7 +450,7 @@ export function mountAiSettingsPanelInteractions({
 				});
 			};
 
-			let savedConfiguration: AiSettingsSnapshot;
+			let savedConfiguration: AiSettingsConfiguration;
 			let saveCredential: Promise<void>;
 
 			try {
@@ -408,12 +464,12 @@ export function mountAiSettingsPanelInteractions({
 						baseUrlInput,
 					}),
 				);
-				const apiKey = apiKeyInput.value.trim();
+				const apiKey = apiKeyInput?.value.trim() ?? "";
 				saveCredential =
 					apiKey.length > 0
 						? Promise.resolve(
 								aiCredentialStore.setCredential(
-									savedConfiguration.providerId,
+									savedConfiguration.credentialRef,
 									apiKey,
 								),
 							)
@@ -431,7 +487,9 @@ export function mountAiSettingsPanelInteractions({
 					setAiSettings(nextAiSettings);
 					setAiSettingsFormDraft(aiSettingsFormDraft);
 					setAiSettingsFormMode("closed");
-					apiKeyInput.value = "";
+					if (apiKeyInput) {
+						apiKeyInput.value = "";
+					}
 					setAiConnectionDiagnostic(null);
 					syncMarkup();
 					toastController.show({
@@ -565,6 +623,7 @@ export function mountAiSettingsPanelInteractions({
 				providerId: configuration.providerId,
 				modelId: configuration.modelId,
 				apiFormat: configuration.apiFormat,
+				credentialRef: configuration.credentialRef,
 			};
 
 			if (configuration.baseURL) {
@@ -631,6 +690,7 @@ function createSnapshotFromConfiguration(
 		providerId: configuration.providerId,
 		serviceName: configuration.serviceName,
 		modelId: configuration.modelId,
+		credentialRef: configuration.credentialRef,
 	};
 
 	if (configuration.apiFormat) {

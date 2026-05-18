@@ -25,6 +25,7 @@ type TauriConnectionTestCommandArgs = {
   providerId: AiConnectionTestRequest["providerId"]
   modelId: string
   apiFormat?: AiConnectionTestRequest["apiFormat"]
+  credentialRef?: AiConnectionTestRequest["credentialRef"]
   baseUrl?: string
 }
 
@@ -48,6 +49,7 @@ function createTauriConnectionTestCommandArgs(
     providerId: request.providerId,
     modelId: request.modelId,
     apiFormat: request.apiFormat,
+    credentialRef: request.credentialRef,
     baseUrl: request.baseURL,
   }
 }

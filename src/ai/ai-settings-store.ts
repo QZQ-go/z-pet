@@ -4,6 +4,13 @@ import {
   getAiProvider,
 } from "./ai-provider-registry"
 import type { AiApiFormat } from "./ai-model-routing"
+import {
+  createAiConnectionCredentialRef,
+  isAiConnectionCredentialRef,
+  isAiCredentialRef,
+  type AiConnectionCredentialRef,
+  type AiCredentialRef,
+} from "./ai-credential-store"
 
 export const AI_SETTINGS_KEY = "z-pet.ai-settings.v1"
 
@@ -13,10 +20,12 @@ export type AiSettingsSnapshot = {
   modelId: string
   apiFormat?: AiApiFormat
   baseURL?: string
+  credentialRef?: AiCredentialRef
 }
 
 export type AiSettingsConfiguration = AiSettingsSnapshot & {
   id: string
+  credentialRef: AiConnectionCredentialRef
   modelIds: string[]
 }
 
@@ -72,6 +81,10 @@ function sanitizeAiApiFormat(providerId: AiTextStreamProviderId, value: unknown)
   }
 
   return getAiProvider(providerId).supportedApiFormats.includes(value) ? value : undefined
+}
+
+function sanitizeAiCredentialRef(value: unknown): AiCredentialRef | undefined {
+  return isAiCredentialRef(value) ? value : undefined
 }
 
 function readRecord(value: unknown): Record<string, unknown> {
@@ -141,6 +154,11 @@ export function sanitizeAiSettingsSnapshot(value: unknown): AiSettingsSnapshot {
     snapshot.baseURL = rawBaseURL || provider.defaultBaseURL
   }
 
+  const credentialRef = sanitizeAiCredentialRef(candidate.credentialRef)
+  if (credentialRef) {
+    snapshot.credentialRef = credentialRef
+  }
+
   return snapshot
 }
 
@@ -175,6 +193,19 @@ function createAiSettingsConfigurationId(snapshot: AiSettingsSnapshot): string {
     .join("__")
 }
 
+function createAiSettingsConfigurationCredentialRef(
+  configurationId: string,
+  candidate: Record<string, unknown>,
+): AiConnectionCredentialRef {
+  const credentialRef = sanitizeAiCredentialRef(candidate.credentialRef)
+
+  if (isAiConnectionCredentialRef(credentialRef)) {
+    return credentialRef
+  }
+
+  return createAiConnectionCredentialRef(configurationId)
+}
+
 function sanitizeAiConfigurationModelIds(
   primaryModelId: string,
   value: unknown,
@@ -199,13 +230,17 @@ function sanitizeAiSettingsConfiguration(value: unknown): AiSettingsConfiguratio
     candidate.serviceName,
   )
 
-  return {
-    id: createAiSettingsConfigurationId({
-      ...snapshot,
-      serviceName,
-    }),
+  const id = createAiSettingsConfigurationId({
     ...snapshot,
     serviceName,
+  })
+  const credentialRef = createAiSettingsConfigurationCredentialRef(id, candidate)
+
+  return {
+    id,
+    ...snapshot,
+    serviceName,
+    credentialRef,
     modelIds: sanitizeAiConfigurationModelIds(
       snapshot.modelId,
       readAiSettingsConfigurationModelIds(candidate),
@@ -229,6 +264,7 @@ function mergeConfigurationModels(
     ...incoming,
     apiFormat: incoming.apiFormat ?? existing.apiFormat,
     baseURL: incoming.baseURL ?? existing.baseURL,
+    credentialRef: existing.credentialRef,
     modelIds: sanitizeAiConfigurationModelIds(incoming.modelId, [
       ...existing.modelIds,
       ...incoming.modelIds,
@@ -341,6 +377,7 @@ function snapshotFromState(state: AiSettingsState): AiSettingsSnapshot {
   const snapshot: AiSettingsSnapshot = {
     providerId: activeConfiguration.providerId,
     modelId: activeConfiguration.modelId,
+    credentialRef: activeConfiguration.credentialRef,
   }
 
   if (activeConfiguration.apiFormat) {

@@ -2,7 +2,7 @@
 
 > 状态：active
 > 维护人：qzq
-> 最后更新：2026-05-17
+> 最后更新：2026-05-18
 > 更新触发：AI 聊天、桌宠人格、情绪表达、LLM / Agent / MCP 接入方向、AI 连接与模型分层或 OpenClaw 集成策略变化
 
 ## 这份文档回答什么
@@ -45,7 +45,7 @@ AI 桌宠聊天长期应支持下面这些用户能力：
 - 看到桌宠在思考、开心、委屈、害羞、困倦等场景下产生可见表现；
 - 为当前桌宠配置名字、性格、说话风格和角色设定；
 - 为每条 AI 连接起一个用户自定义名称，并从端点协议 / provider preset 中选择底层连接方式；
-- 在同一条 AI 连接下保存和切换多个模型，而不重复填写相同 endpoint 和 API key；
+- 在同一条 AI 连接下保存和切换多个模型，并通过独立“管理模型”表面维护推荐模型、默认模型和手动模型，而不重复填写相同 endpoint 和 API key；
 - 为当前桌宠配置非 provider 绑定的回复能力倾向；
 - 在缺少本机 AI 凭据时，清楚知道需要补充连接设置；
 - 在 AI 设置和连接诊断中看懂当前请求格式是“文本与 AI 动作”还是“仅文本聊天”；
@@ -53,9 +53,9 @@ AI 桌宠聊天长期应支持下面这些用户能力：
 
 这些能力的核心目标是：让聊天成为桌宠人格的一部分，而不是一个和桌宠运行时彼此独立的附加窗口。
 
-第一阶段默认连接应面向主流 provider：OpenAI、Anthropic、Google Gemini、OpenRouter，以及高级用户可手动填写的通用 `openai-compatible` endpoint。新建 AI 配置时，用户自定义连接名称和底层 provider preset 是两件事：前者用于列表和摘要，后者决定协议、默认端点和模型选择。模型是连接下的可选项；同一个服务商 endpoint 可以保存多个模型，并在连接卡片内切换。通用兼容 endpoint 不再内置 WeCode、OpenCode Go 或其他小众服务商的品牌、固定 base URL、模型列表或专属环境变量。
+第一阶段默认连接应面向主流 provider：OpenAI、Anthropic、Google Gemini、OpenRouter，以及高级用户可手动填写的通用 `openai-compatible` endpoint。新建 AI 配置时，用户自定义连接名称和底层 provider preset 是两件事：前者用于列表和摘要，后者决定协议、默认端点和模型选择。模型是连接下的可选项；同一个服务商 endpoint 可以保存多个模型，并在连接卡片内选择“默认模型”。点击“管理模型”只进入模型管理表面，不重新展示 provider、base URL 或 API key 字段。通用兼容 endpoint 不再内置 WeCode、OpenCode Go 或其他小众服务商的品牌、固定 base URL、模型列表或专属环境变量。
 
-如果用户已经在应用里保存了凭据，聊天优先使用已保存凭据；否则才读取当前 provider catalog 声明的主流环境变量 fallback，例如 `OPENAI_API_KEY`、`ANTHROPIC_API_KEY`、`GOOGLE_GENERATIVE_AI_API_KEY`、`GEMINI_API_KEY`、`OPENROUTER_API_KEY` 或通用 `OPENAI_COMPATIBLE_API_KEY`。任何真实 key 都不应进入源码、测试、桌宠套组、导出包、日志或文档。
+如果用户已经在应用里为当前连接保存了凭据，聊天优先使用该连接级凭据；旧 provider 级本机 key 仅作为迁移 fallback；否则才读取当前 provider catalog 声明的主流环境变量 fallback，例如 `OPENAI_API_KEY`、`ANTHROPIC_API_KEY`、`GOOGLE_GENERATIVE_AI_API_KEY`、`GEMINI_API_KEY`、`OPENROUTER_API_KEY` 或通用 `OPENAI_COMPATIBLE_API_KEY`。任何真实 key 都不应进入源码、测试、桌宠套组、导出包、日志或文档。
 
 不同 provider / 请求格式的桌宠动作能力可以不同。当前 OpenAI Responses、OpenAI-compatible chat-completions、Anthropic Messages 和 Gemini GenerateContent 路线可以通过受控 tool-call 触发 AI 动作；OpenAI 官方 provider 与 OpenRouter 的 `ai-sdk-adapter-fallback` 路线也已接入受控 `suggest_pet_action` tool-call。Anthropic / Gemini 显式 SDK fallback 仍只保证文本聊天兼容。产品界面应按当前 route 表达“文本与 AI 动作”或“仅文本聊天”，避免用户误以为所有 provider 都能触发表情动作。
 

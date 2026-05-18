@@ -72,13 +72,17 @@ describe("Tauri AI credential persistence", () => {
 
         return {
           openai: " stored-openai-key ",
+          "ai-connection:icu": " stored-icu-key ",
           anthropic: "   ",
           "unknown-provider": "ignored-key",
         }
       },
     })
 
-    await expect(persistence.load()).resolves.toEqual({ openai: "stored-openai-key" })
+    await expect(persistence.load()).resolves.toEqual({
+      openai: "stored-openai-key",
+      "ai-connection:icu": "stored-icu-key",
+    })
     expect(calls).toEqual([[AI_LOCAL_CREDENTIALS_READ_COMMAND, undefined]])
   })
 
@@ -92,13 +96,14 @@ describe("Tauri AI credential persistence", () => {
 
     await persistence.save({
       openai: " stored-openai-key ",
+      "ai-connection:icu": " stored-icu-key ",
       anthropic: "   ",
     })
 
     expect(calls).toEqual([
       [
         AI_LOCAL_CREDENTIALS_WRITE_COMMAND,
-        { credentials: { openai: "stored-openai-key" } },
+        { credentials: { openai: "stored-openai-key", "ai-connection:icu": "stored-icu-key" } },
       ],
     ])
   })

@@ -1,4 +1,5 @@
 import type { AiChatErrorKind } from "./ai-chat-events"
+import type { AiCredentialRef } from "./ai-credential-store"
 import { type AiApiFormat, resolveAiModelRoute } from "./ai-model-routing"
 import type { AiTextStreamProviderId } from "./ai-provider-registry"
 
@@ -22,6 +23,7 @@ export type AiConnectionTestRequest = {
   providerId: AiTextStreamProviderId
   modelId: string
   apiFormat?: AiApiFormat
+  credentialRef?: AiCredentialRef
   apiKey?: string
   baseURL?: string
 }

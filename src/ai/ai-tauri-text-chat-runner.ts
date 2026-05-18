@@ -29,6 +29,7 @@ type TauriTextChatCommandArgs = {
   providerId: AiTextStreamRequest["providerId"]
   modelId: string
   apiFormat?: AiTextStreamRequest["apiFormat"]
+  credentialRef?: AiTextStreamRequest["credentialRef"]
   baseUrl?: string
   messages: AiTextStreamRequest["messages"]
 }
@@ -51,6 +52,7 @@ function createTauriTextChatCommandArgs(request: AiTextStreamRequest): TauriText
     providerId: request.providerId,
     modelId: request.modelId,
     apiFormat: request.apiFormat,
+    credentialRef: request.credentialRef,
     baseUrl: request.baseURL,
     messages: request.messages,
   }

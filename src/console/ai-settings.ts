@@ -200,6 +200,7 @@ function renderAiConfigurationCard({
 	const route = resolveAiModelRoute(configuration.providerId, configuration.modelId, configuration.apiFormat);
 	const unavailableNotice = getAiActionToolUnavailableNotice(route);
 	const credentialStatus = aiCredentialStore.getCredentialStatus(
+		configuration.credentialRef,
 		configuration.providerId,
 	).status;
 	const credentialLabel =
@@ -246,8 +247,8 @@ function renderAiConfigurationCard({
 					<span>${escapeHtml(`${modelIds.length} 个模型`)}</span>
 				</div>
 				<label class="pet-ai-config-mini-field" for="console-ai-model-${escapedConfigurationId}">
-					<span>模型</span>
-					<select id="console-ai-model-${escapedConfigurationId}" class="pet-console-select" data-ai-configuration-model-select="${escapedConfigurationId}" aria-label="${escapedServiceName} 模型">
+					<span>默认模型</span>
+					<select id="console-ai-model-${escapedConfigurationId}" class="pet-console-select" data-ai-configuration-model-select="${escapedConfigurationId}" aria-label="${escapedServiceName} 默认模型">
 						${modelOptions}
 					</select>
 				</label>
@@ -350,19 +351,58 @@ function renderAiSettingsModelEditor({
 		<div class="pet-ai-config-form-row pet-ai-config-form-row--models">
 			<span class="pet-ai-config-form-row__label">模型列表 *</span>
 			<div class="pet-ai-config-form-row__control">
-				<input id="console-ai-model" data-ai-setting="modelId" type="hidden" value="${escapedCurrentModelId}" />
-				<div class="pet-ai-config-model-entry">
-					<textarea id="console-ai-model-entry" class="pet-console-text-input pet-ai-config-model-entry__input" data-ai-model-list-input rows="2" placeholder="输入模型 ID，回车添加；也可粘贴多行"></textarea>
-					<button class="pet-console-button pet-console-button--ghost" type="button" data-ai-model-list-add>添加</button>
+				<input id="console-ai-model" data-ai-setting="modelId" data-ai-credential-ref="${escapeHtml(aiSettings.credentialRef ?? "")}" type="hidden" value="${escapedCurrentModelId}" />
+				<div class="pet-ai-config-recommended-models" data-ai-recommended-models>
+					${renderAiRecommendedModelOptions({
+						aiModelOptions,
+						modelIds,
+						currentModelId: aiSettings.modelId,
+					})}
 				</div>
 				<datalist id="${escapeHtml(modelOptionsListId)}">${modelOptions}</datalist>
-				<small>${escapeHtml(modelHintCopy)} 支持粘贴多行或用逗号批量添加。</small>
+				<small>${escapeHtml(modelHintCopy)}</small>
+				<details class="pet-ai-config-manual-models" data-ai-manual-models>
+					<summary>手动添加模型 ID</summary>
+					<div class="pet-ai-config-model-entry">
+						<textarea id="console-ai-model-entry" class="pet-console-text-input pet-ai-config-model-entry__input" data-ai-model-list-input rows="2" placeholder="输入模型 ID，回车添加；也可粘贴多行"></textarea>
+						<button class="pet-console-button pet-console-button--ghost" type="button" data-ai-model-list-add>添加</button>
+					</div>
+				</details>
 				<ul class="pet-ai-config-model-list" data-ai-model-list>
 					${modelRows}
 				</ul>
 			</div>
 		</div>
 	`.trim();
+}
+
+function renderAiRecommendedModelOptions({
+	aiModelOptions,
+	modelIds,
+	currentModelId,
+}: {
+	aiModelOptions: readonly string[];
+	modelIds: readonly string[];
+	currentModelId: string;
+}): string {
+	if (!aiModelOptions.length) {
+		return '<p class="pet-ai-config-recommended-models__empty">暂无内置推荐模型，可手动添加。</p>';
+	}
+
+	return aiModelOptions
+		.map((modelId) => {
+			const escapedModelId = escapeHtml(modelId);
+			const checked = modelIds.includes(modelId) ? "checked" : "";
+			const isDefault = modelId === currentModelId;
+
+			return `
+				<label class="pet-ai-config-recommended-model">
+					<input type="checkbox" data-ai-recommended-model="${escapedModelId}" value="${escapedModelId}" ${checked} />
+					<span>${escapedModelId}${isDefault ? " · 默认" : ""}</span>
+				</label>
+			`;
+		})
+		.join("");
 }
 
 function renderAiSettingsFormDialog({
@@ -429,6 +469,50 @@ function renderAiSettingsFormDialog({
 	const editingAttribute = aiSettingsEditingConfigurationId
 		? ` data-ai-editing-configuration="${escapeHtml(aiSettingsEditingConfigurationId)}"`
 		: "";
+	const modelEditor = renderAiSettingsModelEditor({
+		aiSettings,
+		aiModelOptions,
+		modelOptionsListId,
+		modelHintCopy,
+	});
+
+	if (aiSettingsFormMode === "add-model") {
+		return `
+			<div class="pet-ai-config-modal" data-ai-settings-dialog${editingAttribute}>
+				<button class="pet-ai-config-modal__scrim" type="button" aria-label="关闭 AI 模型管理" data-ai-settings-form-cancel></button>
+				<form class="pet-ai-config-dialog" data-ai-settings-form>
+					<div class="pet-ai-config-dialog__topbar">
+						<div>
+							<p class="pet-console-section__eyebrow">AI Models</p>
+							<h3>${dialogTitle}</h3>
+						</div>
+						<button class="pet-ai-config-dialog__close" type="button" aria-label="关闭" data-ai-settings-form-cancel>×</button>
+					</div>
+					<div class="pet-ai-config-dialog__body">
+						<section class="pet-ai-config-form-section" data-ai-model-management-section>
+							<h4>${escapedServiceName}</h4>
+							<div class="pet-ai-config-model-management-summary">
+								<span>${escapeHtml(provider?.displayName ?? aiSettings.providerId)}</span>
+								<span>${escapeHtml(route.apiFormat)}</span>
+								<span>${escapeHtml(endpointKind)}</span>
+							</div>
+							<div class="pet-ai-config-form-table">
+								<input data-ai-setting="serviceName" type="hidden" value="${escapedServiceName}" />
+								<input data-ai-model-provider-id type="hidden" value="${escapeHtml(aiSettings.providerId)}" />
+								${aiSettings.baseURL ? `<input data-ai-model-base-url type="hidden" value="${escapedBaseURL}" />` : ""}
+								<input data-ai-model-api-format type="hidden" value="${escapeHtml(route.apiFormat)}" />
+								${modelEditor}
+							</div>
+						</section>
+					</div>
+					<div class="pet-ai-config-dialog__footer">
+						<button class="pet-console-button pet-console-button--ghost" type="button" data-ai-settings-form-cancel>取消</button>
+						<button class="pet-console-button pet-console-button--primary" type="submit" data-ai-configuration-save>保存模型</button>
+					</div>
+				</form>
+			</div>
+		`.trim();
+	}
 
 	return `
 		<div class="pet-ai-config-modal" data-ai-settings-dialog${editingAttribute}>
@@ -487,12 +571,7 @@ function renderAiSettingsFormDialog({
 									<output>${escapeHtml(endpointKind)}</output>
 								</span>
 							</div>
-							${renderAiSettingsModelEditor({
-								aiSettings,
-								aiModelOptions,
-								modelOptionsListId,
-								modelHintCopy,
-							})}
+							${modelEditor}
 							<div class="pet-ai-config-model-box">
 								<div class="pet-ai-config-model-box__header">
 									<strong>${escapedModelId}</strong>
@@ -589,6 +668,7 @@ export function renderAiSettingsPanel({
 			)
 		: getAiProviderDisplayName(activeAiSettings.providerId);
 	const credentialStatus = aiCredentialStore.getCredentialStatus(
+		activeAiSettings.credentialRef ?? activeAiSettings.providerId,
 		activeAiSettings.providerId,
 	).status;
 	const credentialLabel =

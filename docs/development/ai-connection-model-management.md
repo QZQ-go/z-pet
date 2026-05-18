@@ -2,7 +2,7 @@
 
 > 类型：development task plan
 > 创建日期：2026-05-18
-> 状态：planned
+> 状态：in-progress
 > 参考项目：New API、BitFun
 
 ## 背景
@@ -135,7 +135,7 @@ Anthropic 和 Gemini 后续按各自 API 和 SDK 能力单独补齐。
 
 ## 波次 0：文档与当前边界固定
 
-状态：planned。
+状态：done。
 
 目标：
 
@@ -154,7 +154,7 @@ Anthropic 和 Gemini 后续按各自 API 和 SDK 能力单独补齐。
 
 ## 波次 1：连接级凭据与兼容迁移
 
-状态：planned。
+状态：done。
 
 目标：
 
@@ -188,9 +188,15 @@ Anthropic 和 Gemini 后续按各自 API 和 SDK 能力单独补齐。
 - `docs/architecture/ai/ai-provider-configuration.done.md`
 - `docs/product/AI桌宠聊天产品说明.md`
 
+完成记录：
+
+- 已引入连接级 `credentialRef`，新保存的 API key 绑定 `ai-connection:<connectionId>`。
+- Credential store、Tauri local credentials file、聊天 runner 和连接诊断均支持 connection credential ref，并兼容旧 provider id key fallback。
+- 长期文档已回填到 AI credential boundary、provider configuration 和 AI 聊天产品说明。
+
 ## 波次 2：模型管理 UI 从手输改为选择器
 
-状态：planned。
+状态：done。
 
 目标：
 
@@ -226,6 +232,12 @@ Anthropic 和 Gemini 后续按各自 API 和 SDK 能力单独补齐。
 
 - `docs/architecture/ai/ai-provider-configuration.done.md`
 - `docs/product/AI桌宠聊天产品说明.md`
+
+完成记录：
+
+- 新建连接和管理模型均展示 provider catalog 推荐模型 checkbox，并保留手动添加模型 ID 的高级入口。
+- “管理模型”已从完整连接表单中拆出，不再展示 API key、provider、base URL 或请求格式编辑字段。
+- 连接卡片模型选择已改为“默认模型”，移除模型时保留至少一个可用默认模型。
 
 ## 波次 3：远端模型发现
 

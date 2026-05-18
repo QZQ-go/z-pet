@@ -77,4 +77,54 @@ describe("AI credential store", () => {
     ])
     expect(JSON.stringify(savedSnapshots)).not.toContain(" persisted-openai-key ")
   })
+
+  test("stores multiple connection credentials for the same provider independently", () => {
+    const store = createMemoryAiCredentialStore({
+      "ai-connection:icu": "icu-key",
+      "ai-connection:work": "work-key",
+      "openai-compatible": "legacy-compatible-key",
+    })
+
+    expect(store.getCredential("ai-connection:icu", "openai-compatible")).toBe("icu-key")
+    expect(store.getCredential("ai-connection:work", "openai-compatible")).toBe("work-key")
+    expect(store.getCredential("ai-connection:missing", "openai-compatible")).toBe("legacy-compatible-key")
+    expect(store.getCredentialStatus("ai-connection:icu", "openai-compatible")).toEqual({
+      credentialRef: "ai-connection:icu",
+      providerId: "openai-compatible",
+      status: "configured",
+    })
+    expect(JSON.stringify(store.getCredentialStatus("ai-connection:icu", "openai-compatible"))).not.toContain("icu-key")
+  })
+
+  test("persists connection credentials alongside legacy provider credentials", async () => {
+    const savedSnapshots: unknown[] = []
+    const store = await createPersistentAiCredentialStore({
+      async load() {
+        return {
+          "ai-connection:icu": " persisted-icu-key ",
+          "openai-compatible": " persisted-compatible-key ",
+        }
+      },
+      async save(snapshot) {
+        savedSnapshots.push(snapshot)
+      },
+    })
+
+    expect(store.getCredential("ai-connection:icu", "openai-compatible")).toBe("persisted-icu-key")
+
+    await store.setCredential("ai-connection:work", " work-key ")
+    await store.deleteCredential("ai-connection:icu")
+
+    expect(savedSnapshots).toEqual([
+      {
+        "ai-connection:icu": "persisted-icu-key",
+        "openai-compatible": "persisted-compatible-key",
+        "ai-connection:work": "work-key",
+      },
+      {
+        "openai-compatible": "persisted-compatible-key",
+        "ai-connection:work": "work-key",
+      },
+    ])
+  })
 })

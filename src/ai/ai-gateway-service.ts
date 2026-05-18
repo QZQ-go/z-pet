@@ -7,7 +7,7 @@ import {
   redactAiConnectionBaseURL,
 } from "./ai-connection-diagnostic"
 import { resolveAiCredential } from "./ai-credential-boundary"
-import type { AiCredentialStore } from "./ai-credential-store"
+import type { AiCredentialRef, AiCredentialStore } from "./ai-credential-store"
 import { createDefaultAiConnectionTestRunner } from "./ai-default-connection-test-runner"
 import {
   type AiTextOnlyChatMessage,
@@ -33,6 +33,7 @@ export type AiGatewayServiceTextChatInput = {
   providerId: AiTextStreamProviderId
   modelId: string
   apiFormat?: AiApiFormat
+  credentialRef?: AiCredentialRef
   baseURL?: string
   messages: readonly AiTextOnlyChatMessage[]
 }
@@ -41,6 +42,7 @@ export type AiGatewayServiceConnectionTestInput = {
   providerId: AiTextStreamProviderId
   modelId: string
   apiFormat?: AiApiFormat
+  credentialRef?: AiCredentialRef
   baseURL?: string
 }
 
@@ -57,7 +59,7 @@ export function createAiGatewayService(input: CreateAiGatewayServiceInput): AiGa
       const provider = getAiProvider(chatInput.providerId)
       const credential = resolveAiCredential({
         providerId: provider.id,
-        storedKey: input.credentialStore.getCredential(provider.id),
+        storedKey: input.credentialStore.getCredential(chatInput.credentialRef ?? provider.id, provider.id),
         env: input.env,
         envVarNames: provider.credentialEnvVars,
       })
@@ -74,7 +76,7 @@ export function createAiGatewayService(input: CreateAiGatewayServiceInput): AiGa
       const provider = getAiProvider(connectionInput.providerId)
       const credential = resolveAiCredential({
         providerId: provider.id,
-        storedKey: input.credentialStore.getCredential(provider.id),
+        storedKey: input.credentialStore.getCredential(connectionInput.credentialRef ?? provider.id, provider.id),
         env: input.env,
         envVarNames: provider.credentialEnvVars,
       })
