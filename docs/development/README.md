@@ -18,5 +18,6 @@
 ## 当前任务
 
 - [AI API 格式扩展路线](./ai-api-format-expansion.md)
+- [AI 连接与模型管理改进路线](./ai-connection-model-management.md)
 - [AI 桌宠动作 Tool Call 能力扩展路线](./ai-pet-action-tool-call-capability-expansion.md)
 - [AI 聊天窗口 UI v2 改进计划](./chat-window-ui-v2.md)
