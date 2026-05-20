@@ -23,10 +23,27 @@ export type AiSettingsSnapshot = {
   credentialRef?: AiCredentialRef
 }
 
+export type AiConnectionModelSource = "recommended" | "remote" | "manual" | "legacy"
+
+export type AiConnectionModel = {
+  id: string
+  displayName?: string
+  enabled: boolean
+  source: AiConnectionModelSource
+  contextWindowTokens?: number
+  maxOutputTokens?: number
+  supportsToolCalls?: boolean
+  supportsVision?: boolean
+  lastSeenAt?: string
+  modelAlias?: string
+  upstreamModelId?: string
+}
+
 export type AiSettingsConfiguration = AiSettingsSnapshot & {
   id: string
   credentialRef: AiConnectionCredentialRef
   modelIds: string[]
+  models: AiConnectionModel[]
 }
 
 export type AiSettingsStore = {
@@ -91,18 +108,53 @@ function readRecord(value: unknown): Record<string, unknown> {
   return value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {}
 }
 
+function isAiConnectionModelSource(value: unknown): value is AiConnectionModelSource {
+  return value === "recommended" || value === "remote" || value === "manual" || value === "legacy"
+}
+
+function readOptionalTrimmedString(value: unknown): string | undefined {
+  if (typeof value !== "string") {
+    return undefined
+  }
+
+  const trimmed = value.trim()
+  return trimmed.length > 0 ? trimmed : undefined
+}
+
+function readOptionalPositiveNumber(value: unknown): number | undefined {
+  return typeof value === "number" && Number.isFinite(value) && value > 0
+    ? Math.floor(value)
+    : undefined
+}
+
+function readOptionalBoolean(value: unknown): boolean | undefined {
+  return typeof value === "boolean" ? value : undefined
+}
+
+function readAiConnectionModelId(value: unknown): string {
+  if (typeof value === "string") {
+    return value.trim()
+  }
+
+  const candidate = readRecord(value)
+  const rawModelId = candidate.id ?? candidate.modelId
+
+  return typeof rawModelId === "string" ? rawModelId.trim() : ""
+}
+
 function readAiConfigurationModelIds(value: unknown): string[] {
   const rawModelIds = Array.isArray(value) ? value : []
   const modelIds: string[] = []
 
   rawModelIds.forEach((item) => {
-    const rawModelId = typeof item === "string"
-      ? item
-      : readRecord(item).modelId
-    const modelId = typeof rawModelId === "string" ? rawModelId.trim() : ""
+    const record = readRecord(item)
+    const modelId = readAiConnectionModelId(item)
+    const enabled = typeof item === "string" ? true : record.enabled !== false
 
     if (modelId && !modelIds.includes(modelId)) {
-      modelIds.push(modelId)
+      if (enabled) {
+        modelIds.push(modelId)
+      }
     }
   })
 
@@ -122,6 +174,129 @@ function readAiSettingsConfigurationModelIds(candidate: Record<string, unknown>)
   }
 
   return modelIds
+}
+
+function sanitizeAiConnectionModel(
+  value: unknown,
+  fallbackSource: AiConnectionModelSource,
+): AiConnectionModel | null {
+  const id = readAiConnectionModelId(value)
+
+  if (!id) {
+    return null
+  }
+
+  if (typeof value === "string") {
+    return {
+      id,
+      enabled: true,
+      source: fallbackSource,
+    }
+  }
+
+  const candidate = readRecord(value)
+  const source = isAiConnectionModelSource(candidate.source)
+    ? candidate.source
+    : fallbackSource
+  const model: AiConnectionModel = {
+    id,
+    enabled: candidate.enabled !== false,
+    source,
+  }
+  const displayName = readOptionalTrimmedString(candidate.displayName)
+  const lastSeenAt = readOptionalTrimmedString(candidate.lastSeenAt)
+  const modelAlias = readOptionalTrimmedString(candidate.modelAlias)
+  const upstreamModelId = readOptionalTrimmedString(candidate.upstreamModelId)
+  const contextWindowTokens = readOptionalPositiveNumber(candidate.contextWindowTokens)
+  const maxOutputTokens = readOptionalPositiveNumber(candidate.maxOutputTokens)
+  const supportsToolCalls = readOptionalBoolean(candidate.supportsToolCalls)
+  const supportsVision = readOptionalBoolean(candidate.supportsVision)
+
+  if (displayName) {
+    model.displayName = displayName
+  }
+  if (contextWindowTokens) {
+    model.contextWindowTokens = contextWindowTokens
+  }
+  if (maxOutputTokens) {
+    model.maxOutputTokens = maxOutputTokens
+  }
+  if (typeof supportsToolCalls === "boolean") {
+    model.supportsToolCalls = supportsToolCalls
+  }
+  if (typeof supportsVision === "boolean") {
+    model.supportsVision = supportsVision
+  }
+  if (lastSeenAt) {
+    model.lastSeenAt = lastSeenAt
+  }
+  if (modelAlias) {
+    model.modelAlias = modelAlias
+  }
+  if (upstreamModelId) {
+    model.upstreamModelId = upstreamModelId
+  }
+
+  return model
+}
+
+function mergeAiConnectionModel(
+  existing: AiConnectionModel,
+  incoming: AiConnectionModel,
+): AiConnectionModel {
+  const source = incoming.source === "legacy" && existing.source !== "legacy"
+    ? existing.source
+    : incoming.source
+
+  return {
+    ...existing,
+    ...incoming,
+    enabled: existing.enabled || incoming.enabled,
+    source,
+  }
+}
+
+function sanitizeAiConnectionModels(
+  primaryModelId: string,
+  modelIdsValue: unknown,
+  modelsValue: unknown,
+): AiConnectionModel[] {
+  const models: AiConnectionModel[] = []
+  const pushModel = (model: AiConnectionModel | null): void => {
+    if (!model) {
+      return
+    }
+
+    const existingIndex = models.findIndex((candidate) => candidate.id === model.id)
+    if (existingIndex >= 0) {
+      models[existingIndex] = mergeAiConnectionModel(models[existingIndex], model)
+      return
+    }
+
+    models.push(model)
+  }
+
+  pushModel({
+    id: primaryModelId,
+    enabled: true,
+    source: "legacy",
+  })
+
+  readAiConfigurationModelIds(modelIdsValue).forEach((modelId) => {
+    pushModel({
+      id: modelId,
+      enabled: true,
+      source: "legacy",
+    })
+  })
+
+  if (Array.isArray(modelsValue)) {
+    modelsValue.forEach((item) => pushModel(sanitizeAiConnectionModel(item, "legacy")))
+  }
+
+  return models.length > 0
+    ? models
+    : [{ id: primaryModelId, enabled: true, source: "legacy" }]
 }
 
 export function sanitizeAiSettingsSnapshot(value: unknown): AiSettingsSnapshot {
@@ -222,6 +397,12 @@ function sanitizeAiConfigurationModelIds(
   return uniqueModelIds.length > 0 ? uniqueModelIds : [primaryModelId]
 }
 
+function getEnabledAiConnectionModelIds(models: readonly AiConnectionModel[]): string[] {
+  return models
+    .filter((model) => model.enabled)
+    .map((model) => model.id)
+}
+
 function sanitizeAiSettingsConfiguration(value: unknown): AiSettingsConfiguration {
   const candidate = readRecord(value)
   const snapshot = sanitizeAiSettingsSnapshot(value)
@@ -235,6 +416,12 @@ function sanitizeAiSettingsConfiguration(value: unknown): AiSettingsConfiguratio
     serviceName,
   })
   const credentialRef = createAiSettingsConfigurationCredentialRef(id, candidate)
+  const models = sanitizeAiConnectionModels(
+    snapshot.modelId,
+    candidate.modelIds,
+    candidate.models,
+  )
+  const enabledModelIds = getEnabledAiConnectionModelIds(models)
 
   return {
     id,
@@ -243,8 +430,9 @@ function sanitizeAiSettingsConfiguration(value: unknown): AiSettingsConfiguratio
     credentialRef,
     modelIds: sanitizeAiConfigurationModelIds(
       snapshot.modelId,
-      readAiSettingsConfigurationModelIds(candidate),
+      enabledModelIds,
     ),
+    models,
   }
 }
 
@@ -259,6 +447,14 @@ function mergeConfigurationModels(
   existing: AiSettingsConfiguration,
   incoming: AiSettingsConfiguration,
 ): AiSettingsConfiguration {
+  const models = sanitizeAiConnectionModels(incoming.modelId, [
+    ...existing.modelIds,
+    ...incoming.modelIds,
+  ], [
+    ...existing.models,
+    ...incoming.models,
+  ])
+
   return {
     ...existing,
     ...incoming,
@@ -266,9 +462,9 @@ function mergeConfigurationModels(
     baseURL: incoming.baseURL ?? existing.baseURL,
     credentialRef: existing.credentialRef,
     modelIds: sanitizeAiConfigurationModelIds(incoming.modelId, [
-      ...existing.modelIds,
-      ...incoming.modelIds,
+      ...getEnabledAiConnectionModelIds(models),
     ]),
+    models,
   }
 }
 
@@ -340,6 +536,11 @@ function sanitizeAiSettingsState(value: unknown): AiSettingsState {
             activeSanitizedConfiguration.configuration.modelId,
             configuration.modelIds,
           ),
+          models: sanitizeAiConnectionModels(
+            activeSanitizedConfiguration.configuration.modelId,
+            configuration.modelIds,
+            configuration.models,
+          ),
         }
       })
     }
@@ -392,7 +593,11 @@ function snapshotFromState(state: AiSettingsState): AiSettingsSnapshot {
 }
 
 function cloneConfiguration(configuration: AiSettingsConfiguration): AiSettingsConfiguration {
-  return { ...configuration, modelIds: [...configuration.modelIds] }
+  return {
+    ...configuration,
+    modelIds: [...configuration.modelIds],
+    models: configuration.models.map((model) => ({ ...model })),
+  }
 }
 
 function createAiSettingsStoreApi(

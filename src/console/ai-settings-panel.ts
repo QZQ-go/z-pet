@@ -1,4 +1,5 @@
 import type {
+	AiConnectionModel,
 	AiSettingsConfiguration,
 	AiSettingsSnapshot,
 	AiSettingsStore,
@@ -57,6 +58,7 @@ function readAiSettingsFormDraft({
 	providerSelect,
 	modelInput,
 	modelItems,
+	modelMetadata,
 	apiFormatSelect,
 	baseUrlInput,
 }: {
@@ -64,6 +66,7 @@ function readAiSettingsFormDraft({
 	providerSelect: HTMLSelectElement | HTMLInputElement;
 	modelInput: HTMLInputElement;
 	modelItems: readonly string[];
+	modelMetadata: readonly AiConnectionModel[];
 	apiFormatSelect?: HTMLSelectElement | HTMLInputElement | null;
 	baseUrlInput: HTMLInputElement | null;
 }): ConsoleAiSettingsFormDraft {
@@ -72,6 +75,7 @@ function readAiSettingsFormDraft({
 		providerId: providerSelect.value,
 		modelId: modelInput.value,
 		modelIds: modelItems,
+		models: modelMetadata,
 		credentialRef: modelInput.dataset.aiCredentialRef,
 		apiFormat: apiFormatSelect instanceof HTMLSelectElement && apiFormatSelect.disabled
 			? undefined
@@ -79,7 +83,7 @@ function readAiSettingsFormDraft({
 		baseURL: baseUrlInput?.value,
 	});
 
-	return createConsoleAiSettingsFormDraft(snapshot, modelItems);
+	return createConsoleAiSettingsFormDraft(snapshot, modelItems, modelMetadata);
 }
 
 export function mountAiSettingsPanelInteractions({
@@ -106,6 +110,7 @@ export function mountAiSettingsPanelInteractions({
 	let isTestingAiConnection = initialIsTestingAiConnection;
 	let isDiscoveringAiModels = initialIsDiscoveringAiModels;
 	let modelItems = [...aiSettingsFormDraft.modelIds];
+	let modelMetadata = aiSettingsFormDraft.models.map((model) => ({ ...model }));
 	if (initialAiModelDiscoveryResult) {
 		setAiModelDiscoveryResult(initialAiModelDiscoveryResult);
 	}
@@ -195,6 +200,7 @@ export function mountAiSettingsPanelInteractions({
 			providerSelect,
 			modelInput,
 			modelItems,
+			modelMetadata,
 			apiFormatSelect: root.querySelector<HTMLSelectElement | HTMLInputElement>(
 				'[data-ai-setting="apiFormat"], [data-ai-model-api-format]',
 			),
@@ -203,6 +209,46 @@ export function mountAiSettingsPanelInteractions({
 		modelItems = [...aiSettingsFormDraft.modelIds];
 		setAiSettingsFormDraft(aiSettingsFormDraft);
 		setAiConnectionDiagnostic(null);
+	};
+
+	const ensureModelMetadata = (
+		modelId: string,
+		metadata: Partial<AiConnectionModel> = {},
+	): void => {
+		const trimmedModelId = modelId.trim();
+
+		if (!trimmedModelId) {
+			return;
+		}
+
+		const existingIndex = modelMetadata.findIndex((model) => model.id === trimmedModelId);
+		const nextModel: AiConnectionModel = {
+			id: trimmedModelId,
+			enabled: true,
+			source: metadata.source ?? "manual",
+			...metadata,
+		};
+
+		if (existingIndex >= 0) {
+			const existingModel = modelMetadata[existingIndex];
+			modelMetadata[existingIndex] = {
+				...existingModel,
+				...nextModel,
+				enabled: existingModel.enabled || nextModel.enabled,
+				source: nextModel.source === "legacy" && existingModel.source !== "legacy"
+					? existingModel.source
+					: nextModel.source,
+			};
+			return;
+		}
+
+		modelMetadata.push(nextModel);
+	};
+
+	const disableModelMetadata = (modelId: string): void => {
+		modelMetadata = modelMetadata.map((model) => (
+			model.id === modelId ? { ...model, enabled: false } : model
+		));
 	};
 
 	const addDraftModels = (rawValue: string): boolean => {
@@ -217,6 +263,7 @@ export function mountAiSettingsPanelInteractions({
 			if (!modelItems.includes(modelId)) {
 				modelItems.push(modelId);
 			}
+			ensureModelMetadata(modelId, { source: "manual", enabled: true });
 		});
 
 		if (!modelInput.value.trim()) {
@@ -236,6 +283,7 @@ export function mountAiSettingsPanelInteractions({
 			if (!modelItems.includes(modelId)) {
 				modelItems.push(modelId);
 			}
+			ensureModelMetadata(modelId, { source: "recommended", enabled: true });
 
 			if (!modelInput.value.trim()) {
 				modelInput.value = modelId;
@@ -250,6 +298,7 @@ export function mountAiSettingsPanelInteractions({
 		}
 
 		modelItems = modelItems.filter((candidate) => candidate !== modelId);
+		disableModelMetadata(modelId);
 
 		if (modelInput.value === modelId) {
 			modelInput.value = modelItems[0] ?? "";
@@ -267,6 +316,7 @@ export function mountAiSettingsPanelInteractions({
 				aiSettingsStore.getSnapshot(),
 			);
 			modelItems = [...aiSettingsFormDraft.modelIds];
+			modelMetadata = aiSettingsFormDraft.models.map((model) => ({ ...model }));
 			setAiSettingsFormDraft(aiSettingsFormDraft);
 			setAiSettingsFormMode(mode);
 			setAiConnectionDiagnostic(null);
@@ -288,6 +338,7 @@ export function mountAiSettingsPanelInteractions({
 
 			aiSettingsFormDraft = createDraftFromConfiguration(configuration);
 			modelItems = [...aiSettingsFormDraft.modelIds];
+			modelMetadata = aiSettingsFormDraft.models.map((model) => ({ ...model }));
 			setAiSettingsFormDraft(aiSettingsFormDraft);
 			setAiSettingsFormMode("edit", configuration.id);
 			setAiConnectionDiagnostic(null);
@@ -309,6 +360,7 @@ export function mountAiSettingsPanelInteractions({
 
 			aiSettingsFormDraft = createDraftFromConfiguration(configuration);
 			modelItems = [...aiSettingsFormDraft.modelIds];
+			modelMetadata = aiSettingsFormDraft.models.map((model) => ({ ...model }));
 			setAiSettingsFormDraft(aiSettingsFormDraft);
 			setAiSettingsFormMode("add-model");
 			setAiConnectionDiagnostic(null);
@@ -324,6 +376,7 @@ export function mountAiSettingsPanelInteractions({
 				aiSettingsStore.getSnapshot(),
 			);
 			modelItems = [...aiSettingsFormDraft.modelIds];
+			modelMetadata = aiSettingsFormDraft.models.map((model) => ({ ...model }));
 			setAiSettingsFormDraft(aiSettingsFormDraft);
 			setAiSettingsFormMode("closed");
 			setAiConnectionDiagnostic(null);
@@ -360,6 +413,11 @@ export function mountAiSettingsPanelInteractions({
 				}
 				modelInput.value = nextProvider.defaultModelId;
 				modelItems = [nextProvider.defaultModelId];
+				modelMetadata = [{
+					id: nextProvider.defaultModelId,
+					enabled: true,
+					source: "recommended",
+				}];
 				const nextApiFormatSelect = root.querySelector<HTMLSelectElement>(
 					'select[data-ai-setting="apiFormat"]',
 				);
@@ -381,6 +439,7 @@ export function mountAiSettingsPanelInteractions({
 
 			if (modelId && !modelItems.includes(modelId)) {
 				modelItems = [modelId, ...modelItems];
+				ensureModelMetadata(modelId, { source: "manual", enabled: true });
 			}
 
 			updateFormDraft();
@@ -429,6 +488,7 @@ export function mountAiSettingsPanelInteractions({
 				providerSelect,
 				modelInput,
 				modelItems,
+				modelMetadata,
 				apiFormatSelect,
 				baseUrlInput,
 			});
@@ -448,6 +508,18 @@ export function mountAiSettingsPanelInteractions({
 					result.models.forEach((model) => {
 						if (model.id && !modelItems.includes(model.id)) {
 							modelItems.push(model.id);
+						}
+						if (model.id) {
+							ensureModelMetadata(model.id, {
+								displayName: model.displayName,
+								enabled: true,
+								source: "remote",
+								contextWindowTokens: model.contextWindowTokens,
+								maxOutputTokens: model.maxOutputTokens,
+								supportsToolCalls: model.supportsToolCalls,
+								supportsVision: model.supportsVision,
+								lastSeenAt: result.lastSeenAt,
+							});
 						}
 					});
 
@@ -535,9 +607,10 @@ export function mountAiSettingsPanelInteractions({
 					return;
 				}
 
-				modelItems = nextModelItems;
+			modelItems = nextModelItems;
+			disableModelMetadata(modelId);
 
-				if (modelInput.value === modelId) {
+			if (modelInput.value === modelId) {
 					modelInput.value = modelItems[0] ?? "";
 				}
 
@@ -564,6 +637,7 @@ export function mountAiSettingsPanelInteractions({
 						providerSelect,
 						modelInput,
 						modelItems,
+						modelMetadata,
 						apiFormatSelect,
 						baseUrlInput,
 					}),
@@ -588,6 +662,7 @@ export function mountAiSettingsPanelInteractions({
 					const nextAiSettings = aiSettingsStore.getSnapshot();
 					aiSettingsFormDraft = createConsoleAiSettingsFormDraft(nextAiSettings);
 					modelItems = [...aiSettingsFormDraft.modelIds];
+					modelMetadata = aiSettingsFormDraft.models.map((model) => ({ ...model }));
 					setAiSettings(nextAiSettings);
 					setAiSettingsFormDraft(aiSettingsFormDraft);
 					setAiSettingsFormMode("closed");
@@ -635,13 +710,16 @@ export function mountAiSettingsPanelInteractions({
 				return;
 			}
 
-			aiSettingsStore.saveConfiguration({
-				...createSnapshotFromConfiguration(configuration),
-				modelId,
-			});
-			const nextAiSettings = aiSettingsStore.getSnapshot();
-			aiSettingsFormDraft = createConsoleAiSettingsFormDraft(nextAiSettings);
-			modelItems = [...aiSettingsFormDraft.modelIds];
+		aiSettingsStore.saveConfiguration({
+			...createSnapshotFromConfiguration(configuration),
+			modelId,
+			modelIds: configuration.modelIds,
+			models: configuration.models,
+		});
+		const nextAiSettings = aiSettingsStore.getSnapshot();
+		aiSettingsFormDraft = createConsoleAiSettingsFormDraft(nextAiSettings);
+		modelItems = [...aiSettingsFormDraft.modelIds];
+		modelMetadata = aiSettingsFormDraft.models.map((model) => ({ ...model }));
 			setAiSettings(nextAiSettings);
 			setAiSettingsFormDraft(aiSettingsFormDraft);
 			setAiConnectionDiagnostic(null);
@@ -661,6 +739,7 @@ export function mountAiSettingsPanelInteractions({
 			const nextAiSettings = aiSettingsStore.getSnapshot();
 			aiSettingsFormDraft = createConsoleAiSettingsFormDraft(nextAiSettings);
 			modelItems = [...aiSettingsFormDraft.modelIds];
+			modelMetadata = aiSettingsFormDraft.models.map((model) => ({ ...model }));
 			setAiSettings(nextAiSettings);
 			setAiSettingsFormDraft(aiSettingsFormDraft);
 			setAiConnectionDiagnostic(null);
@@ -680,6 +759,7 @@ export function mountAiSettingsPanelInteractions({
 			const nextAiSettings = aiSettingsStore.getSnapshot();
 			aiSettingsFormDraft = createConsoleAiSettingsFormDraft(nextAiSettings);
 			modelItems = [...aiSettingsFormDraft.modelIds];
+			modelMetadata = aiSettingsFormDraft.models.map((model) => ({ ...model }));
 			setAiSettings(nextAiSettings);
 			setAiSettingsFormDraft(aiSettingsFormDraft);
 			setAiConnectionDiagnostic(null);
@@ -699,6 +779,7 @@ export function mountAiSettingsPanelInteractions({
 			const nextAiSettings = aiSettingsStore.getSnapshot();
 			aiSettingsFormDraft = createConsoleAiSettingsFormDraft(nextAiSettings);
 			modelItems = [...aiSettingsFormDraft.modelIds];
+			modelMetadata = aiSettingsFormDraft.models.map((model) => ({ ...model }));
 			setAiSettings(nextAiSettings);
 			setAiSettingsFormDraft(aiSettingsFormDraft);
 			setAiConnectionDiagnostic(null);
@@ -815,6 +896,7 @@ function createDraftFromConfiguration(
 	return createConsoleAiSettingsFormDraft(
 		createSnapshotFromConfiguration(configuration),
 		configuration.modelIds,
+		configuration.models,
 	);
 }
 

@@ -286,7 +286,7 @@ Anthropic 和 Gemini 后续按各自 API 和 SDK 能力单独补齐。
 
 ## 波次 4：模型 metadata 与高级映射
 
-状态：planned / post-MVP。
+状态：done。
 
 目标：
 
@@ -310,6 +310,13 @@ Anthropic 和 Gemini 后续按各自 API 和 SDK 能力单独补齐。
 
 - `docs/architecture/ai/ai-provider-configuration.done.md`
 - `docs/architecture/ai/ai-provider-integration.done.md`
+
+完成记录：
+
+- 已在 settings store 中引入兼容型 `AiConnectionModel[]`，连接继续保留 `modelIds: string[]` 给运行时和旧调用消费。
+- 旧 `modelIds` 和旧 `models` 形态会迁移为启用的 connection models；远端发现 metadata 会保存 `source`、展示名、上下文窗口、最大输出、tool / vision 能力和最近发现时间。
+- 模型管理列表已展示来源、route-level AI 动作能力、远端能力标签和最近发现状态；最终动作能力仍以 `resolveAiModelRoute(...).toolCalls` 为用户可见事实来源。
+- 已预留 `modelAlias` / `upstreamModelId` 字段作为轻量本机模型映射入口，但当前 UI 仍不暴露复杂映射编辑。
 
 ## 风险与注意事项
 

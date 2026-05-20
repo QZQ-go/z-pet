@@ -53,6 +53,30 @@ function withoutCredentialRefs<T>(value: T): T {
   return value
 }
 
+function withoutModelMetadata<T>(value: T): T {
+  if (Array.isArray(value)) {
+    return value.map(withoutModelMetadata) as T
+  }
+
+  if (value && typeof value === "object") {
+    const next: Record<string, unknown> = {}
+
+    for (const [key, item] of Object.entries(value)) {
+      if (key !== "models") {
+        next[key] = withoutModelMetadata(item)
+      }
+    }
+
+    return next as T
+  }
+
+  return value
+}
+
+function legacyConfigurationShape<T>(value: T): T {
+  return withoutModelMetadata(withoutCredentialRefs(value))
+}
+
 describe("AI settings store", () => {
   test("creates the default OpenAI settings snapshot", () => {
     expect(createDefaultAiSettingsSnapshot()).toEqual({
@@ -104,7 +128,7 @@ describe("AI settings store", () => {
       apiFormat: "openai-chat-completions",
       baseURL: "http://localhost:11434/v1",
     })
-    expect(withoutCredentialRefs(store.getConfigurations())).toEqual([
+    expect(legacyConfigurationShape(store.getConfigurations())).toEqual([
       {
         id: configuration.id,
         providerId: "openai-compatible",
@@ -139,7 +163,7 @@ describe("AI settings store", () => {
       apiFormat: "gemini-generate-content",
     })
     const configurations = store.getConfigurations()
-    expect(configurations[configurations.length - 2]).toEqual({
+    expect(configurations[configurations.length - 2]).toMatchObject({
       id: anthropicConfiguration.id,
       credentialRef: anthropicConfiguration.credentialRef,
       providerId: "anthropic",
@@ -149,7 +173,7 @@ describe("AI settings store", () => {
       apiFormat: "anthropic-messages",
       baseURL: "https://anthropic-compatible.example/v1",
     })
-    expect(configurations[configurations.length - 1]).toEqual({
+    expect(configurations[configurations.length - 1]).toMatchObject({
       id: geminiConfiguration.id,
       credentialRef: geminiConfiguration.credentialRef,
       providerId: "gemini",
@@ -170,7 +194,7 @@ describe("AI settings store", () => {
       baseURL: "http://localhost:11434/v1",
     })
 
-    expect(withoutCredentialRefs(store.getConfigurations())).toEqual([
+    expect(legacyConfigurationShape(store.getConfigurations())).toEqual([
       {
         id: configuration.id,
         providerId: "openai-compatible",
@@ -205,7 +229,7 @@ describe("AI settings store", () => {
     })
 
     expect(secondConfiguration.id).toBe(firstConfiguration.id)
-    expect(withoutCredentialRefs(store.getConfigurations())).toEqual([
+    expect(legacyConfigurationShape(store.getConfigurations())).toEqual([
       {
         id: firstConfiguration.id,
         providerId: "openai-compatible",
@@ -241,7 +265,7 @@ describe("AI settings store", () => {
     })
 
     expect(secondConfiguration.id).toBe(firstConfiguration.id)
-    expect(withoutCredentialRefs(store.getConfigurations())).toEqual([
+    expect(legacyConfigurationShape(store.getConfigurations())).toEqual([
       {
         id: firstConfiguration.id,
         providerId: "openai-compatible",
@@ -342,7 +366,7 @@ describe("AI settings store", () => {
       baseURL: " http://localhost:11434/v1 ",
     })
 
-    expect(withoutCredentialRefs(store.getConfigurations())).toEqual([
+    expect(legacyConfigurationShape(store.getConfigurations())).toEqual([
       {
         id: anthropicConfig.id,
         providerId: "anthropic",
@@ -381,7 +405,7 @@ describe("AI settings store", () => {
     store.deactivateConfiguration(anthropicConfig.id)
 
     expect(store.getActiveConfigurationId()).toBeNull()
-    expect(withoutCredentialRefs(store.getConfigurations())).toEqual([
+    expect(legacyConfigurationShape(store.getConfigurations())).toEqual([
       {
         id: anthropicConfig.id,
         providerId: "anthropic",
@@ -412,7 +436,7 @@ describe("AI settings store", () => {
 
     const persisted = storage.getItem(AI_SETTINGS_KEY)
     expect(persisted).not.toContain("secret-key-that-must-not-persist")
-    expect(withoutCredentialRefs(createStorageAiSettingsStore(storage).getConfigurations())).toEqual([
+    expect(legacyConfigurationShape(createStorageAiSettingsStore(storage).getConfigurations())).toEqual([
       {
         id: savedConfig.id,
         providerId: "openai-compatible",
@@ -430,7 +454,7 @@ describe("AI settings store", () => {
       baseURL: "https://ignored.example/v1",
     }))
 
-    expect(withoutCredentialRefs(createStorageAiSettingsStore(legacyStorage).getConfigurations())).toEqual([
+    expect(legacyConfigurationShape(createStorageAiSettingsStore(legacyStorage).getConfigurations())).toEqual([
       {
         id: expect.any(String),
         providerId: "anthropic",
@@ -513,6 +537,71 @@ describe("AI settings store", () => {
     })
   })
 
+  test("persists connection model metadata while keeping modelIds compatible", () => {
+    const store = createMemoryAiSettingsStore()
+
+    const configuration = store.saveConfiguration({
+      providerId: "openai-compatible",
+      serviceName: "ICU",
+      modelId: "remote-alpha",
+      apiFormat: "openai-responses",
+      baseURL: "https://api.example.com/v1",
+      modelIds: ["remote-alpha", "manual-model"],
+      models: [
+        {
+          id: "remote-alpha",
+          displayName: "Remote Alpha",
+          enabled: true,
+          source: "remote",
+          contextWindowTokens: 128000,
+          maxOutputTokens: 16000,
+          supportsToolCalls: true,
+          supportsVision: false,
+          lastSeenAt: "2026-05-18T00:00:00.000Z",
+        },
+        {
+          id: "manual-model",
+          enabled: true,
+          source: "manual",
+          modelAlias: "local",
+          upstreamModelId: "provider-local-model",
+        },
+        {
+          id: "disabled-model",
+          enabled: false,
+          source: "remote",
+        },
+      ],
+    })
+
+    expect(configuration.modelIds).toEqual(["remote-alpha", "manual-model"])
+    expect(configuration.models).toEqual([
+      {
+        id: "remote-alpha",
+        displayName: "Remote Alpha",
+        enabled: true,
+        source: "remote",
+        contextWindowTokens: 128000,
+        maxOutputTokens: 16000,
+        supportsToolCalls: true,
+        supportsVision: false,
+        lastSeenAt: "2026-05-18T00:00:00.000Z",
+      },
+      {
+        id: "manual-model",
+        enabled: true,
+        source: "manual",
+        modelAlias: "local",
+        upstreamModelId: "provider-local-model",
+      },
+      {
+        id: "disabled-model",
+        enabled: false,
+        source: "remote",
+      },
+    ])
+  })
+
   test("deletes configurations and keeps a valid active snapshot", () => {
     const store = createMemoryAiSettingsStore()
     const anthropicConfig = store.saveConfiguration({
@@ -530,7 +619,7 @@ describe("AI settings store", () => {
 
     store.deleteConfiguration(anthropicConfig.id)
 
-    expect(withoutCredentialRefs(store.getConfigurations())).toEqual([
+    expect(legacyConfigurationShape(store.getConfigurations())).toEqual([
       {
         id: compatibleConfig.id,
         providerId: "openai-compatible",

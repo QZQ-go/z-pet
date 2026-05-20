@@ -879,6 +879,23 @@
   line-height: 1.35;
 }
 
+.pet-ai-config-model-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+}
+
+.pet-ai-config-model-badges span {
+  padding: 3px 7px;
+  border: 1px solid var(--pet-console-border);
+  border-radius: 999px;
+  background: var(--pet-console-surface);
+  color: var(--pet-console-muted);
+  font-size: 11px;
+  line-height: 1.25;
+}
+
 .pet-ai-config-model-item__actions {
   display: flex;
   justify-content: flex-end;

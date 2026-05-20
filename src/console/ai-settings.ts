@@ -9,6 +9,8 @@ import { listAiProviders } from "../ai/ai-provider-registry";
 import { resolveAiModelRoute } from "../ai/ai-model-routing";
 import type { AiApiFormat, AiModelRoute } from "../ai/ai-model-routing";
 import type {
+	AiConnectionModel,
+	AiConnectionModelSource,
 	AiSettingsConfiguration,
 	AiSettingsSnapshot,
 } from "../ai/ai-settings-store";
@@ -105,6 +107,70 @@ function getAiActionToolUnavailableNotice(route: Pick<AiModelRoute, "toolCalls">
 	return route.toolCalls
 		? ""
 		: "当前服务商 / 模型 / 请求格式不会触发桌宠表情或动作；聊天仍可正常使用。请切换到支持 AI 动作的请求格式或模型后再启用表情能力。";
+}
+
+function getAiConnectionModelMetadata(
+	models: readonly AiConnectionModel[],
+	modelId: string,
+): AiConnectionModel | null {
+	return models.find((model) => model.id === modelId) ?? null;
+}
+
+function formatAiConnectionModelSource(source: AiConnectionModelSource): string {
+	if (source === "recommended") {
+		return "推荐";
+	}
+	if (source === "remote") {
+		return "远端";
+	}
+	if (source === "manual") {
+		return "手动";
+	}
+	return "旧配置";
+}
+
+function formatAiConnectionModelCapabilityTags(
+	model: AiConnectionModel | null,
+	route: Pick<AiModelRoute, "toolCalls">,
+): string[] {
+	const tags = [route.toolCalls ? "动作可用" : "仅文本"];
+
+	if (model?.supportsToolCalls === true) {
+		tags.push("远端支持工具");
+	} else if (model?.supportsToolCalls === false) {
+		tags.push("远端未标工具");
+	}
+
+	if (model?.supportsVision === true) {
+		tags.push("视觉");
+	}
+
+	if (model?.contextWindowTokens) {
+		tags.push(`上下文 ${model.contextWindowTokens}`);
+	}
+
+	if (model?.maxOutputTokens) {
+		tags.push(`输出 ${model.maxOutputTokens}`);
+	}
+
+	return tags;
+}
+
+function renderAiConnectionModelBadges(
+	model: AiConnectionModel | null,
+	route: Pick<AiModelRoute, "toolCalls">,
+): string {
+	const badges = [
+		model ? formatAiConnectionModelSource(model.source) : "旧配置",
+		...formatAiConnectionModelCapabilityTags(model, route),
+		...(model?.lastSeenAt ? [`发现 ${model.lastSeenAt}`] : []),
+	];
+
+	return `
+		<div class="pet-ai-config-model-badges" data-ai-model-metadata>
+			${badges.map((badge) => `<span>${escapeHtml(badge)}</span>`).join("")}
+		</div>
+	`.trim();
 }
 
 type AiConfigurationCardGroup = {
@@ -336,12 +402,15 @@ function renderAiSettingsModelEditor({
 		.map((modelId) => {
 			const escapedModelId = escapeHtml(modelId);
 			const isDefault = modelId === aiSettings.modelId;
+			const model = getAiConnectionModelMetadata(aiSettings.models, modelId);
+			const route = resolveAiModelRoute(aiSettings.providerId, modelId, aiSettings.apiFormat);
 
 			return `
 				<li class="pet-ai-config-model-item" data-ai-model-list-item="${escapedModelId}">
 					<div>
-						<strong>${escapedModelId}</strong>
-						${isDefault ? "<span>默认模型</span>" : ""}
+						<strong>${escapeHtml(model?.displayName ?? modelId)}</strong>
+						<span>${escapedModelId}${isDefault ? " · 默认模型" : ""}</span>
+						${renderAiConnectionModelBadges(model, route)}
 					</div>
 					<div class="pet-ai-config-model-item__actions">
 						<button class="pet-console-button pet-console-button--ghost" type="button" data-ai-model-list-default="${escapedModelId}" ${isDefault ? "disabled" : ""}>设为默认</button>

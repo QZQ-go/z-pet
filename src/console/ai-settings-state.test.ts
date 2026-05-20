@@ -17,7 +17,9 @@ describe("console AI settings state", () => {
 			aiSettingsFormMode: "closed",
 			aiSettingsEditingConfigurationId: null,
 			aiConnectionDiagnostic: null,
+			aiModelDiscoveryResult: null,
 			isTestingAiConnection: false,
+			isDiscoveringAiModels: false,
 		});
 
 		const nextAiSettings = {
@@ -50,7 +52,9 @@ describe("console AI settings state", () => {
 			aiSettingsFormMode: "edit",
 			aiSettingsEditingConfigurationId: "configuration-1",
 			aiConnectionDiagnostic: diagnostic,
+			aiModelDiscoveryResult: null,
 			isTestingAiConnection: true,
+			isDiscoveringAiModels: false,
 		});
 
 		controller.setAiSettingsFormMode("add-model", "configuration-1");

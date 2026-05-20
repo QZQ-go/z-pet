@@ -1,11 +1,12 @@
 import type { AiConnectionDiagnostic } from "../ai/ai-connection-diagnostic";
 import type { AiModelDiscoveryResult } from "../ai/ai-model-discovery";
-import type { AiSettingsSnapshot } from "../ai/ai-settings-store";
+import type { AiConnectionModel, AiSettingsSnapshot } from "../ai/ai-settings-store";
 
 export type ConsoleAiSettingsFormMode = "closed" | "create" | "edit" | "add-model";
 
 export type ConsoleAiSettingsFormDraft = AiSettingsSnapshot & {
 	modelIds: string[];
+	models: AiConnectionModel[];
 };
 
 export interface ConsoleAiSettingsStateSnapshot {
@@ -38,16 +39,51 @@ export interface ConsoleAiSettingsStateController {
 export function createConsoleAiSettingsFormDraft(
 	aiSettings: AiSettingsSnapshot,
 	modelIds: readonly string[] = [aiSettings.modelId],
+	models: readonly AiConnectionModel[] = [],
 ): ConsoleAiSettingsFormDraft {
 	const uniqueModelIds = [aiSettings.modelId, ...modelIds]
 		.map((modelId) => modelId.trim())
 		.filter((modelId, index, allModelIds) => (
 			modelId.length > 0 && allModelIds.indexOf(modelId) === index
 		));
+	const uniqueModels: AiConnectionModel[] = [];
+	[...models, ...uniqueModelIds.map((modelId) => ({
+		id: modelId,
+		enabled: true,
+		source: "legacy" as const,
+	}))].forEach((model) => {
+		const modelId = model.id.trim();
+
+		if (!modelId) {
+			return;
+		}
+
+		const existingIndex = uniqueModels.findIndex((candidate) => candidate.id === modelId);
+		const nextModel = {
+			...model,
+			id: modelId,
+			enabled: model.enabled !== false,
+		};
+
+		if (existingIndex >= 0) {
+			uniqueModels[existingIndex] = {
+				...uniqueModels[existingIndex],
+				...nextModel,
+				enabled: uniqueModels[existingIndex].enabled || nextModel.enabled,
+				source: nextModel.source === "legacy" && uniqueModels[existingIndex].source !== "legacy"
+					? uniqueModels[existingIndex].source
+					: nextModel.source,
+			};
+			return;
+		}
+
+		uniqueModels.push(nextModel);
+	});
 
 	return {
 		...aiSettings,
 		modelIds: uniqueModelIds.length > 0 ? uniqueModelIds : [aiSettings.modelId],
+		models: uniqueModels,
 	};
 }
 

@@ -1242,6 +1242,7 @@ describe("ai-settings-panel", () => {
 				item.getAttribute("data-ai-model-list-item"),
 			),
 		).toEqual(["manual-model", "remote-alpha"]);
+		expect(root.querySelector("[data-ai-model-metadata]")?.textContent).toContain("远端");
 
 		root.querySelector<HTMLButtonElement>("[data-ai-configuration-save]")?.click();
 
@@ -1255,6 +1256,21 @@ describe("ai-settings-panel", () => {
 		);
 		expect(withoutCredentialRefs(aiSettingsStore.getConfigurations()[0])).toMatchObject({
 			modelIds: ["manual-model", "remote-alpha"],
+			models: [
+				{
+					id: "manual-model",
+					enabled: true,
+					source: "remote",
+					lastSeenAt: "2026-05-18T00:00:00.000Z",
+				},
+				{
+					id: "remote-alpha",
+					displayName: "Remote Alpha",
+					enabled: true,
+					source: "remote",
+					lastSeenAt: "2026-05-18T00:00:00.000Z",
+				},
+			],
 		});
 	});
 
