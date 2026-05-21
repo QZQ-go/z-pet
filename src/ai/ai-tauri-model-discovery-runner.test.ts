@@ -16,6 +16,7 @@ describe("Tauri AI model discovery runner", () => {
           providerId: "openai-compatible",
           baseURL: "https://api.example.com",
           apiFormat: "openai-chat-completions",
+          endpointPath: "GET /models",
           models: [
             { id: "local-model", source: "remote" },
           ],
@@ -29,8 +30,10 @@ describe("Tauri AI model discovery runner", () => {
       apiFormat: "openai-chat-completions",
       credentialRef: "ai-connection:local",
       baseURL: "https://api.example.com/v1",
+      modelDiscovery: { type: "openai-models", path: "/models" },
     })).resolves.toMatchObject({
       ok: true,
+      endpointPath: "GET /models",
       models: [{ id: "local-model", source: "remote" }],
     })
 
@@ -42,6 +45,7 @@ describe("Tauri AI model discovery runner", () => {
           apiFormat: "openai-chat-completions",
           credentialRef: "ai-connection:local",
           baseUrl: "https://api.example.com/v1",
+          modelDiscovery: { type: "openai-models", path: "/models" },
         },
       ],
     ])
@@ -58,11 +62,13 @@ describe("Tauri AI model discovery runner", () => {
     await expect(runner({
       providerId: "openai-compatible",
       baseURL: "https://api.example.com/v1?api_key=secret",
+      modelDiscovery: { type: "openai-models", path: "/models" },
     })).resolves.toEqual({
       ok: false,
       providerId: "openai-compatible",
       baseURL: "https://api.example.com",
       apiFormat: "openai-responses",
+      endpointPath: "GET /models",
       models: [],
       errorKind: "invalid-credential",
     })

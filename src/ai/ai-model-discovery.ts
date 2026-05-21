@@ -5,6 +5,11 @@ import type { AiTextStreamProviderId } from "./ai-provider-registry"
 
 export type AiDiscoveredModelSource = "remote"
 
+export type AiModelDiscoveryConfig =
+  | { type: "openai-models"; path?: "/models" | string }
+  | { type: "openrouter-models" }
+  | { type: "none"; reason?: string }
+
 export type AiDiscoveredModel = {
   id: string
   displayName?: string
@@ -20,6 +25,7 @@ export type AiModelDiscoveryRequest = {
   apiFormat?: AiApiFormat
   credentialRef?: AiCredentialRef
   baseURL?: string
+  modelDiscovery?: AiModelDiscoveryConfig
 }
 
 export type AiModelDiscoveryResult = {
@@ -27,6 +33,7 @@ export type AiModelDiscoveryResult = {
   providerId: AiTextStreamProviderId
   baseURL?: string
   apiFormat: AiApiFormat
+  endpointPath?: string
   models: AiDiscoveredModel[]
   lastSeenAt?: string
   statusCode?: number

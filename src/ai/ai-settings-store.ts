@@ -10,6 +10,7 @@ import {
   normalizeAiServiceBaseURL,
   type AiServicePresetId,
 } from "./ai-service-preset-catalog"
+import type { AiModelDiscoveryConfig } from "./ai-model-discovery"
 import type { AiApiFormat } from "./ai-model-routing"
 import {
   createAiConnectionCredentialRef,
@@ -29,6 +30,7 @@ export type AiSettingsSnapshot = {
   apiFormat?: AiApiFormat
   baseURL?: string
   credentialRef?: AiCredentialRef
+  modelDiscovery?: AiModelDiscoveryConfig
 }
 
 export type AiConnectionModelSource = "recommended" | "remote" | "manual" | "legacy"
@@ -114,6 +116,26 @@ function sanitizeAiApiFormat(providerId: AiTextStreamProviderId, value: unknown)
   }
 
   return getAiProvider(providerId).supportedApiFormats.includes(value) ? value : undefined
+}
+
+function sanitizeAiModelDiscoveryConfig(value: unknown): AiModelDiscoveryConfig | undefined {
+  const candidate = readRecord(value)
+
+  if (candidate.type === "openai-models") {
+    const path = readOptionalTrimmedString(candidate.path)
+    return path ? { type: "openai-models", path } : { type: "openai-models" }
+  }
+
+  if (candidate.type === "openrouter-models") {
+    return { type: "openrouter-models" }
+  }
+
+  if (candidate.type === "none") {
+    const reason = readOptionalTrimmedString(candidate.reason)
+    return reason ? { type: "none", reason } : { type: "none" }
+  }
+
+  return undefined
 }
 
 function sanitizeAiServicePresetId(
@@ -386,6 +408,11 @@ export function sanitizeAiSettingsSnapshot(value: unknown): AiSettingsSnapshot {
     snapshot.credentialRef = credentialRef
   }
 
+  const modelDiscovery = sanitizeAiModelDiscoveryConfig(candidate.modelDiscovery)
+  if (modelDiscovery) {
+    snapshot.modelDiscovery = modelDiscovery
+  }
+
   return snapshot
 }
 
@@ -646,6 +673,10 @@ function snapshotFromState(state: AiSettingsState): AiSettingsSnapshot {
 
   if (activeConfiguration.baseURL) {
     snapshot.baseURL = activeConfiguration.baseURL
+  }
+
+  if (activeConfiguration.modelDiscovery) {
+    snapshot.modelDiscovery = { ...activeConfiguration.modelDiscovery }
   }
 
   return snapshot

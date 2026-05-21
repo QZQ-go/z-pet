@@ -24,6 +24,7 @@ type TauriModelDiscoveryCommandArgs = {
   apiFormat?: AiModelDiscoveryRequest["apiFormat"]
   credentialRef?: AiModelDiscoveryRequest["credentialRef"]
   baseUrl?: string
+  modelDiscovery?: AiModelDiscoveryRequest["modelDiscovery"]
 }
 
 function isAiChatErrorKind(value: unknown): value is AiChatErrorKind {
@@ -47,6 +48,7 @@ function createTauriModelDiscoveryCommandArgs(
     apiFormat: request.apiFormat,
     credentialRef: request.credentialRef,
     baseUrl: request.baseURL,
+    modelDiscovery: request.modelDiscovery,
   }
 }
 
@@ -72,6 +74,9 @@ export function createTauriAiModelDiscoveryRunner(
         providerId: request.providerId,
         baseURL: redactAiConnectionBaseURL(request.baseURL),
         apiFormat: getAiConnectionApiFormat(request.providerId, "", request.apiFormat),
+        endpointPath: request.modelDiscovery?.type === "openai-models"
+          ? `GET ${request.modelDiscovery.path ?? "/models"}`
+          : undefined,
         models: [],
         errorKind: isAiChatErrorKind(error) ? error : "provider-unavailable",
       }

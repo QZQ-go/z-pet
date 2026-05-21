@@ -14,6 +14,7 @@ import type { AiCredentialStore } from "../ai/ai-credential-store";
 import type { AiModelDiscoveryResult } from "../ai/ai-model-discovery";
 import { listAiProviders } from "../ai/ai-provider-registry";
 import {
+	inferAiServicePresetId,
 	getAiServicePreset,
 	isAiServicePresetId,
 } from "../ai/ai-service-preset-catalog";
@@ -576,12 +577,34 @@ export function mountAiSettingsPanelInteractions({
 				apiFormatSelect,
 				baseUrlInput,
 			});
+			const discoveryRequest = {
+				...discoverySnapshot,
+				modelDiscovery: discoverySnapshot.modelDiscovery
+					?? getModelDiscoveryForSnapshot(discoverySnapshot),
+			};
+
+			if (discoveryRequest.modelDiscovery?.type === "none") {
+				setAiModelDiscoveryResult({
+					ok: false,
+					providerId: discoveryRequest.providerId,
+					baseURL: redactAiConnectionBaseURL(discoveryRequest.baseURL),
+					apiFormat: getAiConnectionApiFormat(
+						discoveryRequest.providerId,
+						discoveryRequest.modelId,
+						discoveryRequest.apiFormat,
+					),
+					models: [],
+					errorKind: "unsupported-capability",
+				});
+				syncMarkupPreservingDialogScroll();
+				return;
+			}
 
 			isDiscoveringAiModels = true;
 			setIsDiscoveringAiModels(true);
 			syncMarkupPreservingDialogScroll();
 
-			void aiModelDiscoverer(discoverySnapshot)
+			void aiModelDiscoverer(discoveryRequest)
 				.then((result) => {
 					setAiModelDiscoveryResult(result);
 					if (!result.ok) {
@@ -618,13 +641,16 @@ export function mountAiSettingsPanelInteractions({
 				.catch(() => {
 					const failedResult: AiModelDiscoveryResult = {
 						ok: false,
-						providerId: discoverySnapshot.providerId,
-						baseURL: redactAiConnectionBaseURL(discoverySnapshot.baseURL),
+						providerId: discoveryRequest.providerId,
+						baseURL: redactAiConnectionBaseURL(discoveryRequest.baseURL),
 						apiFormat: getAiConnectionApiFormat(
-							discoverySnapshot.providerId,
-							discoverySnapshot.modelId,
-							discoverySnapshot.apiFormat,
+							discoveryRequest.providerId,
+							discoveryRequest.modelId,
+							discoveryRequest.apiFormat,
 						),
+						endpointPath: discoveryRequest.modelDiscovery?.type === "openai-models"
+							? `GET ${discoveryRequest.modelDiscovery.path ?? "/models"}`
+							: undefined,
 						models: [],
 						errorKind: "provider-unavailable",
 					};
@@ -937,6 +963,22 @@ export function mountAiSettingsPanelInteractions({
 	});
 }
 
+function getModelDiscoveryForSnapshot(
+	snapshot: Pick<AiSettingsSnapshot, "providerId" | "servicePresetId" | "baseURL">,
+) {
+	const servicePresetId = snapshot.servicePresetId && isAiServicePresetId(snapshot.servicePresetId)
+		? snapshot.servicePresetId
+		: inferAiServicePresetId({
+				providerId: snapshot.providerId,
+				baseURL: snapshot.baseURL,
+			});
+	const servicePreset = getAiServicePreset(servicePresetId);
+
+	return servicePreset.providerId === snapshot.providerId
+		? servicePreset.modelDiscovery
+		: undefined;
+}
+
 function readConfigurationById({
 	aiSettingsStore,
 	configurationId,
@@ -972,6 +1014,10 @@ function createSnapshotFromConfiguration(
 
 	if (configuration.baseURL) {
 		snapshot.baseURL = configuration.baseURL;
+	}
+
+	if (configuration.modelDiscovery) {
+		snapshot.modelDiscovery = { ...configuration.modelDiscovery };
 	}
 
 	return snapshot;

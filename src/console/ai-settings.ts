@@ -419,6 +419,7 @@ function getServicePresetForSettings(
 
 function renderAiSettingsModelEditor({
 	aiSettings,
+	modelDiscovery,
 	aiModelOptions,
 	aiModelDiscoveryResult,
 	isDiscoveringAiModels,
@@ -426,6 +427,7 @@ function renderAiSettingsModelEditor({
 	modelHintCopy,
 }: {
 	aiSettings: ConsoleAiSettingsFormDraft;
+	modelDiscovery: ConsoleAiSettingsFormDraft["modelDiscovery"];
 	aiModelOptions: readonly string[];
 	aiModelDiscoveryResult: AiModelDiscoveryResult | null;
 	isDiscoveringAiModels: boolean;
@@ -479,6 +481,7 @@ function renderAiSettingsModelEditor({
 					modelIds,
 					currentModelId: aiSettings.modelId,
 					isDiscoveringAiModels,
+					modelDiscovery,
 				})}
 				<datalist id="${escapeHtml(modelOptionsListId)}">${modelOptions}</datalist>
 				<small>${escapeHtml(modelHintCopy)}</small>
@@ -502,20 +505,25 @@ function renderAiDiscoveredModelOptions({
 	modelIds,
 	currentModelId,
 	isDiscoveringAiModels,
+	modelDiscovery,
 }: {
 	aiModelDiscoveryResult: AiModelDiscoveryResult | null;
 	modelIds: readonly string[];
 	currentModelId: string;
 	isDiscoveringAiModels: boolean;
+	modelDiscovery: ConsoleAiSettingsFormDraft["modelDiscovery"];
 }): string {
 	const discoveredModels = aiModelDiscoveryResult?.ok
 		? aiModelDiscoveryResult.models
 		: [];
+	const discoveryUnsupported = modelDiscovery?.type === "none";
 	const discoverySummary = aiModelDiscoveryResult
 		? aiModelDiscoveryResult.ok
-			? `上次刷新：${aiModelDiscoveryResult.lastSeenAt ?? "刚刚"}，发现 ${discoveredModels.length} 个模型。`
-			: `刷新失败：${aiModelDiscoveryResult.errorKind ?? "unknown"}`
-		: "从当前连接拉取远端模型列表，已有模型和手动模型会保留。";
+			? `上次刷新：${aiModelDiscoveryResult.lastSeenAt ?? "刚刚"}，发现 ${discoveredModels.length} 个模型。${aiModelDiscoveryResult.endpointPath ? ` 请求 ${aiModelDiscoveryResult.endpointPath}` : ""}`
+			: `刷新失败：${aiModelDiscoveryResult.errorKind ?? "unknown"}${aiModelDiscoveryResult.endpointPath ? `，请求 ${aiModelDiscoveryResult.endpointPath}` : ""}`
+		: discoveryUnsupported
+			? (modelDiscovery.reason ?? "当前服务暂不支持自动刷新模型，请手动管理模型 ID。")
+			: `从当前连接拉取远端模型列表，已有模型和手动模型会保留。${modelDiscovery?.type === "openai-models" ? ` 请求 GET ${modelDiscovery.path ?? "/models"}` : ""}`;
 	const modelOptions = discoveredModels
 		.map((model) => {
 			const escapedModelId = escapeHtml(model.id);
@@ -538,7 +546,7 @@ function renderAiDiscoveredModelOptions({
 					<strong>远端模型</strong>
 					<small>${escapeHtml(discoverySummary)}</small>
 				</div>
-				<button class="pet-console-button pet-console-button--ghost" type="button" data-ai-model-discovery-refresh ${isDiscoveringAiModels ? "disabled" : ""}>${isDiscoveringAiModels ? "刷新中…" : "刷新模型"}</button>
+				<button class="pet-console-button pet-console-button--ghost" type="button" data-ai-model-discovery-refresh ${isDiscoveringAiModels || discoveryUnsupported ? "disabled" : ""}>${isDiscoveringAiModels ? "刷新中…" : discoveryUnsupported ? "手动管理" : "刷新模型"}</button>
 			</div>
 			${
 				modelOptions
@@ -601,6 +609,7 @@ function renderAiSettingsFormDialog({
 		(candidate) => candidate.id === aiSettings.providerId,
 	);
 	const servicePreset = getServicePresetForSettings(aiSettings);
+	const modelDiscovery = aiSettings.modelDiscovery ?? servicePreset.modelDiscovery;
 	const escapedModelId = escapeHtml(aiSettings.modelId);
 	const escapedServiceName = escapeHtml(
 		getAiServiceName(aiSettings.providerId, aiSettings.servicePresetId, aiSettings.serviceName),
@@ -649,6 +658,7 @@ function renderAiSettingsFormDialog({
 		: "";
 	const modelEditor = renderAiSettingsModelEditor({
 		aiSettings,
+		modelDiscovery,
 		aiModelOptions,
 		aiModelDiscoveryResult,
 		isDiscoveringAiModels,

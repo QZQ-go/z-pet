@@ -1,4 +1,5 @@
 import type { AiApiFormat } from "./ai-model-routing"
+import type { AiModelDiscoveryConfig } from "./ai-model-discovery"
 import type { AiTextStreamProviderId } from "./ai-provider-registry"
 
 export const AI_SERVICE_PRESET_IDS = [
@@ -11,11 +12,6 @@ export const AI_SERVICE_PRESET_IDS = [
 ] as const
 
 export type AiServicePresetId = (typeof AI_SERVICE_PRESET_IDS)[number]
-
-export type AiModelDiscoveryConfig =
-  | { type: "openai-models"; path?: "/models" }
-  | { type: "openrouter-models" }
-  | { type: "none"; reason?: string }
 
 export type AiServicePresetDescriptor = {
   id: AiServicePresetId

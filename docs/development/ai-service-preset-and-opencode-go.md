@@ -2,7 +2,7 @@
 
 > 类型：development task plan
 > 创建日期：2026-05-20
-> 状态：wave 1 done
+> 状态：wave 2 done
 > 触发背景：OpenCode Go 配置体验暴露出 provider、服务品牌、请求格式、模型发现和模型级协议混在一起的问题
 
 ## 背景
@@ -15,7 +15,7 @@
 - 同一个 OpenCode Go 服务下，不同模型可能走不同协议。例如大多数模型走 OpenAI chat completions，但 MiniMax 系列可能需要 Anthropic Messages 风格入口。
 - 当前 `apiFormat` 在连接级保存，默认假设同一条连接中的所有模型走同一个请求格式，这对聚合服务不够准确。
 
-这份文档指导本次开发拆分。2026-05-21 已完成波次 1，并同步回填 `docs/architecture/ai/ai-provider-integration.done.md`、`docs/architecture/ai/ai-provider-configuration.done.md` 和 `docs/product/AI桌宠聊天产品说明.md`。
+这份文档指导本次开发拆分。2026-05-21 已完成波次 1，并同步回填 `docs/architecture/ai/ai-provider-integration.done.md`、`docs/architecture/ai/ai-provider-configuration.done.md` 和 `docs/product/AI桌宠聊天产品说明.md`。2026-05-21 继续完成波次 2，模型发现策略已从服务预设传入前端 runner 与 Tauri 命令。
 
 ## 目标
 
@@ -226,7 +226,15 @@ OpenCode Go 的第一阶段策略可以是：
 
 ## 波次 2：模型发现策略显式化
 
-状态：planned。
+状态：done（2026-05-21）。
+
+落地记录：
+
+- `AiModelDiscoveryConfig` 提升到 `src/ai/ai-model-discovery.ts`，`AiModelDiscoveryRequest` / `AiModelDiscoveryResult` 增加 `modelDiscovery` 与 `endpointPath`。
+- 设置页刷新模型时从 service preset 补全发现策略；OpenCode Go / OpenAI-compatible 显式传 `{ type: "openai-models" }`，OpenRouter 显式传 `{ type: "openrouter-models" }`，Anthropic / Gemini 显示手动管理空态。
+- Tauri `ai_discover_models` 接收 `modelDiscovery`，根据策略拼接模型列表路径，并返回脱敏摘要如 `GET /models`；`none` 策略会在读取凭据前返回 `unsupported-capability`。
+- discovery path 只接受相对 path，拒绝完整 URL、控制字符、query 和 hash，避免把私有 endpoint 或 key 泄漏回 UI。
+- 远端刷新失败继续只更新刷新结果，不删除手动模型或已保存模型。
 
 目标：
 
@@ -251,6 +259,13 @@ OpenCode Go 的第一阶段策略可以是：
 - OpenCode Go / OpenAI-compatible / OpenRouter 的发现策略可被测试固定。
 - 不支持 discovery 的 provider 点击刷新时不应误导用户为 key 错误。
 - 远端刷新失败不删除手动模型或已保存模型。
+
+已验证：
+
+- `npx vitest run src/ai/ai-tauri-model-discovery-runner.test.ts src/ai/ai-settings-store.test.ts src/console/ai-settings-panel.test.ts`
+- `cargo test --manifest-path src-tauri/Cargo.toml model_discovery`
+- `cargo test --manifest-path src-tauri/Cargo.toml --lib`
+- `npm run build`
 
 ## 波次 3：模型级 apiFormat 覆盖
 

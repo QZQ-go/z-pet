@@ -299,6 +299,14 @@ pub(crate) struct AiDiscoveredModel {
     supports_vision: Option<bool>,
 }
 
+#[derive(Clone, Debug, Deserialize)]
+#[serde(tag = "type", rename_all = "kebab-case")]
+pub(crate) enum AiModelDiscoveryConfig {
+    OpenAiModels { path: Option<String> },
+    OpenrouterModels,
+    None { reason: Option<String> },
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct AiModelDiscoveryResult {
@@ -306,6 +314,7 @@ pub(crate) struct AiModelDiscoveryResult {
     provider_id: String,
     base_url: Option<String>,
     api_format: String,
+    endpoint_path: Option<String>,
     models: Vec<AiDiscoveredModel>,
     last_seen_at: Option<String>,
     status_code: Option<u16>,
@@ -770,6 +779,40 @@ fn resolve_ai_models_base_url(provider_id: &str, base_url: Option<String>) -> St
     }
 }
 
+fn default_ai_model_discovery_config(provider_id: &str) -> AiModelDiscoveryConfig {
+    match provider_id {
+        "openai" | "openai-compatible" => AiModelDiscoveryConfig::OpenAiModels { path: None },
+        "openrouter" => AiModelDiscoveryConfig::OpenrouterModels,
+        _ => AiModelDiscoveryConfig::None {
+            reason: Some("Model discovery is not supported for this provider".to_string()),
+        },
+    }
+}
+
+fn normalize_ai_model_discovery_path(path: Option<String>) -> Result<String, String> {
+    let normalized = path
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .unwrap_or("/models");
+
+    if normalized.chars().any(char::is_control)
+        || normalized.contains("://")
+        || normalized.starts_with("//")
+        || normalized.contains('?')
+        || normalized.contains('#')
+    {
+        return Err("unsupported-capability".to_string());
+    }
+
+    let path = format!("/{}", normalized.trim_matches('/'));
+    if path == "/" {
+        return Ok("/models".to_string());
+    }
+
+    Ok(path)
+}
+
 fn redact_native_ai_base_url(provider_id: &str, base_url: Option<String>) -> Option<String> {
     if provider_id == "openai" {
         redact_url_origin("https://api.openai.com/v1")
@@ -1035,6 +1078,7 @@ pub(crate) async fn ai_discover_models(
     api_format: Option<String>,
     credential_ref: Option<String>,
     base_url: Option<String>,
+    model_discovery: Option<AiModelDiscoveryConfig>,
 ) -> Result<AiModelDiscoveryResult, String> {
     let (provider_id, api_format, base_url) =
         normalize_legacy_ai_provider_input(provider_id, api_format, base_url);
@@ -1042,13 +1086,34 @@ pub(crate) async fn ai_discover_models(
     let api_format = resolve_native_ai_api_format(&provider_id, api_format);
     let redacted_base_url = redact_native_ai_base_url(&provider_id, base_url.clone());
 
-    if provider_id != "openai" && provider_id != "openai-compatible" && provider_id != "openrouter"
-    {
+    let model_discovery =
+        model_discovery.unwrap_or_else(|| default_ai_model_discovery_config(&provider_id));
+    let discovery_path = match model_discovery {
+        AiModelDiscoveryConfig::OpenAiModels { path } => normalize_ai_model_discovery_path(path)?,
+        AiModelDiscoveryConfig::OpenrouterModels => "/models".to_string(),
+        AiModelDiscoveryConfig::None { reason } => {
+            let _ = reason;
+            return Ok(AiModelDiscoveryResult {
+                ok: false,
+                provider_id,
+                base_url: redacted_base_url,
+                api_format,
+                endpoint_path: None,
+                models: Vec::new(),
+                last_seen_at: None,
+                status_code: None,
+                error_kind: Some("unsupported-capability".to_string()),
+            });
+        }
+    };
+
+    if provider_id != "openai" && provider_id != "openai-compatible" && provider_id != "openrouter" {
         return Ok(AiModelDiscoveryResult {
             ok: false,
             provider_id,
             base_url: redacted_base_url,
             api_format,
+            endpoint_path: Some(format!("GET {}", discovery_path)),
             models: Vec::new(),
             last_seen_at: None,
             status_code: None,
@@ -1066,6 +1131,7 @@ pub(crate) async fn ai_discover_models(
             provider_id,
             base_url: redacted_base_url,
             api_format,
+            endpoint_path: Some(format!("GET {}", discovery_path)),
             models: Vec::new(),
             last_seen_at: None,
             status_code: None,
@@ -1073,7 +1139,7 @@ pub(crate) async fn ai_discover_models(
         });
     };
 
-    Ok(discover_openai_models(api_key, provider_id, api_format, base_url).await)
+    Ok(discover_openai_models(api_key, provider_id, api_format, base_url, discovery_path).await)
 }
 
 async fn discover_openai_models(
@@ -1081,9 +1147,11 @@ async fn discover_openai_models(
     provider_id: String,
     api_format: String,
     base_url: Option<String>,
+    discovery_path: String,
 ) -> AiModelDiscoveryResult {
     let normalized_base_url = resolve_ai_models_base_url(&provider_id, base_url);
     let redacted_base_url = redact_url_origin(&normalized_base_url);
+    let endpoint_path = Some(format!("GET {}", discovery_path));
     let client = match reqwest::Client::builder()
         .user_agent(AI_HTTP_USER_AGENT)
         .timeout(AI_CONNECTION_TEST_TIMEOUT)
@@ -1096,6 +1164,7 @@ async fn discover_openai_models(
                 provider_id,
                 base_url: redacted_base_url,
                 api_format,
+                endpoint_path,
                 models: Vec::new(),
                 last_seen_at: None,
                 status_code: None,
@@ -1104,7 +1173,7 @@ async fn discover_openai_models(
         }
     };
     let response = match client
-        .get(format!("{}/models", normalized_base_url))
+        .get(format!("{}{}", normalized_base_url, discovery_path))
         .bearer_auth(api_key)
         .send()
         .await
@@ -1116,6 +1185,7 @@ async fn discover_openai_models(
                 provider_id,
                 base_url: redacted_base_url,
                 api_format,
+                endpoint_path,
                 models: Vec::new(),
                 last_seen_at: None,
                 status_code: None,
@@ -1134,6 +1204,7 @@ async fn discover_openai_models(
             provider_id,
             base_url: redacted_base_url,
             api_format,
+            endpoint_path,
             models: Vec::new(),
             last_seen_at: None,
             status_code,
@@ -1148,6 +1219,7 @@ async fn discover_openai_models(
         provider_id,
         base_url: redacted_base_url,
         api_format,
+        endpoint_path,
         models,
         last_seen_at: Some(current_timestamp_string()),
         status_code,
@@ -2841,6 +2913,30 @@ mod tests {
     }
 
     #[test]
+    fn ai_model_discovery_path_normalizes_relative_paths_and_rejects_urls() {
+        assert_eq!(
+            normalize_ai_model_discovery_path(Some("models".to_string())).unwrap(),
+            "/models"
+        );
+        assert_eq!(
+            normalize_ai_model_discovery_path(Some("/models/".to_string())).unwrap(),
+            "/models"
+        );
+        assert_eq!(
+            normalize_ai_model_discovery_path(Some("/v1/models".to_string())).unwrap(),
+            "/v1/models"
+        );
+        assert_eq!(
+            normalize_ai_model_discovery_path(Some("https://api.example.com/models".to_string())),
+            Err("unsupported-capability".to_string())
+        );
+        assert_eq!(
+            normalize_ai_model_discovery_path(Some("/models?api_key=secret".to_string())),
+            Err("unsupported-capability".to_string())
+        );
+    }
+
+    #[test]
     fn openai_model_discovery_strips_copied_chat_completions_endpoint() {
         let listener = TcpListener::bind("127.0.0.1:0").expect("test server should bind");
         let base_url = format!(
@@ -2864,13 +2960,68 @@ mod tests {
             "openai-compatible".to_string(),
             "openai-chat-completions".to_string(),
             Some(base_url),
+            "/models".to_string(),
         ));
 
         assert!(result.ok);
         assert_eq!(result.models[0].id, "deepseek-v4-flash");
+        assert_eq!(result.endpoint_path.as_deref(), Some("GET /models"));
         let request = request_receiver.recv().expect("request should be captured");
         assert_eq!(request.path, "/v1/models");
         server.join().expect("test server should finish");
+    }
+
+    #[test]
+    fn openai_model_discovery_uses_explicit_strategy_path() {
+        let listener = TcpListener::bind("127.0.0.1:0").expect("test server should bind");
+        let base_url = format!(
+            "http://{}/v1/chat/completions",
+            listener
+                .local_addr()
+                .expect("test server address should resolve")
+        );
+        let (request_sender, request_receiver) = mpsc::channel();
+        let server = thread::spawn(move || {
+            respond_to_get_request(
+                &listener,
+                200,
+                r#"{"data":[{"id":"custom-model"}]}"#,
+                &request_sender,
+            );
+        });
+
+        let result = tauri::async_runtime::block_on(discover_openai_models(
+            "test-key".to_string(),
+            "openai-compatible".to_string(),
+            "openai-chat-completions".to_string(),
+            Some(base_url),
+            "/catalog/models".to_string(),
+        ));
+
+        assert!(result.ok);
+        assert_eq!(result.endpoint_path.as_deref(), Some("GET /catalog/models"));
+        let request = request_receiver.recv().expect("request should be captured");
+        assert_eq!(request.path, "/v1/catalog/models");
+        server.join().expect("test server should finish");
+    }
+
+    #[test]
+    fn unsupported_model_discovery_strategy_returns_before_credentials() {
+        let result = tauri::async_runtime::block_on(ai_discover_models(
+            "anthropic".to_string(),
+            Some("anthropic-messages".to_string()),
+            Some("ai-connection:missing".to_string()),
+            Some("https://api.anthropic.com/v1".to_string()),
+            Some(AiModelDiscoveryConfig::None {
+                reason: Some("manual".to_string()),
+            }),
+        ))
+        .expect("discovery command should return a result");
+
+        assert!(!result.ok);
+        assert_eq!(result.error_kind, Some("unsupported-capability".to_string()));
+        assert_eq!(result.status_code, None);
+        assert_eq!(result.endpoint_path, None);
     }
 
     #[test]

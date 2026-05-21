@@ -1247,6 +1247,7 @@ describe("ai-settings-panel", () => {
 				modelId: "manual-model",
 				apiFormat: "openai-responses",
 				baseURL: "https://api.example.com/v1",
+				modelDiscovery: { type: "openai-models" },
 			}),
 		]);
 		expect(
@@ -1284,6 +1285,102 @@ describe("ai-settings-panel", () => {
 				},
 			],
 		});
+	});
+
+	it("passes the OpenCode Go model discovery strategy when refreshing remote models", async () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		const calls: unknown[] = [];
+		const aiSettingsStore = createMemoryAiSettingsStore({
+			providerId: "openai-compatible",
+			servicePresetId: "opencode-go",
+			modelId: "deepseek-v4-flash",
+			apiFormat: "openai-chat-completions",
+			baseURL: "https://opencode.ai/zen/go/v1",
+		});
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+			aiSettingsStore,
+			aiModelDiscoverer(input) {
+				calls.push(input);
+				return Promise.resolve({
+					ok: true,
+					providerId: input.providerId,
+					baseURL: "https://opencode.ai",
+					apiFormat: "openai-chat-completions",
+					endpointPath: "GET /models",
+					models: [{ id: "glm-5", source: "remote" }],
+					lastSeenAt: "2026-05-18T00:00:00.000Z",
+					statusCode: 200,
+				});
+			},
+		});
+
+		openAiPanel(root);
+		root.querySelector<HTMLButtonElement>("[data-ai-configuration-add-model]")?.click();
+		root.querySelector<HTMLButtonElement>("[data-ai-model-discovery-refresh]")?.click();
+
+		await vi.waitFor(() => {
+			expect(root.querySelector("[data-ai-model-discovery]")?.textContent).toContain(
+				"请求 GET /models",
+			);
+		});
+
+		expect(withoutCredentialRefs(calls)).toEqual([
+			expect.objectContaining({
+				providerId: "openai-compatible",
+				servicePresetId: "opencode-go",
+				modelId: "deepseek-v4-flash",
+				apiFormat: "openai-chat-completions",
+				baseURL: "https://opencode.ai/zen/go/v1",
+				modelDiscovery: { type: "openai-models" },
+			}),
+		]);
+	});
+
+	it("shows manual model management for services without model discovery", () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		const calls: unknown[] = [];
+		const aiSettingsStore = createMemoryAiSettingsStore({
+			providerId: "anthropic",
+			servicePresetId: "anthropic",
+			modelId: "claude-sonnet-4-5",
+			apiFormat: "anthropic-messages",
+			baseURL: "https://api.anthropic.com/v1",
+		});
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+			aiSettingsStore,
+			aiModelDiscoverer(input) {
+				calls.push(input);
+				return Promise.resolve({
+					ok: true,
+					providerId: input.providerId,
+					apiFormat: "anthropic-messages",
+					models: [],
+				});
+			},
+		});
+
+		openAiPanel(root);
+		root.querySelector<HTMLButtonElement>("[data-ai-configuration-add-model]")?.click();
+
+		const refreshAction = root.querySelector<HTMLButtonElement>(
+			"[data-ai-model-discovery-refresh]",
+		);
+		expect(refreshAction?.disabled).toBe(true);
+		expect(refreshAction?.textContent).toContain("手动管理");
+		expect(root.querySelector("[data-ai-model-discovery]")?.textContent).toContain(
+			"Anthropic models are managed manually for now.",
+		);
+
+		refreshAction?.click();
+		expect(calls).toEqual([]);
 	});
 
 	it("preserves the AI configuration dialog scroll position when toggling model checkboxes", async () => {
