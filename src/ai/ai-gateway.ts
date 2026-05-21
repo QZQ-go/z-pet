@@ -13,7 +13,7 @@ import {
 import type { AiCredentialResult } from "./ai-credential-boundary"
 import type { AiCredentialRef } from "./ai-credential-store"
 import { resolveAiModelRoute } from "./ai-model-routing"
-import type { AiApiFormat } from "./ai-model-routing"
+import type { AiApiFormat, AiModelRouteModelMetadata } from "./ai-model-routing"
 import type { AiTextStreamProviderId } from "./ai-provider-registry"
 
 export type AiTextOnlyChatMessage = {
@@ -25,6 +25,7 @@ export type AiTextStreamRequest = {
   providerId: AiTextStreamProviderId
   modelId: string
   apiFormat?: AiApiFormat
+  model?: AiModelRouteModelMetadata | null
   credentialRef?: AiCredentialRef
   apiKey?: string
   baseURL?: string
@@ -224,6 +225,7 @@ export type StreamAiTextChatInput = {
   providerId: AiTextStreamProviderId
   modelId: string
   apiFormat?: AiApiFormat
+  model?: AiModelRouteModelMetadata | null
   baseURL?: string
   credentialRef?: AiCredentialRef
   credential: AiCredentialResult
@@ -243,7 +245,12 @@ export async function* streamAiTextChat(
   })
 
   const isNativeOpenAiCompatibleCredentialBoundary =
-    runTextStream.usesNativeCredentialBoundary && resolveAiModelRoute(input.providerId, input.modelId, input.apiFormat).usesNativeCredentialBoundary
+    runTextStream.usesNativeCredentialBoundary && resolveAiModelRoute({
+      providerId: input.providerId,
+      modelId: input.modelId,
+      apiFormat: input.apiFormat,
+      model: input.model,
+    }).usesNativeCredentialBoundary
 
   if (input.credential.status === "missing" && !isNativeOpenAiCompatibleCredentialBoundary) {
     yield createChatFailedEvent({
@@ -258,6 +265,7 @@ export async function* streamAiTextChat(
       providerId: input.providerId,
       modelId: input.modelId,
       apiFormat: input.apiFormat,
+      model: input.model,
       credentialRef: input.credentialRef,
       baseURL: input.baseURL,
       messages: input.messages,

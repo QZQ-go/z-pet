@@ -585,13 +585,14 @@ describe("AI settings store", () => {
           supportsVision: false,
           lastSeenAt: "2026-05-18T00:00:00.000Z",
         },
-        {
-          id: "manual-model",
-          enabled: true,
-          source: "manual",
-          modelAlias: "local",
-          upstreamModelId: "provider-local-model",
-        },
+      {
+        id: "manual-model",
+        enabled: true,
+        source: "manual",
+        apiFormat: "anthropic-messages",
+        modelAlias: "local",
+        upstreamModelId: "provider-local-model",
+      },
         {
           id: "disabled-model",
           enabled: false,
@@ -613,19 +614,59 @@ describe("AI settings store", () => {
         supportsVision: false,
         lastSeenAt: "2026-05-18T00:00:00.000Z",
       },
-      {
-        id: "manual-model",
-        enabled: true,
-        source: "manual",
-        modelAlias: "local",
-        upstreamModelId: "provider-local-model",
-      },
+        {
+          id: "manual-model",
+          enabled: true,
+          source: "manual",
+          apiFormat: "anthropic-messages",
+          modelAlias: "local",
+          upstreamModelId: "provider-local-model",
+        },
       {
         id: "disabled-model",
         enabled: false,
         source: "remote",
       },
     ])
+  })
+
+  test("preserves model-level API format overrides in active snapshots", () => {
+    const store = createMemoryAiSettingsStore()
+    const configuration = store.saveConfiguration({
+      providerId: "openai-compatible",
+      servicePresetId: "opencode-go",
+      serviceName: "OpenCode Go",
+      modelId: "minimax-m2.7",
+      apiFormat: "openai-chat-completions",
+      baseURL: "https://opencode.ai/zen/go/v1",
+      models: [
+        {
+          id: "deepseek-v4-flash",
+          enabled: true,
+          source: "recommended",
+        },
+        {
+          id: "minimax-m2.7",
+          enabled: true,
+          source: "manual",
+          apiFormat: "anthropic-messages",
+        },
+      ],
+    })
+
+    expect(configuration.models).toContainEqual({
+      id: "minimax-m2.7",
+      enabled: true,
+      source: "manual",
+      apiFormat: "anthropic-messages",
+    })
+    expect(withoutCredentialRefs(store.getSnapshot())).toMatchObject({
+      providerId: "openai-compatible",
+      servicePresetId: "opencode-go",
+      modelId: "minimax-m2.7",
+      apiFormat: "openai-chat-completions",
+      baseURL: "https://opencode.ai/zen/go/v1",
+    })
   })
 
   test("deletes configurations and keeps a valid active snapshot", () => {

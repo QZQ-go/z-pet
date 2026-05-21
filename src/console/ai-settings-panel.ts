@@ -11,7 +11,11 @@ import {
 	redactAiConnectionBaseURL,
 } from "../ai/ai-connection-diagnostic";
 import type { AiCredentialStore } from "../ai/ai-credential-store";
-import type { AiModelDiscoveryResult } from "../ai/ai-model-discovery";
+import type { AiApiFormat } from "../ai/ai-model-routing";
+import {
+	formatSafeAiModelDiscoveryEndpointPath,
+	type AiModelDiscoveryResult,
+} from "../ai/ai-model-discovery";
 import { listAiProviders } from "../ai/ai-provider-registry";
 import {
 	inferAiServicePresetId,
@@ -92,6 +96,14 @@ function readAiSettingsFormDraft({
 	});
 
 	return createConsoleAiSettingsFormDraft(snapshot, modelItems, modelMetadata);
+}
+
+function isAiApiFormat(value: string): value is AiApiFormat {
+	return value === "openai-responses"
+		|| value === "openai-chat-completions"
+		|| value === "anthropic-messages"
+		|| value === "gemini-generate-content"
+		|| value === "ai-sdk-adapter-fallback";
 }
 
 export function mountAiSettingsPanelInteractions({
@@ -206,6 +218,9 @@ export function mountAiSettingsPanelInteractions({
 	const modelRemoveActions = Array.from(
 		root.querySelectorAll<HTMLButtonElement>("[data-ai-model-list-remove]"),
 	);
+	const modelApiFormatActions = Array.from(
+		root.querySelectorAll<HTMLSelectElement>("[data-ai-model-list-api-format]"),
+	);
 	const deleteConfigurationActions = Array.from(
 		root.querySelectorAll<HTMLButtonElement>("[data-ai-configuration-delete]"),
 	);
@@ -287,6 +302,20 @@ export function mountAiSettingsPanelInteractions({
 		));
 	};
 
+	const updateModelApiFormat = (modelId: string, apiFormat: string): void => {
+		const trimmedModelId = modelId.trim();
+
+		if (!trimmedModelId) {
+			return;
+		}
+
+		ensureModelMetadata(trimmedModelId, {
+			enabled: true,
+			source: "manual",
+			apiFormat: isAiApiFormat(apiFormat) ? apiFormat : undefined,
+		});
+	};
+
 	const addDraftModels = (rawValue: string): boolean => {
 		const incomingModelIds = parseAiModelListInput(rawValue);
 
@@ -310,7 +339,11 @@ export function mountAiSettingsPanelInteractions({
 		return modelItems.length !== previousModelCount;
 	};
 
-	const syncRecommendedModel = (modelId: string, checked: boolean): boolean => {
+	const syncSelectedModel = (
+		modelId: string,
+		checked: boolean,
+		source: AiConnectionModel["source"],
+	): boolean => {
 		if (!modelInput || !modelId) {
 			return false;
 		}
@@ -319,7 +352,7 @@ export function mountAiSettingsPanelInteractions({
 			if (!modelItems.includes(modelId)) {
 				modelItems.push(modelId);
 			}
-			ensureModelMetadata(modelId, { source: "recommended", enabled: true });
+			ensureModelMetadata(modelId, { source, enabled: true });
 
 			if (!modelInput.value.trim()) {
 				modelInput.value = modelId;
@@ -538,7 +571,7 @@ export function mountAiSettingsPanelInteractions({
 
 		recommendedModelActions.forEach((action) => {
 			action.addEventListener("change", () => {
-				const changed = syncRecommendedModel(action.value, action.checked);
+				const changed = syncSelectedModel(action.value, action.checked, "recommended");
 
 				if (!changed) {
 					action.checked = modelItems.includes(action.value);
@@ -551,7 +584,7 @@ export function mountAiSettingsPanelInteractions({
 
 		discoveredModelActions.forEach((action) => {
 			action.addEventListener("change", () => {
-				const changed = syncRecommendedModel(action.value, action.checked);
+				const changed = syncSelectedModel(action.value, action.checked, "remote");
 
 				if (!changed) {
 					action.checked = modelItems.includes(action.value);
@@ -612,11 +645,13 @@ export function mountAiSettingsPanelInteractions({
 					}
 
 					const previousModelCount = modelItems.length;
+					let updatedModelMetadata = false;
 					result.models.forEach((model) => {
 						if (model.id && !modelItems.includes(model.id)) {
 							modelItems.push(model.id);
 						}
 						if (model.id) {
+							updatedModelMetadata = true;
 							ensureModelMetadata(model.id, {
 								displayName: model.displayName,
 								enabled: true,
@@ -634,7 +669,7 @@ export function mountAiSettingsPanelInteractions({
 						modelInput.value = modelItems[0] ?? "";
 					}
 
-					if (modelItems.length !== previousModelCount) {
+					if (updatedModelMetadata || modelItems.length !== previousModelCount) {
 						updateFormDraft();
 					}
 				})
@@ -648,9 +683,7 @@ export function mountAiSettingsPanelInteractions({
 							discoveryRequest.modelId,
 							discoveryRequest.apiFormat,
 						),
-						endpointPath: discoveryRequest.modelDiscovery?.type === "openai-models"
-							? `GET ${discoveryRequest.modelDiscovery.path ?? "/models"}`
-							: undefined,
+						endpointPath: formatSafeAiModelDiscoveryEndpointPath(discoveryRequest.modelDiscovery),
 						models: [],
 						errorKind: "provider-unavailable",
 					};
@@ -724,6 +757,20 @@ export function mountAiSettingsPanelInteractions({
 					modelInput.value = modelItems[0] ?? "";
 				}
 
+				updateFormDraft();
+				syncMarkupPreservingDialogScroll();
+			});
+		});
+
+		modelApiFormatActions.forEach((action) => {
+			action.addEventListener("change", () => {
+				const modelId = action.dataset.aiModelListApiFormat;
+
+				if (!modelId) {
+					return;
+				}
+
+				updateModelApiFormat(modelId, action.value);
 				updateFormDraft();
 				syncMarkupPreservingDialogScroll();
 			});
@@ -922,6 +969,7 @@ export function mountAiSettingsPanelInteractions({
 				modelId: configuration.modelId,
 				apiFormat: configuration.apiFormat,
 				credentialRef: configuration.credentialRef,
+				models: configuration.models,
 			};
 
 			if (configuration.baseURL) {
@@ -942,11 +990,13 @@ export function mountAiSettingsPanelInteractions({
 							configuration.providerId,
 							configuration.modelId,
 							configuration.apiFormat,
+							getAiConnectionModelMetadata(configuration, configuration.modelId),
 						),
 						endpointKind: getAiConnectionEndpointKind(
 							configuration.providerId,
 							configuration.modelId,
 							configuration.apiFormat,
+							getAiConnectionModelMetadata(configuration, configuration.modelId),
 						),
 						credentialSource: "missing",
 						errorKind: "provider-unavailable",
@@ -1021,6 +1071,13 @@ function createSnapshotFromConfiguration(
 	}
 
 	return snapshot;
+}
+
+function getAiConnectionModelMetadata(
+	configuration: AiSettingsConfiguration,
+	modelId: string,
+): AiConnectionModel | null {
+	return configuration.models.find((model) => model.id === modelId) ?? null;
 }
 
 function createDraftFromConfiguration(

@@ -136,7 +136,15 @@ function resolveDefaultRouteCapability(options: MountDefaultPetChatAppOptions): 
 
 	if (options.aiSettingsStore) {
 		const aiSettings = resolveDefaultAiSettingsSnapshot(options);
-		const route = resolveAiModelRoute(aiSettings.providerId, aiSettings.modelId, aiSettings.apiFormat);
+		const activeConfiguration = options.aiSettingsStore
+			.getConfigurations()
+			.find((configuration) => configuration.id === options.aiSettingsStore?.getActiveConfigurationId());
+		const route = resolveAiModelRoute({
+			providerId: aiSettings.providerId,
+			modelId: aiSettings.modelId,
+			apiFormat: aiSettings.apiFormat,
+			model: activeConfiguration?.models.find((model) => model.id === aiSettings.modelId) ?? null,
+		});
 
 		return route.toolCalls ? "pet-actions" : "text-only";
 	}
@@ -161,13 +169,27 @@ export async function mountDefaultPetChatApp(
 		options.chatHistoryStore ?? createDefaultChatHistoryStore();
 	const aiSettingsStore = resolveDefaultAiSettingsStore(options);
 	const aiSettings = aiSettingsStore?.getSnapshot() ?? resolveDefaultAiSettingsSnapshot(options);
+	const activeConfiguration = aiSettingsStore
+		?.getConfigurations()
+		.find((configuration) => configuration.id === aiSettingsStore.getActiveConfigurationId());
 	const routeCapability = resolveDefaultRouteCapability(options);
 	const companionIdentity = resolveDefaultCompanionIdentity(options);
 
 	try {
-		const respond = await createResponder(aiSettings);
+		const respond = await createResponder({
+			...aiSettings,
+			models: activeConfiguration?.models,
+		});
 		const dynamicCreateResponder: PetChatResponderFactory | undefined = aiSettingsStore
-			? (nextAiSettings) => createResponder(nextAiSettings)
+			? (nextAiSettings) => {
+					const nextConfiguration = aiSettingsStore
+						.getConfigurations()
+						.find((configuration) => configuration.id === aiSettingsStore.getActiveConfigurationId());
+					return createResponder({
+						...nextAiSettings,
+						models: nextConfiguration?.models,
+					});
+				}
 			: undefined;
 
 		mountPetChatApp(root, {

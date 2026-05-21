@@ -30,7 +30,7 @@
 
 ## 默认 Provider 与 OpenAI-compatible 配置
 
-当前默认聊天连接使用 OpenAI 官方 provider，默认模型是 `gpt-4o-mini`。Provider catalog 仍只表达底层 provider preset：`openai`、`anthropic`、`gemini`、`openrouter` 和 `openai-compatible`。OpenCode Go 不作为 provider id；它作为用户可见的 service preset 映射到 `openai-compatible + https://opencode.ai/zen/go/v1 + openai-chat-completions`。自定义兼容服务继续走 `custom-openai-compatible` service preset，允许高级用户手动填写任意兼容 endpoint。`resolveAiModelRoute` 会把 `openai-compatible` 的默认路线解析为 `apiFormat: openai-responses`，显式选择 `openai-chat-completions` 时走通用 chat-completions 路线。
+当前默认聊天连接使用 OpenAI 官方 provider，默认模型是 `gpt-4o-mini`。Provider catalog 仍只表达底层 provider preset：`openai`、`anthropic`、`gemini`、`openrouter` 和 `openai-compatible`。OpenCode Go 不作为 provider id；它作为用户可见的 service preset 映射到 `openai-compatible + https://opencode.ai/zen/go/v1 + openai-chat-completions`。自定义兼容服务继续走 `custom-openai-compatible` service preset，允许高级用户手动填写任意兼容 endpoint。`resolveAiModelRoute` 会把 `openai-compatible` 的默认路线解析为 `apiFormat: openai-responses`，显式选择 `openai-chat-completions` 时走通用 chat-completions 路线；连接内单个模型也可以通过 `AiConnectionModel.apiFormat` 覆盖连接默认，例如 OpenCode Go 下的 `minimax-m2.7` 可走 `anthropic-messages`，而 `deepseek-v4-flash` 继续继承 `openai-chat-completions`。
 
 凭据仍走 `AI Credential Boundary`：默认 Tauri 原生聊天路径优先从本机 `~/.zpet/credentials.json` 读取用户在应用内保存的凭据。OpenCode 本机配置文件和 auth store 不作为 z-pet 运行时依赖；OpenCode Go service preset 只提供 z-pet 自己保存的默认 base URL、请求格式和模型推荐。
 
@@ -101,7 +101,7 @@ OpenAI-compatible endpoint 应作为通用 provider 分类进入 registry；WeCo
 
 桌宠聊天第一阶段以 text streaming 为基础能力；OpenAI Responses、OpenAI-compatible chat-completions、Anthropic Messages 和 Gemini GenerateContent 的低风险动作建议 tool calling 已作为受控切片启用。Provider-level metadata 只能表达 provider 默认路线的大致能力；用户可见的动作能力必须以 `resolveAiModelRoute(...).toolCalls` 为准，因为同一个 provider 可能同时提供 native tools 路线和 `ai-sdk-adapter-fallback` 仅文本路线。
 
-当前模型发现已经作为连接级能力进入 provider integration 边界：`src/ai/ai-tauri-model-discovery-runner.ts` 调用 Tauri `ai_discover_models` command，Rust 侧在 `src-tauri/src/commands/ai.rs` 使用当前连接的 provider、base URL、`apiFormat` 和 credential ref 发起最小 `/models` 请求。第一阶段支持 OpenAI、OpenAI-compatible 和 OpenRouter；Anthropic 与 Gemini 仍依赖内置推荐与手动模型，后续按各自 API 能力补齐。Discovery 输出统一的 `AiDiscoveredModel[]`，只包含模型 ID、展示名和少量脱敏能力字段，不把 provider 原始响应、Authorization header 或包含 key 的 URL 返回给 UI。设置层会把这些脱敏字段合并进连接级 `AiConnectionModel[]` metadata，同时继续保留 `modelIds` 作为兼容模型 ID 列表；远端 `supportsToolCalls` / `supportsVision` 只表达发现结果，不能覆盖 route-level 动作能力判定。
+当前模型发现已经作为连接级能力进入 provider integration 边界：`src/ai/ai-tauri-model-discovery-runner.ts` 调用 Tauri `ai_discover_models` command，Rust 侧在 `src-tauri/src/commands/ai.rs` 使用当前连接的 provider、base URL、`apiFormat` 和 credential ref 发起最小 `/models` 请求。第一阶段支持 OpenAI、OpenAI-compatible 和 OpenRouter；Anthropic 与 Gemini 仍依赖内置推荐与手动模型，后续按各自 API 能力补齐。Discovery 输出统一的 `AiDiscoveredModel[]`，只包含模型 ID、展示名和少量脱敏能力字段，不把 provider 原始响应、Authorization header 或包含 key 的 URL 返回给 UI。设置层会把这些脱敏字段合并进连接级 `AiConnectionModel[]` metadata，同时继续保留 `modelIds` 作为兼容模型 ID 列表；远端 `supportsToolCalls` / `supportsVision` 只表达发现结果，不能覆盖 route-level 动作能力判定。`AiConnectionModel.apiFormat` 是用户手动维护的运行路线覆盖，远端刷新不能删除或静默覆盖该字段。
 
 ### Provider Adapter
 
@@ -121,7 +121,7 @@ OpenAI-compatible endpoint 应作为通用 provider 分类进入 registry；WeCo
 
 - `openai-responses`：OpenAI-compatible Responses 路线，Tauri native command 请求 `/v1/responses`
 - `openai-chat-completions`：OpenAI-compatible `chat/completions` 路线，Tauri native command 请求 `/chat/completions`
-- `anthropic-messages`：Anthropic 官方 provider 默认路线，Tauri native command 请求 `/v1/messages`；请求使用 `x-api-key`、`anthropic-version`、顶层 `system`、`messages`、`tools[].input_schema`，并解析 SSE text delta / `tool_use` 为统一输出
+- `anthropic-messages`：Anthropic 官方 provider 默认路线，或 OpenAI-compatible 单模型覆盖路线；Tauri native command 请求当前 base URL 的 `/messages`；请求使用 `x-api-key`、`anthropic-version`、顶层 `system`、`messages`、`tools[].input_schema`，并解析 SSE text delta / `tool_use` 为统一输出
 - `gemini-generate-content`：Gemini 官方 provider 默认路线，Tauri native command 请求 `/v1beta/models/{model}:streamGenerateContent?alt=sse`；请求使用 `x-goog-api-key`、`contents`、`systemInstruction`、`generationConfig`、`tools[].functionDeclarations`，并解析 SSE text parts / `functionCall.args` 为统一输出
 - `ai-sdk-adapter-fallback`：OpenAI、OpenRouter 通过 AI SDK provider adapter 兼容发起；Anthropic 与 Gemini 也保留显式 fallback 作为兼容逃生路线。该格式按 route 开放动作能力：OpenAI 官方 provider 与 OpenRouter fallback 会注入 `suggest_pet_action` tools 并解析 SDK `tool-call` part；Anthropic / Gemini 显式 fallback 仍保持仅文本兼容
 

@@ -5,6 +5,7 @@ import {
   type AiModelDiscoveryRequest,
   type AiModelDiscoveryResult,
   type AiModelDiscoveryRunner,
+  formatSafeAiModelDiscoveryEndpointPath,
 } from "./ai-model-discovery"
 import { getAiConnectionApiFormat, redactAiConnectionBaseURL } from "./ai-connection-diagnostic"
 
@@ -74,9 +75,7 @@ export function createTauriAiModelDiscoveryRunner(
         providerId: request.providerId,
         baseURL: redactAiConnectionBaseURL(request.baseURL),
         apiFormat: getAiConnectionApiFormat(request.providerId, "", request.apiFormat),
-        endpointPath: request.modelDiscovery?.type === "openai-models"
-          ? `GET ${request.modelDiscovery.path ?? "/models"}`
-          : undefined,
+        endpointPath: formatSafeAiModelDiscoveryEndpointPath(request.modelDiscovery),
         models: [],
         errorKind: isAiChatErrorKind(error) ? error : "provider-unavailable",
       }

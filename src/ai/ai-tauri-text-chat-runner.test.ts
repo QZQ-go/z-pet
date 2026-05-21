@@ -179,6 +179,41 @@ describe("Tauri AI text chat runner", () => {
     expect(JSON.stringify(calls)).not.toContain("secret-compatible-key")
   })
 
+  test("routes model-level OpenAI-compatible messages overrides through the native command", async () => {
+    const calls: unknown[] = []
+    const runner = createTauriAiTextStreamRunner({
+      async invoke(command, args) {
+        calls.push([command, args])
+        return "OpenAI-compatible messages reply"
+      },
+      fallbackRunner() {
+        throw new Error("SDK fallback should not be called")
+      },
+    })
+
+    await expect(collectText(runner({
+      ...baseRequest,
+      providerId: "openai-compatible",
+      modelId: "minimax-m2.7",
+      apiFormat: "openai-chat-completions",
+      model: { apiFormat: "anthropic-messages" },
+      baseURL: "https://opencode.ai/zen/go/v1",
+    }))).resolves.toEqual(["OpenAI-compatible messages reply"])
+
+    expect(calls).toEqual([
+      [
+        AI_TAURI_TEXT_CHAT_COMMAND,
+        {
+          providerId: "openai-compatible",
+          modelId: "minimax-m2.7",
+          apiFormat: "anthropic-messages",
+          baseUrl: "https://opencode.ai/zen/go/v1",
+          messages: [{ role: "user", content: "hello" }],
+        },
+      ],
+    ])
+  })
+
   test("routes non-native providers through the fallback runner", async () => {
     const calls: unknown[] = []
     const runner = createTauriAiTextStreamRunner({

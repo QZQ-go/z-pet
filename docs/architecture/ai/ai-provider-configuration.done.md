@@ -45,7 +45,7 @@ App-scoped provider settings 是当前设备上的非敏感用户设置，属于
 
 - 每条 AI 连接的用户自定义显示名，用来让用户区分“这条连接叫什么”，而不是把 provider preset 当成名字
 - 每条 AI 连接下的模型集合；同一个服务名、provider preset、请求格式和 base URL 保存不同模型时，应合并到同一条连接记录，而不是新增重复连接
-- 当前连接的当前选中模型；运行时仍通过 `AiSettingsSnapshot.modelId` 消费一个明确模型，设置列表继续通过 `modelIds` 表达同一连接下可切换的模型，同时用 `models: AiConnectionModel[]` 保存来源、启用状态、展示名、远端发现能力和最近发现时间
+- 当前连接的当前选中模型；运行时仍通过 `AiSettingsSnapshot.modelId` 消费一个明确模型，设置列表继续通过 `modelIds` 表达同一连接下可切换的模型，同时用 `models: AiConnectionModel[]` 保存来源、启用状态、展示名、远端发现能力、最近发现时间和可选模型级 `apiFormat`
 - 当前启用的 provider
 - 当前默认 provider / model
 - OpenAI-compatible 自定义 base URL
@@ -58,7 +58,7 @@ App-scoped provider settings 是当前设备上的非敏感用户设置，属于
 
 `servicePresetId` 是 app-scoped provider settings 的用户体验层字段，用来表达用户选择的服务模板；它不同于 provider id。当前内置 service preset 包括 OpenAI、Anthropic、Google Gemini、OpenRouter、自定义 OpenAI-compatible endpoint 和 OpenCode Go。OpenCode Go 保存为 `servicePresetId: "opencode-go"`，运行时字段仍是 `providerId: "openai-compatible"`、`baseURL: "https://opencode.ai/zen/go/v1"` 和 `apiFormat: "openai-chat-completions"`。旧 `providerId: "opencode-go"` 或旧 `openai-compatible + https://opencode.ai/zen/go/v1` 会在读取时迁移到该 service preset。
 
-波次 3 后，`apiFormat` 属于 app-scoped provider settings / route diagnostic 的非敏感配置事实，不属于 credential，也不能随 `.zpet` 套组导出。OpenAI-compatible 配置默认推导为 `openai-responses`，也可以显式保存 `openai-chat-completions`；Anthropic 配置默认推导为 `anthropic-messages`，也可以显式保存 `anthropic-messages` 或选择 `ai-sdk-adapter-fallback` 作为兼容逃生路线；Gemini 配置默认推导为 `gemini-generate-content`，也可以显式保存 `gemini-generate-content` 或选择 `ai-sdk-adapter-fallback` 作为兼容逃生路线。
+波次 3 后，`apiFormat` 属于 app-scoped provider settings / route diagnostic 的非敏感配置事实，不属于 credential，也不能随 `.zpet` 套组导出。连接级 `apiFormat` 是默认路线，模型级 `AiConnectionModel.apiFormat` 是可选覆盖；最终请求格式按“模型级覆盖优先，连接级默认其次，provider catalog 默认兜底”解析。OpenAI-compatible 配置默认推导为 `openai-responses`，也可以显式保存 `openai-chat-completions`；OpenCode Go 默认连接级格式是 `openai-chat-completions`，但单个模型可手动覆盖为 `anthropic-messages` 以走 `/messages`；Anthropic 配置默认推导为 `anthropic-messages`，也可以显式保存 `anthropic-messages` 或选择 `ai-sdk-adapter-fallback` 作为兼容逃生路线；Gemini 配置默认推导为 `gemini-generate-content`，也可以显式保存 `gemini-generate-content` 或选择 `ai-sdk-adapter-fallback` 作为兼容逃生路线。
 
 Anthropic provider catalog 当前内置默认 base URL `https://api.anthropic.com/v1`，并允许保存 Anthropic-compatible endpoint 的自定义 base URL；该值仍是 app-scoped 非敏感设置，不进入套组导出。控制台 AI 设置表单切换到 Anthropic provider 时会同步默认模型、默认 base URL 和默认请求格式。
 
@@ -78,7 +78,7 @@ API key、access token、refresh token 和私有代理认证只属于 z-pet 的 
 
 1. 连接名称：用户可自定义每条连接的显示名，用于配置列表、总览和当前连接摘要。
 2. 服务选择：从 service preset catalog 中选择用户可理解的服务模板；底层 provider preset、默认 endpoint 和默认请求格式由该服务预设填充。高级用户仍可选择“自定义 OpenAI-compatible endpoint”。
-3. Model 选择与管理：模型属于当前连接下的可选项。新建连接和管理模型都优先展示 catalog 推荐模型 checkbox；当 catalog 提供 provider preset + apiFormat 维度的推荐时，表单应随请求格式切换更新推荐项，同时允许 OpenAI-compatible 通过高级入口手动添加未知模型 ID。同一连接保存多个模型时，列表应显示一个连接卡片和“默认模型”选择控件，而不是为每个模型重复显示 endpoint / key 配置。支持远端模型发现的连接还可以在模型管理表面点击“刷新模型”，通过 Tauri native boundary 拉取 `/models` 并把远端模型合并进当前连接模型列表；发现失败必须是可恢复状态，不能删除手动模型或已保存模型。模型管理列表可以展示模型来源、route-level AI 动作能力、远端 tool / vision 能力和最近发现时间；远端能力只能作为连接模型 metadata，最终动作能力仍以 `resolveAiModelRoute(...).toolCalls` 或连接诊断为准。
+3. Model 选择与管理：模型属于当前连接下的可选项。新建连接和管理模型都优先展示 catalog 推荐模型 checkbox；当 catalog 提供 provider preset + apiFormat 维度的推荐时，表单应随请求格式切换更新推荐项，同时允许 OpenAI-compatible 通过高级入口手动添加未知模型 ID。同一连接保存多个模型时，列表应显示一个连接卡片和“默认模型”选择控件，而不是为每个模型重复显示 endpoint / key 配置。支持远端模型发现的连接还可以在模型管理表面点击“刷新模型”，通过 Tauri native boundary 拉取 `/models` 并把远端模型合并进当前连接模型列表；发现失败必须是可恢复状态，不能删除手动模型或已保存模型。模型管理列表可以展示模型来源、route-level AI 动作能力、远端 tool / vision 能力、最近发现时间和单模型请求格式覆盖；远端能力只能作为连接模型 metadata，最终动作能力仍以 `resolveAiModelRoute(...).toolCalls` 或连接诊断为准。
 4. Base URL 设置：仅对 OpenAI-compatible、Anthropic 或支持自定义 endpoint 的 provider 展示；允许用户粘贴完整 `/chat/completions`、`/responses`、`/messages` 或 `/models` endpoint，保存和 native 请求前会规整为 API 根路径。
 5. API key 输入：保存到 z-pet credential store 的当前连接 credential ref，不在表单草稿或普通 store 中持久化。
 6. 测试连接：用当前 provider/model/baseURL/credentialRef 发起最小请求，并返回脱敏诊断。
@@ -174,8 +174,8 @@ UI 文案应面向普通用户，诊断详情面向排障，但两者都必须�
 
 - `src/ai/ai-provider-registry.ts`：provider catalog
 - `src/ai/ai-service-preset-catalog.ts`：用户可见 service preset、OpenCode Go 默认值和 legacy 推断
-- `src/ai/ai-model-routing.ts`：provider/model/apiFormat 到 route-level `toolCalls` 的解析
-- `src/ai/ai-settings-store.ts`：app-scoped AI provider settings；保存 `modelIds` 兼容列表和 `AiConnectionModel[]` metadata
+- `src/ai/ai-model-routing.ts`：provider/model/apiFormat 到 route-level `toolCalls` 的解析；支持连接默认与模型级 metadata 覆盖
+- `src/ai/ai-settings-store.ts`：app-scoped AI provider settings；保存 `modelIds` 兼容列表和 `AiConnectionModel[]` metadata，包括可选模型级 `apiFormat`
 - `src/ai/ai-connection-diagnostic.ts`：连接测试的统一脱敏诊断契约
 - `src/ai/ai-model-discovery.ts`：远端模型发现的统一脱敏结果契约
 - `src/ai/ai-tauri-model-discovery-runner.ts`：连接级远端模型发现 runner

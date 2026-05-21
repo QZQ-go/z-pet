@@ -1,10 +1,12 @@
 import {
 	type AiConnectionDiagnostic,
-	getAiConnectionEndpointKind,
 	redactAiConnectionBaseURL,
 } from "../ai/ai-connection-diagnostic";
 import type { AiCredentialStore } from "../ai/ai-credential-store";
-import type { AiModelDiscoveryResult } from "../ai/ai-model-discovery";
+import {
+	formatSafeAiModelDiscoveryEndpointPath,
+	type AiModelDiscoveryResult,
+} from "../ai/ai-model-discovery";
 import { listAiProviders } from "../ai/ai-provider-registry";
 import {
 	getAiServicePreset,
@@ -105,6 +107,20 @@ function renderAiConnectionDiagnostic(
 	`.trim();
 }
 
+function getAiSettingsModelRoute(
+	aiSettings: Pick<AiSettingsSnapshot, "providerId" | "modelId" | "apiFormat"> & {
+		models?: readonly AiConnectionModel[];
+	},
+	modelId = aiSettings.modelId,
+): AiModelRoute {
+	return resolveAiModelRoute({
+		providerId: aiSettings.providerId,
+		modelId,
+		apiFormat: aiSettings.apiFormat,
+		model: getAiConnectionModelMetadata(aiSettings.models ?? [], modelId),
+	});
+}
+
 function formatAiActionToolCapability(route: Pick<AiModelRoute, "toolCalls">): string {
 	return route.toolCalls ? "文本与 AI 动作" : "仅文本聊天";
 }
@@ -146,6 +162,10 @@ function formatAiConnectionModelCapabilityTags(
 	route: Pick<AiModelRoute, "toolCalls">,
 ): string[] {
 	const tags = [route.toolCalls ? "动作可用" : "仅文本"];
+
+	if (model?.apiFormat) {
+		tags.push(`格式 ${model.apiFormat}`);
+	}
 
 	if (model?.supportsToolCalls === true) {
 		tags.push("远端支持工具");
@@ -199,11 +219,7 @@ function getAiConfigurationGroupKey(
 		configuration.servicePresetId,
 		configuration.serviceName,
 	);
-	const route = resolveAiModelRoute(
-		configuration.providerId,
-		configuration.modelId,
-		configuration.apiFormat,
-	);
+	const route = getAiSettingsModelRoute(configuration);
 
 	return [
 		serviceName,
@@ -279,7 +295,7 @@ function renderAiConfigurationCard({
 	const escapedConfigurationId = escapeHtml(configuration.id);
 	const escapedGroupKey = escapeHtml(group.key);
 	const escapedServiceName = escapeHtml(group.serviceName);
-	const route = resolveAiModelRoute(configuration.providerId, configuration.modelId, configuration.apiFormat);
+	const route = getAiSettingsModelRoute(configuration);
 	const unavailableNotice = getAiActionToolUnavailableNotice(route);
 	const credentialStatus = aiCredentialStore.getCredentialStatus(
 		configuration.credentialRef,
@@ -446,7 +462,9 @@ function renderAiSettingsModelEditor({
 			const escapedModelId = escapeHtml(modelId);
 			const isDefault = modelId === aiSettings.modelId;
 			const model = getAiConnectionModelMetadata(aiSettings.models, modelId);
-			const route = resolveAiModelRoute(aiSettings.providerId, modelId, aiSettings.apiFormat);
+			const route = getAiSettingsModelRoute(aiSettings, modelId);
+			const modelApiFormat = model?.apiFormat ?? "";
+			const modelApiFormatOptions = getAiApiFormatOptions(aiSettings.providerId, getServicePresetForSettings(aiSettings));
 
 			return `
 				<li class="pet-ai-config-model-item" data-ai-model-list-item="${escapedModelId}">
@@ -456,6 +474,18 @@ function renderAiSettingsModelEditor({
 						${renderAiConnectionModelBadges(model, route)}
 					</div>
 					<div class="pet-ai-config-model-item__actions">
+						<label class="pet-ai-config-mini-field" for="console-ai-model-api-format-${escapedModelId}">
+							<span>请求格式</span>
+							<select id="console-ai-model-api-format-${escapedModelId}" class="pet-console-select" data-ai-model-list-api-format="${escapedModelId}">
+								<option value="" ${modelApiFormat ? "" : "selected"}>继承连接默认</option>
+								${modelApiFormatOptions.map((format) => `<option value="${escapeHtml(format)}" ${format === modelApiFormat ? "selected" : ""}>${escapeHtml(format)}</option>`).join("")}
+								${
+									aiSettings.providerId === "openai-compatible"
+										? `<option value="anthropic-messages" ${modelApiFormat === "anthropic-messages" ? "selected" : ""}>anthropic-messages</option>`
+										: ""
+								}
+							</select>
+						</label>
 						<button class="pet-console-button pet-console-button--ghost" type="button" data-ai-model-list-default="${escapedModelId}" ${isDefault ? "disabled" : ""}>设为默认</button>
 						<button class="pet-console-button pet-console-button--ghost" type="button" data-ai-model-list-remove="${escapedModelId}" ${modelIds.length <= 1 ? "disabled" : ""}>移除</button>
 					</div>
@@ -523,7 +553,7 @@ function renderAiDiscoveredModelOptions({
 			: `刷新失败：${aiModelDiscoveryResult.errorKind ?? "unknown"}${aiModelDiscoveryResult.endpointPath ? `，请求 ${aiModelDiscoveryResult.endpointPath}` : ""}`
 		: discoveryUnsupported
 			? (modelDiscovery.reason ?? "当前服务暂不支持自动刷新模型，请手动管理模型 ID。")
-			: `从当前连接拉取远端模型列表，已有模型和手动模型会保留。${modelDiscovery?.type === "openai-models" ? ` 请求 GET ${modelDiscovery.path ?? "/models"}` : ""}`;
+			: `从当前连接拉取远端模型列表，已有模型和手动模型会保留。${formatSafeAiModelDiscoveryEndpointPath(modelDiscovery) ? ` 请求 ${formatSafeAiModelDiscoveryEndpointPath(modelDiscovery)}` : ""}`;
 	const modelOptions = discoveredModels
 		.map((model) => {
 			const escapedModelId = escapeHtml(model.id);
@@ -630,13 +660,9 @@ function renderAiSettingsFormDialog({
 	const envVarCopy = provider?.credentialEnvVars.length
 		? provider.credentialEnvVars.join(" / ")
 		: "OpenAI-compatible 可以只保存本机 key，或由 endpoint 自行处理认证。";
-	const route = resolveAiModelRoute(aiSettings.providerId, aiSettings.modelId, aiSettings.apiFormat);
+	const route = getAiSettingsModelRoute(aiSettings);
 	const modelHintCopy = getAiModelHintCopy(provider, route.apiFormat, servicePreset);
-	const endpointKind = getAiConnectionEndpointKind(
-		aiSettings.providerId,
-		aiSettings.modelId,
-		aiSettings.apiFormat,
-	);
+	const endpointKind = route.endpointKind;
 	const apiFormatOptions = getAiApiFormatOptions(aiSettings.providerId, servicePreset);
 	const apiFormatSelectDisabled = apiFormatOptions.length <= 1;
 	const apiFormatOptionsMarkup = apiFormatOptions
@@ -870,11 +896,7 @@ export function renderAiSettingsPanel({
 	).status;
 	const credentialLabel =
 		credentialStatus === "configured" ? "已保存本机 key" : "缺少本机 key";
-	const activeRoute = resolveAiModelRoute(
-		activeAiSettings.providerId,
-		activeAiSettings.modelId,
-		activeAiSettings.apiFormat,
-	);
+	const activeRoute = getAiSettingsModelRoute(activeAiSettings);
 	const activeActionUnavailableNotice = getAiActionToolUnavailableNotice(activeRoute);
 	const activeBaseURLCopy =
 		activeAiSettings.baseURL ?? "默认 provider endpoint";

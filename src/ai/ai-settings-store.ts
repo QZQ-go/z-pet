@@ -31,6 +31,7 @@ export type AiSettingsSnapshot = {
   baseURL?: string
   credentialRef?: AiCredentialRef
   modelDiscovery?: AiModelDiscoveryConfig
+  models?: AiConnectionModel[]
 }
 
 export type AiConnectionModelSource = "recommended" | "remote" | "manual" | "legacy"
@@ -40,6 +41,7 @@ export type AiConnectionModel = {
   displayName?: string
   enabled: boolean
   source: AiConnectionModelSource
+  apiFormat?: AiApiFormat
   contextWindowTokens?: number
   maxOutputTokens?: number
   supportsToolCalls?: boolean
@@ -113,6 +115,18 @@ function isAiApiFormat(value: unknown): value is AiApiFormat {
 function sanitizeAiApiFormat(providerId: AiTextStreamProviderId, value: unknown): AiApiFormat | undefined {
   if (!isAiApiFormat(value)) {
     return undefined
+  }
+
+  return getAiProvider(providerId).supportedApiFormats.includes(value) ? value : undefined
+}
+
+function sanitizeAiModelApiFormat(providerId: AiTextStreamProviderId, value: unknown): AiApiFormat | undefined {
+  if (!isAiApiFormat(value)) {
+    return undefined
+  }
+
+  if (providerId === "openai-compatible" && value === "anthropic-messages") {
+    return value
   }
 
   return getAiProvider(providerId).supportedApiFormats.includes(value) ? value : undefined
@@ -235,6 +249,7 @@ function readAiSettingsConfigurationModelIds(candidate: Record<string, unknown>)
 function sanitizeAiConnectionModel(
   value: unknown,
   fallbackSource: AiConnectionModelSource,
+  providerId: AiTextStreamProviderId,
 ): AiConnectionModel | null {
   const id = readAiConnectionModelId(value)
 
@@ -260,6 +275,7 @@ function sanitizeAiConnectionModel(
     source,
   }
   const displayName = readOptionalTrimmedString(candidate.displayName)
+  const apiFormat = sanitizeAiModelApiFormat(providerId, candidate.apiFormat)
   const lastSeenAt = readOptionalTrimmedString(candidate.lastSeenAt)
   const modelAlias = readOptionalTrimmedString(candidate.modelAlias)
   const upstreamModelId = readOptionalTrimmedString(candidate.upstreamModelId)
@@ -270,6 +286,9 @@ function sanitizeAiConnectionModel(
 
   if (displayName) {
     model.displayName = displayName
+  }
+  if (apiFormat) {
+    model.apiFormat = apiFormat
   }
   if (contextWindowTokens) {
     model.contextWindowTokens = contextWindowTokens
@@ -316,6 +335,7 @@ function sanitizeAiConnectionModels(
   primaryModelId: string,
   modelIdsValue: unknown,
   modelsValue: unknown,
+  providerId: AiTextStreamProviderId,
 ): AiConnectionModel[] {
   const models: AiConnectionModel[] = []
   const pushModel = (model: AiConnectionModel | null): void => {
@@ -347,7 +367,7 @@ function sanitizeAiConnectionModels(
   })
 
   if (Array.isArray(modelsValue)) {
-    modelsValue.forEach((item) => pushModel(sanitizeAiConnectionModel(item, "legacy")))
+    modelsValue.forEach((item) => pushModel(sanitizeAiConnectionModel(item, "legacy", providerId)))
   }
 
   return models.length > 0
@@ -502,6 +522,7 @@ function sanitizeAiSettingsConfiguration(value: unknown): AiSettingsConfiguratio
     snapshot.modelId,
     candidate.modelIds,
     candidate.models,
+    snapshot.providerId,
   )
   const enabledModelIds = getEnabledAiConnectionModelIds(models)
 
@@ -535,7 +556,7 @@ function mergeConfigurationModels(
   ], [
     ...existing.models,
     ...incoming.models,
-  ])
+  ], incoming.providerId)
 
   return {
     ...existing,
@@ -622,6 +643,7 @@ function sanitizeAiSettingsState(value: unknown): AiSettingsState {
             activeSanitizedConfiguration.configuration.modelId,
             configuration.modelIds,
             configuration.models,
+            configuration.providerId,
           ),
         }
       })

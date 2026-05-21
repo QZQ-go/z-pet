@@ -48,11 +48,18 @@ function isAiChatErrorKind(value: unknown): value is AiChatErrorKind {
 }
 
 function createTauriTextChatCommandArgs(request: AiTextStreamRequest): TauriTextChatCommandArgs {
-  return {
+  const route = resolveAiModelRoute({
     providerId: request.providerId,
     modelId: request.modelId,
     apiFormat: request.apiFormat,
-    credentialRef: request.credentialRef,
+    model: request.model,
+  })
+
+  return {
+    providerId: request.providerId,
+    modelId: route.modelId,
+    apiFormat: request.apiFormat || request.model?.apiFormat ? route.apiFormat : undefined,
+    ...(request.credentialRef ? { credentialRef: request.credentialRef } : {}),
     baseUrl: request.baseURL,
     messages: request.messages,
   }
@@ -150,7 +157,12 @@ export function createTauriAiTextStreamRunner(
   const fallbackRunner = input.fallbackRunner ?? createDefaultAiSdkTextStreamRunner()
 
   const runner: AiTextStreamRunner = async function* runTauriTextStream(request) {
-    const route = resolveAiModelRoute(request.providerId, request.modelId, request.apiFormat)
+    const route = resolveAiModelRoute({
+      providerId: request.providerId,
+      modelId: request.modelId,
+      apiFormat: request.apiFormat,
+      model: request.model,
+    })
 
     if (!route.usesNativeCredentialBoundary) {
       yield* fallbackRunner(request)

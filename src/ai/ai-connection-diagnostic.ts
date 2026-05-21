@@ -1,6 +1,6 @@
 import type { AiChatErrorKind } from "./ai-chat-events"
 import type { AiCredentialRef } from "./ai-credential-store"
-import { type AiApiFormat, resolveAiModelRoute } from "./ai-model-routing"
+import { type AiApiFormat, type AiModelRouteModelMetadata, resolveAiModelRoute } from "./ai-model-routing"
 import type { AiTextStreamProviderId } from "./ai-provider-registry"
 
 export type AiConnectionEndpointKind = "responses" | "chat-completions" | "messages" | "generate-content" | "sdk-adapter"
@@ -23,6 +23,7 @@ export type AiConnectionTestRequest = {
   providerId: AiTextStreamProviderId
   modelId: string
   apiFormat?: AiApiFormat
+  model?: AiModelRouteModelMetadata | null
   credentialRef?: AiCredentialRef
   apiKey?: string
   baseURL?: string
@@ -36,16 +37,18 @@ export function getAiConnectionEndpointKind(
   providerId: AiTextStreamProviderId,
   modelId: string,
   apiFormat?: AiApiFormat,
+  model?: AiModelRouteModelMetadata | null,
 ): AiConnectionEndpointKind {
-  return resolveAiModelRoute(providerId, modelId, apiFormat).endpointKind
+  return resolveAiModelRoute({ providerId, modelId, apiFormat, model }).endpointKind
 }
 
 export function getAiConnectionApiFormat(
   providerId: AiTextStreamProviderId,
   modelId: string,
   apiFormat?: AiApiFormat,
+  model?: AiModelRouteModelMetadata | null,
 ): AiApiFormat {
-  return resolveAiModelRoute(providerId, modelId, apiFormat).apiFormat
+  return resolveAiModelRoute({ providerId, modelId, apiFormat, model }).apiFormat
 }
 
 export function redactAiConnectionBaseURL(baseURL: string | undefined): string | undefined {

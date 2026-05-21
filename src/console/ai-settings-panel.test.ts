@@ -50,6 +50,26 @@ function withoutCredentialRefs<T>(value: T): T {
 	return value;
 }
 
+function withoutSnapshotModelMetadata<T>(value: T): T {
+	if (Array.isArray(value)) {
+		return value.map(withoutSnapshotModelMetadata) as T;
+	}
+
+	if (value && typeof value === "object") {
+		const next: Record<string, unknown> = {};
+
+		for (const [key, item] of Object.entries(value)) {
+			if (key !== "credentialRef" && key !== "models") {
+				next[key] = withoutSnapshotModelMetadata(item);
+			}
+		}
+
+		return next as T;
+	}
+
+	return value;
+}
+
 vi.mock("./pet-console-toast", () => ({
 	createPetConsoleToastController: createPetConsoleToastControllerMock,
 }));
@@ -141,7 +161,7 @@ describe("ai-settings-panel", () => {
 		modelInput.value = "claude-sonnet-4-5";
 		modelInput.dispatchEvent(new Event("input", { bubbles: true }));
 
-		expect(withoutCredentialRefs(aiSettingsStore.getSnapshot())).toEqual({
+		expect(withoutSnapshotModelMetadata(aiSettingsStore.getSnapshot())).toEqual({
 			providerId: "openai-compatible",
 			modelId: "local-model",
 			baseURL: "http://localhost:11434/v1",
@@ -155,7 +175,7 @@ describe("ai-settings-panel", () => {
 				"new-anthropic-key",
 			),
 		);
-		expect(withoutCredentialRefs(aiSettingsStore.getSnapshot())).toEqual({
+		expect(withoutSnapshotModelMetadata(aiSettingsStore.getSnapshot())).toEqual({
 			providerId: "anthropic",
 			servicePresetId: "anthropic",
 			apiFormat: "anthropic-messages",
@@ -224,7 +244,7 @@ describe("ai-settings-panel", () => {
 		modelSelect.value = "gpt-5.4";
 		modelSelect.dispatchEvent(new Event("change", { bubbles: true }));
 
-		expect(withoutCredentialRefs(aiSettingsStore.getSnapshot())).toEqual({
+		expect(withoutSnapshotModelMetadata(aiSettingsStore.getSnapshot())).toEqual({
 			providerId: "openai-compatible",
 			modelId: "gpt-5.4",
 			apiFormat: "openai-responses",
@@ -340,7 +360,7 @@ describe("ai-settings-panel", () => {
 		rerenderedSaveConfigAction.click();
 
 		await vi.waitFor(() =>
-			expect(withoutCredentialRefs(aiSettingsStore.getSnapshot())).toEqual({
+			expect(withoutSnapshotModelMetadata(aiSettingsStore.getSnapshot())).toEqual({
 				providerId: "openai-compatible",
 				servicePresetId: "custom-openai-compatible",
 				modelId: "gpt-5.5",
@@ -405,9 +425,6 @@ describe("ai-settings-panel", () => {
 			"ai-sdk-adapter-fallback",
 		]);
 		expect(apiFormatSelect.disabled).toBe(true);
-		expect(
-			root.querySelector("[data-ai-settings-basic-section]")?.textContent,
-		).not.toContain("请求格式");
 		expect(
 			root.querySelector("[data-ai-settings-advanced-section]")?.textContent,
 		).toContain("请求格式");
@@ -749,7 +766,7 @@ describe("ai-settings-panel", () => {
 				"openai-test-key",
 			),
 		);
-		expect(withoutCredentialRefs(aiSettingsStore.getSnapshot())).toEqual({
+		expect(withoutSnapshotModelMetadata(aiSettingsStore.getSnapshot())).toEqual({
 			providerId: "openai",
 			servicePresetId: "openai",
 			apiFormat: "ai-sdk-adapter-fallback",
@@ -829,7 +846,7 @@ describe("ai-settings-panel", () => {
 		rerenderedSaveConfigAction.click();
 
 		await vi.waitFor(() =>
-			expect(withoutCredentialRefs(aiSettingsStore.getSnapshot())).toEqual({
+			expect(withoutSnapshotModelMetadata(aiSettingsStore.getSnapshot())).toEqual({
 				providerId: "openai-compatible",
 				servicePresetId: "custom-openai-compatible",
 				modelId: "local-model",
@@ -999,7 +1016,7 @@ describe("ai-settings-panel", () => {
 		openAiSettingsForm(root);
 
 		expect(getAiModelOptionValues(root)).toContain("gpt-4.1-mini");
-		expect(withoutCredentialRefs(aiSettingsStore.getSnapshot())).toEqual(withoutCredentialRefs(initialSnapshot));
+		expect(withoutSnapshotModelMetadata(aiSettingsStore.getSnapshot())).toEqual(withoutCredentialRefs(initialSnapshot));
 		expect(withoutCredentialRefs(aiSettingsStore.getConfigurations())).toEqual(
 			withoutCredentialRefs(initialConfigurations),
 		);
@@ -1110,7 +1127,7 @@ describe("ai-settings-panel", () => {
 
 		activateAction.click();
 
-		expect(withoutCredentialRefs(aiSettingsStore.getSnapshot())).toEqual({
+		expect(withoutSnapshotModelMetadata(aiSettingsStore.getSnapshot())).toEqual({
 			providerId: "anthropic",
 			modelId: "claude-sonnet-4-5",
 			baseURL: "https://api.anthropic.com/v1",
@@ -1134,7 +1151,7 @@ describe("ai-settings-panel", () => {
 		deactivateAction.click();
 
 		expect(aiSettingsStore.getActiveConfigurationId()).toBeNull();
-		expect(withoutCredentialRefs(aiSettingsStore.getSnapshot())).toEqual({
+		expect(withoutSnapshotModelMetadata(aiSettingsStore.getSnapshot())).toEqual({
 			providerId: "openai",
 			modelId: "gpt-4o-mini",
 		});
@@ -1163,12 +1180,13 @@ describe("ai-settings-panel", () => {
 		});
 
 		expect(withoutCredentialRefs(calls)).toEqual([
-			{
+			expect.objectContaining({
 				providerId: "anthropic",
 				modelId: "claude-sonnet-4-5",
 				apiFormat: undefined,
 				baseURL: "https://api.anthropic.com/v1",
-			},
+				models: expect.any(Array),
+			}),
 		]);
 		expect(
 			root.querySelector("[data-ai-connection-diagnostic]")?.textContent,
@@ -1260,7 +1278,7 @@ describe("ai-settings-panel", () => {
 		root.querySelector<HTMLButtonElement>("[data-ai-configuration-save]")?.click();
 
 		await vi.waitFor(() =>
-			expect(withoutCredentialRefs(aiSettingsStore.getSnapshot())).toEqual({
+			expect(withoutSnapshotModelMetadata(aiSettingsStore.getSnapshot())).toEqual({
 				providerId: "openai-compatible",
 				modelId: "manual-model",
 				apiFormat: "openai-responses",

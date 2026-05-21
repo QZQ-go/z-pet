@@ -9,6 +9,7 @@ import {
   getAiConnectionEndpointKind,
   redactAiConnectionBaseURL,
 } from "./ai-connection-diagnostic"
+import { resolveAiModelRoute } from "./ai-model-routing"
 
 export const AI_TAURI_TEST_CONNECTION_COMMAND = "ai_test_connection"
 
@@ -45,11 +46,18 @@ function isAiChatErrorKind(value: unknown): value is AiChatErrorKind {
 function createTauriConnectionTestCommandArgs(
   request: AiConnectionTestRequest,
 ): TauriConnectionTestCommandArgs {
-  return {
+  const route = resolveAiModelRoute({
     providerId: request.providerId,
     modelId: request.modelId,
     apiFormat: request.apiFormat,
-    credentialRef: request.credentialRef,
+    model: request.model,
+  })
+
+  return {
+    providerId: request.providerId,
+    modelId: route.modelId,
+    apiFormat: request.apiFormat || request.model?.apiFormat ? route.apiFormat : undefined,
+    ...(request.credentialRef ? { credentialRef: request.credentialRef } : {}),
     baseUrl: request.baseURL,
   }
 }
@@ -67,7 +75,7 @@ export function createTauriAiConnectionTestRunner(
       ) as AiConnectionDiagnostic
       return {
         ...diagnostic,
-        apiFormat: diagnostic.apiFormat ?? getAiConnectionApiFormat(request.providerId, request.modelId, request.apiFormat),
+        apiFormat: diagnostic.apiFormat ?? getAiConnectionApiFormat(request.providerId, request.modelId, request.apiFormat, request.model),
       }
     } catch (error) {
       return {
@@ -75,8 +83,8 @@ export function createTauriAiConnectionTestRunner(
         providerId: request.providerId,
         modelId: request.modelId,
         baseURL: redactAiConnectionBaseURL(request.baseURL),
-        apiFormat: getAiConnectionApiFormat(request.providerId, request.modelId, request.apiFormat),
-        endpointKind: getAiConnectionEndpointKind(request.providerId, request.modelId, request.apiFormat),
+        apiFormat: getAiConnectionApiFormat(request.providerId, request.modelId, request.apiFormat, request.model),
+        endpointKind: getAiConnectionEndpointKind(request.providerId, request.modelId, request.apiFormat, request.model),
         credentialSource: "z-pet-local-file",
         errorKind: isAiChatErrorKind(error) ? error : "provider-unavailable",
       }

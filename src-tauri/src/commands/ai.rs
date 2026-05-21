@@ -346,15 +346,16 @@ fn normalize_legacy_ai_provider_input(
     provider_id: String,
     api_format: Option<String>,
     base_url: Option<String>,
-) -> (String, Option<String>, Option<String>) {
+) -> (String, Option<String>, Option<String>, Option<String>) {
     if provider_id != "opencode-go" {
-        return (provider_id, api_format, base_url);
+        return (provider_id, api_format, base_url, None);
     }
 
     (
         "openai-compatible".to_string(),
         Some("openai-chat-completions".to_string()),
         Some(OPENCODE_GO_BASE_URL.to_string()),
+        Some("opencode-go".to_string()),
     )
 }
 
@@ -592,9 +593,25 @@ pub(crate) fn ai_write_local_credentials(
 fn ai_get_local_credential_for_ref(
     credential_ref: Option<String>,
     provider_id: String,
+    legacy_provider_id: Option<String>,
+) -> Result<Option<String>, String> {
+    let path = local_credentials_file_path()?;
+    ai_get_local_credential_for_ref_from_file(
+        &path,
+        credential_ref,
+        provider_id,
+        legacy_provider_id,
+    )
+}
+
+fn ai_get_local_credential_for_ref_from_file(
+    path: &Path,
+    credential_ref: Option<String>,
+    provider_id: String,
+    legacy_provider_id: Option<String>,
 ) -> Result<Option<String>, String> {
     let provider_id = validate_ai_provider_id(&provider_id)?.to_string();
-    let mut credentials = ai_read_local_credentials()?;
+    let mut credentials = read_local_credentials_file(path)?;
     let normalized_ref = credential_ref
         .map(|value| value.trim().to_string())
         .filter(|value| !value.is_empty());
@@ -607,7 +624,9 @@ fn ai_get_local_credential_for_ref(
         }
     }
 
-    Ok(credentials.remove(&provider_id))
+    Ok(credentials.remove(&provider_id).or_else(|| {
+        legacy_provider_id.and_then(|legacy_provider_id| credentials.remove(&legacy_provider_id))
+    }))
 }
 
 fn map_ai_http_status(status: reqwest::StatusCode, body: &str) -> String {
@@ -739,6 +758,8 @@ fn resolve_native_ai_api_format(provider_id: &str, api_format: Option<String>) -
         "openai-compatible" => {
             if api_format.as_deref() == Some("openai-chat-completions") {
                 "openai-chat-completions".to_string()
+            } else if api_format.as_deref() == Some("anthropic-messages") {
+                "anthropic-messages".to_string()
             } else {
                 "openai-responses".to_string()
             }
@@ -906,7 +927,7 @@ pub(crate) async fn ai_complete_text_chat(
     base_url: Option<String>,
     messages: Vec<AiTextOnlyChatMessage>,
 ) -> Result<OpenAiCompatibleChatResult, String> {
-    let (provider_id, api_format, base_url) =
+    let (provider_id, api_format, base_url, legacy_provider_id) =
         normalize_legacy_ai_provider_input(provider_id, api_format, base_url);
     let provider_id = validate_ai_provider_id(&provider_id)?.to_string();
     let resolved_api_format = resolve_native_ai_api_format(&provider_id, api_format);
@@ -915,7 +936,11 @@ pub(crate) async fn ai_complete_text_chat(
         return Err("unsupported-capability".to_string());
     }
 
-    let credentials = ai_get_local_credential_for_ref(credential_ref, provider_id.clone())?
+    let credentials = ai_get_local_credential_for_ref(
+        credential_ref,
+        provider_id.clone(),
+        legacy_provider_id,
+    )?
         .map(|value| value.trim().to_string())
         .filter(|value| !value.is_empty())
         .into_iter()
@@ -942,7 +967,9 @@ pub(crate) async fn ai_complete_text_chat(
         .await;
     }
 
-    if provider_id == "anthropic" && resolved_api_format == "anthropic-messages" {
+    if (provider_id == "anthropic" || provider_id == "openai-compatible")
+        && resolved_api_format == "anthropic-messages"
+    {
         return complete_anthropic_messages_text_chat_with_credentials(
             credentials,
             model_id,
@@ -973,7 +1000,7 @@ pub(crate) async fn ai_test_connection(
     credential_ref: Option<String>,
     base_url: Option<String>,
 ) -> Result<AiConnectionDiagnostic, String> {
-    let (provider_id, api_format, base_url) =
+    let (provider_id, api_format, base_url, legacy_provider_id) =
         normalize_legacy_ai_provider_input(provider_id, api_format, base_url);
     let provider_id = validate_ai_provider_id(&provider_id)?.to_string();
     let api_format = resolve_native_ai_api_format(&provider_id, api_format);
@@ -1011,7 +1038,11 @@ pub(crate) async fn ai_test_connection(
         });
     }
 
-    let credential = ai_get_local_credential_for_ref(credential_ref, provider_id.clone())?
+    let credential = ai_get_local_credential_for_ref(
+        credential_ref,
+        provider_id.clone(),
+        legacy_provider_id,
+    )?
         .map(|value| value.trim().to_string())
         .filter(|value| !value.is_empty());
 
@@ -1043,7 +1074,9 @@ pub(crate) async fn ai_test_connection(
         });
     }
 
-    if api_format == "anthropic-messages" && provider_id == "anthropic" {
+    if api_format == "anthropic-messages"
+        && (provider_id == "anthropic" || provider_id == "openai-compatible")
+    {
         return Ok(
             test_anthropic_messages_connection(api_key, provider_id, model_id, base_url).await,
         );
@@ -1080,7 +1113,7 @@ pub(crate) async fn ai_discover_models(
     base_url: Option<String>,
     model_discovery: Option<AiModelDiscoveryConfig>,
 ) -> Result<AiModelDiscoveryResult, String> {
-    let (provider_id, api_format, base_url) =
+    let (provider_id, api_format, base_url, legacy_provider_id) =
         normalize_legacy_ai_provider_input(provider_id, api_format, base_url);
     let provider_id = validate_ai_provider_id(&provider_id)?.to_string();
     let api_format = resolve_native_ai_api_format(&provider_id, api_format);
@@ -1121,7 +1154,11 @@ pub(crate) async fn ai_discover_models(
         });
     }
 
-    let credential = ai_get_local_credential_for_ref(credential_ref, provider_id.clone())?
+    let credential = ai_get_local_credential_for_ref(
+        credential_ref,
+        provider_id.clone(),
+        legacy_provider_id,
+    )?
         .map(|value| value.trim().to_string())
         .filter(|value| !value.is_empty());
 
@@ -2816,6 +2853,11 @@ mod tests {
                 Some("openai-chat-completions"),
                 "openai-chat-completions",
             ),
+            (
+                "openai-compatible",
+                Some("anthropic-messages"),
+                "anthropic-messages",
+            ),
             ("anthropic", None, "anthropic-messages"),
             (
                 "anthropic",
@@ -3191,7 +3233,9 @@ mod tests {
     #[test]
     fn local_credentials_file_round_trips_sanitized_provider_keys() {
         let root = create_test_root();
-        let path = root.join(AI_LOCAL_CREDENTIALS_FILE);
+        let credential_root = root.join(AI_LOCAL_CREDENTIALS_DIRECTORY);
+        fs::create_dir_all(&credential_root).expect("credential root should be created");
+        let path = credential_root.join(AI_LOCAL_CREDENTIALS_FILE);
         let mut credentials = HashMap::new();
         credentials.insert("openai".to_string(), " stored-openai-key ".to_string());
         credentials.insert("anthropic".to_string(), "   ".to_string());
@@ -4059,6 +4103,58 @@ mod tests {
         assert_eq!(request.body["stream"], false);
         assert_eq!(request.body["max_tokens"], 16);
         assert!(request.body.get("input").is_none());
+        server.join().expect("test server should finish");
+    }
+
+    #[test]
+    fn local_credential_lookup_falls_back_to_legacy_opencode_go_provider_key() {
+        let root = create_test_root();
+        let path = root.join(AI_LOCAL_CREDENTIALS_FILE);
+        let mut credentials = HashMap::new();
+        credentials.insert("opencode-go".to_string(), "test-key".to_string());
+        write_local_credentials_file(&path, credentials)
+            .expect("legacy credential should be written");
+
+        let credential = ai_get_local_credential_for_ref_from_file(
+            &path,
+            None,
+            "openai-compatible".to_string(),
+            Some("opencode-go".to_string()),
+        )
+        .expect("legacy credential should be read");
+
+        assert_eq!(credential, Some("test-key".to_string()));
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn openai_compatible_connection_test_can_use_anthropic_messages_payload() {
+        let listener = TcpListener::bind("127.0.0.1:0").expect("test server should bind");
+        let base_url = format!("http://{}/zen/go/v1", listener.local_addr().unwrap());
+        let (request_sender, request_receiver) = mpsc::channel();
+        let server = thread::spawn(move || {
+            respond_to_chat_request(
+                &listener,
+                200,
+                r#"{"content":[{"type":"text","text":"ok"}]}"#,
+                &request_sender,
+            );
+        });
+
+        let diagnostic = tauri::async_runtime::block_on(test_anthropic_messages_connection(
+            "test-key".to_string(),
+            "openai-compatible".to_string(),
+            "minimax-m2.7".to_string(),
+            Some(base_url),
+        ));
+
+        assert!(diagnostic.ok);
+        assert_eq!(diagnostic.provider_id, "openai-compatible");
+        assert_eq!(diagnostic.api_format, "anthropic-messages");
+        assert_eq!(diagnostic.endpoint_kind, "messages");
+        let request = request_receiver.recv().expect("request should be captured");
+        assert_eq!(request.path, "/zen/go/v1/messages");
+        assert_eq!(request.body["model"], "minimax-m2.7");
         server.join().expect("test server should finish");
     }
 

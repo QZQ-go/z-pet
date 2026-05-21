@@ -4,6 +4,7 @@ import { type AiGatewayService, createAiGatewayService } from '../ai/ai-gateway-
 import type { AiApiFormat } from '../ai/ai-model-routing';
 import type { AiTextStreamProviderId } from '../ai/ai-provider-registry';
 import {
+  type AiConnectionModel,
   type AiSettingsStore,
   createDefaultAiSettingsSnapshot,
   createStorageAiSettingsStore,
@@ -26,6 +27,7 @@ export interface CreatePetChatAiResponderInput {
   providerId: AiTextStreamProviderId;
   modelId: string;
   apiFormat?: AiApiFormat;
+  model?: AiConnectionModel | null;
   credentialRef?: AiCredentialRef;
   baseURL?: string;
   suiteId: string;
@@ -41,6 +43,7 @@ export interface CreateDefaultPetChatAiResponderInput {
   providerId?: AiTextStreamProviderId;
   modelId?: string;
   apiFormat?: AiApiFormat;
+  model?: AiConnectionModel | null;
   baseURL?: string;
   suiteId?: string;
   aiPersona?: PetAiPersona;
@@ -69,6 +72,7 @@ export function createPetChatAiResponder(input: CreatePetChatAiResponderInput): 
       providerId: input.providerId,
       modelId: input.modelId,
       apiFormat: input.apiFormat,
+      model: input.model,
       credentialRef: input.credentialRef,
       baseURL: input.baseURL,
       messages: [
@@ -102,6 +106,7 @@ export async function createDefaultPetChatAiResponder(
     providerId: input.providerId ?? aiSettings.providerId,
     modelId: input.modelId ?? aiSettings.modelId,
     apiFormat: input.apiFormat ?? aiSettings.apiFormat,
+    model: input.model ?? findAiSettingsModelMetadata(aiSettings, input.modelId ?? aiSettings.modelId),
     credentialRef: aiSettings.credentialRef,
     baseURL: input.baseURL ?? aiSettings.baseURL,
     suiteId: input.suiteId ?? petPreferences?.suiteLibrary.activeSuiteId ?? DEFAULT_SUITE_ID,
@@ -124,4 +129,11 @@ function resolvePetPreferencesStorage(storage: Pick<Storage, 'getItem'> | undefi
       return null;
     },
   };
+}
+
+function findAiSettingsModelMetadata(
+  aiSettings: { models?: readonly AiConnectionModel[] },
+  modelId: string,
+): AiConnectionModel | null {
+  return aiSettings.models?.find((model) => model.id === modelId) ?? null;
 }

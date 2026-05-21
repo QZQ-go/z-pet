@@ -43,3 +43,26 @@ export type AiModelDiscoveryResult = {
 export type AiModelDiscoveryRunner = (
   request: AiModelDiscoveryRequest,
 ) => Promise<AiModelDiscoveryResult>
+
+export function formatSafeAiModelDiscoveryEndpointPath(
+  modelDiscovery: AiModelDiscoveryConfig | undefined,
+): string | undefined {
+  if (modelDiscovery?.type !== "openai-models") {
+    return undefined
+  }
+
+  const path = modelDiscovery.path ?? "/models"
+  return isSafeAiModelDiscoveryPath(path) ? `GET ${path}` : undefined
+}
+
+export function isSafeAiModelDiscoveryPath(path: string): boolean {
+  if (!path.startsWith("/")) {
+    return false
+  }
+
+  if (path.startsWith("//") || path.includes("?") || path.includes("#")) {
+    return false
+  }
+
+  return !/[\u0000-\u001f\u007f]/u.test(path)
+}

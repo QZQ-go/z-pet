@@ -46,6 +46,7 @@ AI 桌宠聊天长期应支持下面这些用户能力：
 - 为当前桌宠配置名字、性格、说话风格和角色设定；
 - 为每条 AI 连接起一个用户自定义名称，并从服务预设中选择 OpenAI、Anthropic、Google Gemini、OpenRouter、自定义 OpenAI-compatible endpoint 或 OpenCode Go；
 - 在同一条 AI 连接下保存和切换多个模型，并通过独立“管理模型”表面维护推荐模型、远端发现模型、默认模型和手动模型，而不重复填写相同 endpoint 和 API key；
+- 在同一条 AI 连接下为少数模型单独覆盖请求格式；默认继承连接格式，但 OpenCode Go 等聚合服务里的 MiniMax 类模型可以手动切到 `anthropic-messages`；
 - 为当前桌宠配置非 provider 绑定的回复能力倾向；
 - 在缺少本机 AI 凭据时，清楚知道需要补充连接设置；
 - 在 AI 设置和连接诊断中看懂当前请求格式是“文本与 AI 动作”还是“仅文本聊天”；
@@ -53,7 +54,7 @@ AI 桌宠聊天长期应支持下面这些用户能力：
 
 这些能力的核心目标是：让聊天成为桌宠人格的一部分，而不是一个和桌宠运行时彼此独立的附加窗口。
 
-第一阶段默认连接应面向主流 provider 和常见服务模板：OpenAI、Anthropic、Google Gemini、OpenRouter、高级用户可手动填写的通用 `openai-compatible` endpoint，以及 OpenCode Go service preset。新建 AI 配置时，用户自定义连接名称、服务预设和底层 provider preset 是不同概念：连接名称用于列表和摘要，服务预设提供用户可理解的默认值，底层 provider preset 决定协议能力。OpenCode Go 会自动填充 `https://opencode.ai/zen/go/v1` 和 `openai-chat-completions`，但聊天运行时仍按 OpenAI-compatible 连接处理。模型是连接下的可选项；同一个服务商 endpoint 可以保存多个模型，并在连接卡片内选择“默认模型”。点击“管理模型”只进入模型管理表面，不重新展示 provider、base URL 或 API key 字段。对于支持列模型的 OpenAI、OpenRouter 和 OpenAI-compatible endpoint，用户可以在模型管理表面刷新远端模型列表；刷新成功会合并远端模型，刷新失败仍保留推荐模型和手动模型兜底。
+第一阶段默认连接应面向主流 provider 和常见服务模板：OpenAI、Anthropic、Google Gemini、OpenRouter、高级用户可手动填写的通用 `openai-compatible` endpoint，以及 OpenCode Go service preset。新建 AI 配置时，用户自定义连接名称、服务预设和底层 provider preset 是不同概念：连接名称用于列表和摘要，服务预设提供用户可理解的默认值，底层 provider preset 决定协议能力。OpenCode Go 会自动填充 `https://opencode.ai/zen/go/v1` 和 `openai-chat-completions`，但聊天运行时仍按 OpenAI-compatible 连接处理。模型是连接下的可选项；同一个服务商 endpoint 可以保存多个模型，并在连接卡片内选择“默认模型”。点击“管理模型”只进入模型管理表面，不重新展示 provider、base URL 或 API key 字段。对于支持列模型的 OpenAI、OpenRouter 和 OpenAI-compatible endpoint，用户可以在模型管理表面刷新远端模型列表；刷新成功会合并远端模型，刷新失败仍保留推荐模型和手动模型兜底。模型管理列表还允许高级用户为单个模型选择请求格式覆盖：例如同一 OpenCode Go 连接中，`deepseek-v4-flash` 继承 `openai-chat-completions`，`minimax-m2.7` 可以手动标记为 `anthropic-messages`。
 
 如果用户已经在应用里为当前连接保存了凭据，聊天优先使用该连接级凭据；旧 provider 级本机 key 仅作为迁移 fallback；否则才读取当前 provider catalog 声明的主流环境变量 fallback，例如 `OPENAI_API_KEY`、`ANTHROPIC_API_KEY`、`GOOGLE_GENERATIVE_AI_API_KEY`、`GEMINI_API_KEY`、`OPENROUTER_API_KEY` 或通用 `OPENAI_COMPATIBLE_API_KEY`。任何真实 key 都不应进入源码、测试、桌宠套组、导出包、日志或文档。
 

@@ -55,9 +55,14 @@ export function createAiSdkTextStreamRunner<TModel>(
   input: CreateAiSdkTextStreamRunnerInput<TModel>,
 ): AiTextStreamRunner {
   return async function* runAiSdkTextStream(request) {
+    const route = resolveAiModelRoute({
+      providerId: request.providerId,
+      modelId: request.modelId,
+      apiFormat: request.apiFormat,
+      model: request.model,
+    })
     const createModel = input.providerFactories[request.providerId]
-    const model = createModel({ apiKey: requireAiTextStreamApiKey(request), baseURL: request.baseURL })(request.modelId)
-    const route = resolveAiModelRoute(request.providerId, request.modelId, request.apiFormat)
+    const model = createModel({ apiKey: requireAiTextStreamApiKey(request), baseURL: request.baseURL })(route.modelId)
     const streamInput: AiSdkStreamTextInput<TModel> = {
       model,
       messages: request.messages,
@@ -181,26 +186,31 @@ type DefaultAiSdkModel = DefaultAiSdkStreamTextInput["model"]
 
 async function createDefaultAiSdkModel(request: AiTextStreamRequest): Promise<DefaultAiSdkModel> {
   const apiKey = requireAiTextStreamApiKey(request)
-  const route = resolveAiModelRoute(request.providerId, request.modelId, request.apiFormat)
+  const route = resolveAiModelRoute({
+    providerId: request.providerId,
+    modelId: request.modelId,
+    apiFormat: request.apiFormat,
+    model: request.model,
+  })
 
   if (route.transport === "sdk-openai") {
     const { createOpenAI } = await import("@ai-sdk/openai")
-    return createOpenAI({ apiKey })(request.modelId)
+    return createOpenAI({ apiKey })(route.modelId)
   }
 
   if (route.transport === "sdk-anthropic") {
     const { createAnthropic } = await import("@ai-sdk/anthropic")
-    return createAnthropic({ apiKey })(request.modelId)
+    return createAnthropic({ apiKey })(route.modelId)
   }
 
   if (route.transport === "sdk-google") {
     const { createGoogleGenerativeAI } = await import("@ai-sdk/google")
-    return createGoogleGenerativeAI({ apiKey })(request.modelId)
+    return createGoogleGenerativeAI({ apiKey })(route.modelId)
   }
 
   if (route.transport === "sdk-openrouter") {
     const { createOpenRouter } = await import("@openrouter/ai-sdk-provider")
-    return createOpenRouter({ apiKey })(request.modelId)
+    return createOpenRouter({ apiKey })(route.modelId)
   }
 
   const { createOpenAICompatible } = await import("@ai-sdk/openai-compatible")
@@ -208,7 +218,7 @@ async function createDefaultAiSdkModel(request: AiTextStreamRequest): Promise<De
     name: request.providerId,
     apiKey,
     baseURL: request.baseURL ?? "",
-  })(request.modelId)
+  })(route.modelId)
 }
 
 export function createDefaultAiSdkTextStreamRunner(): AiTextStreamRunner {
@@ -217,7 +227,12 @@ export function createDefaultAiSdkTextStreamRunner(): AiTextStreamRunner {
       import("ai"),
       createDefaultAiSdkModel(request),
     ])
-    const route = resolveAiModelRoute(request.providerId, request.modelId, request.apiFormat)
+    const route = resolveAiModelRoute({
+      providerId: request.providerId,
+      modelId: request.modelId,
+      apiFormat: request.apiFormat,
+      model: request.model,
+    })
     const streamInput: Parameters<typeof streamText>[0] = {
       model,
       messages: [...request.messages],

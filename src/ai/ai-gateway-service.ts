@@ -14,7 +14,7 @@ import {
   type AiTextStreamRunner,
   streamAiTextChat,
 } from "./ai-gateway"
-import { type AiApiFormat, resolveAiModelRoute } from "./ai-model-routing"
+import { type AiApiFormat, type AiModelRouteModelMetadata, resolveAiModelRoute } from "./ai-model-routing"
 import { type AiTextStreamProviderId, getAiProvider } from "./ai-provider-registry"
 
 export type AiGatewayServiceTextStreamRunner = AiTextStreamRunner
@@ -33,6 +33,7 @@ export type AiGatewayServiceTextChatInput = {
   providerId: AiTextStreamProviderId
   modelId: string
   apiFormat?: AiApiFormat
+  model?: AiModelRouteModelMetadata | null
   credentialRef?: AiCredentialRef
   baseURL?: string
   messages: readonly AiTextOnlyChatMessage[]
@@ -42,6 +43,7 @@ export type AiGatewayServiceConnectionTestInput = {
   providerId: AiTextStreamProviderId
   modelId: string
   apiFormat?: AiApiFormat
+  model?: AiModelRouteModelMetadata | null
   credentialRef?: AiCredentialRef
   baseURL?: string
 }
@@ -87,14 +89,19 @@ export function createAiGatewayService(input: CreateAiGatewayServiceInput): AiGa
           providerId: connectionInput.providerId,
           modelId: connectionInput.modelId,
           baseURL: redactAiConnectionBaseURL(connectionInput.baseURL),
-          apiFormat: getAiConnectionApiFormat(connectionInput.providerId, connectionInput.modelId, connectionInput.apiFormat),
-          endpointKind: getAiConnectionEndpointKind(connectionInput.providerId, connectionInput.modelId, connectionInput.apiFormat),
+          apiFormat: getAiConnectionApiFormat(connectionInput.providerId, connectionInput.modelId, connectionInput.apiFormat, connectionInput.model),
+          endpointKind: getAiConnectionEndpointKind(connectionInput.providerId, connectionInput.modelId, connectionInput.apiFormat, connectionInput.model),
           credentialSource: "missing",
           errorKind: credential.error,
         }
       }
 
-      const route = resolveAiModelRoute(connectionInput.providerId, connectionInput.modelId, connectionInput.apiFormat)
+      const route = resolveAiModelRoute({
+        providerId: connectionInput.providerId,
+        modelId: connectionInput.modelId,
+        apiFormat: connectionInput.apiFormat,
+        model: connectionInput.model,
+      })
       const diagnostic = await testConnection({
         ...connectionInput,
         apiKey: credential.key,

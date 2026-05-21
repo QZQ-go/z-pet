@@ -15,7 +15,12 @@ export function createDefaultAiConnectionTestRunner(
   const sdkRunner = input.sdkRunner ?? createAiSdkConnectionTestRunner()
 
   return (request) => {
-    const route = resolveAiModelRoute(request.providerId, request.modelId, request.apiFormat)
+    const route = resolveAiModelRoute({
+      providerId: request.providerId,
+      modelId: request.modelId,
+      apiFormat: request.apiFormat,
+      model: request.model,
+    })
     if (route.usesNativeCredentialBoundary) {
       return nativeRunner(request)
     }

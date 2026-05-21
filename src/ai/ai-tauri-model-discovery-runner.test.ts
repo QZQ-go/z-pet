@@ -73,4 +73,25 @@ describe("Tauri AI model discovery runner", () => {
       errorKind: "invalid-credential",
     })
   })
+
+  test("does not echo unsafe discovery paths when native validation rejects", async () => {
+    const runner = createTauriAiModelDiscoveryRunner({
+      async invoke() {
+        throw "unsupported-capability"
+      },
+    })
+
+    await expect(runner({
+      providerId: "openai-compatible",
+      baseURL: "https://api.example.com/v1",
+      modelDiscovery: { type: "openai-models", path: "/models?api_key=secret" },
+    })).resolves.toEqual({
+      ok: false,
+      providerId: "openai-compatible",
+      baseURL: "https://api.example.com",
+      apiFormat: "openai-responses",
+      models: [],
+      errorKind: "unsupported-capability",
+    })
+  })
 })

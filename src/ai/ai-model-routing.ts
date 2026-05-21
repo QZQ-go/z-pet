@@ -29,52 +29,81 @@ export type AiModelRoute = {
   usesNativeCredentialBoundary: boolean
 }
 
+export type AiModelRouteModelMetadata = {
+  apiFormat?: AiApiFormat
+  upstreamModelId?: string
+}
+
+export type AiModelRouteInput = {
+  providerId: AiTextStreamProviderId
+  modelId: string
+  apiFormat?: AiApiFormat
+  model?: AiModelRouteModelMetadata | null
+}
+
+export function resolveAiModelRoute(input: AiModelRouteInput): AiModelRoute
 export function resolveAiModelRoute(
   providerId: AiTextStreamProviderId,
   modelId: string,
   apiFormat?: AiApiFormat,
+): AiModelRoute
+export function resolveAiModelRoute(
+  inputOrProviderId: AiModelRouteInput | AiTextStreamProviderId,
+  modelId = "",
+  apiFormat?: AiApiFormat,
 ): AiModelRoute {
+  const input = typeof inputOrProviderId === "object"
+    ? inputOrProviderId
+    : { providerId: inputOrProviderId, modelId, apiFormat }
+  const providerId = input.providerId
+  const routeModelId = input.model?.upstreamModelId?.trim() || input.modelId
+  apiFormat = input.model?.apiFormat ?? input.apiFormat
+
   if (apiFormat === "openai-chat-completions" && providerId === "openai-compatible") {
-    return createAiModelRoute(providerId, modelId, "openai-chat-completions", "native-openai-chat-completions", "chat-completions", true)
+    return createAiModelRoute(providerId, routeModelId, "openai-chat-completions", "native-openai-chat-completions", "chat-completions", true)
   }
 
   if (apiFormat === "openai-responses" && providerId === "openai-compatible") {
-    return createAiModelRoute(providerId, modelId, "openai-responses", "native-openai-responses", "responses", true)
+    return createAiModelRoute(providerId, routeModelId, "openai-responses", "native-openai-responses", "responses", true)
+  }
+
+  if (apiFormat === "anthropic-messages" && providerId === "openai-compatible") {
+    return createAiModelRoute(providerId, routeModelId, "anthropic-messages", "native-anthropic-messages", "messages", true)
   }
 
   if (apiFormat === "anthropic-messages" && providerId === "anthropic") {
-    return createAiModelRoute(providerId, modelId, "anthropic-messages", "native-anthropic-messages", "messages", true)
+    return createAiModelRoute(providerId, routeModelId, "anthropic-messages", "native-anthropic-messages", "messages", true)
   }
 
   if (providerId === "openai") {
-    return createAiModelRoute(providerId, modelId, "ai-sdk-adapter-fallback", "sdk-openai", "sdk-adapter", true)
+    return createAiModelRoute(providerId, routeModelId, "ai-sdk-adapter-fallback", "sdk-openai", "sdk-adapter", true)
   }
 
   if (providerId === "anthropic") {
     if (apiFormat === "ai-sdk-adapter-fallback") {
-      return createAiModelRoute(providerId, modelId, "ai-sdk-adapter-fallback", "sdk-anthropic", "sdk-adapter", false)
+      return createAiModelRoute(providerId, routeModelId, "ai-sdk-adapter-fallback", "sdk-anthropic", "sdk-adapter", false)
     }
 
-    return createAiModelRoute(providerId, modelId, "anthropic-messages", "native-anthropic-messages", "messages", true)
+    return createAiModelRoute(providerId, routeModelId, "anthropic-messages", "native-anthropic-messages", "messages", true)
   }
 
   if (providerId === "gemini") {
     if (apiFormat === "ai-sdk-adapter-fallback") {
-      return createAiModelRoute(providerId, modelId, "ai-sdk-adapter-fallback", "sdk-google", "sdk-adapter", false)
+      return createAiModelRoute(providerId, routeModelId, "ai-sdk-adapter-fallback", "sdk-google", "sdk-adapter", false)
     }
 
-    return createAiModelRoute(providerId, modelId, "gemini-generate-content", "native-gemini-generate-content", "generate-content", true)
+    return createAiModelRoute(providerId, routeModelId, "gemini-generate-content", "native-gemini-generate-content", "generate-content", true)
   }
 
   if (providerId === "openrouter") {
-    return createAiModelRoute(providerId, modelId, "ai-sdk-adapter-fallback", "sdk-openrouter", "sdk-adapter", true)
+    return createAiModelRoute(providerId, routeModelId, "ai-sdk-adapter-fallback", "sdk-openrouter", "sdk-adapter", true)
   }
 
   if (providerId === "openai-compatible") {
-    return createAiModelRoute(providerId, modelId, "openai-responses", "native-openai-responses", "responses", true)
+    return createAiModelRoute(providerId, routeModelId, "openai-responses", "native-openai-responses", "responses", true)
   }
 
-  return createAiModelRoute(providerId, modelId, "ai-sdk-adapter-fallback", "sdk-openai-compatible", "chat-completions", false)
+  return createAiModelRoute(providerId, routeModelId, "ai-sdk-adapter-fallback", "sdk-openai-compatible", "chat-completions", false)
 }
 
 function createAiModelRoute(

@@ -30,6 +30,21 @@ describe("AI model routing", () => {
     })
   })
 
+  test("allows a model-level route to override OpenCode Go models to Messages", () => {
+    expect(resolveAiModelRoute({
+      providerId: "openai-compatible",
+      modelId: "minimax-m2.7",
+      apiFormat: "openai-chat-completions",
+      model: { apiFormat: "anthropic-messages" },
+    })).toMatchObject({
+      apiFormat: "anthropic-messages",
+      transport: "native-anthropic-messages",
+      endpointKind: "messages",
+      usesNativeCredentialBoundary: true,
+      toolCalls: true,
+    })
+  })
+
   test("routes Anthropic Messages API through the native credential boundary by default", () => {
     expect(resolveAiModelRoute("anthropic", "claude-sonnet-4-5")).toMatchObject({
       apiFormat: "anthropic-messages",

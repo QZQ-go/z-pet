@@ -2,7 +2,7 @@
 
 > 类型：development task plan
 > 创建日期：2026-05-20
-> 状态：wave 2 done
+> 状态：wave 3 done
 > 触发背景：OpenCode Go 配置体验暴露出 provider、服务品牌、请求格式、模型发现和模型级协议混在一起的问题
 
 ## 背景
@@ -15,7 +15,7 @@
 - 同一个 OpenCode Go 服务下，不同模型可能走不同协议。例如大多数模型走 OpenAI chat completions，但 MiniMax 系列可能需要 Anthropic Messages 风格入口。
 - 当前 `apiFormat` 在连接级保存，默认假设同一条连接中的所有模型走同一个请求格式，这对聚合服务不够准确。
 
-这份文档指导本次开发拆分。2026-05-21 已完成波次 1，并同步回填 `docs/architecture/ai/ai-provider-integration.done.md`、`docs/architecture/ai/ai-provider-configuration.done.md` 和 `docs/product/AI桌宠聊天产品说明.md`。2026-05-21 继续完成波次 2，模型发现策略已从服务预设传入前端 runner 与 Tauri 命令。
+这份文档指导本次开发拆分。2026-05-21 已完成波次 1，并同步回填 `docs/architecture/ai/ai-provider-integration.done.md`、`docs/architecture/ai/ai-provider-configuration.done.md` 和 `docs/product/AI桌宠聊天产品说明.md`。2026-05-21 继续完成波次 2，模型发现策略已从服务预设传入前端 runner 与 Tauri 命令。2026-05-21 已完成波次 3，模型级 `apiFormat` 覆盖进入 route resolver、设置页模型管理、聊天 runner、连接测试与 Tauri native command。
 
 ## 目标
 
@@ -269,7 +269,16 @@ OpenCode Go 的第一阶段策略可以是：
 
 ## 波次 3：模型级 apiFormat 覆盖
 
-状态：planned。
+状态：done（2026-05-21）。
+
+落地记录：
+
+- `AiConnectionModel` 增加可选 `apiFormat`，保存于连接模型 metadata；连接级 `apiFormat` 仍是默认值，模型未配置时继承连接默认。
+- `resolveAiModelRoute` 支持 `{ providerId, modelId, apiFormat, model }` 输入；模型级 `apiFormat` 优先于连接级默认，`upstreamModelId` 可作为实际请求模型 ID。
+- 设置页模型管理列表新增单模型请求格式选择，默认“继承连接默认”；OpenAI-compatible 模型可手动覆盖为 `anthropic-messages`，用于 OpenCode Go MiniMax 等 `/messages` 路线。
+- 聊天 runner、连接测试 runner 和控制台诊断会把当前默认模型 metadata 传入 route resolver，动作能力、endpoint kind 与实际 Tauri command 参数都以最终 route 为准。
+- Tauri native command 放行 `openai-compatible + anthropic-messages`，使用当前 base URL 的 `/messages` endpoint；旧 `opencode-go` provider key 会作为 legacy credential fallback，避免老配置升级后断连。
+- TS 侧补充 discovery path 安全格式化，native 拒绝 unsafe path 时不再把 query、完整 URL 或潜在 secret 回显到 UI。
 
 目标：
 
@@ -294,6 +303,12 @@ OpenCode Go 的第一阶段策略可以是：
 
 - 这是本路线中最大的一步，可能影响 settings schema、route resolver、connection test、chat runner 和模型管理 UI。
 - 不建议和波次 1 合并。
+
+已验证：
+
+- `npx vitest run src/ai/ai-model-routing.test.ts src/ai/ai-settings-store.test.ts src/ai/ai-tauri-text-chat-runner.test.ts src/ai/ai-tauri-connection-test-runner.test.ts src/ai/ai-tauri-model-discovery-runner.test.ts src/console/ai-settings-panel.test.ts src/console/ai-settings-wiring.test.ts`
+- `cargo test --manifest-path src-tauri/Cargo.toml --lib`
+- `npm run build`
 
 ## 波次 4：UI 文案与诊断收口
 

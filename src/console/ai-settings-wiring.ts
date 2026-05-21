@@ -88,11 +88,14 @@ export function resolveConsoleAiSettingsWiring({
 		aiSettingsStore ?? createStorageAiSettingsStore(preferencesStorage);
 	const resolvedAiConnectionTester =
 		aiConnectionTester ??
-		createAiGatewayService({
-			env: {},
-			credentialStore: aiCredentialStore,
-			runTextStream: createTauriAiTextStreamRunner(),
-		}).testConnection;
+		((input) => createAiGatewayService({
+				env: {},
+				credentialStore: aiCredentialStore,
+				runTextStream: createTauriAiTextStreamRunner(),
+			}).testConnection({
+				...input,
+				model: input.models?.find((model) => model.id === input.modelId) ?? null,
+			}));
 	const resolvedAiModelDiscoverer =
 		aiModelDiscoverer ?? createTauriAiModelDiscoveryRunner();
 
