@@ -46,6 +46,14 @@ describe("ai-settings-wiring", () => {
 		]);
 	});
 
+	it("returns OpenCode Go service preset recommendations without adding a provider id", () => {
+		expect(getConsoleAiModelOptions(
+			"openai-compatible",
+			"openai-chat-completions",
+			"opencode-go",
+		)).toEqual(["deepseek-v4-flash", "glm-5", "kimi-k2.5"]);
+	});
+
 	it("keeps injected AI settings store, connection tester, and model discoverer unchanged", () => {
 		const aiSettingsStore = createMemoryAiSettingsStore({
 			providerId: "anthropic",

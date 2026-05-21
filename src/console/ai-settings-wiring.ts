@@ -12,6 +12,10 @@ import {
 	listAiProviders,
 } from "../ai/ai-provider-registry";
 import {
+	getAiServicePreset,
+	type AiServicePresetId,
+} from "../ai/ai-service-preset-catalog";
+import {
 	type AiSettingsSnapshot,
 	type AiSettingsStore,
 	type AiSettingsStorage,
@@ -44,7 +48,24 @@ export interface ConsoleAiSettingsWiring {
 export function getConsoleAiModelOptions(
 	providerId: AiTextStreamProviderId,
 	apiFormat?: AiApiFormat,
+	servicePresetId?: AiServicePresetId,
 ): readonly string[] {
+	if (servicePresetId) {
+		const servicePreset = getAiServicePreset(servicePresetId);
+		const route = resolveAiModelRoute(
+			servicePreset.providerId,
+			servicePreset.defaultModelId,
+			apiFormat ?? servicePreset.defaultApiFormat,
+		);
+
+		if (
+			servicePreset.providerId === providerId
+			&& servicePreset.supportedApiFormats.includes(route.apiFormat)
+		) {
+			return servicePreset.recommendedModelIds;
+		}
+	}
+
 	const provider = listAiProviders().find((candidate) => candidate.id === providerId);
 	if (!provider) {
 		return [];

@@ -2,7 +2,7 @@
 
 > 状态：active
 > 维护人：qzq
-> 最后更新：2026-05-18
+> 最后更新：2026-05-21
 > 更新触发：AI 聊天、桌宠人格、情绪表达、LLM / Agent / MCP 接入方向、AI 连接与模型分层或 OpenClaw 集成策略变化
 
 ## 这份文档回答什么
@@ -44,7 +44,7 @@ AI 桌宠聊天长期应支持下面这些用户能力：
 - 用自然语言和桌宠对话；
 - 看到桌宠在思考、开心、委屈、害羞、困倦等场景下产生可见表现；
 - 为当前桌宠配置名字、性格、说话风格和角色设定；
-- 为每条 AI 连接起一个用户自定义名称，并从端点协议 / provider preset 中选择底层连接方式；
+- 为每条 AI 连接起一个用户自定义名称，并从服务预设中选择 OpenAI、Anthropic、Google Gemini、OpenRouter、自定义 OpenAI-compatible endpoint 或 OpenCode Go；
 - 在同一条 AI 连接下保存和切换多个模型，并通过独立“管理模型”表面维护推荐模型、远端发现模型、默认模型和手动模型，而不重复填写相同 endpoint 和 API key；
 - 为当前桌宠配置非 provider 绑定的回复能力倾向；
 - 在缺少本机 AI 凭据时，清楚知道需要补充连接设置；
@@ -53,7 +53,7 @@ AI 桌宠聊天长期应支持下面这些用户能力：
 
 这些能力的核心目标是：让聊天成为桌宠人格的一部分，而不是一个和桌宠运行时彼此独立的附加窗口。
 
-第一阶段默认连接应面向主流 provider：OpenAI、Anthropic、Google Gemini、OpenRouter，以及高级用户可手动填写的通用 `openai-compatible` endpoint。新建 AI 配置时，用户自定义连接名称和底层 provider preset 是两件事：前者用于列表和摘要，后者决定协议、默认端点和模型选择。模型是连接下的可选项；同一个服务商 endpoint 可以保存多个模型，并在连接卡片内选择“默认模型”。点击“管理模型”只进入模型管理表面，不重新展示 provider、base URL 或 API key 字段。对于支持列模型的 OpenAI、OpenRouter 和 OpenAI-compatible endpoint，用户可以在模型管理表面刷新远端模型列表；刷新成功会合并远端模型，刷新失败仍保留推荐模型和手动模型兜底。通用兼容 endpoint 不再内置 WeCode、OpenCode Go 或其他小众服务商的品牌、固定 base URL、模型列表或专属环境变量。
+第一阶段默认连接应面向主流 provider 和常见服务模板：OpenAI、Anthropic、Google Gemini、OpenRouter、高级用户可手动填写的通用 `openai-compatible` endpoint，以及 OpenCode Go service preset。新建 AI 配置时，用户自定义连接名称、服务预设和底层 provider preset 是不同概念：连接名称用于列表和摘要，服务预设提供用户可理解的默认值，底层 provider preset 决定协议能力。OpenCode Go 会自动填充 `https://opencode.ai/zen/go/v1` 和 `openai-chat-completions`，但聊天运行时仍按 OpenAI-compatible 连接处理。模型是连接下的可选项；同一个服务商 endpoint 可以保存多个模型，并在连接卡片内选择“默认模型”。点击“管理模型”只进入模型管理表面，不重新展示 provider、base URL 或 API key 字段。对于支持列模型的 OpenAI、OpenRouter 和 OpenAI-compatible endpoint，用户可以在模型管理表面刷新远端模型列表；刷新成功会合并远端模型，刷新失败仍保留推荐模型和手动模型兜底。
 
 如果用户已经在应用里为当前连接保存了凭据，聊天优先使用该连接级凭据；旧 provider 级本机 key 仅作为迁移 fallback；否则才读取当前 provider catalog 声明的主流环境变量 fallback，例如 `OPENAI_API_KEY`、`ANTHROPIC_API_KEY`、`GOOGLE_GENERATIVE_AI_API_KEY`、`GEMINI_API_KEY`、`OPENROUTER_API_KEY` 或通用 `OPENAI_COMPATIBLE_API_KEY`。任何真实 key 都不应进入源码、测试、桌宠套组、导出包、日志或文档。
 

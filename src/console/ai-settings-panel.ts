@@ -13,6 +13,10 @@ import {
 import type { AiCredentialStore } from "../ai/ai-credential-store";
 import type { AiModelDiscoveryResult } from "../ai/ai-model-discovery";
 import { listAiProviders } from "../ai/ai-provider-registry";
+import {
+	getAiServicePreset,
+	isAiServicePresetId,
+} from "../ai/ai-service-preset-catalog";
 import { sanitizeAiSettingsSnapshot } from "../ai/ai-settings-store";
 import {
 	createConsoleAiSettingsFormDraft,
@@ -59,6 +63,7 @@ function readAiSettingsFormDraft({
 	modelInput,
 	modelItems,
 	modelMetadata,
+	servicePresetInput,
 	apiFormatSelect,
 	baseUrlInput,
 }: {
@@ -67,12 +72,14 @@ function readAiSettingsFormDraft({
 	modelInput: HTMLInputElement;
 	modelItems: readonly string[];
 	modelMetadata: readonly AiConnectionModel[];
+	servicePresetInput?: HTMLSelectElement | HTMLInputElement | null;
 	apiFormatSelect?: HTMLSelectElement | HTMLInputElement | null;
 	baseUrlInput: HTMLInputElement | null;
 }): ConsoleAiSettingsFormDraft {
 	const snapshot = sanitizeAiSettingsSnapshot({
 		serviceName: serviceNameInput?.value,
 		providerId: providerSelect.value,
+		servicePresetId: servicePresetInput?.value,
 		modelId: modelInput.value,
 		modelIds: modelItems,
 		models: modelMetadata,
@@ -115,6 +122,30 @@ export function mountAiSettingsPanelInteractions({
 		setAiModelDiscoveryResult(initialAiModelDiscoveryResult);
 	}
 
+	const syncMarkupPreservingDialogScroll = (): void => {
+		const dialogBody = root.querySelector<HTMLElement>(
+			"[data-ai-settings-dialog] .pet-ai-config-dialog__body",
+		);
+		const scrollTop = dialogBody?.scrollTop;
+		const scrollLeft = dialogBody?.scrollLeft;
+
+		syncMarkup();
+
+		if (scrollTop === undefined || scrollLeft === undefined) {
+			return;
+		}
+
+		const nextDialogBody = root.querySelector<HTMLElement>(
+			"[data-ai-settings-dialog] .pet-ai-config-dialog__body",
+		);
+		if (!nextDialogBody) {
+			return;
+		}
+
+		nextDialogBody.scrollTop = scrollTop;
+		nextDialogBody.scrollLeft = scrollLeft;
+	};
+
 	const openFormActions = Array.from(
 		root.querySelectorAll<HTMLButtonElement>("[data-ai-settings-form-open]"),
 	);
@@ -123,6 +154,9 @@ export function mountAiSettingsPanelInteractions({
 	);
 	const providerSelect = root.querySelector<HTMLSelectElement | HTMLInputElement>(
 		'[data-ai-setting="providerId"], [data-ai-model-provider-id]',
+	);
+	const servicePresetInput = root.querySelector<HTMLSelectElement | HTMLInputElement>(
+		'[data-ai-setting="servicePresetId"]',
 	);
 	const serviceNameInput = root.querySelector<HTMLInputElement>(
 		'[data-ai-setting="serviceName"], [data-ai-model-service-name]',
@@ -201,6 +235,7 @@ export function mountAiSettingsPanelInteractions({
 			modelInput,
 			modelItems,
 			modelMetadata,
+			servicePresetInput,
 			apiFormatSelect: root.querySelector<HTMLSelectElement | HTMLInputElement>(
 				'[data-ai-setting="apiFormat"], [data-ai-model-api-format]',
 			),
@@ -434,6 +469,54 @@ export function mountAiSettingsPanelInteractions({
 			updateFormDraft();
 			syncMarkup();
 		});
+		servicePresetInput?.addEventListener("change", () => {
+			if (!(servicePresetInput instanceof HTMLSelectElement) || !isAiServicePresetId(servicePresetInput.value)) {
+				updateFormDraft();
+				syncMarkup();
+				return;
+			}
+
+			const nextPreset = getAiServicePreset(servicePresetInput.value);
+			const previousPreset = aiSettingsFormDraft.servicePresetId
+				? getAiServicePreset(aiSettingsFormDraft.servicePresetId)
+				: null;
+			const previousProvider = listAiProviders().find(
+				(candidate) => candidate.id === aiSettingsFormDraft.providerId,
+			);
+			const previousServiceName =
+				previousPreset?.displayName ?? previousProvider?.displayName ?? aiSettingsFormDraft.providerId;
+			const currentServiceName = serviceNameInput?.value.trim() ?? "";
+
+			providerSelect.value = nextPreset.providerId;
+
+			if (
+				serviceNameInput &&
+				(currentServiceName.length === 0 || currentServiceName === previousServiceName)
+			) {
+				serviceNameInput.value = nextPreset.displayName;
+			}
+
+			modelInput.value = nextPreset.defaultModelId;
+			modelItems = [nextPreset.defaultModelId];
+			modelMetadata = [{
+				id: nextPreset.defaultModelId,
+				enabled: true,
+				source: "recommended",
+			}];
+
+			const nextApiFormatSelect = root.querySelector<HTMLSelectElement>(
+				'select[data-ai-setting="apiFormat"]',
+			);
+			if (nextApiFormatSelect) {
+				nextApiFormatSelect.value = nextPreset.defaultApiFormat;
+			}
+			if (baseUrlInput) {
+				baseUrlInput.value = nextPreset.defaultBaseURL ?? "";
+			}
+
+			updateFormDraft();
+			syncMarkup();
+		});
 		modelInput.addEventListener("input", () => {
 			const modelId = modelInput.value.trim();
 
@@ -461,7 +544,7 @@ export function mountAiSettingsPanelInteractions({
 					return;
 				}
 
-				syncMarkup();
+				syncMarkupPreservingDialogScroll();
 			});
 		});
 
@@ -474,7 +557,7 @@ export function mountAiSettingsPanelInteractions({
 					return;
 				}
 
-				syncMarkup();
+				syncMarkupPreservingDialogScroll();
 			});
 		});
 
@@ -489,13 +572,14 @@ export function mountAiSettingsPanelInteractions({
 				modelInput,
 				modelItems,
 				modelMetadata,
+				servicePresetInput,
 				apiFormatSelect,
 				baseUrlInput,
 			});
 
 			isDiscoveringAiModels = true;
 			setIsDiscoveringAiModels(true);
-			syncMarkup();
+			syncMarkupPreservingDialogScroll();
 
 			void aiModelDiscoverer(discoverySnapshot)
 				.then((result) => {
@@ -549,7 +633,7 @@ export function mountAiSettingsPanelInteractions({
 				.finally(() => {
 					isDiscoveringAiModels = false;
 					setIsDiscoveringAiModels(false);
-					syncMarkup();
+					syncMarkupPreservingDialogScroll();
 				});
 		});
 
@@ -561,7 +645,7 @@ export function mountAiSettingsPanelInteractions({
 			}
 
 			if (added) {
-				syncMarkup();
+				syncMarkupPreservingDialogScroll();
 			}
 		});
 
@@ -575,7 +659,7 @@ export function mountAiSettingsPanelInteractions({
 
 			if (added) {
 				modelListInput.value = "";
-				syncMarkup();
+				syncMarkupPreservingDialogScroll();
 			}
 		});
 
@@ -589,7 +673,7 @@ export function mountAiSettingsPanelInteractions({
 
 				modelInput.value = modelId;
 				updateFormDraft();
-				syncMarkup();
+				syncMarkupPreservingDialogScroll();
 			});
 		});
 
@@ -615,7 +699,7 @@ export function mountAiSettingsPanelInteractions({
 				}
 
 				updateFormDraft();
-				syncMarkup();
+				syncMarkupPreservingDialogScroll();
 			});
 		});
 
@@ -638,6 +722,7 @@ export function mountAiSettingsPanelInteractions({
 						modelInput,
 						modelItems,
 						modelMetadata,
+						servicePresetInput,
 						apiFormatSelect,
 						baseUrlInput,
 					}),
@@ -807,6 +892,7 @@ export function mountAiSettingsPanelInteractions({
 			syncMarkup();
 			const connectionTestSnapshot: AiSettingsSnapshot = {
 				providerId: configuration.providerId,
+				servicePresetId: configuration.servicePresetId,
 				modelId: configuration.modelId,
 				apiFormat: configuration.apiFormat,
 				credentialRef: configuration.credentialRef,
@@ -874,6 +960,7 @@ function createSnapshotFromConfiguration(
 ): AiSettingsSnapshot {
 	const snapshot: AiSettingsSnapshot = {
 		providerId: configuration.providerId,
+		servicePresetId: configuration.servicePresetId,
 		serviceName: configuration.serviceName,
 		modelId: configuration.modelId,
 		credentialRef: configuration.credentialRef,

@@ -92,8 +92,11 @@ describe("ai-settings-panel", () => {
 		expect(root.querySelector("[data-ai-settings-dialog]")).toBeNull();
 		openAiSettingsForm(root);
 
-		const providerSelect = root.querySelector<HTMLSelectElement>(
+		const providerSelect = root.querySelector<HTMLInputElement>(
 			'[data-ai-setting="providerId"]',
+		);
+		const servicePresetSelect = root.querySelector<HTMLSelectElement>(
+			'[data-ai-setting="servicePresetId"]',
 		);
 		const modelInput = root.querySelector<HTMLInputElement>(
 			'[data-ai-setting="modelId"]',
@@ -110,6 +113,7 @@ describe("ai-settings-panel", () => {
 
 		if (
 			!providerSelect ||
+			!servicePresetSelect ||
 			!modelInput ||
 			!baseUrlInput ||
 			!apiKeyInput ||
@@ -119,6 +123,7 @@ describe("ai-settings-panel", () => {
 		}
 
 		expect(providerSelect.value).toBe("openai-compatible");
+		expect(servicePresetSelect.value).toBe("custom-openai-compatible");
 		expect(modelInput.value).toBe("local-model");
 		expect(baseUrlInput.value).toBe("http://localhost:11434/v1");
 		expect(root.querySelector('[data-ai-credential-action="save"]')).toBeNull();
@@ -127,8 +132,8 @@ describe("ai-settings-panel", () => {
 		).toBeNull();
 		expect(saveConfigAction.textContent).toContain("保存");
 
-		providerSelect.value = "anthropic";
-		providerSelect.dispatchEvent(new Event("change", { bubbles: true }));
+		servicePresetSelect.value = "anthropic";
+		servicePresetSelect.dispatchEvent(new Event("change", { bubbles: true }));
 		expect(
 			root.querySelector<HTMLInputElement>('[data-ai-setting="baseURL"]')
 				?.value,
@@ -152,6 +157,8 @@ describe("ai-settings-panel", () => {
 		);
 		expect(withoutCredentialRefs(aiSettingsStore.getSnapshot())).toEqual({
 			providerId: "anthropic",
+			servicePresetId: "anthropic",
+			apiFormat: "anthropic-messages",
 			modelId: "claude-sonnet-4-5",
 			baseURL: "https://api.anthropic.com/v1",
 		});
@@ -269,14 +276,14 @@ describe("ai-settings-panel", () => {
 		openAiPanel(root);
 		openAiSettingsForm(root);
 
-		const providerSelect = root.querySelector<HTMLSelectElement>(
-			'[data-ai-setting="providerId"]',
+		const servicePresetSelect = root.querySelector<HTMLSelectElement>(
+			'[data-ai-setting="servicePresetId"]',
 		);
-		if (!providerSelect) {
-			throw new Error("Expected AI provider select to mount");
+		if (!servicePresetSelect) {
+			throw new Error("Expected AI service preset select to mount");
 		}
-		providerSelect.value = "openai-compatible";
-		providerSelect.dispatchEvent(new Event("change", { bubbles: true }));
+		servicePresetSelect.value = "custom-openai-compatible";
+		servicePresetSelect.dispatchEvent(new Event("change", { bubbles: true }));
 
 		const serviceNameInput = root.querySelector<HTMLInputElement>(
 			'[data-ai-setting="serviceName"]',
@@ -335,6 +342,7 @@ describe("ai-settings-panel", () => {
 		await vi.waitFor(() =>
 			expect(withoutCredentialRefs(aiSettingsStore.getSnapshot())).toEqual({
 				providerId: "openai-compatible",
+				servicePresetId: "custom-openai-compatible",
 				modelId: "gpt-5.5",
 				apiFormat: "openai-responses",
 				baseURL: "https://rehdasu.cn/v1",
@@ -369,8 +377,11 @@ describe("ai-settings-panel", () => {
 		openAiPanel(root);
 		openAiSettingsForm(root);
 
-		const providerSelect = root.querySelector<HTMLSelectElement>(
+		const providerSelect = root.querySelector<HTMLInputElement>(
 			'[data-ai-setting="providerId"]',
+		);
+		const servicePresetSelect = root.querySelector<HTMLSelectElement>(
+			'[data-ai-setting="servicePresetId"]',
 		);
 		const modelInput = root.querySelector<HTMLInputElement>(
 			'[data-ai-setting="modelId"]',
@@ -379,13 +390,14 @@ describe("ai-settings-panel", () => {
 			'[data-ai-setting="apiFormat"]',
 		);
 
-		if (!providerSelect || !modelInput || !apiFormatSelect) {
+		if (!providerSelect || !servicePresetSelect || !modelInput || !apiFormatSelect) {
 			throw new Error("Expected AI settings controls to mount");
 		}
 
 		expect(providerSelect.value).toBe("openai");
-		expect(Array.from(providerSelect.options).map((option) => option.value)).not.toContain("opencode-go");
-		expect(Array.from(providerSelect.options).map((option) => option.textContent)).not.toContain("WeCode / OpenAI-compatible endpoint");
+		expect(servicePresetSelect.value).toBe("openai");
+		expect(Array.from(servicePresetSelect.options).map((option) => option.value)).toContain("opencode-go");
+		expect(Array.from(servicePresetSelect.options).map((option) => option.textContent)).toContain("OpenCode Go");
 		expect(modelInput.value).toBe("gpt-4o-mini");
 		expect(root.querySelector("[data-ai-base-url-field]")).toBeNull();
 		expect(apiFormatSelect.value).toBe("ai-sdk-adapter-fallback");
@@ -428,7 +440,7 @@ describe("ai-settings-panel", () => {
 		openAiPanel(root);
 		openAiSettingsForm(root);
 
-		const providerSelect = root.querySelector<HTMLSelectElement>(
+		const providerSelect = root.querySelector<HTMLInputElement>(
 			'[data-ai-setting="providerId"]',
 		);
 		const modelInput = root.querySelector<HTMLInputElement>(
@@ -457,9 +469,7 @@ describe("ai-settings-panel", () => {
 		expect(root.querySelector("[data-ai-base-url-field]")).not.toBeNull();
 		expect(modelOptions.innerHTML).toContain("gpt-4o-mini");
 		expect(modelOptions.innerHTML).toContain("gpt-4.1-mini");
-		expect(root.textContent).toContain(
-			"Responses 默认推荐：gpt-4o-mini / gpt-4.1-mini",
-		);
+		expect(root.textContent).toContain("自定义 OpenAI-compatible endpoint 推荐模型");
 		expect(
 			root.querySelector("[data-ai-settings-advanced-section]")?.textContent,
 		).toContain("切换后会按该格式更新模型推荐和连接诊断。");
@@ -489,7 +499,7 @@ describe("ai-settings-panel", () => {
 		openAiPanel(root);
 		openAiSettingsForm(root);
 
-		const providerSelect = root.querySelector<HTMLSelectElement>(
+		const providerSelect = root.querySelector<HTMLInputElement>(
 			'[data-ai-setting="providerId"]',
 		);
 		const modelInput = root.querySelector<HTMLInputElement>(
@@ -626,21 +636,21 @@ describe("ai-settings-panel", () => {
 		openAiPanel(root);
 		openAiSettingsForm(root);
 
-		const providerSelect = root.querySelector<HTMLSelectElement>(
-			'[data-ai-setting="providerId"]',
+		const servicePresetSelect = root.querySelector<HTMLSelectElement>(
+			'[data-ai-setting="servicePresetId"]',
 		);
 		const apiFormatSelect = root.querySelector<HTMLSelectElement>(
 			'[data-ai-setting="apiFormat"]',
 		);
 
-		if (!providerSelect || !apiFormatSelect) {
+		if (!servicePresetSelect || !apiFormatSelect) {
 			throw new Error("Expected AI provider and request format controls to mount");
 		}
 
 		expect(apiFormatSelect.value).toBe("ai-sdk-adapter-fallback");
 
-		providerSelect.value = "anthropic";
-		providerSelect.dispatchEvent(new Event("change", { bubbles: true }));
+		servicePresetSelect.value = "anthropic";
+		servicePresetSelect.dispatchEvent(new Event("change", { bubbles: true }));
 
 		const nextApiFormatSelect = root.querySelector<HTMLSelectElement>(
 			'[data-ai-setting="apiFormat"]',
@@ -668,21 +678,21 @@ describe("ai-settings-panel", () => {
 		openAiPanel(root);
 		openAiSettingsForm(root);
 
-		const providerSelect = root.querySelector<HTMLSelectElement>(
-			'[data-ai-setting="providerId"]',
+		const servicePresetSelect = root.querySelector<HTMLSelectElement>(
+			'[data-ai-setting="servicePresetId"]',
 		);
 		const apiFormatSelect = root.querySelector<HTMLSelectElement>(
 			'[data-ai-setting="apiFormat"]',
 		);
-		if (!providerSelect || !apiFormatSelect) {
+		if (!servicePresetSelect || !apiFormatSelect) {
 			throw new Error("Expected AI request format control to mount");
 		}
 
-		providerSelect.value = "openai-compatible";
-		providerSelect.dispatchEvent(new Event("change", { bubbles: true }));
+		servicePresetSelect.value = "custom-openai-compatible";
+		servicePresetSelect.dispatchEvent(new Event("change", { bubbles: true }));
 
-		expect(root.textContent).toContain("Responses 默认推荐：gpt-4o-mini / gpt-4.1-mini");
-		expect(getAiModelOptionValues(root)).toEqual(["gpt-4o-mini", "gpt-4.1-mini"]);
+		expect(root.textContent).toContain("自定义 OpenAI-compatible endpoint 推荐模型");
+		expect(getAiModelOptionValues(root)).toEqual(["gpt-4o-mini", "gpt-4.1-mini", "local-model"]);
 
 		const rerenderedApiFormatSelect = root.querySelector<HTMLSelectElement>(
 			'[data-ai-setting="apiFormat"]',
@@ -693,9 +703,7 @@ describe("ai-settings-panel", () => {
 		rerenderedApiFormatSelect.value = "openai-chat-completions";
 		rerenderedApiFormatSelect.dispatchEvent(new Event("change", { bubbles: true }));
 
-		expect(root.textContent).toContain(
-			"兼容 chat/completions endpoint 常用模型：gpt-4o-mini / gpt-4.1-mini / local-model",
-		);
+		expect(root.textContent).toContain("自定义 OpenAI-compatible endpoint 推荐模型");
 		expect(getAiModelOptionValues(root)).toEqual([
 			"gpt-4o-mini",
 			"gpt-4.1-mini",
@@ -743,6 +751,8 @@ describe("ai-settings-panel", () => {
 		);
 		expect(withoutCredentialRefs(aiSettingsStore.getSnapshot())).toEqual({
 			providerId: "openai",
+			servicePresetId: "openai",
+			apiFormat: "ai-sdk-adapter-fallback",
 			modelId: "gpt-4.1-mini",
 		});
 		expect(root.querySelector("[data-ai-settings-dialog]")).toBeNull();
@@ -776,14 +786,14 @@ describe("ai-settings-panel", () => {
 		openAiPanel(root);
 		openAiSettingsForm(root);
 
-		const providerSelect = root.querySelector<HTMLSelectElement>(
-			'[data-ai-setting="providerId"]',
+		const servicePresetSelect = root.querySelector<HTMLSelectElement>(
+			'[data-ai-setting="servicePresetId"]',
 		);
-		if (!providerSelect) {
-			throw new Error("Expected AI provider select to mount");
+		if (!servicePresetSelect) {
+			throw new Error("Expected AI service preset select to mount");
 		}
-		providerSelect.value = "openai-compatible";
-		providerSelect.dispatchEvent(new Event("change", { bubbles: true }));
+		servicePresetSelect.value = "custom-openai-compatible";
+		servicePresetSelect.dispatchEvent(new Event("change", { bubbles: true }));
 
 		const modelInput = root.querySelector<HTMLInputElement>(
 			'[data-ai-setting="modelId"]',
@@ -821,6 +831,7 @@ describe("ai-settings-panel", () => {
 		await vi.waitFor(() =>
 			expect(withoutCredentialRefs(aiSettingsStore.getSnapshot())).toEqual({
 				providerId: "openai-compatible",
+				servicePresetId: "custom-openai-compatible",
 				modelId: "local-model",
 				apiFormat: "openai-chat-completions",
 				baseURL: "http://localhost:11434/v1",
@@ -922,38 +933,38 @@ describe("ai-settings-panel", () => {
 		openAiPanel(root);
 		openAiSettingsForm(root);
 
-		const providerSelect = root.querySelector<HTMLSelectElement>(
-			'[data-ai-setting="providerId"]',
+		const servicePresetSelect = root.querySelector<HTMLSelectElement>(
+			'[data-ai-setting="servicePresetId"]',
 		);
-		if (!providerSelect) {
-			throw new Error("Expected AI provider select to mount");
+		if (!servicePresetSelect) {
+			throw new Error("Expected AI service preset select to mount");
 		}
 
-		providerSelect.value = "openai-compatible";
-		providerSelect.dispatchEvent(new Event("change", { bubbles: true }));
+		servicePresetSelect.value = "custom-openai-compatible";
+		servicePresetSelect.dispatchEvent(new Event("change", { bubbles: true }));
 
 		expect(getAiModelOptionValues(root)).toContain("gpt-4.1-mini");
 
-		const anthropicProviderSelect = root.querySelector<HTMLSelectElement>(
-			'[data-ai-setting="providerId"]',
+		const anthropicServicePresetSelect = root.querySelector<HTMLSelectElement>(
+			'[data-ai-setting="servicePresetId"]',
 		);
-		if (!anthropicProviderSelect) {
-			throw new Error("Expected rerendered AI provider select to mount");
+		if (!anthropicServicePresetSelect) {
+			throw new Error("Expected rerendered AI service preset select to mount");
 		}
 
-		anthropicProviderSelect.value = "anthropic";
-		anthropicProviderSelect.dispatchEvent(new Event("change", { bubbles: true }));
+		anthropicServicePresetSelect.value = "anthropic";
+		anthropicServicePresetSelect.dispatchEvent(new Event("change", { bubbles: true }));
 		expect(root.querySelector("[data-ai-model-list-refresh-status]")).toBeNull();
 
-		const compatibleProviderSelect = root.querySelector<HTMLSelectElement>(
-			'[data-ai-setting="providerId"]',
+		const compatibleServicePresetSelect = root.querySelector<HTMLSelectElement>(
+			'[data-ai-setting="servicePresetId"]',
 		);
-		if (!compatibleProviderSelect) {
-			throw new Error("Expected rerendered AI provider select to mount");
+		if (!compatibleServicePresetSelect) {
+			throw new Error("Expected rerendered AI service preset select to mount");
 		}
 
-		compatibleProviderSelect.value = "openai-compatible";
-		compatibleProviderSelect.dispatchEvent(
+		compatibleServicePresetSelect.value = "custom-openai-compatible";
+		compatibleServicePresetSelect.dispatchEvent(
 			new Event("change", { bubbles: true }),
 		);
 
@@ -961,6 +972,7 @@ describe("ai-settings-panel", () => {
 		expect(getAiModelOptionValues(root)).toEqual([
 			"gpt-4o-mini",
 			"gpt-4.1-mini",
+			"local-model",
 		]);
 	});
 
@@ -1272,6 +1284,75 @@ describe("ai-settings-panel", () => {
 				},
 			],
 		});
+	});
+
+	it("preserves the AI configuration dialog scroll position when toggling model checkboxes", async () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		const aiSettingsStore = createMemoryAiSettingsStore({
+			providerId: "openai-compatible",
+			modelId: "manual-model",
+			modelIds: ["manual-model"],
+			baseURL: "https://api.example.com/v1",
+		});
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+			aiSettingsStore,
+			aiModelDiscoverer(input) {
+				return Promise.resolve({
+					ok: true,
+					providerId: input.providerId,
+					baseURL: "https://api.example.com",
+					apiFormat: "openai-responses",
+					models: [
+						{ id: "remote-alpha", displayName: "Remote Alpha", source: "remote" },
+					],
+					lastSeenAt: "2026-05-18T00:00:00.000Z",
+					statusCode: 200,
+				});
+			},
+		});
+
+		openAiPanel(root);
+		root.querySelector<HTMLButtonElement>("[data-ai-configuration-add-model]")?.click();
+		root.querySelector<HTMLButtonElement>("[data-ai-model-discovery-refresh]")?.click();
+
+		await vi.waitFor(() => {
+			expect(root.querySelector("[data-ai-model-discovery]")?.textContent).toContain(
+				"Remote Alpha",
+			);
+		});
+
+		const dialogBody = root.querySelector<HTMLElement>(
+			"[data-ai-settings-dialog] .pet-ai-config-dialog__body",
+		);
+		const remoteModel = root.querySelector<HTMLInputElement>(
+			'[data-ai-discovered-model="remote-alpha"]',
+		);
+
+		if (!dialogBody || !remoteModel) {
+			throw new Error("Expected remote model controls to mount");
+		}
+
+		dialogBody.scrollTop = 320;
+		dialogBody.scrollLeft = 8;
+		remoteModel.checked = false;
+		remoteModel.dispatchEvent(new Event("change", { bubbles: true }));
+
+		const updatedDialogBody = root.querySelector<HTMLElement>(
+			"[data-ai-settings-dialog] .pet-ai-config-dialog__body",
+		);
+
+		expect(updatedDialogBody).not.toBe(dialogBody);
+		expect(updatedDialogBody?.scrollTop).toBe(320);
+		expect(updatedDialogBody?.scrollLeft).toBe(8);
+		expect(
+			root.querySelector<HTMLInputElement>(
+				'[data-ai-discovered-model="remote-alpha"]',
+			)?.checked,
+		).toBe(false);
 	});
 
 	it("keeps saved models when remote model discovery fails", async () => {

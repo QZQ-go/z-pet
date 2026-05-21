@@ -111,6 +111,32 @@ describe("AI settings store", () => {
     })
   })
 
+  test("infers and migrates OpenCode Go as a service preset over OpenAI-compatible", () => {
+    expect(sanitizeAiSettingsSnapshot({
+      providerId: "openai-compatible",
+      modelId: "deepseek-v4-flash",
+      apiFormat: "openai-chat-completions",
+      baseURL: " https://opencode.ai/zen/go/v1/chat/completions ",
+    })).toEqual({
+      providerId: "openai-compatible",
+      servicePresetId: "opencode-go",
+      modelId: "deepseek-v4-flash",
+      apiFormat: "openai-chat-completions",
+      baseURL: "https://opencode.ai/zen/go/v1",
+    })
+
+    expect(sanitizeAiSettingsSnapshot({
+      providerId: "opencode-go",
+      modelId: "deepseek-v4-flash",
+    })).toEqual({
+      providerId: "openai-compatible",
+      servicePresetId: "opencode-go",
+      modelId: "deepseek-v4-flash",
+      apiFormat: "openai-chat-completions",
+      baseURL: "https://opencode.ai/zen/go/v1",
+    })
+  })
+
   test("persists explicit non-sensitive API format overrides", () => {
     const store = createMemoryAiSettingsStore()
     const configuration = store.saveConfiguration({

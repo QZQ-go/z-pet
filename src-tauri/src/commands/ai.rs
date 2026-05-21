@@ -333,6 +333,22 @@ fn validate_ai_provider_id(provider_id: &str) -> Result<&str, String> {
     }
 }
 
+fn normalize_legacy_ai_provider_input(
+    provider_id: String,
+    api_format: Option<String>,
+    base_url: Option<String>,
+) -> (String, Option<String>, Option<String>) {
+    if provider_id != "opencode-go" {
+        return (provider_id, api_format, base_url);
+    }
+
+    (
+        "openai-compatible".to_string(),
+        Some("openai-chat-completions".to_string()),
+        Some(OPENCODE_GO_BASE_URL.to_string()),
+    )
+}
+
 fn validate_ai_credential_ref(credential_ref: &str) -> Result<&str, String> {
     if validate_ai_provider_id(credential_ref).is_ok() {
         return Ok(credential_ref);
@@ -641,23 +657,44 @@ fn map_ai_transport_error(error: reqwest::Error) -> String {
 }
 
 fn normalize_openai_compatible_base_url(base_url: Option<String>) -> String {
-    base_url
-        .as_deref()
-        .map(str::trim)
-        .filter(|value| !value.is_empty())
-        .unwrap_or("https://api.wecodemaster.com/v1")
-        .trim_end_matches('/')
-        .to_string()
+    strip_known_ai_endpoint_suffixes(
+        base_url
+            .as_deref()
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+            .unwrap_or("https://api.wecodemaster.com/v1"),
+    )
+}
+
+fn strip_known_ai_endpoint_suffixes(base_url: &str) -> String {
+    const ENDPOINT_SUFFIXES: [&str; 4] =
+        ["/chat/completions", "/responses", "/messages", "/models"];
+    let mut normalized = base_url.trim_end_matches('/').to_string();
+
+    loop {
+        let Some(suffix) = ENDPOINT_SUFFIXES
+            .iter()
+            .find(|suffix| normalized.ends_with(**suffix))
+        else {
+            break;
+        };
+
+        let next_len = normalized.len().saturating_sub(suffix.len());
+        normalized.truncate(next_len);
+        normalized = normalized.trim_end_matches('/').to_string();
+    }
+
+    normalized
 }
 
 fn normalize_anthropic_messages_base_url(base_url: Option<String>) -> String {
-    base_url
-        .as_deref()
-        .map(str::trim)
-        .filter(|value| !value.is_empty())
-        .unwrap_or(ANTHROPIC_MESSAGES_BASE_URL)
-        .trim_end_matches('/')
-        .to_string()
+    strip_known_ai_endpoint_suffixes(
+        base_url
+            .as_deref()
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+            .unwrap_or(ANTHROPIC_MESSAGES_BASE_URL),
+    )
 }
 
 fn normalize_gemini_generate_content_base_url(base_url: Option<String>) -> String {
@@ -688,10 +725,6 @@ fn redact_gemini_generate_content_base_url(base_url: Option<String>) -> Option<S
     redact_url_origin(&normalize_gemini_generate_content_base_url(base_url))
 }
 
-fn redact_opencode_go_base_url() -> Option<String> {
-    redact_url_origin(OPENCODE_GO_BASE_URL)
-}
-
 fn resolve_native_ai_api_format(provider_id: &str, api_format: Option<String>) -> String {
     match provider_id {
         "openai-compatible" => {
@@ -715,7 +748,6 @@ fn resolve_native_ai_api_format(provider_id: &str, api_format: Option<String>) -
                 "gemini-generate-content".to_string()
             }
         }
-        "opencode-go" => "openai-chat-completions".to_string(),
         _ => "ai-sdk-adapter-fallback".to_string(),
     }
 }
@@ -730,14 +762,6 @@ fn endpoint_kind_for_api_format(api_format: &str) -> String {
     }
 }
 
-fn resolve_openai_chat_completions_base_url(provider_id: &str, base_url: Option<String>) -> String {
-    if provider_id == "opencode-go" {
-        OPENCODE_GO_BASE_URL.to_string()
-    } else {
-        normalize_openai_compatible_base_url(base_url)
-    }
-}
-
 fn resolve_ai_models_base_url(provider_id: &str, base_url: Option<String>) -> String {
     match provider_id {
         "openai" => "https://api.openai.com/v1".to_string(),
@@ -747,9 +771,7 @@ fn resolve_ai_models_base_url(provider_id: &str, base_url: Option<String>) -> St
 }
 
 fn redact_native_ai_base_url(provider_id: &str, base_url: Option<String>) -> Option<String> {
-    if provider_id == "opencode-go" {
-        redact_opencode_go_base_url()
-    } else if provider_id == "openai" {
+    if provider_id == "openai" {
         redact_url_origin("https://api.openai.com/v1")
     } else if provider_id == "openrouter" {
         redact_url_origin("https://openrouter.ai/api/v1")
@@ -841,6 +863,8 @@ pub(crate) async fn ai_complete_text_chat(
     base_url: Option<String>,
     messages: Vec<AiTextOnlyChatMessage>,
 ) -> Result<OpenAiCompatibleChatResult, String> {
+    let (provider_id, api_format, base_url) =
+        normalize_legacy_ai_provider_input(provider_id, api_format, base_url);
     let provider_id = validate_ai_provider_id(&provider_id)?.to_string();
     let resolved_api_format = resolve_native_ai_api_format(&provider_id, api_format);
 
@@ -864,13 +888,11 @@ pub(crate) async fn ai_complete_text_chat(
         .await;
     }
 
-    if resolved_api_format == "openai-chat-completions"
-        && (provider_id == "openai-compatible" || provider_id == "opencode-go")
-    {
+    if resolved_api_format == "openai-chat-completions" && provider_id == "openai-compatible" {
         return complete_openai_chat_completions_text_chat_with_credentials(
             credentials,
             model_id.clone(),
-            resolve_openai_chat_completions_base_url(&provider_id, base_url),
+            normalize_openai_compatible_base_url(base_url),
             messages,
             supports_openai_chat_completions_pet_action_tools(&provider_id, &model_id),
         )
@@ -908,13 +930,14 @@ pub(crate) async fn ai_test_connection(
     credential_ref: Option<String>,
     base_url: Option<String>,
 ) -> Result<AiConnectionDiagnostic, String> {
+    let (provider_id, api_format, base_url) =
+        normalize_legacy_ai_provider_input(provider_id, api_format, base_url);
     let provider_id = validate_ai_provider_id(&provider_id)?.to_string();
     let api_format = resolve_native_ai_api_format(&provider_id, api_format);
     let endpoint_kind = endpoint_kind_for_api_format(&api_format);
     let redacted_base_url = redact_native_ai_base_url(&provider_id, base_url.clone());
 
     if provider_id != "openai-compatible"
-        && provider_id != "opencode-go"
         && provider_id != "anthropic"
         && provider_id != "gemini"
     {
@@ -998,7 +1021,7 @@ pub(crate) async fn ai_test_connection(
             api_key,
             provider_id.clone(),
             model_id,
-            &resolve_openai_chat_completions_base_url(&provider_id, base_url),
+            &normalize_openai_compatible_base_url(base_url),
         )
         .await);
     }
@@ -1013,13 +1036,13 @@ pub(crate) async fn ai_discover_models(
     credential_ref: Option<String>,
     base_url: Option<String>,
 ) -> Result<AiModelDiscoveryResult, String> {
+    let (provider_id, api_format, base_url) =
+        normalize_legacy_ai_provider_input(provider_id, api_format, base_url);
     let provider_id = validate_ai_provider_id(&provider_id)?.to_string();
     let api_format = resolve_native_ai_api_format(&provider_id, api_format);
     let redacted_base_url = redact_native_ai_base_url(&provider_id, base_url.clone());
 
-    if provider_id != "openai"
-        && provider_id != "openai-compatible"
-        && provider_id != "openrouter"
+    if provider_id != "openai" && provider_id != "openai-compatible" && provider_id != "openrouter"
     {
         return Ok(AiModelDiscoveryResult {
             ok: false,
@@ -1413,7 +1436,8 @@ async fn test_openai_chat_completions_connection_at_base_url(
     model_id: String,
     base_url: &str,
 ) -> AiConnectionDiagnostic {
-    let redacted_base_url = redact_url_origin(base_url);
+    let normalized_base_url = strip_known_ai_endpoint_suffixes(base_url);
+    let redacted_base_url = redact_url_origin(&normalized_base_url);
     let client = match reqwest::Client::builder()
         .user_agent(AI_HTTP_USER_AGENT)
         .timeout(AI_CONNECTION_TEST_TIMEOUT)
@@ -1447,7 +1471,7 @@ async fn test_openai_chat_completions_connection_at_base_url(
     };
 
     let response = match client
-        .post(openai_chat_completions_url(base_url))
+        .post(openai_chat_completions_url(&normalized_base_url))
         .bearer_auth(&api_key)
         .json(&request_body)
         .send()
@@ -1966,6 +1990,7 @@ async fn complete_openai_chat_completions_text_chat_at_base_url(
     messages: Vec<AiTextOnlyChatMessage>,
     include_tools_by_default: bool,
 ) -> Result<OpenAiCompatibleChatResult, String> {
+    let normalized_base_url = strip_known_ai_endpoint_suffixes(&base_url);
     let client = reqwest::Client::builder()
         .user_agent(AI_HTTP_USER_AGENT)
         .build()
@@ -1985,7 +2010,7 @@ async fn complete_openai_chat_completions_text_chat_at_base_url(
             max_tokens: None,
         };
         let response = client
-            .post(openai_chat_completions_url(&base_url))
+            .post(openai_chat_completions_url(&normalized_base_url))
             .bearer_auth(&api_key)
             .json(&request_body)
             .send()
@@ -2731,7 +2756,6 @@ mod tests {
                 Some("ai-sdk-adapter-fallback"),
                 "ai-sdk-adapter-fallback",
             ),
-            ("opencode-go", None, "openai-chat-completions"),
         ];
 
         for (provider_id, requested_api_format, expected_api_format) in cases {
@@ -2740,6 +2764,28 @@ mod tests {
                 expected_api_format
             );
         }
+    }
+
+    #[test]
+    fn openai_compatible_base_url_accepts_full_endpoint_urls() {
+        assert_eq!(
+            normalize_openai_compatible_base_url(Some(
+                "https://api.example.com/v1/chat/completions".to_string()
+            )),
+            "https://api.example.com/v1"
+        );
+        assert_eq!(
+            normalize_openai_compatible_base_url(Some(
+                "https://api.example.com/v1/responses/".to_string()
+            )),
+            "https://api.example.com/v1"
+        );
+        assert_eq!(
+            normalize_openai_compatible_base_url(Some(
+                "https://api.example.com/v1/models".to_string()
+            )),
+            "https://api.example.com/v1"
+        );
     }
 
     #[test]
@@ -2789,11 +2835,42 @@ mod tests {
         assert_eq!(models[1].display_name.as_deref(), Some("Local Model"));
         assert_eq!(models[1].supports_tool_calls, Some(false));
         assert_eq!(models[1].supports_vision, Some(false));
-        assert!(
-            !serde_json::to_string(&models)
-                .expect("models should serialize")
-                .contains("provider body must not be surfaced")
+        assert!(!serde_json::to_string(&models)
+            .expect("models should serialize")
+            .contains("provider body must not be surfaced"));
+    }
+
+    #[test]
+    fn openai_model_discovery_strips_copied_chat_completions_endpoint() {
+        let listener = TcpListener::bind("127.0.0.1:0").expect("test server should bind");
+        let base_url = format!(
+            "http://{}/v1/chat/completions",
+            listener
+                .local_addr()
+                .expect("test server address should resolve")
         );
+        let (request_sender, request_receiver) = mpsc::channel();
+        let server = thread::spawn(move || {
+            respond_to_get_request(
+                &listener,
+                200,
+                r#"{"data":[{"id":"deepseek-v4-flash","name":"DeepSeek V4 Flash"}]}"#,
+                &request_sender,
+            );
+        });
+
+        let result = tauri::async_runtime::block_on(discover_openai_models(
+            "test-key".to_string(),
+            "openai-compatible".to_string(),
+            "openai-chat-completions".to_string(),
+            Some(base_url),
+        ));
+
+        assert!(result.ok);
+        assert_eq!(result.models[0].id, "deepseek-v4-flash");
+        let request = request_receiver.recv().expect("request should be captured");
+        assert_eq!(request.path, "/v1/models");
+        server.join().expect("test server should finish");
     }
 
     #[test]
@@ -3025,7 +3102,10 @@ mod tests {
         assert_eq!(
             read_local_credentials_file(&path).expect("credentials should be read"),
             HashMap::from([
-                ("ai-connection:icu".to_string(), "stored-icu-key".to_string()),
+                (
+                    "ai-connection:icu".to_string(),
+                    "stored-icu-key".to_string()
+                ),
                 (
                     "openai-compatible".to_string(),
                     "stored-compatible-key".to_string()
@@ -3774,14 +3854,9 @@ mod tests {
     }
 
     #[test]
-    fn opencode_go_connection_test_uses_minimal_chat_completions_payload() {
+    fn legacy_opencode_go_connection_test_routes_through_openai_compatible_preset() {
         let listener = TcpListener::bind("127.0.0.1:0").expect("test server should bind");
-        let base_url = format!(
-            "http://{}/zen/go/v1",
-            listener
-                .local_addr()
-                .expect("test server address should resolve")
-        );
+        let base_url = format!("http://{}/zen/go/v1", listener.local_addr().unwrap());
         let (request_sender, request_receiver) = mpsc::channel();
         let server = thread::spawn(move || {
             respond_to_chat_request(
@@ -3792,16 +3867,28 @@ mod tests {
             );
         });
 
+        let diagnostic = tauri::async_runtime::block_on(ai_test_connection(
+            "opencode-go".to_string(),
+            "deepseek-v4-flash".to_string(),
+            None,
+            None,
+            Some(base_url.clone()),
+        ))
+        .expect("legacy opencode-go input should be accepted");
+
+        assert!(!diagnostic.ok);
+        assert_eq!(diagnostic.provider_id, "openai-compatible");
+
         let diagnostic =
             tauri::async_runtime::block_on(test_openai_chat_completions_connection_at_base_url(
                 "test-key".to_string(),
-                "opencode-go".to_string(),
+                "openai-compatible".to_string(),
                 "deepseek-v4-flash".to_string(),
                 &base_url,
             ));
 
         assert!(diagnostic.ok);
-        assert_eq!(diagnostic.provider_id, "opencode-go");
+        assert_eq!(diagnostic.provider_id, "openai-compatible");
         assert_eq!(diagnostic.api_format, "openai-chat-completions");
         assert_eq!(diagnostic.endpoint_kind, "chat-completions");
         assert_eq!(diagnostic.credential_source, "z-pet-local-file");
@@ -3863,6 +3950,39 @@ mod tests {
             "z-pet connection test"
         );
         assert!(request.body.get("input").is_none());
+        server.join().expect("test server should finish");
+    }
+
+    #[test]
+    fn openai_compatible_connection_test_strips_copied_chat_completions_endpoint() {
+        let listener = TcpListener::bind("127.0.0.1:0").expect("test server should bind");
+        let base_url = format!(
+            "http://{}/v1/chat/completions",
+            listener
+                .local_addr()
+                .expect("test server address should resolve")
+        );
+        let (request_sender, request_receiver) = mpsc::channel();
+        let server = thread::spawn(move || {
+            respond_to_chat_request(
+                &listener,
+                200,
+                r#"{"choices":[{"message":{"role":"assistant","content":"ok"}}]}"#,
+                &request_sender,
+            );
+        });
+
+        let diagnostic =
+            tauri::async_runtime::block_on(test_openai_chat_completions_connection_at_base_url(
+                "test-key".to_string(),
+                "openai-compatible".to_string(),
+                "local-model".to_string(),
+                &base_url,
+            ));
+
+        assert!(diagnostic.ok);
+        let request = request_receiver.recv().expect("request should be captured");
+        assert_eq!(request.path, "/v1/chat/completions");
         server.join().expect("test server should finish");
     }
 
@@ -4218,6 +4338,36 @@ mod tests {
             .expect("response should be written");
     }
 
+    fn respond_to_get_request(
+        listener: &TcpListener,
+        status: u16,
+        body: &str,
+        request_sender: &mpsc::Sender<CapturedRequest>,
+    ) {
+        let (mut stream, _) = listener
+            .accept()
+            .expect("test server should accept request");
+        let request = read_http_request_without_body(&mut stream);
+        request_sender
+            .send(CapturedRequest {
+                path: request.path,
+                headers: request.headers,
+                body: Value::Null,
+            })
+            .expect("request should send to test");
+        let status_text = if status == 200 { "OK" } else { "Not Found" };
+        let response = format!(
+            "HTTP/1.1 {} {}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+            status,
+            status_text,
+            body.len(),
+            body
+        );
+        stream
+            .write_all(response.as_bytes())
+            .expect("response should be written");
+    }
+
     struct RawHttpRequest {
         path: String,
         headers: String,
@@ -4268,6 +4418,37 @@ mod tests {
                         buffer[body_start..body_start + content_length].to_vec(),
                     )
                     .expect("body should be utf8"),
+                };
+            }
+        }
+
+        panic!("request was not found")
+    }
+
+    fn read_http_request_without_body(stream: &mut TcpStream) -> RawHttpRequest {
+        let mut buffer = Vec::new();
+        let mut chunk = [0_u8; 1024];
+
+        loop {
+            let bytes_read = stream.read(&mut chunk).expect("request should be readable");
+            if bytes_read == 0 {
+                break;
+            }
+            buffer.extend_from_slice(&chunk[..bytes_read]);
+
+            if let Some(header_end) = find_header_end(&buffer) {
+                let headers = String::from_utf8_lossy(&buffer[..header_end]).to_string();
+                let path = headers
+                    .lines()
+                    .next()
+                    .and_then(|line| line.split_whitespace().nth(1))
+                    .expect("request path should exist")
+                    .to_string();
+
+                return RawHttpRequest {
+                    path,
+                    headers: headers.to_ascii_lowercase(),
+                    body: String::new(),
                 };
             }
         }

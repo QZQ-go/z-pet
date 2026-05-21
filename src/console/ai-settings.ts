@@ -6,6 +6,12 @@ import {
 import type { AiCredentialStore } from "../ai/ai-credential-store";
 import type { AiModelDiscoveryResult } from "../ai/ai-model-discovery";
 import { listAiProviders } from "../ai/ai-provider-registry";
+import {
+	getAiServicePreset,
+	inferAiServicePresetId,
+	listAiServicePresets,
+	type AiServicePresetDescriptor,
+} from "../ai/ai-service-preset-catalog";
 import { resolveAiModelRoute } from "../ai/ai-model-routing";
 import type { AiApiFormat, AiModelRoute } from "../ai/ai-model-routing";
 import type {
@@ -39,9 +45,15 @@ function getAiProviderDisplayName(providerId: string): string {
 
 function getAiServiceName(
 	providerId: string,
+	servicePresetId: string | undefined,
 	serviceName: string | undefined,
 ): string {
-	return serviceName?.trim() || getAiProviderDisplayName(providerId);
+	if (serviceName?.trim()) {
+		return serviceName.trim();
+	}
+
+	const servicePreset = listAiServicePresets().find((candidate) => candidate.id === servicePresetId);
+	return servicePreset?.displayName ?? getAiProviderDisplayName(providerId);
 }
 
 function renderAiConnectionDiagnostic(
@@ -184,6 +196,7 @@ function getAiConfigurationGroupKey(
 ): string {
 	const serviceName = getAiServiceName(
 		configuration.providerId,
+		configuration.servicePresetId,
 		configuration.serviceName,
 	);
 	const route = resolveAiModelRoute(
@@ -220,6 +233,7 @@ function groupAiConfigurations(
 			key,
 			serviceName: getAiServiceName(
 				configuration.providerId,
+				configuration.servicePresetId,
 				configuration.serviceName,
 			),
 			configurations: [configuration],
@@ -258,6 +272,7 @@ function renderAiConfigurationCard({
 	const provider = listAiProviders().find(
 		(candidate) => candidate.id === configuration.providerId,
 	);
+	const servicePreset = getServicePresetForSettings(configuration);
 	const providerName = provider?.displayName ?? configuration.providerId;
 	const isActive = configuration.id === activeConfigurationId;
 	const baseURLCopy = configuration.baseURL ?? "默认 provider endpoint";
@@ -306,6 +321,7 @@ function renderAiConfigurationCard({
 				</div>
 				<div class="pet-ai-config-card__meta">
 					<span>${escapeHtml(providerName)}</span>
+					<span>${escapeHtml(servicePreset.displayName)}</span>
 					<span>${escapeHtml(route.apiFormat)}</span>
 					<span>${escapeHtml(route.endpointKind)}</span>
 					<span>${escapeHtml(formatAiActionToolCapability(route))}</span>
@@ -343,7 +359,12 @@ function renderAiConfigurationCard({
 
 function getAiApiFormatOptions(
 	providerId: AiSettingsSnapshot["providerId"],
+	servicePreset: AiServicePresetDescriptor | undefined,
 ): readonly AiApiFormat[] {
+	if (servicePreset && servicePreset.providerId === providerId) {
+		return servicePreset.supportedApiFormats;
+	}
+
 	return listAiProviders().find((candidate) => candidate.id === providerId)
 		?.supportedApiFormats ?? ["ai-sdk-adapter-fallback"];
 }
@@ -351,7 +372,12 @@ function getAiApiFormatOptions(
 function getAiModelHintCopy(
 	provider: ReturnType<typeof listAiProviders>[number] | undefined,
 	apiFormat: AiApiFormat,
+	servicePreset: AiServicePresetDescriptor | undefined,
 ): string {
+	if (servicePreset) {
+		return `${servicePreset.displayName} 推荐模型：${servicePreset.recommendedModelIds.join(" / ")}`;
+	}
+
 	if (!provider) {
 		return "模型默认值跟随 provider catalog。";
 	}
@@ -374,6 +400,21 @@ function getAiModelHintCopy(
 	}
 
 	return "模型默认值跟随 provider catalog。";
+}
+
+function getServicePresetForSettings(
+	aiSettings: Pick<AiSettingsSnapshot, "providerId" | "servicePresetId" | "baseURL">,
+): AiServicePresetDescriptor {
+	const inferredPresetId = inferAiServicePresetId({
+		providerId: aiSettings.providerId,
+		baseURL: aiSettings.baseURL,
+	});
+	const servicePresetId = aiSettings.servicePresetId ?? inferredPresetId;
+	const servicePreset = getAiServicePreset(servicePresetId);
+
+	return servicePreset.providerId === aiSettings.providerId
+		? servicePreset
+		: getAiServicePreset(inferredPresetId);
 }
 
 function renderAiSettingsModelEditor({
@@ -559,34 +600,35 @@ function renderAiSettingsFormDialog({
 	const provider = listAiProviders().find(
 		(candidate) => candidate.id === aiSettings.providerId,
 	);
+	const servicePreset = getServicePresetForSettings(aiSettings);
 	const escapedModelId = escapeHtml(aiSettings.modelId);
 	const escapedServiceName = escapeHtml(
-		getAiServiceName(aiSettings.providerId, aiSettings.serviceName),
+		getAiServiceName(aiSettings.providerId, aiSettings.servicePresetId, aiSettings.serviceName),
 	);
 	const escapedBaseURL = escapeHtml(aiSettings.baseURL ?? "");
-	const modelOptionsListId = `console-ai-model-options-${provider?.id ?? aiSettings.providerId}`;
-	const providerOptions = listAiProviders()
+	const modelOptionsListId = `console-ai-model-options-${servicePreset.id}`;
+	const servicePresetOptions = listAiServicePresets()
 		.map(
 			(candidate) => `
-			<option value="${candidate.id}" ${candidate.id === aiSettings.providerId ? "selected" : ""}>${escapeHtml(candidate.displayName)}</option>
+			<option value="${candidate.id}" ${candidate.id === servicePreset.id ? "selected" : ""}>${escapeHtml(candidate.displayName)}</option>
 		`,
 		)
 		.join("");
 	const providerRequiresBaseUrl = provider?.requiresBaseUrl ?? false;
 	const baseUrlPlaceholder = providerRequiresBaseUrl
-		? (provider?.defaultBaseURL ?? "https://api.example.com/v1")
+		? (servicePreset.baseURLPlaceholder ?? servicePreset.defaultBaseURL ?? provider?.defaultBaseURL ?? "https://api.example.com/v1")
 		: "";
 	const envVarCopy = provider?.credentialEnvVars.length
 		? provider.credentialEnvVars.join(" / ")
 		: "OpenAI-compatible 可以只保存本机 key，或由 endpoint 自行处理认证。";
 	const route = resolveAiModelRoute(aiSettings.providerId, aiSettings.modelId, aiSettings.apiFormat);
-	const modelHintCopy = getAiModelHintCopy(provider, route.apiFormat);
+	const modelHintCopy = getAiModelHintCopy(provider, route.apiFormat, servicePreset);
 	const endpointKind = getAiConnectionEndpointKind(
 		aiSettings.providerId,
 		aiSettings.modelId,
 		aiSettings.apiFormat,
 	);
-	const apiFormatOptions = getAiApiFormatOptions(aiSettings.providerId);
+	const apiFormatOptions = getAiApiFormatOptions(aiSettings.providerId, servicePreset);
 	const apiFormatSelectDisabled = apiFormatOptions.length <= 1;
 	const apiFormatOptionsMarkup = apiFormatOptions
 		.map(
@@ -636,6 +678,7 @@ function renderAiSettingsFormDialog({
 							</div>
 							<div class="pet-ai-config-form-table">
 								<input data-ai-setting="serviceName" type="hidden" value="${escapedServiceName}" />
+								<input data-ai-setting="servicePresetId" type="hidden" value="${escapeHtml(aiSettings.servicePresetId ?? "")}" />
 								<input data-ai-model-provider-id type="hidden" value="${escapeHtml(aiSettings.providerId)}" />
 								${aiSettings.baseURL ? `<input data-ai-model-base-url type="hidden" value="${escapedBaseURL}" />` : ""}
 								<input data-ai-model-api-format type="hidden" value="${escapeHtml(route.apiFormat)}" />
@@ -658,7 +701,7 @@ function renderAiSettingsFormDialog({
 			<form class="pet-ai-config-dialog" data-ai-settings-form>
 				<div class="pet-ai-config-dialog__topbar">
 					<div>
-						<p class="pet-console-section__eyebrow">AI Provider</p>
+						<p class="pet-console-section__eyebrow">AI Service</p>
 						<h3>${dialogTitle}</h3>
 					</div>
 					<button class="pet-ai-config-dialog__close" type="button" aria-label="关闭" data-ai-settings-form-cancel>×</button>
@@ -674,13 +717,14 @@ function renderAiSettingsFormDialog({
 									<small>这是你给这条连接起的名字，不是端点协议。</small>
 								</span>
 							</label>
-							<label class="pet-ai-config-form-row" for="console-ai-provider">
-								<span class="pet-ai-config-form-row__label">端点协议 *</span>
+							<label class="pet-ai-config-form-row" for="console-ai-service-preset">
+								<span class="pet-ai-config-form-row__label">服务 *</span>
 								<span class="pet-ai-config-form-row__control">
-									<select id="console-ai-provider" class="pet-console-select" data-ai-setting="providerId">
-										${providerOptions}
+									<select id="console-ai-service-preset" class="pet-console-select" data-ai-setting="servicePresetId">
+										${servicePresetOptions}
 									</select>
-									<small>选择底层请求协议和默认端点预设。</small>
+									<small>${escapeHtml(servicePreset.note ?? "选择用户可理解的服务模板；底层协议仍由连接字段保存。")}</small>
+									<input data-ai-setting="providerId" type="hidden" value="${escapeHtml(aiSettings.providerId)}" />
 								</span>
 							</label>
 							<label class="pet-ai-config-form-row" for="console-ai-auth-mode">
@@ -806,6 +850,7 @@ export function renderAiSettingsPanel({
 	const activeConfigurationName = activeConfiguration
 		? getAiServiceName(
 				activeConfiguration.providerId,
+				activeConfiguration.servicePresetId,
 				activeConfiguration.serviceName,
 			)
 		: getAiProviderDisplayName(activeAiSettings.providerId);

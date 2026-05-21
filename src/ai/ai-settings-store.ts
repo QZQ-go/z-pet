@@ -3,6 +3,13 @@ import {
   type AiTextStreamProviderId,
   getAiProvider,
 } from "./ai-provider-registry"
+import {
+  getAiServicePreset,
+  inferAiServicePresetId,
+  isAiServicePresetId,
+  normalizeAiServiceBaseURL,
+  type AiServicePresetId,
+} from "./ai-service-preset-catalog"
 import type { AiApiFormat } from "./ai-model-routing"
 import {
   createAiConnectionCredentialRef,
@@ -16,6 +23,7 @@ export const AI_SETTINGS_KEY = "z-pet.ai-settings.v1"
 
 export type AiSettingsSnapshot = {
   providerId: AiTextStreamProviderId
+  servicePresetId?: AiServicePresetId
   serviceName?: string
   modelId: string
   apiFormat?: AiApiFormat
@@ -84,6 +92,14 @@ function isAiProviderId(value: unknown): value is AiTextStreamProviderId {
   return typeof value === "string" && AI_TEXT_STREAM_PROVIDER_IDS.includes(value as AiTextStreamProviderId)
 }
 
+function readAiProviderId(value: unknown): AiTextStreamProviderId {
+  if (isAiProviderId(value)) {
+    return value
+  }
+
+  return value === "opencode-go" ? "openai-compatible" : DEFAULT_AI_SETTINGS.providerId
+}
+
 function getDefaultAiServiceName(providerId: AiTextStreamProviderId): string {
   return getAiProvider(providerId).displayName
 }
@@ -98,6 +114,24 @@ function sanitizeAiApiFormat(providerId: AiTextStreamProviderId, value: unknown)
   }
 
   return getAiProvider(providerId).supportedApiFormats.includes(value) ? value : undefined
+}
+
+function sanitizeAiServicePresetId(
+  providerId: AiTextStreamProviderId,
+  baseURL: string | undefined,
+  value: unknown,
+  legacyProviderId: unknown,
+): AiServicePresetId | undefined {
+  if (isAiServicePresetId(value) && getAiServicePreset(value).providerId === providerId) {
+    return value
+  }
+
+  if (legacyProviderId === "opencode-go") {
+    return "opencode-go"
+  }
+
+  const inferredPresetId = inferAiServicePresetId({ providerId, baseURL })
+  return inferredPresetId === "opencode-go" ? inferredPresetId : undefined
 }
 
 function sanitizeAiCredentialRef(value: unknown): AiCredentialRef | undefined {
@@ -301,17 +335,35 @@ function sanitizeAiConnectionModels(
 
 export function sanitizeAiSettingsSnapshot(value: unknown): AiSettingsSnapshot {
   const candidate = readRecord(value)
-  const providerId = isAiProviderId(candidate.providerId) ? candidate.providerId : DEFAULT_AI_SETTINGS.providerId
+  const providerId = readAiProviderId(candidate.providerId)
   const rawModelId = typeof candidate.modelId === "string" ? candidate.modelId.trim() : ""
   const provider = getAiProvider(providerId)
   const modelIds = readAiSettingsConfigurationModelIds(candidate)
-  const modelId = rawModelId || modelIds[0] || provider.defaultModelId
+  const legacyServicePresetId = candidate.providerId === "opencode-go" ? "opencode-go" : undefined
+  const legacyServicePreset = legacyServicePresetId ? getAiServicePreset(legacyServicePresetId) : null
   const rawBaseURL = typeof candidate.baseURL === "string" ? candidate.baseURL.trim() : ""
+  const normalizedBaseURL = normalizeAiServiceBaseURL(rawBaseURL)
+    ?? legacyServicePreset?.defaultBaseURL
+    ?? ""
+  const servicePresetId = sanitizeAiServicePresetId(
+    providerId,
+    normalizedBaseURL,
+    candidate.servicePresetId,
+    candidate.providerId,
+  )
+  const servicePreset = servicePresetId ? getAiServicePreset(servicePresetId) : legacyServicePreset
+  const modelId = rawModelId || modelIds[0] || servicePreset?.defaultModelId || provider.defaultModelId
   const snapshot: AiSettingsSnapshot = {
     providerId,
     modelId,
   }
-  const apiFormat = sanitizeAiApiFormat(providerId, candidate.apiFormat)
+  if (servicePresetId) {
+    snapshot.servicePresetId = servicePresetId
+  }
+  const apiFormat = sanitizeAiApiFormat(
+    providerId,
+    candidate.apiFormat ?? servicePreset?.defaultApiFormat,
+  )
 
   if (apiFormat) {
     snapshot.apiFormat = apiFormat
@@ -325,8 +377,8 @@ export function sanitizeAiSettingsSnapshot(value: unknown): AiSettingsSnapshot {
     }
   }
 
-  if (provider.requiresBaseUrl && (rawBaseURL || provider.defaultBaseURL)) {
-    snapshot.baseURL = rawBaseURL || provider.defaultBaseURL
+  if (provider.requiresBaseUrl && (normalizedBaseURL || servicePreset?.defaultBaseURL || provider.defaultBaseURL)) {
+    snapshot.baseURL = normalizedBaseURL || servicePreset?.defaultBaseURL || provider.defaultBaseURL
   }
 
   const credentialRef = sanitizeAiCredentialRef(candidate.credentialRef)
@@ -339,6 +391,7 @@ export function sanitizeAiSettingsSnapshot(value: unknown): AiSettingsSnapshot {
 
 function sanitizeAiSettingsConfigurationServiceName(
   providerId: AiTextStreamProviderId,
+  servicePresetId: AiServicePresetId | undefined,
   value: unknown,
 ): string {
   if (typeof value === "string") {
@@ -349,14 +402,15 @@ function sanitizeAiSettingsConfigurationServiceName(
     }
   }
 
-  return getDefaultAiServiceName(providerId)
+  return servicePresetId ? getAiServicePreset(servicePresetId).displayName : getDefaultAiServiceName(providerId)
 }
 
 function createAiSettingsConfigurationId(snapshot: AiSettingsSnapshot): string {
   const serviceName = snapshot.serviceName?.trim()
-    || getDefaultAiServiceName(snapshot.providerId)
+    || (snapshot.servicePresetId ? getAiServicePreset(snapshot.servicePresetId).displayName : getDefaultAiServiceName(snapshot.providerId))
   const apiFormat = snapshot.apiFormat ?? getAiProvider(snapshot.providerId).defaultApiFormat
   const parts = [
+    `servicePreset:${snapshot.servicePresetId ?? ""}`,
     `provider:${snapshot.providerId}`,
     `service:${serviceName}`,
     `format:${apiFormat}`,
@@ -408,6 +462,7 @@ function sanitizeAiSettingsConfiguration(value: unknown): AiSettingsConfiguratio
   const snapshot = sanitizeAiSettingsSnapshot(value)
   const serviceName = sanitizeAiSettingsConfigurationServiceName(
     snapshot.providerId,
+    snapshot.servicePresetId,
     candidate.serviceName,
   )
 
@@ -579,6 +634,10 @@ function snapshotFromState(state: AiSettingsState): AiSettingsSnapshot {
     providerId: activeConfiguration.providerId,
     modelId: activeConfiguration.modelId,
     credentialRef: activeConfiguration.credentialRef,
+  }
+
+  if (activeConfiguration.servicePresetId) {
+    snapshot.servicePresetId = activeConfiguration.servicePresetId
   }
 
   if (activeConfiguration.apiFormat) {

@@ -2,7 +2,7 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-05-18
+> 最后更新：2026-05-21
 > 更新触发：新增或移除 LLM provider、切换 AI SDK / provider SDK、模型元数据结构变化、聊天流式协议或工具调用能力变化
 
 ## 职责
@@ -30,9 +30,9 @@
 
 ## 默认 Provider 与 OpenAI-compatible 配置
 
-当前默认聊天连接使用 OpenAI 官方 provider，默认模型是 `gpt-4o-mini`。`openai-compatible` 只作为高级用户手动填写兼容 endpoint 的通用入口，不内置 WeCode、OpenCode Go 或其他小众服务商的品牌、固定 base URL、模型列表或专属环境变量。`resolveAiModelRoute` 会把 `openai-compatible` 的默认路线解析为 `apiFormat: openai-responses`，显式选择 `openai-chat-completions` 时走通用 chat-completions 路线。
+当前默认聊天连接使用 OpenAI 官方 provider，默认模型是 `gpt-4o-mini`。Provider catalog 仍只表达底层 provider preset：`openai`、`anthropic`、`gemini`、`openrouter` 和 `openai-compatible`。OpenCode Go 不作为 provider id；它作为用户可见的 service preset 映射到 `openai-compatible + https://opencode.ai/zen/go/v1 + openai-chat-completions`。自定义兼容服务继续走 `custom-openai-compatible` service preset，允许高级用户手动填写任意兼容 endpoint。`resolveAiModelRoute` 会把 `openai-compatible` 的默认路线解析为 `apiFormat: openai-responses`，显式选择 `openai-chat-completions` 时走通用 chat-completions 路线。
 
-凭据仍走 `AI Credential Boundary`：默认 Tauri 原生聊天路径优先从本机 `~/.zpet/credentials.json` 读取用户在应用内保存的凭据。OpenCode 只作为 provider 管理分层的参考，不作为 z-pet 的运行时配置、内置 provider preset 或凭据来源；如果未来要借鉴 OpenCode 配置，也只能作为用户显式触发的一次性导入。
+凭据仍走 `AI Credential Boundary`：默认 Tauri 原生聊天路径优先从本机 `~/.zpet/credentials.json` 读取用户在应用内保存的凭据。OpenCode 本机配置文件和 auth store 不作为 z-pet 运行时依赖；OpenCode Go service preset 只提供 z-pet 自己保存的默认 base URL、请求格式和模型推荐。
 
 ## 核心模块
 
@@ -78,9 +78,9 @@ OpenAI-compatible、Anthropic Messages 与 Gemini GenerateContent 等 native 聊
 
 Registry 不负责保存 API key，也不负责控制 UI。它只回答“这个 provider 如何被 gateway 识别和初始化”。
 
-OpenAI-compatible endpoint 应作为通用 provider 分类进入 registry；WeCode、OpenCode Go 这类小众服务商不再作为内置 provider preset、默认 settings seed 或下游 UI/runtime/suite 数据分类。
+OpenAI-compatible endpoint 应作为通用 provider 分类进入 registry；WeCode、OpenCode Go 这类服务品牌不进入 provider registry。需要面向用户暴露的服务模板由 `src/ai/ai-service-preset-catalog.ts` 承接，并在保存后落回 provider/baseURL/apiFormat/modelId 这些运行时字段。
 
-当前代码位置：`src/ai/ai-provider-registry.ts`。
+当前代码位置：`src/ai/ai-provider-registry.ts`、`src/ai/ai-service-preset-catalog.ts`。
 
 ### Model Metadata
 
