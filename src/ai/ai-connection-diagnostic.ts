@@ -2,6 +2,7 @@ import type { AiChatErrorKind } from "./ai-chat-events"
 import type { AiCredentialRef } from "./ai-credential-store"
 import { type AiApiFormat, type AiModelRouteModelMetadata, resolveAiModelRoute } from "./ai-model-routing"
 import type { AiTextStreamProviderId } from "./ai-provider-registry"
+import { normalizeAiServiceBaseURL } from "./ai-service-preset-catalog"
 
 export type AiConnectionEndpointKind = "responses" | "chat-completions" | "messages" | "generate-content" | "sdk-adapter"
 
@@ -52,14 +53,37 @@ export function getAiConnectionApiFormat(
 }
 
 export function redactAiConnectionBaseURL(baseURL: string | undefined): string | undefined {
-  const normalized = baseURL?.trim()
-  if (!normalized) {
+  const trimmed = baseURL?.trim()
+  if (!trimmed) {
     return undefined
   }
 
   try {
-    return new URL(normalized).origin
+    const url = new URL(trimmed)
+    return normalizeAiServiceBaseURL(`${url.origin}${url.pathname}`)
   } catch {
     return undefined
   }
+}
+
+export function formatAiConnectionEndpointPath(
+  endpointKind: AiConnectionEndpointKind,
+): string {
+  if (endpointKind === "responses") {
+    return "POST /responses"
+  }
+
+  if (endpointKind === "chat-completions") {
+    return "POST /chat/completions"
+  }
+
+  if (endpointKind === "messages") {
+    return "POST /messages"
+  }
+
+  if (endpointKind === "generate-content") {
+    return "POST /models/{model}:generateContent"
+  }
+
+  return "SDK adapter"
 }

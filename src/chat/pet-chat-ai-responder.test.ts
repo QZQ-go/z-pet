@@ -234,7 +234,7 @@ describe('pet chat AI responder', () => {
     await collectEvents(responder({ messages: [{ role: 'user', content: 'hello' }] }));
 
     expect(runnerRequests).toEqual([
-      {
+      expect.objectContaining({
         providerId: 'openai-compatible',
         modelId: 'local-model',
         apiKey: 'stored-compatible-key',
@@ -243,7 +243,7 @@ describe('pet chat AI responder', () => {
           expect.objectContaining({ role: 'system' }),
           { role: 'user', content: 'hello' },
         ],
-      },
+      }),
     ]);
   });
 
@@ -341,7 +341,7 @@ describe('pet chat AI responder', () => {
     await collectEvents(responder({ messages: [{ role: 'user', content: 'hello' }] }));
 
     expect(runnerRequests).toEqual([
-      {
+      expect.objectContaining({
         providerId: 'openai',
         modelId: 'gpt-4o-mini',
         apiKey: 'stored-openai-key',
@@ -349,7 +349,7 @@ describe('pet chat AI responder', () => {
           expect.objectContaining({ role: 'system' }),
           { role: 'user', content: 'hello' },
         ],
-      },
+      }),
     ]);
   });
 });

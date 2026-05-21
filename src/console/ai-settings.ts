@@ -1,5 +1,6 @@
 import {
 	type AiConnectionDiagnostic,
+	formatAiConnectionEndpointPath,
 	redactAiConnectionBaseURL,
 } from "../ai/ai-connection-diagnostic";
 import type { AiCredentialStore } from "../ai/ai-credential-store";
@@ -75,10 +76,10 @@ function renderAiConnectionDiagnostic(
 		["Provider", diagnostic.providerId],
 		["Model", diagnostic.modelId],
 		["Format", diagnostic.apiFormat],
-		["Endpoint", diagnostic.endpointKind],
+		["Endpoint", formatAiConnectionEndpointPath(diagnostic.endpointKind)],
 		["AI Actions", formatAiActionToolCapability(route)],
 		["Credential", diagnostic.credentialSource],
-		...(redactedBaseURL ? [["Base URL", redactedBaseURL]] : []),
+		...(redactedBaseURL ? [["API 根路径", redactedBaseURL]] : []),
 		...(diagnostic.statusCode ? [["HTTP", String(diagnostic.statusCode)]] : []),
 	];
 	const unavailableNotice = getAiActionToolUnavailableNotice(route);
@@ -291,7 +292,7 @@ function renderAiConfigurationCard({
 	const servicePreset = getServicePresetForSettings(configuration);
 	const providerName = provider?.displayName ?? configuration.providerId;
 	const isActive = configuration.id === activeConfigurationId;
-	const baseURLCopy = configuration.baseURL ?? "默认 provider endpoint";
+	const baseURLCopy = configuration.baseURL ?? "默认 API 根路径";
 	const escapedConfigurationId = escapeHtml(configuration.id);
 	const escapedGroupKey = escapeHtml(group.key);
 	const escapedServiceName = escapeHtml(group.serviceName);
@@ -339,7 +340,7 @@ function renderAiConfigurationCard({
 					<span>${escapeHtml(providerName)}</span>
 					<span>${escapeHtml(servicePreset.displayName)}</span>
 					<span>${escapeHtml(route.apiFormat)}</span>
-					<span>${escapeHtml(route.endpointKind)}</span>
+					<span>${escapeHtml(formatAiConnectionEndpointPath(route.endpointKind))}</span>
 					<span>${escapeHtml(formatAiActionToolCapability(route))}</span>
 					<span>${escapeHtml(baseURLCopy)}</span>
 					<span>${escapeHtml(credentialLabel)}</span>
@@ -663,6 +664,13 @@ function renderAiSettingsFormDialog({
 	const route = getAiSettingsModelRoute(aiSettings);
 	const modelHintCopy = getAiModelHintCopy(provider, route.apiFormat, servicePreset);
 	const endpointKind = route.endpointKind;
+	const endpointPath = formatAiConnectionEndpointPath(endpointKind);
+	const servicePresetHelpLink = servicePreset.helpURL
+		? `<a href="${escapeHtml(servicePreset.helpURL)}" target="_blank" rel="noreferrer">查看服务文档</a>`
+		: "";
+	const servicePresetNote = [escapeHtml(servicePreset.note ?? "选择用户可理解的服务模板；底层 provider 与请求格式由连接字段保存。"), servicePresetHelpLink]
+		.filter(Boolean)
+		.join(" ");
 	const apiFormatOptions = getAiApiFormatOptions(aiSettings.providerId, servicePreset);
 	const apiFormatSelectDisabled = apiFormatOptions.length <= 1;
 	const apiFormatOptionsMarkup = apiFormatOptions
@@ -759,7 +767,7 @@ function renderAiSettingsFormDialog({
 									<select id="console-ai-service-preset" class="pet-console-select" data-ai-setting="servicePresetId">
 										${servicePresetOptions}
 									</select>
-									<small>${escapeHtml(servicePreset.note ?? "选择用户可理解的服务模板；底层协议仍由连接字段保存。")}</small>
+									<small>${servicePresetNote}</small>
 									<input data-ai-setting="providerId" type="hidden" value="${escapeHtml(aiSettings.providerId)}" />
 								</span>
 							</label>
@@ -779,14 +787,15 @@ function renderAiSettingsFormDialog({
 								</span>
 							</label>
 							<div class="pet-ai-config-form-row" data-ai-api-address-row>
-								<span class="pet-ai-config-form-row__label">API 地址</span>
+								<span class="pet-ai-config-form-row__label">API 根路径</span>
 								<span class="pet-ai-config-form-row__control pet-ai-config-endpoint-stack">
 									${
 										providerRequiresBaseUrl
 											? `<input id="console-ai-base-url" class="pet-console-text-input" data-ai-setting="baseURL" data-ai-base-url-field type="url" value="${escapedBaseURL}" placeholder="${escapeHtml(baseUrlPlaceholder)}" />`
-											: `<input class="pet-console-text-input" value="${escapeHtml(provider?.displayName ?? aiSettings.providerId)} 默认 endpoint" disabled />`
+											: `<input class="pet-console-text-input" value="${escapeHtml(provider?.displayName ?? aiSettings.providerId)} 默认 API 根路径" disabled />`
 									}
-									<output>${escapeHtml(endpointKind)}</output>
+									<output>${escapeHtml(endpointPath)}</output>
+									<small>可粘贴完整 endpoint；保存时会规整为 API 根路径。</small>
 								</span>
 							</div>
 							${modelEditor}
@@ -899,7 +908,7 @@ export function renderAiSettingsPanel({
 	const activeRoute = getAiSettingsModelRoute(activeAiSettings);
 	const activeActionUnavailableNotice = getAiActionToolUnavailableNotice(activeRoute);
 	const activeBaseURLCopy =
-		activeAiSettings.baseURL ?? "默认 provider endpoint";
+		activeAiSettings.baseURL ?? "默认 API 根路径";
 	const configurationCards =
 		aiConfigurations.length > 0
 			? groupAiConfigurations(aiConfigurations)
@@ -915,7 +924,7 @@ export function renderAiSettingsPanel({
 			: `
 			<div class="pet-ai-config-empty" data-ai-configuration-empty>
 				<p><strong>还没有保存的 AI 配置</strong></p>
-				<p>点击“新建连接”后填写服务商名称、端点协议、认证和 API 地址；模型会作为连接下的可选项展示，可在连接卡片内继续管理。</p>
+				<p>点击“新建连接”后填写服务、认证和 API 根路径；模型会作为连接下的可选项展示，可在连接卡片内继续管理。</p>
 			</div>
 		`.trim();
 
@@ -944,14 +953,14 @@ export function renderAiSettingsPanel({
 					</div>
 					<div>
 						<span>Endpoint</span>
-						<strong>${escapeHtml(activeRoute.endpointKind)}</strong>
+						<strong>${escapeHtml(formatAiConnectionEndpointPath(activeRoute.endpointKind))}</strong>
 					</div>
 					<div>
 						<span>AI 动作</span>
 						<strong data-ai-tool-call-capability>${escapeHtml(formatAiActionToolCapability(activeRoute))}</strong>
 					</div>
 					<div>
-						<span>Base URL</span>
+						<span>API 根路径</span>
 						<strong>${escapeHtml(activeBaseURLCopy)}</strong>
 					</div>
 					<div>

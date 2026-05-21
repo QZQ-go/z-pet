@@ -70,12 +70,14 @@ export function createTauriAiModelDiscoveryRunner(
         apiFormat: result.apiFormat ?? getAiConnectionApiFormat(request.providerId, "", request.apiFormat),
       }
     } catch (error) {
+      const endpointPath = formatSafeAiModelDiscoveryEndpointPath(request.modelDiscovery)
+
       return {
         ok: false,
         providerId: request.providerId,
         baseURL: redactAiConnectionBaseURL(request.baseURL),
         apiFormat: getAiConnectionApiFormat(request.providerId, "", request.apiFormat),
-        endpointPath: formatSafeAiModelDiscoveryEndpointPath(request.modelDiscovery),
+        ...(endpointPath ? { endpointPath } : {}),
         models: [],
         errorKind: isAiChatErrorKind(error) ? error : "provider-unavailable",
       }

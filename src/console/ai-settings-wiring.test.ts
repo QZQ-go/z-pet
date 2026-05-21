@@ -117,7 +117,7 @@ describe("ai-settings-wiring", () => {
 			ok: false,
 			providerId: "openai-compatible",
 			modelId: "gpt-4o-mini",
-			baseURL: "https://example.test",
+			baseURL: "https://example.test/v1",
 			credentialSource: "missing",
 		});
 	});

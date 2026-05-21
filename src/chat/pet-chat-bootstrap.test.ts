@@ -282,10 +282,10 @@ describe('pet chat bootstrap', () => {
     await vi.waitFor(() => {
       expect(root.textContent).toContain('openrouter/openai/gpt-4o-mini');
     });
-    expect(requestedSettings[requestedSettings.length - 1]).toEqual({
+    expect(requestedSettings[requestedSettings.length - 1]).toEqual(expect.objectContaining({
       providerId: 'openrouter',
       modelId: 'openai/gpt-4o-mini',
-    });
+    }));
   });
 
   it('falls back to the local mock chat only when default responder creation fails', async () => {

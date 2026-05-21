@@ -11,7 +11,11 @@ async function* textStream(...chunks: string[]): AsyncGenerator<string> {
 
 describe("AI SDK connection test runner", () => {
   test("returns SDK adapter diagnostics for OpenRouter models", async () => {
-    const runTextStream: AiTextStreamRunner = () => textStream("hello")
+    const calls: unknown[] = []
+    const runTextStream: AiTextStreamRunner = (request) => {
+      calls.push(request)
+      return textStream("hello")
+    }
     const runner = createAiSdkConnectionTestRunner({ runTextStream })
 
     await expect(runner({
@@ -26,6 +30,50 @@ describe("AI SDK connection test runner", () => {
       endpointKind: "sdk-adapter",
       credentialSource: "stored",
     })
+    expect(calls).toEqual([
+      expect.objectContaining({
+        providerId: "openrouter",
+        modelId: "openai/gpt-4o-mini",
+        apiFormat: undefined,
+        model: undefined,
+        apiKey: "test-key",
+      }),
+    ])
+  })
+
+  test("passes model-level route metadata through the probe request", async () => {
+    const calls: unknown[] = []
+    const runTextStream: AiTextStreamRunner = (request) => {
+      calls.push(request)
+      return textStream("hello")
+    }
+    const runner = createAiSdkConnectionTestRunner({ runTextStream })
+
+    await expect(runner({
+      providerId: "openai-compatible",
+      modelId: "minimax-m2.7",
+      apiFormat: "openai-chat-completions",
+      model: { apiFormat: "anthropic-messages" },
+      apiKey: "test-key",
+      baseURL: "https://opencode.ai/zen/go/v1/messages?api_key=secret",
+    })).resolves.toEqual({
+      ok: true,
+      providerId: "openai-compatible",
+      modelId: "minimax-m2.7",
+      baseURL: "https://opencode.ai/zen/go/v1",
+      apiFormat: "anthropic-messages",
+      endpointKind: "messages",
+      credentialSource: "stored",
+    })
+    expect(calls).toEqual([
+      expect.objectContaining({
+        providerId: "openai-compatible",
+        modelId: "minimax-m2.7",
+        apiFormat: "openai-chat-completions",
+        model: { apiFormat: "anthropic-messages" },
+        baseURL: "https://opencode.ai/zen/go/v1/messages?api_key=secret",
+      }),
+    ])
   })
 
   test("maps typed chat errors into redacted diagnostics", async () => {

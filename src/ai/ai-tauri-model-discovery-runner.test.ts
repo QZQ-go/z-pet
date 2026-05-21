@@ -66,7 +66,7 @@ describe("Tauri AI model discovery runner", () => {
     })).resolves.toEqual({
       ok: false,
       providerId: "openai-compatible",
-      baseURL: "https://api.example.com",
+      baseURL: "https://api.example.com/v1",
       apiFormat: "openai-responses",
       endpointPath: "GET /models",
       models: [],
@@ -88,7 +88,7 @@ describe("Tauri AI model discovery runner", () => {
     })).resolves.toEqual({
       ok: false,
       providerId: "openai-compatible",
-      baseURL: "https://api.example.com",
+      baseURL: "https://api.example.com/v1",
       apiFormat: "openai-responses",
       models: [],
       errorKind: "unsupported-capability",

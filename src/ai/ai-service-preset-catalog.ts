@@ -95,7 +95,7 @@ const AI_SERVICE_PRESETS: Record<AiServicePresetId, AiServicePresetDescriptor> =
     modelDiscovery: { type: "openai-models" },
     baseURLPlaceholder: OPENCODE_GO_SERVICE_PRESET_BASE_URL,
     helpURL: "https://opencode.ai/",
-    note: "常规模型走 chat/completions；个别模型后续可在模型级请求格式中单独覆盖。",
+    note: "常规模型走 chat/completions；个别模型可在模型级请求格式中覆盖为 messages。",
   },
 }
 

@@ -2,7 +2,7 @@
 
 > 类型：development task plan
 > 创建日期：2026-05-20
-> 状态：wave 3 done
+> 状态：done
 > 触发背景：OpenCode Go 配置体验暴露出 provider、服务品牌、请求格式、模型发现和模型级协议混在一起的问题
 
 ## 背景
@@ -15,7 +15,7 @@
 - 同一个 OpenCode Go 服务下，不同模型可能走不同协议。例如大多数模型走 OpenAI chat completions，但 MiniMax 系列可能需要 Anthropic Messages 风格入口。
 - 当前 `apiFormat` 在连接级保存，默认假设同一条连接中的所有模型走同一个请求格式，这对聚合服务不够准确。
 
-这份文档指导本次开发拆分。2026-05-21 已完成波次 1，并同步回填 `docs/architecture/ai/ai-provider-integration.done.md`、`docs/architecture/ai/ai-provider-configuration.done.md` 和 `docs/product/AI桌宠聊天产品说明.md`。2026-05-21 继续完成波次 2，模型发现策略已从服务预设传入前端 runner 与 Tauri 命令。2026-05-21 已完成波次 3，模型级 `apiFormat` 覆盖进入 route resolver、设置页模型管理、聊天 runner、连接测试与 Tauri native command。
+这份文档指导本次开发拆分。2026-05-21 已完成波次 1，并同步回填 `docs/architecture/ai/ai-provider-integration.done.md`、`docs/architecture/ai/ai-provider-configuration.done.md` 和 `docs/product/AI桌宠聊天产品说明.md`。2026-05-21 继续完成波次 2，模型发现策略已从服务预设传入前端 runner 与 Tauri 命令。2026-05-21 已完成波次 3，模型级 `apiFormat` 覆盖进入 route resolver、设置页模型管理、聊天 runner、连接测试与 Tauri native command。2026-05-21 已完成波次 4，设置页文案、规整后 API 根路径展示、连接诊断 endpoint path 与 OpenCode Go 提示完成收口。
 
 ## 目标
 
@@ -312,7 +312,15 @@ OpenCode Go 的第一阶段策略可以是：
 
 ## 波次 4：UI 文案与诊断收口
 
-状态：planned。
+状态：done（2026-05-21）。
+
+落地记录：
+
+- 设置页将用户可见 `Base URL` / `API 地址` 收口为“API 根路径”，并提示可粘贴完整 endpoint，保存时会规整为 API 根路径。
+- 连接诊断与当前连接摘要展示实际请求路径摘要，例如 `POST /responses`、`POST /chat/completions`、`POST /messages` 和 `POST /models/{model}:generateContent`；模型发现继续展示 `GET /models`。
+- 脱敏 URL 展示保留 origin + path，并剥离 query / hash 与完整 endpoint 后缀，避免把 secret 或错误 endpoint 心智回显到 UI。
+- OpenCode Go service preset 增加文档链接与提示：常规模型走 `chat/completions`，个别模型可在模型级请求格式中覆盖为 `messages`。
+- SDK connection test runner 补齐 `apiFormat` 与模型 metadata 传参，确保探测请求与诊断 route 使用同一套最终路线。
 
 目标：
 
@@ -335,6 +343,10 @@ OpenCode Go 的第一阶段策略可以是：
 - 用户粘贴 `https://opencode.ai/zen/go/v1/chat/completions` 后，保存结果仍规整为 `https://opencode.ai/zen/go/v1`。
 - 刷新模型失败时，用户能看到失败发生在模型列表请求，而不是聊天请求。
 - 设置页不再出现“OpenAI-compatible endpoint”与“OpenCode Go”混成同一个不可解释概念的状态。
+
+已验证：
+
+- `npx vitest run src/ai/ai-sdk-connection-test-runner.test.ts src/ai/ai-tauri-connection-test-runner.test.ts src/ai/ai-tauri-model-discovery-runner.test.ts src/console/ai-settings-panel.test.ts`
 
 ## 长期回填
 

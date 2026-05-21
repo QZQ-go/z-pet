@@ -499,6 +499,43 @@ describe("ai-settings-panel", () => {
 		expect(root.querySelector("[data-ai-model-list-refresh-status]")).toBeNull();
 	});
 
+	it("renders OpenCode Go as a service preset with API root guidance", () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		const aiSettingsStore = createMemoryAiSettingsStore({
+			providerId: "openai-compatible",
+			servicePresetId: "opencode-go",
+			modelId: "deepseek-v4-flash",
+			apiFormat: "openai-chat-completions",
+			baseURL: "https://opencode.ai/zen/go/v1",
+		});
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+			aiSettingsStore,
+		});
+
+		openAiPanel(root);
+		openAiSettingsForm(root);
+
+		const servicePresetSelect = root.querySelector<HTMLSelectElement>(
+			'[data-ai-setting="servicePresetId"]',
+		);
+		const baseUrlInput = root.querySelector<HTMLInputElement>(
+			'[data-ai-setting="baseURL"]',
+		);
+
+		expect(servicePresetSelect?.value).toBe("opencode-go");
+		expect(baseUrlInput?.value).toBe("https://opencode.ai/zen/go/v1");
+		expect(root.textContent).toContain("API 根路径");
+		expect(root.textContent).toContain("可粘贴完整 endpoint；保存时会规整为 API 根路径。");
+		expect(root.textContent).toContain("常规模型走 chat/completions");
+		expect(root.textContent).toContain("个别模型可在模型级请求格式中覆盖为 messages");
+		expect(root.querySelector('a[href="https://opencode.ai/"]')?.textContent).toContain("查看服务文档");
+		expect(root.textContent).toContain("POST /chat/completions");
+	});
+
 	it("renders Gemini GenerateContent as the default Gemini request format", () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
@@ -857,6 +894,55 @@ describe("ai-settings-panel", () => {
 		expect(root.textContent).toContain("openai-chat-completions");
 	});
 
+	it("normalizes pasted OpenCode Go endpoint URLs to the API root path", async () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		const aiSettingsStore = createMemoryAiSettingsStore();
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+			aiSettingsStore,
+		});
+		openAiPanel(root);
+		openAiSettingsForm(root);
+
+		const servicePresetSelect = root.querySelector<HTMLSelectElement>(
+			'[data-ai-setting="servicePresetId"]',
+		);
+		if (!servicePresetSelect) {
+			throw new Error("Expected AI service preset select to mount");
+		}
+		servicePresetSelect.value = "opencode-go";
+		servicePresetSelect.dispatchEvent(new Event("change", { bubbles: true }));
+
+		const baseUrlInput = root.querySelector<HTMLInputElement>(
+			'[data-ai-setting="baseURL"]',
+		);
+		const saveConfigAction = root.querySelector<HTMLButtonElement>(
+			"[data-ai-configuration-save]",
+		);
+		if (!baseUrlInput || !saveConfigAction) {
+			throw new Error("Expected OpenCode Go base URL controls to mount");
+		}
+
+		baseUrlInput.value = "https://opencode.ai/zen/go/v1/chat/completions";
+		baseUrlInput.dispatchEvent(new Event("input", { bubbles: true }));
+		saveConfigAction.click();
+
+		await vi.waitFor(() =>
+			expect(withoutSnapshotModelMetadata(aiSettingsStore.getSnapshot())).toEqual({
+				providerId: "openai-compatible",
+				servicePresetId: "opencode-go",
+				modelId: "deepseek-v4-flash",
+				apiFormat: "openai-chat-completions",
+				baseURL: "https://opencode.ai/zen/go/v1",
+			}),
+		);
+		expect(root.textContent).toContain("https://opencode.ai/zen/go/v1");
+		expect(root.textContent).not.toContain("https://opencode.ai/zen/go/v1/chat/completions");
+	});
+
 	it("reports OpenAI credential persistence failures without leaking the key", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
@@ -1193,7 +1279,7 @@ describe("ai-settings-panel", () => {
 		).toContain("anthropic-messages");
 		expect(
 			root.querySelector("[data-ai-connection-diagnostic]")?.textContent,
-		).toContain("messages");
+		).toContain("POST /messages");
 		expect(
 			root.querySelector("[data-ai-connection-diagnostic]")?.textContent,
 		).toContain("文本与 AI 动作");
@@ -1231,6 +1317,7 @@ describe("ai-settings-panel", () => {
 					providerId: input.providerId,
 					baseURL: "https://api.example.com",
 					apiFormat: "openai-responses",
+					endpointPath: "GET /models",
 					models: [
 						{ id: "remote-alpha", displayName: "Remote Alpha", source: "remote" },
 						{ id: "manual-model", source: "remote" },
@@ -1490,6 +1577,7 @@ describe("ai-settings-panel", () => {
 					providerId: input.providerId,
 					baseURL: "https://api.example.com",
 					apiFormat: "openai-responses",
+					endpointPath: "GET /models",
 					models: [],
 					errorKind: "invalid-credential",
 					statusCode: 401,
@@ -1506,6 +1594,9 @@ describe("ai-settings-panel", () => {
 				"刷新失败：invalid-credential",
 			);
 		});
+		expect(root.querySelector("[data-ai-model-discovery]")?.textContent).toContain(
+			"请求 GET /models",
+		);
 
 		expect(
 			Array.from(root.querySelectorAll("[data-ai-model-list-item]")).map((item) =>

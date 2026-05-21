@@ -67,7 +67,7 @@ describe("Tauri AI connection test runner", () => {
       ok: false,
       providerId: "openai-compatible",
       modelId: "openai/gpt-5.5",
-      baseURL: "https://api.wecodemaster.com",
+      baseURL: "https://api.wecodemaster.com/v1",
       apiFormat: "openai-responses",
       endpointKind: "responses",
       credentialSource: "z-pet-local-file",

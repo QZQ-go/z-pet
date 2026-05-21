@@ -128,12 +128,12 @@ describe("pet-chat-app", () => {
 			expect(root.textContent).toContain("anthropic:claude-sonnet-4-5");
 		});
 		expect(responderSettings).toEqual([
-			{
+			expect.objectContaining({
 				providerId: "anthropic",
 				modelId: "claude-sonnet-4-5",
 				apiFormat: "anthropic-messages",
 				baseURL: "https://api.anthropic.com/v1",
-			},
+			}),
 		]);
 	});
 

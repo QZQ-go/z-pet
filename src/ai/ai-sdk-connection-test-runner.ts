@@ -55,6 +55,8 @@ export function createAiSdkConnectionTestRunner(
       for await (const _chunk of runTextStream({
         providerId: request.providerId,
         modelId: request.modelId,
+        apiFormat: request.apiFormat,
+        model: request.model,
         apiKey: request.apiKey,
         baseURL: request.baseURL,
         messages: [{ role: "user", content: "z-pet connection test" }],
@@ -67,8 +69,8 @@ export function createAiSdkConnectionTestRunner(
         providerId: request.providerId,
         modelId: request.modelId,
         baseURL: redactAiConnectionBaseURL(request.baseURL),
-        apiFormat: getAiConnectionApiFormat(request.providerId, request.modelId, request.apiFormat),
-        endpointKind: getAiConnectionEndpointKind(request.providerId, request.modelId, request.apiFormat),
+        apiFormat: getAiConnectionApiFormat(request.providerId, request.modelId, request.apiFormat, request.model),
+        endpointKind: getAiConnectionEndpointKind(request.providerId, request.modelId, request.apiFormat, request.model),
         credentialSource: "stored",
       }
     } catch (error) {
@@ -77,8 +79,8 @@ export function createAiSdkConnectionTestRunner(
         providerId: request.providerId,
         modelId: request.modelId,
         baseURL: redactAiConnectionBaseURL(request.baseURL),
-        apiFormat: getAiConnectionApiFormat(request.providerId, request.modelId, request.apiFormat),
-        endpointKind: getAiConnectionEndpointKind(request.providerId, request.modelId, request.apiFormat),
+        apiFormat: getAiConnectionApiFormat(request.providerId, request.modelId, request.apiFormat, request.model),
+        endpointKind: getAiConnectionEndpointKind(request.providerId, request.modelId, request.apiFormat, request.model),
         credentialSource: "stored",
         statusCode: getProviderErrorStatusCode(error),
         errorKind: getChatErrorKind(error),
