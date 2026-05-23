@@ -15,7 +15,7 @@
 - 同一个 OpenCode Go 服务下，不同模型可能走不同协议。例如大多数模型走 OpenAI chat completions，但 MiniMax 系列可能需要 Anthropic Messages 风格入口。
 - 当前 `apiFormat` 在连接级保存，默认假设同一条连接中的所有模型走同一个请求格式，这对聚合服务不够准确。
 
-这份文档指导本次开发拆分。2026-05-21 已完成波次 1，并同步回填 `docs/architecture/ai/ai-provider-integration.done.md`、`docs/architecture/ai/ai-provider-configuration.done.md` 和 `docs/product/AI桌宠聊天产品说明.md`。2026-05-21 继续完成波次 2，模型发现策略已从服务预设传入前端 runner 与 Tauri 命令。2026-05-21 已完成波次 3，模型级 `apiFormat` 覆盖进入 route resolver、设置页模型管理、聊天 runner、连接测试与 Tauri native command。2026-05-21 已完成波次 4，设置页文案、规整后 API 根路径展示、连接诊断 endpoint path 与 OpenCode Go 提示完成收口。
+这份文档指导本次开发拆分。2026-05-21 已完成波次 1，并同步回填 `docs/architecture/ai/ai-provider-integration.done.md`、`docs/architecture/ai/ai-provider-configuration.done.md` 和 `docs/product/AI桌宠聊天产品说明.md`。2026-05-21 继续完成波次 2，模型发现策略已从服务预设传入前端 runner 与 Tauri 命令。2026-05-21 已完成波次 3，模型级 `apiFormat` 覆盖进入 route resolver、设置页模型管理、聊天 runner、连接测试与 Tauri native command。2026-05-21 已完成波次 4，设置页文案、规整后 API 根路径展示、连接诊断 endpoint path 与 OpenCode Go 提示完成收口。2026-05-23 完成收尾：本文从 `docs/development/README.md` 当前任务移入已完成任务，长期边界已回填到架构与产品文档；Rust 侧 `opencode-go` 仅作为旧配置 alias / credential fallback 保留，不再作为新 provider 概念推进。
 
 ## 目标
 
@@ -347,6 +347,8 @@ OpenCode Go 的第一阶段策略可以是：
 已验证：
 
 - `npx vitest run src/ai/ai-sdk-connection-test-runner.test.ts src/ai/ai-tauri-connection-test-runner.test.ts src/ai/ai-tauri-model-discovery-runner.test.ts src/console/ai-settings-panel.test.ts`
+- 2026-05-23 收尾验证：`npm run build`
+- 2026-05-23 收尾验证：`cargo test --manifest-path src-tauri/Cargo.toml --lib`
 
 ## 长期回填
 
