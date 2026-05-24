@@ -280,6 +280,23 @@
 - 已删除 docs 目录下残留的 `.DS_Store`。
 - `npm run docs:check` 已通过。
 
+## 2026-05-24 收尾复核
+
+状态：done。
+
+本轮复核确认 docs 系统整理路线已经进入维护态，而不是继续占用 active development 任务：
+
+- `docs/development/README.md` 当前 `Active` 为空，本文已列入 `Done`。
+- `package.json` 暴露 `npm run docs:check`，实际执行 `node ops/check-docs-health.mjs`。
+- `npm run docs:check` 当前通过，未发现 active facts 入口中的缺失路径、失效架构状态链接、`.DS_Store` 残留、done development 文档误挂 active，或 architecture `.done.md` 中残留的“当前已知漂移”段落。
+- `ops/check-docs-health.mjs` 的检查范围继续只覆盖当前事实入口；`docs/superpowers/`、`docs/draft/`、历史 issue 正文与 learning 正文仍作为追溯资料，不做路径硬失败。
+
+后续推进方式：
+
+- 新增长期事实文档或移动代码路径后，优先运行 `npm run docs:check`。
+- 如果检查失败，先判断失败来源属于当前事实入口还是历史追溯资料；当前事实入口应修正，历史资料应通过索引或顶部提示导向当前事实。
+- 若未来发现高变区域仍持续漂移，再新增一篇更具体的 development 路线，不继续扩展本文波次。
+
 ## 维护规则
 
 - 每一波次落地后，应同步更新本文件对应波次状态。
