@@ -1,0 +1,24 @@
+# Navigation Reports
+
+`docs/navigation/` 存放面向后续方向判断的调查报告。
+
+这里的文档回答的是：
+
+- 某个外部项目、能力方向或生态方案是什么
+- 它和 `z-pet` 的产品 / 架构可能怎样连接
+- 当前更适合尝试哪种接入形态
+- 哪些风险、不确定点和后续验证项需要保留
+
+## 目录边界
+
+`navigation/` 是研究和路线判断资料，不是当前产品承诺、长期架构事实或已经排期的开发任务。
+
+- 如果调查结论变成稳定用户能力定义，应提升或同步到 `docs/product/`
+- 如果调查结论变成稳定职责、数据边界或代码落点，应提升或同步到 `docs/architecture/`
+- 如果调查结论被拆成明确波次和验收清单，应提升或同步到 `docs/development/`
+- 如果调查结论只是临时想法或未验证假设，应保留在 `docs/draft/`
+
+## 当前报告
+
+- [OpenClaw 接入形态调查报告](./2026-05-24-openclaw-integration-shapes.md)
+- [Codex Pets 调查溯源](./2026-05-24-codex-pets-research.md)
