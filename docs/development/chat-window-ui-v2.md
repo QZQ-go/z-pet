@@ -159,7 +159,7 @@ Composer 不承担 provider 配置表单。需要切换 provider 或补充 key �
 建议改动：
 
 - 重构 `src/chat/pet-chat-app.ts` 的 render 结构，拆出更清晰的 history/header/messages/composer 区域。
-- 调整 `src/styles.css` 中 `.pet-chat-*` 样式，稳定窗口 min-width 下的布局。
+- 调整 `src/styles/chat.css` 中 `.pet-chat-*` 样式，稳定窗口 min-width 下的布局。
 - 顶部状态改为当前桌宠上下文 + 连接能力摘要。
 - 会话栏增加搜索框 UI，第一版可只做本地 session title/message preview 过滤。
 
@@ -241,7 +241,7 @@ Composer 不承担 provider 配置表单。需要切换 provider 或补充 key �
 - `src/chat/pet-chat-history-store.test.ts`
 - `src/shell/pet-chat-window.ts`
 - `src/shell/pet-chat-window.test.ts`
-- `src/styles.css`
+- `src/styles/chat.css`
 - `src/styles.test.ts`
 
 必要时可把 `pet-chat-app.ts` 拆成更小的 render/helper 模块，但不应为了拆分而提前引入复杂框架。

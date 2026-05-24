@@ -2,7 +2,7 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-04-22
+> 最后更新：2026-05-24
 > 更新触发：动作组字段变化、scheduler / orchestrator / runtime / image-manager 边界变化、动作编辑动作卡片字段变化
 
 ## 职责
@@ -304,22 +304,35 @@
 
 因此，“允许新增动作组”应被理解为**受控扩展 contract 实例**，而不是“动作编辑拥有定义行为结构的权力”。
 
-## 当前已知漂移
+## 当前落地模型
 
-结合当前代码，至少已经有以下漂移需要被文档显式承认：
+当前 `src/suite/pet-action-editor-model.ts` 已经把动作组 contract 拆成几层清晰投影：
 
-1. 动作编辑中的 action group 既在表达行为分组，也在承接可选 applied actions。
-2. “当前动作”有时更接近 runtime summary，而不是动作组定义本身。
-3. “当前没有可选动作”描述的是候选项列表为空，不等价于“桌宠当前没有动作”或“这组表演不存在”。
-4. 动作编辑当前稳定开放的可编辑投影，仍需要和 canonical contract、derived summary 做更明确的层次分离。
-5. “允许新增动作组”如果不写清楚受控边界，就容易被误读成“动作编辑可以定义整体行为结构”。
-6. 动作组 preview 如果不共享同一份 editable projection / runtime-consumable fact，就会让“动作模板”“当前表现”“runtime 实际行为”重新混成一团。
+- `definition`：canonical contract 的动作组定义层，包含 `id`、`behaviorState`、`visualSlot`、展示名、状态组信息、fallback role 等长期事实。
+- `editable`：当前 action editor 稳定开放的编辑投影，包含 `durationMs`、`selectedAppliedActionId`、可选 `imageSrc` 与是否自定义素材。
+- `resolvedVisual`：用户创建或替换素材后，供 runtime / preview 直接消费的解析后视觉结果。
+- `summary`：基于 runtime action template catalog、默认模板、兼容性与 live playback resolver 推导出的摘要层；它回答“当前模板/可选模板/preview 会怎样表现”，不是新的 contract 字段来源。
+- `authoringPolicy`：当前动作组是否允许编辑素材、时长、模板、删除、绑定 trigger，以及模板 catalog scope；`idle` fallback 受保护，非 idle 动作组可编辑素材 / 时长 / 模板并可绑定 trigger，用户创建组或可移除的内置组才允许删除。
 
-这意味着后续代码整理的目标不应是“继续给卡片堆字段”，而应是：
+当前状态组由 `PetActionEditorStateGroupId` 表达：
 
-- 先把动作组 contract 变成明确的事实来源
-- 再让 action editor model 和 console UI 只编辑当前明确开放的投影
-- 最后把 runtime summary、可切换候选项、editable projection 和动作组定义拆开显示
+- `idle`：静息 fallback anchor，系统保护，不允许删除。
+- `free-activity`：空闲后由 scheduler 触发的自由活动动作组，例如 `rest-phone`、`rest-tiptoe`、`rest-popsicle`、`rest-looking`。
+- `user-feedback`：点击或菜单触发的反馈动作组，例如 `feedback-head-pat`、`feedback-shy`、`feedback-phone-call`。
+- `expression`：LLM / AI intent 受控触发的表情动作组，例如 `expression-*`。
+- `working`：外部工作信号或控制面切换的工作展示动作组。
+
+当前新增动作组仍受控：`createdActionGroups` 不能挂到 `idle`，并且必须匹配已有 state group 与 visual slot 模板。也就是说，用户可以新增某类已开放情境下的动作组实例，但不能通过 action editor 创建新的行为状态图。
+
+runtime 消费的不是原始 UI 卡片，而是 `src/pet-app/runtime-projection.ts` 生成的投影：
+
+- `actionGroups`：所有当前可用动作组，供 `play-action-group` 与 trigger binding 解析。
+- `freeActivityActionGroups`：状态组为 `free-activity` 的动作组池，供 scheduler rest target candidates 使用。
+- `availableActionGroupModes`：当前动作组可覆盖的 visual slots；当当前模式不再可用时 runtime 会回到 `idle`。
+- `selectedAppliedActionIds`：按 slot 投影给 orchestrator，用于选择 runtime applied action。
+- `triggerBindings`：把 `pet-click.*`、`context-menu.feedback`、`scheduler.free-activity`、`ai.action.*` 与 `ai.expression.*` 映射到具体动作组或禁用态。
+
+因此，当前文档不再需要把这些点标成“已知漂移”。维护时应继续保持这几层分离：definition 是事实源，editable 是开放编辑面，summary 是派生说明，projection 是 runtime 输入。
 
 ## 与现有文档的关系
 

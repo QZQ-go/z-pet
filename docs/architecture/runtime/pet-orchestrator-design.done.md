@@ -1,5 +1,10 @@
 # Pet Orchestrator Design
 
+> 状态：done
+> 维护人：qzq
+> 最后更新：2026-05-24
+> 更新触发：对齐当前 `toggle-working`、`play-action-group`、trigger binding 与 runtime action group mode
+
 ## 1. Purpose
 
 这份文档用于定义 `z-pet` 中**桌宠编排器**的长期设计边界。
@@ -70,8 +75,21 @@
 - `working`
 - `rest-phone`
 - `rest-tiptoe`
+- `rest-popsicle`
+- `rest-looking`
+- `feedback-head-pat`
+- `feedback-shy`
+- `feedback-phone-call`
+- `expression`
+- `expression-singing`
+- `expression-crying`
+- `expression-angry`
+- `expression-happy`
+- `expression-sleepy`
+- `expression-smug`
+- `expression-confused`
 
-未来可在不破坏边界的前提下扩展出更细的反馈态或自由活动态。
+`PetMode` 的完整类型由 `src/runtime/pet-state.ts` 维护；编排器只消费这些语义，不自行定义素材路径或 DOM 状态。
 
 ### 4.2 Action Group
 
@@ -99,8 +117,10 @@
 当前仓库的最小模型规定为：
 
 - 当前唯一主线状态是 `idle`
-- `rest-phone`、`rest-tiptoe`、`rest-popsicle` 属于临时状态
-- `feedback-head-pat`、`feedback-shy` 属于临时状态
+- `rest-phone`、`rest-tiptoe`、`rest-popsicle`、`rest-looking` 属于临时状态
+- `feedback-head-pat`、`feedback-shy`、`feedback-phone-call` 属于临时状态
+- `expression`、`expression-singing`、`expression-crying`、`expression-angry`、`expression-happy`、`expression-sleepy`、`expression-smug`、`expression-confused` 属于临时状态
+- `working` 是当前可切换展示态，但临时态的主线回退锚点仍统一落到 `idle`
 
 在这个模型下，**任意临时状态结束后都应直接回退到主线状态，而不是回退到另一个临时状态**。
 
@@ -134,7 +154,7 @@
 
 ### 5.2 Scheduled Rest / Free Activity
 
-由调度器触发的短时自动行为。当前代码里的 `rest-phone`、`rest-tiptoe` 与 `rest-popsicle` 可以先看作这一类的现有实现。
+由调度器触发的短时自动行为。当前代码里的 `rest-phone`、`rest-tiptoe`、`rest-popsicle` 与 `rest-looking` 属于这一类。
 
 它们虽然由自动调度触发，但在编排模型里仍属于临时状态，而不是新的主线状态。
 
@@ -142,13 +162,42 @@
 
 由用户主动行为触发的临时表演语义。它是否允许切入，由调度器决定；一旦允许切入，编排器负责给出该次反馈表演的过渡与回退上下文。
 
-当前代码里的 `feedback-head-pat` 与 `feedback-shy` 属于这一类。
+当前代码里的 `feedback-head-pat`、`feedback-shy` 与 `feedback-phone-call` 属于这一类。
 
 这类状态被新的反馈态或其他临时态打断时，不应形成“回到上一个反馈态”的嵌套回退链，而应统一回到主线状态。
 
-### 5.4 Future Working State
+### 5.4 Working State
 
-未来由 AI Gateway 或其他上层高层信号驱动的忙碌行为态。它是编排层的一部分，但其触发来源不应直接耦合到底层 provider 协议。
+当前 `working` 已经是编排层可进入的行为语义。`toggle-working` intent 会在 `idle` / `working` 轴上切换；它的触发来源可以来自控制面或后续高层信号，但不应直接耦合到底层 provider 协议。
+
+### 5.5 AI / Expression Action Groups
+
+AI Gateway 不直接驱动 DOM 或素材。模型产生的受控动作建议会先在 AI 边界归一成应用级 intent，再经由 trigger binding / runtime command 进入编排器。
+
+当前 `expression-*` 模式是这条路线的主要落点：
+
+- explicit action token 通过 `ai.action.*` trigger binding 映射到动作组；
+- `happy` / `shy` emotion fallback 可以通过 `ai.expression.*` trigger binding 映射；
+- 进入后仍按临时态处理，持续时间到期后回到主线 `idle`。
+
+### 5.6 Current Implementation Shape
+
+当前实现位于 `src/runtime/pet-orchestrator.ts`，它接收以下 intent：
+
+- `toggle-working`
+- `scheduler-enter-rest`
+- `user-feedback`
+- `play-action-group`
+- `scheduler-return`
+
+编排器输出 `PetTransitionPlan`，包含 `from`、`to`、`visualSlot`、`animateFlip`、`returnTo` 与 `appliedAction`。其中 `play-action-group` 是动作编辑、AI 动作建议和显式 runtime command 共同使用的通用入口；动作组选择和 trigger binding 解析发生在 `src/runtime/pet-runtime.ts` 与 `src/pet-app/runtime-projection.ts`，不是编排器直接读取持久化设置。
+
+进入非 `idle` 目标时，编排器还会为该 mode 选择当前 applied action：
+
+- 优先使用 runtime 投影进来的 `selectedAppliedActionIds`；
+- 如果选中的 runtime action template 可适配当前 mode，则通过 `adaptAppliedPetActionForMode()` 转成该 mode 的 applied action；
+- 没有显式选择时，从该 slot 本地可用 applied actions 中轮换选择；
+- 回到 `idle` 时 `appliedAction` 为 `null`。
 
 ---
 

@@ -1,0 +1,42 @@
+# Agent 快速导航
+
+这份文档给 Agent 开工前快速定位用。它不替代长期事实源，只把常见任务映射到应该先读的文档和代码区域。
+
+使用顺序：
+
+1. 先在这里按任务类型定位入口。
+2. 再读对应长期文档，确认产品、架构或视觉边界。
+3. 最后进入代码；不要从历史 `superpowers/` 或 `learning/` 路径直接推断当前实现。
+
+## 通用入口
+
+| 任务 | 先读文档 | 主要代码区域 |
+| --- | --- | --- |
+| 建立项目整体心智模型 | [architecture/overview.md](./architecture/overview.md) | [src/main.ts](../src/main.ts)、[src/bootstrap/](../src/bootstrap/) |
+| 找源码目录和组合根 | [architecture/codebase-organization.done.md](./architecture/codebase-organization.done.md) | [src/](../src/)、[src-tauri/src/](../src-tauri/src/) |
+| 判断文档目录归属 | [README.md](./README.md) | `docs/architecture/`、`docs/product/`、`docs/design/`、`docs/development/` |
+| 查当前开发任务 | [development/README.md](./development/README.md) | 按任务文档指定 |
+
+## 按任务查找
+
+| 我要改什么 | 先读文档 | 主要代码区域 |
+| --- | --- | --- |
+| 主桌宠窗口、首屏装配、窗口事件、控制入口接线 | [architecture/overview.md](./architecture/overview.md)、[architecture/state/control-surface.done.md](./architecture/state/control-surface.done.md)、[design/desktop-pet-ui-design.md](./design/desktop-pet-ui-design.md) | [src/pet-app.ts](../src/pet-app.ts)、[src/pet-app/](../src/pet-app/)、[src/shell/](../src/shell/) |
+| runtime mode、动作切换、scheduler、orchestrator | [architecture/runtime/pet-runtime.done.md](./architecture/runtime/pet-runtime.done.md)、[architecture/runtime/pet-scheduler-design.done.md](./architecture/runtime/pet-scheduler-design.done.md)、[architecture/runtime/pet-orchestrator-design.done.md](./architecture/runtime/pet-orchestrator-design.done.md) | [src/runtime/](../src/runtime/) |
+| 动作组 contract、动作编辑、动作 preview | [product/动作编辑产品说明.md](./product/动作编辑产品说明.md)、[architecture/runtime/pet-action-group-contract.done.md](./architecture/runtime/pet-action-group-contract.done.md)、[architecture/runtime/action-editor-once-preview-lifecycle.done.md](./architecture/runtime/action-editor-once-preview-lifecycle.done.md) | [src/console/](../src/console/)、[src/suite/](../src/suite/)、[src/styles/action-editor.css](../src/styles/action-editor.css) |
+| 素材解析、图片槽位、命中几何 | [architecture/assets/pet-image-manager-design.done.md](./architecture/assets/pet-image-manager-design.done.md)、[architecture/assets/pet-asset-geometry-boundary.done.md](./architecture/assets/pet-asset-geometry-boundary.done.md) | [src/asset-store/](../src/asset-store/)、[src/runtime/](../src/runtime/) |
+| 桌宠套组、`.zpet`、导入导出、默认套组 | [product/桌宠套组产品说明.md](./product/桌宠套组产品说明.md)、[architecture/assets/pet-suite-package-and-asset-store.done.md](./architecture/assets/pet-suite-package-and-asset-store.done.md)、[architecture/state/default-suite-template-and-working-copy.done.md](./architecture/state/default-suite-template-and-working-copy.done.md) | [src/suite/](../src/suite/)、[src/state/](../src/state/)、[src-tauri/src/commands/suite_package.rs](../src-tauri/src/commands/suite_package.rs) |
+| 套组图库空间、本机素材安装 | [architecture/state/pet-suite-gallery-space.done.md](./architecture/state/pet-suite-gallery-space.done.md)、[architecture/assets/pet-suite-package-and-asset-store.done.md](./architecture/assets/pet-suite-package-and-asset-store.done.md) | [src/gallery/](../src/gallery/)、[src/asset-store/](../src/asset-store/)、[src-tauri/src/commands/gallery_import.rs](../src-tauri/src/commands/gallery_import.rs)、[src-tauri/src/commands/app_data_assets.rs](../src-tauri/src/commands/app_data_assets.rs) |
+| AI provider、模型、连接测试、凭据 | [architecture/ai/ai-gateway.done.md](./architecture/ai/ai-gateway.done.md)、[architecture/ai/ai-provider-integration.done.md](./architecture/ai/ai-provider-integration.done.md)、[architecture/ai/ai-provider-configuration.done.md](./architecture/ai/ai-provider-configuration.done.md)、[architecture/ai/ai-credential-boundary.done.md](./architecture/ai/ai-credential-boundary.done.md) | [src/ai/](../src/ai/)、[src/console/ai-settings.ts](../src/console/ai-settings.ts)、[src/console/ai-settings-panel.ts](../src/console/ai-settings-panel.ts)、[src-tauri/src/commands/ai.rs](../src-tauri/src/commands/ai.rs) |
+| AI 聊天窗口、聊天历史、桌宠动作建议 | [product/AI桌宠聊天产品说明.md](./product/AI桌宠聊天产品说明.md)、[architecture/ai/ai-chat-runtime-events.done.md](./architecture/ai/ai-chat-runtime-events.done.md)、[architecture/ai/ai-pet-action-intents.done.md](./architecture/ai/ai-pet-action-intents.done.md) | [src/chat/](../src/chat/)、[src/ai/](../src/ai/)、[src/shell/pet-chat-window.ts](../src/shell/pet-chat-window.ts) |
+| AI 个性、人设、套组级 persona | [product/AI桌宠个性产品说明.md](./product/AI桌宠个性产品说明.md)、[architecture/ai/ai-pet-persona.done.md](./architecture/ai/ai-pet-persona.done.md) | [src/ai/pet-ai-persona.ts](../src/ai/pet-ai-persona.ts)、[src/console/persona.ts](../src/console/persona.ts)、[src/suite/](../src/suite/) |
+| 控制台 UI、设置面板、视觉语言 | [design/INDEX.md](./design/INDEX.md)、[design/DESIGN.md](./design/DESIGN.md)、[design/control-console-ui-design.md](./design/control-console-ui-design.md) | [src/console/](../src/console/)、[src/styles/console.css](../src/styles/console.css) |
+| 右键菜单、缩放编辑入口 | [design/context-menu-ui-design.md](./design/context-menu-ui-design.md)、[design/resize-bottom-toolbar-design.md](./design/resize-bottom-toolbar-design.md)、[architecture/state/control-surface.done.md](./architecture/state/control-surface.done.md) | [src/pet-app/control-surface.ts](../src/pet-app/control-surface.ts)、[src/styles/pet-stage.css](../src/styles/pet-stage.css) |
+| Tauri 窗口、权限、原生命令、asset protocol | [architecture/host-shell-windowing.done.md](./architecture/host-shell-windowing.done.md) | [src/shell/](../src/shell/)、[src-tauri/tauri.conf.json](../src-tauri/tauri.conf.json)、[src-tauri/src/commands/](../src-tauri/src/commands/) |
+
+## 避免误读
+
+- `docs/superpowers/` 是历史 specs / plans，不是默认长期事实源。
+- `docs/learning/` 是排障经验，适合找线索；当前代码位置仍以 architecture 与 codebase organization 为准。
+- `docs/development/` 是任务推进记录；结论稳定后应回填到 product / architecture / design。
+- `tools/z-pet-tool` 是独立素材生产工具链子模块，不是当前 Tauri 运行时依赖。

@@ -190,7 +190,7 @@
 - 恢复默认是用户显式动作，由 Preferences / App State 从系统模板重建 suite-scoped data；
 - 应用升级可以更新系统模板，但不能静默覆盖用户已有 working suite。
 
-更细的模板、恢复默认和 suite policy 边界由 `docs/architecture/state/default-suite-template-and-working-copy.planned.md` 承接。
+更细的模板、恢复默认和 suite policy 边界由 `docs/architecture/state/default-suite-template-and-working-copy.done.md` 承接。
 
 ## 与 AI Gateway 的边界
 
@@ -323,7 +323,7 @@ AI 能力必须拆分为两类配置：
 ## Related Docs
 
 - `docs/product/桌宠套组产品说明.md`
-- `docs/architecture/state/default-suite-template-and-working-copy.planned.md`
+- `docs/architecture/state/default-suite-template-and-working-copy.done.md`
 - `docs/architecture/assets/pet-suite-package-and-asset-store.done.md`
 - `docs/architecture/state/pet-suite-gallery-space.done.md`
 - `docs/architecture/state/preferences-state.done.md`

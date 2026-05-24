@@ -1,5 +1,10 @@
 # Pet Image Manager Design
 
+> 状态：done
+> 维护人：qzq
+> 最后更新：2026-05-24
+> 更新触发：对齐 `PetVisualSlot = PetMode`、expression 扩展槽位、asset registry 与 suite appearance refs 链路
+
 ## 1. Purpose
 
 这份文档用于定义 `z-pet` 中**桌宠图片管理器**的长期设计规范。
@@ -56,6 +61,16 @@
 
 `PetVisualSlot` 表示图片层中的语义槽位。
 
+当前 `src/asset-store/pet-appearance.ts` 中 `PetVisualSlot = PetMode`，因此图片层槽位与 runtime mode 保持同一组语义：
+
+- `idle`
+- `working`
+- `rest-phone`、`rest-tiptoe`、`rest-popsicle`、`rest-looking`
+- `feedback-head-pat`、`feedback-shy`、`feedback-phone-call`
+- `expression`、`expression-singing`、`expression-crying`、`expression-angry`、`expression-happy`、`expression-sleepy`、`expression-smug`、`expression-confused`
+
+这不表示图片层拥有行为裁决权；它只表示当 runtime / orchestrator 已经选择某个 mode 后，图片层可以用同一个 token 解析对应视觉素材。
+
 ### 4.2 PetAssetKey
 
 `PetAssetKey` 表示一个具体素材条目的稳定标识。
@@ -71,6 +86,8 @@
 ### 4.4 PetAppearanceConfig
 
 图片层的核心配置对象，包含素材库与语义绑定表。
+
+当前 `createDefaultPetAppearanceConfig()` 会为所有 `PetVisualSlot` 建立默认 asset 与 slot binding。`expression-*` 槽位有受控回退：具体 `expression-*` 没有独立素材时回退到 `expression`，`expression` 没有独立素材时回退到 `idle`。
 
 ### 4.5 Resolved Appearance Snapshot
 
@@ -94,6 +111,25 @@
 2. 图片层通过绑定表找到素材 key
 3. 图片层通过素材 key 取到素材条目
 4. 图片层输出统一的图片快照给渲染与交互使用
+
+当前实现中，`src/asset-store/pet-image-manager.ts` 仍只持有 `PetAppearanceConfig`，并通过 `resolveSnapshot(slot)` 输出 `{ slot, assetKey, src, hitTestSrc }`。它不读取 suite package、installed asset store、zip archive 或 Tauri 文件系统。
+
+当素材来自套组或本机安装素材时，上游解析链路是：
+
+```text
+SuiteAppearanceRefs / action group assetRef
+  -> SuiteAssetRef(system/user)
+  -> AssetRegistryEntry lookup
+  -> runtime-facing src / hitTestSrc
+  -> PetAppearanceConfig
+  -> Pet Image Manager snapshot
+```
+
+相关代码位置：
+
+- `src/asset-store/pet-asset-registry.ts`：`AssetRegistryEntry`、`InstalledAssetRegistry`、内置 system asset registry 与 `SuiteAppearanceRefs` 解析
+- `src/suite/pet-suite-asset-resolver.ts`：将 suite appearance refs 和 action group asset refs 投影成 runtime-facing image sources
+- `src/asset-store/pet-installed-asset-store.ts`：把 app data asset store index 构造成 installed user asset registry
 
 ---
 

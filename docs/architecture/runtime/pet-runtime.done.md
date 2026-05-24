@@ -2,7 +2,7 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-05-13
+> 最后更新：2026-05-24
 > 更新触发：模式模型、动作切换、applied action lifecycle、休息循环、素材选择规则、alert-pop 终帧姿态或运行时命令变化
 
 ## 职责
@@ -11,15 +11,19 @@
 
 它是桌宠行为层的单一事实来源，当前拥有：
 
-- 模式切换：`idle`、`working`、`rest-phone`、`rest-tiptoe`
+- 模式切换：`idle`、`working`、`rest-*`、`feedback-*` 与 `expression-*`
 - 翻转切换请求与可见素材语义输出
-- 空闲后的休息循环与回退
+- 空闲后的自由活动循环与回退
+- 点击反馈、右键菜单电话反馈、AI 表情 / 动作组触发与回退
+- 动作组、trigger binding、可用动作模式、动作时长与选中动作模板的运行时投影消费
 - 基于指针位置的交互性同步
 - 运行时配置变更后的重新调度
 
 ## 当前代码位置
 
 - `src/runtime/pet-runtime.ts`：运行时核心实现
+- `src/runtime/pet-scheduler.ts`：空闲后自由活动触发、rest target candidate、持续时间与 return timer 管理
+- `src/runtime/pet-orchestrator.ts`：把 scheduler / user / AI / control command intent 组织成 transition plan
 - `src/runtime/pet-runtime-renderer.ts`：把运行时给出的视觉结果落到 DOM 与双面翻牌结构上
 - `src/runtime/pet-motion-lifecycle.ts`：管理 applied action 的 live playback mode、once completion timer、stale completion token 和完成回调
 - `src/runtime/pet-motion-contract.ts`：定义 motion preset、handoff metadata、canonical motion layer、once duration 和 runtime action validation
@@ -30,24 +34,36 @@
 - `src/runtime/pet-stage.ts`：把运行时结果渲染到舞台
 - `src/runtime/pet-hit-test.ts`：按透明度判断是否命中桌宠
 - `src/asset-store/pet-geometry.ts`：视觉边界和缩放相关几何数据
+- `src/pet-app/runtime-projection.ts`：把 suite / preferences / action editor model 投影成 runtime 可消费的 action groups、trigger bindings 与 selected applied actions
 
 ## 输入与输出
 
 ### 输入
 
-运行时当前主要接收两类输入：
+运行时当前主要接收以下输入：
 
-- 来自控制面的命令，例如刷新休息循环、更新节奏配置、更新素材
-- 来自应用状态 / 偏好设置边界整理后的配置，例如 rest config、appearance config、divider config
+- 来自控制面的命令，例如刷新休息循环、更新节奏配置、更新素材、播放动作组、打开或关闭右键菜单反馈姿态
+- 来自应用状态 / 偏好设置边界整理后的配置，例如 `schedulerConfig`、appearance config、divider config、trigger bindings、action groups、free activity action groups
 - 来自宿主环境的上下文，例如窗口交互状态、鼠标位置、命中检测结果
 - 来自渲染边界的点击位置语义，例如头部反馈区或下半身反馈区
+
+当前与动作组相关的 runtime command 主要包括：
+
+- `play-action-group`
+- `update-trigger-bindings`
+- `update-action-groups`
+- `update-free-activity-action-groups`
+- `update-available-action-group-modes`
+- `update-selected-applied-actions`
+- `update-rest-duration-overrides`
+- `update-feedback-duration-overrides`
 
 ### 输出
 
 运行时当前主要产出两类结果：
 
 - 行为语义结果，例如模式切换、反馈目标、当前 visual slot
-- 对运行时渲染器的视觉切换请求，例如是否翻牌、切到哪个 visual slot
+- 对运行时渲染器的视觉切换请求，例如是否翻牌、切到哪个 visual slot、当前 applied action 与 live playback mode
 - 对窗口交互性的同步请求，例如是否忽略鼠标事件
 
 ## 不应承担的职责
@@ -65,11 +81,23 @@
 
 ## 当前边界判断
 
-当前 `src/runtime/pet-runtime.ts` 已经收敛为运行时核心：它继续拥有调度器、编排器、applied action lifecycle、命中同步与运行时命令，但把 DOM 细节收敛到了 `src/runtime/pet-runtime-renderer.ts`，把 once action 完成计时收敛到了 `src/runtime/pet-motion-lifecycle.ts`，把点击区域解释收敛到了 `src/runtime/pet-feedback-target.ts`。后续如果新增行为规则，应优先扩展运行时契约或 lifecycle helper，而不是回到装配层或渲染层里用零散 DOM 逻辑硬接。
+当前 `src/runtime/pet-runtime.ts` 已经收敛为运行时核心：它继续装配调度器、编排器、applied action lifecycle、命中同步与运行时命令，但把 DOM 细节收敛到了 `src/runtime/pet-runtime-renderer.ts`，把 once action 完成计时收敛到了 `src/runtime/pet-motion-lifecycle.ts`，把点击区域解释收敛到了 `src/runtime/pet-feedback-target.ts`。后续如果新增行为规则，应优先扩展运行时契约、scheduler、orchestrator 或 lifecycle helper，而不是回到装配层或渲染层里用零散 DOM 逻辑硬接。
+
+当前 `PetMode` 由 `src/runtime/pet-state.ts` 定义，覆盖：
+
+- 主线状态：`idle`
+- 工作展示：`working`
+- 自由活动 / rest：`rest-phone`、`rest-tiptoe`、`rest-popsicle`、`rest-looking`
+- 用户反馈：`feedback-head-pat`、`feedback-shy`、`feedback-phone-call`
+- AI / 表情动作：`expression`、`expression-singing`、`expression-crying`、`expression-angry`、`expression-happy`、`expression-sleepy`、`expression-smug`、`expression-confused`
+
+其中 `rest-*`、`feedback-*` 与 `expression-*` 都属于临时态，结束后回到主线 `idle`；`working` 是可切换展示态，但当前 `getMainlineMode()` 仍把所有状态的主线回退锚点收敛到 `idle`。
+
+`feedback-phone-call` 当前是右键菜单触发的电话反馈姿态，也属于 runtime 的 click feedback mode 类型；但从 preferences/action editor 投影生成的 feedback duration override 当前只覆盖 `feedback-head-pat` 与 `feedback-shy`，电话反馈更多受右键菜单打开/关闭命令和 `PET_CONTEXT_MENU_POSE_RETURN_DELAY_MS` 约束。
 
 运行时与偏好设置之间的正确关系应是：
 
-- 运行时只消费经过 sanitize 的运行时配置
+- 运行时只消费经过 sanitize / projection 的运行时配置
 - 控制面和控制台不直接改运行时内部状态，而是通过命令或配置更新进入运行时
 - 偏好设置的持久化结构变化，不应倒逼运行时理解 JSON 结构或 UI 表单结构
 

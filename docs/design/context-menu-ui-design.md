@@ -282,10 +282,10 @@
 
 当前代码中的主要对应关系如下：
 
-- `src/pet-stage.ts`：负责菜单结构渲染与动作节点输出
-- `src/pet-control-surface.ts`：负责右键打开、关闭、定位、边界回收与交互接管
+- `src/runtime/pet-stage.ts`：负责主桌宠舞台结构渲染
+- `src/pet-app/control-surface.ts`：负责右键打开、关闭、定位、边界回收与交互接管
 - `src/pet-app.ts`：负责把菜单、缩放编辑与其他控制面状态接起来
-- `src/styles.css`：负责菜单表面、动作行、分隔线与相关轻浮层样式
+- `src/styles/pet-stage.css`：负责菜单表面、动作行、分隔线与相关轻浮层样式
 
 后续如果这些文件位置变化，应同步更新本文，但不应改变本文定义的设计边界。
 

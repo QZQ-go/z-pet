@@ -148,9 +148,9 @@
 
 在当前实现中，这条边界具体体现为：
 
-- `src/pet-runtime.ts` 只决定切到哪个 visual slot、是否应该翻牌
-- `src/pet-runtime-renderer.ts` 负责把这些语义结果落到 `.pet-card` 的双面结构
-- `src/pet-visual-frame.ts` 负责把最终可见面映射到 resize overlay 的视觉框架
+- `src/runtime/pet-runtime.ts` 只决定切到哪个 visual slot、是否应该翻牌
+- `src/runtime/pet-runtime-renderer.ts` 负责把这些语义结果落到 `.pet-card` 的双面结构
+- `src/asset-store/pet-visual-frame.ts` 负责把最终可见面映射到 resize overlay 的视觉框架
 
 也就是说，卡片 UI 的消费边界不是“运行时直接改 DOM”，而是“运行时给出视觉语义，UI 层协作者负责落地到结构”。
 

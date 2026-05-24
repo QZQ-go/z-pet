@@ -54,7 +54,7 @@
 - `src/runtime/pet-motion-contract.ts`
   - 持有 motion preset once duration 与 required duration 计算。
   - preview lifecycle 只消费这些 duration，不重新定义 CSS duration。
-- `src/styles.css`
+- `src/styles/action-editor.css`
   - 只负责 canonical once / loop motion layer 的视觉表现。
   - 不拥有 action editor once preview cadence keyframes。
 

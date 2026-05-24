@@ -56,6 +56,20 @@
 
 ## 文档索引
 
+### 按任务查找
+
+更完整的任务型入口见 [`../AGENT_NAV.md`](../AGENT_NAV.md)。本节只保留架构层最常用的短表：
+
+| 任务 | 先读架构文档 | 主要代码区域 |
+| --- | --- | --- |
+| 找源码目录和组合根 | [codebase-organization.done.md](./codebase-organization.done.md) | `src/`、`src-tauri/src/` |
+| 改主桌宠窗口和控制入口 | [overview.md](./overview.md)、[state/control-surface.done.md](./state/control-surface.done.md) | `src/pet-app/`、`src/shell/` |
+| 改 runtime mode / scheduler / orchestrator | [runtime/pet-runtime.done.md](./runtime/pet-runtime.done.md)、[runtime/pet-scheduler-design.done.md](./runtime/pet-scheduler-design.done.md)、[runtime/pet-orchestrator-design.done.md](./runtime/pet-orchestrator-design.done.md) | `src/runtime/` |
+| 改动作组 contract 或动作编辑 | [runtime/pet-action-group-contract.done.md](./runtime/pet-action-group-contract.done.md)、[runtime/pet-action-authoring-freedom.done.md](./runtime/pet-action-authoring-freedom.done.md)、[runtime/action-editor-once-preview-lifecycle.done.md](./runtime/action-editor-once-preview-lifecycle.done.md) | `src/console/`、`src/suite/` |
+| 改素材、套组、`.zpet` | [assets/pet-image-manager-design.done.md](./assets/pet-image-manager-design.done.md)、[assets/pet-suite-package-and-asset-store.done.md](./assets/pet-suite-package-and-asset-store.done.md)、[state/pet-suite-profile-boundary.done.md](./state/pet-suite-profile-boundary.done.md)、[state/pet-suite-gallery-space.done.md](./state/pet-suite-gallery-space.done.md) | `src/asset-store/`、`src/suite/`、`src/gallery/` |
+| 改 AI provider / 设置 / 聊天动作 | [ai/ai-gateway.done.md](./ai/ai-gateway.done.md)、[ai/ai-provider-integration.done.md](./ai/ai-provider-integration.done.md)、[ai/ai-provider-configuration.done.md](./ai/ai-provider-configuration.done.md)、[ai/ai-chat-runtime-events.done.md](./ai/ai-chat-runtime-events.done.md)、[ai/ai-pet-action-intents.done.md](./ai/ai-pet-action-intents.done.md) | `src/ai/`、`src/chat/`、`src/console/ai-settings*.ts` |
+| 改 Tauri 窗口或原生命令 | [host-shell-windowing.done.md](./host-shell-windowing.done.md) | `src/shell/`、`src-tauri/src/commands/` |
+
 ### 根目录
 
 #### [overview.md](./overview.md)

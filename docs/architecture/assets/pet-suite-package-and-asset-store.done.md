@@ -2,7 +2,7 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-05-09
+> 最后更新：2026-05-24
 > 更新触发：桌宠套组导入导出格式、用户素材存储、系统内置套组、套组图库空间、图库资产引用或资源解析路径变化
 
 ## 职责
@@ -166,10 +166,26 @@ interface PetSuitePolicy {
   "version": 1,
   "suite": {
     "name": "Example Pet",
-    "restConfig": {},
+    "schedulerConfig": {
+      "freeActivityDelayMs": 20000,
+      "freeActivityDelayJitterMs": 2000
+    },
     "appearanceRefs": {
       "idle": { "type": "package", "assetId": "idle" }
     },
+    "actionGroups": [
+      {
+        "id": "rest-phone",
+        "stateGroupId": "free-activity",
+        "visualSlot": "rest-phone",
+        "durationMs": 5000,
+        "selectedAppliedActionId": null,
+        "assetRef": { "type": "package", "assetId": "rest-phone" }
+      }
+    ],
+    "createdActionGroups": [],
+    "removedActionEditorActionGroupIds": [],
+    "triggerBindings": {},
     "galleryItems": [
       {
         "id": "gallery-idle",
@@ -188,13 +204,21 @@ interface PetSuitePolicy {
       }
     ],
     "actionEditorActionGroupSettings": {},
-    "createdActionGroups": []
+    "aiPersona": {
+      "name": "Example Pet"
+    }
   },
   "assets": {
     "idle": {
       "path": "assets/idle.webp",
       "mime": "image/webp",
       "sha256": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+      "size": 123456
+    },
+    "rest-phone": {
+      "path": "assets/rest-phone.webp",
+      "mime": "image/webp",
+      "sha256": "1111111111111111111111111111111111111111111111111111111111111111",
       "size": 123456
     },
     "alt-smile": {
@@ -206,6 +230,21 @@ interface PetSuitePolicy {
   }
 }
 ```
+
+当前新导出的 portable suite 应优先写入 `schedulerConfig` 与 action group / created action group 上的 `durationMs`，不再把 suite-level `restConfig` 当作新 schema 的主入口。`restConfig` 仍允许出现在旧包或旧偏好数据中，导入时作为 migration / legacy compatibility：
+
+- `schedulerConfig` 缺失时，可从旧 `restConfig.idleRestDelayMs` / `idleRestDelayJitterMs` 推导 free activity delay；
+- 旧包缺少显式 action group duration 时，`restConfig.restDurationMs` 可作为 `rest-*` 动作组 duration fallback；
+- 新保存 / 新导出不应依赖 suite-level `restConfig.restDurationMs` 表达动作组时长。
+
+当前 manifest suite 还支持：
+
+- `actionGroups` 与 `createdActionGroups`：可携带 `durationMs`、`selectedAppliedActionId` 和可选 `assetRef`
+- `removedActionEditorActionGroupIds`
+- `triggerBindings`
+- `galleryItems`
+- `aiPersona`
+- `appearanceRefs`、action group `assetRef` 和 gallery item `assetRef` 中的 `{ type: "package", assetId }`
 
 Manifest 中禁止出现：
 
@@ -299,6 +338,8 @@ PetVisualSlot
 
 导出包不应包含用户本机全局图库中未加入当前 suite gallery space 的临时资源。图库本身不是 package owner；suite gallery space 才是“哪些候选素材属于这只桌宠”的事实来源。
 
+当前 `src/suite/pet-suite-package-export.ts` 会先调用 `exportActivePetSuitePackage()` 生成 portable suite fact，再为 appearance refs、action group refs 和 suite gallery items 中的 user/imported assets 建立 package asset id，并通过同一个 user asset -> package asset map 去重。system asset ref 仍保留稳定 system asset id，不复制进 package。
+
 ## 导入流程
 
 导入 portable package 时，应创建本地新套组。
@@ -317,6 +358,8 @@ PetVisualSlot
 10. 清理 staging 目录。
 
 任一步失败都应回滚，不应留下半安装资源或半创建 suite。
+
+当前 `src/suite/pet-suite-package-import.ts` 会把包内 package asset 安装为本机 `user:imported/<package-id>/<asset-id>`，并重写 appearance refs、action group refs 与 gallery item refs。导入同一内容且已存在匹配 imported suite 时，会直接返回当前 preferences，避免追加重复 suite。
 
 ## Suite Provenance 与 Capability Policy
 
@@ -504,7 +547,7 @@ Runtime 不读取 package，不理解 asset store，也不消费 suite 原始结
 ## Related Docs
 
 - `docs/product/桌宠套组产品说明.md`
-- `docs/architecture/state/default-suite-template-and-working-copy.planned.md`
+- `docs/architecture/state/default-suite-template-and-working-copy.done.md`
 - `docs/architecture/state/pet-suite-profile-boundary.done.md`
 - `docs/architecture/state/pet-suite-gallery-space.done.md`
 - `docs/architecture/state/preferences-state.done.md`

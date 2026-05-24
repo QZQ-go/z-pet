@@ -1,5 +1,10 @@
 # Pet Scheduler Design
 
+> 状态：done
+> 维护人：qzq
+> 最后更新：2026-05-24
+> 更新触发：对齐 rest target candidates、`actionGroupId` target、duration override、return timer reschedule 与 trigger binding 边界
+
 ## 1. Purpose
 
 这份文档用于定义 `z-pet` 中**桌宠调度器**的长期设计边界。
@@ -122,9 +127,19 @@
 
 ### 6.2 Rest Window
 
-空闲等待结束后，调度器发出“进入休息类行为”的触发意图，并安排该行为的结束时间。结束时间的用户可见时长来自动作组 `durationMs`，而不是 suite-level scheduler config。
+空闲等待结束后，调度器发出“进入休息类行为”的触发意图，并安排该行为的结束时间。结束时间的用户可见时长优先来自当前 active action group 的 `editable.durationMs`，其次才回退到 rest duration override 或默认值；它不再由 suite-level scheduler config 统一控制。
 
 这些休息类行为虽然由调度器触发，但在运行时模型里仍属于临时状态；它们结束后的目标应是主线状态，而不是另一个临时状态。
+
+当前 rest target 由 `src/runtime/pet-scheduler.ts` 的 `PetSchedulerRestTargetCandidate` 表达：
+
+- `target` 是 `rest-phone`、`rest-tiptoe`、`rest-popsicle` 或 `rest-looking`
+- `actionGroupId` 可选，用来指向当前 suite/action editor model 中的具体自由活动动作组
+- 如果没有传入候选列表，调度器使用内置四个 rest mode 的默认候选
+- 如果 trigger binding 明确把 `scheduler.free-activity` 置为 `null`，runtime 会把候选列表投影为空，从而暂停自动自由活动
+- 调度器记录 `previousRestTargetKey`，在候选池允许的情况下避免连续两次选择同一个 target / action group
+
+runtime 通过 `src/pet-app/runtime-projection.ts` 把 action editor model 的 `free-activity` 状态组投影给 scheduler。`scheduler.free-activity.pool` 表示从当前自由活动动作组池中选择；具体候选由 runtime 根据当前 action groups 与 trigger binding 过滤。
 
 ### 6.3 Interrupt and Refresh
 
@@ -132,15 +147,24 @@
 
 这里的“中断”不只是取消定时器，也包括对切换资格的重新判定。
 
-### 6.4 Future Feedback and AI Hooks
+当前实现还要求：
 
-未来如果加入用户反馈行为或 AI 驱动工作态，调度器只负责处理它们与已有循环的时机冲突，不直接决定图片和表现细节。
+- `updateSchedulerConfig()` 只更新 free activity delay / jitter，并立即刷新调度；
+- `updateRestTargetCandidates()` 更新可选 rest 目标，但由 runtime 决定是否随后 refresh；
+- `rescheduleActiveRestReturn()` 在动作组 duration 变化或 active free activity action group 被清理时保留已开始计时的 return timer 状态，按剩余时间重排；
+- 当当前 rest mode 对应的动作组从可用列表中消失时，runtime 会中断并回到 `idle`。
 
-它还应负责决定：
+### 6.4 Feedback and AI / Action Hooks
 
-- 当前反馈行为能否打断正在进行的行为
-- AI busy / idle 信号是否足以触发行为切换
-- 某类回调完成后是否恢复原语义态或继续下一轮调度
+用户反馈、右键菜单反馈和 AI / action trigger 已经进入当前 runtime 命令链路。调度器仍只负责处理它们与已有自由活动循环的时机冲突，不直接决定图片和表现细节。
+
+当前边界是：
+
+- runtime 在点击反馈、右键菜单反馈或 `play-action-group` 前会 `scheduler.interrupt()`；
+- 点击反馈和 action group 的 return timer 由 runtime 管理，因为它们来自用户/AI 显式触发，不属于 scheduler 的 idle free activity timer；
+- rest/free activity 的 return timer 仍由 scheduler 管理；
+- 任一临时态回到 `idle` 后，runtime 会调用 `scheduler.refresh()` 进入下一轮资格判断；
+- AI busy / idle 这类更高层信号如果后续进入，也应先转换成 runtime command 或 trigger intent，而不是让 scheduler 解析 provider 协议。
 
 在当前最小模型下，调度层还应遵守一条稳定约束：
 

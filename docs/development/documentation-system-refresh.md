@@ -2,7 +2,7 @@
 
 > 类型：development task plan
 > 创建日期：2026-05-23
-> 状态：planned
+> 状态：in-progress; wave 0-4 partial
 > 触发背景：docs 目录经过一段时间演进后，长期事实源整体仍有效，但任务型导航不足，部分 `.done.md` 架构文档、设计文档和 development 状态已经出现漂移
 
 ## 背景
@@ -67,7 +67,7 @@
 
 ## 波次 0：Development 索引与任务入口收口
 
-状态：planned。
+状态：done（2026-05-24）。
 
 目标：
 
@@ -87,9 +87,17 @@
 - `docs/development/README.md` 能一眼区分当前要推进、已经完成、后续暂缓的任务。
 - 每篇 development 文档的顶部状态与 README 分组一致，或 README 明确说明为什么不一致。
 
+完成记录：
+
+- `docs/development/README.md` 已拆成 `Active`、`Done` 与 `Deferred / Post-MVP` 三组。
+- `chat-window-ui-v2.md` 和 `ai-service-preset-and-opencode-go.md` 已留在已完成任务；`documentation-system-refresh.md` 是当前唯一 active development 任务。
+- `ai-connection-model-management.md` 的顶部状态已从笼统 `in-progress` 更新为“wave 4 已完成，仅余风险记录”。
+- `ai-api-format-expansion.md` 已从当前任务移入 `Deferred / Post-MVP`，说明主线波次 0-4 已完成，只有波次 5 高级方言暂缓。
+- `ai-pet-action-tool-call-capability-expansion.md` 已移入已完成任务，并保留后续频率限制等风险为另行评估项。
+
 ## 波次 1：Agent 快速导航入口
 
-状态：planned。
+状态：done（2026-05-24）。
 
 目标：
 
@@ -114,9 +122,16 @@
 - Agent 从顶层 docs 入口能在 1-2 次跳转内定位到目标代码区域。
 - 快速导航只引用长期事实源，不把 `superpowers/` 当作默认入口。
 
+完成记录：
+
+- 已新增 `docs/AGENT_NAV.md`，按任务类型映射长期文档与当前代码区域。
+- `docs/README.md` 已把 `AGENT_NAV.md` 列为 Agent 开工前入口。
+- `docs/architecture/INDEX.md` 已增加架构层“按任务查找”短表，并明确 `codebase-organization.done.md` 是找源码目录和组合根的快捷入口。
+- 快速导航只链接 `architecture/`、`product/`、`design/`、`development/README.md` 等当前事实入口；`superpowers/`、`learning/` 仅作为避免误读说明出现。
+
 ## 波次 2：Runtime 行为链路文档修复
 
-状态：planned。
+状态：done（2026-05-24）。
 
 目标：
 
@@ -136,9 +151,17 @@
 - `docs/architecture/INDEX.md` 中这些文档的简介仍准确。
 - 关键代码路径指向 `src/runtime/`、`src/suite/`、`src/console/` 的当前文件。
 
+完成记录：
+
+- `pet-runtime.done.md` 已补齐当前 `PetMode`、runtime action group command、trigger binding、runtime projection 与 `feedback-phone-call` 边界。
+- `pet-orchestrator-design.done.md` 已去掉过期 Future Working 语境，补齐 `toggle-working`、`play-action-group`、`expression-*`、回退规则与 applied action 选择逻辑。
+- `pet-scheduler-design.done.md` 已补齐 rest target candidates、`actionGroupId` target、`scheduler.free-activity` trigger binding、duration override、return timer reschedule 与避免连续重复候选规则。
+- `pet-action-group-contract.done.md` 已把“当前已知漂移”更新为当前落地模型，明确 `definition` / `editable` / `resolvedVisual` / `summary` / `authoringPolicy` / runtime projection 的层次。
+- 只读子代理已核对上述四篇文档对应代码事实，结论是修订后可继续保持 `.done.md`，无需降级为 `.stale.md`。
+
 ## 波次 3：Assets、Suite 与状态边界文档修复
 
-状态：planned。
+状态：done（2026-05-24）。
 
 目标：
 
@@ -156,9 +179,17 @@
 - 新 Agent 能从文档判断“素材引用、套组图库、installed asset store、`.zpet` manifest”分别归哪个模块。
 - 文档示例不再引导新增代码继续写旧 schema。
 
+完成记录：
+
+- `pet-image-manager-design.done.md` 已补齐 `PetVisualSlot = PetMode`、expression 扩展槽位、默认回退、`AssetRegistryEntry` / `InstalledAssetRegistry` / `SuiteAppearanceRefs` 与 image manager 的边界。
+- `pet-suite-package-and-asset-store.done.md` 的 manifest 示例已从旧 `restConfig` 主入口更新为 `schedulerConfig + actionGroups[].durationMs + package asset refs`，并明确旧 `restConfig` 只作为导入 / migration 兼容入口。
+- `pet-suite-package-and-asset-store.done.md` 已补充导出打包 appearance refs、action group refs、suite gallery items，并用 user asset -> package asset map 去重的当前事实。
+- `pet-suite-package-and-asset-store.done.md` 已补充导入时安装 package asset 为 `user:imported/<package-id>/<asset-id>`、重写 refs、避免重复导入 matching imported suite 的当前事实。
+- 已修复 `default-suite-template-and-working-copy.planned.md` 旧链接，包含 `pet-suite-package-and-asset-store.done.md` 和 `pet-suite-profile-boundary.done.md` 中的引用。
+
 ## 波次 4：Design、Product 与聊天 UI 回填
 
-状态：planned。
+状态：partial（2026-05-24）。
 
 目标：
 
@@ -178,6 +209,18 @@
 
 - 设计文档中的代码地图不再指向已经迁移的旧主实现文件。
 - 聊天窗口有稳定 design 入口，而不是只能读 development 历史计划。
+
+完成记录：
+
+- `desktop-pet-ui-design.md` 中旧 `src/pet-runtime.ts`、`src/pet-runtime-renderer.ts`、`src/pet-visual-frame.ts` 路径已更新到当前 `src/runtime/` 与 `src/asset-store/` 落点。
+- `context-menu-ui-design.md` 中旧 `src/pet-stage.ts`、`src/pet-control-surface.ts`、`src/styles.css` 路径已更新到 `src/runtime/pet-stage.ts`、`src/pet-app/control-surface.ts`、`src/styles/pet-stage.css`。
+- `action-editor-once-preview-lifecycle.done.md` 的样式落点已从聚合入口 `src/styles.css` 更新为 `src/styles/action-editor.css`。
+- `chat-window-ui-v2.md` 中聊天样式落点已从聚合入口 `src/styles.css` 更新为 `src/styles/chat.css`。
+
+剩余：
+
+- 仍需从已完成的 `chat-window-ui-v2.md` 回填长期设计文档，例如 `docs/design/chat-window-ui-design.md`，并加入 `docs/design/INDEX.md`。
+- 仍需视情况整理 `AI桌宠聊天产品说明.md` 中偏技术的 provider / apiFormat 细节。
 
 ## 波次 5：Issue、Learning 与历史资料索引
 

@@ -2,7 +2,7 @@
 
 > 类型：development task plan
 > 创建日期：2026-05-18
-> 状态：in-progress
+> 状态：done through wave 4; follow-up risks only
 > 参考项目：New API、BitFun
 
 ## 背景

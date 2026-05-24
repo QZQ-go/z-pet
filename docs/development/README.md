@@ -15,14 +15,17 @@
 
 当一份 development 文档中的结论已经落地并稳定，应把长期边界提升或同步到 `docs/architecture/`、`docs/product/` 或 `docs/design/`，然后在原任务文档中标记完成状态或保留为历史追溯资料。
 
-## 当前任务
+## Active
 
 - [Docs 系统整理路线](./documentation-system-refresh.md)
-- [AI API 格式扩展路线](./ai-api-format-expansion.md)
-- [AI 连接与模型管理改进路线](./ai-connection-model-management.md)
-- [AI 桌宠动作 Tool Call 能力扩展路线](./ai-pet-action-tool-call-capability-expansion.md)
+
+## Done
+
+- [AI 连接与模型管理改进路线](./ai-connection-model-management.md)（波次 0-4 已完成；后续只保留风险与注意事项）
+- [AI 桌宠动作 Tool Call 能力扩展路线](./ai-pet-action-tool-call-capability-expansion.md)（native 与 OpenAI / OpenRouter SDK fallback tool-call 路线已完成；后续频率限制等风险另行评估）
 - [AI 聊天窗口 UI v2 改进计划](./chat-window-ui-v2.md)
-
-## 已完成任务
-
 - [AI 服务预设与 OpenCode Go 改造路线](./ai-service-preset-and-opencode-go.md)
+
+## Deferred / Post-MVP
+
+- [AI API 格式扩展路线](./ai-api-format-expansion.md)（波次 0-4 与产品化清理已完成；波次 5 高级方言暂缓到 post-MVP，仅在出现明确用户需求时重启）
