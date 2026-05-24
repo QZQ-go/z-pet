@@ -17,7 +17,7 @@
 
 ## Active
 
-当前无正在推进的 development 文档。
+- [产品可信度与可恢复体验路线](./product-trust-and-recovery.md)
 
 ## Done
 
