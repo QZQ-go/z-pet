@@ -22,14 +22,13 @@ const excludedPathRoots = [
 ];
 
 const activePathRoots = ['src', 'src-tauri', 'docs'];
-const ignoredPathReferences = new Set([
-  'src/styles.css',
+const legacyPathReferences = new Set([
   'src/pet-runtime.ts',
   'src/pet-runtime-renderer.ts',
   'src/pet-visual-frame.ts',
   'src/pet-stage.ts',
-  'src/pet-control-surface.ts',
 ]);
+const legacyPathContextPattern = /旧路径|历史路径|历史资料|历史正文|路径已更新|改为当前|已从|避免旧|可能已经拆分|re-export|兼容/;
 const pathPattern = /\b(?:src|src-tauri|docs)\/[^\s`"'()[\]{}<>，。；：、]+/g;
 
 const failures = [];
@@ -85,16 +84,16 @@ function isMarkdown(filePath) {
   return filePath.endsWith('.md');
 }
 
-function shouldSkipPathReference(docRelativePath, reference) {
-  if (ignoredPathReferences.has(reference)) {
-    return true;
-  }
-
+function shouldSkipPathReference(docRelativePath, reference, line) {
   if (reference.includes('*')) {
     return true;
   }
 
   if (excludedPathRoots.some((root) => docRelativePath.startsWith(`${root}/`))) {
+    return true;
+  }
+
+  if (legacyPathReferences.has(reference) && legacyPathContextPattern.test(line)) {
     return true;
   }
 
@@ -124,7 +123,7 @@ async function checkMarkdownPathReferences(markdownFiles) {
       const line = lines[index];
       for (const match of line.matchAll(pathPattern)) {
         const reference = normalizeReference(match[0]);
-        if (shouldSkipPathReference(docRelativePath, reference)) {
+        if (shouldSkipPathReference(docRelativePath, reference, line)) {
           continue;
         }
 

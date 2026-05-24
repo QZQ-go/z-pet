@@ -2,8 +2,8 @@
 
 > 状态：active
 > 维护人：qzq
-> 最后更新：2026-05-14
-> 更新触发：控制台移除节奏控制 section，并新增未来 scheduler config / action duration schema 清理规划
+> 最后更新：2026-05-24
+> 更新触发：Docs 系统整理完成，补充任务型导航并复核 architecture 索引入口
 
 ## 目录职责
 
