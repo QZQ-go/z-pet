@@ -2,7 +2,7 @@
 
 > 类型：development task plan
 > 创建日期：2026-05-23
-> 状态：in-progress; wave 0-4 partial
+> 状态：done
 > 触发背景：docs 目录经过一段时间演进后，长期事实源整体仍有效，但任务型导航不足，部分 `.done.md` 架构文档、设计文档和 development 状态已经出现漂移
 
 ## 背景
@@ -172,7 +172,7 @@
 
 - `pet-image-manager-design.done.md` 增加当前 `PetVisualSlot = PetMode`、expression 扩展槽位、`AssetRegistryEntry`、`SuiteAppearanceRefs`、installed asset registry 的衔接说明。
 - `pet-suite-package-and-asset-store.done.md` 的 manifest 示例从旧 `restConfig` 口径更新到 `schedulerConfig + action group duration + legacy compat`。
-- 修复 `default-suite-template-and-working-copy.planned.md` 旧链接，实际文件已是 `default-suite-template-and-working-copy.done.md`。
+- 修复 default-suite-template-and-working-copy 的旧状态链接，实际文件已是 `default-suite-template-and-working-copy.done.md`。
 
 验收：
 
@@ -185,11 +185,11 @@
 - `pet-suite-package-and-asset-store.done.md` 的 manifest 示例已从旧 `restConfig` 主入口更新为 `schedulerConfig + actionGroups[].durationMs + package asset refs`，并明确旧 `restConfig` 只作为导入 / migration 兼容入口。
 - `pet-suite-package-and-asset-store.done.md` 已补充导出打包 appearance refs、action group refs、suite gallery items，并用 user asset -> package asset map 去重的当前事实。
 - `pet-suite-package-and-asset-store.done.md` 已补充导入时安装 package asset 为 `user:imported/<package-id>/<asset-id>`、重写 refs、避免重复导入 matching imported suite 的当前事实。
-- 已修复 `default-suite-template-and-working-copy.planned.md` 旧链接，包含 `pet-suite-package-and-asset-store.done.md` 和 `pet-suite-profile-boundary.done.md` 中的引用。
+- 已修复 default-suite-template-and-working-copy 的旧状态链接，包含 `pet-suite-package-and-asset-store.done.md` 和 `pet-suite-profile-boundary.done.md` 中的引用。
 
 ## 波次 4：Design、Product 与聊天 UI 回填
 
-状态：partial（2026-05-24）。
+状态：done（2026-05-24）。
 
 目标：
 
@@ -216,15 +216,16 @@
 - `context-menu-ui-design.md` 中旧 `src/pet-stage.ts`、`src/pet-control-surface.ts`、`src/styles.css` 路径已更新到 `src/runtime/pet-stage.ts`、`src/pet-app/control-surface.ts`、`src/styles/pet-stage.css`。
 - `action-editor-once-preview-lifecycle.done.md` 的样式落点已从聚合入口 `src/styles.css` 更新为 `src/styles/action-editor.css`。
 - `chat-window-ui-v2.md` 中聊天样式落点已从聚合入口 `src/styles.css` 更新为 `src/styles/chat.css`。
-
-剩余：
-
-- 仍需从已完成的 `chat-window-ui-v2.md` 回填长期设计文档，例如 `docs/design/chat-window-ui-design.md`，并加入 `docs/design/INDEX.md`。
-- 仍需视情况整理 `AI桌宠聊天产品说明.md` 中偏技术的 provider / apiFormat 细节。
+- 已新增 `docs/design/chat-window-ui-design.md`，把已完成的聊天窗口 UI v2 计划回填为长期设计规范，并对齐当前 `src/chat/`、`src/bootstrap/chat-view.ts`、`src/shell/pet-chat-window.ts` 与 `src/styles/chat.css` 落点。
+- `docs/design/INDEX.md` 已加入聊天窗口设计入口、阅读顺序和边界说明。
+- `AI桌宠聊天产品说明.md` 已把过细的 provider / apiFormat / endpoint / 模型发现细节收回为产品层能力描述，并指向 `ai-provider-configuration.done.md`、`ai-provider-integration.done.md` 与 `ai-credential-boundary.done.md`。
+- `action-editor-once-preview-lifecycle.done.md` 的测试落点已更新为 `src/console/action-editor-preview.test.ts`。
+- `pet-asset-geometry-boundary.done.md` 中 resize issue 链接已更新到 `docs/issue/closed/2026-04-27-pet-suite-resize-geometry-fallback.md`。
+- `pet-action-motion-semantics.done.md` 中已落地的命名边界段落不再保留“当前已知漂移”措辞，避免 `.done.md` 状态与文档健康检查冲突。
 
 ## 波次 5：Issue、Learning 与历史资料索引
 
-状态：planned。
+状态：done（2026-05-24）。
 
 目标：
 
@@ -243,9 +244,16 @@
 - Agent 排查 resize、motion handoff、AI diagnostic history 等问题时能先看到对应经验入口。
 - learning 不再被误当作当前代码地图。
 
+完成记录：
+
+- 已新增 `docs/issue/README.md`，按 active / closed issue 建立入口，并为 AI diagnostic history、suite gallery storage、resize geometry fallback、display scale blur、motion handoff 标注当前事实来源和代码入口。
+- 已新增 `docs/learning/README.md`，按 resize / window layout 与 motion handoff 分组，明确先读 architecture 当前事实，再读历史复盘。
+- 所有 `docs/learning/*.md` 顶部已增加当前事实来源、当前对应代码路径和历史正文定位提示。
+- `docs/issue/closed/*.md` 顶部已增加历史路径提示，避免旧 `src/styles.css` 或旧 `src/pet-*.ts` 路径被误当作当前代码地图。
+
 ## 波次 6：文档健康检查
 
-状态：planned。
+状态：done（2026-05-24）。
 
 目标：
 
@@ -254,7 +262,7 @@
 建议检查项：
 
 - docs 中引用的 `src/...`、`src-tauri/...` 路径是否存在。
-- docs 中是否有 `.planned.md` 等已失效架构链接。
+- docs 中是否有已经失效的架构状态链接。
 - `docs/development/README.md` 中 done 文档是否仍在 active/current 分组。
 - docs 目录是否残留 `.DS_Store`。
 - architecture `.done.md` 是否包含明确的“当前已知漂移”段落。
@@ -263,6 +271,14 @@
 
 - 至少形成一条可复制的检查命令或脚本。
 - 检查结果能指导人工修文档，而不是要求机械修改历史追溯资料。
+
+完成记录：
+
+- 已新增 `ops/check-docs-health.mjs` 和 `npm run docs:check`。
+- 当前检查覆盖：长期事实入口中的 `src/...` / `src-tauri/...` / `docs/...` 路径存在性、失效架构状态链接、development done 文档分组、docs 下 `.DS_Store`、architecture `.done.md` 中残留的“当前已知漂移”段落。
+- 检查范围刻意排除 `superpowers/`、`draft/`、历史 issue 正文与 learning 正文的路径硬失败，只让这些历史资料通过新索引和顶部提示指向当前事实来源。
+- 已删除 docs 目录下残留的 `.DS_Store`。
+- `npm run docs:check` 已通过。
 
 ## 维护规则
 

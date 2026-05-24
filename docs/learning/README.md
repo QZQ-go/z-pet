@@ -1,0 +1,56 @@
+# Learning Index
+
+`docs/learning/` 存放疑难问题排查复盘。它适合帮 Agent 找线索和复用排查顺序，但不是当前代码地图；每篇正文形成于当时的代码结构，进入实现前应先读本文列出的当前事实来源。
+
+## Resize / Window Layout
+
+### [桌宠缩放框漂移问题复盘](./2026-04-14-pet-resize-frame-drift-lessons.md)
+
+- 适用场景：resize 时图片相对框线右下漂移、100% 正常但缩小时偏移、subject frame 与 overlay 尺寸合同不一致。
+- 先读当前事实来源：`docs/architecture/assets/pet-asset-geometry-boundary.done.md`、`docs/architecture/host-shell-windowing.done.md`、`docs/design/resize-bottom-toolbar-design.md`。
+- 当前代码入口：`src/pet-app/scale-style.ts`、`src/pet-app/layout.ts`、`src/pet-app/window-layout-sync.ts`、`src/pet-app/visual-geometry.ts`、`src/runtime/pet-stage.ts`、`src/styles/pet-stage.css`。
+
+### [桌宠缩放修复经验记录（macOS / Tauri）](./2026-04-14-pet-resize-macos-lessons.md)
+
+- 适用场景：macOS 原生 resize 不可用、拖拽不跟手、窗口尺寸与 `petScale` 双反馈。
+- 先读当前事实来源：`docs/architecture/host-shell-windowing.done.md`、`docs/architecture/overview.md`、`docs/design/resize-bottom-toolbar-design.md`。
+- 当前代码入口：`src/shell/pet-window.ts`、`src/pet-app/control-surface.ts`、`src/pet-app/window-layout-sync.ts`、`src/pet-app/window-layout.ts`、`src/pet-app/layout.ts`、`src-tauri/src/commands/window.rs`。
+
+### [桌宠 resize 退出闪动与主体锚点漂移复盘](./2026-05-13-pet-resize-exit-settle-lessons.md)
+
+- 适用场景：保存 / 取消 resize 时框线闪动、主体锚点漂移、退出编辑态窗口 settle 时序不稳定。
+- 先读当前事实来源：`docs/architecture/host-shell-windowing.done.md`、`docs/architecture/assets/pet-asset-geometry-boundary.done.md`、`docs/design/resize-bottom-toolbar-design.md`。
+- 当前代码入口：`src/pet-app/window-layout-sync.ts`、`src/pet-app/window-layout.ts`、`src/pet-app/scale-style.ts`、`src/pet-app/control-surface.ts`、`src/shell/pet-window.ts`、`src/styles/pet-stage.css`。
+
+### [桌宠 resize 末帧瞬移与手动拖拽手感修复复盘](./2026-05-13-pet-resize-manual-sync-lessons.md)
+
+- 适用场景：拖拽结束最后一帧回弹、手动 resize 过程中窗口逐帧跑偏、corner anchor 丢失。
+- 先读当前事实来源：`docs/architecture/host-shell-windowing.done.md`、`docs/design/resize-bottom-toolbar-design.md`。
+- 当前代码入口：`src/pet-app/control-surface.ts`、`src/pet-app/window-layout-sync.ts`、`src/pet-app/window-layout.ts`、`src/shell/pet-window.ts`、`src/pet-app/scale-style.ts`。
+
+## Motion Handoff
+
+### [桌宠动作交接关键帧错位问题复盘](./2026-04-21-pet-action-handoff-keyframe-lessons.md)
+
+- 适用场景：once action 完成后接基础持续动效时立刻左跳、关键帧终帧与接管姿态不一致。
+- 先读当前事实来源：`docs/architecture/runtime/pet-action-handoff-stability.done.md`、`docs/architecture/runtime/pet-action-motion-semantics.done.md`、`docs/architecture/runtime/pet-runtime.done.md`。
+- 当前代码入口：`src/runtime/pet-motion-contract.ts`、`src/runtime/pet-runtime-renderer.ts`、`src/runtime/pet-motion-lifecycle.ts`、`src/playground/pet-playground-action-review-model.ts`、`src/styles/motion-keyframes.css`、`src/styles.test.ts`。
+
+### [电话反馈“嘿！”动作交接抽帧复盘](./2026-05-13-phone-call-double-take-motion-layer-handoff-lessons.md)
+
+- 适用场景：`double-take`、`alert-pop`、`freeze-then-release` 或 phone-call feedback 动作结束时掉落 / 抽帧。
+- 先读当前事实来源：`docs/architecture/runtime/pet-action-handoff-stability.done.md`、`docs/architecture/runtime/pet-action-motion-semantics.done.md`、`docs/issue/closed/2026-04-24-pet-action-handoff-motion-layer-reset.md`。
+- 当前代码入口：`src/runtime/pet-motion-contract.ts`、`src/runtime/pet-runtime-renderer.ts`、`src/runtime/pet-motion-lifecycle.ts`、`src/styles/motion-keyframes.css`、`src/styles.test.ts`。
+
+## Related Issue Entrypoints
+
+- Resize geometry fallback：`docs/issue/closed/2026-04-27-pet-suite-resize-geometry-fallback.md`
+- Display scale blur：`docs/issue/closed/2026-04-24-pet-blurry-after-display-scale-change.md`
+- Motion layer reset：`docs/issue/closed/2026-04-24-pet-action-handoff-motion-layer-reset.md`
+- AI diagnostic history：`docs/issue/2026-05-16-ai-chat-diagnostic-history-gap.md`
+
+## 排查原则
+
+- 先看当前事实来源，再读复盘正文。
+- 正文里提到的 `src/styles.css`、旧 `src/pet-*.ts` 等路径可能已经拆分；当前路径以 `docs/architecture/codebase-organization.done.md` 和各主题 architecture 文档为准。
+- learning 文档可以提供“为什么当时会误判”的经验，但不能替代当前测试、当前代码和长期边界。

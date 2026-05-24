@@ -1,5 +1,9 @@
 # 桌宠 resize 退出闪动与主体锚点漂移复盘
 
+> 当前事实来源：`docs/architecture/host-shell-windowing.done.md`、`docs/architecture/assets/pet-asset-geometry-boundary.done.md`、`docs/design/resize-bottom-toolbar-design.md`
+> 当前对应代码路径：`src/pet-app/window-layout-sync.ts`、`src/pet-app/window-layout.ts`、`src/pet-app/scale-style.ts`、`src/pet-app/control-surface.ts`、`src/shell/pet-window.ts`、`src/styles/pet-stage.css`
+> 提示：本文是历史复盘，正文中的旧路径只作为排查线索；进入实现前以当前事实来源和当前代码路径为准。
+
 ## 背景
 
 这次问题集中在桌宠 resize 编辑模式的进入和退出收尾上。

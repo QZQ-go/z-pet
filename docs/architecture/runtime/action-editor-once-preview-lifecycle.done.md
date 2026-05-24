@@ -60,7 +60,7 @@
 
 ## 回归护栏
 
-- `src/pet-console-app.test.ts`
+- `src/console/action-editor-preview.test.ts`
   - once preview 初始为 action phase，且 `data-pet-playback-mode="once"`。
   - once duration 结束后，preview 进入 idle phase，并清掉 applied action / playback / effect dataset。
   - 约 4s 总周期结束后，preview 重新进入 action phase。

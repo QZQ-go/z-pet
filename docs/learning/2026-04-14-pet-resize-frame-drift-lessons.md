@@ -1,5 +1,9 @@
 # 桌宠缩放框漂移问题复盘（scale shrink drift）
 
+> 当前事实来源：`docs/architecture/assets/pet-asset-geometry-boundary.done.md`、`docs/architecture/host-shell-windowing.done.md`、`docs/design/resize-bottom-toolbar-design.md`
+> 当前对应代码路径：`src/pet-app/scale-style.ts`、`src/pet-app/layout.ts`、`src/pet-app/window-layout-sync.ts`、`src/pet-app/visual-geometry.ts`、`src/runtime/pet-stage.ts`、`src/styles/pet-stage.css`
+> 提示：本文是历史复盘，正文中的旧路径只作为排查线索；进入实现前以当前事实来源和当前代码路径为准。
+
 ## 背景
 
 这次问题最开始看起来像素材边界不准、custom asset 错位、overlay 几何异步错乱。

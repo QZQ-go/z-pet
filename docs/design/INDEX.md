@@ -9,6 +9,7 @@
 - 右键菜单：对应 `context-menu-ui-design.md`
 - 控制面板：对应 `control-console-ui-design.md`，这里特指从右键菜单点 `Settings` 后打开的那个独立窗口
 - 桌宠卡片本体：对应 `desktop-pet-ui-design.md`
+- 聊天窗口：对应 `chat-window-ui-design.md`
 - 通用视觉语言：对应 `DESIGN.md`
 
 如果你找的是这些问题，请不要优先从 `design/` 开始：
@@ -68,6 +69,17 @@
 - 说明这份参考目前只适用于菜单中 Settings 打开的独立控制面板
 - 明确这份文档只负责控制台的视觉与信息组织，不负责偏好设置的持久化边界
 
+### [chat-window-ui-design.md](./chat-window-ui-design.md)
+
+AI 桌宠聊天窗口的 UI 设计规范。
+
+主要内容：
+
+- 定义聊天窗口应保持为面向当前桌宠的 companion chat 表面，而不是通用 LLM 工作台或 provider 设置页
+- 约束会话栏、顶部桌宠上下文、消息区、composer、消息操作和分支切换的长期视觉与交互规则
+- 说明当前状态反馈落在顶部连接摘要、route chip、typing / error 消息和动作建议桥接链路，而不是独立常驻状态条
+- 明确聊天 UI 不直接执行桌宠动作、不保存敏感凭据、不承接完整 provider 配置表单
+
 ### [context-menu-ui-design.md](./context-menu-ui-design.md)
 
 主桌宠窗口右键菜单的 UI 设计规范。
@@ -94,6 +106,12 @@
 
 1. `control-console-ui-design.md`：先确认当前控制面板采用哪一份参考，以及适用范围
 2. `DESIGN.md`：再回看当前收口后的设计资料本身
+
+如果你涉及聊天窗口 UI，建议先读：
+
+1. `chat-window-ui-design.md`：先确认聊天窗口布局、交互、状态反馈和代码落点
+2. `../product/AI桌宠聊天产品说明.md`：再确认 companion chat 产品定位
+3. `../architecture/ai/ai-chat-runtime-events.done.md`：如果涉及事件、错误或动作建议边界，再进入架构文档
 
 如果你涉及主桌宠窗口右键菜单，建议先读：
 

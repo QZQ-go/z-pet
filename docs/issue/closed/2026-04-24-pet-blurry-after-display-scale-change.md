@@ -1,5 +1,8 @@
 # Pet Blurry After Display Scale Change Issue
 
+> 历史路径提示：本文记录 2026-04-24 的已归档问题；当前窗口、scale factor 与 runtime 渲染事实以 `docs/architecture/host-shell-windowing.done.md`、`docs/architecture/runtime/pet-runtime.done.md` 与 `docs/architecture/overview.md` 为准。
+> 当前对应代码路径：`src/shell/pet-window.ts`、`src/pet-app/window-listeners.ts`、`src/pet-app/scale-style.ts`、`src/pet-app/visual-geometry.ts`、`src/runtime/pet-runtime-renderer.ts`、`src/styles/pet-stage.css`
+
 > 状态：guarded
 > 记录日期：2026-04-24
 > 关联架构：`docs/architecture/runtime/pet-runtime.done.md`、`docs/architecture/overview.md`

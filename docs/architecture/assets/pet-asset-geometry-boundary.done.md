@@ -261,4 +261,4 @@ installed asset store 先保存并消费 `imageSize` 与可信 `transparentBound
 - `docs/architecture/state/pet-suite-profile-boundary.done.md`
 - `docs/architecture/runtime/pet-runtime.done.md`
 - `docs/architecture/state/control-surface.done.md`
-- `docs/issue/2026-04-27-pet-suite-resize-geometry-fallback.md`
+- `docs/issue/closed/2026-04-27-pet-suite-resize-geometry-fallback.md`

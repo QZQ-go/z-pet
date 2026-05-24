@@ -1,0 +1,45 @@
+# Issue Index
+
+`docs/issue/` 记录已经确认存在风险、只做了局部缓解或暂缓系统化处理的问题。这里是排查入口，不是默认长期事实来源；进入代码前应先跳到对应 architecture / product / design 文档确认当前事实。
+
+## Active
+
+### [AI Chat Diagnostic History Gap](./2026-05-16-ai-chat-diagnostic-history-gap.md)
+
+- 适用场景：聊天窗口失败后只看到“当前 AI 连接设置没有通过验证”，需要判断 provider、model、apiFormat、endpoint、credential source 或 native HTTP 映射是否异常。
+- 先读当前事实来源：`docs/architecture/ai/ai-chat-runtime-events.done.md`、`docs/architecture/ai/ai-provider-configuration.done.md`、`docs/architecture/ai/ai-credential-boundary.done.md`。
+- 当前代码入口：`src/chat/pet-chat-history-store.ts`、`src/chat/pet-chat-app.ts`、`src/chat/pet-chat-ai-responder.ts`、`src/ai/ai-gateway.ts`、`src/ai/ai-gateway-service.ts`、`src/ai/ai-connection-diagnostic.ts`、`src/ai/ai-tauri-text-chat-runner.ts`、`src-tauri/src/commands/ai.rs`。
+
+### [Suite-scoped Gallery Storage Boundary](./2026-04-28-suite-scoped-gallery-storage-boundary.md)
+
+- 适用场景：重复导入 `.zpet`、suite gallery membership、历史重复 imported suite / imported asset group 清理。
+- 先读当前事实来源：`docs/architecture/state/pet-suite-gallery-space.done.md`、`docs/architecture/assets/pet-suite-package-and-asset-store.done.md`、`docs/architecture/state/pet-suite-profile-boundary.done.md`。
+- 当前代码入口：`src/state/pet-preferences.ts`、`src/state/pet-preferences-service.ts`、`src/suite/`、`src/gallery/`、`src/asset-store/`、`src-tauri/src/commands/suite_package.rs`。
+
+## Closed
+
+Closed issue 是历史诊断与防复发记录。复查同类问题时可以先读，但不要把文中的旧文件路径直接当成当前代码地图。
+
+### [Pet Action Handoff Motion Layer Reset](./closed/2026-04-24-pet-action-handoff-motion-layer-reset.md)
+
+- 适用场景：动作结束后抽帧、突然回正、motion layer ownership 或 once action cleanup 问题。
+- 先读当前事实来源：`docs/architecture/runtime/pet-action-handoff-stability.done.md`、`docs/architecture/runtime/pet-action-motion-semantics.done.md`、`docs/architecture/runtime/pet-runtime.done.md`。
+- 当前代码入口：`src/runtime/pet-motion-contract.ts`、`src/runtime/pet-runtime-renderer.ts`、`src/runtime/pet-motion-lifecycle.ts`、`src/playground/pet-playground-action-review-model.ts`、`src/styles/motion-keyframes.css`、`src/styles.test.ts`。
+
+### [Pet Blurry After Display Scale Change](./closed/2026-04-24-pet-blurry-after-display-scale-change.md)
+
+- 适用场景：外接屏 / DPI scale factor 变化后，桌宠画面发糊、WebView / compositor 没有完整刷新。
+- 先读当前事实来源：`docs/architecture/host-shell-windowing.done.md`、`docs/architecture/runtime/pet-runtime.done.md`、`docs/architecture/overview.md`。
+- 当前代码入口：`src/shell/pet-window.ts`、`src/pet-app/window-listeners.ts`、`src/pet-app/scale-style.ts`、`src/pet-app/visual-geometry.ts`、`src/runtime/pet-runtime-renderer.ts`、`src/styles/pet-stage.css`。
+
+### [Pet Suite Resize Geometry Fallback](./closed/2026-04-27-pet-suite-resize-geometry-fallback.md)
+
+- 适用场景：切换套组或自定义素材后进入 resize，视觉几何 pending / failed 导致 overlay 或保存取消入口异常。
+- 先读当前事实来源：`docs/architecture/assets/pet-asset-geometry-boundary.done.md`、`docs/design/resize-bottom-toolbar-design.md`、`docs/architecture/host-shell-windowing.done.md`。
+- 当前代码入口：`src/asset-store/pet-asset-geometry.ts`、`src/asset-store/pet-geometry.ts`、`src/asset-store/pet-visual-frame.ts`、`src/pet-app/visual-geometry.ts`、`src/pet-app/window-layout-sync.ts`、`src/styles/pet-stage.css`。
+
+## 使用建议
+
+- 排查 resize：先走 `docs/learning/README.md` 的 resize 分组，再回到本目录 closed issue 看历史坑位。
+- 排查 motion handoff：优先读 architecture 中的 handoff / motion semantics，再读 closed issue 和 learning 复盘。
+- 排查 AI diagnostic history：active issue 是入口，但当前聊天历史允许保存什么、禁止保存什么，以 AI architecture 文档为准。

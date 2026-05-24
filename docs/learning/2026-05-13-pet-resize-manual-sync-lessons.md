@@ -1,5 +1,9 @@
 # 桌宠 resize 末帧瞬移与手动拖拽手感修复复盘
 
+> 当前事实来源：`docs/architecture/host-shell-windowing.done.md`、`docs/design/resize-bottom-toolbar-design.md`
+> 当前对应代码路径：`src/pet-app/control-surface.ts`、`src/pet-app/window-layout-sync.ts`、`src/pet-app/window-layout.ts`、`src/shell/pet-window.ts`、`src/pet-app/scale-style.ts`
+> 提示：本文是历史复盘，正文中的旧路径只作为排查线索；进入实现前以当前事实来源和当前代码路径为准。
+
 ## 背景
 
 这次收尾问题表面上看像一个 bug，实际上是两个相邻但不同的失败模式叠在一起：

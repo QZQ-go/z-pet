@@ -17,10 +17,11 @@
 
 ## Active
 
-- [Docs 系统整理路线](./documentation-system-refresh.md)
+当前无正在推进的 development 文档。
 
 ## Done
 
+- [Docs 系统整理路线](./documentation-system-refresh.md)
 - [AI 连接与模型管理改进路线](./ai-connection-model-management.md)（波次 0-4 已完成；后续只保留风险与注意事项）
 - [AI 桌宠动作 Tool Call 能力扩展路线](./ai-pet-action-tool-call-capability-expansion.md)（native 与 OpenAI / OpenRouter SDK fallback tool-call 路线已完成；后续频率限制等风险另行评估）
 - [AI 聊天窗口 UI v2 改进计划](./chat-window-ui-v2.md)

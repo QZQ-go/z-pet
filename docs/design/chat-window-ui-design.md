@@ -1,0 +1,161 @@
+# 聊天窗口 UI 设计规范
+
+## 文档目的
+
+这份文档沉淀聊天窗口当前长期有效的视觉、布局和交互规范，来源于已完成的 `docs/development/chat-window-ui-v2.md`，但不把 development 波次计划当作当前事实。
+
+聊天窗口的产品事实来源是 `docs/product/AI桌宠聊天产品说明.md`；AI Gateway、事件和动作建议的技术边界以 `docs/architecture/ai/ai-chat-runtime-events.done.md` 等架构文档为准。本文只约束聊天窗口这个 UI surface：它如何组织信息、如何反馈状态、哪些视觉边界不应被后续改动破坏。
+
+## 设计定位
+
+聊天窗口不是通用 LLM 工作台，也不是 provider 设置页。它的第一屏心智应是：用户正在和当前桌宠聊天。
+
+因此它应保持三条长期原则：
+
+- **当前桌宠优先**：窗口标题和头像优先表达当前桌宠身份，而不是泛化的 Chat / Assistant 标题。
+- **成熟聊天交互**：会话搜索、消息操作、Markdown、重试、编辑和分支切换应具备正式聊天产品的基本完整度。
+- **低噪音陪伴感**：界面采用 Apple-like 浅色、玻璃感和克制蓝色强调，不把聊天窗口做成后台控制台或重工具面板。
+
+## 整体布局
+
+当前聊天窗口采用两列、三层工作区结构：
+
+- 左侧为会话栏：新建会话、搜索、最近会话列表、会话管理菜单和数量摘要。
+- 右侧为聊天工作区：顶部当前桌宠上下文，中部消息时间线，底部 composer。
+- 窄窗口下左侧会话栏移动到上方，并把会话列表变成横向滚动条，避免消息区被压到不可读。
+
+对应代码落点：
+
+- `src/chat/pet-chat-app.ts`：主要 DOM render 与交互绑定。
+- `src/styles/chat.css`：聊天窗口视觉、布局和响应式规则。
+- `src/bootstrap/chat-view.ts`：`?view=chat` 的默认挂载入口。
+- `src/shell/pet-chat-window.ts`：独立 Tauri 聊天窗口尺寸、最小尺寸和 `view=chat` 路由。
+
+## 顶部区域
+
+顶部区域只承接当前桌宠身份和连接能力摘要，不应变成设置面板。
+
+当前稳定结构包括：
+
+- 桌宠圆形头像；有头像图时显示图片，没有时显示名称首字 fallback。
+- 桌宠名称，来自当前 AI persona 或激活套组 fallback。
+- 连接摘要，例如 `AI Gateway 已连接 · 文本与 AI 动作`、`AI Gateway 已连接 · 仅文本聊天` 或 `本地模拟 · 仅文本聊天`。
+
+顶部不放 provider 表单、API key 输入、复杂诊断详情或工具面板。需要调整 provider / model 时，当前 UI 在 composer 内提供轻量 route chip；更完整的连接配置仍属于控制台 / AI 设置表面。
+
+## 会话栏
+
+会话栏的目标是让用户能快速回到一段陪伴记录，而不是管理数据库。
+
+应保持：
+
+- 紧凑标题区和圆形新建按钮。
+- 本地搜索框，覆盖会话标题、预览和消息文本。
+- 最近会话按更新时间排序。
+- 当前会话用左侧蓝色短条和浅色选中底表示。
+- 每条会话显示标题、更新时间、最新消息说话人和预览。
+- 重命名 / 删除通过低噪音 `⋯` 菜单进入；删除必须有确认弹窗。
+- 空状态文案保持轻量，不写成后台管理系统提示。
+
+会话操作在有回复进行中时应禁用或保持不可执行，避免切换、删除或改名打断当前消息链路。
+
+## 消息区
+
+消息区应让文本、动作反馈和错误都保持可读且可恢复。
+
+当前消息视觉规则：
+
+- 用户消息靠右，使用项目蓝色强调底和白色文字。
+- 桌宠消息靠左，使用白色气泡、桌宠头像和浅阴影。
+- 错误消息仍作为桌宠消息出现，但使用低饱和红色背景和边框提示。
+- 空会话显示居中的一句陪伴式开场。
+- 回复进行中显示桌宠侧 typing 气泡：`正在想怎么回答…`。
+
+当前消息交互规则：
+
+- 消息操作栏默认隐藏，在 hover / focus-within 时出现。
+- 所有消息支持复制。
+- 用户消息支持编辑后重新发送，并形成新分支。
+- 普通 assistant 消息支持重新生成。
+- 错误 assistant 消息支持重试。
+- 代码块提供独立复制按钮。
+- Markdown 只支持基础可读子集：段落、无序列表、inline code 和 fenced code block；不渲染未净化 HTML。
+
+分支对话通过 `parentId` 与 `currentMessageId` 表达。UI 只渲染当前可见链路；当同一父消息下存在多个 sibling 时，在对应消息附近显示 `上一条 / 下一条` 分支切换控件和 `n / total` 计数。切换分支不删除旧消息。
+
+## Composer
+
+Composer 是发送消息和查看当前聊天链路的底部表面，不承担 provider 配置表单。
+
+当前稳定结构包括：
+
+- 多行 textarea。
+- `Enter` 发送，`Shift+Enter` 换行，并兼容输入法 composing 状态。
+- 空输入或回复进行中禁用发送。
+- 发送按钮是圆形图标按钮，文字标签只保留给可访问性。
+- 附件按钮当前为 disabled 占位，不应在 UI 文案里承诺未实现能力。
+- provider / model route chip 位于 composer toolbar 右侧；只有存在可切换项且没有回复进行中时才可打开菜单。
+
+Provider / model chip 是轻量切换入口，不等同于完整设置中心。涉及 API 根路径、API key、连接诊断、模型管理和请求格式 override 的表单，应继续放在 AI 设置相关界面。
+
+## 状态反馈
+
+当前 UI 没有独立的常驻 `runtime status` 状态条；不要把 `chat-window-ui-v2.md` 中的计划描述直接写成已经存在的表面。
+
+当前可见状态主要落在：
+
+- 顶部连接摘要：表达本地模拟、AI Gateway 连接，以及 `文本与 AI 动作` / `仅文本聊天` 能力。
+- composer route chip：表达当前 provider 和 model，并在可用时支持切换。
+- typing 气泡：表达正在等待或流式回复。
+- 错误消息气泡：表达脱敏错误，并提供重试入口。
+- 消息动作建议链路：聊天 UI 可接收 `pet-action-suggested`，但当前动作建议通过 `src/bootstrap/chat-view.ts` 发给主桌宠窗口处理，聊天窗口不直接执行桌宠动作。
+
+实现中 `src/chat/pet-chat-app.ts` 仍维护 runtime status 数据，用来承接 thinking、streaming、emotion、action 和 error 等事件语义；但这些状态当前没有单独 DOM 表示。后续如果增加状态条，应保持低噪音、只展示应用级脱敏事件，并继续避免暴露 provider 原始响应。
+
+## 视觉边界
+
+聊天窗口沿用 `docs/design/DESIGN.md` 的 Apple-inspired 方向，但比营销页更偏工具表面：
+
+- 背景以 `#f5f5f7`、白色 surface、浅灰选中态和单一 `#0071e3` 强调色为主。
+- 信息层级依赖排版、间距、浅色面和少量阴影，而不是厚重描边或多色状态。
+- 会话栏和顶部区域可以使用轻度 blur / glass 质感，但不应加入装饰性渐变、纹理或大面积插画。
+- 卡片、气泡、菜单和弹窗应保持紧凑，避免把聊天窗口变成大卡片堆叠页面。
+- 交互按钮优先保持低噪音：默认透明或浅灰，hover / focus 时才出现更明确的边框、蓝色 ring 或浅蓝混合底。
+
+当前 CSS 变量集中定义在 `.pet-chat-shell`，样式测试位于 `src/styles.test.ts`，其中已经约束聊天窗口保持安静的 Apple-like companion surface。
+
+## 响应式与可读性
+
+聊天窗口应始终优先保证消息可读：
+
+- 桌面默认两列布局，左侧会话栏宽度约束在 236-268px。
+- 右侧工作区使用 `grid-template-rows: auto minmax(0, 1fr) auto`，保证消息区在 header 与 composer 之间滚动。
+- 窄窗口断点为 `720px`，会话栏转为上方区域，会话卡片横向滚动。
+- 消息、会话标题、更新时间、route chip 和代码块都必须处理长文本溢出。
+- 代码块应横向滚动，不应撑破消息列或窗口。
+
+Tauri 独立聊天窗口当前最小尺寸由 `src/shell/pet-chat-window.ts` 控制；样式仍需要能在浏览器 `?view=chat` 和窗口尺寸变化下保持布局稳定。
+
+## 边界与非目标
+
+聊天窗口 UI 不负责：
+
+- 保存或展示明文 API key、Authorization header 或 provider 原始响应。
+- 直接执行桌宠动作、绕过 runtime adapter 或 dispatcher。
+- 配置 AI provider 的完整表单、模型管理、连接诊断和请求格式覆盖。
+- 把 assistant 普通文本解析成情绪或动作。
+- 做成通用 agent 工作台、插件中心、RAG 面板或多模型对比工作台。
+- 定义聊天历史持久化 schema；该边界由 AI / history store 架构和对应代码负责。
+
+聊天窗口可以展示当前能力和可恢复错误，但必须保持脱敏、用户可理解，并服务于“当前桌宠正在陪我聊天”的体验。
+
+## 维护约定
+
+后续修改聊天 UI 时，应先核对：
+
+1. `docs/product/AI桌宠聊天产品说明.md`：产品定位是否仍是 companion chat。
+2. `docs/design/DESIGN.md`：视觉语言是否仍保持 Apple-like、低噪音、单一蓝色强调。
+3. `src/chat/pet-chat-app.ts` 与 `src/styles/chat.css`：当前 DOM class、状态反馈和响应式实现是否仍与本文一致。
+4. `docs/architecture/ai/ai-chat-runtime-events.done.md`：如果状态、动作建议或错误展示涉及事件边界，确认 UI 只消费应用级事件。
+
+如果后续新增独立状态条、附件能力、完整设置入口或新的消息格式，应同步更新本文，避免重新回到只能阅读 development 历史计划的状态。

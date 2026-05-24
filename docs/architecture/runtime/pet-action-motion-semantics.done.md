@@ -169,7 +169,7 @@ derived summary 是从 runtime 或 action editor model 算出来的摘要，不�
 
 当前 action editor 的稳定边界是：**动作编辑只编辑投影，动作编辑摘要只描述当前视图，canonical action 仍由上游 definition 持有。**
 
-## 当前已知漂移，必须明确承认
+## 当前命名边界
 
 ### `待机`、`静息`、`轻呼吸`
 

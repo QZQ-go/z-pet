@@ -1,5 +1,9 @@
 # 电话反馈“嘿！”动作交接抽帧复盘
 
+> 当前事实来源：`docs/architecture/runtime/pet-action-handoff-stability.done.md`、`docs/architecture/runtime/pet-action-motion-semantics.done.md`、`docs/issue/closed/2026-04-24-pet-action-handoff-motion-layer-reset.md`
+> 当前对应代码路径：`src/runtime/pet-motion-contract.ts`、`src/runtime/pet-runtime-renderer.ts`、`src/runtime/pet-motion-lifecycle.ts`、`src/styles/motion-keyframes.css`、`src/styles.test.ts`
+> 提示：本文是历史复盘，正文中的旧路径只作为排查线索；进入实现前以当前事实来源和当前代码路径为准。
+
 ## 背景
 
 这次问题出现在电话反馈动作组的默认动作模板 `double-take / 嘿！` 上。

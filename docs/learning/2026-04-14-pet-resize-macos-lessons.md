@@ -1,5 +1,9 @@
 # 桌宠缩放修复经验记录（macOS / Tauri）
 
+> 当前事实来源：`docs/architecture/host-shell-windowing.done.md`、`docs/architecture/overview.md`、`docs/design/resize-bottom-toolbar-design.md`
+> 当前对应代码路径：`src/shell/pet-window.ts`、`src/pet-app/control-surface.ts`、`src/pet-app/window-layout-sync.ts`、`src/pet-app/window-layout.ts`、`src/pet-app/layout.ts`、`src-tauri/src/commands/window.rs`
+> 提示：本文是历史复盘，正文中的旧路径只作为排查线索；进入实现前以当前事实来源和当前代码路径为准。
+
 ## 背景
 
 这次修复的目标，是解决桌宠在调整大小时的两个核心问题：

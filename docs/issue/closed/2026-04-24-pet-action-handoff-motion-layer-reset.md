@@ -1,5 +1,8 @@
 # Pet Action Handoff Motion Layer Reset Issue
 
+> 历史路径提示：本文记录 2026-04-24 的已归档问题；当前 motion handoff 事实以 `docs/architecture/runtime/pet-action-handoff-stability.done.md`、`docs/architecture/runtime/pet-action-motion-semantics.done.md` 与 `docs/architecture/runtime/pet-runtime.done.md` 为准。
+> 当前对应代码路径：`src/runtime/pet-motion-contract.ts`、`src/runtime/pet-runtime-renderer.ts`、`src/runtime/pet-motion-lifecycle.ts`、`src/styles/motion-keyframes.css`、`src/styles.test.ts`
+
 > 状态：resolved
 > 记录日期：2026-04-24
 > 关联架构：`docs/architecture/runtime/pet-action-handoff-stability.done.md`

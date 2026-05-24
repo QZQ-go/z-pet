@@ -2,7 +2,7 @@
 
 > 状态：active
 > 维护人：qzq
-> 最后更新：2026-05-21
+> 最后更新：2026-05-24
 > 更新触发：AI 聊天、桌宠人格、情绪表达、LLM / Agent / MCP 接入方向、AI 连接与模型分层或 OpenClaw 集成策略变化
 
 ## 这份文档回答什么
@@ -44,21 +44,21 @@ AI 桌宠聊天长期应支持下面这些用户能力：
 - 用自然语言和桌宠对话；
 - 看到桌宠在思考、开心、委屈、害羞、困倦等场景下产生可见表现；
 - 为当前桌宠配置名字、性格、说话风格和角色设定；
-- 为每条 AI 连接起一个用户自定义名称，并从服务预设中选择 OpenAI、Anthropic、Google Gemini、OpenRouter、自定义 OpenAI-compatible endpoint 或 OpenCode Go；
-- 在同一条 AI 连接下保存和切换多个模型，并通过独立“管理模型”表面维护推荐模型、远端发现模型、默认模型和手动模型，而不重复填写相同 API 根路径和 API key；
-- 在同一条 AI 连接下为少数模型单独覆盖请求格式；默认继承连接格式，但 OpenCode Go 等聚合服务里的 MiniMax 类模型可以手动切到 `anthropic-messages`；
-- 为当前桌宠配置非 provider 绑定的回复能力倾向；
+- 为每条 AI 连接起一个用户自定义名称，并从主流服务预设或自定义兼容服务中选择连接来源；
+- 在同一条 AI 连接下保存和切换多个模型，通过独立“管理模型”表面维护推荐模型、远端发现模型、默认模型和手动模型；
+- 在高级场景下为少数模型覆盖请求格式，但普通用户不应被要求理解底层协议差异；
+- 为当前桌宠配置不绑定具体 provider 的回复能力倾向；
 - 在缺少本机 AI 凭据时，清楚知道需要补充连接设置；
 - 在 AI 设置和连接诊断中看懂当前请求格式、实际请求路径摘要，以及当前路线是“文本与 AI 动作”还是“仅文本聊天”；
 - 在不暴露敏感信息的前提下，把非敏感人格配置随桌宠套组保存和分享。
 
 这些能力的核心目标是：让聊天成为桌宠人格的一部分，而不是一个和桌宠运行时彼此独立的附加窗口。
 
-第一阶段默认连接应面向主流 provider 和常见服务模板：OpenAI、Anthropic、Google Gemini、OpenRouter、高级用户可手动填写的通用 `openai-compatible` endpoint，以及 OpenCode Go service preset。新建 AI 配置时，用户自定义连接名称、服务预设和底层 provider preset 是不同概念：连接名称用于列表和摘要，服务预设提供用户可理解的默认值，底层 provider preset 决定协议能力。OpenCode Go 会自动填充 `https://opencode.ai/zen/go/v1` 和 `openai-chat-completions`，但聊天运行时仍按 OpenAI-compatible 连接处理。用户从文档复制 `https://opencode.ai/zen/go/v1/chat/completions`、`/messages`、`/responses` 或 `/models` 这类完整 endpoint 时，保存结果会规整为 API 根路径，并在诊断中展示实际请求摘要，例如 `POST /chat/completions` 或 `GET /models`。模型是连接下的可选项；同一个服务商 API 根路径可以保存多个模型，并在连接卡片内选择“默认模型”。点击“管理模型”只进入模型管理表面，不重新展示 provider、API 根路径或 API key 字段。对于支持列模型的 OpenAI、OpenRouter 和 OpenAI-compatible endpoint，用户可以在模型管理表面刷新远端模型列表；刷新成功会合并远端模型，刷新失败仍保留推荐模型和手动模型兜底，并显示失败发生在 `GET /models` 这条模型列表请求上。模型管理列表还允许高级用户为单个模型选择请求格式覆盖：例如同一 OpenCode Go 连接中，`deepseek-v4-flash` 继承 `openai-chat-completions`，`minimax-m2.7` 可以手动标记为 `anthropic-messages`。
+第一阶段默认连接应面向主流 provider、常见服务模板和高级用户可填写的兼容 endpoint。产品层只要求用户理解“我在用哪条连接、默认用哪个模型、这条路线能否让桌宠产生 AI 动作”；底层 provider preset、请求格式、endpoint 规整、模型发现和诊断字段由 `docs/architecture/ai/ai-provider-configuration.done.md` 与 `docs/architecture/ai/ai-provider-integration.done.md` 承接。
 
-如果用户已经在应用里为当前连接保存了凭据，聊天优先使用该连接级凭据；旧 provider 级本机 key 仅作为迁移 fallback；否则才读取当前 provider catalog 声明的主流环境变量 fallback，例如 `OPENAI_API_KEY`、`ANTHROPIC_API_KEY`、`GOOGLE_GENERATIVE_AI_API_KEY`、`GEMINI_API_KEY`、`OPENROUTER_API_KEY` 或通用 `OPENAI_COMPATIBLE_API_KEY`。任何真实 key 都不应进入源码、测试、桌宠套组、导出包、日志或文档。
+如果用户已经在应用里保存了当前连接的凭据，聊天应优先使用本机连接凭据；旧配置和环境变量只能作为兼容 fallback。任何真实 key 都不应进入源码、测试、桌宠套组、导出包、日志或文档。更具体的凭据归属和迁移规则由 `docs/architecture/ai/ai-credential-boundary.done.md` 定义。
 
-不同 provider / 请求格式的桌宠动作能力可以不同。当前 OpenAI Responses、OpenAI-compatible chat-completions、Anthropic Messages 和 Gemini GenerateContent 路线可以通过受控 tool-call 触发 AI 动作；OpenAI 官方 provider 与 OpenRouter 的 `ai-sdk-adapter-fallback` 路线也已接入受控 `suggest_pet_action` tool-call。Anthropic / Gemini 显式 SDK fallback 仍只保证文本聊天兼容。产品界面应按当前 route 表达“文本与 AI 动作”或“仅文本聊天”，避免用户误以为所有 provider 都能触发表情动作。
+不同连接路线的桌宠动作能力可以不同。产品界面应把当前路线表达为“文本与 AI 动作”或“仅文本聊天”，避免用户误以为所有 provider 都能触发表情动作；具体 route 判定、tool-call 方言和 fallback 能力矩阵由 AI architecture 文档维护。
 
 AI 明确建议的表情动作入口属于当前桌宠套组的触发绑定。用户可以在动作编辑中把这些 AI 动作入口重定向到其他动作组，或设为无响应；这让“这只桌宠如何回应 AI 建议”保持为套组 authoring 的一部分。
 
@@ -66,15 +66,15 @@ AI 明确建议的表情动作入口属于当前桌宠套组的触发绑定。�
 
 桌宠的生命感不只来自文本回复，而来自文本、状态和受控表现信号之间的配合。
 
-当用户发起对话时，桌宠可以表现为正在思考；当 provider 通过 tool calling、structured side-channel 或后续受控事件明确给出情绪 / 动作建议时，桌宠可以短暂表现对应情绪或动作；当模型出错或连接失败时，桌宠也可以用本地错误事件触发轻量的困惑或委屈表现来承接，而不是只显示冰冷错误。
+当用户发起对话时，桌宠可以表现为正在思考；当 AI Gateway 通过受控结构化事件明确给出情绪 / 动作建议时，桌宠可以短暂表现对应情绪或动作；当模型出错或连接失败时，桌宠也可以用本地错误事件触发轻量的困惑或委屈表现来承接，而不是只显示冰冷错误。
 
 普通聊天文本本身不应被正则、关键词或本地文本 classifier 解析成情绪或动作表现。类似“我不开心”“没有一点开心”这类自然语言很容易被关键词误判；如果桌宠表现来自这种猜测，会显得机械而不是有灵魂。表现信号应来自明确的结构化通道，再由应用内规则裁决是否执行。
 
 因此，AI 聊天应把模型结果整理成用户能感知的桌宠表现，例如：
 
 - 当前是否正在思考；
-- provider 是否明确建议一个情绪；
-- provider 是否明确建议触发一次短动作；
+- AI Gateway 是否明确建议一个情绪；
+- AI Gateway 是否明确建议触发一次短动作；
 - 是否需要回到空闲、睡觉或其他日常状态。
 
 这些表现应保持受控。AI 可以建议桌宠表达什么，但不应无限制改写桌宠的整体行为主线。
@@ -125,7 +125,7 @@ AI 桌宠聊天第一阶段产品范围应包括：
 - 当前桌宠的基础人格配置；
 - 文本对话与流式回复体验；
 - 对话过程中的思考表现，以及来自明确结构化建议或本地错误事件的基础情绪表现；
-- 基于 native provider tool calling 或已启用的 SDK fallback tools 受控触发已有动作组或相近表现，并在不支持 tools 时回退到纯文本聊天；
+- 基于受控结构化动作建议触发已有动作组或相近表现，并在当前连接路线不支持动作建议时回退到纯文本聊天；
 - 对仅文本 fallback 路线给出用户可理解的动作能力提示；
 - AI 凭据与可分享套组内容之间的敏感信息边界。
 

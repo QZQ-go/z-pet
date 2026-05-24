@@ -1,5 +1,8 @@
 # Pet Suite Resize Geometry Fallback Issue
 
+> 历史路径提示：本文记录 2026-04-27 的已归档问题；当前 resize geometry 事实以 `docs/architecture/assets/pet-asset-geometry-boundary.done.md`、`docs/design/resize-bottom-toolbar-design.md` 与 `docs/architecture/host-shell-windowing.done.md` 为准。
+> 当前对应代码路径：`src/asset-store/pet-asset-geometry.ts`、`src/asset-store/pet-geometry.ts`、`src/asset-store/pet-visual-frame.ts`、`src/pet-app/visual-geometry.ts`、`src/pet-app/window-layout-sync.ts`、`src/styles/pet-stage.css`
+
 > 状态：resolved
 > 日期：2026-04-27
 > 关联架构：`docs/architecture/assets/pet-asset-geometry-boundary.done.md`
