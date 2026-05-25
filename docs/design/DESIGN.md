@@ -1,5 +1,11 @@
 # Design System Inspired by Apple
 
+## 0. Project UI Scope
+
+`z-pet` is a Tauri desktop pet application. This visual reference is not a mobile product specification: mobile browsers and mobile shells are outside the current product compatibility target.
+
+Responsive guidance in this document should be read as narrow desktop-window fallback for resizable Tauri windows, browser playground previews, and development diagnostics. It should keep desktop surfaces readable when constrained, but it should not drive mobile-first navigation, mobile-only interaction patterns, or mobile compatibility acceptance criteria.
+
 ## 1. Visual Theme & Atmosphere
 
 Apple's website is a masterclass in controlled drama — vast expanses of pure black and near-white serve as cinematic backdrops for products that are photographed as if they were sculptures in a gallery. The design philosophy is reductive to its core: every pixel exists in service of the product, and the interface itself retreats until it becomes invisible. This is not minimalism as aesthetic preference; it is minimalism as reverence for the object.
@@ -162,7 +168,7 @@ The color story is starkly binary. Product sections alternate between pure black
 - Text: `#ffffff` at 12px, weight 400
 - Active: underline on hover
 - Logo: Apple logomark (SVG) centered or left-aligned, 17x48px viewport
-- Mobile: collapses to hamburger with full-screen overlay menu
+- Narrow fallback: may collapse to a compact menu only when a desktop surface needs it
 - The nav floats above content, maintaining its dark translucent glass regardless of section background
 - Control panel side navigation is a separate pattern: keep it light-surface, compact, and use a gray framed selected state rather than blue emphasis
 
@@ -258,30 +264,32 @@ The color story is starkly binary. Product sections alternate between pure black
 - Don't center-align body text — Apple body copy is left-aligned; only headlines center
 - Don't use rounded corners larger than 12px on rectangular elements (980px is for pills only)
 
-## 8. Responsive Behavior
+## 8. Narrow Viewport Fallback
 
-### Breakpoints
+This section describes how desktop surfaces degrade when the available viewport is narrow. It is not a mobile product target.
+
+### Width Bands
 | Name | Width | Key Changes |
 |------|-------|-------------|
-| Small Mobile | <360px | Minimum supported, single column |
-| Mobile | 360-480px | Standard mobile layout |
-| Mobile Large | 480-640px | Wider single column, larger images |
-| Tablet Small | 640-834px | 2-column product grids begin |
-| Tablet | 834-1024px | Full tablet layout, expanded nav |
+| Very Narrow Fallback | <360px | Best-effort single column for browser preview or constrained desktop windows |
+| Narrow Fallback | 360-480px | Single-column fallback; not a phone compatibility promise |
+| Wide Narrow Fallback | 480-640px | Wider single column, larger images where relevant |
+| Compact Desktop | 640-834px | 2-column product grids or equivalent compact desktop layouts may begin |
+| Wide Compact Desktop | 834-1024px | Expanded compact desktop layout |
 | Desktop Small | 1024-1070px | Standard desktop layout begins |
 | Desktop | 1070-1440px | Full layout, max content width |
 | Large Desktop | >1440px | Centered with generous margins |
 
-### Touch Targets
-- Primary CTAs: 8px 15px padding creating ~44px touch height
+### Interaction Targets
+- Primary CTAs: 8px 15px padding creating a comfortable desktop click target
 - Navigation links: 48px height with adequate spacing
-- Media controls: 50% radius circular buttons, minimum 44x44px
-- "Learn more" pills: generous padding for comfortable tapping
+- Media controls: 50% radius circular buttons, minimum 44x44px where practical
+- "Learn more" pills: generous padding for comfortable pointer interaction
 
 ### Collapsing Strategy
-- Hero headlines: 56px Display → 40px → 28px on mobile, maintaining tight line-height proportionally
+- Hero headlines: 56px Display → 40px → 28px in narrow fallbacks, maintaining tight line-height proportionally
 - Product grids: 3-column → 2-column → single column stacked
-- Navigation: full horizontal nav → compact mobile menu (hamburger)
+- Navigation: full horizontal nav → compact desktop fallback only when the surface actually needs it
 - Product hero modules: full-bleed maintained at all sizes, text scales down
 - Section backgrounds: maintain full-width color blocks at all breakpoints — the cinematic rhythm never breaks
 - Image sizing: products scale proportionally, never crop — the product silhouette is sacred
@@ -290,7 +298,7 @@ The color story is starkly binary. Product sections alternate between pure black
 - Product photography maintains aspect ratio at all breakpoints
 - Hero product images scale down but stay centered
 - Full-bleed section backgrounds persist at every size
-- Lifestyle images may crop on mobile but maintain their rounded corners
+- Lifestyle images may crop in narrow fallback layouts but maintain their rounded corners
 - Lazy loading for below-fold product images
 
 ## 9. Agent Prompt Guide
