@@ -22,3 +22,4 @@
 
 - [OpenClaw 接入形态调查报告](./2026-05-24-openclaw-integration-shapes.md)
 - [Codex Pets 调查溯源](./2026-05-24-codex-pets-research.md)
+- [Hatch Pet Skill 素材流水线调研](./2026-05-25-hatch-pet-skill-pipeline-research.md)
