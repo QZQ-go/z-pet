@@ -86,6 +86,12 @@ describe('pet-chat-window', () => {
       center: true,
       resizable: true,
       decorations: true,
+      titleBarStyle: 'overlay',
+      hiddenTitle: true,
+      trafficLightPosition: expect.objectContaining({
+        x: 16,
+        y: 18,
+      }),
       transparent: false,
       focus: true,
     });

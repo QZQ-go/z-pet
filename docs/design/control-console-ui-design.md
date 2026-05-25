@@ -41,3 +41,9 @@
 当前还应额外保持一条长期规则：控制台是主要的长期设置表面，因此更适合承接可停留、可比较、需要分 section 的配置；如果主窗口出现局部设置面板，它也不应在定位上与控制台竞争“默认设置中心”。
 
 控制台内短暂、非阻塞的保存、失败和状态反馈应优先使用全局 toast；需要用户停留比较或持续感知的状态，仍应放回对应 section summary、表单字段或详情面板内。
+
+## 窗口顶部
+
+控制台窗口顶部不应展示一条独立的原生标题栏标题。macOS 上应使用系统交通灯按钮 + overlay titlebar，让控制台自身的浅色侧栏和主内容表面延伸到窗口最上方；这样既保留系统窗口行为，也避免 `z-pet Control Console` 这类原生标题文字破坏当前 Apple-inspired 的低噪音表面语言。
+
+这部分的实现事实以 `src/shell/pet-console-window.ts` 为准：保留 `decorations: true`，并通过 `titleBarStyle: "overlay"`、`hiddenTitle: true` 与 `trafficLightPosition` 调整顶部观感。不要为了视觉统一而改成完全自绘交通灯按钮，除非后续同时补齐拖拽、关闭、最小化、最大化、无障碍和跨平台退化策略。

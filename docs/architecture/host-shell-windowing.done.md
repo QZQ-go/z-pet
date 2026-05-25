@@ -73,6 +73,7 @@ Host Shell / Windowing 负责“Web 前端如何被桌面宿主承载，以及�
 - `src/shell/pet-window.ts`
 - `src/shell/pet-console-window.ts`
 - `src/shell/pet-chat-window.ts`
+- `src/shell/pet-lab-window.ts`
 - `src/shell/pet-gallery-preview-window.ts`
 
 `src/shell/pet-window.ts` 是主桌宠窗口的前端控制器，负责把 Tauri window API 收口成应用可消费的接口，包括：
@@ -87,7 +88,9 @@ Host Shell / Windowing 负责“Web 前端如何被桌面宿主承载，以及�
 - 显示隐藏启动的主窗口
 - 通过 `read_pet_window_state` / `write_pet_window_state` 读取和写入 shell 层主窗口坐标状态
 
-`src/shell/pet-console-window.ts`、`src/shell/pet-chat-window.ts` 和 `src/shell/pet-gallery-preview-window.ts` 负责创建或聚焦独立窗口。它们应只处理窗口 label、URL、尺寸、装饰、聚焦与浏览器 fallback，不应承接对应窗口内部的业务状态。
+`src/shell/pet-console-window.ts`、`src/shell/pet-chat-window.ts`、`src/shell/pet-lab-window.ts` 和 `src/shell/pet-gallery-preview-window.ts` 负责创建或聚焦独立窗口。它们应只处理窗口 label、URL、尺寸、装饰、聚焦与浏览器 fallback，不应承接对应窗口内部的业务状态。
+
+控制台、聊天和桌宠实验室这类长期工具窗口在 macOS 上保留原生装饰和交通灯按钮，但使用 `titleBarStyle: "overlay"`、`hiddenTitle: true` 和固定 `trafficLightPosition`，让前端表面直接铺到窗口顶部，避免显示一条与产品视觉割裂的系统标题栏。这个选择不同于主桌宠窗口的完全无边框透明壳层：这些工具窗口仍需要普通工具窗口的 resize、shadow 与系统按钮语义。
 
 ### 4. Rust 原生命令与本机资源边界
 
@@ -133,13 +136,14 @@ Rust 层注册前端可调用命令。与 Host Shell / Windowing 直接相关的
 | `pet-console` | 独立控制台 / 长期 authoring 表面 | `src/shell/pet-console-window.ts`、`src/console/app.ts` |
 | `pet-chat` | AI 聊天窗口 | `src/shell/pet-chat-window.ts`、`src/chat/pet-chat-app.ts` |
 | `pet-gallery-preview` | 图库素材预览窗口 | `src/shell/pet-gallery-preview-window.ts`、`src/gallery/pet-gallery-preview-app.ts` |
+| `pet-lab` | 桌宠实验室 / 创作管线入口 | `src/shell/pet-lab-window.ts`、`src/lab/app.ts` |
 
 长期约束：
 
 - 新增独立窗口时，必须同时定义稳定 label、入口 URL、窗口尺寸策略和 capability 权限。
 - 独立窗口可以创建、显示和聚焦自己，但共享配置必须通过应用状态 / 偏好设置边界流转。
 - 主桌宠窗口的透明、无边框、置顶形态应由 `tauri.conf.json` 约束；临时调试形态不能悄悄变成长期默认。
-- 控制台、聊天与图库预览这类工具窗口应保持普通装饰窗口形态，除非有明确产品和架构理由。
+- 控制台、聊天、桌宠实验室与图库预览这类工具窗口默认应保持普通工具窗口语义，除非有明确产品和架构理由。当前控制台、聊天和桌宠实验室的例外只是在 macOS 上隐藏原生标题文字并使用 overlay titlebar；它们仍保留原生装饰和交通灯按钮，不应升级成完全自绘的无边框窗口。
 
 ## 依赖规则
 

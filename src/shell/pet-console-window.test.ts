@@ -69,6 +69,14 @@ describe('pet-console-window', () => {
       minWidth: 920,
       minHeight: 640,
       center: true,
+      decorations: true,
+      titleBarStyle: 'overlay',
+      hiddenTitle: true,
+      transparent: false,
+      trafficLightPosition: expect.objectContaining({
+        x: 16,
+        y: 18,
+      }),
     });
   });
 

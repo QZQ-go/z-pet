@@ -1,3 +1,4 @@
+import { LogicalPosition } from '@tauri-apps/api/dpi';
 import { WebviewWindow } from '@tauri-apps/api/webviewWindow';
 
 export const PET_CONSOLE_WINDOW_LABEL = 'pet-console';
@@ -87,6 +88,9 @@ export async function openPetConsoleWindow(options: OpenPetConsoleWindowOptions 
       center: true,
       resizable: true,
       decorations: true,
+      titleBarStyle: 'overlay',
+      hiddenTitle: true,
+      trafficLightPosition: new LogicalPosition(16, 18),
       transparent: false,
       focus: true,
     });
