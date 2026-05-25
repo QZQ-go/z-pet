@@ -16,6 +16,7 @@ import {
 } from '../runtime/pet-runtime-contract';
 import { openPetChatWindow } from '../shell/pet-chat-window';
 import { openPetConsoleWindow } from '../shell/pet-console-window';
+import { openPetLabWindow } from '../shell/pet-lab-window';
 import type { PetWindowController } from '../shell/pet-window';
 import type { MountedPetAppElements } from "./mounted-elements";
 
@@ -65,6 +66,7 @@ interface PetControlSurfaceElements {
   card: HTMLElement;
   contextMenu: HTMLElement;
   chatAction?: HTMLElement;
+  labAction?: HTMLElement;
   resizeAction: HTMLElement;
   settingsAction?: HTMLElement;
   closeWindowAction: HTMLElement;
@@ -101,6 +103,7 @@ interface CreatePetControlSurfaceOptions extends PetControlSurfaceElements {
     activeResizeCorner: ResizeCorner | null;
   }) => Promise<void> | void;
   openChatWindow?: () => void | Promise<void>;
+  openLabWindow?: () => void | Promise<void>;
   openSettingsWindow?: () => void | Promise<void>;
   dispatchRuntimeCommand: (command: PetRuntimeCommand) => void | Promise<void>;
 }
@@ -214,6 +217,7 @@ export function createPetControlSurface({
   card,
   contextMenu,
   chatAction,
+  labAction,
   resizeAction,
   settingsAction,
   closeWindowAction,
@@ -241,6 +245,7 @@ export function createPetControlSurface({
   applyPetScale,
   syncWindowLayout,
   openChatWindow,
+  openLabWindow,
   openSettingsWindow,
   dispatchRuntimeCommand,
 }: CreatePetControlSurfaceOptions): PetControlSurface {
@@ -736,6 +741,11 @@ export function createPetControlSurface({
     void openChatWindow?.();
   }
 
+  function handleLabAction(): void {
+    closeContextMenu();
+    void openLabWindow?.();
+  }
+
   function handleCloseWindow(): void {
     closeContextMenu();
     closeLocalSettingsPanel();
@@ -924,6 +934,7 @@ export function createPetControlSurface({
       contextMenu.addEventListener('mouseenter', handleContextMenuMouseEnter);
       contextMenu.addEventListener('mouseleave', handleContextMenuMouseLeave);
       chatAction?.addEventListener('click', handleChatAction);
+      labAction?.addEventListener('click', handleLabAction);
       resizeAction.addEventListener('click', enterResizeEditing);
       settingsAction?.addEventListener('click', handleSettingsAction);
       closeWindowAction.addEventListener('click', handleCloseWindow);
@@ -1046,6 +1057,7 @@ export function createMountedPetControlSurface({
 		card: elements.card,
 		contextMenu: elements.contextMenu,
 		chatAction: elements.chatAction,
+		labAction: elements.labAction,
 		resizeAction: elements.resizeAction,
 		settingsAction: elements.settingsAction,
 		closeWindowAction: elements.closeWindowAction,
@@ -1076,6 +1088,9 @@ export function createMountedPetControlSurface({
 		syncWindowLayout,
 		openChatWindow() {
 			return openPetChatWindow();
+		},
+		openLabWindow() {
+			return openPetLabWindow();
 		},
 		openSettingsWindow() {
 			return openPetConsoleWindow();

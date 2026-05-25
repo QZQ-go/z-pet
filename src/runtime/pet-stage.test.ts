@@ -193,11 +193,13 @@ describe('pet-stage', () => {
     expect(markup).toContain('class="pet-context-menu__group" role="group" aria-label="Pet controls"');
     expect(markup).toContain('class="pet-context-menu__group pet-context-menu__group--danger" role="group" aria-label="Session exit"');
     expect(markup).toContain('聊天');
+    expect(markup).toContain('桌宠实验室');
     expect(markup).toContain('设置');
     expect(markup).toContain('调整大小');
     expect(markup).toContain('关闭桌宠');
     expect(markup).toContain('pet-context-menu__separator');
     expect(markup.indexOf('data-action="open-chat"')).toBeLessThan(markup.indexOf('data-action="open-settings"'));
+    expect(markup.indexOf('data-action="open-lab"')).toBeLessThan(markup.indexOf('data-action="open-settings"'));
     expect(markup.indexOf('data-action="open-settings"')).toBeLessThan(markup.indexOf('data-action="resize"'));
     expect(markup.indexOf('data-action="resize"')).toBeLessThan(markup.indexOf('data-action="close-window"'));
     expect(markup).not.toContain('class="pet-context-menu" role="menu" aria-label="Pet options" aria-orientation="vertical" hidden');

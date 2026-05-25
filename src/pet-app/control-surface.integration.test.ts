@@ -11,12 +11,18 @@ import {
 	getLastItem,
 	openChatWindowFromMenu,
 	openContextMenu,
+	openLabWindowFromMenu,
 	openSettingsConsole,
 } from "./test-helpers";
 
-const { openPetConsoleWindowMock, openPetChatWindowMock } = vi.hoisted(() => ({
+const {
+	openPetConsoleWindowMock,
+	openPetChatWindowMock,
+	openPetLabWindowMock,
+} = vi.hoisted(() => ({
 	openPetConsoleWindowMock: vi.fn(async () => undefined),
 	openPetChatWindowMock: vi.fn(async () => undefined),
+	openPetLabWindowMock: vi.fn(async () => undefined),
 }));
 
 vi.mock("../shell/pet-console-window", () => ({
@@ -27,11 +33,16 @@ vi.mock("../shell/pet-chat-window", () => ({
 	openPetChatWindow: openPetChatWindowMock,
 }));
 
+vi.mock("../shell/pet-lab-window", () => ({
+	openPetLabWindow: openPetLabWindowMock,
+}));
+
 describe("pet-app control surface", () => {
 	beforeEach(() => {
 		vi.useFakeTimers();
 		openPetConsoleWindowMock.mockClear();
 		openPetChatWindowMock.mockClear();
+		openPetLabWindowMock.mockClear();
 	});
 
 	afterEach(() => {
@@ -40,6 +51,7 @@ describe("pet-app control surface", () => {
 		vi.unstubAllGlobals();
 		openPetConsoleWindowMock.mockClear();
 		openPetChatWindowMock.mockClear();
+		openPetLabWindowMock.mockClear();
 	});
 
 	it("opens the custom menu on right click and enters resize mode", async () => {
@@ -122,6 +134,22 @@ describe("pet-app control surface", () => {
 
 		expect(openPetChatWindowMock).toHaveBeenCalledTimes(1);
 		expect(openPetChatWindowMock).toHaveBeenCalledWith();
+		expect(menu.hidden).toBe(true);
+	});
+
+	it("opens the desktop pet lab window from the custom menu lab action", async () => {
+		const root = document.createElement("div");
+
+		await mountPetApp(root, {
+			appearance: createTestAppearance(),
+			storage: createStorageStub(),
+			windowController: createWindowControllerSpy(),
+		});
+
+		const menu = openLabWindowFromMenu(root);
+
+		expect(openPetLabWindowMock).toHaveBeenCalledTimes(1);
+		expect(openPetLabWindowMock).toHaveBeenCalledWith();
 		expect(menu.hidden).toBe(true);
 	});
 

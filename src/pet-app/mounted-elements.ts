@@ -11,6 +11,7 @@ export interface MountedPetAppElements {
 	backImage: HTMLImageElement | null;
 	contextMenu: HTMLElement;
 	chatAction: HTMLElement;
+	labAction: HTMLElement;
 	resizeAction: HTMLElement;
 	settingsAction: HTMLElement;
 	closeWindowAction: HTMLElement;
@@ -49,6 +50,9 @@ export function collectMountedPetAppElements(
 	const contextMenu = root.querySelector<HTMLElement>(".pet-context-menu");
 	const chatAction = root.querySelector<HTMLElement>(
 		'[data-action="open-chat"]',
+	);
+	const labAction = root.querySelector<HTMLElement>(
+		'[data-action="open-lab"]',
 	);
 	const resizeAction = root.querySelector<HTMLElement>(
 		'[data-action="resize"]',
@@ -124,6 +128,7 @@ export function collectMountedPetAppElements(
 		!subjectFrame ||
 		!contextMenu ||
 		!chatAction ||
+		!labAction ||
 		!resizeAction ||
 		!settingsAction ||
 		!closeWindowAction ||
@@ -146,6 +151,7 @@ export function collectMountedPetAppElements(
 		backImage,
 		contextMenu,
 		chatAction,
+		labAction,
 		resizeAction,
 		settingsAction,
 		closeWindowAction,

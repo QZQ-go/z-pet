@@ -336,6 +336,14 @@ export function openChatWindowFromMenu(root: HTMLElement): HTMLElement {
 	return menu;
 }
 
+export function openLabWindowFromMenu(root: HTMLElement): HTMLElement {
+	const menu = openContextMenu(root);
+	root
+		.querySelector<HTMLElement>('[data-action="open-lab"]')
+		?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+	return menu;
+}
+
 export function getResizeHandle(root: HTMLElement, corner: string): HTMLElement {
 	const handle = root.querySelector<HTMLElement>(
 		`.pet-resize-handle[data-resize-corner="${corner}"]`,

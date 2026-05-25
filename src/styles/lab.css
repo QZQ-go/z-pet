@@ -1,0 +1,419 @@
+.pet-lab-shell {
+	--pet-lab-bg: #f5f5f7;
+	--pet-lab-sidebar-bg: #fbfbfd;
+	--pet-lab-surface: #ffffff;
+	--pet-lab-surface-soft: #f5f5f7;
+	--pet-lab-border: rgba(29, 29, 31, 0.08);
+	--pet-lab-border-strong: rgba(29, 29, 31, 0.14);
+	--pet-lab-text: #1d1d1f;
+	--pet-lab-muted: rgba(29, 29, 31, 0.68);
+	--pet-lab-subtle: rgba(29, 29, 31, 0.48);
+	--pet-lab-accent: #0071e3;
+	--pet-lab-hover: #0066cc;
+	--pet-lab-font-display: "SF Pro Display", "SF Pro Text", -apple-system, BlinkMacSystemFont, sans-serif;
+	--pet-lab-font-body: "SF Pro Text", -apple-system, BlinkMacSystemFont, sans-serif;
+	display: grid;
+	grid-template-columns: 240px minmax(0, 1fr);
+	width: 100%;
+	height: 100%;
+	min-height: 100%;
+	overflow: hidden;
+	background: var(--pet-lab-bg);
+	color: var(--pet-lab-text);
+	font-family: var(--pet-lab-font-body);
+}
+
+.pet-lab-sidebar {
+	display: flex;
+	flex-direction: column;
+	gap: 22px;
+	min-height: 0;
+	padding: 32px 18px;
+	border-right: 1px solid var(--pet-lab-border);
+	background: var(--pet-lab-sidebar-bg);
+	overflow: auto;
+}
+
+.pet-lab-sidebar__intro,
+.pet-lab-section-heading,
+.pet-lab-step__copy {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+}
+
+.pet-lab-eyebrow {
+	margin: 0;
+	color: var(--pet-lab-accent);
+	font-family: var(--pet-lab-font-display);
+	font-size: 11px;
+	font-weight: 600;
+	letter-spacing: 0.16em;
+	text-transform: uppercase;
+}
+
+.pet-lab-sidebar h1,
+.pet-lab-hero h2,
+.pet-lab-section-heading h2,
+.pet-lab-step h3,
+.pet-lab-slot-group h3 {
+	margin: 0;
+	font-family: var(--pet-lab-font-display);
+	color: var(--pet-lab-text);
+	letter-spacing: 0;
+}
+
+.pet-lab-sidebar h1 {
+	font-size: 30px;
+	line-height: 1.08;
+	font-weight: 600;
+}
+
+.pet-lab-sidebar p,
+.pet-lab-hero p,
+.pet-lab-section-heading p,
+.pet-lab-step p,
+.pet-lab-upload span {
+	margin: 0;
+	color: var(--pet-lab-muted);
+	font-size: 13px;
+	line-height: 1.55;
+}
+
+.pet-lab-nav {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+}
+
+.pet-lab-nav a {
+	position: relative;
+	min-height: 30px;
+	padding: 6px 10px 6px 16px;
+	border: 1px solid transparent;
+	border-radius: 8px;
+	color: var(--pet-lab-muted);
+	font-family: var(--pet-lab-font-display);
+	font-size: 13px;
+	font-weight: 500;
+	line-height: 1.2;
+	text-decoration: none;
+}
+
+.pet-lab-nav a::before {
+	content: "";
+	position: absolute;
+	top: 6px;
+	bottom: 6px;
+	left: 8px;
+	width: 3px;
+	border-radius: 999px;
+	background: var(--pet-lab-text);
+	opacity: 0;
+}
+
+.pet-lab-nav a:hover,
+.pet-lab-nav a:focus-visible {
+	color: var(--pet-lab-text);
+	border-color: var(--pet-lab-border);
+	background: color-mix(in srgb, var(--pet-lab-surface) 84%, transparent);
+	outline: none;
+}
+
+.pet-lab-nav a[aria-current="page"] {
+	color: var(--pet-lab-text);
+	background: color-mix(in srgb, var(--pet-lab-surface) 84%, var(--pet-lab-surface-soft) 16%);
+}
+
+.pet-lab-nav a[aria-current="page"]::before {
+	opacity: 1;
+}
+
+.pet-lab-sidebar__status {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	margin-top: auto;
+	padding: 14px;
+	border: 1px solid var(--pet-lab-border);
+	border-radius: 8px;
+	background: var(--pet-lab-surface);
+}
+
+.pet-lab-sidebar__status span {
+	color: var(--pet-lab-subtle);
+	font-size: 12px;
+}
+
+.pet-lab-sidebar__status strong {
+	font-family: var(--pet-lab-font-display);
+	font-size: 14px;
+	font-weight: 600;
+}
+
+.pet-lab-main {
+	display: flex;
+	flex-direction: column;
+	gap: 24px;
+	min-height: 0;
+	padding: 40px;
+	overflow: auto;
+}
+
+.pet-lab-hero {
+	display: flex;
+	align-items: flex-start;
+	justify-content: space-between;
+	gap: 24px;
+	padding-bottom: 8px;
+}
+
+.pet-lab-hero__copy {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+	max-width: 620px;
+}
+
+.pet-lab-hero h2 {
+	font-size: 34px;
+	line-height: 1.1;
+	font-weight: 600;
+}
+
+.pet-lab-hero__actions {
+	display: flex;
+	gap: 10px;
+	flex-wrap: wrap;
+	justify-content: flex-end;
+}
+
+.pet-lab-button {
+	min-height: 34px;
+	padding: 7px 13px;
+	border: 1px solid var(--pet-lab-border);
+	border-radius: 8px;
+	background: var(--pet-lab-surface);
+	color: var(--pet-lab-text);
+	font-family: var(--pet-lab-font-display);
+	font-size: 13px;
+	font-weight: 500;
+	line-height: 1.2;
+	cursor: pointer;
+}
+
+.pet-lab-button--primary {
+	border-color: transparent;
+	background: var(--pet-lab-accent);
+	color: #ffffff;
+}
+
+.pet-lab-button:disabled {
+	cursor: not-allowed;
+	opacity: 0.52;
+}
+
+.pet-lab-grid {
+	display: grid;
+	grid-template-columns: minmax(320px, 0.95fr) minmax(360px, 1.05fr);
+	gap: 20px;
+}
+
+.pet-lab-panel {
+	display: flex;
+	flex-direction: column;
+	gap: 18px;
+	padding: 22px;
+	border: 1px solid var(--pet-lab-border);
+	border-radius: 8px;
+	background: var(--pet-lab-surface);
+}
+
+.pet-lab-panel--wide {
+	gap: 20px;
+}
+
+.pet-lab-field {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	color: var(--pet-lab-text);
+	font-family: var(--pet-lab-font-display);
+	font-size: 13px;
+	font-weight: 600;
+}
+
+.pet-lab-field input,
+.pet-lab-field textarea {
+	width: 100%;
+	box-sizing: border-box;
+	border: 1px solid var(--pet-lab-border);
+	border-radius: 8px;
+	background: var(--pet-lab-surface-soft);
+	color: var(--pet-lab-text);
+	font: 400 14px/1.45 var(--pet-lab-font-body);
+	outline: none;
+}
+
+.pet-lab-field input {
+	min-height: 38px;
+	padding: 8px 10px;
+}
+
+.pet-lab-field textarea {
+	min-height: 132px;
+	padding: 10px;
+	resize: vertical;
+}
+
+.pet-lab-field input:focus,
+.pet-lab-field textarea:focus {
+	border-color: color-mix(in srgb, var(--pet-lab-accent) 42%, var(--pet-lab-border));
+	box-shadow: 0 0 0 2px color-mix(in srgb, var(--pet-lab-accent) 18%, transparent);
+}
+
+.pet-lab-upload {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 16px;
+	padding: 14px;
+	border: 1px solid var(--pet-lab-border);
+	border-radius: 8px;
+	background: var(--pet-lab-surface-soft);
+}
+
+.pet-lab-upload div {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+}
+
+.pet-lab-upload strong {
+	font-family: var(--pet-lab-font-display);
+	font-size: 14px;
+	font-weight: 600;
+}
+
+.pet-lab-steps {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+	padding: 0;
+	margin: 0;
+	list-style: none;
+}
+
+.pet-lab-step {
+	display: grid;
+	grid-template-columns: 28px minmax(0, 1fr);
+	gap: 12px;
+	padding: 12px;
+	border: 1px solid var(--pet-lab-border);
+	border-radius: 8px;
+	background: var(--pet-lab-surface-soft);
+}
+
+.pet-lab-step__index {
+	display: grid;
+	place-items: center;
+	width: 28px;
+	height: 28px;
+	border-radius: 50%;
+	background: var(--pet-lab-text);
+	color: #ffffff;
+	font-family: var(--pet-lab-font-display);
+	font-size: 12px;
+	font-weight: 600;
+}
+
+.pet-lab-step__header {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+}
+
+.pet-lab-step h3 {
+	font-size: 15px;
+	line-height: 1.2;
+	font-weight: 600;
+}
+
+.pet-lab-step__header span {
+	flex: 0 0 auto;
+	color: var(--pet-lab-subtle);
+	font-size: 12px;
+}
+
+.pet-lab-step[data-lab-step-status="ready"] .pet-lab-step__header span {
+	color: var(--pet-lab-accent);
+}
+
+.pet-lab-slot-grid {
+	display: grid;
+	grid-template-columns: repeat(4, minmax(0, 1fr));
+	gap: 14px;
+}
+
+.pet-lab-slot-group {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+	min-width: 0;
+}
+
+.pet-lab-slot-group h3 {
+	font-size: 14px;
+	line-height: 1.2;
+	font-weight: 600;
+}
+
+.pet-lab-slot-list {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+}
+
+.pet-lab-slot {
+	max-width: 100%;
+	padding: 5px 8px;
+	border-radius: 8px;
+	background: var(--pet-lab-surface-soft);
+	color: var(--pet-lab-muted);
+	font-family: var(--pet-lab-font-display);
+	font-size: 12px;
+	line-height: 1.2;
+	overflow-wrap: anywhere;
+}
+
+@media (max-width: 980px) {
+	.pet-lab-shell {
+		grid-template-columns: 1fr;
+	}
+
+	.pet-lab-sidebar {
+		position: static;
+		border-right: 0;
+		border-bottom: 1px solid var(--pet-lab-border);
+	}
+
+	.pet-lab-main {
+		padding: 28px;
+	}
+
+	.pet-lab-hero,
+	.pet-lab-upload {
+		align-items: stretch;
+		flex-direction: column;
+	}
+
+	.pet-lab-hero__actions {
+		justify-content: flex-start;
+	}
+
+	.pet-lab-grid,
+	.pet-lab-slot-grid {
+		grid-template-columns: 1fr;
+	}
+}
