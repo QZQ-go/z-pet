@@ -116,9 +116,15 @@ export function renderPetStage({
   return `
     <div class="pet-shell">
       <div class="pet-context-menu" role="menu" aria-label="Pet options" aria-orientation="vertical"${isMenuOpen ? '' : ' hidden'} style="left: ${menuX}px; top: ${menuY}px;">
-        <div class="pet-context-menu__group" role="group" aria-label="Pet controls">
+        <div class="pet-context-menu__group" role="group" aria-label="Chat">
           <button class="pet-context-menu__action" role="menuitem" type="button" data-action="open-chat">聊天</button>
+        </div>
+        <div class="pet-context-menu__separator" role="separator" aria-hidden="true"></div>
+        <div class="pet-context-menu__group" role="group" aria-label="Pet lab">
           <button class="pet-context-menu__action" role="menuitem" type="button" data-action="open-lab">桌宠实验室</button>
+        </div>
+        <div class="pet-context-menu__separator" role="separator" aria-hidden="true"></div>
+        <div class="pet-context-menu__group" role="group" aria-label="Pet settings">
           <button class="pet-context-menu__action" role="menuitem" type="button" data-action="open-settings">设置</button>
           <button class="pet-context-menu__action" role="menuitem" type="button" data-action="resize">调整大小</button>
         </div>
