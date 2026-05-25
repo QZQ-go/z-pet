@@ -6,6 +6,7 @@ import type { AiChatEvent } from '../ai/ai-chat-events';
 import type { AiSettingsSnapshot } from '../ai/ai-settings-store';
 import { createMemoryAiSettingsStore } from '../ai/ai-settings-store';
 import { PREFERENCES_KEY } from '../state/pet-preferences';
+import { PET_CHAT_HISTORY_KEY } from './pet-chat-history-store';
 import type { PetChatResponder } from './pet-chat-app';
 import { mountDefaultPetChatApp } from './pet-chat-bootstrap';
 
@@ -338,5 +339,45 @@ describe('pet chat bootstrap', () => {
       vi.unstubAllGlobals();
       vi.useRealTimers();
     }
+  });
+
+  it('keeps legacy localStorage history visible before SQLite migration runs', async () => {
+    const root = document.createElement('div');
+    const storage = createStorageStub();
+    vi.stubGlobal('localStorage', storage);
+    Object.defineProperty(window, '__TAURI_INTERNALS__', {
+      configurable: true,
+      value: {},
+    });
+    storage.setItem(PET_CHAT_HISTORY_KEY, JSON.stringify({
+      schemaVersion: 1,
+      activeSessionId: 'session-legacy',
+      sessions: [
+        {
+          id: 'session-legacy',
+          title: '旧历史',
+          createdAt: '2026-05-25T01:00:00.000Z',
+          updatedAt: '2026-05-25T01:01:00.000Z',
+          currentMessageId: 'message-legacy',
+          messages: [
+            {
+              id: 'message-legacy',
+              role: 'user',
+              content: '这是 localStorage 里的旧对话。',
+              createdAt: '2026-05-25T01:01:00.000Z',
+              includeInAiHistory: true,
+            },
+          ],
+        },
+      ],
+    }));
+    const createResponder = vi.fn<() => Promise<PetChatResponder>>(async () => () => streamEvents([]));
+
+    await expect(mountDefaultPetChatApp(root, { createResponder })).resolves.toEqual({ mode: 'ai' });
+
+    await vi.waitFor(() => {
+      expect(root.querySelector('[data-chat-history-panel]')?.textContent).toContain('旧历史');
+      expect(root.querySelector('[data-chat-messages]')?.textContent).toContain('这是 localStorage 里的旧对话。');
+    });
   });
 });

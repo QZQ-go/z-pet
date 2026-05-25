@@ -713,12 +713,12 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 
     hasLocalConversationChanges = true;
     queuePersist(async () => {
-      persistedSessionIds.add(session.id);
       await store.createSession({
         id: session.id,
         title: getPersistedSessionTitle(session),
         createdAt: toPersistedDate(session.createdAt),
       });
+      persistedSessionIds.add(session.id);
       await store.setActiveSession({ sessionId: session.id });
     });
   }
@@ -745,8 +745,8 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 
     hasLocalConversationChanges = true;
     queuePersist(async () => {
-      persistedSessionIds.delete(deletedSessionId);
       await store.deleteSession({ sessionId: deletedSessionId });
+      persistedSessionIds.delete(deletedSessionId);
       await store.setActiveSession({ sessionId: activeSessionId || undefined });
     });
   }

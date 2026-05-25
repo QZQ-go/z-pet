@@ -66,6 +66,18 @@ function createDefaultChatHistoryStore(): PetChatHistoryStore | undefined {
 	}
 }
 
+function hasLegacyChatHistory(chatHistoryStore: PetChatHistoryStore | undefined): boolean {
+	if (!chatHistoryStore) {
+		return false;
+	}
+
+	try {
+		return chatHistoryStore.getSnapshot().sessions.length > 0;
+	} catch {
+		return false;
+	}
+}
+
 async function createDefaultConversationStore(): Promise<ConversationStore | undefined> {
 	if (typeof window === "undefined" || !('__TAURI_INTERNALS__' in window)) {
 		return undefined;
@@ -195,7 +207,7 @@ export async function mountDefaultPetChatApp(
 	const fallbackChatHistoryStore = options.chatHistoryStore ?? createDefaultChatHistoryStore();
 	const conversationStore =
 		options.conversationStore
-		?? await createDefaultConversationStore()
+		?? (hasLegacyChatHistory(fallbackChatHistoryStore) ? undefined : await createDefaultConversationStore())
 		?? createFallbackConversationStore(fallbackChatHistoryStore);
 	const aiSettingsStore = resolveDefaultAiSettingsStore(options);
 	const aiSettings = aiSettingsStore?.getSnapshot() ?? resolveDefaultAiSettingsSnapshot(options);

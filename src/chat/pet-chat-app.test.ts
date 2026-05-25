@@ -2182,4 +2182,53 @@ describe("pet-chat-app", () => {
 			"数据库临时失败怎么办？",
 		);
 	});
+
+	it("retries session creation after a recoverable persistence failure", async () => {
+		const root = document.createElement("div");
+		const backingStore = createMemoryConversationStore();
+		let createAttempts = 0;
+		const flakyStore: ConversationStore = {
+			listSessions: (input) => backingStore.listSessions(input),
+			getSession: (input) => backingStore.getSession(input),
+			async createSession(input) {
+				createAttempts += 1;
+				if (createAttempts === 1) {
+					throw new Error("database temporarily unavailable");
+				}
+				return backingStore.createSession(input);
+			},
+			renameSession: (input) => backingStore.renameSession(input),
+			deleteSession: (input) => backingStore.deleteSession(input),
+			appendMessage: (input) => backingStore.appendMessage(input),
+			updateMessageContent: (input) => backingStore.updateMessageContent(input),
+			setCurrentMessage: (input) => backingStore.setCurrentMessage(input),
+			getActiveSessionId: () => backingStore.getActiveSessionId(),
+			setActiveSession: (input) => backingStore.setActiveSession(input),
+			searchMessages: (input) => backingStore.searchMessages(input),
+		};
+
+		mountPetChatApp(root, { conversationStore: flakyStore });
+
+		const input = root.querySelector<HTMLTextAreaElement>("[data-chat-input]");
+		const send = root.querySelector<HTMLButtonElement>("[data-chat-send]");
+
+		if (!input || !send) {
+			throw new Error("Expected chat composer controls to mount");
+		}
+
+		input.value = "第一次保存会失败";
+		input.dispatchEvent(new Event("input", { bubbles: true }));
+		send.click();
+		await vi.advanceTimersByTimeAsync(650);
+
+		await vi.waitFor(async () => {
+			const summaries = await backingStore.listSessions();
+			expect(summaries).toHaveLength(1);
+			expect(summaries[0]).toMatchObject({
+				id: "session-1",
+				messageCount: 1,
+			});
+		});
+		expect(createAttempts).toBeGreaterThanOrEqual(2);
+	});
 });
