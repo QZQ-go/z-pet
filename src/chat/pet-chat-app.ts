@@ -659,6 +659,8 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 	let draftText = '';
 	let editingMessageId: string | undefined;
 	let sessionSearchQuery = '';
+	let isSidebarCollapsed = false;
+	let isSessionSearchOpen = false;
   let openRoutingMenu: PetChatRoutingMenuKind | undefined;
   const respond = options.respond;
   const createResponder = options.createResponder;
@@ -859,29 +861,63 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
       ? getModelSwitchOptions(aiSettingsStore, currentAiSettings)
       : [];
     const isRoutingDisabled = Boolean(thinkingSessionId);
-    const providerMenuId = 'pet-chat-provider-menu';
+		const providerMenuId = 'pet-chat-provider-menu';
     const modelMenuId = 'pet-chat-model-menu';
 		const companionName = companionIdentity.name;
 		const shouldShowIntro = activeMessages.length === 0;
+		const shouldShowSessionSearch = isSessionSearchOpen || Boolean(sessionSearchQuery);
 
 		root.innerHTML = `
-      <main class="pet-chat-shell">
-        <aside class="pet-chat-history" data-chat-history-panel aria-label="聊天记录">
-          <div class="pet-chat-history__header">
-            <div>
-              <p class="pet-chat-history__eyebrow">CONVERSATIONS</p>
-              <h2 class="pet-chat-history__title">聊天记录</h2>
+      <main class="pet-chat-shell" data-chat-sidebar-collapsed="${isSidebarCollapsed ? 'true' : 'false'}">
+        <aside class="pet-chat-history" data-chat-history-panel data-chat-sidebar aria-label="聊天记录">
+          <div class="pet-chat-sidebar__top" data-chat-sidebar-brand>
+            <div class="pet-chat-sidebar__brand" aria-label="z-pet">
+              <span class="pet-chat-sidebar__logo" aria-hidden="true">Z</span>
+              <span class="pet-chat-sidebar__brand-copy">
+                <strong>z-pet</strong>
+                <small>Chat</small>
+              </span>
             </div>
-            <button class="pet-chat-history__new" data-chat-new-session type="button"${thinkingSessionId ? ' disabled' : ''} aria-label="新建会话">＋</button>
+            <button class="pet-chat-sidebar__collapse" data-chat-sidebar-toggle type="button" aria-pressed="${isSidebarCollapsed ? 'true' : 'false'}" aria-label="${isSidebarCollapsed ? '展开对话栏' : '折叠对话栏'}">
+              <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true" focusable="false">
+                <rect x="3.5" y="4" width="13" height="12" rx="2.4" fill="none" stroke="currentColor" stroke-width="1.5"/>
+                <path d="M8 4.6v10.8" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+              </svg>
+            </button>
           </div>
-          <label class="pet-chat-history__search">
-            <span>搜索会话</span>
-            <input data-chat-session-search type="search" value="${escapeHtml(sessionSearchQuery)}" placeholder="搜索标题或消息" autocomplete="off" />
-          </label>
-			<nav class="pet-chat-history__list" data-chat-session-list aria-label="最近会话">
-				${visibleSessions.length > 0 ? visibleSessions.map((session) => renderSessionRow(session, activeSessionId, openMenuSessionId, Boolean(thinkingSessionId))).join('') : `<p class="pet-chat-history__empty" data-chat-session-empty>${sessionSearchQuery ? '没有找到匹配的会话。' : '还没有更多会话。'}</p>`}
-			</nav>
-          <p class="pet-chat-history__summary" data-chat-history-summary>${visibleSessions.length} / ${orderedSessions.length} 段对话</p>
+          <div class="pet-chat-sidebar__actions" data-chat-sidebar-actions aria-label="对话功能">
+            <button class="pet-chat-sidebar__action pet-chat-sidebar__action--primary" data-chat-new-session type="button"${thinkingSessionId ? ' disabled' : ''} aria-label="新建对话">
+              <span class="pet-chat-sidebar__action-icon" aria-hidden="true">+</span>
+              <span class="pet-chat-sidebar__action-label">新建对话</span>
+            </button>
+            <button class="pet-chat-sidebar__action" data-chat-search-toggle type="button" aria-expanded="${shouldShowSessionSearch ? 'true' : 'false'}" aria-label="搜索对话">
+              <span class="pet-chat-sidebar__action-icon" aria-hidden="true">
+                <svg viewBox="0 0 20 20" width="18" height="18" focusable="false">
+                  <circle cx="9" cy="9" r="5.2" fill="none" stroke="currentColor" stroke-width="1.8"/>
+                  <path d="m12.8 12.8 3.2 3.2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+                </svg>
+              </span>
+              <span class="pet-chat-sidebar__action-label">搜索对话</span>
+            </button>
+            ${shouldShowSessionSearch ? `
+              <label class="pet-chat-history__search" data-chat-session-search-panel>
+                <span>搜索会话</span>
+                <input data-chat-session-search type="search" value="${escapeHtml(sessionSearchQuery)}" placeholder="搜索标题或消息" autocomplete="off" />
+              </label>
+            ` : ''}
+          </div>
+          <section class="pet-chat-history__section" data-chat-history-section aria-label="历史对话">
+            <div class="pet-chat-history__header">
+              <div>
+                <p class="pet-chat-history__eyebrow">HISTORY</p>
+                <h2 class="pet-chat-history__title">聊天记录</h2>
+              </div>
+            </div>
+            <nav class="pet-chat-history__list" data-chat-session-list aria-label="最近会话">
+              ${visibleSessions.length > 0 ? visibleSessions.map((session) => renderSessionRow(session, activeSessionId, openMenuSessionId, Boolean(thinkingSessionId))).join('') : `<p class="pet-chat-history__empty" data-chat-session-empty>${sessionSearchQuery ? '没有找到匹配的会话。' : '还没有更多会话。'}</p>`}
+            </nav>
+            <p class="pet-chat-history__summary" data-chat-history-summary>${visibleSessions.length} / ${orderedSessions.length} 段对话</p>
+          </section>
         </aside>
         <section class="pet-chat-workspace" data-chat-workspace>
           <header class="pet-chat-header">
@@ -1037,9 +1073,27 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 	}
 
 	function bindHistory(): void {
+		const sidebarToggle = root.querySelector<HTMLButtonElement>('[data-chat-sidebar-toggle]');
+		sidebarToggle?.addEventListener('click', () => {
+			isSidebarCollapsed = !isSidebarCollapsed;
+			render();
+		});
+
+		const searchToggle = root.querySelector<HTMLButtonElement>('[data-chat-search-toggle]');
+		searchToggle?.addEventListener('click', () => {
+			if (isSidebarCollapsed) {
+				isSidebarCollapsed = false;
+			}
+
+			isSessionSearchOpen = sessionSearchQuery ? true : !isSessionSearchOpen;
+			render();
+			root.querySelector<HTMLInputElement>('[data-chat-session-search]')?.focus();
+		});
+
 		const searchInput = root.querySelector<HTMLInputElement>('[data-chat-session-search]');
 		searchInput?.addEventListener('input', () => {
 			sessionSearchQuery = searchInput.value;
+			isSessionSearchOpen = true;
 			render();
 			const nextSearchInput = root.querySelector<HTMLInputElement>('[data-chat-session-search]');
 			nextSearchInput?.focus();
@@ -1058,6 +1112,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
       activeSessionId = session.id;
 			draftText = '';
 			sessionSearchQuery = '';
+			isSessionSearchOpen = false;
 			openMenuSessionId = undefined;
       resetRuntimeStatus();
 			persistSessions();

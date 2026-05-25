@@ -229,7 +229,11 @@ describe("pet-chat-app", () => {
 
 		expect(historyPanel).not.toBeNull();
 		expect(historyPanel?.textContent).toContain("聊天记录");
-		expect(newSession?.getAttribute("aria-label")).toBe("新建会话");
+		expect(root.querySelector("[data-chat-sidebar-brand]")?.textContent).toContain("z-pet");
+		expect(root.querySelector("[data-chat-sidebar-actions]")?.textContent).toContain("新建对话");
+		expect(newSession?.getAttribute("aria-label")).toBe("新建对话");
+		expect(root.querySelector("[data-chat-session-search]")).toBeNull();
+		root.querySelector<HTMLButtonElement>("[data-chat-search-toggle]")?.click();
 		expect(root.querySelector("[data-chat-session-search]")).not.toBeNull();
 		expect(sessionRows).toHaveLength(1);
 		expect(sessionRows[0]?.getAttribute("aria-current")).toBe("page");
@@ -238,6 +242,27 @@ describe("pet-chat-app", () => {
 		expect(root.querySelector("[data-chat-history-summary]")?.textContent).toContain(
 			"1 / 1 段对话",
 		);
+	});
+
+	it("collapses the conversation sidebar into a compact action rail", () => {
+		const root = document.createElement("div");
+
+		mountPetChatApp(root);
+
+		const shell = root.querySelector("[data-chat-sidebar-collapsed]");
+		expect(shell?.getAttribute("data-chat-sidebar-collapsed")).toBe("false");
+		expect(root.querySelector("[data-chat-history-section]")).not.toBeNull();
+
+		root.querySelector<HTMLButtonElement>("[data-chat-sidebar-toggle]")?.click();
+
+		expect(
+			root.querySelector("[data-chat-sidebar-collapsed]")?.getAttribute(
+				"data-chat-sidebar-collapsed",
+			),
+		).toBe("true");
+		expect(
+			root.querySelector("[data-chat-sidebar-toggle]")?.getAttribute("aria-label"),
+		).toBe("展开对话栏");
 	});
 
 	it("filters the conversation rail by title or message preview", async () => {
@@ -256,6 +281,7 @@ describe("pet-chat-app", () => {
 		send.click();
 		await vi.advanceTimersByTimeAsync(650);
 		root.querySelector<HTMLButtonElement>("[data-chat-new-session]")?.click();
+		root.querySelector<HTMLButtonElement>("[data-chat-search-toggle]")?.click();
 
 		const search = root.querySelector<HTMLInputElement>("[data-chat-session-search]");
 		if (!search) {
