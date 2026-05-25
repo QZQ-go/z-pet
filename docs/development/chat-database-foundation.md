@@ -186,6 +186,8 @@ CREATE INDEX idx_chat_messages_parent_id
 
 ## 波次 1：SQLite 技术底座与迁移框架
 
+状态：active，typed API / memory store / schema registry / native SQLite 初始化、迁移执行器与 CRUD command 边界已落地；聊天 UI 仍未切换到异步 store。
+
 目标：
 
 - 引入 SQLite 运行时能力。
@@ -201,10 +203,20 @@ CREATE INDEX idx_chat_messages_parent_id
 - 新增 SQLite 实现模块，内部隐藏 SQL；如果走 Rust-side command，TS 层只保留 typed client adapter。
 - 新增 schema migration 文件或等价 Rust migration registry。
 
+当前进展：
+
+- 已新增 `src/chat/conversation-store.ts`，定义 Promise 型 `ConversationStore` typed API，覆盖会话列表、读取、创建、重命名、删除、追加消息、更新消息内容、当前分支指针、active session 与搜索入口。
+- 已新增 `src/chat/conversation-memory-store.ts`，作为无 native 依赖的 memory implementation，供后续 contract tests 与 UI 异步接入过渡使用。
+- 已新增 `src/chat/conversation-sqlite-schema.ts`，记录第一版 SQLite schema 与 migration registry 草案，明确只保存低敏 `provider_id` / `model_id` / `api_format` / `error_code` metadata。
+- 已新增 `src/chat/conversation-store.contract.test.ts`，用同一组 async contract 覆盖 memory store 的会话、消息、分支指针、搜索与防御性复制行为，并校验初始 SQLite schema 不含 API key、Authorization 或 raw stream 字段。
+- 已新增 `src-tauri/src/commands/chat_database.rs` 与 `initialize_chat_database` Tauri command，由 native 层在 app local data 的 `chat/chat.sqlite` 创建数据库、开启 foreign keys、执行 schema migration 并记录 `chat_meta.schema_version`。
+- 已扩展 `src-tauri/src/commands/chat_database.rs` 的领域 command，覆盖 session list / get / create / rename / delete、message append / update、current message、active session 与本地 message search；renderer 仍不接触 SQL。
+- 已扩展 `src/chat/conversation-tauri-sqlite-store.ts`，提供 Tauri SQLite driver 与 `ConversationStore` adapter；adapter 已通过同一组 contract tests。
+
 验收：
 
-- 可以创建数据库并运行 schema migration。
-- memory store 与 sqlite store 通过同一组 contract tests。
+- 可以创建数据库并运行 schema migration。（已完成）
+- memory store 与 sqlite store 通过同一组 contract tests。（已完成：memory store 与 Tauri SQLite adapter 均已覆盖）
 - 不改变现有聊天 UI 行为。
 - `npm test` 通过；涉及 Tauri native 能力时补充可运行的最小集成验证。
 

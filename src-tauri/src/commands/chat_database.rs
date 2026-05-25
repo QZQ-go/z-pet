@@ -1,0 +1,1468 @@
+use std::{fs, path::Path};
+
+use rusqlite::{params, Connection, OptionalExtension};
+use serde::{Deserialize, Serialize};
+use tauri::Manager;
+
+const CHAT_DATABASE_DIRECTORY: &str = "chat";
+const CHAT_DATABASE_FILE: &str = "chat.sqlite";
+const CHAT_DATABASE_SCHEMA_VERSION: i64 = 1;
+const CHAT_DATABASE_SCHEMA_VERSION_KEY: &str = "schema_version";
+
+const CHAT_DATABASE_MIGRATIONS: [&str; 1] = [r#"
+CREATE TABLE IF NOT EXISTS chat_meta (
+  key TEXT PRIMARY KEY,
+  value TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS chat_sessions (
+  id TEXT PRIMARY KEY,
+  title TEXT NOT NULL,
+  suite_id TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  current_message_id TEXT,
+  archived_at TEXT
+);
+
+CREATE TABLE IF NOT EXISTS chat_messages (
+  id TEXT PRIMARY KEY,
+  session_id TEXT NOT NULL,
+  parent_id TEXT,
+  role TEXT NOT NULL,
+  content TEXT NOT NULL,
+  include_in_ai_history INTEGER NOT NULL,
+  created_at TEXT NOT NULL,
+  provider_id TEXT,
+  model_id TEXT,
+  api_format TEXT,
+  error_code TEXT,
+  FOREIGN KEY(session_id) REFERENCES chat_sessions(id) ON DELETE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS idx_chat_sessions_updated_at
+  ON chat_sessions(updated_at);
+
+CREATE INDEX IF NOT EXISTS idx_chat_messages_session_created_at
+  ON chat_messages(session_id, created_at);
+
+CREATE INDEX IF NOT EXISTS idx_chat_messages_parent_id
+  ON chat_messages(parent_id);
+"#];
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ChatDatabaseStatus {
+    path: String,
+    schema_version: i64,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ChatListSessionsInput {
+    limit: Option<i64>,
+    offset: Option<i64>,
+    include_archived: Option<bool>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ChatGetSessionInput {
+    session_id: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ChatCreateSessionInput {
+    id: Option<String>,
+    title: Option<String>,
+    suite_id: Option<String>,
+    created_at: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ChatRenameSessionInput {
+    session_id: String,
+    title: String,
+    updated_at: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ChatDeleteSessionInput {
+    session_id: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ChatAppendMessageInput {
+    id: Option<String>,
+    session_id: String,
+    parent_id: Option<String>,
+    role: String,
+    content: String,
+    include_in_ai_history: Option<bool>,
+    created_at: Option<String>,
+    metadata: Option<ChatMessageMetadata>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ChatUpdateMessageContentInput {
+    session_id: String,
+    message_id: String,
+    content: String,
+    updated_at: Option<String>,
+    metadata: Option<ChatMessageMetadata>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ChatSetCurrentMessageInput {
+    session_id: String,
+    message_id: Option<String>,
+    updated_at: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ChatSetActiveSessionInput {
+    session_id: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ChatSearchMessagesInput {
+    query: String,
+    limit: Option<i64>,
+    offset: Option<i64>,
+    include_archived: Option<bool>,
+}
+
+#[derive(Clone, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ChatMessageMetadata {
+    provider_id: Option<String>,
+    model_id: Option<String>,
+    api_format: Option<String>,
+    error_code: Option<String>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ChatMessage {
+    id: String,
+    session_id: String,
+    parent_id: Option<String>,
+    role: String,
+    content: String,
+    include_in_ai_history: bool,
+    created_at: String,
+    metadata: Option<ChatMessageMetadata>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ChatSession {
+    id: String,
+    title: String,
+    suite_id: Option<String>,
+    created_at: String,
+    updated_at: String,
+    current_message_id: Option<String>,
+    archived_at: Option<String>,
+    messages: Vec<ChatMessage>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ChatSessionSummary {
+    id: String,
+    title: String,
+    suite_id: Option<String>,
+    created_at: String,
+    updated_at: String,
+    current_message_id: Option<String>,
+    archived_at: Option<String>,
+    message_count: i64,
+    preview: Option<String>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ChatMessageSearchResult {
+    session_id: String,
+    session_title: String,
+    message: ChatMessage,
+}
+
+#[tauri::command]
+pub(crate) fn initialize_chat_database(
+    app_handle: tauri::AppHandle,
+) -> Result<ChatDatabaseStatus, String> {
+    let database_path = chat_database_path(&app_handle)?;
+    initialize_chat_database_at_path(&database_path)
+}
+
+#[tauri::command]
+pub(crate) fn chat_list_sessions(
+    app_handle: tauri::AppHandle,
+    input: ChatListSessionsInput,
+) -> Result<Vec<ChatSessionSummary>, String> {
+    let connection = open_chat_database_connection(&app_handle)?;
+    list_chat_sessions(&connection, &input)
+}
+
+#[tauri::command]
+pub(crate) fn chat_get_session(
+    app_handle: tauri::AppHandle,
+    input: ChatGetSessionInput,
+) -> Result<Option<ChatSession>, String> {
+    let connection = open_chat_database_connection(&app_handle)?;
+    get_chat_session(&connection, &input.session_id)
+}
+
+#[tauri::command]
+pub(crate) fn chat_create_session(
+    app_handle: tauri::AppHandle,
+    input: ChatCreateSessionInput,
+) -> Result<ChatSession, String> {
+    let connection = open_chat_database_connection(&app_handle)?;
+    create_chat_session(&connection, &input)
+}
+
+#[tauri::command]
+pub(crate) fn chat_rename_session(
+    app_handle: tauri::AppHandle,
+    input: ChatRenameSessionInput,
+) -> Result<(), String> {
+    let connection = open_chat_database_connection(&app_handle)?;
+    rename_chat_session(&connection, &input)
+}
+
+#[tauri::command]
+pub(crate) fn chat_delete_session(
+    app_handle: tauri::AppHandle,
+    input: ChatDeleteSessionInput,
+) -> Result<(), String> {
+    let connection = open_chat_database_connection(&app_handle)?;
+    delete_chat_session(&connection, &input.session_id)
+}
+
+#[tauri::command]
+pub(crate) fn chat_append_message(
+    app_handle: tauri::AppHandle,
+    input: ChatAppendMessageInput,
+) -> Result<ChatMessage, String> {
+    let connection = open_chat_database_connection(&app_handle)?;
+    append_chat_message(&connection, &input)
+}
+
+#[tauri::command]
+pub(crate) fn chat_update_message_content(
+    app_handle: tauri::AppHandle,
+    input: ChatUpdateMessageContentInput,
+) -> Result<Option<ChatMessage>, String> {
+    let connection = open_chat_database_connection(&app_handle)?;
+    update_chat_message_content(&connection, &input)
+}
+
+#[tauri::command]
+pub(crate) fn chat_set_current_message(
+    app_handle: tauri::AppHandle,
+    input: ChatSetCurrentMessageInput,
+) -> Result<(), String> {
+    let connection = open_chat_database_connection(&app_handle)?;
+    set_chat_current_message(&connection, &input)
+}
+
+#[tauri::command]
+pub(crate) fn chat_get_active_session_id(
+    app_handle: tauri::AppHandle,
+) -> Result<Option<String>, String> {
+    let connection = open_chat_database_connection(&app_handle)?;
+    get_chat_meta(&connection, "active_session_id")
+}
+
+#[tauri::command]
+pub(crate) fn chat_set_active_session(
+    app_handle: tauri::AppHandle,
+    input: ChatSetActiveSessionInput,
+) -> Result<(), String> {
+    let connection = open_chat_database_connection(&app_handle)?;
+    set_chat_active_session(&connection, input.session_id.as_deref())
+}
+
+#[tauri::command]
+pub(crate) fn chat_search_messages(
+    app_handle: tauri::AppHandle,
+    input: ChatSearchMessagesInput,
+) -> Result<Vec<ChatMessageSearchResult>, String> {
+    let connection = open_chat_database_connection(&app_handle)?;
+    search_chat_messages(&connection, &input)
+}
+
+fn chat_database_path(app_handle: &tauri::AppHandle) -> Result<std::path::PathBuf, String> {
+    Ok(app_handle
+        .path()
+        .app_local_data_dir()
+        .map_err(|error| error.to_string())?
+        .join(CHAT_DATABASE_DIRECTORY)
+        .join(CHAT_DATABASE_FILE))
+}
+
+fn initialize_chat_database_at_path(database_path: &Path) -> Result<ChatDatabaseStatus, String> {
+    let parent = database_path
+        .parent()
+        .ok_or_else(|| "Invalid chat database parent".to_string())?;
+    fs::create_dir_all(parent).map_err(|error| error.to_string())?;
+
+    let mut connection = Connection::open(database_path).map_err(|error| error.to_string())?;
+    connection
+        .pragma_update(None, "foreign_keys", "ON")
+        .map_err(|error| error.to_string())?;
+    run_chat_database_migrations(&mut connection)?;
+
+    Ok(ChatDatabaseStatus {
+        path: database_path.to_string_lossy().into_owned(),
+        schema_version: read_chat_database_schema_version(&connection)?,
+    })
+}
+
+fn open_chat_database_connection(app_handle: &tauri::AppHandle) -> Result<Connection, String> {
+    let database_path = chat_database_path(app_handle)?;
+    let parent = database_path
+        .parent()
+        .ok_or_else(|| "Invalid chat database parent".to_string())?;
+    fs::create_dir_all(parent).map_err(|error| error.to_string())?;
+
+    let mut connection = Connection::open(database_path).map_err(|error| error.to_string())?;
+    connection
+        .pragma_update(None, "foreign_keys", "ON")
+        .map_err(|error| error.to_string())?;
+    run_chat_database_migrations(&mut connection)?;
+
+    Ok(connection)
+}
+
+fn list_chat_sessions(
+    connection: &Connection,
+    input: &ChatListSessionsInput,
+) -> Result<Vec<ChatSessionSummary>, String> {
+    let include_archived = input.include_archived.unwrap_or(false);
+    let limit = normalize_limit(input.limit);
+    let offset = normalize_offset(input.offset);
+    let mut statement = connection
+        .prepare(
+            "SELECT
+               s.id,
+               s.title,
+               s.suite_id,
+               s.created_at,
+               s.updated_at,
+               s.current_message_id,
+               s.archived_at,
+               COUNT(m.id) AS message_count,
+               (
+                 SELECT content
+                 FROM chat_messages AS pm
+                 WHERE pm.session_id = s.id AND trim(pm.content) != ''
+                 ORDER BY pm.created_at DESC
+                 LIMIT 1
+               ) AS preview
+             FROM chat_sessions AS s
+             LEFT JOIN chat_messages AS m ON m.session_id = s.id
+             WHERE (?1 = 1 OR s.archived_at IS NULL)
+             GROUP BY s.id
+             ORDER BY s.updated_at DESC
+             LIMIT ?2 OFFSET ?3",
+        )
+        .map_err(|error| error.to_string())?;
+    let rows = statement
+        .query_map(
+            params![if include_archived { 1 } else { 0 }, limit, offset],
+            read_chat_session_summary,
+        )
+        .map_err(|error| error.to_string())?;
+
+    collect_rows(rows)
+}
+
+fn get_chat_session(
+    connection: &Connection,
+    session_id: &str,
+) -> Result<Option<ChatSession>, String> {
+    let session_id = sanitize_required_string(session_id, "Invalid chat session id")?;
+    let session = connection
+        .query_row(
+            "SELECT id, title, suite_id, created_at, updated_at, current_message_id, archived_at
+             FROM chat_sessions
+             WHERE id = ?1",
+            [session_id],
+            |row| {
+                Ok(ChatSession {
+                    id: row.get(0)?,
+                    title: row.get(1)?,
+                    suite_id: row.get(2)?,
+                    created_at: row.get(3)?,
+                    updated_at: row.get(4)?,
+                    current_message_id: row.get(5)?,
+                    archived_at: row.get(6)?,
+                    messages: Vec::new(),
+                })
+            },
+        )
+        .optional()
+        .map_err(|error| error.to_string())?;
+
+    match session {
+        Some(mut session) => {
+            session.messages = list_chat_messages_for_session(connection, &session.id)?;
+            Ok(Some(session))
+        }
+        None => Ok(None),
+    }
+}
+
+fn create_chat_session(
+    connection: &Connection,
+    input: &ChatCreateSessionInput,
+) -> Result<ChatSession, String> {
+    let id = match input.id.as_deref() {
+        Some(id) if !id.trim().is_empty() => sanitize_required_string(id, "Invalid chat session id")?,
+        _ => create_next_chat_id(connection, "session", "chat_sessions")?,
+    };
+    let created_at = sanitize_optional_string(input.created_at.as_deref())
+        .unwrap_or_else(current_timestamp);
+    let title = sanitize_optional_string(input.title.as_deref())
+        .unwrap_or_else(|| "未命名会话".to_string());
+    let suite_id = sanitize_optional_string(input.suite_id.as_deref());
+
+    connection
+        .execute(
+            "INSERT INTO chat_sessions (id, title, suite_id, created_at, updated_at)
+             VALUES (?1, ?2, ?3, ?4, ?4)
+             ON CONFLICT(id) DO UPDATE SET
+               title = excluded.title,
+               suite_id = excluded.suite_id,
+               updated_at = excluded.updated_at",
+            params![id, title, suite_id, created_at],
+        )
+        .map_err(|error| error.to_string())?;
+
+    let active_session_id = get_chat_meta(connection, "active_session_id")?;
+    if active_session_id.is_none() {
+        set_chat_active_session(connection, Some(&id))?;
+    }
+
+    get_chat_session(connection, &id)?
+        .ok_or_else(|| "Created chat session could not be read".to_string())
+}
+
+fn rename_chat_session(
+    connection: &Connection,
+    input: &ChatRenameSessionInput,
+) -> Result<(), String> {
+    let session_id = sanitize_required_string(&input.session_id, "Invalid chat session id")?;
+    let title = sanitize_optional_string(Some(&input.title))
+        .unwrap_or_else(|| "未命名会话".to_string());
+    let updated_at = sanitize_optional_string(input.updated_at.as_deref())
+        .unwrap_or_else(current_timestamp);
+
+    connection
+        .execute(
+            "UPDATE chat_sessions
+             SET title = ?2, updated_at = ?3
+             WHERE id = ?1",
+            params![session_id, title, updated_at],
+        )
+        .map(|_| ())
+        .map_err(|error| error.to_string())
+}
+
+fn delete_chat_session(connection: &Connection, session_id: &str) -> Result<(), String> {
+    let session_id = sanitize_required_string(session_id, "Invalid chat session id")?;
+
+    connection
+        .execute("DELETE FROM chat_sessions WHERE id = ?1", [session_id.as_str()])
+        .map_err(|error| error.to_string())?;
+
+    if get_chat_meta(connection, "active_session_id")?.as_deref() == Some(session_id.as_str()) {
+        delete_chat_meta(connection, "active_session_id")?;
+    }
+
+    Ok(())
+}
+
+fn append_chat_message(
+    connection: &Connection,
+    input: &ChatAppendMessageInput,
+) -> Result<ChatMessage, String> {
+    let session_id = sanitize_required_string(&input.session_id, "Invalid chat session id")?;
+    ensure_chat_session_exists(connection, &session_id)?;
+
+    let id = match input.id.as_deref() {
+        Some(id) if !id.trim().is_empty() => sanitize_required_string(id, "Invalid chat message id")?,
+        _ => create_next_chat_id(connection, "message", "chat_messages")?,
+    };
+    let role = sanitize_chat_message_role(&input.role)?;
+    let content = sanitize_required_string(&input.content, "Invalid chat message content")?;
+    let parent_id = sanitize_optional_string(input.parent_id.as_deref());
+    let created_at = sanitize_optional_string(input.created_at.as_deref())
+        .unwrap_or_else(current_timestamp);
+    let include_in_ai_history = input.include_in_ai_history.unwrap_or(true);
+    let metadata = sanitize_chat_message_metadata(input.metadata.clone());
+
+    connection
+        .execute(
+            "INSERT INTO chat_messages (
+               id,
+               session_id,
+               parent_id,
+               role,
+               content,
+               include_in_ai_history,
+               created_at,
+               provider_id,
+               model_id,
+               api_format,
+               error_code
+             )
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)
+             ON CONFLICT(id) DO UPDATE SET
+               session_id = excluded.session_id,
+               parent_id = excluded.parent_id,
+               role = excluded.role,
+               content = excluded.content,
+               include_in_ai_history = excluded.include_in_ai_history,
+               created_at = excluded.created_at,
+               provider_id = excluded.provider_id,
+               model_id = excluded.model_id,
+               api_format = excluded.api_format,
+               error_code = excluded.error_code",
+            params![
+                id,
+                session_id,
+                parent_id,
+                role,
+                content,
+                if include_in_ai_history { 1 } else { 0 },
+                created_at,
+                metadata.as_ref().and_then(|metadata| metadata.provider_id.clone()),
+                metadata.as_ref().and_then(|metadata| metadata.model_id.clone()),
+                metadata.as_ref().and_then(|metadata| metadata.api_format.clone()),
+                metadata.as_ref().and_then(|metadata| metadata.error_code.clone()),
+            ],
+        )
+        .map_err(|error| error.to_string())?;
+    connection
+        .execute(
+            "UPDATE chat_sessions
+             SET current_message_id = ?2, updated_at = ?3
+             WHERE id = ?1",
+            params![session_id, id, created_at],
+        )
+        .map_err(|error| error.to_string())?;
+
+    get_chat_message(connection, &id)?
+        .ok_or_else(|| "Appended chat message could not be read".to_string())
+}
+
+fn update_chat_message_content(
+    connection: &Connection,
+    input: &ChatUpdateMessageContentInput,
+) -> Result<Option<ChatMessage>, String> {
+    let session_id = sanitize_required_string(&input.session_id, "Invalid chat session id")?;
+    let message_id = sanitize_required_string(&input.message_id, "Invalid chat message id")?;
+    let content = sanitize_required_string(&input.content, "Invalid chat message content")?;
+    let updated_at = sanitize_optional_string(input.updated_at.as_deref())
+        .unwrap_or_else(current_timestamp);
+    let metadata = sanitize_chat_message_metadata(input.metadata.clone());
+
+    let updated_count = if let Some(metadata) = metadata {
+        connection
+            .execute(
+                "UPDATE chat_messages
+                 SET content = ?3,
+                     provider_id = ?4,
+                     model_id = ?5,
+                     api_format = ?6,
+                     error_code = ?7
+                 WHERE session_id = ?1 AND id = ?2",
+                params![
+                    session_id,
+                    message_id,
+                    content,
+                    metadata.provider_id,
+                    metadata.model_id,
+                    metadata.api_format,
+                    metadata.error_code,
+                ],
+            )
+            .map_err(|error| error.to_string())?
+    } else {
+        connection
+            .execute(
+                "UPDATE chat_messages
+                 SET content = ?3
+                 WHERE session_id = ?1 AND id = ?2",
+                params![session_id, message_id, content],
+            )
+            .map_err(|error| error.to_string())?
+    };
+
+    if updated_count == 0 {
+        return Ok(None);
+    }
+
+    connection
+        .execute(
+            "UPDATE chat_sessions
+             SET updated_at = ?2
+             WHERE id = ?1",
+            params![session_id, updated_at],
+        )
+        .map_err(|error| error.to_string())?;
+
+    get_chat_message(connection, &message_id)
+}
+
+fn set_chat_current_message(
+    connection: &Connection,
+    input: &ChatSetCurrentMessageInput,
+) -> Result<(), String> {
+    let session_id = sanitize_required_string(&input.session_id, "Invalid chat session id")?;
+    let message_id = sanitize_optional_string(input.message_id.as_deref());
+    let updated_at = sanitize_optional_string(input.updated_at.as_deref())
+        .unwrap_or_else(current_timestamp);
+
+    if let Some(message_id) = message_id.as_deref() {
+        let exists: i64 = connection
+            .query_row(
+                "SELECT COUNT(*) FROM chat_messages WHERE session_id = ?1 AND id = ?2",
+                params![session_id, message_id],
+                |row| row.get(0),
+            )
+            .map_err(|error| error.to_string())?;
+
+        if exists == 0 {
+            return Ok(());
+        }
+    }
+
+    connection
+        .execute(
+            "UPDATE chat_sessions
+             SET current_message_id = ?2, updated_at = ?3
+             WHERE id = ?1",
+            params![session_id, message_id, updated_at],
+        )
+        .map(|_| ())
+        .map_err(|error| error.to_string())
+}
+
+fn set_chat_active_session(
+    connection: &Connection,
+    session_id: Option<&str>,
+) -> Result<(), String> {
+    let session_id = sanitize_optional_string(session_id);
+
+    if let Some(session_id) = session_id {
+        let exists: i64 = connection
+            .query_row(
+                "SELECT COUNT(*) FROM chat_sessions WHERE id = ?1",
+                [session_id.as_str()],
+                |row| row.get(0),
+            )
+            .map_err(|error| error.to_string())?;
+
+        if exists == 0 {
+            delete_chat_meta(connection, "active_session_id")?;
+            return Ok(());
+        }
+
+        set_chat_meta(connection, "active_session_id", &session_id)
+    } else {
+        delete_chat_meta(connection, "active_session_id")
+    }
+}
+
+fn search_chat_messages(
+    connection: &Connection,
+    input: &ChatSearchMessagesInput,
+) -> Result<Vec<ChatMessageSearchResult>, String> {
+    let query = input.query.trim().to_lowercase();
+
+    if query.is_empty() {
+        return Ok(Vec::new());
+    }
+
+    let include_archived = input.include_archived.unwrap_or(false);
+    let limit = normalize_limit(input.limit);
+    let offset = normalize_offset(input.offset);
+    let pattern = format!("%{}%", escape_like_pattern(&query));
+    let mut statement = connection
+        .prepare(
+            "SELECT
+               s.id,
+               s.title,
+               m.id,
+               m.session_id,
+               m.parent_id,
+               m.role,
+               m.content,
+               m.include_in_ai_history,
+               m.created_at,
+               m.provider_id,
+               m.model_id,
+               m.api_format,
+               m.error_code
+             FROM chat_messages AS m
+             INNER JOIN chat_sessions AS s ON s.id = m.session_id
+             WHERE (?1 = 1 OR s.archived_at IS NULL)
+               AND lower(m.content) LIKE ?2 ESCAPE '\\'
+             ORDER BY s.updated_at DESC, m.created_at DESC
+             LIMIT ?3 OFFSET ?4",
+        )
+        .map_err(|error| error.to_string())?;
+    let rows = statement
+        .query_map(
+            params![if include_archived { 1 } else { 0 }, pattern, limit, offset],
+            |row| {
+                Ok(ChatMessageSearchResult {
+                    session_id: row.get(0)?,
+                    session_title: row.get(1)?,
+                    message: read_chat_message_from_offset(row, 2)?,
+                })
+            },
+        )
+        .map_err(|error| error.to_string())?;
+
+    collect_rows(rows)
+}
+
+fn list_chat_messages_for_session(
+    connection: &Connection,
+    session_id: &str,
+) -> Result<Vec<ChatMessage>, String> {
+    let mut statement = connection
+        .prepare(
+            "SELECT
+               id,
+               session_id,
+               parent_id,
+               role,
+               content,
+               include_in_ai_history,
+               created_at,
+               provider_id,
+               model_id,
+               api_format,
+               error_code
+             FROM chat_messages
+             WHERE session_id = ?1
+             ORDER BY created_at ASC",
+        )
+        .map_err(|error| error.to_string())?;
+    let rows = statement
+        .query_map([session_id], |row| read_chat_message_from_offset(row, 0))
+        .map_err(|error| error.to_string())?;
+
+    collect_rows(rows)
+}
+
+fn get_chat_message(connection: &Connection, message_id: &str) -> Result<Option<ChatMessage>, String> {
+    connection
+        .query_row(
+            "SELECT
+               id,
+               session_id,
+               parent_id,
+               role,
+               content,
+               include_in_ai_history,
+               created_at,
+               provider_id,
+               model_id,
+               api_format,
+               error_code
+             FROM chat_messages
+             WHERE id = ?1",
+            [message_id],
+            |row| read_chat_message_from_offset(row, 0),
+        )
+        .optional()
+        .map_err(|error| error.to_string())
+}
+
+fn ensure_chat_session_exists(connection: &Connection, session_id: &str) -> Result<(), String> {
+    let count: i64 = connection
+        .query_row(
+            "SELECT COUNT(*) FROM chat_sessions WHERE id = ?1",
+            [session_id],
+            |row| row.get(0),
+        )
+        .map_err(|error| error.to_string())?;
+
+    if count == 0 {
+        Err(format!("Chat session not found: {session_id}"))
+    } else {
+        Ok(())
+    }
+}
+
+fn read_chat_session_summary(row: &rusqlite::Row<'_>) -> rusqlite::Result<ChatSessionSummary> {
+    Ok(ChatSessionSummary {
+        id: row.get(0)?,
+        title: row.get(1)?,
+        suite_id: row.get(2)?,
+        created_at: row.get(3)?,
+        updated_at: row.get(4)?,
+        current_message_id: row.get(5)?,
+        archived_at: row.get(6)?,
+        message_count: row.get(7)?,
+        preview: row.get(8)?,
+    })
+}
+
+fn read_chat_message_from_offset(
+    row: &rusqlite::Row<'_>,
+    offset: usize,
+) -> rusqlite::Result<ChatMessage> {
+    let provider_id: Option<String> = row.get(offset + 7)?;
+    let model_id: Option<String> = row.get(offset + 8)?;
+    let api_format: Option<String> = row.get(offset + 9)?;
+    let error_code: Option<String> = row.get(offset + 10)?;
+    let metadata = sanitize_chat_message_metadata(Some(ChatMessageMetadata {
+        provider_id,
+        model_id,
+        api_format,
+        error_code,
+    }));
+
+    Ok(ChatMessage {
+        id: row.get(offset)?,
+        session_id: row.get(offset + 1)?,
+        parent_id: row.get(offset + 2)?,
+        role: row.get(offset + 3)?,
+        content: row.get(offset + 4)?,
+        include_in_ai_history: row.get::<_, i64>(offset + 5)? != 0,
+        created_at: row.get(offset + 6)?,
+        metadata,
+    })
+}
+
+fn get_chat_meta(connection: &Connection, key: &str) -> Result<Option<String>, String> {
+    connection
+        .query_row("SELECT value FROM chat_meta WHERE key = ?1", [key], |row| {
+            row.get(0)
+        })
+        .optional()
+        .map_err(|error| error.to_string())
+}
+
+fn set_chat_meta(connection: &Connection, key: &str, value: &str) -> Result<(), String> {
+    connection
+        .execute(
+            "INSERT INTO chat_meta (key, value, updated_at)
+             VALUES (?1, ?2, datetime('now'))
+             ON CONFLICT(key) DO UPDATE SET
+               value = excluded.value,
+               updated_at = excluded.updated_at",
+            [key, value],
+        )
+        .map(|_| ())
+        .map_err(|error| error.to_string())
+}
+
+fn delete_chat_meta(connection: &Connection, key: &str) -> Result<(), String> {
+    connection
+        .execute("DELETE FROM chat_meta WHERE key = ?1", [key])
+        .map(|_| ())
+        .map_err(|error| error.to_string())
+}
+
+fn create_next_chat_id(
+    connection: &Connection,
+    prefix: &str,
+    table_name: &str,
+) -> Result<String, String> {
+    let sql = format!(
+        "SELECT id FROM {table_name} WHERE id LIKE ?1"
+    );
+    let mut statement = connection.prepare(&sql).map_err(|error| error.to_string())?;
+    let rows = statement
+        .query_map([format!("{prefix}-%")], |row| row.get::<_, String>(0))
+        .map_err(|error| error.to_string())?;
+    let mut next_id = 1;
+
+    for row in rows {
+        let id = row.map_err(|error| error.to_string())?;
+
+        if let Some(number) = id.strip_prefix(&format!("{prefix}-")) {
+            if let Ok(number) = number.parse::<i64>() {
+                if number >= next_id {
+                    next_id = number + 1;
+                }
+            }
+        }
+    }
+
+    Ok(format!("{prefix}-{next_id}"))
+}
+
+fn collect_rows<T>(
+    rows: rusqlite::MappedRows<'_, impl FnMut(&rusqlite::Row<'_>) -> rusqlite::Result<T>>,
+) -> Result<Vec<T>, String> {
+    rows.collect::<rusqlite::Result<Vec<T>>>()
+        .map_err(|error| error.to_string())
+}
+
+fn sanitize_required_string(value: &str, error_message: &str) -> Result<String, String> {
+    sanitize_optional_string(Some(value)).ok_or_else(|| error_message.to_string())
+}
+
+fn sanitize_optional_string(value: Option<&str>) -> Option<String> {
+    value
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(ToOwned::to_owned)
+}
+
+fn sanitize_chat_message_role(role: &str) -> Result<String, String> {
+    match role {
+        "user" | "assistant" | "system" => Ok(role.to_string()),
+        _ => Err("Invalid chat message role".to_string()),
+    }
+}
+
+fn sanitize_chat_message_metadata(
+    metadata: Option<ChatMessageMetadata>,
+) -> Option<ChatMessageMetadata> {
+    let metadata = metadata?;
+    let sanitized = ChatMessageMetadata {
+        provider_id: sanitize_optional_string(metadata.provider_id.as_deref()),
+        model_id: sanitize_optional_string(metadata.model_id.as_deref()),
+        api_format: sanitize_optional_string(metadata.api_format.as_deref()),
+        error_code: sanitize_optional_string(metadata.error_code.as_deref()),
+    };
+
+    if sanitized.provider_id.is_some()
+        || sanitized.model_id.is_some()
+        || sanitized.api_format.is_some()
+        || sanitized.error_code.is_some()
+    {
+        Some(sanitized)
+    } else {
+        None
+    }
+}
+
+fn normalize_limit(limit: Option<i64>) -> i64 {
+    limit.unwrap_or(50).clamp(0, 500)
+}
+
+fn normalize_offset(offset: Option<i64>) -> i64 {
+    offset.unwrap_or(0).max(0)
+}
+
+fn current_timestamp() -> String {
+    chrono::Utc::now()
+        .to_rfc3339_opts(chrono::SecondsFormat::Millis, true)
+}
+
+fn escape_like_pattern(value: &str) -> String {
+    value
+        .replace('\\', "\\\\")
+        .replace('%', "\\%")
+        .replace('_', "\\_")
+}
+
+fn run_chat_database_migrations(connection: &mut Connection) -> Result<(), String> {
+    let current_version = read_chat_database_schema_version(connection)?;
+
+    if current_version > CHAT_DATABASE_SCHEMA_VERSION {
+        return Err(format!(
+            "Chat database schema version {current_version} is newer than supported version {CHAT_DATABASE_SCHEMA_VERSION}",
+        ));
+    }
+
+    for version in (current_version + 1)..=CHAT_DATABASE_SCHEMA_VERSION {
+        let migration_index = usize::try_from(version - 1)
+            .map_err(|_| "Invalid chat database migration index".to_string())?;
+        let migration = CHAT_DATABASE_MIGRATIONS
+            .get(migration_index)
+            .ok_or_else(|| format!("Missing chat database migration for version {version}"))?;
+        let transaction = connection.transaction().map_err(|error| error.to_string())?;
+
+        transaction
+            .execute_batch(migration)
+            .map_err(|error| error.to_string())?;
+        write_chat_database_schema_version(&transaction, version)?;
+        transaction.commit().map_err(|error| error.to_string())?;
+    }
+
+    Ok(())
+}
+
+fn read_chat_database_schema_version(connection: &Connection) -> Result<i64, String> {
+    let table_exists: i64 = connection
+        .query_row(
+            "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'chat_meta'",
+            [],
+            |row| row.get(0),
+        )
+        .map_err(|error| error.to_string())?;
+
+    if table_exists == 0 {
+        return Ok(0);
+    }
+
+    let value = connection.query_row(
+        "SELECT value FROM chat_meta WHERE key = ?1",
+        [CHAT_DATABASE_SCHEMA_VERSION_KEY],
+        |row| row.get::<_, String>(0),
+    );
+
+    match value {
+        Ok(value) => value
+            .parse::<i64>()
+            .map_err(|_| "Invalid chat database schema version marker".to_string()),
+        Err(rusqlite::Error::QueryReturnedNoRows) => Ok(0),
+        Err(error) => Err(error.to_string()),
+    }
+}
+
+fn write_chat_database_schema_version(
+    connection: &Connection,
+    version: i64,
+) -> Result<(), String> {
+    connection
+        .execute(
+            "INSERT INTO chat_meta (key, value, updated_at)
+             VALUES (?1, ?2, datetime('now'))
+             ON CONFLICT(key) DO UPDATE SET
+               value = excluded.value,
+               updated_at = excluded.updated_at",
+            [
+                CHAT_DATABASE_SCHEMA_VERSION_KEY,
+                &version.to_string(),
+            ],
+        )
+        .map(|_| ())
+        .map_err(|error| error.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::atomic::{AtomicU64, Ordering};
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    static TEST_ROOT_COUNTER: AtomicU64 = AtomicU64::new(0);
+
+    fn create_test_root() -> std::path::PathBuf {
+        let counter = TEST_ROOT_COUNTER.fetch_add(1, Ordering::Relaxed);
+        let unique_name = format!(
+            "z-pet-chat-db-test-{}-{}-{}",
+            std::process::id(),
+            counter,
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .expect("system time should be after unix epoch")
+                .as_nanos()
+        );
+        let root = std::env::temp_dir().join(unique_name);
+        fs::create_dir_all(&root).expect("test root should be created");
+        root
+    }
+
+    #[test]
+    fn initializes_chat_database_schema_and_version_marker() {
+        let root = create_test_root();
+        let database_path = root.join("chat").join("chat.sqlite");
+
+        let status = initialize_chat_database_at_path(&database_path)
+            .expect("chat database should initialize");
+
+        assert_eq!(status.path, database_path.to_string_lossy());
+        assert_eq!(status.schema_version, CHAT_DATABASE_SCHEMA_VERSION);
+        assert!(database_path.exists());
+
+        let connection = Connection::open(&database_path).expect("database should open");
+        let schema_version = read_chat_database_schema_version(&connection)
+            .expect("schema version should be readable");
+        let session_table_count: i64 = connection
+            .query_row(
+                "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'chat_sessions'",
+                [],
+                |row| row.get(0),
+            )
+            .expect("session table query should succeed");
+        let messages_table_count: i64 = connection
+            .query_row(
+                "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'chat_messages'",
+                [],
+                |row| row.get(0),
+            )
+            .expect("message table query should succeed");
+
+        assert_eq!(schema_version, CHAT_DATABASE_SCHEMA_VERSION);
+        assert_eq!(session_table_count, 1);
+        assert_eq!(messages_table_count, 1);
+
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn initialization_is_idempotent_and_preserves_existing_rows() {
+        let root = create_test_root();
+        let database_path = root.join("chat").join("chat.sqlite");
+
+        initialize_chat_database_at_path(&database_path).expect("chat database should initialize");
+        {
+            let connection = Connection::open(&database_path).expect("database should open");
+            connection
+                .execute(
+                    "INSERT INTO chat_sessions (id, title, created_at, updated_at)
+                     VALUES (?1, ?2, ?3, ?4)",
+                    [
+                        "session-1",
+                        "保留会话",
+                        "2026-05-25T01:00:00.000Z",
+                        "2026-05-25T01:00:00.000Z",
+                    ],
+                )
+                .expect("session row should insert");
+        }
+
+        initialize_chat_database_at_path(&database_path)
+            .expect("chat database should re-initialize");
+
+        let connection = Connection::open(&database_path).expect("database should open");
+        let session_count: i64 = connection
+            .query_row("SELECT COUNT(*) FROM chat_sessions", [], |row| row.get(0))
+            .expect("session count should be readable");
+
+        assert_eq!(session_count, 1);
+
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn rejects_newer_schema_versions() {
+        let root = create_test_root();
+        let database_path = root.join("chat.sqlite");
+        let connection = Connection::open(&database_path).expect("database should open");
+
+        connection
+            .execute_batch(CHAT_DATABASE_MIGRATIONS[0])
+            .expect("schema should be created");
+        write_chat_database_schema_version(&connection, CHAT_DATABASE_SCHEMA_VERSION + 1)
+            .expect("future schema marker should be written");
+        drop(connection);
+
+        let result = initialize_chat_database_at_path(&database_path);
+
+        assert!(result.is_err());
+
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn chat_session_crud_round_trips_through_sqlite() {
+        let root = create_test_root();
+        let database_path = root.join("chat.sqlite");
+        initialize_chat_database_at_path(&database_path).expect("chat database should initialize");
+        let connection = Connection::open(&database_path).expect("database should open");
+
+        let first_session = create_chat_session(
+            &connection,
+            &ChatCreateSessionInput {
+                id: Some("session-1".to_string()),
+                title: Some("  第一段对话  ".to_string()),
+                suite_id: Some(" suite-1 ".to_string()),
+                created_at: Some("2026-05-25T01:00:00.000Z".to_string()),
+            },
+        )
+        .expect("first session should be created");
+        let second_session = create_chat_session(
+            &connection,
+            &ChatCreateSessionInput {
+                id: Some("session-2".to_string()),
+                title: Some("第二段对话".to_string()),
+                suite_id: None,
+                created_at: Some("2026-05-25T02:00:00.000Z".to_string()),
+            },
+        )
+        .expect("second session should be created");
+
+        assert_eq!(first_session.title, "第一段对话");
+        assert_eq!(first_session.suite_id.as_deref(), Some("suite-1"));
+        assert_eq!(second_session.id, "session-2");
+        assert_eq!(
+            get_chat_meta(&connection, "active_session_id")
+                .expect("active session should be readable")
+                .as_deref(),
+            Some("session-1")
+        );
+
+        let summaries = list_chat_sessions(
+            &connection,
+            &ChatListSessionsInput {
+                limit: None,
+                offset: None,
+                include_archived: None,
+            },
+        )
+        .expect("sessions should list");
+
+        assert_eq!(
+            summaries
+                .iter()
+                .map(|session| session.id.as_str())
+                .collect::<Vec<_>>(),
+            vec!["session-2", "session-1"]
+        );
+
+        rename_chat_session(
+            &connection,
+            &ChatRenameSessionInput {
+                session_id: "session-1".to_string(),
+                title: " 改名后的对话 ".to_string(),
+                updated_at: Some("2026-05-25T03:00:00.000Z".to_string()),
+            },
+        )
+        .expect("session should rename");
+
+        let renamed_session = get_chat_session(&connection, "session-1")
+            .expect("session read should succeed")
+            .expect("session should exist");
+
+        assert_eq!(renamed_session.title, "改名后的对话");
+        assert_eq!(renamed_session.updated_at, "2026-05-25T03:00:00.000Z");
+
+        delete_chat_session(&connection, "session-1").expect("session should delete");
+
+        assert!(get_chat_session(&connection, "session-1")
+            .expect("session read should succeed")
+            .is_none());
+        assert!(get_chat_meta(&connection, "active_session_id")
+            .expect("active session should be readable")
+            .is_none());
+
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn chat_message_crud_preserves_metadata_and_branch_pointers() {
+        let root = create_test_root();
+        let database_path = root.join("chat.sqlite");
+        initialize_chat_database_at_path(&database_path).expect("chat database should initialize");
+        let connection = Connection::open(&database_path).expect("database should open");
+
+        create_chat_session(
+            &connection,
+            &ChatCreateSessionInput {
+                id: Some("session-1".to_string()),
+                title: Some("分支对话".to_string()),
+                suite_id: None,
+                created_at: Some("2026-05-25T01:00:00.000Z".to_string()),
+            },
+        )
+        .expect("session should be created");
+        let user_message = append_chat_message(
+            &connection,
+            &ChatAppendMessageInput {
+                id: Some("message-1".to_string()),
+                session_id: "session-1".to_string(),
+                parent_id: None,
+                role: "user".to_string(),
+                content: "今天继续做数据库底座。".to_string(),
+                include_in_ai_history: None,
+                created_at: Some("2026-05-25T01:01:00.000Z".to_string()),
+                metadata: None,
+            },
+        )
+        .expect("user message should append");
+        let assistant_message = append_chat_message(
+            &connection,
+            &ChatAppendMessageInput {
+                id: Some("message-2".to_string()),
+                session_id: "session-1".to_string(),
+                parent_id: Some(user_message.id.clone()),
+                role: "assistant".to_string(),
+                content: "收到，我们先把 repository contract 稳住。".to_string(),
+                include_in_ai_history: Some(true),
+                created_at: Some("2026-05-25T01:02:00.000Z".to_string()),
+                metadata: Some(ChatMessageMetadata {
+                    provider_id: Some(" openai-compatible ".to_string()),
+                    model_id: Some("gpt-5.5".to_string()),
+                    api_format: Some("openai-chat-completions".to_string()),
+                    error_code: Some("".to_string()),
+                }),
+            },
+        )
+        .expect("assistant message should append");
+
+        assert_eq!(assistant_message.parent_id.as_deref(), Some("message-1"));
+        assert_eq!(
+            assistant_message
+                .metadata
+                .as_ref()
+                .and_then(|metadata| metadata.provider_id.as_deref()),
+            Some("openai-compatible")
+        );
+
+        let updated_message = update_chat_message_content(
+            &connection,
+            &ChatUpdateMessageContentInput {
+                session_id: "session-1".to_string(),
+                message_id: assistant_message.id.clone(),
+                content: "收到，我们先把 repository contract 和 schema registry 稳住。"
+                    .to_string(),
+                updated_at: Some("2026-05-25T01:03:00.000Z".to_string()),
+                metadata: None,
+            },
+        )
+        .expect("message update should succeed")
+        .expect("message should exist");
+
+        assert_eq!(
+            updated_message.content,
+            "收到，我们先把 repository contract 和 schema registry 稳住。"
+        );
+        assert_eq!(
+            updated_message
+                .metadata
+                .as_ref()
+                .and_then(|metadata| metadata.model_id.as_deref()),
+            Some("gpt-5.5")
+        );
+
+        set_chat_current_message(
+            &connection,
+            &ChatSetCurrentMessageInput {
+                session_id: "session-1".to_string(),
+                message_id: Some("message-1".to_string()),
+                updated_at: Some("2026-05-25T01:04:00.000Z".to_string()),
+            },
+        )
+        .expect("current message should update");
+
+        let session = get_chat_session(&connection, "session-1")
+            .expect("session read should succeed")
+            .expect("session should exist");
+        let summaries = list_chat_sessions(
+            &connection,
+            &ChatListSessionsInput {
+                limit: None,
+                offset: None,
+                include_archived: None,
+            },
+        )
+        .expect("sessions should list");
+
+        assert_eq!(session.current_message_id.as_deref(), Some("message-1"));
+        assert_eq!(session.messages.len(), 2);
+        assert_eq!(summaries[0].message_count, 2);
+        assert_eq!(
+            summaries[0].preview.as_deref(),
+            Some("收到，我们先把 repository contract 和 schema registry 稳住。")
+        );
+
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn chat_search_and_cascade_delete_stay_inside_chat_domain() {
+        let root = create_test_root();
+        let database_path = root.join("chat.sqlite");
+        initialize_chat_database_at_path(&database_path).expect("chat database should initialize");
+        let connection = Connection::open(&database_path).expect("database should open");
+        connection
+            .pragma_update(None, "foreign_keys", "ON")
+            .expect("foreign keys should enable");
+
+        create_chat_session(
+            &connection,
+            &ChatCreateSessionInput {
+                id: Some("session-1".to_string()),
+                title: Some("数据库路线".to_string()),
+                suite_id: None,
+                created_at: Some("2026-05-25T01:00:00.000Z".to_string()),
+            },
+        )
+        .expect("database session should be created");
+        create_chat_session(
+            &connection,
+            &ChatCreateSessionInput {
+                id: Some("session-2".to_string()),
+                title: Some("素材路线".to_string()),
+                suite_id: None,
+                created_at: Some("2026-05-25T02:00:00.000Z".to_string()),
+            },
+        )
+        .expect("asset session should be created");
+        append_chat_message(
+            &connection,
+            &ChatAppendMessageInput {
+                id: Some("message-1".to_string()),
+                session_id: "session-1".to_string(),
+                parent_id: None,
+                role: "user".to_string(),
+                content: "SQLite 迁移要保留 localStorage v1 回退。".to_string(),
+                include_in_ai_history: Some(true),
+                created_at: Some("2026-05-25T01:01:00.000Z".to_string()),
+                metadata: None,
+            },
+        )
+        .expect("database message should append");
+        append_chat_message(
+            &connection,
+            &ChatAppendMessageInput {
+                id: Some("message-2".to_string()),
+                session_id: "session-2".to_string(),
+                parent_id: None,
+                role: "user".to_string(),
+                content: "素材文件继续放在 app data 文件系统。".to_string(),
+                include_in_ai_history: Some(true),
+                created_at: Some("2026-05-25T02:01:00.000Z".to_string()),
+                metadata: None,
+            },
+        )
+        .expect("asset message should append");
+
+        let results = search_chat_messages(
+            &connection,
+            &ChatSearchMessagesInput {
+                query: "sqlite".to_string(),
+                limit: None,
+                offset: None,
+                include_archived: None,
+            },
+        )
+        .expect("message search should succeed");
+
+        assert_eq!(results.len(), 1);
+        assert_eq!(results[0].session_id, "session-1");
+        assert_eq!(results[0].session_title, "数据库路线");
+        assert_eq!(results[0].message.id, "message-1");
+
+        delete_chat_session(&connection, "session-1").expect("session should delete");
+
+        let remaining_messages: i64 = connection
+            .query_row(
+                "SELECT COUNT(*) FROM chat_messages WHERE session_id = 'session-1'",
+                [],
+                |row| row.get(0),
+            )
+            .expect("message count should be readable");
+
+        assert_eq!(remaining_messages, 0);
+
+        let _ = fs::remove_dir_all(root);
+    }
+}

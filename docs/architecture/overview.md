@@ -2,8 +2,8 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-05-14
-> 更新触发：控制台移除节奏控制 section，代码地图同步删除 parameters 面板职责
+> 最后更新：2026-05-25
+> 更新触发：聊天数据库波次 1 收口，补充 ConversationStore、SQLite schema 与 native chat database command 代码落点
 
 ## 一句话概括
 
@@ -117,9 +117,14 @@
 - `src/ai/ai-settings-store.ts`
 - `src/chat/pet-chat-ai-responder.ts`
 - `src/chat/pet-chat-history-store.ts`
+- `src/chat/conversation-store.ts`
+- `src/chat/conversation-memory-store.ts`
+- `src/chat/conversation-tauri-sqlite-store.ts`
+- `src/chat/conversation-sqlite-schema.ts`
 - `src/chat/pet-chat-app.ts`
 - `src/console/app.ts` 的 `AI 设置` section
 - `src-tauri/src/commands/ai.rs` 的 AI local credentials command 与 legacy keychain command
+- `src-tauri/src/commands/chat_database.rs` 的聊天 SQLite 初始化、migration 与领域 CRUD command
 
 ## 关键依赖规则
 
@@ -199,6 +204,10 @@
 - `src/chat/pet-chat-app.ts`：AI 聊天窗口 UI，消费规范化聊天事件
 - `src/chat/pet-chat-ai-responder.ts`：聊天 UI 到 AI Gateway 的 responder 适配层
 - `src/chat/pet-chat-history-store.ts`：聊天历史的本地持久化编解码、sanitize、版本化 snapshot 与 Storage 边界；只保存用户可见消息和低敏元数据，不保存凭据或 provider 原始响应
+- `src/chat/conversation-store.ts`：聊天域的 Promise 型 typed repository API，隔离 UI / adapter 与底层 SQL
+- `src/chat/conversation-memory-store.ts`：无 native 依赖的 ConversationStore memory implementation，用于 contract tests 与异步接入过渡
+- `src/chat/conversation-tauri-sqlite-store.ts`：renderer 侧 Tauri SQLite driver 与 ConversationStore adapter，只调用领域 command，不暴露 SQL
+- `src/chat/conversation-sqlite-schema.ts`：renderer 侧 schema registry 镜像，用于 contract / schema 边界测试；native schema 执行事实仍由 Tauri command 承接
 
 ### Tauri 壳层
 
@@ -210,6 +219,7 @@
 - `src-tauri/src/commands/suite_package.rs`：suite package 文件读写命令
 - `src-tauri/src/commands/gallery_import.rs`：图库重导入命令
 - `src-tauri/src/commands/ai.rs`：AI credential、连接测试与文本聊天命令
+- `src-tauri/src/commands/chat_database.rs`：聊天数据库 app local data 路径、SQLite migration、会话 / 消息 / active session / 搜索领域 command；不存储凭据、provider 原始响应或 raw stream chunk
 - `src-tauri/tauri.conf.json`：主桌宠窗口透明、无边框、置顶、尺寸与 asset protocol 配置
 - `src-tauri/capabilities/default.json`：`main`、`pet-console`、`pet-chat` 与 `pet-gallery-preview` 窗口能力声明
 

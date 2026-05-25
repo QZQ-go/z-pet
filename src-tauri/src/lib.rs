@@ -1,7 +1,7 @@
 mod commands;
 mod platform;
 
-use commands::{ai, app_data_assets, gallery_import, suite_package, window};
+use commands::{ai, app_data_assets, chat_database, gallery_import, suite_package, window};
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -38,6 +38,18 @@ pub fn run() {
             app_data_assets::resolve_app_data_asset_file_path,
             suite_package::write_suite_package_file,
             suite_package::read_suite_package_file,
+            chat_database::initialize_chat_database,
+            chat_database::chat_list_sessions,
+            chat_database::chat_get_session,
+            chat_database::chat_create_session,
+            chat_database::chat_rename_session,
+            chat_database::chat_delete_session,
+            chat_database::chat_append_message,
+            chat_database::chat_update_message_content,
+            chat_database::chat_set_current_message,
+            chat_database::chat_get_active_session_id,
+            chat_database::chat_set_active_session,
+            chat_database::chat_search_messages,
             ai::ai_get_credential,
             ai::ai_set_credential,
             ai::ai_delete_credential,

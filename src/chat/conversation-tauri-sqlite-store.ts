@@ -1,0 +1,124 @@
+import { invoke } from '@tauri-apps/api/core';
+
+import type {
+	ActiveSessionInput,
+	AppendMessageInput,
+	ConversationMessage,
+	ConversationSession,
+	ConversationStore,
+	CreateSessionInput,
+	DeleteSessionInput,
+	GetSessionInput,
+	ListSessionsInput,
+	MessageSearchResult,
+	RenameSessionInput,
+	SearchMessagesInput,
+	SessionSummary,
+	SetCurrentMessageInput,
+	UpdateMessageContentInput,
+} from './conversation-store';
+
+export type ChatDatabaseStatus = {
+	path: string;
+	schemaVersion: number;
+};
+
+export type ConversationTauriSqliteInvoke = <T>(command: string, args?: Record<string, unknown>) => Promise<T>;
+
+export type ConversationTauriSqliteDriver = {
+	initialize(): Promise<ChatDatabaseStatus>;
+	listSessions(input?: ListSessionsInput): Promise<SessionSummary[]>;
+	getSession(input: GetSessionInput): Promise<ConversationSession | undefined>;
+	createSession(input?: CreateSessionInput): Promise<ConversationSession>;
+	renameSession(input: RenameSessionInput): Promise<void>;
+	deleteSession(input: DeleteSessionInput): Promise<void>;
+	appendMessage(input: AppendMessageInput): Promise<ConversationMessage>;
+	updateMessageContent(input: UpdateMessageContentInput): Promise<ConversationMessage | undefined>;
+	setCurrentMessage(input: SetCurrentMessageInput): Promise<void>;
+	getActiveSessionId(): Promise<string | undefined>;
+	setActiveSession(input: ActiveSessionInput): Promise<void>;
+	searchMessages(input: SearchMessagesInput): Promise<MessageSearchResult[]>;
+};
+
+export function createConversationTauriSqliteDriver(
+	invokeCommand: ConversationTauriSqliteInvoke = invoke,
+): ConversationTauriSqliteDriver {
+	return {
+		initialize() {
+			return invokeCommand<ChatDatabaseStatus>('initialize_chat_database');
+		},
+		listSessions(input = {}) {
+			return invokeCommand<SessionSummary[]>('chat_list_sessions', { input });
+		},
+		getSession(input) {
+			return invokeCommand<ConversationSession | undefined>('chat_get_session', { input });
+		},
+		createSession(input = {}) {
+			return invokeCommand<ConversationSession>('chat_create_session', { input });
+		},
+		renameSession(input) {
+			return invokeCommand<void>('chat_rename_session', { input });
+		},
+		deleteSession(input) {
+			return invokeCommand<void>('chat_delete_session', { input });
+		},
+		appendMessage(input) {
+			return invokeCommand<ConversationMessage>('chat_append_message', { input });
+		},
+		updateMessageContent(input) {
+			return invokeCommand<ConversationMessage | undefined>('chat_update_message_content', { input });
+		},
+		setCurrentMessage(input) {
+			return invokeCommand<void>('chat_set_current_message', { input });
+		},
+		getActiveSessionId() {
+			return invokeCommand<string | undefined>('chat_get_active_session_id');
+		},
+		setActiveSession(input) {
+			return invokeCommand<void>('chat_set_active_session', { input });
+		},
+		searchMessages(input) {
+			return invokeCommand<MessageSearchResult[]>('chat_search_messages', { input });
+		},
+	};
+}
+
+export function createConversationTauriSqliteStore(
+	driver: ConversationTauriSqliteDriver = createConversationTauriSqliteDriver(),
+): ConversationStore {
+	return {
+		listSessions(input) {
+			return driver.listSessions(input);
+		},
+		getSession(input) {
+			return driver.getSession(input);
+		},
+		createSession(input) {
+			return driver.createSession(input);
+		},
+		renameSession(input) {
+			return driver.renameSession(input);
+		},
+		deleteSession(input) {
+			return driver.deleteSession(input);
+		},
+		appendMessage(input) {
+			return driver.appendMessage(input);
+		},
+		updateMessageContent(input) {
+			return driver.updateMessageContent(input);
+		},
+		setCurrentMessage(input) {
+			return driver.setCurrentMessage(input);
+		},
+		getActiveSessionId() {
+			return driver.getActiveSessionId();
+		},
+		setActiveSession(input) {
+			return driver.setActiveSession(input);
+		},
+		searchMessages(input) {
+			return driver.searchMessages(input);
+		},
+	};
+}
