@@ -114,6 +114,12 @@ type ConversationStore = {
 建议表：
 
 ```sql
+CREATE TABLE chat_meta (
+  key TEXT PRIMARY KEY,
+  value TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
 CREATE TABLE chat_sessions (
   id TEXT PRIMARY KEY,
   title TEXT NOT NULL,
@@ -148,6 +154,8 @@ CREATE INDEX idx_chat_messages_session_created_at
 CREATE INDEX idx_chat_messages_parent_id
   ON chat_messages(parent_id);
 ```
+
+`chat_meta` 用于保存 schema version、`active_session_id`、`localStorage` v1 import marker 等应用级数据库状态，避免把迁移标记继续散落在 renderer storage 中。第一版可以用 `chat_meta.key = 'chat_history_v1_imported_at'` 表达旧 snapshot 是否已经导入。
 
 后续可按能力增加：
 
@@ -186,11 +194,12 @@ CREATE INDEX idx_chat_messages_parent_id
 
 建议改动：
 
-- 评估并选择 Tauri SQL plugin 或 Rust-side SQLite command 边界。
+- 优先评估 Rust-side SQLite command 边界；只有在 Tauri SQL plugin 能完全隐藏在 repository 内部且不把 SQL 暴露给 UI 时再选择插件路线。
+- 将数据库文件固定在 app data 范围内，例如 `chat/chat.sqlite`，并由 native 层负责路径创建、迁移和事务。
 - 新增 `src/chat/conversation-store.ts` 定义 typed API。
 - 新增 `src/chat/conversation-memory-store.ts` 保持单测快速、无 native 依赖。
-- 新增 SQLite 实现模块，内部隐藏 SQL。
-- 新增 schema migration 文件或等价 Rust / TS migration registry。
+- 新增 SQLite 实现模块，内部隐藏 SQL；如果走 Rust-side command，TS 层只保留 typed client adapter。
+- 新增 schema migration 文件或等价 Rust migration registry。
 
 验收：
 
@@ -203,7 +212,33 @@ CREATE INDEX idx_chat_messages_parent_id
 
 - `docs/architecture/overview.md` 增加聊天数据库代码落点。
 
-## 波次 2：localStorage v1 兼容迁移
+## 波次 2：异步 ConversationStore 接入层
+
+目标：
+
+- 让聊天 UI 可以消费 Promise 型 store，而不是继续假设 `getSnapshot()` / `setSnapshot()` 是同步整包读写。
+- 保留当前内存状态驱动渲染的简单性，但把持久化入口改成按领域操作提交。
+- 为 SQLite store 接入前先稳定加载态、失败 fallback、流式写入节流和并发顺序。
+
+建议改动：
+
+- 在 `mountPetChatApp` 外围或 bootstrap 层增加异步加载步骤：先显示基础 loading / fallback，再注入已初始化的 `ConversationStore`。
+- 将整包 `persistSessions()` 拆成领域操作，例如 `createSession`、`appendMessage`、`updateAssistantMessageContent`、`setCurrentMessage`、`renameSession`、`deleteSession`。
+- 对流式 `chat-text-delta` 做最小写入节流：UI 可即时更新内存文本，数据库按 message 创建、增量合并或 completion flush 的策略写入。
+- 定义 store 写入失败策略：持久化失败不阻断当前聊天，但 UI 应保留本轮内存状态，并可在后续产品可信度路线中提示用户。
+
+验收：
+
+- 聊天窗口加载历史时有可测试的 pending / success / recoverable failure 路径。
+- 发送、流式回复、失败消息、分支切换、重命名和删除不再依赖同步整包 snapshot API。
+- memory store contract tests 覆盖异步 API 与流式写入策略。
+- 当前 `localStorage` store 可通过 adapter 暂时继续工作，UI 行为不回退。
+
+完成后回填：
+
+- 暂不更新 architecture；等 SQLite store 真正成为默认实现后同步长期文档。
+
+## 波次 3：localStorage v1 兼容迁移
 
 目标：
 
@@ -214,7 +249,7 @@ CREATE INDEX idx_chat_messages_parent_id
 建议改动：
 
 - 复用 `sanitizePetChatHistorySnapshot` 作为迁移输入清洗。
-- 设计 migration marker，例如 `chat_history_v1_imported_at`。
+- 使用 `chat_meta` 记录 migration marker，例如 `chat_history_v1_imported_at`。
 - 按 session / message 写入 SQLite，并保留 `parentId` / `currentMessageId`。
 - 迁移后先不删除旧 localStorage key，等后续版本确认稳定后再考虑清理。
 
@@ -228,11 +263,12 @@ CREATE INDEX idx_chat_messages_parent_id
 
 - `docs/architecture/ai/ai-chat-runtime-events.done.md` 更新 Chat History Persistence 的当前事实。
 
-## 波次 3：聊天 UI 切到 ConversationStore
+## 波次 4：聊天 UI 切到 SQLite ConversationStore
 
 目标：
 
-- 聊天 UI 不再直接依赖完整 JSON snapshot。
+- SQLite store 成为聊天历史默认实现。
+- 聊天 UI 不再直接依赖完整 JSON snapshot 或 `PetChatHistoryStore`。
 - 会话列表、当前会话、追加消息、删除会话、重命名、分支切换都通过 typed store 完成。
 
 建议改动：
@@ -240,6 +276,7 @@ CREATE INDEX idx_chat_messages_parent_id
 - 在 `src/chat/pet-chat-bootstrap.ts` 注入默认 conversation store。
 - 将 `PetChatHistoryStore` 兼容层保留为 migration / fallback adapter，而不是长期 UI 依赖。
 - 保持现有 `parentId` / `currentMessageId` 分支行为。
+- 将 active session id 迁移到 SQLite `chat_meta`，不再依赖 localStorage snapshot 的 `activeSessionId`。
 
 验收：
 
@@ -252,7 +289,7 @@ CREATE INDEX idx_chat_messages_parent_id
 
 - 更新 `docs/design/chat-window-ui-design.md` 中关于聊天历史 schema 非目标或引用说明。
 
-## 波次 4：搜索、诊断与后续扩展钩子
+## 波次 5：搜索、诊断与后续扩展钩子
 
 目标：
 
@@ -282,4 +319,3 @@ CREATE INDEX idx_chat_messages_parent_id
 - 数据库路径必须在 app data 范围内，不能泄漏到可分享套组包。
 - 迁移过程中不能把旧 snapshot 中已被 sanitize 排除的数据重新写回。
 - 搜索索引后续可能涉及用户隐私，应提供清理数据库或删除会话的可靠路径。
-
