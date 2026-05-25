@@ -5,6 +5,8 @@ import type { AiChatEvent } from "../ai/ai-chat-events";
 import type { AiSettingsSnapshot } from "../ai/ai-settings-store";
 import { createMemoryAiSettingsStore } from "../ai/ai-settings-store";
 import { createDefaultPetAiPersona } from "../ai/pet-ai-persona";
+import { createMemoryConversationStore } from "./conversation-memory-store";
+import type { ConversationStore } from "./conversation-store";
 import { mountPetChatApp } from "./pet-chat-app";
 import { createMemoryPetChatHistoryStore } from "./pet-chat-history-store";
 
@@ -1842,5 +1844,111 @@ describe("pet-chat-app", () => {
 
 		expect(root.querySelectorAll("[data-chat-message]")).toHaveLength(0);
 		expect(input.value).toBe("你是gpt");
+	});
+
+	it("hydrates existing conversations from an async conversation store", async () => {
+		const root = document.createElement("div");
+		const conversationStore = createMemoryConversationStore({
+			activeSessionId: "session-1",
+			sessions: [
+				{
+					id: "session-1",
+					title: "异步会话",
+					createdAt: "2026-04-30T10:00:00.000Z",
+					updatedAt: "2026-04-30T10:01:00.000Z",
+					currentMessageId: "message-2",
+					messages: [
+						{
+							id: "message-1",
+							sessionId: "session-1",
+							role: "user",
+							content: "从 ConversationStore 读取",
+							createdAt: "2026-04-30T10:00:00.000Z",
+							includeInAiHistory: true,
+						},
+						{
+							id: "message-2",
+							sessionId: "session-1",
+							role: "assistant",
+							content: "异步历史已恢复。",
+							createdAt: "2026-04-30T10:01:00.000Z",
+							parentId: "message-1",
+							includeInAiHistory: true,
+						},
+					],
+				},
+			],
+		});
+
+		mountPetChatApp(root, { conversationStore });
+
+		await vi.waitFor(() => {
+			expect(root.querySelector("[data-chat-messages]")?.textContent).toContain(
+				"异步历史已恢复。",
+			);
+		});
+		expect(root.querySelector("[data-chat-history-panel]")?.textContent).toContain(
+			"异步会话",
+		);
+	});
+
+	it("keeps streamed replies visible when async conversation persistence fails", async () => {
+		const root = document.createElement("div");
+		const failingStore: ConversationStore = {
+			listSessions: async () => [],
+			getSession: async () => undefined,
+			createSession: async () => {
+				throw new Error("database unavailable");
+			},
+			renameSession: async () => undefined,
+			deleteSession: async () => undefined,
+			appendMessage: async () => {
+				throw new Error("database unavailable");
+			},
+			updateMessageContent: async () => {
+				throw new Error("database unavailable");
+			},
+			setCurrentMessage: async () => undefined,
+			getActiveSessionId: async () => undefined,
+			setActiveSession: async () => undefined,
+			searchMessages: async () => [],
+		};
+
+		mountPetChatApp(root, {
+			conversationStore: failingStore,
+			respond: () => streamEvents([
+				{
+					type: "chat-text-delta",
+					conversationId: "conversation-1",
+					messageId: "reply-1",
+					delta: "持久化失败也能显示。",
+				},
+				{
+					type: "chat-completed",
+					conversationId: "conversation-1",
+					messageId: "reply-1",
+				},
+			]),
+		});
+
+		const input = root.querySelector<HTMLTextAreaElement>("[data-chat-input]");
+		const send = root.querySelector<HTMLButtonElement>("[data-chat-send]");
+
+		if (!input || !send) {
+			throw new Error("Expected chat composer controls to mount");
+		}
+
+		input.value = "数据库临时失败怎么办？";
+		input.dispatchEvent(new Event("input", { bubbles: true }));
+		send.click();
+
+		await vi.waitFor(() => {
+			expect(root.querySelector("[data-chat-messages]")?.textContent).toContain(
+				"持久化失败也能显示。",
+			);
+		});
+		expect(root.querySelector("[data-chat-messages]")?.textContent).toContain(
+			"数据库临时失败怎么办？",
+		);
 	});
 });

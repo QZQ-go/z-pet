@@ -7,6 +7,7 @@ export type PetChatHistoryMessageRole = 'user' | 'assistant' | 'system';
 export type PetChatHistoryMessageMetadata = {
   provider?: string;
   model?: string;
+  apiFormat?: string;
   errorCode?: string;
 };
 
@@ -94,6 +95,7 @@ function sanitizeMetadata(value: unknown): PetChatHistoryMessageMetadata | undef
   const metadata: PetChatHistoryMessageMetadata = {};
   const provider = readString(candidate.provider);
   const model = readString(candidate.model);
+  const apiFormat = readString(candidate.apiFormat);
   const errorCode = readString(candidate.errorCode);
 
   if (provider) {
@@ -101,6 +103,9 @@ function sanitizeMetadata(value: unknown): PetChatHistoryMessageMetadata | undef
   }
   if (model) {
     metadata.model = model;
+  }
+  if (apiFormat) {
+    metadata.apiFormat = apiFormat;
   }
   if (errorCode) {
     metadata.errorCode = errorCode;

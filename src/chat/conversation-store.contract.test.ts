@@ -1,11 +1,13 @@
 import { describe, expect, test } from 'vitest';
 
+import { createConversationStoreFromPetChatHistoryStore } from './conversation-history-store-adapter';
 import { createMemoryConversationStore } from './conversation-memory-store';
 import {
 	CHAT_DATABASE_SCHEMA_VERSION,
 	getChatDatabaseMigrationStatements,
 } from './conversation-sqlite-schema';
 import type { ConversationStore } from './conversation-store';
+import { createMemoryPetChatHistoryStore } from './pet-chat-history-store';
 
 type ConversationStoreFactory = () => ConversationStore;
 
@@ -234,6 +236,9 @@ export function runConversationStoreContractTests(
 
 describe('conversation store contracts', () => {
 	runConversationStoreContractTests('memory conversation store', () => createMemoryConversationStore());
+	runConversationStoreContractTests('localStorage history adapter conversation store', () => (
+		createConversationStoreFromPetChatHistoryStore(createMemoryPetChatHistoryStore())
+	));
 
 	test('declares the initial SQLite schema used by the future native store', () => {
 		const migrationSql = getChatDatabaseMigrationStatements().join('\n');

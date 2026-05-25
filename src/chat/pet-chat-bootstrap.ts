@@ -13,6 +13,8 @@ import {
 	type PetChatResponderFactory,
 	type PetChatRouteCapability,
 } from "./pet-chat-app";
+import { createConversationTauriSqliteStore } from "./conversation-tauri-sqlite-store";
+import type { ConversationStore } from "./conversation-store";
 import {
 	createStoragePetChatHistoryStore,
 	type PetChatHistoryStore,
@@ -29,6 +31,7 @@ export interface MountDefaultPetChatAppOptions {
 	aiSettingsStore?: AiSettingsStore;
 	onPetEmotionSuggested?: (event: AiPetEmotionSuggestedEvent) => void;
 	onPetActionSuggested?: (event: AiPetActionSuggestedEvent) => void;
+	conversationStore?: ConversationStore;
 	chatHistoryStore?: PetChatHistoryStore;
 	petPreferencesStorage?: Pick<Storage, "getItem">;
 }
@@ -57,6 +60,21 @@ function createDefaultChatHistoryStore(): PetChatHistoryStore | undefined {
 
 	try {
 		return createStoragePetChatHistoryStore(window.localStorage);
+	} catch {
+		return undefined;
+	}
+}
+
+async function createDefaultConversationStore(): Promise<ConversationStore | undefined> {
+	if (typeof window === "undefined" || !('__TAURI_INTERNALS__' in window)) {
+		return undefined;
+	}
+
+	try {
+		const store = createConversationTauriSqliteStore();
+		await store.listSessions({ limit: 1 });
+
+		return store;
 	} catch {
 		return undefined;
 	}
@@ -165,8 +183,10 @@ export async function mountDefaultPetChatApp(
 ): Promise<MountDefaultPetChatAppResult> {
 	const createResponder =
 		options.createResponder ?? createLazyDefaultPetChatAiResponder;
+	const conversationStore =
+		options.conversationStore ?? await createDefaultConversationStore();
 	const chatHistoryStore =
-		options.chatHistoryStore ?? createDefaultChatHistoryStore();
+		conversationStore ? options.chatHistoryStore : options.chatHistoryStore ?? createDefaultChatHistoryStore();
 	const aiSettingsStore = resolveDefaultAiSettingsStore(options);
 	const aiSettings = aiSettingsStore?.getSnapshot() ?? resolveDefaultAiSettingsSnapshot(options);
 	const activeConfiguration = aiSettingsStore
@@ -201,6 +221,7 @@ export async function mountDefaultPetChatApp(
 			companionIdentity,
 			onPetEmotionSuggested: options.onPetEmotionSuggested,
 			onPetActionSuggested: options.onPetActionSuggested,
+			conversationStore,
 			chatHistoryStore,
 		});
 
@@ -211,6 +232,7 @@ export async function mountDefaultPetChatApp(
 			companionIdentity,
 			onPetEmotionSuggested: options.onPetEmotionSuggested,
 			onPetActionSuggested: options.onPetActionSuggested,
+			conversationStore,
 			chatHistoryStore,
 		});
 

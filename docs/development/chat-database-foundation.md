@@ -226,6 +226,8 @@ CREATE INDEX idx_chat_messages_parent_id
 
 ## 波次 2：异步 ConversationStore 接入层
 
+状态：active，显式 `ConversationStore` 注入、async hydrate、领域写入队列、localStorage v1 adapter 与默认 Tauri SQLite store 探测已落地；流式写入仍是首个 delta 创建消息、后续 delta 更新消息内容的最小策略，后续可继续做时间窗口节流。
+
 目标：
 
 - 让聊天 UI 可以消费 Promise 型 store，而不是继续假设 `getSnapshot()` / `setSnapshot()` 是同步整包读写。
@@ -238,6 +240,16 @@ CREATE INDEX idx_chat_messages_parent_id
 - 将整包 `persistSessions()` 拆成领域操作，例如 `createSession`、`appendMessage`、`updateAssistantMessageContent`、`setCurrentMessage`、`renameSession`、`deleteSession`。
 - 对流式 `chat-text-delta` 做最小写入节流：UI 可即时更新内存文本，数据库按 message 创建、增量合并或 completion flush 的策略写入。
 - 定义 store 写入失败策略：持久化失败不阻断当前聊天，但 UI 应保留本轮内存状态，并可在后续产品可信度路线中提示用户。
+
+当前进展：
+
+- `mountPetChatApp` 已支持显式注入 Promise 型 `ConversationStore`，并可从 async store hydrate 会话、消息、当前分支与 active session。
+- 聊天 UI 仍保留内存状态驱动渲染，但新 store 路径下的会话创建、active session、重命名、删除、消息追加、消息内容更新和分支指针切换已拆成领域操作写入队列。
+- 写入队列按顺序提交，并把持久化失败视为可恢复错误；数据库临时失败不会清空当前输入、消息或流式回复。
+- 已增加迟到 hydrate 防护：用户已经在当前窗口产生本地会话变更后，async hydrate 不会覆盖当前内存聊天状态。
+- 已新增 `src/chat/conversation-history-store-adapter.ts`，将旧 `PetChatHistoryStore` 包装成 `ConversationStore`，用于波次 3 迁移 / fallback 过渡。
+- `mountDefaultPetChatApp` 已在 Tauri 环境优先探测默认 SQLite `ConversationStore`，不可用时继续回退到 renderer localStorage v1 store。
+- `src/chat/pet-chat-app.test.ts` 已补充 async conversation store hydrate 与持久化失败不阻断流式 UI 的测试。
 
 验收：
 
