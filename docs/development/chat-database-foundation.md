@@ -1,0 +1,285 @@
+# Chat Database Foundation Roadmap
+
+> 类型：development task plan
+> 创建日期：2026-05-25
+> 状态：active
+> 关联调研：`docs/navigation/2026-05-25-chat-app-database-storage-research.md`、`docs/navigation/2026-05-25-cherry-studio-research.md`
+> 关联长期文档：`docs/architecture/ai/ai-chat-runtime-events.done.md`、`docs/product/AI桌宠聊天产品说明.md`
+
+## 背景
+
+`z-pet` 当前聊天窗口已经具备基础会话列表、消息历史、分支对话结构、AI Gateway 接入和桌宠动作建议链路。当前历史由 `src/chat/pet-chat-history-store.ts` 保存为 `localStorage` JSON snapshot，适合第一阶段验证，但不适合作为长期对话底座。
+
+随着“把桌宠对话功能做扎实”的目标推进，聊天数据会从简单文本历史扩展到：
+
+- 更长会话历史；
+- 分支对话；
+- 消息块；
+- 搜索与分页；
+- provider / model / route 低敏 metadata；
+- tool-call / pet action event 记录；
+- 失败诊断摘要；
+- 未来的记忆摘要、附件 metadata 和知识库引用。
+
+这些能力需要事务、索引、迁移和可控查询边界。下一阶段应引入 SQLite，但不把 SQL 直接暴露给 UI，而是在应用层建立 `ChatRepository` / `ConversationStore` typed API。
+
+## 目标
+
+- 引入 SQLite 作为聊天域数据库。
+- 保留当前 `localStorage` v1 snapshot 的兼容读取与一次性迁移。
+- 建立 typed repository API，隔离 UI 与 SQL。
+- 保持 AI Gateway、凭据边界、桌宠 runtime 受控事件边界不被数据库改造打穿。
+- 为后续搜索、消息块、工具事件、记忆摘要和附件 metadata 留出 schema 扩展空间。
+
+## 非目标
+
+- 不把所有应用状态迁移到 SQLite。
+- 不把 API key、Authorization header、provider 原始响应、raw stream chunk、完整请求 / 响应 payload 写入数据库。
+- 不在聊天 UI 中暴露任意 SQL 查询能力。
+- 不在第一波实现知识库、向量检索、跨设备同步或多用户服务端数据库。
+- 不改变桌宠 runtime 只消费受控 `PetActionIntent` 的原则。
+- 不让 SQLite 成为素材原文件存储；附件和素材原文件仍应在 app data 文件系统中保存，数据库只保存 metadata 和引用。
+
+## 设计原则
+
+### Typed API 优先
+
+UI 和 AI 事件处理层只调用领域方法，例如：
+
+```ts
+type ConversationStore = {
+  listSessions(input: ListSessionsInput): Promise<SessionSummary[]>;
+  getSession(input: GetSessionInput): Promise<ConversationSession | undefined>;
+  createSession(input: CreateSessionInput): Promise<ConversationSession>;
+  renameSession(input: RenameSessionInput): Promise<void>;
+  deleteSession(input: DeleteSessionInput): Promise<void>;
+  appendMessage(input: AppendMessageInput): Promise<ConversationMessage>;
+  setCurrentMessage(input: SetCurrentMessageInput): Promise<void>;
+  searchMessages(input: SearchMessagesInput): Promise<MessageSearchResult[]>;
+};
+```
+
+底层可以使用 Tauri SQL plugin、Rust command 或后续 ORM，但这个选择不应泄漏到 UI。
+
+### 兼容迁移
+
+当前 `z-pet.chat-history.v1` 不能直接废弃。首次启用数据库时应：
+
+1. 检查 SQLite 是否已经完成 `localStorage` v1 migration；
+2. 若未完成，读取并 sanitize 现有 snapshot；
+3. 将 sessions / messages 写入 SQLite；
+4. 记录 migration marker；
+5. 保留旧 snapshot 一段时间作为回退来源，避免迁移失败导致用户历史丢失。
+
+迁移必须是 best-effort 且可恢复：迁移失败不应阻止用户继续聊天。
+
+### 数据最小化
+
+聊天数据库只保存产品需要的应用级数据：
+
+- 用户可见消息；
+- 会话标题、时间、当前分支指针；
+- 低敏 metadata，例如 provider id、model id、apiFormat、endpoint kind、脱敏错误 code；
+- 受控动作建议事件摘要；
+- 后续附件 / 引用 / 记忆摘要的本机引用。
+
+禁止保存：
+
+- API key / token；
+- Authorization header；
+- provider raw stream chunk；
+- provider 原始完整 JSON；
+- 完整请求 payload；
+- 本机敏感绝对路径；
+- 凭据文件路径；
+- 可分享套组不应携带的私密上下文。
+
+### 分层存储
+
+建议长期分层：
+
+| 数据类型 | 存储 |
+| --- | --- |
+| 聊天 sessions / messages / branches | SQLite |
+| message blocks / tool events / action events | SQLite |
+| 搜索索引 / 记忆摘要 metadata | SQLite |
+| 附件原文件 / 素材文件 | App data 文件系统 |
+| AI key / token | 现有 credential boundary |
+| 窗口偏好 / 轻量 UI 状态 | localStorage 或 Tauri Store |
+
+## 初始 schema 建议
+
+第一版 schema 应小而稳，不急着覆盖所有未来能力。
+
+建议表：
+
+```sql
+CREATE TABLE chat_sessions (
+  id TEXT PRIMARY KEY,
+  title TEXT NOT NULL,
+  suite_id TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  current_message_id TEXT,
+  archived_at TEXT
+);
+
+CREATE TABLE chat_messages (
+  id TEXT PRIMARY KEY,
+  session_id TEXT NOT NULL,
+  parent_id TEXT,
+  role TEXT NOT NULL,
+  content TEXT NOT NULL,
+  include_in_ai_history INTEGER NOT NULL,
+  created_at TEXT NOT NULL,
+  provider_id TEXT,
+  model_id TEXT,
+  api_format TEXT,
+  error_code TEXT,
+  FOREIGN KEY(session_id) REFERENCES chat_sessions(id) ON DELETE CASCADE
+);
+
+CREATE INDEX idx_chat_sessions_updated_at
+  ON chat_sessions(updated_at);
+
+CREATE INDEX idx_chat_messages_session_created_at
+  ON chat_messages(session_id, created_at);
+
+CREATE INDEX idx_chat_messages_parent_id
+  ON chat_messages(parent_id);
+```
+
+后续可按能力增加：
+
+- `chat_message_blocks`：reasoning、text、code、tool result、citation 等块；
+- `chat_action_events`：受控 `PetActionIntent` 建议与执行结果摘要；
+- `chat_attachments`：附件 metadata 与 app data 引用；
+- `chat_memory_summaries`：用户可控的长期记忆摘要；
+- FTS 虚拟表或等价搜索索引。
+
+## 波次 0：方案入轨与边界固定
+
+状态：active。
+
+目标：
+
+- 将聊天数据库路线纳入 development。
+- 明确 SQLite 是聊天域底座，不替代凭据、素材文件和轻量配置。
+- 明确 UI 只通过 typed repository API 访问数据库。
+
+验收：
+
+- 本文档进入 `docs/development/README.md` Active 列表。
+- 调研文档进入 `docs/navigation/README.md` 当前报告列表。
+
+完成后回填：
+
+- 暂不更新 architecture；等 repository 与迁移代码落地后同步长期文档。
+
+## 波次 1：SQLite 技术底座与迁移框架
+
+目标：
+
+- 引入 SQLite 运行时能力。
+- 建立数据库初始化、migration version、schema migration 测试。
+- 建立 `ConversationStore` 接口与 memory / sqlite 两种实现轮廓。
+
+建议改动：
+
+- 评估并选择 Tauri SQL plugin 或 Rust-side SQLite command 边界。
+- 新增 `src/chat/conversation-store.ts` 定义 typed API。
+- 新增 `src/chat/conversation-memory-store.ts` 保持单测快速、无 native 依赖。
+- 新增 SQLite 实现模块，内部隐藏 SQL。
+- 新增 schema migration 文件或等价 Rust / TS migration registry。
+
+验收：
+
+- 可以创建数据库并运行 schema migration。
+- memory store 与 sqlite store 通过同一组 contract tests。
+- 不改变现有聊天 UI 行为。
+- `npm test` 通过；涉及 Tauri native 能力时补充可运行的最小集成验证。
+
+完成后回填：
+
+- `docs/architecture/overview.md` 增加聊天数据库代码落点。
+
+## 波次 2：localStorage v1 兼容迁移
+
+目标：
+
+- 将现有 `z-pet.chat-history.v1` snapshot 迁移到 SQLite。
+- 保持迁移失败时用户仍可继续聊天。
+- 避免重复迁移或重复写入。
+
+建议改动：
+
+- 复用 `sanitizePetChatHistorySnapshot` 作为迁移输入清洗。
+- 设计 migration marker，例如 `chat_history_v1_imported_at`。
+- 按 session / message 写入 SQLite，并保留 `parentId` / `currentMessageId`。
+- 迁移后先不删除旧 localStorage key，等后续版本确认稳定后再考虑清理。
+
+验收：
+
+- 空历史、损坏 JSON、旧字段 `text`、无效 parent、超过上限历史都能安全处理。
+- 已迁移数据库再次启动不会重复导入。
+- 迁移失败不会阻断聊天窗口挂载。
+
+完成后回填：
+
+- `docs/architecture/ai/ai-chat-runtime-events.done.md` 更新 Chat History Persistence 的当前事实。
+
+## 波次 3：聊天 UI 切到 ConversationStore
+
+目标：
+
+- 聊天 UI 不再直接依赖完整 JSON snapshot。
+- 会话列表、当前会话、追加消息、删除会话、重命名、分支切换都通过 typed store 完成。
+
+建议改动：
+
+- 在 `src/chat/pet-chat-bootstrap.ts` 注入默认 conversation store。
+- 将 `PetChatHistoryStore` 兼容层保留为 migration / fallback adapter，而不是长期 UI 依赖。
+- 保持现有 `parentId` / `currentMessageId` 分支行为。
+
+验收：
+
+- 现有聊天 UI 行为不回退。
+- 分支编辑、assistant 重新生成、失败重试仍保留旧分支。
+- 会话列表在较多历史下不需要加载所有消息正文。
+- 相关 chat tests 通过。
+
+完成后回填：
+
+- 更新 `docs/design/chat-window-ui-design.md` 中关于聊天历史 schema 非目标或引用说明。
+
+## 波次 4：搜索、诊断与后续扩展钩子
+
+目标：
+
+- 利用数据库补齐成熟聊天应用的基础体验。
+- 为后续消息块、工具事件、附件 metadata 和记忆摘要留接口。
+
+建议改动：
+
+- 实现本地消息搜索，先基于 `LIKE` 或简单 FTS，后续再优化。
+- 扩展低敏错误 metadata 查询，服务产品可信度路线。
+- 增加 action event / tool event 表或先定义预留 migration。
+
+验收：
+
+- 用户可以按关键词搜索本机聊天历史。
+- 开发者可以从本机脱敏 metadata 判断常见 AI 失败原因。
+- 数据库 schema migration 可连续升级。
+
+完成后回填：
+
+- 如果搜索或诊断成为稳定产品能力，更新 product / architecture 对应文档。
+
+## 风险与注意事项
+
+- SQLite 引入 native 依赖后，测试要区分纯 TS contract tests 和 Tauri 集成验证。
+- 多窗口同时写入需要明确事务和刷新策略，避免 UI 看到旧 session summary。
+- 数据库路径必须在 app data 范围内，不能泄漏到可分享套组包。
+- 迁移过程中不能把旧 snapshot 中已被 sanitize 排除的数据重新写回。
+- 搜索索引后续可能涉及用户隐私，应提供清理数据库或删除会话的可靠路径。
+
