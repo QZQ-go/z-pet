@@ -481,61 +481,6 @@ function getSessionTitle(session: PetChatSession, activeSessionId: string): stri
   return firstUserMessage.text.length > 18 ? `${firstUserMessage.text.slice(0, 18)}…` : firstUserMessage.text;
 }
 
-function getSessionPreview(session: PetChatSession): string {
-  const latestMessage = session.messages[session.messages.length - 1];
-  if (!latestMessage) {
-    return '还没有消息';
-  }
-
-  const speaker = latestMessage.role === 'user' ? '你' : '宠';
-  const text = latestMessage.text.length > 24 ? `${latestMessage.text.slice(0, 24)}…` : latestMessage.text;
-  return `${speaker}：${text}`;
-}
-
-function getSessionPreviewParts(session: PetChatSession): { speaker: string; text: string } {
-  const latestMessage = session.messages[session.messages.length - 1];
-  if (!latestMessage) {
-    return { speaker: '新', text: '还没有消息' };
-  }
-
-  return {
-    speaker: latestMessage.role === 'user' ? '你' : '宠',
-    text: latestMessage.text.length > 28 ? `${latestMessage.text.slice(0, 28)}…` : latestMessage.text,
-  };
-}
-
-function padTwoDigits(value: number): string {
-  return String(value).padStart(2, '0');
-}
-
-function isSameLocalDate(left: Date, right: Date): boolean {
-  return left.getFullYear() === right.getFullYear()
-    && left.getMonth() === right.getMonth()
-    && left.getDate() === right.getDate();
-}
-
-function formatSessionUpdatedAt(updatedAt: number, nowTimestamp = Date.now()): string {
-  const updatedDate = new Date(updatedAt);
-  const now = new Date(nowTimestamp);
-
-  if (isSameLocalDate(updatedDate, now)) {
-    return `${padTwoDigits(updatedDate.getHours())}:${padTwoDigits(updatedDate.getMinutes())}`;
-  }
-
-  const yesterday = new Date(now);
-  yesterday.setDate(now.getDate() - 1);
-
-  if (isSameLocalDate(updatedDate, yesterday)) {
-    return '昨天';
-  }
-
-  if (updatedDate.getFullYear() === now.getFullYear()) {
-    return `${updatedDate.getMonth() + 1}月${updatedDate.getDate()}日`;
-  }
-
-  return `${updatedDate.getFullYear()}/${updatedDate.getMonth() + 1}/${updatedDate.getDate()}`;
-}
-
 function normalizeSessionSearch(value: string): string {
 	return value.trim().toLocaleLowerCase();
 }
@@ -543,7 +488,6 @@ function normalizeSessionSearch(value: string): string {
 function getSessionSearchText(session: PetChatSession, activeSessionId: string): string {
 	return [
 		getSessionTitle(session, activeSessionId),
-		getSessionPreview(session),
 		...session.messages.map((message) => message.text),
 	]
 		.join('\n')
@@ -554,35 +498,21 @@ function renderSessionRow(
 	session: PetChatSession,
 	activeSessionId: string,
 	openMenuSessionId: string | undefined,
-	isManagementDisabled: boolean,
 ): string {
 	const title = getSessionTitle(session, activeSessionId);
 	const isActive = session.id === activeSessionId;
 	const isMenuOpen = session.id === openMenuSessionId;
 	const escapedSessionId = escapeHtml(session.id);
 	const menuId = `pet-chat-session-menu-${escapedSessionId}`;
-	const preview = getSessionPreviewParts(session);
-	const updatedAtIso = escapeHtml(toPersistedDate(session.updatedAt));
-	const updatedAtLabel = formatSessionUpdatedAt(session.updatedAt);
 
 	return `
 		<div class="pet-chat-history__item" data-chat-session-item data-chat-session-active="${isActive ? 'true' : 'false'}">
-			<button class="pet-chat-history__row" data-chat-session-row data-chat-session-id="${escapedSessionId}" type="button"${isActive ? ' aria-current="page"' : ''}>
+			<button class="pet-chat-history__row" data-chat-session-row data-chat-session-id="${escapedSessionId}" type="button" aria-haspopup="menu" aria-expanded="${isMenuOpen ? 'true' : 'false'}" aria-controls="${menuId}"${isActive ? ' aria-current="page"' : ''}>
 				<span class="pet-chat-history__row-copy">
-					<span class="pet-chat-history__row-heading">
-						<strong>${escapeHtml(title)}</strong>
-						<span class="pet-chat-history__row-side">
-							<time datetime="${updatedAtIso}">${escapeHtml(updatedAtLabel)}</time>
-						</span>
-					</span>
-					<span class="pet-chat-history__row-preview">
-						<span class="pet-chat-history__row-speaker">${escapeHtml(preview.speaker)}</span>
-						<small>${escapeHtml(preview.text)}</small>
-					</span>
+					<strong>${escapeHtml(title)}</strong>
 				</span>
 			</button>
 			<div class="pet-chat-history__menu-wrap">
-				<button class="pet-chat-history__menu-trigger" data-chat-session-menu-trigger data-chat-session-id="${escapedSessionId}" type="button" aria-label="管理 ${escapeHtml(title)}" aria-haspopup="menu" aria-expanded="${isMenuOpen ? 'true' : 'false'}" aria-controls="${menuId}"${isManagementDisabled ? ' disabled' : ''}>⋯</button>
 				<div id="${menuId}" class="pet-chat-history__menu pet-context-menu" role="menu"${isMenuOpen ? '' : ' hidden'}>
 					<div class="pet-context-menu__group">
 						<button class="pet-context-menu__action" data-chat-session-rename data-chat-session-id="${escapedSessionId}" type="button" role="menuitem">重命名</button>
@@ -914,7 +844,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
               </div>
             </div>
             <nav class="pet-chat-history__list" data-chat-session-list aria-label="最近会话">
-              ${visibleSessions.length > 0 ? visibleSessions.map((session) => renderSessionRow(session, activeSessionId, openMenuSessionId, Boolean(thinkingSessionId))).join('') : `<p class="pet-chat-history__empty" data-chat-session-empty>${sessionSearchQuery ? '没有找到匹配的会话。' : '还没有更多会话。'}</p>`}
+              ${visibleSessions.length > 0 ? visibleSessions.map((session) => renderSessionRow(session, activeSessionId, openMenuSessionId)).join('') : `<p class="pet-chat-history__empty" data-chat-session-empty>${sessionSearchQuery ? '没有找到匹配的会话。' : '还没有更多会话。'}</p>`}
             </nav>
             <p class="pet-chat-history__summary" data-chat-history-summary>${visibleSessions.length} / ${orderedSessions.length} 段对话</p>
           </section>
@@ -1119,20 +1049,6 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 			render();
 		});
 
-		root.querySelectorAll<HTMLButtonElement>('[data-chat-session-menu-trigger]').forEach((trigger) => {
-			trigger.addEventListener('click', () => {
-				const sessionId = trigger.dataset.chatSessionId;
-				if (!sessionId || thinkingSessionId) {
-					return;
-				}
-
-				openMenuSessionId = openMenuSessionId === sessionId ? undefined : sessionId;
-				renameSessionId = undefined;
-				deleteSessionId = undefined;
-				render();
-			});
-		});
-
 		root.querySelectorAll<HTMLButtonElement>('[data-chat-session-rename]').forEach((button) => {
 			button.addEventListener('click', () => {
 				const sessionId = button.dataset.chatSessionId;
@@ -1152,6 +1068,19 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 		});
 
 		root.querySelectorAll<HTMLButtonElement>('[data-chat-session-row]').forEach((row) => {
+			row.addEventListener('contextmenu', (event) => {
+				event.preventDefault();
+				const sessionId = row.dataset.chatSessionId;
+				if (!sessionId || thinkingSessionId) {
+					return;
+				}
+
+				openMenuSessionId = sessionId;
+				renameSessionId = undefined;
+				deleteSessionId = undefined;
+				render();
+			});
+
 			row.addEventListener('click', () => {
         const sessionId = row.dataset.chatSessionId;
         if (!sessionId || sessionId === activeSessionId) {

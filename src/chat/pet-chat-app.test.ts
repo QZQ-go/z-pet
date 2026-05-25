@@ -16,6 +16,19 @@ async function* streamEvents(
 	}
 }
 
+function openSessionContextMenu(root: HTMLElement, sessionId: string): MouseEvent {
+	const row = root.querySelector<HTMLButtonElement>(
+		`[data-chat-session-row][data-chat-session-id="${sessionId}"]`,
+	);
+	if (!row) {
+		throw new Error(`Expected session row ${sessionId} to mount`);
+	}
+
+	const event = new MouseEvent("contextmenu", { bubbles: true, cancelable: true });
+	row.dispatchEvent(event);
+	return event;
+}
+
 describe("pet-chat-app", () => {
 	beforeEach(() => {
 		vi.useFakeTimers();
@@ -239,6 +252,9 @@ describe("pet-chat-app", () => {
 		expect(sessionRows[0]?.getAttribute("aria-current")).toBe("page");
 		expect(sessionRows[0]?.textContent).toContain("当前会话");
 		expect(sessionRows[0]?.textContent).not.toContain("条消息");
+		expect(sessionRows[0]?.textContent).not.toContain("还没有消息");
+		expect(sessionRows[0]?.textContent).not.toContain("⋯");
+		expect(root.querySelector("[data-chat-session-menu-trigger]")).toBeNull();
 		expect(root.querySelector("[data-chat-history-summary]")?.textContent).toContain(
 			"1 / 1 段对话",
 		);
@@ -630,6 +646,48 @@ describe("pet-chat-app", () => {
 		expect(snapshot.sessions[0]?.currentMessageId).toBe("message-2");
 	});
 
+	it("opens conversation management from the row context menu", () => {
+		const root = document.createElement("div");
+		const chatHistoryStore = createMemoryPetChatHistoryStore({
+			schemaVersion: 1,
+			activeSessionId: "session-1",
+			sessions: [
+				{
+					id: "session-1",
+					title: "工作搭子",
+					createdAt: "2026-04-30T10:00:00.000Z",
+					updatedAt: "2026-04-30T10:01:00.000Z",
+					currentMessageId: "message-1",
+					messages: [
+						{
+							id: "message-1",
+							role: "user",
+							content: "今天一起工作吗？",
+							createdAt: "2026-04-30T10:00:00.000Z",
+							includeInAiHistory: true,
+						},
+					],
+				},
+			],
+		});
+
+		mountPetChatApp(root, { chatHistoryStore });
+
+		expect(root.querySelector("[data-chat-session-rename]")).not.toBeNull();
+		expect(root.querySelector(".pet-chat-history__menu")?.hasAttribute("hidden")).toBe(true);
+		const event = openSessionContextMenu(root, "session-1");
+
+		expect(event.defaultPrevented).toBe(true);
+		expect(root.querySelector("[data-chat-session-rename]")).not.toBeNull();
+		expect(root.querySelector("[data-chat-session-delete]")).not.toBeNull();
+		expect(root.querySelector(".pet-chat-history__menu")?.hasAttribute("hidden")).toBe(false);
+		expect(
+			root
+				.querySelector('[data-chat-session-row][data-chat-session-id="session-1"]')
+				?.getAttribute("aria-expanded"),
+		).toBe("true");
+	});
+
 	it("renames a conversation title without changing its messages", () => {
 		const root = document.createElement("div");
 		const chatHistoryStore = createMemoryPetChatHistoryStore({
@@ -669,11 +727,7 @@ describe("pet-chat-app", () => {
 			"工作搭子",
 		);
 
-		root
-			.querySelector<HTMLButtonElement>(
-				'[data-chat-session-menu-trigger][data-chat-session-id="session-1"]',
-			)
-			?.click();
+		openSessionContextMenu(root, "session-1");
 		root.querySelector<HTMLButtonElement>("[data-chat-session-rename]")?.click();
 
 		const input = root.querySelector<HTMLInputElement>("[data-chat-rename-input]");
@@ -757,11 +811,7 @@ describe("pet-chat-app", () => {
 
 		mountPetChatApp(root, { chatHistoryStore });
 
-		root
-			.querySelector<HTMLButtonElement>(
-				'[data-chat-session-menu-trigger][data-chat-session-id="session-1"]',
-			)
-			?.click();
+		openSessionContextMenu(root, "session-1");
 		root.querySelector<HTMLButtonElement>("[data-chat-session-delete]")?.click();
 		expect(root.querySelector("[data-chat-delete-dialog]")?.textContent).toContain(
 			"第一段对话",
@@ -846,11 +896,7 @@ describe("pet-chat-app", () => {
 		input.value = "这条草稿还没发";
 		input.dispatchEvent(new Event("input", { bubbles: true }));
 
-		root
-			.querySelector<HTMLButtonElement>(
-				'[data-chat-session-menu-trigger][data-chat-session-id="session-2"]',
-			)
-			?.click();
+		openSessionContextMenu(root, "session-2");
 		root
 			.querySelector<HTMLButtonElement>(
 				'[data-chat-session-delete][data-chat-session-id="session-2"]',
@@ -907,11 +953,7 @@ describe("pet-chat-app", () => {
 
 		mountPetChatApp(root, { chatHistoryStore });
 
-		root
-			.querySelector<HTMLButtonElement>(
-				'[data-chat-session-menu-trigger][data-chat-session-id="session-1"]',
-			)
-			?.click();
+		openSessionContextMenu(root, "session-1");
 		root.querySelector<HTMLButtonElement>("[data-chat-session-delete]")?.click();
 		root.querySelector<HTMLButtonElement>("[data-chat-delete-confirm]")?.click();
 
@@ -963,11 +1005,7 @@ describe("pet-chat-app", () => {
 
 		mountPetChatApp(root, { chatHistoryStore });
 
-		root
-			.querySelector<HTMLButtonElement>(
-				'[data-chat-session-menu-trigger][data-chat-session-id="session-1"]',
-			)
-			?.click();
+		openSessionContextMenu(root, "session-1");
 		root.querySelector<HTMLButtonElement>("[data-chat-session-rename]")?.click();
 
 		const input = root.querySelector<HTMLInputElement>("[data-chat-rename-input]");
@@ -985,11 +1023,7 @@ describe("pet-chat-app", () => {
 			'<img src="x" onerror="alert(1)">',
 		);
 
-		root
-			.querySelector<HTMLButtonElement>(
-				'[data-chat-session-menu-trigger][data-chat-session-id="session-1"]',
-			)
-			?.click();
+		openSessionContextMenu(root, "session-1");
 		root.querySelector<HTMLButtonElement>("[data-chat-session-delete]")?.click();
 
 		expect(root.querySelector("[data-chat-delete-dialog]")?.textContent).toContain(
