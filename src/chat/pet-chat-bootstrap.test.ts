@@ -329,9 +329,11 @@ describe('pet chat bootstrap', () => {
 
       await mountDefaultPetChatApp(secondRoot, { createResponder });
 
-      expect(secondRoot.querySelector('[data-chat-history-panel]')?.textContent).toContain('这次会被保存吗？');
-      expect(secondRoot.querySelector('[data-chat-messages]')?.textContent).toContain('这次会被保存吗？');
-      expect(secondRoot.querySelector('[data-chat-messages]')?.textContent).toContain('我听到啦。等接上模型后，我就能更认真地陪你聊天了。');
+      await vi.waitFor(() => {
+        expect(secondRoot.querySelector('[data-chat-history-panel]')?.textContent).toContain('这次会被保存吗？');
+        expect(secondRoot.querySelector('[data-chat-messages]')?.textContent).toContain('这次会被保存吗？');
+        expect(secondRoot.querySelector('[data-chat-messages]')?.textContent).toContain('我听到啦。等接上模型后，我就能更认真地陪你聊天了。');
+      });
     } finally {
       vi.unstubAllGlobals();
       vi.useRealTimers();

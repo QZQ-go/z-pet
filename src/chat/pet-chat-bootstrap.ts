@@ -13,6 +13,7 @@ import {
 	type PetChatResponderFactory,
 	type PetChatRouteCapability,
 } from "./pet-chat-app";
+import { createConversationStoreFromPetChatHistoryStore } from "./conversation-history-store-adapter";
 import { createConversationTauriSqliteStore } from "./conversation-tauri-sqlite-store";
 import type { ConversationStore } from "./conversation-store";
 import {
@@ -78,6 +79,14 @@ async function createDefaultConversationStore(): Promise<ConversationStore | und
 	} catch {
 		return undefined;
 	}
+}
+
+function createFallbackConversationStore(
+	chatHistoryStore: PetChatHistoryStore | undefined,
+): ConversationStore | undefined {
+	return chatHistoryStore
+		? createConversationStoreFromPetChatHistoryStore(chatHistoryStore)
+		: undefined;
 }
 
 function resolveDefaultAiSettingsSnapshot(options: MountDefaultPetChatAppOptions) {
@@ -183,10 +192,11 @@ export async function mountDefaultPetChatApp(
 ): Promise<MountDefaultPetChatAppResult> {
 	const createResponder =
 		options.createResponder ?? createLazyDefaultPetChatAiResponder;
+	const fallbackChatHistoryStore = options.chatHistoryStore ?? createDefaultChatHistoryStore();
 	const conversationStore =
-		options.conversationStore ?? await createDefaultConversationStore();
-	const chatHistoryStore =
-		conversationStore ? options.chatHistoryStore : options.chatHistoryStore ?? createDefaultChatHistoryStore();
+		options.conversationStore
+		?? await createDefaultConversationStore()
+		?? createFallbackConversationStore(fallbackChatHistoryStore);
 	const aiSettingsStore = resolveDefaultAiSettingsStore(options);
 	const aiSettings = aiSettingsStore?.getSnapshot() ?? resolveDefaultAiSettingsSnapshot(options);
 	const activeConfiguration = aiSettingsStore
@@ -222,7 +232,6 @@ export async function mountDefaultPetChatApp(
 			onPetEmotionSuggested: options.onPetEmotionSuggested,
 			onPetActionSuggested: options.onPetActionSuggested,
 			conversationStore,
-			chatHistoryStore,
 		});
 
 		return { mode: "ai" };
@@ -233,7 +242,6 @@ export async function mountDefaultPetChatApp(
 			onPetEmotionSuggested: options.onPetEmotionSuggested,
 			onPetActionSuggested: options.onPetActionSuggested,
 			conversationStore,
-			chatHistoryStore,
 		});
 
 		return { mode: "mock" };

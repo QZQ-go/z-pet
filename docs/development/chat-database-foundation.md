@@ -226,7 +226,7 @@ CREATE INDEX idx_chat_messages_parent_id
 
 ## 波次 2：异步 ConversationStore 接入层
 
-状态：active，显式 `ConversationStore` 注入、async hydrate、领域写入队列、localStorage v1 adapter 与默认 Tauri SQLite store 探测已落地；流式写入仍是首个 delta 创建消息、后续 delta 更新消息内容的最小策略，后续可继续做时间窗口节流。
+状态：done for current scope。`mountPetChatApp` 内部已统一到 `ConversationStore` typed API；显式 `ConversationStore` 注入、async hydrate、领域写入队列、localStorage v1 adapter 与默认 Tauri SQLite store 探测已落地。流式写入采用首个 delta 创建消息、后续 delta 更新消息内容的最小策略，后续若需要更高写入频率控制，可在波次 4/5 增加时间窗口节流。
 
 目标：
 
@@ -244,19 +244,19 @@ CREATE INDEX idx_chat_messages_parent_id
 当前进展：
 
 - `mountPetChatApp` 已支持显式注入 Promise 型 `ConversationStore`，并可从 async store hydrate 会话、消息、当前分支与 active session。
-- 聊天 UI 仍保留内存状态驱动渲染，但新 store 路径下的会话创建、active session、重命名、删除、消息追加、消息内容更新和分支指针切换已拆成领域操作写入队列。
+- 聊天 UI 仍保留内存状态驱动渲染，但会话创建、active session、重命名、删除、消息追加、消息内容更新和分支指针切换已统一拆成 `ConversationStore` 领域操作写入队列；旧 `PetChatHistoryStore` 只保留在 bootstrap / adapter 边界，不再出现在 `mountPetChatApp` 公共接口或 UI 内部同步整包读写分支。
 - 写入队列按顺序提交，并把持久化失败视为可恢复错误；数据库临时失败不会清空当前输入、消息或流式回复。
-- 已增加迟到 hydrate 防护：用户已经在当前窗口产生本地会话变更后，async hydrate 不会覆盖当前内存聊天状态。
+- 已增加可测试的 history load 状态与迟到 hydrate 防护：聊天窗口可观察 pending / success / recoverable failure，且用户已经在当前窗口产生本地会话变更后，async hydrate 不会覆盖当前内存聊天状态。
 - 已新增 `src/chat/conversation-history-store-adapter.ts`，将旧 `PetChatHistoryStore` 包装成 `ConversationStore`，用于波次 3 迁移 / fallback 过渡。
-- `mountDefaultPetChatApp` 已在 Tauri 环境优先探测默认 SQLite `ConversationStore`，不可用时继续回退到 renderer localStorage v1 store。
-- `src/chat/pet-chat-app.test.ts` 已补充 async conversation store hydrate 与持久化失败不阻断流式 UI 的测试。
+- `mountDefaultPetChatApp` 已在 Tauri 环境优先探测默认 SQLite `ConversationStore`，不可用时将 renderer localStorage v1 store 包装成 `ConversationStore` adapter 注入 UI；旧 snapshot store 只作为兼容底层保留。
+- `src/chat/pet-chat-app.test.ts` 已补充 async conversation store hydrate pending / ready / failed、旧 localStorage adapter 异步恢复、模拟会话领域写入、流式 delta append/update 策略与持久化失败不阻断流式 UI 的测试；`src/chat/pet-chat-bootstrap.test.ts` 已覆盖 localStorage fallback 经 adapter remount 恢复历史。
 
 验收：
 
-- 聊天窗口加载历史时有可测试的 pending / success / recoverable failure 路径。
-- 发送、流式回复、失败消息、分支切换、重命名和删除不再依赖同步整包 snapshot API。
-- memory store contract tests 覆盖异步 API 与流式写入策略。
-- 当前 `localStorage` store 可通过 adapter 暂时继续工作，UI 行为不回退。
+- 聊天窗口加载历史时有可测试的 pending / success / recoverable failure 路径。（已完成）
+- 发送、流式回复、失败消息、分支切换、重命名和删除不再依赖同步整包 snapshot API。（已完成）
+- memory store contract tests 覆盖异步 API 与流式写入策略。（已完成；UI 级测试覆盖流式写入策略）
+- 当前 `localStorage` store 可通过 adapter 暂时继续工作，UI 行为不回退。（已完成）
 
 完成后回填：
 
