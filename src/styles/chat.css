@@ -259,26 +259,16 @@
 .pet-chat-history__header {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
+  min-height: 18px;
+  padding: 0 8px;
 }
 
-.pet-chat-history__eyebrow,
 .pet-chat-history__title {
   margin: 0;
-}
-
-.pet-chat-history__eyebrow {
-  color: var(--pet-console-subtle);
-  font-size: 11px;
+  color: var(--pet-console-muted);
+  font-size: 12px;
+  line-height: 1.33;
   font-weight: 600;
-  letter-spacing: 0;
-}
-
-.pet-chat-history__title {
-  font-family: "SF Pro Display", "SF Pro Icons", "Helvetica Neue", Helvetica, Arial, sans-serif;
-  font-size: 24px;
-  line-height: 1.12;
   letter-spacing: 0;
 }
 

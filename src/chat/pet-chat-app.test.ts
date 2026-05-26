@@ -267,6 +267,7 @@ describe("pet-chat-app", () => {
 
 		expect(historyPanel).not.toBeNull();
 		expect(historyPanel?.textContent).toContain("聊天记录");
+		expect(historyPanel?.textContent).not.toContain("HISTORY");
 		expect(root.querySelector("[data-chat-sidebar-brand]")?.textContent).toContain("z-pet");
 		expect(root.querySelector("[data-chat-sidebar-actions]")?.textContent).toContain("新建对话");
 		expect(newSession?.getAttribute("aria-label")).toBe("新建对话");

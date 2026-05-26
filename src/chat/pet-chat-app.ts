@@ -857,10 +857,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
           </div>
           <section class="pet-chat-history__section" data-chat-history-section aria-label="历史对话">
             <div class="pet-chat-history__header">
-              <div>
-                <p class="pet-chat-history__eyebrow">HISTORY</p>
-                <h2 class="pet-chat-history__title">聊天记录</h2>
-              </div>
+              <h2 class="pet-chat-history__title">聊天记录</h2>
             </div>
             <nav class="pet-chat-history__list" data-chat-session-list aria-label="最近会话">
               ${visibleSessions.length > 0 ? visibleSessions.map((session) => renderSessionRow(session, activeSessionId, openMenuSessionId)).join('') : `<p class="pet-chat-history__empty" data-chat-session-empty>${sessionSearchQuery ? '没有找到匹配的会话。' : '还没有更多会话。'}</p>`}

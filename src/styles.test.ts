@@ -664,6 +664,19 @@ function getAnimationDurationMs(animationPattern: RegExp): number {
       /flex-direction:\s*column;/,
       /min-height:\s*0;/,
     ]);
+    expectRuleContains('.pet-chat-history__header', [
+      /display:\s*flex;/,
+      /align-items:\s*center;/,
+      /min-height:\s*18px;/,
+      /padding:\s*0\s+8px;/,
+    ]);
+    expectNoRule('.pet-chat-history__eyebrow');
+    expectRuleContains('.pet-chat-history__title', [
+      /color:\s*var\(--pet-console-muted\);/,
+      /font-size:\s*12px;/,
+      /line-height:\s*1\.33;/,
+      /font-weight:\s*600;/,
+    ]);
     expectRuleContains('.pet-chat-shell[data-chat-sidebar-collapsed="true"] .pet-chat-sidebar__action-label,\n.pet-chat-shell[data-chat-sidebar-collapsed="true"] .pet-chat-history__section,\n.pet-chat-shell[data-chat-sidebar-collapsed="true"] .pet-chat-history__search', [
       /display:\s*none;/,
     ]);
