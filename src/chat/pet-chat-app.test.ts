@@ -16,7 +16,7 @@ async function* streamEvents(
 	}
 }
 
-function openSessionContextMenu(root: HTMLElement, sessionId: string): MouseEvent {
+function openSessionContextMenu(root: HTMLElement, sessionId: string, init: MouseEventInit = {}): MouseEvent {
 	const row = root.querySelector<HTMLButtonElement>(
 		`[data-chat-session-row][data-chat-session-id="${sessionId}"]`,
 	);
@@ -24,9 +24,34 @@ function openSessionContextMenu(root: HTMLElement, sessionId: string): MouseEven
 		throw new Error(`Expected session row ${sessionId} to mount`);
 	}
 
-	const event = new MouseEvent("contextmenu", { bubbles: true, cancelable: true });
+	const event = new MouseEvent("contextmenu", { bubbles: true, cancelable: true, ...init });
 	row.dispatchEvent(event);
 	return event;
+}
+
+function createSingleConversationHistoryStore() {
+	return createMemoryPetChatHistoryStore({
+		schemaVersion: 1,
+		activeSessionId: "session-1",
+		sessions: [
+			{
+				id: "session-1",
+				title: "工作搭子",
+				createdAt: "2026-04-30T10:00:00.000Z",
+				updatedAt: "2026-04-30T10:01:00.000Z",
+				currentMessageId: "message-1",
+				messages: [
+					{
+						id: "message-1",
+						role: "user",
+						content: "今天一起工作吗？",
+						createdAt: "2026-04-30T10:00:00.000Z",
+						includeInAiHistory: true,
+					},
+				],
+			},
+		],
+	});
 }
 
 describe("pet-chat-app", () => {
@@ -648,44 +673,111 @@ describe("pet-chat-app", () => {
 
 	it("opens conversation management from the row context menu", () => {
 		const root = document.createElement("div");
-		const chatHistoryStore = createMemoryPetChatHistoryStore({
-			schemaVersion: 1,
-			activeSessionId: "session-1",
-			sessions: [
-				{
-					id: "session-1",
-					title: "工作搭子",
-					createdAt: "2026-04-30T10:00:00.000Z",
-					updatedAt: "2026-04-30T10:01:00.000Z",
-					currentMessageId: "message-1",
-					messages: [
-						{
-							id: "message-1",
-							role: "user",
-							content: "今天一起工作吗？",
-							createdAt: "2026-04-30T10:00:00.000Z",
-							includeInAiHistory: true,
-						},
-					],
-				},
-			],
-		});
+		const chatHistoryStore = createSingleConversationHistoryStore();
 
 		mountPetChatApp(root, { chatHistoryStore });
 
-		expect(root.querySelector("[data-chat-session-rename]")).not.toBeNull();
-		expect(root.querySelector(".pet-chat-history__menu")?.hasAttribute("hidden")).toBe(true);
-		const event = openSessionContextMenu(root, "session-1");
+		expect(root.querySelector("[data-chat-session-rename]")).toBeNull();
+		expect(root.querySelector(".pet-chat-history__menu")).toBeNull();
+		const event = openSessionContextMenu(root, "session-1", {
+			clientX: 244,
+			clientY: 128,
+		});
+		const menu = root.querySelector<HTMLElement>(".pet-chat-history__menu");
 
 		expect(event.defaultPrevented).toBe(true);
 		expect(root.querySelector("[data-chat-session-rename]")).not.toBeNull();
 		expect(root.querySelector("[data-chat-session-delete]")).not.toBeNull();
-		expect(root.querySelector(".pet-chat-history__menu")?.hasAttribute("hidden")).toBe(false);
+		expect(menu?.hasAttribute("hidden")).toBe(false);
+		expect(menu?.closest("[data-chat-session-item]")).toBeNull();
+		expect(menu?.closest(".pet-chat-shell")).not.toBeNull();
+		expect(menu?.style.getPropertyValue("--pet-chat-history-menu-x")).toBe("244px");
+		expect(menu?.style.getPropertyValue("--pet-chat-history-menu-y")).toBe("128px");
 		expect(
 			root
 				.querySelector('[data-chat-session-row][data-chat-session-id="session-1"]')
 				?.getAttribute("aria-expanded"),
 		).toBe("true");
+	});
+
+	it("dismisses the row context menu on outside click, wheel, or Escape", () => {
+		const outsideDismissCases = [
+			{
+				name: "outside mousedown",
+				dismiss: (root: HTMLElement) => {
+					root
+						.querySelector<HTMLElement>("[data-chat-workspace]")
+						?.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+				},
+			},
+			{
+				name: "outside click",
+				dismiss: (root: HTMLElement) => {
+					root
+						.querySelector<HTMLElement>("[data-chat-workspace]")
+						?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+				},
+			},
+			{
+				name: "wheel",
+				dismiss: (root: HTMLElement) => {
+					root
+						.querySelector<HTMLElement>(".pet-chat-shell")
+						?.dispatchEvent(new WheelEvent("wheel", { bubbles: true }));
+				},
+			},
+			{
+				name: "Escape",
+				dismiss: (root: HTMLElement) => {
+					root
+						.querySelector<HTMLElement>(".pet-chat-shell")
+						?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+				},
+			},
+		];
+
+		for (const dismissCase of outsideDismissCases) {
+			const root = document.createElement("div");
+			mountPetChatApp(root, {
+				chatHistoryStore: createSingleConversationHistoryStore(),
+			});
+
+			openSessionContextMenu(root, "session-1", {
+				clientX: 244,
+				clientY: 128,
+			});
+			expect(root.querySelector(".pet-chat-history__menu"), dismissCase.name).not.toBeNull();
+
+			dismissCase.dismiss(root);
+
+			expect(root.querySelector(".pet-chat-history__menu"), dismissCase.name).toBeNull();
+			expect(
+				root
+					.querySelector('[data-chat-session-row][data-chat-session-id="session-1"]')
+					?.getAttribute("aria-expanded"),
+				dismissCase.name,
+			).toBe("false");
+		}
+	});
+
+	it("keeps menu actions clickable while outside interactions dismiss the row context menu", () => {
+		const root = document.createElement("div");
+
+		mountPetChatApp(root, {
+			chatHistoryStore: createSingleConversationHistoryStore(),
+		});
+
+		openSessionContextMenu(root, "session-1", {
+			clientX: 244,
+			clientY: 128,
+		});
+		root.querySelector<HTMLButtonElement>("[data-chat-session-rename]")?.click();
+
+		expect(root.querySelector(".pet-chat-history__menu")).toBeNull();
+		expect(root.querySelector("[data-chat-rename-dialog]")).not.toBeNull();
+		expect(root.querySelector<HTMLInputElement>("[data-chat-rename-input]")?.value).toBe(
+			"工作搭子",
+		);
 	});
 
 	it("renames a conversation title without changing its messages", () => {

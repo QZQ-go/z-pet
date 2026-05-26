@@ -382,6 +382,13 @@
   display: block;
 }
 
+.pet-chat-history__menu {
+  left: min(var(--pet-chat-history-menu-x, 0px), calc(100vw - 148px));
+  top: min(var(--pet-chat-history-menu-y, 0px), calc(100vh - 88px));
+  z-index: 48;
+  min-width: 132px;
+}
+
 .pet-chat-history__row {
   position: relative;
   display: grid;
@@ -398,19 +405,6 @@
   text-align: left;
   cursor: pointer;
   transition: border-color 140ms ease, background-color 140ms ease, color 140ms ease, box-shadow 140ms ease;
-}
-
-.pet-chat-history__menu-wrap {
-  position: absolute;
-  top: calc(100% + 6px);
-  right: 8px;
-  z-index: 6;
-  display: inline-flex;
-  align-items: center;
-}
-
-.pet-chat-history__menu {
-  min-width: 132px;
 }
 
 .pet-chat-history__row::before {

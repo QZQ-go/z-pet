@@ -688,11 +688,11 @@ function getAnimationDurationMs(animationPattern: RegExp): number {
       /align-items:\s*center;/,
       /min-width:\s*0;/,
     ]);
-    expectRuleContains('.pet-chat-history__menu-wrap', [
-      /position:\s*absolute;/,
-      /top:\s*calc\(100%\s*\+\s*6px\);/,
-      /right:\s*8px;/,
-      /z-index:\s*6;/,
+    expectRuleContains('.pet-chat-history__menu', [
+      /left:\s*min\(var\(--pet-chat-history-menu-x,\s*0px\),\s*calc\(100vw\s*-\s*148px\)\);/,
+      /top:\s*min\(var\(--pet-chat-history-menu-y,\s*0px\),\s*calc\(100vh\s*-\s*88px\)\);/,
+      /z-index:\s*48;/,
+      /min-width:\s*132px;/,
     ]);
     expectNoRule('.pet-chat-history__menu-trigger');
     expectNoRule('.pet-chat-history__row-side');

@@ -346,6 +346,11 @@ interface PetChatBranchState {
   branchCount: number;
 }
 
+interface PetChatContextMenuPosition {
+	x: number;
+	y: number;
+}
+
 function renderCompanionAvatar(className: string, companionIdentity: ResolvedPetChatCompanionIdentity): string {
   const escapedAvatarSrc = escapeHtml(companionIdentity.avatarSrc);
   const fallbackLabel = escapeHtml(companionIdentity.name.slice(0, 1) || '宠');
@@ -512,17 +517,29 @@ function renderSessionRow(
 					<strong>${escapeHtml(title)}</strong>
 				</span>
 			</button>
-			<div class="pet-chat-history__menu-wrap">
-				<div id="${menuId}" class="pet-chat-history__menu pet-context-menu" role="menu"${isMenuOpen ? '' : ' hidden'}>
-					<div class="pet-context-menu__group">
-						<button class="pet-context-menu__action" data-chat-session-rename data-chat-session-id="${escapedSessionId}" type="button" role="menuitem">重命名</button>
-						<div class="pet-context-menu__separator" role="separator"></div>
-						<button class="pet-context-menu__action" data-chat-session-delete data-chat-session-id="${escapedSessionId}" data-destructive="true" type="button" role="menuitem">删除</button>
-					</div>
-				</div>
-			</div>
 		</div>
   `.trim();
+}
+
+function renderSessionContextMenu(session: PetChatSession | undefined, position: PetChatContextMenuPosition | undefined): string {
+	if (!session || !position) {
+		return '';
+	}
+
+	const escapedSessionId = escapeHtml(session.id);
+	const menuId = `pet-chat-session-menu-${escapedSessionId}`;
+	const x = Math.round(position.x);
+	const y = Math.round(position.y);
+
+	return `
+		<div id="${menuId}" class="pet-chat-history__menu pet-context-menu" data-chat-session-menu data-chat-session-id="${escapedSessionId}" role="menu" style="--pet-chat-history-menu-x: ${x}px; --pet-chat-history-menu-y: ${y}px;">
+			<div class="pet-context-menu__group">
+				<button class="pet-context-menu__action" data-chat-session-rename data-chat-session-id="${escapedSessionId}" type="button" role="menuitem">重命名</button>
+				<div class="pet-context-menu__separator" role="separator"></div>
+				<button class="pet-context-menu__action" data-chat-session-delete data-chat-session-id="${escapedSessionId}" data-destructive="true" type="button" role="menuitem">删除</button>
+			</div>
+		</div>
+	`.trim();
 }
 
 function renderRenameDialog(session: PetChatSession | undefined, activeSessionId: string, renameDraft: string): string {
@@ -582,6 +599,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
   let nextSessionId = 1;
 	let thinkingSessionId: string | undefined;
 	let openMenuSessionId: string | undefined;
+	let openMenuPosition: PetChatContextMenuPosition | undefined;
 	let renameSessionId: string | undefined;
 	let renameDraft = '';
 	let deleteSessionId: string | undefined;
@@ -773,6 +791,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 		const isThinking = thinkingSessionId === activeSession.id;
 		const renameSession = getSessionById(renameSessionId);
 		const deleteSession = getSessionById(deleteSessionId);
+		const openMenuSession = getSessionById(openMenuSessionId);
 		const orderedSessions = getOrderedSessions();
 		const visibleSessions = getVisibleOrderedSessions();
 		const activeMessages = getVisibleMessages(activeSession);
@@ -906,6 +925,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
             </div>
           </form>
         </section>
+				${renderSessionContextMenu(openMenuSession, openMenuPosition)}
 		</main>
 		${renderRenameDialog(renameSession, activeSessionId, renameDraft)}
 		${renderDeleteDialog(deleteSession, activeSessionId)}
@@ -915,16 +935,79 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 		bindDialogs();
 		bindMessageActions();
 		bindComposer();
+		bindTransientMenuDismiss();
 		scrollMessagesToLatest();
 	}
 
 	function closeConversationManagement(): void {
 		openMenuSessionId = undefined;
+		openMenuPosition = undefined;
     openRoutingMenu = undefined;
 		renameSessionId = undefined;
 		renameDraft = '';
 		deleteSessionId = undefined;
 		editingMessageId = undefined;
+	}
+
+	function closeTransientMenus(): boolean {
+		if (!openMenuSessionId && !openRoutingMenu) {
+			return false;
+		}
+
+		openMenuSessionId = undefined;
+		openMenuPosition = undefined;
+		openRoutingMenu = undefined;
+		return true;
+	}
+
+	function bindTransientMenuDismiss(): void {
+		const shell = root.querySelector<HTMLElement>('.pet-chat-shell');
+		if (!shell) {
+			return;
+		}
+
+		const dismissFromPointerTarget = (target: EventTarget | null): void => {
+			if (!openMenuSessionId && !openRoutingMenu) {
+				return;
+			}
+
+			if (
+				target instanceof Element &&
+				(target.closest('.pet-context-menu') ||
+					target.closest('[data-chat-provider-switch], [data-chat-model-switch]'))
+			) {
+				return;
+			}
+
+			if (closeTransientMenus()) {
+				render();
+			}
+		};
+
+		shell.addEventListener('mousedown', (event) => {
+			dismissFromPointerTarget(event.target);
+		});
+
+		shell.addEventListener('click', (event) => {
+			dismissFromPointerTarget(event.target);
+		});
+
+		shell.addEventListener('wheel', () => {
+			if (closeTransientMenus()) {
+				render();
+			}
+		});
+
+		shell.addEventListener('keydown', (event) => {
+			if (event.key !== 'Escape') {
+				return;
+			}
+
+			if (closeTransientMenus()) {
+				event.preventDefault();
+				render();
+			}
+		});
 	}
 
 	function openRenameDialog(sessionId: string): void {
@@ -934,6 +1017,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 		}
 
 		openMenuSessionId = undefined;
+		openMenuPosition = undefined;
 		renameSessionId = session.id;
 		renameDraft = getSessionTitle(session, activeSessionId);
 		deleteSessionId = undefined;
@@ -950,6 +1034,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 		}
 
 		openMenuSessionId = undefined;
+		openMenuPosition = undefined;
 		renameSessionId = undefined;
 		renameDraft = '';
 		deleteSessionId = session.id;
@@ -1044,6 +1129,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 			sessionSearchQuery = '';
 			isSessionSearchOpen = false;
 			openMenuSessionId = undefined;
+			openMenuPosition = undefined;
       resetRuntimeStatus();
 			persistSessions();
 			render();
@@ -1076,6 +1162,10 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 				}
 
 				openMenuSessionId = sessionId;
+				openMenuPosition = {
+					x: event.clientX,
+					y: event.clientY,
+				};
 				renameSessionId = undefined;
 				deleteSessionId = undefined;
 				render();
@@ -1090,6 +1180,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 			activeSessionId = sessionId;
 			draftText = '';
 			openMenuSessionId = undefined;
+			openMenuPosition = undefined;
       resetRuntimeStatus();
 			persistSessions();
 			render();
