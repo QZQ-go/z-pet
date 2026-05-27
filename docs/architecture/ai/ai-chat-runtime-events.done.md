@@ -179,7 +179,7 @@ AI 可以建议情绪或动作，但最终是否执行由应用内规则决定�
 
 聊天历史持久化属于聊天 surface 的本地应用状态，不属于 provider stream、凭据边界或长期记忆系统。
 
-当前聊天历史持久化已进入 `ConversationStore` typed API 路线：`src/chat/conversation-store.ts` 定义 Promise 型领域接口，聊天 UI 只通过会话、消息、当前分支和 active session 等领域操作读写历史，不直接访问 SQL。Tauri 环境默认使用 `src/chat/conversation-tauri-sqlite-store.ts` 经 native command 访问本机 SQLite；数据库文件位于 app local data 的 `chat/chat.sqlite`，schema / CRUD / search / active session marker 由 `src-tauri/src/commands/chat_database.rs` 负责。
+当前聊天历史持久化已进入 `ConversationStore` typed API 路线：`src/chat/conversation-store.ts` 定义 Promise 型领域接口，聊天 UI 只通过会话、消息、当前分支、active session 和消息搜索等领域操作读写历史，不直接访问 SQL。Tauri 环境默认使用 `src/chat/conversation-tauri-sqlite-store.ts` 经 native command 访问本机 SQLite；数据库文件位于 app local data 的 `chat/chat.sqlite`，schema / CRUD / search / active session marker 由 `src-tauri/src/commands/chat_database.rs` 负责。聊天窗口的会话搜索会调用 `ConversationStore.searchMessages()` 查询本机消息内容命中，但搜索结果只用于会话列表定位和预览，不会把 provider raw payload、SQL 或数据库路径暴露给 UI。
 
 旧 `src/chat/pet-chat-history-store.ts` 仍保留为 `z-pet.chat-history.v1` 兼容来源和 fallback adapter。启动默认聊天窗口时，`src/chat/conversation-local-storage-v1-migration.ts` 会 best-effort 读取并 sanitize 旧 localStorage snapshot，将 session、message、有效 `parentId`、有效 `currentMessageId`、active session 和低敏 metadata 导入 SQLite，并在 `chat_meta.chat_history_v1_imported_at` 写入导入 marker。导入失败不会阻断聊天窗口挂载；旧 localStorage key 暂不删除，以便回退和后续稳定期验证。
 

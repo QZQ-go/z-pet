@@ -2097,6 +2097,109 @@ describe("pet-chat-app", () => {
 		expect(getSession).toHaveBeenLastCalledWith({ sessionId: "session-2" });
 	});
 
+	it("searches database messages without hydrating every conversation body", async () => {
+		const root = document.createElement("div");
+		const conversationStore = createMemoryConversationStore({
+			activeSessionId: "session-1",
+			sessions: [
+				{
+					id: "session-1",
+					title: "当前会话",
+					createdAt: "2026-04-30T10:00:00.000Z",
+					updatedAt: "2026-04-30T10:02:00.000Z",
+					currentMessageId: "message-2",
+					messages: [
+						{
+							id: "message-1",
+							sessionId: "session-1",
+							role: "user",
+							content: "当前正文",
+							createdAt: "2026-04-30T10:01:00.000Z",
+							includeInAiHistory: true,
+						},
+						{
+							id: "message-2",
+							sessionId: "session-1",
+							role: "assistant",
+							content: "活动会话回复",
+							createdAt: "2026-04-30T10:02:00.000Z",
+							parentId: "message-1",
+							includeInAiHistory: true,
+						},
+					],
+				},
+				{
+					id: "session-2",
+					title: "稍后再读",
+					createdAt: "2026-04-30T09:00:00.000Z",
+					updatedAt: "2026-04-30T09:03:00.000Z",
+					currentMessageId: "message-5",
+					messages: [
+						{
+							id: "message-3",
+							sessionId: "session-2",
+							role: "user",
+							content: "这条旧消息包含 sqlite 迁移线索",
+							createdAt: "2026-04-30T09:01:00.000Z",
+							includeInAiHistory: true,
+						},
+						{
+							id: "message-4",
+							sessionId: "session-2",
+							role: "assistant",
+							content: "中间回复",
+							createdAt: "2026-04-30T09:02:00.000Z",
+							parentId: "message-3",
+							includeInAiHistory: true,
+						},
+						{
+							id: "message-5",
+							sessionId: "session-2",
+							role: "assistant",
+							content: "最近普通回复",
+							createdAt: "2026-04-30T09:03:00.000Z",
+							parentId: "message-4",
+							includeInAiHistory: true,
+						},
+					],
+				},
+			],
+		});
+		const getSession = vi.spyOn(conversationStore, "getSession");
+		const searchMessages = vi.spyOn(conversationStore, "searchMessages");
+
+		mountPetChatApp(root, { conversationStore });
+
+		await vi.waitFor(() => {
+			expect(root.querySelector("[data-chat-messages]")?.textContent).toContain("活动会话回复");
+		});
+		expect(getSession).toHaveBeenCalledTimes(1);
+
+		const search = root.querySelector<HTMLInputElement>("[data-chat-session-search]");
+		if (!search) {
+			throw new Error("Expected session search to mount");
+		}
+
+		search.value = "sqlite";
+		search.dispatchEvent(new Event("input", { bubbles: true }));
+
+		expect(root.querySelector("[data-chat-session-search-summary]")?.textContent).toContain(
+			"正在搜索本机消息",
+		);
+
+		await vi.waitFor(() => {
+			expect(root.querySelector("[data-chat-session-list]")?.textContent).toContain("稍后再读");
+			expect(root.querySelector("[data-chat-session-list]")?.textContent).toContain("sqlite 迁移线索");
+		});
+		expect(root.querySelectorAll("[data-chat-session-row]")).toHaveLength(1);
+		expect(root.querySelector("[data-chat-session-search-summary]")?.textContent).toContain(
+			"命中 1 条消息",
+		);
+		expect(searchMessages).toHaveBeenCalledWith({ query: "sqlite", limit: 40 });
+		expect(getSession).toHaveBeenCalledTimes(1);
+		expect(root.querySelector("[data-chat-messages]")?.textContent).not.toContain("sqlite 迁移线索");
+	});
+
 	it("persists simulated conversations through async conversation store operations", async () => {
 		const root = document.createElement("div");
 		const conversationStore = createMemoryConversationStore();

@@ -633,6 +633,9 @@ function getAnimationDurationMs(animationPattern: RegExp): number {
       /border-radius:\s*8px;/,
       /background:\s*color-mix\(in srgb,\s*var\(--pet-console-surface\)\s*82%,\s*var\(--pet-console-surface-soft\)\s*18%\);/,
     ]);
+    expectRuleContains(/}\s*\.pet-chat-history__search-summary/, [
+      /padding:\s*0\s+2px;/,
+    ]);
     expectRuleContains('.pet-chat-history__item', [
       /position:\s*relative;/,
       /display:\s*block;/,

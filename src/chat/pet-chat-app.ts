@@ -4,7 +4,7 @@ import { resolveAiModelRoute } from '../ai/ai-model-routing';
 import { getAiProvider, type AiTextStreamProviderId } from '../ai/ai-provider-registry';
 import type { AiSettingsSnapshot, AiSettingsStore } from '../ai/ai-settings-store';
 import { createDefaultPetAiPersona } from '../ai/pet-ai-persona';
-import type { ConversationMessage, ConversationSession, ConversationStore, SessionSummary } from './conversation-store';
+import type { ConversationMessage, ConversationSession, ConversationStore, MessageSearchResult, SessionSummary } from './conversation-store';
 
 type PetChatMessageRole = 'pet' | 'user';
 
@@ -33,6 +33,7 @@ interface PetChatSession {
 export type PetChatRouteCapability = 'pet-actions' | 'text-only';
 type PetChatRoutingMenuKind = 'provider' | 'model';
 type PetChatHistoryLoadStatus = 'idle' | 'loading' | 'ready' | 'failed';
+type PetChatSessionSearchStatus = 'idle' | 'loading' | 'ready' | 'failed';
 
 type PetChatRuntimeStatusKind =
   | 'connected'
@@ -596,13 +597,19 @@ function renderSessionRow(
 	activeSessionId: string,
 	openMenuSessionId: string | undefined,
 	isManagementDisabled: boolean,
+	searchPreview?: string,
 ): string {
 	const title = getSessionTitle(session, activeSessionId);
 	const isActive = session.id === activeSessionId;
 	const isMenuOpen = session.id === openMenuSessionId;
 	const escapedSessionId = escapeHtml(session.id);
 	const menuId = `pet-chat-session-menu-${escapedSessionId}`;
-	const preview = getSessionPreviewParts(session);
+	const preview = searchPreview
+		? {
+			speaker: '搜',
+			text: searchPreview.length > 28 ? `${searchPreview.slice(0, 28)}…` : searchPreview,
+		}
+		: getSessionPreviewParts(session);
 	const updatedAtIso = escapeHtml(toPersistedDate(session.updatedAt));
 	const updatedAtLabel = formatSessionUpdatedAt(session.updatedAt);
 
@@ -700,6 +707,9 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 	let draftText = '';
 	let editingMessageId: string | undefined;
 	let sessionSearchQuery = '';
+	let sessionSearchStatus: PetChatSessionSearchStatus = 'idle';
+	let sessionSearchRequestId = 0;
+	let sessionSearchResults: MessageSearchResult[] = [];
   let openRoutingMenu: PetChatRoutingMenuKind | undefined;
   const respond = options.respond;
   const createResponder = options.createResponder;
@@ -1086,7 +1096,48 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 			return orderedSessions;
 		}
 
-		return orderedSessions.filter((session) => getSessionSearchText(session, activeSessionId).includes(query));
+		const matchedSessionIds = new Set(
+			sessionSearchResults
+				.filter((result) => result.message.content.toLocaleLowerCase().includes(query))
+				.map((result) => result.sessionId),
+		);
+
+		return orderedSessions.filter((session) => (
+			getSessionSearchText(session, activeSessionId).includes(query)
+			|| matchedSessionIds.has(session.id)
+		));
+	}
+
+	function getSessionSearchPreview(session: PetChatSession): string | undefined {
+		const query = normalizeSessionSearch(sessionSearchQuery);
+		if (!query) {
+			return undefined;
+		}
+
+		const searchResult = sessionSearchResults.find((result) => (
+			result.sessionId === session.id
+			&& result.message.content.toLocaleLowerCase().includes(query)
+		));
+
+		return searchResult?.message.content;
+	}
+
+	function getSessionSearchSummary(): string | undefined {
+		const query = normalizeSessionSearch(sessionSearchQuery);
+		if (!query || !conversationStore) {
+			return undefined;
+		}
+
+		if (sessionSearchStatus === 'loading') {
+			return '正在搜索本机消息…';
+		}
+		if (sessionSearchStatus === 'failed') {
+			return '消息搜索暂不可用，已显示当前加载的会话匹配';
+		}
+
+		return sessionSearchResults.length > 0
+			? `命中 ${sessionSearchResults.length} 条消息`
+			: '没有更多消息命中';
 	}
 
 	function render(): void {
@@ -1123,6 +1174,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 			: historyLoadStatus === 'failed'
 				? '历史加载失败，已开启临时会话'
 				: `${visibleSessions.length} / ${orderedSessions.length} 段对话`;
+		const searchSummary = getSessionSearchSummary();
 
 		root.innerHTML = `
       <main class="pet-chat-shell" data-chat-history-load-status="${historyLoadStatus}">
@@ -1139,8 +1191,9 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
             <input data-chat-session-search type="search" value="${escapeHtml(sessionSearchQuery)}" placeholder="搜索标题或消息" autocomplete="off" />
           </label>
 			<nav class="pet-chat-history__list" data-chat-session-list aria-label="最近会话">
-				${visibleSessions.length > 0 ? visibleSessions.map((session) => renderSessionRow(session, activeSessionId, openMenuSessionId, Boolean(thinkingSessionId))).join('') : `<p class="pet-chat-history__empty" data-chat-session-empty>${sessionSearchQuery ? '没有找到匹配的会话。' : '还没有更多会话。'}</p>`}
+				${visibleSessions.length > 0 ? visibleSessions.map((session) => renderSessionRow(session, activeSessionId, openMenuSessionId, Boolean(thinkingSessionId), getSessionSearchPreview(session))).join('') : `<p class="pet-chat-history__empty" data-chat-session-empty>${sessionSearchQuery ? '没有找到匹配的会话。' : '还没有更多会话。'}</p>`}
 			</nav>
+          ${searchSummary ? `<p class="pet-chat-history__search-summary" data-chat-session-search-summary>${escapeHtml(searchSummary)}</p>` : ''}
           <p class="pet-chat-history__summary" data-chat-history-summary>${escapeHtml(historySummary)}</p>
         </aside>
         <section class="pet-chat-workspace" data-chat-workspace>
@@ -1308,10 +1361,43 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 		render();
 	}
 
+	function queueSessionSearch(): void {
+		const store = conversationStore;
+		const query = normalizeSessionSearch(sessionSearchQuery);
+		sessionSearchRequestId += 1;
+		const requestId = sessionSearchRequestId;
+		sessionSearchResults = [];
+
+		if (!store || !query) {
+			sessionSearchStatus = 'idle';
+			return;
+		}
+
+		sessionSearchStatus = 'loading';
+		void store.searchMessages({ query, limit: 40 }).then((results) => {
+			if (requestId !== sessionSearchRequestId) {
+				return;
+			}
+
+			sessionSearchResults = results;
+			sessionSearchStatus = 'ready';
+			render();
+		}).catch(() => {
+			if (requestId !== sessionSearchRequestId) {
+				return;
+			}
+
+			sessionSearchResults = [];
+			sessionSearchStatus = 'failed';
+			render();
+		});
+	}
+
 	function bindHistory(): void {
 		const searchInput = root.querySelector<HTMLInputElement>('[data-chat-session-search]');
 		searchInput?.addEventListener('input', () => {
 			sessionSearchQuery = searchInput.value;
+			queueSessionSearch();
 			render();
 			const nextSearchInput = root.querySelector<HTMLInputElement>('[data-chat-session-search]');
 			nextSearchInput?.focus();

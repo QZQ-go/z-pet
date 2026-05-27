@@ -334,6 +334,8 @@ CREATE INDEX idx_chat_messages_parent_id
 
 ## 波次 5：搜索、诊断与后续扩展钩子
 
+状态：active，搜索切片已完成。聊天窗口会话栏已接入 `ConversationStore.searchMessages()`，可在不启动时加载所有会话正文的前提下搜索本机消息内容；底层当前使用 SQLite `LIKE` 查询，后续 FTS、诊断 metadata 查询、action/tool event schema 仍待继续推进。
+
 目标：
 
 - 利用数据库补齐成熟聊天应用的基础体验。
@@ -345,9 +347,16 @@ CREATE INDEX idx_chat_messages_parent_id
 - 扩展低敏错误 metadata 查询，服务产品可信度路线。
 - 增加 action event / tool event 表或先定义预留 migration。
 
+当前进展：
+
+- `src/chat/pet-chat-app.ts` 的会话搜索输入会先保留当前已加载会话的标题 / preview 过滤，再通过 `ConversationStore.searchMessages({ query })` 查询未 hydrate 的历史消息命中；搜索结果只改变会话列表命中和预览，不提前加载整段会话正文。
+- 搜索状态包含 loading / ready / recoverable failure；数据库搜索失败时仍显示当前窗口已加载会话的本地匹配，不阻断聊天。
+- `src/chat/pet-chat-app.test.ts` 已覆盖数据库消息搜索能命中未 hydrate 会话，且不会额外调用 `getSession()` 加载所有消息正文。
+- `src/styles/chat.css` 已补充搜索结果状态文案样式。
+
 验收：
 
-- 用户可以按关键词搜索本机聊天历史。
+- 用户可以按关键词搜索本机聊天历史。（已完成：消息内容搜索已接入聊天窗口会话栏）
 - 开发者可以从本机脱敏 metadata 判断常见 AI 失败原因。
 - 数据库 schema migration 可连续升级。
 

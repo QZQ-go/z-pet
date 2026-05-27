@@ -157,11 +157,16 @@
 }
 
 .pet-chat-history__empty,
-.pet-chat-history__summary {
+.pet-chat-history__summary,
+.pet-chat-history__search-summary {
   margin: 0;
   color: var(--pet-console-subtle);
   font-size: 12px;
   line-height: 1.4;
+}
+
+.pet-chat-history__search-summary {
+  padding: 0 2px;
 }
 
 .pet-chat-history__empty {

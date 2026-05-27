@@ -2,8 +2,8 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-05-25
-> 更新触发：聊天数据库波次 1 收口，补充 ConversationStore、SQLite schema 与 native chat database command 代码落点
+> 最后更新：2026-05-27
+> 更新触发：聊天数据库搜索切片收口，补充 ConversationStore search 在聊天窗口会话栏的代码落点
 
 ## 一句话概括
 
@@ -156,7 +156,7 @@
 - `src/console/rendering.ts`：控制台共享的 HTML escape 与时长格式化等基础渲染辅助
 - `src/console/suite-panel.ts`：控制台套组面板交互 helper，承接套组导入、导出、切换、删除确认与菜单收合
 - `src/console/suite-package-actions.ts`：控制台默认 `.zpet` 套组包导入导出适配与浏览器下载 helper
-- `src/chat/pet-chat-app.ts`：AI 聊天窗口 UI，作为聊天 surface 消费规范化聊天事件；provider、凭据和连接诊断边界仍归 `AI Gateway` 与控制台 AI 设置承接
+- `src/chat/pet-chat-app.ts`：AI 聊天窗口 UI，作为聊天 surface 消费规范化聊天事件；会话栏通过 `ConversationStore.searchMessages()` 搜索本机消息内容但不接触 SQL；provider、凭据和连接诊断边界仍归 `AI Gateway` 与控制台 AI 设置承接
 - `src/gallery/pet-gallery-preview-app.ts`：独立图库预览界面
 - `src/playground/pet-playground-app.ts`：浏览器隔离 playground shell，只承载临时 UI demo、样式验证和小交互试验，不作为生产运行时入口或默认 authoring 表面
 
