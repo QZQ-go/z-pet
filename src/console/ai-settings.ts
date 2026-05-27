@@ -404,7 +404,8 @@ function renderAiConfigurationCard({
 	const servicePreset = getServicePresetForSettings(configuration);
 	const providerName = provider?.displayName ?? configuration.providerId;
 	const isActive = configuration.id === activeConfigurationId;
-	const baseURLCopy = configuration.baseURL ?? "默认 API 地址";
+	const baseURLCopy =
+		redactAiConnectionBaseURL(configuration.baseURL) ?? "默认 API 地址";
 	const escapedConfigurationId = escapeHtml(configuration.id);
 	const escapedGroupKey = escapeHtml(group.key);
 	const escapedServiceName = escapeHtml(group.serviceName);
@@ -532,7 +533,7 @@ function getAiModelHintCopy(
 	}
 
 	if (!provider) {
-		return "模型默认值跟随 provider catalog。";
+		return "模型默认值跟随服务商模板。";
 	}
 
 	const recommendedModelIds: readonly string[] =
@@ -541,18 +542,18 @@ function getAiModelHintCopy(
 		?? [];
 
 	if (provider.id === "openai-compatible" && apiFormat === "openai-chat-completions") {
-		return `OpenAI Chat Completions 常用模型：${recommendedModelIds.join(" / ")}`;
+		return `当前服务常用模型：${recommendedModelIds.join(" / ")}`;
 	}
 
 	if (provider.id === "openai-compatible" && apiFormat === "openai-responses") {
-		return `OpenAI Responses 推荐模型：${recommendedModelIds.join(" / ")}`;
+		return `当前服务推荐模型：${recommendedModelIds.join(" / ")}`;
 	}
 
 	if (recommendedModelIds.length > 0) {
 		return `推荐模型：${recommendedModelIds.join(" / ")}`;
 	}
 
-	return "模型默认值跟随 provider catalog。";
+	return "模型默认值跟随服务商模板。";
 }
 
 function getServicePresetForSettings(
@@ -689,13 +690,16 @@ function renderAiDiscoveredModelOptions({
 		? aiModelDiscoveryResult.models
 		: [];
 	const discoveryUnsupported = modelDiscovery?.type === "none";
+	const discoveryEndpointPath = aiModelDiscoveryResult
+		? aiModelDiscoveryResult.endpointPath
+		: formatSafeAiModelDiscoveryEndpointPath(modelDiscovery);
 	const discoverySummary = aiModelDiscoveryResult
 		? aiModelDiscoveryResult.ok
-			? `上次刷新：${aiModelDiscoveryResult.lastSeenAt ?? "刚刚"}，发现 ${discoveredModels.length} 个模型。${aiModelDiscoveryResult.endpointPath ? ` 诊断：${aiModelDiscoveryResult.endpointPath}` : ""}`
-			: `刷新失败：${aiModelDiscoveryResult.errorKind ?? "unknown"}${aiModelDiscoveryResult.endpointPath ? `，诊断：${aiModelDiscoveryResult.endpointPath}` : ""}`
+			? `上次刷新：${aiModelDiscoveryResult.lastSeenAt ?? "刚刚"}，发现 ${discoveredModels.length} 个模型。`
+			: "刷新失败，已有模型和手动模型会保留。"
 		: discoveryUnsupported
 			? (modelDiscovery.reason ?? "当前服务暂不支持自动刷新模型，请手动管理模型 ID。")
-			: `从当前连接拉取远端模型列表，已有模型和手动模型会保留。${formatSafeAiModelDiscoveryEndpointPath(modelDiscovery) ? ` 诊断：${formatSafeAiModelDiscoveryEndpointPath(modelDiscovery)}` : ""}`;
+			: "从当前连接拉取远端模型列表，已有模型和手动模型会保留。";
 	const modelOptions = discoveredModels
 		.map((model) => {
 			const escapedModelId = escapeHtml(model.id);
@@ -717,6 +721,25 @@ function renderAiDiscoveredModelOptions({
 				<div>
 					<strong>远端模型</strong>
 					<small>${escapeHtml(discoverySummary)}</small>
+					${
+						discoveryEndpointPath || aiModelDiscoveryResult?.errorKind
+							? `
+					<details class="pet-ai-config-discovery__diagnostic">
+						<summary>刷新诊断</summary>
+						${
+							discoveryEndpointPath
+								? `<small>Endpoint：${escapeHtml(discoveryEndpointPath)}</small>`
+								: ""
+						}
+						${
+							aiModelDiscoveryResult?.errorKind
+								? `<small>Error kind：${escapeHtml(aiModelDiscoveryResult.errorKind)}</small>`
+								: ""
+						}
+					</details>
+					`
+							: ""
+					}
 				</div>
 				<button class="pet-console-button pet-console-button--ghost" type="button" data-ai-model-discovery-refresh ${isDiscoveringAiModels || discoveryUnsupported ? "disabled" : ""}>${isDiscoveringAiModels ? "刷新中…" : discoveryUnsupported ? "手动管理" : "刷新模型"}</button>
 			</div>
@@ -809,7 +832,7 @@ function renderAiSettingsFormDialog({
 	const servicePresetHelpLink = servicePreset.helpURL
 		? `<a href="${escapeHtml(servicePreset.helpURL)}" target="_blank" rel="noreferrer">查看服务文档</a>`
 		: "";
-	const servicePresetNote = [escapeHtml(servicePreset.note ?? "选择用户可理解的服务商模板；底层 provider 与兼容模式由连接字段保存。"), servicePresetHelpLink]
+	const servicePresetNote = [escapeHtml(servicePreset.note ?? "选择用户可理解的服务商模板；兼容模式会按服务商默认值保存。"), servicePresetHelpLink]
 		.filter(Boolean)
 		.join(" ");
 	const apiFormatOptions = getAiApiFormatOptions(aiSettings.providerId, servicePreset);
@@ -848,7 +871,7 @@ function renderAiSettingsFormDialog({
 				<form class="pet-ai-config-dialog" data-ai-settings-form>
 					<div class="pet-ai-config-dialog__topbar">
 						<div>
-							<p class="pet-console-section__eyebrow">AI Models</p>
+							<p class="pet-console-section__eyebrow">AI 模型</p>
 							<h3>${dialogTitle}</h3>
 						</div>
 						<button class="pet-ai-config-dialog__close" type="button" aria-label="关闭" data-ai-settings-form-cancel>×</button>
@@ -858,9 +881,22 @@ function renderAiSettingsFormDialog({
 							<h4>${escapedServiceName}</h4>
 							<div class="pet-ai-config-model-management-summary">
 								<span>${escapeHtml(provider?.displayName ?? aiSettings.providerId)}</span>
-								<span>${escapeHtml(formatAiApiFormatLabel(route.apiFormat))}</span>
-								<span>${escapeHtml(formatAiConnectionEndpointPath(endpointKind))}</span>
+								<span>${escapeHtml(`${aiSettings.modelIds.length || 1} 个模型`)}</span>
+								<span>${escapeHtml(formatAiActionToolCapability(route))}</span>
 							</div>
+							<details class="pet-ai-diagnostic-details">
+								<summary>诊断详情</summary>
+								<div class="pet-console-summary-grid">
+									<div class="pet-console-summary-row" data-console-summary-row>
+										<span>兼容模式</span>
+										<strong>${escapeHtml(formatAiApiFormatLabel(route.apiFormat))}</strong>
+									</div>
+									<div class="pet-console-summary-row" data-console-summary-row>
+										<span>Endpoint</span>
+										<strong>${escapeHtml(formatAiConnectionEndpointPath(endpointKind))}</strong>
+									</div>
+								</div>
+							</details>
 							<div class="pet-ai-config-form-table">
 								<input data-ai-setting="serviceName" type="hidden" value="${escapedServiceName}" />
 								<input data-ai-setting="servicePresetId" type="hidden" value="${escapeHtml(aiSettings.servicePresetId ?? "")}" />
@@ -886,7 +922,7 @@ function renderAiSettingsFormDialog({
 			<form class="pet-ai-config-dialog" data-ai-settings-form>
 				<div class="pet-ai-config-dialog__topbar">
 					<div>
-						<p class="pet-console-section__eyebrow">AI Service</p>
+						<p class="pet-console-section__eyebrow">AI 服务</p>
 						<h3>${dialogTitle}</h3>
 					</div>
 					<button class="pet-ai-config-dialog__close" type="button" aria-label="关闭" data-ai-settings-form-cancel>×</button>
@@ -1049,7 +1085,7 @@ export function renderAiSettingsPanel({
 	const activeRoute = getAiSettingsModelRoute(activeAiSettings);
 	const activeActionUnavailableNotice = getAiActionToolUnavailableNotice(activeRoute);
 	const activeBaseURLCopy =
-		activeAiSettings.baseURL ?? "默认 API 地址";
+		redactAiConnectionBaseURL(activeAiSettings.baseURL) ?? "默认 API 地址";
 	const configurationCards =
 		aiConfigurations.length > 0
 			? groupAiConfigurations(aiConfigurations)
@@ -1075,7 +1111,7 @@ export function renderAiSettingsPanel({
 				<div class="pet-console-section__heading">
 					<p class="pet-console-section__eyebrow">AI</p>
 					<h2>AI 设置</h2>
-					<p class="pet-console-section__caption">AI 设置只展示本机连接配置；一条连接可以保存多个模型，凭据仍保存到本机 credential store。</p>
+					<p class="pet-console-section__caption">AI 设置只展示本机连接配置；一条连接可以保存多个模型，凭据只保存在本机。</p>
 				</div>
 				<div class="pet-console-toolbar">
 					<button class="pet-console-button pet-console-button--primary" type="button" data-ai-settings-form-open="create">新建连接</button>

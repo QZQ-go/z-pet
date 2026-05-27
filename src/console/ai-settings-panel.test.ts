@@ -1292,7 +1292,7 @@ describe("ai-settings-panel", () => {
 		).toContain("z-pet-local-file");
 		expect(
 			root.querySelector("[data-ai-connection-diagnostic]")?.textContent,
-		).toContain("https://api.anthropic.com");
+		).toContain("https://api.anthropic.com/v1");
 		expect(root.textContent).not.toContain("secret");
 
 		const copyDiagnosticAction = root.querySelector<HTMLButtonElement>(
@@ -1604,7 +1604,7 @@ describe("ai-settings-panel", () => {
 
 		await vi.waitFor(() => {
 			expect(root.querySelector("[data-ai-model-discovery]")?.textContent).toContain(
-				"诊断：GET /models",
+				"Endpoint：GET /models",
 			);
 		});
 
@@ -1766,11 +1766,14 @@ describe("ai-settings-panel", () => {
 
 		await vi.waitFor(() => {
 			expect(root.querySelector("[data-ai-model-discovery]")?.textContent).toContain(
-				"刷新失败：invalid-credential",
+				"刷新失败，已有模型和手动模型会保留。",
 			);
 		});
 		expect(root.querySelector("[data-ai-model-discovery]")?.textContent).toContain(
-			"诊断：GET /models",
+			"Error kind：invalid-credential",
+		);
+		expect(root.querySelector("[data-ai-model-discovery]")?.textContent).toContain(
+			"Endpoint：GET /models",
 		);
 
 		expect(

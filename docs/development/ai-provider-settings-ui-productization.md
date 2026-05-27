@@ -2,7 +2,7 @@
 
 > 类型：development task plan
 > 创建日期：2026-05-27
-> 状态：active
+> 状态：done
 > 参考调研：`docs/navigation/2026-05-27-ai-provider-settings-ui-reference.md`
 > 关联长期文档：`docs/architecture/ai/ai-provider-configuration.done.md`、`docs/architecture/ai/ai-provider-integration.done.md`、`docs/product/AI桌宠聊天产品说明.md`、`docs/design/control-console-ui-design.md`
 
@@ -146,7 +146,9 @@
 
 这能兼顾普通用户和排障需求。
 
-## 当前问题清单
+## 历史问题基线
+
+以下问题记录的是本路线开工时的基线，不代表 Wave 4 结束后的当前 UI 事实。Wave 1-4 已把这些字段降级到高级兼容设置、刷新诊断或诊断详情；后续如果重新出现，应按回归处理。
 
 ### 连接卡片信息过载
 
@@ -482,6 +484,8 @@ npm run build
 
 ### Wave 4：视觉 QA 与长期文档回填
 
+状态：done。
+
 目标：
 
 - 确认 AI 设置页在控制台窗口的实际观感，不出现信息拥挤或表单错位。
@@ -505,9 +509,17 @@ npm run build
 
 完成后回填：
 
-- `docs/design/control-console-ui-design.md`
-- `docs/product/AI桌宠聊天产品说明.md`
-- `docs/architecture/ai/ai-provider-configuration.done.md`
+- `docs/design/control-console-ui-design.md`：已补充 AI 设置和模型管理的 summary-first / diagnostic-details 规则。
+- `docs/product/AI桌宠聊天产品说明.md`：已同步最后更新时间，保留连接、模型、能力提示的产品边界。
+- `docs/architecture/ai/ai-provider-configuration.done.md`：已同步模型管理、结构化动作建议、连接身份与 UI 文案边界。
+
+视觉 QA 记录：
+
+- 已运行 `npm run dev` 并通过系统 Chrome 截图检查 `http://localhost:1420/?view=console&section=ai` 的桌面窗口与窄窗口 fallback。
+- QA 中发现当前连接摘要和连接诊断的 API 地址可能直接展示 query；已统一改为脱敏 API 根路径展示。
+- QA 中发现模型管理弹窗主层仍显示兼容模式和 endpoint；已移入诊断详情。
+- QA 中发现远端模型刷新摘要会把 endpoint / error kind 放在主层；已移入“刷新诊断”折叠区。
+- 已补充长模型 ID、诊断行、刷新诊断和 chip 的换行样式，降低窄窗口横向溢出风险。
 
 ## 测试关注点
 

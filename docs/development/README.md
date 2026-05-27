@@ -17,7 +17,6 @@
 
 ## Active
 
-- [AI Provider Settings UI Productization Roadmap](./ai-provider-settings-ui-productization.md)
 - [Chat Database Foundation Roadmap](./chat-database-foundation.md)
 - [产品可信度与可恢复体验路线](./product-trust-and-recovery.md)
 - [Z-Pet Hatch Authoring Pipeline Roadmap](./2026-05-25-zpet-hatch-authoring-pipeline-roadmap.md)
@@ -25,6 +24,7 @@
 ## Done
 
 - [Docs 系统整理路线](./documentation-system-refresh.md)
+- [AI Provider Settings UI Productization Roadmap](./ai-provider-settings-ui-productization.md)（Wave 0-4 已完成；AI 设置页已收口为 summary-first 连接表面）
 - [AI 连接与模型管理改进路线](./ai-connection-model-management.md)（波次 0-4 已完成；后续只保留风险与注意事项）
 - [AI 桌宠动作 Tool Call 能力扩展路线](./ai-pet-action-tool-call-capability-expansion.md)（native 与 OpenAI / OpenRouter SDK fallback tool-call 路线已完成；后续频率限制等风险另行评估）
 - [AI 聊天窗口 UI v2 改进计划](./chat-window-ui-v2.md)

@@ -78,18 +78,18 @@ API key、access token、refresh token 和私有代理认证只属于 z-pet 的 
 
 1. 连接名称：用户可自定义每条连接的显示名，用于配置列表、总览和当前连接摘要。
 2. 服务选择：从 service preset catalog 中选择用户可理解的服务模板；底层 provider preset、默认 endpoint 和默认请求格式由该服务预设填充。高级用户仍可选择“自定义 OpenAI-compatible endpoint”。
-3. Model 选择与管理：模型属于当前连接下的可选项。新建连接和管理模型都优先展示 catalog 推荐模型 checkbox、远端模型刷新、手动添加 Model ID、启用模型列表和默认模型；当 catalog 提供 provider preset + apiFormat 维度的推荐时，表单应随兼容模式切换更新推荐项，同时允许 OpenAI-compatible 通过高级入口手动添加未知模型 ID。同一连接保存多个模型时，列表应显示一个连接卡片和“默认模型”选择控件，而不是为每个模型重复显示 endpoint / key 配置。支持远端模型发现的连接还可以在模型管理表面点击“刷新模型”，通过 Tauri native boundary 拉取 `/models` 并把远端模型合并进当前连接模型列表；发现失败必须是可恢复状态，不能删除手动模型或已保存模型。模型管理列表主层展示模型来源、文本 / 视觉 / 工具 / 支持桌宠动作 / 仅文本等能力标签；单模型 `apiFormat` 覆盖放在“高级模型设置”折叠区，以“兼容模式”展示。远端能力只能作为连接模型 metadata，最终动作能力仍以 `resolveAiModelRoute(...).toolCalls` 或连接诊断为准。
+3. Model 选择与管理：模型属于当前连接下的可选项。新建连接和管理模型都优先展示服务商推荐模型 checkbox、远端模型刷新、手动添加 Model ID、启用模型列表和默认模型；当内置服务商模板按兼容模式提供不同推荐时，表单应随兼容模式切换更新推荐项，同时允许 OpenAI-compatible 通过高级入口手动添加未知模型 ID。同一连接保存多个模型时，列表应显示一个连接卡片和“默认模型”选择控件，而不是为每个模型重复显示 endpoint / key 配置。支持远端模型发现的连接还可以在模型管理表面点击“刷新模型”，通过 Tauri native boundary 拉取 `/models` 并把远端模型合并进当前连接模型列表；发现失败必须是可恢复状态，不能删除手动模型或已保存模型。模型管理主层展示模型来源、文本 / 视觉 / 工具 / 支持结构化动作建议 / 仅文本等能力标签；单模型 `apiFormat` 覆盖放在“高级模型设置”折叠区，以“兼容模式”展示，刷新 endpoint 和错误类别放入“刷新诊断”。远端能力只能作为连接模型 metadata，最终动作能力仍以 `resolveAiModelRoute(...).toolCalls` 或连接诊断为准。
 4. API 地址设置：仅对 OpenAI-compatible、Anthropic 或支持自定义 endpoint 的 provider 展示；允许用户粘贴完整 `/chat/completions`、`/responses`、`/messages` 或 `/models` endpoint，保存和 native 请求前会规整为 API 地址。
 5. API key 输入：保存到 z-pet credential store 的当前连接 credential ref，不在表单草稿或普通 store 中持久化。
 6. 测试连接：用当前 provider/model/baseURL/credentialRef 发起最小请求，并返回脱敏诊断。
 
 兼容模式属于高级设置：默认用户只需要理解服务商、凭据、API 地址和模型；只有配置兼容 endpoint、SDK fallback 或非默认协议时，才需要显式切换 `apiFormat`。
 
-设置页应根据当前解析出的 route 展示动作能力状态：native tool-call 路线和已启用 SDK tools 的 fallback 路线显示“文本与 AI 动作”，route-level `toolCalls: false` 显示“仅文本聊天”。这条状态是用户理解“为什么同一个 provider 有时能触发表情、有时只能聊天”的主要入口。
+设置页应根据当前解析出的 route 展示结构化动作建议能力：native tool-call 路线和已启用 SDK tools 的 fallback 路线显示“支持结构化动作建议”，route-level `toolCalls: false` 显示“不支持结构化动作建议”；基础表情反馈在主层单独显示为“基础表情反馈可用”。这条状态是用户理解“为什么同一个服务商有时能触发结构化动作建议、有时只能聊天”的主要入口。
 
 设置页保存后，聊天入口只消费“当前默认 AI 连接配置”，不再要求用户在聊天窗口理解 provider 细节。
 
-连接记录的身份由非敏感连接参数决定，当前实现以 service preset、service name、provider preset、请求格式和 API 根路径作为合并边界；`modelId` 不参与连接身份。每条连接拥有一个连接级 credential ref，新保存的 key 绑定该 ref，允许同一 provider 下多个 endpoint 或账号保存不同 key。这样 ICU 这类同 endpoint 同 key 的 `gpt-5.4` / `gpt-5.5` 会落到同一张连接卡片，OpenCode Go 这类订阅服务也可以在同一连接下保留 DeepSeek、GLM、Gemini 等模型 ID。
+连接记录的身份由非敏感连接参数决定，当前实现以 service preset、service name、provider preset、内部 `apiFormat` 和规整后的 API 根路径作为合并边界；UI 层对应展示为服务商、连接名称、兼容模式和 API 地址。`modelId` 不参与连接身份。每条连接拥有一个连接级 credential ref，新保存的 key 绑定该 ref，允许同一 provider 下多个 endpoint 或账号保存不同 key。这样 ICU 这类同 endpoint 同 key 的 `gpt-5.4` / `gpt-5.5` 会落到同一张连接卡片，OpenCode Go 这类订阅服务也可以在同一连接下保留 DeepSeek、GLM、Gemini 等模型 ID。
 
 ## 连接测试
 

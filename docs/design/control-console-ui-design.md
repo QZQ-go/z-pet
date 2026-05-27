@@ -46,6 +46,8 @@ AI 设置页也遵循这条 summary-first 规则：连接列表和当前连接�
 
 AI 设置里的协议选择统一使用“兼容模式”这一用户可理解标签；只有在高级兼容设置或诊断详情中才展示 OpenAI Responses、OpenAI Chat Completions、Anthropic Messages、Gemini GenerateContent、SDK 兼容模式等具体模式。连接测试结果也应先给“连接正常 / 缺少 API Key / 模型不可用”等普通摘要，再通过折叠诊断详情承接排障信息。
 
+模型管理弹窗也应遵循同一规则：主层只展示当前连接名称、服务商、模型数量、推荐模型、远端模型、手动添加入口、启用模型列表和默认模型。模型级兼容模式、刷新 endpoint、错误类别等排障信息应进入“高级模型设置”“刷新诊断”或“诊断详情”，避免让用户把模型管理理解成协议路由配置。所有用户可见 API 地址都必须使用脱敏后的 API 根路径，不能展示 query、hash、Authorization token 或 provider 原始响应内容。
+
 ## 窗口顶部
 
 控制台窗口顶部不应展示一条独立的原生标题栏标题。macOS 上应使用系统交通灯按钮 + overlay titlebar，让控制台自身的浅色侧栏和主内容表面延伸到窗口最上方；这样既保留系统窗口行为，也避免 `z-pet Control Console` 这类原生标题文字破坏当前 Apple-inspired 的低噪音表面语言。
