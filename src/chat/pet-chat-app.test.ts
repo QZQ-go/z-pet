@@ -1637,6 +1637,240 @@ describe("pet-chat-app", () => {
 		expect(root.querySelector("[data-chat-status]")).toBeNull();
 	});
 
+	it("persists low-sensitivity pet suggestion event summaries through the conversation store", async () => {
+		const root = document.createElement("div");
+		const conversationStore = createMemoryConversationStore();
+		const onPetEmotionSuggested = vi.fn();
+		const onPetActionSuggested = vi.fn();
+
+		mountPetChatApp(root, {
+			conversationStore,
+			onPetEmotionSuggested,
+			onPetActionSuggested,
+			respond() {
+				return streamEvents([
+					{
+						type: "chat-text-delta",
+						conversationId: "chat-1",
+						messageId: "reply-1",
+						delta: "当然可以。",
+					},
+					{
+						type: "pet-emotion-suggested",
+						conversationId: "chat-1",
+						emotion: "happy",
+						intensity: "medium",
+						reason: "assistant-reply",
+					},
+					{
+						type: "pet-action-suggested",
+						conversationId: "chat-1",
+						intent: {
+							schemaVersion: 1,
+							conversationId: "chat-1",
+							suiteId: "current-suite",
+							source: "classifier",
+							reason: "assistant-reply",
+							actionToken: "feedback-shy",
+							emotion: "shy",
+							intensity: "low",
+							fallbackEmotion: "shy",
+							confidence: 0.7,
+						},
+					},
+					{
+						type: "chat-completed",
+						conversationId: "chat-1",
+						messageId: "reply-1",
+					},
+				]);
+			},
+		});
+
+		const input = root.querySelector<HTMLTextAreaElement>("[data-chat-input]");
+		const send = root.querySelector<HTMLButtonElement>("[data-chat-send]");
+
+		if (!input || !send) {
+			throw new Error("Expected chat composer controls to mount");
+		}
+
+		input.value = "做个动作";
+		input.dispatchEvent(new Event("input", { bubbles: true }));
+		send.click();
+
+		await vi.waitFor(async () => {
+			const events = await conversationStore.listActionEvents();
+			expect(events).toEqual([
+				expect.objectContaining({
+					sessionId: "session-1",
+					messageId: "message-2",
+					eventKind: "pet-emotion-suggested",
+					emotion: "happy",
+					status: "suggested",
+				}),
+				expect.objectContaining({
+					sessionId: "session-1",
+					messageId: "message-2",
+					eventKind: "pet-action-suggested",
+					actionToken: "feedback-shy",
+					emotion: "shy",
+					status: "suggested",
+				}),
+			]);
+		});
+
+		const persistedEventsJson = JSON.stringify(await conversationStore.listActionEvents());
+		expect(persistedEventsJson).not.toContain("current-suite");
+		expect(persistedEventsJson).not.toContain("classifier");
+		expect(persistedEventsJson).not.toContain("confidence");
+		expect(onPetEmotionSuggested).toHaveBeenCalledTimes(1);
+		expect(onPetActionSuggested).toHaveBeenCalledTimes(1);
+		expect(root.querySelectorAll("[data-chat-message]")).toHaveLength(2);
+	});
+
+	it("keeps pet suggestion callbacks and chat UI working when action event persistence fails", async () => {
+		const root = document.createElement("div");
+		const onPetActionSuggested = vi.fn();
+		const backingStore = createMemoryConversationStore();
+		const flakyStore: ConversationStore = {
+			listSessions: (input) => backingStore.listSessions(input),
+			getSession: (input) => backingStore.getSession(input),
+			createSession: (input) => backingStore.createSession(input),
+			renameSession: (input) => backingStore.renameSession(input),
+			deleteSession: (input) => backingStore.deleteSession(input),
+			appendMessage: (input) => backingStore.appendMessage(input),
+			updateMessageContent: (input) => backingStore.updateMessageContent(input),
+			setCurrentMessage: (input) => backingStore.setCurrentMessage(input),
+			getActiveSessionId: () => backingStore.getActiveSessionId(),
+			setActiveSession: (input) => backingStore.setActiveSession(input),
+			searchMessages: (input) => backingStore.searchMessages(input),
+			getAiFailureDiagnostics: (input) => backingStore.getAiFailureDiagnostics(input),
+			appendActionEvent: async () => {
+				throw new Error("action event persistence failed");
+			},
+			listActionEvents: (input) => backingStore.listActionEvents(input),
+		};
+
+		mountPetChatApp(root, {
+			conversationStore: flakyStore,
+			onPetActionSuggested,
+			respond() {
+				return streamEvents([
+					{
+						type: "chat-text-delta",
+						conversationId: "chat-1",
+						messageId: "reply-1",
+						delta: "动作照常转发。",
+					},
+					{
+						type: "pet-action-suggested",
+						conversationId: "chat-1",
+						intent: {
+							schemaVersion: 1,
+							conversationId: "chat-1",
+							suiteId: "current-suite",
+							source: "classifier",
+							reason: "assistant-reply",
+							actionToken: "feedback-shy",
+							emotion: "shy",
+							intensity: "low",
+							fallbackEmotion: "shy",
+							confidence: 0.7,
+						},
+					},
+					{
+						type: "chat-completed",
+						conversationId: "chat-1",
+						messageId: "reply-1",
+					},
+				]);
+			},
+		});
+
+		const input = root.querySelector<HTMLTextAreaElement>("[data-chat-input]");
+		const send = root.querySelector<HTMLButtonElement>("[data-chat-send]");
+
+		if (!input || !send) {
+			throw new Error("Expected chat composer controls to mount");
+		}
+
+		input.value = "做个动作";
+		input.dispatchEvent(new Event("input", { bubbles: true }));
+		send.click();
+
+		await vi.waitFor(() => {
+			expect(root.querySelector("[data-chat-messages]")?.textContent).toContain(
+				"动作照常转发。",
+			);
+			expect(onPetActionSuggested).toHaveBeenCalledTimes(1);
+			expect(root.querySelector("[data-chat-typing]")).toBeNull();
+		});
+		expect(root.querySelectorAll("[data-chat-message]")).toHaveLength(2);
+	});
+
+	it("persists session-level pet suggestion summaries before an assistant message exists", async () => {
+		const root = document.createElement("div");
+		const conversationStore = createMemoryConversationStore();
+		const onPetActionSuggested = vi.fn();
+
+		mountPetChatApp(root, {
+			conversationStore,
+			onPetActionSuggested,
+			respond() {
+				return streamEvents([
+					{
+						type: "pet-action-suggested",
+						conversationId: "chat-1",
+						intent: {
+							schemaVersion: 1,
+							conversationId: "chat-1",
+							suiteId: "current-suite",
+							source: "classifier",
+							reason: "user-message",
+							actionToken: "expression-happy",
+							emotion: "happy",
+							intensity: "medium",
+							fallbackEmotion: "happy",
+							confidence: 0.8,
+						},
+					},
+					{
+						type: "chat-completed",
+						conversationId: "chat-1",
+						messageId: "reply-1",
+					},
+				]);
+			},
+		});
+
+		const input = root.querySelector<HTMLTextAreaElement>("[data-chat-input]");
+		const send = root.querySelector<HTMLButtonElement>("[data-chat-send]");
+
+		if (!input || !send) {
+			throw new Error("Expected chat composer controls to mount");
+		}
+
+		input.value = "先做个动作";
+		input.dispatchEvent(new Event("input", { bubbles: true }));
+		send.click();
+
+		await vi.waitFor(async () => {
+			const events = await conversationStore.listActionEvents();
+			expect(events).toEqual([
+				expect.objectContaining({
+					sessionId: "session-1",
+					eventKind: "pet-action-suggested",
+					actionToken: "expression-happy",
+					emotion: "happy",
+					status: "suggested",
+				}),
+			]);
+			expect(events[0]).not.toHaveProperty("messageId");
+		});
+		expect(onPetActionSuggested).toHaveBeenCalledTimes(1);
+		expect(root.querySelectorAll("[data-chat-message]")).toHaveLength(1);
+	});
+
 	it("renders a recoverable AI chat failure without leaking raw provider details", async () => {
 		const root = document.createElement("div");
 

@@ -2,9 +2,9 @@
 
 > 类型：development task plan
 > 创建日期：2026-05-25
-> 状态：active
+> 状态：done for current scope
 > 关联调研：`docs/navigation/2026-05-25-chat-app-database-storage-research.md`、`docs/navigation/2026-05-25-cherry-studio-research.md`
-> 关联长期文档：`docs/architecture/ai/ai-chat-runtime-events.done.md`、`docs/product/AI桌宠聊天产品说明.md`
+> 关联长期文档：`docs/architecture/ai/ai-chat-runtime-events.done.md`、`docs/architecture/ai/ai-pet-action-intents.done.md`、`docs/product/AI桌宠聊天产品说明.md`
 
 ## 背景
 
@@ -17,11 +17,11 @@
 - 消息块；
 - 搜索与分页；
 - provider / model / route 低敏 metadata；
-- tool-call / pet action event 记录；
+- pet emotion / action suggestion event 记录；
 - 失败诊断摘要；
 - 未来的记忆摘要、附件 metadata 和知识库引用。
 
-这些能力需要事务、索引、迁移和可控查询边界。下一阶段应引入 SQLite，但不把 SQL 直接暴露给 UI，而是在应用层建立 `ChatRepository` / `ConversationStore` typed API。
+这些能力需要事务、索引、迁移和可控查询边界。本路线已引入 SQLite，但不把 SQL 直接暴露给 UI，而是在应用层建立 `ConversationStore` typed API。
 
 ## 目标
 
@@ -29,7 +29,7 @@
 - 保留当前 `localStorage` v1 snapshot 的兼容读取与一次性迁移。
 - 建立 typed repository API，隔离 UI 与 SQL。
 - 保持 AI Gateway、凭据边界、桌宠 runtime 受控事件边界不被数据库改造打穿。
-- 为后续搜索、消息块、工具事件、记忆摘要和附件 metadata 留出 schema 扩展空间。
+- 为后续搜索、消息块、桌宠表现事件摘要、记忆摘要和附件 metadata 留出 schema 扩展空间。
 
 ## 非目标
 
@@ -101,7 +101,7 @@ type ConversationStore = {
 | 数据类型 | 存储 |
 | --- | --- |
 | 聊天 sessions / messages / branches | SQLite |
-| message blocks / tool events / action events | SQLite |
+| message blocks / pet suggestion events | SQLite |
 | 搜索索引 / 记忆摘要 metadata | SQLite |
 | 附件原文件 / 素材文件 | App data 文件系统 |
 | AI key / token | 现有 credential boundary |
@@ -157,17 +157,17 @@ CREATE INDEX idx_chat_messages_parent_id
 
 `chat_meta` 用于保存 schema version、`active_session_id`、`localStorage` v1 import marker 等应用级数据库状态，避免把迁移标记继续散落在 renderer storage 中。第一版可以用 `chat_meta.key = 'chat_history_v1_imported_at'` 表达旧 snapshot 是否已经导入。
 
-后续可按能力增加：
+当前已增加或预留的扩展点：
 
-- `chat_message_blocks`：reasoning、text、code、tool result、citation 等块；
-- `chat_action_events`：受控 `PetActionIntent` 建议与执行结果摘要；
-- `chat_attachments`：附件 metadata 与 app data 引用；
-- `chat_memory_summaries`：用户可控的长期记忆摘要；
-- FTS 虚拟表或等价搜索索引。
+- `chat_action_events`：已用于受控 pet emotion / action suggestion 摘要，后续可按独立切片补动作执行结果摘要；
+- `chat_message_blocks`：reasoning、text、code、citation 等块，暂缓到消息形态需要时再做；
+- `chat_attachments`：附件 metadata 与 app data 引用，暂缓到文件 / 图片输入产品需求明确后再做；
+- `chat_memory_summaries`：用户可控的长期记忆摘要，暂缓到长期记忆产品边界稳定后再做；
+- FTS 虚拟表或等价搜索索引，暂缓到 `LIKE` 搜索无法满足本机历史规模或中文命中质量后再做。
 
 ## 波次 0：方案入轨与边界固定
 
-状态：active。
+状态：done。
 
 目标：
 
@@ -177,16 +177,16 @@ CREATE INDEX idx_chat_messages_parent_id
 
 验收：
 
-- 本文档进入 `docs/development/README.md` Active 列表。
+- 本文档进入 `docs/development/README.md`；收口后已移入 Done 列表。
 - 调研文档进入 `docs/navigation/README.md` 当前报告列表。
 
 完成后回填：
 
-- 暂不更新 architecture；等 repository 与迁移代码落地后同步长期文档。
+- 已在后续波次回填 architecture。
 
 ## 波次 1：SQLite 技术底座与迁移框架
 
-状态：active，typed API / memory store / schema registry / native SQLite 初始化、迁移执行器与 CRUD command 边界已落地；聊天 UI 仍未切换到异步 store。
+状态：done。typed API / memory store / schema registry / native SQLite 初始化、迁移执行器与 CRUD command 边界已落地；后续波次已将聊天 UI 切换到异步 store 和 SQLite 默认路径。
 
 目标：
 
@@ -334,18 +334,18 @@ CREATE INDEX idx_chat_messages_parent_id
 
 ## 波次 5：搜索、诊断与后续扩展钩子
 
-状态：active，搜索、低敏错误诊断与 action/tool event schema 预留切片已完成。聊天窗口会话栏已接入 `ConversationStore.searchMessages()`，可在不启动时加载所有会话正文的前提下搜索本机消息内容；底层当前使用 SQLite `LIKE` 查询。`ConversationStore.getAiFailureDiagnostics()` 已提供按低敏 `errorCode` / `providerId` / `modelId` / `apiFormat` 汇总最近 AI 失败消息的开发者诊断入口。`chat_action_events` schema 与最小 append/list typed API 已预留受控 action/tool event 摘要；后续 FTS、诊断产品化 UI、真实 action/tool event 写入点和更多扩展表仍待继续推进。
+状态：done for current scope。搜索、低敏错误诊断、真实 pet suggestion event 摘要写入与 action event schema 切片已完成。聊天窗口会话栏已接入 `ConversationStore.searchMessages()`，可在不启动时加载所有会话正文的前提下搜索本机消息内容；底层当前使用 SQLite `LIKE` 查询。`ConversationStore.getAiFailureDiagnostics()` 已提供按低敏 `errorCode` / `providerId` / `modelId` / `apiFormat` 汇总最近 AI 失败消息的开发者诊断入口。`chat_action_events` schema 与最小 append/list typed API 已可记录真实 `pet-emotion-suggested` / `pet-action-suggested` 摘要；聊天数据库路线不再保留通用 tool-call / tool-result 事件记录。FTS、诊断产品化 UI、动作执行结果摘要、message blocks、附件 metadata 和记忆摘要不属于本底座收口范围，后续按独立产品 / 可信度 / 能力路线重启。
 
 目标：
 
 - 利用数据库补齐成熟聊天应用的基础体验。
-- 为后续消息块、工具事件、附件 metadata 和记忆摘要留接口。
+- 为后续消息块、附件 metadata 和记忆摘要留接口。
 
 建议改动：
 
 - 实现本地消息搜索，先基于 `LIKE` 或简单 FTS，后续再优化。
 - 扩展低敏错误 metadata 查询，服务产品可信度路线。
-- 增加 action event / tool event 表或先定义预留 migration。
+- 增加 action event 表或先定义预留 migration。
 
 当前进展：
 
@@ -355,18 +355,29 @@ CREATE INDEX idx_chat_messages_parent_id
 - `src/styles/chat.css` 已补充搜索结果状态文案样式。
 - 已新增 `ConversationStore.getAiFailureDiagnostics()` typed API；memory store、localStorage fallback adapter 和 Tauri SQLite adapter 均通过同形接口返回低敏聚合摘要，不返回消息正文、SQL、数据库路径、provider raw payload、Authorization 或 API key。
 - 已扩展 `src-tauri/src/commands/chat_database.rs`，新增 `chat_get_ai_failure_diagnostics` native command，按 `error_code` / `provider_id` / `model_id` / `api_format` 聚合失败计数和最近发生时间；`include_in_ai_history = false` 的错误消息也会统计，普通无 `error_code` 消息不会统计。
-- 已将 SQLite schema 提升到 v2，新增 `chat_action_events` 表和 `ConversationStore.appendActionEvent()` / `listActionEvents()` typed API，用于保存受控 event kind、action token、emotion、status、error code 与时间摘要；schema 和 sanitizer 明确不保存 provider raw tool payload、raw stream chunk、完整请求 / 响应 payload、Authorization 或 API key。
+- 已将 SQLite schema 提升到 v2，新增 `chat_action_events` 表和 `ConversationStore.appendActionEvent()` / `listActionEvents()` typed API，用于保存受控 pet suggestion event kind、action token、emotion、status、error code 与时间摘要；schema 和 sanitizer 明确不保存 provider raw tool payload、raw stream chunk、完整请求 / 响应 payload、Authorization 或 API key，也不再承接通用 tool-call / tool-result 事件记录。
 - memory store、localStorage fallback adapter、Tauri SQLite adapter 与 native command 已覆盖 action event append/list、按 session / message / event kind 过滤，以及 session 删除后的 cascade 清理。
+- `src/chat/pet-chat-app.ts` 已在真实聊天生命周期接收 `pet-emotion-suggested` / `pet-action-suggested` 时，通过 `ConversationStore.appendActionEvent()` 写入脱敏 action event 摘要；有 assistant 消息时关联 message，没有 assistant 消息时保存 session-level event。该写入不新增聊天消息，不保存完整 `PetActionIntent`、source、confidence、duration hint、interrupt policy、provider raw payload、Authorization 或 API key，且写入失败不阻断聊天 UI 或桌宠动作转发回调。
 
 验收：
 
 - 用户可以按关键词搜索本机聊天历史。（已完成：消息内容搜索已接入聊天窗口会话栏）
 - 开发者可以从本机脱敏 metadata 判断常见 AI 失败原因。（已完成：低敏错误诊断聚合已落地）
 - 数据库 schema migration 可连续升级。（已完成：schema v1 -> v2 action event 预留迁移已落地）
+- 真实聊天生命周期中的 pet emotion/action suggested 事件会保存为脱敏 action event 摘要，持久化失败不阻断聊天或桌宠动作转发。（已完成）
 
 完成后回填：
 
-- 如果搜索或诊断成为稳定产品能力，更新 product / architecture 对应文档。
+- 已更新 `docs/architecture/ai/ai-chat-runtime-events.done.md` 和 `docs/architecture/ai/ai-pet-action-intents.done.md` 中关于 action event 摘要与动作建议审计的当前事实。
+
+后续评估：
+
+- FTS 搜索优化：暂缓。当前 `LIKE` 已满足本机少量历史的关键词搜索；只有在真实历史量较大、中文分词命中质量明显不足或搜索延迟可感知时，再单独引入 FTS / tokenizer 方案。
+- 诊断能力产品化 UI：建议保留但放入产品可信度路线，不继续放在数据库底座内推进。底层 `getAiFailureDiagnostics()` 已够用，是否做 UI 取决于后续是否需要给用户或开发者展示“最近失败原因 / provider 配置问题”。
+- 动作执行结果摘要：建议保留为小切片。当前已记录“模型建议了什么”，但还不能回答“主桌宠窗口最终接受、fallback、拒绝还是失败”。这和产品可信度、动作调试直接相关，价值高于通用 tool event。
+- message blocks：暂缓。当前 UI 还是单段文本消息；只有当 reasoning、代码块、引用、图片/附件预览或多 modal 输出真正进入产品形态时再拆表。
+- 附件 metadata：暂缓到出现明确文件/图片输入需求。数据库只应保存 app data 引用和低敏 metadata，原文件仍归文件系统。
+- 记忆摘要：暂缓到人格/长期记忆产品定义稳定后再做。不能在数据库底座里先落 schema，否则容易把不可分享的私密上下文边界做错。
 
 ## 风险与注意事项
 
