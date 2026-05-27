@@ -525,15 +525,16 @@ describe("pet-chat-app", () => {
 
 		firstConversation.click();
 
+		await vi.waitFor(() => {
+			expect(root.querySelector("[data-chat-messages]")?.textContent).toContain(
+				"第一段对话",
+			);
+			expect(root.querySelector("[data-chat-messages]")?.textContent).toContain(
+				"第一段回复",
+			);
+		});
 		const rowsAfterSwitch = Array.from(
 			root.querySelectorAll<HTMLButtonElement>("[data-chat-session-row]"),
-		);
-
-		expect(root.querySelector("[data-chat-messages]")?.textContent).toContain(
-			"第一段对话",
-		);
-		expect(root.querySelector("[data-chat-messages]")?.textContent).toContain(
-			"第一段回复",
 		);
 		expect(root.querySelector("[data-chat-messages]")?.textContent).not.toContain(
 			"第二段对话",
@@ -841,9 +842,11 @@ describe("pet-chat-app", () => {
 		const snapshot = chatHistoryStore.getSnapshot();
 		expect(snapshot.sessions.map((session) => session.id)).toEqual(["session-2"]);
 		expect(snapshot.activeSessionId).toBe("session-2");
-		expect(root.querySelector("[data-chat-messages]")?.textContent).toContain(
-			"第二段对话",
-		);
+		await vi.waitFor(() => {
+			expect(root.querySelector("[data-chat-messages]")?.textContent).toContain(
+				"第二段对话",
+			);
+		});
 		expect(root.querySelector("[data-chat-messages]")?.textContent).not.toContain(
 			"第一段对话",
 		);
@@ -2004,6 +2007,94 @@ describe("pet-chat-app", () => {
 		expect(root.querySelector("[data-chat-history-panel]")?.textContent).toContain(
 			"异步会话",
 		);
+	});
+
+	it("loads only the active conversation body from an async conversation store until switching sessions", async () => {
+		const root = document.createElement("div");
+		const conversationStore = createMemoryConversationStore({
+			activeSessionId: "session-1",
+			sessions: [
+				{
+					id: "session-1",
+					title: "当前会话",
+					createdAt: "2026-04-30T10:00:00.000Z",
+					updatedAt: "2026-04-30T10:02:00.000Z",
+					currentMessageId: "message-2",
+					messages: [
+						{
+							id: "message-1",
+							sessionId: "session-1",
+							role: "user",
+							content: "当前正文",
+							createdAt: "2026-04-30T10:01:00.000Z",
+							includeInAiHistory: true,
+						},
+						{
+							id: "message-2",
+							sessionId: "session-1",
+							role: "assistant",
+							content: "只应先加载当前会话。",
+							createdAt: "2026-04-30T10:02:00.000Z",
+							parentId: "message-1",
+							includeInAiHistory: true,
+						},
+					],
+				},
+				{
+					id: "session-2",
+					title: "稍后再读",
+					createdAt: "2026-04-30T09:00:00.000Z",
+					updatedAt: "2026-04-30T09:02:00.000Z",
+					currentMessageId: "message-4",
+					messages: [
+						{
+							id: "message-3",
+							sessionId: "session-2",
+							role: "user",
+							content: "非当前正文",
+							createdAt: "2026-04-30T09:01:00.000Z",
+							includeInAiHistory: true,
+						},
+						{
+							id: "message-4",
+							sessionId: "session-2",
+							role: "assistant",
+							content: "切换后才加载这一段。",
+							createdAt: "2026-04-30T09:02:00.000Z",
+							parentId: "message-3",
+							includeInAiHistory: true,
+						},
+					],
+				},
+			],
+		});
+		const getSession = vi.spyOn(conversationStore, "getSession");
+
+		mountPetChatApp(root, { conversationStore });
+
+		await vi.waitFor(() => {
+			expect(root.querySelector("[data-chat-messages]")?.textContent).toContain("只应先加载当前会话。");
+		});
+		expect(getSession).toHaveBeenCalledTimes(1);
+		expect(getSession).toHaveBeenCalledWith({ sessionId: "session-1" });
+		expect(root.querySelector("[data-chat-history-panel]")?.textContent).toContain("稍后再读");
+		expect(root.querySelector("[data-chat-history-panel]")?.textContent).toContain("切换后才加载这一段。");
+		expect(root.querySelector("[data-chat-messages]")?.textContent).not.toContain("切换后才加载这一段。");
+
+		const laterSessionButton = Array.from(root.querySelectorAll<HTMLButtonElement>("[data-chat-session-row]"))
+			.find((button) => button.dataset.chatSessionId === "session-2");
+
+		if (!laterSessionButton) {
+			throw new Error("Expected second session row to render");
+		}
+
+		laterSessionButton.click();
+
+		await vi.waitFor(() => {
+			expect(root.querySelector("[data-chat-messages]")?.textContent).toContain("切换后才加载这一段。");
+		});
+		expect(getSession).toHaveBeenCalledTimes(2);
+		expect(getSession).toHaveBeenLastCalledWith({ sessionId: "session-2" });
 	});
 
 	it("persists simulated conversations through async conversation store operations", async () => {

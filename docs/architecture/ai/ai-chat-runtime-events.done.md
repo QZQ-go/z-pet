@@ -2,8 +2,8 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-05-15
-> 更新触发：聊天流式事件结构变化、桌宠情绪 / 动作映射变化、AI Gateway 与 Pet Runtime / Control Surface 的契约变化
+> 最后更新：2026-05-25
+> 更新触发：聊天流式事件结构变化、桌宠情绪 / 动作映射变化、AI Gateway、Chat History Persistence 与 Pet Runtime / Control Surface 的契约变化
 
 ## 职责
 
@@ -179,7 +179,9 @@ AI 可以建议情绪或动作，但最终是否执行由应用内规则决定�
 
 聊天历史持久化属于聊天 surface 的本地应用状态，不属于 provider stream、凭据边界或长期记忆系统。
 
-当前第一阶段由 `src/chat/pet-chat-history-store.ts` 负责保存版本化 JSON snapshot：Storage key 为 `z-pet.chat-history.v1`，结构保留 session、message、`parentId` 与 `currentMessageId`，以便后续支持类似 OpenWebUI 的分支对话；第一阶段 UI 仍按线性消息列表渲染，`childrenIds` 从 `parentId` 派生，不做双写。
+当前聊天历史持久化已进入 `ConversationStore` typed API 路线：`src/chat/conversation-store.ts` 定义 Promise 型领域接口，聊天 UI 只通过会话、消息、当前分支和 active session 等领域操作读写历史，不直接访问 SQL。Tauri 环境默认使用 `src/chat/conversation-tauri-sqlite-store.ts` 经 native command 访问本机 SQLite；数据库文件位于 app local data 的 `chat/chat.sqlite`，schema / CRUD / search / active session marker 由 `src-tauri/src/commands/chat_database.rs` 负责。
+
+旧 `src/chat/pet-chat-history-store.ts` 仍保留为 `z-pet.chat-history.v1` 兼容来源和 fallback adapter。启动默认聊天窗口时，`src/chat/conversation-local-storage-v1-migration.ts` 会 best-effort 读取并 sanitize 旧 localStorage snapshot，将 session、message、有效 `parentId`、有效 `currentMessageId`、active session 和低敏 metadata 导入 SQLite，并在 `chat_meta.chat_history_v1_imported_at` 写入导入 marker。导入失败不会阻断聊天窗口挂载；旧 localStorage key 暂不删除，以便回退和后续稳定期验证。
 
 该 store 只允许保存用户可见消息和低敏元数据，例如 provider id、model id 或脱敏错误 code。下面内容不得进入聊天历史：API key、Authorization header、provider 原始响应、raw stream chunk、请求/响应完整 payload、本机绝对路径、本机凭据文件/keychain 内容或可分享套组不应携带的私密数据。缺少凭据、连接错误等可恢复状态只能保存为脱敏后的用户可见提示，并通过 `includeInAiHistory: false` 避免再次喂给模型。
 

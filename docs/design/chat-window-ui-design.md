@@ -147,7 +147,7 @@ Tauri 独立聊天窗口当前最小尺寸由 `src/shell/pet-chat-window.ts` 控
 - 配置 AI provider 的完整表单、模型管理、连接诊断和请求格式覆盖。
 - 把 assistant 普通文本解析成情绪或动作。
 - 做成通用 agent 工作台、插件中心、RAG 面板或多模型对比工作台。
-- 定义聊天历史持久化 schema；该边界由 AI / history store 架构和对应代码负责。
+- 定义聊天历史持久化 schema 或直接访问 SQL；该边界由 `ConversationStore`、聊天数据库架构和 native repository command 负责。UI 只消费 summary / preview / active session 等 typed store 结果。
 
 聊天窗口可以展示当前能力和可恢复错误，但必须保持脱敏、用户可理解，并服务于“当前桌宠正在陪我聊天”的体验。
 

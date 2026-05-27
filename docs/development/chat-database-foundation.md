@@ -226,7 +226,7 @@ CREATE INDEX idx_chat_messages_parent_id
 
 ## 波次 2：异步 ConversationStore 接入层
 
-状态：done for current scope。`mountPetChatApp` 内部已统一到 `ConversationStore` typed API；显式 `ConversationStore` 注入、async hydrate、领域写入队列、localStorage v1 adapter 与受保护的 Tauri SQLite store 探测已落地。当前默认策略是：若 renderer 旧 `localStorage` v1 snapshot 已有会话，先继续使用旧 adapter，避免在波次 3 迁移完成前被空 SQLite 数据库遮住历史；只有无旧历史或显式注入时才进入 SQLite store。流式写入采用首个 delta 创建消息、后续 delta 更新消息内容的最小策略，后续若需要更高写入频率控制，可在波次 4/5 增加时间窗口节流。
+状态：done for current scope。`mountPetChatApp` 内部已统一到 `ConversationStore` typed API；显式 `ConversationStore` 注入、async hydrate、领域写入队列、localStorage v1 adapter 与受保护的 Tauri SQLite store 探测已落地。波次 3 后，Tauri 环境会先尝试将旧 `localStorage` v1 snapshot 导入 SQLite，再使用 SQLite store；导入或 SQLite 初始化失败时才回退到旧 adapter。流式写入采用首个 delta 创建消息、后续 delta 更新消息内容的最小策略，后续若需要更高写入频率控制，可在波次 4/5 增加时间窗口节流。
 
 目标：
 
@@ -248,7 +248,7 @@ CREATE INDEX idx_chat_messages_parent_id
 - 写入队列按顺序提交，并把持久化失败视为可恢复错误；数据库临时失败不会清空当前输入、消息或流式回复。会话创建失败后不会提前标记为已持久化，后续消息仍会尝试补建会话。
 - 已增加可测试的 history load 状态与迟到 hydrate 防护：聊天窗口可观察 pending / success / recoverable failure，且用户已经在当前窗口产生本地会话变更后，async hydrate 不会覆盖当前内存聊天状态。
 - 已新增 `src/chat/conversation-history-store-adapter.ts`，将旧 `PetChatHistoryStore` 包装成 `ConversationStore`，用于波次 3 迁移 / fallback 过渡。
-- `mountDefaultPetChatApp` 已在 Tauri 环境探测 SQLite `ConversationStore`，但会在旧 localStorage v1 snapshot 有内容时优先保留 renderer localStorage adapter，直到波次 3 完成兼容迁移；SQLite 不可用时也会回退到该 adapter。
+- `mountDefaultPetChatApp` 已在 Tauri 环境初始化 SQLite `ConversationStore`，并在默认 store 选择前执行 localStorage v1 best-effort 兼容迁移；SQLite 不可用或迁移失败时会回退到旧 adapter。
 - `src/chat/pet-chat-app.test.ts` 已补充 async conversation store hydrate pending / ready / failed、旧 localStorage adapter 异步恢复、模拟会话领域写入、流式 delta append/update 策略、持久化失败不阻断流式 UI，以及创建失败后继续补建会话的测试；`src/chat/pet-chat-bootstrap.test.ts` 已覆盖 localStorage fallback 经 adapter remount 恢复历史，并覆盖旧 snapshot 存在时不会被 SQLite 默认路径遮住。
 
 验收：
@@ -264,6 +264,8 @@ CREATE INDEX idx_chat_messages_parent_id
 
 ## 波次 3：localStorage v1 兼容迁移
 
+状态：done for current scope。旧 `z-pet.chat-history.v1` snapshot 的 best-effort 导入、`chat_meta.chat_history_v1_imported_at` marker、重复导入保护、旧 adapter fallback 与迁移测试已落地；旧 localStorage key 暂不删除。
+
 目标：
 
 - 将现有 `z-pet.chat-history.v1` snapshot 迁移到 SQLite。
@@ -272,22 +274,32 @@ CREATE INDEX idx_chat_messages_parent_id
 
 建议改动：
 
-- 复用 `sanitizePetChatHistorySnapshot` 作为迁移输入清洗。
-- 使用 `chat_meta` 记录 migration marker，例如 `chat_history_v1_imported_at`。
-- 按 session / message 写入 SQLite，并保留 `parentId` / `currentMessageId`。
-- 迁移后先不删除旧 localStorage key，等后续版本确认稳定后再考虑清理。
+- 复用 `sanitizePetChatHistorySnapshot` 作为迁移输入清洗。（已完成）
+- 使用 `chat_meta` 记录 migration marker，例如 `chat_history_v1_imported_at`。（已完成）
+- 按 session / message 写入 SQLite，并保留有效 `parentId` / `currentMessageId`。（已完成；悬空 parent/current pointer 会被剥离）
+- 迁移后先不删除旧 localStorage key，等后续版本确认稳定后再考虑清理。（已完成）
+
+当前进展：
+
+- 已新增 `src/chat/conversation-local-storage-v1-migration.ts`，在 renderer bootstrap 边界读取并 sanitize 旧 snapshot，经 `ConversationStore` typed API 写入 SQLite，不向 UI 暴露 SQL。
+- 已扩展 `src-tauri/src/commands/chat_database.rs`，提供 `chat_get_local_storage_v1_imported_at` / `chat_mark_local_storage_v1_imported` 两个窄 command；marker 保存在 `chat_meta.chat_history_v1_imported_at`。
+- `mountDefaultPetChatApp` 在 Tauri 环境会初始化 SQLite driver、执行 v1 导入并使用 SQLite store；若 SQLite 初始化或迁移失败，会继续使用 `PetChatHistoryStore` adapter，保证聊天窗口可挂载且旧历史仍可见。
+- 迁移会保留旧字段 `text`、provider / model / apiFormat / errorCode 低敏 metadata、active session、有效分支 parent；损坏 JSON、空历史、悬空 parent/current pointer 和已超过旧 store 上限的历史都经过旧 sanitizer 和迁移层防御处理。
+- 已新增 `src/chat/conversation-local-storage-v1-migration.test.ts` 覆盖导入、旧字段、悬空 parent、重复 marker 和失败不写 marker；`src/chat/pet-chat-bootstrap.test.ts` 覆盖默认 SQLite 导入、已导入不重复、迁移失败 fallback。
 
 验收：
 
-- 空历史、损坏 JSON、旧字段 `text`、无效 parent、超过上限历史都能安全处理。
-- 已迁移数据库再次启动不会重复导入。
-- 迁移失败不会阻断聊天窗口挂载。
+- 空历史、损坏 JSON、旧字段 `text`、无效 parent、超过上限历史都能安全处理。（已完成）
+- 已迁移数据库再次启动不会重复导入。（已完成）
+- 迁移失败不会阻断聊天窗口挂载。（已完成）
 
 完成后回填：
 
-- `docs/architecture/ai/ai-chat-runtime-events.done.md` 更新 Chat History Persistence 的当前事实。
+- `docs/architecture/ai/ai-chat-runtime-events.done.md` 更新 Chat History Persistence 的当前事实。（已完成）
 
 ## 波次 4：聊天 UI 切到 SQLite ConversationStore
+
+状态：done for current scope。Tauri 默认路径已使用 SQLite `ConversationStore`；聊天 UI 读写、会话管理和分支行为均经 typed store；会话列表 hydrate 已改为 summary/preview 优先，启动时只按需加载 active session 正文，切换会话时再读取目标会话完整消息。
 
 目标：
 
@@ -297,21 +309,28 @@ CREATE INDEX idx_chat_messages_parent_id
 
 建议改动：
 
-- 在 `src/chat/pet-chat-bootstrap.ts` 注入默认 conversation store。
-- 将 `PetChatHistoryStore` 兼容层保留为 migration / fallback adapter，而不是长期 UI 依赖。
-- 保持现有 `parentId` / `currentMessageId` 分支行为。
-- 将 active session id 迁移到 SQLite `chat_meta`，不再依赖 localStorage snapshot 的 `activeSessionId`。
+- 在 `src/chat/pet-chat-bootstrap.ts` 注入默认 conversation store。（已完成）
+- 将 `PetChatHistoryStore` 兼容层保留为 migration / fallback adapter，而不是长期 UI 依赖。（已完成）
+- 保持现有 `parentId` / `currentMessageId` 分支行为。（已完成）
+- 将 active session id 迁移到 SQLite `chat_meta`，不再依赖 localStorage snapshot 的 `activeSessionId`。（已完成）
+
+当前进展：
+
+- `mountDefaultPetChatApp` 在 Tauri 环境初始化 SQLite driver、执行 localStorage v1 迁移并注入 SQLite `ConversationStore`；显式注入和 fallback adapter 仍保留用于测试、迁移失败和非 Tauri 预览。
+- `mountPetChatApp` 的会话创建、active session、重命名、删除、消息追加、消息内容更新、当前分支指针、分支切换、失败重试和重新生成都经 `ConversationStore` 领域操作提交。
+- `hydrateFromConversationStore` 现在先通过 `listSessions()` 读取 summary / preview，并只对 active session 调用 `getSession()` 加载完整正文；用户切换到未 hydrate 的历史会话时再按需加载该会话正文，避免较多历史下启动时读取所有消息内容。
+- `src/chat/pet-chat-app.test.ts` 已覆盖按需加载边界：多会话历史启动时只拉 active conversation body，切换后才读取目标 session。
 
 验收：
 
-- 现有聊天 UI 行为不回退。
-- 分支编辑、assistant 重新生成、失败重试仍保留旧分支。
-- 会话列表在较多历史下不需要加载所有消息正文。
-- 相关 chat tests 通过。
+- 现有聊天 UI 行为不回退。（已完成）
+- 分支编辑、assistant 重新生成、失败重试仍保留旧分支。（已完成）
+- 会话列表在较多历史下不需要加载所有消息正文。（已完成）
+- 相关 chat tests 通过。（已完成）
 
 完成后回填：
 
-- 更新 `docs/design/chat-window-ui-design.md` 中关于聊天历史 schema 非目标或引用说明。
+- 更新 `docs/design/chat-window-ui-design.md` 中关于聊天历史 schema 非目标或引用说明。（已完成）
 
 ## 波次 5：搜索、诊断与后续扩展钩子
 

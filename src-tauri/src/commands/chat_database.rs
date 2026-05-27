@@ -8,6 +8,7 @@ const CHAT_DATABASE_DIRECTORY: &str = "chat";
 const CHAT_DATABASE_FILE: &str = "chat.sqlite";
 const CHAT_DATABASE_SCHEMA_VERSION: i64 = 1;
 const CHAT_DATABASE_SCHEMA_VERSION_KEY: &str = "schema_version";
+const CHAT_DATABASE_LOCAL_STORAGE_V1_IMPORTED_AT_KEY: &str = "chat_history_v1_imported_at";
 
 const CHAT_DATABASE_MIGRATIONS: [&str; 1] = [r#"
 CREATE TABLE IF NOT EXISTS chat_meta (
@@ -302,6 +303,30 @@ pub(crate) fn chat_search_messages(
 ) -> Result<Vec<ChatMessageSearchResult>, String> {
     let connection = open_chat_database_connection(&app_handle)?;
     search_chat_messages(&connection, &input)
+}
+
+#[tauri::command]
+pub(crate) fn chat_get_local_storage_v1_imported_at(
+    app_handle: tauri::AppHandle,
+) -> Result<Option<String>, String> {
+    let connection = open_chat_database_connection(&app_handle)?;
+    get_chat_meta(&connection, CHAT_DATABASE_LOCAL_STORAGE_V1_IMPORTED_AT_KEY)
+}
+
+#[tauri::command]
+pub(crate) fn chat_mark_local_storage_v1_imported(
+    app_handle: tauri::AppHandle,
+) -> Result<String, String> {
+    let connection = open_chat_database_connection(&app_handle)?;
+    let imported_at = current_timestamp();
+
+    set_chat_meta(
+        &connection,
+        CHAT_DATABASE_LOCAL_STORAGE_V1_IMPORTED_AT_KEY,
+        &imported_at,
+    )?;
+
+    Ok(imported_at)
 }
 
 fn chat_database_path(app_handle: &tauri::AppHandle) -> Result<std::path::PathBuf, String> {

@@ -27,6 +27,8 @@ export type ConversationTauriSqliteInvoke = <T>(command: string, args?: Record<s
 
 export type ConversationTauriSqliteDriver = {
 	initialize(): Promise<ChatDatabaseStatus>;
+	getLocalStorageV1ImportedAt(): Promise<string | undefined>;
+	markLocalStorageV1Imported(): Promise<string>;
 	listSessions(input?: ListSessionsInput): Promise<SessionSummary[]>;
 	getSession(input: GetSessionInput): Promise<ConversationSession | undefined>;
 	createSession(input?: CreateSessionInput): Promise<ConversationSession>;
@@ -46,6 +48,12 @@ export function createConversationTauriSqliteDriver(
 	return {
 		initialize() {
 			return invokeCommand<ChatDatabaseStatus>('initialize_chat_database');
+		},
+		getLocalStorageV1ImportedAt() {
+			return invokeCommand<string | undefined>('chat_get_local_storage_v1_imported_at');
+		},
+		markLocalStorageV1Imported() {
+			return invokeCommand<string>('chat_mark_local_storage_v1_imported');
 		},
 		listSessions(input = {}) {
 			return invokeCommand<SessionSummary[]>('chat_list_sessions', { input });

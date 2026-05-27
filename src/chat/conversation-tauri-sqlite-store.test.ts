@@ -82,6 +82,10 @@ function createContractInvoke(): ConversationTauriSqliteInvoke {
 					path: '/Users/qzq/Library/Application Support/com.qzq.zpet/chat/chat.sqlite',
 					schemaVersion: 1,
 				} as T;
+			case 'chat_get_local_storage_v1_imported_at':
+				return undefined as T;
+			case 'chat_mark_local_storage_v1_imported':
+				return '2026-05-25T01:00:00.000Z' as T;
 			case 'chat_list_sessions':
 				return await memoryStore.listSessions(input as ListSessionsInput) as T;
 			case 'chat_get_session':

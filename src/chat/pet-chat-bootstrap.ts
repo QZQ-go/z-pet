@@ -14,9 +14,11 @@ import {
 	type PetChatRouteCapability,
 } from "./pet-chat-app";
 import { createConversationStoreFromPetChatHistoryStore } from "./conversation-history-store-adapter";
-import { createConversationTauriSqliteStore } from "./conversation-tauri-sqlite-store";
+import { migrateLocalStorageV1ChatHistoryToSqlite } from "./conversation-local-storage-v1-migration";
+import { createConversationTauriSqliteDriver, createConversationTauriSqliteStore } from "./conversation-tauri-sqlite-store";
 import type { ConversationStore } from "./conversation-store";
 import {
+	PET_CHAT_HISTORY_KEY,
 	createStoragePetChatHistoryStore,
 	type PetChatHistoryStore,
 } from "./pet-chat-history-store";
@@ -66,26 +68,27 @@ function createDefaultChatHistoryStore(): PetChatHistoryStore | undefined {
 	}
 }
 
-function hasLegacyChatHistory(chatHistoryStore: PetChatHistoryStore | undefined): boolean {
-	if (!chatHistoryStore) {
-		return false;
-	}
-
-	try {
-		return chatHistoryStore.getSnapshot().sessions.length > 0;
-	} catch {
-		return false;
-	}
-}
-
-async function createDefaultConversationStore(): Promise<ConversationStore | undefined> {
+async function createDefaultConversationStore(
+	legacyHistoryStorage: Pick<Storage, "getItem"> | undefined,
+): Promise<ConversationStore | undefined> {
 	if (typeof window === "undefined" || !('__TAURI_INTERNALS__' in window)) {
 		return undefined;
 	}
 
 	try {
-		const store = createConversationTauriSqliteStore();
-		await store.listSessions({ limit: 1 });
+		const driver = createConversationTauriSqliteDriver();
+		await driver.initialize();
+		const store = createConversationTauriSqliteStore(driver);
+		const migrationResult = await migrateLocalStorageV1ChatHistoryToSqlite({
+			storage: legacyHistoryStorage,
+			driver,
+			store,
+			historyKey: PET_CHAT_HISTORY_KEY,
+		});
+
+		if (migrationResult.status === "failed") {
+			return undefined;
+		}
 
 		return store;
 	} catch {
@@ -205,9 +208,10 @@ export async function mountDefaultPetChatApp(
 	const createResponder =
 		options.createResponder ?? createLazyDefaultPetChatAiResponder;
 	const fallbackChatHistoryStore = options.chatHistoryStore ?? createDefaultChatHistoryStore();
+	const fallbackChatHistoryStorage = typeof window === "undefined" ? undefined : window.localStorage;
 	const conversationStore =
 		options.conversationStore
-		?? (hasLegacyChatHistory(fallbackChatHistoryStore) ? undefined : await createDefaultConversationStore())
+		?? await createDefaultConversationStore(fallbackChatHistoryStorage)
 		?? createFallbackConversationStore(fallbackChatHistoryStore);
 	const aiSettingsStore = resolveDefaultAiSettingsStore(options);
 	const aiSettings = aiSettingsStore?.getSnapshot() ?? resolveDefaultAiSettingsSnapshot(options);

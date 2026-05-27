@@ -50,6 +50,8 @@ pub fn run() {
             chat_database::chat_get_active_session_id,
             chat_database::chat_set_active_session,
             chat_database::chat_search_messages,
+            chat_database::chat_get_local_storage_v1_imported_at,
+            chat_database::chat_mark_local_storage_v1_imported,
             ai::ai_get_credential,
             ai::ai_set_credential,
             ai::ai_delete_credential,

@@ -6,8 +6,30 @@ import type { AiChatEvent } from '../ai/ai-chat-events';
 import type { AiSettingsSnapshot } from '../ai/ai-settings-store';
 import { createMemoryAiSettingsStore } from '../ai/ai-settings-store';
 import { PREFERENCES_KEY } from '../state/pet-preferences';
+import { createMemoryConversationStore } from './conversation-memory-store';
+import type {
+  ActiveSessionInput,
+  AppendMessageInput,
+  CreateSessionInput,
+  DeleteSessionInput,
+  GetSessionInput,
+  ListSessionsInput,
+  RenameSessionInput,
+  SearchMessagesInput,
+  SetCurrentMessageInput,
+  UpdateMessageContentInput,
+} from './conversation-store';
 import { PET_CHAT_HISTORY_KEY } from './pet-chat-history-store';
 import type { PetChatResponder } from './pet-chat-app';
+
+const { invokeMock } = vi.hoisted(() => ({
+  invokeMock: vi.fn(),
+}));
+
+vi.mock('@tauri-apps/api/core', () => ({
+  invoke: invokeMock,
+}));
+
 import { mountDefaultPetChatApp } from './pet-chat-bootstrap';
 
 function createStorageStub(): Storage {
@@ -41,12 +63,70 @@ async function* streamEvents(events: readonly AiChatEvent[]): AsyncIterable<AiCh
   }
 }
 
+function installMemoryTauriChatDatabase(options: { importedAt?: string; failOn?: string } = {}) {
+  const store = createMemoryConversationStore();
+  let importedAt = options.importedAt;
+
+  invokeMock.mockImplementation(async (command: string, args?: Record<string, unknown>) => {
+    if (options.failOn === command) {
+      throw new Error(`Forced command failure: ${command}`);
+    }
+
+    const input = args?.input;
+
+    switch (command) {
+      case 'initialize_chat_database':
+        return {
+          path: '/Users/qzq/Library/Application Support/com.qzq.zpet/chat/chat.sqlite',
+          schemaVersion: 1,
+        };
+      case 'chat_get_local_storage_v1_imported_at':
+        return importedAt;
+      case 'chat_mark_local_storage_v1_imported':
+        importedAt = '2026-05-25T08:00:00.000Z';
+        return importedAt;
+      case 'chat_list_sessions':
+        return await store.listSessions(input as ListSessionsInput);
+      case 'chat_get_session':
+        return await store.getSession(input as GetSessionInput);
+      case 'chat_create_session':
+        return await store.createSession(input as CreateSessionInput);
+      case 'chat_rename_session':
+        await store.renameSession(input as RenameSessionInput);
+        return undefined;
+      case 'chat_delete_session':
+        await store.deleteSession(input as DeleteSessionInput);
+        return undefined;
+      case 'chat_append_message':
+        return await store.appendMessage(input as AppendMessageInput);
+      case 'chat_update_message_content':
+        return await store.updateMessageContent(input as UpdateMessageContentInput);
+      case 'chat_set_current_message':
+        await store.setCurrentMessage(input as SetCurrentMessageInput);
+        return undefined;
+      case 'chat_get_active_session_id':
+        return await store.getActiveSessionId();
+      case 'chat_set_active_session':
+        await store.setActiveSession(input as ActiveSessionInput);
+        return undefined;
+      case 'chat_search_messages':
+        return await store.searchMessages(input as SearchMessagesInput);
+      default:
+        throw new Error(`Unexpected command: ${command}`);
+    }
+  });
+
+  return store;
+}
+
 describe('pet chat bootstrap', () => {
   beforeEach(() => {
+    vi.resetAllMocks();
     vi.stubGlobal('localStorage', createStorageStub());
   });
 
   afterEach(() => {
+    Reflect.deleteProperty(window, '__TAURI_INTERNALS__');
     vi.unstubAllGlobals();
     vi.useRealTimers();
   });
@@ -341,10 +421,11 @@ describe('pet chat bootstrap', () => {
     }
   });
 
-  it('keeps legacy localStorage history visible before SQLite migration runs', async () => {
+  it('migrates legacy localStorage history into the default SQLite conversation store', async () => {
     const root = document.createElement('div');
     const storage = createStorageStub();
     vi.stubGlobal('localStorage', storage);
+    installMemoryTauriChatDatabase();
     Object.defineProperty(window, '__TAURI_INTERNALS__', {
       configurable: true,
       value: {},
@@ -379,5 +460,102 @@ describe('pet chat bootstrap', () => {
       expect(root.querySelector('[data-chat-history-panel]')?.textContent).toContain('旧历史');
       expect(root.querySelector('[data-chat-messages]')?.textContent).toContain('这是 localStorage 里的旧对话。');
     });
+    expect(invokeMock).toHaveBeenCalledWith('chat_mark_local_storage_v1_imported');
+    expect(invokeMock).toHaveBeenCalledWith('chat_list_sessions', { input: {} });
+  });
+
+  it('does not duplicate legacy import after the SQLite migration marker exists', async () => {
+    const root = document.createElement('div');
+    const storage = createStorageStub();
+    vi.stubGlobal('localStorage', storage);
+    const store = installMemoryTauriChatDatabase({ importedAt: '2026-05-25T08:00:00.000Z' });
+    await store.createSession({
+      id: 'session-sqlite',
+      title: 'SQLite 已导入历史',
+      createdAt: '2026-05-25T01:00:00.000Z',
+    });
+    await store.appendMessage({
+      id: 'message-sqlite',
+      sessionId: 'session-sqlite',
+      role: 'user',
+      content: '这条来自 SQLite。',
+      createdAt: '2026-05-25T01:01:00.000Z',
+    });
+    Object.defineProperty(window, '__TAURI_INTERNALS__', {
+      configurable: true,
+      value: {},
+    });
+    storage.setItem(PET_CHAT_HISTORY_KEY, JSON.stringify({
+      schemaVersion: 1,
+      sessions: [
+        {
+          id: 'session-legacy',
+          title: '不应重复导入',
+          createdAt: '2026-05-25T02:00:00.000Z',
+          updatedAt: '2026-05-25T02:01:00.000Z',
+          messages: [
+            {
+              id: 'message-legacy',
+              role: 'user',
+              content: '这条不应该出现。',
+              createdAt: '2026-05-25T02:01:00.000Z',
+              includeInAiHistory: true,
+            },
+          ],
+        },
+      ],
+    }));
+    const createResponder = vi.fn<() => Promise<PetChatResponder>>(async () => () => streamEvents([]));
+
+    await expect(mountDefaultPetChatApp(root, { createResponder })).resolves.toEqual({ mode: 'ai' });
+
+    await vi.waitFor(() => {
+      expect(root.querySelector('[data-chat-history-panel]')?.textContent).toContain('SQLite 已导入历史');
+      expect(root.querySelector('[data-chat-messages]')?.textContent).toContain('这条来自 SQLite。');
+    });
+    expect(root.textContent).not.toContain('这条不应该出现。');
+    expect(invokeMock).not.toHaveBeenCalledWith('chat_mark_local_storage_v1_imported');
+  });
+
+  it('falls back to legacy localStorage history when SQLite import fails', async () => {
+    const root = document.createElement('div');
+    const storage = createStorageStub();
+    vi.stubGlobal('localStorage', storage);
+    installMemoryTauriChatDatabase({ failOn: 'chat_append_message' });
+    Object.defineProperty(window, '__TAURI_INTERNALS__', {
+      configurable: true,
+      value: {},
+    });
+    storage.setItem(PET_CHAT_HISTORY_KEY, JSON.stringify({
+      schemaVersion: 1,
+      activeSessionId: 'session-legacy',
+      sessions: [
+        {
+          id: 'session-legacy',
+          title: '旧历史 fallback',
+          createdAt: '2026-05-25T01:00:00.000Z',
+          updatedAt: '2026-05-25T01:01:00.000Z',
+          currentMessageId: 'message-legacy',
+          messages: [
+            {
+              id: 'message-legacy',
+              role: 'user',
+              content: 'SQLite 失败时仍要能看到旧历史。',
+              createdAt: '2026-05-25T01:01:00.000Z',
+              includeInAiHistory: true,
+            },
+          ],
+        },
+      ],
+    }));
+    const createResponder = vi.fn<() => Promise<PetChatResponder>>(async () => () => streamEvents([]));
+
+    await expect(mountDefaultPetChatApp(root, { createResponder })).resolves.toEqual({ mode: 'ai' });
+
+    await vi.waitFor(() => {
+      expect(root.querySelector('[data-chat-history-panel]')?.textContent).toContain('旧历史 fallback');
+      expect(root.querySelector('[data-chat-messages]')?.textContent).toContain('SQLite 失败时仍要能看到旧历史。');
+    });
+    expect(invokeMock).not.toHaveBeenCalledWith('chat_mark_local_storage_v1_imported');
   });
 });
