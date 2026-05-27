@@ -936,6 +936,15 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 		scrollMessagesToLatest();
 	}
 
+	function syncSidebarCollapsedState(): void {
+		const shell = root.querySelector<HTMLElement>('[data-chat-sidebar-collapsed]');
+		const sidebarToggle = root.querySelector<HTMLButtonElement>('[data-chat-sidebar-toggle]');
+
+		shell?.setAttribute('data-chat-sidebar-collapsed', isSidebarCollapsed ? 'true' : 'false');
+		sidebarToggle?.setAttribute('aria-pressed', isSidebarCollapsed ? 'true' : 'false');
+		sidebarToggle?.setAttribute('aria-label', isSidebarCollapsed ? '展开对话栏' : '折叠对话栏');
+	}
+
 	function closeConversationManagement(): void {
 		openMenuSessionId = undefined;
 		openMenuPosition = undefined;
@@ -1088,7 +1097,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 		const sidebarToggle = root.querySelector<HTMLButtonElement>('[data-chat-sidebar-toggle]');
 		sidebarToggle?.addEventListener('click', () => {
 			isSidebarCollapsed = !isSidebarCollapsed;
-			render();
+			syncSidebarCollapsedState();
 		});
 
 		const searchToggle = root.querySelector<HTMLButtonElement>('[data-chat-search-toggle]');

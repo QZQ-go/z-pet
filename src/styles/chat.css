@@ -12,14 +12,16 @@
   --pet-console-accent: #0071e3;
   --pet-console-hover: #0066cc;
   --pet-console-shadow: rgba(0, 0, 0, 0.08) 0 12px 32px;
-  --pet-chat-sidebar-width: minmax(236px, 268px);
+  --pet-chat-sidebar-open-width: clamp(236px, 24vw, 268px);
+  --pet-chat-sidebar-width: var(--pet-chat-sidebar-open-width);
+  --pet-chat-sidebar-motion: 260ms cubic-bezier(0.2, 0, 0, 1);
   --pet-chat-titlebar-safe-top: 54px;
   width: 100%;
   height: 100%;
   min-height: 100%;
   box-sizing: border-box;
   display: grid;
-  grid-template-columns: var(--pet-chat-sidebar-width) minmax(0, 1fr);
+  grid-template-columns: auto minmax(0, 1fr);
   padding: 0;
   gap: 0;
   overflow: hidden;
@@ -38,9 +40,11 @@
 }
 
 .pet-chat-history {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 0;
+  width: var(--pet-chat-sidebar-width);
   padding: 0;
   border: 0;
   border-right: 1px solid var(--pet-console-border);
@@ -50,6 +54,7 @@
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
   overflow: hidden;
+  transition: width var(--pet-chat-sidebar-motion), border-color var(--pet-chat-sidebar-motion), background-color var(--pet-chat-sidebar-motion);
 }
 
 .pet-chat-sidebar__top {
@@ -61,6 +66,7 @@
   min-height: 106px;
   min-width: 0;
   padding: var(--pet-chat-titlebar-safe-top) 14px 12px;
+  transition: padding var(--pet-chat-sidebar-motion), justify-content var(--pet-chat-sidebar-motion);
 }
 
 .pet-chat-sidebar__brand {
@@ -68,6 +74,10 @@
   align-items: center;
   gap: 10px;
   min-width: 0;
+  opacity: 1;
+  transform: translateX(0) scale(1);
+  transform-origin: left center;
+  transition: opacity 180ms ease, transform var(--pet-chat-sidebar-motion), visibility 180ms ease;
 }
 
 .pet-chat-sidebar__logo {
@@ -131,6 +141,7 @@
   border-radius: 10px;
   background: transparent;
   color: var(--pet-console-muted);
+  transition: border-color 140ms ease, background-color 140ms ease, color 140ms ease, box-shadow 140ms ease, transform var(--pet-chat-sidebar-motion);
 }
 
 .pet-chat-sidebar__collapse:hover,
@@ -151,6 +162,7 @@
   padding: 10px 10px 14px;
   border-top: 1px solid var(--pet-console-border);
   border-bottom: 1px solid var(--pet-console-border);
+  transition: padding var(--pet-chat-sidebar-motion);
 }
 
 .pet-chat-sidebar__action {
@@ -201,6 +213,9 @@
   line-height: 1.25;
   text-overflow: ellipsis;
   white-space: nowrap;
+  opacity: 1;
+  transform: translateX(0);
+  transition: opacity 160ms ease, transform var(--pet-chat-sidebar-motion), visibility 160ms ease;
 }
 
 .pet-chat-history__section {
@@ -212,6 +227,9 @@
   min-height: 0;
   min-width: 0;
   padding: 14px 12px 14px;
+  opacity: 1;
+  transform: translateX(0);
+  transition: opacity 180ms ease, transform var(--pet-chat-sidebar-motion), visibility 180ms ease;
 }
 
 .pet-chat-shell[data-chat-sidebar-collapsed="true"] .pet-chat-history {
@@ -219,12 +237,17 @@
 }
 
 .pet-chat-shell[data-chat-sidebar-collapsed="true"] .pet-chat-sidebar__top {
+  gap: 0;
   justify-content: center;
   padding: var(--pet-chat-titlebar-safe-top) 10px 10px;
 }
 
 .pet-chat-shell[data-chat-sidebar-collapsed="true"] .pet-chat-sidebar__brand {
-  display: none;
+  visibility: hidden;
+  width: 0;
+  opacity: 0;
+  overflow: hidden;
+  transform: translateX(-8px) scale(0.96);
 }
 
 .pet-chat-shell[data-chat-sidebar-collapsed="true"] .pet-chat-sidebar__collapse {
@@ -243,7 +266,19 @@
 .pet-chat-shell[data-chat-sidebar-collapsed="true"] .pet-chat-sidebar__action-label,
 .pet-chat-shell[data-chat-sidebar-collapsed="true"] .pet-chat-history__section,
 .pet-chat-shell[data-chat-sidebar-collapsed="true"] .pet-chat-history__search {
-  display: none;
+  visibility: hidden;
+  opacity: 0;
+  transform: translateX(-8px);
+  pointer-events: none;
+}
+
+.pet-chat-shell[data-chat-sidebar-collapsed="true"] .pet-chat-sidebar__action-label {
+  width: 0;
+}
+
+.pet-chat-shell[data-chat-sidebar-collapsed="true"] .pet-chat-history__section,
+.pet-chat-shell[data-chat-sidebar-collapsed="true"] .pet-chat-history__search {
+  position: absolute;
 }
 
 .pet-chat-workspace {
@@ -1142,6 +1177,7 @@
   }
 
   .pet-chat-history {
+    width: 100%;
     max-height: min(320px, 42vh);
     border-right: 0;
     border-bottom: 1px solid var(--pet-console-border);
@@ -1219,4 +1255,18 @@
     justify-content: flex-start;
   }
 
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pet-chat-shell,
+  .pet-chat-history,
+  .pet-chat-sidebar__top,
+  .pet-chat-sidebar__brand,
+  .pet-chat-sidebar__collapse,
+  .pet-chat-sidebar__actions,
+  .pet-chat-sidebar__action-label,
+  .pet-chat-history__section,
+  .pet-chat-history__search {
+    transition-duration: 1ms;
+  }
 }
