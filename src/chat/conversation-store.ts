@@ -51,9 +51,7 @@ export type AiFailureDiagnosticSummary = {
 
 export type ConversationActionEventKind =
 	| 'pet-action-suggested'
-	| 'pet-emotion-suggested'
-	| 'tool-call'
-	| 'tool-result';
+	| 'pet-emotion-suggested';
 
 export type ConversationActionEventStatus =
 	| 'suggested'

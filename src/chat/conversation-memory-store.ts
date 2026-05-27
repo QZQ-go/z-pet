@@ -218,7 +218,7 @@ function summarizeAiFailures(
 }
 
 function normalizeActionEventKind(value: ConversationActionEventKind): ConversationActionEventKind {
-	if (value === 'pet-action-suggested' || value === 'pet-emotion-suggested' || value === 'tool-call' || value === 'tool-result') {
+	if (value === 'pet-action-suggested' || value === 'pet-emotion-suggested') {
 		return value;
 	}
 

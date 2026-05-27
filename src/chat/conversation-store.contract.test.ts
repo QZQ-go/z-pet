@@ -283,12 +283,12 @@ export function runConversationStoreContractTests(
 				errorCode: 'action-unavailable',
 				createdAt: '2026-05-25T01:02:00.000Z',
 			});
-			await store.appendActionEvent({
+			const emotionEvent = await store.appendActionEvent({
 				id: 'event-2',
 				sessionId: 'session-2',
-				eventKind: 'tool-call',
-				status: 'rejected',
-				errorCode: 'unsupported-capability',
+				eventKind: 'pet-emotion-suggested',
+				emotion: 'shy',
+				status: 'suggested',
 				createdAt: '2026-05-25T02:02:00.000Z',
 			});
 
@@ -305,9 +305,10 @@ export function runConversationStoreContractTests(
 			});
 			expect(await store.listActionEvents({ sessionId: 'session-1' })).toEqual([event]);
 			expect(await store.listActionEvents({ messageId: 'message-1' })).toEqual([event]);
-			expect(await store.listActionEvents({ eventKind: 'tool-call' })).toEqual([
-				expect.objectContaining({ id: 'event-2', status: 'rejected' }),
+			expect(await store.listActionEvents({ eventKind: 'pet-emotion-suggested' })).toEqual([
+				expect.objectContaining({ id: 'event-2', emotion: 'shy', status: 'suggested' }),
 			]);
+			expect(emotionEvent.actionToken).toBeUndefined();
 			expect(JSON.stringify(await store.listActionEvents())).not.toContain('tool_call_id');
 			expect(JSON.stringify(await store.listActionEvents())).not.toContain('Authorization');
 		});

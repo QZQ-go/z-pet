@@ -6,7 +6,7 @@ import { resolveAiModelRoute } from '../ai/ai-model-routing';
 import { getAiProvider, type AiTextStreamProviderId } from '../ai/ai-provider-registry';
 import type { AiSettingsSnapshot, AiSettingsStore } from '../ai/ai-settings-store';
 import { createDefaultPetAiPersona } from '../ai/pet-ai-persona';
-import type { ConversationMessage, ConversationSession, ConversationStore, MessageSearchResult, SessionSummary } from './conversation-store';
+import type { AppendActionEventInput, ConversationMessage, ConversationSession, ConversationStore, MessageSearchResult, SessionSummary } from './conversation-store';
 
 type PetChatMessageRole = 'pet' | 'user';
 
@@ -790,6 +790,59 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
       messageId: getCurrentMessageId(session),
       updatedAt: toPersistedDate(session.updatedAt),
     }));
+  }
+
+  function persistActionEvent(input: AppendActionEventInput): void {
+    const store = conversationStore;
+    if (!store) {
+      return;
+    }
+
+    hasLocalConversationChanges = true;
+    queuePersist(async () => {
+      const session = sessions.find((candidate) => candidate.id === input.sessionId);
+      if (session && !persistedSessionIds.has(session.id)) {
+        await store.createSession({
+          id: session.id,
+          title: getPersistedSessionTitle(session),
+          createdAt: toPersistedDate(session.createdAt),
+        });
+        persistedSessionIds.add(session.id);
+      }
+
+      await store.appendActionEvent(input);
+    });
+  }
+
+  function persistEmotionSuggestion(
+    session: PetChatSession,
+    event: AiPetEmotionSuggestedEvent,
+    assistantMessage: PetChatMessage | undefined,
+  ): void {
+    persistActionEvent({
+      sessionId: session.id,
+      messageId: assistantMessage?.id,
+      eventKind: 'pet-emotion-suggested',
+      emotion: event.emotion,
+      status: 'suggested',
+      createdAt: toPersistedDate(Date.now()),
+    });
+  }
+
+  function persistPetActionSuggestion(
+    session: PetChatSession,
+    event: AiPetActionSuggestedEvent,
+    assistantMessage: PetChatMessage | undefined,
+  ): void {
+    persistActionEvent({
+      sessionId: session.id,
+      messageId: assistantMessage?.id,
+      eventKind: 'pet-action-suggested',
+      actionToken: event.intent.actionToken,
+      emotion: event.intent.emotion ?? event.intent.fallbackEmotion,
+      status: 'suggested',
+      createdAt: toPersistedDate(Date.now()),
+    });
   }
 
   function syncNextIdsFromSessions(): void {
@@ -1995,6 +2048,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
             label: '收到情绪建议',
             detail: `模型建议桌宠表现为${EMOTION_LABELS[event.emotion]}。`,
           };
+          persistEmotionSuggestion(session, event, assistantMessage);
           options.onPetEmotionSuggested?.(event);
           render();
           continue;
@@ -2006,6 +2060,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
             label: '收到动作建议',
             detail: `动作建议已交给主桌宠窗口处理：${getPetActionIntentLabel(event)}。`,
           };
+          persistPetActionSuggestion(session, event, assistantMessage);
           options.onPetActionSuggested?.(event);
           render();
           continue;

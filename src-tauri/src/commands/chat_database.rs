@@ -1418,7 +1418,7 @@ fn sanitize_chat_message_role(role: &str) -> Result<String, String> {
 
 fn sanitize_chat_action_event_kind(event_kind: &str) -> Result<String, String> {
     match event_kind {
-        "pet-action-suggested" | "pet-emotion-suggested" | "tool-call" | "tool-result" => {
+        "pet-action-suggested" | "pet-emotion-suggested" => {
             Ok(event_kind.to_string())
         }
         _ => Err("Invalid chat action event kind".to_string()),
@@ -2499,15 +2499,15 @@ mod tests {
                 id: Some("event-2".to_string()),
                 session_id: "session-2".to_string(),
                 message_id: None,
-                event_kind: "tool-call".to_string(),
+                event_kind: "pet-emotion-suggested".to_string(),
                 action_token: Some("Authorization: Bearer sk-secret".to_string()),
-                emotion: Some("https://example.com/raw".to_string()),
-                status: Some("rejected".to_string()),
-                error_code: Some("unsupported-capability".to_string()),
+                emotion: Some("shy".to_string()),
+                status: Some("suggested".to_string()),
+                error_code: None,
                 created_at: Some("2026-05-25T02:02:00.000Z".to_string()),
             },
         )
-        .expect("tool event should append");
+        .expect("emotion event should append");
 
         assert_eq!(event.id, "event-1");
         assert_eq!(event.session_id, "session-1");
@@ -2532,30 +2532,26 @@ mod tests {
         assert_eq!(session_events.len(), 1);
         assert_eq!(session_events[0].id, "event-1");
 
-        let tool_events = list_chat_action_events(
+        let emotion_events = list_chat_action_events(
             &connection,
             &ChatListActionEventsInput {
                 session_id: None,
                 message_id: None,
-                event_kind: Some("tool-call".to_string()),
+                event_kind: Some("pet-emotion-suggested".to_string()),
                 limit: None,
                 offset: None,
             },
         )
-        .expect("tool events should list");
-        assert_eq!(tool_events.len(), 1);
-        assert_eq!(tool_events[0].id, "event-2");
-        assert!(tool_events[0].action_token.is_none());
-        assert!(tool_events[0].emotion.is_none());
-        assert_eq!(
-            tool_events[0].error_code.as_deref(),
-            Some("unsupported-capability")
-        );
+        .expect("emotion events should list");
+        assert_eq!(emotion_events.len(), 1);
+        assert_eq!(emotion_events[0].id, "event-2");
+        assert!(emotion_events[0].action_token.is_none());
+        assert_eq!(emotion_events[0].emotion.as_deref(), Some("shy"));
+        assert!(emotion_events[0].error_code.is_none());
 
-        let serialized = serde_json::to_string(&tool_events).expect("events should serialize");
+        let serialized = serde_json::to_string(&emotion_events).expect("events should serialize");
         assert!(!serialized.contains("Authorization"));
         assert!(!serialized.contains("sk-secret"));
-        assert!(!serialized.contains("https://example.com/raw"));
 
         delete_chat_session(&mut connection, "session-1").expect("session should delete");
         let remaining_events: i64 = connection
