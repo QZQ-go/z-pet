@@ -2,13 +2,18 @@ import { invoke } from '@tauri-apps/api/core';
 
 import type {
 	ActiveSessionInput,
+	AiFailureDiagnosticSummary,
+	AppendActionEventInput,
 	AppendMessageInput,
+	ConversationActionEvent,
 	ConversationMessage,
 	ConversationSession,
 	ConversationStore,
 	CreateSessionInput,
 	DeleteSessionInput,
+	GetAiFailureDiagnosticsInput,
 	GetSessionInput,
+	ListActionEventsInput,
 	ListSessionsInput,
 	MessageSearchResult,
 	RenameSessionInput,
@@ -40,6 +45,9 @@ export type ConversationTauriSqliteDriver = {
 	getActiveSessionId(): Promise<string | undefined>;
 	setActiveSession(input: ActiveSessionInput): Promise<void>;
 	searchMessages(input: SearchMessagesInput): Promise<MessageSearchResult[]>;
+	getAiFailureDiagnostics(input?: GetAiFailureDiagnosticsInput): Promise<AiFailureDiagnosticSummary[]>;
+	appendActionEvent(input: AppendActionEventInput): Promise<ConversationActionEvent>;
+	listActionEvents(input?: ListActionEventsInput): Promise<ConversationActionEvent[]>;
 };
 
 export function createConversationTauriSqliteDriver(
@@ -88,6 +96,15 @@ export function createConversationTauriSqliteDriver(
 		searchMessages(input) {
 			return invokeCommand<MessageSearchResult[]>('chat_search_messages', { input });
 		},
+		getAiFailureDiagnostics(input = {}) {
+			return invokeCommand<AiFailureDiagnosticSummary[]>('chat_get_ai_failure_diagnostics', { input });
+		},
+		appendActionEvent(input) {
+			return invokeCommand<ConversationActionEvent>('chat_append_action_event', { input });
+		},
+		listActionEvents(input = {}) {
+			return invokeCommand<ConversationActionEvent[]>('chat_list_action_events', { input });
+		},
 	};
 }
 
@@ -127,6 +144,15 @@ export function createConversationTauriSqliteStore(
 		},
 		searchMessages(input) {
 			return driver.searchMessages(input);
+		},
+		getAiFailureDiagnostics(input) {
+			return driver.getAiFailureDiagnostics(input);
+		},
+		appendActionEvent(input) {
+			return driver.appendActionEvent(input);
+		},
+		listActionEvents(input) {
+			return driver.listActionEvents(input);
 		},
 	};
 }

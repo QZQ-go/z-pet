@@ -40,6 +40,40 @@ export type MessageSearchResult = {
 	message: ConversationMessage;
 };
 
+export type AiFailureDiagnosticSummary = {
+	errorCode: string;
+	providerId?: string;
+	modelId?: string;
+	apiFormat?: string;
+	count: number;
+	latestCreatedAt: string;
+};
+
+export type ConversationActionEventKind =
+	| 'pet-action-suggested'
+	| 'pet-emotion-suggested'
+	| 'tool-call'
+	| 'tool-result';
+
+export type ConversationActionEventStatus =
+	| 'suggested'
+	| 'accepted'
+	| 'fallback'
+	| 'rejected'
+	| 'failed';
+
+export type ConversationActionEvent = {
+	id: string;
+	sessionId: string;
+	messageId?: string;
+	eventKind: ConversationActionEventKind;
+	actionToken?: string;
+	emotion?: string;
+	status?: ConversationActionEventStatus;
+	errorCode?: string;
+	createdAt: string;
+};
+
 export type ListSessionsInput = {
 	limit?: number;
 	offset?: number;
@@ -99,8 +133,34 @@ export type SearchMessagesInput = {
 	includeArchived?: boolean;
 };
 
+export type GetAiFailureDiagnosticsInput = {
+	limit?: number;
+	offset?: number;
+	includeArchived?: boolean;
+};
+
 export type ActiveSessionInput = {
 	sessionId?: string;
+};
+
+export type AppendActionEventInput = {
+	id?: string;
+	sessionId: string;
+	messageId?: string;
+	eventKind: ConversationActionEventKind;
+	actionToken?: string;
+	emotion?: string;
+	status?: ConversationActionEventStatus;
+	errorCode?: string;
+	createdAt?: string;
+};
+
+export type ListActionEventsInput = {
+	sessionId?: string;
+	messageId?: string;
+	eventKind?: ConversationActionEventKind;
+	limit?: number;
+	offset?: number;
 };
 
 export type ConversationStore = {
@@ -115,4 +175,7 @@ export type ConversationStore = {
 	getActiveSessionId(): Promise<string | undefined>;
 	setActiveSession(input: ActiveSessionInput): Promise<void>;
 	searchMessages(input: SearchMessagesInput): Promise<MessageSearchResult[]>;
+	getAiFailureDiagnostics(input?: GetAiFailureDiagnosticsInput): Promise<AiFailureDiagnosticSummary[]>;
+	appendActionEvent(input: AppendActionEventInput): Promise<ConversationActionEvent>;
+	listActionEvents(input?: ListActionEventsInput): Promise<ConversationActionEvent[]>;
 };

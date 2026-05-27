@@ -334,7 +334,7 @@ CREATE INDEX idx_chat_messages_parent_id
 
 ## 波次 5：搜索、诊断与后续扩展钩子
 
-状态：active，搜索切片已完成。聊天窗口会话栏已接入 `ConversationStore.searchMessages()`，可在不启动时加载所有会话正文的前提下搜索本机消息内容；底层当前使用 SQLite `LIKE` 查询，后续 FTS、诊断 metadata 查询、action/tool event schema 仍待继续推进。
+状态：active，搜索、低敏错误诊断与 action/tool event schema 预留切片已完成。聊天窗口会话栏已接入 `ConversationStore.searchMessages()`，可在不启动时加载所有会话正文的前提下搜索本机消息内容；底层当前使用 SQLite `LIKE` 查询。`ConversationStore.getAiFailureDiagnostics()` 已提供按低敏 `errorCode` / `providerId` / `modelId` / `apiFormat` 汇总最近 AI 失败消息的开发者诊断入口。`chat_action_events` schema 与最小 append/list typed API 已预留受控 action/tool event 摘要；后续 FTS、诊断产品化 UI、真实 action/tool event 写入点和更多扩展表仍待继续推进。
 
 目标：
 
@@ -353,12 +353,16 @@ CREATE INDEX idx_chat_messages_parent_id
 - 搜索状态包含 loading / ready / recoverable failure；数据库搜索失败时仍显示当前窗口已加载会话的本地匹配，不阻断聊天。
 - `src/chat/pet-chat-app.test.ts` 已覆盖数据库消息搜索能命中未 hydrate 会话，且不会额外调用 `getSession()` 加载所有消息正文。
 - `src/styles/chat.css` 已补充搜索结果状态文案样式。
+- 已新增 `ConversationStore.getAiFailureDiagnostics()` typed API；memory store、localStorage fallback adapter 和 Tauri SQLite adapter 均通过同形接口返回低敏聚合摘要，不返回消息正文、SQL、数据库路径、provider raw payload、Authorization 或 API key。
+- 已扩展 `src-tauri/src/commands/chat_database.rs`，新增 `chat_get_ai_failure_diagnostics` native command，按 `error_code` / `provider_id` / `model_id` / `api_format` 聚合失败计数和最近发生时间；`include_in_ai_history = false` 的错误消息也会统计，普通无 `error_code` 消息不会统计。
+- 已将 SQLite schema 提升到 v2，新增 `chat_action_events` 表和 `ConversationStore.appendActionEvent()` / `listActionEvents()` typed API，用于保存受控 event kind、action token、emotion、status、error code 与时间摘要；schema 和 sanitizer 明确不保存 provider raw tool payload、raw stream chunk、完整请求 / 响应 payload、Authorization 或 API key。
+- memory store、localStorage fallback adapter、Tauri SQLite adapter 与 native command 已覆盖 action event append/list、按 session / message / event kind 过滤，以及 session 删除后的 cascade 清理。
 
 验收：
 
 - 用户可以按关键词搜索本机聊天历史。（已完成：消息内容搜索已接入聊天窗口会话栏）
-- 开发者可以从本机脱敏 metadata 判断常见 AI 失败原因。
-- 数据库 schema migration 可连续升级。
+- 开发者可以从本机脱敏 metadata 判断常见 AI 失败原因。（已完成：低敏错误诊断聚合已落地）
+- 数据库 schema migration 可连续升级。（已完成：schema v1 -> v2 action event 预留迁移已落地）
 
 完成后回填：
 

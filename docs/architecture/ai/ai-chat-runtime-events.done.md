@@ -181,6 +181,10 @@ AI 可以建议情绪或动作，但最终是否执行由应用内规则决定�
 
 当前聊天历史持久化已进入 `ConversationStore` typed API 路线：`src/chat/conversation-store.ts` 定义 Promise 型领域接口，聊天 UI 只通过会话、消息、当前分支、active session 和消息搜索等领域操作读写历史，不直接访问 SQL。Tauri 环境默认使用 `src/chat/conversation-tauri-sqlite-store.ts` 经 native command 访问本机 SQLite；数据库文件位于 app local data 的 `chat/chat.sqlite`，schema / CRUD / search / active session marker 由 `src-tauri/src/commands/chat_database.rs` 负责。聊天窗口的会话搜索会调用 `ConversationStore.searchMessages()` 查询本机消息内容命中，但搜索结果只用于会话列表定位和预览，不会把 provider raw payload、SQL 或数据库路径暴露给 UI。
 
+开发者诊断只能通过窄 typed API 读取低敏聚合摘要。`ConversationStore.getAiFailureDiagnostics()` 和 native `chat_get_ai_failure_diagnostics` 只按脱敏 `errorCode`、`providerId`、`modelId`、`apiFormat` 汇总失败次数与最近发生时间；它不返回消息正文、会话标题、SQL、provider raw payload、Authorization、API key 或本机路径。用于展示错误状态且标记为 `includeInAiHistory: false` 的 assistant 错误消息仍可参与诊断统计，但不会重新进入模型上下文。
+
+受控 action/tool event 只能保存摘要。`chat_action_events` schema 与 `ConversationStore.appendActionEvent()` / `listActionEvents()` 预留 event kind、关联 session/message、action token、emotion、status、脱敏 error code 和时间字段，用于后续记录 `PetActionIntent` 建议、执行结果或工具事件摘要；它不得保存 provider 原始 tool payload、raw stream chunk、完整请求 / 响应 payload、Authorization、API key 或本机敏感路径。
+
 旧 `src/chat/pet-chat-history-store.ts` 仍保留为 `z-pet.chat-history.v1` 兼容来源和 fallback adapter。启动默认聊天窗口时，`src/chat/conversation-local-storage-v1-migration.ts` 会 best-effort 读取并 sanitize 旧 localStorage snapshot，将 session、message、有效 `parentId`、有效 `currentMessageId`、active session 和低敏 metadata 导入 SQLite，并在 `chat_meta.chat_history_v1_imported_at` 写入导入 marker。导入失败不会阻断聊天窗口挂载；旧 localStorage key 暂不删除，以便回退和后续稳定期验证。
 
 该 store 只允许保存用户可见消息和低敏元数据，例如 provider id、model id 或脱敏错误 code。下面内容不得进入聊天历史：API key、Authorization header、provider 原始响应、raw stream chunk、请求/响应完整 payload、本机绝对路径、本机凭据文件/keychain 内容或可分享套组不应携带的私密数据。缺少凭据、连接错误等可恢复状态只能保存为脱敏后的用户可见提示，并通过 `includeInAiHistory: false` 避免再次喂给模型。

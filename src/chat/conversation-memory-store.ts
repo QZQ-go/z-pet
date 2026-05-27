@@ -1,13 +1,20 @@
 import type {
 	ActiveSessionInput,
+	AiFailureDiagnosticSummary,
+	AppendActionEventInput,
 	AppendMessageInput,
+	ConversationActionEvent,
+	ConversationActionEventKind,
+	ConversationActionEventStatus,
 	ConversationMessage,
 	ConversationMessageMetadata,
 	ConversationSession,
 	ConversationStore,
 	CreateSessionInput,
 	DeleteSessionInput,
+	GetAiFailureDiagnosticsInput,
 	GetSessionInput,
+	ListActionEventsInput,
 	ListSessionsInput,
 	MessageSearchResult,
 	RenameSessionInput,
@@ -141,6 +148,95 @@ function applyLimitOffset<T>(items: readonly T[], input: { limit?: number; offse
 	return limit === undefined ? offsetItems : offsetItems.slice(0, limit);
 }
 
+function createAiFailureDiagnosticKey(metadata: Required<ConversationMessageMetadata>): string {
+	return [
+		metadata.errorCode,
+		metadata.providerId,
+		metadata.modelId,
+		metadata.apiFormat,
+	].join('\u0000');
+}
+
+function summarizeAiFailures(
+	sessions: readonly ConversationSession[],
+	input?: GetAiFailureDiagnosticsInput,
+): AiFailureDiagnosticSummary[] {
+	const summaries = new Map<string, AiFailureDiagnosticSummary>();
+
+	for (const session of sessions) {
+		for (const message of session.messages) {
+			const metadata = normalizeMetadata(message.metadata);
+
+			if (!metadata?.errorCode) {
+				continue;
+			}
+
+			const key = createAiFailureDiagnosticKey({
+				errorCode: metadata.errorCode,
+				providerId: metadata.providerId ?? '',
+				modelId: metadata.modelId ?? '',
+				apiFormat: metadata.apiFormat ?? '',
+			});
+			const existing = summaries.get(key);
+
+			if (existing) {
+				existing.count += 1;
+				if (Date.parse(message.createdAt) > Date.parse(existing.latestCreatedAt)) {
+					existing.latestCreatedAt = message.createdAt;
+				}
+				continue;
+			}
+
+			const summary: AiFailureDiagnosticSummary = {
+				errorCode: metadata.errorCode,
+				count: 1,
+				latestCreatedAt: message.createdAt,
+			};
+
+			if (metadata.providerId) {
+				summary.providerId = metadata.providerId;
+			}
+			if (metadata.modelId) {
+				summary.modelId = metadata.modelId;
+			}
+			if (metadata.apiFormat) {
+				summary.apiFormat = metadata.apiFormat;
+			}
+
+			summaries.set(key, summary);
+		}
+	}
+
+	return applyLimitOffset(
+		Array.from(summaries.values()).sort((left, right) => {
+			const latestDelta = Date.parse(right.latestCreatedAt) - Date.parse(left.latestCreatedAt);
+
+			return latestDelta === 0 ? right.count - left.count : latestDelta;
+		}),
+		input,
+	);
+}
+
+function normalizeActionEventKind(value: ConversationActionEventKind): ConversationActionEventKind {
+	if (value === 'pet-action-suggested' || value === 'pet-emotion-suggested' || value === 'tool-call' || value === 'tool-result') {
+		return value;
+	}
+
+	return 'pet-action-suggested';
+}
+
+function normalizeActionEventStatus(value: ConversationActionEventStatus | undefined): ConversationActionEventStatus | undefined {
+	if (value === 'suggested' || value === 'accepted' || value === 'fallback' || value === 'rejected' || value === 'failed') {
+		return value;
+	}
+
+	return undefined;
+}
+
+function cloneActionEvent(event: ConversationActionEvent): ConversationActionEvent {
+	return { ...event };
+}
+
 function createSequentialId(prefix: string, nextId: number): string {
 	return `${prefix}-${nextId}`;
 }
@@ -243,6 +339,8 @@ export function createMemoryConversationStore(seed: ConversationMemoryStoreSeed 
 		'message',
 		Array.from(sessions.values()).flatMap((session) => session.messages.map((message) => message.id)),
 	);
+	const actionEvents = new Map<string, ConversationActionEvent>();
+	let nextActionEventId = 1;
 
 	function getOrderedSessions(input?: ListSessionsInput): ConversationSession[] {
 		return Array.from(sessions.values())
@@ -298,6 +396,11 @@ export function createMemoryConversationStore(seed: ConversationMemoryStoreSeed 
 			const sessionId = readString(input.sessionId);
 
 			sessions.delete(sessionId);
+			for (const [eventId, event] of actionEvents) {
+				if (event.sessionId === sessionId) {
+					actionEvents.delete(eventId);
+				}
+			}
 
 			if (activeSessionId === sessionId) {
 				activeSessionId = undefined;
@@ -395,6 +498,65 @@ export function createMemoryConversationStore(seed: ConversationMemoryStoreSeed 
 			}
 
 			return applyLimitOffset(results, input);
+		},
+		async getAiFailureDiagnostics(input = {}) {
+			return summarizeAiFailures(getOrderedSessions(input), input);
+		},
+		async appendActionEvent(input: AppendActionEventInput) {
+			const session = requireSession(input.sessionId);
+
+			if (!session) {
+				throw new Error(`Conversation session not found: ${input.sessionId}`);
+			}
+
+			const messageId = readString(input.messageId);
+
+			if (messageId && !session.messages.some((message) => message.id === messageId)) {
+				throw new Error(`Conversation message not found in session ${session.id}: ${messageId}`);
+			}
+
+			const actionEvent: ConversationActionEvent = {
+				id: readString(input.id) || createSequentialId('action-event', nextActionEventId++),
+				sessionId: session.id,
+				eventKind: normalizeActionEventKind(input.eventKind),
+				createdAt: normalizeDateString(input.createdAt, nowIsoString()),
+			};
+			const actionToken = readString(input.actionToken);
+			const emotion = readString(input.emotion);
+			const status = normalizeActionEventStatus(input.status);
+			const errorCode = readString(input.errorCode);
+
+			if (messageId) {
+				actionEvent.messageId = messageId;
+			}
+			if (actionToken) {
+				actionEvent.actionToken = actionToken;
+			}
+			if (emotion) {
+				actionEvent.emotion = emotion;
+			}
+			if (status) {
+				actionEvent.status = status;
+			}
+			if (errorCode) {
+				actionEvent.errorCode = errorCode;
+			}
+
+			actionEvents.set(actionEvent.id, actionEvent);
+
+			return cloneActionEvent(actionEvent);
+		},
+		async listActionEvents(input: ListActionEventsInput = {}) {
+			const sessionId = readString(input.sessionId);
+			const messageId = readString(input.messageId);
+			const eventKind = input.eventKind ? normalizeActionEventKind(input.eventKind) : undefined;
+			const results = Array.from(actionEvents.values())
+				.filter((event) => !sessionId || event.sessionId === sessionId)
+				.filter((event) => !messageId || event.messageId === messageId)
+				.filter((event) => !eventKind || event.eventKind === eventKind)
+				.sort((left, right) => Date.parse(left.createdAt) - Date.parse(right.createdAt));
+
+			return applyLimitOffset(results, input).map(cloneActionEvent);
 		},
 	};
 }

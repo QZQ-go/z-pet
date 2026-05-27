@@ -1,13 +1,18 @@
 import type {
 	ActiveSessionInput,
+	AiFailureDiagnosticSummary,
+	AppendActionEventInput,
 	AppendMessageInput,
+	ConversationActionEvent,
 	ConversationMessage,
 	ConversationMessageMetadata,
 	ConversationSession,
 	ConversationStore,
 	CreateSessionInput,
 	DeleteSessionInput,
+	GetAiFailureDiagnosticsInput,
 	GetSessionInput,
+	ListActionEventsInput,
 	ListSessionsInput,
 	MessageSearchResult,
 	RenameSessionInput,
@@ -180,6 +185,41 @@ function cloneConversationSession(session: ConversationSession): ConversationSes
 	};
 }
 
+function createUnsupportedActionEvent(input: AppendActionEventInput): ConversationActionEvent {
+	const event: ConversationActionEvent = {
+		id: readString(input.id) || `action-event-${Date.now()}`,
+		sessionId: readString(input.sessionId),
+		eventKind: input.eventKind,
+		createdAt: normalizeDateString(input.createdAt, nowIsoString()),
+	};
+	const messageId = readString(input.messageId);
+	const actionToken = readString(input.actionToken);
+	const emotion = readString(input.emotion);
+	const errorCode = readString(input.errorCode);
+
+	if (messageId) {
+		event.messageId = messageId;
+	}
+	if (actionToken) {
+		event.actionToken = actionToken;
+	}
+	if (emotion) {
+		event.emotion = emotion;
+	}
+	if (input.status) {
+		event.status = input.status;
+	}
+	if (errorCode) {
+		event.errorCode = errorCode;
+	}
+
+	return event;
+}
+
+function cloneActionEvent(event: ConversationActionEvent): ConversationActionEvent {
+	return { ...event };
+}
+
 function summarizeSession(session: ConversationSession): SessionSummary {
 	const latestMessage = [...session.messages].reverse().find((message) => readString(message.content));
 	const summary: SessionSummary = {
@@ -206,6 +246,75 @@ function applyLimitOffset<T>(items: readonly T[], input: { limit?: number; offse
 	const offsetItems = items.slice(offset);
 
 	return limit === undefined ? offsetItems : offsetItems.slice(0, limit);
+}
+
+function createAiFailureDiagnosticKey(metadata: Required<ConversationMessageMetadata>): string {
+	return [
+		metadata.errorCode,
+		metadata.providerId,
+		metadata.modelId,
+		metadata.apiFormat,
+	].join('\u0000');
+}
+
+function summarizeAiFailures(
+	sessions: readonly ConversationSession[],
+	input?: GetAiFailureDiagnosticsInput,
+): AiFailureDiagnosticSummary[] {
+	const summaries = new Map<string, AiFailureDiagnosticSummary>();
+
+	for (const session of sessions) {
+		for (const message of session.messages) {
+			const metadata = message.metadata ? metadataToConversation(metadataToHistory(message.metadata)) : undefined;
+
+			if (!metadata?.errorCode) {
+				continue;
+			}
+
+			const key = createAiFailureDiagnosticKey({
+				errorCode: metadata.errorCode,
+				providerId: metadata.providerId ?? '',
+				modelId: metadata.modelId ?? '',
+				apiFormat: metadata.apiFormat ?? '',
+			});
+			const existing = summaries.get(key);
+
+			if (existing) {
+				existing.count += 1;
+				if (Date.parse(message.createdAt) > Date.parse(existing.latestCreatedAt)) {
+					existing.latestCreatedAt = message.createdAt;
+				}
+				continue;
+			}
+
+			const summary: AiFailureDiagnosticSummary = {
+				errorCode: metadata.errorCode,
+				count: 1,
+				latestCreatedAt: message.createdAt,
+			};
+
+			if (metadata.providerId) {
+				summary.providerId = metadata.providerId;
+			}
+			if (metadata.modelId) {
+				summary.modelId = metadata.modelId;
+			}
+			if (metadata.apiFormat) {
+				summary.apiFormat = metadata.apiFormat;
+			}
+
+			summaries.set(key, summary);
+		}
+	}
+
+	return applyLimitOffset(
+		Array.from(summaries.values()).sort((left, right) => {
+			const latestDelta = Date.parse(right.latestCreatedAt) - Date.parse(left.latestCreatedAt);
+
+			return latestDelta === 0 ? right.count - left.count : latestDelta;
+		}),
+		input,
+	);
 }
 
 function createSequentialId(prefix: string, nextId: number): string {
@@ -247,6 +356,8 @@ function writeSessions(
 }
 
 export function createConversationStoreFromPetChatHistoryStore(historyStore: PetChatHistoryStore): ConversationStore {
+	const actionEvents = new Map<string, ConversationActionEvent>();
+
 	function readState(): { activeSessionId?: string; sessions: ConversationSession[] } {
 		const snapshot = historyStore.getSnapshot();
 
@@ -309,6 +420,12 @@ export function createConversationStoreFromPetChatHistoryStore(historyStore: Pet
 			const state = readState();
 			const sessions = state.sessions.filter((session) => session.id !== input.sessionId);
 			const activeSessionId = state.activeSessionId === input.sessionId ? undefined : state.activeSessionId;
+
+			for (const [eventId, event] of actionEvents) {
+				if (event.sessionId === input.sessionId) {
+					actionEvents.delete(eventId);
+				}
+			}
 
 			writeState(sessions, activeSessionId);
 		},
@@ -442,6 +559,37 @@ export function createConversationStoreFromPetChatHistoryStore(historyStore: Pet
 			}
 
 			return applyLimitOffset(results, input);
+		},
+		async getAiFailureDiagnostics(input = {}) {
+			return summarizeAiFailures(getOrderedSessions(readState().sessions, input), input);
+		},
+		async appendActionEvent(input: AppendActionEventInput) {
+			const state = readState();
+			const session = state.sessions.find((candidate) => candidate.id === input.sessionId);
+			if (!session) {
+				throw new Error(`Conversation session not found: ${input.sessionId}`);
+			}
+
+			const messageId = readString(input.messageId);
+			if (messageId && !session.messages.some((message) => message.id === messageId)) {
+				throw new Error(`Conversation message not found in session ${session.id}: ${messageId}`);
+			}
+
+			const event = createUnsupportedActionEvent(input);
+			actionEvents.set(event.id, event);
+
+			return cloneActionEvent(event);
+		},
+		async listActionEvents(input: ListActionEventsInput = {}) {
+			const sessionId = readString(input.sessionId);
+			const messageId = readString(input.messageId);
+			const results = Array.from(actionEvents.values())
+				.filter((event) => !sessionId || event.sessionId === sessionId)
+				.filter((event) => !messageId || event.messageId === messageId)
+				.filter((event) => !input.eventKind || event.eventKind === input.eventKind)
+				.sort((left, right) => Date.parse(left.createdAt) - Date.parse(right.createdAt));
+
+			return applyLimitOffset(results, input).map(cloneActionEvent);
 		},
 	};
 }

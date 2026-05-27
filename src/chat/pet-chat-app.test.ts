@@ -294,6 +294,11 @@ describe("pet-chat-app", () => {
 			getActiveSessionId: async () => undefined,
 			setActiveSession: async () => undefined,
 			searchMessages: async () => [],
+			getAiFailureDiagnostics: async () => [],
+			appendActionEvent: async () => {
+				throw new Error("database unavailable");
+			},
+			listActionEvents: async () => [],
 		};
 
 		mountPetChatApp(root, { conversationStore: failingStore });
@@ -2337,6 +2342,11 @@ describe("pet-chat-app", () => {
 			getActiveSessionId: async () => undefined,
 			setActiveSession: async () => undefined,
 			searchMessages: async () => [],
+			getAiFailureDiagnostics: async () => [],
+			appendActionEvent: async () => {
+				throw new Error("database unavailable");
+			},
+			listActionEvents: async () => [],
 		};
 
 		mountPetChatApp(root, {
@@ -2399,6 +2409,9 @@ describe("pet-chat-app", () => {
 			getActiveSessionId: () => backingStore.getActiveSessionId(),
 			setActiveSession: (input) => backingStore.setActiveSession(input),
 			searchMessages: (input) => backingStore.searchMessages(input),
+			getAiFailureDiagnostics: (input) => backingStore.getAiFailureDiagnostics(input),
+			appendActionEvent: (input) => backingStore.appendActionEvent(input),
+			listActionEvents: (input) => backingStore.listActionEvents(input),
 		};
 
 		mountPetChatApp(root, { conversationStore: flakyStore });

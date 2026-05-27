@@ -4,10 +4,13 @@ import { createMemoryConversationStore } from './conversation-memory-store';
 import { runConversationStoreContractTests } from './conversation-store.contract.test';
 import type {
 	ActiveSessionInput,
+	AppendActionEventInput,
 	AppendMessageInput,
 	CreateSessionInput,
 	DeleteSessionInput,
+	GetAiFailureDiagnosticsInput,
 	GetSessionInput,
+	ListActionEventsInput,
 	ListSessionsInput,
 	RenameSessionInput,
 	SearchMessagesInput,
@@ -68,6 +71,50 @@ describe('conversation-tauri-sqlite-store', () => {
 			input: { limit: 10, offset: 2 },
 		});
 	});
+
+	it('maps diagnostic summary calls to the native low-sensitivity metadata command', async () => {
+		invokeMock.mockResolvedValueOnce([
+			{
+				errorCode: 'missing-credential',
+				providerId: 'openai-compatible',
+				modelId: 'gpt-5.5',
+				apiFormat: 'openai-chat-completions',
+				count: 2,
+				latestCreatedAt: '2026-05-25T01:03:00.000Z',
+			},
+		]);
+		const store = createConversationTauriSqliteStore(createConversationTauriSqliteDriver());
+
+		await expect(store.getAiFailureDiagnostics({ limit: 5 })).resolves.toEqual([
+			expect.objectContaining({ errorCode: 'missing-credential', count: 2 }),
+		]);
+		expect(invokeMock).toHaveBeenCalledWith('chat_get_ai_failure_diagnostics', {
+			input: { limit: 5 },
+		});
+	});
+
+	it('maps action event calls to native chat domain commands', async () => {
+		const input = {
+			id: 'event-1',
+			sessionId: 'session-1',
+			messageId: 'message-1',
+			eventKind: 'pet-action-suggested' as const,
+			actionToken: 'expression-happy',
+			emotion: 'happy',
+			status: 'suggested' as const,
+			createdAt: '2026-05-25T01:04:00.000Z',
+		};
+		invokeMock.mockResolvedValueOnce(input);
+		invokeMock.mockResolvedValueOnce([]);
+		const store = createConversationTauriSqliteStore(createConversationTauriSqliteDriver());
+
+		await expect(store.appendActionEvent(input)).resolves.toEqual(expect.objectContaining({ id: 'event-1' }));
+		await expect(store.listActionEvents({ sessionId: 'session-1' })).resolves.toEqual([]);
+		expect(invokeMock).toHaveBeenNthCalledWith(1, 'chat_append_action_event', { input });
+		expect(invokeMock).toHaveBeenNthCalledWith(2, 'chat_list_action_events', {
+			input: { sessionId: 'session-1' },
+		});
+	});
 });
 
 function createContractInvoke(): ConversationTauriSqliteInvoke {
@@ -112,6 +159,12 @@ function createContractInvoke(): ConversationTauriSqliteInvoke {
 				return undefined as T;
 			case 'chat_search_messages':
 				return await memoryStore.searchMessages(input as SearchMessagesInput) as T;
+			case 'chat_get_ai_failure_diagnostics':
+				return await memoryStore.getAiFailureDiagnostics(input as GetAiFailureDiagnosticsInput) as T;
+			case 'chat_append_action_event':
+				return await memoryStore.appendActionEvent(input as AppendActionEventInput) as T;
+			case 'chat_list_action_events':
+				return await memoryStore.listActionEvents(input as ListActionEventsInput) as T;
 			default:
 				throw new Error(`Unexpected command: ${command}`);
 		}

@@ -1,4 +1,4 @@
-export const CHAT_DATABASE_SCHEMA_VERSION = 1;
+export const CHAT_DATABASE_SCHEMA_VERSION = 2;
 
 export const CHAT_DATABASE_MIGRATIONS: readonly string[] = [
 	`
@@ -41,6 +41,30 @@ CREATE INDEX IF NOT EXISTS idx_chat_messages_session_created_at
 
 CREATE INDEX IF NOT EXISTS idx_chat_messages_parent_id
   ON chat_messages(parent_id);
+`,
+	`
+CREATE TABLE IF NOT EXISTS chat_action_events (
+  id TEXT PRIMARY KEY,
+  session_id TEXT NOT NULL,
+  message_id TEXT,
+  event_kind TEXT NOT NULL,
+  action_token TEXT,
+  emotion TEXT,
+  status TEXT,
+  error_code TEXT,
+  created_at TEXT NOT NULL,
+  FOREIGN KEY(session_id) REFERENCES chat_sessions(id) ON DELETE CASCADE,
+  FOREIGN KEY(message_id) REFERENCES chat_messages(id) ON DELETE SET NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_chat_action_events_session_created_at
+  ON chat_action_events(session_id, created_at);
+
+CREATE INDEX IF NOT EXISTS idx_chat_action_events_message_id
+  ON chat_action_events(message_id);
+
+CREATE INDEX IF NOT EXISTS idx_chat_action_events_kind_status
+  ON chat_action_events(event_kind, status);
 `,
 ];
 
