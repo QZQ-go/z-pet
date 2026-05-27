@@ -478,6 +478,32 @@
   margin-top: 8px;
 }
 
+.pet-ai-diagnostic-copy {
+  display: grid;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.pet-ai-diagnostic-copy .pet-console-button {
+  width: fit-content;
+}
+
+.pet-ai-diagnostic-copy pre {
+  max-height: 220px;
+  margin: 0;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  padding: 12px;
+  border: 1px solid var(--pet-console-border);
+  border-radius: 8px;
+  background: var(--pet-console-surface-soft);
+  color: var(--pet-console-text);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
 .pet-ai-config-list {
   display: grid;
   gap: 12px;

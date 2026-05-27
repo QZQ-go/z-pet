@@ -1158,6 +1158,8 @@ describe("ai-settings-panel", () => {
 	it("activates, tests, and deletes saved AI configurations from the configuration list", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
+		const writeText = vi.fn<(text: string) => Promise<void>>(() => Promise.resolve());
+		vi.stubGlobal("navigator", { clipboard: { writeText } });
 		const calls: unknown[] = [];
 		const aiSettingsStore = createMemoryAiSettingsStore({
 			providerId: "openai-compatible",
@@ -1293,8 +1295,109 @@ describe("ai-settings-panel", () => {
 		).toContain("https://api.anthropic.com");
 		expect(root.textContent).not.toContain("secret");
 
+		const copyDiagnosticAction = root.querySelector<HTMLButtonElement>(
+			"[data-ai-connection-diagnostic-copy]",
+		);
+		if (!copyDiagnosticAction) {
+			throw new Error("Expected redacted diagnostic copy action to mount");
+		}
+		copyDiagnosticAction.click();
+
+		await vi.waitFor(() => {
+			expect(writeText).toHaveBeenCalledWith(expect.stringContaining('"ok": true'));
+		});
+		const copiedDiagnostic = JSON.parse(writeText.mock.calls[0]?.[0] as string);
+		expect(copiedDiagnostic).toMatchObject({
+			ok: true,
+			provider: "anthropic",
+			model: "claude-sonnet-4-5",
+			compatibilityMode: "Anthropic Messages",
+			endpoint: "POST /messages",
+			baseURL: "https://api.anthropic.com/v1",
+			credential: "z-pet-local-file",
+			httpStatus: 200,
+			errorKind: null,
+			petCapabilities: {
+				basicEmotionFeedback: true,
+				structuredActionSuggestions: true,
+			},
+		});
+		expect(writeText.mock.calls[0]?.[0]).not.toContain("secret");
+		expect(toastControllerShowMock).toHaveBeenCalledWith({
+			title: "诊断已复制",
+			message: "已复制脱敏后的连接诊断。",
+			tone: "success",
+		});
+
 		findConfigurationAction("data-ai-configuration-delete")?.click();
 		expect(root.textContent).not.toContain("claude-sonnet-4-5");
+	});
+
+	it("renders failed connection diagnostics as user-facing summaries with redacted copy", async () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		const writeText = vi.fn<(text: string) => Promise<void>>(() => Promise.resolve());
+		vi.stubGlobal("navigator", { clipboard: { writeText } });
+		const aiSettingsStore = createMemoryAiSettingsStore({
+			providerId: "openai-compatible",
+			modelId: "gpt-4o-mini",
+			baseURL: "https://api.example.com/v1",
+		});
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+			aiSettingsStore,
+			aiConnectionTester(input) {
+				return Promise.resolve({
+					ok: false,
+					providerId: input.providerId,
+					modelId: input.modelId,
+					baseURL: "https://api.example.com/v1?api_key=secret",
+					apiFormat: "openai-responses",
+					endpointKind: "responses",
+					credentialSource: "stored",
+					statusCode: 401,
+					errorKind: "invalid-credential",
+				});
+			},
+		});
+
+		openAiPanel(root);
+		root.querySelector<HTMLButtonElement>("[data-ai-configuration-test]")?.click();
+
+		await vi.waitFor(() => {
+			expect(root.querySelector("[data-ai-connection-diagnostic]")?.textContent).toContain(
+				"API Key 无效",
+			);
+		});
+
+		const diagnostic = root.querySelector("[data-ai-connection-diagnostic]");
+		expect(diagnostic?.textContent).toContain("请检查 API Key 是否正确，或重新生成后保存。");
+		expect(diagnostic?.textContent).toContain("基础表情反馈可用");
+		expect(diagnostic?.textContent).toContain("支持结构化动作建议");
+		expect(diagnostic?.textContent).toContain("HTTP");
+		expect(diagnostic?.textContent).toContain("401");
+		expect(root.textContent).not.toContain("secret");
+
+		root.querySelector<HTMLButtonElement>("[data-ai-connection-diagnostic-copy]")?.click();
+
+		await vi.waitFor(() => {
+			expect(writeText).toHaveBeenCalledWith(expect.stringContaining('"errorKind": "invalid-credential"'));
+		});
+		const copiedDiagnostic = JSON.parse(writeText.mock.calls[0]?.[0] as string);
+		expect(copiedDiagnostic).toMatchObject({
+			ok: false,
+			provider: "openai-compatible",
+			model: "gpt-4o-mini",
+			compatibilityMode: "OpenAI Responses",
+			endpoint: "POST /responses",
+			baseURL: "https://api.example.com/v1",
+			credential: "stored",
+			httpStatus: 401,
+			errorKind: "invalid-credential",
+		});
+		expect(writeText.mock.calls[0]?.[0]).not.toContain("secret");
 	});
 
 	it("refreshes remote models in model management and preserves manual models", async () => {

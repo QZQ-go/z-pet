@@ -446,6 +446,8 @@ npm run build
 
 ### Wave 3：连接测试与诊断详情收口
 
+状态：done。
+
 目标：
 
 - 把连接测试结果拆成普通摘要和诊断详情。
@@ -475,7 +477,7 @@ npm run build
 
 完成后回填：
 
-- `docs/architecture/ai/ai-provider-configuration.done.md`：同步连接诊断展示边界。
+- `docs/architecture/ai/ai-provider-configuration.done.md`：已同步连接诊断展示边界和复制脱敏诊断规则。
 - 如果失败诊断入口和 `product-trust-and-recovery.md` 有交集，补充相互引用。
 
 ### Wave 4：视觉 QA 与长期文档回填

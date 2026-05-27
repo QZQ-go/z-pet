@@ -38,7 +38,90 @@ function formatAiConnectionDiagnosticTitle(
 
 	return diagnostic.ok
 		? "连接正常"
-		: `连接失败：${diagnostic.errorKind ?? "unknown"}`;
+		: formatAiConnectionDiagnosticFailureTitle(diagnostic.errorKind);
+}
+
+function formatAiConnectionDiagnosticFailureTitle(
+	errorKind: AiConnectionDiagnostic["errorKind"],
+): string {
+	if (errorKind === "missing-credential") {
+		return "缺少 API Key";
+	}
+	if (errorKind === "invalid-credential") {
+		return "API Key 无效";
+	}
+	if (errorKind === "model-unavailable") {
+		return "模型不可用";
+	}
+	if (errorKind === "provider-unavailable") {
+		return "服务暂不可用";
+	}
+	if (errorKind === "request-timeout") {
+		return "请求超时";
+	}
+	if (errorKind === "rate-limited") {
+		return "AI 服务繁忙";
+	}
+	if (errorKind === "unsupported-capability") {
+		return "当前连接不支持此项能力";
+	}
+	return "连接失败";
+}
+
+function formatAiConnectionDiagnosticAdvice(
+	diagnostic: AiConnectionDiagnostic,
+): string {
+	if (diagnostic.ok) {
+		return "这条连接可以用于当前默认模型。";
+	}
+	if (diagnostic.errorKind === "missing-credential") {
+		return "请先填写并保存这条连接的 API Key。";
+	}
+	if (diagnostic.errorKind === "invalid-credential") {
+		return "请检查 API Key 是否正确，或重新生成后保存。";
+	}
+	if (diagnostic.errorKind === "model-unavailable") {
+		return "请确认模型 ID 可用，或切换为服务商推荐模型后再试。";
+	}
+	if (diagnostic.errorKind === "provider-unavailable") {
+		return "请检查 API 地址和服务商状态，稍后再测试。";
+	}
+	if (diagnostic.errorKind === "request-timeout") {
+		return "服务响应超时，请稍后重试或检查网络连接。";
+	}
+	if (diagnostic.errorKind === "rate-limited") {
+		return "服务当前限流，请稍等后再试。";
+	}
+	if (diagnostic.errorKind === "unsupported-capability") {
+		return "当前连接无法完成这项测试，请查看诊断详情确认兼容模式。";
+	}
+	return "请查看诊断详情确认服务商、模型、兼容模式和 API 地址。";
+}
+
+function createRedactedAiConnectionDiagnosticCopy(
+	diagnostic: AiConnectionDiagnostic,
+	route: Pick<AiModelRoute, "toolCalls">,
+): string {
+	return JSON.stringify(
+		{
+			ok: diagnostic.ok,
+			provider: diagnostic.providerId,
+			model: diagnostic.modelId,
+			compatibilityMode: formatAiApiFormatLabel(diagnostic.apiFormat),
+			apiFormat: diagnostic.apiFormat,
+			endpoint: formatAiConnectionEndpointPath(diagnostic.endpointKind),
+			baseURL: redactAiConnectionBaseURL(diagnostic.baseURL) ?? null,
+			credential: diagnostic.credentialSource,
+			httpStatus: diagnostic.statusCode ?? null,
+			errorKind: diagnostic.errorKind ?? null,
+			petCapabilities: {
+				basicEmotionFeedback: true,
+				structuredActionSuggestions: route.toolCalls,
+			},
+		},
+		null,
+		2,
+	);
 }
 
 function getAiProviderDisplayName(providerId: string): string {
@@ -83,10 +166,12 @@ function renderAiConnectionDiagnostic(
 		...(diagnostic.statusCode ? [["HTTP", String(diagnostic.statusCode)]] : []),
 	];
 	const unavailableNotice = getAiActionToolUnavailableNotice(route);
+	const diagnosticCopy = createRedactedAiConnectionDiagnosticCopy(diagnostic, route);
 
 	return `
 		<div class="pet-console-section__summary" data-ai-connection-diagnostic>
 			<p><strong>${escapeHtml(formatAiConnectionDiagnosticTitle(diagnostic))}</strong></p>
+			<p>${escapeHtml(formatAiConnectionDiagnosticAdvice(diagnostic))}</p>
 			<p>${escapeHtml(formatAiBasicEmotionFeedbackCapability())} · ${escapeHtml(formatAiActionToolCapability(route))}</p>
 			<details class="pet-ai-diagnostic-details">
 				<summary>诊断详情</summary>
@@ -101,6 +186,10 @@ function renderAiConnectionDiagnostic(
 					`,
 						)
 						.join("")}
+				</div>
+				<div class="pet-ai-diagnostic-copy">
+					<button class="pet-console-button pet-console-button--ghost" type="button" data-ai-connection-diagnostic-copy="${escapeHtml(diagnosticCopy)}">复制脱敏诊断</button>
+					<pre>${escapeHtml(diagnosticCopy)}</pre>
 				</div>
 			</details>
 			${
