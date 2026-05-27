@@ -1394,6 +1394,76 @@ describe("ai-settings-panel", () => {
 		});
 	});
 
+	it("keeps per-model compatibility overrides in advanced model settings", async () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		const aiSettingsStore = createMemoryAiSettingsStore({
+			providerId: "openai-compatible",
+			servicePresetId: "opencode-go",
+			modelId: "deepseek-v4-flash",
+			modelIds: ["deepseek-v4-flash", "glm-5"],
+			apiFormat: "openai-chat-completions",
+			baseURL: "https://opencode.ai/zen/go/v1",
+			models: [
+				{
+					id: "deepseek-v4-flash",
+					enabled: true,
+					source: "recommended",
+				},
+				{
+					id: "glm-5",
+					enabled: true,
+					source: "manual",
+					supportsToolCalls: true,
+					supportsVision: true,
+				},
+			],
+		});
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+			aiSettingsStore,
+		});
+
+		openAiPanel(root);
+		root.querySelector<HTMLButtonElement>("[data-ai-configuration-add-model]")?.click();
+
+		const modelItem = root.querySelector<HTMLElement>(
+			'[data-ai-model-list-item="glm-5"]',
+		);
+		const apiFormatSelect = modelItem?.querySelector<HTMLSelectElement>(
+			"[data-ai-model-list-api-format]",
+		);
+
+		if (!modelItem || !apiFormatSelect) {
+			throw new Error("Expected advanced model compatibility controls to mount");
+		}
+
+		expect(modelItem.textContent).toContain("高级模型设置");
+		expect(modelItem.textContent).toContain("文本");
+		expect(modelItem.textContent).toContain("工具");
+		expect(modelItem.textContent).toContain("视觉");
+		expect(modelItem.textContent).toContain("支持桌宠动作");
+		expect(apiFormatSelect.closest(".pet-ai-config-model-item__actions")).toBeNull();
+		expect(apiFormatSelect.value).toBe("");
+
+		apiFormatSelect.value = "anthropic-messages";
+		apiFormatSelect.dispatchEvent(new Event("change", { bubbles: true }));
+		root.querySelector<HTMLButtonElement>("[data-ai-configuration-save]")?.click();
+
+		await vi.waitFor(() =>
+			expect(withoutCredentialRefs(aiSettingsStore.getConfigurations()[0])).toMatchObject({
+				models: expect.arrayContaining([
+					expect.objectContaining({
+						id: "glm-5",
+						apiFormat: "anthropic-messages",
+					}),
+				]),
+			}),
+		);
+	});
+
 	it("passes the OpenCode Go model discovery strategy when refreshing remote models", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();

@@ -901,7 +901,7 @@
   background: var(--pet-console-surface-soft);
 }
 
-.pet-ai-config-model-item div:first-child {
+.pet-ai-config-model-item__main {
   display: grid;
   gap: 4px;
   min-width: 0;
@@ -946,6 +946,27 @@
   justify-content: flex-end;
   flex-wrap: wrap;
   gap: 8px;
+}
+
+.pet-ai-config-model-item__advanced {
+  display: grid;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.pet-ai-config-model-item__advanced summary {
+  width: fit-content;
+  cursor: pointer;
+  color: var(--pet-console-muted);
+  font-family: var(--pet-console-font-display);
+  font-size: 12px;
+  line-height: 1.35;
+  font-weight: 600;
+}
+
+.pet-ai-config-model-item__advanced .pet-ai-config-mini-field {
+  max-width: 360px;
+  padding-top: 8px;
 }
 
 .pet-ai-config-model-box__header {

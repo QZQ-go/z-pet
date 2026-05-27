@@ -189,16 +189,12 @@ function formatAiConnectionModelCapabilityTags(
 	model: AiConnectionModel | null,
 	route: Pick<AiModelRoute, "toolCalls">,
 ): string[] {
-	const tags = [route.toolCalls ? "动作可用" : "仅文本"];
-
-	if (model?.apiFormat) {
-		tags.push(`兼容模式 ${formatAiApiFormatLabel(model.apiFormat)}`);
-	}
+	const tags = ["文本", route.toolCalls ? "支持桌宠动作" : "仅文本"];
 
 	if (model?.supportsToolCalls === true) {
-		tags.push("远端支持工具");
+		tags.push("工具");
 	} else if (model?.supportsToolCalls === false) {
-		tags.push("远端未标工具");
+		tags.push("未标工具");
 	}
 
 	if (model?.supportsVision === true) {
@@ -517,27 +513,32 @@ function renderAiSettingsModelEditor({
 			const route = getAiSettingsModelRoute(aiSettings, modelId);
 			const modelApiFormat = model?.apiFormat ?? "";
 			const modelApiFormatOptions = getAiApiFormatOptions(aiSettings.providerId, getServicePresetForSettings(aiSettings));
+			const formatSelectId = `console-ai-model-api-format-${escapedModelId}`;
 
 			return `
 				<li class="pet-ai-config-model-item" data-ai-model-list-item="${escapedModelId}">
-					<div>
+					<div class="pet-ai-config-model-item__main">
 						<strong>${escapeHtml(model?.displayName ?? modelId)}</strong>
 						<span>${escapedModelId}${isDefault ? " · 默认模型" : ""}</span>
 						${renderAiConnectionModelBadges(model, route)}
+						<details class="pet-ai-config-model-item__advanced">
+							<summary>高级模型设置</summary>
+							<label class="pet-ai-config-mini-field" for="${formatSelectId}">
+								<span>兼容模式</span>
+								<select id="${formatSelectId}" class="pet-console-select" data-ai-model-list-api-format="${escapedModelId}">
+									<option value="" ${modelApiFormat ? "" : "selected"}>跟随连接</option>
+									${modelApiFormatOptions.map((format) => `<option value="${escapeHtml(format)}" ${format === modelApiFormat ? "selected" : ""}>${escapeHtml(formatAiApiFormatLabel(format))}</option>`).join("")}
+									${
+										aiSettings.providerId === "openai-compatible"
+											? `<option value="anthropic-messages" ${modelApiFormat === "anthropic-messages" ? "selected" : ""}>${escapeHtml(formatAiApiFormatLabel("anthropic-messages"))}</option>`
+											: ""
+									}
+								</select>
+								<small>仅当该模型要求不同 API 兼容模式时修改。</small>
+							</label>
+						</details>
 					</div>
 					<div class="pet-ai-config-model-item__actions">
-						<label class="pet-ai-config-mini-field" for="console-ai-model-api-format-${escapedModelId}">
-							<span>兼容模式</span>
-							<select id="console-ai-model-api-format-${escapedModelId}" class="pet-console-select" data-ai-model-list-api-format="${escapedModelId}">
-								<option value="" ${modelApiFormat ? "" : "selected"}>继承连接默认</option>
-								${modelApiFormatOptions.map((format) => `<option value="${escapeHtml(format)}" ${format === modelApiFormat ? "selected" : ""}>${escapeHtml(formatAiApiFormatLabel(format))}</option>`).join("")}
-								${
-									aiSettings.providerId === "openai-compatible"
-										? `<option value="anthropic-messages" ${modelApiFormat === "anthropic-messages" ? "selected" : ""}>${escapeHtml(formatAiApiFormatLabel("anthropic-messages"))}</option>`
-										: ""
-								}
-							</select>
-						</label>
 						<button class="pet-console-button pet-console-button--ghost" type="button" data-ai-model-list-default="${escapedModelId}" ${isDefault ? "disabled" : ""}>设为默认</button>
 						<button class="pet-console-button pet-console-button--ghost" type="button" data-ai-model-list-remove="${escapedModelId}" ${modelIds.length <= 1 ? "disabled" : ""}>移除</button>
 					</div>
