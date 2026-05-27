@@ -49,16 +49,16 @@ AI 桌宠聊天长期应支持下面这些用户能力：
 - 在高级场景下为少数模型覆盖请求格式，但普通用户不应被要求理解底层协议差异；
 - 为当前桌宠配置不绑定具体 provider 的回复能力倾向；
 - 在缺少本机 AI 凭据时，清楚知道需要补充连接设置；
-- 在 AI 设置和连接诊断中看懂当前请求格式、实际请求路径摘要，以及当前路线是否支持结构化 AI 动作建议；
+- 在 AI 设置和连接诊断中看懂当前请求格式、实际请求路径摘要，以及当前路线是否支持结构化 AI 动作建议、当前产品运行时是否启用该高级能力；
 - 在不暴露敏感信息的前提下，把非敏感人格配置随桌宠套组保存和分享。
 
 这些能力的核心目标是：让聊天成为桌宠人格的一部分，而不是一个和桌宠运行时彼此独立的附加窗口。
 
-第一阶段默认连接应面向主流 provider、常见服务模板和高级用户可填写的兼容 endpoint。产品层只要求用户理解“我在用哪条连接、默认用哪个模型、这条路线能否让桌宠产生 AI 动作”；底层 provider preset、请求格式、endpoint 规整、模型发现和诊断字段由 `docs/architecture/ai/ai-provider-configuration.done.md` 与 `docs/architecture/ai/ai-provider-integration.done.md` 承接。
+第一阶段默认连接应面向主流 provider、常见服务模板和高级用户可填写的兼容 endpoint。产品层只要求用户理解“我在用哪条连接、默认用哪个模型、聊天是否有基础表情反馈、这条路线是否具备结构化动作建议能力”；底层 provider preset、请求格式、endpoint 规整、模型发现、runtime policy 和诊断字段由 `docs/architecture/ai/ai-provider-configuration.done.md` 与 `docs/architecture/ai/ai-provider-integration.done.md` 承接。
 
 如果用户已经在应用里保存了当前连接的凭据，聊天应优先使用本机连接凭据；旧配置和环境变量只能作为兼容 fallback。任何真实 key 都不应进入源码、测试、桌宠套组、导出包、日志或文档。更具体的凭据归属和迁移规则由 `docs/architecture/ai/ai-credential-boundary.done.md` 定义。
 
-不同连接路线的结构化动作能力可以不同。产品界面可以在诊断或高级信息中表达当前 route 是否支持 provider-native / SDK tool-call，但普通用户的核心心智应逐步转向“聊天时是否有表情反馈”。MVP 前，基础情绪反馈优先通过 assistant 回复中自然出现的 emoji 情绪标记触发；具体 route 判定、tool-call 方言和 fallback 能力矩阵由 AI architecture 文档维护。
+不同连接路线的结构化动作能力可以不同。产品界面可以在诊断或高级信息中表达当前 route 是否支持 provider-native / SDK tool-call，并同时说明 MVP 前产品运行时暂未启用结构化动作建议；普通用户的核心心智应逐步转向“聊天时是否有基础表情反馈”。MVP 前，基础情绪反馈优先通过 assistant 回复中自然出现的 emoji 情绪标记触发；具体 route 判定、tool-call 方言、runtime policy 和 fallback 能力矩阵由 AI architecture 文档维护。
 
 AI 明确建议的表情动作入口属于当前桌宠套组的触发绑定。用户可以在动作编辑中把这些 AI 动作入口重定向到其他动作组，或设为无响应；这让“这只桌宠如何回应 AI 建议”保持为套组 authoring 的一部分。emoji 触发出的情绪建议也应进入同一套受控入口，不能绕过用户对 AI 表情入口的禁用或重定向。
 
@@ -125,8 +125,8 @@ AI 桌宠聊天第一阶段产品范围应包括：
 - 当前桌宠的基础人格配置；
 - 文本对话与流式回复体验；
 - 对话过程中的思考表现，以及来自 assistant emoji 情绪标记、明确结构化建议或本地错误事件的基础情绪表现；
-- 基于受控 emoji 情绪标记或结构化动作建议触发已有动作组或相近表现，并在当前连接路线不支持 tool-call 动作建议时仍保留 emoji 表情反馈和纯文本聊天；
-- 对仅文本 fallback 路线给出用户可理解的动作能力提示；
+- 基于受控 emoji 情绪标记或未来显式启用的结构化动作建议触发已有动作组或相近表现，并在当前连接路线不支持 tool-call 动作建议或运行时暂未启用时仍保留 emoji 表情反馈和纯文本聊天；
+- 对不支持结构化动作建议或运行时暂未启用的路线给出用户可理解的动作能力提示；
 - AI 凭据与可分享套组内容之间的敏感信息边界。
 
 ## 当前非范围

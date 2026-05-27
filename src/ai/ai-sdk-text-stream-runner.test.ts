@@ -96,7 +96,7 @@ describe("AI SDK text stream runner", () => {
       },
       messages: [{ role: "user", content: "hello" }],
     })
-    expect(streamCalls[0]).toHaveProperty("tools.suggest_pet_action")
+    expect(streamCalls[0]).not.toHaveProperty("tools")
   })
 
   test("passes baseURL to OpenAI-compatible provider factories", async () => {
@@ -159,7 +159,7 @@ describe("AI SDK text stream runner", () => {
     ).resolves.toEqual(["来自 fullStream 的回复"])
   })
 
-  test("passes suggest_pet_action tools and emits pet action suggestions for enabled SDK fallback routes", async () => {
+  test("keeps SDK fallback pet action tools disabled by default even for capable routes", async () => {
     const streamCalls: unknown[] = []
     const streamText: AiSdkStreamText<FakeModel> = (input) => {
       streamCalls.push(input)
@@ -199,20 +199,8 @@ describe("AI SDK text stream runner", () => {
       }),
     )
 
-    expect(chunks).toEqual([
-      {
-        type: "pet-action-suggestion",
-        intent: {
-          actionToken: "expression-happy",
-          emotion: "happy",
-          intensity: "medium",
-          fallbackEmotion: "happy",
-          confidence: 0.9,
-        },
-      },
-      "fallback text",
-    ])
-    expect(streamCalls[0]).toHaveProperty("tools.suggest_pet_action")
+    expect(chunks).toEqual(["fallback text"])
+    expect(streamCalls[0]).not.toHaveProperty("tools")
     expect(JSON.stringify(chunks)).not.toContain("sdk-call-1")
     expect(JSON.stringify(chunks)).not.toContain("raw-provider-call")
     expect(JSON.stringify(chunks)).not.toContain("move_window")
@@ -326,16 +314,10 @@ describe("AI SDK text stream runner", () => {
     ).resolves.toEqual(["still chatting"])
   })
 
-  test("retries SDK fallback without tools when the provider rejects tool parameters", async () => {
+  test("does not retry SDK fallback without tools when pet action tools are disabled by default", async () => {
     const streamCalls: unknown[] = []
     const streamText: AiSdkStreamText<FakeModel> = (input) => {
       streamCalls.push(input)
-      if ("tools" in input) {
-        const error = new Error("tools unsupported by this model") as Error & { statusCode: number }
-        error.statusCode = 400
-        throw error
-      }
-
       return { textStream: textStream("plain fallback") }
     }
     const runTextStream = createAiSdkTextStreamRunner({
@@ -354,8 +336,7 @@ describe("AI SDK text stream runner", () => {
       ),
     ).resolves.toEqual(["plain fallback"])
 
-    expect(streamCalls).toHaveLength(2)
-    expect(streamCalls[0]).toHaveProperty("tools.suggest_pet_action")
-    expect(streamCalls[1]).not.toHaveProperty("tools")
+    expect(streamCalls).toHaveLength(1)
+    expect(streamCalls[0]).not.toHaveProperty("tools")
   })
 })

@@ -3,6 +3,7 @@ import type { streamText, ToolSet } from "ai"
 import type { AiTextOnlyChatMessage, AiTextStreamChunk, AiTextStreamRequest, AiTextStreamRunner } from "./ai-gateway"
 import { AiTextStreamError } from "./ai-gateway"
 import { resolveAiModelRoute } from "./ai-model-routing"
+import { isAiPetActionToolCallRuntimeEnabled } from "./ai-pet-action-tool-call-policy"
 import type { AiTextStreamProviderId } from "./ai-provider-registry"
 import {
   createSuggestPetActionToolJsonSchema,
@@ -68,14 +69,16 @@ export function createAiSdkTextStreamRunner<TModel>(
       messages: request.messages,
     }
 
-    if (route.toolCalls) {
+    const enablePetActionTools = isAiPetActionToolCallRuntimeEnabled(route)
+
+    if (enablePetActionTools) {
       streamInput.tools = await createAiSdkPetActionTools()
     }
 
     try {
-      yield* streamAiSdkTextResult(input.streamText(streamInput), { parsePetActionTools: route.toolCalls })
+      yield* streamAiSdkTextResult(input.streamText(streamInput), { parsePetActionTools: enablePetActionTools })
     } catch (error) {
-      if (!route.toolCalls || !isAiSdkToolUnsupportedError(error)) {
+      if (!enablePetActionTools || !isAiSdkToolUnsupportedError(error)) {
         throw error
       }
 
@@ -233,16 +236,17 @@ export function createDefaultAiSdkTextStreamRunner(): AiTextStreamRunner {
       apiFormat: request.apiFormat,
       model: request.model,
     })
+    const enablePetActionTools = isAiPetActionToolCallRuntimeEnabled(route)
     const streamInput: Parameters<typeof streamText>[0] = {
       model,
       messages: [...request.messages],
-      ...(route.toolCalls ? { tools: await createAiSdkPetActionTools() } : {}),
+      ...(enablePetActionTools ? { tools: await createAiSdkPetActionTools() } : {}),
     }
 
     try {
-      yield* streamAiSdkTextResult(streamText(streamInput), { parsePetActionTools: route.toolCalls })
+      yield* streamAiSdkTextResult(streamText(streamInput), { parsePetActionTools: enablePetActionTools })
     } catch (error) {
-      if (!route.toolCalls || !isAiSdkToolUnsupportedError(error)) {
+      if (!enablePetActionTools || !isAiSdkToolUnsupportedError(error)) {
         throw error
       }
 

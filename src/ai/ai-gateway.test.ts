@@ -261,7 +261,7 @@ describe("AI Gateway text-only executor", () => {
     expect(events.some((event) => event.type === "pet-action-suggested")).toBe(false)
   })
 
-  test("emits provider-native pet action tool calls as controlled action suggestions", async () => {
+  test("ignores provider-native pet action tool calls while runtime policy is disabled", async () => {
     const runTextStream = (() => textAndActionStream()) as AiTextStreamRunner
 
     const events = await collectEvents(
@@ -279,21 +279,17 @@ describe("AI Gateway text-only executor", () => {
       ),
     )
 
+    expect(events.some((event) => event.type === "pet-action-suggested")).toBe(false)
     expect(events).toContainEqual({
-      type: "pet-action-suggested",
+      type: "chat-text-delta",
       conversationId: "conversation-1",
-      intent: {
-        schemaVersion: 1,
-        conversationId: "conversation-1",
-        suiteId: "suite-1",
-        source: "llm-tool-call",
-        reason: "assistant-reply",
-        actionToken: "expression",
-        emotion: "happy",
-        intensity: "medium",
-        fallbackEmotion: "happy",
-        confidence: 0.9,
-      },
+      messageId: "message-1",
+      delta: "可以呀，我来做一个动作。",
+    })
+    expect(events).toContainEqual({
+      type: "chat-completed",
+      conversationId: "conversation-1",
+      messageId: "message-1",
     })
     expect(JSON.stringify(events)).not.toContain("secret-openai-key")
     expect(JSON.stringify(events)).not.toContain("tool_call_id")
@@ -334,22 +330,7 @@ describe("AI Gateway text-only executor", () => {
       ),
     )
 
-    expect(events).toContainEqual({
-      type: "pet-action-suggested",
-      conversationId: "conversation-1",
-      intent: {
-        schemaVersion: 1,
-        conversationId: "conversation-1",
-        suiteId: "suite-1",
-        source: "llm-tool-call",
-        reason: "assistant-reply",
-        actionToken: "expression",
-        emotion: "happy",
-        intensity: "medium",
-        fallbackEmotion: "happy",
-        confidence: 0.9,
-      },
-    })
+    expect(events.some((event) => event.type === "pet-action-suggested")).toBe(false)
     expect(JSON.stringify(events)).not.toContain("provider-conversation")
     expect(JSON.stringify(events)).not.toContain("provider-suite")
     expect(JSON.stringify(events)).not.toContain("openai-raw-tool-call")
@@ -357,7 +338,7 @@ describe("AI Gateway text-only executor", () => {
     expect(JSON.stringify(events)).not.toContain("secret-openai-key")
   })
 
-  test("emits an action-specific assistant acknowledgement for tool-only pet action responses", async () => {
+  test("does not synthesize a tool-only acknowledgement while pet action tools are disabled", async () => {
     const runTextStream = (() => actionOnlyStream()) as AiTextStreamRunner
 
     const events = await collectEvents(
@@ -385,31 +366,10 @@ describe("AI Gateway text-only executor", () => {
         modelId: "openai/gpt-5.5",
       },
       {
-        type: "pet-action-suggested",
+        type: "chat-failed",
         conversationId: "conversation-1",
-        intent: {
-          schemaVersion: 1,
-          conversationId: "conversation-1",
-          suiteId: "suite-1",
-          source: "llm-tool-call",
-          reason: "assistant-reply",
-          actionToken: "expression",
-          emotion: "happy",
-          intensity: "medium",
-          fallbackEmotion: "happy",
-          confidence: 0.9,
-        },
-      },
-      {
-        type: "chat-text-delta",
-        conversationId: "conversation-1",
-        messageId: "message-1",
-          delta: "好呀，我摆出了星星眼表情～",
-        },
-      {
-        type: "chat-completed",
-        conversationId: "conversation-1",
-        messageId: "message-1",
+        error: "unknown",
+        recoverable: true,
       },
     ])
   })

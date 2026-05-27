@@ -925,6 +925,7 @@ pub(crate) async fn ai_complete_text_chat(
     api_format: Option<String>,
     credential_ref: Option<String>,
     base_url: Option<String>,
+    enable_pet_action_tools: Option<bool>,
     messages: Vec<AiTextOnlyChatMessage>,
 ) -> Result<OpenAiCompatibleChatResult, String> {
     let (provider_id, api_format, base_url, legacy_provider_id) =
@@ -935,6 +936,8 @@ pub(crate) async fn ai_complete_text_chat(
     if model_id.trim().is_empty() || messages.is_empty() {
         return Err("unsupported-capability".to_string());
     }
+
+    let enable_pet_action_tools = enable_pet_action_tools.unwrap_or(false);
 
     let credentials = ai_get_local_credential_for_ref(
         credential_ref,
@@ -952,6 +955,7 @@ pub(crate) async fn ai_complete_text_chat(
             model_id,
             base_url,
             messages,
+            enable_pet_action_tools,
         )
         .await;
     }
@@ -962,7 +966,8 @@ pub(crate) async fn ai_complete_text_chat(
             model_id.clone(),
             normalize_openai_compatible_base_url(base_url),
             messages,
-            supports_openai_chat_completions_pet_action_tools(&provider_id, &model_id),
+            enable_pet_action_tools
+                && supports_openai_chat_completions_pet_action_tools(&provider_id, &model_id),
         )
         .await;
     }
@@ -975,6 +980,7 @@ pub(crate) async fn ai_complete_text_chat(
             model_id,
             base_url,
             messages,
+            enable_pet_action_tools,
         )
         .await;
     }
@@ -985,6 +991,7 @@ pub(crate) async fn ai_complete_text_chat(
             model_id,
             base_url,
             messages,
+            enable_pet_action_tools,
         )
         .await;
     }
@@ -1742,6 +1749,7 @@ async fn complete_anthropic_messages_text_chat_with_credentials(
     model_id: String,
     base_url: Option<String>,
     messages: Vec<AiTextOnlyChatMessage>,
+    enable_pet_action_tools: bool,
 ) -> Result<OpenAiCompatibleChatResult, String> {
     if credentials.is_empty() {
         return Err("missing-credential".to_string());
@@ -1755,6 +1763,7 @@ async fn complete_anthropic_messages_text_chat_with_credentials(
             model_id.clone(),
             base_url.clone(),
             messages.clone(),
+            enable_pet_action_tools,
         )
         .await
         {
@@ -1774,6 +1783,7 @@ async fn complete_anthropic_messages_text_chat(
     model_id: String,
     base_url: Option<String>,
     messages: Vec<AiTextOnlyChatMessage>,
+    enable_pet_action_tools: bool,
 ) -> Result<OpenAiCompatibleChatResult, String> {
     let normalized_base_url = normalize_anthropic_messages_base_url(base_url);
     let (system, anthropic_messages) = create_anthropic_messages(messages)?;
@@ -1781,7 +1791,7 @@ async fn complete_anthropic_messages_text_chat(
         .user_agent(AI_HTTP_USER_AGENT)
         .build()
         .map_err(|_| "provider-unavailable".to_string())?;
-    let mut include_tools = true;
+    let mut include_tools = enable_pet_action_tools;
 
     loop {
         let request_body = AnthropicMessagesRequest {
@@ -1891,6 +1901,7 @@ async fn complete_gemini_generate_content_text_chat_with_credentials(
     model_id: String,
     base_url: Option<String>,
     messages: Vec<AiTextOnlyChatMessage>,
+    enable_pet_action_tools: bool,
 ) -> Result<OpenAiCompatibleChatResult, String> {
     if credentials.is_empty() {
         return Err("missing-credential".to_string());
@@ -1904,6 +1915,7 @@ async fn complete_gemini_generate_content_text_chat_with_credentials(
             model_id.clone(),
             base_url.clone(),
             messages.clone(),
+            enable_pet_action_tools,
         )
         .await
         {
@@ -1923,6 +1935,7 @@ async fn complete_gemini_generate_content_text_chat(
     model_id: String,
     base_url: Option<String>,
     messages: Vec<AiTextOnlyChatMessage>,
+    enable_pet_action_tools: bool,
 ) -> Result<OpenAiCompatibleChatResult, String> {
     let normalized_base_url = normalize_gemini_generate_content_base_url(base_url);
     let (system_instruction, contents) = create_gemini_generate_content_messages(messages)?;
@@ -1930,7 +1943,7 @@ async fn complete_gemini_generate_content_text_chat(
         .user_agent(AI_HTTP_USER_AGENT)
         .build()
         .map_err(|_| "provider-unavailable".to_string())?;
-    let mut include_tools = true;
+    let mut include_tools = enable_pet_action_tools;
 
     loop {
         let request_body = GeminiGenerateContentRequest {
@@ -2231,6 +2244,7 @@ async fn complete_openai_compatible_text_chat_with_credentials(
     model_id: String,
     base_url: Option<String>,
     messages: Vec<AiTextOnlyChatMessage>,
+    enable_pet_action_tools: bool,
 ) -> Result<OpenAiCompatibleChatResult, String> {
     if credentials.is_empty() {
         return Err("missing-credential".to_string());
@@ -2244,6 +2258,7 @@ async fn complete_openai_compatible_text_chat_with_credentials(
             model_id.clone(),
             base_url.clone(),
             messages.clone(),
+            enable_pet_action_tools,
         )
         .await
         {
@@ -2263,6 +2278,7 @@ async fn complete_openai_compatible_text_chat(
     model_id: String,
     base_url: Option<String>,
     messages: Vec<AiTextOnlyChatMessage>,
+    enable_pet_action_tools: bool,
 ) -> Result<OpenAiCompatibleChatResult, String> {
     let request_url = format!(
         "{}/responses",
@@ -2277,7 +2293,7 @@ async fn complete_openai_compatible_text_chat(
     let (instructions, input_messages) = create_openai_responses_instructions_and_input(messages);
 
     for candidate_model_id in candidates.iter() {
-        let mut include_tools = true;
+        let mut include_tools = enable_pet_action_tools;
 
         loop {
             let request_body = OpenAiResponsesRequest {
@@ -3501,6 +3517,7 @@ mod tests {
                     content: "hello".to_string(),
                 },
             ],
+            false,
         ));
 
         assert_eq!(
@@ -3531,11 +3548,7 @@ mod tests {
         assert_eq!(second_request.body["reasoning"]["effort"], "high");
         assert_eq!(second_request.body["store"], false);
         assert_eq!(second_request.body["stream"], true);
-        assert_eq!(second_request.body["tools"][0]["type"], "function");
-        assert_eq!(
-            second_request.body["tools"][0]["name"],
-            "suggest_pet_action"
-        );
+        assert!(second_request.body.get("tools").is_none());
         assert!(second_request.body.get("messages").is_none());
         server.join().expect("test server should finish");
     }
@@ -3567,6 +3580,7 @@ mod tests {
                 role: "user".to_string(),
                 content: "播放动作".to_string(),
             }],
+            true,
         ))
         .expect("tool call response should succeed");
 
@@ -3640,6 +3654,7 @@ mod tests {
                 role: "user".to_string(),
                 content: "播放一个表情动作".to_string(),
             }],
+            true,
         ))
         .expect("tool-only action response should not be treated as provider unavailable");
 
@@ -3687,6 +3702,7 @@ mod tests {
                 role: "user".to_string(),
                 content: "hello".to_string(),
             }],
+            true,
         ))
         .expect("request should retry without tools");
 
@@ -3736,6 +3752,7 @@ mod tests {
                 role: "user".to_string(),
                 content: "hello".to_string(),
             }],
+            true,
         ))
         .expect("model tool rejection should retry without tools");
 
@@ -3778,6 +3795,7 @@ mod tests {
                 role: "user".to_string(),
                 content: "hello".to_string(),
             }],
+            false,
         ));
 
         assert_eq!(
@@ -3824,6 +3842,7 @@ mod tests {
                     content: "hello".to_string(),
                 },
             ],
+            false,
         ))
         .expect("Anthropic stream text should succeed");
 
@@ -3837,11 +3856,7 @@ mod tests {
         assert_eq!(request.body["messages"][0]["role"], "user");
         assert_eq!(request.body["messages"][0]["content"], "hello");
         assert_eq!(request.body["stream"], true);
-        assert_eq!(request.body["tools"][0]["name"], "suggest_pet_action");
-        assert_eq!(
-            request.body["tools"][0]["input_schema"]["required"],
-            serde_json::json!(["actionToken"])
-        );
+        assert!(request.body.get("tools").is_none());
         assert!(request.body.get("input").is_none());
         server.join().expect("test server should finish");
     }
@@ -3862,7 +3877,7 @@ mod tests {
     }
 
     #[test]
-    fn opencode_go_chat_uses_native_chat_completions_payload_with_pet_action_tool() {
+    fn opencode_go_chat_uses_native_chat_completions_payload_without_pet_action_tool_by_default() {
         let listener = TcpListener::bind("127.0.0.1:0").expect("test server should bind");
         let base_url = format!(
             "http://{}/zen/go/v1",
@@ -3889,7 +3904,7 @@ mod tests {
                     role: "user".to_string(),
                     content: "hello".to_string(),
                 }],
-                true,
+                false,
             ));
 
         assert_eq!(
@@ -3904,15 +3919,7 @@ mod tests {
         assert_eq!(request.body["messages"][0]["content"], "hello");
         assert_eq!(request.body["stream"], false);
         assert!(request.body.get("input").is_none());
-        assert_eq!(request.body["tools"][0]["type"], "function");
-        assert_eq!(
-            request.body["tools"][0]["function"]["name"],
-            "suggest_pet_action"
-        );
-        assert_eq!(
-            request.body["tools"][0]["function"]["parameters"]["required"],
-            serde_json::json!(["actionToken"])
-        );
+        assert!(request.body.get("tools").is_none());
         assert!(request.body.get("max_tokens").is_none());
         server.join().expect("test server should finish");
     }
@@ -4354,6 +4361,7 @@ mod tests {
                     content: "hello".to_string(),
                 },
             ],
+            false,
         ))
         .expect("Gemini stream text should succeed");
 
@@ -4371,14 +4379,7 @@ mod tests {
         assert_eq!(request.body["contents"][0]["role"], "user");
         assert_eq!(request.body["contents"][0]["parts"][0]["text"], "hello");
         assert_eq!(request.body["generationConfig"]["maxOutputTokens"], 1024);
-        assert_eq!(
-            request.body["tools"][0]["functionDeclarations"][0]["name"],
-            "suggest_pet_action"
-        );
-        assert_eq!(
-            request.body["tools"][0]["functionDeclarations"][0]["parameters"]["required"],
-            serde_json::json!(["actionToken"])
-        );
+        assert!(request.body.get("tools").is_none());
         assert!(request.body.get("messages").is_none());
         server.join().expect("test server should finish");
     }
@@ -4431,6 +4432,7 @@ mod tests {
                 role: "user".to_string(),
                 content: "hello".to_string(),
             }],
+            true,
         ))
         .expect("Gemini request should retry without tools");
 

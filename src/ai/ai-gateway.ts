@@ -14,6 +14,7 @@ import type { AiCredentialResult } from "./ai-credential-boundary"
 import type { AiCredentialRef } from "./ai-credential-store"
 import { resolveAiModelRoute } from "./ai-model-routing"
 import type { AiApiFormat, AiModelRouteModelMetadata } from "./ai-model-routing"
+import { AI_PET_ACTION_TOOL_CALLS_ENABLED } from "./ai-pet-action-tool-call-policy"
 import type { AiTextStreamProviderId } from "./ai-provider-registry"
 
 export type AiTextOnlyChatMessage = {
@@ -283,6 +284,10 @@ export async function* streamAiTextChat(
     for await (const chunk of textStream) {
       if (typeof chunk !== "string") {
         if (chunk.type === "pet-action-suggestion") {
+          if (!AI_PET_ACTION_TOOL_CALLS_ENABLED) {
+            continue
+          }
+
           hasPetActionSuggestion = true
           const intent = createPetActionIntentFromStreamSuggestion(chunk.intent, input)
           firstPetActionIntent ??= intent

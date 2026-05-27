@@ -17,6 +17,10 @@ import {
 } from "../ai/ai-service-preset-catalog";
 import { resolveAiModelRoute } from "../ai/ai-model-routing";
 import type { AiApiFormat, AiModelRoute } from "../ai/ai-model-routing";
+import {
+	AI_PET_ACTION_TOOL_CALLS_ENABLED,
+	isAiPetActionToolCallRuntimeEnabled,
+} from "../ai/ai-pet-action-tool-call-policy";
 import type {
 	AiConnectionModel,
 	AiConnectionModelSource,
@@ -123,19 +127,33 @@ function getAiSettingsModelRoute(
 }
 
 function formatAiActionToolCapability(route: Pick<AiModelRoute, "toolCalls">): string {
-	return route.toolCalls ? "文本与 AI 动作" : "仅文本聊天";
+	if (!route.toolCalls) {
+		return "基础表情反馈";
+	}
+
+	return isAiPetActionToolCallRuntimeEnabled(route)
+		? "基础表情反馈 + 结构化动作建议"
+		: "基础表情反馈";
 }
 
 function getAiActionToolCapabilityHint(route: Pick<AiModelRoute, "toolCalls">): string {
-	return route.toolCalls
-		? "当前格式支持 AI 动作 tool-call。"
-		: "当前格式仅支持文本聊天，AI 动作 tool-call 不可用。";
+	if (!route.toolCalls) {
+		return "基础表情反馈可用；当前路线不支持结构化动作建议。";
+	}
+
+	return AI_PET_ACTION_TOOL_CALLS_ENABLED
+		? "基础表情反馈可用；当前路线支持并已启用结构化动作建议。"
+		: "基础表情反馈可用；当前路线支持结构化动作建议，运行时暂未启用。";
 }
 
 function getAiActionToolUnavailableNotice(route: Pick<AiModelRoute, "toolCalls">): string {
-	return route.toolCalls
+	if (!route.toolCalls) {
+		return "基础表情反馈可用；当前路线不支持结构化动作建议，聊天仍可正常使用。";
+	}
+
+	return AI_PET_ACTION_TOOL_CALLS_ENABLED
 		? ""
-		: "当前服务商 / 模型 / 请求格式不会触发桌宠表情或动作；聊天仍可正常使用。请切换到支持 AI 动作的请求格式或模型后再启用表情能力。";
+		: "基础表情反馈可用；当前路线支持结构化动作建议，但产品运行时暂未启用。";
 }
 
 function getAiConnectionModelMetadata(
@@ -162,7 +180,13 @@ function formatAiConnectionModelCapabilityTags(
 	model: AiConnectionModel | null,
 	route: Pick<AiModelRoute, "toolCalls">,
 ): string[] {
-	const tags = [route.toolCalls ? "动作可用" : "仅文本"];
+	const tags = ["基础表情"];
+
+	if (route.toolCalls) {
+		tags.push(AI_PET_ACTION_TOOL_CALLS_ENABLED ? "结构化动作已启用" : "结构化动作暂未启用");
+	} else {
+		tags.push("无结构化动作");
+	}
 
 	if (model?.apiFormat) {
 		tags.push(`格式 ${model.apiFormat}`);
@@ -357,7 +381,7 @@ function renderAiConfigurationCard({
 				unavailableNotice
 					? `
 			<div class="pet-ai-config-card__status" data-ai-configuration-action-warning>
-				<strong>仅文本聊天</strong>
+				<strong>结构化动作建议</strong>
 				<span>${escapeHtml(unavailableNotice)}</span>
 			</div>
 			`

@@ -24,7 +24,7 @@
 5. Provider-specific 差异只允许存在于 gateway 内部的 adapter / transform 层。
 6. Provider / model 路由必须显式解析出 `apiFormat`，当前稳定格式为 `openai-responses`、`openai-chat-completions`、`anthropic-messages`、`gemini-generate-content` 和 `ai-sdk-adapter-fallback`；请求构造、stream 解析、tool schema 与连接诊断应优先基于 `apiFormat` 判断，而不是继续把协议差异隐含在 provider id、model id 或 API 根路径特例中。
 
-第一阶段默认仍以 text streaming chat 为基础能力。OpenAI-compatible Responses API、OpenAI-compatible chat-completions、Anthropic Messages API 与 Gemini GenerateContent 路径已经启用低风险 `suggest_pet_action` tool calling 切片；如果 endpoint 或模型不支持 `tools` / function declarations 参数，native command 会降级重试无工具请求，让基础文本聊天继续工作。MVP 前普通聊天的基础表情反馈优先通过 assistant emoji 情绪路由推进，因此“不支持 tool-call”不等于“完全没有桌宠表情反馈”；但系统仍不能通过扫描 assistant 普通文本关键词生成情绪或动作建议。tool call、reasoning、vision、audio、PDF 等更完整模型能力可以进入 metadata，但不能让下游依赖 provider 私有工具协议；启用的 tool call 也只能在 AI Gateway 内部转换为 provider-neutral 的应用级事件或 `PetActionIntent`。
+第一阶段默认仍以 text streaming chat 为基础能力。OpenAI-compatible Responses API、OpenAI-compatible chat-completions、Anthropic Messages API 与 Gemini GenerateContent 路径保留低风险 `suggest_pet_action` tool calling 切片和 parser，但 MVP 前产品运行时默认不向 provider 发送该 tool schema，也默认不消费 provider 返回的 pet action tool-call suggestion。MVP 前普通聊天的基础表情反馈优先通过 assistant emoji 情绪路由推进，因此“不支持 tool-call”或“结构化动作建议暂未启用”不等于“完全没有桌宠表情反馈”；但系统仍不能通过扫描 assistant 普通文本关键词生成情绪或动作建议。tool call、reasoning、vision、audio、PDF 等更完整模型能力可以进入 metadata，但不能让下游依赖 provider 私有工具协议；未来显式启用的 tool call 也只能在 AI Gateway 内部转换为 provider-neutral 的应用级事件或 `PetActionIntent`。
 
 长期上可以参考 OpenCode 的分层方式：Models.dev 或同类模型元数据提供 provider / model 信息，AI SDK provider 包负责主流请求和流式协议，应用自己维护本地 provider / model 连接设置、凭据和兼容转换。
 
@@ -99,7 +99,7 @@ OpenAI-compatible endpoint 应作为通用 provider 分类进入 registry；WeCo
 - 是否支持 tool call
 - 是否支持 reasoning 或 provider-specific thinking 字段
 
-桌宠聊天第一阶段以 text streaming 为基础能力；OpenAI Responses、OpenAI-compatible chat-completions、Anthropic Messages 和 Gemini GenerateContent 的低风险动作建议 tool calling 已作为受控切片启用。Provider-level metadata 只能表达 provider 默认路线的大致能力；用户可见的动作能力和 endpoint path 摘要必须以 `resolveAiModelRoute(...)` 为准，因为同一个 provider 可能同时提供 native tools 路线、`ai-sdk-adapter-fallback` 仅文本路线，或 OpenAI-compatible 下的模型级请求格式覆盖路线。
+桌宠聊天第一阶段以 text streaming 为基础能力；OpenAI Responses、OpenAI-compatible chat-completions、Anthropic Messages 和 Gemini GenerateContent 的低风险动作建议 tool calling 作为 advanced 能力切片保留，但由 `src/ai/ai-pet-action-tool-call-policy.ts` 控制，MVP 前默认 disabled。Provider-level metadata 只能表达 provider 默认路线的大致能力；用户可见的动作能力和 endpoint path 摘要必须同时区分 `resolveAiModelRoute(...).toolCalls` 能力与当前 product runtime policy，因为同一个 provider 可能同时提供 native tools 路线、`ai-sdk-adapter-fallback` 仅文本路线，或 OpenAI-compatible 下的模型级请求格式覆盖路线。
 
 当前模型发现已经作为连接级能力进入 provider integration 边界：`src/ai/ai-tauri-model-discovery-runner.ts` 调用 Tauri `ai_discover_models` command，Rust 侧在 `src-tauri/src/commands/ai.rs` 使用当前连接的 provider、base URL、`apiFormat` 和 credential ref 发起最小 `/models` 请求。第一阶段支持 OpenAI、OpenAI-compatible 和 OpenRouter；Anthropic 与 Gemini 仍依赖内置推荐与手动模型，后续按各自 API 能力补齐。Discovery 输出统一的 `AiDiscoveredModel[]`，只包含模型 ID、展示名和少量脱敏能力字段，不把 provider 原始响应、Authorization header 或包含 key 的 URL 返回给 UI。设置层会把这些脱敏字段合并进连接级 `AiConnectionModel[]` metadata，同时继续保留 `modelIds` 作为兼容模型 ID 列表；远端 `supportsToolCalls` / `supportsVision` 只表达发现结果，不能覆盖 route-level 动作能力判定。`AiConnectionModel.apiFormat` 是用户手动维护的运行路线覆盖，远端刷新不能删除或静默覆盖该字段。
 
@@ -121,29 +121,29 @@ OpenAI-compatible endpoint 应作为通用 provider 分类进入 registry；WeCo
 
 - `openai-responses`：OpenAI-compatible Responses 路线，Tauri native command 请求 `/v1/responses`
 - `openai-chat-completions`：OpenAI-compatible `chat/completions` 路线，Tauri native command 请求 `/chat/completions`
-- `anthropic-messages`：Anthropic 官方 provider 默认路线，或 OpenAI-compatible 单模型覆盖路线；Tauri native command 请求当前 base URL 的 `/messages`；请求使用 `x-api-key`、`anthropic-version`、顶层 `system`、`messages`、`tools[].input_schema`，并解析 SSE text delta / `tool_use` 为统一输出
-- `gemini-generate-content`：Gemini 官方 provider 默认路线，Tauri native command 请求 `/v1beta/models/{model}:streamGenerateContent?alt=sse`；请求使用 `x-goog-api-key`、`contents`、`systemInstruction`、`generationConfig`、`tools[].functionDeclarations`，并解析 SSE text parts / `functionCall.args` 为统一输出
-- `ai-sdk-adapter-fallback`：OpenAI、OpenRouter 通过 AI SDK provider adapter 兼容发起；Anthropic 与 Gemini 也保留显式 fallback 作为兼容逃生路线。该格式按 route 开放动作能力：OpenAI 官方 provider 与 OpenRouter fallback 会注入 `suggest_pet_action` tools 并解析 SDK `tool-call` part；Anthropic / Gemini 显式 fallback 仍保持仅文本兼容
+- `anthropic-messages`：Anthropic 官方 provider 默认路线，或 OpenAI-compatible 单模型覆盖路线；Tauri native command 请求当前 base URL 的 `/messages`；请求使用 `x-api-key`、`anthropic-version`、顶层 `system` 和 `messages`，仅在 `enablePetActionTools` 显式开启时携带 `tools[].input_schema` 并解析 `tool_use`
+- `gemini-generate-content`：Gemini 官方 provider 默认路线，Tauri native command 请求 `/v1beta/models/{model}:streamGenerateContent?alt=sse`；请求使用 `x-goog-api-key`、`contents`、`systemInstruction` 和 `generationConfig`，仅在 `enablePetActionTools` 显式开启时携带 `tools[].functionDeclarations` 并解析 `functionCall.args`
+- `ai-sdk-adapter-fallback`：OpenAI、OpenRouter 通过 AI SDK provider adapter 兼容发起；Anthropic 与 Gemini 也保留显式 fallback 作为兼容逃生路线。该格式按 route 保留动作能力矩阵，但只有 product runtime policy 显式开启时才会注入 `suggest_pet_action` tools 并解析 SDK `tool-call` part；Anthropic / Gemini 显式 fallback 仍保持仅文本兼容
 
 `apiFormat` 是运行时协议选择依据；provider id 继续表达服务商或兼容入口，不能单独承担请求格式判断。
 
-当前代码位置：`src/ai/ai-tauri-text-chat-runner.ts`、`src/ai/ai-sdk-text-stream-runner.ts` 和 `src-tauri/src/commands/ai.rs`。默认 runner 根据 `resolveAiModelRoute` 返回的 `apiFormat` 选择 native endpoint 或 SDK fallback；OpenAI-compatible Responses 路线使用 OpenAI Responses API `/v1/responses`，请求体使用 `input`、`reasoning`、`tools`、`store` 与 `stream`，并在 `tools` 不被 endpoint 支持时重试无工具请求；显式选择 `openai-chat-completions` 的 OpenAI-compatible 配置使用 `/chat/completions` 的 function tool schema，并解析 `message.tool_calls` 为内部动作建议；Anthropic 官方 provider 默认使用 `/v1/messages`，把 system 消息提升为顶层 `system` 字段，把 `suggest_pet_action` 转成 Anthropic `input_schema` 工具，并解析 text delta / tool JSON delta；Gemini 官方 provider 默认使用 `streamGenerateContent`，把 system 消息映射为 `systemInstruction`，把 `suggest_pet_action` 转成 Gemini function declaration，并解析 text parts / function call args。其他 provider 仍可通过 `src/ai/ai-sdk-text-stream-runner.ts` 作为兼容 fallback，按 provider 动态 import 对应 SDK 包；当 route-level `toolCalls` 为 true 时，SDK fallback 会向 AI SDK `streamText` 注入应用级 `suggest_pet_action` tool，并只把合法 `tool-call.input` 规范化成 `pet-action-suggestion` chunk。
+当前代码位置：`src/ai/ai-tauri-text-chat-runner.ts`、`src/ai/ai-sdk-text-stream-runner.ts`、`src/ai/ai-pet-action-tool-call-policy.ts` 和 `src-tauri/src/commands/ai.rs`。默认 runner 根据 `resolveAiModelRoute` 返回的 `apiFormat` 选择 native endpoint 或 SDK fallback；OpenAI-compatible Responses 路线使用 OpenAI Responses API `/v1/responses`，请求体使用 `input`、`reasoning`、`store` 与 `stream`，只有 `enablePetActionTools` 显式为 true 时才加入 `tools` 并在 endpoint 不支持时重试无工具请求；显式选择 `openai-chat-completions` 的 OpenAI-compatible 配置使用 `/chat/completions`，只有显式启用时才发送 function tool schema 并解析 `message.tool_calls` 为内部动作建议；Anthropic 官方 provider 默认使用 `/v1/messages`，把 system 消息提升为顶层 `system` 字段，只有显式启用时才把 `suggest_pet_action` 转成 Anthropic `input_schema` 工具；Gemini 官方 provider 默认使用 `streamGenerateContent`，把 system 消息映射为 `systemInstruction`，只有显式启用时才把 `suggest_pet_action` 转成 Gemini function declaration。其他 provider 仍可通过 `src/ai/ai-sdk-text-stream-runner.ts` 作为兼容 fallback，按 provider 动态 import 对应 SDK 包；SDK fallback 也只在 route-level `toolCalls` 与 product runtime policy 同时允许时注入应用级 `suggest_pet_action` tool，并只把合法 `tool-call.input` 规范化成 `pet-action-suggestion` chunk。
 
 ### Tool Schema Adapter and Action Capability
 
-`apiFormat` 同时决定当前路线是否请求 AI 动作 tool-call。当前能力矩阵如下：
+`apiFormat` 决定当前 route 是否具备 AI 动作 tool-call 能力；是否真正请求工具还要叠加 `AI_PET_ACTION_TOOL_CALLS_ENABLED`。当前能力矩阵如下：
 
 | `apiFormat` | tool schema adapter | action chunk | fallback 行为 |
 | --- | --- | --- | --- |
-| `openai-responses` | `suggest_pet_action` -> `tools[].type/name/parameters` | 支持 | endpoint 拒绝 tools 时重试无工具文本请求 |
-| `openai-chat-completions` | `suggest_pet_action` -> `tools[].function` | 支持 | endpoint 拒绝 tools 时重试无工具文本请求 |
-| `anthropic-messages` | `suggest_pet_action` -> `tools[].input_schema` | 支持 | endpoint 拒绝 tools 时重试无工具文本请求 |
-| `gemini-generate-content` | `suggest_pet_action` -> `tools[].functionDeclarations` | 支持 | endpoint 拒绝 tools 时重试无工具文本请求 |
-| `ai-sdk-adapter-fallback` | route-level `toolCalls: true` 时注入 AI SDK `tools.suggest_pet_action` | OpenAI / OpenRouter fallback 支持；未验证 fallback 不支持 | provider 拒绝 tools 时重试无工具文本请求 |
+| `openai-responses` | 显式启用时 `suggest_pet_action` -> `tools[].type/name/parameters` | 能力保留；默认不消费 | 显式启用且 endpoint 拒绝 tools 时重试无工具文本请求 |
+| `openai-chat-completions` | 显式启用时 `suggest_pet_action` -> `tools[].function` | 能力保留；默认不消费 | 显式启用且 endpoint 拒绝 tools 时重试无工具文本请求 |
+| `anthropic-messages` | 显式启用时 `suggest_pet_action` -> `tools[].input_schema` | 能力保留；默认不消费 | 显式启用且 endpoint 拒绝 tools 时重试无工具文本请求 |
+| `gemini-generate-content` | 显式启用时 `suggest_pet_action` -> `tools[].functionDeclarations` | 能力保留；默认不消费 | 显式启用且 endpoint 拒绝 tools 时重试无工具文本请求 |
+| `ai-sdk-adapter-fallback` | route-level `toolCalls: true` 且 runtime policy enabled 时注入 AI SDK `tools.suggest_pet_action` | OpenAI / OpenRouter fallback 能力保留；默认不消费 | 显式启用且 provider 拒绝 tools 时重试无工具文本请求 |
 
-四条 native 路线共享同一套业务 schema，只在外层转换 provider 方言；当前 `actionToken.enum` 由 Rust 侧 `PET_ACTION_TOOL_ACTION_TOKENS` 统一生成。SDK fallback 路线在 TypeScript 侧通过 `src/ai/pet-action-tool-schema.ts` 复用同一批可建议动作 token，OpenAI 官方 provider 与 OpenRouter 已开放 `toolCalls: true`；Anthropic / Gemini 显式 fallback 仍保持 `toolCalls: false`，不应被 UI 或诊断表达成支持 AI 动作。
+四条 native 路线共享同一套业务 schema，只在外层转换 provider 方言；当前 `actionToken.enum` 由 Rust 侧 `PET_ACTION_TOOL_ACTION_TOKENS` 统一生成。SDK fallback 路线在 TypeScript 侧通过 `src/ai/pet-action-tool-schema.ts` 复用同一批可建议动作 token，OpenAI 官方 provider 与 OpenRouter 的 route capability 仍为 `toolCalls: true`；Anthropic / Gemini 显式 fallback 仍保持 `toolCalls: false`，不应被 UI 或诊断表达成支持结构化动作建议。
 
-最终动作能力判断的事实来源是 route resolver 输出的 `AiModelRoute.toolCalls`，而不是单独的 provider id、model id、catalog phaseOne 字段或 API 根路径特例。设置页、连接诊断和 runner 都应消费同一条 route 结果；用户可见诊断把 route endpoint kind 格式化为 `POST /responses`、`POST /chat/completions`、`POST /messages`、`POST /models/{model}:generateContent` 或 SDK adapter，避免 native route 支持动作而 fallback route 仍只支持文本时出现 UI 误导。
+结构化动作能力判断的事实来源是 route resolver 输出的 `AiModelRoute.toolCalls`，而运行时是否发送 / 消费 provider tool-call 的事实来源是 `AI_PET_ACTION_TOOL_CALLS_ENABLED`。设置页、连接诊断和 runner 都应消费同一条 route 结果并叠加 product runtime policy；用户可见诊断把 route endpoint kind 格式化为 `POST /responses`、`POST /chat/completions`、`POST /messages`、`POST /models/{model}:generateContent` 或 SDK adapter，并优先说明“基础表情反馈可用”，避免 native route 支持结构化动作但当前运行时暂未启用时出现 UI 误导。
 
 ### Provider Transform
 

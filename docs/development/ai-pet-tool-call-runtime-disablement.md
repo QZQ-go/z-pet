@@ -2,7 +2,7 @@
 
 > 类型：development task plan
 > 创建日期：2026-05-27
-> 状态：planned
+> 状态：done
 > 关联路线：`docs/development/ai-chat-emoji-emotion-routing.md`、`docs/development/ai-pet-action-tool-call-capability-expansion.md`
 > 前置文档：`docs/product/AI桌宠聊天产品说明.md`、`docs/architecture/ai/ai-provider-integration.done.md`、`docs/architecture/ai/ai-chat-runtime-events.done.md`、`docs/architecture/ai/ai-pet-action-intents.done.md`
 
@@ -174,7 +174,7 @@ if (chunk.type === "pet-action-suggestion" && !AI_PET_ACTION_TOOL_CALLS_ENABLED)
 
 ### Wave 0：文档入轨
 
-状态：进行中。
+状态：done。
 
 目标：
 
@@ -189,7 +189,7 @@ if (chunk.type === "pet-action-suggestion" && !AI_PET_ACTION_TOOL_CALLS_ENABLED)
 
 ### Wave 1：TypeScript 策略与 SDK fallback
 
-状态：planned。
+状态：done。
 
 建议改动：
 
@@ -208,7 +208,7 @@ if (chunk.type === "pet-action-suggestion" && !AI_PET_ACTION_TOOL_CALLS_ENABLED)
 
 ### Wave 2：Tauri native 请求禁用 tools
 
-状态：planned。
+状态：done。
 
 建议改动：
 
@@ -232,7 +232,7 @@ if (chunk.type === "pet-action-suggestion" && !AI_PET_ACTION_TOOL_CALLS_ENABLED)
 
 ### Wave 3：设置页与诊断文案收口
 
-状态：planned。
+状态：done。
 
 建议改动：
 
@@ -248,7 +248,7 @@ if (chunk.type === "pet-action-suggestion" && !AI_PET_ACTION_TOOL_CALLS_ENABLED)
 
 ### Wave 4：长期文档回填
 
-状态：planned。
+状态：done。
 
 需要同步：
 
@@ -257,6 +257,15 @@ if (chunk.type === "pet-action-suggestion" && !AI_PET_ACTION_TOOL_CALLS_ENABLED)
 - `docs/architecture/ai/ai-chat-runtime-events.done.md`；
 - `docs/architecture/ai/ai-pet-action-intents.done.md`；
 - `docs/product/AI桌宠聊天产品说明.md`。
+
+## 完成记录
+
+- 新增 `src/ai/ai-pet-action-tool-call-policy.ts`，固定 `AI_PET_ACTION_TOOL_CALLS_ENABLED = false`，并用派生判断区分 route capability 与运行时启用状态；
+- SDK fallback 默认不再注入 `tools.suggest_pet_action`，也不解析 SDK `tool-call` part；
+- Tauri native chat command 新增 `enablePetActionTools?: boolean`，TypeScript 默认传 false，Rust OpenAI Responses、OpenAI chat-completions、Anthropic Messages 与 Gemini GenerateContent 请求默认不携带 tools / function declarations；
+- AI Gateway 默认丢弃上游 runner 产出的 `pet-action-suggestion` chunk；
+- 设置页与连接诊断改为展示“基础表情反馈”和“结构化动作建议暂未启用 / 不支持”的拆分文案；
+- 长期产品与架构文档已同步默认关闭策略。
 
 验收：
 

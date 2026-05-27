@@ -14,6 +14,7 @@ import type {
   AiTextStreamRunner,
 } from "./ai-gateway"
 import { resolveAiModelRoute } from "./ai-model-routing"
+import { isAiPetActionToolCallRuntimeEnabled } from "./ai-pet-action-tool-call-policy"
 import { createDefaultAiSdkTextStreamRunner } from "./ai-sdk-text-stream-runner"
 
 export const AI_TAURI_TEXT_CHAT_COMMAND = "ai_complete_text_chat"
@@ -31,6 +32,7 @@ type TauriTextChatCommandArgs = {
   apiFormat?: AiTextStreamRequest["apiFormat"]
   credentialRef?: AiTextStreamRequest["credentialRef"]
   baseUrl?: string
+  enablePetActionTools: boolean
   messages: AiTextStreamRequest["messages"]
 }
 
@@ -61,6 +63,7 @@ function createTauriTextChatCommandArgs(request: AiTextStreamRequest): TauriText
     apiFormat: request.apiFormat || request.model?.apiFormat ? route.apiFormat : undefined,
     ...(request.credentialRef ? { credentialRef: request.credentialRef } : {}),
     baseUrl: request.baseURL,
+    enablePetActionTools: isAiPetActionToolCallRuntimeEnabled(route),
     messages: request.messages,
   }
 }
