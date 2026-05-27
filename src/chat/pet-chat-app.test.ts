@@ -5,6 +5,9 @@ import type { AiChatEvent } from "../ai/ai-chat-events";
 import type { AiSettingsSnapshot } from "../ai/ai-settings-store";
 import { createMemoryAiSettingsStore } from "../ai/ai-settings-store";
 import { createDefaultPetAiPersona } from "../ai/pet-ai-persona";
+import { createMemoryConversationStore } from "./conversation-memory-store";
+import { createConversationStoreFromPetChatHistoryStore } from "./conversation-history-store-adapter";
+import type { ConversationStore } from "./conversation-store";
 import { mountPetChatApp } from "./pet-chat-app";
 import { createMemoryPetChatHistoryStore } from "./pet-chat-history-store";
 
@@ -209,7 +212,7 @@ describe("pet-chat-app", () => {
 		);
 	});
 
-	it("uses the configured companion avatar for the header and pet messages", () => {
+	it("uses the configured companion avatar for the header and pet messages", async () => {
 		const root = document.createElement("div");
 		const avatarSrc = "data:image/png;base64,AVATAR";
 		const chatHistoryStore = createMemoryPetChatHistoryStore({
@@ -234,7 +237,7 @@ describe("pet-chat-app", () => {
 		});
 
 		mountPetChatApp(root, {
-			chatHistoryStore,
+			conversationStore: createConversationStoreFromPetChatHistoryStore(chatHistoryStore),
 			companionIdentity: {
 				name: "阿桃",
 				avatarSrc,
@@ -247,11 +250,13 @@ describe("pet-chat-app", () => {
 		expect(
 			root.querySelector(".pet-chat-header__avatar img")?.getAttribute("src"),
 		).toBe(avatarSrc);
-		expect(
-			root
-				.querySelector('[data-chat-message="pet"] .pet-chat-message__avatar img')
-				?.getAttribute("src"),
-		).toBe(avatarSrc);
+		await vi.waitFor(() => {
+			expect(
+				root
+					.querySelector('[data-chat-message="pet"] .pet-chat-message__avatar img')
+					?.getAttribute("src"),
+			).toBe(avatarSrc);
+		});
 	});
 
 	it("renders a chat history rail with new conversation and current session affordances", () => {
@@ -305,6 +310,75 @@ describe("pet-chat-app", () => {
 		expect(
 			root.querySelector("[data-chat-sidebar-toggle]")?.getAttribute("aria-label"),
 		).toBe("展开对话栏");
+	});
+
+	it("marks conversation history as loading while an async store hydrates", async () => {
+		const root = document.createElement("div");
+		const conversationStore = createMemoryConversationStore({
+			sessions: [
+				{
+					id: "session-1",
+					title: "稍后恢复的对话",
+					createdAt: "2026-04-30T10:00:00.000Z",
+					updatedAt: "2026-04-30T10:00:00.000Z",
+					messages: [],
+				},
+			],
+		});
+
+		mountPetChatApp(root, { conversationStore });
+
+		expect(root.querySelector(".pet-chat-shell")?.getAttribute("data-chat-history-load-status")).toBe("loading");
+		expect(root.querySelector("[data-chat-history-summary]")?.textContent).toContain(
+			"正在加载历史",
+		);
+
+		await vi.waitFor(() => {
+			expect(root.querySelector(".pet-chat-shell")?.getAttribute("data-chat-history-load-status")).toBe("ready");
+		});
+		expect(root.querySelector("[data-chat-history-panel]")?.textContent).toContain(
+			"稍后恢复的对话",
+		);
+	});
+
+	it("keeps a temporary conversation mounted when async history loading fails", async () => {
+		const root = document.createElement("div");
+		const failingStore: ConversationStore = {
+			listSessions: async () => {
+				throw new Error("database unavailable");
+			},
+			getSession: async () => undefined,
+			createSession: async () => {
+				throw new Error("database unavailable");
+			},
+			renameSession: async () => undefined,
+			deleteSession: async () => undefined,
+			appendMessage: async () => {
+				throw new Error("database unavailable");
+			},
+			updateMessageContent: async () => undefined,
+			setCurrentMessage: async () => undefined,
+			getActiveSessionId: async () => undefined,
+			setActiveSession: async () => undefined,
+			searchMessages: async () => [],
+			getAiFailureDiagnostics: async () => [],
+			appendActionEvent: async () => {
+				throw new Error("database unavailable");
+			},
+			listActionEvents: async () => [],
+		};
+
+		mountPetChatApp(root, { conversationStore: failingStore });
+
+		await vi.waitFor(() => {
+			expect(root.querySelector(".pet-chat-shell")?.getAttribute("data-chat-history-load-status")).toBe("failed");
+		});
+		expect(root.querySelector("[data-chat-history-summary]")?.textContent).toContain(
+			"历史加载失败",
+		);
+		expect(root.querySelector("[data-chat-empty-note]")?.textContent).toContain(
+			"今天想聊什么？",
+		);
 	});
 
 	it("filters the conversation rail by title or message preview", async () => {
@@ -397,7 +471,7 @@ describe("pet-chat-app", () => {
 		);
 	});
 
-	it("loads existing conversations from a chat history store", () => {
+	it("loads existing conversations from a chat history store", async () => {
 		const root = document.createElement("div");
 		const chatHistoryStore = createMemoryPetChatHistoryStore({
 			schemaVersion: 1,
@@ -429,23 +503,25 @@ describe("pet-chat-app", () => {
 			],
 		});
 
-		mountPetChatApp(root, { chatHistoryStore });
+		mountPetChatApp(root, { conversationStore: createConversationStoreFromPetChatHistoryStore(chatHistoryStore) });
 
-		expect(
-			root.querySelector("[data-chat-history-panel]")?.textContent,
-		).toContain("今天一起工作吗？");
-		expect(root.querySelector("[data-chat-messages]")?.textContent).toContain(
-			"今天一起工作吗？",
-		);
-		expect(root.querySelector("[data-chat-messages]")?.textContent).toContain(
-			"当然，我们一起工作。",
-		);
+		await vi.waitFor(() => {
+			expect(
+				root.querySelector("[data-chat-history-panel]")?.textContent,
+			).toContain("今天一起工作吗？");
+			expect(root.querySelector("[data-chat-messages]")?.textContent).toContain(
+				"今天一起工作吗？",
+			);
+			expect(root.querySelector("[data-chat-messages]")?.textContent).toContain(
+				"当然，我们一起工作。",
+			);
+		});
 		expect(
 			root.querySelector("[data-chat-messages]")?.textContent,
 		).not.toContain("你好呀，我在这里。");
 	});
 
-	it("switches between conversations restored from a chat history store", () => {
+	it("switches between conversations restored from a chat history store", async () => {
 		const root = document.createElement("div");
 		const chatHistoryStore = createMemoryPetChatHistoryStore({
 			schemaVersion: 1,
@@ -501,11 +577,13 @@ describe("pet-chat-app", () => {
 			],
 		});
 
-		mountPetChatApp(root, { chatHistoryStore });
+		mountPetChatApp(root, { conversationStore: createConversationStoreFromPetChatHistoryStore(chatHistoryStore) });
 
-		expect(root.querySelector("[data-chat-messages]")?.textContent).toContain(
-			"第二段对话",
-		);
+		await vi.waitFor(() => {
+			expect(root.querySelector("[data-chat-messages]")?.textContent).toContain(
+				"第二段对话",
+			);
+		});
 		expect(root.querySelector("[data-chat-messages]")?.textContent).not.toContain(
 			"第一段对话",
 		);
@@ -520,15 +598,16 @@ describe("pet-chat-app", () => {
 
 		firstConversation.click();
 
+		await vi.waitFor(() => {
+			expect(root.querySelector("[data-chat-messages]")?.textContent).toContain(
+				"第一段对话",
+			);
+			expect(root.querySelector("[data-chat-messages]")?.textContent).toContain(
+				"第一段回复",
+			);
+		});
 		const rowsAfterSwitch = Array.from(
 			root.querySelectorAll<HTMLButtonElement>("[data-chat-session-row]"),
-		);
-
-		expect(root.querySelector("[data-chat-messages]")?.textContent).toContain(
-			"第一段对话",
-		);
-		expect(root.querySelector("[data-chat-messages]")?.textContent).toContain(
-			"第一段回复",
 		);
 		expect(root.querySelector("[data-chat-messages]")?.textContent).not.toContain(
 			"第二段对话",
@@ -542,7 +621,7 @@ describe("pet-chat-app", () => {
 		expect(rowsAfterSwitch[1]?.dataset.chatSessionId).toBe("session-1");
 	});
 
-	it("keeps the selected restored conversation when the chat app remounts", () => {
+	it("keeps the selected restored conversation when the chat app remounts", async () => {
 		const chatHistoryStore = createMemoryPetChatHistoryStore({
 			schemaVersion: 1,
 			sessions: [
@@ -598,8 +677,13 @@ describe("pet-chat-app", () => {
 		});
 		const firstMount = document.createElement("div");
 
-		mountPetChatApp(firstMount, { chatHistoryStore });
+		mountPetChatApp(firstMount, { conversationStore: createConversationStoreFromPetChatHistoryStore(chatHistoryStore) });
 
+		await vi.waitFor(() => {
+			expect(firstMount.querySelector("[data-chat-history-panel]")?.textContent).toContain(
+				"第一段对话",
+			);
+		});
 		const firstConversation = Array.from(
 			firstMount.querySelectorAll<HTMLButtonElement>("[data-chat-session-row]"),
 		).find((row) => row.textContent?.includes("第一段对话"));
@@ -609,13 +693,18 @@ describe("pet-chat-app", () => {
 		}
 
 		firstConversation.click();
+		await vi.waitFor(() => {
+			expect(chatHistoryStore.getSnapshot().activeSessionId).toBe("session-1");
+		});
 
 		const secondMount = document.createElement("div");
-		mountPetChatApp(secondMount, { chatHistoryStore });
+		mountPetChatApp(secondMount, { conversationStore: createConversationStoreFromPetChatHistoryStore(chatHistoryStore) });
 
-		expect(secondMount.querySelector("[data-chat-messages]")?.textContent).toContain(
-			"第一段对话",
-		);
+		await vi.waitFor(() => {
+			expect(secondMount.querySelector("[data-chat-messages]")?.textContent).toContain(
+				"第一段对话",
+			);
+		});
 		expect(secondMount.querySelector("[data-chat-messages]")?.textContent).not.toContain(
 			"第二段对话",
 		);
@@ -630,7 +719,7 @@ describe("pet-chat-app", () => {
 		const root = document.createElement("div");
 		const chatHistoryStore = createMemoryPetChatHistoryStore();
 
-		mountPetChatApp(root, { chatHistoryStore });
+		mountPetChatApp(root, { conversationStore: createConversationStoreFromPetChatHistoryStore(chatHistoryStore) });
 
 		const input = root.querySelector<HTMLTextAreaElement>("[data-chat-input]");
 		const send = root.querySelector<HTMLButtonElement>("[data-chat-send]");
@@ -672,11 +761,17 @@ describe("pet-chat-app", () => {
 		expect(snapshot.sessions[0]?.currentMessageId).toBe("message-2");
 	});
 
-	it("opens conversation management from the row context menu", () => {
+	it("opens conversation management from the row context menu", async () => {
 		const root = document.createElement("div");
 		const chatHistoryStore = createSingleConversationHistoryStore();
 
-		mountPetChatApp(root, { chatHistoryStore });
+		mountPetChatApp(root, { conversationStore: createConversationStoreFromPetChatHistoryStore(chatHistoryStore) });
+
+		await vi.waitFor(() => {
+			expect(root.querySelector("[data-chat-history-panel]")?.textContent).toContain(
+				"工作搭子",
+			);
+		});
 
 		expect(root.querySelector("[data-chat-session-rename]")).toBeNull();
 		expect(root.querySelector(".pet-chat-history__menu")).toBeNull();
@@ -701,7 +796,7 @@ describe("pet-chat-app", () => {
 		).toBe("true");
 	});
 
-	it("dismisses the row context menu on outside click, wheel, or Escape", () => {
+	it("dismisses the row context menu on outside click, wheel, or Escape", async () => {
 		const outsideDismissCases = [
 			{
 				name: "outside mousedown",
@@ -739,8 +834,15 @@ describe("pet-chat-app", () => {
 
 		for (const dismissCase of outsideDismissCases) {
 			const root = document.createElement("div");
+			const chatHistoryStore = createSingleConversationHistoryStore();
 			mountPetChatApp(root, {
-				chatHistoryStore: createSingleConversationHistoryStore(),
+				conversationStore: createConversationStoreFromPetChatHistoryStore(chatHistoryStore),
+			});
+
+			await vi.waitFor(() => {
+				expect(root.querySelector("[data-chat-history-panel]")?.textContent).toContain(
+					"工作搭子",
+				);
 			});
 
 			openSessionContextMenu(root, "session-1", {
@@ -761,11 +863,18 @@ describe("pet-chat-app", () => {
 		}
 	});
 
-	it("keeps menu actions clickable while outside interactions dismiss the row context menu", () => {
+	it("keeps menu actions clickable while outside interactions dismiss the row context menu", async () => {
 		const root = document.createElement("div");
+		const chatHistoryStore = createSingleConversationHistoryStore();
 
 		mountPetChatApp(root, {
-			chatHistoryStore: createSingleConversationHistoryStore(),
+			conversationStore: createConversationStoreFromPetChatHistoryStore(chatHistoryStore),
+		});
+
+		await vi.waitFor(() => {
+			expect(root.querySelector("[data-chat-history-panel]")?.textContent).toContain(
+				"工作搭子",
+			);
 		});
 
 		openSessionContextMenu(root, "session-1", {
@@ -781,7 +890,7 @@ describe("pet-chat-app", () => {
 		);
 	});
 
-	it("renames a conversation title without changing its messages", () => {
+	it("renames a conversation title without changing its messages", async () => {
 		const root = document.createElement("div");
 		const chatHistoryStore = createMemoryPetChatHistoryStore({
 			schemaVersion: 1,
@@ -814,11 +923,13 @@ describe("pet-chat-app", () => {
 			],
 		});
 
-		mountPetChatApp(root, { chatHistoryStore });
+		mountPetChatApp(root, { conversationStore: createConversationStoreFromPetChatHistoryStore(chatHistoryStore) });
 
-		expect(root.querySelector("[data-chat-history-panel]")?.textContent).toContain(
-			"工作搭子",
-		);
+		await vi.waitFor(() => {
+			expect(root.querySelector("[data-chat-history-panel]")?.textContent).toContain(
+				"工作搭子",
+			);
+		});
 
 		openSessionContextMenu(root, "session-1");
 		root.querySelector<HTMLButtonElement>("[data-chat-session-rename]")?.click();
@@ -834,6 +945,9 @@ describe("pet-chat-app", () => {
 			.querySelector<HTMLFormElement>("[data-chat-rename-form]")
 			?.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
 
+		await vi.waitFor(() => {
+			expect(chatHistoryStore.getSnapshot().sessions[0]?.title).toBe("午后陪伴");
+		});
 		const snapshot = chatHistoryStore.getSnapshot();
 		expect(snapshot.sessions[0]?.title).toBe("午后陪伴");
 		expect(snapshot.sessions[0]?.messages.map((message) => message.content)).toEqual([
@@ -845,7 +959,7 @@ describe("pet-chat-app", () => {
 		);
 	});
 
-	it("confirms deleting the current conversation and switches to the next recent one", () => {
+	it("confirms deleting the current conversation and switches to the next recent one", async () => {
 		const root = document.createElement("div");
 		const chatHistoryStore = createMemoryPetChatHistoryStore({
 			schemaVersion: 1,
@@ -902,8 +1016,13 @@ describe("pet-chat-app", () => {
 			],
 		});
 
-		mountPetChatApp(root, { chatHistoryStore });
+		mountPetChatApp(root, { conversationStore: createConversationStoreFromPetChatHistoryStore(chatHistoryStore) });
 
+		await vi.waitFor(() => {
+			expect(root.querySelector("[data-chat-history-panel]")?.textContent).toContain(
+				"第一段对话",
+			);
+		});
 		openSessionContextMenu(root, "session-1");
 		root.querySelector<HTMLButtonElement>("[data-chat-session-delete]")?.click();
 		expect(root.querySelector("[data-chat-delete-dialog]")?.textContent).toContain(
@@ -911,18 +1030,23 @@ describe("pet-chat-app", () => {
 		);
 		root.querySelector<HTMLButtonElement>("[data-chat-delete-confirm]")?.click();
 
+		await vi.waitFor(() => {
+			expect(chatHistoryStore.getSnapshot().sessions.map((session) => session.id)).toEqual(["session-2"]);
+		});
 		const snapshot = chatHistoryStore.getSnapshot();
 		expect(snapshot.sessions.map((session) => session.id)).toEqual(["session-2"]);
 		expect(snapshot.activeSessionId).toBe("session-2");
-		expect(root.querySelector("[data-chat-messages]")?.textContent).toContain(
-			"第二段对话",
-		);
+		await vi.waitFor(() => {
+			expect(root.querySelector("[data-chat-messages]")?.textContent).toContain(
+				"第二段对话",
+			);
+		});
 		expect(root.querySelector("[data-chat-messages]")?.textContent).not.toContain(
 			"第一段对话",
 		);
 	});
 
-	it("deletes a non-current conversation without clearing the active draft", () => {
+	it("deletes a non-current conversation without clearing the active draft", async () => {
 		const root = document.createElement("div");
 		const chatHistoryStore = createMemoryPetChatHistoryStore({
 			schemaVersion: 1,
@@ -979,8 +1103,13 @@ describe("pet-chat-app", () => {
 			],
 		});
 
-		mountPetChatApp(root, { chatHistoryStore });
+		mountPetChatApp(root, { conversationStore: createConversationStoreFromPetChatHistoryStore(chatHistoryStore) });
 
+		await vi.waitFor(() => {
+			expect(root.querySelector("[data-chat-history-panel]")?.textContent).toContain(
+				"旧对话",
+			);
+		});
 		const input = root.querySelector<HTMLTextAreaElement>("[data-chat-input]");
 		if (!input) {
 			throw new Error("Expected chat input to mount");
@@ -997,6 +1126,9 @@ describe("pet-chat-app", () => {
 			?.click();
 		root.querySelector<HTMLButtonElement>("[data-chat-delete-confirm]")?.click();
 
+		await vi.waitFor(() => {
+			expect(chatHistoryStore.getSnapshot().sessions.map((session) => session.id)).toEqual(["session-1"]);
+		});
 		const snapshot = chatHistoryStore.getSnapshot();
 		expect(snapshot.sessions.map((session) => session.id)).toEqual(["session-1"]);
 		expect(snapshot.activeSessionId).toBe("session-1");
@@ -1011,7 +1143,7 @@ describe("pet-chat-app", () => {
 		);
 	});
 
-	it("creates a fresh blank conversation after deleting the last one", () => {
+	it("creates a fresh blank conversation after deleting the last one", async () => {
 		const root = document.createElement("div");
 		const chatHistoryStore = createMemoryPetChatHistoryStore({
 			schemaVersion: 1,
@@ -1044,12 +1176,22 @@ describe("pet-chat-app", () => {
 			],
 		});
 
-		mountPetChatApp(root, { chatHistoryStore });
+		mountPetChatApp(root, { conversationStore: createConversationStoreFromPetChatHistoryStore(chatHistoryStore) });
 
+		await vi.waitFor(() => {
+			expect(root.querySelector("[data-chat-history-panel]")?.textContent).toContain(
+				"最后一段对话",
+			);
+		});
 		openSessionContextMenu(root, "session-1");
 		root.querySelector<HTMLButtonElement>("[data-chat-session-delete]")?.click();
 		root.querySelector<HTMLButtonElement>("[data-chat-delete-confirm]")?.click();
 
+		await vi.waitFor(() => {
+			const snapshot = chatHistoryStore.getSnapshot();
+			expect(snapshot.sessions).toHaveLength(1);
+			expect(snapshot.sessions[0]?.id).not.toBe("session-1");
+		});
 		const snapshot = chatHistoryStore.getSnapshot();
 		expect(snapshot.sessions).toHaveLength(1);
 		expect(snapshot.sessions[0]?.id).not.toBe("session-1");
@@ -1096,7 +1238,7 @@ describe("pet-chat-app", () => {
 			],
 		});
 
-		mountPetChatApp(root, { chatHistoryStore });
+		mountPetChatApp(root, { conversationStore: createConversationStoreFromPetChatHistoryStore(chatHistoryStore) });
 
 		openSessionContextMenu(root, "session-1");
 		root.querySelector<HTMLButtonElement>("[data-chat-session-rename]")?.click();
@@ -1351,7 +1493,7 @@ describe("pet-chat-app", () => {
 		const submittedMessages: unknown[] = [];
 
 		mountPetChatApp(root, {
-			chatHistoryStore,
+			conversationStore: createConversationStoreFromPetChatHistoryStore(chatHistoryStore),
 			respond(input) {
 				submittedMessages.push(input.messages);
 
@@ -1454,9 +1596,11 @@ describe("pet-chat-app", () => {
 		expect(root.querySelector("[data-chat-messages]")?.textContent).toContain("旧问题");
 		expect(root.querySelector("[data-chat-messages]")?.textContent).toContain("旧回复");
 		expect(root.querySelector("[data-chat-messages]")?.textContent).not.toContain("新问题");
-		expect(chatHistoryStore.getSnapshot().sessions[0]?.currentMessageId).toBe(
-			"message-2",
-		);
+		await vi.waitFor(() => {
+			expect(chatHistoryStore.getSnapshot().sessions[0]?.currentMessageId).toBe(
+				"message-2",
+			);
+		});
 	});
 
 	it("regenerates the latest assistant reply from the same model context", async () => {
@@ -1465,7 +1609,7 @@ describe("pet-chat-app", () => {
 		const submittedMessages: unknown[] = [];
 
 		mountPetChatApp(root, {
-			chatHistoryStore,
+			conversationStore: createConversationStoreFromPetChatHistoryStore(chatHistoryStore),
 			respond(input) {
 				submittedMessages.push(input.messages);
 
@@ -2009,5 +2153,477 @@ describe("pet-chat-app", () => {
 
 		expect(root.querySelectorAll("[data-chat-message]")).toHaveLength(0);
 		expect(input.value).toBe("你是gpt");
+	});
+
+	it("hydrates existing conversations from an async conversation store", async () => {
+		const root = document.createElement("div");
+		const conversationStore = createMemoryConversationStore({
+			activeSessionId: "session-1",
+			sessions: [
+				{
+					id: "session-1",
+					title: "异步会话",
+					createdAt: "2026-04-30T10:00:00.000Z",
+					updatedAt: "2026-04-30T10:01:00.000Z",
+					currentMessageId: "message-2",
+					messages: [
+						{
+							id: "message-1",
+							sessionId: "session-1",
+							role: "user",
+							content: "从 ConversationStore 读取",
+							createdAt: "2026-04-30T10:00:00.000Z",
+							includeInAiHistory: true,
+						},
+						{
+							id: "message-2",
+							sessionId: "session-1",
+							role: "assistant",
+							content: "异步历史已恢复。",
+							createdAt: "2026-04-30T10:01:00.000Z",
+							parentId: "message-1",
+							includeInAiHistory: true,
+						},
+					],
+				},
+			],
+		});
+
+		mountPetChatApp(root, { conversationStore });
+
+		await vi.waitFor(() => {
+			expect(root.querySelector("[data-chat-messages]")?.textContent).toContain(
+				"异步历史已恢复。",
+			);
+		});
+		expect(root.querySelector("[data-chat-history-panel]")?.textContent).toContain(
+			"异步会话",
+		);
+	});
+
+	it("loads only the active conversation body from an async conversation store until switching sessions", async () => {
+		const root = document.createElement("div");
+		const conversationStore = createMemoryConversationStore({
+			activeSessionId: "session-1",
+			sessions: [
+				{
+					id: "session-1",
+					title: "当前会话",
+					createdAt: "2026-04-30T10:00:00.000Z",
+					updatedAt: "2026-04-30T10:02:00.000Z",
+					currentMessageId: "message-2",
+					messages: [
+						{
+							id: "message-1",
+							sessionId: "session-1",
+							role: "user",
+							content: "当前正文",
+							createdAt: "2026-04-30T10:01:00.000Z",
+							includeInAiHistory: true,
+						},
+						{
+							id: "message-2",
+							sessionId: "session-1",
+							role: "assistant",
+							content: "只应先加载当前会话。",
+							createdAt: "2026-04-30T10:02:00.000Z",
+							parentId: "message-1",
+							includeInAiHistory: true,
+						},
+					],
+				},
+				{
+					id: "session-2",
+					title: "稍后再读",
+					createdAt: "2026-04-30T09:00:00.000Z",
+					updatedAt: "2026-04-30T09:02:00.000Z",
+					currentMessageId: "message-4",
+					messages: [
+						{
+							id: "message-3",
+							sessionId: "session-2",
+							role: "user",
+							content: "非当前正文",
+							createdAt: "2026-04-30T09:01:00.000Z",
+							includeInAiHistory: true,
+						},
+						{
+							id: "message-4",
+							sessionId: "session-2",
+							role: "assistant",
+							content: "切换后才加载这一段。",
+							createdAt: "2026-04-30T09:02:00.000Z",
+							parentId: "message-3",
+							includeInAiHistory: true,
+						},
+					],
+				},
+			],
+		});
+		const getSession = vi.spyOn(conversationStore, "getSession");
+
+		mountPetChatApp(root, { conversationStore });
+
+		await vi.waitFor(() => {
+			expect(root.querySelector("[data-chat-messages]")?.textContent).toContain("只应先加载当前会话。");
+		});
+		expect(getSession).toHaveBeenCalledTimes(1);
+		expect(getSession).toHaveBeenCalledWith({ sessionId: "session-1" });
+		expect(root.querySelector("[data-chat-history-panel]")?.textContent).toContain("稍后再读");
+		expect(root.querySelector("[data-chat-history-panel]")?.textContent).not.toContain("切换后才加载这一段。");
+		expect(root.querySelector("[data-chat-messages]")?.textContent).not.toContain("切换后才加载这一段。");
+
+		const laterSessionButton = Array.from(root.querySelectorAll<HTMLButtonElement>("[data-chat-session-row]"))
+			.find((button) => button.dataset.chatSessionId === "session-2");
+
+		if (!laterSessionButton) {
+			throw new Error("Expected second session row to render");
+		}
+
+		laterSessionButton.click();
+
+		await vi.waitFor(() => {
+			expect(root.querySelector("[data-chat-messages]")?.textContent).toContain("切换后才加载这一段。");
+		});
+		expect(getSession).toHaveBeenCalledTimes(2);
+		expect(getSession).toHaveBeenLastCalledWith({ sessionId: "session-2" });
+	});
+
+	it("searches database messages without hydrating every conversation body", async () => {
+		const root = document.createElement("div");
+		const conversationStore = createMemoryConversationStore({
+			activeSessionId: "session-1",
+			sessions: [
+				{
+					id: "session-1",
+					title: "当前会话",
+					createdAt: "2026-04-30T10:00:00.000Z",
+					updatedAt: "2026-04-30T10:02:00.000Z",
+					currentMessageId: "message-2",
+					messages: [
+						{
+							id: "message-1",
+							sessionId: "session-1",
+							role: "user",
+							content: "当前正文",
+							createdAt: "2026-04-30T10:01:00.000Z",
+							includeInAiHistory: true,
+						},
+						{
+							id: "message-2",
+							sessionId: "session-1",
+							role: "assistant",
+							content: "活动会话回复",
+							createdAt: "2026-04-30T10:02:00.000Z",
+							parentId: "message-1",
+							includeInAiHistory: true,
+						},
+					],
+				},
+				{
+					id: "session-2",
+					title: "稍后再读",
+					createdAt: "2026-04-30T09:00:00.000Z",
+					updatedAt: "2026-04-30T09:03:00.000Z",
+					currentMessageId: "message-5",
+					messages: [
+						{
+							id: "message-3",
+							sessionId: "session-2",
+							role: "user",
+							content: "这条旧消息包含 sqlite 迁移线索",
+							createdAt: "2026-04-30T09:01:00.000Z",
+							includeInAiHistory: true,
+						},
+						{
+							id: "message-4",
+							sessionId: "session-2",
+							role: "assistant",
+							content: "中间回复",
+							createdAt: "2026-04-30T09:02:00.000Z",
+							parentId: "message-3",
+							includeInAiHistory: true,
+						},
+						{
+							id: "message-5",
+							sessionId: "session-2",
+							role: "assistant",
+							content: "最近普通回复",
+							createdAt: "2026-04-30T09:03:00.000Z",
+							parentId: "message-4",
+							includeInAiHistory: true,
+						},
+					],
+				},
+			],
+		});
+		const getSession = vi.spyOn(conversationStore, "getSession");
+		const searchMessages = vi.spyOn(conversationStore, "searchMessages");
+
+		mountPetChatApp(root, { conversationStore });
+
+		await vi.waitFor(() => {
+			expect(root.querySelector("[data-chat-messages]")?.textContent).toContain("活动会话回复");
+		});
+		expect(getSession).toHaveBeenCalledTimes(1);
+
+		root.querySelector<HTMLButtonElement>("[data-chat-search-toggle]")?.click();
+		const search = root.querySelector<HTMLInputElement>("[data-chat-session-search]");
+		if (!search) {
+			throw new Error("Expected session search to mount");
+		}
+
+		search.value = "sqlite";
+		search.dispatchEvent(new Event("input", { bubbles: true }));
+
+		expect(root.querySelector("[data-chat-session-search-summary]")?.textContent).toContain(
+			"正在搜索本机消息",
+		);
+
+		await vi.waitFor(() => {
+			expect(root.querySelector("[data-chat-session-list]")?.textContent).toContain("稍后再读");
+			expect(root.querySelector("[data-chat-session-list]")?.textContent).toContain("sqlite 迁移线索");
+		});
+		expect(root.querySelectorAll("[data-chat-session-row]")).toHaveLength(1);
+		expect(root.querySelector("[data-chat-session-search-summary]")?.textContent).toContain(
+			"命中 1 条消息",
+		);
+		expect(searchMessages).toHaveBeenCalledWith({ query: "sqlite", limit: 40 });
+		expect(getSession).toHaveBeenCalledTimes(1);
+		expect(root.querySelector("[data-chat-messages]")?.textContent).not.toContain("sqlite 迁移线索");
+	});
+
+	it("persists simulated conversations through async conversation store operations", async () => {
+		const root = document.createElement("div");
+		const conversationStore = createMemoryConversationStore();
+
+		mountPetChatApp(root, { conversationStore });
+
+		const input = root.querySelector<HTMLTextAreaElement>("[data-chat-input]");
+		const send = root.querySelector<HTMLButtonElement>("[data-chat-send]");
+
+		if (!input || !send) {
+			throw new Error("Expected chat composer controls to mount");
+		}
+
+		input.value = "异步 store 会保存吗？";
+		input.dispatchEvent(new Event("input", { bubbles: true }));
+		send.click();
+
+		await vi.advanceTimersByTimeAsync(650);
+		await vi.waitFor(async () => {
+			const summaries = await conversationStore.listSessions();
+			expect(summaries).toHaveLength(1);
+			expect(summaries[0]).toMatchObject({
+				title: "异步 store 会保存吗？",
+				messageCount: 2,
+			});
+		});
+
+		const [summary] = await conversationStore.listSessions();
+		const session = summary
+			? await conversationStore.getSession({ sessionId: summary.id })
+			: undefined;
+
+		expect(await conversationStore.getActiveSessionId()).toBe(summary?.id);
+		expect(session?.messages.map((message) => ({
+			role: message.role,
+			content: message.content,
+			parentId: message.parentId,
+		}))).toEqual([
+			{
+				role: "user",
+				content: "异步 store 会保存吗？",
+				parentId: undefined,
+			},
+			{
+				role: "assistant",
+				content: "我听到啦。等接上模型后，我就能更认真地陪你聊天了。",
+				parentId: "message-1",
+			},
+		]);
+		expect(session?.currentMessageId).toBe("message-2");
+	});
+
+	it("persists streamed assistant deltas by appending once and updating content", async () => {
+		const root = document.createElement("div");
+		const conversationStore = createMemoryConversationStore();
+		const appendMessage = vi.spyOn(conversationStore, "appendMessage");
+		const updateMessageContent = vi.spyOn(conversationStore, "updateMessageContent");
+
+		mountPetChatApp(root, {
+			conversationStore,
+			respond: () => streamEvents([
+				{
+					type: "chat-text-delta",
+					conversationId: "conversation-1",
+					messageId: "reply-1",
+					delta: "第一段",
+				},
+				{
+					type: "chat-text-delta",
+					conversationId: "conversation-1",
+					messageId: "reply-1",
+					delta: "，第二段",
+				},
+				{
+					type: "chat-completed",
+					conversationId: "conversation-1",
+					messageId: "reply-1",
+				},
+			]),
+		});
+
+		const input = root.querySelector<HTMLTextAreaElement>("[data-chat-input]");
+		const send = root.querySelector<HTMLButtonElement>("[data-chat-send]");
+
+		if (!input || !send) {
+			throw new Error("Expected chat composer controls to mount");
+		}
+
+		input.value = "请流式回答";
+		input.dispatchEvent(new Event("input", { bubbles: true }));
+		send.click();
+
+		await vi.waitFor(() => {
+			expect(root.querySelector("[data-chat-messages]")?.textContent).toContain(
+				"第一段，第二段",
+			);
+		});
+		await vi.waitFor(() => {
+			expect(updateMessageContent).toHaveBeenCalledWith(expect.objectContaining({
+				content: "第一段，第二段",
+				messageId: "message-2",
+			}));
+		});
+
+		const summaries = await conversationStore.listSessions();
+		const session = summaries[0]
+			? await conversationStore.getSession({ sessionId: summaries[0].id })
+			: undefined;
+
+		expect(appendMessage).toHaveBeenCalledTimes(2);
+		expect(updateMessageContent).toHaveBeenCalledTimes(1);
+		expect(session?.messages.map((message) => message.content)).toEqual([
+			"请流式回答",
+			"第一段，第二段",
+		]);
+	});
+
+	it("keeps streamed replies visible when async conversation persistence fails", async () => {
+		const root = document.createElement("div");
+		const failingStore: ConversationStore = {
+			listSessions: async () => [],
+			getSession: async () => undefined,
+			createSession: async () => {
+				throw new Error("database unavailable");
+			},
+			renameSession: async () => undefined,
+			deleteSession: async () => undefined,
+			appendMessage: async () => {
+				throw new Error("database unavailable");
+			},
+			updateMessageContent: async () => {
+				throw new Error("database unavailable");
+			},
+			setCurrentMessage: async () => undefined,
+			getActiveSessionId: async () => undefined,
+			setActiveSession: async () => undefined,
+			searchMessages: async () => [],
+			getAiFailureDiagnostics: async () => [],
+			appendActionEvent: async () => {
+				throw new Error("database unavailable");
+			},
+			listActionEvents: async () => [],
+		};
+
+		mountPetChatApp(root, {
+			conversationStore: failingStore,
+			respond: () => streamEvents([
+				{
+					type: "chat-text-delta",
+					conversationId: "conversation-1",
+					messageId: "reply-1",
+					delta: "持久化失败也能显示。",
+				},
+				{
+					type: "chat-completed",
+					conversationId: "conversation-1",
+					messageId: "reply-1",
+				},
+			]),
+		});
+
+		const input = root.querySelector<HTMLTextAreaElement>("[data-chat-input]");
+		const send = root.querySelector<HTMLButtonElement>("[data-chat-send]");
+
+		if (!input || !send) {
+			throw new Error("Expected chat composer controls to mount");
+		}
+
+		input.value = "数据库临时失败怎么办？";
+		input.dispatchEvent(new Event("input", { bubbles: true }));
+		send.click();
+
+		await vi.waitFor(() => {
+			expect(root.querySelector("[data-chat-messages]")?.textContent).toContain(
+				"持久化失败也能显示。",
+			);
+		});
+		expect(root.querySelector("[data-chat-messages]")?.textContent).toContain(
+			"数据库临时失败怎么办？",
+		);
+	});
+
+	it("retries session creation after a recoverable persistence failure", async () => {
+		const root = document.createElement("div");
+		const backingStore = createMemoryConversationStore();
+		let createAttempts = 0;
+		const flakyStore: ConversationStore = {
+			listSessions: (input) => backingStore.listSessions(input),
+			getSession: (input) => backingStore.getSession(input),
+			async createSession(input) {
+				createAttempts += 1;
+				if (createAttempts === 1) {
+					throw new Error("database temporarily unavailable");
+				}
+				return backingStore.createSession(input);
+			},
+			renameSession: (input) => backingStore.renameSession(input),
+			deleteSession: (input) => backingStore.deleteSession(input),
+			appendMessage: (input) => backingStore.appendMessage(input),
+			updateMessageContent: (input) => backingStore.updateMessageContent(input),
+			setCurrentMessage: (input) => backingStore.setCurrentMessage(input),
+			getActiveSessionId: () => backingStore.getActiveSessionId(),
+			setActiveSession: (input) => backingStore.setActiveSession(input),
+			searchMessages: (input) => backingStore.searchMessages(input),
+			getAiFailureDiagnostics: (input) => backingStore.getAiFailureDiagnostics(input),
+			appendActionEvent: (input) => backingStore.appendActionEvent(input),
+			listActionEvents: (input) => backingStore.listActionEvents(input),
+		};
+
+		mountPetChatApp(root, { conversationStore: flakyStore });
+
+		const input = root.querySelector<HTMLTextAreaElement>("[data-chat-input]");
+		const send = root.querySelector<HTMLButtonElement>("[data-chat-send]");
+
+		if (!input || !send) {
+			throw new Error("Expected chat composer controls to mount");
+		}
+
+		input.value = "第一次保存会失败";
+		input.dispatchEvent(new Event("input", { bubbles: true }));
+		send.click();
+		await vi.advanceTimersByTimeAsync(650);
+
+		await vi.waitFor(async () => {
+			const summaries = await backingStore.listSessions();
+			expect(summaries).toHaveLength(1);
+			expect(summaries[0]).toMatchObject({
+				id: "session-1",
+				messageCount: 1,
+			});
+		});
+		expect(createAttempts).toBeGreaterThanOrEqual(2);
 	});
 });

@@ -1,11 +1,13 @@
 import { describe, expect, test } from 'vitest';
 
+import { createConversationStoreFromPetChatHistoryStore } from './conversation-history-store-adapter';
 import { createMemoryConversationStore } from './conversation-memory-store';
 import {
 	CHAT_DATABASE_SCHEMA_VERSION,
 	getChatDatabaseMigrationStatements,
 } from './conversation-sqlite-schema';
 import type { ConversationStore } from './conversation-store';
+import { createMemoryPetChatHistoryStore } from './pet-chat-history-store';
 
 type ConversationStoreFactory = () => ConversationStore;
 
@@ -188,6 +190,128 @@ export function runConversationStoreContractTests(
 			expect(await store.searchMessages({ query: '  ' })).toEqual([]);
 		});
 
+		test('summarizes low-sensitivity AI failure metadata without returning message content', async () => {
+			const store = createStore();
+
+			await store.createSession({
+				id: 'session-1',
+				title: '失败诊断',
+				createdAt: '2026-05-25T01:00:00.000Z',
+			});
+			await store.appendMessage({
+				id: 'message-1',
+				sessionId: 'session-1',
+				role: 'assistant',
+				content: '凭据缺失，请先配置 provider。',
+				includeInAiHistory: false,
+				createdAt: '2026-05-25T01:01:00.000Z',
+				metadata: {
+					providerId: 'openai-compatible',
+					modelId: 'gpt-5.5',
+					apiFormat: 'openai-chat-completions',
+					errorCode: 'missing-credential',
+				},
+			});
+			await store.appendMessage({
+				id: 'message-2',
+				sessionId: 'session-1',
+				role: 'assistant',
+				content: '普通回复不应进入失败诊断。',
+				createdAt: '2026-05-25T01:02:00.000Z',
+				metadata: {
+					providerId: 'openai-compatible',
+					modelId: 'gpt-5.5',
+					apiFormat: 'openai-chat-completions',
+				},
+			});
+			await store.appendMessage({
+				id: 'message-3',
+				sessionId: 'session-1',
+				role: 'assistant',
+				content: '仍然缺少凭据。',
+				includeInAiHistory: false,
+				createdAt: '2026-05-25T01:03:00.000Z',
+				metadata: {
+					providerId: 'openai-compatible',
+					modelId: 'gpt-5.5',
+					apiFormat: 'openai-chat-completions',
+					errorCode: 'missing-credential',
+				},
+			});
+
+			expect(await store.getAiFailureDiagnostics()).toEqual([
+				{
+					errorCode: 'missing-credential',
+					providerId: 'openai-compatible',
+					modelId: 'gpt-5.5',
+					apiFormat: 'openai-chat-completions',
+					count: 2,
+					latestCreatedAt: '2026-05-25T01:03:00.000Z',
+				},
+			]);
+			expect(JSON.stringify(await store.getAiFailureDiagnostics())).not.toContain('凭据缺失');
+		});
+
+		test('appends and lists controlled action events without raw tool payloads', async () => {
+			const store = createStore();
+
+			await store.createSession({
+				id: 'session-1',
+				title: '动作事件',
+				createdAt: '2026-05-25T01:00:00.000Z',
+			});
+			await store.createSession({
+				id: 'session-2',
+				title: '其他会话',
+				createdAt: '2026-05-25T02:00:00.000Z',
+			});
+			await store.appendMessage({
+				id: 'message-1',
+				sessionId: 'session-1',
+				role: 'assistant',
+				content: '来个开心表情。',
+				createdAt: '2026-05-25T01:01:00.000Z',
+			});
+			const event = await store.appendActionEvent({
+				id: 'event-1',
+				sessionId: 'session-1',
+				messageId: 'message-1',
+				eventKind: 'pet-action-suggested',
+				actionToken: 'expression-happy',
+				emotion: 'happy',
+				status: 'suggested',
+				errorCode: 'action-unavailable',
+				createdAt: '2026-05-25T01:02:00.000Z',
+			});
+			await store.appendActionEvent({
+				id: 'event-2',
+				sessionId: 'session-2',
+				eventKind: 'tool-call',
+				status: 'rejected',
+				errorCode: 'unsupported-capability',
+				createdAt: '2026-05-25T02:02:00.000Z',
+			});
+
+			expect(event).toEqual({
+				id: 'event-1',
+				sessionId: 'session-1',
+				messageId: 'message-1',
+				eventKind: 'pet-action-suggested',
+				actionToken: 'expression-happy',
+				emotion: 'happy',
+				status: 'suggested',
+				errorCode: 'action-unavailable',
+				createdAt: '2026-05-25T01:02:00.000Z',
+			});
+			expect(await store.listActionEvents({ sessionId: 'session-1' })).toEqual([event]);
+			expect(await store.listActionEvents({ messageId: 'message-1' })).toEqual([event]);
+			expect(await store.listActionEvents({ eventKind: 'tool-call' })).toEqual([
+				expect.objectContaining({ id: 'event-2', status: 'rejected' }),
+			]);
+			expect(JSON.stringify(await store.listActionEvents())).not.toContain('tool_call_id');
+			expect(JSON.stringify(await store.listActionEvents())).not.toContain('Authorization');
+		});
+
 		test('returns defensive clones so callers cannot mutate persisted state by reference', async () => {
 			const store = createStore();
 
@@ -234,12 +358,15 @@ export function runConversationStoreContractTests(
 
 describe('conversation store contracts', () => {
 	runConversationStoreContractTests('memory conversation store', () => createMemoryConversationStore());
+	runConversationStoreContractTests('localStorage history adapter conversation store', () => (
+		createConversationStoreFromPetChatHistoryStore(createMemoryPetChatHistoryStore())
+	));
 
 	test('declares the initial SQLite schema used by the future native store', () => {
 		const migrationSql = getChatDatabaseMigrationStatements().join('\n');
 
-		expect(CHAT_DATABASE_SCHEMA_VERSION).toBe(1);
-		expect(getChatDatabaseMigrationStatements()).toHaveLength(1);
+		expect(CHAT_DATABASE_SCHEMA_VERSION).toBe(2);
+		expect(getChatDatabaseMigrationStatements()).toHaveLength(2);
 		expect(migrationSql).toContain('CREATE TABLE IF NOT EXISTS chat_meta');
 		expect(migrationSql).toContain('CREATE TABLE IF NOT EXISTS chat_sessions');
 		expect(migrationSql).toContain('CREATE TABLE IF NOT EXISTS chat_messages');
@@ -247,9 +374,17 @@ describe('conversation store contracts', () => {
 		expect(migrationSql).toContain('model_id TEXT');
 		expect(migrationSql).toContain('api_format TEXT');
 		expect(migrationSql).toContain('error_code TEXT');
+		expect(migrationSql).toContain('CREATE TABLE IF NOT EXISTS chat_action_events');
+		expect(migrationSql).toContain('event_kind TEXT NOT NULL');
+		expect(migrationSql).toContain('action_token TEXT');
+		expect(migrationSql).toContain('emotion TEXT');
+		expect(migrationSql).toContain('status TEXT');
 		expect(migrationSql).toContain('ON DELETE CASCADE');
 		expect(migrationSql).not.toContain('api_key');
 		expect(migrationSql).not.toContain('authorization');
 		expect(migrationSql).not.toContain('raw_stream');
+		expect(migrationSql).not.toContain('raw_payload');
+		expect(migrationSql).not.toContain('request_payload');
+		expect(migrationSql).not.toContain('response_payload');
 	});
 });

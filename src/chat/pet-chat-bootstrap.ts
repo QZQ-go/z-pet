@@ -13,7 +13,12 @@ import {
 	type PetChatResponderFactory,
 	type PetChatRouteCapability,
 } from "./pet-chat-app";
+import { createConversationStoreFromPetChatHistoryStore } from "./conversation-history-store-adapter";
+import { migrateLocalStorageV1ChatHistoryToSqlite } from "./conversation-local-storage-v1-migration";
+import { createConversationTauriSqliteDriver, createConversationTauriSqliteStore } from "./conversation-tauri-sqlite-store";
+import type { ConversationStore } from "./conversation-store";
 import {
+	PET_CHAT_HISTORY_KEY,
 	createStoragePetChatHistoryStore,
 	type PetChatHistoryStore,
 } from "./pet-chat-history-store";
@@ -29,6 +34,7 @@ export interface MountDefaultPetChatAppOptions {
 	aiSettingsStore?: AiSettingsStore;
 	onPetEmotionSuggested?: (event: AiPetEmotionSuggestedEvent) => void;
 	onPetActionSuggested?: (event: AiPetActionSuggestedEvent) => void;
+	conversationStore?: ConversationStore;
 	chatHistoryStore?: PetChatHistoryStore;
 	petPreferencesStorage?: Pick<Storage, "getItem">;
 }
@@ -60,6 +66,42 @@ function createDefaultChatHistoryStore(): PetChatHistoryStore | undefined {
 	} catch {
 		return undefined;
 	}
+}
+
+async function createDefaultConversationStore(
+	legacyHistoryStorage: Pick<Storage, "getItem"> | undefined,
+): Promise<ConversationStore | undefined> {
+	if (typeof window === "undefined" || !('__TAURI_INTERNALS__' in window)) {
+		return undefined;
+	}
+
+	try {
+		const driver = createConversationTauriSqliteDriver();
+		await driver.initialize();
+		const store = createConversationTauriSqliteStore(driver);
+		const migrationResult = await migrateLocalStorageV1ChatHistoryToSqlite({
+			storage: legacyHistoryStorage,
+			driver,
+			store,
+			historyKey: PET_CHAT_HISTORY_KEY,
+		});
+
+		if (migrationResult.status === "failed") {
+			return undefined;
+		}
+
+		return store;
+	} catch {
+		return undefined;
+	}
+}
+
+function createFallbackConversationStore(
+	chatHistoryStore: PetChatHistoryStore | undefined,
+): ConversationStore | undefined {
+	return chatHistoryStore
+		? createConversationStoreFromPetChatHistoryStore(chatHistoryStore)
+		: undefined;
 }
 
 function resolveDefaultAiSettingsSnapshot(options: MountDefaultPetChatAppOptions) {
@@ -165,8 +207,12 @@ export async function mountDefaultPetChatApp(
 ): Promise<MountDefaultPetChatAppResult> {
 	const createResponder =
 		options.createResponder ?? createLazyDefaultPetChatAiResponder;
-	const chatHistoryStore =
-		options.chatHistoryStore ?? createDefaultChatHistoryStore();
+	const fallbackChatHistoryStore = options.chatHistoryStore ?? createDefaultChatHistoryStore();
+	const fallbackChatHistoryStorage = typeof window === "undefined" ? undefined : window.localStorage;
+	const conversationStore =
+		options.conversationStore
+		?? await createDefaultConversationStore(fallbackChatHistoryStorage)
+		?? createFallbackConversationStore(fallbackChatHistoryStore);
 	const aiSettingsStore = resolveDefaultAiSettingsStore(options);
 	const aiSettings = aiSettingsStore?.getSnapshot() ?? resolveDefaultAiSettingsSnapshot(options);
 	const activeConfiguration = aiSettingsStore
@@ -201,7 +247,7 @@ export async function mountDefaultPetChatApp(
 			companionIdentity,
 			onPetEmotionSuggested: options.onPetEmotionSuggested,
 			onPetActionSuggested: options.onPetActionSuggested,
-			chatHistoryStore,
+			conversationStore,
 		});
 
 		return { mode: "ai" };
@@ -211,7 +257,7 @@ export async function mountDefaultPetChatApp(
 			companionIdentity,
 			onPetEmotionSuggested: options.onPetEmotionSuggested,
 			onPetActionSuggested: options.onPetActionSuggested,
-			chatHistoryStore,
+			conversationStore,
 		});
 
 		return { mode: "mock" };

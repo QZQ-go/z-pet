@@ -2,13 +2,18 @@ import { invoke } from '@tauri-apps/api/core';
 
 import type {
 	ActiveSessionInput,
+	AiFailureDiagnosticSummary,
+	AppendActionEventInput,
 	AppendMessageInput,
+	ConversationActionEvent,
 	ConversationMessage,
 	ConversationSession,
 	ConversationStore,
 	CreateSessionInput,
 	DeleteSessionInput,
+	GetAiFailureDiagnosticsInput,
 	GetSessionInput,
+	ListActionEventsInput,
 	ListSessionsInput,
 	MessageSearchResult,
 	RenameSessionInput,
@@ -27,6 +32,8 @@ export type ConversationTauriSqliteInvoke = <T>(command: string, args?: Record<s
 
 export type ConversationTauriSqliteDriver = {
 	initialize(): Promise<ChatDatabaseStatus>;
+	getLocalStorageV1ImportedAt(): Promise<string | undefined>;
+	markLocalStorageV1Imported(): Promise<string>;
 	listSessions(input?: ListSessionsInput): Promise<SessionSummary[]>;
 	getSession(input: GetSessionInput): Promise<ConversationSession | undefined>;
 	createSession(input?: CreateSessionInput): Promise<ConversationSession>;
@@ -38,6 +45,9 @@ export type ConversationTauriSqliteDriver = {
 	getActiveSessionId(): Promise<string | undefined>;
 	setActiveSession(input: ActiveSessionInput): Promise<void>;
 	searchMessages(input: SearchMessagesInput): Promise<MessageSearchResult[]>;
+	getAiFailureDiagnostics(input?: GetAiFailureDiagnosticsInput): Promise<AiFailureDiagnosticSummary[]>;
+	appendActionEvent(input: AppendActionEventInput): Promise<ConversationActionEvent>;
+	listActionEvents(input?: ListActionEventsInput): Promise<ConversationActionEvent[]>;
 };
 
 export function createConversationTauriSqliteDriver(
@@ -46,6 +56,12 @@ export function createConversationTauriSqliteDriver(
 	return {
 		initialize() {
 			return invokeCommand<ChatDatabaseStatus>('initialize_chat_database');
+		},
+		getLocalStorageV1ImportedAt() {
+			return invokeCommand<string | undefined>('chat_get_local_storage_v1_imported_at');
+		},
+		markLocalStorageV1Imported() {
+			return invokeCommand<string>('chat_mark_local_storage_v1_imported');
 		},
 		listSessions(input = {}) {
 			return invokeCommand<SessionSummary[]>('chat_list_sessions', { input });
@@ -79,6 +95,15 @@ export function createConversationTauriSqliteDriver(
 		},
 		searchMessages(input) {
 			return invokeCommand<MessageSearchResult[]>('chat_search_messages', { input });
+		},
+		getAiFailureDiagnostics(input = {}) {
+			return invokeCommand<AiFailureDiagnosticSummary[]>('chat_get_ai_failure_diagnostics', { input });
+		},
+		appendActionEvent(input) {
+			return invokeCommand<ConversationActionEvent>('chat_append_action_event', { input });
+		},
+		listActionEvents(input = {}) {
+			return invokeCommand<ConversationActionEvent[]>('chat_list_action_events', { input });
 		},
 	};
 }
@@ -119,6 +144,15 @@ export function createConversationTauriSqliteStore(
 		},
 		searchMessages(input) {
 			return driver.searchMessages(input);
+		},
+		getAiFailureDiagnostics(input) {
+			return driver.getAiFailureDiagnostics(input);
+		},
+		appendActionEvent(input) {
+			return driver.appendActionEvent(input);
+		},
+		listActionEvents(input) {
+			return driver.listActionEvents(input);
 		},
 	};
 }

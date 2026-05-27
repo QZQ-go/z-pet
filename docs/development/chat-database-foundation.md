@@ -226,6 +226,8 @@ CREATE INDEX idx_chat_messages_parent_id
 
 ## 波次 2：异步 ConversationStore 接入层
 
+状态：done for current scope。`mountPetChatApp` 内部已统一到 `ConversationStore` typed API；显式 `ConversationStore` 注入、async hydrate、领域写入队列、localStorage v1 adapter 与受保护的 Tauri SQLite store 探测已落地。波次 3 后，Tauri 环境会先尝试将旧 `localStorage` v1 snapshot 导入 SQLite，再使用 SQLite store；导入或 SQLite 初始化失败时才回退到旧 adapter。流式写入采用首个 delta 创建消息、后续 delta 更新消息内容的最小策略，后续若需要更高写入频率控制，可在波次 4/5 增加时间窗口节流。
+
 目标：
 
 - 让聊天 UI 可以消费 Promise 型 store，而不是继续假设 `getSnapshot()` / `setSnapshot()` 是同步整包读写。
@@ -239,18 +241,30 @@ CREATE INDEX idx_chat_messages_parent_id
 - 对流式 `chat-text-delta` 做最小写入节流：UI 可即时更新内存文本，数据库按 message 创建、增量合并或 completion flush 的策略写入。
 - 定义 store 写入失败策略：持久化失败不阻断当前聊天，但 UI 应保留本轮内存状态，并可在后续产品可信度路线中提示用户。
 
+当前进展：
+
+- `mountPetChatApp` 已支持显式注入 Promise 型 `ConversationStore`，并可从 async store hydrate 会话、消息、当前分支与 active session。
+- 聊天 UI 仍保留内存状态驱动渲染，但会话创建、active session、重命名、删除、消息追加、消息内容更新和分支指针切换已统一拆成 `ConversationStore` 领域操作写入队列；旧 `PetChatHistoryStore` 只保留在 bootstrap / adapter 边界，不再出现在 `mountPetChatApp` 公共接口或 UI 内部同步整包读写分支。
+- 写入队列按顺序提交，并把持久化失败视为可恢复错误；数据库临时失败不会清空当前输入、消息或流式回复。会话创建失败后不会提前标记为已持久化，后续消息仍会尝试补建会话。
+- 已增加可测试的 history load 状态与迟到 hydrate 防护：聊天窗口可观察 pending / success / recoverable failure，且用户已经在当前窗口产生本地会话变更后，async hydrate 不会覆盖当前内存聊天状态。
+- 已新增 `src/chat/conversation-history-store-adapter.ts`，将旧 `PetChatHistoryStore` 包装成 `ConversationStore`，用于波次 3 迁移 / fallback 过渡。
+- `mountDefaultPetChatApp` 已在 Tauri 环境初始化 SQLite `ConversationStore`，并在默认 store 选择前执行 localStorage v1 best-effort 兼容迁移；SQLite 不可用或迁移失败时会回退到旧 adapter。
+- `src/chat/pet-chat-app.test.ts` 已补充 async conversation store hydrate pending / ready / failed、旧 localStorage adapter 异步恢复、模拟会话领域写入、流式 delta append/update 策略、持久化失败不阻断流式 UI，以及创建失败后继续补建会话的测试；`src/chat/pet-chat-bootstrap.test.ts` 已覆盖 localStorage fallback 经 adapter remount 恢复历史，并覆盖旧 snapshot 存在时不会被 SQLite 默认路径遮住。
+
 验收：
 
-- 聊天窗口加载历史时有可测试的 pending / success / recoverable failure 路径。
-- 发送、流式回复、失败消息、分支切换、重命名和删除不再依赖同步整包 snapshot API。
-- memory store contract tests 覆盖异步 API 与流式写入策略。
-- 当前 `localStorage` store 可通过 adapter 暂时继续工作，UI 行为不回退。
+- 聊天窗口加载历史时有可测试的 pending / success / recoverable failure 路径。（已完成）
+- 发送、流式回复、失败消息、分支切换、重命名和删除不再依赖同步整包 snapshot API。（已完成）
+- memory store contract tests 覆盖异步 API 与流式写入策略。（已完成；UI 级测试覆盖流式写入策略）
+- 当前 `localStorage` store 可通过 adapter 暂时继续工作，UI 行为不回退。（已完成）
 
 完成后回填：
 
 - 暂不更新 architecture；等 SQLite store 真正成为默认实现后同步长期文档。
 
 ## 波次 3：localStorage v1 兼容迁移
+
+状态：done for current scope。旧 `z-pet.chat-history.v1` snapshot 的 best-effort 导入、`chat_meta.chat_history_v1_imported_at` marker、重复导入保护、旧 adapter fallback 与迁移测试已落地；旧 localStorage key 暂不删除。
 
 目标：
 
@@ -260,22 +274,32 @@ CREATE INDEX idx_chat_messages_parent_id
 
 建议改动：
 
-- 复用 `sanitizePetChatHistorySnapshot` 作为迁移输入清洗。
-- 使用 `chat_meta` 记录 migration marker，例如 `chat_history_v1_imported_at`。
-- 按 session / message 写入 SQLite，并保留 `parentId` / `currentMessageId`。
-- 迁移后先不删除旧 localStorage key，等后续版本确认稳定后再考虑清理。
+- 复用 `sanitizePetChatHistorySnapshot` 作为迁移输入清洗。（已完成）
+- 使用 `chat_meta` 记录 migration marker，例如 `chat_history_v1_imported_at`。（已完成）
+- 按 session / message 写入 SQLite，并保留有效 `parentId` / `currentMessageId`。（已完成；悬空 parent/current pointer 会被剥离）
+- 迁移后先不删除旧 localStorage key，等后续版本确认稳定后再考虑清理。（已完成）
+
+当前进展：
+
+- 已新增 `src/chat/conversation-local-storage-v1-migration.ts`，在 renderer bootstrap 边界读取并 sanitize 旧 snapshot，经 `ConversationStore` typed API 写入 SQLite，不向 UI 暴露 SQL。
+- 已扩展 `src-tauri/src/commands/chat_database.rs`，提供 `chat_get_local_storage_v1_imported_at` / `chat_mark_local_storage_v1_imported` 两个窄 command；marker 保存在 `chat_meta.chat_history_v1_imported_at`。
+- `mountDefaultPetChatApp` 在 Tauri 环境会初始化 SQLite driver、执行 v1 导入并使用 SQLite store；若 SQLite 初始化或迁移失败，会继续使用 `PetChatHistoryStore` adapter，保证聊天窗口可挂载且旧历史仍可见。
+- 迁移会保留旧字段 `text`、provider / model / apiFormat / errorCode 低敏 metadata、active session、有效分支 parent；损坏 JSON、空历史、悬空 parent/current pointer 和已超过旧 store 上限的历史都经过旧 sanitizer 和迁移层防御处理。
+- 已新增 `src/chat/conversation-local-storage-v1-migration.test.ts` 覆盖导入、旧字段、悬空 parent、重复 marker 和失败不写 marker；`src/chat/pet-chat-bootstrap.test.ts` 覆盖默认 SQLite 导入、已导入不重复、迁移失败 fallback。
 
 验收：
 
-- 空历史、损坏 JSON、旧字段 `text`、无效 parent、超过上限历史都能安全处理。
-- 已迁移数据库再次启动不会重复导入。
-- 迁移失败不会阻断聊天窗口挂载。
+- 空历史、损坏 JSON、旧字段 `text`、无效 parent、超过上限历史都能安全处理。（已完成）
+- 已迁移数据库再次启动不会重复导入。（已完成）
+- 迁移失败不会阻断聊天窗口挂载。（已完成）
 
 完成后回填：
 
-- `docs/architecture/ai/ai-chat-runtime-events.done.md` 更新 Chat History Persistence 的当前事实。
+- `docs/architecture/ai/ai-chat-runtime-events.done.md` 更新 Chat History Persistence 的当前事实。（已完成）
 
 ## 波次 4：聊天 UI 切到 SQLite ConversationStore
+
+状态：done for current scope。Tauri 默认路径已使用 SQLite `ConversationStore`；聊天 UI 读写、会话管理和分支行为均经 typed store；会话列表 hydrate 已改为 summary/preview 优先，启动时只按需加载 active session 正文，切换会话时再读取目标会话完整消息。
 
 目标：
 
@@ -285,23 +309,32 @@ CREATE INDEX idx_chat_messages_parent_id
 
 建议改动：
 
-- 在 `src/chat/pet-chat-bootstrap.ts` 注入默认 conversation store。
-- 将 `PetChatHistoryStore` 兼容层保留为 migration / fallback adapter，而不是长期 UI 依赖。
-- 保持现有 `parentId` / `currentMessageId` 分支行为。
-- 将 active session id 迁移到 SQLite `chat_meta`，不再依赖 localStorage snapshot 的 `activeSessionId`。
+- 在 `src/chat/pet-chat-bootstrap.ts` 注入默认 conversation store。（已完成）
+- 将 `PetChatHistoryStore` 兼容层保留为 migration / fallback adapter，而不是长期 UI 依赖。（已完成）
+- 保持现有 `parentId` / `currentMessageId` 分支行为。（已完成）
+- 将 active session id 迁移到 SQLite `chat_meta`，不再依赖 localStorage snapshot 的 `activeSessionId`。（已完成）
+
+当前进展：
+
+- `mountDefaultPetChatApp` 在 Tauri 环境初始化 SQLite driver、执行 localStorage v1 迁移并注入 SQLite `ConversationStore`；显式注入和 fallback adapter 仍保留用于测试、迁移失败和非 Tauri 预览。
+- `mountPetChatApp` 的会话创建、active session、重命名、删除、消息追加、消息内容更新、当前分支指针、分支切换、失败重试和重新生成都经 `ConversationStore` 领域操作提交。
+- `hydrateFromConversationStore` 现在先通过 `listSessions()` 读取 summary / preview，并只对 active session 调用 `getSession()` 加载完整正文；用户切换到未 hydrate 的历史会话时再按需加载该会话正文，避免较多历史下启动时读取所有消息内容。
+- `src/chat/pet-chat-app.test.ts` 已覆盖按需加载边界：多会话历史启动时只拉 active conversation body，切换后才读取目标 session。
 
 验收：
 
-- 现有聊天 UI 行为不回退。
-- 分支编辑、assistant 重新生成、失败重试仍保留旧分支。
-- 会话列表在较多历史下不需要加载所有消息正文。
-- 相关 chat tests 通过。
+- 现有聊天 UI 行为不回退。（已完成）
+- 分支编辑、assistant 重新生成、失败重试仍保留旧分支。（已完成）
+- 会话列表在较多历史下不需要加载所有消息正文。（已完成）
+- 相关 chat tests 通过。（已完成）
 
 完成后回填：
 
-- 更新 `docs/design/chat-window-ui-design.md` 中关于聊天历史 schema 非目标或引用说明。
+- 更新 `docs/design/chat-window-ui-design.md` 中关于聊天历史 schema 非目标或引用说明。（已完成）
 
 ## 波次 5：搜索、诊断与后续扩展钩子
+
+状态：active，搜索、低敏错误诊断与 action/tool event schema 预留切片已完成。聊天窗口会话栏已接入 `ConversationStore.searchMessages()`，可在不启动时加载所有会话正文的前提下搜索本机消息内容；底层当前使用 SQLite `LIKE` 查询。`ConversationStore.getAiFailureDiagnostics()` 已提供按低敏 `errorCode` / `providerId` / `modelId` / `apiFormat` 汇总最近 AI 失败消息的开发者诊断入口。`chat_action_events` schema 与最小 append/list typed API 已预留受控 action/tool event 摘要；后续 FTS、诊断产品化 UI、真实 action/tool event 写入点和更多扩展表仍待继续推进。
 
 目标：
 
@@ -314,11 +347,22 @@ CREATE INDEX idx_chat_messages_parent_id
 - 扩展低敏错误 metadata 查询，服务产品可信度路线。
 - 增加 action event / tool event 表或先定义预留 migration。
 
+当前进展：
+
+- `src/chat/pet-chat-app.ts` 的会话搜索输入会先保留当前已加载会话的标题 / preview 过滤，再通过 `ConversationStore.searchMessages({ query })` 查询未 hydrate 的历史消息命中；搜索结果只改变会话列表命中和预览，不提前加载整段会话正文。
+- 搜索状态包含 loading / ready / recoverable failure；数据库搜索失败时仍显示当前窗口已加载会话的本地匹配，不阻断聊天。
+- `src/chat/pet-chat-app.test.ts` 已覆盖数据库消息搜索能命中未 hydrate 会话，且不会额外调用 `getSession()` 加载所有消息正文。
+- `src/styles/chat.css` 已补充搜索结果状态文案样式。
+- 已新增 `ConversationStore.getAiFailureDiagnostics()` typed API；memory store、localStorage fallback adapter 和 Tauri SQLite adapter 均通过同形接口返回低敏聚合摘要，不返回消息正文、SQL、数据库路径、provider raw payload、Authorization 或 API key。
+- 已扩展 `src-tauri/src/commands/chat_database.rs`，新增 `chat_get_ai_failure_diagnostics` native command，按 `error_code` / `provider_id` / `model_id` / `api_format` 聚合失败计数和最近发生时间；`include_in_ai_history = false` 的错误消息也会统计，普通无 `error_code` 消息不会统计。
+- 已将 SQLite schema 提升到 v2，新增 `chat_action_events` 表和 `ConversationStore.appendActionEvent()` / `listActionEvents()` typed API，用于保存受控 event kind、action token、emotion、status、error code 与时间摘要；schema 和 sanitizer 明确不保存 provider raw tool payload、raw stream chunk、完整请求 / 响应 payload、Authorization 或 API key。
+- memory store、localStorage fallback adapter、Tauri SQLite adapter 与 native command 已覆盖 action event append/list、按 session / message / event kind 过滤，以及 session 删除后的 cascade 清理。
+
 验收：
 
-- 用户可以按关键词搜索本机聊天历史。
-- 开发者可以从本机脱敏 metadata 判断常见 AI 失败原因。
-- 数据库 schema migration 可连续升级。
+- 用户可以按关键词搜索本机聊天历史。（已完成：消息内容搜索已接入聊天窗口会话栏）
+- 开发者可以从本机脱敏 metadata 判断常见 AI 失败原因。（已完成：低敏错误诊断聚合已落地）
+- 数据库 schema migration 可连续升级。（已完成：schema v1 -> v2 action event 预留迁移已落地）
 
 完成后回填：
 
