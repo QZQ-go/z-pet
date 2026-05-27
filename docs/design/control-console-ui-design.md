@@ -42,6 +42,10 @@
 
 控制台内短暂、非阻塞的保存、失败和状态反馈应优先使用全局 toast；需要用户停留比较或持续感知的状态，仍应放回对应 section summary、表单字段或详情面板内。
 
+AI 设置页也遵循这条 summary-first 规则：连接列表和当前连接摘要第一层只展示连接名称、服务商、默认模型、API Key 状态、模型数量、基础表情反馈和是否支持结构化动作建议。`providerId`、`apiFormat`、endpoint path、credential source、HTTP status 等技术字段应放进诊断详情或高级兼容设置，不应和普通连接字段平铺在同一主层。
+
+AI 设置里的协议选择统一使用“兼容模式”这一用户可理解标签；只有在高级兼容设置或诊断详情中才展示 OpenAI Responses、OpenAI Chat Completions、Anthropic Messages、Gemini GenerateContent、SDK 兼容模式等具体模式。连接测试结果也应先给“连接正常 / 缺少 API Key / 模型不可用”等普通摘要，再通过折叠诊断详情承接排障信息。
+
 ## 窗口顶部
 
 控制台窗口顶部不应展示一条独立的原生标题栏标题。macOS 上应使用系统交通灯按钮 + overlay titlebar，让控制台自身的浅色侧栏和主内容表面延伸到窗口最上方；这样既保留系统窗口行为，也避免 `z-pet Control Console` 这类原生标题文字破坏当前 Apple-inspired 的低噪音表面语言。

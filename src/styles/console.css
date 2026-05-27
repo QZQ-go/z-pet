@@ -270,6 +270,11 @@
   transition: color 140ms ease, border-color 140ms ease, background-color 140ms ease, box-shadow 140ms ease;
 }
 
+.pet-console-summary-grid {
+  display: grid;
+  gap: 8px;
+}
+
 .pet-console-summary-row:hover,
 .pet-console-summary-row:focus-visible {
   color: var(--pet-console-text);
@@ -441,6 +446,38 @@
   grid-column: 1 / -1;
 }
 
+.pet-ai-active-summary > .pet-ai-diagnostic-details {
+  grid-column: 1 / -1;
+}
+
+.pet-ai-diagnostic-details,
+.pet-ai-config-card__diagnostic {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  margin-top: 10px;
+}
+
+.pet-ai-diagnostic-details summary,
+.pet-ai-config-card__diagnostic summary {
+  width: fit-content;
+  cursor: pointer;
+  color: var(--pet-console-muted);
+  font-family: var(--pet-console-font-display);
+  font-size: 12px;
+  line-height: 1.35;
+  font-weight: 600;
+}
+
+.pet-ai-diagnostic-details .pet-console-summary-row,
+.pet-ai-config-card__diagnostic .pet-console-summary-row {
+  cursor: default;
+}
+
+.pet-ai-config-card__diagnostic .pet-console-summary-grid {
+  margin-top: 8px;
+}
+
 .pet-ai-config-list {
   display: grid;
   gap: 12px;
@@ -474,6 +511,14 @@
   align-items: center;
   gap: 12px;
   min-width: 0;
+}
+
+.pet-ai-config-card__title p:not(.pet-console-section__eyebrow) {
+  margin: 4px 0 0;
+  color: var(--pet-console-muted);
+  font-family: var(--pet-console-font-body);
+  font-size: 12px;
+  line-height: 1.35;
 }
 
 .pet-ai-provider-mark {
@@ -1855,4 +1900,31 @@
 .pet-console-select:focus-visible {
   outline: 2px solid color-mix(in srgb, var(--pet-console-accent) 72%, white 28%);
   outline-offset: 2px;
+}
+
+@media (max-width: 960px) {
+  .pet-ai-active-summary,
+  .pet-ai-config-card {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .pet-ai-config-card__actions {
+    justify-content: flex-start;
+  }
+}
+
+@media (max-width: 760px) {
+  .pet-ai-active-summary__grid,
+  .pet-ai-config-model-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .pet-ai-config-form-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+
+  .pet-ai-config-model-box {
+    margin-left: 18px;
+  }
 }

@@ -74,7 +74,7 @@ const AI_SERVICE_PRESETS: Record<AiServicePresetId, AiServicePresetDescriptor> =
   },
   "custom-openai-compatible": {
     id: "custom-openai-compatible",
-    displayName: "自定义 OpenAI-compatible endpoint",
+    displayName: "自定义 OpenAI 兼容服务",
     providerId: "openai-compatible",
     defaultModelId: "gpt-4o-mini",
     recommendedModelIds: ["gpt-4o-mini", "gpt-4.1-mini", "local-model"],
@@ -95,7 +95,7 @@ const AI_SERVICE_PRESETS: Record<AiServicePresetId, AiServicePresetDescriptor> =
     modelDiscovery: { type: "openai-models" },
     baseURLPlaceholder: OPENCODE_GO_SERVICE_PRESET_BASE_URL,
     helpURL: "https://opencode.ai/",
-    note: "常规模型走 chat/completions；个别模型可在模型级请求格式中覆盖为 messages。",
+    note: "常规模型走 OpenAI Chat Completions；个别模型可在高级模型设置中覆盖兼容模式为 Anthropic Messages。",
   },
 }
 

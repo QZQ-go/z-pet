@@ -427,17 +427,17 @@ describe("ai-settings-panel", () => {
 		expect(apiFormatSelect.disabled).toBe(true);
 		expect(
 			root.querySelector("[data-ai-settings-advanced-section]")?.textContent,
-		).toContain("请求格式");
+		).toContain("兼容模式");
 		expect(
 			root.querySelector("[data-ai-tool-call-capability]")?.textContent,
-		).toContain("文本与 AI 动作");
+		).toContain("支持结构化动作建议");
 		expect(
 			root.querySelector("[data-ai-settings-advanced-section]")?.textContent,
-		).toContain("当前格式支持 AI 动作 tool-call。");
+		).toContain("当前连接可以让 AI 通过结构化通道建议桌宠动作。");
 		expect(root.textContent).toContain("推荐模型：gpt-4o-mini / gpt-4.1-mini");
 		expect(root.textContent).toContain("AI 设置只展示本机连接配置");
 		expect(root.textContent).toContain("OPENAI_API_KEY");
-		expect(root.textContent).toContain("基础连接参数配置");
+		expect(root.textContent).toContain("连接名称");
 	});
 
 	it("renders generic OpenAI-compatible settings without special supplier defaults", () => {
@@ -486,13 +486,13 @@ describe("ai-settings-panel", () => {
 		expect(root.querySelector("[data-ai-base-url-field]")).not.toBeNull();
 		expect(modelOptions.innerHTML).toContain("gpt-4o-mini");
 		expect(modelOptions.innerHTML).toContain("gpt-4.1-mini");
-		expect(root.textContent).toContain("自定义 OpenAI-compatible endpoint 推荐模型");
+		expect(root.textContent).toContain("自定义 OpenAI 兼容服务 推荐模型");
 		expect(
 			root.querySelector("[data-ai-settings-advanced-section]")?.textContent,
-		).toContain("切换后会按该格式更新模型推荐和连接诊断。");
+		).toContain("切换后会按该兼容模式更新模型推荐和连接诊断。");
 		expect(
 			root.querySelector("[data-ai-tool-call-capability]")?.textContent,
-		).toContain("文本与 AI 动作");
+		).toContain("支持结构化动作建议");
 		expect(root.textContent).toContain("OPENAI_COMPATIBLE_API_KEY");
 		expect(root.textContent).not.toContain("OPENCODE_API_KEY");
 		expect(root.textContent).not.toContain("WeCode");
@@ -528,10 +528,10 @@ describe("ai-settings-panel", () => {
 
 		expect(servicePresetSelect?.value).toBe("opencode-go");
 		expect(baseUrlInput?.value).toBe("https://opencode.ai/zen/go/v1");
-		expect(root.textContent).toContain("API 根路径");
-		expect(root.textContent).toContain("可粘贴完整 endpoint；保存时会规整为 API 根路径。");
-		expect(root.textContent).toContain("常规模型走 chat/completions");
-		expect(root.textContent).toContain("个别模型可在模型级请求格式中覆盖为 messages");
+		expect(root.textContent).toContain("API 地址");
+		expect(root.textContent).toContain("可粘贴服务商给出的完整 endpoint，保存时会自动规整为 API 地址。");
+		expect(root.textContent).toContain("常规模型走 OpenAI Chat Completions");
+		expect(root.textContent).toContain("个别模型可在高级模型设置中覆盖兼容模式为 Anthropic Messages");
 		expect(root.querySelector('a[href="https://opencode.ai/"]')?.textContent).toContain("查看服务文档");
 		expect(root.textContent).toContain("POST /chat/completions");
 	});
@@ -578,7 +578,7 @@ describe("ai-settings-panel", () => {
 		expect(root.querySelector("[data-ai-base-url-field]")).toBeNull();
 		expect(
 			root.querySelector("[data-ai-settings-advanced-section]")?.textContent,
-		).toContain("当前格式支持 AI 动作 tool-call。");
+		).toContain("当前连接可以让 AI 通过结构化通道建议桌宠动作。");
 		expect(root.textContent).toContain("GOOGLE_GENERATIVE_AI_API_KEY / GEMINI_API_KEY");
 	});
 
@@ -602,16 +602,16 @@ describe("ai-settings-panel", () => {
 
 		expect(
 			root.querySelector("[data-ai-tool-call-capability]")?.textContent,
-		).toContain("仅文本聊天");
+		).toContain("不支持结构化动作建议");
 		expect(
 			root.querySelector("[data-ai-settings-advanced-section]")?.textContent,
-		).toContain("当前格式仅支持文本聊天，AI 动作 tool-call 不可用。");
+		).toContain("当前连接不支持结构化动作建议；聊天仍可通过 emoji 触发表情反馈。");
 		expect(
 			root.querySelector("[data-ai-settings-summary]")?.textContent,
-		).toContain("当前服务商 / 模型 / 请求格式不会触发桌宠表情或动作");
+		).toContain("基础表情反馈可用");
 		expect(
 			root.querySelector("[data-ai-settings-advanced-section]")?.textContent,
-		).toContain("聊天仍可正常使用");
+		).toContain("当前连接不支持结构化动作建议");
 	});
 
 	it("shows enabled SDK fallback request formats as supporting AI actions", () => {
@@ -634,10 +634,10 @@ describe("ai-settings-panel", () => {
 
 		expect(
 			root.querySelector("[data-ai-tool-call-capability]")?.textContent,
-		).toContain("文本与 AI 动作");
+		).toContain("支持结构化动作建议");
 		expect(
 			root.querySelector("[data-ai-settings-advanced-section]")?.textContent,
-		).toContain("当前格式支持 AI 动作 tool-call。");
+		).toContain("当前连接可以让 AI 通过结构化通道建议桌宠动作。");
 		expect(root.querySelector("[data-ai-action-capability-warning]")).toBeNull();
 	});
 
@@ -666,9 +666,10 @@ describe("ai-settings-panel", () => {
 			root.querySelectorAll<HTMLElement>("[data-ai-configuration-card]"),
 		).find((card) => card.dataset.aiConfigurationCard === textOnlyConfig.id);
 
-		expect(textOnlyCard?.textContent).toContain("仅文本聊天");
+		expect(textOnlyCard?.textContent).toContain("基础表情反馈可用");
+		expect(textOnlyCard?.textContent).toContain("不支持结构化动作建议");
 		expect(textOnlyCard?.textContent).toContain(
-			"当前服务商 / 模型 / 请求格式不会触发桌宠表情或动作",
+			"当前连接不支持结构化动作建议；聊天仍可通过 emoji 触发表情反馈。",
 		);
 	});
 
@@ -745,7 +746,7 @@ describe("ai-settings-panel", () => {
 		servicePresetSelect.value = "custom-openai-compatible";
 		servicePresetSelect.dispatchEvent(new Event("change", { bubbles: true }));
 
-		expect(root.textContent).toContain("自定义 OpenAI-compatible endpoint 推荐模型");
+		expect(root.textContent).toContain("自定义 OpenAI 兼容服务 推荐模型");
 		expect(getAiModelOptionValues(root)).toEqual(["gpt-4o-mini", "gpt-4.1-mini", "local-model"]);
 
 		const rerenderedApiFormatSelect = root.querySelector<HTMLSelectElement>(
@@ -757,7 +758,7 @@ describe("ai-settings-panel", () => {
 		rerenderedApiFormatSelect.value = "openai-chat-completions";
 		rerenderedApiFormatSelect.dispatchEvent(new Event("change", { bubbles: true }));
 
-		expect(root.textContent).toContain("自定义 OpenAI-compatible endpoint 推荐模型");
+		expect(root.textContent).toContain("自定义 OpenAI 兼容服务 推荐模型");
 		expect(getAiModelOptionValues(root)).toEqual([
 			"gpt-4o-mini",
 			"gpt-4.1-mini",
@@ -891,7 +892,7 @@ describe("ai-settings-panel", () => {
 				baseURL: "http://localhost:11434/v1",
 			}),
 		);
-		expect(root.textContent).toContain("openai-chat-completions");
+		expect(root.textContent).toContain("OpenAI Chat Completions");
 	});
 
 	it("normalizes pasted OpenCode Go endpoint URLs to the API root path", async () => {
@@ -1232,7 +1233,7 @@ describe("ai-settings-panel", () => {
 			throw new Error("Expected AI configuration deactivate action to mount");
 		}
 		expect(deactivateAction.textContent).toContain("停止使用");
-		expect(root.textContent).not.toContain("使用中");
+		expect(findConfigurationCard()?.textContent).toContain("使用中");
 
 		deactivateAction.click();
 
@@ -1244,6 +1245,7 @@ describe("ai-settings-panel", () => {
 		expect(
 			findConfigurationCard()?.dataset.aiConfigurationActive,
 		).toBe("false");
+		expect(findConfigurationCard()?.textContent).toContain("未使用");
 		expect(
 			findConfigurationAction("data-ai-configuration-activate")?.textContent,
 		).toContain("激活使用");
@@ -1276,13 +1278,13 @@ describe("ai-settings-panel", () => {
 		]);
 		expect(
 			root.querySelector("[data-ai-connection-diagnostic]")?.textContent,
-		).toContain("anthropic-messages");
+		).toContain("Anthropic Messages");
 		expect(
 			root.querySelector("[data-ai-connection-diagnostic]")?.textContent,
 		).toContain("POST /messages");
 		expect(
 			root.querySelector("[data-ai-connection-diagnostic]")?.textContent,
-		).toContain("文本与 AI 动作");
+		).toContain("支持结构化动作建议");
 		expect(
 			root.querySelector("[data-ai-connection-diagnostic]")?.textContent,
 		).toContain("z-pet-local-file");
@@ -1429,7 +1431,7 @@ describe("ai-settings-panel", () => {
 
 		await vi.waitFor(() => {
 			expect(root.querySelector("[data-ai-model-discovery]")?.textContent).toContain(
-				"请求 GET /models",
+				"诊断：GET /models",
 			);
 		});
 
@@ -1595,7 +1597,7 @@ describe("ai-settings-panel", () => {
 			);
 		});
 		expect(root.querySelector("[data-ai-model-discovery]")?.textContent).toContain(
-			"请求 GET /models",
+			"诊断：GET /models",
 		);
 
 		expect(
