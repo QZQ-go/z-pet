@@ -801,12 +801,60 @@
 
 .pet-chat-message__content p,
 .pet-chat-message__content ul,
+.pet-chat-message__content ol,
+.pet-chat-message__content blockquote,
+.pet-chat-message__content table,
 .pet-chat-message__content pre {
   margin: 0;
 }
 
-.pet-chat-message__content ul {
+.pet-chat-message__content h1,
+.pet-chat-message__content h2,
+.pet-chat-message__content h3,
+.pet-chat-message__content h4,
+.pet-chat-message__content h5,
+.pet-chat-message__content h6 {
+  margin: 0;
+  font-size: 1em;
+  line-height: 1.35;
+  font-weight: 700;
+}
+
+.pet-chat-message__content ul,
+.pet-chat-message__content ol {
   padding-left: 18px;
+}
+
+.pet-chat-message__content blockquote {
+  border-left: 3px solid color-mix(in srgb, currentColor 22%, transparent);
+  padding-left: 10px;
+  color: color-mix(in srgb, currentColor 78%, transparent);
+}
+
+.pet-chat-message__content a {
+  color: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.pet-chat-message__content table {
+  display: block;
+  max-width: min(560px, 68vw);
+  overflow: auto;
+  border-collapse: collapse;
+}
+
+.pet-chat-message__content th,
+.pet-chat-message__content td {
+  padding: 6px 8px;
+  border: 1px solid color-mix(in srgb, currentColor 16%, transparent);
+  text-align: left;
+  vertical-align: top;
+}
+
+.pet-chat-message__content strong {
+  font-weight: 700;
 }
 
 .pet-chat-message__content code {

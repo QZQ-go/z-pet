@@ -1,3 +1,5 @@
+import MarkdownIt from 'markdown-it';
+import type Token from 'markdown-it/lib/token.mjs';
 import type { AiChatErrorKind, AiChatEvent, AiPetActionSuggestedEvent, AiPetEmotionSuggestedEvent } from '../ai/ai-chat-events';
 import type { AiTextOnlyChatMessage } from '../ai/ai-gateway';
 import { resolveAiModelRoute } from '../ai/ai-model-routing';
@@ -249,84 +251,55 @@ function escapeHtml(value: string): string {
     .replace(/'/g, '&#39;');
 }
 
-function renderInlineMarkdown(value: string): string {
-  return escapeHtml(value).replace(/`([^`]+)`/g, '<code>$1</code>');
+function renderCodeBlock(code: string): string {
+  const normalizedCode = code.replace(/\n$/, '');
+
+  return `<div class="pet-chat-code-block"><button class="pet-chat-code-block__copy" data-chat-copy-code type="button" data-chat-copy-text="${escapeHtml(normalizedCode)}">复制代码</button><pre><code>${escapeHtml(normalizedCode)}</code></pre></div>`;
 }
 
+function isSafeChatLink(url: string): boolean {
+  if (url.startsWith('#') || url.startsWith('/')) {
+    return true;
+  }
+
+  try {
+    const parsedUrl = new URL(url);
+
+    return parsedUrl.protocol === 'http:' || parsedUrl.protocol === 'https:' || parsedUrl.protocol === 'mailto:';
+  } catch {
+    return false;
+  }
+}
+
+const chatMarkdown = new MarkdownIt({
+  html: false,
+  linkify: false,
+  typographer: false,
+  breaks: true,
+});
+
+chatMarkdown.disable(['image']);
+chatMarkdown.validateLink = isSafeChatLink;
+
+chatMarkdown.renderer.rules.fence = (tokens: Token[], idx: number) => renderCodeBlock(tokens[idx]?.content ?? '');
+chatMarkdown.renderer.rules.code_block = (tokens: Token[], idx: number) => renderCodeBlock(tokens[idx]?.content ?? '');
+
+const defaultLinkOpenRenderer = chatMarkdown.renderer.rules.link_open;
+
+chatMarkdown.renderer.rules.link_open = (tokens, idx, options, env, self) => {
+  const token = tokens[idx];
+  if (token) {
+    token.attrSet('target', '_blank');
+    token.attrSet('rel', 'noreferrer');
+  }
+
+  return defaultLinkOpenRenderer
+    ? defaultLinkOpenRenderer(tokens, idx, options, env, self)
+    : self.renderToken(tokens, idx, options);
+};
+
 function renderMarkdownBlock(text: string): string {
-  const lines = text.split(/\r?\n/);
-  const blocks: string[] = [];
-  let paragraphLines: string[] = [];
-  let listItems: string[] = [];
-  let codeLines: string[] = [];
-  let isInCodeBlock = false;
-
-  function flushParagraph(): void {
-    if (paragraphLines.length === 0) {
-      return;
-    }
-
-    blocks.push(`<p>${renderInlineMarkdown(paragraphLines.join(' '))}</p>`);
-    paragraphLines = [];
-  }
-
-  function flushList(): void {
-    if (listItems.length === 0) {
-      return;
-    }
-
-    blocks.push(`<ul>${listItems.map((item) => `<li>${renderInlineMarkdown(item)}</li>`).join('')}</ul>`);
-    listItems = [];
-  }
-
-  function flushCodeBlock(): void {
-    const code = codeLines.join('\n');
-    blocks.push(`<div class="pet-chat-code-block"><button class="pet-chat-code-block__copy" data-chat-copy-code type="button" data-chat-copy-text="${escapeHtml(code)}">复制代码</button><pre><code>${escapeHtml(code)}</code></pre></div>`);
-    codeLines = [];
-  }
-
-  for (const line of lines) {
-    if (line.trim().startsWith('```')) {
-      if (isInCodeBlock) {
-        flushCodeBlock();
-        isInCodeBlock = false;
-      } else {
-        flushParagraph();
-        flushList();
-        isInCodeBlock = true;
-      }
-      continue;
-    }
-
-    if (isInCodeBlock) {
-      codeLines.push(line);
-      continue;
-    }
-
-    if (!line.trim()) {
-      flushParagraph();
-      flushList();
-      continue;
-    }
-
-    const listMatch = line.match(/^\s*[-*]\s+(.+)$/);
-    if (listMatch) {
-      flushParagraph();
-      listItems.push(listMatch[1] ?? '');
-      continue;
-    }
-
-    flushList();
-    paragraphLines.push(line.trim());
-  }
-
-  if (isInCodeBlock) {
-    flushCodeBlock();
-  }
-  flushParagraph();
-  flushList();
-
-  return blocks.join('');
+  return chatMarkdown.render(text);
 }
 
 function getMessageActionLabel(message: PetChatMessage): string {

@@ -750,6 +750,24 @@ function getAnimationDurationMs(animationPattern: RegExp): number {
       /display:\s*grid;/,
       /gap:\s*8px;/,
     ]);
+    expectRuleContains('.pet-chat-message__content h1,\n.pet-chat-message__content h2,\n.pet-chat-message__content h3,\n.pet-chat-message__content h4,\n.pet-chat-message__content h5,\n.pet-chat-message__content h6', [
+      /font-size:\s*1em;/,
+      /font-weight:\s*700;/,
+    ]);
+    expectRuleContains('.pet-chat-message__content a', [
+      /color:\s*inherit;/,
+      /text-decoration:\s*underline;/,
+      /text-underline-offset:\s*3px;/,
+    ]);
+    expectRuleContains('.pet-chat-message__content table', [
+      /display:\s*block;/,
+      /max-width:\s*min\(560px,\s*68vw\);/,
+      /overflow:\s*auto;/,
+    ]);
+    expectRuleContains('.pet-chat-message__content th,\n.pet-chat-message__content td', [
+      /border:\s*1px\s+solid\s+color-mix\(in srgb,\s*currentColor\s+16%,\s*transparent\);/,
+      /vertical-align:\s*top;/,
+    ]);
     expectRuleContains('.pet-chat-code-block pre', [
       /max-width:\s*min\(560px,\s*68vw\);/,
       /overflow:\s*auto;/,

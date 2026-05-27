@@ -82,7 +82,7 @@
 - 普通 assistant 消息支持重新生成。
 - 错误 assistant 消息支持重试。
 - 代码块提供独立复制按钮。
-- Markdown 只支持基础可读子集：段落、无序列表、inline code 和 fenced code block；不渲染未净化 HTML。
+- Markdown 支持成熟聊天所需的基础可读子集：段落、强调、无序 / 有序列表、链接、inline code 和 fenced code block；不渲染未净化 HTML、图片或不安全链接。
 
 分支对话通过 `parentId` 与 `currentMessageId` 表达。UI 只渲染当前可见链路；当同一父消息下存在多个 sibling 时，在对应消息附近显示 `上一条 / 下一条` 分支切换控件和 `n / total` 计数。切换分支不删除旧消息。
 

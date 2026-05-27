@@ -1849,7 +1849,7 @@ describe("pet-chat-app", () => {
 						conversationId: "chat-1",
 						messageId: "reply-1",
 						delta:
-							"段落里有 `inline`。\n\n- 第一项\n- <img src=x onerror=alert(1)>\n\n```html\n<script>alert(1)</script>\n```",
+							"段落里有 **重点** 和 `inline`。\n\n1. 第一项\n2. **第二项**\n\n- <img src=x onerror=alert(1)>\n- ![坏图](https://example.com/pet.png)\n\n[安全链接](https://example.com)\n[javascript 链接](javascript:alert(1))\n\n```html\n<script>alert(1)</script>\n```",
 					},
 					{
 						type: "chat-completed",
@@ -1878,9 +1878,23 @@ describe("pet-chat-app", () => {
 		expect(root.querySelector(".pet-chat-message__content code")?.textContent).toBe(
 			"inline",
 		);
-		expect(root.querySelector(".pet-chat-message__content li")?.textContent).toBe(
+		expect(root.querySelector(".pet-chat-message__content strong")?.textContent).toBe(
+			"重点",
+		);
+		expect(root.querySelector(".pet-chat-message__content ol li")?.textContent).toBe(
 			"第一项",
 		);
+		expect(root.querySelectorAll(".pet-chat-message__content ol li")).toHaveLength(2);
+		expect(root.querySelector(".pet-chat-message__content ul li")?.textContent).toBe(
+			"<img src=x onerror=alert(1)>",
+		);
+		const safeLink = root.querySelector<HTMLAnchorElement>(
+			'.pet-chat-message__content a[href="https://example.com"]',
+		);
+		expect(safeLink?.textContent).toBe("安全链接");
+		expect(safeLink?.getAttribute("target")).toBe("_blank");
+		expect(safeLink?.getAttribute("rel")).toBe("noreferrer");
+		expect(root.querySelector('.pet-chat-message__content a[href^="javascript:"]')).toBeNull();
 		expect(root.querySelector(".pet-chat-code-block code")?.textContent).toContain(
 			"<script>alert(1)</script>",
 		);
