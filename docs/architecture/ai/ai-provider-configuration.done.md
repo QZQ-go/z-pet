@@ -2,8 +2,8 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-05-21
-> 更新触发：AI provider 设置、模型选择、连接与模型分层、连接测试、诊断字段或配置归属变化
+> 最后更新：2026-05-27
+> 更新触发：AI provider 设置、模型选择、连接与模型分层、连接测试、emoji 情绪路由、诊断字段或配置归属变化
 
 ## 职责
 
@@ -35,7 +35,7 @@ Catalog 不保存用户 key，也不读取 OpenCode 或其他外部应用配置�
 
 Catalog 必须提供 provider preset 的 `defaultApiFormat` 和 `supportedApiFormats`，设置页和 settings store 以它作为格式选项与保存校验的事实来源。模型推荐也可以按 `apiFormat` 细分，例如 OpenAI-compatible Responses 与 chat-completions 推荐不同模型 ID 形态。它仍不等于最终运行时路线；最终 `apiFormat` 和动作能力应由 provider、model、baseURL 和兼容规则解析得到。
 
-当前动作能力的用户可见事实来源是 `resolveAiModelRoute(...).toolCalls`。Provider catalog 的 `phaseOne.toolCalls` 只描述 provider 默认路线是否已经接入 tool-call 切片；同一个 provider 显式切到 `ai-sdk-adapter-fallback` 时不能自动继承 native 能力，必须按 route 结果展示。当前 OpenAI 官方 provider 与 OpenRouter 的默认 SDK fallback route 已开放“文本与 AI 动作”，Anthropic / Gemini 显式 SDK fallback 仍显示为“仅文本聊天”。
+当前结构化动作能力的事实来源是 `resolveAiModelRoute(...).toolCalls`。Provider catalog 的 `phaseOne.toolCalls` 只描述 provider 默认路线是否已经接入 tool-call 切片；同一个 provider 显式切到 `ai-sdk-adapter-fallback` 时不能自动继承 native 能力，必须按 route 结果展示。当前 OpenAI 官方 provider 与 OpenRouter 的默认 SDK fallback route 已开放结构化 AI 动作，Anthropic / Gemini 显式 SDK fallback 仍显示为仅文本结构化路线。MVP 前基础表情反馈优先通过 assistant emoji 情绪路由实现，因此 route-level `toolCalls: false` 不应被解释为“桌宠完全不会有表情”，而只是“当前连接不支持结构化 tool-call 动作建议”。
 
 ### App-scoped Provider Settings
 
@@ -85,7 +85,7 @@ API key、access token、refresh token 和私有代理认证只属于 z-pet 的 
 
 请求格式属于高级设置：默认用户只需要理解服务、凭据、API 根路径和模型；只有配置兼容 endpoint、SDK fallback 或非默认协议时，才需要显式切换 `apiFormat`。
 
-设置页应根据当前解析出的 route 展示动作能力状态：native tool-call 路线和已启用 SDK tools 的 fallback 路线显示“文本与 AI 动作”，route-level `toolCalls: false` 显示“仅文本聊天”。这条状态是用户理解“为什么同一个 provider 有时能触发表情、有时只能聊天”的主要入口。
+设置页应根据当前解析出的 route 展示结构化动作能力状态：native tool-call 路线和已启用 SDK tools 的 fallback 路线可显示为支持结构化 AI 动作，route-level `toolCalls: false` 应表达为当前连接不支持结构化动作建议或仅支持文本结构化路线。普通用户层面应优先说明聊天仍可通过 emoji 情绪标记产生基础表情反馈，避免把 tool-call route 状态误读成桌宠生命感是否存在。
 
 设置页保存后，聊天入口只消费“当前默认 AI 连接配置”，不再要求用户在聊天窗口理解 provider 细节。
 
@@ -109,7 +109,7 @@ API key、access token、refresh token 和私有代理认证只属于 z-pet 的 
 - redacted `baseURL`；用户可见诊断展示为规整后的 API 根路径，保留 origin + path，剥离 query / hash 和完整 endpoint 后缀
 - `apiFormat`，例如 `openai-responses`、`openai-chat-completions`、`anthropic-messages`、`gemini-generate-content`、`ai-sdk-adapter-fallback`
 - endpoint 类别或路径摘要，例如 `POST /responses`、`POST /chat/completions`、`POST /messages`、`POST /models/{model}:generateContent`、`GET /models` 或 SDK adapter
-- 当前 route 的动作能力，例如“文本与 AI 动作”或“仅文本聊天”
+- 当前 route 的结构化动作能力，例如“支持结构化 AI 动作”或“仅文本结构化路线”；普通表情反馈还可能来自 emoji 情绪路由
 - credential source，例如 `z-pet-local-file`、`env-var`、`missing`
 - HTTP status code 或应用错误类别
 - `missing-credential`、`invalid-credential`、`model-unavailable`、`provider-unavailable`、`rate-limited`、`request-timeout` 等错误类型

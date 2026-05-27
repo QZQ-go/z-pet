@@ -2,14 +2,14 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-05-15
-> 更新触发：AI tool-call 可建议的表情 action token 与 suite-scoped trigger binding 映射变化
+> 最后更新：2026-05-27
+> 更新触发：AI tool-call 可建议的表情 action token、emoji 情绪路由与 suite-scoped trigger binding 映射变化
 
 ## 职责
 
 `AI Pet Action Intents` 定义 AI 聊天如何长期、受控地驱动桌宠表情和动作组。
 
-它的核心结论是：**内部以 provider-neutral 的应用级动作意图作为主干；AI Gateway 可以在内部使用模型原生 tool/function calling 或结构化 JSON，但 Pet Runtime 不消费 provider 原始工具调用；MCP 只作为未来外部 agent 的适配边界，不作为第一阶段内部运行时协议。**
+它的核心结论是：**内部以 provider-neutral 的应用级动作意图作为主干；AI Gateway 可以在内部使用模型原生 tool/function calling、结构化 JSON 或 assistant emoji 情绪标记，但 Pet Runtime 不消费 provider 原始工具调用或聊天文本；MCP 只作为未来外部 agent 的适配边界，不作为第一阶段内部运行时协议。**
 
 本文回答：
 
@@ -41,7 +41,7 @@ LLM / Provider
 
 其中：
 
-1. `AI Gateway` 是唯一理解 provider tool/function calling、structured output、provider stream 或外部 agent payload 的模块。
+1. `AI Gateway` 是唯一理解 provider tool/function calling、structured output、provider stream、assistant emoji signal 或外部 agent payload 的模块。
 2. `PetActionIntent` 是 provider-neutral 的内部动作意图，只表达“建议桌宠表达什么”，不表达 provider 原始 payload。
 3. `Pet Action Dispatcher` 负责把动作意图转成 runtime-facing 请求，并做 allowlist、降级、冷却、优先级和可执行性预检查。
 4. `Pet Scheduler` 继续负责时机、持续时间、抢占和切换资格。
@@ -75,7 +75,7 @@ MCP adapter 只能把外部 tool call 转换为同一套 `PetActionIntent`，不
 
 ## Provider Tool Calling Strategy
 
-模型原生 tool/function calling 适合放在 `AI Gateway` 内部，用来让模型更稳定地产生结构化动作建议。
+模型原生 tool/function calling 适合放在 `AI Gateway` 内部，用来让模型产生结构化动作建议。MVP 前它不再作为普通聊天表情反馈的主路径；基础情绪表现优先通过 `docs/development/ai-chat-emoji-emotion-routing.md` 中的 assistant emoji 路由推进。
 
 不同 provider 的形式可以不同：
 
@@ -127,6 +127,16 @@ emotion-only fallback 和 explicit `actionToken` 是两条不同入口。当前 
 
 `PetActionIntent` 不要求每个 provider 都支持原生 tool calling。
 
+MVP 前新增的主要 fallback 是 assistant emoji 情绪路由。它和关键词 classifier 不同：emoji router 只把 assistant 可见回复中自然出现的少量 emoji 当作模型自愿给出的轻量情绪标记，例如 `😊`、`😢`、`😡`、`🤔`、`😴`，并把它们映射成低风险情绪或表情动作建议。
+
+emoji route 必须遵守：
+
+- 只消费 assistant 回复，不默认消费用户消息；
+- 跳过代码块、inline code、引用和 emoji 列表说明；
+- 同一轮回复最多触发一次，且进入 dispatcher 冷却；
+- 只输出 emotion 或受控 action token，不输出素材路径、DOM selector、CSS animation 或 Tauri command；
+- 用户通过 suite-scoped trigger binding 禁用或重定向 AI 表情入口时，emoji route 不能绕过。
+
 低风险情绪和轻量动作可以通过结构化 JSON side-channel 表达，例如在一轮回复旁边附带情绪、强度和动作建议。这类输出适合：
 
 - `happy`、`shy`、`confused`、`sleepy` 等情绪；
@@ -136,7 +146,7 @@ emotion-only fallback 和 explicit `actionToken` 是两条不同入口。当前 
 本地 intent classifier 只作为后续可选研究方向，当前不作为已落地兜底。若未来重新引入，不能用普通聊天文本关键词直接猜情绪或动作；必须能处理否定、反讽、引用和上下文歧义，并且默认低于 provider-native tool calling 或 structured side-channel。
 
 - 可以从明确的本地运行时状态、错误类别或用户显式控制输入中生成低风险表现；
-- 不应从 assistant 普通回复文本中扫 “开心 / 害羞 / 摸头” 之类关键词来补情绪或动作；
+- 不应从 assistant 普通回复文本中扫 “开心 / 害羞 / 摸头” 之类关键词来补情绪或动作；emoji 情绪标记是单独的受控轻量通道；
 - 必须降噪，避免模型或本地规则过于频繁触发表现。
 
 这些 fallback 仍必须输出同一套内部意图或应用级事件，不应绕过 dispatcher。
@@ -150,7 +160,7 @@ type PetActionIntent = {
   schemaVersion: 1
   conversationId: string
   suiteId: string
-  source: "llm-tool-call" | "structured-output" | "classifier" | "mcp" | "local-rule"
+  source: "llm-tool-call" | "assistant-emoji" | "structured-output" | "classifier" | "mcp" | "local-rule"
   reason: "user-message" | "assistant-reply" | "provider-error" | "external-agent" | "local-context"
   actionToken?: string
   emotion?: "happy" | "sad" | "shy" | "confused" | "sleepy" | "neutral"
@@ -210,7 +220,7 @@ type PetActionIntent = {
 
 | 层 | 负责什么 | 不负责什么 |
 | --- | --- | --- |
-| `AI Gateway` | provider 输出规范化、tool calling / structured JSON / 外部 adapter 适配 | 执行动作、改 DOM、改套组、扫描普通文本猜表现 |
+| `AI Gateway` | provider 输出规范化、tool calling / structured JSON / assistant emoji signal / 外部 adapter 适配 | 执行动作、改 DOM、改套组、扫描普通文本关键词猜表现 |
 | `Pet Action Dispatcher` | allowlist、降级、冷却、风险分层、转 runtime-facing intent | provider 协议、素材解析、最终抢占裁决 |
 | `Pet Scheduler` | 时机、持续时间、是否允许打断 | 选择具体素材或 provider 解析 |
 | `Pet Orchestrator` | 选择动作组、组织过渡和回退上下文 | 定时器生命周期、图片路径解析 |
@@ -255,7 +265,7 @@ AI 可触发能力应按风险分层：
 当前代码已落地的最小切片：
 
 - `src/ai/ai-chat-events.ts` 定义最小 `PetActionIntent` 与 `pet-action-suggested` 事件；
-- `src/ai/ai-gateway.ts` 可以消费 provider-native 动作建议；当前不再通过扫描 assistant 普通文本生成情绪或动作建议兜底；
+- `src/ai/ai-gateway.ts` 可以消费 provider-native 动作建议；当前不再通过扫描 assistant 普通文本关键词生成情绪或动作建议兜底，后续 emoji route 应作为独立受控 signal 接入；
 - `src/ai/pet-action-dispatcher.ts` 对动作意图做 allowlist、fallback 和 reject 裁决，并在回调前净化为 canonical intent；
 - `src/chat/pet-chat-app.ts` / `src/chat/pet-chat-bootstrap.ts` 只透传动作建议回调，不直接执行动作；
 - `src/chat/pet-chat-action-events.ts` 把 chat window 中的 `pet-action-suggested` 广播为应用级事件；

@@ -2,8 +2,8 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-05-21
-> 更新触发：新增或移除 LLM provider、切换 AI SDK / provider SDK、模型元数据结构变化、聊天流式协议或工具调用能力变化
+> 最后更新：2026-05-27
+> 更新触发：新增或移除 LLM provider、切换 AI SDK / provider SDK、模型元数据结构变化、聊天流式协议、emoji 情绪路由或工具调用能力变化
 
 ## 职责
 
@@ -24,7 +24,7 @@
 5. Provider-specific 差异只允许存在于 gateway 内部的 adapter / transform 层。
 6. Provider / model 路由必须显式解析出 `apiFormat`，当前稳定格式为 `openai-responses`、`openai-chat-completions`、`anthropic-messages`、`gemini-generate-content` 和 `ai-sdk-adapter-fallback`；请求构造、stream 解析、tool schema 与连接诊断应优先基于 `apiFormat` 判断，而不是继续把协议差异隐含在 provider id、model id 或 API 根路径特例中。
 
-第一阶段默认仍以 text streaming chat 为基础能力。OpenAI-compatible Responses API、OpenAI-compatible chat-completions、Anthropic Messages API 与 Gemini GenerateContent 路径已经启用低风险 `suggest_pet_action` tool calling 切片；如果 endpoint 或模型不支持 `tools` / function declarations 参数，native command 会降级重试无工具请求，让基础文本聊天继续工作，但不会再通过扫描 assistant 普通文本生成情绪或动作建议。tool call、reasoning、vision、audio、PDF 等更完整模型能力可以进入 metadata，但不能让下游依赖 provider 私有工具协议；启用的 tool call 也只能在 AI Gateway 内部转换为 provider-neutral 的应用级事件或 `PetActionIntent`。
+第一阶段默认仍以 text streaming chat 为基础能力。OpenAI-compatible Responses API、OpenAI-compatible chat-completions、Anthropic Messages API 与 Gemini GenerateContent 路径已经启用低风险 `suggest_pet_action` tool calling 切片；如果 endpoint 或模型不支持 `tools` / function declarations 参数，native command 会降级重试无工具请求，让基础文本聊天继续工作。MVP 前普通聊天的基础表情反馈优先通过 assistant emoji 情绪路由推进，因此“不支持 tool-call”不等于“完全没有桌宠表情反馈”；但系统仍不能通过扫描 assistant 普通文本关键词生成情绪或动作建议。tool call、reasoning、vision、audio、PDF 等更完整模型能力可以进入 metadata，但不能让下游依赖 provider 私有工具协议；启用的 tool call 也只能在 AI Gateway 内部转换为 provider-neutral 的应用级事件或 `PetActionIntent`。
 
 长期上可以参考 OpenCode 的分层方式：Models.dev 或同类模型元数据提供 provider / model 信息，AI SDK provider 包负责主流请求和流式协议，应用自己维护本地 provider / model 连接设置、凭据和兼容转换。
 

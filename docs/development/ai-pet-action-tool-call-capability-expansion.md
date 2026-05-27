@@ -2,8 +2,21 @@
 
 > 类型：development task plan
 > 创建日期：2026-05-15
-> 状态：wave 1 done; wave 2 done; wave 3 done; wave 4 done; wave 5 done; SDK fallback tool-call route done
+> 状态：wave 1 done; wave 2 done; wave 3 done; wave 4 done; wave 5 done; SDK fallback tool-call route done; MVP 前后续扩展暂缓
 > 前置文档：`docs/development/ai-api-format-expansion.md`
+
+## 2026-05-27 路线调整
+
+当前产品判断是：MVP 前普通聊天中的桌宠情绪表现不再以 provider-native / SDK fallback tool-call 作为主路径，而是优先推进 `docs/development/ai-chat-emoji-emotion-routing.md` 中定义的 emoji -> emotion -> pet expression 路由。
+
+本路线已经落地的 tool-call 切片继续保留，作为 provider structured output / future advanced action control / external agent adapter 的基础能力；但后续不再为了普通聊天表情继续扩展新的 provider 方言、动作 token 或 UI 产品化文案。除非 tool-call 代码阻塞基础聊天、emoji 路由或已支持 provider 的可用性修复，否则不要在 MVP 前继续扩大这条路线。
+
+代码处理原则：
+
+- 不立即删除已落地且通过测试的 tool-call adapter / parser / dispatcher 链路；
+- 不单独拆出一个被运行时代码继续引用的“冷冻目录”；
+- 保留 `PetActionIntent`、dispatcher、trigger binding 和 runtime command 作为 emoji 路由与未来高级工具调用的共同受控边界；
+- 用户可见文案应弱化 tool-call 术语，避免把“不会调工具”表达成“桌宠不会有表情”。
 
 ## 背景
 
@@ -17,7 +30,7 @@
 
 但是“格式可用”和“AI 能稳定调用桌宠表情 / 动作”不是同一件事。
 
-项目当前的动作调用规则是：AI 不能通过普通 assistant 文本触发表情，也不能把 provider 原始 tool payload 透传给 runtime。模型必须通过结构化 `suggest_pet_action` tool/function call 产生动作建议，再由 AI Gateway 规范化为 `PetActionIntent`，最后经过 dispatcher、trigger binding 和 runtime command 才能落地。
+本路线创建时的动作调用规则是：AI 不能通过普通 assistant 文本触发表情，也不能把 provider 原始 tool payload 透传给 runtime。模型必须通过结构化 `suggest_pet_action` tool/function call 产生动作建议，再由 AI Gateway 规范化为 `PetActionIntent`，最后经过 dispatcher、trigger binding 和 runtime command 才能落地。2026-05-27 后，普通聊天表情反馈的主路径调整为 emoji 情绪路由；但 tool-call 产生的动作建议仍必须遵守这条 provider-neutral 规范化链路。
 
 因此，多 API 格式接入完成后，还需要单独收口以下问题：
 
