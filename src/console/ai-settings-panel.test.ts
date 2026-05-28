@@ -427,17 +427,17 @@ describe("ai-settings-panel", () => {
 		expect(apiFormatSelect.disabled).toBe(true);
 		expect(
 			root.querySelector("[data-ai-settings-advanced-section]")?.textContent,
-		).toContain("请求格式");
+		).toContain("兼容模式");
 		expect(
 			root.querySelector("[data-ai-tool-call-capability]")?.textContent,
-		).toContain("基础表情反馈");
+		).toContain("不支持结构化动作建议");
 		expect(
 			root.querySelector("[data-ai-settings-advanced-section]")?.textContent,
-		).toContain("当前路线支持结构化动作建议，运行时暂未启用。");
+		).toContain("当前路线支持结构化动作建议，但产品运行时暂未启用");
 		expect(root.textContent).toContain("推荐模型：gpt-4o-mini / gpt-4.1-mini");
 		expect(root.textContent).toContain("AI 设置只展示本机连接配置");
 		expect(root.textContent).toContain("OPENAI_API_KEY");
-		expect(root.textContent).toContain("基础连接参数配置");
+		expect(root.textContent).toContain("连接名称");
 	});
 
 	it("renders generic OpenAI-compatible settings without special supplier defaults", () => {
@@ -486,13 +486,13 @@ describe("ai-settings-panel", () => {
 		expect(root.querySelector("[data-ai-base-url-field]")).not.toBeNull();
 		expect(modelOptions.innerHTML).toContain("gpt-4o-mini");
 		expect(modelOptions.innerHTML).toContain("gpt-4.1-mini");
-		expect(root.textContent).toContain("自定义 OpenAI-compatible endpoint 推荐模型");
+		expect(root.textContent).toContain("自定义 OpenAI 兼容服务 推荐模型");
 		expect(
 			root.querySelector("[data-ai-settings-advanced-section]")?.textContent,
-		).toContain("切换后会按该格式更新模型推荐和连接诊断。");
+		).toContain("切换后会按该兼容模式更新模型推荐和连接诊断。");
 		expect(
 			root.querySelector("[data-ai-tool-call-capability]")?.textContent,
-		).toContain("基础表情反馈");
+		).toContain("不支持结构化动作建议");
 		expect(root.textContent).toContain("OPENAI_COMPATIBLE_API_KEY");
 		expect(root.textContent).not.toContain("OPENCODE_API_KEY");
 		expect(root.textContent).not.toContain("WeCode");
@@ -528,10 +528,10 @@ describe("ai-settings-panel", () => {
 
 		expect(servicePresetSelect?.value).toBe("opencode-go");
 		expect(baseUrlInput?.value).toBe("https://opencode.ai/zen/go/v1");
-		expect(root.textContent).toContain("API 根路径");
-		expect(root.textContent).toContain("可粘贴完整 endpoint；保存时会规整为 API 根路径。");
-		expect(root.textContent).toContain("常规模型走 chat/completions");
-		expect(root.textContent).toContain("个别模型可在模型级请求格式中覆盖为 messages");
+		expect(root.textContent).toContain("API 地址");
+		expect(root.textContent).toContain("可粘贴服务商给出的完整 endpoint，保存时会自动规整为 API 地址。");
+		expect(root.textContent).toContain("常规模型走 OpenAI Chat Completions");
+		expect(root.textContent).toContain("个别模型可在高级模型设置中覆盖兼容模式为 Anthropic Messages");
 		expect(root.querySelector('a[href="https://opencode.ai/"]')?.textContent).toContain("查看服务文档");
 		expect(root.textContent).toContain("POST /chat/completions");
 	});
@@ -578,7 +578,7 @@ describe("ai-settings-panel", () => {
 		expect(root.querySelector("[data-ai-base-url-field]")).toBeNull();
 		expect(
 			root.querySelector("[data-ai-settings-advanced-section]")?.textContent,
-		).toContain("当前路线支持结构化动作建议，运行时暂未启用。");
+		).toContain("当前路线支持结构化动作建议，但产品运行时暂未启用");
 		expect(root.textContent).toContain("GOOGLE_GENERATIVE_AI_API_KEY / GEMINI_API_KEY");
 	});
 
@@ -602,16 +602,16 @@ describe("ai-settings-panel", () => {
 
 		expect(
 			root.querySelector("[data-ai-tool-call-capability]")?.textContent,
-		).toContain("基础表情反馈");
+		).toContain("不支持结构化动作建议");
 		expect(
 			root.querySelector("[data-ai-settings-advanced-section]")?.textContent,
-		).toContain("当前路线不支持结构化动作建议。");
+		).toContain("当前连接不支持结构化动作建议；聊天仍可通过 emoji 触发表情反馈。");
 		expect(
 			root.querySelector("[data-ai-settings-summary]")?.textContent,
-		).toContain("基础表情反馈可用；当前路线不支持结构化动作建议");
+		).toContain("基础表情反馈可用");
 		expect(
 			root.querySelector("[data-ai-settings-advanced-section]")?.textContent,
-		).toContain("聊天仍可正常使用");
+		).toContain("当前连接不支持结构化动作建议");
 	});
 
 	it("shows capable SDK fallback request formats as runtime-disabled structured actions", () => {
@@ -634,10 +634,10 @@ describe("ai-settings-panel", () => {
 
 		expect(
 			root.querySelector("[data-ai-tool-call-capability]")?.textContent,
-		).toContain("基础表情反馈");
+		).toContain("不支持结构化动作建议");
 		expect(
 			root.querySelector("[data-ai-settings-advanced-section]")?.textContent,
-		).toContain("当前路线支持结构化动作建议，运行时暂未启用。");
+		).toContain("当前路线支持结构化动作建议，但产品运行时暂未启用");
 		expect(root.querySelector("[data-ai-action-capability-warning]")?.textContent).toContain(
 			"产品运行时暂未启用",
 		);
@@ -668,9 +668,10 @@ describe("ai-settings-panel", () => {
 			root.querySelectorAll<HTMLElement>("[data-ai-configuration-card]"),
 		).find((card) => card.dataset.aiConfigurationCard === textOnlyConfig.id);
 
-		expect(textOnlyCard?.textContent).toContain("基础表情反馈");
+		expect(textOnlyCard?.textContent).toContain("基础表情反馈可用");
+		expect(textOnlyCard?.textContent).toContain("不支持结构化动作建议");
 		expect(textOnlyCard?.textContent).toContain(
-			"当前路线不支持结构化动作建议",
+			"当前连接不支持结构化动作建议；聊天仍可通过 emoji 触发表情反馈。",
 		);
 	});
 
@@ -747,7 +748,7 @@ describe("ai-settings-panel", () => {
 		servicePresetSelect.value = "custom-openai-compatible";
 		servicePresetSelect.dispatchEvent(new Event("change", { bubbles: true }));
 
-		expect(root.textContent).toContain("自定义 OpenAI-compatible endpoint 推荐模型");
+		expect(root.textContent).toContain("自定义 OpenAI 兼容服务 推荐模型");
 		expect(getAiModelOptionValues(root)).toEqual(["gpt-4o-mini", "gpt-4.1-mini", "local-model"]);
 
 		const rerenderedApiFormatSelect = root.querySelector<HTMLSelectElement>(
@@ -759,7 +760,7 @@ describe("ai-settings-panel", () => {
 		rerenderedApiFormatSelect.value = "openai-chat-completions";
 		rerenderedApiFormatSelect.dispatchEvent(new Event("change", { bubbles: true }));
 
-		expect(root.textContent).toContain("自定义 OpenAI-compatible endpoint 推荐模型");
+		expect(root.textContent).toContain("自定义 OpenAI 兼容服务 推荐模型");
 		expect(getAiModelOptionValues(root)).toEqual([
 			"gpt-4o-mini",
 			"gpt-4.1-mini",
@@ -893,7 +894,7 @@ describe("ai-settings-panel", () => {
 				baseURL: "http://localhost:11434/v1",
 			}),
 		);
-		expect(root.textContent).toContain("openai-chat-completions");
+		expect(root.textContent).toContain("OpenAI Chat Completions");
 	});
 
 	it("normalizes pasted OpenCode Go endpoint URLs to the API root path", async () => {
@@ -1159,6 +1160,8 @@ describe("ai-settings-panel", () => {
 	it("activates, tests, and deletes saved AI configurations from the configuration list", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
+		const writeText = vi.fn<(text: string) => Promise<void>>(() => Promise.resolve());
+		vi.stubGlobal("navigator", { clipboard: { writeText } });
 		const calls: unknown[] = [];
 		const aiSettingsStore = createMemoryAiSettingsStore({
 			providerId: "openai-compatible",
@@ -1234,7 +1237,7 @@ describe("ai-settings-panel", () => {
 			throw new Error("Expected AI configuration deactivate action to mount");
 		}
 		expect(deactivateAction.textContent).toContain("停止使用");
-		expect(root.textContent).not.toContain("使用中");
+		expect(findConfigurationCard()?.textContent).toContain("使用中");
 
 		deactivateAction.click();
 
@@ -1246,6 +1249,7 @@ describe("ai-settings-panel", () => {
 		expect(
 			findConfigurationCard()?.dataset.aiConfigurationActive,
 		).toBe("false");
+		expect(findConfigurationCard()?.textContent).toContain("未使用");
 		expect(
 			findConfigurationAction("data-ai-configuration-activate")?.textContent,
 		).toContain("激活使用");
@@ -1278,23 +1282,124 @@ describe("ai-settings-panel", () => {
 		]);
 		expect(
 			root.querySelector("[data-ai-connection-diagnostic]")?.textContent,
-		).toContain("anthropic-messages");
+		).toContain("Anthropic Messages");
 		expect(
 			root.querySelector("[data-ai-connection-diagnostic]")?.textContent,
 		).toContain("POST /messages");
 		expect(
 			root.querySelector("[data-ai-connection-diagnostic]")?.textContent,
-		).toContain("基础表情反馈");
+		).toContain("不支持结构化动作建议");
 		expect(
 			root.querySelector("[data-ai-connection-diagnostic]")?.textContent,
 		).toContain("z-pet-local-file");
 		expect(
 			root.querySelector("[data-ai-connection-diagnostic]")?.textContent,
-		).toContain("https://api.anthropic.com");
+		).toContain("https://api.anthropic.com/v1");
 		expect(root.textContent).not.toContain("secret");
+
+		const copyDiagnosticAction = root.querySelector<HTMLButtonElement>(
+			"[data-ai-connection-diagnostic-copy]",
+		);
+		if (!copyDiagnosticAction) {
+			throw new Error("Expected redacted diagnostic copy action to mount");
+		}
+		copyDiagnosticAction.click();
+
+		await vi.waitFor(() => {
+			expect(writeText).toHaveBeenCalledWith(expect.stringContaining('"ok": true'));
+		});
+		const copiedDiagnostic = JSON.parse(writeText.mock.calls[0]?.[0] as string);
+		expect(copiedDiagnostic).toMatchObject({
+			ok: true,
+			provider: "anthropic",
+			model: "claude-sonnet-4-5",
+			compatibilityMode: "Anthropic Messages",
+			endpoint: "POST /messages",
+			baseURL: "https://api.anthropic.com/v1",
+			credential: "z-pet-local-file",
+			httpStatus: 200,
+			errorKind: null,
+			petCapabilities: {
+				basicEmotionFeedback: true,
+				structuredActionSuggestions: true,
+			},
+		});
+		expect(writeText.mock.calls[0]?.[0]).not.toContain("secret");
+		expect(toastControllerShowMock).toHaveBeenCalledWith({
+			title: "诊断已复制",
+			message: "已复制脱敏后的连接诊断。",
+			tone: "success",
+		});
 
 		findConfigurationAction("data-ai-configuration-delete")?.click();
 		expect(root.textContent).not.toContain("claude-sonnet-4-5");
+	});
+
+	it("renders failed connection diagnostics as user-facing summaries with redacted copy", async () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		const writeText = vi.fn<(text: string) => Promise<void>>(() => Promise.resolve());
+		vi.stubGlobal("navigator", { clipboard: { writeText } });
+		const aiSettingsStore = createMemoryAiSettingsStore({
+			providerId: "openai-compatible",
+			modelId: "gpt-4o-mini",
+			baseURL: "https://api.example.com/v1",
+		});
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+			aiSettingsStore,
+			aiConnectionTester(input) {
+				return Promise.resolve({
+					ok: false,
+					providerId: input.providerId,
+					modelId: input.modelId,
+					baseURL: "https://api.example.com/v1?api_key=secret",
+					apiFormat: "openai-responses",
+					endpointKind: "responses",
+					credentialSource: "stored",
+					statusCode: 401,
+					errorKind: "invalid-credential",
+				});
+			},
+		});
+
+		openAiPanel(root);
+		root.querySelector<HTMLButtonElement>("[data-ai-configuration-test]")?.click();
+
+		await vi.waitFor(() => {
+			expect(root.querySelector("[data-ai-connection-diagnostic]")?.textContent).toContain(
+				"API Key 无效",
+			);
+		});
+
+		const diagnostic = root.querySelector("[data-ai-connection-diagnostic]");
+		expect(diagnostic?.textContent).toContain("请检查 API Key 是否正确，或重新生成后保存。");
+		expect(diagnostic?.textContent).toContain("基础表情反馈可用");
+		expect(diagnostic?.textContent).toContain("支持结构化动作建议");
+		expect(diagnostic?.textContent).toContain("HTTP");
+		expect(diagnostic?.textContent).toContain("401");
+		expect(root.textContent).not.toContain("secret");
+
+		root.querySelector<HTMLButtonElement>("[data-ai-connection-diagnostic-copy]")?.click();
+
+		await vi.waitFor(() => {
+			expect(writeText).toHaveBeenCalledWith(expect.stringContaining('"errorKind": "invalid-credential"'));
+		});
+		const copiedDiagnostic = JSON.parse(writeText.mock.calls[0]?.[0] as string);
+		expect(copiedDiagnostic).toMatchObject({
+			ok: false,
+			provider: "openai-compatible",
+			model: "gpt-4o-mini",
+			compatibilityMode: "OpenAI Responses",
+			endpoint: "POST /responses",
+			baseURL: "https://api.example.com/v1",
+			credential: "stored",
+			httpStatus: 401,
+			errorKind: "invalid-credential",
+		});
+		expect(writeText.mock.calls[0]?.[0]).not.toContain("secret");
 	});
 
 	it("refreshes remote models in model management and preserves manual models", async () => {
@@ -1394,6 +1499,76 @@ describe("ai-settings-panel", () => {
 		});
 	});
 
+	it("keeps per-model compatibility overrides in advanced model settings", async () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		const aiSettingsStore = createMemoryAiSettingsStore({
+			providerId: "openai-compatible",
+			servicePresetId: "opencode-go",
+			modelId: "deepseek-v4-flash",
+			modelIds: ["deepseek-v4-flash", "glm-5"],
+			apiFormat: "openai-chat-completions",
+			baseURL: "https://opencode.ai/zen/go/v1",
+			models: [
+				{
+					id: "deepseek-v4-flash",
+					enabled: true,
+					source: "recommended",
+				},
+				{
+					id: "glm-5",
+					enabled: true,
+					source: "manual",
+					supportsToolCalls: true,
+					supportsVision: true,
+				},
+			],
+		});
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+			aiSettingsStore,
+		});
+
+		openAiPanel(root);
+		root.querySelector<HTMLButtonElement>("[data-ai-configuration-add-model]")?.click();
+
+		const modelItem = root.querySelector<HTMLElement>(
+			'[data-ai-model-list-item="glm-5"]',
+		);
+		const apiFormatSelect = modelItem?.querySelector<HTMLSelectElement>(
+			"[data-ai-model-list-api-format]",
+		);
+
+		if (!modelItem || !apiFormatSelect) {
+			throw new Error("Expected advanced model compatibility controls to mount");
+		}
+
+		expect(modelItem.textContent).toContain("高级模型设置");
+		expect(modelItem.textContent).toContain("文本");
+		expect(modelItem.textContent).toContain("工具");
+		expect(modelItem.textContent).toContain("视觉");
+		expect(modelItem.textContent).toContain("结构化动作暂未启用");
+		expect(apiFormatSelect.closest(".pet-ai-config-model-item__actions")).toBeNull();
+		expect(apiFormatSelect.value).toBe("");
+
+		apiFormatSelect.value = "anthropic-messages";
+		apiFormatSelect.dispatchEvent(new Event("change", { bubbles: true }));
+		root.querySelector<HTMLButtonElement>("[data-ai-configuration-save]")?.click();
+
+		await vi.waitFor(() =>
+			expect(withoutCredentialRefs(aiSettingsStore.getConfigurations()[0])).toMatchObject({
+				models: expect.arrayContaining([
+					expect.objectContaining({
+						id: "glm-5",
+						apiFormat: "anthropic-messages",
+					}),
+				]),
+			}),
+		);
+	});
+
 	it("passes the OpenCode Go model discovery strategy when refreshing remote models", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
@@ -1431,7 +1606,7 @@ describe("ai-settings-panel", () => {
 
 		await vi.waitFor(() => {
 			expect(root.querySelector("[data-ai-model-discovery]")?.textContent).toContain(
-				"请求 GET /models",
+				"Endpoint：GET /models",
 			);
 		});
 
@@ -1593,11 +1768,14 @@ describe("ai-settings-panel", () => {
 
 		await vi.waitFor(() => {
 			expect(root.querySelector("[data-ai-model-discovery]")?.textContent).toContain(
-				"刷新失败：invalid-credential",
+				"刷新失败，已有模型和手动模型会保留。",
 			);
 		});
 		expect(root.querySelector("[data-ai-model-discovery]")?.textContent).toContain(
-			"请求 GET /models",
+			"Error kind：invalid-credential",
+		);
+		expect(root.querySelector("[data-ai-model-discovery]")?.textContent).toContain(
+			"Endpoint：GET /models",
 		);
 
 		expect(

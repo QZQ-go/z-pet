@@ -227,6 +227,9 @@ export function mountAiSettingsPanelInteractions({
 	const testConfigurationActions = Array.from(
 		root.querySelectorAll<HTMLButtonElement>("[data-ai-configuration-test]"),
 	);
+	const copyDiagnosticActions = Array.from(
+		root.querySelectorAll<HTMLButtonElement>("[data-ai-connection-diagnostic-copy]"),
+	);
 	const modelSelectActions = Array.from(
 		root.querySelectorAll<HTMLSelectElement>("[data-ai-configuration-model-select]"),
 	);
@@ -1008,7 +1011,26 @@ export function mountAiSettingsPanelInteractions({
 					isTestingAiConnection = false;
 					setIsTestingAiConnection(false);
 					syncMarkup();
+			});
+		});
+	});
+
+	copyDiagnosticActions.forEach((action) => {
+		action.addEventListener("click", () => {
+			const diagnostic = action.dataset.aiConnectionDiagnosticCopy;
+			const clipboard = navigator.clipboard;
+
+			if (!diagnostic || !clipboard?.writeText) {
+				return;
+			}
+
+			void clipboard.writeText(diagnostic).then(() => {
+				toastController.show({
+					title: "诊断已复制",
+					message: "已复制脱敏后的连接诊断。",
+					tone: "success",
 				});
+			});
 		});
 	});
 }

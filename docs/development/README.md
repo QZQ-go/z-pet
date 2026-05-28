@@ -18,7 +18,6 @@
 ## Active
 
 - [AI Chat Emoji Emotion Routing Roadmap](./ai-chat-emoji-emotion-routing.md)
-- [AI Provider Settings UI Productization Roadmap](./ai-provider-settings-ui-productization.md)
 - [产品可信度与可恢复体验路线](./product-trust-and-recovery.md)
 - [Z-Pet Hatch Authoring Pipeline Roadmap](./2026-05-25-zpet-hatch-authoring-pipeline-roadmap.md)
 
@@ -27,6 +26,7 @@
 - [AI Pet Tool Call Runtime Disablement Roadmap](./ai-pet-tool-call-runtime-disablement.md)（MVP 前 provider tool-call 运行时默认关闭；SDK fallback、Tauri native、AI Gateway 和设置页诊断已收口）
 - [Chat Database Foundation Roadmap](./chat-database-foundation.md)（SQLite 聊天数据库底座、localStorage v1 迁移、异步 ConversationStore 默认路径、搜索、低敏诊断与 pet suggestion event 摘要已完成；FTS、诊断 UI、动作执行结果摘要、message blocks、附件与记忆摘要后续按独立路线评估）
 - [Docs 系统整理路线](./documentation-system-refresh.md)
+- [AI Provider Settings UI Productization Roadmap](./ai-provider-settings-ui-productization.md)（Wave 0-4 已完成；AI 设置页已收口为 summary-first 连接表面）
 - [AI 连接与模型管理改进路线](./ai-connection-model-management.md)（波次 0-4 已完成；后续只保留风险与注意事项）
 - [AI 桌宠动作 Tool Call 能力扩展路线](./ai-pet-action-tool-call-capability-expansion.md)（已落地的 native 与 OpenAI / OpenRouter SDK fallback tool-call 切片保留为历史和 advanced 能力；MVP 前不再作为普通聊天表情主路径继续扩展）
 - [AI 聊天窗口 UI v2 改进计划](./chat-window-ui-v2.md)
