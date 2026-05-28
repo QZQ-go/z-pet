@@ -135,6 +135,7 @@ export function mountAiSettingsPanelInteractions({
 	let aiSettingsFormStage = initialAiSettingsFormStage;
 	let isTestingAiConnection = initialIsTestingAiConnection;
 	let isDiscoveringAiModels = initialIsDiscoveringAiModels;
+	let hasAutoDiscoveredDefaultModels = initialAiModelDiscoveryResult !== null;
 	let modelItems = [...aiSettingsFormDraft.modelIds];
 	let modelMetadata = aiSettingsFormDraft.models.map((model) => ({ ...model }));
 	if (initialAiModelDiscoveryResult) {
@@ -165,6 +166,11 @@ export function mountAiSettingsPanelInteractions({
 		nextDialogBody.scrollLeft = scrollLeft;
 	};
 
+	const resetModelDiscoveryForConnectionChange = (): void => {
+		hasAutoDiscoveredDefaultModels = false;
+		setAiModelDiscoveryResult(null);
+	};
+
 	const openFormActions = Array.from(
 		root.querySelectorAll<HTMLButtonElement>("[data-ai-settings-form-open]"),
 	);
@@ -183,8 +189,14 @@ export function mountAiSettingsPanelInteractions({
 	const modelInput = root.querySelector<HTMLInputElement>(
 		'[data-ai-setting="modelId"]',
 	);
+	const defaultModelSelect = root.querySelector<HTMLSelectElement>(
+		"[data-ai-default-model-select]",
+	);
 	const modelListInput = root.querySelector<HTMLTextAreaElement>(
 		"[data-ai-model-list-input]",
+	);
+	const manualDefaultModelInput = root.querySelector<HTMLInputElement>(
+		"[data-ai-default-model-manual-input]",
 	);
 	const baseUrlInput = root.querySelector<HTMLInputElement>(
 		'[data-ai-setting="baseURL"], [data-ai-model-base-url]',
@@ -207,6 +219,8 @@ export function mountAiSettingsPanelInteractions({
 	const aiSettingsForm = root.querySelector<HTMLFormElement>(
 		"[data-ai-settings-form]",
 	);
+	const isModelManagementForm =
+		root.querySelector("[data-ai-model-management-section]") !== null;
 	const activateConfigurationActions = Array.from(
 		root.querySelectorAll<HTMLButtonElement>("[data-ai-configuration-activate]"),
 	);
@@ -253,6 +267,9 @@ export function mountAiSettingsPanelInteractions({
 	);
 	const discoverModelsAction = root.querySelector<HTMLButtonElement>(
 		"[data-ai-model-discovery-refresh]",
+	);
+	const addManualDefaultModelAction = root.querySelector<HTMLButtonElement>(
+		"[data-ai-default-model-manual-add]",
 	);
 
 	const updateFormDraft = (): void => {
@@ -390,6 +407,150 @@ export function mountAiSettingsPanelInteractions({
 
 		updateFormDraft();
 		return true;
+	};
+
+	const selectDefaultModel = (
+		modelId: string,
+		source: AiConnectionModel["source"],
+	): boolean => {
+		if (!modelInput) {
+			return false;
+		}
+
+		const trimmedModelId = modelId.trim();
+		if (!trimmedModelId) {
+			return false;
+		}
+
+		if (!modelItems.includes(trimmedModelId)) {
+			modelItems.push(trimmedModelId);
+		}
+		ensureModelMetadata(trimmedModelId, { source, enabled: true });
+		modelInput.value = trimmedModelId;
+		updateFormDraft();
+		return true;
+	};
+
+	const getSelectedDefaultModelSource = (): AiConnectionModel["source"] => {
+		const selectedOption = defaultModelSelect?.selectedOptions[0];
+		const source = selectedOption?.dataset.aiModelSource;
+
+		return source === "remote" || source === "recommended" || source === "manual"
+			? source
+			: "manual";
+	};
+
+	const triggerModelDiscovery = (mode: "manual" | "auto"): void => {
+		if (!providerSelect || !modelInput || isDiscoveringAiModels) {
+			return;
+		}
+
+		if (mode === "auto" && hasAutoDiscoveredDefaultModels) {
+			return;
+		}
+
+		const discoverySnapshot = readAiSettingsFormDraft({
+			serviceNameInput,
+			providerSelect,
+			modelInput,
+			modelItems,
+			modelMetadata,
+			servicePresetInput,
+			apiFormatSelect,
+			baseUrlInput,
+		});
+		const discoveryRequest = {
+			...discoverySnapshot,
+			modelDiscovery: discoverySnapshot.modelDiscovery
+				?? getModelDiscoveryForSnapshot(discoverySnapshot),
+		};
+
+		if (discoveryRequest.modelDiscovery?.type === "none") {
+			if (mode === "auto") {
+				hasAutoDiscoveredDefaultModels = true;
+			}
+			if (mode === "manual") {
+				setAiModelDiscoveryResult({
+					ok: false,
+					providerId: discoveryRequest.providerId,
+					baseURL: redactAiConnectionBaseURL(discoveryRequest.baseURL),
+					apiFormat: getAiConnectionApiFormat(
+						discoveryRequest.providerId,
+						discoveryRequest.modelId,
+						discoveryRequest.apiFormat,
+					),
+					models: [],
+					errorKind: "unsupported-capability",
+				});
+				syncMarkupPreservingDialogScroll();
+			}
+			return;
+		}
+
+		if (mode === "auto") {
+			hasAutoDiscoveredDefaultModels = true;
+		}
+		isDiscoveringAiModels = true;
+		setIsDiscoveringAiModels(true);
+		syncMarkupPreservingDialogScroll();
+
+		void aiModelDiscoverer(discoveryRequest)
+			.then((result) => {
+				setAiModelDiscoveryResult(result);
+				if (!result.ok) {
+					return;
+				}
+
+				const previousModelCount = modelItems.length;
+				let updatedModelMetadata = false;
+				result.models.forEach((model) => {
+					if (model.id && isModelManagementForm && !modelItems.includes(model.id)) {
+						modelItems.push(model.id);
+					}
+					if (model.id) {
+						updatedModelMetadata = true;
+						ensureModelMetadata(model.id, {
+							displayName: model.displayName,
+							enabled: isModelManagementForm || modelItems.includes(model.id),
+							source: "remote",
+							contextWindowTokens: model.contextWindowTokens,
+							maxOutputTokens: model.maxOutputTokens,
+							supportsToolCalls: model.supportsToolCalls,
+							supportsVision: model.supportsVision,
+							lastSeenAt: result.lastSeenAt,
+						});
+					}
+				});
+
+				if (!modelInput.value.trim()) {
+					modelInput.value = modelItems[0] ?? "";
+				}
+
+				if (updatedModelMetadata || modelItems.length !== previousModelCount) {
+					updateFormDraft();
+				}
+			})
+			.catch(() => {
+				const failedResult: AiModelDiscoveryResult = {
+					ok: false,
+					providerId: discoveryRequest.providerId,
+					baseURL: redactAiConnectionBaseURL(discoveryRequest.baseURL),
+					apiFormat: getAiConnectionApiFormat(
+						discoveryRequest.providerId,
+						discoveryRequest.modelId,
+						discoveryRequest.apiFormat,
+					),
+					endpointPath: formatSafeAiModelDiscoveryEndpointPath(discoveryRequest.modelDiscovery),
+					models: [],
+					errorKind: "provider-unavailable",
+				};
+				setAiModelDiscoveryResult(failedResult);
+			})
+			.finally(() => {
+				isDiscoveringAiModels = false;
+				setIsDiscoveringAiModels(false);
+				syncMarkupPreservingDialogScroll();
+			});
 	};
 
 	openFormActions.forEach((action) => {
@@ -546,6 +707,7 @@ export function mountAiSettingsPanelInteractions({
 			);
 
 			if (nextProvider && nextProvider.id !== aiSettingsFormDraft.providerId) {
+				resetModelDiscoveryForConnectionChange();
 				const currentServiceName = serviceNameInput?.value.trim() ?? "";
 				const previousServiceName =
 					previousProvider?.displayName ?? aiSettingsFormDraft.providerId;
@@ -588,6 +750,7 @@ export function mountAiSettingsPanelInteractions({
 			}
 
 			const nextPreset = getAiServicePreset(servicePresetInput.value);
+			resetModelDiscoveryForConnectionChange();
 			const previousPreset = aiSettingsFormDraft.servicePresetId
 				? getAiServicePreset(aiSettingsFormDraft.servicePresetId)
 				: null;
@@ -638,10 +801,27 @@ export function mountAiSettingsPanelInteractions({
 
 			updateFormDraft();
 		});
+		defaultModelSelect?.addEventListener("change", () => {
+			const changed = selectDefaultModel(
+				defaultModelSelect.value,
+				getSelectedDefaultModelSource(),
+			);
+
+			if (changed) {
+				syncMarkupPreservingDialogScroll();
+			}
+		});
+		["focus", "pointerdown"].forEach((eventName) => {
+			defaultModelSelect?.addEventListener(eventName, () => {
+				triggerModelDiscovery("auto");
+			});
+		});
 		baseUrlInput?.addEventListener("input", () => {
+			resetModelDiscoveryForConnectionChange();
 			updateFormDraft();
 		});
 		apiFormatSelect?.addEventListener("change", () => {
+			resetModelDiscoveryForConnectionChange();
 			updateFormDraft();
 			syncMarkup();
 		});
@@ -673,104 +853,39 @@ export function mountAiSettingsPanelInteractions({
 		});
 
 		discoverModelsAction?.addEventListener("click", () => {
-			if (isDiscoveringAiModels) {
+			triggerModelDiscovery("manual");
+		});
+
+		addManualDefaultModelAction?.addEventListener("click", () => {
+			const changed = selectDefaultModel(
+				manualDefaultModelInput?.value ?? "",
+				"manual",
+			);
+
+			if (!changed) {
 				return;
 			}
 
-			const discoverySnapshot = readAiSettingsFormDraft({
-				serviceNameInput,
-				providerSelect,
-				modelInput,
-				modelItems,
-				modelMetadata,
-				servicePresetInput,
-				apiFormatSelect,
-				baseUrlInput,
-			});
-			const discoveryRequest = {
-				...discoverySnapshot,
-				modelDiscovery: discoverySnapshot.modelDiscovery
-					?? getModelDiscoveryForSnapshot(discoverySnapshot),
-			};
-
-			if (discoveryRequest.modelDiscovery?.type === "none") {
-				setAiModelDiscoveryResult({
-					ok: false,
-					providerId: discoveryRequest.providerId,
-					baseURL: redactAiConnectionBaseURL(discoveryRequest.baseURL),
-					apiFormat: getAiConnectionApiFormat(
-						discoveryRequest.providerId,
-						discoveryRequest.modelId,
-						discoveryRequest.apiFormat,
-					),
-					models: [],
-					errorKind: "unsupported-capability",
-				});
-				syncMarkupPreservingDialogScroll();
-				return;
+			if (manualDefaultModelInput) {
+				manualDefaultModelInput.value = "";
 			}
-
-			isDiscoveringAiModels = true;
-			setIsDiscoveringAiModels(true);
 			syncMarkupPreservingDialogScroll();
+		});
 
-			void aiModelDiscoverer(discoveryRequest)
-				.then((result) => {
-					setAiModelDiscoveryResult(result);
-					if (!result.ok) {
-						return;
-					}
+		manualDefaultModelInput?.addEventListener("keydown", (event) => {
+			if (event.key !== "Enter") {
+				return;
+			}
 
-					const previousModelCount = modelItems.length;
-					let updatedModelMetadata = false;
-					result.models.forEach((model) => {
-						if (model.id && !modelItems.includes(model.id)) {
-							modelItems.push(model.id);
-						}
-						if (model.id) {
-							updatedModelMetadata = true;
-							ensureModelMetadata(model.id, {
-								displayName: model.displayName,
-								enabled: true,
-								source: "remote",
-								contextWindowTokens: model.contextWindowTokens,
-								maxOutputTokens: model.maxOutputTokens,
-								supportsToolCalls: model.supportsToolCalls,
-								supportsVision: model.supportsVision,
-								lastSeenAt: result.lastSeenAt,
-							});
-						}
-					});
+			event.preventDefault();
+			const changed = selectDefaultModel(manualDefaultModelInput.value, "manual");
 
-					if (!modelInput.value.trim()) {
-						modelInput.value = modelItems[0] ?? "";
-					}
+			if (!changed) {
+				return;
+			}
 
-					if (updatedModelMetadata || modelItems.length !== previousModelCount) {
-						updateFormDraft();
-					}
-				})
-				.catch(() => {
-					const failedResult: AiModelDiscoveryResult = {
-						ok: false,
-						providerId: discoveryRequest.providerId,
-						baseURL: redactAiConnectionBaseURL(discoveryRequest.baseURL),
-						apiFormat: getAiConnectionApiFormat(
-							discoveryRequest.providerId,
-							discoveryRequest.modelId,
-							discoveryRequest.apiFormat,
-						),
-						endpointPath: formatSafeAiModelDiscoveryEndpointPath(discoveryRequest.modelDiscovery),
-						models: [],
-						errorKind: "provider-unavailable",
-					};
-					setAiModelDiscoveryResult(failedResult);
-				})
-				.finally(() => {
-					isDiscoveringAiModels = false;
-					setIsDiscoveringAiModels(false);
-					syncMarkupPreservingDialogScroll();
-				});
+			manualDefaultModelInput.value = "";
+			syncMarkupPreservingDialogScroll();
 		});
 
 		addModelToDraftAction?.addEventListener("click", () => {

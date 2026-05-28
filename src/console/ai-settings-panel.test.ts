@@ -330,7 +330,7 @@ describe("ai-settings-panel", () => {
 		expect(root.querySelector('[data-ai-setting="apiFormat"]')).toBeNull();
 	});
 
-	it("creates one AI connection with multiple models from the first dialog", async () => {
+	it("creates one AI connection with a manually entered default model from the first dialog", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
 		const aiSettingsStore = createMemoryAiSettingsStore();
@@ -349,45 +349,26 @@ describe("ai-settings-panel", () => {
 		const baseUrlInput = root.querySelector<HTMLInputElement>(
 			'[data-ai-setting="baseURL"]',
 		);
-		const modelListInput = root.querySelector<HTMLTextAreaElement>(
-			"[data-ai-model-list-input]",
+		const manualModelInput = root.querySelector<HTMLInputElement>(
+			"[data-ai-default-model-manual-input]",
 		);
-		const addModelAction = root.querySelector<HTMLButtonElement>(
-			"[data-ai-model-list-add]",
+		const addManualModelAction = root.querySelector<HTMLButtonElement>(
+			"[data-ai-default-model-manual-add]",
 		);
 		const saveConfigAction = root.querySelector<HTMLButtonElement>(
 			"[data-ai-configuration-save]",
 		);
 
-		if (!serviceNameInput || !baseUrlInput || !modelListInput || !addModelAction || !saveConfigAction) {
-			throw new Error("Expected multi-model connection controls to mount");
+		if (!serviceNameInput || !baseUrlInput || !manualModelInput || !addManualModelAction || !saveConfigAction) {
+			throw new Error("Expected default model connection controls to mount");
 		}
 
 		serviceNameInput.value = "ICU";
 		serviceNameInput.dispatchEvent(new Event("input", { bubbles: true }));
 		baseUrlInput.value = "https://rehdasu.cn/v1";
 		baseUrlInput.dispatchEvent(new Event("input", { bubbles: true }));
-		modelListInput.value = "gpt-5.4\ngpt-5.5, deepseek-v4-flash";
-		addModelAction.click();
-
-		expect(
-			Array.from(root.querySelectorAll("[data-ai-model-list-item]")).map((item) =>
-				item.getAttribute("data-ai-model-list-item"),
-			),
-		).toEqual([
-			"gpt-4o-mini",
-			"gpt-5.4",
-			"gpt-5.5",
-			"deepseek-v4-flash",
-		]);
-
-		const defaultAction = Array.from(
-			root.querySelectorAll<HTMLButtonElement>("[data-ai-model-list-default]"),
-		).find((action) => action.dataset.aiModelListDefault === "gpt-5.5");
-		if (!defaultAction) {
-			throw new Error("Expected gpt-5.5 default action to mount");
-		}
-		defaultAction.click();
+		manualModelInput.value = "gpt-5.5";
+		addManualModelAction.click();
 
 		const rerenderedSaveConfigAction = root.querySelector<HTMLButtonElement>(
 			"[data-ai-configuration-save]",
@@ -414,13 +395,11 @@ describe("ai-settings-panel", () => {
 				modelIds: [
 					"gpt-5.5",
 					"gpt-4o-mini",
-					"gpt-5.4",
-					"deepseek-v4-flash",
 				],
 			},
 		]);
 		expect(root.querySelectorAll("[data-ai-configuration-card]")).toHaveLength(1);
-		expect(root.textContent).toContain("4 个模型");
+		expect(root.textContent).toContain("2 个模型");
 	});
 
 	it("renders AI settings with mainstream OpenAI defaults", () => {
@@ -500,15 +479,15 @@ describe("ai-settings-panel", () => {
 		const modelInput = root.querySelector<HTMLInputElement>(
 			'[data-ai-setting="modelId"]',
 		);
-		const modelOptions = root.querySelector<HTMLDataListElement>(
-			"datalist[id^='console-ai-model-options-']",
+		const defaultModelSelect = root.querySelector<HTMLSelectElement>(
+			"[data-ai-default-model-select]",
 		);
 
 		const apiFormatSelect = root.querySelector<HTMLSelectElement>(
 			'[data-ai-setting="apiFormat"]',
 		);
 
-		if (!providerSelect || !modelInput || !modelOptions || !apiFormatSelect) {
+		if (!providerSelect || !modelInput || !defaultModelSelect || !apiFormatSelect) {
 			throw new Error("Expected OpenAI-compatible AI controls to mount");
 		}
 
@@ -521,8 +500,8 @@ describe("ai-settings-panel", () => {
 		]);
 		expect(apiFormatSelect.disabled).toBe(false);
 		expect(root.querySelector("[data-ai-base-url-field]")).not.toBeNull();
-		expect(modelOptions.innerHTML).toContain("gpt-4o-mini");
-		expect(modelOptions.innerHTML).toContain("gpt-4.1-mini");
+		expect(getAiModelOptionValues(root)).toContain("gpt-4o-mini");
+		expect(getAiModelOptionValues(root)).toContain("gpt-4.1-mini");
 		expect(root.textContent).toContain("自定义 OpenAI 兼容服务 推荐模型");
 		expect(
 			root.querySelector("[data-ai-settings-advanced-section]")?.textContent,
@@ -631,6 +610,107 @@ describe("ai-settings-panel", () => {
 		).toContain("POST /models/{model}:generateContent");
 		expect(root.textContent).not.toContain("结构化动作建议");
 		expect(root.textContent).toContain("GOOGLE_GENERATIVE_AI_API_KEY / GEMINI_API_KEY");
+	});
+
+	it("discovers remote models when opening the default model selector", async () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		const calls: unknown[] = [];
+		const aiSettingsStore = createMemoryAiSettingsStore();
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+			aiSettingsStore,
+			aiModelDiscoverer(input) {
+				calls.push(input);
+				return Promise.resolve({
+					ok: true,
+					providerId: input.providerId,
+					baseURL: input.baseURL,
+					apiFormat: "openai-responses",
+					endpointPath: "GET /models",
+					models: [
+						{ id: "remote-alpha", displayName: "Remote Alpha", source: "remote" },
+					],
+					lastSeenAt: "2026-05-28T00:00:00.000Z",
+				});
+			},
+		});
+
+		openAiPanel(root);
+		openAiSettingsFormForPreset(root, "custom-openai-compatible");
+
+		root.querySelector<HTMLSelectElement>("[data-ai-default-model-select]")
+			?.dispatchEvent(new Event("focus"));
+
+		await vi.waitFor(() => {
+			expect(getAiModelOptionValues(root)).toContain("remote-alpha");
+		});
+
+		root.querySelector<HTMLSelectElement>("[data-ai-default-model-select]")
+			?.dispatchEvent(new Event("focus"));
+		expect(calls).toHaveLength(1);
+
+		const defaultModelSelect = root.querySelector<HTMLSelectElement>(
+			"[data-ai-default-model-select]",
+		);
+		if (!defaultModelSelect) {
+			throw new Error("Expected default model selector to mount");
+		}
+		defaultModelSelect.value = "remote-alpha";
+		defaultModelSelect.dispatchEvent(new Event("change", { bubbles: true }));
+		root.querySelector<HTMLButtonElement>("[data-ai-configuration-save]")?.click();
+
+		await vi.waitFor(() =>
+			expect(withoutSnapshotModelMetadata(aiSettingsStore.getSnapshot())).toEqual({
+				providerId: "openai-compatible",
+				servicePresetId: "custom-openai-compatible",
+				modelId: "remote-alpha",
+				apiFormat: "openai-responses",
+			}),
+		);
+		expect(withoutCredentialRefs(calls)).toEqual([
+			expect.objectContaining({
+				providerId: "openai-compatible",
+				servicePresetId: "custom-openai-compatible",
+				modelId: "gpt-4o-mini",
+				apiFormat: "openai-responses",
+				modelDiscovery: { type: "openai-models" },
+			}),
+		]);
+	});
+
+	it("keeps default model selection manual for services without discovery", () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		const calls: unknown[] = [];
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+			aiModelDiscoverer(input) {
+				calls.push(input);
+				return Promise.resolve({
+					ok: true,
+					providerId: input.providerId,
+					apiFormat: "anthropic-messages",
+					models: [],
+				});
+			},
+		});
+
+		openAiPanel(root);
+		openAiSettingsFormForPreset(root, "anthropic");
+		root.querySelector<HTMLSelectElement>("[data-ai-default-model-select]")
+			?.dispatchEvent(new Event("focus"));
+
+		expect(calls).toEqual([]);
+		expect(getAiModelOptionValues(root)).toEqual([
+			"claude-sonnet-4-5",
+			"claude-haiku-4-5",
+		]);
+		expect(root.textContent).toContain("Anthropic models are managed manually for now.");
 	});
 
 	it("keeps custom Anthropic API addresses editable and can restore the default", async () => {

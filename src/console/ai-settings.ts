@@ -620,6 +620,197 @@ function shouldRenderApiAddressField({
 		|| hasCustomApiBaseURL(aiSettings.baseURL, defaultBaseURL);
 }
 
+type AiDefaultModelOptionSource = "enabled" | "remote" | "recommended" | "manual";
+
+type AiDefaultModelOption = {
+	id: string;
+	displayName?: string;
+	source: AiDefaultModelOptionSource;
+};
+
+function addDefaultModelOption(
+	options: AiDefaultModelOption[],
+	seenModelIds: Set<string>,
+	option: AiDefaultModelOption,
+): void {
+	const modelId = option.id.trim();
+
+	if (!modelId || seenModelIds.has(modelId)) {
+		return;
+	}
+
+	seenModelIds.add(modelId);
+	options.push({ ...option, id: modelId });
+}
+
+function collectDefaultModelOptions({
+	aiSettings,
+	aiModelOptions,
+	aiModelDiscoveryResult,
+}: {
+	aiSettings: ConsoleAiSettingsFormDraft;
+	aiModelOptions: readonly string[];
+	aiModelDiscoveryResult: AiModelDiscoveryResult | null;
+}): Record<AiDefaultModelOptionSource, AiDefaultModelOption[]> {
+	const seenModelIds = new Set<string>();
+	const options: Record<AiDefaultModelOptionSource, AiDefaultModelOption[]> = {
+		enabled: [],
+		remote: [],
+		recommended: [],
+		manual: [],
+	};
+	const enabledModelIds = aiSettings.modelIds.length > 0
+		? aiSettings.modelIds
+		: [aiSettings.modelId];
+
+	enabledModelIds.forEach((modelId) => {
+		const model = getAiConnectionModelMetadata(aiSettings.models, modelId);
+		addDefaultModelOption(options.enabled, seenModelIds, {
+			id: modelId,
+			displayName: model?.displayName,
+			source: "enabled",
+		});
+	});
+
+	if (aiModelDiscoveryResult?.ok) {
+		aiModelDiscoveryResult.models.forEach((model) => {
+			addDefaultModelOption(options.remote, seenModelIds, {
+				id: model.id,
+				displayName: model.displayName,
+				source: "remote",
+			});
+		});
+	}
+
+	aiModelOptions.forEach((modelId) => {
+		addDefaultModelOption(options.recommended, seenModelIds, {
+			id: modelId,
+			source: "recommended",
+		});
+	});
+
+	aiSettings.models
+		.filter((model) => model.source === "manual")
+		.forEach((model) => {
+			addDefaultModelOption(options.manual, seenModelIds, {
+				id: model.id,
+				displayName: model.displayName,
+				source: "manual",
+			});
+		});
+
+	if (!seenModelIds.has(aiSettings.modelId)) {
+		addDefaultModelOption(options.enabled, seenModelIds, {
+			id: aiSettings.modelId,
+			source: "enabled",
+		});
+	}
+
+	return options;
+}
+
+function renderDefaultModelOptGroup(
+	label: string,
+	options: readonly AiDefaultModelOption[],
+	currentModelId: string,
+): string {
+	if (!options.length) {
+		return "";
+	}
+
+	return `
+		<optgroup label="${escapeHtml(label)}">
+			${options.map((option) => {
+				const escapedModelId = escapeHtml(option.id);
+				const displayName = option.displayName
+					? `${option.displayName} (${option.id})`
+					: option.id;
+				return `
+					<option value="${escapedModelId}" data-ai-model-source="${escapeHtml(option.source)}" ${option.id === currentModelId ? "selected" : ""}>${escapeHtml(displayName)}</option>
+				`;
+			}).join("")}
+		</optgroup>
+	`;
+}
+
+function renderAiDefaultModelSelector({
+	aiSettings,
+	modelDiscovery,
+	aiModelOptions,
+	aiModelDiscoveryResult,
+	isDiscoveringAiModels,
+	modelHintCopy,
+}: {
+	aiSettings: ConsoleAiSettingsFormDraft;
+	modelDiscovery: ConsoleAiSettingsFormDraft["modelDiscovery"];
+	aiModelOptions: readonly string[];
+	aiModelDiscoveryResult: AiModelDiscoveryResult | null;
+	isDiscoveringAiModels: boolean;
+	modelHintCopy: string;
+}): string {
+	const escapedCurrentModelId = escapeHtml(aiSettings.modelId);
+	const modelOptions = collectDefaultModelOptions({
+		aiSettings,
+		aiModelOptions,
+		aiModelDiscoveryResult,
+	});
+	const discoveredModels = aiModelDiscoveryResult?.ok
+		? aiModelDiscoveryResult.models
+		: [];
+	const discoveryUnsupported = modelDiscovery?.type === "none";
+	const discoveryEndpointPath = aiModelDiscoveryResult
+		? aiModelDiscoveryResult.endpointPath
+		: formatSafeAiModelDiscoveryEndpointPath(modelDiscovery);
+	const discoverySummary = aiModelDiscoveryResult
+		? aiModelDiscoveryResult.ok
+			? `已发现 ${discoveredModels.length} 个远端模型。`
+			: "模型刷新失败，仍可选择推荐模型或手动输入。"
+		: discoveryUnsupported
+			? (modelDiscovery.reason ?? "当前服务暂不支持自动刷新模型。")
+			: "打开选择器时会尝试刷新远端模型，也可以手动刷新。";
+	const optionMarkup = [
+		renderDefaultModelOptGroup("当前连接模型", modelOptions.enabled, aiSettings.modelId),
+		renderDefaultModelOptGroup("远端发现", modelOptions.remote, aiSettings.modelId),
+		renderDefaultModelOptGroup("推荐模型", modelOptions.recommended, aiSettings.modelId),
+		renderDefaultModelOptGroup("手动模型", modelOptions.manual, aiSettings.modelId),
+	].join("");
+
+	return `
+		<div class="pet-ai-config-form-row pet-ai-config-form-row--default-model">
+			<span class="pet-ai-config-form-row__label">默认模型 *</span>
+			<div class="pet-ai-config-form-row__control pet-ai-config-default-model">
+				<input id="console-ai-model" data-ai-setting="modelId" data-ai-credential-ref="${escapeHtml(aiSettings.credentialRef ?? "")}" type="hidden" value="${escapedCurrentModelId}" />
+				<div class="pet-ai-config-default-model__selector">
+					<select id="console-ai-default-model" class="pet-console-select" data-ai-default-model-select aria-label="默认模型">
+						${optionMarkup}
+					</select>
+					<button class="pet-console-button pet-console-button--ghost" type="button" data-ai-model-discovery-refresh ${isDiscoveringAiModels || discoveryUnsupported ? "disabled" : ""}>${isDiscoveringAiModels ? "刷新中…" : discoveryUnsupported ? "手动输入" : "刷新模型"}</button>
+				</div>
+				<small>${escapeHtml(discoverySummary)}</small>
+				${
+					discoveryEndpointPath || aiModelDiscoveryResult?.errorKind
+						? `
+							<details class="pet-ai-config-discovery__diagnostic">
+								<summary>刷新诊断</summary>
+								${discoveryEndpointPath ? `<small>Endpoint：${escapeHtml(discoveryEndpointPath)}</small>` : ""}
+								${aiModelDiscoveryResult?.errorKind ? `<small>Error kind：${escapeHtml(aiModelDiscoveryResult.errorKind)}</small>` : ""}
+							</details>
+						`
+						: ""
+				}
+				<small>${escapeHtml(modelHintCopy)}</small>
+				<details class="pet-ai-config-manual-models" data-ai-default-model-manual>
+					<summary>手动输入模型 ID</summary>
+					<div class="pet-ai-config-model-entry">
+						<input class="pet-console-text-input" data-ai-default-model-manual-input type="text" placeholder="例如：gpt-4o-mini" />
+						<button class="pet-console-button pet-console-button--ghost" type="button" data-ai-default-model-manual-add>使用</button>
+					</div>
+				</details>
+			</div>
+		</div>
+	`.trim();
+}
+
 function renderAiSettingsModelEditor({
 	aiSettings,
 	modelDiscovery,
@@ -855,7 +1046,6 @@ function renderAiSettingsFormDialog({
 	);
 	const servicePreset = getServicePresetForSettings(aiSettings);
 	const modelDiscovery = aiSettings.modelDiscovery ?? servicePreset.modelDiscovery;
-	const escapedModelId = escapeHtml(aiSettings.modelId);
 	const escapedServiceName = escapeHtml(
 		getAiServiceName(aiSettings.providerId, aiSettings.servicePresetId, aiSettings.serviceName),
 	);
@@ -948,6 +1138,14 @@ function renderAiSettingsFormDialog({
 		aiModelDiscoveryResult,
 		isDiscoveringAiModels,
 		modelOptionsListId,
+		modelHintCopy,
+	});
+	const defaultModelSelector = renderAiDefaultModelSelector({
+		aiSettings,
+		modelDiscovery,
+		aiModelOptions,
+		aiModelDiscoveryResult,
+		isDiscoveringAiModels,
 		modelHintCopy,
 	});
 
@@ -1078,35 +1276,7 @@ function renderAiSettingsFormDialog({
 									`
 									: ""
 							}
-							${modelEditor}
-							<div class="pet-ai-config-model-box">
-								<div class="pet-ai-config-model-box__header">
-									<strong>${escapedModelId}</strong>
-									<span>当前默认</span>
-								</div>
-								<div class="pet-ai-config-model-grid">
-									<label class="pet-ai-config-mini-field">
-										<span>模型分类</span>
-										<select class="pet-console-select" data-ai-model-kind disabled>
-											<option>文本</option>
-										</select>
-									</label>
-									<label class="pet-ai-config-mini-field">
-										<span>上下文窗口大小</span>
-										<input class="pet-console-text-input" data-ai-context-window type="number" value="200000" min="1" step="1000" disabled />
-									</label>
-									<label class="pet-ai-config-mini-field">
-										<span>最大输出 Tokens</span>
-										<input class="pet-console-text-input" data-ai-output-tokens type="number" value="32000" min="1" step="100" disabled />
-									</label>
-									<label class="pet-ai-config-mini-field">
-										<span>推理模式</span>
-										<select class="pet-console-select" data-ai-reasoning-mode disabled>
-											<option>API 默认</option>
-										</select>
-									</label>
-								</div>
-							</div>
+							${defaultModelSelector}
 						</div>
 					</section>
 					<details class="pet-ai-config-form-section pet-ai-config-form-section--advanced" data-ai-settings-advanced-section>

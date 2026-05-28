@@ -918,6 +918,26 @@
   align-items: start;
 }
 
+.pet-ai-config-form-row--default-model {
+  align-items: start;
+}
+
+.pet-ai-config-default-model {
+  min-width: 0;
+}
+
+.pet-ai-config-default-model__selector {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+  min-width: 0;
+}
+
+.pet-ai-config-default-model__selector .pet-console-select {
+  min-width: 0;
+}
+
 .pet-ai-config-model-entry {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;

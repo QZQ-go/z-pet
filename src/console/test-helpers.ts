@@ -300,6 +300,15 @@ export function openRestPhoneActionEditorPicker(
 }
 
 export function getAiModelOptionValues(root: HTMLElement): string[] {
+	const defaultModelSelect = root.querySelector<HTMLSelectElement>(
+		"[data-ai-default-model-select]",
+	);
+
+	if (defaultModelSelect) {
+		return Array.from(defaultModelSelect.querySelectorAll<HTMLOptionElement>("option"))
+			.map((option) => option.value);
+	}
+
 	const modelOptions = root.querySelector<HTMLDataListElement>(
 		"datalist[id^='console-ai-model-options-']",
 	);
