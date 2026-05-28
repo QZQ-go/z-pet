@@ -17,10 +17,6 @@ import {
 } from "../ai/ai-service-preset-catalog";
 import { resolveAiModelRoute } from "../ai/ai-model-routing";
 import type { AiApiFormat, AiModelRoute } from "../ai/ai-model-routing";
-import {
-	AI_PET_ACTION_TOOL_CALLS_ENABLED,
-	isAiPetActionToolCallRuntimeEnabled,
-} from "../ai/ai-pet-action-tool-call-policy";
 import type {
 	AiConnectionModel,
 	AiConnectionModelSource,
@@ -104,7 +100,6 @@ function formatAiConnectionDiagnosticAdvice(
 
 function createRedactedAiConnectionDiagnosticCopy(
 	diagnostic: AiConnectionDiagnostic,
-	route: Pick<AiModelRoute, "toolCalls">,
 ): string {
 	return JSON.stringify(
 		{
@@ -120,7 +115,6 @@ function createRedactedAiConnectionDiagnosticCopy(
 			errorKind: diagnostic.errorKind ?? null,
 			petCapabilities: {
 				basicEmotionFeedback: true,
-				structuredActionSuggestions: route.toolCalls,
 			},
 		},
 		null,
@@ -154,29 +148,22 @@ function renderAiConnectionDiagnostic(
 	}
 
 	const redactedBaseURL = redactAiConnectionBaseURL(diagnostic.baseURL);
-	const route = resolveAiModelRoute(
-		diagnostic.providerId,
-		diagnostic.modelId,
-		diagnostic.apiFormat,
-	);
 	const rows = [
 		["Provider", diagnostic.providerId],
 		["Model", diagnostic.modelId],
 		["兼容模式", formatAiApiFormatLabel(diagnostic.apiFormat)],
 		["Endpoint", formatAiConnectionEndpointPath(diagnostic.endpointKind)],
-		["桌宠能力", formatAiActionToolCapability(route)],
 		["Credential", diagnostic.credentialSource],
 		...(redactedBaseURL ? [["API 地址", redactedBaseURL]] : []),
 		...(diagnostic.statusCode ? [["HTTP", String(diagnostic.statusCode)]] : []),
 	];
-	const unavailableNotice = getAiActionToolUnavailableNotice(route);
-	const diagnosticCopy = createRedactedAiConnectionDiagnosticCopy(diagnostic, route);
+	const diagnosticCopy = createRedactedAiConnectionDiagnosticCopy(diagnostic);
 
 	return `
 		<div class="pet-console-section__summary" data-ai-connection-diagnostic>
 			<p><strong>${escapeHtml(formatAiConnectionDiagnosticTitle(diagnostic))}</strong></p>
 			<p>${escapeHtml(formatAiConnectionDiagnosticAdvice(diagnostic))}</p>
-			<p>${escapeHtml(formatAiBasicEmotionFeedbackCapability())} · ${escapeHtml(formatAiActionToolCapability(route))}</p>
+			<p>${escapeHtml(formatAiBasicEmotionFeedbackCapability())}</p>
 			<details class="pet-ai-diagnostic-details">
 				<summary>诊断详情</summary>
 				<div class="pet-console-summary-grid">
@@ -196,11 +183,6 @@ function renderAiConnectionDiagnostic(
 					<pre>${escapeHtml(diagnosticCopy)}</pre>
 				</div>
 			</details>
-			${
-				unavailableNotice
-					? `<p class="pet-ai-action-capability-note" data-ai-action-capability-warning>${escapeHtml(unavailableNotice)}</p>`
-					: ""
-			}
 		</div>
 	`.trim();
 }
@@ -219,34 +201,8 @@ function getAiSettingsModelRoute(
 	});
 }
 
-function formatAiActionToolCapability(route: Pick<AiModelRoute, "toolCalls">): string {
-	return isAiPetActionToolCallRuntimeEnabled(route)
-		? "支持结构化动作建议"
-		: "不支持结构化动作建议";
-}
-
 function formatAiBasicEmotionFeedbackCapability(): string {
 	return "基础表情反馈可用";
-}
-
-function getAiActionToolCapabilityHint(route: Pick<AiModelRoute, "toolCalls">): string {
-	if (!route.toolCalls) {
-		return "当前连接不支持结构化动作建议；聊天仍可通过 emoji 触发表情反馈。";
-	}
-
-	return AI_PET_ACTION_TOOL_CALLS_ENABLED
-		? "当前连接可以让 AI 通过结构化通道建议桌宠动作。"
-		: "当前路线支持结构化动作建议，但产品运行时暂未启用；聊天仍可通过 emoji 触发表情反馈。";
-}
-
-function getAiActionToolUnavailableNotice(route: Pick<AiModelRoute, "toolCalls">): string {
-	if (!route.toolCalls) {
-		return "当前连接不支持结构化动作建议；聊天仍可通过 emoji 触发表情反馈。";
-	}
-
-	return AI_PET_ACTION_TOOL_CALLS_ENABLED
-		? ""
-		: "当前路线支持结构化动作建议，但产品运行时暂未启用；聊天仍可通过 emoji 触发表情反馈。";
 }
 
 function formatAiApiFormatLabel(apiFormat: AiApiFormat | undefined): string {
@@ -290,21 +246,8 @@ function formatAiConnectionModelSource(source: AiConnectionModelSource): string 
 
 function formatAiConnectionModelCapabilityTags(
 	model: AiConnectionModel | null,
-	route: Pick<AiModelRoute, "toolCalls">,
 ): string[] {
 	const tags = ["文本", "基础表情"];
-
-	if (route.toolCalls) {
-		tags.push(AI_PET_ACTION_TOOL_CALLS_ENABLED ? "结构化动作已启用" : "结构化动作暂未启用");
-	} else {
-		tags.push("无结构化动作");
-	}
-
-	if (model?.supportsToolCalls === true) {
-		tags.push("工具");
-	} else if (model?.supportsToolCalls === false) {
-		tags.push("未标工具");
-	}
 
 	if (model?.supportsVision === true) {
 		tags.push("视觉");
@@ -323,11 +266,10 @@ function formatAiConnectionModelCapabilityTags(
 
 function renderAiConnectionModelBadges(
 	model: AiConnectionModel | null,
-	route: Pick<AiModelRoute, "toolCalls">,
 ): string {
 	const badges = [
 		model ? formatAiConnectionModelSource(model.source) : "旧配置",
-		...formatAiConnectionModelCapabilityTags(model, route),
+		...formatAiConnectionModelCapabilityTags(model),
 		...(model?.lastSeenAt ? [`发现 ${model.lastSeenAt}`] : []),
 	];
 
@@ -430,7 +372,6 @@ function renderAiConfigurationCard({
 	const escapedGroupKey = escapeHtml(group.key);
 	const escapedServiceName = escapeHtml(group.serviceName);
 	const route = getAiSettingsModelRoute(configuration);
-	const unavailableNotice = getAiActionToolUnavailableNotice(route);
 	const credentialStatus = aiCredentialStore.getCredentialStatus(
 		configuration.credentialRef,
 		configuration.providerId,
@@ -475,51 +416,21 @@ function renderAiConfigurationCard({
 					<span>${escapeHtml(isActive ? "使用中" : "未使用")}</span>
 					<span>${escapeHtml(credentialChip)}</span>
 					<span>${escapeHtml(formatAiBasicEmotionFeedbackCapability())}</span>
-					<span>${escapeHtml(formatAiActionToolCapability(route))}</span>
 					<span>${escapeHtml(`${modelIds.length} 个模型`)}</span>
 				</div>
-				<details class="pet-ai-config-card__diagnostic">
-					<summary>诊断详情</summary>
-					<div class="pet-console-summary-grid">
-						<div class="pet-console-summary-row" data-console-summary-row>
-							<span>Provider</span>
-							<strong>${escapeHtml(configuration.providerId)}</strong>
-						</div>
-						<div class="pet-console-summary-row" data-console-summary-row>
-							<span>兼容模式</span>
-							<strong>${escapeHtml(formatAiApiFormatLabel(route.apiFormat))}</strong>
-						</div>
-						<div class="pet-console-summary-row" data-console-summary-row>
-							<span>Endpoint</span>
-							<strong>${escapeHtml(formatAiConnectionEndpointPath(route.endpointKind))}</strong>
-						</div>
-						<div class="pet-console-summary-row" data-console-summary-row>
-							<span>API 地址</span>
-							<strong>${escapeHtml(baseURLCopy)}</strong>
-						</div>
-						<div class="pet-console-summary-row" data-console-summary-row>
-							<span>Credential</span>
-							<strong>${escapeHtml(credentialLabel)}</strong>
-						</div>
-					</div>
-				</details>
+			</div>
+			<div class="pet-ai-config-card__model">
 				<label class="pet-ai-config-mini-field" for="console-ai-model-${escapedConfigurationId}">
 					<span>默认模型</span>
 					<select id="console-ai-model-${escapedConfigurationId}" class="pet-console-select" data-ai-configuration-model-select="${escapedConfigurationId}" aria-label="${escapedServiceName} 默认模型">
 						${modelOptions}
 					</select>
 				</label>
+				<div class="pet-ai-config-card__credential">
+					<span>凭据状态</span>
+					<strong>${escapeHtml(credentialLabel)}</strong>
+				</div>
 			</div>
-			${
-				unavailableNotice
-					? `
-			<div class="pet-ai-config-card__status" data-ai-configuration-action-warning>
-				<strong>结构化动作建议</strong>
-				<span>${escapeHtml(unavailableNotice)}</span>
-			</div>
-			`
-					: ""
-			}
 			<div class="pet-ai-config-card__actions">
 				<button class="pet-console-button ${activationAction.className}" type="button" ${activationAction.attribute}="${escapedConfigurationId}">${activationAction.label}</button>
 				<button class="pet-console-button pet-console-button--ghost" type="button" data-ai-configuration-edit="${escapedConfigurationId}">编辑连接</button>
@@ -527,6 +438,31 @@ function renderAiConfigurationCard({
 				<button class="pet-console-button pet-console-button--ghost" type="button" data-ai-configuration-delete="${escapedConfigurationId}">删除连接</button>
 				<button class="pet-console-button pet-console-button--ghost" type="button" data-ai-configuration-test="${escapedConfigurationId}" ${isTestingAiConnection ? "disabled" : ""}>${isTestingAiConnection ? "测试中…" : "测试连接"}</button>
 			</div>
+			<details class="pet-ai-config-card__diagnostic">
+				<summary>诊断详情</summary>
+				<div class="pet-console-summary-grid">
+					<div class="pet-console-summary-row" data-console-summary-row>
+						<span>Provider</span>
+						<strong>${escapeHtml(configuration.providerId)}</strong>
+					</div>
+					<div class="pet-console-summary-row" data-console-summary-row>
+						<span>兼容模式</span>
+						<strong>${escapeHtml(formatAiApiFormatLabel(route.apiFormat))}</strong>
+					</div>
+					<div class="pet-console-summary-row" data-console-summary-row>
+						<span>Endpoint</span>
+						<strong>${escapeHtml(formatAiConnectionEndpointPath(route.endpointKind))}</strong>
+					</div>
+					<div class="pet-console-summary-row" data-console-summary-row>
+						<span>API 地址</span>
+						<strong>${escapeHtml(baseURLCopy)}</strong>
+					</div>
+					<div class="pet-console-summary-row" data-console-summary-row>
+						<span>Credential</span>
+						<strong>${escapeHtml(credentialLabel)}</strong>
+					</div>
+				</div>
+			</details>
 		</div>
 	`.trim();
 }
@@ -620,7 +556,6 @@ function renderAiSettingsModelEditor({
 			const escapedModelId = escapeHtml(modelId);
 			const isDefault = modelId === aiSettings.modelId;
 			const model = getAiConnectionModelMetadata(aiSettings.models, modelId);
-			const route = getAiSettingsModelRoute(aiSettings, modelId);
 			const modelApiFormat = model?.apiFormat ?? "";
 			const modelApiFormatOptions = getAiApiFormatOptions(aiSettings.providerId, getServicePresetForSettings(aiSettings));
 			const formatSelectId = `console-ai-model-api-format-${escapedModelId}`;
@@ -630,7 +565,7 @@ function renderAiSettingsModelEditor({
 					<div class="pet-ai-config-model-item__main">
 						<strong>${escapeHtml(model?.displayName ?? modelId)}</strong>
 						<span>${escapedModelId}${isDefault ? " · 默认模型" : ""}</span>
-						${renderAiConnectionModelBadges(model, route)}
+						${renderAiConnectionModelBadges(model)}
 						<details class="pet-ai-config-model-item__advanced">
 							<summary>高级模型设置</summary>
 							<label class="pet-ai-config-mini-field" for="${formatSelectId}">
@@ -864,7 +799,6 @@ function renderAiSettingsFormDialog({
 		`,
 		)
 		.join("");
-	const unavailableNotice = getAiActionToolUnavailableNotice(route);
 	const dialogTitle =
 		aiSettingsFormMode === "edit"
 			? "编辑 AI 连接"
@@ -902,7 +836,7 @@ function renderAiSettingsFormDialog({
 							<div class="pet-ai-config-model-management-summary">
 								<span>${escapeHtml(provider?.displayName ?? aiSettings.providerId)}</span>
 								<span>${escapeHtml(`${aiSettings.modelIds.length || 1} 个模型`)}</span>
-								<span>${escapeHtml(formatAiActionToolCapability(route))}</span>
+								<span>${escapeHtml(formatAiBasicEmotionFeedbackCapability())}</span>
 							</div>
 							<details class="pet-ai-diagnostic-details">
 								<summary>诊断详情</summary>
@@ -1037,12 +971,7 @@ function renderAiSettingsFormDialog({
 								<select id="console-ai-request-format" class="pet-console-select" data-ai-setting="apiFormat" ${apiFormatSelectDisabled ? "disabled" : ""}>
 									${apiFormatOptionsMarkup}
 								</select>
-								<small>${escapeHtml(apiFormatSelectDisabled ? `此服务商只有一个可用兼容模式。${getAiActionToolCapabilityHint(route)}` : `切换后会按该兼容模式更新模型推荐和连接诊断。${getAiActionToolCapabilityHint(route)}`)}</small>
-								${
-									unavailableNotice
-										? `<p class="pet-ai-action-capability-note" data-ai-action-capability-warning>${escapeHtml(unavailableNotice)}</p>`
-										: ""
-								}
+								<small>${escapeHtml(apiFormatSelectDisabled ? "此服务商只有一个可用兼容模式。" : "切换后会按该兼容模式更新模型推荐和连接诊断。")}</small>
 							</span>
 						</label>
 					</section>
@@ -1103,7 +1032,6 @@ export function renderAiSettingsPanel({
 	const credentialLabel =
 		credentialStatus === "configured" ? "已保存本机 key" : "缺少本机 key";
 	const activeRoute = getAiSettingsModelRoute(activeAiSettings);
-	const activeActionUnavailableNotice = getAiActionToolUnavailableNotice(activeRoute);
 	const activeBaseURLCopy =
 		redactAiConnectionBaseURL(activeAiSettings.baseURL) ?? "默认 API 地址";
 	const configurationCards =
@@ -1153,11 +1081,7 @@ export function renderAiSettingsPanel({
 						<strong>${escapeHtml(activeAiSettings.modelId)}</strong>
 					</div>
 					<div>
-						<span>桌宠能力</span>
-						<strong data-ai-tool-call-capability>${escapeHtml(formatAiActionToolCapability(activeRoute))}</strong>
-					</div>
-					<div>
-						<span>基础表情反馈</span>
+						<span>桌宠反馈</span>
 						<strong>${escapeHtml(formatAiBasicEmotionFeedbackCapability())}</strong>
 					</div>
 					<div>
@@ -1182,11 +1106,6 @@ export function renderAiSettingsPanel({
 						</div>
 					</div>
 				</details>
-				${
-					activeActionUnavailableNotice
-						? `<p class="pet-ai-action-capability-note" data-ai-action-capability-warning>${escapeHtml(activeActionUnavailableNotice)}</p>`
-						: ""
-				}
 			</div>
 			<div class="pet-ai-config-list" data-ai-configuration-list>
 				${configurationCards}

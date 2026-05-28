@@ -1590,42 +1590,42 @@ const ACTION_EDITOR_RUNTIME_TRIGGER_TOKENS = [
   {
     token: "ai.action.expression",
     label: "星星眼时播放",
-    hint: "AI tool-call 请求星星眼表情时优先播放这里绑定的动作组。",
+    hint: "AI 请求星星眼表情时优先播放这里绑定的动作组。",
   },
   {
     token: "ai.action.expression-singing",
     label: "唱歌时播放",
-    hint: "AI tool-call 请求唱歌表情时优先播放这里绑定的动作组。",
+    hint: "AI 请求唱歌表情时优先播放这里绑定的动作组。",
   },
   {
     token: "ai.action.expression-crying",
     label: "大哭时播放",
-    hint: "AI tool-call 请求大哭表情时优先播放这里绑定的动作组。",
+    hint: "AI 请求大哭表情时优先播放这里绑定的动作组。",
   },
   {
     token: "ai.action.expression-angry",
     label: "生气时播放",
-    hint: "AI tool-call 请求生气表情时优先播放这里绑定的动作组。",
+    hint: "AI 请求生气表情时优先播放这里绑定的动作组。",
   },
   {
     token: "ai.action.expression-happy",
     label: "开心表情时播放",
-    hint: "AI tool-call 明确请求开心表情时优先播放这里绑定的动作组。",
+    hint: "AI 请求开心表情时优先播放这里绑定的动作组。",
   },
   {
     token: "ai.action.expression-sleepy",
     label: "困倦时播放",
-    hint: "AI tool-call 明确请求困倦表情时优先播放这里绑定的动作组。",
+    hint: "AI 请求困倦表情时优先播放这里绑定的动作组。",
   },
   {
     token: "ai.action.expression-smug",
     label: "得意时播放",
-    hint: "AI tool-call 明确请求得意表情时优先播放这里绑定的动作组。",
+    hint: "AI 请求得意表情时优先播放这里绑定的动作组。",
   },
   {
     token: "ai.action.expression-confused",
     label: "疑惑时播放",
-    hint: "AI tool-call 明确请求疑惑表情时优先播放这里绑定的动作组。",
+    hint: "AI 请求疑惑表情时优先播放这里绑定的动作组。",
   },
   {
     token: "ai.expression.happy",

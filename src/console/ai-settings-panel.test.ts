@@ -429,11 +429,10 @@ describe("ai-settings-panel", () => {
 			root.querySelector("[data-ai-settings-advanced-section]")?.textContent,
 		).toContain("兼容模式");
 		expect(
-			root.querySelector("[data-ai-tool-call-capability]")?.textContent,
-		).toContain("不支持结构化动作建议");
-		expect(
 			root.querySelector("[data-ai-settings-advanced-section]")?.textContent,
-		).toContain("当前路线支持结构化动作建议，但产品运行时暂未启用");
+		).toContain("此服务商只有一个可用兼容模式。");
+		expect(root.textContent).not.toContain("结构化动作建议");
+		expect(root.textContent).not.toContain("产品运行时暂未启用");
 		expect(root.textContent).toContain("推荐模型：gpt-4o-mini / gpt-4.1-mini");
 		expect(root.textContent).toContain("AI 设置只展示本机连接配置");
 		expect(root.textContent).toContain("OPENAI_API_KEY");
@@ -490,9 +489,7 @@ describe("ai-settings-panel", () => {
 		expect(
 			root.querySelector("[data-ai-settings-advanced-section]")?.textContent,
 		).toContain("切换后会按该兼容模式更新模型推荐和连接诊断。");
-		expect(
-			root.querySelector("[data-ai-tool-call-capability]")?.textContent,
-		).toContain("不支持结构化动作建议");
+		expect(root.textContent).not.toContain("结构化动作建议");
 		expect(root.textContent).toContain("OPENAI_COMPATIBLE_API_KEY");
 		expect(root.textContent).not.toContain("OPENCODE_API_KEY");
 		expect(root.textContent).not.toContain("WeCode");
@@ -578,7 +575,8 @@ describe("ai-settings-panel", () => {
 		expect(root.querySelector("[data-ai-base-url-field]")).toBeNull();
 		expect(
 			root.querySelector("[data-ai-settings-advanced-section]")?.textContent,
-		).toContain("当前路线支持结构化动作建议，但产品运行时暂未启用");
+		).toContain("切换后会按该兼容模式更新模型推荐和连接诊断。");
+		expect(root.textContent).not.toContain("结构化动作建议");
 		expect(root.textContent).toContain("GOOGLE_GENERATIVE_AI_API_KEY / GEMINI_API_KEY");
 	});
 
@@ -601,20 +599,15 @@ describe("ai-settings-panel", () => {
 		openAiSettingsForm(root);
 
 		expect(
-			root.querySelector("[data-ai-tool-call-capability]")?.textContent,
-		).toContain("不支持结构化动作建议");
-		expect(
 			root.querySelector("[data-ai-settings-advanced-section]")?.textContent,
-		).toContain("当前连接不支持结构化动作建议；聊天仍可通过 emoji 触发表情反馈。");
+		).toContain("切换后会按该兼容模式更新模型推荐和连接诊断。");
 		expect(
 			root.querySelector("[data-ai-settings-summary]")?.textContent,
 		).toContain("基础表情反馈可用");
-		expect(
-			root.querySelector("[data-ai-settings-advanced-section]")?.textContent,
-		).toContain("当前连接不支持结构化动作建议");
+		expect(root.textContent).not.toContain("结构化动作建议");
 	});
 
-	it("shows capable SDK fallback request formats as runtime-disabled structured actions", () => {
+	it("keeps capable SDK fallback action-route details out of the user-facing settings", () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
 		const aiSettingsStore = createMemoryAiSettingsStore({
@@ -633,14 +626,11 @@ describe("ai-settings-panel", () => {
 		openAiSettingsForm(root);
 
 		expect(
-			root.querySelector("[data-ai-tool-call-capability]")?.textContent,
-		).toContain("不支持结构化动作建议");
-		expect(
 			root.querySelector("[data-ai-settings-advanced-section]")?.textContent,
-		).toContain("当前路线支持结构化动作建议，但产品运行时暂未启用");
-		expect(root.querySelector("[data-ai-action-capability-warning]")?.textContent).toContain(
-			"产品运行时暂未启用",
-		);
+		).toContain("此服务商只有一个可用兼容模式。");
+		expect(root.textContent).toContain("基础表情反馈可用");
+		expect(root.textContent).not.toContain("结构化动作建议");
+		expect(root.querySelector("[data-ai-action-capability-warning]")).toBeNull();
 	});
 
 	it("marks saved text-only AI configurations before activation", () => {
@@ -669,10 +659,8 @@ describe("ai-settings-panel", () => {
 		).find((card) => card.dataset.aiConfigurationCard === textOnlyConfig.id);
 
 		expect(textOnlyCard?.textContent).toContain("基础表情反馈可用");
-		expect(textOnlyCard?.textContent).toContain("不支持结构化动作建议");
-		expect(textOnlyCard?.textContent).toContain(
-			"当前连接不支持结构化动作建议；聊天仍可通过 emoji 触发表情反馈。",
-		);
+		expect(textOnlyCard?.textContent).not.toContain("结构化动作建议");
+		expect(textOnlyCard?.textContent).not.toContain("emoji");
 	});
 
 	it("resets request format to the provider preset default when switching providers", () => {
@@ -1288,7 +1276,10 @@ describe("ai-settings-panel", () => {
 		).toContain("POST /messages");
 		expect(
 			root.querySelector("[data-ai-connection-diagnostic]")?.textContent,
-		).toContain("不支持结构化动作建议");
+		).toContain("基础表情反馈可用");
+		expect(
+			root.querySelector("[data-ai-connection-diagnostic]")?.textContent,
+		).not.toContain("结构化动作建议");
 		expect(
 			root.querySelector("[data-ai-connection-diagnostic]")?.textContent,
 		).toContain("z-pet-local-file");
@@ -1321,9 +1312,9 @@ describe("ai-settings-panel", () => {
 			errorKind: null,
 			petCapabilities: {
 				basicEmotionFeedback: true,
-				structuredActionSuggestions: true,
 			},
 		});
+		expect(copiedDiagnostic.petCapabilities).not.toHaveProperty("structuredActionSuggestions");
 		expect(writeText.mock.calls[0]?.[0]).not.toContain("secret");
 		expect(toastControllerShowMock).toHaveBeenCalledWith({
 			title: "诊断已复制",
@@ -1377,7 +1368,7 @@ describe("ai-settings-panel", () => {
 		const diagnostic = root.querySelector("[data-ai-connection-diagnostic]");
 		expect(diagnostic?.textContent).toContain("请检查 API Key 是否正确，或重新生成后保存。");
 		expect(diagnostic?.textContent).toContain("基础表情反馈可用");
-		expect(diagnostic?.textContent).toContain("支持结构化动作建议");
+		expect(diagnostic?.textContent).not.toContain("结构化动作建议");
 		expect(diagnostic?.textContent).toContain("HTTP");
 		expect(diagnostic?.textContent).toContain("401");
 		expect(root.textContent).not.toContain("secret");
@@ -1547,9 +1538,9 @@ describe("ai-settings-panel", () => {
 
 		expect(modelItem.textContent).toContain("高级模型设置");
 		expect(modelItem.textContent).toContain("文本");
-		expect(modelItem.textContent).toContain("工具");
 		expect(modelItem.textContent).toContain("视觉");
-		expect(modelItem.textContent).toContain("结构化动作暂未启用");
+		expect(modelItem.textContent).toContain("基础表情");
+		expect(modelItem.textContent).not.toContain("结构化动作");
 		expect(apiFormatSelect.closest(".pet-ai-config-model-item__actions")).toBeNull();
 		expect(apiFormatSelect.value).toBe("");
 

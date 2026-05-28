@@ -42,7 +42,7 @@
 
 控制台内短暂、非阻塞的保存、失败和状态反馈应优先使用全局 toast；需要用户停留比较或持续感知的状态，仍应放回对应 section summary、表单字段或详情面板内。
 
-AI 设置页也遵循这条 summary-first 规则：连接列表和当前连接摘要第一层只展示连接名称、服务商、默认模型、API Key 状态、模型数量、基础表情反馈和是否支持结构化动作建议。`providerId`、`apiFormat`、endpoint path、credential source、HTTP status 等技术字段应放进诊断详情或高级兼容设置，不应和普通连接字段平铺在同一主层。
+AI 设置页也遵循这条 summary-first 规则：连接列表和当前连接摘要第一层只展示连接名称、服务商、默认模型、API Key 状态、模型数量和基础表情反馈。provider tool-call / 结构化动作建议属于内部或后续高级能力，不应在普通用户设置层大面积展示；`providerId`、`apiFormat`、endpoint path、credential source、HTTP status 等技术字段应放进诊断详情或高级兼容设置，不应和普通连接字段平铺在同一主层。
 
 AI 设置里的协议选择统一使用“兼容模式”这一用户可理解标签；只有在高级兼容设置或诊断详情中才展示 OpenAI Responses、OpenAI Chat Completions、Anthropic Messages、Gemini GenerateContent、SDK 兼容模式等具体模式。连接测试结果也应先给“连接正常 / 缺少 API Key / 模型不可用”等普通摘要，再通过折叠诊断详情承接排障信息。
 
