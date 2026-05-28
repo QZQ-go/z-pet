@@ -201,10 +201,10 @@ describe("ai-settings-panel", () => {
 
 		servicePresetSelect.value = "anthropic";
 		servicePresetSelect.dispatchEvent(new Event("change", { bubbles: true }));
+		expect(root.querySelector<HTMLInputElement>('[data-ai-setting="baseURL"]')).toBeNull();
 		expect(
-			root.querySelector<HTMLInputElement>('[data-ai-setting="baseURL"]')
-				?.value,
-		).toBe("https://api.anthropic.com/v1");
+			root.querySelector("[data-ai-settings-advanced-section]")?.textContent,
+		).toContain("使用 Anthropic 默认 API 地址：https://api.anthropic.com/v1");
 		modelInput.value = "claude-sonnet-4-5";
 		modelInput.dispatchEvent(new Event("input", { bubbles: true }));
 
@@ -564,7 +564,7 @@ describe("ai-settings-panel", () => {
 		expect(servicePresetSelect?.value).toBe("opencode-go");
 		expect(baseUrlInput?.value).toBe("https://opencode.ai/zen/go/v1");
 		expect(root.textContent).toContain("API 地址");
-		expect(root.textContent).toContain("可粘贴服务商给出的 API 地址，保存时会自动规整为根地址。");
+		expect(root.textContent).toContain("可粘贴服务商给出的 API 地址，保存时会自动规整为根地址；留空会恢复默认地址。");
 		expect(root.textContent).toContain("常规模型走 OpenAI Chat Completions");
 		expect(root.textContent).toContain("个别模型可在高级模型设置中覆盖兼容模式为 Anthropic Messages");
 		expect(root.querySelector('a[href="https://opencode.ai/"]')?.textContent).toContain("查看服务文档");
@@ -625,12 +625,63 @@ describe("ai-settings-panel", () => {
 		).toContain("切换后会按该兼容模式更新模型推荐和连接诊断。");
 		expect(
 			root.querySelector("[data-ai-settings-advanced-section]")?.textContent,
-		).toContain("使用 Google Gemini 默认 API 地址。");
+		).toContain("使用 Google Gemini 内建默认 API 地址。");
 		expect(
 			root.querySelector("[data-ai-settings-advanced-section]")?.textContent,
 		).toContain("POST /models/{model}:generateContent");
 		expect(root.textContent).not.toContain("结构化动作建议");
 		expect(root.textContent).toContain("GOOGLE_GENERATIVE_AI_API_KEY / GEMINI_API_KEY");
+	});
+
+	it("keeps custom Anthropic API addresses editable and can restore the default", async () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		const aiSettingsStore = createMemoryAiSettingsStore({
+			providerId: "anthropic",
+			servicePresetId: "anthropic",
+			modelId: "claude-sonnet-4-5",
+			apiFormat: "anthropic-messages",
+			baseURL: "https://anthropic-compatible.example/v1",
+		});
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+			aiSettingsStore,
+		});
+
+		openAiPanel(root);
+		root.querySelector<HTMLButtonElement>("[data-ai-configuration-edit]")?.click();
+
+		const baseUrlInput = root.querySelector<HTMLInputElement>(
+			'[data-ai-setting="baseURL"]',
+		);
+		const saveConfigAction = root.querySelector<HTMLButtonElement>(
+			"[data-ai-configuration-save]",
+		);
+		if (!baseUrlInput || !saveConfigAction) {
+			throw new Error("Expected custom Anthropic API address controls to mount");
+		}
+
+		expect(baseUrlInput.value).toBe("https://anthropic-compatible.example/v1");
+		expect(root.textContent).toContain("留空会恢复默认地址");
+		expect(
+			root.querySelector("[data-ai-settings-advanced-section]")?.textContent,
+		).toContain("默认 API 地址");
+
+		baseUrlInput.value = "";
+		baseUrlInput.dispatchEvent(new Event("input", { bubbles: true }));
+		saveConfigAction.click();
+
+		await vi.waitFor(() =>
+			expect(withoutSnapshotModelMetadata(aiSettingsStore.getSnapshot())).toEqual({
+				providerId: "anthropic",
+				servicePresetId: "anthropic",
+				apiFormat: "anthropic-messages",
+				modelId: "claude-sonnet-4-5",
+				baseURL: "https://api.anthropic.com/v1",
+			}),
+		);
 	});
 
 	it("explains that unverified SDK fallback request formats are text-only", () => {

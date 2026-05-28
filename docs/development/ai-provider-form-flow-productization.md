@@ -253,7 +253,7 @@ npm run build
 
 ### Wave 2：连接表单字段显隐与默认地址摘要
 
-状态：planned。
+状态：done。
 
 目标：
 
@@ -285,6 +285,13 @@ npm run build
 npx vitest run src/ai/ai-settings-store.test.ts src/console/ai-settings-panel.test.ts
 npm run build
 ```
+
+完成记录（2026-05-28）：
+
+- 已把连接表单的 API 地址输入从底层 `requiresBaseUrl` 判定调整为服务预设主路径判定：自定义 OpenAI 兼容服务、OpenCode Go 和已有自定义地址继续展示输入；OpenAI、Anthropic、Gemini、OpenRouter 使用默认地址时不在主路径展示可编辑输入。
+- 高级兼容设置已补充默认 API 地址摘要；无显式 URL 的内建服务商展示“内建默认 API 地址”，有默认根地址的服务商展示脱敏后的默认根地址。
+- 自定义 Anthropic-compatible 地址编辑时仍保留 API 地址输入，清空后可回到 Anthropic 默认地址；粘贴完整 endpoint 的规整逻辑继续交由现有 store / runner 处理。
+- 已补充表单测试覆盖默认地址隐藏、OpenCode Go 主路径地址输入和自定义 Anthropic 地址恢复默认。
 
 ### Wave 3：默认模型选择器与自然发现
 

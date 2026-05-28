@@ -13,6 +13,7 @@ import {
 	getAiServicePreset,
 	inferAiServicePresetId,
 	listAiServicePresets,
+	normalizeAiServiceBaseURL,
 	type AiServicePresetDescriptor,
 } from "../ai/ai-service-preset-catalog";
 import { resolveAiModelRoute } from "../ai/ai-model-routing";
@@ -585,6 +586,40 @@ function getServicePresetForSettings(
 		: getAiServicePreset(inferredPresetId);
 }
 
+function getDefaultApiBaseURLForSettings(
+	provider: ReturnType<typeof listAiProviders>[number] | undefined,
+	servicePreset: AiServicePresetDescriptor,
+): string | undefined {
+	return servicePreset.defaultBaseURL ?? provider?.defaultBaseURL;
+}
+
+function hasCustomApiBaseURL(
+	baseURL: string | undefined,
+	defaultBaseURL: string | undefined,
+): boolean {
+	const normalizedBaseURL = normalizeAiServiceBaseURL(baseURL);
+	if (!normalizedBaseURL) {
+		return false;
+	}
+
+	const normalizedDefaultBaseURL = normalizeAiServiceBaseURL(defaultBaseURL);
+	return normalizedBaseURL !== normalizedDefaultBaseURL;
+}
+
+function shouldRenderApiAddressField({
+	aiSettings,
+	servicePreset,
+	defaultBaseURL,
+}: {
+	aiSettings: Pick<AiSettingsSnapshot, "baseURL">;
+	servicePreset: AiServicePresetDescriptor;
+	defaultBaseURL: string | undefined;
+}): boolean {
+	return servicePreset.id === "custom-openai-compatible"
+		|| servicePreset.id === "opencode-go"
+		|| hasCustomApiBaseURL(aiSettings.baseURL, defaultBaseURL);
+}
+
 function renderAiSettingsModelEditor({
 	aiSettings,
 	modelDiscovery,
@@ -833,10 +868,14 @@ function renderAiSettingsFormDialog({
 		`,
 		)
 		.join("");
-	const providerRequiresBaseUrl = provider?.requiresBaseUrl ?? false;
-	const shouldRenderApiAddressField = providerRequiresBaseUrl;
-	const baseUrlPlaceholder = providerRequiresBaseUrl
-		? (servicePreset.baseURLPlaceholder ?? servicePreset.defaultBaseURL ?? provider?.defaultBaseURL ?? "https://api.example.com/v1")
+	const defaultApiBaseURL = getDefaultApiBaseURLForSettings(provider, servicePreset);
+	const shouldShowApiAddressField = shouldRenderApiAddressField({
+		aiSettings,
+		servicePreset,
+		defaultBaseURL: defaultApiBaseURL,
+	});
+	const baseUrlPlaceholder = shouldShowApiAddressField
+		? (servicePreset.baseURLPlaceholder ?? defaultApiBaseURL ?? "https://api.example.com/v1")
 		: "";
 	const envVarCopy = provider?.credentialEnvVars.length
 		? provider.credentialEnvVars.join(" / ")
@@ -861,16 +900,29 @@ function renderAiSettingsFormDialog({
 			</div>
 		`
 		: "";
-	const defaultApiAddressSummary = !shouldRenderApiAddressField
+	const redactedDefaultApiBaseURL = redactAiConnectionBaseURL(defaultApiBaseURL);
+	const defaultApiAddressCopy = redactedDefaultApiBaseURL
+		? `使用 ${provider?.displayName ?? aiSettings.providerId} 默认 API 地址：${redactedDefaultApiBaseURL}`
+		: `使用 ${provider?.displayName ?? aiSettings.providerId} 内建默认 API 地址。`;
+	const defaultApiAddressSummary = !shouldShowApiAddressField
 		? `
 			<div class="pet-ai-config-form-row pet-ai-config-form-row--advanced">
 				<span class="pet-ai-config-form-row__label">API 地址</span>
 				<span class="pet-ai-config-form-row__control">
-					<small>使用 ${escapeHtml(provider?.displayName ?? aiSettings.providerId)} 默认 API 地址。</small>
+					<small>${escapeHtml(defaultApiAddressCopy)}</small>
 				</span>
 			</div>
 		`
-		: "";
+		: redactedDefaultApiBaseURL
+			? `
+				<div class="pet-ai-config-form-row pet-ai-config-form-row--advanced">
+					<span class="pet-ai-config-form-row__label">默认 API 地址</span>
+					<span class="pet-ai-config-form-row__control">
+						<small>${escapeHtml(redactedDefaultApiBaseURL)}</small>
+					</span>
+				</div>
+			`
+			: "";
 	const apiFormatOptions = getAiApiFormatOptions(aiSettings.providerId, servicePreset);
 	const apiFormatSelectDisabled = apiFormatOptions.length <= 1;
 	const apiFormatOptionsMarkup = apiFormatOptions
@@ -1014,13 +1066,13 @@ function renderAiSettingsFormDialog({
 								</span>
 							</label>
 							${
-								shouldRenderApiAddressField
+								shouldShowApiAddressField
 									? `
 										<div class="pet-ai-config-form-row" data-ai-api-address-row>
 											<span class="pet-ai-config-form-row__label">API 地址</span>
 											<span class="pet-ai-config-form-row__control pet-ai-config-endpoint-stack">
 												<input id="console-ai-base-url" class="pet-console-text-input" data-ai-setting="baseURL" data-ai-base-url-field type="url" value="${escapedBaseURL}" placeholder="${escapeHtml(baseUrlPlaceholder)}" />
-												<small>可粘贴服务商给出的 API 地址，保存时会自动规整为根地址。</small>
+												<small>可粘贴服务商给出的 API 地址，保存时会自动规整为根地址；留空会恢复默认地址。</small>
 											</span>
 										</div>
 									`
