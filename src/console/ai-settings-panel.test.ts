@@ -945,12 +945,14 @@ describe("ai-settings-panel", () => {
 		const storage = createStorageStub();
 		const aiSettingsStore = createMemoryAiSettingsStore();
 		const aiCredentialStore = createMemoryAiCredentialStore();
+		const aiConnectionTester = vi.fn();
 
 		mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 			aiSettingsStore,
 			aiCredentialStore,
+			aiConnectionTester,
 		});
 		openAiPanel(root);
 		openAiSettingsForm(root);
@@ -1000,6 +1002,206 @@ describe("ai-settings-panel", () => {
 		expect(JSON.stringify(toastControllerShowMock.mock.calls)).not.toContain(
 			"openai-test-key",
 		);
+		expect(aiConnectionTester).not.toHaveBeenCalled();
+	});
+
+	it("explains why test-and-save is disabled in the connection form", () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+		openAiPanel(root);
+		openAiSettingsFormForPreset(root, "custom-openai-compatible");
+
+		const apiKeyInput = root.querySelector<HTMLInputElement>(
+			"[data-ai-credential-input]",
+		);
+		const baseUrlInput = root.querySelector<HTMLInputElement>(
+			'[data-ai-setting="baseURL"]',
+		);
+		const modelInput = root.querySelector<HTMLInputElement>(
+			'[data-ai-setting="modelId"]',
+		);
+		const testSaveAction = root.querySelector<HTMLButtonElement>(
+			"[data-ai-configuration-test-save]",
+		);
+		const disabledReason = root.querySelector<HTMLElement>(
+			"[data-ai-test-save-disabled-reason]",
+		);
+
+		if (!apiKeyInput || !baseUrlInput || !modelInput || !testSaveAction || !disabledReason) {
+			throw new Error("Expected test-and-save controls to mount");
+		}
+
+		expect(testSaveAction.disabled).toBe(true);
+		expect(disabledReason.textContent).toContain("缺少 API Key");
+		expect(root.querySelector('[data-ai-field-feedback="credential"]')?.textContent).toContain("缺少 API Key");
+
+		apiKeyInput.value = "openai-compatible-key";
+		apiKeyInput.dispatchEvent(new Event("input", { bubbles: true }));
+		expect(testSaveAction.disabled).toBe(true);
+		expect(disabledReason.textContent).toContain("缺少 API 地址");
+		expect(root.querySelector('[data-ai-field-feedback="baseURL"]')?.textContent).toContain("缺少 API 地址");
+
+		baseUrlInput.value = "https://api.example.com/v1";
+		baseUrlInput.dispatchEvent(new Event("input", { bubbles: true }));
+		expect(testSaveAction.disabled).toBe(false);
+
+		modelInput.value = "";
+		modelInput.dispatchEvent(new Event("input", { bubbles: true }));
+		expect(testSaveAction.disabled).toBe(true);
+		expect(disabledReason.textContent).toContain("需要选择或输入默认模型");
+		expect(root.querySelector('[data-ai-field-feedback="modelId"]')?.textContent).toContain("需要选择或输入默认模型");
+	});
+
+	it("tests and saves a connection, closing the form only after a successful diagnostic", async () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		const calls: unknown[] = [];
+		const aiSettingsStore = createMemoryAiSettingsStore();
+		const aiCredentialStore = createMemoryAiCredentialStore();
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+			aiSettingsStore,
+			aiCredentialStore,
+			aiConnectionTester(input) {
+				calls.push(input);
+				return Promise.resolve({
+					ok: true,
+					providerId: input.providerId,
+					modelId: input.modelId,
+					apiFormat: "openai-responses",
+					endpointKind: "responses",
+					credentialSource: "stored",
+					statusCode: 200,
+				});
+			},
+		});
+		openAiPanel(root);
+		openAiSettingsFormForPreset(root, "custom-openai-compatible");
+
+		const apiKeyInput = root.querySelector<HTMLInputElement>(
+			"[data-ai-credential-input]",
+		);
+		const baseUrlInput = root.querySelector<HTMLInputElement>(
+			'[data-ai-setting="baseURL"]',
+		);
+		const testSaveAction = root.querySelector<HTMLButtonElement>(
+			"[data-ai-configuration-test-save]",
+		);
+		if (!apiKeyInput || !baseUrlInput || !testSaveAction) {
+			throw new Error("Expected test-and-save controls to mount");
+		}
+
+		apiKeyInput.value = "openai-compatible-key";
+		apiKeyInput.dispatchEvent(new Event("input", { bubbles: true }));
+		baseUrlInput.value = "https://api.example.com/v1";
+		baseUrlInput.dispatchEvent(new Event("input", { bubbles: true }));
+		testSaveAction.click();
+
+		await vi.waitFor(() => {
+			expect(root.querySelector("[data-ai-settings-dialog]")).toBeNull();
+		});
+
+		expect(withoutSnapshotModelMetadata(aiSettingsStore.getSnapshot())).toEqual({
+			providerId: "openai-compatible",
+			servicePresetId: "custom-openai-compatible",
+			modelId: "gpt-4o-mini",
+			apiFormat: "openai-responses",
+			baseURL: "https://api.example.com/v1",
+		});
+		expect(
+			aiCredentialStore.getCredential(
+				aiSettingsStore.getSnapshot().credentialRef ?? "openai-compatible",
+				"openai-compatible",
+			),
+		).toBe("openai-compatible-key");
+		expect(withoutCredentialRefs(calls)).toEqual([
+			expect.objectContaining({
+				providerId: "openai-compatible",
+				servicePresetId: "custom-openai-compatible",
+				modelId: "gpt-4o-mini",
+				apiFormat: "openai-responses",
+				baseURL: "https://api.example.com/v1",
+				models: expect.any(Array),
+			}),
+		]);
+		expect(root.querySelectorAll("[data-ai-configuration-card]")).toHaveLength(1);
+		expect(toastControllerShowMock).toHaveBeenCalledWith({
+			title: "AI 连接已测试并保存",
+			message: "默认连接测试成功，可以开始使用。",
+			tone: "success",
+		});
+		expect(JSON.stringify(toastControllerShowMock.mock.calls)).not.toContain("openai-compatible-key");
+	});
+
+	it("keeps the form open and maps failed test diagnostics to the relevant field", async () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		const aiSettingsStore = createMemoryAiSettingsStore();
+		const aiCredentialStore = createMemoryAiCredentialStore();
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+			aiSettingsStore,
+			aiCredentialStore,
+			aiConnectionTester(input) {
+				return Promise.resolve({
+					ok: false,
+					providerId: input.providerId,
+					modelId: input.modelId,
+					baseURL: "https://api.example.com/v1?api_key=secret",
+					apiFormat: "openai-responses",
+					endpointKind: "responses",
+					credentialSource: "stored",
+					statusCode: 401,
+					errorKind: "invalid-credential",
+				});
+			},
+		});
+		openAiPanel(root);
+		openAiSettingsFormForPreset(root, "custom-openai-compatible");
+
+		const apiKeyInput = root.querySelector<HTMLInputElement>(
+			"[data-ai-credential-input]",
+		);
+		const baseUrlInput = root.querySelector<HTMLInputElement>(
+			'[data-ai-setting="baseURL"]',
+		);
+		const testSaveAction = root.querySelector<HTMLButtonElement>(
+			"[data-ai-configuration-test-save]",
+		);
+		if (!apiKeyInput || !baseUrlInput || !testSaveAction) {
+			throw new Error("Expected failed diagnostic controls to mount");
+		}
+
+		apiKeyInput.value = "bad-key";
+		apiKeyInput.dispatchEvent(new Event("input", { bubbles: true }));
+		baseUrlInput.value = "https://api.example.com/v1";
+		baseUrlInput.dispatchEvent(new Event("input", { bubbles: true }));
+		testSaveAction.click();
+
+		await vi.waitFor(() => {
+			expect(root.querySelector("[data-ai-settings-dialog]")).not.toBeNull();
+			expect(root.querySelector('[data-ai-field-feedback="credential"]')?.textContent).toContain(
+				"Key 被服务商拒绝",
+			);
+		});
+		expect(root.textContent).not.toContain("secret");
+		expect(root.textContent).not.toContain("bad-key");
+		expect(withoutSnapshotModelMetadata(aiSettingsStore.getSnapshot())).toEqual({
+			providerId: "openai-compatible",
+			servicePresetId: "custom-openai-compatible",
+			modelId: "gpt-4o-mini",
+			apiFormat: "openai-responses",
+			baseURL: "https://api.example.com/v1",
+		});
 	});
 
 	it("saves an explicit OpenAI-compatible chat-completions configuration", async () => {

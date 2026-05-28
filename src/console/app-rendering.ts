@@ -89,6 +89,7 @@ export interface RenderConsoleMarkupOptions {
 	aiSettingsFormMode: ConsoleAiSettingsFormMode;
 	aiSettingsFormStage: ConsoleAiSettingsFormStage;
 	aiSettingsEditingConfigurationId: string | null;
+	aiSettingsFormHasDraftApiKey: boolean;
 	aiModelOptions: readonly string[];
 	aiConfigurations: AiSettingsConfiguration[];
 	activeConfigurationId: string | null;
@@ -118,6 +119,7 @@ export function renderConsoleMarkup({
 	aiSettingsFormMode,
 	aiSettingsFormStage,
 	aiSettingsEditingConfigurationId,
+	aiSettingsFormHasDraftApiKey,
 	aiModelOptions,
 	aiConfigurations,
 	activeConfigurationId,
@@ -235,6 +237,7 @@ export function renderConsoleMarkup({
 								aiSettingsFormMode,
 								aiSettingsFormStage,
 								aiSettingsEditingConfigurationId,
+								aiSettingsFormHasDraftApiKey,
 								aiModelOptions,
 								aiConfigurations,
 								activeConfigurationId,

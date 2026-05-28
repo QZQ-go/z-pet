@@ -16,6 +16,7 @@ export interface ConsoleAiSettingsStateSnapshot {
 	aiSettingsFormMode: ConsoleAiSettingsFormMode;
 	aiSettingsFormStage: ConsoleAiSettingsFormStage;
 	aiSettingsEditingConfigurationId: string | null;
+	aiSettingsFormHasDraftApiKey: boolean;
 	aiConnectionDiagnostic: AiConnectionDiagnostic | null;
 	aiModelDiscoveryResult: AiModelDiscoveryResult | null;
 	isTestingAiConnection: boolean;
@@ -31,6 +32,7 @@ export interface ConsoleAiSettingsStateController {
 		editingConfigurationId?: string | null,
 	): void;
 	setAiSettingsFormStage(aiSettingsFormStage: ConsoleAiSettingsFormStage): void;
+	setAiSettingsFormHasDraftApiKey(aiSettingsFormHasDraftApiKey: boolean): void;
 	setAiConnectionDiagnostic(
 	aiConnectionDiagnostic: AiConnectionDiagnostic | null,
 	): void;
@@ -98,6 +100,7 @@ export function createConsoleAiSettingsState(
 	let aiSettingsFormMode: ConsoleAiSettingsFormMode = "closed";
 	let aiSettingsFormStage: ConsoleAiSettingsFormStage = "connection-form";
 	let aiSettingsEditingConfigurationId: string | null = null;
+	let aiSettingsFormHasDraftApiKey = false;
 	let aiConnectionDiagnostic: AiConnectionDiagnostic | null = null;
 	let aiModelDiscoveryResult: AiModelDiscoveryResult | null = null;
 	let isTestingAiConnection = false;
@@ -111,6 +114,7 @@ export function createConsoleAiSettingsState(
 				aiSettingsFormMode,
 				aiSettingsFormStage,
 				aiSettingsEditingConfigurationId,
+				aiSettingsFormHasDraftApiKey,
 				aiConnectionDiagnostic,
 				aiModelDiscoveryResult,
 				isTestingAiConnection,
@@ -129,9 +133,13 @@ export function createConsoleAiSettingsState(
 				nextAiSettingsFormMode === "create" ? "provider-selection" : "connection-form";
 			aiSettingsEditingConfigurationId =
 				nextAiSettingsFormMode === "edit" ? editingConfigurationId : null;
+			aiSettingsFormHasDraftApiKey = false;
 		},
 		setAiSettingsFormStage(nextAiSettingsFormStage) {
 			aiSettingsFormStage = nextAiSettingsFormStage;
+		},
+		setAiSettingsFormHasDraftApiKey(nextAiSettingsFormHasDraftApiKey) {
+			aiSettingsFormHasDraftApiKey = nextAiSettingsFormHasDraftApiKey;
 		},
 		setAiConnectionDiagnostic(nextAiConnectionDiagnostic) {
 			aiConnectionDiagnostic = nextAiConnectionDiagnostic;

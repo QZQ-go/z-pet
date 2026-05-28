@@ -753,6 +753,7 @@
 
 .pet-ai-config-dialog__footer {
   justify-content: flex-end;
+  flex-wrap: wrap;
   border-top: 1px solid var(--pet-console-border);
   border-bottom: 0;
   background: color-mix(in srgb, var(--pet-console-surface) 82%, transparent);
@@ -936,6 +937,20 @@
 
 .pet-ai-config-default-model__selector .pet-console-select {
   min-width: 0;
+}
+
+.pet-ai-config-field-feedback,
+.pet-ai-config-dialog__footer-note,
+.pet-ai-config-test-save-status {
+  color: #b04435;
+  font-family: var(--pet-console-font-body);
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+.pet-ai-config-test-save-status {
+  max-width: 220px;
+  overflow-wrap: anywhere;
 }
 
 .pet-ai-config-model-entry {

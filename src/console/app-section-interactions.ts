@@ -100,6 +100,7 @@ export interface MountActiveConsoleSectionInteractionsOptions {
 	setAiSettingsFormDraft: (aiSettingsFormDraft: ConsoleAiSettingsFormDraft) => void;
 	setAiSettingsFormMode: ConsoleAiSettingsStateController["setAiSettingsFormMode"];
 	setAiSettingsFormStage: ConsoleAiSettingsStateController["setAiSettingsFormStage"];
+	setAiSettingsFormHasDraftApiKey: ConsoleAiSettingsStateController["setAiSettingsFormHasDraftApiKey"];
 	setAiConnectionDiagnostic: (
 		aiConnectionDiagnostic: AiConnectionDiagnostic | null,
 	) => void;
@@ -155,6 +156,7 @@ export function mountActiveConsoleSectionInteractions({
 	setAiSettingsFormDraft,
 	setAiSettingsFormMode,
 	setAiSettingsFormStage,
+	setAiSettingsFormHasDraftApiKey,
 	setAiConnectionDiagnostic,
 	setAiModelDiscoveryResult,
 	setIsTestingAiConnection,
@@ -256,6 +258,7 @@ export function mountActiveConsoleSectionInteractions({
 			setAiSettingsFormDraft,
 			setAiSettingsFormMode,
 			setAiSettingsFormStage,
+			setAiSettingsFormHasDraftApiKey,
 			setAiConnectionDiagnostic,
 			setAiModelDiscoveryResult,
 			setIsTestingAiConnection,

@@ -17,6 +17,7 @@ describe("console AI settings state", () => {
 			aiSettingsFormMode: "closed",
 			aiSettingsFormStage: "connection-form",
 			aiSettingsEditingConfigurationId: null,
+			aiSettingsFormHasDraftApiKey: false,
 			aiConnectionDiagnostic: null,
 			aiModelDiscoveryResult: null,
 			isTestingAiConnection: false,
@@ -56,6 +57,7 @@ describe("console AI settings state", () => {
 		});
 
 		controller.setAiSettingsFormMode("edit", "configuration-1");
+		controller.setAiSettingsFormHasDraftApiKey(true);
 		controller.setAiConnectionDiagnostic(diagnostic);
 		controller.setIsTestingAiConnection(true);
 
@@ -65,6 +67,7 @@ describe("console AI settings state", () => {
 			aiSettingsFormMode: "edit",
 			aiSettingsFormStage: "connection-form",
 			aiSettingsEditingConfigurationId: "configuration-1",
+			aiSettingsFormHasDraftApiKey: true,
 			aiConnectionDiagnostic: diagnostic,
 			aiModelDiscoveryResult: null,
 			isTestingAiConnection: true,

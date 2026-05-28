@@ -51,6 +51,7 @@ export function createConsoleRenderModel({
 		aiSettingsFormMode: aiState.aiSettingsFormMode,
 		aiSettingsFormStage: aiState.aiSettingsFormStage,
 		aiSettingsEditingConfigurationId: aiState.aiSettingsEditingConfigurationId,
+		aiSettingsFormHasDraftApiKey: aiState.aiSettingsFormHasDraftApiKey,
 		aiModelOptions: getConsoleAiModelOptions(
 			aiState.aiSettingsFormDraft.providerId,
 			aiState.aiSettingsFormDraft.apiFormat,

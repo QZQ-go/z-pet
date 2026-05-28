@@ -101,6 +101,7 @@ describe("console app render model", () => {
 		expect(model.aiSettingsFormMode).toBe("create");
 		expect(model.aiSettingsFormStage).toBe("provider-selection");
 		expect(model.aiSettingsEditingConfigurationId).toBeNull();
+		expect(model.aiSettingsFormHasDraftApiKey).toBe(false);
 		expect(model.aiModelOptions).toContain("gpt-4o-mini");
 		expect(model.activeConfigurationId).toBe(activeConfiguration.id);
 		expect(model.aiConfigurations).toEqual(

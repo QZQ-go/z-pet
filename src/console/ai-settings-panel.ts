@@ -53,6 +53,7 @@ export interface MountAiSettingsPanelInteractionsOptions {
 		editingConfigurationId?: string | null,
 	) => void;
 	setAiSettingsFormStage: (aiSettingsFormStage: ConsoleAiSettingsFormStage) => void;
+	setAiSettingsFormHasDraftApiKey: (aiSettingsFormHasDraftApiKey: boolean) => void;
 	setAiConnectionDiagnostic: (
 		aiConnectionDiagnostic: AiConnectionDiagnostic | null,
 	) => void;
@@ -124,6 +125,7 @@ export function mountAiSettingsPanelInteractions({
 	setAiSettingsFormDraft,
 	setAiSettingsFormMode,
 	setAiSettingsFormStage,
+	setAiSettingsFormHasDraftApiKey,
 	setAiConnectionDiagnostic,
 	setAiModelDiscoveryResult,
 	setIsTestingAiConnection,
@@ -210,6 +212,9 @@ export function mountAiSettingsPanelInteractions({
 	const saveConfigurationAction = root.querySelector<HTMLButtonElement>(
 		"[data-ai-configuration-save]",
 	);
+	const testSaveConfigurationAction = root.querySelector<HTMLButtonElement>(
+		"[data-ai-configuration-test-save]",
+	);
 	const servicePresetChooseActions = Array.from(
 		root.querySelectorAll<HTMLButtonElement>("[data-ai-service-preset-choose]"),
 	);
@@ -271,6 +276,9 @@ export function mountAiSettingsPanelInteractions({
 	const addManualDefaultModelAction = root.querySelector<HTMLButtonElement>(
 		"[data-ai-default-model-manual-add]",
 	);
+	const testSaveDisabledReason = root.querySelector<HTMLElement>(
+		"[data-ai-test-save-disabled-reason]",
+	);
 
 	const updateFormDraft = (): void => {
 		if (!providerSelect || !modelInput) {
@@ -292,6 +300,82 @@ export function mountAiSettingsPanelInteractions({
 		modelItems = [...aiSettingsFormDraft.modelIds];
 		setAiSettingsFormDraft(aiSettingsFormDraft);
 		setAiConnectionDiagnostic(null);
+	};
+
+	const updateFieldFeedback = (
+		field: "credential" | "baseURL" | "modelId",
+		message: string | null,
+	): void => {
+		const feedback = root.querySelector<HTMLElement>(
+			`[data-ai-field-feedback="${field}"]`,
+		);
+
+		if (!feedback) {
+			return;
+		}
+
+		feedback.textContent = message ?? "";
+		feedback.hidden = !message;
+	};
+
+	const getTestSaveBlockerMessage = (): {
+		field: "credential" | "baseURL" | "modelId";
+		message: string;
+	} | null => {
+		if (!providerSelect || !modelInput) {
+			return null;
+		}
+
+			const hasCredential = Boolean(apiKeyInput?.value.trim())
+				|| aiCredentialStore.getCredentialStatus(
+					aiSettingsFormDraft.credentialRef ?? aiSettingsFormDraft.providerId,
+					providerSelect.value as AiSettingsSnapshot["providerId"],
+				).status === "configured";
+
+		if (!hasCredential) {
+			return {
+				field: "credential",
+				message: "缺少 API Key，填写后才能测试连接。",
+			};
+		}
+
+		if (
+			baseUrlInput
+			&& servicePresetInput?.value === "custom-openai-compatible"
+			&& !baseUrlInput.value.trim()
+		) {
+			return {
+				field: "baseURL",
+				message: "缺少 API 地址，填写服务商 API 根地址后才能测试。",
+			};
+		}
+
+		if (!modelInput.value.trim()) {
+			return {
+				field: "modelId",
+				message: "需要选择或输入默认模型后才能测试。",
+			};
+		}
+
+		return null;
+	};
+
+	const updateTestSaveControls = (): void => {
+		const blocker = getTestSaveBlockerMessage();
+
+		if (testSaveConfigurationAction) {
+			testSaveConfigurationAction.disabled = Boolean(blocker);
+		}
+
+		if (testSaveDisabledReason) {
+			testSaveDisabledReason.textContent = blocker?.message ?? "";
+			testSaveDisabledReason.hidden = !blocker;
+		}
+
+		updateFieldFeedback("credential", blocker?.field === "credential" ? blocker.message : null);
+		updateFieldFeedback("baseURL", blocker?.field === "baseURL" ? blocker.message : null);
+		updateFieldFeedback("modelId", blocker?.field === "modelId" ? blocker.message : null);
+		setAiSettingsFormHasDraftApiKey(Boolean(apiKeyInput?.value.trim()));
 	};
 
 	const ensureModelMetadata = (
@@ -568,6 +652,7 @@ export function mountAiSettingsPanelInteractions({
 				mode === "create" ? "provider-selection" : "connection-form";
 			setAiSettingsFormStage(aiSettingsFormStage);
 			setAiConnectionDiagnostic(null);
+			setAiSettingsFormHasDraftApiKey(false);
 			setAiModelDiscoveryResult(null);
 			syncMarkup();
 		});
@@ -592,6 +677,7 @@ export function mountAiSettingsPanelInteractions({
 			aiSettingsFormStage = "connection-form";
 			setAiSettingsFormStage(aiSettingsFormStage);
 			setAiConnectionDiagnostic(null);
+			setAiSettingsFormHasDraftApiKey(false);
 			setAiModelDiscoveryResult(null);
 			syncMarkup();
 		});
@@ -616,6 +702,7 @@ export function mountAiSettingsPanelInteractions({
 			aiSettingsFormStage = "connection-form";
 			setAiSettingsFormStage(aiSettingsFormStage);
 			setAiConnectionDiagnostic(null);
+			setAiSettingsFormHasDraftApiKey(false);
 			setAiModelDiscoveryResult(null);
 			syncMarkup();
 		});
@@ -634,6 +721,7 @@ export function mountAiSettingsPanelInteractions({
 			aiSettingsFormStage = "connection-form";
 			setAiSettingsFormStage(aiSettingsFormStage);
 			setAiConnectionDiagnostic(null);
+			setAiSettingsFormHasDraftApiKey(false);
 			setAiModelDiscoveryResult(null);
 			syncMarkup();
 		});
@@ -677,6 +765,7 @@ export function mountAiSettingsPanelInteractions({
 			aiSettingsFormStage = "connection-form";
 			setAiSettingsFormStage(aiSettingsFormStage);
 			setAiConnectionDiagnostic(null);
+			setAiSettingsFormHasDraftApiKey(false);
 			setAiModelDiscoveryResult(null);
 			syncMarkup();
 		});
@@ -687,12 +776,13 @@ export function mountAiSettingsPanelInteractions({
 			aiSettingsFormStage = "provider-selection";
 			setAiSettingsFormStage(aiSettingsFormStage);
 			setAiConnectionDiagnostic(null);
+			setAiSettingsFormHasDraftApiKey(false);
 			setAiModelDiscoveryResult(null);
 			syncMarkup();
 		});
 	});
 
-	if (providerSelect && modelInput && saveConfigurationAction) {
+	if (providerSelect && modelInput && (saveConfigurationAction || testSaveConfigurationAction)) {
 		providerSelect.addEventListener("change", () => {
 			if (!(providerSelect instanceof HTMLSelectElement)) {
 				updateFormDraft();
@@ -800,6 +890,7 @@ export function mountAiSettingsPanelInteractions({
 			}
 
 			updateFormDraft();
+			updateTestSaveControls();
 		});
 		defaultModelSelect?.addEventListener("change", () => {
 			const changed = selectDefaultModel(
@@ -808,6 +899,7 @@ export function mountAiSettingsPanelInteractions({
 			);
 
 			if (changed) {
+				updateTestSaveControls();
 				syncMarkupPreservingDialogScroll();
 			}
 		});
@@ -819,6 +911,11 @@ export function mountAiSettingsPanelInteractions({
 		baseUrlInput?.addEventListener("input", () => {
 			resetModelDiscoveryForConnectionChange();
 			updateFormDraft();
+			updateTestSaveControls();
+		});
+		apiKeyInput?.addEventListener("input", () => {
+			setAiConnectionDiagnostic(null);
+			updateTestSaveControls();
 		});
 		apiFormatSelect?.addEventListener("change", () => {
 			resetModelDiscoveryForConnectionChange();
@@ -968,7 +1065,13 @@ export function mountAiSettingsPanelInteractions({
 			});
 		});
 
-		const saveConfiguration = (): void => {
+		const saveConfiguration = ({
+			closeForm,
+			showToast,
+		}: {
+			closeForm: boolean;
+			showToast: boolean;
+		}): Promise<AiSettingsConfiguration | null> => {
 			const showSaveFailureToast = (): void => {
 				toastController.show({
 					title: "AI 配置保存失败",
@@ -1004,10 +1107,10 @@ export function mountAiSettingsPanelInteractions({
 						: Promise.resolve();
 			} catch {
 				showSaveFailureToast();
-				return;
+				return Promise.resolve(null);
 			}
 
-			void saveCredential
+			return saveCredential
 				.then(() => {
 					const nextAiSettings = aiSettingsStore.getSnapshot();
 					aiSettingsFormDraft = createConsoleAiSettingsFormDraft(nextAiSettings);
@@ -1015,30 +1118,130 @@ export function mountAiSettingsPanelInteractions({
 					modelMetadata = aiSettingsFormDraft.models.map((model) => ({ ...model }));
 					setAiSettings(nextAiSettings);
 					setAiSettingsFormDraft(aiSettingsFormDraft);
-					setAiSettingsFormMode("closed");
+					setAiSettingsFormHasDraftApiKey(false);
 					if (apiKeyInput) {
 						apiKeyInput.value = "";
 					}
-					setAiConnectionDiagnostic(null);
 					setAiModelDiscoveryResult(null);
-					syncMarkup();
-					toastController.show({
-						title: "AI 配置已保存",
-						message: "已更新默认 provider、模型和本机 key 状态。",
-						tone: "success",
-					});
+					if (closeForm) {
+						setAiConnectionDiagnostic(null);
+						setAiSettingsFormMode("closed");
+						syncMarkup();
+					}
+					if (showToast) {
+						toastController.show({
+							title: "AI 配置已保存",
+							message: "已更新默认 provider、模型和本机 key 状态。",
+							tone: "success",
+						});
+					}
+					return savedConfiguration;
 				})
-				.catch(showSaveFailureToast);
+				.catch(() => {
+					showSaveFailureToast();
+					return null;
+				});
+		};
+
+		const createConnectionTestFailureDiagnostic = (
+			configuration: AiSettingsConfiguration,
+		): AiConnectionDiagnostic => ({
+			ok: false,
+			providerId: configuration.providerId,
+			modelId: configuration.modelId,
+			baseURL: redactAiConnectionBaseURL(configuration.baseURL),
+			apiFormat: getAiConnectionApiFormat(
+				configuration.providerId,
+				configuration.modelId,
+				configuration.apiFormat,
+				getAiConnectionModelMetadata(configuration, configuration.modelId),
+			),
+			endpointKind: getAiConnectionEndpointKind(
+				configuration.providerId,
+				configuration.modelId,
+				configuration.apiFormat,
+				getAiConnectionModelMetadata(configuration, configuration.modelId),
+			),
+			credentialSource: "missing",
+			errorKind: "provider-unavailable",
+		});
+
+		const testSavedConfiguration = (
+			configuration: AiSettingsConfiguration,
+		): Promise<AiConnectionDiagnostic> => {
+			const connectionTestSnapshot: AiSettingsSnapshot = {
+				providerId: configuration.providerId,
+				servicePresetId: configuration.servicePresetId,
+				modelId: configuration.modelId,
+				apiFormat: configuration.apiFormat,
+				credentialRef: configuration.credentialRef,
+				models: configuration.models,
+			};
+
+			if (configuration.baseURL) {
+				connectionTestSnapshot.baseURL = configuration.baseURL;
+			}
+
+			return aiConnectionTester(connectionTestSnapshot)
+				.catch(() => createConnectionTestFailureDiagnostic(configuration));
+		};
+
+		const testAndSaveConfiguration = (): void => {
+			if (isTestingAiConnection) {
+				return;
+			}
+
+			if (getTestSaveBlockerMessage()) {
+				updateTestSaveControls();
+				return;
+			}
+
+			isTestingAiConnection = true;
+			setIsTestingAiConnection(true);
+			setAiConnectionDiagnostic(null);
+			syncMarkupPreservingDialogScroll();
+
+			void saveConfiguration({ closeForm: false, showToast: false })
+				.then((savedConfiguration) => (
+					savedConfiguration
+						? testSavedConfiguration(savedConfiguration)
+						: null
+				))
+				.then((diagnostic) => {
+					if (!diagnostic) {
+						return;
+					}
+
+					setAiConnectionDiagnostic(diagnostic);
+					if (diagnostic.ok) {
+						setAiSettingsFormMode("closed");
+						toastController.show({
+							title: "AI 连接已测试并保存",
+							message: "默认连接测试成功，可以开始使用。",
+							tone: "success",
+						});
+					}
+				})
+				.finally(() => {
+					isTestingAiConnection = false;
+					setIsTestingAiConnection(false);
+					syncMarkup();
+				});
 		};
 
 		aiSettingsForm?.addEventListener("submit", (event) => {
 			event.preventDefault();
-			saveConfiguration();
+			testAndSaveConfiguration();
 		});
 
-		saveConfigurationAction.addEventListener("click", (event) => {
+		saveConfigurationAction?.addEventListener("click", (event) => {
 			event.preventDefault();
-			saveConfiguration();
+			void saveConfiguration({ closeForm: true, showToast: true });
+		});
+
+		testSaveConfigurationAction?.addEventListener("click", (event) => {
+			event.preventDefault();
+			testAndSaveConfiguration();
 		});
 	}
 

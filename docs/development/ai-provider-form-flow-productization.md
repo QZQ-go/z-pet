@@ -340,7 +340,7 @@ npm run build
 
 ### Wave 4：测试并保存与字段级反馈
 
-状态：planned。
+状态：done。
 
 目标：
 
@@ -387,6 +387,14 @@ npm run build
 npx vitest run src/console/ai-settings-panel.test.ts src/ai/ai-connection-diagnostic.test.ts
 npm run build
 ```
+
+完成记录（2026-05-28）：
+
+- 连接表单底部已改为推荐主动作“测试并保存”，并保留“仅保存”作为跳过测试的逃生路径；“仅保存”继续不调用连接测试。
+- 测试并保存会先落本机连接配置和 API Key，再用保存后的 credential ref / provider / model / baseURL 发起连接测试；测试成功关闭表单并更新连接卡片，测试失败保留表单打开。
+- 测试按钮禁用态已按缺少 API Key、缺少自定义 API 地址、缺少默认模型显示原因，并把提示落回对应字段。
+- 连接测试失败已按 `missing-credential` / `invalid-credential` / `model-unavailable` / `provider-unavailable` / `request-timeout` / `rate-limited` / `unsupported-capability` 映射到 API Key、默认模型、API 地址、表单摘要或高级兼容设置。
+- 已补充测试覆盖禁用原因、仅保存不测试、测试成功关闭表单和测试失败字段归因。
 
 ### Wave 5：编辑 / 管理模型收口与视觉 QA
 

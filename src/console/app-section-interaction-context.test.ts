@@ -85,6 +85,9 @@ describe("console app section interaction context", () => {
 		expect(options.aiSettingsFormDraft).toEqual(
 			aiSettingsState.getSnapshot().aiSettingsFormDraft,
 		);
+		expect(options.setAiSettingsFormHasDraftApiKey).toBe(
+			aiSettingsState.setAiSettingsFormHasDraftApiKey,
+		);
 		expect(options.aiModelDiscoverer).toBe(aiModelDiscoverer);
 		expect(options.isDiscoveringAiModels).toBe(false);
 		expect(options.isTestingAiConnection).toBe(true);

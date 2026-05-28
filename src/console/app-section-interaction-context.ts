@@ -98,6 +98,7 @@ export function createConsoleSectionInteractionMountOptions({
 		setAiSettingsFormDraft: aiSettingsState.setAiSettingsFormDraft,
 		setAiSettingsFormMode: aiSettingsState.setAiSettingsFormMode,
 		setAiSettingsFormStage: aiSettingsState.setAiSettingsFormStage,
+		setAiSettingsFormHasDraftApiKey: aiSettingsState.setAiSettingsFormHasDraftApiKey,
 		setAiConnectionDiagnostic: aiSettingsState.setAiConnectionDiagnostic,
 		setAiModelDiscoveryResult: aiSettingsState.setAiModelDiscoveryResult,
 		setIsTestingAiConnection: aiSettingsState.setIsTestingAiConnection,

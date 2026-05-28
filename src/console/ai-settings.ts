@@ -628,6 +628,108 @@ type AiDefaultModelOption = {
 	source: AiDefaultModelOptionSource;
 };
 
+type AiConnectionFormFeedbackField = "credential" | "baseURL" | "modelId" | "advanced" | "summary";
+
+type AiConnectionFormFeedback = Partial<Record<AiConnectionFormFeedbackField, string>>;
+
+type AiTestSaveBlocker = {
+	field: "credential" | "baseURL" | "modelId";
+	message: string;
+} | null;
+
+function renderAiFieldFeedback(
+	field: AiConnectionFormFeedbackField,
+	message: string | undefined,
+): string {
+	return `<small class="pet-ai-config-field-feedback" data-ai-field-feedback="${field}" ${message ? "" : "hidden"}>${escapeHtml(message ?? "")}</small>`;
+}
+
+function getAiConnectionFormFeedback(
+	diagnostic: AiConnectionDiagnostic | null,
+	blocker: AiTestSaveBlocker,
+): AiConnectionFormFeedback {
+	if (!diagnostic) {
+		return blocker ? { [blocker.field]: blocker.message } : {};
+	}
+
+	if (diagnostic.ok) {
+		return {};
+	}
+
+	if (diagnostic.errorKind === "missing-credential") {
+		return { credential: "需要填写 API Key 后才能测试。" };
+	}
+
+	if (diagnostic.errorKind === "invalid-credential") {
+		return { credential: "Key 被服务商拒绝，请检查账号或重新生成后再试。" };
+	}
+
+	if (diagnostic.errorKind === "model-unavailable") {
+		return { modelId: "当前模型不可用，请切换推荐模型、刷新模型或手动输入可用模型。" };
+	}
+
+	if (diagnostic.errorKind === "provider-unavailable") {
+		return { baseURL: "服务暂不可用；自定义服务请检查 API 地址。" };
+	}
+
+	if (diagnostic.errorKind === "request-timeout") {
+		return { baseURL: "请求超时，请稍后重试或检查网络 / API 地址。" };
+	}
+
+	if (diagnostic.errorKind === "unsupported-capability") {
+		return { advanced: "当前兼容模式不支持这次连接测试，请检查高级兼容设置。" };
+	}
+
+	if (diagnostic.errorKind === "rate-limited") {
+		return { summary: "服务商正在限流，请稍后重试。" };
+	}
+
+	return { summary: "连接测试失败，请检查 Key、模型和 API 地址。" };
+}
+
+function getAiConnectionTestSaveBlocker({
+	aiSettings,
+	aiCredentialStore,
+	shouldShowApiAddressField,
+	defaultBaseURL,
+	hasDraftApiKey,
+}: {
+	aiSettings: ConsoleAiSettingsFormDraft;
+	aiCredentialStore: AiCredentialStore;
+	shouldShowApiAddressField: boolean;
+	defaultBaseURL: string | undefined;
+	hasDraftApiKey: boolean;
+}): AiTestSaveBlocker {
+	const credentialRef = aiSettings.credentialRef ?? aiSettings.providerId;
+	const credentialStatus = aiCredentialStore.getCredentialStatus(
+		credentialRef,
+		aiSettings.providerId,
+	).status;
+
+	if (credentialStatus !== "configured" && !hasDraftApiKey) {
+		return {
+			field: "credential",
+			message: "缺少 API Key，填写后才能测试连接。",
+		};
+	}
+
+	if (shouldShowApiAddressField && !aiSettings.baseURL?.trim() && !defaultBaseURL?.trim()) {
+		return {
+			field: "baseURL",
+			message: "缺少 API 地址，填写服务商 API 根地址后才能测试。",
+		};
+	}
+
+	if (!aiSettings.modelId.trim()) {
+		return {
+			field: "modelId",
+			message: "需要选择或输入默认模型后才能测试。",
+		};
+	}
+
+	return null;
+}
+
 function addDefaultModelOption(
 	options: AiDefaultModelOption[],
 	seenModelIds: Set<string>,
@@ -740,6 +842,7 @@ function renderAiDefaultModelSelector({
 	aiModelDiscoveryResult,
 	isDiscoveringAiModels,
 	modelHintCopy,
+	fieldFeedback,
 }: {
 	aiSettings: ConsoleAiSettingsFormDraft;
 	modelDiscovery: ConsoleAiSettingsFormDraft["modelDiscovery"];
@@ -747,6 +850,7 @@ function renderAiDefaultModelSelector({
 	aiModelDiscoveryResult: AiModelDiscoveryResult | null;
 	isDiscoveringAiModels: boolean;
 	modelHintCopy: string;
+	fieldFeedback?: string;
 }): string {
 	const escapedCurrentModelId = escapeHtml(aiSettings.modelId);
 	const modelOptions = collectDefaultModelOptions({
@@ -799,6 +903,7 @@ function renderAiDefaultModelSelector({
 						: ""
 				}
 				<small>${escapeHtml(modelHintCopy)}</small>
+				${renderAiFieldFeedback("modelId", fieldFeedback)}
 				<details class="pet-ai-config-manual-models" data-ai-default-model-manual>
 					<summary>手动输入模型 ID</summary>
 					<div class="pet-ai-config-model-entry">
@@ -1028,6 +1133,9 @@ function renderAiSettingsFormDialog({
 	aiSettingsFormMode,
 	aiSettingsFormStage,
 	aiSettingsEditingConfigurationId,
+	aiCredentialStore,
+	aiConnectionDiagnostic,
+	hasDraftApiKey = false,
 }: {
 	aiSettings: ConsoleAiSettingsFormDraft;
 	aiModelOptions: readonly string[];
@@ -1036,6 +1144,9 @@ function renderAiSettingsFormDialog({
 	aiSettingsFormMode: ConsoleAiSettingsFormMode;
 	aiSettingsFormStage: ConsoleAiSettingsFormStage;
 	aiSettingsEditingConfigurationId: string | null;
+	aiCredentialStore: AiCredentialStore;
+	aiConnectionDiagnostic: AiConnectionDiagnostic | null;
+	hasDraftApiKey?: boolean;
 }): string {
 	if (aiSettingsFormMode === "closed") {
 		return "";
@@ -1064,6 +1175,19 @@ function renderAiSettingsFormDialog({
 		servicePreset,
 		defaultBaseURL: defaultApiBaseURL,
 	});
+	const testSaveBlocker = aiSettingsFormMode === "add-model"
+		? null
+		: getAiConnectionTestSaveBlocker({
+				aiSettings,
+				aiCredentialStore,
+				shouldShowApiAddressField,
+				defaultBaseURL: defaultApiBaseURL,
+				hasDraftApiKey,
+			});
+	const fieldFeedback = getAiConnectionFormFeedback(
+		aiSettingsFormMode === "add-model" ? null : aiConnectionDiagnostic,
+		testSaveBlocker,
+	);
 	const baseUrlPlaceholder = shouldShowApiAddressField
 		? (servicePreset.baseURLPlaceholder ?? defaultApiBaseURL ?? "https://api.example.com/v1")
 		: "";
@@ -1100,6 +1224,7 @@ function renderAiSettingsFormDialog({
 				<span class="pet-ai-config-form-row__label">API 地址</span>
 				<span class="pet-ai-config-form-row__control">
 					<small>${escapeHtml(defaultApiAddressCopy)}</small>
+					${renderAiFieldFeedback("baseURL", fieldFeedback.baseURL)}
 				</span>
 			</div>
 		`
@@ -1109,6 +1234,7 @@ function renderAiSettingsFormDialog({
 					<span class="pet-ai-config-form-row__label">默认 API 地址</span>
 					<span class="pet-ai-config-form-row__control">
 						<small>${escapeHtml(redactedDefaultApiBaseURL)}</small>
+						${renderAiFieldFeedback("baseURL", fieldFeedback.baseURL)}
 					</span>
 				</div>
 			`
@@ -1147,6 +1273,7 @@ function renderAiSettingsFormDialog({
 		aiModelDiscoveryResult,
 		isDiscoveringAiModels,
 		modelHintCopy,
+		fieldFeedback: fieldFeedback.modelId,
 	});
 
 	if (aiSettingsFormMode === "add-model") {
@@ -1261,6 +1388,7 @@ function renderAiSettingsFormDialog({
 								<span class="pet-ai-config-form-row__control">
 									<input id="console-ai-api-key" class="pet-console-text-input" data-ai-credential-input type="password" autocomplete="off" placeholder="输入您的 API Key" />
 									<small>只保存在本机凭据存储中。环境变量：${escapeHtml(envVarCopy)}</small>
+									${renderAiFieldFeedback("credential", fieldFeedback.credential)}
 								</span>
 							</label>
 							${
@@ -1271,6 +1399,7 @@ function renderAiSettingsFormDialog({
 											<span class="pet-ai-config-form-row__control pet-ai-config-endpoint-stack">
 												<input id="console-ai-base-url" class="pet-console-text-input" data-ai-setting="baseURL" data-ai-base-url-field type="url" value="${escapedBaseURL}" placeholder="${escapeHtml(baseUrlPlaceholder)}" />
 												<small>可粘贴服务商给出的 API 地址，保存时会自动规整为根地址；留空会恢复默认地址。</small>
+												${renderAiFieldFeedback("baseURL", fieldFeedback.baseURL)}
 											</span>
 										</div>
 									`
@@ -1289,6 +1418,7 @@ function renderAiSettingsFormDialog({
 									${apiFormatOptionsMarkup}
 								</select>
 								<small>${escapeHtml(apiFormatSelectDisabled ? "此服务商只有一个可用兼容模式。" : "切换后会按该兼容模式更新模型推荐和连接诊断。")}</small>
+								${renderAiFieldFeedback("advanced", fieldFeedback.advanced)}
 							</span>
 						</label>
 						<div class="pet-ai-config-form-row pet-ai-config-form-row--advanced">
@@ -1302,13 +1432,16 @@ function renderAiSettingsFormDialog({
 					</details>
 				</div>
 				<div class="pet-ai-config-dialog__footer">
+					${fieldFeedback.summary ? `<p class="pet-ai-config-dialog__footer-note">${escapeHtml(fieldFeedback.summary)}</p>` : ""}
 					${
 						aiSettingsFormMode === "create"
 							? '<button class="pet-console-button pet-console-button--ghost" type="button" data-ai-service-preset-back>返回选择服务商</button>'
 							: ""
 					}
 					<button class="pet-console-button pet-console-button--ghost" type="button" data-ai-settings-form-cancel>取消</button>
-					<button class="pet-console-button pet-console-button--primary" type="submit" data-ai-configuration-save>保存</button>
+					<button class="pet-console-button pet-console-button--ghost" type="button" data-ai-configuration-save>仅保存</button>
+					<span class="pet-ai-config-test-save-status" data-ai-test-save-disabled-reason ${testSaveBlocker ? "" : "hidden"}>${escapeHtml(testSaveBlocker?.message ?? "")}</span>
+					<button class="pet-console-button pet-console-button--primary" type="submit" data-ai-configuration-test-save ${testSaveBlocker ? "disabled" : ""}>测试并保存</button>
 				</div>
 			</form>
 		</div>
@@ -1321,6 +1454,7 @@ export function renderAiSettingsPanel({
 	aiSettingsFormMode,
 	aiSettingsFormStage,
 	aiSettingsEditingConfigurationId,
+	aiSettingsFormHasDraftApiKey,
 	aiModelOptions,
 	aiConfigurations,
 	activeConfigurationId,
@@ -1335,6 +1469,7 @@ export function renderAiSettingsPanel({
 	aiSettingsFormMode: ConsoleAiSettingsFormMode;
 	aiSettingsFormStage: ConsoleAiSettingsFormStage;
 	aiSettingsEditingConfigurationId: string | null;
+	aiSettingsFormHasDraftApiKey: boolean;
 	aiModelOptions: readonly string[];
 	aiConfigurations: AiSettingsConfiguration[];
 	activeConfigurationId: string | null;
@@ -1451,6 +1586,9 @@ export function renderAiSettingsPanel({
 				aiSettingsFormMode,
 				aiSettingsFormStage,
 				aiSettingsEditingConfigurationId,
+				aiCredentialStore,
+				aiConnectionDiagnostic,
+				hasDraftApiKey: aiSettingsFormHasDraftApiKey,
 			})}
 		</section>
 	`.trim();
