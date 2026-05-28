@@ -17,6 +17,7 @@
 
 ## Active
 
+- [AI Provider Form Flow Productization Roadmap](./ai-provider-form-flow-productization.md)
 - [AI Chat Emoji Emotion Routing Roadmap](./ai-chat-emoji-emotion-routing.md)
 - [产品可信度与可恢复体验路线](./product-trust-and-recovery.md)
 - [Z-Pet Hatch Authoring Pipeline Roadmap](./2026-05-25-zpet-hatch-authoring-pipeline-roadmap.md)
