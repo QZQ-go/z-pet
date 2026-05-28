@@ -1,5 +1,9 @@
 import { LogicalPosition } from '@tauri-apps/api/dpi';
 import { WebviewWindow } from '@tauri-apps/api/webviewWindow';
+import {
+	PET_CONSOLE_NAVIGATE_EVENT,
+	type PetConsoleNavigateEventPayload,
+} from "./pet-console-navigation";
 
 export const PET_CONSOLE_WINDOW_LABEL = 'pet-console';
 
@@ -65,6 +69,12 @@ export async function openPetConsoleWindow(options: OpenPetConsoleWindowOptions 
     const existingWindow = await WebviewWindow.getByLabel(PET_CONSOLE_WINDOW_LABEL);
 
     if (existingWindow) {
+      if (options.section) {
+        await existingWindow.emit<PetConsoleNavigateEventPayload>(
+          PET_CONSOLE_NAVIGATE_EVENT,
+          { section: options.section },
+        );
+      }
       await existingWindow.show();
       await existingWindow.setFocus();
       return;

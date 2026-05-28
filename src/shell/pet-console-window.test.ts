@@ -4,11 +4,13 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const {
   getByLabelMock,
+  emitMock,
   showMock,
   setFocusMock,
   webviewWindowConstructorMock,
 } = vi.hoisted(() => ({
   getByLabelMock: vi.fn(),
+  emitMock: vi.fn(async () => undefined),
   showMock: vi.fn(async () => undefined),
   setFocusMock: vi.fn(async () => undefined),
   webviewWindowConstructorMock: vi.fn(),
@@ -34,6 +36,7 @@ describe('pet-console-window', () => {
 
   it('focuses an existing console window when one is already open', async () => {
     getByLabelMock.mockResolvedValue({
+      emit: emitMock,
       show: showMock,
       setFocus: setFocusMock,
     });
@@ -41,6 +44,23 @@ describe('pet-console-window', () => {
     await openPetConsoleWindow();
 
     expect(getByLabelMock).toHaveBeenCalledWith(PET_CONSOLE_WINDOW_LABEL);
+    expect(showMock).toHaveBeenCalledOnce();
+    expect(setFocusMock).toHaveBeenCalledOnce();
+    expect(webviewWindowConstructorMock).not.toHaveBeenCalled();
+  });
+
+  it('asks an existing console window to switch to a requested section before focusing it', async () => {
+    getByLabelMock.mockResolvedValue({
+      emit: emitMock,
+      show: showMock,
+      setFocus: setFocusMock,
+    });
+
+    await openPetConsoleWindow({ section: 'ai' });
+
+    expect(emitMock).toHaveBeenCalledWith('pet-console:navigate-section', {
+      section: 'ai',
+    });
     expect(showMock).toHaveBeenCalledOnce();
     expect(setFocusMock).toHaveBeenCalledOnce();
     expect(webviewWindowConstructorMock).not.toHaveBeenCalled();

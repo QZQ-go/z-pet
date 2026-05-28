@@ -68,6 +68,7 @@ function createElements() {
         <div class="pet-context-menu__separator" role="separator" aria-hidden="true"></div>
         <div class="pet-context-menu__group" role="group" aria-label="Pet settings">
           <button type="button" data-action="open-settings">设置</button>
+          <button type="button" data-action="open-ai-settings">AI 设置</button>
           <button type="button" data-action="resize">调整大小</button>
         </div>
         <div class="pet-context-menu__separator" role="separator" aria-hidden="true"></div>
@@ -116,6 +117,7 @@ function createElements() {
   const chatAction = document.body.querySelector<HTMLElement>('[data-action="open-chat"]');
   const resizeAction = document.body.querySelector<HTMLElement>('[data-action="resize"]');
   const settingsAction = document.body.querySelector<HTMLElement>('[data-action="open-settings"]');
+  const aiSettingsAction = document.body.querySelector<HTMLElement>('[data-action="open-ai-settings"]');
   const closeWindowAction = document.body.querySelector<HTMLElement>('[data-action="close-window"]');
   const resizeOverlay = document.body.querySelector<HTMLElement>('.pet-resize-overlay');
   const resizeScaleLabel = document.body.querySelector<HTMLElement>('[data-resize-scale-label]');
@@ -138,6 +140,7 @@ function createElements() {
     || !chatAction
     || !resizeAction
     || !settingsAction
+    || !aiSettingsAction
     || !closeWindowAction
     || !resizeOverlay
     || !resizeScaleLabel
@@ -164,6 +167,7 @@ function createElements() {
     chatAction,
     resizeAction,
     settingsAction,
+    aiSettingsAction,
     closeWindowAction,
     resizeOverlay,
     resizeScaleLabel,
@@ -818,6 +822,34 @@ describe('pet-control-surface', () => {
     elements.settingsAction.dispatchEvent(new MouseEvent('click', { bubbles: true }));
 
     expect(openSettingsWindow).toHaveBeenCalledOnce();
+    expect(elements.contextMenu.hidden).toBe(true);
+  });
+
+  it('opens AI settings from its dedicated context menu action', () => {
+    const elements = createElements();
+    const openAiSettingsWindow = vi.fn();
+
+    const controlSurface = createPetControlSurface({
+      ...elements,
+      settingsPanel: undefined,
+      initialPetScale: 1,
+      preferencesService: createPreferencesServiceStub(),
+      windowController: createWindowControllerSpy(),
+      applyPetScale() {},
+      openAiSettingsWindow,
+      dispatchRuntimeCommand() {},
+    });
+
+    controlSurface.attach();
+
+    vi.spyOn(elements.contextMenu, 'getBoundingClientRect').mockReturnValue({
+      x: 0, y: 0, width: 80, height: 40, top: 0, right: 80, bottom: 40, left: 0, toJSON: () => ({}),
+    });
+
+    elements.card.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 80, clientY: 120 }));
+    elements.aiSettingsAction.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+
+    expect(openAiSettingsWindow).toHaveBeenCalledOnce();
     expect(elements.contextMenu.hidden).toBe(true);
   });
 

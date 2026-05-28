@@ -16,6 +16,7 @@ import { createConsoleAiSettingsState } from "./ai-settings-state";
 import { createActionEditorOncePreviewLifecycleController } from "./action-editor";
 import {
 	createDefaultActionEditorPanelState,
+	resetActionEditorPickerState,
 } from "./action-editor-panel";
 import {
 	cleanupMountedConsoleSectionInteractions,
@@ -33,6 +34,11 @@ import {
 	type PetConsoleAiModelDiscoverer,
 } from "./ai-settings-wiring";
 import {
+	PET_CONSOLE_NAVIGATE_EVENT,
+	type PetConsoleNavigateEventPayload,
+} from "../shell/pet-console-navigation";
+import { isPetConsoleSection, type PetConsoleSection } from "./panels";
+import {
 	createDefaultSuitePackageExporter,
 	createDefaultSuitePackageImporter,
 	type PetSuitePackageExporter,
@@ -40,6 +46,10 @@ import {
 } from "./suite-package-actions";
 
 export { downloadSuitePackageArchive } from "./suite-package-actions";
+
+function hasTauriRuntime(): boolean {
+	return "__TAURI_INTERNALS__" in window || "__TAURI__" in window;
+}
 
 interface MountPetConsoleAppOptions {
 	appearance: PetAppearanceConfig;
@@ -171,6 +181,37 @@ export function mountPetConsoleApp(
 
 	syncMarkup();
 
+	const consoleNavigationRequestUnlisten = hasTauriRuntime()
+		? import("@tauri-apps/api/webviewWindow")
+				.then(({ WebviewWindow }) =>
+					WebviewWindow.getCurrent().listen<PetConsoleNavigateEventPayload>(
+						PET_CONSOLE_NAVIGATE_EVENT,
+						(event) => {
+							const section = event.payload?.section;
+
+							if (!isPetConsoleSection(section)) {
+								return;
+							}
+
+							const currentSection =
+								surfaceState.getSnapshot().activeSection;
+							if (section === currentSection) {
+								return;
+							}
+
+							surfaceState.setActiveSection(section as PetConsoleSection);
+							surfaceState.setOpenGalleryMenuId(null);
+							surfaceState.setOpenSuiteMenuId(null);
+							surfaceState.setPendingDeleteSuiteId(null);
+							actionEditorPanelState.openActionGroupMenuId = null;
+							resetActionEditorPickerState(actionEditorPanelState);
+							syncMarkup();
+						},
+					),
+				)
+				.catch(() => null)
+		: Promise.resolve(null);
+
 	const handleStorage = (event: StorageEvent): void => {
 		if (event.key && event.key !== PREFERENCES_KEY) {
 			return;
@@ -184,6 +225,9 @@ export function mountPetConsoleApp(
 	return () => {
 		cleanupMountedConsoleSectionInteractions(mountedSectionInteractions);
 		actionEditorOncePreviewLifecycle.clear();
+		void consoleNavigationRequestUnlisten.then((unlisten) => {
+			unlisten?.();
+		});
 		unsubscribePreferences();
 		window.removeEventListener("storage", handleStorage);
 		toastController.destroy();

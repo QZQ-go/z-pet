@@ -69,6 +69,7 @@ interface PetControlSurfaceElements {
   labAction?: HTMLElement;
   resizeAction: HTMLElement;
   settingsAction?: HTMLElement;
+  aiSettingsAction?: HTMLElement;
   closeWindowAction: HTMLElement;
   resizeOverlay: HTMLElement;
   resizeScaleLabel?: HTMLElement;
@@ -105,6 +106,7 @@ interface CreatePetControlSurfaceOptions extends PetControlSurfaceElements {
   openChatWindow?: () => void | Promise<void>;
   openLabWindow?: () => void | Promise<void>;
   openSettingsWindow?: () => void | Promise<void>;
+  openAiSettingsWindow?: () => void | Promise<void>;
   dispatchRuntimeCommand: (command: PetRuntimeCommand) => void | Promise<void>;
 }
 
@@ -220,6 +222,7 @@ export function createPetControlSurface({
   labAction,
   resizeAction,
   settingsAction,
+  aiSettingsAction,
   closeWindowAction,
   resizeOverlay,
   resizeScaleLabel,
@@ -247,6 +250,7 @@ export function createPetControlSurface({
   openChatWindow,
   openLabWindow,
   openSettingsWindow,
+  openAiSettingsWindow,
   dispatchRuntimeCommand,
 }: CreatePetControlSurfaceOptions): PetControlSurface {
   let dragStartPosition: { x: number; y: number } | null = null;
@@ -736,6 +740,16 @@ export function createPetControlSurface({
     }
   }
 
+  function handleAiSettingsAction(): void {
+    if (openAiSettingsWindow) {
+      closeContextMenu();
+      void openAiSettingsWindow();
+      return;
+    }
+
+    handleSettingsAction();
+  }
+
   function handleChatAction(): void {
     closeContextMenu();
     void openChatWindow?.();
@@ -937,6 +951,7 @@ export function createPetControlSurface({
       labAction?.addEventListener('click', handleLabAction);
       resizeAction.addEventListener('click', enterResizeEditing);
       settingsAction?.addEventListener('click', handleSettingsAction);
+      aiSettingsAction?.addEventListener('click', handleAiSettingsAction);
       closeWindowAction.addEventListener('click', handleCloseWindow);
       saveResizeAction.addEventListener('click', saveResizeEditing);
       cancelResizeAction.addEventListener('click', cancelResizeEditing);
@@ -1060,6 +1075,7 @@ export function createMountedPetControlSurface({
 		labAction: elements.labAction,
 		resizeAction: elements.resizeAction,
 		settingsAction: elements.settingsAction,
+		aiSettingsAction: elements.aiSettingsAction,
 		closeWindowAction: elements.closeWindowAction,
 		resizeOverlay: elements.resizeOverlay,
 		resizeScaleLabel: elements.resizeScaleLabel,
@@ -1094,6 +1110,9 @@ export function createMountedPetControlSurface({
 		},
 		openSettingsWindow() {
 			return openPetConsoleWindow();
+		},
+		openAiSettingsWindow() {
+			return openPetConsoleWindow({ section: "ai" });
 		},
 		dispatchRuntimeCommand,
 	});

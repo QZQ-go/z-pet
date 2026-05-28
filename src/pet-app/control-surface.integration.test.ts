@@ -9,6 +9,7 @@ import {
 	createWindowControllerSpy,
 	enterResizeMode,
 	getLastItem,
+	openAiSettingsConsole,
 	openChatWindowFromMenu,
 	openContextMenu,
 	openLabWindowFromMenu,
@@ -119,6 +120,21 @@ describe("pet-app control surface", () => {
 		expect(
 			root.querySelector<HTMLElement>(".pet-settings-panel")?.hidden,
 		).toBe(true);
+	});
+
+	it("opens the AI settings section from its dedicated custom menu action", async () => {
+		const root = document.createElement("div");
+
+		await mountPetApp(root, {
+			appearance: createTestAppearance(),
+			storage: createStorageStub(),
+			windowController: createWindowControllerSpy(),
+		});
+
+		openAiSettingsConsole(root);
+
+		expect(openPetConsoleWindowMock).toHaveBeenCalledTimes(1);
+		expect(openPetConsoleWindowMock).toHaveBeenCalledWith({ section: "ai" });
 	});
 
 	it("opens the chat window from the custom menu chat action", async () => {

@@ -126,6 +126,7 @@ export function renderPetStage({
         <div class="pet-context-menu__separator" role="separator" aria-hidden="true"></div>
         <div class="pet-context-menu__group" role="group" aria-label="Pet settings">
           <button class="pet-context-menu__action" role="menuitem" type="button" data-action="open-settings">设置</button>
+          <button class="pet-context-menu__action" role="menuitem" type="button" data-action="open-ai-settings">AI 设置</button>
           <button class="pet-context-menu__action" role="menuitem" type="button" data-action="resize">调整大小</button>
         </div>
         <div class="pet-context-menu__separator" role="separator" aria-hidden="true"></div>
