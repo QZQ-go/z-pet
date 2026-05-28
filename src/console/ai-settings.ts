@@ -774,6 +774,7 @@ function renderAiSettingsFormDialog({
 		)
 		.join("");
 	const providerRequiresBaseUrl = provider?.requiresBaseUrl ?? false;
+	const shouldRenderApiAddressField = providerRequiresBaseUrl;
 	const baseUrlPlaceholder = providerRequiresBaseUrl
 		? (servicePreset.baseURLPlaceholder ?? servicePreset.defaultBaseURL ?? provider?.defaultBaseURL ?? "https://api.example.com/v1")
 		: "";
@@ -787,9 +788,29 @@ function renderAiSettingsFormDialog({
 	const servicePresetHelpLink = servicePreset.helpURL
 		? `<a href="${escapeHtml(servicePreset.helpURL)}" target="_blank" rel="noreferrer">查看服务文档</a>`
 		: "";
-	const servicePresetNote = [escapeHtml(servicePreset.note ?? "选择用户可理解的服务商模板；兼容模式会按服务商默认值保存。"), servicePresetHelpLink]
+	const servicePresetNote = [escapeHtml("选择要连接的 AI 服务商。"), servicePresetHelpLink]
 		.filter(Boolean)
 		.join(" ");
+	const advancedServicePresetNote = servicePreset.note
+		? `
+			<div class="pet-ai-config-form-row pet-ai-config-form-row--advanced">
+				<span class="pet-ai-config-form-row__label">服务兼容说明</span>
+				<span class="pet-ai-config-form-row__control">
+					<small>${escapeHtml(servicePreset.note)}</small>
+				</span>
+			</div>
+		`
+		: "";
+	const defaultApiAddressSummary = !shouldRenderApiAddressField
+		? `
+			<div class="pet-ai-config-form-row pet-ai-config-form-row--advanced">
+				<span class="pet-ai-config-form-row__label">API 地址</span>
+				<span class="pet-ai-config-form-row__control">
+					<small>使用 ${escapeHtml(provider?.displayName ?? aiSettings.providerId)} 默认 API 地址。</small>
+				</span>
+			</div>
+		`
+		: "";
 	const apiFormatOptions = getAiApiFormatOptions(aiSettings.providerId, servicePreset);
 	const apiFormatSelectDisabled = apiFormatOptions.length <= 1;
 	const apiFormatOptionsMarkup = apiFormatOptions
@@ -902,14 +923,6 @@ function renderAiSettingsFormDialog({
 									<input data-ai-setting="providerId" type="hidden" value="${escapeHtml(aiSettings.providerId)}" />
 								</span>
 							</label>
-							<label class="pet-ai-config-form-row" for="console-ai-auth-mode">
-								<span class="pet-ai-config-form-row__label">认证方式</span>
-								<span class="pet-ai-config-form-row__control">
-									<select id="console-ai-auth-mode" class="pet-console-select" data-ai-auth-mode disabled>
-										<option>API Key</option>
-									</select>
-								</span>
-							</label>
 							<label class="pet-ai-config-form-row" for="console-ai-api-key">
 								<span class="pet-ai-config-form-row__label">API 密钥 *</span>
 								<span class="pet-ai-config-form-row__control">
@@ -917,18 +930,19 @@ function renderAiSettingsFormDialog({
 									<small>只保存在本机凭据存储中。环境变量：${escapeHtml(envVarCopy)}</small>
 								</span>
 							</label>
-							<div class="pet-ai-config-form-row" data-ai-api-address-row>
-								<span class="pet-ai-config-form-row__label">API 地址</span>
-								<span class="pet-ai-config-form-row__control pet-ai-config-endpoint-stack">
-									${
-										providerRequiresBaseUrl
-											? `<input id="console-ai-base-url" class="pet-console-text-input" data-ai-setting="baseURL" data-ai-base-url-field type="url" value="${escapedBaseURL}" placeholder="${escapeHtml(baseUrlPlaceholder)}" />`
-											: `<input class="pet-console-text-input" value="${escapeHtml(provider?.displayName ?? aiSettings.providerId)} 默认 API 地址" disabled />`
-									}
-									<output>${escapeHtml(endpointPath)}</output>
-									<small>可粘贴服务商给出的完整 endpoint，保存时会自动规整为 API 地址。</small>
-								</span>
-							</div>
+							${
+								shouldRenderApiAddressField
+									? `
+										<div class="pet-ai-config-form-row" data-ai-api-address-row>
+											<span class="pet-ai-config-form-row__label">API 地址</span>
+											<span class="pet-ai-config-form-row__control pet-ai-config-endpoint-stack">
+												<input id="console-ai-base-url" class="pet-console-text-input" data-ai-setting="baseURL" data-ai-base-url-field type="url" value="${escapedBaseURL}" placeholder="${escapeHtml(baseUrlPlaceholder)}" />
+												<small>可粘贴服务商给出的 API 地址，保存时会自动规整为根地址。</small>
+											</span>
+										</div>
+									`
+									: ""
+							}
 							${modelEditor}
 							<div class="pet-ai-config-model-box">
 								<div class="pet-ai-config-model-box__header">
@@ -960,11 +974,9 @@ function renderAiSettingsFormDialog({
 							</div>
 						</div>
 					</section>
-					<section class="pet-ai-config-form-section pet-ai-config-form-section--advanced" data-ai-settings-advanced-section>
-						<div>
-							<h4>高级兼容设置</h4>
-							<p>通常不需要修改。仅当自定义服务要求特定 API 兼容模式时使用。</p>
-						</div>
+					<details class="pet-ai-config-form-section pet-ai-config-form-section--advanced" data-ai-settings-advanced-section>
+						<summary>高级兼容设置</summary>
+						<p>通常不需要修改。仅当自定义服务要求特定 API 兼容模式或排查连接问题时使用。</p>
 						<label class="pet-ai-config-form-row pet-ai-config-form-row--advanced" for="console-ai-request-format">
 							<span class="pet-ai-config-form-row__label">兼容模式</span>
 							<span class="pet-ai-config-form-row__control">
@@ -974,7 +986,15 @@ function renderAiSettingsFormDialog({
 								<small>${escapeHtml(apiFormatSelectDisabled ? "此服务商只有一个可用兼容模式。" : "切换后会按该兼容模式更新模型推荐和连接诊断。")}</small>
 							</span>
 						</label>
-					</section>
+						<div class="pet-ai-config-form-row pet-ai-config-form-row--advanced">
+							<span class="pet-ai-config-form-row__label">实际请求路径</span>
+							<span class="pet-ai-config-form-row__control">
+								<small>${escapeHtml(endpointPath)}</small>
+							</span>
+						</div>
+						${defaultApiAddressSummary}
+						${advancedServicePresetNote}
+					</details>
 				</div>
 				<div class="pet-ai-config-dialog__footer">
 					<button class="pet-console-button pet-console-button--ghost" type="button" data-ai-settings-form-cancel>取消</button>

@@ -1112,12 +1112,23 @@
   background: var(--pet-console-surface);
 }
 
+.pet-ai-config-form-section--advanced summary {
+  width: fit-content;
+  cursor: pointer;
+  color: var(--pet-console-text);
+  font-family: var(--pet-console-font-display);
+  font-size: 18px;
+  line-height: 1.22;
+  font-weight: 600;
+}
+
 .pet-ai-config-form-section--advanced p {
   margin: 6px 0 0;
 }
 
 .pet-ai-config-form-row--advanced {
-  padding: 0;
+  grid-template-columns: 180px minmax(0, 1fr);
+  padding: 12px 0 0;
   border-bottom: 0;
 }
 

@@ -77,13 +77,13 @@ API key、access token、refresh token 和私有代理认证只属于 z-pet 的 
 第一阶段至少包含：
 
 1. 连接名称：用户可自定义每条连接的显示名，用于配置列表、总览和当前连接摘要。
-2. 服务选择：从 service preset catalog 中选择用户可理解的服务模板；底层 provider preset、默认 endpoint 和默认请求格式由该服务预设填充。高级用户仍可选择“自定义 OpenAI-compatible endpoint”。
+2. 服务选择：从 service preset catalog 中选择用户可理解的服务商；底层 provider preset、默认 endpoint 和默认请求格式由该服务预设填充。高级用户仍可选择“自定义 OpenAI-compatible endpoint”。
 3. Model 选择与管理：模型属于当前连接下的可选项。新建连接和管理模型都优先展示服务商推荐模型 checkbox、远端模型刷新、手动添加 Model ID、启用模型列表和默认模型；当内置服务商模板按兼容模式提供不同推荐时，表单应随兼容模式切换更新推荐项，同时允许 OpenAI-compatible 通过高级入口手动添加未知模型 ID。同一连接保存多个模型时，列表应显示一个连接卡片和“默认模型”选择控件，而不是为每个模型重复显示 endpoint / key 配置。支持远端模型发现的连接还可以在模型管理表面点击“刷新模型”，通过 Tauri native boundary 拉取 `/models` 并把远端模型合并进当前连接模型列表；发现失败必须是可恢复状态，不能删除手动模型或已保存模型。模型管理主层展示模型来源、文本 / 视觉 / 工具 / 支持结构化动作建议 / 仅文本等能力标签；单模型 `apiFormat` 覆盖放在“高级模型设置”折叠区，以“兼容模式”展示，刷新 endpoint 和错误类别放入“刷新诊断”。远端能力只能作为连接模型 metadata，最终动作能力仍以 `resolveAiModelRoute(...).toolCalls` 或连接诊断为准。
-4. API 地址设置：仅对 OpenAI-compatible、Anthropic 或支持自定义 endpoint 的 provider 展示；允许用户粘贴完整 `/chat/completions`、`/responses`、`/messages` 或 `/models` endpoint，保存和 native 请求前会规整为 API 地址。
+4. API 地址设置：仅对 OpenAI-compatible、Anthropic 或支持自定义 endpoint 的 provider 在主表单展示；内建服务商使用默认 API 地址时只在高级兼容设置 / 诊断详情中展示摘要。允许用户粘贴完整 `/chat/completions`、`/responses`、`/messages` 或 `/models` endpoint，保存和 native 请求前会规整为 API 地址。
 5. API key 输入：保存到 z-pet credential store 的当前连接 credential ref，不在表单草稿或普通 store 中持久化。
 6. 测试连接：用当前 provider/model/baseURL/credentialRef 发起最小请求，并返回脱敏诊断。
 
-兼容模式属于高级设置：默认用户只需要理解服务商、凭据、API 地址和模型；只有配置兼容 endpoint、SDK fallback 或非默认协议时，才需要显式切换 `apiFormat`。
+兼容模式属于高级设置：默认用户只需要理解服务商、凭据和模型；只有配置兼容 endpoint、SDK fallback 或非默认协议时，才需要显式切换 `apiFormat`。实际请求路径和认证方式也不应在新建连接主层常驻展示，它们属于高级兼容设置或连接诊断。
 
 设置页应根据当前解析出的 route 展示结构化动作能力状态，并叠加当前 product runtime policy：基础表情反馈在主层单独显示为“基础表情反馈可用”；native tool-call 路线和 route-capable SDK fallback 路线可以在高级 / 诊断层说明 route 支持结构化动作建议，但如果 `AI_PET_ACTION_TOOL_CALLS_ENABLED` 仍为 `false`，主层应显示为“不支持结构化动作建议”并提示运行时暂未启用；route-level `toolCalls: false` 应表达为当前连接不支持结构化动作建议。普通用户层面应优先说明聊天仍可通过 emoji 情绪标记产生基础表情反馈，避免把 tool-call route 状态误读成桌宠生命感是否存在。
 

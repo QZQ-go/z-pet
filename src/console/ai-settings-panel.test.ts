@@ -526,11 +526,16 @@ describe("ai-settings-panel", () => {
 		expect(servicePresetSelect?.value).toBe("opencode-go");
 		expect(baseUrlInput?.value).toBe("https://opencode.ai/zen/go/v1");
 		expect(root.textContent).toContain("API 地址");
-		expect(root.textContent).toContain("可粘贴服务商给出的完整 endpoint，保存时会自动规整为 API 地址。");
+		expect(root.textContent).toContain("可粘贴服务商给出的 API 地址，保存时会自动规整为根地址。");
 		expect(root.textContent).toContain("常规模型走 OpenAI Chat Completions");
 		expect(root.textContent).toContain("个别模型可在高级模型设置中覆盖兼容模式为 Anthropic Messages");
 		expect(root.querySelector('a[href="https://opencode.ai/"]')?.textContent).toContain("查看服务文档");
-		expect(root.textContent).toContain("POST /chat/completions");
+		expect(
+			root.querySelector("[data-ai-api-address-row]")?.textContent,
+		).not.toContain("POST /chat/completions");
+		expect(
+			root.querySelector("[data-ai-settings-advanced-section]")?.textContent,
+		).toContain("POST /chat/completions");
 	});
 
 	it("renders Gemini GenerateContent as the default Gemini request format", () => {
@@ -573,9 +578,19 @@ describe("ai-settings-panel", () => {
 		]);
 		expect(apiFormatSelect.disabled).toBe(false);
 		expect(root.querySelector("[data-ai-base-url-field]")).toBeNull();
+		expect(root.querySelector("[data-ai-api-address-row]")).toBeNull();
+		expect(
+			root.querySelector("[data-ai-settings-basic-section]")?.textContent,
+		).not.toContain("Google Gemini 默认 API 地址");
 		expect(
 			root.querySelector("[data-ai-settings-advanced-section]")?.textContent,
 		).toContain("切换后会按该兼容模式更新模型推荐和连接诊断。");
+		expect(
+			root.querySelector("[data-ai-settings-advanced-section]")?.textContent,
+		).toContain("使用 Google Gemini 默认 API 地址。");
+		expect(
+			root.querySelector("[data-ai-settings-advanced-section]")?.textContent,
+		).toContain("POST /models/{model}:generateContent");
 		expect(root.textContent).not.toContain("结构化动作建议");
 		expect(root.textContent).toContain("GOOGLE_GENERATIVE_AI_API_KEY / GEMINI_API_KEY");
 	});
