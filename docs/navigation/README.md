@@ -21,6 +21,7 @@
 ## 当前报告
 
 - [AI Provider Settings UI Reference](./2026-05-27-ai-provider-settings-ui-reference.md)
+- [AI Provider Form Flow Research](./2026-05-28-ai-provider-form-flow-research.md)
 - [聊天应用数据库存储调研](./2026-05-25-chat-app-database-storage-research.md)
 - [Cherry Studio 调查与 z-pet 演化判断](./2026-05-25-cherry-studio-research.md)
 - [OpenClaw 接入形态调查报告](./2026-05-24-openclaw-integration-shapes.md)
