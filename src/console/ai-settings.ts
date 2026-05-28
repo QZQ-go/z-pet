@@ -26,6 +26,7 @@ import type {
 import type {
 	ConsoleAiSettingsFormDraft,
 	ConsoleAiSettingsFormMode,
+	ConsoleAiSettingsFormStage,
 } from "./ai-settings-state";
 import { escapeHtml } from "./rendering";
 
@@ -512,6 +513,63 @@ function getAiModelHintCopy(
 	return "模型默认值跟随服务商模板。";
 }
 
+function getAiServicePresetSummary(preset: AiServicePresetDescriptor): string {
+	if (preset.id === "openai") {
+		return "适合通用聊天、推理和桌宠日常对话。";
+	}
+	if (preset.id === "anthropic") {
+		return "适合长上下文对话和稳重的文字回应。";
+	}
+	if (preset.id === "gemini") {
+		return "适合 Google Gemini 模型和轻量多模态路线。";
+	}
+	if (preset.id === "openrouter") {
+		return "适合通过一个账号连接多个上游模型。";
+	}
+	if (preset.id === "custom-openai-compatible") {
+		return "适合本机模型、私有网关或其他兼容 OpenAI 的服务。";
+	}
+	return "适合使用 OpenCode Go 订阅模型服务。";
+}
+
+function renderAiServicePresetChooser(): string {
+	const cards = listAiServicePresets()
+		.map((preset) => {
+			const recommendedModels = preset.recommendedModelIds.slice(0, 2);
+			const modelBadges = recommendedModels
+				.map((modelId) => `<span>${escapeHtml(modelId)}</span>`)
+				.join("");
+			const helpLink = preset.helpURL
+				? `<a href="${escapeHtml(preset.helpURL)}" target="_blank" rel="noreferrer">查看服务文档</a>`
+				: "";
+
+			return `
+				<button class="pet-ai-service-preset-card" type="button" data-ai-service-preset-choose="${escapeHtml(preset.id)}">
+					<span class="pet-ai-provider-mark" aria-hidden="true">${escapeHtml(preset.displayName.slice(0, 1).toUpperCase())}</span>
+					<span class="pet-ai-service-preset-card__body">
+						<strong>${escapeHtml(preset.displayName)}</strong>
+						<small>${escapeHtml(getAiServicePresetSummary(preset))}</small>
+						<span class="pet-ai-service-preset-card__models">${modelBadges}</span>
+						${helpLink ? `<span class="pet-ai-service-preset-card__link">${helpLink}</span>` : ""}
+					</span>
+				</button>
+			`;
+		})
+		.join("");
+
+	return `
+		<section class="pet-ai-config-form-section" data-ai-service-preset-chooser>
+			<div class="pet-ai-service-preset-heading">
+				<h4>选择服务商</h4>
+				<p>先确定这条连接来自哪个 AI 服务，下一步只填写它真正需要的 Key、地址和默认模型。</p>
+			</div>
+			<div class="pet-ai-service-preset-grid">
+				${cards}
+			</div>
+		</section>
+	`.trim();
+}
+
 function getServicePresetForSettings(
 	aiSettings: Pick<AiSettingsSnapshot, "providerId" | "servicePresetId" | "baseURL">,
 ): AiServicePresetDescriptor {
@@ -742,6 +800,7 @@ function renderAiSettingsFormDialog({
 	aiModelDiscoveryResult,
 	isDiscoveringAiModels,
 	aiSettingsFormMode,
+	aiSettingsFormStage,
 	aiSettingsEditingConfigurationId,
 }: {
 	aiSettings: ConsoleAiSettingsFormDraft;
@@ -749,6 +808,7 @@ function renderAiSettingsFormDialog({
 	aiModelDiscoveryResult: AiModelDiscoveryResult | null;
 	isDiscoveringAiModels: boolean;
 	aiSettingsFormMode: ConsoleAiSettingsFormMode;
+	aiSettingsFormStage: ConsoleAiSettingsFormStage;
 	aiSettingsEditingConfigurationId: string | null;
 }): string {
 	if (aiSettingsFormMode === "closed") {
@@ -891,6 +951,29 @@ function renderAiSettingsFormDialog({
 		`.trim();
 	}
 
+	if (aiSettingsFormMode === "create" && aiSettingsFormStage === "provider-selection") {
+		return `
+			<div class="pet-ai-config-modal" data-ai-settings-dialog>
+				<button class="pet-ai-config-modal__scrim" type="button" aria-label="关闭 AI 服务商选择" data-ai-settings-form-cancel></button>
+				<div class="pet-ai-config-dialog" role="dialog" aria-modal="true" aria-labelledby="console-ai-service-preset-title">
+					<div class="pet-ai-config-dialog__topbar">
+						<div>
+							<p class="pet-console-section__eyebrow">AI 服务</p>
+							<h3 id="console-ai-service-preset-title">新建 AI 连接</h3>
+						</div>
+						<button class="pet-ai-config-dialog__close" type="button" aria-label="关闭" data-ai-settings-form-cancel>×</button>
+					</div>
+					<div class="pet-ai-config-dialog__body">
+						${renderAiServicePresetChooser()}
+					</div>
+					<div class="pet-ai-config-dialog__footer">
+						<button class="pet-console-button pet-console-button--ghost" type="button" data-ai-settings-form-cancel>取消</button>
+					</div>
+				</div>
+			</div>
+		`.trim();
+	}
+
 	return `
 		<div class="pet-ai-config-modal" data-ai-settings-dialog${editingAttribute}>
 			<button class="pet-ai-config-modal__scrim" type="button" aria-label="关闭 AI 配置表单" data-ai-settings-form-cancel></button>
@@ -997,6 +1080,11 @@ function renderAiSettingsFormDialog({
 					</details>
 				</div>
 				<div class="pet-ai-config-dialog__footer">
+					${
+						aiSettingsFormMode === "create"
+							? '<button class="pet-console-button pet-console-button--ghost" type="button" data-ai-service-preset-back>返回选择服务商</button>'
+							: ""
+					}
 					<button class="pet-console-button pet-console-button--ghost" type="button" data-ai-settings-form-cancel>取消</button>
 					<button class="pet-console-button pet-console-button--primary" type="submit" data-ai-configuration-save>保存</button>
 				</div>
@@ -1009,6 +1097,7 @@ export function renderAiSettingsPanel({
 	activeAiSettings,
 	aiSettings,
 	aiSettingsFormMode,
+	aiSettingsFormStage,
 	aiSettingsEditingConfigurationId,
 	aiModelOptions,
 	aiConfigurations,
@@ -1022,6 +1111,7 @@ export function renderAiSettingsPanel({
 	activeAiSettings: AiSettingsSnapshot;
 	aiSettings: ConsoleAiSettingsFormDraft;
 	aiSettingsFormMode: ConsoleAiSettingsFormMode;
+	aiSettingsFormStage: ConsoleAiSettingsFormStage;
 	aiSettingsEditingConfigurationId: string | null;
 	aiModelOptions: readonly string[];
 	aiConfigurations: AiSettingsConfiguration[];
@@ -1137,6 +1227,7 @@ export function renderAiSettingsPanel({
 				aiModelDiscoveryResult,
 				isDiscoveringAiModels,
 				aiSettingsFormMode,
+				aiSettingsFormStage,
 				aiSettingsEditingConfigurationId,
 			})}
 		</section>

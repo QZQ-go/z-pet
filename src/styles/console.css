@@ -767,6 +767,95 @@
   font-size: 18px;
 }
 
+.pet-ai-service-preset-heading {
+  display: grid;
+  gap: 6px;
+}
+
+.pet-ai-service-preset-heading p {
+  max-width: 640px;
+  margin: 0;
+  color: var(--pet-console-muted);
+  font-family: var(--pet-console-font-body);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.pet-ai-service-preset-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.pet-ai-service-preset-card {
+  display: grid;
+  grid-template-columns: 38px minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid var(--pet-console-border);
+  border-radius: 12px;
+  background: var(--pet-console-surface);
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.pet-ai-service-preset-card:hover,
+.pet-ai-service-preset-card:focus-visible {
+  border-color: rgba(0, 113, 227, 0.36);
+  background: color-mix(in srgb, var(--pet-console-surface) 82%, #0071e3 6%);
+  outline: none;
+}
+
+.pet-ai-service-preset-card__body {
+  display: grid;
+  gap: 7px;
+  min-width: 0;
+}
+
+.pet-ai-service-preset-card__body strong {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--pet-console-text);
+  font-family: var(--pet-console-font-display);
+  font-size: 15px;
+  line-height: 1.25;
+  font-weight: 600;
+}
+
+.pet-ai-service-preset-card__body small,
+.pet-ai-service-preset-card__link {
+  color: var(--pet-console-muted);
+  font-family: var(--pet-console-font-body);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.pet-ai-service-preset-card__models {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+}
+
+.pet-ai-service-preset-card__models span {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  padding: 4px 7px;
+  border-radius: 999px;
+  background: var(--pet-console-surface-soft);
+  color: var(--pet-console-muted);
+  font-family: var(--pet-console-font-body);
+  font-size: 11px;
+  line-height: 1.25;
+}
+
+.pet-ai-service-preset-card__link a {
+  color: var(--pet-console-hover);
+}
+
 .pet-ai-config-form-table {
   display: grid;
   overflow: hidden;
@@ -2034,6 +2123,7 @@
 @media (max-width: 760px) {
   .pet-ai-active-summary__grid,
   .pet-ai-config-card > .pet-ai-config-card__diagnostic .pet-console-summary-grid,
+  .pet-ai-service-preset-grid,
   .pet-ai-config-model-grid {
     grid-template-columns: minmax(0, 1fr);
   }

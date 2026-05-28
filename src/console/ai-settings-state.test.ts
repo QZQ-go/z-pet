@@ -15,6 +15,7 @@ describe("console AI settings state", () => {
 			aiSettings: initialAiSettings,
 			aiSettingsFormDraft: createConsoleAiSettingsFormDraft(initialAiSettings),
 			aiSettingsFormMode: "closed",
+			aiSettingsFormStage: "connection-form",
 			aiSettingsEditingConfigurationId: null,
 			aiConnectionDiagnostic: null,
 			aiModelDiscoveryResult: null,
@@ -42,6 +43,18 @@ describe("console AI settings state", () => {
 
 		controller.setAiSettings(nextAiSettings);
 		controller.setAiSettingsFormDraft(nextFormDraft);
+		controller.setAiSettingsFormMode("create");
+		expect(controller.getSnapshot()).toMatchObject({
+			aiSettingsFormMode: "create",
+			aiSettingsFormStage: "provider-selection",
+		});
+
+		controller.setAiSettingsFormStage("connection-form");
+		expect(controller.getSnapshot()).toMatchObject({
+			aiSettingsFormMode: "create",
+			aiSettingsFormStage: "connection-form",
+		});
+
 		controller.setAiSettingsFormMode("edit", "configuration-1");
 		controller.setAiConnectionDiagnostic(diagnostic);
 		controller.setIsTestingAiConnection(true);
@@ -50,6 +63,7 @@ describe("console AI settings state", () => {
 			aiSettings: nextAiSettings,
 			aiSettingsFormDraft: nextFormDraft,
 			aiSettingsFormMode: "edit",
+			aiSettingsFormStage: "connection-form",
 			aiSettingsEditingConfigurationId: "configuration-1",
 			aiConnectionDiagnostic: diagnostic,
 			aiModelDiscoveryResult: null,
@@ -61,6 +75,7 @@ describe("console AI settings state", () => {
 
 		expect(controller.getSnapshot()).toMatchObject({
 			aiSettingsFormMode: "add-model",
+			aiSettingsFormStage: "connection-form",
 			aiSettingsEditingConfigurationId: null,
 		});
 	});

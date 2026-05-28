@@ -10,9 +10,12 @@ import { mountPetConsoleApp } from "./app";
 import {
 	createStorageStub,
 	createTestAppearance,
+	chooseAiServicePreset,
 	getAiModelOptionValues,
 	openAiPanel,
+	openAiProviderSelection,
 	openAiSettingsForm,
+	openAiSettingsFormForPreset,
 } from "./test-helpers";
 
 const { createPetConsoleToastControllerMock, toastControllerShowMock } =
@@ -83,6 +86,49 @@ describe("ai-settings-panel", () => {
 		window.history.replaceState({}, "", "http://localhost:3000/");
 	});
 
+	it("starts new AI connections with a service provider chooser", () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+
+		openAiPanel(root);
+		openAiProviderSelection(root);
+
+		const chooser = root.querySelector("[data-ai-service-preset-chooser]");
+		expect(chooser?.textContent).toContain("OpenAI");
+		expect(chooser?.textContent).toContain("Anthropic");
+		expect(chooser?.textContent).toContain("Google Gemini");
+		expect(chooser?.textContent).toContain("OpenRouter");
+		expect(chooser?.textContent).toContain("自定义 OpenAI 兼容服务");
+		expect(chooser?.textContent).toContain("OpenCode Go");
+		expect(root.querySelector("[data-ai-credential-input]")).toBeNull();
+		expect(root.querySelector("[data-ai-settings-advanced-section]")).toBeNull();
+
+		chooseAiServicePreset(root, "custom-openai-compatible");
+
+		expect(
+			root.querySelector<HTMLInputElement>('[data-ai-setting="providerId"]')
+				?.value,
+		).toBe("openai-compatible");
+		expect(
+			root.querySelector<HTMLSelectElement>('[data-ai-setting="servicePresetId"]')
+				?.value,
+		).toBe("custom-openai-compatible");
+		expect(
+			root.querySelector<HTMLInputElement>('[data-ai-setting="modelId"]')
+				?.value,
+		).toBe("gpt-4o-mini");
+		expect(root.querySelector("[data-ai-base-url-field]")).not.toBeNull();
+
+		root.querySelector<HTMLButtonElement>("[data-ai-service-preset-back]")?.click();
+		expect(root.querySelector("[data-ai-service-preset-chooser]")).not.toBeNull();
+		expect(root.querySelector("[data-ai-credential-input]")).toBeNull();
+	});
+
 	it("renders AI settings as a saved configuration form and list", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
@@ -110,7 +156,8 @@ describe("ai-settings-panel", () => {
 		).toContain("已保存本机 key");
 
 		expect(root.querySelector("[data-ai-settings-dialog]")).toBeNull();
-		openAiSettingsForm(root);
+		openAiProviderSelection(root);
+		chooseAiServicePreset(root, "custom-openai-compatible");
 
 		const providerSelect = root.querySelector<HTMLInputElement>(
 			'[data-ai-setting="providerId"]',
@@ -144,8 +191,8 @@ describe("ai-settings-panel", () => {
 
 		expect(providerSelect.value).toBe("openai-compatible");
 		expect(servicePresetSelect.value).toBe("custom-openai-compatible");
-		expect(modelInput.value).toBe("local-model");
-		expect(baseUrlInput.value).toBe("http://localhost:11434/v1");
+		expect(modelInput.value).toBe("gpt-4o-mini");
+		expect(baseUrlInput.value).toBe("");
 		expect(root.querySelector('[data-ai-credential-action="save"]')).toBeNull();
 		expect(
 			root.querySelector('[data-ai-credential-action="delete"]'),
@@ -294,16 +341,7 @@ describe("ai-settings-panel", () => {
 			aiSettingsStore,
 		});
 		openAiPanel(root);
-		openAiSettingsForm(root);
-
-		const servicePresetSelect = root.querySelector<HTMLSelectElement>(
-			'[data-ai-setting="servicePresetId"]',
-		);
-		if (!servicePresetSelect) {
-			throw new Error("Expected AI service preset select to mount");
-		}
-		servicePresetSelect.value = "custom-openai-compatible";
-		servicePresetSelect.dispatchEvent(new Event("change", { bubbles: true }));
+		openAiSettingsFormForPreset(root, "custom-openai-compatible");
 
 		const serviceNameInput = root.querySelector<HTMLInputElement>(
 			'[data-ai-setting="serviceName"]',
@@ -454,7 +492,7 @@ describe("ai-settings-panel", () => {
 		});
 
 		openAiPanel(root);
-		openAiSettingsForm(root);
+		openAiSettingsFormForPreset(root, "custom-openai-compatible");
 
 		const providerSelect = root.querySelector<HTMLInputElement>(
 			'[data-ai-setting="providerId"]',
@@ -514,7 +552,7 @@ describe("ai-settings-panel", () => {
 		});
 
 		openAiPanel(root);
-		openAiSettingsForm(root);
+		openAiSettingsFormForPreset(root, "opencode-go");
 
 		const servicePresetSelect = root.querySelector<HTMLSelectElement>(
 			'[data-ai-setting="servicePresetId"]',
@@ -553,7 +591,7 @@ describe("ai-settings-panel", () => {
 		});
 
 		openAiPanel(root);
-		openAiSettingsForm(root);
+		openAiSettingsFormForPreset(root, "gemini");
 
 		const providerSelect = root.querySelector<HTMLInputElement>(
 			'[data-ai-setting="providerId"]',
@@ -611,7 +649,7 @@ describe("ai-settings-panel", () => {
 		});
 
 		openAiPanel(root);
-		openAiSettingsForm(root);
+		openAiSettingsFormForPreset(root, "gemini");
 
 		expect(
 			root.querySelector("[data-ai-settings-advanced-section]")?.textContent,

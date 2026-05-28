@@ -207,7 +207,7 @@
 
 ### Wave 1：新建连接两段式骨架
 
-状态：planned。
+状态：done。
 
 目标：
 
@@ -243,6 +243,13 @@
 npx vitest run src/console/ai-settings-panel.test.ts src/console/app-render-model.test.ts
 npm run build
 ```
+
+完成记录（2026-05-28）：
+
+- 已新增 `provider-selection` / `connection-form` 表单阶段，新建连接先进入服务商选择页；编辑连接和管理模型仍直接进入原连接表单 / 模型管理表面。
+- 服务商选择页已读取 `listAiServicePresets()` 渲染 OpenAI、Anthropic、Google Gemini、OpenRouter、自定义 OpenAI 兼容服务和 OpenCode Go，并在选择后填充连接名称、provider、service preset、默认模型、兼容模式、默认 API 地址和推荐模型 metadata。
+- 已补充两段式入口、指定 preset 首配、状态透传和 helper 行为测试。
+- 已验证：`npx vitest run src/console/ai-settings-state.test.ts src/console/app-render-model.test.ts src/console/ai-settings-panel.test.ts`、`npm run build`。
 
 ### Wave 2：连接表单字段显隐与默认地址摘要
 

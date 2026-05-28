@@ -15,8 +15,11 @@ import {
 	resetActionEditorPickerState,
 } from "./action-editor-panel";
 import { mountAiSettingsPanelInteractions } from "./ai-settings-panel";
-import type { ConsoleAiSettingsStateController } from "./ai-settings-state";
-import type { ConsoleAiSettingsFormDraft } from "./ai-settings-state";
+import type {
+	ConsoleAiSettingsFormDraft,
+	ConsoleAiSettingsFormStage,
+	ConsoleAiSettingsStateController,
+} from "./ai-settings-state";
 import { mountDividerPanelInteractions } from "./divider-panel";
 import { mountGalleryPanelInteractions } from "./gallery-panel";
 import type { PetConsoleSection } from "./panels";
@@ -89,12 +92,14 @@ export interface MountActiveConsoleSectionInteractionsOptions {
 	aiConnectionTester: PetConsoleAiConnectionTester;
 	aiModelDiscoverer: PetConsoleAiModelDiscoverer;
 	aiSettingsFormDraft: ConsoleAiSettingsFormDraft;
+	aiSettingsFormStage: ConsoleAiSettingsFormStage;
 	aiModelDiscoveryResult: AiModelDiscoveryResult | null;
 	isTestingAiConnection: boolean;
 	isDiscoveringAiModels: boolean;
 	setAiSettings: (aiSettings: AiSettingsSnapshot) => void;
 	setAiSettingsFormDraft: (aiSettingsFormDraft: ConsoleAiSettingsFormDraft) => void;
 	setAiSettingsFormMode: ConsoleAiSettingsStateController["setAiSettingsFormMode"];
+	setAiSettingsFormStage: ConsoleAiSettingsStateController["setAiSettingsFormStage"];
 	setAiConnectionDiagnostic: (
 		aiConnectionDiagnostic: AiConnectionDiagnostic | null,
 	) => void;
@@ -142,12 +147,14 @@ export function mountActiveConsoleSectionInteractions({
 	aiConnectionTester,
 	aiModelDiscoverer,
 	aiSettingsFormDraft,
+	aiSettingsFormStage,
 	aiModelDiscoveryResult,
 	isTestingAiConnection,
 	isDiscoveringAiModels,
 	setAiSettings,
 	setAiSettingsFormDraft,
 	setAiSettingsFormMode,
+	setAiSettingsFormStage,
 	setAiConnectionDiagnostic,
 	setAiModelDiscoveryResult,
 	setIsTestingAiConnection,
@@ -241,12 +248,14 @@ export function mountActiveConsoleSectionInteractions({
 			aiConnectionTester,
 			aiModelDiscoverer,
 			initialAiSettingsFormDraft: aiSettingsFormDraft,
+			initialAiSettingsFormStage: aiSettingsFormStage,
 			initialAiModelDiscoveryResult: aiModelDiscoveryResult,
 			initialIsTestingAiConnection: isTestingAiConnection,
 			initialIsDiscoveringAiModels: isDiscoveringAiModels,
 			setAiSettings,
 			setAiSettingsFormDraft,
 			setAiSettingsFormMode,
+			setAiSettingsFormStage,
 			setAiConnectionDiagnostic,
 			setAiModelDiscoveryResult,
 			setIsTestingAiConnection,

@@ -3,6 +3,7 @@ import type { AiModelDiscoveryResult } from "../ai/ai-model-discovery";
 import type { AiConnectionModel, AiSettingsSnapshot } from "../ai/ai-settings-store";
 
 export type ConsoleAiSettingsFormMode = "closed" | "create" | "edit" | "add-model";
+export type ConsoleAiSettingsFormStage = "provider-selection" | "connection-form";
 
 export type ConsoleAiSettingsFormDraft = AiSettingsSnapshot & {
 	modelIds: string[];
@@ -13,6 +14,7 @@ export interface ConsoleAiSettingsStateSnapshot {
 	aiSettings: AiSettingsSnapshot;
 	aiSettingsFormDraft: ConsoleAiSettingsFormDraft;
 	aiSettingsFormMode: ConsoleAiSettingsFormMode;
+	aiSettingsFormStage: ConsoleAiSettingsFormStage;
 	aiSettingsEditingConfigurationId: string | null;
 	aiConnectionDiagnostic: AiConnectionDiagnostic | null;
 	aiModelDiscoveryResult: AiModelDiscoveryResult | null;
@@ -28,6 +30,7 @@ export interface ConsoleAiSettingsStateController {
 		aiSettingsFormMode: ConsoleAiSettingsFormMode,
 		editingConfigurationId?: string | null,
 	): void;
+	setAiSettingsFormStage(aiSettingsFormStage: ConsoleAiSettingsFormStage): void;
 	setAiConnectionDiagnostic(
 	aiConnectionDiagnostic: AiConnectionDiagnostic | null,
 	): void;
@@ -93,6 +96,7 @@ export function createConsoleAiSettingsState(
 	let aiSettings = initialAiSettings;
 	let aiSettingsFormDraft = createConsoleAiSettingsFormDraft(initialAiSettings);
 	let aiSettingsFormMode: ConsoleAiSettingsFormMode = "closed";
+	let aiSettingsFormStage: ConsoleAiSettingsFormStage = "connection-form";
 	let aiSettingsEditingConfigurationId: string | null = null;
 	let aiConnectionDiagnostic: AiConnectionDiagnostic | null = null;
 	let aiModelDiscoveryResult: AiModelDiscoveryResult | null = null;
@@ -105,6 +109,7 @@ export function createConsoleAiSettingsState(
 				aiSettings,
 				aiSettingsFormDraft,
 				aiSettingsFormMode,
+				aiSettingsFormStage,
 				aiSettingsEditingConfigurationId,
 				aiConnectionDiagnostic,
 				aiModelDiscoveryResult,
@@ -120,8 +125,13 @@ export function createConsoleAiSettingsState(
 		},
 		setAiSettingsFormMode(nextAiSettingsFormMode, editingConfigurationId = null) {
 			aiSettingsFormMode = nextAiSettingsFormMode;
+			aiSettingsFormStage =
+				nextAiSettingsFormMode === "create" ? "provider-selection" : "connection-form";
 			aiSettingsEditingConfigurationId =
 				nextAiSettingsFormMode === "edit" ? editingConfigurationId : null;
+		},
+		setAiSettingsFormStage(nextAiSettingsFormStage) {
+			aiSettingsFormStage = nextAiSettingsFormStage;
 		},
 		setAiConnectionDiagnostic(nextAiConnectionDiagnostic) {
 			aiConnectionDiagnostic = nextAiConnectionDiagnostic;

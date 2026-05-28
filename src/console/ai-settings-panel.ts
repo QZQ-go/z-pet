@@ -27,6 +27,7 @@ import {
 	createConsoleAiSettingsFormDraft,
 	type ConsoleAiSettingsFormDraft,
 	type ConsoleAiSettingsFormMode,
+	type ConsoleAiSettingsFormStage,
 } from "./ai-settings-state";
 import type { PetConsoleToastController } from "./pet-console-toast";
 
@@ -41,6 +42,7 @@ export interface MountAiSettingsPanelInteractionsOptions {
 		input: AiSettingsSnapshot,
 	) => Promise<AiModelDiscoveryResult>;
 	initialAiSettingsFormDraft: ConsoleAiSettingsFormDraft;
+	initialAiSettingsFormStage: ConsoleAiSettingsFormStage;
 	initialAiModelDiscoveryResult: AiModelDiscoveryResult | null;
 	initialIsTestingAiConnection: boolean;
 	initialIsDiscoveringAiModels: boolean;
@@ -50,6 +52,7 @@ export interface MountAiSettingsPanelInteractionsOptions {
 		aiSettingsFormMode: ConsoleAiSettingsFormMode,
 		editingConfigurationId?: string | null,
 	) => void;
+	setAiSettingsFormStage: (aiSettingsFormStage: ConsoleAiSettingsFormStage) => void;
 	setAiConnectionDiagnostic: (
 		aiConnectionDiagnostic: AiConnectionDiagnostic | null,
 	) => void;
@@ -113,12 +116,14 @@ export function mountAiSettingsPanelInteractions({
 	aiConnectionTester,
 	aiModelDiscoverer,
 	initialAiSettingsFormDraft,
+	initialAiSettingsFormStage,
 	initialAiModelDiscoveryResult,
 	initialIsTestingAiConnection,
 	initialIsDiscoveringAiModels,
 	setAiSettings,
 	setAiSettingsFormDraft,
 	setAiSettingsFormMode,
+	setAiSettingsFormStage,
 	setAiConnectionDiagnostic,
 	setAiModelDiscoveryResult,
 	setIsTestingAiConnection,
@@ -127,6 +132,7 @@ export function mountAiSettingsPanelInteractions({
 	toastController,
 }: MountAiSettingsPanelInteractionsOptions): void {
 	let aiSettingsFormDraft = initialAiSettingsFormDraft;
+	let aiSettingsFormStage = initialAiSettingsFormStage;
 	let isTestingAiConnection = initialIsTestingAiConnection;
 	let isDiscoveringAiModels = initialIsDiscoveringAiModels;
 	let modelItems = [...aiSettingsFormDraft.modelIds];
@@ -191,6 +197,12 @@ export function mountAiSettingsPanelInteractions({
 	);
 	const saveConfigurationAction = root.querySelector<HTMLButtonElement>(
 		"[data-ai-configuration-save]",
+	);
+	const servicePresetChooseActions = Array.from(
+		root.querySelectorAll<HTMLButtonElement>("[data-ai-service-preset-choose]"),
+	);
+	const servicePresetBackActions = Array.from(
+		root.querySelectorAll<HTMLButtonElement>("[data-ai-service-preset-back]"),
 	);
 	const aiSettingsForm = root.querySelector<HTMLFormElement>(
 		"[data-ai-settings-form]",
@@ -391,6 +403,9 @@ export function mountAiSettingsPanelInteractions({
 			modelMetadata = aiSettingsFormDraft.models.map((model) => ({ ...model }));
 			setAiSettingsFormDraft(aiSettingsFormDraft);
 			setAiSettingsFormMode(mode);
+			aiSettingsFormStage =
+				mode === "create" ? "provider-selection" : "connection-form";
+			setAiSettingsFormStage(aiSettingsFormStage);
 			setAiConnectionDiagnostic(null);
 			setAiModelDiscoveryResult(null);
 			syncMarkup();
@@ -413,6 +428,8 @@ export function mountAiSettingsPanelInteractions({
 			modelMetadata = aiSettingsFormDraft.models.map((model) => ({ ...model }));
 			setAiSettingsFormDraft(aiSettingsFormDraft);
 			setAiSettingsFormMode("edit", configuration.id);
+			aiSettingsFormStage = "connection-form";
+			setAiSettingsFormStage(aiSettingsFormStage);
 			setAiConnectionDiagnostic(null);
 			setAiModelDiscoveryResult(null);
 			syncMarkup();
@@ -435,6 +452,8 @@ export function mountAiSettingsPanelInteractions({
 			modelMetadata = aiSettingsFormDraft.models.map((model) => ({ ...model }));
 			setAiSettingsFormDraft(aiSettingsFormDraft);
 			setAiSettingsFormMode("add-model");
+			aiSettingsFormStage = "connection-form";
+			setAiSettingsFormStage(aiSettingsFormStage);
 			setAiConnectionDiagnostic(null);
 			setAiModelDiscoveryResult(null);
 			syncMarkup();
@@ -451,6 +470,61 @@ export function mountAiSettingsPanelInteractions({
 			modelMetadata = aiSettingsFormDraft.models.map((model) => ({ ...model }));
 			setAiSettingsFormDraft(aiSettingsFormDraft);
 			setAiSettingsFormMode("closed");
+			aiSettingsFormStage = "connection-form";
+			setAiSettingsFormStage(aiSettingsFormStage);
+			setAiConnectionDiagnostic(null);
+			setAiModelDiscoveryResult(null);
+			syncMarkup();
+		});
+	});
+
+	servicePresetChooseActions.forEach((action) => {
+		action.addEventListener("click", () => {
+			const presetId = action.dataset.aiServicePresetChoose;
+			if (!presetId || !isAiServicePresetId(presetId)) {
+				return;
+			}
+
+			const nextPreset = getAiServicePreset(presetId);
+			aiSettingsFormDraft = createConsoleAiSettingsFormDraft({
+				serviceName: nextPreset.displayName,
+				providerId: nextPreset.providerId,
+				servicePresetId: nextPreset.id,
+				modelId: nextPreset.defaultModelId,
+				apiFormat: nextPreset.defaultApiFormat,
+				baseURL: nextPreset.defaultBaseURL,
+				modelDiscovery: nextPreset.modelDiscovery,
+			});
+			modelItems = [...aiSettingsFormDraft.modelIds];
+			modelMetadata = nextPreset.recommendedModelIds.map((modelId) => ({
+				id: modelId,
+				enabled: modelId === nextPreset.defaultModelId,
+				source: "recommended" as const,
+			}));
+			if (!modelMetadata.some((model) => model.id === nextPreset.defaultModelId)) {
+				modelMetadata.unshift({
+					id: nextPreset.defaultModelId,
+					enabled: true,
+					source: "recommended",
+				});
+			}
+			aiSettingsFormDraft = {
+				...aiSettingsFormDraft,
+				models: modelMetadata,
+			};
+			setAiSettingsFormDraft(aiSettingsFormDraft);
+			aiSettingsFormStage = "connection-form";
+			setAiSettingsFormStage(aiSettingsFormStage);
+			setAiConnectionDiagnostic(null);
+			setAiModelDiscoveryResult(null);
+			syncMarkup();
+		});
+	});
+
+	servicePresetBackActions.forEach((action) => {
+		action.addEventListener("click", () => {
+			aiSettingsFormStage = "provider-selection";
+			setAiSettingsFormStage(aiSettingsFormStage);
 			setAiConnectionDiagnostic(null);
 			setAiModelDiscoveryResult(null);
 			syncMarkup();

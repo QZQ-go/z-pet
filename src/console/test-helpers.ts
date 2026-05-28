@@ -59,6 +59,27 @@ export function openTraitsPanel(root: HTMLElement): void {
 }
 
 export function openAiSettingsForm(root: HTMLElement): HTMLFormElement {
+	openAiProviderSelection(root);
+	chooseAiServicePreset(root, "openai");
+
+	const form = root.querySelector<HTMLFormElement>("[data-ai-settings-form]");
+
+	if (!form) {
+		throw new Error("Expected AI settings form to mount");
+	}
+
+	return form;
+}
+
+export function openAiSettingsFormForPreset(
+	root: HTMLElement,
+	servicePresetId: string,
+): HTMLFormElement {
+	openAiProviderSelection(root);
+	return chooseAiServicePreset(root, servicePresetId);
+}
+
+export function openAiProviderSelection(root: HTMLElement): HTMLElement {
 	const openButton = root.querySelector<HTMLButtonElement>(
 		'[data-ai-settings-form-open="create"]',
 	);
@@ -69,10 +90,33 @@ export function openAiSettingsForm(root: HTMLElement): HTMLFormElement {
 
 	openButton.click();
 
+	const chooser = root.querySelector<HTMLElement>("[data-ai-service-preset-chooser]");
+
+	if (!chooser) {
+		throw new Error("Expected AI service preset chooser to mount");
+	}
+
+	return chooser;
+}
+
+export function chooseAiServicePreset(
+	root: HTMLElement,
+	servicePresetId: string,
+): HTMLFormElement {
+	const chooseButton = root.querySelector<HTMLButtonElement>(
+		`[data-ai-service-preset-choose="${servicePresetId}"]`,
+	);
+
+	if (!chooseButton) {
+		throw new Error(`Expected ${servicePresetId} service preset action to mount`);
+	}
+
+	chooseButton.click();
+
 	const form = root.querySelector<HTMLFormElement>("[data-ai-settings-form]");
 
 	if (!form) {
-		throw new Error("Expected AI settings form to mount");
+		throw new Error("Expected AI settings form to mount after choosing a service preset");
 	}
 
 	return form;

@@ -51,6 +51,7 @@ describe("console app render model", () => {
 			modelId: "draft-model",
 			baseURL: "https://draft.example.test/v1",
 		}));
+		aiSettingsState.setAiSettingsFormMode("create");
 		aiSettingsState.setIsTestingAiConnection(true);
 		aiSettingsState.setIsDiscoveringAiModels(true);
 		aiSettingsState.setAiModelDiscoveryResult({
@@ -97,7 +98,8 @@ describe("console app render model", () => {
 		expect(model.removedActionEditorActionGroupIds).toEqual([]);
 		expect(model.aiSettings.modelId).toBe("active-model");
 		expect(model.aiSettingsFormDraft.modelId).toBe("draft-model");
-		expect(model.aiSettingsFormMode).toBe("closed");
+		expect(model.aiSettingsFormMode).toBe("create");
+		expect(model.aiSettingsFormStage).toBe("provider-selection");
 		expect(model.aiSettingsEditingConfigurationId).toBeNull();
 		expect(model.aiModelOptions).toContain("gpt-4o-mini");
 		expect(model.activeConfigurationId).toBe(activeConfiguration.id);
