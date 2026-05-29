@@ -759,6 +759,11 @@
   background: color-mix(in srgb, var(--pet-console-surface) 82%, transparent);
 }
 
+.pet-ai-config-dialog__footer-note {
+  flex: 1 1 220px;
+  margin-right: auto;
+}
+
 .pet-ai-config-form-section {
   display: grid;
   gap: 14px;
@@ -2170,5 +2175,14 @@
 
   .pet-ai-config-model-box {
     margin-left: 18px;
+  }
+
+  .pet-ai-config-default-model__selector,
+  .pet-ai-config-model-entry {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .pet-ai-config-dialog__footer > .pet-console-button {
+    flex: 1 1 auto;
   }
 }

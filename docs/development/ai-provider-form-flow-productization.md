@@ -2,7 +2,7 @@
 
 > 类型：development task plan
 > 创建日期：2026-05-28
-> 状态：active
+> 状态：done
 > 参考调研：`docs/navigation/2026-05-28-ai-provider-form-flow-research.md`
 > 前置任务：`docs/development/ai-provider-settings-ui-productization.md`
 > 关联长期文档：`docs/architecture/ai/ai-provider-configuration.done.md`、`docs/architecture/ai/ai-provider-integration.done.md`、`docs/architecture/ai/ai-credential-boundary.done.md`、`docs/design/control-console-ui-design.md`、`docs/product/AI桌宠聊天产品说明.md`
@@ -398,7 +398,7 @@ npm run build
 
 ### Wave 5：编辑 / 管理模型收口与视觉 QA
 
-状态：planned。
+状态：done。
 
 目标：
 
@@ -444,6 +444,15 @@ npm run build
 - `docs/product/AI桌宠聊天产品说明.md`：同步用户如何完成 AI 服务商连接。
 - `docs/architecture/ai/ai-provider-configuration.done.md`：若实现改变配置体验描述，回填用户配置体验段落；若仅为 UI 节奏变化，可只补相关引用。
 - 本文档状态从 active 改为 done，并补充视觉 QA 记录。
+
+完成记录（2026-05-29）：
+
+- 已用 Browser 插件打开 `http://localhost:1420/?view=console&section=ai` 复核服务商选择页、内建 OpenAI 连接表单、自定义 OpenAI-compatible 连接表单和管理模型弹窗。
+- 桌面宽度下，新建连接先进入服务商选择；OpenAI 主路径没有可编辑 API 地址；自定义 OpenAI-compatible 主路径显示 API 地址；缺 API Key 时禁用“测试并保存”，并在 API Key 字段和底部显示原因。
+- 窄窗口 `640x760` 下，服务商卡片切为单列；连接表单、底部按钮、模型 chip、默认模型选择器和管理模型列表没有横向溢出。
+- 编辑 / 管理模型职责已收口：编辑连接直接进入连接级字段；新建 / 编辑主路径使用默认模型选择器；完整推荐模型、远端模型、手动模型、启用 / 默认和模型级兼容模式保留在“管理模型”表面。
+- 已回填 `docs/design/control-console-ui-design.md`、`docs/product/AI桌宠聊天产品说明.md`、`docs/architecture/ai/ai-provider-configuration.done.md`，并把本文档移入 `docs/development/README.md` Done 列表。
+- 已验证：`npx vitest run src/console/ai-settings-panel.test.ts src/console/app-render-model.test.ts src/styles.test.ts`、`npm run build`。
 
 ## 手工验收路径
 
