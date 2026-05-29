@@ -114,9 +114,14 @@ expression-confused
 
 后续可以把这组槽位抽象成 profile 配置，而不是写死在某个角色脚本中。
 
+## 当前推进状态
+
+- 2026-05-29：已在 `tools/z-pet-tool` 新增 `zpet-hatch prepare` Phase 1 骨架，创建 run folder、`zpet_request.json` 与 `jobs.json`，默认对齐主应用当前 `PetVisualSlot` 列表，并通过 `uv run pytest` 验证工具链测试。
+- 该切片仍只负责 prepare，不执行实际生图、抠图、QA、contact sheet 或 `.zpet` 打包。
+
 ## 分阶段计划
 
-### Phase 1：Run Folder 与 Manifest
+### Phase 1：Run Folder 与 Manifest（in progress）
 
 新增 `zpet-hatch` 工作流的最小 prepare 能力。
 
@@ -145,10 +150,11 @@ run/
 
 验收重点：
 
-- run 记录不包含 API key、token 或本机敏感信息；
-- 目标 slot profile、参考图 metadata、输出策略和 provider 配置可追溯；
-- job 状态支持 resume 和局部 repair；
-- 个人路径默认值与通用工作流配置分离。
+- 已完成：run 记录不包含 API key、token 或本机敏感信息；
+- 已完成：目标 slot profile、参考图 metadata、输出策略和 provider 配置可追溯；
+- 已完成：生成 `jobs.json`，每个 slot / repeat candidate 有 planned 状态、raw / transparent / final 相对路径、active binding candidate 与 gallery candidate 标记；
+- 待后续：在实际生成 / QA / package 命令中消费 job 状态，实现真正的 resume 和局部 repair；
+- 待后续：将个人路径默认值与通用工作流配置继续分离到更完整的 pipeline 配置层。
 
 ### Phase 2：Slot Profile 与 Prompt Mapping
 
