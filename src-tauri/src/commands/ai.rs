@@ -1117,6 +1117,7 @@ pub(crate) async fn ai_discover_models(
     provider_id: String,
     api_format: Option<String>,
     credential_ref: Option<String>,
+    api_key: Option<String>,
     base_url: Option<String>,
     model_discovery: Option<AiModelDiscoveryConfig>,
 ) -> Result<AiModelDiscoveryResult, String> {
@@ -1161,13 +1162,19 @@ pub(crate) async fn ai_discover_models(
         });
     }
 
-    let credential = ai_get_local_credential_for_ref(
-        credential_ref,
-        provider_id.clone(),
-        legacy_provider_id,
-    )?
+    let credential = match api_key
         .map(|value| value.trim().to_string())
-        .filter(|value| !value.is_empty());
+        .filter(|value| !value.is_empty())
+    {
+        Some(api_key) => Some(api_key),
+        None => ai_get_local_credential_for_ref(
+            credential_ref,
+            provider_id.clone(),
+            legacy_provider_id,
+        )?
+        .map(|value| value.trim().to_string())
+        .filter(|value| !value.is_empty()),
+    };
 
     let Some(api_key) = credential else {
         return Ok(AiModelDiscoveryResult {
@@ -3069,6 +3076,7 @@ mod tests {
             "anthropic".to_string(),
             Some("anthropic-messages".to_string()),
             Some("ai-connection:missing".to_string()),
+            None,
             Some("https://api.anthropic.com/v1".to_string()),
             Some(AiModelDiscoveryConfig::None {
                 reason: Some("manual".to_string()),

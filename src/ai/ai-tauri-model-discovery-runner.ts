@@ -24,6 +24,7 @@ type TauriModelDiscoveryCommandArgs = {
   providerId: AiModelDiscoveryRequest["providerId"]
   apiFormat?: AiModelDiscoveryRequest["apiFormat"]
   credentialRef?: AiModelDiscoveryRequest["credentialRef"]
+  apiKey?: string
   baseUrl?: string
   modelDiscovery?: AiModelDiscoveryRequest["modelDiscovery"]
 }
@@ -48,6 +49,7 @@ function createTauriModelDiscoveryCommandArgs(
     providerId: request.providerId,
     apiFormat: request.apiFormat,
     credentialRef: request.credentialRef,
+    ...(request.apiKey ? { apiKey: request.apiKey } : {}),
     baseUrl: request.baseURL,
     modelDiscovery: request.modelDiscovery,
   }

@@ -805,11 +805,10 @@
   background: var(--pet-console-surface);
   color: inherit;
   text-align: left;
-  cursor: pointer;
 }
 
 .pet-ai-service-preset-card:hover,
-.pet-ai-service-preset-card:focus-visible {
+.pet-ai-service-preset-card:focus-within {
   border-color: rgba(0, 113, 227, 0.36);
   background: color-mix(in srgb, var(--pet-console-surface) 82%, #0071e3 6%);
   outline: none;
@@ -856,6 +855,13 @@
   font-family: var(--pet-console-font-body);
   font-size: 11px;
   line-height: 1.25;
+}
+
+.pet-ai-service-preset-card__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
 }
 
 .pet-ai-service-preset-card__link a {

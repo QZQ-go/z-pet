@@ -173,6 +173,11 @@ export function mountAiSettingsPanelInteractions({
 		setAiModelDiscoveryResult(null);
 	};
 
+	const readDraftApiKey = (): string | undefined => {
+		const apiKey = apiKeyInput?.value.trim();
+		return apiKey ? apiKey : undefined;
+	};
+
 	const openFormActions = Array.from(
 		root.querySelectorAll<HTMLButtonElement>("[data-ai-settings-form-open]"),
 	);
@@ -279,6 +284,9 @@ export function mountAiSettingsPanelInteractions({
 	const testSaveDisabledReason = root.querySelector<HTMLElement>(
 		"[data-ai-test-save-disabled-reason]",
 	);
+	const editingConfigurationId = root.querySelector<HTMLElement>(
+		"[data-ai-settings-dialog]",
+	)?.dataset.aiEditingConfiguration ?? null;
 
 	const updateFormDraft = (): void => {
 		if (!providerSelect || !modelInput) {
@@ -543,8 +551,10 @@ export function mountAiSettingsPanelInteractions({
 			apiFormatSelect,
 			baseUrlInput,
 		});
+		const draftApiKey = readDraftApiKey();
 		const discoveryRequest = {
 			...discoverySnapshot,
+			...(draftApiKey ? { apiKey: draftApiKey } : {}),
 			modelDiscovery: discoverySnapshot.modelDiscovery
 				?? getModelDiscoveryForSnapshot(discoverySnapshot),
 		};
@@ -915,6 +925,7 @@ export function mountAiSettingsPanelInteractions({
 		});
 		apiKeyInput?.addEventListener("input", () => {
 			setAiConnectionDiagnostic(null);
+			resetModelDiscoveryForConnectionChange();
 			updateTestSaveControls();
 		});
 		apiFormatSelect?.addEventListener("change", () => {
@@ -1112,6 +1123,9 @@ export function mountAiSettingsPanelInteractions({
 
 			return saveCredential
 				.then(() => {
+					if (editingConfigurationId && editingConfigurationId !== savedConfiguration.id) {
+						aiSettingsStore.deleteConfiguration(editingConfigurationId);
+					}
 					const nextAiSettings = aiSettingsStore.getSnapshot();
 					aiSettingsFormDraft = createConsoleAiSettingsFormDraft(nextAiSettings);
 					modelItems = [...aiSettingsFormDraft.modelIds];

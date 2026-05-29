@@ -402,6 +402,71 @@ describe("ai-settings-panel", () => {
 		expect(root.textContent).toContain("2 个模型");
 	});
 
+	it("replaces the edited configuration when editable identity fields change", async () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		const aiSettingsStore = createMemoryAiSettingsStore({
+			providerId: "openai-compatible",
+			servicePresetId: "custom-openai-compatible",
+			serviceName: "ICU",
+			modelId: "gpt-5.4",
+			apiFormat: "openai-responses",
+			baseURL: "https://rehdasu.cn/v1",
+			models: [
+				{ id: "gpt-5.4", enabled: true, source: "manual" },
+				{ id: "gpt-5.5", enabled: true, source: "manual" },
+			],
+		});
+		const originalConfiguration = aiSettingsStore.getConfigurations()[0];
+
+		if (!originalConfiguration) {
+			throw new Error("Expected seeded AI configuration");
+		}
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+			aiSettingsStore,
+		});
+		openAiPanel(root);
+		root.querySelector<HTMLButtonElement>("[data-ai-configuration-edit]")?.click();
+
+		const serviceNameInput = root.querySelector<HTMLInputElement>(
+			'[data-ai-setting="serviceName"]',
+		);
+		const baseUrlInput = root.querySelector<HTMLInputElement>(
+			'[data-ai-setting="baseURL"]',
+		);
+		const saveConfigAction = root.querySelector<HTMLButtonElement>(
+			"[data-ai-configuration-save]",
+		);
+		if (!serviceNameInput || !baseUrlInput || !saveConfigAction) {
+			throw new Error("Expected edit connection controls to mount");
+		}
+
+		serviceNameInput.value = "ICU Renamed";
+		serviceNameInput.dispatchEvent(new Event("input", { bubbles: true }));
+		baseUrlInput.value = "https://api.icu.example/v1";
+		baseUrlInput.dispatchEvent(new Event("input", { bubbles: true }));
+		saveConfigAction.click();
+
+		await vi.waitFor(() => {
+			expect(aiSettingsStore.getConfigurations()).toHaveLength(1);
+		});
+
+		const [updatedConfiguration] = aiSettingsStore.getConfigurations();
+		expect(updatedConfiguration.id).not.toBe(originalConfiguration.id);
+		expect(updatedConfiguration.credentialRef).toBe(originalConfiguration.credentialRef);
+		expect(withoutCredentialRefs(updatedConfiguration)).toMatchObject({
+			serviceName: "ICU Renamed",
+			baseURL: "https://api.icu.example/v1",
+			modelIds: expect.arrayContaining(["gpt-5.4", "gpt-5.5"]),
+		});
+		expect(root.querySelectorAll("[data-ai-configuration-card]")).toHaveLength(1);
+		expect(root.textContent).toContain("ICU Renamed");
+		expect(root.textContent).not.toContain("ICU</h3>");
+	});
+
 	it("renders AI settings with mainstream OpenAI defaults", () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
@@ -679,6 +744,115 @@ describe("ai-settings-panel", () => {
 				modelDiscovery: { type: "openai-models" },
 			}),
 		]);
+	});
+
+	it("discovers remote models with the draft API key before saving the connection", async () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		const calls: unknown[] = [];
+		const aiCredentialStore = createMemoryAiCredentialStore();
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+			aiCredentialStore,
+			aiModelDiscoverer(input) {
+				calls.push(input);
+				return Promise.resolve({
+					ok: true,
+					providerId: input.providerId,
+					baseURL: input.baseURL,
+					apiFormat: "openai-responses",
+					endpointPath: "GET /models",
+					models: [{ id: "draft-key-model", source: "remote" }],
+				});
+			},
+		});
+
+		openAiPanel(root);
+		openAiSettingsFormForPreset(root, "custom-openai-compatible");
+
+		const apiKeyInput = root.querySelector<HTMLInputElement>(
+			"[data-ai-credential-input]",
+		);
+		if (!apiKeyInput) {
+			throw new Error("Expected API key input to mount");
+		}
+
+		apiKeyInput.value = "draft-discovery-key";
+		apiKeyInput.dispatchEvent(new Event("input", { bubbles: true }));
+		root.querySelector<HTMLSelectElement>("[data-ai-default-model-select]")
+			?.dispatchEvent(new Event("focus"));
+
+		await vi.waitFor(() => {
+			expect(getAiModelOptionValues(root)).toContain("draft-key-model");
+		});
+
+		expect(calls).toEqual([
+			expect.objectContaining({
+				apiKey: "draft-discovery-key",
+			}),
+		]);
+		expect(JSON.stringify(aiCredentialStore.getSnapshot())).not.toContain("draft-discovery-key");
+	});
+
+	it("retries automatic model discovery after the API key changes", async () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		const calls: unknown[] = [];
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+			aiModelDiscoverer(input) {
+				calls.push(input);
+				return Promise.resolve({
+					ok: false,
+					providerId: input.providerId,
+					apiFormat: "openai-responses",
+					models: [],
+					errorKind: "missing-credential",
+				});
+			},
+		});
+
+		openAiPanel(root);
+		openAiSettingsFormForPreset(root, "custom-openai-compatible");
+
+		const modelSelect = root.querySelector<HTMLSelectElement>(
+			"[data-ai-default-model-select]",
+		);
+		if (!modelSelect) {
+			throw new Error("Expected model select and API key input to mount");
+		}
+
+		modelSelect.dispatchEvent(new Event("focus"));
+		await vi.waitFor(() => expect(calls).toHaveLength(1));
+		await vi.waitFor(() => {
+			expect(root.querySelector("[data-ai-default-model-select]")?.textContent).toContain(
+				"gpt-4o-mini",
+			);
+			expect(root.querySelector("[data-ai-model-discovery-refresh]")?.textContent).toContain(
+				"刷新模型",
+			);
+		});
+
+		const apiKeyInput = root.querySelector<HTMLInputElement>(
+			"[data-ai-credential-input]",
+		);
+		if (!apiKeyInput) {
+			throw new Error("Expected rerendered API key input to mount");
+		}
+
+		apiKeyInput.value = "retry-discovery-key";
+		apiKeyInput.dispatchEvent(new Event("input", { bubbles: true }));
+		root.querySelector<HTMLSelectElement>("[data-ai-default-model-select]")
+			?.dispatchEvent(new Event("focus"));
+
+		await vi.waitFor(() => expect(calls).toHaveLength(2));
+		expect(calls[1]).toEqual(expect.objectContaining({
+			apiKey: "retry-discovery-key",
+		}));
 	});
 
 	it("keeps default model selection manual for services without discovery", () => {

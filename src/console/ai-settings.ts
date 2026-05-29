@@ -545,15 +545,18 @@ function renderAiServicePresetChooser(): string {
 				: "";
 
 			return `
-				<button class="pet-ai-service-preset-card" type="button" data-ai-service-preset-choose="${escapeHtml(preset.id)}">
+				<div class="pet-ai-service-preset-card">
 					<span class="pet-ai-provider-mark" aria-hidden="true">${escapeHtml(preset.displayName.slice(0, 1).toUpperCase())}</span>
 					<span class="pet-ai-service-preset-card__body">
 						<strong>${escapeHtml(preset.displayName)}</strong>
 						<small>${escapeHtml(getAiServicePresetSummary(preset))}</small>
 						<span class="pet-ai-service-preset-card__models">${modelBadges}</span>
-						${helpLink ? `<span class="pet-ai-service-preset-card__link">${helpLink}</span>` : ""}
+						<span class="pet-ai-service-preset-card__actions">
+							<button class="pet-console-button pet-console-button--ghost" type="button" data-ai-service-preset-choose="${escapeHtml(preset.id)}">选择</button>
+							${helpLink ? `<span class="pet-ai-service-preset-card__link">${helpLink}</span>` : ""}
+						</span>
 					</span>
-				</button>
+				</div>
 			`;
 		})
 		.join("");

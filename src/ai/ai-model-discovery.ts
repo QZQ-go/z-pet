@@ -24,6 +24,7 @@ export type AiModelDiscoveryRequest = {
   providerId: AiTextStreamProviderId
   apiFormat?: AiApiFormat
   credentialRef?: AiCredentialRef
+  apiKey?: string
   baseURL?: string
   modelDiscovery?: AiModelDiscoveryConfig
 }
