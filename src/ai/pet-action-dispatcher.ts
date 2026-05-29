@@ -36,7 +36,8 @@ export type PetActionDispatchResult =
         | 'invalid-intent'
         | 'unsupported-schema-version'
         | 'unknown-action-token'
-        | 'missing-action-and-emotion';
+        | 'missing-action-and-emotion'
+        | 'cooldown-active';
     };
 
 export interface PetActionDispatcherOptions {

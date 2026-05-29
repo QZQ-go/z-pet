@@ -112,6 +112,16 @@ describe('pet AI persona', () => {
     expect(prompt).toContain('When the user asks what you just did, whether an action was a specific expression, or how you feel, answer naturally in text instead of triggering another action.');
   });
 
+  it('encourages sparse natural emoji without exposing the internal expression route', () => {
+    const prompt = createPetAiRuntimeCapabilityPrompt();
+
+    expect(prompt).toContain('you may include one small fitting emoji');
+    expect(prompt).toContain('do not add emoji to every message');
+    expect(prompt).toContain('Do not force emoji for the sake of triggering visual pet feedback');
+    expect(prompt).not.toContain('assistant-emoji');
+    expect(prompt).not.toContain('PetActionIntent');
+  });
+
   it('provides the default 猫娘小Z persona without unsafe capabilities', () => {
     expect(createDefaultPetAiPersona()).toMatchObject({
       schemaVersion: 1,

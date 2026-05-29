@@ -196,26 +196,27 @@ system prompt / persona assembly 应只做轻量引导：
 
 ### 波次 3：冷却、优先级与 trigger binding
 
-状态：planned。
+状态：done。
 
-建议改动：
+已完成：
 
-- 把 emoji-derived intent 纳入 dispatcher 冷却；
-- 检查 `happy` / `shy` 等 suite-scoped trigger binding 是否足够，必要时新增 `ai.expression.sad`、`ai.expression.confused` 等受控入口；
-- 明确用户禁用某个 AI 表情入口后，emoji 路由不能绕过禁用；
-- 为当前套组缺失素材时的 fallback 增加测试。
+- emoji-derived intent 在主桌宠窗口 runtime adapter 中进入 3 秒冷却，冷却只作用于 `assistant-emoji` 来源，不阻塞未来显式 `llm-tool-call` 动作建议；
+- 明确 action token 优先走 `ai.action.*` suite-scoped trigger binding，emotion-only fallback 继续支持 `ai.expression.happy` / `ai.expression.shy`，其余情绪走受控本地 fallback token；
+- 用户把某个 AI 表情入口绑定为 `null` 时，emoji route 不会绕过该禁用；
+- 当前套组缺失目标素材时，adapter 会按受控 fallback action token 降级，缺失 fallback 时聊天仍完成且不发送 runtime command。
 
 验收：
 
 - 高频 emoji 不刷屏；
 - 用户在动作编辑中禁用/重定向对应入口后生效；
 - 缺失素材时聊天仍完成，桌宠表现可降级。
+- `npx vitest run src/chat/pet-chat-action-runtime-adapter.test.ts` 通过。
 
 ### 波次 4：Prompt 与 UI 文案
 
-状态：planned。
+状态：partially done。
 
-建议改动：
+已完成：
 
 - 在 persona / system prompt assembly 中加入轻量 emoji 使用指引；
 - AI 设置页把技术性 tool-call 状态弱化为用户可理解的“表情反馈能力”；
@@ -226,6 +227,7 @@ system prompt / persona assembly 应只做轻量引导：
 - 默认模型回复更容易自然出现少量 emoji；
 - 设置页不再让用户误以为“没有 tool-call 就没有桌宠表情”；
 - 文案不鼓励每句都加 emoji。
+- `npx vitest run src/ai/pet-ai-persona.test.ts src/console/ai-settings-panel.test.ts` 通过后可视为完成。
 
 ## 验收测试建议
 

@@ -242,6 +242,83 @@ describe("pet chat action runtime adapter", () => {
     });
   });
 
+  it("throttles assistant emoji action suggestions without blocking other sources", async () => {
+    const dispatch = vi.fn(
+      async (_command: TestPlayActionGroupCommand): Promise<void> => {},
+    );
+    let nowMs = 1_000;
+    let lastAssistantEmojiActionAtMs: number | undefined;
+    const assistantEmojiEvent: AiPetActionSuggestedEvent = {
+      ...expressionEvent,
+      intent: {
+        ...expressionEvent.intent,
+        source: "assistant-emoji",
+        actionToken: "expression-happy",
+        emotion: "happy",
+        fallbackEmotion: "happy",
+      },
+    };
+    const cooldownOptions = {
+      availableActionTokens: expressionActionTokens,
+      assistantEmojiCooldownMs: 3_000,
+      getNowMs: () => nowMs,
+      getLastAssistantEmojiActionAtMs: () => lastAssistantEmojiActionAtMs,
+      setLastAssistantEmojiActionAtMs: (value: number) => {
+        lastAssistantEmojiActionAtMs = value;
+      },
+      dispatchRuntimeCommand: dispatch,
+    };
+
+    await expect(
+      dispatchPetChatActionSuggestedToRuntime(assistantEmojiEvent, cooldownOptions),
+    ).resolves.toEqual({
+      status: "accepted",
+      actionToken: "expression-happy",
+      reason: "allowlisted-action",
+    });
+    expect(dispatch).toHaveBeenCalledTimes(1);
+    expect(lastAssistantEmojiActionAtMs).toBe(1_000);
+
+    nowMs = 2_000;
+    await expect(
+      dispatchPetChatActionSuggestedToRuntime(assistantEmojiEvent, cooldownOptions),
+    ).resolves.toEqual({
+      status: "rejected",
+      reason: "cooldown-active",
+    });
+    expect(dispatch).toHaveBeenCalledTimes(1);
+
+    await expect(
+      dispatchPetChatActionSuggestedToRuntime(
+        {
+          ...expressionEvent,
+          intent: {
+            ...expressionEvent.intent,
+            source: "llm-tool-call",
+            actionToken: "expression-happy",
+            emotion: "happy",
+            fallbackEmotion: "happy",
+          },
+        },
+        cooldownOptions,
+      ),
+    ).resolves.toMatchObject({
+      status: "accepted",
+      actionToken: "expression-happy",
+    });
+    expect(dispatch).toHaveBeenCalledTimes(2);
+
+    nowMs = 4_100;
+    await expect(
+      dispatchPetChatActionSuggestedToRuntime(assistantEmojiEvent, cooldownOptions),
+    ).resolves.toMatchObject({
+      status: "accepted",
+      actionToken: "expression-happy",
+    });
+    expect(dispatch).toHaveBeenCalledTimes(3);
+    expect(lastAssistantEmojiActionAtMs).toBe(4_100);
+  });
+
   it("routes explicit AI expression action suggestions through suite trigger bindings", async () => {
     const dispatch = vi.fn(
       async (_command: TestPlayActionGroupCommand): Promise<void> => {},

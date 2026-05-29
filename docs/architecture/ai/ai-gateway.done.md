@@ -61,7 +61,7 @@
 - 请求与流式响应的规范化
 - AI 状态到应用级聊天事件的映射
 - 错误状态、取消状态与 recoverable setup 状态
-- 模型原生 tool/function calling、structured JSON 或外部 agent payload 到内部 `PetActionIntent` 的规范化边界；当前情绪和动作表现不再从 assistant 普通文本推断，动作建议只消费 provider-native `suggest_pet_action` 结果，已接入 OpenAI-compatible Responses / chat-completions、Anthropic Messages API 与 Gemini GenerateContent 的低风险动作 tool calling 切片
+- 模型原生 tool/function calling、assistant emoji 情绪标记、structured JSON 或外部 agent payload 到内部 `PetActionIntent` 的规范化边界；当前不从 assistant 普通文本关键词推断情绪或动作，普通聊天的基础表情反馈可由 assistant 自愿输出的 emoji 情绪标记触发，provider-native `suggest_pet_action` 切片作为 post-MVP / advanced 能力保留
 
 典型输出应是类似下面的高层信号：
 
