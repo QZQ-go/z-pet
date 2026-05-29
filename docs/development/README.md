@@ -18,13 +18,13 @@
 ## Active
 
 - [AI Provider Form Flow Productization Roadmap](./ai-provider-form-flow-productization.md)
-- [AI Chat Emoji Emotion Routing Roadmap](./ai-chat-emoji-emotion-routing.md)
 - [产品可信度与可恢复体验路线](./product-trust-and-recovery.md)
 - [Z-Pet Hatch Authoring Pipeline Roadmap](./2026-05-25-zpet-hatch-authoring-pipeline-roadmap.md)
 
 ## Done
 
 - [AI Pet Tool Call Runtime Disablement Roadmap](./ai-pet-tool-call-runtime-disablement.md)（MVP 前 provider tool-call 运行时默认关闭；SDK fallback、Tauri native、AI Gateway 和设置页诊断已收口）
+- [AI Chat Emoji Emotion Routing Roadmap](./ai-chat-emoji-emotion-routing.md)（assistant emoji -> emotion -> pet expression 路由、冷却 / trigger binding、persona prompt 和 AI 设置页文案已收口）
 - [Chat Database Foundation Roadmap](./chat-database-foundation.md)（SQLite 聊天数据库底座、localStorage v1 迁移、异步 ConversationStore 默认路径、搜索、低敏诊断与 pet suggestion event 摘要已完成；FTS、诊断 UI、动作执行结果摘要、message blocks、附件与记忆摘要后续按独立路线评估）
 - [Docs 系统整理路线](./documentation-system-refresh.md)
 - [AI Provider Settings UI Productization Roadmap](./ai-provider-settings-ui-productization.md)（Wave 0-4 已完成；AI 设置页已收口为 summary-first 连接表面）

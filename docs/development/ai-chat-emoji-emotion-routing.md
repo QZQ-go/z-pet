@@ -2,7 +2,7 @@
 
 > 类型：development task plan
 > 创建日期：2026-05-27
-> 状态：进行中
+> 状态：done
 > 前置文档：`docs/product/AI桌宠聊天产品说明.md`、`docs/architecture/ai/ai-chat-runtime-events.done.md`、`docs/architecture/ai/ai-pet-action-intents.done.md`
 
 ## 背景
@@ -140,7 +140,14 @@ system prompt / persona assembly 应只做轻量引导：
 
 ### 波次 0：文档与路线收口
 
-状态：进行中。
+状态：done。
+
+已完成：
+
+- `docs/development/README.md` 已加入本路线，并在实现稳定后归入 Done；
+- `docs/development/ai-pet-action-tool-call-capability-expansion.md` 已标注 provider tool-call 后续扩展进入 MVP 后 advanced 状态；
+- `docs/product/AI桌宠聊天产品说明.md` 已说明 emoji 触发表情与“不扫描普通关键词”的产品边界；
+- `docs/architecture/ai/ai-chat-runtime-events.done.md` 与 `docs/architecture/ai/ai-pet-action-intents.done.md` 已同步 emoji signal、dispatcher、trigger binding 与 provider tool-call advanced 边界。
 
 目标：
 
