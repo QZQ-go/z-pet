@@ -214,7 +214,7 @@ system prompt / persona assembly 应只做轻量引导：
 
 ### 波次 4：Prompt 与 UI 文案
 
-状态：partially done。
+状态：done。
 
 已完成：
 
@@ -227,7 +227,7 @@ system prompt / persona assembly 应只做轻量引导：
 - 默认模型回复更容易自然出现少量 emoji；
 - 设置页不再让用户误以为“没有 tool-call 就没有桌宠表情”；
 - 文案不鼓励每句都加 emoji。
-- `npx vitest run src/ai/pet-ai-persona.test.ts src/console/ai-settings-panel.test.ts` 通过后可视为完成。
+- `npx vitest run src/ai/pet-ai-persona.test.ts src/console/ai-settings-panel.test.ts` 通过（2026-05-29）。
 
 ## 验收测试建议
 
