@@ -1,0 +1,211 @@
+import type { AiPetEmotion, AiPetEmotionIntensity, PetActionIntent } from './ai-chat-events';
+import type { PetActionDispatcherActionToken } from './pet-action-dispatcher';
+
+export type EmojiEmotion = Exclude<AiPetEmotion, 'neutral'> | 'angry' | 'surprised' | 'smug';
+
+export interface EmojiEmotionRegistryEntry {
+  emoji: string;
+  emotion: EmojiEmotion;
+  intensity: AiPetEmotionIntensity;
+  actionToken: PetActionDispatcherActionToken;
+  fallbackEmotion: AiPetEmotion;
+  priority: number;
+}
+
+export interface EmojiEmotionSignal {
+  emoji: string;
+  emotion: EmojiEmotion;
+  intensity: AiPetEmotionIntensity;
+  actionToken: PetActionDispatcherActionToken;
+  fallbackEmotion: AiPetEmotion;
+  index: number;
+  confidence: number;
+}
+
+export interface ExtractEmojiEmotionSignalOptions {
+  registry?: readonly EmojiEmotionRegistryEntry[];
+}
+
+export interface CreateEmojiEmotionPetActionIntentOptions {
+  conversationId: string;
+  suiteId: string;
+}
+
+export const EMOJI_EMOTION_REGISTRY = [
+  { emoji: '😊', emotion: 'happy', intensity: 'medium', actionToken: 'expression-happy', fallbackEmotion: 'happy', priority: 30 },
+  { emoji: '😄', emotion: 'happy', intensity: 'high', actionToken: 'expression-happy', fallbackEmotion: 'happy', priority: 40 },
+  { emoji: '😆', emotion: 'happy', intensity: 'high', actionToken: 'expression-happy', fallbackEmotion: 'happy', priority: 40 },
+  { emoji: '🥰', emotion: 'happy', intensity: 'high', actionToken: 'expression-happy', fallbackEmotion: 'happy', priority: 40 },
+  { emoji: '😂', emotion: 'happy', intensity: 'high', actionToken: 'expression-happy', fallbackEmotion: 'happy', priority: 40 },
+  { emoji: '😢', emotion: 'sad', intensity: 'medium', actionToken: 'expression-crying', fallbackEmotion: 'sad', priority: 40 },
+  { emoji: '😭', emotion: 'sad', intensity: 'high', actionToken: 'expression-crying', fallbackEmotion: 'sad', priority: 50 },
+  { emoji: '🥺', emotion: 'sad', intensity: 'medium', actionToken: 'expression-crying', fallbackEmotion: 'sad', priority: 35 },
+  { emoji: '😡', emotion: 'angry', intensity: 'high', actionToken: 'expression-angry', fallbackEmotion: 'confused', priority: 50 },
+  { emoji: '😠', emotion: 'angry', intensity: 'medium', actionToken: 'expression-angry', fallbackEmotion: 'confused', priority: 40 },
+  { emoji: '💢', emotion: 'angry', intensity: 'medium', actionToken: 'expression-angry', fallbackEmotion: 'confused', priority: 40 },
+  { emoji: '🤔', emotion: 'confused', intensity: 'medium', actionToken: 'expression-confused', fallbackEmotion: 'confused', priority: 35 },
+  { emoji: '🧐', emotion: 'confused', intensity: 'medium', actionToken: 'expression-confused', fallbackEmotion: 'confused', priority: 35 },
+  { emoji: '😕', emotion: 'confused', intensity: 'medium', actionToken: 'expression-confused', fallbackEmotion: 'confused', priority: 35 },
+  { emoji: '❓', emotion: 'confused', intensity: 'low', actionToken: 'expression-confused', fallbackEmotion: 'confused', priority: 20 },
+  { emoji: '😮', emotion: 'surprised', intensity: 'medium', actionToken: 'expression', fallbackEmotion: 'confused', priority: 30 },
+  { emoji: '😲', emotion: 'surprised', intensity: 'high', actionToken: 'expression', fallbackEmotion: 'confused', priority: 35 },
+  { emoji: '🤯', emotion: 'surprised', intensity: 'high', actionToken: 'expression-confused', fallbackEmotion: 'confused', priority: 45 },
+  { emoji: '😴', emotion: 'sleepy', intensity: 'high', actionToken: 'expression-sleepy', fallbackEmotion: 'sleepy', priority: 40 },
+  { emoji: '🥱', emotion: 'sleepy', intensity: 'medium', actionToken: 'expression-sleepy', fallbackEmotion: 'sleepy', priority: 35 },
+  { emoji: '💤', emotion: 'sleepy', intensity: 'medium', actionToken: 'expression-sleepy', fallbackEmotion: 'sleepy', priority: 35 },
+  { emoji: '😳', emotion: 'shy', intensity: 'medium', actionToken: 'feedback-shy', fallbackEmotion: 'shy', priority: 45 },
+  { emoji: '🙈', emotion: 'shy', intensity: 'medium', actionToken: 'feedback-shy', fallbackEmotion: 'shy', priority: 40 },
+  { emoji: '😎', emotion: 'smug', intensity: 'medium', actionToken: 'expression-smug', fallbackEmotion: 'happy', priority: 35 },
+  { emoji: '😏', emotion: 'smug', intensity: 'medium', actionToken: 'expression-smug', fallbackEmotion: 'happy', priority: 35 },
+] as const satisfies readonly EmojiEmotionRegistryEntry[];
+
+const DEFAULT_SIGNAL_CONFIDENCE = 0.82;
+const EMOJI_LIST_LINE_PATTERN = /^\s*(?:[-*+]|\d+[.)])\s*(?:`[^`]+`|\p{Extended_Pictographic}|\p{Emoji_Presentation}|\p{Emoji}\uFE0F?)(?:\s*[、,，/|]\s*(?:`[^`]+`|\p{Extended_Pictographic}|\p{Emoji_Presentation}|\p{Emoji}\uFE0F?))*\s*(?::|：|-|—|->|=>)/u;
+const MARKDOWN_QUOTE_LINE_PATTERN = /^\s*>/;
+
+function findClosingInlineCodeIndex(text: string, startIndex: number): number {
+  return text.indexOf('`', startIndex + 1);
+}
+
+function findClosingFenceIndex(text: string, lineStartIndex: number): number {
+  const fenceEndIndex = text.indexOf('\n', lineStartIndex);
+  const searchStartIndex = fenceEndIndex === -1 ? text.length : fenceEndIndex + 1;
+  const closingFenceMatch = /^```.*$/m.exec(text.slice(searchStartIndex));
+
+  return closingFenceMatch ? searchStartIndex + closingFenceMatch.index + closingFenceMatch[0].length : text.length;
+}
+
+function isLineStart(text: string, index: number): boolean {
+  return index === 0 || text[index - 1] === '\n';
+}
+
+function isSkippableLine(line: string): boolean {
+  return MARKDOWN_QUOTE_LINE_PATTERN.test(line) || EMOJI_LIST_LINE_PATTERN.test(line);
+}
+
+function sanitizeInlineCodeInLine(line: string): string {
+  let sanitizedLine = '';
+  let index = 0;
+
+  while (index < line.length) {
+    if (line[index] !== '`') {
+      sanitizedLine += line[index];
+      index += 1;
+      continue;
+    }
+
+    const closingInlineCodeIndex = findClosingInlineCodeIndex(line, index);
+    const endIndex = closingInlineCodeIndex === -1 ? line.length : closingInlineCodeIndex + 1;
+    sanitizedLine += ' '.repeat(endIndex - index);
+    index = endIndex;
+  }
+
+  return sanitizedLine;
+}
+
+function sanitizeAssistantTextForEmojiScan(text: string): string {
+  let sanitizedText = '';
+  let index = 0;
+
+  while (index < text.length) {
+    if (isLineStart(text, index) && text.startsWith('```', index)) {
+      const closingFenceIndex = findClosingFenceIndex(text, index);
+      sanitizedText += ' '.repeat(closingFenceIndex - index);
+      index = closingFenceIndex;
+      continue;
+    }
+
+    const lineEndIndex = text.indexOf('\n', index);
+    const endIndex = lineEndIndex === -1 ? text.length : lineEndIndex;
+    const line = text.slice(index, endIndex);
+
+    sanitizedText += isSkippableLine(line) ? ' '.repeat(line.length) : sanitizeInlineCodeInLine(line);
+
+    if (lineEndIndex === -1) {
+      index = text.length;
+    } else {
+      sanitizedText += '\n';
+      index = lineEndIndex + 1;
+    }
+  }
+
+  return sanitizedText;
+}
+
+function collectEmojiEmotionSignals(
+  text: string,
+  registry: readonly EmojiEmotionRegistryEntry[],
+): EmojiEmotionSignal[] {
+  const signals: EmojiEmotionSignal[] = [];
+
+  for (const entry of registry) {
+    let searchIndex = 0;
+
+    while (searchIndex < text.length) {
+      const index = text.indexOf(entry.emoji, searchIndex);
+
+      if (index === -1) {
+        break;
+      }
+
+      signals.push({
+        emoji: entry.emoji,
+        emotion: entry.emotion,
+        intensity: entry.intensity,
+        actionToken: entry.actionToken,
+        fallbackEmotion: entry.fallbackEmotion,
+        index,
+        confidence: DEFAULT_SIGNAL_CONFIDENCE,
+      });
+      searchIndex = index + entry.emoji.length;
+    }
+  }
+
+  return signals;
+}
+
+function compareEmojiEmotionSignal(
+  left: EmojiEmotionSignal,
+  right: EmojiEmotionSignal,
+  registry: readonly EmojiEmotionRegistryEntry[],
+): number {
+  const leftPriority = registry.find((entry) => entry.emoji === left.emoji)?.priority ?? 0;
+  const rightPriority = registry.find((entry) => entry.emoji === right.emoji)?.priority ?? 0;
+
+  return leftPriority - rightPriority || left.index - right.index;
+}
+
+export function extractEmojiEmotionSignal(
+  text: string,
+  options: ExtractEmojiEmotionSignalOptions = {},
+): EmojiEmotionSignal | null {
+  const registry = options.registry ?? EMOJI_EMOTION_REGISTRY;
+  const sanitizedText = sanitizeAssistantTextForEmojiScan(text);
+  const signals = collectEmojiEmotionSignals(sanitizedText, registry);
+
+  if (signals.length === 0) {
+    return null;
+  }
+
+  return signals.reduce((selectedSignal, signal) =>
+    compareEmojiEmotionSignal(selectedSignal, signal, registry) <= 0 ? signal : selectedSignal,
+  );
+}
+
+export function createEmojiEmotionPetActionIntent(
+  signal: EmojiEmotionSignal,
+  options: CreateEmojiEmotionPetActionIntentOptions,
+): PetActionIntent {
+  return {
+    schemaVersion: 1,
+    conversationId: options.conversationId,
+    suiteId: options.suiteId,
+    source: 'assistant-emoji',
+    reason: 'assistant-reply',
+    actionToken: signal.actionToken,
+    emotion: signal.fallbackEmotion,
+    intensity: signal.intensity,
+    fallbackEmotion: signal.fallbackEmotion,
+    confidence: signal.confidence,
+  };
+}

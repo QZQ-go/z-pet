@@ -16,6 +16,7 @@ import { resolveAiModelRoute } from "./ai-model-routing"
 import type { AiApiFormat, AiModelRouteModelMetadata } from "./ai-model-routing"
 import { AI_PET_ACTION_TOOL_CALLS_ENABLED } from "./ai-pet-action-tool-call-policy"
 import type { AiTextStreamProviderId } from "./ai-provider-registry"
+import { createEmojiEmotionPetActionIntent, extractEmojiEmotionSignal } from "./emoji-emotion-router"
 
 export type AiTextOnlyChatMessage = {
   role: "system" | "user" | "assistant"
@@ -281,6 +282,7 @@ export async function* streamAiTextChat(
     let hasTextDelta = false
     let hasPetActionSuggestion = false
     let firstPetActionIntent: PetActionIntent | undefined
+    let assistantReplyText = ""
     for await (const chunk of textStream) {
       if (typeof chunk !== "string") {
         if (chunk.type === "pet-action-suggestion") {
@@ -305,6 +307,7 @@ export async function* streamAiTextChat(
       }
 
       hasTextDelta = true
+      assistantReplyText += delta
       yield createChatTextDeltaEvent({
         conversationId: input.conversationId,
         messageId: input.messageId,
@@ -323,10 +326,22 @@ export async function* streamAiTextChat(
     if (!hasTextDelta && hasPetActionSuggestion) {
       hasTextDelta = true
       const assistantReply = createToolOnlyPetActionAcknowledgement(firstPetActionIntent)
+      assistantReplyText = assistantReply
       yield createChatTextDeltaEvent({
         conversationId: input.conversationId,
         messageId: input.messageId,
         delta: assistantReply,
+      })
+    }
+
+    const emojiEmotionSignal = extractEmojiEmotionSignal(assistantReplyText)
+    if (emojiEmotionSignal) {
+      yield createPetActionSuggestedEvent({
+        conversationId: input.conversationId,
+        intent: createEmojiEmotionPetActionIntent(emojiEmotionSignal, {
+          conversationId: input.conversationId,
+          suiteId: input.suiteId,
+        }),
       })
     }
 

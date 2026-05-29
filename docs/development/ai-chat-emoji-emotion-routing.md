@@ -2,7 +2,7 @@
 
 > 类型：development task plan
 > 创建日期：2026-05-27
-> 状态：planned
+> 状态：进行中
 > 前置文档：`docs/product/AI桌宠聊天产品说明.md`、`docs/architecture/ai/ai-chat-runtime-events.done.md`、`docs/architecture/ai/ai-pet-action-intents.done.md`
 
 ## 背景
@@ -156,37 +156,43 @@ system prompt / persona assembly 应只做轻量引导：
 
 ### 波次 1：Registry 与纯函数测试
 
-状态：planned。
+状态：done。
 
-建议改动：
+已完成：
 
-- 新增 `src/ai/emoji-emotion-router.ts` 或相近模块；
-- 定义 emoji registry、emotion 类型、action fallback 映射；
-- 提供 `extractEmojiEmotionSignal(text, options)` 这类纯函数；
+- 新增 `src/ai/emoji-emotion-router.ts`；
+- 定义第一版 emoji registry、emotion 类型、action fallback 映射；
+- 提供 `extractEmojiEmotionSignal(text, options)` 与 `createEmojiEmotionPetActionIntent(...)` 纯函数；
+- 扩展 `PetActionIntentSource` 与 dispatcher 来源白名单，允许 `assistant-emoji` 作为内部受控来源；
 - 覆盖 happy / sad / angry / confused / sleepy / shy / smug / unknown；
 - 覆盖代码块、inline code、引用、emoji 列表和多 emoji 裁决。
 
 验收：
 
-- 纯函数测试能固定 registry 和降噪策略；
+- `npx vitest run src/ai/emoji-emotion-router.test.ts src/ai/pet-action-dispatcher.test.ts src/ai/ai-chat-events.test.ts` 通过；
+- `npm run build` 通过；
+- 纯函数测试已固定 registry 和降噪策略；
 - 不依赖 DOM、provider runner 或 runtime。
 
 ### 波次 2：接入聊天事件
 
-状态：planned。
+状态：done。
 
-建议改动：
+已完成：
 
-- 在 AI Gateway 或 chat responder 的 assistant 回复完成处调用 emoji router；
-- 输出 `pet-emotion-suggested` 或最小 `PetActionIntent`；
-- source 建议使用 `assistant-emoji` 或在现有 source 中扩展一个明确来源；
+- 在 AI Gateway 的 assistant final text 路径调用 emoji router；
+- 输出最小 `PetActionIntent`，并通过 `pet-action-suggested` 事件继续下发；
+- source 使用 `assistant-emoji`；
 - 继续通过 dispatcher / runtime adapter 执行，不让聊天 UI 直接播放动作。
 
 验收：
 
-- assistant 回复包含 `😊` 等 emoji 时能产生应用级情绪 / 动作建议；
-- provider tool-call 不可用时，emoji 路由仍能触发表情；
-- 同一轮多 emoji 不会触发多次。
+- assistant 回复包含 `😊` 等 emoji 时能产生应用级动作建议；
+- provider tool-call 默认不可用时，emoji 路由仍能生成 `assistant-emoji` 建议；
+- 同一轮多 emoji 只触发一次；
+- fenced code block 内 emoji 不触发；
+- `npx vitest run src/ai/emoji-emotion-router.test.ts src/ai/ai-gateway.test.ts src/ai/pet-action-dispatcher.test.ts src/chat/pet-chat-action-runtime-adapter.test.ts` 通过；
+- `npm run build` 通过。
 
 ### 波次 3：冷却、优先级与 trigger binding
 

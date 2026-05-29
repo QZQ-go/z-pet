@@ -12,7 +12,7 @@ export type AiPetEmotion = "happy" | "sad" | "shy" | "confused" | "sleepy" | "ne
 export type AiPetEmotionIntensity = "low" | "medium" | "high"
 export type AiPetEmotionReason = "user-message" | "assistant-reply" | "provider-error"
 
-export type PetActionIntentSource = "llm-tool-call" | "structured-output" | "classifier" | "mcp" | "local-rule"
+export type PetActionIntentSource = "llm-tool-call" | "assistant-emoji" | "structured-output" | "classifier" | "mcp" | "local-rule"
 export type PetActionIntentReason = "user-message" | "assistant-reply" | "provider-error" | "external-agent" | "local-context"
 export type PetActionInterruptPolicy = "never" | "if-idle" | "if-lower-priority"
 
