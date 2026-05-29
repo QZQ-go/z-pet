@@ -132,4 +132,39 @@ describe("AI chat events", () => {
     expect(JSON.stringify(event)).not.toContain("tool_call_id")
     expect(JSON.stringify(event)).not.toContain("Authorization")
   })
+
+  test("allows assistant emoji as a provider-neutral pet action intent source", () => {
+    expect(
+      createPetActionSuggestedEvent({
+        conversationId: "conversation-1",
+        intent: {
+          schemaVersion: 1,
+          conversationId: "conversation-1",
+          suiteId: "suite-1",
+          source: "assistant-emoji",
+          reason: "assistant-reply",
+          actionToken: "expression-happy",
+          emotion: "happy",
+          intensity: "medium",
+          fallbackEmotion: "happy",
+          confidence: 0.82,
+        },
+      }),
+    ).toEqual({
+      type: "pet-action-suggested",
+      conversationId: "conversation-1",
+      intent: {
+        schemaVersion: 1,
+        conversationId: "conversation-1",
+        suiteId: "suite-1",
+        source: "assistant-emoji",
+        reason: "assistant-reply",
+        actionToken: "expression-happy",
+        emotion: "happy",
+        intensity: "medium",
+        fallbackEmotion: "happy",
+        confidence: 0.82,
+      },
+    })
+  })
 })

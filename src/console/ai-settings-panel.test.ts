@@ -938,7 +938,7 @@ describe("ai-settings-panel", () => {
 		);
 	});
 
-	it("explains that unverified SDK fallback request formats are text-only", () => {
+	it("shows basic emotion feedback while hiding structured action details for unverified SDK fallback routes", () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
 		const aiSettingsStore = createMemoryAiSettingsStore({
@@ -991,7 +991,7 @@ describe("ai-settings-panel", () => {
 		expect(root.querySelector("[data-ai-action-capability-warning]")).toBeNull();
 	});
 
-	it("marks saved text-only AI configurations before activation", () => {
+	it("marks saved configurations with basic emotion feedback before activation", () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
 		const aiSettingsStore = createMemoryAiSettingsStore({

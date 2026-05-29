@@ -36,7 +36,8 @@ export type PetActionDispatchResult =
         | 'invalid-intent'
         | 'unsupported-schema-version'
         | 'unknown-action-token'
-        | 'missing-action-and-emotion';
+        | 'missing-action-and-emotion'
+        | 'cooldown-active';
     };
 
 export interface PetActionDispatcherOptions {
@@ -48,6 +49,7 @@ export interface PetActionDispatcherOptions {
 const PET_ACTION_DISPATCHER_ACTION_TOKEN_SET: ReadonlySet<string> = new Set(PET_ACTION_DISPATCHER_ACTION_TOKENS);
 const PET_ACTION_DISPATCHER_SOURCE_SET: ReadonlySet<string> = new Set([
   'llm-tool-call',
+  'assistant-emoji',
   'structured-output',
   'classifier',
   'mcp',

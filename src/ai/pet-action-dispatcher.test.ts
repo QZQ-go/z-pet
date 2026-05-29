@@ -17,7 +17,7 @@ const baseIntent: PetActionIntent = {
 };
 
 describe('pet action dispatcher', () => {
-	it('accepts an allowlisted available action token', () => {
+  it('accepts an allowlisted available action token', () => {
     const onActionAccepted = vi.fn();
 
     const result = dispatchPetActionIntent(baseIntent, {
@@ -31,6 +31,29 @@ describe('pet action dispatcher', () => {
       reason: 'allowlisted-action',
     });
     expect(onActionAccepted).toHaveBeenCalledWith('feedback-shy', baseIntent);
+  });
+
+  it('accepts assistant emoji as a first-class action intent source', () => {
+    const onActionAccepted = vi.fn();
+    const intent: PetActionIntent = {
+      ...baseIntent,
+      source: 'assistant-emoji',
+      actionToken: 'expression-happy',
+      emotion: 'happy',
+      fallbackEmotion: 'happy',
+    };
+
+    const result = dispatchPetActionIntent(intent, {
+      availableActionTokens: ['expression-happy'],
+      onActionAccepted,
+    });
+
+    expect(result).toEqual({
+      status: 'accepted',
+      actionToken: 'expression-happy',
+      reason: 'allowlisted-action',
+    });
+    expect(onActionAccepted).toHaveBeenCalledWith('expression-happy', intent);
   });
 
 	it('accepts basic expression action tokens for LLM-controlled expressions', () => {

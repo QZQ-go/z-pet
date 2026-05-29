@@ -6,6 +6,8 @@ import type {
 	PetRuntimeTriggerBindings,
 } from "../runtime/pet-runtime-contract";
 
+const ASSISTANT_EMOJI_ACTION_COOLDOWN_MS = 3_000;
+
 type PlayActionGroupCommand = Extract<
 	PetRuntimeCommand,
 	{ type: "play-action-group" }
@@ -22,10 +24,17 @@ export function attachPetChatActionRuntimeBridge({
 	getTriggerBindings,
 	dispatchRuntimeCommand,
 }: AttachPetChatActionRuntimeBridgeOptions): void {
+	let lastAssistantEmojiActionAtMs: number | undefined;
+
 	void listenToPetChatActionSuggestions((event) => {
 		void dispatchPetChatActionSuggestedToRuntime(event, {
 			availableActionTokens: getAvailableActionTokens(),
 			triggerBindings: getTriggerBindings(),
+			assistantEmojiCooldownMs: ASSISTANT_EMOJI_ACTION_COOLDOWN_MS,
+			getLastAssistantEmojiActionAtMs: () => lastAssistantEmojiActionAtMs,
+			setLastAssistantEmojiActionAtMs: (value) => {
+				lastAssistantEmojiActionAtMs = value;
+			},
 			dispatchRuntimeCommand,
 		}).catch(() => {});
 	}).catch(() => {});

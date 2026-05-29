@@ -265,7 +265,7 @@ AI 可触发能力应按风险分层：
 当前代码已落地的最小切片：
 
 - `src/ai/ai-chat-events.ts` 定义最小 `PetActionIntent` 与 `pet-action-suggested` 事件；
-- `src/ai/ai-gateway.ts` 可以消费 provider-native 动作建议；当前不再通过扫描 assistant 普通文本关键词生成情绪或动作建议兜底，后续 emoji route 应作为独立受控 signal 接入；
+- `src/ai/ai-gateway.ts` 可以消费 assistant emoji 情绪标记和 provider-native 动作建议；当前不通过扫描 assistant 普通文本关键词生成情绪或动作建议兜底，emoji route 作为独立受控 signal 接入；
 - `src/ai/pet-action-dispatcher.ts` 对动作意图做 allowlist、fallback 和 reject 裁决，并在回调前净化为 canonical intent；
 - `src/chat/pet-chat-app.ts` / `src/chat/pet-chat-bootstrap.ts` 只透传动作建议回调，不直接执行动作；聊天 UI 会把真实 `pet-emotion-suggested` / `pet-action-suggested` 保存为脱敏 action event 摘要，但不保存完整 `PetActionIntent` 或 provider raw payload；
 - `src/chat/pet-chat-action-events.ts` 把 chat window 中的 `pet-action-suggested` 广播为应用级事件；

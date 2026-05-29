@@ -2,7 +2,7 @@
 
 > 类型：development task plan
 > 创建日期：2026-05-27
-> 状态：planned
+> 状态：done
 > 前置文档：`docs/product/AI桌宠聊天产品说明.md`、`docs/architecture/ai/ai-chat-runtime-events.done.md`、`docs/architecture/ai/ai-pet-action-intents.done.md`
 
 ## 背景
@@ -140,7 +140,14 @@ system prompt / persona assembly 应只做轻量引导：
 
 ### 波次 0：文档与路线收口
 
-状态：进行中。
+状态：done。
+
+已完成：
+
+- `docs/development/README.md` 已加入本路线，并在实现稳定后归入 Done；
+- `docs/development/ai-pet-action-tool-call-capability-expansion.md` 已标注 provider tool-call 后续扩展进入 MVP 后 advanced 状态；
+- `docs/product/AI桌宠聊天产品说明.md` 已说明 emoji 触发表情与“不扫描普通关键词”的产品边界；
+- `docs/architecture/ai/ai-chat-runtime-events.done.md` 与 `docs/architecture/ai/ai-pet-action-intents.done.md` 已同步 emoji signal、dispatcher、trigger binding 与 provider tool-call advanced 边界。
 
 目标：
 
@@ -156,60 +163,67 @@ system prompt / persona assembly 应只做轻量引导：
 
 ### 波次 1：Registry 与纯函数测试
 
-状态：planned。
+状态：done。
 
-建议改动：
+已完成：
 
-- 新增 `src/ai/emoji-emotion-router.ts` 或相近模块；
-- 定义 emoji registry、emotion 类型、action fallback 映射；
-- 提供 `extractEmojiEmotionSignal(text, options)` 这类纯函数；
+- 新增 `src/ai/emoji-emotion-router.ts`；
+- 定义第一版 emoji registry、emotion 类型、action fallback 映射；
+- 提供 `extractEmojiEmotionSignal(text, options)` 与 `createEmojiEmotionPetActionIntent(...)` 纯函数；
+- 扩展 `PetActionIntentSource` 与 dispatcher 来源白名单，允许 `assistant-emoji` 作为内部受控来源；
 - 覆盖 happy / sad / angry / confused / sleepy / shy / smug / unknown；
 - 覆盖代码块、inline code、引用、emoji 列表和多 emoji 裁决。
 
 验收：
 
-- 纯函数测试能固定 registry 和降噪策略；
+- `npx vitest run src/ai/emoji-emotion-router.test.ts src/ai/pet-action-dispatcher.test.ts src/ai/ai-chat-events.test.ts` 通过；
+- `npm run build` 通过；
+- 纯函数测试已固定 registry 和降噪策略；
 - 不依赖 DOM、provider runner 或 runtime。
 
 ### 波次 2：接入聊天事件
 
-状态：planned。
+状态：done。
 
-建议改动：
+已完成：
 
-- 在 AI Gateway 或 chat responder 的 assistant 回复完成处调用 emoji router；
-- 输出 `pet-emotion-suggested` 或最小 `PetActionIntent`；
-- source 建议使用 `assistant-emoji` 或在现有 source 中扩展一个明确来源；
+- 在 AI Gateway 的 assistant final text 路径调用 emoji router；
+- 输出最小 `PetActionIntent`，并通过 `pet-action-suggested` 事件继续下发；
+- source 使用 `assistant-emoji`；
 - 继续通过 dispatcher / runtime adapter 执行，不让聊天 UI 直接播放动作。
 
 验收：
 
-- assistant 回复包含 `😊` 等 emoji 时能产生应用级情绪 / 动作建议；
-- provider tool-call 不可用时，emoji 路由仍能触发表情；
-- 同一轮多 emoji 不会触发多次。
+- assistant 回复包含 `😊` 等 emoji 时能产生应用级动作建议；
+- provider tool-call 默认不可用时，emoji 路由仍能生成 `assistant-emoji` 建议；
+- 同一轮多 emoji 只触发一次；
+- fenced code block 内 emoji 不触发；
+- `npx vitest run src/ai/emoji-emotion-router.test.ts src/ai/ai-gateway.test.ts src/ai/pet-action-dispatcher.test.ts src/chat/pet-chat-action-runtime-adapter.test.ts` 通过；
+- `npm run build` 通过。
 
 ### 波次 3：冷却、优先级与 trigger binding
 
-状态：planned。
+状态：done。
 
-建议改动：
+已完成：
 
-- 把 emoji-derived intent 纳入 dispatcher 冷却；
-- 检查 `happy` / `shy` 等 suite-scoped trigger binding 是否足够，必要时新增 `ai.expression.sad`、`ai.expression.confused` 等受控入口；
-- 明确用户禁用某个 AI 表情入口后，emoji 路由不能绕过禁用；
-- 为当前套组缺失素材时的 fallback 增加测试。
+- emoji-derived intent 在主桌宠窗口 runtime adapter 中进入 3 秒冷却，冷却只作用于 `assistant-emoji` 来源，不阻塞未来显式 `llm-tool-call` 动作建议；
+- 明确 action token 优先走 `ai.action.*` suite-scoped trigger binding，emotion-only fallback 继续支持 `ai.expression.happy` / `ai.expression.shy`，其余情绪走受控本地 fallback token；
+- 用户把某个 AI 表情入口绑定为 `null` 时，emoji route 不会绕过该禁用；
+- 当前套组缺失目标素材时，adapter 会按受控 fallback action token 降级，缺失 fallback 时聊天仍完成且不发送 runtime command。
 
 验收：
 
 - 高频 emoji 不刷屏；
 - 用户在动作编辑中禁用/重定向对应入口后生效；
 - 缺失素材时聊天仍完成，桌宠表现可降级。
+- `npx vitest run src/chat/pet-chat-action-runtime-adapter.test.ts` 通过。
 
 ### 波次 4：Prompt 与 UI 文案
 
-状态：planned。
+状态：done。
 
-建议改动：
+已完成：
 
 - 在 persona / system prompt assembly 中加入轻量 emoji 使用指引；
 - AI 设置页把技术性 tool-call 状态弱化为用户可理解的“表情反馈能力”；
@@ -220,6 +234,7 @@ system prompt / persona assembly 应只做轻量引导：
 - 默认模型回复更容易自然出现少量 emoji；
 - 设置页不再让用户误以为“没有 tool-call 就没有桌宠表情”；
 - 文案不鼓励每句都加 emoji。
+- `npx vitest run src/ai/pet-ai-persona.test.ts src/console/ai-settings-panel.test.ts` 通过（2026-05-29）。
 
 ## 验收测试建议
 

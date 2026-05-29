@@ -128,7 +128,7 @@ type AiChatErrorKind =
   | "unknown"
 ```
 
-这个形状表达的是架构约束，不要求第一版一次实现所有字段。当前第一版已实现 `chat-started`、`chat-text-delta`、`chat-failed`、`chat-completed`，并已新增最小 `pet-emotion-suggested`、`pet-action-suggested` / `PetActionIntent` TypeScript contract；其中 AI Gateway 当前只从结构化 provider-native 动作建议产生动作事件，不从普通 assistant 文本关键词推断情绪或动作。后续 emoji 路由可以把 assistant emoji 情绪标记规范化为同一类应用级事件，但 provider 原始响应不能穿透到运行时。
+这个形状表达的是架构约束，不要求第一版一次实现所有字段。当前第一版已实现 `chat-started`、`chat-text-delta`、`chat-failed`、`chat-completed`，并已新增最小 `pet-emotion-suggested`、`pet-action-suggested` / `PetActionIntent` TypeScript contract；其中 AI Gateway 可以从 assistant emoji 情绪标记或结构化 provider-native 动作建议产生动作事件，但不从普通 assistant 文本关键词推断情绪或动作。provider 原始响应不能穿透到运行时。
 
 ## Runtime Mapping
 

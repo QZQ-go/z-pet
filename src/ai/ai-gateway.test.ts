@@ -218,6 +218,128 @@ describe("AI Gateway text-only executor", () => {
     expect(JSON.stringify(events)).not.toContain("tool_call_id")
   })
 
+  test("routes assistant emoji emotion markers to provider-neutral pet action suggestions", async () => {
+    const runTextStream: AiTextStreamRunner = () => textStream("今天也一起加油呀", " 😊")
+
+    const events = await collectEvents(
+      streamAiTextChat(
+        {
+          conversationId: "conversation-1",
+          messageId: "message-1",
+          suiteId: "suite-1",
+          providerId: "openai",
+          modelId: "gpt-4.1-mini",
+          credential: { status: "available", source: "stored", key: "secret-openai-key" },
+          messages: [{ role: "user", content: "鼓励我一下" }],
+        },
+        runTextStream,
+      ),
+    )
+
+    expect(events).toEqual([
+      {
+        type: "chat-started",
+        conversationId: "conversation-1",
+        messageId: "message-1",
+        suiteId: "suite-1",
+        providerId: "openai",
+        modelId: "gpt-4.1-mini",
+      },
+      {
+        type: "chat-text-delta",
+        conversationId: "conversation-1",
+        messageId: "message-1",
+        delta: "今天也一起加油呀",
+      },
+      {
+        type: "chat-text-delta",
+        conversationId: "conversation-1",
+        messageId: "message-1",
+        delta: " 😊",
+      },
+      {
+        type: "pet-action-suggested",
+        conversationId: "conversation-1",
+        intent: {
+          schemaVersion: 1,
+          conversationId: "conversation-1",
+          suiteId: "suite-1",
+          source: "assistant-emoji",
+          reason: "assistant-reply",
+          actionToken: "expression-happy",
+          emotion: "happy",
+          intensity: "medium",
+          fallbackEmotion: "happy",
+          confidence: 0.82,
+        },
+      },
+      {
+        type: "chat-completed",
+        conversationId: "conversation-1",
+        messageId: "message-1",
+      },
+    ])
+    expect(JSON.stringify(events)).not.toContain("secret-openai-key")
+    expect(JSON.stringify(events)).not.toContain("tool_call_id")
+  })
+
+  test("does not route assistant emoji markers from fenced code blocks", async () => {
+    const runTextStream: AiTextStreamRunner = () => textStream("```ts\n", "const mood = '😊'\n", "```")
+
+    const events = await collectEvents(
+      streamAiTextChat(
+        {
+          conversationId: "conversation-1",
+          messageId: "message-1",
+          suiteId: "suite-1",
+          providerId: "openai",
+          modelId: "gpt-4.1-mini",
+          credential: { status: "available", source: "stored", key: "secret-openai-key" },
+          messages: [{ role: "user", content: "给我示例代码" }],
+        },
+        runTextStream,
+      ),
+    )
+
+    expect(events.some((event) => event.type === "pet-action-suggested")).toBe(false)
+    expect(events).toContainEqual({
+      type: "chat-completed",
+      conversationId: "conversation-1",
+      messageId: "message-1",
+    })
+  })
+
+  test("routes at most one assistant emoji action suggestion per assistant reply", async () => {
+    const runTextStream: AiTextStreamRunner = () => textStream("先开心一下 😊", " 然后认真想想 🤔")
+
+    const events = await collectEvents(
+      streamAiTextChat(
+        {
+          conversationId: "conversation-1",
+          messageId: "message-1",
+          suiteId: "suite-1",
+          providerId: "openai",
+          modelId: "gpt-4.1-mini",
+          credential: { status: "available", source: "stored", key: "secret-openai-key" },
+          messages: [{ role: "user", content: "你怎么看" }],
+        },
+        runTextStream,
+      ),
+    )
+
+    const actionSuggestionEvents = events.filter((event) => event.type === "pet-action-suggested")
+
+    expect(actionSuggestionEvents).toHaveLength(1)
+    expect(actionSuggestionEvents[0]).toMatchObject({
+      type: "pet-action-suggested",
+      intent: {
+        source: "assistant-emoji",
+        actionToken: "expression-confused",
+        emotion: "confused",
+      },
+    })
+  })
+
   test("does not infer expression action suggestions from assistant acknowledgements", async () => {
     const runTextStream: AiTextStreamRunner = () => textStream("可以呀，", "我来播放一个星星眼表情动作～")
 

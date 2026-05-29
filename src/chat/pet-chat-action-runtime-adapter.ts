@@ -32,6 +32,10 @@ const FALLBACK_ACTION_TOKENS_BY_EMOTION: Record<
 export interface DispatchPetChatActionSuggestedToRuntimeOptions {
   availableActionTokens?: readonly string[];
   triggerBindings?: PetRuntimeTriggerBindings;
+  assistantEmojiCooldownMs?: number;
+  getNowMs?: () => number;
+  getLastAssistantEmojiActionAtMs?: () => number | undefined;
+  setLastAssistantEmojiActionAtMs?: (value: number) => void;
   dispatchRuntimeCommand(command: PlayActionGroupCommand): Promise<void>;
 }
 
@@ -58,6 +62,33 @@ function getIntentEmotion(intent: unknown): AiPetEmotion | undefined {
     emotion in FALLBACK_ACTION_TOKENS_BY_EMOTION
     ? (emotion as AiPetEmotion)
     : undefined;
+}
+
+function isAssistantEmojiIntent(intent: unknown): boolean {
+  return isRecord(intent) && intent.source === "assistant-emoji";
+}
+
+function isAssistantEmojiCooldownActive(
+  intent: unknown,
+  options: Pick<
+    DispatchPetChatActionSuggestedToRuntimeOptions,
+    "assistantEmojiCooldownMs" | "getLastAssistantEmojiActionAtMs"
+  >,
+  nowMs: number,
+): boolean {
+  if (!isAssistantEmojiIntent(intent)) {
+    return false;
+  }
+
+  const cooldownMs = options.assistantEmojiCooldownMs ?? 0;
+  const lastActionAtMs = options.getLastAssistantEmojiActionAtMs?.();
+
+  return (
+    cooldownMs > 0
+    && typeof lastActionAtMs === "number"
+    && Number.isFinite(lastActionAtMs)
+    && nowMs - lastActionAtMs < cooldownMs
+  );
 }
 
 function resolveAcceptedActionTriggerToken(
@@ -168,12 +199,22 @@ export async function dispatchPetChatActionSuggestedToRuntime(
 ): Promise<PetActionDispatchResult> {
   let acceptedActionToken: PetActionDispatcherActionToken | undefined;
   const intent = getIntentFromSuggestedEvent(event);
+  const nowMs = options.getNowMs?.() ?? Date.now();
   const result = dispatchPetActionIntent(intent, {
     availableActionTokens: options.availableActionTokens,
     onActionAccepted(actionToken) {
       acceptedActionToken = actionToken;
     },
   });
+
+  if (
+    (result.status === "accepted" || result.status === "fallback-emotion")
+    && isAssistantEmojiCooldownActive(intent, options, nowMs)
+  ) {
+    return { status: "rejected", reason: "cooldown-active" };
+  }
+
+  let didDispatchRuntimeCommand = false;
 
   if (result.status === "accepted" && acceptedActionToken) {
     const triggerBoundTarget = resolveAiTriggerTarget(
@@ -192,6 +233,7 @@ export async function dispatchPetChatActionSuggestedToRuntime(
         ? { actionGroupId: triggerBoundTarget.actionGroupId }
         : {}),
     });
+    didDispatchRuntimeCommand = true;
   }
 
   if (result.status === "fallback-emotion") {
@@ -200,7 +242,8 @@ export async function dispatchPetChatActionSuggestedToRuntime(
       options,
     );
     const fallbackActionToken =
-      triggerBoundTarget === undefined
+      triggerBoundTarget === undefined ||
+      (triggerBoundTarget === null && result.reason === "action-unavailable")
         ? resolveFallbackActionToken(
             result.emotion,
             options.availableActionTokens,
@@ -215,7 +258,12 @@ export async function dispatchPetChatActionSuggestedToRuntime(
           ? { actionGroupId: triggerBoundTarget.actionGroupId }
           : {}),
       });
+      didDispatchRuntimeCommand = true;
     }
+  }
+
+  if (didDispatchRuntimeCommand && isAssistantEmojiIntent(intent)) {
+    options.setLastAssistantEmojiActionAtMs?.(nowMs);
   }
 
   return result;
