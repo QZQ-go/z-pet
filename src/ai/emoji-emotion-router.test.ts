@@ -99,6 +99,34 @@ describe('emoji emotion router', () => {
     expect(extractEmojiEmotionSignal(text)).toBeNull();
   });
 
+  it('does not scan indented fenced code blocks', () => {
+    const text = [
+      '可以这样写：',
+      '   ```ts',
+      "   const mood = '😊'",
+      '   ```',
+      '这只是代码示例。',
+    ].join('\n');
+
+    expect(extractEmojiEmotionSignal(text)).toBeNull();
+  });
+
+  it('does not scan tilde fenced code blocks', () => {
+    const text = [
+      '配置示例：',
+      '~~~json',
+      '{ "mood": "😢" }',
+      '~~~',
+      '上面只是字段说明。',
+    ].join('\n');
+
+    expect(extractEmojiEmotionSignal(text)).toBeNull();
+  });
+
+  it('does not scan multi-backtick inline code spans', () => {
+    expect(extractEmojiEmotionSignal('不要把 ``const mood = "🤔"`` 当成我的语气。')).toBeNull();
+  });
+
   it('does not scan markdown quote lines', () => {
     expect(extractEmojiEmotionSignal('> 用户说：我很开心 😊\n我会认真回应。')).toBeNull();
   });

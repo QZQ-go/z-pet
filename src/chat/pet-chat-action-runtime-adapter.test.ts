@@ -439,6 +439,41 @@ describe("pet chat action runtime adapter", () => {
     });
   });
 
+  it("falls back unavailable bound AI expression actions when projected trigger bindings are null", async () => {
+    const dispatch = vi.fn(
+      async (_command: TestPlayActionGroupCommand): Promise<void> => {},
+    );
+    const event: AiPetActionSuggestedEvent = {
+      ...expressionEvent,
+      intent: {
+        ...expressionEvent.intent,
+        source: "assistant-emoji",
+        actionToken: "expression-happy",
+        emotion: "happy",
+        fallbackEmotion: "happy",
+      },
+    };
+
+    const result = await dispatchPetChatActionSuggestedToRuntime(event, {
+      availableActionTokens: ["expression"],
+      triggerBindings: {
+        ...defaultRuntimeTriggerBindings,
+        "ai.expression.happy": null,
+      },
+      dispatchRuntimeCommand: dispatch,
+    });
+
+    expect(result).toEqual({
+      status: "fallback-emotion",
+      emotion: "happy",
+      reason: "action-unavailable",
+    });
+    expect(dispatch).toHaveBeenCalledWith({
+      type: "play-action-group",
+      actionToken: "expression",
+    });
+  });
+
   it("does not dispatch fallback emotion commands when no visible fallback action token is available", async () => {
     const dispatch = vi.fn(
       async (_command: TestPlayActionGroupCommand): Promise<void> => {},

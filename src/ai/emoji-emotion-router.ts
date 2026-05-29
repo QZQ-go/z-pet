@@ -62,17 +62,61 @@ export const EMOJI_EMOTION_REGISTRY = [
 const DEFAULT_SIGNAL_CONFIDENCE = 0.82;
 const EMOJI_LIST_LINE_PATTERN = /^\s*(?:[-*+]|\d+[.)])\s*(?:`[^`]+`|\p{Extended_Pictographic}|\p{Emoji_Presentation}|\p{Emoji}\uFE0F?)(?:\s*[、,，/|]\s*(?:`[^`]+`|\p{Extended_Pictographic}|\p{Emoji_Presentation}|\p{Emoji}\uFE0F?))*\s*(?::|：|-|—|->|=>)/u;
 const MARKDOWN_QUOTE_LINE_PATTERN = /^\s*>/;
+const MARKDOWN_FENCE_OPEN_PATTERN = /^ {0,3}(`{3,}|~{3,})/;
 
-function findClosingInlineCodeIndex(text: string, startIndex: number): number {
-  return text.indexOf('`', startIndex + 1);
+interface MarkdownFenceOpening {
+  marker: '`' | '~';
+  length: number;
 }
 
-function findClosingFenceIndex(text: string, lineStartIndex: number): number {
-  const fenceEndIndex = text.indexOf('\n', lineStartIndex);
-  const searchStartIndex = fenceEndIndex === -1 ? text.length : fenceEndIndex + 1;
-  const closingFenceMatch = /^```.*$/m.exec(text.slice(searchStartIndex));
+function matchMarkdownFenceOpening(line: string): MarkdownFenceOpening | null {
+  const match = MARKDOWN_FENCE_OPEN_PATTERN.exec(line);
 
-  return closingFenceMatch ? searchStartIndex + closingFenceMatch.index + closingFenceMatch[0].length : text.length;
+  if (!match) {
+    return null;
+  }
+
+  return {
+    marker: match[1][0] as MarkdownFenceOpening['marker'],
+    length: match[1].length,
+  };
+}
+
+function isMarkdownFenceClosingLine(line: string, opening: MarkdownFenceOpening): boolean {
+  const closingPattern = new RegExp(`^ {0,3}\\${opening.marker}{${opening.length},}\\s*$`);
+  return closingPattern.test(line);
+}
+
+function findClosingInlineCodeIndex(text: string, startIndex: number, delimiterLength: number): number {
+  return text.indexOf('`'.repeat(delimiterLength), startIndex + delimiterLength);
+}
+
+function findClosingFenceIndex(text: string, lineStartIndex: number, opening: MarkdownFenceOpening): number {
+  let searchStartIndex = text.indexOf('\n', lineStartIndex);
+
+  if (searchStartIndex === -1) {
+    return text.length;
+  }
+
+  searchStartIndex += 1;
+
+  while (searchStartIndex < text.length) {
+    const lineEndIndex = text.indexOf('\n', searchStartIndex);
+    const endIndex = lineEndIndex === -1 ? text.length : lineEndIndex;
+    const line = text.slice(searchStartIndex, endIndex);
+
+    if (isMarkdownFenceClosingLine(line, opening)) {
+      return endIndex;
+    }
+
+    if (lineEndIndex === -1) {
+      return text.length;
+    }
+
+    searchStartIndex = lineEndIndex + 1;
+  }
+
+  return text.length;
 }
 
 function isLineStart(text: string, index: number): boolean {
@@ -94,8 +138,11 @@ function sanitizeInlineCodeInLine(line: string): string {
       continue;
     }
 
-    const closingInlineCodeIndex = findClosingInlineCodeIndex(line, index);
-    const endIndex = closingInlineCodeIndex === -1 ? line.length : closingInlineCodeIndex + 1;
+    const delimiterMatch = /^`+/.exec(line.slice(index));
+    const delimiterLength = delimiterMatch?.[0].length ?? 1;
+    const closingInlineCodeIndex = findClosingInlineCodeIndex(line, index, delimiterLength);
+    const endIndex = closingInlineCodeIndex === -1 ? line.length : closingInlineCodeIndex + delimiterLength;
+
     sanitizedLine += ' '.repeat(endIndex - index);
     index = endIndex;
   }
@@ -108,16 +155,21 @@ function sanitizeAssistantTextForEmojiScan(text: string): string {
   let index = 0;
 
   while (index < text.length) {
-    if (isLineStart(text, index) && text.startsWith('```', index)) {
-      const closingFenceIndex = findClosingFenceIndex(text, index);
-      sanitizedText += ' '.repeat(closingFenceIndex - index);
-      index = closingFenceIndex;
-      continue;
-    }
-
     const lineEndIndex = text.indexOf('\n', index);
     const endIndex = lineEndIndex === -1 ? text.length : lineEndIndex;
     const line = text.slice(index, endIndex);
+
+    if (isLineStart(text, index)) {
+      const fenceOpening = matchMarkdownFenceOpening(line);
+
+      if (fenceOpening) {
+        const closingFenceIndex = findClosingFenceIndex(text, index, fenceOpening);
+
+        sanitizedText += ' '.repeat(closingFenceIndex - index);
+        index = closingFenceIndex;
+        continue;
+      }
+    }
 
     sanitizedText += isSkippableLine(line) ? ' '.repeat(line.length) : sanitizeInlineCodeInLine(line);
 

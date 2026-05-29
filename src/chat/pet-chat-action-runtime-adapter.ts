@@ -242,7 +242,8 @@ export async function dispatchPetChatActionSuggestedToRuntime(
       options,
     );
     const fallbackActionToken =
-      triggerBoundTarget === undefined
+      triggerBoundTarget === undefined ||
+      (triggerBoundTarget === null && result.reason === "action-unavailable")
         ? resolveFallbackActionToken(
             result.emotion,
             options.availableActionTokens,
