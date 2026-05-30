@@ -258,6 +258,15 @@ showcase 中的样本应尽量是静态、可预测、无真实业务副作用�
 - `src/styles.test.ts` 增加 Wave 3 共享 primitive 契约和防回流检查；`src/playground/pet-playground-ui-governance-demo.test.ts` 覆盖 Wave 3 showcase 样本。
 - 本波明确不迁移动作编辑 preview / runtime pet stage、图库图片网格 / 缩放语义、AI 模型管理高级信息结构、suite hero、traits preview 和主右键菜单；这些仍保留各自领域边界。
 
+### Wave 4A Chat Shared-control Baseline
+
+- `src/styles/ui-primitives.css` 新增聊天可复用的 `pet-ui-icon-button` 与 `pet-ui-route-chip` 基线，并用兼容 selector 接入聊天历史新建按钮、composer 附件按钮、发送按钮和 provider / model route chip；聊天页面只保留按钮字号、发送 hover 位移和 disabled 语义。
+- `pet-ui-menu` 基线扩展到 `pet-chat-history__menu` 与 `pet-chat-composer__route-menu`，聊天 `chat.css` 只保留历史菜单坐标、route 菜单 anchor、宽度和 z-index 等页面定位。
+- `?view=playground&demo=ui-governance` 已新增 Wave 4A “聊天共享控件与消息边界”静态样本，展示聊天 sidebar、历史菜单、header、route chip、route menu、composer 圆形按钮、消息操作和分支控件；样本明确消息气泡仍是 companion chat 专属样式，不纳入控制台化 card 基线。
+- `src/styles.test.ts` 增加 icon button / route chip / chat menu primitive 契约，并防止聊天 route chip、composer 圆形按钮和历史新建按钮的基础视觉回流到 `chat.css`。
+- `src/playground/pet-playground-ui-governance-demo.test.ts` 覆盖 Wave 4A showcase DOM，确保后续 UI 治理审阅入口持续包含聊天共享控件和聊天专属消息区边界。
+- 本波明确不迁移聊天消息气泡、Markdown 内容排版、typing / error 气泡、代码块、消息分支控件和窄窗口布局；这些仍保留聊天窗口专属边界，后续 Wave 4B 再评估是否只消费 token 或提取更小 primitive。
+
 ### Wave 2B UI Primitive Baseline
 
 - 新增 `src/styles/ui-primitives.css`，承接设置表面基础 primitive：button / ghost / primary / danger、field、text input / textarea / select、modal scrim、dialog panel、empty state 和 toast stack。

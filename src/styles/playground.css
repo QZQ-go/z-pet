@@ -583,6 +583,56 @@
 	grid-column: 1 / -1;
 }
 
+.pet-playground-ui-governance__chat-preview {
+	display: grid;
+	grid-template-columns: minmax(220px, 260px) minmax(0, 1fr);
+	min-height: 540px;
+	overflow: hidden;
+	border: 1px solid var(--pet-console-border);
+	border-radius: 14px;
+	background: var(--pet-console-bg);
+}
+
+.pet-playground-ui-governance__chat-preview :where(.pet-chat-history) {
+	width: 100%;
+	min-height: 0;
+}
+
+.pet-playground-ui-governance__chat-preview :where(.pet-chat-sidebar__top) {
+	min-height: 86px;
+	padding-top: 18px;
+}
+
+.pet-playground-ui-governance__chat-preview :where(.pet-chat-history__menu) {
+	position: absolute;
+	top: 42px;
+	left: 10px;
+}
+
+.pet-playground-ui-governance__chat-workspace {
+	display: grid;
+	grid-template-rows: auto minmax(0, 1fr) auto;
+	gap: 14px;
+	min-width: 0;
+	padding: 22px;
+	overflow: hidden;
+}
+
+.pet-playground-ui-governance__chat-messages {
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+	min-height: 0;
+	overflow: hidden;
+	padding: 4px 0;
+}
+
+.pet-playground-ui-governance__chat-preview :where(.pet-chat-composer__route-menu) {
+	position: absolute;
+	right: 0;
+	bottom: calc(100% + 8px);
+}
+
 .pet-playground-ui-governance__asset-placeholder {
 	height: 136px;
 	border-radius: 14px;
@@ -689,6 +739,47 @@
 .pet-playground-ui-governance__baseline-list span {
 	color: var(--pet-console-text);
 	font-weight: 600;
+}
+
+@media (max-width: 1120px) {
+	.pet-playground-shell {
+		grid-template-columns: minmax(0, 1fr);
+	}
+
+	.pet-playground-nav {
+		min-height: 0;
+		max-height: 360px;
+		border-right: 0;
+		border-bottom: 1px solid var(--pet-console-border);
+	}
+
+	.pet-playground-stage {
+		padding: 24px;
+	}
+
+	.pet-playground-ui-governance__console-preview,
+	.pet-playground-ui-governance__chat-preview,
+	.pet-playground-ui-governance__grid {
+		grid-template-columns: minmax(0, 1fr);
+	}
+
+	.pet-playground-ui-governance__chat-preview {
+		min-height: 0;
+	}
+
+	.pet-playground-ui-governance__chat-preview :where(.pet-chat-history) {
+		max-height: none;
+		border-right: 0;
+		border-bottom: 1px solid var(--pet-console-border);
+	}
+
+	.pet-playground-ui-governance__chat-workspace {
+		min-height: 540px;
+	}
+
+	.pet-playground-ui-governance__console-preview .pet-ai-config-card {
+		grid-template-columns: minmax(0, 1fr);
+	}
 }
 
 .pet-playground-action-review {

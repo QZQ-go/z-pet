@@ -443,16 +443,133 @@ function renderConsoleSurfacePreview(): string {
 	`;
 }
 
+function renderChatSurfacePreview(): string {
+	return `
+		<div class="pet-playground-ui-governance__chat-preview" data-ui-governance-chat-surface-preview>
+			<aside class="pet-chat-history" data-chat-sidebar-collapsed="false">
+				<div class="pet-chat-sidebar__top">
+					<div class="pet-chat-sidebar__brand">
+						<div class="pet-chat-sidebar__logo" aria-hidden="true">Z</div>
+						<div class="pet-chat-sidebar__brand-copy">
+							<strong>Chat</strong>
+							<small>Companion surface</small>
+						</div>
+					</div>
+					<button class="pet-chat-sidebar__collapse" type="button" aria-label="折叠对话栏">‹</button>
+				</div>
+				<div class="pet-chat-sidebar__actions" aria-label="聊天共享动作样本">
+					<button class="pet-chat-sidebar__action" type="button">
+						<span class="pet-chat-sidebar__action-icon" aria-hidden="true">+</span>
+						<span class="pet-chat-sidebar__action-label">新建对话</span>
+					</button>
+					<button class="pet-chat-sidebar__action" type="button">
+						<span class="pet-chat-sidebar__action-icon" aria-hidden="true">⌕</span>
+						<span class="pet-chat-sidebar__action-label">搜索对话</span>
+					</button>
+				</div>
+				<section class="pet-chat-history__section" aria-label="聊天记录样本">
+					<div class="pet-chat-history__header">
+						<h4 class="pet-chat-history__title">聊天记录</h4>
+					</div>
+					<div class="pet-chat-history__list">
+						<div class="pet-chat-history__item">
+							<button class="pet-chat-history__row" type="button" aria-current="page">
+								<span class="pet-chat-history__row-copy"><strong>今天的小五</strong></span>
+							</button>
+							<div class="pet-chat-history__menu pet-context-menu" role="menu">
+								<button class="pet-context-menu__action" type="button" role="menuitem">重命名</button>
+								<button class="pet-context-menu__action pet-context-menu__action--danger" type="button" role="menuitem">删除</button>
+							</div>
+						</div>
+					</div>
+				</section>
+			</aside>
+			<main class="pet-playground-ui-governance__chat-workspace">
+				<header class="pet-chat-header">
+					<div class="pet-chat-header__identity">
+						<div class="pet-chat-header__avatar" aria-hidden="true">五</div>
+						<div>
+							<p class="pet-chat-eyebrow">Current Pet</p>
+							<h4 class="pet-chat-title">小五</h4>
+							<p class="pet-chat-header__summary">AI Gateway 已连接 · 文本与 AI 动作</p>
+						</div>
+					</div>
+				</header>
+				<section class="pet-playground-ui-governance__chat-messages" aria-label="聊天专属消息区样本">
+					<article class="pet-chat-message pet-chat-message--pet">
+						<div class="pet-chat-message__avatar" aria-hidden="true">五</div>
+						<div class="pet-chat-message__stack">
+							<div class="pet-chat-message__bubble">
+								<div class="pet-chat-message__content">
+									<p>聊天窗口复用 sidebar、菜单、chip 和圆形按钮；消息气泡仍是 companion chat 专属样式。</p>
+								</div>
+							</div>
+							<div class="pet-chat-message__actions">
+								<button class="pet-chat-message__action" type="button">复制</button>
+								<button class="pet-chat-message__action" type="button">重新生成</button>
+							</div>
+						</div>
+					</article>
+					<article class="pet-chat-message pet-chat-message--user">
+						<div class="pet-chat-message__avatar" aria-hidden="true">你</div>
+						<div class="pet-chat-message__stack">
+							<div class="pet-chat-message__bubble">
+								<div class="pet-chat-message__content">
+									<p>保留聊天产品的气泡节奏。</p>
+								</div>
+							</div>
+							<div class="pet-chat-message__branches">
+								<button class="pet-chat-message__branch" type="button" disabled>‹</button>
+								<span>1 / 2</span>
+								<button class="pet-chat-message__branch" type="button">›</button>
+							</div>
+						</div>
+					</article>
+				</section>
+				<form class="pet-chat-composer">
+					<div class="pet-chat-composer__surface">
+						<label class="pet-chat-composer__label" for="ui-governance-chat-input">输入消息</label>
+						<textarea id="ui-governance-chat-input" class="pet-chat-input" rows="2">帮我检查一下这套动作。</textarea>
+						<div class="pet-chat-composer__toolbar">
+							<div class="pet-chat-composer__tools">
+								<button class="pet-chat-composer__icon-button" type="button" aria-label="添加附件" disabled>+</button>
+							</div>
+							<div class="pet-chat-composer__routing">
+								<div class="pet-chat-composer__route-select">
+									<button class="pet-chat-composer__route-chip" type="button">OpenAI</button>
+								</div>
+								<div class="pet-chat-composer__route-select">
+									<button class="pet-chat-composer__route-chip" type="button">gpt-4.1-mini</button>
+									<div class="pet-chat-composer__route-menu pet-context-menu" role="menu">
+										<button class="pet-context-menu__action pet-chat-composer__route-option" type="button" role="menuitemradio" aria-checked="true">
+											<span>gpt-4.1-mini</span>
+											<span>当前</span>
+										</button>
+									</div>
+								</div>
+								<button class="pet-chat-send" type="button" aria-label="发送">
+									<span class="pet-chat-send__icon" aria-hidden="true">↑</span>
+									<span class="pet-chat-send__label">发送</span>
+								</button>
+							</div>
+						</div>
+					</div>
+				</form>
+			</main>
+		</div>
+	`;
+}
+
 export const petPlaygroundUiGovernanceDemo: PetPlaygroundDemoDefinition = {
 	id: 'ui-governance',
 	label: 'UI 治理',
-	description: 'Wave 3 共享 token、app shell、primitive、控制台子表面组合和后续治理审阅入口。',
+	description: 'Wave 4 共享 token、app shell、primitive、控制台子表面组合、聊天共享控件和后续治理审阅入口。',
 	render: () => `
 		<section class="pet-playground-demo pet-playground-ui-governance" data-ui-governance-demo-root>
 			<header class="pet-playground-ui-governance__hero">
-				<p class="pet-playground-demo__eyebrow">UI Governance · Wave 3</p>
+				<p class="pet-playground-demo__eyebrow">UI Governance · Wave 4A</p>
 				<h2 class="pet-playground-demo__title">共享 token、app shell 与 primitive</h2>
-				<p class="pet-playground-demo__copy">颜色、字体、半径、阴影、motion、设置表面窗口骨架和基础控件先有同一个事实源；控制台子表面开始复用 card、menu 和 tag 基线。</p>
+				<p class="pet-playground-demo__copy">颜色、字体、半径、阴影、motion、设置表面窗口骨架和基础控件先有同一个事实源；控制台子表面与聊天共享控件复用同一套 card、menu、tag、chip 和圆形按钮基线。</p>
 			</header>
 
 			<section class="pet-playground-ui-governance__section" aria-labelledby="ui-governance-token-title">
@@ -524,6 +641,17 @@ export const petPlaygroundUiGovernanceDemo: PetPlaygroundDemoDefinition = {
 					<span class="pet-playground-ui-governance__badge">card · menu · tag</span>
 				</div>
 				${renderConsoleSurfacePreview()}
+			</section>
+
+			<section class="pet-playground-ui-governance__section" aria-labelledby="ui-governance-chat-surface-title">
+				<div class="pet-playground-ui-governance__section-header">
+					<div>
+						<p class="pet-playground-ui-governance__kicker">Wave 4A</p>
+						<h3 id="ui-governance-chat-surface-title">聊天共享控件与消息边界</h3>
+					</div>
+					<span class="pet-playground-ui-governance__badge">sidebar · chip · menu</span>
+				</div>
+				${renderChatSurfacePreview()}
 			</section>
 
 			<section class="pet-playground-ui-governance__section" aria-labelledby="ui-governance-inventory-title">

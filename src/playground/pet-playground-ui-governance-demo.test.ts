@@ -19,7 +19,7 @@ describe('pet-playground-ui-governance-demo', () => {
 		const demo = getPetPlaygroundDemoById('ui-governance');
 
 		expect(demo?.label).toBe('UI 治理');
-		expect(demo?.description).toContain('Wave 3');
+		expect(demo?.description).toContain('Wave 4');
 	});
 
 	it('renders the Wave 1 shared token review samples', () => {
@@ -88,6 +88,25 @@ describe('pet-playground-ui-governance-demo', () => {
 		expect(root.querySelector('.pet-action-editor-action-card__menu')).not.toBeNull();
 		expect(root.querySelector('.pet-console-suite-menu')).not.toBeNull();
 		expect(root.querySelector('[data-action-editor-trigger-tag="pet-click.head"]')).not.toBeNull();
+
+		cleanup();
+	});
+
+	it('renders the Wave 4A chat shared-control and message-boundary samples', () => {
+		const { root, cleanup } = mountDemo();
+
+		expect(root.textContent).toContain('聊天共享控件与消息边界');
+		expect(root.textContent).toContain('sidebar · chip · menu');
+		expect(root.textContent).toContain('Companion surface');
+		expect(root.textContent).toContain('AI Gateway 已连接 · 文本与 AI 动作');
+		expect(root.textContent).toContain('消息气泡仍是 companion chat 专属样式');
+		expect(root.textContent).toContain('gpt-4.1-mini');
+		expect(root.querySelector('[data-ui-governance-chat-surface-preview]')).not.toBeNull();
+		expect(root.querySelector('.pet-chat-history__menu')).not.toBeNull();
+		expect(root.querySelector('.pet-chat-composer__route-chip')).not.toBeNull();
+		expect(root.querySelector('.pet-chat-composer__route-menu')).not.toBeNull();
+		expect(root.querySelector('.pet-chat-send')).not.toBeNull();
+		expect(root.querySelector('.pet-chat-message__bubble')).not.toBeNull();
 
 		cleanup();
 	});
