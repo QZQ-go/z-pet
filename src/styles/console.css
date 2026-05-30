@@ -382,16 +382,11 @@
 }
 
 .pet-ai-config-card {
-  display: grid;
   grid-template-columns: minmax(260px, 1.25fr) minmax(220px, 0.8fr) minmax(320px, 1fr);
   gap: 14px 20px;
   align-items: center;
   min-width: 0;
   padding: 18px 20px;
-  border: 1px solid var(--pet-console-border);
-  border-radius: 18px;
-  background: var(--pet-console-surface);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
 }
 
 .pet-ai-config-card[data-ai-configuration-active="true"] {
@@ -454,14 +449,12 @@
 
 .pet-ai-config-card__meta span {
   max-width: 100%;
-  padding: 6px 9px;
   overflow-wrap: anywhere;
-  border-radius: 8px;
-  background: var(--pet-console-surface-soft);
-  color: var(--pet-console-muted);
   font-family: var(--pet-console-font-body);
   font-size: 12px;
   line-height: 1.35;
+  letter-spacing: 0;
+  text-transform: none;
 }
 
 .pet-ai-config-card__model {
@@ -677,17 +670,14 @@
 }
 
 .pet-ai-service-preset-card {
-  display: grid;
   grid-template-columns: 38px minmax(0, 1fr) auto;
   gap: 12px;
   align-items: start;
   min-width: 0;
   padding: 16px;
-  border: 1px solid var(--pet-console-border);
-  border-radius: 12px;
-  background: var(--pet-console-surface);
   color: inherit;
   text-align: left;
+  --pet-ui-card-radius: 12px;
 }
 
 .pet-ai-service-preset-card:hover,
@@ -731,13 +721,11 @@
 .pet-ai-service-preset-card__models span {
   max-width: 100%;
   overflow-wrap: anywhere;
-  padding: 4px 7px;
-  border-radius: 999px;
-  background: var(--pet-console-surface-soft);
-  color: var(--pet-console-muted);
   font-family: var(--pet-console-font-body);
   font-size: 11px;
   line-height: 1.25;
+  letter-spacing: 0;
+  text-transform: none;
 }
 
 .pet-ai-service-preset-card__actions {

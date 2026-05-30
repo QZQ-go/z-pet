@@ -330,7 +330,9 @@
 .pet-ui-surface-card,
 .pet-console-asset-card,
 .pet-action-editor-action-card,
-.pet-console-suite-card {
+.pet-console-suite-card,
+.pet-ai-config-card,
+.pet-ai-service-preset-card {
   display: grid;
   gap: var(--pet-ui-card-gap, 14px);
   padding: var(--pet-ui-card-padding, 18px);
@@ -388,7 +390,9 @@
 .pet-action-editor-action-card__tag-row strong,
 .pet-action-editor-action-card__toolbar strong,
 .pet-console-asset-card__copy strong,
-.pet-console-suite-hero__status {
+.pet-console-suite-hero__status,
+.pet-ai-config-card__meta span,
+.pet-ai-service-preset-card__models span {
   display: inline-flex;
   align-items: center;
   justify-content: center;

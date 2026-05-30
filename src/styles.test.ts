@@ -344,7 +344,7 @@ describe('styles', () => {
 			/grid-template-columns:\s*minmax\(0,\s*1fr\)\s+auto;/,
 			/backdrop-filter:\s*blur\(18px\)\s+saturate\(145%\);/,
 		]);
-		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-surface-card,\n.pet-console-asset-card,\n.pet-action-editor-action-card,\n.pet-console-suite-card', [
+		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-surface-card,\n.pet-console-asset-card,\n.pet-action-editor-action-card,\n.pet-console-suite-card,\n.pet-ai-config-card,\n.pet-ai-service-preset-card', [
 			/display:\s*grid;/,
 			/gap:\s*var\(--pet-ui-card-gap,\s*14px\);/,
 			/padding:\s*var\(--pet-ui-card-padding,\s*18px\);/,
@@ -364,7 +364,7 @@ describe('styles', () => {
 			/border-radius:\s*12px;/,
 			/backdrop-filter:\s*blur\(16px\)\s+saturate\(135%\);/,
 		]);
-		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-tag,\n.pet-action-editor-action-card__tag-row [data-action-editor-state-tag],\n.pet-action-editor-action-card__tag-row [data-action-editor-trigger-tag],\n.pet-action-editor-action-card__tag-row strong,\n.pet-action-editor-action-card__toolbar strong,\n.pet-console-asset-card__copy strong,\n.pet-console-suite-hero__status', [
+		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-tag,\n.pet-action-editor-action-card__tag-row [data-action-editor-state-tag],\n.pet-action-editor-action-card__tag-row [data-action-editor-trigger-tag],\n.pet-action-editor-action-card__tag-row strong,\n.pet-action-editor-action-card__toolbar strong,\n.pet-console-asset-card__copy strong,\n.pet-console-suite-hero__status,\n.pet-ai-config-card__meta span,\n.pet-ai-service-preset-card__models span', [
 			/display:\s*inline-flex;/,
 			/padding:\s*3px\s+8px;/,
 			/border-radius:\s*var\(--pet-ui-radius-pill\);/,
@@ -376,6 +376,18 @@ describe('styles', () => {
 		expectNoRuleIn(chatStyles, '.pet-chat-dialog');
 		expectNoRuleIn(consoleControlsStyles, '.pet-console-asset-card');
 		expectNoRuleIn(consoleStyles, '.pet-action-editor-action-card');
+		expectRuleOmitsFrom(consoleStyles, '.pet-ai-config-card', [
+			/display:\s*grid;/,
+			/border:\s*1px\s+solid\s+var\(--pet-console-border\);/,
+			/border-radius:\s*18px;/,
+			/box-shadow:\s*0\s+1px\s+2px\s+rgba\(0,\s*0,\s*0,\s*0\.04\);/,
+		]);
+		expectRuleOmitsFrom(consoleStyles, '.pet-ai-service-preset-card', [
+			/display:\s*grid;/,
+			/border:\s*1px\s+solid\s+var\(--pet-console-border\);/,
+			/border-radius:\s*12px;/,
+			/background:\s*var\(--pet-console-surface\);/,
+		]);
 	});
 
 	it('keeps the ui governance showcase readable in narrow playground windows', () => {
@@ -2185,7 +2197,7 @@ describe('styles', () => {
       /display:\s*grid;/,
       /gap:\s*16px;/,
     ]);
-    expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-surface-card,\n.pet-console-asset-card,\n.pet-action-editor-action-card,\n.pet-console-suite-card', [
+    expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-surface-card,\n.pet-console-asset-card,\n.pet-action-editor-action-card,\n.pet-console-suite-card,\n.pet-ai-config-card,\n.pet-ai-service-preset-card', [
       /display:\s*grid;/,
       /padding:\s*var\(--pet-ui-card-padding,\s*18px\);/,
       /border:\s*1px\s+solid\s+var\(--pet-console-border,\s*var\(--pet-ui-border\)\);/,
@@ -2218,7 +2230,7 @@ describe('styles', () => {
       /gap:\s*8px;/,
       /justify-content:\s*flex-end;/,
     ]);
-	    expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-tag,\n.pet-action-editor-action-card__tag-row [data-action-editor-state-tag],\n.pet-action-editor-action-card__tag-row [data-action-editor-trigger-tag],\n.pet-action-editor-action-card__tag-row strong,\n.pet-action-editor-action-card__toolbar strong,\n.pet-console-asset-card__copy strong,\n.pet-console-suite-hero__status', [
+	    expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-tag,\n.pet-action-editor-action-card__tag-row [data-action-editor-state-tag],\n.pet-action-editor-action-card__tag-row [data-action-editor-trigger-tag],\n.pet-action-editor-action-card__tag-row strong,\n.pet-action-editor-action-card__toolbar strong,\n.pet-console-asset-card__copy strong,\n.pet-console-suite-hero__status,\n.pet-ai-config-card__meta span,\n.pet-ai-service-preset-card__models span', [
 	      /display:\s*inline-flex;/,
       /align-items:\s*center;/,
       /justify-content:\s*center;/,

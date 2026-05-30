@@ -574,6 +574,15 @@
 	grid-column: 1 / -1;
 }
 
+.pet-playground-ui-governance__console-preview .pet-ai-config-card {
+	grid-column: 1 / -1;
+	grid-template-columns: minmax(0, 1fr) minmax(220px, 0.64fr) auto;
+}
+
+.pet-playground-ui-governance__console-preview .pet-ai-service-preset-card {
+	grid-column: 1 / -1;
+}
+
 .pet-playground-ui-governance__asset-placeholder {
 	height: 136px;
 	border-radius: 14px;

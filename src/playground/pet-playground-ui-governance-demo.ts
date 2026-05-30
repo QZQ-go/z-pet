@@ -396,6 +396,49 @@ function renderConsoleSurfacePreview(): string {
 					</span>
 				</div>
 			</article>
+			<article class="pet-ai-config-card" data-ai-configuration-active="true" data-ui-governance-ai-card-sample>
+				<div class="pet-ai-config-card__main">
+					<div class="pet-ai-config-card__title-row">
+						<span class="pet-ai-provider-mark" aria-hidden="true">O</span>
+						<div class="pet-ai-config-card__title">
+							<p class="pet-console-section__eyebrow">AI 服务商连接</p>
+							<h3>OpenAI</h3>
+							<p>连接卡片复用 shared card，连接摘要 chip 复用 tag 基线。</p>
+						</div>
+					</div>
+					<div class="pet-ai-config-card__meta">
+						<span>使用中</span>
+						<span>API Key 已保存</span>
+						<span>基础表情反馈</span>
+					</div>
+				</div>
+				<div class="pet-ai-config-card__model">
+					<label class="pet-ai-config-mini-field">
+						<span>默认模型</span>
+						<select class="pet-console-select" aria-label="OpenAI 默认模型">
+							<option>gpt-4.1-mini</option>
+						</select>
+					</label>
+				</div>
+				<div class="pet-ai-config-card__actions">
+					<button class="pet-console-button pet-console-button--ghost" type="button">测试连接</button>
+					<button class="pet-console-button pet-console-button--primary" type="button">编辑</button>
+				</div>
+			</article>
+			<div class="pet-ai-service-preset-card" data-ui-governance-ai-preset-sample>
+				<span class="pet-ai-provider-mark" aria-hidden="true">G</span>
+				<span class="pet-ai-service-preset-card__body">
+					<strong>Gemini</strong>
+					<small>服务商选择卡片复用 shared card，推荐模型 badge 复用 tag 基线。</small>
+					<span class="pet-ai-service-preset-card__models">
+						<span>gemini-2.5-flash</span>
+						<span>gemini-2.5-pro</span>
+					</span>
+				</span>
+				<span class="pet-ai-service-preset-card__actions">
+					<button class="pet-console-button pet-console-button--ghost" type="button">选择</button>
+				</span>
+			</div>
 		</div>
 	`;
 }

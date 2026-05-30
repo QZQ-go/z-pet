@@ -77,10 +77,14 @@ describe('pet-playground-ui-governance-demo', () => {
 		expect(root.textContent).toContain('休息动作组');
 		expect(root.textContent).toContain('图库素材');
 		expect(root.textContent).toContain('默认小五套组');
+		expect(root.textContent).toContain('OpenAI');
+		expect(root.textContent).toContain('Gemini');
 		expect(root.querySelector('[data-ui-governance-console-surface-preview]')).not.toBeNull();
 		expect(root.querySelector('[data-ui-governance-action-card-sample]')).not.toBeNull();
 		expect(root.querySelector('[data-ui-governance-gallery-card-sample]')).not.toBeNull();
 		expect(root.querySelector('[data-ui-governance-suite-card-sample]')).not.toBeNull();
+		expect(root.querySelector('[data-ui-governance-ai-card-sample]')).not.toBeNull();
+		expect(root.querySelector('[data-ui-governance-ai-preset-sample]')).not.toBeNull();
 		expect(root.querySelector('.pet-action-editor-action-card__menu')).not.toBeNull();
 		expect(root.querySelector('.pet-console-suite-menu')).not.toBeNull();
 		expect(root.querySelector('[data-action-editor-trigger-tag="pet-click.head"]')).not.toBeNull();
