@@ -33,6 +33,7 @@ import type { PetConsoleToastController } from "./pet-console-toast";
 
 export interface MountAiSettingsPanelInteractionsOptions {
 	root: HTMLElement;
+	signal?: AbortSignal;
 	aiSettingsStore: AiSettingsStore;
 	aiCredentialStore: AiCredentialStore;
 	aiConnectionTester: (
@@ -112,6 +113,7 @@ function isAiApiFormat(value: string): value is AiApiFormat {
 
 export function mountAiSettingsPanelInteractions({
 	root,
+	signal,
 	aiSettingsStore,
 	aiCredentialStore,
 	aiConnectionTester,
@@ -171,6 +173,23 @@ export function mountAiSettingsPanelInteractions({
 	const resetModelDiscoveryForConnectionChange = (): void => {
 		hasAutoDiscoveredDefaultModels = false;
 		setAiModelDiscoveryResult(null);
+	};
+
+	const closeSettingsForm = (source?: Element | null): void => {
+		source?.closest("form")?.reset();
+		aiSettingsFormDraft = createConsoleAiSettingsFormDraft(
+			aiSettingsStore.getSnapshot(),
+		);
+		modelItems = [...aiSettingsFormDraft.modelIds];
+		modelMetadata = aiSettingsFormDraft.models.map((model) => ({ ...model }));
+		setAiSettingsFormDraft(aiSettingsFormDraft);
+		setAiSettingsFormMode("closed");
+		aiSettingsFormStage = "connection-form";
+		setAiSettingsFormStage(aiSettingsFormStage);
+		setAiConnectionDiagnostic(null);
+		setAiSettingsFormHasDraftApiKey(false);
+		setAiModelDiscoveryResult(null);
+		syncMarkup();
 	};
 
 	const readDraftApiKey = (): string | undefined => {
@@ -720,22 +739,22 @@ export function mountAiSettingsPanelInteractions({
 
 	cancelFormActions.forEach((action) => {
 		action.addEventListener("click", () => {
-			action.closest("form")?.reset();
-			aiSettingsFormDraft = createConsoleAiSettingsFormDraft(
-				aiSettingsStore.getSnapshot(),
-			);
-			modelItems = [...aiSettingsFormDraft.modelIds];
-			modelMetadata = aiSettingsFormDraft.models.map((model) => ({ ...model }));
-			setAiSettingsFormDraft(aiSettingsFormDraft);
-			setAiSettingsFormMode("closed");
-			aiSettingsFormStage = "connection-form";
-			setAiSettingsFormStage(aiSettingsFormStage);
-			setAiConnectionDiagnostic(null);
-			setAiSettingsFormHasDraftApiKey(false);
-			setAiModelDiscoveryResult(null);
-			syncMarkup();
+			closeSettingsForm(action);
 		});
 	});
+
+	window.addEventListener(
+		"keydown",
+		(event) => {
+			if (event.key !== "Escape" || !root.querySelector("[data-ai-settings-dialog]")) {
+				return;
+			}
+
+			event.preventDefault();
+			closeSettingsForm(event.target instanceof Element ? event.target : null);
+		},
+		{ signal },
+	);
 
 	servicePresetChooseActions.forEach((action) => {
 		action.addEventListener("click", () => {

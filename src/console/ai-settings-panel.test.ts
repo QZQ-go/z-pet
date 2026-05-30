@@ -129,6 +129,30 @@ describe("ai-settings-panel", () => {
 		expect(root.querySelector("[data-ai-credential-input]")).toBeNull();
 	});
 
+	it("closes the new AI connection chooser with Escape", () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+
+		openAiPanel(root);
+		openAiProviderSelection(root);
+
+		window.dispatchEvent(
+			new KeyboardEvent("keydown", {
+				key: "Escape",
+				bubbles: true,
+				cancelable: true,
+			}),
+		);
+
+		expect(root.querySelector("[data-ai-settings-dialog]")).toBeNull();
+		expect(root.querySelector("[data-ai-service-preset-chooser]")).toBeNull();
+	});
+
 	it("renders AI settings as a saved configuration form and list", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();

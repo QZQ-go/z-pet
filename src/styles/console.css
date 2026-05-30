@@ -795,7 +795,7 @@
 
 .pet-ai-service-preset-card {
   display: grid;
-  grid-template-columns: 38px minmax(0, 1fr);
+  grid-template-columns: 38px minmax(0, 1fr) auto;
   gap: 12px;
   align-items: start;
   min-width: 0;
@@ -862,6 +862,8 @@
   flex-wrap: wrap;
   gap: 8px;
   align-items: center;
+  justify-content: flex-end;
+  min-width: max-content;
 }
 
 .pet-ai-service-preset-card__link a {
@@ -2172,6 +2174,16 @@
   .pet-ai-service-preset-grid,
   .pet-ai-config-model-grid {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .pet-ai-service-preset-card {
+    grid-template-columns: 38px minmax(0, 1fr);
+  }
+
+  .pet-ai-service-preset-card__actions {
+    grid-column: 2;
+    justify-content: flex-start;
+    min-width: 0;
   }
 
   .pet-ai-config-form-row {

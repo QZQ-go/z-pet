@@ -39,6 +39,7 @@ type PetConsoleAiModelDiscoverer = (
 ) => Promise<AiModelDiscoveryResult>;
 
 export interface MountedConsoleSectionInteractions {
+	aiRootEventsController: AbortController | null;
 	galleryRootEventsController: AbortController | null;
 	suiteRootEventsController: AbortController | null;
 	actionEditorPanelRootEventsController: AbortController | null;
@@ -47,6 +48,7 @@ export interface MountedConsoleSectionInteractions {
 
 export function createEmptyMountedConsoleSectionInteractions(): MountedConsoleSectionInteractions {
 	return {
+		aiRootEventsController: null,
 		galleryRootEventsController: null,
 		suiteRootEventsController: null,
 		actionEditorPanelRootEventsController: null,
@@ -57,11 +59,13 @@ export function createEmptyMountedConsoleSectionInteractions(): MountedConsoleSe
 export function cleanupMountedConsoleSectionInteractions(
 	mounted: MountedConsoleSectionInteractions,
 ): void {
+	mounted.aiRootEventsController?.abort();
 	mounted.galleryRootEventsController?.abort();
 	mounted.suiteRootEventsController?.abort();
 	mounted.actionEditorPanelRootEventsController?.abort();
 	mounted.dividerPanelCleanup?.();
 
+	mounted.aiRootEventsController = null;
 	mounted.galleryRootEventsController = null;
 	mounted.suiteRootEventsController = null;
 	mounted.actionEditorPanelRootEventsController = null;
@@ -243,8 +247,10 @@ export function mountActiveConsoleSectionInteractions({
 	}
 
 	if (activeSection === "ai") {
+		mounted.aiRootEventsController = new AbortController();
 		mountAiSettingsPanelInteractions({
 			root,
+			signal: mounted.aiRootEventsController.signal,
 			aiSettingsStore,
 			aiCredentialStore,
 			aiConnectionTester,

@@ -540,6 +540,7 @@ function renderAiServicePresetChooser(): string {
 			const modelBadges = recommendedModels
 				.map((modelId) => `<span>${escapeHtml(modelId)}</span>`)
 				.join("");
+			const summary = escapeHtml(getAiServicePresetSummary(preset));
 			const helpLink = preset.helpURL
 				? `<a href="${escapeHtml(preset.helpURL)}" target="_blank" rel="noreferrer">查看服务文档</a>`
 				: "";
@@ -549,12 +550,11 @@ function renderAiServicePresetChooser(): string {
 					<span class="pet-ai-provider-mark" aria-hidden="true">${escapeHtml(preset.displayName.slice(0, 1).toUpperCase())}</span>
 					<span class="pet-ai-service-preset-card__body">
 						<strong>${escapeHtml(preset.displayName)}</strong>
-						<small>${escapeHtml(getAiServicePresetSummary(preset))}</small>
+						<small>${summary}${helpLink ? ` <span class="pet-ai-service-preset-card__link">· ${helpLink}</span>` : ""}</small>
 						<span class="pet-ai-service-preset-card__models">${modelBadges}</span>
-						<span class="pet-ai-service-preset-card__actions">
-							<button class="pet-console-button pet-console-button--ghost" type="button" data-ai-service-preset-choose="${escapeHtml(preset.id)}">选择</button>
-							${helpLink ? `<span class="pet-ai-service-preset-card__link">${helpLink}</span>` : ""}
-						</span>
+					</span>
+					<span class="pet-ai-service-preset-card__actions">
+						<button class="pet-console-button pet-console-button--ghost" type="button" data-ai-service-preset-choose="${escapeHtml(preset.id)}">选择</button>
 					</span>
 				</div>
 			`;
