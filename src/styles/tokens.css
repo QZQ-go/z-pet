@@ -29,6 +29,12 @@
   --pet-ui-space-6: 24px;
   --pet-ui-space-8: 32px;
   --pet-ui-space-10: 40px;
+  --pet-ui-shell-sidebar-width: 220px;
+  --pet-ui-shell-main-padding: 40px;
+  --pet-ui-shell-main-gap: 24px;
+  --pet-ui-shell-chat-sidebar-open-width: clamp(236px, 24vw, 268px);
+  --pet-ui-shell-chat-sidebar-collapsed-width: 96px;
+  --pet-ui-shell-titlebar-safe-top: 54px;
   --pet-ui-radius-control: 8px;
   --pet-ui-radius-field: 10px;
   --pet-ui-radius-card: 12px;

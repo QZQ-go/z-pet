@@ -247,6 +247,16 @@ showcase 中的样本应尽量是静态、可预测、无真实业务副作用�
 
 ## 执行记录
 
+### Wave 2A App Shell Baseline
+
+- 新增 `src/styles/app-shell.css`，承接长期设置表面的基础窗口骨架：控制台 shell、sidebar、main scroll region、console markup / toast host，以及聊天窗口 shell、history sidebar 和 workspace grid。
+- `src/styles/tokens.css` 补充 `--pet-ui-shell-*` 尺寸 token，固定控制台 sidebar 宽度、主内容 padding / gap、聊天 sidebar 展开 / 折叠宽度和 titlebar safe top。
+- `src/styles.css` 的入口顺序更新为 `base.css` -> `tokens.css` -> `app-shell.css` -> view CSS -> `responsive.css` / `motion-keyframes.css`，让共享层先提供基础规则，窄窗口和 motion 覆盖仍在后面生效。
+- `console.css` 与 `chat.css` 已移除对应基础 shell 重复声明；页面 CSS 继续保留页面语义、聊天消息区、composer、控制台 nav / panel 和窄窗口专属 override。
+- `?view=playground&demo=ui-governance` 已补充 Wave 2A app shell 静态样本，展示共享 sidebar / main 骨架，不接真实业务状态。
+- `src/styles.test.ts` 增加 app shell 文件级契约、导入顺序相对检查和防重复回流检查；`src/playground/pet-playground-ui-governance-demo.test.ts` 覆盖 Wave 2A shell review sample。
+- 本波没有推进按钮、输入框、modal、toast primitive 的抽取；它们留给 Wave 2B，避免 shell 与控件重构混在同一次视觉风险里。
+
 ### Wave 1 Token Baseline
 
 - 新增 `src/styles/tokens.css`，以 `--pet-ui-*` 作为共享 UI token 事实源，覆盖设置表面高频颜色、字体、间距、半径、阴影、focus ring 与 motion。

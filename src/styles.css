@@ -1,5 +1,6 @@
 @import "./styles/base.css";
 @import "./styles/tokens.css";
+@import "./styles/app-shell.css";
 @import "./styles/design-drafts.css";
 @import "./styles/pet-stage.css";
 @import "./styles/console.css";
@@ -9,7 +10,7 @@
 @import "./styles/gallery-preview.css";
 @import "./styles/console-controls.css";
 @import "./styles/lab.css";
-@import "./styles/responsive.css";
-@import "./styles/motion-keyframes.css";
 @import "./styles/playground-card-refactor.css";
 @import "./styles/chat.css";
+@import "./styles/responsive.css";
+@import "./styles/motion-keyframes.css";

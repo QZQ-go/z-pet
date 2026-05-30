@@ -11,6 +11,9 @@ import { readStylesheet } from './stylesheet-test-helper';
 
 const styles = readStylesheet(new URL('./styles.css', import.meta.url));
 const stylesEntrypoint = readFileSync(new URL('./styles.css', import.meta.url), 'utf8');
+const appShellStyles = readFileSync(new URL('./styles/app-shell.css', import.meta.url), 'utf8');
+const consoleStyles = readFileSync(new URL('./styles/console.css', import.meta.url), 'utf8');
+const chatStyles = readFileSync(new URL('./styles/chat.css', import.meta.url), 'utf8');
 
 const runtimeOnceActionPresets = Array.from(new Set(
 	PET_ACTION_REVIEW_CANONICAL_ITEMS
@@ -94,6 +97,31 @@ function getRuleBlock(selector: string | RegExp): string {
   return match?.[1] ?? '';
 }
 
+function getRuleBlockFrom(source: string, selector: string | RegExp): string {
+  const selectorSource = selector instanceof RegExp ? selector.source : escapeRegex(selector);
+  const flags = selector instanceof RegExp ? selector.flags : '';
+  const match = source.match(new RegExp(`${selectorSource}\\s*\\{([\\s\\S]*?)\\}`, flags));
+
+  expect(match, `Expected CSS rule for ${String(selector)} in source`).not.toBeNull();
+
+  return match?.[1] ?? '';
+}
+
+function expectRuleContainsFrom(source: string, selector: string | RegExp, declarations: RegExp[]): void {
+  const block = getRuleBlockFrom(source, selector);
+
+  for (const declaration of declarations) {
+    expect(block).toMatch(declaration);
+  }
+}
+
+function expectNoRuleIn(source: string, selector: string | RegExp): void {
+  const selectorSource = selector instanceof RegExp ? selector.source : escapeRegex(selector);
+  const flags = selector instanceof RegExp ? selector.flags : '';
+
+  expect(source).not.toMatch(new RegExp(`${selectorSource}\\s*\\{`, flags));
+}
+
 function expectRuleContains(selector: string | RegExp, declarations: RegExp[]): void {
   const block = getRuleBlock(selector);
 
@@ -152,10 +180,25 @@ function getAnimationDurationMs(animationPattern: RegExp): number {
 }
 
 describe('styles', () => {
-	it('loads shared UI tokens immediately after base styles', () => {
-		expect(stylesEntrypoint).toMatch(
-			/@import "\.\/styles\/base\.css";\n@import "\.\/styles\/tokens\.css";\n@import "\.\/styles\/design-drafts\.css";/,
-		);
+	it('loads shared UI layers before view styles and responsive overrides', () => {
+		const importOrder = [
+			'./styles/base.css',
+			'./styles/tokens.css',
+			'./styles/app-shell.css',
+			'./styles/design-drafts.css',
+			'./styles/console.css',
+			'./styles/chat.css',
+			'./styles/responsive.css',
+			'./styles/motion-keyframes.css',
+		].map((importPath) => stylesEntrypoint.indexOf(`@import "${importPath}";`));
+
+		for (const index of importOrder) {
+			expect(index).toBeGreaterThanOrEqual(0);
+		}
+
+		for (let i = 1; i < importOrder.length; i += 1) {
+			expect(importOrder[i]).toBeGreaterThan(importOrder[i - 1]);
+		}
 	});
 
 	it('defines the Wave 1 shared UI token baseline', () => {
@@ -171,8 +214,79 @@ describe('styles', () => {
 		expect(styles).toMatch(/--pet-ui-accent-hover:\s*#0066cc;/);
 		expect(styles).toMatch(/--pet-ui-font-display:\s*"SF Pro Display",\s*"SF Pro Text",\s*-apple-system,\s*BlinkMacSystemFont,\s*sans-serif;/);
 		expect(styles).toMatch(/--pet-ui-font-body:\s*"SF Pro Text",\s*-apple-system,\s*BlinkMacSystemFont,\s*sans-serif;/);
+		expect(styles).toMatch(/--pet-ui-shell-sidebar-width:\s*220px;/);
+		expect(styles).toMatch(/--pet-ui-shell-main-padding:\s*40px;/);
+		expect(styles).toMatch(/--pet-ui-shell-chat-sidebar-open-width:\s*clamp\(236px,\s*24vw,\s*268px\);/);
+		expect(styles).toMatch(/--pet-ui-shell-chat-sidebar-collapsed-width:\s*96px;/);
+		expect(styles).toMatch(/--pet-ui-shell-titlebar-safe-top:\s*54px;/);
 		expect(styles).toMatch(/--pet-ui-radius-control:\s*8px;/);
 		expect(styles).toMatch(/--pet-ui-motion-fast:\s*140ms\s+ease;/);
+	});
+
+	it('defines the Wave 2A shared app shell contract in app-shell.css', () => {
+		expectRuleContainsFrom(appShellStyles, '.pet-console-shell', [
+			/--pet-console-bg:\s*var\(--pet-ui-bg\);/,
+			/--pet-console-sidebar-bg:\s*var\(--pet-ui-sidebar-bg\);/,
+			/--pet-console-surface:\s*var\(--pet-ui-surface\);/,
+			/--pet-console-accent:\s*var\(--pet-ui-accent\);/,
+			/--pet-console-font-display:\s*var\(--pet-ui-font-display\);/,
+			/width:\s*100%;/,
+			/height:\s*100%;/,
+			/min-height:\s*100%;/,
+			/box-sizing:\s*border-box;/,
+			/display:\s*grid;/,
+			/grid-template-columns:\s*var\(--pet-ui-shell-sidebar-width\)\s+minmax\(0,\s*1fr\);/,
+			/overflow:\s*hidden;/,
+			/background:\s*var\(--pet-console-bg\);/,
+			/color:\s*var\(--pet-console-text\);/,
+		]);
+		expectRuleContainsFrom(appShellStyles, '.pet-console-sidebar', [
+			/position:\s*sticky;/,
+			/height:\s*100%;/,
+			/display:\s*flex;/,
+			/flex-direction:\s*column;/,
+			/border-right:\s*1px\s+solid\s+var\(--pet-console-border\);/,
+			/background:\s*var\(--pet-console-sidebar-bg\);/,
+			/overflow:\s*auto;/,
+		]);
+		expectRuleContainsFrom(appShellStyles, '.pet-console-main', [
+			/padding:\s*var\(--pet-ui-shell-main-padding\);/,
+			/gap:\s*var\(--pet-ui-shell-main-gap\);/,
+			/overflow:\s*auto;/,
+		]);
+		expectRuleContainsFrom(appShellStyles, '.pet-chat-shell', [
+			/--pet-chat-sidebar-open-width:\s*var\(--pet-ui-shell-chat-sidebar-open-width\);/,
+			/--pet-chat-sidebar-motion:\s*var\(--pet-ui-motion-sidebar\);/,
+			/--pet-chat-titlebar-safe-top:\s*var\(--pet-ui-shell-titlebar-safe-top\);/,
+			/width:\s*100%;/,
+			/height:\s*100%;/,
+			/min-height:\s*100%;/,
+			/box-sizing:\s*border-box;/,
+			/grid-template-columns:\s*auto\s+minmax\(0,\s*1fr\);/,
+			/overflow:\s*hidden;/,
+			/background:\s*var\(--pet-console-bg\);/,
+			/color:\s*var\(--pet-console-text\);/,
+		]);
+		expectRuleContainsFrom(appShellStyles, '.pet-chat-shell[data-chat-sidebar-collapsed="true"]', [
+			/--pet-chat-sidebar-width:\s*var\(--pet-ui-shell-chat-sidebar-collapsed-width\);/,
+		]);
+		expectRuleContainsFrom(appShellStyles, '.pet-chat-history', [
+			/width:\s*var\(--pet-chat-sidebar-width\);/,
+			/border-right:\s*1px\s+solid\s+var\(--pet-console-border\);/,
+			/background:\s*var\(--pet-console-sidebar-bg\);/,
+			/transition:\s*width\s+var\(--pet-chat-sidebar-motion\),\s*border-color\s+var\(--pet-chat-sidebar-motion\),\s*background-color\s+var\(--pet-chat-sidebar-motion\);/,
+		]);
+		expectRuleContainsFrom(appShellStyles, '.pet-chat-workspace', [
+			/grid-template-rows:\s*auto\s+minmax\(0,\s*1fr\)\s+auto;/,
+			/gap:\s*18px;/,
+			/padding:\s*34px\s+40px\s+28px;/,
+			/background:\s*var\(--pet-console-bg\);/,
+		]);
+		expectNoRuleIn(consoleStyles, '.pet-console-shell');
+		expect(chatStyles).not.toMatch(/\.pet-chat-shell\s*{[^}]*--pet-console-bg:\s*var\(--pet-ui-bg\);/);
+		expect(chatStyles).not.toMatch(/\.pet-chat-shell\s*{[^}]*grid-template-columns:\s*auto\s+minmax\(0,\s*1fr\);/);
+		expect(chatStyles).not.toMatch(/\.pet-chat-history\s*{[^}]*display:\s*flex;/);
+		expect(chatStyles).not.toMatch(/\.pet-chat-workspace\s*{[^}]*grid-template-rows:\s*auto\s+minmax\(0,\s*1fr\)\s+auto;/);
 	});
 
 	it('keeps legacy page tokens as aliases to the shared UI baseline', () => {
@@ -556,7 +670,7 @@ describe('styles', () => {
       /--pet-console-hover:\s*var\(--pet-ui-accent-hover\);/,
       /--pet-console-shadow:\s*var\(--pet-ui-shadow-soft\);/,
       /width:\s*100%;/,
-      /grid-template-columns:\s*220px\s+minmax\(0,\s*1fr\);/,
+      /grid-template-columns:\s*var\(--pet-ui-shell-sidebar-width\)\s+minmax\(0,\s*1fr\);/,
       /background:\s*var\(--pet-console-bg\);/,
       /color:\s*var\(--pet-console-text\);/,
     ]);
@@ -618,8 +732,8 @@ describe('styles', () => {
       /opacity:\s*1;/,
     ]);
     expectRuleContains('.pet-console-main', [
-      /padding:\s*40px;/,
-      /gap:\s*24px;/,
+      /padding:\s*var\(--pet-ui-shell-main-padding\);/,
+      /gap:\s*var\(--pet-ui-shell-main-gap\);/,
       /overflow:\s*auto;/,
     ]);
 		expect(styles).not.toMatch(/\.pet-console-shell--overview\s*\{/);
@@ -660,10 +774,10 @@ describe('styles', () => {
       /--pet-console-accent:\s*var\(--pet-ui-accent\);/,
       /--pet-console-hover:\s*var\(--pet-ui-accent-hover\);/,
       /--pet-console-shadow:\s*var\(--pet-ui-shadow-soft\);/,
-      /--pet-chat-sidebar-open-width:\s*clamp\(236px,\s*24vw,\s*268px\);/,
+      /--pet-chat-sidebar-open-width:\s*var\(--pet-ui-shell-chat-sidebar-open-width\);/,
       /--pet-chat-sidebar-width:\s*var\(--pet-chat-sidebar-open-width\);/,
-      /--pet-chat-sidebar-motion:\s*260ms\s+cubic-bezier\(0\.2,\s*0,\s*0,\s*1\);/,
-      /--pet-chat-titlebar-safe-top:\s*54px;/,
+      /--pet-chat-sidebar-motion:\s*var\(--pet-ui-motion-sidebar\);/,
+      /--pet-chat-titlebar-safe-top:\s*var\(--pet-ui-shell-titlebar-safe-top\);/,
       /width:\s*100%;/,
       /height:\s*100%;/,
       /grid-template-columns:\s*auto\s+minmax\(0,\s*1fr\);/,
@@ -675,7 +789,7 @@ describe('styles', () => {
       /color:\s*var\(--pet-console-text\);/,
     ]);
     expectRuleContains('.pet-chat-shell[data-chat-sidebar-collapsed="true"]', [
-      /--pet-chat-sidebar-width:\s*96px;/,
+      /--pet-chat-sidebar-width:\s*var\(--pet-ui-shell-chat-sidebar-collapsed-width\);/,
     ]);
     expectRuleOmits('.pet-chat-shell', [
       /background-image:\s*radial-gradient/,
@@ -710,7 +824,7 @@ describe('styles', () => {
       /font-size:\s*13px;/,
       /line-height:\s*1\.35;/,
     ]);
-    expectRuleContains(/}\s*\.pet-chat-workspace/, [
+    expectRuleContains('.pet-chat-workspace', [
       /grid-template-rows:\s*auto\s+minmax\(0,\s*1fr\)\s+auto;/,
       /gap:\s*18px;/,
       /padding:\s*34px\s+40px\s+28px;/,

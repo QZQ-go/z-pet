@@ -246,16 +246,46 @@ function renderBaselineItems(): string {
 		.join('');
 }
 
+function renderShellPreview(): string {
+	return `
+		<div class="pet-playground-ui-governance__shell-preview" data-ui-governance-shell-preview>
+			<aside class="pet-playground-ui-governance__shell-sidebar">
+				<div>
+					<span>z-pet</span>
+					<strong>Settings Shell</strong>
+				</div>
+				<nav aria-label="UI shell sample">
+					<button type="button" aria-current="page">总览</button>
+					<button type="button">AI 设置</button>
+					<button type="button">图库</button>
+				</nav>
+			</aside>
+			<main class="pet-playground-ui-governance__shell-main">
+				<header>
+					<p>Wave 2A</p>
+					<h4>共享窗口骨架</h4>
+					<span>sidebar 220px · main padding 40px</span>
+				</header>
+				<div class="pet-playground-ui-governance__shell-rows">
+					<span></span>
+					<span></span>
+					<span></span>
+				</div>
+			</main>
+		</div>
+	`;
+}
+
 export const petPlaygroundUiGovernanceDemo: PetPlaygroundDemoDefinition = {
 	id: 'ui-governance',
 	label: 'UI 治理',
-	description: 'Wave 1 共享 token、表面清单、迁移边界和后续 shell 审阅入口。',
+	description: 'Wave 2A 共享 token、app shell、表面清单和后续 primitive 审阅入口。',
 	render: () => `
 		<section class="pet-playground-demo pet-playground-ui-governance" data-ui-governance-demo-root>
 			<header class="pet-playground-ui-governance__hero">
-				<p class="pet-playground-demo__eyebrow">UI Governance · Wave 1</p>
-				<h2 class="pet-playground-demo__title">共享 token 与表面清单</h2>
-				<p class="pet-playground-demo__copy">先让颜色、字体、半径、阴影和 motion 有同一个事实源，再继续推进 shell 与 primitive。</p>
+				<p class="pet-playground-demo__eyebrow">UI Governance · Wave 2A</p>
+				<h2 class="pet-playground-demo__title">共享 token 与 app shell</h2>
+				<p class="pet-playground-demo__copy">颜色、字体、半径、阴影、motion 和设置表面窗口骨架先有同一个事实源，再继续推进 primitive。</p>
 			</header>
 
 			<section class="pet-playground-ui-governance__section" aria-labelledby="ui-governance-token-title">
@@ -294,6 +324,17 @@ export const petPlaygroundUiGovernanceDemo: PetPlaygroundDemoDefinition = {
 						<code>--pet-ui-motion-*</code>
 					</div>
 				</div>
+			</section>
+
+			<section class="pet-playground-ui-governance__section" aria-labelledby="ui-governance-shell-title">
+				<div class="pet-playground-ui-governance__section-header">
+					<div>
+						<p class="pet-playground-ui-governance__kicker">Wave 2A</p>
+						<h3 id="ui-governance-shell-title">共享 app shell</h3>
+					</div>
+					<span class="pet-playground-ui-governance__badge">app-shell.css</span>
+				</div>
+				${renderShellPreview()}
 			</section>
 
 			<section class="pet-playground-ui-governance__section" aria-labelledby="ui-governance-inventory-title">

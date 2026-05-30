@@ -1,0 +1,131 @@
+.pet-console-shell {
+  --pet-console-bg: var(--pet-ui-bg);
+  --pet-console-sidebar-bg: var(--pet-ui-sidebar-bg);
+  --pet-console-surface: var(--pet-ui-surface);
+  --pet-console-surface-strong: var(--pet-ui-surface-strong);
+  --pet-console-surface-soft: var(--pet-ui-surface-soft);
+  --pet-console-border: var(--pet-ui-border);
+  --pet-console-border-strong: var(--pet-ui-border-strong);
+  --pet-console-text: var(--pet-ui-text);
+  --pet-console-muted: var(--pet-ui-text-muted);
+  --pet-console-subtle: var(--pet-ui-text-subtle);
+  --pet-console-accent: var(--pet-ui-accent);
+  --pet-console-hover: var(--pet-ui-accent-hover);
+  --pet-console-shadow: var(--pet-ui-shadow-soft);
+  --pet-console-font-display: var(--pet-ui-font-display);
+  --pet-console-font-body: var(--pet-ui-font-body);
+  --pet-console-font-mono: var(--pet-ui-font-mono);
+  --pet-console-font-ui: var(--pet-ui-font-body);
+  width: 100%;
+  height: 100%;
+  min-height: 100%;
+  box-sizing: border-box;
+  display: grid;
+  grid-template-columns: var(--pet-ui-shell-sidebar-width) minmax(0, 1fr);
+  overflow: hidden;
+  background: var(--pet-console-bg);
+  color: var(--pet-console-text);
+  font-family: var(--pet-console-font-ui);
+}
+
+.pet-console-sidebar {
+  position: sticky;
+  top: 0;
+  height: 100%;
+  align-self: start;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border-right: 1px solid var(--pet-console-border);
+  background: var(--pet-console-sidebar-bg);
+  overflow: auto;
+}
+
+.pet-console-main {
+  min-height: 0;
+  padding: var(--pet-ui-shell-main-padding);
+  display: flex;
+  flex-direction: column;
+  gap: var(--pet-ui-shell-main-gap);
+  overflow: auto;
+}
+
+[data-console-markup-host] {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+}
+
+[data-console-toast-host] {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 40;
+}
+
+.pet-chat-shell {
+  --pet-console-bg: var(--pet-ui-bg);
+  --pet-console-sidebar-bg: var(--pet-ui-sidebar-bg);
+  --pet-console-surface: var(--pet-ui-surface);
+  --pet-console-surface-strong: var(--pet-ui-surface-strong);
+  --pet-console-surface-soft: var(--pet-ui-surface-soft);
+  --pet-console-border: var(--pet-ui-border);
+  --pet-console-border-strong: var(--pet-ui-border-strong);
+  --pet-console-text: var(--pet-ui-text);
+  --pet-console-muted: var(--pet-ui-text-muted);
+  --pet-console-subtle: var(--pet-ui-text-subtle);
+  --pet-console-accent: var(--pet-ui-accent);
+  --pet-console-hover: var(--pet-ui-accent-hover);
+  --pet-console-shadow: var(--pet-ui-shadow-soft);
+  --pet-chat-sidebar-open-width: var(--pet-ui-shell-chat-sidebar-open-width);
+  --pet-chat-sidebar-width: var(--pet-chat-sidebar-open-width);
+  --pet-chat-sidebar-motion: var(--pet-ui-motion-sidebar);
+  --pet-chat-titlebar-safe-top: var(--pet-ui-shell-titlebar-safe-top);
+  width: 100%;
+  height: 100%;
+  min-height: 100%;
+  box-sizing: border-box;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  padding: 0;
+  gap: 0;
+  overflow: hidden;
+  background: var(--pet-console-bg);
+  color: var(--pet-console-text);
+  font-family: var(--pet-ui-font-system);
+}
+
+.pet-chat-shell[data-chat-sidebar-collapsed="true"] {
+  --pet-chat-sidebar-width: var(--pet-ui-shell-chat-sidebar-collapsed-width);
+}
+
+.pet-chat-history {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  min-height: 0;
+  width: var(--pet-chat-sidebar-width);
+  padding: 0;
+  border: 0;
+  border-right: 1px solid var(--pet-console-border);
+  border-radius: 0;
+  background: var(--pet-console-sidebar-bg);
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  overflow: hidden;
+  transition: width var(--pet-chat-sidebar-motion), border-color var(--pet-chat-sidebar-motion), background-color var(--pet-chat-sidebar-motion);
+}
+
+.pet-chat-workspace {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: 18px;
+  min-height: 0;
+  min-width: 0;
+  padding: 34px 40px 28px;
+  background: var(--pet-console-bg);
+  overflow: hidden;
+}

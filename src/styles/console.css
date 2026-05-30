@@ -1,59 +1,6 @@
-.pet-console-shell {
-  --pet-console-bg: var(--pet-ui-bg);
-  --pet-console-sidebar-bg: var(--pet-ui-sidebar-bg);
-  --pet-console-surface: var(--pet-ui-surface);
-  --pet-console-surface-strong: var(--pet-ui-surface-strong);
-  --pet-console-surface-soft: var(--pet-ui-surface-soft);
-  --pet-console-border: var(--pet-ui-border);
-  --pet-console-border-strong: var(--pet-ui-border-strong);
-  --pet-console-text: var(--pet-ui-text);
-  --pet-console-muted: var(--pet-ui-text-muted);
-  --pet-console-subtle: var(--pet-ui-text-subtle);
-  --pet-console-accent: var(--pet-ui-accent);
-  --pet-console-hover: var(--pet-ui-accent-hover);
-  --pet-console-shadow: var(--pet-ui-shadow-soft);
-  --pet-console-font-display: var(--pet-ui-font-display);
-  --pet-console-font-body: var(--pet-ui-font-body);
-  --pet-console-font-mono: var(--pet-ui-font-mono);
-  --pet-console-font-ui: var(--pet-ui-font-body);
-  width: 100%;
-  height: 100%;
-  min-height: 100%;
-  display: grid;
-  grid-template-columns: 220px minmax(0, 1fr);
-  overflow: hidden;
-  background: var(--pet-console-bg);
-  color: var(--pet-console-text);
-  font-family: var(--pet-console-font-ui);
-}
-
-[data-console-markup-host] {
-  display: flex;
-  width: 100%;
-  height: 100%;
-  min-height: 0;
-}
-
-[data-console-toast-host] {
-  position: fixed;
-  inset: 0;
-  pointer-events: none;
-  z-index: 40;
-}
-
 .pet-console-sidebar {
-  position: sticky;
-  top: 0;
-  height: 100%;
-  align-self: start;
-  display: flex;
-  flex-direction: column;
   gap: 20px;
-  min-height: 0;
   padding: 32px 18px;
-  border-right: 1px solid var(--pet-console-border);
-  background: var(--pet-console-sidebar-bg);
-  overflow: auto;
 }
 
 .pet-console-sidebar__intro {
@@ -194,12 +141,6 @@
 }
 
 .pet-console-main {
-  min-height: 0;
-  padding: 40px;
-  display: flex;
-  flex-direction: column;
-  gap: 24px;
-  overflow: auto;
 }
 
 .pet-console-panel {

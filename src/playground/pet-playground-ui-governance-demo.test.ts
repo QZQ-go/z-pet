@@ -19,13 +19,13 @@ describe('pet-playground-ui-governance-demo', () => {
 		const demo = getPetPlaygroundDemoById('ui-governance');
 
 		expect(demo?.label).toBe('UI 治理');
-		expect(demo?.description).toContain('Wave 1');
+		expect(demo?.description).toContain('Wave 2A');
 	});
 
 	it('renders the Wave 1 shared token review samples', () => {
 		const { root, cleanup } = mountDemo();
 
-		expect(root.textContent).toContain('共享 token 与表面清单');
+		expect(root.textContent).toContain('共享 token 与 app shell');
 		expect(root.textContent).toContain('共享 UI token');
 		expect(root.textContent).toContain('--pet-ui-bg');
 		expect(root.textContent).toContain('--pet-ui-accent');
@@ -34,6 +34,18 @@ describe('pet-playground-ui-governance-demo', () => {
 		expect(root.textContent).toContain('--pet-ui-focus-*');
 		expect(root.querySelectorAll('[data-ui-governance-token-swatch]')).toHaveLength(8);
 		expect(root.querySelectorAll('[data-ui-governance-type-token]')).toHaveLength(3);
+
+		cleanup();
+	});
+
+	it('renders the Wave 2A shared shell review sample', () => {
+		const { root, cleanup } = mountDemo();
+
+		expect(root.textContent).toContain('共享 app shell');
+		expect(root.textContent).toContain('app-shell.css');
+		expect(root.textContent).toContain('Settings Shell');
+		expect(root.textContent).toContain('sidebar 220px');
+		expect(root.querySelector('[data-ui-governance-shell-preview]')).not.toBeNull();
 
 		cleanup();
 	});
