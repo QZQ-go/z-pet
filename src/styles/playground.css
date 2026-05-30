@@ -560,8 +560,18 @@
 	right: 0;
 }
 
+.pet-playground-ui-governance__console-preview .pet-console-suite-menu {
+	position: absolute;
+	top: 38px;
+	right: 0;
+}
+
 .pet-playground-ui-governance__console-preview .pet-console-asset-card {
 	grid-template-columns: 120px minmax(0, 1fr);
+}
+
+.pet-playground-ui-governance__console-preview .pet-console-suite-card {
+	grid-column: 1 / -1;
 }
 
 .pet-playground-ui-governance__asset-placeholder {

@@ -344,7 +344,7 @@ describe('styles', () => {
 			/grid-template-columns:\s*minmax\(0,\s*1fr\)\s+auto;/,
 			/backdrop-filter:\s*blur\(18px\)\s+saturate\(145%\);/,
 		]);
-		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-surface-card,\n.pet-console-asset-card,\n.pet-action-editor-action-card', [
+		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-surface-card,\n.pet-console-asset-card,\n.pet-action-editor-action-card,\n.pet-console-suite-card', [
 			/display:\s*grid;/,
 			/gap:\s*var\(--pet-ui-card-gap,\s*14px\);/,
 			/padding:\s*var\(--pet-ui-card-padding,\s*18px\);/,
@@ -352,19 +352,19 @@ describe('styles', () => {
 			/border-radius:\s*var\(--pet-ui-card-radius,\s*var\(--pet-ui-radius-panel\)\);/,
 			/background:\s*var\(--pet-console-surface,\s*var\(--pet-ui-surface\)\);/,
 		]);
-		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-menu-trigger,\n.pet-action-editor-action-card__menu-trigger,\n.pet-gallery-card__menu-trigger', [
+		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-menu-trigger,\n.pet-action-editor-action-card__menu-trigger,\n.pet-gallery-card__menu-trigger,\n.pet-console-suite-menu-trigger', [
 			/width:\s*var\(--pet-ui-menu-trigger-size,\s*30px\);/,
 			/min-width:\s*var\(--pet-ui-menu-trigger-size,\s*30px\);/,
 			/min-height:\s*var\(--pet-ui-menu-trigger-size,\s*30px\);/,
 			/backdrop-filter:\s*blur\(14px\)\s+saturate\(130%\);/,
 		]);
-		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-menu,\n.pet-action-editor-action-card__menu,\n.pet-gallery-card__menu', [
+		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-menu,\n.pet-action-editor-action-card__menu,\n.pet-gallery-card__menu,\n.pet-console-suite-menu', [
 			/min-width:\s*132px;/,
 			/padding:\s*4px;/,
 			/border-radius:\s*12px;/,
 			/backdrop-filter:\s*blur\(16px\)\s+saturate\(135%\);/,
 		]);
-		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-tag,\n.pet-action-editor-action-card__tag-row [data-action-editor-state-tag],\n.pet-action-editor-action-card__tag-row [data-action-editor-trigger-tag],\n.pet-action-editor-action-card__tag-row strong,\n.pet-action-editor-action-card__toolbar strong,\n.pet-console-asset-card__copy strong', [
+		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-tag,\n.pet-action-editor-action-card__tag-row [data-action-editor-state-tag],\n.pet-action-editor-action-card__tag-row [data-action-editor-trigger-tag],\n.pet-action-editor-action-card__tag-row strong,\n.pet-action-editor-action-card__toolbar strong,\n.pet-console-asset-card__copy strong,\n.pet-console-suite-hero__status', [
 			/display:\s*inline-flex;/,
 			/padding:\s*3px\s+8px;/,
 			/border-radius:\s*var\(--pet-ui-radius-pill\);/,
@@ -424,25 +424,41 @@ describe('styles', () => {
 	});
 
 	it('keeps pet-suite delete menus in the suite card action cluster', () => {
-		expectRuleContains('.pet-console-suite-menu-trigger', [
+		expectRuleContainsFrom(consoleStyles, '.pet-console-suite-menu-trigger', [
 			/position:\s*relative;/,
-			/width:\s*30px;/,
-			/min-width:\s*30px;/,
-			/min-height:\s*30px;/,
-			/padding:\s*0;/,
 		]);
-		expectRuleOmits('.pet-console-suite-menu-trigger', [
+		expectRuleOmitsFrom(consoleStyles, '.pet-console-suite-menu-trigger', [
 			/position:\s*absolute;/,
 		]);
 		expectRuleContains('.pet-console-suite-menu-wrap', [
 			/position:\s*relative;/,
 			/display:\s*inline-flex;/,
 		]);
-		expectRuleContains('.pet-console-suite-menu', [
+		expectRuleContainsFrom(consoleStyles, '.pet-console-suite-menu', [
 			/position:\s*absolute;/,
 			/top:\s*calc\(100%\s*\+\s*6px\);/,
 			/right:\s*0;/,
 			/z-index:\s*3;/,
+		]);
+		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-menu-trigger,\n.pet-action-editor-action-card__menu-trigger,\n.pet-gallery-card__menu-trigger,\n.pet-console-suite-menu-trigger', [
+			/width:\s*var\(--pet-ui-menu-trigger-size,\s*30px\);/,
+			/min-height:\s*var\(--pet-ui-menu-trigger-size,\s*30px\);/,
+		]);
+		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-menu,\n.pet-action-editor-action-card__menu,\n.pet-gallery-card__menu,\n.pet-console-suite-menu', [
+			/min-width:\s*132px;/,
+			/padding:\s*4px;/,
+			/border-radius:\s*12px;/,
+		]);
+		expectRuleOmitsFrom(consoleStyles, '.pet-console-suite-menu-trigger', [
+			/width:\s*30px;/,
+			/min-height:\s*30px;/,
+			/backdrop-filter:\s*blur\(14px\)\s+saturate\(130%\);/,
+		]);
+		expectRuleOmitsFrom(consoleStyles, '.pet-console-suite-menu', [
+			/min-width:\s*132px;/,
+			/padding:\s*4px;/,
+			/border-radius:\s*12px;/,
+			/backdrop-filter:\s*blur\(16px\)\s+saturate\(135%\);/,
 		]);
 	});
 
@@ -1849,13 +1865,13 @@ describe('styles', () => {
 	      /top:\s*44px;/,
 	      /right:\s*8px;/,
 	    ]);
-	    expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-menu-trigger,\n.pet-action-editor-action-card__menu-trigger,\n.pet-gallery-card__menu-trigger', [
+	    expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-menu-trigger,\n.pet-action-editor-action-card__menu-trigger,\n.pet-gallery-card__menu-trigger,\n.pet-console-suite-menu-trigger', [
 	      /width:\s*var\(--pet-ui-menu-trigger-size,\s*30px\);/,
 	      /min-width:\s*var\(--pet-ui-menu-trigger-size,\s*30px\);/,
 	      /min-height:\s*var\(--pet-ui-menu-trigger-size,\s*30px\);/,
 	      /backdrop-filter:\s*blur\(14px\)\s+saturate\(130%\);/,
 	    ]);
-	    expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-menu,\n.pet-action-editor-action-card__menu,\n.pet-gallery-card__menu', [
+	    expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-menu,\n.pet-action-editor-action-card__menu,\n.pet-gallery-card__menu,\n.pet-console-suite-menu', [
 	      /min-width:\s*132px;/,
 	      /padding:\s*4px;/,
 	      /border-radius:\s*12px;/,
@@ -2169,7 +2185,7 @@ describe('styles', () => {
       /display:\s*grid;/,
       /gap:\s*16px;/,
     ]);
-    expectRuleContains('.pet-action-editor-action-card', [
+    expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-surface-card,\n.pet-console-asset-card,\n.pet-action-editor-action-card,\n.pet-console-suite-card', [
       /display:\s*grid;/,
       /padding:\s*var\(--pet-ui-card-padding,\s*18px\);/,
       /border:\s*1px\s+solid\s+var\(--pet-console-border,\s*var\(--pet-ui-border\)\);/,
@@ -2202,7 +2218,7 @@ describe('styles', () => {
       /gap:\s*8px;/,
       /justify-content:\s*flex-end;/,
     ]);
-	    expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-tag,\n.pet-action-editor-action-card__tag-row [data-action-editor-state-tag],\n.pet-action-editor-action-card__tag-row [data-action-editor-trigger-tag],\n.pet-action-editor-action-card__tag-row strong,\n.pet-action-editor-action-card__toolbar strong,\n.pet-console-asset-card__copy strong', [
+	    expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-tag,\n.pet-action-editor-action-card__tag-row [data-action-editor-state-tag],\n.pet-action-editor-action-card__tag-row [data-action-editor-trigger-tag],\n.pet-action-editor-action-card__tag-row strong,\n.pet-action-editor-action-card__toolbar strong,\n.pet-console-asset-card__copy strong,\n.pet-console-suite-hero__status', [
 	      /display:\s*inline-flex;/,
       /align-items:\s*center;/,
       /justify-content:\s*center;/,

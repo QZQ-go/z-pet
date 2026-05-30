@@ -1770,19 +1770,9 @@
 
 .pet-console-suite-hero__status {
   flex: 0 0 auto;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
   min-height: 30px;
-  padding: 0 10px;
-  border-radius: 999px;
-  background: var(--pet-console-surface-strong);
-  color: var(--pet-console-subtle);
-  font-family: var(--pet-console-font-display);
-  font-size: 11px;
   font-weight: 600;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
+  --pet-ui-tag-letter-spacing: 0.12em;
 }
 
 .pet-console-suite-hero__actions {
@@ -1806,11 +1796,6 @@
   justify-content: space-between;
   gap: 14px;
   min-width: 0;
-  padding: 18px;
-  border: 1px solid var(--pet-console-border);
-  border-radius: 18px;
-  background: var(--pet-console-surface);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
 }
 
 .pet-console-suite-card[data-suite-active="true"] {
@@ -1833,15 +1818,6 @@
 
 .pet-console-suite-menu-trigger {
   position: relative;
-  width: 30px;
-  min-width: 30px;
-  min-height: 30px;
-  padding: 0;
-  border-color: var(--pet-context-menu-border);
-  background: color-mix(in srgb, var(--pet-context-menu-fill) 92%, transparent);
-  color: var(--pet-console-text);
-  backdrop-filter: blur(14px) saturate(130%);
-  -webkit-backdrop-filter: blur(14px) saturate(130%);
 }
 
 .pet-console-suite-menu {
@@ -1849,23 +1825,6 @@
   top: calc(100% + 6px);
   right: 0;
   z-index: 3;
-  display: flex;
-  flex-direction: column;
-  min-width: 132px;
-  padding: 4px;
-  gap: 0;
-  border: 1px solid var(--pet-context-menu-border);
-  border-radius: 12px;
-  background:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.9), rgba(255, 255, 255, 0.72)),
-    var(--pet-context-menu-fill);
-  box-shadow: var(--pet-context-menu-shadow);
-  backdrop-filter: blur(16px) saturate(135%);
-  -webkit-backdrop-filter: blur(16px) saturate(135%);
-}
-
-.pet-console-suite-menu[hidden] {
-  display: none;
 }
 
 .pet-console-suite-delete-dialog h3 {

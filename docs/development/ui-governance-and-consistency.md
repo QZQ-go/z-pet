@@ -250,9 +250,10 @@ showcase 中的样本应尽量是静态、可预测、无真实业务副作用�
 ### Wave 3A Console Sub-surface Baseline
 
 - `src/styles/ui-primitives.css` 继续扩展共享 primitive，新增设置表面可复用的 `pet-ui-surface-card`、`pet-ui-menu-trigger`、`pet-ui-menu` 和 `pet-ui-tag` 基线，并用兼容 selector 接入动作编辑卡片、图库素材卡、动作组更多菜单、图库更多菜单和动作编辑 tag。
+- Wave 3A 继续补齐套组管理列表：`pet-console-suite-card`、`pet-console-suite-menu-trigger`、`pet-console-suite-menu` 和 `pet-console-suite-hero__status` 已接入共享 card / menu / tag 基线；`console.css` 只保留套组 hero、active 高亮、动作区和菜单定位等领域布局。
 - `src/styles/action-editor.css` 删除动作组卡片基础 card 外壳、更多菜单按钮 / popover 外壳和 tag 基础视觉重复定义，仅保留动作编辑自己的布局、预览舞台、运行时 preview、字段网格、picker 和位置规则。
 - `src/styles/console-assets-gallery.css` 删除素材卡基础 card 外壳与图库更多菜单按钮 / popover 外壳重复定义，仅保留图库网格、图片比例、lock badge / hint、caption 和 menu 定位规则。
-- `?view=playground&demo=ui-governance` 已更新为 Wave 3 审阅入口，新增“控制台子表面组合”静态样本，展示动作编辑卡片与图库素材卡如何共享 card / menu / tag 基线，同时保留领域专属结构。
+- `?view=playground&demo=ui-governance` 已更新为 Wave 3 审阅入口，新增“控制台子表面组合”静态样本，展示动作编辑卡片、图库素材卡与套组管理卡片如何共享 card / menu / tag 基线，同时保留领域专属结构。
 - `src/styles.test.ts` 增加 Wave 3 共享 primitive 契约和防回流检查；`src/playground/pet-playground-ui-governance-demo.test.ts` 覆盖 Wave 3 showcase 样本。
 - 本波明确不迁移动作编辑 preview / runtime pet stage、图库图片网格 / 缩放语义、AI 模型管理高级信息结构、suite hero、traits preview 和主右键菜单；这些仍保留各自领域边界。
 

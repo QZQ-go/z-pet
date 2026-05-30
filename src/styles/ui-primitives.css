@@ -329,7 +329,8 @@
 
 .pet-ui-surface-card,
 .pet-console-asset-card,
-.pet-action-editor-action-card {
+.pet-action-editor-action-card,
+.pet-console-suite-card {
   display: grid;
   gap: var(--pet-ui-card-gap, 14px);
   padding: var(--pet-ui-card-padding, 18px);
@@ -341,7 +342,8 @@
 
 .pet-ui-menu-trigger,
 .pet-action-editor-action-card__menu-trigger,
-.pet-gallery-card__menu-trigger {
+.pet-gallery-card__menu-trigger,
+.pet-console-suite-menu-trigger {
   width: var(--pet-ui-menu-trigger-size, 30px);
   min-width: var(--pet-ui-menu-trigger-size, 30px);
   min-height: var(--pet-ui-menu-trigger-size, 30px);
@@ -355,7 +357,8 @@
 
 .pet-ui-menu,
 .pet-action-editor-action-card__menu,
-.pet-gallery-card__menu {
+.pet-gallery-card__menu,
+.pet-console-suite-menu {
   z-index: 2;
   display: flex;
   flex-direction: column;
@@ -374,7 +377,8 @@
 
 .pet-ui-menu[hidden],
 .pet-action-editor-action-card__menu[hidden],
-.pet-gallery-card__menu[hidden] {
+.pet-gallery-card__menu[hidden],
+.pet-console-suite-menu[hidden] {
   display: none;
 }
 
@@ -383,7 +387,8 @@
 .pet-action-editor-action-card__tag-row [data-action-editor-trigger-tag],
 .pet-action-editor-action-card__tag-row strong,
 .pet-action-editor-action-card__toolbar strong,
-.pet-console-asset-card__copy strong {
+.pet-console-asset-card__copy strong,
+.pet-console-suite-hero__status {
   display: inline-flex;
   align-items: center;
   justify-content: center;

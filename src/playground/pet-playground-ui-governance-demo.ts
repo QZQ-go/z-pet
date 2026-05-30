@@ -379,6 +379,23 @@ function renderConsoleSurfacePreview(): string {
 					</div>
 				</div>
 			</article>
+			<article class="pet-console-suite-card" data-suite-active="true" data-ui-governance-suite-card-sample>
+				<div class="pet-console-suite-card__copy">
+					<p class="pet-console-section__eyebrow">Pet Suite</p>
+					<h3>默认小五套组</h3>
+					<p>套组管理列表复用 shared card、menu 与 status tag，导入 / 导出和 active 高亮仍归套组子表面。</p>
+				</div>
+				<div class="pet-console-suite-hero__actions">
+					<span class="pet-console-suite-hero__status">当前使用</span>
+					<span class="pet-console-suite-menu-wrap">
+						<button class="pet-console-button pet-console-suite-menu-trigger" type="button" aria-label="更多操作">...</button>
+						<div class="pet-console-suite-menu" role="menu">
+							<button class="pet-context-menu__action" type="button" role="menuitem">恢复默认</button>
+							<button class="pet-context-menu__action" type="button" role="menuitem">删除套组</button>
+						</div>
+					</span>
+				</div>
+			</article>
 		</div>
 	`;
 }
