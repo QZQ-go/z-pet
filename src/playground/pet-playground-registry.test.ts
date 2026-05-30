@@ -6,8 +6,8 @@ import {
 } from './pet-playground-registry';
 
 describe('pet-playground-registry', () => {
-	it('exports the gallery detail demo and action review with the gallery detail demo as the stable default', () => {
-		expect(PET_PLAYGROUND_DEMOS).toHaveLength(2);
+	it('exports playground demos with the gallery detail demo as the stable default', () => {
+		expect(PET_PLAYGROUND_DEMOS).toHaveLength(3);
 		expect(PET_PLAYGROUND_DEFAULT_DEMO_ID).toBe('gallery-image-detail-window');
 
 		const ids = PET_PLAYGROUND_DEMOS.map((demo) => demo.id);
@@ -17,6 +17,7 @@ describe('pet-playground-registry', () => {
 		expect(getPetPlaygroundDemoById('gallery-image-detail-window')?.label).toBe(
 			'图库图片详情窗',
 		);
+		expect(getPetPlaygroundDemoById('ui-governance')?.label).toBe('UI 治理');
 		expect(getPetPlaygroundDemoById('pet-action-review')?.label).toBe('桌宠动作开发控制台');
 		expect(getPetPlaygroundDemoById('pet-console-toast-feedback')).toBeUndefined();
 		expect(getPetPlaygroundDemoById('action-group-card-refactor')).toBeUndefined();

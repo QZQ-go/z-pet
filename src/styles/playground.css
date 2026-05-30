@@ -184,6 +184,180 @@
 	outline-offset: 2px;
 }
 
+.pet-playground-ui-governance {
+	gap: 20px;
+	width: min(100%, 1320px);
+}
+
+.pet-playground-ui-governance__hero {
+	display: grid;
+	gap: 8px;
+	max-width: 760px;
+}
+
+.pet-playground-ui-governance__section {
+	display: grid;
+	gap: 16px;
+	padding: 18px;
+	border: 1px solid var(--pet-console-border);
+	border-radius: 18px;
+	background: color-mix(in srgb, var(--pet-console-surface) 90%, transparent);
+	box-shadow: 0 12px 32px rgba(0, 0, 0, 0.05);
+}
+
+.pet-playground-ui-governance__section--compact {
+	align-content: start;
+}
+
+.pet-playground-ui-governance__section-header {
+	display: flex;
+	align-items: flex-start;
+	justify-content: space-between;
+	gap: 14px;
+}
+
+.pet-playground-ui-governance__section-header h3,
+.pet-playground-ui-governance__drift-card h3 {
+	margin: 0;
+	color: var(--pet-console-text);
+	font-family: var(--pet-console-font-display);
+	font-weight: 600;
+	letter-spacing: 0;
+}
+
+.pet-playground-ui-governance__section-header h3 {
+	font-size: 20px;
+	line-height: 1.2;
+}
+
+.pet-playground-ui-governance__kicker {
+	margin: 0 0 4px;
+	color: var(--pet-console-accent);
+	font-family: var(--pet-console-font-display);
+	font-size: 11px;
+	font-weight: 600;
+	letter-spacing: 0.12em;
+	text-transform: uppercase;
+}
+
+.pet-playground-ui-governance__badge {
+	flex: 0 0 auto;
+	min-height: 26px;
+	padding: 5px 9px;
+	border: 1px solid var(--pet-console-border);
+	border-radius: 999px;
+	background: var(--pet-console-surface-strong);
+	color: var(--pet-console-muted);
+	font-size: 12px;
+	font-weight: 600;
+	line-height: 1.2;
+}
+
+.pet-playground-ui-governance__table-wrap {
+	overflow: auto;
+	border: 1px solid var(--pet-console-border);
+	border-radius: 12px;
+	background: var(--pet-console-surface);
+}
+
+.pet-playground-ui-governance__table {
+	width: 100%;
+	min-width: 960px;
+	border-collapse: collapse;
+	font-size: 13px;
+	line-height: 1.45;
+}
+
+.pet-playground-ui-governance__table th,
+.pet-playground-ui-governance__table td {
+	padding: 11px 12px;
+	border-bottom: 1px solid var(--pet-console-border);
+	text-align: left;
+	vertical-align: top;
+}
+
+.pet-playground-ui-governance__table thead th {
+	background: var(--pet-console-surface-soft);
+	color: var(--pet-console-muted);
+	font-weight: 600;
+}
+
+.pet-playground-ui-governance__table tbody th {
+	color: var(--pet-console-text);
+	font-weight: 600;
+	white-space: nowrap;
+}
+
+.pet-playground-ui-governance__table tbody tr:last-child th,
+.pet-playground-ui-governance__table tbody tr:last-child td {
+	border-bottom: 0;
+}
+
+.pet-playground-ui-governance code {
+	font-family: var(--pet-console-font-mono);
+	font-size: 12px;
+}
+
+.pet-playground-ui-governance__grid {
+	display: grid;
+	grid-template-columns: minmax(0, 1.2fr) minmax(280px, 0.8fr);
+	gap: 16px;
+}
+
+.pet-playground-ui-governance__drift-grid {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 10px;
+}
+
+.pet-playground-ui-governance__drift-card {
+	display: grid;
+	gap: 7px;
+	padding: 13px;
+	border: 1px solid var(--pet-console-border);
+	border-radius: 12px;
+	background: var(--pet-console-surface);
+}
+
+.pet-playground-ui-governance__drift-card h3 {
+	font-size: 15px;
+	line-height: 1.25;
+}
+
+.pet-playground-ui-governance__drift-card p {
+	margin: 0;
+	color: var(--pet-console-muted);
+	font-size: 13px;
+	line-height: 1.5;
+}
+
+.pet-playground-ui-governance__baseline-list {
+	display: grid;
+	gap: 8px;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.pet-playground-ui-governance__baseline-list li {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+	min-height: 36px;
+	padding: 8px 10px;
+	border: 1px solid var(--pet-console-border);
+	border-radius: 10px;
+	background: var(--pet-console-surface);
+	color: var(--pet-console-muted);
+	font-size: 13px;
+}
+
+.pet-playground-ui-governance__baseline-list span {
+	color: var(--pet-console-text);
+	font-weight: 600;
+}
+
 .pet-playground-action-review {
 	width: min(100%, 1600px);
 	--pet-action-review-preview-window-width: 420px;

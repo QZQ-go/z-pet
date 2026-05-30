@@ -15,7 +15,7 @@ describe('pet-playground-app', () => {
 		mountPetPlaygroundApp(root);
 
 		expect(root.querySelector('[data-playground-shell]')).not.toBeNull();
-		expect(root.querySelectorAll('[data-playground-demo-nav]').length).toBe(2);
+		expect(root.querySelectorAll('[data-playground-demo-nav]').length).toBe(3);
 		expect(root.textContent).toContain('UI 试验场');
 		expect(root.textContent).toContain('临时演示界面');
 		expect(root.textContent).toContain('用于承载仅在浏览器里验证的小型界面实验。');
@@ -38,7 +38,7 @@ describe('pet-playground-app', () => {
 		expect(root.querySelector('[data-action-review-demo-root]')).not.toBeNull();
 		expect(root.querySelector('[data-action-review-shell]')).not.toBeNull();
 		expect(root.querySelector('[data-playground-gallery-detail-root]')).toBeNull();
-		expect(root.querySelectorAll('[data-playground-demo-nav]').length).toBe(2);
+		expect(root.querySelectorAll('[data-playground-demo-nav]').length).toBe(3);
 
 		const url = new URL(window.location.href);
 		expect(url.searchParams.get('demo')).toBe('pet-action-review');
@@ -87,6 +87,24 @@ describe('pet-playground-app', () => {
 		expect(root.textContent).toContain('预览区');
 		expect(root.textContent).toContain('检查区');
 		expect(root.textContent).toContain('编辑');
+	});
+
+	it('selects the UI governance demo from the query string as a stable review entry', () => {
+		const root = document.createElement('div');
+
+		window.history.replaceState(
+			{},
+			'',
+			'http://localhost:3000/?view=playground&demo=ui-governance',
+		);
+		mountPetPlaygroundApp(root);
+
+		expect(root.querySelector('[data-ui-governance-demo-root]')).not.toBeNull();
+		expect(root.querySelector('[data-playground-gallery-detail-root]')).toBeNull();
+		expect(root.textContent).toContain('治理入口与表面清单');
+
+		const url = new URL(window.location.href);
+		expect(url.searchParams.get('demo')).toBe('ui-governance');
 	});
 
 	it('enables text selection only while the playground shell is mounted', () => {

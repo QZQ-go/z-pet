@@ -1,0 +1,58 @@
+// @vitest-environment jsdom
+
+import { describe, expect, it } from 'vitest';
+import { getPetPlaygroundDemoById } from './pet-playground-registry';
+
+function mountDemo(): { root: HTMLElement; cleanup: () => void } {
+	const demo = getPetPlaygroundDemoById('ui-governance');
+	expect(demo).toBeDefined();
+
+	const root = document.createElement('div');
+	root.innerHTML = demo?.render() ?? '';
+	const cleanup = demo?.setup(root) ?? (() => {});
+
+	return { root, cleanup };
+}
+
+describe('pet-playground-ui-governance-demo', () => {
+	it('registers the ui governance playground demo', () => {
+		const demo = getPetPlaygroundDemoById('ui-governance');
+
+		expect(demo?.label).toBe('UI 治理');
+		expect(demo?.description).toContain('Wave 0');
+	});
+
+	it('renders the Wave 0 surface inventory and migration boundaries', () => {
+		const { root, cleanup } = mountDemo();
+
+		expect(root.querySelector('[data-ui-governance-demo-root]')).not.toBeNull();
+		expect(root.textContent).toContain('治理入口与表面清单');
+		expect(root.textContent).toContain('控制台');
+		expect(root.textContent).toContain('?view=console');
+		expect(root.textContent).toContain('聊天窗口');
+		expect(root.textContent).toContain('?view=chat');
+		expect(root.textContent).toContain('lab');
+		expect(root.textContent).toContain('?view=lab');
+		expect(root.textContent).toContain('主桌宠');
+		expect(root.textContent).toContain('保持独立设计边界');
+		expect(root.textContent).toContain('Wave 1 / 2');
+		expect(root.querySelectorAll('tbody tr')).toHaveLength(8);
+
+		cleanup();
+	});
+
+	it('shows drift notes and screenshot baseline names for the governance review', () => {
+		const { root, cleanup } = mountDemo();
+
+		expect(root.querySelectorAll('[data-ui-governance-drift-item]')).toHaveLength(4);
+		expect(root.textContent).toContain('token 命名漂移');
+		expect(root.textContent).toContain('--pet-console-*');
+		expect(root.textContent).toContain('--pet-lab-*');
+		expect(root.textContent).toContain('wave0-console-desktop.png');
+		expect(root.textContent).toContain('wave0-chat-desktop.png');
+		expect(root.textContent).toContain('wave0-lab-desktop.png');
+		expect(root.textContent).toContain('wave0-playground-ui-governance-desktop.png');
+
+		cleanup();
+	});
+});

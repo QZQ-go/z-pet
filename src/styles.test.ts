@@ -195,6 +195,20 @@ function getAnimationDurationMs(animationPattern: RegExp): number {
 		]);
 	});
 
+	it('keeps the UI governance playground review surface readable', () => {
+		expectRuleContains('.pet-playground-ui-governance', [
+			/width:\s*min\(100%,\s*1320px\);/,
+		]);
+		expectRuleContains('.pet-playground-ui-governance__table', [
+			/min-width:\s*960px;/,
+			/border-collapse:\s*collapse;/,
+		]);
+		expectRuleContains('.pet-playground-ui-governance__grid', [
+			/display:\s*grid;/,
+			/grid-template-columns:\s*minmax\(0,\s*1\.2fr\)\s+minmax\(280px,\s*0\.8fr\);/,
+		]);
+	});
+
 	it('centers actionEditor action-card preview media instead of bottom-anchoring the character', () => {
 		expectRuleContains('.pet-action-editor-action-card__preview-stage .pet-action-editor-action-card__preview', [
 			/object-position:\s*center;/,

@@ -247,22 +247,43 @@ showcase 中的样本应尽量是静态、可预测、无真实业务副作用�
 
 ## 执行记录
 
-### Wave 0 Inventory 模板
-
-Wave 0 开始执行时，优先在这里补充 inventory；如果记录超过本路线文档适合承载的规模，再拆到独立文档。
+### Wave 0 Inventory
 
 | 表面 | 入口 URL | 治理策略 | 主要 CSS | 截图 baseline | 首轮迁移波次 | 备注 |
 | --- | --- | --- | --- | --- | --- | --- |
-| 控制台 | `?view=console` | 待审计 | 待审计 | 待补充 | 待审计 | - |
-| 聊天窗口 | `?view=chat` | 待审计 | 待审计 | 待补充 | 待审计 | - |
-| lab | `?view=lab` | 待审计 | 待审计 | 待补充 | 待审计 | - |
-| playground | `?view=playground` | 待审计 | 待审计 | 待补充 | 待审计 | - |
+| 控制台 | `?view=console` | 纳入共享 shell / primitive | `console.css`、`action-editor.css`、`console-assets-gallery.css`、`console-controls.css` | `ui-governance-screenshots/wave0-console-desktop.png` | Wave 1 / 2 | 长期设置表面的主样本，优先迁移。 |
+| 聊天窗口 | `?view=chat` | 纳入共享 shell，消息区保持专属 | `chat.css` | `ui-governance-screenshots/wave0-chat-desktop.png` | Wave 1 / 4 | 已复用 `--pet-console-*` 命名，后续需要改为 `--pet-ui-*` alias。 |
+| lab | `?view=lab` | 仅消费 token，暂不强制接入 shell | `lab.css` | `ui-governance-screenshots/wave0-lab-desktop.png` | Wave 1 / 4 | 开发诊断表面，有一套近似 console 的 `--pet-lab-*` token。 |
+| playground | `?view=playground&demo=ui-governance` | 审阅入口，消费共享 UI | `playground.css`、`playground-card-refactor.css` | `ui-governance-screenshots/wave0-playground-ui-governance-desktop.png` | Wave 0+ | Wave 0 已新增固定 demo；每波追加静态样本。 |
+| 图库详情预览 | `?view=gallery-preview` | 先消费 token，后续按用户表面评估 shell | `gallery-preview.css` | 暂不强制 | Wave 4 / 5 | 独立窗口但偏工具型，避免过早套控制台布局。 |
+| 主桌宠 | 默认入口 | 保持独立设计边界 | `base.css`、`pet-stage.css` | 按桌宠变更单独维护 | 不纳入 | 卡片与动作运行时不接受设置表面 shell。 |
+| 右键菜单 | 桌宠窗口右键 | 保持独立设计边界 | `console.css` 中 context menu 段落 | 按菜单变更单独维护 | 仅共享 token | 继续遵守 `context-menu-ui-design.md`。 |
+| 缩放底部 toolbar | 桌宠缩放编辑态 | 保持独立设计边界 | `pet-stage.css`、`responsive.css` | 按缩放变更单独维护 | 仅共享 token | 继续遵守 `resize-bottom-toolbar-design.md`。 |
 
-截图 baseline 建议记录格式：
+### Wave 0 偏移审计
 
-```text
-- wave0-console-desktop.png：?view=console，窗口 <width>x<height>，DPR <value>，日期 <YYYY-MM-DD>，备注 <主要状态>
-```
+- `src/styles.css` 当前导入顺序仍是 `base.css` -> 各 view CSS -> `responsive.css` / motion / chat；尚无 `tokens.css`、`app-shell.css` 或 `ui-primitives.css`。
+- `chat.css` 在文件开头重新定义 `--pet-console-*` 并大量消费这些 token，说明聊天窗口和控制台视觉语义已经相近，但命名边界漂移。
+- `lab.css` 定义了 `--pet-lab-*`，其背景、侧栏、表面、文字、边框、强调色与 console/chat 语义同构，适合 Wave 1 做共享 token alias。
+- `console.css` 仍承担控制台 shell、基础按钮、modal、toast、context menu 等多类职责；Wave 2 拆 shell / primitive 前应保持导入顺序测试。
+- 主桌宠、右键菜单和缩放底部 toolbar 已确认保持独立设计边界，不进入共享设置表面 shell。
+
+### Wave 0 截图 baseline
+
+截图目录：`docs/development/ui-governance-screenshots/`
+
+- `wave0-console-desktop.png`：`?view=console`，视口 1280x720，DPR 1，日期 2026-05-30，备注：默认控制台挂载状态。
+- `wave0-chat-desktop.png`：`?view=chat`，视口 1280x720，DPR 1，日期 2026-05-30，备注：默认聊天窗口挂载状态。
+- `wave0-lab-desktop.png`：`?view=lab`，视口 1280x720，DPR 1，日期 2026-05-30，备注：默认 lab 挂载状态。
+- `wave0-playground-ui-governance-desktop.png`：`?view=playground&demo=ui-governance`，视口 1280x720，DPR 1，日期 2026-05-30，备注：Wave 0 UI governance demo，inventory 8 个表面。
+
+### Wave 0 实现记录
+
+- 新增 `src/playground/pet-playground-ui-governance-demo.ts`，作为固定审阅入口。
+- 在 `src/playground/pet-playground-registry.ts` 注册 `ui-governance` demo，可通过 `?view=playground&demo=ui-governance` 打开。
+- 新增 `src/playground/pet-playground-ui-governance-demo.test.ts`，并更新 playground app 测试覆盖 query 选择。
+- 更新 `src/styles/playground.css` 和 `src/styles.test.ts`，为 inventory 表格、偏移卡片和 baseline 列表建立最小样式契约。
+- 浏览器验证 4 个 baseline view 均能挂载，未观察到 console error。
 
 ## 推荐首批验收命令
 
