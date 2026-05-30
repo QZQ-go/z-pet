@@ -17,6 +17,7 @@
 
 ## Active
 
+- [UI Governance and Consistency Roadmap](./ui-governance-and-consistency.md)
 - [产品可信度与可恢复体验路线](./product-trust-and-recovery.md)
 - [Z-Pet Hatch Authoring Pipeline Roadmap](./2026-05-25-zpet-hatch-authoring-pipeline-roadmap.md)
 
