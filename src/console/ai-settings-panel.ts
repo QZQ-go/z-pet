@@ -282,6 +282,12 @@ export function mountAiSettingsPanelInteractions({
 	const testConfigurationActions = Array.from(
 		root.querySelectorAll<HTMLButtonElement>("[data-ai-configuration-test]"),
 	);
+	const diagnosticDialogOpenActions = Array.from(
+		root.querySelectorAll<HTMLButtonElement>("[data-ai-configuration-diagnostic-open]"),
+	);
+	const diagnosticDialogCloseActions = Array.from(
+		root.querySelectorAll<HTMLButtonElement>("[data-ai-configuration-diagnostic-close]"),
+	);
 	const copyDiagnosticActions = Array.from(
 		root.querySelectorAll<HTMLButtonElement>("[data-ai-connection-diagnostic-copy]"),
 	);
@@ -752,6 +758,73 @@ export function mountAiSettingsPanelInteractions({
 
 			event.preventDefault();
 			closeSettingsForm(event.target instanceof Element ? event.target : null);
+		},
+		{ signal },
+	);
+
+	const closeDiagnosticDialog = (dialog: HTMLElement | null): void => {
+		if (!dialog) {
+			return;
+		}
+
+		dialog.hidden = true;
+	};
+
+	const closeOpenDiagnosticDialog = (): void => {
+		closeDiagnosticDialog(
+			root.querySelector<HTMLElement>(
+				"[data-ai-configuration-diagnostic-dialog]:not([hidden])",
+			),
+		);
+	};
+
+	diagnosticDialogOpenActions.forEach((action) => {
+		action.addEventListener("click", () => {
+			const configurationId = action.dataset.aiConfigurationDiagnosticOpen;
+			if (!configurationId) {
+				return;
+			}
+
+			closeOpenDiagnosticDialog();
+			const dialog = Array.from(
+				root.querySelectorAll<HTMLElement>("[data-ai-configuration-diagnostic-dialog]"),
+			).find(
+				(candidate) =>
+					candidate.dataset.aiConfigurationDiagnosticDialog === configurationId,
+			);
+			if (!dialog) {
+				return;
+			}
+
+			dialog.hidden = false;
+			dialog.querySelector<HTMLElement>("[role='dialog']")?.focus();
+		});
+	});
+
+	diagnosticDialogCloseActions.forEach((action) => {
+		action.addEventListener("click", () => {
+			closeDiagnosticDialog(
+				action.closest<HTMLElement>("[data-ai-configuration-diagnostic-dialog]"),
+			);
+		});
+	});
+
+	window.addEventListener(
+		"keydown",
+		(event) => {
+			if (event.key !== "Escape") {
+				return;
+			}
+
+			const openDiagnosticDialog = root.querySelector<HTMLElement>(
+				"[data-ai-configuration-diagnostic-dialog]:not([hidden])",
+			);
+			if (!openDiagnosticDialog) {
+				return;
+			}
+
+			event.preventDefault();
+			closeDiagnosticDialog(openDiagnosticDialog);
 		},
 		{ signal },
 	);

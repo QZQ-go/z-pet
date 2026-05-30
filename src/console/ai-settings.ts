@@ -373,6 +373,7 @@ function renderAiConfigurationCard({
 	const escapedConfigurationId = escapeHtml(configuration.id);
 	const escapedGroupKey = escapeHtml(group.key);
 	const escapedServiceName = escapeHtml(group.serviceName);
+	const diagnosticDialogId = `console-ai-configuration-diagnostic-${escapedConfigurationId}`;
 	const route = getAiSettingsModelRoute(configuration);
 	const credentialStatus = aiCredentialStore.getCredentialStatus(
 		configuration.credentialRef,
@@ -403,8 +404,48 @@ function renderAiConfigurationCard({
 				label: "激活使用",
 			};
 
+	const diagnosticDialog = `
+		<div class="pet-ai-config-modal pet-ai-diagnostic-modal" data-ai-configuration-diagnostic-dialog="${escapedConfigurationId}" hidden>
+			<button class="pet-ai-config-modal__scrim" type="button" aria-label="关闭诊断详情" data-ai-configuration-diagnostic-close></button>
+			<div id="${diagnosticDialogId}" class="pet-ai-config-dialog pet-ai-diagnostic-dialog" role="dialog" aria-modal="true" aria-labelledby="${diagnosticDialogId}-title" tabindex="-1">
+				<div class="pet-ai-config-dialog__topbar">
+					<div>
+						<p class="pet-console-section__eyebrow">AI 连接诊断</p>
+						<h3 id="${diagnosticDialogId}-title">${escapedServiceName}</h3>
+					</div>
+					<button class="pet-ai-config-dialog__close" type="button" aria-label="关闭" data-ai-configuration-diagnostic-close>×</button>
+				</div>
+				<div class="pet-ai-config-dialog__body">
+					<dl class="pet-ai-diagnostic-list">
+						<div>
+							<dt>Provider</dt>
+							<dd>${escapeHtml(configuration.providerId)}</dd>
+						</div>
+						<div>
+							<dt>兼容模式</dt>
+							<dd>${escapeHtml(formatAiApiFormatLabel(route.apiFormat))}</dd>
+						</div>
+						<div>
+							<dt>Endpoint</dt>
+							<dd>${escapeHtml(formatAiConnectionEndpointPath(route.endpointKind))}</dd>
+						</div>
+						<div>
+							<dt>API 地址</dt>
+							<dd>${escapeHtml(baseURLCopy)}</dd>
+						</div>
+						<div>
+							<dt>Credential</dt>
+							<dd>${escapeHtml(credentialLabel)}</dd>
+						</div>
+					</dl>
+				</div>
+			</div>
+		</div>
+	`;
+
 	return `
-		<div class="pet-ai-config-card" data-ai-configuration-card="${escapedConfigurationId}" data-ai-configuration-group="${escapedGroupKey}" data-ai-configuration-active="${isActive ? "true" : "false"}">
+		<div class="pet-ai-config-card-set">
+			<div class="pet-ai-config-card" data-ai-configuration-card="${escapedConfigurationId}" data-ai-configuration-group="${escapedGroupKey}" data-ai-configuration-active="${isActive ? "true" : "false"}">
 			<div class="pet-ai-config-card__main">
 				<div class="pet-ai-config-card__title-row">
 					<span class="pet-ai-provider-mark" aria-hidden="true">${escapeHtml(group.serviceName.slice(0, 1).toUpperCase())}</span>
@@ -428,43 +469,17 @@ function renderAiConfigurationCard({
 						${modelOptions}
 					</select>
 				</label>
-				<div class="pet-ai-config-card__credential">
-					<span>凭据状态</span>
-					<strong>${escapeHtml(credentialLabel)}</strong>
-				</div>
 			</div>
 			<div class="pet-ai-config-card__actions">
 				<button class="pet-console-button ${activationAction.className}" type="button" ${activationAction.attribute}="${escapedConfigurationId}">${activationAction.label}</button>
-				<button class="pet-console-button pet-console-button--ghost" type="button" data-ai-configuration-edit="${escapedConfigurationId}">编辑连接</button>
-				<button class="pet-console-button pet-console-button--ghost" type="button" data-ai-configuration-add-model="${escapedConfigurationId}">管理模型</button>
-				<button class="pet-console-button pet-console-button--ghost" type="button" data-ai-configuration-delete="${escapedConfigurationId}">删除连接</button>
 				<button class="pet-console-button pet-console-button--ghost" type="button" data-ai-configuration-test="${escapedConfigurationId}" ${isTestingAiConnection ? "disabled" : ""}>${isTestingAiConnection ? "测试中…" : "测试连接"}</button>
+				<button class="pet-console-button pet-console-button--ghost" type="button" data-ai-configuration-edit="${escapedConfigurationId}">编辑</button>
+				<button class="pet-console-button pet-console-button--ghost" type="button" data-ai-configuration-add-model="${escapedConfigurationId}">管理模型</button>
+				<button class="pet-console-button pet-console-button--ghost" type="button" data-ai-configuration-diagnostic-open="${escapedConfigurationId}" aria-haspopup="dialog" aria-controls="${diagnosticDialogId}">诊断</button>
+				<button class="pet-console-button pet-console-button--ghost pet-console-button--subtle-danger" type="button" data-ai-configuration-delete="${escapedConfigurationId}">删除</button>
 			</div>
-			<details class="pet-ai-config-card__diagnostic">
-				<summary>诊断详情</summary>
-				<div class="pet-console-summary-grid">
-					<div class="pet-console-summary-row" data-console-summary-row>
-						<span>Provider</span>
-						<strong>${escapeHtml(configuration.providerId)}</strong>
-					</div>
-					<div class="pet-console-summary-row" data-console-summary-row>
-						<span>兼容模式</span>
-						<strong>${escapeHtml(formatAiApiFormatLabel(route.apiFormat))}</strong>
-					</div>
-					<div class="pet-console-summary-row" data-console-summary-row>
-						<span>Endpoint</span>
-						<strong>${escapeHtml(formatAiConnectionEndpointPath(route.endpointKind))}</strong>
-					</div>
-					<div class="pet-console-summary-row" data-console-summary-row>
-						<span>API 地址</span>
-						<strong>${escapeHtml(baseURLCopy)}</strong>
-					</div>
-					<div class="pet-console-summary-row" data-console-summary-row>
-						<span>Credential</span>
-						<strong>${escapeHtml(credentialLabel)}</strong>
-					</div>
-				</div>
-			</details>
+			</div>
+			${diagnosticDialog}
 		</div>
 	`.trim();
 }

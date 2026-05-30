@@ -297,7 +297,8 @@ describe("ai-settings-panel", () => {
 		expect(cards).toHaveLength(1);
 		expect(cards[0]?.textContent).toContain("ICU");
 		expect(cards[0]?.textContent).toContain("2 个模型");
-		expect(cards[0]?.textContent).toContain("https://rehdasu.cn/v1");
+		expect(cards[0]?.textContent).not.toContain("凭据状态");
+		expect(cards[0]?.textContent).not.toContain("https://rehdasu.cn/v1");
 
 		const modelSelect = cards[0]?.querySelector<HTMLSelectElement>(
 			"[data-ai-configuration-model-select]",
@@ -305,6 +306,15 @@ describe("ai-settings-panel", () => {
 		if (!modelSelect) {
 			throw new Error("Expected grouped AI model selector to mount");
 		}
+
+		cards[0]
+			?.querySelector<HTMLButtonElement>("[data-ai-configuration-diagnostic-open]")
+			?.click();
+		const diagnosticDialog = root.querySelector<HTMLElement>(
+			"[data-ai-configuration-diagnostic-dialog]:not([hidden])",
+		);
+		expect(diagnosticDialog?.textContent).toContain("https://rehdasu.cn/v1");
+		expect(diagnosticDialog?.textContent).toContain("Credential");
 
 		expect(Array.from(modelSelect.options).map((option) => option.textContent)).toEqual([
 			"gpt-5.5",
