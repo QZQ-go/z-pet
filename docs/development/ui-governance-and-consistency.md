@@ -66,6 +66,14 @@
 
 共享 token 命名默认使用 `--pet-ui-*`，继续保留项目现有 `pet-*` 前缀，不引入新的 `zp-*` 前缀。第一阶段允许 `--pet-console-*` / `--pet-chat-*` 作为兼容 alias 映射到 `--pet-ui-*`，但新增共享语义必须优先写入 `--pet-ui-*`；如果某个旧 token 只是页面专属语义，应明确保留在对应页面 CSS 中。
 
+兼容 alias 的退场规则：
+
+- Wave 1 可以保留旧 token alias，用来降低一次性迁移风险。
+- Wave 2 开始，新增或重写的共享 UI 不应继续引用 `--pet-console-*` / `--pet-chat-*`，除非该变量确实表达页面专属语义。
+- Wave 3 迁移控制台子表面时，应同步删除已经没有页面专属含义的 console alias。
+- Wave 4 迁移聊天窗口时，应同步删除已经没有聊天专属含义的 chat alias。
+- 若某个 alias 因兼容或渐进迁移必须继续保留，应在 `src/styles/tokens.css` 或对应页面 CSS 中用注释标明保留原因和预计移除波次。
+
 ## Playground 审阅要求
 
 playground 是本路线的人工视觉审阅入口，不替代真实窗口截图，但负责把“抽象出来的 UI”集中摆出来。
@@ -94,12 +102,16 @@ showcase 中的样本应尽量是静态、可预测、无真实业务副作用�
 - 列出当前所有 UI 表面和 view 入口，并标记治理策略：主桌宠、右键菜单、缩放底部 toolbar、控制台、聊天窗口、lab、playground、gallery preview、design drafts。
 - 统计各 CSS 文件中重复定义的颜色、字体、半径、阴影、按钮高度、sidebar 宽度、内容 padding。
 - 对控制台、聊天窗口、lab 至少各保留一组桌面窗口截图。
+- 将 Wave 0 inventory 直接记录在本路线文档的“执行记录”小节中；如果内容明显膨胀，再拆出 `docs/development/ui-governance-inventory.md`。
+- 截图 baseline 暂存到 `docs/development/ui-governance-screenshots/`，按 `wave0-<view>-<size>.png` 命名，例如 `wave0-console-desktop.png`、`wave0-chat-desktop.png`、`wave0-lab-desktop.png`。
 - 建立 `ui-governance` playground demo 的初始空壳或占位入口，记录后续每波要追加的展示项。
 - 记录明显漂移项，例如侧栏宽度、标题区高度、section header 间距、按钮样式、卡片半径、modal 层级。
 
 验收：
 
 - 有一份 UI inventory 记录，能说明哪些表面优先进入治理。
+- inventory 至少包含表面名称、入口 URL、治理策略、当前主要 CSS 文件、是否需要截图 baseline、首轮迁移波次。
+- 截图 baseline 记录了窗口尺寸、系统缩放或像素比、截图日期，避免后续人工对比时失去上下文。
 - 每个 UI 表面都有治理策略：纳入共享 shell、仅消费 token、保持独立设计边界，或暂不处理。
 - playground 中能打开 `ui-governance` demo，即使 Wave 0 只展示 inventory / placeholder。
 - 明确 Wave 1 只提取 token，不改变用户可感知布局。
@@ -142,6 +154,13 @@ showcase 中的样本应尽量是静态、可预测、无真实业务副作用�
 - 控制台优先接入共享 shell 和 primitive。
 - 聊天窗口先接入颜色、字体、按钮、侧栏基础规格，保留聊天消息区的专属样式。
 - 在 `ui-governance` playground demo 中补齐 primitive 的 normal / hover / focus / disabled / danger / empty / loading 等静态状态样本。
+
+建议拆成两个较小实施切片：
+
+- Wave 2A：只提取并接入 app shell。完成 `app-shell.css`、控制台 shell 接入、聊天窗口 sidebar / header 的最小接入，以及 playground shell 片段；不同时重做按钮、表单和 modal。
+- Wave 2B：再提取并接入基础 primitive。完成 `ui-primitives.css`、按钮 / 输入框 / section / card / modal / toast 的 showcase 和首批页面替换；迁移时每类 primitive 都应保留 hover、focus、disabled、danger 等状态样本。
+
+如果 Wave 2A 后发现 titlebar 安全区、滚动区域或窗口最小尺寸存在回归，应先修复 shell，再进入 Wave 2B。
 
 验收：
 
@@ -204,6 +223,7 @@ showcase 中的样本应尽量是静态、可预测、无真实业务副作用�
 
 - 第一阶段使用现有浏览器验证方式和人工截图 baseline，为控制台、聊天窗口、lab / gallery preview、`ui-governance` playground demo 建立固定尺寸截图记录。
 - 暂不默认引入 Playwright；只有当人工 baseline 已稳定且需要自动阈值拦截时，再单独评估是否新增依赖、脚本、截图目录和更新命令。
+- 固定截图命名和记录格式应沿用 Wave 0 约定；如果截图数量增加到难以在 development 文档中维护，应将索引迁移到独立 inventory 文档，并在本路线文档中保留链接。
 - 更新 `docs/design/INDEX.md`，说明共享 UI governance 文档和各表面文档的关系。
 - 新增或更新长期设计文档，沉淀 token、shell、primitive、迁移边界和禁止事项。
 - 在本 development 文档中记录完成波次和验证命令。
@@ -223,6 +243,26 @@ showcase 中的样本应尽量是静态、可预测、无真实业务副作用�
 - playground showcase 只能降低人工审阅成本，不能替代真实业务页面和 Tauri 窗口验证。
 - 如果 token 命名过细，会造成新一轮复杂度；第一阶段应优先沉淀高频语义，不追求完整设计系统。
 - 如果迁移时只新增共享 CSS、不删除旧重复定义，漂移问题会继续存在。
+- 如果 alias 没有明确退场点，旧页面命名会变成新的事实来源；每波迁移都应顺手减少无页面专属含义的 alias，而不是只追加共享 token。
+
+## 执行记录
+
+### Wave 0 Inventory 模板
+
+Wave 0 开始执行时，优先在这里补充 inventory；如果记录超过本路线文档适合承载的规模，再拆到独立文档。
+
+| 表面 | 入口 URL | 治理策略 | 主要 CSS | 截图 baseline | 首轮迁移波次 | 备注 |
+| --- | --- | --- | --- | --- | --- | --- |
+| 控制台 | `?view=console` | 待审计 | 待审计 | 待补充 | 待审计 | - |
+| 聊天窗口 | `?view=chat` | 待审计 | 待审计 | 待补充 | 待审计 | - |
+| lab | `?view=lab` | 待审计 | 待审计 | 待补充 | 待审计 | - |
+| playground | `?view=playground` | 待审计 | 待审计 | 待补充 | 待审计 | - |
+
+截图 baseline 建议记录格式：
+
+```text
+- wave0-console-desktop.png：?view=console，窗口 <width>x<height>，DPR <value>，日期 <YYYY-MM-DD>，备注 <主要状态>
+```
 
 ## 推荐首批验收命令
 
