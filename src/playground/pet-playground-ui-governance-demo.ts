@@ -15,6 +15,85 @@ interface UiGovernanceDriftItem {
 	detail: string;
 }
 
+interface UiGovernanceTokenItem {
+	label: string;
+	token: string;
+	value: string;
+	role: string;
+}
+
+const UI_GOVERNANCE_COLOR_TOKENS: UiGovernanceTokenItem[] = [
+	{
+		label: '背景',
+		token: '--pet-ui-bg',
+		value: '#f5f5f7',
+		role: '设置表面主背景。',
+	},
+	{
+		label: '侧栏',
+		token: '--pet-ui-sidebar-bg',
+		value: '#fbfbfd',
+		role: '长期设置表面侧栏底色。',
+	},
+	{
+		label: '表面',
+		token: '--pet-ui-surface',
+		value: '#ffffff',
+		role: '卡片、列表和输入容器。',
+	},
+	{
+		label: '强化表面',
+		token: '--pet-ui-surface-strong',
+		value: '#ededf2',
+		role: '选中、标签和低噪音强调。',
+	},
+	{
+		label: '主文本',
+		token: '--pet-ui-text',
+		value: '#1d1d1f',
+		role: '标题和主要内容。',
+	},
+	{
+		label: '弱文本',
+		token: '--pet-ui-text-muted',
+		value: 'rgba(29, 29, 31, 0.68)',
+		role: '说明、摘要和次级信息。',
+	},
+	{
+		label: '边框',
+		token: '--pet-ui-border',
+		value: 'rgba(29, 29, 31, 0.08)',
+		role: '轻分隔和控件边界。',
+	},
+	{
+		label: '强调',
+		token: '--pet-ui-accent',
+		value: '#0071e3',
+		role: '可交互强调与 focus。',
+	},
+];
+
+const UI_GOVERNANCE_TYPE_TOKENS: UiGovernanceTokenItem[] = [
+	{
+		label: 'Display',
+		token: '--pet-ui-font-display',
+		value: 'SF Pro Display',
+		role: '标题、数字和短标签。',
+	},
+	{
+		label: 'Body',
+		token: '--pet-ui-font-body',
+		value: 'SF Pro Text',
+		role: '表单、说明和正文。',
+	},
+	{
+		label: 'Mono',
+		token: '--pet-ui-font-mono',
+		value: 'SFMono-Regular',
+		role: 'token、路径和诊断值。',
+	},
+];
+
 const UI_GOVERNANCE_INVENTORY: UiGovernanceInventoryItem[] = [
 	{
 		name: '控制台',
@@ -131,6 +210,30 @@ function renderDriftItems(): string {
 	`).join('');
 }
 
+function renderColorTokens(): string {
+	return UI_GOVERNANCE_COLOR_TOKENS.map((item) => `
+		<article class="pet-playground-ui-governance__token-card" data-ui-governance-token-swatch>
+			<span class="pet-playground-ui-governance__token-swatch" style="--ui-governance-token-color: ${item.value}"></span>
+			<div>
+				<h4>${item.label}</h4>
+				<code>${item.token}</code>
+				<p>${item.role}</p>
+			</div>
+		</article>
+	`).join('');
+}
+
+function renderTypeTokens(): string {
+	return UI_GOVERNANCE_TYPE_TOKENS.map((item) => `
+		<article class="pet-playground-ui-governance__type-card" data-ui-governance-type-token>
+			<h4>${item.label}</h4>
+			<strong>${item.value}</strong>
+			<code>${item.token}</code>
+			<p>${item.role}</p>
+		</article>
+	`).join('');
+}
+
 function renderBaselineItems(): string {
 	return UI_GOVERNANCE_INVENTORY
 		.filter((item) => item.baseline.endsWith('.png'))
@@ -146,14 +249,52 @@ function renderBaselineItems(): string {
 export const petPlaygroundUiGovernanceDemo: PetPlaygroundDemoDefinition = {
 	id: 'ui-governance',
 	label: 'UI 治理',
-	description: 'Wave 0 表面清单、迁移边界和后续 token / shell 审阅入口。',
+	description: 'Wave 1 共享 token、表面清单、迁移边界和后续 shell 审阅入口。',
 	render: () => `
 		<section class="pet-playground-demo pet-playground-ui-governance" data-ui-governance-demo-root>
 			<header class="pet-playground-ui-governance__hero">
-				<p class="pet-playground-demo__eyebrow">UI Governance · Wave 0</p>
-				<h2 class="pet-playground-demo__title">治理入口与表面清单</h2>
-				<p class="pet-playground-demo__copy">先把长期设置表面、独立设计边界和截图基线固定下来，再进入共享 token 提取。</p>
+				<p class="pet-playground-demo__eyebrow">UI Governance · Wave 1</p>
+				<h2 class="pet-playground-demo__title">共享 token 与表面清单</h2>
+				<p class="pet-playground-demo__copy">先让颜色、字体、半径、阴影和 motion 有同一个事实源，再继续推进 shell 与 primitive。</p>
 			</header>
+
+			<section class="pet-playground-ui-governance__section" aria-labelledby="ui-governance-token-title">
+				<div class="pet-playground-ui-governance__section-header">
+					<div>
+						<p class="pet-playground-ui-governance__kicker">Wave 1</p>
+						<h3 id="ui-governance-token-title">共享 UI token</h3>
+					</div>
+					<span class="pet-playground-ui-governance__badge">--pet-ui-*</span>
+				</div>
+				<div class="pet-playground-ui-governance__token-grid">
+					${renderColorTokens()}
+				</div>
+				<div class="pet-playground-ui-governance__type-grid">
+					${renderTypeTokens()}
+				</div>
+				<div class="pet-playground-ui-governance__spec-strip">
+					<div>
+						<span>半径</span>
+						<strong>8 / 10 / 12 / 18</strong>
+						<code>--pet-ui-radius-*</code>
+					</div>
+					<div>
+						<span>阴影</span>
+						<strong>Soft card</strong>
+						<code>--pet-ui-shadow-*</code>
+					</div>
+					<div>
+						<span>Focus</span>
+						<strong class="pet-playground-ui-governance__focus-sample">Ring</strong>
+						<code>--pet-ui-focus-*</code>
+					</div>
+					<div>
+						<span>Motion</span>
+						<strong>140 / 180 / 260ms</strong>
+						<code>--pet-ui-motion-*</code>
+					</div>
+				</div>
+			</section>
 
 			<section class="pet-playground-ui-governance__section" aria-labelledby="ui-governance-inventory-title">
 				<div class="pet-playground-ui-governance__section-header">
@@ -164,7 +305,7 @@ export const petPlaygroundUiGovernanceDemo: PetPlaygroundDemoDefinition = {
 					<span class="pet-playground-ui-governance__badge">8 surfaces</span>
 				</div>
 				<div class="pet-playground-ui-governance__table-wrap">
-					<table class="pet-playground-ui-governance__table">
+					<table class="pet-playground-ui-governance__table" data-ui-governance-inventory-table>
 						<thead>
 							<tr>
 								<th scope="col">表面</th>

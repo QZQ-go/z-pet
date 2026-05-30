@@ -1,4 +1,5 @@
 @import "./styles/base.css";
+@import "./styles/tokens.css";
 @import "./styles/design-drafts.css";
 @import "./styles/pet-stage.css";
 @import "./styles/console.css";

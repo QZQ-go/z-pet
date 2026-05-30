@@ -1,11 +1,11 @@
 .pet-gallery-preview-window {
-  --pet-console-bg: #f5f5f7;
-  --pet-console-surface: #ffffff;
-  --pet-console-border: rgba(29, 29, 31, 0.08);
-  --pet-console-text: #1d1d1f;
-  --pet-console-muted: rgba(29, 29, 31, 0.68);
-  --pet-console-accent: #0071e3;
-  --pet-console-hover: #0066cc;
+  --pet-console-bg: var(--pet-ui-bg);
+  --pet-console-surface: var(--pet-ui-surface);
+  --pet-console-border: var(--pet-ui-border);
+  --pet-console-text: var(--pet-ui-text);
+  --pet-console-muted: var(--pet-ui-text-muted);
+  --pet-console-accent: var(--pet-ui-accent);
+  --pet-console-hover: var(--pet-ui-accent-hover);
   position: fixed;
   inset: 0;
   display: grid;
@@ -319,4 +319,3 @@
   stroke-linecap: round;
   fill: none;
 }
-

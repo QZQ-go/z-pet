@@ -101,7 +101,7 @@ describe('pet-playground-app', () => {
 
 		expect(root.querySelector('[data-ui-governance-demo-root]')).not.toBeNull();
 		expect(root.querySelector('[data-playground-gallery-detail-root]')).toBeNull();
-		expect(root.textContent).toContain('治理入口与表面清单');
+		expect(root.textContent).toContain('共享 token 与表面清单');
 
 		const url = new URL(window.location.href);
 		expect(url.searchParams.get('demo')).toBe('ui-governance');

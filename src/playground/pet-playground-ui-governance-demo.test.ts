@@ -19,14 +19,30 @@ describe('pet-playground-ui-governance-demo', () => {
 		const demo = getPetPlaygroundDemoById('ui-governance');
 
 		expect(demo?.label).toBe('UI 治理');
-		expect(demo?.description).toContain('Wave 0');
+		expect(demo?.description).toContain('Wave 1');
+	});
+
+	it('renders the Wave 1 shared token review samples', () => {
+		const { root, cleanup } = mountDemo();
+
+		expect(root.textContent).toContain('共享 token 与表面清单');
+		expect(root.textContent).toContain('共享 UI token');
+		expect(root.textContent).toContain('--pet-ui-bg');
+		expect(root.textContent).toContain('--pet-ui-accent');
+		expect(root.textContent).toContain('--pet-ui-font-display');
+		expect(root.textContent).toContain('--pet-ui-radius-*');
+		expect(root.textContent).toContain('--pet-ui-focus-*');
+		expect(root.querySelectorAll('[data-ui-governance-token-swatch]')).toHaveLength(8);
+		expect(root.querySelectorAll('[data-ui-governance-type-token]')).toHaveLength(3);
+
+		cleanup();
 	});
 
 	it('renders the Wave 0 surface inventory and migration boundaries', () => {
 		const { root, cleanup } = mountDemo();
 
 		expect(root.querySelector('[data-ui-governance-demo-root]')).not.toBeNull();
-		expect(root.textContent).toContain('治理入口与表面清单');
+		expect(root.querySelector('[data-ui-governance-inventory-table]')).not.toBeNull();
 		expect(root.textContent).toContain('控制台');
 		expect(root.textContent).toContain('?view=console');
 		expect(root.textContent).toContain('聊天窗口');

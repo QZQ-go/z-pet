@@ -247,6 +247,15 @@ showcase 中的样本应尽量是静态、可预测、无真实业务副作用�
 
 ## 执行记录
 
+### Wave 1 Token Baseline
+
+- 新增 `src/styles/tokens.css`，以 `--pet-ui-*` 作为共享 UI token 事实源，覆盖设置表面高频颜色、字体、间距、半径、阴影、focus ring 与 motion。
+- `src/styles.css` 的入口顺序调整为 `base.css` -> `tokens.css` -> 现有 view 样式；后续 app shell / primitive 应继续插入在 view 样式之前。
+- 控制台、聊天窗口、lab、playground 和 gallery preview 的旧页面 token 先保留为兼容 alias，并映射到共享 `--pet-ui-*`，避免 Wave 1 产生可感知视觉变化。
+- `?view=playground&demo=ui-governance` 已补充 Wave 1 token 色板、字体、半径、阴影、focus 和 motion 样本。
+- `src/styles.test.ts` 与 `src/playground/pet-playground-ui-governance-demo.test.ts` 已覆盖 token 存在性、样式入口顺序、旧 token alias 和 playground 样本。
+- alias 退场仍按路线执行：Wave 2 以后新增共享 UI 不再引用 `--pet-console-*` / `--pet-chat-*`；迁移控制台和聊天窗口时再删除无页面专属含义的 alias。
+
 ### Wave 0 Inventory
 
 | 表面 | 入口 URL | 治理策略 | 主要 CSS | 截图 baseline | 首轮迁移波次 | 备注 |

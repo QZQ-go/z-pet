@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
 	PET_ACTION_EFFECT_PRESET_SEMANTICS,
@@ -9,6 +10,7 @@ import { PET_ACTION_REVIEW_CANONICAL_ITEMS } from './playground/pet-playground-a
 import { readStylesheet } from './stylesheet-test-helper';
 
 const styles = readStylesheet(new URL('./styles.css', import.meta.url));
+const stylesEntrypoint = readFileSync(new URL('./styles.css', import.meta.url), 'utf8');
 
 const runtimeOnceActionPresets = Array.from(new Set(
 	PET_ACTION_REVIEW_CANONICAL_ITEMS
@@ -149,7 +151,57 @@ function getAnimationDurationMs(animationPattern: RegExp): number {
 	return parseCssDurationMs(durationMatch?.[1] ?? '0ms');
 }
 
-	describe('styles', () => {
+describe('styles', () => {
+	it('loads shared UI tokens immediately after base styles', () => {
+		expect(stylesEntrypoint).toMatch(
+			/@import "\.\/styles\/base\.css";\n@import "\.\/styles\/tokens\.css";\n@import "\.\/styles\/design-drafts\.css";/,
+		);
+	});
+
+	it('defines the Wave 1 shared UI token baseline', () => {
+		expect(styles).toMatch(/--pet-ui-bg:\s*#f5f5f7;/);
+		expect(styles).toMatch(/--pet-ui-sidebar-bg:\s*#fbfbfd;/);
+		expect(styles).toMatch(/--pet-ui-surface:\s*#ffffff;/);
+		expect(styles).toMatch(/--pet-ui-surface-strong:\s*#ededf2;/);
+		expect(styles).toMatch(/--pet-ui-border:\s*rgba\(29,\s*29,\s*31,\s*0\.08\);/);
+		expect(styles).toMatch(/--pet-ui-text:\s*#1d1d1f;/);
+		expect(styles).toMatch(/--pet-ui-text-muted:\s*rgba\(29,\s*29,\s*31,\s*0\.68\);/);
+		expect(styles).toMatch(/--pet-ui-text-subtle:\s*rgba\(29,\s*29,\s*31,\s*0\.48\);/);
+		expect(styles).toMatch(/--pet-ui-accent:\s*#0071e3;/);
+		expect(styles).toMatch(/--pet-ui-accent-hover:\s*#0066cc;/);
+		expect(styles).toMatch(/--pet-ui-font-display:\s*"SF Pro Display",\s*"SF Pro Text",\s*-apple-system,\s*BlinkMacSystemFont,\s*sans-serif;/);
+		expect(styles).toMatch(/--pet-ui-font-body:\s*"SF Pro Text",\s*-apple-system,\s*BlinkMacSystemFont,\s*sans-serif;/);
+		expect(styles).toMatch(/--pet-ui-radius-control:\s*8px;/);
+		expect(styles).toMatch(/--pet-ui-motion-fast:\s*140ms\s+ease;/);
+	});
+
+	it('keeps legacy page tokens as aliases to the shared UI baseline', () => {
+		expectRuleContains('.pet-console-shell', [
+			/--pet-console-bg:\s*var\(--pet-ui-bg\);/,
+			/--pet-console-surface:\s*var\(--pet-ui-surface\);/,
+			/--pet-console-accent:\s*var\(--pet-ui-accent\);/,
+			/--pet-console-font-display:\s*var\(--pet-ui-font-display\);/,
+		]);
+		expectRuleContains('.pet-chat-shell', [
+			/--pet-console-bg:\s*var\(--pet-ui-bg\);/,
+			/--pet-console-surface-strong:\s*var\(--pet-ui-surface-strong\);/,
+			/--pet-console-hover:\s*var\(--pet-ui-accent-hover\);/,
+		]);
+		expectRuleContains('.pet-lab-shell', [
+			/--pet-lab-bg:\s*var\(--pet-ui-bg\);/,
+			/--pet-lab-border:\s*var\(--pet-ui-border\);/,
+			/--pet-lab-font-body:\s*var\(--pet-ui-font-body\);/,
+		]);
+		expectRuleContains('.pet-playground-shell', [
+			/--pet-console-bg:\s*var\(--pet-ui-bg\);/,
+			/--pet-console-font-mono:\s*var\(--pet-ui-font-mono\);/,
+		]);
+		expectRuleContains('.pet-gallery-preview-window', [
+			/--pet-console-bg:\s*var\(--pet-ui-bg\);/,
+			/--pet-console-accent:\s*var\(--pet-ui-accent\);/,
+		]);
+	});
+
 	it('keeps pet-suite delete menus in the suite card action cluster', () => {
 		expectRuleContains('.pet-console-suite-menu-trigger', [
 			/position:\s*relative;/,
@@ -489,20 +541,20 @@ function getAnimationDurationMs(animationPattern: RegExp): number {
   });
 
   it('styles the console as a quiet Apple-leaning settings surface', () => {
-    expect(styles).toMatch(/--pet-console-bg:\s*#f5f5f7;/);
-    expect(styles).toMatch(/--pet-console-sidebar-bg:\s*#fbfbfd;/);
-    expect(styles).toMatch(/--pet-console-surface:\s*#ffffff;/);
-    expect(styles).toMatch(/--pet-console-surface-strong:\s*#ededf2;/);
-    expect(styles).toMatch(/--pet-console-surface-soft:\s*#f5f5f7;/);
-    expect(styles).toMatch(/--pet-console-border:\s*rgba\(29,\s*29,\s*31,\s*0\.08\);/);
-    expect(styles).toMatch(/--pet-console-border-strong:\s*rgba\(29,\s*29,\s*31,\s*0\.14\);/);
-    expect(styles).toMatch(/--pet-console-text:\s*#1d1d1f;/);
-    expect(styles).toMatch(/--pet-console-muted:\s*rgba\(29,\s*29,\s*31,\s*0\.68\);/);
-    expect(styles).toMatch(/--pet-console-subtle:\s*rgba\(29,\s*29,\s*31,\s*0\.48\);/);
-    expect(styles).toMatch(/--pet-console-accent:\s*#0071e3;/);
-    expect(styles).toMatch(/--pet-console-hover:\s*#0066cc;/);
-    expect(styles).toMatch(/--pet-console-shadow:\s*rgba\(0,\s*0,\s*0,\s*0\.08\)\s*0\s+12px\s+32px;/);
     expectRuleContains('.pet-console-shell', [
+      /--pet-console-bg:\s*var\(--pet-ui-bg\);/,
+      /--pet-console-sidebar-bg:\s*var\(--pet-ui-sidebar-bg\);/,
+      /--pet-console-surface:\s*var\(--pet-ui-surface\);/,
+      /--pet-console-surface-strong:\s*var\(--pet-ui-surface-strong\);/,
+      /--pet-console-surface-soft:\s*var\(--pet-ui-surface-soft\);/,
+      /--pet-console-border:\s*var\(--pet-ui-border\);/,
+      /--pet-console-border-strong:\s*var\(--pet-ui-border-strong\);/,
+      /--pet-console-text:\s*var\(--pet-ui-text\);/,
+      /--pet-console-muted:\s*var\(--pet-ui-text-muted\);/,
+      /--pet-console-subtle:\s*var\(--pet-ui-text-subtle\);/,
+      /--pet-console-accent:\s*var\(--pet-ui-accent\);/,
+      /--pet-console-hover:\s*var\(--pet-ui-accent-hover\);/,
+      /--pet-console-shadow:\s*var\(--pet-ui-shadow-soft\);/,
       /width:\s*100%;/,
       /grid-template-columns:\s*220px\s+minmax\(0,\s*1fr\);/,
       /background:\s*var\(--pet-console-bg\);/,
@@ -598,16 +650,16 @@ function getAnimationDurationMs(animationPattern: RegExp): number {
 
   it('styles the chat window as a quiet Apple-like companion surface', () => {
     expectRuleContains('.pet-chat-shell', [
-      /--pet-console-bg:\s*#f5f5f7;/,
-      /--pet-console-surface:\s*#ffffff;/,
-      /--pet-console-surface-strong:\s*#ededf2;/,
-      /--pet-console-border:\s*rgba\(29,\s*29,\s*31,\s*0\.08\);/,
-      /--pet-console-text:\s*#1d1d1f;/,
-      /--pet-console-muted:\s*rgba\(29,\s*29,\s*31,\s*0\.68\);/,
-      /--pet-console-subtle:\s*rgba\(29,\s*29,\s*31,\s*0\.48\);/,
-      /--pet-console-accent:\s*#0071e3;/,
-      /--pet-console-hover:\s*#0066cc;/,
-      /--pet-console-shadow:\s*rgba\(0,\s*0,\s*0,\s*0\.08\)\s*0\s+12px\s+32px;/,
+      /--pet-console-bg:\s*var\(--pet-ui-bg\);/,
+      /--pet-console-surface:\s*var\(--pet-ui-surface\);/,
+      /--pet-console-surface-strong:\s*var\(--pet-ui-surface-strong\);/,
+      /--pet-console-border:\s*var\(--pet-ui-border\);/,
+      /--pet-console-text:\s*var\(--pet-ui-text\);/,
+      /--pet-console-muted:\s*var\(--pet-ui-text-muted\);/,
+      /--pet-console-subtle:\s*var\(--pet-ui-text-subtle\);/,
+      /--pet-console-accent:\s*var\(--pet-ui-accent\);/,
+      /--pet-console-hover:\s*var\(--pet-ui-accent-hover\);/,
+      /--pet-console-shadow:\s*var\(--pet-ui-shadow-soft\);/,
       /--pet-chat-sidebar-open-width:\s*clamp\(236px,\s*24vw,\s*268px\);/,
       /--pet-chat-sidebar-width:\s*var\(--pet-chat-sidebar-open-width\);/,
       /--pet-chat-sidebar-motion:\s*260ms\s+cubic-bezier\(0\.2,\s*0,\s*0,\s*1\);/,
@@ -1775,11 +1827,11 @@ function getAnimationDurationMs(animationPattern: RegExp): number {
 
 	it('styles the dedicated gallery detail window as a preview-left and inspector-right surface', () => {
 		expectRuleContains('.pet-gallery-preview-window', [
-			/--pet-console-bg:\s*#f5f5f7;/,
-			/--pet-console-surface:\s*#ffffff;/,
-			/--pet-console-text:\s*#1d1d1f;/,
-			/--pet-console-accent:\s*#0071e3;/,
-			/--pet-console-hover:\s*#0066cc;/,
+			/--pet-console-bg:\s*var\(--pet-ui-bg\);/,
+			/--pet-console-surface:\s*var\(--pet-ui-surface\);/,
+			/--pet-console-text:\s*var\(--pet-ui-text\);/,
+			/--pet-console-accent:\s*var\(--pet-ui-accent\);/,
+			/--pet-console-hover:\s*var\(--pet-ui-accent-hover\);/,
 			/position:\s*fixed;/,
 			/inset:\s*0;/,
 			/display:\s*grid;/,
