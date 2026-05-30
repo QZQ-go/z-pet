@@ -696,23 +696,8 @@
   white-space: pre;
 }
 
-.pet-chat-code-block__copy,
-.pet-chat-message__action {
-  border: 1px solid var(--pet-console-border);
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--pet-console-surface) 88%, transparent);
-  color: var(--pet-console-muted);
-  font: inherit;
-  font-size: 11px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: border-color 140ms ease, background-color 140ms ease, color 140ms ease, box-shadow 140ms ease;
-}
-
 .pet-chat-code-block__copy {
   justify-self: end;
-  min-height: 26px;
-  padding: 0 9px;
 }
 
 .pet-chat-message__actions {
@@ -734,11 +719,6 @@
   pointer-events: auto;
 }
 
-.pet-chat-message__action {
-  min-height: 26px;
-  padding: 0 9px;
-}
-
 .pet-chat-message__branches {
   display: inline-flex;
   align-items: center;
@@ -751,48 +731,6 @@
 
 .pet-chat-message--user .pet-chat-message__branches {
   justify-self: end;
-}
-
-.pet-chat-message__branch {
-  display: inline-grid;
-  width: 24px;
-  min-width: 24px;
-  height: 24px;
-  place-items: center;
-  border: 1px solid var(--pet-console-border);
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--pet-console-surface) 88%, transparent);
-  color: var(--pet-console-muted);
-  font: inherit;
-  font-size: 14px;
-  font-weight: 600;
-  line-height: 1;
-  cursor: pointer;
-}
-
-.pet-chat-message__branch:hover:not(:disabled),
-.pet-chat-message__branch:focus-visible {
-  border-color: color-mix(in srgb, var(--pet-console-accent) 28%, var(--pet-console-border));
-  background: color-mix(in srgb, var(--pet-console-surface) 78%, rgba(0, 113, 227, 0.12));
-  color: var(--pet-console-text);
-  box-shadow: 0 0 0 3px rgba(0, 113, 227, 0.08);
-  outline: none;
-}
-
-.pet-chat-message__branch:disabled {
-  cursor: default;
-  opacity: 0.38;
-}
-
-.pet-chat-code-block__copy:hover,
-.pet-chat-code-block__copy:focus-visible,
-.pet-chat-message__action:hover,
-.pet-chat-message__action:focus-visible {
-  border-color: color-mix(in srgb, var(--pet-console-accent) 28%, var(--pet-console-border));
-  background: color-mix(in srgb, var(--pet-console-surface) 78%, rgba(0, 113, 227, 0.12));
-  color: var(--pet-console-text);
-  box-shadow: 0 0 0 3px rgba(0, 113, 227, 0.08);
-  outline: none;
 }
 
 .pet-chat-message__bubble--typing {

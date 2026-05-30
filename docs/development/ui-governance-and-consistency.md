@@ -267,6 +267,13 @@ showcase 中的样本应尽量是静态、可预测、无真实业务副作用�
 - `src/playground/pet-playground-ui-governance-demo.test.ts` 覆盖 Wave 4A showcase DOM，确保后续 UI 治理审阅入口持续包含聊天共享控件和聊天专属消息区边界。
 - 本波明确不迁移聊天消息气泡、Markdown 内容排版、typing / error 气泡、代码块、消息分支控件和窄窗口布局；这些仍保留聊天窗口专属边界，后续 Wave 4B 再评估是否只消费 token 或提取更小 primitive。
 
+### Wave 4B Chat Message Micro-control Baseline
+
+- `src/styles/ui-primitives.css` 继续新增 `pet-ui-pill-action` 与 `pet-ui-branch-button` 微型 primitive，并用兼容 selector 接入聊天代码块复制按钮、消息复制 / 编辑 / 重试 / 重新生成按钮和消息分支切换按钮。
+- `src/styles/chat.css` 删除聊天消息操作按钮与分支按钮的基础 border / radius / background / hover / focus / disabled 外壳，只保留消息操作行、用户消息对齐、分支计数排布和代码块复制按钮的 `justify-self`。
+- `src/styles.test.ts` 增加 pill action / branch button primitive 契约，并防止这些基础按钮外壳重新回流到 `chat.css`。
+- 本波仍不迁移消息气泡、Markdown 内容排版、代码块容器、typing / error 气泡和消息时间线布局；这些继续作为聊天窗口专属样式，由 `docs/design/chat-window-ui-design.md` 约束。
+
 ### Wave 2B UI Primitive Baseline
 
 - 新增 `src/styles/ui-primitives.css`，承接设置表面基础 primitive：button / ghost / primary / danger、field、text input / textarea / select、modal scrim、dialog panel、empty state 和 toast stack。

@@ -331,6 +331,20 @@ describe('styles', () => {
 			/text-overflow:\s*ellipsis;/,
 			/transition:[\s\S]*box-shadow\s+var\(--pet-ui-motion-fast\);/,
 		]);
+		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-pill-action,\n.pet-chat-code-block__copy,\n.pet-chat-message__action', [
+			/min-height:\s*var\(--pet-ui-pill-action-min-height,\s*26px\);/,
+			/padding:\s*var\(--pet-ui-pill-action-padding,\s*0\s+9px\);/,
+			/border-radius:\s*var\(--pet-ui-pill-action-radius,\s*var\(--pet-ui-radius-pill\)\);/,
+			/font-size:\s*var\(--pet-ui-pill-action-font-size,\s*11px\);/,
+			/transition:[\s\S]*box-shadow\s+var\(--pet-ui-motion-fast\);/,
+		]);
+		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-branch-button,\n.pet-chat-message__branch', [
+			/display:\s*inline-grid;/,
+			/width:\s*var\(--pet-ui-branch-button-size,\s*24px\);/,
+			/height:\s*var\(--pet-ui-branch-button-size,\s*24px\);/,
+			/border-radius:\s*var\(--pet-ui-branch-button-radius,\s*var\(--pet-ui-radius-pill\)\);/,
+			/font-size:\s*var\(--pet-ui-branch-button-font-size,\s*14px\);/,
+		]);
 		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-field,\n.pet-console-field', [
 			/display:\s*flex;/,
 			/border:\s*1px\s+solid\s+var\(--pet-console-border,\s*var\(--pet-ui-border\)\);/,
@@ -404,6 +418,8 @@ describe('styles', () => {
 			/border:\s*1px\s+solid\s+transparent;/,
 			/transition:\s*border-color\s+140ms\s+ease/,
 		]);
+		expectNoRuleIn(chatStyles, '.pet-chat-code-block__copy,\n.pet-chat-message__action');
+		expectNoRuleIn(chatStyles, '.pet-chat-message__branch');
 		expectRuleOmitsFrom(consoleStyles, '.pet-ai-config-card', [
 			/display:\s*grid;/,
 			/border:\s*1px\s+solid\s+var\(--pet-console-border\);/,
@@ -1138,10 +1154,10 @@ describe('styles', () => {
       /opacity:\s*1;/,
       /pointer-events:\s*auto;/,
     ]);
-    expectRuleContains('.pet-chat-code-block__copy,\n.pet-chat-message__action', [
-      /border-radius:\s*999px;/,
-      /font-size:\s*11px;/,
-      /font-weight:\s*600;/,
+    expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-pill-action,\n.pet-chat-code-block__copy,\n.pet-chat-message__action', [
+      /border-radius:\s*var\(--pet-ui-pill-action-radius,\s*var\(--pet-ui-radius-pill\)\);/,
+      /font-size:\s*var\(--pet-ui-pill-action-font-size,\s*11px\);/,
+      /font-weight:\s*var\(--pet-ui-pill-action-font-weight,\s*600\);/,
     ]);
     expectRuleContains('.pet-chat-message__branches', [
       /display:\s*inline-flex;/,
@@ -1149,13 +1165,13 @@ describe('styles', () => {
       /gap:\s*6px;/,
       /font-size:\s*11px;/,
     ]);
-    expectRuleContains('.pet-chat-message__branch', [
-      /width:\s*24px;/,
-      /height:\s*24px;/,
-      /border-radius:\s*999px;/,
+    expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-branch-button,\n.pet-chat-message__branch', [
+      /width:\s*var\(--pet-ui-branch-button-size,\s*24px\);/,
+      /height:\s*var\(--pet-ui-branch-button-size,\s*24px\);/,
+      /border-radius:\s*var\(--pet-ui-branch-button-radius,\s*var\(--pet-ui-radius-pill\)\);/,
       /cursor:\s*pointer;/,
     ]);
-    expectRuleContains('.pet-chat-message__branch:disabled', [
+    expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-branch-button:disabled,\n.pet-chat-message__branch:disabled', [
       /cursor:\s*default;/,
       /opacity:\s*0\.38;/,
     ]);
