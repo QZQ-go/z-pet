@@ -59,6 +59,12 @@ export function attachPetWindowListeners({
 		}
 
 		const activeResizeCorner = controlSurface.getActiveResizeCorner();
+		const currentPetScale = getCurrentPetScale();
+		const staleRuntimeLayout = resolvePetWindowLayout(currentPetScale, false);
+		if (!activeResizeCorner && areLogicalSizesEqual(size, staleRuntimeLayout)) {
+			return;
+		}
+
 		if (shouldDeferNativeResizeCorrection && activeResizeCorner) {
 			return;
 		}

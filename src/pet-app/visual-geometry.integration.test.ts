@@ -185,10 +185,10 @@ describe('pet-app visual geometry', () => {
 
     await flushMicrotasks();
 
-    expect(root.style.getPropertyValue('--pet-visual-left-px')).toBe('36.000000px');
-    expect(root.style.getPropertyValue('--pet-visual-top-px')).toBe('102.000000px');
-    expect(root.style.getPropertyValue('--pet-visual-right-px')).toBe('84.000000px');
-    expect(root.style.getPropertyValue('--pet-visual-bottom-px')).toBe('138.000000px');
+    expect(root.style.getPropertyValue('--pet-visual-left-px')).toBe('32.000000px');
+    expect(root.style.getPropertyValue('--pet-visual-top-px')).toBe('124.000000px');
+    expect(root.style.getPropertyValue('--pet-visual-right-px')).toBe('288.000000px');
+    expect(root.style.getPropertyValue('--pet-visual-bottom-px')).toBe('316.000000px');
   });
 
   it('recomputes overlay pixel vars for the currently visible face after a flip', async () => {
@@ -226,16 +226,16 @@ describe('pet-app visual geometry', () => {
     vi.spyOn(backImage, 'getBoundingClientRect').mockReturnValue(createRect(220, 240, 80, 160));
 
     await flushMicrotasks();
-    expect(root.style.getPropertyValue('--pet-visual-left-px')).toBe('36.000000px');
+    expect(root.style.getPropertyValue('--pet-visual-left-px')).toBe('32.000000px');
 
     card.dispatchEvent(new MouseEvent('click', { bubbles: true }));
     await flushMicrotasks();
 
     expect(card.classList.contains('pet-card--back-visible')).toBe(true);
-    expect(root.style.getPropertyValue('--pet-visual-left-px')).toBe('128.000000px');
-    expect(root.style.getPropertyValue('--pet-visual-top-px')).toBe('96.000000px');
-    expect(root.style.getPropertyValue('--pet-visual-right-px')).toBe('192.000000px');
-    expect(root.style.getPropertyValue('--pet-visual-bottom-px')).toBe('144.000000px');
+    expect(root.style.getPropertyValue('--pet-visual-left-px')).toBe('32.000000px');
+    expect(root.style.getPropertyValue('--pet-visual-top-px')).toBe('124.000000px');
+    expect(root.style.getPropertyValue('--pet-visual-right-px')).toBe('288.000000px');
+    expect(root.style.getPropertyValue('--pet-visual-bottom-px')).toBe('316.000000px');
   });
 
   it('recomputes overlay pixel vars after scale changes update the visible image box', async () => {
@@ -273,7 +273,7 @@ describe('pet-app visual geometry', () => {
     vi.spyOn(frontImage, 'getBoundingClientRect').mockImplementation(() => frontImageRect);
 
     await flushMicrotasks();
-    expect(root.style.getPropertyValue('--pet-visual-left-px')).toBe('36.000000px');
+    expect(root.style.getPropertyValue('--pet-visual-left-px')).toBe('32.000000px');
 
     enterResizeMode(root);
     await flushMicrotasks();
@@ -284,10 +284,10 @@ describe('pet-app visual geometry', () => {
     await windowController.triggerResize({ width: 624, height: 918 });
     await flushMicrotasks();
 
-    expect(root.style.getPropertyValue('--pet-visual-left-px')).toBe('54.000000px');
-    expect(root.style.getPropertyValue('--pet-visual-top-px')).toBe('153.000000px');
-    expect(root.style.getPropertyValue('--pet-visual-right-px')).toBe('126.000000px');
-    expect(root.style.getPropertyValue('--pet-visual-bottom-px')).toBe('207.000000px');
+    expect(root.style.getPropertyValue('--pet-visual-left-px')).toBe('48.000000px');
+    expect(root.style.getPropertyValue('--pet-visual-top-px')).toBe('186.000000px');
+    expect(root.style.getPropertyValue('--pet-visual-right-px')).toBe('432.000000px');
+    expect(root.style.getPropertyValue('--pet-visual-bottom-px')).toBe('474.000000px');
   });
 
   it('does not keep the previous mode frame on screen while the next mode geometry is still loading', async () => {
@@ -335,7 +335,7 @@ describe('pet-app visual geometry', () => {
     vi.spyOn(card, 'getBoundingClientRect').mockReturnValue(createRect(100, 200, 320, 440));
 
     await flushMicrotasks();
-    expect(root.style.getPropertyValue('--pet-visual-left-px')).toBe('36.000000px');
+    expect(root.style.getPropertyValue('--pet-visual-left-px')).toBe('32.000000px');
 
     card.dispatchEvent(new MouseEvent('click', { bubbles: true, clientY: 10 }));
     await flushMicrotasks();

@@ -69,10 +69,61 @@ describe('pet-visual-frame', () => {
 
 		controller.applyVisualGeometry(geometry);
 
-		expect(root.style.getPropertyValue('--pet-visual-left-px')).toBe('36.000000px');
-		expect(root.style.getPropertyValue('--pet-visual-top-px')).toBe('102.000000px');
-		expect(root.style.getPropertyValue('--pet-visual-right-px')).toBe('84.000000px');
-		expect(root.style.getPropertyValue('--pet-visual-bottom-px')).toBe('138.000000px');
+		expect(root.style.getPropertyValue('--pet-visual-left-px')).toBe('32.000000px');
+		expect(root.style.getPropertyValue('--pet-visual-top-px')).toBe('124.000000px');
+		expect(root.style.getPropertyValue('--pet-visual-right-px')).toBe('288.000000px');
+		expect(root.style.getPropertyValue('--pet-visual-bottom-px')).toBe('316.000000px');
+	});
+
+	it('keeps pixel vars stable when the visible image rect is transformed by animation', () => {
+		document.body.innerHTML = `
+			<div id="root"></div>
+			<div class="pet-stage"></div>
+			<div class="pet-resize-overlay"></div>
+			<div data-pet-subject-frame></div>
+			<img class="pet-image" src="/idle.webp" />
+		`;
+
+		const root = document.querySelector<HTMLElement>('#root');
+		const stage = document.querySelector<HTMLElement>('.pet-stage');
+		const overlay = document.querySelector<HTMLElement>('.pet-resize-overlay');
+		const subjectFrame = document.querySelector<HTMLElement>('[data-pet-subject-frame]');
+		const image = document.querySelector<HTMLImageElement>('.pet-image');
+
+		if (!root || !stage || !overlay || !subjectFrame || !image) {
+			throw new Error('Expected visual-frame harness to mount');
+		}
+
+		const geometry: PetVisualGeometry = {
+			bounds: {
+				left: 0.1,
+				top: 0.2,
+				right: 0.9,
+				bottom: 0.8,
+			},
+			imageSize: {
+				width: 100,
+				height: 100,
+			},
+		};
+
+		vi.spyOn(subjectFrame, 'getBoundingClientRect').mockReturnValue(createRect(100, 200, 320, 440));
+		vi.spyOn(image, 'getBoundingClientRect').mockReturnValue(createRect(160, 240, 42, 160));
+
+		const controller = createPetVisualFrameController({
+			root,
+			stage,
+			resizeOverlay: overlay,
+			subjectFrame,
+			getVisibleImage: () => image,
+		});
+
+		controller.applyVisualGeometry(geometry);
+
+		expect(root.style.getPropertyValue('--pet-visual-left-px')).toBe('32.000000px');
+		expect(root.style.getPropertyValue('--pet-visual-top-px')).toBe('124.000000px');
+		expect(root.style.getPropertyValue('--pet-visual-right-px')).toBe('288.000000px');
+		expect(root.style.getPropertyValue('--pet-visual-bottom-px')).toBe('316.000000px');
 	});
 
 	it('clears pixel vars while the next geometry is pending', () => {

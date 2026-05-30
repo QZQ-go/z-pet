@@ -592,8 +592,8 @@ export function createPetControlSurface({
     lastResizeCorner = null;
     pendingResizeExitCorner = null;
     draftPetScale = savedPetScale;
-    syncUi(previousState);
     void dispatchRuntimeCommand({ type: 'interrupt-rest-cycle' });
+    syncUi(previousState);
   }
 
   function startResizeScaleInputEditing(event: MouseEvent): void {

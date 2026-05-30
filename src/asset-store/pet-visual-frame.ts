@@ -130,13 +130,9 @@ export function createPetVisualFrameController({
 		}
 
 		const subjectFrameRect = subjectFrame.getBoundingClientRect();
-		const imageRect = visibleImage.getBoundingClientRect();
-
 		if (
 			subjectFrameRect.width <= 0 ||
-			subjectFrameRect.height <= 0 ||
-			imageRect.width <= 0 ||
-			imageRect.height <= 0
+			subjectFrameRect.height <= 0
 		) {
 			clearVisualPixelProperties();
 			return;
@@ -144,8 +140,8 @@ export function createPetVisualFrameController({
 
 		const containedRect = resolveContainedImageRect(
 			{
-				width: imageRect.width,
-				height: imageRect.height,
+				width: subjectFrameRect.width,
+				height: subjectFrameRect.height,
 			},
 			geometry.imageSize,
 		);
@@ -155,8 +151,6 @@ export function createPetVisualFrameController({
 			return;
 		}
 
-		const imageOffsetLeft = imageRect.left - subjectFrameRect.left;
-		const imageOffsetTop = imageRect.top - subjectFrameRect.top;
 		const clampHorizontal = (value: number): number =>
 			Math.min(subjectFrameRect.width, Math.max(0, value));
 		const clampVertical = (value: number): number =>
@@ -168,32 +162,28 @@ export function createPetVisualFrameController({
 			[
 				'--pet-visual-left-px',
 				clampHorizontal(
-					imageOffsetLeft +
-						containedRect.left +
+					containedRect.left +
 						containedRect.width * geometry.bounds.left,
 				),
 			],
 			[
 				'--pet-visual-top-px',
 				clampVertical(
-					imageOffsetTop +
-						containedRect.top +
+					containedRect.top +
 						containedRect.height * geometry.bounds.top,
 				),
 			],
 			[
 				'--pet-visual-right-px',
 				clampHorizontal(
-					imageOffsetLeft +
-						containedRect.left +
+					containedRect.left +
 						containedRect.width * geometry.bounds.right,
 				),
 			],
 			[
 				'--pet-visual-bottom-px',
 				clampVertical(
-					imageOffsetTop +
-						containedRect.top +
+					containedRect.top +
 						containedRect.height * geometry.bounds.bottom,
 				),
 			],

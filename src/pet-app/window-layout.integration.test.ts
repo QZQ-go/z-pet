@@ -420,6 +420,45 @@ describe("pet-app window layout", () => {
 		).toBe(scaleLabelBeforeResizeEvent);
 	});
 
+	it("ignores stale native resize echoes while entering resize editing", async () => {
+		const root = document.createElement("div");
+		const windowController = createWindowControllerSpy();
+		const restingWindowSize = resolvePetLayoutContract(1, false).windowSize;
+		const editingWindowSize = resolvePetLayoutContract(1, true).windowSize;
+
+		await mountPetApp(root, {
+			appearance: createTestAppearance(),
+			storage: createStorageStub(),
+			windowController,
+		});
+
+		await flushMicrotasks();
+		expect(getLastItem(windowController.syncWindowSizeCalls)).toEqual(
+			restingWindowSize,
+		);
+
+		enterResizeMode(root);
+		await windowController.triggerResize(restingWindowSize);
+
+		expect(Number(root.style.getPropertyValue("--pet-scale"))).toBeCloseTo(
+			1,
+			3,
+		);
+		expect(getLastItem(windowController.syncWindowSizeCalls)).toEqual(
+			editingWindowSize,
+		);
+
+		await flushMicrotasks();
+		await windowController.triggerResize({
+			width: editingWindowSize.width + 120,
+			height: editingWindowSize.height + 120,
+		});
+
+		expect(Number(root.style.getPropertyValue("--pet-scale"))).toBeGreaterThan(
+			1,
+		);
+	});
+
 	it("refreshes pet scale styles when the host display scale factor changes", async () => {
 		const root = document.createElement("div");
 		const windowController = createWindowControllerSpy();

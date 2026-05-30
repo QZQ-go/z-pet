@@ -224,7 +224,7 @@ export function createPetWindowLayoutSyncController({
 						windowController.syncWindowSizeKeepingBottomCenter(nextLayout));
 
 		await resizePromise.catch(() => {});
-		if (wasEditing && !isEditing) {
+		if (isEditing !== wasEditing) {
 			await waitForObservedWindowLayout(nextLayout);
 		}
 		await revealInitialWindow();

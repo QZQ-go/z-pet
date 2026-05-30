@@ -4,6 +4,12 @@
 
 ## Resize / Window Layout
 
+### [桌宠 resize 首帧框线偏小复盘](./2026-05-30-pet-resize-animated-rect-lessons.md)
+
+- 适用场景：点击「调整大小」后首帧框线偏小、移动桌宠或拖动一次 resize 后框线突然恢复、重启后复现时机不稳定。
+- 先读当前事实来源：`docs/architecture/assets/pet-asset-geometry-boundary.done.md`、`docs/architecture/host-shell-windowing.done.md`、`docs/design/resize-bottom-toolbar-design.md`。
+- 当前代码入口：`src/asset-store/pet-visual-frame.ts`、`src/pet-app/visual-geometry.ts`、`src/pet-app/control-surface.ts`、`src/pet-app/window-layout-sync.ts`、`src/runtime/pet-runtime.ts`、`src/styles/motion-keyframes.css`。
+
 ### [桌宠缩放框漂移问题复盘](./2026-04-14-pet-resize-frame-drift-lessons.md)
 
 - 适用场景：resize 时图片相对框线右下漂移、100% 正常但缩小时偏移、subject frame 与 overlay 尺寸合同不一致。

@@ -981,6 +981,37 @@ describe("pet-runtime", () => {
     expect(harness.stage.className).toBe("pet-stage pet--idle");
   });
 
+  it("renders the next image before reporting the mode change", async () => {
+    const harness = createRuntimeHarness();
+    const observedSources: string[] = [];
+    const runtime = createPetRuntime({
+      stage: harness.stage,
+      card: harness.card,
+      image: harness.image,
+      frontFace: harness.frontFace,
+      backFace: harness.backFace,
+      controlSurface: harness.controlSurface,
+      hitTester: harness.hitTester,
+      windowController: harness.windowController,
+      state: harness.state,
+      appearance: createTestAppearance(),
+      onModeChanged() {
+        const visibleImage = harness.card.classList.contains(
+          "pet-card--back-visible",
+        )
+          ? harness.backFace.querySelector<HTMLImageElement>(".pet-image")
+          : harness.frontFace.querySelector<HTMLImageElement>(".pet-image");
+        observedSources.push(visibleImage?.getAttribute("src") ?? "");
+      },
+    });
+
+    runtime.attach();
+    observedSources.length = 0;
+    await runtime.dispatch({ type: "open-context-menu-pose" });
+
+    expect(observedSources).toEqual(["/feedback-phone-call.webp"]);
+  });
+
   it("does not enter unavailable feedback action groups", async () => {
     const harness = createRuntimeHarness();
     const runtime = createPetRuntime({

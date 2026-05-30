@@ -264,7 +264,6 @@ export function createPetRuntime({
     }
     renderedAppliedAction = plan.appliedAction;
     motionLifecycle.syncAppliedAction(renderedAppliedAction);
-    onModeChanged?.(state.mode);
     renderer.render({
       mode: state.mode,
       visualSlot: plan.visualSlot,
@@ -272,6 +271,7 @@ export function createPetRuntime({
       from: plan.from,
       appliedAction: renderedAppliedAction,
     });
+    onModeChanged?.(state.mode);
   }
 
   function createSchedulerRestTargetCandidates(

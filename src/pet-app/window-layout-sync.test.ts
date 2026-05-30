@@ -121,6 +121,70 @@ describe("pet window layout sync", () => {
 		expect(windowController.syncWindowSizeKeepingCenter).not.toHaveBeenCalled();
 	});
 
+	it("waits for the observed window size before completing resize edit entry", async () => {
+		const runtimeLayout = resolvePetLayoutContract(1, false).windowSize;
+		const editingLayout = resolvePetLayoutContract(1, true).windowSize;
+		let observedWindowSize: LogicalSizeValue = runtimeLayout;
+		let resolved = false;
+		let getWindowOuterSizeCalls = 0;
+		const windowController = {
+			loadSavedWindowOuterPosition: vi.fn(async () => null),
+			syncWindowSizeKeepingPoint: vi.fn(async () => {}),
+			syncWindowSizeKeepingCenter: vi.fn(async () => {}),
+			syncWindowSizeKeepingBottomCenter: vi.fn(async () => {}),
+			getWindowOuterSize: vi.fn(async () => {
+				getWindowOuterSizeCalls += 1;
+				return observedWindowSize;
+			}),
+		} satisfies Pick<
+			PetWindowController,
+			| "loadSavedWindowOuterPosition"
+			| "syncWindowSizeKeepingPoint"
+			| "syncWindowSizeKeepingCenter"
+			| "syncWindowSizeKeepingBottomCenter"
+			| "getWindowOuterSize"
+		>;
+		const layoutSync = createPetWindowLayoutSyncController({
+			windowController: windowController as unknown as PetWindowController,
+		});
+
+		await Promise.resolve();
+		await Promise.resolve();
+		await Promise.resolve();
+		layoutSync.setLastAppliedWindowLayout(runtimeLayout);
+		const syncPromise = layoutSync
+			.syncWindowLayout({
+				petScale: 1,
+				previousPetScale: 1,
+				isEditing: true,
+				wasEditing: false,
+				activeResizeCorner: null,
+			})
+			.then(() => {
+				resolved = true;
+			});
+
+		for (let index = 0; index < 4; index += 1) {
+			await Promise.resolve();
+		}
+		expect(getWindowOuterSizeCalls).toBeGreaterThan(0);
+		expect(resolved).toBe(false);
+
+		observedWindowSize = editingLayout;
+		await vi.advanceTimersByTimeAsync(40);
+		expect(windowController.syncWindowSizeKeepingPoint).toHaveBeenCalledWith(
+			editingLayout,
+			{
+				current: { x: 72, y: 72 },
+				next: { x: 72, y: 72 },
+			},
+		);
+		expect(getWindowOuterSizeCalls).toBeGreaterThan(1);
+		await syncPromise;
+
+		expect(resolved).toBe(true);
+	});
+
 	it("keeps the subject frame anchored when exiting resize editing", async () => {
 		const editingLayout = resolvePetLayoutContract(1, true).windowSize;
 		const runtimeLayout = resolvePetLayoutContract(1, false).windowSize;
