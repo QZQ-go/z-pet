@@ -310,6 +310,7 @@ function getAiConfigurationGroupKey(
 
 function groupAiConfigurations(
 	configurations: AiSettingsConfiguration[],
+	activeConfigurationId: string | null,
 ): AiConfigurationCardGroup[] {
 	const groups: AiConfigurationCardGroup[] = [];
 
@@ -332,6 +333,23 @@ function groupAiConfigurations(
 			configurations: [configuration],
 		});
 	});
+
+	if (activeConfigurationId) {
+		groups.sort((left, right) => {
+			const leftIsActive = left.configurations.some(
+				(configuration) => configuration.id === activeConfigurationId,
+			);
+			const rightIsActive = right.configurations.some(
+				(configuration) => configuration.id === activeConfigurationId,
+			);
+
+			if (leftIsActive === rightIsActive) {
+				return 0;
+			}
+
+			return leftIsActive ? -1 : 1;
+		});
+	}
 
 	return groups;
 }
@@ -1467,7 +1485,6 @@ function renderAiSettingsFormDialog({
 }
 
 export function renderAiSettingsPanel({
-	activeAiSettings,
 	aiSettings,
 	aiSettingsFormMode,
 	aiSettingsFormStage,
@@ -1482,7 +1499,6 @@ export function renderAiSettingsPanel({
 	isTestingAiConnection,
 	isDiscoveringAiModels,
 }: {
-	activeAiSettings: AiSettingsSnapshot;
 	aiSettings: ConsoleAiSettingsFormDraft;
 	aiSettingsFormMode: ConsoleAiSettingsFormMode;
 	aiSettingsFormStage: ConsoleAiSettingsFormStage;
@@ -1497,31 +1513,9 @@ export function renderAiSettingsPanel({
 	isTestingAiConnection: boolean;
 	isDiscoveringAiModels: boolean;
 }): string {
-	const activeProvider = listAiProviders().find(
-		(candidate) => candidate.id === activeAiSettings.providerId,
-	);
-	const activeConfiguration = aiConfigurations.find(
-		(configuration) => configuration.id === activeConfigurationId,
-	);
-	const activeConfigurationName = activeConfiguration
-		? getAiServiceName(
-				activeConfiguration.providerId,
-				activeConfiguration.servicePresetId,
-				activeConfiguration.serviceName,
-			)
-		: getAiProviderDisplayName(activeAiSettings.providerId);
-	const credentialStatus = aiCredentialStore.getCredentialStatus(
-		activeAiSettings.credentialRef ?? activeAiSettings.providerId,
-		activeAiSettings.providerId,
-	).status;
-	const credentialLabel =
-		credentialStatus === "configured" ? "已保存本机 key" : "缺少本机 key";
-	const activeRoute = getAiSettingsModelRoute(activeAiSettings);
-	const activeBaseURLCopy =
-		redactAiConnectionBaseURL(activeAiSettings.baseURL) ?? "默认 API 地址";
 	const configurationCards =
 		aiConfigurations.length > 0
-			? groupAiConfigurations(aiConfigurations)
+			? groupAiConfigurations(aiConfigurations, activeConfigurationId)
 					.map((group) =>
 						renderAiConfigurationCard({
 							group,
@@ -1549,48 +1543,6 @@ export function renderAiSettingsPanel({
 				<div class="pet-console-toolbar">
 					<button class="pet-console-button pet-console-button--primary" type="button" data-ai-settings-form-open="create">新建连接</button>
 				</div>
-			</div>
-			<div class="pet-ai-active-summary" data-ai-settings-summary>
-				<div>
-					<p class="pet-console-section__eyebrow">Default Connection</p>
-					<h3>${escapeHtml(activeConfigurationName)}</h3>
-					<p>${escapeHtml(activeProvider?.displayName ?? activeAiSettings.providerId)} / ${escapeHtml(activeAiSettings.modelId)}</p>
-				</div>
-				<div class="pet-ai-active-summary__grid">
-					<div>
-						<span>服务商</span>
-						<strong>${escapeHtml(activeProvider?.displayName ?? activeAiSettings.providerId)}</strong>
-					</div>
-					<div>
-						<span>默认模型</span>
-						<strong>${escapeHtml(activeAiSettings.modelId)}</strong>
-					</div>
-					<div>
-						<span>桌宠反馈</span>
-						<strong>${escapeHtml(formatAiBasicEmotionFeedbackCapability())}</strong>
-					</div>
-					<div>
-						<span>API 地址</span>
-						<strong>${escapeHtml(activeBaseURLCopy)}</strong>
-					</div>
-					<div>
-						<span>API Key</span>
-						<strong data-ai-credential-status>${credentialLabel}</strong>
-					</div>
-				</div>
-				<details class="pet-ai-diagnostic-details pet-ai-diagnostic-details--active">
-					<summary>诊断详情</summary>
-					<div class="pet-console-summary-grid">
-						<div class="pet-console-summary-row" data-console-summary-row>
-							<span>兼容模式</span>
-							<strong>${escapeHtml(formatAiApiFormatLabel(activeRoute.apiFormat))}</strong>
-						</div>
-						<div class="pet-console-summary-row" data-console-summary-row>
-							<span>Endpoint</span>
-							<strong>${escapeHtml(formatAiConnectionEndpointPath(activeRoute.endpointKind))}</strong>
-						</div>
-					</div>
-				</details>
 			</div>
 			<div class="pet-ai-config-list" data-ai-configuration-list>
 				${configurationCards}

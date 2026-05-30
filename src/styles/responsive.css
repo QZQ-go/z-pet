@@ -31,7 +31,6 @@
   .pet-console-slider-grid,
   .pet-console-slider-grid[data-ai-settings-form],
   .pet-console-traits-detail,
-  .pet-ai-active-summary,
   .pet-console-metrics,
   .pet-console-asset-grid,
   .pet-ai-config-card,
@@ -83,10 +82,6 @@
 
   .pet-console-traits-preview__stage {
     min-height: 300px;
-  }
-
-  .pet-ai-active-summary__grid {
-    grid-template-columns: 1fr;
   }
 
   .pet-ai-config-card__actions {

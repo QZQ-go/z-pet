@@ -176,8 +176,8 @@ describe("ai-settings-panel", () => {
 
 		expect(root.querySelector('[data-console-panel="ai"]')).not.toBeNull();
 		expect(
-			root.querySelector("[data-ai-credential-status]")?.textContent,
-		).toContain("已保存本机 key");
+			root.querySelector("[data-ai-settings-summary]"),
+		).toBeNull();
 
 		expect(root.querySelector("[data-ai-settings-dialog]")).toBeNull();
 		openAiProviderSelection(root);
@@ -254,13 +254,20 @@ describe("ai-settings-panel", () => {
 			baseURL: "https://api.anthropic.com/v1",
 		});
 		expect(
-			root.querySelector("[data-ai-credential-status]")?.textContent,
-		).toContain("已保存本机 key");
+			root.querySelector("[data-ai-configuration-card]")?.textContent,
+		).toContain("Key 已保存");
 		expect(root.querySelectorAll("[data-ai-configuration-card]")).toHaveLength(
 			2,
 		);
+		const configurationCards = Array.from(
+			root.querySelectorAll<HTMLElement>("[data-ai-configuration-card]"),
+		);
 		expect(
-			root.querySelector("[data-ai-configuration-card]")?.textContent,
+			configurationCards[0]?.textContent,
+		).toContain("Anthropic");
+		expect(configurationCards[0]?.dataset.aiConfigurationActive).toBe("true");
+		expect(
+			configurationCards[1]?.textContent,
 		).toContain("OpenAI-compatible endpoint");
 		expect(root.textContent).toContain("claude-sonnet-4-5");
 	});
@@ -994,7 +1001,7 @@ describe("ai-settings-panel", () => {
 			root.querySelector("[data-ai-settings-advanced-section]")?.textContent,
 		).toContain("切换后会按该兼容模式更新模型推荐和连接诊断。");
 		expect(
-			root.querySelector("[data-ai-settings-summary]")?.textContent,
+			root.querySelector("[data-ai-configuration-card]")?.textContent,
 		).toContain("基础表情反馈可用");
 		expect(root.textContent).not.toContain("结构化动作建议");
 	});
@@ -1196,8 +1203,8 @@ describe("ai-settings-panel", () => {
 		});
 		expect(root.querySelector("[data-ai-settings-dialog]")).toBeNull();
 		expect(
-			root.querySelector("[data-ai-credential-status]")?.textContent,
-		).toContain("已保存本机 key");
+			root.querySelector("[data-ai-configuration-card]")?.textContent,
+		).toContain("Key 已保存");
 		expect(root.querySelectorAll("[data-ai-configuration-card]")).toHaveLength(
 			1,
 		);
@@ -1806,12 +1813,15 @@ describe("ai-settings-panel", () => {
 			baseURL: "https://api.anthropic.com/v1",
 		});
 		expect(root.querySelector("[data-ai-settings-dialog]")).toBeNull();
-			expect(root.querySelector("[data-ai-settings-summary]")?.textContent).toContain(
-				"Anthropic / claude-sonnet-4-5",
-			);
+		expect(root.querySelector("[data-ai-settings-summary]")).toBeNull();
 		expect(
 			findConfigurationCard()?.dataset.aiConfigurationActive,
 		).toBe("true");
+		expect(
+			root.querySelector("[data-ai-configuration-card]")?.getAttribute(
+				"data-ai-configuration-card",
+			),
+		).toBe(anthropicConfig.id);
 		const deactivateAction = findConfigurationAction(
 			"data-ai-configuration-deactivate",
 		);

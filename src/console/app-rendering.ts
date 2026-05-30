@@ -232,7 +232,6 @@ export function renderConsoleMarkup({
 					? renderPetTraitsPanel({ dividerPercent, traitsDraft })
 					: activeSection === "ai"
 						? renderAiSettingsPanel({
-								activeAiSettings: aiSettings,
 								aiSettings: aiSettingsFormDraft,
 								aiSettingsFormMode,
 								aiSettingsFormStage,

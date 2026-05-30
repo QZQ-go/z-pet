@@ -367,19 +367,6 @@
   grid-template-columns: minmax(0, 1fr);
 }
 
-.pet-ai-active-summary {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(320px, 0.9fr);
-  gap: 18px;
-  align-items: start;
-  padding: 20px 22px;
-  border: 1px solid var(--pet-console-border);
-  border-radius: 18px;
-  background: var(--pet-console-surface);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
-}
-
-.pet-ai-active-summary h3,
 .pet-ai-config-card h3,
 .pet-ai-config-dialog h3,
 .pet-ai-config-form-section h4 {
@@ -391,35 +378,6 @@
   font-weight: 600;
 }
 
-.pet-ai-active-summary h3 {
-  margin-top: 6px;
-  font-size: 24px;
-}
-
-.pet-ai-active-summary p:not(.pet-console-section__eyebrow) {
-  margin: 8px 0 0;
-  color: var(--pet-console-muted);
-  font-family: var(--pet-console-font-body);
-  font-size: 13px;
-  line-height: 1.5;
-}
-
-.pet-ai-active-summary__grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 10px;
-}
-
-.pet-ai-active-summary__grid div {
-  display: grid;
-  gap: 6px;
-  min-width: 0;
-  padding: 12px;
-  border-radius: 12px;
-  background: var(--pet-console-surface-soft);
-}
-
-.pet-ai-active-summary__grid span,
 .pet-ai-config-form-row__control small,
 .pet-ai-config-model-box__header span,
 .pet-ai-config-mini-field span,
@@ -428,20 +386,6 @@
   font-family: var(--pet-console-font-body);
   font-size: 12px;
   line-height: 1.45;
-}
-
-.pet-ai-active-summary__grid strong {
-  min-width: 0;
-  overflow-wrap: anywhere;
-  color: var(--pet-console-text);
-  font-family: var(--pet-console-font-display);
-  font-size: 13px;
-  line-height: 1.35;
-  font-weight: 600;
-}
-
-.pet-ai-active-summary > .pet-ai-diagnostic-details {
-  grid-column: 1 / -1;
 }
 
 .pet-ai-diagnostic-details {
@@ -2161,7 +2105,6 @@
 }
 
 @media (max-width: 960px) {
-  .pet-ai-active-summary,
   .pet-ai-config-card {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -2172,7 +2115,6 @@
 }
 
 @media (max-width: 760px) {
-  .pet-ai-active-summary__grid,
   .pet-ai-service-preset-grid,
   .pet-ai-config-model-grid {
     grid-template-columns: minmax(0, 1fr);
