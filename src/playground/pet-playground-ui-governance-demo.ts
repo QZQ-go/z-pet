@@ -334,16 +334,65 @@ function renderPrimitivePreview(): string {
 	`;
 }
 
+function renderConsoleSurfacePreview(): string {
+	return `
+		<div class="pet-playground-ui-governance__console-preview" data-ui-governance-console-surface-preview>
+			<article class="pet-action-editor-action-card" data-ui-governance-action-card-sample>
+				<div class="pet-action-editor-action-card__header">
+					<div class="pet-action-editor-action-card__copy">
+						<h3>休息动作组</h3>
+						<p class="pet-action-editor-action-card__description">动作编辑卡片继续保留预览和字段布局，只把 card、tag 与菜单外壳接入共享 primitive。</p>
+					</div>
+					<div class="pet-action-editor-action-card__meta-stack">
+						<div class="pet-action-editor-action-card__menu-row">
+							<div class="pet-action-editor-action-card__tag-row" aria-label="动作组标签样本">
+								<span data-action-editor-state-tag="rest">REST</span>
+								<span data-action-editor-trigger-tag="pet-click.head">点击头部</span>
+								<strong>已绑定</strong>
+							</div>
+							<div class="pet-action-editor-action-card__menu-wrap">
+								<button class="pet-console-button pet-action-editor-action-card__menu-trigger" type="button" aria-label="更多操作">...</button>
+								<div class="pet-action-editor-action-card__menu" role="menu">
+									<button class="pet-context-menu__action" type="button" role="menuitem">删除动作组</button>
+								</div>
+							</div>
+						</div>
+						<p class="pet-action-editor-action-card__summary-meta">rest · 8s · loop</p>
+					</div>
+				</div>
+			</article>
+			<article class="pet-console-asset-card" data-ui-governance-gallery-card-sample>
+				<div class="pet-console-asset-card__preview-wrap">
+					<p class="pet-console-asset-card__preview-label">Preview</p>
+					<div class="pet-playground-ui-governance__asset-placeholder" aria-hidden="true"></div>
+				</div>
+				<div class="pet-console-asset-card__body">
+					<div class="pet-console-asset-card__copy">
+						<div class="pet-console-asset-card__copy-head">
+							<h3>图库素材</h3>
+							<strong>USER</strong>
+						</div>
+						<p>素材卡片复用 shared card 与 tag，图片比例、网格密度和锁定提示仍归图库子表面。</p>
+					</div>
+					<div class="pet-console-asset-card__actions">
+						<button class="pet-console-button pet-console-button--ghost" type="button">查看详情</button>
+					</div>
+				</div>
+			</article>
+		</div>
+	`;
+}
+
 export const petPlaygroundUiGovernanceDemo: PetPlaygroundDemoDefinition = {
 	id: 'ui-governance',
 	label: 'UI 治理',
-	description: 'Wave 2B 共享 token、app shell、primitive、表面清单和后续治理审阅入口。',
+	description: 'Wave 3 共享 token、app shell、primitive、控制台子表面组合和后续治理审阅入口。',
 	render: () => `
 		<section class="pet-playground-demo pet-playground-ui-governance" data-ui-governance-demo-root>
 			<header class="pet-playground-ui-governance__hero">
-				<p class="pet-playground-demo__eyebrow">UI Governance · Wave 2B</p>
+				<p class="pet-playground-demo__eyebrow">UI Governance · Wave 3</p>
 				<h2 class="pet-playground-demo__title">共享 token、app shell 与 primitive</h2>
-				<p class="pet-playground-demo__copy">颜色、字体、半径、阴影、motion、设置表面窗口骨架和基础控件先有同一个事实源，再继续迁移控制台子表面。</p>
+				<p class="pet-playground-demo__copy">颜色、字体、半径、阴影、motion、设置表面窗口骨架和基础控件先有同一个事实源；控制台子表面开始复用 card、menu 和 tag 基线。</p>
 			</header>
 
 			<section class="pet-playground-ui-governance__section" aria-labelledby="ui-governance-token-title">
@@ -404,6 +453,17 @@ export const petPlaygroundUiGovernanceDemo: PetPlaygroundDemoDefinition = {
 					<span class="pet-playground-ui-governance__badge">ui-primitives.css</span>
 				</div>
 				${renderPrimitivePreview()}
+			</section>
+
+			<section class="pet-playground-ui-governance__section" aria-labelledby="ui-governance-console-surface-title">
+				<div class="pet-playground-ui-governance__section-header">
+					<div>
+						<p class="pet-playground-ui-governance__kicker">Wave 3</p>
+						<h3 id="ui-governance-console-surface-title">控制台子表面组合</h3>
+					</div>
+					<span class="pet-playground-ui-governance__badge">card · menu · tag</span>
+				</div>
+				${renderConsoleSurfacePreview()}
 			</section>
 
 			<section class="pet-playground-ui-governance__section" aria-labelledby="ui-governance-inventory-title">

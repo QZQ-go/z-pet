@@ -327,6 +327,84 @@
   background: color-mix(in srgb, var(--pet-console-surface, var(--pet-ui-surface)) 72%, transparent);
 }
 
+.pet-ui-surface-card,
+.pet-console-asset-card,
+.pet-action-editor-action-card {
+  display: grid;
+  gap: var(--pet-ui-card-gap, 14px);
+  padding: var(--pet-ui-card-padding, 18px);
+  border: 1px solid var(--pet-console-border, var(--pet-ui-border));
+  border-radius: var(--pet-ui-card-radius, var(--pet-ui-radius-panel));
+  background: var(--pet-console-surface, var(--pet-ui-surface));
+  box-shadow: var(--pet-ui-card-shadow, 0 1px 2px rgba(0, 0, 0, 0.04));
+}
+
+.pet-ui-menu-trigger,
+.pet-action-editor-action-card__menu-trigger,
+.pet-gallery-card__menu-trigger {
+  width: var(--pet-ui-menu-trigger-size, 30px);
+  min-width: var(--pet-ui-menu-trigger-size, 30px);
+  min-height: var(--pet-ui-menu-trigger-size, 30px);
+  padding: 0;
+  border-color: var(--pet-context-menu-border, var(--pet-ui-border));
+  background: color-mix(in srgb, var(--pet-context-menu-fill, var(--pet-ui-surface)) 92%, transparent);
+  color: var(--pet-console-text, var(--pet-ui-text));
+  backdrop-filter: blur(14px) saturate(130%);
+  -webkit-backdrop-filter: blur(14px) saturate(130%);
+}
+
+.pet-ui-menu,
+.pet-action-editor-action-card__menu,
+.pet-gallery-card__menu {
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  min-width: 132px;
+  padding: 4px;
+  gap: 0;
+  border: 1px solid var(--pet-context-menu-border, var(--pet-ui-border));
+  border-radius: 12px;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.9), rgba(255, 255, 255, 0.72)),
+    var(--pet-context-menu-fill, var(--pet-ui-surface));
+  box-shadow: var(--pet-context-menu-shadow, var(--pet-ui-shadow-card));
+  backdrop-filter: blur(16px) saturate(135%);
+  -webkit-backdrop-filter: blur(16px) saturate(135%);
+}
+
+.pet-ui-menu[hidden],
+.pet-action-editor-action-card__menu[hidden],
+.pet-gallery-card__menu[hidden] {
+  display: none;
+}
+
+.pet-ui-tag,
+.pet-action-editor-action-card__tag-row [data-action-editor-state-tag],
+.pet-action-editor-action-card__tag-row [data-action-editor-trigger-tag],
+.pet-action-editor-action-card__tag-row strong,
+.pet-action-editor-action-card__toolbar strong,
+.pet-console-asset-card__copy strong {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 3px 8px;
+  border-radius: var(--pet-ui-radius-pill);
+  background: var(--pet-ui-tag-bg, var(--pet-console-surface-strong, var(--pet-ui-surface-strong)));
+  color: var(--pet-ui-tag-color, var(--pet-console-subtle, var(--pet-ui-text-subtle)));
+  font-family: var(--pet-console-font-display, var(--pet-ui-font-display));
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: var(--pet-ui-tag-letter-spacing, 0.16em);
+  text-transform: var(--pet-ui-tag-text-transform, uppercase);
+}
+
+.pet-action-editor-action-card__tag-row [data-action-editor-trigger-tag] {
+  --pet-ui-tag-bg: color-mix(in srgb, var(--pet-console-accent, var(--pet-ui-accent)) 12%, var(--pet-console-surface-strong, var(--pet-ui-surface-strong)));
+  --pet-ui-tag-color: var(--pet-console-text, var(--pet-ui-text));
+  --pet-ui-tag-letter-spacing: 0;
+  --pet-ui-tag-text-transform: none;
+}
+
 .pet-ui-toast-region,
 .pet-console-toast-region {
   position: absolute;

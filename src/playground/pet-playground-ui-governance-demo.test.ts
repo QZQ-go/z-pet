@@ -19,7 +19,7 @@ describe('pet-playground-ui-governance-demo', () => {
 		const demo = getPetPlaygroundDemoById('ui-governance');
 
 		expect(demo?.label).toBe('UI 治理');
-		expect(demo?.description).toContain('Wave 2B');
+		expect(demo?.description).toContain('Wave 3');
 	});
 
 	it('renders the Wave 1 shared token review samples', () => {
@@ -65,6 +65,22 @@ describe('pet-playground-ui-governance-demo', () => {
 		expect(root.querySelector('[data-ui-governance-empty-sample]')).not.toBeNull();
 		expect(root.querySelector('[data-ui-governance-toast-sample]')).not.toBeNull();
 		expect(root.querySelector('[data-ui-governance-dialog-sample]')).not.toBeNull();
+
+		cleanup();
+	});
+
+	it('renders the Wave 3 console sub-surface review samples', () => {
+		const { root, cleanup } = mountDemo();
+
+		expect(root.textContent).toContain('控制台子表面组合');
+		expect(root.textContent).toContain('card · menu · tag');
+		expect(root.textContent).toContain('休息动作组');
+		expect(root.textContent).toContain('图库素材');
+		expect(root.querySelector('[data-ui-governance-console-surface-preview]')).not.toBeNull();
+		expect(root.querySelector('[data-ui-governance-action-card-sample]')).not.toBeNull();
+		expect(root.querySelector('[data-ui-governance-gallery-card-sample]')).not.toBeNull();
+		expect(root.querySelector('.pet-action-editor-action-card__menu')).not.toBeNull();
+		expect(root.querySelector('[data-action-editor-trigger-tag="pet-click.head"]')).not.toBeNull();
 
 		cleanup();
 	});
