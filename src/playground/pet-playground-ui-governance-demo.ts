@@ -276,16 +276,74 @@ function renderShellPreview(): string {
 	`;
 }
 
+function renderPrimitivePreview(): string {
+	return `
+		<div class="pet-playground-ui-governance__primitive-preview" data-ui-governance-primitive-preview>
+			<div class="pet-playground-ui-governance__primitive-card">
+				<h4>Buttons</h4>
+				<div class="pet-playground-ui-governance__primitive-row" data-ui-governance-button-states>
+					<button class="pet-ui-button pet-ui-button--primary" type="button">保存</button>
+					<button class="pet-ui-button pet-ui-button--ghost" type="button">取消</button>
+					<button class="pet-ui-button pet-ui-button--danger" type="button">删除</button>
+					<button class="pet-ui-button" type="button" disabled>禁用</button>
+				</div>
+			</div>
+			<div class="pet-playground-ui-governance__primitive-card">
+				<h4>Inputs</h4>
+				<label class="pet-ui-field" data-ui-governance-field-sample>
+					<div class="pet-ui-field__header">
+						<span class="pet-ui-field__title">连接名称</span>
+						<output>LOCAL</output>
+					</div>
+					<input class="pet-ui-text-input" value="小智默认连接" />
+					<span class="pet-ui-field__hint">表单字段、选择器和 textarea 共享边框、半径和 focus。</span>
+				</label>
+			</div>
+			<div class="pet-playground-ui-governance__primitive-card">
+				<h4>Empty / Toast</h4>
+				<div class="pet-ui-empty" data-ui-governance-empty-sample>
+					<strong>还没有连接</strong>
+					<p>空状态保留低噪音说明，不扩展成大卡片。</p>
+				</div>
+				<div class="pet-console-toast" data-tone="success" data-ui-governance-toast-sample>
+					<div class="pet-console-toast__copy">
+						<p class="pet-console-toast__eyebrow">Saved</p>
+						<p class="pet-console-toast__title">设置已保存</p>
+						<p class="pet-console-toast__message">toast 使用同一层 surface、blur 和状态色。</p>
+					</div>
+					<button class="pet-console-toast__dismiss" type="button">关闭</button>
+				</div>
+			</div>
+			<div class="pet-playground-ui-governance__primitive-card">
+				<h4>Dialog</h4>
+				<div class="pet-playground-ui-governance__dialog-sample" data-ui-governance-dialog-sample>
+					<div class="pet-ui-dialog">
+						<div class="pet-ui-dialog__copy">
+							<p class="pet-ui-dialog__eyebrow">Confirm</p>
+							<h5>删除这段对话？</h5>
+							<p>弹窗 panel、按钮和输入状态进入共享 primitive，真实页面仍决定文案与业务行为。</p>
+						</div>
+						<div class="pet-ui-dialog__actions">
+							<button class="pet-ui-button pet-ui-button--ghost" type="button">取消</button>
+							<button class="pet-ui-button pet-ui-button--danger" type="button">删除</button>
+						</div>
+					</div>
+				</div>
+			</div>
+		</div>
+	`;
+}
+
 export const petPlaygroundUiGovernanceDemo: PetPlaygroundDemoDefinition = {
 	id: 'ui-governance',
 	label: 'UI 治理',
-	description: 'Wave 2A 共享 token、app shell、表面清单和后续 primitive 审阅入口。',
+	description: 'Wave 2B 共享 token、app shell、primitive、表面清单和后续治理审阅入口。',
 	render: () => `
 		<section class="pet-playground-demo pet-playground-ui-governance" data-ui-governance-demo-root>
 			<header class="pet-playground-ui-governance__hero">
-				<p class="pet-playground-demo__eyebrow">UI Governance · Wave 2A</p>
-				<h2 class="pet-playground-demo__title">共享 token 与 app shell</h2>
-				<p class="pet-playground-demo__copy">颜色、字体、半径、阴影、motion 和设置表面窗口骨架先有同一个事实源，再继续推进 primitive。</p>
+				<p class="pet-playground-demo__eyebrow">UI Governance · Wave 2B</p>
+				<h2 class="pet-playground-demo__title">共享 token、app shell 与 primitive</h2>
+				<p class="pet-playground-demo__copy">颜色、字体、半径、阴影、motion、设置表面窗口骨架和基础控件先有同一个事实源，再继续迁移控制台子表面。</p>
 			</header>
 
 			<section class="pet-playground-ui-governance__section" aria-labelledby="ui-governance-token-title">
@@ -335,6 +393,17 @@ export const petPlaygroundUiGovernanceDemo: PetPlaygroundDemoDefinition = {
 					<span class="pet-playground-ui-governance__badge">app-shell.css</span>
 				</div>
 				${renderShellPreview()}
+			</section>
+
+			<section class="pet-playground-ui-governance__section" aria-labelledby="ui-governance-primitive-title">
+				<div class="pet-playground-ui-governance__section-header">
+					<div>
+						<p class="pet-playground-ui-governance__kicker">Wave 2B</p>
+						<h3 id="ui-governance-primitive-title">共享 primitive</h3>
+					</div>
+					<span class="pet-playground-ui-governance__badge">ui-primitives.css</span>
+				</div>
+				${renderPrimitivePreview()}
 			</section>
 
 			<section class="pet-playground-ui-governance__section" aria-labelledby="ui-governance-inventory-title">

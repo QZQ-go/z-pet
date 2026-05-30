@@ -247,6 +247,16 @@ showcase 中的样本应尽量是静态、可预测、无真实业务副作用�
 
 ## 执行记录
 
+### Wave 2B UI Primitive Baseline
+
+- 新增 `src/styles/ui-primitives.css`，承接设置表面基础 primitive：button / ghost / primary / danger、field、text input / textarea / select、modal scrim、dialog panel、empty state 和 toast stack。
+- `src/styles.css` 的共享层入口顺序更新为 `base.css` -> `tokens.css` -> `app-shell.css` -> `ui-primitives.css` -> view CSS -> `responsive.css` / `motion-keyframes.css`，让 primitive 在页面样式之前提供基础规格。
+- 控制台旧 class 先以兼容 alias 方式接入共享 primitive：`pet-console-button`、`pet-console-field`、`pet-console-text-input` / `textarea` / `select`、`pet-console-toast`、套组删除 modal 和 AI 空状态不再各自在 view CSS 中重复定义基础视觉。
+- 聊天窗口 rename / delete dialog 的 modal、dialog panel、input 和 button 基础规则已接入共享 primitive；消息区、composer、history row 和聊天专属 bubble 仍留在 `chat.css`。
+- `?view=playground&demo=ui-governance` 已补充 Wave 2B primitive 静态样本，覆盖 button normal / primary / ghost / danger / disabled、field、empty、toast 和 dialog。
+- `src/styles.test.ts` 增加 `ui-primitives.css` 文件级契约、入口顺序检查和防重复回流检查；`src/playground/pet-playground-ui-governance-demo.test.ts` 覆盖 Wave 2B showcase 样本。
+- 本波仍保留 `--pet-console-*` 作为页面兼容 alias；Wave 3 迁移控制台子表面时应继续减少没有页面专属含义的旧命名。
+
 ### Wave 2A App Shell Baseline
 
 - 新增 `src/styles/app-shell.css`，承接长期设置表面的基础窗口骨架：控制台 shell、sidebar、main scroll region、console markup / toast host，以及聊天窗口 shell、history sidebar 和 workspace grid。

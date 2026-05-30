@@ -262,7 +262,7 @@
 
 .pet-playground-ui-governance__token-grid {
 	display: grid;
-	grid-template-columns: repeat(4, minmax(0, 1fr));
+	grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
 	gap: 10px;
 }
 
@@ -312,7 +312,7 @@
 
 .pet-playground-ui-governance__type-grid {
 	display: grid;
-	grid-template-columns: repeat(3, minmax(0, 1fr));
+	grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
 	gap: 10px;
 }
 
@@ -326,7 +326,7 @@
 
 .pet-playground-ui-governance__spec-strip {
 	display: grid;
-	grid-template-columns: repeat(4, minmax(0, 1fr));
+	grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
 	gap: 10px;
 }
 
@@ -477,6 +477,70 @@
 	border: 1px solid var(--pet-console-border);
 	border-radius: 10px;
 	background: var(--pet-console-surface);
+}
+
+.pet-playground-ui-governance__primitive-preview {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+	gap: 12px;
+	align-items: stretch;
+}
+
+.pet-playground-ui-governance__primitive-card {
+	display: grid;
+	align-content: start;
+	gap: 12px;
+	min-width: 0;
+	padding: 14px;
+	border: 1px solid var(--pet-console-border);
+	border-radius: 12px;
+	background: var(--pet-console-surface);
+}
+
+.pet-playground-ui-governance__primitive-card h4,
+.pet-playground-ui-governance__dialog-sample h5 {
+	margin: 0;
+	color: var(--pet-console-text);
+	font-family: var(--pet-console-font-display);
+	font-weight: 600;
+	line-height: 1.2;
+}
+
+.pet-playground-ui-governance__primitive-card h4 {
+	font-size: 15px;
+}
+
+.pet-playground-ui-governance__primitive-row {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+}
+
+.pet-playground-ui-governance__primitive-card .pet-ui-empty p,
+.pet-playground-ui-governance__dialog-sample p {
+	margin: 0;
+	color: var(--pet-console-muted);
+	font-size: 13px;
+	line-height: 1.5;
+}
+
+.pet-playground-ui-governance__primitive-card .pet-ui-empty strong {
+	color: var(--pet-console-text);
+	font-family: var(--pet-console-font-display);
+	font-size: 15px;
+	line-height: 1.25;
+}
+
+.pet-playground-ui-governance__dialog-sample {
+	padding: 14px;
+	border: 1px solid var(--pet-console-border);
+	border-radius: 14px;
+	background: rgba(29, 29, 31, 0.08);
+}
+
+.pet-playground-ui-governance__dialog-sample .pet-ui-dialog {
+	width: 100%;
+	box-shadow: 0 16px 38px rgba(0, 0, 0, 0.16);
 }
 
 .pet-playground-ui-governance__table {
