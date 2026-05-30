@@ -471,6 +471,10 @@ function renderChatSurfacePreview(): string {
 					<div class="pet-chat-history__header">
 						<h4 class="pet-chat-history__title">聊天记录</h4>
 					</div>
+					<label class="pet-chat-history__search" data-ui-governance-chat-search-sample>
+						<span>搜索</span>
+						<input value="动作检查" aria-label="搜索聊天记录样本" />
+					</label>
 					<div class="pet-chat-history__list">
 						<div class="pet-chat-history__item">
 							<button class="pet-chat-history__row" type="button" aria-current="page">

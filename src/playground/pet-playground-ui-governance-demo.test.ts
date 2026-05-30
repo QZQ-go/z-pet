@@ -102,6 +102,10 @@ describe('pet-playground-ui-governance-demo', () => {
 		expect(root.textContent).toContain('消息气泡仍是 companion chat 专属样式');
 		expect(root.textContent).toContain('gpt-4.1-mini');
 		expect(root.querySelector('[data-ui-governance-chat-surface-preview]')).not.toBeNull();
+		expect(root.querySelector('[data-ui-governance-chat-search-sample] input')).not.toBeNull();
+		expect(root.querySelector('.pet-chat-sidebar__collapse')).not.toBeNull();
+		expect(root.querySelector('.pet-chat-sidebar__action')).not.toBeNull();
+		expect(root.querySelector('.pet-chat-history__row')).not.toBeNull();
 		expect(root.querySelector('.pet-chat-history__menu')).not.toBeNull();
 		expect(root.querySelector('.pet-chat-composer__route-chip')).not.toBeNull();
 		expect(root.querySelector('.pet-chat-composer__route-menu')).not.toBeNull();

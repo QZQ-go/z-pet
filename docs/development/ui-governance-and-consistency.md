@@ -247,6 +247,14 @@ showcase 中的样本应尽量是静态、可预测、无真实业务副作用�
 
 ## 执行记录
 
+### Wave 4C Chat Sidebar / History Primitive Cleanup
+
+- `src/styles/ui-primitives.css` 继续扩展聊天共享 primitive：`pet-chat-sidebar__collapse` 接入 icon button 基线，`pet-chat-sidebar__action` 接入 sidebar action 基线，`pet-chat-history__row` 接入 sidebar row 基线，`pet-chat-history__search input` 接入 search input 基线，`pet-chat-history__load-more` 接入 button 基线。
+- `src/styles/chat.css` 删除上述控件的基础 border / radius / background / hover / focus / disabled / input 外壳重复定义，只保留聊天 sidebar 折叠动画、图标 / 文案布局、历史当前项蓝条、菜单定位、窄窗口 row 高度和消息 / composer 专属结构。
+- `?view=playground&demo=ui-governance` 的 Wave 4A 聊天审阅样本补充 sidebar collapse、sidebar action、history search input 和 history row，方便和 route chip、route menu、composer 圆形按钮、消息区边界一起人工审阅。
+- `src/styles.test.ts` 增加 sidebar action、sidebar row、search input 和 load more button 的共享 primitive 契约，并防止这些基础外壳重新回流到 `chat.css`；允许 `chat.css` 继续保留窄窗口 row 高度等页面响应式覆盖。
+- 本波仍不迁移聊天 header identity、composer glass surface、borderless textarea、消息时间线、消息气泡、Markdown 内容、代码块深色背景、typing / error 气泡和 route menu 业务布局；这些仍由聊天窗口专属设计边界约束。
+
 ### Wave 3A Console Sub-surface Baseline
 
 - `src/styles/ui-primitives.css` 继续扩展共享 primitive，新增设置表面可复用的 `pet-ui-surface-card`、`pet-ui-menu-trigger`、`pet-ui-menu` 和 `pet-ui-tag` 基线，并用兼容 selector 接入动作编辑卡片、图库素材卡、动作组更多菜单、图库更多菜单和动作编辑 tag。
