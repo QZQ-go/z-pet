@@ -117,7 +117,8 @@ expression-confused
 ## 当前推进状态
 
 - 2026-05-29：已在 `tools/z-pet-tool` 新增 `zpet-hatch prepare` Phase 1 骨架，创建 run folder、`zpet_request.json` 与 `jobs.json`，默认对齐主应用当前 `PetVisualSlot` 列表，并通过 `uv run pytest` 验证工具链测试。
-- 该切片仍只负责 prepare，不执行实际生图、抠图、QA、contact sheet 或 `.zpet` 打包。
+- 2026-05-29：继续推进 Phase 2，`prepare` 会把 slot profile 映射到内置 prompt bundle，写入 `prompts/<slot>.txt` 与 job-level `prompt_path`；新增 `zpet-hatch coverage --run-dir ...` 输出 `qa/slot-coverage.json`，用于检查 required slot、prompt mapping 与 final asset 覆盖。
+- 当前仍不执行实际生图、抠图、contact sheet 或 `.zpet` 打包；默认 profile 中 `rest-looking` 对应的 `休息态-张望` 在当前内置 prompt bundle 中缺失，已由 coverage report 暴露为 `prompt_missing_slots`。
 
 ## 分阶段计划
 
@@ -170,9 +171,13 @@ run/
 
 验收重点：
 
-- 工具知道“全套素材”是什么；
-- 不再只靠中文文件名或人工文件夹检查判断生成是否完成；
-- 历史角色特例脚本可以逐步迁移为 profile 或示例配置。
+- 已完成：默认 `single-image-suite` profile 成为 `zpet_request.json` 中的可追溯事实源；
+- 已完成：支持 `--profile-file` / `--prompt-file` 覆盖，用 JSON profile 显式声明 slot、prompt title、required / optional、state group、active binding 与 gallery candidate；
+- 已完成：`prepare` 复用现有 prompt bundle parser，把匹配到的 prompt 写入 `prompts/<slot>.txt`，并在 profile slots 与 jobs 中记录 `prompt_path`；
+- 已完成：`coverage` 命令生成 `qa/slot-coverage.json`，列出 required slot 覆盖、缺失 prompt、未使用 prompt、每个 slot 的 planned / raw / transparent / final 计数；
+- 待后续：补齐默认 prompt bundle 中 `rest-looking -> 休息态-张望` 的 prompt，或调整默认 profile；
+- 待后续：在实际生成命令中消费 `prompt_path` 和 job 状态，替代旧的扁平中文文件名人工检查；
+- 待后续：历史角色特例脚本逐步迁移为 profile 或示例配置。
 
 ### Phase 3：透明导出、QA 与 Contact Sheet
 
