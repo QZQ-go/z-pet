@@ -247,6 +247,21 @@ showcase 中的样本应尽量是静态、可预测、无真实业务副作用�
 
 ## 执行记录
 
+### Wave 4E Chat History Empty Primitive Cleanup
+
+- `src/styles/ui-primitives.css` 新增 `pet-ui-compact-empty` 基线，并用兼容 selector 接入 `pet-chat-history__empty`，承接紧凑空状态的 padding、dash border、radius、background、text color 和 line-height。
+- `src/styles/chat.css` 删除会话栏空状态的基础外壳重复定义，只保留 history summary / search summary 等聊天列表语义；消息区大号 `pet-chat-empty` 仍作为 companion chat 专属开场，不迁入共享 empty primitive。
+- `?view=playground&demo=ui-governance` 的聊天审阅样本补充会话栏空状态，方便和 history row / menu / search input 一起审阅侧栏密度。
+- `src/styles.test.ts` 增加 compact empty primitive 契约，并防止 `pet-chat-history__empty` 基础外壳回流到 `chat.css`。
+
+### Wave 4D Chat Composer Primitive Cleanup
+
+- `src/styles/ui-primitives.css` 继续扩展聊天共享 primitive：新增 `pet-ui-composer-surface` 和 `pet-ui-borderless-textarea` 基线，并用兼容 selector 接入 `pet-chat-composer__surface` 与 `pet-chat-input`。
+- `src/styles/chat.css` 删除 composer surface 和 borderless textarea 的基础 display / gap / padding / border / radius / background / shadow / blur / textarea size / placeholder / focus 外壳重复定义，只保留 composer 容器、可访问性 label、toolbar、tools、routing、route menu anchor、发送按钮文案隐藏和 disabled 语义。
+- `?view=playground&demo=ui-governance` 的聊天审阅样本继续覆盖 composer surface、textarea、route chip、route menu、附件占位按钮和发送按钮，确保 composer 基础规格能和 sidebar / history / 消息边界一起人工审阅。
+- `src/styles.test.ts` 增加 composer surface 与 borderless textarea 的共享 primitive 契约，并防止这些基础外壳重新回流到 `chat.css`。
+- 本波仍不迁移聊天 header identity、消息时间线、消息气泡、Markdown 内容、代码块深色背景、typing / error 气泡和 route menu 业务布局；这些继续作为聊天窗口专属样式。
+
 ### Wave 4C Chat Sidebar / History Primitive Cleanup
 
 - `src/styles/ui-primitives.css` 继续扩展聊天共享 primitive：`pet-chat-sidebar__collapse` 接入 icon button 基线，`pet-chat-sidebar__action` 接入 sidebar action 基线，`pet-chat-history__row` 接入 sidebar row 基线，`pet-chat-history__search input` 接入 search input 基线，`pet-chat-history__load-more` 接入 button 基线。

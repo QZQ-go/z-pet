@@ -106,9 +106,12 @@ describe('pet-playground-ui-governance-demo', () => {
 		expect(root.querySelector('.pet-chat-sidebar__collapse')).not.toBeNull();
 		expect(root.querySelector('.pet-chat-sidebar__action')).not.toBeNull();
 		expect(root.querySelector('.pet-chat-history__row')).not.toBeNull();
+		expect(root.querySelector('[data-ui-governance-chat-history-empty-sample]')).not.toBeNull();
 		expect(root.querySelector('.pet-chat-history__menu')).not.toBeNull();
 		expect(root.querySelector('.pet-chat-composer__route-chip')).not.toBeNull();
 		expect(root.querySelector('.pet-chat-composer__route-menu')).not.toBeNull();
+		expect(root.querySelector('.pet-chat-composer__surface')).not.toBeNull();
+		expect(root.querySelector('.pet-chat-input')).not.toBeNull();
 		expect(root.querySelector('.pet-chat-send')).not.toBeNull();
 		expect(root.querySelector('.pet-chat-message__bubble')).not.toBeNull();
 

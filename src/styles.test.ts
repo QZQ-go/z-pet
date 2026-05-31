@@ -345,6 +345,29 @@ describe('styles', () => {
 			/border-radius:\s*var\(--pet-ui-search-input-radius,\s*var\(--pet-ui-radius-control\)\);/,
 			/background:\s*var\(--pet-ui-search-input-bg,\s*color-mix\(in srgb,\s*var\(--pet-console-surface,\s*var\(--pet-ui-surface\)\)\s*82%,\s*var\(--pet-console-surface-soft,\s*var\(--pet-ui-surface-soft\)\)\s*18%\)\);/,
 		]);
+		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-compact-empty,\n.pet-chat-history__empty', [
+			/margin:\s*0;/,
+			/padding:\s*var\(--pet-ui-compact-empty-padding,\s*12px\);/,
+			/border:\s*1px\s+dashed\s+var\(--pet-ui-compact-empty-border,\s*var\(--pet-console-border-strong,\s*var\(--pet-ui-border-strong\)\)\);/,
+			/border-radius:\s*var\(--pet-ui-compact-empty-radius,\s*10px\);/,
+			/background:\s*var\(--pet-ui-compact-empty-bg,\s*color-mix\(in srgb,\s*var\(--pet-console-surface,\s*var\(--pet-ui-surface\)\)\s*72%,\s*transparent\)\);/,
+			/line-height:\s*var\(--pet-ui-compact-empty-line-height,\s*1\.4\);/,
+		]);
+		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-composer-surface,\n.pet-chat-composer__surface', [
+			/display:\s*grid;/,
+			/gap:\s*var\(--pet-ui-composer-surface-gap,\s*10px\);/,
+			/padding:\s*var\(--pet-ui-composer-surface-padding,\s*16px\s+16px\s+12px\);/,
+			/border-radius:\s*var\(--pet-ui-composer-surface-radius,\s*24px\);/,
+			/backdrop-filter:\s*blur\(18px\)\s+saturate\(140%\);/,
+		]);
+		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-borderless-textarea,\n.pet-chat-input', [
+			/box-sizing:\s*border-box;/,
+			/min-height:\s*var\(--pet-ui-borderless-textarea-min-height,\s*78px\);/,
+			/max-height:\s*var\(--pet-ui-borderless-textarea-max-height,\s*168px\);/,
+			/border:\s*0;/,
+			/background:\s*transparent;/,
+			/line-height:\s*var\(--pet-ui-borderless-textarea-line-height,\s*1\.45\);/,
+		]);
 		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-route-chip,\n.pet-chat-composer__route-chip', [
 			/display:\s*inline-flex;/,
 			/min-height:\s*var\(--pet-ui-route-chip-min-height,\s*34px\);/,
@@ -448,11 +471,16 @@ describe('styles', () => {
 		expectNoRuleIn(chatStyles, '.pet-chat-sidebar__action:hover:not(:disabled),\n.pet-chat-sidebar__action:focus-visible,\n.pet-chat-sidebar__action[aria-expanded="true"]');
 		expectNoRuleIn(chatStyles, '.pet-chat-history__search input');
 		expectNoRuleIn(chatStyles, '.pet-chat-history__search input:focus,\n.pet-chat-history__search input:focus-visible');
+		expectNoRuleIn(chatStyles, '.pet-chat-history__empty');
 		expect(chatStyles).not.toMatch(/\.pet-chat-history__row\s*{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\);/);
 		expect(chatStyles).not.toMatch(/\.pet-chat-history__row\s*{[^}]*padding:\s*0\s+12px;/);
 		expect(chatStyles).not.toMatch(/\.pet-chat-history__row\s*{[^}]*border-radius:\s*8px;/);
 		expect(chatStyles).not.toMatch(/\.pet-chat-history__row\s*{[^}]*transition:\s*border-color\s+140ms\s+ease/);
 		expectNoRuleIn(chatStyles, '.pet-chat-history__row:hover,\n.pet-chat-history__row:focus-visible');
+		expectNoRuleIn(chatStyles, '.pet-chat-composer__surface');
+		expectNoRuleIn(chatStyles, '.pet-chat-input');
+		expectNoRuleIn(chatStyles, '.pet-chat-input::placeholder');
+		expectNoRuleIn(chatStyles, '.pet-chat-input:focus,\n.pet-chat-input:focus-visible');
 		expectNoRuleIn(chatStyles, '.pet-chat-code-block__copy,\n.pet-chat-message__action');
 		expectNoRuleIn(chatStyles, '.pet-chat-message__branch');
 		expectRuleOmitsFrom(consoleStyles, '.pet-ai-config-card', [
@@ -1210,13 +1238,13 @@ describe('styles', () => {
       /cursor:\s*default;/,
       /opacity:\s*0\.38;/,
     ]);
-    expectRuleContains('.pet-chat-composer__surface', [
+    expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-composer-surface,\n.pet-chat-composer__surface', [
       /display:\s*grid;/,
-      /border-radius:\s*24px;/,
+      /border-radius:\s*var\(--pet-ui-composer-surface-radius,\s*24px\);/,
       /backdrop-filter:\s*blur\(18px\)\s+saturate\(140%\);/,
     ]);
     expectNoRule('.pet-chat-composer__surface:focus-within');
-    expectRuleContains('.pet-chat-input:focus,\n.pet-chat-input:focus-visible', [
+    expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-borderless-textarea:focus,\n.pet-ui-borderless-textarea:focus-visible,\n.pet-chat-input:focus,\n.pet-chat-input:focus-visible', [
       /outline:\s*none;/,
     ]);
     expectRuleContains('.pet-chat-send:focus,\n.pet-chat-send:focus-visible', [

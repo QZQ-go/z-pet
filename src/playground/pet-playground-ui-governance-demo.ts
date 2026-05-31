@@ -485,6 +485,7 @@ function renderChatSurfacePreview(): string {
 								<button class="pet-context-menu__action pet-context-menu__action--danger" type="button" role="menuitem">删除</button>
 							</div>
 						</div>
+						<p class="pet-chat-history__empty" data-ui-governance-chat-history-empty-sample>没有找到匹配的会话。</p>
 					</div>
 				</section>
 			</aside>

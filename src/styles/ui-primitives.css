@@ -317,6 +317,65 @@
   outline: none;
 }
 
+.pet-ui-compact-empty,
+.pet-chat-history__empty {
+  margin: 0;
+  padding: var(--pet-ui-compact-empty-padding, 12px);
+  border: 1px dashed var(--pet-ui-compact-empty-border, var(--pet-console-border-strong, var(--pet-ui-border-strong)));
+  border-radius: var(--pet-ui-compact-empty-radius, 10px);
+  background: var(--pet-ui-compact-empty-bg, color-mix(in srgb, var(--pet-console-surface, var(--pet-ui-surface)) 72%, transparent));
+  color: var(--pet-ui-compact-empty-color, var(--pet-console-subtle, var(--pet-ui-text-subtle)));
+  font-size: var(--pet-ui-compact-empty-font-size, 12px);
+  line-height: var(--pet-ui-compact-empty-line-height, 1.4);
+}
+
+.pet-ui-composer-surface,
+.pet-chat-composer__surface {
+  display: grid;
+  min-width: 0;
+  gap: var(--pet-ui-composer-surface-gap, 10px);
+  padding: var(--pet-ui-composer-surface-padding, 16px 16px 12px);
+  border: 1px solid var(--pet-ui-composer-surface-border, var(--pet-console-border, var(--pet-ui-border)));
+  border-radius: var(--pet-ui-composer-surface-radius, 24px);
+  background: var(--pet-ui-composer-surface-bg, color-mix(in srgb, var(--pet-console-surface, var(--pet-ui-surface)) 94%, transparent));
+  box-shadow: var(--pet-ui-composer-surface-shadow, var(--pet-console-shadow, var(--pet-ui-shadow-soft)));
+  backdrop-filter: blur(18px) saturate(140%);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+  transition:
+    border-color var(--pet-ui-motion-fast),
+    box-shadow var(--pet-ui-motion-fast),
+    background-color var(--pet-ui-motion-fast);
+}
+
+.pet-ui-borderless-textarea,
+.pet-chat-input {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: var(--pet-ui-borderless-textarea-min-height, 78px);
+  max-height: var(--pet-ui-borderless-textarea-max-height, 168px);
+  padding: var(--pet-ui-borderless-textarea-padding, 8px 8px 4px);
+  resize: vertical;
+  border: 0;
+  border-radius: var(--pet-ui-borderless-textarea-radius, var(--pet-ui-radius-card));
+  background: transparent;
+  color: var(--pet-ui-borderless-textarea-color, var(--pet-console-text, var(--pet-ui-text)));
+  font: inherit;
+  font-size: var(--pet-ui-borderless-textarea-font-size, 15px);
+  line-height: var(--pet-ui-borderless-textarea-line-height, 1.45);
+}
+
+.pet-ui-borderless-textarea::placeholder,
+.pet-chat-input::placeholder {
+  color: var(--pet-console-subtle, var(--pet-ui-text-subtle));
+}
+
+.pet-ui-borderless-textarea:focus,
+.pet-ui-borderless-textarea:focus-visible,
+.pet-chat-input:focus,
+.pet-chat-input:focus-visible {
+  outline: none;
+}
+
 .pet-ui-route-chip,
 .pet-chat-composer__route-chip {
   display: inline-flex;
