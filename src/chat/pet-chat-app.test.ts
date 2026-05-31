@@ -95,6 +95,12 @@ describe("pet-chat-app", () => {
 			root.querySelector("[data-chat-messages]")?.getAttribute("role"),
 		).toBe("log");
 		expect(root.querySelectorAll("[data-chat-message]")).toHaveLength(0);
+		expect(root.querySelector(".pet-ui-icon-button.pet-chat-sidebar__collapse")).not.toBeNull();
+		expect(root.querySelector(".pet-ui-sidebar-action.pet-chat-sidebar__action")).not.toBeNull();
+		expect(root.querySelector(".pet-ui-composer-surface.pet-chat-composer__surface")).not.toBeNull();
+		expect(root.querySelector(".pet-ui-borderless-textarea.pet-chat-input")).not.toBeNull();
+		expect(root.querySelector(".pet-ui-route-chip.pet-chat-composer__route-chip")).not.toBeNull();
+		expect(root.querySelector(".pet-ui-icon-button.pet-chat-send")).not.toBeNull();
 		expect(root.textContent).not.toContain("你好呀，我在这里。");
 	});
 

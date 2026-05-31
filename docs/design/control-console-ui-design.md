@@ -36,7 +36,7 @@
 
 ## 使用约定
 
-如果后续继续调整控制面板 UI，应优先回看 `docs/design/DESIGN.md`，再判断实现是否仍然保持当前这版 **Apple-leaning、summary-first、低噪音** 的目标；若出现明显不同的新方向，应继续更新本文，而不是让实现和参考文档再次漂移。
+如果后续继续调整控制面板 UI，应优先回看 `docs/design/DESIGN.md`，再判断实现是否仍然保持当前这版 **Apple-leaning、summary-first、低噪音** 的目标；涉及共享 token、app shell、primitive、adapter 或 playground 审阅入口时，还应同步核对 `docs/design/ui-governance.md`，确认实现仍遵守共享 UI 治理边界。若出现明显不同的新方向，应继续更新本文，而不是让实现和参考文档再次漂移。
 
 当前还应额外保持一条长期规则：控制台是主要的长期设置表面，因此更适合承接可停留、可比较、需要分 section 的配置；如果主窗口出现局部设置面板，它也不应在定位上与控制台竞争“默认设置中心”。
 

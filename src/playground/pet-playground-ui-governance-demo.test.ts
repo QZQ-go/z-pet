@@ -19,7 +19,7 @@ describe('pet-playground-ui-governance-demo', () => {
 		const demo = getPetPlaygroundDemoById('ui-governance');
 
 		expect(demo?.label).toBe('UI 治理');
-		expect(demo?.description).toContain('Wave 4');
+		expect(demo?.description).toContain('Wave 5');
 	});
 
 	it('renders the Wave 1 shared token review samples', () => {
@@ -85,9 +85,31 @@ describe('pet-playground-ui-governance-demo', () => {
 		expect(root.querySelector('[data-ui-governance-suite-card-sample]')).not.toBeNull();
 		expect(root.querySelector('[data-ui-governance-ai-card-sample]')).not.toBeNull();
 		expect(root.querySelector('[data-ui-governance-ai-preset-sample]')).not.toBeNull();
+		expect(root.querySelector('[data-ui-governance-model-select-sample]')).not.toBeNull();
+		expect(root.querySelector('.pet-ui-select-menu__list[role="listbox"]')).not.toBeNull();
+		expect(root.querySelector('.pet-ui-select-menu__list[hidden]')).not.toBeNull();
+		expect(root.querySelector('.pet-ai-config-card select')).toBeNull();
 		expect(root.querySelector('.pet-action-editor-action-card__menu')).not.toBeNull();
 		expect(root.querySelector('.pet-console-suite-menu')).not.toBeNull();
 		expect(root.querySelector('[data-action-editor-trigger-tag="pet-click.head"]')).not.toBeNull();
+
+		cleanup();
+	});
+
+	it('opens the compact model selector downward from its trigger', () => {
+		const { root, cleanup } = mountDemo();
+		const trigger = root.querySelector<HTMLButtonElement>('.pet-ui-select-menu__trigger');
+		const list = root.querySelector<HTMLElement>('.pet-ui-select-menu__list');
+
+		expect(trigger).not.toBeNull();
+		expect(list).not.toBeNull();
+		expect(trigger?.getAttribute('aria-expanded')).toBe('false');
+		expect(list?.hidden).toBe(true);
+
+		trigger?.click();
+
+		expect(trigger?.getAttribute('aria-expanded')).toBe('true');
+		expect(list?.hidden).toBe(false);
 
 		cleanup();
 	});
@@ -102,17 +124,19 @@ describe('pet-playground-ui-governance-demo', () => {
 		expect(root.textContent).toContain('消息气泡仍是 companion chat 专属样式');
 		expect(root.textContent).toContain('gpt-4.1-mini');
 		expect(root.querySelector('[data-ui-governance-chat-surface-preview]')).not.toBeNull();
-		expect(root.querySelector('[data-ui-governance-chat-search-sample] input')).not.toBeNull();
-		expect(root.querySelector('.pet-chat-sidebar__collapse')).not.toBeNull();
-		expect(root.querySelector('.pet-chat-sidebar__action')).not.toBeNull();
-		expect(root.querySelector('.pet-chat-history__row')).not.toBeNull();
-		expect(root.querySelector('[data-ui-governance-chat-history-empty-sample]')).not.toBeNull();
+		expect(root.querySelector('[data-ui-governance-chat-search-sample] .pet-ui-search-input')).not.toBeNull();
+		expect(root.querySelector('.pet-ui-icon-button.pet-chat-sidebar__collapse')).not.toBeNull();
+		expect(root.querySelector('.pet-ui-sidebar-action.pet-chat-sidebar__action')).not.toBeNull();
+		expect(root.querySelector('.pet-ui-sidebar-row.pet-chat-history__row')).not.toBeNull();
+		expect(root.querySelector('.pet-ui-compact-empty[data-ui-governance-chat-history-empty-sample]')).not.toBeNull();
 		expect(root.querySelector('.pet-chat-history__menu')).not.toBeNull();
-		expect(root.querySelector('.pet-chat-composer__route-chip')).not.toBeNull();
+		expect(root.querySelector('.pet-ui-route-chip.pet-chat-composer__route-chip')).not.toBeNull();
 		expect(root.querySelector('.pet-chat-composer__route-menu')).not.toBeNull();
-		expect(root.querySelector('.pet-chat-composer__surface')).not.toBeNull();
-		expect(root.querySelector('.pet-chat-input')).not.toBeNull();
-		expect(root.querySelector('.pet-chat-send')).not.toBeNull();
+		expect(root.querySelector('.pet-ui-composer-surface.pet-chat-composer__surface')).not.toBeNull();
+		expect(root.querySelector('.pet-ui-borderless-textarea.pet-chat-input')).not.toBeNull();
+		expect(root.querySelector('.pet-ui-icon-button.pet-chat-send')).not.toBeNull();
+		expect(root.querySelector('.pet-ui-pill-action.pet-chat-message__action')).not.toBeNull();
+		expect(root.querySelector('.pet-ui-branch-button.pet-chat-message__branch')).not.toBeNull();
 		expect(root.querySelector('.pet-chat-message__bubble')).not.toBeNull();
 
 		cleanup();
@@ -141,13 +165,17 @@ describe('pet-playground-ui-governance-demo', () => {
 		const { root, cleanup } = mountDemo();
 
 		expect(root.querySelectorAll('[data-ui-governance-drift-item]')).toHaveLength(4);
-		expect(root.textContent).toContain('token 命名漂移');
-		expect(root.textContent).toContain('--pet-console-*');
-		expect(root.textContent).toContain('--pet-lab-*');
-		expect(root.textContent).toContain('wave0-console-desktop.png');
-		expect(root.textContent).toContain('wave0-chat-desktop.png');
-		expect(root.textContent).toContain('wave0-lab-desktop.png');
-		expect(root.textContent).toContain('wave0-playground-ui-governance-desktop.png');
+		expect(root.textContent).toContain('兼容 alias 退场');
+		expect(root.textContent).toContain('纯 .pet-ui-* primitive 已不再依赖页面 token');
+		expect(root.textContent).toContain('adapter 轻量化');
+		expect(root.textContent).toContain('wave5-console-desktop.png');
+		expect(root.textContent).toContain('wave5-chat-desktop.png');
+		expect(root.textContent).toContain('wave5-lab-desktop.png');
+		expect(root.textContent).toContain('wave5-gallery-preview-desktop.png');
+		expect(root.textContent).toContain('wave5-playground-ui-governance-desktop.png');
+		expect(root.textContent).toContain('1280x720');
+		expect(root.textContent).toContain('DPR 1');
+		expect(root.textContent).toContain('docs/development/ui-governance-screenshots/');
 
 		cleanup();
 	});

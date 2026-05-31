@@ -354,20 +354,23 @@ describe('styles', () => {
 
 	it('defines the Wave 2B shared primitive contract in ui-primitives.css', () => {
 		expect(uiPrimitivesStyles).not.toMatch(/\.pet-(?:console|chat|ai|action|gallery)-/);
+		expect(uiPrimitivesStyles).not.toMatch(/--pet-(?:console|chat|lab)-/);
+		expect(uiPrimitivesStyles).not.toMatch(/--pet-context-menu-/);
+		expect(uiPrimitivesStyles).not.toMatch(/--pet-menu-/);
 
 		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-button', [
 			/display:\s*inline-flex;/,
 			/min-height:\s*var\(--pet-ui-button-min-height,\s*30px\);/,
 			/border-radius:\s*var\(--pet-ui-button-radius,\s*var\(--pet-ui-radius-control\)\);/,
-			/font-family:\s*var\(--pet-console-font-display,\s*var\(--pet-ui-font-display\)\);/,
+			/font-family:\s*var\(--pet-ui-font-display\);/,
 			/transition:[\s\S]*box-shadow\s+var\(--pet-ui-motion-fast\);/,
 		]);
 		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-button--primary', [
-			/--pet-ui-button-bg:\s*var\(--pet-console-accent,\s*var\(--pet-ui-accent\)\);/,
-			/--pet-ui-button-hover-bg:\s*var\(--pet-console-hover,\s*var\(--pet-ui-accent-hover\)\);/,
+			/--pet-ui-button-bg:\s*var\(--pet-ui-accent\);/,
+			/--pet-ui-button-hover-bg:\s*var\(--pet-ui-accent-hover\);/,
 		]);
 		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-button--danger', [
-			/--pet-ui-button-color:\s*var\(--pet-menu-danger-hover,\s*var\(--pet-ui-danger\)\);/,
+			/--pet-ui-button-color:\s*var\(--pet-ui-danger\);/,
 			/--pet-ui-button-focus-shadow:\s*0\s+0\s+0\s+3px\s+rgba\(207,\s*45,\s*86,\s*0\.08\);/,
 		]);
 		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-icon-button', [
@@ -379,7 +382,7 @@ describe('styles', () => {
 		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-icon-button:disabled', [
 			/border-color:\s*var\(--pet-ui-icon-button-disabled-border,\s*var\(--pet-ui-icon-button-border,\s*transparent\)\);/,
 			/background:\s*var\(--pet-ui-icon-button-disabled-bg,\s*var\(--pet-ui-icon-button-bg,\s*transparent\)\);/,
-			/color:\s*var\(--pet-ui-icon-button-disabled-color,\s*var\(--pet-ui-icon-button-color,\s*var\(--pet-console-muted,\s*var\(--pet-ui-text-muted\)\)\)\);/,
+			/color:\s*var\(--pet-ui-icon-button-disabled-color,\s*var\(--pet-ui-icon-button-color,\s*var\(--pet-ui-text-muted\)\)\);/,
 			/transform:\s*none;/,
 		]);
 		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-sidebar-action', [
@@ -401,14 +404,14 @@ describe('styles', () => {
 			/width:\s*100%;/,
 			/min-height:\s*var\(--pet-ui-search-input-min-height,\s*38px\);/,
 			/border-radius:\s*var\(--pet-ui-search-input-radius,\s*var\(--pet-ui-radius-control\)\);/,
-			/background:\s*var\(--pet-ui-search-input-bg,\s*color-mix\(in srgb,\s*var\(--pet-console-surface,\s*var\(--pet-ui-surface\)\)\s*82%,\s*var\(--pet-console-surface-soft,\s*var\(--pet-ui-surface-soft\)\)\s*18%\)\);/,
+			/background:\s*var\(--pet-ui-search-input-bg,\s*color-mix\(in srgb,\s*var\(--pet-ui-surface\)\s*82%,\s*var\(--pet-ui-surface-soft\)\s*18%\)\);/,
 		]);
 		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-compact-empty', [
 			/margin:\s*0;/,
 			/padding:\s*var\(--pet-ui-compact-empty-padding,\s*12px\);/,
-			/border:\s*1px\s+dashed\s+var\(--pet-ui-compact-empty-border,\s*var\(--pet-console-border-strong,\s*var\(--pet-ui-border-strong\)\)\);/,
+			/border:\s*1px\s+dashed\s+var\(--pet-ui-compact-empty-border,\s*var\(--pet-ui-border-strong\)\);/,
 			/border-radius:\s*var\(--pet-ui-compact-empty-radius,\s*10px\);/,
-			/background:\s*var\(--pet-ui-compact-empty-bg,\s*color-mix\(in srgb,\s*var\(--pet-console-surface,\s*var\(--pet-ui-surface\)\)\s*72%,\s*transparent\)\);/,
+			/background:\s*var\(--pet-ui-compact-empty-bg,\s*color-mix\(in srgb,\s*var\(--pet-ui-surface\)\s*72%,\s*transparent\)\);/,
 			/line-height:\s*var\(--pet-ui-compact-empty-line-height,\s*1\.4\);/,
 		]);
 		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-composer-surface', [
@@ -449,19 +452,19 @@ describe('styles', () => {
 		]);
 		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-field', [
 			/display:\s*flex;/,
-			/border:\s*1px\s+solid\s+var\(--pet-console-border,\s*var\(--pet-ui-border\)\);/,
+			/border:\s*1px\s+solid\s+var\(--pet-ui-border\);/,
 			/border-radius:\s*var\(--pet-ui-radius-panel\);/,
 		]);
 		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-text-input,\n.pet-ui-textarea,\n.pet-ui-select', [
 			/box-sizing:\s*border-box;/,
 			/width:\s*100%;/,
-			/border:\s*1px\s+solid\s+var\(--pet-console-border,\s*var\(--pet-ui-border\)\);/,
-			/background:\s*color-mix\(in srgb,\s*var\(--pet-console-surface-soft,\s*var\(--pet-ui-surface-soft\)\)\s*72%,\s*white\s*28%\);/,
+			/border:\s*1px\s+solid\s+var\(--pet-ui-border\);/,
+			/background:\s*color-mix\(in srgb,\s*var\(--pet-ui-surface-soft\)\s*72%,\s*white\s*28%\);/,
 		]);
 		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-compact-field', [
 			/display:\s*grid;/,
 			/gap:\s*var\(--pet-ui-compact-field-gap,\s*8px\);/,
-			/color:\s*var\(--pet-ui-compact-field-color,\s*var\(--pet-console-muted,\s*var\(--pet-ui-text-muted\)\)\);/,
+			/color:\s*var\(--pet-ui-compact-field-color,\s*var\(--pet-ui-text-muted\)\);/,
 			/font-size:\s*var\(--pet-ui-compact-field-font-size,\s*13px\);/,
 			/font-weight:\s*var\(--pet-ui-compact-field-font-weight,\s*600\);/,
 		]);
@@ -477,14 +480,14 @@ describe('styles', () => {
 		]);
 		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-dialog__title', [
 			/margin:\s*0;/,
-			/color:\s*var\(--pet-console-text,\s*var\(--pet-ui-text\)\);/,
-			/font-family:\s*var\(--pet-console-font-display,\s*var\(--pet-ui-font-display\)\);/,
+			/color:\s*var\(--pet-ui-text\);/,
+			/font-family:\s*var\(--pet-ui-font-display\);/,
 			/font-size:\s*var\(--pet-ui-dialog-title-font-size,\s*24px\);/,
 			/letter-spacing:\s*-0\.03em;/,
 		]);
 		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-dialog__body', [
 			/margin:\s*0;/,
-			/color:\s*var\(--pet-console-muted,\s*var\(--pet-ui-text-muted\)\);/,
+			/color:\s*var\(--pet-ui-text-muted\);/,
 			/font-size:\s*var\(--pet-ui-dialog-body-font-size,\s*14px\);/,
 			/line-height:\s*1\.55;/,
 		]);
@@ -497,9 +500,9 @@ describe('styles', () => {
 			/display:\s*grid;/,
 			/gap:\s*var\(--pet-ui-card-gap,\s*14px\);/,
 			/padding:\s*var\(--pet-ui-card-padding,\s*18px\);/,
-			/border:\s*1px\s+solid\s+var\(--pet-console-border,\s*var\(--pet-ui-border\)\);/,
+			/border:\s*1px\s+solid\s+var\(--pet-ui-border\);/,
 			/border-radius:\s*var\(--pet-ui-card-radius,\s*var\(--pet-ui-radius-panel\)\);/,
-			/background:\s*var\(--pet-console-surface,\s*var\(--pet-ui-surface\)\);/,
+			/background:\s*var\(--pet-ui-surface\);/,
 		]);
 		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-menu-trigger', [
 			/width:\s*var\(--pet-ui-menu-trigger-size,\s*30px\);/,
@@ -521,25 +524,26 @@ describe('styles', () => {
 		]);
 	});
 
-	it('defines business-class adapters for shared primitives in ui-primitive-adapters.css', () => {
-		expectRuleContainsFrom(uiPrimitiveAdaptersStyles, '.pet-console-button,\n.pet-chat-dialog__button,\n.pet-chat-history__load-more', [
+	it('keeps business adapters thin where real DOM carries shared primitive classes', () => {
+		expectRuleContainsFrom(uiPrimitiveAdaptersStyles, '.pet-console-button,\n.pet-chat-history__load-more', [
 			/display:\s*inline-flex;/,
 			/min-height:\s*var\(--pet-ui-button-min-height,\s*30px\);/,
 			/border-radius:\s*var\(--pet-ui-button-radius,\s*var\(--pet-ui-radius-control\)\);/,
 		]);
-		expectRuleContainsFrom(uiPrimitiveAdaptersStyles, '.pet-chat-sidebar__collapse,\n.pet-chat-history__new,\n.pet-chat-composer__icon-button,\n.pet-chat-send', [
-			/display:\s*inline-grid;/,
-			/width:\s*var\(--pet-ui-icon-button-size,\s*38px\);/,
-			/transition:[\s\S]*transform\s+var\(--pet-ui-motion-fast\);/,
-		]);
-		expectRuleContainsFrom(uiPrimitiveAdaptersStyles, '.pet-chat-history__row', [
-			/display:\s*grid;/,
-			/grid-template-columns:\s*minmax\(0,\s*1fr\);/,
-			/min-height:\s*var\(--pet-ui-sidebar-row-min-height,\s*38px\);/,
-		]);
-		expectRuleContainsFrom(uiPrimitiveAdaptersStyles, '.pet-chat-composer__surface', [
-			/display:\s*grid;/,
-			/backdrop-filter:\s*blur\(18px\)\s+saturate\(140%\);/,
+		expectNoRuleIn(uiPrimitiveAdaptersStyles, '.pet-chat-sidebar__collapse,\n.pet-chat-history__new,\n.pet-chat-composer__icon-button,\n.pet-chat-send');
+		expectNoRuleIn(uiPrimitiveAdaptersStyles, '.pet-chat-sidebar__action');
+		expectNoRuleIn(uiPrimitiveAdaptersStyles, '.pet-chat-history__row');
+		expectNoRuleIn(uiPrimitiveAdaptersStyles, '.pet-chat-history__search input');
+		expectNoRuleIn(uiPrimitiveAdaptersStyles, '.pet-chat-history__empty');
+		expectNoRuleIn(uiPrimitiveAdaptersStyles, '.pet-chat-composer__surface');
+		expectNoRuleIn(uiPrimitiveAdaptersStyles, '.pet-chat-input');
+		expectNoRuleIn(uiPrimitiveAdaptersStyles, '.pet-chat-composer__route-chip');
+		expectNoRuleIn(uiPrimitiveAdaptersStyles, '.pet-chat-code-block__copy,\n.pet-chat-message__action');
+		expectNoRuleIn(uiPrimitiveAdaptersStyles, '.pet-chat-message__branch');
+		expectRuleContainsFrom(uiPrimitiveAdaptersStyles, '.pet-chat-dialog__button', [
+			/--pet-ui-button-min-height:\s*36px;/,
+			/--pet-ui-button-radius:\s*var\(--pet-ui-radius-pill\);/,
+			/--pet-ui-button-focus-shadow:\s*var\(--pet-ui-focus-ring\);/,
 		]);
 		expectRuleContainsFrom(uiPrimitiveAdaptersStyles, '.pet-chat-dialog__copy h3', [
 			/font-size:\s*var\(--pet-ui-dialog-title-font-size,\s*24px\);/,
@@ -1243,10 +1247,10 @@ describe('styles', () => {
       /pointer-events:\s*none;/,
     ]);
     expect(styles).toMatch(/\.pet-chat-shell\[data-chat-sidebar-collapsed="true"\]\s+\.pet-chat-history__section,\s*\.pet-chat-shell\[data-chat-sidebar-collapsed="true"\]\s+\.pet-chat-history__search\s*{[\s\S]*?position:\s*absolute;/);
-    expectRuleContainsFrom(styles, '.pet-ui-search-input,\n.pet-chat-history__search input', [
+    expectRuleContainsFrom(styles, '.pet-ui-search-input', [
       /min-height:\s*var\(--pet-ui-search-input-min-height,\s*38px\);/,
       /border-radius:\s*var\(--pet-ui-search-input-radius,\s*var\(--pet-ui-radius-control\)\);/,
-      /background:\s*var\(--pet-ui-search-input-bg,\s*color-mix\(in srgb,\s*var\(--pet-console-surface,\s*var\(--pet-ui-surface\)\)\s*82%,\s*var\(--pet-console-surface-soft,\s*var\(--pet-ui-surface-soft\)\)\s*18%\)\);/,
+      /background:\s*var\(--pet-ui-search-input-bg,\s*color-mix\(in srgb,\s*var\(--pet-ui-surface\)\s*82%,\s*var\(--pet-ui-surface-soft\)\s*18%\)\);/,
     ]);
     expectRuleContains(/}\s*\.pet-chat-history__search-summary/, [
       /padding:\s*0\s+2px;/,
@@ -1255,7 +1259,7 @@ describe('styles', () => {
       /position:\s*relative;/,
       /display:\s*block;/,
     ]);
-    expectRuleContainsFrom(styles, '.pet-ui-sidebar-row,\n.pet-chat-history__row', [
+    expectRuleContainsFrom(styles, '.pet-ui-sidebar-row', [
       /grid-template-columns:\s*minmax\(0,\s*1fr\);/,
       /min-height:\s*var\(--pet-ui-sidebar-row-min-height,\s*38px\);/,
       /padding:\s*var\(--pet-ui-sidebar-row-padding,\s*0\s+12px\);/,
@@ -1340,7 +1344,7 @@ describe('styles', () => {
       /opacity:\s*1;/,
       /pointer-events:\s*auto;/,
     ]);
-    expectRuleContainsFrom(styles, '.pet-ui-pill-action,\n.pet-chat-code-block__copy,\n.pet-chat-message__action', [
+    expectRuleContainsFrom(styles, '.pet-ui-pill-action', [
       /border-radius:\s*var\(--pet-ui-pill-action-radius,\s*var\(--pet-ui-radius-pill\)\);/,
       /font-size:\s*var\(--pet-ui-pill-action-font-size,\s*11px\);/,
       /font-weight:\s*var\(--pet-ui-pill-action-font-weight,\s*600\);/,
@@ -1351,29 +1355,26 @@ describe('styles', () => {
       /gap:\s*6px;/,
       /font-size:\s*11px;/,
     ]);
-    expectRuleContainsFrom(styles, '.pet-ui-branch-button,\n.pet-chat-message__branch', [
+    expectRuleContainsFrom(styles, '.pet-ui-branch-button', [
       /width:\s*var\(--pet-ui-branch-button-size,\s*24px\);/,
       /height:\s*var\(--pet-ui-branch-button-size,\s*24px\);/,
       /border-radius:\s*var\(--pet-ui-branch-button-radius,\s*var\(--pet-ui-radius-pill\)\);/,
       /cursor:\s*pointer;/,
     ]);
-    expectRuleContainsFrom(styles, '.pet-ui-branch-button:disabled,\n.pet-chat-message__branch:disabled', [
+    expectRuleContainsFrom(styles, '.pet-ui-branch-button:disabled', [
       /cursor:\s*default;/,
       /opacity:\s*0\.38;/,
     ]);
-    expectRuleContainsFrom(styles, '.pet-ui-composer-surface,\n.pet-chat-composer__surface', [
+    expectRuleContainsFrom(styles, '.pet-ui-composer-surface', [
       /display:\s*grid;/,
       /border-radius:\s*var\(--pet-ui-composer-surface-radius,\s*24px\);/,
       /backdrop-filter:\s*blur\(18px\)\s+saturate\(140%\);/,
     ]);
     expectNoRule('.pet-chat-composer__surface:focus-within');
-    expectRuleContainsFrom(styles, '.pet-ui-borderless-textarea:focus,\n.pet-ui-borderless-textarea:focus-visible,\n.pet-chat-input:focus,\n.pet-chat-input:focus-visible', [
+    expectRuleContainsFrom(styles, '.pet-ui-borderless-textarea:focus,\n.pet-ui-borderless-textarea:focus-visible', [
       /outline:\s*none;/,
     ]);
-    expectRuleContains('.pet-chat-send:focus,\n.pet-chat-send:focus-visible', [
-      /outline:\s*none;/,
-    ]);
-    expectRuleContainsFrom(styles, '.pet-ui-icon-button,\n.pet-chat-sidebar__collapse,\n.pet-chat-history__new,\n.pet-chat-composer__icon-button,\n.pet-chat-send', [
+    expectRuleContainsFrom(styles, '.pet-ui-icon-button', [
       /width:\s*var\(--pet-ui-icon-button-size,\s*38px\);/,
       /height:\s*var\(--pet-ui-icon-button-size,\s*38px\);/,
       /border-radius:\s*var\(--pet-ui-icon-button-radius,\s*var\(--pet-ui-radius-pill\)\);/,
@@ -1620,31 +1621,35 @@ describe('styles', () => {
   });
 
 	it('pulls console action buttons toward the existing menu button language', () => {
-		expectRuleContains('.pet-ui-button,\n.pet-console-button,\n.pet-chat-dialog__button,\n.pet-chat-history__load-more', [
+		expectRuleContains('.pet-ui-button,\n.pet-console-button,\n.pet-chat-history__load-more', [
 			/position:\s*relative;/,
 			/overflow:\s*hidden;/,
 		]);
-    expectRuleContains('.pet-ui-button:hover,\n.pet-console-button:hover,\n.pet-chat-dialog__button:hover,\n.pet-chat-history__load-more:hover', [
-      /color:\s*var\(--pet-ui-button-hover-color,\s*var\(--pet-console-text,\s*var\(--pet-ui-text\)\)\);/,
-      /background:\s*var\(--pet-ui-button-hover-bg,\s*var\(--pet-context-menu-hover-fill,\s*var\(--pet-ui-surface-strong\)\)\);/,
+    expectRuleContains('.pet-ui-button:hover,\n.pet-console-button:hover,\n.pet-chat-history__load-more:hover', [
+      /color:\s*var\(--pet-ui-button-hover-color,\s*(?:var\(--pet-console-text,\s*var\(--pet-ui-text\)\)|var\(--pet-ui-text\))\);/,
+      /background:\s*var\(--pet-ui-button-hover-bg,\s*(?:var\(--pet-context-menu-hover-fill,\s*var\(--pet-ui-surface-strong\)\)|var\(--pet-ui-surface-strong\))\);/,
       /border-color:\s*var\(--pet-ui-button-hover-border,\s*transparent\);/,
       /box-shadow:\s*var\(--pet-ui-button-hover-shadow,\s*none\);/,
     ]);
-    expectRuleContains('.pet-ui-button:focus-visible,\n.pet-console-button:focus-visible,\n.pet-chat-dialog__button:focus-visible,\n.pet-chat-history__load-more:focus-visible', [
+    expectRuleContains('.pet-ui-button:focus-visible,\n.pet-console-button:focus-visible,\n.pet-chat-history__load-more:focus-visible', [
       /outline:\s*none;/,
       /background:\s*var\(--pet-ui-button-focus-bg,\s*rgba\(15,\s*23,\s*42,\s*0\.08\)\);/,
-      /border-color:\s*var\(--pet-ui-button-focus-border,\s*var\(--pet-context-menu-border-strong,\s*var\(--pet-ui-border-strong\)\)\);/,
+      /border-color:\s*var\(--pet-ui-button-focus-border,\s*(?:var\(--pet-context-menu-border-strong,\s*var\(--pet-ui-border-strong\)\)|var\(--pet-ui-border-strong\))\);/,
       /box-shadow:\s*var\(--pet-ui-button-focus-shadow,\s*0\s+0\s+0\s+1px\s+rgba\(15,\s*23,\s*42,\s*0\.12\)\);/,
     ]);
-    expectRuleContains('.pet-ui-button--primary,\n.pet-console-button--primary,\n.pet-chat-dialog__button--primary', [
+    expectRuleContains('.pet-ui-button--primary,\n.pet-console-button--primary', [
       /--pet-ui-button-color:\s*#fff;/,
-      /--pet-ui-button-bg:\s*var\(--pet-console-accent,\s*var\(--pet-ui-accent\)\);/,
+      /--pet-ui-button-bg:\s*(?:var\(--pet-console-accent,\s*var\(--pet-ui-accent\)\)|var\(--pet-ui-accent\));/,
       /--pet-ui-button-border:\s*transparent;/,
     ]);
+    expectRuleContains('.pet-chat-dialog__button--primary', [
+      /--pet-ui-button-bg:\s*var\(--pet-console-accent,\s*var\(--pet-ui-accent\)\);/,
+      /--pet-ui-button-hover-bg:\s*var\(--pet-console-hover,\s*var\(--pet-ui-accent-hover\)\);/,
+    ]);
     expectRuleContains('.pet-ui-button--ghost,\n.pet-console-button--ghost', [
-      /--pet-ui-button-color:\s*var\(--pet-console-text,\s*var\(--pet-ui-text\)\);/,
-      /--pet-ui-button-bg:\s*color-mix\(in srgb,\s*var\(--pet-context-menu-fill,\s*var\(--pet-ui-surface\)\)\s*88%,\s*var\(--pet-console-surface,\s*var\(--pet-ui-surface\)\)\s*12%\);/,
-      /--pet-ui-button-border:\s*var\(--pet-context-menu-border,\s*var\(--pet-ui-border\)\);/,
+      /--pet-ui-button-color:\s*(?:var\(--pet-console-text,\s*var\(--pet-ui-text\)\)|var\(--pet-ui-text\));/,
+      /--pet-ui-button-bg:\s*color-mix\(in srgb,\s*(?:var\(--pet-context-menu-fill,\s*var\(--pet-ui-surface\)\)|var\(--pet-ui-surface\))\s*88%,\s*(?:var\(--pet-console-surface,\s*var\(--pet-ui-surface\)\)|var\(--pet-ui-surface\))\s*12%\);/,
+      /--pet-ui-button-border:\s*(?:var\(--pet-context-menu-border,\s*var\(--pet-ui-border\)\)|var\(--pet-ui-border\));/,
     ]);
   });
 
@@ -2448,9 +2453,9 @@ describe('styles', () => {
     expectRuleContainsFrom(styles, '.pet-ui-surface-card,\n.pet-console-asset-card,\n.pet-action-editor-action-card,\n.pet-console-suite-card,\n.pet-ai-config-card,\n.pet-ai-service-preset-card', [
       /display:\s*grid;/,
       /padding:\s*var\(--pet-ui-card-padding,\s*18px\);/,
-      /border:\s*1px\s+solid\s+var\(--pet-console-border,\s*var\(--pet-ui-border\)\);/,
+      /border:\s*1px\s+solid\s+(?:var\(--pet-console-border,\s*var\(--pet-ui-border\)\)|var\(--pet-ui-border\));/,
       /border-radius:\s*var\(--pet-ui-card-radius,\s*var\(--pet-ui-radius-panel\)\);/,
-      /background:\s*var\(--pet-console-surface,\s*var\(--pet-ui-surface\)\);/,
+      /background:\s*(?:var\(--pet-console-surface,\s*var\(--pet-ui-surface\)\)|var\(--pet-ui-surface\));/,
     ]);
     expectRuleContainsFrom(actionEditorStyles, '.pet-action-editor-action-card', [
       /--pet-ui-card-gap:\s*14px;/,
@@ -2484,8 +2489,8 @@ describe('styles', () => {
       /justify-content:\s*center;/,
       /padding:\s*3px\s+8px;/,
       /border-radius:\s*var\(--pet-ui-radius-pill\);/,
-      /background:\s*var\(--pet-ui-tag-bg,\s*var\(--pet-console-surface-strong,\s*var\(--pet-ui-surface-strong\)\)\);/,
-      /color:\s*var\(--pet-ui-tag-color,\s*var\(--pet-console-subtle,\s*var\(--pet-ui-text-subtle\)\)\);/,
+      /background:\s*var\(--pet-ui-tag-bg,\s*(?:var\(--pet-console-surface-strong,\s*var\(--pet-ui-surface-strong\)\)|var\(--pet-ui-surface-strong\))\);/,
+      /color:\s*var\(--pet-ui-tag-color,\s*(?:var\(--pet-console-subtle,\s*var\(--pet-ui-text-subtle\)\)|var\(--pet-ui-text-subtle\))\);/,
       /font-size:\s*11px;/,
       /letter-spacing:\s*var\(--pet-ui-tag-letter-spacing,\s*0\.16em\);/,
 	      /text-transform:\s*var\(--pet-ui-tag-text-transform,\s*uppercase\);/,

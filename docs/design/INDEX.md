@@ -8,6 +8,7 @@
 
 如果你是从产品叫法进入文档，可以先按下面这组对应关系找：
 
+- 共享 UI token / shell / primitive / playground 审阅入口：对应 `ui-governance.md`
 - 右键菜单：对应 `context-menu-ui-design.md`
 - 控制面板：对应 `control-console-ui-design.md`，这里特指从右键菜单点 `Settings` 后打开的那个独立窗口
 - 桌宠卡片本体：对应 `desktop-pet-ui-design.md`
@@ -50,6 +51,17 @@
 - 保存当前采用的 Apple-inspired 设计语言，作为控制面板视觉语言的事实来源
 - 用于回查配色、氛围、层级、排版与组件气质
 - 明确通用视觉参考中的响应式规则只是窄桌面窗口 fallback，不是移动端产品规范
+
+### [ui-governance.md](./ui-governance.md)
+
+共享 UI token、app shell、primitive、adapter 和 playground 审阅入口的长期规范。
+
+主要内容：
+
+- 说明 `src/styles/tokens.css`、`app-shell.css`、`ui-primitives.css` 与 `ui-primitive-adapters.css` 的职责边界
+- 约束长期设置表面如何复用共享 shell / primitive，以及页面 CSS 应保留哪些领域语义
+- 固定 `?view=playground&demo=ui-governance` 作为共享 UI 人工审阅入口
+- 明确控制台、聊天窗口、主桌宠、右键菜单和缩放 toolbar 的迁移边界
 
 ### [desktop-pet-ui-design.md](./desktop-pet-ui-design.md)
 
@@ -108,13 +120,15 @@ AI 桌宠聊天窗口的 UI 设计规范。
 如果你涉及控制面板 UI，建议先读：
 
 1. `control-console-ui-design.md`：先确认当前控制面板采用哪一份参考，以及适用范围
-2. `DESIGN.md`：再回看当前收口后的设计资料本身
+2. `ui-governance.md`：再确认共享 token、shell、primitive 和 adapter 边界
+3. `DESIGN.md`：最后回看当前收口后的设计资料本身
 
 如果你涉及聊天窗口 UI，建议先读：
 
 1. `chat-window-ui-design.md`：先确认聊天窗口布局、交互、状态反馈和代码落点
-2. `../product/AI桌宠聊天产品说明.md`：再确认 companion chat 产品定位
-3. `../architecture/ai/ai-chat-runtime-events.done.md`：如果涉及事件、错误或动作建议边界，再进入架构文档
+2. `ui-governance.md`：确认聊天窗口哪些控件共享 primitive，哪些消息区样式保持专属
+3. `../product/AI桌宠聊天产品说明.md`：再确认 companion chat 产品定位
+4. `../architecture/ai/ai-chat-runtime-events.done.md`：如果涉及事件、错误或动作建议边界，再进入架构文档
 
 如果你涉及主桌宠窗口右键菜单，建议先读：
 

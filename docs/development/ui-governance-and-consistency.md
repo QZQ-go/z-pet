@@ -2,8 +2,8 @@
 
 > 类型：development task plan
 > 创建日期：2026-05-30
-> 状态：active
-> 相关长期文档：`docs/design/DESIGN.md`、`docs/design/INDEX.md`、`docs/design/control-console-ui-design.md`、`docs/design/chat-window-ui-design.md`
+> 状态：active（Wave 5C chat adapter 轻量化切片已完成；剩余 console/form/card/menu adapter 收口后再移入 Done）
+> 相关长期文档：`docs/design/DESIGN.md`、`docs/design/INDEX.md`、`docs/design/ui-governance.md`、`docs/design/control-console-ui-design.md`、`docs/design/chat-window-ui-design.md`
 
 ## 背景
 
@@ -250,6 +250,36 @@ showcase 中的样本应尽量是静态、可预测、无真实业务副作用�
 
 ## 执行记录
 
+### Wave 5C Chat Adapter Lightening Slice
+
+- `src/chat/pet-chat-app.ts` 与 `?view=playground&demo=ui-governance` 中的聊天共享控件开始同时挂真实 `.pet-ui-*` primitive class：icon button、sidebar action、sidebar row、search input、compact empty、composer surface、borderless textarea、route chip、pill action 和 branch button。
+- `src/styles/ui-primitive-adapters.css` 删除聊天侧上述控件的大段 primitive 基线复制，保留 chat 的少量变量覆写、特殊状态、dialog/load-more 兼容以及 menu 定位接入；adapter 的主要剩余厚度集中在 console button、form field/input、modal/dialog、surface card、menu trigger/menu、tag 和 toast。
+- `src/styles.test.ts` 不再要求 chat 业务 class 在 adapter 中复制完整 primitive 声明，改为检查 adapter 薄化边界；`src/chat/pet-chat-app.test.ts` 与 `src/playground/pet-playground-ui-governance-demo.test.ts` 补充真实 DOM 挂载 `.pet-ui-*` class 的防回流断言。
+- 验证：`npx vitest run src/styles.test.ts src/chat/pet-chat-app.test.ts src/playground/pet-playground-ui-governance-demo.test.ts` 通过。
+
+剩余收尾项：
+
+- 下一轮应优先处理 console 侧分散的 `.pet-console-button` / form field / card / menu trigger。该部分跨 `action-editor`、`ai-settings`、`panels`、`persona` 等多个 renderer，建议先引入 class 组合 helper 或常量，再逐步让 adapter 退回变量覆写。
+
+### Wave 5B Visual Baseline Freeze and Primitive Token Cleanup
+
+- `src/styles/ui-primitives.css` 中纯 `.pet-ui-*` primitive 已清理旧页面 token fallback，不再引用 `--pet-console-*`、`--pet-chat-*`、`--pet-lab-*`、`--pet-context-menu-*` 或 `--pet-menu-*`；页面旧 token 仍允许留在 app shell、adapter 和领域样式中作为兼容边界。
+- `src/styles.test.ts` 更新 Wave 2B primitive 契约，新增 pure primitive 不引用旧页面 token 的防回流检查，并避免继续把旧 alias fallback 锁死在 shared primitive 测试里。
+- `?view=playground&demo=ui-governance` 更新为 Wave 5B 审阅入口，baseline 列表固定展示 Wave 5 截图文件、入口 route、推荐尺寸 `1280x720`、DPR 1 和页面类型。
+- 新增 Wave 5 固定截图 baseline：`wave5-console-desktop.png`、`wave5-chat-desktop.png`、`wave5-lab-desktop.png`、`wave5-gallery-preview-desktop.png`、`wave5-playground-ui-governance-desktop.png`。
+- `docs/design/control-console-ui-design.md` 与 `docs/design/chat-window-ui-design.md` 的维护约定已补充 `docs/design/ui-governance.md`，明确涉及共享 token / shell / primitive / adapter 时应同步核对共享治理边界。
+- 验证：`npx vitest run src/styles.test.ts` 通过；完整 `npm test` 与 `npm run build` 需在本波最终收口后再次执行。
+
+补充说明：
+
+- 截图文件沿用历史 `.png` 命名约定；当前浏览器截图管线产出的文件内容可被 `file` 识别为 JPEG 数据，Wave 0 / Wave 3A / Wave 5 baseline 均保持一致。若后续需要严格二进制格式一致，应单独做截图格式转换或命名规范迁移。
+
+### Wave 5A Design Governance Backfill
+
+- 新增 `docs/design/ui-governance.md`，把已落地的共享 UI token、app shell、primitive、adapter、playground 审阅入口、截图 baseline 位置和迁移边界提升为长期设计规范。
+- 更新 `docs/design/INDEX.md`，将 UI governance 加入设计文档入口，并把控制台 / 聊天窗口 UI 的建议阅读顺序调整为先确认 surface 文档，再确认共享治理边界。
+- 本波只做文档回填，不改运行时代码或视觉样式；后续 UI 迁移仍应同步维护 `?view=playground&demo=ui-governance` 和 `src/styles.test.ts` 中的低成本样式契约。
+
 ### Wave 4I CSS File Boundary Split
 
 - `src/styles/ui-primitives.css` 拆为纯 `.pet-ui-*` primitive 基线，业务旧 class 兼容接入迁移到 `src/styles/ui-primitive-adapters.css`，避免共享 primitive 文件继续承接页面 class 适配。
@@ -364,7 +394,7 @@ showcase 中的样本应尽量是静态、可预测、无真实业务副作用�
 | 聊天窗口 | `?view=chat` | 纳入共享 shell，消息区保持专属 | `chat.css` | `ui-governance-screenshots/wave0-chat-desktop.png` | Wave 1 / 4 | 已复用 `--pet-console-*` 命名，后续需要改为 `--pet-ui-*` alias。 |
 | lab | `?view=lab` | 仅消费 token，暂不强制接入 shell | `lab.css` | `ui-governance-screenshots/wave0-lab-desktop.png` | Wave 1 / 4 | 开发诊断表面，有一套近似 console 的 `--pet-lab-*` token。 |
 | playground | `?view=playground&demo=ui-governance` | 审阅入口，消费共享 UI | `playground.css`、`playground-card-refactor.css` | `ui-governance-screenshots/wave0-playground-ui-governance-desktop.png` | Wave 0+ | Wave 0 已新增固定 demo；每波追加静态样本。 |
-| 图库详情预览 | `?view=gallery-preview` | 先消费 token，后续按用户表面评估 shell | `gallery-preview.css` | 暂不强制 | Wave 4 / 5 | 独立窗口但偏工具型，避免过早套控制台布局。 |
+| 图库详情预览 | `?view=gallery-preview` | 先消费 token，后续按用户表面评估 shell | `gallery-preview.css` | `ui-governance-screenshots/wave5-gallery-preview-desktop.png` | Wave 4 / 5 | 独立工具型窗口，Wave 5 冻结 baseline，但不强制套控制台 shell。 |
 | 主桌宠 | 默认入口 | 保持独立设计边界 | `base.css`、`pet-stage.css` | 按桌宠变更单独维护 | 不纳入 | 卡片与动作运行时不接受设置表面 shell。 |
 | 右键菜单 | 桌宠窗口右键 | 保持独立设计边界 | `console.css` 中 context menu 段落 | 按菜单变更单独维护 | 仅共享 token | 继续遵守 `context-menu-ui-design.md`。 |
 | 缩放底部 toolbar | 桌宠缩放编辑态 | 保持独立设计边界 | `pet-stage.css`、`responsive.css` | 按缩放变更单独维护 | 仅共享 token | 继续遵守 `resize-bottom-toolbar-design.md`。 |
@@ -385,6 +415,18 @@ showcase 中的样本应尽量是静态、可预测、无真实业务副作用�
 - `wave0-chat-desktop.png`：`?view=chat`，视口 1280x720，DPR 1，日期 2026-05-30，备注：默认聊天窗口挂载状态。
 - `wave0-lab-desktop.png`：`?view=lab`，视口 1280x720，DPR 1，日期 2026-05-30，备注：默认 lab 挂载状态。
 - `wave0-playground-ui-governance-desktop.png`：`?view=playground&demo=ui-governance`，视口 1280x720，DPR 1，日期 2026-05-30，备注：Wave 0 UI governance demo，inventory 8 个表面。
+
+### Wave 5 截图 baseline
+
+截图目录：`docs/development/ui-governance-screenshots/`
+
+- `wave5-console-desktop.png`：`?view=console`，视口 1280x720，DPR 1，日期 2026-05-31，备注：Wave 5 控制台最终设置表面 baseline。
+- `wave5-chat-desktop.png`：`?view=chat`，视口 1280x720，DPR 1，日期 2026-05-31，备注：Wave 5 聊天窗口共享控件与消息边界 baseline。
+- `wave5-lab-desktop.png`：`?view=lab`，视口 1280x720，DPR 1，日期 2026-05-31，备注：开发诊断表面，仅消费 token / baseline，不强制接入设置 shell。
+- `wave5-gallery-preview-desktop.png`：`?view=gallery-preview`，视口 1280x720，DPR 1，日期 2026-05-31，备注：图库详情预览工具型窗口 baseline，不强制套控制台 shell。
+- `wave5-playground-ui-governance-desktop.png`：`?view=playground&demo=ui-governance`，视口 1280x720，DPR 1，日期 2026-05-31，备注：Wave 5B UI governance demo，覆盖 token、shell、primitive、控制台子表面、聊天共享控件和 baseline 列表。
+
+说明：截图文件沿用历史 `.png` 命名约定；当前浏览器截图管线产出的文件内容可被 `file` 识别为 JPEG 数据，Wave 0 / Wave 3A / Wave 5 baseline 均保持一致。
 
 ### Wave 0 实现记录
 

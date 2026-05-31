@@ -537,9 +537,9 @@
 }
 
 .pet-playground-ui-governance__baseline-list li {
-	display: flex;
+	display: grid;
+	grid-template-columns: minmax(92px, 0.7fr) minmax(180px, 1fr);
 	align-items: center;
-	justify-content: space-between;
 	gap: 12px;
 	min-height: 36px;
 	padding: 8px 10px;
@@ -553,6 +553,18 @@
 .pet-playground-ui-governance__baseline-list span {
 	color: var(--pet-console-text);
 	font-weight: 600;
+}
+
+.pet-playground-ui-governance__baseline-list small,
+.pet-playground-ui-governance__baseline-note {
+	margin: 0;
+	color: var(--pet-console-subtle);
+	font-size: 12px;
+	line-height: 1.4;
+}
+
+.pet-playground-ui-governance__baseline-list small {
+	grid-column: 1 / -1;
 }
 
 @media (max-width: 1120px) {

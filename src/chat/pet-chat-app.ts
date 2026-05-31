@@ -259,7 +259,7 @@ function escapeHtml(value: string): string {
 function renderCodeBlock(code: string): string {
   const normalizedCode = code.replace(/\n$/, '');
 
-  return `<div class="pet-chat-code-block"><button class="pet-chat-code-block__copy" data-chat-copy-code type="button" data-chat-copy-text="${escapeHtml(normalizedCode)}">复制代码</button><pre><code>${escapeHtml(normalizedCode)}</code></pre></div>`;
+  return `<div class="pet-chat-code-block"><button class="pet-ui-pill-action pet-chat-code-block__copy" data-chat-copy-code type="button" data-chat-copy-text="${escapeHtml(normalizedCode)}">复制代码</button><pre><code>${escapeHtml(normalizedCode)}</code></pre></div>`;
 }
 
 function isSafeChatLink(url: string): boolean {
@@ -352,11 +352,11 @@ function renderMessageAvatar(message: PetChatMessage, companionIdentity: Resolve
 function renderMessage(message: PetChatMessage, companionIdentity: ResolvedPetChatCompanionIdentity, branchState?: PetChatBranchState): string {
   const escapedMessageId = escapeHtml(message.id);
   const actionButton = message.role === 'user'
-    ? `<button class="pet-chat-message__action" data-chat-edit-message data-chat-message-id="${escapedMessageId}" type="button">编辑</button>`
+    ? `<button class="pet-ui-pill-action pet-chat-message__action" data-chat-edit-message data-chat-message-id="${escapedMessageId}" type="button">编辑</button>`
     : message.errorKind
-      ? `<button class="pet-chat-message__action" data-chat-retry-message data-chat-message-id="${escapedMessageId}" type="button">重试</button>`
+      ? `<button class="pet-ui-pill-action pet-chat-message__action" data-chat-retry-message data-chat-message-id="${escapedMessageId}" type="button">重试</button>`
       : message.includeInAiHistory
-        ? `<button class="pet-chat-message__action" data-chat-regenerate-message data-chat-message-id="${escapedMessageId}" type="button">重新生成</button>`
+        ? `<button class="pet-ui-pill-action pet-chat-message__action" data-chat-regenerate-message data-chat-message-id="${escapedMessageId}" type="button">重新生成</button>`
         : '';
 
   return `
@@ -367,14 +367,14 @@ function renderMessage(message: PetChatMessage, companionIdentity: ResolvedPetCh
           <div class="pet-chat-message__content">${renderMarkdownBlock(message.text)}</div>
         </div>
         <div class="pet-chat-message__actions" aria-label="${escapeHtml(getMessageActionLabel(message))}">
-          <button class="pet-chat-message__action" data-chat-copy-message data-chat-message-id="${escapedMessageId}" type="button">复制</button>
+          <button class="pet-ui-pill-action pet-chat-message__action" data-chat-copy-message data-chat-message-id="${escapedMessageId}" type="button">复制</button>
           ${actionButton}
         </div>
         ${branchState && branchState.branchCount > 1 ? `
           <div class="pet-chat-message__branches" data-chat-branch-switcher data-chat-message-id="${escapedMessageId}">
-            <button class="pet-chat-message__branch" data-chat-branch-previous data-chat-message-id="${escapedMessageId}" type="button"${branchState.branchIndex <= 0 ? ' disabled' : ''} aria-label="上一条分支">‹</button>
+            <button class="pet-ui-branch-button pet-chat-message__branch" data-chat-branch-previous data-chat-message-id="${escapedMessageId}" type="button"${branchState.branchIndex <= 0 ? ' disabled' : ''} aria-label="上一条分支">‹</button>
             <span>${branchState.branchIndex + 1} / ${branchState.branchCount}</span>
-            <button class="pet-chat-message__branch" data-chat-branch-next data-chat-message-id="${escapedMessageId}" type="button"${branchState.branchIndex >= branchState.branchCount - 1 ? ' disabled' : ''} aria-label="下一条分支">›</button>
+            <button class="pet-ui-branch-button pet-chat-message__branch" data-chat-branch-next data-chat-message-id="${escapedMessageId}" type="button"${branchState.branchIndex >= branchState.branchCount - 1 ? ' disabled' : ''} aria-label="下一条分支">›</button>
           </div>
         ` : ''}
       </div>
@@ -536,7 +536,7 @@ function renderSessionRow(
 
 	return `
 		<div class="pet-chat-history__item" data-chat-session-item data-chat-session-active="${isActive ? 'true' : 'false'}">
-			<button class="pet-chat-history__row" data-chat-session-row data-chat-session-id="${escapedSessionId}" type="button" aria-haspopup="menu" aria-expanded="${isMenuOpen ? 'true' : 'false'}" aria-controls="${menuId}"${isActive ? ' aria-current="page"' : ''}>
+			<button class="pet-ui-sidebar-row pet-chat-history__row" data-chat-session-row data-chat-session-id="${escapedSessionId}" type="button" aria-haspopup="menu" aria-expanded="${isMenuOpen ? 'true' : 'false'}" aria-controls="${menuId}"${isActive ? ' aria-current="page"' : ''}>
 				<span class="pet-chat-history__row-copy">
 					<strong>${escapeHtml(title)}</strong>
 					${searchPreviewText ? `<small data-chat-session-search-preview>搜：${escapeHtml(searchPreviewText)}</small>` : ''}
@@ -588,8 +588,8 @@ function renderRenameDialog(session: PetChatSession | undefined, activeSessionId
 					<input class="pet-chat-dialog__input" data-chat-rename-input name="title" value="${escapeHtml(title)}" maxlength="60" autocomplete="off" />
 				</label>
 				<div class="pet-chat-dialog__actions">
-					<button class="pet-chat-dialog__button" data-chat-rename-cancel type="button">取消</button>
-					<button class="pet-chat-dialog__button pet-chat-dialog__button--primary" data-chat-rename-save type="submit">保存</button>
+					<button class="pet-ui-button pet-chat-dialog__button" data-chat-rename-cancel type="button">取消</button>
+					<button class="pet-ui-button pet-ui-button--primary pet-chat-dialog__button pet-chat-dialog__button--primary" data-chat-rename-save type="submit">保存</button>
 				</div>
 			</form>
 		</div>
@@ -611,8 +611,8 @@ function renderDeleteDialog(session: PetChatSession | undefined, activeSessionId
 					<p>这会永久删除该对话的本地聊天记录。删除后会自动切换到最近一段对话；如果没有剩余对话，会创建一段新的空白对话。</p>
 				</div>
 				<div class="pet-chat-dialog__actions">
-					<button class="pet-chat-dialog__button" data-chat-delete-cancel type="button">取消</button>
-					<button class="pet-chat-dialog__button pet-chat-dialog__button--danger" data-chat-delete-confirm type="button">删除对话</button>
+					<button class="pet-ui-button pet-chat-dialog__button" data-chat-delete-cancel type="button">取消</button>
+					<button class="pet-ui-button pet-ui-button--danger pet-chat-dialog__button pet-chat-dialog__button--danger" data-chat-delete-confirm type="button">删除对话</button>
 				</div>
 			</section>
 		</div>
@@ -1169,7 +1169,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
                 <small>Chat</small>
               </span>
             </div>
-            <button class="pet-chat-sidebar__collapse" data-chat-sidebar-toggle type="button" aria-pressed="${isSidebarCollapsed ? 'true' : 'false'}" aria-label="${isSidebarCollapsed ? '展开对话栏' : '折叠对话栏'}">
+            <button class="pet-ui-icon-button pet-chat-sidebar__collapse" data-chat-sidebar-toggle type="button" aria-pressed="${isSidebarCollapsed ? 'true' : 'false'}" aria-label="${isSidebarCollapsed ? '展开对话栏' : '折叠对话栏'}">
               <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true" focusable="false">
                 <rect x="3.5" y="4" width="13" height="12" rx="2.4" fill="none" stroke="currentColor" stroke-width="1.5"/>
                 <path d="M8 4.6v10.8" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
@@ -1177,11 +1177,11 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
             </button>
           </div>
           <div class="pet-chat-sidebar__actions" data-chat-sidebar-actions aria-label="对话功能">
-            <button class="pet-chat-sidebar__action pet-chat-sidebar__action--primary" data-chat-new-session type="button"${thinkingSessionId ? ' disabled' : ''} aria-label="新建对话">
+            <button class="pet-ui-sidebar-action pet-chat-sidebar__action pet-chat-sidebar__action--primary" data-chat-new-session type="button"${thinkingSessionId ? ' disabled' : ''} aria-label="新建对话">
               <span class="pet-chat-sidebar__action-icon" aria-hidden="true">+</span>
               <span class="pet-chat-sidebar__action-label">新建对话</span>
             </button>
-            <button class="pet-chat-sidebar__action" data-chat-search-toggle type="button" aria-expanded="${shouldShowSessionSearch ? 'true' : 'false'}" aria-label="搜索对话">
+            <button class="pet-ui-sidebar-action pet-chat-sidebar__action" data-chat-search-toggle type="button" aria-expanded="${shouldShowSessionSearch ? 'true' : 'false'}" aria-label="搜索对话">
               <span class="pet-chat-sidebar__action-icon" aria-hidden="true">
                 <svg viewBox="0 0 20 20" width="18" height="18" focusable="false">
                   <circle cx="9" cy="9" r="5.2" fill="none" stroke="currentColor" stroke-width="1.8"/>
@@ -1193,7 +1193,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
             ${shouldShowSessionSearch ? `
               <label class="pet-chat-history__search" data-chat-session-search-panel>
                 <span>搜索会话</span>
-                <input data-chat-session-search type="search" value="${escapeHtml(sessionSearchQuery)}" placeholder="搜索标题或消息" autocomplete="off" />
+                <input class="pet-ui-search-input" data-chat-session-search type="search" value="${escapeHtml(sessionSearchQuery)}" placeholder="搜索标题或消息" autocomplete="off" />
               </label>
               ${searchSummary ? `<p class="pet-chat-history__search-summary" data-chat-session-search-summary>${escapeHtml(searchSummary)}</p>` : ''}
             ` : ''}
@@ -1203,7 +1203,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
               <h2 class="pet-chat-history__title">聊天记录</h2>
             </div>
             <nav class="pet-chat-history__list" data-chat-session-list aria-label="最近会话">
-              ${visibleSessions.length > 0 ? visibleSessions.map((session) => renderSessionRow(session, activeSessionId, openMenuSessionId, getSessionSearchPreview(session))).join('') : `<p class="pet-chat-history__empty" data-chat-session-empty>${sessionSearchQuery ? '没有找到匹配的会话。' : '还没有更多会话。'}</p>`}
+              ${visibleSessions.length > 0 ? visibleSessions.map((session) => renderSessionRow(session, activeSessionId, openMenuSessionId, getSessionSearchPreview(session))).join('') : `<p class="pet-ui-compact-empty pet-chat-history__empty" data-chat-session-empty>${sessionSearchQuery ? '没有找到匹配的会话。' : '还没有更多会话。'}</p>`}
             </nav>
             <p class="pet-chat-history__summary" data-chat-history-summary>${escapeHtml(historySummary)}</p>
           </section>
@@ -1224,16 +1224,16 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
             ${isThinking ? `<article class="pet-chat-message pet-chat-message--pet" data-chat-typing>${renderCompanionAvatar('pet-chat-message__avatar pet-chat-message__avatar--pet', companionIdentity)}<div class="pet-chat-message__bubble pet-chat-message__bubble--typing">正在想怎么回答…</div></article>` : ''}
           </section>
           <form class="pet-chat-composer" data-chat-composer data-chat-composer-busy="${isThinking ? 'true' : 'false'}">
-            <div class="pet-chat-composer__surface" data-chat-composer-surface>
+            <div class="pet-ui-composer-surface pet-chat-composer__surface" data-chat-composer-surface>
               <label class="pet-chat-composer__label" for="pet-chat-input">输入消息</label>
-              <textarea id="pet-chat-input" class="pet-chat-input" data-chat-input rows="3" placeholder="可向当前桌宠说任何事。输入 @ 提及设置或状态">${escapeHtml(draftText)}</textarea>
+              <textarea id="pet-chat-input" class="pet-ui-borderless-textarea pet-chat-input" data-chat-input rows="3" placeholder="可向当前桌宠说任何事。输入 @ 提及设置或状态">${escapeHtml(draftText)}</textarea>
               <div class="pet-chat-composer__toolbar" data-chat-composer-toolbar>
                 <div class="pet-chat-composer__tools">
-                  <button class="pet-chat-composer__icon-button" data-chat-attach type="button" disabled aria-label="添加附件">+</button>
+                  <button class="pet-ui-icon-button pet-chat-composer__icon-button" data-chat-attach type="button" disabled aria-label="添加附件">+</button>
                 </div>
                 <div class="pet-chat-composer__routing" aria-label="当前聊天链路">
                   <div class="pet-chat-composer__route-select">
-                    <button class="pet-chat-composer__route-chip" data-chat-provider-switch type="button" aria-label="切换 AI Provider" aria-haspopup="menu" aria-expanded="${openRoutingMenu === 'provider' ? 'true' : 'false'}" aria-controls="${providerMenuId}"${!aiSettingsStore || providerOptions.length <= 1 || isRoutingDisabled ? ' disabled' : ''}>${escapeHtml(providerLabel)}</button>
+                    <button class="pet-ui-route-chip pet-chat-composer__route-chip" data-chat-provider-switch type="button" aria-label="切换 AI Provider" aria-haspopup="menu" aria-expanded="${openRoutingMenu === 'provider' ? 'true' : 'false'}" aria-controls="${providerMenuId}"${!aiSettingsStore || providerOptions.length <= 1 || isRoutingDisabled ? ' disabled' : ''}>${escapeHtml(providerLabel)}</button>
                     ${renderRoutingMenu({
                       id: providerMenuId,
                       optionKind: 'provider',
@@ -1244,7 +1244,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
                     })}
                   </div>
                   <div class="pet-chat-composer__route-select">
-                    <button class="pet-chat-composer__route-chip" data-chat-model-switch data-chat-model-label type="button" aria-label="切换 AI 模型" aria-haspopup="menu" aria-expanded="${openRoutingMenu === 'model' ? 'true' : 'false'}" aria-controls="${modelMenuId}"${!aiSettingsStore || modelOptions.length <= 1 || isRoutingDisabled ? ' disabled' : ''}>${escapeHtml(modelLabel)}</button>
+                    <button class="pet-ui-route-chip pet-chat-composer__route-chip" data-chat-model-switch data-chat-model-label type="button" aria-label="切换 AI 模型" aria-haspopup="menu" aria-expanded="${openRoutingMenu === 'model' ? 'true' : 'false'}" aria-controls="${modelMenuId}"${!aiSettingsStore || modelOptions.length <= 1 || isRoutingDisabled ? ' disabled' : ''}>${escapeHtml(modelLabel)}</button>
                     ${renderRoutingMenu({
                       id: modelMenuId,
                       optionKind: 'model',
@@ -1254,7 +1254,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
                       isOpen: openRoutingMenu === 'model',
                     })}
                   </div>
-                  <button class="pet-chat-send" data-chat-send type="submit" disabled aria-label="${isThinking ? '正在思考' : '发送消息'}">
+                  <button class="pet-ui-icon-button pet-chat-send" data-chat-send type="submit" disabled aria-label="${isThinking ? '正在思考' : '发送消息'}">
                     <svg class="pet-chat-send__icon" viewBox="0 0 20 20" width="18" height="18" aria-hidden="true" focusable="false">
                       <path d="M10 15.5V4.8M5.8 9l4.2-4.2L14.2 9" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
                     </svg>

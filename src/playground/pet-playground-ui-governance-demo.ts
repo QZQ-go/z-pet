@@ -15,6 +15,13 @@ interface UiGovernanceDriftItem {
 	detail: string;
 }
 
+interface UiGovernanceBaselineItem {
+	name: string;
+	route: string;
+	file: string;
+	kind: string;
+}
+
 interface UiGovernanceTokenItem {
 	label: string;
 	token: string;
@@ -100,45 +107,45 @@ const UI_GOVERNANCE_INVENTORY: UiGovernanceInventoryItem[] = [
 		route: '?view=console',
 		strategy: '纳入共享 shell / primitive',
 		css: 'console.css, action-editor.css, console-assets-gallery.css, console-controls.css',
-		baseline: 'wave0-console-desktop.png',
+		baseline: 'wave5-console-desktop.png',
 		wave: 'Wave 1 / 2',
-		notes: '长期设置表面的主样本，优先迁移。',
+		notes: '长期设置表面的主样本，已冻结 Wave 5 baseline。',
 	},
 	{
 		name: '聊天窗口',
 		route: '?view=chat',
 		strategy: '纳入共享 shell，消息区保持专属',
 		css: 'chat.css',
-		baseline: 'wave0-chat-desktop.png',
+		baseline: 'wave5-chat-desktop.png',
 		wave: 'Wave 1 / 4',
-		notes: '已复用 console token 命名，后续需要改为 ui token alias。',
+		notes: '共享控件已接入 primitive，消息区保持聊天专属边界。',
 	},
 	{
 		name: 'lab',
 		route: '?view=lab',
 		strategy: '仅消费 token，暂不强制接入 shell',
 		css: 'lab.css',
-		baseline: 'wave0-lab-desktop.png',
+		baseline: 'wave5-lab-desktop.png',
 		wave: 'Wave 1 / 4',
-		notes: '开发诊断表面，有一套近似 console 的 lab token。',
+		notes: '开发诊断表面，保留独立 shell，只冻结视觉参考。',
 	},
 	{
 		name: 'playground',
 		route: '?view=playground&demo=ui-governance',
 		strategy: '审阅入口，消费共享 UI',
 		css: 'playground.css, playground-card-refactor.css',
-		baseline: 'wave0-playground-ui-governance-desktop.png',
+		baseline: 'wave5-playground-ui-governance-desktop.png',
 		wave: 'Wave 0+',
-		notes: '每个治理波次都在这里追加静态样本。',
+		notes: '固定审阅入口，已覆盖 token / shell / primitive / console / chat / baseline。',
 	},
 	{
 		name: '图库详情预览',
 		route: '?view=gallery-preview',
 		strategy: '先消费 token，后续按用户表面评估 shell',
 		css: 'gallery-preview.css',
-		baseline: '暂不强制',
+		baseline: 'wave5-gallery-preview-desktop.png',
 		wave: 'Wave 4 / 5',
-		notes: '独立窗口但偏工具型，避免过早套控制台布局。',
+		notes: '独立工具型窗口，本轮冻结 baseline 但不套设置表面 shell。',
 	},
 	{
 		name: '主桌宠',
@@ -171,20 +178,53 @@ const UI_GOVERNANCE_INVENTORY: UiGovernanceInventoryItem[] = [
 
 const UI_GOVERNANCE_DRIFT_ITEMS: UiGovernanceDriftItem[] = [
 	{
-		label: 'token 命名漂移',
-		detail: 'chat.css 继续定义并消费 --pet-console-*；lab.css 另有同构的 --pet-lab-*。',
+		label: '兼容 alias 退场',
+		detail: 'app shell 与页面领域样式仍保留旧 alias；纯 .pet-ui-* primitive 已不再依赖页面 token。',
 	},
 	{
-		label: '样式入口扁平',
-		detail: 'styles.css 直接串联 view CSS，尚无 tokens / app-shell / primitive 层。',
+		label: 'adapter 轻量化',
+		detail: 'ui-primitive-adapters.css 仍是兼容桥，后续可通过真实 DOM 双 class 降低重复声明。',
 	},
 	{
-		label: '设置表面边界待收口',
-		detail: '控制台、聊天窗口和 lab 视觉语义相近，但迁移策略不同，需要先记录再提取。',
+		label: '设置表面边界',
+		detail: '控制台与聊天共享 shell / primitive；lab 和 gallery preview 只冻结 baseline，不强制接入 shell。',
 	},
 	{
-		label: 'playground 尚未承担治理审阅',
-		detail: '现有 demo 偏功能实验，缺少专门展示 token、shell 和 primitive 的固定入口。',
+		label: '视觉验收节奏',
+		detail: 'Wave 5 继续使用人工截图 baseline；自动像素阈值拦截留待 baseline 稳定后再评估。',
+	},
+];
+
+const UI_GOVERNANCE_BASELINES: UiGovernanceBaselineItem[] = [
+	{
+		name: '控制台',
+		route: '?view=console',
+		file: 'wave5-console-desktop.png',
+		kind: '真实业务页面',
+	},
+	{
+		name: '聊天窗口',
+		route: '?view=chat',
+		file: 'wave5-chat-desktop.png',
+		kind: '真实业务页面',
+	},
+	{
+		name: 'lab',
+		route: '?view=lab',
+		file: 'wave5-lab-desktop.png',
+		kind: '开发诊断页面',
+	},
+	{
+		name: '图库详情预览',
+		route: '?view=gallery-preview',
+		file: 'wave5-gallery-preview-desktop.png',
+		kind: '工具型窗口',
+	},
+	{
+		name: 'UI 治理 playground',
+		route: '?view=playground&demo=ui-governance',
+		file: 'wave5-playground-ui-governance-desktop.png',
+		kind: '静态审阅入口',
 	},
 ];
 
@@ -235,15 +275,71 @@ function renderTypeTokens(): string {
 }
 
 function renderBaselineItems(): string {
-	return UI_GOVERNANCE_INVENTORY
-		.filter((item) => item.baseline.endsWith('.png'))
+	return UI_GOVERNANCE_BASELINES
 		.map((item) => `
 			<li>
 				<span>${item.name}</span>
-				<code>${item.baseline}</code>
+				<code>${item.file}</code>
+				<small>${item.route} · 1280x720 · DPR 1 · ${item.kind}</small>
 			</li>
 		`)
 		.join('');
+}
+
+function setupSelectMenuSample(root: HTMLElement): () => void {
+	const menu = root.querySelector<HTMLElement>('[data-ui-governance-model-select-sample]');
+	const trigger = menu?.querySelector<HTMLButtonElement>('.pet-ui-select-menu__trigger');
+	const list = menu?.querySelector<HTMLElement>('.pet-ui-select-menu__list');
+	const options = Array.from(menu?.querySelectorAll<HTMLButtonElement>('.pet-ui-select-menu__option') ?? []);
+
+	if (!menu || !trigger || !list) {
+		return () => {};
+	}
+
+	const setOpen = (isOpen: boolean) => {
+		trigger.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+		list.hidden = !isOpen;
+	};
+	const toggle = () => setOpen(trigger.getAttribute('aria-expanded') !== 'true');
+	const handleTriggerClick = () => toggle();
+	const handleOptionClick = (event: Event) => {
+		const option = event.currentTarget;
+		if (!(option instanceof HTMLButtonElement)) {
+			return;
+		}
+		const label = option.querySelector('span')?.textContent?.trim() ?? option.textContent?.trim() ?? '';
+		const triggerLabel = trigger.querySelector('span');
+		if (triggerLabel) {
+			triggerLabel.textContent = label;
+		}
+		options.forEach((item) => item.setAttribute('aria-selected', item === option ? 'true' : 'false'));
+		setOpen(false);
+	};
+	const handleDocumentPointerDown = (event: PointerEvent) => {
+		if (event.target instanceof Node && menu.contains(event.target)) {
+			return;
+		}
+		setOpen(false);
+	};
+	const handleDocumentKeyDown = (event: KeyboardEvent) => {
+		if (event.key === 'Escape') {
+			setOpen(false);
+			trigger.focus();
+		}
+	};
+
+	setOpen(false);
+	trigger.addEventListener('click', handleTriggerClick);
+	options.forEach((option) => option.addEventListener('click', handleOptionClick));
+	document.addEventListener('pointerdown', handleDocumentPointerDown);
+	document.addEventListener('keydown', handleDocumentKeyDown);
+
+	return () => {
+		trigger.removeEventListener('click', handleTriggerClick);
+		options.forEach((option) => option.removeEventListener('click', handleOptionClick));
+		document.removeEventListener('pointerdown', handleDocumentPointerDown);
+		document.removeEventListener('keydown', handleDocumentKeyDown);
+	};
 }
 
 function renderShellPreview(): string {
@@ -415,9 +511,16 @@ function renderConsoleSurfacePreview(): string {
 				<div class="pet-ai-config-card__model">
 					<label class="pet-ai-config-mini-field">
 						<span>默认模型</span>
-						<select class="pet-console-select" aria-label="OpenAI 默认模型">
-							<option>gpt-4.1-mini</option>
-						</select>
+						<div class="pet-ui-select-menu pet-ui-select-menu--compact" data-ui-governance-model-select-sample>
+							<button class="pet-ui-select-menu__trigger" type="button" aria-haspopup="listbox" aria-expanded="false">
+								<span>gpt-4.1-mini</span>
+							</button>
+							<div class="pet-ui-select-menu__list" role="listbox" aria-label="OpenAI 默认模型" hidden>
+								<button class="pet-ui-select-menu__option" type="button" role="option" aria-selected="true">
+									<span>gpt-4.1-mini</span>
+								</button>
+							</div>
+						</div>
 					</label>
 				</div>
 				<div class="pet-ai-config-card__actions">
@@ -455,14 +558,14 @@ function renderChatSurfacePreview(): string {
 							<small>Companion surface</small>
 						</div>
 					</div>
-					<button class="pet-chat-sidebar__collapse" type="button" aria-label="折叠对话栏">‹</button>
+					<button class="pet-ui-icon-button pet-chat-sidebar__collapse" type="button" aria-label="折叠对话栏">‹</button>
 				</div>
 				<div class="pet-chat-sidebar__actions" aria-label="聊天共享动作样本">
-					<button class="pet-chat-sidebar__action" type="button">
+					<button class="pet-ui-sidebar-action pet-chat-sidebar__action" type="button">
 						<span class="pet-chat-sidebar__action-icon" aria-hidden="true">+</span>
 						<span class="pet-chat-sidebar__action-label">新建对话</span>
 					</button>
-					<button class="pet-chat-sidebar__action" type="button">
+					<button class="pet-ui-sidebar-action pet-chat-sidebar__action" type="button">
 						<span class="pet-chat-sidebar__action-icon" aria-hidden="true">⌕</span>
 						<span class="pet-chat-sidebar__action-label">搜索对话</span>
 					</button>
@@ -473,11 +576,11 @@ function renderChatSurfacePreview(): string {
 					</div>
 					<label class="pet-chat-history__search" data-ui-governance-chat-search-sample>
 						<span>搜索</span>
-						<input value="动作检查" aria-label="搜索聊天记录样本" />
+						<input class="pet-ui-search-input" value="动作检查" aria-label="搜索聊天记录样本" />
 					</label>
 					<div class="pet-chat-history__list">
 						<div class="pet-chat-history__item">
-							<button class="pet-chat-history__row" type="button" aria-current="page">
+							<button class="pet-ui-sidebar-row pet-chat-history__row" type="button" aria-current="page">
 								<span class="pet-chat-history__row-copy"><strong>今天的小五</strong></span>
 							</button>
 							<div class="pet-chat-history__menu pet-context-menu" role="menu">
@@ -485,7 +588,7 @@ function renderChatSurfacePreview(): string {
 								<button class="pet-context-menu__action pet-context-menu__action--danger" type="button" role="menuitem">删除</button>
 							</div>
 						</div>
-						<p class="pet-chat-history__empty" data-ui-governance-chat-history-empty-sample>没有找到匹配的会话。</p>
+						<p class="pet-ui-compact-empty pet-chat-history__empty" data-ui-governance-chat-history-empty-sample>没有找到匹配的会话。</p>
 					</div>
 				</section>
 			</aside>
@@ -510,8 +613,8 @@ function renderChatSurfacePreview(): string {
 								</div>
 							</div>
 							<div class="pet-chat-message__actions">
-								<button class="pet-chat-message__action" type="button">复制</button>
-								<button class="pet-chat-message__action" type="button">重新生成</button>
+								<button class="pet-ui-pill-action pet-chat-message__action" type="button">复制</button>
+								<button class="pet-ui-pill-action pet-chat-message__action" type="button">重新生成</button>
 							</div>
 						</div>
 					</article>
@@ -524,27 +627,27 @@ function renderChatSurfacePreview(): string {
 								</div>
 							</div>
 							<div class="pet-chat-message__branches">
-								<button class="pet-chat-message__branch" type="button" disabled>‹</button>
+								<button class="pet-ui-branch-button pet-chat-message__branch" type="button" disabled>‹</button>
 								<span>1 / 2</span>
-								<button class="pet-chat-message__branch" type="button">›</button>
+								<button class="pet-ui-branch-button pet-chat-message__branch" type="button">›</button>
 							</div>
 						</div>
 					</article>
 				</section>
 				<form class="pet-chat-composer">
-					<div class="pet-chat-composer__surface">
+					<div class="pet-ui-composer-surface pet-chat-composer__surface">
 						<label class="pet-chat-composer__label" for="ui-governance-chat-input">输入消息</label>
-						<textarea id="ui-governance-chat-input" class="pet-chat-input" rows="2">帮我检查一下这套动作。</textarea>
+						<textarea id="ui-governance-chat-input" class="pet-ui-borderless-textarea pet-chat-input" rows="2">帮我检查一下这套动作。</textarea>
 						<div class="pet-chat-composer__toolbar">
 							<div class="pet-chat-composer__tools">
-								<button class="pet-chat-composer__icon-button" type="button" aria-label="添加附件" disabled>+</button>
+								<button class="pet-ui-icon-button pet-chat-composer__icon-button" type="button" aria-label="添加附件" disabled>+</button>
 							</div>
 							<div class="pet-chat-composer__routing">
 								<div class="pet-chat-composer__route-select">
-									<button class="pet-chat-composer__route-chip" type="button">OpenAI</button>
+									<button class="pet-ui-route-chip pet-chat-composer__route-chip" type="button">OpenAI</button>
 								</div>
 								<div class="pet-chat-composer__route-select">
-									<button class="pet-chat-composer__route-chip" type="button">gpt-4.1-mini</button>
+									<button class="pet-ui-route-chip pet-chat-composer__route-chip" type="button">gpt-4.1-mini</button>
 									<div class="pet-chat-composer__route-menu pet-context-menu" role="menu">
 										<button class="pet-context-menu__action pet-chat-composer__route-option" type="button" role="menuitemradio" aria-checked="true">
 											<span>gpt-4.1-mini</span>
@@ -552,7 +655,7 @@ function renderChatSurfacePreview(): string {
 										</button>
 									</div>
 								</div>
-								<button class="pet-chat-send" type="button" aria-label="发送">
+								<button class="pet-ui-icon-button pet-chat-send" type="button" aria-label="发送">
 									<span class="pet-chat-send__icon" aria-hidden="true">↑</span>
 									<span class="pet-chat-send__label">发送</span>
 								</button>
@@ -568,13 +671,13 @@ function renderChatSurfacePreview(): string {
 export const petPlaygroundUiGovernanceDemo: PetPlaygroundDemoDefinition = {
 	id: 'ui-governance',
 	label: 'UI 治理',
-	description: 'Wave 4 共享 token、app shell、primitive、控制台子表面组合、聊天共享控件和后续治理审阅入口。',
+	description: 'Wave 5 共享 token、app shell、primitive、控制台子表面组合、聊天共享控件和最终 baseline 审阅入口。',
 	render: () => `
 		<section class="pet-playground-demo pet-playground-ui-governance" data-ui-governance-demo-root>
 			<header class="pet-playground-ui-governance__hero">
-				<p class="pet-playground-demo__eyebrow">UI Governance · Wave 4A</p>
+				<p class="pet-playground-demo__eyebrow">UI Governance · Wave 5B</p>
 				<h2 class="pet-playground-demo__title">共享 token、app shell 与 primitive</h2>
-				<p class="pet-playground-demo__copy">颜色、字体、半径、阴影、motion、设置表面窗口骨架和基础控件先有同一个事实源；控制台子表面与聊天共享控件复用同一套 card、menu、tag、chip 和圆形按钮基线。</p>
+				<p class="pet-playground-demo__copy">颜色、字体、半径、阴影、motion、设置表面窗口骨架和基础控件先有同一个事实源；控制台子表面与聊天共享控件复用同一套 card、menu、tag、chip 和圆形按钮基线，并以固定尺寸截图冻结最终审阅入口。</p>
 			</header>
 
 			<section class="pet-playground-ui-governance__section" aria-labelledby="ui-governance-token-title">
@@ -651,7 +754,7 @@ export const petPlaygroundUiGovernanceDemo: PetPlaygroundDemoDefinition = {
 			<section class="pet-playground-ui-governance__section" aria-labelledby="ui-governance-chat-surface-title">
 				<div class="pet-playground-ui-governance__section-header">
 					<div>
-						<p class="pet-playground-ui-governance__kicker">Wave 4A</p>
+						<p class="pet-playground-ui-governance__kicker">Wave 4A-4I</p>
 						<h3 id="ui-governance-chat-surface-title">聊天共享控件与消息边界</h3>
 					</div>
 					<span class="pet-playground-ui-governance__badge">sidebar · chip · menu</span>
@@ -703,9 +806,10 @@ export const petPlaygroundUiGovernanceDemo: PetPlaygroundDemoDefinition = {
 					<div class="pet-playground-ui-governance__section-header">
 						<div>
 							<p class="pet-playground-ui-governance__kicker">Baselines</p>
-							<h3>截图基线</h3>
+							<h3>Wave 5 截图基线</h3>
 						</div>
 					</div>
+					<p class="pet-playground-ui-governance__baseline-note">目录：docs/development/ui-governance-screenshots/</p>
 					<ul class="pet-playground-ui-governance__baseline-list">
 						${renderBaselineItems()}
 					</ul>
@@ -713,5 +817,5 @@ export const petPlaygroundUiGovernanceDemo: PetPlaygroundDemoDefinition = {
 			</section>
 		</section>
 	`.trim(),
-	setup: () => () => {},
+	setup: (root) => setupSelectMenuSample(root),
 };

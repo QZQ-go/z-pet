@@ -1,0 +1,148 @@
+# UI Governance 设计规范
+
+## 文档目的
+
+这份文档沉淀当前已经落地的共享 UI 治理规则，用来连接 `docs/design/DESIGN.md` 的视觉方向与前端实现中的 token、shell、primitive 和 playground 审阅入口。
+
+它不是新的产品界面规范，也不替代控制面板、聊天窗口、右键菜单、桌宠卡片等具体 surface 文档。它只回答一件事：当一个界面属于长期设置表面或需要复用项目基础 UI 时，应优先使用哪些共享层，哪些边界不能被误用。
+
+## 适用范围
+
+当前共享 UI 治理主要适用于：
+
+- 控制台及其内部长期设置子表面。
+- 聊天窗口的 shell、sidebar、菜单、route chip、dialog、composer 基础控件和微型操作按钮。
+- 后续可能转正为用户表面的设置类窗口。
+- playground 中用于人工审阅共享 UI 的静态 showcase。
+
+它不直接约束：
+
+- 主桌宠卡片和动作运行时舞台。
+- 右键菜单的 Chrome-like 紧凑系统菜单语言。
+- 缩放编辑态底部 toolbar。
+- 聊天消息气泡、Markdown 内容、typing / error 气泡和消息时间线布局。
+- 仅用于开发诊断的 lab / playground 信息架构。
+
+这些 surface 可以消费共享 token，但不应被强行套入设置表面 shell 或控制台 card 语言。
+
+## 共享层级
+
+当前样式入口以 `src/styles.css` 为准。共享层应在具体 view 样式之前加载，响应式和 motion 覆盖保持在后面：
+
+```text
+base.css
+tokens.css
+app-shell.css
+ui-primitives.css
+ui-primitive-adapters.css
+view styles
+responsive.css
+motion-keyframes.css
+```
+
+`src/styles.test.ts` 已把这条顺序作为低成本契约测试。调整导入顺序时，应同步确认 cascade 是否仍符合“共享基线先定义，页面语义后补充”的原则。
+
+## Token 规则
+
+共享 token 的事实源是 `src/styles/tokens.css`，命名使用 `--pet-ui-*`。
+
+稳定 token 语义包括：
+
+- 背景、侧栏背景、surface、strong / soft surface。
+- 主文本、弱文本、辅助文本、边框和强调色。
+- danger、阴影、focus ring、focus outline。
+- display / body / mono / system 字体。
+- 常用 spacing、radius、motion。
+- 设置表面 shell 尺寸，如控制台 sidebar 宽度、主内容 padding、聊天 sidebar 展开 / 折叠宽度和 titlebar safe top。
+
+旧页面 token 如 `--pet-console-*`、`--pet-chat-*`、`--pet-lab-*` 只应作为兼容 alias 或页面专属语义存在。新增共享 UI 应优先引用 `--pet-ui-*`；如果继续保留旧 alias，应能说明它代表页面专属含义，而不是历史命名惯性。
+
+## App Shell
+
+设置类窗口的基础骨架由 `src/styles/app-shell.css` 承接。
+
+当前共享 shell 包括：
+
+- 控制台 shell、sidebar、main scroll region、markup host 和 toast host。
+- 聊天窗口 shell、history sidebar 和 workspace grid。
+- macOS overlay titlebar 所需的顶部安全区 token。
+
+控制台是标准长期设置表面，应完整接入共享 shell。聊天窗口只共享窗口骨架、会话栏和工作区 grid；消息区仍按 companion chat 设计文档维护。
+
+新增长期设置窗口时，应先判断是否可以复用 app shell。只有在该窗口确实需要独立信息架构或独立交互模型时，才新增页面 shell。
+
+## Primitive 与 Adapter
+
+基础组件基线由 `src/styles/ui-primitives.css` 承接，只放纯 `.pet-ui-*` selector。这个文件不应直接承接 `pet-console-*`、`pet-chat-*`、`pet-ai-*` 等业务 selector。
+
+当前共享 primitive 覆盖：
+
+- button、ghost / primary / danger button。
+- icon button、sidebar action、sidebar row。
+- search input、field、text input、textarea、select、compact field。
+- empty state、compact empty。
+- modal、dialog、dialog title / body、toast。
+- surface card、menu trigger、menu、tag。
+- composer surface、borderless textarea、route chip。
+- pill action、branch button。
+
+业务旧 class 的兼容接入放在 `src/styles/ui-primitive-adapters.css`。adapter 层可以把已有业务 selector 接入 `.pet-ui-*` 基线，但不应继续膨胀成新的业务样式中心。页面 CSS 只保留页面布局、领域语义、定位、特殊状态和响应式覆盖。
+
+## Playground 审阅入口
+
+共享 UI 的固定人工审阅入口是：
+
+```text
+http://localhost:1420/?view=playground&demo=ui-governance
+```
+
+对应实现：
+
+- `src/playground/pet-playground-ui-governance-demo.ts`
+- `src/styles/playground-ui-governance.css`
+- `src/playground/pet-playground-ui-governance-demo.test.ts`
+
+showcase 应保持静态、可预测、无真实业务副作用。新增或迁移 token、shell、primitive、控制台子表面或聊天共享控件时，应同步补充 demo 样本，让人工审阅能在一个入口比较状态、密度和边界。
+
+截图 baseline 当前保存在：
+
+```text
+docs/development/ui-governance-screenshots/
+```
+
+推荐固定桌面审阅尺寸为 `1280x720`，DPR 1。截图可以辅助人工比较，但 playground 不能替代真实业务页面和 Tauri 窗口验证。
+
+## 迁移边界
+
+控制台内部子表面可以复用 shared card、menu、tag、field、button 等基础节奏，但仍保留各自领域结构：
+
+- 动作编辑保留 preview、runtime pet stage、动作字段网格和 picker。
+- 图库保留图片比例、网格密度、lock badge 和素材语义。
+- AI 设置保留 summary-first 连接表面、模型管理和高级诊断分层。
+- 套组管理保留 active 高亮、导入 / 导出和套组状态语义。
+
+聊天窗口可以复用 sidebar、row、search input、menu、route chip、composer surface、dialog、pill action 和 branch button，但消息气泡、Markdown、代码块、typing / error 状态、消息时间线和 companion opening empty state 仍由 `chat-window-ui-design.md` 约束。
+
+主桌宠、右键菜单和缩放底部 toolbar 只在确有必要时消费 token；不要把它们迁移到 app shell 或 card primitive。
+
+## 禁止事项
+
+- 不新增大型第三方 UI 框架来替代当前共享层。
+- 不把 `ui-primitives.css` 变成业务 selector 集合。
+- 不把 adapter 层当作长期业务样式文件持续追加页面布局。
+- 不让页面 CSS 重新定义已经共享的按钮、表单、dialog、toast、card、menu 或 tag 基础外壳。
+- 不把聊天消息区过度控制台化。
+- 不把 playground 当成用户产品信息架构。
+- 不把窄窗口 fallback 当成移动端产品兼容目标。
+
+## 维护约定
+
+后续修改长期设置表面 UI 时，应先核对：
+
+1. `docs/design/DESIGN.md`：整体视觉方向是否仍保持 Apple-inspired、低噪音、单一蓝色强调。
+2. 本文：该改动是否应该使用共享 token、app shell、primitive 或 adapter。
+3. 具体 surface 文档：控制台、聊天窗口、右键菜单、桌宠卡片或缩放 toolbar 是否有独立边界。
+4. `src/styles.test.ts`：是否需要补充导入顺序、共享 primitive、防回流或 playground 可读性契约。
+5. `?view=playground&demo=ui-governance`：是否需要新增静态样本供人工审阅。
+
+如果一条规则已经稳定为长期视觉 / 交互事实，应更新 `docs/design/`；如果只是迁移路径、波次记录或临时验收清单，应留在 `docs/development/`。
