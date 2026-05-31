@@ -47,6 +47,7 @@
 - **先收口 token，再迁移页面**：优先消除重复变量和规格漂移，而不是直接改视觉。
 - **先治理长期设置表面**：控制台、聊天窗口、AI 设置、图库和动作编辑属于可停留、可比较的配置表面，应优先统一。
 - **页面样式只保留页面语义**：颜色、字体、基础按钮、表面、section header、sidebar 和 modal 不应在每个页面重新发明。
+- **治理同时维护文件边界**：每一波迁移不只检查视觉是否统一，也要检查共享层、adapter 层和 demo 样式是否仍有清晰归属；当某个文件开始承接多种职责时，应优先做低风险搬家式拆分，而不是继续追加规则。
 - **每波都有 playground 审阅面**：新增 token、primitive 或 shell 后，应先或同步放入 playground showcase，方便人工检查 hover、focus、disabled、empty、loading、error、modal 等状态。
 - **视觉验收服务工程节奏**：第一阶段可以用截图 baseline 和人工审查，不必一开始追求严格像素级自动拦截。
 - **文档和实现双向回填**：如果迁移后形成稳定规范，应同步更新 `docs/design/`；如果发现设计文档过度理想化，也应修正文档而不是让代码继续漂。
@@ -57,6 +58,7 @@
 
 - `src/styles/tokens.css`：全局颜色、字体、间距、半径、阴影、motion token。
 - `src/styles/ui-primitives.css`：按钮、图标按钮、输入框、section header、empty state、modal、toast、设置表面内 popup / menu 等基础 primitive。这里不覆盖主桌宠右键菜单，右键菜单仍以 `docs/design/context-menu-ui-design.md` 为边界。
+- `src/styles/ui-primitive-adapters.css`：当共享 primitive 需要兼容旧业务 class 时，adapter 层负责把 `pet-console-*`、`pet-chat-*`、`pet-ai-*` 等页面 class 接入 `.pet-ui-*` 基线；纯 `ui-primitives.css` 不应继续承接业务 selector。
 - `src/styles/app-shell.css`：长期设置表面的窗口 shell、侧栏、主内容区、顶部安全区和滚动区域规则。
 - `src/styles.css`：继续作为总入口，建议顺序为 base -> tokens -> app-shell / ui-primitives -> 现有 view 样式 -> responsive / motion。实际顺序必须在样式测试中固定，避免 cascade 变化变成隐性回归。
 - `src/styles.test.ts`：更新现有样式测试，增加对关键 CSS 文件引入顺序、共享 token、旧 token alias、关键 class 存在性的低成本检查。
@@ -244,8 +246,17 @@ showcase 中的样本应尽量是静态、可预测、无真实业务副作用�
 - 如果 token 命名过细，会造成新一轮复杂度；第一阶段应优先沉淀高频语义，不追求完整设计系统。
 - 如果迁移时只新增共享 CSS、不删除旧重复定义，漂移问题会继续存在。
 - 如果 alias 没有明确退场点，旧页面命名会变成新的事实来源；每波迁移都应顺手减少无页面专属含义的 alias，而不是只追加共享 token。
+- 如果只持续抽 token / primitive，而不拆 adapter、demo 或领域样式文件，共享 CSS 会变成新的复杂中心。拆分应按拥有者、审阅入口和业务边界进行，避免按属性类型拆成难以维护的碎片。
 
 ## 执行记录
+
+### Wave 4I CSS File Boundary Split
+
+- `src/styles/ui-primitives.css` 拆为纯 `.pet-ui-*` primitive 基线，业务旧 class 兼容接入迁移到 `src/styles/ui-primitive-adapters.css`，避免共享 primitive 文件继续承接页面 class 适配。
+- `src/styles/playground.css` 拆出 `src/styles/playground-ui-governance.css` 与 `src/styles/playground-action-review.css`，让 playground 主样式只保留 shell 与通用 demo 样式，大型 demo 自己拥有样式文件。
+- `src/styles.css` 固定新导入顺序：shared primitive 后接 adapter，playground shell 后接大型 demo 样式，保持 cascade 顺序可审计。
+- `src/styles.test.ts` 增加 playground namespace 拆分契约，并把 shared primitive 测试改为区分纯 primitive、adapter 和最终合并样式，避免测试继续锁死旧的大 selector group 文件形态。
+- 验证：`npm test` 与 `npm run build` 通过。
 
 ### Wave 4H Chat Dialog Typography Primitive Cleanup
 
