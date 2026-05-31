@@ -406,6 +406,13 @@ describe('styles', () => {
 			/border:\s*1px\s+solid\s+var\(--pet-console-border,\s*var\(--pet-ui-border\)\);/,
 			/background:\s*color-mix\(in srgb,\s*var\(--pet-console-surface-soft,\s*var\(--pet-ui-surface-soft\)\)\s*72%,\s*white\s*28%\);/,
 		]);
+		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-compact-field,\n.pet-chat-dialog__field', [
+			/display:\s*grid;/,
+			/gap:\s*var\(--pet-ui-compact-field-gap,\s*8px\);/,
+			/color:\s*var\(--pet-ui-compact-field-color,\s*var\(--pet-console-muted,\s*var\(--pet-ui-text-muted\)\)\);/,
+			/font-size:\s*var\(--pet-ui-compact-field-font-size,\s*13px\);/,
+			/font-weight:\s*var\(--pet-ui-compact-field-font-weight,\s*600\);/,
+		]);
 		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-modal,\n.pet-ai-config-modal,\n.pet-chat-dialog,\n.pet-console-suite-delete-modal', [
 			/position:\s*fixed;/,
 			/display:\s*grid;/,
@@ -489,6 +496,7 @@ describe('styles', () => {
 		expectNoRuleIn(chatStyles, '.pet-chat-input:focus,\n.pet-chat-input:focus-visible');
 		expectNoRuleIn(chatStyles, '.pet-chat-composer__icon-button:disabled');
 		expectNoRuleIn(chatStyles, '.pet-chat-send:disabled');
+		expectNoRuleIn(chatStyles, '.pet-chat-dialog__field');
 		expectNoRuleIn(chatStyles, '.pet-chat-code-block__copy,\n.pet-chat-message__action');
 		expectNoRuleIn(chatStyles, '.pet-chat-message__branch');
 		expectRuleOmitsFrom(consoleStyles, '.pet-ai-config-card', [

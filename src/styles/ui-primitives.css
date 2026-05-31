@@ -629,6 +629,15 @@
   outline-offset: 2px;
 }
 
+.pet-ui-compact-field,
+.pet-chat-dialog__field {
+  display: grid;
+  gap: var(--pet-ui-compact-field-gap, 8px);
+  color: var(--pet-ui-compact-field-color, var(--pet-console-muted, var(--pet-ui-text-muted)));
+  font-size: var(--pet-ui-compact-field-font-size, 13px);
+  font-weight: var(--pet-ui-compact-field-font-weight, 600);
+}
+
 .pet-ui-modal,
 .pet-ai-config-modal,
 .pet-chat-dialog,

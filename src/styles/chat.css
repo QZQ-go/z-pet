@@ -299,14 +299,6 @@
   line-height: 1.55;
 }
 
-.pet-chat-dialog__field {
-  display: grid;
-  gap: 8px;
-  color: var(--pet-console-muted);
-  font-size: 13px;
-  font-weight: 600;
-}
-
 .pet-chat-header {
   display: flex;
   align-items: center;

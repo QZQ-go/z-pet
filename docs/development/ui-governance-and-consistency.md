@@ -247,6 +247,12 @@ showcase 中的样本应尽量是静态、可预测、无真实业务副作用�
 
 ## 执行记录
 
+### Wave 4G Chat Dialog Field Primitive Cleanup
+
+- `src/styles/ui-primitives.css` 新增 `pet-ui-compact-field`，并通过兼容 selector 接入 `pet-chat-dialog__field`，承接聊天重命名弹窗字段标签的 grid / gap / muted label / 字重基线。
+- `src/styles/chat.css` 删除 `pet-chat-dialog__field` 的重复基础表单标签定义；聊天弹窗仍保留业务文案、panel、input 和 actions 的现有结构。
+- `src/styles.test.ts` 增加 compact field primitive 契约，并防止聊天弹窗 field 基础样式回流到 `chat.css`。
+
 ### Wave 4F Chat Icon Disabled Primitive Cleanup
 
 - `src/styles/ui-primitives.css` 扩展 icon button disabled 状态变量，统一承接 `pet-chat-composer__icon-button` 和 `pet-chat-send` 的 disabled background / color / border / transform / shadow 基线。
