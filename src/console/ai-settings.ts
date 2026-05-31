@@ -411,6 +411,19 @@ function renderAiConfigurationCard({
 			`,
 		)
 		.join("");
+	const modelSelectGroups: AiDefaultModelOptionGroup[] = [{
+		label: "当前连接模型",
+		options: modelIds.map((modelId) => {
+			const model = getAiConnectionModelMetadata(configuration.models, modelId);
+			return {
+				id: modelId,
+				displayName: model?.displayName,
+				source: model?.source === "remote" || model?.source === "recommended" || model?.source === "manual"
+					? model.source
+					: "enabled",
+			};
+		}),
+	}];
 	const activationAction = isActive
 		? {
 				attribute: "data-ai-configuration-deactivate",
@@ -484,9 +497,16 @@ function renderAiConfigurationCard({
 			<div class="pet-ai-config-card__model">
 				<label class="pet-ai-config-mini-field" for="console-ai-model-${escapedConfigurationId}">
 					<span>默认模型</span>
-					<select id="console-ai-model-${escapedConfigurationId}" class="${PET_CONSOLE_UI_CLASSES.select}" data-ai-configuration-model-select="${escapedConfigurationId}" aria-label="${escapedServiceName} 默认模型">
+					<select id="console-ai-model-${escapedConfigurationId}" class="${PET_CONSOLE_UI_CLASSES.select} pet-ai-config-native-select" data-ai-configuration-model-select="${escapedConfigurationId}" aria-label="${escapedServiceName} 默认模型" aria-hidden="true" tabindex="-1">
 						${modelOptions}
 					</select>
+					${renderDefaultModelSelectMenu({
+						groups: modelSelectGroups,
+						currentModelId: configuration.modelId,
+						ariaLabel: `${group.serviceName} 默认模型`,
+						menuAttribute: `data-ai-configuration-model-menu="${escapedConfigurationId}"`,
+						optionAttribute: "data-ai-configuration-model-option",
+					})}
 				</label>
 			</div>
 			<div class="pet-ai-config-card__actions">
@@ -663,6 +683,11 @@ type AiDefaultModelOption = {
 	id: string;
 	displayName?: string;
 	source: AiDefaultModelOptionSource;
+};
+
+type AiDefaultModelOptionGroup = {
+	label: string;
+	options: readonly AiDefaultModelOption[];
 };
 
 type AiConnectionFormFeedbackField = "credential" | "baseURL" | "modelId" | "advanced" | "summary";
@@ -872,6 +897,68 @@ function renderDefaultModelOptGroup(
 	`;
 }
 
+function formatDefaultModelOptionLabel(option: AiDefaultModelOption): string {
+	return option.displayName
+		? `${option.displayName} (${option.id})`
+		: option.id;
+}
+
+function getCurrentDefaultModelLabel(
+	groups: readonly AiDefaultModelOptionGroup[],
+	currentModelId: string,
+): string {
+	for (const group of groups) {
+		const option = group.options.find((candidate) => candidate.id === currentModelId);
+
+		if (option) {
+			return formatDefaultModelOptionLabel(option);
+		}
+	}
+
+	return currentModelId;
+}
+
+function renderDefaultModelSelectMenu({
+	groups,
+	currentModelId,
+	ariaLabel,
+	menuAttribute,
+	optionAttribute,
+}: {
+	groups: readonly AiDefaultModelOptionGroup[];
+	currentModelId: string;
+	ariaLabel: string;
+	menuAttribute: string;
+	optionAttribute: string;
+}): string {
+	const selectedLabel = getCurrentDefaultModelLabel(groups, currentModelId);
+	const optionMarkup = groups
+		.filter((group) => group.options.length > 0)
+		.map((group) => `
+			<div class="pet-ui-select-menu__group-label" aria-hidden="true">${escapeHtml(group.label)}</div>
+			${group.options.map((option) => {
+				const escapedModelId = escapeHtml(option.id);
+				return `
+					<button class="pet-ui-select-menu__option" type="button" role="option" aria-selected="${option.id === currentModelId ? "true" : "false"}" data-ai-select-menu-option data-ai-select-menu-value="${escapedModelId}" data-ai-model-source="${escapeHtml(option.source)}" ${optionAttribute}="${escapedModelId}">
+						<span>${escapeHtml(formatDefaultModelOptionLabel(option))}</span>
+					</button>
+				`;
+			}).join("")}
+		`)
+		.join("");
+
+	return `
+		<div class="pet-ui-select-menu pet-ui-select-menu--compact pet-ai-config-model-select-menu" ${menuAttribute}>
+			<button class="pet-ui-select-menu__trigger" type="button" aria-haspopup="listbox" aria-expanded="false" data-ai-select-menu-trigger>
+				<span>${escapeHtml(selectedLabel)}</span>
+			</button>
+			<div class="pet-ui-select-menu__list" role="listbox" aria-label="${escapeHtml(ariaLabel)}" hidden>
+				${optionMarkup}
+			</div>
+		</div>
+	`;
+}
+
 function renderAiDefaultModelSelector({
 	aiSettings,
 	modelDiscovery,
@@ -915,6 +1002,12 @@ function renderAiDefaultModelSelector({
 		renderDefaultModelOptGroup("推荐模型", modelOptions.recommended, aiSettings.modelId),
 		renderDefaultModelOptGroup("手动模型", modelOptions.manual, aiSettings.modelId),
 	].join("");
+	const modelOptionGroups: AiDefaultModelOptionGroup[] = [
+		{ label: "当前连接模型", options: modelOptions.enabled },
+		{ label: "远端发现", options: modelOptions.remote },
+		{ label: "推荐模型", options: modelOptions.recommended },
+		{ label: "手动模型", options: modelOptions.manual },
+	];
 
 	return `
 		<div class="pet-ai-config-form-row pet-ai-config-form-row--default-model">
@@ -922,9 +1015,16 @@ function renderAiDefaultModelSelector({
 			<div class="pet-ai-config-form-row__control pet-ai-config-default-model">
 				<input id="console-ai-model" data-ai-setting="modelId" data-ai-credential-ref="${escapeHtml(aiSettings.credentialRef ?? "")}" type="hidden" value="${escapedCurrentModelId}" />
 				<div class="pet-ai-config-default-model__selector">
-					<select id="console-ai-default-model" class="${PET_CONSOLE_UI_CLASSES.select}" data-ai-default-model-select aria-label="默认模型">
+					<select id="console-ai-default-model" class="${PET_CONSOLE_UI_CLASSES.select} pet-ai-config-native-select" data-ai-default-model-select aria-label="默认模型" aria-hidden="true" tabindex="-1">
 						${optionMarkup}
 					</select>
+					${renderDefaultModelSelectMenu({
+						groups: modelOptionGroups,
+						currentModelId: aiSettings.modelId,
+						ariaLabel: "默认模型",
+						menuAttribute: "data-ai-default-model-menu",
+						optionAttribute: "data-ai-default-model-option",
+					})}
 					<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-ai-model-discovery-refresh ${isDiscoveringAiModels || discoveryUnsupported ? "disabled" : ""}>${isDiscoveringAiModels ? "刷新中…" : discoveryUnsupported ? "手动输入" : "刷新模型"}</button>
 				</div>
 				<small>${escapeHtml(discoverySummary)}</small>

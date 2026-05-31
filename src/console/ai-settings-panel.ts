@@ -218,6 +218,9 @@ export function mountAiSettingsPanelInteractions({
 	const defaultModelSelect = root.querySelector<HTMLSelectElement>(
 		"[data-ai-default-model-select]",
 	);
+	const defaultModelMenu = root.querySelector<HTMLElement>(
+		"[data-ai-default-model-menu]",
+	);
 	const modelListInput = root.querySelector<HTMLTextAreaElement>(
 		"[data-ai-model-list-input]",
 	);
@@ -294,6 +297,9 @@ export function mountAiSettingsPanelInteractions({
 	const modelSelectActions = Array.from(
 		root.querySelectorAll<HTMLSelectElement>("[data-ai-configuration-model-select]"),
 	);
+	const modelSelectMenus = Array.from(
+		root.querySelectorAll<HTMLElement>("[data-ai-configuration-model-menu]"),
+	);
 	const recommendedModelActions = Array.from(
 		root.querySelectorAll<HTMLInputElement>("[data-ai-recommended-model]"),
 	);
@@ -312,6 +318,105 @@ export function mountAiSettingsPanelInteractions({
 	const editingConfigurationId = root.querySelector<HTMLElement>(
 		"[data-ai-settings-dialog]",
 	)?.dataset.aiEditingConfiguration ?? null;
+
+	const closeSelectMenu = (menu: HTMLElement): void => {
+		menu.querySelector<HTMLButtonElement>("[data-ai-select-menu-trigger]")
+			?.setAttribute("aria-expanded", "false");
+		const list = menu.querySelector<HTMLElement>(".pet-ui-select-menu__list");
+		if (list) {
+			list.hidden = true;
+		}
+	};
+
+	const closeSelectMenus = (exceptMenu?: HTMLElement): void => {
+		[...modelSelectMenus, ...(defaultModelMenu ? [defaultModelMenu] : [])]
+			.filter((menu) => menu !== exceptMenu)
+			.forEach(closeSelectMenu);
+	};
+
+	const setSelectMenuOpen = (menu: HTMLElement, isOpen: boolean): void => {
+		const trigger = menu.querySelector<HTMLButtonElement>("[data-ai-select-menu-trigger]");
+		const list = menu.querySelector<HTMLElement>(".pet-ui-select-menu__list");
+
+		if (!trigger || !list) {
+			return;
+		}
+
+		if (isOpen) {
+			closeSelectMenus(menu);
+		}
+
+		trigger.setAttribute("aria-expanded", isOpen ? "true" : "false");
+		list.hidden = !isOpen;
+	};
+
+	const mountSelectMenu = ({
+		menu,
+		select,
+		onBeforeOpen,
+		onSelect,
+	}: {
+		menu: HTMLElement | null;
+		select: HTMLSelectElement | null;
+		onBeforeOpen?: () => void;
+		onSelect?: (option: HTMLButtonElement) => void;
+	}): void => {
+		if (!menu || !select) {
+			return;
+		}
+
+		const trigger = menu.querySelector<HTMLButtonElement>("[data-ai-select-menu-trigger]");
+		const options = Array.from(
+			menu.querySelectorAll<HTMLButtonElement>("[data-ai-select-menu-option]"),
+		);
+
+		if (!trigger) {
+			return;
+		}
+
+		trigger.addEventListener("click", () => {
+			const nextOpen = trigger.getAttribute("aria-expanded") !== "true";
+
+			if (nextOpen) {
+				onBeforeOpen?.();
+			}
+
+			setSelectMenuOpen(menu, nextOpen);
+		});
+		trigger.addEventListener("keydown", (event) => {
+			if (event.key !== "ArrowDown" && event.key !== "Enter" && event.key !== " ") {
+				return;
+			}
+
+			event.preventDefault();
+			onBeforeOpen?.();
+			setSelectMenuOpen(menu, true);
+			options.find((option) => option.getAttribute("aria-selected") === "true")
+				?.focus();
+		});
+
+		options.forEach((option) => {
+			option.addEventListener("click", () => {
+				const value = option.dataset.aiSelectMenuValue;
+
+				if (!value) {
+					return;
+				}
+
+				select.value = value;
+				select.dispatchEvent(new Event("change", { bubbles: true }));
+				onSelect?.(option);
+				closeSelectMenu(menu);
+			});
+			option.addEventListener("keydown", (event) => {
+				if (event.key === "Escape") {
+					event.preventDefault();
+					closeSelectMenu(menu);
+					trigger.focus();
+				}
+			});
+		});
+	};
 
 	const updateFormDraft = (): void => {
 		if (!providerSelect || !modelInput) {
@@ -761,6 +866,32 @@ export function mountAiSettingsPanelInteractions({
 		},
 		{ signal },
 	);
+	document.addEventListener(
+		"pointerdown",
+		(event) => {
+			if (
+				event.target instanceof Node
+				&& [...modelSelectMenus, ...(defaultModelMenu ? [defaultModelMenu] : [])]
+					.some((menu) => menu.contains(event.target as Node))
+			) {
+				return;
+			}
+
+			closeSelectMenus();
+		},
+		{ signal },
+	);
+	window.addEventListener(
+		"keydown",
+		(event) => {
+			if (event.key !== "Escape") {
+				return;
+			}
+
+			closeSelectMenus();
+		},
+		{ signal },
+	);
 
 	const closeDiagnosticDialog = (dialog: HTMLElement | null): void => {
 		if (!dialog) {
@@ -1009,6 +1140,11 @@ export function mountAiSettingsPanelInteractions({
 			defaultModelSelect?.addEventListener(eventName, () => {
 				triggerModelDiscovery("auto");
 			});
+		});
+		mountSelectMenu({
+			menu: defaultModelMenu,
+			select: defaultModelSelect,
+			onBeforeOpen: () => triggerModelDiscovery("auto"),
 		});
 		baseUrlInput?.addEventListener("input", () => {
 			resetModelDiscoveryForConnectionChange();
@@ -1383,6 +1519,19 @@ export function mountAiSettingsPanelInteractions({
 			setAiSettingsFormDraft(aiSettingsFormDraft);
 			setAiConnectionDiagnostic(null);
 			syncMarkup();
+		});
+	});
+	modelSelectMenus.forEach((menu) => {
+		const configurationId = menu.dataset.aiConfigurationModelMenu;
+		const select = configurationId
+			? modelSelectActions.find(
+					(action) => action.dataset.aiConfigurationModelSelect === configurationId,
+				) ?? null
+			: null;
+
+		mountSelectMenu({
+			menu,
+			select,
 		});
 	});
 

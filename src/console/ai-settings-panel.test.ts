@@ -192,6 +192,9 @@ describe("ai-settings-panel", () => {
 		const modelInput = root.querySelector<HTMLInputElement>(
 			'[data-ai-setting="modelId"]',
 		);
+		const defaultModelSelect = root.querySelector<HTMLSelectElement>(
+			"[data-ai-default-model-select]",
+		);
 		const baseUrlInput = root.querySelector<HTMLInputElement>(
 			'[data-ai-setting="baseURL"]',
 		);
@@ -206,6 +209,7 @@ describe("ai-settings-panel", () => {
 			!providerSelect ||
 			!servicePresetSelect ||
 			!modelInput ||
+			!defaultModelSelect ||
 			!baseUrlInput ||
 			!apiKeyInput ||
 			!saveConfigAction
@@ -217,6 +221,12 @@ describe("ai-settings-panel", () => {
 		expect(servicePresetSelect.value).toBe("custom-openai-compatible");
 		expect(modelInput.value).toBe("gpt-4o-mini");
 		expect(baseUrlInput.value).toBe("");
+		expect(defaultModelSelect.classList.contains("pet-ai-config-native-select")).toBe(true);
+		expect(defaultModelSelect.getAttribute("aria-hidden")).toBe("true");
+		expect(
+			root.querySelector("[data-ai-default-model-menu] .pet-ui-select-menu__trigger")
+				?.textContent,
+		).toContain("gpt-4o-mini");
 		expect(root.querySelector('[data-ai-credential-action="save"]')).toBeNull();
 		expect(
 			root.querySelector('[data-ai-credential-action="delete"]'),
@@ -318,6 +328,12 @@ describe("ai-settings-panel", () => {
 		if (!modelSelect) {
 			throw new Error("Expected grouped AI model selector to mount");
 		}
+		expect(modelSelect.classList.contains("pet-ai-config-native-select")).toBe(true);
+		expect(modelSelect.getAttribute("aria-hidden")).toBe("true");
+		expect(
+			cards[0]?.querySelector("[data-ai-configuration-model-menu] .pet-ui-select-menu__trigger")
+				?.textContent,
+		).toContain("gpt-5.5");
 
 		cards[0]
 			?.querySelector<HTMLButtonElement>("[data-ai-configuration-diagnostic-open]")
