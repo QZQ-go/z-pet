@@ -706,6 +706,25 @@
   letter-spacing: 0.16em;
 }
 
+.pet-ui-dialog__title,
+.pet-chat-dialog__copy h3 {
+  margin: 0;
+  color: var(--pet-console-text, var(--pet-ui-text));
+  font-family: var(--pet-console-font-display, var(--pet-ui-font-display));
+  font-size: var(--pet-ui-dialog-title-font-size, 24px);
+  line-height: 1.12;
+  letter-spacing: -0.03em;
+  font-weight: 600;
+}
+
+.pet-ui-dialog__body,
+.pet-chat-dialog__copy p:not(.pet-chat-dialog__eyebrow) {
+  margin: 0;
+  color: var(--pet-console-muted, var(--pet-ui-text-muted));
+  font-size: var(--pet-ui-dialog-body-font-size, 14px);
+  line-height: 1.55;
+}
+
 .pet-ui-dialog__actions,
 .pet-chat-dialog__actions {
   display: flex;

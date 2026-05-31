@@ -320,8 +320,8 @@ function renderPrimitivePreview(): string {
 					<div class="pet-ui-dialog">
 						<div class="pet-ui-dialog__copy">
 							<p class="pet-ui-dialog__eyebrow">Confirm</p>
-							<h5>删除这段对话？</h5>
-							<p>弹窗 panel、按钮和输入状态进入共享 primitive，真实页面仍决定文案与业务行为。</p>
+							<h5 class="pet-ui-dialog__title">删除这段对话？</h5>
+							<p class="pet-ui-dialog__body">弹窗 panel、按钮和输入状态进入共享 primitive，真实页面仍决定文案与业务行为。</p>
 						</div>
 						<div class="pet-ui-dialog__actions">
 							<button class="pet-ui-button pet-ui-button--ghost" type="button">取消</button>

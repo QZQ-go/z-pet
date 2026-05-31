@@ -247,6 +247,13 @@ showcase 中的样本应尽量是静态、可预测、无真实业务副作用�
 
 ## 执行记录
 
+### Wave 4H Chat Dialog Typography Primitive Cleanup
+
+- `src/styles/ui-primitives.css` 新增 `pet-ui-dialog__title` 与 `pet-ui-dialog__body`，并通过兼容 selector 接入聊天 rename / delete dialog 的标题和说明文案 typography。
+- `src/styles/chat.css` 删除聊天弹窗 copy 区域的标题、说明与 margin reset 重复定义；聊天窗口 header、消息气泡和 companion opening empty state 继续保留为聊天专属样式。
+- `?view=playground&demo=ui-governance` 的 dialog 样本改用共享 title / body class，方便后续人工审阅 dialog typography。
+- `src/styles.test.ts` 增加 dialog title / body primitive 契约，并防止相关 typography 回流到 `chat.css`。
+
 ### Wave 4G Chat Dialog Field Primitive Cleanup
 
 - `src/styles/ui-primitives.css` 新增 `pet-ui-compact-field`，并通过兼容 selector 接入 `pet-chat-dialog__field`，承接聊天重命名弹窗字段标签的 grid / gap / muted label / 字重基线。
