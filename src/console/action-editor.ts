@@ -32,6 +32,7 @@ import {
   type PetSystemGalleryItem,
 } from "./panels";
 import { escapeHtml, formatDuration } from "./rendering";
+import { PET_CONSOLE_UI_CLASSES } from "./ui-classes";
 
 export interface CustomActionGroupDraft {
   name: string;
@@ -785,14 +786,14 @@ function renderActionEditorPicker({
 					<p class="pet-console-section__caption">${actionSummary}</p>
 				</div>
 				<button
-					class="pet-console-button pet-action-editor-picker-page__back"
+					class="${PET_CONSOLE_UI_CLASSES.button} pet-action-editor-picker-page__back"
 					type="button"
 					data-action-editor-picker-back
 				>
 					返回动作组列表
 				</button>
 			</div>
-			<label class="pet-console-field" for="action-editor-picker-search-${slot}">
+			<label class="${PET_CONSOLE_UI_CLASSES.field}" for="action-editor-picker-search-${slot}">
 				<svg
 					class="pet-action-editor-picker__search-icon"
 					data-action-editor-picker-search-icon
@@ -923,9 +924,9 @@ export function renderCustomActionGroupImagePickerPage({
 						<h3>轻量图片选择器</h3>
 						<p class="pet-console-section__caption">当前增加动作组：${escapeHtml(draft.name)}</p>
 					</div>
-					<button class="pet-console-button pet-action-editor-picker-page__back" type="button" data-action-editor-picker-back>返回增加动作组</button>
+					<button class="${PET_CONSOLE_UI_CLASSES.button} pet-action-editor-picker-page__back" type="button" data-action-editor-picker-back>返回增加动作组</button>
 				</div>
-				<label class="pet-console-field" for="action-editor-create-group-picker-search-${draft.visualSlot}">
+				<label class="${PET_CONSOLE_UI_CLASSES.field}" for="action-editor-create-group-picker-search-${draft.visualSlot}">
 					<svg class="pet-action-editor-picker__search-icon" data-action-editor-picker-search-icon viewBox="0 0 18 18" fill="none" aria-hidden="true">
 						<circle cx="8" cy="8" r="4.75" stroke="currentColor" stroke-width="1.5" />
 						<path d="M11.5 11.5L14.25 14.25" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
@@ -1049,7 +1050,7 @@ export function renderCustomActionGroupForm({
   return `
 		<form class="pet-action-editor-picker-page pet-action-editor-create-group-page" data-action-editor-create-group-form>
 			<div class="pet-action-editor-picker-page__header">
-				<button class="pet-console-button pet-console-button--ghost" type="button" data-action-editor-create-group-cancel>返回动作编辑</button>
+				<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-action-editor-create-group-cancel>返回动作编辑</button>
 				<div class="pet-console-section__heading">
 					<p class="pet-console-section__eyebrow">Add Action Group</p>
 					<h3>增加动作组</h3>
@@ -1080,18 +1081,18 @@ export function renderCustomActionGroupForm({
 					<p class="pet-action-editor-create-group-page__preview-note">点击左侧预览即可从当前套组图库更换图片；它不会覆盖同槽位的系统动作组。</p>
 				</div>
 				<div class="pet-action-editor-create-group-page__parameters" data-action-editor-create-group-parameters>
-					<label class="pet-console-field pet-action-editor-create-group-page__name-field" for="action-editor-create-group-name">
-						<div class="pet-console-field__header">
-							<span class="pet-console-field__title">动作组名称</span>
+					<label class="${PET_CONSOLE_UI_CLASSES.field} pet-action-editor-create-group-page__name-field" for="action-editor-create-group-name">
+						<div class="${PET_CONSOLE_UI_CLASSES.fieldHeader}">
+							<span class="${PET_CONSOLE_UI_CLASSES.fieldTitle}">动作组名称</span>
 						</div>
 						<input id="action-editor-create-group-name" data-action-editor-create-group-name type="text" value="${escapeHtml(initialName)}" />
-						<span class="pet-console-field__hint">这个名称只属于新建的动作组。</span>
+						<span class="${PET_CONSOLE_UI_CLASSES.fieldHint}">这个名称只属于新建的动作组。</span>
 					</label>
-					<label class="pet-console-field" for="action-editor-create-group-state-group">
-						<div class="pet-console-field__header">
-							<span class="pet-console-field__title">归属状态组</span>
+					<label class="${PET_CONSOLE_UI_CLASSES.field}" for="action-editor-create-group-state-group">
+						<div class="${PET_CONSOLE_UI_CLASSES.fieldHeader}">
+							<span class="${PET_CONSOLE_UI_CLASSES.fieldTitle}">归属状态组</span>
 						</div>
-						<select id="action-editor-create-group-state-group" class="pet-action-editor-action-card__select" data-action-editor-create-group-state-group>
+						<select id="action-editor-create-group-state-group" class="${PET_CONSOLE_UI_CLASSES.select} pet-action-editor-action-card__select" data-action-editor-create-group-state-group>
 							${stateGroupOptions
                 .map((option) =>
                   `
@@ -1100,13 +1101,13 @@ export function renderCustomActionGroupForm({
                 )
                 .join("")}
 						</select>
-						<span class="pet-console-field__hint">静息状态组作为系统兜底，不参与新增。</span>
+						<span class="${PET_CONSOLE_UI_CLASSES.fieldHint}">静息状态组作为系统兜底，不参与新增。</span>
 					</label>
-					<label class="pet-console-field" for="action-editor-create-group-slot">
-						<div class="pet-console-field__header">
-							<span class="pet-console-field__title">基准动作槽位</span>
+					<label class="${PET_CONSOLE_UI_CLASSES.field}" for="action-editor-create-group-slot">
+						<div class="${PET_CONSOLE_UI_CLASSES.fieldHeader}">
+							<span class="${PET_CONSOLE_UI_CLASSES.fieldTitle}">基准动作槽位</span>
 						</div>
-						<select id="action-editor-create-group-slot" class="pet-action-editor-action-card__select" data-action-editor-create-group-slot>
+						<select id="action-editor-create-group-slot" class="${PET_CONSOLE_UI_CLASSES.select} pet-action-editor-action-card__select" data-action-editor-create-group-slot>
 							${visibleSlotOptions
                 .map((actionGroup) =>
                   `
@@ -1115,30 +1116,30 @@ export function renderCustomActionGroupForm({
                 )
                 .join("")}
 						</select>
-						<span class="pet-console-field__hint">新动作组会复用这个槽位的运行时语义，但拥有自己的图片、模板和时长。</span>
+						<span class="${PET_CONSOLE_UI_CLASSES.fieldHint}">新动作组会复用这个槽位的运行时语义，但拥有自己的图片、模板和时长。</span>
 					</label>
-					<label class="pet-console-field" for="action-editor-create-group-template">
-						<div class="pet-console-field__header">
-							<span class="pet-console-field__title">动作模板</span>
+					<label class="${PET_CONSOLE_UI_CLASSES.field}" for="action-editor-create-group-template">
+						<div class="${PET_CONSOLE_UI_CLASSES.fieldHeader}">
+							<span class="${PET_CONSOLE_UI_CLASSES.fieldTitle}">动作模板</span>
 						</div>
-						<select id="action-editor-create-group-template" class="pet-action-editor-action-card__select" data-action-editor-create-group-template>
+						<select id="action-editor-create-group-template" class="${PET_CONSOLE_UI_CLASSES.select} pet-action-editor-action-card__select" data-action-editor-create-group-template>
 							${renderCustomActionGroupTemplateOptions(initialSelectedAppliedActionId)}
 						</select>
-						<span class="pet-console-field__hint">可从所有运行时动作模板中选择，提交后会成为这组动作的默认模板。</span>
+						<span class="${PET_CONSOLE_UI_CLASSES.fieldHint}">可从所有运行时动作模板中选择，提交后会成为这组动作的默认模板。</span>
 					</label>
-					<label class="pet-console-field" for="action-editor-create-group-duration">
-						<div class="pet-console-field__header">
-							<span class="pet-console-field__title">动作时长</span>
+					<label class="${PET_CONSOLE_UI_CLASSES.field}" for="action-editor-create-group-duration">
+						<div class="${PET_CONSOLE_UI_CLASSES.fieldHeader}">
+							<span class="${PET_CONSOLE_UI_CLASSES.fieldTitle}">动作时长</span>
 							<output data-action-editor-create-group-duration-output>${formatDuration(initialDurationMs)}</output>
 						</div>
 						<input id="action-editor-create-group-duration" data-action-editor-create-group-duration type="range" min="2000" max="20000" step="500" value="${initialDurationMs}" />
-						<span class="pet-console-field__hint">沿用动作编辑卡片的时长范围。</span>
+						<span class="${PET_CONSOLE_UI_CLASSES.fieldHint}">沿用动作编辑卡片的时长范围。</span>
 					</label>
 				</div>
 			</div>
 			<div class="pet-console-toolbar">
-				<button class="pet-console-button pet-console-button--ghost" type="button" data-action-editor-create-group-cancel>取消</button>
-				<button class="pet-console-button pet-console-button--primary" type="submit" data-action-editor-create-group-submit>提交动作组</button>
+				<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-action-editor-create-group-cancel>取消</button>
+				<button class="${PET_CONSOLE_UI_CLASSES.buttonPrimary}" type="submit" data-action-editor-create-group-submit>提交动作组</button>
 			</div>
 		</form>
 	`.trim();
@@ -1333,7 +1334,7 @@ function renderActionEditorActionGroupListToolbar({
           .map(
             (option) => `
 							<button
-								class="pet-console-button pet-action-editor-list-controls__filter"
+								class="${PET_CONSOLE_UI_CLASSES.button} pet-action-editor-list-controls__filter"
 								type="button"
 								data-action-editor-state-filter="${option.id}"
 								aria-pressed="${option.id === activeOption.id ? "true" : "false"}"
@@ -1347,9 +1348,9 @@ function renderActionEditorActionGroupListToolbar({
 			<div class="pet-action-editor-list-controls__meta">
 				<span data-action-editor-list-summary>${activeOption.label} · ${filteredCount} 项</span>
 				<div class="pet-action-editor-pagination" data-action-editor-pagination-controls>
-					<button class="pet-console-button pet-action-editor-pagination__action" type="button" data-action-editor-pagination="previous"${clampedPage <= 1 ? " disabled" : ""}>上一页</button>
+					<button class="${PET_CONSOLE_UI_CLASSES.button} pet-action-editor-pagination__action" type="button" data-action-editor-pagination="previous"${clampedPage <= 1 ? " disabled" : ""}>上一页</button>
 					<span class="pet-action-editor-pagination__status" data-action-editor-pagination-status>第 ${clampedPage}/${pageCount} 页</span>
-					<button class="pet-console-button pet-action-editor-pagination__action" type="button" data-action-editor-pagination="next"${clampedPage >= pageCount ? " disabled" : ""}>下一页</button>
+					<button class="${PET_CONSOLE_UI_CLASSES.button} pet-action-editor-pagination__action" type="button" data-action-editor-pagination="next"${clampedPage >= pageCount ? " disabled" : ""}>下一页</button>
 				</div>
 			</div>
 		</div>
@@ -1389,8 +1390,8 @@ export function renderActionEditorActionCardList({
 
     return `
 			<div class="pet-action-editor-action-card__menu-wrap">
-				<button class="pet-console-button pet-action-editor-action-card__menu-trigger" type="button" data-action-editor-action-group-menu-trigger="${actionGroupId}" aria-haspopup="menu" aria-controls="${menuId}" aria-expanded="${menuOpen ? "true" : "false"}" aria-label="更多操作">⋯</button>
-				<div class="pet-action-editor-action-card__menu" id="${menuId}" data-action-editor-action-group-menu="${actionGroupId}" role="menu"${menuOpen ? "" : " hidden"}>
+				<button class="${PET_CONSOLE_UI_CLASSES.button} ${PET_CONSOLE_UI_CLASSES.menuTrigger} pet-action-editor-action-card__menu-trigger" type="button" data-action-editor-action-group-menu-trigger="${actionGroupId}" aria-haspopup="menu" aria-controls="${menuId}" aria-expanded="${menuOpen ? "true" : "false"}" aria-label="更多操作">⋯</button>
+				<div class="${PET_CONSOLE_UI_CLASSES.menu} pet-action-editor-action-card__menu" id="${menuId}" data-action-editor-action-group-menu="${actionGroupId}" role="menu"${menuOpen ? "" : " hidden"}>
 					<button class="pet-context-menu__action" type="button" role="menuitem" data-destructive="true" data-action-editor-action-group-menu-action="delete" data-action-editor-delete-action-group="${actionGroupId}"${disabledDeleteAttributes}>删除动作组</button>
 				</div>
 			</div>
@@ -1445,11 +1446,11 @@ export function renderActionEditorActionCardList({
             ).slice(0, 1);
           const triggerTagsMarkup =
             boundTriggerOptions.length === 0
-              ? '<span data-action-editor-trigger-tag="unbound">未绑定触发</span>'
+              ? `<span class="${PET_CONSOLE_UI_CLASSES.tag}" data-action-editor-trigger-tag="unbound">未绑定触发</span>`
               : boundTriggerOptions
                   .map(
                     ({ token, label }) =>
-                      `<span data-action-editor-trigger-tag="${token}">${label}</span>`,
+                      `<span class="${PET_CONSOLE_UI_CLASSES.tag}" data-action-editor-trigger-tag="${token}">${label}</span>`,
                   )
                   .join("");
           const triggerFieldMarkup = renderActionEditorTriggerField({
@@ -1466,12 +1467,12 @@ export function renderActionEditorActionCardList({
             summary.selectedTemplatePlaybackLabel === null
               ? ""
               : `
-								<label class="pet-console-field">
-									<div class="pet-console-field__header">
-										<span class="pet-console-field__title">播放类型</span>
+								<label class="${PET_CONSOLE_UI_CLASSES.field}">
+									<div class="${PET_CONSOLE_UI_CLASSES.fieldHeader}">
+										<span class="${PET_CONSOLE_UI_CLASSES.fieldTitle}">播放类型</span>
 									</div>
 									<output data-action-editor-template-playback="${actionGroupId}">${summary.selectedTemplatePlaybackLabel}</output>
-									<span class="pet-console-field__hint">播放类型由当前动作模板决定，不在这里单独修改。</span>
+									<span class="${PET_CONSOLE_UI_CLASSES.fieldHint}">播放类型由当前动作模板决定，不在这里单独修改。</span>
 								</label>
 							`.trim();
           const idleDefaultOption = summary.usesSystemDefault
@@ -1487,7 +1488,7 @@ export function renderActionEditorActionCardList({
               : `data-action-editor-reset-action-group-image="${actionGroupId}" data-action="reset-action-editor-asset" data-slot="${actionGroupSlot}"${editable.isCustomized ? "" : " disabled"}`;
 
           return `
-					<article class="pet-action-editor-action-card" data-action-editor-action-card="${actionGroupSlot}" data-action-editor-action-card-id="${actionGroupId}" data-action-editor-action-card-source="${actionGroupSource}" data-action-editor-state-group="${groupDefinition.behaviorState}" data-action-editor-system-role="${groupDefinition.systemRole ?? ""}" data-action-editor-uses-system-default="${summary.usesSystemDefault ? "true" : "false"}">
+					<article class="${PET_CONSOLE_UI_CLASSES.surfaceCard} pet-action-editor-action-card" data-action-editor-action-card="${actionGroupSlot}" data-action-editor-action-card-id="${actionGroupId}" data-action-editor-action-card-source="${actionGroupSource}" data-action-editor-state-group="${groupDefinition.behaviorState}" data-action-editor-system-role="${groupDefinition.systemRole ?? ""}" data-action-editor-uses-system-default="${summary.usesSystemDefault ? "true" : "false"}">
 								<div class="pet-action-editor-action-card__header">
 									<div class="pet-action-editor-action-card__copy">
 										<h3>${groupDefinition.name}</h3>
@@ -1496,9 +1497,9 @@ export function renderActionEditorActionCardList({
 									<div class="pet-action-editor-action-card__meta-stack">
 										<div class="pet-action-editor-action-card__menu-row">
 											<div class="pet-action-editor-action-card__tag-row" aria-label="动作组标签">
-												<span data-action-editor-state-tag="${groupDefinition.behaviorState}">${groupDefinition.stateGroupTag}</span>
+												<span class="${PET_CONSOLE_UI_CLASSES.tag}" data-action-editor-state-tag="${groupDefinition.behaviorState}">${groupDefinition.stateGroupTag}</span>
 												${triggerTagsMarkup}
-												<strong data-settings-status="${actionGroupId}">${statusLabel}</strong>
+												<strong class="${PET_CONSOLE_UI_CLASSES.tag}" data-settings-status="${actionGroupId}">${statusLabel}</strong>
 											</div>
 											${renderActionGroupMenu({ actionGroupId: actionGroup.id, canDelete })}
 										</div>
@@ -1520,26 +1521,26 @@ export function renderActionEditorActionCardList({
 												</span>
 											</button>
 											<div class="pet-action-editor-action-card__preview-actions" data-action-editor-preview-actions>
-												<button class="pet-console-button pet-console-button--primary" type="button" data-action-editor-choose-library="${actionGroupId}">更换图片</button>
-												<button class="pet-console-button pet-console-button--ghost" type="button" ${resetImageAttributes}>恢复默认</button>
+												<button class="${PET_CONSOLE_UI_CLASSES.buttonPrimary}" type="button" data-action-editor-choose-library="${actionGroupId}">更换图片</button>
+												<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" ${resetImageAttributes}>恢复默认</button>
 											</div>
 										</div>
 									</div>
 									<div class="pet-action-editor-action-card__controls">
 										<div class="pet-action-editor-action-card__field-grid">
-											<label class="pet-console-field" for="action-editor-duration-${actionGroupId}">
-												<div class="pet-console-field__header">
-											<span class="pet-console-field__title">停留时长</span>
+											<label class="${PET_CONSOLE_UI_CLASSES.field}" for="action-editor-duration-${actionGroupId}">
+												<div class="${PET_CONSOLE_UI_CLASSES.fieldHeader}">
+											<span class="${PET_CONSOLE_UI_CLASSES.fieldTitle}">停留时长</span>
 											<output data-action-editor-duration-output="${actionGroupId}">${formatDuration(editable.durationMs)}</output>
 										</div>
 										<input id="action-editor-duration-${actionGroupId}" data-action-editor-duration="${actionGroupId}" type="range" min="2000" max="20000" step="500" value="${editable.durationMs}" />
-										<span class="pet-console-field__hint">修改后会同步更新该动作组的停留时长；动作模板会在下次进入该动作组时生效。</span>
+										<span class="${PET_CONSOLE_UI_CLASSES.fieldHint}">修改后会同步更新该动作组的停留时长；动作模板会在下次进入该动作组时生效。</span>
 									</label>
-										<label class="pet-console-field" for="action-editor-action-template-${actionGroupId}">
-							<div class="pet-console-field__header">
-								<span class="pet-console-field__title">${actionFieldLabel}</span>
+										<label class="${PET_CONSOLE_UI_CLASSES.field}" for="action-editor-action-template-${actionGroupId}">
+							<div class="${PET_CONSOLE_UI_CLASSES.fieldHeader}">
+								<span class="${PET_CONSOLE_UI_CLASSES.fieldTitle}">${actionFieldLabel}</span>
 							</div>
-													<select id="action-editor-action-template-${actionGroupId}" class="pet-action-editor-action-card__select" data-action-editor-action-template="${actionGroupId}"${selectDisabled ? " disabled" : ""}>
+													<select id="action-editor-action-template-${actionGroupId}" class="${PET_CONSOLE_UI_CLASSES.select} pet-action-editor-action-card__select" data-action-editor-action-template="${actionGroupId}"${selectDisabled ? " disabled" : ""}>
 								${
                   summary.availableAppliedActions.length === 0
                     ? `<option value="" selected>该动作组尚未注册模板</option>`
@@ -1551,7 +1552,7 @@ export function renderActionEditorActionCardList({
                         .join("")}`
                 }
 							</select>
-													<span class="pet-console-field__hint">${actionFieldHint}</span>
+													<span class="${PET_CONSOLE_UI_CLASSES.fieldHint}">${actionFieldHint}</span>
 												</label>
 												${triggerFieldMarkup}
 												${playbackFieldMarkup}
@@ -1746,7 +1747,7 @@ function renderActionEditorTriggerTargetControl({
   }
 
   return `
-		<select class="pet-action-editor-action-card__select pet-action-editor-action-card__trigger-target" data-action-editor-trigger-target="${actionGroupId}">
+		<select class="${PET_CONSOLE_UI_CLASSES.select} pet-action-editor-action-card__select pet-action-editor-action-card__trigger-target" data-action-editor-trigger-target="${actionGroupId}">
 			${tokenOptions
         .map(
           (option) =>
@@ -1774,7 +1775,7 @@ function renderActionEditorTriggerRuleRow({
 
   return `
 		<div class="pet-action-editor-action-card__trigger-rule" data-action-editor-trigger-rule="${actionGroupId}" data-action-editor-trigger-current-token="${token ?? ""}">
-			<select class="pet-action-editor-action-card__select pet-action-editor-action-card__trigger-source" data-action-editor-trigger-source="${actionGroupId}">
+			<select class="${PET_CONSOLE_UI_CLASSES.select} pet-action-editor-action-card__select pet-action-editor-action-card__trigger-source" data-action-editor-trigger-source="${actionGroupId}">
 				${sourceOptions
           .map(
             (option) =>
@@ -1822,11 +1823,11 @@ function renderActionEditorTriggerField({
 
   if (sourceOptions.length === 0) {
     return `
-			<label class="pet-console-field pet-action-editor-action-card__trigger-field">
-				<div class="pet-console-field__header">
-					<span class="pet-console-field__title">触发方式</span>
+			<label class="${PET_CONSOLE_UI_CLASSES.field} pet-action-editor-action-card__trigger-field">
+				<div class="${PET_CONSOLE_UI_CLASSES.fieldHeader}">
+					<span class="${PET_CONSOLE_UI_CLASSES.fieldTitle}">触发方式</span>
 				</div>
-				<span class="pet-console-field__hint">这个动作组暂不支持触发绑定。</span>
+				<span class="${PET_CONSOLE_UI_CLASSES.fieldHint}">这个动作组暂不支持触发绑定。</span>
 			</label>
 		`.trim();
   }
@@ -1837,15 +1838,15 @@ function renderActionEditorTriggerField({
   });
 
   return `
-		<fieldset class="pet-console-field pet-action-editor-action-card__trigger-field">
-			<legend class="pet-console-field__title">触发方式</legend>
+		<fieldset class="${PET_CONSOLE_UI_CLASSES.field} pet-action-editor-action-card__trigger-field">
+			<legend class="${PET_CONSOLE_UI_CLASSES.fieldTitle}">触发方式</legend>
 			<div class="pet-action-editor-action-card__trigger-rules" data-action-editor-trigger-rules="${escapeHtml(actionGroup.id)}">
 				${renderActionEditorTriggerRuleRow({
           actionGroup,
           token: primaryToken,
         })}
 			</div>
-			<span class="pet-console-field__hint">每个动作组当前只绑定一种触发；需要多入口时可复制动作组再分别绑定。</span>
+			<span class="${PET_CONSOLE_UI_CLASSES.fieldHint}">每个动作组当前只绑定一种触发；需要多入口时可复制动作组再分别绑定。</span>
 		</fieldset>
 	`.trim();
 }

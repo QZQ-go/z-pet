@@ -1,3 +1,5 @@
+import { PET_CONSOLE_UI_CLASSES } from './ui-classes';
+
 export type PetConsoleToastTone = 'neutral' | 'success';
 
 export interface PetConsoleToastOptions {
@@ -46,7 +48,7 @@ function renderToastMarkup(toast: StoredPetConsoleToast): string {
 	const escapedMessage = escapeHtml(toast.message);
 
 	return `
-		<li class="pet-console-toast" data-console-toast-item="${toast.id}" data-tone="${toast.tone}">
+		<li class="${PET_CONSOLE_UI_CLASSES.toast}" data-console-toast-item="${toast.id}" data-tone="${toast.tone}">
 			<div class="pet-console-toast__copy">
 				<p class="pet-console-toast__eyebrow">${getToastToneLabel(toast.tone)}</p>
 				<p class="pet-console-toast__title">${escapedTitle}</p>
@@ -69,7 +71,7 @@ export function createPetConsoleToastController(
 	{ defaultDurationMs = PET_CONSOLE_TOAST_DEFAULT_DURATION_MS }: { defaultDurationMs?: number } = {},
 ): PetConsoleToastController {
 	container.innerHTML = `
-		<div class="pet-console-toast-region" data-console-toast-region aria-label="设置反馈通知">
+		<div class="${PET_CONSOLE_UI_CLASSES.toastRegion}" data-console-toast-region aria-label="设置反馈通知">
 			<div
 				class="pet-console-toast-region__announcer"
 				data-console-toast-announcer
@@ -77,7 +79,7 @@ export function createPetConsoleToastController(
 				aria-live="polite"
 				aria-atomic="true"
 			></div>
-			<ol class="pet-console-toast-list" data-console-toast-list></ol>
+			<ol class="${PET_CONSOLE_UI_CLASSES.toastList}" data-console-toast-list></ol>
 		</div>
 	`.trim();
 

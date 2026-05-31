@@ -256,6 +256,11 @@ describe("ai-settings-panel", () => {
 		expect(
 			root.querySelector("[data-ai-configuration-card]")?.textContent,
 		).toContain("Key 已保存");
+		expect(
+			root
+				.querySelector("[data-ai-configuration-card]")
+				?.classList.contains("pet-ui-surface-card"),
+		).toBe(true);
 		expect(root.querySelectorAll("[data-ai-configuration-card]")).toHaveLength(
 			2,
 		);

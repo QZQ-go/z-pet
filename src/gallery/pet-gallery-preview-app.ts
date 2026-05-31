@@ -3,6 +3,7 @@ import {
 	type PetPreferences,
 	PREFERENCES_KEY,
 } from '../state/pet-preferences';
+import { PET_CONSOLE_UI_CLASSES } from '../console/ui-classes';
 import { createPetPreferencesService } from '../state/pet-preferences-service';
 import { PET_GALLERY_PREVIEW_STORAGE_KEY } from '../shell/pet-gallery-preview-window';
 
@@ -388,10 +389,10 @@ export function mountPetGalleryPreviewApp(root: HTMLElement): () => void {
 					${previewState.editable
 						? previewState.isEditing
 							? `
-								<button class="pet-console-button pet-console-button--primary" type="button" data-gallery-detail-action="save">保存</button>
-								<button class="pet-console-button pet-console-button--ghost" type="button" data-gallery-detail-action="cancel">取消</button>
+								<button class="${PET_CONSOLE_UI_CLASSES.buttonPrimary}" type="button" data-gallery-detail-action="save">保存</button>
+								<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-gallery-detail-action="cancel">取消</button>
 							`.trim()
-							: '<button class="pet-console-button pet-console-button--ghost" type="button" data-gallery-detail-action="edit">编辑</button>'
+							: `<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-gallery-detail-action="edit">编辑</button>`
 						: ''}
 				</div>
 			</div>

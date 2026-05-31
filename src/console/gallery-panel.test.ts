@@ -150,6 +150,8 @@ describe("gallery-panel", () => {
 		expect(root.querySelectorAll("[data-gallery-menu-trigger]")).toHaveLength(
 			18,
 		);
+		expect(idleMenuTrigger?.classList.contains("pet-ui-menu-trigger")).toBe(true);
+		expect(userMenuTrigger?.classList.contains("pet-ui-menu-trigger")).toBe(true);
 		expect(root.querySelectorAll("[data-gallery-preview-open]")).toHaveLength(
 			18,
 		);

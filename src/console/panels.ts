@@ -21,6 +21,7 @@ import {
 import { DEFAULT_SYSTEM_ASSET_IDS } from "../asset-store/pet-asset-registry";
 import { renderPetMotionLayerStack } from "../runtime/pet-stage";
 import { escapeHtml } from "./rendering";
+import { PET_CONSOLE_UI_CLASSES } from "./ui-classes";
 
 type PetGalleryOrigin = "system" | "user";
 export const PET_CONSOLE_SECTIONS = [
@@ -187,9 +188,9 @@ export function renderSuiteDeleteConfirmation({
 	const isDeletingActiveSuite = pendingSuite.id === suiteLibrary.activeSuiteId;
 
 	return `
-		<div class="pet-console-suite-delete-modal" data-suite-delete-modal>
-			<div class="pet-console-suite-delete-scrim" data-suite-delete-cancel></div>
-			<div class="pet-console-suite-delete-dialog" data-suite-delete-dialog role="dialog" aria-modal="true" aria-labelledby="suite-delete-title" tabindex="-1">
+		<div class="pet-ui-modal pet-console-suite-delete-modal" data-suite-delete-modal>
+			<div class="pet-ui-modal__scrim pet-console-suite-delete-scrim" data-suite-delete-cancel></div>
+			<div class="pet-ui-dialog pet-console-suite-delete-dialog" data-suite-delete-dialog role="dialog" aria-modal="true" aria-labelledby="suite-delete-title" tabindex="-1">
 				<div class="pet-console-section__heading">
 					<p class="pet-console-section__eyebrow">Delete Suite</p>
 					<h3 id="suite-delete-title">删除「${suiteName}」？</h3>
@@ -197,8 +198,8 @@ export function renderSuiteDeleteConfirmation({
 					${isDeletingActiveSuite ? "<p>删除后会自动切换到其他套组。</p>" : ""}
 				</div>
 				<div class="pet-console-suite-hero__actions">
-					<button class="pet-console-button pet-console-button--ghost" type="button" data-suite-delete-cancel>取消</button>
-					<button class="pet-console-button pet-console-button--primary" type="button" data-suite-delete-confirm="${escapeHtml(pendingSuite.id)}">确认删除</button>
+					<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-suite-delete-cancel>取消</button>
+					<button class="${PET_CONSOLE_UI_CLASSES.buttonPrimary}" type="button" data-suite-delete-confirm="${escapeHtml(pendingSuite.id)}">确认删除</button>
 				</div>
 			</div>
 		</div>
@@ -231,10 +232,10 @@ export function renderPetSuitePanel({
 					<p>${suiteCountLabel} · ${escapeHtml(formatSuiteCardMeta(activeSuite))}</p>
 				</div>
 				<div class="pet-console-suite-hero__actions">
-					<span class="pet-console-suite-hero__status">当前使用</span>
-					<button class="pet-console-button pet-console-button--ghost" type="button" data-suite-add-default>添加默认套组</button>
-					<button class="pet-console-button pet-console-button--ghost" type="button" data-suite-import>导入套组</button>
-					<button class="pet-console-button pet-console-button--primary" type="button" data-suite-export>导出套组</button>
+					<span class="${PET_CONSOLE_UI_CLASSES.tag} pet-console-suite-hero__status">当前使用</span>
+					<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-suite-add-default>添加默认套组</button>
+					<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-suite-import>导入套组</button>
+					<button class="${PET_CONSOLE_UI_CLASSES.buttonPrimary}" type="button" data-suite-export>导出套组</button>
 				</div>
 			</div>
 			<div class="pet-console-suite-grid" aria-label="桌宠套组列表">
@@ -255,7 +256,7 @@ export function renderPetSuitePanel({
 						const isMenuOpen = openMenuId === suite.id;
 
 						return `
-							<article class="pet-console-suite-card" data-suite-card="${suiteId}" data-suite-active="${isActiveSuite ? "true" : "false"}">
+							<article class="${PET_CONSOLE_UI_CLASSES.surfaceCard} pet-console-suite-card" data-suite-card="${suiteId}" data-suite-active="${isActiveSuite ? "true" : "false"}">
 								<div class="pet-console-suite-card__copy">
 									<p class="pet-console-section__eyebrow">Pet Suite</p>
 									<h3>${suiteName}</h3>
@@ -263,7 +264,7 @@ export function renderPetSuitePanel({
 								</div>
 								<div class="pet-console-suite-hero__actions">
 									<button
-										class="pet-console-button ${isActiveSuite ? "pet-console-button--ghost" : "pet-console-button--primary"}"
+										class="${isActiveSuite ? PET_CONSOLE_UI_CLASSES.buttonGhost : PET_CONSOLE_UI_CLASSES.buttonPrimary}"
 										type="button"
 										data-suite-switch="${suiteId}"
 										${isActiveSuite ? "disabled" : ""}
@@ -275,7 +276,7 @@ export function renderPetSuitePanel({
 											? `
 												<span class="pet-console-suite-menu-wrap">
 													<button
-														class="pet-console-button pet-console-suite-menu-trigger"
+														class="${PET_CONSOLE_UI_CLASSES.button} ${PET_CONSOLE_UI_CLASSES.menuTrigger} pet-console-suite-menu-trigger"
 														type="button"
 														data-suite-menu-trigger="${suiteId}"
 														aria-haspopup="menu"
@@ -286,7 +287,7 @@ export function renderPetSuitePanel({
 														⋯
 													</button>
 													<div
-														class="pet-console-suite-menu"
+														class="${PET_CONSOLE_UI_CLASSES.menu} pet-console-suite-menu"
 														id="suite-menu-${suiteId}"
 														data-suite-menu="${suiteId}"
 														role="menu"
@@ -807,7 +808,7 @@ export function renderGalleryCards({
 							<img class="pet-gallery-card__image" src="${src}" alt="${title}" />
 						</button>
 						<button
-							class="pet-console-button pet-gallery-card__menu-trigger"
+							class="${PET_CONSOLE_UI_CLASSES.button} ${PET_CONSOLE_UI_CLASSES.menuTrigger} pet-gallery-card__menu-trigger"
 							type="button"
 							data-gallery-menu-trigger="${itemId}"
 							aria-haspopup="menu"
@@ -818,7 +819,7 @@ export function renderGalleryCards({
 							⋯
 						</button>
 						<div
-							class="pet-gallery-card__menu"
+							class="${PET_CONSOLE_UI_CLASSES.menu} pet-gallery-card__menu"
 							id="gallery-menu-${itemId}"
 							data-gallery-menu="${itemId}"
 							role="menu"
@@ -889,7 +890,7 @@ export function renderGalleryPanel({
 					<h2>图片库</h2>
 					<p class="pet-console-section__caption">${caption}</p>
 				</div>
-				<label class="pet-console-button pet-console-button--primary"><span>上传图片</span><input data-gallery-upload type="file" accept="image/*" multiple /></label>
+				<label class="${PET_CONSOLE_UI_CLASSES.buttonPrimary}"><span>上传图片</span><input data-gallery-upload type="file" accept="image/*" multiple /></label>
 			</div>
 			<div class="pet-gallery-panel__meta" data-gallery-meta>
 				<span>${countsLabel}</span>

@@ -199,6 +199,8 @@ export function mountTraitsPanelInteractions({
 		modeAction.textContent = isEditingTraits ? "完成" : "编辑";
 		modeAction.classList.toggle("pet-console-button--primary", isEditingTraits);
 		modeAction.classList.toggle("pet-console-button--ghost", !isEditingTraits);
+		modeAction.classList.toggle("pet-ui-button--primary", isEditingTraits);
+		modeAction.classList.toggle("pet-ui-button--ghost", !isEditingTraits);
 	};
 
 	const commitTraitsDraft = (nextTraitsDraft: PetTraitsDraft): void => {

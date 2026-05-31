@@ -55,6 +55,7 @@ import {
 	type PetTraitsDraft,
 } from "./persona";
 import { escapeHtml } from "./rendering";
+import { PET_CONSOLE_UI_CLASSES } from "./ui-classes";
 
 export interface RenderConsoleMarkupOptions {
 	petScale: number;
@@ -255,7 +256,7 @@ export function renderConsoleMarkup({
 								<h2>动作编辑</h2>
 								<p class="pet-console-section__caption">默认直接展示动作组平铺卡片；图片覆盖继续即时写入偏好并同步到当前桌宠外观，选择器返回后回到同一平铺列表。</p>
 							</div>
-							<button class="pet-console-button pet-console-button--primary" type="button" data-action-editor-create-group-open>增加动作组</button>
+							<button class="${PET_CONSOLE_UI_CLASSES.buttonPrimary}" type="button" data-action-editor-create-group-open>增加动作组</button>
 						</div>
 						${
 							activeActionEditorPickerActionGroup &&

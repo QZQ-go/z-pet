@@ -31,8 +31,10 @@ describe('pet-console-toast', () => {
 		});
 
 		expect(host.querySelector('[data-console-toast-region]')).not.toBeNull();
+		expect(host.querySelector('[data-console-toast-region]')?.classList.contains('pet-ui-toast-region')).toBe(true);
 		expect(host.querySelector('[data-console-toast-announcer]')?.getAttribute('aria-live')).toBe('polite');
 		expect(host.querySelectorAll('[data-console-toast-item]')).toHaveLength(2);
+		expect(host.querySelector('[data-console-toast-item]')?.classList.contains('pet-ui-toast')).toBe(true);
 		expect(host.querySelector(`[data-console-toast-item="${firstToastId}"]`)?.textContent).toContain(
 			'动作模板已更新',
 		);

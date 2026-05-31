@@ -61,12 +61,16 @@ describe("suite-panel", () => {
 			throw new Error("Expected both suite cards to mount");
 		}
 
+		expect(defaultCard.classList.contains("pet-ui-surface-card")).toBe(true);
+
 		const defaultTrigger = defaultCard.querySelector<HTMLButtonElement>(
 			'[data-suite-menu-trigger="default-suite"]',
 		);
 		if (!defaultTrigger) {
 			throw new Error("Expected template-seeded suite menu controls to mount");
 		}
+
+		expect(defaultTrigger.classList.contains("pet-ui-menu-trigger")).toBe(true);
 
 		defaultTrigger.click();
 

@@ -1,6 +1,7 @@
 import type { PetConsoleToastController } from "./pet-console-toast";
 import { clampDividerPercent, type PetPreferences } from "../state/pet-preferences";
 import type { PetPreferencesService } from "../state/pet-preferences-service";
+import { PET_CONSOLE_UI_CLASSES } from "./ui-classes";
 
 export function renderDividerEditor({
 	dividerPercent,
@@ -38,8 +39,8 @@ export function renderDividerEditor({
 				<div class="pet-console-divider-editor__toolbar">
 					<span class="pet-console-divider-preview__help" data-divider-help tabindex="0" aria-label="查看分割线拖动说明" aria-describedby="console-divider-help-tooltip"><svg data-divider-help-icon viewBox="0 0 20 20" width="14" height="14" aria-hidden="true" focusable="false"><circle cx="10" cy="10" r="8" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M10 8.7v5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><circle cx="10" cy="5.9" r="1" fill="currentColor"/></svg></span>
 					<span class="pet-console-divider-preview__tooltip" id="console-divider-help-tooltip" data-divider-help-tooltip role="tooltip">把鼠标放到预览中的横线上拖动；键盘用户可聚焦横线后用 ↑ / ↓ 或 PageUp / PageDown 调整。</span>
-					<button class="pet-console-button pet-console-button--ghost" type="button" data-divider-cancel>取消</button>
-					<button class="pet-console-button pet-console-button--primary" type="button" data-divider-save>保存</button>
+					<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-divider-cancel>取消</button>
+					<button class="${PET_CONSOLE_UI_CLASSES.buttonPrimary}" type="button" data-divider-save>保存</button>
 				</div>
 			</div>
 		</div>

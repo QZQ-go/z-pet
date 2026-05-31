@@ -433,7 +433,7 @@ function renderPrimitivePreview(): string {
 function renderConsoleSurfacePreview(): string {
 	return `
 		<div class="pet-playground-ui-governance__console-preview" data-ui-governance-console-surface-preview>
-			<article class="pet-action-editor-action-card" data-ui-governance-action-card-sample>
+			<article class="pet-ui-surface-card pet-action-editor-action-card" data-ui-governance-action-card-sample>
 				<div class="pet-action-editor-action-card__header">
 					<div class="pet-action-editor-action-card__copy">
 						<h3>休息动作组</h3>
@@ -442,13 +442,13 @@ function renderConsoleSurfacePreview(): string {
 					<div class="pet-action-editor-action-card__meta-stack">
 						<div class="pet-action-editor-action-card__menu-row">
 							<div class="pet-action-editor-action-card__tag-row" aria-label="动作组标签样本">
-								<span data-action-editor-state-tag="rest">REST</span>
-								<span data-action-editor-trigger-tag="pet-click.head">点击头部</span>
-								<strong>已绑定</strong>
+								<span class="pet-ui-tag" data-action-editor-state-tag="rest">REST</span>
+								<span class="pet-ui-tag" data-action-editor-trigger-tag="pet-click.head">点击头部</span>
+								<strong class="pet-ui-tag">已绑定</strong>
 							</div>
 							<div class="pet-action-editor-action-card__menu-wrap">
-								<button class="pet-console-button pet-action-editor-action-card__menu-trigger" type="button" aria-label="更多操作">...</button>
-								<div class="pet-action-editor-action-card__menu" role="menu">
+								<button class="pet-ui-button pet-console-button pet-ui-menu-trigger pet-action-editor-action-card__menu-trigger" type="button" aria-label="更多操作">...</button>
+								<div class="pet-ui-menu pet-action-editor-action-card__menu" role="menu">
 									<button class="pet-context-menu__action" type="button" role="menuitem">删除动作组</button>
 								</div>
 							</div>
@@ -457,7 +457,7 @@ function renderConsoleSurfacePreview(): string {
 					</div>
 				</div>
 			</article>
-			<article class="pet-console-asset-card" data-ui-governance-gallery-card-sample>
+			<article class="pet-ui-surface-card pet-console-asset-card" data-ui-governance-gallery-card-sample>
 				<div class="pet-console-asset-card__preview-wrap">
 					<p class="pet-console-asset-card__preview-label">Preview</p>
 					<div class="pet-playground-ui-governance__asset-placeholder" aria-hidden="true"></div>
@@ -466,33 +466,33 @@ function renderConsoleSurfacePreview(): string {
 					<div class="pet-console-asset-card__copy">
 						<div class="pet-console-asset-card__copy-head">
 							<h3>图库素材</h3>
-							<strong>USER</strong>
+							<strong class="pet-ui-tag">USER</strong>
 						</div>
 						<p>素材卡片复用 shared card 与 tag，图片比例、网格密度和锁定提示仍归图库子表面。</p>
 					</div>
 					<div class="pet-console-asset-card__actions">
-						<button class="pet-console-button pet-console-button--ghost" type="button">查看详情</button>
+						<button class="pet-ui-button pet-ui-button--ghost pet-console-button pet-console-button--ghost" type="button">查看详情</button>
 					</div>
 				</div>
 			</article>
-			<article class="pet-console-suite-card" data-suite-active="true" data-ui-governance-suite-card-sample>
+			<article class="pet-ui-surface-card pet-console-suite-card" data-suite-active="true" data-ui-governance-suite-card-sample>
 				<div class="pet-console-suite-card__copy">
 					<p class="pet-console-section__eyebrow">Pet Suite</p>
 					<h3>默认小五套组</h3>
 					<p>套组管理列表复用 shared card、menu 与 status tag，导入 / 导出和 active 高亮仍归套组子表面。</p>
 				</div>
 				<div class="pet-console-suite-hero__actions">
-					<span class="pet-console-suite-hero__status">当前使用</span>
+					<span class="pet-ui-tag pet-console-suite-hero__status">当前使用</span>
 					<span class="pet-console-suite-menu-wrap">
-						<button class="pet-console-button pet-console-suite-menu-trigger" type="button" aria-label="更多操作">...</button>
-						<div class="pet-console-suite-menu" role="menu">
+						<button class="pet-ui-button pet-console-button pet-ui-menu-trigger pet-console-suite-menu-trigger" type="button" aria-label="更多操作">...</button>
+						<div class="pet-ui-menu pet-console-suite-menu" role="menu">
 							<button class="pet-context-menu__action" type="button" role="menuitem">恢复默认</button>
 							<button class="pet-context-menu__action" type="button" role="menuitem">删除套组</button>
 						</div>
 					</span>
 				</div>
 			</article>
-			<article class="pet-ai-config-card" data-ai-configuration-active="true" data-ui-governance-ai-card-sample>
+			<article class="pet-ui-surface-card pet-ai-config-card" data-ai-configuration-active="true" data-ui-governance-ai-card-sample>
 				<div class="pet-ai-config-card__main">
 					<div class="pet-ai-config-card__title-row">
 						<span class="pet-ai-provider-mark" aria-hidden="true">O</span>
@@ -503,9 +503,9 @@ function renderConsoleSurfacePreview(): string {
 						</div>
 					</div>
 					<div class="pet-ai-config-card__meta">
-						<span>使用中</span>
-						<span>API Key 已保存</span>
-						<span>基础表情反馈</span>
+						<span class="pet-ui-tag">使用中</span>
+						<span class="pet-ui-tag">API Key 已保存</span>
+						<span class="pet-ui-tag">基础表情反馈</span>
 					</div>
 				</div>
 				<div class="pet-ai-config-card__model">
@@ -524,22 +524,22 @@ function renderConsoleSurfacePreview(): string {
 					</label>
 				</div>
 				<div class="pet-ai-config-card__actions">
-					<button class="pet-console-button pet-console-button--ghost" type="button">测试连接</button>
-					<button class="pet-console-button pet-console-button--primary" type="button">编辑</button>
+					<button class="pet-ui-button pet-ui-button--ghost pet-console-button pet-console-button--ghost" type="button">测试连接</button>
+					<button class="pet-ui-button pet-ui-button--primary pet-console-button pet-console-button--primary" type="button">编辑</button>
 				</div>
 			</article>
-			<div class="pet-ai-service-preset-card" data-ui-governance-ai-preset-sample>
+			<div class="pet-ui-surface-card pet-ai-service-preset-card" data-ui-governance-ai-preset-sample>
 				<span class="pet-ai-provider-mark" aria-hidden="true">G</span>
 				<span class="pet-ai-service-preset-card__body">
 					<strong>Gemini</strong>
 					<small>服务商选择卡片复用 shared card，推荐模型 badge 复用 tag 基线。</small>
 					<span class="pet-ai-service-preset-card__models">
-						<span>gemini-2.5-flash</span>
-						<span>gemini-2.5-pro</span>
+						<span class="pet-ui-tag">gemini-2.5-flash</span>
+						<span class="pet-ui-tag">gemini-2.5-pro</span>
 					</span>
 				</span>
 				<span class="pet-ai-service-preset-card__actions">
-					<button class="pet-console-button pet-console-button--ghost" type="button">选择</button>
+					<button class="pet-ui-button pet-ui-button--ghost pet-console-button pet-console-button--ghost" type="button">选择</button>
 				</span>
 			</div>
 		</div>

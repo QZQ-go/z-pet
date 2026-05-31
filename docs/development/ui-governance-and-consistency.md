@@ -2,7 +2,7 @@
 
 > 类型：development task plan
 > 创建日期：2026-05-30
-> 状态：active（Wave 5C chat adapter 轻量化切片已完成；剩余 console/form/card/menu adapter 收口后再移入 Done）
+> 状态：done（Wave 0-5D 已完成；共享 token / shell / primitive / adapter / playground / baseline / 长期设计文档均已收口）
 > 相关长期文档：`docs/design/DESIGN.md`、`docs/design/INDEX.md`、`docs/design/ui-governance.md`、`docs/design/control-console-ui-design.md`、`docs/design/chat-window-ui-design.md`
 
 ## 背景
@@ -250,16 +250,20 @@ showcase 中的样本应尽量是静态、可预测、无真实业务副作用�
 
 ## 执行记录
 
+### Wave 5D Console Adapter Finalization Slice
+
+- 新增 `src/console/ui-classes.ts`，集中提供 console 侧真实 DOM 复用的 `.pet-ui-*` / 旧业务 class 组合，避免按钮、field、input、card、menu、tag 和 toast class 继续散落硬编码。
+- 控制台、AI 设置、动作编辑、套组管理、图库菜单、桌宠属性、divider toolbar、gallery preview 和 playground UI governance 样本开始同时挂真实 `.pet-ui-*` primitive class；旧业务 class 继续保留为页面语义、测试定位和渐进兼容边界。
+- `src/styles/ui-primitive-adapters.css` 删除 console button、field/input/select、surface card、menu、tag、toast 的大段 primitive 基线复制，退回为少量页面变量覆写、业务定位和结构子元素样式。
+- `src/styles.test.ts` 改为检查 shared primitive 本体、adapter 薄覆写边界和旧 selector 不再复制 primitive；相关 console / playground DOM 测试补充真实 `.pet-ui-*` class 防回流断言。
+- 验证：`npx vitest run src/styles.test.ts src/console/action-editor-card.test.ts src/console/action-editor-create-group-panel.test.ts src/console/ai-settings-panel.test.ts src/console/gallery-panel.test.ts src/console/suite-panel.test.ts src/console/pet-console-toast.test.ts src/playground/pet-playground-ui-governance-demo.test.ts` 通过；`npm test` 通过；`npm run build` 通过。
+
 ### Wave 5C Chat Adapter Lightening Slice
 
 - `src/chat/pet-chat-app.ts` 与 `?view=playground&demo=ui-governance` 中的聊天共享控件开始同时挂真实 `.pet-ui-*` primitive class：icon button、sidebar action、sidebar row、search input、compact empty、composer surface、borderless textarea、route chip、pill action 和 branch button。
 - `src/styles/ui-primitive-adapters.css` 删除聊天侧上述控件的大段 primitive 基线复制，保留 chat 的少量变量覆写、特殊状态、dialog/load-more 兼容以及 menu 定位接入；adapter 的主要剩余厚度集中在 console button、form field/input、modal/dialog、surface card、menu trigger/menu、tag 和 toast。
 - `src/styles.test.ts` 不再要求 chat 业务 class 在 adapter 中复制完整 primitive 声明，改为检查 adapter 薄化边界；`src/chat/pet-chat-app.test.ts` 与 `src/playground/pet-playground-ui-governance-demo.test.ts` 补充真实 DOM 挂载 `.pet-ui-*` class 的防回流断言。
 - 验证：`npx vitest run src/styles.test.ts src/chat/pet-chat-app.test.ts src/playground/pet-playground-ui-governance-demo.test.ts` 通过。
-
-剩余收尾项：
-
-- 下一轮应优先处理 console 侧分散的 `.pet-console-button` / form field / card / menu trigger。该部分跨 `action-editor`、`ai-settings`、`panels`、`persona` 等多个 renderer，建议先引入 class 组合 helper 或常量，再逐步让 adapter 退回变量覆写。
 
 ### Wave 5B Visual Baseline Freeze and Primitive Token Cleanup
 

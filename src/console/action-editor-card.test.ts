@@ -124,6 +124,8 @@ describe("action-editor-card", () => {
     );
 
     expect(restPhoneTag).not.toBeNull();
+    expect(restPhoneCard.classList.contains("pet-ui-surface-card")).toBe(true);
+    expect(restPhoneTag?.classList.contains("pet-ui-tag")).toBe(true);
     expect(restPhoneTag?.textContent).toBe("自由活动");
     expect(restPhoneMetaStack?.contains(restPhoneTag as Node)).toBe(true);
     expect(
@@ -143,6 +145,11 @@ describe("action-editor-card", () => {
         '[data-action-editor-trigger-tag="pet-click.head"]',
       )?.textContent,
     ).toBe("点击头部");
+    expect(
+      headPatCard
+        .querySelector('[data-action-editor-trigger-tag="pet-click.head"]')
+        ?.classList.contains("pet-ui-tag"),
+    ).toBe(true);
     expect(
       expressionCard.querySelector(
         '[data-action-editor-trigger-tag="ai.action.expression"]',

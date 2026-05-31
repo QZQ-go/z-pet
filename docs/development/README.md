@@ -17,12 +17,12 @@
 
 ## Active
 
-- [UI Governance and Consistency Roadmap](./ui-governance-and-consistency.md)
 - [产品可信度与可恢复体验路线](./product-trust-and-recovery.md)
 - [Z-Pet Hatch Authoring Pipeline Roadmap](./2026-05-25-zpet-hatch-authoring-pipeline-roadmap.md)
 
 ## Done
 
+- [UI Governance and Consistency Roadmap](./ui-governance-and-consistency.md)（Wave 0-5D 已完成；共享 UI token / app shell / primitive / adapter / playground 审阅入口 / 截图 baseline / 长期设计文档已收口）
 - [AI Provider Form Flow Productization Roadmap](./ai-provider-form-flow-productization.md)（Wave 0-5 已完成；AI 服务商连接首配流已收口为“选择服务商 -> Key / 地址 -> 默认模型 -> 测试并保存”，并完成视觉 QA 与长期文档回填）
 - [AI Pet Tool Call Runtime Disablement Roadmap](./ai-pet-tool-call-runtime-disablement.md)（MVP 前 provider tool-call 运行时默认关闭；SDK fallback、Tauri native、AI Gateway 和设置页诊断已收口）
 - [AI Chat Emoji Emotion Routing Roadmap](./ai-chat-emoji-emotion-routing.md)（assistant emoji -> emotion -> pet expression 路由、冷却 / trigger binding、persona prompt 和 AI 设置页文案已收口）
