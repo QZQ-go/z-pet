@@ -324,6 +324,12 @@ describe('styles', () => {
 			/border-radius:\s*var\(--pet-ui-icon-button-radius,\s*var\(--pet-ui-radius-pill\)\);/,
 			/transition:[\s\S]*transform\s+var\(--pet-ui-motion-fast\);/,
 		]);
+		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-icon-button:disabled,\n.pet-chat-sidebar__collapse:disabled,\n.pet-chat-history__new:disabled,\n.pet-chat-composer__icon-button:disabled,\n.pet-chat-send:disabled', [
+			/border-color:\s*var\(--pet-ui-icon-button-disabled-border,\s*var\(--pet-ui-icon-button-border,\s*transparent\)\);/,
+			/background:\s*var\(--pet-ui-icon-button-disabled-bg,\s*var\(--pet-ui-icon-button-bg,\s*transparent\)\);/,
+			/color:\s*var\(--pet-ui-icon-button-disabled-color,\s*var\(--pet-ui-icon-button-color,\s*var\(--pet-console-muted,\s*var\(--pet-ui-text-muted\)\)\)\);/,
+			/transform:\s*none;/,
+		]);
 		expectRuleContainsFrom(uiPrimitivesStyles, '.pet-ui-sidebar-action,\n.pet-chat-sidebar__action', [
 			/display:\s*flex;/,
 			/min-height:\s*var\(--pet-ui-sidebar-action-min-height,\s*40px\);/,
@@ -481,6 +487,8 @@ describe('styles', () => {
 		expectNoRuleIn(chatStyles, '.pet-chat-input');
 		expectNoRuleIn(chatStyles, '.pet-chat-input::placeholder');
 		expectNoRuleIn(chatStyles, '.pet-chat-input:focus,\n.pet-chat-input:focus-visible');
+		expectNoRuleIn(chatStyles, '.pet-chat-composer__icon-button:disabled');
+		expectNoRuleIn(chatStyles, '.pet-chat-send:disabled');
 		expectNoRuleIn(chatStyles, '.pet-chat-code-block__copy,\n.pet-chat-message__action');
 		expectNoRuleIn(chatStyles, '.pet-chat-message__branch');
 		expectRuleOmitsFrom(consoleStyles, '.pet-ai-config-card', [
@@ -1258,6 +1266,8 @@ describe('styles', () => {
     expectRuleContainsFrom(uiPrimitivesStyles, /}\s*\.pet-chat-send/, [
       /--pet-ui-icon-button-bg:\s*var\(--pet-console-text,\s*var\(--pet-ui-text\)\);/,
       /--pet-ui-icon-button-color:\s*#fff;/,
+      /--pet-ui-icon-button-disabled-bg:\s*var\(--pet-console-surface-strong,\s*var\(--pet-ui-surface-strong\)\);/,
+      /--pet-ui-icon-button-disabled-color:\s*var\(--pet-console-subtle,\s*var\(--pet-ui-text-subtle\)\);/,
     ]);
     expectRuleContains('.pet-chat-composer', [
       /min-height:\s*0;/,

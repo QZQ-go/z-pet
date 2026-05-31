@@ -711,15 +711,6 @@
   outline: none;
 }
 
-.pet-chat-composer__icon-button:disabled {
-  color: var(--pet-console-subtle);
-}
-
-.pet-chat-send:disabled {
-  background: var(--pet-console-surface-strong);
-  color: var(--pet-console-subtle);
-}
-
 @media (max-width: 720px) {
   .pet-chat-shell {
     grid-template-columns: minmax(0, 1fr);

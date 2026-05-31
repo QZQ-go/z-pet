@@ -247,6 +247,12 @@ showcase 中的样本应尽量是静态、可预测、无真实业务副作用�
 
 ## 执行记录
 
+### Wave 4F Chat Icon Disabled Primitive Cleanup
+
+- `src/styles/ui-primitives.css` 扩展 icon button disabled 状态变量，统一承接 `pet-chat-composer__icon-button` 和 `pet-chat-send` 的 disabled background / color / border / transform / shadow 基线。
+- `src/styles/chat.css` 删除 composer 附件按钮与发送按钮的 disabled 视觉重复定义，继续保留发送按钮 hover 位移、可访问性 label 和 toolbar / routing 布局等聊天专属语义。
+- `src/styles.test.ts` 增加 icon button disabled primitive 契约，并防止聊天 composer icon button / send button disabled 样式回流到 `chat.css`。
+
 ### Wave 4E Chat History Empty Primitive Cleanup
 
 - `src/styles/ui-primitives.css` 新增 `pet-ui-compact-empty` 基线，并用兼容 selector 接入 `pet-chat-history__empty`，承接紧凑空状态的 padding、dash border、radius、background、text color 和 line-height。

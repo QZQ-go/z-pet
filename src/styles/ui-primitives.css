@@ -175,6 +175,7 @@
   --pet-ui-icon-button-hover-color: var(--pet-console-text, var(--pet-ui-text));
   --pet-ui-icon-button-hover-border: color-mix(in srgb, var(--pet-console-accent, var(--pet-ui-accent)) 24%, var(--pet-console-border-strong, var(--pet-ui-border-strong)));
   --pet-ui-icon-button-hover-shadow: var(--pet-ui-focus-ring);
+  --pet-ui-icon-button-disabled-color: var(--pet-console-subtle, var(--pet-ui-text-subtle));
 }
 
 .pet-chat-send {
@@ -184,6 +185,8 @@
   --pet-ui-icon-button-hover-color: var(--pet-console-text, var(--pet-ui-text));
   --pet-ui-icon-button-hover-border: color-mix(in srgb, var(--pet-console-accent, var(--pet-ui-accent)) 24%, var(--pet-console-border-strong, var(--pet-ui-border-strong)));
   --pet-ui-icon-button-hover-shadow: var(--pet-ui-focus-ring);
+  --pet-ui-icon-button-disabled-bg: var(--pet-console-surface-strong, var(--pet-ui-surface-strong));
+  --pet-ui-icon-button-disabled-color: var(--pet-console-subtle, var(--pet-ui-text-subtle));
 }
 
 .pet-ui-icon-button:hover:not(:disabled),
@@ -209,6 +212,9 @@
 .pet-chat-history__new:disabled,
 .pet-chat-composer__icon-button:disabled,
 .pet-chat-send:disabled {
+  border-color: var(--pet-ui-icon-button-disabled-border, var(--pet-ui-icon-button-border, transparent));
+  background: var(--pet-ui-icon-button-disabled-bg, var(--pet-ui-icon-button-bg, transparent));
+  color: var(--pet-ui-icon-button-disabled-color, var(--pet-ui-icon-button-color, var(--pet-console-muted, var(--pet-ui-text-muted))));
   cursor: default;
   transform: none;
   box-shadow: none;
