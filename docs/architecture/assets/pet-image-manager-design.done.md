@@ -66,7 +66,7 @@
 - `idle`
 - `working`
 - `rest-phone`、`rest-tiptoe`、`rest-popsicle`、`rest-looking`
-- `feedback-head-pat`、`feedback-shy`、`feedback-phone-call`
+- `feedback-head-pat`、`feedback-shy`、`feedback-phone-call`、`feedback-thinking`
 - `expression`、`expression-singing`、`expression-crying`、`expression-angry`、`expression-happy`、`expression-sleepy`、`expression-smug`、`expression-confused`
 
 这不表示图片层拥有行为裁决权；它只表示当 runtime / orchestrator 已经选择某个 mode 后，图片层可以用同一个 token 解析对应视觉素材。

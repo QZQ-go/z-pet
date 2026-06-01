@@ -188,17 +188,13 @@ describe('createPetOrchestrator', () => {
 	it('keeps non-idle auto-rotation local to that mode and lets idle fall back to base motion', () => {
 		const orchestrator = createPetOrchestrator({ initialMode: 'idle' });
 
-		expect(orchestrator.handleIntent({ type: 'toggle-working' }).appliedAction?.reviewActionId).toBe(
-			'stumble-bounce',
-		);
-		expect(orchestrator.handleIntent({ type: 'toggle-working' }).appliedAction).toBeNull();
-		expect(orchestrator.handleIntent({ type: 'toggle-working' }).appliedAction?.reviewActionId).toBe(
-			'thinking-tilt',
-		);
-		expect(orchestrator.handleIntent({ type: 'toggle-working' }).appliedAction).toBeNull();
-		expect(orchestrator.handleIntent({ type: 'toggle-working' }).appliedAction?.reviewActionId).toBe(
-			'stumble-bounce',
-		);
+		expect(orchestrator.handleIntent({ type: 'scheduler-enter-rest', target: 'rest-looking' }).appliedAction?.reviewActionId).toBe('drowsy-drop');
+		expect(orchestrator.handleIntent({ type: 'scheduler-return' }).appliedAction).toBeNull();
+		expect(orchestrator.handleIntent({ type: 'scheduler-enter-rest', target: 'rest-looking' }).appliedAction?.reviewActionId).toBe('follow-look');
+		expect(orchestrator.handleIntent({ type: 'scheduler-return' }).appliedAction).toBeNull();
+		expect(orchestrator.handleIntent({ type: 'scheduler-enter-rest', target: 'rest-looking' }).appliedAction?.reviewActionId).toBe('edge-peek');
+		expect(orchestrator.handleIntent({ type: 'scheduler-return' }).appliedAction).toBeNull();
+		expect(orchestrator.handleIntent({ type: 'scheduler-enter-rest', target: 'rest-looking' }).appliedAction?.reviewActionId).toBe('drowsy-drop');
 	});
 
 	it('does not replace the current applied action when selected bindings update mid-state', () => {

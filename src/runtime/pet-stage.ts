@@ -31,6 +31,7 @@ const petVisualSlots: Array<{ slot: PetVisualSlot; label: string }> = [
   { slot: 'feedback-head-pat', label: '触发摸头' },
   { slot: 'feedback-shy', label: '触发害羞' },
   { slot: 'feedback-phone-call', label: '触发打电话' },
+  { slot: 'feedback-thinking', label: '聊天思考' },
   { slot: 'expression', label: '表情星星眼' },
   { slot: 'expression-singing', label: '表情唱歌' },
   { slot: 'expression-crying', label: '表情大哭' },

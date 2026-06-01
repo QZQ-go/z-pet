@@ -114,8 +114,8 @@ ai.presence.thinking
 
 默认绑定建议先保守：
 
-- 第一版默认绑定到稳定可播放的短动作组 `expression-confused`；
-- 如果后续动作编辑中存在更明确的 thinking action group，可切换默认绑定；
+- 第一版完成后默认绑定到专用思考动作组 `feedback-thinking`；
+- `expression-confused` 仍可作为套组缺少 thinking 动作组时的手动回退选择；
 - 如果用户把 `ai.presence.thinking` 设为 `null`，聊天不应绕过禁用继续播放 thinking；
 - 如果目标动作组缺失，允许降级为无响应，不阻断聊天。
 
@@ -206,7 +206,7 @@ ai.presence.thinking
 落地说明：
 
 - 已新增 `ai.presence.thinking` trigger token；
-- 默认绑定当前落到 `expression-confused`，因为它已经在 action editor / runtime 的短动作 contract 中稳定存在，比直接复用长期 `working` 状态更安全；
+- 默认绑定当前落到 `feedback-thinking`，使用真实思考反馈素材，而不是复用疑惑表情；
 - runtime adapter 只从 `ai.presence.thinking` binding 解析 runtime command，尊重 `null` 禁用和 action availability，不走 assistant emoji 冷却。
 
 ### 波次 3：聊天 UI 生命周期接入

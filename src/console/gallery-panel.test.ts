@@ -125,21 +125,21 @@ describe("gallery-panel", () => {
 		expect(galleryGrid).not.toBeNull();
 		expect(root.querySelector("[data-gallery-actions]")).toBeNull();
 		expect(root.querySelector("[data-gallery-content]")).toBeNull();
-		expect(root.querySelectorAll("[data-gallery-card]")).toHaveLength(18);
-		expect(root.querySelectorAll("[data-gallery-caption]")).toHaveLength(18);
+		expect(root.querySelectorAll("[data-gallery-card]")).toHaveLength(19);
+		expect(root.querySelectorAll("[data-gallery-caption]")).toHaveLength(19);
 		expect(root.querySelectorAll('[data-gallery-origin="user"]')).toHaveLength(
 			1,
 		);
 		expect(
 			root.querySelectorAll('[data-gallery-origin="system"]'),
-		).toHaveLength(17);
+		).toHaveLength(18);
 		const systemLockBadges = root.querySelectorAll(
 			'[data-gallery-origin="system"] [data-gallery-lock-badge]',
 		);
 		expect(root.querySelectorAll("[data-gallery-system-badge]")).toHaveLength(
 			0,
 		);
-		expect(systemLockBadges).toHaveLength(17);
+		expect(systemLockBadges).toHaveLength(18);
 		expect(systemLockBadges[0]?.textContent).toBe("locked");
 		expect(systemLockBadges[0]?.hasAttribute("title")).toBe(false);
 		expect(
@@ -148,12 +148,12 @@ describe("gallery-panel", () => {
 			)?.textContent,
 		).toBe("系统内置图片，不能删除");
 		expect(root.querySelectorAll("[data-gallery-menu-trigger]")).toHaveLength(
-			18,
+			19,
 		);
 		expect(idleMenuTrigger?.classList.contains("pet-ui-menu-trigger")).toBe(true);
 		expect(userMenuTrigger?.classList.contains("pet-ui-menu-trigger")).toBe(true);
 		expect(root.querySelectorAll("[data-gallery-preview-open]")).toHaveLength(
-			18,
+			19,
 		);
 		expect(
 			root.querySelectorAll(".pet-gallery-card__preview-hint"),
@@ -173,7 +173,7 @@ describe("gallery-panel", () => {
 		).toBe("默认待机姿势");
 		expect(userPreview?.getAttribute("aria-label")).toBe("预览 安静待机");
 		expect(root.querySelector(".pet-gallery-card__status")).toBeNull();
-		expect(galleryMeta?.textContent).toContain("System 17 · User 1");
+		expect(galleryMeta?.textContent).toContain("System 18 · User 1");
 		expect(galleryToolbar?.textContent).toContain(
 			"系统图片和用户图片都支持独立命名；预览与详情统一进入独立详情窗口。",
 		);
@@ -410,8 +410,8 @@ describe("gallery-panel", () => {
 
 		expect(
 			root.querySelectorAll('[data-gallery-origin="system"]'),
-		).toHaveLength(18);
-		expect(root.querySelectorAll("[data-gallery-card]")).toHaveLength(18);
+		).toHaveLength(19);
+		expect(root.querySelectorAll("[data-gallery-card]")).toHaveLength(19);
 		expect(
 			root.querySelector(
 				'[data-gallery-preview-open="bundled-greeting-phone-call"]',
@@ -428,7 +428,7 @@ describe("gallery-panel", () => {
 			),
 		).toBeNull();
 		expect(root.querySelector("[data-gallery-meta]")?.textContent).toContain(
-			"System 18 · User 0",
+			"System 19 · User 0",
 		);
 		expect(
 			root.querySelector<HTMLImageElement>(
@@ -639,7 +639,7 @@ describe("gallery-panel", () => {
 		expect(root.querySelector("[data-gallery-content]")).toBeNull();
 		expect(
 			root.querySelectorAll('[data-gallery-origin="system"]'),
-		).toHaveLength(17);
+		).toHaveLength(18);
 		expect(root.querySelectorAll("[data-gallery-system-badge]")).toHaveLength(
 			0,
 		);
@@ -647,9 +647,9 @@ describe("gallery-panel", () => {
 			root.querySelectorAll(
 				'[data-gallery-origin="system"] [data-gallery-lock-badge]',
 			),
-		).toHaveLength(17);
+		).toHaveLength(18);
 		expect(root.querySelectorAll("[data-gallery-menu-trigger]")).toHaveLength(
-			17,
+			18,
 		);
 		expect(root.querySelector("[data-gallery-caption]")).not.toBeNull();
 
@@ -702,9 +702,9 @@ describe("gallery-panel", () => {
 			root.querySelectorAll(
 				'[data-gallery-card][data-gallery-origin="system"]',
 			),
-		).toHaveLength(17);
+		).toHaveLength(18);
 		expect(root.querySelector("[data-gallery-meta]")?.textContent).toContain(
-			"System 17 · User 1",
+			"System 18 · User 1",
 		);
 		expect(root.querySelector("[data-gallery-delete]")).toBeNull();
 

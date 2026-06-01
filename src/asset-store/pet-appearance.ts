@@ -3,7 +3,8 @@ import type { PetMode } from '../runtime/pet-state';
 export type PetVisualSlot = PetMode;
 export type PetAssetKey = string;
 type PetExpressionVisualSlot = Extract<PetVisualSlot, `expression${string}`>;
-type PetDefaultAppearanceSources = Record<Exclude<PetVisualSlot, PetExpressionVisualSlot>, string> & Partial<Record<PetExpressionVisualSlot, string>>;
+type PetOptionalDefaultVisualSlot = PetExpressionVisualSlot | "feedback-thinking";
+type PetDefaultAppearanceSources = Record<Exclude<PetVisualSlot, PetOptionalDefaultVisualSlot>, string> & Partial<Record<PetOptionalDefaultVisualSlot, string>>;
 
 export interface PetAssetEntry {
   key: PetAssetKey;
@@ -54,6 +55,7 @@ export function createDefaultPetAppearanceConfig(assetSources: PetDefaultAppeara
 	const expressionSleepySource = assetSources['expression-sleepy'] ?? expressionSource;
 	const expressionSmugSource = assetSources['expression-smug'] ?? expressionSource;
 	const expressionConfusedSource = assetSources['expression-confused'] ?? expressionSource;
+	const feedbackThinkingSource = assetSources['feedback-thinking'] ?? expressionConfusedSource;
 
   return createPetAppearanceConfig({
     assets: {
@@ -92,6 +94,10 @@ export function createDefaultPetAppearanceConfig(assetSources: PetDefaultAppeara
       'feedback-phone-call': {
         key: 'feedback-phone-call',
         src: assetSources['feedback-phone-call'],
+      },
+      'feedback-thinking': {
+        key: 'feedback-thinking',
+        src: feedbackThinkingSource,
       },
       expression: {
         key: 'expression',
@@ -136,6 +142,7 @@ export function createDefaultPetAppearanceConfig(assetSources: PetDefaultAppeara
       'feedback-head-pat': 'feedback-head-pat',
       'feedback-shy': 'feedback-shy',
       'feedback-phone-call': 'feedback-phone-call',
+      'feedback-thinking': 'feedback-thinking',
       expression: 'expression',
       'expression-singing': 'expression-singing',
       'expression-crying': 'expression-crying',

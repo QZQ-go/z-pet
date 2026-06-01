@@ -17,6 +17,7 @@ function createStageAppearancePreviewSources(
     'feedback-head-pat': '/src/assets/pet-feedback-head-pat.webp',
     'feedback-shy': '/src/assets/pet-feedback-shy.webp',
     'feedback-phone-call': '/src/assets/pet-feedback-phone-call.webp',
+    'feedback-thinking': '/src/assets/pet-feedback-thinking.webp',
     expression: '/src/assets/pet-expression.webp',
     'expression-singing': '/src/assets/pet-expression-singing.webp',
     'expression-crying': '/src/assets/pet-expression-crying.webp',

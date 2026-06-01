@@ -49,7 +49,7 @@ const slotGroups = [
 	},
 	{
 		title: "交互反馈",
-		slots: ["feedback-head-pat", "feedback-shy", "feedback-phone-call"],
+		slots: ["feedback-head-pat", "feedback-shy", "feedback-phone-call", "feedback-thinking"],
 	},
 	{
 		title: "表情扩展",

@@ -350,6 +350,7 @@ describe("action-editor-create-group-panel", () => {
 			"feedback-head-pat",
 			"feedback-shy",
 			"feedback-phone-call",
+			"feedback-thinking",
 		]);
 
 		submitButton.click();

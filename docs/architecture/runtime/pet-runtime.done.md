@@ -88,7 +88,7 @@
 - 主线状态：`idle`
 - 工作展示：`working`
 - 自由活动 / rest：`rest-phone`、`rest-tiptoe`、`rest-popsicle`、`rest-looking`
-- 用户反馈：`feedback-head-pat`、`feedback-shy`、`feedback-phone-call`
+- 用户反馈：`feedback-head-pat`、`feedback-shy`、`feedback-phone-call`、`feedback-thinking`
 - AI / 表情动作：`expression`、`expression-singing`、`expression-crying`、`expression-angry`、`expression-happy`、`expression-sleepy`、`expression-smug`、`expression-confused`
 
 其中 `rest-*`、`feedback-*` 与 `expression-*` 都属于临时态，结束后回到主线 `idle`；`working` 是可切换展示态，但当前 `getMainlineMode()` 仍把所有状态的主线回退锚点收敛到 `idle`。
@@ -105,7 +105,7 @@
 
 - `ai.action.*`：explicit AI 动作建议入口；
 - `ai.expression.happy` / `ai.expression.shy`：稳定开放的 emotion fallback 入口；
-- `ai.presence.thinking`：聊天 lifecycle presence 的思考反馈入口，默认投影到 `expression-confused`，也可以被套组重定向或设为无响应。
+- `ai.presence.thinking`：聊天 lifecycle presence 的思考反馈入口，默认投影到 `feedback-thinking`，也可以被套组重定向或设为无响应。
 
 `ai.presence.thinking` 不表示 provider reasoning 能力，也不要求 runtime 理解 AI stream。聊天窗口只把本地 lifecycle 整理成 runtime-facing signal，主桌宠窗口再通过 trigger binding 转成 `play-action-group` command。runtime 仍只负责执行已经受控的动作组目标、duration 与回退。
 

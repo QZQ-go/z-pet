@@ -235,6 +235,18 @@ const ACTION_EDITOR_ACTION_GROUP_DEFINITIONS = [
 		stateGroupRuleSummary: "可打断当前状态，结束后回到原状态。",
 	},
 	{
+		id: "feedback-thinking",
+		behaviorState: "user-feedback",
+		visualSlot: "feedback-thinking",
+		name: "思考反馈组",
+		description: "聊天等待模型回复时使用的思考动作。",
+		systemRole: null,
+		isFallbackAnchor: false,
+		stateGroupName: "用户反馈状态组",
+		stateGroupTag: "用户反馈",
+		stateGroupRuleSummary: "可打断当前状态，结束后回到原状态。",
+	},
+	{
 		id: "expression",
 		behaviorState: "expression",
 		visualSlot: "expression",

@@ -14,6 +14,6 @@ describe("pet lab app", () => {
 		expect(root.textContent).toContain("生成新的桌宠草稿");
 		expect(root.textContent).toContain("安装为套组");
 		expect(root.querySelector('[data-lab-step="concept"]')).not.toBeNull();
-		expect(root.querySelectorAll(".pet-lab-slot")).toHaveLength(14);
+		expect(root.querySelectorAll(".pet-lab-slot")).toHaveLength(15);
 	});
 });

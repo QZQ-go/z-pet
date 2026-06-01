@@ -178,7 +178,7 @@ AI Gateway 不直接驱动 DOM 或素材。模型产生的受控动作建议会�
 
 - explicit action token 通过 `ai.action.*` trigger binding 映射到动作组；
 - `happy` / `shy` emotion fallback 可以通过 `ai.expression.*` trigger binding 映射；
-- 聊天 lifecycle thinking presence 通过 `ai.presence.thinking` trigger binding 映射到动作组，默认落到 `expression-confused`；
+- 聊天 lifecycle thinking presence 通过 `ai.presence.thinking` trigger binding 映射到动作组，默认落到 `feedback-thinking`；
 - 进入后仍按临时态处理，持续时间到期后回到主线 `idle`。
 
 `ai.presence.thinking` 是本地聊天生命周期反馈，不是 provider tool-call 或文本情绪推断。编排器不关心它来自聊天生命周期、emoji route 还是 explicit action；进入编排器前，runtime 已经把 trigger binding 解析成 `play-action-group` 目标。

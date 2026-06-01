@@ -71,6 +71,7 @@ export const DEFAULT_BUNDLED_PET_ASSET_SOURCES: Record<PetVisualSlot, string> =
 		"feedback-head-pat": petXiaozFeedbackHeadPatUrl,
 		"feedback-shy": petXiaozFeedbackShyUrl,
 		"feedback-phone-call": petXiaozFeedbackPhoneCallUrl,
+		"feedback-thinking": petXiaozFeedbackThinkingUrl,
 		"expression": petXiaozExpressionStarryEyesUrl,
 		"expression-singing": petXiaozExpressionSingingUrl,
 		"expression-crying": petXiaozExpressionCryingUrl,

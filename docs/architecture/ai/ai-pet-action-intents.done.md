@@ -121,7 +121,7 @@ provider-specific tool payload
 
 emotion-only fallback 和 explicit `actionToken` 是两条不同入口。当前 suite-scoped emotion trigger 只稳定开放 `ai.expression.happy` 与 `ai.expression.shy`；`sleepy`、`confused`、`sad`、`neutral` 暂不新增长期 emotion trigger，仍走 dispatcher / adapter 的受控本地 fallback。`expression-smug` 暂不新增 `smug` emotion，只能通过 explicit `actionToken` 或用户绑定到其他触发入口来触达。
 
-聊天 lifecycle presence 是另一条本地反馈入口，不属于 provider tool-call action token。当前稳定开放 `ai.presence.thinking`，由 `chat-started` 后的本地 waiting 状态触发，并默认绑定到 `expression-confused` 这个已存在的短动作组。用户可以在动作编辑中把 `ai.presence.thinking` 重定向到其他动作组，或设为 `null` 禁用；禁用后聊天 UI 和 runtime adapter 都不能绕过 trigger binding 继续播放 thinking。
+聊天 lifecycle presence 是另一条本地反馈入口，不属于 provider tool-call action token。当前稳定开放 `ai.presence.thinking`，由 `chat-started` 后的本地 waiting 状态触发，并默认绑定到 `feedback-thinking` 思考反馈动作组。用户可以在动作编辑中把 `ai.presence.thinking` 重定向到其他动作组，或设为 `null` 禁用；禁用后聊天 UI 和 runtime adapter 都不能绕过 trigger binding 继续播放 thinking。
 
 `ai-sdk-adapter-fallback` 当前按 route 保留结构化动作能力矩阵。OpenAI 官方 provider 与 OpenRouter fallback 的 route capability 为 `toolCalls: true`，但只有 product runtime policy 显式开启时才会向 AI SDK `streamText` 注入 `suggest_pet_action` tool，并只从 `fullStream` 中 `toolName === "suggest_pet_action"` 的 `tool-call.input` 复制应用级字段，输出同形 `pet-action-suggested`；`toolCallId`、`providerMetadata`、tool result、provider raw payload、credentials 和本机命令名都不能穿透到 `PetActionIntent`。Anthropic / Gemini 显式 SDK fallback 仍保持纯文本兼容，不解析 SDK tool events。
 

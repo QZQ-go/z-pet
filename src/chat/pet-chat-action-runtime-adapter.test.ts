@@ -34,6 +34,8 @@ const expressionActionTokens = [
   "expression-confused",
 ] as const;
 
+const availableActionTokens = [...expressionActionTokens, "feedback-thinking"] as const;
+
 type TestPlayActionGroupCommand = {
   type: "play-action-group";
   actionToken: string;
@@ -98,8 +100,8 @@ const defaultRuntimeTriggerBindings = {
     actionToken: "feedback-shy",
   },
   "ai.presence.thinking": {
-    actionGroupId: "expression-confused",
-    actionToken: "expression-confused",
+    actionGroupId: "feedback-thinking",
+    actionToken: "feedback-thinking",
   },
 } as const;
 
@@ -142,7 +144,7 @@ describe("pet chat action runtime adapter", () => {
       );
 
       const result = await dispatchPetChatActionSuggestedToRuntime(event, {
-        availableActionTokens: expressionActionTokens,
+        availableActionTokens,
         dispatchRuntimeCommand: dispatch,
       });
 
@@ -169,7 +171,7 @@ describe("pet chat action runtime adapter", () => {
       };
 
       const result = await dispatchPetChatActionSuggestedToRuntime(event, {
-        availableActionTokens: expressionActionTokens,
+        availableActionTokens,
         dispatchRuntimeCommand: dispatch,
       });
 
@@ -199,7 +201,7 @@ describe("pet chat action runtime adapter", () => {
         messageId: "reply-1",
       },
       {
-        availableActionTokens: [...expressionActionTokens, "expression-confused"],
+        availableActionTokens,
         triggerBindings: defaultRuntimeTriggerBindings,
         dispatchRuntimeCommand: dispatch,
       },
@@ -212,8 +214,8 @@ describe("pet chat action runtime adapter", () => {
     });
     expect(dispatch).toHaveBeenCalledWith({
       type: "play-action-group",
-      actionGroupId: "expression-confused",
-      actionToken: "expression-confused",
+      actionGroupId: "feedback-thinking",
+      actionToken: "feedback-thinking",
     });
     expect(lastAssistantEmojiActionAtMs).toBe(1_000);
   });
@@ -231,7 +233,7 @@ describe("pet chat action runtime adapter", () => {
         messageId: "reply-1",
       },
       {
-        availableActionTokens: [...expressionActionTokens, "expression-confused"],
+        availableActionTokens,
         triggerBindings: {
           ...defaultRuntimeTriggerBindings,
           "ai.presence.thinking": null,
@@ -260,8 +262,8 @@ describe("pet chat action runtime adapter", () => {
         messageId: "reply-1",
       },
       {
-        availableActionTokens: expressionActionTokens.filter(
-          (actionToken) => actionToken !== "expression-confused",
+        availableActionTokens: availableActionTokens.filter(
+          (actionToken) => actionToken !== "feedback-thinking",
         ),
         triggerBindings: defaultRuntimeTriggerBindings,
         dispatchRuntimeCommand: dispatch,

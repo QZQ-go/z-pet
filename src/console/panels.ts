@@ -113,6 +113,10 @@ const PET_GALLERY_SYSTEM_COPY: Record<
 		title: "交互反馈 · 电话",
 		description: "系统保留的电话反馈素材。",
 	},
+	"feedback-thinking": {
+		title: "交互反馈 · 思考",
+		description: "聊天等待模型回复时使用的思考反馈素材。",
+	},
 	expression: {
 		title: "表情 · 星星眼",
 		description: "LLM 受控触发的基础表情素材。",

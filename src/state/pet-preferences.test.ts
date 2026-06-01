@@ -1208,6 +1208,7 @@ describe("pet-preferences", () => {
 			"user-rest-phone",
 			"feedback-head-pat",
 			"feedback-phone-call",
+			"feedback-thinking",
 			"expression",
 			"expression-singing",
 			"expression-crying",

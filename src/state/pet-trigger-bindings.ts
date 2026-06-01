@@ -38,7 +38,7 @@ export const DEFAULT_PET_TRIGGER_BINDINGS: PetTriggerBindings = {
   "ai.action.expression-confused": "expression-confused",
   "ai.expression.happy": "expression-happy",
   "ai.expression.shy": "feedback-shy",
-  "ai.presence.thinking": "expression-confused",
+  "ai.presence.thinking": "feedback-thinking",
 };
 
 export function clonePetTriggerBindings(

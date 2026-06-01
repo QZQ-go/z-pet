@@ -41,6 +41,10 @@ describe('pet-applied-actions', () => {
 			'double-take',
 			'soft-breath',
 		]);
+		expect(getAppliedPetActionsForMode('feedback-thinking').map((action) => action.reviewActionId)).toEqual([
+			'thinking-tilt',
+			'soft-breath',
+		]);
 		expect(getAppliedPetActionsForMode('feedback-shy').map((action) => action.reviewActionId)).toEqual([
 			'smug-tilt',
 			'panic-shake',
@@ -48,7 +52,6 @@ describe('pet-applied-actions', () => {
 		]);
 		expect(getAppliedPetActionsForMode('working').map((action) => action.reviewActionId)).toEqual([
 			'stumble-bounce',
-			'thinking-tilt',
 			'soft-breath',
 		]);
 		expect(getAppliedPetActionsForMode('expression').map((action) => action.reviewActionId)).toEqual([
@@ -90,6 +93,7 @@ describe('pet-applied-actions', () => {
 		expect(resolveDefaultAppliedActionIdForMode('idle')).toBe('soft-breath');
 		expect(resolveDefaultAppliedActionIdForMode('rest-phone')).toBe('paw-tap');
 		expect(resolveDefaultAppliedActionIdForMode('feedback-shy')).toBe('smug-tilt');
+		expect(resolveDefaultAppliedActionIdForMode('feedback-thinking')).toBe('thinking-tilt');
 		expect(resolveDefaultAppliedActionIdForMode('expression')).toBe('expression-pop');
 		expect(resolveDefaultAppliedActionIdForMode('working')).toBe('stumble-bounce');
 	});

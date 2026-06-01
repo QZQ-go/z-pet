@@ -562,8 +562,8 @@ export function createPetRuntime({
       "ai.presence.thinking": bindings
         ? bindings["ai.presence.thinking"]
         : {
-            actionGroupId: "expression-confused",
-            actionToken: "expression-confused",
+            actionGroupId: "feedback-thinking",
+            actionToken: "feedback-thinking",
           },
     };
   }

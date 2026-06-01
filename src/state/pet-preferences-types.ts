@@ -164,6 +164,7 @@ export const SUPPORTED_PET_VISUAL_SLOTS = [
   'feedback-head-pat',
   'feedback-shy',
   'feedback-phone-call',
+  'feedback-thinking',
   'expression',
   'expression-singing',
   'expression-crying',

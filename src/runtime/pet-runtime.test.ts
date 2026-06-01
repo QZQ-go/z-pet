@@ -83,8 +83,8 @@ function createTestTriggerBindings(
       actionToken: "feedback-shy",
     },
     "ai.presence.thinking": {
-      actionGroupId: "rest-looking",
-      actionToken: "rest-looking",
+      actionGroupId: "feedback-thinking",
+      actionToken: "feedback-thinking",
     },
     ...overrides,
   };
@@ -140,6 +140,7 @@ function createHitTesterSpy(): PetHitTester & {
       "feedback-head-pat": true,
       "feedback-shy": true,
       "feedback-phone-call": true,
+      "feedback-thinking": true,
     },
     async isInteractiveAt({ mode }): Promise<boolean> {
       this.calls.push(mode);

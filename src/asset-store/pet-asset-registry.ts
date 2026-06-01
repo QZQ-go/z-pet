@@ -23,6 +23,7 @@ export const DEFAULT_SYSTEM_ASSET_IDS = {
   'feedback-head-pat': 'default-pet/feedback-head-pat',
   'feedback-shy': 'default-pet/feedback-shy',
   'feedback-phone-call': 'default-pet/feedback-phone-call',
+  'feedback-thinking': 'default-pet/feedback-thinking',
   expression: 'default-pet/expression',
   'expression-singing': 'default-pet/expression-singing',
   'expression-crying': 'default-pet/expression-crying',

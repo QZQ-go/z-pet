@@ -58,6 +58,7 @@ describe("pet-appearance", () => {
 			"feedback-head-pat",
 			"feedback-shy",
 			"feedback-phone-call",
+			"feedback-thinking",
 			"expression",
 			"expression-singing",
 			"expression-crying",

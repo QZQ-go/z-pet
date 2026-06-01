@@ -81,6 +81,7 @@ const SUPPORTED_VISUAL_SLOTS = [
   'feedback-head-pat',
   'feedback-shy',
   'feedback-phone-call',
+  'feedback-thinking',
   'expression',
   'expression-singing',
   'expression-crying',

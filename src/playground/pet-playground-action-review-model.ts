@@ -21,6 +21,7 @@ export type PetActionReviewBaseSlotId =
 	| 'feedback-head-pat'
 	| 'feedback-shy'
 	| 'feedback-phone-call'
+	| 'feedback-thinking'
 	| 'expression'
 	| 'expression-singing'
 	| 'expression-crying'
@@ -142,6 +143,12 @@ export const PET_ACTION_REVIEW_BASE_SLOTS = {
 		englishName: 'Phone Call Response',
 		assetSrc: DEFAULT_BUNDLED_PET_ASSET_SOURCES['feedback-phone-call'],
 	},
+	'feedback-thinking': {
+		id: 'feedback-thinking',
+		label: '思考反馈',
+		englishName: 'Thinking Response',
+		assetSrc: DEFAULT_BUNDLED_PET_ASSET_SOURCES['feedback-thinking'],
+	},
 	expression: {
 		id: 'expression',
 		label: '星星眼表情',
@@ -239,6 +246,7 @@ const {
 	'feedback-head-pat': feedbackHeadPat,
 	'feedback-shy': feedbackShy,
 	'feedback-phone-call': feedbackPhoneCall,
+	'feedback-thinking': feedbackThinking,
 	expression,
 	'expression-singing': expressionSinging,
 	'expression-crying': expressionCrying,
@@ -574,17 +582,17 @@ const PET_ACTION_REVIEW_DEFINITION_INPUTS = [
 	},
 	{
 		id: 'thinking-tilt',
-		group: 'work-interruption',
+		group: 'interaction',
 		label: '思考歪头',
 		englishName: 'thinking tilt',
-		description: '像在工作边上轻轻歪头思考，不抢注意力。',
-		baseSlot: 'working',
-		baseAssetSrc: working,
+		description: '聊天等待模型回复时，用细小歪头和轻呼吸表达正在思考。',
+		baseSlot: 'feedback-thinking',
+		baseAssetSrc: feedbackThinking,
 		effectPresets: ['micro-tilt', 'soft-opacity-breath'],
-		durationMs: 1900,
+		durationMs: 1800,
 		playbackType: 'loop',
 		requiresNewArt: false,
-		notes: '和现有工作姿态的复用性很好。',
+		notes: '直接绑定小 Z 的思考反馈素材。',
 	},
 	{
 		id: 'loading-sway',

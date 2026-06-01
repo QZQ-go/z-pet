@@ -56,6 +56,7 @@ export type PetRuntimeActionGroupMode = Extract<
   | "feedback-head-pat"
   | "feedback-shy"
   | "feedback-phone-call"
+  | "feedback-thinking"
   | "rest-phone"
   | "rest-tiptoe"
   | "rest-popsicle"

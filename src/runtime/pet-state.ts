@@ -8,6 +8,7 @@ export type PetMode =
   | 'feedback-head-pat'
   | 'feedback-shy'
   | 'feedback-phone-call'
+  | 'feedback-thinking'
   | 'expression'
   | 'expression-singing'
   | 'expression-crying'
@@ -32,7 +33,11 @@ export function isMainlineMode(mode: PetMode): mode is PetMainlineMode {
 }
 
 export function isTemporaryMode(mode: PetMode): boolean {
-  return isRestMode(mode) || mode === 'feedback-head-pat' || mode === 'feedback-shy' || mode === 'feedback-phone-call' || isExpressionMode(mode);
+  return isRestMode(mode) || isFeedbackMode(mode) || isExpressionMode(mode);
+}
+
+export function isFeedbackMode(mode: PetMode): boolean {
+  return mode.startsWith('feedback-');
 }
 
 export function isExpressionMode(mode: PetMode): boolean {

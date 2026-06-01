@@ -638,7 +638,7 @@ export function mountActionEditorPanelInteractions({
           return "ai.expression.shy";
         }
 
-        if (actionGroupId === "rest-looking") {
+        if (actionGroupId === "feedback-thinking") {
           return "ai.presence.thinking";
         }
 

@@ -271,6 +271,7 @@ export function createHitTesterSpy(): PetHitTester & {
 			"feedback-head-pat": true,
 			"feedback-shy": true,
 			"feedback-phone-call": true,
+			"feedback-thinking": true,
 		},
 		async isInteractiveAt({ mode }): Promise<boolean> {
 			this.calls.push(mode);
