@@ -1441,6 +1441,47 @@ describe("pet-chat-app", () => {
 		expect(root.querySelector("[data-chat-runtime-status]")).toBeNull();
 	});
 
+	it("emits thinking presence as soon as a user message enters the local reply lifecycle", async () => {
+		const root = document.createElement("div");
+		const onPresenceFeedback = vi.fn();
+		let releaseResponder: (() => void) | undefined;
+		const responderCanContinue = new Promise<void>((resolve) => {
+			releaseResponder = resolve;
+		});
+
+		mountPetChatApp(root, {
+			onPresenceFeedback,
+			async *respond(input) {
+				await responderCanContinue;
+				yield {
+					type: "chat-completed",
+					conversationId: input.conversationId ?? "missing-conversation",
+					messageId: input.messageId ?? "missing-message",
+				};
+			},
+		});
+
+		const input = root.querySelector<HTMLTextAreaElement>("[data-chat-input]");
+		const send = root.querySelector<HTMLButtonElement>("[data-chat-send]");
+
+		if (!input || !send) {
+			throw new Error("Expected chat composer controls to mount");
+		}
+
+		input.value = "先想一下";
+		input.dispatchEvent(new Event("input", { bubbles: true }));
+		send.click();
+
+		expect(onPresenceFeedback).toHaveBeenCalledWith({
+			type: "presence-started",
+			slot: "thinking",
+			conversationId: "session-1",
+			messageId: "message-1",
+		});
+
+		releaseResponder?.();
+	});
+
 	it("can describe a connected text-only route without promising pet actions", () => {
 		const root = document.createElement("div");
 

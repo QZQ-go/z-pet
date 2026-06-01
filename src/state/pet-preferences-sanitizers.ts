@@ -47,6 +47,7 @@ const LEGACY_ACTION_EDITOR_ACTION_GROUP_SETTINGS_KEYS = [
   ['ter', 'minalActionGroupSettings'].join(''),
   ['action', 'Studio', 'ActionGroupSettings'].join(''),
 ];
+const BACKFILLED_BUILT_IN_SUITE_ACTION_GROUP_IDS = new Set(['feedback-thinking']);
 interface ClampPetScaleOptions {
   max?: number;
 }
@@ -589,7 +590,61 @@ export function sanitizeActionEditorSuiteActionGroups(
 		}
 	}
 
-	return sanitizedGroups;
+	return insertMissingBuiltInSuiteActionGroups(sanitizedGroups, fallback);
+}
+
+function insertMissingBuiltInSuiteActionGroups(
+	groups: PetActionEditorSuiteActionGroupInput[],
+	fallback: PetActionEditorSuiteActionGroupInput[],
+): PetActionEditorSuiteActionGroupInput[] {
+	const fallbackBuiltInGroups = fallback.filter((group) => isBuiltInActionEditorActionGroupId(group.id));
+
+	return fallbackBuiltInGroups.reduce<PetActionEditorSuiteActionGroupInput[]>((nextGroups, fallbackGroup, fallbackIndex) => {
+		if (!BACKFILLED_BUILT_IN_SUITE_ACTION_GROUP_IDS.has(fallbackGroup.id)) {
+			return nextGroups;
+		}
+
+		if (nextGroups.some((group) => group.id === fallbackGroup.id)) {
+			return nextGroups;
+		}
+
+		const previousFallbackIds = new Set(fallbackBuiltInGroups.slice(0, fallbackIndex).map((group) => group.id));
+		const nextFallbackIds = new Set(fallbackBuiltInGroups.slice(fallbackIndex + 1).map((group) => group.id));
+		const previousIndex = findLastIndex(nextGroups, (group) => previousFallbackIds.has(group.id));
+
+		if (previousIndex >= 0) {
+			return [
+				...nextGroups.slice(0, previousIndex + 1),
+				{ ...fallbackGroup },
+				...nextGroups.slice(previousIndex + 1),
+			];
+		}
+
+		const nextIndex = nextGroups.findIndex((group) => nextFallbackIds.has(group.id));
+
+		if (nextIndex >= 0) {
+			return [
+				...nextGroups.slice(0, nextIndex),
+				{ ...fallbackGroup },
+				...nextGroups.slice(nextIndex),
+			];
+		}
+
+		return [
+			...nextGroups,
+			{ ...fallbackGroup },
+		];
+	}, groups.map((group) => ({ ...group })));
+}
+
+function findLastIndex<T>(values: T[], predicate: (value: T) => boolean): number {
+	for (let index = values.length - 1; index >= 0; index -= 1) {
+		if (predicate(values[index])) {
+			return index;
+		}
+	}
+
+	return -1;
 }
 
 export function sanitizeRemovedActionEditorActionGroupIds(value: unknown): string[] {

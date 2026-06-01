@@ -60,14 +60,14 @@ function createRandomId(): string {
 export function createPetChatAiResponder(input: CreatePetChatAiResponderInput): PetChatResponder {
   const createId = input.createId ?? createRandomId;
 
-  return ({ messages }) => {
+  return (responderInput) => {
     const systemPrompt = input.aiPersona && hasPetAiPersonaContext(input.aiPersona)
       ? createPetAiPersonaSystemPrompt(input.aiPersona)
       : createPetAiRuntimeCapabilityPrompt();
 
     return input.service.streamTextChat({
-      conversationId: createId(),
-      messageId: createId(),
+      conversationId: responderInput.conversationId ?? createId(),
+      messageId: responderInput.messageId ?? createId(),
       suiteId: input.suiteId,
       providerId: input.providerId,
       modelId: input.modelId,
@@ -77,7 +77,7 @@ export function createPetChatAiResponder(input: CreatePetChatAiResponderInput): 
       baseURL: input.baseURL,
       messages: [
         { role: 'system' as const, content: systemPrompt },
-        ...messages,
+        ...responderInput.messages,
       ],
     });
   };

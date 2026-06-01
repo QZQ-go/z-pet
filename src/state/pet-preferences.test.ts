@@ -1228,7 +1228,7 @@ describe("pet-preferences", () => {
 		});
 	});
 
-	it("prefers stored suite-owned action groups over legacy removal overlays", () => {
+	it("prefers stored suite-owned action groups over legacy removal overlays while backfilling new built-ins", () => {
 		const storage = createStorageStub();
 		storage.setItem(
 			PREFERENCES_KEY,
@@ -1257,8 +1257,85 @@ describe("pet-preferences", () => {
 
 		expect(preferences.actionGroups?.map((group) => group.id)).toEqual([
 			"idle",
+			"feedback-thinking",
 			"working",
 		]);
+	});
+
+	it("migrates old thinking presence bindings to the dedicated thinking feedback group", () => {
+		const storage = createStorageStub();
+		storage.setItem(
+			PREFERENCES_KEY,
+			JSON.stringify({
+				actionGroups: [
+					{
+						id: "idle",
+						stateGroupId: "idle",
+						visualSlot: "idle",
+						durationMs: 5_000,
+						selectedAppliedActionId: null,
+					},
+					{
+						id: "expression-confused",
+						stateGroupId: "expression",
+						visualSlot: "expression-confused",
+						durationMs: 5_000,
+						selectedAppliedActionId: null,
+					},
+				],
+				triggerBindings: {
+					...DEFAULT_PET_TRIGGER_BINDINGS,
+					"ai.presence.thinking": "expression-confused",
+				},
+			}),
+		);
+
+		const preferences = loadPetPreferences(storage);
+
+		expect(preferences.actionGroups?.map((group) => group.id)).toEqual([
+			"idle",
+			"feedback-thinking",
+			"expression-confused",
+		]);
+		expect(preferences.triggerBindings["ai.presence.thinking"]).toBe("feedback-thinking");
+	});
+
+	it("keeps an explicit thinking presence binding once the thinking group already exists", () => {
+		const storage = createStorageStub();
+		storage.setItem(
+			PREFERENCES_KEY,
+			JSON.stringify({
+				actionGroups: [
+					{
+						id: "idle",
+						stateGroupId: "idle",
+						visualSlot: "idle",
+						durationMs: 5_000,
+						selectedAppliedActionId: null,
+					},
+					{
+						id: "feedback-thinking",
+						stateGroupId: "user-feedback",
+						visualSlot: "feedback-thinking",
+						durationMs: 5_000,
+						selectedAppliedActionId: null,
+					},
+					{
+						id: "expression-confused",
+						stateGroupId: "expression",
+						visualSlot: "expression-confused",
+						durationMs: 5_000,
+						selectedAppliedActionId: null,
+					},
+				],
+				triggerBindings: {
+					...DEFAULT_PET_TRIGGER_BINDINGS,
+					"ai.presence.thinking": "expression-confused",
+				},
+			}),
+		);
+
+		expect(loadPetPreferences(storage).triggerBindings["ai.presence.thinking"]).toBe("expression-confused");
 	});
 
 	it("migrates legacy sway actionEditor settings to selected applied action ids", () => {

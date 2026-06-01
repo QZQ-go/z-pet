@@ -4,6 +4,12 @@
 
 ## Active
 
+### [AI Chat Thinking Feedback Observability Gap](./2026-06-01-ai-chat-thinking-feedback-observability-gap.md)
+
+- 适用场景：聊天窗口已经展示“正在想怎么回答…”，但主桌宠没有切到 thinking / feedback 动作，且无法从截图或普通日志定位失败跳点。
+- 先读当前事实来源：`docs/architecture/ai/ai-chat-runtime-events.done.md`、`docs/architecture/ai/ai-pet-action-intents.done.md`、`docs/architecture/runtime/pet-runtime.done.md`、`docs/architecture/runtime/pet-orchestrator-design.done.md`。
+- 当前代码入口：`src/chat/pet-chat-app.ts`、`src/chat/pet-chat-presence-feedback-router.ts`、`src/chat/pet-chat-action-events.ts`、`src/chat/pet-chat-action-runtime-adapter.ts`、`src/pet-app/chat-action-bridge.ts`、`src/pet-app/runtime-projection.ts`、`src/runtime/pet-runtime.ts`。
+
 ### [AI Chat Diagnostic History Gap](./2026-05-16-ai-chat-diagnostic-history-gap.md)
 
 - 适用场景：聊天窗口失败后只看到“当前 AI 连接设置没有通过验证”，需要判断 provider、model、apiFormat、endpoint、credential source 或 native HTTP 映射是否异常。

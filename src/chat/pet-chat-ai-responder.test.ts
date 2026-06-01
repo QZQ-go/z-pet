@@ -101,6 +101,39 @@ describe('pet chat AI responder', () => {
     expect(requests[0]?.messages[1]).toEqual({ role: 'user', content: '早上好' });
   });
 
+  it('reuses local chat lifecycle ids when the mounted chat app provides them', async () => {
+    const requests: AiGatewayServiceTextChatInput[] = [];
+    const service: AiGatewayService = {
+      streamTextChat(input) {
+        requests.push(input);
+        return collectableStream([]);
+      },
+      testConnection() {
+        throw new Error('testConnection should not be used by chat responder tests');
+      },
+    };
+    const responder = createPetChatAiResponder({
+      service,
+      providerId: 'openai',
+      modelId: 'gpt-4o-mini',
+      suiteId: 'current-suite',
+      createId: () => 'generated-id',
+    });
+
+    await collectEvents(responder({
+      conversationId: 'session-1',
+      messageId: 'message-1',
+      messages: [
+        { role: 'user', content: '先想一下' },
+      ],
+    }));
+
+    expect(requests[0]).toMatchObject({
+      conversationId: 'session-1',
+      messageId: 'message-1',
+    });
+  });
+
   it('passes saved provider settings including baseURL into the AI Gateway service', async () => {
     const requests: AiGatewayServiceTextChatInput[] = [];
     const service: AiGatewayService = {

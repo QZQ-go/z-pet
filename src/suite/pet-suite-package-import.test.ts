@@ -269,7 +269,7 @@ describe("pet-suite-package-import", () => {
 			importedPreferences?.suiteLibrary.suites[1].actionGroups?.map(
 				(group) => group.id,
 			),
-		).toEqual(["idle", "user-rest-phone-custom"]);
+		).toEqual(["idle", "feedback-thinking", "user-rest-phone-custom"]);
 		expect(driver.assetWrites).toEqual([
 			{ path: "imported/pkg-1/idle.webp", bytes: createWebpBytes() },
 		]);

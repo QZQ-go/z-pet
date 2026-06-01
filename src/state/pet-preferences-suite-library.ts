@@ -28,6 +28,7 @@ import {
 import {
   clonePetTriggerBindings,
   DEFAULT_PET_TRIGGER_BINDINGS,
+  type PetTriggerBindings,
   SCHEDULER_FREE_ACTIVITY_POOL_BINDING_ID,
   sanitizePetTriggerBindings,
 } from './pet-trigger-bindings';
@@ -78,6 +79,9 @@ export interface PetPreferencesCandidate {
 
 const RETIRED_BUILT_IN_SUITE_IDS = new Set(['built-in-ganyu-suite']);
 const RETIRED_BUILT_IN_SUITE_NAMES = new Set(['Q版甘雨']);
+const AI_THINKING_TRIGGER_TOKEN = 'ai.presence.thinking';
+const LEGACY_AI_THINKING_ACTION_GROUP_ID = 'expression-confused';
+const DEFAULT_AI_THINKING_ACTION_GROUP_ID = 'feedback-thinking';
 
 export function cloneSuiteAssetRefs(refs: SuiteAppearanceRefs): SuiteAppearanceRefs {
   return SUPPORTED_PET_VISUAL_SLOTS.reduce<SuiteAppearanceRefs>((clonedRefs, slot) => {
@@ -121,20 +125,55 @@ export function cloneActionEditorSuiteActionGroups(
 function resolveSuiteTriggerBindings(
   value: unknown,
   actionGroups: PetActionEditorSuiteActionGroupInput[],
+  options: { migrateLegacyThinkingBinding?: boolean } = {},
 ) {
   const availableActionGroupIds = new Set(actionGroups.map((group) => group.id));
   const sanitizedBindings = sanitizePetTriggerBindings(value);
 
   return Object.fromEntries(
-    Object.entries(sanitizedBindings).map(([token, actionGroupId]) => [
-      token,
-      actionGroupId === SCHEDULER_FREE_ACTIVITY_POOL_BINDING_ID
+    Object.entries(sanitizedBindings).map(([token, actionGroupId]) => {
+      const resolvedActionGroupId = actionGroupId === SCHEDULER_FREE_ACTIVITY_POOL_BINDING_ID
         ? actionGroupId
         : actionGroupId !== null && availableActionGroupIds.has(actionGroupId)
         ? actionGroupId
-        : null,
-    ]),
+        : null;
+
+      if (
+        options.migrateLegacyThinkingBinding &&
+        token === AI_THINKING_TRIGGER_TOKEN &&
+        resolvedActionGroupId === LEGACY_AI_THINKING_ACTION_GROUP_ID &&
+        availableActionGroupIds.has(DEFAULT_AI_THINKING_ACTION_GROUP_ID)
+      ) {
+        return [token, DEFAULT_AI_THINKING_ACTION_GROUP_ID];
+      }
+
+      return [token, resolvedActionGroupId];
+    }),
   ) as ReturnType<typeof sanitizePetTriggerBindings>;
+}
+
+function hasRawActionGroupId(value: unknown, actionGroupId: string): boolean {
+  return Array.isArray(value) && value.some((candidate) => {
+    if (typeof candidate !== 'object' || candidate === null) {
+      return false;
+    }
+
+    const id = (candidate as { id?: unknown }).id;
+    return typeof id === 'string' && id.trim() === actionGroupId;
+  });
+}
+
+function shouldMigrateLegacyThinkingBinding(
+  triggerBindings: unknown,
+  actionGroups: unknown,
+): boolean {
+  if (typeof triggerBindings !== 'object' || triggerBindings === null) {
+    return false;
+  }
+
+  const rawThinkingBinding = (triggerBindings as Partial<PetTriggerBindings>)[AI_THINKING_TRIGGER_TOKEN];
+  return rawThinkingBinding === LEGACY_AI_THINKING_ACTION_GROUP_ID &&
+    !hasRawActionGroupId(actionGroups, DEFAULT_AI_THINKING_ACTION_GROUP_ID);
 }
 
 export function cloneGalleryItems(galleryItems: PetGalleryItem[]): PetGalleryItem[] {
@@ -239,7 +278,9 @@ export function createFallbackSuite(preferences: PetPreferencesCandidate): PetSu
     actionGroups,
     createdActionGroups,
     removedActionEditorActionGroupIds,
-    triggerBindings: resolveSuiteTriggerBindings(preferences.triggerBindings, actionGroups),
+    triggerBindings: resolveSuiteTriggerBindings(preferences.triggerBindings, actionGroups, {
+      migrateLegacyThinkingBinding: shouldMigrateLegacyThinkingBinding(preferences.triggerBindings, preferences.actionGroups),
+    }),
     galleryItems: [],
     aiPersona: sanitizePetAiPersona(preferences.aiPersona),
   };
@@ -348,7 +389,9 @@ function sanitizeSuite(
     actionGroups,
     createdActionGroups,
     removedActionEditorActionGroupIds,
-    triggerBindings: resolveSuiteTriggerBindings(candidate.triggerBindings, actionGroups),
+    triggerBindings: resolveSuiteTriggerBindings(candidate.triggerBindings, actionGroups, {
+      migrateLegacyThinkingBinding: shouldMigrateLegacyThinkingBinding(candidate.triggerBindings, candidate.actionGroups),
+    }),
     galleryItems: galleryItems.length > 0
       ? galleryItems
       : cloneGalleryItems(fallback.galleryItems),

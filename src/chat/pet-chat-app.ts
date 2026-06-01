@@ -60,6 +60,8 @@ interface PetChatRuntimeStatus {
 
 export interface PetChatResponderInput {
   messages: readonly AiTextOnlyChatMessage[];
+  conversationId?: string;
+  messageId?: string;
 }
 
 export type PetChatResponder = (input: PetChatResponderInput) => AsyncIterable<AiChatEvent>;
@@ -858,6 +860,17 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
     for (const signal of result.signals) {
       options.onPresenceFeedback?.(signal);
     }
+  }
+
+  function createLocalThinkingStartedEvent(session: PetChatSession): AiChatEvent {
+    return {
+      type: 'chat-started',
+      conversationId: session.id,
+      messageId: getCurrentMessageId(session) ?? session.id,
+      suiteId: 'local-chat',
+      providerId: 'local',
+      modelId: 'local',
+    };
   }
 
   function syncNextIdsFromSessions(): void {
@@ -1736,6 +1749,11 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
       }
 
       thinkingSessionId = undefined;
+      routePresenceFeedback({
+        type: 'chat-completed',
+        conversationId: session.id,
+        messageId: getCurrentMessageId(session) ?? session.id,
+      });
       resetRuntimeStatus();
       const message: PetChatMessage = {
         id: createMessageId(),
@@ -1857,6 +1875,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
       detail: '当前桌宠已经收到消息，正在等模型回应。',
     };
     render();
+    routePresenceFeedback(createLocalThinkingStartedEvent(session));
 
     if (respond || createResponder) {
       void queueAiReply(session.id);
@@ -2014,7 +2033,11 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
         throw new Error('AI responder is not available');
       }
 
-      for await (const event of activeRespond({ messages: toAiMessages(session) })) {
+      for await (const event of activeRespond({
+        messages: toAiMessages(session),
+        conversationId: session.id,
+        messageId: getCurrentMessageId(session) ?? session.id,
+      })) {
         routePresenceFeedback(event);
 
         if (event.type === 'chat-started') {
