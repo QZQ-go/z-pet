@@ -13,7 +13,7 @@ export async function mountChatView(root: HTMLElement): Promise<void> {
 	await mountDefaultPetChatApp(root, {
 		onPetActionSuggested(event) {
 			void emitPetChatActionSuggested(event)
-				.then(() => {
+				.then((result) => {
 					defaultAiChatTraceStore.append({
 						traceId: createAiChatRoundTraceId(event.conversationId, undefined),
 						step: "event-emit",
@@ -23,6 +23,9 @@ export async function mountChatView(root: HTMLElement): Promise<void> {
 							actionToken: event.intent.actionToken ?? null,
 							emotion: event.intent.emotion ?? null,
 							fallbackEmotion: event.intent.fallbackEmotion ?? null,
+							transportId: result.transportId,
+							targetWindow: result.targetWindow,
+							ackStatus: result.ack?.status ?? null,
 						},
 						result: "ok",
 					});
@@ -43,7 +46,7 @@ export async function mountChatView(root: HTMLElement): Promise<void> {
 		},
 		onPresenceFeedback(event) {
 			void emitPetChatPresenceFeedback(event)
-				.then(() => {
+				.then((result) => {
 					defaultAiChatTraceStore.append({
 						traceId: createAiChatRoundTraceId(event.conversationId, event.messageId),
 						step: "event-emit",
@@ -53,6 +56,9 @@ export async function mountChatView(root: HTMLElement): Promise<void> {
 							eventType: event.type,
 							slot: event.slot,
 							reason: event.type === "presence-ended" ? event.reason : null,
+							transportId: result.transportId,
+							targetWindow: result.targetWindow,
+							ackStatus: result.ack?.status ?? null,
 						},
 						result: "ok",
 					});

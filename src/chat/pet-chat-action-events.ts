@@ -1,73 +1,107 @@
-import { emit as tauriEmit, listen as tauriListen } from '@tauri-apps/api/event';
-
 import type { AiPetActionSuggestedEvent } from '../ai/ai-chat-events';
 import type { AiChatPresenceFeedbackSignal } from './pet-chat-presence-feedback-router';
+import {
+	emitPetChatTransportEvent,
+	listenToPetChatTransportEvent,
+	type PetChatTransportEmit,
+	type PetChatTransportEmitResult,
+	type PetChatTransportListen,
+	type PetChatTransportReceipt,
+} from './pet-chat-action-transport';
 
 export const PET_CHAT_ACTION_SUGGESTED_EVENT = 'z-pet://chat/pet-action-suggested';
 export const PET_CHAT_PRESENCE_FEEDBACK_EVENT = 'z-pet://chat/presence-feedback';
-
-type PetChatActionEmit = (eventName: string, payload: AiPetActionSuggestedEvent) => Promise<void>;
-type PetChatPresenceFeedbackEmit = (eventName: string, payload: AiChatPresenceFeedbackSignal) => Promise<void>;
-type PetChatActionListen = (
-	eventName: string,
-	handler: (event: { payload: unknown }) => void,
-) => Promise<() => void>;
-
-const defaultPetChatActionListen: PetChatActionListen = (eventName, handler) =>
-	tauriListen<unknown>(eventName, handler);
+export const PET_CHAT_ACTION_SUGGESTED_ACK_EVENT = 'z-pet://chat/pet-action-suggested-ack';
+export const PET_CHAT_PRESENCE_FEEDBACK_ACK_EVENT = 'z-pet://chat/presence-feedback-ack';
 
 export interface EmitPetChatActionSuggestedOptions {
-	emit?: PetChatActionEmit;
+	emit?: PetChatTransportEmit;
+	listen?: PetChatTransportListen;
+	ackTimeoutMs?: number;
+	createTransportId?: () => string;
+	now?: () => Date;
 }
 
 export interface EmitPetChatPresenceFeedbackOptions {
-	emit?: PetChatPresenceFeedbackEmit;
+	emit?: PetChatTransportEmit;
+	listen?: PetChatTransportListen;
+	ackTimeoutMs?: number;
+	createTransportId?: () => string;
+	now?: () => Date;
 }
 
 export interface ListenToPetChatActionSuggestionsOptions {
-	listen?: PetChatActionListen;
+	emit?: PetChatTransportEmit;
+	listen?: PetChatTransportListen;
+	now?: () => Date;
+	onReceipt?: (receipt: PetChatTransportReceipt<AiPetActionSuggestedEvent>) => void;
 }
 
 export interface ListenToPetChatPresenceFeedbackOptions {
-	listen?: PetChatActionListen;
+	emit?: PetChatTransportEmit;
+	listen?: PetChatTransportListen;
+	now?: () => Date;
+	onReceipt?: (receipt: PetChatTransportReceipt<AiChatPresenceFeedbackSignal>) => void;
 }
 
 export function emitPetChatActionSuggested(
 	event: AiPetActionSuggestedEvent,
 	options: EmitPetChatActionSuggestedOptions = {},
-): Promise<void> {
-	const emit = options.emit ?? tauriEmit;
-
-	return emit(PET_CHAT_ACTION_SUGGESTED_EVENT, event);
+): Promise<PetChatTransportEmitResult> {
+	return emitPetChatTransportEvent({
+		eventName: PET_CHAT_ACTION_SUGGESTED_EVENT,
+		ackEventName: PET_CHAT_ACTION_SUGGESTED_ACK_EVENT,
+		payload: event,
+		emit: options.emit,
+		listen: options.listen,
+		ackTimeoutMs: options.ackTimeoutMs,
+		createTransportId: options.createTransportId,
+		now: options.now,
+	});
 }
 
 export function emitPetChatPresenceFeedback(
 	event: AiChatPresenceFeedbackSignal,
 	options: EmitPetChatPresenceFeedbackOptions = {},
-): Promise<void> {
-	const emit = options.emit ?? tauriEmit;
-
-	return emit(PET_CHAT_PRESENCE_FEEDBACK_EVENT, event);
+): Promise<PetChatTransportEmitResult> {
+	return emitPetChatTransportEvent({
+		eventName: PET_CHAT_PRESENCE_FEEDBACK_EVENT,
+		ackEventName: PET_CHAT_PRESENCE_FEEDBACK_ACK_EVENT,
+		payload: event,
+		emit: options.emit,
+		listen: options.listen,
+		ackTimeoutMs: options.ackTimeoutMs,
+		createTransportId: options.createTransportId,
+		now: options.now,
+	});
 }
 
 export function listenToPetChatActionSuggestions(
-	handler: (event: unknown) => void,
+	handler: (event: AiPetActionSuggestedEvent | unknown) => void,
 	options: ListenToPetChatActionSuggestionsOptions = {},
 ): Promise<() => void> {
-	const listen = options.listen ?? defaultPetChatActionListen;
-
-	return listen(PET_CHAT_ACTION_SUGGESTED_EVENT, (event) => {
-		handler(event.payload);
+	return listenToPetChatTransportEvent<AiPetActionSuggestedEvent>({
+		eventName: PET_CHAT_ACTION_SUGGESTED_EVENT,
+		ackEventName: PET_CHAT_ACTION_SUGGESTED_ACK_EVENT,
+		handler,
+		emit: options.emit,
+		listen: options.listen,
+		now: options.now,
+		onReceipt: options.onReceipt,
 	});
 }
 
 export function listenToPetChatPresenceFeedback(
-	handler: (event: unknown) => void,
+	handler: (event: AiChatPresenceFeedbackSignal | unknown) => void,
 	options: ListenToPetChatPresenceFeedbackOptions = {},
 ): Promise<() => void> {
-	const listen = options.listen ?? defaultPetChatActionListen;
-
-	return listen(PET_CHAT_PRESENCE_FEEDBACK_EVENT, (event) => {
-		handler(event.payload);
+	return listenToPetChatTransportEvent<AiChatPresenceFeedbackSignal>({
+		eventName: PET_CHAT_PRESENCE_FEEDBACK_EVENT,
+		ackEventName: PET_CHAT_PRESENCE_FEEDBACK_ACK_EVENT,
+		handler,
+		emit: options.emit,
+		listen: options.listen,
+		now: options.now,
+		onReceipt: options.onReceipt,
 	});
 }

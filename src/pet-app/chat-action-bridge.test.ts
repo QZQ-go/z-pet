@@ -219,6 +219,122 @@ describe("pet chat action bridge", () => {
     });
   });
 
+  it("traces transport receipts with ack metadata and ignores duplicate envelopes", async () => {
+    eventListeners.listenToPetChatActionSuggestions.mockImplementation(async (handler: (event: unknown) => void, _options?: {
+      onReceipt?: (receipt: {
+        transportId: string;
+        sourceWindow: string;
+        targetWindow: string;
+        eventName: string;
+        status: "received" | "duplicate";
+        reason?: string;
+        payload: unknown;
+      }) => void;
+    }) => {
+      eventListeners.actionHandler = handler;
+      return () => {};
+    });
+    const signal: AiChatPresenceFeedbackSignal = {
+      type: "presence-started",
+      slot: "thinking",
+      conversationId: "conversation-1",
+      messageId: "reply-1",
+    };
+    eventListeners.listenToPetChatPresenceFeedback.mockImplementation(async (handler: (event: unknown) => void, options?: {
+      onReceipt?: (receipt: {
+        transportId: string;
+        sourceWindow: string;
+        targetWindow: string;
+        eventName: string;
+        status: "received" | "duplicate";
+        reason?: string;
+        payload: unknown;
+      }) => void;
+    }) => {
+      eventListeners.presenceHandler = handler;
+      options?.onReceipt?.({
+        transportId: "transport-1",
+        sourceWindow: "pet-chat",
+        targetWindow: "main",
+        eventName: "z-pet://chat/presence-feedback",
+        status: "received",
+        payload: signal,
+      });
+      handler(signal);
+      options?.onReceipt?.({
+        transportId: "transport-1",
+        sourceWindow: "pet-chat",
+        targetWindow: "main",
+        eventName: "z-pet://chat/presence-feedback",
+        status: "duplicate",
+        reason: "duplicate-transport-event",
+        payload: signal,
+      });
+      return () => {};
+    });
+    const traceStore = createTraceStore();
+    const dispatchRuntimeCommand = vi.fn(async () => ({
+      status: "accepted" as const,
+      mode: "feedback-thinking" as const,
+      actionToken: "feedback-thinking" as const,
+      actionGroupId: "feedback-thinking",
+      snapshot: {
+        mode: "feedback-thinking" as const,
+        visualSlot: "feedback-thinking" as const,
+        actionToken: "feedback-thinking" as const,
+        actionGroupId: "feedback-thinking",
+        appliedActionId: "thinking-bounce",
+        assetKey: "feedback-thinking",
+        assetSrcKind: "system" as const,
+        updatedAt: "2026-06-01T00:00:00.000Z",
+      },
+    }));
+
+    attachPetChatActionRuntimeBridge({
+      getAvailableActionTokens: () => ["feedback-thinking"],
+      getTriggerBindings: () => createTriggerBindings(),
+      dispatchRuntimeCommand,
+      traceStore,
+    });
+
+    await vi.waitFor(() => {
+      expect(traceStore.listRecent()).toEqual([
+        expect.objectContaining({
+          step: "event-listen",
+          result: "ok",
+          payloadSummary: expect.objectContaining({
+            transportId: "transport-1",
+            sourceWindow: "pet-chat",
+            targetWindow: "main",
+            transportStatus: "received",
+          }),
+        }),
+        expect.objectContaining({
+          step: "event-listen",
+          result: "ignored",
+          reason: "duplicate-transport-event",
+          payloadSummary: expect.objectContaining({
+            transportId: "transport-1",
+            transportStatus: "duplicate",
+          }),
+        }),
+        expect.objectContaining({
+          step: "adapter-dispatch",
+          result: "ok",
+        }),
+        expect.objectContaining({
+          step: "runtime-command",
+          result: "ok",
+        }),
+        expect.objectContaining({
+          step: "render-snapshot",
+          result: "ok",
+        }),
+      ]);
+    });
+    expect(dispatchRuntimeCommand).toHaveBeenCalledTimes(1);
+  });
+
   it("traces ignored runtime command results without exposing asset paths", async () => {
     eventListeners.listenToPetChatActionSuggestions.mockImplementation(async (handler: (event: unknown) => void) => {
       eventListeners.actionHandler = handler;

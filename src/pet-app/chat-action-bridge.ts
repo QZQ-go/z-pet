@@ -2,6 +2,7 @@ import {
 	listenToPetChatActionSuggestions,
 	listenToPetChatPresenceFeedback,
 } from "../chat/pet-chat-action-events";
+import type { PetChatTransportReceipt } from "../chat/pet-chat-action-transport";
 import {
 	dispatchPetChatActionSuggestedToRuntime,
 	dispatchPetChatPresenceFeedbackToRuntime,
@@ -43,6 +44,7 @@ export function attachPetChatActionRuntimeBridge({
 	traceStore = defaultAiChatTraceStore,
 }: AttachPetChatActionRuntimeBridgeOptions): void {
 	let lastAssistantEmojiActionAtMs: number | undefined;
+	const payloadsTracedByTransportReceipt = new WeakSet<object>();
 
 	function appendTrace(input: {
 		traceId: string;
@@ -106,6 +108,65 @@ export function attachPetChatActionRuntimeBridge({
 				reason: getPayloadString(event, "reason") ?? null,
 			},
 		};
+	}
+
+	function appendTransportReceiptTrace(
+		receipt: PetChatTransportReceipt,
+		summary: {
+			conversationId?: string;
+			messageId?: string;
+			payloadSummary: AiChatTracePayloadSummary;
+		},
+	): void {
+		if (typeof receipt.payload === "object" && receipt.payload !== null) {
+			payloadsTracedByTransportReceipt.add(receipt.payload);
+		}
+		const traceId = createAiChatRoundTraceId(summary.conversationId, summary.messageId);
+		appendTrace({
+			traceId,
+			step: "event-listen",
+			conversationId: summary.conversationId,
+			messageId: summary.messageId,
+			payloadSummary: {
+				...summary.payloadSummary,
+				transportId: receipt.transportId ?? null,
+				sourceWindow: receipt.sourceWindow ?? null,
+				targetWindow: receipt.targetWindow ?? null,
+				transportStatus: receipt.status,
+			},
+			result: receipt.status === "received"
+				? "ok"
+				: receipt.status === "duplicate"
+					? "ignored"
+					: "failed",
+			reason: receipt.reason,
+		});
+	}
+
+	function appendLegacyListenTraceIfNeeded(
+		event: unknown,
+		summary: {
+			conversationId?: string;
+			messageId?: string;
+			payloadSummary: AiChatTracePayloadSummary;
+		},
+	): void {
+		if (
+			typeof event === "object"
+			&& event !== null
+			&& payloadsTracedByTransportReceipt.has(event)
+		) {
+			return;
+		}
+
+		appendTrace({
+			traceId: createAiChatRoundTraceId(summary.conversationId, summary.messageId),
+			step: "event-listen",
+			conversationId: summary.conversationId,
+			messageId: summary.messageId,
+			payloadSummary: summary.payloadSummary,
+			result: "ok",
+		});
 	}
 
 	function isRuntimeCommandResult(
@@ -193,14 +254,7 @@ export function attachPetChatActionRuntimeBridge({
 		const summary = summarizeActionEvent(event);
 		const traceId = createAiChatRoundTraceId(summary.conversationId, summary.messageId);
 		let runtimeResult: PetRuntimeCommandResult | undefined;
-		appendTrace({
-			traceId,
-			step: "event-listen",
-			conversationId: summary.conversationId,
-			messageId: summary.messageId,
-			payloadSummary: summary.payloadSummary,
-			result: "ok",
-		});
+		appendLegacyListenTraceIfNeeded(event, summary);
 		void dispatchPetChatActionSuggestedToRuntime(event, {
 			availableActionTokens: getAvailableActionTokens(),
 			triggerBindings: getTriggerBindings(),
@@ -248,6 +302,10 @@ export function attachPetChatActionRuntimeBridge({
 					reason: error instanceof Error ? error.message : "action-dispatch-failed",
 				});
 			});
+	}, {
+		onReceipt(receipt) {
+			appendTransportReceiptTrace(receipt, summarizeActionEvent(receipt.payload));
+		},
 	}).catch((error) => {
 		appendTrace({
 			traceId: createAiChatRoundTraceId(undefined, undefined),
@@ -264,14 +322,7 @@ export function attachPetChatActionRuntimeBridge({
 		const summary = summarizePresenceSignal(event);
 		const traceId = createAiChatRoundTraceId(summary.conversationId, summary.messageId);
 		let runtimeResult: PetRuntimeCommandResult | undefined;
-		appendTrace({
-			traceId,
-			step: "event-listen",
-			conversationId: summary.conversationId,
-			messageId: summary.messageId,
-			payloadSummary: summary.payloadSummary,
-			result: "ok",
-		});
+		appendLegacyListenTraceIfNeeded(event, summary);
 		void dispatchPetChatPresenceFeedbackToRuntime(event, {
 			availableActionTokens: getAvailableActionTokens(),
 			triggerBindings: getTriggerBindings(),
@@ -314,6 +365,10 @@ export function attachPetChatActionRuntimeBridge({
 					reason: error instanceof Error ? error.message : "presence-dispatch-failed",
 				});
 			});
+	}, {
+		onReceipt(receipt) {
+			appendTransportReceiptTrace(receipt, summarizePresenceSignal(receipt.payload));
+		},
 	}).catch((error) => {
 		appendTrace({
 			traceId: createAiChatRoundTraceId(undefined, undefined),

@@ -336,6 +336,8 @@ npm run build
 
 ## 波次 5：多窗口 transport hardening 与端到端验证
 
+状态：partial（2026-06-01；transport envelope / ack / dedupe / trace 已收口，真实 Tauri 多窗口 e2e/smoke test 待补）。
+
 目标：
 
 - 把 Tauri event、target window、ack、dedupe 和 fallback 的责任收口到独立 transport 边界。
@@ -358,9 +360,17 @@ npm run build
 
 验收：
 
-- 至少一个端到端验证证明 chat window 发出的 thinking presence 能被 main window 收到并触发 runtime command。
-- transport ack 超时、重复事件、listener 未挂载都有可诊断结果。
-- dev server 与 production build 的窗口 label / capability 行为一致或有明确差异记录。
+- [ ] 至少一个端到端验证证明 chat window 发出的 thinking presence 能被 main window 收到并触发 runtime command。
+- [x] transport ack 超时、重复事件、listener 未挂载都有可诊断结果。
+- [ ] dev server 与 production build 的窗口 label / capability 行为一致或有明确差异记录。
+
+落地记录：
+
+- 新增 `src/chat/pet-chat-action-transport.ts`，把 action / presence 的跨窗口事件封装为带 `transportId`、`sourceWindow`、`targetWindow` 和 version 的 envelope。
+- chat window emit 现在会等待 main window ack；ack 成功写入 `event-emit ok` trace，ack timeout / listen 失败继续写入 `event-emit failed` trace。
+- main window listener 会对 envelope 回 ack，并对重复 `transportId` 做 dedupe；重复事件写入 `event-listen ignored` trace，但不会再次 dispatch runtime command。
+- malformed / legacy payload 仍会传给 runtime adapter 拒绝，避免 transport hardening 打断既有诊断路径。
+- 当前仍使用 Tauri broadcast `emit` 加 envelope target 校验；是否切到 `emitTo("main", ...)` 需要配合 capability 与实机 smoke test 单独验证。
 
 建议验证：
 
