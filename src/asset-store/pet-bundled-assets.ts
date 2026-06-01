@@ -26,6 +26,10 @@ import petXiaozFeedbackGreeting3Url from "../assets/pet-xiaoz-feedback-greeting-
 import petXiaozFeedbackReminderUrl from "../assets/pet-xiaoz-feedback-reminder.webp";
 import petXiaozFeedbackReminder2Url from "../assets/pet-xiaoz-feedback-reminder-2.webp";
 import petXiaozFeedbackReminder3Url from "../assets/pet-xiaoz-feedback-reminder-3.webp";
+import petXiaozFeedbackNarratingUrl from "../assets/pet-xiaoz-feedback-narrating.webp";
+import petXiaozFeedbackNarrating2Url from "../assets/pet-xiaoz-feedback-narrating-2.webp";
+import petXiaozFeedbackThinkingUrl from "../assets/pet-xiaoz-feedback-thinking.webp";
+import petXiaozFeedbackThinking2Url from "../assets/pet-xiaoz-feedback-thinking-2.webp";
 import petXiaozExpressionStarryEyesUrl from "../assets/pet-xiaoz-expression-starry-eyes.webp";
 import petXiaozExpressionStarryEyes2Url from "../assets/pet-xiaoz-expression-starry-eyes-2.webp";
 import petXiaozExpressionStarryEyes3Url from "../assets/pet-xiaoz-expression-starry-eyes-3.webp";
@@ -245,6 +249,30 @@ export const BUNDLED_SYSTEM_GALLERY_ITEMS: BundledSystemGalleryItem[] = [
 		title: "小Z（触发态-收到提醒-3）",
 		description: "系统内置小 Z 素材。",
 		src: petXiaozFeedbackReminder3Url,
+	},
+	{
+		id: "bundled-xiaoz-feedback-narrating",
+		title: "小Z（反馈-讲述）",
+		description: "系统内置小 Z 素材。",
+		src: petXiaozFeedbackNarratingUrl,
+	},
+	{
+		id: "bundled-xiaoz-feedback-narrating-2",
+		title: "小Z（反馈-讲述-2）",
+		description: "系统内置小 Z 素材。",
+		src: petXiaozFeedbackNarrating2Url,
+	},
+	{
+		id: "bundled-xiaoz-feedback-thinking",
+		title: "小Z（反馈-思考）",
+		description: "系统内置小 Z 素材。",
+		src: petXiaozFeedbackThinkingUrl,
+	},
+	{
+		id: "bundled-xiaoz-feedback-thinking-2",
+		title: "小Z（反馈-思考-2）",
+		description: "系统内置小 Z 素材。",
+		src: petXiaozFeedbackThinking2Url,
 	},
 	{
 		id: "bundled-xiaoz-expression-starry-eyes",

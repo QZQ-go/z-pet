@@ -13,7 +13,7 @@ describe('pet-bundled-assets', () => {
   });
 
   it('exposes the imported Xiao Z images as bundled system gallery items', () => {
-    expect(BUNDLED_SYSTEM_GALLERY_ITEMS).toHaveLength(49);
+    expect(BUNDLED_SYSTEM_GALLERY_ITEMS).toHaveLength(53);
     expect(BUNDLED_SYSTEM_GALLERY_ITEMS.map((item) => item.title)).toContain(
       '小Z（触发态-打电话）',
     );
@@ -22,6 +22,12 @@ describe('pet-bundled-assets', () => {
     );
     expect(BUNDLED_SYSTEM_GALLERY_ITEMS.map((item) => item.title)).toContain(
       '小Z（表情-疑惑歪头-3）',
+    );
+    expect(BUNDLED_SYSTEM_GALLERY_ITEMS.map((item) => item.title)).toContain(
+      '小Z（反馈-讲述）',
+    );
+    expect(BUNDLED_SYSTEM_GALLERY_ITEMS.map((item) => item.title)).toContain(
+      '小Z（反馈-思考-2）',
     );
   });
 });
