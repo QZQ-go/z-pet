@@ -294,6 +294,9 @@ export function mountAiSettingsPanelInteractions({
 	const copyDiagnosticActions = Array.from(
 		root.querySelectorAll<HTMLButtonElement>("[data-ai-connection-diagnostic-copy]"),
 	);
+	const copyChatActionDiagnosticActions = Array.from(
+		root.querySelectorAll<HTMLButtonElement>("[data-ai-chat-action-diagnostic-copy]"),
+	);
 	const modelSelectActions = Array.from(
 		root.querySelectorAll<HTMLSelectElement>("[data-ai-configuration-model-select]"),
 	);
@@ -1675,6 +1678,25 @@ export function mountAiSettingsPanelInteractions({
 				toastController.show({
 					title: "诊断已复制",
 					message: "已复制脱敏后的连接诊断。",
+					tone: "success",
+				});
+			});
+		});
+	});
+
+	copyChatActionDiagnosticActions.forEach((action) => {
+		action.addEventListener("click", () => {
+			const diagnostic = action.dataset.aiChatActionDiagnosticCopy;
+			const clipboard = navigator.clipboard;
+
+			if (!diagnostic || !clipboard?.writeText) {
+				return;
+			}
+
+			void clipboard.writeText(diagnostic).then(() => {
+				toastController.show({
+					title: "诊断已复制",
+					message: "已复制脱敏后的聊天动作诊断。",
 					tone: "success",
 				});
 			});

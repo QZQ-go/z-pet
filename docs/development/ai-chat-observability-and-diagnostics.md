@@ -290,6 +290,8 @@ npm run build
 
 ## 波次 4：诊断复制 / 导出入口
 
+状态：done（2026-06-01）。
+
 目标：
 
 - 用户报告“聊天正在想但桌宠没动”时，可以复制最近一次脱敏诊断，而不是截图和猜测。
@@ -312,15 +314,23 @@ npm run build
 
 验收：
 
-- 用户能复制最近一次 trace 文本。
-- 文本能定位失败大类：chat lifecycle、transport、bridge、adapter、runtime command、mode change 或 render。
-- 无 trace 时显示清晰空态。
-- 导出内容不包含 API key、Authorization、provider raw payload 或完整本机路径。
+- [x] 用户能复制最近一次 trace 文本。
+- [x] 文本能定位失败大类：chat lifecycle、transport、bridge、adapter、runtime command、mode change 或 render。
+- [x] 无 trace 时显示清晰空态。
+- [x] 导出内容不包含 API key、Authorization、provider raw payload 或完整本机路径。
+
+落地记录：
+
+- `src/chat/pet-chat-observability.ts` 现在提供 `createRedactedAiChatDiagnosticCopy()`，导出最近 trace、缺失窗口 / 步骤提示、runtime projection / snapshot 摘要，并复用低敏 redaction。
+- `defaultAiChatTraceStore` 增加 best-effort localStorage 持久化；chat / main / console 窗口在同源 storage 可用时能共享最近 trace，失败时仍回退到本窗口内存 ring buffer。
+- `src/console/ai-chat-action-diagnostic.ts` 从当前偏好生成 active suite 的 `ai.presence.thinking` trigger binding、available action tokens 与 `feedback-thinking` 可用性摘要。
+- AI 设置页新增“聊天动作诊断”区域与“复制聊天动作诊断”按钮；复制内容为脱敏 JSON，普通 UI 只显示 trace 数量、thinking 绑定和动作可用性。
+- 当前 console window 不能直接读取主桌宠 runtime 实例的 `getDiagnosticSnapshot()`，导出中以 `runtimeSnapshot.status = "not-shared-with-console-window"` 明确标注；最近 render snapshot 仍可从 trace 中读取。
 
 建议验证：
 
 ```bash
-npx vitest run src/console/ai-settings-panel.test.ts src/chat/pet-chat-app.test.ts
+npx vitest run src/chat/pet-chat-observability.test.ts src/console/ai-settings-panel.test.ts
 npm run build
 ```
 

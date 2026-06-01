@@ -41,14 +41,19 @@ export interface AiChatTraceStore {
   clear(): void;
 }
 
+type AiChatTraceStorage = Pick<Storage, "getItem" | "setItem" | "removeItem">;
+
 export interface CreateAiChatTraceStoreOptions {
   capacity?: number;
   sourceWindow?: AiChatTraceSourceWindow;
   createId?: () => string;
   now?: () => Date;
+  storage?: AiChatTraceStorage | null;
+  storageKey?: string;
 }
 
 const DEFAULT_TRACE_CAPACITY = 200;
+const DEFAULT_TRACE_STORAGE_KEY = "z-pet:ai-chat-trace-events";
 const SECRET_KEY_PATTERN = /(api[-_ ]?key|authorization|token|secret|credential|password)/i;
 const SENSITIVE_VALUE_PATTERN = /(Bearer\s+[A-Za-z0-9._~+/-]+=*|sk-[A-Za-z0-9_-]{8,})/i;
 const LOCAL_PATH_PATTERN = /(?:\/Users\/|\/home\/|[A-Za-z]:\\)[^\s]+/;
@@ -104,6 +109,63 @@ function sanitizePayloadValue(key: string, value: AiChatTracePayloadValue): AiCh
   return value.length > 120 ? `${value.slice(0, 117)}...` : value;
 }
 
+function resolveBrowserTraceStorage(): AiChatTraceStorage | null {
+  try {
+    return globalThis.localStorage ?? null;
+  } catch {
+    return null;
+  }
+}
+
+function isAiChatTraceEvent(value: unknown): value is AiChatTraceEvent {
+  const candidate = value as Partial<AiChatTraceEvent>;
+
+  return (
+    typeof candidate === "object"
+    && candidate !== null
+    && typeof candidate.id === "string"
+    && typeof candidate.traceId === "string"
+    && typeof candidate.createdAt === "string"
+    && typeof candidate.sourceWindow === "string"
+    && typeof candidate.step === "string"
+    && typeof candidate.result === "string"
+  );
+}
+
+function readPersistedTraceEvents(
+  storage: AiChatTraceStorage | null,
+  storageKey: string,
+): AiChatTraceEvent[] {
+  if (!storage) {
+    return [];
+  }
+
+  try {
+    const raw = storage.getItem(storageKey);
+    const parsed = raw ? JSON.parse(raw) : [];
+
+    return Array.isArray(parsed) ? parsed.filter(isAiChatTraceEvent) : [];
+  } catch {
+    return [];
+  }
+}
+
+function writePersistedTraceEvents(
+  storage: AiChatTraceStorage | null,
+  storageKey: string,
+  events: readonly AiChatTraceEvent[],
+): void {
+  if (!storage) {
+    return;
+  }
+
+  try {
+    storage.setItem(storageKey, JSON.stringify(events));
+  } catch {
+    // Observability persistence is best-effort only.
+  }
+}
+
 export function sanitizeAiChatTracePayloadSummary(
   payloadSummary: AiChatTracePayloadSummary | undefined,
 ): AiChatTracePayloadSummary | undefined {
@@ -124,7 +186,26 @@ export function createAiChatTraceStore(options: CreateAiChatTraceStoreOptions = 
   const sourceWindow = options.sourceWindow ?? "chat";
   const createId = options.createId ?? createDefaultTraceId;
   const now = options.now ?? (() => new Date());
-  const events: AiChatTraceEvent[] = [];
+  const storage = options.storage ?? null;
+  const storageKey = options.storageKey ?? DEFAULT_TRACE_STORAGE_KEY;
+  const events: AiChatTraceEvent[] = readPersistedTraceEvents(storage, storageKey)
+    .slice(-capacity);
+
+  function readMergedEvents(): AiChatTraceEvent[] {
+    const persistedEvents = readPersistedTraceEvents(storage, storageKey);
+    if (persistedEvents.length === 0) {
+      return [...events];
+    }
+
+    const mergedById = new Map<string, AiChatTraceEvent>();
+    [...persistedEvents, ...events].forEach((event) => {
+      mergedById.set(event.id, event);
+    });
+
+    return [...mergedById.values()].sort((left, right) =>
+      left.createdAt.localeCompare(right.createdAt),
+    );
+  }
 
   return {
     append(input) {
@@ -137,29 +218,40 @@ export function createAiChatTraceStore(options: CreateAiChatTraceStoreOptions = 
         payloadSummary: sanitizeAiChatTracePayloadSummary(input.payloadSummary),
       };
 
-      events.push(event);
+      const mergedEvents = [...readMergedEvents(), event];
+      events.splice(0, events.length, ...mergedEvents);
       if (events.length > capacity) {
         events.splice(0, events.length - capacity);
       }
+      writePersistedTraceEvents(storage, storageKey, events);
 
       return event;
     },
     listRecent(limit) {
+      const latestEvents = readMergedEvents().slice(-capacity);
+      events.splice(0, events.length, ...latestEvents);
+
       if (limit === undefined) {
-        return [...events];
+        return [...latestEvents];
       }
 
       const normalizedLimit = Math.max(0, Math.floor(limit));
-      return events.slice(Math.max(0, events.length - normalizedLimit));
+      return latestEvents.slice(Math.max(0, latestEvents.length - normalizedLimit));
     },
     clear() {
       events.splice(0, events.length);
+      try {
+        storage?.removeItem(storageKey);
+      } catch {
+        // Observability persistence is best-effort only.
+      }
     },
   };
 }
 
 export const defaultAiChatTraceStore = createAiChatTraceStore({
   sourceWindow: "chat",
+  storage: resolveBrowserTraceStorage(),
 });
 
 export function createAiChatRoundTraceId(conversationId: string | undefined, messageId: string | undefined): string {
@@ -167,4 +259,147 @@ export function createAiChatRoundTraceId(conversationId: string | undefined, mes
   const messagePart = messageId?.trim() || "unknown-message";
 
   return `chat:${conversationPart}:${messagePart}`;
+}
+
+export type AiChatDiagnosticJsonValue =
+  | string
+  | number
+  | boolean
+  | null
+  | AiChatDiagnosticJsonValue[]
+  | { [key: string]: AiChatDiagnosticJsonValue | undefined };
+
+export interface CreateRedactedAiChatDiagnosticCopyInput {
+  appSurface: string;
+  traceEvents: readonly AiChatTraceEvent[];
+  runtimeProjection?: AiChatDiagnosticJsonValue;
+  runtimeSnapshot?: AiChatDiagnosticJsonValue;
+  appMode?: string;
+  generatedAt?: string;
+}
+
+function sanitizeAiChatDiagnosticJsonValue(
+  key: string,
+  value: AiChatDiagnosticJsonValue | undefined,
+): AiChatDiagnosticJsonValue | undefined {
+  if (value === undefined) {
+    return undefined;
+  }
+
+  if (value === null || typeof value === "number" || typeof value === "boolean") {
+    return value;
+  }
+
+  if (typeof value === "string") {
+    if (key === "reason") {
+      return sanitizeReason(value);
+    }
+
+    return sanitizePayloadValue(key, value);
+  }
+
+  if (Array.isArray(value)) {
+    return value
+      .map((item) => sanitizeAiChatDiagnosticJsonValue(key, item))
+      .filter((item): item is AiChatDiagnosticJsonValue => item !== undefined);
+  }
+
+  return Object.fromEntries(
+    Object.entries(value)
+      .map(([entryKey, entryValue]) => [
+        entryKey,
+        sanitizeAiChatDiagnosticJsonValue(entryKey, entryValue),
+      ])
+      .filter(([, entryValue]) => entryValue !== undefined),
+  ) as AiChatDiagnosticJsonValue;
+}
+
+function getMissingTraceValues<T extends string>(
+  events: readonly AiChatTraceEvent[],
+  values: readonly T[],
+  getValue: (event: AiChatTraceEvent) => string,
+): T[] {
+  const seenValues = new Set(events.map(getValue));
+
+  return values.filter((value) => !seenValues.has(value));
+}
+
+export function createRedactedAiChatDiagnosticCopy({
+  appSurface,
+  traceEvents,
+  runtimeProjection,
+  runtimeSnapshot,
+  appMode,
+  generatedAt = new Date().toISOString(),
+}: CreateRedactedAiChatDiagnosticCopyInput): string {
+  const recentTraceEvents = traceEvents.slice(-50);
+  const missingSourceWindows = getMissingTraceValues(
+    recentTraceEvents,
+    ["chat", "main"] as const,
+    (event) => event.sourceWindow,
+  );
+  const missingSteps = getMissingTraceValues(
+    recentTraceEvents,
+    [
+      "chat-lifecycle",
+      "event-emit",
+      "event-listen",
+      "adapter-dispatch",
+      "runtime-command",
+      "render-snapshot",
+    ] as const,
+    (event) => event.step,
+  );
+  const latestRenderSnapshotTrace = [...recentTraceEvents]
+    .reverse()
+    .find((event) => event.step === "render-snapshot");
+  const exportedTraceEvents: AiChatDiagnosticJsonValue[] = recentTraceEvents.map((event) => ({
+    id: event.id,
+    traceId: event.traceId,
+    createdAt: event.createdAt,
+    sourceWindow: event.sourceWindow,
+    step: event.step,
+    conversationId: event.conversationId,
+    messageId: event.messageId,
+    payloadSummary: event.payloadSummary,
+    result: event.result,
+    reason: event.reason,
+  }));
+  const exportedLatestRenderSnapshotTrace = latestRenderSnapshotTrace
+    ? {
+        id: latestRenderSnapshotTrace.id,
+        traceId: latestRenderSnapshotTrace.traceId,
+        createdAt: latestRenderSnapshotTrace.createdAt,
+        sourceWindow: latestRenderSnapshotTrace.sourceWindow,
+        step: latestRenderSnapshotTrace.step,
+        conversationId: latestRenderSnapshotTrace.conversationId,
+        messageId: latestRenderSnapshotTrace.messageId,
+        payloadSummary: latestRenderSnapshotTrace.payloadSummary,
+        result: latestRenderSnapshotTrace.result,
+        reason: latestRenderSnapshotTrace.reason,
+      }
+    : null;
+
+  return JSON.stringify(
+    sanitizeAiChatDiagnosticJsonValue("diagnostic", {
+      kind: "ai-chat-action-diagnostic",
+      generatedAt,
+      appSurface,
+      appMode: appMode ?? null,
+      trace: {
+        eventCount: recentTraceEvents.length,
+        missingSourceWindows,
+        missingSteps,
+        latestRenderSnapshotTrace: exportedLatestRenderSnapshotTrace,
+        events: exportedTraceEvents,
+      },
+      runtimeProjection: runtimeProjection ?? null,
+      runtimeSnapshot: runtimeSnapshot ?? null,
+      notes: recentTraceEvents.length === 0
+        ? ["当前窗口没有读到最近聊天动作 trace。请先复现一次聊天动作链路后再复制诊断。"]
+        : [],
+    }) ?? {},
+    null,
+    2,
+  );
 }

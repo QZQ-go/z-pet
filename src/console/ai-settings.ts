@@ -29,6 +29,7 @@ import type {
 	ConsoleAiSettingsFormMode,
 	ConsoleAiSettingsFormStage,
 } from "./ai-settings-state";
+import type { ConsoleAiChatActionDiagnostic } from "./ai-chat-action-diagnostic";
 import { escapeHtml } from "./rendering";
 import { PET_CONSOLE_UI_CLASSES } from "./ui-classes";
 
@@ -183,6 +184,43 @@ function renderAiConnectionDiagnostic(
 				</div>
 				<div class="pet-ai-diagnostic-copy">
 					<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-ai-connection-diagnostic-copy="${escapeHtml(diagnosticCopy)}">复制脱敏诊断</button>
+					<pre>${escapeHtml(diagnosticCopy)}</pre>
+				</div>
+			</details>
+		</div>
+	`.trim();
+}
+
+function renderAiChatActionDiagnostic(
+	diagnostic: ConsoleAiChatActionDiagnostic,
+): string {
+	const diagnosticCopy = diagnostic.copyText;
+	const traceSummary = diagnostic.traceEventCount > 0
+		? `最近 ${diagnostic.traceEventCount} 条聊天动作 trace。`
+		: "暂无聊天动作 trace，复现一次聊天后再复制会更有用。";
+
+	return `
+		<div class="pet-console-section__summary" data-ai-chat-action-diagnostic>
+			<p><strong>聊天动作诊断</strong></p>
+			<p>${escapeHtml(traceSummary)}</p>
+			<details class="pet-ai-diagnostic-details">
+				<summary>诊断详情</summary>
+				<div class="pet-console-summary-grid">
+					<div class="pet-console-summary-row" data-console-summary-row>
+						<span>thinking 绑定</span>
+						<strong>${escapeHtml(diagnostic.thinkingTriggerBinding)}</strong>
+					</div>
+					<div class="pet-console-summary-row" data-console-summary-row>
+						<span>thinking 动作</span>
+						<strong>${escapeHtml(diagnostic.thinkingActionAvailable ? "可用" : "不可用")}</strong>
+					</div>
+					<div class="pet-console-summary-row" data-console-summary-row>
+						<span>可用动作 token</span>
+						<strong>${escapeHtml(String(diagnostic.availableActionTokenCount))}</strong>
+					</div>
+				</div>
+				<div class="pet-ai-diagnostic-copy">
+					<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-ai-chat-action-diagnostic-copy="${escapeHtml(diagnosticCopy)}">复制聊天动作诊断</button>
 					<pre>${escapeHtml(diagnosticCopy)}</pre>
 				</div>
 			</details>
@@ -1608,6 +1646,7 @@ export function renderAiSettingsPanel({
 	activeConfigurationId,
 	aiCredentialStore,
 	aiConnectionDiagnostic,
+	aiChatActionDiagnostic,
 	aiModelDiscoveryResult,
 	isTestingAiConnection,
 	isDiscoveringAiModels,
@@ -1622,6 +1661,7 @@ export function renderAiSettingsPanel({
 	activeConfigurationId: string | null;
 	aiCredentialStore: AiCredentialStore;
 	aiConnectionDiagnostic: AiConnectionDiagnostic | null;
+	aiChatActionDiagnostic: ConsoleAiChatActionDiagnostic;
 	aiModelDiscoveryResult: AiModelDiscoveryResult | null;
 	isTestingAiConnection: boolean;
 	isDiscoveringAiModels: boolean;
@@ -1660,6 +1700,7 @@ export function renderAiSettingsPanel({
 			<div class="pet-ai-config-list" data-ai-configuration-list>
 				${configurationCards}
 			</div>
+			${renderAiChatActionDiagnostic(aiChatActionDiagnostic)}
 			${renderAiConnectionDiagnostic(aiConnectionDiagnostic)}
 			${renderAiSettingsFormDialog({
 				aiSettings,

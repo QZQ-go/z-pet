@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  createRedactedAiChatDiagnosticCopy,
   createAiChatRoundTraceId,
   createAiChatTraceStore,
 } from "./pet-chat-observability";
@@ -90,5 +91,85 @@ describe("pet chat observability", () => {
     expect(createAiChatRoundTraceId(undefined, undefined)).toBe(
       "chat:unknown-conversation:unknown-message",
     );
+  });
+
+  it("shares recent trace events through best-effort storage", () => {
+    const persisted = new Map<string, string>();
+    const storage = {
+      getItem: (key: string) => persisted.get(key) ?? null,
+      setItem: (key: string, value: string) => {
+        persisted.set(key, value);
+      },
+      removeItem: (key: string) => {
+        persisted.delete(key);
+      },
+    };
+    const chatStore = createAiChatTraceStore({
+      storage,
+      sourceWindow: "chat",
+      createId: () => "trace-event-1",
+      now: () => new Date("2026-06-01T00:00:00.000Z"),
+    });
+
+    chatStore.append({
+      traceId: "round-1",
+      step: "event-emit",
+      result: "ok",
+    });
+
+    const consoleStore = createAiChatTraceStore({
+      storage,
+      sourceWindow: "unknown",
+    });
+
+    expect(consoleStore.listRecent()).toEqual([
+      expect.objectContaining({
+        id: "trace-event-1",
+        sourceWindow: "chat",
+        step: "event-emit",
+      }),
+    ]);
+  });
+
+  it("creates a redacted diagnostic export with missing trace hints", () => {
+    const diagnostic = createRedactedAiChatDiagnosticCopy({
+      appSurface: "console-ai-settings",
+      appMode: "console",
+      generatedAt: "2026-06-01T00:00:00.000Z",
+      traceEvents: [
+        {
+          id: "trace-event-1",
+          traceId: "round-1",
+          createdAt: "2026-06-01T00:00:00.000Z",
+          sourceWindow: "chat",
+          step: "chat-lifecycle",
+          result: "failed",
+          reason: "failed with Bearer abcdefghijklmnopqrstuvwxyz",
+          payloadSummary: {
+            apiKey: "sk-secret-value",
+            localPath: "/Users/qzq/private/key.txt",
+            actionToken: "feedback-thinking",
+          },
+        },
+      ],
+      runtimeProjection: {
+        triggerBindings: {
+          "ai.presence.thinking": {
+            actionGroupId: "feedback-thinking",
+            actionToken: "feedback-thinking",
+          },
+        },
+      },
+    });
+    const parsed = JSON.parse(diagnostic);
+
+    expect(parsed.trace.events[0].reason).toBe("redacted");
+    expect(parsed.trace.events[0].payloadSummary.apiKey).toBe("[redacted]");
+    expect(parsed.trace.events[0].payloadSummary.localPath).toBe("[redacted]");
+    expect(parsed.trace.events[0].payloadSummary.actionToken).toBe(
+      "feedback-thinking",
+    );
+    expect(parsed.trace.missingSourceWindows).toContain("main");
+    expect(parsed.trace.missingSteps).toContain("runtime-command");
   });
 });

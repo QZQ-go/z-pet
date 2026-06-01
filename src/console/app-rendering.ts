@@ -10,6 +10,7 @@ import type {
 	ConsoleAiSettingsFormMode,
 	ConsoleAiSettingsFormStage,
 } from "./ai-settings-state";
+import type { ConsoleAiChatActionDiagnostic } from "./ai-chat-action-diagnostic";
 import {
 	createDesktopPetActionEditorModel,
 	type PetActionEditorCreatedActionGroupInput,
@@ -96,6 +97,7 @@ export interface RenderConsoleMarkupOptions {
 	activeConfigurationId: string | null;
 	aiCredentialStore: AiCredentialStore;
 	aiConnectionDiagnostic: AiConnectionDiagnostic | null;
+	aiChatActionDiagnostic: ConsoleAiChatActionDiagnostic;
 	aiModelDiscoveryResult: AiModelDiscoveryResult | null;
 	isTestingAiConnection: boolean;
 	isDiscoveringAiModels: boolean;
@@ -126,6 +128,7 @@ export function renderConsoleMarkup({
 	activeConfigurationId,
 	aiCredentialStore,
 	aiConnectionDiagnostic,
+	aiChatActionDiagnostic,
 	aiModelDiscoveryResult,
 	isTestingAiConnection,
 	isDiscoveringAiModels,
@@ -243,6 +246,7 @@ export function renderConsoleMarkup({
 								activeConfigurationId,
 								aiCredentialStore,
 								aiConnectionDiagnostic,
+								aiChatActionDiagnostic,
 								aiModelDiscoveryResult,
 								isTestingAiConnection,
 								isDiscoveringAiModels,

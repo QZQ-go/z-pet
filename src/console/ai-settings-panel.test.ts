@@ -6,6 +6,7 @@ import {
 	AI_SETTINGS_KEY,
 	createMemoryAiSettingsStore,
 } from "../ai/ai-settings-store";
+import { defaultAiChatTraceStore } from "../chat/pet-chat-observability";
 import { mountPetConsoleApp } from "./app";
 import {
 	createStorageStub,
@@ -79,6 +80,7 @@ vi.mock("./pet-console-toast", () => ({
 
 describe("ai-settings-panel", () => {
 	afterEach(() => {
+		defaultAiChatTraceStore.clear();
 		vi.restoreAllMocks();
 		vi.unstubAllGlobals();
 		createPetConsoleToastControllerMock.mockClear();
@@ -2041,6 +2043,79 @@ describe("ai-settings-panel", () => {
 
 		findConfigurationAction("data-ai-configuration-delete")?.click();
 		expect(root.textContent).not.toContain("claude-sonnet-4-5");
+	});
+
+	it("copies a redacted chat action diagnostic from the AI settings panel", async () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		const writeText = vi.fn<(text: string) => Promise<void>>(() =>
+			Promise.resolve(),
+		);
+		vi.stubGlobal("navigator", { clipboard: { writeText } });
+		defaultAiChatTraceStore.clear();
+		defaultAiChatTraceStore.append({
+			traceId: "chat:conversation-1:message-1",
+			sourceWindow: "chat",
+			step: "event-emit",
+			conversationId: "conversation-1",
+			messageId: "message-1",
+			result: "ok",
+			payloadSummary: {
+				actionToken: "feedback-thinking",
+				apiKey: "sk-secret-value",
+			},
+		});
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+
+		openAiPanel(root);
+
+		const diagnostic = root.querySelector<HTMLElement>(
+			"[data-ai-chat-action-diagnostic]",
+		);
+		expect(diagnostic?.textContent).toContain("聊天动作诊断");
+		expect(diagnostic?.textContent).toContain("feedback-thinking");
+		expect(diagnostic?.textContent).toContain("可用");
+		expect(diagnostic?.textContent).not.toContain("sk-secret-value");
+
+		const copyAction = root.querySelector<HTMLButtonElement>(
+			"[data-ai-chat-action-diagnostic-copy]",
+		);
+		if (!copyAction) {
+			throw new Error("Expected chat action diagnostic copy action to mount");
+		}
+		copyAction.click();
+
+		await vi.waitFor(() => {
+			expect(writeText).toHaveBeenCalledWith(
+				expect.stringContaining('"kind": "ai-chat-action-diagnostic"'),
+			);
+		});
+		const copiedDiagnostic = JSON.parse(writeText.mock.calls[0]?.[0] as string);
+
+		expect(copiedDiagnostic).toMatchObject({
+			kind: "ai-chat-action-diagnostic",
+			appSurface: "console-ai-settings",
+			appMode: "console",
+			runtimeProjection: {
+				hasFeedbackThinkingAction: true,
+			},
+		});
+		expect(copiedDiagnostic.trace.events[0].payloadSummary.actionToken).toBe(
+			"feedback-thinking",
+		);
+		expect(copiedDiagnostic.trace.events[0].payloadSummary.apiKey).toBe(
+			"[redacted]",
+		);
+		expect(writeText.mock.calls[0]?.[0]).not.toContain("sk-secret-value");
+		expect(toastControllerShowMock).toHaveBeenCalledWith({
+			title: "诊断已复制",
+			message: "已复制脱敏后的聊天动作诊断。",
+			tone: "success",
+		});
 	});
 
 	it("renders failed connection diagnostics as user-facing summaries with redacted copy", async () => {

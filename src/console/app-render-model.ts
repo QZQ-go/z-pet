@@ -1,6 +1,7 @@
 import type { AiCredentialStore } from "../ai/ai-credential-store";
 import type { AiSettingsStore } from "../ai/ai-settings-store";
 import type { BundledSystemGalleryItem } from "../asset-store/pet-bundled-assets";
+import { createConsoleAiChatActionDiagnostic } from "./ai-chat-action-diagnostic";
 import type { ActionEditorPanelState } from "./action-editor-panel";
 import type { ConsoleAiSettingsStateController } from "./ai-settings-state";
 import { getConsoleAiModelOptions } from "./ai-settings-wiring";
@@ -61,6 +62,8 @@ export function createConsoleRenderModel({
 		activeConfigurationId: aiSettingsStore.getActiveConfigurationId(),
 		aiCredentialStore,
 		aiConnectionDiagnostic: aiState.aiConnectionDiagnostic,
+		aiChatActionDiagnostic:
+			createConsoleAiChatActionDiagnostic({ preferences }),
 		aiModelDiscoveryResult: aiState.aiModelDiscoveryResult,
 		isTestingAiConnection: aiState.isTestingAiConnection,
 		isDiscoveringAiModels: aiState.isDiscoveringAiModels,
