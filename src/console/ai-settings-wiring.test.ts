@@ -54,6 +54,24 @@ describe("ai-settings-wiring", () => {
 		)).toEqual(["deepseek-v4-flash", "glm-5", "kimi-k2.5"]);
 	});
 
+	it("returns branded OpenAI-compatible service preset recommendations", () => {
+		expect(getConsoleAiModelOptions(
+			"openai-compatible",
+			"openai-chat-completions",
+			"deepseek",
+		)).toEqual(["deepseek-v4-flash", "deepseek-v4-pro"]);
+		expect(getConsoleAiModelOptions(
+			"openai-compatible",
+			"openai-chat-completions",
+			"qwen-dashscope",
+		)).toEqual(["qwen-plus", "qwen3.6-plus", "qwen-turbo"]);
+		expect(getConsoleAiModelOptions(
+			"openai-compatible",
+			"openai-chat-completions",
+			"moonshot-kimi",
+		)).toEqual(["kimi-k2.6", "kimi-k2.5", "moonshot-v1-128k-vision-preview"]);
+	});
+
 	it("keeps injected AI settings store, connection tester, and model discoverer unchanged", () => {
 		const aiSettingsStore = createMemoryAiSettingsStore({
 			providerId: "anthropic",

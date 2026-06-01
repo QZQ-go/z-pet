@@ -245,10 +245,10 @@ npm run build
 
 | 服务商 | 波次 | 类别 | 状态 | 调研日期 | providerId | 默认格式 | Key 策略 | 默认模型 | 推荐模型 | Base URL | 发现策略 / Path | 主表单地址 | 来源类型 | 来源 / 实现记录 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| DeepSeek | Wave 1a | 官方云模型 | todo | - | - | - | - | - | - | - | - | - | - | - |
-| Qwen / DashScope | Wave 1a | 官方云模型 | todo | - | - | - | - | - | - | - | - | - | - | - |
-| Moonshot / Kimi | Wave 1a | 官方云模型 | todo | - | - | - | - | - | - | - | - | - | - | - |
-| SiliconFlow | Wave 1a | 聚合 / 兼容服务 | todo | - | - | - | - | - | - | - | - | - | - | - |
+| DeepSeek | Wave 1a | 官方云模型 | implemented | 2026-06-01 | openai-compatible | OpenAI Chat Completions | 必填 API Key | deepseek-v4-flash | deepseek-v4-flash / deepseek-v4-pro | https://api.deepseek.com | none；官方文档直接列模型，未把 `/models` 作为稳定发现入口 | 默认隐藏；高级区展示默认地址，自定义地址后显示 | official | 来源：[DeepSeek Your First API Call](https://api-docs.deepseek.com/)、[Models & Pricing](https://api-docs.deepseek.com/quick_start/pricing)。实现：`src/ai/ai-service-preset-catalog.ts`；测试：`src/ai/ai-service-preset-catalog.test.ts`、`src/console/ai-settings-panel.test.ts`、`src/console/ai-settings-wiring.test.ts` |
+| Qwen / DashScope | Wave 1a | 官方云模型 | implemented | 2026-06-01 | openai-compatible | OpenAI Chat Completions | 必填 API Key | qwen-plus | qwen-plus / qwen3.6-plus / qwen-turbo | https://dashscope.aliyuncs.com/compatible-mode/v1 | none；官方按地域和模型列表文档维护模型，未使用远端发现 | 默认隐藏；高级区展示默认地址，自定义地址后显示 | official | 来源：[阿里云百炼 OpenAI 兼容 Chat](https://help.aliyun.com/zh/model-studio/compatibility-of-openai-with-dashscope)、[模型列表](https://help.aliyun.com/zh/model-studio/getting-started/models)。实现同上；备注：美国 / 新加坡地域可手动改 base URL |
+| Moonshot / Kimi | Wave 1a | 官方云模型 | implemented | 2026-06-01 | openai-compatible | OpenAI Chat Completions | 必填 API Key | kimi-k2.6 | kimi-k2.6 / kimi-k2.5 / moonshot-v1-128k-vision-preview | https://api.moonshot.ai/v1 | openai-models，GET /models | 默认隐藏；高级区展示默认地址，自定义地址后显示 | official | 来源：[Kimi API Overview](https://platform.kimi.ai/docs/api/overview)、[List Models](https://platform.kimi.ai/docs/api/list-models)。实现同上 |
+| SiliconFlow | Wave 1a | 聚合 / 兼容服务 | implemented | 2026-06-01 | openai-compatible | OpenAI Chat Completions | 必填 API Key | Qwen/Qwen3-235B-A22B | Qwen/Qwen3-235B-A22B / deepseek-ai/DeepSeek-R1 / Qwen/Qwen3-Coder-480B-A35B-Instruct | https://api.siliconflow.cn/v1 | openai-models，GET /models | 默认隐藏；高级区展示默认地址，自定义地址后显示 | official | 来源：[SiliconFlow Chat Completions](https://docs.siliconflow.cn/en/api-reference/chat-completions/chat-completions)、[Get Model List](https://docs.siliconflow.cn/en/api-reference/models/get-model-list)。实现同上 |
 | Groq | Wave 1b | 官方云模型 | todo | - | - | - | - | - | - | - | - | - | - | - |
 | Mistral | Wave 1b | 官方云模型 | todo | - | - | - | - | - | - | - | - | - | - | - |
 | Perplexity | Wave 1b | 官方云模型 | todo | - | - | - | - | - | - | - | - | - | - | - |

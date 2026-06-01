@@ -581,6 +581,18 @@ function getAiServicePresetSummary(preset: AiServicePresetDescriptor): string {
 	if (preset.id === "openrouter") {
 		return "适合通过一个账号连接多个上游模型。";
 	}
+	if (preset.id === "deepseek") {
+		return "适合 DeepSeek 官方模型和高命中国内聊天路线。";
+	}
+	if (preset.id === "qwen-dashscope") {
+		return "适合阿里云百炼 DashScope 千问模型。";
+	}
+	if (preset.id === "moonshot-kimi") {
+		return "适合 Moonshot Kimi 模型和长上下文对话。";
+	}
+	if (preset.id === "siliconflow") {
+		return "适合通过 SiliconFlow 连接多种开源和商业模型。";
+	}
 	if (preset.id === "custom-openai-compatible") {
 		return "适合本机模型、私有网关或其他兼容 OpenAI 的服务。";
 	}

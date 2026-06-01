@@ -103,6 +103,10 @@ describe("ai-settings-panel", () => {
 		expect(chooser?.textContent).toContain("Anthropic");
 		expect(chooser?.textContent).toContain("Google Gemini");
 		expect(chooser?.textContent).toContain("OpenRouter");
+		expect(chooser?.textContent).toContain("DeepSeek");
+		expect(chooser?.textContent).toContain("Qwen / DashScope");
+		expect(chooser?.textContent).toContain("Moonshot / Kimi");
+		expect(chooser?.textContent).toContain("SiliconFlow");
 		expect(chooser?.textContent).toContain("自定义 OpenAI 兼容服务");
 		expect(chooser?.textContent).toContain("OpenCode Go");
 		expect(root.querySelector("[data-ai-credential-input]")).toBeNull();
@@ -127,6 +131,94 @@ describe("ai-settings-panel", () => {
 		root.querySelector<HTMLButtonElement>("[data-ai-service-preset-back]")?.click();
 		expect(root.querySelector("[data-ai-service-preset-chooser]")).not.toBeNull();
 		expect(root.querySelector("[data-ai-credential-input]")).toBeNull();
+	});
+
+	it.each([
+		{
+			presetId: "openai",
+			providerId: "openai",
+			modelId: "gpt-4o-mini",
+			apiFormat: "ai-sdk-adapter-fallback",
+			showsBaseURL: false,
+		},
+		{
+			presetId: "deepseek",
+			providerId: "openai-compatible",
+			modelId: "deepseek-v4-flash",
+			apiFormat: "openai-chat-completions",
+			showsBaseURL: false,
+		},
+		{
+			presetId: "qwen-dashscope",
+			providerId: "openai-compatible",
+			modelId: "qwen-plus",
+			apiFormat: "openai-chat-completions",
+			showsBaseURL: false,
+		},
+		{
+			presetId: "moonshot-kimi",
+			providerId: "openai-compatible",
+			modelId: "kimi-k2.6",
+			apiFormat: "openai-chat-completions",
+			showsBaseURL: false,
+		},
+		{
+			presetId: "siliconflow",
+			providerId: "openai-compatible",
+			modelId: "Qwen/Qwen3-235B-A22B",
+			apiFormat: "openai-chat-completions",
+			showsBaseURL: false,
+		},
+		{
+			presetId: "custom-openai-compatible",
+			providerId: "openai-compatible",
+			modelId: "gpt-4o-mini",
+			apiFormat: "openai-responses",
+			showsBaseURL: true,
+		},
+		{
+			presetId: "opencode-go",
+			providerId: "openai-compatible",
+			modelId: "deepseek-v4-flash",
+			apiFormat: "openai-chat-completions",
+			showsBaseURL: true,
+		},
+	])("applies $presetId service preset defaults in the connection form", ({
+		presetId,
+		providerId,
+		modelId,
+		apiFormat,
+		showsBaseURL,
+	}) => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+
+		openAiPanel(root);
+		openAiProviderSelection(root);
+		chooseAiServicePreset(root, presetId);
+
+		expect(
+			root.querySelector<HTMLInputElement>('[data-ai-setting="providerId"]')
+				?.value,
+		).toBe(providerId);
+		expect(
+			root.querySelector<HTMLSelectElement>('[data-ai-setting="servicePresetId"]')
+				?.value,
+		).toBe(presetId);
+		expect(
+			root.querySelector<HTMLInputElement>('[data-ai-setting="modelId"]')
+				?.value,
+		).toBe(modelId);
+		expect(
+			root.querySelector<HTMLSelectElement>('[data-ai-setting="apiFormat"]')
+				?.value,
+		).toBe(apiFormat);
+		expect(root.querySelector("[data-ai-base-url-field]") !== null).toBe(showsBaseURL);
 	});
 
 	it("closes the new AI connection chooser with Escape", () => {

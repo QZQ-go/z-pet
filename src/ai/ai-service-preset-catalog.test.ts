@@ -1,0 +1,168 @@
+import { describe, expect, test } from "vitest"
+
+import {
+  AI_SERVICE_PRESET_IDS,
+  DEEPSEEK_SERVICE_PRESET_BASE_URL,
+  MOONSHOT_KIMI_SERVICE_PRESET_BASE_URL,
+  OPENCODE_GO_SERVICE_PRESET_BASE_URL,
+  QWEN_DASHSCOPE_SERVICE_PRESET_BASE_URL,
+  SILICONFLOW_SERVICE_PRESET_BASE_URL,
+  getAiServicePreset,
+  inferAiServicePresetId,
+  listAiServicePresets,
+  type AiServicePresetId,
+} from "./ai-service-preset-catalog"
+import { AI_TEXT_STREAM_PROVIDER_IDS } from "./ai-provider-registry"
+
+const OPENAI_COMPATIBLE_SERVICE_PRESET_IDS = [
+  "deepseek",
+  "qwen-dashscope",
+  "moonshot-kimi",
+  "siliconflow",
+  "custom-openai-compatible",
+  "opencode-go",
+] as const satisfies readonly AiServicePresetId[]
+
+describe("AI service preset catalog", () => {
+  test("keeps service preset descriptors internally consistent", () => {
+    const presets = listAiServicePresets()
+
+    expect(presets.map((preset) => preset.id)).toEqual(AI_SERVICE_PRESET_IDS)
+
+    for (const preset of presets) {
+      expect(AI_TEXT_STREAM_PROVIDER_IDS).toContain(preset.providerId)
+      expect(preset.displayName.trim()).toBe(preset.displayName)
+      expect(preset.displayName.length).toBeGreaterThan(0)
+      expect(preset.defaultModelId.length).toBeGreaterThan(0)
+      expect(preset.recommendedModelIds).toContain(preset.defaultModelId)
+      expect(preset.supportedApiFormats).toContain(preset.defaultApiFormat)
+      expect(preset.modelDiscovery.type).toMatch(/^(none|openai-models|openrouter-models)$/u)
+      expect(JSON.stringify(preset)).not.toMatch(/apiKey|secret|token/i)
+    }
+  })
+
+  test("maps OpenAI-compatible service brands without adding provider ids", () => {
+    expect(
+      Object.fromEntries(
+        OPENAI_COMPATIBLE_SERVICE_PRESET_IDS.map((presetId) => {
+          const preset = getAiServicePreset(presetId)
+          return [presetId, preset.providerId]
+        }),
+      ),
+    ).toEqual({
+      deepseek: "openai-compatible",
+      "qwen-dashscope": "openai-compatible",
+      "moonshot-kimi": "openai-compatible",
+      siliconflow: "openai-compatible",
+      "custom-openai-compatible": "openai-compatible",
+      "opencode-go": "openai-compatible",
+    })
+  })
+
+  test("keeps OpenAI-compatible service preset defaults explicit", () => {
+    const snapshot = Object.fromEntries(
+      OPENAI_COMPATIBLE_SERVICE_PRESET_IDS.map((presetId) => {
+        const preset = getAiServicePreset(presetId)
+
+        return [
+          preset.id,
+          {
+            providerId: preset.providerId,
+            defaultModelId: preset.defaultModelId,
+            recommendedModelIds: preset.recommendedModelIds,
+            defaultBaseURL: preset.defaultBaseURL,
+            defaultApiFormat: preset.defaultApiFormat,
+            supportedApiFormats: preset.supportedApiFormats,
+            modelDiscovery: preset.modelDiscovery,
+          },
+        ]
+      }),
+    )
+
+    expect(snapshot).toEqual({
+      deepseek: {
+        providerId: "openai-compatible",
+        defaultModelId: "deepseek-v4-flash",
+        recommendedModelIds: ["deepseek-v4-flash", "deepseek-v4-pro"],
+        defaultBaseURL: DEEPSEEK_SERVICE_PRESET_BASE_URL,
+        defaultApiFormat: "openai-chat-completions",
+        supportedApiFormats: ["openai-chat-completions"],
+        modelDiscovery: {
+          type: "none",
+          reason: "DeepSeek documents current model IDs directly; use built-in recommendations or add models manually.",
+        },
+      },
+      "qwen-dashscope": {
+        providerId: "openai-compatible",
+        defaultModelId: "qwen-plus",
+        recommendedModelIds: ["qwen-plus", "qwen3.6-plus", "qwen-turbo"],
+        defaultBaseURL: QWEN_DASHSCOPE_SERVICE_PRESET_BASE_URL,
+        defaultApiFormat: "openai-chat-completions",
+        supportedApiFormats: ["openai-chat-completions"],
+        modelDiscovery: {
+          type: "none",
+          reason: "DashScope documents model lists separately; use built-in recommendations or add models manually.",
+        },
+      },
+      "moonshot-kimi": {
+        providerId: "openai-compatible",
+        defaultModelId: "kimi-k2.6",
+        recommendedModelIds: ["kimi-k2.6", "kimi-k2.5", "moonshot-v1-128k-vision-preview"],
+        defaultBaseURL: MOONSHOT_KIMI_SERVICE_PRESET_BASE_URL,
+        defaultApiFormat: "openai-chat-completions",
+        supportedApiFormats: ["openai-chat-completions"],
+        modelDiscovery: { type: "openai-models" },
+      },
+      siliconflow: {
+        providerId: "openai-compatible",
+        defaultModelId: "Qwen/Qwen3-235B-A22B",
+        recommendedModelIds: [
+          "Qwen/Qwen3-235B-A22B",
+          "deepseek-ai/DeepSeek-R1",
+          "Qwen/Qwen3-Coder-480B-A35B-Instruct",
+        ],
+        defaultBaseURL: SILICONFLOW_SERVICE_PRESET_BASE_URL,
+        defaultApiFormat: "openai-chat-completions",
+        supportedApiFormats: ["openai-chat-completions"],
+        modelDiscovery: { type: "openai-models" },
+      },
+      "custom-openai-compatible": {
+        providerId: "openai-compatible",
+        defaultModelId: "gpt-4o-mini",
+        recommendedModelIds: ["gpt-4o-mini", "gpt-4.1-mini", "local-model"],
+        defaultBaseURL: undefined,
+        defaultApiFormat: "openai-responses",
+        supportedApiFormats: ["openai-responses", "openai-chat-completions"],
+        modelDiscovery: { type: "openai-models" },
+      },
+      "opencode-go": {
+        providerId: "openai-compatible",
+        defaultModelId: "deepseek-v4-flash",
+        recommendedModelIds: ["deepseek-v4-flash", "glm-5", "kimi-k2.5"],
+        defaultBaseURL: OPENCODE_GO_SERVICE_PRESET_BASE_URL,
+        defaultApiFormat: "openai-chat-completions",
+        supportedApiFormats: ["openai-chat-completions", "openai-responses"],
+        modelDiscovery: { type: "openai-models" },
+      },
+    })
+  })
+
+  test("infers branded OpenAI-compatible presets from their default API roots", () => {
+    expect(inferAiServicePresetId({
+      providerId: "openai-compatible",
+      baseURL: `${DEEPSEEK_SERVICE_PRESET_BASE_URL}/chat/completions`,
+    })).toBe("deepseek")
+    expect(inferAiServicePresetId({
+      providerId: "openai-compatible",
+      baseURL: `${QWEN_DASHSCOPE_SERVICE_PRESET_BASE_URL}/chat/completions`,
+    })).toBe("qwen-dashscope")
+    expect(inferAiServicePresetId({
+      providerId: "openai-compatible",
+      baseURL: `${MOONSHOT_KIMI_SERVICE_PRESET_BASE_URL}/models`,
+    })).toBe("moonshot-kimi")
+    expect(inferAiServicePresetId({
+      providerId: "openai-compatible",
+      baseURL: `${SILICONFLOW_SERVICE_PRESET_BASE_URL}/models`,
+    })).toBe("siliconflow")
+  })
+})
