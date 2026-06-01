@@ -45,42 +45,55 @@
 
 后续 Agent 推进本路线时，必须按以下顺序工作。
 
-### 1. 官方调研
+### 1. 配置事实采集与校验
 
-每个服务商先查官方文档、官方 API reference、官方 SDK 文档或官方仓库示例。优先级如下：
+每个服务商不要求一开始就从官网文档地毯式查起。更高效的方式是先用成熟客户端或网关项目做配置种子，再对会影响可用性和安全性的字段做针对性校验。
 
-1. 服务商官方 API 文档。
-2. 服务商官方 OpenAI-compatible / Chat Completions / Responses / Messages 兼容说明。
-3. 服务商官方模型列表或模型选择说明。
-4. 官方 SDK / 示例代码。
-5. 只有在官方资料缺失时，才使用成熟客户端的公开配置作为辅助参考，并在矩阵中标明它不是主来源。
+推荐优先级如下：
 
-不得只凭记忆、博客、论坛或其他产品的旧配置直接实现 preset。
+1. 成熟 AI 客户端或网关项目的公开 provider catalog / 示例配置，用于快速得到候选 base URL、模型名、兼容协议和模型发现策略。可参考 Cherry Studio、Chatbox、Open WebUI、LobeChat、LibreChat 等；若参考 OpenClaw，应只把它当作外部 Gateway / agent backend 的配置参考，而不是普通厂商 provider catalog。
+2. 服务商官方 API 文档、官方 OpenAI-compatible / Chat Completions / Responses / Messages 兼容说明、官方模型列表或官方 SDK 示例，用于校验关键字段。
+3. 可控的实测验证，例如模型发现 endpoint、连接测试、返回错误分类和路径规整；实测不能写入任何真实 Key、私有 endpoint 或 provider 原始响应。
+4. 只有在官方资料缺失或入口过于分散时，才把成熟客户端配置作为主要来源；此时必须在矩阵中标明 `client-derived`，并记录具体项目、文件或文档链接。
+
+不得只凭记忆、博客、论坛或其他产品的旧配置直接实现 preset。也不应为了找一个官网页面无限消耗时间：如果两轮官方检索仍找不到稳定入口，可以先用成熟客户端配置和实测结果推进，但状态、来源和风险说明必须写进矩阵。
+
+本仓库可把外部参考项目的只读浅克隆、索引或少量关键文件放在已忽略的 `local/reference/` 下，避免每次 Agent 工作都重新联网查目录。当前约定：
+
+- `local/reference/openclaw`：OpenClaw 参考源码；只用于评估外部 Gateway / agent backend，不作为普通厂商 provider catalog。
+- `local/reference/opencode`：OpenCode 参考源码；可用于快速定位成熟客户端的 provider、模型和兼容协议处理。
+- 使用这些本地参考时，矩阵来源类型标为 `client-derived` 或混合来源，并记录项目名、commit hash 和具体文件路径。
+- `local/reference/` 不是运行时依赖，`src/`、`src-tauri/` 和 `tools/z-pet-tool` 不得直接 import 或读取其中内容。
 
 调研时至少记录：
 
 - 服务商显示名。
 - 服务商类别：官方云模型、聚合服务、本地模型、自定义兼容服务。
+- 底层 provider 协议族：现有 `providerId` 是否足够表达；若不足，说明原因。
 - API Key 获取或管理入口。
+- 凭据策略：必填、可选、无需 API Key，或依赖本地服务鉴权。
 - 推荐 base URL。
 - 是否 OpenAI-compatible。
 - 默认请求格式：OpenAI Chat Completions、OpenAI Responses、Anthropic Messages、Gemini GenerateContent 或 SDK fallback。
+- 支持的请求格式。
 - 推荐默认模型。
 - 推荐模型列表。
 - 是否支持远端模型发现。
 - 模型发现 endpoint 或策略。
 - 是否需要用户手动填写模型。
+- API 地址是否应在普通主表单显示。
 - 特殊说明：区域、路径规整、模型命名、认证方式、非标准兼容点等。
 - 调研日期和来源链接。
+- 来源类型：`official`、`client-derived`、`verified-by-smoke-test` 或混合来源。
 
 ### 2. 更新服务商矩阵
 
 调研完成后，先更新本文的“服务商补全矩阵”。矩阵状态必须先从 `todo` 改为 `researched`，再进入代码实现。
 
-矩阵字段不够时，可以扩展，但不要删除已有字段。状态含义：
+矩阵字段不够时，可以扩展，但不要删除已有字段。矩阵至少保留 provider 协议族、默认请求格式、凭据策略、模型发现路径、主表单地址策略、来源类型、来源链接和实现记录，避免调研结果只沉在临时上下文里。状态含义：
 
 - `todo`：已列入候选，尚未调研。
-- `researched`：已完成官方调研，具备实现依据。
+- `researched`：已完成关键字段校验，具备实现依据；来源可以是官方确认、成熟客户端配置加实测，或二者混合，但必须在矩阵中标明。
 - `implemented`：配置、测试和文档回填已完成。
 - `blocked`：官方资料不足或当前架构无法安全支持，需要说明原因。
 - `deferred`：明确暂缓，不纳入本路线完成指标。
@@ -98,6 +111,8 @@
 
 实现时应优先把主流 OpenAI-compatible 服务商作为 service preset，而不是新增底层 provider。底层 provider 只表达协议族或官方 SDK 路线，不表达品牌列表。
 
+如果某个服务商是本地模型、私有部署或无 API Key 服务，必须先确认当前凭据、模型发现、连接测试和 UI 禁用态是否支持该凭据策略。当前代码默认把多数远端发现和连接测试视为需要凭据；不能只通过新增 catalog 数据把无 Key 服务塞进现有流程。
+
 ### 4. 补测试
 
 每批至少覆盖：
@@ -105,6 +120,7 @@
 - 新 preset 出现在服务商选择中。
 - 选择 preset 后会写入正确的 `servicePresetId`、`providerId`、默认模型、推荐模型、默认 base URL、默认兼容模式和模型发现策略。
 - 内建服务商不在普通主路径强迫用户填写 API 地址；需要地址的服务商会显示地址输入。
+- 必填 Key、可选 Key 和无 Key 服务的表单禁用态、保存和测试逻辑都有覆盖。
 - 模型推荐和远端发现失败不会删除手动模型或已有默认模型。
 - 保存、测试连接和旧配置读取不破坏现有连接。
 
@@ -144,14 +160,24 @@ npm run build
 - 后续 Agent 能从本文直接领取厂商批次。
 - 新增 preset 不需要手动点 UI 才知道是否漏字段。
 
-### Wave 1：高命中国际 / 国内兼容服务
+### Wave 1a：高命中国内兼容服务
 
-优先补 OpenAI-compatible 成本低、用户命中高的服务：
+优先补 OpenAI-compatible 成本低、用户命中高的国内服务：
 
 - DeepSeek
 - Qwen / DashScope
 - Moonshot / Kimi
 - SiliconFlow
+
+验收：
+
+- 每个服务商都有官方来源、默认 base URL、默认模型、推荐模型和模型发现策略说明。
+- 普通用户可以不理解 `apiFormat` 完成连接。
+
+### Wave 1b：高命中国际兼容服务
+
+继续补国际常见 OpenAI-compatible 服务：
+
 - Groq
 - Mistral
 - Perplexity
@@ -171,6 +197,13 @@ npm run build
 - LM Studio
 - llama.cpp
 - vLLM
+
+架构前置：
+
+- 为服务预设或 provider 描述补充凭据策略，至少区分必填 Key、可选 Key、无需 Key。
+- 模型发现 runner 和 Tauri `ai_discover_models` 能在无 Key 本地服务上请求安全的本地模型列表；失败时返回可恢复错误，而不是把缺 Key 当作配置损坏。
+- 连接测试能覆盖无 Key 本地服务；如果某服务需要本地鉴权，必须在矩阵中明确写出。
+- AI 设置页的 API Key 输入、测试按钮禁用态和错误归因要跟随凭据策略，而不是默认所有服务都必须填 Key。
 
 验收：
 
@@ -210,31 +243,33 @@ npm run build
 
 > 说明：本矩阵先列候选和波次。具体 base URL、模型、发现策略和来源必须在每批调研后补齐；未调研前不要把猜测写成事实。
 
-| 服务商 | 波次 | 类别 | 状态 | 调研日期 | 默认模型 | 推荐模型 | Base URL | 发现策略 | 来源 |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| DeepSeek | Wave 1 | 官方云模型 | todo | - | - | - | - | - | - |
-| Qwen / DashScope | Wave 1 | 官方云模型 | todo | - | - | - | - | - | - |
-| Moonshot / Kimi | Wave 1 | 官方云模型 | todo | - | - | - | - | - | - |
-| SiliconFlow | Wave 1 | 聚合 / 兼容服务 | todo | - | - | - | - | - | - |
-| Groq | Wave 1 | 官方云模型 | todo | - | - | - | - | - | - |
-| Mistral | Wave 1 | 官方云模型 | todo | - | - | - | - | - | - |
-| Perplexity | Wave 1 | 官方云模型 | todo | - | - | - | - | - | - |
-| MiniMax | Wave 1 | 官方云模型 | todo | - | - | - | - | - | - |
-| xAI | Wave 1 | 官方云模型 | todo | - | - | - | - | - | - |
-| Ollama | Wave 2 | 本地模型 | todo | - | - | - | - | - | - |
-| LM Studio | Wave 2 | 本地模型 | todo | - | - | - | - | - | - |
-| llama.cpp | Wave 2 | 本地 / 私有部署 | todo | - | - | - | - | - | - |
-| vLLM | Wave 2 | 本地 / 私有部署 | todo | - | - | - | - | - | - |
-| 智谱 GLM | Wave 3 | 官方云模型 | todo | - | - | - | - | - | - |
-| 火山 / 豆包 | Wave 3 | 官方云模型 | todo | - | - | - | - | - | - |
-| 百度文心 / 千帆 | Wave 3 | 官方云模型 | todo | - | - | - | - | - | - |
-| 腾讯混元 | Wave 3 | 官方云模型 | todo | - | - | - | - | - | - |
-| Azure OpenAI | Deferred | 企业 / 高级 | deferred | - | - | - | - | - | 不纳入本路线完成指标 |
-| Amazon Bedrock | Deferred | 企业 / 高级 | deferred | - | - | - | - | - | 不纳入本路线完成指标 |
-| LiteLLM | Deferred | 网关 / 高级 | deferred | - | - | - | - | - | 不纳入本路线完成指标 |
-| GitHub Models | Deferred | 平台 / 高级 | deferred | - | - | - | - | - | 不纳入本路线完成指标 |
-| Together AI | Deferred | 聚合 / 高级 | deferred | - | - | - | - | - | 不纳入本路线完成指标 |
-| Fireworks AI | Deferred | 聚合 / 高级 | deferred | - | - | - | - | - | 不纳入本路线完成指标 |
+| 服务商 | 波次 | 类别 | 状态 | 调研日期 | providerId | 默认格式 | Key 策略 | 默认模型 | 推荐模型 | Base URL | 发现策略 / Path | 主表单地址 | 来源类型 | 来源 / 实现记录 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| DeepSeek | Wave 1a | 官方云模型 | todo | - | - | - | - | - | - | - | - | - | - | - |
+| Qwen / DashScope | Wave 1a | 官方云模型 | todo | - | - | - | - | - | - | - | - | - | - | - |
+| Moonshot / Kimi | Wave 1a | 官方云模型 | todo | - | - | - | - | - | - | - | - | - | - | - |
+| SiliconFlow | Wave 1a | 聚合 / 兼容服务 | todo | - | - | - | - | - | - | - | - | - | - | - |
+| Groq | Wave 1b | 官方云模型 | todo | - | - | - | - | - | - | - | - | - | - | - |
+| Mistral | Wave 1b | 官方云模型 | todo | - | - | - | - | - | - | - | - | - | - | - |
+| Perplexity | Wave 1b | 官方云模型 | todo | - | - | - | - | - | - | - | - | - | - | - |
+| MiniMax | Wave 1b | 官方云模型 | todo | - | - | - | - | - | - | - | - | - | - | - |
+| xAI | Wave 1b | 官方云模型 | todo | - | - | - | - | - | - | - | - | - | - | - |
+| Ollama | Wave 2 | 本地模型 | todo | - | - | - | - | - | - | - | - | - | - | 需先完成无 Key / 可选 Key 架构前置 |
+| LM Studio | Wave 2 | 本地模型 | todo | - | - | - | - | - | - | - | - | - | - | 需先完成无 Key / 可选 Key 架构前置 |
+| llama.cpp | Wave 2 | 本地 / 私有部署 | todo | - | - | - | - | - | - | - | - | - | - | 需先完成无 Key / 可选 Key 架构前置 |
+| vLLM | Wave 2 | 本地 / 私有部署 | todo | - | - | - | - | - | - | - | - | - | - | 需先完成无 Key / 可选 Key 架构前置 |
+| 智谱 GLM | Wave 3 | 官方云模型 | todo | - | - | - | - | - | - | - | - | - | - | - |
+| 火山 / 豆包 | Wave 3 | 官方云模型 | todo | - | - | - | - | - | - | - | - | - | - | - |
+| 百度文心 / 千帆 | Wave 3 | 官方云模型 | todo | - | - | - | - | - | - | - | - | - | - | - |
+| 腾讯混元 | Wave 3 | 官方云模型 | todo | - | - | - | - | - | - | - | - | - | - | - |
+| Azure OpenAI | Deferred | 企业 / 高级 | deferred | - | - | - | - | - | - | - | - | - | - | 不纳入本路线完成指标 |
+| Amazon Bedrock | Deferred | 企业 / 高级 | deferred | - | - | - | - | - | - | - | - | - | - | 不纳入本路线完成指标 |
+| LiteLLM | Deferred | 网关 / 高级 | deferred | - | - | - | - | - | - | - | - | - | - | 不纳入本路线完成指标 |
+| GitHub Models | Deferred | 平台 / 高级 | deferred | - | - | - | - | - | - | - | - | - | - | 不纳入本路线完成指标 |
+| Together AI | Deferred | 聚合 / 高级 | deferred | - | - | - | - | - | - | - | - | - | - | 不纳入本路线完成指标 |
+| Fireworks AI | Deferred | 聚合 / 高级 | deferred | - | - | - | - | - | - | - | - | - | - | 不纳入本路线完成指标 |
+| ModelScope | Deferred | 平台 / 高级 | deferred | - | - | - | - | - | - | - | - | - | - | 不纳入本路线完成指标 |
+| 302.AI | Deferred | 聚合 / 企业网关 | deferred | - | - | - | - | - | - | - | - | - | - | 不纳入本路线完成指标 |
 
 ## 每批 Agent 任务模板
 
@@ -245,8 +280,8 @@ npm run build
 
 步骤：
 1. 阅读 docs/README.md 和本路线文档。
-2. 查每个服务商官方文档，记录 base URL、兼容协议、模型、发现策略、API Key 获取入口。
-3. 更新本文服务商补全矩阵，将对应状态改为 researched，并写入来源链接。
+2. 先从成熟客户端 / 网关项目抽取候选配置，再对关键字段做官方或实测校验，记录 providerId 是否复用、base URL、兼容协议、Key 策略、模型、发现策略、API Key 获取入口和主表单地址策略。
+3. 更新本文服务商补全矩阵，将对应状态改为 researched，并写入来源类型、来源链接和风险说明。
 4. 修改 src/ai/ai-service-preset-catalog.ts；必要时再改模型发现或 UI。
 5. 补充或更新测试，至少覆盖 preset 字段、服务商选择、默认模型和发现策略。
 6. 运行相关 vitest 与 npm run build。
@@ -257,8 +292,8 @@ npm run build
 
 本路线完成时应满足：
 
-- Wave 1、Wave 2、Wave 3 中未被 `blocked` 的服务商都进入 `implemented`。
-- 所有 implemented 服务商都有官方来源链接和调研日期。
+- Wave 1a、Wave 1b、Wave 2、Wave 3 中未被 `blocked` 的服务商都进入 `implemented`。
+- 所有 implemented 服务商都有调研日期、来源类型和来源链接；若不是官方来源，必须记录实测或风险说明。
 - 新建连接首屏覆盖主流云厂商、国内常用厂商和本地模型入口。
 - 普通用户仍然只需要理解服务商、Key、API 地址和模型，不需要理解内部 route。
 - `npm run build` 通过。
