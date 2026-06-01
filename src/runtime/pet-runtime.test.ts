@@ -1160,7 +1160,7 @@ describe("pet-runtime", () => {
     expect(harness.stage.className).toBe("pet-stage pet--idle");
   });
 
-  it("ignores unavailable play-action-group commands", async () => {
+  it("returns ignored result for unavailable play-action-group commands", async () => {
     const harness = createRuntimeHarness();
     const runtime = createPetRuntime({
       stage: harness.stage,
@@ -1177,19 +1177,89 @@ describe("pet-runtime", () => {
     });
 
     runtime.attach();
-    await runtime.dispatch({
+    const ignoredResult = await runtime.dispatch({
       type: "play-action-group",
       actionToken: "expression-singing",
     });
 
     expect(harness.stage.className).toBe("pet-stage pet--idle");
+    expect(ignoredResult).toMatchObject({
+      status: "ignored",
+      reason: "unavailable-action",
+      mode: "idle",
+      actionToken: "expression-singing",
+      snapshot: {
+        mode: "idle",
+        visualSlot: "idle",
+        assetKey: "idle",
+        assetSrcKind: "system",
+      },
+    });
 
-    await runtime.dispatch({
+    const acceptedResult = await runtime.dispatch({
       type: "play-action-group",
       actionToken: "expression",
     });
 
     expect(harness.stage.className).toBe("pet-stage pet--expression");
+    expect(acceptedResult).toMatchObject({
+      status: "accepted",
+      mode: "expression",
+      actionToken: "expression",
+      snapshot: {
+        mode: "expression",
+        visualSlot: "expression",
+        assetKey: "expression",
+        assetSrcKind: "system",
+      },
+    });
+  });
+
+  it("exposes a low-sensitivity runtime diagnostic snapshot for thinking feedback", async () => {
+    const harness = createRuntimeHarness();
+    const runtime = createPetRuntime({
+      stage: harness.stage,
+      card: harness.card,
+      image: harness.image,
+      frontFace: harness.frontFace,
+      backFace: harness.backFace,
+      controlSurface: harness.controlSurface,
+      hitTester: harness.hitTester,
+      windowController: harness.windowController,
+      state: harness.state,
+      appearance: createTestAppearance(),
+    });
+
+    runtime.attach();
+    const result = await runtime.dispatch({
+      type: "play-action-group",
+      actionToken: "feedback-thinking",
+      actionGroupId: "feedback-thinking",
+    });
+
+    expect(result).toMatchObject({
+      status: "accepted",
+      mode: "feedback-thinking",
+      actionToken: "feedback-thinking",
+      actionGroupId: "feedback-thinking",
+      snapshot: {
+        mode: "feedback-thinking",
+        visualSlot: "feedback-thinking",
+        actionToken: "feedback-thinking",
+        actionGroupId: "feedback-thinking",
+        assetKey: "feedback-thinking",
+        assetSrcKind: "system",
+      },
+    });
+    expect(runtime.getDiagnosticSnapshot()).toMatchObject({
+      mode: "feedback-thinking",
+      visualSlot: "feedback-thinking",
+      actionToken: "feedback-thinking",
+      actionGroupId: "feedback-thinking",
+      assetKey: "feedback-thinking",
+      assetSrcKind: "system",
+    });
+    expect(JSON.stringify(result)).not.toContain("/feedback-thinking.webp");
   });
 
   it("returns to idle when current non-idle mode becomes unavailable", async () => {

@@ -58,6 +58,14 @@
 - `update-rest-duration-overrides`
 - `update-feedback-duration-overrides`
 
+`PetRuntime.dispatch()` 返回结构化 `PetRuntimeCommandResult`。这让 AI chat action / presence bridge 可以区分“adapter 已接受请求”和“runtime 实际接受或忽略命令”：
+
+- `accepted`：runtime 已接受命令，并返回当前 mode、可选 actionToken / actionGroupId 与低敏 snapshot；
+- `ignored`：runtime 没有执行命令，例如 `play-action-group` 指向当前不可用 action mode；
+- `failed`：保留给后续 runtime command 异常场景的结构化失败形态。
+
+调用方仍可以像过去一样只 `await` 命令完成；返回值主要服务本机诊断和多窗口链路观测，不要求普通 UI 直接展示。
+
 ### 输出
 
 运行时当前主要产出两类结果：
@@ -65,6 +73,7 @@
 - 行为语义结果，例如模式切换、反馈目标、当前 visual slot
 - 对运行时渲染器的视觉切换请求，例如是否翻牌、切到哪个 visual slot、当前 applied action 与 live playback mode
 - 对窗口交互性的同步请求，例如是否忽略鼠标事件
+- 最近一次低敏诊断快照，可通过 `getDiagnosticSnapshot()` 或 `dispatch()` 结果读取；字段包括 mode、visualSlot、actionToken、actionGroupId、appliedActionId、assetKey、assetSrcKind 和 updatedAt，不暴露本机完整素材路径
 
 ## 不应承担的职责
 
@@ -108,6 +117,8 @@
 - `ai.presence.thinking`：聊天 lifecycle presence 的思考反馈入口，默认投影到 `feedback-thinking`，也可以被套组重定向或设为无响应。
 
 `ai.presence.thinking` 不表示 provider reasoning 能力，也不要求 runtime 理解 AI stream。聊天窗口只把本地 lifecycle 整理成 runtime-facing signal，主桌宠窗口再通过 trigger binding 转成 `play-action-group` command。runtime 仍只负责执行已经受控的动作组目标、duration 与回退。
+
+当 AI chat bridge 触发 `play-action-group` 时，runtime result 与最近 render snapshot 会进入本机 trace。trace 只记录 action token、action group id、mode、visual slot、asset key 和 asset source kind 等低敏摘要；provider stream、聊天正文、API key、本机绝对路径或 provider raw body 仍不得进入 runtime 或 trace。
 
 长期上，运行时更适合被看作“scheduler / orchestrator / image-manager 等协作者之上的 façade”，而不是“配置读写 + 行为解释 + UI 协调”三者混在一起的超级对象。
 

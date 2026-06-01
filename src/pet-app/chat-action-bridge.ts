@@ -10,11 +10,13 @@ import {
 	createAiChatRoundTraceId,
 	defaultAiChatTraceStore,
 	type AiChatTracePayloadSummary,
+	type AiChatTraceStep,
 	type AiChatTraceStore,
 } from "../chat/pet-chat-observability";
 import type {
 	PetRuntimeAvailableActionGroupMode,
 	PetRuntimeCommand,
+	PetRuntimeCommandResult,
 	PetRuntimeTriggerBindings,
 } from "../runtime/pet-runtime-contract";
 
@@ -28,7 +30,9 @@ type PlayActionGroupCommand = Extract<
 interface AttachPetChatActionRuntimeBridgeOptions {
 	getAvailableActionTokens(): readonly PetRuntimeAvailableActionGroupMode[];
 	getTriggerBindings(): PetRuntimeTriggerBindings;
-	dispatchRuntimeCommand(command: PlayActionGroupCommand): Promise<void>;
+	dispatchRuntimeCommand(
+		command: PlayActionGroupCommand,
+	): Promise<void | PetRuntimeCommandResult>;
 	traceStore?: AiChatTraceStore;
 }
 
@@ -42,7 +46,7 @@ export function attachPetChatActionRuntimeBridge({
 
 	function appendTrace(input: {
 		traceId: string;
-		step: "event-listen" | "adapter-dispatch";
+		step: AiChatTraceStep;
 		conversationId?: string;
 		messageId?: string;
 		payloadSummary?: AiChatTracePayloadSummary;
@@ -104,10 +108,93 @@ export function attachPetChatActionRuntimeBridge({
 		};
 	}
 
+	function isRuntimeCommandResult(
+		value: void | PetRuntimeCommandResult,
+	): value is PetRuntimeCommandResult {
+		return typeof value === "object" && value !== null && "status" in value;
+	}
+
+	function summarizeRuntimeCommandResult(
+		result: PetRuntimeCommandResult,
+	): AiChatTracePayloadSummary {
+		return {
+			status: result.status,
+			mode: result.mode,
+			actionToken: result.actionToken ?? null,
+			actionGroupId: result.actionGroupId ?? null,
+			snapshotVisualSlot: result.snapshot?.visualSlot ?? null,
+		};
+	}
+
+	function summarizeRenderSnapshot(
+		result: PetRuntimeCommandResult,
+	): AiChatTracePayloadSummary | undefined {
+		const snapshot = result.snapshot;
+
+		if (!snapshot) {
+			return undefined;
+		}
+
+		return {
+			mode: snapshot.mode,
+			visualSlot: snapshot.visualSlot,
+			actionToken: snapshot.actionToken ?? null,
+			actionGroupId: snapshot.actionGroupId ?? null,
+			appliedActionId: snapshot.appliedActionId ?? null,
+			assetKey: snapshot.assetKey ?? null,
+			assetSrcKind: snapshot.assetSrcKind ?? null,
+		};
+	}
+
+	function appendRuntimeResultTrace(input: {
+		traceId: string;
+		conversationId?: string;
+		messageId?: string;
+		runtimeResult: PetRuntimeCommandResult | undefined;
+	}): void {
+		const { runtimeResult } = input;
+
+		if (!runtimeResult) {
+			return;
+		}
+
+		appendTrace({
+			traceId: input.traceId,
+			step: "runtime-command",
+			conversationId: input.conversationId,
+			messageId: input.messageId,
+			payloadSummary: summarizeRuntimeCommandResult(runtimeResult),
+			result:
+				runtimeResult.status === "accepted"
+					? "ok"
+					: runtimeResult.status === "ignored"
+						? "ignored"
+						: "failed",
+			reason: "reason" in runtimeResult ? runtimeResult.reason : undefined,
+		});
+
+		appendTrace({
+			traceId: input.traceId,
+			step: "render-snapshot",
+			conversationId: input.conversationId,
+			messageId: input.messageId,
+			payloadSummary: summarizeRenderSnapshot(runtimeResult),
+			result:
+				runtimeResult.status === "accepted"
+					? "ok"
+					: runtimeResult.status === "ignored"
+						? "ignored"
+						: "failed",
+			reason: "reason" in runtimeResult ? runtimeResult.reason : undefined,
+		});
+	}
+
 	void listenToPetChatActionSuggestions((event) => {
 		const summary = summarizeActionEvent(event);
+		const traceId = createAiChatRoundTraceId(summary.conversationId, summary.messageId);
+		let runtimeResult: PetRuntimeCommandResult | undefined;
 		appendTrace({
-			traceId: createAiChatRoundTraceId(summary.conversationId, summary.messageId),
+			traceId,
 			step: "event-listen",
 			conversationId: summary.conversationId,
 			messageId: summary.messageId,
@@ -122,11 +209,17 @@ export function attachPetChatActionRuntimeBridge({
 			setLastAssistantEmojiActionAtMs: (value) => {
 				lastAssistantEmojiActionAtMs = value;
 			},
-			dispatchRuntimeCommand,
+			async dispatchRuntimeCommand(command) {
+				const result = await dispatchRuntimeCommand(command);
+				if (isRuntimeCommandResult(result)) {
+					runtimeResult = result;
+				}
+				return result;
+			},
 		})
 			.then((result) => {
 				appendTrace({
-					traceId: createAiChatRoundTraceId(summary.conversationId, summary.messageId),
+					traceId,
 					step: "adapter-dispatch",
 					conversationId: summary.conversationId,
 					messageId: summary.messageId,
@@ -137,10 +230,16 @@ export function attachPetChatActionRuntimeBridge({
 					result: result.status === "accepted" || result.status === "fallback-emotion" ? "ok" : "rejected",
 					reason: "reason" in result ? result.reason : undefined,
 				});
+				appendRuntimeResultTrace({
+					traceId,
+					conversationId: summary.conversationId,
+					messageId: summary.messageId,
+					runtimeResult,
+				});
 			})
 			.catch((error) => {
 				appendTrace({
-					traceId: createAiChatRoundTraceId(summary.conversationId, summary.messageId),
+					traceId,
 					step: "adapter-dispatch",
 					conversationId: summary.conversationId,
 					messageId: summary.messageId,
@@ -163,8 +262,10 @@ export function attachPetChatActionRuntimeBridge({
 
 	void listenToPetChatPresenceFeedback((event) => {
 		const summary = summarizePresenceSignal(event);
+		const traceId = createAiChatRoundTraceId(summary.conversationId, summary.messageId);
+		let runtimeResult: PetRuntimeCommandResult | undefined;
 		appendTrace({
-			traceId: createAiChatRoundTraceId(summary.conversationId, summary.messageId),
+			traceId,
 			step: "event-listen",
 			conversationId: summary.conversationId,
 			messageId: summary.messageId,
@@ -174,11 +275,17 @@ export function attachPetChatActionRuntimeBridge({
 		void dispatchPetChatPresenceFeedbackToRuntime(event, {
 			availableActionTokens: getAvailableActionTokens(),
 			triggerBindings: getTriggerBindings(),
-			dispatchRuntimeCommand,
+			async dispatchRuntimeCommand(command) {
+				const result = await dispatchRuntimeCommand(command);
+				if (isRuntimeCommandResult(result)) {
+					runtimeResult = result;
+				}
+				return result;
+			},
 		})
 			.then((result) => {
 				appendTrace({
-					traceId: createAiChatRoundTraceId(summary.conversationId, summary.messageId),
+					traceId,
 					step: "adapter-dispatch",
 					conversationId: summary.conversationId,
 					messageId: summary.messageId,
@@ -189,10 +296,16 @@ export function attachPetChatActionRuntimeBridge({
 					result: result.status === "accepted" ? "ok" : result.status,
 					reason: result.reason,
 				});
+				appendRuntimeResultTrace({
+					traceId,
+					conversationId: summary.conversationId,
+					messageId: summary.messageId,
+					runtimeResult,
+				});
 			})
 			.catch((error) => {
 				appendTrace({
-					traceId: createAiChatRoundTraceId(summary.conversationId, summary.messageId),
+					traceId,
 					step: "adapter-dispatch",
 					conversationId: summary.conversationId,
 					messageId: summary.messageId,

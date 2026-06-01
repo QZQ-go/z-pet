@@ -52,6 +52,11 @@ const DEFAULT_TRACE_CAPACITY = 200;
 const SECRET_KEY_PATTERN = /(api[-_ ]?key|authorization|token|secret|credential|password)/i;
 const SENSITIVE_VALUE_PATTERN = /(Bearer\s+[A-Za-z0-9._~+/-]+=*|sk-[A-Za-z0-9_-]{8,})/i;
 const LOCAL_PATH_PATTERN = /(?:\/Users\/|\/home\/|[A-Za-z]:\\)[^\s]+/;
+const LOW_SENSITIVITY_TOKEN_KEYS = new Set([
+  "actionToken",
+  "fallbackActionToken",
+  "triggerToken",
+]);
 
 function createDefaultTraceId(): string {
   const random = globalThis.crypto?.randomUUID?.();
@@ -88,7 +93,11 @@ function sanitizePayloadValue(key: string, value: AiChatTracePayloadValue): AiCh
     return value;
   }
 
-  if (SECRET_KEY_PATTERN.test(key) || SENSITIVE_VALUE_PATTERN.test(value) || LOCAL_PATH_PATTERN.test(value)) {
+  if (SENSITIVE_VALUE_PATTERN.test(value) || LOCAL_PATH_PATTERN.test(value)) {
+    return "[redacted]";
+  }
+
+  if (SECRET_KEY_PATTERN.test(key) && !LOW_SENSITIVITY_TOKEN_KEYS.has(key)) {
     return "[redacted]";
   }
 

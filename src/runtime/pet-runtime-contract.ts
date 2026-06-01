@@ -147,3 +147,45 @@ export type PetRuntimeCommand =
     }
   | { type: "update-divider-percent"; dividerPercent: number }
   | { type: "update-appearance"; appearance: PetAppearanceConfig };
+
+export type PetRuntimeDiagnosticAssetSrcKind =
+  | "system"
+  | "user"
+  | "app-data"
+  | "unknown";
+
+export interface PetRuntimeDiagnosticSnapshot {
+  mode: PetMode;
+  visualSlot: PetMode;
+  actionToken?: PetRuntimeActionGroupMode;
+  actionGroupId?: string;
+  appliedActionId?: string;
+  assetKey?: string;
+  assetSrcKind?: PetRuntimeDiagnosticAssetSrcKind;
+  updatedAt: string;
+}
+
+export type PetRuntimeCommandResult =
+  | {
+      status: "accepted";
+      mode: PetMode;
+      actionToken?: PetRuntimeActionGroupMode;
+      actionGroupId?: string;
+      snapshot: PetRuntimeDiagnosticSnapshot;
+    }
+  | {
+      status: "ignored";
+      reason: "unavailable-action" | "unsupported-command";
+      mode: PetMode;
+      actionToken?: PetRuntimeActionGroupMode;
+      actionGroupId?: string;
+      snapshot: PetRuntimeDiagnosticSnapshot;
+    }
+  | {
+      status: "failed";
+      reason: string;
+      mode: PetMode;
+      actionToken?: PetRuntimeActionGroupMode;
+      actionGroupId?: string;
+      snapshot?: PetRuntimeDiagnosticSnapshot;
+    };

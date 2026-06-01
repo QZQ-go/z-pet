@@ -60,7 +60,7 @@ describe("pet chat action bridge", () => {
     eventListeners.listenToPetChatPresenceFeedback.mockReset();
   });
 
-  it("traces presence listener receipt and adapter dispatch results", async () => {
+  it("traces presence listener receipt, adapter dispatch, runtime result, and render snapshot", async () => {
     eventListeners.listenToPetChatActionSuggestions.mockImplementation(async (handler: (event: unknown) => void) => {
       eventListeners.actionHandler = handler;
       return () => {};
@@ -70,7 +70,22 @@ describe("pet chat action bridge", () => {
       return () => {};
     });
     const traceStore = createTraceStore();
-    const dispatchRuntimeCommand = vi.fn(async () => {});
+    const dispatchRuntimeCommand = vi.fn(async () => ({
+      status: "accepted" as const,
+      mode: "feedback-thinking" as const,
+      actionToken: "feedback-thinking" as const,
+      actionGroupId: "feedback-thinking",
+      snapshot: {
+        mode: "feedback-thinking" as const,
+        visualSlot: "feedback-thinking" as const,
+        actionToken: "feedback-thinking" as const,
+        actionGroupId: "feedback-thinking",
+        appliedActionId: "thinking-bounce",
+        assetKey: "feedback-thinking",
+        assetSrcKind: "system" as const,
+        updatedAt: "2026-06-01T00:00:00.000Z",
+      },
+    }));
 
     attachPetChatActionRuntimeBridge({
       getAvailableActionTokens: () => ["feedback-thinking"],
@@ -114,6 +129,36 @@ describe("pet chat action bridge", () => {
           result: "ok",
           payloadSummary: expect.objectContaining({
             status: "accepted",
+          }),
+        }),
+        expect.objectContaining({
+          traceId: "chat:conversation-1:reply-1",
+          sourceWindow: "main",
+          step: "runtime-command",
+          conversationId: "conversation-1",
+          messageId: "reply-1",
+          result: "ok",
+          payloadSummary: expect.objectContaining({
+            status: "accepted",
+            mode: "feedback-thinking",
+            actionToken: "feedback-thinking",
+            actionGroupId: "feedback-thinking",
+            snapshotVisualSlot: "feedback-thinking",
+          }),
+        }),
+        expect.objectContaining({
+          traceId: "chat:conversation-1:reply-1",
+          sourceWindow: "main",
+          step: "render-snapshot",
+          conversationId: "conversation-1",
+          messageId: "reply-1",
+          result: "ok",
+          payloadSummary: expect.objectContaining({
+            mode: "feedback-thinking",
+            visualSlot: "feedback-thinking",
+            appliedActionId: "thinking-bounce",
+            assetKey: "feedback-thinking",
+            assetSrcKind: "system",
           }),
         }),
       ]);
@@ -172,5 +217,83 @@ describe("pet chat action bridge", () => {
         }),
       ]);
     });
+  });
+
+  it("traces ignored runtime command results without exposing asset paths", async () => {
+    eventListeners.listenToPetChatActionSuggestions.mockImplementation(async (handler: (event: unknown) => void) => {
+      eventListeners.actionHandler = handler;
+      return () => {};
+    });
+    eventListeners.listenToPetChatPresenceFeedback.mockImplementation(async (handler: (event: unknown) => void) => {
+      eventListeners.presenceHandler = handler;
+      return () => {};
+    });
+    const traceStore = createTraceStore();
+
+    attachPetChatActionRuntimeBridge({
+      getAvailableActionTokens: () => ["feedback-thinking"],
+      getTriggerBindings: () => createTriggerBindings(),
+      dispatchRuntimeCommand: async () => ({
+        status: "ignored",
+        reason: "unavailable-action",
+        mode: "idle",
+        actionToken: "feedback-thinking",
+        actionGroupId: "feedback-thinking",
+        snapshot: {
+          mode: "idle",
+          visualSlot: "idle",
+          assetKey: "idle",
+          assetSrcKind: "system",
+          updatedAt: "2026-06-01T00:00:00.000Z",
+        },
+      }),
+      traceStore,
+    });
+
+    await vi.waitFor(() => {
+      expect(eventListeners.presenceHandler).toBeTypeOf("function");
+    });
+
+    eventListeners.presenceHandler?.({
+      type: "presence-started",
+      slot: "thinking",
+      conversationId: "conversation-1",
+      messageId: "reply-1",
+    });
+
+    await vi.waitFor(() => {
+      expect(traceStore.listRecent()).toEqual([
+        expect.objectContaining({
+          step: "event-listen",
+          result: "ok",
+        }),
+        expect.objectContaining({
+          step: "adapter-dispatch",
+          result: "ok",
+        }),
+        expect.objectContaining({
+          step: "runtime-command",
+          result: "ignored",
+          reason: "unavailable-action",
+          payloadSummary: expect.objectContaining({
+            status: "ignored",
+            mode: "idle",
+            actionToken: "feedback-thinking",
+          }),
+        }),
+        expect.objectContaining({
+          step: "render-snapshot",
+          result: "ignored",
+          reason: "unavailable-action",
+          payloadSummary: expect.objectContaining({
+            mode: "idle",
+            visualSlot: "idle",
+            assetKey: "idle",
+            assetSrcKind: "system",
+          }),
+        }),
+      ]);
+    });
+    expect(JSON.stringify(traceStore.listRecent())).not.toContain("/idle.png");
   });
 });

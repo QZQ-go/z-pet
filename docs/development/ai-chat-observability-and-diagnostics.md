@@ -219,6 +219,8 @@ npm run build
 
 ## 波次 3：runtime command result 与 render snapshot
 
+状态：done（2026-06-01）。
+
 目标：
 
 - 区分 adapter accepted、runtime accepted、mode changed、render completed。
@@ -263,10 +265,17 @@ type PetRuntimeDiagnosticSnapshot = {
 
 验收：
 
-- `play-action-group` action unavailable 时返回 `ignored`，不再静默 `Promise.resolve()`。
-- thinking command accepted 后，trace 能看到 runtime result 和最近 mode / visual slot。
-- render snapshot 能说明是否解析到 `feedback-thinking` 对应视觉，不要求暴露完整文件路径。
-- 现有 runtime 行为不回退。
+- [x] `play-action-group` action unavailable 时返回 `ignored`，不再静默 `Promise.resolve()`。
+- [x] thinking command accepted 后，trace 能看到 runtime result 和最近 mode / visual slot。
+- [x] render snapshot 能说明是否解析到 `feedback-thinking` 对应视觉，不要求暴露完整文件路径。
+- [x] 现有 runtime 行为不回退。
+
+落地记录：
+
+- `src/runtime/pet-runtime-contract.ts` 新增 `PetRuntimeCommandResult` 与 `PetRuntimeDiagnosticSnapshot`，`PetRuntime.dispatch()` 现在返回 accepted / ignored / failed 形态的结构化结果。
+- `src/runtime/pet-runtime.ts` 维护最近一次低敏 runtime / render snapshot，包含 mode、visualSlot、actionToken、actionGroupId、appliedActionId、assetKey 与 assetSrcKind，不暴露本机完整素材路径。
+- `src/pet-app/chat-action-bridge.ts` 已把 runtime command result 写入 `runtime-command` trace，并把 snapshot 写入 `render-snapshot` trace；adapter result 与 runtime result 仍分层记录。
+- `src/chat/pet-chat-observability.ts` 的 redaction 允许低敏 action / trigger token 进入 trace，但仍会脱敏 secret-like value、敏感 key 和本机路径。
 
 建议验证：
 
@@ -277,7 +286,7 @@ npm run build
 
 完成后回填：
 
-- 更新 `docs/architecture/runtime/pet-runtime.done.md` 的 runtime command result / diagnostic snapshot 边界。
+- [x] 更新 `docs/architecture/runtime/pet-runtime.done.md` 的 runtime command result / diagnostic snapshot 边界。
 
 ## 波次 4：诊断复制 / 导出入口
 

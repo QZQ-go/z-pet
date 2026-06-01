@@ -7,6 +7,7 @@ import {
 } from "../ai/pet-action-dispatcher";
 import type {
   PetRuntimeCommand,
+  PetRuntimeCommandResult,
   PetRuntimeTriggerBindingTarget,
   PetRuntimeTriggerBindings,
   PetRuntimeTriggerToken,
@@ -37,7 +38,9 @@ export interface DispatchPetChatActionSuggestedToRuntimeOptions {
   getNowMs?: () => number;
   getLastAssistantEmojiActionAtMs?: () => number | undefined;
   setLastAssistantEmojiActionAtMs?: (value: number) => void;
-  dispatchRuntimeCommand(command: PlayActionGroupCommand): Promise<void>;
+  dispatchRuntimeCommand(
+    command: PlayActionGroupCommand,
+  ): Promise<void | PetRuntimeCommandResult>;
 }
 
 export type PetChatPresenceFeedbackDispatchResult =
@@ -51,7 +54,9 @@ export type PetChatPresenceFeedbackDispatchResult =
 export interface DispatchPetChatPresenceFeedbackToRuntimeOptions {
   availableActionTokens?: readonly string[];
   triggerBindings?: PetRuntimeTriggerBindings;
-  dispatchRuntimeCommand(command: PlayActionGroupCommand): Promise<void>;
+  dispatchRuntimeCommand(
+    command: PlayActionGroupCommand,
+  ): Promise<void | PetRuntimeCommandResult>;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

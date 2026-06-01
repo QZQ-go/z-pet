@@ -22,7 +22,11 @@ import {
   type PetRuntimeActionGroups,
   type PetRuntimeClickFeedbackDurationOverrides,
   type PetRuntimeClickFeedbackMode,
+  type PetRuntimeActionGroupMode,
   type PetRuntimeCommand,
+  type PetRuntimeCommandResult,
+  type PetRuntimeDiagnosticAssetSrcKind,
+  type PetRuntimeDiagnosticSnapshot,
   type PetRuntimeFreeActivityActionGroups,
   type PetRuntimeRestConfig,
   type PetRuntimeRestDurationOverrides,
@@ -95,7 +99,8 @@ interface CreatePetRuntimeOptions {
 
 export interface PetRuntime {
   attach(): void;
-  dispatch(command: PetRuntimeCommand): Promise<void>;
+  dispatch(command: PetRuntimeCommand): Promise<PetRuntimeCommandResult>;
+  getDiagnosticSnapshot(): PetRuntimeDiagnosticSnapshot;
   syncInteractivityFromCursor(): Promise<void>;
 }
 
@@ -150,6 +155,10 @@ export function createPetRuntime({
     ? createAvailableActionGroupModeSet(initialAvailableActionGroupModes)
     : null;
   let activeRuntimeActionGroup: PetActionEditorActionGroup | null = null;
+  let activeRuntimeActionToken: PetRuntimeActionGroupMode | null = null;
+  let activeRuntimeActionGroupId: string | undefined;
+  let lastVisualSlot: PetMode = initialState.mode;
+  let lastDiagnosticSnapshot: PetRuntimeDiagnosticSnapshot;
   let activeClickFeedbackTimer: {
     mode: PetRuntimeClickFeedbackMode;
     startedAtMs: number;
@@ -191,6 +200,109 @@ export function createPetRuntime({
     return imageManager.resolveSnapshot(slot) ?? null;
   }
 
+  function classifyDiagnosticAssetSrcKind(
+    src: string | undefined,
+  ): PetRuntimeDiagnosticAssetSrcKind {
+    if (!src) {
+      return "unknown";
+    }
+
+    if (
+      src.startsWith("app-data:") ||
+      src.startsWith("asset://") ||
+      src.startsWith("tauri://")
+    ) {
+      return "app-data";
+    }
+
+    if (src.startsWith("data:") || src.startsWith("blob:")) {
+      return "user";
+    }
+
+    if (src.startsWith("/") || src.startsWith("./") || src.startsWith("../")) {
+      return "system";
+    }
+
+    return "unknown";
+  }
+
+  function createDiagnosticSnapshot(
+    visualSlot: PetMode = lastVisualSlot,
+  ): PetRuntimeDiagnosticSnapshot {
+    const snapshot = resolveSnapshot(visualSlot);
+
+    return {
+      mode: state.mode,
+      visualSlot,
+      ...(activeRuntimeActionToken
+        ? {
+            actionToken: activeRuntimeActionToken,
+            ...(activeRuntimeActionGroupId
+              ? { actionGroupId: activeRuntimeActionGroupId }
+              : {}),
+          }
+        : {}),
+      ...(renderedAppliedAction?.reviewActionId
+        ? { appliedActionId: renderedAppliedAction.reviewActionId }
+        : {}),
+      ...(snapshot
+        ? {
+            assetKey: snapshot.assetKey,
+            assetSrcKind: classifyDiagnosticAssetSrcKind(snapshot.src),
+          }
+        : {}),
+      updatedAt: new Date().toISOString(),
+    };
+  }
+
+  function updateDiagnosticSnapshot(visualSlot: PetMode = lastVisualSlot): void {
+    lastVisualSlot = visualSlot;
+    lastDiagnosticSnapshot = createDiagnosticSnapshot(visualSlot);
+  }
+
+  function createAcceptedCommandResult(
+    input: {
+      actionToken?: PetRuntimeActionGroupMode;
+      actionGroupId?: string;
+    } = {},
+  ): PetRuntimeCommandResult {
+    return {
+      status: "accepted",
+      mode: state.mode,
+      ...input,
+      snapshot: lastDiagnosticSnapshot,
+    };
+  }
+
+  function createIgnoredCommandResult(input: {
+    reason: "unavailable-action" | "unsupported-command";
+    actionToken?: PetRuntimeActionGroupMode;
+    actionGroupId?: string;
+  }): PetRuntimeCommandResult {
+    return {
+      status: "ignored",
+      mode: state.mode,
+      ...input,
+      snapshot: lastDiagnosticSnapshot,
+    };
+  }
+
+  function clearActiveRuntimeActionGroup(): void {
+    activeRuntimeActionGroup = null;
+    activeRuntimeActionToken = null;
+    activeRuntimeActionGroupId = undefined;
+  }
+
+  function setActiveRuntimeActionGroup(
+    actionToken: PetRuntimeActionGroupMode,
+    actionGroup: PetActionEditorActionGroup | null,
+    actionGroupId?: string,
+  ): void {
+    activeRuntimeActionToken = actionToken;
+    activeRuntimeActionGroup = actionGroup;
+    activeRuntimeActionGroupId = actionGroup?.id ?? actionGroupId;
+  }
+
   const motionLifecycle = createPetMotionLifecycle({
     onAppliedActionComplete(appliedAction) {
       if (!isTemporaryMode(state.mode) || appliedAction.mode !== state.mode) {
@@ -210,6 +322,7 @@ export function createPetRuntime({
           from: state.mode,
           appliedAction: renderedAppliedAction,
         });
+        updateDiagnosticSnapshot(state.mode);
         return;
       }
 
@@ -230,6 +343,7 @@ export function createPetRuntime({
         from: state.mode,
         appliedAction: renderedAppliedAction,
       });
+      updateDiagnosticSnapshot(state.mode);
     },
   });
 
@@ -260,7 +374,7 @@ export function createPetRuntime({
   function applyTransitionPlan(plan: PetTransitionPlan): void {
     state = { mode: plan.to };
     if (plan.to === "idle") {
-      activeRuntimeActionGroup = null;
+      clearActiveRuntimeActionGroup();
     }
     renderedAppliedAction = plan.appliedAction;
     motionLifecycle.syncAppliedAction(renderedAppliedAction);
@@ -271,6 +385,7 @@ export function createPetRuntime({
       from: plan.from,
       appliedAction: renderedAppliedAction,
     });
+    updateDiagnosticSnapshot(plan.visualSlot);
     onModeChanged?.(state.mode);
   }
 
@@ -334,7 +449,7 @@ export function createPetRuntime({
     target: PetRuntimeRestMode;
   }): void {
     const actionGroup = resolveFreeActivityActionGroup(actionGroupId, target);
-    activeRuntimeActionGroup = actionGroup;
+    setActiveRuntimeActionGroup(target, actionGroup, actionGroupId);
 
     if (typeof orchestrator.updateSelectedAppliedActionIds === "function") {
       orchestrator.updateSelectedAppliedActionIds({
@@ -597,7 +712,7 @@ export function createPetRuntime({
 
     clearFeedbackReturnTimeout();
     clearContextMenuPoseReturnTimeout();
-    activeRuntimeActionGroup = null;
+    clearActiveRuntimeActionGroup();
     scheduler.interrupt();
     applyTransitionPlan(
       orchestrator.handleIntent({ type: "scheduler-return" }),
@@ -632,7 +747,7 @@ export function createPetRuntime({
     feedbackReturnTimeoutId = window.setTimeout(() => {
       feedbackReturnTimeoutId = null;
       activeClickFeedbackTimer = null;
-      activeRuntimeActionGroup = null;
+      clearActiveRuntimeActionGroup();
       applyTransitionPlan(
         orchestrator.handleIntent({ type: "scheduler-return" }),
       );
@@ -647,7 +762,7 @@ export function createPetRuntime({
     feedbackReturnTimeoutId = window.setTimeout(() => {
       feedbackReturnTimeoutId = null;
       activeClickFeedbackTimer = null;
-      activeRuntimeActionGroup = null;
+      clearActiveRuntimeActionGroup();
       applyTransitionPlan(
         orchestrator.handleIntent({ type: "scheduler-return" }),
       );
@@ -678,9 +793,10 @@ export function createPetRuntime({
       return;
     }
 
-    activeRuntimeActionGroup = resolveRuntimeActionGroup(
-      target.actionGroupId,
+    setActiveRuntimeActionGroup(
       target.actionToken,
+      resolveRuntimeActionGroup(target.actionGroupId, target.actionToken),
+      target.actionGroupId,
     );
     applyTransitionPlan(
       orchestrator.handleIntent(
@@ -736,6 +852,7 @@ export function createPetRuntime({
     from: state.mode,
     appliedAction: renderedAppliedAction,
   });
+  updateDiagnosticSnapshot(state.mode);
   onModeChanged?.(state.mode);
 
   const runtime: PetRuntime = {
@@ -743,37 +860,38 @@ export function createPetRuntime({
       card.addEventListener("click", handleCardClick);
       scheduler.refresh();
     },
-    dispatch(command: PetRuntimeCommand): Promise<void> {
+    async dispatch(command: PetRuntimeCommand): Promise<PetRuntimeCommandResult> {
       if (command.type === "set-interactive") {
-        return setInteractiveState(command.interactive);
+        await setInteractiveState(command.interactive);
+        return createAcceptedCommandResult();
       }
 
       if (command.type === "interrupt-rest-cycle") {
         clearFeedbackReturnTimeout();
         clearContextMenuPoseReturnTimeout();
-        activeRuntimeActionGroup = null;
+        clearActiveRuntimeActionGroup();
         const shouldReturn = isTemporaryMode(state.mode);
         scheduler.interrupt();
 
         if (shouldReturn) {
-          activeRuntimeActionGroup = null;
+          clearActiveRuntimeActionGroup();
           applyTransitionPlan(
             orchestrator.handleIntent({ type: "scheduler-return" }),
           );
         }
 
-        return Promise.resolve();
+        return createAcceptedCommandResult();
       }
 
       if (command.type === "refresh-rest-cycle") {
         clearFeedbackReturnTimeout();
         clearContextMenuPoseReturnTimeout();
-        activeRuntimeActionGroup = null;
+        clearActiveRuntimeActionGroup();
         const wasTemporaryMode = isTemporaryMode(state.mode);
         scheduler.interrupt();
 
         if (wasTemporaryMode) {
-          activeRuntimeActionGroup = null;
+          clearActiveRuntimeActionGroup();
           applyTransitionPlan(
             orchestrator.handleIntent({ type: "scheduler-return" }),
           );
@@ -782,46 +900,54 @@ export function createPetRuntime({
         scheduler.refresh();
         void syncInteractivityFromCursor();
 
-        return Promise.resolve();
+        return createAcceptedCommandResult();
       }
 
       if (command.type === "refresh-interactivity") {
-        return runtime.syncInteractivityFromCursor();
+        await runtime.syncInteractivityFromCursor();
+        return createAcceptedCommandResult();
       }
 
       if (command.type === "open-context-menu-pose") {
         const target = resolveRuntimeTrigger("context-menu.feedback");
 
         if (!target) {
-          return Promise.resolve();
+          return createIgnoredCommandResult({
+            reason: "unavailable-action",
+            actionToken: triggerBindings["context-menu.feedback"]?.actionToken,
+            actionGroupId: triggerBindings["context-menu.feedback"]?.actionGroupId,
+          });
         }
 
         clearFeedbackReturnTimeout();
         clearContextMenuPoseReturnTimeout();
         scheduler.interrupt();
         applyTriggeredActionGroup(target);
-        return Promise.resolve();
+        return createAcceptedCommandResult({
+          actionToken: target.actionToken,
+          actionGroupId: target.actionGroupId,
+        });
       }
 
       if (command.type === "close-context-menu-pose") {
         clearContextMenuPoseReturnTimeout();
         contextMenuPoseReturnTimeoutId = window.setTimeout(() => {
           contextMenuPoseReturnTimeoutId = null;
-          activeRuntimeActionGroup = null;
+          clearActiveRuntimeActionGroup();
           applyTransitionPlan(
             orchestrator.handleIntent({ type: "scheduler-return" }),
           );
           scheduler.refresh();
           void syncInteractivityFromCursor();
         }, command.delayMs);
-        return Promise.resolve();
+        return createAcceptedCommandResult();
       }
 
       if (command.type === "update-scheduler-config") {
         clearFeedbackReturnTimeout();
         clearContextMenuPoseReturnTimeout();
         scheduler.updateSchedulerConfig(command.schedulerConfig);
-        return Promise.resolve();
+        return createAcceptedCommandResult();
       }
 
       if (command.type === "update-rest-duration-overrides") {
@@ -832,7 +958,7 @@ export function createPetRuntime({
           ),
         ) as PetRuntimeRestDurationOverrides;
         scheduler.rescheduleActiveRestReturn();
-        return Promise.resolve();
+        return createAcceptedCommandResult();
       }
 
       if (command.type === "update-feedback-duration-overrides") {
@@ -843,7 +969,7 @@ export function createPetRuntime({
           ),
         ) as PetRuntimeClickFeedbackDurationOverrides;
         rescheduleActiveClickFeedbackReturn();
-        return Promise.resolve();
+        return createAcceptedCommandResult();
       }
 
       if (command.type === "update-selected-applied-actions") {
@@ -854,7 +980,7 @@ export function createPetRuntime({
         orchestrator.updateSelectedAppliedActionIds(
           command.selectedAppliedActionIds,
         );
-        return Promise.resolve();
+        return createAcceptedCommandResult();
       }
 
       if (command.type === "update-trigger-bindings") {
@@ -879,7 +1005,7 @@ export function createPetRuntime({
         ) {
           scheduler.refresh();
         }
-        return Promise.resolve();
+        return createAcceptedCommandResult();
       }
 
       if (command.type === "update-action-groups") {
@@ -892,9 +1018,9 @@ export function createPetRuntime({
               group.slot === activeRuntimeActionGroup.slot,
           )
         ) {
-          activeRuntimeActionGroup = null;
+          clearActiveRuntimeActionGroup();
         }
-        return Promise.resolve();
+        return createAcceptedCommandResult();
       }
 
       if (command.type === "update-free-activity-action-groups") {
@@ -909,7 +1035,7 @@ export function createPetRuntime({
               group.slot === activeRuntimeActionGroup.slot,
           )
         ) {
-          activeRuntimeActionGroup = null;
+          clearActiveRuntimeActionGroup();
           clearedActiveFreeActivityActionGroup = true;
         }
 
@@ -925,20 +1051,20 @@ export function createPetRuntime({
         );
 
         if (shouldReturnUnavailableRestMode) {
-          activeRuntimeActionGroup = null;
+          clearActiveRuntimeActionGroup();
           scheduler.interrupt();
           applyTransitionPlan(
             orchestrator.handleIntent({ type: "scheduler-return" }),
           );
           scheduler.refresh();
-          return Promise.resolve();
+          return createAcceptedCommandResult();
         }
 
         if (clearedActiveFreeActivityActionGroup) {
           scheduler.rescheduleActiveRestReturn();
         }
 
-        return Promise.resolve();
+        return createAcceptedCommandResult();
       }
 
       if (command.type === "update-available-action-group-modes") {
@@ -946,20 +1072,25 @@ export function createPetRuntime({
           command.availableActionGroupModes,
         );
         returnUnavailableCurrentModeToIdle();
-        return Promise.resolve();
+        return createAcceptedCommandResult();
       }
 
       if (command.type === "play-action-group") {
         if (!isActionGroupModeAvailable(command.actionToken)) {
-          return Promise.resolve();
+          return createIgnoredCommandResult({
+            reason: "unavailable-action",
+            actionToken: command.actionToken,
+            actionGroupId: command.actionGroupId,
+          });
         }
 
         clearFeedbackReturnTimeout();
         clearContextMenuPoseReturnTimeout();
         scheduler.interrupt();
-        activeRuntimeActionGroup = resolveRuntimeActionGroup(
-          command.actionGroupId,
+        setActiveRuntimeActionGroup(
           command.actionToken,
+          resolveRuntimeActionGroup(command.actionGroupId, command.actionToken),
+          command.actionGroupId,
         );
         applyTransitionPlan(
           orchestrator.handleIntent({
@@ -972,12 +1103,15 @@ export function createPetRuntime({
             activeRuntimeActionGroup?.editable.durationMs,
           );
         }
-        return Promise.resolve();
+        return createAcceptedCommandResult({
+          actionToken: command.actionToken,
+          actionGroupId: command.actionGroupId,
+        });
       }
 
       if (command.type === "update-divider-percent") {
         dividerPercent = clampDividerPercent(command.dividerPercent);
-        return Promise.resolve();
+        return createAcceptedCommandResult();
       }
 
       if (command.type === "update-appearance") {
@@ -990,10 +1124,14 @@ export function createPetRuntime({
           from: state.mode,
           appliedAction: renderedAppliedAction,
         });
-        return Promise.resolve();
+        updateDiagnosticSnapshot(state.mode);
+        return createAcceptedCommandResult();
       }
 
-      return runtime.syncInteractivityFromCursor();
+      return createIgnoredCommandResult({ reason: "unsupported-command" });
+    },
+    getDiagnosticSnapshot(): PetRuntimeDiagnosticSnapshot {
+      return { ...lastDiagnosticSnapshot };
     },
     syncInteractivityFromCursor,
   };
