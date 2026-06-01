@@ -821,6 +821,64 @@ describe("pet-chat-app", () => {
 		expect(snapshot.sessions[0]?.currentMessageId).toBe("message-2");
 	});
 
+	it("persists selected image attachments with the sent user message", async () => {
+		const root = document.createElement("div");
+		const conversationStore = createMemoryConversationStore();
+		const aiSettingsStore = createMemoryAiSettingsStore({
+			activeConfigurationId: "openai__gpt-4o__",
+			configurations: [
+				{
+					id: "openai__gpt-4o__",
+					providerId: "openai",
+					modelId: "gpt-4o",
+					models: [
+						{
+							id: "gpt-4o",
+							label: "GPT-4o",
+							enabled: true,
+							supportsVision: true,
+						},
+					],
+				},
+			],
+		});
+
+		mountPetChatApp(root, { conversationStore, aiSettingsStore });
+		await selectChatAttachment(root, [
+			new File(["image"], "sketch.png", { type: "image/png" }),
+		]);
+
+		const input = root.querySelector<HTMLTextAreaElement>("[data-chat-input]");
+		const send = root.querySelector<HTMLButtonElement>("[data-chat-send]");
+		if (!input || !send) {
+			throw new Error("Expected chat composer controls to mount");
+		}
+
+		input.value = "看看这张图。";
+		input.dispatchEvent(new Event("input", { bubbles: true }));
+		send.click();
+
+		await vi.waitFor(async () => {
+			const sessions = await conversationStore.listSessions();
+			const session = sessions[0] ? await conversationStore.getSession({ sessionId: sessions[0].id }) : undefined;
+			expect(session?.messages[0]?.attachments).toEqual([
+				expect.objectContaining({
+					kind: "image",
+					mediaType: "image/png",
+					displayName: "sketch.png",
+					sizeBytes: 5,
+					width: 640,
+					height: 480,
+					dataUrl: "data:image/png;base64,c2tldGNoLnBuZw==",
+				}),
+			]);
+		});
+		expect(root.querySelector("[data-chat-message-attachments]")).not.toBeNull();
+		expect(root.querySelector(".pet-chat-message-attachment__image")?.getAttribute("src")).toBe(
+			"data:image/png;base64,c2tldGNoLnBuZw==",
+		);
+	});
+
 	it("opens conversation management from the row context menu", async () => {
 		const root = document.createElement("div");
 		const chatHistoryStore = createSingleConversationHistoryStore();

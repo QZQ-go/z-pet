@@ -421,6 +421,8 @@
 }
 
 .pet-chat-message__bubble {
+  display: grid;
+  gap: 8px;
   padding: 10px 13px;
   border: 1px solid color-mix(in srgb, var(--pet-console-border) 70%, transparent);
   border-radius: 12px;
@@ -429,6 +431,39 @@
   font-size: 14px;
   line-height: 1.5;
   box-shadow: rgba(0, 0, 0, 0.06) 0 8px 24px;
+}
+
+.pet-chat-message__attachments {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(112px, 1fr));
+  gap: 8px;
+  width: min(420px, 100%);
+}
+
+.pet-chat-message-attachment {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+  margin: 0;
+}
+
+.pet-chat-message-attachment__image {
+  display: block;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  border-radius: 8px;
+  object-fit: cover;
+  background: color-mix(in srgb, var(--pet-console-surface-strong) 82%, transparent);
+}
+
+.pet-chat-message-attachment__caption {
+  overflow: hidden;
+  color: color-mix(in srgb, currentColor 76%, transparent);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.25;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .pet-chat-message--user .pet-chat-message__bubble {

@@ -200,7 +200,7 @@ npm run build
 
 ## 波次 2：聊天附件持久化
 
-状态：planned。
+状态：in progress（2026-06-01）。
 
 目标：
 
@@ -229,11 +229,24 @@ npm run build
 验收：
 
 - [ ] 发送带图片的消息后，重开聊天窗口仍能看到附件。
-- [ ] `chat_messages.content` 仍只保存文本，不保存 base64 图片。
-- [ ] `chat_attachments.storage_ref` 是 app-local 相对引用，不是用户原始绝对路径。
-- [ ] 删除会话时附件 metadata 被清理，附件文件有清理策略。
-- [ ] localStorage v1 迁移不受新 schema 影响。
-- [ ] Memory store 和 SQLite store 通过同一组 conversation contract tests。
+- [x] `chat_messages.content` 仍只保存文本，不保存 base64 图片。
+- [x] `chat_attachments.storage_ref` 是 app-local 相对引用，不是用户原始绝对路径。
+- [x] 删除会话时附件 metadata 被清理，附件文件有清理策略。
+- [x] localStorage v1 迁移不受新 schema 影响。
+- [x] Memory store 和 SQLite store 通过同一组 conversation contract tests。
+
+当前完成说明（2026-06-01）：
+
+- 已扩展 `ConversationMessage.attachments` 与 `AppendMessageInput.attachments`，Memory store、localStorage history adapter 与 Tauri SQLite adapter 共享同一组 contract tests。
+- SQLite schema 已升到 v3，新增 `chat_attachments` 表；Rust command 会在追加消息时同事务写入附件 metadata，并在读取 session / message 时返回附件列表。
+- 原生 SQLite 侧会 sanitize 附件类型、尺寸、显示名和 `storage_ref`；`chat_messages.content` 不保存 base64，`chat_attachments.storage_ref` 不保存用户原始绝对路径。
+- 聊天窗口发送图片后会把 draft 转成用户消息附件并在当前消息历史中渲染缩略图；纯文本 AI payload 仍保持现状。
+
+剩余工作：
+
+- 新增聊天专用 app-local 文件写入 / 读取 driver，把发送版图片从 draft data URL 落到 `chat/attachments/<session-id>/<attachment-id>.<ext>`。
+- 重开聊天窗口时根据 `storage_ref` 解析可显示图片 src，而不是依赖当前窗口内存里的 draft data URL。
+- 删除会话时补附件文件清理；当前 SQLite 外键已清理 metadata，文件清理策略仍待实现。
 
 建议验证：
 

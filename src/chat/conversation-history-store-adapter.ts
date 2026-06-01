@@ -2,9 +2,12 @@ import type {
 	ActiveSessionInput,
 	AiFailureDiagnosticSummary,
 	AppendActionEventInput,
+	AppendMessageAttachmentInput,
 	AppendMessageInput,
 	ConversationActionEvent,
+	ConversationImageAttachmentMediaType,
 	ConversationMessage,
+	ConversationMessageAttachment,
 	ConversationMessageMetadata,
 	ConversationSession,
 	ConversationStore,
@@ -98,6 +101,68 @@ function metadataToHistory(metadata: ConversationMessageMetadata | undefined): P
 	return Object.keys(normalized).length > 0 ? normalized : undefined;
 }
 
+function normalizeImageAttachmentMediaType(value: string | undefined): ConversationImageAttachmentMediaType | undefined {
+	if (value === 'image/png' || value === 'image/jpeg' || value === 'image/webp') {
+		return value;
+	}
+
+	return undefined;
+}
+
+function normalizePositiveInteger(value: number | undefined): number | undefined {
+	if (value === undefined || !Number.isFinite(value)) {
+		return undefined;
+	}
+
+	const normalized = Math.trunc(value);
+	return normalized > 0 ? normalized : undefined;
+}
+
+function normalizeAttachment(
+	attachment: AppendMessageAttachmentInput,
+	sessionId: string,
+	messageId: string,
+	createdAt: string,
+	fallbackId: string,
+): ConversationMessageAttachment | undefined {
+	const id = readString(attachment.id) || fallbackId;
+	const mediaType = normalizeImageAttachmentMediaType(attachment.mediaType);
+	const displayName = readString(attachment.displayName) || '未命名图片';
+	const sizeBytes = normalizePositiveInteger(attachment.sizeBytes);
+	const storageRef = readString(attachment.storageRef) || readString(attachment.dataUrl);
+
+	if (!id || attachment.kind !== 'image' || !mediaType || !sizeBytes || !storageRef) {
+		return undefined;
+	}
+
+	const normalizedAttachment: ConversationMessageAttachment = {
+		id,
+		sessionId,
+		messageId,
+		kind: 'image',
+		mediaType,
+		displayName,
+		sizeBytes,
+		storageRef,
+		createdAt: normalizeDateString(attachment.createdAt, createdAt),
+	};
+	const width = normalizePositiveInteger(attachment.width);
+	const height = normalizePositiveInteger(attachment.height);
+	const dataUrl = readString(attachment.dataUrl);
+
+	if (width) {
+		normalizedAttachment.width = width;
+	}
+	if (height) {
+		normalizedAttachment.height = height;
+	}
+	if (dataUrl) {
+		normalizedAttachment.dataUrl = dataUrl;
+	}
+
+	return normalizedAttachment;
+}
+
 function toConversationMessage(sessionId: string, message: PetChatHistoryMessage): ConversationMessage {
 	const conversationMessage: ConversationMessage = {
 		id: message.id,
@@ -114,6 +179,14 @@ function toConversationMessage(sessionId: string, message: PetChatHistoryMessage
 	}
 	if (metadata) {
 		conversationMessage.metadata = metadata;
+	}
+	if (message.attachments && message.attachments.length > 0) {
+		conversationMessage.attachments = message.attachments
+			.map((attachment, index) => normalizeAttachment(attachment, sessionId, message.id, message.createdAt, `attachment-${message.id}-${index + 1}`))
+			.filter((attachment): attachment is ConversationMessageAttachment => Boolean(attachment));
+		if (conversationMessage.attachments.length === 0) {
+			delete conversationMessage.attachments;
+		}
 	}
 
 	return conversationMessage;
@@ -151,6 +224,9 @@ function toHistoryMessage(message: ConversationMessage): PetChatHistoryMessage {
 	if (metadata) {
 		historyMessage.metadata = metadata;
 	}
+	if (message.attachments && message.attachments.length > 0) {
+		historyMessage.attachments = message.attachments.map((attachment) => ({ ...attachment }));
+	}
 
 	return historyMessage;
 }
@@ -175,6 +251,7 @@ function cloneConversationMessage(message: ConversationMessage): ConversationMes
 	return {
 		...message,
 		metadata: message.metadata ? { ...message.metadata } : undefined,
+		attachments: message.attachments?.map((attachment) => ({ ...attachment })),
 	};
 }
 
@@ -457,6 +534,12 @@ export function createConversationStoreFromPetChatHistoryStore(historyStore: Pet
 			}
 			if (metadata) {
 				message.metadata = metadata;
+			}
+			const attachments = (input.attachments ?? [])
+				.map((attachment, index) => normalizeAttachment(attachment, session.id, message.id, createdAt, `attachment-${message.id}-${index + 1}`))
+				.filter((attachment): attachment is ConversationMessageAttachment => Boolean(attachment));
+			if (attachments.length > 0) {
+				message.attachments = attachments;
 			}
 
 			const sessions = state.sessions.map((candidate) => candidate.id === session.id

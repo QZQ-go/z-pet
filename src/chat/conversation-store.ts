@@ -7,6 +7,25 @@ export type ConversationMessageMetadata = {
 	errorCode?: string;
 };
 
+export type ConversationAttachmentKind = 'image';
+
+export type ConversationImageAttachmentMediaType = 'image/png' | 'image/jpeg' | 'image/webp';
+
+export type ConversationMessageAttachment = {
+	id: string;
+	sessionId: string;
+	messageId: string;
+	kind: ConversationAttachmentKind;
+	mediaType: ConversationImageAttachmentMediaType;
+	displayName: string;
+	sizeBytes: number;
+	width?: number;
+	height?: number;
+	storageRef: string;
+	dataUrl?: string;
+	createdAt: string;
+};
+
 export type ConversationMessage = {
 	id: string;
 	sessionId: string;
@@ -16,6 +35,7 @@ export type ConversationMessage = {
 	includeInAiHistory: boolean;
 	createdAt: string;
 	metadata?: ConversationMessageMetadata;
+	attachments?: ConversationMessageAttachment[];
 };
 
 export type ConversationSession = {
@@ -108,6 +128,20 @@ export type AppendMessageInput = {
 	includeInAiHistory?: boolean;
 	createdAt?: string;
 	metadata?: ConversationMessageMetadata;
+	attachments?: readonly AppendMessageAttachmentInput[];
+};
+
+export type AppendMessageAttachmentInput = {
+	id?: string;
+	kind: ConversationAttachmentKind;
+	mediaType: ConversationImageAttachmentMediaType;
+	displayName: string;
+	sizeBytes: number;
+	width?: number;
+	height?: number;
+	storageRef?: string;
+	dataUrl?: string;
+	createdAt?: string;
 };
 
 export type UpdateMessageContentInput = {

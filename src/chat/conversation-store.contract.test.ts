@@ -149,6 +149,58 @@ export function runConversationStoreContractTests(
 			]);
 		});
 
+		test('persists image attachment metadata on user messages without putting image data in content', async () => {
+			const store = createStore();
+
+			await store.createSession({
+				id: 'session-1',
+				title: '图片对话',
+				createdAt: '2026-05-25T01:00:00.000Z',
+			});
+			const message = await store.appendMessage({
+				id: 'message-1',
+				sessionId: 'session-1',
+				role: 'user',
+				content: '看看这张图。',
+				createdAt: '2026-05-25T01:01:00.000Z',
+				attachments: [
+					{
+						id: 'attachment-1',
+						kind: 'image',
+						mediaType: 'image/png',
+						displayName: ' sketch.png ',
+						sizeBytes: 2048,
+						width: 640,
+						height: 480,
+						storageRef: 'chat/attachments/session-1/attachment-1.png',
+						dataUrl: 'data:image/png;base64,PREVIEW',
+						createdAt: '2026-05-25T01:01:00.000Z',
+					},
+				],
+			});
+			const session = await store.getSession({ sessionId: 'session-1' });
+
+			expect(message.content).toBe('看看这张图。');
+			expect(message.attachments).toEqual([
+				{
+					id: 'attachment-1',
+					sessionId: 'session-1',
+					messageId: 'message-1',
+					kind: 'image',
+					mediaType: 'image/png',
+					displayName: 'sketch.png',
+					sizeBytes: 2048,
+					width: 640,
+					height: 480,
+					storageRef: 'chat/attachments/session-1/attachment-1.png',
+					dataUrl: 'data:image/png;base64,PREVIEW',
+					createdAt: '2026-05-25T01:01:00.000Z',
+				},
+			]);
+			expect(session?.messages[0]?.attachments).toEqual(message.attachments);
+			expect(JSON.stringify(session?.messages[0]?.content)).not.toContain('data:image');
+		});
+
 		test('searches message content without exposing raw SQL to callers', async () => {
 			const store = createStore();
 
@@ -366,8 +418,8 @@ describe('conversation store contracts', () => {
 	test('declares the initial SQLite schema used by the future native store', () => {
 		const migrationSql = getChatDatabaseMigrationStatements().join('\n');
 
-		expect(CHAT_DATABASE_SCHEMA_VERSION).toBe(2);
-		expect(getChatDatabaseMigrationStatements()).toHaveLength(2);
+		expect(CHAT_DATABASE_SCHEMA_VERSION).toBe(3);
+		expect(getChatDatabaseMigrationStatements()).toHaveLength(3);
 		expect(migrationSql).toContain('CREATE TABLE IF NOT EXISTS chat_meta');
 		expect(migrationSql).toContain('CREATE TABLE IF NOT EXISTS chat_sessions');
 		expect(migrationSql).toContain('CREATE TABLE IF NOT EXISTS chat_messages');
@@ -380,6 +432,9 @@ describe('conversation store contracts', () => {
 		expect(migrationSql).toContain('action_token TEXT');
 		expect(migrationSql).toContain('emotion TEXT');
 		expect(migrationSql).toContain('status TEXT');
+		expect(migrationSql).toContain('CREATE TABLE IF NOT EXISTS chat_attachments');
+		expect(migrationSql).toContain('storage_ref TEXT NOT NULL');
+		expect(migrationSql).toContain('idx_chat_attachments_message_id');
 		expect(migrationSql).toContain('ON DELETE CASCADE');
 		expect(migrationSql).not.toContain('api_key');
 		expect(migrationSql).not.toContain('authorization');

@@ -14,7 +14,7 @@ import {
   formatChatAttachmentSize,
   type ChatImageAttachmentDraft,
 } from './chat-attachment-draft';
-import type { AppendActionEventInput, ConversationMessage, ConversationSession, ConversationStore, MessageSearchResult, SessionSummary } from './conversation-store';
+import type { AppendActionEventInput, AppendMessageAttachmentInput, ConversationMessage, ConversationMessageAttachment, ConversationSession, ConversationStore, MessageSearchResult, SessionSummary } from './conversation-store';
 import {
   createAiChatPresenceFeedbackRouterState,
   routeAiChatPresenceFeedbackEvent,
@@ -37,6 +37,7 @@ interface PetChatMessage {
   createdAt: number;
   parentId?: string;
   errorKind?: AiChatErrorKind;
+  attachments?: ConversationMessageAttachment[];
 }
 
 interface PetChatSession {
@@ -295,6 +296,30 @@ function renderAttachmentDrafts(attachments: readonly ChatImageAttachmentDraft[]
   `.trim();
 }
 
+function renderMessageAttachments(attachments: readonly ConversationMessageAttachment[] | undefined): string {
+  if (!attachments || attachments.length === 0) {
+    return '';
+  }
+
+  return `
+    <div class="pet-chat-message__attachments" data-chat-message-attachments aria-label="图片附件">
+      ${attachments.map((attachment) => {
+        const imageSrc = attachment.dataUrl || attachment.storageRef;
+        const dimensions = attachment.width && attachment.height
+          ? ` · ${attachment.width}×${attachment.height}`
+          : '';
+
+        return `
+          <figure class="pet-chat-message-attachment" data-chat-message-attachment-id="${escapeHtml(attachment.id)}">
+            <img class="pet-chat-message-attachment__image" src="${escapeHtml(imageSrc)}" alt="${escapeHtml(attachment.displayName)}" draggable="false" />
+            <figcaption class="pet-chat-message-attachment__caption">${escapeHtml(attachment.displayName)} · ${escapeHtml(formatChatAttachmentSize(attachment.sizeBytes))}${dimensions}</figcaption>
+          </figure>
+        `.trim();
+      }).join('')}
+    </div>
+  `.trim();
+}
+
 function renderRoutingMenu({
   id,
   optionKind,
@@ -452,6 +477,7 @@ function renderMessage(message: PetChatMessage, companionIdentity: ResolvedPetCh
       ${renderMessageAvatar(message, companionIdentity)}
       <div class="pet-chat-message__stack">
         <div class="pet-chat-message__bubble">
+          ${renderMessageAttachments(message.attachments)}
           <div class="pet-chat-message__content">${renderMarkdownBlock(message.text)}</div>
         </div>
         <div class="pet-chat-message__actions" aria-label="${escapeHtml(getMessageActionLabel(message))}">
@@ -536,6 +562,7 @@ function hydrateConversationSession(session: ConversationSession): PetChatSessio
 			createdAt: fromPersistedDate(message.createdAt),
 			parentId: message.parentId,
 			errorKind: isAiChatErrorKind(message.metadata?.errorCode) ? message.metadata.errorCode : undefined,
+			attachments: message.attachments?.map((attachment) => ({ ...attachment })),
 		})),
 	};
 }
@@ -843,6 +870,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
         includeInAiHistory: message.includeInAiHistory,
         createdAt: toPersistedDate(message.createdAt),
         metadata: message.errorKind ? { errorCode: message.errorKind } : undefined,
+        attachments: message.attachments?.map(toAppendMessageAttachmentInput),
       });
     });
   }
@@ -853,6 +881,48 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
     session.messageCount = session.messages.length;
     session.previewText = session.messages[session.messages.length - 1]?.text;
     session.isHydrated = true;
+  }
+
+  function toAppendMessageAttachmentInput(attachment: ConversationMessageAttachment): AppendMessageAttachmentInput {
+    return {
+      id: attachment.id,
+      kind: attachment.kind,
+      mediaType: attachment.mediaType,
+      displayName: attachment.displayName,
+      sizeBytes: attachment.sizeBytes,
+      width: attachment.width,
+      height: attachment.height,
+      storageRef: attachment.storageRef,
+      dataUrl: attachment.dataUrl,
+      createdAt: attachment.createdAt,
+    };
+  }
+
+  function createMessageAttachmentsFromDrafts(
+    drafts: readonly ChatImageAttachmentDraft[],
+    sessionId: string,
+    messageId: string,
+    createdAt: number,
+  ): ConversationMessageAttachment[] | undefined {
+    if (drafts.length === 0) {
+      return undefined;
+    }
+
+    const createdAtText = toPersistedDate(createdAt);
+    return drafts.map((draft) => ({
+      id: draft.id,
+      sessionId,
+      messageId,
+      kind: 'image',
+      mediaType: draft.mediaType,
+      displayName: draft.name.trim() || '未命名图片',
+      sizeBytes: draft.sizeBytes,
+      width: draft.width,
+      height: draft.height,
+      storageRef: draft.dataUrl,
+      dataUrl: draft.dataUrl,
+      createdAt: createdAtText,
+    }));
   }
 
   function persistMessageContent(session: PetChatSession, message: PetChatMessage): void {
@@ -2428,6 +2498,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
         createdAt: Date.now(),
         parentId: message.parentId,
       };
+      editedMessage.attachments = createMessageAttachmentsFromDrafts(attachmentDrafts, session.id, editedMessage.id, editedMessage.createdAt);
       session.messages.push(editedMessage);
       markSessionMessageAppended(session);
       persistMessageAppended(session, editedMessage);
@@ -2449,6 +2520,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
       createdAt: Date.now(),
       parentId: getCurrentMessageId(session),
     };
+    message.attachments = createMessageAttachmentsFromDrafts(attachmentDrafts, session.id, message.id, message.createdAt);
     session.messages.push(message);
     markSessionMessageAppended(session);
     persistMessageAppended(session, message);
