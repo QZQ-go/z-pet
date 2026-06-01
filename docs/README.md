@@ -154,6 +154,10 @@ ai-gateway.planned.md
 - 为什么还需要后续彻底修复
 - 后续应从哪个架构或产品方向继续推进
 
+## 本机参考资料
+
+`local/reference/` 是本机外部项目参考资料目录，已被 `.gitignore` 忽略；其中的源码不属于当前 `z-pet` 包，不应被 `npm test`、`npm run build`、Vite、TypeScript 或文档检查默认扫描。需要参考时只读具体文件，不能把它当作 workspace / monorepo 成员。
+
 ## 使用建议
 
 - 先读对应目录索引，再读具体文档。

@@ -8,6 +8,7 @@ import { createDefaultPetAiPersona } from "../ai/pet-ai-persona";
 import { createMemoryConversationStore } from "./conversation-memory-store";
 import { createConversationStoreFromPetChatHistoryStore } from "./conversation-history-store-adapter";
 import type { ConversationStore } from "./conversation-store";
+import { createAiChatTraceStore } from "./pet-chat-observability";
 import { mountPetChatApp } from "./pet-chat-app";
 import { createMemoryPetChatHistoryStore } from "./pet-chat-history-store";
 
@@ -1444,6 +1445,11 @@ describe("pet-chat-app", () => {
 	it("emits thinking presence as soon as a user message enters the local reply lifecycle", async () => {
 		const root = document.createElement("div");
 		const onPresenceFeedback = vi.fn();
+		let traceEventId = 0;
+		const traceStore = createAiChatTraceStore({
+			createId: () => `trace-event-${++traceEventId}`,
+			now: () => new Date("2026-06-01T00:00:00.000Z"),
+		});
 		let releaseResponder: (() => void) | undefined;
 		const responderCanContinue = new Promise<void>((resolve) => {
 			releaseResponder = resolve;
@@ -1451,6 +1457,7 @@ describe("pet-chat-app", () => {
 
 		mountPetChatApp(root, {
 			onPresenceFeedback,
+			traceStore,
 			async *respond(input) {
 				await responderCanContinue;
 				yield {
@@ -1478,6 +1485,32 @@ describe("pet-chat-app", () => {
 			conversationId: "session-1",
 			messageId: "message-1",
 		});
+		expect(traceStore.listRecent()).toEqual([
+			expect.objectContaining({
+				traceId: "chat:session-1:message-1",
+				step: "chat-lifecycle",
+				conversationId: "session-1",
+				messageId: "message-1",
+				result: "ok",
+				payloadSummary: expect.objectContaining({
+					eventType: "chat-started",
+					providerId: "local",
+					modelId: "local",
+				}),
+			}),
+			expect.objectContaining({
+				traceId: "chat:session-1:message-1",
+				step: "presence-routed",
+				conversationId: "session-1",
+				messageId: "message-1",
+				result: "ok",
+				payloadSummary: expect.objectContaining({
+					eventType: "chat-started",
+					signalType: "presence-started",
+					slot: "thinking",
+				}),
+			}),
+		]);
 
 		releaseResponder?.();
 	});
