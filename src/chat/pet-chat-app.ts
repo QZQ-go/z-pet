@@ -2,10 +2,18 @@ import MarkdownIt from 'markdown-it';
 import type Token from 'markdown-it/lib/token.mjs';
 import type { AiChatErrorKind, AiChatEvent, AiPetActionSuggestedEvent, AiPetEmotionSuggestedEvent } from '../ai/ai-chat-events';
 import type { AiTextOnlyChatMessage } from '../ai/ai-gateway';
+import type { AiConnectionModel } from '../ai/ai-settings-store';
 import { resolveAiModelRoute } from '../ai/ai-model-routing';
 import { getAiProvider, type AiTextStreamProviderId } from '../ai/ai-provider-registry';
 import type { AiSettingsSnapshot, AiSettingsStore } from '../ai/ai-settings-store';
 import { createDefaultPetAiPersona } from '../ai/pet-ai-persona';
+import {
+  appendChatImageAttachmentDrafts,
+  CHAT_IMAGE_ATTACHMENT_ACCEPT,
+  CHAT_IMAGE_ATTACHMENT_MAX_COUNT,
+  formatChatAttachmentSize,
+  type ChatImageAttachmentDraft,
+} from './chat-attachment-draft';
 import type { AppendActionEventInput, ConversationMessage, ConversationSession, ConversationStore, MessageSearchResult, SessionSummary } from './conversation-store';
 import {
   createAiChatPresenceFeedbackRouterState,
@@ -94,6 +102,8 @@ export interface MountPetChatAppOptions {
 
 const SIMULATED_REPLY_DELAY_MS = 650;
 const SIMULATED_REPLY = '我听到啦。等接上模型后，我就能更认真地陪你聊天了。';
+
+const IMAGE_ATTACHMENT_UNSUPPORTED_MESSAGE = '当前模型还不能看图，图片会保留在草稿里；换成支持视觉的模型后再发送。';
 
 const ERROR_MESSAGES: Record<AiChatErrorKind, string> = {
   'missing-credential': '需要先补充本机 AI 连接设置，然后我就能继续陪你聊天。',
@@ -220,6 +230,69 @@ function getModelSwitchOptions(aiSettingsStore: AiSettingsStore, currentSettings
     ...recommendedByFormat,
     ...provider.recommendedModelIds,
   ]);
+}
+
+function getActiveConnectionModel(aiSettingsStore: AiSettingsStore | undefined, aiSettings: AiSettingsSnapshot | undefined): AiConnectionModel | undefined {
+  if (!aiSettingsStore || !aiSettings) {
+    return undefined;
+  }
+
+  const activeConfigurationId = aiSettingsStore.getActiveConfigurationId();
+  const configurations = aiSettingsStore.getConfigurations();
+  const activeConfiguration = activeConfigurationId
+    ? configurations.find((configuration) => configuration.id === activeConfigurationId)
+    : undefined;
+  const configuration = activeConfiguration
+    ?? configurations.find((candidate) => (
+      candidate.providerId === aiSettings.providerId
+      && candidate.modelId === aiSettings.modelId
+      && candidate.apiFormat === aiSettings.apiFormat
+    ));
+
+  return configuration?.models.find((model) => model.enabled && model.id === aiSettings.modelId);
+}
+
+function getRouteVisionCapabilityFromSettings(aiSettingsStore: AiSettingsStore | undefined, aiSettings: AiSettingsSnapshot | undefined): boolean {
+  if (!aiSettings) {
+    return false;
+  }
+
+  const activeModel = getActiveConnectionModel(aiSettingsStore, aiSettings);
+  return resolveAiModelRoute({
+    providerId: aiSettings.providerId,
+    modelId: aiSettings.modelId,
+    apiFormat: aiSettings.apiFormat,
+    model: activeModel,
+  }).vision;
+}
+
+function getAttachmentErrorMessage(errors: readonly { message: string }[]): string | undefined {
+  return errors[0]?.message;
+}
+
+function renderAttachmentDrafts(attachments: readonly ChatImageAttachmentDraft[]): string {
+  if (attachments.length === 0) {
+    return '';
+  }
+
+  return `
+    <div class="pet-chat-attachments" data-chat-attachment-drafts aria-label="待发送图片">
+      ${attachments.map((attachment) => `
+        <figure class="pet-chat-attachment-chip" data-chat-attachment-id="${escapeHtml(attachment.id)}">
+          <img class="pet-chat-attachment-chip__image" src="${escapeHtml(attachment.dataUrl)}" alt="" draggable="false" />
+          <figcaption class="pet-chat-attachment-chip__copy">
+            <span>${escapeHtml(attachment.name)}</span>
+            <small>${escapeHtml(formatChatAttachmentSize(attachment.sizeBytes))}${attachment.width && attachment.height ? ` · ${attachment.width}×${attachment.height}` : ''}</small>
+          </figcaption>
+          <button class="pet-ui-icon-button pet-chat-attachment-chip__remove" data-chat-remove-attachment data-chat-attachment-id="${escapeHtml(attachment.id)}" type="button" aria-label="移除 ${escapeHtml(attachment.name)}">
+            <svg viewBox="0 0 20 20" width="14" height="14" aria-hidden="true" focusable="false">
+              <path d="m6 6 8 8M14 6l-8 8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+            </svg>
+          </button>
+        </figure>
+      `).join('')}
+    </div>
+  `.trim();
 }
 
 function renderRoutingMenu({
@@ -637,6 +710,7 @@ function renderDeleteDialog(session: PetChatSession | undefined, activeSessionId
 export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptions = {}): void {
   let nextMessageId = 1;
   let nextSessionId = 1;
+  let nextAttachmentId = 1;
 	let thinkingSessionId: string | undefined;
 	let openMenuSessionId: string | undefined;
 	let openMenuPosition: PetChatContextMenuPosition | undefined;
@@ -645,6 +719,8 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 	let deleteSessionId: string | undefined;
 	let activeSessionId = '';
 	let draftText = '';
+  let attachmentDrafts: ChatImageAttachmentDraft[] = [];
+  let attachmentDraftNotice: string | undefined;
 	let editingMessageId: string | undefined;
 	let sessionSearchQuery = '';
 	let isSidebarCollapsed = false;
@@ -1030,6 +1106,13 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
     return id;
   }
 
+  function createAttachmentId(): string {
+    const id = createSequentialId('attachment', nextAttachmentId);
+
+    nextAttachmentId += 1;
+    return id;
+  }
+
   function getChildrenByParentId(messages: readonly PetChatMessage[]): Map<string, PetChatMessage[]> {
     const childrenByParentId = new Map<string, PetChatMessage[]>();
 
@@ -1230,6 +1313,22 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
     return getRouteCapabilityFromSettings(resolveCurrentAiSettings(aiSettingsStore), fallbackRouteCapability);
   }
 
+  function getActiveRouteVisionCapability(): boolean {
+    return getRouteVisionCapabilityFromSettings(aiSettingsStore, resolveCurrentAiSettings(aiSettingsStore));
+  }
+
+  function hasBlockingAttachmentCapabilityWarning(): boolean {
+    return attachmentDrafts.length > 0 && !getActiveRouteVisionCapability();
+  }
+
+  function canSubmitDraft(inputText: string): boolean {
+    return (
+      !thinkingSessionId
+      && (inputText.trim().length > 0 || attachmentDrafts.length > 0)
+      && !hasBlockingAttachmentCapabilityWarning()
+    );
+  }
+
   function getOrderedSessions(): PetChatSession[] {
     return [...sessions].sort((left, right) => right.updatedAt - left.updatedAt);
   }
@@ -1291,6 +1390,10 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
     const currentAiSettings = resolveCurrentAiSettings(aiSettingsStore);
     const routeCapability = getActiveRouteCapability();
 		const isThinking = thinkingSessionId === activeSession.id;
+    const supportsVision = getActiveRouteVisionCapability();
+    const attachmentNotice = attachmentDrafts.length > 0 && !supportsVision
+      ? IMAGE_ATTACHMENT_UNSUPPORTED_MESSAGE
+      : attachmentDraftNotice;
 		const renameSession = getSessionById(renameSessionId);
 		const deleteSession = getSessionById(deleteSessionId);
 		const openMenuSession = getSessionById(openMenuSessionId);
@@ -1392,10 +1495,14 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
           <form class="pet-chat-composer" data-chat-composer data-chat-composer-busy="${isThinking ? 'true' : 'false'}">
             <div class="pet-ui-composer-surface pet-chat-composer__surface" data-chat-composer-surface>
               <label class="pet-chat-composer__label" for="pet-chat-input">输入消息</label>
+              ${renderAttachmentDrafts(attachmentDrafts)}
+              ${attachmentNotice ? `<p class="pet-chat-composer__notice" data-chat-attachment-notice>${escapeHtml(attachmentNotice)}</p>` : ''}
               <textarea id="pet-chat-input" class="pet-ui-borderless-textarea pet-chat-input" data-chat-input rows="3" placeholder="可向当前桌宠说任何事。输入 @ 提及设置或状态">${escapeHtml(draftText)}</textarea>
+              <input class="pet-chat-composer__file-input" data-chat-attachment-input type="file" accept="${CHAT_IMAGE_ATTACHMENT_ACCEPT}" multiple tabindex="-1" aria-hidden="true" />
               <div class="pet-chat-composer__toolbar" data-chat-composer-toolbar>
                 <div class="pet-chat-composer__tools">
-                  <button class="pet-ui-icon-button pet-chat-composer__icon-button" data-chat-attach type="button" disabled aria-label="添加附件">+</button>
+                  <button class="pet-ui-icon-button pet-chat-composer__icon-button" data-chat-attach type="button" aria-label="添加图片附件" title="添加图片附件">+</button>
+                  ${attachmentDrafts.length > 0 ? `<span class="pet-chat-composer__attachment-count" data-chat-attachment-count>${attachmentDrafts.length} / ${CHAT_IMAGE_ATTACHMENT_MAX_COUNT}</span>` : ''}
                 </div>
                 <div class="pet-chat-composer__routing" aria-label="当前聊天链路">
                   <div class="pet-chat-composer__route-select">
@@ -1597,6 +1704,8 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 
 		if (wasActiveSession) {
 			draftText = '';
+      attachmentDrafts = [];
+      attachmentDraftNotice = undefined;
       resetRuntimeStatus();
 		}
 		closeConversationManagement();
@@ -1686,6 +1795,8 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
       sessions.push(session);
       activeSessionId = session.id;
 			draftText = '';
+      attachmentDrafts = [];
+      attachmentDraftNotice = undefined;
 			sessionSearchQuery = '';
 			isSessionSearchOpen = false;
 			openMenuSessionId = undefined;
@@ -1739,6 +1850,8 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 
 			activeSessionId = sessionId;
 			draftText = '';
+        attachmentDrafts = [];
+        attachmentDraftNotice = undefined;
 			openMenuSessionId = undefined;
 			openMenuPosition = undefined;
       resetRuntimeStatus();
@@ -2084,6 +2197,8 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 
     editingMessageId = message.id;
     draftText = message.text;
+    attachmentDrafts = [];
+    attachmentDraftNotice = undefined;
     render();
     const input = root.querySelector<HTMLTextAreaElement>('[data-chat-input]');
     input?.focus();
@@ -2285,9 +2400,14 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 
   function submitMessage(input: HTMLTextAreaElement): void {
     const text = input.value.trim();
-    if (!text || thinkingSessionId) {
+    if (!canSubmitDraft(input.value)) {
+      if (hasBlockingAttachmentCapabilityWarning()) {
+        attachmentDraftNotice = IMAGE_ATTACHMENT_UNSUPPORTED_MESSAGE;
+        render();
+      }
       return;
     }
+    const messageText = text || '请看看这张图片。';
 
     const session = getActiveSession();
     if (editingMessageId) {
@@ -2295,7 +2415,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
       const message = session.messages[messageIndex];
       if (!message || message.role !== 'user') {
         editingMessageId = undefined;
-        draftText = text;
+        draftText = messageText;
         render();
         return;
       }
@@ -2303,7 +2423,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
       const editedMessage: PetChatMessage = {
         id: createMessageId(),
         role: 'user',
-        text,
+        text: messageText,
         includeInAiHistory: true,
         createdAt: Date.now(),
         parentId: message.parentId,
@@ -2313,6 +2433,8 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
       persistMessageAppended(session, editedMessage);
       editingMessageId = undefined;
       draftText = '';
+      attachmentDrafts = [];
+      attachmentDraftNotice = undefined;
       input.value = '';
       root.querySelector<HTMLButtonElement>('[data-chat-send]')?.setAttribute('disabled', '');
       startReplyForSession(session);
@@ -2322,7 +2444,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
     const message: PetChatMessage = {
       id: createMessageId(),
       role: 'user',
-      text,
+      text: messageText,
       includeInAiHistory: true,
       createdAt: Date.now(),
       parentId: getCurrentMessageId(session),
@@ -2331,6 +2453,8 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
     markSessionMessageAppended(session);
     persistMessageAppended(session, message);
     draftText = '';
+    attachmentDrafts = [];
+    attachmentDraftNotice = undefined;
     input.value = '';
     root.querySelector<HTMLButtonElement>('[data-chat-send]')?.setAttribute('disabled', '');
     startReplyForSession(session);
@@ -2340,6 +2464,8 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
     const form = root.querySelector<HTMLFormElement>('[data-chat-composer]');
     const input = root.querySelector<HTMLTextAreaElement>('[data-chat-input]');
     const send = root.querySelector<HTMLButtonElement>('[data-chat-send]');
+    const attach = root.querySelector<HTMLButtonElement>('[data-chat-attach]');
+    const attachmentInput = root.querySelector<HTMLInputElement>('[data-chat-attachment-input]');
 
     if (!form || !input || !send) {
       return;
@@ -2366,9 +2492,48 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 
     function syncSendState(): void {
       draftText = composerInput.value;
-      composerSend.disabled = composerInput.value.trim().length === 0 || Boolean(thinkingSessionId);
+      composerSend.disabled = !canSubmitDraft(composerInput.value);
     }
 
+    attach?.addEventListener('click', () => {
+      if (thinkingSessionId) {
+        return;
+      }
+
+      attachmentInput?.click();
+    });
+    attachmentInput?.addEventListener('change', () => {
+      const files = Array.from(attachmentInput.files ?? []);
+      attachmentInput.value = '';
+      if (files.length === 0) {
+        return;
+      }
+
+      draftText = composerInput.value;
+      attachmentDraftNotice = undefined;
+      void appendChatImageAttachmentDrafts({
+        existingAttachments: attachmentDrafts,
+        files,
+        createId: createAttachmentId,
+      }).then((result) => {
+        attachmentDrafts = [...attachmentDrafts, ...result.attachments];
+        attachmentDraftNotice = getAttachmentErrorMessage(result.errors);
+        render();
+      });
+    });
+    root.querySelectorAll<HTMLButtonElement>('[data-chat-remove-attachment]').forEach((button) => {
+      button.addEventListener('click', () => {
+        const attachmentId = button.dataset.chatAttachmentId;
+        if (!attachmentId || thinkingSessionId) {
+          return;
+        }
+
+        draftText = composerInput.value;
+        attachmentDrafts = attachmentDrafts.filter((attachment) => attachment.id !== attachmentId);
+        attachmentDraftNotice = undefined;
+        render();
+      });
+    });
     input.addEventListener('input', syncSendState);
     input.addEventListener('keydown', (event) => {
       if (event.key !== 'Enter' || event.shiftKey || isComposingInputText(event)) {

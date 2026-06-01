@@ -20,6 +20,57 @@ async function* streamEvents(
 	}
 }
 
+class MockFileReader {
+	result: string | ArrayBuffer | null = null;
+	error: DOMException | null = null;
+	private listeners = new Map<string, Array<() => void>>();
+
+	addEventListener(type: string, listener: () => void): void {
+		this.listeners.set(type, [...(this.listeners.get(type) ?? []), listener]);
+	}
+
+	readAsDataURL(file: File): void {
+		this.result = `data:${file.type};base64,${btoa(file.name)}`;
+		this.listeners.get("load")?.forEach((listener) => listener());
+	}
+}
+
+class MockImage {
+	naturalWidth = 640;
+	naturalHeight = 480;
+	width = 640;
+	height = 480;
+	private listeners = new Map<string, Array<() => void>>();
+
+	addEventListener(type: string, listener: () => void): void {
+		this.listeners.set(type, [...(this.listeners.get(type) ?? []), listener]);
+	}
+
+	set src(_value: string) {
+		this.listeners.get("load")?.forEach((listener) => listener());
+	}
+}
+
+function setInputFiles(input: HTMLInputElement, files: readonly File[]): void {
+	Object.defineProperty(input, "files", {
+		value: files,
+		configurable: true,
+	});
+}
+
+async function selectChatAttachment(root: HTMLElement, files: readonly File[]): Promise<void> {
+	const input = root.querySelector<HTMLInputElement>("[data-chat-attachment-input]");
+	if (!input) {
+		throw new Error("Expected chat attachment input to mount");
+	}
+
+	setInputFiles(input, files);
+	input.dispatchEvent(new Event("change", { bubbles: true }));
+	await vi.waitFor(() => {
+		expect(root.querySelector("[data-chat-attachment-drafts], [data-chat-attachment-notice]")).not.toBeNull();
+	});
+}
+
 function openSessionContextMenu(root: HTMLElement, sessionId: string, init: MouseEventInit = {}): MouseEvent {
 	const row = root.querySelector<HTMLButtonElement>(
 		`[data-chat-session-row][data-chat-session-id="${sessionId}"]`,
@@ -61,6 +112,8 @@ function createSingleConversationHistoryStore() {
 describe("pet-chat-app", () => {
 	beforeEach(() => {
 		vi.useFakeTimers();
+		vi.stubGlobal("FileReader", MockFileReader);
+		vi.stubGlobal("Image", MockImage);
 	});
 
 	afterEach(() => {
@@ -1295,7 +1348,7 @@ describe("pet-chat-app", () => {
 		);
 		expect(root.querySelector(".pet-chat-composer__mode-mark")).toBeNull();
 		expect(root.querySelector("[data-chat-attach]")?.getAttribute("aria-label")).toBe(
-			"添加附件",
+			"添加图片附件",
 		);
 		expect(input.value).toBe("");
 		expect(send.disabled).toBe(true);
@@ -1321,6 +1374,109 @@ describe("pet-chat-app", () => {
 		input.value = "今天一起工作吗？";
 		input.dispatchEvent(new Event("input", { bubbles: true }));
 		expect(send.disabled).toBe(false);
+	});
+
+	it("selects image attachments, renders previews, and removes a draft", async () => {
+		const root = document.createElement("div");
+		const aiSettingsStore = createMemoryAiSettingsStore({
+			activeConfigurationId: "vision-openai",
+			configurations: [
+				{
+					id: "vision-openai",
+					providerId: "openai",
+					modelId: "gpt-4o-mini",
+					models: [
+						{
+							id: "gpt-4o-mini",
+							enabled: true,
+							source: "manual",
+							supportsVision: true,
+						},
+					],
+				},
+			],
+		});
+		mountPetChatApp(root, {
+			aiSettingsStore,
+			createResponder: async () => () => streamEvents([]),
+		});
+
+		await selectChatAttachment(root, [
+			new File(["first"], "first.png", { type: "image/png" }),
+			new File(["second"], "second.webp", { type: "image/webp" }),
+		]);
+
+		expect(root.querySelectorAll("[data-chat-attachment-id]")).toHaveLength(4);
+		expect(root.querySelector("[data-chat-attachment-drafts]")?.textContent).toContain("first.png");
+		expect(root.querySelector("[data-chat-attachment-drafts]")?.textContent).toContain("second.webp");
+		expect(root.querySelector<HTMLButtonElement>("[data-chat-send]")?.disabled).toBe(false);
+
+		root.querySelector<HTMLButtonElement>("[data-chat-remove-attachment]")?.click();
+
+		expect(root.querySelector("[data-chat-attachment-drafts]")?.textContent).not.toContain("first.png");
+		expect(root.querySelector("[data-chat-attachment-drafts]")?.textContent).toContain("second.webp");
+	});
+
+	it("keeps image draft recoverable when the active model lacks vision support", async () => {
+		const root = document.createElement("div");
+		const aiSettingsStore = createMemoryAiSettingsStore({
+			activeConfigurationId: "text-openai",
+			configurations: [
+				{
+					id: "text-openai",
+					providerId: "openai",
+					modelId: "gpt-4o-mini",
+					models: [
+						{
+							id: "gpt-4o-mini",
+							enabled: true,
+							source: "manual",
+							supportsVision: false,
+						},
+					],
+				},
+			],
+		});
+		const respond = vi.fn(() => streamEvents([]));
+		mountPetChatApp(root, {
+			aiSettingsStore,
+			respond,
+		});
+
+		await selectChatAttachment(root, [
+			new File(["first"], "first.png", { type: "image/png" }),
+		]);
+		const input = root.querySelector<HTMLTextAreaElement>("[data-chat-input]");
+		const send = root.querySelector<HTMLButtonElement>("[data-chat-send]");
+
+		if (!input || !send) {
+			throw new Error("Expected chat composer controls to mount");
+		}
+
+		input.value = "这张图能看吗";
+		input.dispatchEvent(new Event("input", { bubbles: true }));
+
+		expect(send.disabled).toBe(true);
+		expect(root.querySelector("[data-chat-attachment-notice]")?.textContent).toContain("当前模型还不能看图");
+		send.click();
+
+		expect(respond).not.toHaveBeenCalled();
+		expect(root.querySelector("[data-chat-attachment-drafts]")?.textContent).toContain("first.png");
+		expect(root.querySelector<HTMLTextAreaElement>("[data-chat-input]")?.value).toBe("这张图能看吗");
+		expect(root.querySelectorAll("[data-chat-message]")).toHaveLength(0);
+	});
+
+	it("shows recoverable validation feedback for unsupported image attachments", async () => {
+		const root = document.createElement("div");
+		mountPetChatApp(root);
+
+		await selectChatAttachment(root, [
+			new File(["not-image"], "motion.gif", { type: "image/gif" }),
+		]);
+
+		expect(root.querySelector("[data-chat-attachment-notice]")?.textContent).toContain("只支持 PNG、JPEG 或 WebP 图片");
+		expect(root.querySelector("[data-chat-attachment-drafts]")).toBeNull();
+		expect(root.querySelector<HTMLButtonElement>("[data-chat-send]")?.disabled).toBe(true);
 	});
 
 	it("adds a user message, typing state, and simulated pet reply", async () => {

@@ -152,7 +152,7 @@ chat/attachments/<session-id>/<attachment-id>.<ext>
 
 ## 波次 1：Composer 图片附件 Draft
 
-状态：planned。
+状态：done（2026-06-01）。
 
 目标：
 
@@ -178,12 +178,18 @@ chat/attachments/<session-id>/<attachment-id>.<ext>
 
 验收：
 
-- [ ] 可以选择 1-4 张 PNG / JPEG / WebP 并看到预览。
-- [ ] 可以移除单张附件，draft 与 UI 同步。
-- [ ] 超类型、超数量、超大小会给出可恢复提示。
-- [ ] 当前模型不支持 vision 时不能发送图片，但不会丢失输入草稿。
-- [ ] Enter / submit / click send 行为不破坏现有纯文本聊天。
-- [ ] 单测覆盖 draft 验证和发送按钮启用规则。
+- [x] 可以选择 1-4 张 PNG / JPEG / WebP 并看到预览。
+- [x] 可以移除单张附件，draft 与 UI 同步。
+- [x] 超类型、超数量、超大小会给出可恢复提示。
+- [x] 当前模型不支持 vision 时不能发送图片，但不会丢失输入草稿。
+- [x] Enter / submit / click send 行为不破坏现有纯文本聊天。
+- [x] 单测覆盖 draft 验证和发送按钮启用规则。
+
+完成说明：
+
+- 已新增聊天专用图片附件 draft helper；第一波仅维护 composer draft，不写入 SQLite，不写入桌宠素材 asset store，不进入 AI Gateway payload。
+- route / model vision gate 已接入模型 metadata 的 `supportsVision`，默认保守关闭；OpenAI-compatible 不因协议兼容自动放开图片。
+- 纯图片发送在第一波仍落为默认文本提示；真实图片随消息发送、历史渲染与 provider transform 留给波次 2-4。
 
 建议验证：
 
@@ -364,4 +370,3 @@ npm run build
 - **附件清理**：SQLite metadata 与 app data 文件清理要一致；失败时需要可诊断但不阻断用户。
 - **隐私边界**：聊天附件不随套组导出，不进入 provider 之外的日志、诊断或 action events。
 - **后续文档附件**：文档附件应另开“文本抽取 / RAG / 引用”路线，而不是追加到图片 MVP 里膨胀。
-

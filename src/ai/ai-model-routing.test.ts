@@ -108,4 +108,21 @@ describe("AI model routing", () => {
       expect(provider.phaseOne.toolCalls).toBe(route.toolCalls)
     }
   })
+
+  test("enables vision only from explicit model metadata", () => {
+    expect(resolveAiModelRoute({
+      providerId: "openai-compatible",
+      modelId: "local-vision",
+      model: { supportsVision: true },
+    })).toMatchObject({
+      providerId: "openai-compatible",
+      vision: true,
+    })
+    expect(resolveAiModelRoute("openai-compatible", "local-vision")).toMatchObject({
+      vision: false,
+    })
+    expect(resolveAiModelRoute("gemini", "gemini-2.5-flash", "ai-sdk-adapter-fallback")).toMatchObject({
+      vision: false,
+    })
+  })
 })
