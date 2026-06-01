@@ -160,6 +160,16 @@ describe("pet chat observability", () => {
           },
         },
       },
+      aiFailureDiagnostics: [
+        {
+          errorKind: "missing-credential",
+          providerId: "openai-compatible",
+          modelId: "gpt-5.5",
+          apiFormat: "openai-chat-completions",
+          count: 2,
+          latestCreatedAt: "2026-06-01T00:00:00.000Z",
+        },
+      ],
     });
     const parsed = JSON.parse(diagnostic);
 
@@ -171,5 +181,11 @@ describe("pet chat observability", () => {
     );
     expect(parsed.trace.missingSourceWindows).toContain("main");
     expect(parsed.trace.missingSteps).toContain("runtime-command");
+    expect(parsed.chatFailures.summaries[0]).toMatchObject({
+      errorKind: "missing-credential",
+      providerId: "openai-compatible",
+      modelId: "gpt-5.5",
+      apiFormat: "openai-chat-completions",
+    });
   });
 });

@@ -238,6 +238,24 @@ export async function* streamAiTextChat(
   input: StreamAiTextChatInput,
   runTextStream: AiTextStreamRunner,
 ): AsyncGenerator<AiChatEvent> {
+  const route = resolveAiModelRoute({
+    providerId: input.providerId,
+    modelId: input.modelId,
+    apiFormat: input.apiFormat,
+    model: input.model,
+  })
+
+  function createFailedEvent(error: AiChatErrorKind): AiChatEvent {
+    return createChatFailedEvent({
+      conversationId: input.conversationId,
+      messageId: input.messageId,
+      error,
+      providerId: route.providerId,
+      modelId: route.modelId,
+      apiFormat: route.apiFormat,
+    })
+  }
+
   yield createChatStartedEvent({
     conversationId: input.conversationId,
     messageId: input.messageId,
@@ -247,18 +265,10 @@ export async function* streamAiTextChat(
   })
 
   const isNativeOpenAiCompatibleCredentialBoundary =
-    runTextStream.usesNativeCredentialBoundary && resolveAiModelRoute({
-      providerId: input.providerId,
-      modelId: input.modelId,
-      apiFormat: input.apiFormat,
-      model: input.model,
-    }).usesNativeCredentialBoundary
+    runTextStream.usesNativeCredentialBoundary && route.usesNativeCredentialBoundary
 
   if (input.credential.status === "missing" && !isNativeOpenAiCompatibleCredentialBoundary) {
-    yield createChatFailedEvent({
-      conversationId: input.conversationId,
-      error: input.credential.error,
-    })
+    yield createFailedEvent(input.credential.error)
     return
   }
 
@@ -316,10 +326,7 @@ export async function* streamAiTextChat(
     }
 
     if (!hasTextDelta && !hasPetActionSuggestion) {
-      yield createChatFailedEvent({
-        conversationId: input.conversationId,
-        error: "unknown",
-      })
+      yield createFailedEvent("unknown")
       return
     }
 
@@ -346,10 +353,7 @@ export async function* streamAiTextChat(
     }
 
   } catch (error) {
-    yield createChatFailedEvent({
-      conversationId: input.conversationId,
-      error: mapProviderErrorToChatError(error),
-    })
+    yield createFailedEvent(mapProviderErrorToChatError(error))
     return
   }
 

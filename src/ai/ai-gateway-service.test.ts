@@ -217,8 +217,12 @@ describe("AI Gateway service", () => {
       {
         type: "chat-failed",
         conversationId: "conversation-1",
+        messageId: "message-1",
         error: "missing-credential",
         recoverable: true,
+        providerId: "anthropic",
+        modelId: "claude-sonnet-4-5",
+        apiFormat: "anthropic-messages",
       },
     ])
   })

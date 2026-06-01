@@ -336,7 +336,7 @@ npm run build
 
 ## 波次 5：多窗口 transport hardening 与端到端验证
 
-状态：partial（2026-06-01；transport envelope / ack / dedupe / trace 已收口，真实 Tauri 多窗口 e2e/smoke test 待补）。
+状态：partial（2026-06-01；transport envelope / ack / dedupe / trace 已收口，真实 Tauri 多窗口 e2e/smoke test 待补；dev/prod label / capability 差异已按代码事实记录）。
 
 目标：
 
@@ -362,7 +362,7 @@ npm run build
 
 - [ ] 至少一个端到端验证证明 chat window 发出的 thinking presence 能被 main window 收到并触发 runtime command。
 - [x] transport ack 超时、重复事件、listener 未挂载都有可诊断结果。
-- [ ] dev server 与 production build 的窗口 label / capability 行为一致或有明确差异记录。
+- [x] dev server 与 production build 的窗口 label / capability 行为一致或有明确差异记录。
 
 落地记录：
 
@@ -371,6 +371,7 @@ npm run build
 - main window listener 会对 envelope 回 ack，并对重复 `transportId` 做 dedupe；重复事件写入 `event-listen ignored` trace，但不会再次 dispatch runtime command。
 - malformed / legacy payload 仍会传给 runtime adapter 拒绝，避免 transport hardening 打断既有诊断路径。
 - 当前仍使用 Tauri broadcast `emit` 加 envelope target 校验；是否切到 `emitTo("main", ...)` 需要配合 capability 与实机 smoke test 单独验证。
+- 代码事实显示 dev 与 production build 共用 `src-tauri/tauri.conf.json`、`src-tauri/capabilities/default.json` 与同一套窗口 label 假设；差异主要是前端来源（dev: `http://localhost:1420`，production: `../dist`）。当前仍依赖 Tauri 默认主窗口 label `main`，并由 capability 同时允许 `main` / `pet-chat` 使用 event emit / listen，因此需要实机 smoke 证明两个形态下 ack 行为一致。
 
 建议验证：
 
@@ -379,9 +380,18 @@ npx vitest run src/chat/pet-chat-action-events.test.ts src/pet-app/chat-action-b
 npm run build
 ```
 
-如果后续引入 Tauri e2e/smoke test，应把对应命令补入本文。
+手动 smoke 建议：
+
+```bash
+npm run tauri dev
+npm run tauri:build
+```
+
+分别在 dev 与 production app 中打开聊天窗口，发送一条会触发 thinking presence 的消息，然后在 AI 设置页复制“聊天动作诊断”。诊断中至少应看到同一轮 `traceId` 的 `chat event-emit ok`、`main event-listen ok`、`adapter-dispatch ok`、`runtime-command ok` 和 `render-snapshot ok`。如果后续引入自动化 Tauri e2e/smoke test，应把对应命令补入本文。
 
 ## 波次 6：AI chat failure diagnostic 对齐
+
+状态：done（2026-06-01；chat-failed metadata、失败历史聚合与诊断导出分组已完成最小对齐；native runner 更丰富 diagnostic summary 留作后续增强）。
 
 目标：
 
@@ -404,14 +414,22 @@ npm run build
 
 验收：
 
-- 连接失败能回答 provider/model/apiFormat/errorKind。
-- thinking 动作失败能回答 presence/transport/runtime/render 哪一跳失败。
-- 两类诊断都遵守同一套 redaction 规则。
+- [x] 连接失败能回答 provider/model/apiFormat/errorKind。
+- [x] thinking 动作失败能回答 presence/transport/runtime/render 哪一跳失败。
+- [x] 两类诊断都遵守同一套 redaction 规则。
+
+落地记录：
+
+- `src/ai/ai-chat-events.ts` 的 `chat-failed` event 增加可选 `messageId`、`providerId`、`modelId`、`apiFormat` 低敏诊断字段；旧 responder 仍可发送最小失败事件。
+- `src/ai/ai-gateway.ts` 生成失败事件时会写入 route 后的 provider/model/apiFormat 与 messageId，不保存 API key、Authorization、provider raw body 或完整请求 payload。
+- `src/chat/pet-chat-app.ts` 持久化 assistant failure message 时写入 `{ errorCode, providerId, modelId, apiFormat }` metadata；`includeInAiHistory: false` 仍保持，失败提示不会进入下一轮模型上下文。
+- `src/chat/pet-chat-observability.ts` 的诊断导出新增 `chatFailures` 分组；动作链路 trace 仍保留在 `trace` 分组，两类诊断共享 redaction。
+- `src/console/ai-chat-action-diagnostic.ts` 可接收最近 AI failure summaries 并以 `errorKind/providerId/modelId/apiFormat/count/latestCreatedAt` 输出到脱敏诊断 JSON。
 
 完成后回填：
 
-- 更新 `docs/issue/2026-05-16-ai-chat-diagnostic-history-gap.md` 与 `docs/issue/2026-06-01-ai-chat-thinking-feedback-observability-gap.md` 的阶段状态。
-- 同步 `docs/architecture/ai/ai-chat-runtime-events.done.md` 中的诊断边界。
+- [x] 更新 `docs/issue/2026-05-16-ai-chat-diagnostic-history-gap.md` 与 `docs/issue/2026-06-01-ai-chat-thinking-feedback-observability-gap.md` 的阶段状态。
+- [x] 同步 `docs/architecture/ai/ai-chat-runtime-events.done.md` 中的诊断边界。
 
 ## 风险与注意事项
 
@@ -422,8 +440,6 @@ npm run build
 - **runtime result 影响现有测试。** 改 `dispatch()` 返回值时应保持调用方兼容，避免大面积同步改造。
 - **测试绿不等于实机可达。** 多窗口 transport 最终仍需要真实窗口级验证，不能只停留在 wrapper 单测。
 
-## 当前推荐推进顺序
+## 当前收尾状态
 
-优先做 Wave 1 和 Wave 2。它们能最快减少“完全无痕失败”，且改动面主要集中在 chat / bridge。Wave 3 开始涉及 runtime contract，适合在前两波 trace 形态稳定后推进。
-
-Wave 4 的复制诊断入口可以在 Wave 1-3 任意一波之后切入；如果用户继续遇到实机问题，应提前做一个最小复制入口，哪怕内容只包含已有 trace。
+Wave 1-4 与 Wave 6 已完成；Wave 5 的 transport hardening 已完成代码层收口，但仍缺真实 Tauri 多窗口 smoke / e2e 证明。下一步不建议继续扩展 observability 面，而应优先完成 dev / production 两种形态的实机 smoke，并在稳定后把本文从 Active 移入 Done。

@@ -1,12 +1,12 @@
 import MarkdownIt from 'markdown-it';
 import type Token from 'markdown-it/lib/token.mjs';
-import type { AiChatErrorKind, AiChatEvent, AiPetActionSuggestedEvent, AiPetEmotionSuggestedEvent } from '../ai/ai-chat-events';
+import type { AiChatErrorKind, AiChatEvent, AiChatFailedEvent, AiPetActionSuggestedEvent, AiPetEmotionSuggestedEvent } from '../ai/ai-chat-events';
 import type { AiTextOnlyChatMessage } from '../ai/ai-gateway';
 import { resolveAiModelRoute } from '../ai/ai-model-routing';
 import { getAiProvider, type AiTextStreamProviderId } from '../ai/ai-provider-registry';
 import type { AiSettingsSnapshot, AiSettingsStore } from '../ai/ai-settings-store';
 import { createDefaultPetAiPersona } from '../ai/pet-ai-persona';
-import type { AppendActionEventInput, ConversationMessage, ConversationSession, ConversationStore, MessageSearchResult, SessionSummary } from './conversation-store';
+import type { AppendActionEventInput, ConversationMessage, ConversationMessageMetadata, ConversationSession, ConversationStore, MessageSearchResult, SessionSummary } from './conversation-store';
 import {
   createAiChatPresenceFeedbackRouterState,
   routeAiChatPresenceFeedbackEvent,
@@ -29,6 +29,7 @@ interface PetChatMessage {
   createdAt: number;
   parentId?: string;
   errorKind?: AiChatErrorKind;
+  metadata?: ConversationMessageMetadata;
 }
 
 interface PetChatSession {
@@ -463,6 +464,7 @@ function hydrateConversationSession(session: ConversationSession): PetChatSessio
 			createdAt: fromPersistedDate(message.createdAt),
 			parentId: message.parentId,
 			errorKind: isAiChatErrorKind(message.metadata?.errorCode) ? message.metadata.errorCode : undefined,
+			metadata: message.metadata,
 		})),
 	};
 }
@@ -488,6 +490,20 @@ function hydrateConversationSessionSummary(summary: SessionSummary): PetChatSess
 
 function toConversationRole(message: PetChatMessage): ConversationMessage['role'] {
 	return message.role === 'user' ? 'user' : 'assistant';
+}
+
+function createMessagePersistenceMetadata(
+	message: PetChatMessage,
+): ConversationMessageMetadata | undefined {
+	const metadata: ConversationMessageMetadata = {
+		...message.metadata,
+	};
+
+	if (message.errorKind) {
+		metadata.errorCode = message.errorKind;
+	}
+
+	return Object.keys(metadata).length > 0 ? metadata : undefined;
 }
 
 function getSessionTitle(session: PetChatSession, activeSessionId: string): string {
@@ -766,7 +782,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
         content: message.text,
         includeInAiHistory: message.includeInAiHistory,
         createdAt: toPersistedDate(message.createdAt),
-        metadata: message.errorKind ? { errorCode: message.errorKind } : undefined,
+        metadata: createMessagePersistenceMetadata(message),
       });
     });
   }
@@ -791,7 +807,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
       messageId: message.id,
       content: message.text,
       updatedAt: toPersistedDate(session.updatedAt),
-      metadata: message.errorKind ? { errorCode: message.errorKind } : undefined,
+      metadata: createMessagePersistenceMetadata(message),
     }).then(() => undefined));
   }
 
@@ -904,6 +920,9 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
         eventType: event.type,
         errorKind: event.error,
         recoverable: event.recoverable,
+        providerId: event.providerId ?? null,
+        modelId: event.modelId ?? null,
+        apiFormat: event.apiFormat ?? null,
       };
     }
 
@@ -1934,9 +1953,29 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
     return message;
   }
 
-  function pushAssistantErrorMessage(session: PetChatSession, errorKind: AiChatErrorKind): PetChatMessage {
+  function createAiFailureMessageMetadata(event: AiChatFailedEvent): ConversationMessageMetadata {
+    const metadata: ConversationMessageMetadata = {
+      errorCode: event.error,
+    };
+
+    if (event.providerId) {
+      metadata.providerId = event.providerId;
+    }
+    if (event.modelId) {
+      metadata.modelId = event.modelId;
+    }
+    if (event.apiFormat) {
+      metadata.apiFormat = event.apiFormat;
+    }
+
+    return metadata;
+  }
+
+  function pushAssistantErrorMessage(session: PetChatSession, event: AiChatFailedEvent): PetChatMessage {
+    const errorKind = event.error;
     const message = pushAssistantMessage(session, ERROR_MESSAGES[errorKind], false);
     message.errorKind = errorKind;
+    message.metadata = createAiFailureMessageMetadata(event);
     return message;
   }
 
@@ -2219,7 +2258,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
             label: '连接需要处理',
             detail: ERROR_MESSAGES[event.error],
           };
-          const errorMessage = pushAssistantErrorMessage(session, event.error);
+          const errorMessage = pushAssistantErrorMessage(session, event);
           persistMessageAppended(session, errorMessage);
           render();
           return;
@@ -2262,6 +2301,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
       const failedEvent: AiChatEvent = {
         type: 'chat-failed',
         conversationId: session.id,
+        messageId: getCurrentMessageId(session),
         error: 'provider-unavailable',
         recoverable: true,
       };
@@ -2272,7 +2312,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
         label: '连接需要处理',
         detail: ERROR_MESSAGES['provider-unavailable'],
       };
-      const errorMessage = pushAssistantErrorMessage(session, 'provider-unavailable');
+      const errorMessage = pushAssistantErrorMessage(session, failedEvent);
       persistMessageAppended(session, errorMessage);
     }
 

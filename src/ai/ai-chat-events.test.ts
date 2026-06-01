@@ -57,13 +57,21 @@ describe("AI chat events", () => {
     expect(
       createChatFailedEvent({
         conversationId: "conversation-1",
+        messageId: "message-1",
         error: "missing-credential",
+        providerId: "openai-compatible",
+        modelId: "gpt-5.5",
+        apiFormat: "openai-chat-completions",
       }),
     ).toEqual({
       type: "chat-failed",
       conversationId: "conversation-1",
+      messageId: "message-1",
       error: "missing-credential",
       recoverable: true,
+      providerId: "openai-compatible",
+      modelId: "gpt-5.5",
+      apiFormat: "openai-chat-completions",
     })
 
     expect(

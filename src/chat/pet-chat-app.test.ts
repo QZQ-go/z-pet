@@ -2183,6 +2183,56 @@ describe("pet-chat-app", () => {
 		expect(root.querySelector("[data-chat-status]")).toBeNull();
 	});
 
+	it("persists AI chat failure diagnostics as low-sensitivity metadata", async () => {
+		const root = document.createElement("div");
+		const conversationStore = createMemoryConversationStore();
+
+		mountPetChatApp(root, {
+			conversationStore,
+			respond() {
+				return streamEvents([
+					{
+						type: "chat-failed",
+						conversationId: "session-1",
+						messageId: "message-1",
+						error: "missing-credential",
+						recoverable: true,
+						providerId: "openai-compatible",
+						modelId: "gpt-5.5",
+						apiFormat: "openai-chat-completions",
+					},
+				]);
+			},
+		});
+
+		const input = root.querySelector<HTMLTextAreaElement>("[data-chat-input]");
+		const send = root.querySelector<HTMLButtonElement>("[data-chat-send]");
+
+		if (!input || !send) {
+			throw new Error("Expected chat composer controls to mount");
+		}
+
+		input.value = "在吗？";
+		input.dispatchEvent(new Event("input", { bubbles: true }));
+		send.click();
+
+		await vi.waitFor(async () => {
+			expect(await conversationStore.getAiFailureDiagnostics()).toEqual([
+				{
+					errorCode: "missing-credential",
+					providerId: "openai-compatible",
+					modelId: "gpt-5.5",
+					apiFormat: "openai-chat-completions",
+					count: 1,
+					latestCreatedAt: expect.any(String),
+				},
+			]);
+		});
+		expect(JSON.stringify(await conversationStore.getAiFailureDiagnostics())).not.toContain(
+			"需要先补充",
+		);
+	});
+
 	it("keeps recoverable AI failure copy out of the next model request", async () => {
 		const root = document.createElement("div");
 		const submittedMessages: unknown[] = [];

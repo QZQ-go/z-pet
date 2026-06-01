@@ -56,8 +56,12 @@ export type AiChatCompletedEvent = {
 export type AiChatFailedEvent = {
   type: "chat-failed"
   conversationId: string
+  messageId?: string
   error: AiChatErrorKind
   recoverable: boolean
+  providerId?: string
+  modelId?: string
+  apiFormat?: string
 }
 
 export type AiPetEmotionSuggestedEvent = {
@@ -122,12 +126,27 @@ export function createChatCompletedEvent(input: CreateChatCompletedInput): AiCha
 }
 
 export function createChatFailedEvent(input: CreateChatFailedInput): AiChatFailedEvent {
-  return {
+  const event: AiChatFailedEvent = {
     type: "chat-failed",
     conversationId: input.conversationId,
     error: input.error,
     recoverable: input.recoverable ?? DEFAULT_RECOVERABLE_ERRORS.has(input.error),
   }
+
+  if (input.messageId !== undefined) {
+    event.messageId = input.messageId
+  }
+  if (input.providerId !== undefined) {
+    event.providerId = input.providerId
+  }
+  if (input.modelId !== undefined) {
+    event.modelId = input.modelId
+  }
+  if (input.apiFormat !== undefined) {
+    event.apiFormat = input.apiFormat
+  }
+
+  return event
 }
 
 export function createPetEmotionSuggestedEvent(

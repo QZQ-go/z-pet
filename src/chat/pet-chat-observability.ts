@@ -272,6 +272,7 @@ export type AiChatDiagnosticJsonValue =
 export interface CreateRedactedAiChatDiagnosticCopyInput {
   appSurface: string;
   traceEvents: readonly AiChatTraceEvent[];
+  aiFailureDiagnostics?: readonly AiChatDiagnosticJsonValue[];
   runtimeProjection?: AiChatDiagnosticJsonValue;
   runtimeSnapshot?: AiChatDiagnosticJsonValue;
   appMode?: string;
@@ -327,6 +328,7 @@ function getMissingTraceValues<T extends string>(
 export function createRedactedAiChatDiagnosticCopy({
   appSurface,
   traceEvents,
+  aiFailureDiagnostics = [],
   runtimeProjection,
   runtimeSnapshot,
   appMode,
@@ -392,6 +394,9 @@ export function createRedactedAiChatDiagnosticCopy({
         missingSteps,
         latestRenderSnapshotTrace: exportedLatestRenderSnapshotTrace,
         events: exportedTraceEvents,
+      },
+      chatFailures: {
+        summaries: [...aiFailureDiagnostics],
       },
       runtimeProjection: runtimeProjection ?? null,
       runtimeSnapshot: runtimeSnapshot ?? null,

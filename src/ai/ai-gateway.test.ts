@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest"
 
-import type { AiChatEvent, AiPetEmotion, AiPetEmotionIntensity } from "./ai-chat-events"
+import type { AiChatErrorKind, AiChatEvent, AiPetEmotion, AiPetEmotionIntensity } from "./ai-chat-events"
 import { AiTextStreamError, type AiTextStreamRunner, streamAiTextChat } from "./ai-gateway"
 
 async function collectEvents(events: AsyncIterable<AiChatEvent>): Promise<AiChatEvent[]> {
@@ -75,6 +75,31 @@ async function* failingTextStream(error: unknown): AsyncGenerator<string> {
   }
 
   yield ""
+}
+
+function expectedChatFailedEvent({
+  error,
+  recoverable,
+  providerId = "openai-compatible",
+  modelId = "openai/gpt-5.5",
+  apiFormat = "openai-responses",
+}: {
+  error: AiChatErrorKind
+  recoverable: boolean
+  providerId?: string
+  modelId?: string
+  apiFormat?: string
+}) {
+  return {
+    type: "chat-failed" as const,
+    conversationId: "conversation-1",
+    messageId: "message-1",
+    error,
+    recoverable,
+    providerId,
+    modelId,
+    apiFormat,
+  }
 }
 
 class ProviderStatusError extends Error {
@@ -487,12 +512,7 @@ describe("AI Gateway text-only executor", () => {
         providerId: "openai-compatible",
         modelId: "openai/gpt-5.5",
       },
-      {
-        type: "chat-failed",
-        conversationId: "conversation-1",
-        error: "unknown",
-        recoverable: true,
-      },
+      expectedChatFailedEvent({ error: "unknown", recoverable: true }),
     ])
   })
 
@@ -528,12 +548,13 @@ describe("AI Gateway text-only executor", () => {
         providerId: "anthropic",
         modelId: "claude-sonnet-4-5",
       },
-      {
-        type: "chat-failed",
-        conversationId: "conversation-1",
+      expectedChatFailedEvent({
         error: "missing-credential",
         recoverable: true,
-      },
+        providerId: "anthropic",
+        modelId: "claude-sonnet-4-5",
+        apiFormat: "anthropic-messages",
+      }),
     ])
   })
 
@@ -578,12 +599,7 @@ describe("AI Gateway text-only executor", () => {
         providerId: "openai-compatible",
         modelId: "openai/gpt-5.5",
       },
-      {
-        type: "chat-failed",
-        conversationId: "conversation-1",
-        error: "provider-unavailable",
-        recoverable: true,
-      },
+      expectedChatFailedEvent({ error: "provider-unavailable", recoverable: true }),
     ])
   })
 
@@ -620,12 +636,13 @@ describe("AI Gateway text-only executor", () => {
         providerId: "openrouter",
         modelId: "openai/gpt-4o-mini",
       },
-      {
-        type: "chat-failed",
-        conversationId: "conversation-1",
+      expectedChatFailedEvent({
         error: "missing-credential",
         recoverable: true,
-      },
+        providerId: "openrouter",
+        modelId: "openai/gpt-4o-mini",
+        apiFormat: "ai-sdk-adapter-fallback",
+      }),
     ])
   })
 
@@ -665,12 +682,13 @@ describe("AI Gateway text-only executor", () => {
         messageId: "message-1",
         delta: "partial",
       },
-      {
-        type: "chat-failed",
-        conversationId: "conversation-1",
+      expectedChatFailedEvent({
         error: "provider-unavailable",
         recoverable: true,
-      },
+        providerId: "openai",
+        modelId: "gpt-4.1-mini",
+        apiFormat: "ai-sdk-adapter-fallback",
+      }),
     ])
     expect(JSON.stringify(events)).not.toContain("secret-openai-key")
   })
@@ -710,12 +728,7 @@ describe("AI Gateway text-only executor", () => {
         providerId: "openai-compatible",
         modelId: "openai/gpt-5.5",
       },
-      {
-        type: "chat-failed",
-        conversationId: "conversation-1",
-        error: expected,
-        recoverable,
-      },
+      expectedChatFailedEvent({ error: expected, recoverable }),
     ])
     expect(JSON.stringify(events)).not.toContain("secret-openai-key")
   })
@@ -747,12 +760,7 @@ describe("AI Gateway text-only executor", () => {
         providerId: "openai-compatible",
         modelId: "openai/gpt-5.5",
       },
-      {
-        type: "chat-failed",
-        conversationId: "conversation-1",
-        error: "invalid-credential",
-        recoverable: false,
-      },
+      expectedChatFailedEvent({ error: "invalid-credential", recoverable: false }),
     ])
     expect(JSON.stringify(events)).not.toContain("secret-openai-key")
   })
@@ -819,12 +827,7 @@ describe("AI Gateway text-only executor", () => {
         providerId: "openai-compatible",
         modelId: "openai/gpt-5.5",
       },
-      {
-        type: "chat-failed",
-        conversationId: "conversation-1",
-        error: "unknown",
-        recoverable: true,
-      },
+      expectedChatFailedEvent({ error: "unknown", recoverable: true }),
     ])
     expect(JSON.stringify(events)).not.toContain("secret-wecode-key")
   })
@@ -856,12 +859,7 @@ describe("AI Gateway text-only executor", () => {
         providerId: "openai-compatible",
         modelId: "openai/gpt-5.5",
       },
-      {
-        type: "chat-failed",
-        conversationId: "conversation-1",
-        error: "unknown",
-        recoverable: true,
-      },
+      expectedChatFailedEvent({ error: "unknown", recoverable: true }),
     ])
   })
 })
