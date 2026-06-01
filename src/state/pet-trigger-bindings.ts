@@ -13,6 +13,7 @@ export const PET_TRIGGER_TOKENS = [
   "ai.action.expression-confused",
   "ai.expression.happy",
   "ai.expression.shy",
+  "ai.presence.thinking",
 ] as const;
 
 export type PetTriggerToken = (typeof PET_TRIGGER_TOKENS)[number];
@@ -37,6 +38,7 @@ export const DEFAULT_PET_TRIGGER_BINDINGS: PetTriggerBindings = {
   "ai.action.expression-confused": "expression-confused",
   "ai.expression.happy": "expression-happy",
   "ai.expression.shy": "feedback-shy",
+  "ai.presence.thinking": "expression-confused",
 };
 
 export function clonePetTriggerBindings(

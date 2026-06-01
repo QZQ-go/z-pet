@@ -7,6 +7,11 @@ import { getAiProvider, type AiTextStreamProviderId } from '../ai/ai-provider-re
 import type { AiSettingsSnapshot, AiSettingsStore } from '../ai/ai-settings-store';
 import { createDefaultPetAiPersona } from '../ai/pet-ai-persona';
 import type { AppendActionEventInput, ConversationMessage, ConversationSession, ConversationStore, MessageSearchResult, SessionSummary } from './conversation-store';
+import {
+  createAiChatPresenceFeedbackRouterState,
+  routeAiChatPresenceFeedbackEvent,
+  type AiChatPresenceFeedbackSignal,
+} from './pet-chat-presence-feedback-router';
 
 type PetChatMessageRole = 'pet' | 'user';
 
@@ -74,6 +79,7 @@ export interface MountPetChatAppOptions {
   companionIdentity?: PetChatCompanionIdentity;
   onPetEmotionSuggested?: (event: AiPetEmotionSuggestedEvent) => void;
   onPetActionSuggested?: (event: AiPetActionSuggestedEvent) => void;
+  onPresenceFeedback?: (event: AiChatPresenceFeedbackSignal) => void;
   conversationStore?: ConversationStore;
 }
 
@@ -651,6 +657,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
   });
   const sessions: PetChatSession[] = [];
   let persistenceQueue: Promise<void> = Promise.resolve();
+  let presenceFeedbackState = createAiChatPresenceFeedbackRouterState();
   let hasLocalConversationChanges = false;
   let historyLoadStatus: PetChatHistoryLoadStatus = conversationStore ? 'loading' : 'idle';
   const persistedSessionIds = new Set(sessions.map((session) => session.id));
@@ -843,6 +850,14 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
       status: 'suggested',
       createdAt: toPersistedDate(Date.now()),
     });
+  }
+
+  function routePresenceFeedback(event: AiChatEvent): void {
+    const result = routeAiChatPresenceFeedbackEvent(event, presenceFeedbackState);
+    presenceFeedbackState = result.state;
+    for (const signal of result.signals) {
+      options.onPresenceFeedback?.(signal);
+    }
   }
 
   function syncNextIdsFromSessions(): void {
@@ -2000,6 +2015,8 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
       }
 
       for await (const event of activeRespond({ messages: toAiMessages(session) })) {
+        routePresenceFeedback(event);
+
         if (event.type === 'chat-started') {
           runtimeStatus = {
             kind: 'thinking',

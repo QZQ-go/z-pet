@@ -115,6 +115,7 @@ describe("createPetRuntimeProjection", () => {
         "ai.action.expression-confused": "expression-confused",
         "ai.expression.happy": "expression-happy",
         "ai.expression.shy": "feedback-shy",
+        "ai.presence.thinking": "expression-confused",
       },
     });
 
@@ -169,6 +170,10 @@ describe("createPetRuntimeProjection", () => {
         actionGroupId: "feedback-shy",
         actionToken: "feedback-shy",
       },
+      "ai.presence.thinking": {
+        actionGroupId: "expression-confused",
+        actionToken: "expression-confused",
+      },
     });
   });
 
@@ -193,6 +198,7 @@ describe("createPetRuntimeProjection", () => {
         "ai.action.expression-confused": "expression-confused",
         "ai.expression.happy": "expression-happy",
         "ai.expression.shy": "feedback-shy",
+        "ai.presence.thinking": "expression-confused",
       },
     });
 
@@ -204,6 +210,10 @@ describe("createPetRuntimeProjection", () => {
     expect(projection.triggerBindings["ai.expression.happy"]).toEqual({
       actionGroupId: "expression-happy",
       actionToken: "expression-happy",
+    });
+    expect(projection.triggerBindings["ai.presence.thinking"]).toEqual({
+      actionGroupId: "expression-confused",
+      actionToken: "expression-confused",
     });
   });
 
@@ -235,10 +245,15 @@ describe("createPetRuntimeProjection", () => {
         "ai.action.expression-confused": "expression-confused",
         "ai.expression.happy": "expression-happy",
         "ai.expression.shy": "feedback-shy",
+        "ai.presence.thinking": "user-rest-phone",
       },
     });
 
     expect(projection.triggerBindings["scheduler.free-activity"]).toEqual({
+      actionGroupId: "user-rest-phone",
+      actionToken: "rest-phone",
+    });
+    expect(projection.triggerBindings["ai.presence.thinking"]).toEqual({
       actionGroupId: "user-rest-phone",
       actionToken: "rest-phone",
     });

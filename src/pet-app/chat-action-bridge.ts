@@ -1,5 +1,11 @@
-import { listenToPetChatActionSuggestions } from "../chat/pet-chat-action-events";
-import { dispatchPetChatActionSuggestedToRuntime } from "../chat/pet-chat-action-runtime-adapter";
+import {
+	listenToPetChatActionSuggestions,
+	listenToPetChatPresenceFeedback,
+} from "../chat/pet-chat-action-events";
+import {
+	dispatchPetChatActionSuggestedToRuntime,
+	dispatchPetChatPresenceFeedbackToRuntime,
+} from "../chat/pet-chat-action-runtime-adapter";
 import type {
 	PetRuntimeAvailableActionGroupMode,
 	PetRuntimeCommand,
@@ -35,6 +41,14 @@ export function attachPetChatActionRuntimeBridge({
 			setLastAssistantEmojiActionAtMs: (value) => {
 				lastAssistantEmojiActionAtMs = value;
 			},
+			dispatchRuntimeCommand,
+		}).catch(() => {});
+	}).catch(() => {});
+
+	void listenToPetChatPresenceFeedback((event) => {
+		void dispatchPetChatPresenceFeedbackToRuntime(event, {
+			availableActionTokens: getAvailableActionTokens(),
+			triggerBindings: getTriggerBindings(),
 			dispatchRuntimeCommand,
 		}).catch(() => {});
 	}).catch(() => {});

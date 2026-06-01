@@ -2,7 +2,7 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-05-27
+> 最后更新：2026-06-01
 > 更新触发：聊天流式事件结构变化、桌宠情绪 / 动作映射变化、emoji 情绪路由、AI Gateway、Chat History Persistence 与 Pet Runtime / Control Surface 的契约变化
 
 ## 职责
@@ -17,7 +17,7 @@
 
 第一阶段目标是 LLM chat + 受控桌宠情绪 / 动作能力。聊天体验必须服务于“这只桌宠有生命感”，而不是把产品变成普通 LLM 客户端。
 
-第一阶段仍以 text-only streaming chat 作为基础能力，不要求 vision / audio / PDF 输入，也不把 reasoning 作为 UI 依赖。当前 native `apiFormat` 保留受控 `suggest_pet_action` tool-call 切片，但 MVP 前 product runtime policy 默认关闭 provider tool-call 注入与消费，普通聊天的基础情绪反馈优先通过 assistant 回复中的 emoji 情绪标记触发；下游仍只消费 AI Gateway 规范化后的应用级事件。`ai-sdk-adapter-fallback` 在 route-level `toolCalls` 开启且 runtime policy 显式允许时也可以从 AI SDK `tool-call` part 生成同形动作事件，未开启或当前 policy disabled 的 route 继续保持文本聊天，并可通过 emoji 路由保留基础表情反馈。
+第一阶段仍以 text-only streaming chat 作为基础能力，不要求 vision / audio / PDF 输入，也不把 reasoning 作为 UI 依赖。当前 native `apiFormat` 保留受控 `suggest_pet_action` tool-call 切片，但 MVP 前 product runtime policy 默认关闭 provider tool-call 注入与消费。普通聊天的基础生命感反馈来自本地聊天生命周期，例如 `chat-started` 触发 thinking presence；基础情绪反馈优先通过 assistant 回复中的 emoji 情绪标记触发。下游仍只消费 AI Gateway 规范化后的应用级事件或本地生命周期整理后的 runtime-facing signal。`ai-sdk-adapter-fallback` 在 route-level `toolCalls` 开启且 runtime policy 显式允许时也可以从 AI SDK `tool-call` part 生成同形动作事件，未开启或当前 policy disabled 的 route 继续保持文本聊天，并可通过 lifecycle presence 与 emoji 路由保留基础反馈。
 
 模型原生 tool/function calling、后续 structured JSON side-channel、MCP 或 OpenClaw adapter 的 provider / 外部协议边界由 `docs/architecture/ai/ai-pet-action-intents.done.md` 定义。本文只定义下游能消费的聊天生命周期事件和桌宠表现事件，不把 provider 工具协议或 MCP request 作为 runtime contract。
 
@@ -56,13 +56,12 @@ AI Gateway 对下游只输出应用级事件。
 
 用于描述桌宠表现建议：
 
-- `pet-thinking-started`：开始思考表现
-- `pet-thinking-ended`：结束思考表现
+- thinking presence：由本地聊天生命周期整理出的思考反馈 signal，不依赖 provider reasoning 字段，也不是 assistant 文本情绪推断
 - `pet-emotion-suggested`：建议短暂情绪，例如 happy、sad、shy、confused、sleepy
 - `pet-action-suggested`：建议触发一次受控动作组或相近表现
 - `pet-return-to-idle-suggested`：建议回到 idle / rest / sleep 等日常状态
 
-当前代码保留 `pet-emotion-suggested` 与最小 `pet-action-suggested` 事件契约，但 AI Gateway 不应通过扫描 assistant 普通文本关键词生成情绪或动作建议；类似“开心 / 难过 / 生气”的自然语言很容易受否定、引用和反讽影响。MVP 前允许新增一个受控例外：扫描 assistant 可见回复中自然出现的 emoji 情绪标记，并把它们转换成应用级情绪或动作建议。除此之外，情绪 / 动作表现仍必须来自 provider-native tool calling、structured side-channel、外部 adapter 或本地运行时 / 错误事件这类明确来源。已落地的 provider-native tool calling 覆盖 OpenAI Responses、OpenAI-compatible chat-completions、Anthropic Messages API 和 Gemini GenerateContent，但默认 product runtime policy 会丢弃 runner 产出的 `pet-action-suggestion` chunk；不同格式的原始 tool payload 只在 gateway / native command 内部解析为统一动作建议 chunk，且只有未来显式启用 policy 后才会继续派发为 `pet-action-suggested`。thinking/return-to-idle 仍是后续 runtime-facing 扩展。`pet-action-suggested` 不由聊天 UI 直接执行，而是在宿主主桌宠窗口内通过 `src/chat/pet-chat-action-events.ts`、`src/chat/pet-chat-action-runtime-adapter.ts` 和 `src/ai/pet-action-dispatcher.ts` 进入 `play-action-group` runtime command；被拒绝或不可用的动作不会绕过 dispatcher。
+当前代码保留 `pet-emotion-suggested` 与最小 `pet-action-suggested` 事件契约，但 AI Gateway 不应通过扫描 assistant 普通文本关键词生成情绪或动作建议；类似“开心 / 难过 / 生气”的自然语言很容易受否定、引用和反讽影响。MVP 前允许新增一个受控例外：扫描 assistant 可见回复中自然出现的 emoji 情绪标记，并把它们转换成应用级情绪或动作建议。除此之外，情绪 / 动作表现仍必须来自 provider-native tool calling、structured side-channel、外部 adapter 或本地运行时 / 错误事件这类明确来源。已落地的 provider-native tool calling 覆盖 OpenAI Responses、OpenAI-compatible chat-completions、Anthropic Messages API 和 Gemini GenerateContent，但默认 product runtime policy 会丢弃 runner 产出的 `pet-action-suggestion` chunk；不同格式的原始 tool payload 只在 gateway / native command 内部解析为统一动作建议 chunk，且只有未来显式启用 policy 后才会继续派发为 `pet-action-suggested`。thinking presence 已在聊天 UI 边界通过 `src/chat/pet-chat-presence-feedback-router.ts` 落地，`chat-started` 产生 start signal，首个 `chat-text-delta`、`chat-completed` 或 `chat-failed` 结束本地 thinking 状态。`pet-action-suggested` 和 presence signal 都不由聊天 UI 直接执行，而是在宿主主桌宠窗口内经 `src/chat/pet-chat-action-events.ts`、`src/chat/pet-chat-action-runtime-adapter.ts`、trigger binding 和 runtime command 进入 `play-action-group`；被拒绝或不可用的动作不会绕过受控边界。
 
 ### Connection State Events
 
@@ -128,7 +127,7 @@ type AiChatErrorKind =
   | "unknown"
 ```
 
-这个形状表达的是架构约束，不要求第一版一次实现所有字段。当前第一版已实现 `chat-started`、`chat-text-delta`、`chat-failed`、`chat-completed`，并已新增最小 `pet-emotion-suggested`、`pet-action-suggested` / `PetActionIntent` TypeScript contract；其中 AI Gateway 可以从 assistant emoji 情绪标记或结构化 provider-native 动作建议产生动作事件，但不从普通 assistant 文本关键词推断情绪或动作。provider 原始响应不能穿透到运行时。
+这个形状表达的是架构约束，不要求第一版一次实现所有字段。当前第一版已实现 `chat-started`、`chat-text-delta`、`chat-failed`、`chat-completed`，并已新增最小 `pet-emotion-suggested`、`pet-action-suggested` / `PetActionIntent` TypeScript contract；其中 AI Gateway 可以从 assistant emoji 情绪标记或结构化 provider-native 动作建议产生动作事件，但不从普通 assistant 文本关键词推断情绪或动作。thinking presence 由聊天 UI 对这些生命周期事件做本地整理，不要求扩展 provider event shape。provider 原始响应不能穿透到运行时。
 
 ## Runtime Mapping
 
@@ -138,16 +137,16 @@ Pet Runtime 只接收整理后的 runtime-facing signal。
 
 | AI Event | Runtime 表现 |
 |---|---|
-| `chat-started` | 进入 thinking 或轻量忙碌表现 |
-| `chat-text-delta` | 默认不直接驱动动作；仅在 emoji 路由启用时，assistant 可见文本中的 emoji 情绪标记可生成受控表现建议 |
+| `chat-started` | presence router 产生 thinking start signal，经 `ai.presence.thinking` trigger binding 进入轻量思考表现 |
+| `chat-text-delta` | 首个 delta 结束本地 thinking 状态；默认不直接驱动动作，仅在 emoji 路由启用时，assistant 可见文本中的 emoji 情绪标记可生成受控表现建议 |
 | `pet-emotion-suggested` | 选择可用情绪表现；缺失时回退到相近表现 |
 | `pet-action-suggested` | 触发受控短动作；不允许创建任意新动作 |
-| `chat-failed` | 表现 confused / sad，并回到可恢复状态 |
-| `chat-completed` | 结束 busy，按当前上下文回到 idle / rest / sleep |
+| `chat-failed` | 结束本地 thinking 状态；后续错误表现可以按 confused / sad 方向扩展 |
+| `chat-completed` | 结束本地 thinking 状态，按当前上下文回到 idle / rest / sleep |
 
-运行时不应解析 assistant 文本来猜 provider、情绪或动作，也不应从文本中执行任意命令。emoji 情绪标记只能在 AI Gateway / chat responder 侧被转换为应用级事件，再经过 pet action dispatcher、scheduler 或 orchestrator 的受控映射。
+运行时不应解析 assistant 文本来猜 provider、情绪或动作，也不应从文本中执行任意命令。emoji 情绪标记只能在 AI Gateway / chat responder 侧被转换为应用级事件，再经过 pet action dispatcher、scheduler 或 orchestrator 的受控映射。thinking presence 只能消费确定的本地生命周期事件，不能依赖 provider-specific reasoning / thinking chunk。
 
-当前聊天 UI 消费这些事件的位置是 `src/chat/pet-chat-app.ts`，AI Gateway 输出事件的位置是 `src/ai/ai-gateway.ts`。
+当前聊天 UI 消费这些事件的位置是 `src/chat/pet-chat-app.ts`，AI Gateway 输出事件的位置是 `src/ai/ai-gateway.ts`。thinking presence 的 lifecycle router 位于 `src/chat/pet-chat-presence-feedback-router.ts`，跨窗口 app event 与 runtime adapter 复用 `src/chat/pet-chat-action-events.ts` 和 `src/chat/pet-chat-action-runtime-adapter.ts`。
 
 ## Emotion and Action Control
 
@@ -167,11 +166,12 @@ AI 可以建议情绪或动作，但最终是否执行由应用内规则决定�
 
 流式回复应同时服务聊天文本和桌宠生命感：
 
-1. 用户发送消息后立即进入 `chat-started`，桌宠进入 thinking。
+1. 用户发送消息后立即进入 `chat-started`，presence router 产生 thinking start signal。
 2. 收到文本 delta 后，聊天 UI 逐步展示回复。
-3. 如果 assistant 回复中出现可信 emoji 情绪标记，或 provider 通过明确结构化通道给出情绪或动作建议，Gateway 将其规范化为应用级事件；普通文本关键词不参与推断。
-4. 如果建议动作可用，runtime 触发短动作；不可用时回退到结构化 intent 中携带的 fallback emotion。
-5. 结束后发送 `chat-completed`，桌宠回到 idle 或日常状态。
+3. 首个文本 delta、`chat-completed` 或 `chat-failed` 结束本地 thinking 状态；runtime 侧 thinking 动作仍按自身 duration 自然回落。
+4. 如果 assistant 回复中出现可信 emoji 情绪标记，或 provider 通过明确结构化通道给出情绪或动作建议，Gateway 将其规范化为应用级事件；普通文本关键词不参与推断。
+5. 如果建议动作可用，runtime 触发短动作；不可用时回退到结构化 intent 中携带的 fallback emotion。
+6. 结束后发送 `chat-completed`，桌宠回到 idle 或日常状态。
 
 错误时也应走同一套事件：`chat-failed` + confused / sad 表现 + 可恢复提示，而不是只显示冰冷错误。
 
@@ -208,6 +208,7 @@ AI 可以建议情绪或动作，但最终是否执行由应用内规则决定�
 - Provider stream 只能由 AI Gateway 解析
 - Runtime 只消费应用级事件和受控动作建议
 - Provider tool call、structured output、assistant emoji signal、MCP request 和 OpenClaw payload 不能直接进入 Runtime；它们必须先被规范化为应用级事件或 `PetActionIntent`
+- 本地 thinking presence 只能来自聊天生命周期，不得被 provider 私有 reasoning 字段或普通文本关键词替代
 - LLM 不能无限制改写动作配置、套组数据或应用设置
 - 缺少动作素材时优先 fallback，不阻塞基础聊天
 - 错误事件必须脱敏，并能转成桌宠可感知的困惑或委屈表现

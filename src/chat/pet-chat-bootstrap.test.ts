@@ -279,6 +279,50 @@ describe('pet chat bootstrap', () => {
     });
   });
 
+  it('threads chat presence feedback from the mounted chat app to the host callback', async () => {
+    const root = document.createElement('div');
+    const onPresenceFeedback = vi.fn();
+    const createResponder = vi.fn<() => Promise<PetChatResponder>>(async () => () =>
+      streamEvents([
+        {
+          type: 'chat-started',
+          conversationId: 'conversation-1',
+          messageId: 'reply-1',
+          suiteId: 'current-suite',
+          providerId: 'openai',
+          modelId: 'gpt-4o-mini',
+        },
+        {
+          type: 'chat-completed',
+          conversationId: 'conversation-1',
+          messageId: 'reply-1',
+        },
+      ]),
+    );
+
+    await expect(mountDefaultPetChatApp(root, { createResponder, onPresenceFeedback })).resolves.toEqual({ mode: 'ai' });
+
+    const input = root.querySelector<HTMLTextAreaElement>('[data-chat-input]');
+    const send = root.querySelector<HTMLButtonElement>('[data-chat-send]');
+
+    if (!input || !send) {
+      throw new Error('Expected chat composer controls to mount');
+    }
+
+    input.value = '先想一下';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    send.click();
+
+    await vi.waitFor(() => {
+      expect(onPresenceFeedback).toHaveBeenCalledWith({
+        type: 'presence-started',
+        slot: 'thinking',
+        conversationId: 'conversation-1',
+        messageId: 'reply-1',
+      });
+    });
+  });
+
   it('passes text-only route capability into the mounted chat app', async () => {
     const root = document.createElement('div');
     const createResponder = vi.fn<() => Promise<PetChatResponder>>(async () => () => streamEvents([]));

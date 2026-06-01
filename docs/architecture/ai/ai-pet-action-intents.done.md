@@ -2,8 +2,8 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-05-27
-> 更新触发：AI tool-call 可建议的表情 action token、emoji 情绪路由与 suite-scoped trigger binding 映射变化
+> 最后更新：2026-06-01
+> 更新触发：AI tool-call 可建议的表情 action token、emoji 情绪路由、聊天 lifecycle presence 与 suite-scoped trigger binding 映射变化
 
 ## 职责
 
@@ -121,6 +121,8 @@ provider-specific tool payload
 
 emotion-only fallback 和 explicit `actionToken` 是两条不同入口。当前 suite-scoped emotion trigger 只稳定开放 `ai.expression.happy` 与 `ai.expression.shy`；`sleepy`、`confused`、`sad`、`neutral` 暂不新增长期 emotion trigger，仍走 dispatcher / adapter 的受控本地 fallback。`expression-smug` 暂不新增 `smug` emotion，只能通过 explicit `actionToken` 或用户绑定到其他触发入口来触达。
 
+聊天 lifecycle presence 是另一条本地反馈入口，不属于 provider tool-call action token。当前稳定开放 `ai.presence.thinking`，由 `chat-started` 后的本地 waiting 状态触发，并默认绑定到 `expression-confused` 这个已存在的短动作组。用户可以在动作编辑中把 `ai.presence.thinking` 重定向到其他动作组，或设为 `null` 禁用；禁用后聊天 UI 和 runtime adapter 都不能绕过 trigger binding 继续播放 thinking。
+
 `ai-sdk-adapter-fallback` 当前按 route 保留结构化动作能力矩阵。OpenAI 官方 provider 与 OpenRouter fallback 的 route capability 为 `toolCalls: true`，但只有 product runtime policy 显式开启时才会向 AI SDK `streamText` 注入 `suggest_pet_action` tool，并只从 `fullStream` 中 `toolName === "suggest_pet_action"` 的 `tool-call.input` 复制应用级字段，输出同形 `pet-action-suggested`；`toolCallId`、`providerMetadata`、tool result、provider raw payload、credentials 和本机命令名都不能穿透到 `PetActionIntent`。Anthropic / Gemini 显式 SDK fallback 仍保持纯文本兼容，不解析 SDK tool events。
 
 ## Structured JSON and Classifier Fallbacks
@@ -150,6 +152,8 @@ emoji route 必须遵守：
 - 必须降噪，避免模型或本地规则过于频繁触发表现。
 
 这些 fallback 仍必须输出同一套内部意图或应用级事件，不应绕过 dispatcher。
+
+本地 lifecycle presence 不从 assistant 文本或 emoji 推断情绪。第一版 thinking presence 只消费 `chat-started` 到首个 `chat-text-delta` / `chat-completed` / `chat-failed` 之间的本地状态，并通过 presence signal 进入 runtime adapter。它不依赖 provider-specific reasoning / thinking chunk，也不受 assistant emoji 冷却影响。
 
 ## Intent Shape
 
@@ -267,9 +271,10 @@ AI 可触发能力应按风险分层：
 - `src/ai/ai-chat-events.ts` 定义最小 `PetActionIntent` 与 `pet-action-suggested` 事件；
 - `src/ai/ai-gateway.ts` 可以消费 assistant emoji 情绪标记和 provider-native 动作建议；当前不通过扫描 assistant 普通文本关键词生成情绪或动作建议兜底，emoji route 作为独立受控 signal 接入；
 - `src/ai/pet-action-dispatcher.ts` 对动作意图做 allowlist、fallback 和 reject 裁决，并在回调前净化为 canonical intent；
-- `src/chat/pet-chat-app.ts` / `src/chat/pet-chat-bootstrap.ts` 只透传动作建议回调，不直接执行动作；聊天 UI 会把真实 `pet-emotion-suggested` / `pet-action-suggested` 保存为脱敏 action event 摘要，但不保存完整 `PetActionIntent` 或 provider raw payload；
-- `src/chat/pet-chat-action-events.ts` 把 chat window 中的 `pet-action-suggested` 广播为应用级事件；
-- `src/chat/pet-chat-action-runtime-adapter.ts` 在主桌宠窗口内复用 dispatcher，把 accepted action token 转成 `play-action-group` runtime command；明确的 `expression` / `expression-singing` / `expression-crying` / `expression-angry` / `expression-happy` / `expression-sleepy` / `expression-smug` / `expression-confused` 会先查对应 `ai.action.*` trigger binding，emotion-only fallback 目前只把 `happy` / `shy` 作为 suite-scoped emotion trigger，其余情绪走受控本地 fallback token；
+- `src/chat/pet-chat-presence-feedback-router.ts` 把 `chat-started`、首个 `chat-text-delta`、`chat-completed` 与 `chat-failed` 整理成 thinking presence start / end signal，同一轮去重，跨轮可重新触发；
+- `src/chat/pet-chat-app.ts` / `src/chat/pet-chat-bootstrap.ts` 只透传动作建议和 presence feedback 回调，不直接执行动作；聊天 UI 会把真实 `pet-emotion-suggested` / `pet-action-suggested` 保存为脱敏 action event 摘要，但不保存完整 `PetActionIntent` 或 provider raw payload；
+- `src/chat/pet-chat-action-events.ts` 把 chat window 中的 `pet-action-suggested` 和 thinking presence signal 广播为应用级事件；
+- `src/chat/pet-chat-action-runtime-adapter.ts` 在主桌宠窗口内复用 dispatcher，把 accepted action token 转成 `play-action-group` runtime command；明确的 `expression` / `expression-singing` / `expression-crying` / `expression-angry` / `expression-happy` / `expression-sleepy` / `expression-smug` / `expression-confused` 会先查对应 `ai.action.*` trigger binding，emotion-only fallback 目前只把 `happy` / `shy` 作为 suite-scoped emotion trigger，其余情绪走受控本地 fallback token；thinking presence 则直接查 `ai.presence.thinking` trigger binding；
 - `src/runtime/pet-runtime.ts` 通过 `play-action-group` command 播放受控动作组或表情动作组，并在短暂表现后回到主线状态。
 
 当前已经落地 OpenAI-compatible Responses / chat-completions、Anthropic Messages API 与 Gemini GenerateContent 的 provider-native `suggest_pet_action` tool calling 切片，以及最小脱敏建议事件摘要；MVP 前 provider-native tool-call 切片作为 advanced 能力保留但运行时默认 disabled。尚未落地：structured JSON side-channel、MCP / OpenClaw adapter、更完整的执行结果审计日志与权限 UI。
@@ -307,6 +312,7 @@ AI 可触发能力应按风险分层：
 - Pet Runtime 不消费 provider 原始 stream、tool payload 或 MCP request；
 - AI 只能建议动作，不能直接执行动作；
 - 所有动作建议必须经过 dispatcher、scheduler 和 orchestrator 的受控链路；
+- 本地 lifecycle presence 可以绕过 provider tool-call policy，但不能绕过 suite-scoped trigger binding、available action mode 或 runtime duration；
 - MCP 是未来外部集成 adapter，不是内部 runtime bus；
 - 缺少素材或动作不可用时优先降级，不阻塞基础聊天；
 - LLM 不得改写动作组配置、套组数据、应用设置或行为主线。

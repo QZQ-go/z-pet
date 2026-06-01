@@ -94,6 +94,7 @@ export type PetRuntimeTriggerToken = Extract<
   | "ai.action.expression-confused"
   | "ai.expression.happy"
   | "ai.expression.shy"
+  | "ai.presence.thinking"
 >;
 export interface PetRuntimeTriggerBindingTarget {
   actionGroupId: string;

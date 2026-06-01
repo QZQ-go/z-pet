@@ -82,6 +82,10 @@ function createTestTriggerBindings(
       actionGroupId: "feedback-shy",
       actionToken: "feedback-shy",
     },
+    "ai.presence.thinking": {
+      actionGroupId: "rest-looking",
+      actionToken: "rest-looking",
+    },
     ...overrides,
   };
 }

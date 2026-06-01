@@ -1638,6 +1638,11 @@ const ACTION_EDITOR_RUNTIME_TRIGGER_TOKENS = [
     label: "害羞时播放",
     hint: "AI 触发害羞情绪时优先播放这里绑定的动作组。",
   },
+  {
+    token: "ai.presence.thinking",
+    label: "思考时播放",
+    hint: "聊天等待模型回复时优先播放这里绑定的动作组。",
+  },
 ] as const satisfies ReadonlyArray<{
   token: PetTriggerToken;
   label: string;
@@ -1672,6 +1677,7 @@ const ACTION_EDITOR_TRIGGER_TOKEN_SOURCES: Record<
   "ai.action.expression-confused": "ai",
   "ai.expression.happy": "ai",
   "ai.expression.shy": "ai",
+  "ai.presence.thinking": "ai",
 };
 
 function resolveActionEditorTriggerOptionsForSource(

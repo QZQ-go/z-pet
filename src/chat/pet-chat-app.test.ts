@@ -1358,8 +1358,10 @@ describe("pet-chat-app", () => {
 	it("routes user messages through an injected AI chat responder", async () => {
 		const root = document.createElement("div");
 		const submittedMessages: unknown[] = [];
+		const onPresenceFeedback = vi.fn();
 
 		mountPetChatApp(root, {
+			onPresenceFeedback,
 			respond(input) {
 				submittedMessages.push(input.messages);
 				return streamEvents([
@@ -1410,6 +1412,19 @@ describe("pet-chat-app", () => {
 		await vi.waitFor(() => {
 			expect(root.querySelector("[data-chat-typing]")).toBeNull();
 			expect(root.textContent).toContain("当然，我们一起工作。");
+		});
+		expect(onPresenceFeedback).toHaveBeenCalledWith({
+			type: "presence-started",
+			slot: "thinking",
+			conversationId: "chat-1",
+			messageId: "reply-1",
+		});
+		expect(onPresenceFeedback).toHaveBeenCalledWith({
+			type: "presence-ended",
+			slot: "thinking",
+			conversationId: "chat-1",
+			messageId: "reply-1",
+			reason: "first-text-delta",
 		});
 		expect(submittedMessages).toEqual([
 			[

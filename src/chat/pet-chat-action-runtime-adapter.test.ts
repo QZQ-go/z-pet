@@ -1,7 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 
 import type { AiPetActionSuggestedEvent } from "../ai/ai-chat-events";
-import { dispatchPetChatActionSuggestedToRuntime } from "./pet-chat-action-runtime-adapter";
+import {
+  dispatchPetChatActionSuggestedToRuntime,
+  dispatchPetChatPresenceFeedbackToRuntime,
+} from "./pet-chat-action-runtime-adapter";
 
 const expressionEvent: AiPetActionSuggestedEvent = {
   type: "pet-action-suggested",
@@ -94,6 +97,10 @@ const defaultRuntimeTriggerBindings = {
     actionGroupId: "feedback-shy",
     actionToken: "feedback-shy",
   },
+  "ai.presence.thinking": {
+    actionGroupId: "expression-confused",
+    actionToken: "expression-confused",
+  },
 } as const;
 
 describe("pet chat action runtime adapter", () => {
@@ -177,6 +184,96 @@ describe("pet chat action runtime adapter", () => {
       });
     },
   );
+
+  it("routes thinking presence through the suite trigger binding without emoji cooldown", async () => {
+    const dispatch = vi.fn(
+      async (_command: TestPlayActionGroupCommand): Promise<void> => {},
+    );
+    let lastAssistantEmojiActionAtMs: number | undefined = 1_000;
+
+    const result = await dispatchPetChatPresenceFeedbackToRuntime(
+      {
+        type: "presence-started",
+        slot: "thinking",
+        conversationId: "conversation-1",
+        messageId: "reply-1",
+      },
+      {
+        availableActionTokens: [...expressionActionTokens, "expression-confused"],
+        triggerBindings: defaultRuntimeTriggerBindings,
+        dispatchRuntimeCommand: dispatch,
+      },
+    );
+
+    expect(result).toEqual({
+      status: "accepted",
+      slot: "thinking",
+      reason: "trigger-bound",
+    });
+    expect(dispatch).toHaveBeenCalledWith({
+      type: "play-action-group",
+      actionGroupId: "expression-confused",
+      actionToken: "expression-confused",
+    });
+    expect(lastAssistantEmojiActionAtMs).toBe(1_000);
+  });
+
+  it("respects disabled thinking presence trigger bindings", async () => {
+    const dispatch = vi.fn(
+      async (_command: TestPlayActionGroupCommand): Promise<void> => {},
+    );
+
+    const result = await dispatchPetChatPresenceFeedbackToRuntime(
+      {
+        type: "presence-started",
+        slot: "thinking",
+        conversationId: "conversation-1",
+        messageId: "reply-1",
+      },
+      {
+        availableActionTokens: [...expressionActionTokens, "expression-confused"],
+        triggerBindings: {
+          ...defaultRuntimeTriggerBindings,
+          "ai.presence.thinking": null,
+        },
+        dispatchRuntimeCommand: dispatch,
+      },
+    );
+
+    expect(result).toEqual({
+      status: "rejected",
+      reason: "trigger-disabled",
+    });
+    expect(dispatch).not.toHaveBeenCalled();
+  });
+
+  it("ignores thinking presence when the bound action group is unavailable", async () => {
+    const dispatch = vi.fn(
+      async (_command: TestPlayActionGroupCommand): Promise<void> => {},
+    );
+
+    const result = await dispatchPetChatPresenceFeedbackToRuntime(
+      {
+        type: "presence-started",
+        slot: "thinking",
+        conversationId: "conversation-1",
+        messageId: "reply-1",
+      },
+      {
+        availableActionTokens: expressionActionTokens.filter(
+          (actionToken) => actionToken !== "expression-confused",
+        ),
+        triggerBindings: defaultRuntimeTriggerBindings,
+        dispatchRuntimeCommand: dispatch,
+      },
+    );
+
+    expect(result).toEqual({
+      status: "rejected",
+      reason: "action-unavailable",
+    });
+    expect(dispatch).not.toHaveBeenCalled();
+  });
 
   it("falls back emotion-only chat action suggestions to a visible runtime action group", async () => {
     const dispatch = vi.fn(

@@ -112,6 +112,7 @@ function resolveRuntimeTriggerBindings(
     "ai.action.expression-confused": "expression-confused",
     "ai.expression.happy": "expression-happy",
     "ai.expression.shy": "feedback-shy",
+    "ai.presence.thinking": "expression-confused",
   } satisfies Partial<Record<PetTriggerToken, string | null>>;
   const bindings = triggerBindings ?? (fallbackBindings as PetTriggerBindings);
 
@@ -183,6 +184,11 @@ function resolveRuntimeTriggerBindings(
     ),
     "ai.expression.shy": resolveRuntimeTriggerBinding(
       bindings["ai.expression.shy"],
+      availableActionGroupIds,
+      actionGroupModeById,
+    ),
+    "ai.presence.thinking": resolveRuntimeTriggerBinding(
+      bindings["ai.presence.thinking"],
       availableActionGroupIds,
       actionGroupModeById,
     ),

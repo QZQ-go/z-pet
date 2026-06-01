@@ -638,6 +638,10 @@ export function mountActionEditorPanelInteractions({
           return "ai.expression.shy";
         }
 
+        if (actionGroupId === "rest-looking") {
+          return "ai.presence.thinking";
+        }
+
         return "ai.expression.happy";
       }
 

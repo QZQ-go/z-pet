@@ -23,6 +23,7 @@ import {
 	type PetChatHistoryStore,
 } from "./pet-chat-history-store";
 import { loadPetPreferences } from "../state/pet-preferences";
+import type { AiChatPresenceFeedbackSignal } from "./pet-chat-presence-feedback-router";
 
 export type PetChatBootstrapMode = "ai" | "mock";
 
@@ -34,6 +35,7 @@ export interface MountDefaultPetChatAppOptions {
 	aiSettingsStore?: AiSettingsStore;
 	onPetEmotionSuggested?: (event: AiPetEmotionSuggestedEvent) => void;
 	onPetActionSuggested?: (event: AiPetActionSuggestedEvent) => void;
+	onPresenceFeedback?: (event: AiChatPresenceFeedbackSignal) => void;
 	conversationStore?: ConversationStore;
 	chatHistoryStore?: PetChatHistoryStore;
 	petPreferencesStorage?: Pick<Storage, "getItem">;
@@ -247,6 +249,7 @@ export async function mountDefaultPetChatApp(
 			companionIdentity,
 			onPetEmotionSuggested: options.onPetEmotionSuggested,
 			onPetActionSuggested: options.onPetActionSuggested,
+			onPresenceFeedback: options.onPresenceFeedback,
 			conversationStore,
 		});
 
@@ -257,6 +260,7 @@ export async function mountDefaultPetChatApp(
 			companionIdentity,
 			onPetEmotionSuggested: options.onPetEmotionSuggested,
 			onPetActionSuggested: options.onPetActionSuggested,
+			onPresenceFeedback: options.onPresenceFeedback,
 			conversationStore,
 		});
 

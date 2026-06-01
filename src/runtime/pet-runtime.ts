@@ -559,6 +559,12 @@ export function createPetRuntime({
       "ai.expression.shy": bindings
         ? bindings["ai.expression.shy"]
         : { actionGroupId: "feedback-shy", actionToken: "feedback-shy" },
+      "ai.presence.thinking": bindings
+        ? bindings["ai.presence.thinking"]
+        : {
+            actionGroupId: "expression-confused",
+            actionToken: "expression-confused",
+          },
     };
   }
 

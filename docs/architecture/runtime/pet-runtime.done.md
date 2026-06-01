@@ -2,8 +2,8 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-05-24
-> 更新触发：模式模型、动作切换、applied action lifecycle、休息循环、素材选择规则、alert-pop 终帧姿态或运行时命令变化
+> 最后更新：2026-06-01
+> 更新触发：模式模型、动作切换、applied action lifecycle、休息循环、素材选择规则、AI presence trigger binding、alert-pop 终帧姿态或运行时命令变化
 
 ## 职责
 
@@ -14,7 +14,7 @@
 - 模式切换：`idle`、`working`、`rest-*`、`feedback-*` 与 `expression-*`
 - 翻转切换请求与可见素材语义输出
 - 空闲后的自由活动循环与回退
-- 点击反馈、右键菜单电话反馈、AI 表情 / 动作组触发与回退
+- 点击反馈、右键菜单电话反馈、AI 表情 / 动作组触发、聊天 presence feedback 与回退
 - 动作组、trigger binding、可用动作模式、动作时长与选中动作模板的运行时投影消费
 - 基于指针位置的交互性同步
 - 运行时配置变更后的重新调度
@@ -100,6 +100,14 @@
 - 运行时只消费经过 sanitize / projection 的运行时配置
 - 控制面和控制台不直接改运行时内部状态，而是通过命令或配置更新进入运行时
 - 偏好设置的持久化结构变化，不应倒逼运行时理解 JSON 结构或 UI 表单结构
+
+当前 AI / 聊天相关 trigger binding 包括：
+
+- `ai.action.*`：explicit AI 动作建议入口；
+- `ai.expression.happy` / `ai.expression.shy`：稳定开放的 emotion fallback 入口；
+- `ai.presence.thinking`：聊天 lifecycle presence 的思考反馈入口，默认投影到 `expression-confused`，也可以被套组重定向或设为无响应。
+
+`ai.presence.thinking` 不表示 provider reasoning 能力，也不要求 runtime 理解 AI stream。聊天窗口只把本地 lifecycle 整理成 runtime-facing signal，主桌宠窗口再通过 trigger binding 转成 `play-action-group` command。runtime 仍只负责执行已经受控的动作组目标、duration 与回退。
 
 长期上，运行时更适合被看作“scheduler / orchestrator / image-manager 等协作者之上的 façade”，而不是“配置读写 + 行为解释 + UI 协调”三者混在一起的超级对象。
 
