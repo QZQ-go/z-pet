@@ -177,6 +177,17 @@ export function mountSuitePanelInteractions({
 				return;
 			}
 
+			if (importResult.status === "duplicate") {
+				setOpenSuiteMenuId(null);
+				setPendingDeleteSuiteId(null);
+				syncMarkup();
+				toastController.show({
+					title: "套组已存在",
+					message: "没有重复导入，也没有修改当前桌宠。",
+				});
+				return;
+			}
+
 			applyLocalPreferenceUpdate(() =>
 				preferencesService.replacePreferences(importResult.preferences),
 			);

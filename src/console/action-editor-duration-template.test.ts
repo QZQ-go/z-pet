@@ -170,6 +170,49 @@ describe("action-editor-duration-template", () => {
 		});
 	});
 
+	it("reports when an invalid action group duration is corrected in place", () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+
+		const actionCard = openRestPhoneActionEditorCard(root);
+		const durationInput = actionCard.querySelector<HTMLInputElement>(
+			'[data-action-editor-duration="rest-phone"]',
+		);
+
+		if (!durationInput) {
+			throw new Error("Expected rest-phone actionEditor duration input to mount");
+		}
+
+		let rawDurationValue = "1000";
+		Object.defineProperty(durationInput, "value", {
+			configurable: true,
+			get: () => rawDurationValue,
+			set: (value) => {
+				rawDurationValue = String(value);
+			},
+		});
+		durationInput.dispatchEvent(new Event("input", { bubbles: true }));
+		durationInput.dispatchEvent(new Event("change", { bubbles: true }));
+
+		expect(durationInput.value).toBe("2000");
+		expect(
+			loadPetPreferences(storage).actionEditorActionGroupSettings["rest-phone"],
+		).toEqual({
+			durationMs: 2000,
+			selectedAppliedActionId: "paw-tap",
+		});
+		expect(toastControllerShowMock).toHaveBeenCalledWith({
+			title: "停留时长已修正",
+			message: "手机动作组 · 2s",
+			tone: "success",
+		});
+	});
+
 
 	it("renders rest-phone with a registered single template instead of the old empty-action placeholder", () => {
 		const root = document.createElement("div");

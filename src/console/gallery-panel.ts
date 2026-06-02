@@ -2,6 +2,7 @@ import { openPetGalleryPreviewWindow } from "../shell/pet-gallery-preview-window
 import type { PetGalleryItem, PetPreferences } from "../state/pet-preferences";
 import type { PetPreferencesService } from "../state/pet-preferences-service";
 import { findActionEditorPickerItemById } from "./action-editor";
+import type { PetConsoleToastController } from "./pet-console-toast";
 import {
 	createGalleryDetailWindowOptions,
 	createGalleryItemId,
@@ -30,6 +31,7 @@ export interface MountGalleryPanelInteractionsOptions {
 	getOpenGalleryMenuId: () => string | null;
 	setOpenGalleryMenuId: (menuId: string | null) => void;
 	syncMarkup: () => void;
+	toastController: PetConsoleToastController;
 }
 
 function readFileAsDataUrl(file: File): Promise<string> {
@@ -72,6 +74,7 @@ export function mountGalleryPanelInteractions({
 	getOpenGalleryMenuId,
 	setOpenGalleryMenuId,
 	syncMarkup,
+	toastController,
 }: MountGalleryPanelInteractionsOptions): void {
 	const syncGalleryMenuState = (): void => {
 		menuTriggers.forEach((trigger) => {
@@ -162,26 +165,41 @@ export function mountGalleryPanelInteractions({
 				return;
 			}
 
-			const nextGalleryItems = await Promise.all(
-				files.map(async (file) => ({
-					id: createGalleryItemId(),
-					name: formatGalleryItemName(file.name),
-					originalImageName:
-						file.name.trim().length > 0 ? file.name.trim() : "Uploaded image",
-					userImageName: "",
-					src: await readFileAsDataUrl(file),
-				})),
-			);
+			try {
+				const nextGalleryItems = await Promise.all(
+					files.map(async (file) => ({
+						id: createGalleryItemId(),
+						name: formatGalleryItemName(file.name),
+						originalImageName:
+							file.name.trim().length > 0 ? file.name.trim() : "Uploaded image",
+						userImageName: "",
+						src: await readFileAsDataUrl(file),
+					})),
+				);
 
-			applyLocalPreferenceUpdate(() =>
-				preferencesService.setGalleryItems([
-					...getPreferences().galleryItems,
-					...nextGalleryItems,
-				]),
-			);
-			setOpenGalleryMenuId(null);
-			uploadInput.value = "";
-			syncMarkup();
+				applyLocalPreferenceUpdate(() =>
+					preferencesService.setGalleryItems([
+						...getPreferences().galleryItems,
+						...nextGalleryItems,
+					]),
+				);
+				setOpenGalleryMenuId(null);
+				uploadInput.value = "";
+				syncMarkup();
+				toastController.show({
+					title: "图片已加入图库",
+					message: nextGalleryItems.length === 1
+						? nextGalleryItems[0]?.originalImageName
+						: `${nextGalleryItems.length} 张图片`,
+					tone: "success",
+				});
+			} catch {
+				uploadInput.value = "";
+				toastController.show({
+					title: "上传失败",
+					message: "图片没有加入图库，请重新选择文件。",
+				});
+			}
 		},
 		{ signal },
 	);
@@ -216,6 +234,9 @@ export function mountGalleryPanelInteractions({
 				}
 
 				if (actionType === "delete") {
+					const galleryItem = getPreferences().galleryItems.find(
+						(item) => item.id === action.dataset.galleryItemId,
+					);
 					applyLocalPreferenceUpdate(() =>
 						preferencesService.deleteGalleryItem(
 							action.dataset.galleryItemId ?? "",
@@ -223,6 +244,17 @@ export function mountGalleryPanelInteractions({
 					);
 					setOpenGalleryMenuId(null);
 					syncMarkup();
+					if (galleryItem) {
+						toastController.show({
+							title: "已从当前套组移除",
+							message: formatGalleryItemName(
+								galleryItem.userImageName ||
+								galleryItem.originalImageName ||
+								galleryItem.name,
+							),
+							tone: "success",
+						});
+					}
 					return;
 				}
 

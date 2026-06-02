@@ -314,6 +314,8 @@ npm run build
 
 ## 波次 5：Suite / gallery 操作的保守恢复路径
 
+状态：partial（2026-06-02；gallery 上传失败反馈、unlocked 删除反馈、重复 `.zpet` 导入 duplicate 反馈已落地；locked 具体引用来源、orphan GC 预览入口和历史重复数据治理仍未完成）。
+
 目标：
 
 - 优先改善套组和图库这条“用户作品资产”链路的安全感。
@@ -322,7 +324,9 @@ npm run build
 建议改动：
 
 - `.zpet` 导入失败时确认不会改变 active suite、suite library、gallery membership 或 app data asset store；若已有部分安装文件，应继续清理本次写入。
-- 重复导入时继续保持幂等护栏，并把“已存在相同套组”反馈给用户，而不是静默无感。
+- 重复导入时继续保持幂等护栏，并把“已存在相同套组”反馈给用户，而不是静默无感。（2026-06-02 已落地 duplicate result / toast）
+- gallery 上传失败时保持当前图库原状，并提示用户重新选择文件。（2026-06-02 已落地）
+- 删除未锁定 gallery item 时明确表达“从当前套组移除”，不暗示底层素材文件已删除。（2026-06-02 已落地）
 - 删除 gallery item 时继续只删除当前 suite membership；如果 locked，说明被哪个动作组或 appearance slot 引用。
 - orphan GC 或历史重复数据清理只作为显式维护入口，不在启动时自动执行。
 - 如果未来重启重复 imported suite 清理，必须先提供预览、保留、忽略和可恢复策略。
@@ -340,8 +344,10 @@ npm run build
 
 验收：
 
-- 导入失败不会破坏用户当前 active suite。
-- 重复导入同内容包不会追加重复可见 suite / gallery membership，并有可理解反馈。
+- [x] 导入失败不会破坏用户当前 active suite。
+- [x] 重复导入同内容包不会追加重复可见 suite / gallery membership，并有可理解反馈。
+- [x] gallery 上传失败保持原 gallery membership，并给出轻量失败反馈。
+- [x] 删除未锁定 gallery item 时反馈“从当前套组移除”。
 - 删除 locked gallery item 时，用户能理解为什么不能删，以及下一步应解除哪个引用。
 - 任何清理历史重复数据的入口都必须可预览、保守、可取消。
 
@@ -354,10 +360,12 @@ npm run build
 
 完成后回填：
 
-- 更新 `docs/issue/2026-04-28-suite-scoped-gallery-storage-boundary.md` 中对应剩余项状态。
-- 如果 suite / gallery 恢复路径成为长期产品能力，补充 `docs/product/桌宠套组产品说明.md` 与 `docs/product/桌宠素材编辑流程.md`。
+- 已补充 `docs/product/桌宠套组产品说明.md` 中的重复导入、导入失败、图库上传失败和“从当前套组移除”语义。
+- 后续 locked 具体引用来源或 orphan GC 入口落地后，再更新 `docs/issue/2026-04-28-suite-scoped-gallery-storage-boundary.md` 中对应剩余项状态。
 
 ## 波次 6：动作编辑的失败保持与恢复默认体验
+
+状态：partial（2026-06-02；素材替换失败保持与轻量 toast 已有覆盖，非法时长就地修正反馈已补；动作模板不兼容结构化提示和恢复默认文案细化仍未完成）。
 
 目标：
 
@@ -365,10 +373,10 @@ npm run build
 
 建议改动：
 
-- 素材替换失败时保持当前动作组原素材，并给出轻量 toast。
+- 素材替换失败时保持当前动作组原素材，并给出轻量 toast。（已覆盖）
 - 恢复默认应明确只恢复当前动作组的素材或设置，不误伤其他动作组。
 - 动作模板不兼容时展示结构化原因，不把保存失败留成沉默状态。
-- 时长输入非法时就地修正或阻止保存，并保持 runtime preview 不崩。
+- 时长输入非法时就地修正或阻止保存，并保持 runtime preview 不崩。（2026-06-02 已补修正反馈）
 
 代码入口：
 
@@ -379,9 +387,10 @@ npm run build
 
 验收：
 
-- 替换素材失败、恢复默认、非法时长和模板不兼容都有测试覆盖。
-- 失败后当前 action group snapshot 不被半更新。
-- runtime preview 与 action editor preview 对恢复后的状态保持一致。
+- [x] 替换素材失败和非法时长修正有测试覆盖。
+- [ ] 恢复默认文案和模板不兼容结构化提示仍需补齐测试覆盖。
+- [x] 失败后当前 action group snapshot 不被半更新。
+- [x] runtime preview 与 action editor preview 对修正后的状态保持一致。
 
 建议验证：
 
@@ -392,7 +401,7 @@ npm run build
 
 完成后回填：
 
-- 若恢复默认或失败反馈语义变化，更新 `docs/product/桌宠素材编辑流程.md`。
+- 已更新 `docs/product/桌宠素材编辑流程.md` 中的动作编辑可靠保存与时长修正反馈语义。
 - 若模板兼容 contract 变化，更新 `docs/architecture/runtime/pet-action-group-contract.done.md`。
 
 ## 风险与注意事项

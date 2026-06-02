@@ -609,6 +609,41 @@ describe("suite-panel", () => {
 		});
 	});
 
+	it("reports duplicate suite package imports without replacing preferences", async () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		const preferencesBeforeImport = loadPetPreferences(storage);
+		const importSuitePackage = vi.fn(async () => ({
+			status: "duplicate" as const,
+			preferences: {
+				...preferencesBeforeImport,
+				suiteLibrary: {
+					activeSuiteId: "should-not-apply",
+					suites: [],
+				},
+			},
+		}));
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+			suitePackageImporter: { importSuitePackage },
+		});
+		openSuitePanel(root);
+
+		root.querySelector<HTMLButtonElement>("[data-suite-import]")?.click();
+		await Promise.resolve();
+		await Promise.resolve();
+
+		expect(loadPetPreferences(storage).suiteLibrary).toEqual(
+			preferencesBeforeImport.suiteLibrary,
+		);
+		expect(toastControllerShowMock).toHaveBeenCalledWith({
+			title: "套组已存在",
+			message: "没有重复导入，也没有修改当前桌宠。",
+		});
+	});
+
 	it("prevents duplicate suite imports while one import is pending", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
