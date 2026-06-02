@@ -104,9 +104,10 @@ ALTER TABLE chat_sessions ADD COLUMN title_generation_model_id TEXT;
 ALTER TABLE chat_sessions ADD COLUMN title_generation_error_code TEXT;
 ```
 
-如果旧数据库缺失 title source，迁移时保守推断：
+如果旧数据库缺失 title source，迁移时按可判定事实推断：
 
 - 空标题或 `未命名会话`：`default`；
+- 标题等于“首条用户消息按当前确定性规则派生出的短标题”：`first-user-message`，允许后续在用户显式配置 title task 模型后升级为 `ai-generated`；
 - 有标题但无法判断来源：`user-renamed`，避免未来自动逻辑覆盖用户可能手动设置的标题；
 - localStorage v1 迁移同样按保守策略补齐 title source。
 
@@ -204,7 +205,8 @@ function canAutoReplaceSessionTitle(session: PetChatSession): boolean {
 - 在 `src/chat/pet-chat-app.ts` 中提取统一 helper，例如 `deriveFallbackSessionTitleFromFirstUserMessage()`。
 - 在用户消息成功进入当前会话内存态后，如果 `titleSource` 仍允许自动替换标题，则同步更新内存标题并调用 store 的 title-specific 写回 API。
 - 保持写入失败可恢复：UI 可以先显示内存标题，持久化失败不阻断本轮聊天。
-- 新增或扩展 store API 时支持写回条件，例如 `expectedTitleSources` / `expectedUpdatedAt`，避免后台结果覆盖用户重命名。
+- 新增 title-specific 写回 API，必须支持条件写回，例如 `expectedTitleSources` / `expectedUpdatedAt`，避免后台结果覆盖用户重命名；返回值应能表达本次写回是否实际生效，例如 `{ applied: boolean }`。
+- 显式 id `createSession()` / SQLite upsert 路径不能把已有 `user-renamed` 标题来源降级为 `default`、`first-user-message` 或 `ai-generated`；队列重试、重复导入和旧数据迁移都必须保持用户标题权威。
 - 对图片-only 消息给出非空兜底标题。
 - 搜索和会话列表仍只展示 `title`，不把 title source 暴露成普通用户 UI。
 
@@ -230,6 +232,7 @@ function canAutoReplaceSessionTitle(session: PetChatSession): boolean {
 - [ ] memory store 和 SQLite adapter 均能保存 / 读取 title source。
 - [ ] 旧数据库 / 旧 localStorage 历史可迁移，缺失 title source 时保守推断为不会被自动覆盖。
 - [ ] contract tests 覆盖 create / rename / list summary / get session 的 title metadata。
+- [ ] 显式 id `createSession()` 重放或 SQLite upsert 不会把已有 `user-renamed` 标题来源降级。
 - [ ] 标题持久化失败不阻断消息发送和 assistant 回复。
 - [ ] 历史重新打开后能看到更新后的标题。
 - [ ] schema 仍不包含 API key、Authorization、provider raw payload 或完整请求响应字段。
@@ -254,11 +257,12 @@ npm run build
 
 建议改动：
 
-- 在 AI 设置状态中增加可选的 title task 模型配置，例如 `titleTaskModelId` / `titleTaskProviderId` / `titleTaskApiFormat`，具体命名跟随现有 AI settings pattern。
+- 在 AI 设置状态中增加可选的 title task 模型配置；建议引用现有连接配置和模型，例如 `titleTaskConfigurationId` / `titleTaskModelId`，而不是另存一组脱离连接上下文的 provider / model / apiFormat 字段。
+- title task 路由解析必须使用被引用 configuration 的 `credentialRef`、`baseURL`、连接级 `apiFormat`、模型级 `apiFormat` / `upstreamModelId` 等事实，避免绕过现有多连接与凭据边界。
 - 默认值为空；为空时 UI 文案表达为“不使用 AI 自动优化标题”或等价语义。
 - 如果配置了 title task 模型，优先使用该模型；不隐式回退到主聊天模型。
 - 如果配置的 task 模型不可用、被删除或 provider 缺失，Wave 3 应静默跳过 LLM 标题生成并保留 fallback。
-- 配置只保存模型路由信息，不保存 API key、provider raw payload 或 title prompt。
+- 配置只保存连接 / 模型引用和必要的低敏路由信息，不保存 API key、provider raw payload 或 title prompt。
 
 代码入口：
 
@@ -273,6 +277,7 @@ npm run build
 - [ ] 默认设置下不会发起 LLM 标题生成调用。
 - [ ] 用户指定 title task 模型后，设置可保存、读取和恢复。
 - [ ] title task 模型配置不会改变主聊天模型。
+- [ ] title task 配置解析能正确继承所引用连接的凭据引用、base URL、连接级格式和模型级格式覆盖。
 - [ ] 配置失效时不弹出打扰性错误，仍保留首条消息 fallback 标题。
 - [ ] 设置持久化不包含 API key 或 provider raw payload。
 
