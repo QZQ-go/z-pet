@@ -182,6 +182,18 @@ describe("pet-chat-app", () => {
 		expect(root.querySelector("[data-chat-status]")).toBeNull();
 		expect(root.querySelector("[data-chat-runtime-status]")).toBeNull();
 		expect(
+			root.querySelector(".pet-chat-shell > .pet-shell-titlebar-drag-region")?.getAttribute("data-tauri-drag-region"),
+		).toBe("");
+		expect(
+			root.querySelector("[data-chat-sidebar-brand]")?.getAttribute("data-tauri-drag-region"),
+		).toBe("");
+		expect(
+			root.querySelector("[data-chat-sidebar-toggle]")?.getAttribute("data-tauri-drag-region"),
+		).toBe("false");
+		expect(
+			root.querySelector(".pet-chat-header")?.getAttribute("data-tauri-drag-region"),
+		).toBe("");
+		expect(
 			root.querySelector("[data-chat-messages]")?.getAttribute("role"),
 		).toBe("log");
 		expect(root.querySelectorAll("[data-chat-message]")).toHaveLength(0);

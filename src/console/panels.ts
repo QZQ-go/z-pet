@@ -730,7 +730,7 @@ export function renderConsoleSidebar({
 }): string {
 	return `
 		<aside class="pet-console-sidebar">
-			<div class="pet-console-sidebar__intro">
+			<div class="pet-console-sidebar__intro" data-tauri-drag-region>
 				<p class="pet-console-sidebar__eyebrow">z-pet</p>
 				<h1 class="pet-console-sidebar__title">Control Panel</h1>
 				<p class="pet-console-sidebar__lead">轻量导航，只负责在各设置区之间跳转。</p>

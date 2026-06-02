@@ -297,6 +297,7 @@ describe('styles', () => {
 			/height:\s*100%;/,
 			/min-height:\s*100%;/,
 			/box-sizing:\s*border-box;/,
+			/position:\s*relative;/,
 			/display:\s*grid;/,
 			/grid-template-columns:\s*var\(--pet-ui-shell-sidebar-width\)\s+minmax\(0,\s*1fr\);/,
 			/overflow:\s*hidden;/,
@@ -325,6 +326,7 @@ describe('styles', () => {
 			/height:\s*100%;/,
 			/min-height:\s*100%;/,
 			/box-sizing:\s*border-box;/,
+			/position:\s*relative;/,
 			/grid-template-columns:\s*auto\s+minmax\(0,\s*1fr\);/,
 			/overflow:\s*hidden;/,
 			/background:\s*var\(--pet-console-bg\);/,
@@ -344,6 +346,26 @@ describe('styles', () => {
 			/gap:\s*18px;/,
 			/padding:\s*34px\s+40px\s+28px;/,
 			/background:\s*var\(--pet-console-bg\);/,
+		]);
+		expectRuleContainsFrom(appShellStyles, '.pet-console-shell > .pet-shell-titlebar-drag-region,\n.pet-chat-shell > .pet-shell-titlebar-drag-region,\n.pet-lab-shell > .pet-shell-titlebar-drag-region', [
+			/position:\s*absolute;/,
+			/top:\s*0;/,
+			/left:\s*0;/,
+			/height:\s*var\(--pet-ui-shell-titlebar-safe-top\);/,
+			/z-index:\s*2;/,
+			/pointer-events:\s*auto;/,
+		]);
+		expectRuleContainsFrom(appShellStyles, '.pet-console-shell > .pet-shell-titlebar-drag-region', [
+			/right:\s*0;/,
+			/height:\s*32px;/,
+		]);
+		expectRuleContainsFrom(appShellStyles, '.pet-chat-shell > .pet-shell-titlebar-drag-region', [
+			/right:\s*0;/,
+			/left:\s*var\(--pet-chat-sidebar-width\);/,
+		]);
+		expectRuleContainsFrom(appShellStyles, /}\s*\.pet-lab-shell > \.pet-shell-titlebar-drag-region/, [
+			/right:\s*0;/,
+			/height:\s*32px;/,
 		]);
 		expectNoRuleIn(consoleStyles, '.pet-console-shell');
 		expect(chatStyles).not.toMatch(/\.pet-chat-shell\s*{[^}]*--pet-console-bg:\s*var\(--pet-ui-bg\);/);

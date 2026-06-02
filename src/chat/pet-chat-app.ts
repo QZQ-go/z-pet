@@ -1567,8 +1567,9 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 
 		root.innerHTML = `
       <main class="pet-chat-shell" data-chat-sidebar-collapsed="${isSidebarCollapsed ? 'true' : 'false'}" data-chat-history-load-status="${historyLoadStatus}">
+        <div class="pet-shell-titlebar-drag-region" data-tauri-drag-region aria-hidden="true"></div>
         <aside class="pet-chat-history" data-chat-history-panel data-chat-sidebar aria-label="聊天记录">
-          <div class="pet-chat-sidebar__top" data-chat-sidebar-brand>
+          <div class="pet-chat-sidebar__top" data-chat-sidebar-brand data-tauri-drag-region>
             <div class="pet-chat-sidebar__brand" aria-label="z-pet">
               <span class="pet-chat-sidebar__logo" aria-hidden="true">Z</span>
               <span class="pet-chat-sidebar__brand-copy">
@@ -1576,7 +1577,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
                 <small>Chat</small>
               </span>
             </div>
-            <button class="pet-ui-icon-button pet-chat-sidebar__collapse" data-chat-sidebar-toggle type="button" aria-pressed="${isSidebarCollapsed ? 'true' : 'false'}" aria-label="${isSidebarCollapsed ? '展开对话栏' : '折叠对话栏'}">
+            <button class="pet-ui-icon-button pet-chat-sidebar__collapse" data-chat-sidebar-toggle data-tauri-drag-region="false" type="button" aria-pressed="${isSidebarCollapsed ? 'true' : 'false'}" aria-label="${isSidebarCollapsed ? '展开对话栏' : '折叠对话栏'}">
               <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true" focusable="false">
                 <rect x="3.5" y="4" width="13" height="12" rx="2.4" fill="none" stroke="currentColor" stroke-width="1.5"/>
                 <path d="M8 4.6v10.8" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
@@ -1616,7 +1617,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
           </section>
         </aside>
         <section class="pet-chat-workspace" data-chat-workspace>
-          <header class="pet-chat-header">
+          <header class="pet-chat-header" data-tauri-drag-region>
             <div class="pet-chat-header__identity">
               ${renderCompanionAvatar('pet-chat-header__avatar', companionIdentity)}
               <div>

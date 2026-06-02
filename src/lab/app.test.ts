@@ -10,6 +10,12 @@ describe("pet lab app", () => {
 		mountPetLabApp(root);
 
 		expect(root.querySelector(".pet-lab-shell")).not.toBeNull();
+		expect(
+			root.querySelector(".pet-lab-shell > .pet-shell-titlebar-drag-region")?.getAttribute("data-tauri-drag-region"),
+		).toBe("");
+		expect(
+			root.querySelector(".pet-lab-sidebar__intro")?.getAttribute("data-tauri-drag-region"),
+		).toBe("");
 		expect(root.textContent).toContain("桌宠实验室");
 		expect(root.textContent).toContain("生成新的桌宠草稿");
 		expect(root.textContent).toContain("安装为套组");

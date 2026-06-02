@@ -100,8 +100,9 @@ function renderSlotCoverage(): string {
 function renderPetLabMarkup(): string {
 	return `
 		<main class="pet-lab-shell">
+			<div class="pet-shell-titlebar-drag-region" data-tauri-drag-region aria-hidden="true"></div>
 			<section class="pet-lab-sidebar" aria-label="桌宠实验室导航">
-				<div class="pet-lab-sidebar__intro">
+				<div class="pet-lab-sidebar__intro" data-tauri-drag-region>
 					<p class="pet-lab-eyebrow">Pet Lab</p>
 					<h1>桌宠实验室</h1>
 					<p>从一句描述或参考图开始，生成一只可安装、可继续编辑、可分享的桌宠套组。</p>

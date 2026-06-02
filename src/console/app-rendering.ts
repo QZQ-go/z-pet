@@ -332,6 +332,7 @@ export function renderConsoleMarkup({
 
 	return `
 	    <div class="pet-console-shell">
+	      <div class="pet-shell-titlebar-drag-region" data-tauri-drag-region aria-hidden="true"></div>
 	      ${renderConsoleSidebar({ activeSection })}
 	      <main class="pet-console-main">
 	        ${panelMarkup}

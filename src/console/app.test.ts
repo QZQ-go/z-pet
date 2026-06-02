@@ -64,6 +64,12 @@ describe("console app", () => {
 		expect(root.querySelector('[data-console-summary="hero"]')).not.toBeNull();
 		expect(root.querySelectorAll("[data-console-nav]")).toHaveLength(6);
 		expect(
+			root.querySelector(".pet-console-shell > .pet-shell-titlebar-drag-region")?.getAttribute("data-tauri-drag-region"),
+		).toBe("");
+		expect(
+			root.querySelector(".pet-console-sidebar__intro")?.getAttribute("data-tauri-drag-region"),
+		).toBe("");
+		expect(
 			root
 				.querySelector('[data-console-nav="overview"]')
 				?.getAttribute("aria-current"),
