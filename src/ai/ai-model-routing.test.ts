@@ -109,7 +109,7 @@ describe("AI model routing", () => {
     }
   })
 
-  test("enables vision only from explicit model metadata", () => {
+  test("enables vision from explicit model metadata or known native multimodal model ids", () => {
     expect(resolveAiModelRoute({
       providerId: "openai-compatible",
       modelId: "local-vision",
@@ -118,7 +118,29 @@ describe("AI model routing", () => {
       providerId: "openai-compatible",
       vision: true,
     })
+    expect(resolveAiModelRoute("openai-compatible", "gpt-5.5")).toMatchObject({
+      vision: true,
+    })
+    expect(resolveAiModelRoute("openai-compatible", "openai/gpt-5.5")).toMatchObject({
+      vision: true,
+    })
+    expect(resolveAiModelRoute("openai-compatible", "gpt-4o-mini", "openai-chat-completions")).toMatchObject({
+      vision: true,
+    })
+    expect(resolveAiModelRoute("openai-compatible", "gpt-4.1-mini")).toMatchObject({
+      vision: true,
+    })
     expect(resolveAiModelRoute("openai-compatible", "local-vision")).toMatchObject({
+      vision: false,
+    })
+    expect(resolveAiModelRoute("openai-compatible", "gpt-3.5-turbo")).toMatchObject({
+      vision: false,
+    })
+    expect(resolveAiModelRoute({
+      providerId: "openai-compatible",
+      modelId: "gpt-5.5",
+      model: { supportsVision: false },
+    })).toMatchObject({
       vision: false,
     })
     expect(resolveAiModelRoute("gemini", "gemini-2.5-flash", "ai-sdk-adapter-fallback")).toMatchObject({

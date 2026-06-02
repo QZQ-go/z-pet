@@ -43,6 +43,30 @@ export type AiModelRouteInput = {
   model?: AiModelRouteModelMetadata | null
 }
 
+function inferModelVisionCapability(modelId: string): boolean {
+  const normalizedModelId = modelId.trim().toLocaleLowerCase()
+  const openAiModelId = normalizedModelId.startsWith("openai/")
+    ? normalizedModelId.slice("openai/".length)
+    : normalizedModelId
+
+  return (
+    /^gpt-4o(?:$|[-.])/.test(openAiModelId)
+    || /^gpt-4\.1(?:$|[-.])/.test(openAiModelId)
+    || /^gpt-5(?:$|[-.])/.test(openAiModelId)
+  )
+}
+
+function getNativeRouteVisionCapability(
+  modelId: string,
+  model: AiModelRouteModelMetadata | null | undefined,
+): boolean {
+  if (typeof model?.supportsVision === "boolean") {
+    return model.supportsVision
+  }
+
+  return inferModelVisionCapability(modelId)
+}
+
 export function resolveAiModelRoute(input: AiModelRouteInput): AiModelRoute
 export function resolveAiModelRoute(
   providerId: AiTextStreamProviderId,
@@ -62,19 +86,19 @@ export function resolveAiModelRoute(
   apiFormat = input.model?.apiFormat ?? input.apiFormat
 
   if (apiFormat === "openai-chat-completions" && providerId === "openai-compatible") {
-    return createAiModelRoute(providerId, routeModelId, "openai-chat-completions", "native-openai-chat-completions", "chat-completions", true, Boolean(input.model?.supportsVision))
+    return createAiModelRoute(providerId, routeModelId, "openai-chat-completions", "native-openai-chat-completions", "chat-completions", true, getNativeRouteVisionCapability(routeModelId, input.model))
   }
 
   if (apiFormat === "openai-responses" && providerId === "openai-compatible") {
-    return createAiModelRoute(providerId, routeModelId, "openai-responses", "native-openai-responses", "responses", true, Boolean(input.model?.supportsVision))
+    return createAiModelRoute(providerId, routeModelId, "openai-responses", "native-openai-responses", "responses", true, getNativeRouteVisionCapability(routeModelId, input.model))
   }
 
   if (apiFormat === "anthropic-messages" && providerId === "openai-compatible") {
-    return createAiModelRoute(providerId, routeModelId, "anthropic-messages", "native-anthropic-messages", "messages", true, Boolean(input.model?.supportsVision))
+    return createAiModelRoute(providerId, routeModelId, "anthropic-messages", "native-anthropic-messages", "messages", true, getNativeRouteVisionCapability(routeModelId, input.model))
   }
 
   if (apiFormat === "anthropic-messages" && providerId === "anthropic") {
-    return createAiModelRoute(providerId, routeModelId, "anthropic-messages", "native-anthropic-messages", "messages", true, Boolean(input.model?.supportsVision))
+    return createAiModelRoute(providerId, routeModelId, "anthropic-messages", "native-anthropic-messages", "messages", true, getNativeRouteVisionCapability(routeModelId, input.model))
   }
 
   if (providerId === "openai") {
@@ -102,7 +126,7 @@ export function resolveAiModelRoute(
   }
 
   if (providerId === "openai-compatible") {
-    return createAiModelRoute(providerId, routeModelId, "openai-responses", "native-openai-responses", "responses", true, Boolean(input.model?.supportsVision))
+    return createAiModelRoute(providerId, routeModelId, "openai-responses", "native-openai-responses", "responses", true, getNativeRouteVisionCapability(routeModelId, input.model))
   }
 
   return createAiModelRoute(providerId, routeModelId, "ai-sdk-adapter-fallback", "sdk-openai-compatible", "chat-completions", false, false)

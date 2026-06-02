@@ -1777,6 +1777,79 @@ describe("pet-chat-app", () => {
 		expect(root.querySelectorAll("[data-chat-message]")).toHaveLength(0);
 	});
 
+	it("allows GPT multimodal image drafts even when discovered metadata omits vision", async () => {
+		const root = document.createElement("div");
+		const submittedMessages: unknown[] = [];
+		const aiSettingsStore = createMemoryAiSettingsStore({
+			activeConfigurationId: "openai-compatible-gpt-55",
+			configurations: [
+				{
+					id: "openai-compatible-gpt-55",
+					providerId: "openai-compatible",
+					modelId: "gpt-5.5",
+					apiFormat: "openai-responses",
+					models: [
+						{
+							id: "gpt-5.5",
+							enabled: true,
+							source: "remote",
+						},
+					],
+				},
+			],
+		});
+
+		mountPetChatApp(root, {
+			aiSettingsStore,
+			respond(input) {
+				submittedMessages.push(input.messages);
+				return streamEvents([
+					{
+						type: "chat-completed",
+						conversationId: input.conversationId ?? "session-1",
+						messageId: input.messageId ?? "message-1",
+					},
+				]);
+			},
+		});
+
+		await selectChatAttachment(root, [
+			new File(["first"], "first.png", { type: "image/png" }),
+		]);
+		const input = root.querySelector<HTMLTextAreaElement>("[data-chat-input]");
+		const send = root.querySelector<HTMLButtonElement>("[data-chat-send]");
+
+		if (!input || !send) {
+			throw new Error("Expected chat composer controls to mount");
+		}
+
+		input.value = "这张图怎么处理？";
+		input.dispatchEvent(new Event("input", { bubbles: true }));
+
+		expect(root.querySelector("[data-chat-attachment-notice]")).toBeNull();
+		expect(send.disabled).toBe(false);
+		send.click();
+
+		await vi.waitFor(() => {
+			expect(submittedMessages).toHaveLength(1);
+		});
+		expect(submittedMessages[0]).toEqual([
+			{
+				role: "user",
+				content: "这张图怎么处理？",
+				parts: [
+					{ type: "text", text: "这张图怎么处理？" },
+					expect.objectContaining({
+						type: "image",
+						mediaType: "image/png",
+						name: "first.png",
+						dataUrl: "data:image/png;base64,Zmlyc3QucG5n",
+					}),
+				],
+			},
+		]);
+	});
+
 	it("shows recoverable validation feedback for unsupported image attachments", async () => {
 		const root = document.createElement("div");
 		mountPetChatApp(root);
