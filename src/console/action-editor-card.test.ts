@@ -555,7 +555,7 @@ describe("action-editor-card", () => {
     );
   });
 
-  it("shows a toast when resetting a actionEditor asset back to default", () => {
+  it("shows a scoped toast when resetting a actionEditor asset back to default", () => {
     const root = document.createElement("div");
     const storage = createStorageStub();
 
@@ -589,7 +589,7 @@ describe("action-editor-card", () => {
       loadPetPreferences(storage).appearanceSources["rest-phone"],
     ).toBeUndefined();
     expect(toastControllerShowMock).toHaveBeenCalledWith({
-      title: "已恢复默认图片",
+      title: "已恢复当前动作组图片",
       message: "手机动作组",
       tone: "success",
     });

@@ -573,7 +573,7 @@ export function mountActionEditorPanelInteractions({
         state.pickerCurrentItemId = null;
         syncMarkup();
         toastController.show({
-          title: "已恢复默认图片",
+          title: "已恢复当前动作组图片",
           message: actionGroupTitle,
           tone: "success",
         });
