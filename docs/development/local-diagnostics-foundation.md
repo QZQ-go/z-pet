@@ -3,24 +3,24 @@
 > 类型：development task plan
 > 创建日期：2026-06-02
 > 状态：active
-> 关联背景：AI chat observability 已补上局部 flight recorder，但项目级开发 / 排障仍缺 renderer 全局异常、native 侧本机事件和非 AI 模块诊断入口。
+> 关联背景：AI chat observability 已补上局部 flight recorder，但项目级开发 / 排障仍需要统一梳理 renderer 全局异常、native 侧本机事件和非 AI 模块诊断入口。
 
 ## 背景
 
 `docs/development/ai-chat-observability-and-diagnostics.md` 已经让 AI 聊天动作链路从“靠截图和 DevTools 猜”前进到“可复制 trace”。但该路线刻意只覆盖 AI chat action / presence，不承担项目级日志系统。
 
-当前仍存在这些开发排障短板：
+本文开工前存在这些开发排障短板：
 
 - renderer 的 `window.error` / `unhandledrejection` 没有统一本机记录；
 - Tauri / Rust 侧没有结构化本机诊断入口，启动和 command 失败通常只返回字符串或写 `eprintln!`；
 - 非 AI 高风险模块，如窗口恢复、偏好迁移、asset store、套组导入导出、图库素材解析，尚无统一低敏诊断事件模型；
 - 用户或开发者复制诊断时仍容易拿不到 native 侧上下文。
 
-本路线目标是补一个小型本机诊断底座，不把产品改成完整日志平台。
+本路线目标是补一个小型本机诊断底座，不把产品改成完整日志平台。Wave 1 已先补上最小底座；后续 wave 继续处理 command 失败摘要、高风险 producer 接入、持久化与导出治理。
 
 ## 目标
 
-- renderer 全局异常能进入本机诊断 ring buffer。
+- renderer 全局异常能进入本机诊断 recent buffer。
 - native / Tauri 能保存低敏结构化诊断事件，并可由前端复制。
 - 控制台提供统一“复制本机诊断”入口，不要求打开 DevTools。
 - 所有诊断遵守低敏 redaction，不保存 API key、Authorization、provider raw payload、完整本机路径或 secret-like value。
@@ -32,7 +32,7 @@
 - 不记录 provider 原始请求 / 响应体、raw stream chunk 或用户完整聊天内容。
 - 不把所有 `console.log` 迁移成日志平台。
 - 第一阶段不重构所有 Tauri command 错误处理。
-- 第一阶段不保证跨重启持久化；renderer 侧仍是 localStorage best-effort，native 侧仍是进程内 ring buffer。
+- 第一阶段不保证跨重启持久化；renderer 侧是内存 + localStorage best-effort recent buffer，native 侧是进程内 ring buffer。
 
 ## 事件模型
 
@@ -53,16 +53,22 @@ type LocalDiagnosticEvent = {
 };
 ```
 
-redaction 规则：
+目标 redaction 规则：
 
 - secret-like key：`apiKey`、`authorization`、`token`、`secret`、`credential`、`password`；
 - secret-like value：`Bearer ...`、`sk-...`；
 - 本机路径：`/Users/`、`/home/`、Windows drive path；
 - stack 只保留前几行，并逐行脱敏。
 
+Wave 1 当前边界：
+
+- renderer 侧 `src/diagnostics/local-diagnostics.ts` 已覆盖上述 key / value / path / stack 摘要脱敏，并对 message、reason、payload value 做长度截断。
+- native 侧 `src-tauri/src/commands/diagnostics.rs` 已覆盖 top-level `category`、`message`、`reason`、`stack` 的基础脱敏和 stack 行数截断，但当前只识别 `/Users/`、`/home/` 与 `Bearer ...`，尚未覆盖 `sk-...`、Windows drive path 或 `payload` key/value 脱敏。
+- 在 native redaction 扩展前，任何 native producer 都不能把原始输入 payload、credential、Authorization、provider body 或完整本机路径写入 `payload`。Wave 2 接入 command wrapper 时必须先补齐或绕开这部分风险。
+
 ## Wave 1：最小本机诊断底座
 
-状态：done（2026-06-02）。
+状态：done with caveats（2026-06-02；最小底座已落地，native redaction 与合并后验证仍需在后续 wave / 当前分支收口）。
 
 目标：
 
@@ -87,13 +93,18 @@ redaction 规则：
 - [x] native diagnostics command 可以列出最近事件。
 - [x] secret-like value 和本机路径会被脱敏。
 
-验证：
+验证命令：
 
 ```bash
 npx vitest run src/diagnostics/local-diagnostics.test.ts
 cargo test diagnostics --manifest-path src-tauri/Cargo.toml
 npm run build
 ```
+
+审查备注：
+
+- 这些命令是 Wave 1 的目标验证集；如果当前分支存在 merge conflict 或新增 command 注册冲突，应先解决冲突再重新执行。
+- `npm run build` 只有在 TypeScript、Vite 和 Tauri command 注册都处于可编译状态时才能作为最终验收记录。
 
 ## Wave 2：Tauri command 失败摘要
 
@@ -104,6 +115,7 @@ npm run build
 - 为高风险 native command 记录 command name、duration、result、error kind 与低敏 reason。
 - 优先覆盖 app data asset、suite package、chat database、credential / AI native request、window commands。
 - 不记录完整输入 payload，不记录文件完整路径，不记录 credential。
+- 优先补齐 native redaction，使 native command 入口至少与 renderer 目标规则一致；在补齐前，producer 只能写不含敏感字段的摘要。
 
 建议入口：
 
@@ -141,6 +153,14 @@ npm run build
 - 评估 native diagnostics 是否需要 app data JSON / SQLite 持久化，以覆盖重启后排障。
 - 明确 retention、容量、导出字段和清除入口。
 - 把 AI chat observability 的 trace export 作为 producer 或分组接入统一本机诊断导出，而不是长期保持孤岛。
+
+## 长期文档回填
+
+本路线仍属于 `docs/development/` 的阶段性任务文档，不应长期作为架构事实来源。Wave 2 或 Wave 3 稳定后，需要把以下长期边界同步到 `docs/architecture/`：
+
+- 本机诊断事件模型、redaction contract、renderer / native buffer 边界和 command 名称。
+- 哪些模块可以作为 diagnostic producer，以及 producer 只能写低敏摘要的约束。
+- AI chat observability 与本机诊断导出的关系：是 producer、分组导出，还是继续保留独立 trace store。
 
 ## 风险与注意事项
 
