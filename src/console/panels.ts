@@ -7,6 +7,8 @@ import {
 import type { BundledSystemGalleryItem } from "../asset-store/pet-bundled-assets";
 import {
 	type GalleryAssetUsageMap,
+	type GalleryAssetUsageReference,
+	type GalleryAssetUsageState,
 	resolveGalleryItemUsage,
 } from "../gallery/pet-gallery-usage";
 import type { OpenPetGalleryPreviewWindowOptions } from "../shell/pet-gallery-preview-window";
@@ -20,10 +22,56 @@ import {
 } from "../state/pet-preferences";
 import { DEFAULT_SYSTEM_ASSET_IDS } from "../asset-store/pet-asset-registry";
 import { renderPetMotionLayerStack } from "../runtime/pet-stage";
+import { getPetActionEditorActionGroupDefinition } from "../suite/pet-action-editor-model";
 import { escapeHtml } from "./rendering";
 import { PET_CONSOLE_UI_CLASSES } from "./ui-classes";
 
 type PetGalleryOrigin = "system" | "user";
+
+function resolveGalleryUsageSlotLabel(slot: PetVisualSlot): string {
+	return getPetActionEditorActionGroupDefinition(slot)?.name ?? slot;
+}
+
+function formatGalleryUsageReference(
+	reference: GalleryAssetUsageReference,
+): string {
+	const suitePrefix = reference.suiteName.trim()
+		? `${reference.suiteName.trim()}的`
+		: "";
+
+	if (reference.kind === "action-group") {
+		const actionGroupName = reference.actionGroupName?.trim() ||
+			resolveGalleryUsageSlotLabel(reference.slot);
+		return `${suitePrefix}${actionGroupName}`;
+	}
+
+	return `${suitePrefix}${resolveGalleryUsageSlotLabel(reference.slot)}外观`;
+}
+
+function formatGalleryLockedReason(
+	itemUsage: GalleryAssetUsageState | null,
+): string {
+	if (!itemUsage?.locked) {
+		return "";
+	}
+
+	const referenceLabels = itemUsage.references
+		.map(formatGalleryUsageReference)
+		.filter((label) => label.length > 0);
+
+	if (referenceLabels.length === 0) {
+		return "当前有动作或外观正在使用，解除引用后可删除";
+	}
+
+	const visibleReferenceLabels = referenceLabels.slice(0, 2);
+	const overflowCount = referenceLabels.length - visibleReferenceLabels.length;
+	const referenceSummary = overflowCount > 0
+		? `${visibleReferenceLabels.join("、")}等 ${referenceLabels.length} 处`
+		: visibleReferenceLabels.join("、");
+
+	return `正在被${referenceSummary}引用，先到动作编辑解除引用后可删除`;
+}
+
 export const PET_CONSOLE_SECTIONS = [
 	{
 		id: "overview",
@@ -766,9 +814,7 @@ export function renderGalleryCards({
 			const lockedReason =
 				origin === "system"
 					? "系统内置图片，不能删除"
-					: itemUsage?.locked
-						? "当前有动作组正在使用，解除引用后可删除"
-						: "";
+					: formatGalleryLockedReason(itemUsage);
 			const isDeleteLocked = itemUsage?.locked ?? false;
 			const deleteTitle = isDeleteLocked ? lockedReason : "";
 			const isMenuOpen = openMenuId === item.id;

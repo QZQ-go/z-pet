@@ -8,6 +8,20 @@ export type AiChatErrorKind =
   | "unsupported-capability"
   | "unknown"
 
+export type AiChatFailureStage = "credential" | "request-build" | "chat-request" | "stream-parse"
+
+export type AiChatFailureDiagnosticSummary = {
+  providerId: string
+  modelId: string
+  apiFormat?: string
+  endpointKind?: string
+  baseURLOrigin?: string
+  credentialSource?: string
+  statusCode?: number
+  errorKind: AiChatErrorKind
+  failureStage: AiChatFailureStage
+}
+
 export type AiPetEmotion = "happy" | "sad" | "shy" | "confused" | "sleepy" | "neutral"
 export type AiPetEmotionIntensity = "low" | "medium" | "high"
 export type AiPetEmotionReason = "user-message" | "assistant-reply" | "provider-error"
@@ -62,6 +76,7 @@ export type AiChatFailedEvent = {
   providerId?: string
   modelId?: string
   apiFormat?: string
+  diagnosticSummary?: AiChatFailureDiagnosticSummary
 }
 
 export type AiPetEmotionSuggestedEvent = {
@@ -144,6 +159,9 @@ export function createChatFailedEvent(input: CreateChatFailedInput): AiChatFaile
   }
   if (input.apiFormat !== undefined) {
     event.apiFormat = input.apiFormat
+  }
+  if (input.diagnosticSummary !== undefined) {
+    event.diagnosticSummary = input.diagnosticSummary
   }
 
   return event

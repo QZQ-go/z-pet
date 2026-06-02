@@ -9,6 +9,11 @@ export type PetChatHistoryMessageMetadata = {
   model?: string;
   apiFormat?: string;
   errorCode?: string;
+  endpointKind?: string;
+  baseURLOrigin?: string;
+  credentialSource?: string;
+  statusCode?: number;
+  failureStage?: string;
 };
 
 export type PetChatHistoryMessageAttachment = {
@@ -88,6 +93,15 @@ function readStringFromUnknown(value: unknown): string {
   return readString(value);
 }
 
+function readPositiveInteger(value: unknown): number | undefined {
+  if (typeof value !== 'number' || !Number.isFinite(value)) {
+    return undefined;
+  }
+
+  const normalized = Math.trunc(value);
+  return normalized > 0 ? normalized : undefined;
+}
+
 function isValidDateString(value: string): boolean {
   return value.length > 0 && !Number.isNaN(Date.parse(value));
 }
@@ -142,6 +156,11 @@ function sanitizeMetadata(value: unknown): PetChatHistoryMessageMetadata | undef
   const model = readString(candidate.model);
   const apiFormat = readString(candidate.apiFormat);
   const errorCode = readString(candidate.errorCode);
+  const endpointKind = readString(candidate.endpointKind);
+  const baseURLOrigin = readString(candidate.baseURLOrigin);
+  const credentialSource = readString(candidate.credentialSource);
+  const statusCode = readPositiveInteger(candidate.statusCode);
+  const failureStage = readString(candidate.failureStage);
 
   if (provider) {
     metadata.provider = provider;
@@ -154,6 +173,21 @@ function sanitizeMetadata(value: unknown): PetChatHistoryMessageMetadata | undef
   }
   if (errorCode) {
     metadata.errorCode = errorCode;
+  }
+  if (endpointKind) {
+    metadata.endpointKind = endpointKind;
+  }
+  if (baseURLOrigin) {
+    metadata.baseURLOrigin = baseURLOrigin;
+  }
+  if (credentialSource) {
+    metadata.credentialSource = credentialSource;
+  }
+  if (statusCode !== undefined) {
+    metadata.statusCode = statusCode;
+  }
+  if (failureStage) {
+    metadata.failureStage = failureStage;
   }
 
   return Object.keys(metadata).length > 0 ? metadata : undefined;

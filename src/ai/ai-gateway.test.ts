@@ -766,6 +766,69 @@ describe("AI Gateway text-only executor", () => {
     expect(JSON.stringify(events)).not.toContain("secret-openai-key")
   })
 
+  test("emits native diagnostic summaries on chat-failed events", async () => {
+    const traceEvents: AppendAiChatTraceInput[] = []
+    const diagnosticSummary = {
+      providerId: "openai-compatible",
+      modelId: "openai/gpt-5.5",
+      apiFormat: "openai-responses" as const,
+      endpointKind: "responses",
+      baseURLOrigin: "https://api.example.com/v1",
+      credentialSource: "z-pet-local-file",
+      statusCode: 404,
+      errorKind: "model-unavailable" as const,
+      failureStage: "chat-request" as const,
+    }
+    const runTextStream: AiTextStreamRunner = () =>
+      failingTextStream(new AiTextStreamError("model-unavailable", "provider-response", diagnosticSummary))
+
+    const events = await collectEvents(
+      streamAiTextChat(
+        {
+          conversationId: "conversation-1",
+          messageId: "message-1",
+          suiteId: "suite-1",
+          providerId: "openai-compatible",
+          modelId: "openai/gpt-5.5",
+          baseURL: "https://api.example.com/v1?token=secret-openai-key",
+          credential: { status: "available", source: "stored", key: "secret-openai-key" },
+          traceId: "chat:conversation-1:message-1",
+          appendTrace(event) {
+            traceEvents.push(event)
+          },
+          messages: [{ role: "user", content: "hello" }],
+        },
+        runTextStream,
+      ),
+    )
+
+    expect(events).toEqual([
+      {
+        type: "chat-started",
+        conversationId: "conversation-1",
+        messageId: "message-1",
+        suiteId: "suite-1",
+        providerId: "openai-compatible",
+        modelId: "openai/gpt-5.5",
+      },
+      {
+        ...expectedChatFailedEvent({ error: "model-unavailable", recoverable: true }),
+        diagnosticSummary,
+      },
+    ])
+    expect(traceEvents).toContainEqual(expect.objectContaining({
+      step: "runner-dispatch",
+      result: "failed",
+      payloadSummary: expect.objectContaining({
+        diagnosticEndpointKind: "responses",
+        diagnosticBaseURLOrigin: "https://api.example.com/v1",
+        diagnosticStatusCode: 404,
+      }),
+    }))
+    expect(JSON.stringify(events)).not.toContain("secret-openai-key")
+    expect(JSON.stringify(traceEvents)).not.toContain("token=secret-openai-key")
+  })
+
   test("preserves explicit runner failure source in trace summaries", async () => {
     const traceEvents: AppendAiChatTraceInput[] = []
     const runTextStream: AiTextStreamRunner = () =>

@@ -480,7 +480,7 @@ npm run build
 完成后回填：
 
 - `docs/architecture/ai/ai-provider-configuration.done.md`：已同步连接诊断展示边界和复制脱敏诊断规则。
-- 如果失败诊断入口和 `product-trust-and-recovery.md` 有交集，补充相互引用。
+- 失败诊断入口的后续产品化已由 `docs/development/done/product-trust-and-recovery.md` 承接。
 
 ### Wave 4：视觉 QA 与长期文档回填
 

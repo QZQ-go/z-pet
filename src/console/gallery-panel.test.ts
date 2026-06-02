@@ -1138,7 +1138,7 @@ describe("gallery-panel", () => {
 		);
 
 		expect(lockHint?.textContent).toBe(
-			"当前有动作组正在使用，解除引用后可删除",
+			"正在被Imported Pet的默认动作组外观引用，先到动作编辑解除引用后可删除",
 		);
 		expect(lockBadge?.getAttribute("aria-describedby")).toBe(lockHint?.id);
 		expect(root.textContent).not.toContain("active");
@@ -1194,7 +1194,7 @@ describe("gallery-panel", () => {
 		expect(deleteAction).not.toBeNull();
 		expect(deleteAction?.disabled).toBe(true);
 		expect(deleteAction?.getAttribute("title")).toBe(
-			"当前有动作组正在使用，解除引用后可删除",
+			"正在被Imported Pet的默认动作组外观引用，先到动作编辑解除引用后可删除",
 		);
 	});
 
@@ -1258,13 +1258,81 @@ describe("gallery-panel", () => {
 			root.querySelector('[data-gallery-item-id="suite-1-gallery-unused"]'),
 		).toBeNull();
 		expect(loadPetPreferences(storage).galleryItems).toEqual([]);
-		expect(
-			loadPetPreferences(storage).suiteLibrary.suites[0]?.galleryItems,
-		).toEqual([]);
-	});
+			expect(
+				loadPetPreferences(storage).suiteLibrary.suites[0]?.galleryItems,
+			).toEqual([]);
+			expect(toastControllerShowMock).toHaveBeenCalledWith({
+				title: "已从当前套组移除",
+				message: "unused",
+				tone: "success",
+			});
+		});
+
+		it("keeps the gallery unchanged and reports upload failures", async () => {
+			class FailingFileReader extends EventTarget {
+				result: string | ArrayBuffer | null = null;
+				error = new Error("reader failed");
+
+			readAsDataURL(): void {
+					queueMicrotask(() => {
+						this.dispatchEvent(new Event("error"));
+					});
+				}
+			}
+
+			vi.stubGlobal("FileReader", FailingFileReader);
+
+			const root = document.createElement("div");
+			const storage = createStorageStub();
+
+			savePetPreferences(storage, {
+				petScale: 1,
+				restConfig: DEFAULT_PET_REST_CONFIG,
+				appearanceSources: {},
+				actionEditorActionGroupSettings: {},
+				galleryItems: [
+					{
+						id: "gallery-1",
+						name: "Quiet idle",
+						originalImageName: "quiet-idle.png",
+						userImageName: "",
+						src: "data:image/png;base64,gallery-idle",
+					},
+				],
+				dividerPercent: 50,
+			});
+
+			mountPetConsoleApp(root, {
+				appearance: createTestAppearance(),
+				storage,
+			});
+			openGalleryPanel(root);
+
+			const uploadInput = root.querySelector<HTMLInputElement>("[data-gallery-upload]");
+			if (!uploadInput) {
+				throw new Error("Expected gallery upload input to mount");
+			}
+
+			Object.defineProperty(uploadInput, "files", {
+				configurable: true,
+				value: [new File(["broken"], "broken.png", { type: "image/png" })],
+			});
+			uploadInput.dispatchEvent(new Event("change", { bubbles: true }));
+			await Promise.resolve();
+			await Promise.resolve();
+			await Promise.resolve();
+			await new Promise((resolve) => setTimeout(resolve, 0));
+
+			expect(loadPetPreferences(storage).galleryItems).toHaveLength(1);
+			expect(root.querySelector('[data-gallery-item-id="gallery-1"]')).not.toBeNull();
+			expect(toastControllerShowMock).toHaveBeenCalledWith({
+				title: "上传失败",
+				message: "图片没有加入图库，请重新选择文件。",
+			});
+		});
 
 
-	it("does not duplicate user gallery assets as system gallery cards when they share the same image", () => {
+		it("does not duplicate user gallery assets as system gallery cards when they share the same image", () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
 

@@ -5,13 +5,13 @@ import { createDefaultPetPreferences } from "../state/pet-preferences-defaults";
 
 const {
 	exportActivePetSuitePackageArchiveMock,
-	importPetSuitePackageArchiveMock,
+	importPetSuitePackageArchiveWithResultMock,
 	openPetSuitePackageArchiveMock,
 	savePetSuitePackageArchiveMock,
 	recordRendererDiagnosticMock,
 } = vi.hoisted(() => ({
 	exportActivePetSuitePackageArchiveMock: vi.fn(),
-	importPetSuitePackageArchiveMock: vi.fn(),
+	importPetSuitePackageArchiveWithResultMock: vi.fn(),
 	openPetSuitePackageArchiveMock: vi.fn(),
 	savePetSuitePackageArchiveMock: vi.fn(),
 	recordRendererDiagnosticMock: vi.fn(),
@@ -22,7 +22,7 @@ vi.mock("../suite/pet-suite-package-export", () => ({
 }));
 
 vi.mock("../suite/pet-suite-package-import", () => ({
-	importPetSuitePackageArchive: importPetSuitePackageArchiveMock,
+	importPetSuitePackageArchiveWithResult: importPetSuitePackageArchiveWithResultMock,
 }));
 
 vi.mock("../suite/pet-suite-package-open", () => ({
@@ -150,7 +150,7 @@ describe("suite-package-actions", () => {
 			bytes: new Uint8Array([1]),
 			packageId: "imported-123-secret",
 		});
-		importPetSuitePackageArchiveMock.mockResolvedValue(null);
+		importPetSuitePackageArchiveWithResultMock.mockResolvedValue({ status: "failed" });
 
 		const result = await createDefaultSuitePackageImporter().importSuitePackage(
 			preferences,
@@ -162,6 +162,37 @@ describe("suite-package-actions", () => {
 			category: "suite-package-import-failed",
 			severity: "warn",
 			message: "failed to import pet suite package archive",
+			payload: {
+				packageId: "imported-123-secret",
+			},
+		});
+		expect(JSON.stringify(recordRendererDiagnosticMock.mock.calls)).not.toContain(
+			"/Users/qzq",
+		);
+	});
+
+	it("records a low-sensitivity diagnostic when suite import is duplicate", async () => {
+		const preferences = createDefaultPetPreferences();
+		openPetSuitePackageArchiveMock.mockResolvedValue({
+			path: "/Users/qzq/Desktop/secret.zpet",
+			bytes: new Uint8Array([1]),
+			packageId: "imported-123-secret",
+		});
+		importPetSuitePackageArchiveWithResultMock.mockResolvedValue({
+			status: "duplicate",
+			preferences,
+		});
+
+		const result = await createDefaultSuitePackageImporter().importSuitePackage(
+			preferences,
+		);
+
+		expect(result).toEqual({ status: "duplicate", preferences });
+		expect(recordRendererDiagnosticMock).toHaveBeenCalledWith({
+			surface: "console",
+			category: "suite-package-import-duplicate",
+			severity: "info",
+			message: "pet suite package import matched an existing imported suite",
 			payload: {
 				packageId: "imported-123-secret",
 			},

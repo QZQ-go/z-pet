@@ -3,6 +3,17 @@ import {
 	createMemoryAiCredentialStore,
 } from "../ai/ai-credential-store";
 import type { AiSettingsStore } from "../ai/ai-settings-store";
+import {
+	createConversationStoreFromPetChatHistoryStore,
+} from "../chat/conversation-history-store-adapter";
+import {
+	createConversationTauriSqliteDriver,
+	createConversationTauriSqliteStore,
+} from "../chat/conversation-tauri-sqlite-store";
+import type { AiFailureDiagnosticSummary } from "../chat/conversation-store";
+import {
+	createStoragePetChatHistoryStore,
+} from "../chat/pet-chat-history-store";
 import type { PetAppearanceConfig } from "../asset-store/pet-appearance";
 import type { InstalledAssetRegistry } from "../asset-store/pet-asset-registry";
 import type { BundledSystemGalleryItem } from "../asset-store/pet-bundled-assets";
@@ -59,10 +70,27 @@ interface MountPetConsoleAppOptions {
 	aiCredentialStore?: AiCredentialStore;
 	aiConnectionTester?: PetConsoleAiConnectionTester;
 	aiModelDiscoverer?: PetConsoleAiModelDiscoverer;
+	aiFailureDiagnosticsProvider?: () => Promise<readonly AiFailureDiagnosticSummary[]>;
 	bundledGalleryItems?: readonly BundledSystemGalleryItem[];
 	suitePackageExporter?: PetSuitePackageExporter;
 	suitePackageImporter?: PetSuitePackageImporter;
 	installedAssetRegistry?: InstalledAssetRegistry;
+}
+
+async function createDefaultAiFailureDiagnosticsProvider(
+	storage: Pick<Storage, "getItem" | "setItem">,
+): Promise<readonly AiFailureDiagnosticSummary[]> {
+	if (hasTauriRuntime()) {
+		const driver = createConversationTauriSqliteDriver();
+		await driver.initialize();
+		return createConversationTauriSqliteStore(driver).getAiFailureDiagnostics({
+			limit: 1,
+		});
+	}
+
+	return createConversationStoreFromPetChatHistoryStore(
+		createStoragePetChatHistoryStore(storage),
+	).getAiFailureDiagnostics({ limit: 1 });
 }
 
 export function mountPetConsoleApp(
@@ -74,6 +102,7 @@ export function mountPetConsoleApp(
 		aiCredentialStore = createMemoryAiCredentialStore(),
 		aiConnectionTester: aiConnectionTesterOption,
 		aiModelDiscoverer: aiModelDiscovererOption,
+		aiFailureDiagnosticsProvider,
 		bundledGalleryItems = [],
 		suitePackageExporter = createDefaultSuitePackageExporter(),
 		suitePackageImporter = createDefaultSuitePackageImporter(),
@@ -114,6 +143,7 @@ export function mountPetConsoleApp(
 		createEmptyMountedConsoleSectionInteractions();
 	const actionEditorOncePreviewLifecycle =
 		createActionEditorOncePreviewLifecycleController(root);
+	let aiFailureDiagnosticsRequestId = 0;
 
 	const unsubscribePreferences = preferencesService.subscribe(
 		(nextPreferences) => {
@@ -180,6 +210,39 @@ export function mountPetConsoleApp(
 		);
 
 		mountLocalDiagnosticCopyAction();
+		refreshAiFailureDiagnosticsForAiPanel();
+	}
+
+	function refreshAiFailureDiagnosticsForAiPanel(): void {
+		if (surfaceState.getSnapshot().activeSection !== "ai") {
+			return;
+		}
+
+		if (aiSettingsState.getSnapshot().aiFailureDiagnostics !== null) {
+			return;
+		}
+
+		const requestId = ++aiFailureDiagnosticsRequestId;
+		const provider = aiFailureDiagnosticsProvider
+			?? (() => createDefaultAiFailureDiagnosticsProvider(preferencesStorage));
+
+		void provider()
+			.then((diagnostics) => {
+				if (requestId !== aiFailureDiagnosticsRequestId) {
+					return;
+				}
+
+				aiSettingsState.setAiFailureDiagnostics([...diagnostics].slice(0, 1));
+				syncMarkup();
+			})
+			.catch(() => {
+				if (requestId !== aiFailureDiagnosticsRequestId) {
+					return;
+				}
+
+				aiSettingsState.setAiFailureDiagnostics([]);
+				syncMarkup();
+			});
 	}
 
 	function mountLocalDiagnosticCopyAction(): void {

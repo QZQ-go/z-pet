@@ -25,6 +25,7 @@ import type {
 	AiSettingsSnapshot,
 	AiTitleTaskModelConfig,
 } from "../ai/ai-settings-store";
+import type { AiFailureDiagnosticSummary } from "../chat/conversation-store";
 import type {
 	ConsoleAiSettingsFormDraft,
 	ConsoleAiSettingsFormMode,
@@ -125,6 +126,121 @@ function createRedactedAiConnectionDiagnosticCopy(
 		null,
 		2,
 	);
+}
+
+function formatAiFailureErrorTitle(errorCode: string): string {
+	return formatAiConnectionDiagnosticFailureTitle(errorCode as AiConnectionDiagnostic["errorKind"]);
+}
+
+function formatAiFailureStage(failureStage: string | undefined): string {
+	if (failureStage === "credential") {
+		return "凭据";
+	}
+	if (failureStage === "request-build") {
+		return "请求构造";
+	}
+	if (failureStage === "chat-request") {
+		return "聊天请求";
+	}
+	if (failureStage === "stream-parse") {
+		return "流解析";
+	}
+
+	return "缺少详细诊断";
+}
+
+function createRedactedAiFailureDiagnosticCopy(
+	diagnostic: AiFailureDiagnosticSummary,
+): string {
+	return JSON.stringify(
+		{
+			kind: "ai-chat-failure-diagnostic",
+			errorCode: diagnostic.errorCode,
+			provider: diagnostic.providerId ?? null,
+			model: diagnostic.modelId ?? null,
+			apiFormat: diagnostic.apiFormat ?? null,
+			endpointKind: diagnostic.endpointKind ?? null,
+			baseURLOrigin: diagnostic.baseURLOrigin ?? null,
+			credentialSource: diagnostic.credentialSource ?? null,
+			httpStatus: diagnostic.statusCode ?? null,
+			failureStage: diagnostic.failureStage ?? null,
+			count: diagnostic.count,
+			latestCreatedAt: diagnostic.latestCreatedAt,
+		},
+		null,
+		2,
+	);
+}
+
+function renderRecentAiFailureDiagnostic(
+	diagnostics: readonly AiFailureDiagnosticSummary[] | null,
+): string {
+	if (diagnostics === null) {
+		return `
+			<div class="pet-console-section__summary" data-ai-chat-failure-diagnostic>
+				<p><strong>最近聊天失败诊断</strong></p>
+				<p>正在读取本机聊天失败摘要。</p>
+			</div>
+		`.trim();
+	}
+
+	const diagnostic = diagnostics[0];
+	if (!diagnostic) {
+		return `
+			<div class="pet-console-section__summary" data-ai-chat-failure-diagnostic>
+				<p><strong>最近聊天失败诊断</strong></p>
+				<p>暂无聊天失败诊断。</p>
+			</div>
+		`.trim();
+	}
+
+	const rows = [
+		["错误", diagnostic.errorCode],
+		...(diagnostic.providerId ? [["Provider", diagnostic.providerId]] : []),
+		...(diagnostic.modelId ? [["Model", diagnostic.modelId]] : []),
+		...(diagnostic.apiFormat ? [["兼容模式", diagnostic.apiFormat]] : []),
+		...(diagnostic.endpointKind ? [["Endpoint", diagnostic.endpointKind]] : []),
+		...(diagnostic.baseURLOrigin ? [["API 地址", diagnostic.baseURLOrigin]] : []),
+		...(diagnostic.credentialSource ? [["Credential", diagnostic.credentialSource]] : []),
+		...(diagnostic.statusCode ? [["HTTP", String(diagnostic.statusCode)]] : []),
+		["阶段", formatAiFailureStage(diagnostic.failureStage)],
+		["次数", String(diagnostic.count)],
+		["最近时间", diagnostic.latestCreatedAt],
+	];
+	const hasDetailedDiagnostic = Boolean(
+		diagnostic.providerId
+			&& diagnostic.modelId
+			&& diagnostic.apiFormat
+			&& diagnostic.endpointKind
+			&& diagnostic.failureStage,
+	);
+	const diagnosticCopy = createRedactedAiFailureDiagnosticCopy(diagnostic);
+
+	return `
+		<div class="pet-console-section__summary" data-ai-chat-failure-diagnostic>
+			<p><strong>最近聊天失败诊断：${escapeHtml(formatAiFailureErrorTitle(diagnostic.errorCode))}</strong></p>
+			<p>${escapeHtml(hasDetailedDiagnostic ? "来自本机聊天历史的脱敏摘要。" : "这条失败来自旧历史或 metadata 不完整，缺少详细诊断。")}</p>
+			<details class="pet-ai-diagnostic-details">
+				<summary>诊断详情</summary>
+				<div class="pet-console-summary-grid">
+					${rows
+						.map(
+							([label, value]) => `
+						<div class="pet-console-summary-row" data-console-summary-row>
+							<span>${escapeHtml(label)}</span>
+							<strong>${escapeHtml(value)}</strong>
+						</div>
+					`,
+						)
+						.join("")}
+				</div>
+				<div class="pet-ai-diagnostic-copy">
+					<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-ai-chat-failure-diagnostic-copy="${escapeHtml(diagnosticCopy)}">复制最近失败诊断</button>
+					<pre>${escapeHtml(diagnosticCopy)}</pre>
+				</div>
+			</details>
+		</div>
+	`.trim();
 }
 
 function getAiProviderDisplayName(providerId: string): string {
@@ -1713,6 +1829,7 @@ export function renderAiSettingsPanel({
 	aiCredentialStore,
 	aiConnectionDiagnostic,
 	aiChatActionDiagnostic,
+	aiFailureDiagnostics,
 	aiModelDiscoveryResult,
 	isTestingAiConnection,
 	isDiscoveringAiModels,
@@ -1729,6 +1846,7 @@ export function renderAiSettingsPanel({
 	aiCredentialStore: AiCredentialStore;
 	aiConnectionDiagnostic: AiConnectionDiagnostic | null;
 	aiChatActionDiagnostic: ConsoleAiChatActionDiagnostic;
+	aiFailureDiagnostics: readonly AiFailureDiagnosticSummary[] | null;
 	aiModelDiscoveryResult: AiModelDiscoveryResult | null;
 	isTestingAiConnection: boolean;
 	isDiscoveringAiModels: boolean;
@@ -1769,6 +1887,7 @@ export function renderAiSettingsPanel({
 				${configurationCards}
 			</div>
 			${renderAiChatActionDiagnostic(aiChatActionDiagnostic)}
+			${renderRecentAiFailureDiagnostic(aiFailureDiagnostics)}
 			${renderAiConnectionDiagnostic(aiConnectionDiagnostic)}
 			${renderAiSettingsFormDialog({
 				aiSettings,

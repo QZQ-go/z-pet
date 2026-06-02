@@ -1,6 +1,8 @@
 import { invoke as tauriInvoke } from "@tauri-apps/api/core"
 
 import type {
+  AiChatFailureDiagnosticSummary,
+  AiChatFailureStage,
   AiChatErrorKind,
   AiPetEmotion,
   AiPetEmotionIntensity,
@@ -14,6 +16,11 @@ import type {
   AiTextStreamRequest,
   AiTextStreamRunner,
 } from "./ai-gateway"
+import {
+  getAiConnectionApiFormat,
+  getAiConnectionEndpointKind,
+  redactAiConnectionBaseURL,
+} from "./ai-connection-diagnostic"
 import { resolveAiModelRoute } from "./ai-model-routing"
 import { isAiPetActionToolCallRuntimeEnabled } from "./ai-pet-action-tool-call-policy"
 import { createDefaultAiSdkTextStreamRunner } from "./ai-sdk-text-stream-runner"
@@ -53,6 +60,7 @@ function isAiChatErrorKind(value: unknown): value is AiChatErrorKind {
 function readNativeChatError(error: unknown): {
   kind: AiChatErrorKind
   source: AiTextStreamFailureSource
+  diagnosticSummary?: Partial<AiChatFailureDiagnosticSummary>
 } | undefined {
   if (isAiChatErrorKind(error)) {
     return {
@@ -67,6 +75,7 @@ function readNativeChatError(error: unknown): {
 
   const kind = error.kind ?? error.errorKind
   const source = error.source ?? error.failedSource
+  const diagnosticSummary = readNativeChatDiagnosticSummary(error.diagnosticSummary)
   if (!isAiChatErrorKind(kind)) {
     return undefined
   }
@@ -74,8 +83,110 @@ function readNativeChatError(error: unknown): {
   return {
     kind,
     source: source === "native-runner" ? "native-runner" : "provider-response",
+    diagnosticSummary,
   }
 }
+
+function isAiChatFailureStage(value: unknown): value is AiChatFailureStage {
+  return (
+    value === "credential" ||
+    value === "request-build" ||
+    value === "chat-request" ||
+    value === "stream-parse"
+  )
+}
+
+function readPositiveInteger(value: unknown): number | undefined {
+  if (typeof value !== "number" || !Number.isFinite(value)) {
+    return undefined
+  }
+
+  const normalized = Math.trunc(value)
+  return normalized > 0 ? normalized : undefined
+}
+
+function readNativeChatDiagnosticSummary(
+  value: unknown,
+): Partial<AiChatFailureDiagnosticSummary> | undefined {
+  if (!isRecord(value)) {
+    return undefined
+  }
+
+  const summary: Partial<AiChatFailureDiagnosticSummary> = {}
+
+  if (typeof value.providerId === "string" && value.providerId.trim()) {
+    summary.providerId = value.providerId.trim()
+  }
+  if (typeof value.modelId === "string" && value.modelId.trim()) {
+    summary.modelId = value.modelId.trim()
+  }
+  if (typeof value.apiFormat === "string" && value.apiFormat.trim()) {
+    summary.apiFormat = value.apiFormat.trim()
+  }
+  if (typeof value.endpointKind === "string" && value.endpointKind.trim()) {
+    summary.endpointKind = value.endpointKind.trim()
+  }
+  if (typeof value.baseURLOrigin === "string" && value.baseURLOrigin.trim()) {
+    summary.baseURLOrigin = value.baseURLOrigin.trim()
+  }
+  if (typeof value.credentialSource === "string" && value.credentialSource.trim()) {
+    summary.credentialSource = value.credentialSource.trim()
+  }
+
+  const statusCode = readPositiveInteger(value.statusCode)
+  if (statusCode !== undefined) {
+    summary.statusCode = statusCode
+  }
+  if (isAiChatErrorKind(value.errorKind)) {
+    summary.errorKind = value.errorKind
+  }
+  if (isAiChatFailureStage(value.failureStage)) {
+    summary.failureStage = value.failureStage
+  }
+
+  return Object.keys(summary).length > 0 ? summary : undefined
+}
+
+function createNativeChatFailureDiagnosticSummary(
+  request: AiTextStreamRequest,
+  kind: AiChatErrorKind,
+  partial?: Partial<AiChatFailureDiagnosticSummary>,
+): AiChatFailureDiagnosticSummary {
+  const route = resolveAiModelRoute({
+    providerId: request.providerId,
+    modelId: request.modelId,
+    apiFormat: request.apiFormat,
+    model: request.model,
+  })
+
+  return {
+    providerId: partial?.providerId ?? route.providerId,
+    modelId: partial?.modelId ?? route.modelId,
+    apiFormat: partial?.apiFormat ?? getAiConnectionApiFormat(request.providerId, request.modelId, request.apiFormat, request.model),
+    endpointKind: partial?.endpointKind ?? getAiConnectionEndpointKind(request.providerId, request.modelId, request.apiFormat, request.model),
+    baseURLOrigin: partial?.baseURLOrigin ?? redactAiConnectionBaseURL(request.baseURL),
+    credentialSource: partial?.credentialSource ?? "z-pet-local-file",
+    ...(partial?.statusCode !== undefined ? { statusCode: partial.statusCode } : {}),
+    errorKind: partial?.errorKind ?? kind,
+    failureStage: partial?.failureStage ?? "chat-request",
+  }
+}
+
+function createTraceDiagnosticPayloadSummary(
+  diagnosticSummary: AiChatFailureDiagnosticSummary,
+): Record<string, string | number | undefined> {
+  return {
+    diagnosticProviderId: diagnosticSummary.providerId,
+    diagnosticModelId: diagnosticSummary.modelId,
+    diagnosticApiFormat: diagnosticSummary.apiFormat,
+    diagnosticEndpointKind: diagnosticSummary.endpointKind,
+    diagnosticBaseURLOrigin: diagnosticSummary.baseURLOrigin,
+    diagnosticCredentialSource: diagnosticSummary.credentialSource,
+    diagnosticStatusCode: diagnosticSummary.statusCode,
+    diagnosticFailureStage: diagnosticSummary.failureStage,
+  }
+}
+
 
 function createTauriTextChatCommandArgs(request: AiTextStreamRequest): TauriTextChatCommandArgs {
   const route = resolveAiModelRoute({
@@ -261,6 +372,11 @@ export function createTauriAiTextStreamRunner(
     } catch (error) {
       const nativeError = readNativeChatError(error)
       if (nativeError) {
+        const diagnosticSummary = createNativeChatFailureDiagnosticSummary(
+          request,
+          nativeError.kind,
+          nativeError.diagnosticSummary,
+        )
         request.trace?.appendTrace?.({
           traceId: request.trace.traceId,
           conversationId: request.trace.conversationId,
@@ -272,9 +388,14 @@ export function createTauriAiTextStreamRunner(
           payloadSummary: {
             failedSource: nativeError.source,
             errorKind: nativeError.kind,
+            ...createTraceDiagnosticPayloadSummary(diagnosticSummary),
           },
         })
-        throw new AiTextStreamError(nativeError.kind, nativeError.source)
+        throw new AiTextStreamError(
+          nativeError.kind,
+          nativeError.source,
+          diagnosticSummary,
+        )
       }
 
       request.trace?.appendTrace?.({
@@ -290,7 +411,11 @@ export function createTauriAiTextStreamRunner(
           errorKind: "provider-unavailable",
         },
       })
-      throw new AiTextStreamError("provider-unavailable", "provider-response")
+      throw new AiTextStreamError(
+        "provider-unavailable",
+        "provider-response",
+        createNativeChatFailureDiagnosticSummary(request, "provider-unavailable"),
+      )
     }
   }
 

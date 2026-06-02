@@ -347,6 +347,73 @@ pub(crate) struct AiConnectionDiagnostic {
     error_kind: Option<String>,
 }
 
+#[derive(Clone, Debug)]
+struct AiNativeChatError {
+    kind: String,
+    status_code: Option<u16>,
+    failure_stage: String,
+}
+
+impl AiNativeChatError {
+    fn new(kind: impl Into<String>) -> Self {
+        Self {
+            kind: kind.into(),
+            status_code: None,
+            failure_stage: "chat-request".to_string(),
+        }
+    }
+
+    fn with_status(kind: impl Into<String>, status_code: u16) -> Self {
+        Self {
+            kind: kind.into(),
+            status_code: Some(status_code),
+            failure_stage: "chat-request".to_string(),
+        }
+    }
+
+    fn with_stage(kind: impl Into<String>, failure_stage: impl Into<String>) -> Self {
+        Self {
+            kind: kind.into(),
+            status_code: None,
+            failure_stage: failure_stage.into(),
+        }
+    }
+}
+
+impl From<String> for AiNativeChatError {
+    fn from(kind: String) -> Self {
+        Self::new(kind)
+    }
+}
+
+impl From<&str> for AiNativeChatError {
+    fn from(kind: &str) -> Self {
+        Self::new(kind)
+    }
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct AiChatFailureDiagnosticSummary {
+    provider_id: String,
+    model_id: String,
+    api_format: Option<String>,
+    endpoint_kind: Option<String>,
+    base_url_origin: Option<String>,
+    credential_source: Option<String>,
+    status_code: Option<u16>,
+    error_kind: String,
+    failure_stage: String,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct AiChatCommandError {
+    kind: String,
+    source: String,
+    diagnostic_summary: AiChatFailureDiagnosticSummary,
+}
+
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct AiDiscoveredModel {
@@ -813,6 +880,18 @@ fn redact_gemini_generate_content_base_url(base_url: Option<String>) -> Option<S
     redact_url_origin(&normalize_gemini_generate_content_base_url(base_url))
 }
 
+fn redact_ai_chat_base_url(api_format: &str, base_url: Option<&str>) -> Option<String> {
+    match api_format {
+        "anthropic-messages" => {
+            redact_anthropic_messages_base_url(base_url.map(|value| value.to_string()))
+        }
+        "gemini-generate-content" => {
+            redact_gemini_generate_content_base_url(base_url.map(|value| value.to_string()))
+        }
+        _ => redact_ai_connection_base_url(base_url.map(|value| value.to_string())),
+    }
+}
+
 fn resolve_native_ai_api_format(provider_id: &str, api_format: Option<String>) -> String {
     match provider_id {
         "openai-compatible" => {
@@ -849,6 +928,30 @@ fn endpoint_kind_for_api_format(api_format: &str) -> String {
         "gemini-generate-content" => "generate-content".to_string(),
         "openai-responses" => "responses".to_string(),
         _ => "sdk-adapter".to_string(),
+    }
+}
+
+fn create_ai_chat_command_error(
+    provider_id: &str,
+    model_id: &str,
+    api_format: &str,
+    base_url: Option<&str>,
+    error: AiNativeChatError,
+) -> AiChatCommandError {
+    AiChatCommandError {
+        kind: error.kind.clone(),
+        source: "provider-response".to_string(),
+        diagnostic_summary: AiChatFailureDiagnosticSummary {
+            provider_id: provider_id.to_string(),
+            model_id: model_id.to_string(),
+            api_format: Some(api_format.to_string()),
+            endpoint_kind: Some(endpoint_kind_for_api_format(api_format)),
+            base_url_origin: redact_ai_chat_base_url(api_format, base_url),
+            credential_source: Some("z-pet-local-file".to_string()),
+            status_code: error.status_code,
+            error_kind: error.kind,
+            failure_stage: error.failure_stage,
+        },
     }
 }
 
@@ -1233,16 +1336,40 @@ pub(crate) async fn ai_complete_text_chat(
     base_url: Option<String>,
     enable_pet_action_tools: Option<bool>,
     messages: Vec<AiTextOnlyChatMessage>,
-) -> Result<OpenAiCompatibleChatResult, String> {
+) -> Result<OpenAiCompatibleChatResult, AiChatCommandError> {
     let (provider_id, api_format, base_url, legacy_provider_id) =
         normalize_legacy_ai_provider_input(provider_id, api_format, base_url);
-    let provider_id = validate_ai_provider_id(&provider_id)?.to_string();
+    let provider_id = validate_ai_provider_id(&provider_id)
+        .map_err(|error| {
+            create_ai_chat_command_error(
+                &provider_id,
+                &model_id,
+                "ai-sdk-adapter-fallback",
+                base_url.as_deref(),
+                AiNativeChatError::with_stage(error, "request-build"),
+            )
+        })?
+        .to_string();
     let resolved_api_format = resolve_native_ai_api_format(&provider_id, api_format);
 
     if model_id.trim().is_empty() || messages.is_empty() {
-        return Err("unsupported-capability".to_string());
+        return Err(create_ai_chat_command_error(
+            &provider_id,
+            &model_id,
+            &resolved_api_format,
+            base_url.as_deref(),
+            AiNativeChatError::with_stage("unsupported-capability", "request-build"),
+        ));
     }
-    validate_ai_chat_image_limits(&messages)?;
+    validate_ai_chat_image_limits(&messages).map_err(|error| {
+        create_ai_chat_command_error(
+            &provider_id,
+            &model_id,
+            &resolved_api_format,
+            base_url.as_deref(),
+            AiNativeChatError::with_stage(error, "request-build"),
+        )
+    })?;
 
     let enable_pet_action_tools = enable_pet_action_tools.unwrap_or(false);
 
@@ -1250,7 +1377,16 @@ pub(crate) async fn ai_complete_text_chat(
         credential_ref,
         provider_id.clone(),
         legacy_provider_id,
-    )?
+    )
+    .map_err(|error| {
+        create_ai_chat_command_error(
+            &provider_id,
+            &model_id,
+            &resolved_api_format,
+            base_url.as_deref(),
+            AiNativeChatError::with_stage(error, "credential"),
+        )
+    })?
         .map(|value| value.trim().to_string())
         .filter(|value| !value.is_empty())
         .into_iter()
@@ -1259,24 +1395,42 @@ pub(crate) async fn ai_complete_text_chat(
     if provider_id == "openai-compatible" && resolved_api_format == "openai-responses" {
         return complete_openai_compatible_text_chat_with_credentials(
             credentials,
-            model_id,
-            base_url,
+            model_id.clone(),
+            base_url.clone(),
             messages,
             enable_pet_action_tools,
         )
-        .await;
+        .await
+        .map_err(|error| {
+            create_ai_chat_command_error(
+                &provider_id,
+                &model_id,
+                &resolved_api_format,
+                base_url.as_deref(),
+                error,
+            )
+        });
     }
 
     if resolved_api_format == "openai-chat-completions" && provider_id == "openai-compatible" {
         return complete_openai_chat_completions_text_chat_with_credentials(
             credentials,
             model_id.clone(),
-            normalize_openai_compatible_base_url(base_url),
+            normalize_openai_compatible_base_url(base_url.clone()),
             messages,
             enable_pet_action_tools
                 && supports_openai_chat_completions_pet_action_tools(&provider_id, &model_id),
         )
-        .await;
+        .await
+        .map_err(|error| {
+            create_ai_chat_command_error(
+                &provider_id,
+                &model_id,
+                &resolved_api_format,
+                base_url.as_deref(),
+                error,
+            )
+        });
     }
 
     if (provider_id == "anthropic" || provider_id == "openai-compatible")
@@ -1284,26 +1438,50 @@ pub(crate) async fn ai_complete_text_chat(
     {
         return complete_anthropic_messages_text_chat_with_credentials(
             credentials,
-            model_id,
-            base_url,
+            model_id.clone(),
+            base_url.clone(),
             messages,
             enable_pet_action_tools,
         )
-        .await;
+        .await
+        .map_err(|error| {
+            create_ai_chat_command_error(
+                &provider_id,
+                &model_id,
+                &resolved_api_format,
+                base_url.as_deref(),
+                error,
+            )
+        });
     }
 
     if provider_id == "gemini" && resolved_api_format == "gemini-generate-content" {
         return complete_gemini_generate_content_text_chat_with_credentials(
             credentials,
-            model_id,
-            base_url,
+            model_id.clone(),
+            base_url.clone(),
             messages,
             enable_pet_action_tools,
         )
-        .await;
+        .await
+        .map_err(|error| {
+            create_ai_chat_command_error(
+                &provider_id,
+                &model_id,
+                &resolved_api_format,
+                base_url.as_deref(),
+                error,
+            )
+        });
     }
 
-    Err("unsupported-capability".to_string())
+    Err(create_ai_chat_command_error(
+        &provider_id,
+        &model_id,
+        &resolved_api_format,
+        base_url.as_deref(),
+        AiNativeChatError::with_stage("unsupported-capability", "request-build"),
+    ))
 }
 
 #[tauri::command]
@@ -2077,12 +2255,15 @@ async fn complete_anthropic_messages_text_chat_with_credentials(
     base_url: Option<String>,
     messages: Vec<AiTextOnlyChatMessage>,
     enable_pet_action_tools: bool,
-) -> Result<OpenAiCompatibleChatResult, String> {
+) -> Result<OpenAiCompatibleChatResult, AiNativeChatError> {
     if credentials.is_empty() {
-        return Err("missing-credential".to_string());
+        return Err(AiNativeChatError::with_stage(
+            "missing-credential",
+            "credential",
+        ));
     }
 
-    let mut last_error = "invalid-credential".to_string();
+    let mut last_error = AiNativeChatError::new("invalid-credential");
 
     for credential in credentials.iter() {
         match complete_anthropic_messages_text_chat(
@@ -2095,7 +2276,7 @@ async fn complete_anthropic_messages_text_chat_with_credentials(
         .await
         {
             Ok(result) => return Ok(result),
-            Err(error) if error == "invalid-credential" => {
+            Err(error) if error.kind == "invalid-credential" => {
                 last_error = error;
             }
             Err(error) => return Err(error),
@@ -2111,13 +2292,14 @@ async fn complete_anthropic_messages_text_chat(
     base_url: Option<String>,
     messages: Vec<AiTextOnlyChatMessage>,
     enable_pet_action_tools: bool,
-) -> Result<OpenAiCompatibleChatResult, String> {
+) -> Result<OpenAiCompatibleChatResult, AiNativeChatError> {
     let normalized_base_url = normalize_anthropic_messages_base_url(base_url);
-    let (system, anthropic_messages) = create_anthropic_messages(messages)?;
+    let (system, anthropic_messages) =
+        create_anthropic_messages(messages).map_err(AiNativeChatError::from)?;
     let client = reqwest::Client::builder()
         .user_agent(AI_HTTP_USER_AGENT)
         .build()
-        .map_err(|_| "provider-unavailable".to_string())?;
+        .map_err(|_| AiNativeChatError::new("provider-unavailable"))?;
     let mut include_tools = enable_pet_action_tools;
 
     loop {
@@ -2140,9 +2322,13 @@ async fn complete_anthropic_messages_text_chat(
             .json(&request_body)
             .send()
             .await
-            .map_err(|_| "provider-unavailable".to_string())?;
+            .map_err(|_| AiNativeChatError::new("provider-unavailable"))?;
         let status = response.status();
-        let body = response.text().await.map_err(map_ai_transport_error)?;
+        let body = response
+            .text()
+            .await
+            .map_err(map_ai_transport_error)
+            .map_err(AiNativeChatError::from)?;
 
         if !status.is_success() {
             let status_error = map_ai_http_status(status, &body);
@@ -2151,7 +2337,10 @@ async fn complete_anthropic_messages_text_chat(
                 continue;
             }
 
-            return Err(status_error);
+            return Err(AiNativeChatError::with_status(
+                status_error,
+                status.as_u16(),
+            ));
         }
 
         let text = extract_anthropic_messages_stream_text(&body).or_else(|| {
@@ -2180,7 +2369,7 @@ async fn complete_anthropic_messages_text_chat(
             });
         }
 
-        return Err("provider-unavailable".to_string());
+        return Err(AiNativeChatError::new("provider-unavailable"));
     }
 }
 
@@ -2272,12 +2461,15 @@ async fn complete_gemini_generate_content_text_chat_with_credentials(
     base_url: Option<String>,
     messages: Vec<AiTextOnlyChatMessage>,
     enable_pet_action_tools: bool,
-) -> Result<OpenAiCompatibleChatResult, String> {
+) -> Result<OpenAiCompatibleChatResult, AiNativeChatError> {
     if credentials.is_empty() {
-        return Err("missing-credential".to_string());
+        return Err(AiNativeChatError::with_stage(
+            "missing-credential",
+            "credential",
+        ));
     }
 
-    let mut last_error = "invalid-credential".to_string();
+    let mut last_error = AiNativeChatError::new("invalid-credential");
 
     for credential in credentials.iter() {
         match complete_gemini_generate_content_text_chat(
@@ -2290,7 +2482,7 @@ async fn complete_gemini_generate_content_text_chat_with_credentials(
         .await
         {
             Ok(result) => return Ok(result),
-            Err(error) if error == "invalid-credential" => {
+            Err(error) if error.kind == "invalid-credential" => {
                 last_error = error;
             }
             Err(error) => return Err(error),
@@ -2306,13 +2498,14 @@ async fn complete_gemini_generate_content_text_chat(
     base_url: Option<String>,
     messages: Vec<AiTextOnlyChatMessage>,
     enable_pet_action_tools: bool,
-) -> Result<OpenAiCompatibleChatResult, String> {
+) -> Result<OpenAiCompatibleChatResult, AiNativeChatError> {
     let normalized_base_url = normalize_gemini_generate_content_base_url(base_url);
-    let (system_instruction, contents) = create_gemini_generate_content_messages(messages)?;
+    let (system_instruction, contents) =
+        create_gemini_generate_content_messages(messages).map_err(AiNativeChatError::from)?;
     let client = reqwest::Client::builder()
         .user_agent(AI_HTTP_USER_AGENT)
         .build()
-        .map_err(|_| "provider-unavailable".to_string())?;
+        .map_err(|_| AiNativeChatError::new("provider-unavailable"))?;
     let mut include_tools = enable_pet_action_tools;
 
     loop {
@@ -2337,9 +2530,13 @@ async fn complete_gemini_generate_content_text_chat(
             .json(&request_body)
             .send()
             .await
-            .map_err(|_| "provider-unavailable".to_string())?;
+            .map_err(|_| AiNativeChatError::new("provider-unavailable"))?;
         let status = response.status();
-        let body = response.text().await.map_err(map_ai_transport_error)?;
+        let body = response
+            .text()
+            .await
+            .map_err(map_ai_transport_error)
+            .map_err(AiNativeChatError::from)?;
 
         if !status.is_success() {
             let status_error = map_ai_http_status(status, &body);
@@ -2348,7 +2545,10 @@ async fn complete_gemini_generate_content_text_chat(
                 continue;
             }
 
-            return Err(status_error);
+            return Err(AiNativeChatError::with_status(
+                status_error,
+                status.as_u16(),
+            ));
         }
 
         let text = extract_gemini_generate_content_stream_text(&body).or_else(|| {
@@ -2377,7 +2577,7 @@ async fn complete_gemini_generate_content_text_chat(
             });
         }
 
-        return Err("provider-unavailable".to_string());
+        return Err(AiNativeChatError::new("provider-unavailable"));
     }
 }
 
@@ -2491,12 +2691,15 @@ async fn complete_openai_chat_completions_text_chat_with_credentials(
     base_url: String,
     messages: Vec<AiTextOnlyChatMessage>,
     include_tools_by_default: bool,
-) -> Result<OpenAiCompatibleChatResult, String> {
+) -> Result<OpenAiCompatibleChatResult, AiNativeChatError> {
     if credentials.is_empty() {
-        return Err("missing-credential".to_string());
+        return Err(AiNativeChatError::with_stage(
+            "missing-credential",
+            "credential",
+        ));
     }
 
-    let mut last_error = "invalid-credential".to_string();
+    let mut last_error = AiNativeChatError::new("invalid-credential");
 
     for credential in credentials.iter() {
         match complete_openai_chat_completions_text_chat_at_base_url(
@@ -2509,7 +2712,7 @@ async fn complete_openai_chat_completions_text_chat_with_credentials(
         .await
         {
             Ok(result) => return Ok(result),
-            Err(error) if error == "invalid-credential" => {
+            Err(error) if error.kind == "invalid-credential" => {
                 last_error = error;
             }
             Err(error) => return Err(error),
@@ -2525,13 +2728,14 @@ async fn complete_openai_chat_completions_text_chat_at_base_url(
     base_url: String,
     messages: Vec<AiTextOnlyChatMessage>,
     include_tools_by_default: bool,
-) -> Result<OpenAiCompatibleChatResult, String> {
+) -> Result<OpenAiCompatibleChatResult, AiNativeChatError> {
     let normalized_base_url = strip_known_ai_endpoint_suffixes(&base_url);
-    let openai_messages = create_openai_chat_completions_messages(messages)?;
+    let openai_messages =
+        create_openai_chat_completions_messages(messages).map_err(AiNativeChatError::from)?;
     let client = reqwest::Client::builder()
         .user_agent(AI_HTTP_USER_AGENT)
         .build()
-        .map_err(|_| "provider-unavailable".to_string())?;
+        .map_err(|_| AiNativeChatError::new("provider-unavailable"))?;
     let mut include_tools = include_tools_by_default;
 
     loop {
@@ -2552,9 +2756,13 @@ async fn complete_openai_chat_completions_text_chat_at_base_url(
             .json(&request_body)
             .send()
             .await
-            .map_err(|_| "provider-unavailable".to_string())?;
+            .map_err(|_| AiNativeChatError::new("provider-unavailable"))?;
         let status = response.status();
-        let body = response.text().await.map_err(map_ai_transport_error)?;
+        let body = response
+            .text()
+            .await
+            .map_err(map_ai_transport_error)
+            .map_err(AiNativeChatError::from)?;
 
         if !status.is_success() {
             let status_error = map_ai_http_status(status, &body);
@@ -2563,11 +2771,14 @@ async fn complete_openai_chat_completions_text_chat_at_base_url(
                 continue;
             }
 
-            return Err(status_error);
+            return Err(AiNativeChatError::with_status(
+                status_error,
+                status.as_u16(),
+            ));
         }
 
         let response = serde_json::from_str::<OpenAiChatCompletionsResponse>(&body)
-            .map_err(|_| "provider-unavailable".to_string())?;
+            .map_err(|_| AiNativeChatError::new("provider-unavailable"))?;
         let pet_action_suggestions = if include_tools {
             extract_openai_chat_completions_pet_action_suggestions(&response)
         } else {
@@ -2576,7 +2787,7 @@ async fn complete_openai_chat_completions_text_chat_at_base_url(
         let text = extract_openai_chat_completions_text(response);
 
         if text.trim().is_empty() && pet_action_suggestions.is_empty() {
-            return Err("provider-unavailable".to_string());
+            return Err(AiNativeChatError::new("provider-unavailable"));
         }
 
         return Ok(OpenAiCompatibleChatResult {
@@ -2660,12 +2871,15 @@ async fn complete_openai_compatible_text_chat_with_credentials(
     base_url: Option<String>,
     messages: Vec<AiTextOnlyChatMessage>,
     enable_pet_action_tools: bool,
-) -> Result<OpenAiCompatibleChatResult, String> {
+) -> Result<OpenAiCompatibleChatResult, AiNativeChatError> {
     if credentials.is_empty() {
-        return Err("missing-credential".to_string());
+        return Err(AiNativeChatError::with_stage(
+            "missing-credential",
+            "credential",
+        ));
     }
 
-    let mut last_error = "invalid-credential".to_string();
+    let mut last_error = AiNativeChatError::new("invalid-credential");
 
     for credential in credentials.iter() {
         match complete_openai_compatible_text_chat(
@@ -2678,7 +2892,7 @@ async fn complete_openai_compatible_text_chat_with_credentials(
         .await
         {
             Ok(text) => return Ok(text),
-            Err(error) if error == "invalid-credential" => {
+            Err(error) if error.kind == "invalid-credential" => {
                 last_error = error;
             }
             Err(error) => return Err(error),
@@ -2694,7 +2908,7 @@ async fn complete_openai_compatible_text_chat(
     base_url: Option<String>,
     messages: Vec<AiTextOnlyChatMessage>,
     enable_pet_action_tools: bool,
-) -> Result<OpenAiCompatibleChatResult, String> {
+) -> Result<OpenAiCompatibleChatResult, AiNativeChatError> {
     let request_url = format!(
         "{}/responses",
         normalize_openai_compatible_base_url(base_url)
@@ -2702,10 +2916,11 @@ async fn complete_openai_compatible_text_chat(
     let client = reqwest::Client::builder()
         .user_agent(AI_HTTP_USER_AGENT)
         .build()
-        .map_err(|_| "provider-unavailable".to_string())?;
+        .map_err(|_| AiNativeChatError::new("provider-unavailable"))?;
     let candidates = wecode_model_candidates(&model_id);
-    let mut last_status_error = "model-unavailable".to_string();
-    let (instructions, input_messages) = create_openai_responses_instructions_and_input(messages)?;
+    let mut last_status_error = AiNativeChatError::new("model-unavailable");
+    let (instructions, input_messages) =
+        create_openai_responses_instructions_and_input(messages).map_err(AiNativeChatError::from)?;
 
     for candidate_model_id in candidates.iter() {
         let mut include_tools = enable_pet_action_tools;
@@ -2732,10 +2947,12 @@ async fn complete_openai_compatible_text_chat(
                 .json(&request_body)
                 .send()
                 .await
-                .map_err(|_| "provider-unavailable".to_string())?;
+                .map_err(|_| AiNativeChatError::new("provider-unavailable"))?;
 
             if response.status().is_success() {
-                let body = read_openai_responses_body(response).await?;
+                let body = read_openai_responses_body(response)
+                    .await
+                    .map_err(AiNativeChatError::from)?;
                 let text = extract_openai_responses_stream_text(&body).or_else(|| {
                     serde_json::from_str::<OpenAiResponsesResponse>(&body)
                         .ok()
@@ -2762,13 +2979,14 @@ async fn complete_openai_compatible_text_chat(
                     });
                 }
 
-                return Err("provider-unavailable".to_string());
+                return Err(AiNativeChatError::new("provider-unavailable"));
             }
 
             let status = response.status();
             let response_body = response.text().await.unwrap_or_default();
             let status_error = map_ai_http_status(status, &response_body);
-            last_status_error = status_error.clone();
+            last_status_error =
+                AiNativeChatError::with_status(status_error.clone(), status.as_u16());
 
             if include_tools && status_error == "unsupported-capability" {
                 include_tools = false;
@@ -2776,7 +2994,10 @@ async fn complete_openai_compatible_text_chat(
             }
 
             if status_error != "model-unavailable" {
-                return Err(status_error);
+                return Err(AiNativeChatError::with_status(
+                    status_error,
+                    status.as_u16(),
+                ));
             }
 
             break;
@@ -4012,6 +4233,77 @@ mod tests {
     }
 
     #[test]
+    fn native_chat_failure_error_builds_redacted_diagnostic_summary() {
+        let listener = TcpListener::bind("127.0.0.1:0").expect("test server should bind");
+        let base_url = format!(
+            "http://{}/v1",
+            listener
+                .local_addr()
+                .expect("test server address should resolve")
+        );
+        let (request_sender, request_receiver) = mpsc::channel();
+        let server = thread::spawn(move || {
+            respond_to_chat_request(
+                &listener,
+                401,
+                "{\"error\":\"api key is invalid\"}",
+                &request_sender,
+            );
+        });
+
+        let base_url_for_error = base_url.clone();
+        let native_error =
+            tauri::async_runtime::block_on(complete_openai_compatible_text_chat_with_credentials(
+                vec!["test-key".to_string()],
+                "openai/gpt-5.5".to_string(),
+                Some(base_url),
+                vec![AiTextOnlyChatMessage {
+                    role: "user".to_string(),
+                    content: "hello".to_string(),
+                    ..Default::default()
+                }],
+                false,
+            ))
+            .expect_err("provider status failure should return native diagnostic error");
+        let error = create_ai_chat_command_error(
+            "openai-compatible",
+            "openai/gpt-5.5",
+            "openai-responses",
+            Some(&base_url_for_error),
+            native_error,
+        );
+
+        assert_eq!(error.kind, "invalid-credential");
+        assert_eq!(error.source, "provider-response");
+        assert_eq!(error.diagnostic_summary.provider_id, "openai-compatible");
+        assert_eq!(error.diagnostic_summary.model_id, "openai/gpt-5.5");
+        assert_eq!(
+            error.diagnostic_summary.api_format.as_deref(),
+            Some("openai-responses")
+        );
+        assert_eq!(
+            error.diagnostic_summary.endpoint_kind.as_deref(),
+            Some("responses")
+        );
+        assert_eq!(
+            error.diagnostic_summary.credential_source.as_deref(),
+            Some("z-pet-local-file")
+        );
+        assert_eq!(error.diagnostic_summary.status_code, Some(401));
+        assert_eq!(error.diagnostic_summary.error_kind, "invalid-credential");
+        assert_eq!(error.diagnostic_summary.failure_stage, "chat-request");
+        assert!(
+            !serde_json::to_string(&error)
+                .expect("error should serialize")
+                .contains("api key is invalid")
+        );
+
+        let request = request_receiver.recv().expect("request should be captured");
+        assert_eq!(request.path, "/v1/responses");
+        server.join().expect("test server should finish");
+    }
+
+    #[test]
     fn openai_compatible_chat_extracts_pet_action_tool_calls_from_response_output() {
         let listener = TcpListener::bind("127.0.0.1:0").expect("test server should bind");
         let base_url = format!(
@@ -4342,7 +4634,10 @@ mod tests {
             vec![message],
         ));
 
-        assert_eq!(result.err(), Some("unsupported-capability".to_string()));
+        assert_eq!(
+            result.expect_err("too many image parts should fail").kind,
+            "unsupported-capability"
+        );
     }
 
     #[test]

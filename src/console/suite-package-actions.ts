@@ -1,6 +1,6 @@
 import type { PetPreferences } from "../state/pet-preferences";
 import { exportActivePetSuitePackageArchive } from "../suite/pet-suite-package-export";
-import { importPetSuitePackageArchive } from "../suite/pet-suite-package-import";
+import { importPetSuitePackageArchiveWithResult } from "../suite/pet-suite-package-import";
 import { openPetSuitePackageArchive } from "../suite/pet-suite-package-open";
 import { savePetSuitePackageArchive } from "../suite/pet-suite-package-save";
 import { createTauriAppDataAssetStoreDriver } from "../asset-store/pet-tauri-app-data-asset-store";
@@ -20,6 +20,7 @@ export interface PetSuitePackageExporter {
 
 export type PetSuitePackageImportResult =
 	| { status: "imported"; preferences: PetPreferences }
+	| { status: "duplicate"; preferences: PetPreferences }
 	| { status: "cancelled" }
 	| { status: "failed" };
 
@@ -92,14 +93,14 @@ export function createDefaultSuitePackageImporter(): PetSuitePackageImporter {
 				return { status: "cancelled" };
 			}
 
-			const importedPreferences = await importPetSuitePackageArchive(
+			const importResult = await importPetSuitePackageArchiveWithResult(
 				preferences,
 				openedPackage.bytes,
 				driver,
 				{ packageId: openedPackage.packageId },
 			);
 
-			if (!importedPreferences) {
+			if (importResult.status === "failed") {
 				recordRendererDiagnostic({
 					surface: "console",
 					category: "suite-package-import-failed",
@@ -111,9 +112,19 @@ export function createDefaultSuitePackageImporter(): PetSuitePackageImporter {
 				});
 			}
 
-			return importedPreferences
-				? { status: "imported", preferences: importedPreferences }
-				: { status: "failed" };
+			if (importResult.status === "duplicate") {
+				recordRendererDiagnostic({
+					surface: "console",
+					category: "suite-package-import-duplicate",
+					severity: "info",
+					message: "pet suite package import matched an existing imported suite",
+					payload: {
+						packageId: openedPackage.packageId,
+					},
+				});
+			}
+
+			return importResult;
 		},
 	};
 }

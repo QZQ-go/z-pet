@@ -2190,6 +2190,115 @@ describe("ai-settings-panel", () => {
 		});
 	});
 
+	it("shows and copies the recent AI chat failure diagnostic", async () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		const writeText = vi.fn<(text: string) => Promise<void>>(() =>
+			Promise.resolve(),
+		);
+		vi.stubGlobal("navigator", { clipboard: { writeText } });
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+			aiFailureDiagnosticsProvider: async () => [
+				{
+					errorCode: "model-unavailable",
+					providerId: "openai-compatible",
+					modelId: "openai/gpt-5.5",
+					apiFormat: "openai-responses",
+					endpointKind: "responses",
+					baseURLOrigin: "https://api.example.com/v1",
+					credentialSource: "z-pet-local-file",
+					statusCode: 404,
+					failureStage: "chat-request",
+					count: 2,
+					latestCreatedAt: "2026-06-02T01:02:03.000Z",
+				},
+			],
+		});
+
+		openAiPanel(root);
+
+		await vi.waitFor(() => {
+			expect(
+				root.querySelector("[data-ai-chat-failure-diagnostic]")?.textContent,
+			).toContain("最近聊天失败诊断：模型不可用");
+		});
+
+		const diagnostic = root.querySelector<HTMLElement>(
+			"[data-ai-chat-failure-diagnostic]",
+		);
+		expect(diagnostic?.textContent).toContain("openai-compatible");
+		expect(diagnostic?.textContent).toContain("responses");
+		expect(diagnostic?.textContent).toContain("404");
+		expect(diagnostic?.textContent).not.toContain("sk-secret-value");
+
+		const copyAction = root.querySelector<HTMLButtonElement>(
+			"[data-ai-chat-failure-diagnostic-copy]",
+		);
+		if (!copyAction) {
+			throw new Error("Expected chat failure diagnostic copy action to mount");
+		}
+		copyAction.click();
+
+		await vi.waitFor(() => {
+			expect(writeText).toHaveBeenCalledWith(
+				expect.stringContaining('"kind": "ai-chat-failure-diagnostic"'),
+			);
+		});
+		const copiedDiagnostic = JSON.parse(writeText.mock.calls[0]?.[0] as string);
+
+		expect(copiedDiagnostic).toMatchObject({
+			kind: "ai-chat-failure-diagnostic",
+			errorCode: "model-unavailable",
+			baseURLOrigin: "https://api.example.com/v1",
+			httpStatus: 404,
+			failureStage: "chat-request",
+		});
+		expect(toastControllerShowMock).toHaveBeenCalledWith({
+			title: "诊断已复制",
+			message: "已复制最近聊天失败诊断。",
+			tone: "success",
+		});
+	});
+
+	it("shows an empty or compatibility state for recent AI chat failures", async () => {
+		const emptyRoot = document.createElement("div");
+		mountPetConsoleApp(emptyRoot, {
+			appearance: createTestAppearance(),
+			storage: createStorageStub(),
+			aiFailureDiagnosticsProvider: async () => [],
+		});
+		openAiPanel(emptyRoot);
+
+		await vi.waitFor(() => {
+			expect(
+				emptyRoot.querySelector("[data-ai-chat-failure-diagnostic]")?.textContent,
+			).toContain("暂无聊天失败诊断");
+		});
+
+		const partialRoot = document.createElement("div");
+		mountPetConsoleApp(partialRoot, {
+			appearance: createTestAppearance(),
+			storage: createStorageStub(),
+			aiFailureDiagnosticsProvider: async () => [
+				{
+					errorCode: "provider-unavailable",
+					count: 1,
+					latestCreatedAt: "2026-06-02T01:02:03.000Z",
+				},
+			],
+		});
+		openAiPanel(partialRoot);
+
+		await vi.waitFor(() => {
+			expect(
+				partialRoot.querySelector("[data-ai-chat-failure-diagnostic]")?.textContent,
+			).toContain("缺少详细诊断");
+		});
+	});
+
 	it("renders failed connection diagnostics as user-facing summaries with redacted copy", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();

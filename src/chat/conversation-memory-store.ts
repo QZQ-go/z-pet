@@ -130,6 +130,11 @@ function normalizeMetadata(metadata: ConversationMessageMetadata | undefined): C
 	const modelId = readString(metadata.modelId);
 	const apiFormat = readString(metadata.apiFormat);
 	const errorCode = readString(metadata.errorCode);
+	const endpointKind = readString(metadata.endpointKind);
+	const baseURLOrigin = readString(metadata.baseURLOrigin);
+	const credentialSource = readString(metadata.credentialSource);
+	const statusCode = normalizePositiveInteger(metadata.statusCode);
+	const failureStage = readString(metadata.failureStage);
 
 	if (providerId) {
 		normalized.providerId = providerId;
@@ -142,6 +147,21 @@ function normalizeMetadata(metadata: ConversationMessageMetadata | undefined): C
 	}
 	if (errorCode) {
 		normalized.errorCode = errorCode;
+	}
+	if (endpointKind) {
+		normalized.endpointKind = endpointKind;
+	}
+	if (baseURLOrigin) {
+		normalized.baseURLOrigin = baseURLOrigin;
+	}
+	if (credentialSource) {
+		normalized.credentialSource = credentialSource;
+	}
+	if (statusCode !== undefined) {
+		normalized.statusCode = statusCode;
+	}
+	if (failureStage) {
+		normalized.failureStage = failureStage;
 	}
 
 	return Object.keys(normalized).length > 0 ? normalized : undefined;
@@ -312,12 +332,27 @@ function applyLimitOffset<T>(items: readonly T[], input: { limit?: number; offse
 	return limit === undefined ? offsetItems : offsetItems.slice(0, limit);
 }
 
-function createAiFailureDiagnosticKey(metadata: Required<ConversationMessageMetadata>): string {
+function createAiFailureDiagnosticKey(metadata: {
+	errorCode: string;
+	providerId: string;
+	modelId: string;
+	apiFormat: string;
+	endpointKind: string;
+	baseURLOrigin: string;
+	credentialSource: string;
+	statusCode: number;
+	failureStage: string;
+}): string {
 	return [
 		metadata.errorCode,
 		metadata.providerId,
 		metadata.modelId,
 		metadata.apiFormat,
+		metadata.endpointKind,
+		metadata.baseURLOrigin,
+		metadata.credentialSource,
+		String(metadata.statusCode),
+		metadata.failureStage,
 	].join('\u0000');
 }
 
@@ -340,6 +375,11 @@ function summarizeAiFailures(
 				providerId: metadata.providerId ?? '',
 				modelId: metadata.modelId ?? '',
 				apiFormat: metadata.apiFormat ?? '',
+				endpointKind: metadata.endpointKind ?? '',
+				baseURLOrigin: metadata.baseURLOrigin ?? '',
+				credentialSource: metadata.credentialSource ?? '',
+				statusCode: metadata.statusCode ?? 0,
+				failureStage: metadata.failureStage ?? '',
 			});
 			const existing = summaries.get(key);
 
@@ -365,6 +405,21 @@ function summarizeAiFailures(
 			}
 			if (metadata.apiFormat) {
 				summary.apiFormat = metadata.apiFormat;
+			}
+			if (metadata.endpointKind) {
+				summary.endpointKind = metadata.endpointKind;
+			}
+			if (metadata.baseURLOrigin) {
+				summary.baseURLOrigin = metadata.baseURLOrigin;
+			}
+			if (metadata.credentialSource) {
+				summary.credentialSource = metadata.credentialSource;
+			}
+			if (metadata.statusCode !== undefined) {
+				summary.statusCode = metadata.statusCode;
+			}
+			if (metadata.failureStage) {
+				summary.failureStage = metadata.failureStage;
 			}
 
 			summaries.set(key, summary);

@@ -84,6 +84,15 @@ function inferCreatedTitleSource(title: string, titleSource: ConversationSession
 	return normalizeTitleSource(titleSource, fallback);
 }
 
+function readPositiveInteger(value: number | undefined): number | undefined {
+	if (typeof value !== 'number' || !Number.isFinite(value)) {
+		return undefined;
+	}
+
+	const normalized = Math.trunc(value);
+	return normalized > 0 ? normalized : undefined;
+}
+
 function metadataToConversation(metadata: PetChatHistoryMessageMetadata | undefined): ConversationMessageMetadata | undefined {
 	if (!metadata) {
 		return undefined;
@@ -94,6 +103,11 @@ function metadataToConversation(metadata: PetChatHistoryMessageMetadata | undefi
 	const modelId = readString(metadata.model);
 	const apiFormat = readString(metadata.apiFormat);
 	const errorCode = readString(metadata.errorCode);
+	const endpointKind = readString(metadata.endpointKind);
+	const baseURLOrigin = readString(metadata.baseURLOrigin);
+	const credentialSource = readString(metadata.credentialSource);
+	const statusCode = readPositiveInteger(metadata.statusCode);
+	const failureStage = readString(metadata.failureStage);
 
 	if (providerId) {
 		normalized.providerId = providerId;
@@ -106,6 +120,21 @@ function metadataToConversation(metadata: PetChatHistoryMessageMetadata | undefi
 	}
 	if (errorCode) {
 		normalized.errorCode = errorCode;
+	}
+	if (endpointKind) {
+		normalized.endpointKind = endpointKind;
+	}
+	if (baseURLOrigin) {
+		normalized.baseURLOrigin = baseURLOrigin;
+	}
+	if (credentialSource) {
+		normalized.credentialSource = credentialSource;
+	}
+	if (statusCode !== undefined) {
+		normalized.statusCode = statusCode;
+	}
+	if (failureStage) {
+		normalized.failureStage = failureStage;
 	}
 
 	return Object.keys(normalized).length > 0 ? normalized : undefined;
@@ -121,6 +150,11 @@ function metadataToHistory(metadata: ConversationMessageMetadata | undefined): P
 	const model = readString(metadata.modelId);
 	const apiFormat = readString(metadata.apiFormat);
 	const errorCode = readString(metadata.errorCode);
+	const endpointKind = readString(metadata.endpointKind);
+	const baseURLOrigin = readString(metadata.baseURLOrigin);
+	const credentialSource = readString(metadata.credentialSource);
+	const statusCode = readPositiveInteger(metadata.statusCode);
+	const failureStage = readString(metadata.failureStage);
 
 	if (provider) {
 		normalized.provider = provider;
@@ -133,6 +167,21 @@ function metadataToHistory(metadata: ConversationMessageMetadata | undefined): P
 	}
 	if (errorCode) {
 		normalized.errorCode = errorCode;
+	}
+	if (endpointKind) {
+		normalized.endpointKind = endpointKind;
+	}
+	if (baseURLOrigin) {
+		normalized.baseURLOrigin = baseURLOrigin;
+	}
+	if (credentialSource) {
+		normalized.credentialSource = credentialSource;
+	}
+	if (statusCode !== undefined) {
+		normalized.statusCode = statusCode;
+	}
+	if (failureStage) {
+		normalized.failureStage = failureStage;
 	}
 
 	return Object.keys(normalized).length > 0 ? normalized : undefined;
@@ -389,6 +438,11 @@ function createAiFailureDiagnosticKey(metadata: Required<ConversationMessageMeta
 		metadata.providerId,
 		metadata.modelId,
 		metadata.apiFormat,
+		metadata.endpointKind,
+		metadata.baseURLOrigin,
+		metadata.credentialSource,
+		metadata.statusCode === undefined ? '' : String(metadata.statusCode),
+		metadata.failureStage,
 	].join('\u0000');
 }
 
@@ -411,6 +465,11 @@ function summarizeAiFailures(
 				providerId: metadata.providerId ?? '',
 				modelId: metadata.modelId ?? '',
 				apiFormat: metadata.apiFormat ?? '',
+				endpointKind: metadata.endpointKind ?? '',
+				baseURLOrigin: metadata.baseURLOrigin ?? '',
+				credentialSource: metadata.credentialSource ?? '',
+				statusCode: metadata.statusCode ?? 0,
+				failureStage: metadata.failureStage ?? '',
 			});
 			const existing = summaries.get(key);
 
@@ -436,6 +495,21 @@ function summarizeAiFailures(
 			}
 			if (metadata.apiFormat) {
 				summary.apiFormat = metadata.apiFormat;
+			}
+			if (metadata.endpointKind) {
+				summary.endpointKind = metadata.endpointKind;
+			}
+			if (metadata.baseURLOrigin) {
+				summary.baseURLOrigin = metadata.baseURLOrigin;
+			}
+			if (metadata.credentialSource) {
+				summary.credentialSource = metadata.credentialSource;
+			}
+			if (metadata.statusCode !== undefined) {
+				summary.statusCode = metadata.statusCode;
+			}
+			if (metadata.failureStage) {
+				summary.failureStage = metadata.failureStage;
 			}
 
 			summaries.set(key, summary);

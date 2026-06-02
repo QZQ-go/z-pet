@@ -15,6 +15,8 @@ import type { BundledSystemGalleryItem } from "../asset-store/pet-bundled-assets
 import type { PetConsoleToastController } from "./pet-console-toast";
 import {
   clampRestDurationMs,
+  MAX_REST_DURATION_MS,
+  MIN_REST_DURATION_MS,
   type PetGalleryItem,
   type PetPreferences,
   type PetTriggerToken,
@@ -503,6 +505,7 @@ export function mountActionEditorPanelInteractions({
       };
 
       const persistDurationSettings = (): void => {
+        readDurationInputMs();
         persistActionGroupSettings();
         syncActionEditorActionGroupPanel({
           root,
@@ -529,6 +532,20 @@ export function mountActionEditorPanelInteractions({
       let lastCommittedDurationToastMs = clampRestDurationMs(
         Number(durationInput.value),
       );
+      let lastDurationWasCorrected = false;
+      let pendingDurationCorrectionToast = false;
+
+      const readDurationInputMs = (): number => {
+        const rawDurationMs = Number(durationInput.value);
+        const nextDurationMs = clampRestDurationMs(rawDurationMs);
+        lastDurationWasCorrected = !Number.isFinite(rawDurationMs) ||
+          rawDurationMs < MIN_REST_DURATION_MS ||
+          rawDurationMs > MAX_REST_DURATION_MS ||
+          Math.round(rawDurationMs) !== nextDurationMs;
+        pendingDurationCorrectionToast ||= lastDurationWasCorrected;
+        durationInput.value = String(nextDurationMs);
+        return nextDurationMs;
+      };
 
       chooseLibraryAction.addEventListener("click", () => {
         openActionEditorPickerForActionGroup(actionGroup.id);
@@ -556,7 +573,7 @@ export function mountActionEditorPanelInteractions({
         state.pickerCurrentItemId = null;
         syncMarkup();
         toastController.show({
-          title: "已恢复默认图片",
+          title: "已恢复当前动作组图片",
           message: actionGroupTitle,
           tone: "success",
         });
@@ -564,15 +581,17 @@ export function mountActionEditorPanelInteractions({
 
       durationInput.addEventListener("input", persistDurationSettings);
       durationInput.addEventListener("change", () => {
-        const nextDurationMs = clampRestDurationMs(Number(durationInput.value));
+        const nextDurationMs = readDurationInputMs();
+        const shouldReportCorrection = pendingDurationCorrectionToast;
+        pendingDurationCorrectionToast = false;
 
-        if (nextDurationMs === lastCommittedDurationToastMs) {
+        if (!shouldReportCorrection && nextDurationMs === lastCommittedDurationToastMs) {
           return;
         }
 
         lastCommittedDurationToastMs = nextDurationMs;
         toastController.show({
-          title: "停留时长已保存",
+          title: shouldReportCorrection ? "停留时长已修正" : "停留时长已保存",
           message: `${actionGroupTitle} · ${formatDuration(nextDurationMs)}`,
           tone: "success",
         });

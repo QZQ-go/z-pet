@@ -19,6 +19,7 @@ describe("console AI settings state", () => {
 			aiSettingsEditingConfigurationId: null,
 			aiSettingsFormHasDraftApiKey: false,
 			aiConnectionDiagnostic: null,
+			aiFailureDiagnostics: null,
 			aiModelDiscoveryResult: null,
 			isTestingAiConnection: false,
 			isDiscoveringAiModels: false,
@@ -59,6 +60,13 @@ describe("console AI settings state", () => {
 		controller.setAiSettingsFormMode("edit", "configuration-1");
 		controller.setAiSettingsFormHasDraftApiKey(true);
 		controller.setAiConnectionDiagnostic(diagnostic);
+		controller.setAiFailureDiagnostics([
+			{
+				errorCode: "model-unavailable",
+				count: 1,
+				latestCreatedAt: "2026-06-02T01:02:03.000Z",
+			},
+		]);
 		controller.setIsTestingAiConnection(true);
 
 		expect(controller.getSnapshot()).toEqual({
@@ -69,6 +77,13 @@ describe("console AI settings state", () => {
 			aiSettingsEditingConfigurationId: "configuration-1",
 			aiSettingsFormHasDraftApiKey: true,
 			aiConnectionDiagnostic: diagnostic,
+			aiFailureDiagnostics: [
+				{
+					errorCode: "model-unavailable",
+					count: 1,
+					latestCreatedAt: "2026-06-02T01:02:03.000Z",
+				},
+			],
 			aiModelDiscoveryResult: null,
 			isTestingAiConnection: true,
 			isDiscoveringAiModels: false,

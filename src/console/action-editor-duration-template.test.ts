@@ -170,6 +170,49 @@ describe("action-editor-duration-template", () => {
 		});
 	});
 
+	it("reports when an invalid action group duration is corrected in place", () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+
+		const actionCard = openRestPhoneActionEditorCard(root);
+		const durationInput = actionCard.querySelector<HTMLInputElement>(
+			'[data-action-editor-duration="rest-phone"]',
+		);
+
+		if (!durationInput) {
+			throw new Error("Expected rest-phone actionEditor duration input to mount");
+		}
+
+		let rawDurationValue = "1000";
+		Object.defineProperty(durationInput, "value", {
+			configurable: true,
+			get: () => rawDurationValue,
+			set: (value) => {
+				rawDurationValue = String(value);
+			},
+		});
+		durationInput.dispatchEvent(new Event("input", { bubbles: true }));
+		durationInput.dispatchEvent(new Event("change", { bubbles: true }));
+
+		expect(durationInput.value).toBe("2000");
+		expect(
+			loadPetPreferences(storage).actionEditorActionGroupSettings["rest-phone"],
+		).toEqual({
+			durationMs: 2000,
+			selectedAppliedActionId: "paw-tap",
+		});
+		expect(toastControllerShowMock).toHaveBeenCalledWith({
+			title: "停留时长已修正",
+			message: "手机动作组 · 2s",
+			tone: "success",
+		});
+	});
+
 
 	it("renders rest-phone with a registered single template instead of the old empty-action placeholder", () => {
 		const root = document.createElement("div");
@@ -244,6 +287,90 @@ describe("action-editor-duration-template", () => {
 			durationMs: 5000,
 			selectedAppliedActionId: "panic-shake",
 		});
+	});
+
+
+	it("shows a structured hint when the stored action template is incompatible", () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+
+		createDesktopPetActionEditorModelMock.mockImplementation(() => ({
+			actionGroups: [
+				{
+					id: "feedback-shy",
+					slot: "feedback-shy",
+					definition: {
+						id: "feedback-shy",
+						behaviorState: "user-feedback",
+						visualSlot: "feedback-shy",
+						name: "害羞反馈组",
+						description: "用户触发害羞反馈时使用的动作。",
+						stateGroupName: "用户反馈状态组",
+						stateGroupTag: "用户反馈",
+						stateGroupRuleSummary: "可打断当前状态，结束后回到原状态。",
+					},
+					editable: {
+						durationMs: 7000,
+						selectedAppliedActionId: "smug-tilt",
+						isCustomized: false,
+					},
+					summary: {
+						availableAppliedActions: [
+							{ id: "smug-tilt", label: "得意歪头" },
+							{ id: "panic-shake", label: "害羞抖动" },
+						],
+						defaultAppliedActionId: "smug-tilt",
+						selectedAppliedActionId: "smug-tilt",
+						previewAppliedActionId: "smug-tilt",
+						selectedAppliedActionLabel: "得意歪头",
+						runtimeActionLabels: ["得意歪头", "害羞抖动"],
+						runtimeActionSummary: "当前模板：得意歪头",
+						canSwitchAction: true,
+						selectedTemplatePlaybackType: "loop",
+						selectedTemplatePlaybackLabel: "循环播放",
+						selectedTemplateCompatibility: "fallback",
+						selectedTemplateFailureReason:
+							"missing-action 不兼容 feedback-shy，已回退到默认模板。",
+						selectedAppliedActionEffectPresets: "micro-tilt",
+						previewTemplatePlaybackType: "loop",
+						previewAppliedActionEffectPresets: "micro-tilt",
+						hasRuntimeAction: true,
+						stateGroupId: "user-feedback",
+						stateGroupName: "用户反馈状态组",
+						stateGroupTag: "用户反馈",
+						stateGroupRuleSummary: "可打断当前状态，结束后回到原状态。",
+					},
+				},
+			],
+		}));
+
+		savePetPreferences(storage, {
+			petScale: 1,
+			restConfig: DEFAULT_PET_REST_CONFIG,
+			appearanceSources: {},
+			dividerPercent: 50,
+		});
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+
+		openActionEditorAssetsPanel(root);
+
+		const actionCard = getActionEditorActionCard(root, "feedback-shy");
+		const select = actionCard.querySelector<HTMLSelectElement>(
+			'[data-action-editor-action-template="feedback-shy"]',
+		);
+
+		if (!select) {
+			throw new Error("Expected feedback-shy actionEditor select to mount");
+		}
+
+		expect(select.value).toBe("smug-tilt");
+		expect(actionCard.textContent).toContain("missing-action");
+		expect(actionCard.textContent).toContain("feedback-shy");
+		expect(actionCard.textContent).toContain("当前模板：得意歪头");
 	});
 
 

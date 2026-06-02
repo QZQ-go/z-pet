@@ -37,15 +37,36 @@ export interface ImportPetSuitePackageArchiveOptions {
 	precomputeTransparentBounds?: PrecomputeAppDataAssetTransparentBounds;
 }
 
+export type ImportPetSuitePackageArchiveResult =
+	| { status: "imported"; preferences: PetPreferences }
+	| { status: "duplicate"; preferences: PetPreferences }
+	| { status: "failed" };
+
 export async function importPetSuitePackageArchive(
 	preferences: PetPreferences,
 	archiveBytes: Uint8Array,
 	driver: AppDataAssetStoreDriver,
 	options: ImportPetSuitePackageArchiveOptions,
 ): Promise<PetPreferences | null> {
+	const result = await importPetSuitePackageArchiveWithResult(
+		preferences,
+		archiveBytes,
+		driver,
+		options,
+	);
+
+	return result.status === "failed" ? null : result.preferences;
+}
+
+export async function importPetSuitePackageArchiveWithResult(
+	preferences: PetPreferences,
+	archiveBytes: Uint8Array,
+	driver: AppDataAssetStoreDriver,
+	options: ImportPetSuitePackageArchiveOptions,
+): Promise<ImportPetSuitePackageArchiveResult> {
 	const bundle = await parsePetSuitePackageArchive(archiveBytes);
 	if (!bundle || !isSafePackageId(options.packageId)) {
-		return null;
+		return { status: "failed" };
 	}
 	const precomputeTransparentBounds =
 		options.precomputeTransparentBounds ??
@@ -63,7 +84,7 @@ export async function importPetSuitePackageArchive(
 			existingInstalledAssets,
 		)
 	) {
-		return preferences;
+		return { status: "duplicate", preferences };
 	}
 
 	const installedAssets: Record<string, { assetId: string; src: string }> = {};
@@ -79,7 +100,7 @@ export async function importPetSuitePackageArchive(
 
 		if (!installedAsset) {
 			await rollbackImportedAssets(driver, installedAssets);
-			return null;
+			return { status: "failed" };
 		}
 
 		installedAssets[packageAssetId] = {
@@ -131,7 +152,7 @@ export async function importPetSuitePackageArchive(
 
 	if (!importedPreferences) {
 		await rollbackImportedAssets(driver, installedAssets);
-		return null;
+		return { status: "failed" };
 	}
 
 	const importedSuite =
@@ -145,17 +166,20 @@ export async function importPetSuitePackageArchive(
 		suiteId: importedSuite.id,
 	});
 
-	return sanitizePetPreferences({
-		...importedPreferences,
-		suiteLibrary: {
-			...importedPreferences.suiteLibrary,
-			suites: importedPreferences.suiteLibrary.suites.map((suite) =>
-				suite.id === importedSuite.id
-					? { ...suite, galleryItems: importedGalleryItems }
-					: suite,
-			),
-		},
-	});
+	return {
+		status: "imported",
+		preferences: sanitizePetPreferences({
+			...importedPreferences,
+			suiteLibrary: {
+				...importedPreferences.suiteLibrary,
+				suites: importedPreferences.suiteLibrary.suites.map((suite) =>
+					suite.id === importedSuite.id
+						? { ...suite, galleryItems: importedGalleryItems }
+						: suite,
+				),
+			},
+		}),
+	};
 }
 
 async function findExistingImportedPackageAssets(

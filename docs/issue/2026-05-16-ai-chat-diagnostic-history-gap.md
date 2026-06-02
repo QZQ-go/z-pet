@@ -1,6 +1,6 @@
 # AI Chat Diagnostic History Gap Issue
 
-> 状态：partial（2026-06-01：Phase 1 已完成；native chat runner 更丰富 diagnostic summary 与独立查看入口后续增强）
+> 状态：done（2026-06-02：Phase 1/2/3 已完成）
 > 日期：2026-05-16
 > 关联架构：`docs/architecture/ai/ai-gateway.done.md`、`docs/architecture/ai/ai-provider-configuration.done.md`、`docs/architecture/ai/ai-chat-runtime-events.done.md`、`docs/architecture/ai/ai-credential-boundary.done.md`
 > 触发场景：ICU / OpenAI-compatible 配置在聊天窗口失败时，历史记录只显示“当前 AI 连接设置没有通过验证”，无法从本机聊天历史判断真实失败原因
@@ -25,7 +25,7 @@
 
 ## 当前观察
 
-2026-06-01 回填：当前 `chat-failed` event 已能携带 `messageId`、`providerId`、`modelId`、`apiFormat` 与 `error` 低敏字段。聊天 UI 在持久化 assistant failure message 时会写入 `{ errorCode, providerId, modelId, apiFormat }` metadata，`ConversationStore.getAiFailureDiagnostics()` 与 native `chat_get_ai_failure_diagnostics` 可按这些字段聚合失败摘要。失败消息仍标记为 `includeInAiHistory: false`，不会进入后续模型上下文。
+2026-06-02 回填：当前 `chat-failed` event 已能携带 `messageId`、`providerId`、`modelId`、`apiFormat`、`error` 与 `diagnosticSummary` 低敏字段。聊天 UI 在持久化 assistant failure message 时会写入 `{ errorCode, providerId, modelId, apiFormat, endpointKind, baseURLOrigin, credentialSource, statusCode, failureStage }` metadata，`ConversationStore.getAiFailureDiagnostics()` 与 native `chat_get_ai_failure_diagnostics` 可按这些字段聚合失败摘要。失败消息仍标记为 `includeInAiHistory: false`，不会进入后续模型上下文。
 
 本机聊天历史保存在 WebKit localStorage：
 
@@ -131,30 +131,31 @@ metadata: {
 
 ### Phase 2：让 native chat failure 返回统一诊断摘要
 
-状态：deferred。
+状态：done（2026-06-02）。
 
-当前连接测试已有 `AiConnectionDiagnostic`，聊天失败仍主要返回 `AiChatErrorKind`。后续可以让 native text chat runner 在失败时返回 provider-neutral diagnostic summary，再由 AI Gateway 转成 `chat-failed` event。
+native text chat runner 在失败时会返回 provider-neutral diagnostic summary，再由 AI Gateway 转成 `chat-failed` event 和聊天历史低敏 metadata。
 
 这份 summary 应与连接测试诊断共享字段和脱敏规则，避免聊天和连接测试各自发明一套错误信息。
 
 ### Phase 3：提供本机诊断查看入口
 
-状态：partial。
+状态：done（2026-06-02）。
 
-控制台 AI 设置页可以在最近一次失败后展示“最近聊天失败诊断”，内容来自脱敏 metadata 或独立诊断 store。
+控制台 AI 设置页会展示“最近聊天失败诊断”，内容来自本机聊天失败 metadata 聚合。入口支持复制脱敏 JSON；暂无失败时显示空态，旧历史或 metadata 不完整时显示“缺少详细诊断”的兼容提示。
 
-当前诊断导出 JSON 已预留 `chatFailures` 分组并复用 redaction；控制台实时查询 SQLite 失败摘要仍留作后续 UI wiring。
+诊断导出 JSON 的 `chatFailures` 分组继续复用同一批低敏字段。
 
 这个入口只面向排障，不应把原始 provider body 暴露到普通聊天 UI。
 
 ## 验收标准
 
 - [x] 聊天失败后，`ConversationStore` 中对应 assistant failure message 至少包含 provider、model、apiFormat 和 errorCode。
-- 如果失败来自 native provider route，metadata 能表达 apiFormat、endpointKind、credentialSource 和 redacted baseURL。
+- [x] 如果失败来自 native provider route，metadata 能表达 apiFormat、endpointKind、credentialSource、statusCode、failureStage 和 redacted baseURL origin。
 - [x] 历史记录和 UI 中不出现 API key、Authorization header 或 provider 原始 body。
 - [x] 现有聊天历史迁移保持兼容；旧消息没有 metadata 时仍能正常渲染。
 - [x] 测试覆盖 `chat-failed` 写入 metadata，且失败消息不进入后续 AI history。
-- [ ] native provider route 的 endpointKind、credentialSource 和 redacted baseURL 仍需后续 provider-neutral diagnostic summary 支持。
+- [x] native provider route 的 endpointKind、credentialSource 和 redacted baseURL origin 已由 provider-neutral diagnostic summary 支持。
+- [x] 控制台 AI 设置页能展示并复制最近失败诊断；复制内容不包含 key、Authorization、完整 URL query 或 provider 原始 body。
 
 ## 排查提示
 
