@@ -63,12 +63,12 @@ type LocalDiagnosticEvent = {
 Wave 1 当前边界：
 
 - renderer 侧 `src/diagnostics/local-diagnostics.ts` 已覆盖上述 key / value / path / stack 摘要脱敏，并对 message、reason、payload value 做长度截断。
-- native 侧 `src-tauri/src/commands/diagnostics.rs` 已覆盖 top-level `category`、`message`、`reason`、`stack` 的基础脱敏和 stack 行数截断，但当前只识别 `/Users/`、`/home/` 与 `Bearer ...`，尚未覆盖 `sk-...`、Windows drive path 或 `payload` key/value 脱敏。
-- 在 native redaction 扩展前，任何 native producer 都不能把原始输入 payload、credential、Authorization、provider body 或完整本机路径写入 `payload`。Wave 2 接入 command wrapper 时必须先补齐或绕开这部分风险。
+- native 侧 `src-tauri/src/commands/diagnostics.rs` 已覆盖 top-level `category`、`message`、`reason`、`stack` 和 `payload` 的基础脱敏，包含 secret-like key、`Bearer ...`、`sk-...`、`/Users/`、`/home/`、Windows drive path、stack 行数截断和 payload 深度 / 数量限制。
+- 即使 native redaction 已补齐，任何 native producer 仍不能把原始输入 payload、credential、Authorization、provider body、用户完整聊天内容或完整本机路径主动写入 diagnostics；Wave 2 producer 只能写低敏摘要字段。
 
 ## Wave 1：最小本机诊断底座
 
-状态：done with caveats（2026-06-02；最小底座已落地，native redaction 与合并后验证仍需在后续 wave / 当前分支收口）。
+状态：done with caveats（2026-06-02；最小底座已落地，native redaction 已补齐，控制台复制 native diagnostics 仍需后续实机 smoke）。
 
 目标：
 
@@ -104,6 +104,7 @@ npm run build
 审查备注：
 
 - 这些命令是 Wave 1 的目标验证集；如果当前分支存在 merge conflict 或新增 command 注册冲突，应先解决冲突再重新执行。
+- 2026-06-02 阶段性验证：`cargo test diagnostics --manifest-path src-tauri/Cargo.toml` 已覆盖 native ring buffer、top-level 文本脱敏以及 payload key/value/path 脱敏。
 - `npm run build` 只有在 TypeScript、Vite 和 Tauri command 注册都处于可编译状态时才能作为最终验收记录。
 
 ## Wave 2：Tauri command 失败摘要
