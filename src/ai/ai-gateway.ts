@@ -53,6 +53,7 @@ export type AiTextStreamRequest = {
   credentialRef?: AiCredentialRef
   apiKey?: string
   baseURL?: string
+  disablePetActionTools?: boolean
   messages: readonly AiChatStreamMessage[]
   trace?: AiTextStreamRequestTraceContext
 }

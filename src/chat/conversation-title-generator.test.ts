@@ -113,6 +113,7 @@ describe("conversation title generator", () => {
 			credentialRef,
 			baseURL: "https://title.example.test/v1",
 			apiKey: "stored-title-key",
+			disablePetActionTools: true,
 		});
 		const promptJson = JSON.stringify(requests[0]?.messages);
 		expect(promptJson).toContain("[图片: 1 张]");

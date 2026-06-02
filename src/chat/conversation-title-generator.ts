@@ -227,6 +227,7 @@ async function collectTitleTextFromStream(
 		model: request.route.model,
 		credentialRef: request.route.credentialRef,
 		baseURL: request.route.baseURL,
+		disablePetActionTools: true,
 		messages: request.messages,
 		trace: {
 			traceId: request.traceId,

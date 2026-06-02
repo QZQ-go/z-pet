@@ -40,6 +40,10 @@ export type PetChatHistoryMessage = {
 export type PetChatHistorySession = {
   id: string;
   title: string;
+  titleSource?: 'default' | 'first-user-message' | 'ai-generated' | 'user-renamed';
+  titleGeneratedAt?: string;
+  titleGenerationModelId?: string;
+  titleGenerationErrorCode?: string;
   createdAt: string;
   updatedAt: string;
   currentMessageId?: string;
@@ -104,6 +108,31 @@ function normalizeRole(value: unknown): PetChatHistoryMessageRole {
   }
 
   return 'assistant';
+}
+
+function normalizeTitleSource(value: unknown): PetChatHistorySession['titleSource'] {
+  if (
+    value === 'default'
+    || value === 'first-user-message'
+    || value === 'ai-generated'
+    || value === 'user-renamed'
+  ) {
+    return value;
+  }
+
+  return undefined;
+}
+
+function normalizeOptionalDateString(value: unknown): string | undefined {
+  const candidate = readString(value);
+
+  return isValidDateString(candidate) ? new Date(candidate).toISOString() : undefined;
+}
+
+function normalizeOptionalString(value: unknown): string | undefined {
+  const candidate = readString(value);
+
+  return candidate || undefined;
 }
 
 function sanitizeMetadata(value: unknown): PetChatHistoryMessageMetadata | undefined {
@@ -246,7 +275,23 @@ function sanitizeSession(value: unknown): PetChatHistorySession | undefined {
     messages,
   };
   const currentMessageId = readStringFromUnknown(candidate.currentMessageId) || messages[messages.length - 1]?.id;
+  const titleSource = normalizeTitleSource(candidate.titleSource);
+  const titleGeneratedAt = normalizeOptionalDateString(candidate.titleGeneratedAt);
+  const titleGenerationModelId = normalizeOptionalString(candidate.titleGenerationModelId);
+  const titleGenerationErrorCode = normalizeOptionalString(candidate.titleGenerationErrorCode);
 
+  if (titleSource) {
+    session.titleSource = titleSource;
+  }
+  if (titleGeneratedAt) {
+    session.titleGeneratedAt = titleGeneratedAt;
+  }
+  if (titleGenerationModelId) {
+    session.titleGenerationModelId = titleGenerationModelId;
+  }
+  if (titleGenerationErrorCode) {
+    session.titleGenerationErrorCode = titleGenerationErrorCode;
+  }
   if (currentMessageId) {
     session.currentMessageId = currentMessageId;
   }

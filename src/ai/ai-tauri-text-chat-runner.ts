@@ -91,7 +91,7 @@ function createTauriTextChatCommandArgs(request: AiTextStreamRequest): TauriText
     apiFormat: request.apiFormat || request.model?.apiFormat ? route.apiFormat : undefined,
     ...(request.credentialRef ? { credentialRef: request.credentialRef } : {}),
     baseUrl: request.baseURL,
-    enablePetActionTools: isAiPetActionToolCallRuntimeEnabled(route),
+    enablePetActionTools: !request.disablePetActionTools && isAiPetActionToolCallRuntimeEnabled(route),
     messages: request.messages,
   }
 }

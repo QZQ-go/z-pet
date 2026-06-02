@@ -505,6 +505,36 @@ describe('conversation store contracts', () => {
 		createConversationStoreFromPetChatHistoryStore(createMemoryPetChatHistoryStore())
 	));
 
+	test('localStorage history adapter persists title source metadata across adapter lifetimes', async () => {
+		const historyStore = createMemoryPetChatHistoryStore();
+		const firstAdapter = createConversationStoreFromPetChatHistoryStore(historyStore);
+
+		await firstAdapter.createSession({
+			id: 'session-1',
+			title: '第一条消息标题',
+			titleSource: 'first-user-message',
+			createdAt: '2026-05-25T01:00:00.000Z',
+		});
+		await firstAdapter.updateSessionTitle({
+			sessionId: 'session-1',
+			title: 'AI 优化标题',
+			titleSource: 'ai-generated',
+			titleGeneratedAt: '2026-05-25T01:01:00.000Z',
+			titleGenerationModelId: 'title-mini',
+			expectedTitleSources: ['first-user-message'],
+			updatedAt: '2026-05-25T01:01:00.000Z',
+		});
+
+		const secondAdapter = createConversationStoreFromPetChatHistoryStore(historyStore);
+
+		await expect(secondAdapter.getSession({ sessionId: 'session-1' })).resolves.toEqual(expect.objectContaining({
+			title: 'AI 优化标题',
+			titleSource: 'ai-generated',
+			titleGeneratedAt: '2026-05-25T01:01:00.000Z',
+			titleGenerationModelId: 'title-mini',
+		}));
+	});
+
 	test('declares the initial SQLite schema used by the future native store', () => {
 		const migrationSql = getChatDatabaseMigrationStatements().join('\n');
 

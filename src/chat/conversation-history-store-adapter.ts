@@ -233,12 +233,21 @@ function toConversationSession(session: PetChatHistorySession): ConversationSess
 	const conversationSession: ConversationSession = {
 		id: session.id,
 		title: session.title,
-		titleSource: inferCreatedTitleSource(session.title, undefined),
+		titleSource: inferCreatedTitleSource(session.title, session.titleSource),
 		createdAt: session.createdAt,
 		updatedAt: session.updatedAt,
 		messages: session.messages.map((message) => toConversationMessage(session.id, message)),
 	};
 
+	if (session.titleGeneratedAt) {
+		conversationSession.titleGeneratedAt = session.titleGeneratedAt;
+	}
+	if (session.titleGenerationModelId) {
+		conversationSession.titleGenerationModelId = session.titleGenerationModelId;
+	}
+	if (session.titleGenerationErrorCode) {
+		conversationSession.titleGenerationErrorCode = session.titleGenerationErrorCode;
+	}
 	if (session.currentMessageId) {
 		conversationSession.currentMessageId = session.currentMessageId;
 	}
@@ -273,11 +282,21 @@ function toHistorySession(session: ConversationSession): PetChatHistorySession {
 	const historySession: PetChatHistorySession = {
 		id: session.id,
 		title: session.title,
+		titleSource: session.titleSource,
 		createdAt: session.createdAt,
 		updatedAt: session.updatedAt,
 		messages: session.messages.map(toHistoryMessage),
 	};
 
+	if (session.titleGeneratedAt) {
+		historySession.titleGeneratedAt = session.titleGeneratedAt;
+	}
+	if (session.titleGenerationModelId) {
+		historySession.titleGenerationModelId = session.titleGenerationModelId;
+	}
+	if (session.titleGenerationErrorCode) {
+		historySession.titleGenerationErrorCode = session.titleGenerationErrorCode;
+	}
 	if (session.currentMessageId) {
 		historySession.currentMessageId = session.currentMessageId;
 	}
@@ -499,22 +518,13 @@ function applySessionTitleUpdate(
 
 export function createConversationStoreFromPetChatHistoryStore(historyStore: PetChatHistoryStore): ConversationStore {
 	const actionEvents = new Map<string, ConversationActionEvent>();
-	const titleMetadata = new Map<string, Pick<
-		ConversationSession,
-		'titleSource' | 'titleGeneratedAt' | 'titleGenerationModelId' | 'titleGenerationErrorCode'
-	>>();
 
 	function readState(): { activeSessionId?: string; sessions: ConversationSession[] } {
 		const snapshot = historyStore.getSnapshot();
 
 		return {
 			activeSessionId: snapshot.activeSessionId,
-			sessions: snapshot.sessions.map((session) => {
-				const conversationSession = toConversationSession(session);
-				const metadata = titleMetadata.get(conversationSession.id);
-
-				return metadata ? { ...conversationSession, ...metadata } : conversationSession;
-			}),
+			sessions: snapshot.sessions.map(toConversationSession),
 		};
 	}
 
@@ -552,7 +562,6 @@ export function createConversationStoreFromPetChatHistoryStore(historyStore: Pet
 				session.suiteId = suiteId;
 			}
 
-			titleMetadata.set(id, { titleSource: session.titleSource });
 			writeState([...state.sessions.filter((candidate) => candidate.id !== id), session], state.activeSessionId ?? id);
 
 			return cloneConversationSession(session);
@@ -572,7 +581,6 @@ export function createConversationStoreFromPetChatHistoryStore(historyStore: Pet
 					}
 				: session);
 
-			titleMetadata.set(input.sessionId, { titleSource: 'user-renamed' });
 			writeState(sessions, state.activeSessionId);
 		},
 		async updateSessionTitle(input: UpdateSessionTitleInput) {
@@ -584,15 +592,6 @@ export function createConversationStoreFromPetChatHistoryStore(historyStore: Pet
 				}
 
 				result = applySessionTitleUpdate(session, input);
-
-				if (result.applied && result.session) {
-					titleMetadata.set(session.id, {
-						titleSource: result.session.titleSource,
-						titleGeneratedAt: result.session.titleGeneratedAt,
-						titleGenerationModelId: result.session.titleGenerationModelId,
-						titleGenerationErrorCode: result.session.titleGenerationErrorCode,
-					});
-				}
 
 				return result.applied && result.session ? result.session : session;
 			});
@@ -611,8 +610,6 @@ export function createConversationStoreFromPetChatHistoryStore(historyStore: Pet
 					actionEvents.delete(eventId);
 				}
 			}
-			titleMetadata.delete(input.sessionId);
-
 			writeState(sessions, activeSessionId);
 		},
 		async appendMessage(input: AppendMessageInput) {
