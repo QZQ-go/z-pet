@@ -953,7 +953,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
         width: draft.width,
         height: draft.height,
         storageRef: persisted?.storageRef ?? draft.dataUrl,
-        dataUrl: persisted?.src ?? draft.dataUrl,
+        dataUrl: draft.dataUrl,
         aiDataUrl: draft.dataUrl,
         createdAt: createdAtText,
       });

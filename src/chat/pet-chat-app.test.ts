@@ -970,8 +970,8 @@ describe("pet-chat-app", () => {
 			}),
 		]);
 		expect(root.querySelector("[data-chat-message-attachments]")).not.toBeNull();
-		expect(root.querySelector(".pet-chat-message-attachment__image")?.getAttribute("src")).toEqual(
-			expect.stringMatching(/^app-local:\/\/chat\/attachments\/session-\d+\/attachment-\d+\.png$/),
+		expect(root.querySelector(".pet-chat-message-attachment__image")?.getAttribute("src")).toBe(
+			"data:image/png;base64,c2tldGNoLnBuZw==",
 		);
 	});
 
