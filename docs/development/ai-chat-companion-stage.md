@@ -344,6 +344,8 @@ npm run build
 
 ### Wave 4：聊天三栏布局与视觉 QA
 
+状态：done（2026-06-02）。
+
 目标：
 
 - 将聊天窗口从两栏升级为三栏；
@@ -370,6 +372,13 @@ npm run build
 npx vitest run src/shell/pet-chat-window.test.ts src/chat/pet-chat-app.test.ts src/styles.test.ts
 npm run build
 ```
+
+落地记录（2026-06-02）：
+
+- `pet-chat` 已在桌面宽度下呈现三栏：左侧会话栏、中间聊天区、右侧 companion stage；窄屏下切换为会话栏 / 聊天区 / 舞台纵向堆叠。
+- 右侧 embedded stage 增加容器尺寸约束，`pet-stage` 与 `pet-subject-frame` 不再按固定 subject frame 宽度撑出右栏，避免 1280px 桌面视口下被裁切。
+- in-app browser 视觉 QA：`1280x720` 下三栏无重叠、无水平滚动、companion stage ready，截图保存为 `/tmp/z-pet-chat-companion-desktop.png`；`520x720` 下窄屏 fallback 无重叠、无水平滚动、stage ready，截图保存为 `/tmp/z-pet-chat-companion-narrow.png`。
+- 验证：`npx vitest run src/styles.test.ts src/chat/pet-chat-app.test.ts src/runtime/pet-stage.test.ts src/runtime/pet-runtime-renderer.test.ts`、`npm run build`。
 
 ### Wave 5：恢复兜底、诊断和文档回填
 

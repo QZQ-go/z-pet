@@ -1214,8 +1214,16 @@ describe('styles', () => {
     expectRuleContains('.pet-chat-companion-stage .pet-stage--embedded', [
       /width:\s*100%;/,
       /height:\s*100%;/,
+      /min-width:\s*0;/,
       /min-height:\s*420px;/,
       /align-items:\s*end;/,
+      /overflow:\s*hidden;/,
+    ]);
+    expectRuleContains('.pet-chat-companion-stage .pet-subject-frame', [
+      /width:\s*min\(100%,\s*var\(--pet-subject-frame-width\)\);/,
+      /height:\s*min\(100%,\s*var\(--pet-subject-frame-height\)\);/,
+      /min-width:\s*0;/,
+      /max-width:\s*100%;/,
     ]);
     expectNoRule('.pet-chat-runtime-status');
     expectNoRule('.pet-chat-runtime-status__detail');
