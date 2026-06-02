@@ -28,6 +28,14 @@ describe("pet-gallery-usage", () => {
 		expect(usage.byAssetId["user:imported/pkg-1/idle"]).toEqual({
 			active: true,
 			locked: true,
+			references: [
+				{
+					suiteId: "suite-1",
+					suiteName: "Imported Pet",
+					kind: "appearance",
+					slot: "idle",
+				},
+			],
 		});
 	});
 
@@ -53,6 +61,14 @@ describe("pet-gallery-usage", () => {
 		expect(usage.bySrc["asset://local/imported/pkg-1/idle.webp"]).toEqual({
 			active: true,
 			locked: true,
+			references: [
+				{
+					suiteId: "suite-1",
+					suiteName: "Imported Pet",
+					kind: "appearance",
+					slot: "idle",
+				},
+			],
 		});
 	});
 
@@ -88,7 +104,18 @@ describe("pet-gallery-usage", () => {
 				},
 				usage,
 			),
-		).toEqual({ active: true, locked: true });
+		).toEqual({
+			active: true,
+			locked: true,
+			references: [
+				{
+					suiteId: "suite-1",
+					suiteName: "Imported Pet",
+					kind: "appearance",
+					slot: "idle",
+				},
+			],
+		});
 	});
 
 	it("merges stable asset id and legacy src usage for gallery items", () => {
@@ -135,7 +162,24 @@ describe("pet-gallery-usage", () => {
 				},
 				usage,
 			),
-		).toEqual({ active: true, locked: true });
+		).toEqual({
+			active: true,
+			locked: true,
+			references: [
+				{
+					suiteId: "suite-2",
+					suiteName: "Inactive Pet",
+					kind: "appearance",
+					slot: "idle",
+				},
+				{
+					suiteId: "suite-1",
+					suiteName: "Active Pet",
+					kind: "appearance",
+					slot: "idle",
+				},
+			],
+		});
 	});
 
 	it("marks action group asset refs as locked usage", () => {
@@ -170,6 +214,71 @@ describe("pet-gallery-usage", () => {
 		expect(usage.byAssetId["user:imported/pkg-1/rest-phone"]).toEqual({
 			active: true,
 			locked: true,
+			references: [
+				{
+					suiteId: "suite-1",
+					suiteName: "Active Pet",
+					kind: "action-group",
+					slot: "rest-phone",
+					actionGroupId: "user-rest-phone-custom",
+				},
+			],
 		});
+	});
+
+	it("deduplicates references when stable asset id and legacy src point to the same action group", () => {
+		const usage = collectGalleryAssetUsage({
+			activeSuiteId: "suite-1",
+			suites: [
+				{
+					id: "suite-1",
+					name: "Active Pet",
+					restConfig: DEFAULT_PET_REST_CONFIG,
+					appearanceSources: {},
+					appearanceRefs: {},
+					actionEditorActionGroupSettings: {},
+					createdActionGroups: [
+						{
+							id: "user-rest-phone-custom",
+							name: "自定义手机",
+							stateGroupId: "free-activity",
+							visualSlot: "rest-phone",
+							assetRef: {
+								type: "user",
+								assetId: "user:imported/pkg-1/rest-phone",
+							},
+							imageSrc: "/rest-phone.webp",
+							durationMs: 7000,
+							selectedAppliedActionId: null,
+						},
+					],
+					galleryItems: [],
+				},
+			],
+		});
+
+		expect(
+			resolveGalleryItemUsage(
+				{
+					id: "suite-1-gallery-rest-phone",
+					name: "rest-phone",
+					originalImageName: "rest-phone.webp",
+					userImageName: "",
+					src: "/rest-phone.webp",
+					assetId: "user:imported/pkg-1/rest-phone",
+					suiteId: "suite-1",
+				},
+				usage,
+			).references,
+		).toEqual([
+			{
+				suiteId: "suite-1",
+				suiteName: "Active Pet",
+				kind: "action-group",
+				slot: "rest-phone",
+				actionGroupId: "user-rest-phone-custom",
+				actionGroupName: "自定义手机",
+			},
+		]);
 	});
 });

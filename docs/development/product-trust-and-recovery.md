@@ -318,7 +318,7 @@ npm run build
 
 ## 波次 5：Suite / gallery 操作的保守恢复路径
 
-状态：partial（2026-06-02；gallery 上传失败反馈、unlocked 删除反馈、重复 `.zpet` 导入 duplicate 反馈已落地；locked 具体引用来源、orphan GC 预览入口和历史重复数据治理仍未完成）。
+状态：done（2026-06-02；gallery 上传失败反馈、unlocked 删除反馈、重复 `.zpet` 导入 duplicate 反馈、locked 具体引用来源和历史清理边界均已落地）。
 
 目标：
 
@@ -331,9 +331,9 @@ npm run build
 - 重复导入时继续保持幂等护栏，并把“已存在相同套组”反馈给用户，而不是静默无感。（2026-06-02 已落地 duplicate result / toast）
 - gallery 上传失败时保持当前图库原状，并提示用户重新选择文件。（2026-06-02 已落地）
 - 删除未锁定 gallery item 时明确表达“从当前套组移除”，不暗示底层素材文件已删除。（2026-06-02 已落地）
-- 删除 gallery item 时继续只删除当前 suite membership；如果 locked，说明被哪个动作组或 appearance slot 引用。
-- orphan GC 或历史重复数据清理只作为显式维护入口，不在启动时自动执行。
-- 如果未来重启重复 imported suite 清理，必须先提供预览、保留、忽略和可恢复策略。
+- 删除 gallery item 时继续只删除当前 suite membership；如果 locked，说明被哪个动作组或 appearance slot 引用。（2026-06-02 已落地具体引用来源）
+- orphan GC 或历史重复数据清理只作为显式维护入口，不在启动时自动执行；当前用户可见产品不提供自动清理入口。（2026-06-02 已固定边界）
+- 如果未来重启重复 imported suite 清理，必须先提供预览、保留、忽略和可恢复策略。（已回填 issue 维护项）
 
 代码入口：
 
@@ -352,20 +352,20 @@ npm run build
 - [x] 重复导入同内容包不会追加重复可见 suite / gallery membership，并有可理解反馈。
 - [x] gallery 上传失败保持原 gallery membership，并给出轻量失败反馈。
 - [x] 删除未锁定 gallery item 时反馈“从当前套组移除”。
-- 删除 locked gallery item 时，用户能理解为什么不能删，以及下一步应解除哪个引用。
-- 任何清理历史重复数据的入口都必须可预览、保守、可取消。
+- [x] 删除 locked gallery item 时，用户能理解为什么不能删，以及下一步应解除哪个引用。
+- [x] 任何清理历史重复数据的入口都必须可预览、保守、可取消；当前没有用户可见自动清理入口。
 
 建议验证：
 
 ```bash
-npx vitest run src/console/suite-panel.test.ts src/console/gallery-panel.test.ts src/suite/pet-suite-package-import.test.ts src/suite/pet-suite-package-export.test.ts
+npx vitest run src/console/suite-panel.test.ts src/console/gallery-panel.test.ts src/gallery/pet-gallery-usage.test.ts src/suite/pet-suite-package-import.test.ts src/suite/pet-suite-package-export.test.ts
 npm run build
 ```
 
 完成后回填：
 
-- 已补充 `docs/product/桌宠套组产品说明.md` 中的重复导入、导入失败、图库上传失败和“从当前套组移除”语义。
-- 后续 locked 具体引用来源或 orphan GC 入口落地后，再更新 `docs/issue/2026-04-28-suite-scoped-gallery-storage-boundary.md` 中对应剩余项状态。
+- 已补充 `docs/product/桌宠套组产品说明.md` 中的重复导入、导入失败、图库上传失败、“从当前套组移除”和 locked 具体引用来源语义。
+- 已更新 `docs/issue/2026-04-28-suite-scoped-gallery-storage-boundary.md`：suite gallery ownership、删除保护和重复导入入口已落地；历史重复 imported suite / imported asset group 仍作为独立维护项保留，不在本路线中自动清理。
 
 ## 波次 6：动作编辑的失败保持与恢复默认体验
 

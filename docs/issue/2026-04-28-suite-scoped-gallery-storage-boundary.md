@@ -40,7 +40,7 @@
 
 - `PetGalleryItem` 已有 `assetId` 可作为 installed user asset 的稳定身份；兼容期仍保留 `src` 回退。
 - `PetSuite` 与 `PetPortableSuite` 都包含 `galleryItems`，`.zpet` manifest 也显式包含 suite gallery membership。
-- 删除保护已经通过 `collectGalleryAssetUsage()` / `resolveGalleryItemUsage()` 扫描 suite refs，并在控制台中显示 locked 状态。
+- 删除保护已经通过 `collectGalleryAssetUsage()` / `resolveGalleryItemUsage()` 扫描 suite refs，并在控制台中显示 locked 状态与具体引用来源。
 - `.zpet` 重复导入同内容包且已存在匹配 imported suite 时，会直接返回当前 preferences，避免继续追加新的可见素材空间。
 
 ## 已落地阶段
@@ -48,7 +48,7 @@
 - Phase 1：重复导入入口已加护栏；同内容 package 已存在匹配 imported suite 时不再追加新 suite / gallery membership。
 - Phase 2：`PetSuite.galleryItems` 已成为可见图库 membership 的事实来源。`PetPreferences.galleryItems` 与 `localAppState.galleryItems` 只保留为当前 active suite 的兼容投影。
 - Phase 3：imported / user suite 的图库主列表不再把 active appearance fallback 当作普通图库素材渲染。默认系统素材只在默认套组主图库或 picker fallback 中出现，active / locked 状态由 gallery usage state 表达。
-- Phase 4：图库删除只移除未锁定的 active-suite membership，不删除 app data 文件。被 suite refs 或 gallery membership 引用的素材会在 UI 中禁用删除，直到引用被解除；app data asset store 另有 orphan GC 入口处理未引用文件。
+- Phase 4：图库删除只移除未锁定的 active-suite membership，不删除 app data 文件。被 suite refs 或 gallery membership 引用的素材会在 UI 中禁用删除，并说明具体动作组或外观槽位来源，直到引用被解除；app data asset store 另有 orphan GC 边界处理未引用文件。
 
 ## 剩余问题
 
@@ -124,7 +124,7 @@
 
 ### 5. 删除与锁定语义已落地第一层
 
-`src/pet-console-app.ts` 会为 user gallery card 渲染删除菜单；被引用素材显示 locked badge 并禁用删除。
+`src/pet-console-app.ts` 会为 user gallery card 渲染删除菜单；被引用素材显示 locked badge、具体引用来源，并禁用删除。
 
 `src/pet-preferences-service.ts` 的 `deleteGalleryItem()` 会先用 usage state 判断 locked，只有未锁定时才移除 active suite gallery membership。
 
@@ -273,7 +273,7 @@ Fallback 不应作为常规图库素材显示。
 
 - 增加 usage helper，收集 suite refs 并解析 gallery item locked 状态；
 - gallery card 渲染 locked badge；
-- locked item 禁用删除，并解释“先解除动作组引用”；
+- locked item 禁用删除，并解释具体动作组或外观槽位来源；
 - 未锁定 item 可从当前 suite gallery 删除；
 - app data asset store 按 suite library 统计引用，未被 membership 或 refs 使用的底层 asset 文件可进入 GC 候选。
 
@@ -285,7 +285,7 @@ Fallback 不应作为常规图库素材显示。
 - 删除未引用素材不会影响 runtime；
 - 删除 suite 时不会误删其他 suite 仍引用的底层 asset。
 
-### Phase 5：迁移已有重复数据（剩余）
+### Phase 5：迁移已有重复数据（剩余维护项）
 
 目标：清理历史导入造成的重复 visible material set，同时保留用户可恢复路径。
 
@@ -294,7 +294,7 @@ Fallback 不应作为常规图库素材显示。
 - 检测同一 suite name / manifest asset hash set 的重复 imported suites；
 - 将重复 suite 标记为可清理候选，而不是自动删除；
 - 对同 hash 的 imported asset groups 做 storage-level dedupe 前，先确认没有用户自定义命名或独立使用差异；
-- 提供一次性维护入口或安全迁移脚本。
+- 提供一次性维护入口或安全迁移脚本；当前版本不提供普通用户可见的历史重复清理入口，也不做启动时自动清理。
 
 验证方向：
 
