@@ -1,16 +1,23 @@
-use std::{fs, path::Path};
+use std::{
+    fs,
+    path::{Component, Path, PathBuf},
+};
 
+use base64::{engine::general_purpose, Engine as _};
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use tauri::Manager;
 
 const CHAT_DATABASE_DIRECTORY: &str = "chat";
 const CHAT_DATABASE_FILE: &str = "chat.sqlite";
-const CHAT_DATABASE_SCHEMA_VERSION: i64 = 2;
+const CHAT_ATTACHMENT_DIRECTORY: &str = "attachments";
+const CHAT_DATABASE_SCHEMA_VERSION: i64 = 3;
 const CHAT_DATABASE_SCHEMA_VERSION_KEY: &str = "schema_version";
 const CHAT_DATABASE_LOCAL_STORAGE_V1_IMPORTED_AT_KEY: &str = "chat_history_v1_imported_at";
+const CHAT_ATTACHMENT_MAX_BYTES: usize = 5 * 1024 * 1024;
 
-const CHAT_DATABASE_MIGRATIONS: [&str; 2] = [r#"
+const CHAT_DATABASE_MIGRATIONS: [&str; 3] = [
+    r#"
 CREATE TABLE IF NOT EXISTS chat_meta (
   key TEXT PRIMARY KEY,
   value TEXT NOT NULL,
@@ -50,7 +57,8 @@ CREATE INDEX IF NOT EXISTS idx_chat_messages_session_created_at
 
 CREATE INDEX IF NOT EXISTS idx_chat_messages_parent_id
   ON chat_messages(parent_id);
-"#, r#"
+"#,
+    r#"
 CREATE TABLE IF NOT EXISTS chat_action_events (
   id TEXT PRIMARY KEY,
   session_id TEXT NOT NULL,
@@ -73,7 +81,28 @@ CREATE INDEX IF NOT EXISTS idx_chat_action_events_message_id
 
 CREATE INDEX IF NOT EXISTS idx_chat_action_events_kind_status
   ON chat_action_events(event_kind, status);
-"#];
+"#,
+    r#"
+CREATE TABLE IF NOT EXISTS chat_attachments (
+  id TEXT PRIMARY KEY,
+  session_id TEXT NOT NULL,
+  message_id TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  media_type TEXT NOT NULL,
+  display_name TEXT NOT NULL,
+  size_bytes INTEGER NOT NULL,
+  width INTEGER,
+  height INTEGER,
+  storage_ref TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  FOREIGN KEY(session_id) REFERENCES chat_sessions(id) ON DELETE CASCADE,
+  FOREIGN KEY(message_id) REFERENCES chat_messages(id) ON DELETE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS idx_chat_attachments_message_id
+  ON chat_attachments(message_id);
+"#,
+];
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -130,6 +159,8 @@ pub(crate) struct ChatAppendMessageInput {
     include_in_ai_history: Option<bool>,
     created_at: Option<String>,
     metadata: Option<ChatMessageMetadata>,
+    #[serde(default)]
+    attachments: Option<Vec<ChatAppendMessageAttachmentInput>>,
 }
 
 #[derive(Deserialize)]
@@ -197,6 +228,15 @@ pub(crate) struct ChatListActionEventsInput {
     offset: Option<i64>,
 }
 
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ChatWriteImageAttachmentFileInput {
+    session_id: String,
+    attachment_id: String,
+    media_type: String,
+    data_url: String,
+}
+
 #[derive(Clone, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct ChatMessageMetadata {
@@ -204,6 +244,37 @@ pub(crate) struct ChatMessageMetadata {
     model_id: Option<String>,
     api_format: Option<String>,
     error_code: Option<String>,
+}
+
+#[derive(Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ChatAppendMessageAttachmentInput {
+    id: Option<String>,
+    kind: String,
+    media_type: String,
+    display_name: String,
+    size_bytes: i64,
+    width: Option<i64>,
+    height: Option<i64>,
+    storage_ref: Option<String>,
+    data_url: Option<String>,
+    created_at: Option<String>,
+}
+
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ChatMessageAttachment {
+    id: String,
+    session_id: String,
+    message_id: String,
+    kind: String,
+    media_type: String,
+    display_name: String,
+    size_bytes: i64,
+    width: Option<i64>,
+    height: Option<i64>,
+    storage_ref: String,
+    created_at: String,
 }
 
 #[derive(Serialize)]
@@ -217,6 +288,7 @@ pub(crate) struct ChatMessage {
     include_in_ai_history: bool,
     created_at: String,
     metadata: Option<ChatMessageMetadata>,
+    attachments: Vec<ChatMessageAttachment>,
 }
 
 #[derive(Serialize)]
@@ -277,6 +349,13 @@ pub(crate) struct ChatActionEvent {
     status: Option<String>,
     error_code: Option<String>,
     created_at: String,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ChatAttachmentFileWriteResult {
+    storage_ref: String,
+    file_path: String,
 }
 
 #[tauri::command]
@@ -436,13 +515,80 @@ pub(crate) fn chat_mark_local_storage_v1_imported(
     Ok(imported_at)
 }
 
+#[tauri::command]
+pub(crate) fn chat_write_image_attachment_file(
+    app_handle: tauri::AppHandle,
+    input: ChatWriteImageAttachmentFileInput,
+) -> Result<ChatAttachmentFileWriteResult, String> {
+    let session_id = sanitize_required_string(&input.session_id, "Invalid chat session id")?;
+    let attachment_id =
+        sanitize_required_string(&input.attachment_id, "Invalid chat attachment id")?;
+    let media_type = sanitize_chat_attachment_media_type(&input.media_type)?;
+    let storage_ref = create_chat_attachment_storage_ref(&session_id, &attachment_id, &media_type)?;
+    let bytes = decode_chat_attachment_data_url(&input.data_url, &media_type)?;
+    let root = chat_data_root(&app_handle)?;
+    fs::create_dir_all(&root).map_err(|error| error.to_string())?;
+    let file_path = resolve_chat_attachment_write_path(&root, &storage_ref)?;
+    let parent = file_path
+        .parent()
+        .ok_or_else(|| "Invalid chat attachment parent".to_string())?;
+
+    fs::create_dir_all(parent).map_err(|error| error.to_string())?;
+    fs::write(&file_path, bytes).map_err(|error| error.to_string())?;
+
+    Ok(ChatAttachmentFileWriteResult {
+        storage_ref,
+        file_path: file_path.to_string_lossy().into_owned(),
+    })
+}
+
+#[tauri::command]
+pub(crate) fn chat_resolve_attachment_file_path(
+    app_handle: tauri::AppHandle,
+    storage_ref: String,
+) -> Result<String, String> {
+    let root = chat_data_root(&app_handle)?;
+    fs::create_dir_all(&root).map_err(|error| error.to_string())?;
+    let file_path = resolve_chat_attachment_read_path(&root, &storage_ref)?;
+    Ok(file_path.to_string_lossy().into_owned())
+}
+
+#[tauri::command]
+pub(crate) fn chat_delete_session_attachment_files(
+    app_handle: tauri::AppHandle,
+    session_id: String,
+) -> Result<(), String> {
+    let safe_session_id = sanitize_storage_ref_segment(&session_id)?;
+    let root = chat_data_root(&app_handle)?;
+    let session_attachment_path = root
+        .join(CHAT_ATTACHMENT_DIRECTORY)
+        .join(safe_session_id);
+
+    if session_attachment_path
+        .symlink_metadata()
+        .map(|metadata| metadata.file_type().is_symlink())
+        .unwrap_or(false)
+    {
+        return Err("Chat attachment directory must not be a symlink".to_string());
+    }
+
+    if session_attachment_path.exists() {
+        fs::remove_dir_all(&session_attachment_path).map_err(|error| error.to_string())?;
+    }
+
+    Ok(())
+}
+
 fn chat_database_path(app_handle: &tauri::AppHandle) -> Result<std::path::PathBuf, String> {
+    Ok(chat_data_root(app_handle)?.join(CHAT_DATABASE_FILE))
+}
+
+fn chat_data_root(app_handle: &tauri::AppHandle) -> Result<PathBuf, String> {
     Ok(app_handle
         .path()
         .app_local_data_dir()
         .map_err(|error| error.to_string())?
-        .join(CHAT_DATABASE_DIRECTORY)
-        .join(CHAT_DATABASE_FILE))
+        .join(CHAT_DATABASE_DIRECTORY))
 }
 
 fn initialize_chat_database_at_path(database_path: &Path) -> Result<ChatDatabaseStatus, String> {
@@ -676,6 +822,12 @@ fn append_chat_message(
         sanitize_optional_string(input.created_at.as_deref()).unwrap_or_else(current_timestamp);
     let include_in_ai_history = input.include_in_ai_history.unwrap_or(true);
     let metadata = sanitize_chat_message_metadata(input.metadata.clone());
+    let attachments = sanitize_chat_message_attachments(
+        input.attachments.as_deref().unwrap_or(&[]),
+        &session_id,
+        &id,
+        &created_at,
+    )?;
     let transaction = connection
         .transaction()
         .map_err(|error| error.to_string())?;
@@ -780,6 +932,7 @@ fn append_chat_message(
             )
             .map_err(|error| error.to_string())?;
     }
+    replace_chat_message_attachments(&transaction, &session_id, &id, &attachments)?;
     transaction
         .execute(
             "UPDATE chat_sessions
@@ -1012,27 +1165,30 @@ fn get_chat_ai_failure_diagnostics(
         )
         .map_err(|error| error.to_string())?;
     let rows = statement
-        .query_map(params![if include_archived { 1 } else { 0 }, limit, offset], |row| {
-            let metadata = sanitize_chat_message_metadata(Some(ChatMessageMetadata {
-                provider_id: row.get(1)?,
-                model_id: row.get(2)?,
-                api_format: row.get(3)?,
-                error_code: row.get(0)?,
-            }))
-            .ok_or_else(|| rusqlite::Error::InvalidQuery)?;
-            let error_code = metadata
-                .error_code
+        .query_map(
+            params![if include_archived { 1 } else { 0 }, limit, offset],
+            |row| {
+                let metadata = sanitize_chat_message_metadata(Some(ChatMessageMetadata {
+                    provider_id: row.get(1)?,
+                    model_id: row.get(2)?,
+                    api_format: row.get(3)?,
+                    error_code: row.get(0)?,
+                }))
                 .ok_or_else(|| rusqlite::Error::InvalidQuery)?;
+                let error_code = metadata
+                    .error_code
+                    .ok_or_else(|| rusqlite::Error::InvalidQuery)?;
 
-            Ok(ChatAiFailureDiagnosticSummary {
-                error_code,
-                provider_id: metadata.provider_id,
-                model_id: metadata.model_id,
-                api_format: metadata.api_format,
-                count: row.get(4)?,
-                latest_created_at: row.get(5)?,
-            })
-        })
+                Ok(ChatAiFailureDiagnosticSummary {
+                    error_code,
+                    provider_id: metadata.provider_id,
+                    model_id: metadata.model_id,
+                    api_format: metadata.api_format,
+                    count: row.get(4)?,
+                    latest_created_at: row.get(5)?,
+                })
+            },
+        )
         .map_err(|error| error.to_string())?;
 
     collect_rows(rows)
@@ -1182,14 +1338,17 @@ fn list_chat_messages_for_session(
         .query_map([session_id], |row| read_chat_message_from_offset(row, 0))
         .map_err(|error| error.to_string())?;
 
-    collect_rows(rows)
+    let mut messages = collect_rows(rows)?;
+    attach_chat_message_attachments(connection, &mut messages)?;
+
+    Ok(messages)
 }
 
 fn get_chat_message(
     connection: &Connection,
     message_id: &str,
 ) -> Result<Option<ChatMessage>, String> {
-    connection
+    let mut message = connection
         .query_row(
             "SELECT
                id,
@@ -1209,7 +1368,13 @@ fn get_chat_message(
             |row| read_chat_message_from_offset(row, 0),
         )
         .optional()
-        .map_err(|error| error.to_string())
+        .map_err(|error| error.to_string())?;
+
+    if let Some(message) = message.as_mut() {
+        message.attachments = list_chat_attachments_for_message(connection, &message.id)?;
+    }
+
+    Ok(message)
 }
 
 fn get_chat_action_event(
@@ -1235,6 +1400,101 @@ fn get_chat_action_event(
         )
         .optional()
         .map_err(|error| error.to_string())
+}
+
+fn attach_chat_message_attachments(
+    connection: &Connection,
+    messages: &mut [ChatMessage],
+) -> Result<(), String> {
+    for message in messages {
+        message.attachments = list_chat_attachments_for_message(connection, &message.id)?;
+    }
+
+    Ok(())
+}
+
+fn list_chat_attachments_for_message(
+    connection: &Connection,
+    message_id: &str,
+) -> Result<Vec<ChatMessageAttachment>, String> {
+    let mut statement = connection
+        .prepare(
+            "SELECT
+               id,
+               session_id,
+               message_id,
+               kind,
+               media_type,
+               display_name,
+               size_bytes,
+               width,
+               height,
+               storage_ref,
+               created_at
+             FROM chat_attachments
+             WHERE message_id = ?1
+             ORDER BY created_at ASC, id ASC",
+        )
+        .map_err(|error| error.to_string())?;
+    let rows = statement
+        .query_map([message_id], read_chat_attachment)
+        .map_err(|error| error.to_string())?;
+
+    collect_rows(rows)
+}
+
+fn replace_chat_message_attachments(
+    connection: &Connection,
+    session_id: &str,
+    message_id: &str,
+    attachments: &[ChatMessageAttachment],
+) -> Result<(), String> {
+    connection
+        .execute(
+            "DELETE FROM chat_attachments WHERE message_id = ?1",
+            [message_id],
+        )
+        .map_err(|error| error.to_string())?;
+
+    for attachment in attachments {
+        if attachment.session_id != session_id || attachment.message_id != message_id {
+            return Err("Invalid chat attachment message binding".to_string());
+        }
+
+        connection
+            .execute(
+                "INSERT INTO chat_attachments (
+                   id,
+                   session_id,
+                   message_id,
+                   kind,
+                   media_type,
+                   display_name,
+                   size_bytes,
+                   width,
+                   height,
+                   storage_ref,
+                   created_at
+                 )
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
+                params![
+                    attachment.id,
+                    attachment.session_id,
+                    attachment.message_id,
+                    attachment.kind,
+                    attachment.media_type,
+                    attachment.display_name,
+                    attachment.size_bytes,
+                    attachment.width,
+                    attachment.height,
+                    attachment.storage_ref,
+                    attachment.created_at,
+                ],
+            )
+            .map_err(|error| error.to_string())?;
+    }
+
+    Ok(())
 }
 
 fn ensure_chat_session_exists(connection: &Connection, session_id: &str) -> Result<(), String> {
@@ -1335,6 +1595,23 @@ fn read_chat_message_from_offset(
         include_in_ai_history: row.get::<_, i64>(offset + 5)? != 0,
         created_at: row.get(offset + 6)?,
         metadata,
+        attachments: Vec::new(),
+    })
+}
+
+fn read_chat_attachment(row: &rusqlite::Row<'_>) -> rusqlite::Result<ChatMessageAttachment> {
+    Ok(ChatMessageAttachment {
+        id: row.get(0)?,
+        session_id: row.get(1)?,
+        message_id: row.get(2)?,
+        kind: row.get(3)?,
+        media_type: row.get(4)?,
+        display_name: row.get(5)?,
+        size_bytes: row.get(6)?,
+        width: row.get(7)?,
+        height: row.get(8)?,
+        storage_ref: row.get(9)?,
+        created_at: row.get(10)?,
     })
 }
 
@@ -1418,9 +1695,7 @@ fn sanitize_chat_message_role(role: &str) -> Result<String, String> {
 
 fn sanitize_chat_action_event_kind(event_kind: &str) -> Result<String, String> {
     match event_kind {
-        "pet-action-suggested" | "pet-emotion-suggested" => {
-            Ok(event_kind.to_string())
-        }
+        "pet-action-suggested" | "pet-emotion-suggested" => Ok(event_kind.to_string()),
         _ => Err("Invalid chat action event kind".to_string()),
     }
 }
@@ -1456,6 +1731,291 @@ fn sanitize_chat_message_metadata(
         Some(sanitized)
     } else {
         None
+    }
+}
+
+fn sanitize_chat_message_attachments(
+    attachments: &[ChatAppendMessageAttachmentInput],
+    session_id: &str,
+    message_id: &str,
+    fallback_created_at: &str,
+) -> Result<Vec<ChatMessageAttachment>, String> {
+    if attachments.len() > 4 {
+        return Err("Too many chat attachments".to_string());
+    }
+
+    attachments
+        .iter()
+        .enumerate()
+        .map(|(index, attachment)| {
+            sanitize_chat_message_attachment(
+                attachment,
+                session_id,
+                message_id,
+                fallback_created_at,
+                index,
+            )
+        })
+        .collect()
+}
+
+fn sanitize_chat_message_attachment(
+    attachment: &ChatAppendMessageAttachmentInput,
+    session_id: &str,
+    message_id: &str,
+    fallback_created_at: &str,
+    index: usize,
+) -> Result<ChatMessageAttachment, String> {
+    let id = sanitize_optional_string(attachment.id.as_deref())
+        .unwrap_or_else(|| format!("attachment-{message_id}-{}", index + 1));
+    let kind = sanitize_chat_attachment_kind(&attachment.kind)?;
+    let media_type = sanitize_chat_attachment_media_type(&attachment.media_type)?;
+    let display_name = sanitize_chat_attachment_display_name(&attachment.display_name);
+    let size_bytes = sanitize_chat_attachment_size(attachment.size_bytes)?;
+    let width = sanitize_optional_positive_i64(attachment.width);
+    let height = sanitize_optional_positive_i64(attachment.height);
+    let data_url = sanitize_chat_attachment_data_url(attachment.data_url.as_deref(), &media_type);
+    let storage_ref = sanitize_chat_attachment_storage_ref(
+        attachment.storage_ref.as_deref(),
+        data_url.as_deref(),
+        session_id,
+        &id,
+        &media_type,
+    )?;
+    let created_at = sanitize_optional_string(attachment.created_at.as_deref())
+        .unwrap_or_else(|| fallback_created_at.to_string());
+
+    Ok(ChatMessageAttachment {
+        id,
+        session_id: session_id.to_string(),
+        message_id: message_id.to_string(),
+        kind,
+        media_type,
+        display_name,
+        size_bytes,
+        width,
+        height,
+        storage_ref,
+        created_at,
+    })
+}
+
+fn sanitize_chat_attachment_kind(kind: &str) -> Result<String, String> {
+    match kind {
+        "image" => Ok(kind.to_string()),
+        _ => Err("Invalid chat attachment kind".to_string()),
+    }
+}
+
+fn sanitize_chat_attachment_media_type(media_type: &str) -> Result<String, String> {
+    match media_type {
+        "image/png" | "image/jpeg" | "image/webp" => Ok(media_type.to_string()),
+        _ => Err("Invalid chat attachment media type".to_string()),
+    }
+}
+
+fn sanitize_chat_attachment_display_name(display_name: &str) -> String {
+    let display_name =
+        sanitize_optional_string(Some(display_name)).unwrap_or_else(|| "未命名图片".to_string());
+    let without_path = display_name
+        .rsplit(['/', '\\'])
+        .next()
+        .unwrap_or("未命名图片")
+        .trim();
+
+    if without_path.is_empty() {
+        "未命名图片".to_string()
+    } else {
+        without_path.chars().take(120).collect()
+    }
+}
+
+fn sanitize_chat_attachment_size(size_bytes: i64) -> Result<i64, String> {
+    if size_bytes > 0 && size_bytes <= 5 * 1024 * 1024 {
+        Ok(size_bytes)
+    } else {
+        Err("Invalid chat attachment size".to_string())
+    }
+}
+
+fn sanitize_optional_positive_i64(value: Option<i64>) -> Option<i64> {
+    value.filter(|value| *value > 0)
+}
+
+fn sanitize_chat_attachment_data_url(data_url: Option<&str>, media_type: &str) -> Option<String> {
+    let data_url = sanitize_optional_string(data_url)?;
+    let prefix = format!("data:{media_type};base64,");
+
+    if data_url.starts_with(&prefix) {
+        Some(data_url)
+    } else {
+        None
+    }
+}
+
+fn decode_chat_attachment_data_url(data_url: &str, media_type: &str) -> Result<Vec<u8>, String> {
+    let data_url = sanitize_required_string(data_url, "Invalid chat attachment data URL")?;
+    let prefix = format!("data:{media_type};base64,");
+
+    if !data_url.starts_with(&prefix) {
+        return Err("Invalid chat attachment data URL".to_string());
+    }
+
+    let payload = &data_url[prefix.len()..];
+    if payload.is_empty() || payload.len() > CHAT_ATTACHMENT_MAX_BYTES * 2 {
+        return Err("Invalid chat attachment data URL".to_string());
+    }
+
+    let bytes = general_purpose::STANDARD
+        .decode(payload)
+        .map_err(|_| "Invalid chat attachment data URL".to_string())?;
+
+    if bytes.is_empty() || bytes.len() > CHAT_ATTACHMENT_MAX_BYTES {
+        return Err("Invalid chat attachment payload".to_string());
+    }
+
+    Ok(bytes)
+}
+
+fn sanitize_chat_attachment_storage_ref(
+    storage_ref: Option<&str>,
+    data_url: Option<&str>,
+    session_id: &str,
+    attachment_id: &str,
+    media_type: &str,
+) -> Result<String, String> {
+    let candidate = sanitize_optional_string(storage_ref);
+
+    if let Some(candidate) = candidate {
+        if candidate.starts_with('/')
+            || candidate.starts_with("~/")
+            || candidate.contains('\\')
+            || candidate.contains("://")
+            || candidate.starts_with("data:")
+        {
+            return create_chat_attachment_storage_ref(session_id, attachment_id, media_type);
+        }
+
+        if candidate.starts_with("chat/attachments/")
+            && candidate.chars().all(|character| {
+                character.is_ascii_alphanumeric() || matches!(character, '.' | '_' | '-' | '/')
+            })
+        {
+            return Ok(candidate);
+        }
+    }
+
+    if data_url.is_some() {
+        return create_chat_attachment_storage_ref(session_id, attachment_id, media_type);
+    }
+
+    Err("Invalid chat attachment storage ref".to_string())
+}
+
+fn create_chat_attachment_storage_ref(
+    session_id: &str,
+    attachment_id: &str,
+    media_type: &str,
+) -> Result<String, String> {
+    let extension = match media_type {
+        "image/png" => "png",
+        "image/jpeg" => "jpg",
+        "image/webp" => "webp",
+        _ => return Err("Invalid chat attachment media type".to_string()),
+    };
+    let safe_session_id = sanitize_storage_ref_segment(session_id)?;
+    let safe_attachment_id = sanitize_storage_ref_segment(attachment_id)?;
+
+    Ok(format!(
+        "chat/attachments/{safe_session_id}/{safe_attachment_id}.{extension}"
+    ))
+}
+
+fn sanitize_storage_ref_segment(value: &str) -> Result<String, String> {
+    let value = sanitize_required_string(value, "Invalid chat attachment storage ref")?;
+
+    if value
+        .chars()
+        .all(|character| character.is_ascii_alphanumeric() || matches!(character, '.' | '_' | '-'))
+    {
+        Ok(value)
+    } else {
+        Err("Invalid chat attachment storage ref".to_string())
+    }
+}
+
+fn is_safe_chat_attachment_storage_ref(storage_ref: &str) -> bool {
+    if storage_ref.is_empty() || storage_ref.len() > 512 || storage_ref.contains('\0') {
+        return false;
+    }
+
+    let candidate = Path::new(storage_ref);
+    if candidate.is_absolute() {
+        return false;
+    }
+
+    let mut components = candidate.components();
+    if !matches!(components.next(), Some(Component::Normal(value)) if value == "chat") {
+        return false;
+    }
+    if !matches!(components.next(), Some(Component::Normal(value)) if value == "attachments") {
+        return false;
+    }
+
+    let mut remaining_count = 0;
+    for component in components {
+        match component {
+            Component::Normal(_) => remaining_count += 1,
+            _ => return false,
+        }
+    }
+
+    remaining_count == 2
+        && matches!(
+            candidate
+                .extension()
+                .and_then(|extension| extension.to_str()),
+            Some("png" | "jpg" | "webp")
+        )
+}
+
+fn resolve_chat_attachment_write_path(root: &Path, storage_ref: &str) -> Result<PathBuf, String> {
+    if !is_safe_chat_attachment_storage_ref(storage_ref) {
+        return Err("Invalid chat attachment storage ref".to_string());
+    }
+
+    let path = root.join(strip_chat_storage_ref_prefix(storage_ref)?);
+    ensure_path_inside_root(root, &path)?;
+    Ok(path)
+}
+
+fn resolve_chat_attachment_read_path(root: &Path, storage_ref: &str) -> Result<PathBuf, String> {
+    let path = resolve_chat_attachment_write_path(root, storage_ref)?;
+
+    if !path.exists() {
+        return Err("Chat attachment file not found".to_string());
+    }
+
+    Ok(path)
+}
+
+fn strip_chat_storage_ref_prefix(storage_ref: &str) -> Result<&str, String> {
+    storage_ref
+        .strip_prefix("chat/")
+        .ok_or_else(|| "Invalid chat attachment storage ref".to_string())
+}
+
+fn ensure_path_inside_root(root: &Path, path: &Path) -> Result<(), String> {
+    let canonical_root = root.canonicalize().unwrap_or_else(|_| root.to_path_buf());
+    let parent = path
+        .parent()
+        .ok_or_else(|| "Invalid chat attachment parent".to_string())?;
+    let canonical_parent = parent.canonicalize().unwrap_or_else(|_| parent.to_path_buf());
+
+    if canonical_parent.starts_with(&canonical_root) {
+        Ok(())
+    } else {
+        Err("Invalid chat attachment path".to_string())
     }
 }
 
@@ -1812,6 +2372,7 @@ mod tests {
                 include_in_ai_history: None,
                 created_at: Some("2026-05-25T01:01:00.000Z".to_string()),
                 metadata: None,
+                attachments: None,
             },
         )
         .expect("user message should append");
@@ -1831,6 +2392,7 @@ mod tests {
                     api_format: Some("openai-chat-completions".to_string()),
                     error_code: Some("".to_string()),
                 }),
+                attachments: None,
             },
         )
         .expect("assistant message should append");
@@ -1904,6 +2466,73 @@ mod tests {
     }
 
     #[test]
+    fn chat_image_attachments_round_trip_without_base64_or_absolute_storage_ref() {
+        let root = create_test_root();
+        let database_path = root.join("chat.sqlite");
+        initialize_chat_database_at_path(&database_path).expect("chat database should initialize");
+        let mut connection = Connection::open(&database_path).expect("database should open");
+
+        create_chat_session(
+            &mut connection,
+            &ChatCreateSessionInput {
+                id: Some("session-1".to_string()),
+                title: Some("图片对话".to_string()),
+                suite_id: None,
+                created_at: Some("2026-05-25T01:00:00.000Z".to_string()),
+            },
+        )
+        .expect("session should be created");
+        let message = append_chat_message(
+            &mut connection,
+            &ChatAppendMessageInput {
+                id: Some("message-1".to_string()),
+                session_id: "session-1".to_string(),
+                parent_id: None,
+                role: "user".to_string(),
+                content: "看看这张图。".to_string(),
+                include_in_ai_history: Some(true),
+                created_at: Some("2026-05-25T01:01:00.000Z".to_string()),
+                metadata: None,
+                attachments: Some(vec![ChatAppendMessageAttachmentInput {
+                    id: Some("attachment-1".to_string()),
+                    kind: "image".to_string(),
+                    media_type: "image/png".to_string(),
+                    display_name: " /Users/qzq/Desktop/sketch.png ".to_string(),
+                    size_bytes: 2048,
+                    width: Some(640),
+                    height: Some(480),
+                    storage_ref: Some("/Users/qzq/Desktop/sketch.png".to_string()),
+                    data_url: Some("data:image/png;base64,PREVIEW".to_string()),
+                    created_at: Some("2026-05-25T01:01:00.000Z".to_string()),
+                }]),
+            },
+        )
+        .expect("message with attachment should append");
+        let session = get_chat_session(&connection, "session-1")
+            .expect("session read should succeed")
+            .expect("session should exist");
+        let stored_attachment_payload: String = connection
+            .query_row(
+                "SELECT group_concat(storage_ref, '|') FROM chat_attachments",
+                [],
+                |row| row.get(0),
+            )
+            .expect("attachment refs should read");
+
+        assert_eq!(message.attachments.len(), 1);
+        assert_eq!(message.attachments[0].display_name, "sketch.png");
+        assert_eq!(
+            message.attachments[0].storage_ref,
+            "chat/attachments/session-1/attachment-1.png"
+        );
+        assert_eq!(session.messages[0].attachments[0].width, Some(640));
+        assert!(!stored_attachment_payload.contains("/Users/qzq/Desktop"));
+        assert!(!stored_attachment_payload.contains("data:image"));
+
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
     fn generated_chat_ids_are_unique_and_do_not_scan_existing_rows() {
         let root = create_test_root();
         let database_path = root.join("chat.sqlite");
@@ -1946,6 +2575,7 @@ mod tests {
                 include_in_ai_history: Some(true),
                 created_at: Some("2026-05-25T01:02:00.000Z".to_string()),
                 metadata: None,
+                attachments: None,
             },
         )
         .expect("first generated message should append");
@@ -1960,6 +2590,7 @@ mod tests {
                 include_in_ai_history: Some(true),
                 created_at: Some("2026-05-25T01:03:00.000Z".to_string()),
                 metadata: None,
+                attachments: None,
             },
         )
         .expect("second generated message should append");
@@ -2023,6 +2654,7 @@ mod tests {
                 include_in_ai_history: Some(true),
                 created_at: Some("2026-05-25T01:03:00.000Z".to_string()),
                 metadata: None,
+                attachments: None,
             },
         )
         .expect("explicit message should create");
@@ -2037,6 +2669,7 @@ mod tests {
                 include_in_ai_history: Some(false),
                 created_at: Some("2026-05-25T01:04:00.000Z".to_string()),
                 metadata: None,
+                attachments: None,
             },
         )
         .expect("same-session explicit message should upsert");
@@ -2055,6 +2688,7 @@ mod tests {
                 include_in_ai_history: Some(true),
                 created_at: Some("2026-05-25T01:05:00.000Z".to_string()),
                 metadata: None,
+                attachments: None,
             },
         );
 
@@ -2101,6 +2735,7 @@ mod tests {
                 include_in_ai_history: Some(true),
                 created_at: Some("2026-05-25T01:02:00.000Z".to_string()),
                 metadata: None,
+                attachments: None,
             },
         )
         .expect("parent message should append");
@@ -2116,6 +2751,7 @@ mod tests {
                 include_in_ai_history: Some(true),
                 created_at: Some("2026-05-25T01:03:00.000Z".to_string()),
                 metadata: None,
+                attachments: None,
             },
         );
         let cross_session_parent_result = append_chat_message(
@@ -2129,6 +2765,7 @@ mod tests {
                 include_in_ai_history: Some(true),
                 created_at: Some("2026-05-25T01:04:00.000Z".to_string()),
                 metadata: None,
+                attachments: None,
             },
         );
 
@@ -2176,6 +2813,7 @@ mod tests {
                     api_format: Some("https://api.example.com/v1/chat".to_string()),
                     error_code: Some("{\"raw\":\"payload\"}".to_string()),
                 }),
+                attachments: None,
             },
         )
         .expect("message should append");
@@ -2241,6 +2879,7 @@ mod tests {
                     api_format: Some("openai-chat-completions".to_string()),
                     error_code: Some("missing-credential".to_string()),
                 }),
+                attachments: None,
             },
         )
         .expect("first failure should append");
@@ -2260,6 +2899,7 @@ mod tests {
                     api_format: Some("openai-chat-completions".to_string()),
                     error_code: None,
                 }),
+                attachments: None,
             },
         )
         .expect("normal assistant message should append");
@@ -2279,6 +2919,7 @@ mod tests {
                     api_format: Some("openai-chat-completions".to_string()),
                     error_code: Some("missing-credential".to_string()),
                 }),
+                attachments: None,
             },
         )
         .expect("second failure should append");
@@ -2298,6 +2939,7 @@ mod tests {
                     api_format: Some("anthropic-messages".to_string()),
                     error_code: Some("model-unavailable".to_string()),
                 }),
+                attachments: None,
             },
         )
         .expect("different failure should append");
@@ -2316,27 +2958,26 @@ mod tests {
         assert_eq!(diagnostics[0].error_code, "model-unavailable");
         assert_eq!(diagnostics[0].provider_id.as_deref(), Some("anthropic"));
         assert_eq!(diagnostics[0].model_id.as_deref(), Some("claude-4"));
-        assert_eq!(diagnostics[0].api_format.as_deref(), Some("anthropic-messages"));
-        assert_eq!(diagnostics[0].count, 1);
         assert_eq!(
-            diagnostics[0].latest_created_at,
-            "2026-05-25T01:04:00.000Z"
+            diagnostics[0].api_format.as_deref(),
+            Some("anthropic-messages")
         );
+        assert_eq!(diagnostics[0].count, 1);
+        assert_eq!(diagnostics[0].latest_created_at, "2026-05-25T01:04:00.000Z");
         assert_eq!(diagnostics[1].error_code, "missing-credential");
-        assert_eq!(diagnostics[1].provider_id.as_deref(), Some("openai-compatible"));
+        assert_eq!(
+            diagnostics[1].provider_id.as_deref(),
+            Some("openai-compatible")
+        );
         assert_eq!(diagnostics[1].model_id.as_deref(), Some("gpt-5.5"));
         assert_eq!(
             diagnostics[1].api_format.as_deref(),
             Some("openai-chat-completions")
         );
         assert_eq!(diagnostics[1].count, 2);
-        assert_eq!(
-            diagnostics[1].latest_created_at,
-            "2026-05-25T01:03:00.000Z"
-        );
+        assert_eq!(diagnostics[1].latest_created_at, "2026-05-25T01:03:00.000Z");
 
-        let serialized =
-            serde_json::to_string(&diagnostics).expect("diagnostics should serialize");
+        let serialized = serde_json::to_string(&diagnostics).expect("diagnostics should serialize");
         assert!(!serialized.contains("凭据缺失"));
         assert!(!serialized.contains("普通回复"));
 
@@ -2384,6 +3025,7 @@ mod tests {
                 include_in_ai_history: Some(true),
                 created_at: Some("2026-05-25T01:01:00.000Z".to_string()),
                 metadata: None,
+                attachments: None,
             },
         )
         .expect("database message should append");
@@ -2398,6 +3040,7 @@ mod tests {
                 include_in_ai_history: Some(true),
                 created_at: Some("2026-05-25T02:01:00.000Z".to_string()),
                 metadata: None,
+                attachments: None,
             },
         )
         .expect("asset message should append");
@@ -2474,6 +3117,7 @@ mod tests {
                 include_in_ai_history: Some(true),
                 created_at: Some("2026-05-25T01:01:00.000Z".to_string()),
                 metadata: None,
+                attachments: None,
             },
         )
         .expect("message should append");

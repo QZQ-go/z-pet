@@ -832,6 +832,124 @@ describe("AI Gateway text-only executor", () => {
     expect(JSON.stringify(events)).not.toContain("secret-wecode-key")
   })
 
+  test("passes provider-neutral image parts to capable vision routes", async () => {
+    const calls: Parameters<AiTextStreamRunner>[0][] = []
+    const runTextStream: AiTextStreamRunner = (request) => {
+      calls.push(request)
+      return textStream("我看到了这张图。")
+    }
+
+    const messages = [
+      {
+        role: "user" as const,
+        content: "看看这张图",
+        parts: [
+          { type: "text" as const, text: "看看这张图" },
+          {
+            type: "image" as const,
+            attachmentId: "attachment-1",
+            mediaType: "image/png" as const,
+            name: "sketch.png",
+            sizeBytes: 128,
+            width: 640,
+            height: 480,
+            dataUrl: "data:image/png;base64,c2tldGNo",
+          },
+        ],
+      },
+    ]
+
+    const events = await collectEvents(
+      streamAiTextChat(
+        {
+          conversationId: "conversation-1",
+          messageId: "message-1",
+          suiteId: "suite-1",
+          providerId: "openai-compatible",
+          modelId: "vision-model",
+          model: { supportsVision: true },
+          credential: { status: "available", source: "stored", key: "secret-wecode-key" },
+          messages,
+        },
+        runTextStream,
+      ),
+    )
+
+    expect(calls).toEqual([
+      expect.objectContaining({
+        providerId: "openai-compatible",
+        modelId: "vision-model",
+        messages,
+      }),
+    ])
+    expect(events).toContainEqual({
+      type: "chat-text-delta",
+      conversationId: "conversation-1",
+      messageId: "message-1",
+      delta: "我看到了这张图。",
+    })
+    expect(JSON.stringify(events)).not.toContain("c2tldGNo")
+  })
+
+  test("blocks image parts before provider calls when the route lacks vision", async () => {
+    const calls: Parameters<AiTextStreamRunner>[0][] = []
+    const runTextStream: AiTextStreamRunner = (request) => {
+      calls.push(request)
+      return textStream("unexpected")
+    }
+
+    const events = await collectEvents(
+      streamAiTextChat(
+        {
+          conversationId: "conversation-1",
+          messageId: "message-1",
+          suiteId: "suite-1",
+          providerId: "openai-compatible",
+          modelId: "text-model",
+          model: { supportsVision: false },
+          credential: { status: "available", source: "stored", key: "secret-wecode-key" },
+          messages: [
+            {
+              role: "user",
+              content: "看看这张图",
+              parts: [
+                { type: "text", text: "看看这张图" },
+                {
+                  type: "image",
+                  attachmentId: "attachment-1",
+                  mediaType: "image/png",
+                  name: "sketch.png",
+                  sizeBytes: 128,
+                  dataUrl: "data:image/png;base64,c2tldGNo",
+                },
+              ],
+            },
+          ],
+        },
+        runTextStream,
+      ),
+    )
+
+    expect(calls).toEqual([])
+    expect(events).toEqual([
+      {
+        type: "chat-started",
+        conversationId: "conversation-1",
+        messageId: "message-1",
+        suiteId: "suite-1",
+        providerId: "openai-compatible",
+        modelId: "text-model",
+      },
+      {
+        type: "chat-failed",
+        conversationId: "conversation-1",
+        error: "unsupported-capability",
+        recoverable: true,
+      },
+    ])
+    expect(JSON.stringify(events)).not.toContain("c2tldGNo")
+  })
+
   test("does not emit blank text deltas before failing an empty reply", async () => {
     const runTextStream: AiTextStreamRunner = () => textStream("", "   ")
 

@@ -2,23 +2,23 @@
 
 > 类型：development task plan
 > 创建日期：2026-06-01
-> 状态：active
+> 状态：done for current image-attachment scope（2026-06-02）
 > 关联调研：`docs/navigation/2026-06-01-ai-chat-attachments-research.md`
 > 关联长期文档：`docs/product/AI桌宠聊天产品说明.md`、`docs/architecture/ai/ai-gateway.done.md`、`docs/architecture/ai/ai-provider-integration.done.md`、`docs/architecture/ai/ai-chat-runtime-events.done.md`、`docs/design/chat-window-ui-design.md`
 
 ## 背景
 
-当前 AI 聊天输入框里已经有 `+` 附件按钮，但它只是 disabled 占位。用户对这个入口的自然预期是：可以给 LLM 发送图片、文件或其他多模态上下文。
+本路线启动时，AI 聊天输入框里的 `+` 附件按钮只是 disabled 占位。用户对这个入口的自然预期是：可以给 LLM 发送图片、文件或其他多模态上下文。
 
 2026-06-01 的调研结论是：成熟 AI 聊天产品不会把附件当作“解禁按钮 + 文件选择器”处理，而是按文件类型、模型能力、上下文注入策略和隐私边界分流。对 `z-pet` 来说，第一版更适合先做图片附件：它最贴近“桌宠看见用户给它的图”的陪伴体验，也能在 OpenAI / Anthropic / Gemini 的稳定多模态输入能力上闭环。
 
-当前代码事实：
+路线完成后的当前代码事实：
 
-- `src/chat/pet-chat-app.ts` 的 `data-chat-attach` 仍是 disabled。
-- `PetChatMessage`、`ConversationMessage` 和 `AiTextOnlyChatMessage` 都是纯文本结构。
-- `chat_messages.content TEXT` 只保存消息正文，没有附件表。
-- `src/ai/ai-gateway.ts` 与 `src-tauri/src/commands/ai.rs` 的 provider runner 都以 text-only messages 为输入。
-- provider catalog / model metadata 已有 `supportsVision` 字段苗头，但当前普通路线仍主要按 text streaming 设计。
+- `src/chat/pet-chat-app.ts` 的 `data-chat-attach` 已成为图片选择入口。
+- `PetChatMessage` / `ConversationMessage` 支持图片附件 metadata；Gateway 输入支持 provider-neutral text / image parts，同时保留 text-only adapter。
+- `chat_messages.content TEXT` 仍只保存文本正文 / 搜索预览；图片 metadata 存在 `chat_attachments`，文件保存在 app local data 的聊天附件目录。
+- `src/ai/ai-gateway.ts` 会按 native vision route 与 model `supportsVision` gate 图片输入；`src-tauri/src/commands/ai.rs` 会把 image parts 转成 OpenAI Responses、OpenAI chat-completions、Anthropic Messages 和 Gemini GenerateContent 的 provider payload。
+- OpenAI-compatible endpoint 默认保守关闭图片，只有连接 / 模型 metadata 明确 `supportsVision` 时才允许发送。
 
 因此，本路线目标不是一次性做通用文件系统，而是把图片附件从 UI、历史存储、provider-neutral Gateway contract 到 native provider transform 逐层打通，并为后续文档 / RAG 能力留下边界。
 
@@ -58,7 +58,7 @@
 
 ### 能力驱动 UI
 
-是否可发送图片必须由 route / model 的 vision capability 决定。OpenAI-compatible endpoint 尤其不能只因接口兼容就默认放开图片。
+是否可发送图片必须由 route transport 与 model 的 vision capability 共同决定。OpenAI-compatible endpoint 尤其不能只因接口兼容就默认放开图片；AI SDK fallback 在第一版仍是 text-only adapter，不能因为模型 metadata 标记 vision 就放行图片。
 
 ### 低敏持久化
 
@@ -152,7 +152,7 @@ chat/attachments/<session-id>/<attachment-id>.<ext>
 
 ## 波次 1：Composer 图片附件 Draft
 
-状态：planned。
+状态：done（2026-06-01）。
 
 目标：
 
@@ -178,12 +178,18 @@ chat/attachments/<session-id>/<attachment-id>.<ext>
 
 验收：
 
-- [ ] 可以选择 1-4 张 PNG / JPEG / WebP 并看到预览。
-- [ ] 可以移除单张附件，draft 与 UI 同步。
-- [ ] 超类型、超数量、超大小会给出可恢复提示。
-- [ ] 当前模型不支持 vision 时不能发送图片，但不会丢失输入草稿。
-- [ ] Enter / submit / click send 行为不破坏现有纯文本聊天。
-- [ ] 单测覆盖 draft 验证和发送按钮启用规则。
+- [x] 可以选择 1-4 张 PNG / JPEG / WebP 并看到预览。
+- [x] 可以移除单张附件，draft 与 UI 同步。
+- [x] 超类型、超数量、超大小会给出可恢复提示。
+- [x] 当前模型不支持 vision 时不能发送图片，但不会丢失输入草稿。
+- [x] Enter / submit / click send 行为不破坏现有纯文本聊天。
+- [x] 单测覆盖 draft 验证和发送按钮启用规则。
+
+完成说明：
+
+- 已新增聊天专用图片附件 draft helper；第一波仅维护 composer draft，不写入 SQLite，不写入桌宠素材 asset store，不进入 AI Gateway payload。
+- route / model vision gate 已接入模型 metadata 的 `supportsVision`，默认保守关闭；只有已拥有 image part provider transform 的 native route 才能放行图片，OpenAI-compatible 不因协议兼容自动放开图片。
+- 纯图片发送在第一波仍落为默认文本提示；真实图片随消息发送、历史渲染与 provider transform 留给波次 2-4。
 
 建议验证：
 
@@ -194,7 +200,7 @@ npm run build
 
 ## 波次 2：聊天附件持久化
 
-状态：planned。
+状态：done（2026-06-02）。
 
 目标：
 
@@ -222,12 +228,25 @@ npm run build
 
 验收：
 
-- [ ] 发送带图片的消息后，重开聊天窗口仍能看到附件。
-- [ ] `chat_messages.content` 仍只保存文本，不保存 base64 图片。
-- [ ] `chat_attachments.storage_ref` 是 app-local 相对引用，不是用户原始绝对路径。
-- [ ] 删除会话时附件 metadata 被清理，附件文件有清理策略。
-- [ ] localStorage v1 迁移不受新 schema 影响。
-- [ ] Memory store 和 SQLite store 通过同一组 conversation contract tests。
+- [x] 发送带图片的消息后，重开聊天窗口仍能看到附件。
+- [x] `chat_messages.content` 仍只保存文本，不保存 base64 图片。
+- [x] `chat_attachments.storage_ref` 是 app-local 相对引用，不是用户原始绝对路径。
+- [x] 删除会话时附件 metadata 被清理，附件文件有清理策略。
+- [x] localStorage v1 迁移不受新 schema 影响。
+- [x] Memory store 和 SQLite store 通过同一组 conversation contract tests。
+
+当前完成说明（2026-06-01）：
+
+- 已扩展 `ConversationMessage.attachments` 与 `AppendMessageInput.attachments`，Memory store、localStorage history adapter 与 Tauri SQLite adapter 共享同一组 contract tests。
+- SQLite schema 已升到 v3，新增 `chat_attachments` 表；Rust command 会在追加消息时同事务写入附件 metadata，并在读取 session / message 时返回附件列表。
+- 原生 SQLite 侧会 sanitize 附件类型、尺寸、显示名和 `storage_ref`；`chat_messages.content` 不保存 base64，`chat_attachments.storage_ref` 不保存用户原始绝对路径。
+- 聊天窗口发送图片后会把 draft 转成用户消息附件并在当前消息历史中渲染缩略图；纯文本 AI payload 仍保持现状。
+
+补充完成说明（2026-06-02）：
+
+- 已新增聊天专用 app-local 文件写入 / 读取 driver 与 Tauri command，把发送版图片从 draft data URL 落到 `chat/attachments/<session-id>/<attachment-id>.<ext>`；数据库追加消息时只接收相对 `storage_ref`，不再持久化 `dataUrl`。
+- `mountDefaultPetChatApp()` 在 Tauri 环境中自动接入聊天附件 storage，`hydrateConversationSession()` 路径会按 `storage_ref` 解析可显示图片 src，重开聊天窗口后仍能渲染附件。
+- 删除会话时会先清理 SQLite metadata，再尝试删除该会话的 app-local 附件目录；清理失败不阻断 UI。当前尚未实现独立“删除单条消息”表面，若后续新增该能力，需要同步补消息级附件文件清理。
 
 建议验证：
 
@@ -238,7 +257,7 @@ npm run build
 
 ## 波次 3：Provider-neutral Message Parts
 
-状态：planned。
+状态：done（2026-06-02）。
 
 目标：
 
@@ -266,10 +285,16 @@ npm run build
 
 验收：
 
-- [ ] 纯文本聊天仍走原路径，行为不变。
-- [ ] 带图片消息能进入 Gateway 的 provider-neutral parts。
-- [ ] route / model 不支持 vision 时，Gateway 返回脱敏 `unsupported-capability`，UI 显示可恢复提示。
-- [ ] 单测覆盖 text-only compatibility、image parts validation、vision capability gate。
+- [x] 纯文本聊天仍走原路径，行为不变。
+- [x] 带图片消息能进入 Gateway 的 provider-neutral parts。
+- [x] route / model 不支持 vision 时，Gateway 返回脱敏 `unsupported-capability`，UI 显示可恢复提示。
+- [x] 单测覆盖 text-only compatibility、image parts validation、vision capability gate。
+
+完成说明：
+
+- 已新增 `AiChatMessagePart` / `AiChatMessage` provider-neutral contract，并保留 `AiTextOnlyChatMessage` 与 text-only adapter 供 SDK fallback 和旧测试继续使用。
+- 聊天窗口会把当前可见链路中当前用户消息的图片附件转成 image parts；历史图片默认不重放进模型上下文，避免第一版扩大 token 与隐私边界。
+- Gateway 会在 route transport / model 不支持 vision 或 image part 不合法时，在 provider 调用前返回脱敏 `unsupported-capability`；事件本身不携带 base64、provider payload 或本机路径。
 
 建议验证：
 
@@ -280,7 +305,7 @@ npm run build
 
 ## 波次 4：Native Provider 图片输入
 
-状态：planned。
+状态：done（2026-06-02）。
 
 目标：
 
@@ -307,12 +332,19 @@ npm run build
 
 验收：
 
-- [ ] 支持 vision 的 OpenAI Responses route 能收到图片并返回文本。
-- [ ] 支持 vision 的 Anthropic route 能收到图片并返回文本。
-- [ ] 支持 vision 的 Gemini route 能收到图片并返回文本。
-- [ ] 不支持 vision 的 route 不会发出含图片 provider payload。
-- [ ] provider raw payload、base64 图片和本机路径不进入聊天诊断、action event 或普通错误消息。
-- [ ] Rust 单测覆盖各 provider payload transform。
+- [x] 支持 vision 的 OpenAI Responses route 能收到图片并返回文本。
+- [x] 支持 vision 的 Anthropic route 能收到图片并返回文本。
+- [x] 支持 vision 的 Gemini route 能收到图片并返回文本。
+- [x] 不支持 vision 的 route 不会发出含图片 provider payload。
+- [x] provider raw payload、base64 图片和本机路径不进入聊天诊断、action event 或普通错误消息。
+- [x] Rust 单测覆盖各 provider payload transform。
+
+完成说明：
+
+- Rust native command 已扩展反序列化 provider-neutral text / image parts，并在请求前二次校验图片 mime、data URL、附件 id、显示名和大小。
+- OpenAI Responses 输出 `input_text` / `input_image`；OpenAI chat-completions 在含图片时输出 content parts array；Anthropic Messages 输出 text / image content blocks；Gemini GenerateContent 输出 text / `inlineData` parts。
+- TypeScript Tauri runner 会把 provider-neutral parts 原样传给 `ai_complete_text_chat`，仍不通过 command args 传 API key。
+- AI SDK fallback 仍保持 text-only adapter，不声明 vision capability，避免图片 part 被降级为纯文本后静默丢失。
 
 建议验证：
 
@@ -324,7 +356,7 @@ npm run build
 
 ## 波次 5：端到端 UX 与回填
 
-状态：planned。
+状态：done（2026-06-02）。
 
 目标：
 
@@ -341,11 +373,11 @@ npm run build
 
 验收：
 
-- [ ] 图片附件在桌面和窄窗口下不遮挡输入框、发送按钮或 provider/model chip。
-- [ ] 模型不支持 vision、附件读取失败、provider 拒绝图片时都有清楚恢复路径。
-- [ ] 历史消息、重试、分支切换不丢附件 UI。
-- [ ] `npm test` 与 `npm run build` 通过。
-- [ ] 长期 product / architecture / design 文档已回填。
+- [x] 图片附件在桌面和窄窗口下不遮挡输入框、发送按钮或 provider/model chip。
+- [x] 模型不支持 vision、附件读取失败、provider 拒绝图片时都有清楚恢复路径。
+- [x] 历史消息、重试、分支切换不丢附件 UI。
+- [x] `npm test` 与 `npm run build` 通过。
+- [x] 长期 product / architecture / design 文档已回填。
 
 完成后回填：
 
@@ -354,7 +386,7 @@ npm run build
 - `docs/architecture/ai/ai-chat-runtime-events.done.md`：更新 text-only 当前事实与附件存储边界。
 - `docs/architecture/ai/ai-gateway.done.md`：更新 Gateway 输入 contract。
 - `docs/design/chat-window-ui-design.md`：把 `+` 从 disabled 占位更新为图片附件入口。
-- 本文档状态改为 done for current scope，或保留后续文档 / RAG 波次为新路线。
+- 本文档状态改为 done for current scope；后续文档 / RAG 附件路线另开 development 文档。
 
 ## 风险与后续问题
 
@@ -364,4 +396,3 @@ npm run build
 - **附件清理**：SQLite metadata 与 app data 文件清理要一致；失败时需要可诊断但不阻断用户。
 - **隐私边界**：聊天附件不随套组导出，不进入 provider 之外的日志、诊断或 action events。
 - **后续文档附件**：文档附件应另开“文本抽取 / RAG / 引用”路线，而不是追加到图片 MVP 里膨胀。
-

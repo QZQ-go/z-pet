@@ -1,5 +1,5 @@
 import { type AiCredentialRef, type AiCredentialStore, createPersistentAiCredentialStore } from '../ai/ai-credential-store';
-import type { AiTextStreamRunner } from '../ai/ai-gateway';
+import type { AiChatMessage, AiTextStreamRunner } from '../ai/ai-gateway';
 import { type AiGatewayService, createAiGatewayService } from '../ai/ai-gateway-service';
 import type { AiApiFormat } from '../ai/ai-model-routing';
 import type { AiTextStreamProviderId } from '../ai/ai-provider-registry';
@@ -77,10 +77,18 @@ export function createPetChatAiResponder(input: CreatePetChatAiResponderInput): 
       credentialRef: input.credentialRef,
       baseURL: input.baseURL,
       messages: [
-        { role: 'system' as const, content: systemPrompt },
+        createSystemAiChatMessage(systemPrompt),
         ...responderInput.messages,
       ],
     });
+  };
+}
+
+function createSystemAiChatMessage(systemPrompt: string): AiChatMessage {
+  return {
+    role: 'system',
+    content: systemPrompt,
+    parts: [{ type: 'text', text: systemPrompt }],
   };
 }
 

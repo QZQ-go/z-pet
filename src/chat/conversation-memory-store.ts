@@ -2,11 +2,14 @@ import type {
 	ActiveSessionInput,
 	AiFailureDiagnosticSummary,
 	AppendActionEventInput,
+	AppendMessageAttachmentInput,
 	AppendMessageInput,
 	ConversationActionEvent,
 	ConversationActionEventKind,
 	ConversationActionEventStatus,
+	ConversationImageAttachmentMediaType,
 	ConversationMessage,
+	ConversationMessageAttachment,
 	ConversationMessageMetadata,
 	ConversationSession,
 	ConversationStore,
@@ -72,6 +75,72 @@ function normalizeMetadata(metadata: ConversationMessageMetadata | undefined): C
 	return Object.keys(normalized).length > 0 ? normalized : undefined;
 }
 
+function normalizeImageAttachmentMediaType(value: string): ConversationImageAttachmentMediaType | undefined {
+	if (value === 'image/png' || value === 'image/jpeg' || value === 'image/webp') {
+		return value;
+	}
+
+	return undefined;
+}
+
+function normalizePositiveInteger(value: number | undefined): number | undefined {
+	if (value === undefined || !Number.isFinite(value)) {
+		return undefined;
+	}
+
+	const normalized = Math.trunc(value);
+	return normalized > 0 ? normalized : undefined;
+}
+
+function normalizeAttachment(
+	attachment: AppendMessageAttachmentInput,
+	sessionId: string,
+	messageId: string,
+	createdAt: string,
+	fallbackId: string,
+): ConversationMessageAttachment | undefined {
+	const id = readString(attachment.id) || fallbackId;
+	const mediaType = normalizeImageAttachmentMediaType(attachment.mediaType);
+	const displayName = readString(attachment.displayName) || '未命名图片';
+	const sizeBytes = normalizePositiveInteger(attachment.sizeBytes);
+	const storageRef = readString(attachment.storageRef) || readString(attachment.dataUrl);
+
+	if (!id || attachment.kind !== 'image' || !mediaType || !sizeBytes || !storageRef) {
+		return undefined;
+	}
+
+	const normalizedAttachment: ConversationMessageAttachment = {
+		id,
+		sessionId,
+		messageId,
+		kind: 'image',
+		mediaType,
+		displayName,
+		sizeBytes,
+		storageRef,
+		createdAt: normalizeDateString(attachment.createdAt, createdAt),
+	};
+	const width = normalizePositiveInteger(attachment.width);
+	const height = normalizePositiveInteger(attachment.height);
+	const dataUrl = readString(attachment.dataUrl);
+
+	if (width) {
+		normalizedAttachment.width = width;
+	}
+	if (height) {
+		normalizedAttachment.height = height;
+	}
+	if (dataUrl) {
+		normalizedAttachment.dataUrl = dataUrl;
+	}
+
+	return normalizedAttachment;
+}
+
+function cloneAttachment(attachment: ConversationMessageAttachment): ConversationMessageAttachment {
+	return { ...attachment };
+}
+
 function cloneMessage(message: ConversationMessage): ConversationMessage {
 	const clonedMessage: ConversationMessage = {
 		id: message.id,
@@ -87,6 +156,9 @@ function cloneMessage(message: ConversationMessage): ConversationMessage {
 	}
 	if (message.metadata) {
 		clonedMessage.metadata = { ...message.metadata };
+	}
+	if (message.attachments && message.attachments.length > 0) {
+		clonedMessage.attachments = message.attachments.map(cloneAttachment);
 	}
 
 	return clonedMessage;
@@ -271,7 +343,7 @@ function sanitizeSeedSession(session: ConversationSession): ConversationSession 
 			const messageId = readString(message.id);
 			const content = readString(message.content);
 
-			if (!messageId || !content) {
+			if (!messageId || (!content && !message.attachments?.length)) {
 				return undefined;
 			}
 
@@ -291,6 +363,24 @@ function sanitizeSeedSession(session: ConversationSession): ConversationSession 
 			}
 			if (metadata) {
 				normalizedMessage.metadata = metadata;
+			}
+
+			const attachments = (message.attachments ?? [])
+				.map((attachment, index) => normalizeAttachment({
+					id: attachment.id,
+					kind: attachment.kind,
+					mediaType: attachment.mediaType,
+					displayName: attachment.displayName,
+					sizeBytes: attachment.sizeBytes,
+					width: attachment.width,
+					height: attachment.height,
+					storageRef: attachment.storageRef,
+					dataUrl: attachment.dataUrl,
+					createdAt: attachment.createdAt,
+				}, id, messageId, normalizedMessage.createdAt, `attachment-${index + 1}`))
+				.filter((attachment): attachment is ConversationMessageAttachment => Boolean(attachment));
+			if (attachments.length > 0) {
+				normalizedMessage.attachments = attachments;
 			}
 
 			return normalizedMessage;
@@ -430,6 +520,12 @@ export function createMemoryConversationStore(seed: ConversationMemoryStoreSeed 
 			}
 			if (metadata) {
 				message.metadata = metadata;
+			}
+			const attachments = (input.attachments ?? [])
+				.map((attachment, index) => normalizeAttachment(attachment, session.id, message.id, createdAt, `attachment-${message.id}-${index + 1}`))
+				.filter((attachment): attachment is ConversationMessageAttachment => Boolean(attachment));
+			if (attachments.length > 0) {
+				message.attachments = attachments;
 			}
 
 			session.messages.push(message);

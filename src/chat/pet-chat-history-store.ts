@@ -11,6 +11,21 @@ export type PetChatHistoryMessageMetadata = {
   errorCode?: string;
 };
 
+export type PetChatHistoryMessageAttachment = {
+  id: string;
+  sessionId: string;
+  messageId: string;
+  kind: 'image';
+  mediaType: 'image/png' | 'image/jpeg' | 'image/webp';
+  displayName: string;
+  sizeBytes: number;
+  width?: number;
+  height?: number;
+  storageRef: string;
+  dataUrl?: string;
+  createdAt: string;
+};
+
 export type PetChatHistoryMessage = {
   id: string;
   role: PetChatHistoryMessageRole;
@@ -19,6 +34,7 @@ export type PetChatHistoryMessage = {
   parentId?: string;
   includeInAiHistory: boolean;
   metadata?: PetChatHistoryMessageMetadata;
+  attachments?: PetChatHistoryMessageAttachment[];
 };
 
 export type PetChatHistorySession = {
@@ -114,13 +130,59 @@ function sanitizeMetadata(value: unknown): PetChatHistoryMessageMetadata | undef
   return Object.keys(metadata).length > 0 ? metadata : undefined;
 }
 
-function sanitizeMessage(value: unknown, fallbackCreatedAt: string): PetChatHistoryMessage | undefined {
+function sanitizeImageAttachment(value: unknown, sessionId: string, messageId: string, fallbackCreatedAt: string): PetChatHistoryMessageAttachment | undefined {
+  const candidate = readRecord(value);
+  const id = readStringFromUnknown(candidate.id);
+  const mediaType = readString(candidate.mediaType);
+  const displayName = readString(candidate.displayName) || '未命名图片';
+  const sizeBytes = typeof candidate.sizeBytes === 'number' && Number.isFinite(candidate.sizeBytes)
+    ? Math.trunc(candidate.sizeBytes)
+    : 0;
+  const storageRef = readString(candidate.storageRef) || readString(candidate.dataUrl);
+
+  if (!id || candidate.kind !== 'image' || !['image/png', 'image/jpeg', 'image/webp'].includes(mediaType) || sizeBytes <= 0 || !storageRef) {
+    return undefined;
+  }
+
+  const attachment: PetChatHistoryMessageAttachment = {
+    id,
+    sessionId,
+    messageId,
+    kind: 'image',
+    mediaType: mediaType as 'image/png' | 'image/jpeg' | 'image/webp',
+    displayName,
+    sizeBytes,
+    storageRef,
+    createdAt: normalizeDateString(candidate.createdAt, fallbackCreatedAt),
+  };
+  const width = typeof candidate.width === 'number' && Number.isFinite(candidate.width) ? Math.trunc(candidate.width) : 0;
+  const height = typeof candidate.height === 'number' && Number.isFinite(candidate.height) ? Math.trunc(candidate.height) : 0;
+  const dataUrl = readString(candidate.dataUrl);
+
+  if (width > 0) {
+    attachment.width = width;
+  }
+  if (height > 0) {
+    attachment.height = height;
+  }
+  if (dataUrl) {
+    attachment.dataUrl = dataUrl;
+  }
+
+  return attachment;
+}
+
+function sanitizeMessage(value: unknown, sessionId: string, fallbackCreatedAt: string): PetChatHistoryMessage | undefined {
   const candidate = readRecord(value);
   const id = readStringFromUnknown(candidate.id);
   const legacyText = readString(candidate.text);
   const content = readString(candidate.content) || legacyText;
+  const rawAttachments = Array.isArray(candidate.attachments) ? candidate.attachments : [];
+  const attachments = rawAttachments
+    .map((attachment) => sanitizeImageAttachment(attachment, sessionId, id, fallbackCreatedAt))
+    .filter((attachment): attachment is PetChatHistoryMessageAttachment => Boolean(attachment));
 
-  if (!id || !content) {
+  if (!id || (!content && attachments.length === 0)) {
     return undefined;
   }
 
@@ -139,6 +201,9 @@ function sanitizeMessage(value: unknown, fallbackCreatedAt: string): PetChatHist
   }
   if (metadata) {
     message.metadata = metadata;
+  }
+  if (attachments.length > 0) {
+    message.attachments = attachments;
   }
 
   return message;
@@ -171,7 +236,7 @@ function sanitizeSession(value: unknown): PetChatHistorySession | undefined {
   const updatedAt = normalizeDateString(candidate.updatedAt, new Date(0).toISOString());
   const createdAt = normalizeDateString(candidate.createdAt, updatedAt);
   const messages = limitMessages(rawMessages
-    .map((message) => sanitizeMessage(message, updatedAt))
+    .map((message) => sanitizeMessage(message, id, updatedAt))
     .filter((message): message is PetChatHistoryMessage => Boolean(message)));
   const session: PetChatHistorySession = {
     id,
@@ -197,6 +262,7 @@ function cloneSnapshot(snapshot: PetChatHistorySnapshot): PetChatHistorySnapshot
       messages: session.messages.map((message) => ({
         ...message,
         metadata: message.metadata ? { ...message.metadata } : undefined,
+        attachments: message.attachments?.map((attachment) => ({ ...attachment })),
       })),
     })),
   };
@@ -258,7 +324,13 @@ function createPetChatHistoryStoreApi(
         sessions,
       });
 
-      return { ...sanitizedSession, messages: sanitizedSession.messages.map((message) => ({ ...message })) };
+      return {
+        ...sanitizedSession,
+        messages: sanitizedSession.messages.map((message) => ({
+          ...message,
+          attachments: message.attachments?.map((attachment) => ({ ...attachment })),
+        })),
+      };
     },
     deleteSession(sessionId) {
       const snapshot = readSnapshot();
