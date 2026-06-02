@@ -74,7 +74,8 @@ main window control surface
   -> openPetChatWindow()
   -> create/focus pet-chat
   -> request main pet visual handoff
-  -> hide main window after pet-chat stage is ready
+  -> wait for companion-stage-ready from pet-chat
+  -> hide main window only after embedded stage is ready
 ```
 
 聊天中：
@@ -99,6 +100,30 @@ pet-chat close / destroyed / recovery event
 如果聊天内舞台尚未 ready，主窗口不应提前隐藏。这样可以避免打开聊天失败时桌宠凭空消失。
 
 ## 关键设计点
+
+### Handoff 状态机与 ready 协议
+
+聊天舞台交接需要有一个明确的 shell 级状态机，避免每个窗口各自理解“ready”和“恢复”：
+
+```text
+desktop
+  -> handoffPending
+  -> chatStageActive
+  -> recovering
+  -> desktop
+```
+
+第一版推荐语义：
+
+- `desktop`：主桌宠窗口可见，AI feedback 默认由主窗口 runtime bridge 承载；
+- `handoffPending`：`pet-chat` 已创建或已聚焦，但主桌宠窗口仍保持可见；
+- `chatStageActive`：`pet-chat` 已发出 `companion-stage-ready`，主桌宠窗口可以隐藏，AI feedback target 切到聊天内舞台；
+- `recovering`：`pet-chat` close / destroyed / error / ready timeout 触发恢复，shell controller 尝试恢复主桌宠窗口；
+- 回到 `desktop` 后，主窗口恢复可见，feedback target 回到主窗口 runtime bridge。
+
+`companion-stage-ready` 不能只表示聊天 DOM 已挂载，而应表示右侧 embedded stage 已经拿到当前桌宠快照、渲染出可见主体，并且 runtime adapter 可以接收至少 idle / thinking feedback。对应失败路径应有 `companion-stage-failed` 或 timeout，失败时不得隐藏 `main`。
+
+恢复责任应由 main / shell 侧 handoff controller 持有，而不是只依赖 `pet-chat` 在关闭时主动通知。`pet-chat` 可以发出 ready / failed / closing 事件，但 main / shell controller 仍需要监听窗口 close / destroyed / error 和 ready timeout，作为恢复主桌宠的最终兜底。
 
 ### 单一可见性
 
@@ -143,6 +168,17 @@ pet-chat close / destroyed / recovery event
 - 素材设置面板；
 - 控制台入口。
 
+实现上不应直接把 `renderPetStage` 生成的完整桌面 DOM 原样塞进聊天窗口。当前完整 stage 包含 context menu、settings panel、resize overlay 和桌面 drag region 等桌面专属元素。更推荐先抽出更小的 subject renderer，例如 `renderEmbeddedPetStage` / `renderPetSubjectStage`，复用 motion layer、pet card、image face 和 runtime renderer contract，但不输出桌面控制面。
+
+### 状态快照来源
+
+聊天内 stage 的第一版状态来源应保持简单、可追踪：
+
+- 打开聊天时，从 main / default bootstrap context 取得当前激活桌宠的 appearance、installed asset registry、preferences snapshot、action groups、trigger bindings 和 selected applied actions；
+- 这些快照作为 embedded stage 初始化输入，不在 `pet-chat` 中另起一套持久化事实来源；
+- 第一版不要求聊天打开期间实时响应套组切换。如果后续需要支持打开聊天时切换套组，必须新增显式 snapshot update 事件，而不是让聊天窗口直接读取或保存新的套组事实；
+- Wave 2 的“当前套组切换后可消费”验收默认指切换套组后重新打开或重新初始化聊天 stage，而不是同一聊天窗口内的热切换。
+
 ### 窗口恢复
 
 主桌宠恢复需要处理三类情况：
@@ -178,7 +214,7 @@ pet-chat close / destroyed / recovery event
 目标：
 
 - 为打开聊天和关闭聊天建立受控 handoff controller；
-- 打开聊天时等待 `pet-chat` ready，再隐藏 `main`；
+- 打开聊天时进入 `handoffPending`，等待 `companion-stage-ready` 后才允许隐藏 `main`；
 - 关闭聊天时恢复 `main`；
 - 打开失败、ready 超时或 close listener 失败时，主窗口保持或恢复可见。
 
@@ -188,12 +224,14 @@ pet-chat close / destroyed / recovery event
 - 新增 shell / chat handoff helper，例如 `src/shell/pet-chat-handoff.ts`；
 - 必要时补充 capability 权限，例如 hide / isVisible / listen close 相关权限；
 - 给主桌宠 window controller 增加明确的 `hideWindow` / `showWindow` 封装，避免业务层直接散落 Tauri API。
+- 在 Wave 1 中先落地 handoff 状态机、ready / failed / timeout 协议和恢复兜底；如果 Wave 2 的真实 embedded stage 尚未存在，不应把“隐藏 main”作为生产路径默认打开，只能使用测试 stub 验证时序。
 
 验收：
 
 - 重复点击“聊天”只聚焦同一个 `pet-chat`，不会重复隐藏/恢复；
 - 聊天创建失败时，主桌宠仍可见；
 - 正常关闭聊天后，主桌宠恢复到原桌面位置；
+- ready timeout 或 stage failed 时，主桌宠保持可见，handoff 状态回到 `desktop`；
 - 相关 shell helper 有单元测试覆盖。
 
 建议测试：
@@ -208,29 +246,29 @@ npm run build
 目标：
 
 - 从主桌宠 app 装配中抽出可复用的 embedded pet stage；
-- 在 `pet-chat` 右侧渲染当前桌宠；
+- 在 `pet-chat` 中建立右侧 companion stage host，并渲染当前桌宠；
 - 不引入右键菜单、拖拽、resize、hit-test 等桌面专属能力；
 - 保持 motion layer 和素材解析与主 runtime 一致。
 
 建议改动：
 
 - 新增 `src/chat/pet-chat-companion-stage.ts` 或 `src/pet-app/embedded-stage.ts`；
-- 复用 `renderPetStage` / `createPetRuntimeRenderer` / runtime projection；
+- 抽出并复用 subject 级 renderer、`renderPetMotionLayerStack` / `createPetRuntimeRenderer` / runtime projection；
 - 为 embedded stage 提供 no-op 或受限 window controller；
 - 从 default bootstrap context 读取当前 appearance、installed asset registry 和 preferences snapshot；
-- 增加聊天舞台 CSS，右侧区域固定最小宽度并在窄窗口下可折叠或下移为受控 fallback。
+- 增加聊天舞台 host 的最小 CSS，右侧区域固定最小宽度并在窄窗口下可折叠或下移为受控 fallback。完整视觉收口仍放在 Wave 4。
 
 验收：
 
 - 聊天窗口右侧能显示当前桌宠全身图；
-- 当前套组切换后的素材和动作配置能被聊天内舞台消费；
+- 当前套组切换后，重新打开或重新初始化聊天 stage 时，素材和动作配置能被聊天内舞台消费；
 - 基础 idle 动画和 motion presets 不漂移；
 - 最小窗口宽度下聊天正文、composer 和桌宠舞台不重叠。
 
 建议测试：
 
 ```bash
-npx vitest run src/chat/pet-chat-app.test.ts src/runtime/pet-runtime-renderer.test.ts src/styles.test.ts
+npx vitest run src/chat/pet-chat-app.test.ts src/pet-app/runtime-projection.test.ts src/runtime/pet-runtime-renderer.test.ts src/styles.test.ts
 npm run build
 ```
 
@@ -245,8 +283,10 @@ npm run build
 建议改动：
 
 - 为 `pet-chat-action-transport` 或上层 bridge 增加 active target 概念；
-- `mountChatView` 在 embedded stage ready 后直接把 `onPresenceFeedback` / `onPetActionSuggested` 接到聊天内 runtime adapter；
-- 主窗口 bridge 在 handoff active 时忽略或不监听聊天 feedback；
+- `mountChatView` 在 embedded stage ready 后优先把 `onPresenceFeedback` / `onPetActionSuggested` 直接接到聊天内 runtime adapter；
+- 如果 embedded stage 尚未 active，才允许沿用 transport 发往 `main` 的 fallback；
+- 主窗口 bridge 在 `chatStageActive` 时忽略或不监听聊天 feedback，并记录低敏 ignored trace；
+- 在现有 `pet-chat-action-events` 测试中补充 transport target / ack timeout / duplicate / target mismatch 覆盖；如果覆盖继续增长，再拆出独立 `pet-chat-action-transport.test.ts`；
 - trace 中记录 `targetWindow: "pet-chat"` 或等价低敏字段，方便诊断。
 
 验收：
@@ -260,7 +300,7 @@ npm run build
 建议测试：
 
 ```bash
-npx vitest run src/chat/pet-chat-action-runtime-adapter.test.ts src/pet-app/chat-action-bridge.test.ts src/chat/pet-chat-app.test.ts
+npx vitest run src/chat/pet-chat-action-runtime-adapter.test.ts src/chat/pet-chat-action-events.test.ts src/pet-app/chat-action-bridge.test.ts src/chat/pet-chat-app.test.ts
 npm run build
 ```
 
