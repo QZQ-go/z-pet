@@ -7,7 +7,7 @@
 
 ## 背景
 
-`docs/development/ai-chat-observability-and-diagnostics.md` 已经让 AI 聊天动作链路从“靠截图和 DevTools 猜”前进到“可复制 trace”。但该路线刻意只覆盖 AI chat action / presence，不承担项目级日志系统。
+`docs/development/done/ai-chat-observability-and-diagnostics.md` 已经让 AI 聊天动作链路从“靠截图和 DevTools 猜”前进到“可复制 trace”。但该路线刻意只覆盖 AI chat action / presence，不承担项目级日志系统。
 
 本文开工前存在这些开发排障短板：
 

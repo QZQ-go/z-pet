@@ -2,6 +2,21 @@ mod commands;
 mod platform;
 
 use commands::{ai, app_data_assets, chat_database, diagnostics, gallery_import, suite_package, window};
+use tauri::{Manager, Url};
+
+fn should_run_chat_transport_smoke() -> bool {
+    std::env::var("Z_PET_CHAT_TRANSPORT_SMOKE").as_deref() == Ok("1")
+}
+
+fn chat_transport_smoke_url() -> Url {
+    if cfg!(dev) {
+        Url::parse("http://localhost:1420/?view=chat-transport-smoke")
+            .expect("chat transport smoke dev URL must be valid")
+    } else {
+        Url::parse("tauri://localhost/index.html?view=chat-transport-smoke")
+            .expect("chat transport smoke app URL must be valid")
+    }
+}
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -10,6 +25,20 @@ pub fn run() {
         .plugin(tauri_plugin_store::Builder::default().build())
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
+            if should_run_chat_transport_smoke() {
+                if let Some(main_window) = app.get_webview_window("main") {
+                    main_window.navigate(chat_transport_smoke_url())?;
+                    let _ = main_window.set_always_on_top(false);
+                    let _ = main_window.set_decorations(true);
+                    let _ = main_window.set_size(tauri::Size::Logical(tauri::LogicalSize {
+                        width: 780.0,
+                        height: 560.0,
+                    }));
+                    let _ = main_window.center();
+                    let _ = main_window.show();
+                    let _ = main_window.set_focus();
+                }
+            }
             if let Err(error) = window::restore_main_window_position(app) {
                 diagnostics::append_native_diagnostic_event(
                     "startup-window-restore",

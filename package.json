@@ -11,6 +11,8 @@
     "tauri:build": "tauri build",
     "tauri:build:macos": "npm run tauri:build -- --bundles app,dmg",
     "tauri:build:windows": "npm run tauri:build -- --bundles nsis",
+    "smoke:chat-transport:dev": "node ops/check-chat-transport-smoke.mjs --mode dev",
+    "smoke:chat-transport:prod": "node ops/check-chat-transport-smoke.mjs --mode prod",
     "docs:check": "node ops/check-docs-health.mjs",
     "ops:build-ganyu-suite": "node ops/build-character-suite.mjs --character ganyu",
     "ops:build-firefly-suite": "node ops/build-character-suite.mjs --character firefly",

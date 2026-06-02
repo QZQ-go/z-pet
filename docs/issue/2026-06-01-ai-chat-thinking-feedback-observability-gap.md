@@ -1,6 +1,6 @@
 # AI Chat Thinking Feedback Observability Gap Issue
 
-> 状态：active（2026-06-01：Issue A/C/D 与诊断复制入口已阶段落地；真实多窗口 e2e/smoke 与 thinking UX acceptance 仍待收口）
+> 状态：active（2026-06-02：Issue A/B/C/D 与真实 dev/prod 多窗口 smoke 已收口；thinking UX acceptance 仍待收口）
 > 日期：2026-06-01
 > 关联架构：`docs/architecture/ai/ai-chat-runtime-events.done.md`、`docs/architecture/ai/ai-pet-action-intents.done.md`、`docs/architecture/runtime/pet-runtime.done.md`、`docs/architecture/runtime/pet-orchestrator-design.done.md`、`docs/architecture/state/preferences-state.done.md`
 > 触发场景：聊天窗口已经展示“正在想怎么回答…”，但主桌宠窗口没有切到 `feedback-thinking` 思考反馈动作
@@ -150,12 +150,18 @@
 
 - [x] 用户报告“聊天正在想，但桌宠没动”时，可以不打开 DevTools，直接导出最近一次 trace。
 - [x] trace 能明确定位失败发生在 chat lifecycle、transport、bridge、adapter、runtime command、mode change 或 asset render。
-- [ ] 至少有一个端到端测试覆盖 chat window -> main window -> runtime command 的真实 transport 行为。
+- [x] 至少有一个端到端测试覆盖 chat window -> main window -> runtime command 的真实 transport 行为。
 - [x] active suite 的 trigger binding 和 action group availability 可以在诊断里直接看到。
 - [ ] thinking 姿态的用户可见行为有明确验收标准，不再只看代码映射。
 
 ## 2026-06-01 阶段回填
 
-`docs/development/ai-chat-observability-and-diagnostics.md` 已完成 Wave 1-4 与 Wave 6：本机 trace store、跨窗口 emit/listen/adapter/runtime trace、runtime command result、render snapshot、诊断复制入口和 `chat-failed` 低敏失败 metadata 均已落地。Wave 5 的 transport envelope / ack / dedupe 也已完成代码层 hardening，但真实 Tauri dev / production 多窗口 smoke 或 e2e 仍是本 issue 的主要剩余缺口。
+`docs/development/done/ai-chat-observability-and-diagnostics.md` 已完成 Wave 1-4 与 Wave 6：本机 trace store、跨窗口 emit/listen/adapter/runtime trace、runtime command result、render snapshot、诊断复制入口和 `chat-failed` 低敏失败 metadata 均已落地。Wave 5 的 transport envelope / ack / dedupe 也已完成代码层 hardening，但真实 Tauri dev / production 多窗口 smoke 或 e2e 仍是本 issue 的主要剩余缺口。
 
 当前下一步应优先验证真实窗口链路，而不是继续扩展日志字段：在 dev 与 production app 中复现 thinking presence，复制聊天动作诊断，并确认同一 `traceId` 覆盖 `event-emit`、`event-listen`、`adapter-dispatch`、`runtime-command` 与 `render-snapshot`。
+
+## 2026-06-02 阶段回填
+
+`docs/development/done/ai-chat-observability-and-diagnostics.md` 已完成 Wave 5 收口并移入 Done。新增 `src/bootstrap/chat-transport-smoke-view.ts`、`ops/check-chat-transport-smoke.mjs` 与 `smoke:chat-transport:*` 命令，已分别验证 dev 与 production `.app` 的真实多窗口链路。
+
+验证结果：同一 `traceId` `chat:smoke-conversation:smoke-message` 覆盖 `event-emit`、`event-listen`、`adapter-dispatch`、`runtime-command`、`render-snapshot`，并确认 runtime / render 最终落到 `feedback-thinking`、`thinking-tilt`。本 issue 现在剩余的是 Issue E：thinking 姿态的最短可见时长、优先级和视觉差异验收。

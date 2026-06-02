@@ -2,7 +2,7 @@
 
 > 类型：development task plan
 > 创建日期：2026-06-01
-> 状态：active
+> 状态：done（2026-06-02）
 > 关联 issue：`docs/issue/2026-06-01-ai-chat-thinking-feedback-observability-gap.md`、`docs/issue/2026-05-16-ai-chat-diagnostic-history-gap.md`
 > 关联长期文档：`docs/architecture/ai/ai-chat-runtime-events.done.md`、`docs/architecture/ai/ai-pet-action-intents.done.md`、`docs/architecture/runtime/pet-runtime.done.md`、`docs/architecture/runtime/pet-orchestrator-design.done.md`、`docs/architecture/state/preferences-state.done.md`
 
@@ -336,7 +336,7 @@ npm run build
 
 ## 波次 5：多窗口 transport hardening 与端到端验证
 
-状态：partial（2026-06-01；transport envelope / ack / dedupe / trace 已收口，真实 Tauri 多窗口 e2e/smoke test 待补；dev/prod label / capability 差异已按代码事实记录）。
+状态：done（2026-06-02；transport envelope / ack / dedupe / trace 与真实 Tauri dev / production app 多窗口 smoke 均已收口）。
 
 目标：
 
@@ -360,7 +360,7 @@ npm run build
 
 验收：
 
-- [ ] 至少一个端到端验证证明 chat window 发出的 thinking presence 能被 main window 收到并触发 runtime command。
+- [x] 至少一个端到端验证证明 chat window 发出的 thinking presence 能被 main window 收到并触发 runtime command。
 - [x] transport ack 超时、重复事件、listener 未挂载都有可诊断结果。
 - [x] dev server 与 production build 的窗口 label / capability 行为一致或有明确差异记录。
 
@@ -372,22 +372,21 @@ npm run build
 - malformed / legacy payload 仍会传给 runtime adapter 拒绝，避免 transport hardening 打断既有诊断路径。
 - 当前仍使用 Tauri broadcast `emit` 加 envelope target 校验；是否切到 `emitTo("main", ...)` 需要配合 capability 与实机 smoke test 单独验证。
 - 代码事实显示 dev 与 production build 共用 `src-tauri/tauri.conf.json`、`src-tauri/capabilities/default.json` 与同一套窗口 label 假设；差异主要是前端来源（dev: `http://localhost:1420`，production: `../dist`）。当前仍依赖 Tauri 默认主窗口 label `main`，并由 capability 同时允许 `main` / `pet-chat` 使用 event emit / listen，因此需要实机 smoke 证明两个形态下 ack 行为一致。
+- 新增 `src/bootstrap/chat-transport-smoke-view.ts` 和 `Z_PET_CHAT_TRANSPORT_SMOKE=1` 启动钩子：smoke main window 挂载真实桌宠 runtime，随后创建真实 `pet-chat` WebView 发出 `presence-started/thinking`，并用同一个 `traceId` 验证 `event-emit -> event-listen -> adapter-dispatch -> runtime-command -> render-snapshot`。
+- 新增 `ops/check-chat-transport-smoke.mjs` 与 npm scripts，按 dev / production bundle id 隔离读取 WebKit localStorage trace，避免旧 trace 或不同形态互相污染。
+- 2026-06-02 已验证 dev 与 production `.app`：trace 均覆盖 `chat:smoke-conversation:smoke-message` 的 5 个必需步骤，`runtime-command` 与 `render-snapshot` 均落到 `feedback-thinking` / `thinking-tilt`。
 
 建议验证：
 
 ```bash
 npx vitest run src/chat/pet-chat-action-events.test.ts src/pet-app/chat-action-bridge.test.ts
 npm run build
+npm run tauri:build -- --bundles app
+npm run smoke:chat-transport:dev
+npm run smoke:chat-transport:prod
 ```
 
-手动 smoke 建议：
-
-```bash
-npm run tauri dev
-npm run tauri:build
-```
-
-分别在 dev 与 production app 中打开聊天窗口，发送一条会触发 thinking presence 的消息，然后在 AI 设置页复制“聊天动作诊断”。诊断中至少应看到同一轮 `traceId` 的 `chat event-emit ok`、`main event-listen ok`、`adapter-dispatch ok`、`runtime-command ok` 和 `render-snapshot ok`。如果后续引入自动化 Tauri e2e/smoke test，应把对应命令补入本文。
+smoke 命令会启动真实 Tauri 多窗口链路并在成功或超时后关闭进程。production smoke 依赖已存在的 `.app` 产物，因此应先运行 `npm run tauri:build -- --bundles app`。
 
 ## 波次 6：AI chat failure diagnostic 对齐
 
@@ -442,4 +441,4 @@ npm run tauri:build
 
 ## 当前收尾状态
 
-Wave 1-4 与 Wave 6 已完成；Wave 5 的 transport hardening 已完成代码层收口，但仍缺真实 Tauri 多窗口 smoke / e2e 证明。下一步不建议继续扩展 observability 面，而应优先完成 dev / production 两种形态的实机 smoke，并在稳定后把本文从 Active 移入 Done。
+Wave 1-6 已完成并完成长期文档 / issue 回填。本文已从 Active 移入 `docs/development/done/`；后续如果要扩展更完整的 Tauri e2e 框架，应另开独立 development 路线，而不是继续扩大本路线范围。
