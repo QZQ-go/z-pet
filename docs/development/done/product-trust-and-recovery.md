@@ -2,7 +2,7 @@
 
 > 类型：development task plan
 > 创建日期：2026-05-24
-> 状态：active
+> 状态：done（2026-06-02；Wave 0-6 已完成并完成长期产品 / 架构 / issue 文档回填）
 > 关联 issue：`docs/issue/2026-05-16-ai-chat-diagnostic-history-gap.md`、`docs/issue/2026-04-28-suite-scoped-gallery-storage-boundary.md`
 > 关联长期文档：`docs/product/桌宠套组产品说明.md`、`docs/product/桌宠素材编辑流程.md`、`docs/architecture/ai/ai-gateway.done.md`、`docs/architecture/state/pet-suite-profile-boundary.done.md`、`docs/architecture/state/pet-suite-gallery-space.done.md`
 
@@ -76,7 +76,7 @@ AI provider、聊天窗口、动作 tool-call、桌宠套组、套组图库、�
 
 验收：
 
-- 本文档进入 `docs/development/README.md` 的 Active 列表。
+- 本文档进入 `docs/development/README.md` 的 Active 列表。（已完成；收尾后移入 Done）
 - 后续实现前可直接从本文档拆出波次任务，不需要重新判断产品方向。
 
 完成后回填：
@@ -415,10 +415,6 @@ npm run build
 - 可恢复体验不等于每步都确认；优先做失败不破坏、操作可重试、危险操作可预览。
 - 文档完成不代表 architecture 已变化；每个波次落地后再按事实回填长期文档。
 
-## 推荐优先级
+## 收尾状态
 
-短期优先顺序：
-
-1. 波次 3：最近失败诊断入口。
-2. 波次 5：suite / gallery 操作保守恢复路径的剩余引用解释与清理边界。
-3. 收尾：路线文档状态与完成验证。
+本文档的波次 0-6 已完成。AI 失败诊断、最近失败入口、suite / gallery 保守恢复路径、locked 引用解释、历史清理边界和动作编辑恢复体验均已落地并通过验证；后续新增历史重复数据治理或维护入口时，应按独立 development / issue 任务重启。
