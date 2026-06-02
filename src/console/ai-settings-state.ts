@@ -1,6 +1,7 @@
 import type { AiConnectionDiagnostic } from "../ai/ai-connection-diagnostic";
 import type { AiModelDiscoveryResult } from "../ai/ai-model-discovery";
 import type { AiConnectionModel, AiSettingsSnapshot } from "../ai/ai-settings-store";
+import type { AiFailureDiagnosticSummary } from "../chat/conversation-store";
 
 export type ConsoleAiSettingsFormMode = "closed" | "create" | "edit" | "add-model";
 export type ConsoleAiSettingsFormStage = "provider-selection" | "connection-form";
@@ -18,6 +19,7 @@ export interface ConsoleAiSettingsStateSnapshot {
 	aiSettingsEditingConfigurationId: string | null;
 	aiSettingsFormHasDraftApiKey: boolean;
 	aiConnectionDiagnostic: AiConnectionDiagnostic | null;
+	aiFailureDiagnostics: readonly AiFailureDiagnosticSummary[] | null;
 	aiModelDiscoveryResult: AiModelDiscoveryResult | null;
 	isTestingAiConnection: boolean;
 	isDiscoveringAiModels: boolean;
@@ -35,6 +37,9 @@ export interface ConsoleAiSettingsStateController {
 	setAiSettingsFormHasDraftApiKey(aiSettingsFormHasDraftApiKey: boolean): void;
 	setAiConnectionDiagnostic(
 	aiConnectionDiagnostic: AiConnectionDiagnostic | null,
+	): void;
+	setAiFailureDiagnostics(
+		aiFailureDiagnostics: readonly AiFailureDiagnosticSummary[] | null,
 	): void;
 	setAiModelDiscoveryResult(aiModelDiscoveryResult: AiModelDiscoveryResult | null): void;
 	setIsTestingAiConnection(isTestingAiConnection: boolean): void;
@@ -102,6 +107,7 @@ export function createConsoleAiSettingsState(
 	let aiSettingsEditingConfigurationId: string | null = null;
 	let aiSettingsFormHasDraftApiKey = false;
 	let aiConnectionDiagnostic: AiConnectionDiagnostic | null = null;
+	let aiFailureDiagnostics: readonly AiFailureDiagnosticSummary[] | null = null;
 	let aiModelDiscoveryResult: AiModelDiscoveryResult | null = null;
 	let isTestingAiConnection = false;
 	let isDiscoveringAiModels = false;
@@ -116,6 +122,7 @@ export function createConsoleAiSettingsState(
 				aiSettingsEditingConfigurationId,
 				aiSettingsFormHasDraftApiKey,
 				aiConnectionDiagnostic,
+				aiFailureDiagnostics,
 				aiModelDiscoveryResult,
 				isTestingAiConnection,
 				isDiscoveringAiModels,
@@ -143,6 +150,9 @@ export function createConsoleAiSettingsState(
 		},
 		setAiConnectionDiagnostic(nextAiConnectionDiagnostic) {
 			aiConnectionDiagnostic = nextAiConnectionDiagnostic;
+		},
+		setAiFailureDiagnostics(nextAiFailureDiagnostics) {
+			aiFailureDiagnostics = nextAiFailureDiagnostics;
 		},
 		setAiModelDiscoveryResult(nextAiModelDiscoveryResult) {
 			aiModelDiscoveryResult = nextAiModelDiscoveryResult;

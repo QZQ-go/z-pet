@@ -6,6 +6,7 @@ import type {
 	AiSettingsConfiguration,
 	AiSettingsSnapshot,
 } from "../ai/ai-settings-store";
+import type { AiFailureDiagnosticSummary } from "../chat/conversation-store";
 import type {
 	ConsoleAiSettingsFormDraft,
 	ConsoleAiSettingsFormMode,
@@ -99,6 +100,7 @@ export interface RenderConsoleMarkupOptions {
 	aiCredentialStore: AiCredentialStore;
 	aiConnectionDiagnostic: AiConnectionDiagnostic | null;
 	aiChatActionDiagnostic: ConsoleAiChatActionDiagnostic;
+	aiFailureDiagnostics: readonly AiFailureDiagnosticSummary[] | null;
 	localDiagnosticSummary: ConsoleLocalDiagnosticSummary;
 	aiModelDiscoveryResult: AiModelDiscoveryResult | null;
 	isTestingAiConnection: boolean;
@@ -131,6 +133,7 @@ export function renderConsoleMarkup({
 	aiCredentialStore,
 	aiConnectionDiagnostic,
 	aiChatActionDiagnostic,
+	aiFailureDiagnostics,
 	localDiagnosticSummary,
 	aiModelDiscoveryResult,
 	isTestingAiConnection,
@@ -261,6 +264,7 @@ export function renderConsoleMarkup({
 								aiCredentialStore,
 								aiConnectionDiagnostic,
 								aiChatActionDiagnostic,
+								aiFailureDiagnostics,
 								aiModelDiscoveryResult,
 								isTestingAiConnection,
 								isDiscoveringAiModels,

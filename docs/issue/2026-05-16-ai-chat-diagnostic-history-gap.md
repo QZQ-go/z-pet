@@ -1,6 +1,6 @@
 # AI Chat Diagnostic History Gap Issue
 
-> 状态：partial（2026-06-02：Phase 1/2 已完成；独立查看入口后续增强）
+> 状态：done（2026-06-02：Phase 1/2/3 已完成）
 > 日期：2026-05-16
 > 关联架构：`docs/architecture/ai/ai-gateway.done.md`、`docs/architecture/ai/ai-provider-configuration.done.md`、`docs/architecture/ai/ai-chat-runtime-events.done.md`、`docs/architecture/ai/ai-credential-boundary.done.md`
 > 触发场景：ICU / OpenAI-compatible 配置在聊天窗口失败时，历史记录只显示“当前 AI 连接设置没有通过验证”，无法从本机聊天历史判断真实失败原因
@@ -139,11 +139,11 @@ native text chat runner 在失败时会返回 provider-neutral diagnostic summar
 
 ### Phase 3：提供本机诊断查看入口
 
-状态：partial。
+状态：done（2026-06-02）。
 
-控制台 AI 设置页可以在最近一次失败后展示“最近聊天失败诊断”，内容来自脱敏 metadata 或独立诊断 store。
+控制台 AI 设置页会展示“最近聊天失败诊断”，内容来自本机聊天失败 metadata 聚合。入口支持复制脱敏 JSON；暂无失败时显示空态，旧历史或 metadata 不完整时显示“缺少详细诊断”的兼容提示。
 
-当前诊断导出 JSON 已预留 `chatFailures` 分组并复用 redaction；控制台实时查询 SQLite 失败摘要仍留作后续 UI wiring。
+诊断导出 JSON 的 `chatFailures` 分组继续复用同一批低敏字段。
 
 这个入口只面向排障，不应把原始 provider body 暴露到普通聊天 UI。
 
@@ -155,6 +155,7 @@ native text chat runner 在失败时会返回 provider-neutral diagnostic summar
 - [x] 现有聊天历史迁移保持兼容；旧消息没有 metadata 时仍能正常渲染。
 - [x] 测试覆盖 `chat-failed` 写入 metadata，且失败消息不进入后续 AI history。
 - [x] native provider route 的 endpointKind、credentialSource 和 redacted baseURL origin 已由 provider-neutral diagnostic summary 支持。
+- [x] 控制台 AI 设置页能展示并复制最近失败诊断；复制内容不包含 key、Authorization、完整 URL query 或 provider 原始 body。
 
 ## 排查提示
 

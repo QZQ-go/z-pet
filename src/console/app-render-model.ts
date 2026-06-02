@@ -66,6 +66,7 @@ export function createConsoleRenderModel({
 		aiChatActionDiagnostic: createConsoleAiChatActionDiagnostic({
 			preferences,
 		}),
+		aiFailureDiagnostics: aiState.aiFailureDiagnostics,
 		localDiagnosticSummary: createConsoleLocalDiagnosticSummary(),
 		aiModelDiscoveryResult: aiState.aiModelDiscoveryResult,
 		isTestingAiConnection: aiState.isTestingAiConnection,
