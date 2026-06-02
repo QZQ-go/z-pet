@@ -7,6 +7,8 @@ import {
 } from './pet-chat-history-store';
 import type { ConversationTauriSqliteDriver } from './conversation-tauri-sqlite-store';
 
+const DEFAULT_CONVERSATION_SESSION_TITLE = '未命名会话';
+
 export type LocalStorageV1MigrationResult =
 	| { status: 'skipped'; reason: 'already-imported' | 'empty' }
 	| { status: 'imported'; sessionsImported: number; messagesImported: number; importedAt: string }
@@ -26,6 +28,14 @@ function metadataToConversation(message: PetChatHistorySnapshot['sessions'][numb
 	const entries = Object.entries(metadata).filter(([, value]) => typeof value === 'string' && value.trim());
 
 	return entries.length > 0 ? Object.fromEntries(entries) as ConversationMessageMetadata : undefined;
+}
+
+function inferLegacySessionTitleSource(title: string): 'default' | 'user-renamed' {
+	const normalizedTitle = title.trim();
+
+	return !normalizedTitle || normalizedTitle === DEFAULT_CONVERSATION_SESSION_TITLE
+		? 'default'
+		: 'user-renamed';
 }
 
 export async function migrateLocalStorageV1ChatHistoryToSqlite(input: {
@@ -54,6 +64,7 @@ export async function migrateLocalStorageV1ChatHistoryToSqlite(input: {
 			await input.store.createSession({
 				id: session.id,
 				title: session.title,
+				titleSource: inferLegacySessionTitleSource(session.title),
 				createdAt: session.createdAt,
 			});
 
@@ -87,9 +98,10 @@ export async function migrateLocalStorageV1ChatHistoryToSqlite(input: {
 				messageId: currentMessageId,
 				updatedAt: session.updatedAt,
 			});
-			await input.store.renameSession({
+			await input.store.updateSessionTitle({
 				sessionId: session.id,
 				title: session.title,
+				titleSource: inferLegacySessionTitleSource(session.title),
 				updatedAt: session.updatedAt,
 			});
 		}

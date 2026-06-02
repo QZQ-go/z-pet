@@ -11,12 +11,12 @@ use tauri::Manager;
 const CHAT_DATABASE_DIRECTORY: &str = "chat";
 const CHAT_DATABASE_FILE: &str = "chat.sqlite";
 const CHAT_ATTACHMENT_DIRECTORY: &str = "attachments";
-const CHAT_DATABASE_SCHEMA_VERSION: i64 = 3;
+const CHAT_DATABASE_SCHEMA_VERSION: i64 = 4;
 const CHAT_DATABASE_SCHEMA_VERSION_KEY: &str = "schema_version";
 const CHAT_DATABASE_LOCAL_STORAGE_V1_IMPORTED_AT_KEY: &str = "chat_history_v1_imported_at";
 const CHAT_ATTACHMENT_MAX_BYTES: usize = 5 * 1024 * 1024;
 
-const CHAT_DATABASE_MIGRATIONS: [&str; 3] = [
+const CHAT_DATABASE_MIGRATIONS: [&str; 4] = [
     r#"
 CREATE TABLE IF NOT EXISTS chat_meta (
   key TEXT PRIMARY KEY,
@@ -102,6 +102,16 @@ CREATE TABLE IF NOT EXISTS chat_attachments (
 CREATE INDEX IF NOT EXISTS idx_chat_attachments_message_id
   ON chat_attachments(message_id);
 "#,
+    r#"
+ALTER TABLE chat_sessions ADD COLUMN title_source TEXT NOT NULL DEFAULT 'default';
+ALTER TABLE chat_sessions ADD COLUMN title_generated_at TEXT;
+ALTER TABLE chat_sessions ADD COLUMN title_generation_model_id TEXT;
+ALTER TABLE chat_sessions ADD COLUMN title_generation_error_code TEXT;
+
+UPDATE chat_sessions
+SET title_source = 'user-renamed'
+WHERE trim(title) != '' AND trim(title) != '未命名会话';
+"#,
 ];
 
 #[derive(Serialize)]
@@ -130,6 +140,10 @@ pub(crate) struct ChatGetSessionInput {
 pub(crate) struct ChatCreateSessionInput {
     id: Option<String>,
     title: Option<String>,
+    title_source: Option<String>,
+    title_generated_at: Option<String>,
+    title_generation_model_id: Option<String>,
+    title_generation_error_code: Option<String>,
     suite_id: Option<String>,
     created_at: Option<String>,
 }
@@ -140,6 +154,27 @@ pub(crate) struct ChatRenameSessionInput {
     session_id: String,
     title: String,
     updated_at: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ChatUpdateSessionTitleInput {
+    session_id: String,
+    title: String,
+    title_source: String,
+    updated_at: Option<String>,
+    title_generated_at: Option<String>,
+    title_generation_model_id: Option<String>,
+    title_generation_error_code: Option<String>,
+    expected_title_sources: Option<Vec<String>>,
+    expected_updated_at: Option<String>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ChatUpdateSessionTitleResult {
+    applied: bool,
+    session: Option<ChatSession>,
 }
 
 #[derive(Deserialize)]
@@ -296,6 +331,10 @@ pub(crate) struct ChatMessage {
 pub(crate) struct ChatSession {
     id: String,
     title: String,
+    title_source: String,
+    title_generated_at: Option<String>,
+    title_generation_model_id: Option<String>,
+    title_generation_error_code: Option<String>,
     suite_id: Option<String>,
     created_at: String,
     updated_at: String,
@@ -309,6 +348,10 @@ pub(crate) struct ChatSession {
 pub(crate) struct ChatSessionSummary {
     id: String,
     title: String,
+    title_source: String,
+    title_generated_at: Option<String>,
+    title_generation_model_id: Option<String>,
+    title_generation_error_code: Option<String>,
     suite_id: Option<String>,
     created_at: String,
     updated_at: String,
@@ -400,6 +443,15 @@ pub(crate) fn chat_rename_session(
 ) -> Result<(), String> {
     let connection = open_chat_database_connection(&app_handle)?;
     rename_chat_session(&connection, &input)
+}
+
+#[tauri::command]
+pub(crate) fn chat_update_session_title(
+    app_handle: tauri::AppHandle,
+    input: ChatUpdateSessionTitleInput,
+) -> Result<ChatUpdateSessionTitleResult, String> {
+    let connection = open_chat_database_connection(&app_handle)?;
+    update_chat_session_title(&connection, &input)
 }
 
 #[tauri::command]
@@ -637,6 +689,10 @@ fn list_chat_sessions(
             "SELECT
                s.id,
                s.title,
+               s.title_source,
+               s.title_generated_at,
+               s.title_generation_model_id,
+               s.title_generation_error_code,
                s.suite_id,
                s.created_at,
                s.updated_at,
@@ -675,7 +731,18 @@ fn get_chat_session(
     let session_id = sanitize_required_string(session_id, "Invalid chat session id")?;
     let session = connection
         .query_row(
-            "SELECT id, title, suite_id, created_at, updated_at, current_message_id, archived_at
+            "SELECT
+               id,
+               title,
+               title_source,
+               title_generated_at,
+               title_generation_model_id,
+               title_generation_error_code,
+               suite_id,
+               created_at,
+               updated_at,
+               current_message_id,
+               archived_at
              FROM chat_sessions
              WHERE id = ?1",
             [session_id],
@@ -683,11 +750,15 @@ fn get_chat_session(
                 Ok(ChatSession {
                     id: row.get(0)?,
                     title: row.get(1)?,
-                    suite_id: row.get(2)?,
-                    created_at: row.get(3)?,
-                    updated_at: row.get(4)?,
-                    current_message_id: row.get(5)?,
-                    archived_at: row.get(6)?,
+                    title_source: row.get(2)?,
+                    title_generated_at: row.get(3)?,
+                    title_generation_model_id: row.get(4)?,
+                    title_generation_error_code: row.get(5)?,
+                    suite_id: row.get(6)?,
+                    created_at: row.get(7)?,
+                    updated_at: row.get(8)?,
+                    current_message_id: row.get(9)?,
+                    archived_at: row.get(10)?,
                     messages: Vec::new(),
                 })
             },
@@ -721,6 +792,11 @@ fn create_chat_session(
         sanitize_optional_string(input.created_at.as_deref()).unwrap_or_else(current_timestamp);
     let title = sanitize_optional_string(input.title.as_deref())
         .unwrap_or_else(|| "未命名会话".to_string());
+    let title_source = infer_chat_session_title_source(&title, input.title_source.as_deref());
+    let title_generated_at = sanitize_optional_string(input.title_generated_at.as_deref());
+    let title_generation_model_id = sanitize_optional_string(input.title_generation_model_id.as_deref());
+    let title_generation_error_code =
+        sanitize_optional_string(input.title_generation_error_code.as_deref());
     let suite_id = sanitize_optional_string(input.suite_id.as_deref());
     let transaction = connection
         .transaction()
@@ -729,21 +805,78 @@ fn create_chat_session(
     if explicit_id {
         transaction
             .execute(
-                "INSERT INTO chat_sessions (id, title, suite_id, created_at, updated_at)
-                 VALUES (?1, ?2, ?3, ?4, ?4)
+                "INSERT INTO chat_sessions (
+                   id,
+                   title,
+                   title_source,
+                   title_generated_at,
+                   title_generation_model_id,
+                   title_generation_error_code,
+                   suite_id,
+                   created_at,
+                   updated_at
+                 )
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?8)
                  ON CONFLICT(id) DO UPDATE SET
-                   title = excluded.title,
+                   title = CASE
+                     WHEN chat_sessions.title_source = 'user-renamed' THEN chat_sessions.title
+                     ELSE excluded.title
+                   END,
+                   title_source = CASE
+                     WHEN chat_sessions.title_source = 'user-renamed' THEN chat_sessions.title_source
+                     ELSE excluded.title_source
+                   END,
+                   title_generated_at = CASE
+                     WHEN chat_sessions.title_source = 'user-renamed' THEN chat_sessions.title_generated_at
+                     ELSE excluded.title_generated_at
+                   END,
+                   title_generation_model_id = CASE
+                     WHEN chat_sessions.title_source = 'user-renamed' THEN chat_sessions.title_generation_model_id
+                     ELSE excluded.title_generation_model_id
+                   END,
+                   title_generation_error_code = CASE
+                     WHEN chat_sessions.title_source = 'user-renamed' THEN chat_sessions.title_generation_error_code
+                     ELSE excluded.title_generation_error_code
+                   END,
                    suite_id = excluded.suite_id,
                    updated_at = excluded.updated_at",
-                params![id, title, suite_id, created_at],
+                params![
+                    id,
+                    title,
+                    title_source,
+                    title_generated_at,
+                    title_generation_model_id,
+                    title_generation_error_code,
+                    suite_id,
+                    created_at
+                ],
             )
             .map_err(|error| error.to_string())?;
     } else {
         transaction
             .execute(
-                "INSERT INTO chat_sessions (id, title, suite_id, created_at, updated_at)
-                 VALUES (?1, ?2, ?3, ?4, ?4)",
-                params![id, title, suite_id, created_at],
+                "INSERT INTO chat_sessions (
+                   id,
+                   title,
+                   title_source,
+                   title_generated_at,
+                   title_generation_model_id,
+                   title_generation_error_code,
+                   suite_id,
+                   created_at,
+                   updated_at
+                 )
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?8)",
+                params![
+                    id,
+                    title,
+                    title_source,
+                    title_generated_at,
+                    title_generation_model_id,
+                    title_generation_error_code,
+                    suite_id,
+                    created_at
+                ],
             )
             .map_err(|error| error.to_string())?;
     }
@@ -773,12 +906,97 @@ fn rename_chat_session(
     connection
         .execute(
             "UPDATE chat_sessions
-             SET title = ?2, updated_at = ?3
+             SET title = ?2,
+                 title_source = 'user-renamed',
+                 title_generated_at = NULL,
+                 title_generation_model_id = NULL,
+                 title_generation_error_code = NULL,
+                 updated_at = ?3
              WHERE id = ?1",
             params![session_id, title, updated_at],
         )
         .map(|_| ())
         .map_err(|error| error.to_string())
+}
+
+fn update_chat_session_title(
+    connection: &Connection,
+    input: &ChatUpdateSessionTitleInput,
+) -> Result<ChatUpdateSessionTitleResult, String> {
+    let session_id = sanitize_required_string(&input.session_id, "Invalid chat session id")?;
+    let title =
+        sanitize_optional_string(Some(&input.title)).unwrap_or_else(|| "未命名会话".to_string());
+    let title_source = sanitize_chat_session_title_source(Some(&input.title_source))
+        .ok_or_else(|| "Invalid chat session title source".to_string())?;
+    let updated_at =
+        sanitize_optional_string(input.updated_at.as_deref()).unwrap_or_else(current_timestamp);
+    let title_generated_at = sanitize_optional_string(input.title_generated_at.as_deref());
+    let title_generation_model_id = sanitize_optional_string(input.title_generation_model_id.as_deref());
+    let title_generation_error_code =
+        sanitize_optional_string(input.title_generation_error_code.as_deref());
+    let expected_title_sources = input
+        .expected_title_sources
+        .as_ref()
+        .map(|sources| {
+            sources
+                .iter()
+                .filter_map(|source| sanitize_chat_session_title_source(Some(source)))
+                .collect::<Vec<_>>()
+        })
+        .unwrap_or_default();
+    let expected_updated_at = sanitize_optional_string(input.expected_updated_at.as_deref());
+    let existing_session = get_chat_session(connection, &session_id)?;
+    let Some(existing_session) = existing_session else {
+        return Ok(ChatUpdateSessionTitleResult {
+            applied: false,
+            session: None,
+        });
+    };
+
+    if !expected_title_sources.is_empty()
+        && !expected_title_sources.contains(&existing_session.title_source)
+    {
+        return Ok(ChatUpdateSessionTitleResult {
+            applied: false,
+            session: Some(existing_session),
+        });
+    }
+    if expected_updated_at
+        .as_deref()
+        .is_some_and(|expected_updated_at| expected_updated_at != existing_session.updated_at)
+    {
+        return Ok(ChatUpdateSessionTitleResult {
+            applied: false,
+            session: Some(existing_session),
+        });
+    }
+
+    connection
+        .execute(
+            "UPDATE chat_sessions
+             SET title = ?2,
+                 title_source = ?3,
+                 title_generated_at = ?4,
+                 title_generation_model_id = ?5,
+                 title_generation_error_code = ?6,
+                 updated_at = ?7
+             WHERE id = ?1",
+            params![
+                session_id,
+                title,
+                title_source,
+                title_generated_at,
+                title_generation_model_id,
+                title_generation_error_code,
+                updated_at
+            ],
+        )
+        .map_err(|error| error.to_string())?;
+
+    Ok(ChatUpdateSessionTitleResult {
+        applied: true,
+        session: get_chat_session(connection, &input.session_id)?,
+    })
 }
 
 fn delete_chat_session(connection: &mut Connection, session_id: &str) -> Result<(), String> {
@@ -1561,13 +1779,17 @@ fn read_chat_session_summary(row: &rusqlite::Row<'_>) -> rusqlite::Result<ChatSe
     Ok(ChatSessionSummary {
         id: row.get(0)?,
         title: row.get(1)?,
-        suite_id: row.get(2)?,
-        created_at: row.get(3)?,
-        updated_at: row.get(4)?,
-        current_message_id: row.get(5)?,
-        archived_at: row.get(6)?,
-        message_count: row.get(7)?,
-        preview: row.get(8)?,
+        title_source: row.get(2)?,
+        title_generated_at: row.get(3)?,
+        title_generation_model_id: row.get(4)?,
+        title_generation_error_code: row.get(5)?,
+        suite_id: row.get(6)?,
+        created_at: row.get(7)?,
+        updated_at: row.get(8)?,
+        current_message_id: row.get(9)?,
+        archived_at: row.get(10)?,
+        message_count: row.get(11)?,
+        preview: row.get(12)?,
     })
 }
 
@@ -1691,6 +1913,26 @@ fn sanitize_chat_message_role(role: &str) -> Result<String, String> {
         "user" | "assistant" | "system" => Ok(role.to_string()),
         _ => Err("Invalid chat message role".to_string()),
     }
+}
+
+fn sanitize_chat_session_title_source(value: Option<&str>) -> Option<String> {
+    match sanitize_optional_string(value).as_deref() {
+        Some("default") => Some("default".to_string()),
+        Some("first-user-message") => Some("first-user-message".to_string()),
+        Some("ai-generated") => Some("ai-generated".to_string()),
+        Some("user-renamed") => Some("user-renamed".to_string()),
+        _ => None,
+    }
+}
+
+fn infer_chat_session_title_source(title: &str, title_source: Option<&str>) -> String {
+    sanitize_chat_session_title_source(title_source).unwrap_or_else(|| {
+        if title.trim().is_empty() || title.trim() == "未命名会话" {
+            "default".to_string()
+        } else {
+            "user-renamed".to_string()
+        }
+    })
 }
 
 fn sanitize_chat_action_event_kind(event_kind: &str) -> Result<String, String> {
@@ -2167,6 +2409,24 @@ mod tests {
         root
     }
 
+    fn chat_create_session_input(
+        id: Option<&str>,
+        title: Option<&str>,
+        suite_id: Option<&str>,
+        created_at: &str,
+    ) -> ChatCreateSessionInput {
+        ChatCreateSessionInput {
+            id: id.map(ToOwned::to_owned),
+            title: title.map(ToOwned::to_owned),
+            title_source: None,
+            title_generated_at: None,
+            title_generation_model_id: None,
+            title_generation_error_code: None,
+            suite_id: suite_id.map(ToOwned::to_owned),
+            created_at: Some(created_at.to_string()),
+        }
+    }
+
     #[test]
     fn initializes_chat_database_schema_and_version_marker() {
         let root = create_test_root();
@@ -2210,20 +2470,20 @@ mod tests {
         let database_path = root.join("chat").join("chat.sqlite");
 
         initialize_chat_database_at_path(&database_path).expect("chat database should initialize");
-        {
-            let connection = Connection::open(&database_path).expect("database should open");
-            connection
-                .execute(
-                    "INSERT INTO chat_sessions (id, title, created_at, updated_at)
-                     VALUES (?1, ?2, ?3, ?4)",
-                    [
-                        "session-1",
-                        "保留会话",
-                        "2026-05-25T01:00:00.000Z",
-                        "2026-05-25T01:00:00.000Z",
-                    ],
-                )
-                .expect("session row should insert");
+		{
+			let connection = Connection::open(&database_path).expect("database should open");
+			connection
+				.execute(
+					"INSERT INTO chat_sessions (id, title, title_source, created_at, updated_at)
+					 VALUES (?1, ?2, ?3, ?4, ?4)",
+					[
+						"session-1",
+						"保留会话",
+						"user-renamed",
+						"2026-05-25T01:00:00.000Z",
+					],
+				)
+				.expect("session row should insert");
         }
 
         initialize_chat_database_at_path(&database_path)
@@ -2235,12 +2495,20 @@ mod tests {
             .expect("session count should be readable");
 
         assert_eq!(session_count, 1);
+        let title_source = connection
+            .query_row(
+                "SELECT title_source FROM chat_sessions WHERE id = 'session-1'",
+                [],
+                |row| row.get::<_, String>(0),
+            )
+            .expect("title source should read");
+        assert_eq!(title_source, "user-renamed");
 
         let _ = fs::remove_dir_all(root);
     }
 
     #[test]
-    fn rejects_newer_schema_versions() {
+	fn rejects_newer_schema_versions() {
         let root = create_test_root();
         let database_path = root.join("chat.sqlite");
         let connection = Connection::open(&database_path).expect("database should open");
@@ -2256,11 +2524,70 @@ mod tests {
 
         assert!(result.is_err());
 
-        let _ = fs::remove_dir_all(root);
-    }
+		let _ = fs::remove_dir_all(root);
+	}
 
-    #[test]
-    fn chat_session_crud_round_trips_through_sqlite() {
+	#[test]
+	fn migration_infers_title_source_for_legacy_sessions() {
+		let root = create_test_root();
+		let database_path = root.join("chat.sqlite");
+		let connection = Connection::open(&database_path).expect("database should open");
+
+		connection
+			.execute_batch(CHAT_DATABASE_MIGRATIONS[0])
+			.expect("v1 schema should be created");
+		connection
+			.execute(
+				"INSERT INTO chat_sessions (id, title, created_at, updated_at)
+				 VALUES (?1, ?2, ?3, ?4)",
+				[
+					"session-1",
+					"保留会话",
+					"2026-05-25T01:00:00.000Z",
+					"2026-05-25T01:00:00.000Z",
+				],
+			)
+			.expect("legacy titled session should insert");
+		connection
+			.execute(
+				"INSERT INTO chat_sessions (id, title, created_at, updated_at)
+				 VALUES (?1, ?2, ?3, ?4)",
+				[
+					"session-2",
+					"未命名会话",
+					"2026-05-25T02:00:00.000Z",
+					"2026-05-25T02:00:00.000Z",
+				],
+			)
+			.expect("legacy default session should insert");
+		write_chat_database_schema_version(&connection, 1)
+			.expect("v1 schema marker should be written");
+		drop(connection);
+
+		initialize_chat_database_at_path(&database_path)
+			.expect("chat database should migrate");
+		let connection = Connection::open(&database_path).expect("database should open");
+		let rows = connection
+			.prepare("SELECT id, title_source FROM chat_sessions ORDER BY id")
+			.expect("title sources should prepare")
+			.query_map([], |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)))
+			.expect("title sources should query")
+			.collect::<rusqlite::Result<Vec<_>>>()
+			.expect("title sources should collect");
+
+		assert_eq!(
+			rows,
+			vec![
+				("session-1".to_string(), "user-renamed".to_string()),
+				("session-2".to_string(), "default".to_string()),
+			],
+		);
+
+		let _ = fs::remove_dir_all(root);
+	}
+
+	#[test]
+	    fn chat_session_crud_round_trips_through_sqlite() {
         let root = create_test_root();
         let database_path = root.join("chat.sqlite");
         initialize_chat_database_at_path(&database_path).expect("chat database should initialize");
@@ -2268,22 +2595,22 @@ mod tests {
 
         let first_session = create_chat_session(
             &mut connection,
-            &ChatCreateSessionInput {
-                id: Some("session-1".to_string()),
-                title: Some("  第一段对话  ".to_string()),
-                suite_id: Some(" suite-1 ".to_string()),
-                created_at: Some("2026-05-25T01:00:00.000Z".to_string()),
-            },
+            &chat_create_session_input(
+                Some("session-1"),
+                Some("  第一段对话  "),
+                Some(" suite-1 "),
+                "2026-05-25T01:00:00.000Z",
+            ),
         )
         .expect("first session should be created");
         let second_session = create_chat_session(
             &mut connection,
-            &ChatCreateSessionInput {
-                id: Some("session-2".to_string()),
-                title: Some("第二段对话".to_string()),
-                suite_id: None,
-                created_at: Some("2026-05-25T02:00:00.000Z".to_string()),
-            },
+            &chat_create_session_input(
+                Some("session-2"),
+                Some("第二段对话"),
+                None,
+                "2026-05-25T02:00:00.000Z",
+            ),
         )
         .expect("second session should be created");
 
@@ -2341,11 +2668,105 @@ mod tests {
             .expect("active session should be readable")
             .is_none());
 
-        let _ = fs::remove_dir_all(root);
-    }
+	        let _ = fs::remove_dir_all(root);
+	    }
 
-    #[test]
-    fn chat_message_crud_preserves_metadata_and_branch_pointers() {
+	#[test]
+	fn conditional_session_title_updates_respect_title_source() {
+		let root = create_test_root();
+		let database_path = root.join("chat.sqlite");
+		initialize_chat_database_at_path(&database_path).expect("chat database should initialize");
+		let mut connection = Connection::open(&database_path).expect("database should open");
+
+		create_chat_session(
+			&mut connection,
+			&ChatCreateSessionInput {
+				id: Some("session-1".to_string()),
+				title: None,
+				title_source: Some("default".to_string()),
+				title_generated_at: None,
+				title_generation_model_id: None,
+				title_generation_error_code: None,
+				suite_id: None,
+				created_at: Some("2026-05-25T01:00:00.000Z".to_string()),
+			},
+		)
+		.expect("session should create");
+		let applied = update_chat_session_title(
+			&connection,
+			&ChatUpdateSessionTitleInput {
+				session_id: "session-1".to_string(),
+				title: "第一条消息标题".to_string(),
+				title_source: "first-user-message".to_string(),
+				updated_at: Some("2026-05-25T01:01:00.000Z".to_string()),
+				title_generated_at: None,
+				title_generation_model_id: None,
+				title_generation_error_code: None,
+				expected_title_sources: Some(vec!["default".to_string()]),
+				expected_updated_at: Some("2026-05-25T01:00:00.000Z".to_string()),
+			},
+		)
+		.expect("automatic title should update");
+
+		assert!(applied.applied);
+		assert_eq!(
+			applied.session.as_ref().map(|session| session.title.as_str()),
+			Some("第一条消息标题"),
+		);
+		assert_eq!(
+			applied
+				.session
+				.as_ref()
+				.map(|session| session.title_source.as_str()),
+			Some("first-user-message"),
+		);
+
+		rename_chat_session(
+			&connection,
+			&ChatRenameSessionInput {
+				session_id: "session-1".to_string(),
+				title: "用户标题".to_string(),
+				updated_at: Some("2026-05-25T01:02:00.000Z".to_string()),
+			},
+		)
+		.expect("user rename should update");
+		let blocked = update_chat_session_title(
+			&connection,
+			&ChatUpdateSessionTitleInput {
+				session_id: "session-1".to_string(),
+				title: "自动标题不该覆盖".to_string(),
+				title_source: "first-user-message".to_string(),
+				updated_at: Some("2026-05-25T01:03:00.000Z".to_string()),
+				title_generated_at: None,
+				title_generation_model_id: None,
+				title_generation_error_code: None,
+				expected_title_sources: Some(vec![
+					"default".to_string(),
+					"first-user-message".to_string(),
+				]),
+				expected_updated_at: None,
+			},
+		)
+		.expect("automatic title should be skipped");
+
+		assert!(!blocked.applied);
+		assert_eq!(
+			blocked.session.as_ref().map(|session| session.title.as_str()),
+			Some("用户标题"),
+		);
+		assert_eq!(
+			blocked
+				.session
+				.as_ref()
+				.map(|session| session.title_source.as_str()),
+			Some("user-renamed"),
+		);
+
+		let _ = fs::remove_dir_all(root);
+	}
+
+	    #[test]
+	    fn chat_message_crud_preserves_metadata_and_branch_pointers() {
         let root = create_test_root();
         let database_path = root.join("chat.sqlite");
         initialize_chat_database_at_path(&database_path).expect("chat database should initialize");
@@ -2353,12 +2774,12 @@ mod tests {
 
         create_chat_session(
             &mut connection,
-            &ChatCreateSessionInput {
-                id: Some("session-1".to_string()),
-                title: Some("分支对话".to_string()),
-                suite_id: None,
-                created_at: Some("2026-05-25T01:00:00.000Z".to_string()),
-            },
+            &chat_create_session_input(
+                Some("session-1"),
+                Some("分支对话"),
+                None,
+                "2026-05-25T01:00:00.000Z",
+            ),
         )
         .expect("session should be created");
         let user_message = append_chat_message(
@@ -2474,12 +2895,12 @@ mod tests {
 
         create_chat_session(
             &mut connection,
-            &ChatCreateSessionInput {
-                id: Some("session-1".to_string()),
-                title: Some("图片对话".to_string()),
-                suite_id: None,
-                created_at: Some("2026-05-25T01:00:00.000Z".to_string()),
-            },
+            &chat_create_session_input(
+                Some("session-1"),
+                Some("图片对话"),
+                None,
+                "2026-05-25T01:00:00.000Z",
+            ),
         )
         .expect("session should be created");
         let message = append_chat_message(
@@ -2541,22 +2962,22 @@ mod tests {
 
         let first_session = create_chat_session(
             &mut connection,
-            &ChatCreateSessionInput {
-                id: None,
-                title: Some("自动 id 1".to_string()),
-                suite_id: None,
-                created_at: Some("2026-05-25T01:00:00.000Z".to_string()),
-            },
+            &chat_create_session_input(
+                None,
+                Some("自动 id 1"),
+                None,
+                "2026-05-25T01:00:00.000Z",
+            ),
         )
         .expect("first generated session should be created");
         let second_session = create_chat_session(
             &mut connection,
-            &ChatCreateSessionInput {
-                id: None,
-                title: Some("自动 id 2".to_string()),
-                suite_id: None,
-                created_at: Some("2026-05-25T01:01:00.000Z".to_string()),
-            },
+            &chat_create_session_input(
+                None,
+                Some("自动 id 2"),
+                None,
+                "2026-05-25T01:01:00.000Z",
+            ),
         )
         .expect("second generated session should be created");
 
@@ -2609,38 +3030,61 @@ mod tests {
         initialize_chat_database_at_path(&database_path).expect("chat database should initialize");
         let mut connection = Connection::open(&database_path).expect("database should open");
 
-        let session = create_chat_session(
-            &mut connection,
-            &ChatCreateSessionInput {
-                id: Some("session-1".to_string()),
-                title: Some("初始标题".to_string()),
-                suite_id: None,
-                created_at: Some("2026-05-25T01:00:00.000Z".to_string()),
-            },
-        )
-        .expect("session should create");
-        let upserted_session = create_chat_session(
-            &mut connection,
-            &ChatCreateSessionInput {
-                id: Some(session.id.clone()),
-                title: Some("迁移标题".to_string()),
-                suite_id: Some("suite-1".to_string()),
-                created_at: Some("2026-05-25T01:01:00.000Z".to_string()),
-            },
-        )
-        .expect("explicit session id should upsert");
+	        let session = create_chat_session(
+	            &mut connection,
+	            &chat_create_session_input(
+	                Some("session-1"),
+	                None,
+	                None,
+	                "2026-05-25T01:00:00.000Z",
+	            ),
+	        )
+	        .expect("session should create");
+	        let upserted_session = create_chat_session(
+	            &mut connection,
+	            &chat_create_session_input(
+	                Some(&session.id),
+	                Some("迁移标题"),
+	                Some("suite-1"),
+	                "2026-05-25T01:01:00.000Z",
+	            ),
+	        )
+	        .expect("explicit session id should upsert");
 
-        assert_eq!(upserted_session.id, session.id);
-        assert_eq!(upserted_session.title, "迁移标题");
+	        assert_eq!(upserted_session.id, session.id);
+	        assert_eq!(upserted_session.title, "迁移标题");
+	        assert_eq!(upserted_session.title_source, "user-renamed");
+	        rename_chat_session(
+	            &connection,
+	            &ChatRenameSessionInput {
+	                session_id: session.id.clone(),
+	                title: "用户标题".to_string(),
+	                updated_at: Some("2026-05-25T01:01:30.000Z".to_string()),
+	            },
+	        )
+	        .expect("session should rename");
+	        let protected_session = create_chat_session(
+	            &mut connection,
+	            &chat_create_session_input(
+	                Some(&session.id),
+	                Some("重放标题"),
+	                None,
+	                "2026-05-25T01:01:45.000Z",
+	            ),
+	        )
+	        .expect("explicit session id should not overwrite user title");
+
+	        assert_eq!(protected_session.title, "用户标题");
+	        assert_eq!(protected_session.title_source, "user-renamed");
 
         create_chat_session(
             &mut connection,
-            &ChatCreateSessionInput {
-                id: Some("session-2".to_string()),
-                title: Some("另一个会话".to_string()),
-                suite_id: None,
-                created_at: Some("2026-05-25T01:02:00.000Z".to_string()),
-            },
+            &chat_create_session_input(
+                Some("session-2"),
+                Some("另一个会话"),
+                None,
+                "2026-05-25T01:02:00.000Z",
+            ),
         )
         .expect("second session should create");
         append_chat_message(
@@ -2706,22 +3150,22 @@ mod tests {
 
         create_chat_session(
             &mut connection,
-            &ChatCreateSessionInput {
-                id: Some("session-1".to_string()),
-                title: Some("会话 1".to_string()),
-                suite_id: None,
-                created_at: Some("2026-05-25T01:00:00.000Z".to_string()),
-            },
+            &chat_create_session_input(
+                Some("session-1"),
+                Some("会话 1"),
+                None,
+                "2026-05-25T01:00:00.000Z",
+            ),
         )
         .expect("session 1 should create");
         create_chat_session(
             &mut connection,
-            &ChatCreateSessionInput {
-                id: Some("session-2".to_string()),
-                title: Some("会话 2".to_string()),
-                suite_id: None,
-                created_at: Some("2026-05-25T01:01:00.000Z".to_string()),
-            },
+            &chat_create_session_input(
+                Some("session-2"),
+                Some("会话 2"),
+                None,
+                "2026-05-25T01:01:00.000Z",
+            ),
         )
         .expect("session 2 should create");
         append_chat_message(
@@ -2789,12 +3233,12 @@ mod tests {
 
         create_chat_session(
             &mut connection,
-            &ChatCreateSessionInput {
-                id: Some("session-1".to_string()),
-                title: Some("metadata".to_string()),
-                suite_id: None,
-                created_at: Some("2026-05-25T01:00:00.000Z".to_string()),
-            },
+            &chat_create_session_input(
+                Some("session-1"),
+                Some("metadata"),
+                None,
+                "2026-05-25T01:00:00.000Z",
+            ),
         )
         .expect("session should create");
         let message = append_chat_message(
@@ -2855,12 +3299,12 @@ mod tests {
 
         create_chat_session(
             &mut connection,
-            &ChatCreateSessionInput {
-                id: Some("session-1".to_string()),
-                title: Some("失败诊断".to_string()),
-                suite_id: None,
-                created_at: Some("2026-05-25T01:00:00.000Z".to_string()),
-            },
+            &chat_create_session_input(
+                Some("session-1"),
+                Some("失败诊断"),
+                None,
+                "2026-05-25T01:00:00.000Z",
+            ),
         )
         .expect("session should create");
         append_chat_message(
@@ -2996,22 +3440,22 @@ mod tests {
 
         create_chat_session(
             &mut connection,
-            &ChatCreateSessionInput {
-                id: Some("session-1".to_string()),
-                title: Some("数据库路线".to_string()),
-                suite_id: None,
-                created_at: Some("2026-05-25T01:00:00.000Z".to_string()),
-            },
+            &chat_create_session_input(
+                Some("session-1"),
+                Some("数据库路线"),
+                None,
+                "2026-05-25T01:00:00.000Z",
+            ),
         )
         .expect("database session should be created");
         create_chat_session(
             &mut connection,
-            &ChatCreateSessionInput {
-                id: Some("session-2".to_string()),
-                title: Some("素材路线".to_string()),
-                suite_id: None,
-                created_at: Some("2026-05-25T02:00:00.000Z".to_string()),
-            },
+            &chat_create_session_input(
+                Some("session-2"),
+                Some("素材路线"),
+                None,
+                "2026-05-25T02:00:00.000Z",
+            ),
         )
         .expect("asset session should be created");
         append_chat_message(
@@ -3088,22 +3532,22 @@ mod tests {
 
         create_chat_session(
             &mut connection,
-            &ChatCreateSessionInput {
-                id: Some("session-1".to_string()),
-                title: Some("动作事件".to_string()),
-                suite_id: None,
-                created_at: Some("2026-05-25T01:00:00.000Z".to_string()),
-            },
+            &chat_create_session_input(
+                Some("session-1"),
+                Some("动作事件"),
+                None,
+                "2026-05-25T01:00:00.000Z",
+            ),
         )
         .expect("session should create");
         create_chat_session(
             &mut connection,
-            &ChatCreateSessionInput {
-                id: Some("session-2".to_string()),
-                title: Some("其他事件".to_string()),
-                suite_id: None,
-                created_at: Some("2026-05-25T02:00:00.000Z".to_string()),
-            },
+            &chat_create_session_input(
+                Some("session-2"),
+                Some("其他事件"),
+                None,
+                "2026-05-25T02:00:00.000Z",
+            ),
         )
         .expect("second session should create");
         append_chat_message(

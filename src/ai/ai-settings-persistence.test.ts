@@ -141,4 +141,44 @@ describe("AI settings app-scoped persistence", () => {
 		expect(JSON.stringify(appStore.state)).toContain("gemini-2.5-flash");
 		expect(JSON.stringify(appStore.state)).not.toContain("secret-key-that-must-not-persist");
 	});
+
+	test("persists title task model references without provider raw payload or credentials", async () => {
+		const appStore = createAppStoreStub();
+		const store = await createTauriAppScopedAiSettingsStore({
+			loadStore: async () => appStore,
+		});
+		const configuration = store.saveConfiguration({
+			providerId: "openai-compatible",
+			serviceName: "ICU",
+			modelId: "gpt-5.5",
+			models: [
+				{ id: "gpt-5.5", enabled: true, source: "manual" },
+				{ id: "gpt-5.4-mini", enabled: true, source: "manual" },
+			],
+			apiFormat: "openai-responses",
+			baseURL: "https://rehdasu.cn/v1",
+			apiKey: "secret-key-that-must-not-persist",
+		});
+
+		store.setTitleTaskModel({
+			configurationId: configuration.id,
+			modelId: "gpt-5.4-mini",
+			baseURL: "https://should-not-persist.example/v1",
+			providerPayload: { authorization: "Bearer secret" },
+		});
+
+		await vi.waitFor(() => {
+			expect(appStore.save).toHaveBeenCalledTimes(2);
+		});
+		expect(appStore.state.state).toMatchObject({
+			titleTaskModel: {
+				configurationId: configuration.id,
+				modelId: "gpt-5.4-mini",
+			},
+		});
+		const serialized = JSON.stringify(appStore.state);
+		expect(serialized).not.toContain("secret-key-that-must-not-persist");
+		expect(serialized).not.toContain("should-not-persist");
+		expect(serialized).not.toContain("Bearer secret");
+	});
 });

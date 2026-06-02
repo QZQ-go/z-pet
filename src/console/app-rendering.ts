@@ -5,6 +5,7 @@ import type { ConsoleLocalDiagnosticSummary } from "../diagnostics/local-diagnos
 import type {
 	AiSettingsConfiguration,
 	AiSettingsSnapshot,
+	AiTitleTaskModelConfig,
 } from "../ai/ai-settings-store";
 import type {
 	ConsoleAiSettingsFormDraft,
@@ -96,6 +97,7 @@ export interface RenderConsoleMarkupOptions {
 	aiModelOptions: readonly string[];
 	aiConfigurations: AiSettingsConfiguration[];
 	activeConfigurationId: string | null;
+	titleTaskModel: AiTitleTaskModelConfig | null;
 	aiCredentialStore: AiCredentialStore;
 	aiConnectionDiagnostic: AiConnectionDiagnostic | null;
 	aiChatActionDiagnostic: ConsoleAiChatActionDiagnostic;
@@ -128,6 +130,7 @@ export function renderConsoleMarkup({
 	aiModelOptions,
 	aiConfigurations,
 	activeConfigurationId,
+	titleTaskModel,
 	aiCredentialStore,
 	aiConnectionDiagnostic,
 	aiChatActionDiagnostic,
@@ -258,6 +261,7 @@ export function renderConsoleMarkup({
 								aiModelOptions,
 								aiConfigurations,
 								activeConfigurationId,
+								titleTaskModel,
 								aiCredentialStore,
 								aiConnectionDiagnostic,
 								aiChatActionDiagnostic,

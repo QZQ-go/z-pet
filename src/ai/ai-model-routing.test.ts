@@ -1,7 +1,8 @@
 import { describe, expect, test } from "vitest"
 
+import { createAiConnectionCredentialRef } from "./ai-credential-store"
 import { listAiProviders } from "./ai-provider-registry"
-import { resolveAiModelRoute } from "./ai-model-routing"
+import { resolveAiModelRoute, resolveAiTitleTaskModelRoute } from "./ai-model-routing"
 
 describe("AI model routing", () => {
   test("keeps provider preset default API formats aligned with model routing", () => {
@@ -165,5 +166,97 @@ describe("AI model routing", () => {
       transport: "sdk-openrouter",
       vision: false,
     })
+  })
+
+  test("resolves title task model references through connection and model route metadata", () => {
+    const configuration = {
+      id: "icu",
+      providerId: "openai-compatible" as const,
+      serviceName: "ICU",
+      modelId: "gpt-5.5",
+      modelIds: ["gpt-5.5", "minimax-m2.7"],
+      credentialRef: createAiConnectionCredentialRef("icu"),
+      apiFormat: "openai-chat-completions" as const,
+      baseURL: "https://opencode.ai/zen/go/v1",
+      models: [
+        {
+          id: "gpt-5.5",
+          enabled: true,
+          source: "manual" as const,
+        },
+        {
+          id: "minimax-m2.7",
+          enabled: true,
+          source: "manual" as const,
+          apiFormat: "anthropic-messages" as const,
+          upstreamModelId: "provider/minimax-m2.7",
+          supportsVision: false,
+        },
+      ],
+    }
+
+    expect(resolveAiTitleTaskModelRoute({
+      titleTaskModel: {
+        configurationId: "icu",
+        modelId: "minimax-m2.7",
+      },
+      configurations: [configuration],
+    })).toMatchObject({
+      configurationId: "icu",
+      providerId: "openai-compatible",
+      modelId: "minimax-m2.7",
+      credentialRef: "ai-connection:icu",
+      baseURL: "https://opencode.ai/zen/go/v1",
+      apiFormat: "openai-chat-completions",
+      model: {
+        apiFormat: "anthropic-messages",
+        upstreamModelId: "provider/minimax-m2.7",
+        supportsVision: false,
+      },
+      route: {
+        providerId: "openai-compatible",
+        modelId: "provider/minimax-m2.7",
+        apiFormat: "anthropic-messages",
+        transport: "native-anthropic-messages",
+        endpointKind: "messages",
+      },
+    })
+  })
+
+  test("skips title task model routes when the reference is missing or disabled", () => {
+    const configuration = {
+      id: "anthropic",
+      providerId: "anthropic" as const,
+      serviceName: "Anthropic",
+      modelId: "claude-sonnet-4-5",
+      modelIds: ["claude-sonnet-4-5"],
+      credentialRef: createAiConnectionCredentialRef("anthropic"),
+      models: [
+        {
+          id: "claude-sonnet-4-5",
+          enabled: false,
+          source: "recommended" as const,
+        },
+      ],
+    }
+
+    expect(resolveAiTitleTaskModelRoute({
+      titleTaskModel: null,
+      configurations: [configuration],
+    })).toBeUndefined()
+    expect(resolveAiTitleTaskModelRoute({
+      titleTaskModel: {
+        configurationId: "missing",
+        modelId: "claude-sonnet-4-5",
+      },
+      configurations: [configuration],
+    })).toBeUndefined()
+    expect(resolveAiTitleTaskModelRoute({
+      titleTaskModel: {
+        configurationId: "anthropic",
+        modelId: "claude-sonnet-4-5",
+      },
+      configurations: [configuration],
+    })).toBeUndefined()
   })
 })

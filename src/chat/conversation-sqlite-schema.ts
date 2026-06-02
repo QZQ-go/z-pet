@@ -1,4 +1,4 @@
-export const CHAT_DATABASE_SCHEMA_VERSION = 3;
+export const CHAT_DATABASE_SCHEMA_VERSION = 4;
 
 export const CHAT_DATABASE_MIGRATIONS: readonly string[] = [
 	`
@@ -85,6 +85,12 @@ CREATE TABLE IF NOT EXISTS chat_attachments (
 
 CREATE INDEX IF NOT EXISTS idx_chat_attachments_message_id
   ON chat_attachments(message_id);
+`,
+	`
+ALTER TABLE chat_sessions ADD COLUMN title_source TEXT NOT NULL DEFAULT 'default';
+ALTER TABLE chat_sessions ADD COLUMN title_generated_at TEXT;
+ALTER TABLE chat_sessions ADD COLUMN title_generation_model_id TEXT;
+ALTER TABLE chat_sessions ADD COLUMN title_generation_error_code TEXT;
 `,
 ];
 

@@ -2,7 +2,7 @@
 
 > 类型：development task plan
 > 创建日期：2026-06-02
-> 状态：active
+> 状态：done（2026-06-02）
 > 关联调研：`docs/navigation/2026-06-02-ai-chat-auto-title-research.md`
 > 关联长期文档：`docs/product/AI桌宠聊天产品说明.md`、`docs/architecture/ai/ai-chat-runtime-events.done.md`、`docs/design/chat-window-ui-design.md`
 
@@ -186,7 +186,7 @@ function canAutoReplaceSessionTitle(session: PetChatSession): boolean {
 
 ## 波次 1：标题来源持久化与首条消息兜底
 
-状态：planned。
+状态：done（2026-06-02）。
 
 目标：
 
@@ -226,17 +226,17 @@ function canAutoReplaceSessionTitle(session: PetChatSession): boolean {
 
 验收：
 
-- [ ] 新建空会话后发送第一条文本消息，侧栏标题立即更新为首条用户消息短标题。
-- [ ] 会话已落库为 `未命名会话` 时，首条用户消息会触发 `renameSession()`。
-- [ ] 用户手动重命名后继续发送消息，不会被首条消息 fallback 覆盖。
-- [ ] memory store 和 SQLite adapter 均能保存 / 读取 title source。
-- [ ] 旧数据库 / 旧 localStorage 历史可迁移，缺失 title source 时保守推断为不会被自动覆盖。
-- [ ] contract tests 覆盖 create / rename / list summary / get session 的 title metadata。
-- [ ] 显式 id `createSession()` 重放或 SQLite upsert 不会把已有 `user-renamed` 标题来源降级。
-- [ ] 标题持久化失败不阻断消息发送和 assistant 回复。
-- [ ] 历史重新打开后能看到更新后的标题。
-- [ ] schema 仍不包含 API key、Authorization、provider raw payload 或完整请求响应字段。
-- [ ] 相关单测通过：`npx vitest run src/chat/pet-chat-app.test.ts src/chat/conversation-store.contract.test.ts src/chat/conversation-tauri-sqlite-store.test.ts src/chat/conversation-local-storage-v1-migration.test.ts`。
+- [x] 新建空会话后发送第一条文本消息，侧栏标题立即更新为首条用户消息短标题。
+- [x] 会话已落库为 `未命名会话` 时，首条用户消息会触发条件式 title 写回。
+- [x] 用户手动重命名后继续发送消息，不会被首条消息 fallback 覆盖。
+- [x] memory store 和 SQLite adapter 均能保存 / 读取 title source。
+- [x] 旧数据库 / 旧 localStorage 历史可迁移，缺失 title source 时保守推断为不会被自动覆盖。
+- [x] contract tests 覆盖 create / rename / list summary / get session 的 title metadata。
+- [x] 显式 id `createSession()` 重放或 SQLite upsert 不会把已有 `user-renamed` 标题来源降级。
+- [x] 标题持久化失败不阻断消息发送和 assistant 回复。
+- [x] 历史重新打开后能看到更新后的标题。
+- [x] schema 仍不包含 API key、Authorization、provider raw payload 或完整请求响应字段。
+- [x] 相关单测通过：`npx vitest run src/chat/pet-chat-app.test.ts src/chat/conversation-store.contract.test.ts src/chat/conversation-tauri-sqlite-store.test.ts src/chat/conversation-local-storage-v1-migration.test.ts`。
 
 建议验证：
 
@@ -247,7 +247,7 @@ npm run build
 
 ## 波次 2：标题 task 模型配置
 
-状态：planned。
+状态：done（2026-06-02）。
 
 目标：
 
@@ -274,23 +274,30 @@ npm run build
 
 验收：
 
-- [ ] 默认设置下不会发起 LLM 标题生成调用。
-- [ ] 用户指定 title task 模型后，设置可保存、读取和恢复。
-- [ ] title task 模型配置不会改变主聊天模型。
-- [ ] title task 配置解析能正确继承所引用连接的凭据引用、base URL、连接级格式和模型级格式覆盖。
-- [ ] 配置失效时不弹出打扰性错误，仍保留首条消息 fallback 标题。
-- [ ] 设置持久化不包含 API key 或 provider raw payload。
+- [x] 默认设置下不会发起 LLM 标题生成调用。
+- [x] 用户指定 title task 模型后，设置可保存、读取和恢复。
+- [x] title task 模型配置不会改变主聊天模型。
+- [x] title task 配置解析能正确继承所引用连接的凭据引用、base URL、连接级格式和模型级格式覆盖。
+- [x] 配置失效时不弹出打扰性错误，仍保留首条消息 fallback 标题。
+- [x] 设置持久化不包含 API key 或 provider raw payload。
+
+完成回填：
+
+- AI 设置 store / Tauri 持久化新增 `titleTaskModel`，仅保存 `{ configurationId, modelId }` 引用，并清洗掉 API key、provider raw payload、baseURL 等外部注入字段。
+- AI 设置页新增“标题优化模型”选择器；默认文案为“不使用 AI 自动优化标题”，没有可用连接模型时禁用。
+- title task 路由解析新增 `resolveAiTitleTaskModelRoute()`，通过引用的连接继承 `credentialRef`、`baseURL`、连接级 `apiFormat`，并支持模型级 `apiFormat` / `upstreamModelId` 覆盖。
+- 当前波次仍不实现 LLM 标题生成；Wave 3 会消费该配置来源并保持未配置时 skipped。
 
 建议验证：
 
 ```bash
-npx vitest run src/ai/ai-settings-store.test.ts src/ai/ai-settings-persistence.test.ts
+npx vitest run src/ai/ai-settings-store.test.ts src/ai/ai-settings-persistence.test.ts src/ai/ai-model-routing.test.ts src/console/app-render-model.test.ts src/console/ai-settings-panel.test.ts
 npm run build
 ```
 
 ## 波次 3：异步 LLM 标题生成任务
 
-状态：planned。
+状态：done（2026-06-02）。
 
 目标：
 
@@ -320,24 +327,33 @@ npm run build
 
 验收：
 
-- [ ] 未配置 title task 模型时，新会话首轮 assistant 完成后不会触发 LLM 标题调用。
-- [ ] 已配置 title task 模型时，新会话首轮 assistant 完成后会触发一次标题生成。
-- [ ] 生成成功后，`first-user-message` 标题可升级为 `ai-generated`。
-- [ ] 用户手动重命名、删除会话或切换分支后，过期 title result 不写回。
-- [ ] provider 失败、模型不可用或输出为空时，保留兜底标题。
-- [ ] title task 不新增聊天消息，不触发桌宠动作，不保存 provider raw payload。
-- [ ] 单测覆盖成功、失败、过期、手动重命名保护和低敏输入。
+- [x] 未配置 title task 模型时，新会话首轮 assistant 完成后不会触发 LLM 标题调用。
+- [x] 已配置 title task 模型时，新会话首轮 assistant 完成后会触发一次标题生成。
+- [x] 生成成功后，`first-user-message` 标题可升级为 `ai-generated`。
+- [x] 用户手动重命名、删除会话或切换分支后，过期 title result 不写回。
+- [x] provider 失败、模型不可用或输出为空时，保留兜底标题。
+- [x] title task 不新增聊天消息，不触发桌宠动作，不保存 provider raw payload。
+- [x] 单测覆盖成功、失败、过期、手动重命名保护和低敏输入。
+
+完成回填：
+
+- 新增 `src/chat/conversation-title-generator.ts`，通过 Wave 2 的 `titleTaskModel` 引用解析路由，复用 AI text stream runner，但只收集纯文本标题结果，不产生聊天事件 UI。
+- title task prompt 只包含首条用户消息、首轮 assistant 回复和图片数量摘要，例如 `[图片: 1 张]`；不会传附件 data URL、storageRef、本机路径、provider raw payload 或 trace raw payload。
+- `src/chat/pet-chat-app.ts` 在首轮 assistant 完成后异步触发 title task；只有当前会话仍是 `first-user-message` 且 updatedAt 未变化时才写回。
+- 生成成功时通过 `ConversationStore.updateSessionTitle()` 条件写回为 `ai-generated`，并保存 `titleGenerationModelId` / `titleGeneratedAt`。
+- 生成失败时保留 fallback 标题，只保存低敏 `titleGenerationErrorCode` / `titleGenerationModelId`；不弹出错误、不新增聊天消息、不触发桌宠动作。
+- `src/chat/pet-chat-bootstrap.ts` 默认装配 title generator；凭据读取或 runner 创建失败会静默跳过该后台增强，不影响聊天窗口启动。
 
 建议验证：
 
 ```bash
-npx vitest run src/chat/pet-chat-app.test.ts
+npx vitest run src/chat/conversation-title-generator.test.ts src/chat/pet-chat-app.test.ts src/chat/conversation-store.contract.test.ts src/chat/pet-chat-bootstrap.test.ts src/chat/conversation-tauri-sqlite-store.test.ts
 npm run build
 ```
 
 ## 波次 4：产品收口与长期文档回填
 
-状态：planned。
+状态：done（2026-06-02）。
 
 目标：
 
@@ -355,9 +371,18 @@ npm run build
 
 验收：
 
-- [ ] 长期产品、设计、架构文档均能解释自动标题当前事实。
-- [ ] development README 将本文从 Active 移入 Done。
-- [ ] 用户可见体验为：新会话先有可识别兜底标题；如果配置了 title task 模型，稍后可自动优化；手动标题不会被覆盖。
+- [x] 长期产品、设计、架构文档均能解释自动标题当前事实。
+- [x] development README 将本文从 Active 移入 Done。
+- [x] 用户可见体验为：新会话先有可识别兜底标题；如果配置了 title task 模型，稍后可自动优化；手动标题不会被覆盖。
+
+完成回填：
+
+- `docs/product/AI桌宠聊天产品说明.md` 已补充会话自动命名的产品语义：首条消息 / 图片上下文兜底、可选 AI 标题优化、失败静默 fallback、手动标题权威。
+- `docs/design/chat-window-ui-design.md` 已补充会话栏标题 UI 边界：只展示标题文本，不暴露 title source，不用徽标区分默认 / 兜底 / AI 标题，后台替换不弹 toast 或错误气泡。
+- `docs/architecture/ai/ai-chat-runtime-events.done.md` 已补充 title task 不进入 runtime event stream、不新增聊天消息、不触发桌宠动作，并只保存低敏 session metadata。
+- `docs/architecture/ai/ai-provider-configuration.done.md` 已补充 `titleTaskModel` 配置边界：默认不启用、不隐式复用主聊天模型、只保存连接 / 模型引用并继承被引用连接 route。
+- `docs/development/done/chat-database-foundation.md` 已补充 title source schema 和 `ConversationStore.updateSessionTitle()` 条件写回事实。
+- 本路线已移入 `docs/development/done/`，`docs/development/README.md` 已从 Active 移到 Done。
 
 ## 风险与注意事项
 

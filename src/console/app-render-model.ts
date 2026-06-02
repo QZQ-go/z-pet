@@ -61,6 +61,7 @@ export function createConsoleRenderModel({
 		),
 		aiConfigurations: aiSettingsStore.getConfigurations(),
 		activeConfigurationId: aiSettingsStore.getActiveConfigurationId(),
+		titleTaskModel: aiSettingsStore.getTitleTaskModel(),
 		aiCredentialStore,
 		aiConnectionDiagnostic: aiState.aiConnectionDiagnostic,
 		aiChatActionDiagnostic: createConsoleAiChatActionDiagnostic({

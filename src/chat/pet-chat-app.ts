@@ -15,7 +15,7 @@ import {
   type ChatImageAttachmentDraft,
 } from './chat-attachment-draft';
 import type { ChatAttachmentStorageDriver } from './chat-attachment-storage';
-import type { AppendActionEventInput, AppendMessageAttachmentInput, ConversationMessage, ConversationMessageAttachment, ConversationMessageMetadata, ConversationSession, ConversationStore, MessageSearchResult, SessionSummary } from './conversation-store';
+import type { AppendActionEventInput, AppendMessageAttachmentInput, ConversationMessage, ConversationMessageAttachment, ConversationMessageMetadata, ConversationSession, ConversationSessionTitleSource, ConversationStore, MessageSearchResult, SessionSummary } from './conversation-store';
 import {
   createAiChatPresenceFeedbackRouterState,
   routeAiChatPresenceFeedbackEvent,
@@ -43,6 +43,7 @@ import {
 	type PetChatHandoffEmit,
 	type PetChatHandoffListen,
 } from '../shell/pet-chat-handoff';
+import type { ConversationTitleGenerator } from './conversation-title-generator';
 import { listen as tauriListen, type UnlistenFn } from '@tauri-apps/api/event';
 
 type PetChatMessageRole = 'pet' | 'user';
@@ -62,6 +63,10 @@ interface PetChatMessage {
 interface PetChatSession {
 	id: string;
 	title?: string;
+	titleSource?: ConversationSessionTitleSource;
+	titleGeneratedAt?: string;
+	titleGenerationModelId?: string;
+	titleGenerationErrorCode?: string;
 	messages: PetChatMessage[];
 	createdAt: number;
 	updatedAt: number;
@@ -119,6 +124,7 @@ export interface MountPetChatAppOptions {
   onPetActionSuggested?: (event: AiPetActionSuggestedEvent) => void;
   onPresenceFeedback?: (event: AiChatPresenceFeedbackSignal) => void;
   conversationStore?: ConversationStore;
+  titleGenerator?: ConversationTitleGenerator;
   attachmentStorage?: ChatAttachmentStorageDriver;
   traceStore?: AiChatTraceStore;
 	companionStageSnapshot?: PetChatCompanionStageSnapshot;
@@ -543,7 +549,28 @@ function findNextSequentialId(prefix: string, values: readonly string[]): number
     return numericPart && numericPart > currentHighest ? numericPart : currentHighest;
   }, 0);
 
-  return highest + 1;
+	return highest + 1;
+}
+
+function normalizeSessionTitleText(value: string): string {
+	return value.trim().replace(/\s+/g, ' ');
+}
+
+function truncateSessionTitle(value: string, maxLength = 18): string {
+	return value.length > maxLength ? `${value.slice(0, maxLength)}…` : value;
+}
+
+function deriveFallbackSessionTitleFromFirstUserMessage(message: PetChatMessage): string {
+	const text = normalizeSessionTitleText(message.text);
+	if (text && text !== '请看看这张图片。') {
+		return truncateSessionTitle(text);
+	}
+
+	if (message.attachments && message.attachments.length > 0) {
+		return '图片对话';
+	}
+
+	return '未命名会话';
 }
 
 function getPersistedSessionTitle(session: PetChatSession): string {
@@ -558,7 +585,7 @@ function getPersistedSessionTitle(session: PetChatSession): string {
     return '未命名会话';
   }
 
-  return firstUserMessage.text.length > 18 ? `${firstUserMessage.text.slice(0, 18)}…` : firstUserMessage.text;
+  return deriveFallbackSessionTitleFromFirstUserMessage(firstUserMessage);
 }
 
 function toPersistedDate(value: number): string {
@@ -575,6 +602,10 @@ function hydrateConversationSession(session: ConversationSession): PetChatSessio
 	return {
 		id: session.id,
 		title: session.title,
+		titleSource: session.titleSource,
+		titleGeneratedAt: session.titleGeneratedAt,
+		titleGenerationModelId: session.titleGenerationModelId,
+		titleGenerationErrorCode: session.titleGenerationErrorCode,
 		createdAt: fromPersistedDate(session.createdAt),
 		updatedAt: fromPersistedDate(session.updatedAt),
 		currentMessageId: session.currentMessageId,
@@ -598,6 +629,10 @@ function hydrateConversationSessionSummary(summary: SessionSummary): PetChatSess
 	const session: PetChatSession = {
 		id: summary.id,
 		title: summary.title,
+		titleSource: summary.titleSource,
+		titleGeneratedAt: summary.titleGeneratedAt,
+		titleGenerationModelId: summary.titleGenerationModelId,
+		titleGenerationErrorCode: summary.titleGenerationErrorCode,
 		createdAt: fromPersistedDate(summary.createdAt),
 		updatedAt: fromPersistedDate(summary.updatedAt),
 		currentMessageId: summary.currentMessageId,
@@ -642,7 +677,7 @@ function getSessionTitle(session: PetChatSession, activeSessionId: string): stri
 		return session.id === activeSessionId ? '当前会话' : '未命名会话';
   }
 
-  return firstUserMessage.text.length > 18 ? `${firstUserMessage.text.slice(0, 18)}…` : firstUserMessage.text;
+  return deriveFallbackSessionTitleFromFirstUserMessage(firstUserMessage);
 }
 
 function getSessionPreview(session: PetChatSession): string {
@@ -813,6 +848,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
   const aiSettingsStore = options.aiSettingsStore;
   const fallbackRouteCapability: PetChatRouteCapability = options.routeCapability ?? ((respond || createResponder) ? 'pet-actions' : 'text-only');
   const conversationStore = options.conversationStore;
+  const titleGenerator = options.titleGenerator;
   const attachmentStorage = options.attachmentStorage;
   const traceStore = options.traceStore ?? defaultAiChatTraceStore;
   const companionIdentity = resolveCompanionIdentity(options.companionIdentity);
@@ -862,6 +898,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
       await store.createSession({
         id: session.id,
         title: getPersistedSessionTitle(session),
+        titleSource: session.titleSource ?? 'default',
         createdAt: toPersistedDate(session.createdAt),
       });
       persistedSessionIds.add(session.id);
@@ -910,6 +947,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
         await store.createSession({
           id: session.id,
           title: getPersistedSessionTitle(session),
+          titleSource: session.titleSource ?? 'default',
           createdAt: toPersistedDate(session.createdAt),
         });
         persistedSessionIds.add(session.id);
@@ -929,12 +967,212 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
     });
   }
 
+  function persistSessionFallbackTitle(session: PetChatSession, expectedUpdatedAt: number): void {
+    const store = conversationStore;
+    if (!store || session.titleSource !== 'first-user-message') {
+      return;
+    }
+
+    hasLocalConversationChanges = true;
+    const title = getPersistedSessionTitle(session);
+    queuePersist(async () => {
+      if (!persistedSessionIds.has(session.id)) {
+        await store.createSession({
+          id: session.id,
+          title,
+          titleSource: 'first-user-message',
+          createdAt: toPersistedDate(session.createdAt),
+        });
+        persistedSessionIds.add(session.id);
+      }
+
+      await store.updateSessionTitle({
+        sessionId: session.id,
+        title,
+        titleSource: 'first-user-message',
+        expectedTitleSources: ['default', 'first-user-message'],
+        expectedUpdatedAt: toPersistedDate(expectedUpdatedAt),
+        updatedAt: toPersistedDate(session.updatedAt),
+      });
+    });
+  }
+
+  function persistGeneratedSessionTitle({
+    session,
+    title,
+    modelId,
+    expectedUpdatedAt,
+  }: {
+    session: PetChatSession;
+    title: string;
+    modelId: string;
+    expectedUpdatedAt: number;
+  }): void {
+    const store = conversationStore;
+    if (!store || session.titleSource !== 'ai-generated') {
+      return;
+    }
+
+    hasLocalConversationChanges = true;
+    queuePersist(async () => {
+      const result = await store.updateSessionTitle({
+        sessionId: session.id,
+        title,
+        titleSource: 'ai-generated',
+        titleGeneratedAt: session.titleGeneratedAt,
+        titleGenerationModelId: modelId,
+        expectedTitleSources: ['first-user-message'],
+        expectedUpdatedAt: toPersistedDate(expectedUpdatedAt),
+        updatedAt: toPersistedDate(session.updatedAt),
+      });
+
+      if (!result.applied && result.session) {
+        const currentSession = getSessionById(session.id);
+        if (currentSession) {
+          currentSession.title = result.session.title;
+          currentSession.titleSource = result.session.titleSource;
+          currentSession.titleGeneratedAt = result.session.titleGeneratedAt;
+          currentSession.titleGenerationModelId = result.session.titleGenerationModelId;
+          currentSession.titleGenerationErrorCode = result.session.titleGenerationErrorCode;
+          currentSession.updatedAt = fromPersistedDate(result.session.updatedAt);
+        }
+      }
+    });
+  }
+
+  function persistSessionTitleGenerationFailure({
+    session,
+    errorCode,
+    modelId,
+    expectedUpdatedAt,
+  }: {
+    session: PetChatSession;
+    errorCode: string;
+    modelId?: string;
+    expectedUpdatedAt: number;
+  }): void {
+    const store = conversationStore;
+    if (!store || session.titleSource !== 'first-user-message') {
+      return;
+    }
+
+    hasLocalConversationChanges = true;
+    const title = getPersistedSessionTitle(session);
+    queuePersist(() => store.updateSessionTitle({
+      sessionId: session.id,
+      title,
+      titleSource: 'first-user-message',
+      titleGenerationErrorCode: errorCode,
+      titleGenerationModelId: modelId,
+      expectedTitleSources: ['first-user-message'],
+      expectedUpdatedAt: toPersistedDate(expectedUpdatedAt),
+      updatedAt: toPersistedDate(session.updatedAt),
+    }).then(() => undefined));
+  }
+
   function markSessionMessageAppended(session: PetChatSession): void {
     session.currentMessageId = session.messages[session.messages.length - 1]?.id;
     session.updatedAt = Date.now();
     session.messageCount = session.messages.length;
     session.previewText = session.messages[session.messages.length - 1]?.text;
     session.isHydrated = true;
+  }
+
+  function maybeApplyFirstUserMessageFallbackTitle(session: PetChatSession, message: PetChatMessage): void {
+    if (message.role !== 'user' || session.titleSource !== 'default') {
+      return;
+    }
+
+    const firstUserMessage = session.messages.find((candidate) => candidate.role === 'user');
+    if (firstUserMessage?.id !== message.id) {
+      return;
+    }
+
+    session.title = deriveFallbackSessionTitleFromFirstUserMessage(message);
+    session.titleSource = 'first-user-message';
+    session.titleGeneratedAt = undefined;
+    session.titleGenerationModelId = undefined;
+    session.titleGenerationErrorCode = undefined;
+    persistSessionFallbackTitle(session, message.createdAt);
+  }
+
+  function getFirstUserMessage(session: PetChatSession): PetChatMessage | undefined {
+    return session.messages.find((message) => message.role === 'user');
+  }
+
+  function canGenerateTitleForCompletedReply(session: PetChatSession, assistantMessage: PetChatMessage | undefined): boolean {
+    return Boolean(
+      titleGenerator
+      && assistantMessage
+      && session.titleSource === 'first-user-message'
+      && getFirstUserMessage(session)
+      && session.messages.filter((message) => message.role === 'user').length === 1
+      && session.messages.filter((message) => message.role === 'pet' && message.includeInAiHistory && !message.errorKind).length === 1
+    );
+  }
+
+  function runConversationTitleTask(sessionId: string, assistantMessageId: string): void {
+    const generator = titleGenerator;
+    const session = getSessionById(sessionId);
+    const assistantMessage = session?.messages.find((message) => message.id === assistantMessageId);
+    const userMessage = session ? getFirstUserMessage(session) : undefined;
+
+    if (!generator || !session || !assistantMessage || !userMessage) {
+      return;
+    }
+
+    const expectedUpdatedAt = session.updatedAt;
+    const fallbackTitle = getPersistedSessionTitle(session);
+
+    void generator({
+      sessionId: session.id,
+      fallbackTitle,
+      userMessage: {
+        role: 'user',
+        text: userMessage.text,
+        attachments: userMessage.attachments,
+      },
+      assistantMessage: {
+        role: 'assistant',
+        text: assistantMessage.text,
+        attachments: assistantMessage.attachments,
+      },
+    }).then((result) => {
+      const currentSession = getSessionById(sessionId);
+      if (!currentSession || currentSession.titleSource !== 'first-user-message' || currentSession.updatedAt !== expectedUpdatedAt) {
+        return;
+      }
+
+      if (result.status !== 'generated') {
+        if (result.status === 'failed') {
+          currentSession.titleGenerationErrorCode = result.errorCode;
+          currentSession.titleGenerationModelId = result.modelId;
+          persistSessionTitleGenerationFailure({
+            session: currentSession,
+            errorCode: result.errorCode,
+            modelId: result.modelId,
+            expectedUpdatedAt,
+          });
+        }
+        return;
+      }
+
+      currentSession.title = result.title;
+      currentSession.titleSource = 'ai-generated';
+      currentSession.titleGeneratedAt = toPersistedDate(Date.now());
+      currentSession.titleGenerationModelId = result.modelId;
+      currentSession.titleGenerationErrorCode = undefined;
+      currentSession.updatedAt = Date.now();
+      persistGeneratedSessionTitle({
+        session: currentSession,
+        title: result.title,
+        modelId: result.modelId,
+        expectedUpdatedAt,
+      });
+      render();
+    }).catch(() => {
+      // Title generation is a background enhancement and must not disturb chat.
+    });
   }
 
   function toAppendMessageAttachmentInput(attachment: ConversationMessageAttachment): AppendMessageAttachmentInput {
@@ -1328,6 +1566,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
     const now = Date.now();
     return {
       id: createSessionId(),
+      titleSource: 'default',
       messages: [],
       createdAt: now,
       updatedAt: now,
@@ -1986,6 +2225,10 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 		}
 
 		session.title = title;
+		session.titleSource = 'user-renamed';
+		session.titleGeneratedAt = undefined;
+		session.titleGenerationModelId = undefined;
+		session.titleGenerationErrorCode = undefined;
 		session.updatedAt = Date.now();
 		closeConversationManagement();
 		persistSessionRenamed(session);
@@ -2779,6 +3022,9 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 
         if (event.type === 'chat-completed') {
           thinkingSessionId = undefined;
+          if (assistantMessage && canGenerateTitleForCompletedReply(session, assistantMessage)) {
+            runConversationTitleTask(session.id, assistantMessage.id);
+          }
           if (runtimeStatus.kind === 'thinking' || runtimeStatus.kind === 'streaming') {
             resetRuntimeStatus();
           }
@@ -2858,6 +3104,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
       session.messages.push(editedMessage);
       markSessionMessageAppended(session);
       persistMessageAppended(session, editedMessage);
+      maybeApplyFirstUserMessageFallbackTitle(session, editedMessage);
       editingMessageId = undefined;
       draftText = '';
       attachmentDrafts = [];
@@ -2892,6 +3139,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
     session.messages.push(message);
     markSessionMessageAppended(session);
     persistMessageAppended(session, message);
+    maybeApplyFirstUserMessageFallbackTitle(session, message);
     draftText = '';
     attachmentDrafts = [];
     attachmentDraftNotice = undefined;

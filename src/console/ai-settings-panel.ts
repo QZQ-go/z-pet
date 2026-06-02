@@ -218,6 +218,9 @@ export function mountAiSettingsPanelInteractions({
 	const defaultModelSelect = root.querySelector<HTMLSelectElement>(
 		"[data-ai-default-model-select]",
 	);
+	const titleTaskModelSelect = root.querySelector<HTMLSelectElement>(
+		"[data-ai-title-task-model-select]",
+	);
 	const defaultModelMenu = root.querySelector<HTMLElement>(
 		"[data-ai-default-model-menu]",
 	);
@@ -1536,6 +1539,21 @@ export function mountAiSettingsPanelInteractions({
 			menu,
 			select,
 		});
+	});
+
+	titleTaskModelSelect?.addEventListener("change", () => {
+		const selectedOption = titleTaskModelSelect.selectedOptions[0];
+		const configurationId = selectedOption?.dataset.aiTitleTaskConfigurationId;
+		const modelId = selectedOption?.dataset.aiTitleTaskModelId;
+
+		if (!configurationId || !modelId) {
+			aiSettingsStore.setTitleTaskModel(null);
+			syncMarkup();
+			return;
+		}
+
+		aiSettingsStore.setTitleTaskModel({ configurationId, modelId });
+		syncMarkup();
 	});
 
 	activateConfigurationActions.forEach((action) => {

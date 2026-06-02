@@ -159,6 +159,7 @@ CREATE INDEX idx_chat_messages_parent_id
 
 当前已增加或预留的扩展点：
 
+- `chat_sessions.title_source` / `title_generated_at` / `title_generation_model_id` / `title_generation_error_code`：已用于会话标题来源、AI 标题生成时间、模型 id 和低敏失败类别；自动标题和手动重命名都通过 `ConversationStore.updateSessionTitle()` 条件写回，避免后台结果覆盖 `user-renamed` 标题；
 - `chat_action_events`：已用于受控 pet emotion / action suggestion 摘要，后续可按独立切片补动作执行结果摘要；
 - `chat_message_blocks`：reasoning、text、code、citation 等块，暂缓到消息形态需要时再做；
 - `chat_attachments`：附件 metadata 与 app data 引用，暂缓到文件 / 图片输入产品需求明确后再做；

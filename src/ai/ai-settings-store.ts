@@ -58,11 +58,18 @@ export type AiSettingsConfiguration = AiSettingsSnapshot & {
   models: AiConnectionModel[]
 }
 
+export type AiTitleTaskModelConfig = {
+  configurationId: string
+  modelId: string
+}
+
 export type AiSettingsStore = {
   getSnapshot: () => AiSettingsSnapshot
   setSnapshot: (snapshot: unknown) => void
   getConfigurations: () => AiSettingsConfiguration[]
   getActiveConfigurationId: () => string | null
+  getTitleTaskModel: () => AiTitleTaskModelConfig | null
+  setTitleTaskModel: (config: unknown) => void
   saveConfiguration: (snapshot: unknown) => AiSettingsConfiguration
   activateConfiguration: (configurationId: string) => void
   deactivateConfiguration: (configurationId: string) => void
@@ -90,6 +97,7 @@ const DEFAULT_AI_SETTINGS = createDefaultAiSettingsSnapshot()
 type AiSettingsState = {
   activeConfigurationId: string | null
   configurations: AiSettingsConfiguration[]
+  titleTaskModel: AiTitleTaskModelConfig | null
 }
 
 function isAiProviderId(value: unknown): value is AiTextStreamProviderId {
@@ -326,7 +334,7 @@ function mergeAiConnectionModel(
   return {
     ...existing,
     ...incoming,
-    enabled: existing.enabled || incoming.enabled,
+    enabled: incoming.enabled,
     source,
   }
 }
@@ -590,6 +598,32 @@ function dedupeConfigurations(configurations: AiSettingsConfiguration[]): AiSett
   return nextConfigurations
 }
 
+function sanitizeAiTitleTaskModelConfig(
+  value: unknown,
+  configurations: readonly AiSettingsConfiguration[],
+): AiTitleTaskModelConfig | null {
+  const candidate = readRecord(value)
+  const configurationId = readOptionalTrimmedString(candidate.configurationId ?? candidate.titleTaskConfigurationId)
+  const modelId = readOptionalTrimmedString(candidate.modelId ?? candidate.titleTaskModelId)
+
+  if (!configurationId || !modelId) {
+    return null
+  }
+
+  const configuration = configurations.find((item) => item.id === configurationId)
+  if (!configuration) {
+    return null
+  }
+
+  const enabledModelIds = getEnabledAiConnectionModelIds(configuration.models)
+  const modelIds = enabledModelIds.length > 0 ? enabledModelIds : configuration.modelIds
+  if (!modelIds.includes(modelId)) {
+    return null
+  }
+
+  return { configurationId, modelId }
+}
+
 function sanitizeAiSettingsState(value: unknown): AiSettingsState {
   const candidate = readRecord(value)
   const rawConfigurations = Array.isArray(candidate.configurations) ? candidate.configurations : null
@@ -652,6 +686,7 @@ function sanitizeAiSettingsState(value: unknown): AiSettingsState {
     return {
       activeConfigurationId,
       configurations,
+      titleTaskModel: sanitizeAiTitleTaskModelConfig(candidate.titleTaskModel, configurations),
     }
   }
 
@@ -661,12 +696,14 @@ function sanitizeAiSettingsState(value: unknown): AiSettingsState {
     return {
       activeConfigurationId: configuration.id,
       configurations: [configuration],
+      titleTaskModel: sanitizeAiTitleTaskModelConfig(candidate.titleTaskModel, [configuration]),
     }
   }
 
   return {
     activeConfigurationId: null,
     configurations: [],
+    titleTaskModel: null,
   }
 }
 
@@ -712,10 +749,25 @@ function cloneConfiguration(configuration: AiSettingsConfiguration): AiSettingsC
   }
 }
 
+function cloneTitleTaskModelConfig(config: AiTitleTaskModelConfig | null): AiTitleTaskModelConfig | null {
+  return config ? { ...config } : null
+}
+
+function sanitizeAiSettingsStateReferences(state: AiSettingsState): AiSettingsState {
+  return {
+    ...state,
+    titleTaskModel: sanitizeAiTitleTaskModelConfig(state.titleTaskModel, state.configurations),
+  }
+}
+
 function createAiSettingsStoreApi(
   readState: () => AiSettingsState,
   writeState: (state: AiSettingsState) => void,
 ): AiSettingsStore {
+  const commitState = (state: AiSettingsState): void => {
+    writeState(sanitizeAiSettingsStateReferences(state))
+  }
+
   const saveConfiguration = (nextSnapshot: unknown): AiSettingsConfiguration => {
     const configuration = sanitizeAiSettingsConfiguration(nextSnapshot)
     const state = readState()
@@ -725,9 +777,10 @@ function createAiSettingsStoreApi(
     const nextState = {
       activeConfigurationId: configuration.id,
       configurations,
+      titleTaskModel: state.titleTaskModel,
     }
 
-    writeState(nextState)
+    commitState(nextState)
 
     return cloneConfiguration(savedConfiguration)
   }
@@ -745,6 +798,21 @@ function createAiSettingsStoreApi(
     getActiveConfigurationId() {
       return readState().activeConfigurationId
     },
+    getTitleTaskModel() {
+      const state = readState()
+
+      return cloneTitleTaskModelConfig(
+        sanitizeAiTitleTaskModelConfig(state.titleTaskModel, state.configurations),
+      )
+    },
+    setTitleTaskModel(config) {
+      const state = readState()
+
+      commitState({
+        ...state,
+        titleTaskModel: sanitizeAiTitleTaskModelConfig(config, state.configurations),
+      })
+    },
     saveConfiguration,
     activateConfiguration(configurationId) {
       const state = readState()
@@ -753,7 +821,7 @@ function createAiSettingsStoreApi(
         return
       }
 
-      writeState({
+      commitState({
         ...state,
         activeConfigurationId: configurationId,
       })
@@ -765,7 +833,7 @@ function createAiSettingsStoreApi(
         return
       }
 
-      writeState({
+      commitState({
         ...state,
         activeConfigurationId: null,
       })
@@ -777,9 +845,10 @@ function createAiSettingsStoreApi(
         ? configurations[0]?.id ?? null
         : state.activeConfigurationId
 
-      writeState({
+      commitState({
         activeConfigurationId,
         configurations,
+        titleTaskModel: state.titleTaskModel,
       })
     },
   }

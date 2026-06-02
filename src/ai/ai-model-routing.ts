@@ -1,5 +1,6 @@
 import type { AiConnectionEndpointKind } from "./ai-connection-diagnostic"
 import type { AiTextStreamProviderId } from "./ai-provider-catalog"
+import type { AiSettingsConfiguration, AiTitleTaskModelConfig } from "./ai-settings-store"
 
 export type AiProviderTransport =
   | "native-openai-responses"
@@ -41,6 +42,17 @@ export type AiModelRouteInput = {
   modelId: string
   apiFormat?: AiApiFormat
   model?: AiModelRouteModelMetadata | null
+}
+
+export type AiResolvedTitleTaskModelRoute = {
+  configurationId: string
+  providerId: AiTextStreamProviderId
+  modelId: string
+  apiFormat?: AiApiFormat
+  baseURL?: string
+  credentialRef: AiSettingsConfiguration["credentialRef"]
+  model?: AiModelRouteModelMetadata
+  route: AiModelRoute
 }
 
 function inferModelVisionCapability(modelId: string): boolean {
@@ -130,6 +142,66 @@ export function resolveAiModelRoute(
   }
 
   return createAiModelRoute(providerId, routeModelId, "ai-sdk-adapter-fallback", "sdk-openai-compatible", "chat-completions", false, false)
+}
+
+export function resolveAiTitleTaskModelRoute(input: {
+  titleTaskModel: AiTitleTaskModelConfig | null | undefined
+  configurations: readonly AiSettingsConfiguration[]
+}): AiResolvedTitleTaskModelRoute | undefined {
+  const titleTaskModel = input.titleTaskModel
+  if (!titleTaskModel) {
+    return undefined
+  }
+
+  const configuration = input.configurations.find(
+    (candidate) => candidate.id === titleTaskModel.configurationId,
+  )
+  if (!configuration) {
+    return undefined
+  }
+
+  const configuredModel = configuration.models.find(
+    (candidate) => candidate.id === titleTaskModel.modelId,
+  )
+  if (configuredModel && !configuredModel.enabled) {
+    return undefined
+  }
+  if (!configuredModel && !configuration.modelIds.includes(titleTaskModel.modelId)) {
+    return undefined
+  }
+
+  const routeModelMetadata = configuredModel
+    ? {
+        apiFormat: configuredModel.apiFormat,
+        upstreamModelId: configuredModel.upstreamModelId,
+        supportsVision: configuredModel.supportsVision,
+      }
+    : undefined
+  const route = resolveAiModelRoute({
+    providerId: configuration.providerId,
+    modelId: titleTaskModel.modelId,
+    apiFormat: configuration.apiFormat,
+    model: routeModelMetadata,
+  })
+  const resolved: AiResolvedTitleTaskModelRoute = {
+    configurationId: configuration.id,
+    providerId: configuration.providerId,
+    modelId: titleTaskModel.modelId,
+    credentialRef: configuration.credentialRef,
+    route,
+  }
+
+  if (configuration.apiFormat) {
+    resolved.apiFormat = configuration.apiFormat
+  }
+  if (configuration.baseURL) {
+    resolved.baseURL = configuration.baseURL
+  }
+  if (routeModelMetadata) {
+    resolved.model = routeModelMetadata
+  }
+
+  return resolved
 }
 
 function createAiModelRoute(

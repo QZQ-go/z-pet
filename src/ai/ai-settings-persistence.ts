@@ -28,6 +28,7 @@ export type CreateTauriAppScopedAiSettingsStoreOptions = {
 function createStoredState(store: AiSettingsStore): unknown {
 	return {
 		activeConfigurationId: store.getActiveConfigurationId(),
+		titleTaskModel: store.getTitleTaskModel(),
 		configurations: store.getConfigurations(),
 	};
 }
@@ -108,6 +109,11 @@ export async function createTauriAppScopedAiSettingsStore({
 		},
 		getConfigurations: memoryStore.getConfigurations,
 		getActiveConfigurationId: memoryStore.getActiveConfigurationId,
+		getTitleTaskModel: memoryStore.getTitleTaskModel,
+		setTitleTaskModel(config: unknown): void {
+			memoryStore.setTitleTaskModel(config);
+			persistBestEffort();
+		},
 		saveConfiguration(snapshot: unknown): AiSettingsConfiguration {
 			const configuration = memoryStore.saveConfiguration(snapshot);
 			persistBestEffort();

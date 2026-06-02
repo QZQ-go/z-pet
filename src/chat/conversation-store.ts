@@ -39,9 +39,19 @@ export type ConversationMessage = {
 	attachments?: ConversationMessageAttachment[];
 };
 
+export type ConversationSessionTitleSource =
+	| 'default'
+	| 'first-user-message'
+	| 'ai-generated'
+	| 'user-renamed';
+
 export type ConversationSession = {
 	id: string;
 	title: string;
+	titleSource: ConversationSessionTitleSource;
+	titleGeneratedAt?: string;
+	titleGenerationModelId?: string;
+	titleGenerationErrorCode?: string;
 	suiteId?: string;
 	createdAt: string;
 	updatedAt: string;
@@ -106,6 +116,10 @@ export type GetSessionInput = {
 export type CreateSessionInput = {
 	id?: string;
 	title?: string;
+	titleSource?: ConversationSessionTitleSource;
+	titleGeneratedAt?: string;
+	titleGenerationModelId?: string;
+	titleGenerationErrorCode?: string;
 	suiteId?: string;
 	createdAt?: string;
 };
@@ -114,6 +128,23 @@ export type RenameSessionInput = {
 	sessionId: string;
 	title: string;
 	updatedAt?: string;
+};
+
+export type UpdateSessionTitleInput = {
+	sessionId: string;
+	title: string;
+	titleSource: ConversationSessionTitleSource;
+	updatedAt?: string;
+	titleGeneratedAt?: string;
+	titleGenerationModelId?: string;
+	titleGenerationErrorCode?: string;
+	expectedTitleSources?: readonly ConversationSessionTitleSource[];
+	expectedUpdatedAt?: string;
+};
+
+export type UpdateSessionTitleResult = {
+	applied: boolean;
+	session?: ConversationSession;
 };
 
 export type DeleteSessionInput = {
@@ -201,6 +232,7 @@ export type ConversationStore = {
 	getSession(input: GetSessionInput): Promise<ConversationSession | undefined>;
 	createSession(input?: CreateSessionInput): Promise<ConversationSession>;
 	renameSession(input: RenameSessionInput): Promise<void>;
+	updateSessionTitle(input: UpdateSessionTitleInput): Promise<UpdateSessionTitleResult>;
 	deleteSession(input: DeleteSessionInput): Promise<void>;
 	appendMessage(input: AppendMessageInput): Promise<ConversationMessage>;
 	updateMessageContent(input: UpdateMessageContentInput): Promise<ConversationMessage | undefined>;

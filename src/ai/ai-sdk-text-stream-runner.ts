@@ -70,7 +70,7 @@ export function createAiSdkTextStreamRunner<TModel>(
       messages: toAiTextOnlyChatMessages(request.messages),
     }
 
-    const enablePetActionTools = isAiPetActionToolCallRuntimeEnabled(route)
+    const enablePetActionTools = !request.disablePetActionTools && isAiPetActionToolCallRuntimeEnabled(route)
 
     if (enablePetActionTools) {
       streamInput.tools = await createAiSdkPetActionTools()
@@ -237,7 +237,7 @@ export function createDefaultAiSdkTextStreamRunner(): AiTextStreamRunner {
       apiFormat: request.apiFormat,
       model: request.model,
     })
-    const enablePetActionTools = isAiPetActionToolCallRuntimeEnabled(route)
+    const enablePetActionTools = !request.disablePetActionTools && isAiPetActionToolCallRuntimeEnabled(route)
     const streamInput: Parameters<typeof streamText>[0] = {
       model,
       messages: toAiTextOnlyChatMessages(request.messages),

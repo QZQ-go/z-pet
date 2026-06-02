@@ -32,6 +32,7 @@ export function runConversationStoreContractTests(
 			expect(firstSession).toMatchObject({
 				id: 'session-1',
 				title: '第一段对话',
+				titleSource: 'user-renamed',
 				createdAt: '2026-05-25T01:00:00.000Z',
 				updatedAt: '2026-05-25T01:00:00.000Z',
 				messages: [],
@@ -42,11 +43,13 @@ export function runConversationStoreContractTests(
 				expect.objectContaining({
 					id: 'session-2',
 					title: '第二段对话',
+					titleSource: 'user-renamed',
 					messageCount: 0,
 				}),
 				expect.objectContaining({
 					id: 'session-1',
 					title: '第一段对话',
+					titleSource: 'user-renamed',
 					messageCount: 0,
 				}),
 			]);
@@ -58,7 +61,7 @@ export function runConversationStoreContractTests(
 			});
 
 			expect(await store.listSessions()).toEqual([
-				expect.objectContaining({ id: 'session-1', title: '改名后的对话' }),
+				expect.objectContaining({ id: 'session-1', title: '改名后的对话', titleSource: 'user-renamed' }),
 				expect.objectContaining({ id: 'session-2', title: '第二段对话' }),
 			]);
 
@@ -67,6 +70,93 @@ export function runConversationStoreContractTests(
 			expect(await store.getSession({ sessionId: 'session-1' })).toBeUndefined();
 			expect(await store.getActiveSessionId()).toBeUndefined();
 			expect((await store.listSessions()).map((session) => session.id)).toEqual(['session-2']);
+		});
+
+		test('conditionally updates automatic session titles without overriding user-renamed titles', async () => {
+			const store = createStore();
+
+			await store.createSession({
+				id: 'session-1',
+				createdAt: '2026-05-25T01:00:00.000Z',
+				titleSource: 'default',
+			});
+
+			await expect(store.updateSessionTitle({
+				sessionId: 'session-1',
+				title: '第一条消息标题',
+				titleSource: 'first-user-message',
+				expectedTitleSources: ['default'],
+				updatedAt: '2026-05-25T01:01:00.000Z',
+			})).resolves.toEqual({
+				applied: true,
+				session: expect.objectContaining({
+					id: 'session-1',
+					title: '第一条消息标题',
+					titleSource: 'first-user-message',
+					updatedAt: '2026-05-25T01:01:00.000Z',
+				}),
+			});
+
+			await store.renameSession({
+				sessionId: 'session-1',
+				title: '用户自己的标题',
+				updatedAt: '2026-05-25T01:02:00.000Z',
+			});
+
+			await expect(store.updateSessionTitle({
+				sessionId: 'session-1',
+				title: '自动标题不该覆盖',
+				titleSource: 'first-user-message',
+				expectedTitleSources: ['default', 'first-user-message'],
+				updatedAt: '2026-05-25T01:03:00.000Z',
+			})).resolves.toEqual({
+				applied: false,
+				session: expect.objectContaining({
+					title: '用户自己的标题',
+					titleSource: 'user-renamed',
+				}),
+			});
+			expect(await store.getSession({ sessionId: 'session-1' })).toEqual(expect.objectContaining({
+				title: '用户自己的标题',
+				titleSource: 'user-renamed',
+				updatedAt: '2026-05-25T01:02:00.000Z',
+			}));
+		});
+
+		test('stores low-sensitive title generation failure metadata without changing fallback title ownership', async () => {
+			const store = createStore();
+
+			await store.createSession({
+				id: 'session-1',
+				title: '第一条消息标题',
+				titleSource: 'first-user-message',
+				createdAt: '2026-05-25T01:00:00.000Z',
+			});
+
+			await expect(store.updateSessionTitle({
+				sessionId: 'session-1',
+				title: '第一条消息标题',
+				titleSource: 'first-user-message',
+				titleGenerationModelId: 'title-mini',
+				titleGenerationErrorCode: 'provider-unavailable',
+				expectedTitleSources: ['first-user-message'],
+				updatedAt: '2026-05-25T01:01:00.000Z',
+			})).resolves.toEqual({
+				applied: true,
+				session: expect.objectContaining({
+					title: '第一条消息标题',
+					titleSource: 'first-user-message',
+					titleGenerationModelId: 'title-mini',
+					titleGenerationErrorCode: 'provider-unavailable',
+				}),
+			});
+
+			expect(await store.getSession({ sessionId: 'session-1' })).toEqual(expect.objectContaining({
+				title: '第一条消息标题',
+				titleSource: 'first-user-message',
+				titleGenerationModelId: 'title-mini',
+				titleGenerationErrorCode: 'provider-unavailable',
+			}));
 		});
 
 		test('appends messages, preserves branch pointers, and supports content updates', async () => {
@@ -415,11 +505,41 @@ describe('conversation store contracts', () => {
 		createConversationStoreFromPetChatHistoryStore(createMemoryPetChatHistoryStore())
 	));
 
+	test('localStorage history adapter persists title source metadata across adapter lifetimes', async () => {
+		const historyStore = createMemoryPetChatHistoryStore();
+		const firstAdapter = createConversationStoreFromPetChatHistoryStore(historyStore);
+
+		await firstAdapter.createSession({
+			id: 'session-1',
+			title: '第一条消息标题',
+			titleSource: 'first-user-message',
+			createdAt: '2026-05-25T01:00:00.000Z',
+		});
+		await firstAdapter.updateSessionTitle({
+			sessionId: 'session-1',
+			title: 'AI 优化标题',
+			titleSource: 'ai-generated',
+			titleGeneratedAt: '2026-05-25T01:01:00.000Z',
+			titleGenerationModelId: 'title-mini',
+			expectedTitleSources: ['first-user-message'],
+			updatedAt: '2026-05-25T01:01:00.000Z',
+		});
+
+		const secondAdapter = createConversationStoreFromPetChatHistoryStore(historyStore);
+
+		await expect(secondAdapter.getSession({ sessionId: 'session-1' })).resolves.toEqual(expect.objectContaining({
+			title: 'AI 优化标题',
+			titleSource: 'ai-generated',
+			titleGeneratedAt: '2026-05-25T01:01:00.000Z',
+			titleGenerationModelId: 'title-mini',
+		}));
+	});
+
 	test('declares the initial SQLite schema used by the future native store', () => {
 		const migrationSql = getChatDatabaseMigrationStatements().join('\n');
 
-		expect(CHAT_DATABASE_SCHEMA_VERSION).toBe(3);
-		expect(getChatDatabaseMigrationStatements()).toHaveLength(3);
+		expect(CHAT_DATABASE_SCHEMA_VERSION).toBe(4);
+		expect(getChatDatabaseMigrationStatements()).toHaveLength(4);
 		expect(migrationSql).toContain('CREATE TABLE IF NOT EXISTS chat_meta');
 		expect(migrationSql).toContain('CREATE TABLE IF NOT EXISTS chat_sessions');
 		expect(migrationSql).toContain('CREATE TABLE IF NOT EXISTS chat_messages');
@@ -435,6 +555,10 @@ describe('conversation store contracts', () => {
 		expect(migrationSql).toContain('CREATE TABLE IF NOT EXISTS chat_attachments');
 		expect(migrationSql).toContain('storage_ref TEXT NOT NULL');
 		expect(migrationSql).toContain('idx_chat_attachments_message_id');
+		expect(migrationSql).toContain('title_source TEXT NOT NULL DEFAULT');
+		expect(migrationSql).toContain('title_generated_at TEXT');
+		expect(migrationSql).toContain('title_generation_model_id TEXT');
+		expect(migrationSql).toContain('title_generation_error_code TEXT');
 		expect(migrationSql).toContain('ON DELETE CASCADE');
 		expect(migrationSql).not.toContain('api_key');
 		expect(migrationSql).not.toContain('authorization');

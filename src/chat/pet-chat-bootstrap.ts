@@ -19,6 +19,7 @@ import { createConversationStoreFromPetChatHistoryStore } from "./conversation-h
 import { migrateLocalStorageV1ChatHistoryToSqlite } from "./conversation-local-storage-v1-migration";
 import { createConversationTauriSqliteDriver, createConversationTauriSqliteStore } from "./conversation-tauri-sqlite-store";
 import type { ConversationStore } from "./conversation-store";
+import type { ConversationTitleGenerator } from "./conversation-title-generator";
 import { createTauriChatAttachmentStorageDriver, type ChatAttachmentStorageDriver } from "./chat-attachment-storage";
 import {
 	PET_CHAT_HISTORY_KEY,
@@ -40,6 +41,7 @@ export interface MountDefaultPetChatAppOptions {
 	onPetActionSuggested?: (event: AiPetActionSuggestedEvent) => void;
 	onPresenceFeedback?: (event: AiChatPresenceFeedbackSignal) => void;
 	conversationStore?: ConversationStore;
+	titleGenerator?: ConversationTitleGenerator;
 	attachmentStorage?: ChatAttachmentStorageDriver;
 	chatHistoryStore?: PetChatHistoryStore;
 	petPreferencesStorage?: Pick<Storage, "getItem">;
@@ -61,6 +63,41 @@ async function createLazyDefaultPetChatAiResponder(aiSettings?: AiSettingsSnapsh
 		apiFormat: aiSettings.apiFormat,
 		baseURL: aiSettings.baseURL,
 	} : undefined);
+}
+
+async function createLazyDefaultConversationTitleGenerator(
+	aiSettingsStore: AiSettingsStore | undefined,
+): Promise<ConversationTitleGenerator | undefined> {
+	if (!aiSettingsStore) {
+		return undefined;
+	}
+
+	const [
+		{ createAiConversationTitleGenerator },
+		{ createPersistentAiCredentialStore },
+		{ createTauriLocalFileAiCredentialPersistence },
+		{ createTauriAiTextStreamRunner },
+	] = await Promise.all([
+		import("./conversation-title-generator"),
+		import("../ai/ai-credential-store"),
+		import("../ai/ai-tauri-credential-persistence"),
+		import("../ai/ai-tauri-text-chat-runner"),
+	]);
+	let credentialStore;
+
+	try {
+		credentialStore = await createPersistentAiCredentialStore(
+			createTauriLocalFileAiCredentialPersistence(),
+		);
+	} catch {
+		return undefined;
+	}
+
+	return createAiConversationTitleGenerator({
+		aiSettingsStore,
+		credentialStore,
+		runTextStream: createTauriAiTextStreamRunner(),
+	});
 }
 
 function createDefaultChatHistoryStore(): PetChatHistoryStore | undefined {
@@ -248,6 +285,7 @@ export async function mountDefaultPetChatApp(
 		?? createFallbackConversationStore(fallbackChatHistoryStore);
 	const attachmentStorage = options.attachmentStorage ?? createDefaultChatAttachmentStorage();
 	const aiSettingsStore = await resolveDefaultAiSettingsStore(options);
+	const titleGenerator = options.titleGenerator ?? await createLazyDefaultConversationTitleGenerator(aiSettingsStore);
 	const aiSettings = aiSettingsStore?.getSnapshot() ?? resolveDefaultAiSettingsSnapshot(options);
 	const activeConfiguration = aiSettingsStore
 		?.getConfigurations()
@@ -284,6 +322,7 @@ export async function mountDefaultPetChatApp(
 			onPetActionSuggested: options.onPetActionSuggested,
 			onPresenceFeedback: options.onPresenceFeedback,
 			conversationStore,
+			titleGenerator,
 			attachmentStorage,
 			companionStageSnapshot,
 		});
@@ -297,6 +336,7 @@ export async function mountDefaultPetChatApp(
 			onPetActionSuggested: options.onPetActionSuggested,
 			onPresenceFeedback: options.onPresenceFeedback,
 			conversationStore,
+			titleGenerator,
 			attachmentStorage,
 			companionStageSnapshot,
 		});

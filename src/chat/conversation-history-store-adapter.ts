@@ -10,6 +10,7 @@ import type {
 	ConversationMessageAttachment,
 	ConversationMessageMetadata,
 	ConversationSession,
+	ConversationSessionTitleSource,
 	ConversationStore,
 	CreateSessionInput,
 	DeleteSessionInput,
@@ -22,6 +23,8 @@ import type {
 	SearchMessagesInput,
 	SessionSummary,
 	SetCurrentMessageInput,
+	UpdateSessionTitleInput,
+	UpdateSessionTitleResult,
 	UpdateMessageContentInput,
 } from './conversation-store';
 import type {
@@ -45,6 +48,40 @@ function normalizeDateString(value: string | undefined, fallback: string): strin
 	const candidate = readString(value);
 
 	return candidate && !Number.isNaN(Date.parse(candidate)) ? new Date(candidate).toISOString() : fallback;
+}
+
+function normalizeOptionalDateString(value: string | undefined): string | undefined {
+	const normalized = normalizeDateString(value, '');
+
+	return normalized || undefined;
+}
+
+function normalizeOptionalTitleMetadataString(value: string | undefined): string | undefined {
+	const normalized = readString(value);
+
+	return normalized || undefined;
+}
+
+function normalizeTitleSource(value: ConversationSessionTitleSource | undefined, fallback: ConversationSessionTitleSource): ConversationSessionTitleSource {
+	if (
+		value === 'default'
+		|| value === 'first-user-message'
+		|| value === 'ai-generated'
+		|| value === 'user-renamed'
+	) {
+		return value;
+	}
+
+	return fallback;
+}
+
+function inferCreatedTitleSource(title: string, titleSource: ConversationSessionTitleSource | undefined): ConversationSessionTitleSource {
+	const normalizedTitle = readString(title);
+	const fallback = normalizedTitle && normalizedTitle !== DEFAULT_SESSION_TITLE
+		? 'user-renamed'
+		: 'default';
+
+	return normalizeTitleSource(titleSource, fallback);
 }
 
 function metadataToConversation(metadata: PetChatHistoryMessageMetadata | undefined): ConversationMessageMetadata | undefined {
@@ -196,11 +233,21 @@ function toConversationSession(session: PetChatHistorySession): ConversationSess
 	const conversationSession: ConversationSession = {
 		id: session.id,
 		title: session.title,
+		titleSource: inferCreatedTitleSource(session.title, session.titleSource),
 		createdAt: session.createdAt,
 		updatedAt: session.updatedAt,
 		messages: session.messages.map((message) => toConversationMessage(session.id, message)),
 	};
 
+	if (session.titleGeneratedAt) {
+		conversationSession.titleGeneratedAt = session.titleGeneratedAt;
+	}
+	if (session.titleGenerationModelId) {
+		conversationSession.titleGenerationModelId = session.titleGenerationModelId;
+	}
+	if (session.titleGenerationErrorCode) {
+		conversationSession.titleGenerationErrorCode = session.titleGenerationErrorCode;
+	}
 	if (session.currentMessageId) {
 		conversationSession.currentMessageId = session.currentMessageId;
 	}
@@ -235,11 +282,21 @@ function toHistorySession(session: ConversationSession): PetChatHistorySession {
 	const historySession: PetChatHistorySession = {
 		id: session.id,
 		title: session.title,
+		titleSource: session.titleSource,
 		createdAt: session.createdAt,
 		updatedAt: session.updatedAt,
 		messages: session.messages.map(toHistoryMessage),
 	};
 
+	if (session.titleGeneratedAt) {
+		historySession.titleGeneratedAt = session.titleGeneratedAt;
+	}
+	if (session.titleGenerationModelId) {
+		historySession.titleGenerationModelId = session.titleGenerationModelId;
+	}
+	if (session.titleGenerationErrorCode) {
+		historySession.titleGenerationErrorCode = session.titleGenerationErrorCode;
+	}
 	if (session.currentMessageId) {
 		historySession.currentMessageId = session.currentMessageId;
 	}
@@ -302,6 +359,7 @@ function summarizeSession(session: ConversationSession): SessionSummary {
 	const summary: SessionSummary = {
 		id: session.id,
 		title: session.title,
+		titleSource: session.titleSource,
 		createdAt: session.createdAt,
 		updatedAt: session.updatedAt,
 		messageCount: session.messages.length,
@@ -432,6 +490,32 @@ function writeSessions(
 	});
 }
 
+function applySessionTitleUpdate(
+	session: ConversationSession,
+	input: UpdateSessionTitleInput,
+): UpdateSessionTitleResult {
+	const expectedTitleSources = input.expectedTitleSources?.map((source) => normalizeTitleSource(source, 'default'));
+
+	if (expectedTitleSources && !expectedTitleSources.includes(session.titleSource)) {
+		return { applied: false, session: cloneConversationSession(session) };
+	}
+	if (input.expectedUpdatedAt && session.updatedAt !== normalizeDateString(input.expectedUpdatedAt, '')) {
+		return { applied: false, session: cloneConversationSession(session) };
+	}
+
+	const updatedSession: ConversationSession = {
+		...session,
+		title: readString(input.title) || DEFAULT_SESSION_TITLE,
+		titleSource: normalizeTitleSource(input.titleSource, 'default'),
+		updatedAt: normalizeDateString(input.updatedAt, nowIsoString()),
+		titleGeneratedAt: normalizeOptionalDateString(input.titleGeneratedAt),
+		titleGenerationModelId: normalizeOptionalTitleMetadataString(input.titleGenerationModelId),
+		titleGenerationErrorCode: normalizeOptionalTitleMetadataString(input.titleGenerationErrorCode),
+	};
+
+	return { applied: true, session: cloneConversationSession(updatedSession) };
+}
+
 export function createConversationStoreFromPetChatHistoryStore(historyStore: PetChatHistoryStore): ConversationStore {
 	const actionEvents = new Map<string, ConversationActionEvent>();
 
@@ -463,9 +547,11 @@ export function createConversationStoreFromPetChatHistoryStore(historyStore: Pet
 			const state = readState();
 			const createdAt = normalizeDateString(input.createdAt, nowIsoString());
 			const id = readString(input.id) || createSequentialId('session', findNextSequentialId('session', state.sessions.map((session) => session.id)));
+			const title = readString(input.title) || DEFAULT_SESSION_TITLE;
 			const session: ConversationSession = {
 				id,
-				title: readString(input.title) || DEFAULT_SESSION_TITLE,
+				title,
+				titleSource: inferCreatedTitleSource(title, input.titleSource),
 				createdAt,
 				updatedAt: createdAt,
 				messages: [],
@@ -487,11 +573,32 @@ export function createConversationStoreFromPetChatHistoryStore(historyStore: Pet
 				? {
 						...session,
 						title: readString(input.title) || DEFAULT_SESSION_TITLE,
+						titleSource: 'user-renamed' as const,
+						titleGeneratedAt: undefined,
+						titleGenerationModelId: undefined,
+						titleGenerationErrorCode: undefined,
 						updatedAt,
 					}
 				: session);
 
 			writeState(sessions, state.activeSessionId);
+		},
+		async updateSessionTitle(input: UpdateSessionTitleInput) {
+			const state = readState();
+			let result: UpdateSessionTitleResult = { applied: false };
+			const sessions = state.sessions.map((session) => {
+				if (session.id !== input.sessionId) {
+					return session;
+				}
+
+				result = applySessionTitleUpdate(session, input);
+
+				return result.applied && result.session ? result.session : session;
+			});
+
+			writeState(sessions, state.activeSessionId);
+
+			return result;
 		},
 		async deleteSession(input: DeleteSessionInput) {
 			const state = readState();
@@ -503,7 +610,6 @@ export function createConversationStoreFromPetChatHistoryStore(historyStore: Pet
 					actionEvents.delete(eventId);
 				}
 			}
-
 			writeState(sessions, activeSessionId);
 		},
 		async appendMessage(input: AppendMessageInput) {

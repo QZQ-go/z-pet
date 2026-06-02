@@ -23,6 +23,7 @@ import type {
 	AiConnectionModelSource,
 	AiSettingsConfiguration,
 	AiSettingsSnapshot,
+	AiTitleTaskModelConfig,
 } from "../ai/ai-settings-store";
 import type {
 	ConsoleAiSettingsFormDraft,
@@ -224,6 +225,70 @@ function renderAiChatActionDiagnostic(
 					<pre>${escapeHtml(diagnosticCopy)}</pre>
 				</div>
 			</details>
+		</div>
+	`.trim();
+}
+
+function getEnabledAiConfigurationModels(
+	configuration: AiSettingsConfiguration,
+): AiConnectionModel[] {
+	const enabledModels = configuration.models.filter((model) => model.enabled);
+	if (enabledModels.length > 0) {
+		return enabledModels;
+	}
+
+	return configuration.modelIds.map((modelId) => ({
+		id: modelId,
+		enabled: true,
+		source: "legacy",
+	}));
+}
+
+function renderAiTitleTaskModelSetting({
+	aiConfigurations,
+	titleTaskModel,
+}: {
+	aiConfigurations: readonly AiSettingsConfiguration[];
+	titleTaskModel: AiTitleTaskModelConfig | null;
+}): string {
+	let optionIndex = 0;
+	const options = aiConfigurations
+		.flatMap((configuration) => {
+			const serviceName = getAiServiceName(
+				configuration.providerId,
+				configuration.servicePresetId,
+				configuration.serviceName,
+			);
+
+			return getEnabledAiConfigurationModels(configuration).map((model) => {
+				const selected =
+					titleTaskModel?.configurationId === configuration.id
+					&& titleTaskModel.modelId === model.id;
+				const label = `${serviceName} / ${model.displayName ?? model.id}`;
+				const value = String(optionIndex);
+				optionIndex += 1;
+
+				return `
+					<option value="${escapeHtml(value)}" data-ai-title-task-configuration-id="${escapeHtml(configuration.id)}" data-ai-title-task-model-id="${escapeHtml(model.id)}" ${selected ? "selected" : ""}>${escapeHtml(label)}</option>
+				`.trim();
+			});
+		})
+		.join("");
+	const hasOptions = options.length > 0;
+
+	return `
+		<div class="pet-console-section__summary" data-ai-title-task-model-setting>
+			<div class="pet-console-summary-grid">
+				<div class="pet-console-summary-row" data-console-summary-row>
+					<span>标题优化模型</span>
+					<label class="pet-ai-config-mini-field" for="console-ai-title-task-model">
+						<select id="console-ai-title-task-model" class="${PET_CONSOLE_UI_CLASSES.select}" data-ai-title-task-model-select ${hasOptions ? "" : "disabled"}>
+							<option value="" ${titleTaskModel ? "" : "selected"}>不使用 AI 自动优化标题</option>
+							${options}
+						</select>
+					</label>
+				</div>
+			</div>
 		</div>
 	`.trim();
 }
@@ -1644,6 +1709,7 @@ export function renderAiSettingsPanel({
 	aiModelOptions,
 	aiConfigurations,
 	activeConfigurationId,
+	titleTaskModel,
 	aiCredentialStore,
 	aiConnectionDiagnostic,
 	aiChatActionDiagnostic,
@@ -1659,6 +1725,7 @@ export function renderAiSettingsPanel({
 	aiModelOptions: readonly string[];
 	aiConfigurations: AiSettingsConfiguration[];
 	activeConfigurationId: string | null;
+	titleTaskModel: AiTitleTaskModelConfig | null;
 	aiCredentialStore: AiCredentialStore;
 	aiConnectionDiagnostic: AiConnectionDiagnostic | null;
 	aiChatActionDiagnostic: ConsoleAiChatActionDiagnostic;
@@ -1697,6 +1764,7 @@ export function renderAiSettingsPanel({
 					<button class="${PET_CONSOLE_UI_CLASSES.buttonPrimary}" type="button" data-ai-settings-form-open="create">新建连接</button>
 				</div>
 			</div>
+			${renderAiTitleTaskModelSetting({ aiConfigurations, titleTaskModel })}
 			<div class="pet-ai-config-list" data-ai-configuration-list>
 				${configurationCards}
 			</div>
