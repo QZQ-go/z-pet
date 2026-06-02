@@ -1927,9 +1927,15 @@ async fn test_openai_chat_completions_connection_at_base_url(
     };
 
     let status = response.status();
+    let response_body = response.text().await.unwrap_or_default();
     if status.is_success() {
+        let has_assistant_text = serde_json::from_str::<OpenAiChatCompletionsResponse>(&response_body)
+            .map(extract_openai_chat_completions_text)
+            .map(|text| !text.trim().is_empty())
+            .unwrap_or(false);
+
         return AiConnectionDiagnostic {
-            ok: true,
+            ok: has_assistant_text,
             provider_id,
             model_id,
             base_url: redacted_base_url.clone(),
@@ -1937,11 +1943,14 @@ async fn test_openai_chat_completions_connection_at_base_url(
             endpoint_kind: "chat-completions".to_string(),
             credential_source: "z-pet-local-file".to_string(),
             status_code: Some(status.as_u16()),
-            error_kind: None,
+            error_kind: if has_assistant_text {
+                None
+            } else {
+                Some("provider-unavailable".to_string())
+            },
         };
     }
 
-    let response_body = response.text().await.unwrap_or_default();
     AiConnectionDiagnostic {
         ok: false,
         provider_id,
@@ -4844,6 +4853,44 @@ mod tests {
             "z-pet connection test"
         );
         assert!(request.body.get("input").is_none());
+        server.join().expect("test server should finish");
+    }
+
+    #[test]
+    fn openai_chat_completions_connection_test_rejects_html_success_page() {
+        let listener = TcpListener::bind("127.0.0.1:0").expect("test server should bind");
+        let base_url = format!(
+            "http://{}",
+            listener
+                .local_addr()
+                .expect("test server address should resolve")
+        );
+        let (request_sender, request_receiver) = mpsc::channel();
+        let server = thread::spawn(move || {
+            respond_to_chat_request(
+                &listener,
+                200,
+                "<!doctype html><html><body>not an API response</body></html>",
+                &request_sender,
+            );
+        });
+
+        let diagnostic =
+            tauri::async_runtime::block_on(test_openai_chat_completions_connection_at_base_url(
+                "test-key".to_string(),
+                "openai-compatible".to_string(),
+                "local-model".to_string(),
+                &base_url,
+            ));
+
+        assert!(!diagnostic.ok);
+        assert_eq!(diagnostic.status_code, Some(200));
+        assert_eq!(
+            diagnostic.error_kind,
+            Some("provider-unavailable".to_string())
+        );
+        let request = request_receiver.recv().expect("request should be captured");
+        assert_eq!(request.path, "/chat/completions");
         server.join().expect("test server should finish");
     }
 
