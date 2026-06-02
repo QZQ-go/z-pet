@@ -219,6 +219,8 @@ desktop
 
 ### Wave 1：窗口 handoff controller
 
+状态：done（2026-06-02）。
+
 目标：
 
 - 为打开聊天和关闭聊天建立受控 handoff controller；
@@ -248,6 +250,14 @@ desktop
 npx vitest run src/shell/pet-chat-window.test.ts src/tauri-capabilities.test.ts
 npm run build
 ```
+
+落地记录（2026-06-02）：
+
+- 新增 `src/shell/pet-chat-handoff.ts`，收口 `desktop -> handoffPending -> chatStageActive -> recovering -> desktop` 状态机。
+- `openPetChatWindow()` 在创建或聚焦 `pet-chat` 后进入 `handoffPending` 并发出 `companion-stage-requested`；只有收到匹配 handoffId、且支持 idle / thinking 的 `companion-stage-ready` 后才隐藏 `main`。
+- `companion-stage-failed`、`companion-stage-closing`、`tauri://destroyed`、`tauri://error`、ready timeout、global listener 注册失败和 chat window lifecycle listener 注册失败都会恢复或保持 `main` 可见。
+- `src/shell/pet-window.ts` 已补齐 `hideWindow` / `isWindowVisible` 封装，`src-tauri/capabilities/default.json` 已补 `core:window:allow-hide` / `core:window:allow-is-visible`。
+- 当前生产路径仍需要 Wave 2 发出真实 `companion-stage-ready` 才会隐藏主宠；Wave 1 测试通过 stub ready payload 验证时序。
 
 ### Wave 2：Embedded pet stage 装配
 

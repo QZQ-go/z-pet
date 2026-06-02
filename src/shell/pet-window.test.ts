@@ -90,6 +90,47 @@ describe('pet-window', () => {
     expect(show).toHaveBeenCalledOnce();
   });
 
+  it('hides the current tauri window when visual handoff is requested', async () => {
+    const hide = vi.fn(async () => undefined);
+
+    getCurrentWindowMock.mockReturnValue({
+      hide,
+      close: vi.fn(async () => undefined),
+      setIgnoreCursorEvents: vi.fn(async () => undefined),
+      setFocus: vi.fn(async () => undefined),
+      startDragging: vi.fn(async () => undefined),
+      outerPosition: vi.fn(async () => ({ x: 0, y: 0 })),
+      scaleFactor: vi.fn(async () => 1),
+      onFocusChanged: vi.fn(async () => () => {}),
+    });
+
+    const controller = createPetWindowController();
+
+    await controller.hideWindow?.();
+
+    expect(hide).toHaveBeenCalledOnce();
+  });
+
+  it('reads current tauri window visibility for recovery decisions', async () => {
+    const isVisible = vi.fn(async () => false);
+
+    getCurrentWindowMock.mockReturnValue({
+      isVisible,
+      close: vi.fn(async () => undefined),
+      setIgnoreCursorEvents: vi.fn(async () => undefined),
+      setFocus: vi.fn(async () => undefined),
+      startDragging: vi.fn(async () => undefined),
+      outerPosition: vi.fn(async () => ({ x: 0, y: 0 })),
+      scaleFactor: vi.fn(async () => 1),
+      onFocusChanged: vi.fn(async () => () => {}),
+    });
+
+    const controller = createPetWindowController();
+
+    await expect(controller.isWindowVisible?.()).resolves.toBe(false);
+    expect(isVisible).toHaveBeenCalledOnce();
+  });
+
   it('centers the current tauri window when no saved position can be restored', async () => {
     const center = vi.fn(async () => undefined);
 

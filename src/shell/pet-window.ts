@@ -27,6 +27,8 @@ export interface PetWindowController {
   setMinWindowSize?(size: LogicalSizeValue | null): Promise<void>;
   closeWindow(): Promise<void>;
   showWindow?(): Promise<void>;
+  hideWindow?(): Promise<void>;
+  isWindowVisible?(): Promise<boolean>;
   centerWindow?(): Promise<void>;
   loadSavedWindowOuterPosition?(): Promise<PhysicalPoint | null>;
   setWindowOuterPosition?(position: PhysicalPoint): Promise<void>;
@@ -305,6 +307,29 @@ export function createPetWindowController(): PetWindowController {
         await currentWindow.show();
       } catch (error) {
         logWindowControllerError('show window', error);
+      }
+    },
+    async hideWindow(): Promise<void> {
+      if (!currentWindow) {
+        return;
+      }
+
+      try {
+        await currentWindow.hide();
+      } catch (error) {
+        logWindowControllerError('hide window', error);
+      }
+    },
+    async isWindowVisible(): Promise<boolean> {
+      if (!currentWindow) {
+        return typeof document === 'undefined' ? true : document.visibilityState !== 'hidden';
+      }
+
+      try {
+        return await currentWindow.isVisible();
+      } catch (error) {
+        logWindowControllerError('check window visibility', error);
+        return true;
       }
     },
     async centerWindow(): Promise<void> {

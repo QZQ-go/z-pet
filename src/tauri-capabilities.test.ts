@@ -17,6 +17,8 @@ describe('tauri capability config', () => {
     expect(config.permissions).toContain('core:webview:allow-create-webview-window');
     expect(config.permissions).toContain('core:window:allow-create');
     expect(config.permissions).toContain('core:window:allow-show');
+    expect(config.permissions).toContain('core:window:allow-hide');
+    expect(config.permissions).toContain('core:window:allow-is-visible');
     expect(config.permissions).toContain('core:window:allow-set-focus');
     expect(config.permissions).toContain('core:window:allow-set-ignore-cursor-events');
     expect(config.permissions).toContain('core:window:allow-set-position');

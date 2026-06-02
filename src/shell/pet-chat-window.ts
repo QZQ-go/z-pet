@@ -1,6 +1,11 @@
 import { LogicalPosition } from '@tauri-apps/api/dpi';
 import { WebviewWindow } from '@tauri-apps/api/webviewWindow';
 import { recordRendererDiagnostic } from "../diagnostics/local-diagnostic-producer";
+import {
+	defaultPetChatHandoffController,
+	type PetChatHandoffController,
+	type PetChatHandoffChatWindow,
+} from "./pet-chat-handoff";
 
 export const PET_CHAT_WINDOW_LABEL = 'pet-chat';
 
@@ -12,6 +17,11 @@ const PET_CHAT_WINDOW_MAX_WIDTH = 1100;
 const PET_CHAT_WINDOW_MAX_HEIGHT = 920;
 const PET_CHAT_WINDOW_WIDTH_RATIO = 0.68;
 const PET_CHAT_WINDOW_HEIGHT_RATIO = 0.792;
+
+export interface OpenPetChatWindowOptions {
+	handoffController?: Pick<PetChatHandoffController, "beginHandoff">;
+	createHandoffId?: () => string;
+}
 
 function clampWindowDimension(value: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, value));
@@ -63,13 +73,39 @@ function resolvePetChatWindowSize(): { width: number; height: number } {
   };
 }
 
-export async function openPetChatWindow(): Promise<void> {
+function defaultCreateHandoffId(): string {
+	const randomId = globalThis.crypto?.randomUUID?.();
+
+	if (randomId) {
+		return randomId;
+	}
+
+	return `chat-handoff-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+async function beginCompanionStageHandoff(
+	chatWindow: PetChatHandoffChatWindow | null,
+	options: Required<OpenPetChatWindowOptions>,
+): Promise<void> {
+	await options.handoffController.beginHandoff({
+		handoffId: options.createHandoffId(),
+		chatWindow,
+	});
+}
+
+export async function openPetChatWindow(options: OpenPetChatWindowOptions = {}): Promise<void> {
+	const handoffOptions: Required<OpenPetChatWindowOptions> = {
+		handoffController: options.handoffController ?? defaultPetChatHandoffController,
+		createHandoffId: options.createHandoffId ?? defaultCreateHandoffId,
+	};
+
   try {
     const existingWindow = await WebviewWindow.getByLabel(PET_CHAT_WINDOW_LABEL);
 
     if (existingWindow) {
       await existingWindow.show();
       await existingWindow.setFocus();
+      await beginCompanionStageHandoff(existingWindow, handoffOptions);
       return;
     }
 
@@ -106,6 +142,7 @@ export async function openPetChatWindow(): Promise<void> {
         },
       });
     });
+    await beginCompanionStageHandoff(chatWindow, handoffOptions);
   } catch (error) {
     recordRendererDiagnostic({
       surface: 'main',
