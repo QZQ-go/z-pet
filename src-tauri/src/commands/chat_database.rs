@@ -11,12 +11,12 @@ use tauri::Manager;
 const CHAT_DATABASE_DIRECTORY: &str = "chat";
 const CHAT_DATABASE_FILE: &str = "chat.sqlite";
 const CHAT_ATTACHMENT_DIRECTORY: &str = "attachments";
-const CHAT_DATABASE_SCHEMA_VERSION: i64 = 3;
+const CHAT_DATABASE_SCHEMA_VERSION: i64 = 4;
 const CHAT_DATABASE_SCHEMA_VERSION_KEY: &str = "schema_version";
 const CHAT_DATABASE_LOCAL_STORAGE_V1_IMPORTED_AT_KEY: &str = "chat_history_v1_imported_at";
 const CHAT_ATTACHMENT_MAX_BYTES: usize = 5 * 1024 * 1024;
 
-const CHAT_DATABASE_MIGRATIONS: [&str; 3] = [
+const CHAT_DATABASE_MIGRATIONS: [&str; 4] = [
     r#"
 CREATE TABLE IF NOT EXISTS chat_meta (
   key TEXT PRIMARY KEY,
@@ -101,6 +101,13 @@ CREATE TABLE IF NOT EXISTS chat_attachments (
 
 CREATE INDEX IF NOT EXISTS idx_chat_attachments_message_id
   ON chat_attachments(message_id);
+"#,
+    r#"
+ALTER TABLE chat_messages ADD COLUMN endpoint_kind TEXT;
+ALTER TABLE chat_messages ADD COLUMN base_url_origin TEXT;
+ALTER TABLE chat_messages ADD COLUMN credential_source TEXT;
+ALTER TABLE chat_messages ADD COLUMN status_code INTEGER;
+ALTER TABLE chat_messages ADD COLUMN failure_stage TEXT;
 "#,
 ];
 
@@ -237,13 +244,18 @@ pub(crate) struct ChatWriteImageAttachmentFileInput {
     data_url: String,
 }
 
-#[derive(Clone, Deserialize, Serialize)]
+#[derive(Clone, Default, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct ChatMessageMetadata {
     provider_id: Option<String>,
     model_id: Option<String>,
     api_format: Option<String>,
     error_code: Option<String>,
+    endpoint_kind: Option<String>,
+    base_url_origin: Option<String>,
+    credential_source: Option<String>,
+    status_code: Option<i64>,
+    failure_stage: Option<String>,
 }
 
 #[derive(Clone, Deserialize)]
@@ -333,6 +345,11 @@ pub(crate) struct ChatAiFailureDiagnosticSummary {
     provider_id: Option<String>,
     model_id: Option<String>,
     api_format: Option<String>,
+    endpoint_kind: Option<String>,
+    base_url_origin: Option<String>,
+    credential_source: Option<String>,
+    status_code: Option<i64>,
+    failure_stage: Option<String>,
     count: i64,
     latest_created_at: String,
 }
@@ -854,9 +871,14 @@ fn append_chat_message(
                    provider_id,
                    model_id,
                    api_format,
-                   error_code
+                   error_code,
+                   endpoint_kind,
+                   base_url_origin,
+                   credential_source,
+                   status_code,
+                   failure_stage
                  )
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16)
                  ON CONFLICT(id) DO UPDATE SET
                    session_id = excluded.session_id,
                    parent_id = excluded.parent_id,
@@ -867,7 +889,12 @@ fn append_chat_message(
                    provider_id = excluded.provider_id,
                    model_id = excluded.model_id,
                    api_format = excluded.api_format,
-                   error_code = excluded.error_code",
+                   error_code = excluded.error_code,
+                   endpoint_kind = excluded.endpoint_kind,
+                   base_url_origin = excluded.base_url_origin,
+                   credential_source = excluded.credential_source,
+                   status_code = excluded.status_code,
+                   failure_stage = excluded.failure_stage",
                 params![
                     id,
                     session_id,
@@ -888,6 +915,19 @@ fn append_chat_message(
                     metadata
                         .as_ref()
                         .and_then(|metadata| metadata.error_code.clone()),
+                    metadata
+                        .as_ref()
+                        .and_then(|metadata| metadata.endpoint_kind.clone()),
+                    metadata
+                        .as_ref()
+                        .and_then(|metadata| metadata.base_url_origin.clone()),
+                    metadata
+                        .as_ref()
+                        .and_then(|metadata| metadata.credential_source.clone()),
+                    metadata.as_ref().and_then(|metadata| metadata.status_code),
+                    metadata
+                        .as_ref()
+                        .and_then(|metadata| metadata.failure_stage.clone()),
                 ],
             )
             .map_err(|error| error.to_string())?;
@@ -905,9 +945,14 @@ fn append_chat_message(
                    provider_id,
                    model_id,
                    api_format,
-                   error_code
+                   error_code,
+                   endpoint_kind,
+                   base_url_origin,
+                   credential_source,
+                   status_code,
+                   failure_stage
                  )
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16)",
                 params![
                     id,
                     session_id,
@@ -928,6 +973,19 @@ fn append_chat_message(
                     metadata
                         .as_ref()
                         .and_then(|metadata| metadata.error_code.clone()),
+                    metadata
+                        .as_ref()
+                        .and_then(|metadata| metadata.endpoint_kind.clone()),
+                    metadata
+                        .as_ref()
+                        .and_then(|metadata| metadata.base_url_origin.clone()),
+                    metadata
+                        .as_ref()
+                        .and_then(|metadata| metadata.credential_source.clone()),
+                    metadata.as_ref().and_then(|metadata| metadata.status_code),
+                    metadata
+                        .as_ref()
+                        .and_then(|metadata| metadata.failure_stage.clone()),
                 ],
             )
             .map_err(|error| error.to_string())?;
@@ -971,7 +1029,12 @@ fn update_chat_message_content(
                      provider_id = ?4,
                      model_id = ?5,
                      api_format = ?6,
-                     error_code = ?7
+                     error_code = ?7,
+                     endpoint_kind = ?8,
+                     base_url_origin = ?9,
+                     credential_source = ?10,
+                     status_code = ?11,
+                     failure_stage = ?12
                  WHERE session_id = ?1 AND id = ?2",
                 params![
                     session_id,
@@ -981,6 +1044,11 @@ fn update_chat_message_content(
                     metadata.model_id,
                     metadata.api_format,
                     metadata.error_code,
+                    metadata.endpoint_kind,
+                    metadata.base_url_origin,
+                    metadata.credential_source,
+                    metadata.status_code,
+                    metadata.failure_stage,
                 ],
             )
             .map_err(|error| error.to_string())?
@@ -1109,7 +1177,12 @@ fn search_chat_messages(
                m.provider_id,
                m.model_id,
                m.api_format,
-               m.error_code
+               m.error_code,
+               m.endpoint_kind,
+               m.base_url_origin,
+               m.credential_source,
+               m.status_code,
+               m.failure_stage
              FROM chat_messages AS m
              INNER JOIN chat_sessions AS s ON s.id = m.session_id
              WHERE (?1 = 1 OR s.archived_at IS NULL)
@@ -1148,6 +1221,11 @@ fn get_chat_ai_failure_diagnostics(
                m.provider_id,
                m.model_id,
                m.api_format,
+               m.endpoint_kind,
+               m.base_url_origin,
+               m.credential_source,
+               m.status_code,
+               m.failure_stage,
                COUNT(*) AS failure_count,
                MAX(m.created_at) AS latest_created_at
              FROM chat_messages AS m
@@ -1159,7 +1237,12 @@ fn get_chat_ai_failure_diagnostics(
                m.error_code,
                m.provider_id,
                m.model_id,
-               m.api_format
+               m.api_format,
+               m.endpoint_kind,
+               m.base_url_origin,
+               m.credential_source,
+               m.status_code,
+               m.failure_stage
              ORDER BY latest_created_at DESC, failure_count DESC
              LIMIT ?2 OFFSET ?3",
         )
@@ -1172,6 +1255,11 @@ fn get_chat_ai_failure_diagnostics(
                     provider_id: row.get(1)?,
                     model_id: row.get(2)?,
                     api_format: row.get(3)?,
+                    endpoint_kind: row.get(4)?,
+                    base_url_origin: row.get(5)?,
+                    credential_source: row.get(6)?,
+                    status_code: row.get(7)?,
+                    failure_stage: row.get(8)?,
                     error_code: row.get(0)?,
                 }))
                 .ok_or_else(|| rusqlite::Error::InvalidQuery)?;
@@ -1184,8 +1272,13 @@ fn get_chat_ai_failure_diagnostics(
                     provider_id: metadata.provider_id,
                     model_id: metadata.model_id,
                     api_format: metadata.api_format,
-                    count: row.get(4)?,
-                    latest_created_at: row.get(5)?,
+                    endpoint_kind: metadata.endpoint_kind,
+                    base_url_origin: metadata.base_url_origin,
+                    credential_source: metadata.credential_source,
+                    status_code: metadata.status_code,
+                    failure_stage: metadata.failure_stage,
+                    count: row.get(9)?,
+                    latest_created_at: row.get(10)?,
                 })
             },
         )
@@ -1328,7 +1421,12 @@ fn list_chat_messages_for_session(
                provider_id,
                model_id,
                api_format,
-               error_code
+               error_code,
+               endpoint_kind,
+               base_url_origin,
+               credential_source,
+               status_code,
+               failure_stage
              FROM chat_messages
              WHERE session_id = ?1
              ORDER BY created_at ASC",
@@ -1361,7 +1459,12 @@ fn get_chat_message(
                provider_id,
                model_id,
                api_format,
-               error_code
+               error_code,
+               endpoint_kind,
+               base_url_origin,
+               credential_source,
+               status_code,
+               failure_stage
              FROM chat_messages
              WHERE id = ?1",
             [message_id],
@@ -1579,11 +1682,21 @@ fn read_chat_message_from_offset(
     let model_id: Option<String> = row.get(offset + 8)?;
     let api_format: Option<String> = row.get(offset + 9)?;
     let error_code: Option<String> = row.get(offset + 10)?;
+    let endpoint_kind: Option<String> = row.get(offset + 11)?;
+    let base_url_origin: Option<String> = row.get(offset + 12)?;
+    let credential_source: Option<String> = row.get(offset + 13)?;
+    let status_code: Option<i64> = row.get(offset + 14)?;
+    let failure_stage: Option<String> = row.get(offset + 15)?;
     let metadata = sanitize_chat_message_metadata(Some(ChatMessageMetadata {
         provider_id,
         model_id,
         api_format,
         error_code,
+        endpoint_kind,
+        base_url_origin,
+        credential_source,
+        status_code,
+        failure_stage,
     }));
 
     Ok(ChatMessage {
@@ -1721,12 +1834,22 @@ fn sanitize_chat_message_metadata(
         model_id: sanitize_metadata_value(metadata.model_id.as_deref()),
         api_format: sanitize_metadata_value(metadata.api_format.as_deref()),
         error_code: sanitize_metadata_value(metadata.error_code.as_deref()),
+        endpoint_kind: sanitize_metadata_value(metadata.endpoint_kind.as_deref()),
+        base_url_origin: sanitize_metadata_base_url_origin(metadata.base_url_origin.as_deref()),
+        credential_source: sanitize_metadata_value(metadata.credential_source.as_deref()),
+        status_code: sanitize_metadata_status_code(metadata.status_code),
+        failure_stage: sanitize_metadata_value(metadata.failure_stage.as_deref()),
     };
 
     if sanitized.provider_id.is_some()
         || sanitized.model_id.is_some()
         || sanitized.api_format.is_some()
         || sanitized.error_code.is_some()
+        || sanitized.endpoint_kind.is_some()
+        || sanitized.base_url_origin.is_some()
+        || sanitized.credential_source.is_some()
+        || sanitized.status_code.is_some()
+        || sanitized.failure_stage.is_some()
     {
         Some(sanitized)
     } else {
@@ -2051,6 +2174,46 @@ fn sanitize_metadata_value(value: Option<&str>) -> Option<String> {
     } else {
         Some(value)
     }
+}
+
+fn sanitize_metadata_base_url_origin(value: Option<&str>) -> Option<String> {
+    let value = sanitize_optional_string(value)?;
+    let lower = value.to_ascii_lowercase();
+    let contains_secret_marker = [
+        "authorization",
+        "bearer",
+        "x-api-key",
+        "api_key=",
+        "api-key:",
+        "secret=",
+        "token=",
+        "cookie:",
+        "set-cookie",
+        "sk-",
+    ]
+    .iter()
+    .any(|marker| lower.contains(marker));
+
+    if value.len() > 96
+        || contains_secret_marker
+        || value.contains('?')
+        || value.contains('#')
+        || value.contains('\\')
+        || value.starts_with('/')
+        || value.starts_with("~/")
+        || !value.chars().all(|character| {
+            character.is_ascii_alphanumeric()
+                || matches!(character, ':' | '/' | '.' | '_' | '-' )
+        })
+    {
+        None
+    } else {
+        Some(value)
+    }
+}
+
+fn sanitize_metadata_status_code(value: Option<i64>) -> Option<i64> {
+    value.filter(|value| *value > 0 && *value <= i64::from(u16::MAX))
 }
 
 fn normalize_limit(limit: Option<i64>) -> i64 {
@@ -2391,6 +2554,7 @@ mod tests {
                     model_id: Some("gpt-5.5".to_string()),
                     api_format: Some("openai-chat-completions".to_string()),
                     error_code: Some("".to_string()),
+                    ..Default::default()
                 }),
                 attachments: None,
             },
@@ -2812,6 +2976,9 @@ mod tests {
                     model_id: Some("Authorization: Bearer sk-secret".to_string()),
                     api_format: Some("https://api.example.com/v1/chat".to_string()),
                     error_code: Some("{\"raw\":\"payload\"}".to_string()),
+                    base_url_origin: Some("https://api.example.com/v1?token=secret".to_string()),
+                    status_code: Some(401),
+                    ..Default::default()
                 }),
                 attachments: None,
             },
@@ -2823,18 +2990,31 @@ mod tests {
         assert!(metadata.model_id.is_none());
         assert!(metadata.api_format.is_none());
         assert!(metadata.error_code.is_none());
+        assert!(metadata.base_url_origin.is_none());
+        assert_eq!(metadata.status_code, Some(401));
 
         let stored: (
             Option<String>,
             Option<String>,
             Option<String>,
             Option<String>,
+            Option<String>,
+            Option<i64>,
         ) = connection
             .query_row(
-                "SELECT provider_id, model_id, api_format, error_code
+                "SELECT provider_id, model_id, api_format, error_code, base_url_origin, status_code
                  FROM chat_messages WHERE id = 'message-1'",
                 [],
-                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
+                |row| {
+                    Ok((
+                        row.get(0)?,
+                        row.get(1)?,
+                        row.get(2)?,
+                        row.get(3)?,
+                        row.get(4)?,
+                        row.get(5)?,
+                    ))
+                },
             )
             .expect("stored metadata should read");
 
@@ -2842,6 +3022,8 @@ mod tests {
         assert!(stored.1.is_none());
         assert!(stored.2.is_none());
         assert!(stored.3.is_none());
+        assert!(stored.4.is_none());
+        assert_eq!(stored.5, Some(401));
 
         let _ = fs::remove_dir_all(root);
     }
@@ -2878,6 +3060,11 @@ mod tests {
                     model_id: Some("gpt-5.5".to_string()),
                     api_format: Some("openai-chat-completions".to_string()),
                     error_code: Some("missing-credential".to_string()),
+                    endpoint_kind: Some("chat-completions".to_string()),
+                    base_url_origin: Some("https://api.example.com/v1".to_string()),
+                    credential_source: Some("z-pet-local-file".to_string()),
+                    status_code: Some(401),
+                    failure_stage: Some("credential".to_string()),
                 }),
                 attachments: None,
             },
@@ -2898,6 +3085,7 @@ mod tests {
                     model_id: Some("gpt-5.5".to_string()),
                     api_format: Some("openai-chat-completions".to_string()),
                     error_code: None,
+                    ..Default::default()
                 }),
                 attachments: None,
             },
@@ -2918,6 +3106,11 @@ mod tests {
                     model_id: Some("gpt-5.5".to_string()),
                     api_format: Some("openai-chat-completions".to_string()),
                     error_code: Some("missing-credential".to_string()),
+                    endpoint_kind: Some("chat-completions".to_string()),
+                    base_url_origin: Some("https://api.example.com/v1".to_string()),
+                    credential_source: Some("z-pet-local-file".to_string()),
+                    status_code: Some(401),
+                    failure_stage: Some("credential".to_string()),
                 }),
                 attachments: None,
             },
@@ -2938,6 +3131,11 @@ mod tests {
                     model_id: Some("claude-4".to_string()),
                     api_format: Some("anthropic-messages".to_string()),
                     error_code: Some("model-unavailable".to_string()),
+                    endpoint_kind: Some("messages".to_string()),
+                    base_url_origin: Some("https://api.anthropic.com".to_string()),
+                    credential_source: Some("z-pet-local-file".to_string()),
+                    status_code: Some(404),
+                    failure_stage: Some("chat-request".to_string()),
                 }),
                 attachments: None,
             },
@@ -2962,6 +3160,20 @@ mod tests {
             diagnostics[0].api_format.as_deref(),
             Some("anthropic-messages")
         );
+        assert_eq!(diagnostics[0].endpoint_kind.as_deref(), Some("messages"));
+        assert_eq!(
+            diagnostics[0].base_url_origin.as_deref(),
+            Some("https://api.anthropic.com")
+        );
+        assert_eq!(
+            diagnostics[0].credential_source.as_deref(),
+            Some("z-pet-local-file")
+        );
+        assert_eq!(diagnostics[0].status_code, Some(404));
+        assert_eq!(
+            diagnostics[0].failure_stage.as_deref(),
+            Some("chat-request")
+        );
         assert_eq!(diagnostics[0].count, 1);
         assert_eq!(diagnostics[0].latest_created_at, "2026-05-25T01:04:00.000Z");
         assert_eq!(diagnostics[1].error_code, "missing-credential");
@@ -2974,6 +3186,20 @@ mod tests {
             diagnostics[1].api_format.as_deref(),
             Some("openai-chat-completions")
         );
+        assert_eq!(
+            diagnostics[1].endpoint_kind.as_deref(),
+            Some("chat-completions")
+        );
+        assert_eq!(
+            diagnostics[1].base_url_origin.as_deref(),
+            Some("https://api.example.com/v1")
+        );
+        assert_eq!(
+            diagnostics[1].credential_source.as_deref(),
+            Some("z-pet-local-file")
+        );
+        assert_eq!(diagnostics[1].status_code, Some(401));
+        assert_eq!(diagnostics[1].failure_stage.as_deref(), Some("credential"));
         assert_eq!(diagnostics[1].count, 2);
         assert_eq!(diagnostics[1].latest_created_at, "2026-05-25T01:03:00.000Z");
 

@@ -5,6 +5,11 @@ export type ConversationMessageMetadata = {
 	modelId?: string;
 	apiFormat?: string;
 	errorCode?: string;
+	endpointKind?: string;
+	baseURLOrigin?: string;
+	credentialSource?: string;
+	statusCode?: number;
+	failureStage?: string;
 };
 
 export type ConversationAttachmentKind = 'image';
@@ -66,6 +71,11 @@ export type AiFailureDiagnosticSummary = {
 	providerId?: string;
 	modelId?: string;
 	apiFormat?: string;
+	endpointKind?: string;
+	baseURLOrigin?: string;
+	credentialSource?: string;
+	statusCode?: number;
+	failureStage?: string;
 	count: number;
 	latestCreatedAt: string;
 };

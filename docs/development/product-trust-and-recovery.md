@@ -135,7 +135,7 @@ AI provider、聊天窗口、动作 tool-call、桌宠套组、套组图库、�
 - [x] 失败消息继续 `includeInAiHistory: false`，不会进入后续 AI 请求上下文。
 - [x] 旧聊天历史没有 metadata 时仍能正常渲染。
 - [x] 测试覆盖 `chat-failed` metadata 写入、旧历史兼容和 secret 不入历史。
-- [ ] native provider route 的 endpointKind、credentialSource、redacted baseURL 和 statusCode 仍需波次 2 的 provider-neutral diagnostic summary 支持。
+- [x] native provider route 的 endpointKind、credentialSource、redacted baseURL 和 statusCode 已由波次 2 的 provider-neutral diagnostic summary 支持。
 
 建议验证：
 
@@ -151,6 +151,8 @@ npm run build
 
 ## 波次 2：Native chat failure 统一诊断摘要
 
+状态：done（2026-06-02；native command、TS runner、Gateway event、聊天历史 metadata 与 SQLite 失败摘要均已接入 provider-neutral diagnostic summary）。
+
 目标：
 
 - 让连接测试和真实聊天请求的失败诊断使用同一套脱敏字段和错误分类。
@@ -158,10 +160,10 @@ npm run build
 
 建议改动：
 
-- 在 native text chat runner 返回错误时携带 provider-neutral diagnostic summary。
-- summary 字段应尽量复用 `AiConnectionDiagnostic` 的脱敏规则。
-- 前端 AI Gateway 把 native diagnostic summary 转成 `chat-failed` event metadata。
-- 继续禁止 provider 原始 response body、Authorization header、API key 和完整请求 payload 进入 UI 或历史。
+- 在 native text chat runner 返回错误时携带 provider-neutral diagnostic summary。（已落地）
+- summary 字段应尽量复用 `AiConnectionDiagnostic` 的脱敏规则。（已落地）
+- 前端 AI Gateway 把 native diagnostic summary 转成 `chat-failed` event metadata。（已落地）
+- 继续禁止 provider 原始 response body、Authorization header、API key 和完整请求 payload 进入 UI 或历史。（已覆盖）
 
 建议字段：
 
@@ -188,10 +190,10 @@ type AiChatFailureDiagnosticSummary = {
 
 验收：
 
-- OpenAI-compatible / OpenAI / Anthropic / Gemini native route 的聊天失败能提供脱敏 diagnostic summary。
-- SDK fallback route 失败时至少保留 provider、model、apiFormat、errorKind。
-- 连接测试和聊天失败的错误类别不会互相漂移到不可解释状态。
-- 测试覆盖 401/403、404/model unavailable、unsupported capability、stream parse failure 等代表性路径。
+- [x] OpenAI-compatible / Anthropic / Gemini native route 的聊天失败能提供脱敏 diagnostic summary；OpenAI-compatible Responses 与 chat-completions 路线覆盖了 statusCode 传播。
+- [x] SDK fallback route 失败时至少保留 provider、model、apiFormat、errorKind。
+- [x] 连接测试和聊天失败的错误类别共享 `AiChatErrorKind` 与 endpoint/baseURL redaction 语义。
+- [x] 测试覆盖 401 / model unavailable / unsupported capability / native structured summary / secret 不入历史等代表性路径。
 
 建议验证：
 
@@ -202,8 +204,8 @@ npm run build
 
 完成后回填：
 
-- 更新 `docs/issue/2026-05-16-ai-chat-diagnostic-history-gap.md` 的 Phase 2 状态。
-- 若 Rust command 返回结构变化，更新 `docs/architecture/ai/ai-gateway.done.md` 与 `docs/architecture/ai/ai-credential-boundary.done.md`。
+- 已更新 `docs/issue/2026-05-16-ai-chat-diagnostic-history-gap.md` 的 Phase 2 状态。
+- 已更新 `docs/architecture/ai/ai-gateway.done.md` 与 `docs/architecture/ai/ai-credential-boundary.done.md` 的 native chat failure diagnostic contract。
 
 ## 波次 3：最近失败诊断入口
 
@@ -415,8 +417,6 @@ npm run build
 
 短期优先顺序：
 
-1. 波次 2：native chat failure 统一诊断摘要。
-2. 波次 4：关键操作可恢复性审计。
-3. 波次 5：suite / gallery 操作保守恢复路径。
-4. 波次 6：动作编辑失败保持与恢复默认体验。
-5. 波次 3：最近失败诊断入口，可在波次 2 或操作恢复审计后择机穿插。
+1. 波次 3：最近失败诊断入口。
+2. 波次 5：suite / gallery 操作保守恢复路径的剩余引用解释与清理边界。
+3. 收尾：路线文档状态与完成验证。

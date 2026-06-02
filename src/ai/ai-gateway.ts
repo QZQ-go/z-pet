@@ -1,4 +1,5 @@
 import type {
+  AiChatFailureDiagnosticSummary,
   AiChatErrorKind,
   AiChatEvent,
   PetActionIntent,
@@ -84,11 +85,17 @@ export type AiTextStreamFailureSource = "native-runner" | "provider-response"
 export class AiTextStreamError extends Error {
   readonly chatErrorKind: AiChatErrorKind
   readonly failureSource?: AiTextStreamFailureSource
+  readonly diagnosticSummary?: AiChatFailureDiagnosticSummary
 
-  constructor(chatErrorKind: AiChatErrorKind, failureSource?: AiTextStreamFailureSource) {
+  constructor(
+    chatErrorKind: AiChatErrorKind,
+    failureSource?: AiTextStreamFailureSource,
+    diagnosticSummary?: AiChatFailureDiagnosticSummary,
+  ) {
     super(chatErrorKind)
     this.chatErrorKind = chatErrorKind
     this.failureSource = failureSource
+    this.diagnosticSummary = diagnosticSummary
   }
 }
 
@@ -178,6 +185,33 @@ function getTextStreamFailureSource(error: unknown): AiTextStreamFailureSource {
   }
 
   return "provider-response"
+}
+
+function getTextStreamDiagnosticSummary(error: unknown): AiChatFailureDiagnosticSummary | undefined {
+  if (error instanceof AiTextStreamError) {
+    return error.diagnosticSummary
+  }
+
+  return undefined
+}
+
+function createTraceDiagnosticPayloadSummary(
+  diagnosticSummary: AiChatFailureDiagnosticSummary | undefined,
+): Record<string, string | number | undefined> {
+  if (!diagnosticSummary) {
+    return {}
+  }
+
+  return {
+    diagnosticProviderId: diagnosticSummary.providerId,
+    diagnosticModelId: diagnosticSummary.modelId,
+    diagnosticApiFormat: diagnosticSummary.apiFormat,
+    diagnosticEndpointKind: diagnosticSummary.endpointKind,
+    diagnosticBaseURLOrigin: diagnosticSummary.baseURLOrigin,
+    diagnosticCredentialSource: diagnosticSummary.credentialSource,
+    diagnosticStatusCode: diagnosticSummary.statusCode,
+    diagnosticFailureStage: diagnosticSummary.failureStage,
+  }
 }
 
 function getProviderErrorStatusCode(error: unknown): number | undefined {
@@ -392,7 +426,10 @@ export async function* streamAiTextChat(
     })
   }
 
-  function createFailedEvent(error: AiChatErrorKind): AiChatEvent {
+  function createFailedEvent(
+    error: AiChatErrorKind,
+    diagnosticSummary?: AiChatFailureDiagnosticSummary,
+  ): AiChatEvent {
     return createChatFailedEvent({
       conversationId: input.conversationId,
       messageId: input.messageId,
@@ -400,6 +437,7 @@ export async function* streamAiTextChat(
       providerId: route.providerId,
       modelId: route.modelId,
       apiFormat: route.apiFormat,
+      diagnosticSummary,
     })
   }
 
@@ -568,6 +606,7 @@ export async function* streamAiTextChat(
 
   } catch (error) {
     const errorKind = mapProviderErrorToChatError(error)
+    const diagnosticSummary = getTextStreamDiagnosticSummary(error)
     appendTrace({
       step: "runner-dispatch",
       result: "failed",
@@ -575,9 +614,10 @@ export async function* streamAiTextChat(
       payloadSummary: {
         failedSource: getTextStreamFailureSource(error),
         errorKind,
+        ...createTraceDiagnosticPayloadSummary(diagnosticSummary),
       },
     })
-    yield createFailedEvent(errorKind)
+    yield createFailedEvent(errorKind, diagnosticSummary)
     return
   }
 

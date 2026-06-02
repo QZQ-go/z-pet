@@ -2430,6 +2430,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
     const metadata: ConversationMessageMetadata = {
       errorCode: event.error,
     };
+    const diagnosticSummary = event.diagnosticSummary;
 
     if (event.providerId) {
       metadata.providerId = event.providerId;
@@ -2439,6 +2440,28 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
     }
     if (event.apiFormat) {
       metadata.apiFormat = event.apiFormat;
+    }
+    if (diagnosticSummary) {
+      metadata.providerId = diagnosticSummary.providerId;
+      metadata.modelId = diagnosticSummary.modelId;
+      metadata.errorCode = diagnosticSummary.errorKind;
+      metadata.failureStage = diagnosticSummary.failureStage;
+
+      if (diagnosticSummary.apiFormat) {
+        metadata.apiFormat = diagnosticSummary.apiFormat;
+      }
+      if (diagnosticSummary.endpointKind) {
+        metadata.endpointKind = diagnosticSummary.endpointKind;
+      }
+      if (diagnosticSummary.baseURLOrigin) {
+        metadata.baseURLOrigin = diagnosticSummary.baseURLOrigin;
+      }
+      if (diagnosticSummary.credentialSource) {
+        metadata.credentialSource = diagnosticSummary.credentialSource;
+      }
+      if (diagnosticSummary.statusCode !== undefined) {
+        metadata.statusCode = diagnosticSummary.statusCode;
+      }
     }
 
     return metadata;

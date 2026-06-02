@@ -203,6 +203,71 @@ describe("Tauri AI text chat runner", () => {
     expect(JSON.stringify(traceEvents)).not.toContain("provider-secret")
   })
 
+  test("preserves native diagnostic summaries without leaking raw provider payloads", async () => {
+    const traceEvents: unknown[] = []
+    const runner = createTauriAiTextStreamRunner({
+      async invoke() {
+        throw {
+          kind: "model-unavailable",
+          source: "provider-response",
+          diagnosticSummary: {
+            providerId: "openai-compatible",
+            modelId: "openai/gpt-5.5",
+            apiFormat: "openai-responses",
+            endpointKind: "responses",
+            baseURLOrigin: "https://api.example.com/v1",
+            credentialSource: "z-pet-local-file",
+            statusCode: 404,
+            errorKind: "model-unavailable",
+            failureStage: "chat-request",
+            rawProviderBody: "secret-openai-key",
+          },
+          rawPayload: "secret-openai-key",
+        }
+      },
+    })
+
+    await expect(collectText(runner({
+      ...baseRequest,
+      baseURL: "https://api.example.com/v1?token=secret",
+      trace: {
+        traceId: "chat:conversation-1:message-1",
+        conversationId: "conversation-1",
+        messageId: "message-1",
+        appendTrace(event) {
+          traceEvents.push(event)
+        },
+      },
+    }))).rejects.toMatchObject({
+      chatErrorKind: "model-unavailable",
+      failureSource: "provider-response",
+      diagnosticSummary: {
+        providerId: "openai-compatible",
+        modelId: "openai/gpt-5.5",
+        apiFormat: "openai-responses",
+        endpointKind: "responses",
+        baseURLOrigin: "https://api.example.com/v1",
+        credentialSource: "z-pet-local-file",
+        statusCode: 404,
+        errorKind: "model-unavailable",
+        failureStage: "chat-request",
+      },
+    } satisfies Partial<AiTextStreamError>)
+    expect(traceEvents).toContainEqual(expect.objectContaining({
+      step: "runner-dispatch",
+      result: "failed",
+      reason: "model-unavailable",
+      payloadSummary: expect.objectContaining({
+        diagnosticEndpointKind: "responses",
+        diagnosticBaseURLOrigin: "https://api.example.com/v1",
+        diagnosticStatusCode: 404,
+        diagnosticFailureStage: "chat-request",
+      }),
+    }))
+    expect(JSON.stringify(traceEvents)).not.toContain("secret-openai-key")
+    expect(JSON.stringify(traceEvents)).not.toContain("token=secret")
+  })
+
   test("routes explicit OpenAI-compatible chat-completions through the native command", async () => {
     const calls: unknown[] = []
     const runner = createTauriAiTextStreamRunner({
