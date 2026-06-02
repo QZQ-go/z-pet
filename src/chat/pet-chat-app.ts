@@ -37,6 +37,13 @@ import {
 	createPetChatCompanionRuntimeBridge,
 	type PetChatCompanionRuntimeBridge,
 } from './pet-chat-companion-stage-runtime-bridge';
+import {
+	isPetChatCompanionStageRequestPayload,
+	PET_CHAT_COMPANION_STAGE_REQUESTED_EVENT,
+	type PetChatHandoffEmit,
+	type PetChatHandoffListen,
+} from '../shell/pet-chat-handoff';
+import { listen as tauriListen, type UnlistenFn } from '@tauri-apps/api/event';
 
 type PetChatMessageRole = 'pet' | 'user';
 
@@ -114,7 +121,9 @@ export interface MountPetChatAppOptions {
   conversationStore?: ConversationStore;
   attachmentStorage?: ChatAttachmentStorageDriver;
   traceStore?: AiChatTraceStore;
-  companionStageSnapshot?: PetChatCompanionStageSnapshot;
+	companionStageSnapshot?: PetChatCompanionStageSnapshot;
+	companionStageEmit?: PetChatHandoffEmit;
+	companionStageRequestListen?: PetChatHandoffListen;
 }
 
 const SIMULATED_REPLY_DELAY_MS = 650;
@@ -793,6 +802,11 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 	let companionStageMountKey = '';
 	let companionStageHost: HTMLElement | null = null;
 	let companionStageMountPromise: Promise<void> | null = null;
+	let companionStageMountInFlightPromise: Promise<PetChatCompanionStageController | null> | null = null;
+	let companionStageMountInFlightKey = '';
+	let companionStageMountInFlightHost: HTMLElement | null = null;
+	let companionStageRequestUnlisten: UnlistenFn | null = null;
+	let companionStageRequestListenPromise: Promise<void> | null = null;
   let openRoutingMenu: PetChatRoutingMenuKind | undefined;
   const respond = options.respond;
   const createResponder = options.createResponder;
@@ -1601,6 +1615,10 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 		const companionStageMountKeyNext = companionStageSnapshot
 			? companionStageSnapshot.handoffId ?? 'static-companion-stage'
 			: '';
+		const preservedCompanionStageHost =
+			companionStageSnapshot && companionStageHost && companionStageMountKey === companionStageMountKeyNext
+				? companionStageHost
+				: null;
 
 		root.innerHTML = `
       <main class="pet-chat-shell" data-chat-sidebar-collapsed="${isSidebarCollapsed ? 'true' : 'false'}" data-chat-history-load-status="${historyLoadStatus}">
@@ -1720,6 +1738,15 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 		${renderDeleteDialog(deleteSession, activeSessionId)}
 		`.trim();
 
+		if (preservedCompanionStageHost) {
+			const nextCompanionStageHost = root.querySelector<HTMLElement>('[data-chat-companion-stage]');
+			preservedCompanionStageHost.className = 'pet-chat-companion-stage';
+			preservedCompanionStageHost.dataset.chatCompanionStage = '';
+			preservedCompanionStageHost.dataset.chatCompanionStageEnabled = 'true';
+			preservedCompanionStageHost.setAttribute('aria-label', '聊天桌宠舞台');
+			nextCompanionStageHost?.replaceWith(preservedCompanionStageHost);
+		}
+
 		bindHistory();
 		bindDialogs();
 		bindMessageActions();
@@ -1744,6 +1771,9 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 		const host = root.querySelector<HTMLElement>('[data-chat-companion-stage]');
 
 		if (!host || !snapshot) {
+			companionStageMountInFlightPromise = null;
+			companionStageMountInFlightKey = '';
+			companionStageMountInFlightHost = null;
 			companionStageController?.destroy();
 			companionStageController = null;
 			companionRuntimeBridge = null;
@@ -1756,11 +1786,37 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 			return;
 		}
 
+		if (
+			companionStageMountInFlightPromise
+			&& companionStageMountInFlightKey === mountKey
+			&& companionStageMountInFlightHost === host
+		) {
+			return;
+		}
+
 		companionStageController?.destroy();
+		companionStageController = null;
+		companionRuntimeBridge = null;
 		companionStageHost = host;
-		companionStageController = await mountPetChatCompanionStage(host, {
+		companionStageMountKey = mountKey;
+		const mountPromise = mountPetChatCompanionStage(host, {
 			snapshot,
+			emit: options.companionStageEmit,
 		});
+		companionStageMountInFlightPromise = mountPromise;
+		companionStageMountInFlightKey = mountKey;
+		companionStageMountInFlightHost = host;
+		const mountedController = await mountPromise;
+
+		if (companionStageMountInFlightPromise !== mountPromise) {
+			mountedController?.destroy();
+			return;
+		}
+
+		companionStageMountInFlightPromise = null;
+		companionStageMountInFlightKey = '';
+		companionStageMountInFlightHost = null;
+		companionStageController = mountedController;
 		companionRuntimeBridge = companionStageController
 			? createPetChatCompanionRuntimeBridge({
 					getAvailableActionTokens: () => companionStageController?.getAvailableActionTokens() ?? [],
@@ -1780,7 +1836,28 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 					traceStore,
 				})
 			: null;
-		companionStageMountKey = mountKey;
+	}
+
+	function ensureCompanionStageRequestListener(): void {
+		if (!options.companionStageSnapshot || companionStageRequestUnlisten || companionStageRequestListenPromise) {
+			return;
+		}
+
+		const listen = options.companionStageRequestListen ?? tauriListen;
+		companionStageRequestListenPromise = listen(PET_CHAT_COMPANION_STAGE_REQUESTED_EVENT, (event) => {
+			if (!isPetChatCompanionStageRequestPayload(event.payload)) {
+				return;
+			}
+
+			const { handoffId } = event.payload;
+			void waitForCompanionStageMount()
+				.then(() => companionStageController?.emitReady(handoffId))
+				.catch(() => {});
+		})
+			.then((unlisten) => {
+				companionStageRequestUnlisten = unlisten;
+			})
+			.catch(() => {});
 	}
 
 	function syncSidebarCollapsedState(): void {
@@ -2912,6 +2989,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
     syncSendState();
   }
 
+	ensureCompanionStageRequestListener();
   render();
   void hydrateFromConversationStore();
 }

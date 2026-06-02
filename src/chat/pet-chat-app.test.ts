@@ -14,6 +14,7 @@ import type { ConversationStore } from "./conversation-store";
 import { createAiChatTraceStore } from "./pet-chat-observability";
 import { mountPetChatApp } from "./pet-chat-app";
 import { createMemoryPetChatHistoryStore } from "./pet-chat-history-store";
+import { PET_CHAT_COMPANION_STAGE_READY_EVENT, PET_CHAT_COMPANION_STAGE_REQUESTED_EVENT } from "../shell/pet-chat-handoff";
 
 function createTestAppearance() {
 	return createDefaultPetAppearanceConfig({
@@ -2154,6 +2155,110 @@ describe("pet-chat-app", () => {
 		]));
 		expect(onPresenceFeedback).not.toHaveBeenCalled();
 		releaseResponder?.();
+	});
+
+	it("keeps the embedded companion stage mounted across chat rerenders", async () => {
+		const root = document.createElement("div");
+		const storage = { getItem: vi.fn(() => null) };
+		let releaseResponder: (() => void) | undefined;
+		const responderCanContinue = new Promise<void>((resolve) => {
+			releaseResponder = resolve;
+		});
+
+		mountPetChatApp(root, {
+			companionStageSnapshot: {
+				appearance: createTestAppearance(),
+				preferences: loadPetPreferences(storage),
+			},
+			async *respond(input) {
+				yield {
+					type: "chat-text-delta",
+					conversationId: input.conversationId ?? "missing-conversation",
+					messageId: input.messageId ?? "missing-message",
+					delta: "收到",
+				};
+				await responderCanContinue;
+				yield {
+					type: "chat-completed",
+					conversationId: input.conversationId ?? "missing-conversation",
+					messageId: input.messageId ?? "missing-message",
+				};
+			},
+		});
+
+		await vi.waitFor(() => {
+			expect(root.querySelector("[data-chat-companion-stage]")?.getAttribute("data-companion-stage-status")).toBe("ready");
+		});
+		const initialStageHost = root.querySelector("[data-chat-companion-stage]");
+
+		const input = root.querySelector<HTMLTextAreaElement>("[data-chat-input]");
+		const send = root.querySelector<HTMLButtonElement>("[data-chat-send]");
+
+		if (!input || !send) {
+			throw new Error("Expected chat composer controls to mount");
+		}
+
+		input.value = "说句话";
+		input.dispatchEvent(new Event("input", { bubbles: true }));
+		send.click();
+
+		await vi.waitFor(() => {
+			expect(root.querySelector("[data-chat-messages]")?.textContent).toContain("收到");
+		});
+		expect(root.querySelector("[data-chat-companion-stage]")).toBe(initialStageHost);
+
+		releaseResponder?.();
+	});
+
+	it("emits ready for a new handoff request when reusing an already mounted chat stage", async () => {
+		const root = document.createElement("div");
+		const storage = { getItem: vi.fn(() => null) };
+		const emit = vi.fn(async () => undefined);
+		let requestHandler: ((event: { payload: unknown }) => void) | undefined;
+		const listen = vi.fn(async (eventName: string, handler: (event: { payload: unknown }) => void) => {
+			if (eventName === PET_CHAT_COMPANION_STAGE_REQUESTED_EVENT) {
+				requestHandler = handler;
+			}
+			return vi.fn();
+		});
+
+		mountPetChatApp(root, {
+			companionStageSnapshot: {
+				handoffId: "handoff-1",
+				appearance: createTestAppearance(),
+				preferences: loadPetPreferences(storage),
+			},
+			companionStageEmit: emit,
+			companionStageRequestListen: listen,
+		});
+
+		await vi.waitFor(() => {
+			expect(root.querySelector("[data-chat-companion-stage]")?.getAttribute("data-companion-stage-status")).toBe("ready");
+		});
+
+		if (!requestHandler) {
+			throw new Error("Expected companion stage request listener to be registered");
+		}
+		emit.mockClear();
+
+		requestHandler({
+			payload: {
+				handoffId: "handoff-2",
+				sourceWindow: "main",
+				targetWindow: "pet-chat",
+				createdAt: "2026-06-02T00:00:00.000Z",
+			},
+		});
+
+		await vi.waitFor(() => {
+			expect(emit).toHaveBeenCalledWith(PET_CHAT_COMPANION_STAGE_READY_EVENT, {
+				handoffId: "handoff-2",
+				sourceWindow: "pet-chat",
+				targetWindow: "main",
+				stage: "companion",
+				supports: ["idle", "thinking", "emotion", "action", "error"],
+			});
+		});
 	});
 
 	it("can describe a connected text-only route without promising pet actions", () => {

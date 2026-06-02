@@ -16,7 +16,7 @@ const {
   showMock: vi.fn(async () => undefined),
   setFocusMock: vi.fn(async () => undefined),
   webviewWindowConstructorMock: vi.fn(),
-  webviewWindowInstances: [] as Array<{ once: ReturnType<typeof vi.fn> }>,
+	  webviewWindowInstances: [] as Array<{ once: ReturnType<typeof vi.fn> }>,
   recordRendererDiagnosticMock: vi.fn(),
   beginHandoffMock: vi.fn(async () => ({
     handoffId: "handoff-1",
@@ -28,7 +28,7 @@ const {
 vi.mock('@tauri-apps/api/webviewWindow', () => ({
   WebviewWindow: class MockWebviewWindow {
     static getByLabel = getByLabelMock;
-    once = vi.fn();
+	    once = vi.fn(async () => vi.fn());
 
     constructor(label: string, options: unknown) {
       webviewWindowConstructorMock(label, options);
@@ -63,11 +63,11 @@ describe('pet-chat-window', () => {
   });
 
   it('focuses an existing chat window when one is already open', async () => {
-    const existingWindow = {
-      show: showMock,
-      setFocus: setFocusMock,
-      once: vi.fn(),
-    };
+	    const existingWindow = {
+	      show: showMock,
+	      setFocus: setFocusMock,
+	      once: vi.fn(async () => vi.fn()),
+	    };
     getByLabelMock.mockResolvedValue(existingWindow);
 
     await openPetChatWindow({

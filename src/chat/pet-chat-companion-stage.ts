@@ -27,6 +27,7 @@ export interface PetChatCompanionStageSnapshot {
 
 export interface PetChatCompanionStageController {
 	runtime: PetRuntime;
+	emitReady(handoffId: string): Promise<void>;
 	getAvailableActionTokens(): readonly string[];
 	getTriggerBindings(): PetRuntimeTriggerBindings;
 	destroy(): void;
@@ -100,6 +101,16 @@ export async function mountPetChatCompanionStage(
 		return null;
 	}
 
+	async function emitStageReady(handoffId: string): Promise<void> {
+		await emitPetChatCompanionStageReady({
+			handoffId,
+			sourceWindow: "pet-chat",
+			targetWindow: "main",
+			stage: "companion",
+			supports: ["idle", "thinking", "emotion", "action", "error"],
+		}, { emit });
+	}
+
 	try {
 		const {
 			appearance,
@@ -164,17 +175,12 @@ export async function mountPetChatCompanionStage(
 		host.dataset.companionStageAppearanceSlots = Object.keys(appearanceSources).length.toString();
 
 		if (snapshot.handoffId) {
-			await emitPetChatCompanionStageReady({
-				handoffId: snapshot.handoffId,
-				sourceWindow: "pet-chat",
-				targetWindow: "main",
-				stage: "companion",
-				supports: ["idle", "thinking", "emotion", "action", "error"],
-			}, { emit });
+			await emitStageReady(snapshot.handoffId);
 		}
 
 		return {
 			runtime,
+			emitReady: emitStageReady,
 			getAvailableActionTokens() {
 				return runtimeProjection.availableActionGroupModes;
 			},
@@ -182,6 +188,7 @@ export async function mountPetChatCompanionStage(
 				return runtimeProjection.triggerBindings;
 			},
 			destroy() {
+				runtime.detach();
 				host.dataset.companionStageStatus = "destroyed";
 				host.innerHTML = "";
 			},

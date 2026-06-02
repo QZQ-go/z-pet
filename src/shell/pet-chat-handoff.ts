@@ -78,7 +78,7 @@ export interface PetChatHandoffMainWindow {
 }
 
 export interface PetChatHandoffChatWindow {
-	once(eventName: string, handler: (event?: unknown) => void): void;
+	once(eventName: string, handler: (event?: unknown) => void): Promise<UnlistenFn>;
 }
 
 export interface PetChatHandoffBeginOptions {
@@ -342,12 +342,18 @@ export function createPetChatHandoffController(
 			}
 
 			try {
-				chatWindow?.once("tauri://destroyed", () => {
+				const destroyedUnlisten = await chatWindow?.once("tauri://destroyed", () => {
 					void recover("chat-window-destroyed");
 				});
-				chatWindow?.once("tauri://error", () => {
+				const errorUnlisten = await chatWindow?.once("tauri://error", () => {
 					void recover("chat-window-error");
 				});
+				if (destroyedUnlisten) {
+					unlistenEvents.push(destroyedUnlisten);
+				}
+				if (errorUnlisten) {
+					unlistenEvents.push(errorUnlisten);
+				}
 			} catch (error) {
 				trace("chat-companion-handoff-window-listen-failed", "warn", handoffId, undefined, error);
 				await recover("window-listen-failed");
