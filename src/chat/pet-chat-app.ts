@@ -26,6 +26,7 @@ import {
   defaultAiChatTraceStore,
   type AiChatTracePayloadSummary,
   type AiChatTraceStore,
+  type AppendAiChatTraceInput,
 } from './pet-chat-observability';
 
 type PetChatMessageRole = 'pet' | 'user';
@@ -79,6 +80,8 @@ export interface PetChatResponderInput {
   messages: readonly AiChatStreamMessage[];
   conversationId?: string;
   messageId?: string;
+  traceId?: string;
+  appendTrace?: (input: AppendAiChatTraceInput) => void;
 }
 
 export type PetChatResponder = (input: PetChatResponderInput) => AsyncIterable<AiChatEvent>;
@@ -1045,15 +1048,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
     });
   }
 
-  function appendTrace(input: {
-    traceId: string;
-    step: 'chat-lifecycle' | 'presence-routed';
-    conversationId?: string;
-    messageId?: string;
-    payloadSummary?: AiChatTracePayloadSummary;
-    result: 'ok' | 'ignored' | 'failed';
-    reason?: string;
-  }): void {
+  function appendTrace(input: AppendAiChatTraceInput): void {
     try {
       traceStore.append(input);
     } catch {
@@ -2174,6 +2169,29 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
       .map((message) => toAiMessage(message, message.id === currentMessageId));
   }
 
+  function summarizeAiRequestAssembly(messages: readonly AiChatStreamMessage[]): AiChatTracePayloadSummary {
+    const imageParts = messages.flatMap((message) => {
+      if (!('parts' in message) || !Array.isArray(message.parts) || message.role !== 'user') {
+        return [];
+      }
+
+      return message.parts.filter((part): part is Extract<AiChatMessagePart, { type: 'image' }> =>
+        part.type === 'image',
+      );
+    });
+
+    return {
+      visibleMessageCount: messages.length,
+      userImagePartCount: imageParts.length,
+      imageMediaTypes: imageParts.map((part) => part.mediaType),
+      imageSizeBytes: imageParts.map((part) => part.sizeBytes),
+      imageDimensions: imageParts.map((part) =>
+        part.width && part.height ? `${part.width}x${part.height}` : 'unknown',
+      ),
+      imageHasDataUrl: imageParts.map((part) => Boolean(part.dataUrl)),
+    };
+  }
+
   function toAiMessage(message: PetChatMessage, includeImageParts: boolean): AiChatStreamMessage {
     const role = message.role === 'user' ? 'user' : 'assistant';
     const imageParts = includeImageParts && role === 'user'
@@ -2496,10 +2514,24 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
         throw new Error('AI responder is not available');
       }
 
-      for await (const event of activeRespond({
-        messages: toAiMessages(session),
+      const messageId = getCurrentMessageId(session) ?? session.id;
+      const traceId = createAiChatRoundTraceId(session.id, messageId);
+      const aiMessages = toAiMessages(session);
+      appendTrace({
+        traceId,
+        step: 'request-assembly',
         conversationId: session.id,
-        messageId: getCurrentMessageId(session) ?? session.id,
+        messageId,
+        payloadSummary: summarizeAiRequestAssembly(aiMessages),
+        result: 'ok',
+      });
+
+      for await (const event of activeRespond({
+        messages: aiMessages,
+        conversationId: session.id,
+        messageId,
+        traceId,
+        appendTrace,
       })) {
         traceChatLifecycleEvent(event);
         routePresenceFeedback(event);

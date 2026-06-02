@@ -1,6 +1,10 @@
 export type AiChatTraceSourceWindow = "chat" | "main" | "tauri" | "unknown";
 
 export type AiChatTraceStep =
+  | "request-assembly"
+  | "route-resolution"
+  | "gateway-preflight"
+  | "runner-dispatch"
   | "chat-lifecycle"
   | "presence-routed"
   | "event-emit"
@@ -13,7 +17,10 @@ export type AiChatTraceStep =
 
 export type AiChatTraceResult = "ok" | "ignored" | "rejected" | "failed";
 
-export type AiChatTracePayloadValue = string | number | boolean | null;
+export type AiChatTracePayloadPrimitive = string | number | boolean | null;
+export type AiChatTracePayloadValue =
+  | AiChatTracePayloadPrimitive
+  | AiChatTracePayloadPrimitive[];
 export type AiChatTracePayloadSummary = Record<string, AiChatTracePayloadValue>;
 
 export interface AiChatTraceEvent {
@@ -56,6 +63,7 @@ const DEFAULT_TRACE_CAPACITY = 200;
 const DEFAULT_TRACE_STORAGE_KEY = "z-pet:ai-chat-trace-events";
 const SECRET_KEY_PATTERN = /(api[-_ ]?key|authorization|token|secret|credential|password)/i;
 const SENSITIVE_VALUE_PATTERN = /(Bearer\s+[A-Za-z0-9._~+/-]+=*|sk-[A-Za-z0-9_-]{8,})/i;
+const DATA_URL_PATTERN = /^data:image\/(?:png|jpeg|webp);base64,/i;
 const LOCAL_PATH_PATTERN = /(?:\/Users\/|\/home\/|[A-Za-z]:\\)[^\s]+/;
 const LOW_SENSITIVITY_TOKEN_KEYS = new Set([
   "actionToken",
@@ -94,11 +102,15 @@ function sanitizeReason(reason: string | undefined): string | undefined {
 }
 
 function sanitizePayloadValue(key: string, value: AiChatTracePayloadValue): AiChatTracePayloadValue {
-  if (value === null || typeof value === "number" || typeof value === "boolean") {
+  if (Array.isArray(value)) {
+    return value.map((item) => sanitizePayloadValue(key, item) as AiChatTracePayloadPrimitive);
+  }
+
+  if (value === null || typeof value !== "string") {
     return value;
   }
 
-  if (SENSITIVE_VALUE_PATTERN.test(value) || LOCAL_PATH_PATTERN.test(value)) {
+  if (SENSITIVE_VALUE_PATTERN.test(value) || DATA_URL_PATTERN.test(value) || LOCAL_PATH_PATTERN.test(value)) {
     return "[redacted]";
   }
 
@@ -343,6 +355,10 @@ export function createRedactedAiChatDiagnosticCopy({
   const missingSteps = getMissingTraceValues(
     recentTraceEvents,
     [
+      "request-assembly",
+      "route-resolution",
+      "gateway-preflight",
+      "runner-dispatch",
       "chat-lifecycle",
       "event-emit",
       "event-listen",

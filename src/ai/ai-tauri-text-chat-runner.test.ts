@@ -133,15 +133,74 @@ describe("Tauri AI text chat runner", () => {
   )
 
   test("maps native error categories to AiTextStreamError", async () => {
+    const traceEvents: unknown[] = []
     const runner = createTauriAiTextStreamRunner({
       async invoke() {
         throw "model-unavailable"
       },
     })
 
-    await expect(collectText(runner(baseRequest))).rejects.toMatchObject({
+    await expect(collectText(runner({
+      ...baseRequest,
+      trace: {
+        traceId: "chat:conversation-1:message-1",
+        conversationId: "conversation-1",
+        messageId: "message-1",
+        appendTrace(event) {
+          traceEvents.push(event)
+        },
+      },
+    }))).rejects.toMatchObject({
       chatErrorKind: "model-unavailable",
+      failureSource: "provider-response",
     } satisfies Partial<AiTextStreamError>)
+    expect(traceEvents).toContainEqual(expect.objectContaining({
+      step: "runner-dispatch",
+      result: "failed",
+      reason: "model-unavailable",
+      payloadSummary: expect.objectContaining({
+        failedSource: "provider-response",
+        errorKind: "model-unavailable",
+      }),
+    }))
+  })
+
+  test("preserves structured native runner failure sources", async () => {
+    const traceEvents: unknown[] = []
+    const runner = createTauriAiTextStreamRunner({
+      async invoke() {
+        throw {
+          kind: "unsupported-capability",
+          source: "native-runner",
+          rawPayload: "provider-secret",
+        }
+      },
+    })
+
+    await expect(collectText(runner({
+      ...baseRequest,
+      trace: {
+        traceId: "chat:conversation-1:message-1",
+        conversationId: "conversation-1",
+        messageId: "message-1",
+        appendTrace(event) {
+          traceEvents.push(event)
+        },
+      },
+    }))).rejects.toMatchObject({
+      chatErrorKind: "unsupported-capability",
+      failureSource: "native-runner",
+    } satisfies Partial<AiTextStreamError>)
+    expect(traceEvents).toContainEqual(expect.objectContaining({
+      step: "runner-dispatch",
+      result: "failed",
+      reason: "unsupported-capability",
+      payloadSummary: expect.objectContaining({
+        failedSource: "native-runner",
+        errorKind: "unsupported-capability",
+      }),
+    }))
+    expect(JSON.stringify(traceEvents)).not.toContain("provider-secret")
   })
 
   test("routes explicit OpenAI-compatible chat-completions through the native command", async () => {
@@ -183,6 +242,7 @@ describe("Tauri AI text chat runner", () => {
 
   test("passes provider-neutral image parts to the native command without API keys", async () => {
     const calls: unknown[] = []
+    const traceEvents: unknown[] = []
     const runner = createTauriAiTextStreamRunner({
       async invoke(command, args) {
         calls.push([command, args])
@@ -218,6 +278,14 @@ describe("Tauri AI text chat runner", () => {
       modelId: "vision-model",
       model: { supportsVision: true },
       messages,
+      trace: {
+        traceId: "chat:conversation-1:message-1",
+        conversationId: "conversation-1",
+        messageId: "message-1",
+        appendTrace(event) {
+          traceEvents.push(event)
+        },
+      },
     }))).resolves.toEqual(["看到了"])
 
     expect(calls).toEqual([
@@ -234,6 +302,26 @@ describe("Tauri AI text chat runner", () => {
       ],
     ])
     expect(JSON.stringify(calls)).not.toContain("secret-wecode-key")
+    expect(traceEvents).toEqual([
+      expect.objectContaining({
+        traceId: "chat:conversation-1:message-1",
+        sourceWindow: "tauri",
+        step: "runner-dispatch",
+        result: "ok",
+        payloadSummary: expect.objectContaining({
+          runner: "native",
+          command: AI_TAURI_TEXT_CHAT_COMMAND,
+          endpointKind: "responses",
+          sendsImageParts: true,
+          imagePartCount: 1,
+          imageMediaTypes: ["image/png"],
+          imageSizeBytes: [6],
+          imageDimensions: ["640x480"],
+          imageHasDataUrl: [true],
+        }),
+      }),
+    ])
+    expect(JSON.stringify(traceEvents)).not.toContain("c2tldGNo")
   })
 
   test("routes model-level OpenAI-compatible messages overrides through the native command", async () => {

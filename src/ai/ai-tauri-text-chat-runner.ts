@@ -9,6 +9,7 @@ import type {
 import { AiTextStreamError } from "./ai-gateway"
 import type {
   AiTextStreamChunk,
+  AiTextStreamFailureSource,
   AiTextStreamPetActionSuggestion,
   AiTextStreamRequest,
   AiTextStreamRunner,
@@ -49,6 +50,33 @@ function isAiChatErrorKind(value: unknown): value is AiChatErrorKind {
   )
 }
 
+function readNativeChatError(error: unknown): {
+  kind: AiChatErrorKind
+  source: AiTextStreamFailureSource
+} | undefined {
+  if (isAiChatErrorKind(error)) {
+    return {
+      kind: error,
+      source: "provider-response",
+    }
+  }
+
+  if (!isRecord(error)) {
+    return undefined
+  }
+
+  const kind = error.kind ?? error.errorKind
+  const source = error.source ?? error.failedSource
+  if (!isAiChatErrorKind(kind)) {
+    return undefined
+  }
+
+  return {
+    kind,
+    source: source === "native-runner" ? "native-runner" : "provider-response",
+  }
+}
+
 function createTauriTextChatCommandArgs(request: AiTextStreamRequest): TauriTextChatCommandArgs {
   const route = resolveAiModelRoute({
     providerId: request.providerId,
@@ -65,6 +93,46 @@ function createTauriTextChatCommandArgs(request: AiTextStreamRequest): TauriText
     baseUrl: request.baseURL,
     enablePetActionTools: isAiPetActionToolCallRuntimeEnabled(route),
     messages: request.messages,
+  }
+}
+
+function summarizeNativeRunnerRequest(request: AiTextStreamRequest): {
+  visibleMessageCount: number
+  imagePartCount: number
+  sendsImageParts: boolean
+  imageMediaTypes: string[]
+  imageSizeBytes: number[]
+  imageDimensions: string[]
+  imageHasDataUrl: boolean[]
+} {
+  const imageParts = request.messages.flatMap((message) => {
+    if (!Array.isArray((message as { parts?: unknown }).parts)) {
+      return []
+    }
+
+    return (message as { parts: readonly unknown[] }).parts.filter((part): part is {
+      type: "image"
+      mediaType: string
+      sizeBytes: number
+      width?: number
+      height?: number
+      dataUrl?: string
+    } => {
+      const candidate = part as { type?: unknown }
+      return candidate.type === "image"
+    })
+  })
+
+  return {
+    visibleMessageCount: request.messages.length,
+    imagePartCount: imageParts.length,
+    sendsImageParts: imageParts.length > 0,
+    imageMediaTypes: imageParts.map((part) => part.mediaType),
+    imageSizeBytes: imageParts.map((part) => part.sizeBytes),
+    imageDimensions: imageParts.map((part) =>
+      part.width && part.height ? `${part.width}x${part.height}` : "unknown",
+    ),
+    imageHasDataUrl: imageParts.map((part) => Boolean(part.dataUrl)),
   }
 }
 
@@ -173,14 +241,56 @@ export function createTauriAiTextStreamRunner(
     }
 
     try {
+      request.trace?.appendTrace?.({
+        traceId: request.trace.traceId,
+        conversationId: request.trace.conversationId,
+        messageId: request.trace.messageId,
+        step: "runner-dispatch",
+        result: "ok",
+        sourceWindow: "tauri",
+        payloadSummary: {
+          runner: "native",
+          command: AI_TAURI_TEXT_CHAT_COMMAND,
+          endpointKind: route.endpointKind,
+          transport: route.transport,
+          ...summarizeNativeRunnerRequest(request),
+        },
+      })
       const response = await invoke(AI_TAURI_TEXT_CHAT_COMMAND, createTauriTextChatCommandArgs(request))
       yield* streamNativeChatResponse(response)
     } catch (error) {
-      if (isAiChatErrorKind(error)) {
-        throw new AiTextStreamError(error)
+      const nativeError = readNativeChatError(error)
+      if (nativeError) {
+        request.trace?.appendTrace?.({
+          traceId: request.trace.traceId,
+          conversationId: request.trace.conversationId,
+          messageId: request.trace.messageId,
+          step: "runner-dispatch",
+          result: "failed",
+          sourceWindow: "tauri",
+          reason: nativeError.kind,
+          payloadSummary: {
+            failedSource: nativeError.source,
+            errorKind: nativeError.kind,
+          },
+        })
+        throw new AiTextStreamError(nativeError.kind, nativeError.source)
       }
 
-      throw new AiTextStreamError("provider-unavailable")
+      request.trace?.appendTrace?.({
+        traceId: request.trace.traceId,
+        conversationId: request.trace.conversationId,
+        messageId: request.trace.messageId,
+        step: "runner-dispatch",
+        result: "failed",
+        sourceWindow: "tauri",
+        reason: "provider-unavailable",
+        payloadSummary: {
+          failedSource: "provider-response",
+          errorKind: "provider-unavailable",
+        },
+      })
+      throw new AiTextStreamError("provider-unavailable", "provider-response")
     }
   }
 

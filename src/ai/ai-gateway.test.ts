@@ -2,6 +2,7 @@ import { describe, expect, test } from "vitest"
 
 import type { AiChatErrorKind, AiChatEvent, AiPetEmotion, AiPetEmotionIntensity } from "./ai-chat-events"
 import { AiTextStreamError, type AiTextStreamRunner, streamAiTextChat } from "./ai-gateway"
+import type { AppendAiChatTraceInput } from "../chat/pet-chat-observability"
 
 async function collectEvents(events: AsyncIterable<AiChatEvent>): Promise<AiChatEvent[]> {
   const collected: AiChatEvent[] = []
@@ -135,12 +136,12 @@ describe("AI Gateway text-only executor", () => {
     )
 
     expect(calls).toEqual([
-      {
+      expect.objectContaining({
         providerId: "openai",
         modelId: "gpt-4.1-mini",
         apiKey: "secret-openai-key",
         messages: [{ role: "user", content: "hello" }],
-      },
+      }),
     ])
     expect(events).toEqual([
       {
@@ -583,12 +584,12 @@ describe("AI Gateway text-only executor", () => {
     )
 
     expect(calls).toEqual([
-      {
+      expect.objectContaining({
         providerId: "openai-compatible",
         modelId: "openai/gpt-5.5",
         baseURL: "https://api.wecodemaster.com/v1",
         messages: [{ role: "user", content: "hello" }],
-      },
+      }),
     ])
     expect(events).toEqual([
       {
@@ -765,6 +766,67 @@ describe("AI Gateway text-only executor", () => {
     expect(JSON.stringify(events)).not.toContain("secret-openai-key")
   })
 
+  test("preserves explicit runner failure source in trace summaries", async () => {
+    const traceEvents: AppendAiChatTraceInput[] = []
+    const runTextStream: AiTextStreamRunner = () =>
+      failingTextStream(new AiTextStreamError("unsupported-capability", "provider-response"))
+
+    const events = await collectEvents(
+      streamAiTextChat(
+        {
+          conversationId: "conversation-1",
+          messageId: "message-1",
+          suiteId: "suite-1",
+          providerId: "openai-compatible",
+          modelId: "vision-model",
+          model: { supportsVision: true },
+          credential: { status: "available", source: "stored", key: "secret-wecode-key" },
+          traceId: "chat:conversation-1:message-1",
+          appendTrace(event) {
+            traceEvents.push(event)
+          },
+          messages: [
+            {
+              role: "user",
+              content: "看看这张图",
+              parts: [
+                { type: "text", text: "看看这张图" },
+                {
+                  type: "image",
+                  attachmentId: "attachment-1",
+                  mediaType: "image/png",
+                  name: "sketch.png",
+                  sizeBytes: 128,
+                  dataUrl: "data:image/png;base64,c2tldGNo",
+                },
+              ],
+            },
+          ],
+        },
+        runTextStream,
+      ),
+    )
+
+    expect(events).toContainEqual(expectedChatFailedEvent({
+      error: "unsupported-capability",
+      recoverable: false,
+      providerId: "openai-compatible",
+      modelId: "vision-model",
+      apiFormat: "openai-responses",
+    }))
+    expect(traceEvents).toContainEqual(expect.objectContaining({
+      step: "runner-dispatch",
+      result: "failed",
+      reason: "unsupported-capability",
+      payloadSummary: expect.objectContaining({
+        failedSource: "provider-response",
+        errorKind: "unsupported-capability",
+      }),
+    }))
+    expect(JSON.stringify(traceEvents)).not.toContain("c2tldGNo")
+    expect(JSON.stringify(traceEvents)).not.toContain("secret-wecode-key")
+  })
+
   test("does not pass the API key into native credential boundary runners", async () => {
     const calls: Parameters<AiTextStreamRunner>[0][] = []
     const runTextStream: AiTextStreamRunner = (request) => {
@@ -790,12 +852,12 @@ describe("AI Gateway text-only executor", () => {
     )
 
     expect(calls).toEqual([
-      {
+      expect.objectContaining({
         providerId: "openai-compatible",
         modelId: "openai/gpt-5.5",
         baseURL: "https://api.wecodemaster.com/v1",
         messages: [{ role: "user", content: "hello" }],
-      },
+      }),
     ])
     expect(JSON.stringify(calls)).not.toContain("secret-openai-key")
   })
@@ -893,6 +955,7 @@ describe("AI Gateway text-only executor", () => {
 
   test("blocks image parts before provider calls when the route lacks vision", async () => {
     const calls: Parameters<AiTextStreamRunner>[0][] = []
+    const traceEvents: AppendAiChatTraceInput[] = []
     const runTextStream: AiTextStreamRunner = (request) => {
       calls.push(request)
       return textStream("unexpected")
@@ -908,6 +971,10 @@ describe("AI Gateway text-only executor", () => {
           modelId: "text-model",
           model: { supportsVision: false },
           credential: { status: "available", source: "stored", key: "secret-wecode-key" },
+          traceId: "chat:conversation-1:message-1",
+          appendTrace: (event) => {
+            traceEvents.push(event)
+          },
           messages: [
             {
               role: "user",
@@ -943,11 +1010,43 @@ describe("AI Gateway text-only executor", () => {
       {
         type: "chat-failed",
         conversationId: "conversation-1",
+        messageId: "message-1",
         error: "unsupported-capability",
-        recoverable: true,
+        recoverable: false,
+        providerId: "openai-compatible",
+        modelId: "text-model",
+        apiFormat: "openai-responses",
       },
     ])
+    expect(traceEvents).toEqual([
+      expect.objectContaining({
+        traceId: "chat:conversation-1:message-1",
+        step: "route-resolution",
+        result: "ok",
+        payloadSummary: expect.objectContaining({
+          providerId: "openai-compatible",
+          modelId: "text-model",
+          apiFormat: "openai-responses",
+          transport: "native-openai-responses",
+          endpointKind: "responses",
+          routeVision: false,
+          modelSupportsVision: false,
+        }),
+      }),
+      expect.objectContaining({
+        traceId: "chat:conversation-1:message-1",
+        step: "gateway-preflight",
+        result: "failed",
+        reason: "route-vision-disabled",
+        payloadSummary: expect.objectContaining({
+          includesImages: true,
+          invalidImagePartCount: 0,
+          failedSource: "gateway-preflight",
+        }),
+      }),
+    ])
     expect(JSON.stringify(events)).not.toContain("c2tldGNo")
+    expect(JSON.stringify(traceEvents)).not.toContain("c2tldGNo")
   })
 
   test("does not emit blank text deltas before failing an empty reply", async () => {

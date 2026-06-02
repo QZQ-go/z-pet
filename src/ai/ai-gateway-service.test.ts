@@ -45,12 +45,12 @@ describe("AI Gateway service", () => {
     )
 
     expect(calls).toEqual([
-      {
+      expect.objectContaining({
         providerId: "openai",
         modelId: "gpt-4.1-mini",
         apiKey: "stored-openai-key",
         messages: [{ role: "user", content: "hello" }],
-      },
+      }),
     ])
     expect(events).toEqual([
       {
@@ -102,12 +102,12 @@ describe("AI Gateway service", () => {
     )
 
     expect(calls).toEqual([
-      {
+      expect.objectContaining({
         providerId: "gemini",
         modelId: "gemini-2.5-flash",
         apiKey: "env-gemini-key",
         messages: [{ role: "user", content: "hello" }],
-      },
+      }),
     ])
   })
 
@@ -137,13 +137,13 @@ describe("AI Gateway service", () => {
     )
 
     expect(calls).toEqual([
-      {
+      expect.objectContaining({
         providerId: "openai-compatible",
         modelId: "gpt-4o-mini",
         apiKey: "env-compatible-key",
         baseURL: "https://api.example.com/v1",
         messages: [{ role: "user", content: "hello" }],
-      },
+      }),
     ])
   })
 
@@ -172,13 +172,13 @@ describe("AI Gateway service", () => {
     )
 
     expect(calls).toEqual([
-      {
+      expect.objectContaining({
         providerId: "openai-compatible",
         modelId: "local-model",
         apiKey: "stored-compatible-key",
         baseURL: "http://localhost:11434/v1",
         messages: [{ role: "user", content: "hello" }],
-      },
+      }),
     ])
   })
 

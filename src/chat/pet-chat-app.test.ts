@@ -1648,6 +1648,86 @@ describe("pet-chat-app", () => {
 		expect(root.querySelector("[data-chat-attachment-drafts]")?.textContent).toContain("second.webp");
 	});
 
+	it("traces image request assembly without exposing attachment data URLs", async () => {
+		const root = document.createElement("div");
+		let traceEventId = 0;
+		const traceStore = createAiChatTraceStore({
+			createId: () => `trace-event-${++traceEventId}`,
+			now: () => new Date("2026-06-01T00:00:00.000Z"),
+		});
+		const submittedMessages: unknown[] = [];
+		const aiSettingsStore = createMemoryAiSettingsStore({
+			activeConfigurationId: "vision-openai-compatible",
+			configurations: [
+				{
+					id: "vision-openai-compatible",
+					providerId: "openai-compatible",
+					modelId: "gpt-4o-mini",
+					apiFormat: "openai-responses",
+					models: [
+						{
+							id: "gpt-4o-mini",
+							enabled: true,
+							source: "manual",
+							supportsVision: true,
+						},
+					],
+				},
+			],
+		});
+		mountPetChatApp(root, {
+			aiSettingsStore,
+			traceStore,
+			respond(input) {
+				submittedMessages.push(input.messages);
+				return streamEvents([
+					{
+						type: "chat-completed",
+						conversationId: input.conversationId ?? "missing-conversation",
+						messageId: input.messageId ?? "missing-message",
+					},
+				]);
+			},
+		});
+
+		await selectChatAttachment(root, [
+			new File(["first"], "first.png", { type: "image/png" }),
+		]);
+		const input = root.querySelector<HTMLTextAreaElement>("[data-chat-input]");
+		const send = root.querySelector<HTMLButtonElement>("[data-chat-send]");
+
+		if (!input || !send) {
+			throw new Error("Expected chat composer controls to mount");
+		}
+
+		input.value = "看看这张图";
+		input.dispatchEvent(new Event("input", { bubbles: true }));
+		send.click();
+
+		await vi.waitFor(() => {
+			expect(submittedMessages).toHaveLength(1);
+		});
+		expect(JSON.stringify(submittedMessages)).toContain("data:image/png;base64,Zmlyc3QucG5n");
+		expect(traceStore.listRecent()).toContainEqual(
+			expect.objectContaining({
+				traceId: "chat:session-1:message-1",
+				step: "request-assembly",
+				conversationId: "session-1",
+				messageId: "message-1",
+				result: "ok",
+				payloadSummary: expect.objectContaining({
+					visibleMessageCount: 1,
+					userImagePartCount: 1,
+					imageMediaTypes: ["image/png"],
+					imageSizeBytes: [5],
+					imageDimensions: ["640x480"],
+					imageHasDataUrl: [true],
+				}),
+			}),
+		);
+		expect(JSON.stringify(traceStore.listRecent())).not.toContain("Zmlyc3QucG5n");
+	});
+
 	it("keeps image draft recoverable when the active model lacks vision support", async () => {
 		const root = document.createElement("div");
 		const aiSettingsStore = createMemoryAiSettingsStore({
@@ -1872,7 +1952,7 @@ describe("pet-chat-app", () => {
 			conversationId: "session-1",
 			messageId: "message-1",
 		});
-		expect(traceStore.listRecent()).toEqual([
+		expect(traceStore.listRecent()).toEqual(expect.arrayContaining([
 			expect.objectContaining({
 				traceId: "chat:session-1:message-1",
 				step: "chat-lifecycle",
@@ -1897,7 +1977,7 @@ describe("pet-chat-app", () => {
 					slot: "thinking",
 				}),
 			}),
-		]);
+		]));
 
 		releaseResponder?.();
 	});

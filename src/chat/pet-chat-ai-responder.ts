@@ -76,6 +76,8 @@ export function createPetChatAiResponder(input: CreatePetChatAiResponderInput): 
       model: input.model,
       credentialRef: input.credentialRef,
       baseURL: input.baseURL,
+      traceId: responderInput.traceId,
+      appendTrace: responderInput.appendTrace,
       messages: [
         createSystemAiChatMessage(systemPrompt),
         ...responderInput.messages,

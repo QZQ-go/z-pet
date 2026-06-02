@@ -17,6 +17,7 @@ import type { AiApiFormat, AiModelRouteModelMetadata } from "./ai-model-routing"
 import { AI_PET_ACTION_TOOL_CALLS_ENABLED } from "./ai-pet-action-tool-call-policy"
 import type { AiTextStreamProviderId } from "./ai-provider-registry"
 import { createEmojiEmotionPetActionIntent, extractEmojiEmotionSignal } from "./emoji-emotion-router"
+import type { AppendAiChatTraceInput } from "../chat/pet-chat-observability"
 
 export type AiTextOnlyChatMessage = {
   role: "system" | "user" | "assistant"
@@ -53,6 +54,14 @@ export type AiTextStreamRequest = {
   apiKey?: string
   baseURL?: string
   messages: readonly AiChatStreamMessage[]
+  trace?: AiTextStreamRequestTraceContext
+}
+
+export type AiTextStreamRequestTraceContext = {
+  traceId: string
+  conversationId: string
+  messageId: string
+  appendTrace?: AiChatTraceAppender
 }
 
 export type AiTextStreamPetActionSuggestion = Pick<
@@ -69,12 +78,17 @@ export type AiTextStreamRunner = ((request: AiTextStreamRequest) => AsyncIterabl
   usesNativeCredentialBoundary?: boolean
 }
 
+export type AiChatTraceAppender = (input: AppendAiChatTraceInput) => void
+export type AiTextStreamFailureSource = "native-runner" | "provider-response"
+
 export class AiTextStreamError extends Error {
   readonly chatErrorKind: AiChatErrorKind
+  readonly failureSource?: AiTextStreamFailureSource
 
-  constructor(chatErrorKind: AiChatErrorKind) {
+  constructor(chatErrorKind: AiChatErrorKind, failureSource?: AiTextStreamFailureSource) {
     super(chatErrorKind)
     this.chatErrorKind = chatErrorKind
+    this.failureSource = failureSource
   }
 }
 
@@ -156,6 +170,14 @@ function getProviderChatErrorKind(error: unknown): AiChatErrorKind | undefined {
   }
 
   return undefined
+}
+
+function getTextStreamFailureSource(error: unknown): AiTextStreamFailureSource {
+  if (error instanceof AiTextStreamError && error.failureSource) {
+    return error.failureSource
+  }
+
+  return "provider-response"
 }
 
 function getProviderErrorStatusCode(error: unknown): number | undefined {
@@ -253,6 +275,8 @@ export type StreamAiTextChatInput = {
   credentialRef?: AiCredentialRef
   credential: AiCredentialResult
   messages: readonly AiChatStreamMessage[]
+  traceId?: string
+  appendTrace?: AiChatTraceAppender
 }
 
 function isAiChatMessage(message: AiChatStreamMessage): message is AiChatMessage {
@@ -285,7 +309,39 @@ function hasImageParts(messages: readonly AiChatStreamMessage[]): boolean {
   return messages.some((message) => isAiChatMessage(message) && message.parts.some((part) => part.type === "image"))
 }
 
-function hasInvalidImageParts(messages: readonly AiChatStreamMessage[]): boolean {
+function summarizeMessages(messages: readonly AiChatStreamMessage[]): {
+  visibleMessageCount: number
+  userImagePartCount: number
+  imageMediaTypes: string[]
+  imageSizeBytes: number[]
+  imageDimensions: string[]
+  imageHasDataUrl: boolean[]
+} {
+  const imageParts = messages.flatMap((message) => {
+    if (!isAiChatMessage(message) || message.role !== "user") {
+      return []
+    }
+
+    return message.parts.filter((part): part is Extract<AiChatMessagePart, { type: "image" }> =>
+      part.type === "image",
+    )
+  })
+
+  return {
+    visibleMessageCount: messages.length,
+    userImagePartCount: imageParts.length,
+    imageMediaTypes: imageParts.map((part) => part.mediaType),
+    imageSizeBytes: imageParts.map((part) => part.sizeBytes),
+    imageDimensions: imageParts.map((part) =>
+      part.width && part.height ? `${part.width}x${part.height}` : "unknown",
+    ),
+    imageHasDataUrl: imageParts.map((part) => Boolean(part.dataUrl)),
+  }
+}
+
+function countInvalidImageParts(messages: readonly AiChatStreamMessage[]): number {
+  let invalidImagePartCount = 0
+
   for (const message of messages) {
     if (!isAiChatMessage(message)) {
       continue
@@ -303,12 +359,12 @@ function hasInvalidImageParts(messages: readonly AiChatStreamMessage[]): boolean
         || !part.dataUrl
         || !part.dataUrl.startsWith(`data:${part.mediaType};base64,`)
       ) {
-        return true
+        invalidImagePartCount += 1
       }
     }
   }
 
-  return false
+  return invalidImagePartCount
 }
 
 export async function* streamAiTextChat(
@@ -321,6 +377,20 @@ export async function* streamAiTextChat(
     apiFormat: input.apiFormat,
     model: input.model,
   })
+  const traceId = input.traceId ?? `chat:${input.conversationId}:${input.messageId}`
+
+  function appendTrace(inputTrace: Omit<AppendAiChatTraceInput, "traceId" | "conversationId" | "messageId">): void {
+    if (!input.appendTrace) {
+      return
+    }
+
+    input.appendTrace({
+      ...inputTrace,
+      traceId,
+      conversationId: input.conversationId,
+      messageId: input.messageId,
+    })
+  }
 
   function createFailedEvent(error: AiChatErrorKind): AiChatEvent {
     return createChatFailedEvent({
@@ -341,28 +411,61 @@ export async function* streamAiTextChat(
     modelId: input.modelId,
   })
 
+  appendTrace({
+    step: "route-resolution",
+    result: "ok",
+    payloadSummary: {
+      providerId: route.providerId,
+      modelId: route.modelId,
+      apiFormat: route.apiFormat,
+      transport: route.transport,
+      endpointKind: route.endpointKind,
+      routeVision: route.vision,
+      modelSupportsVision: input.model?.supportsVision ?? null,
+    },
+  })
+
   const isNativeOpenAiCompatibleCredentialBoundary =
     runTextStream.usesNativeCredentialBoundary && route.usesNativeCredentialBoundary
 
   if (input.credential.status === "missing" && !isNativeOpenAiCompatibleCredentialBoundary) {
+    appendTrace({
+      step: "gateway-preflight",
+      result: "failed",
+      reason: input.credential.error,
+      payloadSummary: {
+        includesImages: hasImageParts(input.messages),
+        invalidImagePartCount: countInvalidImageParts(input.messages),
+        failedSource: "gateway-preflight",
+        errorKind: input.credential.error,
+      },
+    })
     yield createFailedEvent(input.credential.error)
     return
   }
 
   try {
-    const route = resolveAiModelRoute({
-      providerId: input.providerId,
-      modelId: input.modelId,
-      apiFormat: input.apiFormat,
-      model: input.model,
-    })
     const includesImages = hasImageParts(input.messages)
-    if (includesImages && (!route.vision || hasInvalidImageParts(input.messages))) {
-      yield createChatFailedEvent({
-        conversationId: input.conversationId,
-        error: "unsupported-capability",
-        recoverable: true,
-      })
+    const invalidImagePartCount = countInvalidImageParts(input.messages)
+    appendTrace({
+      step: "gateway-preflight",
+      result: includesImages && (!route.vision || invalidImagePartCount > 0) ? "failed" : "ok",
+      reason: includesImages && !route.vision
+        ? "route-vision-disabled"
+        : invalidImagePartCount > 0
+          ? "invalid-image-parts"
+          : undefined,
+      payloadSummary: {
+        includesImages,
+        invalidImagePartCount,
+        failedSource: includesImages && (!route.vision || invalidImagePartCount > 0)
+          ? "gateway-preflight"
+          : null,
+      },
+    })
+
+    if (includesImages && (!route.vision || invalidImagePartCount > 0)) {
+      yield createFailedEvent("unsupported-capability")
       return
     }
 
@@ -374,11 +477,29 @@ export async function* streamAiTextChat(
       credentialRef: input.credentialRef,
       baseURL: input.baseURL,
       messages: input.messages,
+      trace: {
+        traceId,
+        conversationId: input.conversationId,
+        messageId: input.messageId,
+        ...(input.appendTrace ? { appendTrace: input.appendTrace } : {}),
+      },
     }
 
     if (input.credential.status === "available" && !isNativeOpenAiCompatibleCredentialBoundary) {
       request.apiKey = input.credential.key
     }
+
+    appendTrace({
+      step: "runner-dispatch",
+      result: "ok",
+      payloadSummary: {
+        runner: route.usesNativeCredentialBoundary ? "native" : "sdk",
+        endpointKind: route.endpointKind,
+        transport: route.transport,
+        sendsImageParts: includesImages,
+        ...summarizeMessages(input.messages),
+      },
+    })
 
     const textStream = runTextStream(request)
 
@@ -446,7 +567,17 @@ export async function* streamAiTextChat(
     }
 
   } catch (error) {
-    yield createFailedEvent(mapProviderErrorToChatError(error))
+    const errorKind = mapProviderErrorToChatError(error)
+    appendTrace({
+      step: "runner-dispatch",
+      result: "failed",
+      reason: errorKind,
+      payloadSummary: {
+        failedSource: getTextStreamFailureSource(error),
+        errorKind,
+      },
+    })
+    yield createFailedEvent(errorKind)
     return
   }
 

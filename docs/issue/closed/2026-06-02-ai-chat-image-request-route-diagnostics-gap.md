@@ -1,7 +1,8 @@
 # AI Chat Image Request Route Diagnostics Gap
 
-> 状态：active
+> 状态：closed
 > 首次记录：2026-06-02
+> 关闭时间：2026-06-02
 > 触发场景：聊天窗口发送图片附件后，图片预览正常，但 assistant 返回“当前模型还不支持这类聊天请求。”
 
 ## 现象
@@ -54,6 +55,20 @@
 - `chat-failed`：失败层级，如 `ui-blocked`、`gateway-preflight`、`native-runner`、`provider-response`，以及脱敏 error kind。
 
 所有字段必须继续保持低敏：只记录是否存在 data URL 和附件摘要，不记录 base64 内容。
+
+## 已完成修复
+
+- `src/chat/pet-chat-app.ts` 在本轮请求进入 responder 前记录 `request-assembly` trace，包含会话 / 消息 id、可见消息数、用户图片 part 数量、媒体类型、大小、尺寸和是否存在 data URL。
+- `src/chat/pet-chat-ai-responder.ts` 与 `src/ai/ai-gateway-service.ts` 透传同一个 trace id 和低敏 trace appender 到 AI Gateway。
+- `src/ai/ai-gateway.ts` 记录 `route-resolution`、`gateway-preflight` 和 Gateway 层 `runner-dispatch` trace；Gateway preflight 的 `unsupported-capability` 现在继续携带已有低敏 route 字段 `messageId/providerId/modelId/apiFormat`。
+- `src/ai/ai-tauri-text-chat-runner.ts` 在 native command dispatch 前记录 native runner request summary，并在 native / provider 错误映射时记录 `native-runner` 或 `provider-response` 失败来源。
+- `src/chat/pet-chat-observability.ts` 支持低敏短数组 payload，并把 `request-assembly`、`route-resolution`、`gateway-preflight`、`runner-dispatch` 纳入诊断导出的 missing step 提示。
+
+## 验证结果
+
+- `npx vitest run src/chat/pet-chat-observability.test.ts src/chat/pet-chat-app.test.ts src/ai/ai-gateway.test.ts src/ai/ai-tauri-text-chat-runner.test.ts`
+- `npm test`
+- `npm run build`
 
 ## 代码入口
 
