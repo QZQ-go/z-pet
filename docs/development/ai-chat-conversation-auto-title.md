@@ -186,7 +186,7 @@ function canAutoReplaceSessionTitle(session: PetChatSession): boolean {
 
 ## 波次 1：标题来源持久化与首条消息兜底
 
-状态：planned。
+状态：done（2026-06-02）。
 
 目标：
 
@@ -226,17 +226,17 @@ function canAutoReplaceSessionTitle(session: PetChatSession): boolean {
 
 验收：
 
-- [ ] 新建空会话后发送第一条文本消息，侧栏标题立即更新为首条用户消息短标题。
-- [ ] 会话已落库为 `未命名会话` 时，首条用户消息会触发 `renameSession()`。
-- [ ] 用户手动重命名后继续发送消息，不会被首条消息 fallback 覆盖。
-- [ ] memory store 和 SQLite adapter 均能保存 / 读取 title source。
-- [ ] 旧数据库 / 旧 localStorage 历史可迁移，缺失 title source 时保守推断为不会被自动覆盖。
-- [ ] contract tests 覆盖 create / rename / list summary / get session 的 title metadata。
-- [ ] 显式 id `createSession()` 重放或 SQLite upsert 不会把已有 `user-renamed` 标题来源降级。
-- [ ] 标题持久化失败不阻断消息发送和 assistant 回复。
-- [ ] 历史重新打开后能看到更新后的标题。
-- [ ] schema 仍不包含 API key、Authorization、provider raw payload 或完整请求响应字段。
-- [ ] 相关单测通过：`npx vitest run src/chat/pet-chat-app.test.ts src/chat/conversation-store.contract.test.ts src/chat/conversation-tauri-sqlite-store.test.ts src/chat/conversation-local-storage-v1-migration.test.ts`。
+- [x] 新建空会话后发送第一条文本消息，侧栏标题立即更新为首条用户消息短标题。
+- [x] 会话已落库为 `未命名会话` 时，首条用户消息会触发条件式 title 写回。
+- [x] 用户手动重命名后继续发送消息，不会被首条消息 fallback 覆盖。
+- [x] memory store 和 SQLite adapter 均能保存 / 读取 title source。
+- [x] 旧数据库 / 旧 localStorage 历史可迁移，缺失 title source 时保守推断为不会被自动覆盖。
+- [x] contract tests 覆盖 create / rename / list summary / get session 的 title metadata。
+- [x] 显式 id `createSession()` 重放或 SQLite upsert 不会把已有 `user-renamed` 标题来源降级。
+- [x] 标题持久化失败不阻断消息发送和 assistant 回复。
+- [x] 历史重新打开后能看到更新后的标题。
+- [x] schema 仍不包含 API key、Authorization、provider raw payload 或完整请求响应字段。
+- [x] 相关单测通过：`npx vitest run src/chat/pet-chat-app.test.ts src/chat/conversation-store.contract.test.ts src/chat/conversation-tauri-sqlite-store.test.ts src/chat/conversation-local-storage-v1-migration.test.ts`。
 
 建议验证：
 

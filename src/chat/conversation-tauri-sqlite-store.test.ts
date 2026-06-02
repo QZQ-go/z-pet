@@ -15,6 +15,7 @@ import type {
 	RenameSessionInput,
 	SearchMessagesInput,
 	SetCurrentMessageInput,
+	UpdateSessionTitleInput,
 	UpdateMessageContentInput,
 } from './conversation-store';
 import type { ConversationTauriSqliteInvoke } from './conversation-tauri-sqlite-store';
@@ -72,6 +73,22 @@ describe('conversation-tauri-sqlite-store', () => {
 		expect(invokeMock).toHaveBeenCalledWith('chat_list_sessions', {
 			input: { limit: 10, offset: 2 },
 		});
+	});
+
+	it('maps conditional title updates to the native chat domain command', async () => {
+		invokeMock.mockResolvedValueOnce({ applied: true });
+		const store = createConversationTauriSqliteStore(createConversationTauriSqliteDriver());
+		const input: UpdateSessionTitleInput = {
+			sessionId: 'session-1',
+			title: '首条消息标题',
+			titleSource: 'first-user-message',
+			expectedTitleSources: ['default'],
+			expectedUpdatedAt: '2026-05-25T01:01:00.000Z',
+			updatedAt: '2026-05-25T01:02:00.000Z',
+		};
+
+		await expect(store.updateSessionTitle(input)).resolves.toEqual({ applied: true });
+		expect(invokeMock).toHaveBeenCalledWith('chat_update_session_title', { input });
 	});
 
 	it('maps diagnostic summary calls to the native low-sensitivity metadata command', async () => {
@@ -184,6 +201,8 @@ function createContractInvoke(): ConversationTauriSqliteInvoke {
 			case 'chat_rename_session':
 				await memoryStore.renameSession(input as RenameSessionInput);
 				return undefined as T;
+			case 'chat_update_session_title':
+				return await memoryStore.updateSessionTitle(input as UpdateSessionTitleInput) as T;
 			case 'chat_delete_session':
 				await memoryStore.deleteSession(input as DeleteSessionInput);
 				return undefined as T;

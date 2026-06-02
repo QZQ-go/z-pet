@@ -456,6 +456,7 @@ describe("pet-chat-app", () => {
 				{
 					id: "session-1",
 					title: "稍后恢复的对话",
+					titleSource: "user-renamed",
 					createdAt: "2026-04-30T10:00:00.000Z",
 					updatedAt: "2026-04-30T10:00:00.000Z",
 					messages: [],
@@ -489,6 +490,7 @@ describe("pet-chat-app", () => {
 				throw new Error("database unavailable");
 			},
 			renameSession: async () => undefined,
+			updateSessionTitle: async () => ({ applied: false }),
 			deleteSession: async () => undefined,
 			appendMessage: async () => {
 				throw new Error("database unavailable");
@@ -861,6 +863,7 @@ describe("pet-chat-app", () => {
 				{
 					id: "session-1",
 					title: "图片对话",
+					titleSource: "user-renamed",
 					createdAt: "2026-06-01T01:00:00.000Z",
 					updatedAt: "2026-06-01T01:01:00.000Z",
 					currentMessageId: "message-1",
@@ -2782,6 +2785,7 @@ describe("pet-chat-app", () => {
 			getSession: (input) => backingStore.getSession(input),
 			createSession: (input) => backingStore.createSession(input),
 			renameSession: (input) => backingStore.renameSession(input),
+			updateSessionTitle: (input) => backingStore.updateSessionTitle(input),
 			deleteSession: (input) => backingStore.deleteSession(input),
 			appendMessage: (input) => backingStore.appendMessage(input),
 			updateMessageContent: (input) => backingStore.updateMessageContent(input),
@@ -3319,6 +3323,7 @@ describe("pet-chat-app", () => {
 				{
 					id: "session-1",
 					title: "异步会话",
+					titleSource: "user-renamed",
 					createdAt: "2026-04-30T10:00:00.000Z",
 					updatedAt: "2026-04-30T10:01:00.000Z",
 					currentMessageId: "message-2",
@@ -3365,6 +3370,7 @@ describe("pet-chat-app", () => {
 				{
 					id: "session-1",
 					title: "当前会话",
+					titleSource: "user-renamed",
 					createdAt: "2026-04-30T10:00:00.000Z",
 					updatedAt: "2026-04-30T10:02:00.000Z",
 					currentMessageId: "message-2",
@@ -3391,6 +3397,7 @@ describe("pet-chat-app", () => {
 				{
 					id: "session-2",
 					title: "稍后再读",
+					titleSource: "user-renamed",
 					createdAt: "2026-04-30T09:00:00.000Z",
 					updatedAt: "2026-04-30T09:02:00.000Z",
 					currentMessageId: "message-4",
@@ -3453,6 +3460,7 @@ describe("pet-chat-app", () => {
 				{
 					id: "session-1",
 					title: "当前会话",
+					titleSource: "user-renamed",
 					createdAt: "2026-04-30T10:00:00.000Z",
 					updatedAt: "2026-04-30T10:02:00.000Z",
 					currentMessageId: "message-2",
@@ -3479,6 +3487,7 @@ describe("pet-chat-app", () => {
 				{
 					id: "session-2",
 					title: "稍后再读",
+					titleSource: "user-renamed",
 					createdAt: "2026-04-30T09:00:00.000Z",
 					updatedAt: "2026-04-30T09:03:00.000Z",
 					currentMessageId: "message-5",
@@ -3601,6 +3610,112 @@ describe("pet-chat-app", () => {
 		expect(session?.currentMessageId).toBe("message-2");
 	});
 
+	it("promotes a persisted empty conversation to a first-message fallback title", async () => {
+		const root = document.createElement("div");
+		const conversationStore = createMemoryConversationStore();
+
+		mountPetChatApp(root, { conversationStore });
+
+		root.querySelector<HTMLButtonElement>("[data-chat-new-session]")?.click();
+		const input = root.querySelector<HTMLTextAreaElement>("[data-chat-input]");
+		const send = root.querySelector<HTMLButtonElement>("[data-chat-send]");
+
+		if (!input || !send) {
+			throw new Error("Expected chat composer controls to mount");
+		}
+
+		await vi.waitFor(async () => {
+			const [summary] = await conversationStore.listSessions();
+			expect(summary).toMatchObject({
+				title: "未命名会话",
+				titleSource: "default",
+			});
+		});
+
+		input.value = "帮我整理今天的素材导入路线";
+		input.dispatchEvent(new Event("input", { bubbles: true }));
+		send.click();
+
+		await vi.waitFor(async () => {
+			const [summary] = await conversationStore.listSessions();
+			expect(summary).toMatchObject({
+				title: "帮我整理今天的素材导入路线",
+				titleSource: "first-user-message",
+			});
+		});
+		expect(root.querySelector("[data-chat-session-list]")?.textContent).toContain(
+			"帮我整理今天的素材导入路线",
+		);
+	});
+
+	it("uses a non-empty fallback title for image-only first messages", async () => {
+		const root = document.createElement("div");
+		const conversationStore = createMemoryConversationStore();
+		const attachmentStorage = createMemoryChatAttachmentStorageDriver();
+		const aiSettingsStore = createMemoryAiSettingsStore({
+			activeConfigurationId: "openai-compatible__gpt-4o__",
+			configurations: [
+				{
+					id: "openai-compatible__gpt-4o__",
+					providerId: "openai-compatible",
+					modelId: "gpt-4o",
+					apiFormat: "openai-responses",
+					models: [{ id: "gpt-4o", label: "GPT-4o", enabled: true, supportsVision: true }],
+				},
+			],
+		});
+
+		mountPetChatApp(root, { conversationStore, aiSettingsStore, attachmentStorage });
+		await selectChatAttachment(root, [
+			new File(["image"], "sketch.png", { type: "image/png" }),
+		]);
+		root.querySelector<HTMLButtonElement>("[data-chat-send]")?.click();
+
+		await vi.waitFor(async () => {
+			const [summary] = await conversationStore.listSessions();
+			expect(summary).toMatchObject({
+				title: "图片对话",
+				titleSource: "first-user-message",
+			});
+		});
+	});
+
+	it("does not replace a user-renamed title with later first-message fallback", async () => {
+		const root = document.createElement("div");
+		const conversationStore = createMemoryConversationStore();
+
+		await conversationStore.createSession({
+			id: "session-1",
+			title: "我的固定标题",
+			titleSource: "user-renamed",
+			createdAt: "2026-06-01T01:00:00.000Z",
+		});
+		mountPetChatApp(root, { conversationStore });
+
+		await vi.waitFor(() => {
+			expect(root.querySelector("[data-chat-session-list]")?.textContent).toContain("我的固定标题");
+		});
+
+		const input = root.querySelector<HTMLTextAreaElement>("[data-chat-input]");
+		const send = root.querySelector<HTMLButtonElement>("[data-chat-send]");
+		if (!input || !send) {
+			throw new Error("Expected chat composer controls to mount");
+		}
+
+		input.value = "这条消息不该覆盖标题";
+		input.dispatchEvent(new Event("input", { bubbles: true }));
+		send.click();
+
+		await vi.waitFor(async () => {
+			const session = await conversationStore.getSession({ sessionId: "session-1" });
+			expect(session?.messages.some((message) => message.content === "这条消息不该覆盖标题")).toBe(true);
+		});
+		expect(await conversationStore.getSession({ sessionId: "session-1" })).toMatchObject({
+			title: "我的固定标题",
+			titleSource: "user-renamed",
+		});
+	});
+
 	it("persists streamed assistant deltas by appending once and updating content", async () => {
 		const root = document.createElement("div");
 		const conversationStore = createMemoryConversationStore();
@@ -3675,6 +3790,7 @@ describe("pet-chat-app", () => {
 				throw new Error("database unavailable");
 			},
 			renameSession: async () => undefined,
+			updateSessionTitle: async () => ({ applied: false }),
 			deleteSession: async () => undefined,
 			appendMessage: async () => {
 				throw new Error("database unavailable");
@@ -3744,8 +3860,9 @@ describe("pet-chat-app", () => {
 					throw new Error("database temporarily unavailable");
 				}
 				return backingStore.createSession(input);
-			},
+				},
 			renameSession: (input) => backingStore.renameSession(input),
+			updateSessionTitle: (input) => backingStore.updateSessionTitle(input),
 			deleteSession: (input) => backingStore.deleteSession(input),
 			appendMessage: (input) => backingStore.appendMessage(input),
 			updateMessageContent: (input) => backingStore.updateMessageContent(input),

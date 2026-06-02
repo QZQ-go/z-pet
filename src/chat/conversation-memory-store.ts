@@ -12,6 +12,7 @@ import type {
 	ConversationMessageAttachment,
 	ConversationMessageMetadata,
 	ConversationSession,
+	ConversationSessionTitleSource,
 	ConversationStore,
 	CreateSessionInput,
 	DeleteSessionInput,
@@ -24,6 +25,8 @@ import type {
 	SearchMessagesInput,
 	SessionSummary,
 	SetCurrentMessageInput,
+	UpdateSessionTitleInput,
+	UpdateSessionTitleResult,
 	UpdateMessageContentInput,
 } from './conversation-store';
 
@@ -46,6 +49,70 @@ function normalizeDateString(value: string | undefined, fallback: string): strin
 	const candidate = readString(value);
 
 	return candidate && !Number.isNaN(Date.parse(candidate)) ? new Date(candidate).toISOString() : fallback;
+}
+
+function normalizeTitleSource(value: ConversationSessionTitleSource | undefined, fallback: ConversationSessionTitleSource): ConversationSessionTitleSource {
+	if (
+		value === 'default'
+		|| value === 'first-user-message'
+		|| value === 'ai-generated'
+		|| value === 'user-renamed'
+	) {
+		return value;
+	}
+
+	return fallback;
+}
+
+function inferCreatedTitleSource(title: string, titleSource: ConversationSessionTitleSource | undefined): ConversationSessionTitleSource {
+	const normalizedTitle = readString(title);
+	const fallback = normalizedTitle && normalizedTitle !== DEFAULT_CONVERSATION_SESSION_TITLE
+		? 'user-renamed'
+		: 'default';
+
+	return normalizeTitleSource(titleSource, fallback);
+}
+
+function normalizeOptionalDateString(value: string | undefined): string | undefined {
+	const normalized = normalizeDateString(value, '');
+
+	return normalized || undefined;
+}
+
+function normalizeOptionalTitleMetadataString(value: string | undefined): string | undefined {
+	const normalized = readString(value);
+
+	return normalized || undefined;
+}
+
+function applySessionTitleUpdate(
+	session: ConversationSession,
+	input: UpdateSessionTitleInput,
+): UpdateSessionTitleResult {
+	const expectedTitleSources = input.expectedTitleSources?.map((source) => normalizeTitleSource(source, 'default'));
+
+	if (expectedTitleSources && !expectedTitleSources.includes(session.titleSource)) {
+		return { applied: false, session: cloneSession(session) };
+	}
+	if (input.expectedUpdatedAt && session.updatedAt !== normalizeDateString(input.expectedUpdatedAt, '')) {
+		return { applied: false, session: cloneSession(session) };
+	}
+
+	const updatedAt = normalizeDateString(input.updatedAt, nowIsoString());
+	session.title = readString(input.title) || DEFAULT_CONVERSATION_SESSION_TITLE;
+	session.titleSource = normalizeTitleSource(input.titleSource, 'default');
+	session.updatedAt = updatedAt;
+	session.titleGeneratedAt = normalizeOptionalDateString(input.titleGeneratedAt);
+	session.titleGenerationModelId = normalizeOptionalTitleMetadataString(input.titleGenerationModelId);
+	session.titleGenerationErrorCode = normalizeOptionalTitleMetadataString(input.titleGenerationErrorCode);
+
+	if (session.titleSource !== 'ai-generated' && !input.titleGeneratedAt) {
+		session.titleGeneratedAt = undefined;
+		session.titleGenerationModelId = undefined;
+		session.titleGenerationErrorCode = undefined;
+	}
+
+	return { applied: true, session: cloneSession(session) };
 }
 
 function normalizeMetadata(metadata: ConversationMessageMetadata | undefined): ConversationMessageMetadata | undefined {
@@ -168,11 +235,21 @@ function cloneSession(session: ConversationSession): ConversationSession {
 	const clonedSession: ConversationSession = {
 		id: session.id,
 		title: session.title,
+		titleSource: session.titleSource,
 		createdAt: session.createdAt,
 		updatedAt: session.updatedAt,
 		messages: session.messages.map(cloneMessage),
 	};
 
+	if (session.titleGeneratedAt) {
+		clonedSession.titleGeneratedAt = session.titleGeneratedAt;
+	}
+	if (session.titleGenerationModelId) {
+		clonedSession.titleGenerationModelId = session.titleGenerationModelId;
+	}
+	if (session.titleGenerationErrorCode) {
+		clonedSession.titleGenerationErrorCode = session.titleGenerationErrorCode;
+	}
 	if (session.suiteId) {
 		clonedSession.suiteId = session.suiteId;
 	}
@@ -191,11 +268,21 @@ function summarizeSession(session: ConversationSession): SessionSummary {
 	const summary: SessionSummary = {
 		id: session.id,
 		title: session.title,
+		titleSource: session.titleSource,
 		createdAt: session.createdAt,
 		updatedAt: session.updatedAt,
 		messageCount: session.messages.length,
 	};
 
+	if (session.titleGeneratedAt) {
+		summary.titleGeneratedAt = session.titleGeneratedAt;
+	}
+	if (session.titleGenerationModelId) {
+		summary.titleGenerationModelId = session.titleGenerationModelId;
+	}
+	if (session.titleGenerationErrorCode) {
+		summary.titleGenerationErrorCode = session.titleGenerationErrorCode;
+	}
 	if (session.suiteId) {
 		summary.suiteId = session.suiteId;
 	}
@@ -389,6 +476,7 @@ function sanitizeSeedSession(session: ConversationSession): ConversationSession 
 	const normalizedSession: ConversationSession = {
 		id,
 		title: readString(session.title) || DEFAULT_CONVERSATION_SESSION_TITLE,
+		titleSource: inferCreatedTitleSource(session.title, session.titleSource),
 		createdAt,
 		updatedAt,
 		messages,
@@ -396,7 +484,19 @@ function sanitizeSeedSession(session: ConversationSession): ConversationSession 
 	const suiteId = readString(session.suiteId);
 	const archivedAt = normalizeDateString(session.archivedAt, '');
 	const currentMessageId = readString(session.currentMessageId) || messages[messages.length - 1]?.id;
+	const titleGeneratedAt = normalizeOptionalDateString(session.titleGeneratedAt);
+	const titleGenerationModelId = normalizeOptionalTitleMetadataString(session.titleGenerationModelId);
+	const titleGenerationErrorCode = normalizeOptionalTitleMetadataString(session.titleGenerationErrorCode);
 
+	if (titleGeneratedAt) {
+		normalizedSession.titleGeneratedAt = titleGeneratedAt;
+	}
+	if (titleGenerationModelId) {
+		normalizedSession.titleGenerationModelId = titleGenerationModelId;
+	}
+	if (titleGenerationErrorCode) {
+		normalizedSession.titleGenerationErrorCode = titleGenerationErrorCode;
+	}
 	if (suiteId) {
 		normalizedSession.suiteId = suiteId;
 	}
@@ -454,15 +554,29 @@ export function createMemoryConversationStore(seed: ConversationMemoryStoreSeed 
 		async createSession(input: CreateSessionInput = {}) {
 			const createdAt = normalizeDateString(input.createdAt, nowIsoString());
 			const id = readString(input.id) || createSequentialId('session', nextSessionId++);
+			const title = readString(input.title) || DEFAULT_CONVERSATION_SESSION_TITLE;
 			const session: ConversationSession = {
 				id,
-				title: readString(input.title) || DEFAULT_CONVERSATION_SESSION_TITLE,
+				title,
+				titleSource: inferCreatedTitleSource(title, input.titleSource),
 				createdAt,
 				updatedAt: createdAt,
 				messages: [],
 			};
 			const suiteId = readString(input.suiteId);
+			const titleGeneratedAt = normalizeOptionalDateString(input.titleGeneratedAt);
+			const titleGenerationModelId = normalizeOptionalTitleMetadataString(input.titleGenerationModelId);
+			const titleGenerationErrorCode = normalizeOptionalTitleMetadataString(input.titleGenerationErrorCode);
 
+			if (titleGeneratedAt) {
+				session.titleGeneratedAt = titleGeneratedAt;
+			}
+			if (titleGenerationModelId) {
+				session.titleGenerationModelId = titleGenerationModelId;
+			}
+			if (titleGenerationErrorCode) {
+				session.titleGenerationErrorCode = titleGenerationErrorCode;
+			}
 			if (suiteId) {
 				session.suiteId = suiteId;
 			}
@@ -480,7 +594,20 @@ export function createMemoryConversationStore(seed: ConversationMemoryStoreSeed 
 			}
 
 			session.title = readString(input.title) || DEFAULT_CONVERSATION_SESSION_TITLE;
+			session.titleSource = 'user-renamed';
+			session.titleGeneratedAt = undefined;
+			session.titleGenerationModelId = undefined;
+			session.titleGenerationErrorCode = undefined;
 			session.updatedAt = normalizeDateString(input.updatedAt, nowIsoString());
+		},
+		async updateSessionTitle(input: UpdateSessionTitleInput) {
+			const session = requireSession(input.sessionId);
+
+			if (!session) {
+				return { applied: false };
+			}
+
+			return applySessionTitleUpdate(session, input);
 		},
 		async deleteSession(input: DeleteSessionInput) {
 			const sessionId = readString(input.sessionId);

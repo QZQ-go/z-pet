@@ -17,6 +17,7 @@ import type {
   RenameSessionInput,
   SearchMessagesInput,
   SetCurrentMessageInput,
+  UpdateSessionTitleInput,
   UpdateMessageContentInput,
 } from './conversation-store';
 import { PET_CHAT_HISTORY_KEY } from './pet-chat-history-store';
@@ -94,6 +95,8 @@ function installMemoryTauriChatDatabase(options: { importedAt?: string; failOn?:
       case 'chat_rename_session':
         await store.renameSession(input as RenameSessionInput);
         return undefined;
+      case 'chat_update_session_title':
+        return await store.updateSessionTitle(input as UpdateSessionTitleInput);
       case 'chat_delete_session':
         await store.deleteSession(input as DeleteSessionInput);
         return undefined;
