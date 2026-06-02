@@ -1,22 +1,94 @@
 use std::{
     fs,
     path::{Path, PathBuf},
+    time::Instant,
 };
 use tauri::ipc::Response;
+
+use super::diagnostics;
 
 const MAX_SUITE_PACKAGE_FILE_BYTES: usize = 100 * 1024 * 1024;
 
 #[tauri::command]
 pub(crate) fn write_suite_package_file(path: String, bytes: Vec<u8>) -> Result<(), String> {
-    let package_path = resolve_suite_package_write_path(&path, bytes.len())?;
-    fs::write(package_path, bytes).map_err(|error| error.to_string())
+    let started_at = Instant::now();
+    let byte_len = bytes.len();
+    let result: Result<(), String> = (|| {
+        let package_path = resolve_suite_package_write_path(&path, byte_len)?;
+        fs::write(package_path, bytes).map_err(|error| error.to_string())
+    })();
+
+    if let Err(error) = &result {
+        record_suite_package_command_diagnostic(
+            "write_suite_package_file",
+            started_at,
+            error,
+            Some(byte_len),
+        );
+    }
+
+    result
 }
 
 #[tauri::command]
 pub(crate) fn read_suite_package_file(path: String) -> Result<Response, String> {
-    let package_path = resolve_suite_package_read_path(&path)?;
-    let bytes = fs::read(package_path).map_err(|error| error.to_string())?;
-    Ok(Response::new(bytes))
+    let started_at = Instant::now();
+    let result: Result<Response, String> = (|| {
+        let package_path = resolve_suite_package_read_path(&path)?;
+        let bytes = fs::read(package_path).map_err(|error| error.to_string())?;
+        Ok(Response::new(bytes))
+    })();
+
+    if let Err(error) = &result {
+        record_suite_package_command_diagnostic(
+            "read_suite_package_file",
+            started_at,
+            error,
+            None,
+        );
+    }
+
+    result
+}
+
+fn record_suite_package_command_diagnostic(
+    command: &str,
+    started_at: Instant,
+    error: &str,
+    byte_len: Option<usize>,
+) {
+    let mut payload = serde_json::json!({
+        "command": command,
+        "result": "error",
+        "durationMs": started_at.elapsed().as_millis().min(u128::from(u32::MAX)) as u64,
+        "errorKind": classify_suite_package_error(error),
+    });
+
+    if let Some(byte_len) = byte_len {
+        payload["byteLength"] = serde_json::json!(byte_len);
+    }
+
+    diagnostics::append_native_diagnostic_event_with_payload(
+        "suite-package-command",
+        "warn",
+        "suite package command failed",
+        Some(error),
+        Some(payload),
+    );
+}
+
+fn classify_suite_package_error(error: &str) -> &'static str {
+    if error.starts_with("Invalid suite package") {
+        "invalid-input"
+    } else if error.contains("must end with .zpet") {
+        "invalid-extension"
+    } else if error.contains("symlink") || error.contains("escaped") {
+        "unsafe-path"
+    } else if error.contains("not found") {
+        "not-found"
+    } else {
+        "io"
+    }
 }
 
 fn resolve_suite_package_write_path(path: &str, byte_len: usize) -> Result<PathBuf, String> {
@@ -99,6 +171,7 @@ fn resolve_suite_package_read_path(path: &str) -> Result<PathBuf, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::commands::diagnostics::diagnostics_list_events;
     use std::sync::atomic::{AtomicU64, Ordering};
     use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -244,6 +317,46 @@ mod tests {
         .is_err());
 
         let _ = fs::remove_file(outside_file);
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn suite_package_commands_record_low_sensitivity_failure_diagnostics() {
+        let root = create_test_root();
+        let invalid_extension_path = root.join("pet.txt");
+        let before_count = diagnostics_list_events(None).len();
+
+        let result = write_suite_package_file(
+            invalid_extension_path
+                .to_str()
+                .expect("test path should be valid unicode")
+                .to_string(),
+            vec![1, 2, 3],
+        );
+
+        assert!(result.is_err());
+        let events = diagnostics_list_events(None);
+        let new_events = &events[before_count..];
+        let event = new_events
+            .iter()
+            .find(|event| event.category == "suite-package-command")
+            .expect("suite package command failure should be recorded");
+        let serialized = serde_json::to_string(event).expect("event should serialize");
+
+        assert_eq!(event.source, "tauri");
+        assert_eq!(event.severity, "warn");
+        assert_eq!(event.message, "suite package command failed");
+        assert_eq!(event.reason.as_deref(), Some("Suite package export path must end with .zpet"));
+        assert!(serialized.contains("\"command\":\"write_suite_package_file\""));
+        assert!(serialized.contains("\"result\":\"error\""));
+        assert!(serialized.contains("\"errorKind\":\"invalid-extension\""));
+        assert!(serialized.contains("\"byteLength\":3"));
+        assert!(!serialized.contains(
+            invalid_extension_path
+                .to_str()
+                .expect("test path should be valid unicode")
+        ));
+
         let _ = fs::remove_dir_all(root);
     }
 }

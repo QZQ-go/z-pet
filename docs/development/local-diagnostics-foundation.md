@@ -109,7 +109,7 @@ npm run build
 
 ## Wave 2：Tauri command 失败摘要
 
-状态：planned。
+状态：partially done（2026-06-02；suite package command 失败摘要试点已完成，app data asset / chat database / credential / AI native request / window commands 仍 planned）。
 
 目标：
 
@@ -118,13 +118,19 @@ npm run build
 - 不记录完整输入 payload，不记录文件完整路径，不记录 credential。
 - 优先补齐 native redaction，使 native command 入口至少与 renderer 目标规则一致；在补齐前，producer 只能写不含敏感字段的摘要。
 
+已落地：
+
+- `src-tauri/src/commands/suite_package.rs` 在 `write_suite_package_file` / `read_suite_package_file` 失败时写入 native diagnostics，payload 仅包含 command、result、durationMs、errorKind 和 byteLength，不包含 path 或 bytes。
+- `src-tauri/src/commands/diagnostics.rs` 新增 native append-with-payload helper，所有字段仍统一经过 native redaction。
+- 目标验证：`cargo test --manifest-path src-tauri/Cargo.toml diagnostics && cargo test --manifest-path src-tauri/Cargo.toml suite_package`。
+
 建议入口：
 
-- `src-tauri/src/commands/app_data_assets.rs`
-- `src-tauri/src/commands/suite_package.rs`
-- `src-tauri/src/commands/chat_database.rs`
-- `src-tauri/src/commands/ai.rs`
-- `src-tauri/src/commands/window.rs`
+- [ ] `src-tauri/src/commands/app_data_assets.rs`
+- [x] `src-tauri/src/commands/suite_package.rs`
+- [ ] `src-tauri/src/commands/chat_database.rs`
+- [ ] `src-tauri/src/commands/ai.rs`
+- [ ] `src-tauri/src/commands/window.rs`
 
 ## Wave 3：高风险 renderer producer 接入
 

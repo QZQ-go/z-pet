@@ -176,7 +176,17 @@ fn sanitize_event(mut event: LocalDiagnosticEvent) -> LocalDiagnosticEvent {
 }
 
 pub(crate) fn append_native_diagnostic_event(category: &str, severity: &str, message: &str) {
-    push_diagnostic_event(LocalDiagnosticEvent {
+    append_native_diagnostic_event_with_payload(category, severity, message, None, None);
+}
+
+pub(crate) fn append_native_diagnostic_event_with_payload(
+    category: &str,
+    severity: &str,
+    message: &str,
+    reason: Option<&str>,
+    payload: Option<Value>,
+) {
+    let event = LocalDiagnosticEvent {
         id: format!(
             "native-{}",
             Utc::now().timestamp_nanos_opt().unwrap_or_default()
@@ -186,11 +196,12 @@ pub(crate) fn append_native_diagnostic_event(category: &str, severity: &str, mes
         surface: "unknown".to_string(),
         category: category.to_string(),
         severity: severity.to_string(),
-        message: sanitize_text(message, 200),
-        reason: None,
+        message: message.to_string(),
+        reason: reason.map(str::to_string),
         stack: None,
-        payload: None,
-    });
+        payload,
+    };
+    push_diagnostic_event(sanitize_event(event));
 }
 
 #[tauri::command]
