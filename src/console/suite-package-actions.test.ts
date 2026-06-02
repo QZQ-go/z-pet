@@ -1,10 +1,55 @@
 // @vitest-environment jsdom
 
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { downloadSuitePackageArchive } from "./suite-package-actions";
+import { createDefaultPetPreferences } from "../state/pet-preferences-defaults";
+
+const {
+	exportActivePetSuitePackageArchiveMock,
+	importPetSuitePackageArchiveMock,
+	openPetSuitePackageArchiveMock,
+	savePetSuitePackageArchiveMock,
+	recordRendererDiagnosticMock,
+} = vi.hoisted(() => ({
+	exportActivePetSuitePackageArchiveMock: vi.fn(),
+	importPetSuitePackageArchiveMock: vi.fn(),
+	openPetSuitePackageArchiveMock: vi.fn(),
+	savePetSuitePackageArchiveMock: vi.fn(),
+	recordRendererDiagnosticMock: vi.fn(),
+}));
+
+vi.mock("../suite/pet-suite-package-export", () => ({
+	exportActivePetSuitePackageArchive: exportActivePetSuitePackageArchiveMock,
+}));
+
+vi.mock("../suite/pet-suite-package-import", () => ({
+	importPetSuitePackageArchive: importPetSuitePackageArchiveMock,
+}));
+
+vi.mock("../suite/pet-suite-package-open", () => ({
+	openPetSuitePackageArchive: openPetSuitePackageArchiveMock,
+}));
+
+vi.mock("../suite/pet-suite-package-save", () => ({
+	savePetSuitePackageArchive: savePetSuitePackageArchiveMock,
+}));
+
+vi.mock("../asset-store/pet-tauri-app-data-asset-store", () => ({
+	createTauriAppDataAssetStoreDriver: () => ({}),
+}));
+
+vi.mock("../diagnostics/local-diagnostic-producer", () => ({
+	recordRendererDiagnostic: recordRendererDiagnosticMock,
+}));
+
+import {
+	createDefaultSuitePackageExporter,
+	createDefaultSuitePackageImporter,
+	downloadSuitePackageArchive,
+} from "./suite-package-actions";
 
 describe("suite-package-actions", () => {
 	afterEach(() => {
+		vi.resetAllMocks();
 		vi.restoreAllMocks();
 		vi.unstubAllGlobals();
 	});
@@ -39,5 +84,90 @@ describe("suite-package-actions", () => {
 		} finally {
 			vi.useRealTimers();
 		}
+	});
+
+	it("records a low-sensitivity diagnostic when suite export archive creation fails", async () => {
+		const preferences = createDefaultPetPreferences();
+		exportActivePetSuitePackageArchiveMock.mockResolvedValue(null);
+
+		const result = await createDefaultSuitePackageExporter().exportActiveSuite(
+			preferences,
+		);
+
+		expect(result).toEqual({ status: "failed" });
+		expect(recordRendererDiagnosticMock).toHaveBeenCalledWith({
+			surface: "console",
+			category: "suite-package-export-failed",
+			severity: "warn",
+			message: "failed to create pet suite package archive",
+			payload: {
+				suiteId: preferences.suiteLibrary.activeSuiteId,
+			},
+		});
+	});
+
+	it("records a low-sensitivity diagnostic when suite export save is cancelled", async () => {
+		const preferences = createDefaultPetPreferences();
+		exportActivePetSuitePackageArchiveMock.mockResolvedValue(new Uint8Array([1]));
+		savePetSuitePackageArchiveMock.mockResolvedValue(null);
+
+		const result = await createDefaultSuitePackageExporter().exportActiveSuite(
+			preferences,
+		);
+
+		expect(result).toEqual({ status: "cancelled" });
+		expect(recordRendererDiagnosticMock).toHaveBeenCalledWith({
+			surface: "console",
+			category: "suite-package-export-cancelled",
+			severity: "info",
+			message: "pet suite package export save was cancelled",
+			payload: {
+				suiteId: preferences.suiteLibrary.activeSuiteId,
+			},
+		});
+	});
+
+	it("records a low-sensitivity diagnostic when suite import open is cancelled", async () => {
+		openPetSuitePackageArchiveMock.mockResolvedValue(null);
+
+		const result = await createDefaultSuitePackageImporter().importSuitePackage(
+			createDefaultPetPreferences(),
+		);
+
+		expect(result).toEqual({ status: "cancelled" });
+		expect(recordRendererDiagnosticMock).toHaveBeenCalledWith({
+			surface: "console",
+			category: "suite-package-import-cancelled",
+			severity: "info",
+			message: "pet suite package import open was cancelled",
+		});
+	});
+
+	it("records a low-sensitivity diagnostic when suite import fails", async () => {
+		const preferences = createDefaultPetPreferences();
+		openPetSuitePackageArchiveMock.mockResolvedValue({
+			path: "/Users/qzq/Desktop/secret.zpet",
+			bytes: new Uint8Array([1]),
+			packageId: "imported-123-secret",
+		});
+		importPetSuitePackageArchiveMock.mockResolvedValue(null);
+
+		const result = await createDefaultSuitePackageImporter().importSuitePackage(
+			preferences,
+		);
+
+		expect(result).toEqual({ status: "failed" });
+		expect(recordRendererDiagnosticMock).toHaveBeenCalledWith({
+			surface: "console",
+			category: "suite-package-import-failed",
+			severity: "warn",
+			message: "failed to import pet suite package archive",
+			payload: {
+				packageId: "imported-123-secret",
+			},
+		});
+		expect(JSON.stringify(recordRendererDiagnosticMock.mock.calls)).not.toContain(
+			"/Users/qzq",
+		);
 	});
 });

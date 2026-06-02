@@ -1,0 +1,101 @@
+# Local Diagnostics Boundary
+
+> 状态：done
+> 维护人：qzq
+> 最后更新：2026-06-02
+> 更新触发：Local Diagnostics Foundation Wave 1-3 与 suite package native command 试点落地
+
+## 边界定义
+
+本机诊断是开发 / 排障用的低敏 recent buffer。它负责把 renderer 全局异常、renderer producer 摘要和 native command 失败摘要整理成可复制 JSON，帮助定位最近现场；它不是远程遥测、用户行为分析或完整日志平台。
+
+本机诊断可以记录：
+
+- command name、result、durationMs、errorKind 等低敏执行摘要
+- surface、category、severity、message、reason、stack 前几行
+- 窗口 label、view、section、layout width / height、suiteId、packageId、assetId、mime、source 等低敏字段
+
+本机诊断不得主动记录：
+
+- API key、Authorization、token、credential、password 或 provider raw payload
+- 用户完整聊天内容、provider 原始请求 / 响应体、raw stream chunk
+- 完整本机路径、打开 / 保存路径、asset store 相对 path、图片 bytes 或 suite package bytes
+- SQL、数据库文件路径或任意 secret-like value
+
+## 事件模型
+
+当前 renderer 与 native 共享同一个事件形状：
+
+```ts
+type LocalDiagnosticEvent = {
+  id: string;
+  createdAt: string;
+  source: "renderer" | "tauri" | "unknown";
+  surface: "main" | "console" | "chat" | "gallery-preview" | "lab" | "playground" | "unknown";
+  category: string;
+  severity: "info" | "warn" | "error";
+  message: string;
+  reason?: string;
+  stack?: string;
+  payload?: Record<string, string | number | boolean | null>;
+};
+```
+
+renderer 侧实现允许 payload 使用低敏 scalar。native 侧 command 边界以 `serde_json::Value` 接收 payload，但会做深度 / 数量限制；producer 仍应按同一低敏 scalar 摘要约束写入，不能依赖 redaction 事后清洗原始输入。
+
+## Redaction Contract
+
+统一 redaction 至少覆盖：
+
+- secret-like key：`apiKey`、`authorization`、`token`、`secret`、`credential`、`password`
+- secret-like value：`Bearer ...`、`sk-...`
+- 本机路径：`/Users/`、`/home/`、Windows drive path
+- stack 摘要：只保留前几行，并逐行脱敏
+- message、reason、payload string value 的长度截断
+
+renderer 侧落点是 `src/diagnostics/local-diagnostics.ts`。native 侧落点是 `src-tauri/src/commands/diagnostics.rs`。任何新增 producer 都必须进入这些统一 redaction 通道；如果 producer 能避免传入敏感字段，应优先在 producer 处避免。
+
+## Buffer 与导出
+
+renderer 侧使用 `src/diagnostics/local-diagnostics.ts` 的 in-memory + localStorage best-effort recent buffer。localStorage 不可用时仍保留进程内最近事件；写入失败不能影响业务流程。
+
+native 侧使用 `src-tauri/src/commands/diagnostics.rs` 的进程内 ring buffer，并暴露：
+
+- `diagnostics_append_event`
+- `diagnostics_list_events`
+
+控制台复制入口通过 `src/diagnostics/local-diagnostics-copy.ts` 和 `src/console/app.ts` 生成脱敏 JSON，合并 renderer recent buffer 与 native ring buffer。native 不可用时导出应标明 unavailable，而不是阻断复制。
+
+## Producer 边界
+
+renderer 全局异常由 `src/main.ts` 安装 `installRendererDiagnostics()` 捕获 `window.error` 与 `unhandledrejection`，并按 `view` query 标记 surface。
+
+renderer 非全局 producer 通过 `src/diagnostics/local-diagnostic-producer.ts` 写入。当前已接入：
+
+- `src/shell/pet-chat-window.ts`、`src/shell/pet-console-window.ts`：辅助窗口创建失败与 browser fallback
+- `src/pet-app/window-layout-sync.ts`：窗口位置读取、尺寸观察、layout sync 与初始 reveal 失败
+- `src/bootstrap/default-pet-context.ts`：installed asset index 读取失败与 stale asset entry 解析失败
+- `src/console/suite-package-actions.ts`：`.zpet` 导出 / 导入失败或取消摘要
+
+native producer 通过 `src-tauri/src/commands/diagnostics.rs` 写入。当前已接入：
+
+- `src-tauri/src/lib.rs`：启动期主窗口位置恢复失败
+- `src-tauri/src/commands/suite_package.rs`：`write_suite_package_file` / `read_suite_package_file` 失败摘要
+
+后续接入 `app_data_assets.rs`、`chat_database.rs`、`ai.rs` 或 `window.rs` 时，必须只写 command、result、durationMs、errorKind、低敏 reason 和明确低敏的枚举 / 数字字段；不能把原始 input payload、path、credential、provider body 或 bytes 写入 diagnostics。
+
+## 与 AI Chat Observability 的关系
+
+AI chat observability 的 action / presence trace 仍是聊天动作链路的专用 trace store，落点在 `src/chat/pet-chat-observability.ts` 与控制台 AI 设置诊断入口。它记录 traceId、transport、adapter、runtime command result 与 render snapshot 等链路步骤。
+
+本机诊断是项目级 recent buffer。长期可把 AI chat trace 作为独立分组接入本机诊断导出，但不应把 chat trace 的 provider raw payload、聊天正文或更细粒度 stream 内容迁入本机诊断。当前两者的共同约束是：只导出低敏摘要，并通过 redaction contract 防止 secret 和本机路径泄露。
+
+## 代码位置
+
+- `src/diagnostics/local-diagnostics.ts`：renderer event store、redaction、global error capture、native append/list adapter、合并导出
+- `src/diagnostics/local-diagnostic-producer.ts`：renderer producer helper
+- `src/diagnostics/local-diagnostics-copy.ts`：控制台复制入口适配
+- `src/main.ts`：按 view 安装 renderer diagnostics
+- `src/console/app.ts`、`src/console/app-render-model.ts`、`src/console/app-rendering.ts`：控制台本机诊断摘要与复制按钮
+- `src-tauri/src/commands/diagnostics.rs`：native ring buffer、redaction、append/list command
+- `src-tauri/src/lib.rs`：diagnostics command 注册与启动期 native producer

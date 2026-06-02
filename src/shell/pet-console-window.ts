@@ -1,5 +1,6 @@
 import { LogicalPosition } from '@tauri-apps/api/dpi';
 import { WebviewWindow } from '@tauri-apps/api/webviewWindow';
+import { recordRendererDiagnostic } from "../diagnostics/local-diagnostic-producer";
 import {
 	PET_CONSOLE_NAVIGATE_EVENT,
 	type PetConsoleNavigateEventPayload,
@@ -106,8 +107,33 @@ export async function openPetConsoleWindow(options: OpenPetConsoleWindowOptions 
     });
 
     consoleWindow.once('tauri://created', () => {});
-    consoleWindow.once('tauri://error', () => {});
-  } catch {
+    consoleWindow.once('tauri://error', (error) => {
+      recordRendererDiagnostic({
+        surface: 'main',
+        category: 'window-create-error',
+        severity: 'warn',
+        message: 'console window creation failed',
+        error,
+        payload: {
+          label: PET_CONSOLE_WINDOW_LABEL,
+          view: 'console',
+          section: options.section ?? null,
+        },
+      });
+    });
+  } catch (error) {
+    recordRendererDiagnostic({
+      surface: 'main',
+      category: 'window-open-fallback',
+      severity: 'warn',
+      message: 'falling back to browser console window',
+      error,
+      payload: {
+        label: PET_CONSOLE_WINDOW_LABEL,
+        view: 'console',
+        section: options.section ?? null,
+      },
+    });
     const fallbackUrl = new URL(window.location.href);
     fallbackUrl.searchParams.set('view', 'console');
     if (options.section) {

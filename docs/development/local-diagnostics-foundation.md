@@ -63,12 +63,12 @@ type LocalDiagnosticEvent = {
 Wave 1 当前边界：
 
 - renderer 侧 `src/diagnostics/local-diagnostics.ts` 已覆盖上述 key / value / path / stack 摘要脱敏，并对 message、reason、payload value 做长度截断。
-- native 侧 `src-tauri/src/commands/diagnostics.rs` 已覆盖 top-level `category`、`message`、`reason`、`stack` 的基础脱敏和 stack 行数截断，但当前只识别 `/Users/`、`/home/` 与 `Bearer ...`，尚未覆盖 `sk-...`、Windows drive path 或 `payload` key/value 脱敏。
-- 在 native redaction 扩展前，任何 native producer 都不能把原始输入 payload、credential、Authorization、provider body 或完整本机路径写入 `payload`。Wave 2 接入 command wrapper 时必须先补齐或绕开这部分风险。
+- native 侧 `src-tauri/src/commands/diagnostics.rs` 已覆盖 top-level `category`、`message`、`reason`、`stack` 和 `payload` 的基础脱敏，包含 secret-like key、`Bearer ...`、`sk-...`、`/Users/`、`/home/`、Windows drive path、stack 行数截断和 payload 深度 / 数量限制。
+- 即使 native redaction 已补齐，任何 native producer 仍不能把原始输入 payload、credential、Authorization、provider body、用户完整聊天内容或完整本机路径主动写入 diagnostics；Wave 2 producer 只能写低敏摘要字段。
 
 ## Wave 1：最小本机诊断底座
 
-状态：done with caveats（2026-06-02；最小底座已落地，native redaction 与合并后验证仍需在后续 wave / 当前分支收口）。
+状态：done with caveats（2026-06-02；最小底座已落地，native redaction 已补齐，控制台复制 native diagnostics 仍需后续实机 smoke）。
 
 目标：
 
@@ -104,11 +104,12 @@ npm run build
 审查备注：
 
 - 这些命令是 Wave 1 的目标验证集；如果当前分支存在 merge conflict 或新增 command 注册冲突，应先解决冲突再重新执行。
+- 2026-06-02 阶段性验证：`cargo test diagnostics --manifest-path src-tauri/Cargo.toml` 已覆盖 native ring buffer、top-level 文本脱敏以及 payload key/value/path 脱敏。
 - `npm run build` 只有在 TypeScript、Vite 和 Tauri command 注册都处于可编译状态时才能作为最终验收记录。
 
 ## Wave 2：Tauri command 失败摘要
 
-状态：planned。
+状态：partially done（2026-06-02；suite package command 失败摘要试点已完成，app data asset / chat database / credential / AI native request / window commands 仍 planned）。
 
 目标：
 
@@ -117,17 +118,23 @@ npm run build
 - 不记录完整输入 payload，不记录文件完整路径，不记录 credential。
 - 优先补齐 native redaction，使 native command 入口至少与 renderer 目标规则一致；在补齐前，producer 只能写不含敏感字段的摘要。
 
+已落地：
+
+- `src-tauri/src/commands/suite_package.rs` 在 `write_suite_package_file` / `read_suite_package_file` 失败时写入 native diagnostics，payload 仅包含 command、result、durationMs、errorKind 和 byteLength，不包含 path 或 bytes。
+- `src-tauri/src/commands/diagnostics.rs` 新增 native append-with-payload helper，所有字段仍统一经过 native redaction。
+- 目标验证：`cargo test --manifest-path src-tauri/Cargo.toml diagnostics && cargo test --manifest-path src-tauri/Cargo.toml suite_package`。
+
 建议入口：
 
-- `src-tauri/src/commands/app_data_assets.rs`
-- `src-tauri/src/commands/suite_package.rs`
-- `src-tauri/src/commands/chat_database.rs`
-- `src-tauri/src/commands/ai.rs`
-- `src-tauri/src/commands/window.rs`
+- [ ] `src-tauri/src/commands/app_data_assets.rs`
+- [x] `src-tauri/src/commands/suite_package.rs`
+- [ ] `src-tauri/src/commands/chat_database.rs`
+- [ ] `src-tauri/src/commands/ai.rs`
+- [ ] `src-tauri/src/commands/window.rs`
 
 ## Wave 3：高风险 renderer producer 接入
 
-状态：planned。
+状态：partially done（2026-06-02；窗口类 producer、asset registry 与 suite package producer 小闭环已完成，preference migration / storage reload producer 仍 planned）。
 
 目标：
 
@@ -135,14 +142,23 @@ npm run build
 - 优先覆盖窗口创建 fallback、窗口 resize / position sync、asset index stale entry、偏好 reload / migration、套组导入导出失败。
 - producer 必须只写摘要，不改变原业务容错行为。
 
+已落地：
+
+- 新增 `src/diagnostics/local-diagnostic-producer.ts`，为 renderer 非全局异常 producer 提供 best-effort 写入 renderer store + native append 的统一入口。
+- `src/shell/pet-chat-window.ts` 与 `src/shell/pet-console-window.ts` 在 Tauri 辅助窗口创建失败、fallback 到 browser window 前写入低敏摘要，payload 仅包含窗口 label、view 与可枚举 section。
+- `src/pet-app/window-layout-sync.ts` 在保存位置读取、窗口尺寸观察、窗口 layout sync 与初始 reveal 失败时写入低敏摘要，保留原有容错 / 抛错语义。
+- `src/bootstrap/default-pet-context.ts` 在 installed asset index 读取失败、单个 stale asset entry 解析失败时写入低敏摘要，payload 不包含 asset path / full local path。
+- `src/console/suite-package-actions.ts` 在套组导出打包失败、导出保存取消、导入打开取消、导入内容失败时写入低敏摘要，不记录保存路径或打开路径。
+- 目标验证：`npx vitest run src/bootstrap/default-pet-context.test.ts src/console/suite-package-actions.test.ts src/shell/pet-chat-window.test.ts src/shell/pet-console-window.test.ts src/pet-app/window-layout-sync.test.ts src/diagnostics/local-diagnostics.test.ts`。
+
 建议入口：
 
-- `src/shell/pet-chat-window.ts`
-- `src/shell/pet-console-window.ts`
-- `src/pet-app/window-listeners.ts`
-- `src/pet-app/window-layout-sync.ts`
-- `src/bootstrap/default-pet-context.ts`
-- `src/console/suite-package-actions.ts`
+- [x] `src/shell/pet-chat-window.ts`
+- [x] `src/shell/pet-console-window.ts`
+- [ ] `src/pet-app/window-listeners.ts`
+- [x] `src/pet-app/window-layout-sync.ts`
+- [x] `src/bootstrap/default-pet-context.ts`
+- [x] `src/console/suite-package-actions.ts`
 
 ## Wave 4：持久化与导出治理
 
@@ -155,6 +171,8 @@ npm run build
 - 把 AI chat observability 的 trace export 作为 producer 或分组接入统一本机诊断导出，而不是长期保持孤岛。
 
 ## 长期文档回填
+
+状态：done for current scope（2026-06-02；已新增 `docs/architecture/local-diagnostics.done.md`，并同步 `docs/architecture/INDEX.md` 与 `docs/architecture/overview.md`）。
 
 本路线仍属于 `docs/development/` 的阶段性任务文档，不应长期作为架构事实来源。Wave 2 或 Wave 3 稳定后，需要把以下长期边界同步到 `docs/architecture/`：
 

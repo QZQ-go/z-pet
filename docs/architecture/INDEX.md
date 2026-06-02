@@ -2,8 +2,8 @@
 
 > 状态：active
 > 维护人：qzq
-> 最后更新：2026-05-24
-> 更新触发：Docs 系统整理完成，补充任务型导航并复核 architecture 索引入口
+> 最后更新：2026-06-02
+> 更新触发：Local diagnostics boundary 落地，补充本机诊断架构入口
 
 ## 目录职责
 
@@ -69,6 +69,7 @@
 | 改素材、套组、`.zpet` | [assets/pet-image-manager-design.done.md](./assets/pet-image-manager-design.done.md)、[assets/pet-suite-package-and-asset-store.done.md](./assets/pet-suite-package-and-asset-store.done.md)、[state/pet-suite-profile-boundary.done.md](./state/pet-suite-profile-boundary.done.md)、[state/pet-suite-gallery-space.done.md](./state/pet-suite-gallery-space.done.md) | `src/asset-store/`、`src/suite/`、`src/gallery/` |
 | 改 AI provider / 设置 / 聊天动作 | [ai/ai-gateway.done.md](./ai/ai-gateway.done.md)、[ai/ai-provider-integration.done.md](./ai/ai-provider-integration.done.md)、[ai/ai-provider-configuration.done.md](./ai/ai-provider-configuration.done.md)、[ai/ai-chat-runtime-events.done.md](./ai/ai-chat-runtime-events.done.md)、[ai/ai-pet-action-intents.done.md](./ai/ai-pet-action-intents.done.md) | `src/ai/`、`src/chat/`、`src/console/ai-settings*.ts` |
 | 改 Tauri 窗口或原生命令 | [host-shell-windowing.done.md](./host-shell-windowing.done.md) | `src/shell/`、`src-tauri/src/commands/` |
+| 改本机诊断、redaction 或 producer | [local-diagnostics.done.md](./local-diagnostics.done.md) | `src/diagnostics/`、`src-tauri/src/commands/diagnostics.rs` |
 
 ### 根目录
 
@@ -85,6 +86,13 @@
 
 - 聚焦 `src/` 与 `src-tauri/src/` 的当前组织事实、稳定组合根、兼容入口和后续维护触发条件
 - 明确 `src/main.ts`、`src/pet-app.ts`、`src/console/app.ts` 继续作为组合根保留是当前设计选择
+
+#### [local-diagnostics.done.md](./local-diagnostics.done.md)
+
+回答“renderer / native 如何保存低敏本机诊断，以及哪些模块可以作为 producer”。
+
+- 聚焦 LocalDiagnosticEvent、redaction contract、renderer / native buffer、控制台复制入口与 producer 低敏约束
+- 明确本机诊断不是远程遥测或完整日志平台，AI chat trace 仍是专用链路诊断，可作为独立分组逐步接入
 
 #### [host-shell-windowing.done.md](./host-shell-windowing.done.md)
 

@@ -5,9 +5,18 @@ import { resolvePetLayoutContract } from "./layout";
 import { createPetWindowLayoutSyncController } from "./window-layout-sync";
 import type { LogicalSizeValue, PetWindowController } from "../shell/pet-window";
 
+const { recordRendererDiagnosticMock } = vi.hoisted(() => ({
+	recordRendererDiagnosticMock: vi.fn(),
+}));
+
+vi.mock("../diagnostics/local-diagnostic-producer", () => ({
+	recordRendererDiagnostic: recordRendererDiagnosticMock,
+}));
+
 describe("pet window layout sync", () => {
 	beforeEach(() => {
 		vi.useFakeTimers();
+		recordRendererDiagnosticMock.mockReset();
 	});
 
 	afterEach(() => {
@@ -312,5 +321,99 @@ describe("pet window layout sync", () => {
 			},
 		);
 		expect(windowController.syncWindowSizeKeepingCenter).not.toHaveBeenCalled();
+	});
+
+	it("records resize sync failures without interrupting resize recovery", async () => {
+		const runtimeLayout = resolvePetLayoutContract(1, false).windowSize;
+		const error = new Error("native resize failed");
+		const windowController = {
+			loadSavedWindowOuterPosition: vi.fn(async () => null),
+			syncWindowSizeKeepingCenter: vi.fn(async () => {
+				throw error;
+			}),
+			syncWindowSizeKeepingBottomCenter: vi.fn(async () => {}),
+		} satisfies Pick<
+			PetWindowController,
+			| "loadSavedWindowOuterPosition"
+			| "syncWindowSizeKeepingCenter"
+			| "syncWindowSizeKeepingBottomCenter"
+		>;
+		const layoutSync = createPetWindowLayoutSyncController({
+			windowController: windowController as unknown as PetWindowController,
+		});
+
+		await Promise.resolve();
+		await Promise.resolve();
+		await Promise.resolve();
+		layoutSync.setLastAppliedWindowLayout({ width: 1, height: 1 });
+		await layoutSync.syncWindowLayout({
+			petScale: 1,
+			isEditing: false,
+			wasEditing: false,
+			activeResizeCorner: null,
+		});
+
+		expect(recordRendererDiagnosticMock).toHaveBeenCalledWith({
+			surface: "main",
+			category: "window-layout-sync-failed",
+			severity: "warn",
+			message: "failed to sync pet window layout",
+			error,
+			payload: {
+				width: runtimeLayout.width,
+				height: runtimeLayout.height,
+				isEditing: false,
+				wasEditing: false,
+				activeResizeCorner: null,
+			},
+		});
+	});
+
+	it("records initial reveal failures while preserving the rejection", async () => {
+		const runtimeLayout = resolvePetLayoutContract(1, false).windowSize;
+		const error = new Error("native show failed");
+		const windowController = {
+			loadSavedWindowOuterPosition: vi.fn(async () => null),
+			syncWindowSizeKeepingCenter: vi.fn(async () => {}),
+			syncWindowSizeKeepingBottomCenter: vi.fn(async () => {}),
+			showWindow: vi.fn(async () => {
+				throw error;
+			}),
+		} satisfies Pick<
+			PetWindowController,
+			| "loadSavedWindowOuterPosition"
+			| "syncWindowSizeKeepingCenter"
+			| "syncWindowSizeKeepingBottomCenter"
+			| "showWindow"
+		>;
+		const layoutSync = createPetWindowLayoutSyncController({
+			windowController: windowController as unknown as PetWindowController,
+		});
+
+		await Promise.resolve();
+		await Promise.resolve();
+		await Promise.resolve();
+
+		await expect(
+			layoutSync.syncWindowLayout({
+				petScale: 1,
+				isEditing: false,
+				wasEditing: false,
+				activeResizeCorner: null,
+			}),
+		).rejects.toThrow("native show failed");
+
+		expect(recordRendererDiagnosticMock).toHaveBeenCalledWith({
+			surface: "main",
+			category: "window-initial-reveal-failed",
+			severity: "warn",
+			message: "failed to reveal initial pet window",
+			error,
+			payload: {
+				width: runtimeLayout.width,
+				height: runtimeLayout.height,
+				initialReveal: true,
+			},
+		});
 	});
 });

@@ -2,8 +2,12 @@ use std::sync::{Mutex, OnceLock};
 
 use chrono::Utc;
 use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
 
 const DIAGNOSTIC_CAPACITY: usize = 200;
+const PAYLOAD_OBJECT_FIELD_LIMIT: usize = 32;
+const PAYLOAD_ARRAY_ITEM_LIMIT: usize = 16;
+const PAYLOAD_DEPTH_LIMIT: usize = 4;
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -40,8 +44,58 @@ fn push_diagnostic_event(event: LocalDiagnosticEvent) {
     }
 }
 
+fn is_secret_like_key(key: &str) -> bool {
+    let normalized = key
+        .chars()
+        .filter(|character| *character != '-' && *character != '_' && *character != ' ')
+        .collect::<String>()
+        .to_ascii_lowercase();
+
+    normalized.contains("apikey")
+        || normalized.contains("authorization")
+        || normalized.contains("token")
+        || normalized.contains("secret")
+        || normalized.contains("credential")
+        || normalized.contains("password")
+}
+
+fn contains_bearer_token(value: &str) -> bool {
+    value
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .windows(2)
+        .any(|pair| pair[0].eq_ignore_ascii_case("Bearer") && pair[1].len() >= 4)
+}
+
+fn contains_openai_like_key(value: &str) -> bool {
+    value
+        .split(|character: char| !character.is_ascii_alphanumeric() && character != '-')
+        .any(|token| {
+            token.strip_prefix("sk-").is_some_and(|secret| {
+                secret.len() >= 8
+                    && secret
+                        .chars()
+                        .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
+            })
+        })
+}
+
+fn contains_local_path(value: &str) -> bool {
+    if value.contains("/Users/") || value.contains("/home/") {
+        return true;
+    }
+
+    let bytes = value.as_bytes();
+    bytes.windows(3).any(|window| {
+        window[0].is_ascii_alphabetic()
+            && window[1] == b':'
+            && (window[2] == b'\\' || window[2] == b'/')
+    })
+}
+
 fn sanitize_text(value: &str, max_len: usize) -> String {
-    if value.contains("/Users/") || value.contains("/home/") || value.contains("Bearer ") {
+    if contains_local_path(value) || contains_bearer_token(value) || contains_openai_like_key(value)
+    {
         return "redacted".to_string();
     }
 
@@ -49,6 +103,57 @@ fn sanitize_text(value: &str, max_len: usize) -> String {
         format!("{}...", &value[..max_len.saturating_sub(3)])
     } else {
         value.to_string()
+    }
+}
+
+fn sanitize_payload_value(key: Option<&str>, value: Value, depth: usize) -> Value {
+    if key.is_some_and(is_secret_like_key) {
+        return Value::String("[redacted]".to_string());
+    }
+
+    match value {
+        Value::Null | Value::Bool(_) | Value::Number(_) => value,
+        Value::String(text) => Value::String(sanitize_payload_text(&text)),
+        Value::Array(items) => {
+            if depth >= PAYLOAD_DEPTH_LIMIT {
+                return Value::String("[truncated]".to_string());
+            }
+
+            Value::Array(
+                items
+                    .into_iter()
+                    .take(PAYLOAD_ARRAY_ITEM_LIMIT)
+                    .map(|item| sanitize_payload_value(None, item, depth + 1))
+                    .collect(),
+            )
+        }
+        Value::Object(object) => {
+            if depth >= PAYLOAD_DEPTH_LIMIT {
+                return Value::String("[truncated]".to_string());
+            }
+
+            Value::Object(sanitize_payload_object(object, depth + 1))
+        }
+    }
+}
+
+fn sanitize_payload_object(object: Map<String, Value>, depth: usize) -> Map<String, Value> {
+    object
+        .into_iter()
+        .take(PAYLOAD_OBJECT_FIELD_LIMIT)
+        .map(|(key, value)| {
+            let sanitized_value = sanitize_payload_value(Some(&key), value, depth);
+            (key, sanitized_value)
+        })
+        .collect()
+}
+
+fn sanitize_payload_text(value: &str) -> String {
+    if contains_local_path(value) || contains_bearer_token(value) || contains_openai_like_key(value)
+    {
+        "[redacted]".to_string()
+    } else {
+        sanitize_text(value, 160)
     }
 }
 
@@ -64,22 +169,39 @@ fn sanitize_event(mut event: LocalDiagnosticEvent) -> LocalDiagnosticEvent {
             .collect::<Vec<_>>()
             .join("\n")
     });
+    event.payload = event
+        .payload
+        .map(|payload| sanitize_payload_value(None, payload, 0));
     event
 }
 
 pub(crate) fn append_native_diagnostic_event(category: &str, severity: &str, message: &str) {
-    push_diagnostic_event(LocalDiagnosticEvent {
-        id: format!("native-{}", Utc::now().timestamp_nanos_opt().unwrap_or_default()),
+    append_native_diagnostic_event_with_payload(category, severity, message, None, None);
+}
+
+pub(crate) fn append_native_diagnostic_event_with_payload(
+    category: &str,
+    severity: &str,
+    message: &str,
+    reason: Option<&str>,
+    payload: Option<Value>,
+) {
+    let event = LocalDiagnosticEvent {
+        id: format!(
+            "native-{}",
+            Utc::now().timestamp_nanos_opt().unwrap_or_default()
+        ),
         created_at: Utc::now().to_rfc3339(),
         source: "tauri".to_string(),
         surface: "unknown".to_string(),
         category: category.to_string(),
         severity: severity.to_string(),
-        message: sanitize_text(message, 200),
-        reason: None,
+        message: message.to_string(),
+        reason: reason.map(str::to_string),
         stack: None,
-        payload: None,
-    });
+        payload,
+    };
+    push_diagnostic_event(sanitize_event(event));
 }
 
 #[tauri::command]
@@ -99,15 +221,18 @@ pub(crate) fn diagnostics_list_events(limit: Option<usize>) -> Vec<LocalDiagnost
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use std::sync::{Mutex, OnceLock};
-
+pub(crate) fn lock_diagnostic_tests() -> std::sync::MutexGuard<'static, ()> {
     static TEST_LOCK: OnceLock<Mutex<()>> = OnceLock::new();
 
-    fn test_lock() -> &'static Mutex<()> {
-        TEST_LOCK.get_or_init(|| Mutex::new(()))
-    }
+    TEST_LOCK
+        .get_or_init(|| Mutex::new(()))
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
 
     fn clear_diagnostics() {
         diagnostic_events().lock().expect("diagnostic lock").clear();
@@ -115,7 +240,7 @@ mod tests {
 
     #[test]
     fn keeps_recent_native_diagnostics_bounded() {
-        let _guard = test_lock().lock().expect("test lock");
+        let _guard = lock_diagnostic_tests();
         clear_diagnostics();
 
         for index in 0..(DIAGNOSTIC_CAPACITY + 2) {
@@ -135,12 +260,15 @@ mod tests {
 
         let events = diagnostics_list_events(Some(DIAGNOSTIC_CAPACITY));
         assert_eq!(events.len(), DIAGNOSTIC_CAPACITY);
-        assert_eq!(events.first().map(|event| event.id.as_str()), Some("event-2"));
+        assert_eq!(
+            events.first().map(|event| event.id.as_str()),
+            Some("event-2")
+        );
     }
 
     #[test]
     fn redacts_native_diagnostic_text() {
-        let _guard = test_lock().lock().expect("test lock");
+        let _guard = lock_diagnostic_tests();
         clear_diagnostics();
 
         diagnostics_append_event(LocalDiagnosticEvent {
@@ -160,5 +288,54 @@ mod tests {
         assert_eq!(event.message, "redacted");
         assert_eq!(event.reason.as_deref(), Some("redacted"));
         assert_eq!(event.stack.as_deref(), Some("redacted"));
+    }
+
+    #[test]
+    fn redacts_native_diagnostic_payload_key_values_and_paths() {
+        let _guard = lock_diagnostic_tests();
+        clear_diagnostics();
+
+        diagnostics_append_event(LocalDiagnosticEvent {
+            id: "payload-secret-event".to_string(),
+            created_at: "2026-06-02T00:00:00Z".to_string(),
+            source: "tauri".to_string(),
+            surface: "unknown".to_string(),
+            category: "test".to_string(),
+            severity: "error".to_string(),
+            message: "payload failure".to_string(),
+            reason: Some("sk-testsecret123456".to_string()),
+            stack: Some("at read_file C:\\Users\\qzq\\secret.txt\nat next frame".to_string()),
+            payload: Some(serde_json::json!({
+                "apiKey": "plain-value",
+                "authorization": "Bearer native-secret",
+                "modelId": "gpt-5.5",
+                "path": "/home/qzq/private/file.webp",
+                "windowsPath": "C:\\Users\\qzq\\secret.txt",
+                "nested": {
+                    "token": "nested-secret",
+                    "reason": "contains sk-secretvalue123"
+                },
+                "count": 2,
+                "ok": true
+            })),
+        });
+
+        let event = diagnostics_list_events(Some(1)).remove(0);
+        let serialized = serde_json::to_string(&event).expect("event should serialize");
+
+        assert_eq!(event.reason.as_deref(), Some("redacted"));
+        assert_eq!(event.stack.as_deref(), Some("redacted\nat next frame"));
+        assert!(serialized.contains("\"apiKey\":\"[redacted]\""));
+        assert!(serialized.contains("\"authorization\":\"[redacted]\""));
+        assert!(serialized.contains("\"path\":\"[redacted]\""));
+        assert!(serialized.contains("\"windowsPath\":\"[redacted]\""));
+        assert!(serialized.contains("\"modelId\":\"gpt-5.5\""));
+        assert!(serialized.contains("\"count\":2"));
+        assert!(!serialized.contains("plain-value"));
+        assert!(!serialized.contains("Bearer native-secret"));
+        assert!(!serialized.contains("/home/qzq"));
+        assert!(!serialized.contains("C:\\\\Users"));
+        assert!(!serialized.contains("sk-secretvalue"));
+        assert!(!serialized.contains("nested-secret"));
     }
 }
