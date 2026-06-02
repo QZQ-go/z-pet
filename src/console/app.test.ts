@@ -62,7 +62,7 @@ describe("console app", () => {
 			root.querySelector('[data-console-panel="overview"]'),
 		).not.toBeNull();
 		expect(root.querySelector('[data-console-summary="hero"]')).not.toBeNull();
-		expect(root.querySelectorAll("[data-console-nav]")).toHaveLength(6);
+		expect(root.querySelectorAll("[data-console-nav]")).toHaveLength(7);
 		expect(
 			root.querySelector(".pet-console-shell > .pet-shell-titlebar-drag-region")?.getAttribute("data-tauri-drag-region"),
 		).toBe("");
@@ -127,7 +127,7 @@ describe("console app", () => {
 			root.querySelectorAll<HTMLElement>("[data-console-nav]"),
 		);
 
-		expect(navItems).toHaveLength(6);
+		expect(navItems).toHaveLength(7);
 		expect(
 			navItems.map((item) =>
 				item.querySelector("[data-console-nav-label]")?.textContent?.trim(),
@@ -139,6 +139,7 @@ describe("console app", () => {
 			"AI 设置",
 			"动作编辑",
 			"图片库",
+			"高级",
 		]);
 		expect(root.querySelector(".pet-console-shell")).not.toBeNull();
 		expect(root.querySelector("[data-console-shell-layout]")).toBeNull();
@@ -153,14 +154,45 @@ describe("console app", () => {
 		).not.toBeNull();
 		expect(root.querySelector('[data-console-panel="assets"]')).toBeNull();
 		expect(root.querySelector('[data-console-panel="gallery"]')).toBeNull();
+		expect(root.querySelector('[data-console-panel="advanced"]')).toBeNull();
 		expect(root.querySelector('[data-console-nav="parameters"]')).toBeNull();
 		expect(root.querySelector('[data-console-panel="parameters"]')).toBeNull();
 		expect(root.querySelector('[data-console-nav="divider"]')).toBeNull();
 		expect(root.querySelector('[data-console-panel="divider"]')).toBeNull();
 		expect(root.querySelector('[data-console-summary="hero"]')).not.toBeNull();
 		expect(root.querySelectorAll("[data-console-summary-row]")).toHaveLength(6);
+		expect(
+			root.querySelector('[data-console-summary-row][data-console-target="advanced"]'),
+		).toBeNull();
+		expect(root.querySelector("[data-local-diagnostic-summary]")).toBeNull();
 		expect(root.querySelector("[data-console-overview-grid]")).toBeNull();
 		expect(root.textContent).toContain("Control Panel");
+	});
+
+	it("keeps local diagnostics under the advanced section", () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+
+		window.history.replaceState(
+			{},
+			"",
+			"http://localhost:3000/?view=console&section=advanced",
+		);
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+
+		expect(
+			root
+				.querySelector('[data-console-nav="advanced"]')
+				?.getAttribute("aria-current"),
+		).toBe("page");
+		expect(root.querySelector('[data-console-panel="advanced"]')).not.toBeNull();
+		expect(root.querySelector("[data-local-diagnostic-summary]")).not.toBeNull();
+		expect(root.querySelector("[data-local-diagnostic-copy]")).not.toBeNull();
+		expect(root.querySelector('[data-console-panel="overview"]')).toBeNull();
 	});
 
 	it("opens the intended panel when clicking an overview summary row", () => {

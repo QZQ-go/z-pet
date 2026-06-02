@@ -37,7 +37,13 @@ import {
 	type PetActionEditorActionGroupFilter,
 } from "./action-editor";
 import type { PetActionEditorAssetsPage } from "./action-editor-panel";
-import { renderAiSettingsPanel } from "./ai-settings";
+import {
+	renderAiChatActionDiagnostic,
+	renderAiConnectionDiagnostic,
+	renderAiSettingsPanel,
+	renderSavedAiConfigurationDiagnostics,
+	renderRecentAiFailureDiagnostic,
+} from "./ai-settings";
 import {
 	createSuiteScopedBundledGalleryItems,
 	createSuiteScopedGalleryItems,
@@ -193,7 +199,9 @@ export function renderConsoleMarkup({
 		customizedCount === 0
 			? "Ready with default kit"
 			: actionEditorOverrideSummary;
-	const overviewSummaryRows = PET_CONSOLE_SECTIONS.map((section) => {
+	const overviewSummaryRows = PET_CONSOLE_SECTIONS.filter(
+		(section) => section.id !== "advanced",
+	).map((section) => {
 		const summaryMeta =
 			section.id === "suite"
 				? `${activeSuite.name} · ${suiteLibrary.suites.length} 个套组`
@@ -226,6 +234,16 @@ export function renderConsoleMarkup({
 		localDiagnosticSummary.eventCount > 0
 			? `最近 ${localDiagnosticSummary.eventCount} 条 renderer 诊断；native 诊断会在复制时读取。`
 			: "当前窗口还没有 renderer 诊断；复制时仍会尝试读取 native 诊断。";
+	const aiDiagnosticsMarkup = [
+		renderSavedAiConfigurationDiagnostics({
+			aiConfigurations,
+			activeConfigurationId,
+			aiCredentialStore,
+		}),
+		renderAiChatActionDiagnostic(aiChatActionDiagnostic),
+		renderRecentAiFailureDiagnostic(aiFailureDiagnostics),
+		renderAiConnectionDiagnostic(aiConnectionDiagnostic),
+	].filter(Boolean).join("");
 	const panelMarkup =
 		activeSection === "overview"
 			? `
@@ -233,17 +251,10 @@ export function renderConsoleMarkup({
 					<div class="pet-console-summary-hero" data-console-summary="hero">
 						<p class="pet-console-section__eyebrow">Overview</p>
 						<h2>Control Panel</h2>
-						<p class="pet-console-section__caption">先看当前状态，再进入桌宠属性、动作编辑或图库。</p>
+						<p class="pet-console-section__caption">先看当前状态，再进入桌宠属性、动作编辑、AI 设置或图库。</p>
 					</div>
 						<div class="pet-console-summary-list" aria-label="Current configuration summary">
 							${overviewSummaryRows}
-						</div>
-						<div class="pet-console-section__summary" data-local-diagnostic-summary>
-							<p><strong>本机诊断</strong></p>
-							<p>${escapeHtml(localDiagnosticCopy)}</p>
-							<div class="pet-ai-diagnostic-copy">
-								<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-local-diagnostic-copy>复制本机诊断</button>
-							</div>
 						</div>
 					</section>
 				`.trim()
@@ -267,8 +278,6 @@ export function renderConsoleMarkup({
 								titleTaskModel,
 								aiCredentialStore,
 								aiConnectionDiagnostic,
-								aiChatActionDiagnostic,
-								aiFailureDiagnostics,
 								aiModelDiscoveryResult,
 								isTestingAiConnection,
 								isDiscoveringAiModels,
@@ -336,7 +345,31 @@ export function renderConsoleMarkup({
 										openMenuId: openGalleryMenuId,
 										preferencesSnapshot: { gallerySystemItemNames },
 									})
-								: "";
+								: activeSection === "advanced"
+									? `
+					<section class="pet-console-panel" data-console-panel="advanced">
+						<div class="pet-console-section__header">
+							<div class="pet-console-section__heading">
+								<p class="pet-console-section__eyebrow">Advanced</p>
+								<h2>高级</h2>
+								<p class="pet-console-section__caption">低频排障入口集中放在这里，普通设置区只保留用户需要持续理解的配置。</p>
+							</div>
+						</div>
+						<div class="pet-console-section__summary" data-local-diagnostic-summary>
+							<p><strong>诊断与排障</strong></p>
+							<p>${escapeHtml(localDiagnosticCopy)}</p>
+							<div class="pet-ai-diagnostic-copy">
+								<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-local-diagnostic-copy>复制本机诊断</button>
+							</div>
+						</div>
+						<div class="pet-console-section__summary" data-ai-diagnostic-summary>
+							<p><strong>AI 诊断</strong></p>
+							<p>这里集中放置连接测试、聊天动作 trace 和最近聊天失败等脱敏排障信息。</p>
+						</div>
+						${aiDiagnosticsMarkup}
+					</section>
+				`.trim()
+									: "";
 
 	return `
 	    <div class="pet-console-shell">

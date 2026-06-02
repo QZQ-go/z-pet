@@ -54,6 +54,10 @@ export function openAiPanel(root: HTMLElement): void {
 	root.querySelector<HTMLElement>('[data-console-nav="ai"]')?.click();
 }
 
+export function openAdvancedPanel(root: HTMLElement): void {
+	root.querySelector<HTMLElement>('[data-console-nav="advanced"]')?.click();
+}
+
 export function openTraitsPanel(root: HTMLElement): void {
 	root.querySelector<HTMLElement>('[data-console-nav="traits"]')?.click();
 }

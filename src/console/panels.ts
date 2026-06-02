@@ -109,6 +109,12 @@ export const PET_CONSOLE_SECTIONS = [
 		eyebrow: "Gallery",
 		summary: "浏览系统图片，并管理上传图库。",
 	},
+	{
+		id: "advanced",
+		title: "高级",
+		eyebrow: "Advanced",
+		summary: "低频排障、诊断复制和开发辅助入口。",
+	},
 ] as const;
 
 export type PetConsoleSection = (typeof PET_CONSOLE_SECTIONS)[number]["id"];

@@ -172,7 +172,7 @@ function createRedactedAiFailureDiagnosticCopy(
 	);
 }
 
-function renderRecentAiFailureDiagnostic(
+export function renderRecentAiFailureDiagnostic(
 	diagnostics: readonly AiFailureDiagnosticSummary[] | null,
 ): string {
 	if (diagnostics === null) {
@@ -261,7 +261,7 @@ function getAiServiceName(
 	return servicePreset?.displayName ?? getAiProviderDisplayName(providerId);
 }
 
-function renderAiConnectionDiagnostic(
+export function renderAiConnectionDiagnostic(
 	diagnostic: AiConnectionDiagnostic | null,
 ): string {
 	if (!diagnostic) {
@@ -308,7 +308,7 @@ function renderAiConnectionDiagnostic(
 	`.trim();
 }
 
-function renderAiChatActionDiagnostic(
+export function renderAiChatActionDiagnostic(
 	diagnostic: ConsoleAiChatActionDiagnostic,
 ): string {
 	const diagnosticCopy = diagnostic.copyText;
@@ -341,6 +341,64 @@ function renderAiChatActionDiagnostic(
 					<pre>${escapeHtml(diagnosticCopy)}</pre>
 				</div>
 			</details>
+		</div>
+	`.trim();
+}
+
+export function renderSavedAiConfigurationDiagnostics({
+	aiConfigurations,
+	activeConfigurationId,
+	aiCredentialStore,
+}: {
+	aiConfigurations: readonly AiSettingsConfiguration[];
+	activeConfigurationId: string | null;
+	aiCredentialStore: AiCredentialStore;
+}): string {
+	if (aiConfigurations.length === 0) {
+		return "";
+	}
+
+	const rows = aiConfigurations.map((configuration) => {
+		const route = getAiSettingsModelRoute(configuration);
+		const serviceName = getAiServiceName(
+			configuration.providerId,
+			configuration.servicePresetId,
+			configuration.serviceName,
+		);
+		const credentialStatus = aiCredentialStore.getCredentialStatus(
+			configuration.credentialRef,
+			configuration.providerId,
+		).status;
+		const credentialLabel =
+			credentialStatus === "configured" ? "已保存本机 key" : "缺少本机 key";
+		const baseURLCopy =
+			redactAiConnectionBaseURL(configuration.baseURL) ?? "默认 API 地址";
+		const statusLabel =
+			configuration.id === activeConfigurationId ? "使用中" : "未使用";
+
+		return `
+			<div class="pet-console-summary-row" data-console-summary-row data-ai-saved-configuration-diagnostic="${escapeHtml(configuration.id)}">
+				<span>${escapeHtml(serviceName)}</span>
+				<strong>${escapeHtml([
+					statusLabel,
+					configuration.providerId,
+					configuration.modelId,
+					formatAiApiFormatLabel(route.apiFormat),
+					formatAiConnectionEndpointPath(route.endpointKind),
+					baseURLCopy,
+					credentialLabel,
+				].join(" · "))}</strong>
+			</div>
+		`;
+	}).join("");
+
+	return `
+		<div class="pet-console-section__summary" data-ai-saved-configuration-diagnostics>
+			<p><strong>已保存连接诊断</strong></p>
+			<p>以下为脱敏后的连接兼容信息，用于排查服务商、模型和请求路径。</p>
+			<div class="pet-console-summary-grid">
+				${rows}
+			</div>
 		</div>
 	`.trim();
 }
@@ -606,19 +664,13 @@ function renderAiConfigurationCard({
 	const servicePreset = getServicePresetForSettings(configuration);
 	const providerName = provider?.displayName ?? configuration.providerId;
 	const isActive = configuration.id === activeConfigurationId;
-	const baseURLCopy =
-		redactAiConnectionBaseURL(configuration.baseURL) ?? "默认 API 地址";
 	const escapedConfigurationId = escapeHtml(configuration.id);
 	const escapedGroupKey = escapeHtml(group.key);
 	const escapedServiceName = escapeHtml(group.serviceName);
-	const diagnosticDialogId = `console-ai-configuration-diagnostic-${escapedConfigurationId}`;
-	const route = getAiSettingsModelRoute(configuration);
 	const credentialStatus = aiCredentialStore.getCredentialStatus(
 		configuration.credentialRef,
 		configuration.providerId,
 	).status;
-	const credentialLabel =
-		credentialStatus === "configured" ? "已保存本机 key" : "缺少本机 key";
 	const credentialChip = credentialStatus === "configured" ? "Key 已保存" : "缺少 Key";
 	const modelIds = configuration.modelIds.length > 0
 		? configuration.modelIds
@@ -654,45 +706,6 @@ function renderAiConfigurationCard({
 				className: PET_CONSOLE_UI_CLASSES.buttonPrimary,
 				label: "激活使用",
 			};
-
-	const diagnosticDialog = `
-		<div class="pet-ui-modal pet-ai-config-modal pet-ai-diagnostic-modal" data-ai-configuration-diagnostic-dialog="${escapedConfigurationId}" hidden>
-			<button class="pet-ui-modal__scrim pet-ai-config-modal__scrim" type="button" aria-label="关闭诊断详情" data-ai-configuration-diagnostic-close></button>
-			<div id="${diagnosticDialogId}" class="pet-ui-dialog pet-ai-config-dialog pet-ai-diagnostic-dialog" role="dialog" aria-modal="true" aria-labelledby="${diagnosticDialogId}-title" tabindex="-1">
-				<div class="pet-ai-config-dialog__topbar">
-					<div>
-						<p class="pet-console-section__eyebrow">AI 连接诊断</p>
-						<h3 id="${diagnosticDialogId}-title">${escapedServiceName}</h3>
-					</div>
-					<button class="pet-ai-config-dialog__close" type="button" aria-label="关闭" data-ai-configuration-diagnostic-close>×</button>
-				</div>
-				<div class="pet-ai-config-dialog__body">
-					<dl class="pet-ai-diagnostic-list">
-						<div>
-							<dt>Provider</dt>
-							<dd>${escapeHtml(configuration.providerId)}</dd>
-						</div>
-						<div>
-							<dt>兼容模式</dt>
-							<dd>${escapeHtml(formatAiApiFormatLabel(route.apiFormat))}</dd>
-						</div>
-						<div>
-							<dt>Endpoint</dt>
-							<dd>${escapeHtml(formatAiConnectionEndpointPath(route.endpointKind))}</dd>
-						</div>
-						<div>
-							<dt>API 地址</dt>
-							<dd>${escapeHtml(baseURLCopy)}</dd>
-						</div>
-						<div>
-							<dt>Credential</dt>
-							<dd>${escapeHtml(credentialLabel)}</dd>
-						</div>
-					</dl>
-				</div>
-			</div>
-		</div>
-	`;
 
 	return `
 		<div class="pet-ai-config-card-set">
@@ -733,11 +746,9 @@ function renderAiConfigurationCard({
 				<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-ai-configuration-test="${escapedConfigurationId}" ${isTestingAiConnection ? "disabled" : ""}>${isTestingAiConnection ? "测试中…" : "测试连接"}</button>
 				<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-ai-configuration-edit="${escapedConfigurationId}">编辑</button>
 				<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-ai-configuration-add-model="${escapedConfigurationId}">管理模型</button>
-				<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-ai-configuration-diagnostic-open="${escapedConfigurationId}" aria-haspopup="dialog" aria-controls="${diagnosticDialogId}">诊断</button>
 				<button class="${PET_CONSOLE_UI_CLASSES.buttonGhostDanger}" type="button" data-ai-configuration-delete="${escapedConfigurationId}">删除</button>
 			</div>
 			</div>
-			${diagnosticDialog}
 		</div>
 	`.trim();
 }
@@ -1828,8 +1839,6 @@ export function renderAiSettingsPanel({
 	titleTaskModel,
 	aiCredentialStore,
 	aiConnectionDiagnostic,
-	aiChatActionDiagnostic,
-	aiFailureDiagnostics,
 	aiModelDiscoveryResult,
 	isTestingAiConnection,
 	isDiscoveringAiModels,
@@ -1845,8 +1854,6 @@ export function renderAiSettingsPanel({
 	titleTaskModel: AiTitleTaskModelConfig | null;
 	aiCredentialStore: AiCredentialStore;
 	aiConnectionDiagnostic: AiConnectionDiagnostic | null;
-	aiChatActionDiagnostic: ConsoleAiChatActionDiagnostic;
-	aiFailureDiagnostics: readonly AiFailureDiagnosticSummary[] | null;
 	aiModelDiscoveryResult: AiModelDiscoveryResult | null;
 	isTestingAiConnection: boolean;
 	isDiscoveringAiModels: boolean;
@@ -1886,9 +1893,6 @@ export function renderAiSettingsPanel({
 			<div class="pet-ai-config-list" data-ai-configuration-list>
 				${configurationCards}
 			</div>
-			${renderAiChatActionDiagnostic(aiChatActionDiagnostic)}
-			${renderRecentAiFailureDiagnostic(aiFailureDiagnostics)}
-			${renderAiConnectionDiagnostic(aiConnectionDiagnostic)}
 			${renderAiSettingsFormDialog({
 				aiSettings,
 				aiModelOptions,

@@ -288,21 +288,6 @@ export function mountAiSettingsPanelInteractions({
 	const testConfigurationActions = Array.from(
 		root.querySelectorAll<HTMLButtonElement>("[data-ai-configuration-test]"),
 	);
-	const diagnosticDialogOpenActions = Array.from(
-		root.querySelectorAll<HTMLButtonElement>("[data-ai-configuration-diagnostic-open]"),
-	);
-	const diagnosticDialogCloseActions = Array.from(
-		root.querySelectorAll<HTMLButtonElement>("[data-ai-configuration-diagnostic-close]"),
-	);
-	const copyDiagnosticActions = Array.from(
-		root.querySelectorAll<HTMLButtonElement>("[data-ai-connection-diagnostic-copy]"),
-	);
-	const copyChatActionDiagnosticActions = Array.from(
-		root.querySelectorAll<HTMLButtonElement>("[data-ai-chat-action-diagnostic-copy]"),
-	);
-	const copyChatFailureDiagnosticActions = Array.from(
-		root.querySelectorAll<HTMLButtonElement>("[data-ai-chat-failure-diagnostic-copy]"),
-	);
 	const modelSelectActions = Array.from(
 		root.querySelectorAll<HTMLSelectElement>("[data-ai-configuration-model-select]"),
 	);
@@ -898,73 +883,6 @@ export function mountAiSettingsPanelInteractions({
 			}
 
 			closeSelectMenus();
-		},
-		{ signal },
-	);
-
-	const closeDiagnosticDialog = (dialog: HTMLElement | null): void => {
-		if (!dialog) {
-			return;
-		}
-
-		dialog.hidden = true;
-	};
-
-	const closeOpenDiagnosticDialog = (): void => {
-		closeDiagnosticDialog(
-			root.querySelector<HTMLElement>(
-				"[data-ai-configuration-diagnostic-dialog]:not([hidden])",
-			),
-		);
-	};
-
-	diagnosticDialogOpenActions.forEach((action) => {
-		action.addEventListener("click", () => {
-			const configurationId = action.dataset.aiConfigurationDiagnosticOpen;
-			if (!configurationId) {
-				return;
-			}
-
-			closeOpenDiagnosticDialog();
-			const dialog = Array.from(
-				root.querySelectorAll<HTMLElement>("[data-ai-configuration-diagnostic-dialog]"),
-			).find(
-				(candidate) =>
-					candidate.dataset.aiConfigurationDiagnosticDialog === configurationId,
-			);
-			if (!dialog) {
-				return;
-			}
-
-			dialog.hidden = false;
-			dialog.querySelector<HTMLElement>("[role='dialog']")?.focus();
-		});
-	});
-
-	diagnosticDialogCloseActions.forEach((action) => {
-		action.addEventListener("click", () => {
-			closeDiagnosticDialog(
-				action.closest<HTMLElement>("[data-ai-configuration-diagnostic-dialog]"),
-			);
-		});
-	});
-
-	window.addEventListener(
-		"keydown",
-		(event) => {
-			if (event.key !== "Escape") {
-				return;
-			}
-
-			const openDiagnosticDialog = root.querySelector<HTMLElement>(
-				"[data-ai-configuration-diagnostic-dialog]:not([hidden])",
-			);
-			if (!openDiagnosticDialog) {
-				return;
-			}
-
-			event.preventDefault();
-			closeDiagnosticDialog(openDiagnosticDialog);
 		},
 		{ signal },
 	);
@@ -1686,67 +1604,6 @@ export function mountAiSettingsPanelInteractions({
 		});
 	});
 
-	copyDiagnosticActions.forEach((action) => {
-		action.addEventListener("click", () => {
-			const diagnostic = action.dataset.aiConnectionDiagnosticCopy;
-			const clipboard = navigator.clipboard;
-
-			if (!diagnostic || !clipboard?.writeText) {
-				return;
-			}
-
-			void clipboard.writeText(diagnostic).then(() => {
-				toastController.show({
-					title: "诊断已复制",
-					message: "已复制脱敏后的连接诊断。",
-					tone: "success",
-				});
-			});
-		});
-	});
-
-	copyChatActionDiagnosticActions.forEach((action) => {
-		action.addEventListener("click", () => {
-			const diagnostic = action.dataset.aiChatActionDiagnosticCopy;
-			const clipboard = navigator.clipboard;
-
-			if (!diagnostic || !clipboard?.writeText) {
-				return;
-			}
-
-			void clipboard.writeText(diagnostic).then(() => {
-				toastController.show({
-					title: "诊断已复制",
-					message: "已复制脱敏后的聊天动作诊断。",
-					tone: "success",
-				});
-			});
-		});
-	});
-
-	copyChatFailureDiagnosticActions.forEach((action) => {
-		action.addEventListener("click", () => {
-			const diagnostic = action.dataset.aiChatFailureDiagnosticCopy;
-			const clipboard = navigator.clipboard;
-
-			if (!diagnostic || !clipboard?.writeText) {
-				toastController.show({
-					title: "无法复制诊断",
-					message: "当前环境不可用剪贴板写入。",
-					tone: "neutral",
-				});
-				return;
-			}
-
-			void clipboard.writeText(diagnostic).then(() => {
-				toastController.show({
-					title: "诊断已复制",
-					message: "已复制最近聊天失败诊断。",
-					tone: "success",
-				});
-			});
-		});
-	});
 }
 
 function getModelDiscoveryForSnapshot(

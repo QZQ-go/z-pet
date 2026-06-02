@@ -13,6 +13,7 @@ import {
 	createTestAppearance,
 	chooseAiServicePreset,
 	getAiModelOptionValues,
+	openAdvancedPanel,
 	openAiPanel,
 	openAiProviderSelection,
 	openAiSettingsForm,
@@ -428,15 +429,10 @@ describe("ai-settings-panel", () => {
 			cards[0]?.querySelector("[data-ai-configuration-model-menu] .pet-ui-select-menu__trigger")
 				?.textContent,
 		).toContain("gpt-5.5");
-
-		cards[0]
-			?.querySelector<HTMLButtonElement>("[data-ai-configuration-diagnostic-open]")
-			?.click();
-		const diagnosticDialog = root.querySelector<HTMLElement>(
-			"[data-ai-configuration-diagnostic-dialog]:not([hidden])",
-		);
-		expect(diagnosticDialog?.textContent).toContain("https://rehdasu.cn/v1");
-		expect(diagnosticDialog?.textContent).toContain("Credential");
+		expect(
+			cards[0]?.querySelector("[data-ai-configuration-diagnostic-open]"),
+		).toBeNull();
+		expect(root.textContent).not.toContain("https://rehdasu.cn/v1");
 
 		expect(Array.from(modelSelect.options).map((option) => option.textContent)).toEqual([
 			"gpt-5.5",
@@ -1670,6 +1666,8 @@ describe("ai-settings-panel", () => {
 				baseURL: "http://localhost:11434/v1",
 			}),
 		);
+		expect(root.textContent).not.toContain("OpenAI Chat Completions");
+		openAdvancedPanel(root);
 		expect(root.textContent).toContain("OpenAI Chat Completions");
 	});
 
@@ -1718,6 +1716,8 @@ describe("ai-settings-panel", () => {
 				baseURL: "https://opencode.ai/zen/go/v1",
 			}),
 		);
+		expect(root.textContent).not.toContain("https://opencode.ai/zen/go/v1");
+		openAdvancedPanel(root);
 		expect(root.textContent).toContain("https://opencode.ai/zen/go/v1");
 		expect(root.textContent).not.toContain("https://opencode.ai/zen/go/v1/chat/completions");
 	});
@@ -2045,10 +2045,9 @@ describe("ai-settings-panel", () => {
 		activeTestAction.click();
 
 		await vi.waitFor(() => {
-			expect(
-				root.querySelector("[data-ai-connection-diagnostic]")?.textContent,
-			).toContain("连接正常");
+			expect(calls).toHaveLength(1);
 		});
+		expect(root.querySelector("[data-ai-connection-diagnostic]")).toBeNull();
 
 		expect(withoutCredentialRefs(calls)).toEqual([
 			expect.objectContaining({
@@ -2059,6 +2058,7 @@ describe("ai-settings-panel", () => {
 				models: expect.any(Array),
 			}),
 		]);
+		openAdvancedPanel(root);
 		expect(
 			root.querySelector("[data-ai-connection-diagnostic]")?.textContent,
 		).toContain("Anthropic Messages");
@@ -2113,6 +2113,7 @@ describe("ai-settings-panel", () => {
 			tone: "success",
 		});
 
+		openAiPanel(root);
 		findConfigurationAction("data-ai-configuration-delete")?.click();
 		expect(root.textContent).not.toContain("claude-sonnet-4-5");
 	});
@@ -2144,6 +2145,8 @@ describe("ai-settings-panel", () => {
 		});
 
 		openAiPanel(root);
+		expect(root.querySelector("[data-ai-chat-action-diagnostic]")).toBeNull();
+		openAdvancedPanel(root);
 
 		const diagnostic = root.querySelector<HTMLElement>(
 			"[data-ai-chat-action-diagnostic]",
@@ -2219,6 +2222,8 @@ describe("ai-settings-panel", () => {
 		});
 
 		openAiPanel(root);
+		expect(root.querySelector("[data-ai-chat-failure-diagnostic]")).toBeNull();
+		openAdvancedPanel(root);
 
 		await vi.waitFor(() => {
 			expect(
@@ -2271,6 +2276,8 @@ describe("ai-settings-panel", () => {
 			aiFailureDiagnosticsProvider: async () => [],
 		});
 		openAiPanel(emptyRoot);
+		expect(emptyRoot.querySelector("[data-ai-chat-failure-diagnostic]")).toBeNull();
+		openAdvancedPanel(emptyRoot);
 
 		await vi.waitFor(() => {
 			expect(
@@ -2291,6 +2298,8 @@ describe("ai-settings-panel", () => {
 			],
 		});
 		openAiPanel(partialRoot);
+		expect(partialRoot.querySelector("[data-ai-chat-failure-diagnostic]")).toBeNull();
+		openAdvancedPanel(partialRoot);
 
 		await vi.waitFor(() => {
 			expect(
@@ -2333,10 +2342,10 @@ describe("ai-settings-panel", () => {
 		root.querySelector<HTMLButtonElement>("[data-ai-configuration-test]")?.click();
 
 		await vi.waitFor(() => {
-			expect(root.querySelector("[data-ai-connection-diagnostic]")?.textContent).toContain(
-				"API Key 无效",
-			);
+			expect(root.querySelector<HTMLButtonElement>("[data-ai-configuration-test]")?.disabled).toBe(false);
 		});
+		expect(root.querySelector("[data-ai-connection-diagnostic]")).toBeNull();
+		openAdvancedPanel(root);
 
 		const diagnostic = root.querySelector("[data-ai-connection-diagnostic]");
 		expect(diagnostic?.textContent).toContain("请检查 API Key 是否正确，或重新生成后保存。");

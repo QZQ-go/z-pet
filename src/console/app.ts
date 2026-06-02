@@ -210,11 +210,13 @@ export function mountPetConsoleApp(
 		);
 
 		mountLocalDiagnosticCopyAction();
+		mountAiDiagnosticCopyActions();
 		refreshAiFailureDiagnosticsForAiPanel();
 	}
 
 	function refreshAiFailureDiagnosticsForAiPanel(): void {
-		if (surfaceState.getSnapshot().activeSection !== "ai") {
+		const activeSection = surfaceState.getSnapshot().activeSection;
+		if (activeSection !== "ai" && activeSection !== "advanced") {
 			return;
 		}
 
@@ -242,7 +244,62 @@ export function mountPetConsoleApp(
 
 				aiSettingsState.setAiFailureDiagnostics([]);
 				syncMarkup();
+		});
+	}
+
+	function mountAiDiagnosticCopyActions(): void {
+		const copyActions = [
+			...Array.from(
+				root.querySelectorAll<HTMLButtonElement>(
+					"[data-ai-connection-diagnostic-copy]",
+				),
+			).map((action) => ({
+				action,
+				diagnostic: action.dataset.aiConnectionDiagnosticCopy,
+				successMessage: "已复制脱敏后的连接诊断。",
+			})),
+			...Array.from(
+				root.querySelectorAll<HTMLButtonElement>(
+					"[data-ai-chat-action-diagnostic-copy]",
+				),
+			).map((action) => ({
+				action,
+				diagnostic: action.dataset.aiChatActionDiagnosticCopy,
+				successMessage: "已复制脱敏后的聊天动作诊断。",
+			})),
+			...Array.from(
+				root.querySelectorAll<HTMLButtonElement>(
+					"[data-ai-chat-failure-diagnostic-copy]",
+				),
+			).map((action) => ({
+				action,
+				diagnostic: action.dataset.aiChatFailureDiagnosticCopy,
+				successMessage: "已复制最近聊天失败诊断。",
+			})),
+		];
+
+		copyActions.forEach(({ action, diagnostic, successMessage }) => {
+			action.addEventListener("click", () => {
+				const clipboard = navigator.clipboard;
+
+				if (!diagnostic || !clipboard?.writeText) {
+					toastController.show({
+						title: "无法复制诊断",
+						message: "当前环境不可用剪贴板写入。",
+						tone: "neutral",
+					});
+					return;
+				}
+
+				void clipboard.writeText(diagnostic).then(() => {
+					toastController.show({
+						title: "诊断已复制",
+						message: successMessage,
+						tone: "success",
+					});
+				});
 			});
+		});
 	}
 
 	function mountLocalDiagnosticCopyAction(): void {
