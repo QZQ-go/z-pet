@@ -22,6 +22,7 @@
 
 - [AI Provider Settings UI Reference](./2026-05-27-ai-provider-settings-ui-reference.md)
 - [AI Provider Form Flow Research](./2026-05-28-ai-provider-form-flow-research.md)
+- [AI Chat Conversation Auto Title Research](./2026-06-02-ai-chat-auto-title-research.md)
 - [AI Chat Attachments Research](./2026-06-01-ai-chat-attachments-research.md)
 - [聊天应用数据库存储调研](./2026-05-25-chat-app-database-storage-research.md)
 - [Cherry Studio 调查与 z-pet 演化判断](./2026-05-25-cherry-studio-research.md)
