@@ -193,7 +193,7 @@ desktop
 
 ### Wave 0：文档、截图和技术 Spike
 
-状态：active。
+状态：done（2026-06-02）。
 
 目标：
 
@@ -208,6 +208,14 @@ desktop
 - `docs/product/AI桌宠聊天产品说明.md` 已记录聊天内桌宠舞台的长期产品判断；
 - 明确第一版采用路线 A 或路线 B；
 - 有一条最小技术验证记录说明 hide/show/close 事件是否可靠。
+
+落地记录（2026-06-02）：
+
+- 产品形态已固定为“三栏聊天窗口 + 右侧桌宠舞台 + 桌面主宠隐藏/关闭恢复”；该判断已同步到 `docs/product/AI桌宠聊天产品说明.md`。
+- 本路线已列入 `docs/development/README.md` Active。
+- 第一版采用路线 A：聊天内创建 embedded runtime，聊天打开期间 AI feedback target 切到 `pet-chat`；主窗口 runtime bridge 在 `chatStageActive` 期间不再消费同一批聊天反馈。
+- 当前截图 / 手工记录基线：`pet-chat` 仍是两栏聊天客户端，主桌宠反馈主要由桌面顶层 `main` 窗口承载；右侧 companion stage 尚未装配。
+- 最小技术 spike 结论：`src/shell/pet-chat-window.ts` 已能创建或聚焦 label 为 `pet-chat` 的独立窗口；`src-tauri/capabilities/default.json` 已把 `main` 与 `pet-chat` 放在同一 capability，并允许 `show`、`setFocus`、`close`、`emit`、`listen`、`setPosition` 和 `setSize`。这说明 close/listen 恢复链路具备基础权限条件。当前 capability 尚未授权 `hide` / `isVisible`，`src/shell/pet-window.ts` 也只有 `showWindow`、没有 `hideWindow` 封装；因此 Wave 1 在生产路径隐藏 `main` 前必须补齐权限、封装和测试。直到 `companion-stage-ready` 协议落地，打开聊天时不得默认隐藏主桌宠。
 
 ### Wave 1：窗口 handoff controller
 

@@ -11,7 +11,7 @@ const activeDocRoots = [
   'docs/product',
   'docs/design',
   'docs/development/README.md',
-  'docs/development/documentation-system-refresh.md',
+  'docs/development/done/documentation-system-refresh.md',
   'docs/issue/README.md',
   'docs/learning/README.md',
 ];
