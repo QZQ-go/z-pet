@@ -247,7 +247,7 @@ npm run build
 
 ## 波次 2：标题 task 模型配置
 
-状态：planned。
+状态：done（2026-06-02）。
 
 目标：
 
@@ -274,17 +274,24 @@ npm run build
 
 验收：
 
-- [ ] 默认设置下不会发起 LLM 标题生成调用。
-- [ ] 用户指定 title task 模型后，设置可保存、读取和恢复。
-- [ ] title task 模型配置不会改变主聊天模型。
-- [ ] title task 配置解析能正确继承所引用连接的凭据引用、base URL、连接级格式和模型级格式覆盖。
-- [ ] 配置失效时不弹出打扰性错误，仍保留首条消息 fallback 标题。
-- [ ] 设置持久化不包含 API key 或 provider raw payload。
+- [x] 默认设置下不会发起 LLM 标题生成调用。
+- [x] 用户指定 title task 模型后，设置可保存、读取和恢复。
+- [x] title task 模型配置不会改变主聊天模型。
+- [x] title task 配置解析能正确继承所引用连接的凭据引用、base URL、连接级格式和模型级格式覆盖。
+- [x] 配置失效时不弹出打扰性错误，仍保留首条消息 fallback 标题。
+- [x] 设置持久化不包含 API key 或 provider raw payload。
+
+完成回填：
+
+- AI 设置 store / Tauri 持久化新增 `titleTaskModel`，仅保存 `{ configurationId, modelId }` 引用，并清洗掉 API key、provider raw payload、baseURL 等外部注入字段。
+- AI 设置页新增“标题优化模型”选择器；默认文案为“不使用 AI 自动优化标题”，没有可用连接模型时禁用。
+- title task 路由解析新增 `resolveAiTitleTaskModelRoute()`，通过引用的连接继承 `credentialRef`、`baseURL`、连接级 `apiFormat`，并支持模型级 `apiFormat` / `upstreamModelId` 覆盖。
+- 当前波次仍不实现 LLM 标题生成；Wave 3 会消费该配置来源并保持未配置时 skipped。
 
 建议验证：
 
 ```bash
-npx vitest run src/ai/ai-settings-store.test.ts src/ai/ai-settings-persistence.test.ts
+npx vitest run src/ai/ai-settings-store.test.ts src/ai/ai-settings-persistence.test.ts src/ai/ai-model-routing.test.ts src/console/app-render-model.test.ts src/console/ai-settings-panel.test.ts
 npm run build
 ```
 

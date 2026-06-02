@@ -486,6 +486,78 @@ describe("ai-settings-panel", () => {
 		expect(root.querySelector('[data-ai-setting="apiFormat"]')).toBeNull();
 	});
 
+	it("lets users choose a title task model without changing the active chat model", () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		const aiSettingsStore = createMemoryAiSettingsStore();
+		aiSettingsStore.saveConfiguration({
+			providerId: "openai-compatible",
+			serviceName: "ICU",
+			modelId: "gpt-5.4-mini",
+			apiFormat: "openai-responses",
+			baseURL: "https://rehdasu.cn/v1",
+		});
+		const configuration = aiSettingsStore.saveConfiguration({
+			providerId: "openai-compatible",
+			serviceName: "ICU",
+			modelId: "gpt-5.5",
+			apiFormat: "openai-responses",
+			baseURL: "https://rehdasu.cn/v1",
+		});
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+			aiSettingsStore,
+		});
+
+		openAiPanel(root);
+
+		const titleTaskModelSelect = root.querySelector<HTMLSelectElement>(
+			"[data-ai-title-task-model-select]",
+		);
+		if (!titleTaskModelSelect) {
+			throw new Error("Expected title task model selector to mount");
+		}
+
+		expect(titleTaskModelSelect.value).toBe("");
+		expect(titleTaskModelSelect.textContent).toContain("不使用 AI 自动优化标题");
+
+		const titleTaskOption = Array.from(titleTaskModelSelect.options).find(
+			(option) => option.dataset.aiTitleTaskModelId === "gpt-5.4-mini",
+		);
+		if (!titleTaskOption) {
+			throw new Error("Expected title task model option to mount");
+		}
+
+		titleTaskModelSelect.value = titleTaskOption.value;
+		titleTaskModelSelect.dispatchEvent(new Event("change", { bubbles: true }));
+
+		expect(aiSettingsStore.getTitleTaskModel()).toEqual({
+			configurationId: configuration.id,
+			modelId: "gpt-5.4-mini",
+		});
+		expect(withoutSnapshotModelMetadata(aiSettingsStore.getSnapshot())).toEqual({
+			providerId: "openai-compatible",
+			modelId: "gpt-5.5",
+			apiFormat: "openai-responses",
+			baseURL: "https://rehdasu.cn/v1",
+		});
+
+		const updatedTitleTaskModelSelect = root.querySelector<HTMLSelectElement>(
+			"[data-ai-title-task-model-select]",
+		);
+		if (!updatedTitleTaskModelSelect) {
+			throw new Error("Expected updated title task model selector to mount");
+		}
+		updatedTitleTaskModelSelect.value = "";
+		updatedTitleTaskModelSelect.dispatchEvent(
+			new Event("change", { bubbles: true }),
+		);
+
+		expect(aiSettingsStore.getTitleTaskModel()).toBeNull();
+	});
+
 	it("creates one AI connection with a manually entered default model from the first dialog", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();

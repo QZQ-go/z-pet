@@ -304,6 +304,91 @@ describe("AI settings store", () => {
     ])
   })
 
+  test("stores an optional title task model by connection and model reference", () => {
+    const store = createMemoryAiSettingsStore()
+    const configuration = store.saveConfiguration({
+      providerId: "openai-compatible",
+      serviceName: "ICU",
+      modelId: "gpt-5.5",
+      modelIds: ["gpt-5.5", "gpt-5.4"],
+      models: [
+        { id: "gpt-5.5", enabled: true, source: "manual" },
+        { id: "gpt-5.4", enabled: true, source: "manual" },
+      ],
+      apiFormat: "openai-responses",
+      baseURL: "https://rehdasu.cn/v1",
+      apiKey: "secret-key-that-must-not-persist",
+    })
+
+    expect(store.getTitleTaskModel()).toBeNull()
+    store.setTitleTaskModel({
+      configurationId: configuration.id,
+      modelId: "gpt-5.4",
+      providerId: "should-not-persist",
+      baseURL: "https://should-not-persist.example",
+      apiKey: "secret-key-that-must-not-persist",
+    })
+
+    expect(store.getTitleTaskModel()).toEqual({
+      configurationId: configuration.id,
+      modelId: "gpt-5.4",
+    })
+    expect(JSON.stringify(store.getTitleTaskModel())).not.toContain("secret-key-that-must-not-persist")
+    expect(JSON.stringify(store.getTitleTaskModel())).not.toContain("should-not-persist")
+  })
+
+  test("drops invalid title task model references when models or configurations disappear", () => {
+    const store = createMemoryAiSettingsStore()
+    const configuration = store.saveConfiguration({
+      providerId: "anthropic",
+      serviceName: "Anthropic",
+      modelId: "claude-sonnet-4-5",
+      models: [
+        { id: "claude-sonnet-4-5", enabled: true, source: "recommended" },
+        { id: "claude-haiku-4-5", enabled: true, source: "manual" },
+      ],
+    })
+
+    store.setTitleTaskModel({
+      configurationId: configuration.id,
+      modelId: "missing-model",
+    })
+    expect(store.getTitleTaskModel()).toBeNull()
+
+    store.setTitleTaskModel({
+      configurationId: configuration.id,
+      modelId: "claude-haiku-4-5",
+    })
+    expect(store.getTitleTaskModel()).toEqual({
+      configurationId: configuration.id,
+      modelId: "claude-haiku-4-5",
+    })
+
+    expect(createMemoryAiSettingsStore({
+      activeConfigurationId: configuration.id,
+      titleTaskModel: {
+        configurationId: configuration.id,
+        modelId: "claude-haiku-4-5",
+      },
+      configurations: [
+        {
+          ...configuration,
+          models: [
+            { id: "claude-sonnet-4-5", enabled: true, source: "recommended" },
+            { id: "claude-haiku-4-5", enabled: false, source: "manual" },
+          ],
+        },
+      ],
+    }).getTitleTaskModel()).toBeNull()
+
+    store.setTitleTaskModel({
+      configurationId: configuration.id,
+      modelId: "claude-sonnet-4-5",
+    })
+    store.deleteConfiguration(configuration.id)
+    expect(store.getTitleTaskModel()).toBeNull()
+  })
+
   test("assigns connection-level credential refs and preserves explicit refs while merging", () => {
     const store = createMemoryAiSettingsStore()
     const firstConfiguration = store.saveConfiguration({

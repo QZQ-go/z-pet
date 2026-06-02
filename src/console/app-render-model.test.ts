@@ -43,6 +43,10 @@ describe("console app render model", () => {
 			baseURL: "https://active.example.test/v1",
 		});
 		aiSettingsStore.activateConfiguration(activeConfiguration.id);
+		aiSettingsStore.setTitleTaskModel({
+			configurationId: activeConfiguration.id,
+			modelId: "active-model",
+		});
 		const aiSettingsState = createConsoleAiSettingsState(
 			aiSettingsStore.getSnapshot(),
 		);
@@ -104,6 +108,10 @@ describe("console app render model", () => {
 		expect(model.aiSettingsFormHasDraftApiKey).toBe(false);
 		expect(model.aiModelOptions).toContain("gpt-4o-mini");
 		expect(model.activeConfigurationId).toBe(activeConfiguration.id);
+		expect(model.titleTaskModel).toEqual({
+			configurationId: activeConfiguration.id,
+			modelId: "active-model",
+		});
 		expect(model.aiConfigurations).toEqual(
 			aiSettingsStore.getConfigurations(),
 		);
