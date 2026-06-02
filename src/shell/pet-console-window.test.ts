@@ -8,12 +8,16 @@ const {
   showMock,
   setFocusMock,
   webviewWindowConstructorMock,
+  webviewWindowInstances,
+  recordRendererDiagnosticMock,
 } = vi.hoisted(() => ({
   getByLabelMock: vi.fn(),
   emitMock: vi.fn(async () => undefined),
   showMock: vi.fn(async () => undefined),
   setFocusMock: vi.fn(async () => undefined),
   webviewWindowConstructorMock: vi.fn(),
+  webviewWindowInstances: [] as Array<{ once: ReturnType<typeof vi.fn> }>,
+  recordRendererDiagnosticMock: vi.fn(),
 }));
 
 vi.mock('@tauri-apps/api/webviewWindow', () => ({
@@ -23,8 +27,13 @@ vi.mock('@tauri-apps/api/webviewWindow', () => ({
 
     constructor(label: string, options: unknown) {
       webviewWindowConstructorMock(label, options);
+      webviewWindowInstances.push(this);
     }
   },
+}));
+
+vi.mock('../diagnostics/local-diagnostic-producer', () => ({
+  recordRendererDiagnostic: recordRendererDiagnosticMock,
 }));
 
 import { openPetConsoleWindow, PET_CONSOLE_WINDOW_LABEL } from './pet-console-window';
@@ -32,6 +41,7 @@ import { openPetConsoleWindow, PET_CONSOLE_WINDOW_LABEL } from './pet-console-wi
 describe('pet-console-window', () => {
   beforeEach(() => {
     vi.resetAllMocks();
+    webviewWindowInstances.length = 0;
   });
 
   it('focuses an existing console window when one is already open', async () => {
@@ -164,6 +174,58 @@ describe('pet-console-window', () => {
     expect(webviewWindowConstructorMock).toHaveBeenCalledOnce();
     expect(webviewWindowConstructorMock.mock.calls[0]?.[1]).toMatchObject({
       url: 'http://localhost:3000/?view=console&section=suite',
+    });
+  });
+
+  it('records a low-sensitivity diagnostic before using the browser fallback', async () => {
+    const openSpy = vi.spyOn(window, 'open').mockReturnValue(null);
+    const error = new Error('failed to inspect window');
+    getByLabelMock.mockRejectedValue(error);
+
+    await openPetConsoleWindow({ section: 'ai' });
+
+    expect(recordRendererDiagnosticMock).toHaveBeenCalledWith({
+      surface: 'main',
+      category: 'window-open-fallback',
+      severity: 'warn',
+      message: 'falling back to browser console window',
+      error,
+      payload: {
+        label: PET_CONSOLE_WINDOW_LABEL,
+        view: 'console',
+        section: 'ai',
+      },
+    });
+    expect(openSpy).toHaveBeenCalledWith(
+      'http://localhost:3000/?view=console&section=ai',
+      '_blank',
+      'noopener,noreferrer',
+    );
+  });
+
+  it('records tauri window creation errors with a low-sensitivity payload', async () => {
+    getByLabelMock.mockResolvedValue(null);
+
+    await openPetConsoleWindow({ section: 'suite' });
+
+    const errorHandler = webviewWindowInstances[0]?.once.mock.calls.find(
+      ([eventName]) => eventName === 'tauri://error',
+    )?.[1];
+    const error = new Error('native create failed');
+
+    errorHandler?.(error);
+
+    expect(recordRendererDiagnosticMock).toHaveBeenCalledWith({
+      surface: 'main',
+      category: 'window-create-error',
+      severity: 'warn',
+      message: 'console window creation failed',
+      error,
+      payload: {
+        label: PET_CONSOLE_WINDOW_LABEL,
+        view: 'console',
+        section: 'suite',
+      },
     });
   });
 });

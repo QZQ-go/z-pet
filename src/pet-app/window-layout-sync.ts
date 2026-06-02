@@ -3,6 +3,7 @@ import {
 	resolvePetWindowLayout,
 } from "./layout";
 import { MIN_PET_SCALE } from "../state/pet-preferences";
+import { recordRendererDiagnostic } from "../diagnostics/local-diagnostic-producer";
 import type {
 	LogicalSizeValue,
 	PetWindowController,
@@ -18,6 +19,22 @@ import {
 type InitialWindowPositionSource = "legacy" | "shell";
 const WINDOW_LAYOUT_SETTLE_POLL_INTERVAL_MS = 16;
 const WINDOW_LAYOUT_SETTLE_TIMEOUT_MS = 200;
+
+function recordWindowLayoutDiagnostic(
+	category: string,
+	message: string,
+	error?: unknown,
+	payload?: Record<string, string | number | boolean | null>,
+): void {
+	recordRendererDiagnostic({
+		surface: "main",
+		category,
+		severity: "warn",
+		message,
+		error,
+		payload,
+	});
+}
 
 export interface SyncPetWindowLayoutOptions {
 	petScale: number;
@@ -50,7 +67,14 @@ export function createPetWindowLayoutSyncController({
 	let initialShellWindowStateResolved = false;
 	const initialShellWindowStatePromise = (windowController
 		.loadSavedWindowOuterPosition?.() ?? Promise.resolve(null))
-		.catch(() => null)
+		.catch((error) => {
+			recordWindowLayoutDiagnostic(
+				"window-position-load-failed",
+				"failed to load saved pet window position",
+				error,
+			);
+			return null;
+		})
 		.then((shellWindowPosition) => {
 			initialShellWindowStateResolved = true;
 			if (shellWindowPosition) {
@@ -79,11 +103,26 @@ export function createPetWindowLayoutSyncController({
 		}
 
 		const deadline = Date.now() + WINDOW_LAYOUT_SETTLE_TIMEOUT_MS;
+		let hasRecordedObserveFailure = false;
 
 		while (true) {
-			const observedLayout = await windowController.getWindowOuterSize().catch(
-				() => null,
-			);
+			const observedLayout = await windowController
+				.getWindowOuterSize()
+				.catch((error) => {
+					if (!hasRecordedObserveFailure) {
+						hasRecordedObserveFailure = true;
+						recordWindowLayoutDiagnostic(
+							"window-size-observe-failed",
+							"failed to observe pet window size after layout sync",
+							error,
+							{
+								targetWidth: targetLayout.width,
+								targetHeight: targetLayout.height,
+							},
+						);
+					}
+					return null;
+				});
 
 			if (areLogicalSizesEqual(observedLayout, targetLayout)) {
 				return;
@@ -223,11 +262,36 @@ export function createPetWindowLayoutSyncController({
 					: (windowController.syncWindowSizeKeepingCenter?.(nextLayout) ??
 						windowController.syncWindowSizeKeepingBottomCenter(nextLayout));
 
-		await resizePromise.catch(() => {});
+		await resizePromise.catch((error) => {
+			recordWindowLayoutDiagnostic(
+				"window-layout-sync-failed",
+				"failed to sync pet window layout",
+				error,
+				{
+					width: nextLayout.width,
+					height: nextLayout.height,
+					isEditing,
+					wasEditing,
+					activeResizeCorner,
+				},
+			);
+		});
 		if (isEditing !== wasEditing) {
 			await waitForObservedWindowLayout(nextLayout);
 		}
-		await revealInitialWindow();
+		await revealInitialWindow().catch((error) => {
+			recordWindowLayoutDiagnostic(
+				"window-initial-reveal-failed",
+				"failed to reveal initial pet window",
+				error,
+				{
+					width: nextLayout.width,
+					height: nextLayout.height,
+					initialReveal: shouldRevealInitialWindow,
+				},
+			);
+			throw error;
+		});
 	}
 
 	return {

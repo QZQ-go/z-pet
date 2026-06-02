@@ -128,7 +128,7 @@ npm run build
 
 ## Wave 3：高风险 renderer producer 接入
 
-状态：planned。
+状态：partially done（2026-06-02；窗口类 producer 小闭环已完成，asset / preference / suite producer 仍 planned）。
 
 目标：
 
@@ -136,14 +136,21 @@ npm run build
 - 优先覆盖窗口创建 fallback、窗口 resize / position sync、asset index stale entry、偏好 reload / migration、套组导入导出失败。
 - producer 必须只写摘要，不改变原业务容错行为。
 
+已落地：
+
+- 新增 `src/diagnostics/local-diagnostic-producer.ts`，为 renderer 非全局异常 producer 提供 best-effort 写入 renderer store + native append 的统一入口。
+- `src/shell/pet-chat-window.ts` 与 `src/shell/pet-console-window.ts` 在 Tauri 辅助窗口创建失败、fallback 到 browser window 前写入低敏摘要，payload 仅包含窗口 label、view 与可枚举 section。
+- `src/pet-app/window-layout-sync.ts` 在保存位置读取、窗口尺寸观察、窗口 layout sync 与初始 reveal 失败时写入低敏摘要，保留原有容错 / 抛错语义。
+- 目标验证：`npx vitest run src/shell/pet-chat-window.test.ts src/shell/pet-console-window.test.ts src/pet-app/window-layout-sync.test.ts src/diagnostics/local-diagnostics.test.ts`。
+
 建议入口：
 
-- `src/shell/pet-chat-window.ts`
-- `src/shell/pet-console-window.ts`
-- `src/pet-app/window-listeners.ts`
-- `src/pet-app/window-layout-sync.ts`
-- `src/bootstrap/default-pet-context.ts`
-- `src/console/suite-package-actions.ts`
+- [x] `src/shell/pet-chat-window.ts`
+- [x] `src/shell/pet-console-window.ts`
+- [ ] `src/pet-app/window-listeners.ts`
+- [x] `src/pet-app/window-layout-sync.ts`
+- [ ] `src/bootstrap/default-pet-context.ts`
+- [ ] `src/console/suite-package-actions.ts`
 
 ## Wave 4：持久化与导出治理
 

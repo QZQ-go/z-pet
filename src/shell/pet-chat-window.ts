@@ -1,5 +1,6 @@
 import { LogicalPosition } from '@tauri-apps/api/dpi';
 import { WebviewWindow } from '@tauri-apps/api/webviewWindow';
+import { recordRendererDiagnostic } from "../diagnostics/local-diagnostic-producer";
 
 export const PET_CHAT_WINDOW_LABEL = 'pet-chat';
 
@@ -92,8 +93,31 @@ export async function openPetChatWindow(): Promise<void> {
     });
 
     chatWindow.once('tauri://created', () => {});
-    chatWindow.once('tauri://error', () => {});
-  } catch {
+    chatWindow.once('tauri://error', (error) => {
+      recordRendererDiagnostic({
+        surface: 'main',
+        category: 'window-create-error',
+        severity: 'warn',
+        message: 'chat window creation failed',
+        error,
+        payload: {
+          label: PET_CHAT_WINDOW_LABEL,
+          view: 'chat',
+        },
+      });
+    });
+  } catch (error) {
+    recordRendererDiagnostic({
+      surface: 'main',
+      category: 'window-open-fallback',
+      severity: 'warn',
+      message: 'falling back to browser chat window',
+      error,
+      payload: {
+        label: PET_CHAT_WINDOW_LABEL,
+        view: 'chat',
+      },
+    });
     window.open(buildPetChatUrl(), '_blank', 'noopener,noreferrer');
   }
 }
