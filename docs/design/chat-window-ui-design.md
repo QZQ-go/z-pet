@@ -94,9 +94,10 @@ Composer 是发送消息和查看当前聊天链路的底部表面，不承担 p
 
 - 多行 textarea。
 - `Enter` 发送，`Shift+Enter` 换行，并兼容输入法 composing 状态。
-- 空输入或回复进行中禁用发送。
+- 空输入且无附件，或回复进行中时禁用发送。
 - 发送按钮是圆形图标按钮，文字标签只保留给可访问性。
-- 附件按钮当前为 disabled 占位，不应在 UI 文案里承诺未实现能力。
+- `+` 附件按钮是图片附件入口；当前支持 PNG / JPEG / WebP，多选后在 composer 内显示缩略图、文件名、大小和移除按钮。
+- 当前模型不支持 vision、图片类型 / 数量 / 大小不符合限制或附件保存失败时，应在 composer 附近显示可恢复提示，并保留用户输入草稿。
 - provider / model route chip 位于 composer toolbar 右侧；只有存在可切换项且没有回复进行中时才可打开菜单。
 
 Provider / model chip 是轻量切换入口，不等同于完整设置中心。涉及 API 根路径、API key、连接诊断、模型管理和请求格式 override 的表单，应继续放在 AI 设置相关界面。
@@ -152,6 +153,8 @@ Tauri 独立聊天窗口当前最小尺寸由 `src/shell/pet-chat-window.ts` 控
 - 定义聊天历史持久化 schema 或直接访问 SQL；该边界由 `ConversationStore`、聊天数据库架构和 native repository command 负责。UI 只消费 summary / preview / active session 等 typed store 结果。
 
 聊天窗口可以展示当前能力和可恢复错误，但必须保持脱敏、用户可理解，并服务于“当前桌宠正在陪我聊天”的体验。
+
+图片附件 UI 只表达聊天上下文，不应被设计成素材导入、图库管理或套组 authoring 入口。附件缩略图不得遮挡 textarea、发送按钮或 provider / model chip；历史消息中的图片附件应作为消息内容的一部分渲染，而不是进入全局素材库。
 
 ## 维护约定
 

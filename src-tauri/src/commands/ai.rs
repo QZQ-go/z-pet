@@ -27,6 +27,8 @@ const OPENCODE_GO_BASE_URL: &str = "https://opencode.ai/zen/go/v1";
 const ANTHROPIC_MESSAGES_BASE_URL: &str = "https://api.anthropic.com/v1";
 const ANTHROPIC_VERSION: &str = "2023-06-01";
 const GEMINI_GENERATE_CONTENT_BASE_URL: &str = "https://generativelanguage.googleapis.com/v1beta";
+const AI_CHAT_IMAGE_ATTACHMENT_MAX_COUNT: usize = 4;
+const AI_CHAT_IMAGE_ATTACHMENT_MAX_BYTES: u64 = 5 * 1024 * 1024;
 const PET_ACTION_TOOL_ACTION_TOKENS: &[&str] = &[
     "feedback-head-pat",
     "feedback-shy",
@@ -44,17 +46,41 @@ const PET_ACTION_TOOL_ACTION_TOKENS: &[&str] = &[
     "expression-confused",
 ];
 
-#[derive(Clone, Deserialize, Serialize)]
+#[derive(Clone, Default, Deserialize, Serialize)]
 pub(crate) struct AiTextOnlyChatMessage {
     role: String,
+    #[serde(default)]
     content: String,
+    #[serde(default)]
+    parts: Vec<AiChatMessagePart>,
+}
+
+#[derive(Clone, Deserialize, Serialize)]
+#[serde(tag = "type", rename_all = "kebab-case")]
+pub(crate) enum AiChatMessagePart {
+    Text {
+        text: String,
+    },
+    Image {
+        #[serde(rename = "attachmentId")]
+        attachment_id: String,
+        #[serde(rename = "mediaType")]
+        media_type: String,
+        name: String,
+        #[serde(rename = "sizeBytes")]
+        size_bytes: u64,
+        width: Option<u32>,
+        height: Option<u32>,
+        #[serde(rename = "dataUrl")]
+        data_url: Option<String>,
+    },
 }
 
 #[derive(Serialize)]
 struct OpenAiResponsesRequest {
     model: String,
     instructions: String,
-    input: Vec<AiTextOnlyChatMessage>,
+    input: Vec<OpenAiMessage>,
     reasoning: OpenAiResponsesReasoning,
     #[serde(skip_serializing_if = "Option::is_none")]
     tools: Option<Vec<OpenAiResponsesTool>>,
@@ -83,7 +109,7 @@ struct OpenAiConnectionTestResponsesRequest {
 #[derive(Serialize)]
 struct OpenAiChatCompletionsRequest {
     model: String,
-    messages: Vec<AiTextOnlyChatMessage>,
+    messages: Vec<OpenAiMessage>,
     stream: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     tools: Option<Vec<OpenAiChatCompletionsTool>>,
@@ -113,7 +139,32 @@ struct AnthropicMessagesRequest {
 #[derive(Clone, Serialize)]
 struct AnthropicMessage {
     role: String,
-    content: String,
+    content: Vec<AnthropicContentPart>,
+}
+
+#[derive(Clone, Serialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+enum AnthropicContentPart {
+    Text {
+        text: String,
+    },
+    Image {
+        source: AnthropicImageSource,
+    },
+}
+
+#[derive(Clone, Serialize)]
+struct AnthropicImageSource {
+    #[serde(rename = "type")]
+    source_type: String,
+    media_type: String,
+    data: String,
+}
+
+#[derive(Clone, Serialize)]
+struct OpenAiMessage {
+    role: String,
+    content: Value,
 }
 
 #[derive(Serialize)]
@@ -147,6 +198,15 @@ struct GeminiPart {
     text: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     function_call: Option<GeminiFunctionCall>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    inline_data: Option<GeminiInlineData>,
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct GeminiInlineData {
+    mime_type: String,
+    data: String,
 }
 
 #[derive(Clone, Deserialize, Serialize)]
@@ -894,18 +954,21 @@ fn wecode_model_candidates(model_id: &str) -> Vec<String> {
 
 fn create_openai_responses_instructions_and_input(
     messages: Vec<AiTextOnlyChatMessage>,
-) -> (String, Vec<AiTextOnlyChatMessage>) {
+) -> Result<(String, Vec<OpenAiMessage>), String> {
     let mut system_messages = Vec::new();
     let mut input_messages = Vec::new();
 
     for message in messages {
         if message.role == "system" {
-            let content = message.content.trim();
+            let content = ai_chat_message_text_content(&message);
             if !content.is_empty() {
-                system_messages.push(content.to_string());
+                system_messages.push(content);
             }
         } else {
-            input_messages.push(message);
+            let openai_message = create_openai_responses_message(message)?;
+            if !is_empty_openai_message(&openai_message) {
+                input_messages.push(openai_message);
+            }
         }
     }
 
@@ -915,7 +978,250 @@ fn create_openai_responses_instructions_and_input(
         system_messages.join("\n\n")
     };
 
-    (instructions, input_messages)
+    Ok((instructions, input_messages))
+}
+
+fn ai_chat_message_text_content(message: &AiTextOnlyChatMessage) -> String {
+    if !message.content.trim().is_empty() {
+        return message.content.trim().to_string();
+    }
+
+    message
+        .parts
+        .iter()
+        .filter_map(|part| match part {
+            AiChatMessagePart::Text { text } => {
+                let text = text.trim();
+                if text.is_empty() {
+                    None
+                } else {
+                    Some(text.to_string())
+                }
+            }
+            AiChatMessagePart::Image { .. } => None,
+        })
+        .collect::<Vec<_>>()
+        .join("")
+}
+
+fn ai_chat_message_parts(message: &AiTextOnlyChatMessage) -> Vec<AiChatMessagePart> {
+    if !message.parts.is_empty() {
+        return message.parts.clone();
+    }
+
+    let content = message.content.trim();
+    if content.is_empty() {
+        Vec::new()
+    } else {
+        vec![AiChatMessagePart::Text {
+            text: content.to_string(),
+        }]
+    }
+}
+
+fn decode_ai_image_data_url(media_type: &str, data_url: Option<&String>) -> Result<String, String> {
+    if !matches!(media_type, "image/png" | "image/jpeg" | "image/webp") {
+        return Err("unsupported-capability".to_string());
+    }
+
+    let Some(data_url) = data_url else {
+        return Err("unsupported-capability".to_string());
+    };
+    let prefix = format!("data:{};base64,", media_type);
+    let Some(base64_data) = data_url.strip_prefix(&prefix) else {
+        return Err("unsupported-capability".to_string());
+    };
+
+    if base64_data.is_empty()
+        || base64_data.len() > 8 * 1024 * 1024
+        || base64_data.chars().any(|character| {
+            !(character.is_ascii_alphanumeric()
+                || character == '+'
+                || character == '/'
+                || character == '='
+                || character == '\n'
+                || character == '\r')
+        })
+    {
+        return Err("unsupported-capability".to_string());
+    }
+
+    Ok(base64_data
+        .chars()
+        .filter(|character| *character != '\n' && *character != '\r')
+        .collect())
+}
+
+fn validate_ai_image_part_metadata(
+    attachment_id: &str,
+    name: &str,
+    size_bytes: u64,
+) -> Result<(), String> {
+    if attachment_id.trim().is_empty()
+        || name.trim().is_empty()
+        || size_bytes == 0
+        || size_bytes > AI_CHAT_IMAGE_ATTACHMENT_MAX_BYTES
+    {
+        return Err("unsupported-capability".to_string());
+    }
+
+    Ok(())
+}
+
+fn validate_ai_chat_image_limits(messages: &[AiTextOnlyChatMessage]) -> Result<(), String> {
+    let mut image_count = 0usize;
+    let mut total_size_bytes = 0u64;
+
+    for message in messages {
+        for part in &message.parts {
+            if let AiChatMessagePart::Image {
+                attachment_id,
+                media_type,
+                name,
+                size_bytes,
+                data_url,
+                ..
+            } = part
+            {
+                image_count += 1;
+                if image_count > AI_CHAT_IMAGE_ATTACHMENT_MAX_COUNT {
+                    return Err("unsupported-capability".to_string());
+                }
+
+                total_size_bytes = total_size_bytes
+                    .checked_add(*size_bytes)
+                    .ok_or_else(|| "unsupported-capability".to_string())?;
+                if total_size_bytes
+                    > AI_CHAT_IMAGE_ATTACHMENT_MAX_BYTES * AI_CHAT_IMAGE_ATTACHMENT_MAX_COUNT as u64
+                {
+                    return Err("unsupported-capability".to_string());
+                }
+
+                validate_ai_image_part_metadata(attachment_id, name, *size_bytes)?;
+                let _ = decode_ai_image_data_url(media_type, data_url.as_ref())?;
+            }
+        }
+    }
+
+    Ok(())
+}
+
+fn is_empty_openai_message(message: &OpenAiMessage) -> bool {
+    match &message.content {
+        Value::String(text) => text.trim().is_empty(),
+        Value::Array(parts) => parts.is_empty(),
+        _ => false,
+    }
+}
+
+fn create_openai_responses_message(message: AiTextOnlyChatMessage) -> Result<OpenAiMessage, String> {
+    let mut parts = Vec::new();
+    for part in ai_chat_message_parts(&message) {
+        match part {
+            AiChatMessagePart::Text { text } => {
+                let text = text.trim();
+                if !text.is_empty() {
+                    parts.push(serde_json::json!({
+                        "type": "input_text",
+                        "text": text,
+                    }));
+                }
+            }
+            AiChatMessagePart::Image {
+                attachment_id,
+                media_type,
+                name,
+                size_bytes,
+                data_url,
+                ..
+            } => {
+                validate_ai_image_part_metadata(&attachment_id, &name, size_bytes)?;
+                let data_url = data_url.ok_or_else(|| "unsupported-capability".to_string())?;
+                let _ = decode_ai_image_data_url(&media_type, Some(&data_url))?;
+                parts.push(serde_json::json!({
+                    "type": "input_image",
+                    "image_url": data_url,
+                }));
+            }
+        }
+    }
+
+    Ok(OpenAiMessage {
+        role: message.role,
+        content: Value::Array(parts),
+    })
+}
+
+fn create_openai_chat_completions_messages(
+    messages: Vec<AiTextOnlyChatMessage>,
+) -> Result<Vec<OpenAiMessage>, String> {
+    messages
+        .into_iter()
+        .filter(|message| matches!(message.role.as_str(), "system" | "user" | "assistant"))
+        .map(create_openai_chat_completions_message)
+        .filter_map(|result| match result {
+            Ok(message) if !is_empty_openai_message(&message) => Some(Ok(message)),
+            Ok(_) => None,
+            Err(error) => Some(Err(error)),
+        })
+        .collect()
+}
+
+fn create_openai_chat_completions_message(
+    message: AiTextOnlyChatMessage,
+) -> Result<OpenAiMessage, String> {
+    let parts = ai_chat_message_parts(&message);
+    let has_image = parts.iter().any(|part| matches!(part, AiChatMessagePart::Image { .. }));
+
+    if !has_image {
+        let content = ai_chat_message_text_content(&message);
+        return Ok(OpenAiMessage {
+            role: message.role,
+            content: Value::String(content),
+        });
+    }
+
+    if message.role == "system" {
+        return Err("unsupported-capability".to_string());
+    }
+
+    let mut content_parts = Vec::new();
+    for part in parts {
+        match part {
+            AiChatMessagePart::Text { text } => {
+                let text = text.trim();
+                if !text.is_empty() {
+                    content_parts.push(serde_json::json!({
+                        "type": "text",
+                        "text": text,
+                    }));
+                }
+            }
+            AiChatMessagePart::Image {
+                attachment_id,
+                media_type,
+                name,
+                size_bytes,
+                data_url,
+                ..
+            } => {
+                validate_ai_image_part_metadata(&attachment_id, &name, size_bytes)?;
+                let data_url = data_url.ok_or_else(|| "unsupported-capability".to_string())?;
+                let _ = decode_ai_image_data_url(&media_type, Some(&data_url))?;
+                content_parts.push(serde_json::json!({
+                    "type": "image_url",
+                    "image_url": {
+                        "url": data_url,
+                    },
+                }));
+            }
+        }
+    }
+
+    Ok(OpenAiMessage {
+        role: message.role,
+        content: Value::Array(content_parts),
+    })
 }
 
 #[tauri::command]
@@ -936,6 +1242,7 @@ pub(crate) async fn ai_complete_text_chat(
     if model_id.trim().is_empty() || messages.is_empty() {
         return Err("unsupported-capability".to_string());
     }
+    validate_ai_chat_image_limits(&messages)?;
 
     let enable_pet_action_tools = enable_pet_action_tools.unwrap_or(false);
 
@@ -1396,7 +1703,9 @@ async fn test_anthropic_messages_connection(
         model: model_id.clone(),
         messages: vec![AnthropicMessage {
             role: "user".to_string(),
-            content: "z-pet connection test".to_string(),
+            content: vec![AnthropicContentPart::Text {
+                text: "z-pet connection test".to_string(),
+            }],
         }],
         max_tokens: 16,
         stream: false,
@@ -1490,6 +1799,7 @@ async fn test_gemini_generate_content_connection(
             parts: vec![GeminiPart {
                 text: Some("z-pet connection test".to_string()),
                 function_call: None,
+                inline_data: None,
             }],
         }],
         system_instruction: None,
@@ -1584,9 +1894,9 @@ async fn test_openai_chat_completions_connection_at_base_url(
 
     let request_body = OpenAiChatCompletionsRequest {
         model: model_id.clone(),
-        messages: vec![AiTextOnlyChatMessage {
+        messages: vec![OpenAiMessage {
             role: "user".to_string(),
-            content: "z-pet connection test".to_string(),
+            content: Value::String("z-pet connection test".to_string()),
         }],
         stream: false,
         tools: None,
@@ -1685,6 +1995,7 @@ async fn test_openai_compatible_connection(
             input: vec![AiTextOnlyChatMessage {
                 role: "user".to_string(),
                 content: "z-pet connection test".to_string(),
+                ..Default::default()
             }],
             store: false,
             stream: false,
@@ -1871,17 +2182,22 @@ fn create_anthropic_messages(
     let mut anthropic_messages = Vec::new();
 
     for message in messages {
-        let content = message.content.trim().to_string();
-        if content.is_empty() {
-            continue;
-        }
-
         match message.role.as_str() {
-            "system" => system_messages.push(content),
-            "user" | "assistant" => anthropic_messages.push(AnthropicMessage {
-                role: message.role,
-                content,
-            }),
+            "system" => {
+                let content = ai_chat_message_text_content(&message);
+                if !content.is_empty() {
+                    system_messages.push(content);
+                }
+            }
+            "user" | "assistant" => {
+                let content = create_anthropic_content_parts(&message)?;
+                if !content.is_empty() {
+                    anthropic_messages.push(AnthropicMessage {
+                        role: message.role,
+                        content,
+                    });
+                }
+            }
             _ => {}
         }
     }
@@ -1897,6 +2213,44 @@ fn create_anthropic_messages(
     };
 
     Ok((system, anthropic_messages))
+}
+
+fn create_anthropic_content_parts(
+    message: &AiTextOnlyChatMessage,
+) -> Result<Vec<AnthropicContentPart>, String> {
+    let mut content = Vec::new();
+
+    for part in ai_chat_message_parts(message) {
+        match part {
+            AiChatMessagePart::Text { text } => {
+                let text = text.trim();
+                if !text.is_empty() {
+                    content.push(AnthropicContentPart::Text {
+                        text: text.to_string(),
+                    });
+                }
+            }
+            AiChatMessagePart::Image {
+                attachment_id,
+                media_type,
+                name,
+                size_bytes,
+                data_url,
+                ..
+            } => {
+                validate_ai_image_part_metadata(&attachment_id, &name, size_bytes)?;
+                content.push(AnthropicContentPart::Image {
+                    source: AnthropicImageSource {
+                        source_type: "base64".to_string(),
+                        media_type: media_type.clone(),
+                        data: decode_ai_image_data_url(&media_type, data_url.as_ref())?,
+                    },
+                });
+            }
+        }
+    }
+
+    Ok(content)
 }
 
 fn anthropic_messages_url(base_url: &str) -> String {
@@ -2025,30 +2379,35 @@ fn create_gemini_generate_content_messages(
     let mut contents = Vec::new();
 
     for message in messages {
-        let content = message.content.trim().to_string();
-        if content.is_empty() {
-            continue;
-        }
-
         match message.role.as_str() {
-            "system" => system_parts.push(GeminiPart {
-                text: Some(content),
-                function_call: None,
-            }),
-            "user" => contents.push(GeminiContent {
-                role: "user".to_string(),
-                parts: vec![GeminiPart {
-                    text: Some(content),
-                    function_call: None,
-                }],
-            }),
-            "assistant" => contents.push(GeminiContent {
-                role: "model".to_string(),
-                parts: vec![GeminiPart {
-                    text: Some(content),
-                    function_call: None,
-                }],
-            }),
+            "system" => {
+                let content = ai_chat_message_text_content(&message);
+                if !content.is_empty() {
+                    system_parts.push(GeminiPart {
+                        text: Some(content),
+                        function_call: None,
+                        inline_data: None,
+                    });
+                }
+            }
+            "user" => {
+                let parts = create_gemini_parts(&message)?;
+                if !parts.is_empty() {
+                    contents.push(GeminiContent {
+                        role: "user".to_string(),
+                        parts,
+                    });
+                }
+            }
+            "assistant" => {
+                let parts = create_gemini_parts(&message)?;
+                if !parts.is_empty() {
+                    contents.push(GeminiContent {
+                        role: "model".to_string(),
+                        parts,
+                    });
+                }
+            }
             _ => {}
         }
     }
@@ -2067,6 +2426,45 @@ fn create_gemini_generate_content_messages(
     };
 
     Ok((system_instruction, contents))
+}
+
+fn create_gemini_parts(message: &AiTextOnlyChatMessage) -> Result<Vec<GeminiPart>, String> {
+    let mut parts = Vec::new();
+
+    for part in ai_chat_message_parts(message) {
+        match part {
+            AiChatMessagePart::Text { text } => {
+                let text = text.trim();
+                if !text.is_empty() {
+                    parts.push(GeminiPart {
+                        text: Some(text.to_string()),
+                        function_call: None,
+                        inline_data: None,
+                    });
+                }
+            }
+            AiChatMessagePart::Image {
+                attachment_id,
+                media_type,
+                name,
+                size_bytes,
+                data_url,
+                ..
+            } => {
+                validate_ai_image_part_metadata(&attachment_id, &name, size_bytes)?;
+                parts.push(GeminiPart {
+                    text: None,
+                    function_call: None,
+                    inline_data: Some(GeminiInlineData {
+                        mime_type: media_type.clone(),
+                        data: decode_ai_image_data_url(&media_type, data_url.as_ref())?,
+                    }),
+                });
+            }
+        }
+    }
+
+    Ok(parts)
 }
 
 fn gemini_stream_generate_content_url(base_url: &str, model_id: &str) -> String {
@@ -2120,6 +2518,7 @@ async fn complete_openai_chat_completions_text_chat_at_base_url(
     include_tools_by_default: bool,
 ) -> Result<OpenAiCompatibleChatResult, String> {
     let normalized_base_url = strip_known_ai_endpoint_suffixes(&base_url);
+    let openai_messages = create_openai_chat_completions_messages(messages)?;
     let client = reqwest::Client::builder()
         .user_agent(AI_HTTP_USER_AGENT)
         .build()
@@ -2129,7 +2528,7 @@ async fn complete_openai_chat_completions_text_chat_at_base_url(
     loop {
         let request_body = OpenAiChatCompletionsRequest {
             model: model_id.clone(),
-            messages: messages.clone(),
+            messages: openai_messages.clone(),
             stream: false,
             tools: if include_tools {
                 Some(vec![create_suggest_pet_action_chat_completions_tool()])
@@ -2297,7 +2696,7 @@ async fn complete_openai_compatible_text_chat(
         .map_err(|_| "provider-unavailable".to_string())?;
     let candidates = wecode_model_candidates(&model_id);
     let mut last_status_error = "model-unavailable".to_string();
-    let (instructions, input_messages) = create_openai_responses_instructions_and_input(messages);
+    let (instructions, input_messages) = create_openai_responses_instructions_and_input(messages)?;
 
     for candidate_model_id in candidates.iter() {
         let mut include_tools = enable_pet_action_tools;
@@ -2848,6 +3247,7 @@ mod tests {
         ("expression-smug", "neutral"),
         ("expression-confused", "confused"),
     ];
+    const TEST_IMAGE_DATA_URL: &str = "data:image/png;base64,c2tldGNo";
 
     fn create_test_root() -> PathBuf {
         let counter = TEST_ROOT_COUNTER.fetch_add(1, Ordering::Relaxed);
@@ -2863,6 +3263,39 @@ mod tests {
         let root = std::env::temp_dir().join(unique_name);
         fs::create_dir_all(&root).expect("test root should be created");
         root
+    }
+
+    fn test_image_chat_message() -> AiTextOnlyChatMessage {
+        AiTextOnlyChatMessage {
+            role: "user".to_string(),
+            content: "看看这张图".to_string(),
+            parts: vec![
+                AiChatMessagePart::Text {
+                    text: "看看这张图".to_string(),
+                },
+                AiChatMessagePart::Image {
+                    attachment_id: "attachment-1".to_string(),
+                    media_type: "image/png".to_string(),
+                    name: "sketch.png".to_string(),
+                    size_bytes: 6,
+                    width: Some(640),
+                    height: Some(480),
+                    data_url: Some(TEST_IMAGE_DATA_URL.to_string()),
+                },
+            ],
+        }
+    }
+
+    fn test_image_part(index: usize) -> AiChatMessagePart {
+        AiChatMessagePart::Image {
+            attachment_id: format!("attachment-{}", index),
+            media_type: "image/png".to_string(),
+            name: format!("sketch-{}.png", index),
+            size_bytes: 6,
+            width: Some(640),
+            height: Some(480),
+            data_url: Some(TEST_IMAGE_DATA_URL.to_string()),
+        }
     }
 
     #[test]
@@ -3519,10 +3952,12 @@ mod tests {
                 AiTextOnlyChatMessage {
                     role: "system".to_string(),
                     content: "你是桌宠小助手".to_string(),
+                    ..Default::default()
                 },
                 AiTextOnlyChatMessage {
                     role: "user".to_string(),
                     content: "hello".to_string(),
+                    ..Default::default()
                 },
             ],
             false,
@@ -3545,7 +3980,13 @@ mod tests {
         assert_eq!(second_request.body["model"], "openai/gpt-5.5");
         assert_eq!(second_request.body["instructions"], "你是桌宠小助手");
         assert_eq!(second_request.body["input"][0]["role"], "user");
-        assert_eq!(second_request.body["input"][0]["content"], "hello");
+        assert_eq!(
+            second_request.body["input"][0]["content"][0],
+            serde_json::json!({
+                "type": "input_text",
+                "text": "hello",
+            })
+        );
         assert_eq!(
             second_request.body["input"]
                 .as_array()
@@ -3587,6 +4028,7 @@ mod tests {
             vec![AiTextOnlyChatMessage {
                 role: "user".to_string(),
                 content: "播放动作".to_string(),
+                ..Default::default()
             }],
             true,
         ))
@@ -3661,6 +4103,7 @@ mod tests {
             vec![AiTextOnlyChatMessage {
                 role: "user".to_string(),
                 content: "播放一个表情动作".to_string(),
+                ..Default::default()
             }],
             true,
         ))
@@ -3709,6 +4152,7 @@ mod tests {
             vec![AiTextOnlyChatMessage {
                 role: "user".to_string(),
                 content: "hello".to_string(),
+                ..Default::default()
             }],
             true,
         ))
@@ -3759,6 +4203,7 @@ mod tests {
             vec![AiTextOnlyChatMessage {
                 role: "user".to_string(),
                 content: "hello".to_string(),
+                ..Default::default()
             }],
             true,
         ))
@@ -3802,6 +4247,7 @@ mod tests {
             vec![AiTextOnlyChatMessage {
                 role: "user".to_string(),
                 content: "hello".to_string(),
+                ..Default::default()
             }],
             false,
         ));
@@ -3815,6 +4261,79 @@ mod tests {
         assert_eq!(request.body["instructions"], "You are a z-pet assistant.");
         assert_eq!(request.body["stream"], true);
         server.join().expect("test server should finish");
+    }
+
+    #[test]
+    fn openai_responses_chat_sends_image_parts_without_messages_payload() {
+        let listener = TcpListener::bind("127.0.0.1:0").expect("test server should bind");
+        let base_url = format!(
+            "http://{}/v1",
+            listener
+                .local_addr()
+                .expect("test server address should resolve")
+        );
+        let (request_sender, request_receiver) = mpsc::channel();
+        let server = thread::spawn(move || {
+            respond_to_chat_request(&listener, 200, "{\"output_text\":\"看到了\"}", &request_sender);
+        });
+
+        let result = tauri::async_runtime::block_on(complete_openai_compatible_text_chat(
+            "test-key".to_string(),
+            "vision-model".to_string(),
+            Some(base_url),
+            vec![test_image_chat_message()],
+            false,
+        ))
+        .expect("OpenAI Responses image request should succeed");
+
+        assert_eq!(result.text, "看到了");
+        let request = request_receiver.recv().expect("request should be captured");
+        assert_eq!(
+            request.body["input"][0]["content"][0],
+            serde_json::json!({
+                "type": "input_text",
+                "text": "看看这张图",
+            })
+        );
+        assert_eq!(
+            request.body["input"][0]["content"][1],
+            serde_json::json!({
+                "type": "input_image",
+                "image_url": TEST_IMAGE_DATA_URL,
+            })
+        );
+        assert!(request.body.get("messages").is_none());
+        server.join().expect("test server should finish");
+    }
+
+    #[test]
+    fn native_chat_rejects_too_many_image_parts_before_provider_request() {
+        let message = AiTextOnlyChatMessage {
+            role: "user".to_string(),
+            content: "看看这些图".to_string(),
+            parts: vec![
+                AiChatMessagePart::Text {
+                    text: "看看这些图".to_string(),
+                },
+                test_image_part(1),
+                test_image_part(2),
+                test_image_part(3),
+                test_image_part(4),
+                test_image_part(5),
+            ],
+        };
+
+        let result = tauri::async_runtime::block_on(ai_complete_text_chat(
+            "openai-compatible".to_string(),
+            "vision-model".to_string(),
+            None,
+            None,
+            None,
+            Some(false),
+            vec![message],
+        ));
+
+        assert_eq!(result.err(), Some("unsupported-capability".to_string()));
     }
 
     #[test]
@@ -3844,10 +4363,12 @@ mod tests {
                 AiTextOnlyChatMessage {
                     role: "system".to_string(),
                     content: "你是桌宠小助手".to_string(),
+                    ..Default::default()
                 },
                 AiTextOnlyChatMessage {
                     role: "user".to_string(),
                     content: "hello".to_string(),
+                    ..Default::default()
                 },
             ],
             false,
@@ -3862,10 +4383,67 @@ mod tests {
         assert_eq!(request.body["model"], "claude-sonnet-4-5");
         assert_eq!(request.body["system"], "你是桌宠小助手");
         assert_eq!(request.body["messages"][0]["role"], "user");
-        assert_eq!(request.body["messages"][0]["content"], "hello");
+        assert_eq!(
+            request.body["messages"][0]["content"][0],
+            serde_json::json!({
+                "type": "text",
+                "text": "hello",
+            })
+        );
         assert_eq!(request.body["stream"], true);
         assert!(request.body.get("tools").is_none());
         assert!(request.body.get("input").is_none());
+        server.join().expect("test server should finish");
+    }
+
+    #[test]
+    fn anthropic_messages_chat_sends_image_content_blocks() {
+        let listener = TcpListener::bind("127.0.0.1:0").expect("test server should bind");
+        let base_url = format!(
+            "http://{}/v1",
+            listener
+                .local_addr()
+                .expect("test server address should resolve")
+        );
+        let (request_sender, request_receiver) = mpsc::channel();
+        let server = thread::spawn(move || {
+            respond_to_chat_request(
+                &listener,
+                200,
+                r#"{"content":[{"type":"text","text":"看到了"}]}"#,
+                &request_sender,
+            );
+        });
+
+        let result = tauri::async_runtime::block_on(complete_anthropic_messages_text_chat(
+            "test-key".to_string(),
+            "claude-sonnet-4-5".to_string(),
+            Some(base_url),
+            vec![test_image_chat_message()],
+            false,
+        ))
+        .expect("Anthropic image request should succeed");
+
+        assert_eq!(result.text, "看到了");
+        let request = request_receiver.recv().expect("request should be captured");
+        assert_eq!(
+            request.body["messages"][0]["content"][0],
+            serde_json::json!({
+                "type": "text",
+                "text": "看看这张图",
+            })
+        );
+        assert_eq!(
+            request.body["messages"][0]["content"][1],
+            serde_json::json!({
+                "type": "image",
+                "source": {
+                    "type": "base64",
+                    "media_type": "image/png",
+                    "data": "c2tldGNo",
+                },
+            })
+        );
         server.join().expect("test server should finish");
     }
 
@@ -3911,6 +4489,7 @@ mod tests {
                 vec![AiTextOnlyChatMessage {
                     role: "user".to_string(),
                     content: "hello".to_string(),
+                    ..Default::default()
                 }],
                 false,
             ));
@@ -3929,6 +4508,57 @@ mod tests {
         assert!(request.body.get("input").is_none());
         assert!(request.body.get("tools").is_none());
         assert!(request.body.get("max_tokens").is_none());
+        server.join().expect("test server should finish");
+    }
+
+    #[test]
+    fn openai_chat_completions_chat_sends_image_url_parts() {
+        let listener = TcpListener::bind("127.0.0.1:0").expect("test server should bind");
+        let base_url = format!(
+            "http://{}/v1",
+            listener
+                .local_addr()
+                .expect("test server address should resolve")
+        );
+        let (request_sender, request_receiver) = mpsc::channel();
+        let server = thread::spawn(move || {
+            respond_to_chat_request(
+                &listener,
+                200,
+                r#"{"choices":[{"message":{"role":"assistant","content":"看到了"}}]}"#,
+                &request_sender,
+            );
+        });
+
+        let result =
+            tauri::async_runtime::block_on(complete_openai_chat_completions_text_chat_at_base_url(
+                "test-key".to_string(),
+                "vision-model".to_string(),
+                base_url,
+                vec![test_image_chat_message()],
+                false,
+            ))
+            .expect("OpenAI chat completions image request should succeed");
+
+        assert_eq!(result.text, "看到了");
+        let request = request_receiver.recv().expect("request should be captured");
+        assert_eq!(
+            request.body["messages"][0]["content"][0],
+            serde_json::json!({
+                "type": "text",
+                "text": "看看这张图",
+            })
+        );
+        assert_eq!(
+            request.body["messages"][0]["content"][1],
+            serde_json::json!({
+                "type": "image_url",
+                "image_url": {
+                    "url": TEST_IMAGE_DATA_URL,
+                },
+            })
+        );
+        assert!(request.body.get("input").is_none());
         server.join().expect("test server should finish");
     }
 
@@ -3959,6 +4589,7 @@ mod tests {
                 vec![AiTextOnlyChatMessage {
                     role: "user".to_string(),
                     content: "播放动作".to_string(),
+                    ..Default::default()
                 }],
                 true,
             ))
@@ -4027,6 +4658,7 @@ mod tests {
                 vec![AiTextOnlyChatMessage {
                     role: "user".to_string(),
                     content: "hello".to_string(),
+                    ..Default::default()
                 }],
                 true,
             ))
@@ -4326,8 +4958,11 @@ mod tests {
         assert_eq!(request.body["model"], "claude-sonnet-4-5");
         assert_eq!(request.body["messages"][0]["role"], "user");
         assert_eq!(
-            request.body["messages"][0]["content"],
-            "z-pet connection test"
+            request.body["messages"][0]["content"][0],
+            serde_json::json!({
+                "type": "text",
+                "text": "z-pet connection test",
+            })
         );
         assert_eq!(request.body["stream"], false);
         assert_eq!(request.body["max_tokens"], 16);
@@ -4363,10 +4998,12 @@ mod tests {
                 AiTextOnlyChatMessage {
                     role: "system".to_string(),
                     content: "你是桌宠小助手".to_string(),
+                    ..Default::default()
                 },
                 AiTextOnlyChatMessage {
                     role: "user".to_string(),
                     content: "hello".to_string(),
+                    ..Default::default()
                 },
             ],
             false,
@@ -4389,6 +5026,54 @@ mod tests {
         assert_eq!(request.body["generationConfig"]["maxOutputTokens"], 1024);
         assert!(request.body.get("tools").is_none());
         assert!(request.body.get("messages").is_none());
+        server.join().expect("test server should finish");
+    }
+
+    #[test]
+    fn gemini_generate_content_chat_sends_inline_image_data() {
+        let listener = TcpListener::bind("127.0.0.1:0").expect("test server should bind");
+        let base_url = format!(
+            "http://{}/v1beta",
+            listener
+                .local_addr()
+                .expect("test server address should resolve")
+        );
+        let (request_sender, request_receiver) = mpsc::channel();
+        let server = thread::spawn(move || {
+            respond_to_chat_request(
+                &listener,
+                200,
+                r#"{"candidates":[{"content":{"role":"model","parts":[{"text":"看到了"}]}}]}"#,
+                &request_sender,
+            );
+        });
+
+        let result = tauri::async_runtime::block_on(complete_gemini_generate_content_text_chat(
+            "test-key".to_string(),
+            "gemini-2.5-flash".to_string(),
+            Some(base_url),
+            vec![test_image_chat_message()],
+            false,
+        ))
+        .expect("Gemini image request should succeed");
+
+        assert_eq!(result.text, "看到了");
+        let request = request_receiver.recv().expect("request should be captured");
+        assert_eq!(
+            request.body["contents"][0]["parts"][0],
+            serde_json::json!({
+                "text": "看看这张图",
+            })
+        );
+        assert_eq!(
+            request.body["contents"][0]["parts"][1],
+            serde_json::json!({
+                "inlineData": {
+                    "mimeType": "image/png",
+                    "data": "c2tldGNo",
+                },
+            })
+        );
         server.join().expect("test server should finish");
     }
 
@@ -4439,6 +5124,7 @@ mod tests {
             vec![AiTextOnlyChatMessage {
                 role: "user".to_string(),
                 content: "hello".to_string(),
+                ..Default::default()
             }],
             true,
         ))

@@ -1,5 +1,5 @@
 import { type AiCredentialRef, type AiCredentialStore, createPersistentAiCredentialStore } from '../ai/ai-credential-store';
-import type { AiChatMessage, AiChatStreamMessage, AiTextStreamRunner } from '../ai/ai-gateway';
+import type { AiChatMessage, AiTextStreamRunner } from '../ai/ai-gateway';
 import { type AiGatewayService, createAiGatewayService } from '../ai/ai-gateway-service';
 import type { AiApiFormat } from '../ai/ai-model-routing';
 import type { AiTextStreamProviderId } from '../ai/ai-provider-registry';

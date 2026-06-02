@@ -2,7 +2,7 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-05-27
+> 最后更新：2026-06-02
 > 更新触发：新增或移除 LLM provider、切换 AI SDK / provider SDK、模型元数据结构变化、聊天流式协议、emoji 情绪路由或工具调用能力变化
 
 ## 职责
@@ -24,7 +24,7 @@
 5. Provider-specific 差异只允许存在于 gateway 内部的 adapter / transform 层。
 6. Provider / model 路由必须显式解析出 `apiFormat`，当前稳定格式为 `openai-responses`、`openai-chat-completions`、`anthropic-messages`、`gemini-generate-content` 和 `ai-sdk-adapter-fallback`；请求构造、stream 解析、tool schema 与连接诊断应优先基于 `apiFormat` 判断，而不是继续把协议差异隐含在 provider id、model id 或 API 根路径特例中。
 
-第一阶段默认仍以 text streaming chat 为基础能力。OpenAI-compatible Responses API、OpenAI-compatible chat-completions、Anthropic Messages API 与 Gemini GenerateContent 路径保留低风险 `suggest_pet_action` tool calling 切片和 parser，但 MVP 前产品运行时默认不向 provider 发送该 tool schema，也默认不消费 provider 返回的 pet action tool-call suggestion。MVP 前普通聊天的基础表情反馈优先通过 assistant emoji 情绪路由推进，因此“不支持 tool-call”或“结构化动作建议暂未启用”不等于“完全没有桌宠表情反馈”；但系统仍不能通过扫描 assistant 普通文本关键词生成情绪或动作建议。tool call、reasoning、vision、audio、PDF 等更完整模型能力可以进入 metadata，但不能让下游依赖 provider 私有工具协议；未来显式启用的 tool call 也只能在 AI Gateway 内部转换为 provider-neutral 的应用级事件或 `PetActionIntent`。
+第一阶段默认仍以 text streaming chat 为基础能力，并已落地图片输入 MVP。OpenAI-compatible Responses API、OpenAI-compatible chat-completions、Anthropic Messages API 与 Gemini GenerateContent 路径保留低风险 `suggest_pet_action` tool calling 切片和 parser，但 MVP 前产品运行时默认不向 provider 发送该 tool schema，也默认不消费 provider 返回的 pet action tool-call suggestion。MVP 前普通聊天的基础表情反馈优先通过 assistant emoji 情绪路由推进，因此“不支持 tool-call”或“结构化动作建议暂未启用”不等于“完全没有桌宠表情反馈”；但系统仍不能通过扫描 assistant 普通文本关键词生成情绪或动作建议。tool call、reasoning、vision、audio、PDF 等更完整模型能力可以进入 metadata，但不能让下游依赖 provider 私有工具协议；图片输入只能通过 Gateway 的 provider-neutral image part 进入 native adapter，未来显式启用的 tool call 也只能在 AI Gateway 内部转换为 provider-neutral 的应用级事件或 `PetActionIntent`。
 
 长期上可以参考 OpenCode 的分层方式：Models.dev 或同类模型元数据提供 provider / model 信息，AI SDK provider 包负责主流请求和流式协议，应用自己维护本地 provider / model 连接设置、凭据和兼容转换。
 
@@ -99,7 +99,7 @@ OpenAI-compatible endpoint 应作为通用 provider 分类进入 registry；WeCo
 - 是否支持 tool call
 - 是否支持 reasoning 或 provider-specific thinking 字段
 
-桌宠聊天第一阶段以 text streaming 为基础能力；OpenAI Responses、OpenAI-compatible chat-completions、Anthropic Messages 和 Gemini GenerateContent 的低风险动作建议 tool calling 作为 advanced 能力切片保留，但由 `src/ai/ai-pet-action-tool-call-policy.ts` 控制，MVP 前默认 disabled。Provider-level metadata 只能表达 provider 默认路线的大致能力；用户可见的动作能力和 endpoint path 摘要必须同时区分 `resolveAiModelRoute(...).toolCalls` 能力与当前 product runtime policy，因为同一个 provider 可能同时提供 native tools 路线、`ai-sdk-adapter-fallback` 仅文本路线，或 OpenAI-compatible 下的模型级请求格式覆盖路线。
+桌宠聊天第一阶段以 text streaming 为基础能力；图片输入由 `resolveAiModelRoute(...).vision` 和连接 / 模型 metadata 中的 `supportsVision` 显式控制。OpenAI-compatible endpoint 不能只因为协议兼容就默认支持图片；只有当前 route / model 明确 `supportsVision: true` 时，Gateway 才会允许 image parts 进入 native adapter。OpenAI Responses、OpenAI-compatible chat-completions、Anthropic Messages 和 Gemini GenerateContent 的低风险动作建议 tool calling 作为 advanced 能力切片保留，但由 `src/ai/ai-pet-action-tool-call-policy.ts` 控制，MVP 前默认 disabled。Provider-level metadata 只能表达 provider 默认路线的大致能力；用户可见的动作能力和 endpoint path 摘要必须同时区分 `resolveAiModelRoute(...).toolCalls` 能力与当前 product runtime policy，因为同一个 provider 可能同时提供 native tools 路线、`ai-sdk-adapter-fallback` 仅文本路线，或 OpenAI-compatible 下的模型级请求格式覆盖路线。
 
 当前模型发现已经作为连接级能力进入 provider integration 边界：`src/ai/ai-tauri-model-discovery-runner.ts` 调用 Tauri `ai_discover_models` command，Rust 侧在 `src-tauri/src/commands/ai.rs` 使用当前连接的 provider、base URL、`apiFormat` 和 credential ref 发起最小 `/models` 请求。第一阶段支持 OpenAI、OpenAI-compatible 和 OpenRouter；Anthropic 与 Gemini 仍依赖内置推荐与手动模型，后续按各自 API 能力补齐。Discovery 输出统一的 `AiDiscoveredModel[]`，只包含模型 ID、展示名和少量脱敏能力字段，不把 provider 原始响应、Authorization header 或包含 key 的 URL 返回给 UI。设置层会把这些脱敏字段合并进连接级 `AiConnectionModel[]` metadata，同时继续保留 `modelIds` 作为兼容模型 ID 列表；远端 `supportsToolCalls` / `supportsVision` 只表达发现结果，不能覆盖 route-level 动作能力判定。`AiConnectionModel.apiFormat` 是用户手动维护的运行路线覆盖，远端刷新不能删除或静默覆盖该字段。
 
@@ -127,7 +127,7 @@ OpenAI-compatible endpoint 应作为通用 provider 分类进入 registry；WeCo
 
 `apiFormat` 是运行时协议选择依据；provider id 继续表达服务商或兼容入口，不能单独承担请求格式判断。
 
-当前代码位置：`src/ai/ai-tauri-text-chat-runner.ts`、`src/ai/ai-sdk-text-stream-runner.ts`、`src/ai/ai-pet-action-tool-call-policy.ts` 和 `src-tauri/src/commands/ai.rs`。默认 runner 根据 `resolveAiModelRoute` 返回的 `apiFormat` 选择 native endpoint 或 SDK fallback；OpenAI-compatible Responses 路线使用 OpenAI Responses API `/v1/responses`，请求体使用 `input`、`reasoning`、`store` 与 `stream`，只有 `enablePetActionTools` 显式为 true 时才加入 `tools` 并在 endpoint 不支持时重试无工具请求；显式选择 `openai-chat-completions` 的 OpenAI-compatible 配置使用 `/chat/completions`，只有显式启用时才发送 function tool schema 并解析 `message.tool_calls` 为内部动作建议；Anthropic 官方 provider 默认使用 `/v1/messages`，把 system 消息提升为顶层 `system` 字段，只有显式启用时才把 `suggest_pet_action` 转成 Anthropic `input_schema` 工具；Gemini 官方 provider 默认使用 `streamGenerateContent`，把 system 消息映射为 `systemInstruction`，只有显式启用时才把 `suggest_pet_action` 转成 Gemini function declaration。其他 provider 仍可通过 `src/ai/ai-sdk-text-stream-runner.ts` 作为兼容 fallback，按 provider 动态 import 对应 SDK 包；SDK fallback 也只在 route-level `toolCalls` 与 product runtime policy 同时允许时注入应用级 `suggest_pet_action` tool，并只把合法 `tool-call.input` 规范化成 `pet-action-suggestion` chunk。
+当前代码位置：`src/ai/ai-tauri-text-chat-runner.ts`、`src/ai/ai-sdk-text-stream-runner.ts`、`src/ai/ai-pet-action-tool-call-policy.ts` 和 `src-tauri/src/commands/ai.rs`。默认 runner 根据 `resolveAiModelRoute` 返回的 `apiFormat` 选择 native endpoint 或 SDK fallback；OpenAI-compatible Responses 路线使用 OpenAI Responses API `/v1/responses`，请求体使用 `input`、`reasoning`、`store` 与 `stream`，text / image parts 分别转成 `input_text` / `input_image`，只有 `enablePetActionTools` 显式为 true 时才加入 `tools` 并在 endpoint 不支持时重试无工具请求；显式选择 `openai-chat-completions` 的 OpenAI-compatible 配置使用 `/chat/completions`，纯文本消息保持 string content，含图片时把 `content` 转成 text / `image_url` parts array，只有显式启用时才发送 function tool schema 并解析 `message.tool_calls` 为内部动作建议；Anthropic 官方 provider 默认使用 `/v1/messages`，把 system 消息提升为顶层 `system` 字段，并把 text / image parts 转成 text block / base64 image source block，只有显式启用时才把 `suggest_pet_action` 转成 Anthropic `input_schema` 工具；Gemini 官方 provider 默认使用 `streamGenerateContent`，把 system 消息映射为 `systemInstruction`，把 image part 转成 `inlineData`，只有显式启用时才把 `suggest_pet_action` 转成 Gemini function declaration。其他 provider 仍可通过 `src/ai/ai-sdk-text-stream-runner.ts` 作为兼容 fallback，按 provider 动态 import 对应 SDK 包；SDK fallback 当前通过 text-only adapter 保持纯文本兼容，不发送图片 parts；SDK fallback 也只在 route-level `toolCalls` 与 product runtime policy 同时允许时注入应用级 `suggest_pet_action` tool，并只把合法 `tool-call.input` 规范化成 `pet-action-suggestion` chunk。
 
 ### Tool Schema Adapter and Action Capability
 
@@ -163,12 +163,13 @@ Transform 只能输出 gateway 内部统一事件，不应把 provider 原始响
 
 当前第一阶段聊天请求遵循下面的顺序：
 
-1. 聊天入口提交用户消息、provider id、model id、suite id 和可选 API 根路径。
+1. 聊天入口提交用户消息、可选图片附件 parts、provider id、model id、suite id 和可选 API 根路径。
 2. AI Gateway 从本机 credential 边界读取 provider key 或连接信息。
 3. Provider Registry 校验 provider，并把 provider / model / API 根路径交给 route resolver。
 4. Route resolver 返回包含 `apiFormat` 的 model route；Provider Adapter 或 Tauri native command 根据 `apiFormat` 选择 `/v1/responses`、`/chat/completions`、`/v1/messages`、Gemini `streamGenerateContent` 或 SDK fallback，并把诊断路径脱敏收口为 `POST /...` 摘要。
-5. Provider Transform 把 Tauri command / SDK / provider 响应转成 gateway 内部统一 stream；tool call 会先按当前 `apiFormat` 解析，再规范化为动作建议 chunk。
-6. AI Gateway 输出应用级 chat event，交给聊天 UI 消费。
+5. Provider Transform 把 provider-neutral text / image parts 转成当前 `apiFormat` 的请求体；图片 data URL 只在 Gateway/native adapter 内部用于 provider 请求，不进入诊断、action event 或套组导出。
+6. Provider Transform 把 Tauri command / SDK / provider 响应转成 gateway 内部统一 stream；tool call 会先按当前 `apiFormat` 解析，再规范化为动作建议 chunk。
+7. AI Gateway 输出应用级 chat event，交给聊天 UI 消费。
 
 接入 suite-scoped persona / prompt 时，应把它作为 Gateway 入参或上游上下文装配步骤加入，不应让 provider adapter 直接读取套组数据；具体 provider / model / API 根路径仍来自 app-scoped settings。
 
@@ -235,7 +236,8 @@ Provider Integration 层应把错误分成应用可理解的类别：
 - Provider 私有协议只能存在于 AI Gateway 内部
 - UI、运行时和套组数据不能依赖 provider 原始响应结构
 - Provider-native tool/function calling 只能作为 AI Gateway 内部结构化输出手段；下游只能消费规范化后的应用级事件或动作意图
-- 第一阶段优先支持 text streaming chat，不用为了未来 agent 能力扩大默认权限
+- 第一阶段优先支持 text streaming chat 与受控图片输入 MVP，不用为了未来 agent 能力扩大默认权限
+- 图片输入必须由 route / model 的 vision capability 显式放行；OpenAI-compatible endpoint 默认不因协议兼容开放图片
 - 新 provider 默认先评估是否可通过 AI SDK 或 OpenAI-compatible adapter 接入
 - Provider metadata 可以描述高级能力，但不能让未实现能力阻塞基础聊天
 - API key 与 access token 永远不属于可分享套组

@@ -181,6 +181,61 @@ describe("Tauri AI text chat runner", () => {
     expect(JSON.stringify(calls)).not.toContain("secret-compatible-key")
   })
 
+  test("passes provider-neutral image parts to the native command without API keys", async () => {
+    const calls: unknown[] = []
+    const runner = createTauriAiTextStreamRunner({
+      async invoke(command, args) {
+        calls.push([command, args])
+        return "看到了"
+      },
+      fallbackRunner() {
+        throw new Error("SDK fallback should not be called")
+      },
+    })
+
+    const messages = [
+      {
+        role: "user" as const,
+        content: "看看这张图",
+        parts: [
+          { type: "text" as const, text: "看看这张图" },
+          {
+            type: "image" as const,
+            attachmentId: "attachment-1",
+            mediaType: "image/png" as const,
+            name: "sketch.png",
+            sizeBytes: 6,
+            width: 640,
+            height: 480,
+            dataUrl: "data:image/png;base64,c2tldGNo",
+          },
+        ],
+      },
+    ]
+
+    await expect(collectText(runner({
+      ...baseRequest,
+      modelId: "vision-model",
+      model: { supportsVision: true },
+      messages,
+    }))).resolves.toEqual(["看到了"])
+
+    expect(calls).toEqual([
+      [
+        AI_TAURI_TEXT_CHAT_COMMAND,
+        {
+          providerId: "openai-compatible",
+          modelId: "vision-model",
+          apiFormat: undefined,
+          baseUrl: "https://api.wecodemaster.com/v1",
+          enablePetActionTools: false,
+          messages,
+        },
+      ],
+    ])
+    expect(JSON.stringify(calls)).not.toContain("secret-wecode-key")
+  })
+
   test("routes model-level OpenAI-compatible messages overrides through the native command", async () => {
     const calls: unknown[] = []
     const runner = createTauriAiTextStreamRunner({
