@@ -1,6 +1,7 @@
 import type { AiConnectionDiagnostic } from "../ai/ai-connection-diagnostic";
 import type { AiCredentialStore } from "../ai/ai-credential-store";
 import type { AiModelDiscoveryResult } from "../ai/ai-model-discovery";
+import type { ConsoleLocalDiagnosticSummary } from "../diagnostics/local-diagnostics-copy";
 import type {
 	AiSettingsConfiguration,
 	AiSettingsSnapshot,
@@ -98,6 +99,7 @@ export interface RenderConsoleMarkupOptions {
 	aiCredentialStore: AiCredentialStore;
 	aiConnectionDiagnostic: AiConnectionDiagnostic | null;
 	aiChatActionDiagnostic: ConsoleAiChatActionDiagnostic;
+	localDiagnosticSummary: ConsoleLocalDiagnosticSummary;
 	aiModelDiscoveryResult: AiModelDiscoveryResult | null;
 	isTestingAiConnection: boolean;
 	isDiscoveringAiModels: boolean;
@@ -129,6 +131,7 @@ export function renderConsoleMarkup({
 	aiCredentialStore,
 	aiConnectionDiagnostic,
 	aiChatActionDiagnostic,
+	localDiagnosticSummary,
 	aiModelDiscoveryResult,
 	isTestingAiConnection,
 	isDiscoveringAiModels,
@@ -213,6 +216,10 @@ export function renderConsoleMarkup({
 			</button>
 		`;
 	}).join("");
+	const localDiagnosticCopy =
+		localDiagnosticSummary.eventCount > 0
+			? `最近 ${localDiagnosticSummary.eventCount} 条 renderer 诊断；native 诊断会在复制时读取。`
+			: "当前窗口还没有 renderer 诊断；复制时仍会尝试读取 native 诊断。";
 	const panelMarkup =
 		activeSection === "overview"
 			? `
@@ -222,11 +229,18 @@ export function renderConsoleMarkup({
 						<h2>Control Panel</h2>
 						<p class="pet-console-section__caption">先看当前状态，再进入桌宠属性、动作编辑或图库。</p>
 					</div>
-					<div class="pet-console-summary-list" aria-label="Current configuration summary">
-						${overviewSummaryRows}
-					</div>
-				</section>
-			`.trim()
+						<div class="pet-console-summary-list" aria-label="Current configuration summary">
+							${overviewSummaryRows}
+						</div>
+						<div class="pet-console-section__summary" data-local-diagnostic-summary>
+							<p><strong>本机诊断</strong></p>
+							<p>${escapeHtml(localDiagnosticCopy)}</p>
+							<div class="pet-ai-diagnostic-copy">
+								<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-local-diagnostic-copy>复制本机诊断</button>
+							</div>
+						</div>
+					</section>
+				`.trim()
 			: activeSection === "suite"
 				? renderPetSuitePanel({
 						suiteLibrary,
@@ -276,7 +290,7 @@ export function renderConsoleMarkup({
 										preferencesSnapshot: { gallerySystemItemNames },
 									})
 								: activeActionEditorAssetsPage === "create-group-picker" &&
-										customActionGroupDraft
+									  customActionGroupDraft
 									? renderCustomActionGroupImagePickerPage({
 											draft: customActionGroupDraft,
 											systemItems: systemGalleryItems,
@@ -295,7 +309,7 @@ export function renderConsoleMarkup({
 												],
 												draft: customActionGroupDraft,
 											})
-											: renderActionEditorActionCardList({
+										: renderActionEditorActionCardList({
 												actionGroups: actionEditorModel.actionGroups,
 												appearance,
 												triggerBindings,
@@ -306,15 +320,15 @@ export function renderConsoleMarkup({
 						}
 					</section>
 				`.trim()
-								: activeSection === "gallery"
-									? renderGalleryPanel({
-											systemItems: galleryPanelSystemItems,
-											galleryItems: scopedGalleryItems,
-											usage: galleryUsage,
-											openMenuId: openGalleryMenuId,
-											preferencesSnapshot: { gallerySystemItemNames },
-										})
-									: "";
+							: activeSection === "gallery"
+								? renderGalleryPanel({
+										systemItems: galleryPanelSystemItems,
+										galleryItems: scopedGalleryItems,
+										usage: galleryUsage,
+										openMenuId: openGalleryMenuId,
+										preferencesSnapshot: { gallerySystemItemNames },
+									})
+								: "";
 
 	return `
 	    <div class="pet-console-shell">

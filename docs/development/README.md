@@ -19,6 +19,7 @@
 
 - [AI Chat Companion Stage Roadmap](./ai-chat-companion-stage.md)
 - [AI Chat Observability and Diagnostics Roadmap](./ai-chat-observability-and-diagnostics.md)
+- [Local Diagnostics Foundation Roadmap](./local-diagnostics-foundation.md)
 - [AI Chat Attachments Roadmap](./ai-chat-attachments.md)
 - [AI 服务商预设补全路线](./ai-service-preset-expansion.md)
 - [产品可信度与可恢复体验路线](./product-trust-and-recovery.md)

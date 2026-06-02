@@ -1,4 +1,8 @@
 import "./styles.css";
+import {
+	installRendererDiagnostics,
+	resolveDiagnosticSurfaceFromView,
+} from "./diagnostics/local-diagnostics";
 
 const app = document.querySelector<HTMLDivElement>("#app");
 
@@ -16,7 +20,8 @@ async function loadViewBootstrap(view: string | null): Promise<ViewBootstrap> {
 	}
 
 	if (view === "gallery-preview") {
-		const { mountGalleryPreviewView } = await import("./bootstrap/gallery-preview-view");
+		const { mountGalleryPreviewView } =
+			await import("./bootstrap/gallery-preview-view");
 
 		return mountGalleryPreviewView;
 	}
@@ -46,6 +51,9 @@ async function loadViewBootstrap(view: string | null): Promise<ViewBootstrap> {
 
 void (async () => {
 	const view = new URL(window.location.href).searchParams.get("view");
+	installRendererDiagnostics({
+		surface: resolveDiagnosticSurfaceFromView(view),
+	});
 	const mountView = await loadViewBootstrap(view);
 
 	await mountView(app);

@@ -1,7 +1,7 @@
 mod commands;
 mod platform;
 
-use commands::{ai, app_data_assets, chat_database, gallery_import, suite_package, window};
+use commands::{ai, app_data_assets, chat_database, diagnostics, gallery_import, suite_package, window};
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -11,6 +11,11 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
             if let Err(error) = window::restore_main_window_position(app) {
+                diagnostics::append_native_diagnostic_event(
+                    "startup-window-restore",
+                    "warn",
+                    &error.to_string(),
+                );
                 eprintln!("Failed to restore main window position: {error}");
             }
             Ok(())
@@ -55,6 +60,8 @@ pub fn run() {
             chat_database::chat_list_action_events,
             chat_database::chat_get_local_storage_v1_imported_at,
             chat_database::chat_mark_local_storage_v1_imported,
+            diagnostics::diagnostics_append_event,
+            diagnostics::diagnostics_list_events,
             ai::ai_get_credential,
             ai::ai_set_credential,
             ai::ai_delete_credential,

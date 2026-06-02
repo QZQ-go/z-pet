@@ -44,6 +44,7 @@ import {
 	type PetSuitePackageExporter,
 	type PetSuitePackageImporter,
 } from "./suite-package-actions";
+import { createConsoleLocalDiagnosticCopy } from "../diagnostics/local-diagnostics-copy";
 
 export { downloadSuitePackageArchive } from "./suite-package-actions";
 
@@ -177,6 +178,44 @@ export function mountPetConsoleApp(
 				toastController,
 			}),
 		);
+
+		mountLocalDiagnosticCopyAction();
+	}
+
+	function mountLocalDiagnosticCopyAction(): void {
+		const copyAction = root.querySelector<HTMLButtonElement>(
+			"[data-local-diagnostic-copy]",
+		);
+
+		copyAction?.addEventListener("click", () => {
+			const clipboard = navigator.clipboard;
+
+			if (!clipboard?.writeText) {
+				toastController.show({
+					title: "无法复制诊断",
+					message: "当前环境不可用剪贴板写入。",
+					tone: "neutral",
+				});
+				return;
+			}
+
+			void createConsoleLocalDiagnosticCopy("console")
+				.then((diagnostic) => clipboard.writeText(diagnostic))
+				.then(() => {
+					toastController.show({
+						title: "诊断已复制",
+						message: "已复制脱敏后的本机诊断。",
+						tone: "success",
+					});
+				})
+				.catch(() => {
+					toastController.show({
+						title: "诊断复制失败",
+						message: "本机诊断生成或剪贴板写入失败。",
+						tone: "neutral",
+					});
+				});
+		});
 	}
 
 	syncMarkup();
@@ -193,8 +232,7 @@ export function mountPetConsoleApp(
 								return;
 							}
 
-							const currentSection =
-								surfaceState.getSnapshot().activeSection;
+							const currentSection = surfaceState.getSnapshot().activeSection;
 							if (section === currentSection) {
 								return;
 							}

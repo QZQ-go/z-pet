@@ -1,0 +1,207 @@
+import { describe, expect, it, vi } from "vitest";
+
+import {
+	createLocalDiagnosticCopy,
+	createLocalDiagnosticStore,
+	installRendererDiagnostics,
+	resolveDiagnosticSurfaceFromView,
+	type LocalDiagnosticEvent,
+} from "./local-diagnostics";
+
+class MemoryStorage implements Storage {
+	private values = new Map<string, string>();
+
+	get length(): number {
+		return this.values.size;
+	}
+
+	clear(): void {
+		this.values.clear();
+	}
+
+	getItem(key: string): string | null {
+		return this.values.get(key) ?? null;
+	}
+
+	key(index: number): string | null {
+		return [...this.values.keys()][index] ?? null;
+	}
+
+	removeItem(key: string): void {
+		this.values.delete(key);
+	}
+
+	setItem(key: string, value: string): void {
+		this.values.set(key, value);
+	}
+}
+
+describe("local diagnostics", () => {
+	it("keeps a bounded redacted renderer diagnostic buffer", () => {
+		let id = 0;
+		const store = createLocalDiagnosticStore({
+			capacity: 2,
+			createId: () => `event-${++id}`,
+			now: () => new Date("2026-06-02T00:00:00.000Z"),
+		});
+
+		store.append({
+			source: "renderer",
+			surface: "main",
+			category: "first",
+			severity: "info",
+			message: "first",
+		});
+		store.append({
+			source: "renderer",
+			surface: "chat",
+			category: "second",
+			severity: "error",
+			message: "failed with sk-secret123",
+			payload: {
+				apiKey: "secret",
+				path: "/Users/qzq/private/file.png",
+				count: 1,
+			},
+		});
+		store.append({
+			source: "renderer",
+			surface: "console",
+			category: "third",
+			severity: "warn",
+			message: "third",
+		});
+
+		const events = store.listRecent();
+		expect(events).toHaveLength(2);
+		expect(events[0].id).toBe("event-2");
+		expect(events[0].message).toBe("redacted");
+		expect(events[0].payload).toEqual({
+			apiKey: "[redacted]",
+			path: "[redacted]",
+			count: 1,
+		});
+		expect(events[1].id).toBe("event-3");
+	});
+
+	it("shares diagnostics through best-effort storage", () => {
+		const storage = new MemoryStorage();
+		const firstStore = createLocalDiagnosticStore({
+			storage,
+			createId: () => "event-1",
+			now: () => new Date("2026-06-02T00:00:00.000Z"),
+		});
+		const secondStore = createLocalDiagnosticStore({ storage });
+
+		firstStore.append({
+			source: "renderer",
+			surface: "main",
+			category: "renderer-error",
+			severity: "error",
+			message: "boom",
+		});
+
+		expect(secondStore.listRecent()).toEqual([
+			expect.objectContaining({
+				id: "event-1",
+				message: "boom",
+			}),
+		]);
+	});
+
+	it("captures renderer error and unhandled rejection events", async () => {
+		const listeners = new Map<string, EventListener>();
+		let id = 0;
+		const store = createLocalDiagnosticStore({
+			createId: () => `event-${++id}`,
+			now: () => new Date("2026-06-02T00:00:00.000Z"),
+		});
+		const appendNative = vi.fn<() => Promise<void>>(() => Promise.resolve());
+		const windowObject = {
+			addEventListener(type: string, listener: EventListener) {
+				listeners.set(type, listener);
+			},
+			removeEventListener(type: string) {
+				listeners.delete(type);
+			},
+		};
+
+		const uninstall = installRendererDiagnostics({
+			surface: "console",
+			store,
+			appendNative,
+			windowObject,
+		});
+
+		listeners.get("error")?.({
+			message: "script failed",
+			error: new Error("script failed"),
+			filename: "/Users/qzq/Project/z-pet/src/main.ts",
+			lineno: 12,
+			colno: 3,
+		} as ErrorEvent);
+		listeners.get("unhandledrejection")?.({
+			reason: new Error("async failed"),
+		} as PromiseRejectionEvent);
+		await Promise.resolve();
+
+		expect(store.listRecent()).toEqual([
+			expect.objectContaining({
+				category: "renderer-error",
+				message: "script failed",
+				payload: expect.objectContaining({ filename: "[redacted]" }),
+			}),
+			expect.objectContaining({
+				category: "renderer-unhandled-rejection",
+				message: "async failed",
+			}),
+		]);
+		expect(appendNative).toHaveBeenCalledTimes(2);
+
+		uninstall();
+		expect(listeners.size).toBe(0);
+	});
+
+	it("creates a combined local diagnostic copy with native fallback", async () => {
+		const store = createLocalDiagnosticStore({
+			createId: () => "renderer-event-1",
+			now: () => new Date("2026-06-02T00:00:00.000Z"),
+		});
+		const nativeEvent: LocalDiagnosticEvent = {
+			id: "native-event-1",
+			createdAt: "2026-06-02T00:00:01.000Z",
+			source: "tauri",
+			surface: "unknown",
+			category: "startup",
+			severity: "warn",
+			message: "restore failed",
+		};
+		store.append({
+			source: "renderer",
+			surface: "console",
+			category: "renderer-error",
+			severity: "error",
+			message: "boom",
+		});
+
+		const copy = await createLocalDiagnosticCopy({
+			surface: "console",
+			store,
+			generatedAt: "2026-06-02T00:00:02.000Z",
+			invoke: async <T>() => [nativeEvent] as T,
+		});
+		const parsed = JSON.parse(copy);
+
+		expect(parsed.kind).toBe("z-pet-local-diagnostic");
+		expect(parsed.renderer.eventCount).toBe(1);
+		expect(parsed.native.status).toBe("ok");
+		expect(parsed.native.events[0].id).toBe("native-event-1");
+	});
+
+	it("maps view query values to diagnostic surfaces", () => {
+		expect(resolveDiagnosticSurfaceFromView(null)).toBe("main");
+		expect(resolveDiagnosticSurfaceFromView("console")).toBe("console");
+		expect(resolveDiagnosticSurfaceFromView("chat")).toBe("chat");
+		expect(resolveDiagnosticSurfaceFromView("unexpected")).toBe("unknown");
+	});
+});
