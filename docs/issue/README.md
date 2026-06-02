@@ -7,7 +7,7 @@
 ### [AI Chat Image Request Route Diagnostics Gap](./2026-06-02-ai-chat-image-request-route-diagnostics-gap.md)
 
 - 适用场景：聊天窗口图片预览正常，但发送后返回“当前模型还不支持这类聊天请求”，需要判断图片 part、route vision gate、native adapter 或 provider response 哪一跳失败。
-- 先读当前事实来源：`docs/architecture/ai/ai-provider-integration.done.md`、`docs/architecture/ai/ai-gateway.done.md`、`docs/development/ai-chat-attachments.md`。
+- 先读当前事实来源：`docs/architecture/ai/ai-provider-integration.done.md`、`docs/architecture/ai/ai-gateway.done.md`、`docs/development/done/ai-chat-attachments.md`。
 - 当前代码入口：`src/chat/pet-chat-app.ts`、`src/chat/pet-chat-ai-responder.ts`、`src/ai/ai-gateway.ts`、`src/ai/ai-tauri-text-chat-runner.ts`、`src-tauri/src/commands/ai.rs`、`src/chat/pet-chat-observability.ts`。
 
 ### [AI Chat Thinking Feedback Observability Gap](./2026-06-01-ai-chat-thinking-feedback-observability-gap.md)

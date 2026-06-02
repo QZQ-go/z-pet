@@ -25,7 +25,6 @@
 
 - [AI Chat Observability and Diagnostics Roadmap](./ai-chat-observability-and-diagnostics.md)
 - [Local Diagnostics Foundation Roadmap](./local-diagnostics-foundation.md)
-- [AI Chat Attachments Roadmap](./ai-chat-attachments.md)
 - [AI Chat Conversation Auto Title Roadmap](./ai-chat-conversation-auto-title.md)
 - [AI 服务商预设补全路线](./ai-service-preset-expansion.md)
 - [产品可信度与可恢复体验路线](./product-trust-and-recovery.md)
@@ -33,6 +32,7 @@
 
 ## Done
 
+- [AI Chat Attachments Roadmap](./done/ai-chat-attachments.md)（当前图片附件 scope 已完成；composer 图片选择、附件持久化、provider-neutral parts、native provider vision input、端到端 UX 与长期文档回填已收口；后续文档 / RAG 附件路线另开 development 文档）
 - [AI Chat Companion Stage Roadmap](./done/ai-chat-companion-stage.md)（Wave 0-5 已完成；聊天内 companion stage、主窗口 handoff 隐藏/恢复、active feedback target、三栏视觉 QA 与长期架构 / 设计文档已收口）
 - [AI Chat Presence Feedback Routing Roadmap](./done/ai-chat-presence-feedback-routing.md)（Wave 0-4 已完成；聊天 lifecycle thinking presence、`ai.presence.thinking` trigger binding、runtime adapter 接入与长期产品 / 架构文档已收口）
 - [UI Governance and Consistency Roadmap](./done/ui-governance-and-consistency.md)（Wave 0-5D 已完成；共享 UI token / app shell / primitive / adapter / playground 审阅入口 / 截图 baseline / 长期设计文档已收口）
