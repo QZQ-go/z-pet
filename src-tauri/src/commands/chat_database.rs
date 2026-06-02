@@ -1,14 +1,20 @@
-use std::{fs, path::Path};
+use std::{
+    fs,
+    path::{Component, Path, PathBuf},
+};
 
+use base64::{engine::general_purpose, Engine as _};
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use tauri::Manager;
 
 const CHAT_DATABASE_DIRECTORY: &str = "chat";
 const CHAT_DATABASE_FILE: &str = "chat.sqlite";
+const CHAT_ATTACHMENT_DIRECTORY: &str = "attachments";
 const CHAT_DATABASE_SCHEMA_VERSION: i64 = 3;
 const CHAT_DATABASE_SCHEMA_VERSION_KEY: &str = "schema_version";
 const CHAT_DATABASE_LOCAL_STORAGE_V1_IMPORTED_AT_KEY: &str = "chat_history_v1_imported_at";
+const CHAT_ATTACHMENT_MAX_BYTES: usize = 5 * 1024 * 1024;
 
 const CHAT_DATABASE_MIGRATIONS: [&str; 3] = [
     r#"
@@ -222,6 +228,15 @@ pub(crate) struct ChatListActionEventsInput {
     offset: Option<i64>,
 }
 
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ChatWriteImageAttachmentFileInput {
+    session_id: String,
+    attachment_id: String,
+    media_type: String,
+    data_url: String,
+}
+
 #[derive(Clone, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct ChatMessageMetadata {
@@ -334,6 +349,13 @@ pub(crate) struct ChatActionEvent {
     status: Option<String>,
     error_code: Option<String>,
     created_at: String,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ChatAttachmentFileWriteResult {
+    storage_ref: String,
+    file_path: String,
 }
 
 #[tauri::command]
@@ -493,13 +515,80 @@ pub(crate) fn chat_mark_local_storage_v1_imported(
     Ok(imported_at)
 }
 
+#[tauri::command]
+pub(crate) fn chat_write_image_attachment_file(
+    app_handle: tauri::AppHandle,
+    input: ChatWriteImageAttachmentFileInput,
+) -> Result<ChatAttachmentFileWriteResult, String> {
+    let session_id = sanitize_required_string(&input.session_id, "Invalid chat session id")?;
+    let attachment_id =
+        sanitize_required_string(&input.attachment_id, "Invalid chat attachment id")?;
+    let media_type = sanitize_chat_attachment_media_type(&input.media_type)?;
+    let storage_ref = create_chat_attachment_storage_ref(&session_id, &attachment_id, &media_type)?;
+    let bytes = decode_chat_attachment_data_url(&input.data_url, &media_type)?;
+    let root = chat_data_root(&app_handle)?;
+    fs::create_dir_all(&root).map_err(|error| error.to_string())?;
+    let file_path = resolve_chat_attachment_write_path(&root, &storage_ref)?;
+    let parent = file_path
+        .parent()
+        .ok_or_else(|| "Invalid chat attachment parent".to_string())?;
+
+    fs::create_dir_all(parent).map_err(|error| error.to_string())?;
+    fs::write(&file_path, bytes).map_err(|error| error.to_string())?;
+
+    Ok(ChatAttachmentFileWriteResult {
+        storage_ref,
+        file_path: file_path.to_string_lossy().into_owned(),
+    })
+}
+
+#[tauri::command]
+pub(crate) fn chat_resolve_attachment_file_path(
+    app_handle: tauri::AppHandle,
+    storage_ref: String,
+) -> Result<String, String> {
+    let root = chat_data_root(&app_handle)?;
+    fs::create_dir_all(&root).map_err(|error| error.to_string())?;
+    let file_path = resolve_chat_attachment_read_path(&root, &storage_ref)?;
+    Ok(file_path.to_string_lossy().into_owned())
+}
+
+#[tauri::command]
+pub(crate) fn chat_delete_session_attachment_files(
+    app_handle: tauri::AppHandle,
+    session_id: String,
+) -> Result<(), String> {
+    let safe_session_id = sanitize_storage_ref_segment(&session_id)?;
+    let root = chat_data_root(&app_handle)?;
+    let session_attachment_path = root
+        .join(CHAT_ATTACHMENT_DIRECTORY)
+        .join(safe_session_id);
+
+    if session_attachment_path
+        .symlink_metadata()
+        .map(|metadata| metadata.file_type().is_symlink())
+        .unwrap_or(false)
+    {
+        return Err("Chat attachment directory must not be a symlink".to_string());
+    }
+
+    if session_attachment_path.exists() {
+        fs::remove_dir_all(&session_attachment_path).map_err(|error| error.to_string())?;
+    }
+
+    Ok(())
+}
+
 fn chat_database_path(app_handle: &tauri::AppHandle) -> Result<std::path::PathBuf, String> {
+    Ok(chat_data_root(app_handle)?.join(CHAT_DATABASE_FILE))
+}
+
+fn chat_data_root(app_handle: &tauri::AppHandle) -> Result<PathBuf, String> {
     Ok(app_handle
         .path()
         .app_local_data_dir()
         .map_err(|error| error.to_string())?
-        .join(CHAT_DATABASE_DIRECTORY)
-        .join(CHAT_DATABASE_FILE))
+        .join(CHAT_DATABASE_DIRECTORY))
 }
 
 fn initialize_chat_database_at_path(database_path: &Path) -> Result<ChatDatabaseStatus, String> {
@@ -1764,6 +1853,30 @@ fn sanitize_chat_attachment_data_url(data_url: Option<&str>, media_type: &str) -
     }
 }
 
+fn decode_chat_attachment_data_url(data_url: &str, media_type: &str) -> Result<Vec<u8>, String> {
+    let data_url = sanitize_required_string(data_url, "Invalid chat attachment data URL")?;
+    let prefix = format!("data:{media_type};base64,");
+
+    if !data_url.starts_with(&prefix) {
+        return Err("Invalid chat attachment data URL".to_string());
+    }
+
+    let payload = &data_url[prefix.len()..];
+    if payload.is_empty() || payload.len() > CHAT_ATTACHMENT_MAX_BYTES * 2 {
+        return Err("Invalid chat attachment data URL".to_string());
+    }
+
+    let bytes = general_purpose::STANDARD
+        .decode(payload)
+        .map_err(|_| "Invalid chat attachment data URL".to_string())?;
+
+    if bytes.is_empty() || bytes.len() > CHAT_ATTACHMENT_MAX_BYTES {
+        return Err("Invalid chat attachment payload".to_string());
+    }
+
+    Ok(bytes)
+}
+
 fn sanitize_chat_attachment_storage_ref(
     storage_ref: Option<&str>,
     data_url: Option<&str>,
@@ -1828,6 +1941,81 @@ fn sanitize_storage_ref_segment(value: &str) -> Result<String, String> {
         Ok(value)
     } else {
         Err("Invalid chat attachment storage ref".to_string())
+    }
+}
+
+fn is_safe_chat_attachment_storage_ref(storage_ref: &str) -> bool {
+    if storage_ref.is_empty() || storage_ref.len() > 512 || storage_ref.contains('\0') {
+        return false;
+    }
+
+    let candidate = Path::new(storage_ref);
+    if candidate.is_absolute() {
+        return false;
+    }
+
+    let mut components = candidate.components();
+    if !matches!(components.next(), Some(Component::Normal(value)) if value == "chat") {
+        return false;
+    }
+    if !matches!(components.next(), Some(Component::Normal(value)) if value == "attachments") {
+        return false;
+    }
+
+    let mut remaining_count = 0;
+    for component in components {
+        match component {
+            Component::Normal(_) => remaining_count += 1,
+            _ => return false,
+        }
+    }
+
+    remaining_count == 2
+        && matches!(
+            candidate
+                .extension()
+                .and_then(|extension| extension.to_str()),
+            Some("png" | "jpg" | "webp")
+        )
+}
+
+fn resolve_chat_attachment_write_path(root: &Path, storage_ref: &str) -> Result<PathBuf, String> {
+    if !is_safe_chat_attachment_storage_ref(storage_ref) {
+        return Err("Invalid chat attachment storage ref".to_string());
+    }
+
+    let path = root.join(strip_chat_storage_ref_prefix(storage_ref)?);
+    ensure_path_inside_root(root, &path)?;
+    Ok(path)
+}
+
+fn resolve_chat_attachment_read_path(root: &Path, storage_ref: &str) -> Result<PathBuf, String> {
+    let path = resolve_chat_attachment_write_path(root, storage_ref)?;
+
+    if !path.exists() {
+        return Err("Chat attachment file not found".to_string());
+    }
+
+    Ok(path)
+}
+
+fn strip_chat_storage_ref_prefix(storage_ref: &str) -> Result<&str, String> {
+    storage_ref
+        .strip_prefix("chat/")
+        .ok_or_else(|| "Invalid chat attachment storage ref".to_string())
+}
+
+fn ensure_path_inside_root(root: &Path, path: &Path) -> Result<(), String> {
+    let canonical_root = root.canonicalize().unwrap_or_else(|_| root.to_path_buf());
+    let parent = path
+        .parent()
+        .ok_or_else(|| "Invalid chat attachment parent".to_string())?;
+    let canonical_parent = parent.canonicalize().unwrap_or_else(|_| parent.to_path_buf());
+
+    if canonical_parent.starts_with(&canonical_root) {
+        Ok(())
+    } else {
+        Err("Invalid chat attachment path".to_string())
     }
 }
 

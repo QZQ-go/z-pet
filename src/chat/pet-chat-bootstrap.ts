@@ -17,6 +17,7 @@ import { createConversationStoreFromPetChatHistoryStore } from "./conversation-h
 import { migrateLocalStorageV1ChatHistoryToSqlite } from "./conversation-local-storage-v1-migration";
 import { createConversationTauriSqliteDriver, createConversationTauriSqliteStore } from "./conversation-tauri-sqlite-store";
 import type { ConversationStore } from "./conversation-store";
+import { createTauriChatAttachmentStorageDriver, type ChatAttachmentStorageDriver } from "./chat-attachment-storage";
 import {
 	PET_CHAT_HISTORY_KEY,
 	createStoragePetChatHistoryStore,
@@ -37,6 +38,7 @@ export interface MountDefaultPetChatAppOptions {
 	onPetActionSuggested?: (event: AiPetActionSuggestedEvent) => void;
 	onPresenceFeedback?: (event: AiChatPresenceFeedbackSignal) => void;
 	conversationStore?: ConversationStore;
+	attachmentStorage?: ChatAttachmentStorageDriver;
 	chatHistoryStore?: PetChatHistoryStore;
 	petPreferencesStorage?: Pick<Storage, "getItem">;
 }
@@ -104,6 +106,14 @@ function createFallbackConversationStore(
 	return chatHistoryStore
 		? createConversationStoreFromPetChatHistoryStore(chatHistoryStore)
 		: undefined;
+}
+
+function createDefaultChatAttachmentStorage(): ChatAttachmentStorageDriver | undefined {
+	if (typeof window === "undefined" || !("__TAURI_INTERNALS__" in window)) {
+		return undefined;
+	}
+
+	return createTauriChatAttachmentStorageDriver();
 }
 
 function resolveDefaultAiSettingsSnapshot(options: MountDefaultPetChatAppOptions) {
@@ -215,6 +225,7 @@ export async function mountDefaultPetChatApp(
 		options.conversationStore
 		?? await createDefaultConversationStore(fallbackChatHistoryStorage)
 		?? createFallbackConversationStore(fallbackChatHistoryStore);
+	const attachmentStorage = options.attachmentStorage ?? createDefaultChatAttachmentStorage();
 	const aiSettingsStore = resolveDefaultAiSettingsStore(options);
 	const aiSettings = aiSettingsStore?.getSnapshot() ?? resolveDefaultAiSettingsSnapshot(options);
 	const activeConfiguration = aiSettingsStore
@@ -251,6 +262,7 @@ export async function mountDefaultPetChatApp(
 			onPetActionSuggested: options.onPetActionSuggested,
 			onPresenceFeedback: options.onPresenceFeedback,
 			conversationStore,
+			attachmentStorage,
 		});
 
 		return { mode: "ai" };
@@ -262,6 +274,7 @@ export async function mountDefaultPetChatApp(
 			onPetActionSuggested: options.onPetActionSuggested,
 			onPresenceFeedback: options.onPresenceFeedback,
 			conversationStore,
+			attachmentStorage,
 		});
 
 		return { mode: "mock" };

@@ -25,12 +25,14 @@ const { invokeMock } = vi.hoisted(() => ({
 
 vi.mock('@tauri-apps/api/core', () => ({
 	invoke: invokeMock,
+	convertFileSrc: (path: string) => `asset://${path}`,
 }));
 
 import {
 	createConversationTauriSqliteDriver,
 	createConversationTauriSqliteStore,
 } from './conversation-tauri-sqlite-store';
+import { createTauriChatAttachmentStorageDriver } from './chat-attachment-storage';
 
 describe('conversation-tauri-sqlite-store', () => {
 	beforeEach(() => {
@@ -113,6 +115,46 @@ describe('conversation-tauri-sqlite-store', () => {
 		expect(invokeMock).toHaveBeenNthCalledWith(1, 'chat_append_action_event', { input });
 		expect(invokeMock).toHaveBeenNthCalledWith(2, 'chat_list_action_events', {
 			input: { sessionId: 'session-1' },
+		});
+	});
+
+	it('maps chat attachment file operations to native chat attachment commands', async () => {
+		invokeMock.mockResolvedValueOnce({
+			storageRef: 'chat/attachments/session-1/attachment-1.png',
+			filePath: '/Users/qzq/Library/Application Support/z-pet/chat/attachments/session-1/attachment-1.png',
+		});
+		invokeMock.mockResolvedValueOnce(
+			'/Users/qzq/Library/Application Support/z-pet/chat/attachments/session-1/attachment-1.png',
+		);
+		invokeMock.mockResolvedValueOnce(undefined);
+		const driver = createTauriChatAttachmentStorageDriver();
+
+		await expect(driver.writeImageAttachment({
+			sessionId: 'session-1',
+			attachmentId: 'attachment-1',
+			mediaType: 'image/png',
+			dataUrl: 'data:image/png;base64,AAAA',
+		})).resolves.toEqual(expect.objectContaining({
+			storageRef: 'chat/attachments/session-1/attachment-1.png',
+			filePath: '/Users/qzq/Library/Application Support/z-pet/chat/attachments/session-1/attachment-1.png',
+			src: expect.stringContaining('asset://'),
+		}));
+		await expect(driver.resolveAttachmentSrc('chat/attachments/session-1/attachment-1.png')).resolves.toEqual(expect.stringContaining('asset://'));
+		await expect(driver.deleteSessionAttachments('session-1')).resolves.toBeUndefined();
+
+		expect(invokeMock).toHaveBeenNthCalledWith(1, 'chat_write_image_attachment_file', {
+			input: {
+				sessionId: 'session-1',
+				attachmentId: 'attachment-1',
+				mediaType: 'image/png',
+				dataUrl: 'data:image/png;base64,AAAA',
+			},
+		});
+		expect(invokeMock).toHaveBeenNthCalledWith(2, 'chat_resolve_attachment_file_path', {
+			storageRef: 'chat/attachments/session-1/attachment-1.png',
+		});
+		expect(invokeMock).toHaveBeenNthCalledWith(3, 'chat_delete_session_attachment_files', {
+			sessionId: 'session-1',
 		});
 	});
 });

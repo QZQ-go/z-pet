@@ -14,6 +14,7 @@ import {
   formatChatAttachmentSize,
   type ChatImageAttachmentDraft,
 } from './chat-attachment-draft';
+import type { ChatAttachmentStorageDriver } from './chat-attachment-storage';
 import type { AppendActionEventInput, AppendMessageAttachmentInput, ConversationMessage, ConversationMessageAttachment, ConversationSession, ConversationStore, MessageSearchResult, SessionSummary } from './conversation-store';
 import {
   createAiChatPresenceFeedbackRouterState,
@@ -98,6 +99,7 @@ export interface MountPetChatAppOptions {
   onPetActionSuggested?: (event: AiPetActionSuggestedEvent) => void;
   onPresenceFeedback?: (event: AiChatPresenceFeedbackSignal) => void;
   conversationStore?: ConversationStore;
+  attachmentStorage?: ChatAttachmentStorageDriver;
   traceStore?: AiChatTraceStore;
 }
 
@@ -105,6 +107,7 @@ const SIMULATED_REPLY_DELAY_MS = 650;
 const SIMULATED_REPLY = '我听到啦。等接上模型后，我就能更认真地陪你聊天了。';
 
 const IMAGE_ATTACHMENT_UNSUPPORTED_MESSAGE = '当前模型还不能看图，图片会保留在草稿里；换成支持视觉的模型后再发送。';
+const IMAGE_ATTACHMENT_SAVE_FAILED_MESSAGE = '图片保存失败，草稿还在；请稍后再试一次。';
 
 const ERROR_MESSAGES: Record<AiChatErrorKind, string> = {
   'missing-credential': '需要先补充本机 AI 连接设置，然后我就能继续陪你聊天。',
@@ -745,9 +748,10 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 	let renameDraft = '';
 	let deleteSessionId: string | undefined;
 	let activeSessionId = '';
-	let draftText = '';
+  let draftText = '';
   let attachmentDrafts: ChatImageAttachmentDraft[] = [];
   let attachmentDraftNotice: string | undefined;
+  let isSavingAttachments = false;
 	let editingMessageId: string | undefined;
 	let sessionSearchQuery = '';
 	let isSidebarCollapsed = false;
@@ -761,6 +765,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
   const aiSettingsStore = options.aiSettingsStore;
   const fallbackRouteCapability: PetChatRouteCapability = options.routeCapability ?? ((respond || createResponder) ? 'pet-actions' : 'text-only');
   const conversationStore = options.conversationStore;
+  const attachmentStorage = options.attachmentStorage;
   const traceStore = options.traceStore ?? defaultAiChatTraceStore;
   const companionIdentity = resolveCompanionIdentity(options.companionIdentity);
   let runtimeStatus: PetChatRuntimeStatus = getIdleRuntimeStatus({
@@ -839,6 +844,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
     hasLocalConversationChanges = true;
     queuePersist(async () => {
       await store.deleteSession({ sessionId: deletedSessionId });
+      await attachmentStorage?.deleteSessionAttachments(deletedSessionId).catch(() => undefined);
       persistedSessionIds.delete(deletedSessionId);
       await store.setActiveSession({ sessionId: activeSessionId || undefined });
     });
@@ -893,36 +899,50 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
       width: attachment.width,
       height: attachment.height,
       storageRef: attachment.storageRef,
-      dataUrl: attachment.dataUrl,
       createdAt: attachment.createdAt,
     };
   }
 
-  function createMessageAttachmentsFromDrafts(
+  async function createMessageAttachmentsFromDrafts(
     drafts: readonly ChatImageAttachmentDraft[],
     sessionId: string,
     messageId: string,
     createdAt: number,
-  ): ConversationMessageAttachment[] | undefined {
+  ): Promise<ConversationMessageAttachment[] | undefined> {
     if (drafts.length === 0) {
       return undefined;
     }
 
     const createdAtText = toPersistedDate(createdAt);
-    return drafts.map((draft) => ({
-      id: draft.id,
-      sessionId,
-      messageId,
-      kind: 'image',
-      mediaType: draft.mediaType,
-      displayName: draft.name.trim() || '未命名图片',
-      sizeBytes: draft.sizeBytes,
-      width: draft.width,
-      height: draft.height,
-      storageRef: draft.dataUrl,
-      dataUrl: draft.dataUrl,
-      createdAt: createdAtText,
-    }));
+    const attachments: ConversationMessageAttachment[] = [];
+
+    for (const draft of drafts) {
+      const persisted = attachmentStorage
+        ? await attachmentStorage.writeImageAttachment({
+            sessionId,
+            attachmentId: draft.id,
+            mediaType: draft.mediaType,
+            dataUrl: draft.dataUrl,
+          })
+        : undefined;
+
+      attachments.push({
+        id: draft.id,
+        sessionId,
+        messageId,
+        kind: 'image',
+        mediaType: draft.mediaType,
+        displayName: draft.name.trim() || '未命名图片',
+        sizeBytes: draft.sizeBytes,
+        width: draft.width,
+        height: draft.height,
+        storageRef: persisted?.storageRef ?? draft.dataUrl,
+        dataUrl: persisted?.src ?? draft.dataUrl,
+        createdAt: createdAtText,
+      });
+    }
+
+    return attachments;
   }
 
   function persistMessageContent(session: PetChatSession, message: PetChatMessage): void {
@@ -1274,6 +1294,38 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
     activeSessionId = initialSession.id;
   }
 
+  async function resolveMessageAttachmentSrc(attachment: ConversationMessageAttachment): Promise<ConversationMessageAttachment> {
+    if (attachment.dataUrl || !attachmentStorage) {
+      return { ...attachment };
+    }
+
+    try {
+      const dataUrl = await attachmentStorage.resolveAttachmentSrc(attachment.storageRef);
+      return dataUrl ? { ...attachment, dataUrl } : { ...attachment };
+    } catch {
+      return { ...attachment };
+    }
+  }
+
+  async function resolveSessionAttachmentSources(session: PetChatSession): Promise<PetChatSession> {
+    if (!attachmentStorage) {
+      return session;
+    }
+
+    const messages = await Promise.all(session.messages.map(async (message) => {
+      if (!message.attachments || message.attachments.length === 0) {
+        return message;
+      }
+
+      return {
+        ...message,
+        attachments: await Promise.all(message.attachments.map(resolveMessageAttachmentSrc)),
+      };
+    }));
+
+    return { ...session, messages };
+  }
+
   async function loadConversationSession(sessionId: string): Promise<PetChatSession | undefined> {
     const store = conversationStore;
     if (!store) {
@@ -1282,7 +1334,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 
     const session = await store.getSession({ sessionId });
 
-    return session ? hydrateConversationSession(session) : undefined;
+    return session ? await resolveSessionAttachmentSources(hydrateConversationSession(session)) : undefined;
   }
 
   function replaceSession(session: PetChatSession): void {
@@ -1394,6 +1446,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
   function canSubmitDraft(inputText: string): boolean {
     return (
       !thinkingSessionId
+      && !isSavingAttachments
       && (inputText.trim().length > 0 || attachmentDrafts.length > 0)
       && !hasBlockingAttachmentCapabilityWarning()
     );
@@ -2468,7 +2521,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
     render();
   }
 
-  function submitMessage(input: HTMLTextAreaElement): void {
+  async function submitMessage(input: HTMLTextAreaElement): Promise<void> {
     const text = input.value.trim();
     if (!canSubmitDraft(input.value)) {
       if (hasBlockingAttachmentCapabilityWarning()) {
@@ -2478,6 +2531,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
       return;
     }
     const messageText = text || '请看看这张图片。';
+    draftText = input.value;
 
     const session = getActiveSession();
     if (editingMessageId) {
@@ -2498,7 +2552,18 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
         createdAt: Date.now(),
         parentId: message.parentId,
       };
-      editedMessage.attachments = createMessageAttachmentsFromDrafts(attachmentDrafts, session.id, editedMessage.id, editedMessage.createdAt);
+      if (attachmentDrafts.length > 0) {
+        try {
+          isSavingAttachments = true;
+          render();
+          editedMessage.attachments = await createMessageAttachmentsFromDrafts(attachmentDrafts, session.id, editedMessage.id, editedMessage.createdAt);
+        } catch {
+          isSavingAttachments = false;
+          attachmentDraftNotice = IMAGE_ATTACHMENT_SAVE_FAILED_MESSAGE;
+          render();
+          return;
+        }
+      }
       session.messages.push(editedMessage);
       markSessionMessageAppended(session);
       persistMessageAppended(session, editedMessage);
@@ -2506,6 +2571,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
       draftText = '';
       attachmentDrafts = [];
       attachmentDraftNotice = undefined;
+      isSavingAttachments = false;
       input.value = '';
       root.querySelector<HTMLButtonElement>('[data-chat-send]')?.setAttribute('disabled', '');
       startReplyForSession(session);
@@ -2520,13 +2586,25 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
       createdAt: Date.now(),
       parentId: getCurrentMessageId(session),
     };
-    message.attachments = createMessageAttachmentsFromDrafts(attachmentDrafts, session.id, message.id, message.createdAt);
+    if (attachmentDrafts.length > 0) {
+      try {
+        isSavingAttachments = true;
+        render();
+        message.attachments = await createMessageAttachmentsFromDrafts(attachmentDrafts, session.id, message.id, message.createdAt);
+      } catch {
+        isSavingAttachments = false;
+        attachmentDraftNotice = IMAGE_ATTACHMENT_SAVE_FAILED_MESSAGE;
+        render();
+        return;
+      }
+    }
     session.messages.push(message);
     markSessionMessageAppended(session);
     persistMessageAppended(session, message);
     draftText = '';
     attachmentDrafts = [];
     attachmentDraftNotice = undefined;
+    isSavingAttachments = false;
     input.value = '';
     root.querySelector<HTMLButtonElement>('[data-chat-send]')?.setAttribute('disabled', '');
     startReplyForSession(session);
@@ -2613,14 +2691,14 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
       }
 
       event.preventDefault();
-      submitMessage(composerInput);
+      void submitMessage(composerInput);
     });
     form.addEventListener('submit', (event) => {
       event.preventDefault();
-      submitMessage(composerInput);
+      void submitMessage(composerInput);
     });
     send.addEventListener('click', () => {
-      submitMessage(composerInput);
+      void submitMessage(composerInput);
     });
     syncSendState();
   }

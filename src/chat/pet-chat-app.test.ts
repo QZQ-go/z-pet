@@ -5,6 +5,7 @@ import type { AiChatEvent } from "../ai/ai-chat-events";
 import type { AiSettingsSnapshot } from "../ai/ai-settings-store";
 import { createMemoryAiSettingsStore } from "../ai/ai-settings-store";
 import { createDefaultPetAiPersona } from "../ai/pet-ai-persona";
+import type { ChatAttachmentStorageDriver, ChatAttachmentWriteInput } from "./chat-attachment-storage";
 import { createMemoryConversationStore } from "./conversation-memory-store";
 import { createConversationStoreFromPetChatHistoryStore } from "./conversation-history-store-adapter";
 import type { ConversationStore } from "./conversation-store";
@@ -107,6 +108,41 @@ function createSingleConversationHistoryStore() {
 			},
 		],
 	});
+}
+
+function createMemoryChatAttachmentStorageDriver(): ChatAttachmentStorageDriver & {
+	writes: ChatAttachmentWriteInput[];
+	deletedSessionIds: string[];
+} {
+	const refsToSrc = new Map<string, string>();
+	const writes: ChatAttachmentWriteInput[] = [];
+	const deletedSessionIds: string[] = [];
+
+	return {
+		writes,
+		deletedSessionIds,
+		async writeImageAttachment(input) {
+			writes.push(input);
+			const extension = input.mediaType === "image/jpeg"
+				? "jpg"
+				: input.mediaType === "image/webp" ? "webp" : "png";
+			const storageRef = `chat/attachments/${input.sessionId}/${input.attachmentId}.${extension}`;
+			const src = `app-local://${storageRef}`;
+			refsToSrc.set(storageRef, src);
+
+			return {
+				storageRef,
+				filePath: `/app-local/${storageRef}`,
+				src,
+			};
+		},
+		async resolveAttachmentSrc(storageRef) {
+			return refsToSrc.get(storageRef) ?? `app-local://${storageRef}`;
+		},
+		async deleteSessionAttachments(sessionId) {
+			deletedSessionIds.push(sessionId);
+		},
+	};
 }
 
 describe("pet-chat-app", () => {
@@ -775,6 +811,57 @@ describe("pet-chat-app", () => {
 		).toBe("page");
 	});
 
+	it("resolves persisted image attachment refs when the chat app remounts", async () => {
+		const root = document.createElement("div");
+		const attachmentStorage = createMemoryChatAttachmentStorageDriver();
+		const conversationStore = createMemoryConversationStore({
+			activeSessionId: "session-1",
+			sessions: [
+				{
+					id: "session-1",
+					title: "图片对话",
+					createdAt: "2026-06-01T01:00:00.000Z",
+					updatedAt: "2026-06-01T01:01:00.000Z",
+					currentMessageId: "message-1",
+					messages: [
+						{
+							id: "message-1",
+							sessionId: "session-1",
+							role: "user",
+							content: "看看这张图。",
+							includeInAiHistory: true,
+							createdAt: "2026-06-01T01:01:00.000Z",
+							attachments: [
+								{
+									id: "attachment-1",
+									sessionId: "session-1",
+									messageId: "message-1",
+									kind: "image",
+									mediaType: "image/png",
+									displayName: "sketch.png",
+									sizeBytes: 5,
+									width: 640,
+									height: 480,
+									storageRef: "chat/attachments/session-1/attachment-1.png",
+									createdAt: "2026-06-01T01:01:00.000Z",
+								},
+							],
+						},
+					],
+				},
+			],
+		});
+
+		mountPetChatApp(root, { conversationStore, attachmentStorage });
+
+		await vi.waitFor(() => {
+			expect(root.querySelector("[data-chat-message-attachments]")).not.toBeNull();
+		});
+		expect(root.querySelector(".pet-chat-message-attachment__image")?.getAttribute("src")).toBe(
+			"app-local://chat/attachments/session-1/attachment-1.png",
+		);
+	});
+
 	it("saves new simulated conversations to the chat history store", async () => {
 		const root = document.createElement("div");
 		const chatHistoryStore = createMemoryPetChatHistoryStore();
@@ -824,6 +911,7 @@ describe("pet-chat-app", () => {
 	it("persists selected image attachments with the sent user message", async () => {
 		const root = document.createElement("div");
 		const conversationStore = createMemoryConversationStore();
+		const attachmentStorage = createMemoryChatAttachmentStorageDriver();
 		const aiSettingsStore = createMemoryAiSettingsStore({
 			activeConfigurationId: "openai__gpt-4o__",
 			configurations: [
@@ -843,7 +931,7 @@ describe("pet-chat-app", () => {
 			],
 		});
 
-		mountPetChatApp(root, { conversationStore, aiSettingsStore });
+		mountPetChatApp(root, { conversationStore, aiSettingsStore, attachmentStorage });
 		await selectChatAttachment(root, [
 			new File(["image"], "sketch.png", { type: "image/png" }),
 		]);
@@ -869,13 +957,20 @@ describe("pet-chat-app", () => {
 					sizeBytes: 5,
 					width: 640,
 					height: 480,
-					dataUrl: "data:image/png;base64,c2tldGNoLnBuZw==",
+					storageRef: expect.stringMatching(/^chat\/attachments\/session-\d+\/attachment-\d+\.png$/),
 				}),
 			]);
+			expect(session?.messages[0]?.attachments?.[0]?.dataUrl).toBeUndefined();
 		});
+		expect(attachmentStorage.writes).toEqual([
+			expect.objectContaining({
+				mediaType: "image/png",
+				dataUrl: "data:image/png;base64,c2tldGNoLnBuZw==",
+			}),
+		]);
 		expect(root.querySelector("[data-chat-message-attachments]")).not.toBeNull();
-		expect(root.querySelector(".pet-chat-message-attachment__image")?.getAttribute("src")).toBe(
-			"data:image/png;base64,c2tldGNoLnBuZw==",
+		expect(root.querySelector(".pet-chat-message-attachment__image")?.getAttribute("src")).toEqual(
+			expect.stringMatching(/^app-local:\/\/chat\/attachments\/session-\d+\/attachment-\d+\.png$/),
 		);
 	});
 

@@ -200,7 +200,7 @@ npm run build
 
 ## 波次 2：聊天附件持久化
 
-状态：in progress（2026-06-01）。
+状态：done（2026-06-02）。
 
 目标：
 
@@ -228,7 +228,7 @@ npm run build
 
 验收：
 
-- [ ] 发送带图片的消息后，重开聊天窗口仍能看到附件。
+- [x] 发送带图片的消息后，重开聊天窗口仍能看到附件。
 - [x] `chat_messages.content` 仍只保存文本，不保存 base64 图片。
 - [x] `chat_attachments.storage_ref` 是 app-local 相对引用，不是用户原始绝对路径。
 - [x] 删除会话时附件 metadata 被清理，附件文件有清理策略。
@@ -242,11 +242,11 @@ npm run build
 - 原生 SQLite 侧会 sanitize 附件类型、尺寸、显示名和 `storage_ref`；`chat_messages.content` 不保存 base64，`chat_attachments.storage_ref` 不保存用户原始绝对路径。
 - 聊天窗口发送图片后会把 draft 转成用户消息附件并在当前消息历史中渲染缩略图；纯文本 AI payload 仍保持现状。
 
-剩余工作：
+补充完成说明（2026-06-02）：
 
-- 新增聊天专用 app-local 文件写入 / 读取 driver，把发送版图片从 draft data URL 落到 `chat/attachments/<session-id>/<attachment-id>.<ext>`。
-- 重开聊天窗口时根据 `storage_ref` 解析可显示图片 src，而不是依赖当前窗口内存里的 draft data URL。
-- 删除会话时补附件文件清理；当前 SQLite 外键已清理 metadata，文件清理策略仍待实现。
+- 已新增聊天专用 app-local 文件写入 / 读取 driver 与 Tauri command，把发送版图片从 draft data URL 落到 `chat/attachments/<session-id>/<attachment-id>.<ext>`；数据库追加消息时只接收相对 `storage_ref`，不再持久化 `dataUrl`。
+- `mountDefaultPetChatApp()` 在 Tauri 环境中自动接入聊天附件 storage，`hydrateConversationSession()` 路径会按 `storage_ref` 解析可显示图片 src，重开聊天窗口后仍能渲染附件。
+- 删除会话时会先清理 SQLite metadata，再尝试删除该会话的 app-local 附件目录；清理失败不阻断 UI。当前尚未实现独立“删除单条消息”表面，若后续新增该能力，需要同步补消息级附件文件清理。
 
 建议验证：
 
