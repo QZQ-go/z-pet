@@ -10,6 +10,7 @@ import { resolveAiCredential } from "./ai-credential-boundary"
 import type { AiCredentialRef, AiCredentialStore } from "./ai-credential-store"
 import { createDefaultAiConnectionTestRunner } from "./ai-default-connection-test-runner"
 import {
+  type AiChatTraceAppender,
   type AiChatStreamMessage,
   type AiTextStreamRunner,
   streamAiTextChat,
@@ -37,6 +38,8 @@ export type AiGatewayServiceTextChatInput = {
   credentialRef?: AiCredentialRef
   baseURL?: string
   messages: readonly AiChatStreamMessage[]
+  traceId?: string
+  appendTrace?: AiChatTraceAppender
 }
 
 export type AiGatewayServiceConnectionTestInput = {

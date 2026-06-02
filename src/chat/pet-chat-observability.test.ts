@@ -84,6 +84,35 @@ describe("pet chat observability", () => {
     ]);
   });
 
+  it("redacts image data URLs from scalar and array payload summaries", () => {
+    const store = createAiChatTraceStore({
+      createId: () => "trace-event-1",
+      now: () => new Date("2026-06-01T00:00:00.000Z"),
+    });
+
+    store.append({
+      traceId: "round-1",
+      step: "request-assembly",
+      result: "ok",
+      payloadSummary: {
+        imageDataUrl: "data:image/png;base64,c2VjcmV0LWltYWdl",
+        imageDataUrls: [
+          "data:image/webp;base64,c2VjcmV0LXdlYnA=",
+          "image/png",
+        ],
+      },
+    });
+
+    expect(store.listRecent()).toEqual([
+      expect.objectContaining({
+        payloadSummary: {
+          imageDataUrl: "[redacted]",
+          imageDataUrls: ["[redacted]", "image/png"],
+        },
+      }),
+    ]);
+  });
+
   it("derives a stable round trace id from conversation and message ids", () => {
     expect(createAiChatRoundTraceId("conversation-1", "message-1")).toBe(
       "chat:conversation-1:message-1",
