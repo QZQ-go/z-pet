@@ -78,7 +78,7 @@ export function resolveAiModelRoute(
   }
 
   if (providerId === "openai") {
-    return createAiModelRoute(providerId, routeModelId, "ai-sdk-adapter-fallback", "sdk-openai", "sdk-adapter", true, Boolean(input.model?.supportsVision))
+    return createAiModelRoute(providerId, routeModelId, "ai-sdk-adapter-fallback", "sdk-openai", "sdk-adapter", true, false)
   }
 
   if (providerId === "anthropic") {
@@ -98,7 +98,7 @@ export function resolveAiModelRoute(
   }
 
   if (providerId === "openrouter") {
-    return createAiModelRoute(providerId, routeModelId, "ai-sdk-adapter-fallback", "sdk-openrouter", "sdk-adapter", true, Boolean(input.model?.supportsVision))
+    return createAiModelRoute(providerId, routeModelId, "ai-sdk-adapter-fallback", "sdk-openrouter", "sdk-adapter", true, false)
   }
 
   if (providerId === "openai-compatible") {

@@ -913,12 +913,13 @@ describe("pet-chat-app", () => {
 		const conversationStore = createMemoryConversationStore();
 		const attachmentStorage = createMemoryChatAttachmentStorageDriver();
 		const aiSettingsStore = createMemoryAiSettingsStore({
-			activeConfigurationId: "openai__gpt-4o__",
+			activeConfigurationId: "openai-compatible__gpt-4o__",
 			configurations: [
 				{
-					id: "openai__gpt-4o__",
-					providerId: "openai",
+					id: "openai-compatible__gpt-4o__",
+					providerId: "openai-compatible",
 					modelId: "gpt-4o",
+					apiFormat: "openai-responses",
 					models: [
 						{
 							id: "gpt-4o",
@@ -979,12 +980,13 @@ describe("pet-chat-app", () => {
 		const submittedMessages: unknown[] = [];
 		const attachmentStorage = createMemoryChatAttachmentStorageDriver();
 		const aiSettingsStore = createMemoryAiSettingsStore({
-			activeConfigurationId: "openai__gpt-4o__",
+			activeConfigurationId: "openai-compatible__gpt-4o__",
 			configurations: [
 				{
-					id: "openai__gpt-4o__",
-					providerId: "openai",
+					id: "openai-compatible__gpt-4o__",
+					providerId: "openai-compatible",
 					modelId: "gpt-4o",
+					apiFormat: "openai-responses",
 					models: [
 						{
 							id: "gpt-4o",
@@ -1607,12 +1609,13 @@ describe("pet-chat-app", () => {
 	it("selects image attachments, renders previews, and removes a draft", async () => {
 		const root = document.createElement("div");
 		const aiSettingsStore = createMemoryAiSettingsStore({
-			activeConfigurationId: "vision-openai",
+			activeConfigurationId: "vision-openai-compatible",
 			configurations: [
 				{
-					id: "vision-openai",
-					providerId: "openai",
+					id: "vision-openai-compatible",
+					providerId: "openai-compatible",
 					modelId: "gpt-4o-mini",
+					apiFormat: "openai-responses",
 					models: [
 						{
 							id: "gpt-4o-mini",

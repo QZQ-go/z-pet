@@ -125,4 +125,23 @@ describe("AI model routing", () => {
       vision: false,
     })
   })
+
+  test("keeps SDK fallback routes text-only even when model metadata reports vision", () => {
+    expect(resolveAiModelRoute({
+      providerId: "openai",
+      modelId: "gpt-4o-mini",
+      model: { supportsVision: true },
+    })).toMatchObject({
+      transport: "sdk-openai",
+      vision: false,
+    })
+    expect(resolveAiModelRoute({
+      providerId: "openrouter",
+      modelId: "openai/gpt-4o-mini",
+      model: { supportsVision: true },
+    })).toMatchObject({
+      transport: "sdk-openrouter",
+      vision: false,
+    })
+  })
 })

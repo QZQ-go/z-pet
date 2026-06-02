@@ -99,7 +99,7 @@ OpenAI-compatible endpoint 应作为通用 provider 分类进入 registry；WeCo
 - 是否支持 tool call
 - 是否支持 reasoning 或 provider-specific thinking 字段
 
-桌宠聊天第一阶段以 text streaming 为基础能力；图片输入由 `resolveAiModelRoute(...).vision` 和连接 / 模型 metadata 中的 `supportsVision` 显式控制。OpenAI-compatible endpoint 不能只因为协议兼容就默认支持图片；只有当前 route / model 明确 `supportsVision: true` 时，Gateway 才会允许 image parts 进入 native adapter。OpenAI Responses、OpenAI-compatible chat-completions、Anthropic Messages 和 Gemini GenerateContent 的低风险动作建议 tool calling 作为 advanced 能力切片保留，但由 `src/ai/ai-pet-action-tool-call-policy.ts` 控制，MVP 前默认 disabled。Provider-level metadata 只能表达 provider 默认路线的大致能力；用户可见的动作能力和 endpoint path 摘要必须同时区分 `resolveAiModelRoute(...).toolCalls` 能力与当前 product runtime policy，因为同一个 provider 可能同时提供 native tools 路线、`ai-sdk-adapter-fallback` 仅文本路线，或 OpenAI-compatible 下的模型级请求格式覆盖路线。
+桌宠聊天第一阶段以 text streaming 为基础能力；图片输入由 `resolveAiModelRoute(...).vision` 和连接 / 模型 metadata 中的 `supportsVision` 显式控制。OpenAI-compatible endpoint 不能只因为协议兼容就默认支持图片；只有当前 route 拥有 native image-part transform 且当前 model 明确 `supportsVision: true` 时，Gateway 才会允许 image parts 进入 native adapter。OpenAI Responses、OpenAI-compatible chat-completions、Anthropic Messages 和 Gemini GenerateContent 的低风险动作建议 tool calling 作为 advanced 能力切片保留，但由 `src/ai/ai-pet-action-tool-call-policy.ts` 控制，MVP 前默认 disabled。Provider-level metadata 只能表达 provider 默认路线的大致能力；用户可见的动作能力和 endpoint path 摘要必须同时区分 `resolveAiModelRoute(...).toolCalls` 能力与当前 product runtime policy，因为同一个 provider 可能同时提供 native tools 路线、`ai-sdk-adapter-fallback` 仅文本路线，或 OpenAI-compatible 下的模型级请求格式覆盖路线。
 
 当前模型发现已经作为连接级能力进入 provider integration 边界：`src/ai/ai-tauri-model-discovery-runner.ts` 调用 Tauri `ai_discover_models` command，Rust 侧在 `src-tauri/src/commands/ai.rs` 使用当前连接的 provider、base URL、`apiFormat` 和 credential ref 发起最小 `/models` 请求。第一阶段支持 OpenAI、OpenAI-compatible 和 OpenRouter；Anthropic 与 Gemini 仍依赖内置推荐与手动模型，后续按各自 API 能力补齐。Discovery 输出统一的 `AiDiscoveredModel[]`，只包含模型 ID、展示名和少量脱敏能力字段，不把 provider 原始响应、Authorization header 或包含 key 的 URL 返回给 UI。设置层会把这些脱敏字段合并进连接级 `AiConnectionModel[]` metadata，同时继续保留 `modelIds` 作为兼容模型 ID 列表；远端 `supportsToolCalls` / `supportsVision` 只表达发现结果，不能覆盖 route-level 动作能力判定。`AiConnectionModel.apiFormat` 是用户手动维护的运行路线覆盖，远端刷新不能删除或静默覆盖该字段。
 
@@ -237,7 +237,7 @@ Provider Integration 层应把错误分成应用可理解的类别：
 - UI、运行时和套组数据不能依赖 provider 原始响应结构
 - Provider-native tool/function calling 只能作为 AI Gateway 内部结构化输出手段；下游只能消费规范化后的应用级事件或动作意图
 - 第一阶段优先支持 text streaming chat 与受控图片输入 MVP，不用为了未来 agent 能力扩大默认权限
-- 图片输入必须由 route / model 的 vision capability 显式放行；OpenAI-compatible endpoint 默认不因协议兼容开放图片
+- 图片输入必须由 route transport / model 的 vision capability 显式放行；AI SDK fallback 保持 text-only adapter，OpenAI-compatible endpoint 默认不因协议兼容开放图片
 - 新 provider 默认先评估是否可通过 AI SDK 或 OpenAI-compatible adapter 接入
 - Provider metadata 可以描述高级能力，但不能让未实现能力阻塞基础聊天
 - API key 与 access token 永远不属于可分享套组

@@ -17,7 +17,7 @@
 - `src/chat/pet-chat-app.ts` 的 `data-chat-attach` 已成为图片选择入口。
 - `PetChatMessage` / `ConversationMessage` 支持图片附件 metadata；Gateway 输入支持 provider-neutral text / image parts，同时保留 text-only adapter。
 - `chat_messages.content TEXT` 仍只保存文本正文 / 搜索预览；图片 metadata 存在 `chat_attachments`，文件保存在 app local data 的聊天附件目录。
-- `src/ai/ai-gateway.ts` 会按 route / model 的 `supportsVision` gate 图片输入；`src-tauri/src/commands/ai.rs` 会把 image parts 转成 OpenAI Responses、OpenAI chat-completions、Anthropic Messages 和 Gemini GenerateContent 的 provider payload。
+- `src/ai/ai-gateway.ts` 会按 native vision route 与 model `supportsVision` gate 图片输入；`src-tauri/src/commands/ai.rs` 会把 image parts 转成 OpenAI Responses、OpenAI chat-completions、Anthropic Messages 和 Gemini GenerateContent 的 provider payload。
 - OpenAI-compatible endpoint 默认保守关闭图片，只有连接 / 模型 metadata 明确 `supportsVision` 时才允许发送。
 
 因此，本路线目标不是一次性做通用文件系统，而是把图片附件从 UI、历史存储、provider-neutral Gateway contract 到 native provider transform 逐层打通，并为后续文档 / RAG 能力留下边界。
@@ -58,7 +58,7 @@
 
 ### 能力驱动 UI
 
-是否可发送图片必须由 route / model 的 vision capability 决定。OpenAI-compatible endpoint 尤其不能只因接口兼容就默认放开图片。
+是否可发送图片必须由 route transport 与 model 的 vision capability 共同决定。OpenAI-compatible endpoint 尤其不能只因接口兼容就默认放开图片；AI SDK fallback 在第一版仍是 text-only adapter，不能因为模型 metadata 标记 vision 就放行图片。
 
 ### 低敏持久化
 
@@ -188,7 +188,7 @@ chat/attachments/<session-id>/<attachment-id>.<ext>
 完成说明：
 
 - 已新增聊天专用图片附件 draft helper；第一波仅维护 composer draft，不写入 SQLite，不写入桌宠素材 asset store，不进入 AI Gateway payload。
-- route / model vision gate 已接入模型 metadata 的 `supportsVision`，默认保守关闭；OpenAI-compatible 不因协议兼容自动放开图片。
+- route / model vision gate 已接入模型 metadata 的 `supportsVision`，默认保守关闭；只有已拥有 image part provider transform 的 native route 才能放行图片，OpenAI-compatible 不因协议兼容自动放开图片。
 - 纯图片发送在第一波仍落为默认文本提示；真实图片随消息发送、历史渲染与 provider transform 留给波次 2-4。
 
 建议验证：
@@ -294,7 +294,7 @@ npm run build
 
 - 已新增 `AiChatMessagePart` / `AiChatMessage` provider-neutral contract，并保留 `AiTextOnlyChatMessage` 与 text-only adapter 供 SDK fallback 和旧测试继续使用。
 - 聊天窗口会把当前可见链路中当前用户消息的图片附件转成 image parts；历史图片默认不重放进模型上下文，避免第一版扩大 token 与隐私边界。
-- Gateway 会在 route / model 不支持 vision 或 image part 不合法时，在 provider 调用前返回脱敏 `unsupported-capability`；事件本身不携带 base64、provider payload 或本机路径。
+- Gateway 会在 route transport / model 不支持 vision 或 image part 不合法时，在 provider 调用前返回脱敏 `unsupported-capability`；事件本身不携带 base64、provider payload 或本机路径。
 
 建议验证：
 
@@ -344,6 +344,7 @@ npm run build
 - Rust native command 已扩展反序列化 provider-neutral text / image parts，并在请求前二次校验图片 mime、data URL、附件 id、显示名和大小。
 - OpenAI Responses 输出 `input_text` / `input_image`；OpenAI chat-completions 在含图片时输出 content parts array；Anthropic Messages 输出 text / image content blocks；Gemini GenerateContent 输出 text / `inlineData` parts。
 - TypeScript Tauri runner 会把 provider-neutral parts 原样传给 `ai_complete_text_chat`，仍不通过 command args 传 API key。
+- AI SDK fallback 仍保持 text-only adapter，不声明 vision capability，避免图片 part 被降级为纯文本后静默丢失。
 
 建议验证：
 
