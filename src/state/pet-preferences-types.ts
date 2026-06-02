@@ -151,7 +151,7 @@ export const MAX_REST_DURATION_MS = 20_000;
 export const DEFAULT_PET_SUITE_ID = 'default-suite';
 export const DEFAULT_PET_SUITE_NAME = '猫娘小Z';
 export const DEFAULT_SYSTEM_SUITE_TEMPLATE_ID = 'default-pet';
-export const DEFAULT_SYSTEM_SUITE_TEMPLATE_VERSION = 1;
+export const DEFAULT_SYSTEM_SUITE_TEMPLATE_VERSION = 2;
 export const PREFERENCES_KEY = 'z-pet:preferences';
 
 export const SUPPORTED_PET_VISUAL_SLOTS = [

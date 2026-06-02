@@ -7,6 +7,7 @@ import {
 	type AiSettingsSnapshot,
 	type AiSettingsStore,
 } from "../ai/ai-settings-store";
+import { createTauriAppScopedAiSettingsStore } from "../ai/ai-settings-persistence";
 import {
 	mountPetChatApp,
 	type PetChatResponder,
@@ -116,13 +117,23 @@ function resolveDefaultAiSettingsSnapshot(options: MountDefaultPetChatAppOptions
 		: createStorageAiSettingsStore(window.localStorage).getSnapshot();
 }
 
-function resolveDefaultAiSettingsStore(options: MountDefaultPetChatAppOptions): AiSettingsStore | undefined {
+async function resolveDefaultAiSettingsStore(options: MountDefaultPetChatAppOptions): Promise<AiSettingsStore | undefined> {
 	if (options.aiSettingsStore) {
 		return options.aiSettingsStore;
 	}
 
 	if (typeof window === "undefined") {
 		return undefined;
+	}
+
+	if ("__TAURI_INTERNALS__" in window || "__TAURI__" in window) {
+		try {
+			return await createTauriAppScopedAiSettingsStore({
+				legacyStorage: window.localStorage,
+			});
+		} catch {
+			// Fall back to WebView-local settings when the app-scoped store is unavailable.
+		}
 	}
 
 	return createStorageAiSettingsStore(window.localStorage);
@@ -215,7 +226,7 @@ export async function mountDefaultPetChatApp(
 		options.conversationStore
 		?? await createDefaultConversationStore(fallbackChatHistoryStorage)
 		?? createFallbackConversationStore(fallbackChatHistoryStore);
-	const aiSettingsStore = resolveDefaultAiSettingsStore(options);
+	const aiSettingsStore = await resolveDefaultAiSettingsStore(options);
 	const aiSettings = aiSettingsStore?.getSnapshot() ?? resolveDefaultAiSettingsSnapshot(options);
 	const activeConfiguration = aiSettingsStore
 		?.getConfigurations()

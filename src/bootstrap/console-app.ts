@@ -2,6 +2,8 @@ import {
 	type AiCredentialStore,
 	createPersistentAiCredentialStore,
 } from "../ai/ai-credential-store";
+import { createTauriAppScopedAiSettingsStore } from "../ai/ai-settings-persistence";
+import type { AiSettingsStore } from "../ai/ai-settings-store";
 import { createTauriLocalFileAiCredentialPersistence } from "../ai/ai-tauri-credential-persistence";
 import type { InstalledAssetRegistry } from "../asset-store/pet-asset-registry";
 import type { BundledSystemGalleryItem } from "../asset-store/pet-bundled-assets";
@@ -20,6 +22,7 @@ export async function mountDefaultPetConsoleApp(
 	options: MountDefaultPetConsoleAppOptions,
 ): Promise<void> {
 	let aiCredentialStore: AiCredentialStore | undefined;
+	let aiSettingsStore: AiSettingsStore | undefined;
 
 	try {
 		aiCredentialStore = await resolveWithBootstrapTimeout(
@@ -32,10 +35,22 @@ export async function mountDefaultPetConsoleApp(
 		aiCredentialStore = undefined;
 	}
 
+	try {
+		aiSettingsStore = await resolveWithBootstrapTimeout(
+			createTauriAppScopedAiSettingsStore({
+				legacyStorage: window.localStorage,
+			}),
+			undefined,
+		);
+	} catch {
+		aiSettingsStore = undefined;
+	}
+
 	await mountPetConsoleApp(root, {
 		appearance: options.appearance,
 		bundledGalleryItems: options.bundledGalleryItems,
 		installedAssetRegistry: options.installedAssetRegistry,
+		aiSettingsStore,
 		aiCredentialStore,
 	});
 }

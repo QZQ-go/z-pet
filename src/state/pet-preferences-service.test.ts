@@ -4,6 +4,7 @@ import {
   createPetPreferencesService,
   type PetPreferencesService,
 } from './pet-preferences-service';
+import { DEFAULT_SYSTEM_SUITE_TEMPLATE_VERSION } from './pet-preferences-types';
 import { DEFAULT_PET_REST_CONFIG, DEFAULT_PET_SCHEDULER_CONFIG } from '../runtime/pet-runtime-contract';
 
 function createStorageStub(): Storage {
@@ -90,7 +91,7 @@ describe('createPetPreferencesService', () => {
 			provenance: {
 				type: 'template-seeded',
 				templateId: 'default-pet',
-				templateVersion: 1,
+				templateVersion: DEFAULT_SYSTEM_SUITE_TEMPLATE_VERSION,
 			},
 			restConfig: DEFAULT_PET_REST_CONFIG,
 			appearanceSources: {},
@@ -701,7 +702,7 @@ describe('createPetPreferencesService', () => {
 			provenance: {
 				type: 'template-seeded',
 				templateId: 'default-pet',
-				templateVersion: 1,
+				templateVersion: DEFAULT_SYSTEM_SUITE_TEMPLATE_VERSION,
 			},
 			restConfig: DEFAULT_PET_REST_CONFIG,
 			appearanceSources: {},

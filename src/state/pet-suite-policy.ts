@@ -5,6 +5,10 @@ import type {
   PetSuitePolicy,
   PetSuiteProvenance,
 } from './pet-preferences-types';
+import {
+  DEFAULT_SYSTEM_SUITE_TEMPLATE_ID,
+  DEFAULT_SYSTEM_SUITE_TEMPLATE_VERSION,
+} from './pet-preferences-types';
 
 export function sanitizePetSuiteProvenance(
   provenance: unknown,
@@ -39,7 +43,11 @@ export function sanitizePetSuiteProvenance(
   }
 
   return suiteId === 'default-suite'
-    ? { type: 'template-seeded', templateId: 'default-pet', templateVersion: 1 }
+    ? {
+        type: 'template-seeded',
+        templateId: DEFAULT_SYSTEM_SUITE_TEMPLATE_ID,
+        templateVersion: DEFAULT_SYSTEM_SUITE_TEMPLATE_VERSION,
+      }
     : { type: 'user' };
 }
 

@@ -23,6 +23,8 @@ import {
 import {
   DEFAULT_PET_SUITE_ID,
   DEFAULT_PET_SUITE_NAME,
+  DEFAULT_SYSTEM_SUITE_TEMPLATE_ID,
+  DEFAULT_SYSTEM_SUITE_TEMPLATE_VERSION,
   SUPPORTED_PET_VISUAL_SLOTS,
 } from './pet-preferences-types';
 import {
@@ -174,6 +176,39 @@ function shouldMigrateLegacyThinkingBinding(
   const rawThinkingBinding = (triggerBindings as Partial<PetTriggerBindings>)[AI_THINKING_TRIGGER_TOKEN];
   return rawThinkingBinding === LEGACY_AI_THINKING_ACTION_GROUP_ID &&
     !hasRawActionGroupId(actionGroups, DEFAULT_AI_THINKING_ACTION_GROUP_ID);
+}
+
+function shouldBackfillDefaultSuiteThinkingBinding(
+  suiteId: string,
+  provenance: ReturnType<typeof sanitizePetSuiteProvenance>,
+  triggerBindings: PetTriggerBindings,
+  actionGroups: PetActionEditorSuiteActionGroupInput[],
+): boolean {
+  if (
+    suiteId !== DEFAULT_PET_SUITE_ID ||
+    provenance.type !== 'template-seeded' ||
+    provenance.templateId !== DEFAULT_SYSTEM_SUITE_TEMPLATE_ID ||
+    provenance.templateVersion >= DEFAULT_SYSTEM_SUITE_TEMPLATE_VERSION
+  ) {
+    return false;
+  }
+
+  return triggerBindings[AI_THINKING_TRIGGER_TOKEN] === null &&
+    actionGroups.some((group) => group.id === DEFAULT_AI_THINKING_ACTION_GROUP_ID);
+}
+
+function resolveTemplateSeededProvenanceAfterDefaultBackfill(
+  provenance: ReturnType<typeof sanitizePetSuiteProvenance>,
+  didBackfillThinkingBinding: boolean,
+): ReturnType<typeof sanitizePetSuiteProvenance> {
+  if (!didBackfillThinkingBinding || provenance.type !== 'template-seeded') {
+    return provenance;
+  }
+
+  return {
+    ...provenance,
+    templateVersion: DEFAULT_SYSTEM_SUITE_TEMPLATE_VERSION,
+  };
 }
 
 export function cloneGalleryItems(galleryItems: PetGalleryItem[]): PetGalleryItem[] {
@@ -370,13 +405,32 @@ function sanitizeSuite(
     sanitizeActionEditorSuiteActionGroups(candidate.actionGroups, fallbackActionGroups, legacyRestDurationFallbackMs),
     installedAssetRegistry,
   );
+  const provenance = sanitizePetSuiteProvenance(candidate.provenance, id);
+  const triggerBindings = resolveSuiteTriggerBindings(candidate.triggerBindings, actionGroups, {
+    migrateLegacyThinkingBinding: shouldMigrateLegacyThinkingBinding(candidate.triggerBindings, candidate.actionGroups),
+  });
+  const shouldBackfillThinkingBinding = shouldBackfillDefaultSuiteThinkingBinding(
+    id,
+    provenance,
+    triggerBindings,
+    actionGroups,
+  );
+  const nextTriggerBindings = shouldBackfillThinkingBinding
+    ? {
+        ...triggerBindings,
+        [AI_THINKING_TRIGGER_TOKEN]: DEFAULT_AI_THINKING_ACTION_GROUP_ID,
+      }
+    : triggerBindings;
 
   return {
     id,
     name: typeof candidate.name === 'string' && candidate.name.trim().length > 0
       ? candidate.name.trim()
       : fallback.name,
-    provenance: sanitizePetSuiteProvenance(candidate.provenance, id),
+    provenance: resolveTemplateSeededProvenanceAfterDefaultBackfill(
+      provenance,
+      shouldBackfillThinkingBinding,
+    ),
     schedulerConfig: sanitizeSchedulerConfig(candidate.schedulerConfig, candidate.restConfig),
     restConfig: sanitizeRestConfig(candidate.restConfig),
     appearanceSources: resolveSuiteAppearanceSources({
@@ -389,9 +443,7 @@ function sanitizeSuite(
     actionGroups,
     createdActionGroups,
     removedActionEditorActionGroupIds,
-    triggerBindings: resolveSuiteTriggerBindings(candidate.triggerBindings, actionGroups, {
-      migrateLegacyThinkingBinding: shouldMigrateLegacyThinkingBinding(candidate.triggerBindings, candidate.actionGroups),
-    }),
+    triggerBindings: nextTriggerBindings,
     galleryItems: galleryItems.length > 0
       ? galleryItems
       : cloneGalleryItems(fallback.galleryItems),

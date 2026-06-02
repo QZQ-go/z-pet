@@ -244,6 +244,8 @@ System Suite Template
 
 这保证用户创作不被升级破坏，同时又允许官方默认体验继续演进。
 
+当前系统默认模板版本为 v2。v2 的差异是系统默认 `template-seeded` working suite 应默认启用本地聊天思考反馈入口：`ai.presence.thinking -> feedback-thinking`。为了修复 v1 默认套组曾经保存为禁用状态的情况，preferences sanitize 会仅对旧版本 `default-suite` / `default-pet` 的 template-seeded working suite 做一次兼容 backfill：当 `ai.presence.thinking` 为 `null` 且 `feedback-thinking` 动作组存在时，恢复为 `feedback-thinking` 并把 provenance 提升到当前模板版本。用户自建套组、导入套组和当前版本模板套组仍然保留用户显式禁用或重定向的触发绑定。
+
 ## 与其他边界的关系
 
 ### Preferences / App State

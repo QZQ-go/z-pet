@@ -2,7 +2,11 @@
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_PET_REST_CONFIG } from "../runtime/pet-runtime-contract";
-import { loadPetPreferences, savePetPreferences } from "../state/pet-preferences";
+import {
+	DEFAULT_SYSTEM_SUITE_TEMPLATE_VERSION,
+	loadPetPreferences,
+	savePetPreferences,
+} from "../state/pet-preferences";
 import { mountPetConsoleApp } from "./app";
 import {
 	createStorageStub,
@@ -212,7 +216,7 @@ describe("suite-panel", () => {
 			provenance: {
 				type: "template-seeded",
 				templateId: "default-pet",
-				templateVersion: 1,
+				templateVersion: DEFAULT_SYSTEM_SUITE_TEMPLATE_VERSION,
 			},
 		});
 		expect(root.querySelector('[data-suite-card="suite-1"]')).not.toBeNull();

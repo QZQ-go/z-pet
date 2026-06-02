@@ -10,6 +10,7 @@ import {
 	DEFAULT_PET_SCALE,
 	DEFAULT_PET_SUITE_ID,
 	DEFAULT_PET_SUITE_NAME,
+	DEFAULT_SYSTEM_SUITE_TEMPLATE_VERSION,
 	DEFAULT_PET_TRIGGER_BINDINGS,
 	exportActivePetSuitePackage,
 	importPetSuitePackage,
@@ -76,7 +77,7 @@ describe("pet-preferences", () => {
 						provenance: {
 							type: "template-seeded",
 							templateId: "default-pet",
-							templateVersion: 1,
+							templateVersion: DEFAULT_SYSTEM_SUITE_TEMPLATE_VERSION,
 						},
 						schedulerConfig: DEFAULT_PET_SCHEDULER_CONFIG,
 						restConfig: DEFAULT_PET_REST_CONFIG,
@@ -140,12 +141,102 @@ describe("pet-preferences", () => {
 			provenance: {
 				type: "template-seeded",
 				templateId: "default-pet",
-				templateVersion: 1,
+				templateVersion: DEFAULT_SYSTEM_SUITE_TEMPLATE_VERSION,
 			},
 			appearanceSources: {
 				idle: "data:image/png;base64,custom-idle",
 			},
 		});
+	});
+
+	it("backfills thinking presence binding for old default template-seeded suites", () => {
+		const preferences = sanitizePetPreferences({
+			petScale: 1,
+			restConfig: DEFAULT_PET_REST_CONFIG,
+			appearanceSources: {},
+			actionEditorActionGroupSettings: {},
+			createdActionGroups: [],
+			galleryItems: [],
+			gallerySystemItemNames: {},
+			dividerPercent: 50,
+			suiteLibrary: {
+				activeSuiteId: DEFAULT_PET_SUITE_ID,
+				suites: [
+					{
+						id: DEFAULT_PET_SUITE_ID,
+						name: DEFAULT_PET_SUITE_NAME,
+						provenance: {
+							type: "template-seeded",
+							templateId: "default-pet",
+							templateVersion: 1,
+						},
+						actionEditorActionGroupSettings: {},
+						actionGroups: [
+							{
+								id: "feedback-thinking",
+								stateGroupId: "user-feedback",
+								visualSlot: "feedback-thinking",
+								durationMs: 5_000,
+								selectedAppliedActionId: null,
+							},
+						],
+						triggerBindings: {
+							...DEFAULT_PET_TRIGGER_BINDINGS,
+							"ai.presence.thinking": null,
+						},
+					},
+				],
+			},
+		});
+		const suite = preferences.suiteLibrary.suites[0];
+
+		expect(suite?.triggerBindings?.["ai.presence.thinking"]).toBe("feedback-thinking");
+		expect(suite?.provenance).toMatchObject({
+			type: "template-seeded",
+			templateId: "default-pet",
+			templateVersion: DEFAULT_SYSTEM_SUITE_TEMPLATE_VERSION,
+		});
+		expect(preferences.triggerBindings["ai.presence.thinking"]).toBe("feedback-thinking");
+	});
+
+	it("preserves disabled thinking presence binding for user suites", () => {
+		const preferences = sanitizePetPreferences({
+			petScale: 1,
+			restConfig: DEFAULT_PET_REST_CONFIG,
+			appearanceSources: {},
+			actionEditorActionGroupSettings: {},
+			createdActionGroups: [],
+			galleryItems: [],
+			gallerySystemItemNames: {},
+			dividerPercent: 50,
+			suiteLibrary: {
+				activeSuiteId: "suite-user",
+				suites: [
+					{
+						id: "suite-user",
+						name: "Custom",
+						provenance: { type: "user" },
+						actionEditorActionGroupSettings: {},
+						actionGroups: [
+							{
+								id: "feedback-thinking",
+								stateGroupId: "user-feedback",
+								visualSlot: "feedback-thinking",
+								durationMs: 5_000,
+								selectedAppliedActionId: null,
+							},
+						],
+						triggerBindings: {
+							...DEFAULT_PET_TRIGGER_BINDINGS,
+							"ai.presence.thinking": null,
+						},
+					},
+				],
+			},
+		});
+
+		expect(preferences.triggerBindings["ai.presence.thinking"]).toBeNull();
+		expect(preferences.suiteLibrary.suites[0]?.triggerBindings?.["ai.presence.thinking"]).toBeNull();
 	});
 
 	it("sanitizes suite-scoped AI persona and projects the active suite persona", () => {
@@ -299,7 +390,7 @@ describe("pet-preferences", () => {
 						provenance: {
 							type: "template-seeded",
 							templateId: "default-pet",
-							templateVersion: 1,
+							templateVersion: DEFAULT_SYSTEM_SUITE_TEMPLATE_VERSION,
 						},
 						restConfig: {
 							...DEFAULT_PET_REST_CONFIG,

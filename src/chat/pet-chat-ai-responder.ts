@@ -9,6 +9,7 @@ import {
   createDefaultAiSettingsSnapshot,
   createStorageAiSettingsStore,
 } from '../ai/ai-settings-store';
+import { createTauriAppScopedAiSettingsStore } from '../ai/ai-settings-persistence';
 import { createTauriLocalFileAiCredentialPersistence } from '../ai/ai-tauri-credential-persistence';
 import { createTauriAiTextStreamRunner } from '../ai/ai-tauri-text-chat-runner';
 import {
@@ -86,10 +87,8 @@ export function createPetChatAiResponder(input: CreatePetChatAiResponderInput): 
 export async function createDefaultPetChatAiResponder(
   input: CreateDefaultPetChatAiResponderInput = {},
 ): Promise<PetChatResponder> {
-  const aiSettings = input.aiSettingsStore?.getSnapshot()
-    ?? (typeof window === 'undefined'
-      ? createDefaultAiSettingsSnapshot()
-      : createStorageAiSettingsStore(window.localStorage).getSnapshot());
+  const aiSettingsStore = input.aiSettingsStore ?? await resolveDefaultAiSettingsStore();
+  const aiSettings = aiSettingsStore?.getSnapshot() ?? createDefaultAiSettingsSnapshot();
   const credentialStore = input.credentialStore
     ?? await createPersistentAiCredentialStore(createTauriLocalFileAiCredentialPersistence());
   const service = createAiGatewayService({
@@ -113,6 +112,24 @@ export async function createDefaultPetChatAiResponder(
     aiPersona: input.aiPersona ?? petPreferences?.aiPersona,
     createId: input.createId,
   });
+}
+
+async function resolveDefaultAiSettingsStore(): Promise<AiSettingsStore | undefined> {
+  if (typeof window === 'undefined') {
+    return undefined;
+  }
+
+  if ('__TAURI_INTERNALS__' in window || '__TAURI__' in window) {
+    try {
+      return await createTauriAppScopedAiSettingsStore({
+        legacyStorage: window.localStorage,
+      });
+    } catch {
+      // Fall back to WebView-local settings when the app-scoped store is unavailable.
+    }
+  }
+
+  return createStorageAiSettingsStore(window.localStorage);
 }
 
 function resolvePetPreferencesStorage(storage: Pick<Storage, 'getItem'> | undefined): Pick<Storage, 'getItem'> {
