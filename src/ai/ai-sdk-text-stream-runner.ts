@@ -2,6 +2,7 @@ import type { streamText, ToolSet } from "ai"
 
 import type { AiTextOnlyChatMessage, AiTextStreamChunk, AiTextStreamRequest, AiTextStreamRunner } from "./ai-gateway"
 import { AiTextStreamError } from "./ai-gateway"
+import { toAiTextOnlyChatMessages } from "./ai-gateway"
 import { resolveAiModelRoute } from "./ai-model-routing"
 import { isAiPetActionToolCallRuntimeEnabled } from "./ai-pet-action-tool-call-policy"
 import type { AiTextStreamProviderId } from "./ai-provider-registry"
@@ -66,7 +67,7 @@ export function createAiSdkTextStreamRunner<TModel>(
     const model = createModel({ apiKey: requireAiTextStreamApiKey(request), baseURL: request.baseURL })(route.modelId)
     const streamInput: AiSdkStreamTextInput<TModel> = {
       model,
-      messages: request.messages,
+      messages: toAiTextOnlyChatMessages(request.messages),
     }
 
     const enablePetActionTools = isAiPetActionToolCallRuntimeEnabled(route)
@@ -82,7 +83,7 @@ export function createAiSdkTextStreamRunner<TModel>(
         throw error
       }
 
-      yield* streamAiSdkTextResult(input.streamText({ model, messages: request.messages }), { parsePetActionTools: false })
+      yield* streamAiSdkTextResult(input.streamText({ model, messages: toAiTextOnlyChatMessages(request.messages) }), { parsePetActionTools: false })
     }
   }
 }
@@ -239,7 +240,7 @@ export function createDefaultAiSdkTextStreamRunner(): AiTextStreamRunner {
     const enablePetActionTools = isAiPetActionToolCallRuntimeEnabled(route)
     const streamInput: Parameters<typeof streamText>[0] = {
       model,
-      messages: [...request.messages],
+      messages: toAiTextOnlyChatMessages(request.messages),
       ...(enablePetActionTools ? { tools: await createAiSdkPetActionTools() } : {}),
     }
 
@@ -252,7 +253,7 @@ export function createDefaultAiSdkTextStreamRunner(): AiTextStreamRunner {
 
       yield* streamAiSdkTextResult(streamText({
         model,
-        messages: [...request.messages],
+        messages: toAiTextOnlyChatMessages(request.messages),
       }), { parsePetActionTools: false })
     }
   }

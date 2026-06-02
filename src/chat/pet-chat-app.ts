@@ -1,7 +1,7 @@
 import MarkdownIt from 'markdown-it';
 import type Token from 'markdown-it/lib/token.mjs';
 import type { AiChatErrorKind, AiChatEvent, AiPetActionSuggestedEvent, AiPetEmotionSuggestedEvent } from '../ai/ai-chat-events';
-import type { AiTextOnlyChatMessage } from '../ai/ai-gateway';
+import type { AiChatMessage, AiChatMessagePart, AiChatStreamMessage } from '../ai/ai-gateway';
 import type { AiConnectionModel } from '../ai/ai-settings-store';
 import { resolveAiModelRoute } from '../ai/ai-model-routing';
 import { getAiProvider, type AiTextStreamProviderId } from '../ai/ai-provider-registry';
@@ -75,7 +75,7 @@ interface PetChatRuntimeStatus {
 }
 
 export interface PetChatResponderInput {
-  messages: readonly AiTextOnlyChatMessage[];
+  messages: readonly AiChatStreamMessage[];
   conversationId?: string;
   messageId?: string;
 }
@@ -938,6 +938,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
         height: draft.height,
         storageRef: persisted?.storageRef ?? draft.dataUrl,
         dataUrl: persisted?.src ?? draft.dataUrl,
+        aiDataUrl: draft.dataUrl,
         createdAt: createdAtText,
       });
     }
@@ -2146,12 +2147,55 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
     }, SIMULATED_REPLY_DELAY_MS);
   }
 
-  function toAiMessages(session: PetChatSession): AiTextOnlyChatMessage[] {
+  function toAiMessages(session: PetChatSession): AiChatStreamMessage[] {
+    const currentMessageId = getCurrentMessageId(session);
+
     return getVisibleMessages(session)
       .filter((message) => message.includeInAiHistory)
-      .map((message) => ({
-        role: message.role === 'user' ? 'user' : 'assistant',
+      .map((message) => toAiMessage(message, message.id === currentMessageId));
+  }
+
+  function toAiMessage(message: PetChatMessage, includeImageParts: boolean): AiChatStreamMessage {
+    const role = message.role === 'user' ? 'user' : 'assistant';
+    const imageParts = includeImageParts && role === 'user'
+      ? toAiImageParts(message.attachments)
+      : [];
+
+    if (imageParts.length === 0) {
+      return {
+        role,
         content: message.text,
+      };
+    }
+
+    const parts: AiChatMessagePart[] = message.text.trim()
+      ? [{ type: 'text', text: message.text }, ...imageParts]
+      : imageParts;
+    const aiMessage: AiChatMessage = {
+      role,
+      content: message.text,
+      parts,
+    };
+
+    return aiMessage;
+  }
+
+  function toAiImageParts(attachments: readonly ConversationMessageAttachment[] | undefined): AiChatMessagePart[] {
+    if (!attachments || attachments.length === 0) {
+      return [];
+    }
+
+    return attachments
+      .filter((attachment) => attachment.kind === 'image' && attachment.aiDataUrl)
+      .map((attachment) => ({
+        type: 'image' as const,
+        attachmentId: attachment.id,
+        mediaType: attachment.mediaType,
+        name: attachment.displayName,
+        sizeBytes: attachment.sizeBytes,
+        width: attachment.width,
+        height: attachment.height,
+        dataUrl: attachment.aiDataUrl,
       }));
   }
 

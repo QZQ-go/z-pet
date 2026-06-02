@@ -23,6 +23,7 @@ export type ConversationMessageAttachment = {
 	height?: number;
 	storageRef: string;
 	dataUrl?: string;
+	aiDataUrl?: string;
 	createdAt: string;
 };
 

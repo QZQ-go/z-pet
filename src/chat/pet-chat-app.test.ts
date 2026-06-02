@@ -974,6 +974,81 @@ describe("pet-chat-app", () => {
 		);
 	});
 
+	it("sends the current image attachment as provider-neutral AI message parts", async () => {
+		const root = document.createElement("div");
+		const submittedMessages: unknown[] = [];
+		const attachmentStorage = createMemoryChatAttachmentStorageDriver();
+		const aiSettingsStore = createMemoryAiSettingsStore({
+			activeConfigurationId: "openai__gpt-4o__",
+			configurations: [
+				{
+					id: "openai__gpt-4o__",
+					providerId: "openai",
+					modelId: "gpt-4o",
+					models: [
+						{
+							id: "gpt-4o",
+							label: "GPT-4o",
+							enabled: true,
+							supportsVision: true,
+						},
+					],
+				},
+			],
+		});
+
+		mountPetChatApp(root, {
+			aiSettingsStore,
+			attachmentStorage,
+			respond(input) {
+				submittedMessages.push(input.messages);
+				return streamEvents([
+					{
+						type: "chat-completed",
+						conversationId: input.conversationId ?? "session-1",
+						messageId: input.messageId ?? "message-1",
+					},
+				]);
+			},
+		});
+		await selectChatAttachment(root, [
+			new File(["image"], "sketch.png", { type: "image/png" }),
+		]);
+
+		const input = root.querySelector<HTMLTextAreaElement>("[data-chat-input]");
+		const send = root.querySelector<HTMLButtonElement>("[data-chat-send]");
+		if (!input || !send) {
+			throw new Error("Expected chat composer controls to mount");
+		}
+
+		input.value = "看看这张图。";
+		input.dispatchEvent(new Event("input", { bubbles: true }));
+		send.click();
+
+		await vi.waitFor(() => {
+			expect(submittedMessages).toHaveLength(1);
+		});
+		expect(submittedMessages[0]).toEqual([
+			{
+				role: "user",
+				content: "看看这张图。",
+				parts: [
+					{ type: "text", text: "看看这张图。" },
+					{
+						type: "image",
+						attachmentId: "attachment-1",
+						mediaType: "image/png",
+						name: "sketch.png",
+						sizeBytes: 5,
+						width: 640,
+						height: 480,
+						dataUrl: "data:image/png;base64,c2tldGNoLnBuZw==",
+					},
+				],
+			},
+		]);
+	});
+
 	it("opens conversation management from the row context menu", async () => {
 		const root = document.createElement("div");
 		const chatHistoryStore = createSingleConversationHistoryStore();

@@ -23,6 +23,27 @@ export type AiTextOnlyChatMessage = {
   content: string
 }
 
+export type AiChatMessagePart =
+  | { type: "text"; text: string }
+  | {
+      type: "image"
+      attachmentId: string
+      mediaType: "image/png" | "image/jpeg" | "image/webp"
+      name: string
+      sizeBytes: number
+      width?: number
+      height?: number
+      dataUrl?: string
+    }
+
+export type AiChatMessage = {
+  role: "system" | "user" | "assistant"
+  content?: string
+  parts: readonly AiChatMessagePart[]
+}
+
+export type AiChatStreamMessage = AiTextOnlyChatMessage | AiChatMessage
+
 export type AiTextStreamRequest = {
   providerId: AiTextStreamProviderId
   modelId: string
@@ -31,7 +52,7 @@ export type AiTextStreamRequest = {
   credentialRef?: AiCredentialRef
   apiKey?: string
   baseURL?: string
-  messages: readonly AiTextOnlyChatMessage[]
+  messages: readonly AiChatStreamMessage[]
 }
 
 export type AiTextStreamPetActionSuggestion = Pick<
@@ -231,7 +252,63 @@ export type StreamAiTextChatInput = {
   baseURL?: string
   credentialRef?: AiCredentialRef
   credential: AiCredentialResult
-  messages: readonly AiTextOnlyChatMessage[]
+  messages: readonly AiChatStreamMessage[]
+}
+
+function isAiChatMessage(message: AiChatStreamMessage): message is AiChatMessage {
+  return Array.isArray((message as AiChatMessage).parts)
+}
+
+export function getAiChatMessageTextContent(message: AiChatStreamMessage): string {
+  if (typeof message.content === "string") {
+    return message.content
+  }
+
+  if (!isAiChatMessage(message)) {
+    return ""
+  }
+
+  return message.parts
+    .filter((part): part is Extract<AiChatMessagePart, { type: "text" }> => part.type === "text")
+    .map((part) => part.text)
+    .join("")
+}
+
+export function toAiTextOnlyChatMessages(messages: readonly AiChatStreamMessage[]): AiTextOnlyChatMessage[] {
+  return messages.map((message) => ({
+    role: message.role,
+    content: getAiChatMessageTextContent(message),
+  }))
+}
+
+function hasImageParts(messages: readonly AiChatStreamMessage[]): boolean {
+  return messages.some((message) => isAiChatMessage(message) && message.parts.some((part) => part.type === "image"))
+}
+
+function hasInvalidImageParts(messages: readonly AiChatStreamMessage[]): boolean {
+  for (const message of messages) {
+    if (!isAiChatMessage(message)) {
+      continue
+    }
+
+    for (const part of message.parts) {
+      if (part.type !== "image") {
+        continue
+      }
+
+      if (
+        !part.attachmentId.trim()
+        || !part.name.trim()
+        || part.sizeBytes <= 0
+        || !part.dataUrl
+        || !part.dataUrl.startsWith(`data:${part.mediaType};base64,`)
+      ) {
+        return true
+      }
+    }
+  }
+
+  return false
 }
 
 export async function* streamAiTextChat(
@@ -263,6 +340,22 @@ export async function* streamAiTextChat(
   }
 
   try {
+    const route = resolveAiModelRoute({
+      providerId: input.providerId,
+      modelId: input.modelId,
+      apiFormat: input.apiFormat,
+      model: input.model,
+    })
+    const includesImages = hasImageParts(input.messages)
+    if (includesImages && (!route.vision || hasInvalidImageParts(input.messages))) {
+      yield createChatFailedEvent({
+        conversationId: input.conversationId,
+        error: "unsupported-capability",
+        recoverable: true,
+      })
+      return
+    }
+
     const request: AiTextStreamRequest = {
       providerId: input.providerId,
       modelId: input.modelId,
