@@ -2,8 +2,8 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-05-27
-> 更新触发：聊天数据库搜索切片收口，补充 ConversationStore search 在聊天窗口会话栏的代码落点
+> 最后更新：2026-06-02
+> 更新触发：补充本机诊断底座、renderer/native producer 与控制台复制入口代码落点
 
 ## 一句话概括
 
@@ -13,13 +13,14 @@
 
 ## 当前整体结构
 
-当前代码可以分成五层：
+当前代码可以分成六层：
 
 1. 入口装配层：决定当前启动主桌宠、控制台、AI 聊天、图库预览还是浏览器 playground
 2. 应用状态 / 偏好设置层：负责持久化配置、套组数据空间、默认值、约束与跨窗口共享
 3. 桌宠运行时：决定桌宠当前行为、动作节奏和素材切换
 4. 控制面：把用户操作或宿主操作翻译为命令、导航入口与长期 authoring 表面
 5. Tauri 壳层：提供窗口和原生命令能力
+6. 本机诊断：保存低敏 recent buffer，提供 renderer / native producer、redaction 与控制台复制入口
 
 `AI Gateway` 已作为独立扩展边界落地第一阶段聊天接入，但不属于桌宠主运行链路；主运行时只消费规范化后的聊天事件或后续动作意图信号。模型原生 tool/function calling、structured JSON、MCP 或 OpenClaw 等外部输入都必须先收口成应用级事件或 `PetActionIntent`，再进入受控的 dispatcher / scheduler / orchestrator 链路。
 
@@ -102,6 +103,20 @@
 - `src-tauri/tauri.conf.json`
 - `src-tauri/capabilities/default.json`
 
+### Local Diagnostics
+
+负责“开发者如何在不打开 DevTools 的情况下复制最近本机排障上下文”。
+
+详细边界见 `docs/architecture/local-diagnostics.done.md`。本机诊断只保存低敏摘要，覆盖 renderer 全局异常、renderer producer 与 native command 失败摘要；它不保存远程遥测、provider raw payload、用户完整聊天内容、API key、完整本机路径或 bytes。
+
+当前主要代码位置：
+
+- `src/diagnostics/local-diagnostics.ts`
+- `src/diagnostics/local-diagnostic-producer.ts`
+- `src/diagnostics/local-diagnostics-copy.ts`
+- `src-tauri/src/commands/diagnostics.rs`
+- `src/console/app.ts` 的本机诊断复制入口
+
 ### AI Gateway
 
 负责 AI 接入边界。当前已落地第一阶段文本聊天、provider registry、AI SDK adapter、credential boundary 和控制台 AI 设置，但必须保持独立，避免 AI 逻辑直接混入运行时、普通偏好设置层和窗口层。
@@ -158,6 +173,7 @@
 - `src/console/rendering.ts`：控制台共享的 HTML escape 与时长格式化等基础渲染辅助
 - `src/console/suite-panel.ts`：控制台套组面板交互 helper，承接套组导入、导出、切换、删除确认与菜单收合
 - `src/console/suite-package-actions.ts`：控制台默认 `.zpet` 套组包导入导出适配与浏览器下载 helper
+- `src/diagnostics/local-diagnostics.ts`、`src/diagnostics/local-diagnostic-producer.ts`、`src/diagnostics/local-diagnostics-copy.ts`：本机诊断 store、producer helper 与控制台复制 JSON 生成入口
 - `src/chat/pet-chat-app.ts`：AI 聊天窗口 UI，作为聊天 surface 消费规范化聊天事件；会话栏通过 `ConversationStore.searchMessages()` 搜索本机消息内容但不接触 SQL；provider、凭据和连接诊断边界仍归 `AI Gateway` 与控制台 AI 设置承接
 - `src/gallery/pet-gallery-preview-app.ts`：独立图库预览界面
 - `src/playground/pet-playground-app.ts`：浏览器隔离 playground shell，只承载临时 UI demo、样式验证和小交互试验，不作为生产运行时入口或默认 authoring 表面
@@ -218,7 +234,8 @@
 - `src-tauri/src/lib.rs`：Tauri 命令注册入口
 - `src-tauri/src/commands/window.rs`：原生 app 激活、光标位置与应用退出等窗口相关原生命令
 - `src-tauri/src/commands/app_data_assets.rs`：app data asset 文件与 staging 相关命令
-- `src-tauri/src/commands/suite_package.rs`：suite package 文件读写命令
+- `src-tauri/src/commands/suite_package.rs`：suite package 文件读写命令，并在失败时写入低敏 native diagnostics 摘要
+- `src-tauri/src/commands/diagnostics.rs`：native 本机诊断 ring buffer、redaction、append/list command
 - `src-tauri/src/commands/gallery_import.rs`：图库重导入命令
 - `src-tauri/src/commands/ai.rs`：AI credential、连接测试与文本聊天命令
 - `src-tauri/src/commands/chat_database.rs`：聊天数据库 app local data 路径、SQLite migration、会话 / 消息 / active session / 搜索领域 command；不存储凭据、provider 原始响应或 raw stream chunk
@@ -240,6 +257,7 @@
 - 新的 LLM provider 接入遵守 `ai-provider-integration.done.md`，新的聊天流式状态和桌宠表现信号遵守 `ai-chat-runtime-events.done.md`
 - 新的 AI 驱动桌宠动作、外部 agent 动作调用、MCP / OpenClaw 适配遵守 `ai-pet-action-intents.done.md`
 - 新的桌面能力进 Tauri 壳层，并同步遵守 `host-shell-windowing.done.md` 的窗口 label、capability 与原生命令边界
+- 新的本机诊断 producer 遵守 `local-diagnostics.done.md`，只写低敏摘要并走统一 redaction
 
 不要重新把职责揉回装配文件，也不要再把“控制入口”“偏好设置存储”“运行时配置消费”混写成同一层。
 

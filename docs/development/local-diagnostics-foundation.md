@@ -172,6 +172,8 @@ npm run build
 
 ## 长期文档回填
 
+状态：done for current scope（2026-06-02；已新增 `docs/architecture/local-diagnostics.done.md`，并同步 `docs/architecture/INDEX.md` 与 `docs/architecture/overview.md`）。
+
 本路线仍属于 `docs/development/` 的阶段性任务文档，不应长期作为架构事实来源。Wave 2 或 Wave 3 稳定后，需要把以下长期边界同步到 `docs/architecture/`：
 
 - 本机诊断事件模型、redaction contract、renderer / native buffer 边界和 command 名称。

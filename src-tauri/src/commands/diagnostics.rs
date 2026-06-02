@@ -221,15 +221,18 @@ pub(crate) fn diagnostics_list_events(limit: Option<usize>) -> Vec<LocalDiagnost
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use std::sync::{Mutex, OnceLock};
-
+pub(crate) fn lock_diagnostic_tests() -> std::sync::MutexGuard<'static, ()> {
     static TEST_LOCK: OnceLock<Mutex<()>> = OnceLock::new();
 
-    fn test_lock() -> &'static Mutex<()> {
-        TEST_LOCK.get_or_init(|| Mutex::new(()))
-    }
+    TEST_LOCK
+        .get_or_init(|| Mutex::new(()))
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
 
     fn clear_diagnostics() {
         diagnostic_events().lock().expect("diagnostic lock").clear();
@@ -237,7 +240,7 @@ mod tests {
 
     #[test]
     fn keeps_recent_native_diagnostics_bounded() {
-        let _guard = test_lock().lock().expect("test lock");
+        let _guard = lock_diagnostic_tests();
         clear_diagnostics();
 
         for index in 0..(DIAGNOSTIC_CAPACITY + 2) {
@@ -265,7 +268,7 @@ mod tests {
 
     #[test]
     fn redacts_native_diagnostic_text() {
-        let _guard = test_lock().lock().expect("test lock");
+        let _guard = lock_diagnostic_tests();
         clear_diagnostics();
 
         diagnostics_append_event(LocalDiagnosticEvent {
@@ -289,7 +292,7 @@ mod tests {
 
     #[test]
     fn redacts_native_diagnostic_payload_key_values_and_paths() {
-        let _guard = test_lock().lock().expect("test lock");
+        let _guard = lock_diagnostic_tests();
         clear_diagnostics();
 
         diagnostics_append_event(LocalDiagnosticEvent {

@@ -171,7 +171,7 @@ fn resolve_suite_package_read_path(path: &str) -> Result<PathBuf, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::commands::diagnostics::diagnostics_list_events;
+    use crate::commands::diagnostics::{diagnostics_list_events, lock_diagnostic_tests};
     use std::sync::atomic::{AtomicU64, Ordering};
     use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -322,9 +322,9 @@ mod tests {
 
     #[test]
     fn suite_package_commands_record_low_sensitivity_failure_diagnostics() {
+        let _guard = lock_diagnostic_tests();
         let root = create_test_root();
         let invalid_extension_path = root.join("pet.txt");
-        let before_count = diagnostics_list_events(None).len();
 
         let result = write_suite_package_file(
             invalid_extension_path
@@ -336,9 +336,9 @@ mod tests {
 
         assert!(result.is_err());
         let events = diagnostics_list_events(None);
-        let new_events = &events[before_count..];
-        let event = new_events
+        let event = events
             .iter()
+            .rev()
             .find(|event| event.category == "suite-package-command")
             .expect("suite package command failure should be recorded");
         let serialized = serde_json::to_string(event).expect("event should serialize");
