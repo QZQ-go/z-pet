@@ -2,7 +2,7 @@
 
 > 类型：development task plan
 > 创建日期：2026-06-02
-> 状态：active
+> 状态：done（2026-06-02）
 > 关联调研：`docs/navigation/2026-06-02-ai-chat-auto-title-research.md`
 > 关联长期文档：`docs/product/AI桌宠聊天产品说明.md`、`docs/architecture/ai/ai-chat-runtime-events.done.md`、`docs/design/chat-window-ui-design.md`
 
@@ -353,7 +353,7 @@ npm run build
 
 ## 波次 4：产品收口与长期文档回填
 
-状态：planned。
+状态：done（2026-06-02）。
 
 目标：
 
@@ -371,9 +371,18 @@ npm run build
 
 验收：
 
-- [ ] 长期产品、设计、架构文档均能解释自动标题当前事实。
-- [ ] development README 将本文从 Active 移入 Done。
-- [ ] 用户可见体验为：新会话先有可识别兜底标题；如果配置了 title task 模型，稍后可自动优化；手动标题不会被覆盖。
+- [x] 长期产品、设计、架构文档均能解释自动标题当前事实。
+- [x] development README 将本文从 Active 移入 Done。
+- [x] 用户可见体验为：新会话先有可识别兜底标题；如果配置了 title task 模型，稍后可自动优化；手动标题不会被覆盖。
+
+完成回填：
+
+- `docs/product/AI桌宠聊天产品说明.md` 已补充会话自动命名的产品语义：首条消息 / 图片上下文兜底、可选 AI 标题优化、失败静默 fallback、手动标题权威。
+- `docs/design/chat-window-ui-design.md` 已补充会话栏标题 UI 边界：只展示标题文本，不暴露 title source，不用徽标区分默认 / 兜底 / AI 标题，后台替换不弹 toast 或错误气泡。
+- `docs/architecture/ai/ai-chat-runtime-events.done.md` 已补充 title task 不进入 runtime event stream、不新增聊天消息、不触发桌宠动作，并只保存低敏 session metadata。
+- `docs/architecture/ai/ai-provider-configuration.done.md` 已补充 `titleTaskModel` 配置边界：默认不启用、不隐式复用主聊天模型、只保存连接 / 模型引用并继承被引用连接 route。
+- `docs/development/done/chat-database-foundation.md` 已补充 title source schema 和 `ConversationStore.updateSessionTitle()` 条件写回事实。
+- 本路线已移入 `docs/development/done/`，`docs/development/README.md` 已从 Active 移到 Done。
 
 ## 风险与注意事项
 

@@ -187,6 +187,8 @@ AI 可以建议情绪或动作，但最终是否执行由应用内规则决定�
 
 当前聊天历史持久化已进入 `ConversationStore` typed API 路线：`src/chat/conversation-store.ts` 定义 Promise 型领域接口，聊天 UI 只通过会话、消息、附件、当前分支、active session 和消息搜索等领域操作读写历史，不直接访问 SQL。Tauri 环境默认使用 `src/chat/conversation-tauri-sqlite-store.ts` 经 native command 访问本机 SQLite；数据库文件位于 app local data 的 `chat/chat.sqlite`，schema / CRUD / search / active session marker 由 `src-tauri/src/commands/chat_database.rs` 负责。图片附件 metadata 存在 `chat_attachments`，文件保存在 app local data 的 `chat/attachments/<session-id>/...`，数据库只保存相对 `storage_ref` 和低敏 metadata，不保存用户原始绝对路径或 provider raw payload。聊天窗口的会话搜索会调用 `ConversationStore.searchMessages()` 查询本机消息内容命中，但搜索结果只用于会话列表定位和预览，不会把 provider raw payload、SQL 或数据库路径暴露给 UI。
 
+会话自动标题也属于聊天历史持久化，不属于 runtime event stream。`chat_sessions` 保存 `title_source`、`title_generated_at`、`title_generation_model_id` 和 `title_generation_error_code` 这类 session-level 低敏 metadata；UI、fallback 标题和后台 title task 都只能通过 `ConversationStore.updateSessionTitle()` 条件写回，避免覆盖 `user-renamed` 标题。title task 可以在用户显式配置标题优化模型后读取当前可见链路的少量用户可见文本和图片数量摘要，但不会新增聊天消息、不会派发 `pet-emotion-suggested` / `pet-action-suggested`、不会触发 thinking presence，也不会保存 provider raw payload、完整请求 / 响应、trace raw payload、Authorization、API key、附件 data URL、`storage_ref` 或本机绝对路径。
+
 开发者诊断只能通过窄 typed API 读取低敏聚合摘要。`ConversationStore.getAiFailureDiagnostics()` 和 native `chat_get_ai_failure_diagnostics` 只按脱敏 `errorCode`、`providerId`、`modelId`、`apiFormat` 汇总失败次数与最近发生时间；它不返回消息正文、会话标题、SQL、provider raw payload、Authorization、API key 或本机路径。用于展示错误状态且标记为 `includeInAiHistory: false` 的 assistant 错误消息仍可参与诊断统计，但不会重新进入模型上下文。聊天动作诊断导出可以把该聚合摘要放入独立 `chatFailures` 分组，与 action / presence trace 分组并列展示，避免把 provider 请求失败和桌宠动作链路失败混在同一 trace step 里。
 
 受控 pet suggestion event 只能保存摘要。`chat_action_events` schema 与 `ConversationStore.appendActionEvent()` / `listActionEvents()` 记录 event kind、关联 session/message、action token、emotion、status、脱敏 error code 和时间字段。当前聊天 UI 在真实聊天生命周期接收 `pet-emotion-suggested` / `pet-action-suggested` 时会写入脱敏建议事件摘要；有 assistant 消息时关联 message，没有 assistant 消息时保存 session-level event。该表不承接通用 tool-call / tool-result 事件记录；后续若要补动作执行结果，也应只记录 accepted / fallback / rejected / failed 这类受控摘要。该表不得保存完整 `PetActionIntent`、provider 原始 tool payload、raw stream chunk、完整请求 / 响应 payload、Authorization、API key 或本机敏感路径。
@@ -219,6 +221,7 @@ AI 可以建议情绪或动作，但最终是否执行由应用内规则决定�
 - 缺少动作素材时优先 fallback，不阻塞基础聊天
 - 错误事件必须脱敏，并能转成桌宠可感知的困惑或委屈表现
 - 文本回复、情绪建议和动作建议属于同一轮聊天生命周期
+- 自动标题属于本机会话 metadata 后台增强，不进入聊天 runtime event stream，也不能触发桌宠动作或错误气泡
 
 ## Related Docs
 

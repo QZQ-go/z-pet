@@ -51,6 +51,7 @@ App-scoped provider settings 是当前设备上的非敏感用户设置，属于
 - OpenAI-compatible 自定义 API 根路径
 - 当前配置解析出的 `apiFormat` 或用于迁移旧配置的格式推断结果
 - 当前连接的 `credentialRef`；应用保存的 key 使用连接级 `ai-connection:<connectionId>`，旧 provider id key 仅作为兼容迁移 fallback
+- 可选标题优化模型引用 `titleTaskModel`，只保存现有连接与模型 id；未配置时不进行 LLM 自动标题生成，也不隐式复用主聊天模型
 - provider 展示排序或最近使用记录
 - 连接测试的最近脱敏状态
 
@@ -90,6 +91,8 @@ API key、access token、refresh token 和私有代理认证只属于 z-pet 的 
 设置页保存后，聊天入口只消费“当前默认 AI 连接配置”，不再要求用户在聊天窗口理解 provider 细节。
 
 连接记录的身份由非敏感连接参数决定，当前实现以 service preset、service name、provider preset、内部 `apiFormat` 和规整后的 API 根路径作为合并边界；UI 层对应展示为服务商、连接名称、兼容模式和 API 地址。`modelId` 不参与连接身份。每条连接拥有一个连接级 credential ref，新保存的 key 绑定该 ref，允许同一 provider 下多个 endpoint 或账号保存不同 key。这样 ICU 这类同 endpoint 同 key 的 `gpt-5.4` / `gpt-5.5` 会落到同一张连接卡片，OpenCode Go 这类订阅服务也可以在同一连接下保留 DeepSeek、GLM、Gemini 等模型 ID。
+
+标题优化模型是 AI 设置页的轻量 task-model 配置。它引用已保存连接下的某个模型，默认值为空，UI 表达为“不使用 AI 自动优化标题”。为空时聊天只使用首条用户消息或图片上下文生成确定性兜底标题，不发起额外 LLM 调用；如果用户希望复用主聊天模型，也必须显式把该模型选为标题优化模型。title task 路由解析必须从被引用连接继承 `credentialRef`、规整后的 `baseURL`、连接级 `apiFormat` 和模型级 `apiFormat` / `upstreamModelId` 覆盖；`titleTaskModel` 自身不能另存 API key、provider raw payload、独立 base URL、完整请求 payload 或 title prompt。被引用连接或模型失效时，聊天静默保留兜底标题。
 
 ## 连接测试
 
@@ -137,6 +140,8 @@ API key、access token、refresh token 和私有代理认证只属于 z-pet 的 
 7. Pet Runtime 只消费应用级事件或受控动作意图，不理解 provider 配置。
 
 OpenAI-compatible 可以继续走 Tauri native command，以规避 WebView/CORS 并把 key 使用收口到本机边界；但它必须使用 z-pet 自己的 provider settings 和 credential store。
+
+自动标题 task 不属于主聊天请求流程。它只能在首轮 assistant 回复完成后、且 `titleTaskModel` 已配置时独立解析标题优化路线；生成结果通过 `ConversationStore` 条件写回 session title metadata，不写入消息历史，也不把失败提升为聊天错误。
 
 ## 与 OpenCode 的关系
 
