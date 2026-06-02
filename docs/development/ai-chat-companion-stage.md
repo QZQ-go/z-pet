@@ -261,6 +261,8 @@ npm run build
 
 ### Wave 2：Embedded pet stage 装配
 
+状态：done（2026-06-02）。
+
 目标：
 
 - 从主桌宠 app 装配中抽出可复用的 embedded pet stage；
@@ -289,6 +291,14 @@ npm run build
 npx vitest run src/chat/pet-chat-app.test.ts src/pet-app/runtime-projection.test.ts src/runtime/pet-runtime-renderer.test.ts src/styles.test.ts
 npm run build
 ```
+
+落地记录（2026-06-02）：
+
+- 新增 `renderPetSubjectStage()`，抽出 subject-only renderer，复用 motion layer、pet card、front/back face 和 runtime renderer contract，不输出右键菜单、拖拽、resize overlay 或设置面板。
+- 新增 `src/chat/pet-chat-companion-stage.ts`，聊天内 stage 从当前 appearance + preferences snapshot 创建 embedded runtime，并消费 action groups、trigger bindings、selected applied actions、duration overrides、appearance 和 motion layer。
+- `mountChatView()` 从默认桌宠 bootstrap context 读取 appearance / installed asset registry，并从本机 preferences 读取当前快照；新建 `pet-chat` 会通过 URL handoffId 让聊天内 stage 发出真实 `companion-stage-ready`。
+- `mountPetChatApp()` 已渲染右侧 companion stage host；`src/styles/app-shell.css` / `src/styles/chat.css` 已将聊天窗口升级为三栏，并提供窄窗口下的下移 fallback。
+- `createPetRuntimeRenderer()` 会保留 `pet-stage--embedded`，避免 runtime attach 后丢失聊天内舞台样式。
 
 ### Wave 3：AI feedback target 切换
 

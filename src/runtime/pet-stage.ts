@@ -20,6 +20,12 @@ export interface RenderPetStageOptions {
   };
 }
 
+export interface RenderPetSubjectStageOptions {
+  visualSnapshot: PetStageVisualSnapshot;
+  petScale?: number;
+  label?: string;
+}
+
 const resizeCorners = ['top-left', 'top-right', 'bottom-left', 'bottom-right'] as const;
 const petVisualSlots: Array<{ slot: PetVisualSlot; label: string }> = [
   { slot: 'idle', label: '待机' },
@@ -88,6 +94,36 @@ export function renderPetMotionLayerStack(imageMarkup: string): string {
                     ${imageMarkup}
                   </div>
                 </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  `.trim();
+}
+
+export function renderPetSubjectStage({
+  visualSnapshot,
+  petScale = 1,
+  label = "Desktop pet",
+}: RenderPetSubjectStageOptions): string {
+  const petCardClass = getPetCardClass(visualSnapshot.mode);
+  const subjectFrameWidth = Math.round(PET_STAGE_BASE_WIDTH_PX * petScale);
+  const subjectFrameHeight = Math.round(PET_STAGE_BASE_HEIGHT_PX * petScale);
+  const stageStyle = `--pet-scale: ${petScale}; --pet-subject-frame-width: ${subjectFrameWidth}px; --pet-subject-frame-height: ${subjectFrameHeight}px;`;
+
+  return `
+    <div class="pet-stage ${getPetModeClass(visualSnapshot)} pet-stage--embedded" data-embedded-pet-stage style="${stageStyle}">
+      <div class="pet-central-stage">
+        <div class="pet-subject-frame" data-pet-subject-frame>
+          <div class="${petCardClass}" role="img" aria-label="${label}">
+            <div class="pet-card__flip-layer">
+              <div class="pet-card__face pet-card__face--front pet-card__face--idle">
+                ${renderPetMotionLayerStack(`<img class="pet-image pet-card__image pet-card__image--front" src="${visualSnapshot.frontAssetSrc}" alt="${label}" draggable="false" />`)}
+              </div>
+              <div class="pet-card__face pet-card__face--back pet-card__face--working">
+                ${renderPetMotionLayerStack(`<img class="pet-image pet-card__image pet-card__image--back" src="${visualSnapshot.backAssetSrc}" alt="${label}" draggable="false" />`)}
               </div>
             </div>
           </div>

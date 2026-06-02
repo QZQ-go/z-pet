@@ -191,6 +191,8 @@ describe("pet-chat-app", () => {
 		expect(root.querySelector(".pet-ui-borderless-textarea.pet-chat-input")).not.toBeNull();
 		expect(root.querySelector(".pet-ui-route-chip.pet-chat-composer__route-chip")).not.toBeNull();
 		expect(root.querySelector(".pet-ui-icon-button.pet-chat-send")).not.toBeNull();
+		expect(root.querySelector("[data-chat-companion-stage]")).not.toBeNull();
+		expect(root.querySelector("[data-chat-companion-stage]")?.getAttribute("data-chat-companion-stage-enabled")).toBe("false");
 		expect(root.textContent).not.toContain("你好呀，我在这里。");
 	});
 

@@ -28,6 +28,11 @@ import {
   type AiChatTraceStore,
   type AppendAiChatTraceInput,
 } from './pet-chat-observability';
+import {
+	mountPetChatCompanionStage,
+	type PetChatCompanionStageController,
+	type PetChatCompanionStageSnapshot,
+} from './pet-chat-companion-stage';
 
 type PetChatMessageRole = 'pet' | 'user';
 
@@ -105,6 +110,7 @@ export interface MountPetChatAppOptions {
   conversationStore?: ConversationStore;
   attachmentStorage?: ChatAttachmentStorageDriver;
   traceStore?: AiChatTraceStore;
+  companionStageSnapshot?: PetChatCompanionStageSnapshot;
 }
 
 const SIMULATED_REPLY_DELAY_MS = 650;
@@ -778,6 +784,8 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 	let sessionSearchStatus: PetChatSessionSearchStatus = 'idle';
 	let sessionSearchRequestId = 0;
 	let sessionSearchResults: MessageSearchResult[] = [];
+	let companionStageController: PetChatCompanionStageController | null = null;
+	let companionStageMountKey = '';
   let openRoutingMenu: PetChatRoutingMenuKind | undefined;
   const respond = options.respond;
   const createResponder = options.createResponder;
@@ -1564,6 +1572,10 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 				? '历史加载失败，已开启临时会话'
 				: `${visibleSessions.length} / ${orderedSessions.length} 段对话`;
 		const searchSummary = getSessionSearchSummary();
+		const companionStageSnapshot = options.companionStageSnapshot;
+		const companionStageMountKeyNext = companionStageSnapshot
+			? companionStageSnapshot.handoffId ?? 'static-companion-stage'
+			: '';
 
 		root.innerHTML = `
       <main class="pet-chat-shell" data-chat-sidebar-collapsed="${isSidebarCollapsed ? 'true' : 'false'}" data-chat-history-load-status="${historyLoadStatus}">
@@ -1676,6 +1688,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
             </div>
           </form>
         </section>
+				<aside class="pet-chat-companion-stage" data-chat-companion-stage data-chat-companion-stage-enabled="${companionStageSnapshot ? 'true' : 'false'}" aria-label="聊天桌宠舞台"></aside>
 				${renderSessionContextMenu(openMenuSession, openMenuPosition)}
 		</main>
 		${renderRenameDialog(renameSession, activeSessionId, renameDraft)}
@@ -1687,7 +1700,32 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 		bindMessageActions();
 		bindComposer();
 		bindTransientMenuDismiss();
+		void syncCompanionStage(companionStageSnapshot, companionStageMountKeyNext);
 		scrollMessagesToLatest();
+	}
+
+	async function syncCompanionStage(
+		snapshot: PetChatCompanionStageSnapshot | undefined,
+		mountKey: string,
+	): Promise<void> {
+		const host = root.querySelector<HTMLElement>('[data-chat-companion-stage]');
+
+		if (!host || !snapshot) {
+			companionStageController?.destroy();
+			companionStageController = null;
+			companionStageMountKey = '';
+			return;
+		}
+
+		if (companionStageController && companionStageMountKey === mountKey) {
+			return;
+		}
+
+		companionStageController?.destroy();
+		companionStageController = await mountPetChatCompanionStage(host, {
+			snapshot,
+		});
+		companionStageMountKey = mountKey;
 	}
 
 	function syncSidebarCollapsedState(): void {

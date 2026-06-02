@@ -107,7 +107,7 @@ describe('pet-chat-window', () => {
     });
 
     expect(getPetChatWindowOptions()).toMatchObject({
-      url: 'http://localhost:3000/?view=chat',
+      url: 'http://localhost:3000/?view=chat&handoffId=handoff-1',
       title: 'z-pet Chat',
       width: 979,
       height: 713,

@@ -37,9 +37,12 @@ function resolveAvailableWindowDimension(...values: Array<number | undefined>): 
   return null;
 }
 
-function buildPetChatUrl(): string {
+function buildPetChatUrl(handoffId?: string): string {
   const chatUrl = new URL(window.location.href);
   chatUrl.searchParams.set('view', 'chat');
+	if (handoffId) {
+		chatUrl.searchParams.set('handoffId', handoffId);
+	}
   return chatUrl.toString();
 }
 
@@ -85,10 +88,11 @@ function defaultCreateHandoffId(): string {
 
 async function beginCompanionStageHandoff(
 	chatWindow: PetChatHandoffChatWindow | null,
+	handoffId: string,
 	options: Required<OpenPetChatWindowOptions>,
 ): Promise<void> {
 	await options.handoffController.beginHandoff({
-		handoffId: options.createHandoffId(),
+		handoffId,
 		chatWindow,
 	});
 }
@@ -98,6 +102,7 @@ export async function openPetChatWindow(options: OpenPetChatWindowOptions = {}):
 		handoffController: options.handoffController ?? defaultPetChatHandoffController,
 		createHandoffId: options.createHandoffId ?? defaultCreateHandoffId,
 	};
+	const handoffId = handoffOptions.createHandoffId();
 
   try {
     const existingWindow = await WebviewWindow.getByLabel(PET_CHAT_WINDOW_LABEL);
@@ -105,14 +110,14 @@ export async function openPetChatWindow(options: OpenPetChatWindowOptions = {}):
     if (existingWindow) {
       await existingWindow.show();
       await existingWindow.setFocus();
-      await beginCompanionStageHandoff(existingWindow, handoffOptions);
+      await beginCompanionStageHandoff(existingWindow, handoffId, handoffOptions);
       return;
     }
 
     const initialSize = resolvePetChatWindowSize();
 
     const chatWindow = new WebviewWindow(PET_CHAT_WINDOW_LABEL, {
-      url: buildPetChatUrl(),
+      url: buildPetChatUrl(handoffId),
       title: 'z-pet Chat',
       width: initialSize.width,
       height: initialSize.height,
@@ -142,7 +147,7 @@ export async function openPetChatWindow(options: OpenPetChatWindowOptions = {}):
         },
       });
     });
-    await beginCompanionStageHandoff(chatWindow, handoffOptions);
+    await beginCompanionStageHandoff(chatWindow, handoffId, handoffOptions);
   } catch (error) {
     recordRendererDiagnostic({
       surface: 'main',

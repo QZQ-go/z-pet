@@ -35,6 +35,19 @@ export interface PetChatCompanionStageEventPayload {
 	reason?: string;
 }
 
+export function isPetChatCompanionStageRequestPayload(
+	value: unknown,
+): value is PetChatCompanionStageRequestPayload {
+	return (
+		typeof value === "object"
+		&& value !== null
+		&& (value as Partial<PetChatCompanionStageRequestPayload>).sourceWindow === PET_CHAT_MAIN_WINDOW_LABEL
+		&& (value as Partial<PetChatCompanionStageRequestPayload>).targetWindow === PET_CHAT_WINDOW_LABEL
+		&& typeof (value as Partial<PetChatCompanionStageRequestPayload>).handoffId === "string"
+		&& typeof (value as Partial<PetChatCompanionStageRequestPayload>).createdAt === "string"
+	);
+}
+
 export interface PetChatCompanionStageReadyPayload
 	extends PetChatCompanionStageEventPayload {
 	stage: "companion";
