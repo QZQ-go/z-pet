@@ -85,34 +85,35 @@ AI provider、聊天窗口、动作 tool-call、桌宠套组、套组图库、�
 
 ## 波次 1：AI chat-failed 写入脱敏历史 metadata
 
+状态：done（2026-06-01）。
+
 目标：
 
-- 修复 `docs/issue/2026-05-16-ai-chat-diagnostic-history-gap.md` 中的第一层缺口。
+- 已修复 `docs/issue/2026-05-16-ai-chat-diagnostic-history-gap.md` 中的第一层缺口。
 - 聊天失败时，assistant failure message 仍展示简洁用户文案，但历史记录保留最小诊断字段。
 
-建议改动：
+已落地：
 
-- 扩展 `AiChatFailedEvent` 或在 `PetChatResponder` 层补齐当前连接上下文。
-- 让 `chat-failed` 分支调用 `pushAssistantMessage(..., false, metadata)` 或等价 API。
-- 最小 metadata 字段：
+- `AiChatFailedEvent` 已携带 `messageId`、`providerId`、`modelId` 和 `apiFormat` 低敏字段。
+- `chat-failed` 分支持久化 assistant failure message 时会写入 `{ errorCode, providerId, modelId, apiFormat }` metadata。
+- 失败消息继续 `includeInAiHistory: false`，不会进入后续 AI 请求上下文。
+- `ConversationStore.getAiFailureDiagnostics()` 与 native `chat_get_ai_failure_diagnostics` 已能按低敏 metadata 聚合失败摘要。
+- 当前已落地 metadata 字段：
 
 ```ts
 {
-  provider: providerId,
-  model: modelId,
+  providerId,
+  modelId,
+  apiFormat,
   errorCode: event.error,
 }
 ```
 
-- 如果当前边界已经能安全取得更多脱敏字段，可继续保存：
+仍待波次 2 扩展的字段：
 
 ```ts
 {
-  provider,
-  model,
-  apiFormat,
   baseURLOrigin,
-  errorCode,
   statusCode,
   credentialSource,
   endpointKind,
@@ -130,10 +131,11 @@ AI provider、聊天窗口、动作 tool-call、桌宠套组、套组图库、�
 
 验收：
 
-- 聊天失败后，`z-pet.chat-history.v1` 中对应 assistant failure message 至少包含 provider、model 和 errorCode。
-- 失败消息继续 `includeInAiHistory: false`，不会进入后续 AI 请求上下文。
-- 旧聊天历史没有 metadata 时仍能正常渲染。
-- 测试覆盖 `chat-failed` metadata 写入、旧历史兼容和 secret 不入历史。
+- [x] 聊天失败后，`ConversationStore` 中对应 assistant failure message 至少包含 provider、model、apiFormat 和 errorCode。
+- [x] 失败消息继续 `includeInAiHistory: false`，不会进入后续 AI 请求上下文。
+- [x] 旧聊天历史没有 metadata 时仍能正常渲染。
+- [x] 测试覆盖 `chat-failed` metadata 写入、旧历史兼容和 secret 不入历史。
+- [ ] native provider route 的 endpointKind、credentialSource、redacted baseURL 和 statusCode 仍需波次 2 的 provider-neutral diagnostic summary 支持。
 
 建议验证：
 
@@ -144,8 +146,8 @@ npm run build
 
 完成后回填：
 
-- 更新 `docs/issue/2026-05-16-ai-chat-diagnostic-history-gap.md` 的 Phase 1 状态。
-- 如果事件契约发生变化，同步 `docs/architecture/ai/ai-chat-runtime-events.done.md`。
+- 已更新 `docs/issue/2026-05-16-ai-chat-diagnostic-history-gap.md` 的 Phase 1 状态。
+- 已同步 `docs/architecture/ai/ai-chat-runtime-events.done.md` 的 `chat-failed` 低敏字段与 Chat History Persistence 边界。
 
 ## 波次 2：Native chat failure 统一诊断摘要
 
@@ -381,10 +383,8 @@ npm run build
 
 短期优先顺序：
 
-1. 波次 1：AI chat-failed 最小 metadata。
-2. 波次 2：native chat failure 统一诊断摘要。
-3. 波次 4：关键操作可恢复性审计。
-4. 波次 5：suite / gallery 操作保守恢复路径。
-5. 波次 6：动作编辑失败保持与恢复默认体验。
-6. 波次 3：最近失败诊断入口，可在波次 1 或 2 后择机穿插。
-
+1. 波次 2：native chat failure 统一诊断摘要。
+2. 波次 4：关键操作可恢复性审计。
+3. 波次 5：suite / gallery 操作保守恢复路径。
+4. 波次 6：动作编辑失败保持与恢复默认体验。
+5. 波次 3：最近失败诊断入口，可在波次 2 或操作恢复审计后择机穿插。
