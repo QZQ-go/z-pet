@@ -24,6 +24,7 @@
 ## Active
 
 - [Local Diagnostics Foundation Roadmap](./local-diagnostics-foundation.md)
+- [System Presence Entry Roadmap](./system-presence-entry-roadmap.md)
 - [AI 服务商预设补全路线](./ai-service-preset-expansion.md)
 - [Z-Pet Hatch Authoring Pipeline Roadmap](./2026-05-25-zpet-hatch-authoring-pipeline-roadmap.md)
 

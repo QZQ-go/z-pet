@@ -1,0 +1,270 @@
+# System Presence Entry Roadmap
+
+> 类型：development task plan
+> 创建日期：2026-06-02
+> 状态：active
+> 关联背景：主桌宠窗口右键菜单只在桌宠可见且可交互时可靠；聊天窗口 companion stage、独立设置窗口和用户主动隐藏桌宠都会让用户缺少稳定的恢复入口。
+
+## 背景
+
+`z-pet` 当前已经有两个贴近桌宠语境的控制入口：
+
+- 主桌宠窗口上的右键菜单；
+- 聊天窗口右侧 companion stage，未来可以补一个局部菜单或轻量操作按钮。
+
+这两个入口都服务“我正在看见并操作桌宠”的场景。但桌宠应用还有一类更基础的场景：用户短暂隐藏桌宠、聊天窗口被其他窗口遮住、AI 设置 / 控制台浮到前面、或主窗口 handoff 到聊天 companion stage 后，用户仍然需要从操作系统层面找回应用。
+
+因此本路线新增一个系统级常驻入口：
+
+- macOS：菜单栏状态图标；
+- Windows：系统托盘图标。
+
+该入口不是第二个控制台，也不是把主桌宠右键菜单原样复制到系统托盘。它的职责是提供跨窗口、跨遮挡、跨隐藏状态的“找回控制权”能力。
+
+## 目标
+
+- 用户可以短暂隐藏桌宠，并通过系统级常驻入口重新显示。
+- 用户可以从系统级常驻入口打开聊天、控制台 / 设置、AI 设置。
+- 用户可以从系统级常驻入口退出应用。
+- 主桌宠右键菜单、聊天 companion stage 局部入口和系统级入口职责清晰，不互相吞并。
+- 隐藏 / 显示逻辑不破坏当前聊天 handoff：聊天窗口 companion stage 可用时，主桌宠仍可按现有规则隐藏；用户显式“显示桌宠”时应能恢复主窗口。
+- 跨平台行为在 macOS 和 Windows 上都有实机 smoke 验收。
+
+## 非目标
+
+- 不做完整后台服务、自动启动或登录项管理。
+- 不做多宠物、多实例或跨设备状态同步。
+- 不在托盘菜单里承载复杂设置表单、provider 配置、模型切换或动作编辑。
+- 不改变当前控制台作为长期 authoring / 设置表面的定位。
+- 不把聊天窗口右侧 companion stage 升级成完整控制台。
+- 第一阶段不做托盘图标状态动画；是否表达“隐藏 / 显示 / AI 回复中”等状态后续再评估。
+
+## 产品定位
+
+系统级常驻入口应被定义为 `Recovery Surface`：
+
+- 它解决“我现在看不到桌宠，但我想找回它”的问题；
+- 它承接少量全局动作；
+- 它不替代桌宠本体附近的右键菜单；
+- 它不替代控制台 / AI 设置窗口。
+
+推荐一级菜单动作：
+
+1. `显示桌宠` / `隐藏桌宠`
+2. `打开聊天`
+3. `打开控制台`
+4. `打开 AI 设置`
+5. 分隔线
+6. `退出 z-pet`
+
+菜单文案后续可根据中文界面统一调整，但动作集合应保持短、小、可立即执行。
+
+## 架构方向
+
+### Host Shell
+
+系统级常驻入口属于 Host Shell / Windowing 边界。实现应优先放在 Rust / Tauri setup 附近，而不是由任意前端组件临时创建。
+
+当前 `src-tauri/Cargo.toml` 中 `tauri` 尚未开启 `tray-icon` feature。Tauri v2 官方文档要求使用 tray API 时开启 `tray-icon` feature，并可通过 Rust `TrayIconBuilder` 或 JavaScript `TrayIcon` 创建菜单栏 / 托盘图标。当前项目更适合先走 Rust 侧：
+
+- 生命周期跟随应用进程，不依赖某个 WebView 是否已经加载；
+- 可直接处理 `main`、`pet-chat`、`pet-console` 等窗口的 show / hide / focus；
+- `退出应用` 可以复用已有 `exit_app` 语义或 Rust app handle 退出。
+
+参考：
+
+- Tauri System Tray 文档：<https://v2.tauri.app/learn/system-tray/>
+- Tauri Window Menu 文档：<https://v2.tauri.app/learn/window-menu/>
+
+### Control Surface
+
+控制面只表达用户意图：
+
+- `hide-main-pet`
+- `show-main-pet`
+- `open-chat`
+- `open-console`
+- `open-ai-settings`
+- `exit-app`
+
+这些意图可以来自主桌宠右键菜单、聊天 stage 局部入口或系统级常驻入口，但执行时应复用同一组窗口控制 helper，避免三个入口各自拼窗口逻辑。
+
+### Windowing
+
+需要新增或明确几个窗口操作 helper：
+
+- 显示并聚焦主桌宠窗口；
+- 隐藏主桌宠窗口；
+- 打开 / 聚焦 `pet-chat`；
+- 打开 / 聚焦 `pet-console`；
+- 打开 / 聚焦 `pet-console?section=ai`；
+- 退出应用。
+
+如果 Rust 侧直接打开前端窗口，应与 `src/shell/pet-console-window.ts`、`src/shell/pet-chat-window.ts` 的 label、URL、尺寸策略保持一致。若最终决定仍由前端创建窗口，则系统级菜单事件需要安全地投递给一个已存在的 WebView，且必须处理主窗口隐藏 / 未加载时的失败恢复。
+
+## Wave 0：入口职责与文档对齐
+
+状态：planned。
+
+目标：
+
+- 把系统级入口作为 `Recovery Surface` 写入长期边界。
+- 明确主桌宠右键菜单、聊天 companion stage 局部入口、系统级常驻入口三者的职责。
+- 确认菜单动作集合和命名。
+
+建议改动：
+
+- 更新 `docs/architecture/host-shell-windowing.done.md`，补充系统托盘 / 菜单栏入口属于 Host Shell。
+- 更新 `docs/architecture/state/control-surface.done.md`，补充系统级入口属于控制意图来源之一，但不拥有偏好设置或运行时状态。
+- 如聊天 companion stage 新增局部菜单，更新 `docs/design/chat-window-ui-design.md` 或新增对应小节。
+
+验收：
+
+- [ ] 长期文档中能回答“为什么需要系统级入口”。
+- [ ] 长期文档中能回答“系统级入口和桌宠右键菜单有什么区别”。
+- [ ] 后续实现者不需要从历史对话里恢复产品决策。
+
+## Wave 1：最小系统级常驻入口
+
+状态：planned。
+
+目标：
+
+- 在 macOS / Windows 上创建常驻图标。
+- 提供最小菜单：显示 / 隐藏桌宠、打开聊天、打开控制台、打开 AI 设置、退出。
+- 不引入复杂动态状态或前端新 UI。
+
+建议改动：
+
+- `src-tauri/Cargo.toml`：为 `tauri` 开启 `tray-icon` feature。
+- `src-tauri/src/lib.rs` 或新模块 `src-tauri/src/platform/tray.rs`：在 setup 中注册 tray icon 和 menu。
+- Rust 侧抽出 menu item id 常量，避免硬编码散落。
+- 复用当前 bundle icon；如 macOS 菜单栏观感不佳，再补 template icon 资产。
+- 菜单事件处理：
+  - `show-pet`：show + focus `main`，必要时 restore always-on-top；
+  - `hide-pet`：hide `main`；
+  - `open-chat`：打开 / 聚焦 `pet-chat`；
+  - `open-console`：打开 / 聚焦 `pet-console`；
+  - `open-ai-settings`：打开 / 聚焦 `pet-console` 并进入 AI section；
+  - `quit`：退出应用。
+
+验收：
+
+- [ ] `npm run tauri dev` 下 macOS 菜单栏出现 z-pet 入口。
+- [ ] Windows 开发 / 打包 smoke 下系统托盘出现 z-pet 入口。
+- [ ] 隐藏桌宠后可以通过常驻入口显示回来。
+- [ ] 桌宠隐藏时仍能打开聊天、控制台和 AI 设置。
+- [ ] 退出动作能真正结束应用进程。
+- [ ] `npm run build` 通过。
+- [ ] `cargo test --manifest-path src-tauri/Cargo.toml` 通过。
+
+## Wave 2：隐藏 / 显示状态与 handoff 协调
+
+状态：planned。
+
+目标：
+
+- 区分“聊天 handoff 自动隐藏主桌宠”和“用户显式隐藏桌宠”。
+- 避免用户显式隐藏后，聊天窗口关闭又自动把桌宠弹回来。
+- 避免用户显式显示后，旧 handoff 状态继续把主窗口隐藏。
+
+建议改动：
+
+- 为主桌宠可见性引入 shell 层 reason：
+  - `visible`
+  - `hidden-by-user`
+  - `hidden-by-chat-handoff`
+- 检查 `src/shell/pet-chat-handoff.ts` 与 Rust tray action 的交互边界。
+- 如果 reason 需要跨 WebView 共享，优先放在 shell / Tauri app state，而不是某个窗口 local state。
+- 将用户显式动作写入低敏 local diagnostics，方便排查“桌宠不见了”的反馈。
+
+验收：
+
+- [ ] 用户通过托盘隐藏桌宠后，关闭聊天窗口不会违背用户意图自动显示主桌宠。
+- [ ] 用户通过托盘显示桌宠后，主窗口恢复到最近安全坐标。
+- [ ] 聊天 companion stage ready / failed / timeout 的原有恢复策略不回退。
+- [ ] 相关 handoff 单元测试覆盖 `hidden-by-user` 与 `hidden-by-chat-handoff` 的差异。
+
+## Wave 3：聊天 companion stage 局部入口
+
+状态：planned。
+
+目标：
+
+- 在聊天窗口右侧桌宠 stage 提供就近控制入口。
+- 该入口只提供少量与当前聊天场景相关的动作，不替代系统级入口。
+
+建议改动：
+
+- 在 `src/chat/pet-chat-app.ts` 的 companion stage 区域增加克制的局部菜单触发器，或支持 stage contextmenu。
+- 菜单动作建议：
+  - `打开 AI 设置`
+  - `打开控制台`
+  - `显示桌宠`
+- 复用现有 `.pet-context-menu` 视觉 primitive，避免新增一套菜单风格。
+- 确认小窗口 / 窄布局下菜单不会遮挡 composer 或消息区。
+
+验收：
+
+- [ ] 在聊天窗口右侧 stage 可以打开 AI 设置。
+- [ ] AI 设置窗口遮挡聊天窗口后，仍可通过系统级常驻入口恢复控制。
+- [ ] 窄窗口下菜单定位完整可见。
+- [ ] 视觉符合 `docs/design/chat-window-ui-design.md` 的低噪音 companion surface。
+
+## Wave 4：图标、打包与平台 polish
+
+状态：planned。
+
+目标：
+
+- 让常驻图标在 macOS 菜单栏和 Windows tray 中都清晰可识别。
+- 验证生产包行为，而不仅是 dev server。
+
+建议改动：
+
+- 评估是否需要新增小尺寸 tray 专用图标。
+- macOS 可评估 template icon；Windows 优先使用清晰 ico。
+- 检查 `src/package-scripts.test.ts` 覆盖的打包命令是否需要补充 tray smoke 说明。
+- 在 README 或后续产品文档中补充“隐藏后从系统状态栏恢复”的用户说明。
+
+验收：
+
+- [ ] macOS 打包 app 中菜单栏入口存在，隐藏 / 显示 / 退出可用。
+- [ ] Windows NSIS 包安装后托盘入口存在，隐藏 / 显示 / 退出可用。
+- [ ] 图标在浅色 / 深色系统栏中可辨认。
+- [ ] 生产包关闭最后一个工具窗口后，应用仍能通过常驻入口继续管理或退出。
+
+## 测试与验证策略
+
+自动化测试：
+
+- Rust 单元测试覆盖 menu item id 到 command handler 的分派逻辑。
+- 前端单元测试覆盖聊天 companion stage 局部菜单行为。
+- 现有 `src/tauri-capabilities.test.ts` 如涉及新增权限或窗口 label，需要同步更新。
+
+人工 smoke：
+
+- macOS：`npm run tauri dev`，验证菜单栏入口、隐藏 / 显示、打开聊天、打开控制台、打开 AI 设置、退出。
+- Windows：至少在打包或 Windows dev 环境验证系统托盘入口。
+- 聊天 handoff：打开聊天、等待 companion stage ready、隐藏主桌宠、关闭聊天、再用常驻入口显示。
+- 遮挡恢复：打开 AI 设置让它遮挡聊天，再从常驻入口打开控制台或显示桌宠。
+
+## 长期文档回填
+
+本路线落地后，需要同步：
+
+- `docs/architecture/host-shell-windowing.done.md`：新增系统级常驻入口、tray feature、Rust setup / platform 模块、菜单事件与窗口 helper。
+- `docs/architecture/state/control-surface.done.md`：新增系统级入口作为控制意图来源，并明确它不拥有偏好设置或运行时状态。
+- `docs/design/context-menu-ui-design.md`：保留主桌宠右键菜单范围，不把系统托盘菜单混同为同一个组件。
+- `docs/design/chat-window-ui-design.md`：如果新增 companion stage 局部入口，记录其布局与边界。
+- `docs/architecture/overview.md`：如 Host Shell 代码地图新增 tray 模块，需要同步。
+
+完成并回填长期文档后，将本文移入 `docs/development/done/`。
+
+## 风险与注意事项
+
+- **入口重复导致困惑。** 托盘菜单只做恢复和全局动作；桌宠右键菜单继续做贴身上下文动作。
+- **隐藏原因混淆。** 必须区分用户主动隐藏和聊天 handoff 自动隐藏，否则很容易出现“我刚隐藏它，它又弹回来”的体验。
+- **主窗口不可见时事件投递失败。** 若菜单动作依赖前端 WebView，必须处理主窗口隐藏、未加载或已销毁的情况；优先让 Rust 侧拥有最小窗口动作。
+- **跨平台图标质量。** macOS 菜单栏和 Windows tray 对图标尺寸、透明度和深浅色适配要求不同，不能只看 dev 下 bundle icon 是否勉强能显示。
+- **退出语义。** 关闭主窗口、隐藏主窗口和退出应用必须清楚区分；系统级入口里应提供明确退出动作。
