@@ -1640,7 +1640,11 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
               <input class="pet-chat-composer__file-input" data-chat-attachment-input type="file" accept="${CHAT_IMAGE_ATTACHMENT_ACCEPT}" multiple tabindex="-1" aria-hidden="true" />
               <div class="pet-chat-composer__toolbar" data-chat-composer-toolbar>
                 <div class="pet-chat-composer__tools">
-                  <button class="pet-ui-icon-button pet-chat-composer__icon-button" data-chat-attach type="button" aria-label="添加图片附件" title="添加图片附件">+</button>
+                  <button class="pet-ui-icon-button pet-chat-composer__icon-button" data-chat-attach type="button" aria-label="添加图片附件" title="添加图片附件">
+                    <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true" focusable="false">
+                      <path d="M10 4.5v11M4.5 10h11" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+                    </svg>
+                  </button>
                   ${attachmentDrafts.length > 0 ? `<span class="pet-chat-composer__attachment-count" data-chat-attachment-count>${attachmentDrafts.length} / ${CHAT_IMAGE_ATTACHMENT_MAX_COUNT}</span>` : ''}
                 </div>
                 <div class="pet-chat-composer__routing" aria-label="当前聊天链路">
@@ -2740,10 +2744,12 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 
     const composerInput = input;
     const composerSend = send;
-    root.querySelector<HTMLButtonElement>('[data-chat-provider-switch]')?.addEventListener('click', () => {
+    root.querySelector<HTMLButtonElement>('[data-chat-provider-switch]')?.addEventListener('click', (event) => {
+      (event.currentTarget as HTMLButtonElement).blur();
       toggleRoutingMenu('provider');
     });
-    root.querySelector<HTMLButtonElement>('[data-chat-model-switch]')?.addEventListener('click', () => {
+    root.querySelector<HTMLButtonElement>('[data-chat-model-switch]')?.addEventListener('click', (event) => {
+      (event.currentTarget as HTMLButtonElement).blur();
       toggleRoutingMenu('model');
     });
     root.querySelectorAll<HTMLButtonElement>('[data-chat-provider-option]').forEach((button) => {
@@ -2767,6 +2773,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
         return;
       }
 
+      attach.blur();
       attachmentInput?.click();
     });
     attachmentInput?.addEventListener('change', () => {

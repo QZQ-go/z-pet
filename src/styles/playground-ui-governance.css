@@ -603,3 +603,8 @@
 		grid-template-columns: minmax(0, 1fr);
 	}
 }
+
+.pet-playground-ui-governance__chat-preview .pet-chat-composer__route-select,
+.pet-playground-ui-governance__chat-preview .pet-chat-composer__route-chip {
+	max-width: max-content;
+}

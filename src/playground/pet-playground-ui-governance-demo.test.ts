@@ -122,7 +122,8 @@ describe('pet-playground-ui-governance-demo', () => {
 		expect(root.textContent).toContain('Companion surface');
 		expect(root.textContent).toContain('AI Gateway 已连接 · 文本与 AI 动作');
 		expect(root.textContent).toContain('消息气泡仍是 companion chat 专属样式');
-		expect(root.textContent).toContain('gpt-4.1-mini');
+		expect(root.textContent).toContain('openAI-compatible endpoint');
+		expect(root.textContent).toContain('gpt-5.5');
 		expect(root.querySelector('[data-ui-governance-chat-surface-preview]')).not.toBeNull();
 		expect(root.querySelector('[data-ui-governance-chat-search-sample] .pet-ui-search-input')).not.toBeNull();
 		expect(root.querySelector('.pet-ui-icon-button.pet-chat-sidebar__collapse')).not.toBeNull();
@@ -134,6 +135,10 @@ describe('pet-playground-ui-governance-demo', () => {
 		expect(root.querySelector('.pet-chat-composer__route-menu')).not.toBeNull();
 		expect(root.querySelector('.pet-ui-composer-surface.pet-chat-composer__surface')).not.toBeNull();
 		expect(root.querySelector('.pet-ui-borderless-textarea.pet-chat-input')).not.toBeNull();
+		expect(root.querySelector('.pet-chat-composer__icon-button svg')).not.toBeNull();
+		expect(root.querySelector('.pet-chat-composer__icon-button')?.textContent?.trim()).toBe('');
+		expect(root.querySelector('.pet-chat-composer__route-chip[aria-expanded="true"]')?.textContent).toContain('gpt-5.5');
+		expect(root.querySelector('.pet-chat-send svg.pet-chat-send__icon')).not.toBeNull();
 		expect(root.querySelector('.pet-ui-icon-button.pet-chat-send')).not.toBeNull();
 		expect(root.querySelector('.pet-ui-pill-action.pet-chat-message__action')).not.toBeNull();
 		expect(root.querySelector('.pet-ui-branch-button.pet-chat-message__branch')).not.toBeNull();

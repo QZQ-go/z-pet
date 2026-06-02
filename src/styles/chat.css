@@ -740,22 +740,49 @@
 .pet-chat-composer__routing {
   justify-content: flex-end;
   gap: 8px;
+  min-width: min-content;
 }
 
 .pet-chat-composer__route-select {
   position: relative;
   display: inline-flex;
+  flex: 0 0 auto;
   min-width: 0;
 }
 
 .pet-chat-composer__icon-button {
-  font-size: 26px;
-  font-weight: 300;
-  line-height: 1;
+  --pet-ui-icon-button-size: 36px;
+  --pet-ui-icon-button-bg: transparent;
+  --pet-ui-icon-button-border: transparent;
+  --pet-ui-icon-button-color: var(--pet-console-muted);
+  --pet-ui-icon-button-hover-bg: color-mix(in srgb, var(--pet-console-surface-strong) 68%, transparent);
+  --pet-ui-icon-button-hover-border: transparent;
+  --pet-ui-icon-button-hover-color: var(--pet-console-text);
+  --pet-ui-icon-button-hover-shadow: none;
+  box-shadow: none;
+}
+
+.pet-chat-composer__icon-button svg {
+  display: block;
 }
 
 .pet-chat-composer__route-chip {
-  --pet-ui-route-chip-max-width: 134px;
+  --pet-ui-route-chip-max-width: max-content;
+  --pet-ui-route-chip-padding: 0 8px;
+  --pet-ui-route-chip-bg: transparent;
+  --pet-ui-route-chip-border: transparent;
+  --pet-ui-route-chip-color: var(--pet-console-muted);
+  --pet-ui-route-chip-hover-bg: color-mix(in srgb, var(--pet-console-surface-strong) 68%, transparent);
+  --pet-ui-route-chip-hover-border: transparent;
+  --pet-ui-route-chip-hover-color: var(--pet-console-text);
+  --pet-ui-route-chip-hover-shadow: none;
+}
+
+.pet-chat-composer__route-chip[aria-expanded="true"] {
+  border-color: transparent;
+  background: color-mix(in srgb, var(--pet-console-surface-strong) 76%, transparent);
+  color: var(--pet-console-text);
+  box-shadow: none;
 }
 
 .pet-chat-composer__route-menu {

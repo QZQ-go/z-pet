@@ -98,9 +98,9 @@ Composer 是发送消息和查看当前聊天链路的底部表面，不承担 p
 - 发送按钮是圆形图标按钮，文字标签只保留给可访问性。
 - `+` 附件按钮是图片附件入口；当前支持 PNG / JPEG / WebP，多选后在 composer 内显示缩略图、文件名、大小和移除按钮。
 - 当前模型不支持 vision、图片类型 / 数量 / 大小不符合限制或附件保存失败时，应在 composer 附近显示可恢复提示，并保留用户输入草稿。
-- provider / model route chip 位于 composer toolbar 右侧；只有存在可切换项且没有回复进行中时才可打开菜单。
+- provider / model 轻量切换入口位于 composer toolbar 右侧；默认应像普通文本一样直接露出，不常驻灰底或描边，并优先完整展示标签；只有 hover、focus-visible 或菜单打开时才出现一层浅灰包裹；只有存在可切换项且没有回复进行中时才可打开菜单。
 
-Provider / model chip 是轻量切换入口，不等同于完整设置中心。涉及 API 根路径、API key、连接诊断、模型管理和请求格式 override 的表单，应继续放在 AI 设置相关界面。
+Provider / model 切换入口是轻量文本操作，不等同于完整设置中心。涉及 API 根路径、API key、连接诊断、模型管理和请求格式 override 的表单，应继续放在 AI 设置相关界面。
 
 ## 状态反馈
 

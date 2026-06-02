@@ -640,23 +640,29 @@ function renderChatSurfacePreview(): string {
 						<textarea id="ui-governance-chat-input" class="pet-ui-borderless-textarea pet-chat-input" rows="2">帮我检查一下这套动作。</textarea>
 						<div class="pet-chat-composer__toolbar">
 							<div class="pet-chat-composer__tools">
-								<button class="pet-ui-icon-button pet-chat-composer__icon-button" type="button" aria-label="添加附件" disabled>+</button>
+								<button class="pet-ui-icon-button pet-chat-composer__icon-button" type="button" aria-label="添加图片附件" title="添加图片附件">
+									<svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true" focusable="false">
+										<path d="M10 4.5v11M4.5 10h11" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+									</svg>
+								</button>
 							</div>
 							<div class="pet-chat-composer__routing">
 								<div class="pet-chat-composer__route-select">
-									<button class="pet-ui-route-chip pet-chat-composer__route-chip" type="button">OpenAI</button>
+									<button class="pet-ui-route-chip pet-chat-composer__route-chip" type="button">openAI-compatible endpoint</button>
 								</div>
 								<div class="pet-chat-composer__route-select">
-									<button class="pet-ui-route-chip pet-chat-composer__route-chip" type="button">gpt-4.1-mini</button>
+									<button class="pet-ui-route-chip pet-chat-composer__route-chip" type="button" aria-expanded="true">gpt-5.5</button>
 									<div class="pet-chat-composer__route-menu pet-context-menu" role="menu">
 										<button class="pet-context-menu__action pet-chat-composer__route-option" type="button" role="menuitemradio" aria-checked="true">
-											<span>gpt-4.1-mini</span>
+											<span>gpt-5.5</span>
 											<span>当前</span>
 										</button>
 									</div>
 								</div>
 								<button class="pet-ui-icon-button pet-chat-send" type="button" aria-label="发送">
-									<span class="pet-chat-send__icon" aria-hidden="true">↑</span>
+									<svg class="pet-chat-send__icon" viewBox="0 0 20 20" width="18" height="18" aria-hidden="true" focusable="false">
+										<path d="M10 15.5V4.8M5.8 9l4.2-4.2L14.2 9" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
+									</svg>
 									<span class="pet-chat-send__label">发送</span>
 								</button>
 							</div>

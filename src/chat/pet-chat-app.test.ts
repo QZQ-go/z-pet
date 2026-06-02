@@ -155,6 +155,7 @@ describe("pet-chat-app", () => {
 	afterEach(() => {
 		vi.useRealTimers();
 		vi.unstubAllGlobals();
+		document.body.replaceChildren();
 	});
 
 	it("renders the frontend-only chat shell with an empty new conversation", () => {
@@ -1658,6 +1659,24 @@ describe("pet-chat-app", () => {
 
 		expect(root.querySelector("[data-chat-attachment-drafts]")?.textContent).not.toContain("first.png");
 		expect(root.querySelector("[data-chat-attachment-drafts]")?.textContent).toContain("second.webp");
+	});
+
+	it("clears the attachment button focus before opening the file picker", () => {
+		const root = document.createElement("div");
+		document.body.append(root);
+		mountPetChatApp(root);
+
+		const attach = root.querySelector<HTMLButtonElement>("[data-chat-attach]");
+		if (!attach) {
+			throw new Error("Expected attachment button to mount");
+		}
+
+		attach.focus();
+		expect(document.activeElement).toBe(attach);
+
+		attach.click();
+
+		expect(document.activeElement).not.toBe(attach);
 	});
 
 	it("traces image request assembly without exposing attachment data URLs", async () => {

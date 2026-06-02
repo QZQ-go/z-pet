@@ -662,6 +662,9 @@ describe('styles', () => {
 			/min-height:\s*540px;/,
 			/overflow:\s*hidden;/,
 		]);
+		expectRuleContains('.pet-playground-ui-governance__chat-preview .pet-chat-composer__route-select,\n.pet-playground-ui-governance__chat-preview .pet-chat-composer__route-chip', [
+			/max-width:\s*max-content;/,
+		]);
 		expect(styles).toMatch(/@media\s*\(max-width:\s*1120px\)\s*{[\s\S]*?\.pet-playground-shell\s*{[\s\S]*?grid-template-columns:\s*minmax\(0,\s*1fr\);/);
 		expect(styles).toMatch(/@media\s*\(max-width:\s*1120px\)\s*{[\s\S]*?\.pet-playground-stage\s*{[\s\S]*?padding:\s*24px;/);
 		expect(styles).toMatch(/@media\s*\(max-width:\s*1120px\)\s*{[\s\S]*?\.pet-playground-ui-governance__chat-preview\s*{[\s\S]*?grid-template-columns:\s*minmax\(0,\s*1fr\);/);
@@ -1395,6 +1398,30 @@ describe('styles', () => {
       /width:\s*var\(--pet-ui-icon-button-size,\s*38px\);/,
       /height:\s*var\(--pet-ui-icon-button-size,\s*38px\);/,
       /border-radius:\s*var\(--pet-ui-icon-button-radius,\s*var\(--pet-ui-radius-pill\)\);/,
+    ]);
+    expectRuleContainsFrom(chatStyles, '.pet-chat-composer__icon-button', [
+      /--pet-ui-icon-button-size:\s*36px;/,
+      /--pet-ui-icon-button-bg:\s*transparent;/,
+      /--pet-ui-icon-button-hover-border:\s*transparent;/,
+      /--pet-ui-icon-button-hover-shadow:\s*none;/,
+      /box-shadow:\s*none;/,
+    ]);
+    expectRuleContainsFrom(chatStyles, '.pet-chat-composer__icon-button svg', [
+      /display:\s*block;/,
+    ]);
+    expectRuleContainsFrom(chatStyles, '.pet-chat-composer__route-chip', [
+      /--pet-ui-route-chip-max-width:\s*max-content;/,
+      /--pet-ui-route-chip-bg:\s*transparent;/,
+      /--pet-ui-route-chip-border:\s*transparent;/,
+      /--pet-ui-route-chip-hover-border:\s*transparent;/,
+      /--pet-ui-route-chip-hover-shadow:\s*none;/,
+    ]);
+    expectRuleContainsFrom(chatStyles, '.pet-chat-composer__route-chip[aria-expanded="true"]', [
+      /border-color:\s*transparent;/,
+      /box-shadow:\s*none;/,
+    ]);
+    expectRuleContainsFrom(chatStyles, '.pet-chat-composer__route-select', [
+      /flex:\s*0\s+0\s+auto;/,
     ]);
     expectRuleContainsFrom(styles, /}\s*\.pet-chat-send/, [
       /--pet-ui-icon-button-bg:\s*var\(--pet-console-text,\s*var\(--pet-ui-text\)\);/,
