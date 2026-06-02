@@ -4,6 +4,7 @@ import { importPetSuitePackageArchive } from "../suite/pet-suite-package-import"
 import { openPetSuitePackageArchive } from "../suite/pet-suite-package-open";
 import { savePetSuitePackageArchive } from "../suite/pet-suite-package-save";
 import { createTauriAppDataAssetStoreDriver } from "../asset-store/pet-tauri-app-data-asset-store";
+import { recordRendererDiagnostic } from "../diagnostics/local-diagnostic-producer";
 import { resolveActivePetSuite } from "./panels";
 
 export type PetSuitePackageExportResult =
@@ -33,19 +34,40 @@ export function createDefaultSuitePackageExporter(): PetSuitePackageExporter {
 
 	return {
 		async exportActiveSuite(preferences) {
+			const activeSuite = resolveActivePetSuite(preferences.suiteLibrary);
 			const archiveBytes = await exportActivePetSuitePackageArchive(
 				preferences,
 				driver,
 			);
 			if (!archiveBytes) {
+				recordRendererDiagnostic({
+					surface: "console",
+					category: "suite-package-export-failed",
+					severity: "warn",
+					message: "failed to create pet suite package archive",
+					payload: {
+						suiteId: activeSuite.id,
+					},
+				});
 				return { status: "failed" };
 			}
 
-			const activeSuite = resolveActivePetSuite(preferences.suiteLibrary);
 			const savedPath = await savePetSuitePackageArchive(
 				archiveBytes,
 				`${sanitizeSuitePackageFileName(activeSuite.name)}.zpet`,
 			);
+
+			if (!savedPath) {
+				recordRendererDiagnostic({
+					surface: "console",
+					category: "suite-package-export-cancelled",
+					severity: "info",
+					message: "pet suite package export save was cancelled",
+					payload: {
+						suiteId: activeSuite.id,
+					},
+				});
+			}
 
 			return savedPath
 				? { status: "saved", path: savedPath }
@@ -61,6 +83,12 @@ export function createDefaultSuitePackageImporter(): PetSuitePackageImporter {
 		async importSuitePackage(preferences) {
 			const openedPackage = await openPetSuitePackageArchive();
 			if (!openedPackage) {
+				recordRendererDiagnostic({
+					surface: "console",
+					category: "suite-package-import-cancelled",
+					severity: "info",
+					message: "pet suite package import open was cancelled",
+				});
 				return { status: "cancelled" };
 			}
 
@@ -70,6 +98,18 @@ export function createDefaultSuitePackageImporter(): PetSuitePackageImporter {
 				driver,
 				{ packageId: openedPackage.packageId },
 			);
+
+			if (!importedPreferences) {
+				recordRendererDiagnostic({
+					surface: "console",
+					category: "suite-package-import-failed",
+					severity: "warn",
+					message: "failed to import pet suite package archive",
+					payload: {
+						packageId: openedPackage.packageId,
+					},
+				});
+			}
 
 			return importedPreferences
 				? { status: "imported", preferences: importedPreferences }

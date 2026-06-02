@@ -12,6 +12,7 @@ import {
 	createTauriAppDataAssetStoreDriver,
 	type TauriAppDataAssetStoreDriver,
 } from "../asset-store/pet-tauri-app-data-asset-store";
+import { recordRendererDiagnostic } from "../diagnostics/local-diagnostic-producer";
 import { resolveWithBootstrapTimeout } from "./bootstrap-timeout";
 
 export interface DefaultPetBootstrapContext {
@@ -37,7 +38,19 @@ async function loadInstalledAssetRegistry(
 				try {
 					const absolutePath = await driver.resolveAssetFilePath(assetPath);
 					runtimeSrcByAssetId.set(asset.assetId, driver.assetPathToSrc(absolutePath));
-				} catch {
+				} catch (error) {
+					recordRendererDiagnostic({
+						surface: "main",
+						category: "asset-registry-stale-entry",
+						severity: "warn",
+						message: "failed to resolve installed asset entry",
+						error,
+						payload: {
+							assetId: asset.assetId,
+							mime: asset.mime,
+							source: asset.source,
+						},
+					});
 					// Ignore individual stale asset entries; unresolved refs fall back below.
 				}
 			}),
@@ -46,16 +59,26 @@ async function loadInstalledAssetRegistry(
 		return buildInstalledUserAssetRegistry(index, {
 			resolveAssetSrc: (asset) => runtimeSrcByAssetId.get(asset.assetId),
 		});
-	} catch {
+	} catch (error) {
+		recordRendererDiagnostic({
+			surface: "main",
+			category: "asset-registry-load-failed",
+			severity: "warn",
+			message: "failed to load installed asset registry",
+			error,
+		});
 		return {};
 	}
 }
 
-export async function createDefaultPetBootstrapContext(): Promise<DefaultPetBootstrapContext> {
+export async function createDefaultPetBootstrapContext({
+	appDataAssetStoreDriver = createTauriAppDataAssetStoreDriver(),
+}: {
+	appDataAssetStoreDriver?: TauriAppDataAssetStoreDriver;
+} = {}): Promise<DefaultPetBootstrapContext> {
 	const appearance = createDefaultPetAppearanceConfig({
 		...DEFAULT_BUNDLED_PET_ASSET_SOURCES,
 	});
-	const appDataAssetStoreDriver = createTauriAppDataAssetStoreDriver();
 	const installedAssetRegistry = await resolveWithBootstrapTimeout(
 		loadInstalledAssetRegistry(appDataAssetStoreDriver),
 		{},
