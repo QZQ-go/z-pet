@@ -302,6 +302,8 @@ npm run build
 
 ### Wave 3：AI feedback target 切换
 
+状态：done（2026-06-02）。
+
 目标：
 
 - 聊天打开期间，presence / emotion / action feedback 优先驱动聊天内 embedded stage；
@@ -331,6 +333,14 @@ npm run build
 npx vitest run src/chat/pet-chat-action-runtime-adapter.test.ts src/chat/pet-chat-action-events.test.ts src/pet-app/chat-action-bridge.test.ts src/chat/pet-chat-app.test.ts
 npm run build
 ```
+
+落地记录（2026-06-02）：
+
+- 新增 `src/chat/pet-chat-companion-stage-runtime-bridge.ts`，聊天内 companion stage ready 后可直接消费 thinking presence 与结构化 action suggestion，并通过 runtime command 驱动 embedded stage。
+- `mountPetChatApp()` 会在右侧舞台挂载完成后优先把 `onPresenceFeedback` / `onPetActionSuggested` 路由到聊天内 runtime；embedded stage 不可用时才 fallback 到原有回调 / transport。
+- `src/pet-app/chat-action-bridge.ts` 新增 `isChatStageActive` gate；当 handoff controller 处于 `chatStageActive` 时，主窗口 bridge 记录 low-sensitive ignored trace，不重复执行同一批聊天反馈。
+- trace 已记录 `sourceWindow: "chat"` 与 `targetWindow: "pet-chat"`，覆盖 adapter dispatch 和 runtime command 两步，便于诊断 action unavailable / trigger disabled / runtime ignored。
+- 验证：`npx vitest run src/chat/pet-chat-companion-stage-runtime-bridge.test.ts src/chat/pet-chat-companion-stage.test.ts src/chat/pet-chat-action-runtime-adapter.test.ts src/chat/pet-chat-action-events.test.ts src/pet-app/chat-action-bridge.test.ts src/chat/pet-chat-app.test.ts`、`npm run build`。
 
 ### Wave 4：聊天三栏布局与视觉 QA
 

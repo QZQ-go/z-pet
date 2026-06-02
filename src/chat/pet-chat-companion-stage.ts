@@ -16,6 +16,7 @@ import {
 	emitPetChatCompanionStageReady,
 	type PetChatHandoffEmit,
 } from "../shell/pet-chat-handoff";
+import type { PetRuntimeTriggerBindings } from "../runtime/pet-runtime-contract";
 
 export interface PetChatCompanionStageSnapshot {
 	handoffId?: string;
@@ -26,6 +27,8 @@ export interface PetChatCompanionStageSnapshot {
 
 export interface PetChatCompanionStageController {
 	runtime: PetRuntime;
+	getAvailableActionTokens(): readonly string[];
+	getTriggerBindings(): PetRuntimeTriggerBindings;
 	destroy(): void;
 }
 
@@ -81,7 +84,7 @@ async function emitStageFailed(
 		sourceWindow: "pet-chat",
 		targetWindow: "main",
 		reason,
-	}, { emit });
+	}, { emit }).catch(() => {});
 }
 
 export async function mountPetChatCompanionStage(
@@ -172,6 +175,12 @@ export async function mountPetChatCompanionStage(
 
 		return {
 			runtime,
+			getAvailableActionTokens() {
+				return runtimeProjection.availableActionGroupModes;
+			},
+			getTriggerBindings() {
+				return runtimeProjection.triggerBindings;
+			},
 			destroy() {
 				host.dataset.companionStageStatus = "destroyed";
 				host.innerHTML = "";

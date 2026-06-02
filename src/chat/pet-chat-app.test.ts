@@ -5,6 +5,8 @@ import type { AiChatEvent } from "../ai/ai-chat-events";
 import type { AiSettingsSnapshot } from "../ai/ai-settings-store";
 import { createMemoryAiSettingsStore } from "../ai/ai-settings-store";
 import { createDefaultPetAiPersona } from "../ai/pet-ai-persona";
+import { createDefaultPetAppearanceConfig } from "../asset-store/pet-appearance";
+import { loadPetPreferences } from "../state/pet-preferences";
 import type { ChatAttachmentStorageDriver, ChatAttachmentWriteInput } from "./chat-attachment-storage";
 import { createMemoryConversationStore } from "./conversation-memory-store";
 import { createConversationStoreFromPetChatHistoryStore } from "./conversation-history-store-adapter";
@@ -12,6 +14,29 @@ import type { ConversationStore } from "./conversation-store";
 import { createAiChatTraceStore } from "./pet-chat-observability";
 import { mountPetChatApp } from "./pet-chat-app";
 import { createMemoryPetChatHistoryStore } from "./pet-chat-history-store";
+
+function createTestAppearance() {
+	return createDefaultPetAppearanceConfig({
+		idle: "/pet-idle.webp",
+		working: "/pet-working.webp",
+		"rest-phone": "/pet-rest-phone.webp",
+		"rest-tiptoe": "/pet-rest-tiptoe.webp",
+		"rest-popsicle": "/pet-rest-popsicle.webp",
+		"rest-looking": "/pet-rest-looking.webp",
+		"feedback-head-pat": "/pet-feedback-head-pat.webp",
+		"feedback-shy": "/pet-feedback-shy.webp",
+		"feedback-phone-call": "/pet-feedback-phone-call.webp",
+		"feedback-thinking": "/pet-feedback-thinking.webp",
+		expression: "/pet-expression.webp",
+		"expression-singing": "/pet-expression-singing.webp",
+		"expression-crying": "/pet-expression-crying.webp",
+		"expression-angry": "/pet-expression-angry.webp",
+		"expression-happy": "/pet-expression-happy.webp",
+		"expression-sleepy": "/pet-expression-sleepy.webp",
+		"expression-smug": "/pet-expression-smug.webp",
+		"expression-confused": "/pet-expression-confused.webp",
+	});
+}
 
 async function* streamEvents(
 	events: readonly AiChatEvent[],
@@ -2021,11 +2046,13 @@ describe("pet-chat-app", () => {
 		input.dispatchEvent(new Event("input", { bubbles: true }));
 		send.click();
 
-		expect(onPresenceFeedback).toHaveBeenCalledWith({
-			type: "presence-started",
-			slot: "thinking",
-			conversationId: "session-1",
-			messageId: "message-1",
+		await vi.waitFor(() => {
+			expect(onPresenceFeedback).toHaveBeenCalledWith({
+				type: "presence-started",
+				slot: "thinking",
+				conversationId: "session-1",
+				messageId: "message-1",
+			});
 		});
 		expect(traceStore.listRecent()).toEqual(expect.arrayContaining([
 			expect.objectContaining({
@@ -2054,6 +2081,78 @@ describe("pet-chat-app", () => {
 			}),
 		]));
 
+		releaseResponder?.();
+	});
+
+	it("routes thinking presence to the embedded companion stage before falling back to the main window callback", async () => {
+		const root = document.createElement("div");
+		const onPresenceFeedback = vi.fn();
+		const traceStore = createAiChatTraceStore();
+		const storage = { getItem: vi.fn(() => null) };
+		let releaseResponder: (() => void) | undefined;
+		const responderCanContinue = new Promise<void>((resolve) => {
+			releaseResponder = resolve;
+		});
+
+		mountPetChatApp(root, {
+			onPresenceFeedback,
+			traceStore,
+			companionStageSnapshot: {
+				appearance: createTestAppearance(),
+				preferences: loadPetPreferences(storage),
+			},
+			async *respond(input) {
+				await responderCanContinue;
+				yield {
+					type: "chat-completed",
+					conversationId: input.conversationId ?? "missing-conversation",
+					messageId: input.messageId ?? "missing-message",
+				};
+			},
+		});
+
+		await vi.waitFor(() => {
+			expect(root.querySelector("[data-chat-companion-stage]")?.getAttribute("data-companion-stage-status")).toBe("ready");
+		});
+
+		const input = root.querySelector<HTMLTextAreaElement>("[data-chat-input]");
+		const send = root.querySelector<HTMLButtonElement>("[data-chat-send]");
+
+		if (!input || !send) {
+			throw new Error("Expected chat composer controls to mount");
+		}
+
+		input.value = "先想一下";
+		input.dispatchEvent(new Event("input", { bubbles: true }));
+		send.click();
+
+		await vi.waitFor(() => {
+			expect(traceStore.listRecent().some((event) => event.step === "adapter-dispatch")).toBe(true);
+		});
+		await vi.waitFor(() => {
+			expect(root.querySelector("[data-chat-companion-stage] .pet-stage")?.getAttribute("data-pet-applied-action-id")).toBe("thinking-tilt");
+		});
+		expect(traceStore.listRecent()).toEqual(expect.arrayContaining([
+			expect.objectContaining({
+				sourceWindow: "chat",
+				step: "adapter-dispatch",
+				result: "ok",
+				payloadSummary: expect.objectContaining({
+					status: "accepted",
+					targetWindow: "pet-chat",
+				}),
+			}),
+			expect.objectContaining({
+				sourceWindow: "chat",
+				step: "runtime-command",
+				result: "ok",
+				payloadSummary: expect.objectContaining({
+					actionToken: "feedback-thinking",
+					targetWindow: "pet-chat",
+				}),
+			}),
+		]));
+		expect(onPresenceFeedback).not.toHaveBeenCalled();
 		releaseResponder?.();
 	});
 

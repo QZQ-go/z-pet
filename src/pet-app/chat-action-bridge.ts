@@ -34,6 +34,7 @@ interface AttachPetChatActionRuntimeBridgeOptions {
 	dispatchRuntimeCommand(
 		command: PlayActionGroupCommand,
 	): Promise<void | PetRuntimeCommandResult>;
+	isChatStageActive?: () => boolean;
 	traceStore?: AiChatTraceStore;
 }
 
@@ -41,6 +42,7 @@ export function attachPetChatActionRuntimeBridge({
 	getAvailableActionTokens,
 	getTriggerBindings,
 	dispatchRuntimeCommand,
+	isChatStageActive = () => false,
 	traceStore = defaultAiChatTraceStore,
 }: AttachPetChatActionRuntimeBridgeOptions): void {
 	let lastAssistantEmojiActionAtMs: number | undefined;
@@ -255,6 +257,21 @@ export function attachPetChatActionRuntimeBridge({
 		const traceId = createAiChatRoundTraceId(summary.conversationId, summary.messageId);
 		let runtimeResult: PetRuntimeCommandResult | undefined;
 		appendLegacyListenTraceIfNeeded(event, summary);
+		if (isChatStageActive()) {
+			appendTrace({
+				traceId,
+				step: "adapter-dispatch",
+				conversationId: summary.conversationId,
+				messageId: summary.messageId,
+				payloadSummary: {
+					...summary.payloadSummary,
+					targetWindow: "pet-chat",
+				},
+				result: "ignored",
+				reason: "chat-stage-active",
+			});
+			return;
+		}
 		void dispatchPetChatActionSuggestedToRuntime(event, {
 			availableActionTokens: getAvailableActionTokens(),
 			triggerBindings: getTriggerBindings(),
@@ -323,6 +340,21 @@ export function attachPetChatActionRuntimeBridge({
 		const traceId = createAiChatRoundTraceId(summary.conversationId, summary.messageId);
 		let runtimeResult: PetRuntimeCommandResult | undefined;
 		appendLegacyListenTraceIfNeeded(event, summary);
+		if (isChatStageActive()) {
+			appendTrace({
+				traceId,
+				step: "adapter-dispatch",
+				conversationId: summary.conversationId,
+				messageId: summary.messageId,
+				payloadSummary: {
+					...summary.payloadSummary,
+					targetWindow: "pet-chat",
+				},
+				result: "ignored",
+				reason: "chat-stage-active",
+			});
+			return;
+		}
 		void dispatchPetChatPresenceFeedbackToRuntime(event, {
 			availableActionTokens: getAvailableActionTokens(),
 			triggerBindings: getTriggerBindings(),

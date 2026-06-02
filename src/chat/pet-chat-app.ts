@@ -33,6 +33,10 @@ import {
 	type PetChatCompanionStageController,
 	type PetChatCompanionStageSnapshot,
 } from './pet-chat-companion-stage';
+import {
+	createPetChatCompanionRuntimeBridge,
+	type PetChatCompanionRuntimeBridge,
+} from './pet-chat-companion-stage-runtime-bridge';
 
 type PetChatMessageRole = 'pet' | 'user';
 
@@ -785,7 +789,10 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 	let sessionSearchRequestId = 0;
 	let sessionSearchResults: MessageSearchResult[] = [];
 	let companionStageController: PetChatCompanionStageController | null = null;
+	let companionRuntimeBridge: PetChatCompanionRuntimeBridge | null = null;
 	let companionStageMountKey = '';
+	let companionStageHost: HTMLElement | null = null;
+	let companionStageMountPromise: Promise<void> | null = null;
   let openRoutingMenu: PetChatRoutingMenuKind | undefined;
   const respond = options.respond;
   const createResponder = options.createResponder;
@@ -1170,24 +1177,42 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
         result: 'ok',
       });
 
-      try {
-        options.onPresenceFeedback?.(signal);
-      } catch (error) {
-        appendTrace({
-          traceId: createAiChatRoundTraceId(signal.conversationId, signal.messageId),
-          step: 'presence-routed',
-          conversationId: signal.conversationId,
-          messageId: signal.messageId,
-          payloadSummary: {
-            signalType: signal.type,
-            slot: signal.slot,
-          },
-          result: 'failed',
-          reason: error instanceof Error ? error.message : 'presence-feedback-callback-failed',
-        });
-      }
+      void dispatchPresenceFeedback(signal).catch((error) => {
+				appendTrace({
+					traceId: createAiChatRoundTraceId(signal.conversationId, signal.messageId),
+					step: 'presence-routed',
+					conversationId: signal.conversationId,
+					messageId: signal.messageId,
+					payloadSummary: {
+						signalType: signal.type,
+						slot: signal.slot,
+					},
+					result: 'failed',
+					reason: error instanceof Error ? error.message : 'presence-feedback-callback-failed',
+				});
+			});
     }
   }
+
+	async function dispatchPresenceFeedback(signal: AiChatPresenceFeedbackSignal): Promise<void> {
+		await waitForCompanionStageMount();
+		const result = await companionRuntimeBridge?.dispatchPresenceFeedback(signal);
+		if (result === 'handled') {
+			return;
+		}
+
+		options.onPresenceFeedback?.(signal);
+	}
+
+	async function dispatchPetActionSuggestion(event: AiPetActionSuggestedEvent): Promise<void> {
+		await waitForCompanionStageMount();
+		const result = await companionRuntimeBridge?.dispatchActionSuggested(event);
+		if (result === 'handled') {
+			return;
+		}
+
+		options.onPetActionSuggested?.(event);
+	}
 
   function createLocalThinkingStartedEvent(session: PetChatSession): AiChatEvent {
     return {
@@ -1700,8 +1725,16 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 		bindMessageActions();
 		bindComposer();
 		bindTransientMenuDismiss();
-		void syncCompanionStage(companionStageSnapshot, companionStageMountKeyNext);
+		companionStageMountPromise = syncCompanionStage(companionStageSnapshot, companionStageMountKeyNext);
 		scrollMessagesToLatest();
+	}
+
+	async function waitForCompanionStageMount(): Promise<void> {
+		try {
+			await companionStageMountPromise;
+		} catch {
+			// Mount failures are reflected on the stage host and should not break chat routing fallback.
+		}
 	}
 
 	async function syncCompanionStage(
@@ -1713,18 +1746,40 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 		if (!host || !snapshot) {
 			companionStageController?.destroy();
 			companionStageController = null;
+			companionRuntimeBridge = null;
 			companionStageMountKey = '';
+			companionStageHost = null;
 			return;
 		}
 
-		if (companionStageController && companionStageMountKey === mountKey) {
+		if (companionStageController && companionStageMountKey === mountKey && companionStageHost === host) {
 			return;
 		}
 
 		companionStageController?.destroy();
+		companionStageHost = host;
 		companionStageController = await mountPetChatCompanionStage(host, {
 			snapshot,
 		});
+		companionRuntimeBridge = companionStageController
+			? createPetChatCompanionRuntimeBridge({
+					getAvailableActionTokens: () => companionStageController?.getAvailableActionTokens() ?? [],
+					getTriggerBindings: () => {
+						const triggerBindings = companionStageController?.getTriggerBindings();
+						if (!triggerBindings) {
+							throw new Error('companion-stage-trigger-bindings-unavailable');
+						}
+						return triggerBindings;
+					},
+					dispatchRuntimeCommand(command) {
+						if (!companionStageController) {
+							throw new Error('companion-stage-runtime-unavailable');
+						}
+						return companionStageController.runtime.dispatch(command);
+					},
+					traceStore,
+				})
+			: null;
 		companionStageMountKey = mountKey;
 	}
 
@@ -2632,10 +2687,10 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
           runtimeStatus = {
             kind: 'action',
             label: '收到动作建议',
-            detail: `动作建议已交给主桌宠窗口处理：${getPetActionIntentLabel(event)}。`,
+            detail: `动作建议已交给聊天桌宠舞台处理：${getPetActionIntentLabel(event)}。`,
           };
           persistPetActionSuggestion(session, event, assistantMessage);
-          options.onPetActionSuggested?.(event);
+          void dispatchPetActionSuggestion(event);
           render();
           continue;
         }
