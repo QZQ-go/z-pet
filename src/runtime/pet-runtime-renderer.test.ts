@@ -88,6 +88,30 @@ describe('pet-runtime-renderer', () => {
 		expect(harness.backFace.querySelector('img')?.getAttribute('src')).toBe('/working.png');
 	});
 
+	it('preserves embedded stage class while syncing runtime mode classes', () => {
+		const harness = createRendererHarness();
+		harness.stage.classList.add('pet-stage--embedded');
+		const renderer = createPetRuntimeRenderer({
+			stage: harness.stage,
+			card: harness.card,
+			frontFace: harness.frontFace,
+			backFace: harness.backFace,
+			getModeClass: (mode) => `pet--${mode}`,
+			resolveSnapshot: (slot) => ({
+				slot,
+				assetKey: slot,
+				src: `/${slot}.png`,
+				hitTestSrc: `/${slot}.png`,
+			}),
+			getCurrentMode: () => 'working',
+			resolveLivePlaybackMode: resolveTestLivePlaybackMode,
+		});
+
+		renderer.render({ mode: 'working', visualSlot: 'working', animateFlip: false, from: 'idle' });
+
+		expect(harness.stage.className).toBe('pet-stage pet--working pet-stage--embedded');
+	});
+
 	it('writes and clears applied action dataset attributes with each render', () => {
 		const harness = createRendererHarness();
 		const renderer = createPetRuntimeRenderer({

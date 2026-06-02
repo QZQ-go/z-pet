@@ -219,6 +219,57 @@ describe("pet chat action bridge", () => {
     });
   });
 
+  it("ignores main-window runtime dispatch while the chat companion stage is active", async () => {
+    eventListeners.listenToPetChatActionSuggestions.mockImplementation(async (handler: (event: unknown) => void) => {
+      eventListeners.actionHandler = handler;
+      return () => {};
+    });
+    eventListeners.listenToPetChatPresenceFeedback.mockImplementation(async (handler: (event: unknown) => void) => {
+      eventListeners.presenceHandler = handler;
+      return () => {};
+    });
+    const traceStore = createTraceStore();
+    const dispatchRuntimeCommand = vi.fn(async () => undefined);
+
+    attachPetChatActionRuntimeBridge({
+      getAvailableActionTokens: () => ["feedback-thinking"],
+      getTriggerBindings: () => createTriggerBindings(),
+      dispatchRuntimeCommand,
+      isChatStageActive: () => true,
+      traceStore,
+    });
+
+    await vi.waitFor(() => {
+      expect(eventListeners.presenceHandler).toBeTypeOf("function");
+    });
+
+    eventListeners.presenceHandler?.({
+      type: "presence-started",
+      slot: "thinking",
+      conversationId: "conversation-1",
+      messageId: "reply-1",
+    });
+
+    await vi.waitFor(() => {
+      expect(traceStore.listRecent()).toEqual([
+        expect.objectContaining({
+          step: "event-listen",
+          result: "ok",
+        }),
+        expect.objectContaining({
+          sourceWindow: "main",
+          step: "adapter-dispatch",
+          result: "ignored",
+          reason: "chat-stage-active",
+          payloadSummary: expect.objectContaining({
+            targetWindow: "pet-chat",
+          }),
+        }),
+      ]);
+    });
+    expect(dispatchRuntimeCommand).not.toHaveBeenCalled();
+  });
+
   it("traces transport receipts with ack metadata and ignores duplicate envelopes", async () => {
     eventListeners.listenToPetChatActionSuggestions.mockImplementation(async (handler: (event: unknown) => void, _options?: {
       onReceipt?: (receipt: {

@@ -63,9 +63,10 @@ Host Shell / Windowing 负责“Web 前端如何被桌面宿主承载，以及�
 当前允许的窗口相关能力包括：
 
 - 创建 webview window：`core:webview:allow-create-webview-window`
-- 创建 / 显示 / 聚焦窗口：`core:window:allow-create`、`core:window:allow-show`、`core:window:allow-set-focus`
+- 创建 / 显示 / 隐藏 / 聚焦窗口：`core:window:allow-create`、`core:window:allow-show`、`core:window:allow-hide`、`core:window:allow-set-focus`
 - 居中、移动与尺寸调整：`core:window:allow-center`、`core:window:allow-set-position`、`core:window:allow-set-size`
 - 桌宠交互与拖拽：`core:window:allow-set-ignore-cursor-events`、`core:window:allow-start-dragging`、`core:window:allow-start-resize-dragging`
+- 读取可见性：`core:window:allow-is-visible`
 - 关闭窗口：`core:window:allow-close`
 
 新增窗口 label 或新增窗口 API 时，必须同步检查该 capability 文件；不能只改前端窗口创建代码。
@@ -91,6 +92,8 @@ Host Shell / Windowing 负责“Web 前端如何被桌面宿主承载，以及�
 - 通过 `read_pet_window_state` / `write_pet_window_state` 读取和写入 shell 层主窗口坐标状态
 
 `src/shell/pet-console-window.ts`、`src/shell/pet-chat-window.ts`、`src/shell/pet-lab-window.ts` 和 `src/shell/pet-gallery-preview-window.ts` 负责创建或聚焦独立窗口。它们应只处理窗口 label、URL、尺寸、装饰、聚焦与浏览器 fallback，不应承接对应窗口内部的业务状态。
+
+AI 聊天窗口有一个 shell 级 handoff 例外：`src/shell/pet-chat-handoff.ts` 持有 `main` 与 `pet-chat` 之间的可见性交接状态机。打开聊天时先创建 / 聚焦 `pet-chat` 并发出 `companion-stage-requested`，只有聊天内 companion stage 发出匹配 `companion-stage-ready` 后才隐藏主桌宠窗口；聊天关闭、stage failed、ready timeout、窗口 destroyed / error 或 hide / restore 失败时都必须恢复或保持 `main` 可见。该 controller 只拥有窗口可见性与低敏诊断，不拥有聊天内容、桌宠动作语义或 runtime 状态。
 
 控制台、聊天和桌宠实验室这类长期工具窗口在 macOS 上保留原生装饰和交通灯按钮，但使用 `titleBarStyle: "overlay"`、`hiddenTitle: true` 和固定 `trafficLightPosition`，让前端表面直接铺到窗口顶部，避免显示一条与产品视觉割裂的系统标题栏。这个选择不同于主桌宠窗口的完全无边框透明壳层：这些工具窗口仍需要普通工具窗口的 resize、shadow 与系统按钮语义。
 
@@ -136,7 +139,7 @@ Rust 层注册前端可调用命令。与 Host Shell / Windowing 直接相关的
 | --- | --- | --- |
 | `main` | 主桌宠窗口 | `src/pet-app.ts`、`src/shell/pet-window.ts`、`src-tauri/tauri.conf.json` |
 | `pet-console` | 独立控制台 / 长期 authoring 表面 | `src/shell/pet-console-window.ts`、`src/console/app.ts` |
-| `pet-chat` | AI 聊天窗口 | `src/shell/pet-chat-window.ts`、`src/chat/pet-chat-app.ts` |
+| `pet-chat` | AI 聊天窗口与聊天内 companion stage | `src/shell/pet-chat-window.ts`、`src/shell/pet-chat-handoff.ts`、`src/chat/pet-chat-app.ts` |
 | `pet-gallery-preview` | 图库素材预览窗口 | `src/shell/pet-gallery-preview-window.ts`、`src/gallery/pet-gallery-preview-app.ts` |
 | `pet-lab` | 桌宠实验室 / 创作管线入口 | `src/shell/pet-lab-window.ts`、`src/lab/app.ts` |
 

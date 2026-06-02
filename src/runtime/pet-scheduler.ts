@@ -241,6 +241,7 @@ export function createPetScheduler({
   return {
     refresh,
     interrupt,
+    clear: clearAll,
     interruptAndReturn,
     updateSchedulerConfig,
     updateRestTargetCandidates,

@@ -2,7 +2,7 @@
 
 > 类型：development task plan
 > 创建日期：2026-06-02
-> 状态：active
+> 状态：done
 > 前置文档：`docs/product/AI桌宠聊天产品说明.md`、`docs/architecture/host-shell-windowing.done.md`、`docs/architecture/runtime/pet-runtime.done.md`、`docs/architecture/ai/ai-chat-runtime-events.done.md`、`docs/architecture/ai/ai-pet-action-intents.done.md`
 
 ## 背景
@@ -193,7 +193,7 @@ desktop
 
 ### Wave 0：文档、截图和技术 Spike
 
-状态：active。
+状态：done（2026-06-02）。
 
 目标：
 
@@ -209,7 +209,17 @@ desktop
 - 明确第一版采用路线 A 或路线 B；
 - 有一条最小技术验证记录说明 hide/show/close 事件是否可靠。
 
+落地记录（2026-06-02）：
+
+- 产品形态已固定为“三栏聊天窗口 + 右侧桌宠舞台 + 桌面主宠隐藏/关闭恢复”；该判断已同步到 `docs/product/AI桌宠聊天产品说明.md`。
+- 本路线已列入 `docs/development/README.md` Active。
+- 第一版采用路线 A：聊天内创建 embedded runtime，聊天打开期间 AI feedback target 切到 `pet-chat`；主窗口 runtime bridge 在 `chatStageActive` 期间不再消费同一批聊天反馈。
+- 当前截图 / 手工记录基线：`pet-chat` 仍是两栏聊天客户端，主桌宠反馈主要由桌面顶层 `main` 窗口承载；右侧 companion stage 尚未装配。
+- 最小技术 spike 结论：`src/shell/pet-chat-window.ts` 已能创建或聚焦 label 为 `pet-chat` 的独立窗口；`src-tauri/capabilities/default.json` 已把 `main` 与 `pet-chat` 放在同一 capability，并允许 `show`、`setFocus`、`close`、`emit`、`listen`、`setPosition` 和 `setSize`。这说明 close/listen 恢复链路具备基础权限条件。当前 capability 尚未授权 `hide` / `isVisible`，`src/shell/pet-window.ts` 也只有 `showWindow`、没有 `hideWindow` 封装；因此 Wave 1 在生产路径隐藏 `main` 前必须补齐权限、封装和测试。直到 `companion-stage-ready` 协议落地，打开聊天时不得默认隐藏主桌宠。
+
 ### Wave 1：窗口 handoff controller
+
+状态：done（2026-06-02）。
 
 目标：
 
@@ -241,7 +251,17 @@ npx vitest run src/shell/pet-chat-window.test.ts src/tauri-capabilities.test.ts
 npm run build
 ```
 
+落地记录（2026-06-02）：
+
+- 新增 `src/shell/pet-chat-handoff.ts`，收口 `desktop -> handoffPending -> chatStageActive -> recovering -> desktop` 状态机。
+- `openPetChatWindow()` 在创建或聚焦 `pet-chat` 后进入 `handoffPending` 并发出 `companion-stage-requested`；只有收到匹配 handoffId、且支持 idle / thinking 的 `companion-stage-ready` 后才隐藏 `main`。
+- `companion-stage-failed`、`companion-stage-closing`、`tauri://destroyed`、`tauri://error`、ready timeout、global listener 注册失败和 chat window lifecycle listener 注册失败都会恢复或保持 `main` 可见。
+- `src/shell/pet-window.ts` 已补齐 `hideWindow` / `isWindowVisible` 封装，`src-tauri/capabilities/default.json` 已补 `core:window:allow-hide` / `core:window:allow-is-visible`。
+- 当前生产路径仍需要 Wave 2 发出真实 `companion-stage-ready` 才会隐藏主宠；Wave 1 测试通过 stub ready payload 验证时序。
+
 ### Wave 2：Embedded pet stage 装配
+
+状态：done（2026-06-02）。
 
 目标：
 
@@ -272,7 +292,17 @@ npx vitest run src/chat/pet-chat-app.test.ts src/pet-app/runtime-projection.test
 npm run build
 ```
 
+落地记录（2026-06-02）：
+
+- 新增 `renderPetSubjectStage()`，抽出 subject-only renderer，复用 motion layer、pet card、front/back face 和 runtime renderer contract，不输出右键菜单、拖拽、resize overlay 或设置面板。
+- 新增 `src/chat/pet-chat-companion-stage.ts`，聊天内 stage 从当前 appearance + preferences snapshot 创建 embedded runtime，并消费 action groups、trigger bindings、selected applied actions、duration overrides、appearance 和 motion layer。
+- `mountChatView()` 从默认桌宠 bootstrap context 读取 appearance / installed asset registry，并从本机 preferences 读取当前快照；新建 `pet-chat` 会通过 URL handoffId 让聊天内 stage 发出真实 `companion-stage-ready`。
+- `mountPetChatApp()` 已渲染右侧 companion stage host；`src/styles/app-shell.css` / `src/styles/chat.css` 已将聊天窗口升级为三栏，并提供窄窗口下的下移 fallback。
+- `createPetRuntimeRenderer()` 会保留 `pet-stage--embedded`，避免 runtime attach 后丢失聊天内舞台样式。
+
 ### Wave 3：AI feedback target 切换
+
+状态：done（2026-06-02）。
 
 目标：
 
@@ -304,7 +334,17 @@ npx vitest run src/chat/pet-chat-action-runtime-adapter.test.ts src/chat/pet-cha
 npm run build
 ```
 
+落地记录（2026-06-02）：
+
+- 新增 `src/chat/pet-chat-companion-stage-runtime-bridge.ts`，聊天内 companion stage ready 后可直接消费 thinking presence 与结构化 action suggestion，并通过 runtime command 驱动 embedded stage。
+- `mountPetChatApp()` 会在右侧舞台挂载完成后优先把 `onPresenceFeedback` / `onPetActionSuggested` 路由到聊天内 runtime；embedded stage 不可用时才 fallback 到原有回调 / transport。
+- `src/pet-app/chat-action-bridge.ts` 新增 `isChatStageActive` gate；当 handoff controller 处于 `chatStageActive` 时，主窗口 bridge 记录 low-sensitive ignored trace，不重复执行同一批聊天反馈。
+- trace 已记录 `sourceWindow: "chat"` 与 `targetWindow: "pet-chat"`，覆盖 adapter dispatch 和 runtime command 两步，便于诊断 action unavailable / trigger disabled / runtime ignored。
+- 验证：`npx vitest run src/chat/pet-chat-companion-stage-runtime-bridge.test.ts src/chat/pet-chat-companion-stage.test.ts src/chat/pet-chat-action-runtime-adapter.test.ts src/chat/pet-chat-action-events.test.ts src/pet-app/chat-action-bridge.test.ts src/chat/pet-chat-app.test.ts`、`npm run build`。
+
 ### Wave 4：聊天三栏布局与视觉 QA
+
+状态：done（2026-06-02）。
 
 目标：
 
@@ -333,7 +373,16 @@ npx vitest run src/shell/pet-chat-window.test.ts src/chat/pet-chat-app.test.ts s
 npm run build
 ```
 
+落地记录（2026-06-02）：
+
+- `pet-chat` 已在桌面宽度下呈现三栏：左侧会话栏、中间聊天区、右侧 companion stage；窄屏下切换为会话栏 / 聊天区 / 舞台纵向堆叠。
+- 右侧 embedded stage 增加容器尺寸约束，`pet-stage` 与 `pet-subject-frame` 不再按固定 subject frame 宽度撑出右栏，避免 1280px 桌面视口下被裁切。
+- in-app browser 视觉 QA：`1280x720` 下三栏无重叠、无水平滚动、companion stage ready，截图保存为 `/tmp/z-pet-chat-companion-desktop.png`；`520x720` 下窄屏 fallback 无重叠、无水平滚动、stage ready，截图保存为 `/tmp/z-pet-chat-companion-narrow.png`。
+- 验证：`npx vitest run src/styles.test.ts src/chat/pet-chat-app.test.ts src/runtime/pet-stage.test.ts src/runtime/pet-runtime-renderer.test.ts`、`npm run build`。
+
 ### Wave 5：恢复兜底、诊断和文档回填
+
+状态：done（2026-06-02）。
 
 目标：
 
@@ -354,6 +403,15 @@ npm run build
 - 正常关闭、重复打开关闭、打开失败、ready 失败都有兜底测试或手工验证记录；
 - 长期文档不再把 AI feedback 默认描述为只由主桌宠窗口承载；
 - development 文档更新完成状态和落地说明。
+
+落地记录（2026-06-02）：
+
+- `src/shell/pet-chat-handoff.test.ts` 已补充 `companion-stage-closing` 恢复覆盖，以及主窗口 restore 失败时记录低敏 warn diagnostic 的覆盖。
+- handoff controller 现有测试覆盖正常 ready 后隐藏、stage failed、ready timeout、chat window destroyed、window lifecycle listener 注册失败、handoff 前主窗口不可见等兜底路径。
+- `docs/architecture/host-shell-windowing.done.md` 已回填 `pet-chat` handoff controller、hide / isVisible capability 和 companion stage ready 后隐藏主窗口的长期窗口边界。
+- `docs/architecture/runtime/pet-runtime.done.md` 与 `docs/architecture/ai/ai-chat-runtime-events.done.md` 已把 AI feedback target 从写死主窗口更新为 active target：`pet-chat` embedded runtime ready 时优先承载，否则 fallback 到 `main` runtime bridge。
+- `docs/design/chat-window-ui-design.md` 已回填三栏聊天窗口、右侧 companion stage、窄屏底部舞台 fallback 和 embedded stage 尺寸约束。
+- 验证：`npx vitest run src/shell/pet-chat-handoff.test.ts`。
 
 ## 建议文件落点
 

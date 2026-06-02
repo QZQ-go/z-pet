@@ -99,6 +99,7 @@ interface CreatePetRuntimeOptions {
 
 export interface PetRuntime {
   attach(): void;
+  detach(): void;
   dispatch(command: PetRuntimeCommand): Promise<PetRuntimeCommandResult>;
   getDiagnosticSnapshot(): PetRuntimeDiagnosticSnapshot;
   syncInteractivityFromCursor(): Promise<void>;
@@ -859,6 +860,13 @@ export function createPetRuntime({
     attach(): void {
       card.addEventListener("click", handleCardClick);
       scheduler.refresh();
+    },
+    detach(): void {
+      card.removeEventListener("click", handleCardClick);
+      scheduler.clear();
+      motionLifecycle.clear();
+      clearFeedbackReturnTimeout();
+      clearContextMenuPoseReturnTimeout();
     },
     async dispatch(command: PetRuntimeCommand): Promise<PetRuntimeCommandResult> {
       if (command.type === "set-interactive") {

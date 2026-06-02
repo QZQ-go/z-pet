@@ -9,19 +9,26 @@ const {
   webviewWindowConstructorMock,
   webviewWindowInstances,
   recordRendererDiagnosticMock,
+  beginHandoffMock,
+  createHandoffIdMock,
 } = vi.hoisted(() => ({
   getByLabelMock: vi.fn(),
   showMock: vi.fn(async () => undefined),
   setFocusMock: vi.fn(async () => undefined),
   webviewWindowConstructorMock: vi.fn(),
-  webviewWindowInstances: [] as Array<{ once: ReturnType<typeof vi.fn> }>,
+	  webviewWindowInstances: [] as Array<{ once: ReturnType<typeof vi.fn> }>,
   recordRendererDiagnosticMock: vi.fn(),
+  beginHandoffMock: vi.fn(async () => ({
+    handoffId: "handoff-1",
+    state: "handoffPending" as const,
+  })),
+  createHandoffIdMock: vi.fn(() => "handoff-1"),
 }));
 
 vi.mock('@tauri-apps/api/webviewWindow', () => ({
   WebviewWindow: class MockWebviewWindow {
     static getByLabel = getByLabelMock;
-    once = vi.fn();
+	    once = vi.fn(async () => vi.fn());
 
     constructor(label: string, options: unknown) {
       webviewWindowConstructorMock(label, options);
@@ -52,19 +59,29 @@ describe('pet-chat-window', () => {
   beforeEach(() => {
     vi.resetAllMocks();
     webviewWindowInstances.length = 0;
+    createHandoffIdMock.mockReturnValue("handoff-1");
   });
 
   it('focuses an existing chat window when one is already open', async () => {
-    getByLabelMock.mockResolvedValue({
-      show: showMock,
-      setFocus: setFocusMock,
-    });
+	    const existingWindow = {
+	      show: showMock,
+	      setFocus: setFocusMock,
+	      once: vi.fn(async () => vi.fn()),
+	    };
+    getByLabelMock.mockResolvedValue(existingWindow);
 
-    await openPetChatWindow();
+    await openPetChatWindow({
+      handoffController: { beginHandoff: beginHandoffMock },
+      createHandoffId: createHandoffIdMock,
+    });
 
     expect(getByLabelMock).toHaveBeenCalledWith(PET_CHAT_WINDOW_LABEL);
     expect(showMock).toHaveBeenCalledOnce();
     expect(setFocusMock).toHaveBeenCalledOnce();
+    expect(beginHandoffMock).toHaveBeenCalledWith({
+      handoffId: "handoff-1",
+      chatWindow: existingWindow,
+    });
     expect(
       webviewWindowConstructorMock.mock.calls.some(
         ([label]) => label === PET_CHAT_WINDOW_LABEL,
@@ -84,10 +101,13 @@ describe('pet-chat-window', () => {
       value: 900,
     });
 
-    await openPetChatWindow();
+    await openPetChatWindow({
+      handoffController: { beginHandoff: beginHandoffMock },
+      createHandoffId: createHandoffIdMock,
+    });
 
     expect(getPetChatWindowOptions()).toMatchObject({
-      url: 'http://localhost:3000/?view=chat',
+      url: 'http://localhost:3000/?view=chat&handoffId=handoff-1',
       title: 'z-pet Chat',
       width: 979,
       height: 713,
@@ -105,6 +125,10 @@ describe('pet-chat-window', () => {
       transparent: false,
       focus: true,
     });
+    expect(beginHandoffMock).toHaveBeenCalledWith({
+      handoffId: "handoff-1",
+      chatWindow: webviewWindowInstances[0],
+    });
   });
 
   it('keeps the chat window slightly below the console size floor on smaller screens', async () => {
@@ -119,7 +143,10 @@ describe('pet-chat-window', () => {
       value: 700,
     });
 
-    await openPetChatWindow();
+    await openPetChatWindow({
+      handoffController: { beginHandoff: beginHandoffMock },
+      createHandoffId: createHandoffIdMock,
+    });
 
     expect(getPetChatWindowOptions()).toMatchObject({
       width: 800,
@@ -134,7 +161,10 @@ describe('pet-chat-window', () => {
     const error = new Error('failed to inspect window');
     getByLabelMock.mockRejectedValue(error);
 
-    await openPetChatWindow();
+    await openPetChatWindow({
+      handoffController: { beginHandoff: beginHandoffMock },
+      createHandoffId: createHandoffIdMock,
+    });
 
     expect(recordRendererDiagnosticMock).toHaveBeenCalledWith({
       surface: 'main',
@@ -152,12 +182,16 @@ describe('pet-chat-window', () => {
       '_blank',
       'noopener,noreferrer',
     );
+    expect(beginHandoffMock).not.toHaveBeenCalled();
   });
 
   it('records tauri window creation errors with a low-sensitivity payload', async () => {
     getByLabelMock.mockResolvedValue(null);
 
-    await openPetChatWindow();
+    await openPetChatWindow({
+      handoffController: { beginHandoff: beginHandoffMock },
+      createHandoffId: createHandoffIdMock,
+    });
 
     const errorHandler = webviewWindowInstances[0]?.once.mock.calls.find(
       ([eventName]) => eventName === 'tauri://error',

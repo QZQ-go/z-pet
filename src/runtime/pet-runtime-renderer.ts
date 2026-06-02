@@ -105,7 +105,10 @@ export function createPetRuntimeRenderer({
 	}
 
 	function syncStageModeClass(mode: PetMode): void {
-		syncClassName(stage, `pet-stage ${getModeClass(mode)}`);
+		const embeddedClass = stage.classList.contains('pet-stage--embedded')
+			? ' pet-stage--embedded'
+			: '';
+		syncClassName(stage, `pet-stage ${getModeClass(mode)}${embeddedClass}`);
 	}
 
 	function syncVisibleFaceClass(): void {

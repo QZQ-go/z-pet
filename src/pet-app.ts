@@ -21,6 +21,7 @@ import {
 	createPetWindowController,
 	type PetWindowController,
 } from "./shell/pet-window";
+import { defaultPetChatHandoffController } from "./shell/pet-chat-handoff";
 
 interface MountPetAppOptions {
 	appearance: PetAppearanceConfig;
@@ -162,6 +163,8 @@ export function mountPetApp(
 		dispatchRuntimeCommand(command) {
 			return runtime.dispatch(command);
 		},
+		isChatStageActive: () =>
+			defaultPetChatHandoffController.getState() === "chatStageActive",
 	});
 
 	controlSurface = createMountedPetControlSurface({

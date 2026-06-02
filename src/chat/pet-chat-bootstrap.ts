@@ -14,6 +14,7 @@ import {
 	type PetChatResponderFactory,
 	type PetChatRouteCapability,
 } from "./pet-chat-app";
+import type { PetChatCompanionStageSnapshot } from "./pet-chat-companion-stage";
 import { createConversationStoreFromPetChatHistoryStore } from "./conversation-history-store-adapter";
 import { migrateLocalStorageV1ChatHistoryToSqlite } from "./conversation-local-storage-v1-migration";
 import { createConversationTauriSqliteDriver, createConversationTauriSqliteStore } from "./conversation-tauri-sqlite-store";
@@ -42,6 +43,7 @@ export interface MountDefaultPetChatAppOptions {
 	attachmentStorage?: ChatAttachmentStorageDriver;
 	chatHistoryStore?: PetChatHistoryStore;
 	petPreferencesStorage?: Pick<Storage, "getItem">;
+	companionStageSnapshot?: PetChatCompanionStageSnapshot;
 }
 
 export interface MountDefaultPetChatAppResult {
@@ -194,6 +196,14 @@ function resolveDefaultCompanionIdentity(options: MountDefaultPetChatAppOptions)
 	}
 }
 
+function resolveDefaultCompanionStageSnapshot(options: MountDefaultPetChatAppOptions): PetChatCompanionStageSnapshot | undefined {
+	if (options.companionStageSnapshot) {
+		return options.companionStageSnapshot;
+	}
+
+	return undefined;
+}
+
 function resolveDefaultRouteCapability(options: MountDefaultPetChatAppOptions): PetChatRouteCapability {
 	if (options.routeCapability) {
 		return options.routeCapability;
@@ -244,6 +254,7 @@ export async function mountDefaultPetChatApp(
 		.find((configuration) => configuration.id === aiSettingsStore.getActiveConfigurationId());
 	const routeCapability = resolveDefaultRouteCapability(options);
 	const companionIdentity = resolveDefaultCompanionIdentity(options);
+	const companionStageSnapshot = resolveDefaultCompanionStageSnapshot(options);
 
 	try {
 		const respond = await createResponder({
@@ -274,6 +285,7 @@ export async function mountDefaultPetChatApp(
 			onPresenceFeedback: options.onPresenceFeedback,
 			conversationStore,
 			attachmentStorage,
+			companionStageSnapshot,
 		});
 
 		return { mode: "ai" };
@@ -286,6 +298,7 @@ export async function mountDefaultPetChatApp(
 			onPresenceFeedback: options.onPresenceFeedback,
 			conversationStore,
 			attachmentStorage,
+			companionStageSnapshot,
 		});
 
 		return { mode: "mock" };

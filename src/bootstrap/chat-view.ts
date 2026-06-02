@@ -2,15 +2,37 @@ import {
 	emitPetChatActionSuggested,
 	emitPetChatPresenceFeedback,
 } from "../chat/pet-chat-action-events";
+import type { PetChatCompanionStageSnapshot } from "../chat/pet-chat-companion-stage";
 import {
 	createAiChatRoundTraceId,
 	defaultAiChatTraceStore,
 } from "../chat/pet-chat-observability";
+import { createDefaultPetBootstrapContext } from "./default-pet-context";
+import { loadPetPreferences } from "../state/pet-preferences";
 
 export async function mountChatView(root: HTMLElement): Promise<void> {
 	const { mountDefaultPetChatApp } = await import("../chat/pet-chat-bootstrap");
+	const handoffId = new URL(window.location.href).searchParams.get("handoffId") ?? undefined;
+	let companionStageSnapshot: PetChatCompanionStageSnapshot | undefined;
+
+	try {
+		const context = await createDefaultPetBootstrapContext();
+		companionStageSnapshot = {
+			handoffId,
+			appearance: context.appearance,
+			preferences: loadPetPreferences(window.localStorage),
+		};
+	} catch (error) {
+		defaultAiChatTraceStore.append({
+			traceId: "chat-companion-stage-bootstrap",
+			step: "diagnostic-export",
+			result: "failed",
+			reason: error instanceof Error ? error.message : "companion-stage-bootstrap-failed",
+		});
+	}
 
 	await mountDefaultPetChatApp(root, {
+		companionStageSnapshot,
 		onPetActionSuggested(event) {
 			void emitPetChatActionSuggested(event)
 				.then((result) => {

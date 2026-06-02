@@ -2,7 +2,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { createPetStageVisualSnapshot, type PetVisualSlot } from '../asset-store/pet-appearance';
-import { renderPetMotionLayerStack, renderPetStage } from './pet-stage';
+import { renderPetMotionLayerStack, renderPetStage, renderPetSubjectStage } from './pet-stage';
 
 function createStageAppearancePreviewSources(
   overrides: Partial<Record<PetVisualSlot, string>> = {},
@@ -97,6 +97,28 @@ describe('pet-stage', () => {
     expect(subjectFrameIndex).toBeGreaterThan(centralStageIndex);
     expect(petCardIndex).toBeGreaterThan(subjectFrameIndex);
     expect(resizeOverlayIndex).toBeGreaterThan(centralStageIndex);
+  });
+
+  it('renders an embedded subject-only stage without desktop controls', () => {
+    const markup = renderPetSubjectStage({
+      visualSnapshot: createPetStageVisualSnapshot({
+        mode: 'idle',
+        frontAssetSrc: '/src/assets/pet-idle.webp',
+        backAssetSrc: '/src/assets/pet-idle.webp',
+      }),
+      label: '聊天内桌宠',
+    });
+
+    expect(markup).toContain('data-embedded-pet-stage');
+    expect(markup).toContain('pet-stage--embedded');
+    expect(markup).toContain('aria-label="聊天内桌宠"');
+    expect(markup).toContain('class="pet-card__flip-layer"');
+    expect(markup).toContain('src="/src/assets/pet-idle.webp"');
+    expect(markup).not.toContain('pet-context-menu');
+    expect(markup).not.toContain('pet-settings-panel');
+    expect(markup).not.toContain('pet-resize-overlay');
+    expect(markup).not.toContain('data-tauri-drag-region');
+    expect(markup).not.toContain('data-action="open-chat"');
   });
 
   it('renders a draggable stage with the provided idle snapshot', () => {
