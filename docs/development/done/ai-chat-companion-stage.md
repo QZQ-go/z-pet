@@ -2,7 +2,7 @@
 
 > 类型：development task plan
 > 创建日期：2026-06-02
-> 状态：active
+> 状态：done
 > 前置文档：`docs/product/AI桌宠聊天产品说明.md`、`docs/architecture/host-shell-windowing.done.md`、`docs/architecture/runtime/pet-runtime.done.md`、`docs/architecture/ai/ai-chat-runtime-events.done.md`、`docs/architecture/ai/ai-pet-action-intents.done.md`
 
 ## 背景
@@ -382,6 +382,8 @@ npm run build
 
 ### Wave 5：恢复兜底、诊断和文档回填
 
+状态：done（2026-06-02）。
+
 目标：
 
 - 补齐异常关闭和恢复兜底；
@@ -401,6 +403,15 @@ npm run build
 - 正常关闭、重复打开关闭、打开失败、ready 失败都有兜底测试或手工验证记录；
 - 长期文档不再把 AI feedback 默认描述为只由主桌宠窗口承载；
 - development 文档更新完成状态和落地说明。
+
+落地记录（2026-06-02）：
+
+- `src/shell/pet-chat-handoff.test.ts` 已补充 `companion-stage-closing` 恢复覆盖，以及主窗口 restore 失败时记录低敏 warn diagnostic 的覆盖。
+- handoff controller 现有测试覆盖正常 ready 后隐藏、stage failed、ready timeout、chat window destroyed、window lifecycle listener 注册失败、handoff 前主窗口不可见等兜底路径。
+- `docs/architecture/host-shell-windowing.done.md` 已回填 `pet-chat` handoff controller、hide / isVisible capability 和 companion stage ready 后隐藏主窗口的长期窗口边界。
+- `docs/architecture/runtime/pet-runtime.done.md` 与 `docs/architecture/ai/ai-chat-runtime-events.done.md` 已把 AI feedback target 从写死主窗口更新为 active target：`pet-chat` embedded runtime ready 时优先承载，否则 fallback 到 `main` runtime bridge。
+- `docs/design/chat-window-ui-design.md` 已回填三栏聊天窗口、右侧 companion stage、窄屏底部舞台 fallback 和 embedded stage 尺寸约束。
+- 验证：`npx vitest run src/shell/pet-chat-handoff.test.ts`。
 
 ## 建议文件落点
 

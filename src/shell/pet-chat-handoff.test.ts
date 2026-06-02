@@ -29,6 +29,7 @@ vi.mock("@tauri-apps/api/event", () => ({
 
 import {
 	createPetChatHandoffController,
+	PET_CHAT_COMPANION_STAGE_CLOSING_EVENT,
 	PET_CHAT_COMPANION_STAGE_FAILED_EVENT,
 	PET_CHAT_COMPANION_STAGE_READY_EVENT,
 	PET_CHAT_COMPANION_STAGE_REQUESTED_EVENT,
@@ -209,6 +210,40 @@ describe("pet-chat-handoff", () => {
 		expect(controller.getState()).toBe("desktop");
 	});
 
+	it("restores main after a companion-stage-closing event", async () => {
+		const mainWindow = {
+			hide: vi.fn(async () => undefined),
+			show: vi.fn(async () => undefined),
+			isVisible: vi.fn(async () => true),
+		};
+		const harness = createListenerHarness();
+		const timers = createTimerHarness();
+		const controller = createPetChatHandoffController({
+			getMainWindow: async () => mainWindow,
+			listen: harness.listen,
+			emit: harness.emit,
+			setTimer: timers.setTimer,
+			clearTimer: timers.clearTimer,
+		});
+
+		await controller.beginHandoff({ handoffId: "handoff-1" });
+		harness.dispatch(PET_CHAT_COMPANION_STAGE_READY_EVENT, {
+			handoffId: "handoff-1",
+			stage: "companion",
+			supports: ["idle", "thinking"],
+		});
+		await flushPromises();
+		harness.dispatch(PET_CHAT_COMPANION_STAGE_CLOSING_EVENT, {
+			handoffId: "handoff-1",
+			reason: "user-closed-chat",
+		});
+		await flushPromises();
+
+		expect(mainWindow.hide).toHaveBeenCalledOnce();
+		expect(mainWindow.show).toHaveBeenCalledOnce();
+		expect(controller.getState()).toBe("desktop");
+	});
+
 	it("restores main after the chat window is destroyed", async () => {
 		const mainWindow = {
 			hide: vi.fn(async () => undefined),
@@ -298,5 +333,43 @@ describe("pet-chat-handoff", () => {
 
 		expect(mainWindow.show).not.toHaveBeenCalled();
 		expect(controller.getState()).toBe("desktop");
+	});
+
+	it("records a low-sensitive warning diagnostic when main restore fails", async () => {
+		const mainWindow = {
+			hide: vi.fn(async () => undefined),
+			show: vi.fn(async () => {
+				throw new Error("restore failed");
+			}),
+			isVisible: vi.fn(async () => true),
+		};
+		const harness = createListenerHarness();
+		const timers = createTimerHarness();
+		const controller = createPetChatHandoffController({
+			getMainWindow: async () => mainWindow,
+			listen: harness.listen,
+			emit: harness.emit,
+			setTimer: timers.setTimer,
+			clearTimer: timers.clearTimer,
+		});
+
+		await controller.beginHandoff({ handoffId: "handoff-1" });
+		harness.dispatch(PET_CHAT_COMPANION_STAGE_FAILED_EVENT, {
+			handoffId: "handoff-1",
+			reason: "stage-failed",
+		});
+		await flushPromises();
+
+		expect(controller.getState()).toBe("desktop");
+		expect(recordRendererDiagnosticMock).toHaveBeenCalledWith(expect.objectContaining({
+			category: "chat-companion-handoff-restore-failed",
+			severity: "warn",
+			payload: expect.objectContaining({
+				handoffId: "handoff-1",
+				reason: "stage-failed",
+				sourceWindow: "main",
+				targetWindow: "pet-chat",
+			}),
+		}));
 	});
 });

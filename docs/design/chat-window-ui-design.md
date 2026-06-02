@@ -18,11 +18,12 @@
 
 ## 整体布局
 
-当前聊天窗口采用左白右灰的两列、三层工作区结构，与控制面板和桌宠实验室保持同一类产品表面：
+当前聊天窗口采用左侧会话栏、中间聊天工作区、右侧桌宠舞台的三栏结构，与控制面板和桌宠实验室保持同一类长期工具表面，但第一屏心智更明确地落在“桌宠在窗口里陪我聊天”。
 
 - 左侧为白色会话栏：新建会话、搜索、最近会话列表、会话管理菜单和数量摘要；顶部内容需给 macOS overlay 交通灯保留安全距离。
-- 右侧为浅灰聊天工作区：顶部当前桌宠上下文，中部消息时间线，底部 composer。
-- 窄窗口下左侧会话栏移动到上方，并把会话列表变成横向滚动条，避免消息区被压到不可读。
+- 中间为浅灰聊天工作区：顶部当前桌宠上下文，中部消息时间线，底部 composer。
+- 右侧为 companion stage：显示当前激活桌宠的 embedded runtime 舞台，承接 idle、thinking、emotion 和 action feedback；它不是动作编辑器、素材设置面板或控制台入口。
+- 窄窗口下会话栏移动到上方，并把会话列表变成横向滚动条；companion stage 移到聊天区下方，避免消息区被压到不可读。
 - 会话栏折叠态仍需保留足够 rail 宽度，避免 macOS overlay 交通灯与右侧分栏边界相撞。
 
 对应代码落点：
@@ -112,7 +113,7 @@ Provider / model chip 是轻量切换入口，不等同于完整设置中心。�
 - composer route chip：表达当前 provider 和 model，并在可用时支持切换。
 - typing 气泡：表达正在等待或流式回复。
 - 错误消息气泡：表达脱敏错误，并提供重试入口。
-- 消息动作建议链路：聊天 UI 可接收 `pet-action-suggested`，但当前动作建议通过 `src/bootstrap/chat-view.ts` 发给主桌宠窗口处理，聊天窗口不直接执行桌宠动作。
+- 右侧 companion stage：聊天窗口内舞台 ready 时优先承接 thinking presence、emoji emotion 和结构化 action suggestion；不可用时才 fallback 到主窗口 transport。
 
 实现中 `src/chat/pet-chat-app.ts` 仍维护 runtime status 数据，用来承接 thinking、streaming、emotion、action 和 error 等事件语义；但这些状态当前没有单独 DOM 表示。后续如果增加状态条，应保持低噪音、只展示应用级脱敏事件，并继续避免暴露 provider 原始响应。
 
@@ -121,7 +122,7 @@ Provider / model chip 是轻量切换入口，不等同于完整设置中心。�
 聊天窗口沿用 `docs/design/DESIGN.md` 的 Apple-inspired 方向，但比营销页更偏工具表面：
 
 - 背景以 `#f5f5f7`、白色 surface、浅灰选中态和单一 `#0071e3` 强调色为主。
-- 窗口整体不再把左右两列做成漂浮卡片；左侧会话栏应贴边白底，右侧聊天工作区应是整块浅灰背景。
+- 窗口整体不再把分栏做成漂浮卡片；左侧会话栏应贴边白底，中间聊天工作区应是整块浅灰背景，右侧 companion stage 应作为安静的舞台带出现。
 - 信息层级依赖排版、间距、浅色面和少量阴影，而不是厚重描边或多色状态。
 - 会话栏和顶部区域可以使用轻度 blur / glass 质感，但不应加入装饰性渐变、纹理或大面积插画。
 - 卡片、气泡、菜单和弹窗应保持紧凑，避免把聊天窗口变成大卡片堆叠页面。
@@ -133,11 +134,12 @@ Provider / model chip 是轻量切换入口，不等同于完整设置中心。�
 
 聊天窗口应始终优先保证消息可读：
 
-- 桌面默认两列布局，左侧会话栏宽度约束在 236-268px；折叠态宽度约 96px，用来同时容纳折叠入口和 macOS 交通灯安全区。
-- 右侧工作区使用 `grid-template-rows: auto minmax(0, 1fr) auto`，保证消息区在 header 与 composer 之间滚动。
-- 窄窗口断点为 `720px`，会话栏转为上方区域，会话卡片横向滚动。
+- 桌面默认三栏布局，左侧会话栏宽度约束在 236-268px，右侧 companion stage 宽度约束为 `clamp(260px, 24vw, 340px)`；折叠态宽度约 96px，用来同时容纳折叠入口和 macOS 交通灯安全区。
+- 中间工作区使用 `grid-template-rows: auto minmax(0, 1fr) auto`，保证消息区在 header 与 composer 之间滚动。
+- 窄窗口断点为 `720px`，会话栏转为上方区域，会话卡片横向滚动，companion stage 转为底部舞台区。
 - 消息、会话标题、更新时间、route chip 和代码块都必须处理长文本溢出。
 - 代码块应横向滚动，不应撑破消息列或窗口。
+- companion stage 内的 embedded pet stage 必须服从右栏或底部舞台容器尺寸，不得按固定 subject frame 宽度撑出窗口或裁切主体。
 
 Tauri 独立聊天窗口当前最小尺寸由 `src/shell/pet-chat-window.ts` 控制；样式仍需要能在浏览器 `?view=chat` 和窗口尺寸变化下保持布局稳定。
 
@@ -146,7 +148,7 @@ Tauri 独立聊天窗口当前最小尺寸由 `src/shell/pet-chat-window.ts` 控
 聊天窗口 UI 不负责：
 
 - 保存或展示明文 API key、Authorization header 或 provider 原始响应。
-- 直接执行桌宠动作、绕过 runtime adapter 或 dispatcher。
+- 绕过 runtime adapter、trigger binding、duration、fallback 或 dispatcher 直接执行桌宠动作。
 - 配置 AI provider 的完整表单、模型管理、连接诊断和请求格式覆盖。
 - 把 assistant 普通文本解析成情绪或动作。
 - 做成通用 agent 工作台、插件中心、RAG 面板或多模型对比工作台。

@@ -116,9 +116,9 @@
 - `ai.expression.happy` / `ai.expression.shy`：稳定开放的 emotion fallback 入口；
 - `ai.presence.thinking`：聊天 lifecycle presence 的思考反馈入口，默认投影到 `feedback-thinking`，也可以被套组重定向或设为无响应。
 
-`ai.presence.thinking` 不表示 provider reasoning 能力，也不要求 runtime 理解 AI stream。聊天窗口只把本地 lifecycle 整理成 runtime-facing signal，主桌宠窗口再通过 trigger binding 转成 `play-action-group` command。runtime 仍只负责执行已经受控的动作组目标、duration 与回退。
+`ai.presence.thinking` 不表示 provider reasoning 能力，也不要求 runtime 理解 AI stream。聊天窗口只把本地 lifecycle 整理成 runtime-facing signal，当前 active feedback target 再通过 trigger binding 转成 `play-action-group` command：聊天内 companion stage ready 时 target 是 `pet-chat` 内的 embedded runtime；否则 fallback 到 `main` 主桌宠窗口 runtime。runtime 仍只负责执行已经受控的动作组目标、duration 与回退。
 
-当 AI chat bridge 触发 `play-action-group` 时，runtime result 与最近 render snapshot 会进入本机 trace。trace 只记录 action token、action group id、mode、visual slot、asset key 和 asset source kind 等低敏摘要；provider stream、聊天正文、API key、本机绝对路径或 provider raw body 仍不得进入 runtime 或 trace。
+当 AI chat bridge 触发 `play-action-group` 时，runtime result 与最近 render snapshot 会进入本机 trace。trace 只记录 source / target window、action token、action group id、mode、visual slot、asset key 和 asset source kind 等低敏摘要；provider stream、聊天正文、API key、本机绝对路径或 provider raw body 仍不得进入 runtime 或 trace。聊天内 embedded runtime 使用同一套 runtime contract、motion layer、trigger binding、duration override 和 action group projection；它不能另写一套和主 runtime 漂移的动画规则。
 
 长期上，运行时更适合被看作“scheduler / orchestrator / image-manager 等协作者之上的 façade”，而不是“配置读写 + 行为解释 + UI 协调”三者混在一起的超级对象。
 
