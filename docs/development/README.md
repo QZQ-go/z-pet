@@ -13,7 +13,13 @@
 - `architecture/` 记录长期架构边界、职责划分与当前代码落点
 - `development/` 记录尚在推进中的任务计划、迁移路径和阶段性检查点
 
-当一份 development 文档中的结论已经落地并稳定，应把长期边界提升或同步到 `docs/architecture/`、`docs/product/` 或 `docs/design/`，然后在原任务文档中标记完成状态或保留为历史追溯资料。
+当一份 development 文档中的结论已经落地并稳定，应先把长期边界提升或同步到 `docs/architecture/`、`docs/product/` 或 `docs/design/`，再把原任务文档移入 `docs/development/done/` 作为历史追溯资料。
+
+维护规则：
+
+- `docs/development/` 根目录只保留 active、deferred 或 post-MVP 的任务文档。
+- `docs/development/done/` 存放已经完成并完成长期文档回填的任务文档。
+- 移动任务文档时，同步更新本 README 和仍然引用该文档的路径；不要通过 `.done.md` 文件名表达 development 任务状态。
 
 ## Active
 
@@ -27,18 +33,18 @@
 
 ## Done
 
-- [AI Chat Presence Feedback Routing Roadmap](./ai-chat-presence-feedback-routing.md)（Wave 0-4 已完成；聊天 lifecycle thinking presence、`ai.presence.thinking` trigger binding、runtime adapter 接入与长期产品 / 架构文档已收口）
-- [UI Governance and Consistency Roadmap](./ui-governance-and-consistency.md)（Wave 0-5D 已完成；共享 UI token / app shell / primitive / adapter / playground 审阅入口 / 截图 baseline / 长期设计文档已收口）
-- [AI Provider Form Flow Productization Roadmap](./ai-provider-form-flow-productization.md)（Wave 0-5 已完成；AI 服务商连接首配流已收口为“选择服务商 -> Key / 地址 -> 默认模型 -> 测试并保存”，并完成视觉 QA 与长期文档回填）
-- [AI Pet Tool Call Runtime Disablement Roadmap](./ai-pet-tool-call-runtime-disablement.md)（MVP 前 provider tool-call 运行时默认关闭；SDK fallback、Tauri native、AI Gateway 和设置页诊断已收口）
-- [AI Chat Emoji Emotion Routing Roadmap](./ai-chat-emoji-emotion-routing.md)（assistant emoji -> emotion -> pet expression 路由、冷却 / trigger binding、persona prompt 和 AI 设置页文案已收口）
-- [Chat Database Foundation Roadmap](./chat-database-foundation.md)（SQLite 聊天数据库底座、localStorage v1 迁移、异步 ConversationStore 默认路径、搜索、低敏诊断与 pet suggestion event 摘要已完成；FTS、诊断 UI、动作执行结果摘要、message blocks、附件与记忆摘要后续按独立路线评估）
-- [Docs 系统整理路线](./documentation-system-refresh.md)
-- [AI Provider Settings UI Productization Roadmap](./ai-provider-settings-ui-productization.md)（Wave 0-4 已完成；AI 设置页已收口为 summary-first 连接表面）
-- [AI 连接与模型管理改进路线](./ai-connection-model-management.md)（波次 0-4 已完成；后续只保留风险与注意事项）
-- [AI 桌宠动作 Tool Call 能力扩展路线](./ai-pet-action-tool-call-capability-expansion.md)（已落地的 native 与 OpenAI / OpenRouter SDK fallback tool-call 切片保留为历史和 advanced 能力；MVP 前不再作为普通聊天表情主路径继续扩展）
-- [AI 聊天窗口 UI v2 改进计划](./chat-window-ui-v2.md)
-- [AI 服务预设与 OpenCode Go 改造路线](./ai-service-preset-and-opencode-go.md)
+- [AI Chat Presence Feedback Routing Roadmap](./done/ai-chat-presence-feedback-routing.md)（Wave 0-4 已完成；聊天 lifecycle thinking presence、`ai.presence.thinking` trigger binding、runtime adapter 接入与长期产品 / 架构文档已收口）
+- [UI Governance and Consistency Roadmap](./done/ui-governance-and-consistency.md)（Wave 0-5D 已完成；共享 UI token / app shell / primitive / adapter / playground 审阅入口 / 截图 baseline / 长期设计文档已收口）
+- [AI Provider Form Flow Productization Roadmap](./done/ai-provider-form-flow-productization.md)（Wave 0-5 已完成；AI 服务商连接首配流已收口为“选择服务商 -> Key / 地址 -> 默认模型 -> 测试并保存”，并完成视觉 QA 与长期文档回填）
+- [AI Pet Tool Call Runtime Disablement Roadmap](./done/ai-pet-tool-call-runtime-disablement.md)（MVP 前 provider tool-call 运行时默认关闭；SDK fallback、Tauri native、AI Gateway 和设置页诊断已收口）
+- [AI Chat Emoji Emotion Routing Roadmap](./done/ai-chat-emoji-emotion-routing.md)（assistant emoji -> emotion -> pet expression 路由、冷却 / trigger binding、persona prompt 和 AI 设置页文案已收口）
+- [Chat Database Foundation Roadmap](./done/chat-database-foundation.md)（SQLite 聊天数据库底座、localStorage v1 迁移、异步 ConversationStore 默认路径、搜索、低敏诊断与 pet suggestion event 摘要已完成；FTS、诊断 UI、动作执行结果摘要、message blocks、附件与记忆摘要后续按独立路线评估）
+- [Docs 系统整理路线](./done/documentation-system-refresh.md)
+- [AI Provider Settings UI Productization Roadmap](./done/ai-provider-settings-ui-productization.md)（Wave 0-4 已完成；AI 设置页已收口为 summary-first 连接表面）
+- [AI 连接与模型管理改进路线](./done/ai-connection-model-management.md)（波次 0-4 已完成；后续只保留风险与注意事项）
+- [AI 桌宠动作 Tool Call 能力扩展路线](./done/ai-pet-action-tool-call-capability-expansion.md)（已落地的 native 与 OpenAI / OpenRouter SDK fallback tool-call 切片保留为历史和 advanced 能力；MVP 前不再作为普通聊天表情主路径继续扩展）
+- [AI 聊天窗口 UI v2 改进计划](./done/chat-window-ui-v2.md)
+- [AI 服务预设与 OpenCode Go 改造路线](./done/ai-service-preset-and-opencode-go.md)
 
 ## Deferred / Post-MVP
 

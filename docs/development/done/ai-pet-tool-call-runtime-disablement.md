@@ -3,7 +3,7 @@
 > 类型：development task plan
 > 创建日期：2026-05-27
 > 状态：done
-> 关联路线：`docs/development/ai-chat-emoji-emotion-routing.md`、`docs/development/ai-pet-action-tool-call-capability-expansion.md`
+> 关联路线：`docs/development/done/ai-chat-emoji-emotion-routing.md`、`docs/development/done/ai-pet-action-tool-call-capability-expansion.md`
 > 前置文档：`docs/product/AI桌宠聊天产品说明.md`、`docs/architecture/ai/ai-provider-integration.done.md`、`docs/architecture/ai/ai-chat-runtime-events.done.md`、`docs/architecture/ai/ai-pet-action-intents.done.md`
 
 ## 背景

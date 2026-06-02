@@ -75,7 +75,7 @@ MCP adapter 只能把外部 tool call 转换为同一套 `PetActionIntent`，不
 
 ## Provider Tool Calling Strategy
 
-模型原生 tool/function calling 适合放在 `AI Gateway` 内部，用来让模型产生结构化动作建议。MVP 前它不再作为普通聊天表情反馈的主路径；基础情绪表现优先通过 `docs/development/ai-chat-emoji-emotion-routing.md` 中的 assistant emoji 路由推进。
+模型原生 tool/function calling 适合放在 `AI Gateway` 内部，用来让模型产生结构化动作建议。MVP 前它不再作为普通聊天表情反馈的主路径；基础情绪表现优先通过 `docs/development/done/ai-chat-emoji-emotion-routing.md` 中的 assistant emoji 路由推进。
 
 不同 provider 的形式可以不同：
 

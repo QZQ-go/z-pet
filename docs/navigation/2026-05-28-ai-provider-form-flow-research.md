@@ -4,7 +4,7 @@
 > 调查日期：2026-05-28
 > 适用范围：为 `z-pet` 控制台 AI 服务商连接表单的填写体验二次改造提供参考
 > 状态：research
-> 前置文档：`docs/navigation/2026-05-27-ai-provider-settings-ui-reference.md`、`docs/development/ai-provider-settings-ui-productization.md`
+> 前置文档：`docs/navigation/2026-05-27-ai-provider-settings-ui-reference.md`、`docs/development/done/ai-provider-settings-ui-productization.md`
 
 ## 背景
 

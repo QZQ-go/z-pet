@@ -4,7 +4,7 @@
 > 创建日期：2026-05-28
 > 状态：done
 > 参考调研：`docs/navigation/2026-05-28-ai-provider-form-flow-research.md`
-> 前置任务：`docs/development/ai-provider-settings-ui-productization.md`
+> 前置任务：`docs/development/done/ai-provider-settings-ui-productization.md`
 > 关联长期文档：`docs/architecture/ai/ai-provider-configuration.done.md`、`docs/architecture/ai/ai-provider-integration.done.md`、`docs/architecture/ai/ai-credential-boundary.done.md`、`docs/design/control-console-ui-design.md`、`docs/product/AI桌宠聊天产品说明.md`
 
 ## 背景

@@ -38,5 +38,5 @@
 
 - `docs/superpowers/` 是历史 specs / plans，不是默认长期事实源。
 - `docs/learning/` 是排障经验，适合找线索；当前代码位置仍以 architecture 与 codebase organization 为准。
-- `docs/development/` 是任务推进记录；结论稳定后应回填到 product / architecture / design。
+- `docs/development/` 是任务推进记录；结论稳定后应回填到 product / architecture / design，并把完成文档移入 `docs/development/done/`。
 - `tools/z-pet-tool` 是独立素材生产工具链子模块，不是当前 Tauri 运行时依赖。

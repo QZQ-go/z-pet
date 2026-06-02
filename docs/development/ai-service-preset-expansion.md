@@ -4,7 +4,7 @@
 > 创建日期：2026-06-01
 > 状态：active
 > 触发背景：AI 设置新建连接当前只有少量服务商模板，主流厂商覆盖不足；服务商配置又高度依赖厂商当前文档，需要先调研再实现
-> 前置任务：`docs/development/ai-provider-form-flow-productization.md`、`docs/development/ai-service-preset-and-opencode-go.md`
+> 前置任务：`docs/development/done/ai-provider-form-flow-productization.md`、`docs/development/done/ai-service-preset-and-opencode-go.md`
 > 关联长期文档：`docs/architecture/ai/ai-provider-configuration.done.md`、`docs/architecture/ai/ai-provider-integration.done.md`、`docs/product/AI桌宠聊天产品说明.md`
 
 ## 背景

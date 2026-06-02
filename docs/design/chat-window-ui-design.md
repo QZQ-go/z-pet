@@ -2,7 +2,7 @@
 
 ## 文档目的
 
-这份文档沉淀聊天窗口当前长期有效的视觉、布局和交互规范，来源于已完成的 `docs/development/chat-window-ui-v2.md`，但不把 development 波次计划当作当前事实。
+这份文档沉淀聊天窗口当前长期有效的视觉、布局和交互规范，来源于已完成的 `docs/development/done/chat-window-ui-v2.md`，但不把 development 波次计划当作当前事实。
 
 聊天窗口的产品事实来源是 `docs/product/AI桌宠聊天产品说明.md`；AI Gateway、事件和动作建议的技术边界以 `docs/architecture/ai/ai-chat-runtime-events.done.md` 等架构文档为准。本文只约束聊天窗口这个 UI surface：它如何组织信息、如何反馈状态、哪些视觉边界不应被后续改动破坏。
 

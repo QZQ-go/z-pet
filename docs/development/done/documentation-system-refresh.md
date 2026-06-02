@@ -77,10 +77,10 @@
 
 重点检查：
 
-- `docs/development/chat-window-ui-v2.md` 已标记 `done`，但目前仍容易被视作当前推进项。
-- `docs/development/ai-service-preset-and-opencode-go.md` 已进入已完成任务。
-- `docs/development/ai-connection-model-management.md` 顶部仍是 `in-progress`，但内部 wave 基本已完成，需要确认是否还有真实剩余项。
-- `docs/development/ai-api-format-expansion.md`、`docs/development/ai-pet-action-tool-call-capability-expansion.md` 虽然有 deferred / post-MVP 内容，但已完成部分应避免被误读为仍在主线开发。
+- `docs/development/done/chat-window-ui-v2.md` 已标记 `done`，但目前仍容易被视作当前推进项。
+- `docs/development/done/ai-service-preset-and-opencode-go.md` 已进入已完成任务。
+- `docs/development/done/ai-connection-model-management.md` 顶部仍是 `in-progress`，但内部 wave 基本已完成，需要确认是否还有真实剩余项。
+- `docs/development/ai-api-format-expansion.md`、`docs/development/done/ai-pet-action-tool-call-capability-expansion.md` 虽然有 deferred / post-MVP 内容，但已完成部分应避免被误读为仍在主线开发。
 
 验收：
 

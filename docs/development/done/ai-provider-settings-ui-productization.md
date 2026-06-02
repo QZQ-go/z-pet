@@ -546,7 +546,7 @@ npm run build
 
 ## 外部参考
 
-详见 [`docs/navigation/2026-05-27-ai-provider-settings-ui-reference.md`](../navigation/2026-05-27-ai-provider-settings-ui-reference.md)。
+详见 [`docs/navigation/2026-05-27-ai-provider-settings-ui-reference.md`](../../navigation/2026-05-27-ai-provider-settings-ui-reference.md)。
 
 关键结论：
 

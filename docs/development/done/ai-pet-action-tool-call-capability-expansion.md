@@ -7,7 +7,7 @@
 
 ## 2026-05-27 路线调整
 
-当前产品判断是：MVP 前普通聊天中的桌宠情绪表现不再以 provider-native / SDK fallback tool-call 作为主路径，而是优先推进 `docs/development/ai-chat-emoji-emotion-routing.md` 中定义的 emoji -> emotion -> pet expression 路由。
+当前产品判断是：MVP 前普通聊天中的桌宠情绪表现不再以 provider-native / SDK fallback tool-call 作为主路径，而是优先推进 `docs/development/done/ai-chat-emoji-emotion-routing.md` 中定义的 emoji -> emotion -> pet expression 路由。
 
 本路线已经落地的 tool-call 切片继续保留，作为 provider structured output / future advanced action control / external agent adapter 的基础能力；但后续不再为了普通聊天表情继续扩展新的 provider 方言、动作 token 或 UI 产品化文案。除非 tool-call 代码阻塞基础聊天、emoji 路由或已支持 provider 的可用性修复，否则不要在 MVP 前继续扩大这条路线。
 

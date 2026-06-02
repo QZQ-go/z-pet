@@ -123,7 +123,9 @@ ai-gateway.planned.md
 - 每一波次的目标、边界和验收方式是什么
 - 哪些长期文档需要在实现稳定后回填
 
-`development/` 不应被当作长期架构事实来源。任务中的结论稳定落地后，应把长期边界同步到 `architecture/`、`product/` 或 `design/`，并在任务文档中保留完成状态或历史说明。
+`development/` 不应被当作长期架构事实来源。任务中的结论稳定落地后，应把长期边界同步到 `architecture/`、`product/` 或 `design/`，并把完成的任务文档移入 `development/done/` 保留为历史追溯资料。
+
+`development/` 根目录只保留 active、deferred 或 post-MVP 的任务文档；`development/done/` 只存放已经完成并完成长期文档回填的任务文档。development 任务状态通过目录位置表达，不使用 `.done.md` 文件名。
 
 ### `superpowers/`
 
