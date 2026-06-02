@@ -297,7 +297,7 @@ npm run build
 
 ## 波次 3：异步 LLM 标题生成任务
 
-状态：planned。
+状态：done（2026-06-02）。
 
 目标：
 
@@ -327,18 +327,27 @@ npm run build
 
 验收：
 
-- [ ] 未配置 title task 模型时，新会话首轮 assistant 完成后不会触发 LLM 标题调用。
-- [ ] 已配置 title task 模型时，新会话首轮 assistant 完成后会触发一次标题生成。
-- [ ] 生成成功后，`first-user-message` 标题可升级为 `ai-generated`。
-- [ ] 用户手动重命名、删除会话或切换分支后，过期 title result 不写回。
-- [ ] provider 失败、模型不可用或输出为空时，保留兜底标题。
-- [ ] title task 不新增聊天消息，不触发桌宠动作，不保存 provider raw payload。
-- [ ] 单测覆盖成功、失败、过期、手动重命名保护和低敏输入。
+- [x] 未配置 title task 模型时，新会话首轮 assistant 完成后不会触发 LLM 标题调用。
+- [x] 已配置 title task 模型时，新会话首轮 assistant 完成后会触发一次标题生成。
+- [x] 生成成功后，`first-user-message` 标题可升级为 `ai-generated`。
+- [x] 用户手动重命名、删除会话或切换分支后，过期 title result 不写回。
+- [x] provider 失败、模型不可用或输出为空时，保留兜底标题。
+- [x] title task 不新增聊天消息，不触发桌宠动作，不保存 provider raw payload。
+- [x] 单测覆盖成功、失败、过期、手动重命名保护和低敏输入。
+
+完成回填：
+
+- 新增 `src/chat/conversation-title-generator.ts`，通过 Wave 2 的 `titleTaskModel` 引用解析路由，复用 AI text stream runner，但只收集纯文本标题结果，不产生聊天事件 UI。
+- title task prompt 只包含首条用户消息、首轮 assistant 回复和图片数量摘要，例如 `[图片: 1 张]`；不会传附件 data URL、storageRef、本机路径、provider raw payload 或 trace raw payload。
+- `src/chat/pet-chat-app.ts` 在首轮 assistant 完成后异步触发 title task；只有当前会话仍是 `first-user-message` 且 updatedAt 未变化时才写回。
+- 生成成功时通过 `ConversationStore.updateSessionTitle()` 条件写回为 `ai-generated`，并保存 `titleGenerationModelId` / `titleGeneratedAt`。
+- 生成失败时保留 fallback 标题，只保存低敏 `titleGenerationErrorCode` / `titleGenerationModelId`；不弹出错误、不新增聊天消息、不触发桌宠动作。
+- `src/chat/pet-chat-bootstrap.ts` 默认装配 title generator；凭据读取或 runner 创建失败会静默跳过该后台增强，不影响聊天窗口启动。
 
 建议验证：
 
 ```bash
-npx vitest run src/chat/pet-chat-app.test.ts
+npx vitest run src/chat/conversation-title-generator.test.ts src/chat/pet-chat-app.test.ts src/chat/conversation-store.contract.test.ts src/chat/pet-chat-bootstrap.test.ts src/chat/conversation-tauri-sqlite-store.test.ts
 npm run build
 ```
 

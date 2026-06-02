@@ -11,6 +11,7 @@ import type { ChatAttachmentStorageDriver, ChatAttachmentWriteInput } from "./ch
 import { createMemoryConversationStore } from "./conversation-memory-store";
 import { createConversationStoreFromPetChatHistoryStore } from "./conversation-history-store-adapter";
 import type { ConversationStore } from "./conversation-store";
+import type { ConversationTitleGenerator } from "./conversation-title-generator";
 import { createAiChatTraceStore } from "./pet-chat-observability";
 import { mountPetChatApp } from "./pet-chat-app";
 import { createMemoryPetChatHistoryStore } from "./pet-chat-history-store";
@@ -3779,6 +3780,214 @@ describe("pet-chat-app", () => {
 			"请流式回答",
 			"第一段，第二段",
 		]);
+	});
+
+	it("generates an AI title after the first assistant reply without adding chat messages", async () => {
+		const root = document.createElement("div");
+		const conversationStore = createMemoryConversationStore();
+		const titleGenerator = vi.fn<ConversationTitleGenerator>(async () => ({
+			status: "generated",
+			title: "素材导入路线",
+			modelId: "title-mini",
+		}));
+
+		mountPetChatApp(root, {
+			conversationStore,
+			titleGenerator,
+			respond: () => streamEvents([
+				{
+					type: "chat-text-delta",
+					conversationId: "conversation-1",
+					messageId: "reply-1",
+					delta: "可以先整理导入、抠图和导出步骤。",
+				},
+				{
+					type: "chat-completed",
+					conversationId: "conversation-1",
+					messageId: "reply-1",
+				},
+			]),
+		});
+
+		const input = root.querySelector<HTMLTextAreaElement>("[data-chat-input]");
+		const send = root.querySelector<HTMLButtonElement>("[data-chat-send]");
+		if (!input || !send) {
+			throw new Error("Expected chat composer controls to mount");
+		}
+
+		input.value = "帮我整理素材导入路线";
+		input.dispatchEvent(new Event("input", { bubbles: true }));
+		send.click();
+
+		await vi.waitFor(() => {
+			expect(root.querySelector("[data-chat-session-list]")?.textContent).toContain(
+				"素材导入路线",
+			);
+		});
+		await vi.waitFor(async () => {
+			const [summary] = await conversationStore.listSessions();
+			expect(summary).toMatchObject({
+				title: "素材导入路线",
+				titleSource: "ai-generated",
+				titleGenerationModelId: "title-mini",
+			});
+		});
+		const [summary] = await conversationStore.listSessions();
+		const session = summary
+			? await conversationStore.getSession({ sessionId: summary.id })
+			: undefined;
+
+		expect(titleGenerator).toHaveBeenCalledWith(expect.objectContaining({
+			fallbackTitle: "帮我整理素材导入路线",
+			userMessage: expect.objectContaining({
+				text: "帮我整理素材导入路线",
+			}),
+			assistantMessage: expect.objectContaining({
+				text: "可以先整理导入、抠图和导出步骤。",
+			}),
+		}));
+		expect(session?.messages.map((message) => message.content)).toEqual([
+			"帮我整理素材导入路线",
+			"可以先整理导入、抠图和导出步骤。",
+		]);
+	});
+
+	it("does not apply a stale generated title after the user renames the session", async () => {
+		const root = document.createElement("div");
+		const conversationStore = createMemoryConversationStore();
+		let resolveTitle: ((value: Awaited<ReturnType<ConversationTitleGenerator>>) => void) | undefined;
+		const titleGenerator = vi.fn<ConversationTitleGenerator>(() => new Promise((resolve) => {
+			resolveTitle = resolve;
+		}));
+
+		mountPetChatApp(root, {
+			conversationStore,
+			titleGenerator,
+			respond: () => streamEvents([
+				{
+					type: "chat-text-delta",
+					conversationId: "conversation-1",
+					messageId: "reply-1",
+					delta: "好的，我来整理。",
+				},
+				{
+					type: "chat-completed",
+					conversationId: "conversation-1",
+					messageId: "reply-1",
+				},
+			]),
+		});
+
+		const input = root.querySelector<HTMLTextAreaElement>("[data-chat-input]");
+		const send = root.querySelector<HTMLButtonElement>("[data-chat-send]");
+		if (!input || !send) {
+			throw new Error("Expected chat composer controls to mount");
+		}
+
+		input.value = "帮我写项目复盘";
+		input.dispatchEvent(new Event("input", { bubbles: true }));
+		send.click();
+
+		await vi.waitFor(() => {
+			expect(titleGenerator).toHaveBeenCalledTimes(1);
+		});
+
+		const [summary] = await conversationStore.listSessions();
+		if (!summary) {
+			throw new Error("Expected persisted session");
+		}
+		openSessionContextMenu(root, summary.id);
+		root.querySelector<HTMLButtonElement>("[data-chat-session-rename]")?.click();
+		const renameInput = root.querySelector<HTMLInputElement>("[data-chat-rename-input]");
+		const renameForm = root.querySelector<HTMLFormElement>("[data-chat-rename-form]");
+		if (!renameInput || !renameForm) {
+			throw new Error("Expected rename form to mount");
+		}
+		renameInput.value = "我的手动标题";
+		renameInput.dispatchEvent(new Event("input", { bubbles: true }));
+		renameForm.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+
+		resolveTitle?.({
+			status: "generated",
+			title: "AI 复盘标题",
+			modelId: "title-mini",
+		});
+
+		await vi.waitFor(async () => {
+			expect(await conversationStore.getSession({ sessionId: summary.id })).toMatchObject({
+				title: "我的手动标题",
+				titleSource: "user-renamed",
+			});
+		});
+		expect(root.querySelector("[data-chat-session-list]")?.textContent).toContain(
+			"我的手动标题",
+		);
+		expect(root.querySelector("[data-chat-session-list]")?.textContent).not.toContain(
+			"AI 复盘标题",
+		);
+	});
+
+	it("keeps the fallback title and records a low-sensitive error code when title generation fails", async () => {
+		const root = document.createElement("div");
+		const conversationStore = createMemoryConversationStore();
+		const titleGenerator = vi.fn<ConversationTitleGenerator>(async () => ({
+			status: "failed",
+			errorCode: "provider-unavailable",
+			modelId: "title-mini",
+		}));
+
+		mountPetChatApp(root, {
+			conversationStore,
+			titleGenerator,
+			respond: () => streamEvents([
+				{
+					type: "chat-text-delta",
+					conversationId: "conversation-1",
+					messageId: "reply-1",
+					delta: "我先给你列一版。",
+				},
+				{
+					type: "chat-completed",
+					conversationId: "conversation-1",
+					messageId: "reply-1",
+				},
+			]),
+		});
+
+		const input = root.querySelector<HTMLTextAreaElement>("[data-chat-input]");
+		const send = root.querySelector<HTMLButtonElement>("[data-chat-send]");
+		if (!input || !send) {
+			throw new Error("Expected chat composer controls to mount");
+		}
+
+		input.value = "整理今天的复盘";
+		input.dispatchEvent(new Event("input", { bubbles: true }));
+		send.click();
+
+		await vi.waitFor(async () => {
+			const [summary] = await conversationStore.listSessions();
+			expect(summary).toMatchObject({
+				title: "整理今天的复盘",
+				titleSource: "first-user-message",
+				titleGenerationErrorCode: "provider-unavailable",
+				titleGenerationModelId: "title-mini",
+			});
+		});
+		const [summary] = await conversationStore.listSessions();
+		const session = summary
+			? await conversationStore.getSession({ sessionId: summary.id })
+			: undefined;
+
+		expect(session?.messages.map((message) => message.content)).toEqual([
+			"整理今天的复盘",
+			"我先给你列一版。",
+		]);
+		expect(root.querySelector("[data-chat-session-list]")?.textContent).toContain(
+			"整理今天的复盘",
+		);
+		expect(root.querySelector("[data-chat-session-list]")?.textContent).not.toContain(
+			"provider-unavailable",
+		);
 	});
 
 	it("keeps streamed replies visible when async conversation persistence fails", async () => {

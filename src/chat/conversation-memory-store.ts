@@ -106,7 +106,12 @@ function applySessionTitleUpdate(
 	session.titleGenerationModelId = normalizeOptionalTitleMetadataString(input.titleGenerationModelId);
 	session.titleGenerationErrorCode = normalizeOptionalTitleMetadataString(input.titleGenerationErrorCode);
 
-	if (session.titleSource !== 'ai-generated' && !input.titleGeneratedAt) {
+	if (
+		session.titleSource !== 'ai-generated'
+		&& !input.titleGeneratedAt
+		&& !input.titleGenerationModelId
+		&& !input.titleGenerationErrorCode
+	) {
 		session.titleGeneratedAt = undefined;
 		session.titleGenerationModelId = undefined;
 		session.titleGenerationErrorCode = undefined;

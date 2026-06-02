@@ -123,6 +123,42 @@ export function runConversationStoreContractTests(
 			}));
 		});
 
+		test('stores low-sensitive title generation failure metadata without changing fallback title ownership', async () => {
+			const store = createStore();
+
+			await store.createSession({
+				id: 'session-1',
+				title: '第一条消息标题',
+				titleSource: 'first-user-message',
+				createdAt: '2026-05-25T01:00:00.000Z',
+			});
+
+			await expect(store.updateSessionTitle({
+				sessionId: 'session-1',
+				title: '第一条消息标题',
+				titleSource: 'first-user-message',
+				titleGenerationModelId: 'title-mini',
+				titleGenerationErrorCode: 'provider-unavailable',
+				expectedTitleSources: ['first-user-message'],
+				updatedAt: '2026-05-25T01:01:00.000Z',
+			})).resolves.toEqual({
+				applied: true,
+				session: expect.objectContaining({
+					title: '第一条消息标题',
+					titleSource: 'first-user-message',
+					titleGenerationModelId: 'title-mini',
+					titleGenerationErrorCode: 'provider-unavailable',
+				}),
+			});
+
+			expect(await store.getSession({ sessionId: 'session-1' })).toEqual(expect.objectContaining({
+				title: '第一条消息标题',
+				titleSource: 'first-user-message',
+				titleGenerationModelId: 'title-mini',
+				titleGenerationErrorCode: 'provider-unavailable',
+			}));
+		});
+
 		test('appends messages, preserves branch pointers, and supports content updates', async () => {
 			const store = createStore();
 

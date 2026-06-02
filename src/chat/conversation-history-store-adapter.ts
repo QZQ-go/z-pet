@@ -50,6 +50,18 @@ function normalizeDateString(value: string | undefined, fallback: string): strin
 	return candidate && !Number.isNaN(Date.parse(candidate)) ? new Date(candidate).toISOString() : fallback;
 }
 
+function normalizeOptionalDateString(value: string | undefined): string | undefined {
+	const normalized = normalizeDateString(value, '');
+
+	return normalized || undefined;
+}
+
+function normalizeOptionalTitleMetadataString(value: string | undefined): string | undefined {
+	const normalized = readString(value);
+
+	return normalized || undefined;
+}
+
 function normalizeTitleSource(value: ConversationSessionTitleSource | undefined, fallback: ConversationSessionTitleSource): ConversationSessionTitleSource {
 	if (
 		value === 'default'
@@ -477,9 +489,9 @@ function applySessionTitleUpdate(
 		title: readString(input.title) || DEFAULT_SESSION_TITLE,
 		titleSource: normalizeTitleSource(input.titleSource, 'default'),
 		updatedAt: normalizeDateString(input.updatedAt, nowIsoString()),
-		titleGeneratedAt: undefined,
-		titleGenerationModelId: undefined,
-		titleGenerationErrorCode: undefined,
+		titleGeneratedAt: normalizeOptionalDateString(input.titleGeneratedAt),
+		titleGenerationModelId: normalizeOptionalTitleMetadataString(input.titleGenerationModelId),
+		titleGenerationErrorCode: normalizeOptionalTitleMetadataString(input.titleGenerationErrorCode),
 	};
 
 	return { applied: true, session: cloneConversationSession(updatedSession) };
