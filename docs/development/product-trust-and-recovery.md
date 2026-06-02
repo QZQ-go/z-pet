@@ -66,7 +66,7 @@ AI provider、聊天窗口、动作 tool-call、桌宠套组、套组图库、�
 
 ## 波次 0：文档入轨与边界固定
 
-状态：active。
+状态：done（2026-05-24）。
 
 目标：
 
@@ -247,9 +247,11 @@ npm run build
 
 ## 波次 4：关键操作可恢复性审计
 
+状态：done（2026-06-02；只读审计已形成操作矩阵和下一波优先修复项）。
+
 目标：
 
-- 先审计再动手，列出当前高频操作的失败前后状态、用户反馈、可恢复路径和测试缺口。
+- 已先审计再动手，列出当前高频操作的失败前后状态、用户反馈、可恢复路径和测试缺口。
 - 避免把“可恢复体验”做成零散弹窗。
 
 审计范围：
@@ -260,21 +262,43 @@ npm run build
 - 动作编辑：替换素材失败、恢复默认、动作模板不兼容、时长输入非法；
 - AI 聊天：发送失败、重试、重新生成、编辑后分支。
 
-输出建议：
+审计矩阵：
 
-- 在本文档追加一张操作矩阵，或拆出独立 development 文档。
-- 每个操作至少记录：
-  - 失败是否保持原状态；
-  - 用户看见什么反馈；
-  - 是否有恢复或重试入口；
-  - 是否有测试覆盖；
-  - 是否需要更新长期 product / architecture 文档。
+| 高频操作 | 当前状态保持 | 用户反馈 | 恢复 / 重试入口 | 测试覆盖 | 后续文档 |
+|---|---|---|---|---|---|
+| `.zpet` 导入失败 / 无效包 | 是；UI 不替换 preferences，导入层安装失败会 rollback 本次写入资产 | 当前多为“导入失败”泛化 toast | 用户只能重新选择文件导入 | 有：导入失败不切 active、无效 archive、安装失败 rollback | 暂不需要，等错误分类产品化后回填 product |
+| `.zpet` 重复导入 | 是；不追加重复 suite / gallery membership | 当前仍偏“套组已导入”，不能表达“已存在” | 无查看已有套组或保留现状入口 | 有：同内容包不重复追加 | 需在 suite / gallery 产品文档补“重复导入反馈” |
+| suite 切换 | 是；直接设置 active suite，失败路径不明显 | 成功 toast | 用户可再次切换回原 suite | 有基础切换测试 | 若补投影一致性规则，再回填 architecture state |
+| suite 复制 | service 层有 `duplicateActiveSuite`，主面板未见显式入口 | 当前 surface 无 | 当前 surface 无 | service 层有复制独立性测试 | 若产品确认需要入口，回填套组产品说明 |
+| suite 删除 | 有确认；默认 / 最后 suite 不可删，删除 active 会 fallback | 成功 toast | 无撤销，只能重新导入或添加默认 | 有确认、取消、active fallback 测试 | 需补“删除不可撤销 / fallback”产品说明 |
+| suite 恢复默认 | 会重建 active template suite，并清 picker / menu 选择 | 成功 toast | 无预览 / 撤销 | 有面板测试 | 需明确恢复默认影响范围 |
+| gallery 上传失败 | 风险较高；`FileReader` / Promise 失败路径缺显式 catch，可能没有用户反馈 | 无明确 toast | 用户只能重选文件 | 主要覆盖上传成功 / 持久化 | 先修代码，再回填素材编辑流程 |
+| gallery 重命名 | 详情预览窗口支持 `userImageName` 保存，主 gallery panel 不是入口 | 详情页内反馈 | 可再次编辑或清空 | 有 preview app 和 service 测试 | 暂不需要 |
+| gallery 删除 locked / active | 是；按钮 disabled，locked badge / hint 提醒解除引用后可删除 | title + hint，但缺具体引用来源 | 去动作编辑解除引用 | 有 locked 标记、禁删、解释测试 | 需补“引用保护”产品说明 |
+| gallery 删除 unlocked | 只删除当前 suite membership，不删除底层资产 | 当前无明显 toast | 无撤销 | 有删除测试 | 需补“从当前套组移除”语义 |
+| gallery orphan GC | 未见显式入口 | 无 | 无 | 无 | 后续若新增，只能做预览式维护入口 |
+| 动作素材替换失败 | 是；picker apply 失败后保持原素材并留在 picker | 有外部 toast 设计，但测试主要验证状态保持 | 可重新选择素材 | 有外部偏好变化后 apply 失败保持 picker / 原值测试 | 需补素材编辑失败反馈说明 |
+| 动作恢复默认 | 是；仅当前 action group 图片或 created group asset 回默认 | toast “已恢复默认图片” | 可重新选择素材 | 有 toast 和状态测试 | 需明确“当前动作组图片” |
+| 动作模板不兼容 / 失效 | 模型层降级为 fallback，可读 summary 保留 reason | UI 可展示 fallback reason，但不是强提醒 | 选择有效模板可恢复 | 有 invalid selected id recoverable 测试 | 若提示产品化，回填动作编辑产品说明 |
+| 动作非法时长 | 当前通过 `clampRestDurationMs(Number(value))` 静默修正 | 多数情况下只有保存成功 toast | 用户可再次调整 | 有正常保存、去重 toast、clamp 间接覆盖 | 需补输入修正规则 |
+| AI 聊天发送失败 | 是；用户消息保留，assistant failure `includeInAiHistory=false` | 脱敏错误文案 | failure message 上有“重试” | 有 recoverable failure、metadata、错误不进下次请求测试 | 已回填 AI chat runtime events，后续波次 2 再补 summary |
+| AI 重试 | 是；回到失败消息 parent 重新请求 | 失败文案会被新回复替换在当前分支视图 | “重试”按钮 | 有失败 copy 不进入下次请求测试 | 暂不需要 |
+| AI 重新生成 | 是；旧回复保留为 sibling branch，新回复成为当前 | 分支切换器显示当前位置 | “重新生成”按钮 + 分支切换 | 有 regenerate 测试 | 暂不需要 |
+| AI 编辑分支 | 是；旧问答保留为 sibling branch，新问题新回复成为当前 | 分支切换器 | 编辑按钮 + 分支切换 | 有 edit branch 测试 | 暂不需要 |
+
+下一波优先修复项：
+
+1. P0：补 gallery 上传失败 catch / toast / 测试，确保失败不产生半状态。
+2. P1：让 `.zpet` 重复导入返回或展示 duplicate 状态，不再误报“套组已导入”。
+3. P1：补动作编辑非法时长与素材替换失败的明确用户反馈和测试断言。
+4. P2：补 gallery 删除 unlocked 的“从当前套组移除”反馈，并考虑轻量撤销。
+5. P2：补 locked gallery item 的具体引用来源提示。
 
 验收：
 
-- 形成一份可执行的操作矩阵。
-- 至少选出 3 个下一波优先修复项。
-- 不在审计阶段做大范围代码重构。
+- [x] 形成一份可执行的操作矩阵。
+- [x] 至少选出 3 个下一波优先修复项。
+- [x] 不在审计阶段做大范围代码重构。
 
 建议验证：
 
@@ -285,8 +309,8 @@ npm run build
 
 完成后回填：
 
-- 如果审计确认某个长期产品预期缺失，同步对应 `docs/product/`。
-- 如果审计发现状态边界不清，同步对应 `docs/architecture/`。
+- 审计本身暂不改变长期 product / architecture 文档事实。
+- 后续修复 gallery 上传失败、重复导入反馈、删除语义或动作编辑输入反馈时，再同步对应 `docs/product/桌宠套组产品说明.md`、`docs/product/桌宠素材编辑流程.md` 或相关 state / asset architecture 文档。
 
 ## 波次 5：Suite / gallery 操作的保守恢复路径
 
