@@ -23,6 +23,7 @@
 
 ## Active
 
+- [Large Source File Parallel Decomposition Roadmap](./large-source-file-parallel-decomposition.md)
 - [Local Diagnostics Foundation Roadmap](./local-diagnostics-foundation.md)
 - [System Presence Entry Roadmap](./system-presence-entry-roadmap.md)
 - [AI 服务商预设补全路线](./ai-service-preset-expansion.md)

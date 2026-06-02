@@ -4,6 +4,12 @@
 
 ## Active
 
+### [Large Source File Decomposition](./2026-06-02-large-source-file-decomposition.md)
+
+- 适用场景：核心源码文件明显超过仓库常态，需要安排后续拆分技术债，尤其是 AI native 命令、聊天持久化、聊天 UI 和 CSS 契约测试。
+- 先读当前事实来源：`docs/architecture/ai/ai-gateway.done.md`、`docs/architecture/ai/ai-provider-integration.done.md`、`docs/architecture/ai/ai-credential-boundary.done.md`、`docs/architecture/ai/ai-chat-runtime-events.done.md`。
+- 当前代码入口：`src-tauri/src/commands/ai.rs`、`src-tauri/src/commands/chat_database.rs`、`src/chat/pet-chat-app.ts`、`src/styles.test.ts`。
+
 ### [AI Chat Image Request Route Diagnostics Gap](./2026-06-02-ai-chat-image-request-route-diagnostics-gap.md)
 
 - 适用场景：聊天窗口图片预览正常，但发送后返回“当前模型还不支持这类聊天请求”，需要判断图片 part、route vision gate、native adapter 或 provider response 哪一跳失败。
