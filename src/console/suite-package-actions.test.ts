@@ -154,7 +154,7 @@ describe("suite-package-actions", () => {
 			createDefaultPetPreferences(),
 		);
 
-		expect(result).toEqual({ status: "failed" });
+		expect(result).toEqual({ status: "failed", reason: "open-failed" });
 		expect(importPetSuitePackageArchiveWithResultMock).not.toHaveBeenCalled();
 		expect(recordRendererDiagnosticMock).toHaveBeenCalledWith({
 			surface: "console",
@@ -185,7 +185,7 @@ describe("suite-package-actions", () => {
 			preferences,
 		);
 
-		expect(result).toEqual({ status: "failed" });
+		expect(result).toEqual({ status: "failed", reason: "archive-invalid" });
 		expect(recordRendererDiagnosticMock).toHaveBeenCalledWith({
 			surface: "console",
 			category: "suite-package-import-failed",

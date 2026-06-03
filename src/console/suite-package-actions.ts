@@ -12,6 +12,10 @@ export type PetSuitePackageExportResult =
 	| { status: "cancelled" }
 	| { status: "failed" };
 
+export type PetSuitePackageImportFailureReason =
+	| "open-failed"
+	| "archive-invalid";
+
 export interface PetSuitePackageExporter {
 	exportActiveSuite(
 		preferences: PetPreferences,
@@ -22,7 +26,10 @@ export type PetSuitePackageImportResult =
 	| { status: "imported"; preferences: PetPreferences }
 	| { status: "duplicate"; preferences: PetPreferences }
 	| { status: "cancelled" }
-	| { status: "failed" };
+	| {
+			status: "failed";
+			reason?: PetSuitePackageImportFailureReason;
+	  };
 
 export interface PetSuitePackageImporter {
 	importSuitePackage(
@@ -104,7 +111,7 @@ export function createDefaultSuitePackageImporter(): PetSuitePackageImporter {
 						reason: openedPackage.reason,
 					},
 				});
-				return { status: "failed" };
+				return { status: "failed", reason: "open-failed" };
 			}
 
 			const importResult = await importPetSuitePackageArchiveWithResult(
@@ -138,7 +145,9 @@ export function createDefaultSuitePackageImporter(): PetSuitePackageImporter {
 				});
 			}
 
-			return importResult;
+			return importResult.status === "failed"
+				? { status: "failed", reason: "archive-invalid" }
+				: importResult;
 		},
 	};
 }

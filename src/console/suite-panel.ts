@@ -4,6 +4,7 @@ import type { PetPreferencesService } from "../state/pet-preferences-service";
 import { canShowSuiteDeleteAction, resolveActivePetSuite } from "./panels";
 import { projectPetSuitePolicy } from "../state/pet-preferences";
 import type {
+	PetSuitePackageImportFailureReason,
 	PetSuitePackageExporter,
 	PetSuitePackageImporter,
 } from "./suite-package-actions";
@@ -157,6 +158,8 @@ export function mountSuitePanelInteractions({
 	const runSuitePackageImport = async (copy: {
 			failedTitle: string;
 			failedMessage: string;
+			failedOpenMessage: string;
+			failedArchiveMessage: string;
 			duplicateTitle: string;
 			duplicateMessage: string;
 			successTitle: string;
@@ -184,7 +187,10 @@ export function mountSuitePanelInteractions({
 			if (importResult.status === "failed") {
 				toastController.show({
 					title: copy.failedTitle,
-					message: copy.failedMessage,
+					message: resolveSuitePackageImportFailureMessage(
+						importResult.reason,
+						copy,
+					),
 				});
 				return;
 			}
@@ -239,6 +245,8 @@ export function mountSuitePanelInteractions({
 		void runSuitePackageImport({
 			failedTitle: "导入失败",
 			failedMessage: "导入套组失败，请确认文件完整后重试。",
+			failedOpenMessage: "无法读取 .zpet 文件，请确认文件未损坏后重试。",
+			failedArchiveMessage: "套组包内容无效，请确认文件完整后重试。",
 			duplicateTitle: "套组已存在",
 			duplicateMessage: "没有重复导入，也没有修改当前桌宠。",
 			successTitle: "套组已导入",
@@ -252,6 +260,8 @@ export function mountSuitePanelInteractions({
 		void runSuitePackageImport({
 			failedTitle: "安装失败",
 			failedMessage: "生成结果无法安装，请确认 .zpet 文件完整后重试。",
+			failedOpenMessage: "无法读取 Hatch .zpet，请重新打包生成结果后重试。",
+			failedArchiveMessage: "Hatch .zpet 内容无效，请重新运行 QA 和 package 后重试。",
 			duplicateTitle: "Hatch 桌宠已存在",
 			duplicateMessage: "没有重复安装，也没有修改当前桌宠。",
 			successTitle: "Hatch 桌宠已安装",
@@ -450,4 +460,23 @@ function resolveNewImportedSuiteName(
 	const importedSuiteName = importedSuite?.name.trim();
 
 	return importedSuiteName ? importedSuiteName : null;
+}
+
+function resolveSuitePackageImportFailureMessage(
+	reason: PetSuitePackageImportFailureReason | undefined,
+	copy: {
+		failedMessage: string;
+		failedOpenMessage: string;
+		failedArchiveMessage: string;
+	},
+): string {
+	if (reason === "open-failed") {
+		return copy.failedOpenMessage;
+	}
+
+	if (reason === "archive-invalid") {
+		return copy.failedArchiveMessage;
+	}
+
+	return copy.failedMessage;
 }
