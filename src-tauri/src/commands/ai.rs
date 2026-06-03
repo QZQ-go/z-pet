@@ -19,6 +19,7 @@ pub(crate) async fn ai_complete_text_chat(
     model_id: String,
     api_format: Option<String>,
     credential_ref: Option<String>,
+    credential_policy: Option<String>,
     base_url: Option<String>,
     enable_pet_action_tools: Option<bool>,
     messages: Vec<AiTextOnlyChatMessage>,
@@ -28,6 +29,7 @@ pub(crate) async fn ai_complete_text_chat(
         model_id,
         api_format,
         credential_ref,
+        credential_policy,
         base_url,
         enable_pet_action_tools,
         messages,
@@ -41,6 +43,7 @@ pub(crate) async fn ai_test_connection(
     model_id: String,
     api_format: Option<String>,
     credential_ref: Option<String>,
+    credential_policy: Option<String>,
     base_url: Option<String>,
 ) -> Result<AiConnectionDiagnostic, String> {
     connection_tests::ai_test_connection(
@@ -48,6 +51,7 @@ pub(crate) async fn ai_test_connection(
         model_id,
         api_format,
         credential_ref,
+        credential_policy,
         base_url,
     )
     .await
@@ -59,6 +63,7 @@ pub(crate) async fn ai_discover_models(
     api_format: Option<String>,
     credential_ref: Option<String>,
     api_key: Option<String>,
+    credential_policy: Option<String>,
     base_url: Option<String>,
     model_discovery: Option<AiModelDiscoveryConfig>,
 ) -> Result<AiModelDiscoveryResult, String> {
@@ -67,6 +72,7 @@ pub(crate) async fn ai_discover_models(
         api_format,
         credential_ref,
         api_key,
+        credential_policy,
         base_url,
         model_discovery,
     )

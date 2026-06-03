@@ -2,7 +2,7 @@
 
 > 类型：development task plan
 > 创建日期：2026-06-01
-> 状态：active
+> 状态：done
 > 触发背景：AI 设置新建连接当前只有少量服务商模板，主流厂商覆盖不足；服务商配置又高度依赖厂商当前文档，需要先调研再实现
 > 前置任务：`docs/development/done/ai-provider-form-flow-productization.md`、`docs/development/done/ai-service-preset-and-opencode-go.md`
 > 关联长期文档：`docs/architecture/ai/ai-provider-configuration.done.md`、`docs/architecture/ai/ai-provider-integration.done.md`、`docs/product/AI桌宠聊天产品说明.md`
@@ -254,14 +254,14 @@ npm run build
 | Perplexity | Wave 1b | 官方云模型 | implemented | 2026-06-03 | openai-compatible | OpenAI Chat Completions | 必填 API Key | sonar | sonar / sonar-pro / sonar-reasoning-pro / sonar-deep-research | https://api.perplexity.ai | none；Sonar 模型由官方文档列出，当前 `/v1/models` 属 Agent API，不作为 Sonar 发现入口 | 默认隐藏；高级区展示默认地址，自定义地址后显示 | official | 来源：[OpenAI SDK Compatibility](https://docs.perplexity.ai/docs/sonar/openai-compatibility)、[Sonar Quickstart](https://docs.perplexity.ai/docs/sonar/quickstart)、[Sonar API Reference](https://docs.perplexity.ai/api-reference/sonar-post)、[List Models](https://docs.perplexity.ai/api-reference/models-get)、[API Key Management](https://docs.perplexity.ai/docs/admin/api-key-management)。实现同上 |
 | MiniMax | Wave 1b | 官方云模型 | implemented | 2026-06-03 | openai-compatible | OpenAI Chat Completions | 必填 API Key | MiniMax-M3 | MiniMax-M3 / MiniMax-M2.7 / MiniMax-M2.7-highspeed | https://api.minimax.io/v1 | openai-models，GET /models | 默认隐藏；高级区展示默认地址，自定义地址后显示 | official | 来源：[MiniMax OpenAI SDK](https://platform.minimax.io/docs/api-reference/text-openai-api)、[Chat Completions API](https://platform.minimax.io/docs/api-reference/text-chat-openai)、[List Models](https://platform.minimax.io/docs/api-reference/models/openai/list-models)、[Prerequisites / API Key](https://platform.minimax.io/docs/guides/quickstart-preparation)。实现同上；备注：官方也提供 Anthropic-compatible 入口，本预设先按 Wave 1b 使用 OpenAI Chat Completions；国内 / 国际地址差异后续如有需要再做地域策略 |
 | xAI | Wave 1b | 官方云模型 | implemented | 2026-06-03 | openai-compatible | OpenAI Responses | 必填 API Key | grok-4.3 | grok-4.3 / grok-build-0.1 / grok-latest | https://api.x.ai/v1 | openai-models，GET /models；官方另有 GET /language-models 可返回更完整语言模型信息 | 默认隐藏；高级区展示默认地址，自定义地址后显示 | official | 来源：[xAI Overview / Quickstart](https://docs.x.ai/overview)、[Chat REST API](https://docs.x.ai/developers/rest-api-reference/inference/chat)、[Models REST API](https://docs.x.ai/developers/rest-api-reference/inference/models)、[Models](https://docs.x.ai/developers/models)、[Grok 4.3](https://docs.x.ai/developers/models/grok-4.3)、[Grok Build 0.1](https://docs.x.ai/developers/models/grok-build-0.1)。实现同上；备注：预设默认贴近官方当前 Responses 示例，同时保留 OpenAI Chat Completions 可选 |
-| Ollama | Wave 2 | 本地模型 | todo | - | - | - | - | - | - | - | - | - | - | 需先完成无 Key / 可选 Key 架构前置 |
-| LM Studio | Wave 2 | 本地模型 | todo | - | - | - | - | - | - | - | - | - | - | 需先完成无 Key / 可选 Key 架构前置 |
-| llama.cpp | Wave 2 | 本地 / 私有部署 | todo | - | - | - | - | - | - | - | - | - | - | 需先完成无 Key / 可选 Key 架构前置 |
-| vLLM | Wave 2 | 本地 / 私有部署 | todo | - | - | - | - | - | - | - | - | - | - | 需先完成无 Key / 可选 Key 架构前置 |
-| 智谱 GLM | Wave 3 | 官方云模型 | todo | - | - | - | - | - | - | - | - | - | - | - |
-| 火山 / 豆包 | Wave 3 | 官方云模型 | todo | - | - | - | - | - | - | - | - | - | - | - |
-| 百度文心 / 千帆 | Wave 3 | 官方云模型 | todo | - | - | - | - | - | - | - | - | - | - | - |
-| 腾讯混元 | Wave 3 | 官方云模型 | todo | - | - | - | - | - | - | - | - | - | - | - |
+| Ollama | Wave 2 | 本地模型 | implemented | 2026-06-03 | openai-compatible | OpenAI Chat Completions | 无需 API Key；本地 OpenAI SDK 示例中的 key 会被 Ollama 忽略 | llama3.2 | llama3.2 / qwen2.5 / gemma3 | http://localhost:11434/v1 | openai-models，GET /models | 主表单显示；本地端口需要用户确认 | official + verified-by-smoke-test | 来源：[Ollama OpenAI compatibility](https://docs.ollama.com/api/openai-compatibility)。实现：`src/ai/ai-service-preset-catalog.ts`、`src/ai/ai-gateway.ts`、`src/ai/ai-gateway-service.ts`、`src/ai/ai-tauri-text-chat-runner.ts`、`src/ai/ai-tauri-connection-test-runner.ts`、`src/ai/ai-tauri-model-discovery-runner.ts`、`src-tauri/src/commands/ai/`、`src/console/ai-settings.ts`、`src/console/ai-settings-panel.ts`；测试：`src/ai/ai-service-preset-catalog.test.ts`、`src/console/ai-settings-panel.test.ts`、`src/ai/ai-gateway-service.test.ts`、`src/ai/ai-tauri-*.test.ts`、`src-tauri/src/commands/ai/tests.rs`；验证：`npx vitest run ...`、`cargo test commands::ai` |
+| LM Studio | Wave 2 | 本地模型 | implemented | 2026-06-03 | openai-compatible | OpenAI Chat Completions | 无需 API Key | local-model | local-model | http://localhost:1234/v1 | openai-models，GET /models | 主表单显示；本地端口需要用户确认 | official + verified-by-smoke-test | 来源：[LM Studio OpenAI Compatibility Endpoints](https://lmstudio.ai/docs/developer/openai-compat)。实现同 Ollama；备注：默认模型 ID 依赖 LM Studio 当前加载模型，建议通过远端发现或手动模型确认 |
+| llama.cpp | Wave 2 | 本地 / 私有部署 | implemented | 2026-06-03 | openai-compatible | OpenAI Chat Completions | 无需 API Key；若启动 `--api-key` 则应改用自定义 OpenAI 兼容服务或后续扩展为可选 Key | local-model | local-model | http://localhost:8080/v1 | openai-models，GET /models | 主表单显示；本地端口需要用户确认 | official + verified-by-smoke-test | 来源：[llama.cpp server](https://github.com/ggml-org/llama.cpp/tree/master/tools/server)。实现同 Ollama；备注：官方 server 支持 `--api-key`，本预设先按默认无 Key 本地服务处理 |
+| vLLM | Wave 2 | 本地 / 私有部署 | implemented | 2026-06-03 | openai-compatible | OpenAI Chat Completions | 可选 API Key；默认本地服务可无 Key，启动时配置鉴权后填写 | local-model | local-model | http://localhost:8000/v1 | openai-models，GET /models | 主表单显示；本地端口需要用户确认 | official + verified-by-smoke-test | 来源：[vLLM Online Serving / OpenAI-Compatible Server](https://docs.vllm.ai/en/latest/serving/online_serving/)、[vLLM serve CLI](https://docs.vllm.ai/en/latest/cli/serve/)。实现同 Ollama |
+| 智谱 GLM | Wave 3 | 官方云模型 | implemented | 2026-06-03 | openai-compatible | OpenAI Chat Completions | 必填 API Key | glm-5.1 | glm-5.1 / glm-5 / glm-4.7 / glm-5v-turbo | https://open.bigmodel.cn/api/paas/v4 | none；官方模型概览和模型页维护模型 ID，未把 OpenAI `/models` 作为稳定发现入口 | 默认隐藏；高级区展示默认地址，自定义地址后显示 | official | 来源：[OpenAI API 兼容](https://docs.bigmodel.cn/cn/guide/develop/openai/introduction)、[HTTP API 调用](https://docs.bigmodel.cn/cn/guide/develop/http/introduction)、[模型概览](https://docs.bigmodel.cn/cn/guide/start/model-overview)、[GLM-5.1](https://docs.bigmodel.cn/cn/guide/models/text/glm-5.1)。实现：`src/ai/ai-service-preset-catalog.ts`；测试：`src/ai/ai-service-preset-catalog.test.ts`、`src/console/ai-settings-panel.test.ts`、`src/console/ai-settings-wiring.test.ts`；备注：GLM Coding Plan 使用专属 `https://open.bigmodel.cn/api/coding/paas/v4`，不混入通用 GLM 预设 |
+| 火山 / 豆包 | Wave 3 | 官方云模型 | implemented | 2026-06-03 | openai-compatible | OpenAI Chat Completions | 必填 API Key | doubao-seed-2-0-lite-260215 | doubao-seed-2-0-lite-260215 / doubao-seed-2-0-mini-260215 / doubao-seed-2-0-pro-260215 / doubao-seed-2-0-code-preview-260215 | https://ark.cn-beijing.volces.com/api/v3 | none；官方模型列表和控制台 endpoint 管理模型，未使用 OpenAI-compatible `/models` 发现 | 默认隐藏；高级区展示默认地址，自定义地址后显示 | official | 来源：[对话 Chat API](https://www.volcengine.com/docs/82379/1362913)、[兼容 OpenAI SDK](https://www.volcengine.com/docs/82379/1330626)、[SDK 常见使用示例](https://www.volcengine.com/docs/82379/1544136)、[模型列表](https://www.volcengine.com/docs/82379/1554709)。实现同上；备注：默认使用北京地域火山方舟 OpenAI-compatible API，使用自定义推理接入点时需确认模型 ID 与 endpoint 配置一致 |
+| 百度文心 / 千帆 | Wave 3 | 官方云模型 | implemented | 2026-06-03 | openai-compatible | OpenAI Chat Completions | 必填 API Key | ernie-5.1 | ernie-5.1 / ernie-5.0 / ernie-4.5-turbo-128k / ernie-x1.1 | https://qianfan.baidubce.com/v2 | openai-models，GET /models | 默认隐藏；高级区展示默认地址，自定义地址后显示 | official | 来源：[文本生成 API](https://cloud.baidu.com/doc/qianfan-api/s/3m7of64lb)、[获取模型列表](https://cloud.baidu.com/doc/qianfan-api/s/Dmba8k71y)、[模型列表](https://cloud.baidu.com/doc/qianfan-docs/s/7m95lyy43)、[Node.js OpenAI SDK 示例](https://cloud.baidu.com/doc/qianfan-docs/s/Nm9l6oc5m)。实现同上；备注：国际站另有 `https://api.baiduqianfan.ai/v1`，本预设先按国内千帆 ModelBuilder v2 API |
+| 腾讯混元 | Wave 3 | 官方云模型 | implemented | 2026-06-03 | openai-compatible | OpenAI Chat Completions | 必填 API Key | hunyuan-turbos-latest | hunyuan-turbos-latest / hunyuan-t1-latest / hunyuan-2.0-instruct-20251111 / hunyuan-2.0-thinking-20251109 | https://api.hunyuan.cloud.tencent.com/v1 | none；官方 OpenAI 兼容文档引用产品模型列表，未看到稳定 `/v1/models` | 默认隐藏；高级区展示默认地址，自定义地址后显示 | official | 来源：[混元 OpenAI 兼容接口](https://cloud.tencent.com/document/product/1729/111007)、[产品概述](https://cloud.tencent.com/document/product/1729/104753)、[Anthropic API 兼容接口](https://cloud.tencent.com/document/product/1729/127293)、[TokenHub API 协议说明](https://cloud.tencent.com/document/product/1772/115968)。实现同上；备注：官方提示混元相关能力将逐步迁移至 TokenHub，TokenHub 后续可单独评估 |
 | Azure OpenAI | Deferred | 企业 / 高级 | deferred | - | - | - | - | - | - | - | - | - | - | 不纳入本路线完成指标 |
 | Amazon Bedrock | Deferred | 企业 / 高级 | deferred | - | - | - | - | - | - | - | - | - | - | 不纳入本路线完成指标 |
 | LiteLLM | Deferred | 网关 / 高级 | deferred | - | - | - | - | - | - | - | - | - | - | 不纳入本路线完成指标 |
@@ -298,6 +298,16 @@ npm run build
 - 普通用户仍然只需要理解服务商、Key、API 地址和模型，不需要理解内部 route。
 - `npm run build` 通过。
 
+## 完成记录
+
+截至 2026-06-03，Wave 1a、Wave 1b、Wave 2、Wave 3 均已落地并回填矩阵；高级 / 企业 / 网关类候选保留为 deferred。长期边界已同步到 `docs/architecture/ai/ai-provider-configuration.done.md` 和 `docs/architecture/ai/ai-provider-integration.done.md`，产品层首配流说明已覆盖主流 provider、本地模型、无需 Key 本地服务与敏感凭据边界。
+
+最终验证：
+
+- `npx vitest run src/ai/ai-service-preset-catalog.test.ts src/console/ai-settings-panel.test.ts src/console/ai-settings-wiring.test.ts`
+- `npm test`
+- `npm run build`
+
 ## 代码入口
 
 - `src/ai/ai-service-preset-catalog.ts`：用户可见服务商模板、默认地址、推荐模型、help URL。
@@ -310,4 +320,4 @@ npm run build
 
 ## Summary
 
-服务商预设补全不是单纯加几行 catalog 数据，而是一项需要持续校准厂商事实的配置工程。后续 Agent 必须先查官方资料、更新矩阵，再实现 preset 和测试。企业 / 高级网关类服务暂不作为完成指标；主线聚焦主流云厂商、国内常用厂商和本地模型入口。
+服务商预设补全已经完成主流云厂商、国内常用厂商和本地模型入口的首轮覆盖。后续如果新增服务商，仍应沿用本路线沉淀的范式：先查官方资料并更新矩阵，再实现 preset、测试和长期文档回填；企业 / 高级网关类服务继续只在出现明确用户需求时单独评估。

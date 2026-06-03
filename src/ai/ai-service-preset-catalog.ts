@@ -16,16 +16,26 @@ export const AI_SERVICE_PRESET_IDS = [
   "perplexity",
   "minimax",
   "xai",
+  "zhipu-glm",
+  "volcengine-doubao",
+  "baidu-qianfan",
+  "tencent-hunyuan",
+  "ollama",
+  "lm-studio",
+  "llama-cpp",
+  "vllm",
   "custom-openai-compatible",
   "opencode-go",
 ] as const
 
 export type AiServicePresetId = (typeof AI_SERVICE_PRESET_IDS)[number]
+export type AiCredentialPolicy = "required" | "optional" | "none"
 
 export type AiServicePresetDescriptor = {
   id: AiServicePresetId
   displayName: string
   providerId: AiTextStreamProviderId
+  credentialPolicy: AiCredentialPolicy
   defaultModelId: string
   recommendedModelIds: readonly string[]
   defaultApiFormat: AiApiFormat
@@ -47,12 +57,21 @@ export const MISTRAL_SERVICE_PRESET_BASE_URL = "https://api.mistral.ai/v1"
 export const PERPLEXITY_SERVICE_PRESET_BASE_URL = "https://api.perplexity.ai"
 export const MINIMAX_SERVICE_PRESET_BASE_URL = "https://api.minimax.io/v1"
 export const XAI_SERVICE_PRESET_BASE_URL = "https://api.x.ai/v1"
+export const ZHIPU_GLM_SERVICE_PRESET_BASE_URL = "https://open.bigmodel.cn/api/paas/v4"
+export const VOLCENGINE_DOUBAO_SERVICE_PRESET_BASE_URL = "https://ark.cn-beijing.volces.com/api/v3"
+export const BAIDU_QIANFAN_SERVICE_PRESET_BASE_URL = "https://qianfan.baidubce.com/v2"
+export const TENCENT_HUNYUAN_SERVICE_PRESET_BASE_URL = "https://api.hunyuan.cloud.tencent.com/v1"
+export const OLLAMA_SERVICE_PRESET_BASE_URL = "http://localhost:11434/v1"
+export const LM_STUDIO_SERVICE_PRESET_BASE_URL = "http://localhost:1234/v1"
+export const LLAMA_CPP_SERVICE_PRESET_BASE_URL = "http://localhost:8080/v1"
+export const VLLM_SERVICE_PRESET_BASE_URL = "http://localhost:8000/v1"
 
 const AI_SERVICE_PRESETS: Record<AiServicePresetId, AiServicePresetDescriptor> = {
   openai: {
     id: "openai",
     displayName: "OpenAI",
     providerId: "openai",
+    credentialPolicy: "required",
     defaultModelId: "gpt-4o-mini",
     recommendedModelIds: ["gpt-4o-mini", "gpt-4.1-mini"],
     defaultApiFormat: "ai-sdk-adapter-fallback",
@@ -63,6 +82,7 @@ const AI_SERVICE_PRESETS: Record<AiServicePresetId, AiServicePresetDescriptor> =
     id: "anthropic",
     displayName: "Anthropic",
     providerId: "anthropic",
+    credentialPolicy: "required",
     defaultModelId: "claude-sonnet-4-5",
     recommendedModelIds: ["claude-sonnet-4-5", "claude-haiku-4-5"],
     defaultApiFormat: "anthropic-messages",
@@ -74,6 +94,7 @@ const AI_SERVICE_PRESETS: Record<AiServicePresetId, AiServicePresetDescriptor> =
     id: "gemini",
     displayName: "Google Gemini",
     providerId: "gemini",
+    credentialPolicy: "required",
     defaultModelId: "gemini-2.5-flash",
     recommendedModelIds: ["gemini-2.5-flash", "gemini-2.5-pro"],
     defaultApiFormat: "gemini-generate-content",
@@ -84,6 +105,7 @@ const AI_SERVICE_PRESETS: Record<AiServicePresetId, AiServicePresetDescriptor> =
     id: "openrouter",
     displayName: "OpenRouter",
     providerId: "openrouter",
+    credentialPolicy: "required",
     defaultModelId: "openai/gpt-4o-mini",
     recommendedModelIds: ["openai/gpt-4o-mini", "anthropic/claude-sonnet-4"],
     defaultApiFormat: "ai-sdk-adapter-fallback",
@@ -94,6 +116,7 @@ const AI_SERVICE_PRESETS: Record<AiServicePresetId, AiServicePresetDescriptor> =
     id: "deepseek",
     displayName: "DeepSeek",
     providerId: "openai-compatible",
+    credentialPolicy: "required",
     defaultModelId: "deepseek-v4-flash",
     recommendedModelIds: ["deepseek-v4-flash", "deepseek-v4-pro"],
     defaultApiFormat: "openai-chat-completions",
@@ -107,6 +130,7 @@ const AI_SERVICE_PRESETS: Record<AiServicePresetId, AiServicePresetDescriptor> =
     id: "qwen-dashscope",
     displayName: "Qwen / DashScope",
     providerId: "openai-compatible",
+    credentialPolicy: "required",
     defaultModelId: "qwen-plus",
     recommendedModelIds: ["qwen-plus", "qwen3.6-plus", "qwen-turbo"],
     defaultApiFormat: "openai-chat-completions",
@@ -121,6 +145,7 @@ const AI_SERVICE_PRESETS: Record<AiServicePresetId, AiServicePresetDescriptor> =
     id: "moonshot-kimi",
     displayName: "Moonshot / Kimi",
     providerId: "openai-compatible",
+    credentialPolicy: "required",
     defaultModelId: "kimi-k2.6",
     recommendedModelIds: ["kimi-k2.6", "kimi-k2.5", "moonshot-v1-128k-vision-preview"],
     defaultApiFormat: "openai-chat-completions",
@@ -134,6 +159,7 @@ const AI_SERVICE_PRESETS: Record<AiServicePresetId, AiServicePresetDescriptor> =
     id: "siliconflow",
     displayName: "SiliconFlow",
     providerId: "openai-compatible",
+    credentialPolicy: "required",
     defaultModelId: "Qwen/Qwen3-235B-A22B",
     recommendedModelIds: [
       "Qwen/Qwen3-235B-A22B",
@@ -151,6 +177,7 @@ const AI_SERVICE_PRESETS: Record<AiServicePresetId, AiServicePresetDescriptor> =
     id: "groq",
     displayName: "Groq",
     providerId: "openai-compatible",
+    credentialPolicy: "required",
     defaultModelId: "llama-3.3-70b-versatile",
     recommendedModelIds: ["llama-3.3-70b-versatile", "openai/gpt-oss-120b", "llama-3.1-8b-instant"],
     defaultApiFormat: "openai-chat-completions",
@@ -164,6 +191,7 @@ const AI_SERVICE_PRESETS: Record<AiServicePresetId, AiServicePresetDescriptor> =
     id: "mistral",
     displayName: "Mistral AI",
     providerId: "openai-compatible",
+    credentialPolicy: "required",
     defaultModelId: "mistral-small-latest",
     recommendedModelIds: ["mistral-small-latest", "mistral-medium-latest", "mistral-large-latest"],
     defaultApiFormat: "openai-chat-completions",
@@ -177,6 +205,7 @@ const AI_SERVICE_PRESETS: Record<AiServicePresetId, AiServicePresetDescriptor> =
     id: "perplexity",
     displayName: "Perplexity",
     providerId: "openai-compatible",
+    credentialPolicy: "required",
     defaultModelId: "sonar",
     recommendedModelIds: ["sonar", "sonar-pro", "sonar-reasoning-pro", "sonar-deep-research"],
     defaultApiFormat: "openai-chat-completions",
@@ -190,6 +219,7 @@ const AI_SERVICE_PRESETS: Record<AiServicePresetId, AiServicePresetDescriptor> =
     id: "minimax",
     displayName: "MiniMax",
     providerId: "openai-compatible",
+    credentialPolicy: "required",
     defaultModelId: "MiniMax-M3",
     recommendedModelIds: ["MiniMax-M3", "MiniMax-M2.7", "MiniMax-M2.7-highspeed"],
     defaultApiFormat: "openai-chat-completions",
@@ -204,6 +234,7 @@ const AI_SERVICE_PRESETS: Record<AiServicePresetId, AiServicePresetDescriptor> =
     id: "xai",
     displayName: "xAI",
     providerId: "openai-compatible",
+    credentialPolicy: "required",
     defaultModelId: "grok-4.3",
     recommendedModelIds: ["grok-4.3", "grok-build-0.1", "grok-latest"],
     defaultApiFormat: "openai-responses",
@@ -213,10 +244,141 @@ const AI_SERVICE_PRESETS: Record<AiServicePresetId, AiServicePresetDescriptor> =
     baseURLPlaceholder: XAI_SERVICE_PRESET_BASE_URL,
     helpURL: "https://docs.x.ai/overview",
   },
+  "zhipu-glm": {
+    id: "zhipu-glm",
+    displayName: "智谱 GLM",
+    providerId: "openai-compatible",
+    credentialPolicy: "required",
+    defaultModelId: "glm-5.1",
+    recommendedModelIds: ["glm-5.1", "glm-5", "glm-4.7", "glm-5v-turbo"],
+    defaultApiFormat: "openai-chat-completions",
+    supportedApiFormats: ["openai-chat-completions"],
+    defaultBaseURL: ZHIPU_GLM_SERVICE_PRESET_BASE_URL,
+    modelDiscovery: { type: "none", reason: "智谱开放平台按模型概览和模型页维护模型 ID；使用内置推荐或手动添加模型。" },
+    baseURLPlaceholder: ZHIPU_GLM_SERVICE_PRESET_BASE_URL,
+    helpURL: "https://docs.bigmodel.cn/cn/guide/develop/openai/introduction",
+    note: "GLM Coding Plan 使用专属 API 地址；本预设只面向通用智谱开放平台 GLM API。",
+  },
+  "volcengine-doubao": {
+    id: "volcengine-doubao",
+    displayName: "火山方舟 / 豆包",
+    providerId: "openai-compatible",
+    credentialPolicy: "required",
+    defaultModelId: "doubao-seed-2-0-lite-260215",
+    recommendedModelIds: [
+      "doubao-seed-2-0-lite-260215",
+      "doubao-seed-2-0-mini-260215",
+      "doubao-seed-2-0-pro-260215",
+      "doubao-seed-2-0-code-preview-260215",
+    ],
+    defaultApiFormat: "openai-chat-completions",
+    supportedApiFormats: ["openai-chat-completions"],
+    defaultBaseURL: VOLCENGINE_DOUBAO_SERVICE_PRESET_BASE_URL,
+    modelDiscovery: { type: "none", reason: "火山方舟模型由官方模型列表和控制台 endpoint 管理；使用内置推荐或手动添加模型。" },
+    baseURLPlaceholder: VOLCENGINE_DOUBAO_SERVICE_PRESET_BASE_URL,
+    helpURL: "https://www.volcengine.com/docs/82379/1330626",
+    note: "默认使用北京地域火山方舟 OpenAI-compatible API；如使用自定义推理接入点，请确认模型 ID 与 endpoint 配置一致。",
+  },
+  "baidu-qianfan": {
+    id: "baidu-qianfan",
+    displayName: "百度文心 / 千帆",
+    providerId: "openai-compatible",
+    credentialPolicy: "required",
+    defaultModelId: "ernie-5.1",
+    recommendedModelIds: ["ernie-5.1", "ernie-5.0", "ernie-4.5-turbo-128k", "ernie-x1.1"],
+    defaultApiFormat: "openai-chat-completions",
+    supportedApiFormats: ["openai-chat-completions"],
+    defaultBaseURL: BAIDU_QIANFAN_SERVICE_PRESET_BASE_URL,
+    modelDiscovery: { type: "openai-models" },
+    baseURLPlaceholder: BAIDU_QIANFAN_SERVICE_PRESET_BASE_URL,
+    helpURL: "https://cloud.baidu.com/doc/qianfan-api/s/3m7of64lb",
+    note: "默认使用国内千帆 ModelBuilder v2 API；国际站 endpoint 可通过自定义 OpenAI 兼容服务配置。",
+  },
+  "tencent-hunyuan": {
+    id: "tencent-hunyuan",
+    displayName: "腾讯混元",
+    providerId: "openai-compatible",
+    credentialPolicy: "required",
+    defaultModelId: "hunyuan-turbos-latest",
+    recommendedModelIds: [
+      "hunyuan-turbos-latest",
+      "hunyuan-t1-latest",
+      "hunyuan-2.0-instruct-20251111",
+      "hunyuan-2.0-thinking-20251109",
+    ],
+    defaultApiFormat: "openai-chat-completions",
+    supportedApiFormats: ["openai-chat-completions"],
+    defaultBaseURL: TENCENT_HUNYUAN_SERVICE_PRESET_BASE_URL,
+    modelDiscovery: { type: "none", reason: "腾讯混元 OpenAI 兼容文档引用产品模型列表；使用内置推荐或手动添加模型。" },
+    baseURLPlaceholder: TENCENT_HUNYUAN_SERVICE_PRESET_BASE_URL,
+    helpURL: "https://cloud.tencent.com/document/product/1729/111007",
+    note: "腾讯云提示混元能力将逐步迁移至新平台；后续平台入口可作为独立预设评估。",
+  },
+  ollama: {
+    id: "ollama",
+    displayName: "Ollama",
+    providerId: "openai-compatible",
+    credentialPolicy: "none",
+    defaultModelId: "llama3.2",
+    recommendedModelIds: ["llama3.2", "qwen2.5", "gemma3"],
+    defaultApiFormat: "openai-chat-completions",
+    supportedApiFormats: ["openai-chat-completions"],
+    defaultBaseURL: OLLAMA_SERVICE_PRESET_BASE_URL,
+    modelDiscovery: { type: "openai-models" },
+    baseURLPlaceholder: OLLAMA_SERVICE_PRESET_BASE_URL,
+    helpURL: "https://docs.ollama.com/openai",
+    note: "Ollama 默认本机服务不需要 API Key；如改接带鉴权的代理，可改用自定义 OpenAI 兼容服务。",
+  },
+  "lm-studio": {
+    id: "lm-studio",
+    displayName: "LM Studio",
+    providerId: "openai-compatible",
+    credentialPolicy: "none",
+    defaultModelId: "local-model",
+    recommendedModelIds: ["local-model"],
+    defaultApiFormat: "openai-chat-completions",
+    supportedApiFormats: ["openai-chat-completions"],
+    defaultBaseURL: LM_STUDIO_SERVICE_PRESET_BASE_URL,
+    modelDiscovery: { type: "openai-models" },
+    baseURLPlaceholder: LM_STUDIO_SERVICE_PRESET_BASE_URL,
+    helpURL: "https://lmstudio.ai/docs/developer/openai-compat",
+    note: "LM Studio 本机服务器默认不需要 API Key；请先在 LM Studio 中启动本地 server。",
+  },
+  "llama-cpp": {
+    id: "llama-cpp",
+    displayName: "llama.cpp",
+    providerId: "openai-compatible",
+    credentialPolicy: "none",
+    defaultModelId: "local-model",
+    recommendedModelIds: ["local-model"],
+    defaultApiFormat: "openai-chat-completions",
+    supportedApiFormats: ["openai-chat-completions"],
+    defaultBaseURL: LLAMA_CPP_SERVICE_PRESET_BASE_URL,
+    modelDiscovery: { type: "openai-models" },
+    baseURLPlaceholder: LLAMA_CPP_SERVICE_PRESET_BASE_URL,
+    helpURL: "https://github.com/ggml-org/llama.cpp/tree/master/tools/server",
+    note: "llama.cpp server 可提供 OpenAI-compatible API；默认本机服务不需要 API Key。",
+  },
+  vllm: {
+    id: "vllm",
+    displayName: "vLLM",
+    providerId: "openai-compatible",
+    credentialPolicy: "optional",
+    defaultModelId: "local-model",
+    recommendedModelIds: ["local-model"],
+    defaultApiFormat: "openai-chat-completions",
+    supportedApiFormats: ["openai-chat-completions"],
+    defaultBaseURL: VLLM_SERVICE_PRESET_BASE_URL,
+    modelDiscovery: { type: "openai-models" },
+    baseURLPlaceholder: VLLM_SERVICE_PRESET_BASE_URL,
+    helpURL: "https://docs.vllm.ai/en/latest/serving/openai_compatible_server.html",
+    note: "vLLM OpenAI-compatible server 默认可本机无 Key 使用；若启动时配置了 --api-key，请在这里保存该 Key。",
+  },
   "custom-openai-compatible": {
     id: "custom-openai-compatible",
     displayName: "自定义 OpenAI 兼容服务",
     providerId: "openai-compatible",
+    credentialPolicy: "required",
     defaultModelId: "gpt-4o-mini",
     recommendedModelIds: ["gpt-4o-mini", "gpt-4.1-mini", "local-model"],
     defaultApiFormat: "openai-responses",
@@ -228,6 +390,7 @@ const AI_SERVICE_PRESETS: Record<AiServicePresetId, AiServicePresetDescriptor> =
     id: "opencode-go",
     displayName: "OpenCode Go",
     providerId: "openai-compatible",
+    credentialPolicy: "required",
     defaultModelId: "deepseek-v4-flash",
     recommendedModelIds: ["deepseek-v4-flash", "glm-5", "kimi-k2.5"],
     defaultApiFormat: "openai-chat-completions",
@@ -294,4 +457,17 @@ export function inferAiServicePresetId(input: {
   }
 
   return input.providerId
+}
+
+export function getAiCredentialPolicyForSettings(input: {
+  providerId: AiTextStreamProviderId
+  servicePresetId?: AiServicePresetId
+  baseURL?: string
+}): AiCredentialPolicy {
+  const servicePresetId = input.servicePresetId ?? inferAiServicePresetId(input)
+  const servicePreset = getAiServicePreset(servicePresetId)
+
+  return servicePreset.providerId === input.providerId
+    ? servicePreset.credentialPolicy
+    : "required"
 }

@@ -39,6 +39,7 @@ type TauriTextChatCommandArgs = {
   modelId: string
   apiFormat?: AiTextStreamRequest["apiFormat"]
   credentialRef?: AiTextStreamRequest["credentialRef"]
+  credentialPolicy?: AiTextStreamRequest["credentialPolicy"]
   baseUrl?: string
   enablePetActionTools: boolean
   messages: AiTextStreamRequest["messages"]
@@ -201,6 +202,7 @@ function createTauriTextChatCommandArgs(request: AiTextStreamRequest): TauriText
     modelId: route.modelId,
     apiFormat: request.apiFormat || request.model?.apiFormat ? route.apiFormat : undefined,
     ...(request.credentialRef ? { credentialRef: request.credentialRef } : {}),
+    credentialPolicy: request.credentialPolicy,
     baseUrl: request.baseURL,
     enablePetActionTools: !request.disablePetActionTools && isAiPetActionToolCallRuntimeEnabled(route),
     messages: request.messages,

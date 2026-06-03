@@ -20,7 +20,9 @@ import { listAiProviders } from "../ai/ai-provider-registry";
 import {
 	inferAiServicePresetId,
 	getAiServicePreset,
+	getAiCredentialPolicyForSettings,
 	isAiServicePresetId,
+	type AiCredentialPolicy,
 } from "../ai/ai-service-preset-catalog";
 import { sanitizeAiSettingsSnapshot } from "../ai/ai-settings-store";
 import {
@@ -458,7 +460,9 @@ export function mountAiSettingsPanelInteractions({
 			return null;
 		}
 
-			const hasCredential = Boolean(apiKeyInput?.value.trim())
+			const credentialPolicy = getCredentialPolicyForSnapshot(aiSettingsFormDraft);
+			const hasCredential = credentialPolicy !== "required"
+				|| Boolean(apiKeyInput?.value.trim())
 				|| aiCredentialStore.getCredentialStatus(
 					aiSettingsFormDraft.credentialRef ?? aiSettingsFormDraft.providerId,
 					providerSelect.value as AiSettingsSnapshot["providerId"],
@@ -679,6 +683,7 @@ export function mountAiSettingsPanelInteractions({
 		const discoveryRequest = {
 			...discoverySnapshot,
 			...(draftApiKey ? { apiKey: draftApiKey } : {}),
+			credentialPolicy: getCredentialPolicyForSnapshot(discoverySnapshot),
 			modelDiscovery: discoverySnapshot.modelDiscovery
 				?? getModelDiscoveryForSnapshot(discoverySnapshot),
 		};
@@ -1338,12 +1343,13 @@ export function mountAiSettingsPanelInteractions({
 		const testSavedConfiguration = (
 			configuration: AiSettingsConfiguration,
 		): Promise<AiConnectionDiagnostic> => {
-			const connectionTestSnapshot: AiSettingsSnapshot = {
+			const connectionTestSnapshot: AiSettingsSnapshot & { credentialPolicy?: AiCredentialPolicy } = {
 				providerId: configuration.providerId,
 				servicePresetId: configuration.servicePresetId,
 				modelId: configuration.modelId,
 				apiFormat: configuration.apiFormat,
 				credentialRef: configuration.credentialRef,
+				credentialPolicy: getCredentialPolicyForSnapshot(configuration),
 				models: configuration.models,
 			};
 
@@ -1555,12 +1561,13 @@ export function mountAiSettingsPanelInteractions({
 			isTestingAiConnection = true;
 			setIsTestingAiConnection(true);
 			syncMarkup();
-			const connectionTestSnapshot: AiSettingsSnapshot = {
+			const connectionTestSnapshot: AiSettingsSnapshot & { credentialPolicy?: AiCredentialPolicy } = {
 				providerId: configuration.providerId,
 				servicePresetId: configuration.servicePresetId,
 				modelId: configuration.modelId,
 				apiFormat: configuration.apiFormat,
 				credentialRef: configuration.credentialRef,
+				credentialPolicy: getCredentialPolicyForSnapshot(configuration),
 				models: configuration.models,
 			};
 
@@ -1620,6 +1627,16 @@ function getModelDiscoveryForSnapshot(
 	return servicePreset.providerId === snapshot.providerId
 		? servicePreset.modelDiscovery
 		: undefined;
+}
+
+function getCredentialPolicyForSnapshot(
+	snapshot: Pick<AiSettingsSnapshot, "providerId" | "servicePresetId" | "baseURL">,
+): AiCredentialPolicy {
+	return getAiCredentialPolicyForSettings({
+		providerId: snapshot.providerId,
+		servicePresetId: snapshot.servicePresetId,
+		baseURL: snapshot.baseURL,
+	});
 }
 
 function readConfigurationById({

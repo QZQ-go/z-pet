@@ -29,6 +29,7 @@ describe("Tauri AI model discovery runner", () => {
       providerId: "openai-compatible",
       apiFormat: "openai-chat-completions",
       credentialRef: "ai-connection:local",
+      credentialPolicy: "none",
       baseURL: "https://api.example.com/v1",
       modelDiscovery: { type: "openai-models", path: "/models" },
     })).resolves.toMatchObject({
@@ -44,6 +45,7 @@ describe("Tauri AI model discovery runner", () => {
           providerId: "openai-compatible",
           apiFormat: "openai-chat-completions",
           credentialRef: "ai-connection:local",
+          credentialPolicy: "none",
           baseUrl: "https://api.example.com/v1",
           modelDiscovery: { type: "openai-models", path: "/models" },
         },

@@ -264,6 +264,55 @@ describe("AI Gateway service", () => {
     expect(calls).toEqual([])
   })
 
+  test("runs native connection diagnostics for local services without credentials", async () => {
+    const calls: unknown[] = []
+    const gateway = createAiGatewayService({
+      env: {},
+      credentialStore: createMemoryAiCredentialStore(),
+      runTextStream() {
+        return textStream("unexpected")
+      },
+      testConnection(request) {
+        calls.push(request)
+        return Promise.resolve({
+          ok: true,
+          providerId: request.providerId,
+          modelId: request.modelId,
+          baseURL: "http://localhost:11434/v1",
+          apiFormat: "openai-chat-completions",
+          endpointKind: "chat-completions",
+          credentialSource: "not-required",
+        })
+      },
+    })
+
+    await expect(gateway.testConnection({
+      providerId: "openai-compatible",
+      modelId: "llama3.2",
+      apiFormat: "openai-chat-completions",
+      credentialPolicy: "none",
+      baseURL: "http://localhost:11434/v1",
+    })).resolves.toEqual({
+      ok: true,
+      providerId: "openai-compatible",
+      modelId: "llama3.2",
+      baseURL: "http://localhost:11434/v1",
+      apiFormat: "openai-chat-completions",
+      endpointKind: "chat-completions",
+      credentialSource: "not-required",
+    })
+
+    expect(calls).toEqual([
+      {
+        providerId: "openai-compatible",
+        modelId: "llama3.2",
+        apiFormat: "openai-chat-completions",
+        credentialPolicy: "none",
+        baseURL: "http://localhost:11434/v1",
+      },
+    ])
+  })
+
   test("runs a credentialed connection diagnostic through the injected boundary", async () => {
     const calls: unknown[] = []
     const gateway = createAiGatewayService({

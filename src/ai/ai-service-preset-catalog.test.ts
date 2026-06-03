@@ -7,11 +7,19 @@ import {
   MINIMAX_SERVICE_PRESET_BASE_URL,
   MISTRAL_SERVICE_PRESET_BASE_URL,
   MOONSHOT_KIMI_SERVICE_PRESET_BASE_URL,
+  OLLAMA_SERVICE_PRESET_BASE_URL,
   OPENCODE_GO_SERVICE_PRESET_BASE_URL,
   PERPLEXITY_SERVICE_PRESET_BASE_URL,
   QWEN_DASHSCOPE_SERVICE_PRESET_BASE_URL,
   SILICONFLOW_SERVICE_PRESET_BASE_URL,
+  LM_STUDIO_SERVICE_PRESET_BASE_URL,
+  LLAMA_CPP_SERVICE_PRESET_BASE_URL,
+  BAIDU_QIANFAN_SERVICE_PRESET_BASE_URL,
+  TENCENT_HUNYUAN_SERVICE_PRESET_BASE_URL,
+  VOLCENGINE_DOUBAO_SERVICE_PRESET_BASE_URL,
+  VLLM_SERVICE_PRESET_BASE_URL,
   XAI_SERVICE_PRESET_BASE_URL,
+  ZHIPU_GLM_SERVICE_PRESET_BASE_URL,
   getAiServicePreset,
   inferAiServicePresetId,
   listAiServicePresets,
@@ -29,6 +37,14 @@ const OPENAI_COMPATIBLE_SERVICE_PRESET_IDS = [
   "perplexity",
   "minimax",
   "xai",
+  "zhipu-glm",
+  "volcengine-doubao",
+  "baidu-qianfan",
+  "tencent-hunyuan",
+  "ollama",
+  "lm-studio",
+  "llama-cpp",
+  "vllm",
   "custom-openai-compatible",
   "opencode-go",
 ] as const satisfies readonly AiServicePresetId[]
@@ -46,6 +62,7 @@ describe("AI service preset catalog", () => {
       expect(preset.defaultModelId.length).toBeGreaterThan(0)
       expect(preset.recommendedModelIds).toContain(preset.defaultModelId)
       expect(preset.supportedApiFormats).toContain(preset.defaultApiFormat)
+      expect(["required", "optional", "none"]).toContain(preset.credentialPolicy)
       expect(preset.modelDiscovery.type).toMatch(/^(none|openai-models|openrouter-models)$/u)
       expect(JSON.stringify(preset)).not.toMatch(/apiKey|secret|token/i)
     }
@@ -69,6 +86,14 @@ describe("AI service preset catalog", () => {
       perplexity: "openai-compatible",
       minimax: "openai-compatible",
       xai: "openai-compatible",
+      "zhipu-glm": "openai-compatible",
+      "volcengine-doubao": "openai-compatible",
+      "baidu-qianfan": "openai-compatible",
+      "tencent-hunyuan": "openai-compatible",
+      ollama: "openai-compatible",
+      "lm-studio": "openai-compatible",
+      "llama-cpp": "openai-compatible",
+      vllm: "openai-compatible",
       "custom-openai-compatible": "openai-compatible",
       "opencode-go": "openai-compatible",
     })
@@ -189,6 +214,97 @@ describe("AI service preset catalog", () => {
         supportedApiFormats: ["openai-responses", "openai-chat-completions"],
         modelDiscovery: { type: "openai-models" },
       },
+      "zhipu-glm": {
+        providerId: "openai-compatible",
+        defaultModelId: "glm-5.1",
+        recommendedModelIds: ["glm-5.1", "glm-5", "glm-4.7", "glm-5v-turbo"],
+        defaultBaseURL: ZHIPU_GLM_SERVICE_PRESET_BASE_URL,
+        defaultApiFormat: "openai-chat-completions",
+        supportedApiFormats: ["openai-chat-completions"],
+        modelDiscovery: {
+          type: "none",
+          reason: "智谱开放平台按模型概览和模型页维护模型 ID；使用内置推荐或手动添加模型。",
+        },
+      },
+      "volcengine-doubao": {
+        providerId: "openai-compatible",
+        defaultModelId: "doubao-seed-2-0-lite-260215",
+        recommendedModelIds: [
+          "doubao-seed-2-0-lite-260215",
+          "doubao-seed-2-0-mini-260215",
+          "doubao-seed-2-0-pro-260215",
+          "doubao-seed-2-0-code-preview-260215",
+        ],
+        defaultBaseURL: VOLCENGINE_DOUBAO_SERVICE_PRESET_BASE_URL,
+        defaultApiFormat: "openai-chat-completions",
+        supportedApiFormats: ["openai-chat-completions"],
+        modelDiscovery: {
+          type: "none",
+          reason: "火山方舟模型由官方模型列表和控制台 endpoint 管理；使用内置推荐或手动添加模型。",
+        },
+      },
+      "baidu-qianfan": {
+        providerId: "openai-compatible",
+        defaultModelId: "ernie-5.1",
+        recommendedModelIds: ["ernie-5.1", "ernie-5.0", "ernie-4.5-turbo-128k", "ernie-x1.1"],
+        defaultBaseURL: BAIDU_QIANFAN_SERVICE_PRESET_BASE_URL,
+        defaultApiFormat: "openai-chat-completions",
+        supportedApiFormats: ["openai-chat-completions"],
+        modelDiscovery: { type: "openai-models" },
+      },
+      "tencent-hunyuan": {
+        providerId: "openai-compatible",
+        defaultModelId: "hunyuan-turbos-latest",
+        recommendedModelIds: [
+          "hunyuan-turbos-latest",
+          "hunyuan-t1-latest",
+          "hunyuan-2.0-instruct-20251111",
+          "hunyuan-2.0-thinking-20251109",
+        ],
+        defaultBaseURL: TENCENT_HUNYUAN_SERVICE_PRESET_BASE_URL,
+        defaultApiFormat: "openai-chat-completions",
+        supportedApiFormats: ["openai-chat-completions"],
+        modelDiscovery: {
+          type: "none",
+          reason: "腾讯混元 OpenAI 兼容文档引用产品模型列表；使用内置推荐或手动添加模型。",
+        },
+      },
+      ollama: {
+        providerId: "openai-compatible",
+        defaultModelId: "llama3.2",
+        recommendedModelIds: ["llama3.2", "qwen2.5", "gemma3"],
+        defaultBaseURL: OLLAMA_SERVICE_PRESET_BASE_URL,
+        defaultApiFormat: "openai-chat-completions",
+        supportedApiFormats: ["openai-chat-completions"],
+        modelDiscovery: { type: "openai-models" },
+      },
+      "lm-studio": {
+        providerId: "openai-compatible",
+        defaultModelId: "local-model",
+        recommendedModelIds: ["local-model"],
+        defaultBaseURL: LM_STUDIO_SERVICE_PRESET_BASE_URL,
+        defaultApiFormat: "openai-chat-completions",
+        supportedApiFormats: ["openai-chat-completions"],
+        modelDiscovery: { type: "openai-models" },
+      },
+      "llama-cpp": {
+        providerId: "openai-compatible",
+        defaultModelId: "local-model",
+        recommendedModelIds: ["local-model"],
+        defaultBaseURL: LLAMA_CPP_SERVICE_PRESET_BASE_URL,
+        defaultApiFormat: "openai-chat-completions",
+        supportedApiFormats: ["openai-chat-completions"],
+        modelDiscovery: { type: "openai-models" },
+      },
+      vllm: {
+        providerId: "openai-compatible",
+        defaultModelId: "local-model",
+        recommendedModelIds: ["local-model"],
+        defaultBaseURL: VLLM_SERVICE_PRESET_BASE_URL,
+        defaultApiFormat: "openai-chat-completions",
+        supportedApiFormats: ["openai-chat-completions"],
+        modelDiscovery: { type: "openai-models" },
+      },
       "custom-openai-compatible": {
         providerId: "openai-compatible",
         defaultModelId: "gpt-4o-mini",
@@ -247,5 +363,29 @@ describe("AI service preset catalog", () => {
       providerId: "openai-compatible",
       baseURL: `${XAI_SERVICE_PRESET_BASE_URL}/models`,
     })).toBe("xai")
+    expect(inferAiServicePresetId({
+      providerId: "openai-compatible",
+      baseURL: `${OLLAMA_SERVICE_PRESET_BASE_URL}/models`,
+    })).toBe("ollama")
+    expect(inferAiServicePresetId({
+      providerId: "openai-compatible",
+      baseURL: `${LM_STUDIO_SERVICE_PRESET_BASE_URL}/models`,
+    })).toBe("lm-studio")
+    expect(inferAiServicePresetId({
+      providerId: "openai-compatible",
+      baseURL: `${LLAMA_CPP_SERVICE_PRESET_BASE_URL}/models`,
+    })).toBe("llama-cpp")
+    expect(inferAiServicePresetId({
+      providerId: "openai-compatible",
+      baseURL: `${VLLM_SERVICE_PRESET_BASE_URL}/models`,
+    })).toBe("vllm")
+  })
+
+  test("marks local services with non-required credential policies", () => {
+    expect(getAiServicePreset("ollama").credentialPolicy).toBe("none")
+    expect(getAiServicePreset("lm-studio").credentialPolicy).toBe("none")
+    expect(getAiServicePreset("llama-cpp").credentialPolicy).toBe("none")
+    expect(getAiServicePreset("vllm").credentialPolicy).toBe("optional")
+    expect(getAiServicePreset("custom-openai-compatible").credentialPolicy).toBe("required")
   })
 })

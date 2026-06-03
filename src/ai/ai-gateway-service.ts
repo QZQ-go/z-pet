@@ -17,6 +17,7 @@ import {
 } from "./ai-gateway"
 import { type AiApiFormat, type AiModelRouteModelMetadata, resolveAiModelRoute } from "./ai-model-routing"
 import { type AiTextStreamProviderId, getAiProvider } from "./ai-provider-registry"
+import type { AiCredentialPolicy } from "./ai-service-preset-catalog"
 
 export type AiGatewayServiceTextStreamRunner = AiTextStreamRunner
 
@@ -36,6 +37,7 @@ export type AiGatewayServiceTextChatInput = {
   apiFormat?: AiApiFormat
   model?: AiModelRouteModelMetadata | null
   credentialRef?: AiCredentialRef
+  credentialPolicy?: AiCredentialPolicy
   baseURL?: string
   messages: readonly AiChatStreamMessage[]
   traceId?: string
@@ -48,6 +50,7 @@ export type AiGatewayServiceConnectionTestInput = {
   apiFormat?: AiApiFormat
   model?: AiModelRouteModelMetadata | null
   credentialRef?: AiCredentialRef
+  credentialPolicy?: AiCredentialPolicy
   baseURL?: string
 }
 
@@ -86,7 +89,7 @@ export function createAiGatewayService(input: CreateAiGatewayServiceInput): AiGa
         envVarNames: provider.credentialEnvVars,
       })
 
-      if (credential.status === "missing") {
+      if (credential.status === "missing" && (connectionInput.credentialPolicy ?? "required") === "required") {
         return {
           ok: false,
           providerId: connectionInput.providerId,
@@ -105,9 +108,23 @@ export function createAiGatewayService(input: CreateAiGatewayServiceInput): AiGa
         apiFormat: connectionInput.apiFormat,
         model: connectionInput.model,
       })
+
+      if (credential.status === "missing" && !route.usesNativeCredentialBoundary) {
+        return {
+          ok: false,
+          providerId: connectionInput.providerId,
+          modelId: connectionInput.modelId,
+          baseURL: redactAiConnectionBaseURL(connectionInput.baseURL),
+          apiFormat: route.apiFormat,
+          endpointKind: route.endpointKind,
+          credentialSource: "missing",
+          errorKind: credential.error,
+        }
+      }
+
       const diagnostic = await testConnection({
         ...connectionInput,
-        apiKey: credential.key,
+        ...(credential.status === "available" ? { apiKey: credential.key } : {}),
       })
 
       if (route.usesNativeCredentialBoundary) {
@@ -116,7 +133,9 @@ export function createAiGatewayService(input: CreateAiGatewayServiceInput): AiGa
 
       return {
         ...diagnostic,
-        credentialSource: credential.source === "env" ? "env-var" : "stored",
+        credentialSource: credential.status === "available"
+          ? (credential.source === "env" ? "env-var" : "stored")
+          : diagnostic.credentialSource,
       }
     },
   }

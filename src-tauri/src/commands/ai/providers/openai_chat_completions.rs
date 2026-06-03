@@ -76,10 +76,13 @@ pub(crate) async fn complete_openai_chat_completions_text_chat_at_base_url(
             },
             max_tokens: None,
         };
-        let response = client
+        let mut request = client
             .post(openai_chat_completions_url(&normalized_base_url))
-            .bearer_auth(&api_key)
-            .json(&request_body)
+            .json(&request_body);
+        if !api_key.trim().is_empty() {
+            request = request.bearer_auth(&api_key);
+        }
+        let response = request
             .send()
             .await
             .map_err(|_| AiNativeChatError::new("provider-unavailable"))?;

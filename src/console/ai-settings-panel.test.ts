@@ -115,6 +115,14 @@ describe("ai-settings-panel", () => {
 		expect(chooser?.textContent).toContain("Perplexity");
 		expect(chooser?.textContent).toContain("MiniMax");
 		expect(chooser?.textContent).toContain("xAI");
+		expect(chooser?.textContent).toContain("智谱 GLM");
+		expect(chooser?.textContent).toContain("火山方舟 / 豆包");
+		expect(chooser?.textContent).toContain("百度文心 / 千帆");
+		expect(chooser?.textContent).toContain("腾讯混元");
+		expect(chooser?.textContent).toContain("Ollama");
+		expect(chooser?.textContent).toContain("LM Studio");
+		expect(chooser?.textContent).toContain("llama.cpp");
+		expect(chooser?.textContent).toContain("vLLM");
 		expect(chooser?.textContent).toContain("自定义 OpenAI 兼容服务");
 		expect(chooser?.textContent).toContain("OpenCode Go");
 		expect(root.querySelector("[data-ai-credential-input]")).toBeNull();
@@ -211,6 +219,62 @@ describe("ai-settings-panel", () => {
 			modelId: "grok-4.3",
 			apiFormat: "openai-responses",
 			showsBaseURL: false,
+		},
+		{
+			presetId: "zhipu-glm",
+			providerId: "openai-compatible",
+			modelId: "glm-5.1",
+			apiFormat: "openai-chat-completions",
+			showsBaseURL: false,
+		},
+		{
+			presetId: "volcengine-doubao",
+			providerId: "openai-compatible",
+			modelId: "doubao-seed-2-0-lite-260215",
+			apiFormat: "openai-chat-completions",
+			showsBaseURL: false,
+		},
+		{
+			presetId: "baidu-qianfan",
+			providerId: "openai-compatible",
+			modelId: "ernie-5.1",
+			apiFormat: "openai-chat-completions",
+			showsBaseURL: false,
+		},
+		{
+			presetId: "tencent-hunyuan",
+			providerId: "openai-compatible",
+			modelId: "hunyuan-turbos-latest",
+			apiFormat: "openai-chat-completions",
+			showsBaseURL: false,
+		},
+		{
+			presetId: "ollama",
+			providerId: "openai-compatible",
+			modelId: "llama3.2",
+			apiFormat: "openai-chat-completions",
+			showsBaseURL: true,
+		},
+		{
+			presetId: "lm-studio",
+			providerId: "openai-compatible",
+			modelId: "local-model",
+			apiFormat: "openai-chat-completions",
+			showsBaseURL: true,
+		},
+		{
+			presetId: "llama-cpp",
+			providerId: "openai-compatible",
+			modelId: "local-model",
+			apiFormat: "openai-chat-completions",
+			showsBaseURL: true,
+		},
+		{
+			presetId: "vllm",
+			providerId: "openai-compatible",
+			modelId: "local-model",
+			apiFormat: "openai-chat-completions",
+			showsBaseURL: true,
 		},
 		{
 			presetId: "custom-openai-compatible",
@@ -1493,6 +1557,69 @@ describe("ai-settings-panel", () => {
 		expect(testSaveAction.disabled).toBe(true);
 		expect(disabledReason.textContent).toContain("需要选择或输入默认模型");
 		expect(root.querySelector('[data-ai-field-feedback="modelId"]')?.textContent).toContain("需要选择或输入默认模型");
+	});
+
+	it("allows testing and saving a local Ollama connection without an API key", async () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		const calls: unknown[] = [];
+		const aiSettingsStore = createMemoryAiSettingsStore();
+		const aiCredentialStore = createMemoryAiCredentialStore();
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+			aiSettingsStore,
+			aiCredentialStore,
+			aiConnectionTester(input) {
+				calls.push(input);
+				return Promise.resolve({
+					ok: true,
+					providerId: input.providerId,
+					modelId: input.modelId,
+					apiFormat: "openai-chat-completions",
+					endpointKind: "chat-completions",
+					credentialSource: "not-required",
+				});
+			},
+		});
+		openAiPanel(root);
+		openAiSettingsFormForPreset(root, "ollama");
+
+		const testSaveAction = root.querySelector<HTMLButtonElement>(
+			"[data-ai-configuration-test-save]",
+		);
+		if (!testSaveAction) {
+			throw new Error("Expected Ollama test-and-save control to mount");
+		}
+
+		expect(root.querySelector("[data-ai-credential-input]")).toBeNull();
+		expect(root.textContent).toContain("无需 API 密钥");
+		expect(testSaveAction.disabled).toBe(false);
+		testSaveAction.click();
+
+		await vi.waitFor(() => {
+			expect(root.querySelector("[data-ai-settings-dialog]")).toBeNull();
+		});
+
+		expect(withoutSnapshotModelMetadata(aiSettingsStore.getSnapshot())).toEqual({
+			providerId: "openai-compatible",
+			servicePresetId: "ollama",
+			modelId: "llama3.2",
+			apiFormat: "openai-chat-completions",
+			baseURL: "http://localhost:11434/v1",
+		});
+		expect(withoutCredentialRefs(calls)).toEqual([
+			expect.objectContaining({
+				providerId: "openai-compatible",
+				servicePresetId: "ollama",
+				modelId: "llama3.2",
+				apiFormat: "openai-chat-completions",
+				baseURL: "http://localhost:11434/v1",
+				credentialPolicy: "none",
+			}),
+		]);
+		expect(JSON.stringify(aiCredentialStore.getSnapshot())).toBe("{}");
 	});
 
 	it("tests and saves a connection, closing the form only after a successful diagnostic", async () => {

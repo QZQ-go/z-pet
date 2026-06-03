@@ -8,8 +8,8 @@ use super::routing::{
     resolve_native_ai_api_format, validate_ai_provider_id,
 };
 use super::types::{
-    AiDiscoveredModel, AiModelDiscoveryConfig, AiModelDiscoveryResult, AI_CONNECTION_TEST_TIMEOUT,
-    AI_HTTP_USER_AGENT,
+    is_ai_credential_required, AiDiscoveredModel, AiModelDiscoveryConfig, AiModelDiscoveryResult,
+    AI_CONNECTION_TEST_TIMEOUT, AI_HTTP_USER_AGENT,
 };
 
 pub(crate) async fn ai_discover_models(
@@ -17,6 +17,7 @@ pub(crate) async fn ai_discover_models(
     api_format: Option<String>,
     credential_ref: Option<String>,
     api_key: Option<String>,
+    credential_policy: Option<String>,
     base_url: Option<String>,
     model_discovery: Option<AiModelDiscoveryConfig>,
 ) -> Result<AiModelDiscoveryResult, String> {
@@ -24,6 +25,7 @@ pub(crate) async fn ai_discover_models(
         normalize_legacy_ai_provider_input(provider_id, api_format, base_url);
     let provider_id = validate_ai_provider_id(&provider_id)?.to_string();
     let api_format = resolve_native_ai_api_format(&provider_id, api_format);
+    let credential_required = is_ai_credential_required(credential_policy.as_deref());
     let redacted_base_url = redact_native_ai_base_url(&provider_id, base_url.clone());
 
     let model_discovery =
@@ -62,7 +64,10 @@ pub(crate) async fn ai_discover_models(
         });
     }
 
-    let credential = match api_key
+    let credential = if credential_policy.as_deref() == Some("none") {
+        None
+    } else {
+        match api_key
         .map(|value| value.trim().to_string())
         .filter(|value| !value.is_empty())
     {
@@ -74,9 +79,13 @@ pub(crate) async fn ai_discover_models(
         )?
         .map(|value| value.trim().to_string())
         .filter(|value| !value.is_empty()),
+        }
     };
 
-    let Some(api_key) = credential else {
+    let api_key = match credential {
+        Some(api_key) => api_key,
+        None if !credential_required && provider_id == "openai-compatible" => String::new(),
+        None => {
         return Ok(AiModelDiscoveryResult {
             ok: false,
             provider_id,
@@ -88,6 +97,7 @@ pub(crate) async fn ai_discover_models(
             status_code: None,
             error_kind: Some("missing-credential".to_string()),
         });
+        }
     };
 
     Ok(discover_openai_models(api_key, provider_id, api_format, base_url, discovery_path).await)
@@ -123,12 +133,11 @@ pub(crate) async fn discover_openai_models(
             };
         }
     };
-    let response = match client
-        .get(format!("{}{}", normalized_base_url, discovery_path))
-        .bearer_auth(api_key)
-        .send()
-        .await
-    {
+    let mut request = client.get(format!("{}{}", normalized_base_url, discovery_path));
+    if !api_key.trim().is_empty() {
+        request = request.bearer_auth(api_key);
+    }
+    let response = match request.send().await {
         Ok(response) => response,
         Err(error) => {
             return AiModelDiscoveryResult {

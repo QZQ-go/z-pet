@@ -12,7 +12,8 @@ use super::routing::{
     normalize_openai_compatible_base_url, resolve_native_ai_api_format, validate_ai_provider_id,
 };
 use super::types::{
-    AiChatCommandError, AiNativeChatError, AiTextOnlyChatMessage, OpenAiCompatibleChatResult,
+    is_ai_credential_required, AiChatCommandError, AiNativeChatError, AiTextOnlyChatMessage,
+    OpenAiCompatibleChatResult,
 };
 
 pub(crate) async fn ai_complete_text_chat(
@@ -20,6 +21,7 @@ pub(crate) async fn ai_complete_text_chat(
     model_id: String,
     api_format: Option<String>,
     credential_ref: Option<String>,
+    credential_policy: Option<String>,
     base_url: Option<String>,
     enable_pet_action_tools: Option<bool>,
     messages: Vec<AiTextOnlyChatMessage>,
@@ -38,6 +40,7 @@ pub(crate) async fn ai_complete_text_chat(
         })?
         .to_string();
     let resolved_api_format = resolve_native_ai_api_format(&provider_id, api_format);
+    let credential_required = is_ai_credential_required(credential_policy.as_deref());
 
     if model_id.trim().is_empty() || messages.is_empty() {
         return Err(create_ai_chat_command_error(
@@ -60,7 +63,9 @@ pub(crate) async fn ai_complete_text_chat(
 
     let enable_pet_action_tools = enable_pet_action_tools.unwrap_or(false);
 
-    let credentials =
+    let credentials = if credential_policy.as_deref() == Some("none") {
+        Vec::new()
+    } else {
         ai_get_local_credential_for_ref(credential_ref, provider_id.clone(), legacy_provider_id)
             .map_err(|error| {
                 create_ai_chat_command_error(
@@ -74,7 +79,17 @@ pub(crate) async fn ai_complete_text_chat(
             .map(|value| value.trim().to_string())
             .filter(|value| !value.is_empty())
             .into_iter()
-            .collect::<Vec<_>>();
+            .collect::<Vec<_>>()
+    };
+    let credentials = if credentials.is_empty()
+        && !credential_required
+        && provider_id == "openai-compatible"
+        && resolved_api_format == "openai-chat-completions"
+    {
+        vec![String::new()]
+    } else {
+        credentials
+    };
 
     if provider_id == "openai-compatible" && resolved_api_format == "openai-responses" {
         return complete_openai_compatible_text_chat_with_credentials(

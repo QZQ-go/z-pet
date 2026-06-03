@@ -56,6 +56,40 @@ describe("Tauri AI text chat runner", () => {
     expect(JSON.stringify(calls)).not.toContain("secret-wecode-key")
   })
 
+  test("passes optional credential policy to native local chat without leaking API keys", async () => {
+    const calls: unknown[] = []
+    const runner = createTauriAiTextStreamRunner({
+      async invoke(command, args) {
+        calls.push([command, args])
+        return "local"
+      },
+    })
+
+    await expect(collectText(runner({
+      providerId: "openai-compatible",
+      modelId: "llama3.2",
+      apiFormat: "openai-chat-completions",
+      credentialPolicy: "none",
+      baseURL: "http://localhost:11434/v1",
+      messages: [{ role: "user", content: "hello" }],
+    }))).resolves.toEqual(["local"])
+
+    expect(calls).toEqual([
+      [
+        AI_TAURI_TEXT_CHAT_COMMAND,
+        {
+          providerId: "openai-compatible",
+          modelId: "llama3.2",
+          apiFormat: "openai-chat-completions",
+          credentialPolicy: "none",
+          baseUrl: "http://localhost:11434/v1",
+          enablePetActionTools: false,
+          messages: [{ role: "user", content: "hello" }],
+        },
+      ],
+    ])
+  })
+
   test("yields sanitized pet action suggestions from structured native chat output", async () => {
     const calls: unknown[] = []
     const runner = createTauriAiTextStreamRunner({
