@@ -16,6 +16,10 @@ export const AI_SERVICE_PRESET_IDS = [
   "perplexity",
   "minimax",
   "xai",
+  "zhipu-glm",
+  "volcengine-doubao",
+  "baidu-qianfan",
+  "tencent-hunyuan",
   "ollama",
   "lm-studio",
   "llama-cpp",
@@ -53,6 +57,10 @@ export const MISTRAL_SERVICE_PRESET_BASE_URL = "https://api.mistral.ai/v1"
 export const PERPLEXITY_SERVICE_PRESET_BASE_URL = "https://api.perplexity.ai"
 export const MINIMAX_SERVICE_PRESET_BASE_URL = "https://api.minimax.io/v1"
 export const XAI_SERVICE_PRESET_BASE_URL = "https://api.x.ai/v1"
+export const ZHIPU_GLM_SERVICE_PRESET_BASE_URL = "https://open.bigmodel.cn/api/paas/v4"
+export const VOLCENGINE_DOUBAO_SERVICE_PRESET_BASE_URL = "https://ark.cn-beijing.volces.com/api/v3"
+export const BAIDU_QIANFAN_SERVICE_PRESET_BASE_URL = "https://qianfan.baidubce.com/v2"
+export const TENCENT_HUNYUAN_SERVICE_PRESET_BASE_URL = "https://api.hunyuan.cloud.tencent.com/v1"
 export const OLLAMA_SERVICE_PRESET_BASE_URL = "http://localhost:11434/v1"
 export const LM_STUDIO_SERVICE_PRESET_BASE_URL = "http://localhost:1234/v1"
 export const LLAMA_CPP_SERVICE_PRESET_BASE_URL = "http://localhost:8080/v1"
@@ -235,6 +243,76 @@ const AI_SERVICE_PRESETS: Record<AiServicePresetId, AiServicePresetDescriptor> =
     modelDiscovery: { type: "openai-models" },
     baseURLPlaceholder: XAI_SERVICE_PRESET_BASE_URL,
     helpURL: "https://docs.x.ai/overview",
+  },
+  "zhipu-glm": {
+    id: "zhipu-glm",
+    displayName: "智谱 GLM",
+    providerId: "openai-compatible",
+    credentialPolicy: "required",
+    defaultModelId: "glm-5.1",
+    recommendedModelIds: ["glm-5.1", "glm-5", "glm-4.7", "glm-5v-turbo"],
+    defaultApiFormat: "openai-chat-completions",
+    supportedApiFormats: ["openai-chat-completions"],
+    defaultBaseURL: ZHIPU_GLM_SERVICE_PRESET_BASE_URL,
+    modelDiscovery: { type: "none", reason: "智谱开放平台按模型概览和模型页维护模型 ID；使用内置推荐或手动添加模型。" },
+    baseURLPlaceholder: ZHIPU_GLM_SERVICE_PRESET_BASE_URL,
+    helpURL: "https://docs.bigmodel.cn/cn/guide/develop/openai/introduction",
+    note: "GLM Coding Plan 使用专属 API 地址；本预设只面向通用智谱开放平台 GLM API。",
+  },
+  "volcengine-doubao": {
+    id: "volcengine-doubao",
+    displayName: "火山方舟 / 豆包",
+    providerId: "openai-compatible",
+    credentialPolicy: "required",
+    defaultModelId: "doubao-seed-2-0-lite-260215",
+    recommendedModelIds: [
+      "doubao-seed-2-0-lite-260215",
+      "doubao-seed-2-0-mini-260215",
+      "doubao-seed-2-0-pro-260215",
+      "doubao-seed-2-0-code-preview-260215",
+    ],
+    defaultApiFormat: "openai-chat-completions",
+    supportedApiFormats: ["openai-chat-completions"],
+    defaultBaseURL: VOLCENGINE_DOUBAO_SERVICE_PRESET_BASE_URL,
+    modelDiscovery: { type: "none", reason: "火山方舟模型由官方模型列表和控制台 endpoint 管理；使用内置推荐或手动添加模型。" },
+    baseURLPlaceholder: VOLCENGINE_DOUBAO_SERVICE_PRESET_BASE_URL,
+    helpURL: "https://www.volcengine.com/docs/82379/1330626",
+    note: "默认使用北京地域火山方舟 OpenAI-compatible API；如使用自定义推理接入点，请确认模型 ID 与 endpoint 配置一致。",
+  },
+  "baidu-qianfan": {
+    id: "baidu-qianfan",
+    displayName: "百度文心 / 千帆",
+    providerId: "openai-compatible",
+    credentialPolicy: "required",
+    defaultModelId: "ernie-5.1",
+    recommendedModelIds: ["ernie-5.1", "ernie-5.0", "ernie-4.5-turbo-128k", "ernie-x1.1"],
+    defaultApiFormat: "openai-chat-completions",
+    supportedApiFormats: ["openai-chat-completions"],
+    defaultBaseURL: BAIDU_QIANFAN_SERVICE_PRESET_BASE_URL,
+    modelDiscovery: { type: "openai-models" },
+    baseURLPlaceholder: BAIDU_QIANFAN_SERVICE_PRESET_BASE_URL,
+    helpURL: "https://cloud.baidu.com/doc/qianfan-api/s/3m7of64lb",
+    note: "默认使用国内千帆 ModelBuilder v2 API；国际站 endpoint 可通过自定义 OpenAI 兼容服务配置。",
+  },
+  "tencent-hunyuan": {
+    id: "tencent-hunyuan",
+    displayName: "腾讯混元",
+    providerId: "openai-compatible",
+    credentialPolicy: "required",
+    defaultModelId: "hunyuan-turbos-latest",
+    recommendedModelIds: [
+      "hunyuan-turbos-latest",
+      "hunyuan-t1-latest",
+      "hunyuan-2.0-instruct-20251111",
+      "hunyuan-2.0-thinking-20251109",
+    ],
+    defaultApiFormat: "openai-chat-completions",
+    supportedApiFormats: ["openai-chat-completions"],
+    defaultBaseURL: TENCENT_HUNYUAN_SERVICE_PRESET_BASE_URL,
+    modelDiscovery: { type: "none", reason: "腾讯混元 OpenAI 兼容文档引用产品模型列表；使用内置推荐或手动添加模型。" },
+    baseURLPlaceholder: TENCENT_HUNYUAN_SERVICE_PRESET_BASE_URL,
+    helpURL: "https://cloud.tencent.com/document/product/1729/111007",
+    note: "腾讯云提示混元能力将逐步迁移至新平台；后续平台入口可作为独立预设评估。",
   },
   ollama: {
     id: "ollama",

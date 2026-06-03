@@ -95,6 +95,36 @@ describe("ai-settings-wiring", () => {
 			"openai-responses",
 			"xai",
 		)).toEqual(["grok-4.3", "grok-build-0.1", "grok-latest"]);
+		expect(getConsoleAiModelOptions(
+			"openai-compatible",
+			"openai-chat-completions",
+			"zhipu-glm",
+		)).toEqual(["glm-5.1", "glm-5", "glm-4.7", "glm-5v-turbo"]);
+		expect(getConsoleAiModelOptions(
+			"openai-compatible",
+			"openai-chat-completions",
+			"volcengine-doubao",
+		)).toEqual([
+			"doubao-seed-2-0-lite-260215",
+			"doubao-seed-2-0-mini-260215",
+			"doubao-seed-2-0-pro-260215",
+			"doubao-seed-2-0-code-preview-260215",
+		]);
+		expect(getConsoleAiModelOptions(
+			"openai-compatible",
+			"openai-chat-completions",
+			"baidu-qianfan",
+		)).toEqual(["ernie-5.1", "ernie-5.0", "ernie-4.5-turbo-128k", "ernie-x1.1"]);
+		expect(getConsoleAiModelOptions(
+			"openai-compatible",
+			"openai-chat-completions",
+			"tencent-hunyuan",
+		)).toEqual([
+			"hunyuan-turbos-latest",
+			"hunyuan-t1-latest",
+			"hunyuan-2.0-instruct-20251111",
+			"hunyuan-2.0-thinking-20251109",
+		]);
 	});
 
 	it("keeps injected AI settings store, connection tester, and model discoverer unchanged", () => {

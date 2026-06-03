@@ -115,6 +115,10 @@ describe("ai-settings-panel", () => {
 		expect(chooser?.textContent).toContain("Perplexity");
 		expect(chooser?.textContent).toContain("MiniMax");
 		expect(chooser?.textContent).toContain("xAI");
+		expect(chooser?.textContent).toContain("智谱 GLM");
+		expect(chooser?.textContent).toContain("火山方舟 / 豆包");
+		expect(chooser?.textContent).toContain("百度文心 / 千帆");
+		expect(chooser?.textContent).toContain("腾讯混元");
 		expect(chooser?.textContent).toContain("Ollama");
 		expect(chooser?.textContent).toContain("LM Studio");
 		expect(chooser?.textContent).toContain("llama.cpp");
@@ -214,6 +218,34 @@ describe("ai-settings-panel", () => {
 			providerId: "openai-compatible",
 			modelId: "grok-4.3",
 			apiFormat: "openai-responses",
+			showsBaseURL: false,
+		},
+		{
+			presetId: "zhipu-glm",
+			providerId: "openai-compatible",
+			modelId: "glm-5.1",
+			apiFormat: "openai-chat-completions",
+			showsBaseURL: false,
+		},
+		{
+			presetId: "volcengine-doubao",
+			providerId: "openai-compatible",
+			modelId: "doubao-seed-2-0-lite-260215",
+			apiFormat: "openai-chat-completions",
+			showsBaseURL: false,
+		},
+		{
+			presetId: "baidu-qianfan",
+			providerId: "openai-compatible",
+			modelId: "ernie-5.1",
+			apiFormat: "openai-chat-completions",
+			showsBaseURL: false,
+		},
+		{
+			presetId: "tencent-hunyuan",
+			providerId: "openai-compatible",
+			modelId: "hunyuan-turbos-latest",
+			apiFormat: "openai-chat-completions",
 			showsBaseURL: false,
 		},
 		{
