@@ -547,6 +547,9 @@ describe("suite-panel", () => {
 					activeSuiteId: "default-suite",
 				}),
 			}),
+			expect.objectContaining({
+				refreshPreferences: expect.any(Function),
+			}),
 		);
 		expect(persistedPreferences.suiteLibrary.activeSuiteId).toBe(
 			"default-suite",
@@ -623,6 +626,9 @@ describe("suite-panel", () => {
 					activeSuiteId: "default-suite",
 				}),
 			}),
+			expect.objectContaining({
+				refreshPreferences: expect.any(Function),
+			}),
 		);
 		expect(persistedPreferences.suiteLibrary.activeSuiteId).toBe(
 			"default-suite",
@@ -636,6 +642,65 @@ describe("suite-panel", () => {
 			message: "已安装：Hatch 小Z。含 17 个素材、18 个图库项；当前桌宠未切换。",
 			tone: "success",
 		});
+	});
+
+	it("imports hatch packages from refreshed preferences to preserve concurrent updates", async () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		const importSuitePackage = vi.fn(async (_preferences, context) => {
+			const latestPreferences = context?.refreshPreferences?.();
+
+			if (!latestPreferences) {
+				throw new Error("Expected import context to refresh preferences");
+			}
+
+			return {
+				status: "imported" as const,
+				preferences: {
+					...latestPreferences,
+					suiteLibrary: {
+						...latestPreferences.suiteLibrary,
+						suites: [
+							...latestPreferences.suiteLibrary.suites,
+							{
+								id: "suite-hatch",
+								name: "Hatch 小Z",
+								restConfig: DEFAULT_PET_REST_CONFIG,
+								appearanceSources: {},
+								appearanceRefs: {},
+								actionEditorActionGroupSettings: {},
+								createdActionGroups: [],
+								galleryItems: [],
+							},
+						],
+					},
+				},
+			};
+		});
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+			suitePackageImporter: { importSuitePackage },
+		});
+		openSuitePanel(root);
+
+		const concurrentPreferences = loadPetPreferences(storage);
+		savePetPreferences(storage, {
+			...concurrentPreferences,
+			petScale: 1.4,
+		});
+
+		root.querySelector<HTMLButtonElement>("[data-suite-hatch-import]")?.click();
+		await Promise.resolve();
+		await Promise.resolve();
+
+		const persistedPreferences = loadPetPreferences(storage);
+		expect(persistedPreferences.petScale).toBe(1.4);
+		expect(persistedPreferences.suiteLibrary.suites.map((suite) => suite.id)).toEqual([
+			"default-suite",
+			"suite-hatch",
+		]);
 	});
 
 	it("focuses the action editor navigation after switching to the imported hatch suite", async () => {

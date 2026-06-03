@@ -202,6 +202,10 @@ describe("suite-package-actions", () => {
 
 	it("passes through imported package summaries", async () => {
 		const preferences = createDefaultPetPreferences();
+		const latestPreferences = {
+			...preferences,
+			petScale: 1.4,
+		};
 		openPetSuitePackageArchiveMock.mockResolvedValue({
 			status: "opened",
 			path: "/Users/qzq/Desktop/secret.zpet",
@@ -220,8 +224,15 @@ describe("suite-package-actions", () => {
 
 		const result = await createDefaultSuitePackageImporter().importSuitePackage(
 			preferences,
+			{ refreshPreferences: () => latestPreferences },
 		);
 
+		expect(importPetSuitePackageArchiveWithResultMock).toHaveBeenCalledWith(
+			latestPreferences,
+			new Uint8Array([1]),
+			expect.anything(),
+			{ packageId: "imported-123-secret" },
+		);
 		expect(result).toEqual({
 			status: "imported",
 			preferences,

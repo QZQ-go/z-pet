@@ -364,6 +364,7 @@ export function mountActiveConsoleSectionInteractions({
 			setIsImportingSuitePackage,
 			getIsExportingSuitePackage,
 			setIsExportingSuitePackage,
+			refreshPreferences,
 		});
 	}
 

@@ -45,6 +45,7 @@ export interface MountSuitePanelInteractionsOptions {
 	setIsImportingSuitePackage: (isImporting: boolean) => void;
 	getIsExportingSuitePackage: () => boolean;
 	setIsExportingSuitePackage: (isExporting: boolean) => void;
+	refreshPreferences: () => PetPreferences;
 }
 
 export function mountSuitePanelInteractions({
@@ -80,6 +81,7 @@ export function mountSuitePanelInteractions({
 	setIsImportingSuitePackage,
 	getIsExportingSuitePackage,
 	setIsExportingSuitePackage,
+	refreshPreferences,
 }: MountSuitePanelInteractionsOptions): void {
 	const syncSuiteMenuState = (): void => {
 		suiteMenuTriggers.forEach((trigger) => {
@@ -196,6 +198,7 @@ export function mountSuitePanelInteractions({
 			const preferencesBeforeImport = getPreferences();
 			const importResult = await suitePackageImporter.importSuitePackage(
 				preferencesBeforeImport,
+				{ refreshPreferences },
 			);
 
 			if (importResult.status === "cancelled") {

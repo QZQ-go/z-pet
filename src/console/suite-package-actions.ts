@@ -40,9 +40,14 @@ export type PetSuitePackageImportResult =
 			reason?: PetSuitePackageImportFailureReason;
 	  };
 
+export interface PetSuitePackageImportContext {
+	refreshPreferences?: () => PetPreferences;
+}
+
 export interface PetSuitePackageImporter {
 	importSuitePackage(
 		preferences: PetPreferences,
+		context?: PetSuitePackageImportContext,
 	): Promise<PetSuitePackageImportResult>;
 }
 
@@ -97,7 +102,7 @@ export function createDefaultSuitePackageImporter(): PetSuitePackageImporter {
 	const driver = createTauriAppDataAssetStoreDriver();
 
 	return {
-		async importSuitePackage(preferences) {
+		async importSuitePackage(preferences, context) {
 			const openedPackage = await openPetSuitePackageArchiveWithResult();
 			if (openedPackage.status === "cancelled") {
 				recordRendererDiagnostic({
@@ -123,8 +128,9 @@ export function createDefaultSuitePackageImporter(): PetSuitePackageImporter {
 				return { status: "failed", reason: "open-failed" };
 			}
 
+			const latestPreferences = context?.refreshPreferences?.() ?? preferences;
 			const importResult = await importPetSuitePackageArchiveWithResult(
-				preferences,
+				latestPreferences,
 				openedPackage.bytes,
 				driver,
 				{ packageId: openedPackage.packageId },
