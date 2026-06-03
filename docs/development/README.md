@@ -24,7 +24,6 @@
 
 ## Active
 
-- [Local Diagnostics Foundation Roadmap](./local-diagnostics-foundation.md)
 - [Z-Pet Hatch Authoring Pipeline Roadmap](./2026-05-25-zpet-hatch-authoring-pipeline-roadmap.md)
 
 ## Deferred / Post-MVP
@@ -35,6 +34,7 @@
 
 ## Done
 
+- [Local Diagnostics Foundation Roadmap](./done/local-diagnostics-foundation.md)（当前范围已完成；renderer / native 本机诊断底座、高风险 producer、command 失败摘要、控制台复制 / 清除入口、AI chat trace 分组导出与长期架构文档回填已收口）
 - [AI 服务商预设补全路线](./done/ai-service-preset-expansion.md)（Wave 1a、Wave 1b、Wave 2、Wave 3 已完成；主流云厂商、国内常用厂商、本地模型入口、credential policy、模型发现策略、测试与长期架构文档回填已收口）
 - [AI Chat Observability and Diagnostics Roadmap](./done/ai-chat-observability-and-diagnostics.md)（Wave 1-6 已完成；AI chat action / presence flight recorder、transport ack/dedupe、runtime command result、render snapshot、诊断复制入口与 dev/prod 多窗口 smoke 已收口）
 - [AI Chat Attachments Roadmap](./done/ai-chat-attachments.md)（当前图片附件 scope 已完成；composer 图片选择、附件持久化、provider-neutral parts、native provider vision input、端到端 UX 与长期文档回填已收口；后续文档 / RAG 附件路线另开 development 文档）

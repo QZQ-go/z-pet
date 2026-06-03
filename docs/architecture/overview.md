@@ -107,7 +107,7 @@
 
 负责“开发者如何在不打开 DevTools 的情况下复制最近本机排障上下文”。
 
-详细边界见 `docs/architecture/local-diagnostics.done.md`。本机诊断只保存低敏摘要，覆盖 renderer 全局异常、renderer producer 与 native command 失败摘要；它不保存远程遥测、provider raw payload、用户完整聊天内容、API key、完整本机路径或 bytes。
+详细边界见 `docs/architecture/local-diagnostics.done.md`。本机诊断只保存低敏摘要，覆盖 renderer 全局异常、renderer producer、native command 失败摘要与 AI chat trace 独立导出分组；它不保存远程遥测、provider raw payload、用户完整聊天内容、API key、完整本机路径或 bytes。
 
 当前主要代码位置：
 
@@ -115,7 +115,7 @@
 - `src/diagnostics/local-diagnostic-producer.ts`
 - `src/diagnostics/local-diagnostics-copy.ts`
 - `src-tauri/src/commands/diagnostics.rs`
-- `src/console/app.ts` 的本机诊断复制入口
+- `src/console/app.ts` 的本机诊断复制与清除入口
 
 ### AI Gateway
 

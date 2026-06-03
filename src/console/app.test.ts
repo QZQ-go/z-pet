@@ -11,14 +11,25 @@ import {
 } from "./test-helpers";
 
 const {
+	clearConsoleLocalDiagnosticsMock,
+	createConsoleLocalDiagnosticCopyMock,
+	toastControllerShowMock,
 	createPetConsoleToastControllerMock,
 	toastControllerDestroyMock,
 } = vi.hoisted(() => {
+	const clearConsoleLocalDiagnosticsMock = vi.fn(() => Promise.resolve("ok"));
+	const createConsoleLocalDiagnosticCopyMock = vi.fn(() =>
+		Promise.resolve("{}"),
+	);
+	const toastControllerShowMock = vi.fn(() => "pet-console-toast-0");
 	const toastControllerDestroyMock = vi.fn();
 
 	return {
+		clearConsoleLocalDiagnosticsMock,
+		createConsoleLocalDiagnosticCopyMock,
+		toastControllerShowMock,
 		createPetConsoleToastControllerMock: vi.fn(() => ({
-			show: vi.fn(() => "pet-console-toast-0"),
+			show: toastControllerShowMock,
 			dismiss: vi.fn(),
 			clear: vi.fn(),
 			destroy: toastControllerDestroyMock,
@@ -31,10 +42,23 @@ vi.mock("./pet-console-toast", () => ({
 	createPetConsoleToastController: createPetConsoleToastControllerMock,
 }));
 
+vi.mock("../diagnostics/local-diagnostics-copy", () => ({
+	clearConsoleLocalDiagnostics: clearConsoleLocalDiagnosticsMock,
+	createConsoleLocalDiagnosticCopy: createConsoleLocalDiagnosticCopyMock,
+	createConsoleLocalDiagnosticSummary: () => ({
+		copyText: "",
+		eventCount: 0,
+		nativeStatus: "unknown",
+	}),
+}));
+
 describe("console app", () => {
 	afterEach(() => {
 		vi.restoreAllMocks();
 		vi.unstubAllGlobals();
+		clearConsoleLocalDiagnosticsMock.mockClear();
+		createConsoleLocalDiagnosticCopyMock.mockClear();
+		toastControllerShowMock.mockClear();
 		createPetConsoleToastControllerMock.mockClear();
 		toastControllerDestroyMock.mockClear();
 		window.history.replaceState({}, "", "http://localhost:3000/");
@@ -192,7 +216,34 @@ describe("console app", () => {
 		expect(root.querySelector('[data-console-panel="advanced"]')).not.toBeNull();
 		expect(root.querySelector("[data-local-diagnostic-summary]")).not.toBeNull();
 		expect(root.querySelector("[data-local-diagnostic-copy]")).not.toBeNull();
+		expect(root.querySelector("[data-local-diagnostic-clear]")).not.toBeNull();
 		expect(root.querySelector('[data-console-panel="overview"]')).toBeNull();
+	});
+
+	it("clears local diagnostics from the advanced section", async () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+
+		window.history.replaceState(
+			{},
+			"",
+			"http://localhost:3000/?view=console&section=advanced",
+		);
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+		});
+
+		root.querySelector<HTMLButtonElement>("[data-local-diagnostic-clear]")?.click();
+		await Promise.resolve();
+
+		expect(clearConsoleLocalDiagnosticsMock).toHaveBeenCalledTimes(1);
+		expect(toastControllerShowMock).toHaveBeenCalledWith({
+			title: "诊断已清除",
+			message: "已清除最近本机诊断。",
+			tone: "success",
+		});
 	});
 
 	it("opens the intended panel when clicking an overview summary row", () => {

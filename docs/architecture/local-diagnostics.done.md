@@ -3,7 +3,7 @@
 > 状态：done
 > 维护人：qzq
 > 最后更新：2026-06-03
-> 更新触发：Local Diagnostics Foundation Wave 1-3、window-listeners resize correction producer 与 native command 失败摘要收口
+> 更新触发：Local Diagnostics Foundation 当前范围收口，补充 producer、native command 失败摘要、导出治理、清除入口与 AI chat trace 分组
 
 ## 边界定义
 
@@ -63,8 +63,16 @@ native 侧使用 `src-tauri/src/commands/diagnostics.rs` 的进程内 ring buffe
 
 - `diagnostics_append_event`
 - `diagnostics_list_events`
+- `diagnostics_clear_events`
 
-控制台复制入口通过 `src/diagnostics/local-diagnostics-copy.ts` 和 `src/console/app.ts` 生成脱敏 JSON，合并 renderer recent buffer 与 native ring buffer。native 不可用时导出应标明 unavailable，而不是阻断复制。
+控制台复制入口通过 `src/diagnostics/local-diagnostics-copy.ts` 和 `src/console/app.ts` 生成脱敏 JSON，合并 renderer recent buffer、native ring buffer 与 AI chat trace 独立分组。native 不可用时导出应标明 unavailable，而不是阻断复制。
+
+当前导出治理边界：
+
+- renderer diagnostics 导出最近 100 条，存储边界是 in-memory + localStorage best-effort。
+- native diagnostics 导出最近 100 条，存储边界是进程内 ring buffer，不跨重启持久化。
+- AI chat trace 导出最近 50 条，存储边界沿用 `src/chat/pet-chat-observability.ts` 的 trace store。
+- 控制台“清除本机诊断”入口会清空 renderer diagnostics、AI chat trace，并 best-effort 调用 `diagnostics_clear_events` 清空 native ring buffer。
 
 ## Producer 边界
 
@@ -96,16 +104,16 @@ native producer 通过 `src-tauri/src/commands/diagnostics.rs` 写入。当前�
 
 AI chat observability 的 action / presence trace 仍是聊天动作链路的专用 trace store，落点在 `src/chat/pet-chat-observability.ts` 与控制台 AI 设置诊断入口。它记录 traceId、transport、adapter、runtime command result 与 render snapshot 等链路步骤。
 
-本机诊断是项目级 recent buffer。长期可把 AI chat trace 作为独立分组接入本机诊断导出，但不应把 chat trace 的 provider raw payload、聊天正文或更细粒度 stream 内容迁入本机诊断。当前两者的共同约束是：只导出低敏摘要，并通过 redaction contract 防止 secret 和本机路径泄露。
+本机诊断是项目级 recent buffer。控制台本机诊断复制 JSON 会把 AI chat trace 作为 `aiChatTrace` 独立分组并入导出，但不把 chat trace 的 provider raw payload、聊天正文或更细粒度 stream 内容迁入本机诊断事件。当前两者的共同约束是：只导出低敏摘要，并通过各自 redaction contract 防止 secret 和本机路径泄露。
 
 ## 代码位置
 
-- `src/diagnostics/local-diagnostics.ts`：renderer event store、redaction、global error capture、native append/list adapter、合并导出
+- `src/diagnostics/local-diagnostics.ts`：renderer event store、redaction、global error capture、native append/list/clear adapter、合并导出
 - `src/diagnostics/local-diagnostic-producer.ts`：renderer producer helper
 - `src/diagnostics/local-diagnostics-copy.ts`：控制台复制入口适配
 - `src/main.ts`：按 view 安装 renderer diagnostics
-- `src/console/app.ts`、`src/console/app-render-model.ts`、`src/console/app-rendering.ts`：控制台本机诊断摘要与复制按钮
 - `src/pet-app/window-listeners.ts`：resize 纠偏失败 producer
+- `src/console/app.ts`、`src/console/app-render-model.ts`、`src/console/app-rendering.ts`：控制台本机诊断摘要、复制按钮与清除按钮
 - `src/state/pet-preferences.ts`、`src/state/pet-preferences-storage.ts`、`src/state/pet-preferences-service.ts`：偏好 storage 失败 diagnostics hook
 - `src-tauri/src/commands/diagnostics.rs`：native ring buffer、redaction、append/list command
 - `src-tauri/src/lib.rs`：diagnostics command 注册与启动期 native producer

@@ -2,7 +2,7 @@
 
 > 类型：development task plan
 > 创建日期：2026-06-02
-> 状态：active
+> 状态：done for current scope
 > 关联背景：AI chat observability 已补上局部 flight recorder，但项目级开发 / 排障仍需要统一梳理 renderer 全局异常、native 侧本机事件和非 AI 模块诊断入口。
 
 ## 背景
@@ -175,7 +175,7 @@ npm run build
 
 ## Wave 4：持久化与导出治理
 
-状态：planned。
+状态：done for current scope（2026-06-03；本轮不新增跨重启 native 持久化，已明确 retention、导出字段、清除入口，并把 AI chat trace 作为独立低敏分组接入控制台本机诊断导出）。
 
 目标：
 
@@ -183,20 +183,28 @@ npm run build
 - 明确 retention、容量、导出字段和清除入口。
 - 把 AI chat observability 的 trace export 作为 producer 或分组接入统一本机诊断导出，而不是长期保持孤岛。
 
+已落地：
+
+- 保持当前持久化边界：renderer diagnostics 使用 in-memory + localStorage best-effort recent buffer；native diagnostics 继续使用进程内 ring buffer，不在本轮新增 app data JSON / SQLite 持久化。
+- 控制台本机诊断复制 JSON 新增 `retention` 分组，显式标注 renderer / native / AI chat trace 的导出 recent limit 与持久化边界。
+- 控制台本机诊断复制 JSON 新增 `aiChatTrace` 独立分组，导出最近 50 条 AI chat action / presence trace；trace store 仍走自身 redaction，不把 provider raw payload、聊天正文或 stream chunk 迁入本机诊断事件。
+- 新增 `diagnostics_clear_events` native command、`clearNativeLocalDiagnosticEvents()` adapter 和控制台“清除本机诊断”入口；清除动作会清空 renderer diagnostics、AI chat trace，并 best-effort 清空 native ring buffer。
+- 目标验证：`npx vitest run src/diagnostics/local-diagnostics.test.ts src/console/app.test.ts` 与 `cargo test diagnostics --manifest-path src-tauri/Cargo.toml`。
+
 ## 长期文档回填
 
 状态：done for current scope（2026-06-03；已新增并更新 `docs/architecture/local-diagnostics.done.md`，并同步 `docs/architecture/INDEX.md`、`docs/architecture/overview.md`、window-listeners producer 与 preference storage producer 边界）。
 
-本路线仍属于 `docs/development/` 的阶段性任务文档，不应长期作为架构事实来源。Wave 2 或 Wave 3 稳定后，需要把以下长期边界同步到 `docs/architecture/`：
+本路线仍属于 `docs/development/` 的阶段性任务文档，不应长期作为架构事实来源。当前范围稳定后，以下长期边界已同步到 `docs/architecture/`：
 
 - 本机诊断事件模型、redaction contract、renderer / native buffer 边界和 command 名称。
 - 哪些模块可以作为 diagnostic producer，以及 producer 只能写低敏摘要的约束。
-- AI chat observability 与本机诊断导出的关系：是 producer、分组导出，还是继续保留独立 trace store。
+- AI chat observability 与本机诊断导出的关系：AI chat trace 保持独立 trace store，并作为 `aiChatTrace` 分组并入控制台本机诊断复制 JSON。
 
 ## 风险与注意事项
 
 - **诊断递归失败。** 诊断写入必须 best-effort，不能导致应用启动失败或业务流程失败。
 - **敏感信息泄露。** 任何新 producer 都必须走统一 redaction；native command wrapper 尤其不能记录原始请求、secret 或完整路径。
 - **过度泛化。** 第一阶段只是本机诊断底座，不应变成全量日志平台或复杂查询 UI。
-- **ring buffer 不等于持久日志。** 当前 renderer localStorage 与 native 进程内 buffer 只能覆盖最近现场；跨重启排障需 Wave 4 再做。
+- **ring buffer 不等于持久日志。** 当前 renderer localStorage 与 native 进程内 buffer 只能覆盖最近现场；跨重启 native 排障持久化本轮明确暂不新增，后续只有在实机反馈证明需要时再单开任务。
 - **测试绿不等于实机完整。** 控制台复制 native diagnostics 仍需要后续在 Tauri dev / production app 中做人工 smoke。

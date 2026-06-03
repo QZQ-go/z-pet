@@ -259,6 +259,15 @@ pub(crate) fn diagnostics_list_events(limit: Option<usize>) -> Vec<LocalDiagnost
     events[start..].to_vec()
 }
 
+#[tauri::command]
+pub(crate) fn diagnostics_clear_events() {
+    let Ok(mut events) = diagnostic_events().lock() else {
+        return;
+    };
+
+    events.clear();
+}
+
 #[cfg(test)]
 pub(crate) fn lock_diagnostic_tests() -> std::sync::MutexGuard<'static, ()> {
     static TEST_LOCK: OnceLock<Mutex<()>> = OnceLock::new();
@@ -376,5 +385,19 @@ mod tests {
         assert!(!serialized.contains("C:\\\\Users"));
         assert!(!serialized.contains("sk-secretvalue"));
         assert!(!serialized.contains("nested-secret"));
+    }
+
+    #[test]
+    fn clears_native_diagnostic_events() {
+        let _guard = lock_diagnostic_tests();
+        clear_diagnostics();
+
+        append_native_diagnostic_event("test", "warn", "event");
+
+        assert_eq!(diagnostics_list_events(Some(10)).len(), 1);
+
+        diagnostics_clear_events();
+
+        assert!(diagnostics_list_events(Some(10)).is_empty());
     }
 }

@@ -55,7 +55,10 @@ import {
 	type PetSuitePackageExporter,
 	type PetSuitePackageImporter,
 } from "./suite-package-actions";
-import { createConsoleLocalDiagnosticCopy } from "../diagnostics/local-diagnostics-copy";
+import {
+	clearConsoleLocalDiagnostics,
+	createConsoleLocalDiagnosticCopy,
+} from "../diagnostics/local-diagnostics-copy";
 import { recordRendererDiagnostic } from "../diagnostics/local-diagnostic-producer";
 import type { PetPreferencesDiagnosticEvent } from "../state/pet-preferences";
 
@@ -213,6 +216,7 @@ export function mountPetConsoleApp(
 		);
 
 		mountLocalDiagnosticCopyAction();
+		mountLocalDiagnosticClearAction();
 		mountAiDiagnosticCopyActions();
 		refreshAiFailureDiagnosticsForAiPanel();
 	}
@@ -335,6 +339,34 @@ export function mountPetConsoleApp(
 					toastController.show({
 						title: "诊断复制失败",
 						message: "本机诊断生成或剪贴板写入失败。",
+						tone: "neutral",
+					});
+				});
+		});
+	}
+
+	function mountLocalDiagnosticClearAction(): void {
+		const clearAction = root.querySelector<HTMLButtonElement>(
+			"[data-local-diagnostic-clear]",
+		);
+
+		clearAction?.addEventListener("click", () => {
+			void clearConsoleLocalDiagnostics()
+				.then((status) => {
+					syncMarkup();
+					toastController.show({
+						title: "诊断已清除",
+						message:
+							status === "ok"
+								? "已清除最近本机诊断。"
+								: "已清除前端本机诊断；native 诊断当前不可用。",
+						tone: status === "ok" ? "success" : "neutral",
+					});
+				})
+				.catch(() => {
+					toastController.show({
+						title: "诊断清除失败",
+						message: "本机诊断清除时发生错误。",
 						tone: "neutral",
 					});
 				});

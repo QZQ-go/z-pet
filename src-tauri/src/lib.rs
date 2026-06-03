@@ -108,6 +108,7 @@ pub fn run() {
             chat_database::chat_mark_local_storage_v1_imported,
             diagnostics::diagnostics_append_event,
             diagnostics::diagnostics_list_events,
+            diagnostics::diagnostics_clear_events,
             chat_database::chat_write_image_attachment_file,
             chat_database::chat_resolve_attachment_file_path,
             chat_database::chat_delete_session_attachment_files,

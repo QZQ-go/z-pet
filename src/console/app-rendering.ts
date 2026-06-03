@@ -360,6 +360,7 @@ export function renderConsoleMarkup({
 							<p>${escapeHtml(localDiagnosticCopy)}</p>
 							<div class="pet-ai-diagnostic-copy">
 								<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-local-diagnostic-copy>复制本机诊断</button>
+								<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-local-diagnostic-clear>清除本机诊断</button>
 							</div>
 						</div>
 						<div class="pet-console-section__summary" data-ai-diagnostic-summary>

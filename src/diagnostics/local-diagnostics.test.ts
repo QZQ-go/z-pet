@@ -7,6 +7,11 @@ import {
 	resolveDiagnosticSurfaceFromView,
 	type LocalDiagnosticEvent,
 } from "./local-diagnostics";
+import {
+	clearConsoleLocalDiagnostics,
+	createConsoleLocalDiagnosticCopy,
+} from "./local-diagnostics-copy";
+import { createAiChatTraceStore } from "../chat/pet-chat-observability";
 
 class MemoryStorage implements Storage {
 	private values = new Map<string, string>();
@@ -196,6 +201,74 @@ describe("local diagnostics", () => {
 		expect(parsed.renderer.eventCount).toBe(1);
 		expect(parsed.native.status).toBe("ok");
 		expect(parsed.native.events[0].id).toBe("native-event-1");
+	});
+
+	it("adds AI chat trace and retention governance to the console diagnostic copy", async () => {
+		const chatTraceStore = createAiChatTraceStore({
+			createId: () => "trace-event-1",
+			now: () => new Date("2026-06-02T00:00:03.000Z"),
+		});
+		chatTraceStore.append({
+			traceId: "round-1",
+			step: "chat-lifecycle",
+			result: "failed",
+			reason: "failed with sk-secret123456",
+			payloadSummary: {
+				apiKey: "sk-secret123456",
+				actionToken: "feedback-thinking",
+			},
+		});
+
+		const copy = await createConsoleLocalDiagnosticCopy("console", {
+			chatTraceStore,
+		});
+		const parsed = JSON.parse(copy);
+
+		expect(parsed.kind).toBe("z-pet-local-diagnostic");
+		expect(parsed.aiChatTrace.eventCount).toBe(1);
+		expect(parsed.aiChatTrace.events[0].reason).toBe("redacted");
+		expect(parsed.aiChatTrace.events[0].payloadSummary.apiKey).toBe(
+			"[redacted]",
+		);
+		expect(parsed.aiChatTrace.events[0].payloadSummary.actionToken).toBe(
+			"feedback-thinking",
+		);
+		expect(parsed.retention).toMatchObject({
+			rendererRecentLimit: 100,
+			nativeRecentLimit: 100,
+			aiChatTraceRecentLimit: 50,
+			nativePersistence: "process-ring-buffer",
+			rendererPersistence: "localStorage-best-effort",
+		});
+	});
+
+	it("clears renderer diagnostics and AI chat trace even when native clear is unavailable", async () => {
+		const localDiagnosticStore = createLocalDiagnosticStore();
+		const chatTraceStore = createAiChatTraceStore();
+		localDiagnosticStore.append({
+			source: "renderer",
+			surface: "console",
+			category: "renderer-error",
+			severity: "error",
+			message: "boom",
+		});
+		chatTraceStore.append({
+			traceId: "round-1",
+			step: "chat-lifecycle",
+			result: "ok",
+		});
+
+		const status = await clearConsoleLocalDiagnostics({
+			localDiagnosticStore,
+			chatTraceStore,
+			clearNative: async () => {
+				throw new Error("native unavailable");
+			},
+		});
+
+		expect(status).toBe("native-unavailable");
+		expect(localDiagnosticStore.listRecent()).toEqual([]);
+		expect(chatTraceStore.listRecent()).toEqual([]);
 	});
 
 	it("maps view query values to diagnostic surfaces", () => {

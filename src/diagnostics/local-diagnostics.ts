@@ -341,6 +341,12 @@ export async function listNativeLocalDiagnosticEvents(
 	return events.filter(isLocalDiagnosticEvent).map(sanitizeEvent);
 }
 
+export async function clearNativeLocalDiagnosticEvents(
+	invoke: NativeDiagnosticInvoke = tauriInvoke,
+): Promise<void> {
+	await invoke("diagnostics_clear_events");
+}
+
 export function installRendererDiagnostics({
 	surface,
 	store = defaultLocalDiagnosticStore,
