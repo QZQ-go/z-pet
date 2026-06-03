@@ -176,6 +176,13 @@ run/
 - 不再只靠中文文件名或人工文件夹检查判断生成是否完成；
 - 历史角色特例脚本可以逐步迁移为 profile 或示例配置。
 
+2026-06-03 阶段进展：
+
+- 默认 `single-image-suite` profile 已在 `zpet-hatch prepare` 中落地为显式 slot manifest；
+- `jobs.json` 和 prompt 文件名均使用稳定 slot id，而不是中文 prompt 文件名；
+- active binding 与 optional `gallery-candidate` 已在 request / jobs / QA 报告中分离；
+- `zpet-hatch qa` 会生成 `slot-coverage.json`，按 required / optional 分别统计覆盖情况。
+
 ### Phase 3：透明导出、QA 与 Contact Sheet
 
 在现有 `bgremove` / `bgremove-pet-export` 能力之上，增加套组级 QA。
@@ -210,6 +217,13 @@ qa/run-summary.json
 - 人和 Agent 都可以通过 contact sheet 快速判断整套是否可用；
 - 硬性文件错误由脚本提前发现；
 - 视觉质量问题可以记录为 review 结果，并支持局部重试。
+
+2026-06-03 阶段进展：
+
+- `tools/z-pet-tool` 已新增 `zpet-hatch qa --run-dir /path/to/run`；
+- QA 会输出 `qa/contact-sheet.png`、`qa/asset-review.json`、`qa/slot-coverage.json` 和 `qa/run-summary.json`；
+- 当前检查覆盖 final 素材存在性、PNG/WebP 格式、尺寸上限、alpha、全透明 / 全不透明、透明边界贴边、raw / transparent / final 追溯状态；
+- optional gallery candidate 缺失会记录在报告中，但不会单独阻断 required suite 的 summary pass/fail。
 
 ### Phase 4：`.zpet` Package Builder
 
