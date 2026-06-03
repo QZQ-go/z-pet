@@ -8,6 +8,7 @@ import {
 	savePetPreferences,
 } from "../state/pet-preferences";
 import { mountPetConsoleApp } from "./app";
+import type { PetSuitePackageImporter } from "./suite-package-actions";
 import {
 	createStorageStub,
 	createTestAppearance,
@@ -549,6 +550,7 @@ describe("suite-panel", () => {
 			}),
 			expect.objectContaining({
 				refreshPreferences: expect.any(Function),
+				requiredAppearanceSlots: undefined,
 			}),
 		);
 		expect(persistedPreferences.suiteLibrary.activeSuiteId).toBe(
@@ -571,7 +573,8 @@ describe("suite-panel", () => {
 		const root = document.createElement("div");
 		document.body.append(root);
 		const storage = createStorageStub();
-		const importSuitePackage = vi.fn(async (preferences) => ({
+		const importSuitePackage: PetSuitePackageImporter["importSuitePackage"] =
+			vi.fn(async (preferences) => ({
 			status: "imported" as const,
 			summary: {
 				suiteName: "Hatch 小Z",
@@ -628,8 +631,17 @@ describe("suite-panel", () => {
 			}),
 			expect.objectContaining({
 				refreshPreferences: expect.any(Function),
+				requiredAppearanceSlots: expect.arrayContaining([
+					"idle",
+					"working",
+					"rest-looking",
+					"expression-confused",
+				]),
 			}),
 		);
+		expect(
+			vi.mocked(importSuitePackage).mock.calls[0]?.[1]?.requiredAppearanceSlots,
+		).toHaveLength(17);
 		expect(persistedPreferences.suiteLibrary.activeSuiteId).toBe(
 			"default-suite",
 		);

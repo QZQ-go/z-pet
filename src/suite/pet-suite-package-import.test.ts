@@ -302,6 +302,37 @@ describe("pet-suite-package-import", () => {
 		});
 	});
 
+	it("can require package-backed appearance slots before installing assets", async () => {
+		const preferences = sanitizePetPreferences({});
+		const driver = createDriver();
+		const archiveBytes = await serializePetSuitePackageArchive(createBundle());
+
+		await expect(
+			importPetSuitePackageArchiveWithResult(
+				preferences,
+				archiveBytes,
+				driver,
+				{
+					packageId: "pkg-1",
+					requiredAppearanceSlots: ["idle", "rest-phone"],
+				},
+			),
+		).resolves.toEqual({ status: "failed" });
+		expect(driver.assetWrites).toEqual([]);
+
+		await expect(
+			importPetSuitePackageArchiveWithResult(
+				preferences,
+				archiveBytes,
+				driver,
+				{
+					packageId: "pkg-1",
+					requiredAppearanceSlots: ["idle"],
+				},
+			),
+		).resolves.toMatchObject({ status: "imported" });
+	});
+
 	it("precomputes transparent bounds for installed package assets", async () => {
 		const preferences = sanitizePetPreferences({});
 		const driver = createDriver();

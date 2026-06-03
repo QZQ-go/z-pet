@@ -1,4 +1,5 @@
 import type { PetConsoleToastController } from "./pet-console-toast";
+import type { PetVisualSlot } from "../asset-store/pet-appearance";
 import type { PetPreferences } from "../state/pet-preferences";
 import type { PetPreferencesService } from "../state/pet-preferences-service";
 import type { ImportedPetSuitePackageSummary } from "../suite/pet-suite-package-import";
@@ -9,6 +10,26 @@ import type {
 	PetSuitePackageExporter,
 	PetSuitePackageImporter,
 } from "./suite-package-actions";
+
+const HATCH_SINGLE_IMAGE_REQUIRED_APPEARANCE_SLOTS = [
+	"idle",
+	"working",
+	"rest-phone",
+	"rest-tiptoe",
+	"rest-popsicle",
+	"rest-looking",
+	"feedback-head-pat",
+	"feedback-shy",
+	"feedback-phone-call",
+	"expression",
+	"expression-singing",
+	"expression-crying",
+	"expression-angry",
+	"expression-happy",
+	"expression-sleepy",
+	"expression-smug",
+	"expression-confused",
+] as const satisfies readonly PetVisualSlot[];
 
 export interface MountSuitePanelInteractionsOptions {
 	root: HTMLElement;
@@ -169,6 +190,7 @@ export function mountSuitePanelInteractions({
 			failedArchiveMessage: string;
 			pendingAction: "import" | "hatch";
 			pendingActionLabel: string;
+			requiredAppearanceSlots?: readonly PetVisualSlot[];
 			duplicateTitle: string;
 			duplicateMessage: string;
 			duplicateMessageWithSummary: (
@@ -198,7 +220,10 @@ export function mountSuitePanelInteractions({
 			const preferencesBeforeImport = getPreferences();
 			const importResult = await suitePackageImporter.importSuitePackage(
 				preferencesBeforeImport,
-				{ refreshPreferences },
+				{
+					refreshPreferences,
+					requiredAppearanceSlots: copy.requiredAppearanceSlots,
+				},
 			);
 
 			if (importResult.status === "cancelled") {
@@ -303,6 +328,7 @@ export function mountSuitePanelInteractions({
 			failedArchiveMessage: "Hatch .zpet 内容无效，请重新运行 QA 和 package 后重试。",
 			pendingAction: "hatch",
 			pendingActionLabel: "安装中…",
+			requiredAppearanceSlots: HATCH_SINGLE_IMAGE_REQUIRED_APPEARANCE_SLOTS,
 			duplicateTitle: "Hatch 桌宠已存在",
 			duplicateMessage: "没有重复安装，也没有修改当前桌宠。",
 			duplicateMessageWithSummary: (summary) =>

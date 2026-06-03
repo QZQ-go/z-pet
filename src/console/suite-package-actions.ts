@@ -1,4 +1,5 @@
 import type { PetPreferences } from "../state/pet-preferences";
+import type { PetVisualSlot } from "../asset-store/pet-appearance";
 import type { ImportedPetSuitePackageSummary } from "../suite/pet-suite-package-import";
 import type { LocalDiagnosticPayload } from "../diagnostics/local-diagnostics";
 import { exportActivePetSuitePackageArchive } from "../suite/pet-suite-package-export";
@@ -43,6 +44,7 @@ export type PetSuitePackageImportResult =
 
 export interface PetSuitePackageImportContext {
 	refreshPreferences?: () => PetPreferences;
+	requiredAppearanceSlots?: readonly PetVisualSlot[];
 }
 
 export interface PetSuitePackageImporter {
@@ -134,7 +136,10 @@ export function createDefaultSuitePackageImporter(): PetSuitePackageImporter {
 				latestPreferences,
 				openedPackage.bytes,
 				driver,
-				{ packageId: openedPackage.packageId },
+				{
+					packageId: openedPackage.packageId,
+					requiredAppearanceSlots: context?.requiredAppearanceSlots,
+				},
 			);
 
 			if (importResult.status === "failed") {

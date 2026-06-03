@@ -35,6 +35,7 @@ import type {
 export interface ImportPetSuitePackageArchiveOptions {
 	packageId: string;
 	precomputeTransparentBounds?: PrecomputeAppDataAssetTransparentBounds;
+	requiredAppearanceSlots?: readonly PetVisualSlot[];
 }
 
 export interface ImportedPetSuitePackageSummary {
@@ -80,6 +81,15 @@ export async function importPetSuitePackageArchiveWithResult(
 ): Promise<ImportPetSuitePackageArchiveResult> {
 	const bundle = await parsePetSuitePackageArchive(archiveBytes);
 	if (!bundle || !isSafePackageId(options.packageId)) {
+		return { status: "failed" };
+	}
+	if (
+		options.requiredAppearanceSlots &&
+		!hasRequiredPackageAppearanceSlots(
+			bundle.manifest.suite.appearanceRefs,
+			options.requiredAppearanceSlots,
+		)
+	) {
 		return { status: "failed" };
 	}
 	const precomputeTransparentBounds =
@@ -210,6 +220,13 @@ export async function importPetSuitePackageArchiveWithResult(
 			},
 		}),
 	};
+}
+
+function hasRequiredPackageAppearanceSlots(
+	appearanceRefs: PetSuitePackageAppearanceRefs,
+	requiredSlots: readonly PetVisualSlot[],
+): boolean {
+	return requiredSlots.every((slot) => appearanceRefs[slot]?.type === "package");
 }
 
 function createImportedPetSuitePackageSummary({

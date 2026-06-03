@@ -224,14 +224,20 @@ describe("suite-package-actions", () => {
 
 		const result = await createDefaultSuitePackageImporter().importSuitePackage(
 			preferences,
-			{ refreshPreferences: () => latestPreferences },
+			{
+				refreshPreferences: () => latestPreferences,
+				requiredAppearanceSlots: ["idle", "working"],
+			},
 		);
 
 		expect(importPetSuitePackageArchiveWithResultMock).toHaveBeenCalledWith(
 			latestPreferences,
 			new Uint8Array([1]),
 			expect.anything(),
-			{ packageId: "imported-123-secret" },
+			{
+				packageId: "imported-123-secret",
+				requiredAppearanceSlots: ["idle", "working"],
+			},
 		);
 		expect(result).toEqual({
 			status: "imported",
