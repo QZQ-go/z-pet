@@ -29,7 +29,11 @@ export type PetSuitePackageImportResult =
 			preferences: PetPreferences;
 			summary?: ImportedPetSuitePackageSummary;
 	  }
-	| { status: "duplicate"; preferences: PetPreferences }
+	| {
+			status: "duplicate";
+			preferences: PetPreferences;
+			summary?: ImportedPetSuitePackageSummary;
+	  }
 	| { status: "cancelled" }
 	| {
 			status: "failed";

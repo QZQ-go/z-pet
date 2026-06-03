@@ -866,6 +866,11 @@ describe("suite-panel", () => {
 		const preferencesBeforeImport = loadPetPreferences(storage);
 		const importSuitePackage = vi.fn(async () => ({
 			status: "duplicate" as const,
+			summary: {
+				suiteName: "Hatch 小Z",
+				assetCount: 17,
+				galleryItemCount: 18,
+			},
 			preferences: {
 				...preferencesBeforeImport,
 				suiteLibrary: {
@@ -891,7 +896,7 @@ describe("suite-panel", () => {
 		);
 		expect(toastControllerShowMock).toHaveBeenCalledWith({
 			title: "Hatch 桌宠已存在",
-			message: "没有重复安装，也没有修改当前桌宠。",
+			message: "Hatch 桌宠已存在：Hatch 小Z。含 17 个素材、18 个图库项；没有修改当前桌宠。",
 		});
 	});
 

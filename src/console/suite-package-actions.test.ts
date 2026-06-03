@@ -244,13 +244,26 @@ describe("suite-package-actions", () => {
 		importPetSuitePackageArchiveWithResultMock.mockResolvedValue({
 			status: "duplicate",
 			preferences,
+			summary: {
+				suiteName: "Hatch 小Z",
+				assetCount: 17,
+				galleryItemCount: 18,
+			},
 		});
 
 		const result = await createDefaultSuitePackageImporter().importSuitePackage(
 			preferences,
 		);
 
-		expect(result).toEqual({ status: "duplicate", preferences });
+		expect(result).toEqual({
+			status: "duplicate",
+			preferences,
+			summary: {
+				suiteName: "Hatch 小Z",
+				assetCount: 17,
+				galleryItemCount: 18,
+			},
+		});
 		expect(recordRendererDiagnosticMock).toHaveBeenCalledWith({
 			surface: "console",
 			category: "suite-package-import-duplicate",

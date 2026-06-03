@@ -49,7 +49,11 @@ export type ImportPetSuitePackageArchiveResult =
 			preferences: PetPreferences;
 			summary: ImportedPetSuitePackageSummary;
 	  }
-	| { status: "duplicate"; preferences: PetPreferences }
+	| {
+			status: "duplicate";
+			preferences: PetPreferences;
+			summary: ImportedPetSuitePackageSummary;
+	  }
 	| { status: "failed" };
 
 export async function importPetSuitePackageArchive(
@@ -94,7 +98,18 @@ export async function importPetSuitePackageArchiveWithResult(
 			existingInstalledAssets,
 		)
 	) {
-		return { status: "duplicate", preferences };
+		return {
+			status: "duplicate",
+			preferences,
+			summary: createImportedPetSuitePackageSummary({
+				suiteName: bundle.manifest.suite.name,
+				assetCount: Object.keys(bundle.manifest.assets).length,
+				galleryItemCount: resolveImportedPackageGalleryItemCount(
+					bundle.manifest.suite.galleryItems,
+					bundle.manifest.assets,
+				),
+			}),
+		};
 	}
 
 	const installedAssets: Record<string, { assetId: string; src: string }> = {};
@@ -178,11 +193,11 @@ export async function importPetSuitePackageArchiveWithResult(
 
 	return {
 		status: "imported",
-		summary: {
+		summary: createImportedPetSuitePackageSummary({
 			suiteName: importedSuite.name,
 			assetCount: Object.keys(bundle.manifest.assets).length,
 			galleryItemCount: importedGalleryItems.length,
-		},
+		}),
 		preferences: sanitizePetPreferences({
 			...importedPreferences,
 			suiteLibrary: {
@@ -195,6 +210,27 @@ export async function importPetSuitePackageArchiveWithResult(
 			},
 		}),
 	};
+}
+
+function createImportedPetSuitePackageSummary({
+	suiteName,
+	assetCount,
+	galleryItemCount,
+}: ImportedPetSuitePackageSummary): ImportedPetSuitePackageSummary {
+	return {
+		suiteName,
+		assetCount,
+		galleryItemCount,
+	};
+}
+
+function resolveImportedPackageGalleryItemCount(
+	manifestGalleryItems: PetSuitePackageManifestGalleryItem[],
+	packageAssets: PetSuitePackageManifestAssets,
+): number {
+	return manifestGalleryItems.length > 0
+		? manifestGalleryItems.length
+		: Object.keys(packageAssets).length;
 }
 
 async function findExistingImportedPackageAssets(

@@ -167,6 +167,9 @@ export function mountSuitePanelInteractions({
 			failedArchiveMessage: string;
 			duplicateTitle: string;
 			duplicateMessage: string;
+			duplicateMessageWithSummary: (
+				summary: ImportedPetSuitePackageSummary | undefined,
+			) => string;
 			successTitle: string;
 			successMessage: string;
 			successMessageWithSuiteName: (
@@ -209,7 +212,7 @@ export function mountSuitePanelInteractions({
 				syncMarkup();
 				toastController.show({
 					title: copy.duplicateTitle,
-					message: copy.duplicateMessage,
+					message: copy.duplicateMessageWithSummary(importResult.summary),
 				});
 				return;
 			}
@@ -262,6 +265,12 @@ export function mountSuitePanelInteractions({
 			failedArchiveMessage: "套组包内容无效，请确认文件完整后重试。",
 			duplicateTitle: "套组已存在",
 			duplicateMessage: "没有重复导入，也没有修改当前桌宠。",
+			duplicateMessageWithSummary: (summary) =>
+				formatDuplicateSuitePackageMessage({
+					actionLabel: "套组已存在",
+					fallbackMessage: "没有重复导入，也没有修改当前桌宠。",
+					summary,
+				}),
 			successTitle: "套组已导入",
 			successMessage: "已导入套组，当前桌宠未切换。",
 			successMessageWithSuiteName: (suiteName, summary) =>
@@ -281,6 +290,12 @@ export function mountSuitePanelInteractions({
 			failedArchiveMessage: "Hatch .zpet 内容无效，请重新运行 QA 和 package 后重试。",
 			duplicateTitle: "Hatch 桌宠已存在",
 			duplicateMessage: "没有重复安装，也没有修改当前桌宠。",
+			duplicateMessageWithSummary: (summary) =>
+				formatDuplicateSuitePackageMessage({
+					actionLabel: "Hatch 桌宠已存在",
+					fallbackMessage: "没有重复安装，也没有修改当前桌宠。",
+					summary,
+				}),
 			successTitle: "Hatch 桌宠已安装",
 			successMessage: "已安装生成结果，当前桌宠未切换。",
 			successMessageWithSuiteName: (suiteName, summary) =>
@@ -530,6 +545,32 @@ function formatImportedSuiteSuccessMessage({
 	}
 
 	return `${actionLabel}：${suiteName}。含 ${assetCount} 个素材、${galleryItemCount} 个图库项；当前桌宠未切换。`;
+}
+
+function formatDuplicateSuitePackageMessage({
+	actionLabel,
+	fallbackMessage,
+	summary,
+}: {
+	actionLabel: string;
+	fallbackMessage: string;
+	summary: ImportedPetSuitePackageSummary | undefined;
+}): string {
+	const assetCount = summary?.assetCount;
+	const galleryItemCount = summary?.galleryItemCount;
+	const suiteName = summary?.suiteName.trim();
+
+	if (
+		!suiteName ||
+		assetCount === undefined ||
+		galleryItemCount === undefined ||
+		assetCount < 0 ||
+		galleryItemCount < 0
+	) {
+		return fallbackMessage;
+	}
+
+	return `${actionLabel}：${suiteName}。含 ${assetCount} 个素材、${galleryItemCount} 个图库项；没有修改当前桌宠。`;
 }
 
 function resolveSuitePackageImportFailureMessage(

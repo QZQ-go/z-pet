@@ -391,6 +391,47 @@ describe("pet-suite-package-import", () => {
 		expect(secondImportPreferences?.localAppState.galleryItems).toEqual([]);
 	});
 
+	it("returns a low-sensitivity summary for duplicate packages", async () => {
+		const preferences = sanitizePetPreferences({});
+		const driver = createDriver();
+		const archiveBytes = await serializePetSuitePackageArchive(createBundle());
+
+		const firstImportResult = await importPetSuitePackageArchiveWithResult(
+			preferences,
+			archiveBytes,
+			driver,
+			{
+				packageId: "pkg-1",
+			},
+		);
+
+		if (firstImportResult.status !== "imported") {
+			throw new Error("Expected first suite package import to succeed");
+		}
+
+		const secondImportResult = await importPetSuitePackageArchiveWithResult(
+			firstImportResult.preferences,
+			archiveBytes,
+			driver,
+			{
+				packageId: "pkg-2",
+			},
+		);
+
+		expect(secondImportResult).toMatchObject({
+			status: "duplicate",
+			preferences: firstImportResult.preferences,
+			summary: {
+				suiteName: "Imported Archive Pet",
+				assetCount: 1,
+				galleryItemCount: 1,
+			},
+		});
+		expect(driver.assetWrites).toEqual([
+			{ path: "imported/pkg-1/idle.webp", bytes: createWebpBytes() },
+		]);
+	});
+
 	it("keeps imported package assets resolvable after saving and switching to the imported suite", async () => {
 		const preferences = sanitizePetPreferences({});
 		const driver = createTauriLikeDriver();
