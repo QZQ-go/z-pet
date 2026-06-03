@@ -633,6 +633,66 @@ describe("suite-panel", () => {
 		});
 	});
 
+	it("focuses the action editor navigation after switching to the imported hatch suite", async () => {
+		const root = document.createElement("div");
+		document.body.append(root);
+		const storage = createStorageStub();
+		const importSuitePackage = vi.fn(async (preferences) => ({
+			status: "imported" as const,
+			preferences: {
+				...preferences,
+				suiteLibrary: {
+					...preferences.suiteLibrary,
+					suites: [
+						...preferences.suiteLibrary.suites,
+						{
+							id: "suite-hatch",
+							name: "Hatch 小Z",
+							restConfig: DEFAULT_PET_REST_CONFIG,
+							appearanceSources: {},
+							appearanceRefs: {},
+							actionEditorActionGroupSettings: {},
+							createdActionGroups: [],
+							galleryItems: [],
+						},
+					],
+				},
+			},
+		}));
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+			suitePackageImporter: { importSuitePackage },
+		});
+		openSuitePanel(root);
+
+		root.querySelector<HTMLButtonElement>("[data-suite-hatch-import]")?.click();
+		await Promise.resolve();
+		await Promise.resolve();
+
+		const switchAction = root.querySelector<HTMLButtonElement>(
+			'[data-suite-switch="suite-hatch"]',
+		);
+		if (!switchAction) {
+			throw new Error("Expected imported suite switch button to mount");
+		}
+
+		switchAction.click();
+
+		expect(loadPetPreferences(storage).suiteLibrary.activeSuiteId).toBe(
+			"suite-hatch",
+		);
+		expect(document.activeElement).toBe(
+			root.querySelector('[data-console-nav="assets"]'),
+		);
+		expect(toastControllerShowMock).toHaveBeenCalledWith({
+			title: "桌宠套组已切换",
+			message: "Hatch 小Z",
+			tone: "success",
+		});
+	});
+
 	it("falls back to generic import success copy when no new suite can be identified", async () => {
 		const root = document.createElement("div");
 		document.body.append(root);

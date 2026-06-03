@@ -32,6 +32,8 @@ export interface MountSuitePanelInteractionsOptions {
 	setOpenSuiteMenuId: (menuId: string | null) => void;
 	getPendingDeleteSuiteId: () => string | null;
 	setPendingDeleteSuiteId: (suiteId: string | null) => void;
+	getRecentlyImportedSuiteId: () => string | null;
+	setRecentlyImportedSuiteId: (suiteId: string | null) => void;
 	clearGalleryMenu: () => void;
 	resetActionEditorPickerState: () => void;
 	syncMarkup: () => void;
@@ -65,6 +67,8 @@ export function mountSuitePanelInteractions({
 	setOpenSuiteMenuId,
 	getPendingDeleteSuiteId,
 	setPendingDeleteSuiteId,
+	getRecentlyImportedSuiteId,
+	setRecentlyImportedSuiteId,
 	clearGalleryMenu,
 	resetActionEditorPickerState,
 	syncMarkup,
@@ -217,6 +221,7 @@ export function mountSuitePanelInteractions({
 			clearGalleryMenu();
 			setOpenSuiteMenuId(null);
 			setPendingDeleteSuiteId(null);
+			setRecentlyImportedSuiteId(importedSuite?.id ?? null);
 			syncMarkup();
 			focusImportedSuiteSwitchAction(root, importedSuite?.id ?? null);
 			toastController.show({
@@ -337,6 +342,10 @@ export function mountSuitePanelInteractions({
 			setOpenSuiteMenuId(null);
 			setPendingDeleteSuiteId(null);
 			syncMarkup();
+			if (suiteId === getRecentlyImportedSuiteId()) {
+				setRecentlyImportedSuiteId(null);
+				focusActionEditorNavigation(root);
+			}
 			toastController.show({
 				title: "桌宠套组已切换",
 				message: nextSuite.name,
@@ -478,6 +487,10 @@ function focusImportedSuiteSwitchAction(
 	).find((action) => action.dataset.suiteSwitch === importedSuiteId);
 
 	switchAction?.focus();
+}
+
+function focusActionEditorNavigation(root: HTMLElement): void {
+	root.querySelector<HTMLButtonElement>('[data-console-nav="assets"]')?.focus();
 }
 
 function resolveSuitePackageImportFailureMessage(

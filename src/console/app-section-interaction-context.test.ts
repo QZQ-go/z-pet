@@ -32,6 +32,7 @@ describe("console app section interaction context", () => {
 			initialSection: "suite",
 		});
 		surfaceState.setOpenSuiteMenuId("suite-1");
+		surfaceState.setRecentlyImportedSuiteId("suite-imported");
 		surfaceState.setIsImportingSuitePackage(true);
 		const actionEditorPanelState = createDefaultActionEditorPanelState();
 		actionEditorPanelState.openActionGroupMenuId = "rest-phone";
@@ -92,12 +93,14 @@ describe("console app section interaction context", () => {
 		expect(options.isDiscoveringAiModels).toBe(false);
 		expect(options.isTestingAiConnection).toBe(true);
 		expect(options.getOpenSuiteMenuId()).toBe("suite-1");
+		expect(options.getRecentlyImportedSuiteId()).toBe("suite-imported");
 		expect(options.getIsImportingSuitePackage()).toBe(true);
 		expect(options.actionEditorPanelState.openActionGroupMenuId).toBe(
 			"rest-phone",
 		);
 
 		options.setOpenGalleryMenuId("gallery-1");
+		options.setRecentlyImportedSuiteId(null);
 		options.setTraitsDraft({
 			...options.traitsDraft,
 			name: "Draft name",
@@ -106,6 +109,7 @@ describe("console app section interaction context", () => {
 		options.syncMarkup();
 
 		expect(surfaceState.getSnapshot().openGalleryMenuId).toBe("gallery-1");
+		expect(surfaceState.getSnapshot().recentlyImportedSuiteId).toBeNull();
 		expect(preferencesState.getTraitsDraft().name).toBe("Draft name");
 		expect(surfaceState.getSnapshot().isExportingSuitePackage).toBe(true);
 		expect(syncMarkup).toHaveBeenCalledTimes(1);

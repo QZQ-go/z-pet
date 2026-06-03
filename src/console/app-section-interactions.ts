@@ -122,6 +122,8 @@ export interface MountActiveConsoleSectionInteractionsOptions {
 	setOpenSuiteMenuId: (menuId: string | null) => void;
 	getPendingDeleteSuiteId: () => string | null;
 	setPendingDeleteSuiteId: (suiteId: string | null) => void;
+	getRecentlyImportedSuiteId: () => string | null;
+	setRecentlyImportedSuiteId: (suiteId: string | null) => void;
 	actionEditorPanelState: ActionEditorPanelState;
 	suitePackageExporter: PetSuitePackageExporter;
 	suitePackageImporter: PetSuitePackageImporter;
@@ -172,6 +174,8 @@ export function mountActiveConsoleSectionInteractions({
 	setOpenSuiteMenuId,
 	getPendingDeleteSuiteId,
 	setPendingDeleteSuiteId,
+	getRecentlyImportedSuiteId,
+	setRecentlyImportedSuiteId,
 	actionEditorPanelState,
 	suitePackageExporter,
 	suitePackageImporter,
@@ -344,6 +348,8 @@ export function mountActiveConsoleSectionInteractions({
 			setOpenSuiteMenuId,
 			getPendingDeleteSuiteId,
 			setPendingDeleteSuiteId,
+			getRecentlyImportedSuiteId,
+			setRecentlyImportedSuiteId,
 			clearGalleryMenu: () => {
 				setOpenGalleryMenuId(null);
 			},
