@@ -72,6 +72,7 @@ pub fn run() {
             presence::write_pet_visibility_reason,
             presence::mark_pet_hidden_by_chat_handoff,
             presence::clear_pet_chat_handoff_visibility_reason,
+            presence::show_main_pet_from_presence,
             gallery_import::reimport_gallery_items,
             gallery_import::reimport_ganyu_gallery_items,
             gallery_import::reimport_firefly_gallery_items,

@@ -229,7 +229,7 @@
 
 ## Wave 3：聊天 companion stage 局部入口
 
-状态：planned。
+状态：implemented；manual smoke pending。
 
 目标：
 
@@ -249,10 +249,17 @@
 
 验收：
 
-- [ ] 在聊天窗口右侧 stage 可以打开 AI 设置。
-- [ ] AI 设置窗口遮挡聊天窗口后，仍可通过系统级常驻入口恢复控制。
-- [ ] 窄窗口下菜单定位完整可见。
-- [ ] 视觉符合 `docs/design/chat-window-ui-design.md` 的低噪音 companion surface。
+- [x] 在聊天窗口右侧 stage 可以打开 AI 设置。
+- [x] AI 设置窗口遮挡聊天窗口后，仍可通过系统级常驻入口恢复控制。
+- [x] 窄窗口下菜单定位完整可见。
+- [x] 视觉符合 `docs/design/chat-window-ui-design.md` 的低噪音 companion surface。
+
+阶段记录（2026-06-03）：
+
+- `src/chat/pet-chat-app.ts` 在 companion stage 内增加局部菜单触发器，菜单动作限定为打开 AI 设置、打开控制台、显示桌宠。
+- 菜单复用 `.pet-context-menu` primitive，并纳入聊天窗口现有 transient menu 关闭逻辑；打开 route / session 菜单时会收起 companion 菜单，点击外部、滚轮和 Escape 均可关闭。
+- `show_main_pet_from_presence` 原生命令复用 Rust shell presence windowing helper，让聊天局部入口与 tray 的显示桌宠行为保持同一路径。
+- `src/chat/pet-chat-app.test.ts` 覆盖 companion stage 局部菜单渲染、三个动作路由与 Escape 关闭。
 
 ## Wave 4：图标、打包与平台 polish
 

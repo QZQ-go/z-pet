@@ -233,7 +233,66 @@ describe("pet-chat-app", () => {
 		expect(root.querySelector(".pet-ui-icon-button.pet-chat-send")).not.toBeNull();
 		expect(root.querySelector("[data-chat-companion-stage]")).not.toBeNull();
 		expect(root.querySelector("[data-chat-companion-stage]")?.getAttribute("data-chat-companion-stage-enabled")).toBe("false");
+		expect(root.querySelector("[data-chat-companion-menu-trigger]")).not.toBeNull();
+		expect(root.querySelector("[data-chat-companion-action=\"open-ai-settings\"]")).not.toBeNull();
+		expect(root.querySelector("[data-chat-companion-action=\"open-console\"]")).not.toBeNull();
+		expect(root.querySelector("[data-chat-companion-action=\"show-pet\"]")).not.toBeNull();
 		expect(root.textContent).not.toContain("你好呀，我在这里。");
+	});
+
+	it("routes companion stage local menu actions to the focused shell entrypoints", async () => {
+		const root = document.createElement("div");
+		const openAiSettings = vi.fn(async () => undefined);
+		const openConsole = vi.fn(async () => undefined);
+		const showPet = vi.fn(async () => undefined);
+
+		mountPetChatApp(root, {
+			companionMenuActions: {
+				"open-ai-settings": openAiSettings,
+				"open-console": openConsole,
+				"show-pet": showPet,
+			},
+		});
+
+		const trigger = root.querySelector<HTMLButtonElement>("[data-chat-companion-menu-trigger]");
+		if (!trigger) {
+			throw new Error("Expected companion stage menu trigger to mount");
+		}
+
+		trigger.click();
+		expect(root.querySelector("[data-chat-companion-menu-trigger]")?.getAttribute("aria-expanded")).toBe("true");
+		expect(root.querySelector("[data-chat-companion-menu-open]")?.getAttribute("data-chat-companion-menu-open")).toBe("true");
+		root.querySelector<HTMLButtonElement>("[data-chat-companion-action=\"open-ai-settings\"]")?.click();
+		await vi.waitFor(() => {
+			expect(openAiSettings).toHaveBeenCalledOnce();
+		});
+		expect(root.querySelector("[data-chat-companion-menu-open]")?.getAttribute("data-chat-companion-menu-open")).toBe("false");
+
+		root.querySelector<HTMLButtonElement>("[data-chat-companion-menu-trigger]")?.click();
+		root.querySelector<HTMLButtonElement>("[data-chat-companion-action=\"open-console\"]")?.click();
+		await vi.waitFor(() => {
+			expect(openConsole).toHaveBeenCalledOnce();
+		});
+
+		root.querySelector<HTMLButtonElement>("[data-chat-companion-menu-trigger]")?.click();
+		root.querySelector<HTMLButtonElement>("[data-chat-companion-action=\"show-pet\"]")?.click();
+		await vi.waitFor(() => {
+			expect(showPet).toHaveBeenCalledOnce();
+		});
+	});
+
+	it("dismisses the companion stage local menu with Escape", () => {
+		const root = document.createElement("div");
+
+		mountPetChatApp(root);
+		root.querySelector<HTMLButtonElement>("[data-chat-companion-menu-trigger]")?.click();
+		expect(root.querySelector("[data-chat-companion-menu-open]")?.getAttribute("data-chat-companion-menu-open")).toBe("true");
+
+		root.querySelector<HTMLElement>(".pet-chat-shell")?.dispatchEvent(
+			new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+		);
+
+		expect(root.querySelector("[data-chat-companion-menu-open]")?.getAttribute("data-chat-companion-menu-open")).toBe("false");
 	});
 
 	it("switches provider through the AI settings store before creating the next responder", async () => {

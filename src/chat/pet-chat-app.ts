@@ -15,6 +15,7 @@ import {
   type ChatImageAttachmentDraft,
 } from './chat-attachment-draft';
 import type { ChatAttachmentStorageDriver } from './chat-attachment-storage';
+import { recordRendererDiagnostic } from '../diagnostics/local-diagnostic-producer';
 import type { AppendActionEventInput, AppendMessageAttachmentInput, ConversationMessage, ConversationMessageAttachment, ConversationMessageMetadata, ConversationSession, ConversationSessionTitleSource, ConversationStore, MessageSearchResult, SessionSummary } from './conversation-store';
 import {
   createAiChatPresenceFeedbackRouterState,
@@ -43,6 +44,7 @@ import {
 	type PetChatHandoffEmit,
 	type PetChatHandoffListen,
 } from '../shell/pet-chat-handoff';
+import { tauriPetVisibilityReasonController } from '../shell/pet-visibility-reason';
 import type { ConversationTitleGenerator } from './conversation-title-generator';
 import { listen as tauriListen, type UnlistenFn } from '@tauri-apps/api/event';
 
@@ -80,6 +82,7 @@ export type PetChatRouteCapability = 'pet-actions' | 'text-only';
 type PetChatRoutingMenuKind = 'provider' | 'model';
 type PetChatHistoryLoadStatus = 'idle' | 'loading' | 'ready' | 'failed';
 type PetChatSessionSearchStatus = 'idle' | 'loading' | 'ready' | 'failed';
+type PetChatCompanionMenuAction = 'open-ai-settings' | 'open-console' | 'show-pet';
 
 type PetChatRuntimeStatusKind =
   | 'connected'
@@ -130,6 +133,7 @@ export interface MountPetChatAppOptions {
 	companionStageSnapshot?: PetChatCompanionStageSnapshot;
 	companionStageEmit?: PetChatHandoffEmit;
 	companionStageRequestListen?: PetChatHandoffListen;
+	companionMenuActions?: Partial<Record<PetChatCompanionMenuAction, () => Promise<void> | void>>;
 }
 
 const SIMULATED_REPLY_DELAY_MS = 650;
@@ -383,6 +387,28 @@ function renderRoutingMenu({
             </button>
           `.trim();
         }).join('')}
+      </div>
+    </div>
+  `.trim();
+}
+
+function renderCompanionStageMenu(isOpen: boolean): string {
+  return `
+    <div class="pet-chat-companion-stage__menu-wrap">
+      <button class="pet-ui-icon-button pet-chat-companion-stage__menu-trigger" data-chat-companion-menu-trigger type="button" aria-label="打开桌宠舞台菜单" aria-haspopup="menu" aria-expanded="${isOpen ? 'true' : 'false'}" aria-controls="pet-chat-companion-menu">
+        <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true" focusable="false">
+          <circle cx="10" cy="4.8" r="1.45" fill="currentColor"/>
+          <circle cx="10" cy="10" r="1.45" fill="currentColor"/>
+          <circle cx="10" cy="15.2" r="1.45" fill="currentColor"/>
+        </svg>
+      </button>
+      <div id="pet-chat-companion-menu" class="pet-chat-companion-stage__menu pet-context-menu" role="menu"${isOpen ? '' : ' hidden'}>
+        <div class="pet-context-menu__group">
+          <button class="pet-context-menu__action" data-chat-companion-action="open-ai-settings" type="button" role="menuitem">打开 AI 设置</button>
+          <button class="pet-context-menu__action" data-chat-companion-action="open-console" type="button" role="menuitem">打开控制台</button>
+          <div class="pet-context-menu__separator" role="separator"></div>
+          <button class="pet-context-menu__action" data-chat-companion-action="show-pet" type="button" role="menuitem">显示桌宠</button>
+        </div>
       </div>
     </div>
   `.trim();
@@ -842,6 +868,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 	let companionStageMountInFlightHost: HTMLElement | null = null;
 	let companionStageRequestUnlisten: UnlistenFn | null = null;
 	let companionStageRequestListenPromise: Promise<void> | null = null;
+	let isCompanionMenuOpen = false;
   let openRoutingMenu: PetChatRoutingMenuKind | undefined;
   const respond = options.respond;
   const createResponder = options.createResponder;
@@ -852,6 +879,18 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
   const attachmentStorage = options.attachmentStorage;
   const traceStore = options.traceStore ?? defaultAiChatTraceStore;
   const companionIdentity = resolveCompanionIdentity(options.companionIdentity);
+  const companionMenuActions: Record<PetChatCompanionMenuAction, () => Promise<void> | void> = {
+    'open-ai-settings': async () => {
+      const { openPetConsoleWindow } = await import('../shell/pet-console-window');
+      await openPetConsoleWindow({ section: 'ai' });
+    },
+    'open-console': async () => {
+      const { openPetConsoleWindow } = await import('../shell/pet-console-window');
+      await openPetConsoleWindow();
+    },
+    'show-pet': () => tauriPetVisibilityReasonController.showMainPet(),
+    ...options.companionMenuActions,
+  };
   let runtimeStatus: PetChatRuntimeStatus = getIdleRuntimeStatus({
     respond,
     createResponder,
@@ -1975,7 +2014,9 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
             </div>
           </form>
         </section>
-				<aside class="pet-chat-companion-stage" data-chat-companion-stage data-chat-companion-stage-enabled="${companionStageSnapshot ? 'true' : 'false'}" aria-label="聊天桌宠舞台"></aside>
+				<aside class="pet-chat-companion-stage" data-chat-companion-stage data-chat-companion-stage-enabled="${companionStageSnapshot ? 'true' : 'false'}" data-chat-companion-menu-open="${isCompanionMenuOpen ? 'true' : 'false'}" aria-label="聊天桌宠舞台">
+          ${renderCompanionStageMenu(isCompanionMenuOpen)}
+        </aside>
 				${renderSessionContextMenu(openMenuSession, openMenuPosition)}
 		</main>
 		${renderRenameDialog(renameSession, activeSessionId, renameDraft)}
@@ -1987,7 +2028,14 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 			preservedCompanionStageHost.className = 'pet-chat-companion-stage';
 			preservedCompanionStageHost.dataset.chatCompanionStage = '';
 			preservedCompanionStageHost.dataset.chatCompanionStageEnabled = 'true';
+			preservedCompanionStageHost.dataset.chatCompanionMenuOpen = isCompanionMenuOpen ? 'true' : 'false';
 			preservedCompanionStageHost.setAttribute('aria-label', '聊天桌宠舞台');
+      let menuWrap = preservedCompanionStageHost.querySelector<HTMLElement>('.pet-chat-companion-stage__menu-wrap');
+      if (!menuWrap) {
+        menuWrap = document.createElement('div');
+        preservedCompanionStageHost.prepend(menuWrap);
+      }
+      menuWrap.outerHTML = renderCompanionStageMenu(isCompanionMenuOpen);
 			nextCompanionStageHost?.replaceWith(preservedCompanionStageHost);
 		}
 
@@ -1995,6 +2043,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 		bindDialogs();
 		bindMessageActions();
 		bindComposer();
+		bindCompanionStageMenu();
 		bindTransientMenuDismiss();
 		companionStageMountPromise = syncCompanionStage(companionStageSnapshot, companionStageMountKeyNext);
 		scrollMessagesToLatest();
@@ -2117,6 +2166,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 		openMenuSessionId = undefined;
 		openMenuPosition = undefined;
     openRoutingMenu = undefined;
+    isCompanionMenuOpen = false;
 		renameSessionId = undefined;
 		renameDraft = '';
 		deleteSessionId = undefined;
@@ -2124,13 +2174,14 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 	}
 
 	function closeTransientMenus(): boolean {
-		if (!openMenuSessionId && !openRoutingMenu) {
+		if (!openMenuSessionId && !openRoutingMenu && !isCompanionMenuOpen) {
 			return false;
 		}
 
 		openMenuSessionId = undefined;
 		openMenuPosition = undefined;
 		openRoutingMenu = undefined;
+		isCompanionMenuOpen = false;
 		return true;
 	}
 
@@ -2141,14 +2192,14 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 		}
 
 		const dismissFromPointerTarget = (target: EventTarget | null): void => {
-			if (!openMenuSessionId && !openRoutingMenu) {
+			if (!openMenuSessionId && !openRoutingMenu && !isCompanionMenuOpen) {
 				return;
 			}
 
 			if (
 				target instanceof Element &&
 				(target.closest('.pet-context-menu') ||
-					target.closest('[data-chat-provider-switch], [data-chat-model-switch]'))
+					target.closest('[data-chat-provider-switch], [data-chat-model-switch], [data-chat-companion-menu-trigger]'))
 			) {
 				return;
 			}
@@ -2393,6 +2444,8 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 					x: event.clientX,
 					y: event.clientY,
 				};
+				openRoutingMenu = undefined;
+				isCompanionMenuOpen = false;
 				renameSessionId = undefined;
 				deleteSessionId = undefined;
 				render();
@@ -2443,6 +2496,11 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
     }
 
     openRoutingMenu = openRoutingMenu === menu ? undefined : menu;
+    if (openRoutingMenu) {
+      openMenuSessionId = undefined;
+      openMenuPosition = undefined;
+      isCompanionMenuOpen = false;
+    }
     render();
   }
 
@@ -2500,6 +2558,46 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
     openRoutingMenu = undefined;
     resetRuntimeStatus();
     render();
+  }
+
+  function isPetChatCompanionMenuAction(value: string | undefined): value is PetChatCompanionMenuAction {
+    return value === 'open-ai-settings' || value === 'open-console' || value === 'show-pet';
+  }
+
+  function bindCompanionStageMenu(): void {
+    const trigger = root.querySelector<HTMLButtonElement>('[data-chat-companion-menu-trigger]');
+    trigger?.addEventListener('click', (event) => {
+      event.stopPropagation();
+      isCompanionMenuOpen = !isCompanionMenuOpen;
+      if (isCompanionMenuOpen) {
+        openMenuSessionId = undefined;
+        openMenuPosition = undefined;
+        openRoutingMenu = undefined;
+      }
+      render();
+    });
+
+    root.querySelectorAll<HTMLButtonElement>('[data-chat-companion-action]').forEach((button) => {
+      button.addEventListener('click', () => {
+        const action = button.dataset.chatCompanionAction;
+        if (!isPetChatCompanionMenuAction(action)) {
+          return;
+        }
+
+        isCompanionMenuOpen = false;
+        render();
+        void Promise.resolve(companionMenuActions[action]()).catch((error) => {
+          recordRendererDiagnostic({
+            surface: 'chat',
+            category: 'companion-stage-menu-action',
+            severity: 'warn',
+            message: 'companion stage menu action failed',
+            error,
+            payload: { action },
+          });
+        });
+      });
+    });
   }
 
 	function bindDialogs(): void {

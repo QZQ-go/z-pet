@@ -10,6 +10,7 @@ export interface PetVisibilityReasonController {
 	writeReason(reason: PetVisibilityReason): Promise<void>;
 	markHiddenByChatHandoff(): Promise<void>;
 	clearChatHandoffReason(): Promise<void>;
+	showMainPet(): Promise<void>;
 }
 
 function isPetVisibilityReason(value: unknown): value is PetVisibilityReason {
@@ -33,5 +34,8 @@ export const tauriPetVisibilityReasonController: PetVisibilityReasonController =
 	},
 	async clearChatHandoffReason(): Promise<void> {
 		await invoke("clear_pet_chat_handoff_visibility_reason");
+	},
+	async showMainPet(): Promise<void> {
+		await invoke("show_main_pet_from_presence");
 	},
 };

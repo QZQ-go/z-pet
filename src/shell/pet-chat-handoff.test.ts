@@ -125,6 +125,9 @@ function createVisibilityReasonController(initialReason: "visible" | "hidden-by-
 				reason = "visible";
 			}
 		}),
+		showMainPet: vi.fn(async () => {
+			reason = "visible";
+		}),
 		setReason(nextReason: typeof reason): void {
 			reason = nextReason;
 		},
