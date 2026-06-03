@@ -133,7 +133,7 @@ export async function importPetSuitePackageArchiveWithResult(
 			src: installedAsset.src,
 		};
 
-		await precomputeTransparentBounds(driver, {
+		await tryPrecomputeTransparentBounds(precomputeTransparentBounds, driver, {
 			assetId: installedAsset.assetId,
 			src: installedAsset.src,
 		});
@@ -459,6 +459,18 @@ async function tryInstallImportedAsset(
 		return await installImportedAppDataAsset(driver, request);
 	} catch {
 		return null;
+	}
+}
+
+async function tryPrecomputeTransparentBounds(
+	precomputeTransparentBounds: PrecomputeAppDataAssetTransparentBounds,
+	driver: AppDataAssetStoreDriver,
+	request: Parameters<PrecomputeAppDataAssetTransparentBounds>[1],
+): Promise<void> {
+	try {
+		await precomputeTransparentBounds(driver, request);
+	} catch {
+		// Geometry cache writes are best effort; the runtime can recompute later.
 	}
 }
 

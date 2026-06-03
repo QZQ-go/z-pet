@@ -319,6 +319,43 @@ describe("pet-suite-package-import", () => {
 		});
 	});
 
+	it("keeps package import successful when transparent bounds precompute fails", async () => {
+		const preferences = sanitizePetPreferences({});
+		const driver = createDriver();
+		const archiveBytes = await serializePetSuitePackageArchive(createBundle());
+		const precomputeTransparentBounds = vi.fn(async () => {
+			throw new Error("geometry cache write failed");
+		});
+
+		const result = await importPetSuitePackageArchiveWithResult(
+			preferences,
+			archiveBytes,
+			driver,
+			{
+				packageId: "pkg-1",
+				precomputeTransparentBounds,
+			},
+		);
+
+		expect(result).toMatchObject({
+			status: "imported",
+			preferences: {
+				suiteLibrary: {
+					suites: [
+						expect.any(Object),
+						expect.objectContaining({
+							id: "suite-1",
+							name: "Imported Archive Pet",
+						}),
+					],
+				},
+			},
+		});
+		expect(driver.assetWrites).toEqual([
+			{ path: "imported/pkg-1/idle.webp", bytes: createWebpBytes() },
+		]);
+	});
+
 	it("adds imported package assets to the new suite-scoped gallery library", async () => {
 		const preferences = sanitizePetPreferences({});
 		const driver = createDriver();
