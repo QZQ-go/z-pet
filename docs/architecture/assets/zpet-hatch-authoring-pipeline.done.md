@@ -1,0 +1,207 @@
+# Z-Pet Hatch Authoring Pipeline
+
+> 状态：done
+> 维护人：qzq
+> 最后更新：2026-06-03
+> 更新触发：`tools/z-pet-tool` 落地 `zpet-hatch prepare` / `qa` / `package` CLI 闭环，可从 run folder 产出当前主应用可解析的 `.zpet`
+
+## 职责
+
+`Z-Pet Hatch Authoring Pipeline` 负责把“用户想生成一只桌宠”的素材生产过程整理成可恢复、可检查、可打包的离线 authoring 工作流。
+
+当前已落地的边界是：
+
+```text
+prepare run
+  -> 生成 slot profile / prompts / jobs
+  -> 外部生成或人工补入 final assets
+  -> qa reports / contact sheet
+  -> package .zpet
+  -> 主应用通过既有 .zpet 导入链路消费
+```
+
+它不属于主应用 runtime，也不是 Tauri 桌面壳层的一部分。主应用只消费已经生成并打包好的 `.zpet` portable suite package。
+
+## 当前代码位置
+
+当前实现位于独立子模块 `tools/z-pet-tool`：
+
+- `tools/z-pet-tool/bgremove/hatch.py`：`zpet-hatch` run folder、QA、package builder 的核心数据和文件编排。
+- `tools/z-pet-tool/bgremove/hatch_cli.py`：`zpet-hatch prepare` / `qa` / `package` CLI 入口。
+- `tools/z-pet-tool/tests/test_hatch.py`：run manifest、敏感信息隔离、QA report、contact sheet、`.zpet` package builder 的测试。
+- `tools/z-pet-tool/README.md`：当前工具链使用说明。
+
+主仓库中的对应消费边界仍然是：
+
+- `src/suite/pet-suite-package-manifest.ts`
+- `src/suite/pet-suite-package-bundle.ts`
+- `src/suite/pet-suite-package-archive.ts`
+- `src/suite/pet-suite-package-import.ts`
+
+## Run Folder
+
+`zpet-hatch prepare` 创建可恢复 run folder：
+
+```text
+run/
+  zpet_request.json
+  jobs.json
+  prompts/
+  raw/
+  transparent/
+  qa/
+  final/
+```
+
+`zpet_request.json` 记录：
+
+- suite / pet name、description、style；
+- `single-image-suite` profile；
+- slot id 与 prompt title 映射；
+- 参考图的包内相对路径、文件名、大小和 SHA-256；
+- 非敏感 provider 配置，例如 provider id、API base URL、model、ratio、resolution、repeat count；
+- run folder 内部目录的相对路径。
+
+`jobs.json` 记录每个 slot candidate 的：
+
+- stable job id；
+- slot id；
+- prompt path；
+- required / optional；
+- active binding / gallery candidate；
+- pending status、attempts；
+- raw / transparent / final 输出相对路径；
+- 最小 repair 建议。
+
+Run folder 不保存 API key、token、账号密码、作者本机绝对路径、`file://`、blob URL 或 Vite 构建 URL。
+
+## Slot Profile
+
+当前只落地 `single-image-suite` profile。
+
+Profile 中的 required active slots 对应当前产品的单张语义素材：
+
+```text
+idle
+working
+rest-phone
+rest-tiptoe
+rest-popsicle
+rest-looking
+feedback-head-pat
+feedback-shy
+feedback-phone-call
+expression
+expression-singing
+expression-crying
+expression-angry
+expression-happy
+expression-sleepy
+expression-smug
+expression-confused
+```
+
+当前另有一个 optional `gallery-candidate`：
+
+```text
+gallery-working-research
+```
+
+Required active slot 缺失会阻断 package；optional gallery candidate 缺失只进入 QA 报告，不阻断 required suite 打包。
+
+## QA
+
+`zpet-hatch qa --run-dir /path/to/run` 输出：
+
+```text
+qa/contact-sheet.png
+qa/asset-review.json
+qa/slot-coverage.json
+qa/run-summary.json
+```
+
+当前 QA 检查：
+
+- required slot 覆盖；
+- final 素材是否存在；
+- PNG / WebP 格式；
+- 尺寸上限；
+- alpha channel；
+- 全透明 / 全不透明；
+- transparent bounds 是否贴边；
+- raw / transparent / final 输出路径是否可从 job 追溯。
+
+QA 只检查文件与几何事实。角色一致性、画风稳定性和动作语义是否正确仍需要人工或更高层 Agent review。
+
+## Package Builder
+
+`zpet-hatch package --run-dir /path/to/run --output /path/to/MyPet.zpet` 会重新运行 QA，只有 required active slots 全部通过 blocking 检查时才写包。
+
+当前 `.zpet` zip 包只写入：
+
+```text
+manifest.json
+assets/*.webp
+assets/*.png
+```
+
+`manifest.json` 使用当前主应用 `.zpet` schema：
+
+- `format: "z-pet-suite"`；
+- `version: 1`；
+- suite name；
+- `schedulerConfig`；
+- package `appearanceRefs`；
+- 当前主应用 action editor 可识别的 action groups；
+- `createdActionGroups: []`；
+- `removedActionEditorActionGroupIds: []`；
+- default trigger bindings；
+- `galleryItems`；
+- package asset metadata，包括 path、mime、sha256、size。
+
+包内 asset path 必须是 `assets/...png` 或 `assets/...webp` 相对路径。package builder 不写作者本机绝对路径、`imageSrc`、`file://`、blob URL、Vite hash URL 或凭据。
+
+`rest-looking` 当前会进入 `appearanceRefs` 和 gallery；由于主应用 action editor 内建 action group 定义暂未包含 `rest-looking`，package builder 不伪造该 action group。
+
+## 与主应用 Runtime 的边界
+
+Runtime、scheduler、orchestrator、image manager 和 renderer 不理解 hatch run folder。
+
+它们只消费导入后已经进入 suite library / asset store 的运行时投影：
+
+```text
+.zpet
+  -> suite package import
+  -> installed asset store
+  -> suite library
+  -> appearance refs / action groups / trigger bindings
+  -> runtime-facing image URLs
+```
+
+因此，`src/runtime/`、`src/asset-store/pet-image-manager.ts` 或当前主应用 renderer 不应直接引用 `tools/z-pet-tool`。
+
+## 与 App 内生成入口的关系
+
+当前已落地的是 CLI authoring pipeline，不是 App 内一键生成 UI。
+
+后续如果接入控制台“生成桌宠”入口，应通过稳定任务接口、sidecar、本地服务或导入 `.zpet` 包来消费结果。App 层不应直接理解 prompt 细节、背景移除算法、QA 规则或 provider 私有协议。
+
+## 验证
+
+当前落地时已执行：
+
+- `uv run pytest`，覆盖 `tools/z-pet-tool` 全量测试。
+- `npx vitest run src/suite/pet-suite-package-manifest.test.ts src/suite/pet-suite-package-bundle.test.ts src/suite/pet-suite-package-archive.test.ts`，覆盖主应用 `.zpet` manifest / bundle / archive 契约。
+- 使用临时 `.zpet` smoke，通过主应用 `parsePetSuitePackageArchive` 解析工具链生成的 package。
+
+## Non-goals
+
+当前边界不包含：
+
+- App 内生成 UI；
+- runtime 直接调用生图 API；
+- 动画 spritesheet / atlas；
+- 多帧动作系统；
+- provider 凭据保存；
+- 云端市场或社区分发；
+- 完全无人审阅的自动发布流程。

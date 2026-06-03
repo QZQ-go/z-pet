@@ -358,6 +358,11 @@ codex-style-atlas
 - 套组图库候选素材规则变化后，更新 `docs/architecture/state/pet-suite-gallery-space.done.md`；
 - UI 入口和 review 面板稳定后，更新相关 `docs/design/` 文档。
 
+2026-06-03 回填进展：
+
+- 已新增 `docs/architecture/assets/zpet-hatch-authoring-pipeline.done.md`，承接当前 CLI authoring pipeline 长期边界；
+- App 内一键生成入口尚未落地，因此暂不新增长期产品 / 设计文档，后续 Phase 5 稳定后再回填。
+
 ## 当前建议
 
 下一步建议从 Phase 1 到 Phase 3 做一个最小闭环：
