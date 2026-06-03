@@ -262,6 +262,15 @@ Manifest 应填充：
 - 导入后创建新的本地 suite gallery space；
 - 当前使用素材和候选替换素材都能随套组恢复。
 
+2026-06-03 阶段进展：
+
+- `tools/z-pet-tool` 已新增 `zpet-hatch package --run-dir /path/to/run --output /path/to/MyPet.zpet`；
+- package 阶段会重新运行 QA，只有 required slot 全部可用且 blocking asset 检查通过时才写包；
+- 当前 `.zpet` zip 包含 `manifest.json` 与 `assets/*.webp` / `assets/*.png`，包内 asset 路径全部为相对路径；
+- manifest 已写入 suite name、package `appearanceRefs`、当前主应用可识别的 action groups、`galleryItems` 和 package asset metadata；
+- optional gallery candidate 只有在 final 素材存在且 QA 通过时进入 `galleryItems`，缺失时不会阻断包生成；
+- 已用主应用 `parsePetSuitePackageArchive` 对工具链生成的临时 `.zpet` 做 smoke，确认当前 manifest / assets 能被现有导入包解析链路接受。
+
 ### Phase 5：App 内一键入口
 
 当 CLI pipeline 稳定后，再接入主应用 UI。
