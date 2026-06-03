@@ -1,9 +1,32 @@
-import { readFileSync } from "node:fs"
+import { readdirSync, readFileSync } from "node:fs"
 
 import { describe, expect, test } from "vitest"
 
 function readProjectFile(path: string): string {
   return readFileSync(new URL(path, import.meta.url), "utf8")
+}
+
+function readProjectDirectorySources(path: string): string {
+  const directoryUrl = new URL(path, import.meta.url)
+  return readdirSync(directoryUrl, { withFileTypes: true })
+    .flatMap((entry) => {
+      const entryPath = `${path.replace(/\/$/, "")}/${entry.name}`
+      if (entry.isDirectory()) {
+        return readProjectDirectorySources(entryPath)
+      }
+      if (!entry.isFile() || !entry.name.endsWith(".rs")) {
+        return []
+      }
+      return readProjectFile(entryPath)
+    })
+    .join("\n")
+}
+
+function readTauriAiCommandSources(): string {
+  return [
+    readProjectFile("../../src-tauri/src/commands/ai.rs"),
+    readProjectDirectorySources("../../src-tauri/src/commands/ai"),
+  ].join("\n")
 }
 
 describe("AI provider runtime boundary", () => {
@@ -54,7 +77,7 @@ describe("AI provider runtime boundary", () => {
   })
 
   test("exposes native OpenAI-compatible and OpenCode Go chat only behind the AI gateway runner boundary", () => {
-    const tauriAiCommandSource = readProjectFile("../../src-tauri/src/commands/ai.rs")
+    const tauriAiCommandSource = readTauriAiCommandSources()
     const cargoManifest = readProjectFile("../../src-tauri/Cargo.toml")
 
     expect(tauriAiCommandSource).toContain("ai_complete_text_chat")
@@ -69,7 +92,7 @@ describe("AI provider runtime boundary", () => {
   })
 
   test("exposes native connection diagnostics without moving credentials into TypeScript args", () => {
-    const tauriAiCommandSource = readProjectFile("../../src-tauri/src/commands/ai.rs")
+    const tauriAiCommandSource = readTauriAiCommandSources()
     const diagnosticRunnerSource = readProjectFile("./ai-tauri-connection-test-runner.ts")
 
     expect(tauriAiCommandSource).toContain("ai_test_connection")
@@ -89,7 +112,7 @@ describe("AI provider runtime boundary", () => {
   test("keeps OpenCode Go model suggestions static without native catalog fetching", () => {
     const consoleBootstrapSource = readProjectFile("../bootstrap/console-app.ts")
     const tauriLibSource = readProjectFile("../../src-tauri/src/lib.rs")
-    const tauriAiCommandSource = readProjectFile("../../src-tauri/src/commands/ai.rs")
+    const tauriAiCommandSource = readTauriAiCommandSources()
 
     expect(consoleBootstrapSource).not.toContain("createTauriAiModelCatalogFetcher")
     expect(consoleBootstrapSource).not.toContain("aiModelListFetcher")

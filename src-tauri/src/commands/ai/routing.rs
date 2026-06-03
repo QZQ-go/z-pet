@@ -1,0 +1,336 @@
+use super::types::{
+    AiChatCommandError, AiChatFailureDiagnosticSummary, AiModelDiscoveryConfig, AiNativeChatError,
+    AI_PROVIDER_IDS, ANTHROPIC_MESSAGES_BASE_URL, GEMINI_GENERATE_CONTENT_BASE_URL,
+    OPENCODE_GO_BASE_URL,
+};
+
+pub(crate) fn validate_ai_provider_id(provider_id: &str) -> Result<&str, String> {
+    if AI_PROVIDER_IDS.contains(&provider_id) {
+        Ok(provider_id)
+    } else {
+        Err("Unsupported AI provider".to_string())
+    }
+}
+
+pub(crate) fn normalize_legacy_ai_provider_input(
+    provider_id: String,
+    api_format: Option<String>,
+    base_url: Option<String>,
+) -> (String, Option<String>, Option<String>, Option<String>) {
+    if provider_id != "opencode-go" {
+        return (provider_id, api_format, base_url, None);
+    }
+
+    (
+        "openai-compatible".to_string(),
+        Some("openai-chat-completions".to_string()),
+        Some(OPENCODE_GO_BASE_URL.to_string()),
+        Some("opencode-go".to_string()),
+    )
+}
+pub(crate) fn map_ai_http_status(status: reqwest::StatusCode, body: &str) -> String {
+    let normalized_body = body.to_lowercase();
+    let mentions_invalid_credential = normalized_body.contains("api key")
+        || normalized_body.contains("credential")
+        || normalized_body.contains("authorization")
+        || body.contains("无效")
+        || body.contains("停用");
+    let mentions_model =
+        body.contains("模型") || body.contains("暂未开放") || normalized_body.contains("model");
+    let mentions_unsupported_tools = normalized_body.contains("unsupported parameter: tools")
+        || normalized_body.contains("unsupported parameter tools")
+        || normalized_body.contains("does not support tools")
+        || normalized_body.contains("do not support tools")
+        || normalized_body.contains("not support tools")
+        || normalized_body.contains("tools are not supported")
+        || normalized_body.contains("tool calling")
+        || normalized_body.contains("function calling");
+
+    match status.as_u16() {
+        400 => {
+            if mentions_unsupported_tools {
+                "unsupported-capability".to_string()
+            } else if mentions_invalid_credential {
+                "invalid-credential".to_string()
+            } else if mentions_model {
+                "model-unavailable".to_string()
+            } else {
+                "unsupported-capability".to_string()
+            }
+        }
+        401 => "invalid-credential".to_string(),
+        403 => {
+            if mentions_model {
+                "model-unavailable".to_string()
+            } else if mentions_invalid_credential {
+                "invalid-credential".to_string()
+            } else {
+                "provider-unavailable".to_string()
+            }
+        }
+        404 => "model-unavailable".to_string(),
+        408 => "request-timeout".to_string(),
+        429 => "rate-limited".to_string(),
+        _ => "provider-unavailable".to_string(),
+    }
+}
+
+pub(crate) fn map_ai_transport_error(error: reqwest::Error) -> String {
+    if error.is_timeout() {
+        "request-timeout".to_string()
+    } else {
+        "provider-unavailable".to_string()
+    }
+}
+
+pub(crate) fn normalize_openai_compatible_base_url(base_url: Option<String>) -> String {
+    strip_known_ai_endpoint_suffixes(
+        base_url
+            .as_deref()
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+            .unwrap_or("https://api.wecodemaster.com/v1"),
+    )
+}
+
+pub(crate) fn strip_known_ai_endpoint_suffixes(base_url: &str) -> String {
+    const ENDPOINT_SUFFIXES: [&str; 4] =
+        ["/chat/completions", "/responses", "/messages", "/models"];
+    let mut normalized = base_url.trim_end_matches('/').to_string();
+
+    loop {
+        let Some(suffix) = ENDPOINT_SUFFIXES
+            .iter()
+            .find(|suffix| normalized.ends_with(**suffix))
+        else {
+            break;
+        };
+
+        let next_len = normalized.len().saturating_sub(suffix.len());
+        normalized.truncate(next_len);
+        normalized = normalized.trim_end_matches('/').to_string();
+    }
+
+    normalized
+}
+
+pub(crate) fn normalize_anthropic_messages_base_url(base_url: Option<String>) -> String {
+    strip_known_ai_endpoint_suffixes(
+        base_url
+            .as_deref()
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+            .unwrap_or(ANTHROPIC_MESSAGES_BASE_URL),
+    )
+}
+
+pub(crate) fn normalize_gemini_generate_content_base_url(base_url: Option<String>) -> String {
+    base_url
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .unwrap_or(GEMINI_GENERATE_CONTENT_BASE_URL)
+        .trim_end_matches('/')
+        .to_string()
+}
+
+pub(crate) fn redact_url_origin(url: &str) -> Option<String> {
+    reqwest::Url::parse(url)
+        .map(|url| url.origin().ascii_serialization())
+        .ok()
+}
+
+pub(crate) fn redact_ai_connection_base_url(base_url: Option<String>) -> Option<String> {
+    redact_url_origin(&normalize_openai_compatible_base_url(base_url))
+}
+
+pub(crate) fn redact_anthropic_messages_base_url(base_url: Option<String>) -> Option<String> {
+    redact_url_origin(&normalize_anthropic_messages_base_url(base_url))
+}
+
+pub(crate) fn redact_gemini_generate_content_base_url(base_url: Option<String>) -> Option<String> {
+    redact_url_origin(&normalize_gemini_generate_content_base_url(base_url))
+}
+
+pub(crate) fn redact_ai_chat_base_url(api_format: &str, base_url: Option<&str>) -> Option<String> {
+    match api_format {
+        "anthropic-messages" => {
+            redact_anthropic_messages_base_url(base_url.map(|value| value.to_string()))
+        }
+        "gemini-generate-content" => {
+            redact_gemini_generate_content_base_url(base_url.map(|value| value.to_string()))
+        }
+        _ => redact_ai_connection_base_url(base_url.map(|value| value.to_string())),
+    }
+}
+
+pub(crate) fn resolve_native_ai_api_format(
+    provider_id: &str,
+    api_format: Option<String>,
+) -> String {
+    match provider_id {
+        "openai-compatible" => {
+            if api_format.as_deref() == Some("openai-chat-completions") {
+                "openai-chat-completions".to_string()
+            } else if api_format.as_deref() == Some("anthropic-messages") {
+                "anthropic-messages".to_string()
+            } else {
+                "openai-responses".to_string()
+            }
+        }
+        "anthropic" => {
+            if api_format.as_deref() == Some("ai-sdk-adapter-fallback") {
+                "ai-sdk-adapter-fallback".to_string()
+            } else {
+                "anthropic-messages".to_string()
+            }
+        }
+        "gemini" => {
+            if api_format.as_deref() == Some("ai-sdk-adapter-fallback") {
+                "ai-sdk-adapter-fallback".to_string()
+            } else {
+                "gemini-generate-content".to_string()
+            }
+        }
+        _ => "ai-sdk-adapter-fallback".to_string(),
+    }
+}
+
+pub(crate) fn endpoint_kind_for_api_format(api_format: &str) -> String {
+    match api_format {
+        "openai-chat-completions" => "chat-completions".to_string(),
+        "anthropic-messages" => "messages".to_string(),
+        "gemini-generate-content" => "generate-content".to_string(),
+        "openai-responses" => "responses".to_string(),
+        _ => "sdk-adapter".to_string(),
+    }
+}
+
+pub(crate) fn create_ai_chat_command_error(
+    provider_id: &str,
+    model_id: &str,
+    api_format: &str,
+    base_url: Option<&str>,
+    error: AiNativeChatError,
+) -> AiChatCommandError {
+    AiChatCommandError {
+        kind: error.kind.clone(),
+        source: "provider-response".to_string(),
+        diagnostic_summary: AiChatFailureDiagnosticSummary {
+            provider_id: provider_id.to_string(),
+            model_id: model_id.to_string(),
+            api_format: Some(api_format.to_string()),
+            endpoint_kind: Some(endpoint_kind_for_api_format(api_format)),
+            base_url_origin: redact_ai_chat_base_url(api_format, base_url),
+            credential_source: Some("z-pet-local-file".to_string()),
+            status_code: error.status_code,
+            error_kind: error.kind,
+            failure_stage: error.failure_stage,
+        },
+    }
+}
+
+pub(crate) fn resolve_ai_models_base_url(provider_id: &str, base_url: Option<String>) -> String {
+    match provider_id {
+        "openai" => "https://api.openai.com/v1".to_string(),
+        "openrouter" => "https://openrouter.ai/api/v1".to_string(),
+        _ => normalize_openai_compatible_base_url(base_url),
+    }
+}
+
+pub(crate) fn default_ai_model_discovery_config(provider_id: &str) -> AiModelDiscoveryConfig {
+    match provider_id {
+        "openai" | "openai-compatible" => AiModelDiscoveryConfig::OpenAiModels { path: None },
+        "openrouter" => AiModelDiscoveryConfig::OpenrouterModels,
+        _ => AiModelDiscoveryConfig::None {
+            reason: Some("Model discovery is not supported for this provider".to_string()),
+        },
+    }
+}
+
+pub(crate) fn normalize_ai_model_discovery_path(path: Option<String>) -> Result<String, String> {
+    let normalized = path
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .unwrap_or("/models");
+
+    if normalized.chars().any(char::is_control)
+        || normalized.contains("://")
+        || normalized.starts_with("//")
+        || normalized.contains('?')
+        || normalized.contains('#')
+    {
+        return Err("unsupported-capability".to_string());
+    }
+
+    let path = format!("/{}", normalized.trim_matches('/'));
+    if path == "/" {
+        return Ok("/models".to_string());
+    }
+
+    Ok(path)
+}
+
+pub(crate) fn redact_native_ai_base_url(
+    provider_id: &str,
+    base_url: Option<String>,
+) -> Option<String> {
+    if provider_id == "openai" {
+        redact_url_origin("https://api.openai.com/v1")
+    } else if provider_id == "openrouter" {
+        redact_url_origin("https://openrouter.ai/api/v1")
+    } else if provider_id == "anthropic" {
+        redact_anthropic_messages_base_url(base_url)
+    } else if provider_id == "gemini" {
+        redact_gemini_generate_content_base_url(base_url)
+    } else {
+        redact_ai_connection_base_url(base_url)
+    }
+}
+
+pub(crate) fn is_openai_responses_stream_complete(body: &str) -> bool {
+    body.contains("response.completed") || body.lines().any(|line| line.trim() == "data: [DONE]")
+}
+
+pub(crate) async fn read_openai_responses_body(
+    response: reqwest::Response,
+) -> Result<String, String> {
+    let is_event_stream = response
+        .headers()
+        .get(reqwest::header::CONTENT_TYPE)
+        .and_then(|value| value.to_str().ok())
+        .map(|value| value.to_ascii_lowercase().contains("text/event-stream"))
+        .unwrap_or(false);
+
+    if !is_event_stream {
+        return response.text().await.map_err(map_ai_transport_error);
+    }
+
+    let mut response = response;
+    let mut body = String::new();
+
+    while let Some(chunk) = response.chunk().await.map_err(map_ai_transport_error)? {
+        body.push_str(&String::from_utf8_lossy(&chunk));
+
+        if is_openai_responses_stream_complete(&body) {
+            break;
+        }
+    }
+
+    Ok(body)
+}
+
+pub(crate) fn wecode_model_candidates(model_id: &str) -> Vec<String> {
+    let normalized = model_id.trim();
+
+    if normalized == "openai/gpt-5.5" {
+        return vec!["gpt-5.5".to_string(), "openai/gpt-5.5".to_string()];
+    }
+
+    if normalized == "gpt-5.5" {
+        return vec!["gpt-5.5".to_string(), "openai/gpt-5.5".to_string()];
+    }
+
+    vec![normalized.to_string()]
+}

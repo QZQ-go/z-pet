@@ -1,0 +1,169 @@
+use super::credentials::ai_get_local_credential_for_ref;
+use super::messages::validate_ai_chat_image_limits;
+use super::providers::{
+    complete_anthropic_messages_text_chat_with_credentials,
+    complete_gemini_generate_content_text_chat_with_credentials,
+    complete_openai_chat_completions_text_chat_with_credentials,
+    complete_openai_compatible_text_chat_with_credentials,
+    supports_openai_chat_completions_pet_action_tools,
+};
+use super::routing::{
+    create_ai_chat_command_error, normalize_legacy_ai_provider_input,
+    normalize_openai_compatible_base_url, resolve_native_ai_api_format, validate_ai_provider_id,
+};
+use super::types::{
+    AiChatCommandError, AiNativeChatError, AiTextOnlyChatMessage, OpenAiCompatibleChatResult,
+};
+
+pub(crate) async fn ai_complete_text_chat(
+    provider_id: String,
+    model_id: String,
+    api_format: Option<String>,
+    credential_ref: Option<String>,
+    base_url: Option<String>,
+    enable_pet_action_tools: Option<bool>,
+    messages: Vec<AiTextOnlyChatMessage>,
+) -> Result<OpenAiCompatibleChatResult, AiChatCommandError> {
+    let (provider_id, api_format, base_url, legacy_provider_id) =
+        normalize_legacy_ai_provider_input(provider_id, api_format, base_url);
+    let provider_id = validate_ai_provider_id(&provider_id)
+        .map_err(|error| {
+            create_ai_chat_command_error(
+                &provider_id,
+                &model_id,
+                "ai-sdk-adapter-fallback",
+                base_url.as_deref(),
+                AiNativeChatError::with_stage(error, "request-build"),
+            )
+        })?
+        .to_string();
+    let resolved_api_format = resolve_native_ai_api_format(&provider_id, api_format);
+
+    if model_id.trim().is_empty() || messages.is_empty() {
+        return Err(create_ai_chat_command_error(
+            &provider_id,
+            &model_id,
+            &resolved_api_format,
+            base_url.as_deref(),
+            AiNativeChatError::with_stage("unsupported-capability", "request-build"),
+        ));
+    }
+    validate_ai_chat_image_limits(&messages).map_err(|error| {
+        create_ai_chat_command_error(
+            &provider_id,
+            &model_id,
+            &resolved_api_format,
+            base_url.as_deref(),
+            AiNativeChatError::with_stage(error, "request-build"),
+        )
+    })?;
+
+    let enable_pet_action_tools = enable_pet_action_tools.unwrap_or(false);
+
+    let credentials =
+        ai_get_local_credential_for_ref(credential_ref, provider_id.clone(), legacy_provider_id)
+            .map_err(|error| {
+                create_ai_chat_command_error(
+                    &provider_id,
+                    &model_id,
+                    &resolved_api_format,
+                    base_url.as_deref(),
+                    AiNativeChatError::with_stage(error, "credential"),
+                )
+            })?
+            .map(|value| value.trim().to_string())
+            .filter(|value| !value.is_empty())
+            .into_iter()
+            .collect::<Vec<_>>();
+
+    if provider_id == "openai-compatible" && resolved_api_format == "openai-responses" {
+        return complete_openai_compatible_text_chat_with_credentials(
+            credentials,
+            model_id.clone(),
+            base_url.clone(),
+            messages,
+            enable_pet_action_tools,
+        )
+        .await
+        .map_err(|error| {
+            create_ai_chat_command_error(
+                &provider_id,
+                &model_id,
+                &resolved_api_format,
+                base_url.as_deref(),
+                error,
+            )
+        });
+    }
+
+    if resolved_api_format == "openai-chat-completions" && provider_id == "openai-compatible" {
+        return complete_openai_chat_completions_text_chat_with_credentials(
+            credentials,
+            model_id.clone(),
+            normalize_openai_compatible_base_url(base_url.clone()),
+            messages,
+            enable_pet_action_tools
+                && supports_openai_chat_completions_pet_action_tools(&provider_id, &model_id),
+        )
+        .await
+        .map_err(|error| {
+            create_ai_chat_command_error(
+                &provider_id,
+                &model_id,
+                &resolved_api_format,
+                base_url.as_deref(),
+                error,
+            )
+        });
+    }
+
+    if (provider_id == "anthropic" || provider_id == "openai-compatible")
+        && resolved_api_format == "anthropic-messages"
+    {
+        return complete_anthropic_messages_text_chat_with_credentials(
+            credentials,
+            model_id.clone(),
+            base_url.clone(),
+            messages,
+            enable_pet_action_tools,
+        )
+        .await
+        .map_err(|error| {
+            create_ai_chat_command_error(
+                &provider_id,
+                &model_id,
+                &resolved_api_format,
+                base_url.as_deref(),
+                error,
+            )
+        });
+    }
+
+    if provider_id == "gemini" && resolved_api_format == "gemini-generate-content" {
+        return complete_gemini_generate_content_text_chat_with_credentials(
+            credentials,
+            model_id.clone(),
+            base_url.clone(),
+            messages,
+            enable_pet_action_tools,
+        )
+        .await
+        .map_err(|error| {
+            create_ai_chat_command_error(
+                &provider_id,
+                &model_id,
+                &resolved_api_format,
+                base_url.as_deref(),
+                error,
+            )
+        });
+    }
+
+    Err(create_ai_chat_command_error(
+        &provider_id,
+        &model_id,
+        &resolved_api_format,
+        base_url.as_deref(),
+        AiNativeChatError::with_stage("unsupported-capability", "request-build"),
+    ))
+}

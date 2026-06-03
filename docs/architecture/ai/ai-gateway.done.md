@@ -23,7 +23,8 @@
 - `src/ai/ai-tauri-text-chat-runner.ts`：Tauri 原生聊天 runner，把已原生拥有的 API format 交给 Rust 命令执行
 - `src/ai/ai-credential-store.ts`：前端侧 credential store 抽象与持久化驱动接口
 - `src/ai/ai-tauri-credential-persistence.ts`：通过 Tauri command 调用默认本机 `~/.zpet/credentials.json` 凭据文件的持久化驱动；legacy keychain 驱动保留为兼容能力
-- `src-tauri/src/commands/ai.rs`：Tauri 侧 `ai_complete_text_chat` 与 `ai_test_connection` 命令，从 `~/.zpet/credentials.json` 读取 key，并按 `apiFormat` 请求 OpenAI Responses、OpenAI-compatible chat-completions、Anthropic Messages 或 Gemini GenerateContent
+- `src-tauri/src/commands/ai.rs`：Tauri 侧 AI command 入口，保留 `ai_complete_text_chat`、`ai_test_connection`、`ai_discover_models` 与凭据命令的对外路径
+- `src-tauri/src/commands/ai/`：Tauri 侧 AI native implementation，按 credentials、routing、messages、discovery、connection tests、pet action tools 和 provider runner 拆分；从 `~/.zpet/credentials.json` 读取 key，并按 `apiFormat` 请求 OpenAI Responses、OpenAI-compatible chat-completions、Anthropic Messages 或 Gemini GenerateContent
 - `src/ai/pet-action-dispatcher.ts`：provider-neutral `PetActionIntent` 进入运行时前的最小 allowlist / fallback / reject 裁决层；当前不直接执行 Runtime 动作
 - `src/chat/pet-chat-ai-responder.ts`：Chat UI 到 AI Gateway 的 responder 适配层
 

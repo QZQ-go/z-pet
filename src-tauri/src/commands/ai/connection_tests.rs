@@ -1,0 +1,529 @@
+use serde_json::Value;
+
+use super::credentials::ai_get_local_credential_for_ref;
+use super::providers::{
+    anthropic_messages_url, extract_openai_chat_completions_text,
+    gemini_stream_generate_content_url, openai_chat_completions_url,
+};
+use super::routing::{
+    endpoint_kind_for_api_format, map_ai_http_status, map_ai_transport_error,
+    normalize_anthropic_messages_base_url, normalize_gemini_generate_content_base_url,
+    normalize_legacy_ai_provider_input, normalize_openai_compatible_base_url,
+    redact_ai_connection_base_url, redact_native_ai_base_url, redact_url_origin,
+    resolve_native_ai_api_format, strip_known_ai_endpoint_suffixes, validate_ai_provider_id,
+    wecode_model_candidates,
+};
+use super::types::{
+    AiConnectionDiagnostic, AiTextOnlyChatMessage, AnthropicContentPart, AnthropicMessage,
+    AnthropicMessagesRequest, GeminiContent, GeminiGenerateContentRequest, GeminiGenerationConfig,
+    GeminiPart, OpenAiChatCompletionsRequest, OpenAiChatCompletionsResponse,
+    OpenAiConnectionTestResponsesRequest, OpenAiMessage, AI_CONNECTION_TEST_TIMEOUT,
+    AI_HTTP_USER_AGENT, ANTHROPIC_VERSION,
+};
+
+pub(crate) async fn ai_test_connection(
+    provider_id: String,
+    model_id: String,
+    api_format: Option<String>,
+    credential_ref: Option<String>,
+    base_url: Option<String>,
+) -> Result<AiConnectionDiagnostic, String> {
+    let (provider_id, api_format, base_url, legacy_provider_id) =
+        normalize_legacy_ai_provider_input(provider_id, api_format, base_url);
+    let provider_id = validate_ai_provider_id(&provider_id)?.to_string();
+    let api_format = resolve_native_ai_api_format(&provider_id, api_format);
+    let endpoint_kind = endpoint_kind_for_api_format(&api_format);
+    let redacted_base_url = redact_native_ai_base_url(&provider_id, base_url.clone());
+
+    if provider_id != "openai-compatible" && provider_id != "anthropic" && provider_id != "gemini" {
+        return Ok(AiConnectionDiagnostic {
+            ok: false,
+            provider_id,
+            model_id,
+            base_url: redacted_base_url,
+            api_format: "ai-sdk-adapter-fallback".to_string(),
+            endpoint_kind: "sdk-adapter".to_string(),
+            credential_source: "missing".to_string(),
+            status_code: None,
+            error_kind: Some("unsupported-capability".to_string()),
+        });
+    }
+
+    if model_id.trim().is_empty() {
+        return Ok(AiConnectionDiagnostic {
+            ok: false,
+            provider_id,
+            model_id,
+            base_url: redacted_base_url,
+            api_format: api_format.clone(),
+            endpoint_kind: endpoint_kind.clone(),
+            credential_source: "z-pet-local-file".to_string(),
+            status_code: None,
+            error_kind: Some("unsupported-capability".to_string()),
+        });
+    }
+
+    let credential =
+        ai_get_local_credential_for_ref(credential_ref, provider_id.clone(), legacy_provider_id)?
+            .map(|value| value.trim().to_string())
+            .filter(|value| !value.is_empty());
+
+    let Some(api_key) = credential else {
+        return Ok(AiConnectionDiagnostic {
+            ok: false,
+            provider_id,
+            model_id,
+            base_url: redacted_base_url,
+            api_format: api_format.clone(),
+            endpoint_kind: endpoint_kind.clone(),
+            credential_source: "missing".to_string(),
+            status_code: None,
+            error_kind: Some("missing-credential".to_string()),
+        });
+    };
+
+    if api_format == "ai-sdk-adapter-fallback" {
+        return Ok(AiConnectionDiagnostic {
+            ok: false,
+            provider_id,
+            model_id,
+            base_url: redacted_base_url,
+            api_format,
+            endpoint_kind,
+            credential_source: "z-pet-local-file".to_string(),
+            status_code: None,
+            error_kind: Some("unsupported-capability".to_string()),
+        });
+    }
+
+    if api_format == "anthropic-messages"
+        && (provider_id == "anthropic" || provider_id == "openai-compatible")
+    {
+        return Ok(
+            test_anthropic_messages_connection(api_key, provider_id, model_id, base_url).await,
+        );
+    }
+
+    if api_format == "gemini-generate-content" && provider_id == "gemini" {
+        return Ok(test_gemini_generate_content_connection(
+            api_key,
+            provider_id,
+            model_id,
+            base_url,
+        )
+        .await);
+    }
+
+    if api_format == "openai-chat-completions" {
+        return Ok(test_openai_chat_completions_connection_at_base_url(
+            api_key,
+            provider_id.clone(),
+            model_id,
+            &normalize_openai_compatible_base_url(base_url),
+        )
+        .await);
+    }
+
+    Ok(test_openai_compatible_connection(api_key, provider_id, model_id, base_url).await)
+}
+
+pub(crate) async fn test_anthropic_messages_connection(
+    api_key: String,
+    provider_id: String,
+    model_id: String,
+    base_url: Option<String>,
+) -> AiConnectionDiagnostic {
+    let normalized_base_url = normalize_anthropic_messages_base_url(base_url.clone());
+    let redacted_base_url = redact_url_origin(&normalized_base_url);
+    let client = match reqwest::Client::builder()
+        .user_agent(AI_HTTP_USER_AGENT)
+        .timeout(AI_CONNECTION_TEST_TIMEOUT)
+        .build()
+    {
+        Ok(client) => client,
+        Err(_) => {
+            return AiConnectionDiagnostic {
+                ok: false,
+                provider_id,
+                model_id,
+                base_url: redacted_base_url,
+                api_format: "anthropic-messages".to_string(),
+                endpoint_kind: "messages".to_string(),
+                credential_source: "z-pet-local-file".to_string(),
+                status_code: None,
+                error_kind: Some("provider-unavailable".to_string()),
+            };
+        }
+    };
+    let request_body = AnthropicMessagesRequest {
+        model: model_id.clone(),
+        messages: vec![AnthropicMessage {
+            role: "user".to_string(),
+            content: vec![AnthropicContentPart::Text {
+                text: "z-pet connection test".to_string(),
+            }],
+        }],
+        max_tokens: 16,
+        stream: false,
+        system: None,
+        tools: None,
+    };
+    let response = match client
+        .post(anthropic_messages_url(&normalized_base_url))
+        .header("x-api-key", &api_key)
+        .header("anthropic-version", ANTHROPIC_VERSION)
+        .json(&request_body)
+        .send()
+        .await
+    {
+        Ok(response) => response,
+        Err(error) => {
+            return AiConnectionDiagnostic {
+                ok: false,
+                provider_id,
+                model_id,
+                base_url: redacted_base_url,
+                api_format: "anthropic-messages".to_string(),
+                endpoint_kind: "messages".to_string(),
+                credential_source: "z-pet-local-file".to_string(),
+                status_code: None,
+                error_kind: Some(map_ai_transport_error(error)),
+            };
+        }
+    };
+
+    let status = response.status();
+    if status.is_success() {
+        return AiConnectionDiagnostic {
+            ok: true,
+            provider_id,
+            model_id,
+            base_url: redacted_base_url,
+            api_format: "anthropic-messages".to_string(),
+            endpoint_kind: "messages".to_string(),
+            credential_source: "z-pet-local-file".to_string(),
+            status_code: Some(status.as_u16()),
+            error_kind: None,
+        };
+    }
+
+    let response_body = response.text().await.unwrap_or_default();
+    AiConnectionDiagnostic {
+        ok: false,
+        provider_id,
+        model_id,
+        base_url: redacted_base_url,
+        api_format: "anthropic-messages".to_string(),
+        endpoint_kind: "messages".to_string(),
+        credential_source: "z-pet-local-file".to_string(),
+        status_code: Some(status.as_u16()),
+        error_kind: Some(map_ai_http_status(status, &response_body)),
+    }
+}
+
+pub(crate) async fn test_gemini_generate_content_connection(
+    api_key: String,
+    provider_id: String,
+    model_id: String,
+    base_url: Option<String>,
+) -> AiConnectionDiagnostic {
+    let normalized_base_url = normalize_gemini_generate_content_base_url(base_url);
+    let redacted_base_url = redact_url_origin(&normalized_base_url);
+    let client = match reqwest::Client::builder()
+        .user_agent(AI_HTTP_USER_AGENT)
+        .timeout(AI_CONNECTION_TEST_TIMEOUT)
+        .build()
+    {
+        Ok(client) => client,
+        Err(_) => {
+            return AiConnectionDiagnostic {
+                ok: false,
+                provider_id,
+                model_id,
+                base_url: redacted_base_url,
+                api_format: "gemini-generate-content".to_string(),
+                endpoint_kind: "generate-content".to_string(),
+                credential_source: "z-pet-local-file".to_string(),
+                status_code: None,
+                error_kind: Some("provider-unavailable".to_string()),
+            };
+        }
+    };
+    let request_body = GeminiGenerateContentRequest {
+        contents: vec![GeminiContent {
+            role: "user".to_string(),
+            parts: vec![GeminiPart {
+                text: Some("z-pet connection test".to_string()),
+                function_call: None,
+                inline_data: None,
+            }],
+        }],
+        system_instruction: None,
+        generation_config: GeminiGenerationConfig {
+            max_output_tokens: 16,
+        },
+        tools: None,
+    };
+    let response = match client
+        .post(gemini_stream_generate_content_url(
+            &normalized_base_url,
+            &model_id,
+        ))
+        .header("x-goog-api-key", &api_key)
+        .json(&request_body)
+        .send()
+        .await
+    {
+        Ok(response) => response,
+        Err(error) => {
+            return AiConnectionDiagnostic {
+                ok: false,
+                provider_id,
+                model_id,
+                base_url: redacted_base_url,
+                api_format: "gemini-generate-content".to_string(),
+                endpoint_kind: "generate-content".to_string(),
+                credential_source: "z-pet-local-file".to_string(),
+                status_code: None,
+                error_kind: Some(map_ai_transport_error(error)),
+            };
+        }
+    };
+
+    let status = response.status();
+    if status.is_success() {
+        return AiConnectionDiagnostic {
+            ok: true,
+            provider_id,
+            model_id,
+            base_url: redacted_base_url,
+            api_format: "gemini-generate-content".to_string(),
+            endpoint_kind: "generate-content".to_string(),
+            credential_source: "z-pet-local-file".to_string(),
+            status_code: Some(status.as_u16()),
+            error_kind: None,
+        };
+    }
+
+    let response_body = response.text().await.unwrap_or_default();
+    AiConnectionDiagnostic {
+        ok: false,
+        provider_id,
+        model_id,
+        base_url: redacted_base_url,
+        api_format: "gemini-generate-content".to_string(),
+        endpoint_kind: "generate-content".to_string(),
+        credential_source: "z-pet-local-file".to_string(),
+        status_code: Some(status.as_u16()),
+        error_kind: Some(map_ai_http_status(status, &response_body)),
+    }
+}
+
+pub(crate) async fn test_openai_chat_completions_connection_at_base_url(
+    api_key: String,
+    provider_id: String,
+    model_id: String,
+    base_url: &str,
+) -> AiConnectionDiagnostic {
+    let normalized_base_url = strip_known_ai_endpoint_suffixes(base_url);
+    let redacted_base_url = redact_url_origin(&normalized_base_url);
+    let client = match reqwest::Client::builder()
+        .user_agent(AI_HTTP_USER_AGENT)
+        .timeout(AI_CONNECTION_TEST_TIMEOUT)
+        .build()
+    {
+        Ok(client) => client,
+        Err(_) => {
+            return AiConnectionDiagnostic {
+                ok: false,
+                provider_id,
+                model_id,
+                base_url: redacted_base_url.clone(),
+                api_format: "openai-chat-completions".to_string(),
+                endpoint_kind: "chat-completions".to_string(),
+                credential_source: "z-pet-local-file".to_string(),
+                status_code: None,
+                error_kind: Some("provider-unavailable".to_string()),
+            };
+        }
+    };
+
+    let request_body = OpenAiChatCompletionsRequest {
+        model: model_id.clone(),
+        messages: vec![OpenAiMessage {
+            role: "user".to_string(),
+            content: Value::String("z-pet connection test".to_string()),
+        }],
+        stream: false,
+        tools: None,
+        max_tokens: Some(16),
+    };
+
+    let response = match client
+        .post(openai_chat_completions_url(&normalized_base_url))
+        .bearer_auth(&api_key)
+        .json(&request_body)
+        .send()
+        .await
+    {
+        Ok(response) => response,
+        Err(error) => {
+            return AiConnectionDiagnostic {
+                ok: false,
+                provider_id,
+                model_id,
+                base_url: redacted_base_url.clone(),
+                api_format: "openai-chat-completions".to_string(),
+                endpoint_kind: "chat-completions".to_string(),
+                credential_source: "z-pet-local-file".to_string(),
+                status_code: None,
+                error_kind: Some(map_ai_transport_error(error)),
+            };
+        }
+    };
+
+    let status = response.status();
+    let response_body = response.text().await.unwrap_or_default();
+    if status.is_success() {
+        let has_assistant_text =
+            serde_json::from_str::<OpenAiChatCompletionsResponse>(&response_body)
+                .map(extract_openai_chat_completions_text)
+                .map(|text| !text.trim().is_empty())
+                .unwrap_or(false);
+
+        return AiConnectionDiagnostic {
+            ok: has_assistant_text,
+            provider_id,
+            model_id,
+            base_url: redacted_base_url.clone(),
+            api_format: "openai-chat-completions".to_string(),
+            endpoint_kind: "chat-completions".to_string(),
+            credential_source: "z-pet-local-file".to_string(),
+            status_code: Some(status.as_u16()),
+            error_kind: if has_assistant_text {
+                None
+            } else {
+                Some("provider-unavailable".to_string())
+            },
+        };
+    }
+
+    AiConnectionDiagnostic {
+        ok: false,
+        provider_id,
+        model_id,
+        base_url: redacted_base_url.clone(),
+        api_format: "openai-chat-completions".to_string(),
+        endpoint_kind: "chat-completions".to_string(),
+        credential_source: "z-pet-local-file".to_string(),
+        status_code: Some(status.as_u16()),
+        error_kind: Some(map_ai_http_status(status, &response_body)),
+    }
+}
+
+pub(crate) async fn test_openai_compatible_connection(
+    api_key: String,
+    provider_id: String,
+    model_id: String,
+    base_url: Option<String>,
+) -> AiConnectionDiagnostic {
+    let request_url = format!(
+        "{}/responses",
+        normalize_openai_compatible_base_url(base_url.clone())
+    );
+    let client = match reqwest::Client::builder()
+        .user_agent(AI_HTTP_USER_AGENT)
+        .timeout(AI_CONNECTION_TEST_TIMEOUT)
+        .build()
+    {
+        Ok(client) => client,
+        Err(_) => {
+            return AiConnectionDiagnostic {
+                ok: false,
+                provider_id,
+                model_id,
+                base_url: redact_ai_connection_base_url(base_url),
+                api_format: "openai-responses".to_string(),
+                endpoint_kind: "responses".to_string(),
+                credential_source: "z-pet-local-file".to_string(),
+                status_code: None,
+                error_kind: Some("provider-unavailable".to_string()),
+            };
+        }
+    };
+    let mut last_status_code = None;
+    let mut last_error_kind = Some("model-unavailable".to_string());
+
+    for candidate_model_id in wecode_model_candidates(&model_id).iter() {
+        let request_body = OpenAiConnectionTestResponsesRequest {
+            model: candidate_model_id.to_string(),
+            instructions: "You are a z-pet connection test responder.".to_string(),
+            input: vec![AiTextOnlyChatMessage {
+                role: "user".to_string(),
+                content: "z-pet connection test".to_string(),
+                ..Default::default()
+            }],
+            store: false,
+            stream: false,
+        };
+
+        let response = match client
+            .post(&request_url)
+            .bearer_auth(&api_key)
+            .json(&request_body)
+            .send()
+            .await
+        {
+            Ok(response) => response,
+            Err(error) => {
+                return AiConnectionDiagnostic {
+                    ok: false,
+                    provider_id,
+                    model_id,
+                    base_url: redact_ai_connection_base_url(base_url),
+                    api_format: "openai-responses".to_string(),
+                    endpoint_kind: "responses".to_string(),
+                    credential_source: "z-pet-local-file".to_string(),
+                    status_code: None,
+                    error_kind: Some(map_ai_transport_error(error)),
+                };
+            }
+        };
+
+        let status = response.status();
+        if status.is_success() {
+            return AiConnectionDiagnostic {
+                ok: true,
+                provider_id,
+                model_id,
+                base_url: redact_ai_connection_base_url(base_url),
+                api_format: "openai-responses".to_string(),
+                endpoint_kind: "responses".to_string(),
+                credential_source: "z-pet-local-file".to_string(),
+                status_code: Some(status.as_u16()),
+                error_kind: None,
+            };
+        }
+
+        let response_body = response.text().await.unwrap_or_default();
+        let error_kind = map_ai_http_status(status, &response_body);
+        last_status_code = Some(status.as_u16());
+        last_error_kind = Some(error_kind.clone());
+
+        if error_kind != "model-unavailable" {
+            break;
+        }
+    }
+
+    AiConnectionDiagnostic {
+        ok: false,
+        provider_id,
+        model_id,
+        base_url: redact_ai_connection_base_url(base_url),
+        api_format: "openai-responses".to_string(),
+        endpoint_kind: "responses".to_string(),
+        credential_source: "z-pet-local-file".to_string(),
+        status_code: last_status_code,
+        error_kind: last_error_kind,
+    }
+}
