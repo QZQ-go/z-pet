@@ -18,6 +18,11 @@ type PlayActionGroupCommand = Extract<
   PetRuntimeCommand,
   { type: "play-action-group" }
 >;
+type StopActionGroupCommand = Extract<
+  PetRuntimeCommand,
+  { type: "stop-action-group" }
+>;
+type PresenceActionGroupCommand = PlayActionGroupCommand | StopActionGroupCommand;
 
 const FALLBACK_ACTION_TOKENS_BY_EMOTION: Record<
   AiPetEmotion,
@@ -45,7 +50,8 @@ export interface DispatchPetChatActionSuggestedToRuntimeOptions {
 
 export type PetChatPresenceFeedbackDispatchResult =
   | { status: "accepted"; slot: "thinking"; reason: "trigger-bound" }
-  | { status: "ignored"; reason: "unsupported-signal" | "presence-ended" }
+  | { status: "accepted"; slot: "thinking"; reason: "presence-ended" }
+  | { status: "ignored"; reason: "unsupported-signal" }
   | {
       status: "rejected";
       reason: "trigger-disabled" | "action-unavailable";
@@ -55,7 +61,7 @@ export interface DispatchPetChatPresenceFeedbackToRuntimeOptions {
   availableActionTokens?: readonly string[];
   triggerBindings?: PetRuntimeTriggerBindings;
   dispatchRuntimeCommand(
-    command: PlayActionGroupCommand,
+    command: PresenceActionGroupCommand,
   ): Promise<void | PetRuntimeCommandResult>;
 }
 
@@ -245,12 +251,8 @@ export async function dispatchPetChatPresenceFeedbackToRuntime(
     return { status: "ignored", reason: "unsupported-signal" };
   }
 
-  if (signal.type !== "presence-started" || signal.slot !== "thinking") {
-    return {
-      status: "ignored",
-      reason:
-        signal.type === "presence-ended" ? "presence-ended" : "unsupported-signal",
-    };
+  if (signal.slot !== "thinking") {
+    return { status: "ignored", reason: "unsupported-signal" };
   }
 
   const target = options.triggerBindings?.["ai.presence.thinking"];
@@ -267,13 +269,23 @@ export async function dispatchPetChatPresenceFeedbackToRuntime(
     return { status: "rejected", reason: "action-unavailable" };
   }
 
+  if (signal.type === "presence-started") {
+    await options.dispatchRuntimeCommand({
+      type: "play-action-group",
+      actionToken: target.actionToken,
+      actionGroupId: target.actionGroupId,
+    });
+
+    return { status: "accepted", slot: "thinking", reason: "trigger-bound" };
+  }
+
   await options.dispatchRuntimeCommand({
-    type: "play-action-group",
+    type: "stop-action-group",
     actionToken: target.actionToken,
     actionGroupId: target.actionGroupId,
   });
 
-  return { status: "accepted", slot: "thinking", reason: "trigger-bound" };
+  return { status: "accepted", slot: "thinking", reason: "presence-ended" };
 }
 
 export async function dispatchPetChatActionSuggestedToRuntime(

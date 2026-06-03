@@ -276,7 +276,7 @@ export function createPetRuntime({
   }
 
   function createIgnoredCommandResult(input: {
-    reason: "unavailable-action" | "unsupported-command";
+    reason: "unavailable-action" | "unsupported-command" | "action-not-active";
     actionToken?: PetRuntimeActionGroupMode;
     actionGroupId?: string;
   }): PetRuntimeCommandResult {
@@ -302,6 +302,32 @@ export function createPetRuntime({
     activeRuntimeActionToken = actionToken;
     activeRuntimeActionGroup = actionGroup;
     activeRuntimeActionGroupId = actionGroup?.id ?? actionGroupId;
+  }
+
+  function isActiveRuntimeActionGroupMatch(input: {
+    actionToken: PetRuntimeActionGroupMode;
+    actionGroupId?: string;
+  }): boolean {
+    if (activeRuntimeActionToken !== input.actionToken) {
+      return false;
+    }
+
+    if (input.actionGroupId === undefined) {
+      return true;
+    }
+
+    return activeRuntimeActionGroupId === input.actionGroupId;
+  }
+
+  function returnActiveActionGroupToIdle(): void {
+    clearFeedbackReturnTimeout();
+    clearContextMenuPoseReturnTimeout();
+    clearActiveRuntimeActionGroup();
+    scheduler.interrupt();
+    applyTransitionPlan(
+      orchestrator.handleIntent({ type: "scheduler-return" }),
+    );
+    scheduler.refresh();
   }
 
   const motionLifecycle = createPetMotionLifecycle({
@@ -1111,6 +1137,22 @@ export function createPetRuntime({
             activeRuntimeActionGroup?.editable.durationMs,
           );
         }
+        return createAcceptedCommandResult({
+          actionToken: command.actionToken,
+          actionGroupId: command.actionGroupId,
+        });
+      }
+
+      if (command.type === "stop-action-group") {
+        if (!isActiveRuntimeActionGroupMatch(command)) {
+          return createIgnoredCommandResult({
+            reason: "action-not-active",
+            actionToken: command.actionToken,
+            actionGroupId: command.actionGroupId,
+          });
+        }
+
+        returnActiveActionGroupToIdle();
         return createAcceptedCommandResult({
           actionToken: command.actionToken,
           actionGroupId: command.actionGroupId,

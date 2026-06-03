@@ -99,6 +99,65 @@ describe("pet-chat-companion-stage-runtime-bridge", () => {
 		]);
 	});
 
+	it("stops thinking presence directly in the embedded runtime", async () => {
+		const traceStore = createTraceStore();
+		const dispatchRuntimeCommand = vi.fn(async () => ({
+			status: "accepted" as const,
+			mode: "idle" as const,
+			actionToken: "feedback-thinking" as const,
+			actionGroupId: "thinking-group",
+			snapshot: {
+				mode: "idle" as const,
+				visualSlot: "idle" as const,
+				assetKey: "idle",
+				assetSrcKind: "system" as const,
+				updatedAt: "2026-06-02T00:00:00.000Z",
+			},
+		}));
+		const bridge = createPetChatCompanionRuntimeBridge({
+			getAvailableActionTokens: () => ["feedback-thinking"],
+			getTriggerBindings: createTriggerBindings,
+			dispatchRuntimeCommand,
+			traceStore,
+		});
+		const signal: AiChatPresenceFeedbackSignal = {
+			type: "presence-ended",
+			slot: "thinking",
+			conversationId: "conversation-1",
+			messageId: "reply-1",
+			reason: "first-text-delta",
+		};
+
+		await expect(bridge.dispatchPresenceFeedback(signal)).resolves.toBe("handled");
+
+		expect(dispatchRuntimeCommand).toHaveBeenCalledWith({
+			type: "stop-action-group",
+			actionGroupId: "thinking-group",
+			actionToken: "feedback-thinking",
+		});
+		expect(traceStore.listRecent()).toEqual([
+			expect.objectContaining({
+				sourceWindow: "chat",
+				step: "adapter-dispatch",
+				result: "ok",
+				payloadSummary: expect.objectContaining({
+					targetWindow: "pet-chat",
+					status: "accepted",
+				}),
+			}),
+			expect.objectContaining({
+				sourceWindow: "chat",
+				step: "runtime-command",
+				result: "ok",
+				payloadSummary: expect.objectContaining({
+					targetWindow: "pet-chat",
+					mode: "idle",
+					actionToken: "feedback-thinking",
+				}),
+			}),
+		]);
+	});
+
 	it("dispatches action suggestions directly to the embedded runtime", async () => {
 		const dispatchRuntimeCommand = vi.fn(async () => ({
 			status: "accepted" as const,

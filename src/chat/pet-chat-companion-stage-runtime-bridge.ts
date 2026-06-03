@@ -19,6 +19,8 @@ import type { AiChatPresenceFeedbackSignal } from "./pet-chat-presence-feedback-
 const ASSISTANT_EMOJI_ACTION_COOLDOWN_MS = 3_000;
 
 type PlayActionGroupCommand = Extract<PetRuntimeCommand, { type: "play-action-group" }>;
+type StopActionGroupCommand = Extract<PetRuntimeCommand, { type: "stop-action-group" }>;
+type PresenceActionGroupCommand = PlayActionGroupCommand | StopActionGroupCommand;
 
 export interface PetChatCompanionRuntimeBridge {
 	dispatchActionSuggested(event: AiPetActionSuggestedEvent): Promise<"handled" | "unhandled">;
@@ -28,7 +30,7 @@ export interface PetChatCompanionRuntimeBridge {
 export interface CreatePetChatCompanionRuntimeBridgeOptions {
 	getAvailableActionTokens(): readonly string[];
 	getTriggerBindings(): PetRuntimeTriggerBindings;
-	dispatchRuntimeCommand(command: PlayActionGroupCommand): Promise<void | PetRuntimeCommandResult>;
+	dispatchRuntimeCommand(command: PresenceActionGroupCommand): Promise<void | PetRuntimeCommandResult>;
 	traceStore?: AiChatTraceStore;
 }
 

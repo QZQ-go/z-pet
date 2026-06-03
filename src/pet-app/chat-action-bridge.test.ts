@@ -219,6 +219,97 @@ describe("pet chat action bridge", () => {
     });
   });
 
+  it("stops thinking presence on presence-ended signals", async () => {
+    eventListeners.listenToPetChatActionSuggestions.mockImplementation(async (handler: (event: unknown) => void) => {
+      eventListeners.actionHandler = handler;
+      return () => {};
+    });
+    eventListeners.listenToPetChatPresenceFeedback.mockImplementation(async (handler: (event: unknown) => void) => {
+      eventListeners.presenceHandler = handler;
+      return () => {};
+    });
+    const traceStore = createTraceStore();
+    const dispatchRuntimeCommand = vi.fn(async () => ({
+      status: "accepted" as const,
+      mode: "idle" as const,
+      actionToken: "feedback-thinking" as const,
+      actionGroupId: "feedback-thinking",
+      snapshot: {
+        mode: "idle" as const,
+        visualSlot: "idle" as const,
+        assetKey: "idle",
+        assetSrcKind: "system" as const,
+        updatedAt: "2026-06-01T00:00:00.000Z",
+      },
+    }));
+
+    attachPetChatActionRuntimeBridge({
+      getAvailableActionTokens: () => ["feedback-thinking"],
+      getTriggerBindings: () => createTriggerBindings(),
+      dispatchRuntimeCommand,
+      traceStore,
+    });
+
+    await vi.waitFor(() => {
+      expect(eventListeners.presenceHandler).toBeTypeOf("function");
+    });
+
+    eventListeners.presenceHandler?.({
+      type: "presence-ended",
+      slot: "thinking",
+      conversationId: "conversation-1",
+      messageId: "reply-1",
+      reason: "first-text-delta",
+    });
+
+    await vi.waitFor(() => {
+      expect(traceStore.listRecent()).toEqual([
+        expect.objectContaining({
+          step: "event-listen",
+          result: "ok",
+          payloadSummary: expect.objectContaining({
+            eventType: "presence-ended",
+            slot: "thinking",
+            reason: "first-text-delta",
+          }),
+        }),
+        expect.objectContaining({
+          step: "adapter-dispatch",
+          result: "ok",
+          payloadSummary: expect.objectContaining({
+            status: "accepted",
+          }),
+        }),
+        expect.objectContaining({
+          step: "runtime-command",
+          result: "ok",
+          payloadSummary: expect.objectContaining({
+            status: "accepted",
+            mode: "idle",
+            actionToken: "feedback-thinking",
+            actionGroupId: "feedback-thinking",
+            snapshotVisualSlot: "idle",
+          }),
+        }),
+        expect.objectContaining({
+          step: "render-snapshot",
+          result: "ok",
+          payloadSummary: expect.objectContaining({
+            mode: "idle",
+            visualSlot: "idle",
+            assetKey: "idle",
+            assetSrcKind: "system",
+          }),
+        }),
+      ]);
+    });
+    expect(dispatchRuntimeCommand).toHaveBeenCalledWith({
+      type: "stop-action-group",
+      actionGroupId: "feedback-thinking",
+      actionToken: "feedback-thinking",
+    });
+  });
+
   it("ignores main-window runtime dispatch while the chat companion stage is active", async () => {
     eventListeners.listenToPetChatActionSuggestions.mockImplementation(async (handler: (event: unknown) => void) => {
       eventListeners.actionHandler = handler;

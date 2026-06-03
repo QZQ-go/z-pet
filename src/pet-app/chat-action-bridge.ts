@@ -27,12 +27,17 @@ type PlayActionGroupCommand = Extract<
 	PetRuntimeCommand,
 	{ type: "play-action-group" }
 >;
+type StopActionGroupCommand = Extract<
+	PetRuntimeCommand,
+	{ type: "stop-action-group" }
+>;
+type PresenceActionGroupCommand = PlayActionGroupCommand | StopActionGroupCommand;
 
 interface AttachPetChatActionRuntimeBridgeOptions {
 	getAvailableActionTokens(): readonly PetRuntimeAvailableActionGroupMode[];
 	getTriggerBindings(): PetRuntimeTriggerBindings;
 	dispatchRuntimeCommand(
-		command: PlayActionGroupCommand,
+		command: PresenceActionGroupCommand,
 	): Promise<void | PetRuntimeCommandResult>;
 	isChatStageActive?: () => boolean;
 	traceStore?: AiChatTraceStore;

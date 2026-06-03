@@ -174,7 +174,7 @@ AI 可以建议情绪或动作，但最终是否执行由应用内规则决定�
 
 1. 用户发送消息后立即进入本地 thinking 生命周期，presence router 产生 thinking start signal；真实 AI Gateway `chat-started` 到达后用同一轮 id 去重。
 2. 收到文本 delta 后，聊天 UI 逐步展示回复。
-3. 首个文本 delta、`chat-completed` 或 `chat-failed` 结束本地 thinking 状态；runtime 侧 thinking 动作仍按自身 duration 自然回落。
+3. 首个文本 delta、`chat-completed` 或 `chat-failed` 结束本地 thinking 状态；presence adapter 会把 `presence-ended/thinking` 转成 scoped runtime stop，只在当前仍播放同一 `ai.presence.thinking` 绑定动作组时取消 thinking 并回到主线状态，避免 AI 已经吐字后桌宠继续思考。
 4. 如果 assistant 回复中出现可信 emoji 情绪标记，或 provider 通过明确结构化通道给出情绪或动作建议，Gateway 将其规范化为应用级事件；普通文本关键词不参与推断。
 5. 如果建议动作可用，runtime 触发短动作；不可用时回退到结构化 intent 中携带的 fallback emotion。
 6. 结束后发送 `chat-completed`，桌宠回到 idle 或日常状态。

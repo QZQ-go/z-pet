@@ -145,6 +145,11 @@ export type PetRuntimeCommand =
       actionToken: PetRuntimeActionGroupMode;
       actionGroupId?: string;
     }
+  | {
+      type: "stop-action-group";
+      actionToken: PetRuntimeActionGroupMode;
+      actionGroupId?: string;
+    }
   | { type: "update-divider-percent"; dividerPercent: number }
   | { type: "update-appearance"; appearance: PetAppearanceConfig };
 
@@ -175,7 +180,7 @@ export type PetRuntimeCommandResult =
     }
   | {
       status: "ignored";
-      reason: "unavailable-action" | "unsupported-command";
+      reason: "unavailable-action" | "unsupported-command" | "action-not-active";
       mode: PetMode;
       actionToken?: PetRuntimeActionGroupMode;
       actionGroupId?: string;

@@ -1262,6 +1262,98 @@ describe("pet-runtime", () => {
     expect(JSON.stringify(result)).not.toContain("/feedback-thinking.webp");
   });
 
+  it("stops the active action group only when the scoped command matches", async () => {
+    const harness = createRuntimeHarness();
+    const runtime = createPetRuntime({
+      stage: harness.stage,
+      card: harness.card,
+      image: harness.image,
+      frontFace: harness.frontFace,
+      backFace: harness.backFace,
+      controlSurface: harness.controlSurface,
+      hitTester: harness.hitTester,
+      windowController: harness.windowController,
+      state: harness.state,
+      appearance: createTestAppearance(),
+    });
+
+    runtime.attach();
+    await runtime.dispatch({
+      type: "play-action-group",
+      actionToken: "feedback-thinking",
+      actionGroupId: "feedback-thinking",
+    });
+
+    expect(harness.stage.className).toBe("pet-stage pet--feedback-thinking");
+
+    const result = await runtime.dispatch({
+      type: "stop-action-group",
+      actionToken: "feedback-thinking",
+      actionGroupId: "feedback-thinking",
+    });
+
+    expect(result).toMatchObject({
+      status: "accepted",
+      mode: "idle",
+      actionToken: "feedback-thinking",
+      actionGroupId: "feedback-thinking",
+      snapshot: {
+        mode: "idle",
+        visualSlot: "idle",
+        assetKey: "idle",
+      },
+    });
+    expect(harness.stage.className).toBe("pet-stage pet--idle");
+
+    await vi.advanceTimersByTimeAsync(PET_FEEDBACK_DURATION_MS);
+
+    expect(harness.stage.className).toBe("pet-stage pet--idle");
+  });
+
+  it("ignores scoped action group stop commands for a different active action", async () => {
+    const harness = createRuntimeHarness();
+    const runtime = createPetRuntime({
+      stage: harness.stage,
+      card: harness.card,
+      image: harness.image,
+      frontFace: harness.frontFace,
+      backFace: harness.backFace,
+      controlSurface: harness.controlSurface,
+      hitTester: harness.hitTester,
+      windowController: harness.windowController,
+      state: harness.state,
+      appearance: createTestAppearance(),
+    });
+
+    runtime.attach();
+    await runtime.dispatch({
+      type: "play-action-group",
+      actionToken: "feedback-thinking",
+      actionGroupId: "feedback-thinking",
+    });
+
+    const result = await runtime.dispatch({
+      type: "stop-action-group",
+      actionToken: "feedback-shy",
+      actionGroupId: "feedback-shy",
+    });
+
+    expect(result).toMatchObject({
+      status: "ignored",
+      reason: "action-not-active",
+      mode: "feedback-thinking",
+      actionToken: "feedback-shy",
+      actionGroupId: "feedback-shy",
+      snapshot: {
+        mode: "feedback-thinking",
+        visualSlot: "feedback-thinking",
+        actionToken: "feedback-thinking",
+        actionGroupId: "feedback-thinking",
+      },
+    });
+    expect(harness.stage.className).toBe("pet-stage pet--feedback-thinking");
+  });
+
   it("returns to idle when current non-idle mode becomes unavailable", async () => {
     const harness = createRuntimeHarness();
     const runtime = createPetRuntime({

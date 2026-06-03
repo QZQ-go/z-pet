@@ -41,6 +41,14 @@ type TestPlayActionGroupCommand = {
   actionToken: string;
   actionGroupId?: string;
 };
+type TestStopActionGroupCommand = {
+  type: "stop-action-group";
+  actionToken: string;
+  actionGroupId?: string;
+};
+type TestPresenceActionGroupCommand =
+  | TestPlayActionGroupCommand
+  | TestStopActionGroupCommand;
 
 const defaultRuntimeTriggerBindings = {
   "pet-click.head": {
@@ -189,7 +197,7 @@ describe("pet chat action runtime adapter", () => {
 
   it("routes thinking presence through the suite trigger binding without emoji cooldown", async () => {
     const dispatch = vi.fn(
-      async (_command: TestPlayActionGroupCommand): Promise<void> => {},
+      async (_command: TestPresenceActionGroupCommand): Promise<void> => {},
     );
     let lastAssistantEmojiActionAtMs: number | undefined = 1_000;
 
@@ -220,9 +228,41 @@ describe("pet chat action runtime adapter", () => {
     expect(lastAssistantEmojiActionAtMs).toBe(1_000);
   });
 
+  it("stops the bound thinking action group when thinking presence ends", async () => {
+    const dispatch = vi.fn(
+      async (_command: TestPresenceActionGroupCommand): Promise<void> => {},
+    );
+
+    const result = await dispatchPetChatPresenceFeedbackToRuntime(
+      {
+        type: "presence-ended",
+        slot: "thinking",
+        conversationId: "conversation-1",
+        messageId: "reply-1",
+        reason: "first-text-delta",
+      },
+      {
+        availableActionTokens,
+        triggerBindings: defaultRuntimeTriggerBindings,
+        dispatchRuntimeCommand: dispatch,
+      },
+    );
+
+    expect(result).toEqual({
+      status: "accepted",
+      slot: "thinking",
+      reason: "presence-ended",
+    });
+    expect(dispatch).toHaveBeenCalledWith({
+      type: "stop-action-group",
+      actionGroupId: "feedback-thinking",
+      actionToken: "feedback-thinking",
+    });
+  });
+
   it("respects disabled thinking presence trigger bindings", async () => {
     const dispatch = vi.fn(
-      async (_command: TestPlayActionGroupCommand): Promise<void> => {},
+      async (_command: TestPresenceActionGroupCommand): Promise<void> => {},
     );
 
     const result = await dispatchPetChatPresenceFeedbackToRuntime(
@@ -251,7 +291,7 @@ describe("pet chat action runtime adapter", () => {
 
   it("ignores thinking presence when the bound action group is unavailable", async () => {
     const dispatch = vi.fn(
-      async (_command: TestPlayActionGroupCommand): Promise<void> => {},
+      async (_command: TestPresenceActionGroupCommand): Promise<void> => {},
     );
 
     const result = await dispatchPetChatPresenceFeedbackToRuntime(

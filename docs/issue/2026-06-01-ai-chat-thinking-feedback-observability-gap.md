@@ -165,3 +165,7 @@
 `docs/development/done/ai-chat-observability-and-diagnostics.md` 已完成 Wave 5 收口并移入 Done。新增 `src/bootstrap/chat-transport-smoke-view.ts`、`ops/check-chat-transport-smoke.mjs` 与 `smoke:chat-transport:*` 命令，已分别验证 dev 与 production `.app` 的真实多窗口链路。
 
 验证结果：同一 `traceId` `chat:smoke-conversation:smoke-message` 覆盖 `event-emit`、`event-listen`、`adapter-dispatch`、`runtime-command`、`render-snapshot`，并确认 runtime / render 最终落到 `feedback-thinking`、`thinking-tilt`。本 issue 现在剩余的是 Issue E：thinking 姿态的最短可见时长、优先级和视觉差异验收。
+
+## 2026-06-03 阶段回填
+
+聊天 thinking presence 已新增 scoped cancel 运行时语义：`presence-ended/thinking` 不再只停留在聊天本地状态，而会经 adapter 转成 `stop-action-group`，并只在当前 runtime 仍播放同一 `ai.presence.thinking` 绑定动作组时取消 thinking、回到主线状态。这样首个 `chat-text-delta` 到达后不会继续按完整 thinking action duration 播放，同时避免误打断用户点击反馈、assistant emoji 表情或其他 AI action。
