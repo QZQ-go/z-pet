@@ -11,6 +11,11 @@ export const AI_SERVICE_PRESET_IDS = [
   "qwen-dashscope",
   "moonshot-kimi",
   "siliconflow",
+  "groq",
+  "mistral",
+  "perplexity",
+  "minimax",
+  "xai",
   "custom-openai-compatible",
   "opencode-go",
 ] as const
@@ -37,6 +42,11 @@ export const DEEPSEEK_SERVICE_PRESET_BASE_URL = "https://api.deepseek.com"
 export const QWEN_DASHSCOPE_SERVICE_PRESET_BASE_URL = "https://dashscope.aliyuncs.com/compatible-mode/v1"
 export const MOONSHOT_KIMI_SERVICE_PRESET_BASE_URL = "https://api.moonshot.ai/v1"
 export const SILICONFLOW_SERVICE_PRESET_BASE_URL = "https://api.siliconflow.cn/v1"
+export const GROQ_SERVICE_PRESET_BASE_URL = "https://api.groq.com/openai/v1"
+export const MISTRAL_SERVICE_PRESET_BASE_URL = "https://api.mistral.ai/v1"
+export const PERPLEXITY_SERVICE_PRESET_BASE_URL = "https://api.perplexity.ai"
+export const MINIMAX_SERVICE_PRESET_BASE_URL = "https://api.minimax.io/v1"
+export const XAI_SERVICE_PRESET_BASE_URL = "https://api.x.ai/v1"
 
 const AI_SERVICE_PRESETS: Record<AiServicePresetId, AiServicePresetDescriptor> = {
   openai: {
@@ -136,6 +146,72 @@ const AI_SERVICE_PRESETS: Record<AiServicePresetId, AiServicePresetDescriptor> =
     modelDiscovery: { type: "openai-models" },
     baseURLPlaceholder: SILICONFLOW_SERVICE_PRESET_BASE_URL,
     helpURL: "https://docs.siliconflow.cn/en/api-reference/chat-completions/chat-completions",
+  },
+  groq: {
+    id: "groq",
+    displayName: "Groq",
+    providerId: "openai-compatible",
+    defaultModelId: "llama-3.3-70b-versatile",
+    recommendedModelIds: ["llama-3.3-70b-versatile", "openai/gpt-oss-120b", "llama-3.1-8b-instant"],
+    defaultApiFormat: "openai-chat-completions",
+    supportedApiFormats: ["openai-chat-completions"],
+    defaultBaseURL: GROQ_SERVICE_PRESET_BASE_URL,
+    modelDiscovery: { type: "openai-models" },
+    baseURLPlaceholder: GROQ_SERVICE_PRESET_BASE_URL,
+    helpURL: "https://console.groq.com/docs/overview",
+  },
+  mistral: {
+    id: "mistral",
+    displayName: "Mistral AI",
+    providerId: "openai-compatible",
+    defaultModelId: "mistral-small-latest",
+    recommendedModelIds: ["mistral-small-latest", "mistral-medium-latest", "mistral-large-latest"],
+    defaultApiFormat: "openai-chat-completions",
+    supportedApiFormats: ["openai-chat-completions"],
+    defaultBaseURL: MISTRAL_SERVICE_PRESET_BASE_URL,
+    modelDiscovery: { type: "openai-models" },
+    baseURLPlaceholder: MISTRAL_SERVICE_PRESET_BASE_URL,
+    helpURL: "https://docs.mistral.ai/api/",
+  },
+  perplexity: {
+    id: "perplexity",
+    displayName: "Perplexity",
+    providerId: "openai-compatible",
+    defaultModelId: "sonar",
+    recommendedModelIds: ["sonar", "sonar-pro", "sonar-reasoning-pro", "sonar-deep-research"],
+    defaultApiFormat: "openai-chat-completions",
+    supportedApiFormats: ["openai-chat-completions"],
+    defaultBaseURL: PERPLEXITY_SERVICE_PRESET_BASE_URL,
+    modelDiscovery: { type: "none", reason: "Perplexity documents the supported Sonar model IDs directly; use built-in recommendations or add models manually." },
+    baseURLPlaceholder: PERPLEXITY_SERVICE_PRESET_BASE_URL,
+    helpURL: "https://docs.perplexity.ai/guides/chat-completions-guide",
+  },
+  minimax: {
+    id: "minimax",
+    displayName: "MiniMax",
+    providerId: "openai-compatible",
+    defaultModelId: "MiniMax-M3",
+    recommendedModelIds: ["MiniMax-M3", "MiniMax-M2.7", "MiniMax-M2.7-highspeed"],
+    defaultApiFormat: "openai-chat-completions",
+    supportedApiFormats: ["openai-chat-completions"],
+    defaultBaseURL: MINIMAX_SERVICE_PRESET_BASE_URL,
+    modelDiscovery: { type: "openai-models" },
+    baseURLPlaceholder: MINIMAX_SERVICE_PRESET_BASE_URL,
+    helpURL: "https://platform.minimax.io/docs/api-reference/text-openai-api",
+    note: "MiniMax 官方也提供 Anthropic-compatible 入口；本预设先使用 OpenAI Chat Completions 兼容接口。",
+  },
+  xai: {
+    id: "xai",
+    displayName: "xAI",
+    providerId: "openai-compatible",
+    defaultModelId: "grok-4.3",
+    recommendedModelIds: ["grok-4.3", "grok-build-0.1", "grok-latest"],
+    defaultApiFormat: "openai-responses",
+    supportedApiFormats: ["openai-responses", "openai-chat-completions"],
+    defaultBaseURL: XAI_SERVICE_PRESET_BASE_URL,
+    modelDiscovery: { type: "openai-models" },
+    baseURLPlaceholder: XAI_SERVICE_PRESET_BASE_URL,
+    helpURL: "https://docs.x.ai/overview",
   },
   "custom-openai-compatible": {
     id: "custom-openai-compatible",

@@ -3,10 +3,15 @@ import { describe, expect, test } from "vitest"
 import {
   AI_SERVICE_PRESET_IDS,
   DEEPSEEK_SERVICE_PRESET_BASE_URL,
+  GROQ_SERVICE_PRESET_BASE_URL,
+  MINIMAX_SERVICE_PRESET_BASE_URL,
+  MISTRAL_SERVICE_PRESET_BASE_URL,
   MOONSHOT_KIMI_SERVICE_PRESET_BASE_URL,
   OPENCODE_GO_SERVICE_PRESET_BASE_URL,
+  PERPLEXITY_SERVICE_PRESET_BASE_URL,
   QWEN_DASHSCOPE_SERVICE_PRESET_BASE_URL,
   SILICONFLOW_SERVICE_PRESET_BASE_URL,
+  XAI_SERVICE_PRESET_BASE_URL,
   getAiServicePreset,
   inferAiServicePresetId,
   listAiServicePresets,
@@ -19,6 +24,11 @@ const OPENAI_COMPATIBLE_SERVICE_PRESET_IDS = [
   "qwen-dashscope",
   "moonshot-kimi",
   "siliconflow",
+  "groq",
+  "mistral",
+  "perplexity",
+  "minimax",
+  "xai",
   "custom-openai-compatible",
   "opencode-go",
 ] as const satisfies readonly AiServicePresetId[]
@@ -54,6 +64,11 @@ describe("AI service preset catalog", () => {
       "qwen-dashscope": "openai-compatible",
       "moonshot-kimi": "openai-compatible",
       siliconflow: "openai-compatible",
+      groq: "openai-compatible",
+      mistral: "openai-compatible",
+      perplexity: "openai-compatible",
+      minimax: "openai-compatible",
+      xai: "openai-compatible",
       "custom-openai-compatible": "openai-compatible",
       "opencode-go": "openai-compatible",
     })
@@ -126,6 +141,54 @@ describe("AI service preset catalog", () => {
         supportedApiFormats: ["openai-chat-completions"],
         modelDiscovery: { type: "openai-models" },
       },
+      groq: {
+        providerId: "openai-compatible",
+        defaultModelId: "llama-3.3-70b-versatile",
+        recommendedModelIds: ["llama-3.3-70b-versatile", "openai/gpt-oss-120b", "llama-3.1-8b-instant"],
+        defaultBaseURL: GROQ_SERVICE_PRESET_BASE_URL,
+        defaultApiFormat: "openai-chat-completions",
+        supportedApiFormats: ["openai-chat-completions"],
+        modelDiscovery: { type: "openai-models" },
+      },
+      mistral: {
+        providerId: "openai-compatible",
+        defaultModelId: "mistral-small-latest",
+        recommendedModelIds: ["mistral-small-latest", "mistral-medium-latest", "mistral-large-latest"],
+        defaultBaseURL: MISTRAL_SERVICE_PRESET_BASE_URL,
+        defaultApiFormat: "openai-chat-completions",
+        supportedApiFormats: ["openai-chat-completions"],
+        modelDiscovery: { type: "openai-models" },
+      },
+      perplexity: {
+        providerId: "openai-compatible",
+        defaultModelId: "sonar",
+        recommendedModelIds: ["sonar", "sonar-pro", "sonar-reasoning-pro", "sonar-deep-research"],
+        defaultBaseURL: PERPLEXITY_SERVICE_PRESET_BASE_URL,
+        defaultApiFormat: "openai-chat-completions",
+        supportedApiFormats: ["openai-chat-completions"],
+        modelDiscovery: {
+          type: "none",
+          reason: "Perplexity documents the supported Sonar model IDs directly; use built-in recommendations or add models manually.",
+        },
+      },
+      minimax: {
+        providerId: "openai-compatible",
+        defaultModelId: "MiniMax-M3",
+        recommendedModelIds: ["MiniMax-M3", "MiniMax-M2.7", "MiniMax-M2.7-highspeed"],
+        defaultBaseURL: MINIMAX_SERVICE_PRESET_BASE_URL,
+        defaultApiFormat: "openai-chat-completions",
+        supportedApiFormats: ["openai-chat-completions"],
+        modelDiscovery: { type: "openai-models" },
+      },
+      xai: {
+        providerId: "openai-compatible",
+        defaultModelId: "grok-4.3",
+        recommendedModelIds: ["grok-4.3", "grok-build-0.1", "grok-latest"],
+        defaultBaseURL: XAI_SERVICE_PRESET_BASE_URL,
+        defaultApiFormat: "openai-responses",
+        supportedApiFormats: ["openai-responses", "openai-chat-completions"],
+        modelDiscovery: { type: "openai-models" },
+      },
       "custom-openai-compatible": {
         providerId: "openai-compatible",
         defaultModelId: "gpt-4o-mini",
@@ -164,5 +227,25 @@ describe("AI service preset catalog", () => {
       providerId: "openai-compatible",
       baseURL: `${SILICONFLOW_SERVICE_PRESET_BASE_URL}/models`,
     })).toBe("siliconflow")
+    expect(inferAiServicePresetId({
+      providerId: "openai-compatible",
+      baseURL: `${GROQ_SERVICE_PRESET_BASE_URL}/models`,
+    })).toBe("groq")
+    expect(inferAiServicePresetId({
+      providerId: "openai-compatible",
+      baseURL: `${MISTRAL_SERVICE_PRESET_BASE_URL}/chat/completions`,
+    })).toBe("mistral")
+    expect(inferAiServicePresetId({
+      providerId: "openai-compatible",
+      baseURL: `${PERPLEXITY_SERVICE_PRESET_BASE_URL}/models`,
+    })).toBe("perplexity")
+    expect(inferAiServicePresetId({
+      providerId: "openai-compatible",
+      baseURL: `${MINIMAX_SERVICE_PRESET_BASE_URL}/chat/completions`,
+    })).toBe("minimax")
+    expect(inferAiServicePresetId({
+      providerId: "openai-compatible",
+      baseURL: `${XAI_SERVICE_PRESET_BASE_URL}/models`,
+    })).toBe("xai")
   })
 })

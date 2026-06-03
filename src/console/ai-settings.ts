@@ -823,6 +823,21 @@ function getAiServicePresetSummary(preset: AiServicePresetDescriptor): string {
 	if (preset.id === "siliconflow") {
 		return "适合通过 SiliconFlow 连接多种开源和商业模型。";
 	}
+	if (preset.id === "groq") {
+		return "适合 Groq 官方高速推理和 OpenAI 兼容聊天。";
+	}
+	if (preset.id === "mistral") {
+		return "适合 Mistral 官方模型和欧洲云服务路线。";
+	}
+	if (preset.id === "perplexity") {
+		return "适合 Perplexity Sonar 搜索增强聊天。";
+	}
+	if (preset.id === "minimax") {
+		return "适合 MiniMax 官方模型和兼容接口。";
+	}
+	if (preset.id === "xai") {
+		return "适合 xAI Grok 模型和 Responses 兼容接口。";
+	}
 	if (preset.id === "custom-openai-compatible") {
 		return "适合本机模型、私有网关或其他兼容 OpenAI 的服务。";
 	}

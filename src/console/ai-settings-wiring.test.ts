@@ -70,6 +70,31 @@ describe("ai-settings-wiring", () => {
 			"openai-chat-completions",
 			"moonshot-kimi",
 		)).toEqual(["kimi-k2.6", "kimi-k2.5", "moonshot-v1-128k-vision-preview"]);
+		expect(getConsoleAiModelOptions(
+			"openai-compatible",
+			"openai-chat-completions",
+			"groq",
+		)).toEqual(["llama-3.3-70b-versatile", "openai/gpt-oss-120b", "llama-3.1-8b-instant"]);
+		expect(getConsoleAiModelOptions(
+			"openai-compatible",
+			"openai-chat-completions",
+			"mistral",
+		)).toEqual(["mistral-small-latest", "mistral-medium-latest", "mistral-large-latest"]);
+		expect(getConsoleAiModelOptions(
+			"openai-compatible",
+			"openai-chat-completions",
+			"perplexity",
+		)).toEqual(["sonar", "sonar-pro", "sonar-reasoning-pro", "sonar-deep-research"]);
+		expect(getConsoleAiModelOptions(
+			"openai-compatible",
+			"openai-chat-completions",
+			"minimax",
+		)).toEqual(["MiniMax-M3", "MiniMax-M2.7", "MiniMax-M2.7-highspeed"]);
+		expect(getConsoleAiModelOptions(
+			"openai-compatible",
+			"openai-responses",
+			"xai",
+		)).toEqual(["grok-4.3", "grok-build-0.1", "grok-latest"]);
 	});
 
 	it("keeps injected AI settings store, connection tester, and model discoverer unchanged", () => {

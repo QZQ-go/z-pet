@@ -110,6 +110,11 @@ describe("ai-settings-panel", () => {
 		expect(chooser?.textContent).toContain("Qwen / DashScope");
 		expect(chooser?.textContent).toContain("Moonshot / Kimi");
 		expect(chooser?.textContent).toContain("SiliconFlow");
+		expect(chooser?.textContent).toContain("Groq");
+		expect(chooser?.textContent).toContain("Mistral AI");
+		expect(chooser?.textContent).toContain("Perplexity");
+		expect(chooser?.textContent).toContain("MiniMax");
+		expect(chooser?.textContent).toContain("xAI");
 		expect(chooser?.textContent).toContain("自定义 OpenAI 兼容服务");
 		expect(chooser?.textContent).toContain("OpenCode Go");
 		expect(root.querySelector("[data-ai-credential-input]")).toBeNull();
@@ -170,6 +175,41 @@ describe("ai-settings-panel", () => {
 			providerId: "openai-compatible",
 			modelId: "Qwen/Qwen3-235B-A22B",
 			apiFormat: "openai-chat-completions",
+			showsBaseURL: false,
+		},
+		{
+			presetId: "groq",
+			providerId: "openai-compatible",
+			modelId: "llama-3.3-70b-versatile",
+			apiFormat: "openai-chat-completions",
+			showsBaseURL: false,
+		},
+		{
+			presetId: "mistral",
+			providerId: "openai-compatible",
+			modelId: "mistral-small-latest",
+			apiFormat: "openai-chat-completions",
+			showsBaseURL: false,
+		},
+		{
+			presetId: "perplexity",
+			providerId: "openai-compatible",
+			modelId: "sonar",
+			apiFormat: "openai-chat-completions",
+			showsBaseURL: false,
+		},
+		{
+			presetId: "minimax",
+			providerId: "openai-compatible",
+			modelId: "MiniMax-M3",
+			apiFormat: "openai-chat-completions",
+			showsBaseURL: false,
+		},
+		{
+			presetId: "xai",
+			providerId: "openai-compatible",
+			modelId: "grok-4.3",
+			apiFormat: "openai-responses",
 			showsBaseURL: false,
 		},
 		{
