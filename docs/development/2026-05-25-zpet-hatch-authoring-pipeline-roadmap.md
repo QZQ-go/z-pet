@@ -150,6 +150,14 @@ run/
 - job 状态支持 resume 和局部 repair；
 - 个人路径默认值与通用工作流配置分离。
 
+2026-06-03 阶段进展：
+
+- `tools/z-pet-tool` 已新增 `zpet-hatch prepare` CLI；
+- 当前 `single-image-suite` profile 已生成 18 个 slot / prompt 绑定，其中 `工作态-认真查资料` 作为 optional gallery candidate；
+- `prepare` 会创建 `zpet_request.json`、`jobs.json`、`prompts/`、`raw/`、`transparent/`、`qa/`、`final/`，并把参考图复制到 run folder 内；
+- run manifest 只记录参考图相对路径、文件名、大小和 SHA-256，不写入环境变量凭据、token、绝对路径或 `file://`；
+- `jobs.json` 已包含 pending 状态、attempts、raw / transparent / final 输出路径和最小 repair 建议，可作为后续 resume / repair 的状态基础。
+
 ### Phase 2：Slot Profile 与 Prompt Mapping
 
 建立 prompt 组到 `PetVisualSlot` / action group 语义的映射。
