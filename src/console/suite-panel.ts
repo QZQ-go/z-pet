@@ -206,7 +206,7 @@ export function mountSuitePanelInteractions({
 				return;
 			}
 
-			const importedSuiteName = resolveNewImportedSuiteName(
+			const importedSuite = resolveNewImportedSuite(
 				preferencesBeforeImport,
 				importResult.preferences,
 			);
@@ -218,10 +218,11 @@ export function mountSuitePanelInteractions({
 			setOpenSuiteMenuId(null);
 			setPendingDeleteSuiteId(null);
 			syncMarkup();
+			focusImportedSuiteSwitchAction(root, importedSuite?.id ?? null);
 			toastController.show({
 				title: copy.successTitle,
-				message: importedSuiteName
-					? copy.successMessageWithSuiteName(importedSuiteName)
+				message: importedSuite
+					? copy.successMessageWithSuiteName(importedSuite.name)
 					: copy.successMessage,
 				tone: "success",
 			});
@@ -447,10 +448,10 @@ export function mountSuitePanelInteractions({
 	deleteDialog?.focus();
 }
 
-function resolveNewImportedSuiteName(
+function resolveNewImportedSuite(
 	beforeImport: PetPreferences,
 	afterImport: PetPreferences,
-): string | null {
+): { id: string; name: string } | null {
 	const existingSuiteIds = new Set(
 		beforeImport.suiteLibrary.suites.map((suite) => suite.id),
 	);
@@ -459,7 +460,24 @@ function resolveNewImportedSuiteName(
 	);
 	const importedSuiteName = importedSuite?.name.trim();
 
-	return importedSuiteName ? importedSuiteName : null;
+	return importedSuite && importedSuiteName
+		? { id: importedSuite.id, name: importedSuiteName }
+		: null;
+}
+
+function focusImportedSuiteSwitchAction(
+	root: HTMLElement,
+	importedSuiteId: string | null,
+): void {
+	if (!importedSuiteId) {
+		return;
+	}
+
+	const switchAction = Array.from(
+		root.querySelectorAll<HTMLButtonElement>("[data-suite-switch]"),
+	).find((action) => action.dataset.suiteSwitch === importedSuiteId);
+
+	switchAction?.focus();
 }
 
 function resolveSuitePackageImportFailureMessage(

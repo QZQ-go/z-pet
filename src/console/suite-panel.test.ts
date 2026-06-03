@@ -41,6 +41,7 @@ describe("suite-panel", () => {
 		createPetConsoleToastControllerMock.mockClear();
 		toastControllerShowMock.mockClear();
 		window.history.replaceState({}, "", "http://localhost:3000/");
+		document.body.replaceChildren();
 	});
 
 	it("shows suite management actions from suite policy", () => {
@@ -496,6 +497,7 @@ describe("suite-panel", () => {
 
 	it("imports a pet suite from the suite panel without switching the active suite", async () => {
 		const root = document.createElement("div");
+		document.body.append(root);
 		const storage = createStorageStub();
 		const importSuitePackage = vi.fn(async (preferences) => ({
 			status: "imported" as const,
@@ -552,6 +554,9 @@ describe("suite-panel", () => {
 		expect(
 			root.querySelector('[data-suite-card="suite-imported"]'),
 		).not.toBeNull();
+		expect(document.activeElement).toBe(
+			root.querySelector('[data-suite-switch="suite-imported"]'),
+		);
 		expect(toastControllerShowMock).toHaveBeenCalledWith({
 			title: "套组已导入",
 			message: "已导入：导入的桌宠。当前桌宠未切换。",
@@ -561,6 +566,7 @@ describe("suite-panel", () => {
 
 	it("installs a hatch-generated zpet package without switching the active suite", async () => {
 		const root = document.createElement("div");
+		document.body.append(root);
 		const storage = createStorageStub();
 		const importSuitePackage = vi.fn(async (preferences) => ({
 			status: "imported" as const,
@@ -617,6 +623,9 @@ describe("suite-panel", () => {
 			"default-suite",
 		);
 		expect(root.querySelector('[data-suite-card="suite-hatch"]')).not.toBeNull();
+		expect(document.activeElement).toBe(
+			root.querySelector('[data-suite-switch="suite-hatch"]'),
+		);
 		expect(toastControllerShowMock).toHaveBeenCalledWith({
 			title: "Hatch 桌宠已安装",
 			message: "已安装：Hatch 小Z。当前桌宠未切换。",
@@ -626,6 +635,7 @@ describe("suite-panel", () => {
 
 	it("falls back to generic import success copy when no new suite can be identified", async () => {
 		const root = document.createElement("div");
+		document.body.append(root);
 		const storage = createStorageStub();
 		const importSuitePackage = vi.fn(async (preferences) => ({
 			status: "imported" as const,
