@@ -1,7 +1,7 @@
 import type { PetPreferences } from "../state/pet-preferences";
 import { exportActivePetSuitePackageArchive } from "../suite/pet-suite-package-export";
 import { importPetSuitePackageArchiveWithResult } from "../suite/pet-suite-package-import";
-import { openPetSuitePackageArchive } from "../suite/pet-suite-package-open";
+import { openPetSuitePackageArchiveWithResult } from "../suite/pet-suite-package-open";
 import { savePetSuitePackageArchive } from "../suite/pet-suite-package-save";
 import { createTauriAppDataAssetStoreDriver } from "../asset-store/pet-tauri-app-data-asset-store";
 import { recordRendererDiagnostic } from "../diagnostics/local-diagnostic-producer";
@@ -82,8 +82,8 @@ export function createDefaultSuitePackageImporter(): PetSuitePackageImporter {
 
 	return {
 		async importSuitePackage(preferences) {
-			const openedPackage = await openPetSuitePackageArchive();
-			if (!openedPackage) {
+			const openedPackage = await openPetSuitePackageArchiveWithResult();
+			if (openedPackage.status === "cancelled") {
 				recordRendererDiagnostic({
 					surface: "console",
 					category: "suite-package-import-cancelled",
@@ -91,6 +91,20 @@ export function createDefaultSuitePackageImporter(): PetSuitePackageImporter {
 					message: "pet suite package import open was cancelled",
 				});
 				return { status: "cancelled" };
+			}
+
+			if (openedPackage.status === "failed") {
+				recordRendererDiagnostic({
+					surface: "console",
+					category: "suite-package-import-open-failed",
+					severity: "warn",
+					message: "failed to open pet suite package archive",
+					payload: {
+						packageId: openedPackage.packageId,
+						reason: openedPackage.reason,
+					},
+				});
+				return { status: "failed" };
 			}
 
 			const importResult = await importPetSuitePackageArchiveWithResult(

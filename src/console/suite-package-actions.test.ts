@@ -26,7 +26,7 @@ vi.mock("../suite/pet-suite-package-import", () => ({
 }));
 
 vi.mock("../suite/pet-suite-package-open", () => ({
-	openPetSuitePackageArchive: openPetSuitePackageArchiveMock,
+	openPetSuitePackageArchiveWithResult: openPetSuitePackageArchiveMock,
 }));
 
 vi.mock("../suite/pet-suite-package-save", () => ({
@@ -128,7 +128,7 @@ describe("suite-package-actions", () => {
 	});
 
 	it("records a low-sensitivity diagnostic when suite import open is cancelled", async () => {
-		openPetSuitePackageArchiveMock.mockResolvedValue(null);
+		openPetSuitePackageArchiveMock.mockResolvedValue({ status: "cancelled" });
 
 		const result = await createDefaultSuitePackageImporter().importSuitePackage(
 			createDefaultPetPreferences(),
@@ -143,9 +143,38 @@ describe("suite-package-actions", () => {
 		});
 	});
 
+	it("reports failed package open results as import failures without leaking paths", async () => {
+		openPetSuitePackageArchiveMock.mockResolvedValue({
+			status: "failed",
+			reason: "empty-archive",
+			packageId: "imported-123-secret",
+		});
+
+		const result = await createDefaultSuitePackageImporter().importSuitePackage(
+			createDefaultPetPreferences(),
+		);
+
+		expect(result).toEqual({ status: "failed" });
+		expect(importPetSuitePackageArchiveWithResultMock).not.toHaveBeenCalled();
+		expect(recordRendererDiagnosticMock).toHaveBeenCalledWith({
+			surface: "console",
+			category: "suite-package-import-open-failed",
+			severity: "warn",
+			message: "failed to open pet suite package archive",
+			payload: {
+				packageId: "imported-123-secret",
+				reason: "empty-archive",
+			},
+		});
+		expect(JSON.stringify(recordRendererDiagnosticMock.mock.calls)).not.toContain(
+			"/Users/qzq",
+		);
+	});
+
 	it("records a low-sensitivity diagnostic when suite import fails", async () => {
 		const preferences = createDefaultPetPreferences();
 		openPetSuitePackageArchiveMock.mockResolvedValue({
+			status: "opened",
 			path: "/Users/qzq/Desktop/secret.zpet",
 			bytes: new Uint8Array([1]),
 			packageId: "imported-123-secret",
@@ -174,6 +203,7 @@ describe("suite-package-actions", () => {
 	it("records a low-sensitivity diagnostic when suite import is duplicate", async () => {
 		const preferences = createDefaultPetPreferences();
 		openPetSuitePackageArchiveMock.mockResolvedValue({
+			status: "opened",
 			path: "/Users/qzq/Desktop/secret.zpet",
 			bytes: new Uint8Array([1]),
 			packageId: "imported-123-secret",

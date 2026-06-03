@@ -296,6 +296,7 @@ Manifest 应填充：
 - 当前入口只接受 `zpet-hatch package` 产出的 `.zpet`，并复用现有 `PetSuitePackageImporter` / `.zpet` 导入链路；
 - 安装成功、重复、取消和失败都沿用保守导入语义：不覆盖现有套组，不自动切换当前桌宠，失败不改变 preferences；
 - 安装 / 导入成功反馈已带出新增 suite 名称，用户可以立即确认本次 Hatch 结果安装到了套组库；
+- `.zpet` 打开结果已区分用户取消与空包 / 读取失败，Hatch 安装入口会对无效包给出失败反馈，而不是静默当作取消；
 - App 仍不直接理解 prompt、抠图、QA 规则、provider 私有协议或 `tools/z-pet-tool` run folder；
 - App 内任务状态、失败原因、contact sheet review、局部重试和临时文件清理尚未接入，后续应在稳定任务接口或 sidecar / 本地服务方案明确后继续推进。
 
