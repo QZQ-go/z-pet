@@ -242,6 +242,21 @@ describe("suite-package-actions", () => {
 				galleryItemCount: 18,
 			},
 		});
+		expect(recordRendererDiagnosticMock).toHaveBeenCalledWith({
+			surface: "console",
+			category: "suite-package-imported",
+			severity: "info",
+			message: "pet suite package import installed a new suite",
+			payload: {
+				packageId: "imported-123-secret",
+				suiteName: "Hatch 小Z",
+				assetCount: 17,
+				galleryItemCount: 18,
+			},
+		});
+		expect(JSON.stringify(recordRendererDiagnosticMock.mock.calls)).not.toContain(
+			"/Users/qzq",
+		);
 	});
 
 	it("records a low-sensitivity diagnostic when suite import is duplicate", async () => {
@@ -282,6 +297,9 @@ describe("suite-package-actions", () => {
 			message: "pet suite package import matched an existing imported suite",
 			payload: {
 				packageId: "imported-123-secret",
+				suiteName: "Hatch 小Z",
+				assetCount: 17,
+				galleryItemCount: 18,
 			},
 		});
 		expect(JSON.stringify(recordRendererDiagnosticMock.mock.calls)).not.toContain(

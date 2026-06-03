@@ -1,5 +1,6 @@
 import type { PetPreferences } from "../state/pet-preferences";
 import type { ImportedPetSuitePackageSummary } from "../suite/pet-suite-package-import";
+import type { LocalDiagnosticPayload } from "../diagnostics/local-diagnostics";
 import { exportActivePetSuitePackageArchive } from "../suite/pet-suite-package-export";
 import { importPetSuitePackageArchiveWithResult } from "../suite/pet-suite-package-import";
 import { openPetSuitePackageArchiveWithResult } from "../suite/pet-suite-package-open";
@@ -148,15 +149,29 @@ export function createDefaultSuitePackageImporter(): PetSuitePackageImporter {
 				});
 			}
 
+			if (importResult.status === "imported") {
+				recordRendererDiagnostic({
+					surface: "console",
+					category: "suite-package-imported",
+					severity: "info",
+					message: "pet suite package import installed a new suite",
+					payload: createSuitePackageImportDiagnosticPayload({
+						packageId: openedPackage.packageId,
+						summary: importResult.summary,
+					}),
+				});
+			}
+
 			if (importResult.status === "duplicate") {
 				recordRendererDiagnostic({
 					surface: "console",
 					category: "suite-package-import-duplicate",
 					severity: "info",
 					message: "pet suite package import matched an existing imported suite",
-					payload: {
+					payload: createSuitePackageImportDiagnosticPayload({
 						packageId: openedPackage.packageId,
-					},
+						summary: importResult.summary,
+					}),
 				});
 			}
 
@@ -164,6 +179,25 @@ export function createDefaultSuitePackageImporter(): PetSuitePackageImporter {
 				? { status: "failed", reason: "archive-invalid" }
 				: importResult;
 		},
+	};
+}
+
+function createSuitePackageImportDiagnosticPayload({
+	packageId,
+	summary,
+}: {
+	packageId: string;
+	summary: ImportedPetSuitePackageSummary | undefined;
+}): LocalDiagnosticPayload {
+	return {
+		packageId,
+		...(summary
+			? {
+					suiteName: summary.suiteName,
+					assetCount: summary.assetCount,
+					galleryItemCount: summary.galleryItemCount,
+				}
+			: {}),
 	};
 }
 

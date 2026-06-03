@@ -305,6 +305,7 @@ Manifest 应填充：
 - `.zpet` 安装时 transparent bounds 预计算按缓存处理，预计算或缓存写入失败不会阻断套组安装，运行时仍可后续重新计算；
 - 安装 / 导入进行中会禁用两个 `.zpet` 入口，并把触发按钮文案切到“安装中…”或“导入中…”，套组面板同步标记 `aria-busy`，避免用户误以为 Hatch 结果安装没有响应；
 - 默认 `.zpet` importer 会在文件打开后、安装前刷新最新 preferences，再把新套组追加到最新状态，降低文件选择期间其他窗口偏好更新被旧快照覆盖的风险；
+- 默认 `.zpet` importer 会为安装成功和重复安装记录低敏感 renderer 诊断，只包含 packageId、suite 名称、素材数量和图库项数量，不记录本机文件路径或 manifest 原文；
 - App 仍不直接理解 prompt、抠图、QA 规则、provider 私有协议或 `tools/z-pet-tool` run folder；
 - App 内任务状态、失败原因、contact sheet review、局部重试和临时文件清理尚未接入，后续应在稳定任务接口或 sidecar / 本地服务方案明确后继续推进。
 
