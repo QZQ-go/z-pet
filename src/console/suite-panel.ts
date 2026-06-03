@@ -161,6 +161,7 @@ export function mountSuitePanelInteractions({
 			duplicateMessage: string;
 			successTitle: string;
 			successMessage: string;
+			successMessageWithSuiteName: (suiteName: string) => string;
 		}): Promise<void> => {
 		if (getIsImportingSuitePackage()) {
 			return;
@@ -171,8 +172,9 @@ export function mountSuitePanelInteractions({
 		hatchImportAction.disabled = true;
 
 		try {
+			const preferencesBeforeImport = getPreferences();
 			const importResult = await suitePackageImporter.importSuitePackage(
-				getPreferences(),
+				preferencesBeforeImport,
 			);
 
 			if (importResult.status === "cancelled") {
@@ -198,6 +200,10 @@ export function mountSuitePanelInteractions({
 				return;
 			}
 
+			const importedSuiteName = resolveNewImportedSuiteName(
+				preferencesBeforeImport,
+				importResult.preferences,
+			);
 			applyLocalPreferenceUpdate(() =>
 				preferencesService.replacePreferences(importResult.preferences),
 			);
@@ -208,7 +214,9 @@ export function mountSuitePanelInteractions({
 			syncMarkup();
 			toastController.show({
 				title: copy.successTitle,
-				message: copy.successMessage,
+				message: importedSuiteName
+					? copy.successMessageWithSuiteName(importedSuiteName)
+					: copy.successMessage,
 				tone: "success",
 			});
 		} catch {
@@ -235,6 +243,8 @@ export function mountSuitePanelInteractions({
 			duplicateMessage: "没有重复导入，也没有修改当前桌宠。",
 			successTitle: "套组已导入",
 			successMessage: "已导入套组，当前桌宠未切换。",
+			successMessageWithSuiteName: (suiteName) =>
+				`已导入：${suiteName}。当前桌宠未切换。`,
 		});
 	});
 
@@ -246,6 +256,8 @@ export function mountSuitePanelInteractions({
 			duplicateMessage: "没有重复安装，也没有修改当前桌宠。",
 			successTitle: "Hatch 桌宠已安装",
 			successMessage: "已安装生成结果，当前桌宠未切换。",
+			successMessageWithSuiteName: (suiteName) =>
+				`已安装：${suiteName}。当前桌宠未切换。`,
 		});
 	});
 
@@ -423,4 +435,19 @@ export function mountSuitePanelInteractions({
 	});
 
 	deleteDialog?.focus();
+}
+
+function resolveNewImportedSuiteName(
+	beforeImport: PetPreferences,
+	afterImport: PetPreferences,
+): string | null {
+	const existingSuiteIds = new Set(
+		beforeImport.suiteLibrary.suites.map((suite) => suite.id),
+	);
+	const importedSuite = afterImport.suiteLibrary.suites.find(
+		(suite) => !existingSuiteIds.has(suite.id),
+	);
+	const importedSuiteName = importedSuite?.name.trim();
+
+	return importedSuiteName ? importedSuiteName : null;
 }

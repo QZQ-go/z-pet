@@ -554,7 +554,7 @@ describe("suite-panel", () => {
 		).not.toBeNull();
 		expect(toastControllerShowMock).toHaveBeenCalledWith({
 			title: "套组已导入",
-			message: "已导入套组，当前桌宠未切换。",
+			message: "已导入：导入的桌宠。当前桌宠未切换。",
 			tone: "success",
 		});
 	});
@@ -619,7 +619,33 @@ describe("suite-panel", () => {
 		expect(root.querySelector('[data-suite-card="suite-hatch"]')).not.toBeNull();
 		expect(toastControllerShowMock).toHaveBeenCalledWith({
 			title: "Hatch 桌宠已安装",
-			message: "已安装生成结果，当前桌宠未切换。",
+			message: "已安装：Hatch 小Z。当前桌宠未切换。",
+			tone: "success",
+		});
+	});
+
+	it("falls back to generic import success copy when no new suite can be identified", async () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		const importSuitePackage = vi.fn(async (preferences) => ({
+			status: "imported" as const,
+			preferences,
+		}));
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+			suitePackageImporter: { importSuitePackage },
+		});
+		openSuitePanel(root);
+
+		root.querySelector<HTMLButtonElement>("[data-suite-import]")?.click();
+		await Promise.resolve();
+		await Promise.resolve();
+
+		expect(toastControllerShowMock).toHaveBeenCalledWith({
+			title: "套组已导入",
+			message: "已导入套组，当前桌宠未切换。",
 			tone: "success",
 		});
 	});
