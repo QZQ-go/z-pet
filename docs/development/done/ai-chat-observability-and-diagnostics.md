@@ -3,7 +3,7 @@
 > 类型：development task plan
 > 创建日期：2026-06-01
 > 状态：done（2026-06-02）
-> 关联 issue：`docs/issue/2026-06-01-ai-chat-thinking-feedback-observability-gap.md`、`docs/issue/2026-05-16-ai-chat-diagnostic-history-gap.md`
+> 关联 issue：`docs/issue/2026-06-01-ai-chat-thinking-feedback-observability-gap.md`、`docs/issue/closed/2026-05-16-ai-chat-diagnostic-history-gap.md`
 > 关联长期文档：`docs/architecture/ai/ai-chat-runtime-events.done.md`、`docs/architecture/ai/ai-pet-action-intents.done.md`、`docs/architecture/runtime/pet-runtime.done.md`、`docs/architecture/runtime/pet-orchestrator-design.done.md`、`docs/architecture/state/preferences-state.done.md`
 
 ## 背景
@@ -427,7 +427,7 @@ smoke 命令会启动真实 Tauri 多窗口链路并在成功或超时后关闭�
 
 完成后回填：
 
-- [x] 更新 `docs/issue/2026-05-16-ai-chat-diagnostic-history-gap.md` 与 `docs/issue/2026-06-01-ai-chat-thinking-feedback-observability-gap.md` 的阶段状态。
+- [x] 更新 `docs/issue/closed/2026-05-16-ai-chat-diagnostic-history-gap.md` 与 `docs/issue/2026-06-01-ai-chat-thinking-feedback-observability-gap.md` 的阶段状态。
 - [x] 同步 `docs/architecture/ai/ai-chat-runtime-events.done.md` 中的诊断边界。
 
 ## 风险与注意事项

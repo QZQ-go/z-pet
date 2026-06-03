@@ -3,7 +3,7 @@
 > 类型：development task plan
 > 创建日期：2026-05-24
 > 状态：done（2026-06-02；Wave 0-6 已完成并完成长期产品 / 架构 / issue 文档回填）
-> 关联 issue：`docs/issue/2026-05-16-ai-chat-diagnostic-history-gap.md`、`docs/issue/2026-04-28-suite-scoped-gallery-storage-boundary.md`
+> 关联 issue：`docs/issue/closed/2026-05-16-ai-chat-diagnostic-history-gap.md`、`docs/issue/2026-04-28-suite-scoped-gallery-storage-boundary.md`
 > 关联长期文档：`docs/product/桌宠套组产品说明.md`、`docs/product/桌宠素材编辑流程.md`、`docs/architecture/ai/ai-gateway.done.md`、`docs/architecture/state/pet-suite-profile-boundary.done.md`、`docs/architecture/state/pet-suite-gallery-space.done.md`
 
 ## 背景
@@ -89,7 +89,7 @@ AI provider、聊天窗口、动作 tool-call、桌宠套组、套组图库、�
 
 目标：
 
-- 已修复 `docs/issue/2026-05-16-ai-chat-diagnostic-history-gap.md` 中的第一层缺口。
+- 已修复 `docs/issue/closed/2026-05-16-ai-chat-diagnostic-history-gap.md` 中的第一层缺口。
 - 聊天失败时，assistant failure message 仍展示简洁用户文案，但历史记录保留最小诊断字段。
 
 已落地：
@@ -146,7 +146,7 @@ npm run build
 
 完成后回填：
 
-- 已更新 `docs/issue/2026-05-16-ai-chat-diagnostic-history-gap.md` 的 Phase 1 状态。
+- 已更新 `docs/issue/closed/2026-05-16-ai-chat-diagnostic-history-gap.md` 的 Phase 1 状态。
 - 已同步 `docs/architecture/ai/ai-chat-runtime-events.done.md` 的 `chat-failed` 低敏字段与 Chat History Persistence 边界。
 
 ## 波次 2：Native chat failure 统一诊断摘要
@@ -204,7 +204,7 @@ npm run build
 
 完成后回填：
 
-- 已更新 `docs/issue/2026-05-16-ai-chat-diagnostic-history-gap.md` 的 Phase 2 状态。
+- 已更新 `docs/issue/closed/2026-05-16-ai-chat-diagnostic-history-gap.md` 的 Phase 2 状态。
 - 已更新 `docs/architecture/ai/ai-gateway.done.md` 与 `docs/architecture/ai/ai-credential-boundary.done.md` 的 native chat failure diagnostic contract。
 
 ## 波次 3：最近失败诊断入口
@@ -246,7 +246,7 @@ npm run build
 
 完成后回填：
 
-- 已更新 `docs/issue/2026-05-16-ai-chat-diagnostic-history-gap.md` 的 Phase 3 状态。
+- 已更新 `docs/issue/closed/2026-05-16-ai-chat-diagnostic-history-gap.md` 的 Phase 3 状态。
 - 已补充 `docs/product/AI桌宠聊天产品说明.md` 的 AI 设置诊断入口语义。
 
 ## 波次 4：关键操作可恢复性审计

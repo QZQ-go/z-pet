@@ -53,7 +53,7 @@
 - Resize geometry fallback：`docs/issue/closed/2026-04-27-pet-suite-resize-geometry-fallback.md`
 - Display scale blur：`docs/issue/closed/2026-04-24-pet-blurry-after-display-scale-change.md`
 - Motion layer reset：`docs/issue/closed/2026-04-24-pet-action-handoff-motion-layer-reset.md`
-- AI diagnostic history：`docs/issue/2026-05-16-ai-chat-diagnostic-history-gap.md`
+- AI diagnostic history：`docs/issue/closed/2026-05-16-ai-chat-diagnostic-history-gap.md`
 
 ## 排查原则
 

@@ -10,23 +10,11 @@
 - 先读当前事实来源：`docs/architecture/ai/ai-gateway.done.md`、`docs/architecture/ai/ai-provider-integration.done.md`、`docs/architecture/ai/ai-credential-boundary.done.md`、`docs/architecture/ai/ai-chat-runtime-events.done.md`。
 - 当前代码入口：`src-tauri/src/commands/ai.rs`、`src-tauri/src/commands/chat_database.rs`、`src/chat/pet-chat-app.ts`、`src/styles.test.ts`。
 
-### [AI Chat Image Request Route Diagnostics Gap](./2026-06-02-ai-chat-image-request-route-diagnostics-gap.md)
-
-- 适用场景：聊天窗口图片预览正常，但发送后返回“当前模型还不支持这类聊天请求”，需要判断图片 part、route vision gate、native adapter 或 provider response 哪一跳失败。
-- 先读当前事实来源：`docs/architecture/ai/ai-provider-integration.done.md`、`docs/architecture/ai/ai-gateway.done.md`、`docs/development/done/ai-chat-attachments.md`。
-- 当前代码入口：`src/chat/pet-chat-app.ts`、`src/chat/pet-chat-ai-responder.ts`、`src/ai/ai-gateway.ts`、`src/ai/ai-tauri-text-chat-runner.ts`、`src-tauri/src/commands/ai.rs`、`src/chat/pet-chat-observability.ts`。
-
 ### [AI Chat Thinking Feedback Observability Gap](./2026-06-01-ai-chat-thinking-feedback-observability-gap.md)
 
 - 适用场景：聊天窗口已经展示“正在想怎么回答…”，但主桌宠没有切到 thinking / feedback 动作，且无法从截图或普通日志定位失败跳点。
 - 先读当前事实来源：`docs/architecture/ai/ai-chat-runtime-events.done.md`、`docs/architecture/ai/ai-pet-action-intents.done.md`、`docs/architecture/runtime/pet-runtime.done.md`、`docs/architecture/runtime/pet-orchestrator-design.done.md`。
 - 当前代码入口：`src/chat/pet-chat-app.ts`、`src/chat/pet-chat-presence-feedback-router.ts`、`src/chat/pet-chat-action-events.ts`、`src/chat/pet-chat-action-runtime-adapter.ts`、`src/pet-app/chat-action-bridge.ts`、`src/pet-app/runtime-projection.ts`、`src/runtime/pet-runtime.ts`。
-
-### [AI Chat Diagnostic History Gap](./2026-05-16-ai-chat-diagnostic-history-gap.md)
-
-- 适用场景：聊天窗口失败后只看到“当前 AI 连接设置没有通过验证”，需要判断 provider、model、apiFormat、endpoint、credential source 或 native HTTP 映射是否异常。
-- 先读当前事实来源：`docs/architecture/ai/ai-chat-runtime-events.done.md`、`docs/architecture/ai/ai-provider-configuration.done.md`、`docs/architecture/ai/ai-credential-boundary.done.md`。
-- 当前代码入口：`src/chat/pet-chat-history-store.ts`、`src/chat/pet-chat-app.ts`、`src/chat/pet-chat-ai-responder.ts`、`src/ai/ai-gateway.ts`、`src/ai/ai-gateway-service.ts`、`src/ai/ai-connection-diagnostic.ts`、`src/ai/ai-tauri-text-chat-runner.ts`、`src-tauri/src/commands/ai.rs`。
 
 ### [Suite-scoped Gallery Storage Boundary](./2026-04-28-suite-scoped-gallery-storage-boundary.md)
 
@@ -56,8 +44,20 @@ Closed issue 是历史诊断与防复发记录。复查同类问题时可以先�
 - 先读当前事实来源：`docs/architecture/assets/pet-asset-geometry-boundary.done.md`、`docs/design/resize-bottom-toolbar-design.md`、`docs/architecture/host-shell-windowing.done.md`。
 - 当前代码入口：`src/asset-store/pet-asset-geometry.ts`、`src/asset-store/pet-geometry.ts`、`src/asset-store/pet-visual-frame.ts`、`src/pet-app/visual-geometry.ts`、`src/pet-app/window-layout-sync.ts`、`src/styles/pet-stage.css`。
 
+### [AI Chat Diagnostic History Gap](./closed/2026-05-16-ai-chat-diagnostic-history-gap.md)
+
+- 适用场景：聊天窗口失败后只看到“当前 AI 连接设置没有通过验证”，需要判断 provider、model、apiFormat、endpoint、credential source 或 native HTTP 映射是否异常。
+- 先读当前事实来源：`docs/architecture/ai/ai-chat-runtime-events.done.md`、`docs/architecture/ai/ai-provider-configuration.done.md`、`docs/architecture/ai/ai-credential-boundary.done.md`。
+- 当前代码入口：`src/chat/pet-chat-history-store.ts`、`src/chat/pet-chat-app.ts`、`src/chat/pet-chat-ai-responder.ts`、`src/ai/ai-gateway.ts`、`src/ai/ai-gateway-service.ts`、`src/ai/ai-connection-diagnostic.ts`、`src/ai/ai-tauri-text-chat-runner.ts`、`src-tauri/src/commands/ai.rs`。
+
+### [AI Chat Image Request Route Diagnostics Gap](./closed/2026-06-02-ai-chat-image-request-route-diagnostics-gap.md)
+
+- 适用场景：聊天窗口图片预览正常，但发送后返回“当前模型还不支持这类聊天请求”，需要判断图片 part、route vision gate、native adapter 或 provider response 哪一跳失败。
+- 先读当前事实来源：`docs/architecture/ai/ai-provider-integration.done.md`、`docs/architecture/ai/ai-gateway.done.md`、`docs/development/done/ai-chat-attachments.md`。
+- 当前代码入口：`src/chat/pet-chat-app.ts`、`src/chat/pet-chat-ai-responder.ts`、`src/ai/ai-gateway.ts`、`src/ai/ai-tauri-text-chat-runner.ts`、`src-tauri/src/commands/ai.rs`、`src/chat/pet-chat-observability.ts`。
+
 ## 使用建议
 
 - 排查 resize：先走 `docs/learning/README.md` 的 resize 分组，再回到本目录 closed issue 看历史坑位。
 - 排查 motion handoff：优先读 architecture 中的 handoff / motion semantics，再读 closed issue 和 learning 复盘。
-- 排查 AI diagnostic history：active issue 是入口，但当前聊天历史允许保存什么、禁止保存什么，以 AI architecture 文档为准。
+- 排查 AI diagnostic history：closed issue 可作为历史脉络，但当前聊天历史允许保存什么、禁止保存什么，以 AI architecture 文档为准。
