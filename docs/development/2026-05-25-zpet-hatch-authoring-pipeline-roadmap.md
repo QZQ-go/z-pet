@@ -307,6 +307,7 @@ Manifest 应填充：
 - 默认 `.zpet` importer 会在文件打开后、安装前刷新最新 preferences，再把新套组追加到最新状态，降低文件选择期间其他窗口偏好更新被旧快照覆盖的风险；
 - 默认 `.zpet` importer 会为安装成功和重复安装记录低敏感 renderer 诊断，只包含 packageId、suite 名称、素材数量和图库项数量，不记录本机文件路径或 manifest 原文；
 - Hatch 安装入口会要求 `single-image-suite` 的 17 个 required active slot 都以 package asset ref 出现在 `appearanceRefs` 中；普通“导入套组”仍接受任意合法 `.zpet`；
+- Hatch 安装入口会把 required slot 覆盖缺失从普通“包内容无效”中区分出来，提示用户重新运行 QA 和 package，而不是继续安装不完整生成结果；
 - App 仍不直接理解 prompt、抠图、QA 规则、provider 私有协议或 `tools/z-pet-tool` run folder；
 - App 内任务状态、失败原因、contact sheet review、局部重试和临时文件清理尚未接入，后续应在稳定任务接口或 sidecar / 本地服务方案明确后继续推进。
 

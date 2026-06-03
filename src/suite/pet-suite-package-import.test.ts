@@ -317,7 +317,10 @@ describe("pet-suite-package-import", () => {
 					requiredAppearanceSlots: ["idle", "rest-phone"],
 				},
 			),
-		).resolves.toEqual({ status: "failed" });
+		).resolves.toEqual({
+			status: "failed",
+			reason: "required-appearance-missing",
+		});
 		expect(driver.assetWrites).toEqual([]);
 
 		await expect(

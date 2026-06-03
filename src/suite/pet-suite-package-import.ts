@@ -44,6 +44,9 @@ export interface ImportedPetSuitePackageSummary {
 	galleryItemCount: number;
 }
 
+export type ImportPetSuitePackageArchiveFailureReason =
+	"required-appearance-missing";
+
 export type ImportPetSuitePackageArchiveResult =
 	| {
 			status: "imported";
@@ -55,7 +58,10 @@ export type ImportPetSuitePackageArchiveResult =
 			preferences: PetPreferences;
 			summary: ImportedPetSuitePackageSummary;
 	  }
-	| { status: "failed" };
+	| {
+			status: "failed";
+			reason?: ImportPetSuitePackageArchiveFailureReason;
+	  };
 
 export async function importPetSuitePackageArchive(
 	preferences: PetPreferences,
@@ -90,7 +96,7 @@ export async function importPetSuitePackageArchiveWithResult(
 			options.requiredAppearanceSlots,
 		)
 	) {
-		return { status: "failed" };
+		return { status: "failed", reason: "required-appearance-missing" };
 	}
 	const precomputeTransparentBounds =
 		options.precomputeTransparentBounds ??

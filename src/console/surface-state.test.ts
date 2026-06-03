@@ -28,6 +28,7 @@ describe("console surface state", () => {
 			openGalleryMenuId: "gallery-item-1",
 			openSuiteMenuId: "suite-1",
 			pendingDeleteSuiteId: "suite-2",
+			recentlyImportedSuiteId: null,
 			isExportingSuitePackage: true,
 			isImportingSuitePackage: true,
 		});

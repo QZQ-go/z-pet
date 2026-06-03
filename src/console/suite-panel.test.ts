@@ -902,6 +902,31 @@ describe("suite-panel", () => {
 		});
 	});
 
+	it("reports incomplete hatch package coverage with QA and package guidance", async () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		const importSuitePackage = vi.fn(async () => ({
+			status: "failed" as const,
+			reason: "required-appearance-missing" as const,
+		}));
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+			suitePackageImporter: { importSuitePackage },
+		});
+		openSuitePanel(root);
+
+		root.querySelector<HTMLButtonElement>("[data-suite-hatch-import]")?.click();
+		await Promise.resolve();
+		await Promise.resolve();
+
+		expect(toastControllerShowMock).toHaveBeenCalledWith({
+			title: "安装失败",
+			message: "Hatch .zpet 缺少必需动作素材，请重新运行 QA 和 package 后重试。",
+		});
+	});
+
 	it("reports duplicate suite package imports without replacing preferences", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();

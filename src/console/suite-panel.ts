@@ -188,6 +188,7 @@ export function mountSuitePanelInteractions({
 			failedMessage: string;
 			failedOpenMessage: string;
 			failedArchiveMessage: string;
+			failedRequiredAppearanceMessage: string;
 			pendingAction: "import" | "hatch";
 			pendingActionLabel: string;
 			requiredAppearanceSlots?: readonly PetVisualSlot[];
@@ -299,6 +300,8 @@ export function mountSuitePanelInteractions({
 			failedMessage: "导入套组失败，请确认文件完整后重试。",
 			failedOpenMessage: "无法读取 .zpet 文件，请确认文件未损坏后重试。",
 			failedArchiveMessage: "套组包内容无效，请确认文件完整后重试。",
+			failedRequiredAppearanceMessage:
+				"套组包缺少必需素材槽位，请确认文件完整后重试。",
 			pendingAction: "import",
 			pendingActionLabel: "导入中…",
 			duplicateTitle: "套组已存在",
@@ -326,6 +329,8 @@ export function mountSuitePanelInteractions({
 			failedMessage: "生成结果无法安装，请确认 .zpet 文件完整后重试。",
 			failedOpenMessage: "无法读取 Hatch .zpet，请重新打包生成结果后重试。",
 			failedArchiveMessage: "Hatch .zpet 内容无效，请重新运行 QA 和 package 后重试。",
+			failedRequiredAppearanceMessage:
+				"Hatch .zpet 缺少必需动作素材，请重新运行 QA 和 package 后重试。",
 			pendingAction: "hatch",
 			pendingActionLabel: "安装中…",
 			requiredAppearanceSlots: HATCH_SINGLE_IMAGE_REQUIRED_APPEARANCE_SLOTS,
@@ -660,6 +665,7 @@ function resolveSuitePackageImportFailureMessage(
 		failedMessage: string;
 		failedOpenMessage: string;
 		failedArchiveMessage: string;
+		failedRequiredAppearanceMessage: string;
 	},
 ): string {
 	if (reason === "open-failed") {
@@ -668,6 +674,10 @@ function resolveSuitePackageImportFailureMessage(
 
 	if (reason === "archive-invalid") {
 		return copy.failedArchiveMessage;
+	}
+
+	if (reason === "required-appearance-missing") {
+		return copy.failedRequiredAppearanceMessage;
 	}
 
 	return copy.failedMessage;

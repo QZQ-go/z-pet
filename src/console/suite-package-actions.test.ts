@@ -193,6 +193,46 @@ describe("suite-package-actions", () => {
 			message: "failed to import pet suite package archive",
 			payload: {
 				packageId: "imported-123-secret",
+				reason: "archive-invalid",
+			},
+		});
+		expect(JSON.stringify(recordRendererDiagnosticMock.mock.calls)).not.toContain(
+			"/Users/qzq",
+		);
+	});
+
+	it("passes through required appearance failures from package import", async () => {
+		const preferences = createDefaultPetPreferences();
+		openPetSuitePackageArchiveMock.mockResolvedValue({
+			status: "opened",
+			path: "/Users/qzq/Desktop/secret.zpet",
+			bytes: new Uint8Array([1]),
+			packageId: "imported-123-secret",
+		});
+		importPetSuitePackageArchiveWithResultMock.mockResolvedValue({
+			status: "failed",
+			reason: "required-appearance-missing",
+		});
+
+		const result = await createDefaultSuitePackageImporter().importSuitePackage(
+			preferences,
+			{
+				requiredAppearanceSlots: ["idle", "working"],
+			},
+		);
+
+		expect(result).toEqual({
+			status: "failed",
+			reason: "required-appearance-missing",
+		});
+		expect(recordRendererDiagnosticMock).toHaveBeenCalledWith({
+			surface: "console",
+			category: "suite-package-import-failed",
+			severity: "warn",
+			message: "failed to import pet suite package archive",
+			payload: {
+				packageId: "imported-123-secret",
+				reason: "required-appearance-missing",
 			},
 		});
 		expect(JSON.stringify(recordRendererDiagnosticMock.mock.calls)).not.toContain(

@@ -17,7 +17,8 @@ export type PetSuitePackageExportResult =
 
 export type PetSuitePackageImportFailureReason =
 	| "open-failed"
-	| "archive-invalid";
+	| "archive-invalid"
+	| "required-appearance-missing";
 
 export interface PetSuitePackageExporter {
 	exportActiveSuite(
@@ -143,6 +144,7 @@ export function createDefaultSuitePackageImporter(): PetSuitePackageImporter {
 			);
 
 			if (importResult.status === "failed") {
+				const reason = resolvePackageImportFailureReason(importResult.reason);
 				recordRendererDiagnostic({
 					surface: "console",
 					category: "suite-package-import-failed",
@@ -150,6 +152,7 @@ export function createDefaultSuitePackageImporter(): PetSuitePackageImporter {
 					message: "failed to import pet suite package archive",
 					payload: {
 						packageId: openedPackage.packageId,
+						reason,
 					},
 				});
 			}
@@ -181,10 +184,19 @@ export function createDefaultSuitePackageImporter(): PetSuitePackageImporter {
 			}
 
 			return importResult.status === "failed"
-				? { status: "failed", reason: "archive-invalid" }
+				? {
+						status: "failed",
+						reason: resolvePackageImportFailureReason(importResult.reason),
+					}
 				: importResult;
 		},
 	};
+}
+
+function resolvePackageImportFailureReason(
+	reason: "required-appearance-missing" | undefined,
+): Exclude<PetSuitePackageImportFailureReason, "open-failed"> {
+	return reason ?? "archive-invalid";
 }
 
 function createSuitePackageImportDiagnosticPayload({
