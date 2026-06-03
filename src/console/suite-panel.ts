@@ -165,6 +165,8 @@ export function mountSuitePanelInteractions({
 			failedMessage: string;
 			failedOpenMessage: string;
 			failedArchiveMessage: string;
+			pendingAction: "import" | "hatch";
+			pendingActionLabel: string;
 			duplicateTitle: string;
 			duplicateMessage: string;
 			duplicateMessageWithSummary: (
@@ -182,8 +184,13 @@ export function mountSuitePanelInteractions({
 		}
 
 		setIsImportingSuitePackage(true);
-		importAction.disabled = true;
-		hatchImportAction.disabled = true;
+		setSuitePackageImportBusyState({
+			root,
+			importAction,
+			hatchImportAction,
+			pendingAction: copy.pendingAction,
+			pendingActionLabel: copy.pendingActionLabel,
+		});
 
 		try {
 			const preferencesBeforeImport = getPreferences();
@@ -254,6 +261,7 @@ export function mountSuitePanelInteractions({
 			if (root.contains(hatchImportAction)) {
 				hatchImportAction.disabled = false;
 			}
+			clearSuitePackageImportBusyState(root);
 		}
 	};
 
@@ -263,6 +271,8 @@ export function mountSuitePanelInteractions({
 			failedMessage: "导入套组失败，请确认文件完整后重试。",
 			failedOpenMessage: "无法读取 .zpet 文件，请确认文件未损坏后重试。",
 			failedArchiveMessage: "套组包内容无效，请确认文件完整后重试。",
+			pendingAction: "import",
+			pendingActionLabel: "导入中…",
 			duplicateTitle: "套组已存在",
 			duplicateMessage: "没有重复导入，也没有修改当前桌宠。",
 			duplicateMessageWithSummary: (summary) =>
@@ -288,6 +298,8 @@ export function mountSuitePanelInteractions({
 			failedMessage: "生成结果无法安装，请确认 .zpet 文件完整后重试。",
 			failedOpenMessage: "无法读取 Hatch .zpet，请重新打包生成结果后重试。",
 			failedArchiveMessage: "Hatch .zpet 内容无效，请重新运行 QA 和 package 后重试。",
+			pendingAction: "hatch",
+			pendingActionLabel: "安装中…",
 			duplicateTitle: "Hatch 桌宠已存在",
 			duplicateMessage: "没有重复安装，也没有修改当前桌宠。",
 			duplicateMessageWithSummary: (summary) =>
@@ -521,6 +533,46 @@ function focusImportedSuiteSwitchAction(
 
 function focusActionEditorNavigation(root: HTMLElement): void {
 	root.querySelector<HTMLButtonElement>('[data-console-nav="assets"]')?.focus();
+}
+
+function setSuitePackageImportBusyState({
+	root,
+	importAction,
+	hatchImportAction,
+	pendingAction,
+	pendingActionLabel,
+}: {
+	root: HTMLElement;
+	importAction: HTMLButtonElement;
+	hatchImportAction: HTMLButtonElement;
+	pendingAction: "import" | "hatch";
+	pendingActionLabel: string;
+}): void {
+	const suitePanel = root.querySelector<HTMLElement>(
+		'[data-console-panel="suite"]',
+	);
+
+	suitePanel?.setAttribute("aria-busy", "true");
+	importAction.disabled = true;
+	hatchImportAction.disabled = true;
+
+	const pendingButton =
+		pendingAction === "hatch" ? hatchImportAction : importAction;
+	pendingButton.dataset.suitePackageIdleLabel = pendingButton.textContent ?? "";
+	pendingButton.textContent = pendingActionLabel;
+}
+
+function clearSuitePackageImportBusyState(root: HTMLElement): void {
+	root
+		.querySelector<HTMLElement>('[data-console-panel="suite"]')
+		?.removeAttribute("aria-busy");
+
+	root
+		.querySelectorAll<HTMLButtonElement>("[data-suite-package-idle-label]")
+		.forEach((button) => {
+			button.textContent = button.dataset.suitePackageIdleLabel ?? "";
+			delete button.dataset.suitePackageIdleLabel;
+		});
 }
 
 function formatImportedSuiteSuccessMessage({

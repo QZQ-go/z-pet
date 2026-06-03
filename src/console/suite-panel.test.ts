@@ -939,6 +939,13 @@ describe("suite-panel", () => {
 		expect(importSuitePackage).toHaveBeenCalledTimes(1);
 		expect(importButton.disabled).toBe(true);
 		expect(hatchImportButton.disabled).toBe(true);
+		expect(importButton.textContent?.trim()).toBe("导入中…");
+		expect(hatchImportButton.textContent?.trim()).toBe("安装 Hatch 结果");
+		expect(
+			root
+				.querySelector<HTMLElement>('[data-console-panel="suite"]')
+				?.getAttribute("aria-busy"),
+		).toBe("true");
 
 		resolveImport({ status: "cancelled" });
 		await Promise.resolve();
@@ -946,6 +953,69 @@ describe("suite-panel", () => {
 
 		expect(importButton.disabled).toBe(false);
 		expect(hatchImportButton.disabled).toBe(false);
+		expect(importButton.textContent?.trim()).toBe("导入套组");
+		expect(
+			root
+				.querySelector<HTMLElement>('[data-console-panel="suite"]')
+				?.getAttribute("aria-busy"),
+		).toBeNull();
+	});
+
+	it("labels the hatch install action while a hatch package import is pending", async () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		let resolveImport: (value: { status: "cancelled" }) => void = () => {
+			throw new Error("Import promise resolver was not initialized");
+		};
+		const importSuitePackage = vi.fn(
+			() =>
+				new Promise<{ status: "cancelled" }>((resolve) => {
+					resolveImport = resolve;
+				}),
+		);
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+			suitePackageImporter: { importSuitePackage },
+		});
+		openSuitePanel(root);
+
+		const importButton = root.querySelector<HTMLButtonElement>(
+			"[data-suite-import]",
+		);
+		const hatchImportButton = root.querySelector<HTMLButtonElement>(
+			"[data-suite-hatch-import]",
+		);
+		if (!importButton || !hatchImportButton) {
+			throw new Error("Expected suite import buttons to mount");
+		}
+
+		hatchImportButton.click();
+
+		expect(importSuitePackage).toHaveBeenCalledTimes(1);
+		expect(importButton.disabled).toBe(true);
+		expect(hatchImportButton.disabled).toBe(true);
+		expect(importButton.textContent?.trim()).toBe("导入套组");
+		expect(hatchImportButton.textContent?.trim()).toBe("安装中…");
+		expect(
+			root
+				.querySelector<HTMLElement>('[data-console-panel="suite"]')
+				?.getAttribute("aria-busy"),
+		).toBe("true");
+
+		resolveImport({ status: "cancelled" });
+		await Promise.resolve();
+		await Promise.resolve();
+
+		expect(importButton.disabled).toBe(false);
+		expect(hatchImportButton.disabled).toBe(false);
+		expect(hatchImportButton.textContent?.trim()).toBe("安装 Hatch 结果");
+		expect(
+			root
+				.querySelector<HTMLElement>('[data-console-panel="suite"]')
+				?.getAttribute("aria-busy"),
+		).toBeNull();
 	});
 
 	it("renders a pet suite module that lists the active suite and switches through preferences service", () => {
