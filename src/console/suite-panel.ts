@@ -1,6 +1,7 @@
 import type { PetConsoleToastController } from "./pet-console-toast";
 import type { PetPreferences } from "../state/pet-preferences";
 import type { PetPreferencesService } from "../state/pet-preferences-service";
+import type { ImportedPetSuitePackageSummary } from "../suite/pet-suite-package-import";
 import { canShowSuiteDeleteAction, resolveActivePetSuite } from "./panels";
 import { projectPetSuitePolicy } from "../state/pet-preferences";
 import type {
@@ -168,7 +169,10 @@ export function mountSuitePanelInteractions({
 			duplicateMessage: string;
 			successTitle: string;
 			successMessage: string;
-			successMessageWithSuiteName: (suiteName: string) => string;
+			successMessageWithSuiteName: (
+				suiteName: string,
+				summary: ImportedPetSuitePackageSummary | undefined,
+			) => string;
 		}): Promise<void> => {
 		if (getIsImportingSuitePackage()) {
 			return;
@@ -227,7 +231,10 @@ export function mountSuitePanelInteractions({
 			toastController.show({
 				title: copy.successTitle,
 				message: importedSuite
-					? copy.successMessageWithSuiteName(importedSuite.name)
+					? copy.successMessageWithSuiteName(
+							importedSuite.name,
+							importResult.summary,
+						)
 					: copy.successMessage,
 				tone: "success",
 			});
@@ -257,8 +264,12 @@ export function mountSuitePanelInteractions({
 			duplicateMessage: "没有重复导入，也没有修改当前桌宠。",
 			successTitle: "套组已导入",
 			successMessage: "已导入套组，当前桌宠未切换。",
-			successMessageWithSuiteName: (suiteName) =>
-				`已导入：${suiteName}。当前桌宠未切换。`,
+			successMessageWithSuiteName: (suiteName, summary) =>
+				formatImportedSuiteSuccessMessage({
+					actionLabel: "已导入",
+					suiteName,
+					summary,
+				}),
 		});
 	});
 
@@ -272,8 +283,12 @@ export function mountSuitePanelInteractions({
 			duplicateMessage: "没有重复安装，也没有修改当前桌宠。",
 			successTitle: "Hatch 桌宠已安装",
 			successMessage: "已安装生成结果，当前桌宠未切换。",
-			successMessageWithSuiteName: (suiteName) =>
-				`已安装：${suiteName}。当前桌宠未切换。`,
+			successMessageWithSuiteName: (suiteName, summary) =>
+				formatImportedSuiteSuccessMessage({
+					actionLabel: "已安装",
+					suiteName,
+					summary,
+				}),
 		});
 	});
 
@@ -491,6 +506,30 @@ function focusImportedSuiteSwitchAction(
 
 function focusActionEditorNavigation(root: HTMLElement): void {
 	root.querySelector<HTMLButtonElement>('[data-console-nav="assets"]')?.focus();
+}
+
+function formatImportedSuiteSuccessMessage({
+	actionLabel,
+	suiteName,
+	summary,
+}: {
+	actionLabel: string;
+	suiteName: string;
+	summary: ImportedPetSuitePackageSummary | undefined;
+}): string {
+	const assetCount = summary?.assetCount;
+	const galleryItemCount = summary?.galleryItemCount;
+
+	if (
+		assetCount === undefined ||
+		galleryItemCount === undefined ||
+		assetCount < 0 ||
+		galleryItemCount < 0
+	) {
+		return `${actionLabel}：${suiteName}。当前桌宠未切换。`;
+	}
+
+	return `${actionLabel}：${suiteName}。含 ${assetCount} 个素材、${galleryItemCount} 个图库项；当前桌宠未切换。`;
 }
 
 function resolveSuitePackageImportFailureMessage(

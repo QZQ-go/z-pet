@@ -1,4 +1,5 @@
 import type { PetPreferences } from "../state/pet-preferences";
+import type { ImportedPetSuitePackageSummary } from "../suite/pet-suite-package-import";
 import { exportActivePetSuitePackageArchive } from "../suite/pet-suite-package-export";
 import { importPetSuitePackageArchiveWithResult } from "../suite/pet-suite-package-import";
 import { openPetSuitePackageArchiveWithResult } from "../suite/pet-suite-package-open";
@@ -23,7 +24,11 @@ export interface PetSuitePackageExporter {
 }
 
 export type PetSuitePackageImportResult =
-	| { status: "imported"; preferences: PetPreferences }
+	| {
+			status: "imported";
+			preferences: PetPreferences;
+			summary?: ImportedPetSuitePackageSummary;
+	  }
 	| { status: "duplicate"; preferences: PetPreferences }
 	| { status: "cancelled" }
 	| {

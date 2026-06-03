@@ -200,6 +200,39 @@ describe("suite-package-actions", () => {
 		);
 	});
 
+	it("passes through imported package summaries", async () => {
+		const preferences = createDefaultPetPreferences();
+		openPetSuitePackageArchiveMock.mockResolvedValue({
+			status: "opened",
+			path: "/Users/qzq/Desktop/secret.zpet",
+			bytes: new Uint8Array([1]),
+			packageId: "imported-123-secret",
+		});
+		importPetSuitePackageArchiveWithResultMock.mockResolvedValue({
+			status: "imported",
+			preferences,
+			summary: {
+				suiteName: "Hatch 小Z",
+				assetCount: 17,
+				galleryItemCount: 18,
+			},
+		});
+
+		const result = await createDefaultSuitePackageImporter().importSuitePackage(
+			preferences,
+		);
+
+		expect(result).toEqual({
+			status: "imported",
+			preferences,
+			summary: {
+				suiteName: "Hatch 小Z",
+				assetCount: 17,
+				galleryItemCount: 18,
+			},
+		});
+	});
+
 	it("records a low-sensitivity diagnostic when suite import is duplicate", async () => {
 		const preferences = createDefaultPetPreferences();
 		openPetSuitePackageArchiveMock.mockResolvedValue({

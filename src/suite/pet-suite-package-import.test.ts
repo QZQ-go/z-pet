@@ -5,7 +5,10 @@ import { createPetPreferencesService } from "../state/pet-preferences-service";
 import { DEFAULT_PET_REST_CONFIG } from "../runtime/pet-runtime-contract";
 import { serializePetSuitePackageArchive } from "./pet-suite-package-archive";
 import type { PetSuitePackageBundle } from "./pet-suite-package-bundle";
-import { importPetSuitePackageArchive } from "./pet-suite-package-import";
+import {
+	importPetSuitePackageArchive,
+	importPetSuitePackageArchiveWithResult,
+} from "./pet-suite-package-import";
 
 const SHA256 =
 	"abcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcd";
@@ -273,6 +276,30 @@ describe("pet-suite-package-import", () => {
 		expect(driver.assetWrites).toEqual([
 			{ path: "imported/pkg-1/idle.webp", bytes: createWebpBytes() },
 		]);
+	});
+
+	it("returns a low-sensitivity summary for imported packages", async () => {
+		const preferences = sanitizePetPreferences({});
+		const driver = createDriver();
+		const archiveBytes = await serializePetSuitePackageArchive(createBundle());
+
+		const result = await importPetSuitePackageArchiveWithResult(
+			preferences,
+			archiveBytes,
+			driver,
+			{
+				packageId: "pkg-1",
+			},
+		);
+
+		expect(result).toMatchObject({
+			status: "imported",
+			summary: {
+				suiteName: "Imported Archive Pet",
+				assetCount: 1,
+				galleryItemCount: 1,
+			},
+		});
 	});
 
 	it("precomputes transparent bounds for installed package assets", async () => {

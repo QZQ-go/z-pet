@@ -570,6 +570,11 @@ describe("suite-panel", () => {
 		const storage = createStorageStub();
 		const importSuitePackage = vi.fn(async (preferences) => ({
 			status: "imported" as const,
+			summary: {
+				suiteName: "Hatch 小Z",
+				assetCount: 17,
+				galleryItemCount: 18,
+			},
 			preferences: {
 				...preferences,
 				suiteLibrary: {
@@ -628,7 +633,7 @@ describe("suite-panel", () => {
 		);
 		expect(toastControllerShowMock).toHaveBeenCalledWith({
 			title: "Hatch 桌宠已安装",
-			message: "已安装：Hatch 小Z。当前桌宠未切换。",
+			message: "已安装：Hatch 小Z。含 17 个素材、18 个图库项；当前桌宠未切换。",
 			tone: "success",
 		});
 	});

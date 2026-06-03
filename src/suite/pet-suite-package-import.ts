@@ -37,8 +37,18 @@ export interface ImportPetSuitePackageArchiveOptions {
 	precomputeTransparentBounds?: PrecomputeAppDataAssetTransparentBounds;
 }
 
+export interface ImportedPetSuitePackageSummary {
+	suiteName: string;
+	assetCount: number;
+	galleryItemCount: number;
+}
+
 export type ImportPetSuitePackageArchiveResult =
-	| { status: "imported"; preferences: PetPreferences }
+	| {
+			status: "imported";
+			preferences: PetPreferences;
+			summary: ImportedPetSuitePackageSummary;
+	  }
 	| { status: "duplicate"; preferences: PetPreferences }
 	| { status: "failed" };
 
@@ -168,6 +178,11 @@ export async function importPetSuitePackageArchiveWithResult(
 
 	return {
 		status: "imported",
+		summary: {
+			suiteName: importedSuite.name,
+			assetCount: Object.keys(bundle.manifest.assets).length,
+			galleryItemCount: importedGalleryItems.length,
+		},
 		preferences: sanitizePetPreferences({
 			...importedPreferences,
 			suiteLibrary: {
