@@ -2,8 +2,11 @@ use serde::{Deserialize, Serialize};
 use std::{
     fs,
     path::{Path, PathBuf},
+    time::Instant,
 };
 use tauri::Manager;
+
+use super::diagnostics;
 
 #[tauri::command]
 pub fn greet(name: &str) -> String {
@@ -18,19 +21,35 @@ pub(crate) struct CursorPosition {
 
 #[tauri::command]
 pub(crate) fn cursor_position(app_handle: tauri::AppHandle) -> Result<CursorPosition, String> {
-    let position = app_handle
-        .cursor_position()
-        .map_err(|error| error.to_string())?;
+    let started_at = Instant::now();
+    let result: Result<CursorPosition, String> = (|| {
+        let position = app_handle
+            .cursor_position()
+            .map_err(|error| error.to_string())?;
 
-    Ok(CursorPosition {
-        x: position.x,
-        y: position.y,
-    })
+        Ok(CursorPosition {
+            x: position.x,
+            y: position.y,
+        })
+    })();
+
+    if let Err(error) = &result {
+        record_window_command_diagnostic("cursor_position", started_at, error, None);
+    }
+
+    result
 }
 
 #[tauri::command]
 pub(crate) fn activate_native_app(app_handle: tauri::AppHandle) -> Result<(), String> {
-    crate::platform::macos::activate_native_app(app_handle)
+    let started_at = Instant::now();
+    let result = crate::platform::macos::activate_native_app(app_handle);
+
+    if let Err(error) = &result {
+        record_window_command_diagnostic("activate_native_app", started_at, error, None);
+    }
+
+    result
 }
 
 #[tauri::command]
@@ -42,9 +61,18 @@ pub(crate) fn exit_app(app_handle: tauri::AppHandle) {
 pub(crate) fn read_pet_window_state(
     app_handle: tauri::AppHandle,
 ) -> Result<PetWindowState, String> {
-    let path = pet_window_state_path(&app_handle)?;
-    let state = read_pet_window_state_file(&path)?;
-    sanitize_pet_window_state_for_current_desktop(&app_handle, state)
+    let started_at = Instant::now();
+    let result: Result<PetWindowState, String> = (|| {
+        let path = pet_window_state_path(&app_handle)?;
+        let state = read_pet_window_state_file(&path)?;
+        sanitize_pet_window_state_for_current_desktop(&app_handle, state)
+    })();
+
+    if let Err(error) = &result {
+        record_window_command_diagnostic("read_pet_window_state", started_at, error, None);
+    }
+
+    result
 }
 
 #[tauri::command]
@@ -52,8 +80,23 @@ pub(crate) fn write_pet_window_state(
     app_handle: tauri::AppHandle,
     position: Option<PetWindowPosition>,
 ) -> Result<(), String> {
-    let path = pet_window_state_path(&app_handle)?;
-    write_pet_window_state_file(&path, position)
+    let started_at = Instant::now();
+    let has_position = position.is_some();
+    let result: Result<(), String> = (|| {
+        let path = pet_window_state_path(&app_handle)?;
+        write_pet_window_state_file(&path, position)
+    })();
+
+    if let Err(error) = &result {
+        record_window_command_diagnostic(
+            "write_pet_window_state",
+            started_at,
+            error,
+            Some(serde_json::json!({ "hasPosition": has_position })),
+        );
+    }
+
+    result
 }
 
 #[tauri::command]
@@ -62,7 +105,22 @@ pub(crate) fn sync_pet_window_frame(
     position: PetWindowPosition,
     size: PetWindowSize,
 ) -> Result<(), String> {
-    sync_main_window_frame(app_handle, position, size)
+    let started_at = Instant::now();
+    let result = sync_main_window_frame(app_handle, position, size);
+
+    if let Err(error) = &result {
+        record_window_command_diagnostic(
+            "sync_pet_window_frame",
+            started_at,
+            error,
+            Some(serde_json::json!({
+                "width": size.width,
+                "height": size.height
+            })),
+        );
+    }
+
+    result
 }
 
 const PET_WINDOW_STATE_FILE: &str = "pet-window-state.json";
@@ -224,6 +282,35 @@ fn write_pet_window_state_file(
     fs::create_dir_all(parent).map_err(|error| error.to_string())?;
     let json = serde_json::to_string_pretty(&state).map_err(|error| error.to_string())?;
     fs::write(path, json).map_err(|error| error.to_string())
+}
+
+fn record_window_command_diagnostic(
+    command: &str,
+    started_at: Instant,
+    error: &str,
+    payload: Option<serde_json::Value>,
+) {
+    diagnostics::append_native_command_failure_diagnostic(
+        "window-command",
+        "window command failed",
+        command,
+        started_at,
+        error,
+        classify_window_command_error(error),
+        payload,
+    );
+}
+
+fn classify_window_command_error(error: &str) -> &'static str {
+    if error.starts_with("Invalid pet window") || error.contains("Invalid pet window") {
+        "invalid-input"
+    } else if error.contains("not found") {
+        "not-found"
+    } else if error.contains("monitor") || error.contains("desktop") {
+        "desktop-query"
+    } else {
+        "native-window"
+    }
 }
 
 fn sanitize_pet_window_size(size: PetWindowSize) -> Result<PetWindowSize, String> {

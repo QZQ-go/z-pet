@@ -40,12 +40,7 @@ pub(crate) fn read_suite_package_file(path: String) -> Result<Response, String> 
     })();
 
     if let Err(error) = &result {
-        record_suite_package_command_diagnostic(
-            "read_suite_package_file",
-            started_at,
-            error,
-            None,
-        );
+        record_suite_package_command_diagnostic("read_suite_package_file", started_at, error, None);
     }
 
     result
@@ -57,23 +52,20 @@ fn record_suite_package_command_diagnostic(
     error: &str,
     byte_len: Option<usize>,
 ) {
-    let mut payload = serde_json::json!({
-        "command": command,
-        "result": "error",
-        "durationMs": started_at.elapsed().as_millis().min(u128::from(u32::MAX)) as u64,
-        "errorKind": classify_suite_package_error(error),
-    });
+    let mut payload = serde_json::Map::new();
 
     if let Some(byte_len) = byte_len {
-        payload["byteLength"] = serde_json::json!(byte_len);
+        payload.insert("byteLength".to_string(), serde_json::json!(byte_len));
     }
 
-    diagnostics::append_native_diagnostic_event_with_payload(
+    diagnostics::append_native_command_failure_diagnostic(
         "suite-package-command",
-        "warn",
         "suite package command failed",
-        Some(error),
-        Some(payload),
+        command,
+        started_at,
+        error,
+        classify_suite_package_error(error),
+        Some(serde_json::Value::Object(payload)),
     );
 }
 
@@ -346,7 +338,10 @@ mod tests {
         assert_eq!(event.source, "tauri");
         assert_eq!(event.severity, "warn");
         assert_eq!(event.message, "suite package command failed");
-        assert_eq!(event.reason.as_deref(), Some("Suite package export path must end with .zpet"));
+        assert_eq!(
+            event.reason.as_deref(),
+            Some("Suite package export path must end with .zpet")
+        );
         assert!(serialized.contains("\"command\":\"write_suite_package_file\""));
         assert!(serialized.contains("\"result\":\"error\""));
         assert!(serialized.contains("\"errorKind\":\"invalid-extension\""));

@@ -1,12 +1,15 @@
 use std::{
     fs,
     path::{Component, Path, PathBuf},
+    time::Instant,
 };
 
 use base64::{engine::general_purpose, Engine as _};
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use tauri::Manager;
+
+use super::diagnostics;
 
 const CHAT_DATABASE_DIRECTORY: &str = "chat";
 const CHAT_DATABASE_FILE: &str = "chat.sqlite";
@@ -422,8 +425,10 @@ pub(crate) struct ChatAttachmentFileWriteResult {
 pub(crate) fn initialize_chat_database(
     app_handle: tauri::AppHandle,
 ) -> Result<ChatDatabaseStatus, String> {
-    let database_path = chat_database_path(&app_handle)?;
-    initialize_chat_database_at_path(&database_path)
+    run_chat_database_command("initialize_chat_database", None, || {
+        let database_path = chat_database_path(&app_handle)?;
+        initialize_chat_database_at_path(&database_path)
+    })
 }
 
 #[tauri::command]
@@ -431,8 +436,15 @@ pub(crate) fn chat_list_sessions(
     app_handle: tauri::AppHandle,
     input: ChatListSessionsInput,
 ) -> Result<Vec<ChatSessionSummary>, String> {
-    let connection = open_chat_database_connection(&app_handle)?;
-    list_chat_sessions(&connection, &input)
+    let payload = serde_json::json!({
+        "limit": input.limit,
+        "offset": input.offset,
+        "includeArchived": input.include_archived
+    });
+    run_chat_database_command("chat_list_sessions", Some(payload), || {
+        let connection = open_chat_database_connection(&app_handle)?;
+        list_chat_sessions(&connection, &input)
+    })
 }
 
 #[tauri::command]
@@ -440,8 +452,10 @@ pub(crate) fn chat_get_session(
     app_handle: tauri::AppHandle,
     input: ChatGetSessionInput,
 ) -> Result<Option<ChatSession>, String> {
-    let connection = open_chat_database_connection(&app_handle)?;
-    get_chat_session(&connection, &input.session_id)
+    run_chat_database_command("chat_get_session", None, || {
+        let connection = open_chat_database_connection(&app_handle)?;
+        get_chat_session(&connection, &input.session_id)
+    })
 }
 
 #[tauri::command]
@@ -449,8 +463,15 @@ pub(crate) fn chat_create_session(
     app_handle: tauri::AppHandle,
     input: ChatCreateSessionInput,
 ) -> Result<ChatSession, String> {
-    let mut connection = open_chat_database_connection(&app_handle)?;
-    create_chat_session(&mut connection, &input)
+    let payload = serde_json::json!({
+        "hasExplicitId": input.id.as_deref().is_some_and(|id| !id.trim().is_empty()),
+        "hasSuiteId": input.suite_id.is_some(),
+        "hasTitle": input.title.as_deref().is_some_and(|title| !title.trim().is_empty())
+    });
+    run_chat_database_command("chat_create_session", Some(payload), || {
+        let mut connection = open_chat_database_connection(&app_handle)?;
+        create_chat_session(&mut connection, &input)
+    })
 }
 
 #[tauri::command]
@@ -458,8 +479,11 @@ pub(crate) fn chat_rename_session(
     app_handle: tauri::AppHandle,
     input: ChatRenameSessionInput,
 ) -> Result<(), String> {
-    let connection = open_chat_database_connection(&app_handle)?;
-    rename_chat_session(&connection, &input)
+    let payload = serde_json::json!({ "titleLength": input.title.len() });
+    run_chat_database_command("chat_rename_session", Some(payload), || {
+        let connection = open_chat_database_connection(&app_handle)?;
+        rename_chat_session(&connection, &input)
+    })
 }
 
 #[tauri::command]
@@ -467,8 +491,15 @@ pub(crate) fn chat_update_session_title(
     app_handle: tauri::AppHandle,
     input: ChatUpdateSessionTitleInput,
 ) -> Result<ChatUpdateSessionTitleResult, String> {
-    let connection = open_chat_database_connection(&app_handle)?;
-    update_chat_session_title(&connection, &input)
+    let payload = serde_json::json!({
+        "titleLength": input.title.len(),
+        "hasExpectedTitleSources": input.expected_title_sources.is_some(),
+        "hasExpectedUpdatedAt": input.expected_updated_at.is_some()
+    });
+    run_chat_database_command("chat_update_session_title", Some(payload), || {
+        let connection = open_chat_database_connection(&app_handle)?;
+        update_chat_session_title(&connection, &input)
+    })
 }
 
 #[tauri::command]
@@ -476,8 +507,10 @@ pub(crate) fn chat_delete_session(
     app_handle: tauri::AppHandle,
     input: ChatDeleteSessionInput,
 ) -> Result<(), String> {
-    let mut connection = open_chat_database_connection(&app_handle)?;
-    delete_chat_session(&mut connection, &input.session_id)
+    run_chat_database_command("chat_delete_session", None, || {
+        let mut connection = open_chat_database_connection(&app_handle)?;
+        delete_chat_session(&mut connection, &input.session_id)
+    })
 }
 
 #[tauri::command]
@@ -485,8 +518,16 @@ pub(crate) fn chat_append_message(
     app_handle: tauri::AppHandle,
     input: ChatAppendMessageInput,
 ) -> Result<ChatMessage, String> {
-    let mut connection = open_chat_database_connection(&app_handle)?;
-    append_chat_message(&mut connection, &input)
+    let payload = serde_json::json!({
+        "contentLength": input.content.len(),
+        "attachmentCount": input.attachments.as_ref().map_or(0, Vec::len),
+        "includeInAiHistory": input.include_in_ai_history,
+        "hasMetadata": input.metadata.is_some()
+    });
+    run_chat_database_command("chat_append_message", Some(payload), || {
+        let mut connection = open_chat_database_connection(&app_handle)?;
+        append_chat_message(&mut connection, &input)
+    })
 }
 
 #[tauri::command]
@@ -494,8 +535,14 @@ pub(crate) fn chat_update_message_content(
     app_handle: tauri::AppHandle,
     input: ChatUpdateMessageContentInput,
 ) -> Result<Option<ChatMessage>, String> {
-    let mut connection = open_chat_database_connection(&app_handle)?;
-    update_chat_message_content(&mut connection, &input)
+    let payload = serde_json::json!({
+        "contentLength": input.content.len(),
+        "hasMetadata": input.metadata.is_some()
+    });
+    run_chat_database_command("chat_update_message_content", Some(payload), || {
+        let mut connection = open_chat_database_connection(&app_handle)?;
+        update_chat_message_content(&mut connection, &input)
+    })
 }
 
 #[tauri::command]
@@ -503,16 +550,21 @@ pub(crate) fn chat_set_current_message(
     app_handle: tauri::AppHandle,
     input: ChatSetCurrentMessageInput,
 ) -> Result<(), String> {
-    let mut connection = open_chat_database_connection(&app_handle)?;
-    set_chat_current_message(&mut connection, &input)
+    let payload = serde_json::json!({ "hasMessageId": input.message_id.is_some() });
+    run_chat_database_command("chat_set_current_message", Some(payload), || {
+        let mut connection = open_chat_database_connection(&app_handle)?;
+        set_chat_current_message(&mut connection, &input)
+    })
 }
 
 #[tauri::command]
 pub(crate) fn chat_get_active_session_id(
     app_handle: tauri::AppHandle,
 ) -> Result<Option<String>, String> {
-    let connection = open_chat_database_connection(&app_handle)?;
-    get_chat_meta(&connection, "active_session_id")
+    run_chat_database_command("chat_get_active_session_id", None, || {
+        let connection = open_chat_database_connection(&app_handle)?;
+        get_chat_meta(&connection, "active_session_id")
+    })
 }
 
 #[tauri::command]
@@ -520,8 +572,11 @@ pub(crate) fn chat_set_active_session(
     app_handle: tauri::AppHandle,
     input: ChatSetActiveSessionInput,
 ) -> Result<(), String> {
-    let mut connection = open_chat_database_connection(&app_handle)?;
-    set_chat_active_session(&mut connection, input.session_id.as_deref())
+    let payload = serde_json::json!({ "hasSessionId": input.session_id.is_some() });
+    run_chat_database_command("chat_set_active_session", Some(payload), || {
+        let mut connection = open_chat_database_connection(&app_handle)?;
+        set_chat_active_session(&mut connection, input.session_id.as_deref())
+    })
 }
 
 #[tauri::command]
@@ -529,8 +584,16 @@ pub(crate) fn chat_search_messages(
     app_handle: tauri::AppHandle,
     input: ChatSearchMessagesInput,
 ) -> Result<Vec<ChatMessageSearchResult>, String> {
-    let connection = open_chat_database_connection(&app_handle)?;
-    search_chat_messages(&connection, &input)
+    let payload = serde_json::json!({
+        "queryLength": input.query.len(),
+        "limit": input.limit,
+        "offset": input.offset,
+        "includeArchived": input.include_archived
+    });
+    run_chat_database_command("chat_search_messages", Some(payload), || {
+        let connection = open_chat_database_connection(&app_handle)?;
+        search_chat_messages(&connection, &input)
+    })
 }
 
 #[tauri::command]
@@ -538,8 +601,15 @@ pub(crate) fn chat_get_ai_failure_diagnostics(
     app_handle: tauri::AppHandle,
     input: ChatGetAiFailureDiagnosticsInput,
 ) -> Result<Vec<ChatAiFailureDiagnosticSummary>, String> {
-    let connection = open_chat_database_connection(&app_handle)?;
-    get_chat_ai_failure_diagnostics(&connection, &input)
+    let payload = serde_json::json!({
+        "limit": input.limit,
+        "offset": input.offset,
+        "includeArchived": input.include_archived
+    });
+    run_chat_database_command("chat_get_ai_failure_diagnostics", Some(payload), || {
+        let connection = open_chat_database_connection(&app_handle)?;
+        get_chat_ai_failure_diagnostics(&connection, &input)
+    })
 }
 
 #[tauri::command]
@@ -547,8 +617,15 @@ pub(crate) fn chat_append_action_event(
     app_handle: tauri::AppHandle,
     input: ChatAppendActionEventInput,
 ) -> Result<ChatActionEvent, String> {
-    let mut connection = open_chat_database_connection(&app_handle)?;
-    append_chat_action_event(&mut connection, &input)
+    let payload = serde_json::json!({
+        "hasMessageId": input.message_id.is_some(),
+        "hasActionToken": input.action_token.is_some(),
+        "hasErrorCode": input.error_code.is_some()
+    });
+    run_chat_database_command("chat_append_action_event", Some(payload), || {
+        let mut connection = open_chat_database_connection(&app_handle)?;
+        append_chat_action_event(&mut connection, &input)
+    })
 }
 
 #[tauri::command]
@@ -556,32 +633,45 @@ pub(crate) fn chat_list_action_events(
     app_handle: tauri::AppHandle,
     input: ChatListActionEventsInput,
 ) -> Result<Vec<ChatActionEvent>, String> {
-    let connection = open_chat_database_connection(&app_handle)?;
-    list_chat_action_events(&connection, &input)
+    let payload = serde_json::json!({
+        "hasSessionId": input.session_id.is_some(),
+        "hasMessageId": input.message_id.is_some(),
+        "hasEventKind": input.event_kind.is_some(),
+        "limit": input.limit,
+        "offset": input.offset
+    });
+    run_chat_database_command("chat_list_action_events", Some(payload), || {
+        let connection = open_chat_database_connection(&app_handle)?;
+        list_chat_action_events(&connection, &input)
+    })
 }
 
 #[tauri::command]
 pub(crate) fn chat_get_local_storage_v1_imported_at(
     app_handle: tauri::AppHandle,
 ) -> Result<Option<String>, String> {
-    let connection = open_chat_database_connection(&app_handle)?;
-    get_chat_meta(&connection, CHAT_DATABASE_LOCAL_STORAGE_V1_IMPORTED_AT_KEY)
+    run_chat_database_command("chat_get_local_storage_v1_imported_at", None, || {
+        let connection = open_chat_database_connection(&app_handle)?;
+        get_chat_meta(&connection, CHAT_DATABASE_LOCAL_STORAGE_V1_IMPORTED_AT_KEY)
+    })
 }
 
 #[tauri::command]
 pub(crate) fn chat_mark_local_storage_v1_imported(
     app_handle: tauri::AppHandle,
 ) -> Result<String, String> {
-    let connection = open_chat_database_connection(&app_handle)?;
-    let imported_at = current_timestamp();
+    run_chat_database_command("chat_mark_local_storage_v1_imported", None, || {
+        let connection = open_chat_database_connection(&app_handle)?;
+        let imported_at = current_timestamp();
 
-    set_chat_meta(
-        &connection,
-        CHAT_DATABASE_LOCAL_STORAGE_V1_IMPORTED_AT_KEY,
-        &imported_at,
-    )?;
+        set_chat_meta(
+            &connection,
+            CHAT_DATABASE_LOCAL_STORAGE_V1_IMPORTED_AT_KEY,
+            &imported_at,
+        )?;
 
-    Ok(imported_at)
+        Ok(imported_at)
+    })
 }
 
 #[tauri::command]
@@ -589,25 +679,29 @@ pub(crate) fn chat_write_image_attachment_file(
     app_handle: tauri::AppHandle,
     input: ChatWriteImageAttachmentFileInput,
 ) -> Result<ChatAttachmentFileWriteResult, String> {
-    let session_id = sanitize_required_string(&input.session_id, "Invalid chat session id")?;
-    let attachment_id =
-        sanitize_required_string(&input.attachment_id, "Invalid chat attachment id")?;
-    let media_type = sanitize_chat_attachment_media_type(&input.media_type)?;
-    let storage_ref = create_chat_attachment_storage_ref(&session_id, &attachment_id, &media_type)?;
-    let bytes = decode_chat_attachment_data_url(&input.data_url, &media_type)?;
-    let root = chat_data_root(&app_handle)?;
-    fs::create_dir_all(&root).map_err(|error| error.to_string())?;
-    let file_path = resolve_chat_attachment_write_path(&root, &storage_ref)?;
-    let parent = file_path
-        .parent()
-        .ok_or_else(|| "Invalid chat attachment parent".to_string())?;
+    let payload = serde_json::json!({ "dataUrlLength": input.data_url.len() });
+    run_chat_database_command("chat_write_image_attachment_file", Some(payload), || {
+        let session_id = sanitize_required_string(&input.session_id, "Invalid chat session id")?;
+        let attachment_id =
+            sanitize_required_string(&input.attachment_id, "Invalid chat attachment id")?;
+        let media_type = sanitize_chat_attachment_media_type(&input.media_type)?;
+        let storage_ref =
+            create_chat_attachment_storage_ref(&session_id, &attachment_id, &media_type)?;
+        let bytes = decode_chat_attachment_data_url(&input.data_url, &media_type)?;
+        let root = chat_data_root(&app_handle)?;
+        fs::create_dir_all(&root).map_err(|error| error.to_string())?;
+        let file_path = resolve_chat_attachment_write_path(&root, &storage_ref)?;
+        let parent = file_path
+            .parent()
+            .ok_or_else(|| "Invalid chat attachment parent".to_string())?;
 
-    fs::create_dir_all(parent).map_err(|error| error.to_string())?;
-    fs::write(&file_path, bytes).map_err(|error| error.to_string())?;
+        fs::create_dir_all(parent).map_err(|error| error.to_string())?;
+        fs::write(&file_path, bytes).map_err(|error| error.to_string())?;
 
-    Ok(ChatAttachmentFileWriteResult {
-        storage_ref,
-        file_path: file_path.to_string_lossy().into_owned(),
+        Ok(ChatAttachmentFileWriteResult {
+            storage_ref,
+            file_path: file_path.to_string_lossy().into_owned(),
+        })
     })
 }
 
@@ -616,10 +710,12 @@ pub(crate) fn chat_resolve_attachment_file_path(
     app_handle: tauri::AppHandle,
     storage_ref: String,
 ) -> Result<String, String> {
-    let root = chat_data_root(&app_handle)?;
-    fs::create_dir_all(&root).map_err(|error| error.to_string())?;
-    let file_path = resolve_chat_attachment_read_path(&root, &storage_ref)?;
-    Ok(file_path.to_string_lossy().into_owned())
+    run_chat_database_command("chat_resolve_attachment_file_path", None, || {
+        let root = chat_data_root(&app_handle)?;
+        fs::create_dir_all(&root).map_err(|error| error.to_string())?;
+        let file_path = resolve_chat_attachment_read_path(&root, &storage_ref)?;
+        Ok(file_path.to_string_lossy().into_owned())
+    })
 }
 
 #[tauri::command]
@@ -627,25 +723,64 @@ pub(crate) fn chat_delete_session_attachment_files(
     app_handle: tauri::AppHandle,
     session_id: String,
 ) -> Result<(), String> {
-    let safe_session_id = sanitize_storage_ref_segment(&session_id)?;
-    let root = chat_data_root(&app_handle)?;
-    let session_attachment_path = root
-        .join(CHAT_ATTACHMENT_DIRECTORY)
-        .join(safe_session_id);
+    run_chat_database_command("chat_delete_session_attachment_files", None, || {
+        let safe_session_id = sanitize_storage_ref_segment(&session_id)?;
+        let root = chat_data_root(&app_handle)?;
+        let session_attachment_path = root.join(CHAT_ATTACHMENT_DIRECTORY).join(safe_session_id);
 
-    if session_attachment_path
-        .symlink_metadata()
-        .map(|metadata| metadata.file_type().is_symlink())
-        .unwrap_or(false)
-    {
-        return Err("Chat attachment directory must not be a symlink".to_string());
+        if session_attachment_path
+            .symlink_metadata()
+            .map(|metadata| metadata.file_type().is_symlink())
+            .unwrap_or(false)
+        {
+            return Err("Chat attachment directory must not be a symlink".to_string());
+        }
+
+        if session_attachment_path.exists() {
+            fs::remove_dir_all(&session_attachment_path).map_err(|error| error.to_string())?;
+        }
+
+        Ok(())
+    })
+}
+
+fn run_chat_database_command<T>(
+    command: &str,
+    payload: Option<serde_json::Value>,
+    operation: impl FnOnce() -> Result<T, String>,
+) -> Result<T, String> {
+    let started_at = Instant::now();
+    let result = operation();
+
+    if let Err(error) = &result {
+        diagnostics::append_native_command_failure_diagnostic(
+            "chat-database-command",
+            "chat database command failed",
+            command,
+            started_at,
+            error,
+            classify_chat_database_error(error),
+            payload,
+        );
     }
 
-    if session_attachment_path.exists() {
-        fs::remove_dir_all(&session_attachment_path).map_err(|error| error.to_string())?;
-    }
+    result
+}
 
-    Ok(())
+fn classify_chat_database_error(error: &str) -> &'static str {
+    if error.starts_with("Invalid chat") {
+        "invalid-input"
+    } else if error.contains("symlink") || error.contains("escaped") {
+        "unsafe-path"
+    } else if error.contains("not found") {
+        "not-found"
+    } else if error.contains("too large") || error.contains("base64") {
+        "invalid-attachment"
+    } else if error.contains("UNIQUE constraint") || error.contains("FOREIGN KEY constraint") {
+        "constraint"
+    } else {
+        "sqlite"
+    }
 }
 
 fn chat_database_path(app_handle: &tauri::AppHandle) -> Result<std::path::PathBuf, String> {
@@ -811,7 +946,8 @@ fn create_chat_session(
         .unwrap_or_else(|| "未命名会话".to_string());
     let title_source = infer_chat_session_title_source(&title, input.title_source.as_deref());
     let title_generated_at = sanitize_optional_string(input.title_generated_at.as_deref());
-    let title_generation_model_id = sanitize_optional_string(input.title_generation_model_id.as_deref());
+    let title_generation_model_id =
+        sanitize_optional_string(input.title_generation_model_id.as_deref());
     let title_generation_error_code =
         sanitize_optional_string(input.title_generation_error_code.as_deref());
     let suite_id = sanitize_optional_string(input.suite_id.as_deref());
@@ -948,7 +1084,8 @@ fn update_chat_session_title(
     let updated_at =
         sanitize_optional_string(input.updated_at.as_deref()).unwrap_or_else(current_timestamp);
     let title_generated_at = sanitize_optional_string(input.title_generated_at.as_deref());
-    let title_generation_model_id = sanitize_optional_string(input.title_generation_model_id.as_deref());
+    let title_generation_model_id =
+        sanitize_optional_string(input.title_generation_model_id.as_deref());
     let title_generation_error_code =
         sanitize_optional_string(input.title_generation_error_code.as_deref());
     let expected_title_sources = input
@@ -2375,7 +2512,9 @@ fn ensure_path_inside_root(root: &Path, path: &Path) -> Result<(), String> {
     let parent = path
         .parent()
         .ok_or_else(|| "Invalid chat attachment parent".to_string())?;
-    let canonical_parent = parent.canonicalize().unwrap_or_else(|_| parent.to_path_buf());
+    let canonical_parent = parent
+        .canonicalize()
+        .unwrap_or_else(|_| parent.to_path_buf());
 
     if canonical_parent.starts_with(&canonical_root) {
         Ok(())
@@ -2444,8 +2583,7 @@ fn sanitize_metadata_base_url_origin(value: Option<&str>) -> Option<String> {
         || value.starts_with('/')
         || value.starts_with("~/")
         || !value.chars().all(|character| {
-            character.is_ascii_alphanumeric()
-                || matches!(character, ':' | '/' | '.' | '_' | '-' )
+            character.is_ascii_alphanumeric() || matches!(character, ':' | '/' | '.' | '_' | '-')
         })
     {
         None
@@ -2633,20 +2771,20 @@ mod tests {
         let database_path = root.join("chat").join("chat.sqlite");
 
         initialize_chat_database_at_path(&database_path).expect("chat database should initialize");
-		{
-			let connection = Connection::open(&database_path).expect("database should open");
-			connection
-				.execute(
-					"INSERT INTO chat_sessions (id, title, title_source, created_at, updated_at)
+        {
+            let connection = Connection::open(&database_path).expect("database should open");
+            connection
+                .execute(
+                    "INSERT INTO chat_sessions (id, title, title_source, created_at, updated_at)
 					 VALUES (?1, ?2, ?3, ?4, ?4)",
-					[
-						"session-1",
-						"保留会话",
-						"user-renamed",
-						"2026-05-25T01:00:00.000Z",
-					],
-				)
-				.expect("session row should insert");
+                    [
+                        "session-1",
+                        "保留会话",
+                        "user-renamed",
+                        "2026-05-25T01:00:00.000Z",
+                    ],
+                )
+                .expect("session row should insert");
         }
 
         initialize_chat_database_at_path(&database_path)
@@ -2671,7 +2809,7 @@ mod tests {
     }
 
     #[test]
-	fn rejects_newer_schema_versions() {
+    fn rejects_newer_schema_versions() {
         let root = create_test_root();
         let database_path = root.join("chat.sqlite");
         let connection = Connection::open(&database_path).expect("database should open");
@@ -2687,70 +2825,71 @@ mod tests {
 
         assert!(result.is_err());
 
-		let _ = fs::remove_dir_all(root);
-	}
+        let _ = fs::remove_dir_all(root);
+    }
 
-	#[test]
-	fn migration_infers_title_source_for_legacy_sessions() {
-		let root = create_test_root();
-		let database_path = root.join("chat.sqlite");
-		let connection = Connection::open(&database_path).expect("database should open");
+    #[test]
+    fn migration_infers_title_source_for_legacy_sessions() {
+        let root = create_test_root();
+        let database_path = root.join("chat.sqlite");
+        let connection = Connection::open(&database_path).expect("database should open");
 
-		connection
-			.execute_batch(CHAT_DATABASE_MIGRATIONS[0])
-			.expect("v1 schema should be created");
-		connection
-			.execute(
-				"INSERT INTO chat_sessions (id, title, created_at, updated_at)
+        connection
+            .execute_batch(CHAT_DATABASE_MIGRATIONS[0])
+            .expect("v1 schema should be created");
+        connection
+            .execute(
+                "INSERT INTO chat_sessions (id, title, created_at, updated_at)
 				 VALUES (?1, ?2, ?3, ?4)",
-				[
-					"session-1",
-					"保留会话",
-					"2026-05-25T01:00:00.000Z",
-					"2026-05-25T01:00:00.000Z",
-				],
-			)
-			.expect("legacy titled session should insert");
-		connection
-			.execute(
-				"INSERT INTO chat_sessions (id, title, created_at, updated_at)
+                [
+                    "session-1",
+                    "保留会话",
+                    "2026-05-25T01:00:00.000Z",
+                    "2026-05-25T01:00:00.000Z",
+                ],
+            )
+            .expect("legacy titled session should insert");
+        connection
+            .execute(
+                "INSERT INTO chat_sessions (id, title, created_at, updated_at)
 				 VALUES (?1, ?2, ?3, ?4)",
-				[
-					"session-2",
-					"未命名会话",
-					"2026-05-25T02:00:00.000Z",
-					"2026-05-25T02:00:00.000Z",
-				],
-			)
-			.expect("legacy default session should insert");
-		write_chat_database_schema_version(&connection, 1)
-			.expect("v1 schema marker should be written");
-		drop(connection);
+                [
+                    "session-2",
+                    "未命名会话",
+                    "2026-05-25T02:00:00.000Z",
+                    "2026-05-25T02:00:00.000Z",
+                ],
+            )
+            .expect("legacy default session should insert");
+        write_chat_database_schema_version(&connection, 1)
+            .expect("v1 schema marker should be written");
+        drop(connection);
 
-		initialize_chat_database_at_path(&database_path)
-			.expect("chat database should migrate");
-		let connection = Connection::open(&database_path).expect("database should open");
-		let rows = connection
-			.prepare("SELECT id, title_source FROM chat_sessions ORDER BY id")
-			.expect("title sources should prepare")
-			.query_map([], |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)))
-			.expect("title sources should query")
-			.collect::<rusqlite::Result<Vec<_>>>()
-			.expect("title sources should collect");
+        initialize_chat_database_at_path(&database_path).expect("chat database should migrate");
+        let connection = Connection::open(&database_path).expect("database should open");
+        let rows = connection
+            .prepare("SELECT id, title_source FROM chat_sessions ORDER BY id")
+            .expect("title sources should prepare")
+            .query_map([], |row| {
+                Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+            })
+            .expect("title sources should query")
+            .collect::<rusqlite::Result<Vec<_>>>()
+            .expect("title sources should collect");
 
-		assert_eq!(
-			rows,
-			vec![
-				("session-1".to_string(), "user-renamed".to_string()),
-				("session-2".to_string(), "default".to_string()),
-			],
-		);
+        assert_eq!(
+            rows,
+            vec![
+                ("session-1".to_string(), "user-renamed".to_string()),
+                ("session-2".to_string(), "default".to_string()),
+            ],
+        );
 
-		let _ = fs::remove_dir_all(root);
-	}
+        let _ = fs::remove_dir_all(root);
+    }
 
-	#[test]
-	    fn chat_session_crud_round_trips_through_sqlite() {
+    #[test]
+    fn chat_session_crud_round_trips_through_sqlite() {
         let root = create_test_root();
         let database_path = root.join("chat.sqlite");
         initialize_chat_database_at_path(&database_path).expect("chat database should initialize");
@@ -2831,105 +2970,111 @@ mod tests {
             .expect("active session should be readable")
             .is_none());
 
-	        let _ = fs::remove_dir_all(root);
-	    }
+        let _ = fs::remove_dir_all(root);
+    }
 
-	#[test]
-	fn conditional_session_title_updates_respect_title_source() {
-		let root = create_test_root();
-		let database_path = root.join("chat.sqlite");
-		initialize_chat_database_at_path(&database_path).expect("chat database should initialize");
-		let mut connection = Connection::open(&database_path).expect("database should open");
+    #[test]
+    fn conditional_session_title_updates_respect_title_source() {
+        let root = create_test_root();
+        let database_path = root.join("chat.sqlite");
+        initialize_chat_database_at_path(&database_path).expect("chat database should initialize");
+        let mut connection = Connection::open(&database_path).expect("database should open");
 
-		create_chat_session(
-			&mut connection,
-			&ChatCreateSessionInput {
-				id: Some("session-1".to_string()),
-				title: None,
-				title_source: Some("default".to_string()),
-				title_generated_at: None,
-				title_generation_model_id: None,
-				title_generation_error_code: None,
-				suite_id: None,
-				created_at: Some("2026-05-25T01:00:00.000Z".to_string()),
-			},
-		)
-		.expect("session should create");
-		let applied = update_chat_session_title(
-			&connection,
-			&ChatUpdateSessionTitleInput {
-				session_id: "session-1".to_string(),
-				title: "第一条消息标题".to_string(),
-				title_source: "first-user-message".to_string(),
-				updated_at: Some("2026-05-25T01:01:00.000Z".to_string()),
-				title_generated_at: None,
-				title_generation_model_id: None,
-				title_generation_error_code: None,
-				expected_title_sources: Some(vec!["default".to_string()]),
-				expected_updated_at: Some("2026-05-25T01:00:00.000Z".to_string()),
-			},
-		)
-		.expect("automatic title should update");
+        create_chat_session(
+            &mut connection,
+            &ChatCreateSessionInput {
+                id: Some("session-1".to_string()),
+                title: None,
+                title_source: Some("default".to_string()),
+                title_generated_at: None,
+                title_generation_model_id: None,
+                title_generation_error_code: None,
+                suite_id: None,
+                created_at: Some("2026-05-25T01:00:00.000Z".to_string()),
+            },
+        )
+        .expect("session should create");
+        let applied = update_chat_session_title(
+            &connection,
+            &ChatUpdateSessionTitleInput {
+                session_id: "session-1".to_string(),
+                title: "第一条消息标题".to_string(),
+                title_source: "first-user-message".to_string(),
+                updated_at: Some("2026-05-25T01:01:00.000Z".to_string()),
+                title_generated_at: None,
+                title_generation_model_id: None,
+                title_generation_error_code: None,
+                expected_title_sources: Some(vec!["default".to_string()]),
+                expected_updated_at: Some("2026-05-25T01:00:00.000Z".to_string()),
+            },
+        )
+        .expect("automatic title should update");
 
-		assert!(applied.applied);
-		assert_eq!(
-			applied.session.as_ref().map(|session| session.title.as_str()),
-			Some("第一条消息标题"),
-		);
-		assert_eq!(
-			applied
-				.session
-				.as_ref()
-				.map(|session| session.title_source.as_str()),
-			Some("first-user-message"),
-		);
+        assert!(applied.applied);
+        assert_eq!(
+            applied
+                .session
+                .as_ref()
+                .map(|session| session.title.as_str()),
+            Some("第一条消息标题"),
+        );
+        assert_eq!(
+            applied
+                .session
+                .as_ref()
+                .map(|session| session.title_source.as_str()),
+            Some("first-user-message"),
+        );
 
-		rename_chat_session(
-			&connection,
-			&ChatRenameSessionInput {
-				session_id: "session-1".to_string(),
-				title: "用户标题".to_string(),
-				updated_at: Some("2026-05-25T01:02:00.000Z".to_string()),
-			},
-		)
-		.expect("user rename should update");
-		let blocked = update_chat_session_title(
-			&connection,
-			&ChatUpdateSessionTitleInput {
-				session_id: "session-1".to_string(),
-				title: "自动标题不该覆盖".to_string(),
-				title_source: "first-user-message".to_string(),
-				updated_at: Some("2026-05-25T01:03:00.000Z".to_string()),
-				title_generated_at: None,
-				title_generation_model_id: None,
-				title_generation_error_code: None,
-				expected_title_sources: Some(vec![
-					"default".to_string(),
-					"first-user-message".to_string(),
-				]),
-				expected_updated_at: None,
-			},
-		)
-		.expect("automatic title should be skipped");
+        rename_chat_session(
+            &connection,
+            &ChatRenameSessionInput {
+                session_id: "session-1".to_string(),
+                title: "用户标题".to_string(),
+                updated_at: Some("2026-05-25T01:02:00.000Z".to_string()),
+            },
+        )
+        .expect("user rename should update");
+        let blocked = update_chat_session_title(
+            &connection,
+            &ChatUpdateSessionTitleInput {
+                session_id: "session-1".to_string(),
+                title: "自动标题不该覆盖".to_string(),
+                title_source: "first-user-message".to_string(),
+                updated_at: Some("2026-05-25T01:03:00.000Z".to_string()),
+                title_generated_at: None,
+                title_generation_model_id: None,
+                title_generation_error_code: None,
+                expected_title_sources: Some(vec![
+                    "default".to_string(),
+                    "first-user-message".to_string(),
+                ]),
+                expected_updated_at: None,
+            },
+        )
+        .expect("automatic title should be skipped");
 
-		assert!(!blocked.applied);
-		assert_eq!(
-			blocked.session.as_ref().map(|session| session.title.as_str()),
-			Some("用户标题"),
-		);
-		assert_eq!(
-			blocked
-				.session
-				.as_ref()
-				.map(|session| session.title_source.as_str()),
-			Some("user-renamed"),
-		);
+        assert!(!blocked.applied);
+        assert_eq!(
+            blocked
+                .session
+                .as_ref()
+                .map(|session| session.title.as_str()),
+            Some("用户标题"),
+        );
+        assert_eq!(
+            blocked
+                .session
+                .as_ref()
+                .map(|session| session.title_source.as_str()),
+            Some("user-renamed"),
+        );
 
-		let _ = fs::remove_dir_all(root);
-	}
+        let _ = fs::remove_dir_all(root);
+    }
 
-	    #[test]
-	    fn chat_message_crud_preserves_metadata_and_branch_pointers() {
+    #[test]
+    fn chat_message_crud_preserves_metadata_and_branch_pointers() {
         let root = create_test_root();
         let database_path = root.join("chat.sqlite");
         initialize_chat_database_at_path(&database_path).expect("chat database should initialize");
@@ -3126,22 +3271,12 @@ mod tests {
 
         let first_session = create_chat_session(
             &mut connection,
-            &chat_create_session_input(
-                None,
-                Some("自动 id 1"),
-                None,
-                "2026-05-25T01:00:00.000Z",
-            ),
+            &chat_create_session_input(None, Some("自动 id 1"), None, "2026-05-25T01:00:00.000Z"),
         )
         .expect("first generated session should be created");
         let second_session = create_chat_session(
             &mut connection,
-            &chat_create_session_input(
-                None,
-                Some("自动 id 2"),
-                None,
-                "2026-05-25T01:01:00.000Z",
-            ),
+            &chat_create_session_input(None, Some("自动 id 2"), None, "2026-05-25T01:01:00.000Z"),
         )
         .expect("second generated session should be created");
 
@@ -3194,52 +3329,47 @@ mod tests {
         initialize_chat_database_at_path(&database_path).expect("chat database should initialize");
         let mut connection = Connection::open(&database_path).expect("database should open");
 
-	        let session = create_chat_session(
-	            &mut connection,
-	            &chat_create_session_input(
-	                Some("session-1"),
-	                None,
-	                None,
-	                "2026-05-25T01:00:00.000Z",
-	            ),
-	        )
-	        .expect("session should create");
-	        let upserted_session = create_chat_session(
-	            &mut connection,
-	            &chat_create_session_input(
-	                Some(&session.id),
-	                Some("迁移标题"),
-	                Some("suite-1"),
-	                "2026-05-25T01:01:00.000Z",
-	            ),
-	        )
-	        .expect("explicit session id should upsert");
+        let session = create_chat_session(
+            &mut connection,
+            &chat_create_session_input(Some("session-1"), None, None, "2026-05-25T01:00:00.000Z"),
+        )
+        .expect("session should create");
+        let upserted_session = create_chat_session(
+            &mut connection,
+            &chat_create_session_input(
+                Some(&session.id),
+                Some("迁移标题"),
+                Some("suite-1"),
+                "2026-05-25T01:01:00.000Z",
+            ),
+        )
+        .expect("explicit session id should upsert");
 
-	        assert_eq!(upserted_session.id, session.id);
-	        assert_eq!(upserted_session.title, "迁移标题");
-	        assert_eq!(upserted_session.title_source, "user-renamed");
-	        rename_chat_session(
-	            &connection,
-	            &ChatRenameSessionInput {
-	                session_id: session.id.clone(),
-	                title: "用户标题".to_string(),
-	                updated_at: Some("2026-05-25T01:01:30.000Z".to_string()),
-	            },
-	        )
-	        .expect("session should rename");
-	        let protected_session = create_chat_session(
-	            &mut connection,
-	            &chat_create_session_input(
-	                Some(&session.id),
-	                Some("重放标题"),
-	                None,
-	                "2026-05-25T01:01:45.000Z",
-	            ),
-	        )
-	        .expect("explicit session id should not overwrite user title");
+        assert_eq!(upserted_session.id, session.id);
+        assert_eq!(upserted_session.title, "迁移标题");
+        assert_eq!(upserted_session.title_source, "user-renamed");
+        rename_chat_session(
+            &connection,
+            &ChatRenameSessionInput {
+                session_id: session.id.clone(),
+                title: "用户标题".to_string(),
+                updated_at: Some("2026-05-25T01:01:30.000Z".to_string()),
+            },
+        )
+        .expect("session should rename");
+        let protected_session = create_chat_session(
+            &mut connection,
+            &chat_create_session_input(
+                Some(&session.id),
+                Some("重放标题"),
+                None,
+                "2026-05-25T01:01:45.000Z",
+            ),
+        )
+        .expect("explicit session id should not overwrite user title");
 
-	        assert_eq!(protected_session.title, "用户标题");
-	        assert_eq!(protected_session.title_source, "user-renamed");
+        assert_eq!(protected_session.title, "用户标题");
+        assert_eq!(protected_session.title_source, "user-renamed");
 
         create_chat_session(
             &mut connection,

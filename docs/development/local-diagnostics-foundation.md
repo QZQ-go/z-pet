@@ -109,7 +109,7 @@ npm run build
 
 ## Wave 2：Tauri command 失败摘要
 
-状态：partially done（2026-06-02；suite package command 失败摘要试点已完成，app data asset / chat database / credential / AI native request / window commands 仍 planned）。
+状态：done（2026-06-03；suite package、app data asset、chat database、credential / AI native request 与 window commands 已接入低敏失败摘要）。
 
 目标：
 
@@ -120,17 +120,21 @@ npm run build
 
 已落地：
 
+- `src-tauri/src/commands/diagnostics.rs` 新增 `append_native_command_failure_diagnostic` helper，统一写入 command、result、durationMs、errorKind、低敏 reason 与可选低敏 payload；所有字段仍统一经过 native redaction。
 - `src-tauri/src/commands/suite_package.rs` 在 `write_suite_package_file` / `read_suite_package_file` 失败时写入 native diagnostics，payload 仅包含 command、result、durationMs、errorKind 和 byteLength，不包含 path 或 bytes。
-- `src-tauri/src/commands/diagnostics.rs` 新增 native append-with-payload helper，所有字段仍统一经过 native redaction。
-- 目标验证：`cargo test --manifest-path src-tauri/Cargo.toml diagnostics && cargo test --manifest-path src-tauri/Cargo.toml suite_package`。
+- `src-tauri/src/commands/app_data_assets.rs` 覆盖 app data asset index、文件读写、staging 创建 / 写入 / 提交 / 删除、asset 删除与路径解析失败，payload 仅包含 byteLength / jsonLength 等低敏长度摘要，不记录 asset 相对 path、完整本机路径、staging id 或 bytes。
+- `src-tauri/src/commands/chat_database.rs` 覆盖 SQLite 初始化、session / message / action event / AI failure diagnostics / localStorage v1 import marker / image attachment 文件命令失败，payload 仅包含 limit / offset、布尔摘要、计数和内容长度，不记录 SQL、聊天正文、session id、message id、storageRef、附件路径或 data URL。
+- `src-tauri/src/commands/ai.rs` 覆盖 `ai_complete_text_chat`、连接测试、模型发现、keychain credential 与本机 credential 文件命令失败，payload 仅包含 providerId、modelId、apiFormat、credentialPolicy、布尔摘要和 messageCount，不记录 credential、apiKey、Authorization、baseUrl、provider body、messages 或 raw payload。
+- `src-tauri/src/commands/window.rs` 覆盖 cursor、native activate、窗口状态读写与主窗口 frame sync 失败，payload 仅包含 hasPosition、width、height 等低敏字段。
+- 2026-06-03 阶段性验证：`cargo test --manifest-path src-tauri/Cargo.toml` 通过（99 个 lib 测试）。
 
 建议入口：
 
-- [ ] `src-tauri/src/commands/app_data_assets.rs`
+- [x] `src-tauri/src/commands/app_data_assets.rs`
 - [x] `src-tauri/src/commands/suite_package.rs`
-- [ ] `src-tauri/src/commands/chat_database.rs`
-- [ ] `src-tauri/src/commands/ai.rs`
-- [ ] `src-tauri/src/commands/window.rs`
+- [x] `src-tauri/src/commands/chat_database.rs`
+- [x] `src-tauri/src/commands/ai.rs`
+- [x] `src-tauri/src/commands/window.rs`
 
 ## Wave 3：高风险 renderer producer 接入
 

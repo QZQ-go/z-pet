@@ -3,7 +3,7 @@
 > 状态：done
 > 维护人：qzq
 > 最后更新：2026-06-03
-> 更新触发：Local Diagnostics Foundation Wave 1-3、window-listeners resize correction producer 与 suite package native command 试点落地
+> 更新触发：Local Diagnostics Foundation Wave 1-3、window-listeners resize correction producer 与 native command 失败摘要收口
 
 ## 边界定义
 
@@ -81,9 +81,14 @@ renderer 非全局 producer 通过 `src/diagnostics/local-diagnostic-producer.ts
 native producer 通过 `src-tauri/src/commands/diagnostics.rs` 写入。当前已接入：
 
 - `src-tauri/src/lib.rs`：启动期主窗口位置恢复失败
+- `src-tauri/src/commands/diagnostics.rs`：`append_native_command_failure_diagnostic` 统一 command failure payload，固定包含 command、result、durationMs 与 errorKind
 - `src-tauri/src/commands/suite_package.rs`：`write_suite_package_file` / `read_suite_package_file` 失败摘要
+- `src-tauri/src/commands/app_data_assets.rs`：app data asset index、asset 文件、staging、删除和路径解析命令失败摘要
+- `src-tauri/src/commands/chat_database.rs`：SQLite 初始化、session / message / action event、AI failure diagnostics、localStorage v1 import marker 与 image attachment 文件命令失败摘要
+- `src-tauri/src/commands/ai.rs`：AI chat native request、连接测试、模型发现、keychain credential 与本机 credential 文件命令失败摘要
+- `src-tauri/src/commands/window.rs`：cursor、native activate、窗口状态读写与主窗口 frame sync 命令失败摘要
 
-后续接入 `app_data_assets.rs`、`chat_database.rs`、`ai.rs` 或 `window.rs` 时，必须只写 command、result、durationMs、errorKind、低敏 reason 和明确低敏的枚举 / 数字字段；不能把原始 input payload、path、credential、provider body 或 bytes 写入 diagnostics。
+后续新增 native producer 时，必须只写 command、result、durationMs、errorKind、低敏 reason 和明确低敏的枚举 / 数字字段；不能把原始 input payload、path、credential、provider body、SQL、聊天正文、storageRef、data URL 或 bytes 写入 diagnostics。
 
 ## 与 AI Chat Observability 的关系
 
@@ -101,3 +106,4 @@ AI chat observability 的 action / presence trace 仍是聊天动作链路的专
 - `src/pet-app/window-listeners.ts`：resize 纠偏失败 producer
 - `src-tauri/src/commands/diagnostics.rs`：native ring buffer、redaction、append/list command
 - `src-tauri/src/lib.rs`：diagnostics command 注册与启动期 native producer
+- `src-tauri/src/commands/app_data_assets.rs`、`src-tauri/src/commands/chat_database.rs`、`src-tauri/src/commands/ai.rs`、`src-tauri/src/commands/window.rs`、`src-tauri/src/commands/suite_package.rs`：native command 失败摘要 producer

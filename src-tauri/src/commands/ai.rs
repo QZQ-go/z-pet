@@ -12,6 +12,9 @@ use self::types::{
     AiChatCommandError, AiConnectionDiagnostic, AiModelDiscoveryConfig, AiModelDiscoveryResult,
     AiTextOnlyChatMessage, OpenAiCompatibleChatResult,
 };
+use std::time::Instant;
+
+use super::diagnostics;
 
 #[tauri::command]
 pub(crate) async fn ai_complete_text_chat(
@@ -24,7 +27,18 @@ pub(crate) async fn ai_complete_text_chat(
     enable_pet_action_tools: Option<bool>,
     messages: Vec<AiTextOnlyChatMessage>,
 ) -> Result<OpenAiCompatibleChatResult, AiChatCommandError> {
-    chat::ai_complete_text_chat(
+    let started_at = Instant::now();
+    let payload = serde_json::json!({
+        "providerId": provider_id,
+        "modelId": model_id,
+        "apiFormat": api_format,
+        "credentialPolicy": credential_policy,
+        "hasCredentialRef": credential_ref.is_some(),
+        "hasBaseUrl": base_url.is_some(),
+        "enablePetActionTools": enable_pet_action_tools,
+        "messageCount": messages.len(),
+    });
+    let result = chat::ai_complete_text_chat(
         provider_id,
         model_id,
         api_format,
@@ -34,7 +48,21 @@ pub(crate) async fn ai_complete_text_chat(
         enable_pet_action_tools,
         messages,
     )
-    .await
+    .await;
+
+    if let Err(error) = &result {
+        diagnostics::append_native_command_failure_diagnostic(
+            "ai-native-request-command",
+            "AI native request command failed",
+            "ai_complete_text_chat",
+            started_at,
+            &error.kind,
+            &error.diagnostic_summary.error_kind,
+            Some(payload),
+        );
+    }
+
+    result
 }
 
 #[tauri::command]
@@ -46,7 +74,16 @@ pub(crate) async fn ai_test_connection(
     credential_policy: Option<String>,
     base_url: Option<String>,
 ) -> Result<AiConnectionDiagnostic, String> {
-    connection_tests::ai_test_connection(
+    let started_at = Instant::now();
+    let payload = serde_json::json!({
+        "providerId": provider_id,
+        "modelId": model_id,
+        "apiFormat": api_format,
+        "credentialPolicy": credential_policy,
+        "hasCredentialRef": credential_ref.is_some(),
+        "hasBaseUrl": base_url.is_some(),
+    });
+    let result = connection_tests::ai_test_connection(
         provider_id,
         model_id,
         api_format,
@@ -54,7 +91,19 @@ pub(crate) async fn ai_test_connection(
         credential_policy,
         base_url,
     )
-    .await
+    .await;
+
+    if let Err(error) = &result {
+        record_ai_string_command_diagnostic(
+            "ai_test_connection",
+            started_at,
+            error,
+            classify_ai_command_error(error),
+            Some(payload),
+        );
+    }
+
+    result
 }
 
 #[tauri::command]
@@ -67,7 +116,17 @@ pub(crate) async fn ai_discover_models(
     base_url: Option<String>,
     model_discovery: Option<AiModelDiscoveryConfig>,
 ) -> Result<AiModelDiscoveryResult, String> {
-    discovery::ai_discover_models(
+    let started_at = Instant::now();
+    let payload = serde_json::json!({
+        "providerId": provider_id,
+        "apiFormat": api_format,
+        "credentialPolicy": credential_policy,
+        "hasCredentialRef": credential_ref.is_some(),
+        "hasApiKey": api_key.is_some(),
+        "hasBaseUrl": base_url.is_some(),
+        "hasModelDiscovery": model_discovery.is_some(),
+    });
+    let result = discovery::ai_discover_models(
         provider_id,
         api_format,
         credential_ref,
@@ -76,35 +135,153 @@ pub(crate) async fn ai_discover_models(
         base_url,
         model_discovery,
     )
-    .await
+    .await;
+
+    if let Err(error) = &result {
+        record_ai_string_command_diagnostic(
+            "ai_discover_models",
+            started_at,
+            error,
+            classify_ai_command_error(error),
+            Some(payload),
+        );
+    }
+
+    result
 }
 
 #[tauri::command]
 pub(crate) fn ai_get_credential(provider_id: String) -> Result<Option<String>, String> {
-    credentials::ai_get_credential(provider_id)
+    let started_at = Instant::now();
+    let payload = serde_json::json!({ "providerId": provider_id });
+    let result = credentials::ai_get_credential(provider_id);
+
+    if let Err(error) = &result {
+        record_ai_string_command_diagnostic(
+            "ai_get_credential",
+            started_at,
+            error,
+            classify_ai_command_error(error),
+            Some(payload),
+        );
+    }
+
+    result
 }
 
 #[tauri::command]
 pub(crate) fn ai_set_credential(provider_id: String, credential: String) -> Result<(), String> {
-    credentials::ai_set_credential(provider_id, credential)
+    let started_at = Instant::now();
+	let payload = serde_json::json!({
+		"providerId": provider_id,
+		"credentialPresent": !credential.trim().is_empty()
+	});
+    let result = credentials::ai_set_credential(provider_id, credential);
+
+    if let Err(error) = &result {
+        record_ai_string_command_diagnostic(
+            "ai_set_credential",
+            started_at,
+            error,
+            classify_ai_command_error(error),
+            Some(payload),
+        );
+    }
+
+    result
 }
 
 #[tauri::command]
 pub(crate) fn ai_delete_credential(provider_id: String) -> Result<(), String> {
-    credentials::ai_delete_credential(provider_id)
+    let started_at = Instant::now();
+    let payload = serde_json::json!({ "providerId": provider_id });
+    let result = credentials::ai_delete_credential(provider_id);
+
+    if let Err(error) = &result {
+        record_ai_string_command_diagnostic(
+            "ai_delete_credential",
+            started_at,
+            error,
+            classify_ai_command_error(error),
+            Some(payload),
+        );
+    }
+
+    result
 }
 
 #[tauri::command]
 pub(crate) fn ai_read_local_credentials(
 ) -> Result<std::collections::HashMap<String, String>, String> {
-    credentials::ai_read_local_credentials()
+    let started_at = Instant::now();
+    let result = credentials::ai_read_local_credentials();
+
+    if let Err(error) = &result {
+        record_ai_string_command_diagnostic(
+            "ai_read_local_credentials",
+            started_at,
+            error,
+            classify_ai_command_error(error),
+            None,
+        );
+    }
+
+    result
 }
 
 #[tauri::command]
 pub(crate) fn ai_write_local_credentials(
     credentials: std::collections::HashMap<String, String>,
 ) -> Result<(), String> {
-    self::credentials::ai_write_local_credentials(credentials)
+    let started_at = Instant::now();
+    let payload = serde_json::json!({ "providerCount": credentials.len() });
+    let result = self::credentials::ai_write_local_credentials(credentials);
+
+    if let Err(error) = &result {
+        record_ai_string_command_diagnostic(
+            "ai_write_local_credentials",
+            started_at,
+            error,
+            classify_ai_command_error(error),
+            Some(payload),
+        );
+    }
+
+    result
+}
+
+fn record_ai_string_command_diagnostic(
+    command: &str,
+    started_at: Instant,
+    error: &str,
+    error_kind: &str,
+    payload: Option<serde_json::Value>,
+) {
+    diagnostics::append_native_command_failure_diagnostic(
+        "ai-native-command",
+        "AI native command failed",
+        command,
+        started_at,
+        error,
+        error_kind,
+        payload,
+    );
+}
+
+fn classify_ai_command_error(error: &str) -> &'static str {
+    if error.contains("credential") || error.contains("keychain") {
+        "credential"
+    } else if error.contains("Unsupported AI") || error.contains("provider") {
+        "invalid-provider"
+    } else if error.contains("model") {
+        "invalid-model"
+    } else if error.contains("network") || error.contains("request") {
+        "network"
+    } else if error.contains("symlink") {
+        "unsafe-path"
+    } else {
+        "native-ai"
+    }
 }
 
 #[cfg(test)]

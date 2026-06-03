@@ -1,4 +1,7 @@
-use std::sync::{Mutex, OnceLock};
+use std::{
+    sync::{Mutex, OnceLock},
+    time::Instant,
+};
 
 use chrono::Utc;
 use serde::{Deserialize, Serialize};
@@ -202,6 +205,42 @@ pub(crate) fn append_native_diagnostic_event_with_payload(
         payload,
     };
     push_diagnostic_event(sanitize_event(event));
+}
+
+pub(crate) fn append_native_command_failure_diagnostic(
+    category: &str,
+    message: &str,
+    command: &str,
+    started_at: Instant,
+    reason: &str,
+    error_kind: &str,
+    extra_payload: Option<Value>,
+) {
+    let mut payload = Map::new();
+    payload.insert("command".to_string(), Value::String(command.to_string()));
+    payload.insert("result".to_string(), Value::String("error".to_string()));
+    payload.insert(
+        "durationMs".to_string(),
+        Value::from(started_at.elapsed().as_millis().min(u128::from(u32::MAX)) as u64),
+    );
+    payload.insert(
+        "errorKind".to_string(),
+        Value::String(error_kind.to_string()),
+    );
+
+    if let Some(Value::Object(extra_payload)) = extra_payload {
+        for (key, value) in extra_payload {
+            payload.entry(key).or_insert(value);
+        }
+    }
+
+    append_native_diagnostic_event_with_payload(
+        category,
+        "warn",
+        message,
+        Some(reason),
+        Some(Value::Object(payload)),
+    );
 }
 
 #[tauri::command]

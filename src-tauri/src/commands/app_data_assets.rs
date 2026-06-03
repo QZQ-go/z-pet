@@ -1,10 +1,12 @@
 use std::{
     fs,
     path::{Component, Path, PathBuf},
-    time::{SystemTime, UNIX_EPOCH},
+    time::{Instant, SystemTime, UNIX_EPOCH},
 };
 use tauri::ipc::Response;
 use tauri::Manager;
+
+use super::diagnostics;
 
 const APP_DATA_ASSET_ROOT_DIRECTORY: &str = "pet-images";
 const APP_DATA_ASSET_INDEX_FILE: &str = "installed-assets.json";
@@ -16,15 +18,29 @@ const MAX_APP_DATA_ASSET_FILE_BYTES: u64 = 25 * 1024 * 1024;
 pub(crate) fn read_app_data_asset_index(
     app_handle: tauri::AppHandle,
 ) -> Result<Option<String>, String> {
-    let index_path = app_data_asset_index_path(&app_handle)?;
+    let started_at = Instant::now();
+    let result: Result<Option<String>, String> = (|| {
+        let index_path = app_data_asset_index_path(&app_handle)?;
 
-    if !index_path.exists() {
-        return Ok(None);
+        if !index_path.exists() {
+            return Ok(None);
+        }
+
+        fs::read_to_string(index_path)
+            .map(Some)
+            .map_err(|error| error.to_string())
+    })();
+
+    if let Err(error) = &result {
+        record_app_data_asset_command_diagnostic(
+            "read_app_data_asset_index",
+            started_at,
+            error,
+            None,
+        );
     }
 
-    fs::read_to_string(index_path)
-        .map(Some)
-        .map_err(|error| error.to_string())
+    result
 }
 
 #[tauri::command]
@@ -32,9 +48,24 @@ pub(crate) fn write_app_data_asset_index(
     app_handle: tauri::AppHandle,
     json: String,
 ) -> Result<(), String> {
-    let root = app_data_asset_root(&app_handle)?;
-    fs::create_dir_all(&root).map_err(|error| error.to_string())?;
-    fs::write(root.join(APP_DATA_ASSET_INDEX_FILE), json).map_err(|error| error.to_string())
+    let started_at = Instant::now();
+    let json_len = json.len();
+    let result: Result<(), String> = (|| {
+        let root = app_data_asset_root(&app_handle)?;
+        fs::create_dir_all(&root).map_err(|error| error.to_string())?;
+        fs::write(root.join(APP_DATA_ASSET_INDEX_FILE), json).map_err(|error| error.to_string())
+    })();
+
+    if let Err(error) = &result {
+        record_app_data_asset_command_diagnostic(
+            "write_app_data_asset_index",
+            started_at,
+            error,
+            Some(serde_json::json!({ "jsonLength": json_len })),
+        );
+    }
+
+    result
 }
 
 #[tauri::command]
@@ -43,44 +74,73 @@ pub(crate) fn write_app_data_asset_file(
     path: String,
     bytes: Vec<u8>,
 ) -> Result<String, String> {
-    if bytes.is_empty()
-        || bytes.len() as u64 > MAX_APP_DATA_ASSET_FILE_BYTES
-        || !is_safe_app_data_asset_path(&path)
-    {
-        return Err("Invalid app data asset path or empty asset payload".to_string());
+    let started_at = Instant::now();
+    let byte_len = bytes.len();
+    let result: Result<String, String> = (|| {
+        if bytes.is_empty()
+            || bytes.len() as u64 > MAX_APP_DATA_ASSET_FILE_BYTES
+            || !is_safe_app_data_asset_path(&path)
+        {
+            return Err("Invalid app data asset path or empty asset payload".to_string());
+        }
+
+        let root = app_data_asset_root(&app_handle)?;
+        let asset_path = resolve_app_data_asset_write_path(&root, &path)?;
+        let parent = asset_path
+            .parent()
+            .ok_or_else(|| "Invalid app data asset parent".to_string())?;
+
+        fs::create_dir_all(parent).map_err(|error| error.to_string())?;
+        fs::write(&asset_path, bytes).map_err(|error| error.to_string())?;
+
+        Ok(asset_path.to_string_lossy().into_owned())
+    })();
+
+    if let Err(error) = &result {
+        record_app_data_asset_command_diagnostic(
+            "write_app_data_asset_file",
+            started_at,
+            error,
+            Some(serde_json::json!({ "byteLength": byte_len })),
+        );
     }
 
-    let root = app_data_asset_root(&app_handle)?;
-    let asset_path = resolve_app_data_asset_write_path(&root, &path)?;
-    let parent = asset_path
-        .parent()
-        .ok_or_else(|| "Invalid app data asset parent".to_string())?;
-
-    fs::create_dir_all(parent).map_err(|error| error.to_string())?;
-    fs::write(&asset_path, bytes).map_err(|error| error.to_string())?;
-
-    Ok(asset_path.to_string_lossy().into_owned())
+    result
 }
 
 #[tauri::command]
 pub(crate) fn create_app_data_asset_staging_directory(
     app_handle: tauri::AppHandle,
 ) -> Result<String, String> {
-    let root = app_data_asset_root(&app_handle)?;
-    let staging_parent = ensure_app_data_asset_staging_parent(&root)?;
+    let started_at = Instant::now();
+    let result: Result<String, String> = (|| {
+        let root = app_data_asset_root(&app_handle)?;
+        let staging_parent = ensure_app_data_asset_staging_parent(&root)?;
 
-    for attempt in 0..100 {
-        let staging_id = create_app_data_asset_staging_id(attempt);
-        let staging_path = staging_parent.join(&staging_id);
+        for attempt in 0..100 {
+            let staging_id = create_app_data_asset_staging_id(attempt);
+            let staging_path = staging_parent.join(&staging_id);
 
-        match fs::create_dir(&staging_path) {
-            Ok(()) => return Ok(staging_id),
-            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,
-            Err(error) => return Err(error.to_string()),
+            match fs::create_dir(&staging_path) {
+                Ok(()) => return Ok(staging_id),
+                Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,
+                Err(error) => return Err(error.to_string()),
+            }
         }
+
+        Err("Could not create app data asset staging directory".to_string())
+    })();
+
+    if let Err(error) = &result {
+        record_app_data_asset_command_diagnostic(
+            "create_app_data_asset_staging_directory",
+            started_at,
+            error,
+            None,
+        );
     }
 
-    Err("Could not create app data asset staging directory".to_string())
+    result
 }
 
 #[tauri::command]
@@ -90,17 +150,32 @@ pub(crate) fn write_app_data_staged_asset_file(
     path: String,
     bytes: Vec<u8>,
 ) -> Result<(), String> {
-    if bytes.is_empty()
-        || bytes.len() as u64 > MAX_APP_DATA_ASSET_FILE_BYTES
-        || !is_safe_app_data_asset_path(&path)
-        || !is_safe_app_data_asset_staging_id(&staging_id)
-    {
-        return Err("Invalid app data staged asset path or empty asset payload".to_string());
+    let started_at = Instant::now();
+    let byte_len = bytes.len();
+    let result: Result<(), String> = (|| {
+        if bytes.is_empty()
+            || bytes.len() as u64 > MAX_APP_DATA_ASSET_FILE_BYTES
+            || !is_safe_app_data_asset_path(&path)
+            || !is_safe_app_data_asset_staging_id(&staging_id)
+        {
+            return Err("Invalid app data staged asset path or empty asset payload".to_string());
+        }
+
+        let root = app_data_asset_root(&app_handle)?;
+        let staged_path = resolve_app_data_staged_asset_write_path(&root, &staging_id, &path)?;
+        fs::write(&staged_path, bytes).map_err(|error| error.to_string())
+    })();
+
+    if let Err(error) = &result {
+        record_app_data_asset_command_diagnostic(
+            "write_app_data_staged_asset_file",
+            started_at,
+            error,
+            Some(serde_json::json!({ "byteLength": byte_len })),
+        );
     }
 
-    let root = app_data_asset_root(&app_handle)?;
-    let staged_path = resolve_app_data_staged_asset_write_path(&root, &staging_id, &path)?;
-    fs::write(&staged_path, bytes).map_err(|error| error.to_string())
+    result
 }
 
 #[tauri::command]
@@ -109,14 +184,28 @@ pub(crate) fn commit_app_data_staged_asset_file(
     staging_id: String,
     path: String,
 ) -> Result<String, String> {
-    if !is_safe_app_data_asset_path(&path) || !is_safe_app_data_asset_staging_id(&staging_id) {
-        return Err("Invalid app data staged asset path".to_string());
+    let started_at = Instant::now();
+    let result: Result<String, String> = (|| {
+        if !is_safe_app_data_asset_path(&path) || !is_safe_app_data_asset_staging_id(&staging_id) {
+            return Err("Invalid app data staged asset path".to_string());
+        }
+
+        let root = app_data_asset_root(&app_handle)?;
+        let asset_path = commit_app_data_staged_asset_path(&root, &staging_id, &path)?;
+
+        Ok(asset_path.to_string_lossy().into_owned())
+    })();
+
+    if let Err(error) = &result {
+        record_app_data_asset_command_diagnostic(
+            "commit_app_data_staged_asset_file",
+            started_at,
+            error,
+            None,
+        );
     }
 
-    let root = app_data_asset_root(&app_handle)?;
-    let asset_path = commit_app_data_staged_asset_path(&root, &staging_id, &path)?;
-
-    Ok(asset_path.to_string_lossy().into_owned())
+    result
 }
 
 #[tauri::command]
@@ -124,30 +213,44 @@ pub(crate) fn delete_app_data_asset_staging_directory(
     app_handle: tauri::AppHandle,
     staging_id: String,
 ) -> Result<(), String> {
-    if !is_safe_app_data_asset_staging_id(&staging_id) {
-        return Err("Invalid app data asset staging id".to_string());
+    let started_at = Instant::now();
+    let result: Result<(), String> = (|| {
+        if !is_safe_app_data_asset_staging_id(&staging_id) {
+            return Err("Invalid app data asset staging id".to_string());
+        }
+
+        let root = app_data_asset_root(&app_handle)?;
+        let staging_path = root
+            .join(APP_DATA_ASSET_STAGING_DIRECTORY)
+            .join(&staging_id);
+        ensure_app_data_asset_staging_parent(&root)?;
+
+        if staging_path
+            .symlink_metadata()
+            .map(|metadata| metadata.file_type().is_symlink())
+            .unwrap_or(false)
+        {
+            return Err("App data asset staging directory must not be a symlink".to_string());
+        }
+
+        if staging_path.exists() {
+            fs::remove_dir_all(&staging_path).map_err(|error| error.to_string())?;
+        }
+        remove_empty_app_data_asset_parent_dirs(&root, staging_path.parent());
+
+        Ok(())
+    })();
+
+    if let Err(error) = &result {
+        record_app_data_asset_command_diagnostic(
+            "delete_app_data_asset_staging_directory",
+            started_at,
+            error,
+            None,
+        );
     }
 
-    let root = app_data_asset_root(&app_handle)?;
-    let staging_path = root
-        .join(APP_DATA_ASSET_STAGING_DIRECTORY)
-        .join(&staging_id);
-    ensure_app_data_asset_staging_parent(&root)?;
-
-    if staging_path
-        .symlink_metadata()
-        .map(|metadata| metadata.file_type().is_symlink())
-        .unwrap_or(false)
-    {
-        return Err("App data asset staging directory must not be a symlink".to_string());
-    }
-
-    if staging_path.exists() {
-        fs::remove_dir_all(&staging_path).map_err(|error| error.to_string())?;
-    }
-    remove_empty_app_data_asset_parent_dirs(&root, staging_path.parent());
-
-    Ok(())
+    result
 }
 
 #[tauri::command]
@@ -155,19 +258,33 @@ pub(crate) fn delete_app_data_asset_file(
     app_handle: tauri::AppHandle,
     path: String,
 ) -> Result<(), String> {
-    if !is_safe_app_data_asset_path(&path) {
-        return Err("Invalid app data asset path".to_string());
+    let started_at = Instant::now();
+    let result: Result<(), String> = (|| {
+        if !is_safe_app_data_asset_path(&path) {
+            return Err("Invalid app data asset path".to_string());
+        }
+
+        let root = app_data_asset_root(&app_handle)?;
+        let asset_path = resolve_app_data_asset_delete_path(&root, &path)?;
+
+        if let Some(asset_path) = asset_path {
+            fs::remove_file(&asset_path).map_err(|error| error.to_string())?;
+            remove_empty_app_data_asset_parent_dirs(&root, asset_path.parent());
+        }
+
+        Ok(())
+    })();
+
+    if let Err(error) = &result {
+        record_app_data_asset_command_diagnostic(
+            "delete_app_data_asset_file",
+            started_at,
+            error,
+            None,
+        );
     }
 
-    let root = app_data_asset_root(&app_handle)?;
-    let asset_path = resolve_app_data_asset_delete_path(&root, &path)?;
-
-    if let Some(asset_path) = asset_path {
-        fs::remove_file(&asset_path).map_err(|error| error.to_string())?;
-        remove_empty_app_data_asset_parent_dirs(&root, asset_path.parent());
-    }
-
-    Ok(())
+    result
 }
 
 #[tauri::command]
@@ -175,15 +292,29 @@ pub(crate) fn read_app_data_asset_file(
     app_handle: tauri::AppHandle,
     path: String,
 ) -> Result<Response, String> {
-    if !is_safe_app_data_asset_path(&path) {
-        return Err("Invalid app data asset path".to_string());
+    let started_at = Instant::now();
+    let result: Result<Response, String> = (|| {
+        if !is_safe_app_data_asset_path(&path) {
+            return Err("Invalid app data asset path".to_string());
+        }
+
+        let root = app_data_asset_root(&app_handle)?;
+        let asset_path = resolve_app_data_asset_read_path(&root, &path)?;
+
+        let bytes = fs::read(asset_path).map_err(|error| error.to_string())?;
+        Ok(Response::new(bytes))
+    })();
+
+    if let Err(error) = &result {
+        record_app_data_asset_command_diagnostic(
+            "read_app_data_asset_file",
+            started_at,
+            error,
+            None,
+        );
     }
 
-    let root = app_data_asset_root(&app_handle)?;
-    let asset_path = resolve_app_data_asset_read_path(&root, &path)?;
-
-    let bytes = fs::read(asset_path).map_err(|error| error.to_string())?;
-    Ok(Response::new(bytes))
+    result
 }
 
 #[tauri::command]
@@ -191,13 +322,58 @@ pub(crate) fn resolve_app_data_asset_file_path(
     app_handle: tauri::AppHandle,
     path: String,
 ) -> Result<String, String> {
-    if !is_safe_app_data_asset_path(&path) {
-        return Err("Invalid app data asset path".to_string());
+    let started_at = Instant::now();
+    let result: Result<String, String> = (|| {
+        if !is_safe_app_data_asset_path(&path) {
+            return Err("Invalid app data asset path".to_string());
+        }
+
+        let root = app_data_asset_root(&app_handle)?;
+        let asset_path = resolve_app_data_asset_read_path(&root, &path)?;
+        Ok(asset_path.to_string_lossy().into_owned())
+    })();
+
+    if let Err(error) = &result {
+        record_app_data_asset_command_diagnostic(
+            "resolve_app_data_asset_file_path",
+            started_at,
+            error,
+            None,
+        );
     }
 
-    let root = app_data_asset_root(&app_handle)?;
-    let asset_path = resolve_app_data_asset_read_path(&root, &path)?;
-    Ok(asset_path.to_string_lossy().into_owned())
+    result
+}
+
+fn record_app_data_asset_command_diagnostic(
+    command: &str,
+    started_at: Instant,
+    error: &str,
+    payload: Option<serde_json::Value>,
+) {
+    diagnostics::append_native_command_failure_diagnostic(
+        "app-data-asset-command",
+        "app data asset command failed",
+        command,
+        started_at,
+        error,
+        classify_app_data_asset_error(error),
+        payload,
+    );
+}
+
+fn classify_app_data_asset_error(error: &str) -> &'static str {
+    if error.starts_with("Invalid app data") {
+        "invalid-input"
+    } else if error.contains("symlink") || error.contains("escaped") {
+        "unsafe-path"
+    } else if error.contains("not found") {
+        "not-found"
+    } else if error.contains("too large") || error.contains("empty asset payload") {
+        "invalid-size"
+    } else {
+        "io"
+    }
 }
 
 fn app_data_asset_index_path(app_handle: &tauri::AppHandle) -> Result<PathBuf, String> {
