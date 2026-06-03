@@ -12,6 +12,7 @@ import {
 	listAiProviders,
 } from "../ai/ai-provider-registry";
 import {
+	getAiCredentialPolicyForSettings,
 	getAiServicePreset,
 	type AiServicePresetId,
 } from "../ai/ai-service-preset-catalog";
@@ -94,6 +95,7 @@ export function resolveConsoleAiSettingsWiring({
 				runTextStream: createTauriAiTextStreamRunner(),
 			}).testConnection({
 				...input,
+				credentialPolicy: getAiCredentialPolicyForSettings(input),
 				model: input.models?.find((model) => model.id === input.modelId) ?? null,
 			}));
 	const resolvedAiModelDiscoverer =

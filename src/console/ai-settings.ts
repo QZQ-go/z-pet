@@ -15,6 +15,7 @@ import {
 	listAiServicePresets,
 	normalizeAiServiceBaseURL,
 	type AiServicePresetDescriptor,
+	type AiCredentialPolicy,
 } from "../ai/ai-service-preset-catalog";
 import { resolveAiModelRoute } from "../ai/ai-model-routing";
 import type { AiApiFormat, AiModelRoute } from "../ai/ai-model-routing";
@@ -931,6 +932,7 @@ function shouldRenderApiAddressField({
 }): boolean {
 	return servicePreset.id === "custom-openai-compatible"
 		|| servicePreset.id === "opencode-go"
+		|| servicePreset.credentialPolicy !== "required"
 		|| hasCustomApiBaseURL(aiSettings.baseURL, defaultBaseURL);
 }
 
@@ -1012,12 +1014,14 @@ function getAiConnectionTestSaveBlocker({
 	shouldShowApiAddressField,
 	defaultBaseURL,
 	hasDraftApiKey,
+	credentialPolicy,
 }: {
 	aiSettings: ConsoleAiSettingsFormDraft;
 	aiCredentialStore: AiCredentialStore;
 	shouldShowApiAddressField: boolean;
 	defaultBaseURL: string | undefined;
 	hasDraftApiKey: boolean;
+	credentialPolicy: AiCredentialPolicy;
 }): AiTestSaveBlocker {
 	const credentialRef = aiSettings.credentialRef ?? aiSettings.providerId;
 	const credentialStatus = aiCredentialStore.getCredentialStatus(
@@ -1025,7 +1029,7 @@ function getAiConnectionTestSaveBlocker({
 		aiSettings.providerId,
 	).status;
 
-	if (credentialStatus !== "configured" && !hasDraftApiKey) {
+	if (credentialPolicy === "required" && credentialStatus !== "configured" && !hasDraftApiKey) {
 		return {
 			field: "credential",
 			message: "缺少 API Key，填写后才能测试连接。",
@@ -1047,6 +1051,33 @@ function getAiConnectionTestSaveBlocker({
 	}
 
 	return null;
+}
+
+function formatAiCredentialPolicyLabel(policy: AiCredentialPolicy): string {
+	if (policy === "none") {
+		return "无需 API 密钥";
+	}
+
+	if (policy === "optional") {
+		return "API 密钥可选";
+	}
+
+	return "API 密钥 *";
+}
+
+function formatAiCredentialPolicyHelp(
+	policy: AiCredentialPolicy,
+	envVarCopy: string,
+): string {
+	if (policy === "none") {
+		return "当前服务默认不需要 API Key；应用不会保存空 Key，也不会阻塞测试连接。";
+	}
+
+	if (policy === "optional") {
+		return `如果服务启动时配置了鉴权，请填写并保存 Key；否则可留空。环境变量：${envVarCopy}`;
+	}
+
+	return `只保存在本机凭据存储中。环境变量：${envVarCopy}`;
 }
 
 function addDefaultModelOption(
@@ -1569,6 +1600,7 @@ function renderAiSettingsFormDialog({
 		servicePreset,
 		defaultBaseURL: defaultApiBaseURL,
 	});
+	const credentialPolicy = servicePreset.credentialPolicy;
 	const testSaveBlocker = aiSettingsFormMode === "add-model"
 		? null
 		: getAiConnectionTestSaveBlocker({
@@ -1577,6 +1609,7 @@ function renderAiSettingsFormDialog({
 				shouldShowApiAddressField,
 				defaultBaseURL: defaultApiBaseURL,
 				hasDraftApiKey,
+				credentialPolicy,
 			});
 	const fieldFeedback = getAiConnectionFormFeedback(
 		aiSettingsFormMode === "add-model" ? null : aiConnectionDiagnostic,
@@ -1588,6 +1621,8 @@ function renderAiSettingsFormDialog({
 	const envVarCopy = provider?.credentialEnvVars.length
 		? provider.credentialEnvVars.join(" / ")
 		: "OpenAI-compatible 可以只保存本机 key，或由 endpoint 自行处理认证。";
+	const shouldRenderCredentialInput = credentialPolicy !== "none";
+	const credentialPolicyHelp = formatAiCredentialPolicyHelp(credentialPolicy, envVarCopy);
 	const route = getAiSettingsModelRoute(aiSettings);
 	const modelHintCopy = getAiModelHintCopy(provider, route.apiFormat, servicePreset);
 	const endpointKind = route.endpointKind;
@@ -1777,14 +1812,28 @@ function renderAiSettingsFormDialog({
 									<input data-ai-setting="providerId" type="hidden" value="${escapeHtml(aiSettings.providerId)}" />
 								</span>
 							</label>
-							<label class="pet-ai-config-form-row" for="console-ai-api-key">
-								<span class="pet-ai-config-form-row__label">API 密钥 *</span>
-								<span class="pet-ai-config-form-row__control">
-									<input id="console-ai-api-key" class="${PET_CONSOLE_UI_CLASSES.textInput}" data-ai-credential-input type="password" autocomplete="off" placeholder="输入您的 API Key" />
-									<small>只保存在本机凭据存储中。环境变量：${escapeHtml(envVarCopy)}</small>
-									${renderAiFieldFeedback("credential", fieldFeedback.credential)}
-								</span>
-							</label>
+							${
+								shouldRenderCredentialInput
+									? `
+										<label class="pet-ai-config-form-row" for="console-ai-api-key">
+											<span class="pet-ai-config-form-row__label">${escapeHtml(formatAiCredentialPolicyLabel(credentialPolicy))}</span>
+											<span class="pet-ai-config-form-row__control">
+												<input id="console-ai-api-key" class="${PET_CONSOLE_UI_CLASSES.textInput}" data-ai-credential-input type="password" autocomplete="off" placeholder="输入您的 API Key" />
+												<small>${escapeHtml(credentialPolicyHelp)}</small>
+												${renderAiFieldFeedback("credential", fieldFeedback.credential)}
+											</span>
+										</label>
+									`
+									: `
+										<div class="pet-ai-config-form-row">
+											<span class="pet-ai-config-form-row__label">${escapeHtml(formatAiCredentialPolicyLabel(credentialPolicy))}</span>
+											<span class="pet-ai-config-form-row__control">
+												<small>${escapeHtml(credentialPolicyHelp)}</small>
+												${renderAiFieldFeedback("credential", fieldFeedback.credential)}
+											</span>
+										</div>
+									`
+							}
 							${
 								shouldShowApiAddressField
 									? `

@@ -2,7 +2,7 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-05-27
+> 最后更新：2026-06-03
 > 更新触发：AI provider 设置、模型选择、连接与模型分层、连接测试、emoji 情绪路由、诊断字段或配置归属变化
 
 ## 职责
@@ -29,6 +29,7 @@ Provider catalog 是应用内置的非敏感 provider 元数据，代码位置�
 - 默认 `apiFormat` 和支持的请求格式集合，例如 `openai-responses`、`openai-chat-completions`、`anthropic-messages`、`gemini-generate-content`、`ai-sdk-adapter-fallback`
 - 默认模型、推荐模型列表，或按 `apiFormat` 细分的推荐模型列表
 - 需要的 credential 类型和提示文案
+- 用户可见服务预设的 credential policy，例如必填、可选或无需 API key
 - 当前阶段默认路线是否支持聊天、流式输出、tool call、vision 等能力
 
 Catalog 不保存用户 key，也不读取 OpenCode 或其他外部应用配置。OpenCode 的价值只体现在分层方式：provider registry、model metadata、adapter 和 transform 应保持分离。
@@ -57,7 +58,7 @@ App-scoped provider settings 是当前设备上的非敏感用户设置，属于
 
 这些设置不随 `.zpet` 套组导出，也不从 OpenCode 配置文件导入为运行时事实来源。未来可以提供“参考 OpenCode 填充表单”的一次性导入能力，但导入后仍由 z-pet 自己保存和展示。
 
-`servicePresetId` 是 app-scoped provider settings 的用户体验层字段，用来表达用户选择的服务模板；它不同于 provider id。当前内置 service preset 包括 OpenAI、Anthropic、Google Gemini、OpenRouter、自定义 OpenAI-compatible endpoint 和 OpenCode Go。OpenCode Go 保存为 `servicePresetId: "opencode-go"`，运行时字段仍是 `providerId: "openai-compatible"`、`baseURL: "https://opencode.ai/zen/go/v1"` 和 `apiFormat: "openai-chat-completions"`。旧 `providerId: "opencode-go"` 或旧 `openai-compatible + https://opencode.ai/zen/go/v1` 会在读取时迁移到该 service preset。用户如果粘贴 `/chat/completions`、`/messages`、`/responses` 或 `/models` 这类完整 endpoint，设置 store 和诊断展示都会规整回 API 根路径。
+`servicePresetId` 是 app-scoped provider settings 的用户体验层字段，用来表达用户选择的服务模板；它不同于 provider id。当前内置 service preset 包括 OpenAI、Anthropic、Google Gemini、OpenRouter、DeepSeek、Qwen、GLM、Moonshot、MiniMax、Mistral、xAI、自定义 OpenAI-compatible endpoint、OpenCode Go，以及 Ollama、LM Studio、llama.cpp、vLLM 等本地 OpenAI-compatible 服务。OpenCode Go 保存为 `servicePresetId: "opencode-go"`，运行时字段仍是 `providerId: "openai-compatible"`、`baseURL: "https://opencode.ai/zen/go/v1"` 和 `apiFormat: "openai-chat-completions"`。本地服务预设保存为 `providerId: "openai-compatible"`、各自 localhost API 根路径和 `apiFormat: "openai-chat-completions"`，但它们的 API key 要求由 service preset catalog 的 `credentialPolicy` 推导，不能作为普通 settings 字段持久化。旧 `providerId: "opencode-go"` 或旧 `openai-compatible + https://opencode.ai/zen/go/v1` 会在读取时迁移到该 service preset。用户如果粘贴 `/chat/completions`、`/messages`、`/responses` 或 `/models` 这类完整 endpoint，设置 store 和诊断展示都会规整回 API 根路径。
 
 波次 3 后，`apiFormat` 属于 app-scoped provider settings / route diagnostic 的非敏感配置事实，不属于 credential，也不能随 `.zpet` 套组导出。连接级 `apiFormat` 是默认路线，模型级 `AiConnectionModel.apiFormat` 是可选覆盖；最终请求格式按“模型级覆盖优先，连接级默认其次，provider catalog 默认兜底”解析。OpenAI-compatible 配置默认推导为 `openai-responses`，也可以显式保存 `openai-chat-completions`；OpenCode Go 默认连接级格式是 `openai-chat-completions`，但单个模型可手动覆盖为 `anthropic-messages` 以走 `/messages`；Anthropic 配置默认推导为 `anthropic-messages`，也可以显式保存 `anthropic-messages` 或选择 `ai-sdk-adapter-fallback` 作为兼容逃生路线；Gemini 配置默认推导为 `gemini-generate-content`，也可以显式保存 `gemini-generate-content` 或选择 `ai-sdk-adapter-fallback` 作为兼容逃生路线。
 
@@ -81,8 +82,8 @@ API key、access token、refresh token 和私有代理认证只属于 z-pet 的 
 2. 服务选择：新建连接先从 service preset catalog 中选择用户可理解的服务商，再进入连接表单；编辑已有连接直接进入连接表单。底层 provider preset、默认 endpoint 和默认请求格式由该服务预设填充。高级用户仍可选择“自定义 OpenAI-compatible endpoint”。
 3. Model 选择与管理：模型属于当前连接下的可选项。新建 / 编辑连接主路径只展示一个默认模型选择器，候选来源合并当前连接模型、远端发现模型、服务商推荐模型和手动模型；打开默认模型选择器或点击刷新时，可以按当前草稿 provider/baseURL/apiFormat/credentialRef 触发一次远端发现。完整模型启停、推荐模型 checkbox、远端模型刷新、手动添加 Model ID、默认模型切换和模型级兼容模式保留在独立“管理模型”表面。当内置服务商模板按兼容模式提供不同推荐时，表单应随兼容模式切换更新推荐项，同时允许 OpenAI-compatible 通过高级入口手动添加未知模型 ID。同一连接保存多个模型时，列表应显示一个连接卡片和“默认模型”选择控件，而不是为每个模型重复显示 endpoint / key 配置。支持远端模型发现的连接还可以在模型管理表面点击“刷新模型”，通过 Tauri native boundary 拉取 `/models` 并把远端模型合并进当前连接模型列表；发现失败必须是可恢复状态，不能删除手动模型或已保存模型。模型管理主层展示模型来源、文本 / 视觉 / 工具 / 支持结构化动作建议 / 仅文本等能力标签；单模型 `apiFormat` 覆盖放在“高级模型设置”折叠区，以“兼容模式”展示，刷新 endpoint 和错误类别放入“刷新诊断”。远端能力只能作为连接模型 metadata，最终动作能力仍以 `resolveAiModelRoute(...).toolCalls` 或连接诊断为准。
 4. API 地址设置：仅对 OpenAI-compatible、Anthropic 或支持自定义 endpoint 的 provider 在主表单展示；内建服务商使用默认 API 地址时只在高级兼容设置 / 诊断详情中展示摘要。允许用户粘贴完整 `/chat/completions`、`/responses`、`/messages` 或 `/models` endpoint，保存和 native 请求前会规整为 API 地址。
-5. API key 输入：保存到 z-pet credential store 的当前连接 credential ref，不在表单草稿或普通 store 中持久化。
-6. 测试连接：主动作是“测试并保存”，用当前 provider/model/baseURL/credentialRef 发起最小请求，并返回脱敏诊断；“仅保存”允许跳过测试。测试按钮禁用态和测试失败结果应映射回 API Key、API 地址、默认模型或高级兼容设置等可修正位置。
+5. API key 输入：保存到 z-pet credential store 的当前连接 credential ref，不在表单草稿或普通 store 中持久化。表单展示必须遵循当前 service preset 的 `credentialPolicy`：`required` 表示 API key 必填，`optional` 表示可填但允许空值，`none` 表示主表单不展示密钥输入且 native 请求不得发送空 Authorization header。
+6. 测试连接：主动作是“测试并保存”，用当前 provider/model/baseURL/credentialRef 和当前 service preset 推导出的 credential policy 发起最小请求，并返回脱敏诊断；“仅保存”允许跳过测试。测试按钮禁用态和测试失败结果应映射回 API Key、API 地址、默认模型或高级兼容设置等可修正位置；无需密钥的本地服务不能因为 API key 为空而阻止测试或保存。
 
 兼容模式属于高级设置：默认用户只需要理解服务商、凭据和模型；只有配置兼容 endpoint、SDK fallback 或非默认协议时，才需要显式切换 `apiFormat`。实际请求路径和认证方式也不应在新建连接主层常驻展示，它们属于高级兼容设置或连接诊断。
 
@@ -102,6 +103,7 @@ API key、access token、refresh token 和私有代理认证只属于 z-pet 的 
 
 - 通过 AI Gateway 或 Tauri native command 发起，不能从 UI 直接拼 provider 请求。
 - 使用当前 provider settings、当前连接 credential ref 和 credential store。
+- 使用当前 service preset 推导出的 credential policy 判断是否必须提供密钥；无需密钥的本地兼容服务可以跳过 credential lookup 并继续执行 native 诊断。
 - 请求 payload 尽量小，避免消耗大量 token。
 - 返回统一 `AiConnectionDiagnostic`，而不是 provider 原始响应。
 - 控制台第一层只展示普通摘要和下一步建议，例如“连接正常”“缺少 API Key”“API Key 无效”“模型不可用”“服务暂不可用”“请求超时”；provider、model、兼容模式、endpoint、credential source 和 HTTP status 放入折叠诊断详情。
@@ -115,7 +117,7 @@ API key、access token、refresh token 和私有代理认证只属于 z-pet 的 
 - `apiFormat`，例如 `openai-responses`、`openai-chat-completions`、`anthropic-messages`、`gemini-generate-content`、`ai-sdk-adapter-fallback`
 - endpoint 类别或路径摘要，例如 `POST /responses`、`POST /chat/completions`、`POST /messages`、`POST /models/{model}:generateContent`、`GET /models` 或 SDK adapter
 - 当前 route 的结构化动作能力与 runtime policy，例如“当前路线支持，运行时暂未启用”或“当前路线不支持”；普通表情反馈还可能来自 emoji 情绪路由
-- credential source，例如 `z-pet-local-file`、`env-var`、`missing`
+- credential source，例如 `z-pet-local-file`、`env-var`、`missing`、`not-required`
 - HTTP status code 或应用错误类别
 - `missing-credential`、`invalid-credential`、`model-unavailable`、`provider-unavailable`、`rate-limited`、`request-timeout` 等错误类型
 
@@ -133,7 +135,7 @@ API key、access token、refresh token 和私有代理认证只属于 z-pet 的 
 
 1. Chat UI 提交用户消息和当前桌宠上下文。
 2. AI Gateway 读取 z-pet app-scoped provider settings。
-3. AI Gateway 通过 credential boundary 获取当前连接 credential ref 的 credential 状态，并兼容旧 provider id key 与环境变量 fallback。
+3. AI Gateway 通过 credential boundary 获取当前连接 credential ref 的 credential 状态，并兼容旧 provider id key 与环境变量 fallback；当前 service preset 的 credential policy 为 `none` 时，native 路线应跳过本机凭据读取，`optional` 时有 key 则使用、无 key 也可继续。
 4. AI Gateway 解析包含 `apiFormat` 的 model route，Provider adapter 或 Tauri native command 根据该格式发起请求。
 5. Provider transform 输出统一聊天事件。
 6. Chat UI 展示文本、失败类别和必要的脱敏诊断摘要。
@@ -165,7 +167,7 @@ z-pet 不应依赖 OpenCode 的这些运行时事实：
 
 AI 配置和聊天都必须使用同一套错误类别：
 
-- `missing-credential`：z-pet credential store 和环境变量中缺少当前连接可用 key
+- `missing-credential`：当前连接按 credential policy 需要 key，但 z-pet credential store 和环境变量中缺少可用 key
 - `invalid-credential`：key 存在但 provider 拒绝
 - `model-unavailable`：模型不存在、账号无权限或 endpoint 不支持该模型
 - `provider-unavailable`：网络、DNS、CORS/native transport 或 provider 服务不可用
@@ -180,7 +182,7 @@ UI 文案应面向普通用户，诊断详情面向排障，但两者都必须�
 当前相关代码位置：
 
 - `src/ai/ai-provider-registry.ts`：provider catalog
-- `src/ai/ai-service-preset-catalog.ts`：用户可见 service preset、OpenCode Go 默认值和 legacy 推断
+- `src/ai/ai-service-preset-catalog.ts`：用户可见 service preset、credential policy、OpenCode Go 默认值、本地服务默认值和 legacy 推断
 - `src/ai/ai-model-routing.ts`：provider/model/apiFormat 到 route-level `toolCalls` 的解析；支持连接默认与模型级 metadata 覆盖
 - `src/ai/ai-settings-store.ts`：app-scoped AI provider settings；保存 `modelIds` 兼容列表和 `AiConnectionModel[]` metadata，包括可选模型级 `apiFormat`
 - `src/ai/ai-connection-diagnostic.ts`：连接测试的统一脱敏诊断契约

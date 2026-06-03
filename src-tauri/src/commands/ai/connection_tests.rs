@@ -14,9 +14,9 @@ use super::routing::{
     wecode_model_candidates,
 };
 use super::types::{
-    AiConnectionDiagnostic, AiTextOnlyChatMessage, AnthropicContentPart, AnthropicMessage,
-    AnthropicMessagesRequest, GeminiContent, GeminiGenerateContentRequest, GeminiGenerationConfig,
-    GeminiPart, OpenAiChatCompletionsRequest, OpenAiChatCompletionsResponse,
+    is_ai_credential_required, AiConnectionDiagnostic, AiTextOnlyChatMessage, AnthropicContentPart,
+    AnthropicMessage, AnthropicMessagesRequest, GeminiContent, GeminiGenerateContentRequest,
+    GeminiGenerationConfig, GeminiPart, OpenAiChatCompletionsRequest, OpenAiChatCompletionsResponse,
     OpenAiConnectionTestResponsesRequest, OpenAiMessage, AI_CONNECTION_TEST_TIMEOUT,
     AI_HTTP_USER_AGENT, ANTHROPIC_VERSION,
 };
@@ -26,12 +26,14 @@ pub(crate) async fn ai_test_connection(
     model_id: String,
     api_format: Option<String>,
     credential_ref: Option<String>,
+    credential_policy: Option<String>,
     base_url: Option<String>,
 ) -> Result<AiConnectionDiagnostic, String> {
     let (provider_id, api_format, base_url, legacy_provider_id) =
         normalize_legacy_ai_provider_input(provider_id, api_format, base_url);
     let provider_id = validate_ai_provider_id(&provider_id)?.to_string();
     let api_format = resolve_native_ai_api_format(&provider_id, api_format);
+    let credential_required = is_ai_credential_required(credential_policy.as_deref());
     let endpoint_kind = endpoint_kind_for_api_format(&api_format);
     let redacted_base_url = redact_native_ai_base_url(&provider_id, base_url.clone());
 
@@ -63,12 +65,18 @@ pub(crate) async fn ai_test_connection(
         });
     }
 
-    let credential =
+    let credential = if credential_policy.as_deref() == Some("none") {
+        None
+    } else {
         ai_get_local_credential_for_ref(credential_ref, provider_id.clone(), legacy_provider_id)?
             .map(|value| value.trim().to_string())
-            .filter(|value| !value.is_empty());
+            .filter(|value| !value.is_empty())
+    };
 
-    let Some(api_key) = credential else {
+    let api_key = match credential {
+        Some(api_key) => api_key,
+        None if !credential_required && provider_id == "openai-compatible" && api_format == "openai-chat-completions" => String::new(),
+        None => {
         return Ok(AiConnectionDiagnostic {
             ok: false,
             provider_id,
@@ -80,6 +88,7 @@ pub(crate) async fn ai_test_connection(
             status_code: None,
             error_kind: Some("missing-credential".to_string()),
         });
+        }
     };
 
     if api_format == "ai-sdk-adapter-fallback" {
@@ -327,6 +336,11 @@ pub(crate) async fn test_openai_chat_completions_connection_at_base_url(
 ) -> AiConnectionDiagnostic {
     let normalized_base_url = strip_known_ai_endpoint_suffixes(base_url);
     let redacted_base_url = redact_url_origin(&normalized_base_url);
+    let credential_source = if api_key.trim().is_empty() {
+        "not-required".to_string()
+    } else {
+        "z-pet-local-file".to_string()
+    };
     let client = match reqwest::Client::builder()
         .user_agent(AI_HTTP_USER_AGENT)
         .timeout(AI_CONNECTION_TEST_TIMEOUT)
@@ -341,7 +355,7 @@ pub(crate) async fn test_openai_chat_completions_connection_at_base_url(
                 base_url: redacted_base_url.clone(),
                 api_format: "openai-chat-completions".to_string(),
                 endpoint_kind: "chat-completions".to_string(),
-                credential_source: "z-pet-local-file".to_string(),
+                credential_source: credential_source.clone(),
                 status_code: None,
                 error_kind: Some("provider-unavailable".to_string()),
             };
@@ -359,13 +373,13 @@ pub(crate) async fn test_openai_chat_completions_connection_at_base_url(
         max_tokens: Some(16),
     };
 
-    let response = match client
+    let mut request = client
         .post(openai_chat_completions_url(&normalized_base_url))
-        .bearer_auth(&api_key)
-        .json(&request_body)
-        .send()
-        .await
-    {
+        .json(&request_body);
+    if !api_key.trim().is_empty() {
+        request = request.bearer_auth(&api_key);
+    }
+    let response = match request.send().await {
         Ok(response) => response,
         Err(error) => {
             return AiConnectionDiagnostic {
@@ -375,7 +389,7 @@ pub(crate) async fn test_openai_chat_completions_connection_at_base_url(
                 base_url: redacted_base_url.clone(),
                 api_format: "openai-chat-completions".to_string(),
                 endpoint_kind: "chat-completions".to_string(),
-                credential_source: "z-pet-local-file".to_string(),
+                credential_source: credential_source.clone(),
                 status_code: None,
                 error_kind: Some(map_ai_transport_error(error)),
             };
@@ -398,7 +412,7 @@ pub(crate) async fn test_openai_chat_completions_connection_at_base_url(
             base_url: redacted_base_url.clone(),
             api_format: "openai-chat-completions".to_string(),
             endpoint_kind: "chat-completions".to_string(),
-            credential_source: "z-pet-local-file".to_string(),
+            credential_source: credential_source.clone(),
             status_code: Some(status.as_u16()),
             error_kind: if has_assistant_text {
                 None
@@ -415,7 +429,7 @@ pub(crate) async fn test_openai_chat_completions_connection_at_base_url(
         base_url: redacted_base_url.clone(),
         api_format: "openai-chat-completions".to_string(),
         endpoint_kind: "chat-completions".to_string(),
-        credential_source: "z-pet-local-file".to_string(),
+        credential_source,
         status_code: Some(status.as_u16()),
         error_kind: Some(map_ai_http_status(status, &response_body)),
     }

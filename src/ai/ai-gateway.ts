@@ -17,6 +17,7 @@ import { resolveAiModelRoute } from "./ai-model-routing"
 import type { AiApiFormat, AiModelRouteModelMetadata } from "./ai-model-routing"
 import { AI_PET_ACTION_TOOL_CALLS_ENABLED } from "./ai-pet-action-tool-call-policy"
 import type { AiTextStreamProviderId } from "./ai-provider-registry"
+import type { AiCredentialPolicy } from "./ai-service-preset-catalog"
 import { createEmojiEmotionPetActionIntent, extractEmojiEmotionSignal } from "./emoji-emotion-router"
 import type { AppendAiChatTraceInput } from "../chat/pet-chat-observability"
 
@@ -52,6 +53,7 @@ export type AiTextStreamRequest = {
   apiFormat?: AiApiFormat
   model?: AiModelRouteModelMetadata | null
   credentialRef?: AiCredentialRef
+  credentialPolicy?: AiCredentialPolicy
   apiKey?: string
   baseURL?: string
   disablePetActionTools?: boolean
@@ -308,6 +310,7 @@ export type StreamAiTextChatInput = {
   model?: AiModelRouteModelMetadata | null
   baseURL?: string
   credentialRef?: AiCredentialRef
+  credentialPolicy?: AiCredentialPolicy
   credential: AiCredentialResult
   messages: readonly AiChatStreamMessage[]
   traceId?: string
@@ -467,7 +470,9 @@ export async function* streamAiTextChat(
   const isNativeOpenAiCompatibleCredentialBoundary =
     runTextStream.usesNativeCredentialBoundary && route.usesNativeCredentialBoundary
 
-  if (input.credential.status === "missing" && !isNativeOpenAiCompatibleCredentialBoundary) {
+  const credentialPolicy = input.credentialPolicy ?? "required"
+
+  if (input.credential.status === "missing" && credentialPolicy === "required" && !isNativeOpenAiCompatibleCredentialBoundary) {
     appendTrace({
       step: "gateway-preflight",
       result: "failed",

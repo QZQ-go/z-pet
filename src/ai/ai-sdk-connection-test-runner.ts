@@ -51,6 +51,8 @@ export function createAiSdkConnectionTestRunner(
   const runTextStream = input.runTextStream ?? createDefaultAiSdkTextStreamRunner()
 
   return async function runAiSdkConnectionTest(request) {
+    const credentialSource = request.apiKey ? "stored" : "missing"
+
     try {
       for await (const _chunk of runTextStream({
         providerId: request.providerId,
@@ -71,7 +73,7 @@ export function createAiSdkConnectionTestRunner(
         baseURL: redactAiConnectionBaseURL(request.baseURL),
         apiFormat: getAiConnectionApiFormat(request.providerId, request.modelId, request.apiFormat, request.model),
         endpointKind: getAiConnectionEndpointKind(request.providerId, request.modelId, request.apiFormat, request.model),
-        credentialSource: "stored",
+        credentialSource,
       }
     } catch (error) {
       return {
@@ -81,7 +83,7 @@ export function createAiSdkConnectionTestRunner(
         baseURL: redactAiConnectionBaseURL(request.baseURL),
         apiFormat: getAiConnectionApiFormat(request.providerId, request.modelId, request.apiFormat, request.model),
         endpointKind: getAiConnectionEndpointKind(request.providerId, request.modelId, request.apiFormat, request.model),
-        credentialSource: "stored",
+        credentialSource,
         statusCode: getProviderErrorStatusCode(error),
         errorKind: getChatErrorKind(error),
       }

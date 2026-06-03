@@ -7,10 +7,14 @@ import {
   MINIMAX_SERVICE_PRESET_BASE_URL,
   MISTRAL_SERVICE_PRESET_BASE_URL,
   MOONSHOT_KIMI_SERVICE_PRESET_BASE_URL,
+  OLLAMA_SERVICE_PRESET_BASE_URL,
   OPENCODE_GO_SERVICE_PRESET_BASE_URL,
   PERPLEXITY_SERVICE_PRESET_BASE_URL,
   QWEN_DASHSCOPE_SERVICE_PRESET_BASE_URL,
   SILICONFLOW_SERVICE_PRESET_BASE_URL,
+  LM_STUDIO_SERVICE_PRESET_BASE_URL,
+  LLAMA_CPP_SERVICE_PRESET_BASE_URL,
+  VLLM_SERVICE_PRESET_BASE_URL,
   XAI_SERVICE_PRESET_BASE_URL,
   getAiServicePreset,
   inferAiServicePresetId,
@@ -29,6 +33,10 @@ const OPENAI_COMPATIBLE_SERVICE_PRESET_IDS = [
   "perplexity",
   "minimax",
   "xai",
+  "ollama",
+  "lm-studio",
+  "llama-cpp",
+  "vllm",
   "custom-openai-compatible",
   "opencode-go",
 ] as const satisfies readonly AiServicePresetId[]
@@ -46,6 +54,7 @@ describe("AI service preset catalog", () => {
       expect(preset.defaultModelId.length).toBeGreaterThan(0)
       expect(preset.recommendedModelIds).toContain(preset.defaultModelId)
       expect(preset.supportedApiFormats).toContain(preset.defaultApiFormat)
+      expect(["required", "optional", "none"]).toContain(preset.credentialPolicy)
       expect(preset.modelDiscovery.type).toMatch(/^(none|openai-models|openrouter-models)$/u)
       expect(JSON.stringify(preset)).not.toMatch(/apiKey|secret|token/i)
     }
@@ -69,6 +78,10 @@ describe("AI service preset catalog", () => {
       perplexity: "openai-compatible",
       minimax: "openai-compatible",
       xai: "openai-compatible",
+      ollama: "openai-compatible",
+      "lm-studio": "openai-compatible",
+      "llama-cpp": "openai-compatible",
+      vllm: "openai-compatible",
       "custom-openai-compatible": "openai-compatible",
       "opencode-go": "openai-compatible",
     })
@@ -187,6 +200,42 @@ describe("AI service preset catalog", () => {
         defaultBaseURL: XAI_SERVICE_PRESET_BASE_URL,
         defaultApiFormat: "openai-responses",
         supportedApiFormats: ["openai-responses", "openai-chat-completions"],
+          modelDiscovery: { type: "openai-models" },
+      },
+      ollama: {
+        providerId: "openai-compatible",
+        defaultModelId: "llama3.2",
+        recommendedModelIds: ["llama3.2", "qwen2.5", "gemma3"],
+        defaultBaseURL: OLLAMA_SERVICE_PRESET_BASE_URL,
+        defaultApiFormat: "openai-chat-completions",
+        supportedApiFormats: ["openai-chat-completions"],
+        modelDiscovery: { type: "openai-models" },
+      },
+      "lm-studio": {
+        providerId: "openai-compatible",
+        defaultModelId: "local-model",
+        recommendedModelIds: ["local-model"],
+        defaultBaseURL: LM_STUDIO_SERVICE_PRESET_BASE_URL,
+        defaultApiFormat: "openai-chat-completions",
+        supportedApiFormats: ["openai-chat-completions"],
+        modelDiscovery: { type: "openai-models" },
+      },
+      "llama-cpp": {
+        providerId: "openai-compatible",
+        defaultModelId: "local-model",
+        recommendedModelIds: ["local-model"],
+        defaultBaseURL: LLAMA_CPP_SERVICE_PRESET_BASE_URL,
+        defaultApiFormat: "openai-chat-completions",
+        supportedApiFormats: ["openai-chat-completions"],
+        modelDiscovery: { type: "openai-models" },
+      },
+      vllm: {
+        providerId: "openai-compatible",
+        defaultModelId: "local-model",
+        recommendedModelIds: ["local-model"],
+        defaultBaseURL: VLLM_SERVICE_PRESET_BASE_URL,
+        defaultApiFormat: "openai-chat-completions",
+        supportedApiFormats: ["openai-chat-completions"],
         modelDiscovery: { type: "openai-models" },
       },
       "custom-openai-compatible": {
@@ -247,5 +296,29 @@ describe("AI service preset catalog", () => {
       providerId: "openai-compatible",
       baseURL: `${XAI_SERVICE_PRESET_BASE_URL}/models`,
     })).toBe("xai")
+    expect(inferAiServicePresetId({
+      providerId: "openai-compatible",
+      baseURL: `${OLLAMA_SERVICE_PRESET_BASE_URL}/models`,
+    })).toBe("ollama")
+    expect(inferAiServicePresetId({
+      providerId: "openai-compatible",
+      baseURL: `${LM_STUDIO_SERVICE_PRESET_BASE_URL}/models`,
+    })).toBe("lm-studio")
+    expect(inferAiServicePresetId({
+      providerId: "openai-compatible",
+      baseURL: `${LLAMA_CPP_SERVICE_PRESET_BASE_URL}/models`,
+    })).toBe("llama-cpp")
+    expect(inferAiServicePresetId({
+      providerId: "openai-compatible",
+      baseURL: `${VLLM_SERVICE_PRESET_BASE_URL}/models`,
+    })).toBe("vllm")
+  })
+
+  test("marks local services with non-required credential policies", () => {
+    expect(getAiServicePreset("ollama").credentialPolicy).toBe("none")
+    expect(getAiServicePreset("lm-studio").credentialPolicy).toBe("none")
+    expect(getAiServicePreset("llama-cpp").credentialPolicy).toBe("none")
+    expect(getAiServicePreset("vllm").credentialPolicy).toBe("optional")
+    expect(getAiServicePreset("custom-openai-compatible").credentialPolicy).toBe("required")
   })
 })

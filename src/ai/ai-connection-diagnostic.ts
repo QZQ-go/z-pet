@@ -2,11 +2,11 @@ import type { AiChatErrorKind } from "./ai-chat-events"
 import type { AiCredentialRef } from "./ai-credential-store"
 import { type AiApiFormat, type AiModelRouteModelMetadata, resolveAiModelRoute } from "./ai-model-routing"
 import type { AiTextStreamProviderId } from "./ai-provider-registry"
-import { normalizeAiServiceBaseURL } from "./ai-service-preset-catalog"
+import { normalizeAiServiceBaseURL, type AiCredentialPolicy } from "./ai-service-preset-catalog"
 
 export type AiConnectionEndpointKind = "responses" | "chat-completions" | "messages" | "generate-content" | "sdk-adapter"
 
-export type AiConnectionCredentialSource = "z-pet-local-file" | "z-pet-keychain" | "stored" | "env-var" | "missing"
+export type AiConnectionCredentialSource = "z-pet-local-file" | "z-pet-keychain" | "stored" | "env-var" | "missing" | "not-required"
 
 export type AiConnectionDiagnostic = {
   ok: boolean
@@ -27,6 +27,7 @@ export type AiConnectionTestRequest = {
   model?: AiModelRouteModelMetadata | null
   credentialRef?: AiCredentialRef
   apiKey?: string
+  credentialPolicy?: AiCredentialPolicy
   baseURL?: string
 }
 

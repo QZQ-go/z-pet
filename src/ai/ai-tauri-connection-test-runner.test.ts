@@ -96,6 +96,7 @@ describe("Tauri AI connection test runner", () => {
       providerId: "openai-compatible",
       modelId: "local-model",
       apiFormat: "openai-chat-completions",
+      credentialPolicy: "none",
       apiKey: "secret-key-that-must-stay-out-of-tauri-args",
       baseURL: "http://localhost:11434/v1",
     })).resolves.toMatchObject({
@@ -111,6 +112,7 @@ describe("Tauri AI connection test runner", () => {
           providerId: "openai-compatible",
           modelId: "local-model",
           apiFormat: "openai-chat-completions",
+          credentialPolicy: "none",
           baseUrl: "http://localhost:11434/v1",
         },
       ],

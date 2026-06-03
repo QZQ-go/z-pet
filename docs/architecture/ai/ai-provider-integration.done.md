@@ -2,7 +2,7 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-06-02
+> 最后更新：2026-06-03
 > 更新触发：新增或移除 LLM provider、切换 AI SDK / provider SDK、模型元数据结构变化、聊天流式协议、emoji 情绪路由或工具调用能力变化
 
 ## 职责
@@ -30,9 +30,9 @@
 
 ## 默认 Provider 与 OpenAI-compatible 配置
 
-当前默认聊天连接使用 OpenAI 官方 provider，默认模型是 `gpt-4o-mini`。Provider catalog 仍只表达底层 provider preset：`openai`、`anthropic`、`gemini`、`openrouter` 和 `openai-compatible`。OpenCode Go 不作为 provider id；它作为用户可见的 service preset 映射到 `openai-compatible + https://opencode.ai/zen/go/v1 + openai-chat-completions`。自定义兼容服务继续走 `custom-openai-compatible` service preset，允许高级用户手动填写任意兼容 endpoint；用户粘贴完整 `/chat/completions`、`/messages`、`/responses` 或 `/models` 时会规整为 API 根路径。`resolveAiModelRoute` 会把 `openai-compatible` 的默认路线解析为 `apiFormat: openai-responses`，显式选择 `openai-chat-completions` 时走通用 chat-completions 路线；连接内单个模型也可以通过 `AiConnectionModel.apiFormat` 覆盖连接默认，例如 OpenCode Go 下的 `minimax-m2.7` 可走 `anthropic-messages`，而 `deepseek-v4-flash` 继续继承 `openai-chat-completions`。
+当前默认聊天连接使用 OpenAI 官方 provider，默认模型是 `gpt-4o-mini`。Provider catalog 仍只表达底层 provider preset：`openai`、`anthropic`、`gemini`、`openrouter` 和 `openai-compatible`。OpenCode Go 不作为 provider id；它作为用户可见的 service preset 映射到 `openai-compatible + https://opencode.ai/zen/go/v1 + openai-chat-completions`。Ollama、LM Studio、llama.cpp 和 vLLM 这类本地服务也不新增 provider id，而是作为用户可见 service preset 映射到 `openai-compatible + localhost API 根路径 + openai-chat-completions`，并由 service preset catalog 的 credential policy 表达无需或可选 API key。自定义兼容服务继续走 `custom-openai-compatible` service preset，允许高级用户手动填写任意兼容 endpoint；用户粘贴完整 `/chat/completions`、`/messages`、`/responses` 或 `/models` 时会规整为 API 根路径。`resolveAiModelRoute` 会把 `openai-compatible` 的默认路线解析为 `apiFormat: openai-responses`，显式选择 `openai-chat-completions` 时走通用 chat-completions 路线；连接内单个模型也可以通过 `AiConnectionModel.apiFormat` 覆盖连接默认，例如 OpenCode Go 下的 `minimax-m2.7` 可走 `anthropic-messages`，而 `deepseek-v4-flash` 继续继承 `openai-chat-completions`。
 
-凭据仍走 `AI Credential Boundary`：默认 Tauri 原生聊天路径优先从本机 `~/.zpet/credentials.json` 读取用户在应用内保存的凭据。OpenCode 本机配置文件和 auth store 不作为 z-pet 运行时依赖；OpenCode Go service preset 只提供 z-pet 自己保存的默认 base URL、请求格式和模型推荐。
+凭据仍走 `AI Credential Boundary`：默认 Tauri 原生聊天路径优先从本机 `~/.zpet/credentials.json` 读取用户在应用内保存的凭据。服务预设的 credential policy 只决定当前连接是否必须有 key；`none` 的本地兼容路线不读取本机凭据，也不发送 Authorization header，`optional` 的路线有 key 则使用、无 key 也允许继续。OpenCode 本机配置文件和 auth store 不作为 z-pet 运行时依赖；OpenCode Go service preset 只提供 z-pet 自己保存的默认 base URL、请求格式和模型推荐。
 
 ## 核心模块
 
@@ -102,7 +102,7 @@ OpenAI-compatible endpoint 应作为通用 provider 分类进入 registry；WeCo
 
 桌宠聊天第一阶段以 text streaming 为基础能力；图片输入由 `resolveAiModelRoute(...).vision` 和连接 / 模型 metadata 中的 `supportsVision` 显式控制。OpenAI-compatible endpoint 不能只因为协议兼容就默认支持图片；只有当前 route 拥有 native image-part transform 且当前 model 明确 `supportsVision: true` 时，Gateway 才会允许 image parts 进入 native adapter。OpenAI Responses、OpenAI-compatible chat-completions、Anthropic Messages 和 Gemini GenerateContent 的低风险动作建议 tool calling 作为 advanced 能力切片保留，但由 `src/ai/ai-pet-action-tool-call-policy.ts` 控制，MVP 前默认 disabled。Provider-level metadata 只能表达 provider 默认路线的大致能力；用户可见的动作能力和 endpoint path 摘要必须同时区分 `resolveAiModelRoute(...).toolCalls` 能力与当前 product runtime policy，因为同一个 provider 可能同时提供 native tools 路线、`ai-sdk-adapter-fallback` 仅文本路线，或 OpenAI-compatible 下的模型级请求格式覆盖路线。
 
-当前模型发现已经作为连接级能力进入 provider integration 边界：`src/ai/ai-tauri-model-discovery-runner.ts` 调用 Tauri `ai_discover_models` command，Rust 侧经 `src-tauri/src/commands/ai.rs` 命令入口进入 `src-tauri/src/commands/ai/discovery.rs`，使用当前连接的 provider、base URL、`apiFormat` 和 credential ref 发起最小 `/models` 请求。第一阶段支持 OpenAI、OpenAI-compatible 和 OpenRouter；Anthropic 与 Gemini 仍依赖内置推荐与手动模型，后续按各自 API 能力补齐。Discovery 输出统一的 `AiDiscoveredModel[]`，只包含模型 ID、展示名和少量脱敏能力字段，不把 provider 原始响应、Authorization header 或包含 key 的 URL 返回给 UI。设置层会把这些脱敏字段合并进连接级 `AiConnectionModel[]` metadata，同时继续保留 `modelIds` 作为兼容模型 ID 列表；远端 `supportsToolCalls` / `supportsVision` 只表达发现结果，不能覆盖 route-level 动作能力判定。`AiConnectionModel.apiFormat` 是用户手动维护的运行路线覆盖，远端刷新不能删除或静默覆盖该字段。
+当前模型发现已经作为连接级能力进入 provider integration 边界：`src/ai/ai-tauri-model-discovery-runner.ts` 调用 Tauri `ai_discover_models` command，Rust 侧经 `src-tauri/src/commands/ai.rs` 命令入口进入 `src-tauri/src/commands/ai/discovery.rs`，使用当前连接的 provider、base URL、`apiFormat`、credential ref 和 credential policy 发起最小 `/models` 请求。第一阶段支持 OpenAI、OpenAI-compatible 和 OpenRouter；本地 OpenAI-compatible 服务在 credential policy 允许时可以无 key 发现模型，Anthropic 与 Gemini 仍依赖内置推荐与手动模型，后续按各自 API 能力补齐。Discovery 输出统一的 `AiDiscoveredModel[]`，只包含模型 ID、展示名和少量脱敏能力字段，不把 provider 原始响应、Authorization header 或包含 key 的 URL 返回给 UI。设置层会把这些脱敏字段合并进连接级 `AiConnectionModel[]` metadata，同时继续保留 `modelIds` 作为兼容模型 ID 列表；远端 `supportsToolCalls` / `supportsVision` 只表达发现结果，不能覆盖 route-level 动作能力判定。`AiConnectionModel.apiFormat` 是用户手动维护的运行路线覆盖，远端刷新不能删除或静默覆盖该字段。
 
 ### Provider Adapter
 
@@ -165,7 +165,7 @@ Transform 只能输出 gateway 内部统一事件，不应把 provider 原始响
 当前第一阶段聊天请求遵循下面的顺序：
 
 1. 聊天入口提交用户消息、可选图片附件 parts、provider id、model id、suite id 和可选 API 根路径。
-2. AI Gateway 从本机 credential 边界读取 provider key 或连接信息。
+2. AI Gateway 按当前连接的 credential policy 从本机 credential 边界读取 provider key 或连接信息；无需 key 的本地 OpenAI-compatible 路线可以跳过读取。
 3. Provider Registry 校验 provider，并把 provider / model / API 根路径交给 route resolver。
 4. Route resolver 返回包含 `apiFormat` 的 model route；Provider Adapter 或 Tauri native command 根据 `apiFormat` 选择 `/v1/responses`、`/chat/completions`、`/v1/messages`、Gemini `streamGenerateContent` 或 SDK fallback，并把诊断路径脱敏收口为 `POST /...` 摘要。
 5. Provider Transform 把 provider-neutral text / image parts 转成当前 `apiFormat` 的请求体；图片 data URL 只在 Gateway/native adapter 内部用于 provider 请求，不进入诊断、action event 或套组导出。
@@ -208,7 +208,7 @@ API key、access token、refresh token、账号凭据和私有代理认证必须
 
 Provider Integration 层应把错误分成应用可理解的类别：
 
-- `missing-credential`：当前 provider 缺少本机凭据
+- `missing-credential`：当前 provider 或 service preset 需要本机凭据，但当前连接缺少可用 key
 - `invalid-credential`：key 存在但 provider 拒绝
 - `provider-unavailable`：provider 或网络不可用
 - `model-unavailable`：模型不存在、下线或当前账号不可用

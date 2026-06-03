@@ -270,11 +270,42 @@ fn openai_model_discovery_uses_explicit_strategy_path() {
 }
 
 #[test]
+fn openai_model_discovery_without_key_omits_authorization_header() {
+    let listener = TcpListener::bind("127.0.0.1:0").expect("test server should bind");
+    let base_url = format!("http://{}/v1", listener.local_addr().unwrap());
+    let (request_sender, request_receiver) = mpsc::channel();
+    let server = thread::spawn(move || {
+        respond_to_get_request(
+            &listener,
+            200,
+            r#"{"data":[{"id":"llama3.2"}]}"#,
+            &request_sender,
+        );
+    });
+
+    let result = tauri::async_runtime::block_on(discover_openai_models(
+        String::new(),
+        "openai-compatible".to_string(),
+        "openai-chat-completions".to_string(),
+        Some(base_url),
+        "/models".to_string(),
+    ));
+
+    assert!(result.ok);
+    assert_eq!(result.models[0].id, "llama3.2");
+    let request = request_receiver.recv().expect("request should be captured");
+    assert_eq!(request.path, "/v1/models");
+    assert!(!request.headers.contains("authorization: bearer"));
+    server.join().expect("test server should finish");
+}
+
+#[test]
 fn unsupported_model_discovery_strategy_returns_before_credentials() {
     let result = tauri::async_runtime::block_on(ai_discover_models(
         "anthropic".to_string(),
         Some("anthropic-messages".to_string()),
         Some("ai-connection:missing".to_string()),
+        None,
         None,
         Some("https://api.anthropic.com/v1".to_string()),
         Some(AiModelDiscoveryConfig::None {
@@ -290,6 +321,39 @@ fn unsupported_model_discovery_strategy_returns_before_credentials() {
     );
     assert_eq!(result.status_code, None);
     assert_eq!(result.endpoint_path, None);
+}
+
+#[test]
+fn local_model_discovery_allows_missing_credentials_when_policy_is_none() {
+    let listener = TcpListener::bind("127.0.0.1:0").expect("test server should bind");
+    let base_url = format!("http://{}/v1", listener.local_addr().unwrap());
+    let (request_sender, request_receiver) = mpsc::channel();
+    let server = thread::spawn(move || {
+        respond_to_get_request(
+            &listener,
+            200,
+            r#"{"data":[{"id":"llama3.2"}]}"#,
+            &request_sender,
+        );
+    });
+
+    let result = tauri::async_runtime::block_on(ai_discover_models(
+        "openai-compatible".to_string(),
+        Some("openai-chat-completions".to_string()),
+        Some("ai-connection:local".to_string()),
+        None,
+        Some("none".to_string()),
+        Some(base_url),
+        Some(AiModelDiscoveryConfig::OpenAiModels { path: None }),
+    ))
+    .expect("local discovery should return a result");
+
+    assert!(result.ok);
+    assert_eq!(result.models[0].id, "llama3.2");
+    let request = request_receiver.recv().expect("request should be captured");
+    assert_eq!(request.path, "/v1/models");
+    assert!(!request.headers.contains("authorization: bearer"));
+    server.join().expect("test server should finish");
 }
 
 #[test]
@@ -1171,6 +1235,7 @@ fn native_chat_rejects_too_many_image_parts_before_provider_request() {
         None,
         None,
         None,
+        None,
         Some(false),
         vec![message],
     ));
@@ -1353,6 +1418,45 @@ fn opencode_go_chat_uses_native_chat_completions_payload_without_pet_action_tool
     assert!(request.body.get("input").is_none());
     assert!(request.body.get("tools").is_none());
     assert!(request.body.get("max_tokens").is_none());
+    server.join().expect("test server should finish");
+}
+
+#[test]
+fn local_chat_command_allows_missing_credentials_when_policy_is_none() {
+    let listener = TcpListener::bind("127.0.0.1:0").expect("test server should bind");
+    let base_url = format!("http://{}/v1", listener.local_addr().unwrap());
+    let (request_sender, request_receiver) = mpsc::channel();
+    let server = thread::spawn(move || {
+        respond_to_chat_request(
+            &listener,
+            200,
+            r#"{"choices":[{"message":{"role":"assistant","content":"local works"}}]}"#,
+            &request_sender,
+        );
+    });
+
+    let result = tauri::async_runtime::block_on(ai_complete_text_chat(
+        "openai-compatible".to_string(),
+        "llama3.2".to_string(),
+        Some("openai-chat-completions".to_string()),
+        Some("ai-connection:local".to_string()),
+        Some("none".to_string()),
+        Some(base_url),
+        Some(false),
+        vec![AiTextOnlyChatMessage {
+            role: "user".to_string(),
+            content: "hello".to_string(),
+            ..Default::default()
+        }],
+    ));
+
+    assert_eq!(
+        result.expect("local chat should succeed").text,
+        "local works"
+    );
+    let request = request_receiver.recv().expect("request should be captured");
+    assert_eq!(request.path, "/v1/chat/completions");
+    assert!(!request.headers.contains("authorization: bearer"));
     server.join().expect("test server should finish");
 }
 
@@ -1559,6 +1663,7 @@ fn legacy_opencode_go_connection_test_routes_through_openai_compatible_preset() 
         "deepseek-v4-flash".to_string(),
         None,
         None,
+        None,
         Some(base_url.clone()),
     ))
     .expect("legacy opencode-go input should be accepted");
@@ -1595,6 +1700,69 @@ fn legacy_opencode_go_connection_test_routes_through_openai_compatible_preset() 
     assert_eq!(request.body["stream"], false);
     assert_eq!(request.body["max_tokens"], 16);
     assert!(request.body.get("input").is_none());
+    server.join().expect("test server should finish");
+}
+
+#[test]
+fn chat_completions_connection_test_without_key_omits_authorization_header() {
+    let listener = TcpListener::bind("127.0.0.1:0").expect("test server should bind");
+    let base_url = format!("http://{}/v1", listener.local_addr().unwrap());
+    let (request_sender, request_receiver) = mpsc::channel();
+    let server = thread::spawn(move || {
+        respond_to_chat_request(
+            &listener,
+            200,
+            r#"{"choices":[{"message":{"role":"assistant","content":"ok"}}]}"#,
+            &request_sender,
+        );
+    });
+
+    let diagnostic =
+        tauri::async_runtime::block_on(test_openai_chat_completions_connection_at_base_url(
+            String::new(),
+            "openai-compatible".to_string(),
+            "llama3.2".to_string(),
+            &base_url,
+        ));
+
+    assert!(diagnostic.ok);
+    assert_eq!(diagnostic.credential_source, "not-required");
+    let request = request_receiver.recv().expect("request should be captured");
+    assert_eq!(request.path, "/v1/chat/completions");
+    assert!(!request.headers.contains("authorization: bearer"));
+    assert_eq!(request.body["model"], "llama3.2");
+    server.join().expect("test server should finish");
+}
+
+#[test]
+fn local_connection_test_allows_missing_credentials_when_policy_is_none() {
+    let listener = TcpListener::bind("127.0.0.1:0").expect("test server should bind");
+    let base_url = format!("http://{}/v1", listener.local_addr().unwrap());
+    let (request_sender, request_receiver) = mpsc::channel();
+    let server = thread::spawn(move || {
+        respond_to_chat_request(
+            &listener,
+            200,
+            r#"{"choices":[{"message":{"role":"assistant","content":"ok"}}]}"#,
+            &request_sender,
+        );
+    });
+
+    let diagnostic = tauri::async_runtime::block_on(ai_test_connection(
+        "openai-compatible".to_string(),
+        "llama3.2".to_string(),
+        Some("openai-chat-completions".to_string()),
+        Some("ai-connection:local".to_string()),
+        Some("none".to_string()),
+        Some(base_url),
+    ))
+    .expect("local connection test should return a diagnostic");
+
+    assert!(diagnostic.ok);
+    assert_eq!(diagnostic.credential_source, "not-required");
+    let request = request_receiver.recv().expect("request should be captured");
+    assert_eq!(request.path, "/v1/chat/completions");
+    assert!(!request.headers.contains("authorization: bearer"));
     server.join().expect("test server should finish");
 }
 

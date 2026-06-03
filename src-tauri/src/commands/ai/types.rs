@@ -41,6 +41,10 @@ pub(crate) const PET_ACTION_TOOL_ACTION_TOKENS: &[&str] = &[
     "expression-confused",
 ];
 
+pub(crate) fn is_ai_credential_required(credential_policy: Option<&str>) -> bool {
+    !matches!(credential_policy, Some("none" | "optional"))
+}
+
 #[derive(Clone, Default, Deserialize, Serialize)]
 pub(crate) struct AiTextOnlyChatMessage {
     pub(crate) role: String,
