@@ -17,16 +17,21 @@
 
 维护规则：
 
-- `docs/development/` 根目录只保留 active、deferred 或 post-MVP 的任务文档。
+- `docs/development/` 根目录只保留 active 任务文档。
+- `docs/development/deferred/` 存放已经判断暂缓、post-MVP 或仅在明确需求出现时重启的任务文档。
 - `docs/development/done/` 存放已经完成并完成长期文档回填的任务文档。
 - 移动任务文档时，同步更新本 README 和仍然引用该文档的路径；不要通过 `.done.md` 文件名表达 development 任务状态。
 
 ## Active
 
-- [Large Source File Parallel Decomposition Roadmap](./large-source-file-parallel-decomposition.md)
 - [Local Diagnostics Foundation Roadmap](./local-diagnostics-foundation.md)
-- [System Presence Entry Roadmap](./system-presence-entry-roadmap.md)
 - [Z-Pet Hatch Authoring Pipeline Roadmap](./2026-05-25-zpet-hatch-authoring-pipeline-roadmap.md)
+
+## Deferred / Post-MVP
+
+- [AI API 格式扩展路线](./deferred/ai-api-format-expansion.md)（波次 0-4 与产品化清理已完成；波次 5 高级方言暂缓到 post-MVP，仅在出现明确用户需求时重启）
+- [Large Source File Parallel Decomposition Roadmap](./deferred/large-source-file-parallel-decomposition.md)（AI native command 与 CSS contract tests 两条拆分线已完成；chat database command 与 pet chat app 拆分暂缓，后续改到对应模块时恢复）
+- [System Presence Entry Roadmap](./deferred/system-presence-entry-roadmap.md)（Wave 1-3 功能开发和 macOS dev smoke 已完成；生产包 smoke、Windows smoke 与图标 polish 暂缓到发布桌面包前恢复）
 
 ## Done
 
@@ -48,7 +53,3 @@
 - [AI 桌宠动作 Tool Call 能力扩展路线](./done/ai-pet-action-tool-call-capability-expansion.md)（已落地的 native 与 OpenAI / OpenRouter SDK fallback tool-call 切片保留为历史和 advanced 能力；MVP 前不再作为普通聊天表情主路径继续扩展）
 - [AI 聊天窗口 UI v2 改进计划](./done/chat-window-ui-v2.md)
 - [AI 服务预设与 OpenCode Go 改造路线](./done/ai-service-preset-and-opencode-go.md)
-
-## Deferred / Post-MVP
-
-- [AI API 格式扩展路线](./ai-api-format-expansion.md)（波次 0-4 与产品化清理已完成；波次 5 高级方言暂缓到 post-MVP，仅在出现明确用户需求时重启）

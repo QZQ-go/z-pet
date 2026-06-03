@@ -3,14 +3,14 @@
 > 状态：active（技术债记录；暂缓拆分）
 > 日期：2026-06-02
 > 关联架构：`docs/architecture/ai/ai-gateway.done.md`、`docs/architecture/ai/ai-provider-integration.done.md`、`docs/architecture/ai/ai-credential-boundary.done.md`、`docs/architecture/ai/ai-chat-runtime-events.done.md`、`docs/architecture/state/preferences-state.done.md`
-> 后续开发文档：`docs/development/large-source-file-parallel-decomposition.md`
+> 后续开发文档：`docs/development/deferred/large-source-file-parallel-decomposition.md`
 > 触发场景：代码推进到 AI 聊天、原生 provider、聊天持久化和控制台设置后，部分核心文件明显膨胀，后续维护和局部修改成本开始升高
 
 ## 背景
 
 2026-06-02 对仓库源码文件做了一次只读体积检查，排除了 `node_modules/`、`dist/`、`src-tauri/target/`、`.worktrees/` 和 `tools/z-pet-tool/` 等非运行时噪声。
 
-当前 `src/` 与 `src-tauri/` 下 `.ts` / `.tsx` / `.rs` / `.css` 文件共 355 个，行数分布大致为：
+当时 `src/` 与 `src-tauri/` 下 `.ts` / `.tsx` / `.rs` / `.css` 文件共 355 个，行数分布大致为：
 
 - p50：181 行
 - p75：389 行
@@ -20,11 +20,11 @@
 
 超过 1000 行的源码 / 测试 / 样式文件共有 20 个。其中第一梯队已经明显高于仓库常态，应作为后续拆分专项入口。
 
-## 第一梯队文件
+## 第一梯队文件与当前状态
 
 ### `src-tauri/src/commands/ai.rs`
 
-当前约 5747 行，是全仓库最膨胀的源码文件。
+原约 5747 行，曾是全仓库最膨胀的源码文件。2026-06-03 复核时，该拆分线已经完成：入口文件约 117 行，主要实现已移入 `src-tauri/src/commands/ai/`。
 
 主要混合职责：
 
@@ -35,12 +35,12 @@
 - 聊天请求、图片 attachment 校验、工具调用 / 桌宠动作建议解析；
 - provider base URL normalization 与脱敏展示。
 
-后续拆分方向：
+已完成拆分方向：
 
-- 把凭据边界拆到 `src-tauri/src/commands/ai_credentials.rs` 或 `src-tauri/src/ai/credentials.rs`；
-- 把 provider request / response schema 与 HTTP runner 拆成 provider-scoped 模块；
-- 把 connection test 和 chat stream / chat request 分离；
-- 把 pet action tool parsing 单独拆出，避免继续堆在 native provider 命令中。
+- 凭据边界已进入 `src-tauri/src/commands/ai/credentials.rs`；
+- provider request / response schema、HTTP runner 和 provider-specific builder / parser 已进入 `src-tauri/src/commands/ai/` 与 `src-tauri/src/commands/ai/providers/`；
+- connection test、chat request、model discovery 与 pet action parsing 已拆成独立子模块；
+- 后续 provider 改动应继续落在这些子模块，不应重新堆回 `ai.rs`。
 
 ### `src-tauri/src/commands/chat_database.rs`
 
@@ -85,7 +85,7 @@
 
 ### `src/styles.test.ts`
 
-当前约 3094 行，是 CSS 契约测试的主要膨胀点。
+原约 3094 行，是 CSS 契约测试的主要膨胀点。2026-06-03 复核时，该拆分线已经完成：入口文件约 33 行，域级契约已拆到 `src/styles-*.test.ts`。
 
 主要混合职责：
 
@@ -94,11 +94,11 @@
 - console、chat、playground、action editor、UI primitive 等多个样式域的 selector / declaration contract；
 - CSS rule parsing helper。
 
-后续拆分方向：
+已完成拆分方向：
 
-- 将 CSS rule helper 独立为测试 helper；
-- 按 stylesheet 或产品域拆分测试，例如 chat、console、runtime motion、playground、ui primitives；
-- 保留入口样式 import 顺序测试在一个小文件中。
+- `src/styles.test.ts` 保留 stylesheet entrypoint / import order 契约；
+- chat、console、runtime motion、playground、action editor、gallery、pet surface、design drafts 与 shared UI primitive 等契约已拆为独立测试文件；
+- 后续新增 CSS contract 应进入对应 domain test，避免重新集中到单一大文件。
 
 ## 风险
 
@@ -109,20 +109,20 @@
 
 ## 暂不立即拆分的原因
 
-当前这些文件虽然膨胀，但还没有确认存在单一行为 bug 需要立刻借拆分修复。贸然拆分会触碰 AI 聊天、provider、持久化与控制台多个正在快速变化的表面。
+当前剩余明显膨胀的入口主要是 `src-tauri/src/commands/chat_database.rs` 与 `src/chat/pet-chat-app.ts`。它们虽然仍有拆分价值，但还没有确认存在单一行为 bug 需要立刻借拆分修复；贸然拆分会触碰聊天持久化、聊天 UI、附件、session 与 companion stage 多个正在快速变化的表面。
 
 短期策略：
 
-- 后续改到对应模块时顺手抽离局部稳定职责；
-- 如果要做专项拆分，应先按第一梯队逐个建开发任务，避免一次性跨 AI native、chat UI、database 和 CSS test；
+- 后续改到聊天数据库或聊天 UI 对应模块时，顺手抽离局部稳定职责；
+- 如果要恢复专项拆分，应优先只恢复 Track B 或 Track C，不再把已完成的 AI native / CSS contract 线重新纳入 active；
 - 拆分后必须跑 `npm test` 与 `npm run build`，Rust/Tauri 命令拆分还需要覆盖 `npm run tauri dev` 或至少相关 native command smoke。
 
 ## 建议拆分顺序
 
-1. `src-tauri/src/commands/ai.rs`：优先拆 provider / credentials / diagnostics，因为这是最大且最容易继续增长的核心文件。
-2. `src/chat/pet-chat-app.ts`：优先拆 rendering、session persistence、attachment 与 companion stage lifecycle，降低 UI 行为修改成本。
-3. `src-tauri/src/commands/chat_database.rs`：在新增聊天持久化能力或 attachment 行为前拆 repository / storage 层。
-4. `src/styles.test.ts`：在下一次样式规范调整时按域拆分，降低 CSS contract 维护成本。
+1. `src/chat/pet-chat-app.ts`：优先拆 rendering、session persistence、attachment 与 companion stage lifecycle，降低 UI 行为修改成本。
+2. `src-tauri/src/commands/chat_database.rs`：在新增聊天持久化能力或 attachment 行为前拆 repository / storage 层。
+3. `src-tauri/src/commands/ai.rs`：已完成第一轮拆分；后续只在重新膨胀时做局部治理。
+4. `src/styles.test.ts`：已完成第一轮拆分；后续按 domain test 维护。
 
 ## 验收标准
 

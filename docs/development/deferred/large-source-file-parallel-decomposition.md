@@ -2,30 +2,41 @@
 
 > 类型：development task plan
 > 创建日期：2026-06-03
-> 状态：active
+> 状态：deferred（Track A / Track D 已完成；Track B / Track C 暂缓）
 > 关联 issue：`docs/issue/2026-06-02-large-source-file-decomposition.md`
 > 触发背景：第一梯队大文件已经明显超过仓库常态，且分别位于 AI native、聊天数据库、聊天 UI 与 CSS 契约测试四个相对独立区域；适合用多个 worktree / Agent 并行做保守拆分
 
 ## 背景
 
-`docs/issue/2026-06-02-large-source-file-decomposition.md` 已确认第一梯队文件：
+`docs/issue/2026-06-02-large-source-file-decomposition.md` 曾确认第一梯队文件：
 
 - `src-tauri/src/commands/ai.rs`：约 5747 行
 - `src-tauri/src/commands/chat_database.rs`：约 3882 行
 - `src/chat/pet-chat-app.ts`：约 3274 行
 - `src/styles.test.ts`：约 3094 行
 
-这四个文件的主要职责边界不同，理论上可以由 4 个 Agent 在 4 个 worktree 中并行拆分。但并行拆分容易引入行为漂移、重复抽象、索引冲突和合并顺序混乱，因此需要先固定协作规则。
+2026-06-03 复核后，Track A 与 Track D 已经完成过两波保守拆分：
+
+- `src-tauri/src/commands/ai.rs` 已收窄为 Tauri command facade，主要实现移入 `src-tauri/src/commands/ai/` 子模块。
+- `src/styles.test.ts` 已收窄为入口顺序契约，样式契约按域拆到 `src/styles-*.test.ts`。
+
+剩余较大的入口主要是 `src-tauri/src/commands/chat_database.rs` 与 `src/chat/pet-chat-app.ts`。这两条后续已经评估为暂缓，不作为当前 active 开发任务推进；恢复时仍按本文的并行 worktree 规则执行。
 
 本路线只规划“无行为变化的结构拆分”，不把任何产品行为、UI 文案、provider 能力、数据库 schema 或 CSS 规范改动混入拆分提交。
 
 ## 目标
 
-- 允许 4 条拆分线在独立 worktree / branch 中并行推进。
-- 每条线都把一个第一梯队文件拆成更清晰的模块边界。
+- 保留大文件拆分的并行 worktree / branch 协作范式，供后续恢复 Track B / Track C 时复用。
+- 恢复的拆分线应把目标入口文件拆成更清晰的模块边界。
 - 保持外部行为不变，优先通过现有测试证明拆分是纯结构变化。
 - 降低后续 AI provider、聊天 UI、聊天持久化和 CSS contract 的局部修改成本。
 - 为后续同类大文件治理保留一套可复用的 Agent 并行协作范式。
+
+当前恢复条件：
+
+- 新增聊天持久化、附件存储或搜索行为前，优先恢复 Track B。
+- 新增聊天 UI 主流程、session 状态或 companion stage 生命周期改动前，优先恢复 Track C。
+- 若 AI native 或样式契约再次明显膨胀，再按同样规则开新的局部拆分，而不是把本文重新整体标 active。
 
 ## 非目标
 
@@ -38,7 +49,7 @@
 
 ## 并行工作树约定
 
-建议从主工作区当前主线 `HEAD` 派生 4 个 worktree：
+历史上可从主工作区当前主线 `HEAD` 派生 4 个 worktree：
 
 ```text
 git worktree add .worktrees/split-ai-native-command -b codex/split-ai-native-command
@@ -46,6 +57,8 @@ git worktree add .worktrees/split-chat-database-command -b codex/split-chat-data
 git worktree add .worktrees/split-pet-chat-app -b codex/split-pet-chat-app
 git worktree add .worktrees/split-styles-contract-tests -b codex/split-styles-contract-tests
 ```
+
+当前 Track A / Track D 已完成；后续恢复时通常只需要为 Track B 或 Track C 创建对应 worktree。
 
 注意事项：
 
@@ -60,7 +73,7 @@ git worktree add .worktrees/split-styles-contract-tests -b codex/split-styles-co
 每个 Agent 开工前必须读取：
 
 - `docs/README.md`
-- `docs/development/large-source-file-parallel-decomposition.md`
+- `docs/development/deferred/large-source-file-parallel-decomposition.md`
 - `docs/issue/2026-06-02-large-source-file-decomposition.md`
 - 该条线对应的 architecture / product / design 文档
 
@@ -77,11 +90,20 @@ git worktree add .worktrees/split-styles-contract-tests -b codex/split-styles-co
 
 ## Track A：AI native command 拆分
 
+状态：done。
+
 建议分支：`codex/split-ai-native-command`
 
 目标文件：
 
 - `src-tauri/src/commands/ai.rs`
+
+完成记录：
+
+- 入口文件已从约 5747 行收窄到约 117 行。
+- 已新增 `src-tauri/src/commands/ai/` 子模块，承接 chat、connection tests、credentials、discovery、messages、pet actions、provider routing、provider-specific builders / parsers、shared types 与 tests。
+- `ai_complete_text_chat`、`ai_test_connection`、`ai_discover_models` 与凭据命令的 Tauri command 表面保持稳定。
+- 后续 provider / credential / tool parser 改动应优先进入对应子模块，不应重新堆回 `ai.rs`。
 
 优先拆分方向：
 
@@ -111,6 +133,8 @@ cd src-tauri && cargo check
 如果改动触及 native provider request builder，优先补跑相关 Rust tests；没有对应测试时，在完成记录中说明缺口。
 
 ## Track B：chat database command 拆分
+
+状态：deferred。
 
 建议分支：`codex/split-chat-database-command`
 
@@ -146,6 +170,8 @@ cd src-tauri && cargo check
 
 ## Track C：pet chat app 拆分
 
+状态：deferred。
+
 建议分支：`codex/split-pet-chat-app`
 
 目标文件：
@@ -180,11 +206,20 @@ npm run build
 
 ## Track D：CSS contract tests 拆分
 
+状态：done。
+
 建议分支：`codex/split-styles-contract-tests`
 
 目标文件：
 
 - `src/styles.test.ts`
+
+完成记录：
+
+- 入口文件已从约 3094 行收窄到约 33 行。
+- 样式契约已按域拆为 `src/styles-action-editor.test.ts`、`src/styles-chat.test.ts`、`src/styles-console.test.ts`、`src/styles-design-drafts.test.ts`、`src/styles-gallery.test.ts`、`src/styles-pet-surface.test.ts`、`src/styles-playground.test.ts`、`src/styles-runtime-motion.test.ts` 与 `src/styles-shared-ui.test.ts`。
+- `src/styles.test.ts` 保留 stylesheet entrypoint / import order 契约。
+- 后续 UI / CSS 规范调整应更新对应 domain test，不应重新把跨域断言集中回单一入口文件。
 
 优先拆分方向：
 
@@ -250,10 +285,11 @@ Branch:
 
 ## 总体验收标准
 
-- [ ] 4 条线均可在独立 worktree 中完成，且没有要求共享未提交改动。
-- [ ] 每条线都保持行为不变，并通过对应验证。
-- [ ] 第一梯队入口文件行数显著下降，职责说明更集中。
+- [x] Track A 与 Track D 已完成拆分，且没有要求共享未提交改动。
+- [ ] Track B 与 Track C 暂缓，恢复时仍需在独立 worktree 中完成。
+- [x] 已完成拆分线保持行为不变，并通过对应验证。
+- [ ] 剩余第一梯队入口文件行数显著下降，职责说明更集中。
 - [ ] 新模块边界能对应已有 architecture / product / design 事实来源。
-- [ ] 所有拆分线合并后，`npm test` 与 `npm run build` 通过。
-- [ ] Rust native 拆分线合并后，`cd src-tauri && cargo check` 通过。
-- [ ] 本文完成后移入 `docs/development/done/`，并在 issue 中更新拆分结果或关闭条件。
+- [ ] 恢复并完成 Track B / Track C 后，`npm test` 与 `npm run build` 通过。
+- [ ] Rust native 拆分线恢复后，`cd src-tauri && cargo check` 通过。
+- [ ] 全部剩余拆分完成后，本文移入 `docs/development/done/`，并在 issue 中更新拆分结果或关闭条件。

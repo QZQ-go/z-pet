@@ -3,7 +3,7 @@
 > 类型：development task plan
 > 创建日期：2026-05-15
 > 状态：wave 1 done; wave 2 done; wave 3 done; wave 4 done; wave 5 done; SDK fallback tool-call route done; MVP 前后续扩展暂缓
-> 前置文档：`docs/development/ai-api-format-expansion.md`
+> 前置文档：`docs/development/deferred/ai-api-format-expansion.md`
 
 ## 2026-05-27 路线调整
 
