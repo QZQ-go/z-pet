@@ -1,7 +1,9 @@
 mod commands;
 mod platform;
 
-use commands::{ai, app_data_assets, chat_database, diagnostics, gallery_import, suite_package, window};
+use commands::{
+    ai, app_data_assets, chat_database, diagnostics, gallery_import, presence, suite_package, window,
+};
 use tauri::{Manager, Url};
 
 fn should_run_chat_transport_smoke() -> bool {
@@ -25,6 +27,15 @@ pub fn run() {
         .plugin(tauri_plugin_store::Builder::default().build())
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
+            platform::windowing::init_visibility_state(app);
+            if let Err(error) = platform::tray::setup_system_presence_tray_for_app(app) {
+                diagnostics::append_native_diagnostic_event(
+                    "system-presence-tray-setup",
+                    "warn",
+                    &error.to_string(),
+                );
+                eprintln!("Failed to setup system presence tray: {error}");
+            }
             if should_run_chat_transport_smoke() {
                 if let Some(main_window) = app.get_webview_window("main") {
                     main_window.navigate(chat_transport_smoke_url())?;
@@ -57,6 +68,10 @@ pub fn run() {
             window::read_pet_window_state,
             window::write_pet_window_state,
             window::sync_pet_window_frame,
+            presence::read_pet_visibility_reason,
+            presence::write_pet_visibility_reason,
+            presence::mark_pet_hidden_by_chat_handoff,
+            presence::clear_pet_chat_handoff_visibility_reason,
             gallery_import::reimport_gallery_items,
             gallery_import::reimport_ganyu_gallery_items,
             gallery_import::reimport_firefly_gallery_items,

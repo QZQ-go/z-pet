@@ -231,8 +231,11 @@
 
 - `src/shell/pet-window.ts`：前端侧窗口控制器封装
 - `src/shell/pet-console-window.ts`、`src/shell/pet-chat-window.ts`、`src/shell/pet-gallery-preview-window.ts`：独立窗口创建、聚焦与浏览器 fallback
-- `src-tauri/src/lib.rs`：Tauri 命令注册入口；系统级常驻入口落地时也应在 setup 附近注册
+- `src-tauri/src/lib.rs`：Tauri 命令注册入口，并在 setup 附近初始化主桌宠可见性 reason 与系统级常驻入口
+- `src-tauri/src/platform/tray.rs`：系统菜单栏 / 托盘 recovery surface 的原生菜单注册、稳定 item id 解析与事件分派
+- `src-tauri/src/platform/windowing.rs`：Rust 侧窗口 helper，负责系统级入口可用的显示 / 隐藏主窗口、打开聊天、打开控制台、打开 AI 设置和可见性 reason
 - `src-tauri/src/commands/window.rs`：原生 app 激活、光标位置与应用退出等窗口相关原生命令
+- `src-tauri/src/commands/presence.rs`：主桌宠可见性 reason command，供聊天 handoff 与系统级入口共享 `visible` / `hidden-by-user` / `hidden-by-chat-handoff`
 - `src-tauri/src/commands/app_data_assets.rs`：app data asset 文件与 staging 相关命令
 - `src-tauri/src/commands/suite_package.rs`：suite package 文件读写命令，并在失败时写入低敏 native diagnostics 摘要
 - `src-tauri/src/commands/diagnostics.rs`：native 本机诊断 ring buffer、redaction、append/list command

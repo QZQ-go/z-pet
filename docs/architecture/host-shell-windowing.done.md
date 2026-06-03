@@ -119,6 +119,9 @@ AI 聊天窗口有一个 shell 级 handoff 例外：`src/shell/pet-chat-handoff.
 ### 5. Rust 原生命令与本机资源边界
 
 - `src-tauri/src/commands/window.rs`
+- `src-tauri/src/commands/presence.rs`
+- `src-tauri/src/platform/tray.rs`
+- `src-tauri/src/platform/windowing.rs`
 - `src-tauri/src/lib.rs`
 
 Rust 层注册前端可调用命令。与 Host Shell / Windowing 直接相关的命令包括：
@@ -127,10 +130,13 @@ Rust 层注册前端可调用命令。与 Host Shell / Windowing 直接相关的
 - `activate_native_app`：在 macOS 上激活原生应用
 - `exit_app`：由前端窗口控制器触发应用退出
 - `read_pet_window_state` / `write_pet_window_state`：读写 app local data 中的主桌宠窗口坐标状态
+- `read_pet_visibility_reason` / `write_pet_visibility_reason` / `mark_pet_hidden_by_chat_handoff` / `clear_pet_chat_handoff_visibility_reason`：读写 shell 层主桌宠可见性意图，供系统级入口与聊天 handoff 共享
 
 此外，Rust `setup` 会在应用启动时读取主窗口坐标状态，并在主窗口显示前设置窗口位置。前端仍会把旧 `localAppState.petWindowPosition` 坐标迁移到该 shell 状态中，但启动恢复优先以 shell 状态为准。
 
 Rust `setup` 也是系统级常驻入口的注册位置。tray / menu item id 应使用稳定英文 id，例如 `show-pet`、`hide-pet`、`open-chat`、`open-console`、`open-ai-settings` 和 `quit`；这些 id 与用户可见中文菜单文案分离，避免后续 copy 调整影响动作分派。
+
+当前系统级入口实现落点是 `src-tauri/src/platform/tray.rs` 与 `src-tauri/src/platform/windowing.rs`：前者负责原生菜单注册、稳定 item id 解析和事件分派；后者负责主窗口显示 / 隐藏、`pet-chat` / `pet-console` 创建或聚焦、`pet-console:navigate-section` 事件以及可见性 reason。`src-tauri/src/commands/presence.rs` 只把可见性 reason 暴露给前端 handoff，不承接业务配置。
 
 同一文件还承接本机素材读写、套组包读写和 AI credential / connection test 等命令。它们属于 Rust 原生命令层，但其领域归属分别由 assets、state/profile 和 AI Gateway 文档约束；不要因为它们同在 `lib.rs` 就把业务职责并入 Host Shell。
 

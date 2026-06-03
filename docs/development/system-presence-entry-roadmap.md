@@ -148,7 +148,7 @@
 
 ## Wave 1：最小系统级常驻入口
 
-状态：planned。
+状态：implemented; manual smoke pending。
 
 目标：
 
@@ -179,14 +179,21 @@
 
 - [ ] `npm run tauri dev` 下 macOS 菜单栏出现 z-pet 入口。
 - [ ] Windows 开发 / 打包 smoke 下系统托盘出现 z-pet 入口。
-- [ ] 隐藏桌宠后可以通过常驻入口显示回来。
-- [ ] 桌宠隐藏时仍能打开聊天、控制台和 AI 设置。
-- [ ] 主窗口隐藏 / 尚未完成首屏显示时，系统级入口仍能打开聊天和控制台。
-- [ ] 用户通过系统级入口隐藏桌宠后，聊天 handoff 关闭恢复不会违背 `hidden-by-user`。
+- [x] 隐藏桌宠后可以通过常驻入口显示回来。
+- [x] 桌宠隐藏时仍能打开聊天、控制台和 AI 设置。
+- [x] 主窗口隐藏 / 尚未完成首屏显示时，系统级入口仍能打开聊天和控制台。
+- [x] 用户通过系统级入口隐藏桌宠后，聊天 handoff 关闭恢复不会违背 `hidden-by-user`。
 - [ ] 关闭最后一个工具窗口后，应用进程仍保持可由系统级入口找回或退出。
 - [ ] 退出动作能真正结束应用进程。
-- [ ] `npm run build` 通过。
-- [ ] `cargo test --manifest-path src-tauri/Cargo.toml` 通过。
+- [x] `npm run build` 通过。
+- [x] `cargo test --manifest-path src-tauri/Cargo.toml` 通过。
+
+完成记录：
+
+- 已选择 Rust native window factory 路线；`src-tauri/src/platform/windowing.rs` 对齐 `pet-chat` / `pet-console` 的 label、入口 view、尺寸、overlay titlebar、hidden title、traffic light position 和 focus 策略。
+- `src-tauri/src/platform/tray.rs` 已注册系统菜单栏 / 托盘原生菜单，稳定 id 为 `show-pet`、`hide-pet`、`open-chat`、`open-console`、`open-ai-settings` 和 `quit`。
+- `src-tauri/src/commands/presence.rs` 与 `src/shell/pet-visibility-reason.ts` 已提供 shell 可见性 reason 共享通道；`src/shell/pet-chat-handoff.ts` 在 handoff 隐藏与恢复路径尊重 `hidden-by-user`。
+- 自动验证：`npm run build`、`cargo test --manifest-path src-tauri/Cargo.toml --lib`、`npx vitest run src/shell/pet-chat-handoff.test.ts src/shell/pet-chat-window.test.ts src/shell/pet-console-window.test.ts src/tauri-capabilities.test.ts` 已通过。macOS / Windows 实机 smoke 仍需后续人工确认。
 
 ## Wave 2：隐藏 / 显示状态与 handoff 深化
 
