@@ -2,7 +2,7 @@
 
 > 类型：development task plan
 > 创建日期：2026-06-01
-> 状态：active
+> 状态：done
 > 触发背景：AI 设置新建连接当前只有少量服务商模板，主流厂商覆盖不足；服务商配置又高度依赖厂商当前文档，需要先调研再实现
 > 前置任务：`docs/development/done/ai-provider-form-flow-productization.md`、`docs/development/done/ai-service-preset-and-opencode-go.md`
 > 关联长期文档：`docs/architecture/ai/ai-provider-configuration.done.md`、`docs/architecture/ai/ai-provider-integration.done.md`、`docs/product/AI桌宠聊天产品说明.md`
@@ -298,6 +298,16 @@ npm run build
 - 普通用户仍然只需要理解服务商、Key、API 地址和模型，不需要理解内部 route。
 - `npm run build` 通过。
 
+## 完成记录
+
+截至 2026-06-03，Wave 1a、Wave 1b、Wave 2、Wave 3 均已落地并回填矩阵；高级 / 企业 / 网关类候选保留为 deferred。长期边界已同步到 `docs/architecture/ai/ai-provider-configuration.done.md` 和 `docs/architecture/ai/ai-provider-integration.done.md`，产品层首配流说明已覆盖主流 provider、本地模型、无需 Key 本地服务与敏感凭据边界。
+
+最终验证：
+
+- `npx vitest run src/ai/ai-service-preset-catalog.test.ts src/console/ai-settings-panel.test.ts src/console/ai-settings-wiring.test.ts`
+- `npm test`
+- `npm run build`
+
 ## 代码入口
 
 - `src/ai/ai-service-preset-catalog.ts`：用户可见服务商模板、默认地址、推荐模型、help URL。
@@ -310,4 +320,4 @@ npm run build
 
 ## Summary
 
-服务商预设补全不是单纯加几行 catalog 数据，而是一项需要持续校准厂商事实的配置工程。后续 Agent 必须先查官方资料、更新矩阵，再实现 preset 和测试。企业 / 高级网关类服务暂不作为完成指标；主线聚焦主流云厂商、国内常用厂商和本地模型入口。
+服务商预设补全已经完成主流云厂商、国内常用厂商和本地模型入口的首轮覆盖。后续如果新增服务商，仍应沿用本路线沉淀的范式：先查官方资料并更新矩阵，再实现 preset、测试和长期文档回填；企业 / 高级网关类服务继续只在出现明确用户需求时单独评估。
