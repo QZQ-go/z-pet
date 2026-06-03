@@ -180,11 +180,13 @@ Runtime、scheduler、orchestrator、image manager 和 renderer 不理解 hatch 
 
 因此，`src/runtime/`、`src/asset-store/pet-image-manager.ts` 或当前主应用 renderer 不应直接引用 `tools/z-pet-tool`。
 
-## 与 App 内生成入口的关系
+## 与 App 内入口的关系
 
-当前已落地的是 CLI authoring pipeline，不是 App 内一键生成 UI。
+当前已落地的是 CLI authoring pipeline，以及控制台桌宠套组面板中的“安装 Hatch 结果”入口。
 
-后续如果接入控制台“生成桌宠”入口，应通过稳定任务接口、sidecar、本地服务或导入 `.zpet` 包来消费结果。App 层不应直接理解 prompt 细节、背景移除算法、QA 规则或 provider 私有协议。
+这个 App 入口只通过既有 `PetSuitePackageImporter` / `.zpet` 导入链路消费 `zpet-hatch package` 产物。它不读取 hatch run folder，不执行生成任务，不展示 contact sheet，也不直接调用 `tools/z-pet-tool`。
+
+后续如果继续接入控制台“生成桌宠”任务入口，应通过稳定任务接口、sidecar、本地服务或导入 `.zpet` 包来消费结果。App 层不应直接理解 prompt 细节、背景移除算法、QA 规则或 provider 私有协议。
 
 ## 验证
 
@@ -192,13 +194,16 @@ Runtime、scheduler、orchestrator、image manager 和 renderer 不理解 hatch 
 
 - `uv run pytest`，覆盖 `tools/z-pet-tool` 全量测试。
 - `npx vitest run src/suite/pet-suite-package-manifest.test.ts src/suite/pet-suite-package-bundle.test.ts src/suite/pet-suite-package-archive.test.ts`，覆盖主应用 `.zpet` manifest / bundle / archive 契约。
+- `npx vitest run src/console/suite-panel.test.ts src/styles-console.test.ts`，覆盖控制台套组面板 Hatch 安装入口、重复安装反馈、跨入口 pending guard 和紧凑宽度样式契约。
+- `npm run docs:check`、`npm test`、`npm run build`，覆盖文档健康、主应用全量测试与生产构建。
+- Browser 预览验证 `http://127.0.0.1:4175/?view=console&section=suite` 在 480px 宽度下没有水平溢出，Hatch 安装按钮可见并在套组 hero 内换行。
 - 使用临时 `.zpet` smoke，通过主应用 `parsePetSuitePackageArchive` 解析工具链生成的 package。
 
 ## Non-goals
 
 当前边界不包含：
 
-- App 内生成 UI；
+- App 内生成任务编排、进度 UI 或 contact sheet review 面板；
 - runtime 直接调用生图 API；
 - 动画 spritesheet / atlas；
 - 多帧动作系统；

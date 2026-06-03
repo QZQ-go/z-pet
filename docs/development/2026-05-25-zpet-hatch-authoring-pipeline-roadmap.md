@@ -290,6 +290,14 @@ Manifest 应填充：
 - 生成过程产生的临时文件有清理策略；
 - 生成任务不泄露 provider 凭据到可分享包。
 
+2026-06-03 阶段进展：
+
+- 控制台桌宠套组面板已新增“安装 Hatch 结果”入口；
+- 当前入口只接受 `zpet-hatch package` 产出的 `.zpet`，并复用现有 `PetSuitePackageImporter` / `.zpet` 导入链路；
+- 安装成功、重复、取消和失败都沿用保守导入语义：不覆盖现有套组，不自动切换当前桌宠，失败不改变 preferences；
+- App 仍不直接理解 prompt、抠图、QA 规则、provider 私有协议或 `tools/z-pet-tool` run folder；
+- App 内任务状态、失败原因、contact sheet review、局部重试和临时文件清理尚未接入，后续应在稳定任务接口或 sidecar / 本地服务方案明确后继续推进。
+
 ### Phase 6：动画与 Atlas 探索
 
 只有在单张语义素材套组稳定后，才评估动画路线。

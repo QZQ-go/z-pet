@@ -13,6 +13,7 @@ export interface MountSuitePanelInteractionsOptions {
 	signal: AbortSignal;
 	addDefaultAction: HTMLButtonElement;
 	importAction: HTMLButtonElement;
+	hatchImportAction: HTMLButtonElement;
 	exportAction: HTMLButtonElement;
 	switchActions: HTMLButtonElement[];
 	suiteMenuTriggers: HTMLButtonElement[];
@@ -47,6 +48,7 @@ export function mountSuitePanelInteractions({
 	signal,
 	addDefaultAction,
 	importAction,
+	hatchImportAction,
 	exportAction,
 	switchActions,
 	suiteMenuTriggers,
@@ -152,13 +154,21 @@ export function mountSuitePanelInteractions({
 		});
 	});
 
-	importAction.addEventListener("click", async () => {
+	const runSuitePackageImport = async (copy: {
+			failedTitle: string;
+			failedMessage: string;
+			duplicateTitle: string;
+			duplicateMessage: string;
+			successTitle: string;
+			successMessage: string;
+		}): Promise<void> => {
 		if (getIsImportingSuitePackage()) {
 			return;
 		}
 
 		setIsImportingSuitePackage(true);
 		importAction.disabled = true;
+		hatchImportAction.disabled = true;
 
 		try {
 			const importResult = await suitePackageImporter.importSuitePackage(
@@ -171,8 +181,8 @@ export function mountSuitePanelInteractions({
 
 			if (importResult.status === "failed") {
 				toastController.show({
-					title: "导入失败",
-					message: "导入套组失败，请确认文件完整后重试。",
+					title: copy.failedTitle,
+					message: copy.failedMessage,
 				});
 				return;
 			}
@@ -182,8 +192,8 @@ export function mountSuitePanelInteractions({
 				setPendingDeleteSuiteId(null);
 				syncMarkup();
 				toastController.show({
-					title: "套组已存在",
-					message: "没有重复导入，也没有修改当前桌宠。",
+					title: copy.duplicateTitle,
+					message: copy.duplicateMessage,
 				});
 				return;
 			}
@@ -197,21 +207,46 @@ export function mountSuitePanelInteractions({
 			setPendingDeleteSuiteId(null);
 			syncMarkup();
 			toastController.show({
-				title: "套组已导入",
-				message: "已导入套组，当前桌宠未切换。",
+				title: copy.successTitle,
+				message: copy.successMessage,
 				tone: "success",
 			});
 		} catch {
 			toastController.show({
-				title: "导入失败",
-				message: "导入套组失败，请确认文件完整后重试。",
+				title: copy.failedTitle,
+				message: copy.failedMessage,
 			});
 		} finally {
 			setIsImportingSuitePackage(false);
 			if (root.contains(importAction)) {
 				importAction.disabled = false;
 			}
+			if (root.contains(hatchImportAction)) {
+				hatchImportAction.disabled = false;
+			}
 		}
+	};
+
+	importAction.addEventListener("click", () => {
+		void runSuitePackageImport({
+			failedTitle: "导入失败",
+			failedMessage: "导入套组失败，请确认文件完整后重试。",
+			duplicateTitle: "套组已存在",
+			duplicateMessage: "没有重复导入，也没有修改当前桌宠。",
+			successTitle: "套组已导入",
+			successMessage: "已导入套组，当前桌宠未切换。",
+		});
+	});
+
+	hatchImportAction.addEventListener("click", () => {
+		void runSuitePackageImport({
+			failedTitle: "安装失败",
+			failedMessage: "生成结果无法安装，请确认 .zpet 文件完整后重试。",
+			duplicateTitle: "Hatch 桌宠已存在",
+			duplicateMessage: "没有重复安装，也没有修改当前桌宠。",
+			successTitle: "Hatch 桌宠已安装",
+			successMessage: "已安装生成结果，当前桌宠未切换。",
+		});
 	});
 
 	exportAction.addEventListener("click", async () => {

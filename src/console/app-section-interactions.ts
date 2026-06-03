@@ -284,6 +284,9 @@ export function mountActiveConsoleSectionInteractions({
 		const importAction = root.querySelector<HTMLButtonElement>(
 			"[data-suite-import]",
 		);
+		const hatchImportAction = root.querySelector<HTMLButtonElement>(
+			"[data-suite-hatch-import]",
+		);
 		const exportAction = root.querySelector<HTMLButtonElement>(
 			"[data-suite-export]",
 		);
@@ -309,7 +312,13 @@ export function mountActiveConsoleSectionInteractions({
 			"[data-suite-delete-dialog]",
 		);
 
-		if (!suitePanel || !addDefaultAction || !exportAction || !importAction) {
+		if (
+			!suitePanel ||
+			!addDefaultAction ||
+			!exportAction ||
+			!importAction ||
+			!hatchImportAction
+		) {
 			throw new Error("Console pet suite controls failed to mount");
 		}
 
@@ -319,6 +328,7 @@ export function mountActiveConsoleSectionInteractions({
 			signal: mounted.suiteRootEventsController.signal,
 			addDefaultAction,
 			importAction,
+			hatchImportAction,
 			exportAction,
 			switchActions,
 			suiteMenuTriggers,

@@ -559,6 +559,71 @@ describe("suite-panel", () => {
 		});
 	});
 
+	it("installs a hatch-generated zpet package without switching the active suite", async () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		const importSuitePackage = vi.fn(async (preferences) => ({
+			status: "imported" as const,
+			preferences: {
+				...preferences,
+				suiteLibrary: {
+					...preferences.suiteLibrary,
+					suites: [
+						...preferences.suiteLibrary.suites,
+						{
+							id: "suite-hatch",
+							name: "Hatch 小Z",
+							restConfig: DEFAULT_PET_REST_CONFIG,
+							appearanceSources: {},
+							appearanceRefs: {},
+							actionEditorActionGroupSettings: {},
+							createdActionGroups: [],
+							galleryItems: [],
+						},
+					],
+				},
+			},
+		}));
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+			suitePackageImporter: { importSuitePackage },
+		});
+		openSuitePanel(root);
+
+		const hatchImportButton = root.querySelector<HTMLButtonElement>(
+			"[data-suite-hatch-import]",
+		);
+		if (!hatchImportButton) {
+			throw new Error("Expected hatch import button to mount");
+		}
+
+		expect(hatchImportButton.textContent?.trim()).toBe("安装 Hatch 结果");
+
+		hatchImportButton.click();
+		await Promise.resolve();
+		await Promise.resolve();
+
+		const persistedPreferences = loadPetPreferences(storage);
+		expect(importSuitePackage).toHaveBeenCalledWith(
+			expect.objectContaining({
+				suiteLibrary: expect.objectContaining({
+					activeSuiteId: "default-suite",
+				}),
+			}),
+		);
+		expect(persistedPreferences.suiteLibrary.activeSuiteId).toBe(
+			"default-suite",
+		);
+		expect(root.querySelector('[data-suite-card="suite-hatch"]')).not.toBeNull();
+		expect(toastControllerShowMock).toHaveBeenCalledWith({
+			title: "Hatch 桌宠已安装",
+			message: "已安装生成结果，当前桌宠未切换。",
+			tone: "success",
+		});
+	});
+
 	it("does not show an error when suite package import is cancelled", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
@@ -644,6 +709,41 @@ describe("suite-panel", () => {
 		});
 	});
 
+	it("reports duplicate hatch package installs without replacing preferences", async () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		const preferencesBeforeImport = loadPetPreferences(storage);
+		const importSuitePackage = vi.fn(async () => ({
+			status: "duplicate" as const,
+			preferences: {
+				...preferencesBeforeImport,
+				suiteLibrary: {
+					activeSuiteId: "should-not-apply",
+					suites: [],
+				},
+			},
+		}));
+
+		mountPetConsoleApp(root, {
+			appearance: createTestAppearance(),
+			storage,
+			suitePackageImporter: { importSuitePackage },
+		});
+		openSuitePanel(root);
+
+		root.querySelector<HTMLButtonElement>("[data-suite-hatch-import]")?.click();
+		await Promise.resolve();
+		await Promise.resolve();
+
+		expect(loadPetPreferences(storage).suiteLibrary).toEqual(
+			preferencesBeforeImport.suiteLibrary,
+		);
+		expect(toastControllerShowMock).toHaveBeenCalledWith({
+			title: "Hatch 桌宠已存在",
+			message: "没有重复安装，也没有修改当前桌宠。",
+		});
+	});
+
 	it("prevents duplicate suite imports while one import is pending", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
@@ -667,21 +767,29 @@ describe("suite-panel", () => {
 		const importButton = root.querySelector<HTMLButtonElement>(
 			"[data-suite-import]",
 		);
+		const hatchImportButton = root.querySelector<HTMLButtonElement>(
+			"[data-suite-hatch-import]",
+		);
 		if (!importButton) {
 			throw new Error("Expected suite import button to mount");
 		}
+		if (!hatchImportButton) {
+			throw new Error("Expected hatch import button to mount");
+		}
 
 		importButton.click();
-		importButton.click();
+		hatchImportButton.click();
 
 		expect(importSuitePackage).toHaveBeenCalledTimes(1);
 		expect(importButton.disabled).toBe(true);
+		expect(hatchImportButton.disabled).toBe(true);
 
 		resolveImport({ status: "cancelled" });
 		await Promise.resolve();
 		await Promise.resolve();
 
 		expect(importButton.disabled).toBe(false);
+		expect(hatchImportButton.disabled).toBe(false);
 	});
 
 	it("renders a pet suite module that lists the active suite and switches through preferences service", () => {
