@@ -312,15 +312,15 @@ describe("pet-chat-handoff", () => {
 			show: vi.fn(async () => undefined),
 			isVisible: vi.fn(async () => true),
 		};
-			let destroyedHandler: (() => void) | undefined;
-			const chatWindow = {
-				once: vi.fn(async (eventName: string, handler: () => void) => {
-					if (eventName === "tauri://destroyed") {
-						destroyedHandler = handler;
-					}
-					return vi.fn();
-				}),
-			};
+		let destroyedHandler: (() => void) | undefined;
+		const chatWindow = {
+			once: vi.fn(async (eventName: string, handler: () => void) => {
+				if (eventName === "tauri://destroyed") {
+					destroyedHandler = handler;
+				}
+				return vi.fn();
+			}),
+		};
 		const harness = createListenerHarness();
 		const timers = createTimerHarness();
 		const controller = createPetChatHandoffController({
@@ -348,11 +348,11 @@ describe("pet-chat-handoff", () => {
 			show: vi.fn(async () => undefined),
 			isVisible: vi.fn(async () => true),
 		};
-			const chatWindow = {
-				once: vi.fn(async () => {
-					throw new Error("listen failed");
-				}),
-			};
+		const chatWindow = {
+			once: vi.fn(async () => {
+				throw new Error("listen failed");
+			}),
+		};
 		const harness = createListenerHarness();
 		const timers = createTimerHarness();
 		const controller = createPetChatHandoffController({

@@ -197,7 +197,7 @@
 
 ## Wave 2：隐藏 / 显示状态与 handoff 深化
 
-状态：planned。
+状态：implemented；manual smoke pending。
 
 目标：
 
@@ -215,10 +215,17 @@
 
 验收：
 
-- [ ] 用户通过托盘隐藏桌宠后，关闭聊天窗口不会违背用户意图自动显示主桌宠。
-- [ ] 用户通过托盘显示桌宠后，主窗口恢复到最近安全坐标。
-- [ ] 聊天 companion stage ready / failed / timeout 的原有恢复策略不回退。
-- [ ] 相关 handoff 单元测试覆盖 `hidden-by-user` 与 `hidden-by-chat-handoff` 的差异。
+- [x] 用户通过托盘隐藏桌宠后，关闭聊天窗口不会违背用户意图自动显示主桌宠。
+- [x] 用户通过托盘显示桌宠后，主窗口恢复到最近安全坐标。
+- [x] 聊天 companion stage ready / failed / timeout 的原有恢复策略不回退。
+- [x] 相关 handoff 单元测试覆盖 `hidden-by-user` 与 `hidden-by-chat-handoff` 的差异。
+
+阶段记录（2026-06-03）：
+
+- `PetVisibilityState` 常驻在 Tauri app state 中，供 tray action、native command 与聊天 handoff 跨 WebView 共享。
+- `show-pet` / `hide-pet` 会分别写入 `visible` / `hidden-by-user`，并记录 `system-presence-visibility` 低敏 local diagnostics。
+- 聊天 handoff 在隐藏主桌宠前写入 `hidden-by-chat-handoff`，恢复时若检测到 `hidden-by-user` 就不自动显示主窗口；ready、failed、timeout、stage closing、chat destroyed 与 listener error 路径均沿用同一恢复判断。
+- `src/shell/pet-chat-handoff.test.ts` 覆盖 `hidden-by-user` 与 `hidden-by-chat-handoff` 恢复差异；`src-tauri/src/platform/windowing.rs` 覆盖用户显隐诊断 payload。
 
 ## Wave 3：聊天 companion stage 局部入口
 

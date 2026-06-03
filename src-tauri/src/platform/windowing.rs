@@ -1,4 +1,5 @@
 use serde::{Deserialize, Serialize};
+use serde_json::json;
 use std::sync::Mutex;
 use tauri::{Emitter, Manager, Runtime, WebviewUrl, WebviewWindowBuilder};
 
@@ -200,6 +201,7 @@ pub(crate) fn dispatch_shell_presence_action<R: Runtime>(
 
 pub(crate) fn show_main_pet_window<R: Runtime>(manager: &impl Manager<R>) -> Result<(), String> {
     set_pet_visibility_reason(manager, PetVisibilityReason::Visible);
+    record_user_visibility_action("show-pet", PetVisibilityReason::Visible);
     let Some(window) = manager.get_webview_window(MAIN_WINDOW_LABEL) else {
         return Ok(());
     };
@@ -211,6 +213,7 @@ pub(crate) fn show_main_pet_window<R: Runtime>(manager: &impl Manager<R>) -> Res
 
 pub(crate) fn hide_main_pet_window<R: Runtime>(manager: &impl Manager<R>) -> Result<(), String> {
     set_pet_visibility_reason(manager, PetVisibilityReason::HiddenByUser);
+    record_user_visibility_action("hide-pet", PetVisibilityReason::HiddenByUser);
     let Some(window) = manager.get_webview_window(MAIN_WINDOW_LABEL) else {
         return Ok(());
     };
@@ -267,6 +270,29 @@ fn tool_window_url(config: &ToolWindowConfig) -> WebviewUrl {
     WebviewUrl::App(format!("index.html{query}").into())
 }
 
+fn visibility_reason_label(reason: PetVisibilityReason) -> &'static str {
+    match reason {
+        PetVisibilityReason::Visible => "visible",
+        PetVisibilityReason::HiddenByUser => "hidden-by-user",
+        PetVisibilityReason::HiddenByChatHandoff => "hidden-by-chat-handoff",
+    }
+}
+
+fn record_user_visibility_action(action: &str, reason: PetVisibilityReason) {
+    let reason_label = visibility_reason_label(reason);
+
+    crate::commands::diagnostics::append_native_diagnostic_event_with_payload(
+        "system-presence-visibility",
+        "info",
+        "user visibility action",
+        Some(reason_label),
+        Some(json!({
+            "action": action,
+            "reason": reason_label,
+        })),
+    );
+}
+
 fn build_tool_window<'a, R: Runtime, M: Manager<R>>(
     manager: &'a M,
     config: &ToolWindowConfig,
@@ -297,6 +323,7 @@ fn build_tool_window<'a, R: Runtime, M: Manager<R>>(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::commands::diagnostics::{diagnostics_list_events, lock_diagnostic_tests};
 
     #[test]
     fn chat_window_config_matches_frontend_helper_contract() {
@@ -349,5 +376,25 @@ mod tests {
         assert_eq!(config.traffic_light_y, 18.0);
         assert!(!config.transparent);
         assert!(config.focus);
+    }
+
+    #[test]
+    fn user_visibility_actions_record_low_sensitivity_diagnostics() {
+        let _guard = lock_diagnostic_tests();
+
+        record_user_visibility_action("hide-pet", PetVisibilityReason::HiddenByUser);
+
+        let event = diagnostics_list_events(Some(1))
+            .pop()
+            .expect("visibility action should record a diagnostic event");
+        let serialized = serde_json::to_string(&event).expect("event should serialize");
+
+        assert_eq!(event.source, "tauri");
+        assert_eq!(event.category, "system-presence-visibility");
+        assert_eq!(event.severity, "info");
+        assert_eq!(event.message, "user visibility action");
+        assert_eq!(event.reason.as_deref(), Some("hidden-by-user"));
+        assert!(serialized.contains("\"action\":\"hide-pet\""));
+        assert!(serialized.contains("\"reason\":\"hidden-by-user\""));
     }
 }
