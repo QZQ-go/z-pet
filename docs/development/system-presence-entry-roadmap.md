@@ -120,7 +120,7 @@
 
 ## Wave 0：入口职责与文档对齐
 
-状态：planned。
+状态：done。
 
 目标：
 
@@ -136,9 +136,15 @@
 
 验收：
 
-- [ ] 长期文档中能回答“为什么需要系统级入口”。
-- [ ] 长期文档中能回答“系统级入口和桌宠右键菜单有什么区别”。
-- [ ] 后续实现者不需要从历史对话里恢复产品决策。
+- [x] 长期文档中能回答“为什么需要系统级入口”。
+- [x] 长期文档中能回答“系统级入口和桌宠右键菜单有什么区别”。
+- [x] 后续实现者不需要从历史对话里恢复产品决策。
+
+完成记录：
+
+- `docs/architecture/host-shell-windowing.done.md` 已把系统菜单栏 / 托盘入口定义为 Host Shell 的 recovery surface，并明确优先采用 Rust native window helper，而不是 WebView command bridge。
+- `docs/architecture/state/control-surface.done.md` 已把系统级入口定义为控制意图来源之一，同时明确它不拥有偏好设置、AI provider 配置、动作编辑或套组事实。
+- `docs/design/context-menu-ui-design.md` 已明确主桌宠右键菜单和系统级原生菜单不是同一个 UI primitive，前者服务贴身上下文动作，后者服务全局找回控制权。
 
 ## Wave 1：最小系统级常驻入口
 
