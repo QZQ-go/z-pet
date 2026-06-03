@@ -2,8 +2,8 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-05-25
-> 更新触发：Tauri 窗口配置、窗口 label、capability 权限、原生命令、asset protocol、前端窗口控制器边界或桌面端产品范围变化
+> 最后更新：2026-06-03
+> 更新触发：Tauri 窗口配置、窗口 label、capability 权限、原生命令、asset protocol、系统级常驻入口、前端窗口控制器边界或桌面端产品范围变化
 
 ## 职责
 
@@ -18,6 +18,7 @@ Host Shell / Windowing 负责“Web 前端如何被桌面宿主承载，以及�
 - Rust 侧暴露给前端的原生命令
 - 本机 asset protocol 的启用范围与安全边界
 - 多窗口 label 与入口 URL 的稳定映射
+- 系统菜单栏 / 系统托盘这类随应用进程存在的 recovery surface
 
 它不负责：
 
@@ -28,7 +29,7 @@ Host Shell / Windowing 负责“Web 前端如何被桌面宿主承载，以及�
 
 ## 事实来源
 
-当前 Host Shell / Windowing 的事实来源分为四类。
+当前 Host Shell / Windowing 的事实来源分为五类。
 
 ### 1. Tauri 配置
 
@@ -97,9 +98,30 @@ AI 聊天窗口有一个 shell 级 handoff 例外：`src/shell/pet-chat-handoff.
 
 控制台、聊天和桌宠实验室这类长期工具窗口在 macOS 上保留原生装饰和交通灯按钮，但使用 `titleBarStyle: "overlay"`、`hiddenTitle: true` 和固定 `trafficLightPosition`，让前端表面直接铺到窗口顶部，避免显示一条与产品视觉割裂的系统标题栏。这个选择不同于主桌宠窗口的完全无边框透明壳层：这些工具窗口仍需要普通工具窗口的 resize、shadow 与系统按钮语义。
 
-### 4. Rust 原生命令与本机资源边界
+### 4. 系统级常驻入口
+
+系统级常驻入口是 Host Shell 的 recovery surface：macOS 对应菜单栏状态图标，Windows 对应系统托盘图标。它解决的是“用户现在看不到主桌宠窗口，但仍要找回或退出应用”的场景，而不是补一个更小的控制台。
+
+该入口的长期职责只包含少量全局窗口动作：
+
+- 显示 / 隐藏主桌宠窗口
+- 打开 / 聚焦 AI 聊天窗口
+- 打开 / 聚焦控制台
+- 打开 / 聚焦控制台的 AI 设置分区
+- 显式退出应用
+
+系统级常驻入口不承载 provider 表单、模型切换、动作编辑、套组管理或其它需要停留比较的设置内容；这些仍归独立控制台和对应产品表面承接。它也不复用主桌宠窗口的自定义右键菜单 DOM / CSS primitive：菜单栏 / 托盘菜单是原生菜单，主桌宠右键菜单是桌宠附近的 Web UI 浮层。
+
+常驻入口必须能够在主窗口隐藏、被聊天 companion stage handoff 隐藏、或尚未完成首屏显示时工作。因此托盘 / 菜单栏动作优先在 Rust setup 附近注册，并走 Rust native window helper 创建或聚焦 `main`、`pet-chat` 与 `pet-console`。不要让 recovery surface 依赖一个可能正不可见、未加载或已销毁的 WebView 来转发事件。
+
+隐藏 / 显示主桌宠窗口时，Host Shell 需要保存最小可见性意图：`visible`、`hidden-by-user`、`hidden-by-chat-handoff`。用户通过系统级入口显式隐藏时写入 `hidden-by-user`；用户显式显示时清除旧 handoff 隐藏意图并恢复 `visible`。聊天 handoff 只能写入和恢复 `hidden-by-chat-handoff`，不得覆盖用户显式隐藏。
+
+### 5. Rust 原生命令与本机资源边界
 
 - `src-tauri/src/commands/window.rs`
+- `src-tauri/src/commands/presence.rs`
+- `src-tauri/src/platform/tray.rs`
+- `src-tauri/src/platform/windowing.rs`
 - `src-tauri/src/lib.rs`
 
 Rust 层注册前端可调用命令。与 Host Shell / Windowing 直接相关的命令包括：
@@ -108,8 +130,13 @@ Rust 层注册前端可调用命令。与 Host Shell / Windowing 直接相关的
 - `activate_native_app`：在 macOS 上激活原生应用
 - `exit_app`：由前端窗口控制器触发应用退出
 - `read_pet_window_state` / `write_pet_window_state`：读写 app local data 中的主桌宠窗口坐标状态
+- `read_pet_visibility_reason` / `write_pet_visibility_reason` / `mark_pet_hidden_by_chat_handoff` / `clear_pet_chat_handoff_visibility_reason`：读写 shell 层主桌宠可见性意图，供系统级入口与聊天 handoff 共享
 
 此外，Rust `setup` 会在应用启动时读取主窗口坐标状态，并在主窗口显示前设置窗口位置。前端仍会把旧 `localAppState.petWindowPosition` 坐标迁移到该 shell 状态中，但启动恢复优先以 shell 状态为准。
+
+Rust `setup` 也是系统级常驻入口的注册位置。tray / menu item id 应使用稳定英文 id，例如 `show-pet`、`hide-pet`、`open-chat`、`open-console`、`open-ai-settings` 和 `quit`；这些 id 与用户可见中文菜单文案分离，避免后续 copy 调整影响动作分派。
+
+当前系统级入口实现落点是 `src-tauri/src/platform/tray.rs` 与 `src-tauri/src/platform/windowing.rs`：前者负责原生菜单注册、稳定 item id 解析和事件分派；后者负责主窗口显示 / 隐藏、`pet-chat` / `pet-console` 创建或聚焦、`pet-console:navigate-section` 事件以及可见性 reason。系统级入口打开或聚焦聊天窗口时，Rust 侧也会生成 `handoffId`、注册 companion stage ready / failed / closing 监听，并复用 `hidden-by-chat-handoff` 与 `hidden-by-user` 的恢复规则；如果聊天窗口创建或事件投递失败，必须清理已注册监听，避免 recovery surface 留下失效全局 listener。`src-tauri/src/commands/presence.rs` 只把可见性 reason 暴露给前端 handoff，不承接业务配置。
 
 同一文件还承接本机素材读写、套组包读写和 AI credential / connection test 等命令。它们属于 Rust 原生命令层，但其领域归属分别由 assets、state/profile 和 AI Gateway 文档约束；不要因为它们同在 `lib.rs` 就把业务职责并入 Host Shell。
 
@@ -147,6 +174,7 @@ Rust 层注册前端可调用命令。与 Host Shell / Windowing 直接相关的
 
 - 新增独立窗口时，必须同时定义稳定 label、入口 URL、窗口尺寸策略和 capability 权限。
 - 独立窗口可以创建、显示和聚焦自己，但共享配置必须通过应用状态 / 偏好设置边界流转。
+- 系统级常驻入口打开聊天、控制台或 AI 设置时，应复用与前端 helper 等价的 label、入口 URL 和关键窗口配置；Rust native window helper 只拥有窗口创建 / 聚焦，不拥有窗口内部业务状态。
 - 主桌宠窗口的透明、无边框、置顶形态应由 `tauri.conf.json` 约束；临时调试形态不能悄悄变成长期默认。
 - 控制台、聊天、桌宠实验室与图库预览这类工具窗口默认应保持普通工具窗口语义，除非有明确产品和架构理由。当前控制台、聊天和桌宠实验室的例外只是在 macOS 上隐藏原生标题文字并使用 overlay titlebar；它们仍保留原生装饰和交通灯按钮，不应升级成完全自绘的无边框窗口。
 
@@ -154,6 +182,7 @@ Rust 层注册前端可调用命令。与 Host Shell / Windowing 直接相关的
 
 - `Pet Runtime` 可以消费窗口控制器提供的接口，但不能直接拥有 Tauri window API 细节。
 - `Control Surface` 可以打开控制台、聊天或图库预览窗口，但不能把窗口创建逻辑扩散到任意 UI 组件。
+- `Control Surface` 可以把系统级常驻入口视为控制意图来源之一，但系统级入口的原生菜单、图标、item id 和窗口恢复能力属于 Host Shell。
 - `App State / Preferences` 负责跨窗口共享的数据与持久化，不依赖某个窗口是否存在。
 - `AI Gateway` 不直接操作窗口；聊天窗口只消费 AI Gateway 输出的聊天状态或事件。
 - Rust 原生命令如果属于某个业务边界，应在对应架构文档中解释领域规则，在本文件只记录它作为宿主命令的暴露方式。
@@ -165,6 +194,7 @@ Rust 层注册前端可调用命令。与 Host Shell / Windowing 直接相关的
 - 是否改动了 `src-tauri/tauri.conf.json` 的窗口默认形态或 asset protocol scope
 - 是否新增、删除或重命名了窗口 label
 - 是否需要同步 `src-tauri/capabilities/default.json` 的 `windows` 或 `permissions`
+- 是否新增或调整了系统菜单栏 / 托盘菜单动作、item id、图标或窗口 helper
 - 是否新增了 `src-tauri/src/commands/window.rs` 中的原生命令，或者需要同步 `src-tauri/src/lib.rs` 的 handler 注册
 - 是否把窗口 API 细节泄漏进 runtime、AI、偏好设置或素材业务层
 - 是否需要更新 `docs/architecture/overview.md` 和本文件的代码地图

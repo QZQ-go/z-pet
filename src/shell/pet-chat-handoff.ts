@@ -11,6 +11,10 @@ import {
 	type PetChatTransportWindowLabel,
 } from "../chat/pet-chat-action-transport";
 import type { LocalDiagnosticPayload } from "../diagnostics/local-diagnostics";
+import {
+	tauriPetVisibilityReasonController,
+	type PetVisibilityReasonController,
+} from "./pet-visibility-reason";
 
 export const PET_CHAT_COMPANION_STAGE_REQUESTED_EVENT =
 	"z-pet://chat/companion-stage-requested";
@@ -99,6 +103,7 @@ interface CreatePetChatHandoffControllerOptions {
 	setTimer?: (handler: () => void, timeoutMs: number) => ReturnType<typeof setTimeout>;
 	clearTimer?: (timer: ReturnType<typeof setTimeout>) => void;
 	now?: () => Date;
+	visibilityReasonController?: PetVisibilityReasonController;
 }
 
 export interface PetChatHandoffController {
@@ -187,6 +192,8 @@ export function createPetChatHandoffController(
 	const setTimer = options.setTimer ?? ((handler, timeoutMs) => setTimeout(handler, timeoutMs));
 	const clearTimer = options.clearTimer ?? ((timer) => clearTimeout(timer));
 	const now = options.now ?? (() => new Date());
+	const visibilityReasonController =
+		options.visibilityReasonController ?? tauriPetVisibilityReasonController;
 	let state: PetChatHandoffState = "desktop";
 	let currentHandoffId: string | null = null;
 	let readyTimer: ReturnType<typeof setTimeout> | null = null;
@@ -241,8 +248,12 @@ export function createPetChatHandoffController(
 
 		try {
 			if (mainWasVisible) {
-				const mainWindow = await getMainWindow();
-				await mainWindow?.show();
+				const reason = await visibilityReasonController.readReason().catch(() => "visible" as const);
+				if (reason !== "hidden-by-user") {
+					const mainWindow = await getMainWindow();
+					await mainWindow?.show();
+					await visibilityReasonController.clearChatHandoffReason().catch(() => undefined);
+				}
 			}
 			trace("chat-companion-handoff-restored", "info", handoffId, reason);
 		} catch (error) {
@@ -267,6 +278,7 @@ export function createPetChatHandoffController(
 				throw new Error("main-window-unavailable");
 			}
 
+			await visibilityReasonController.markHiddenByChatHandoff().catch(() => undefined);
 			await mainWindow.hide();
 			setState("chatStageActive");
 			trace("chat-companion-handoff-active", "info", handoffId);

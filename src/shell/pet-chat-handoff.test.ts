@@ -5,11 +5,40 @@ const {
 	getByLabelMock,
 	tauriEmitMock,
 	tauriListenMock,
+	tauriInvokeMock,
+	setPetVisibilityReason,
 } = vi.hoisted(() => ({
 	recordRendererDiagnosticMock: vi.fn(),
 	getByLabelMock: vi.fn(),
 	tauriEmitMock: vi.fn(async () => undefined),
 	tauriListenMock: vi.fn(),
+	...(() => {
+		let petVisibilityReason: "visible" | "hidden-by-user" | "hidden-by-chat-handoff" = "visible";
+		return {
+			setPetVisibilityReason(reason: typeof petVisibilityReason) {
+				petVisibilityReason = reason;
+			},
+			tauriInvokeMock: vi.fn(async (command: string, args?: { reason?: typeof petVisibilityReason }) => {
+				switch (command) {
+					case "read_pet_visibility_reason":
+						return petVisibilityReason;
+					case "write_pet_visibility_reason":
+						petVisibilityReason = args?.reason ?? "visible";
+						return undefined;
+					case "mark_pet_hidden_by_chat_handoff":
+						petVisibilityReason = "hidden-by-chat-handoff";
+						return undefined;
+					case "clear_pet_chat_handoff_visibility_reason":
+						if (petVisibilityReason === "hidden-by-chat-handoff") {
+							petVisibilityReason = "visible";
+						}
+						return undefined;
+					default:
+						return undefined;
+				}
+			}),
+		};
+	})(),
 }));
 
 vi.mock("../diagnostics/local-diagnostic-producer", () => ({
@@ -25,6 +54,10 @@ vi.mock("@tauri-apps/api/webviewWindow", () => ({
 vi.mock("@tauri-apps/api/event", () => ({
 	emit: tauriEmitMock,
 	listen: tauriListenMock,
+}));
+
+vi.mock("@tauri-apps/api/core", () => ({
+	invoke: tauriInvokeMock,
 }));
 
 import {
@@ -76,15 +109,41 @@ function createTimerHarness() {
 	};
 }
 
+function createVisibilityReasonController(initialReason: "visible" | "hidden-by-user" | "hidden-by-chat-handoff" = "visible") {
+	let reason = initialReason;
+
+	return {
+		readReason: vi.fn(async () => reason),
+		writeReason: vi.fn(async (nextReason: typeof reason) => {
+			reason = nextReason;
+		}),
+		markHiddenByChatHandoff: vi.fn(async () => {
+			reason = "hidden-by-chat-handoff";
+		}),
+		clearChatHandoffReason: vi.fn(async () => {
+			if (reason === "hidden-by-chat-handoff") {
+				reason = "visible";
+			}
+		}),
+		showMainPet: vi.fn(async () => {
+			reason = "visible";
+		}),
+		setReason(nextReason: typeof reason): void {
+			reason = nextReason;
+		},
+	};
+}
+
 async function flushPromises(): Promise<void> {
-	await Promise.resolve();
-	await Promise.resolve();
-	await Promise.resolve();
+	for (let index = 0; index < 8; index += 1) {
+		await Promise.resolve();
+	}
 }
 
 describe("pet-chat-handoff", () => {
 	beforeEach(() => {
 		vi.resetAllMocks();
+		setPetVisibilityReason("visible");
 	});
 
 	it("enters handoffPending and requests companion stage readiness without hiding main", async () => {
@@ -127,12 +186,14 @@ describe("pet-chat-handoff", () => {
 		};
 		const harness = createListenerHarness();
 		const timers = createTimerHarness();
+		const visibilityReason = createVisibilityReasonController();
 		const controller = createPetChatHandoffController({
 			getMainWindow: async () => mainWindow,
 			listen: harness.listen,
 			emit: harness.emit,
 			setTimer: timers.setTimer,
 			clearTimer: timers.clearTimer,
+			visibilityReasonController: visibilityReason,
 		});
 
 		await controller.beginHandoff({ handoffId: "handoff-1" });
@@ -156,12 +217,14 @@ describe("pet-chat-handoff", () => {
 		};
 		const harness = createListenerHarness();
 		const timers = createTimerHarness();
+		const visibilityReason = createVisibilityReasonController();
 		const controller = createPetChatHandoffController({
 			getMainWindow: async () => mainWindow,
 			listen: harness.listen,
 			emit: harness.emit,
 			setTimer: timers.setTimer,
 			clearTimer: timers.clearTimer,
+			visibilityReasonController: visibilityReason,
 		});
 
 		await controller.beginHandoff({ handoffId: "handoff-1" });
@@ -184,12 +247,14 @@ describe("pet-chat-handoff", () => {
 		};
 		const harness = createListenerHarness();
 		const timers = createTimerHarness();
+		const visibilityReason = createVisibilityReasonController();
 		const controller = createPetChatHandoffController({
 			getMainWindow: async () => mainWindow,
 			listen: harness.listen,
 			emit: harness.emit,
 			setTimer: timers.setTimer,
 			clearTimer: timers.clearTimer,
+			visibilityReasonController: visibilityReason,
 		});
 
 		await controller.beginHandoff({ handoffId: "handoff-1" });
@@ -250,15 +315,15 @@ describe("pet-chat-handoff", () => {
 			show: vi.fn(async () => undefined),
 			isVisible: vi.fn(async () => true),
 		};
-			let destroyedHandler: (() => void) | undefined;
-			const chatWindow = {
-				once: vi.fn(async (eventName: string, handler: () => void) => {
-					if (eventName === "tauri://destroyed") {
-						destroyedHandler = handler;
-					}
-					return vi.fn();
-				}),
-			};
+		let destroyedHandler: (() => void) | undefined;
+		const chatWindow = {
+			once: vi.fn(async (eventName: string, handler: () => void) => {
+				if (eventName === "tauri://destroyed") {
+					destroyedHandler = handler;
+				}
+				return vi.fn();
+			}),
+		};
 		const harness = createListenerHarness();
 		const timers = createTimerHarness();
 		const controller = createPetChatHandoffController({
@@ -286,11 +351,11 @@ describe("pet-chat-handoff", () => {
 			show: vi.fn(async () => undefined),
 			isVisible: vi.fn(async () => true),
 		};
-			const chatWindow = {
-				once: vi.fn(async () => {
-					throw new Error("listen failed");
-				}),
-			};
+		const chatWindow = {
+			once: vi.fn(async () => {
+				throw new Error("listen failed");
+			}),
+		};
 		const harness = createListenerHarness();
 		const timers = createTimerHarness();
 		const controller = createPetChatHandoffController({
@@ -332,6 +397,43 @@ describe("pet-chat-handoff", () => {
 		});
 		await flushPromises();
 
+		expect(mainWindow.show).not.toHaveBeenCalled();
+		expect(controller.getState()).toBe("desktop");
+	});
+
+	it("does not override user-hidden visibility during recovery", async () => {
+		const mainWindow = {
+			hide: vi.fn(async () => undefined),
+			show: vi.fn(async () => undefined),
+			isVisible: vi.fn(async () => true),
+		};
+		const harness = createListenerHarness();
+		const timers = createTimerHarness();
+		const visibilityReason = createVisibilityReasonController();
+		const controller = createPetChatHandoffController({
+			getMainWindow: async () => mainWindow,
+			listen: harness.listen,
+			emit: harness.emit,
+			setTimer: timers.setTimer,
+			clearTimer: timers.clearTimer,
+			visibilityReasonController: visibilityReason,
+		});
+
+		await controller.beginHandoff({ handoffId: "handoff-1" });
+		harness.dispatch(PET_CHAT_COMPANION_STAGE_READY_EVENT, {
+			handoffId: "handoff-1",
+			stage: "companion",
+			supports: ["idle", "thinking"],
+		});
+		await flushPromises();
+		visibilityReason.setReason("hidden-by-user");
+		harness.dispatch(PET_CHAT_COMPANION_STAGE_CLOSING_EVENT, {
+			handoffId: "handoff-1",
+			reason: "user-closed-chat",
+		});
+		await flushPromises();
+
+		expect(mainWindow.hide).toHaveBeenCalledOnce();
 		expect(mainWindow.show).not.toHaveBeenCalled();
 		expect(controller.getState()).toBe("desktop");
 	});

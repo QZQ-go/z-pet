@@ -2,8 +2,8 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-06-02
-> 更新触发：补充本机诊断底座、renderer/native producer 与控制台复制入口代码落点
+> 最后更新：2026-06-03
+> 更新触发：补充系统级常驻入口作为 Host Shell recovery surface
 
 ## 一句话概括
 
@@ -231,8 +231,11 @@
 
 - `src/shell/pet-window.ts`：前端侧窗口控制器封装
 - `src/shell/pet-console-window.ts`、`src/shell/pet-chat-window.ts`、`src/shell/pet-gallery-preview-window.ts`：独立窗口创建、聚焦与浏览器 fallback
-- `src-tauri/src/lib.rs`：Tauri 命令注册入口
+- `src-tauri/src/lib.rs`：Tauri 命令注册入口，并在 setup 附近初始化主桌宠可见性 reason 与系统级常驻入口
+- `src-tauri/src/platform/tray.rs`：系统菜单栏 / 托盘 recovery surface 的原生菜单注册、稳定 item id 解析与事件分派
+- `src-tauri/src/platform/windowing.rs`：Rust 侧窗口 helper，负责系统级入口可用的显示 / 隐藏主窗口、打开聊天、打开控制台、打开 AI 设置、聊天 companion stage 原生 handoff 监听和可见性 reason
 - `src-tauri/src/commands/window.rs`：原生 app 激活、光标位置与应用退出等窗口相关原生命令
+- `src-tauri/src/commands/presence.rs`：主桌宠可见性 reason command，供聊天 handoff 与系统级入口共享 `visible` / `hidden-by-user` / `hidden-by-chat-handoff`
 - `src-tauri/src/commands/app_data_assets.rs`：app data asset 文件与 staging 相关命令
 - `src-tauri/src/commands/suite_package.rs`：suite package 文件读写命令，并在失败时写入低敏 native diagnostics 摘要
 - `src-tauri/src/commands/diagnostics.rs`：native 本机诊断 ring buffer、redaction、append/list command
@@ -256,7 +259,7 @@
 - 新的图库归属、可替换候选素材、套组分享素材边界遵守 `pet-suite-gallery-space.done.md` 与 `pet-suite-package-and-asset-store.done.md`
 - 新的 LLM provider 接入遵守 `ai-provider-integration.done.md`，新的聊天流式状态和桌宠表现信号遵守 `ai-chat-runtime-events.done.md`
 - 新的 AI 驱动桌宠动作、外部 agent 动作调用、MCP / OpenClaw 适配遵守 `ai-pet-action-intents.done.md`
-- 新的桌面能力进 Tauri 壳层，并同步遵守 `host-shell-windowing.done.md` 的窗口 label、capability 与原生命令边界
+- 新的桌面能力进 Tauri 壳层，并同步遵守 `host-shell-windowing.done.md` 的窗口 label、capability、系统级常驻入口与原生命令边界
 - 新的本机诊断 producer 遵守 `local-diagnostics.done.md`，只写低敏摘要并走统一 redaction
 
 不要重新把职责揉回装配文件，也不要再把“控制入口”“偏好设置存储”“运行时配置消费”混写成同一层。
