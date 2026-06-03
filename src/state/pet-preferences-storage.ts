@@ -10,6 +10,7 @@ import {
 } from './pet-preferences-suite-library';
 import type {
   PetPreferences,
+  PetPreferencesDiagnosticEvent,
   PetPreferencesInput,
   PetPreferencesLoadOptions,
 } from './pet-preferences-types';
@@ -64,8 +65,39 @@ export function parseStoredPetPreferencesCandidate(
       localAppState: parsed.localAppState,
       installedAssetRegistry: options.installedAssetRegistry,
     };
-  } catch {
+  } catch (error) {
+    notifyPreferenceStorageDiagnostic(options, {
+      category: 'preferences-storage-read',
+      message: 'stored preferences could not be parsed',
+      reason: summarizePreferenceStorageError(error),
+      payload: {
+        rawLength: rawValue.length,
+      },
+    });
     return null;
+  }
+}
+
+export function summarizePreferenceStorageError(error: unknown): string {
+  if (error instanceof Error) {
+    return error.name || 'Error';
+  }
+
+  if (typeof error === 'string') {
+    return error;
+  }
+
+  return 'unknown-error';
+}
+
+export function notifyPreferenceStorageDiagnostic(
+  options: PetPreferencesLoadOptions | undefined,
+  event: PetPreferencesDiagnosticEvent,
+): void {
+  try {
+    options?.onDiagnostic?.(event);
+  } catch {
+    // Preference diagnostics must not interrupt state recovery.
   }
 }
 

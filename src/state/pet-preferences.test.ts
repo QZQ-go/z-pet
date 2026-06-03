@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
 	createDesktopPetActionEditorModel,
 	type PetActionEditorCreatedActionGroupInput,
@@ -101,6 +101,24 @@ describe("pet-preferences", () => {
 				galleryItems: [],
 				gallerySystemItemNames: {},
 				dividerPercent: DEFAULT_DIVIDER_PERCENT,
+			},
+		});
+	});
+
+	it("records a low-sensitivity diagnostic when stored preferences cannot be parsed", () => {
+		const storage = createStorageStub();
+		const onDiagnostic = vi.fn();
+		storage.setItem(PREFERENCES_KEY, "{not-json");
+
+		const preferences = loadPetPreferences(storage, { onDiagnostic });
+
+		expect(preferences.petScale).toBe(DEFAULT_PET_SCALE);
+		expect(onDiagnostic).toHaveBeenCalledWith({
+			category: "preferences-storage-read",
+			message: "stored preferences could not be parsed",
+			reason: "SyntaxError",
+			payload: {
+				rawLength: 9,
 			},
 		});
 	});

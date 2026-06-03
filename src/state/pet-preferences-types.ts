@@ -131,7 +131,22 @@ export type PetPreferencesInput = Omit<PetPreferences, 'schedulerConfig' | 'rest
 
 export interface PetPreferencesLoadOptions {
   installedAssetRegistry?: InstalledAssetRegistry;
+  onDiagnostic?: (event: PetPreferencesDiagnosticEvent) => void;
 }
+
+export type PetPreferencesDiagnosticEvent =
+  | {
+      category: 'preferences-storage-read';
+      message: string;
+      reason: string;
+      payload?: Record<string, string | number | boolean | null>;
+    }
+  | {
+      category: 'preferences-storage-write';
+      message: string;
+      reason: string;
+      payload?: Record<string, string | number | boolean | null>;
+    };
 
 export interface ImportPetSuitePackageOptions {
   installedAssetRegistry?: InstalledAssetRegistry;

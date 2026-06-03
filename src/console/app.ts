@@ -56,6 +56,8 @@ import {
 	type PetSuitePackageImporter,
 } from "./suite-package-actions";
 import { createConsoleLocalDiagnosticCopy } from "../diagnostics/local-diagnostics-copy";
+import { recordRendererDiagnostic } from "../diagnostics/local-diagnostic-producer";
+import type { PetPreferencesDiagnosticEvent } from "../state/pet-preferences";
 
 export { downloadSuitePackageArchive } from "./suite-package-actions";
 
@@ -121,6 +123,7 @@ export function mountPetConsoleApp(
 		});
 	const preferencesService = createPetPreferencesService({
 		installedAssetRegistry,
+		onDiagnostic: recordConsolePreferencesDiagnostic,
 		storage: preferencesStorage,
 	});
 	const consoleMarkupHost = document.createElement("div");
@@ -390,4 +393,17 @@ export function mountPetConsoleApp(
 		window.removeEventListener("storage", handleStorage);
 		toastController.destroy();
 	};
+}
+
+function recordConsolePreferencesDiagnostic(
+	event: PetPreferencesDiagnosticEvent,
+): void {
+	recordRendererDiagnostic({
+		surface: "console",
+		category: event.category,
+		severity: "warn",
+		message: event.message,
+		error: event.reason,
+		payload: event.payload,
+	});
 }

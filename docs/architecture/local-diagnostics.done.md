@@ -77,6 +77,8 @@ renderer 非全局 producer 通过 `src/diagnostics/local-diagnostic-producer.ts
 - `src/pet-app/window-listeners.ts`：resize 纠偏失败摘要
 - `src/bootstrap/default-pet-context.ts`：installed asset index 读取失败与 stale asset entry 解析失败
 - `src/console/suite-package-actions.ts`：`.zpet` 导出 / 导入失败或取消摘要
+- `src/state/pet-preferences.ts`、`src/state/pet-preferences-storage.ts`、`src/state/pet-preferences-service.ts`：偏好 storage JSON 解析失败与持久化失败 diagnostics hook，默认回退 / 内存快照行为不变
+- `src/console/app.ts`、`src/console/app-section-interaction-context.ts`：console 初始化、storage event reload 与手动 refresh 中的偏好 storage diagnostics，转为 `surface: "console"` 的 renderer event
 
 native producer 通过 `src-tauri/src/commands/diagnostics.rs` 写入。当前已接入：
 
@@ -104,6 +106,7 @@ AI chat observability 的 action / presence trace 仍是聊天动作链路的专
 - `src/main.ts`：按 view 安装 renderer diagnostics
 - `src/console/app.ts`、`src/console/app-render-model.ts`、`src/console/app-rendering.ts`：控制台本机诊断摘要与复制按钮
 - `src/pet-app/window-listeners.ts`：resize 纠偏失败 producer
+- `src/state/pet-preferences.ts`、`src/state/pet-preferences-storage.ts`、`src/state/pet-preferences-service.ts`：偏好 storage 失败 diagnostics hook
 - `src-tauri/src/commands/diagnostics.rs`：native ring buffer、redaction、append/list command
 - `src-tauri/src/lib.rs`：diagnostics command 注册与启动期 native producer
 - `src-tauri/src/commands/app_data_assets.rs`、`src-tauri/src/commands/chat_database.rs`、`src-tauri/src/commands/ai.rs`、`src-tauri/src/commands/window.rs`、`src-tauri/src/commands/suite_package.rs`：native command 失败摘要 producer

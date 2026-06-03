@@ -19,7 +19,9 @@ import {
 } from './pet-preferences-migration';
 import {
   createPetPreferencesSaveCandidate,
+  notifyPreferenceStorageDiagnostic,
   parseStoredPetPreferencesCandidate,
+  summarizePreferenceStorageError,
 } from './pet-preferences-storage';
 import type {
   PetPreferences,
@@ -80,6 +82,7 @@ export type {
   PetLocalAppState,
   PetPortableSuite,
   PetPreferences,
+  PetPreferencesDiagnosticEvent,
   PetPreferencesInput,
   PetPreferencesLoadOptions,
   PetSuite,
@@ -114,9 +117,11 @@ export function loadPetPreferences(
 export function savePetPreferences(
   storage: Pick<Storage, 'getItem' | 'setItem'>,
   preferences: PetPreferencesInput,
+  options: PetPreferencesLoadOptions = {},
 ): void {
   const currentPreferences = loadPetPreferences(storage, {
     installedAssetRegistry: preferences.installedAssetRegistry,
+    onDiagnostic: options.onDiagnostic,
   });
   const sanitizedPreferences = sanitizePetPreferences(createPetPreferencesSaveCandidate(preferences, currentPreferences));
 
@@ -132,7 +137,16 @@ export function savePetPreferences(
       },
     };
     storage.setItem(PREFERENCES_KEY, JSON.stringify(storedPreferences));
-  } catch {
+  } catch (error) {
+    notifyPreferenceStorageDiagnostic(options, {
+      category: 'preferences-storage-write',
+      message: 'preferences could not be persisted',
+      reason: summarizePreferenceStorageError(error),
+      payload: {
+        suiteCount: sanitizedPreferences.suiteLibrary.suites.length,
+        galleryItemCount: sanitizedPreferences.galleryItems.length,
+      },
+    });
     // Persisting preferences is best-effort; runtime state should still update.
   }
 }

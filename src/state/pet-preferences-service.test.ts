@@ -202,7 +202,8 @@ describe('createPetPreferencesService', () => {
 
   it('preserves the in-memory snapshot when a targeted write cannot be persisted', () => {
     const storage = createWriteFailingStorageStub();
-    const service = createPetPreferencesService({ storage });
+    const onDiagnostic = vi.fn();
+    const service = createPetPreferencesService({ storage, onDiagnostic });
     const listener = vi.fn();
 
     service.subscribe(listener);
@@ -213,6 +214,15 @@ describe('createPetPreferencesService', () => {
     expect(service.getSnapshot().dividerPercent).toBe(35);
     expect(storage.getItem('z-pet:preferences')).toBeNull();
     expect(listener).toHaveBeenCalledWith(updated);
+    expect(onDiagnostic).toHaveBeenCalledWith({
+      category: 'preferences-storage-write',
+      message: 'preferences could not be persisted',
+      reason: 'Error',
+      payload: {
+        suiteCount: 1,
+        galleryItemCount: 0,
+      },
+    });
   });
 
   it('supports targeted resetters without clearing unrelated persisted fields', () => {

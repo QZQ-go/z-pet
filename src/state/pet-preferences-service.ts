@@ -13,6 +13,7 @@ import {
   loadPetPreferences,
   type PetGalleryItem,
   type PetPreferences,
+  type PetPreferencesLoadOptions,
   type PetWindowPosition,
   sanitizePetPreferences,
   savePetPreferences,
@@ -77,12 +78,14 @@ export interface PetPreferencesService {
 
 export function createPetPreferencesService({
   installedAssetRegistry,
+  onDiagnostic,
   storage,
 }: {
   installedAssetRegistry?: InstalledAssetRegistry;
+  onDiagnostic?: PetPreferencesLoadOptions['onDiagnostic'];
   storage: Pick<Storage, 'getItem' | 'setItem'>;
 }): PetPreferencesService {
-  const loadOptions = { installedAssetRegistry };
+  const loadOptions = { installedAssetRegistry, onDiagnostic };
   let snapshot = loadPetPreferences(storage, loadOptions);
   const listeners = new Set<(snapshot: PetPreferences) => void>();
 
@@ -102,7 +105,7 @@ export function createPetPreferencesService({
     savePetPreferences(storage, {
       ...snapshot,
       installedAssetRegistry,
-    });
+    }, loadOptions);
     emit();
     return clonePreferences(snapshot);
   }

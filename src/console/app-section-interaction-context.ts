@@ -4,6 +4,7 @@ import type { PetAppearanceConfig } from "../asset-store/pet-appearance";
 import type { InstalledAssetRegistry } from "../asset-store/pet-asset-registry";
 import type { BundledSystemGalleryItem } from "../asset-store/pet-bundled-assets";
 import { loadPetPreferences } from "../state/pet-preferences";
+import { recordRendererDiagnostic } from "../diagnostics/local-diagnostic-producer";
 import type { PetPreferencesService } from "../state/pet-preferences-service";
 import type { ActionEditorOncePreviewLifecycleController } from "./action-editor";
 import {
@@ -130,6 +131,16 @@ export function createConsoleSectionInteractionMountOptions({
 		refreshPreferences: () => {
 			const latestPreferences = loadPetPreferences(preferencesStorage, {
 				installedAssetRegistry,
+				onDiagnostic: (event) => {
+					recordRendererDiagnostic({
+						surface: "console",
+						category: event.category,
+						severity: "warn",
+						message: event.message,
+						error: event.reason,
+						payload: event.payload,
+					});
+				},
 			});
 			preferencesState.syncSnapshot(latestPreferences);
 			return latestPreferences;

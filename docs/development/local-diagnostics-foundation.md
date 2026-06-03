@@ -138,7 +138,7 @@ npm run build
 
 ## Wave 3：高风险 renderer producer 接入
 
-状态：partially done（2026-06-03；窗口类 producer、asset registry、suite package producer 与 window-listeners resize correction 试点已完成，preference migration / storage reload producer 仍 planned）。
+状态：done for current scope（2026-06-03；窗口类 producer、asset registry、suite package producer、window-listeners resize correction 与 preference storage read/write / console reload producer 小闭环已完成）。
 
 目标：
 
@@ -154,7 +154,10 @@ npm run build
 - `src/pet-app/window-listeners.ts` 在 resize 纠偏失败时写入低敏摘要，payload 仅包含请求尺寸、目标尺寸、缩放和手动 resize 状态。
 - `src/bootstrap/default-pet-context.ts` 在 installed asset index 读取失败、单个 stale asset entry 解析失败时写入低敏摘要，payload 不包含 asset path / full local path。
 - `src/console/suite-package-actions.ts` 在套组导出打包失败、导出保存取消、导入打开取消、导入内容失败时写入低敏摘要，不记录保存路径或打开路径。
-- 目标验证：`npx vitest run src/bootstrap/default-pet-context.test.ts src/console/suite-package-actions.test.ts src/shell/pet-chat-window.test.ts src/shell/pet-console-window.test.ts src/pet-app/window-layout-sync.test.ts src/diagnostics/local-diagnostics.test.ts`。
+- `src/state/pet-preferences.ts`、`src/state/pet-preferences-storage.ts` 与 `src/state/pet-preferences-service.ts` 新增偏好 storage diagnostics hook，在 stored preferences JSON 解析失败和 preferences 持久化失败时输出低敏摘要，保持默认回退 / 内存快照行为不变。
+- `src/console/app.ts` 与 `src/console/app-section-interaction-context.ts` 把 console 初始化、storage event reload 与手动 refresh 中的偏好 storage diagnostics 转为 `surface: "console"` 的 renderer diagnostic event，payload 仅包含 rawLength、suiteCount、galleryItemCount 等低敏数字摘要。
+- 目标验证：`npx vitest run src/bootstrap/default-pet-context.test.ts src/console/suite-package-actions.test.ts src/shell/pet-chat-window.test.ts src/shell/pet-console-window.test.ts src/pet-app/window-layout-sync.test.ts src/diagnostics/local-diagnostics.test.ts src/state/pet-preferences.test.ts src/state/pet-preferences-service.test.ts src/console/app-section-interaction-context.test.ts src/console/app.test.ts`。
+- 2026-06-03 阶段性验证：`npx vitest run src/state/pet-preferences.test.ts src/state/pet-preferences-service.test.ts src/console/app-section-interaction-context.test.ts src/console/app.test.ts` 通过（101 个相关测试）。
 
 建议入口：
 
@@ -164,6 +167,11 @@ npm run build
 - [x] `src/pet-app/window-layout-sync.ts`
 - [x] `src/bootstrap/default-pet-context.ts`
 - [x] `src/console/suite-package-actions.ts`
+- [x] `src/state/pet-preferences.ts`
+- [x] `src/state/pet-preferences-storage.ts`
+- [x] `src/state/pet-preferences-service.ts`
+- [x] `src/console/app.ts`
+- [x] `src/console/app-section-interaction-context.ts`
 
 ## Wave 4：持久化与导出治理
 
@@ -177,7 +185,7 @@ npm run build
 
 ## 长期文档回填
 
-状态：done for current scope（2026-06-03；已新增 `docs/architecture/local-diagnostics.done.md`，并同步 `docs/architecture/INDEX.md`、`docs/architecture/overview.md`，以及 window-listeners producer 边界）。
+状态：done for current scope（2026-06-03；已新增并更新 `docs/architecture/local-diagnostics.done.md`，并同步 `docs/architecture/INDEX.md`、`docs/architecture/overview.md`、window-listeners producer 与 preference storage producer 边界）。
 
 本路线仍属于 `docs/development/` 的阶段性任务文档，不应长期作为架构事实来源。Wave 2 或 Wave 3 稳定后，需要把以下长期边界同步到 `docs/architecture/`：
 

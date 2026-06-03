@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { createMemoryAiCredentialStore } from "../ai/ai-credential-store";
 import { createMemoryAiSettingsStore } from "../ai/ai-settings-store";
 import { createDefaultPetPreferences } from "../state/pet-preferences-defaults";
@@ -12,7 +12,19 @@ import { createConsolePreferencesState } from "./preferences-state";
 import { createConsoleSurfaceState } from "./surface-state";
 import { createStorageStub, createTestAppearance } from "./test-helpers";
 
+const { recordRendererDiagnosticMock } = vi.hoisted(() => ({
+	recordRendererDiagnosticMock: vi.fn(),
+}));
+
+vi.mock("../diagnostics/local-diagnostic-producer", () => ({
+	recordRendererDiagnostic: recordRendererDiagnosticMock,
+}));
+
 describe("console app section interaction context", () => {
+	afterEach(() => {
+		recordRendererDiagnosticMock.mockClear();
+	});
+
 	it("projects live controllers into active section interaction options", () => {
 		const root = document.createElement("div");
 		const appearance = createTestAppearance();
@@ -121,5 +133,70 @@ describe("console app section interaction context", () => {
 		const catalog = options.createGalleryCatalog();
 
 		expect(catalog.systemItems.length).toBeGreaterThan(0);
+	});
+
+	it("records a console diagnostic when manual preference refresh falls back from invalid storage", () => {
+		const root = document.createElement("div");
+		const appearance = createTestAppearance();
+		const preferences = createDefaultPetPreferences();
+		const storage = createStorageStub();
+		const preferencesService = createPetPreferencesService({ storage });
+		const preferencesState = createConsolePreferencesState({
+			appearance,
+			preferences,
+		});
+		const aiSettingsStore = createMemoryAiSettingsStore();
+		const aiSettingsState = createConsoleAiSettingsState(
+			aiSettingsStore.getSnapshot(),
+		);
+		const surfaceState = createConsoleSurfaceState({
+			initialSection: "suite",
+		});
+
+		const options = createConsoleSectionInteractionMountOptions({
+			root,
+			appearance,
+			bundledGalleryItems: [],
+			installedAssetRegistry: undefined,
+			preferencesService,
+			preferencesStorage: storage,
+			preferencesState,
+			aiSettingsStore,
+			aiCredentialStore: createMemoryAiCredentialStore(),
+			aiConnectionTester: vi.fn(),
+			aiModelDiscoverer: vi.fn(),
+			aiSettingsState,
+			surfaceState,
+			actionEditorPanelState: createDefaultActionEditorPanelState(),
+			suitePackageExporter: { exportActiveSuite: vi.fn() },
+			suitePackageImporter: { importSuitePackage: vi.fn() },
+			syncMarkup: vi.fn(),
+			actionEditorOncePreviewLifecycle: {
+				arm: vi.fn(),
+				clear: vi.fn(),
+			},
+			toastController: {
+				show: vi.fn(() => "toast-1"),
+				dismiss: vi.fn(),
+				clear: vi.fn(),
+				destroy: vi.fn(),
+			},
+		});
+
+		storage.setItem("z-pet:preferences", "{not-json");
+
+		const refreshedPreferences = options.refreshPreferences();
+
+		expect(refreshedPreferences.petScale).toBe(1);
+		expect(recordRendererDiagnosticMock).toHaveBeenCalledWith({
+			surface: "console",
+			category: "preferences-storage-read",
+			severity: "warn",
+			message: "stored preferences could not be parsed",
+			error: "SyntaxError",
+			payload: {
+				rawLength: 9,
+			},
+		});
 	});
 });
