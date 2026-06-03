@@ -134,7 +134,7 @@ npm run build
 
 ## Wave 3：高风险 renderer producer 接入
 
-状态：partially done（2026-06-02；窗口类 producer、asset registry 与 suite package producer 小闭环已完成，preference migration / storage reload producer 仍 planned）。
+状态：partially done（2026-06-03；窗口类 producer、asset registry、suite package producer 与 window-listeners resize correction 试点已完成，preference migration / storage reload producer 仍 planned）。
 
 目标：
 
@@ -147,6 +147,7 @@ npm run build
 - 新增 `src/diagnostics/local-diagnostic-producer.ts`，为 renderer 非全局异常 producer 提供 best-effort 写入 renderer store + native append 的统一入口。
 - `src/shell/pet-chat-window.ts` 与 `src/shell/pet-console-window.ts` 在 Tauri 辅助窗口创建失败、fallback 到 browser window 前写入低敏摘要，payload 仅包含窗口 label、view 与可枚举 section。
 - `src/pet-app/window-layout-sync.ts` 在保存位置读取、窗口尺寸观察、窗口 layout sync 与初始 reveal 失败时写入低敏摘要，保留原有容错 / 抛错语义。
+- `src/pet-app/window-listeners.ts` 在 resize 纠偏失败时写入低敏摘要，payload 仅包含请求尺寸、目标尺寸、缩放和手动 resize 状态。
 - `src/bootstrap/default-pet-context.ts` 在 installed asset index 读取失败、单个 stale asset entry 解析失败时写入低敏摘要，payload 不包含 asset path / full local path。
 - `src/console/suite-package-actions.ts` 在套组导出打包失败、导出保存取消、导入打开取消、导入内容失败时写入低敏摘要，不记录保存路径或打开路径。
 - 目标验证：`npx vitest run src/bootstrap/default-pet-context.test.ts src/console/suite-package-actions.test.ts src/shell/pet-chat-window.test.ts src/shell/pet-console-window.test.ts src/pet-app/window-layout-sync.test.ts src/diagnostics/local-diagnostics.test.ts`。
@@ -155,7 +156,7 @@ npm run build
 
 - [x] `src/shell/pet-chat-window.ts`
 - [x] `src/shell/pet-console-window.ts`
-- [ ] `src/pet-app/window-listeners.ts`
+- [x] `src/pet-app/window-listeners.ts`
 - [x] `src/pet-app/window-layout-sync.ts`
 - [x] `src/bootstrap/default-pet-context.ts`
 - [x] `src/console/suite-package-actions.ts`
@@ -172,7 +173,7 @@ npm run build
 
 ## 长期文档回填
 
-状态：done for current scope（2026-06-02；已新增 `docs/architecture/local-diagnostics.done.md`，并同步 `docs/architecture/INDEX.md` 与 `docs/architecture/overview.md`）。
+状态：done for current scope（2026-06-03；已新增 `docs/architecture/local-diagnostics.done.md`，并同步 `docs/architecture/INDEX.md`、`docs/architecture/overview.md`，以及 window-listeners producer 边界）。
 
 本路线仍属于 `docs/development/` 的阶段性任务文档，不应长期作为架构事实来源。Wave 2 或 Wave 3 稳定后，需要把以下长期边界同步到 `docs/architecture/`：
 

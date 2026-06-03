@@ -2,8 +2,8 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-06-02
-> 更新触发：Local Diagnostics Foundation Wave 1-3 与 suite package native command 试点落地
+> 最后更新：2026-06-03
+> 更新触发：Local Diagnostics Foundation Wave 1-3、window-listeners resize correction producer 与 suite package native command 试点落地
 
 ## 边界定义
 
@@ -74,6 +74,7 @@ renderer 非全局 producer 通过 `src/diagnostics/local-diagnostic-producer.ts
 
 - `src/shell/pet-chat-window.ts`、`src/shell/pet-console-window.ts`：辅助窗口创建失败与 browser fallback
 - `src/pet-app/window-layout-sync.ts`：窗口位置读取、尺寸观察、layout sync 与初始 reveal 失败
+- `src/pet-app/window-listeners.ts`：resize 纠偏失败摘要
 - `src/bootstrap/default-pet-context.ts`：installed asset index 读取失败与 stale asset entry 解析失败
 - `src/console/suite-package-actions.ts`：`.zpet` 导出 / 导入失败或取消摘要
 
@@ -97,5 +98,6 @@ AI chat observability 的 action / presence trace 仍是聊天动作链路的专
 - `src/diagnostics/local-diagnostics-copy.ts`：控制台复制入口适配
 - `src/main.ts`：按 view 安装 renderer diagnostics
 - `src/console/app.ts`、`src/console/app-render-model.ts`、`src/console/app-rendering.ts`：控制台本机诊断摘要与复制按钮
+- `src/pet-app/window-listeners.ts`：resize 纠偏失败 producer
 - `src-tauri/src/commands/diagnostics.rs`：native ring buffer、redaction、append/list command
 - `src-tauri/src/lib.rs`：diagnostics command 注册与启动期 native producer

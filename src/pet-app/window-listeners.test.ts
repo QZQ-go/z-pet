@@ -1,0 +1,97 @@
+// @vitest-environment jsdom
+
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { attachPetWindowListeners } from "./window-listeners";
+import { createWindowControllerSpy, flushMicrotasks } from "./test-helpers";
+import type { PetControlSurface } from "./control-surface";
+import type { PetRuntime } from "../runtime/pet-runtime";
+import type { PetMode } from "../runtime/pet-state";
+import type { PetPreferencesService } from "../state/pet-preferences-service";
+
+const { recordRendererDiagnosticMock } = vi.hoisted(() => ({
+	recordRendererDiagnosticMock: vi.fn(),
+}));
+
+vi.mock("../diagnostics/local-diagnostic-producer", () => ({
+	recordRendererDiagnostic: recordRendererDiagnosticMock,
+}));
+
+describe("pet window listeners", () => {
+	beforeEach(() => {
+		vi.useFakeTimers();
+		recordRendererDiagnosticMock.mockReset();
+	});
+
+	afterEach(() => {
+		vi.useRealTimers();
+		vi.restoreAllMocks();
+	});
+
+	it("records a low-sensitivity diagnostic when resize correction fails", async () => {
+		const windowController = createWindowControllerSpy();
+		windowController.syncWindowSizeKeepingCenter = vi.fn(async () => {
+			throw new Error("resize sync failed");
+		});
+
+		const setLastAppliedWindowLayout = vi.fn();
+		const controlSurface = {
+			isResizeEditing: () => true,
+			hasActiveManualResizeSession: () => false,
+			getActiveResizeCorner: () => null,
+			syncResizePreviewScale: vi.fn(),
+		} satisfies Pick<
+			PetControlSurface,
+			| "isResizeEditing"
+			| "hasActiveManualResizeSession"
+			| "getActiveResizeCorner"
+			| "syncResizePreviewScale"
+		>;
+		const preferencesService = {
+			setPetWindowPosition: vi.fn(),
+			reloadFromStorage: vi.fn(),
+		} satisfies Pick<PetPreferencesService, "setPetWindowPosition" | "reloadFromStorage">;
+		const runtime = {
+			syncInteractivityFromCursor: vi.fn(async () => {}),
+		} satisfies Pick<PetRuntime, "syncInteractivityFromCursor">;
+
+		attachPetWindowListeners({
+			windowController,
+			preferencesService: preferencesService as unknown as PetPreferencesService,
+			runtime: runtime as unknown as PetRuntime,
+			controlSurface: controlSurface as unknown as PetControlSurface,
+			maxPetScale: 2,
+			shouldDeferNativeResizeCorrection: false,
+			getCurrentPetScale: () => 1,
+			getCurrentMode: () => "idle" as PetMode,
+			setLastAppliedWindowLayout,
+			applyPetScale: vi.fn(),
+			refreshVisualBounds: vi.fn(),
+		});
+
+		await windowController.triggerResize({ width: 500, height: 700 });
+		await flushMicrotasks(4);
+
+		expect(controlSurface.syncResizePreviewScale).toHaveBeenCalled();
+		expect(setLastAppliedWindowLayout).toHaveBeenCalled();
+		expect(recordRendererDiagnosticMock).toHaveBeenCalledWith(
+			expect.objectContaining({
+				surface: "main",
+				category: "window-resize-correction-failed",
+				severity: "warn",
+				message: "failed to correct observed pet window resize",
+				error: expect.any(Error),
+				payload: expect.objectContaining({
+					requestedWidth: 500,
+					requestedHeight: 700,
+					targetWidth: expect.any(Number),
+					targetHeight: expect.any(Number),
+					nextScale: expect.any(Number),
+					isResizeEditing: true,
+					hasActiveManualResizeSession: false,
+					activeResizeCorner: null,
+					shouldDeferNativeResizeCorrection: false,
+				}),
+			}),
+		);
+	});
+});
