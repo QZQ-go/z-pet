@@ -519,6 +519,7 @@ export async function* streamAiTextChat(
       apiFormat: input.apiFormat,
       model: input.model,
       credentialRef: input.credentialRef,
+      credentialPolicy: input.credentialPolicy,
       baseURL: input.baseURL,
       messages: input.messages,
       trace: {

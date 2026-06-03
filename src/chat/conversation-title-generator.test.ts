@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { createMemoryAiCredentialStore } from "../ai/ai-credential-store";
-import type { AiTextStreamRequest } from "../ai/ai-gateway";
+import type { AiTextStreamRequest, AiTextStreamRunner } from "../ai/ai-gateway";
 import { createMemoryAiSettingsStore } from "../ai/ai-settings-store";
 import {
 	createAiConversationTitleGenerator,
@@ -120,6 +120,55 @@ describe("conversation title generator", () => {
 		expect(promptJson).not.toContain("SECRET");
 		expect(promptJson).not.toContain("/Users/qzq");
 		expect(promptJson).not.toContain("local-sketch.png");
+	});
+
+	it("passes local service credential policy to title task runner", async () => {
+		const aiSettingsStore = createMemoryAiSettingsStore();
+		const configuration = aiSettingsStore.saveConfiguration({
+			providerId: "openai-compatible",
+			servicePresetId: "ollama",
+			serviceName: "Ollama",
+			modelId: "llama3.2",
+			apiFormat: "openai-chat-completions",
+			baseURL: "http://localhost:11434/v1",
+		});
+		aiSettingsStore.setTitleTaskModel({
+			configurationId: configuration.id,
+			modelId: "llama3.2",
+		});
+		const requests: AiTextStreamRequest[] = [];
+		const runTextStream: AiTextStreamRunner = vi.fn(async function* (request: AiTextStreamRequest) {
+			requests.push(request);
+			yield "本地模型聊天";
+		});
+		runTextStream.usesNativeCredentialBoundary = true;
+		const generator = createAiConversationTitleGenerator({
+			aiSettingsStore,
+			credentialStore: createMemoryAiCredentialStore(),
+			runTextStream,
+			createId: () => "title-1",
+		});
+
+		await expect(generator({
+			sessionId: "session-1",
+			fallbackTitle: "本地模型聊天",
+			userMessage: { role: "user", text: "帮我总结这段本地模型聊天" },
+		})).resolves.toEqual({
+			status: "generated",
+			title: "本地模型聊天",
+			modelId: "llama3.2",
+		});
+
+		expect(requests[0]).toMatchObject({
+			providerId: "openai-compatible",
+			modelId: "llama3.2",
+			apiFormat: "openai-chat-completions",
+			credentialRef: configuration.credentialRef,
+			credentialPolicy: "none",
+			baseURL: "http://localhost:11434/v1",
+			disablePetActionTools: true,
+		});
+		expect(requests[0]).not.toHaveProperty("apiKey");
 	});
 
 	it("sanitizes generated titles and rejects sensitive-looking output", () => {

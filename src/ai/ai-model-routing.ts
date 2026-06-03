@@ -1,5 +1,6 @@
 import type { AiConnectionEndpointKind } from "./ai-connection-diagnostic"
 import type { AiTextStreamProviderId } from "./ai-provider-catalog"
+import type { AiServicePresetId } from "./ai-service-preset-catalog"
 import type { AiSettingsConfiguration, AiTitleTaskModelConfig } from "./ai-settings-store"
 
 export type AiProviderTransport =
@@ -50,6 +51,7 @@ export type AiResolvedTitleTaskModelRoute = {
   modelId: string
   apiFormat?: AiApiFormat
   baseURL?: string
+  servicePresetId?: AiServicePresetId
   credentialRef: AiSettingsConfiguration["credentialRef"]
   model?: AiModelRouteModelMetadata
   route: AiModelRoute
@@ -196,6 +198,9 @@ export function resolveAiTitleTaskModelRoute(input: {
   }
   if (configuration.baseURL) {
     resolved.baseURL = configuration.baseURL
+  }
+  if (configuration.servicePresetId) {
+    resolved.servicePresetId = configuration.servicePresetId
   }
   if (routeModelMetadata) {
     resolved.model = routeModelMetadata

@@ -10,6 +10,7 @@ import {
 	type AiResolvedTitleTaskModelRoute,
 } from "../ai/ai-model-routing";
 import { getAiProvider } from "../ai/ai-provider-registry";
+import { getAiCredentialPolicyForSettings } from "../ai/ai-service-preset-catalog";
 import type { AiSettingsStore } from "../ai/ai-settings-store";
 import type { ConversationMessageAttachment } from "./conversation-store";
 
@@ -226,6 +227,7 @@ async function collectTitleTextFromStream(
 		apiFormat: request.route.apiFormat,
 		model: request.route.model,
 		credentialRef: request.route.credentialRef,
+		credentialPolicy: getAiCredentialPolicyForSettings(request.route),
 		baseURL: request.route.baseURL,
 		disablePetActionTools: true,
 		messages: request.messages,

@@ -604,6 +604,64 @@ describe("AI Gateway text-only executor", () => {
     ])
   })
 
+  test("passes optional credential policy through native OpenAI-compatible chat requests", async () => {
+    const calls: Parameters<AiTextStreamRunner>[0][] = []
+    const runTextStream: AiTextStreamRunner = (request) => {
+      calls.push(request)
+      return textStream("local hello")
+    }
+    runTextStream.usesNativeCredentialBoundary = true
+
+    const events = await collectEvents(
+      streamAiTextChat(
+        {
+          conversationId: "conversation-1",
+          messageId: "message-1",
+          suiteId: "suite-1",
+          providerId: "openai-compatible",
+          modelId: "llama3.2",
+          apiFormat: "openai-chat-completions",
+          credentialPolicy: "none",
+          baseURL: "http://localhost:11434/v1",
+          credential: { status: "missing", providerId: "openai-compatible", error: "missing-credential" },
+          messages: [{ role: "user", content: "hello" }],
+        },
+        runTextStream,
+      ),
+    )
+
+    expect(calls).toEqual([
+      expect.objectContaining({
+        providerId: "openai-compatible",
+        modelId: "llama3.2",
+        apiFormat: "openai-chat-completions",
+        credentialPolicy: "none",
+        baseURL: "http://localhost:11434/v1",
+      }),
+    ])
+    expect(events).toEqual([
+      {
+        type: "chat-started",
+        conversationId: "conversation-1",
+        messageId: "message-1",
+        suiteId: "suite-1",
+        providerId: "openai-compatible",
+        modelId: "llama3.2",
+      },
+      {
+        type: "chat-text-delta",
+        conversationId: "conversation-1",
+        messageId: "message-1",
+        delta: "local hello",
+      },
+      {
+        type: "chat-completed",
+        conversationId: "conversation-1",
+        messageId: "message-1",
+      },
+    ])
+  })
+
   test("does not let native credential boundary runners bypass missing credentials for SDK providers", async () => {
     const calls: Parameters<AiTextStreamRunner>[0][] = []
     const runTextStream: AiTextStreamRunner = (request) => {
