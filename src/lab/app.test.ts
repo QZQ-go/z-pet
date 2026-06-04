@@ -3,6 +3,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type {
 	HatchGenerationTaskCreateRequest,
+	HatchGenerationTaskExecutionStage,
 	HatchGenerationTaskRunner,
 	HatchGenerationTaskRunnerResult,
 	HatchGenerationTaskSnapshot,
@@ -59,6 +60,12 @@ function createTaskRunner(
 		retryTask: vi.fn(async () => snapshot),
 		cleanupTask: vi.fn(async () => loadedResult),
 	};
+}
+
+async function flushLabPromises(times = 8): Promise<void> {
+	for (let index = 0; index < times; index += 1) {
+		await Promise.resolve();
+	}
 }
 
 describe("pet lab app", () => {
@@ -184,5 +191,176 @@ describe("pet lab app", () => {
 		await Promise.resolve();
 		await Promise.resolve();
 		expect(runner.cleanupTask).toHaveBeenCalledWith({ taskId: "hatch-abc123" });
+	});
+
+	it("runs the hatch task through generate, background removal, QA and package stages", async () => {
+		const root = document.createElement("div");
+		const queuedSnapshot = createTaskSnapshot();
+		const stageSnapshots: Record<
+			HatchGenerationTaskExecutionStage,
+			HatchGenerationTaskSnapshot
+		> = {
+			generate: createTaskSnapshot({
+				status: "running",
+				progress: {
+					stage: "background-removal",
+					completedSlots: 17,
+					totalSlots: 17,
+				},
+			}),
+			bgremove: createTaskSnapshot({
+				status: "running",
+				progress: {
+					stage: "qa",
+					completedSlots: 17,
+					totalSlots: 17,
+				},
+			}),
+			qa: createTaskSnapshot({
+				status: "running",
+				progress: {
+					stage: "package",
+					completedSlots: 17,
+					totalSlots: 17,
+				},
+			}),
+			package: createTaskSnapshot({
+				status: "needs-review",
+				progress: {
+					stage: "package",
+					completedSlots: 17,
+					totalSlots: 17,
+				},
+				packageResult: {
+					kind: "zpet-package",
+					packageId: "hatch-package-abc123",
+					hasPreview: true,
+					summary: {
+						suiteName: "Hatch 小Z",
+						assetCount: 17,
+						galleryItemCount: 1,
+						hasPreview: true,
+					},
+				},
+			}),
+		};
+		const runner: HatchGenerationTaskRunner = {
+			createTask: vi.fn(async () => queuedSnapshot),
+			executeTask: vi.fn(
+				async (
+					_taskId: string,
+					options: { stage: HatchGenerationTaskExecutionStage },
+				): Promise<HatchGenerationTaskRunnerResult> => ({
+					status: "loaded",
+					snapshot: stageSnapshots[options.stage],
+				}),
+			),
+			getTaskStatus: vi.fn(),
+			cancelTask: vi.fn(),
+			retryTask: vi.fn(),
+			cleanupTask: vi.fn(),
+		};
+
+		mountPetLabApp(root, { taskRunner: runner });
+		root.querySelector<HTMLInputElement>("[data-lab-pet-name]")!.value = "Hatch 小Z";
+		root.querySelector<HTMLButtonElement>("[data-lab-create-task]")?.click();
+		await flushLabPromises();
+
+		root.querySelector<HTMLButtonElement>("[data-lab-run-task]")?.click();
+		await flushLabPromises();
+
+		expect(runner.executeTask).toHaveBeenNthCalledWith(1, "hatch-abc123", {
+			stage: "generate",
+		});
+		expect(runner.executeTask).toHaveBeenNthCalledWith(2, "hatch-abc123", {
+			stage: "bgremove",
+		});
+		expect(runner.executeTask).toHaveBeenNthCalledWith(3, "hatch-abc123", {
+			stage: "qa",
+		});
+		expect(runner.executeTask).toHaveBeenNthCalledWith(4, "hatch-abc123", {
+			stage: "package",
+		});
+		expect(root.textContent).toContain("等待审阅");
+		expect(root.textContent).toContain("Hatch 小Z");
+		expect(root.textContent).not.toContain("/Users/qzq");
+	});
+
+	it("resumes the hatch task from the background removal stage", async () => {
+		const root = document.createElement("div");
+		const backgroundRemovalSnapshot = createTaskSnapshot({
+			status: "running",
+			progress: {
+				stage: "background-removal",
+				completedSlots: 17,
+				totalSlots: 17,
+			},
+		});
+		const qaSnapshot = createTaskSnapshot({
+			status: "running",
+			progress: {
+				stage: "qa",
+				completedSlots: 17,
+				totalSlots: 17,
+			},
+		});
+		const packagingSnapshot = createTaskSnapshot({
+			status: "running",
+			progress: {
+				stage: "package",
+				completedSlots: 17,
+				totalSlots: 17,
+			},
+		});
+		const packageSnapshot = createTaskSnapshot({
+			status: "needs-review",
+			progress: {
+				stage: "package",
+				completedSlots: 17,
+				totalSlots: 17,
+			},
+		});
+		const runner: HatchGenerationTaskRunner = {
+			createTask: vi.fn(async () => backgroundRemovalSnapshot),
+			executeTask: vi.fn(
+				async (
+					_taskId: string,
+					options: { stage: HatchGenerationTaskExecutionStage },
+				): Promise<HatchGenerationTaskRunnerResult> => ({
+					status: "loaded",
+					snapshot:
+						options.stage === "bgremove"
+							? qaSnapshot
+							: options.stage === "qa"
+								? packagingSnapshot
+								: packageSnapshot,
+				}),
+			),
+			getTaskStatus: vi.fn(),
+			cancelTask: vi.fn(),
+			retryTask: vi.fn(),
+			cleanupTask: vi.fn(),
+		};
+
+		mountPetLabApp(root, { taskRunner: runner });
+		root.querySelector<HTMLInputElement>("[data-lab-pet-name]")!.value = "Hatch 小Z";
+		root.querySelector<HTMLButtonElement>("[data-lab-create-task]")?.click();
+		await flushLabPromises();
+
+		root.querySelector<HTMLButtonElement>("[data-lab-run-task]")?.click();
+		await flushLabPromises();
+
+		expect(runner.executeTask).not.toHaveBeenCalledWith("hatch-abc123", {
+			stage: "generate",
+		});
+		expect(runner.executeTask).toHaveBeenNthCalledWith(1, "hatch-abc123", {
+			stage: "bgremove",
+		});
+		expect(runner.executeTask).toHaveBeenNthCalledWith(2, "hatch-abc123", {
+			stage: "qa",
+		});
+		expect(runner.executeTask).toHaveBeenNthCalledWith(3, "hatch-abc123", {
+			stage: "package",
+		});
 	});
 });

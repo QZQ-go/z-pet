@@ -5,7 +5,9 @@ import {
 	summarizeHatchGenerationTask,
 	type HatchGenerationTaskCreateRequest,
 	type HatchGenerationReferenceInput,
+	type HatchGenerationTaskExecutionStage,
 	type HatchGenerationTaskRunner,
+	type HatchGenerationTaskRunnerResult,
 	type HatchGenerationTaskSnapshot,
 } from "../hatch/hatch-generation-task";
 import { createTauriHatchGenerationTaskRunner } from "../hatch/hatch-tauri-task-runner";
@@ -323,6 +325,22 @@ export function mountPetLabApp(
 			});
 			return;
 		}
+		if (target.closest("[data-lab-run-task]")) {
+			const snapshot = currentSnapshot;
+			void runLabTaskAction({
+				message: "正在执行生成流程…",
+				action: () =>
+					runLabHatchPipeline({
+						taskRunner,
+						snapshot,
+						onProgress: updateTaskStatus,
+					}),
+				onLoaded: updateTaskStatus,
+				setPending: setTaskActionPending,
+				taskStatus,
+			});
+			return;
+		}
 		if (target.closest("[data-lab-retry-task]")) {
 			const snapshot = currentSnapshot;
 			const slotId = snapshot.failure?.retryScope?.slotId;
@@ -349,6 +367,47 @@ export function mountPetLabApp(
 			});
 		}
 	});
+}
+
+const LAB_PIPELINE_STAGES: readonly HatchGenerationTaskExecutionStage[] = [
+	"generate",
+	"bgremove",
+	"qa",
+	"package",
+];
+
+const LAB_STAGE_START_INDEX: Partial<Record<string, number>> = {
+	prepare: 0,
+	generate: 0,
+	"background-removal": 1,
+	qa: 2,
+	package: 3,
+};
+
+async function runLabHatchPipeline({
+	taskRunner,
+	snapshot,
+	onProgress,
+}: {
+	taskRunner: HatchGenerationTaskRunner;
+	snapshot: HatchGenerationTaskSnapshot;
+	onProgress: (snapshot: HatchGenerationTaskSnapshot) => void;
+}): Promise<HatchGenerationTaskRunnerResult> {
+	const startIndex = LAB_STAGE_START_INDEX[snapshot.progress?.stage ?? "prepare"] ?? 0;
+	let current = snapshot;
+	for (const stage of LAB_PIPELINE_STAGES.slice(startIndex)) {
+		const result = await taskRunner.executeTask(current.taskId, { stage });
+		if (result.status === "failed") {
+			return result;
+		}
+		current = result.snapshot;
+		onProgress(current);
+		if (current.status === "failed" || current.status === "needs-review") {
+			return { status: "loaded", snapshot: current };
+		}
+	}
+
+	return { status: "loaded", snapshot: current };
 }
 
 function getRequiredLabElement<T extends Element>(
@@ -459,6 +518,9 @@ function renderTaskStatus(
 	const retryAction = actions.includes("retry")
 		? `<button class="pet-lab-button" type="button" data-lab-retry-task ${pending ? "disabled" : ""}>重试</button>`
 		: "";
+	const runAction = canRunHatchPipeline(snapshot)
+		? `<button class="pet-lab-button pet-lab-button--primary" type="button" data-lab-run-task ${pending ? "disabled" : ""}>继续生成</button>`
+		: "";
 	const cleanupAction = actions.includes("cleanup")
 		? `<button class="pet-lab-button" type="button" data-lab-cleanup-task ${pending ? "disabled" : ""}>清理</button>`
 		: "";
@@ -478,11 +540,22 @@ function renderTaskStatus(
 			${packageResult}
 		</div>
 		<div class="pet-lab-task__actions">
+			${runAction}
 			<button class="pet-lab-button" type="button" data-lab-refresh-task ${pending ? "disabled" : ""}>刷新</button>
 			${retryAction}
 			${cleanupAction}
 		</div>
 	`.trim();
+}
+
+function canRunHatchPipeline(snapshot: HatchGenerationTaskSnapshot): boolean {
+	if (snapshot.cleanup.status === "running") {
+		return false;
+	}
+	if (snapshot.status !== "queued" && snapshot.status !== "running") {
+		return false;
+	}
+	return (snapshot.progress?.stage ?? "prepare") !== "cleanup";
 }
 
 function renderTaskPending(message: string): string {
