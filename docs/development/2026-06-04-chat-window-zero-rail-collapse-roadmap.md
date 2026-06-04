@@ -107,7 +107,9 @@
 此时：
 
 - grid 不再给左侧历史栏分配 96px；
-- `.pet-chat-history` 可以不渲染，也可以 `width: 0` / `visibility: hidden` / `aria-hidden="true"`，但不能留下可见背景和右边框；
+- 第一版推荐继续渲染 `.pet-chat-history`，但把它作为 `width: 0` 的 grid 项保留在 DOM 中，避免后续 `.pet-chat-workspace` 和 `.pet-chat-companion-stage` 因 CSS grid 自动排布而错列；
+- 折叠态 `.pet-chat-history` 应 `aria-hidden="true"`，并通过 `inert` 或等效方式让内部按钮退出 tab order；不能留下可见背景和右边框；
+- 如果未来选择折叠态不渲染 `<aside>` 或使用 `hidden`，必须同时给 workspace / companion stage 增加显式 grid placement，不能只删除第一列 DOM；
 - titlebar toolbar 以绝对定位或 shell 内固定区域覆盖在窗口顶部，z-index 高于工作区；
 - toolbar 中的按钮必须 `data-tauri-drag-region="false"`；
 - toolbar 周围空白继续是可拖拽区域；
@@ -130,7 +132,7 @@
 
 - 放在 `.pet-chat-shell` 的直接子节点，和 `.pet-shell-titlebar-drag-region` 同级；
 - 使用类似 `data-chat-titlebar-toolbar` 的稳定测试选择器；
-- 折叠 / 展开按钮迁移到 toolbar，或至少在 toolbar 中保留第二个同源按钮；
+- 折叠 / 展开按钮迁移到 toolbar，或至少在 toolbar 中保留第二个同源按钮；如果页面同时存在两个 toggle，事件绑定和 aria 同步必须使用 `querySelectorAll` 或拆分 selector 后复用同一个 handler，不能继续只绑定第一个 `[data-chat-sidebar-toggle]`；
 - 按钮使用现有 `.pet-ui-icon-button` primitive，保持低噪音图标按钮；
 - toolbar 按钮都设置 `data-tauri-drag-region="false"`；
 - `.pet-chat-sidebar__top` 不再承担唯一折叠入口；展开态可以保留一个内部折叠按钮，但它应与 toolbar 共享状态和 aria label。
@@ -142,9 +144,9 @@
   <div class="pet-shell-titlebar-drag-region" data-tauri-drag-region></div>
   <div class="pet-chat-titlebar-toolbar" data-chat-titlebar-toolbar data-tauri-drag-region="false">
     <button data-chat-sidebar-toggle>...</button>
-    <button data-chat-new-session>...</button>
+    <button data-chat-titlebar-new-session>...</button>
   </div>
-  <aside class="pet-chat-history" data-chat-history-panel hidden>...</aside>
+  <aside class="pet-chat-history" data-chat-history-panel aria-hidden="true" inert>...</aside>
   <section class="pet-chat-workspace">...</section>
   <aside class="pet-chat-companion-stage">...</aside>
 </main>
@@ -159,12 +161,12 @@
 - 将 `--pet-ui-shell-chat-sidebar-collapsed-width` 从 `96px` 改为 `0px`，或新增 `--pet-ui-shell-chat-sidebar-hidden-width: 0px` 并让聊天收起态使用它；
 - `.pet-chat-shell[data-chat-sidebar-collapsed="true"]` 设置 `--pet-chat-sidebar-width: 0px`；
 - `.pet-chat-history` 在折叠态应取消可见边界：`border-right-color: transparent`、`background: transparent`、`pointer-events: none`，并确保 width 为 0；
-- 如果选择折叠态不渲染 `<aside>`，CSS 仍应有 contract 防止未来恢复 rail；
+- 折叠态建议保留 `<aside>` 作为 0 宽 grid 项；如果选择不渲染 `<aside>`，CSS contract 必须显式锁定 workspace / companion stage 的 grid placement，防止自动排布回归；
 - `.pet-chat-shell > .pet-shell-titlebar-drag-region` 不再用 `left: var(--pet-chat-sidebar-width)` 作为红绿灯避让逻辑，应改为固定避开 toolbar 的 left，或直接覆盖全宽并由 toolbar/button 用 `data-tauri-drag-region="false"` 排除；
 - 新增 `.pet-chat-titlebar-toolbar`，位置建议：
   - `position: absolute`;
   - `top: 12px`;
-  - `left: 132px` 左右，避开 `trafficLightPosition(16,18)` 下约 112px 的红绿灯区域；
+  - `left: var(--pet-chat-titlebar-toolbar-left, 132px)` 左右，避开 `trafficLightPosition(16,18)` 下约 112px 的红绿灯区域；最终数值应通过 macOS 实测校准，browser preview / 非 macOS 可使用 token fallback；
   - `height: 32px`;
   - `display: flex`;
   - `gap: 6px`;
@@ -191,6 +193,7 @@
 - 鼠标点击折叠按钮后继续移除 pointer focus，保留现有“鼠标点击不留下焦点圈，键盘操作保留焦点可见”的测试意图；
 - 搜索按钮如果不进入收起态 toolbar，用户点击搜索入口时应先展开历史栏再聚焦搜索框；
 - toolbar 不能覆盖 composer、消息 hover 操作栏或 companion stage 交互区域。
+- 720px 以下窄窗口 fallback 仍使用桌面窗口内的受限布局，不切换成移动端导航；折叠态必须同样隐藏 history 区域，不能把 96px 左 rail 变成顶部横向 history 条。
 
 ## 代码落点
 
@@ -208,7 +211,8 @@
   - 把 “collapses the conversation sidebar into a compact action rail” 改成 “collapsed state hides history sidebar and leaves titlebar toolbar toggle visible”；
   - 断言 `data-chat-titlebar-toolbar` 存在；
   - 断言 toolbar 按钮 `data-tauri-drag-region="false"`；
-  - 断言折叠后 history panel `hidden` 或 `aria-hidden="true"`；
+  - 断言折叠后 history panel `aria-hidden="true"`，并通过 `inert` 或等效方式退出 tab order；
+  - 如果 toolbar 与 history 内都存在折叠按钮，断言两个按钮都能触发同一个折叠 / 展开行为；
   - 保留 pointer focus / keyboard focus 行为测试；
   - 避免同一个动作因为 toolbar 与 history 内重复按钮被绑定两次。
 - `src/styles-chat.test.ts`：
@@ -217,6 +221,7 @@
   - 断言收起态无可见 `border-right` / `background` rail；
   - 断言 `.pet-chat-titlebar-toolbar` 位于 titlebar 安全区，并且按钮不会落入 drag region；
   - 更新 `.pet-shell-titlebar-drag-region` 的 left 规则，不再跟随 sidebar width。
+  - 断言 `@media (max-width: 720px)` 下收起态 history 不占顶部 row、不显示横向 history 条，workspace 与 companion stage 仍保持可读布局。
 - `src/styles-shared-ui.test.ts`：
   - 如果 shared token 里仍有 collapsed width，确认它不再表达聊天历史 rail；
   - 如果新增 toolbar primitive，补充对应 contract。
@@ -247,6 +252,7 @@
 - 折叠入口从 history rail 迁移到 toolbar；
 - 收起态 history panel 不参与可访问树和 tab order；
 - 新建会话入口可以从 toolbar 触发，并复用原有逻辑。
+- 若 toolbar 与 history 内同时保留折叠按钮，事件绑定和 aria label 同步必须覆盖全部按钮。
 
 验收：
 
@@ -262,6 +268,7 @@
 - 调整 grid、drag region 和 toolbar 定位；
 - 保证 workspace、header、composer 与 toolbar 不重叠；
 - 保持右侧 companion stage 尺寸稳定。
+- 窄窗口 fallback 下，收起态也必须隐藏 history 区域，不能退化成顶部横向历史栏。
 
 验收：
 
@@ -308,6 +315,8 @@
 - overlay titlebar 下的拖拽区域很容易吞掉按钮点击，toolbar 和按钮必须显式排除 drag region；
 - macOS 红绿灯位置是物理窗口 chrome，不会参与 DOM layout，toolbar left/top 需要通过实测校准；
 - 如果折叠态不渲染 history panel，现有测试和事件绑定需要避免查询空节点时报错；
+- 如果折叠态删除或 `hidden` history panel，需要显式指定 workspace / companion stage 的 grid placement，否则 CSS grid 自动排布可能导致列错位；第一版推荐保留 0 宽 aside；
+- 如果 toolbar 与 history 内同时出现折叠按钮，要避免 `querySelector('[data-chat-sidebar-toggle]')` 只绑定第一个按钮；
 - 如果 toolbar 与 history 内同时出现新建按钮，要避免同一 selector 导致重复绑定或测试误点；
 - CSS contract 当前明确锁定 `96px` rail，必须同步更新测试，避免实现和旧约束互相打架；
 - 窄窗口 fallback 不能直接照搬桌面 titlebar toolbar 位置，否则可能和横向历史区重叠。
