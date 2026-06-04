@@ -295,6 +295,49 @@
 	font-weight: 600;
 }
 
+.pet-lab-credential {
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+	padding: 14px;
+	border: 1px solid var(--pet-lab-border);
+	border-radius: 8px;
+	background: var(--pet-lab-surface-soft);
+}
+
+.pet-lab-credential__header {
+	display: flex;
+	align-items: flex-start;
+	justify-content: space-between;
+	gap: 12px;
+}
+
+.pet-lab-credential__header div {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	min-width: 0;
+}
+
+.pet-lab-credential__header strong {
+	font-family: var(--pet-lab-font-display);
+	font-size: 14px;
+	font-weight: 600;
+}
+
+.pet-lab-credential__header span {
+	margin: 0;
+	color: var(--pet-lab-muted);
+	font-size: 13px;
+	line-height: 1.55;
+}
+
+.pet-lab-credential__fields {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+	gap: 12px;
+}
+
 .pet-lab-steps {
 	display: flex;
 	flex-direction: column;
@@ -471,6 +514,14 @@
 	.pet-lab-upload {
 		align-items: stretch;
 		flex-direction: column;
+	}
+
+	.pet-lab-credential__header {
+		flex-direction: column;
+	}
+
+	.pet-lab-credential__fields {
+		grid-template-columns: 1fr;
 	}
 
 	.pet-lab-hero__actions {

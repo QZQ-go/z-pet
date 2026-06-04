@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { createMemoryAiCredentialStore } from "../ai/ai-credential-store";
 import type {
 	HatchGenerationTaskCreateRequest,
 	HatchGenerationTaskExecutionStage,
@@ -133,6 +134,43 @@ describe("pet lab app", () => {
 		expect(root.textContent).toContain("等待生成");
 		expect(root.textContent).toContain("hatch-abc123");
 		expect(root.textContent).not.toContain("/Users/qzq/Pictures");
+	});
+
+	it("saves and clears hatch provider credentials without rendering the secret", async () => {
+		const root = document.createElement("div");
+		const credentialStore = createMemoryAiCredentialStore();
+
+		mountPetLabApp(root, {
+			taskRunner: createTaskRunner(),
+			credentialStore,
+		});
+		await flushLabPromises();
+
+		const email = root.querySelector<HTMLInputElement>("[data-lab-provider-email]");
+		const password = root.querySelector<HTMLInputElement>("[data-lab-provider-password]");
+		const save = root.querySelector<HTMLButtonElement>("[data-lab-credential-save]");
+		const clear = root.querySelector<HTMLButtonElement>("[data-lab-credential-clear]");
+		if (!email || !password || !save || !clear) {
+			throw new Error("Expected Hatch credential controls to mount");
+		}
+
+		email.value = " account@example.test ";
+		password.value = " super-secret-password ";
+		save.click();
+		await flushLabPromises();
+
+		expect(credentialStore.getCredential("hatch-provider:email")).toBe("account@example.test");
+		expect(credentialStore.getCredential("hatch-provider:password")).toBe("super-secret-password");
+		expect(root.textContent).toContain("已配置");
+		expect(root.textContent).not.toContain("super-secret-password");
+		expect(password.value).toBe("");
+
+		clear.click();
+		await flushLabPromises();
+
+		expect(credentialStore.getCredentialStatus("hatch-provider:email").status).toBe("missing");
+		expect(credentialStore.getCredentialStatus("hatch-provider:password").status).toBe("missing");
+		expect(root.textContent).toContain("未完整配置");
 	});
 
 	it("keeps the user on the request field when the pet name is missing", () => {

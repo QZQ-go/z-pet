@@ -3,7 +3,7 @@
 > 状态：done
 > 维护人：qzq
 > 最后更新：2026-06-04
-> 更新触发：Hatch generate 阶段接入本机凭据文件到子进程 env 的受控桥接
+> 更新触发：Lab 接入 Hatch provider 凭据配置 UI
 
 ## 职责
 
@@ -265,9 +265,9 @@ open .zpet
 
 安装前 review 只展示包内 `thumbnails/preview.webp` 派生出的临时 object URL 和低敏 summary。取消、确认安装或面板卸载时会释放 object URL；preview 不会安装进 asset store，也不会写入 runtime-facing suite refs。没有 preview 的旧包仍可展示 suite 名称、素材数量和图库项数量，并由用户确认后继续安装。
 
-当前 Lab 的“生成桌宠”表面已可通过 `HatchGenerationTaskRunner` 创建 queued task、展示 task snapshot 摘要，并通过 opaque `taskId` 刷新、顺序执行生成流程、retry 或 cleanup。用户点击“继续生成”时，Lab 会按当前 snapshot 阶段从 `generate`、`bgremove`、`qa`、`package` 中选择起点，逐步调用 native `hatch_task_execute` adapter；如果任务已经处于 `background-removal`、`qa` 或 `package`，Lab 会从对应阶段恢复，不重复执行已经完成的早期阶段。执行中返回的 snapshot 会继续通过 renderer-facing contract 更新 UI，遇到 failed 或 needs-review 时停止。
+当前 Lab 的“生成桌宠”表面已可通过 `HatchGenerationTaskRunner` 创建 queued task、展示 task snapshot 摘要，并通过 opaque `taskId` 刷新、顺序执行生成流程、retry 或 cleanup。用户点击“继续生成”时，Lab 会按当前 snapshot 阶段从 `generate`、`bgremove`、`qa`、`package` 中选择起点，逐步调用 native `hatch_task_execute` adapter；如果任务已经处于 `background-removal`、`qa` 或 `package`，Lab 会从对应阶段恢复，不重复执行已经完成的早期阶段。执行中返回的 snapshot 会继续通过 renderer-facing contract 更新 UI，遇到 failed 或 needs-review 时停止。Lab 也提供最小 Hatch provider 凭据配置表面，用现有 local credential file driver 保存 / 清除 `hatch-provider:email` 与 `hatch-provider:password`，UI 只展示配置状态，不回填或渲染明文 password。
 
-Lab 仍不直接理解 prompt 细节、背景移除算法、QA 规则、provider 私有协议或 run folder 结构；它只调用稳定 task runner interface，并只展示低敏 task snapshot。当前已先落地 `HatchGenerationTaskSnapshot` / `HatchGenerationTaskRunner` contract、native create/status/execute/retry/cleanup adapter、App-owned reference staging、工具侧 provider generate / bgremove executor、Lab 阶段编排，以及本机凭据文件到 generate 子进程 env 的受控桥接。该 contract 覆盖任务状态、阶段、失败原因、retry action、package result 和 cleanup policy；App 侧 Hatch provider 凭据配置 UI、后台队列 / sidecar 服务、生成中取消、细粒度进度和从 Lab 的 needs-review 结果直接进入安装确认尚未接入。
+Lab 仍不直接理解 prompt 细节、背景移除算法、QA 规则、provider 私有协议或 run folder 结构；它只调用稳定 task runner interface，并只展示低敏 task snapshot。当前已先落地 `HatchGenerationTaskSnapshot` / `HatchGenerationTaskRunner` contract、native create/status/execute/retry/cleanup adapter、App-owned reference staging、工具侧 provider generate / bgremove executor、Lab 阶段编排、本机凭据文件到 generate 子进程 env 的受控桥接，以及 Hatch provider 凭据配置 UI。该 contract 覆盖任务状态、阶段、失败原因、retry action、package result 和 cleanup policy；App 侧后台队列 / sidecar 服务、生成中取消、细粒度进度和从 Lab 的 needs-review 结果直接进入安装确认尚未接入。
 
 ## 验证
 
@@ -275,7 +275,7 @@ Lab 仍不直接理解 prompt 细节、背景移除算法、QA 规则、provider
 
 - `uv run pytest tests/test_hatch.py`，覆盖 `tools/z-pet-tool` hatch run manifest、敏感信息隔离、provider generate、background removal / final export、QA、package 和 task snapshot 测试。
 - `npx vitest run src/hatch/hatch-generation-task.test.ts src/console/suite-panel.test.ts`，覆盖 Hatch task snapshot parser / summary / retry / cleanup contract，以及控制台 Hatch 安装入口继续使用同一 required slot profile。
-- `npx vitest run src/lab/app.test.ts src/hatch/hatch-generation-task.test.ts src/hatch/hatch-tauri-task-runner.test.ts`，覆盖 Lab 生成任务创建、刷新、generate -> bgremove -> QA -> package 顺序执行、从中间阶段恢复、retry、cleanup 的 runner 接线，以及不向 renderer 暴露 run dir 的 taskId 操作边界。
+- `npx vitest run src/lab/app.test.ts src/hatch/hatch-generation-task.test.ts src/hatch/hatch-tauri-task-runner.test.ts`，覆盖 Lab 生成任务创建、刷新、generate -> bgremove -> QA -> package 顺序执行、从中间阶段恢复、retry、cleanup 的 runner 接线，Hatch provider 凭据保存 / 清除，以及不向 renderer 暴露 run dir 的 taskId 操作边界。
 - `cargo test commands::hatch_tasks`，覆盖 native `hatch_task_create` 的参考图 staging 与低敏 snapshot、`hatch_task_get_status` 对 packaged / failed run 的 snapshot 输出、`hatch_task_execute` 对 generate / bgremove / QA / package 阶段的私有 task artifact 写入和 QA 阻断 snapshot 回收、`hatch_task_cleanup` 的白名单清理、symlink 拒绝和低敏失败诊断。
 - `npx vitest run src/ai/ai-tauri-credential-persistence.test.ts src/ai/ai-credential-store.test.ts`，覆盖本机凭据持久化会保留 Hatch 专用 credential refs，同时继续过滤未知 refs。
 - `npx vitest run src/hatch/hatch-generation-task.test.ts src/hatch/hatch-tauri-task-runner.test.ts`，覆盖 renderer runner 对 native status / execute / cleanup adapter 的命令参数、解析失败和 native 失败收敛。
@@ -289,7 +289,7 @@ Lab 仍不直接理解 prompt 细节、背景移除算法、QA 规则、provider
 
 当前边界不包含：
 
-- App 内 Hatch provider 凭据配置 UI、后台队列 / sidecar 服务或直接消费工具链 run folder；
+- App 内后台队列 / sidecar 服务或直接消费工具链 run folder；
 - 生成中取消、细粒度进度流和从 Lab 的 needs-review 结果直接进入安装确认；
 - runtime 直接调用生图 API；
 - 动画 spritesheet / atlas；

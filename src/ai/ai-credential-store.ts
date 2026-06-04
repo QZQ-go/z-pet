@@ -3,7 +3,7 @@ import { AI_TEXT_STREAM_PROVIDER_IDS, type AiTextStreamProviderId } from "./ai-p
 export type AiConnectionCredentialRef = `ai-connection:${string}`
 export type AiProviderEnvCredentialRef = `provider-env:${AiTextStreamProviderId}`
 export type HatchProviderCredentialRef = "hatch-provider:email" | "hatch-provider:password"
-export type AiCredentialRef = AiTextStreamProviderId | AiConnectionCredentialRef | AiProviderEnvCredentialRef
+export type AiCredentialRef = AiTextStreamProviderId | AiConnectionCredentialRef | AiProviderEnvCredentialRef | HatchProviderCredentialRef
 export type AiCredentialStoreRef = AiTextStreamProviderId | AiConnectionCredentialRef | HatchProviderCredentialRef
 
 export type AiCredentialStoreStatus = {

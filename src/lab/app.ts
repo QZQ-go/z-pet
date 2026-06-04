@@ -1,5 +1,11 @@
 import { open } from "@tauri-apps/plugin-dialog";
 import {
+	createPersistentAiCredentialStore,
+	type AiCredentialStore,
+	type HatchProviderCredentialRef,
+} from "../ai/ai-credential-store";
+import { createTauriLocalFileAiCredentialPersistence } from "../ai/ai-tauri-credential-persistence";
+import {
 	createDefaultHatchGenerationTaskRequest,
 	resolveHatchGenerationTaskActions,
 	summarizeHatchGenerationTask,
@@ -21,7 +27,11 @@ interface LabWorkflowStep {
 
 export interface PetLabAppOptions {
 	taskRunner?: HatchGenerationTaskRunner;
+	credentialStore?: AiCredentialStore | Promise<AiCredentialStore>;
 }
+
+const HATCH_PROVIDER_EMAIL_REF: HatchProviderCredentialRef = "hatch-provider:email";
+const HATCH_PROVIDER_PASSWORD_REF: HatchProviderCredentialRef = "hatch-provider:password";
 
 const labWorkflowSteps: LabWorkflowStep[] = [
 	{
@@ -175,6 +185,26 @@ function renderPetLabMarkup(): string {
 							</div>
 							<button class="pet-lab-button" type="button" data-lab-reference-select>选择图片</button>
 						</div>
+						<section class="pet-lab-credential" aria-label="Hatch provider 凭据">
+							<div class="pet-lab-credential__header">
+								<div>
+									<strong>Hatch Provider</strong>
+									<span data-lab-credential-status>正在读取凭据状态…</span>
+								</div>
+								<button class="pet-lab-button" type="button" data-lab-credential-clear>清除</button>
+							</div>
+							<div class="pet-lab-credential__fields">
+								<label class="pet-lab-field">
+									<span>账号</span>
+									<input type="text" autocomplete="username" data-lab-provider-email />
+								</label>
+								<label class="pet-lab-field">
+									<span>密码</span>
+									<input type="password" autocomplete="current-password" data-lab-provider-password />
+								</label>
+							</div>
+							<button class="pet-lab-button pet-lab-button--primary" type="button" data-lab-credential-save>保存凭据</button>
+						</section>
 					</section>
 					<section class="pet-lab-panel">
 						<div class="pet-lab-section-heading">
@@ -209,8 +239,10 @@ export function mountPetLabApp(
 	options: PetLabAppOptions = {},
 ): void {
 	const taskRunner = options.taskRunner ?? createTauriHatchGenerationTaskRunner();
+	let credentialStore: AiCredentialStore | null = null;
 	let currentSnapshot: HatchGenerationTaskSnapshot | null = null;
 	let isTaskActionPending = false;
+	let isCredentialActionPending = false;
 
 	root.replaceChildren();
 	root.innerHTML = renderPetLabMarkup();
@@ -238,6 +270,26 @@ export function mountPetLabApp(
 		root,
 		"[data-lab-reference-select]",
 	);
+	const credentialStatus = getRequiredLabElement<HTMLElement>(
+		root,
+		"[data-lab-credential-status]",
+	);
+	const providerEmailInput = getRequiredLabElement<HTMLInputElement>(
+		root,
+		"[data-lab-provider-email]",
+	);
+	const providerPasswordInput = getRequiredLabElement<HTMLInputElement>(
+		root,
+		"[data-lab-provider-password]",
+	);
+	const credentialSaveAction = getRequiredLabElement<HTMLButtonElement>(
+		root,
+		"[data-lab-credential-save]",
+	);
+	const credentialClearAction = getRequiredLabElement<HTMLButtonElement>(
+		root,
+		"[data-lab-credential-clear]",
+	);
 	const taskStatus = getRequiredLabElement<HTMLElement>(
 		root,
 		"[data-lab-task-status]",
@@ -254,7 +306,42 @@ export function mountPetLabApp(
 		taskStatus.innerHTML = renderTaskStatus(snapshot, isTaskActionPending);
 	};
 
+	const setCredentialActionPending = (pending: boolean): void => {
+		isCredentialActionPending = pending;
+		credentialSaveAction.disabled = pending || !credentialStore;
+		credentialClearAction.disabled = pending || !credentialStore;
+		providerEmailInput.disabled = pending || !credentialStore;
+		providerPasswordInput.disabled = pending || !credentialStore;
+	};
+
+	const updateCredentialStatus = (): void => {
+		if (!credentialStore) {
+			credentialStatus.textContent = "正在读取凭据状态…";
+			setCredentialActionPending(true);
+			return;
+		}
+		const hasEmail =
+			credentialStore.getCredentialStatus(HATCH_PROVIDER_EMAIL_REF).status === "configured";
+		const hasPassword =
+			credentialStore.getCredentialStatus(HATCH_PROVIDER_PASSWORD_REF).status === "configured";
+		credentialStatus.textContent = hasEmail && hasPassword
+			? "已配置，生成时会只在 native 子进程边界使用"
+			: "未完整配置，生成阶段可继续使用宿主环境变量 fallback";
+		setCredentialActionPending(false);
+	};
+
 	let selectedReference: HatchGenerationReferenceInput | undefined;
+
+	updateCredentialStatus();
+	void resolveLabCredentialStore(options.credentialStore)
+		.then((store) => {
+			credentialStore = store;
+			updateCredentialStatus();
+		})
+		.catch(() => {
+			credentialStatus.textContent = "凭据状态读取失败，请稍后重试";
+			setCredentialActionPending(true);
+		});
 
 	referenceSelectAction.addEventListener("click", () => {
 		if (isTaskActionPending) {
@@ -307,6 +394,51 @@ export function mountPetLabApp(
 				setTaskActionPending(false);
 				taskStatus.innerHTML = renderTaskError("任务创建失败，请稍后重试。");
 			});
+	});
+
+	credentialSaveAction.addEventListener("click", () => {
+		const store = credentialStore;
+		if (!store || isCredentialActionPending) {
+			return;
+		}
+		const email = providerEmailInput.value.trim();
+		const password = providerPasswordInput.value.trim();
+		if (!email || !password) {
+			credentialStatus.textContent = "请填写账号和密码后保存";
+			return;
+		}
+		void runLabCredentialAction({
+			message: "正在保存 Hatch provider 凭据…",
+			action: async () => {
+				await store.setCredential(HATCH_PROVIDER_EMAIL_REF, email);
+				await store.setCredential(HATCH_PROVIDER_PASSWORD_REF, password);
+				providerPasswordInput.value = "";
+			},
+			onDone: updateCredentialStatus,
+			setPending: setCredentialActionPending,
+			statusElement: credentialStatus,
+			failureMessage: "凭据保存失败，请稍后重试",
+		});
+	});
+
+	credentialClearAction.addEventListener("click", () => {
+		const store = credentialStore;
+		if (!store || isCredentialActionPending) {
+			return;
+		}
+		void runLabCredentialAction({
+			message: "正在清除 Hatch provider 凭据…",
+			action: async () => {
+				await store.deleteCredential(HATCH_PROVIDER_EMAIL_REF);
+				await store.deleteCredential(HATCH_PROVIDER_PASSWORD_REF);
+				providerEmailInput.value = "";
+				providerPasswordInput.value = "";
+			},
+			onDone: updateCredentialStatus,
+			setPending: setCredentialActionPending,
+			statusElement: credentialStatus,
+			failureMessage: "凭据清除失败，请稍后重试",
+		});
 	});
 
 	taskStatus.addEventListener("click", (event) => {
@@ -384,6 +516,18 @@ const LAB_STAGE_START_INDEX: Partial<Record<string, number>> = {
 	package: 3,
 };
 
+function resolveLabCredentialStore(
+	store: PetLabAppOptions["credentialStore"],
+): Promise<AiCredentialStore> {
+	if (store) {
+		return Promise.resolve(store);
+	}
+
+	return createPersistentAiCredentialStore(
+		createTauriLocalFileAiCredentialPersistence(),
+	);
+}
+
 async function runLabHatchPipeline({
 	taskRunner,
 	snapshot,
@@ -408,6 +552,32 @@ async function runLabHatchPipeline({
 	}
 
 	return { status: "loaded", snapshot: current };
+}
+
+async function runLabCredentialAction({
+	message,
+	action,
+	onDone,
+	setPending,
+	statusElement,
+	failureMessage,
+}: {
+	message: string;
+	action: () => Promise<void>;
+	onDone: () => void;
+	setPending: (pending: boolean) => void;
+	statusElement: HTMLElement;
+	failureMessage: string;
+}): Promise<void> {
+	setPending(true);
+	statusElement.textContent = message;
+	try {
+		await action();
+		onDone();
+	} catch {
+		statusElement.textContent = failureMessage;
+		setPending(false);
+	}
 }
 
 function getRequiredLabElement<T extends Element>(
