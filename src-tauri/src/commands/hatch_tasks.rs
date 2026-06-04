@@ -18,6 +18,13 @@ const HATCH_TASK_ROOT_DIRECTORY: &str = "hatch-tasks";
 const PACKAGE_PREVIEW_RUN_PATH: &str = "qa/package-preview.webp";
 const CLEANUP_TRANSIENT_DIRECTORIES: &[&str] = &["raw", "transparent"];
 const CLEANUP_TRANSIENT_FILES: &[&str] = &["qa/package-preview.webp"];
+const HATCH_QA_TRANSIENT_FILES: &[&str] = &[
+    "qa/asset-review.json",
+    "qa/contact-sheet.png",
+    "qa/slot-coverage.json",
+    "qa/run-summary.json",
+    "qa/package-preview.webp",
+];
 const HATCH_RUN_SUBDIRECTORIES: &[&str] = &["prompts", "raw", "transparent", "qa", "final"];
 const HATCH_SINGLE_IMAGE_SLOTS: &[(&str, &str, bool, &str)] = &[
     ("idle", "触发态-打招呼", true, "active"),
@@ -105,6 +112,34 @@ pub(crate) fn hatch_task_cleanup(
     result
 }
 
+#[tauri::command]
+pub(crate) fn hatch_task_retry(
+    app_handle: tauri::AppHandle,
+    task_id: String,
+    slot_id: Option<String>,
+    retry_kind: Option<String>,
+    package_output: Option<String>,
+) -> Result<Value, String> {
+    let started_at = Instant::now();
+    let result: Result<Value, String> = (|| {
+        let run_dir = resolve_hatch_run_dir_for_task_id(&app_handle, &task_id)?;
+        retry_hatch_task_from_resolved_run(
+            &run_dir,
+            RetryHatchTaskRequest {
+                slot_id: slot_id.as_deref(),
+                retry_kind: retry_kind.as_deref(),
+                package_output: package_output.as_deref(),
+            },
+        )
+    })();
+
+    if let Err(error) = &result {
+        record_hatch_task_command_diagnostic("hatch_task_retry", started_at, error);
+    }
+
+    result
+}
+
 #[derive(Clone, Copy)]
 enum CleanupSnapshotState {
     NotStarted,
@@ -162,6 +197,46 @@ fn cleanup_hatch_task_from_resolved_run(
         &run_dir,
         package_output.as_deref(),
         CleanupSnapshotState::Completed,
+    )
+}
+
+struct RetryHatchTaskRequest<'a> {
+    slot_id: Option<&'a str>,
+    retry_kind: Option<&'a str>,
+    package_output: Option<&'a str>,
+}
+
+fn retry_hatch_task_from_resolved_run(
+    run_dir: &Path,
+    request: RetryHatchTaskRequest<'_>,
+) -> Result<Value, String> {
+    let run_dir = run_dir
+        .canonicalize()
+        .map_err(|_| "Hatch task run directory could not be resolved".to_string())?;
+    let retry_kind = resolve_retry_kind(request.retry_kind, request.slot_id)?;
+    match retry_kind {
+        "retry-slot" => {
+            let slot_id = request
+                .slot_id
+                .filter(|slot_id| is_safe_hatch_slot_id(slot_id))
+                .ok_or_else(|| "Hatch task retry slot id is invalid".to_string())?;
+            reset_hatch_slot_jobs(&run_dir, slot_id)?;
+            remove_hatch_task_qa_outputs(&run_dir)?;
+        }
+        "rerun-qa" => {
+            remove_hatch_task_qa_outputs(&run_dir)?;
+        }
+        "repackage" => {
+            remove_optional_run_file(&run_dir, PACKAGE_PREVIEW_RUN_PATH)?;
+        }
+        _ => return Err("Unsupported hatch task retry kind".to_string()),
+    }
+
+    let package_output = resolve_hatch_package_output(request.package_output)?;
+    load_task_snapshot_from_run(
+        &run_dir,
+        package_output.as_deref(),
+        CleanupSnapshotState::NotStarted,
     )
 }
 
@@ -658,6 +733,76 @@ fn write_hatch_run_json(path: &Path, value: &Value) -> Result<(), String> {
         .map_err(|_| "Hatch task file could not be written".to_string())
 }
 
+fn resolve_retry_kind<'a>(
+    retry_kind: Option<&'a str>,
+    slot_id: Option<&str>,
+) -> Result<&'a str, String> {
+    let retry_kind = retry_kind.unwrap_or(if slot_id.is_some() {
+        "retry-slot"
+    } else {
+        "rerun-qa"
+    });
+    match retry_kind {
+        "retry-slot" | "rerun-qa" | "repackage" => Ok(retry_kind),
+        _ => Err("Unsupported hatch task retry kind".to_string()),
+    }
+}
+
+fn reset_hatch_slot_jobs(run_dir: &Path, slot_id: &str) -> Result<(), String> {
+    let jobs_path = resolve_required_run_file(run_dir, "jobs.json")?;
+    let mut jobs_manifest = read_required_run_json(run_dir, "jobs.json")?;
+    let jobs = jobs_manifest
+        .get_mut("jobs")
+        .and_then(Value::as_array_mut)
+        .ok_or_else(|| "Hatch task jobs manifest is invalid".to_string())?;
+    let mut matched = false;
+    for job in jobs {
+        let is_target = job
+            .get("slot_id")
+            .and_then(Value::as_str)
+            .map(|value| value == slot_id)
+            .unwrap_or(false);
+        if !is_target {
+            continue;
+        }
+
+        matched = true;
+        let Some(job) = job.as_object_mut() else {
+            continue;
+        };
+        job.insert("status".to_string(), json!("pending"));
+        job.insert("attempts".to_string(), json!(0));
+        job.insert(
+            "repair".to_string(),
+            json!({
+                "suggested_action": "generate",
+                "last_error": "",
+            }),
+        );
+    }
+
+    if !matched {
+        return Err("Hatch task retry slot was not found".to_string());
+    }
+
+    write_hatch_run_json(&jobs_path, &jobs_manifest)
+}
+
+fn remove_hatch_task_qa_outputs(run_dir: &Path) -> Result<(), String> {
+    for relative_path in HATCH_QA_TRANSIENT_FILES {
+        remove_optional_run_file(run_dir, relative_path)?;
+    }
+
+    Ok(())
+}
+
+fn remove_optional_run_file(run_dir: &Path, relative_path: &str) -> Result<(), String> {
+    let Some(path) = resolve_optional_run_file(run_dir, relative_path)? else {
+        return Ok(());
+    };
+    fs::remove_file(path).map_err(|_| "Hatch task file could not be removed".to_string())
+}
+
 fn load_task_snapshot_from_run(
     run_dir: &Path,
     package_output: Option<&Path>,
@@ -714,6 +859,14 @@ fn safe_hatch_task_segment(value: &str) -> String {
             }
         })
         .collect()
+}
+
+fn is_safe_hatch_slot_id(slot_id: &str) -> bool {
+    !slot_id.is_empty()
+        && slot_id.len() <= 96
+        && slot_id
+            .chars()
+            .all(|character| character.is_ascii_alphanumeric() || matches!(character, '-' | '_'))
 }
 
 fn contains_sensitive_hatch_task_text(value: &str) -> bool {
@@ -1326,6 +1479,174 @@ mod tests {
 
         assert!(result.is_err());
         assert!(outside.exists());
+
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn hatch_task_retry_slot_resets_target_job_and_qa_outputs() {
+        let root = create_test_root();
+        let run_dir = root.join("run");
+        fs::create_dir_all(&run_dir).expect("run dir should be created");
+        write_minimal_run(&run_dir);
+        write_json_file(
+            &run_dir.join("jobs.json"),
+            json!({
+                "format": "z-pet-hatch-jobs",
+                "version": 1,
+                "jobs": [
+                    {"slot_id": "idle", "required": true, "status": "completed", "attempts": 1},
+                    {"slot_id": "working", "required": true, "status": "failed", "attempts": 2, "repair": {"suggested_action": "review", "last_error": "bad hands"}},
+                    {"slot_id": "gallery-working-research", "required": false, "status": "completed", "attempts": 1}
+                ],
+            }),
+        );
+        write_json_file(
+            &run_dir.join("qa/slot-coverage.json"),
+            json!({
+                "required_total": 2,
+                "required_covered": 1,
+                "slots": [
+                    {"slot_id": "idle", "required": true, "covered": true},
+                    {"slot_id": "working", "required": true, "covered": false}
+                ],
+            }),
+        );
+        write_json_file(
+            &run_dir.join("qa/run-summary.json"),
+            json!({
+                "status": "fail",
+                "asset_total": 3,
+                "asset_ok": 1,
+                "required_total": 2,
+                "required_covered": 1,
+                "blocking_asset_failed": 1,
+            }),
+        );
+        write_json_file(&run_dir.join("qa/asset-review.json"), json!({"assets": []}));
+        fs::write(run_dir.join(PACKAGE_PREVIEW_RUN_PATH), b"preview")
+            .expect("preview should be written");
+
+        let snapshot = retry_hatch_task_from_resolved_run(
+            &run_dir,
+            RetryHatchTaskRequest {
+                slot_id: Some("working"),
+                retry_kind: Some("retry-slot"),
+                package_output: None,
+            },
+        )
+        .expect("retry should return snapshot");
+        let canonical_run_dir = run_dir.canonicalize().expect("run dir should resolve");
+        let jobs =
+            read_required_run_json(&canonical_run_dir, "jobs.json").expect("jobs should read");
+        let jobs = jobs["jobs"].as_array().expect("jobs should be an array");
+
+        assert_eq!(snapshot["status"], "queued");
+        assert_eq!(snapshot["phase"], "prepare");
+        assert_eq!(jobs[0]["status"], "completed");
+        assert_eq!(jobs[1]["status"], "pending");
+        assert_eq!(jobs[1]["attempts"], 0);
+        assert_eq!(jobs[1]["repair"]["suggested_action"], "generate");
+        assert_eq!(jobs[2]["status"], "completed");
+        assert!(!run_dir.join("qa/slot-coverage.json").exists());
+        assert!(!run_dir.join("qa/run-summary.json").exists());
+        assert!(!run_dir.join("qa/asset-review.json").exists());
+        assert!(!run_dir.join(PACKAGE_PREVIEW_RUN_PATH).exists());
+
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn hatch_task_retry_rerun_qa_keeps_jobs_and_clears_reports() {
+        let root = create_test_root();
+        let run_dir = root.join("run");
+        fs::create_dir_all(&run_dir).expect("run dir should be created");
+        write_minimal_run(&run_dir);
+        write_json_file(
+            &run_dir.join("jobs.json"),
+            json!({
+                "format": "z-pet-hatch-jobs",
+                "version": 1,
+                "jobs": [
+                    {"slot_id": "idle", "required": true, "status": "completed", "attempts": 1},
+                    {"slot_id": "working", "required": true, "status": "completed", "attempts": 1}
+                ],
+            }),
+        );
+        write_json_file(
+            &run_dir.join("qa/run-summary.json"),
+            json!({
+                "status": "fail",
+                "asset_total": 2,
+                "asset_ok": 1,
+                "required_total": 2,
+                "required_covered": 1,
+                "blocking_asset_failed": 0,
+            }),
+        );
+        write_json_file(&run_dir.join("qa/asset-review.json"), json!({"assets": []}));
+
+        let snapshot = retry_hatch_task_from_resolved_run(
+            &run_dir,
+            RetryHatchTaskRequest {
+                slot_id: None,
+                retry_kind: Some("rerun-qa"),
+                package_output: None,
+            },
+        )
+        .expect("retry should return snapshot");
+        let canonical_run_dir = run_dir.canonicalize().expect("run dir should resolve");
+        let jobs =
+            read_required_run_json(&canonical_run_dir, "jobs.json").expect("jobs should read");
+
+        assert_eq!(snapshot["status"], "queued");
+        assert_eq!(snapshot["phase"], "prepare");
+        assert_eq!(jobs["jobs"][0]["status"], "completed");
+        assert_eq!(jobs["jobs"][1]["status"], "completed");
+        assert!(!run_dir.join("qa/run-summary.json").exists());
+        assert!(!run_dir.join("qa/asset-review.json").exists());
+
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn hatch_task_retry_repackage_only_clears_package_preview() {
+        let root = create_test_root();
+        let run_dir = root.join("run");
+        let package_output = root.join("pet.zpet");
+        fs::create_dir_all(&run_dir).expect("run dir should be created");
+        write_minimal_run(&run_dir);
+        write_json_file(
+            &run_dir.join("qa/run-summary.json"),
+            json!({
+                "status": "pass",
+                "asset_total": 3,
+                "asset_ok": 2,
+                "required_total": 2,
+                "required_covered": 2,
+                "blocking_asset_failed": 0,
+            }),
+        );
+        fs::write(run_dir.join(PACKAGE_PREVIEW_RUN_PATH), b"preview")
+            .expect("preview should be written");
+        fs::write(&package_output, b"package").expect("package should be written");
+
+        let snapshot = retry_hatch_task_from_resolved_run(
+            &run_dir,
+            RetryHatchTaskRequest {
+                slot_id: None,
+                retry_kind: Some("repackage"),
+                package_output: package_output.to_str(),
+            },
+        )
+        .expect("retry should return snapshot");
+
+        assert_eq!(snapshot["status"], "needs-review");
+        assert_eq!(snapshot["artifact"]["available"], true);
+        assert_eq!(snapshot["artifact"]["hasPreview"], false);
+        assert!(run_dir.join("qa/run-summary.json").exists());
+        assert!(!run_dir.join(PACKAGE_PREVIEW_RUN_PATH).exists());
+        assert!(package_output.exists());
 
         let _ = fs::remove_dir_all(root);
     }

@@ -10,6 +10,7 @@ import {
 export const HATCH_TAURI_CREATE_COMMAND = "hatch_task_create";
 export const HATCH_TAURI_GET_STATUS_COMMAND = "hatch_task_get_status";
 export const HATCH_TAURI_CLEANUP_COMMAND = "hatch_task_cleanup";
+export const HATCH_TAURI_RETRY_COMMAND = "hatch_task_retry";
 
 export type HatchTauriTaskInvoker = (
 	command: string,
@@ -43,8 +44,12 @@ export function createTauriHatchGenerationTaskRunner(
 		async cancelTask() {
 			throw new Error("Hatch task cancellation is not connected yet");
 		},
-		async retryTask() {
-			throw new Error("Hatch task retry is not connected yet");
+		async retryTask(taskId, options) {
+			return retryHatchTask({
+				invoke,
+				taskId,
+				slotId: options?.slotId,
+			});
 		},
 		async cleanupTask(cleanupInput) {
 			return cleanupHatchTask({
@@ -55,6 +60,34 @@ export function createTauriHatchGenerationTaskRunner(
 			});
 		},
 	};
+}
+
+export async function retryHatchTask({
+	invoke,
+	taskId,
+	slotId,
+	retryKind,
+	packageOutput,
+}: {
+	invoke: HatchTauriTaskInvoker;
+	taskId: string;
+	slotId?: string;
+	retryKind?: "retry-slot" | "rerun-qa" | "repackage";
+	packageOutput?: string;
+}): Promise<HatchGenerationTaskSnapshot> {
+	const resolvedRetryKind = retryKind ?? (slotId ? "retry-slot" : "rerun-qa");
+	const result = await invoke(HATCH_TAURI_RETRY_COMMAND, {
+		taskId,
+		retryKind: resolvedRetryKind,
+		...(slotId ? { slotId } : {}),
+		...(packageOutput ? { packageOutput } : {}),
+	});
+	const parsed = parseHatchGenerationTaskSnapshot(result);
+	if (parsed.status === "invalid") {
+		throw new Error(`Hatch task retry returned an invalid snapshot: ${parsed.reason}`);
+	}
+
+	return parsed.snapshot;
 }
 
 export async function createHatchTask({

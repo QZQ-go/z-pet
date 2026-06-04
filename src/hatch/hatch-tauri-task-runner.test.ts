@@ -3,11 +3,13 @@ import {
 	HATCH_TAURI_CLEANUP_COMMAND,
 	HATCH_TAURI_CREATE_COMMAND,
 	HATCH_TAURI_GET_STATUS_COMMAND,
+	HATCH_TAURI_RETRY_COMMAND,
 	assertLoadedHatchTaskStatus,
 	cleanupHatchTask,
 	createHatchTask,
 	createTauriHatchGenerationTaskRunner,
 	loadHatchTaskStatus,
+	retryHatchTask,
 	type HatchTauriTaskInvoker,
 } from "./hatch-tauri-task-runner";
 
@@ -116,6 +118,79 @@ describe("hatch tauri task runner", () => {
 				},
 			}),
 		).rejects.toThrow("version-unsupported");
+	});
+
+	it("retries a failed slot through the native retry command", async () => {
+		const invoke = vi.fn<HatchTauriTaskInvoker>(async () =>
+			createToolSnapshot({
+				status: "queued",
+				phase: "prepare",
+				progress: {
+					requiredCovered: 1,
+					requiredTotal: 17,
+					assetOk: 1,
+					assetTotal: 18,
+				},
+				artifact: {
+					kind: "zpet-package",
+					available: false,
+					hasPreview: false,
+				},
+			}),
+		);
+
+		const snapshot = await retryHatchTask({
+			invoke,
+			taskId: "hatch-abc123",
+			slotId: "working",
+		});
+
+		expect(invoke).toHaveBeenCalledWith(HATCH_TAURI_RETRY_COMMAND, {
+			taskId: "hatch-abc123",
+			retryKind: "retry-slot",
+			slotId: "working",
+		});
+		expect(snapshot.status).toBe("queued");
+	});
+
+	it("wires retryTask on the tauri runner", async () => {
+		const invoke = vi.fn<HatchTauriTaskInvoker>(async () =>
+			createToolSnapshot({
+				status: "queued",
+				phase: "prepare",
+			}),
+		);
+		const runner = createTauriHatchGenerationTaskRunner({ invoke });
+
+		const snapshot = await runner.retryTask("hatch-abc123", { slotId: "working" });
+
+		expect(snapshot.status).toBe("queued");
+		expect(invoke).toHaveBeenCalledWith(HATCH_TAURI_RETRY_COMMAND, {
+			taskId: "hatch-abc123",
+			retryKind: "retry-slot",
+			slotId: "working",
+		});
+	});
+
+	it("retries QA without exposing a renderer run path", async () => {
+		const invoke = vi.fn<HatchTauriTaskInvoker>(async () =>
+			createToolSnapshot({
+				status: "running",
+				phase: "package",
+			}),
+		);
+
+		const snapshot = await retryHatchTask({
+			invoke,
+			taskId: "hatch-abc123",
+			retryKind: "rerun-qa",
+		});
+
+		expect(snapshot.status).toBe("running");
+		expect(invoke).toHaveBeenCalledWith(HATCH_TAURI_RETRY_COMMAND, {
+			taskId: "hatch-abc123",
+			retryKind: "rerun-qa",
+		});
 	});
 
 	it("loads task status through the native status command and parses the app contract", async () => {
