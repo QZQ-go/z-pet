@@ -414,6 +414,22 @@ function renderCompanionStageMenu(isOpen: boolean): string {
   `.trim();
 }
 
+function renderCompanionStageShell({
+  isEnabled,
+  isOpen,
+}: {
+  isEnabled: boolean;
+  isOpen: boolean;
+}): string {
+  return `
+    <aside class="pet-chat-companion-stage" data-chat-companion-stage data-chat-companion-stage-enabled="${isEnabled ? 'true' : 'false'}" data-chat-companion-menu-open="${isOpen ? 'true' : 'false'}" aria-label="聊天桌宠舞台">
+      ${renderCompanionStageMenu(isOpen)}
+      <div class="pet-chat-companion-stage__runtime" data-chat-companion-stage-runtime></div>
+      <div class="pet-chat-companion-stage__floor" aria-hidden="true"></div>
+    </aside>
+  `.trim();
+}
+
 function isAiChatErrorKind(value: string | undefined): value is AiChatErrorKind {
   return Boolean(value && value in ERROR_MESSAGES);
 }
@@ -2014,9 +2030,10 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
             </div>
           </form>
         </section>
-				<aside class="pet-chat-companion-stage" data-chat-companion-stage data-chat-companion-stage-enabled="${companionStageSnapshot ? 'true' : 'false'}" data-chat-companion-menu-open="${isCompanionMenuOpen ? 'true' : 'false'}" aria-label="聊天桌宠舞台">
-          ${renderCompanionStageMenu(isCompanionMenuOpen)}
-        </aside>
+				${renderCompanionStageShell({
+          isEnabled: Boolean(companionStageSnapshot),
+          isOpen: isCompanionMenuOpen,
+        })}
 				${renderSessionContextMenu(openMenuSession, openMenuPosition)}
 		</main>
 		${renderRenameDialog(renameSession, activeSessionId, renameDraft)}
@@ -2062,8 +2079,9 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 		mountKey: string,
 	): Promise<void> {
 		const host = root.querySelector<HTMLElement>('[data-chat-companion-stage]');
+		const runtimeHost = host?.querySelector<HTMLElement>('[data-chat-companion-stage-runtime]') ?? null;
 
-		if (!host || !snapshot) {
+		if (!host || !runtimeHost || !snapshot) {
 			companionStageMountInFlightPromise = null;
 			companionStageMountInFlightKey = '';
 			companionStageMountInFlightHost = null;
@@ -2092,7 +2110,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 		companionRuntimeBridge = null;
 		companionStageHost = host;
 		companionStageMountKey = mountKey;
-		const mountPromise = mountPetChatCompanionStage(host, {
+		const mountPromise = mountPetChatCompanionStage(runtimeHost, {
 			snapshot,
 			emit: options.companionStageEmit,
 		});
@@ -2106,6 +2124,12 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 			return;
 		}
 
+		host.dataset.companionStageStatus = runtimeHost.dataset.companionStageStatus ?? (mountedController ? 'ready' : 'failed');
+		if (runtimeHost.dataset.companionStageAppearanceSlots) {
+			host.dataset.companionStageAppearanceSlots = runtimeHost.dataset.companionStageAppearanceSlots;
+		} else {
+			delete host.dataset.companionStageAppearanceSlots;
+		}
 		companionStageMountInFlightPromise = null;
 		companionStageMountInFlightKey = '';
 		companionStageMountInFlightHost = null;

@@ -85,11 +85,24 @@ describe('chat styles contract', () => {
       /border-left:\s*1px\s+solid\s+var\(--pet-console-border\);/,
       /overflow:\s*hidden;/,
     ]);
+    expectRuleContains('.pet-chat-companion-stage__runtime', [
+      /display:\s*grid;/,
+      /align-items:\s*end;/,
+      /justify-items:\s*center;/,
+    ]);
+    expectRuleContains('.pet-chat-companion-stage__floor', [
+      /position:\s*absolute;/,
+      /border-radius:\s*999px;/,
+      /pointer-events:\s*none;/,
+    ]);
+    expectNoRule('.pet-chat-companion-stage__chrome');
+    expectNoRule('.pet-chat-companion-stage__status');
+    expectNoRule('.pet-chat-companion-stage__bubble');
     expectRuleContains('.pet-chat-companion-stage .pet-stage--embedded', [
       /width:\s*100%;/,
       /height:\s*100%;/,
       /min-width:\s*0;/,
-      /min-height:\s*420px;/,
+      /min-height:\s*380px;/,
       /align-items:\s*end;/,
       /overflow:\s*hidden;/,
     ]);

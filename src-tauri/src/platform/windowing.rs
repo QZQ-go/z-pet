@@ -16,9 +16,9 @@ const PET_CHAT_COMPANION_STAGE_CLOSING_EVENT: &str = "z-pet://chat/companion-sta
 const PET_CHAT_HANDOFF_ID_QUERY_KEY: &str = "handoffId";
 
 const PET_CHAT_WINDOW_DEFAULT_WIDTH: u32 = 960;
-const PET_CHAT_WINDOW_DEFAULT_HEIGHT: u32 = 670;
+const PET_CHAT_WINDOW_DEFAULT_HEIGHT: u32 = 576;
 const PET_CHAT_WINDOW_MIN_WIDTH: u32 = 800;
-const PET_CHAT_WINDOW_MIN_HEIGHT: u32 = 560;
+const PET_CHAT_WINDOW_MIN_HEIGHT: u32 = 520;
 const PET_CHAT_WINDOW_MAX_WIDTH: u32 = 1100;
 const PET_CHAT_WINDOW_MAX_HEIGHT: u32 = 920;
 
@@ -611,9 +611,9 @@ mod tests {
         assert_eq!(config.section, None);
         assert_eq!(config.title, "z-pet Chat");
         assert_eq!(config.default_width, 960);
-        assert_eq!(config.default_height, 670);
+        assert_eq!(config.default_height, 576);
         assert_eq!(config.min_width, 800);
-        assert_eq!(config.min_height, 560);
+        assert_eq!(config.min_height, 520);
         assert_eq!(config.max_width, 1100);
         assert_eq!(config.max_height, 920);
         assert!(config.center);

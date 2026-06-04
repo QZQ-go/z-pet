@@ -110,9 +110,9 @@ describe('pet-chat-window', () => {
       url: 'http://localhost:3000/?view=chat&handoffId=handoff-1',
       title: 'z-pet Chat',
       width: 979,
-      height: 713,
+      height: 576,
       minWidth: 800,
-      minHeight: 560,
+      minHeight: 520,
       center: true,
       resizable: true,
       decorations: true,
@@ -131,7 +131,7 @@ describe('pet-chat-window', () => {
     });
   });
 
-  it('keeps the chat window slightly below the console size floor on smaller screens', async () => {
+  it('keeps the chat window compact on smaller screens', async () => {
     getByLabelMock.mockResolvedValue(null);
 
     Object.defineProperty(window.screen, 'availWidth', {
@@ -150,9 +150,9 @@ describe('pet-chat-window', () => {
 
     expect(getPetChatWindowOptions()).toMatchObject({
       width: 800,
-      height: 560,
+      height: 520,
       minWidth: 800,
-      minHeight: 560,
+      minHeight: 520,
     });
   });
 

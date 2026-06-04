@@ -903,13 +903,23 @@
     max-width: min(220px, calc(100vw - 36px));
   }
 
+  .pet-chat-companion-stage__floor {
+    left: auto;
+    right: 28px;
+    bottom: 16px;
+    width: 180px;
+    height: 38px;
+    transform: none;
+  }
+
   .pet-chat-companion-stage .pet-stage--embedded {
     min-height: 220px;
+    justify-items: end;
   }
 
   .pet-chat-companion-stage .pet-subject-frame {
     transform: scale(0.58);
-    transform-origin: bottom center;
+    transform-origin: bottom right;
   }
 
   .pet-chat-header,
