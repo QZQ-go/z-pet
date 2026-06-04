@@ -4,7 +4,7 @@ import type { AiChatErrorKind, AiChatEvent, AiChatFailedEvent, AiPetActionSugges
 import type { AiChatMessage, AiChatMessagePart, AiChatStreamMessage } from '../ai/ai-gateway';
 import type { AiConnectionModel } from '../ai/ai-settings-store';
 import { resolveAiModelRoute } from '../ai/ai-model-routing';
-import { getAiProvider, type AiTextStreamProviderId } from '../ai/ai-provider-registry';
+import { getAiProvider } from '../ai/ai-provider-registry';
 import type { AiSettingsSnapshot, AiSettingsStore } from '../ai/ai-settings-store';
 import { createDefaultPetAiPersona } from '../ai/pet-ai-persona';
 import {
@@ -77,7 +77,7 @@ interface PetChatSession {
 }
 
 export type PetChatRouteCapability = 'pet-actions' | 'text-only';
-type PetChatRoutingMenuKind = 'provider' | 'model';
+type PetChatRoutingMenuKind = 'model';
 type PetChatHistoryLoadStatus = 'idle' | 'loading' | 'ready' | 'failed';
 type PetChatSessionSearchStatus = 'idle' | 'loading' | 'ready' | 'failed';
 
@@ -237,17 +237,6 @@ function getRouteCapabilityFromSettings(aiSettings: AiSettingsSnapshot | undefin
   return route.toolCalls ? 'pet-actions' : 'text-only';
 }
 
-function getProviderLabel(providerId: AiTextStreamProviderId | undefined, fallback: string): string {
-  return providerId ? getAiProvider(providerId).displayName : fallback;
-}
-
-function getProviderSwitchOptions(aiSettingsStore: AiSettingsStore, currentSettings: AiSettingsSnapshot): AiTextStreamProviderId[] {
-  return dedupeStrings([
-    currentSettings.providerId,
-    ...aiSettingsStore.getConfigurations().map((configuration) => configuration.providerId),
-  ]) as AiTextStreamProviderId[];
-}
-
 function getModelSwitchOptions(aiSettingsStore: AiSettingsStore, currentSettings: AiSettingsSnapshot): string[] {
   const provider = getAiProvider(currentSettings.providerId);
   const recommendedByFormat = currentSettings.apiFormat
@@ -354,14 +343,12 @@ function renderMessageAttachments(attachments: readonly ConversationMessageAttac
 
 function renderRoutingMenu({
   id,
-  optionKind,
   options,
   currentValue,
   getLabel,
   isOpen,
 }: {
   id: string;
-  optionKind: PetChatRoutingMenuKind;
   options: readonly string[];
   currentValue: string;
   getLabel: (value: string) => string;
@@ -372,9 +359,7 @@ function renderRoutingMenu({
       <div class="pet-context-menu__group">
         ${options.map((value) => {
           const isSelected = value === currentValue;
-          const dataAttribute = optionKind === 'provider'
-            ? `data-chat-provider-option="${escapeHtml(value)}"`
-            : `data-chat-model-option="${escapeHtml(value)}"`;
+          const dataAttribute = `data-chat-model-option="${escapeHtml(value)}"`;
 
           return `
             <button class="pet-context-menu__action pet-chat-composer__route-option" ${dataAttribute} type="button" role="menuitemradio" aria-checked="${isSelected ? 'true' : 'false'}">
@@ -1843,16 +1828,11 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 		const isAiConnected = Boolean(respond || createResponder);
 		const routeCapabilityLabel = isAiConnected && routeCapability === 'pet-actions' ? '文本与 AI 动作' : '仅文本聊天';
 		const connectionSummary = isAiConnected ? `AI Gateway 已连接 · ${routeCapabilityLabel}` : '本地模拟 · 仅文本聊天';
-		const providerLabel = getProviderLabel(currentAiSettings?.providerId, isAiConnected ? 'AI Gateway' : '本地模拟');
 		const modelLabel = currentAiSettings?.modelId || options.modelLabel?.trim() || (isAiConnected ? '当前模型' : '预览模式');
-    const providerOptions = currentAiSettings && aiSettingsStore
-      ? getProviderSwitchOptions(aiSettingsStore, currentAiSettings)
-      : [];
     const modelOptions = currentAiSettings && aiSettingsStore
       ? getModelSwitchOptions(aiSettingsStore, currentAiSettings)
       : [];
     const isRoutingDisabled = Boolean(thinkingSessionId);
-		const providerMenuId = 'pet-chat-provider-menu';
     const modelMenuId = 'pet-chat-model-menu';
 		const companionName = companionIdentity.name;
 		const shouldShowIntro = activeMessages.length === 0;
@@ -1956,21 +1936,9 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
                 </div>
                 <div class="pet-chat-composer__routing" aria-label="当前聊天链路">
                   <div class="pet-chat-composer__route-select">
-                    <button class="pet-ui-route-chip pet-chat-composer__route-chip" data-chat-provider-switch type="button" aria-label="切换 AI Provider" aria-haspopup="menu" aria-expanded="${openRoutingMenu === 'provider' ? 'true' : 'false'}" aria-controls="${providerMenuId}"${!aiSettingsStore || providerOptions.length <= 1 || isRoutingDisabled ? ' disabled' : ''}>${escapeHtml(providerLabel)}</button>
-                    ${renderRoutingMenu({
-                      id: providerMenuId,
-                      optionKind: 'provider',
-                      options: providerOptions,
-                      currentValue: currentAiSettings?.providerId ?? '',
-                      getLabel: (providerId) => getProviderLabel(providerId as AiTextStreamProviderId, providerId),
-                      isOpen: openRoutingMenu === 'provider',
-                    })}
-                  </div>
-                  <div class="pet-chat-composer__route-select">
                     <button class="pet-ui-route-chip pet-chat-composer__route-chip" data-chat-model-switch data-chat-model-label type="button" aria-label="切换 AI 模型" aria-haspopup="menu" aria-expanded="${openRoutingMenu === 'model' ? 'true' : 'false'}" aria-controls="${modelMenuId}"${!aiSettingsStore || modelOptions.length <= 1 || isRoutingDisabled ? ' disabled' : ''}>${escapeHtml(modelLabel)}</button>
                     ${renderRoutingMenu({
                       id: modelMenuId,
-                      optionKind: 'model',
                       options: modelOptions,
                       currentValue: currentAiSettings?.modelId ?? '',
                       getLabel: (modelId) => modelId,
@@ -2170,7 +2138,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 			if (
 				target instanceof Element &&
 				(target.closest('.pet-context-menu') ||
-					target.closest('[data-chat-provider-switch], [data-chat-model-switch]'))
+					target.closest('[data-chat-model-switch]'))
 			) {
 				return;
 			}
@@ -2460,9 +2428,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
     }
 
     const currentSettings = aiSettingsStore.getSnapshot();
-    const optionCount = menu === 'provider'
-      ? getProviderSwitchOptions(aiSettingsStore, currentSettings).length
-      : getModelSwitchOptions(aiSettingsStore, currentSettings).length;
+    const optionCount = getModelSwitchOptions(aiSettingsStore, currentSettings).length;
 
     if (optionCount <= 1) {
       return;
@@ -2473,40 +2439,6 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
       openMenuSessionId = undefined;
       openMenuPosition = undefined;
     }
-    render();
-  }
-
-  function selectProvider(providerId: string | undefined): void {
-    if (!aiSettingsStore || thinkingSessionId || !providerId) {
-      return;
-    }
-
-    const currentSettings = aiSettingsStore.getSnapshot();
-    const providerOptions = getProviderSwitchOptions(aiSettingsStore, currentSettings);
-    const nextProviderId = providerOptions.find((candidate) => candidate === providerId);
-
-    if (!nextProviderId) {
-      return;
-    }
-
-    const nextConfiguration = aiSettingsStore
-      .getConfigurations()
-      .find((configuration) => configuration.providerId === nextProviderId);
-
-    if (nextConfiguration) {
-      aiSettingsStore.activateConfiguration(nextConfiguration.id);
-    } else {
-      const provider = getAiProvider(nextProviderId);
-      aiSettingsStore.setSnapshot({
-        providerId: provider.id,
-        modelId: provider.defaultModelId,
-        apiFormat: provider.defaultApiFormat,
-        ...(provider.defaultBaseURL ? { baseURL: provider.defaultBaseURL } : {}),
-      });
-    }
-
-    openRoutingMenu = undefined;
-    resetRuntimeStatus();
     render();
   }
 
@@ -3215,18 +3147,9 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 
     const composerInput = input;
     const composerSend = send;
-    root.querySelector<HTMLButtonElement>('[data-chat-provider-switch]')?.addEventListener('click', (event) => {
-      (event.currentTarget as HTMLButtonElement).blur();
-      toggleRoutingMenu('provider');
-    });
     root.querySelector<HTMLButtonElement>('[data-chat-model-switch]')?.addEventListener('click', (event) => {
       (event.currentTarget as HTMLButtonElement).blur();
       toggleRoutingMenu('model');
-    });
-    root.querySelectorAll<HTMLButtonElement>('[data-chat-provider-option]').forEach((button) => {
-      button.addEventListener('click', () => {
-        selectProvider(button.dataset.chatProviderOption);
-      });
     });
     root.querySelectorAll<HTMLButtonElement>('[data-chat-model-option]').forEach((button) => {
       button.addEventListener('click', () => {

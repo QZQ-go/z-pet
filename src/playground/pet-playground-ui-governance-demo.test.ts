@@ -122,7 +122,7 @@ describe('pet-playground-ui-governance-demo', () => {
 		expect(root.textContent).toContain('Companion surface');
 		expect(root.textContent).toContain('AI Gateway 已连接 · 文本与 AI 动作');
 		expect(root.textContent).toContain('消息气泡仍是 companion chat 专属样式');
-		expect(root.textContent).toContain('openAI-compatible endpoint');
+		expect(root.textContent).not.toContain('openAI-compatible endpoint');
 		expect(root.textContent).toContain('gpt-5.5');
 		expect(root.querySelector('[data-ui-governance-chat-surface-preview]')).not.toBeNull();
 		expect(root.querySelector('[data-ui-governance-chat-search-sample] .pet-ui-search-input')).not.toBeNull();

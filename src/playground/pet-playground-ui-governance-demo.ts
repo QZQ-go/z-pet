@@ -648,9 +648,6 @@ function renderChatSurfacePreview(): string {
 							</div>
 							<div class="pet-chat-composer__routing">
 								<div class="pet-chat-composer__route-select">
-									<button class="pet-ui-route-chip pet-chat-composer__route-chip" type="button">openAI-compatible endpoint</button>
-								</div>
-								<div class="pet-chat-composer__route-select">
 									<button class="pet-ui-route-chip pet-chat-composer__route-chip" type="button" aria-expanded="true">gpt-5.5</button>
 									<div class="pet-chat-composer__route-menu pet-context-menu" role="menu">
 										<button class="pet-context-menu__action pet-chat-composer__route-option" type="button" role="menuitemradio" aria-checked="true">

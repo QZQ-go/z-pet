@@ -353,7 +353,7 @@ describe('pet chat bootstrap', () => {
     expect(root.querySelector('[data-chat-status]')).toBeNull();
   });
 
-  it('passes switched AI settings to the responder factory from the default mount', async () => {
+  it('passes current AI settings to the responder factory without exposing provider switching in chat', async () => {
     const root = document.createElement('div');
     const requestedSettings: AiSettingsSnapshot[] = [];
     const aiSettingsStore = createMemoryAiSettingsStore({
@@ -393,8 +393,8 @@ describe('pet chat bootstrap', () => {
 
     await expect(mountDefaultPetChatApp(root, { createResponder, aiSettingsStore })).resolves.toEqual({ mode: 'ai' });
 
-    root.querySelector<HTMLButtonElement>('[data-chat-provider-switch]')?.click();
-    root.querySelector<HTMLButtonElement>('[data-chat-provider-option="openrouter"]')?.click();
+    expect(root.querySelector('[data-chat-provider-switch]')).toBeNull();
+    expect(root.querySelector('[data-chat-provider-option]')).toBeNull();
 
     const input = root.querySelector<HTMLTextAreaElement>('[data-chat-input]');
     const send = root.querySelector<HTMLButtonElement>('[data-chat-send]');
@@ -403,16 +403,16 @@ describe('pet chat bootstrap', () => {
       throw new Error('Expected chat composer controls to mount');
     }
 
-    input.value = '切换 provider 后发送';
+    input.value = '使用当前 provider 发送';
     input.dispatchEvent(new Event('input', { bubbles: true }));
     send.click();
 
     await vi.waitFor(() => {
-      expect(root.textContent).toContain('openrouter/openai/gpt-4o-mini');
+      expect(root.textContent).toContain('openai/gpt-4o-mini');
     });
     expect(requestedSettings[requestedSettings.length - 1]).toEqual(expect.objectContaining({
-      providerId: 'openrouter',
-      modelId: 'openai/gpt-4o-mini',
+      providerId: 'openai',
+      modelId: 'gpt-4o-mini',
     }));
   });
 
