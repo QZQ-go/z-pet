@@ -112,6 +112,10 @@ async function flushLabPromises(times = 8): Promise<void> {
 describe("pet lab app", () => {
 	beforeEach(() => {
 		openMock.mockReset();
+		Object.defineProperty(window, "localStorage", {
+			value: createStorageStub(),
+			configurable: true,
+		});
 	});
 
 	it("renders the desktop pet lab creation shell", () => {

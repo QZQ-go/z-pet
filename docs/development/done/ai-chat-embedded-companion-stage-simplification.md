@@ -2,7 +2,7 @@
 
 > 类型：development task plan
 > 创建日期：2026-06-04
-> 状态：active
+> 状态：done
 > 前置路线：`docs/development/done/ai-chat-companion-stage.md`
 > 暂缓替代：`docs/development/deferred/chat-window-external-pet-companion.md`
 > 前置文档：`docs/product/AI桌宠聊天产品说明.md`、`docs/design/chat-window-ui-design.md`、`docs/design/context-menu-ui-design.md`、`docs/architecture/host-shell-windowing.done.md`、`docs/architecture/ai/ai-chat-runtime-events.done.md`
@@ -197,6 +197,15 @@ npm run build
 ```
 
 ### Wave 3：长期文档回填
+
+状态：done（2026-06-04 已完成长期文档回填并归档）。
+
+进展：
+
+- 已同步 `docs/product/AI桌宠聊天产品说明.md`，明确右侧 stage 是陪伴表现区，不是第二控制面；
+- 已同步 `docs/design/chat-window-ui-design.md`，固定无局部菜单、三栏 / bottom stage 布局和 `.pet-context-menu` 适用范围；
+- 已同步 `docs/architecture/host-shell-windowing.done.md` 与 `docs/architecture/ai/ai-chat-runtime-events.done.md`，保留 handoff / active feedback target 职责，不把 stage 解释为控制入口；
+- 本文已移入 `docs/development/done/`。
 
 目标：
 
