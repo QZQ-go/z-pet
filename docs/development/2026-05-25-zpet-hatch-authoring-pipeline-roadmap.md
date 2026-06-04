@@ -333,7 +333,11 @@ Manifest 应填充：
 - `zpet-hatch generate` 凭据来自命令参数或 `ZPET_API_EMAIL` / `ZPET_API_PASSWORD` 环境变量；HTTP provider 默认被拒绝，必须由 CLI `--allow-insecure-http` 或 native 宿主环境 `ZPET_HATCH_ALLOW_INSECURE_HTTP=1` 明确 opt-in；
 - `hatch_task_execute` 已允许通过 opaque `taskId` 执行 `generate` / `qa` / `package` 三个阶段；generate 默认调用可配置 `zpet-hatch` CLI，不允许 renderer 传入 run dir、package output、provider 凭据或 HTTP 降级开关；
 - native status 在 raw assets 完成后会把 task 推进到 `running` / `background-removal`，为后续接入抠图、归一化和 final asset 导出阶段预留明确状态；
-- App-created task 目前仍缺少参考图上传 / staging 和凭据配置入口，因此真实 generate 对这类任务仍会因为缺少 reference 或 provider 凭据而失败；Lab 也尚未暴露“一键执行 generate -> bgremove -> qa -> package”的完整流程。
+- Lab 的“生成桌宠”表面已接入参考图选择按钮，使用 Tauri dialog 选择 PNG / JPG / WebP 作为 create-only input；
+- `hatch_task_create` 已支持 App-owned reference staging：native 校验本机参考图 source path、拒绝 symlink、限制大小、复制到私有 `run/reference/`，并在 `zpet_request.json` 中只记录参考图相对路径、文件名、大小和 SHA-256；
+- renderer-facing task snapshot 只返回 reference display name、MIME、size 和 SHA-256，不返回原始 source path、run dir、`file://` 或 provider payload；
+- `HatchGenerationTaskRequest` 已区分 create-only reference input 和 snapshot reference summary，避免本机路径成为长期 renderer 状态字段；
+- App-created task 现在具备 provider generate 所需的 reference manifest 基础；真实 generate 仍依赖 provider 凭据环境 / 配置，且 Lab 尚未暴露一键执行 generate / bgremove / QA / package 的完整动作。
 
 ### Phase 6：动画与 Atlas 探索
 
@@ -416,21 +420,22 @@ codex-style-atlas
 - `src-tauri/src/commands/hatch_tasks.rs` 和 `src/hatch/hatch-tauri-task-runner.ts` 已落地 status adapter，App 可从 native 层读取 snapshot，但不会执行生成；
 - `hatch_task_cleanup` 已落地受限临时文件清理，只移除可再生中间产物并返回 cleanup completed snapshot；
 - status / cleanup snapshot 已补充由 package 文件元数据派生的 `hatch-package-*` opaque artifact id，renderer-facing contract 不暴露 `.zpet` 本机路径；
-- `hatch_task_create` 已落地 App-owned prepare adapter：只在 App local data 下创建 queued run manifest / jobs manifest / prompt placeholder 并返回 snapshot，不启动 provider、不读取凭据、不执行 QA/package；status / cleanup 已支持用 opaque `taskId` 回到 native task root，renderer 不需要持有 run dir；
+- `hatch_task_create` 已落地 App-owned prepare adapter：只在 App local data 下创建 queued run manifest / jobs manifest / prompt placeholder 和可选 staged reference image，并返回低敏 snapshot，不启动 provider、不读取凭据、不执行 QA/package；status / cleanup 已支持用 opaque `taskId` 回到 native task root，renderer 不需要持有 run dir；
 - `tools/z-pet-tool` 已新增 `zpet-hatch generate` provider 执行器，能从 run folder 读取参考图 / prompts / jobs，生成 raw assets，并把 provider job / asset opaque id 和低敏失败原因写回 `jobs.json`；
 - `hatch_task_execute` 已落地最小执行器适配：只允许通过 opaque `taskId` 执行 `generate`、`qa` 或 `package`，默认调用可配置 `zpet-hatch` CLI，把 package 写入 App 私有 task 目录并继续只返回 snapshot；该命令不允许 renderer 传入 run dir、package output、provider 凭据或 HTTP 降级开关；
 - `hatch_task_retry` 已落地受限状态修复：`retry-slot` 重置目标 slot job 并清理 QA 输出，`rerun-qa` 清理 QA 输出，`repackage` 只清理 package preview；该命令不启动 provider、不读取凭据、不直接执行 QA/package；
 - `src/lab/app.ts` 已把“生成桌宠”从静态占位推进为可创建 queued task 的 Lab 表面：用户可填写名字、描述和画风，调用 `HatchGenerationTaskRunner.createTask`，并通过 task snapshot 展示状态、刷新、retry 和 cleanup；该表面仍不启动 provider、不接触 run dir，也不承诺真实生图已经执行；
-- Phase 5 的完整一键生成任务 UI 尚未稳定，因此暂不新增长期产品 / 设计文档；后续应优先补 App 参考图上传 / staging、provider 凭据配置、背景移除 / final asset 导出阶段，再决定 CLI sidecar、本地服务或远程任务队列的完整编排形态。
+- `src/lab/app.ts` 已接入参考图选择，并只在 create request 中临时传入 source path；native snapshot 会回传低敏 reference summary，不把本机路径持久化到 renderer-facing 状态；
+- Phase 5 的完整一键生成任务 UI 尚未稳定，因此暂不新增长期产品 / 设计文档；后续应优先补 provider 凭据配置、背景移除 / final asset 导出阶段，再决定 CLI sidecar、本地服务或远程任务队列的完整编排形态。
 
 ## 当前建议
 
 Phase 1-4 的 CLI authoring package 闭环、工具侧 provider raw asset generate 阶段，以及 Phase 5 中“导入 / 安装 Hatch 结果并在安装前审阅 contact sheet”的 App 消费闭环已经落地。
 
-下一步不宜继续把 prompt、QA 或 provider 细节塞进主应用。低敏 task snapshot v1、native create/status/execute/retry adapter 和受限 cleanup adapter 已经固定 App 生成任务创建 / 读取 / generate-QA-package 执行 / 重试状态修复 / 清理边界；更稳的下一阶段是补齐 App task 输入与中间处理编排：
+下一步不宜继续把 prompt、QA 或 provider 细节塞进主应用。低敏 task snapshot v1、native create/status/execute/retry adapter 和受限 cleanup adapter 已经固定 App 生成任务创建 / 读取 / generate-QA-package 执行 / 重试状态修复 / 清理边界；更稳的下一阶段是补齐 provider 凭据和中间处理编排：
 
 ```text
-reference upload / staging + provider credential config
+provider credential config
   -> generate through existing hatch_task_execute boundary
   -> background removal / normalize / final asset export stage
   -> qa
