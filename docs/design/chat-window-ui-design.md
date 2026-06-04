@@ -23,7 +23,7 @@
 - 左侧为白色会话栏：新建会话、搜索、最近会话列表、会话管理菜单和数量摘要；顶部内容需给 macOS overlay 交通灯保留安全距离。
 - 中间为浅灰聊天工作区：顶部当前桌宠上下文，中部消息时间线，底部 composer。
 - 右侧为 companion stage：显示当前激活桌宠的 embedded runtime 舞台，承接 idle、thinking、emotion 和 action feedback；它不是动作编辑器、素材设置面板或控制台入口。
-- companion stage 右上角可以保留一个低噪音局部菜单入口，只承接与当前聊天场景相邻的少量动作：打开 AI 设置、打开控制台、显示桌宠。该入口复用 `.pet-context-menu` Web UI 视觉 primitive，不能扩展成完整控制台导航、动作编辑器或 provider 表单。
+- companion stage 不提供局部菜单、右键菜单、工具按钮或控制台导航。桌宠相关快捷动作由主桌宠右键菜单、控制台和系统级入口承接，避免聊天右侧舞台变成第二控制面。
 - 窄窗口下会话栏移动到上方，并把会话列表变成横向滚动条；companion stage 移到聊天区下方，避免消息区被压到不可读。
 - 会话栏折叠态仍需保留足够 rail 宽度，避免 macOS overlay 交通灯与右侧分栏边界相撞。
 
@@ -141,7 +141,7 @@ Provider / model 切换入口是轻量文本操作，不等同于完整设置中
 - 桌面默认三栏布局，左侧会话栏宽度约束在 236-268px，右侧 companion stage 宽度约束为 `clamp(260px, 24vw, 340px)`；折叠态宽度约 96px，用来同时容纳折叠入口和 macOS 交通灯安全区。
 - 中间工作区使用 `grid-template-rows: auto minmax(0, 1fr) auto`，保证消息区在 header 与 composer 之间滚动。
 - 窄窗口断点为 `720px`，会话栏转为上方区域，会话卡片横向滚动，companion stage 转为底部舞台区。
-- companion stage 局部菜单在默认右栏中贴右上角，在窄窗口底部舞台中仍贴舞台容器内侧；菜单宽度必须受 viewport 与 stage 容器约束，不得遮挡 composer 或消息时间线。
+- companion stage 不为菜单预留顶部点击区；删除局部菜单后仍需检查右侧舞台和窄窗口底部舞台的视觉重心，避免桌宠主体、floor 或阴影被裁切。
 - 消息、会话标题、更新时间、route chip 和代码块都必须处理长文本溢出。
 - 代码块应横向滚动，不应撑破消息列或窗口。
 - companion stage 内的 embedded pet stage 必须服从右栏或底部舞台容器尺寸，不得按固定 subject frame 宽度撑出窗口或裁切主体。

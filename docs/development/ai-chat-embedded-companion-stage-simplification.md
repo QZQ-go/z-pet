@@ -72,7 +72,7 @@
 
 ### UI 收口
 
-`src/chat/pet-chat-app.ts` 和 `src/styles/chat.css` 应删除或重构以下默认表面：
+`src/chat/pet-chat-app.ts`、`src/styles/chat.css` 和 `src/styles/app-shell.css` 应删除或重构以下默认表面：
 
 - `.pet-chat-companion-stage__menu-wrap`；
 - `.pet-chat-companion-stage__menu-trigger`；
@@ -133,6 +133,7 @@
 - 删除 `PetChatCompanionMenuAction`、stage menu actions 和对应事件绑定；
 - 清理相关测试与 CSS；
 - 保留 composer route menu、会话行菜单等聊天本体菜单。
+- 清理 `src/styles/chat.css` 和 `src/styles/app-shell.css` 中只服务 stage 局部菜单的死样式。
 
 验收：
 
@@ -141,6 +142,7 @@
 - 不存在 `data-chat-companion-action="open-ai-settings" | "open-console" | "show-pet"` 默认 DOM；
 - provider / model menu 和会话 row context menu 仍正常；
 - stage ready / failed / closing handoff 不受影响。
+- 主桌宠被聊天 handoff 隐藏后，系统级入口或控制台入口仍能找回 / 配置桌宠，不依赖已删除的 stage 菜单动作。
 
 建议测试：
 
@@ -183,6 +185,7 @@ npm run build
 
 - `docs/product/AI桌宠聊天产品说明.md` 明确右侧 stage 是陪伴表现区，不是第二控制面；
 - `docs/design/chat-window-ui-design.md` 删除 companion stage 局部三点菜单规范，保留三栏 stage 布局规范；
+- `docs/design/chat-window-ui-design.md` 不再把 `.pet-context-menu` 视觉 primitive 应用于 companion stage 局部菜单，只保留给主桌宠右键菜单、会话行菜单和其他明确菜单表面；
 - `docs/architecture/host-shell-windowing.done.md` 继续记录 embedded stage handoff 与恢复职责；
 - `docs/architecture/ai/ai-chat-runtime-events.done.md` 继续记录 stage ready 时 feedback 优先承载面为 `pet-chat` embedded runtime；
 - `npm test` 与 `npm run build` 通过。
