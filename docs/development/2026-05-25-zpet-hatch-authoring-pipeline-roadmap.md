@@ -409,16 +409,17 @@ codex-style-atlas
 - `src-tauri/src/commands/hatch_tasks.rs` 和 `src/hatch/hatch-tauri-task-runner.ts` 已落地只读 status adapter，App 可从 native 层读取 snapshot，但不会执行生成、retry 或 cleanup；
 - `hatch_task_cleanup` 已落地受限临时文件清理，只移除可再生中间产物并返回 cleanup completed snapshot；
 - status / cleanup snapshot 已补充由 package 文件元数据派生的 `hatch-package-*` opaque artifact id，renderer-facing contract 不暴露 `.zpet` 本机路径；
+- `hatch_task_create` 已落地 App-owned prepare adapter：只在 App local data 下创建 queued run manifest / jobs manifest / prompt placeholder 并返回 snapshot，不启动 provider、不读取凭据、不执行 QA/package；status / cleanup 已支持用 opaque `taskId` 回到 native task root，renderer 不需要持有 run dir；
 - Phase 5 的完整一键生成任务 UI 尚未稳定，因此暂不新增长期产品 / 设计文档；后续应先明确 CLI sidecar、本地服务或远程任务队列的执行接口。
 
 ## 当前建议
 
 Phase 1-4 的 CLI authoring package 闭环，以及 Phase 5 中“导入 / 安装 Hatch 结果并在安装前审阅 contact sheet”的 App 消费闭环已经落地。
 
-下一步不宜继续把 prompt、QA 或 provider 细节塞进主应用。低敏 task snapshot v1、native status adapter 和受限 cleanup adapter 已经固定 App 生成任务读取 / 清理边界，更稳的下一阶段是实现 create / retry 执行适配：
+下一步不宜继续把 prompt、QA 或 provider 细节塞进主应用。低敏 task snapshot v1、native create/status adapter 和受限 cleanup adapter 已经固定 App 生成任务创建 / 读取 / 清理边界，更稳的下一阶段是实现执行器 / retry 适配：
 
 ```text
-create / retry through sidecar / local service
+execute / retry through sidecar / local service
   -> emits z-pet-hatch-task-snapshot v1
   -> maps retry action to slot / QA / package repair
   -> keeps returning opaque package artifact id to App
