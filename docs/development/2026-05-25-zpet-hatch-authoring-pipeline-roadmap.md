@@ -323,8 +323,10 @@ Manifest 应填充：
 - App task contract 会保守拒绝未知 snapshot format / version / status / profile，并过滤未知 retry kind；renderer-facing snapshot 不包含 run folder 绝对路径、prompt 原文、provider raw payload、API key、账号密码或 package 文件路径；
 - Tauri 已新增只读 `hatch_task_get_status` adapter，主应用可通过 native 命令读取低敏 task snapshot；该命令只检查 run manifest / jobs / QA report / package 可用性，不启动生成、不执行 retry、不清理文件；
 - `src/hatch/hatch-tauri-task-runner.ts` 已把 native status adapter 接入 `HatchGenerationTaskRunner.getTaskStatus`，renderer 仍只消费已解析的 App contract；
+- Tauri 已新增受限 `hatch_task_cleanup` adapter，只删除白名单中的可再生中间产物：`raw/`、`transparent/` 和 `qa/package-preview.webp`，保留 manifest、jobs、`final/`、QA JSON / contact sheet 和 `.zpet` package；
+- `src/hatch/hatch-tauri-task-runner.ts` 已把 cleanup adapter 接入 `HatchGenerationTaskRunner.cleanupTask`，cleanup 后仍返回解析后的低敏 task snapshot；
 - App 仍不直接理解 prompt、抠图、QA 规则、provider 私有协议或 `tools/z-pet-tool` run folder；
-- App 内 create / retry / cleanup 执行命令、生成过程 UI 和临时文件清理命令尚未接入，后续应在 sidecar / 本地服务方案明确后继续推进。
+- App 内 create / retry 执行命令和生成过程 UI 尚未接入，后续应在 sidecar / 本地服务方案明确后继续推进。
 
 ### Phase 6：动画与 Atlas 探索
 
@@ -405,20 +407,21 @@ codex-style-atlas
 - contact sheet preview 仍是 import review 辅助 payload，不进入 installed asset store，也不进入 runtime 绘制路径；
 - `zpet-hatch status --json` 与 `src/hatch/hatch-generation-task.ts` 已落地低敏 task snapshot v1 / App contract，先固定任务状态、失败原因、retry action 和 cleanup policy 的接口形状；
 - `src-tauri/src/commands/hatch_tasks.rs` 和 `src/hatch/hatch-tauri-task-runner.ts` 已落地只读 status adapter，App 可从 native 层读取 snapshot，但不会执行生成、retry 或 cleanup；
+- `hatch_task_cleanup` 已落地受限临时文件清理，只移除可再生中间产物并返回 cleanup completed snapshot；
 - Phase 5 的完整一键生成任务 UI 尚未稳定，因此暂不新增长期产品 / 设计文档；后续应先明确 CLI sidecar、本地服务或远程任务队列的执行接口。
 
 ## 当前建议
 
 Phase 1-4 的 CLI authoring package 闭环，以及 Phase 5 中“导入 / 安装 Hatch 结果并在安装前审阅 contact sheet”的 App 消费闭环已经落地。
 
-下一步不宜继续把 prompt、QA 或 provider 细节塞进主应用。低敏 task snapshot v1 与只读 native status adapter 已经固定 App 生成任务读取边界，更稳的下一阶段是实现受限执行适配：
+下一步不宜继续把 prompt、QA 或 provider 细节塞进主应用。低敏 task snapshot v1、native status adapter 和受限 cleanup adapter 已经固定 App 生成任务读取 / 清理边界，更稳的下一阶段是实现 create / retry 执行适配：
 
 ```text
-create / retry / cleanup through sidecar / local service
+create / retry through sidecar / local service
   -> emits z-pet-hatch-task-snapshot v1
   -> maps retry action to slot / QA / package repair
   -> returns opaque package artifact id to App
-  -> executes cleanup policy without leaking run folder paths
+  -> keeps cleanup policy behind the existing hatch_task_cleanup boundary
 ```
 
 执行适配层稳定前，App 侧应继续只消费 `.zpet` / import-ready bundle 或 `z-pet-hatch-task-snapshot` v1；即使 native adapter 暂时需要 run dir 参数，renderer-facing result 和诊断也不得暴露 `tools/z-pet-tool` 内部脚本、run 目录结构或 provider 凭据。
