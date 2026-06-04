@@ -24,7 +24,6 @@
 
 ## Active
 
-- [AI Chat Embedded Companion Stage Simplification Roadmap](./ai-chat-embedded-companion-stage-simplification.md)
 - [Z-Pet Hatch Authoring Pipeline Roadmap](./2026-05-25-zpet-hatch-authoring-pipeline-roadmap.md)
 
 ## Deferred / Post-MVP
@@ -36,6 +35,7 @@
 
 ## Done
 
+- [AI Chat Embedded Companion Stage Simplification Roadmap](./done/ai-chat-embedded-companion-stage-simplification.md)（Wave 0-3 已完成；外置主桌宠编队路线暂缓，聊天右侧 embedded companion stage 保留但删除局部菜单，职责收窄为陪伴表现区，完成 responsive QA 与长期产品 / 设计 / 架构文档回填）
 - [Local Diagnostics Foundation Roadmap](./done/local-diagnostics-foundation.md)（当前范围已完成；renderer / native 本机诊断底座、高风险 producer、command 失败摘要、控制台复制 / 清除入口、AI chat trace 分组导出与长期架构文档回填已收口）
 - [AI 服务商预设补全路线](./done/ai-service-preset-expansion.md)（Wave 1a、Wave 1b、Wave 2、Wave 3 已完成；主流云厂商、国内常用厂商、本地模型入口、credential policy、模型发现策略、测试与长期架构文档回填已收口）
 - [AI Chat Observability and Diagnostics Roadmap](./done/ai-chat-observability-and-diagnostics.md)（Wave 1-6 已完成；AI chat action / presence flight recorder、transport ack/dedupe、runtime command result、render snapshot、诊断复制入口与 dev/prod 多窗口 smoke 已收口）

@@ -2,7 +2,7 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-06-03
+> 最后更新：2026-06-04
 > 更新触发：Tauri 窗口配置、窗口 label、capability 权限、原生命令、asset protocol、系统级常驻入口、前端窗口控制器边界或桌面端产品范围变化
 
 ## 职责
@@ -95,6 +95,8 @@ Host Shell / Windowing 负责“Web 前端如何被桌面宿主承载，以及�
 `src/shell/pet-console-window.ts`、`src/shell/pet-chat-window.ts`、`src/shell/pet-lab-window.ts` 和 `src/shell/pet-gallery-preview-window.ts` 负责创建或聚焦独立窗口。它们应只处理窗口 label、URL、尺寸、装饰、聚焦与浏览器 fallback，不应承接对应窗口内部的业务状态。
 
 AI 聊天窗口有一个 shell 级 handoff 例外：`src/shell/pet-chat-handoff.ts` 持有 `main` 与 `pet-chat` 之间的可见性交接状态机。打开聊天时先创建 / 聚焦 `pet-chat` 并发出 `companion-stage-requested`，只有聊天内 companion stage 发出匹配 `companion-stage-ready` 后才隐藏主桌宠窗口；聊天关闭、stage failed、ready timeout、窗口 destroyed / error 或 hide / restore 失败时都必须恢复或保持 `main` 可见。该 controller 只拥有窗口可见性与低敏诊断，不拥有聊天内容、桌宠动作语义或 runtime 状态。
+
+聊天内 companion stage 的 shell 职责只到 ready / failed / closing handoff 与恢复为止。它不是窗口级 recovery surface，也不拥有局部菜单、控制台导航或桌宠配置入口；主桌宠找回和配置仍由系统级常驻入口、主桌宠右键菜单与独立控制台承接。
 
 控制台、聊天和桌宠实验室这类长期工具窗口在 macOS 上保留原生装饰和交通灯按钮，但使用 `titleBarStyle: "overlay"`、`hiddenTitle: true` 和固定 `trafficLightPosition`，让前端表面直接铺到窗口顶部，避免显示一条与产品视觉割裂的系统标题栏。这个选择不同于主桌宠窗口的完全无边框透明壳层：这些工具窗口仍需要普通工具窗口的 resize、shadow 与系统按钮语义。
 

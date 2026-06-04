@@ -2,7 +2,7 @@
 
 > 类型：development task plan
 > 创建日期：2026-06-04
-> 状态：active
+> 状态：done
 > 前置路线：`docs/development/done/ai-chat-companion-stage.md`
 > 暂缓替代：`docs/development/deferred/chat-window-external-pet-companion.md`
 > 前置文档：`docs/product/AI桌宠聊天产品说明.md`、`docs/design/chat-window-ui-design.md`、`docs/design/context-menu-ui-design.md`、`docs/architecture/host-shell-windowing.done.md`、`docs/architecture/ai/ai-chat-runtime-events.done.md`
@@ -111,7 +111,13 @@
 
 ### Wave 0：路线切换与文档状态
 
-状态：active。
+状态：done（2026-06-04 已核验）。
+
+进展：
+
+- 外置主桌宠编队路线已在 `docs/development/deferred/chat-window-external-pet-companion.md` 标记为 deferred / post-MVP；
+- 本文已列入 `docs/development/README.md` Active；
+- MVP 默认路线明确切回 embedded companion stage 精简，不推进外置窗口编队。
 
 目标：
 
@@ -126,6 +132,14 @@
 - 后续实现任务以本文为准。
 
 ### Wave 1：删除右侧 stage 局部菜单
+
+状态：done（2026-06-04 已完成并通过定向测试 / build）。
+
+进展：
+
+- 已从聊天 DOM 中删除 companion stage 局部三点菜单、菜单动作和事件绑定；
+- 已清理 stage 菜单专属 CSS，并补充样式负断言；
+- 保留 composer route menu、会话行菜单、embedded runtime bridge 与 stage handoff 链路。
 
 目标：
 
@@ -153,6 +167,14 @@ npm run build
 
 ### Wave 2：舞台视觉减负与响应式 QA
 
+状态：done（2026-06-04 已完成桌面 / 窄屏视觉 QA）。
+
+进展：
+
+- 删除菜单后右侧 stage 保持纯陪伴区，不新增工具按钮、状态卡或第二控制面；
+- 已压缩窄屏 bottom stage 高度和桌宠缩放，修复 bottom stage 与 composer 重叠问题；
+- 已确认 1280x800 桌面和 680x820 窄屏下 stage 菜单 DOM 不存在，桌宠主体、floor / shadow 可见，composer 不被遮挡。
+
 目标：
 
 - 检查右侧 stage 删除菜单后的视觉重心；
@@ -175,6 +197,15 @@ npm run build
 ```
 
 ### Wave 3：长期文档回填
+
+状态：done（2026-06-04 已完成长期文档回填并归档）。
+
+进展：
+
+- 已同步 `docs/product/AI桌宠聊天产品说明.md`，明确右侧 stage 是陪伴表现区，不是第二控制面；
+- 已同步 `docs/design/chat-window-ui-design.md`，固定无局部菜单、三栏 / bottom stage 布局和 `.pet-context-menu` 适用范围；
+- 已同步 `docs/architecture/host-shell-windowing.done.md` 与 `docs/architecture/ai/ai-chat-runtime-events.done.md`，保留 handoff / active feedback target 职责，不把 stage 解释为控制入口；
+- 本文已移入 `docs/development/done/`。
 
 目标：
 

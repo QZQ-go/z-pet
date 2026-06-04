@@ -130,6 +130,7 @@ Provider / model 切换入口是轻量文本操作，不等同于完整设置中
 - 信息层级依赖排版、间距、浅色面和少量阴影，而不是厚重描边或多色状态。
 - 会话栏和顶部区域可以使用轻度 blur / glass 质感，但不应加入装饰性渐变、纹理或大面积插画。
 - 卡片、气泡、菜单和弹窗应保持紧凑，避免把聊天窗口变成大卡片堆叠页面。
+- `.pet-context-menu` 视觉 primitive 只服务会话行菜单、composer route menu、主桌宠右键菜单和其它明确菜单表面；companion stage 不再使用该 primitive。
 - 交互按钮优先保持低噪音：默认透明或浅灰，hover / focus 时才出现更明确的边框、蓝色 ring 或浅蓝混合底。
 
 当前 CSS 变量集中定义在 `.pet-chat-shell`，样式测试位于 `src/styles.test.ts`，其中已经约束聊天窗口保持安静的 Apple-like companion surface。
@@ -140,8 +141,8 @@ Provider / model 切换入口是轻量文本操作，不等同于完整设置中
 
 - 桌面默认三栏布局，左侧会话栏宽度约束在 236-268px，右侧 companion stage 宽度约束为 `clamp(260px, 24vw, 340px)`；折叠态宽度约 96px，用来同时容纳折叠入口和 macOS 交通灯安全区。
 - 中间工作区使用 `grid-template-rows: auto minmax(0, 1fr) auto`，保证消息区在 header 与 composer 之间滚动。
-- 窄窗口断点为 `720px`，会话栏转为上方区域，会话卡片横向滚动，companion stage 转为底部舞台区。
-- companion stage 不为菜单预留顶部点击区；删除局部菜单后仍需检查右侧舞台和窄窗口底部舞台的视觉重心，避免桌宠主体、floor 或阴影被裁切。
+- 窄窗口断点为 `720px`，会话栏转为上方区域，会话卡片横向滚动，companion stage 转为底部舞台区；底部舞台高度使用 `minmax(200px, 26vh)`，会话栏最大高度约束为 `min(292px, 36vh)`，避免 composer 被 bottom stage 遮挡。
+- companion stage 不为菜单预留顶部点击区；舞台视觉重心应落在桌宠主体、floor 和阴影上，避免桌宠主体、floor 或阴影被裁切。
 - 消息、会话标题、更新时间、route chip 和代码块都必须处理长文本溢出。
 - 代码块应横向滚动，不应撑破消息列或窗口。
 - companion stage 内的 embedded pet stage 必须服从右栏或底部舞台容器尺寸，不得按固定 subject frame 宽度撑出窗口或裁切主体。

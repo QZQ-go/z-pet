@@ -161,6 +161,7 @@
 
 .pet-chat-companion-stage {
   position: relative;
+  box-sizing: border-box;
   min-width: 0;
   min-height: 0;
   display: grid;
@@ -182,43 +183,6 @@
   background:
     radial-gradient(180px 130px at 58% 68%, rgba(255, 255, 255, 0.58), transparent 68%),
     linear-gradient(90deg, rgba(29, 29, 31, 0.035), transparent 28%, transparent 72%, rgba(29, 29, 31, 0.025));
-}
-
-.pet-chat-companion-stage__menu-wrap {
-  position: absolute;
-  top: calc(var(--pet-chat-titlebar-safe-top) + 12px);
-  right: 14px;
-  z-index: 7;
-  display: grid;
-  justify-items: end;
-  max-width: calc(100% - 28px);
-}
-
-.pet-chat-companion-stage__menu-trigger {
-  --pet-ui-icon-button-size: 32px;
-  --pet-ui-icon-button-bg: rgba(255, 255, 255, 0.58);
-  --pet-ui-icon-button-border: rgba(15, 23, 42, 0.06);
-  --pet-ui-icon-button-color: var(--pet-console-muted);
-  --pet-ui-icon-button-hover-bg: rgba(255, 255, 255, 0.72);
-  --pet-ui-icon-button-hover-border: rgba(15, 23, 42, 0.1);
-  --pet-ui-icon-button-hover-color: var(--pet-console-text);
-  --pet-ui-icon-button-hover-shadow: none;
-  box-shadow: none;
-}
-
-.pet-chat-companion-stage__menu-trigger[aria-expanded="true"] {
-  background: rgba(255, 255, 255, 0.76);
-  color: var(--pet-console-text);
-}
-
-.pet-chat-companion-stage .pet-chat-companion-stage__menu {
-  position: absolute;
-  top: calc(100% + 8px);
-  right: 0;
-  z-index: 8;
-  width: max-content;
-  min-width: min(172px, calc(100vw - 32px));
-  max-width: min(220px, calc(100vw - 32px));
 }
 
 .pet-chat-companion-stage__runtime {
