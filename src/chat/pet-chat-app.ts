@@ -52,6 +52,10 @@ import { closePetChatWindow } from '../shell/pet-chat-window';
 import { openPetConsoleWindow } from '../shell/pet-console-window';
 import { openPetLabWindow } from '../shell/pet-lab-window';
 import { createPetWindowController } from '../shell/pet-window';
+import {
+	tauriPetVisibilityReasonController,
+	type PetVisibilityReasonController,
+} from '../shell/pet-visibility-reason';
 import { resolvePetFeedbackTarget } from '../runtime/pet-feedback-target';
 import type { ConversationTitleGenerator } from './conversation-title-generator';
 import { listen as tauriListen, type UnlistenFn } from '@tauri-apps/api/event';
@@ -141,6 +145,7 @@ export interface MountPetChatAppOptions {
 	companionStageEmit?: PetChatHandoffEmit;
 	companionStageRequestListen?: PetChatHandoffListen;
 	presenceCommandListen?: PetChatHandoffListen;
+	visibilityReasonController?: PetVisibilityReasonController;
 }
 
 const SIMULATED_REPLY_DELAY_MS = 650;
@@ -887,6 +892,8 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
   const titleGenerator = options.titleGenerator;
   const attachmentStorage = options.attachmentStorage;
   const traceStore = options.traceStore ?? defaultAiChatTraceStore;
+	const visibilityReasonController =
+		options.visibilityReasonController ?? tauriPetVisibilityReasonController;
   const companionIdentity = resolveCompanionIdentity(options.companionIdentity);
   let runtimeStatus: PetChatRuntimeStatus = getIdleRuntimeStatus({
     respond,
@@ -2211,10 +2218,12 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 				return;
 			case 'hide-pet':
 				isCompanionPresenceFolded = true;
+				await visibilityReasonController.writeReason('hidden-by-user').catch(() => undefined);
 				render();
 				return;
 			case 'show-pet':
 				isCompanionPresenceFolded = false;
+				await visibilityReasonController.markHiddenByChatHandoff().catch(() => undefined);
 				render();
 				return;
 			case 'close-window':

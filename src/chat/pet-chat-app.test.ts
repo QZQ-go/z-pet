@@ -2421,6 +2421,14 @@ describe("pet-chat-app", () => {
 	it("opens a chat-docked pet context menu from the companion stage", async () => {
 		const root = document.createElement("div");
 		const storage = { getItem: vi.fn(() => null) };
+		const visibilityReasonController = {
+			readReason: vi.fn(async () => "hidden-by-chat-handoff" as const),
+			readPresenceSnapshot: vi.fn(),
+			writeReason: vi.fn(async () => undefined),
+			markHiddenByChatHandoff: vi.fn(async () => undefined),
+			clearChatHandoffReason: vi.fn(async () => undefined),
+			showMainPet: vi.fn(async () => undefined),
+		};
 
 		mountPetChatApp(root, {
 			companionStageSnapshot: {
@@ -2428,6 +2436,7 @@ describe("pet-chat-app", () => {
 				preferences: loadPetPreferences(storage),
 			},
 			companionStageEmit: async () => undefined,
+			visibilityReasonController,
 		});
 
 		await vi.waitFor(() => {
@@ -2456,9 +2465,29 @@ describe("pet-chat-app", () => {
 		root.querySelector<HTMLButtonElement>('[data-chat-companion-action="hide-pet"]')?.click();
 
 		await vi.waitFor(() => {
+			expect(visibilityReasonController.writeReason).toHaveBeenCalledWith("hidden-by-user");
 			expect(root.querySelector("[data-chat-companion-menu]")).toBeNull();
 			expect(root.querySelector<HTMLElement>("[data-chat-companion-stage]")?.hidden).toBe(true);
 			expect(root.querySelector("[data-chat-companion-presence-folded]")?.getAttribute("data-chat-companion-presence-folded")).toBe("true");
+		});
+
+		stage?.dispatchEvent(new MouseEvent("contextmenu", {
+			bubbles: true,
+			cancelable: true,
+			clientX: 720,
+			clientY: 180,
+		}));
+
+		await vi.waitFor(() => {
+			expect(root.querySelector<HTMLElement>("[data-chat-companion-menu]")?.textContent).toContain("展开桌宠");
+		});
+
+		root.querySelector<HTMLButtonElement>('[data-chat-companion-action="show-pet"]')?.click();
+
+		await vi.waitFor(() => {
+			expect(visibilityReasonController.markHiddenByChatHandoff).toHaveBeenCalledOnce();
+			expect(root.querySelector<HTMLElement>("[data-chat-companion-stage]")?.hidden).toBe(false);
+			expect(root.querySelector("[data-chat-companion-presence-folded]")?.getAttribute("data-chat-companion-presence-folded")).toBe("false");
 		});
 	});
 
