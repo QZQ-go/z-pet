@@ -7,32 +7,13 @@ import { canShowSuiteDeleteAction, resolveActivePetSuite } from "./panels";
 import { projectPetSuitePolicy } from "../state/pet-preferences";
 import { escapeHtml } from "./rendering";
 import { PET_CONSOLE_UI_CLASSES } from "./ui-classes";
+import { HATCH_SINGLE_IMAGE_REQUIRED_APPEARANCE_SLOTS } from "../hatch/hatch-generation-task";
 import type {
 	OpenedPetSuitePackageReview,
 	PetSuitePackageImportFailureReason,
 	PetSuitePackageExporter,
 	PetSuitePackageImporter,
 } from "./suite-package-actions";
-
-const HATCH_SINGLE_IMAGE_REQUIRED_APPEARANCE_SLOTS = [
-	"idle",
-	"working",
-	"rest-phone",
-	"rest-tiptoe",
-	"rest-popsicle",
-	"rest-looking",
-	"feedback-head-pat",
-	"feedback-shy",
-	"feedback-phone-call",
-	"expression",
-	"expression-singing",
-	"expression-crying",
-	"expression-angry",
-	"expression-happy",
-	"expression-sleepy",
-	"expression-smug",
-	"expression-confused",
-] as const satisfies readonly PetVisualSlot[];
 
 interface HatchPackageReviewState {
 	openedPackage: OpenedPetSuitePackageReview;
