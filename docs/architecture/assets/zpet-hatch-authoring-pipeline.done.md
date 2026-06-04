@@ -3,7 +3,7 @@
 > 状态：done
 > 维护人：qzq
 > 最后更新：2026-06-04
-> 更新触发：Tauri Hatch task status adapter 落地，主应用可通过低敏命令读取 task snapshot
+> 更新触发：Hatch task snapshot 补充 opaque package artifact id，主应用不再用路径识别 package 产物
 
 ## 职责
 
@@ -184,7 +184,7 @@ z-pet-hatch-task-snapshot v1
 - `phase`：`prepare` / `generate` / `qa` / `package` / `import` 等粗粒度阶段；
 - required slot 覆盖与 asset 覆盖；
 - QA 阻断失败原因、slot id 和 retry action；
-- `.zpet` package 是否可审阅、是否包含 preview；
+- `.zpet` package 是否可审阅、是否包含 preview，以及不含路径语义的 opaque package artifact id；
 - 中间产物清理策略。
 
 Snapshot 不暴露 run folder 绝对路径、`.zpet` 文件路径、prompt 原文、provider raw payload、API key、账号密码、`file://` 或 blob URL。
@@ -205,7 +205,7 @@ src/hatch/hatch-tauri-task-runner.ts
   -> parses snapshot through src/hatch/hatch-generation-task.ts
 ```
 
-Status adapter 只读取 `zpet_request.json`、`jobs.json`、`qa/slot-coverage.json`、`qa/run-summary.json` 和可选 package / preview 存在性，不启动生成进程，也不执行 retry。Cleanup adapter 只执行白名单清理：删除可再生 `raw/`、`transparent/` 和 `qa/package-preview.webp`，保留 `zpet_request.json`、`jobs.json`、`final/`、QA JSON / contact sheet 和 `.zpet` package。Native 命令会拒绝相对 run dir、symlink run file / transient directory、逃逸 run dir 的内部文件和非 `.zpet` package path；失败诊断只记录 command、duration 和 errorKind，不记录 run dir 或 package path。
+Status adapter 只读取 `zpet_request.json`、`jobs.json`、`qa/slot-coverage.json`、`qa/run-summary.json` 和可选 package / preview 存在性，不启动生成进程，也不执行 retry。package 可用时，native / tool snapshot 只把 package 文件元数据派生为 `hatch-package-*` opaque id 返回给 renderer，不返回 `.zpet` 路径。Cleanup adapter 只执行白名单清理：删除可再生 `raw/`、`transparent/` 和 `qa/package-preview.webp`，保留 `zpet_request.json`、`jobs.json`、`final/`、QA JSON / contact sheet 和 `.zpet` package。Native 命令会拒绝相对 run dir、symlink run file / transient directory、逃逸 run dir 的内部文件和非 `.zpet` package path；失败诊断只记录 command、duration 和 errorKind，不记录 run dir 或 package path。
 
 ## 与主应用 Runtime 的边界
 

@@ -408,6 +408,7 @@ codex-style-atlas
 - `zpet-hatch status --json` 与 `src/hatch/hatch-generation-task.ts` 已落地低敏 task snapshot v1 / App contract，先固定任务状态、失败原因、retry action 和 cleanup policy 的接口形状；
 - `src-tauri/src/commands/hatch_tasks.rs` 和 `src/hatch/hatch-tauri-task-runner.ts` 已落地只读 status adapter，App 可从 native 层读取 snapshot，但不会执行生成、retry 或 cleanup；
 - `hatch_task_cleanup` 已落地受限临时文件清理，只移除可再生中间产物并返回 cleanup completed snapshot；
+- status / cleanup snapshot 已补充由 package 文件元数据派生的 `hatch-package-*` opaque artifact id，renderer-facing contract 不暴露 `.zpet` 本机路径；
 - Phase 5 的完整一键生成任务 UI 尚未稳定，因此暂不新增长期产品 / 设计文档；后续应先明确 CLI sidecar、本地服务或远程任务队列的执行接口。
 
 ## 当前建议
@@ -420,7 +421,7 @@ Phase 1-4 的 CLI authoring package 闭环，以及 Phase 5 中“导入 / 安�
 create / retry through sidecar / local service
   -> emits z-pet-hatch-task-snapshot v1
   -> maps retry action to slot / QA / package repair
-  -> returns opaque package artifact id to App
+  -> keeps returning opaque package artifact id to App
   -> keeps cleanup policy behind the existing hatch_task_cleanup boundary
 ```
 
