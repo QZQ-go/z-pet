@@ -191,25 +191,27 @@ Snapshot 不暴露 run folder 绝对路径、`.zpet` 文件路径、prompt 原�
 
 主应用的 `src/hatch/hatch-generation-task.ts` 拥有 renderer-facing contract 和 parser。它只解析 `z-pet-hatch-task-snapshot` v1，未知 format、version、status、profile 或 retry kind 会被保守拒绝或过滤。控制台后续生成任务 UI 应依赖该 contract，而不是读取 `tools/z-pet-tool` run folder 内部文件结构。
 
-当前主应用还提供只读 native status adapter：
+当前主应用还提供受限 native task adapter：
 
 ```text
 src-tauri/src/commands/hatch_tasks.rs
   -> hatch_task_create(request)
   -> hatch_task_get_status(taskId | runDir, packageOutput?)
+  -> hatch_task_retry(taskId, retryKind?, slotId?, packageOutput?)
   -> hatch_task_cleanup(taskId | runDir, packageOutput?)
   -> returns z-pet-hatch-task-snapshot v1 JSON
 
 src/hatch/hatch-tauri-task-runner.ts
   -> invokes hatch_task_create
   -> invokes hatch_task_get_status
+  -> invokes hatch_task_retry
   -> invokes hatch_task_cleanup
   -> parses snapshot through src/hatch/hatch-generation-task.ts
 ```
 
 Create adapter 只在 App local data 下分配 `hatch-tasks/<task-id>/run`，写入可被 status adapter 读取的 queued run manifest / jobs manifest / prompt placeholder，并返回 task snapshot。它不启动 provider、不读取凭据、不调用生成 API、不执行 QA/package，也不把 run dir 暴露给 renderer。后续 status / cleanup 可通过 opaque `taskId` 回到 native task root；`runDir` 参数只保留给现有 CLI/import 调试边界。
 
-Status adapter 只读取 `zpet_request.json`、`jobs.json`、`qa/slot-coverage.json`、`qa/run-summary.json` 和可选 package / preview 存在性，不启动生成进程，也不执行 retry。package 可用时，native / tool snapshot 只把 package 文件元数据派生为 `hatch-package-*` opaque id 返回给 renderer，不返回 `.zpet` 路径。Cleanup adapter 只执行白名单清理：删除可再生 `raw/`、`transparent/` 和 `qa/package-preview.webp`，保留 `zpet_request.json`、`jobs.json`、`final/`、QA JSON / contact sheet 和 `.zpet` package。Native 命令会拒绝相对 run dir、symlink run file / transient directory、逃逸 run dir 的内部文件和非 `.zpet` package path；失败诊断只记录 command、duration 和 errorKind，不记录 run dir 或 package path。
+Status adapter 只读取 `zpet_request.json`、`jobs.json`、`qa/slot-coverage.json`、`qa/run-summary.json` 和可选 package / preview 存在性，不启动生成进程。Retry adapter 只做受限状态修复：`retry-slot` 会把目标 slot job 重置为 pending 并清理 QA 输出，`rerun-qa` 会清理 QA 输出，`repackage` 只清理可再生 package preview；它不启动 provider、不读取凭据、不直接执行 QA/package。package 可用时，native / tool snapshot 只把 package 文件元数据派生为 `hatch-package-*` opaque id 返回给 renderer，不返回 `.zpet` 路径。Cleanup adapter 只执行白名单清理：删除可再生 `raw/`、`transparent/` 和 `qa/package-preview.webp`，保留 `zpet_request.json`、`jobs.json`、`final/`、QA JSON / contact sheet 和 `.zpet` package。Native 命令会拒绝相对 run dir、symlink run file / transient directory、逃逸 run dir 的内部文件和非 `.zpet` package path；失败诊断只记录 command、duration 和 errorKind，不记录 run dir 或 package path。
 
 ## 与主应用 Runtime 的边界
 

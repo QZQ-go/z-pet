@@ -406,20 +406,21 @@ codex-style-atlas
 - 已同步更新 `docs/architecture/assets/zpet-hatch-authoring-pipeline.done.md`，补充 App 内 Hatch `.zpet` 消费边界：安装前可展示 contact sheet preview 和套组摘要，用户确认后才导入；
 - contact sheet preview 仍是 import review 辅助 payload，不进入 installed asset store，也不进入 runtime 绘制路径；
 - `zpet-hatch status --json` 与 `src/hatch/hatch-generation-task.ts` 已落地低敏 task snapshot v1 / App contract，先固定任务状态、失败原因、retry action 和 cleanup policy 的接口形状；
-- `src-tauri/src/commands/hatch_tasks.rs` 和 `src/hatch/hatch-tauri-task-runner.ts` 已落地只读 status adapter，App 可从 native 层读取 snapshot，但不会执行生成、retry 或 cleanup；
+- `src-tauri/src/commands/hatch_tasks.rs` 和 `src/hatch/hatch-tauri-task-runner.ts` 已落地 status adapter，App 可从 native 层读取 snapshot，但不会执行生成；
 - `hatch_task_cleanup` 已落地受限临时文件清理，只移除可再生中间产物并返回 cleanup completed snapshot；
 - status / cleanup snapshot 已补充由 package 文件元数据派生的 `hatch-package-*` opaque artifact id，renderer-facing contract 不暴露 `.zpet` 本机路径；
 - `hatch_task_create` 已落地 App-owned prepare adapter：只在 App local data 下创建 queued run manifest / jobs manifest / prompt placeholder 并返回 snapshot，不启动 provider、不读取凭据、不执行 QA/package；status / cleanup 已支持用 opaque `taskId` 回到 native task root，renderer 不需要持有 run dir；
+- `hatch_task_retry` 已落地受限状态修复：`retry-slot` 重置目标 slot job 并清理 QA 输出，`rerun-qa` 清理 QA 输出，`repackage` 只清理 package preview；该命令不启动 provider、不读取凭据、不直接执行 QA/package；
 - Phase 5 的完整一键生成任务 UI 尚未稳定，因此暂不新增长期产品 / 设计文档；后续应先明确 CLI sidecar、本地服务或远程任务队列的执行接口。
 
 ## 当前建议
 
 Phase 1-4 的 CLI authoring package 闭环，以及 Phase 5 中“导入 / 安装 Hatch 结果并在安装前审阅 contact sheet”的 App 消费闭环已经落地。
 
-下一步不宜继续把 prompt、QA 或 provider 细节塞进主应用。低敏 task snapshot v1、native create/status adapter 和受限 cleanup adapter 已经固定 App 生成任务创建 / 读取 / 清理边界，更稳的下一阶段是实现执行器 / retry 适配：
+下一步不宜继续把 prompt、QA 或 provider 细节塞进主应用。低敏 task snapshot v1、native create/status/retry adapter 和受限 cleanup adapter 已经固定 App 生成任务创建 / 读取 / 重试状态修复 / 清理边界，更稳的下一阶段是实现执行器适配：
 
 ```text
-execute / retry through sidecar / local service
+execute through sidecar / local service
   -> emits z-pet-hatch-task-snapshot v1
   -> maps retry action to slot / QA / package repair
   -> keeps returning opaque package artifact id to App
