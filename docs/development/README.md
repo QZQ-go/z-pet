@@ -24,7 +24,6 @@
 
 ## Active
 
-- [Unified Pet Presence Chat Roadmap](./2026-06-04-unified-pet-presence-chat-roadmap.md)（聊天打开时收束为同一只桌宠的 `chatDocked` Presence：主桌宠与聊天态桌宠不能同时作为两个完整实体稳定可见，聊天态桌宠需要复用右键菜单、触摸反馈和受控 runtime 入口）
 - [Z-Pet Hatch Authoring Pipeline Roadmap](./2026-05-25-zpet-hatch-authoring-pipeline-roadmap.md)
 
 ## Deferred / Post-MVP
@@ -36,6 +35,7 @@
 
 ## Done
 
+- [Unified Pet Presence Chat Roadmap](./done/unified-pet-presence-chat-roadmap.md)（Wave 0-5 已完成；聊天打开时收束为同一只桌宠的 `chatDocked` Presence，系统入口按 active presence 显隐，聊天态桌宠复用右键菜单、触摸反馈和受控 runtime 入口，长期产品 / 设计 / 架构文档已回填）
 - [AI Chat Embedded Companion Stage Simplification Roadmap](./done/ai-chat-embedded-companion-stage-simplification.md)（Wave 0-3 已完成；外置主桌宠编队路线暂缓，聊天右侧 embedded companion stage 保留但删除局部菜单，职责收窄为陪伴表现区，完成 responsive QA 与长期产品 / 设计 / 架构文档回填）
 - [Local Diagnostics Foundation Roadmap](./done/local-diagnostics-foundation.md)（当前范围已完成；renderer / native 本机诊断底座、高风险 producer、command 失败摘要、控制台复制 / 清除入口、AI chat trace 分组导出与长期架构文档回填已收口）
 - [AI 服务商预设补全路线](./done/ai-service-preset-expansion.md)（Wave 1a、Wave 1b、Wave 2、Wave 3 已完成；主流云厂商、国内常用厂商、本地模型入口、credential policy、模型发现策略、测试与长期架构文档回填已收口）

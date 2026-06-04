@@ -2,7 +2,7 @@
 
 > 类型：development task plan
 > 创建日期：2026-06-04
-> 状态：active
+> 状态：done
 > 前置讨论：聊天窗口出现时，主桌宠与聊天栏旁边桌宠可能同时存在，破坏陪伴系产品的“同一只桌宠”心智
 > 前置文档：`docs/product/AI桌宠聊天产品说明.md`、`docs/design/chat-window-ui-design.md`、`docs/design/context-menu-ui-design.md`、`docs/architecture/host-shell-windowing.done.md`、`docs/architecture/ai/ai-chat-runtime-events.done.md`、`docs/architecture/state/control-surface.done.md`
 > 关联历史：`docs/development/done/ai-chat-companion-stage.md`、`docs/development/done/ai-chat-embedded-companion-stage-simplification.md`、`docs/development/deferred/chat-window-external-pet-companion.md`
@@ -274,7 +274,7 @@ controller 在进入 `chatDocking` 前必须记录桌面态 main window frame sn
 
 ## 阶段进展
 
-### 2026-06-04：系统入口理解聊天态 Presence 竖切
+### 2026-06-04：统一 Presence 收束与归档
 
 - Wave 1 审计确认当前最高风险路径是：聊天 handoff 已隐藏 `main` 后，系统入口的“显示桌宠”仍直接 show / focus 主桌宠窗口，导致 `pet-chat` 与主桌宠可能同时完整可见；
 - Wave 2 已先完成一个最小竖切：前端 handoff 状态名收束为 `desktop` / `chatDocking` / `chatDocked` / `chatUndocking`，主窗口 AI feedback gate 改为识别 `chatDocked`；
@@ -286,8 +286,10 @@ controller 在进入 `chatDocking` 前必须记录桌面态 main window frame sn
 - 低敏 trace 已覆盖聊天态用户触摸的 source window、target presence、trigger token、action token 与 runtime result；
 - Wave 4 桌面浏览器 QA 已验证聊天内桌宠左键触摸、右键菜单和折叠路径；QA 发现 `.pet-card` 在 embedded stage 中为 `pointer-events: none`，真实点击不会稳定以 card 为 event target，已改为由 companion stage host 依据 card rect 命中后统一派发 touch；
 - Native shell 已新增 `PetPresenceSnapshot` / `read_pet_presence_snapshot`，把 `activePresence`、`visibilityReason`、`mainWindowVisible`、`chatWindowOpen` 与 `chatPresenceFolded` 收束为系统入口和前端诊断可共同消费的低敏事实；tray 菜单已改为从该 snapshot 选择显示 / 隐藏动作；
-- Wave 5 已开始长期文档回填：产品文档、聊天窗口设计、右键菜单设计、host shell windowing、AI chat runtime events 与 control surface 已同步“聊天态是同一只桌宠 Presence、本体右键 / 触摸进入受控入口、系统入口按 active presence 显隐”的当前事实；
-- 仍未完成：Rust native handoff 与 TS controller 的完整事实源收束、完整 active presence controller、窄窗口实机 QA、最终全量 `npm test` / `npm run build` 与归档。
+- Native snapshot 已补强“聊天窗口打开且主窗口已不可见，但 visibility reason 仍短暂为 `visible`”的时序边界，并让 native show / hide action 优先按 `PetPresenceSnapshot.activePresence` 分派，避免 Rust 系统入口与 TS handoff controller 各看一套事实；
+- Wave 4 窄窗口能力已补 CSS contract：`720px` 以下聊天 shell 切到单列、companion stage 底部布局保持最小高度，聊天态菜单用 viewport clamp 避免越界；当前工具未提供可调 viewport 的 in-app Browser，因此窄窗口实机截图 smoke 保留为发布包 QA 风险项；
+- Wave 5 长期文档回填已完成：产品文档、聊天窗口设计、右键菜单设计、host shell windowing、AI chat runtime events 与 control surface 已同步“聊天态是同一只桌宠 Presence、本体右键 / 触摸进入受控入口、系统入口按 active presence 显隐”的当前事实；
+- 最终验收以 `npm test` 与 `npm run build` 为准；通过后本文移入 `docs/development/done/`，`docs/development/README.md` 从 Active 改到 Done。
 
 ### Wave 4：视觉与交互 QA
 

@@ -5,11 +5,11 @@
 > 状态：deferred / post-MVP
 > 前置草案：`docs/draft/chat-window-external-pet-companion.md`
 > 前置文档：`docs/product/AI桌宠聊天产品说明.md`、`docs/design/chat-window-ui-design.md`、`docs/design/context-menu-ui-design.md`、`docs/architecture/host-shell-windowing.done.md`、`docs/architecture/ai/ai-chat-runtime-events.done.md`
-> 当前替代路线：`docs/development/2026-06-04-unified-pet-presence-chat-roadmap.md`
+> 当前替代路线：`docs/development/done/unified-pet-presence-chat-roadmap.md`
 
 > 暂缓说明：2026-06-04 评审后，外置主桌宠编队方向暂缓到 post-MVP。主要原因是多显示器、窗口贴边、焦点层级、用户拖动接管和潜在“卡扣 / 重新吸附”体验会显著扩大首版发布风险。MVP 继续沿用更稳定的聊天内 embedded companion stage，但收窄右侧舞台职责、删除局部菜单，并避免右侧舞台变成第二控制面。
 >
-> 2026-06-04 追加说明：新的 active 路线不是重启本文的“外置主桌宠窗口编队”，而是把聊天内 companion stage 收束为同一只当前桌宠的 `chatDocked` Presence。也就是说，技术上仍优先使用聊天窗口内 renderer，但产品和控制入口必须表现为同一只桌宠，而不是第二个陪伴体。
+> 2026-06-04 追加说明：已完成的替代路线不是重启本文的“外置主桌宠窗口编队”，而是把聊天内 companion stage 收束为同一只当前桌宠的 `chatDocked` Presence。也就是说，技术上仍优先使用聊天窗口内 renderer，但产品和控制入口必须表现为同一只桌宠，而不是第二个陪伴体。
 
 ## 背景
 
