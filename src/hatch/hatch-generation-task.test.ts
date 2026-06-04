@@ -46,8 +46,7 @@ describe("hatch generation task contract", () => {
 				kind: "image",
 				displayName: "  ref.png  ",
 				mime: "image/png",
-				size: 1024,
-				sha256: "abc123",
+				sourcePath: "/Users/qzq/Pictures/ref.png",
 			},
 		});
 
@@ -60,12 +59,10 @@ describe("hatch generation task contract", () => {
 				kind: "image",
 				displayName: "ref.png",
 				mime: "image/png",
-				size: 1024,
-				sha256: "abc123",
+				sourcePath: "/Users/qzq/Pictures/ref.png",
 			},
 		});
 		expect(JSON.stringify(request)).not.toContain("api");
-		expect(JSON.stringify(request)).not.toContain("/Users/");
 	});
 
 	it("summarizes running progress through coarse app-owned task stages", () => {
@@ -90,6 +87,52 @@ describe("hatch generation task contract", () => {
 			actions: ["cancel"],
 			isTerminal: false,
 		});
+	});
+
+	it("parses only low-sensitivity reference metadata from native snapshots", () => {
+		const parsed = parseHatchGenerationTaskSnapshot({
+			format: "z-pet-hatch-task-snapshot",
+			version: 1,
+			taskId: "hatch-reference",
+			status: "queued",
+			phase: "prepare",
+			profileId: "single-image-suite",
+			petName: "Hatch 小Z",
+			reference: {
+				kind: "image",
+				displayName: "ref.png",
+				mime: "image/png",
+				size: 12,
+				sha256: "abcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcd",
+				path: "reference/reference.png",
+			},
+			progress: {
+				requiredCovered: 0,
+				requiredTotal: 17,
+			},
+			retryActions: [],
+			artifact: {
+				kind: "zpet-package",
+				available: false,
+				hasPreview: false,
+			},
+			cleanup: {
+				retention: "delete-transient-artifacts",
+			},
+		});
+
+		expect(parsed.status).toBe("parsed");
+		if (parsed.status !== "parsed") {
+			return;
+		}
+		expect(parsed.snapshot.request.reference).toEqual({
+			kind: "image",
+			displayName: "ref.png",
+			mime: "image/png",
+			size: 12,
+			sha256: "abcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcdefabcd",
+		});
+		expect(JSON.stringify(parsed.snapshot)).not.toContain("reference/reference.png");
 	});
 
 	it("exposes review, import, retry and cleanup actions for generated packages", () => {

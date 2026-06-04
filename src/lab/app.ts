@@ -1,8 +1,10 @@
+import { open } from "@tauri-apps/plugin-dialog";
 import {
 	createDefaultHatchGenerationTaskRequest,
 	resolveHatchGenerationTaskActions,
 	summarizeHatchGenerationTask,
-	type HatchGenerationTaskRequest,
+	type HatchGenerationTaskCreateRequest,
+	type HatchGenerationReferenceInput,
 	type HatchGenerationTaskRunner,
 	type HatchGenerationTaskSnapshot,
 } from "../hatch/hatch-generation-task";
@@ -167,9 +169,9 @@ function renderPetLabMarkup(): string {
 						<div class="pet-lab-upload">
 							<div>
 								<strong>参考图</strong>
-								<span>后续用于锁定 canonical identity</span>
+								<span data-lab-reference-status>选择 PNG、JPG 或 WebP，用于锁定 canonical identity</span>
 							</div>
-							<button class="pet-lab-button" type="button" disabled>选择图片</button>
+							<button class="pet-lab-button" type="button" data-lab-reference-select>选择图片</button>
 						</div>
 					</section>
 					<section class="pet-lab-panel">
@@ -226,6 +228,14 @@ export function mountPetLabApp(
 		root,
 		"[data-lab-style]",
 	);
+	const referenceStatus = getRequiredLabElement<HTMLElement>(
+		root,
+		"[data-lab-reference-status]",
+	);
+	const referenceSelectAction = getRequiredLabElement<HTMLButtonElement>(
+		root,
+		"[data-lab-reference-select]",
+	);
 	const taskStatus = getRequiredLabElement<HTMLElement>(
 		root,
 		"[data-lab-task-status]",
@@ -234,6 +244,7 @@ export function mountPetLabApp(
 	const setTaskActionPending = (pending: boolean): void => {
 		isTaskActionPending = pending;
 		createTaskAction.disabled = pending;
+		referenceSelectAction.disabled = pending;
 	};
 
 	const updateTaskStatus = (snapshot: HatchGenerationTaskSnapshot | null): void => {
@@ -241,11 +252,39 @@ export function mountPetLabApp(
 		taskStatus.innerHTML = renderTaskStatus(snapshot, isTaskActionPending);
 	};
 
+	let selectedReference: HatchGenerationReferenceInput | undefined;
+
+	referenceSelectAction.addEventListener("click", () => {
+		if (isTaskActionPending) {
+			return;
+		}
+		void open({
+			multiple: false,
+			filters: [
+				{
+					name: "参考图",
+					extensions: ["png", "jpg", "jpeg", "webp"],
+				},
+			],
+		})
+			.then((path) => {
+				if (typeof path !== "string") {
+					return;
+				}
+				selectedReference = createLabReferenceInput(path);
+				referenceStatus.textContent = `${selectedReference.displayName} 已选择`;
+			})
+			.catch(() => {
+				referenceStatus.textContent = "参考图选择失败，请重试";
+			});
+	});
+
 	createTaskAction.addEventListener("click", () => {
 		const request = createLabTaskRequest({
 			petName: petNameInput.value,
 			description: descriptionInput.value,
 			style: styleInput.value,
+			reference: selectedReference,
 		});
 		if (!request) {
 			updateTaskStatus(null);
@@ -328,7 +367,8 @@ function createLabTaskRequest(input: {
 	petName: string;
 	description: string;
 	style: string;
-}): HatchGenerationTaskRequest | null {
+	reference?: HatchGenerationReferenceInput;
+}): HatchGenerationTaskCreateRequest | null {
 	const petName = input.petName.trim();
 	if (!petName) {
 		return null;
@@ -338,7 +378,34 @@ function createLabTaskRequest(input: {
 		petName,
 		description: input.description,
 		style: input.style,
+		reference: input.reference,
 	});
+}
+
+function createLabReferenceInput(sourcePath: string): HatchGenerationReferenceInput {
+	const displayName = sourcePath.split(/[\\/]/u).pop()?.trim() || "reference image";
+	const mime = resolveReferenceMime(displayName);
+
+	return {
+		kind: "image",
+		displayName,
+		sourcePath,
+		...(mime ? { mime } : {}),
+	};
+}
+
+function resolveReferenceMime(fileName: string): HatchGenerationReferenceInput["mime"] | undefined {
+	const lower = fileName.toLowerCase();
+	if (lower.endsWith(".png")) {
+		return "image/png";
+	}
+	if (lower.endsWith(".jpg") || lower.endsWith(".jpeg")) {
+		return "image/jpeg";
+	}
+	if (lower.endsWith(".webp")) {
+		return "image/webp";
+	}
+	return undefined;
 }
 
 async function runLabTaskAction({

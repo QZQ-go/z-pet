@@ -2,12 +2,14 @@ use std::{
     collections::hash_map::DefaultHasher,
     fs,
     hash::{Hash, Hasher},
+    io::Read,
     path::{Path, PathBuf},
     process::Command,
     time::{Instant, UNIX_EPOCH},
 };
 
 use serde_json::{json, Map, Value};
+use sha2::{Digest, Sha256};
 use tauri::Manager;
 
 use super::diagnostics;
@@ -19,6 +21,8 @@ const HATCH_TASK_ROOT_DIRECTORY: &str = "hatch-tasks";
 const HATCH_TASK_PACKAGE_FILE_NAME: &str = "package.zpet";
 const DEFAULT_HATCH_EXECUTOR_COMMAND: &str = "zpet-hatch";
 const PACKAGE_PREVIEW_RUN_PATH: &str = "qa/package-preview.webp";
+const HATCH_REFERENCE_DIRECTORY: &str = "reference";
+const HATCH_REFERENCE_MAX_BYTES: u64 = 20 * 1024 * 1024;
 const CLEANUP_TRANSIENT_DIRECTORIES: &[&str] = &["raw", "transparent"];
 const CLEANUP_TRANSIENT_FILES: &[&str] = &["qa/package-preview.webp"];
 const HATCH_QA_TRANSIENT_FILES: &[&str] = &[
@@ -467,6 +471,9 @@ fn build_task_snapshot_with_cleanup(
         json!(profile_id_for_request(request)),
     );
     snapshot.insert("petName".to_string(), json!(pet_name_for_request(request)));
+    if let Some(reference) = reference_snapshot_for_request(request) {
+        snapshot.insert("reference".to_string(), reference);
+    }
     snapshot.insert(
         "progress".to_string(),
         build_task_progress(jobs, coverage, summary),
@@ -515,6 +522,11 @@ struct HatchCreateRequest {
     pet_name: String,
     description: String,
     style: String,
+    reference: Option<HatchCreateReference>,
+}
+
+struct HatchCreateReference {
+    source_path: PathBuf,
 }
 
 fn read_hatch_create_request(value: &Value) -> Result<HatchCreateRequest, String> {
@@ -538,12 +550,40 @@ fn read_hatch_create_request(value: &Value) -> Result<HatchCreateRequest, String
 
     let description = optional_hatch_create_text(value.get("description"), 500)?;
     let style = optional_hatch_create_text(value.get("style"), 240)?;
+    let reference = read_hatch_create_reference(value.get("reference"))?;
 
     Ok(HatchCreateRequest {
         pet_name,
         description,
         style,
+        reference,
     })
+}
+
+fn read_hatch_create_reference(
+    value: Option<&Value>,
+) -> Result<Option<HatchCreateReference>, String> {
+    let Some(value) = value else {
+        return Ok(None);
+    };
+    let Some(reference) = value.as_object() else {
+        return Ok(None);
+    };
+    let Some(source_path) = reference
+        .get("sourcePath")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+    else {
+        return Ok(None);
+    };
+    if source_path.contains('\0') {
+        return Err("Invalid hatch task reference image".to_string());
+    }
+
+    Ok(Some(HatchCreateReference {
+        source_path: PathBuf::from(source_path),
+    }))
 }
 
 fn optional_hatch_create_text(value: Option<&Value>, max_len: usize) -> Result<String, String> {
@@ -756,6 +796,51 @@ fn pet_name_for_request(request: &Value) -> &str {
         .unwrap_or("Hatched Pet")
 }
 
+fn reference_snapshot_for_request(request: &Value) -> Option<Value> {
+    let reference = request.get("reference")?.as_object()?;
+    let display_name = reference
+        .get("file_name")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|value| !value.is_empty())?;
+    let path = reference.get("path").and_then(Value::as_str).unwrap_or("");
+    let mut snapshot = Map::new();
+    snapshot.insert("kind".to_string(), json!("image"));
+    snapshot.insert("displayName".to_string(), json!(display_name));
+    if let Some(mime) = mime_for_reference_path(path) {
+        snapshot.insert("mime".to_string(), json!(mime));
+    }
+    if let Some(size) = reference.get("size_bytes").and_then(Value::as_u64) {
+        snapshot.insert("size".to_string(), json!(size));
+    }
+    if let Some(sha256) = reference
+        .get("sha256")
+        .and_then(Value::as_str)
+        .filter(|value| is_sha256_hex(value))
+    {
+        snapshot.insert("sha256".to_string(), json!(sha256));
+    }
+
+    Some(Value::Object(snapshot))
+}
+
+fn mime_for_reference_path(path: &str) -> Option<&'static str> {
+    let extension = Path::new(path)
+        .extension()
+        .and_then(|value| value.to_str())?
+        .to_ascii_lowercase();
+    match extension.as_str() {
+        "png" => Some("image/png"),
+        "jpg" | "jpeg" => Some("image/jpeg"),
+        "webp" => Some("image/webp"),
+        _ => None,
+    }
+}
+
+fn is_sha256_hex(value: &str) -> bool {
+    value.len() == 64 && value.chars().all(|character| character.is_ascii_hexdigit())
+}
+
 fn task_id_for_request(request: &Value) -> String {
     if let Some(task_id) = request
         .get("appTaskId")
@@ -839,6 +924,7 @@ fn write_prepared_hatch_run(
             .map_err(|_| "Hatch task run directory could not be created".to_string())?;
         reject_symlink_path(&subdir, "Hatch task run directory must not be a symlink")?;
     }
+    let reference_manifest = stage_hatch_reference(run_dir, request.reference.as_ref())?;
 
     let request_manifest = json!({
         "format": "z-pet-hatch-run",
@@ -863,7 +949,7 @@ fn write_prepared_hatch_run(
                 })
                 .collect::<Vec<_>>(),
         },
-        "reference": Value::Null,
+        "reference": reference_manifest,
         "prompts": HATCH_SINGLE_IMAGE_SLOTS
             .iter()
             .map(|&(slot_id, prompt_title, required, binding)| {
@@ -931,6 +1017,98 @@ fn write_prepared_hatch_run(
     }
 
     Ok(())
+}
+
+fn stage_hatch_reference(
+    run_dir: &Path,
+    reference: Option<&HatchCreateReference>,
+) -> Result<Value, String> {
+    let Some(reference) = reference else {
+        return Ok(Value::Null);
+    };
+    let source = resolve_hatch_reference_source(&reference.source_path)?;
+    let file_name = source
+        .file_name()
+        .and_then(|value| value.to_str())
+        .filter(|value| !value.trim().is_empty())
+        .ok_or_else(|| "Invalid hatch task reference image".to_string())?
+        .to_string();
+    let suffix = source
+        .extension()
+        .and_then(|value| value.to_str())
+        .map(|value| value.to_ascii_lowercase())
+        .filter(|value| matches!(value.as_str(), "png" | "jpg" | "jpeg" | "webp"))
+        .ok_or_else(|| "Unsupported hatch task reference image".to_string())?;
+    let metadata = source
+        .metadata()
+        .map_err(|_| "Hatch task reference image could not be read".to_string())?;
+    if metadata.len() == 0 || metadata.len() > HATCH_REFERENCE_MAX_BYTES {
+        return Err("Invalid hatch task reference image".to_string());
+    }
+
+    let reference_dir = run_dir.join(HATCH_REFERENCE_DIRECTORY);
+    fs::create_dir_all(&reference_dir)
+        .map_err(|_| "Hatch task reference image could not be staged".to_string())?;
+    reject_symlink_path(
+        &reference_dir,
+        "Hatch task reference directory must not be a symlink",
+    )?;
+    let staged_path = reference_dir.join(format!("reference.{suffix}"));
+    fs::copy(&source, &staged_path)
+        .map_err(|_| "Hatch task reference image could not be staged".to_string())?;
+    reject_symlink_path(
+        &staged_path,
+        "Hatch task reference image must not be a symlink",
+    )?;
+    let sha256 = sha256_file_hex(&staged_path)?;
+
+    Ok(json!({
+        "file_name": file_name,
+        "path": staged_path
+            .strip_prefix(run_dir)
+            .map_err(|_| "Hatch task reference image could not be staged".to_string())?
+            .to_string_lossy()
+            .replace('\\', "/"),
+        "sha256": sha256,
+        "size_bytes": metadata.len(),
+    }))
+}
+
+fn resolve_hatch_reference_source(source_path: &Path) -> Result<PathBuf, String> {
+    if !source_path.is_absolute() {
+        return Err("Hatch task reference image must be absolute".to_string());
+    }
+    let metadata = source_path
+        .symlink_metadata()
+        .map_err(|_| "Hatch task reference image was not found".to_string())?;
+    if metadata.file_type().is_symlink() {
+        return Err("Hatch task reference image must not be a symlink".to_string());
+    }
+    if !metadata.is_file() {
+        return Err("Hatch task reference path must be a file".to_string());
+    }
+
+    source_path
+        .canonicalize()
+        .map_err(|_| "Hatch task reference image could not be resolved".to_string())
+}
+
+fn sha256_file_hex(path: &Path) -> Result<String, String> {
+    let mut file = fs::File::open(path)
+        .map_err(|_| "Hatch task reference image could not be read".to_string())?;
+    let mut digest = Sha256::new();
+    let mut buffer = [0_u8; 1024 * 1024];
+    loop {
+        let read = file
+            .read(&mut buffer)
+            .map_err(|_| "Hatch task reference image could not be read".to_string())?;
+        if read == 0 {
+            break;
+        }
+        digest.update(&buffer[..read]);
+    }
+
+    Ok(format!("{:x}", digest.finalize()))
 }
 
 fn write_hatch_run_json(path: &Path, value: &Value) -> Result<(), String> {
@@ -1614,7 +1792,11 @@ mod tests {
         let task_id = snapshot["taskId"]
             .as_str()
             .expect("task id should be a string");
-        let run_dir = root.join(task_id).join("run");
+        let run_dir = root
+            .join(task_id)
+            .join("run")
+            .canonicalize()
+            .expect("run dir should resolve");
         assert!(run_dir.join("zpet_request.json").exists());
         assert!(run_dir.join("jobs.json").exists());
         assert!(run_dir.join("prompts/idle.txt").exists());
@@ -1623,6 +1805,62 @@ mod tests {
             .expect("created run should be loadable");
         assert_eq!(loaded["taskId"], task_id);
         assert_eq!(loaded["status"], "queued");
+
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn hatch_task_create_stages_reference_without_source_path() {
+        let root = create_test_root();
+        let source = root.join("source-ref.png");
+        fs::write(&source, b"reference-bytes").expect("reference should be written");
+
+        let snapshot = create_hatch_task_in_root(
+            &root,
+            &json!({
+                "profileId": "single-image-suite",
+                "petName": "Hatch 小Z",
+                "reference": {
+                    "kind": "image",
+                    "displayName": "source-ref.png",
+                    "sourcePath": source.to_string_lossy(),
+                },
+            }),
+        )
+        .expect("task should be created");
+        let serialized = serde_json::to_string(&snapshot).expect("snapshot should serialize");
+        let task_id = snapshot["taskId"]
+            .as_str()
+            .expect("task id should be present");
+        let run_dir = root
+            .join(task_id)
+            .join("run")
+            .canonicalize()
+            .expect("run dir should resolve");
+        let request =
+            read_required_run_json(&run_dir, "zpet_request.json").expect("request should read");
+        let reference = request["reference"]
+            .as_object()
+            .expect("reference should be staged");
+
+        assert_eq!(snapshot["reference"]["kind"], "image");
+        assert_eq!(snapshot["reference"]["displayName"], "source-ref.png");
+        assert_eq!(snapshot["reference"]["mime"], "image/png");
+        assert_eq!(snapshot["reference"]["size"], 15);
+        assert_eq!(reference["file_name"], "source-ref.png");
+        assert_eq!(reference["path"], "reference/reference.png");
+        assert_eq!(reference["size_bytes"], 15);
+        assert_eq!(
+            reference["sha256"],
+            "5c5922f2e2a3670b5f87238715463594e30b45b6c1cfcbb51c349ab3acb35deb"
+        );
+        assert_eq!(
+            snapshot["reference"]["sha256"],
+            "5c5922f2e2a3670b5f87238715463594e30b45b6c1cfcbb51c349ab3acb35deb"
+        );
+        assert!(run_dir.join("reference/reference.png").exists());
+        assert!(!serialized.contains(source.to_str().expect("source path should be unicode")));
+        assert!(!serialized.contains(root.to_str().expect("root path should be unicode")));
 
         let _ = fs::remove_dir_all(root);
     }

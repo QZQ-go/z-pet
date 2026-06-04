@@ -80,12 +80,21 @@ export interface HatchGenerationReferenceSummary {
 	sha256?: string;
 }
 
+export interface HatchGenerationReferenceInput extends HatchGenerationReferenceSummary {
+	sourcePath: string;
+}
+
 export interface HatchGenerationTaskRequest {
 	profileId: HatchGenerationProfileId;
 	petName: string;
 	description?: string;
 	style?: string;
 	reference?: HatchGenerationReferenceSummary;
+}
+
+export interface HatchGenerationTaskCreateRequest
+	extends Omit<HatchGenerationTaskRequest, "reference"> {
+	reference?: HatchGenerationReferenceInput;
 }
 
 export interface HatchGenerationTaskProgress {
@@ -148,7 +157,7 @@ export interface HatchGenerationTaskStatusSummary {
 }
 
 export interface HatchGenerationTaskRunner {
-	createTask(request: HatchGenerationTaskRequest): Promise<HatchGenerationTaskSnapshot>;
+	createTask(request: HatchGenerationTaskCreateRequest): Promise<HatchGenerationTaskSnapshot>;
 	executeTask(
 		taskId: string,
 		options: { stage: HatchGenerationTaskExecutionStage },
@@ -241,9 +250,38 @@ export function createDefaultHatchGenerationTaskRequest(
 		petName: string;
 		description?: string;
 		style?: string;
-		reference?: HatchGenerationReferenceSummary;
+		reference?: HatchGenerationReferenceSummary | HatchGenerationReferenceInput;
 	},
-): HatchGenerationTaskRequest {
+): HatchGenerationTaskCreateRequest {
+	return {
+		...createHatchGenerationTaskRequestSummary(input),
+		reference: isReferenceInput(input.reference)
+			? {
+					...input.reference,
+					displayName: normalizeHatchTaskText(input.reference.displayName),
+				}
+			: undefined,
+	};
+}
+
+function isReferenceInput(
+	reference: HatchGenerationReferenceSummary | HatchGenerationReferenceInput | undefined,
+): reference is HatchGenerationReferenceInput {
+	return (
+		typeof reference === "object" &&
+		reference !== null &&
+		"sourcePath" in reference &&
+		typeof reference.sourcePath === "string" &&
+		reference.sourcePath.trim() !== ""
+	);
+}
+
+function createHatchGenerationTaskRequestSummary(input: {
+	petName: string;
+	description?: string;
+	style?: string;
+	reference?: HatchGenerationReferenceSummary;
+}): HatchGenerationTaskRequest {
 	return {
 		profileId: HATCH_SINGLE_IMAGE_PROFILE_ID,
 		petName: normalizeHatchTaskText(input.petName) || "未命名 Hatch 桌宠",
@@ -282,8 +320,9 @@ export function parseHatchGenerationTaskSnapshot(
 		snapshot: {
 			taskId: readString(value.taskId) || "hatch-task",
 			status: value.status,
-			request: createDefaultHatchGenerationTaskRequest({
+			request: createHatchGenerationTaskRequestSummary({
 				petName: readString(value.petName) || "Hatch 桌宠",
+				reference: parseToolReference(value.reference),
 			}),
 			progress: parseToolTaskProgress(value.progress, value.phase),
 			failure: parseToolTaskFailure(value.failure),
@@ -453,6 +492,37 @@ function parseToolTaskProgress(
 			? readNonNegativeNumber(value.requiredTotal)
 			: undefined,
 	};
+}
+
+function parseToolReference(value: unknown): HatchGenerationReferenceSummary | undefined {
+	if (!isRecord(value) || value.kind !== "image") {
+		return undefined;
+	}
+	const displayName = readString(value.displayName);
+	if (!displayName) {
+		return undefined;
+	}
+	const mime = readReferenceMime(value.mime);
+	const size = readNonNegativeNumber(value.size);
+	const sha256 = readString(value.sha256);
+
+	return {
+		kind: "image",
+		displayName,
+		...(mime ? { mime } : {}),
+		...(typeof size === "number" ? { size } : {}),
+		...(isSha256Hex(sha256) ? { sha256 } : {}),
+	};
+}
+
+function readReferenceMime(value: unknown): HatchGenerationReferenceSummary["mime"] | undefined {
+	return value === "image/png" || value === "image/jpeg" || value === "image/webp"
+		? value
+		: undefined;
+}
+
+function isSha256Hex(value: string): boolean {
+	return /^[a-f0-9]{64}$/iu.test(value);
 }
 
 function parseToolTaskFailure(value: unknown): HatchGenerationTaskFailure | undefined {

@@ -1,13 +1,21 @@
 // @vitest-environment jsdom
 
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import type {
-	HatchGenerationTaskRequest,
+	HatchGenerationTaskCreateRequest,
 	HatchGenerationTaskRunner,
 	HatchGenerationTaskRunnerResult,
 	HatchGenerationTaskSnapshot,
 } from "../hatch/hatch-generation-task";
 import { mountPetLabApp } from "./app";
+
+const { openMock } = vi.hoisted(() => ({
+	openMock: vi.fn(),
+}));
+
+vi.mock("@tauri-apps/plugin-dialog", () => ({
+	open: openMock,
+}));
 
 function createTaskSnapshot(
 	overrides: Partial<HatchGenerationTaskSnapshot> = {},
@@ -54,6 +62,10 @@ function createTaskRunner(
 }
 
 describe("pet lab app", () => {
+	beforeEach(() => {
+		openMock.mockReset();
+	});
+
 	it("renders the desktop pet lab creation shell", () => {
 		const root = document.createElement("div");
 
@@ -77,6 +89,7 @@ describe("pet lab app", () => {
 	it("creates a local hatch task from the lab request", async () => {
 		const root = document.createElement("div");
 		const runner = createTaskRunner();
+		openMock.mockResolvedValue("/Users/qzq/Pictures/ref.png");
 
 		mountPetLabApp(root, { taskRunner: runner });
 		const petName = root.querySelector<HTMLInputElement>("[data-lab-pet-name]");
@@ -91,6 +104,9 @@ describe("pet lab app", () => {
 		description.value = "  会提醒我休息\n也会吐槽 bug  ";
 		style.value = " Q版动漫 ";
 
+		root.querySelector<HTMLButtonElement>("[data-lab-reference-select]")?.click();
+		await Promise.resolve();
+		await Promise.resolve();
 		root.querySelector<HTMLButtonElement>("[data-lab-create-task]")?.click();
 		await Promise.resolve();
 		await Promise.resolve();
@@ -100,10 +116,16 @@ describe("pet lab app", () => {
 			petName: "Hatch 小Z",
 			description: "会提醒我休息 也会吐槽 bug",
 			style: "Q版动漫",
-			reference: undefined,
-		} satisfies HatchGenerationTaskRequest);
+			reference: {
+				kind: "image",
+				displayName: "ref.png",
+				mime: "image/png",
+				sourcePath: "/Users/qzq/Pictures/ref.png",
+			},
+		} satisfies HatchGenerationTaskCreateRequest);
 		expect(root.textContent).toContain("等待生成");
 		expect(root.textContent).toContain("hatch-abc123");
+		expect(root.textContent).not.toContain("/Users/qzq/Pictures");
 	});
 
 	it("keeps the user on the request field when the pet name is missing", () => {

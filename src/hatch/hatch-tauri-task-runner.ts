@@ -4,7 +4,7 @@ import {
 	type HatchGenerationTaskRunner,
 	type HatchGenerationTaskRunnerResult,
 	type HatchGenerationTaskExecutionStage,
-	type HatchGenerationTaskRequest,
+	type HatchGenerationTaskCreateRequest,
 	type HatchGenerationTaskSnapshot,
 } from "./hatch-generation-task";
 
@@ -135,7 +135,7 @@ export async function createHatchTask({
 	request,
 }: {
 	invoke: HatchTauriTaskInvoker;
-	request: HatchGenerationTaskRequest;
+	request: HatchGenerationTaskCreateRequest;
 }): Promise<HatchGenerationTaskSnapshot> {
 	const result = await invoke(HATCH_TAURI_CREATE_COMMAND, { request });
 	const parsed = parseHatchGenerationTaskSnapshot(result);
