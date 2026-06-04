@@ -394,15 +394,24 @@ codex-style-atlas
 - 已新增 `docs/architecture/assets/zpet-hatch-authoring-pipeline.done.md`，承接当前 CLI authoring pipeline 长期边界；
 - App 内一键生成入口尚未落地，因此暂不新增长期产品 / 设计文档，后续 Phase 5 稳定后再回填。
 
+2026-06-04 回填进展：
+
+- 已同步更新 `docs/architecture/assets/zpet-hatch-authoring-pipeline.done.md`，补充 App 内 Hatch `.zpet` 消费边界：安装前可展示 contact sheet preview 和套组摘要，用户确认后才导入；
+- contact sheet preview 仍是 import review 辅助 payload，不进入 installed asset store，也不进入 runtime 绘制路径；
+- Phase 5 的完整一键生成任务 UI 尚未稳定，因此暂不新增长期产品 / 设计文档；后续应先明确 CLI sidecar、本地服务或远程任务队列的任务接口。
+
 ## 当前建议
 
-下一步建议从 Phase 1 到 Phase 3 做一个最小闭环：
+Phase 1-4 的 CLI authoring package 闭环，以及 Phase 5 中“导入 / 安装 Hatch 结果并在安装前审阅 contact sheet”的 App 消费闭环已经落地。
+
+下一步不宜继续把 prompt、QA 或 provider 细节塞进主应用。更稳的下一阶段是先单独设计 App 生成任务接口：
 
 ```text
-prepare run
-  -> 根据默认 slot profile 组织 jobs
-  -> 复用现有 zpet-generate / bgremove 能力产生透明素材
-  -> 输出 contact sheet、slot coverage 和 run summary
+create task
+  -> queued / running / needs-review / failed / cancelled / completed
+  -> expose progress, failure reason and retry action
+  -> return .zpet or import-ready bundle to App
+  -> clean or retain raw / transparent / final / package artifacts by policy
 ```
 
-这个闭环先不改主应用 runtime，也不要求立刻接入 App UI。等工具链能稳定产出一套可检查素材后，再推进 `.zpet` package builder 和应用内入口。
+该任务接口稳定前，App 侧应继续只消费 `.zpet` / import-ready bundle，不直接依赖 `tools/z-pet-tool` 内部脚本、run 目录结构或 provider 凭据。
