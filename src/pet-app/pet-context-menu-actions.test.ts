@@ -1,0 +1,62 @@
+import { describe, expect, it } from "vitest";
+
+import { getPetContextMenuGroups } from "./pet-context-menu-actions";
+
+function flattenLabels(surface: Parameters<typeof getPetContextMenuGroups>[0], options?: Parameters<typeof getPetContextMenuGroups>[1]) {
+	return getPetContextMenuGroups(surface, options)
+		.flatMap((group) => group.actions.map((action) => action.label));
+}
+
+function flattenIds(surface: Parameters<typeof getPetContextMenuGroups>[0], options?: Parameters<typeof getPetContextMenuGroups>[1]) {
+	return getPetContextMenuGroups(surface, options)
+		.flatMap((group) => group.actions.map((action) => action.id));
+}
+
+describe("pet context menu action model", () => {
+	it("keeps the desktop pet context menu action set stable", () => {
+		expect(flattenIds("desktop")).toEqual([
+			"open-chat",
+			"open-lab",
+			"open-settings",
+			"resize",
+			"hide-pet",
+			"close-window",
+		]);
+		expect(flattenLabels("desktop")).toEqual([
+			"聊天",
+			"桌宠实验室",
+			"打开控制台",
+			"调整大小",
+			"隐藏桌宠",
+			"关闭桌宠",
+		]);
+	});
+
+	it("adapts chat docked actions without offering a second open-chat or resize command", () => {
+		expect(flattenIds("chatDocked")).toEqual([
+			"close-chat",
+			"open-lab",
+			"open-settings",
+			"hide-pet",
+			"close-window",
+		]);
+		expect(flattenLabels("chatDocked")).toEqual([
+			"关闭聊天",
+			"桌宠实验室",
+			"打开控制台",
+			"折叠桌宠",
+			"关闭桌宠",
+		]);
+	});
+
+	it("maps hidden chat presence to an expand action", () => {
+		expect(flattenIds("chatDocked", { chatPresenceFolded: true })).toEqual([
+			"close-chat",
+			"open-lab",
+			"open-settings",
+			"show-pet",
+			"close-window",
+		]);
+		expect(flattenLabels("chatDocked", { chatPresenceFolded: true })).toContain("展开桌宠");
+	});
+});

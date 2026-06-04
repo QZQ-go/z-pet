@@ -1,12 +1,17 @@
 use crate::platform::windowing::{
     clear_chat_handoff_visibility_reason, get_pet_visibility_reason,
     mark_main_pet_hidden_by_chat_handoff, set_pet_visibility_reason, show_main_pet_window,
-    PetVisibilityReason,
+    PetPresenceSnapshot, PetVisibilityReason,
 };
 
 #[tauri::command]
 pub(crate) fn read_pet_visibility_reason(app_handle: tauri::AppHandle) -> PetVisibilityReason {
     get_pet_visibility_reason(&app_handle)
+}
+
+#[tauri::command]
+pub(crate) fn read_pet_presence_snapshot(app_handle: tauri::AppHandle) -> PetPresenceSnapshot {
+    crate::platform::windowing::read_pet_presence_snapshot(&app_handle)
 }
 
 #[tauri::command]

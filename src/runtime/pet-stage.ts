@@ -1,4 +1,5 @@
 import type { PetStageVisualSnapshot, PetVisualSlot } from '../asset-store/pet-appearance';
+import { getPetContextMenuGroups } from '../pet-app/pet-context-menu-actions';
 import { getPetModeClass, type PetMode } from './pet-state';
 
 export interface RenderPetStageOptions {
@@ -82,7 +83,7 @@ function renderSettingsAssetPreview({
 }
 
 export function renderPetMotionLayerStack(imageMarkup: string): string {
-  return `
+	return `
     <div class="pet-motion-frame" data-pet-motion-layer="frame">
       <div class="pet-motion-frame-bob" data-pet-motion-sublayer="translate-y-bob">
         <div class="pet-motion-frame-overshoot" data-pet-motion-sublayer="overshoot-bounce">
@@ -100,7 +101,16 @@ export function renderPetMotionLayerStack(imageMarkup: string): string {
         </div>
       </div>
     </div>
-  `.trim();
+	`.trim();
+}
+
+function renderPetContextMenuGroups(): string {
+  return getPetContextMenuGroups('desktop').map((group, index) => `
+        ${index > 0 ? '<div class="pet-context-menu__separator" role="separator" aria-hidden="true"></div>' : ''}
+        <div class="pet-context-menu__group${group.kind === 'danger' ? ' pet-context-menu__group--danger' : ''}" role="group" aria-label="${group.label}">
+          ${group.actions.map((action) => `<button class="pet-context-menu__action" role="menuitem" type="button" data-action="${action.id}"${action.destructive ? ' data-destructive="true"' : ''}>${action.label}</button>`).join('')}
+        </div>
+      `.trim()).join('');
 }
 
 export function renderPetSubjectStage({
@@ -153,23 +163,7 @@ export function renderPetStage({
   return `
     <div class="pet-shell">
       <div class="pet-context-menu" role="menu" aria-label="Pet options" aria-orientation="vertical"${isMenuOpen ? '' : ' hidden'} style="left: ${menuX}px; top: ${menuY}px;">
-        <div class="pet-context-menu__group" role="group" aria-label="Chat">
-          <button class="pet-context-menu__action" role="menuitem" type="button" data-action="open-chat">聊天</button>
-        </div>
-        <div class="pet-context-menu__separator" role="separator" aria-hidden="true"></div>
-        <div class="pet-context-menu__group" role="group" aria-label="Pet lab">
-          <button class="pet-context-menu__action" role="menuitem" type="button" data-action="open-lab">桌宠实验室</button>
-        </div>
-        <div class="pet-context-menu__separator" role="separator" aria-hidden="true"></div>
-        <div class="pet-context-menu__group" role="group" aria-label="Pet settings">
-          <button class="pet-context-menu__action" role="menuitem" type="button" data-action="open-settings">打开控制台</button>
-          <button class="pet-context-menu__action" role="menuitem" type="button" data-action="resize">调整大小</button>
-        </div>
-        <div class="pet-context-menu__separator" role="separator" aria-hidden="true"></div>
-        <div class="pet-context-menu__group pet-context-menu__group--danger" role="group" aria-label="Session exit">
-          <button class="pet-context-menu__action" role="menuitem" type="button" data-action="hide-pet">隐藏桌宠</button>
-          <button class="pet-context-menu__action" role="menuitem" type="button" data-action="close-window" data-destructive="true">关闭桌宠</button>
-        </div>
+        ${renderPetContextMenuGroups()}
       </div>
       <div class="pet-stage ${getPetModeClass(visualSnapshot)}" data-tauri-drag-region style="${stageStyle}">
         <section class="pet-settings-panel"${isSettingsOpen ? '' : ' hidden'}>

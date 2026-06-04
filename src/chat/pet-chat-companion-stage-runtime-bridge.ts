@@ -7,6 +7,8 @@ import type {
 import {
 	dispatchPetChatActionSuggestedToRuntime,
 	dispatchPetChatPresenceFeedbackToRuntime,
+	dispatchPetChatUserTouchToRuntime,
+	type PetChatUserTouchSignal,
 } from "./pet-chat-action-runtime-adapter";
 import {
 	createAiChatRoundTraceId,
@@ -25,6 +27,7 @@ type PresenceActionGroupCommand = PlayActionGroupCommand | StopActionGroupComman
 export interface PetChatCompanionRuntimeBridge {
 	dispatchActionSuggested(event: AiPetActionSuggestedEvent): Promise<"handled" | "unhandled">;
 	dispatchPresenceFeedback(event: AiChatPresenceFeedbackSignal): Promise<"handled" | "unhandled">;
+	dispatchUserTouch(event: PetChatUserTouchSignal): Promise<"handled" | "unhandled">;
 }
 
 export interface CreatePetChatCompanionRuntimeBridgeOptions {
@@ -196,6 +199,56 @@ export function createPetChatCompanionRuntimeBridge({
 					messageId: event.messageId,
 					result: "failed",
 					reason: error instanceof Error ? error.message : "companion-presence-dispatch-failed",
+				});
+				return "unhandled";
+			}
+		},
+		async dispatchUserTouch(event) {
+			const traceId = createAiChatRoundTraceId(event.conversationId, event.messageId);
+			let runtimeResult: PetRuntimeCommandResult | undefined;
+
+			try {
+				const result = await dispatchPetChatUserTouchToRuntime(event, {
+					availableActionTokens: getAvailableActionTokens(),
+					triggerBindings: getTriggerBindings(),
+					async dispatchRuntimeCommand(command) {
+						const dispatchResult = await dispatchRuntimeCommand(command);
+						if (isRuntimeCommandResult(dispatchResult)) {
+							runtimeResult = dispatchResult;
+						}
+						return dispatchResult;
+					},
+				});
+				appendTrace(traceStore, {
+					traceId,
+					conversationId: event.conversationId,
+					messageId: event.messageId,
+					payloadSummary: {
+						eventType: event.type,
+						triggerToken: event.triggerToken,
+						status: result.status,
+						targetWindow: "pet-chat",
+						targetPresence: event.targetPresence,
+						sourceWindow: event.sourceWindow,
+						...("actionToken" in result ? { actionToken: result.actionToken } : {}),
+					},
+					result: result.status === "accepted" ? "ok" : result.status,
+					reason: result.reason,
+				});
+				appendRuntimeTrace(traceStore, {
+					traceId,
+					conversationId: event.conversationId,
+					messageId: event.messageId,
+					result: runtimeResult,
+				});
+				return runtimeResult ? "handled" : "unhandled";
+			} catch (error) {
+				appendTrace(traceStore, {
+					traceId,
+					conversationId: event.conversationId,
+					messageId: event.messageId,
+					result: "failed",
+					reason: error instanceof Error ? error.message : "companion-touch-dispatch-failed",
 				});
 				return "unhandled";
 			}

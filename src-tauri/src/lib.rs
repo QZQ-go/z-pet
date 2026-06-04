@@ -73,6 +73,7 @@ pub fn run() {
             window::write_pet_window_state,
             window::sync_pet_window_frame,
             presence::read_pet_visibility_reason,
+            presence::read_pet_presence_snapshot,
             presence::write_pet_visibility_reason,
             presence::mark_pet_hidden_by_chat_handoff,
             presence::clear_pet_chat_handoff_visibility_reason,

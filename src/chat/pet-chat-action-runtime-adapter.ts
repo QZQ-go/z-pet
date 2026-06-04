@@ -57,11 +57,43 @@ export type PetChatPresenceFeedbackDispatchResult =
       reason: "trigger-disabled" | "action-unavailable";
     };
 
+export type PetChatUserTouchDispatchResult =
+  | {
+      status: "accepted";
+      triggerToken: "pet-click.head" | "pet-click.body";
+      actionToken: PetRuntimeTriggerBindingTarget["actionToken"];
+      actionGroupId: string;
+      reason: "trigger-bound";
+    }
+  | { status: "ignored"; reason: "unsupported-signal" }
+  | {
+      status: "rejected";
+      triggerToken: "pet-click.head" | "pet-click.body";
+      reason: "trigger-disabled" | "action-unavailable";
+    };
+
 export interface DispatchPetChatPresenceFeedbackToRuntimeOptions {
   availableActionTokens?: readonly string[];
   triggerBindings?: PetRuntimeTriggerBindings;
   dispatchRuntimeCommand(
     command: PresenceActionGroupCommand,
+  ): Promise<void | PetRuntimeCommandResult>;
+}
+
+export interface PetChatUserTouchSignal {
+  type: "user-touch";
+  triggerToken: "pet-click.head" | "pet-click.body";
+  sourceWindow: "pet-chat";
+  targetPresence: "chatDocked";
+  conversationId?: string;
+  messageId?: string;
+}
+
+export interface DispatchPetChatUserTouchToRuntimeOptions {
+  availableActionTokens?: readonly string[];
+  triggerBindings?: PetRuntimeTriggerBindings;
+  dispatchRuntimeCommand(
+    command: PlayActionGroupCommand,
   ): Promise<void | PetRuntimeCommandResult>;
 }
 
@@ -91,6 +123,20 @@ function isAiChatPresenceFeedbackSignal(
   }
 
   return false;
+}
+
+function isPetChatUserTouchSignal(
+  value: unknown,
+): value is PetChatUserTouchSignal {
+  return (
+    isRecord(value)
+    && value.type === "user-touch"
+    && value.sourceWindow === "pet-chat"
+    && value.targetPresence === "chatDocked"
+    && (value.triggerToken === "pet-click.head" || value.triggerToken === "pet-click.body")
+    && (value.conversationId === undefined || typeof value.conversationId === "string")
+    && (value.messageId === undefined || typeof value.messageId === "string")
+  );
 }
 
 function getIntentFromSuggestedEvent(event: unknown): unknown {
@@ -241,6 +287,51 @@ function resolveFallbackActionToken(
   return FALLBACK_ACTION_TOKENS_BY_EMOTION[emotion].find((actionToken) =>
     availableActionTokenSet.has(actionToken),
   );
+}
+
+export async function dispatchPetChatUserTouchToRuntime(
+  signal: unknown,
+  options: DispatchPetChatUserTouchToRuntimeOptions,
+): Promise<PetChatUserTouchDispatchResult> {
+  if (!isPetChatUserTouchSignal(signal)) {
+    return { status: "ignored", reason: "unsupported-signal" };
+  }
+
+  const target = options.triggerBindings?.[signal.triggerToken];
+
+  if (!target) {
+    return {
+      status: "rejected",
+      triggerToken: signal.triggerToken,
+      reason: "trigger-disabled",
+    };
+  }
+
+  const availableActionTokenSet = new Set(
+    options.availableActionTokens ?? PET_ACTION_DISPATCHER_ACTION_TOKENS,
+  );
+
+  if (!availableActionTokenSet.has(target.actionToken)) {
+    return {
+      status: "rejected",
+      triggerToken: signal.triggerToken,
+      reason: "action-unavailable",
+    };
+  }
+
+  await options.dispatchRuntimeCommand({
+    type: "play-action-group",
+    actionToken: target.actionToken,
+    actionGroupId: target.actionGroupId,
+  });
+
+  return {
+    status: "accepted",
+    triggerToken: signal.triggerToken,
+    actionToken: target.actionToken,
+    actionGroupId: target.actionGroupId,
+    reason: "trigger-bound",
+  };
 }
 
 export async function dispatchPetChatPresenceFeedbackToRuntime(

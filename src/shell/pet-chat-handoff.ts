@@ -3,6 +3,7 @@ import {
 	listen as tauriListen,
 	type UnlistenFn,
 } from "@tauri-apps/api/event";
+import { LogicalPosition, LogicalSize } from "@tauri-apps/api/dpi";
 import { WebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { recordRendererDiagnostic } from "../diagnostics/local-diagnostic-producer";
 import {
@@ -28,9 +29,9 @@ export const PET_CHAT_COMPANION_STAGE_READY_TIMEOUT_MS = 8_000;
 
 export type PetChatHandoffState =
 	| "desktop"
-	| "handoffPending"
-	| "chatStageActive"
-	| "recovering";
+	| "chatDocking"
+	| "chatDocked"
+	| "chatUndocking";
 
 export interface PetChatCompanionStageEventPayload {
 	handoffId: string;
@@ -79,6 +80,11 @@ export interface PetChatHandoffMainWindow {
 	hide(): Promise<void>;
 	show(): Promise<void>;
 	isVisible?(): Promise<boolean>;
+	outerPosition?(): Promise<{ x: number; y: number }>;
+	outerSize?(): Promise<{ width: number; height: number }>;
+	scaleFactor?(): Promise<number>;
+	setPosition?(position: LogicalPosition): Promise<void>;
+	setSize?(size: LogicalSize): Promise<void>;
 }
 
 export interface PetChatHandoffChatWindow {
@@ -199,6 +205,11 @@ export function createPetChatHandoffController(
 	let readyTimer: ReturnType<typeof setTimeout> | null = null;
 	let unlistenEvents: UnlistenFn[] = [];
 	let mainWasVisible = true;
+	let mainFrameSnapshot: {
+		position: { x: number; y: number };
+		size: { width: number; height: number };
+		scaleFactor: number;
+	} | null = null;
 
 	function setState(nextState: PetChatHandoffState): void {
 		state = nextState;
@@ -236,13 +247,94 @@ export function createPetChatHandoffController(
 		});
 	}
 
+	function sanitizeFiniteDimension(value: number): number | null {
+		return Number.isFinite(value) && value > 0 && value < 100_000
+			? Math.round(value)
+			: null;
+	}
+
+	function sanitizeScaleFactor(value: number): number {
+		return Number.isFinite(value) && value > 0 && value < 100
+			? value
+			: 1;
+	}
+
+	function sanitizeFiniteCoordinate(value: number): number | null {
+		return Number.isFinite(value) && Math.abs(value) < 100_000
+			? Math.round(value)
+			: null;
+	}
+
+	async function captureMainFrameSnapshot(
+		mainWindow: PetChatHandoffMainWindow | null,
+		handoffId: string,
+	): Promise<void> {
+		mainFrameSnapshot = null;
+		if (
+			!mainWindow?.outerPosition
+			|| !mainWindow.outerSize
+			|| !mainWindow.scaleFactor
+		) {
+			trace("chat-companion-handoff-frame-snapshot-unavailable", "warn", handoffId);
+			return;
+		}
+
+		try {
+			const [position, size, scaleFactor] = await Promise.all([
+				mainWindow.outerPosition(),
+				mainWindow.outerSize(),
+				mainWindow.scaleFactor(),
+			]);
+			const safeScaleFactor = sanitizeScaleFactor(scaleFactor);
+			const x = sanitizeFiniteCoordinate(position.x / safeScaleFactor);
+			const y = sanitizeFiniteCoordinate(position.y / safeScaleFactor);
+			const width = sanitizeFiniteDimension(size.width / safeScaleFactor);
+			const height = sanitizeFiniteDimension(size.height / safeScaleFactor);
+			if (x === null || y === null || width === null || height === null) {
+				throw new Error("invalid-main-frame-snapshot");
+			}
+
+			mainFrameSnapshot = {
+				position: { x, y },
+				size: { width, height },
+				scaleFactor: safeScaleFactor,
+			};
+			trace("chat-companion-handoff-frame-snapshot", "info", handoffId);
+		} catch (error) {
+			trace("chat-companion-handoff-frame-snapshot-failed", "warn", handoffId, undefined, error);
+		}
+	}
+
+	async function restoreMainFrame(
+		mainWindow: PetChatHandoffMainWindow,
+		handoffId: string,
+	): Promise<void> {
+		if (!mainFrameSnapshot) {
+			return;
+		}
+		if (!mainWindow.setPosition || !mainWindow.setSize) {
+			trace("chat-companion-handoff-frame-restore-unavailable", "warn", handoffId);
+			return;
+		}
+
+		await mainWindow.setSize(new LogicalSize(
+			mainFrameSnapshot.size.width,
+			mainFrameSnapshot.size.height,
+		));
+		await mainWindow.setPosition(new LogicalPosition(
+			mainFrameSnapshot.position.x,
+			mainFrameSnapshot.position.y,
+		));
+		trace("chat-companion-handoff-frame-restored", "info", handoffId);
+	}
+
 	async function recover(reason = "recover"): Promise<void> {
-		if (state === "desktop" || state === "recovering") {
+		if (state === "desktop" || state === "chatUndocking") {
 			return;
 		}
 
 		const handoffId = currentHandoffId ?? "unknown";
-		setState("recovering");
+		setState("chatUndocking");
 		clearReadyTimer();
 		cleanupListeners();
 
@@ -251,7 +343,10 @@ export function createPetChatHandoffController(
 				const reason = await visibilityReasonController.readReason().catch(() => "visible" as const);
 				if (reason !== "hidden-by-user") {
 					const mainWindow = await getMainWindow();
-					await mainWindow?.show();
+					if (mainWindow) {
+						await restoreMainFrame(mainWindow, handoffId);
+						await mainWindow.show();
+					}
 					await visibilityReasonController.clearChatHandoffReason().catch(() => undefined);
 				}
 			}
@@ -260,13 +355,14 @@ export function createPetChatHandoffController(
 			trace("chat-companion-handoff-restore-failed", "warn", handoffId, reason, error);
 		} finally {
 			currentHandoffId = null;
+			mainFrameSnapshot = null;
 			mainWasVisible = true;
 			setState("desktop");
 		}
 	}
 
 	async function activateChatStage(handoffId: string): Promise<void> {
-		if (state !== "handoffPending" || currentHandoffId !== handoffId) {
+		if (state !== "chatDocking" || currentHandoffId !== handoffId) {
 			return;
 		}
 
@@ -280,7 +376,7 @@ export function createPetChatHandoffController(
 
 			await visibilityReasonController.markHiddenByChatHandoff().catch(() => undefined);
 			await mainWindow.hide();
-			setState("chatStageActive");
+			setState("chatDocked");
 			trace("chat-companion-handoff-active", "info", handoffId);
 		} catch (error) {
 			trace("chat-companion-handoff-hide-failed", "warn", handoffId, undefined, error);
@@ -321,7 +417,7 @@ export function createPetChatHandoffController(
 			handoffId,
 			chatWindow,
 		}: PetChatHandoffBeginOptions): Promise<PetChatHandoffBeginResult> {
-			if (state === "handoffPending" || state === "chatStageActive") {
+			if (state === "chatDocking" || state === "chatDocked") {
 				return {
 					handoffId: currentHandoffId ?? handoffId,
 					state,
@@ -329,7 +425,7 @@ export function createPetChatHandoffController(
 			}
 
 			currentHandoffId = handoffId;
-			setState("handoffPending");
+			setState("chatDocking");
 			cleanupListeners();
 			clearReadyTimer();
 
@@ -338,8 +434,10 @@ export function createPetChatHandoffController(
 				mainWasVisible = mainWindow?.isVisible
 					? await mainWindow.isVisible()
 					: true;
+				await captureMainFrameSnapshot(mainWindow, handoffId);
 			} catch {
 				mainWasVisible = true;
+				mainFrameSnapshot = null;
 			}
 
 			try {
@@ -402,6 +500,7 @@ export function createPetChatHandoffController(
 			currentHandoffId = null;
 			state = "desktop";
 			mainWasVisible = true;
+			mainFrameSnapshot = null;
 		},
 	};
 }

@@ -1,0 +1,144 @@
+export type PetContextMenuSurface = "desktop" | "chatDocked";
+
+export type PetContextMenuActionId =
+	| "open-chat"
+	| "close-chat"
+	| "open-lab"
+	| "open-settings"
+	| "resize"
+	| "hide-pet"
+	| "show-pet"
+	| "close-window";
+
+export interface PetContextMenuAction {
+	id: PetContextMenuActionId;
+	label: string;
+	destructive?: boolean;
+}
+
+export interface PetContextMenuGroup {
+	label: string;
+	kind?: "danger";
+	actions: PetContextMenuAction[];
+}
+
+interface BasePetContextMenuAction {
+	id: PetContextMenuActionId;
+	desktopLabel?: string;
+	chatDockedLabel?: string;
+	surfaces: readonly PetContextMenuSurface[];
+	destructive?: boolean;
+}
+
+interface BasePetContextMenuGroup {
+	label: string;
+	kind?: "danger";
+	actions: readonly BasePetContextMenuAction[];
+}
+
+const baseGroups: readonly BasePetContextMenuGroup[] = [
+	{
+		label: "Chat",
+		actions: [
+			{
+				id: "open-chat",
+				desktopLabel: "聊天",
+				surfaces: ["desktop"],
+			},
+			{
+				id: "close-chat",
+				chatDockedLabel: "关闭聊天",
+				surfaces: ["chatDocked"],
+			},
+		],
+	},
+	{
+		label: "Pet lab",
+		actions: [
+			{
+				id: "open-lab",
+				desktopLabel: "桌宠实验室",
+				chatDockedLabel: "桌宠实验室",
+				surfaces: ["desktop", "chatDocked"],
+			},
+		],
+	},
+	{
+		label: "Pet settings",
+		actions: [
+			{
+				id: "open-settings",
+				desktopLabel: "打开控制台",
+				chatDockedLabel: "打开控制台",
+				surfaces: ["desktop", "chatDocked"],
+			},
+			{
+				id: "resize",
+				desktopLabel: "调整大小",
+				surfaces: ["desktop"],
+			},
+		],
+	},
+	{
+		label: "Session exit",
+		kind: "danger",
+		actions: [
+			{
+				id: "hide-pet",
+				desktopLabel: "隐藏桌宠",
+				chatDockedLabel: "折叠桌宠",
+				surfaces: ["desktop", "chatDocked"],
+			},
+			{
+				id: "show-pet",
+				chatDockedLabel: "展开桌宠",
+				surfaces: ["chatDocked"],
+			},
+			{
+				id: "close-window",
+				desktopLabel: "关闭桌宠",
+				chatDockedLabel: "关闭桌宠",
+				surfaces: ["desktop", "chatDocked"],
+				destructive: true,
+			},
+		],
+	},
+];
+
+export function getPetContextMenuGroups(
+	surface: PetContextMenuSurface,
+	options: { chatPresenceFolded?: boolean } = {},
+): PetContextMenuGroup[] {
+	return baseGroups
+		.map((group) => ({
+			label: group.label,
+			kind: group.kind,
+			actions: group.actions.flatMap((action) => {
+				if (!action.surfaces.includes(surface)) {
+					return [];
+				}
+				if (surface === "chatDocked") {
+					if (action.id === "hide-pet" && options.chatPresenceFolded) {
+						return [];
+					}
+					if (action.id === "show-pet" && !options.chatPresenceFolded) {
+						return [];
+					}
+				}
+
+				const label = surface === "chatDocked"
+					? action.chatDockedLabel
+					: action.desktopLabel;
+				if (!label) {
+					return [];
+				}
+
+				return [{
+					id: action.id,
+					label,
+					destructive: action.destructive,
+				}];
+			}),
+		}))
+		.filter((group) => group.actions.length > 0);
+}

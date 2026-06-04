@@ -11,7 +11,8 @@
 
 它当前覆盖五类入口：
 
-- 主桌宠窗口上的右键菜单和缩放编辑
+- 桌宠本体右键菜单：主桌宠窗口上的右键菜单和聊天态 companion stage 的本体右键菜单
+- 主桌宠窗口上的缩放编辑
 - 独立控制台窗口
 - AI 聊天窗口和图库预览窗口这类辅助 surface
 - 与窗口打开、关闭和表面切换相关的流程
@@ -25,6 +26,8 @@
 ## 当前代码位置
 
 - `src/pet-app/control-surface.ts`：主桌宠窗口内的控制入口、缩放编辑、命令分发与 mount 装配接线
+- `src/pet-app/pet-context-menu-actions.ts`：桌面态与聊天态共用的菜单 action model、label 和 availability 映射
+- `src/chat/pet-chat-app.ts`：聊天窗口 companion stage 的桌宠本体右键 host、聊天态菜单动作分派和触摸事件 host
 - `src/pet-control-surface.ts`：旧路径兼容 re-export，不再承载主实现
 - `src/console/app.ts`：独立控制台界面，当前既是控制表面也是偏好设置编辑面
 - `src/shell/pet-console-window.ts`：打开或复用控制台窗口
@@ -44,6 +47,13 @@
 - 让缩放编辑围绕居中的 `subject frame` 展开，并把保存/取消浮层锚定在该主体框架下方
 - 分发隐藏桌宠、关闭窗口、打开控制台等动作
 - 未来分发切换套组、打开套组管理表面、导入或导出套组等动作
+
+### 聊天态桌宠 Presence
+
+- 在聊天窗口 companion stage 中承接同一只当前桌宠的本体右键菜单
+- 复用 `pet-context-menu-actions` 的 action model，但按 `chatDocked` surface 过滤和改写动作：聊天已打开时不显示 `打开聊天`，隐藏 / 显示映射为折叠 / 展开当前聊天态 Presence，桌面缩放编辑不进入聊天态菜单
+- 在桌宠主体区域承接用户触摸，把命中区域整理成 `pet-click.head` / `pet-click.body` trigger token，再进入 runtime adapter，而不是在聊天 DOM 内直接播放动作
+- 保持 companion stage 不恢复局部三点菜单、不承接 provider 表单、动作编辑、素材编辑或控制台导航
 
 ### 独立控制台
 
@@ -113,9 +123,9 @@
 
 ## 当前边界判断
 
-当前控制面已经形成三个稳定入口层级：主窗口内控制、独立控制台和系统级 recovery surface。
+当前控制面已经形成三个稳定入口层级：桌宠本体轻量控制、独立控制台和系统级 recovery surface。
 
-- 主窗口内控制继续负责菜单和编辑态切换，也继续维护“以主体居中为前提”的交互约束：拖拽命中范围要收敛到 `.pet-card`，缩放时默认保持主体中心稳定，只有显式角点拖拽才切到对应锚点。
+- 桌宠本体轻量控制继续负责菜单和编辑态切换，也继续维护“以主体居中为前提”的交互约束：桌面态拖拽命中范围要收敛到 `.pet-card`，缩放时默认保持主体中心稳定，只有显式角点拖拽才切到对应锚点；聊天态只复用本体菜单和触摸入口，不获得桌面拖拽 / resize 能力。
 - 独立控制台继续承担更重、更持久的 authoring 职责，应被视为默认的长期 authoring 表面。
 - 系统级 recovery surface 继续只承接隐藏 / 显示、打开聊天、打开控制台、打开 AI 设置和退出这类全局恢复动作，不能演化为第二个控制台或复制主桌宠右键菜单的完整上下文动作。
 - 独立控制台当前负责的是动作组层级的可编辑投影，而不是重新定义桌宠的整体行为主线。
@@ -135,11 +145,13 @@
 - AI 聊天窗口是否仍通过 `view=chat` 进入，并且只消费 AI Gateway 的规范化聊天事件
 - 图库预览窗口是否仍通过 `view=gallery-preview` 进入，并且只承接图库图片详情 surface
 - `src/pet-app/control-surface.ts` 是否仍是主窗口控制入口
+- `src/pet-app/pet-context-menu-actions.ts` 是否仍是桌面态 / 聊天态菜单 action model 的共享事实来源
 - 右键菜单中的 `Settings` 是否仍路由到独立控制台，而不是默认打开主窗口重设置面板
 - 右键菜单中的 `AI 设置` 是否仍路由到独立控制台的 `section=ai`，而没有在菜单内直接处理 AI 凭据
 - 右键菜单中的 `隐藏桌宠` 是否仍只调用 Host Shell 窗口隐藏能力，而没有在控制面内持久化额外可见性状态
 - 系统级 recovery surface 是否仍只承接显示 / 隐藏、打开聊天、打开控制台、打开 AI 设置和退出应用
 - 系统级 recovery surface 是否仍不拥有偏好设置、AI 凭据、动作编辑或套组事实
+- 聊天态 companion stage 是否仍只承接本体菜单、触摸反馈和 runtime feedback，而没有恢复局部三点菜单或 provider / 控制台表单
 - 独立控制台是否仍被视为默认的长期 authoring 表面，而不是退回为普通 settings 面板
 - 控制面是否仍只投影当前稳定开放的动作组编辑范围：素材、时长、动作模板
 - 动作编辑动作组 preview 是否仍默认对齐当前参数与 runtime 表现，而不是退化成未标注的装饰性 demo

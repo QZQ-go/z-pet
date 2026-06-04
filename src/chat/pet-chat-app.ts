@@ -43,6 +43,20 @@ import {
 	type PetChatHandoffEmit,
 	type PetChatHandoffListen,
 } from '../shell/pet-chat-handoff';
+import {
+	isPetPresenceCommandPayload,
+	PET_PRESENCE_COMMAND_EVENT,
+} from '../shell/pet-presence-command';
+import { getPetContextMenuGroups, type PetContextMenuActionId } from '../pet-app/pet-context-menu-actions';
+import { closePetChatWindow } from '../shell/pet-chat-window';
+import { openPetConsoleWindow } from '../shell/pet-console-window';
+import { openPetLabWindow } from '../shell/pet-lab-window';
+import { createPetWindowController } from '../shell/pet-window';
+import {
+	tauriPetVisibilityReasonController,
+	type PetVisibilityReasonController,
+} from '../shell/pet-visibility-reason';
+import { resolvePetFeedbackTarget } from '../runtime/pet-feedback-target';
 import type { ConversationTitleGenerator } from './conversation-title-generator';
 import { listen as tauriListen, type UnlistenFn } from '@tauri-apps/api/event';
 
@@ -126,10 +140,12 @@ export interface MountPetChatAppOptions {
   conversationStore?: ConversationStore;
   titleGenerator?: ConversationTitleGenerator;
   attachmentStorage?: ChatAttachmentStorageDriver;
-  traceStore?: AiChatTraceStore;
+	traceStore?: AiChatTraceStore;
 	companionStageSnapshot?: PetChatCompanionStageSnapshot;
 	companionStageEmit?: PetChatHandoffEmit;
 	companionStageRequestListen?: PetChatHandoffListen;
+	presenceCommandListen?: PetChatHandoffListen;
+	visibilityReasonController?: PetVisibilityReasonController;
 }
 
 const SIMULATED_REPLY_DELAY_MS = 650;
@@ -375,11 +391,13 @@ function renderRoutingMenu({
 
 function renderCompanionStageShell({
 	isEnabled,
+	isFolded,
 }: {
   isEnabled: boolean;
+	isFolded: boolean;
 }): string {
   return `
-    <aside class="pet-chat-companion-stage" data-chat-companion-stage data-chat-companion-stage-enabled="${isEnabled ? 'true' : 'false'}" aria-label="聊天桌宠舞台">
+    <aside class="pet-chat-companion-stage" data-chat-companion-stage data-chat-companion-stage-enabled="${isEnabled ? 'true' : 'false'}" data-chat-companion-stage-folded="${isFolded ? 'true' : 'false'}" aria-label="聊天桌宠舞台"${isFolded ? ' hidden' : ''}>
       <div class="pet-chat-companion-stage__runtime" data-chat-companion-stage-runtime></div>
       <div class="pet-chat-companion-stage__floor" aria-hidden="true"></div>
     </aside>
@@ -756,6 +774,27 @@ function renderSessionContextMenu(session: PetChatSession | undefined, position:
 	`.trim();
 }
 
+function renderCompanionContextMenu(position: PetChatContextMenuPosition | undefined, isFolded: boolean): string {
+	if (!position) {
+		return '';
+	}
+
+	const x = Math.round(position.x);
+	const y = Math.round(position.y);
+	const groups = getPetContextMenuGroups('chatDocked', { chatPresenceFolded: isFolded });
+
+	return `
+		<div class="pet-chat-companion-menu pet-context-menu" data-chat-companion-menu role="menu" style="--pet-chat-history-menu-x: ${x}px; --pet-chat-history-menu-y: ${y}px;">
+			${groups.map((group, index) => `
+				${index > 0 ? '<div class="pet-context-menu__separator" role="separator"></div>' : ''}
+				<div class="pet-context-menu__group${group.kind === 'danger' ? ' pet-context-menu__group--danger' : ''}" role="group" aria-label="${escapeHtml(group.label)}">
+					${group.actions.map((action) => `<button class="pet-context-menu__action" data-chat-companion-action="${escapeHtml(action.id)}" ${action.destructive ? 'data-destructive="true" ' : ''}type="button" role="menuitem">${escapeHtml(action.label)}</button>`).join('')}
+				</div>
+			`.trim()).join('')}
+		</div>
+	`.trim();
+}
+
 function renderRenameDialog(session: PetChatSession | undefined, activeSessionId: string, renameDraft: string): string {
 	if (!session) {
 		return '';
@@ -840,6 +879,10 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 	let companionStageMountInFlightHost: HTMLElement | null = null;
 	let companionStageRequestUnlisten: UnlistenFn | null = null;
 	let companionStageRequestListenPromise: Promise<void> | null = null;
+	let presenceCommandUnlisten: UnlistenFn | null = null;
+	let presenceCommandListenPromise: Promise<void> | null = null;
+	let isCompanionPresenceFolded = false;
+	let openCompanionMenuPosition: PetChatContextMenuPosition | undefined;
   let openRoutingMenu: PetChatRoutingMenuKind | undefined;
   const respond = options.respond;
   const createResponder = options.createResponder;
@@ -849,6 +892,8 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
   const titleGenerator = options.titleGenerator;
   const attachmentStorage = options.attachmentStorage;
   const traceStore = options.traceStore ?? defaultAiChatTraceStore;
+	const visibilityReasonController =
+		options.visibilityReasonController ?? tauriPetVisibilityReasonController;
   const companionIdentity = resolveCompanionIdentity(options.companionIdentity);
   let runtimeStatus: PetChatRuntimeStatus = getIdleRuntimeStatus({
     respond,
@@ -1853,7 +1898,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 				: null;
 
 		root.innerHTML = `
-      <main class="pet-chat-shell" data-chat-sidebar-collapsed="${isSidebarCollapsed ? 'true' : 'false'}" data-chat-history-load-status="${historyLoadStatus}">
+      <main class="pet-chat-shell" data-chat-sidebar-collapsed="${isSidebarCollapsed ? 'true' : 'false'}" data-chat-companion-presence-folded="${isCompanionPresenceFolded ? 'true' : 'false'}" data-chat-history-load-status="${historyLoadStatus}">
         <div class="pet-shell-titlebar-drag-region" data-tauri-drag-region aria-hidden="true"></div>
         <div class="pet-chat-titlebar-toolbar" data-chat-titlebar-toolbar data-tauri-drag-region="false" aria-label="窗口工具">
           <button class="pet-ui-icon-button pet-chat-titlebar-toolbar__button pet-chat-titlebar-toolbar__toggle" data-chat-sidebar-toggle data-tauri-drag-region="false" type="button" aria-label="${isSidebarCollapsed ? '展开对话栏' : '折叠对话栏'}">
@@ -1971,8 +2016,10 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
         </section>
 				${renderCompanionStageShell({
           isEnabled: Boolean(companionStageSnapshot),
+					isFolded: isCompanionPresenceFolded,
         })}
 				${renderSessionContextMenu(openMenuSession, openMenuPosition)}
+				${renderCompanionContextMenu(openCompanionMenuPosition, isCompanionPresenceFolded)}
 		</main>
 		${renderRenameDialog(renameSession, activeSessionId, renameDraft)}
 		${renderDeleteDialog(deleteSession, activeSessionId)}
@@ -1983,8 +2030,10 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 			preservedCompanionStageHost.className = 'pet-chat-companion-stage';
 			preservedCompanionStageHost.dataset.chatCompanionStage = '';
 			preservedCompanionStageHost.dataset.chatCompanionStageEnabled = 'true';
+			preservedCompanionStageHost.dataset.chatCompanionStageFolded = isCompanionPresenceFolded ? 'true' : 'false';
 			delete preservedCompanionStageHost.dataset.chatCompanionMenuOpen;
 			preservedCompanionStageHost.setAttribute('aria-label', '聊天桌宠舞台');
+			preservedCompanionStageHost.hidden = isCompanionPresenceFolded;
 			nextCompanionStageHost?.replaceWith(preservedCompanionStageHost);
 		}
 
@@ -1992,7 +2041,9 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 		bindDialogs();
 		bindMessageActions();
 		bindComposer();
+		bindCompanionPresenceInteractions();
 		bindTransientMenuDismiss();
+		ensurePresenceCommandListener();
 		companionStageMountPromise = syncCompanionStage(companionStageSnapshot, companionStageMountKeyNext);
 		scrollMessagesToLatest();
 	}
@@ -2108,6 +2159,31 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 			.catch(() => {});
 	}
 
+	function ensurePresenceCommandListener(): void {
+		if (!options.companionStageSnapshot || presenceCommandUnlisten || presenceCommandListenPromise) {
+			return;
+		}
+
+		const listen = options.presenceCommandListen ?? tauriListen;
+		presenceCommandListenPromise = listen(PET_PRESENCE_COMMAND_EVENT, (event) => {
+			if (!isPetPresenceCommandPayload(event.payload)) {
+				return;
+			}
+
+			const nextFolded = event.payload.command === 'hide';
+			if (isCompanionPresenceFolded === nextFolded) {
+				return;
+			}
+
+			isCompanionPresenceFolded = nextFolded;
+			render();
+		})
+			.then((unlisten) => {
+				presenceCommandUnlisten = unlisten;
+			})
+			.catch(() => {});
+	}
+
 	function syncSidebarCollapsedState(): void {
 		const shell = root.querySelector<HTMLElement>('[data-chat-sidebar-collapsed]');
 		const sidebarToggles = root.querySelectorAll<HTMLButtonElement>('[data-chat-sidebar-toggle]');
@@ -2128,6 +2204,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 	function closeConversationManagement(): void {
 		openMenuSessionId = undefined;
 		openMenuPosition = undefined;
+		openCompanionMenuPosition = undefined;
     openRoutingMenu = undefined;
 		renameSessionId = undefined;
 		renameDraft = '';
@@ -2136,14 +2213,120 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 	}
 
 	function closeTransientMenus(): boolean {
-		if (!openMenuSessionId && !openRoutingMenu) {
+		if (!openMenuSessionId && !openRoutingMenu && !openCompanionMenuPosition) {
 			return false;
 		}
 
 		openMenuSessionId = undefined;
 		openMenuPosition = undefined;
+		openCompanionMenuPosition = undefined;
 		openRoutingMenu = undefined;
 		return true;
+	}
+
+	async function dispatchCompanionMenuAction(actionId: PetContextMenuActionId): Promise<void> {
+		openCompanionMenuPosition = undefined;
+		switch (actionId) {
+			case 'close-chat':
+				await closePetChatWindow();
+				return;
+			case 'open-lab':
+				await openPetLabWindow();
+				render();
+				return;
+			case 'open-settings':
+				await openPetConsoleWindow();
+				render();
+				return;
+			case 'hide-pet':
+				isCompanionPresenceFolded = true;
+				await visibilityReasonController.writeReason('hidden-by-user').catch(() => undefined);
+				render();
+				return;
+			case 'show-pet':
+				isCompanionPresenceFolded = false;
+				await visibilityReasonController.markHiddenByChatHandoff().catch(() => undefined);
+				render();
+				return;
+			case 'close-window':
+				await createPetWindowController().closeWindow();
+				return;
+			case 'open-chat':
+			case 'resize':
+				return;
+		}
+	}
+
+	function dispatchCompanionTouch(event: MouseEvent, card: HTMLElement): void {
+		if (!options.companionStageSnapshot || !companionRuntimeBridge || isCompanionPresenceFolded) {
+			return;
+		}
+
+		const session = getSessionById(activeSessionId);
+		const messageId = session ? getCurrentMessageId(session) : undefined;
+		const triggerToken = resolvePetFeedbackTarget({
+			cardRect: card.getBoundingClientRect(),
+			clientY: event.clientY,
+			dividerPercent: options.companionStageSnapshot.preferences.dividerPercent,
+		});
+
+		void companionRuntimeBridge.dispatchUserTouch({
+			type: 'user-touch',
+			triggerToken,
+			sourceWindow: 'pet-chat',
+			targetPresence: 'chatDocked',
+			conversationId: activeSessionId || undefined,
+			messageId,
+		});
+	}
+
+	function bindCompanionPresenceInteractions(): void {
+		const stage = root.querySelector<HTMLElement>('[data-chat-companion-stage]');
+		stage?.addEventListener('click', (event) => {
+			if (event.defaultPrevented || event.button !== 0) {
+				return;
+			}
+
+			const card = stage.querySelector<HTMLElement>('.pet-card');
+			if (!card) {
+				return;
+			}
+
+			const cardRect = card.getBoundingClientRect();
+			const isInsideCard =
+				event.clientX >= cardRect.left &&
+				event.clientX <= cardRect.right &&
+				event.clientY >= cardRect.top &&
+				event.clientY <= cardRect.bottom;
+			if (isInsideCard) {
+				dispatchCompanionTouch(event, card);
+			}
+		});
+
+		stage?.addEventListener('contextmenu', (event) => {
+			if (!options.companionStageSnapshot) {
+				return;
+			}
+
+			event.preventDefault();
+			openCompanionMenuPosition = {
+				x: event.clientX,
+				y: event.clientY,
+			};
+			openMenuSessionId = undefined;
+			openMenuPosition = undefined;
+			openRoutingMenu = undefined;
+			render();
+		});
+
+		root.querySelectorAll<HTMLButtonElement>('[data-chat-companion-action]').forEach((button) => {
+			button.addEventListener('click', () => {
+				const actionId = button.dataset.chatCompanionAction as PetContextMenuActionId | undefined;
+				if (actionId) {
+					void dispatchCompanionMenuAction(actionId);
+				}
+			});
+		});
 	}
 
 	function bindTransientMenuDismiss(): void {
@@ -2153,7 +2336,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 		}
 
 		const dismissFromPointerTarget = (target: EventTarget | null): void => {
-			if (!openMenuSessionId && !openRoutingMenu) {
+			if (!openMenuSessionId && !openRoutingMenu && !openCompanionMenuPosition) {
 				return;
 			}
 

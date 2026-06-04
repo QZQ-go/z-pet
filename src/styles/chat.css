@@ -257,6 +257,12 @@
   z-index: 48;
 }
 
+.pet-chat-companion-menu {
+  left: min(var(--pet-chat-history-menu-x, 0px), calc(100vw - 168px));
+  top: min(var(--pet-chat-history-menu-y, 0px), calc(100vh - 132px));
+  z-index: 48;
+}
+
 .pet-chat-history__row::before {
   content: "";
   position: absolute;

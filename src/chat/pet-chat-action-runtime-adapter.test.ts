@@ -4,6 +4,7 @@ import type { AiPetActionSuggestedEvent } from "../ai/ai-chat-events";
 import {
   dispatchPetChatActionSuggestedToRuntime,
   dispatchPetChatPresenceFeedbackToRuntime,
+  dispatchPetChatUserTouchToRuntime,
 } from "./pet-chat-action-runtime-adapter";
 
 const expressionEvent: AiPetActionSuggestedEvent = {
@@ -34,7 +35,12 @@ const expressionActionTokens = [
   "expression-confused",
 ] as const;
 
-const availableActionTokens = [...expressionActionTokens, "feedback-thinking"] as const;
+const availableActionTokens = [
+  ...expressionActionTokens,
+  "feedback-head-pat",
+  "feedback-shy",
+  "feedback-thinking",
+] as const;
 
 type TestPlayActionGroupCommand = {
   type: "play-action-group";
@@ -114,6 +120,71 @@ const defaultRuntimeTriggerBindings = {
 } as const;
 
 describe("pet chat action runtime adapter", () => {
+  it("routes chat companion touch through the pet click trigger binding", async () => {
+    const dispatch = vi.fn(
+      async (_command: TestPlayActionGroupCommand): Promise<void> => {},
+    );
+
+    const result = await dispatchPetChatUserTouchToRuntime(
+      {
+        type: "user-touch",
+        triggerToken: "pet-click.head",
+        sourceWindow: "pet-chat",
+        targetPresence: "chatDocked",
+        conversationId: "conversation-1",
+        messageId: "message-1",
+      },
+      {
+        availableActionTokens,
+        triggerBindings: defaultRuntimeTriggerBindings,
+        dispatchRuntimeCommand: dispatch,
+      },
+    );
+
+    expect(result).toEqual({
+      status: "accepted",
+      triggerToken: "pet-click.head",
+      actionToken: "feedback-head-pat",
+      actionGroupId: "feedback-head-pat",
+      reason: "trigger-bound",
+    });
+    expect(dispatch).toHaveBeenCalledWith({
+      type: "play-action-group",
+      actionToken: "feedback-head-pat",
+      actionGroupId: "feedback-head-pat",
+    });
+  });
+
+  it("rejects disabled chat companion touch bindings without dispatching runtime commands", async () => {
+    const dispatch = vi.fn(
+      async (_command: TestPlayActionGroupCommand): Promise<void> => {},
+    );
+
+    const result = await dispatchPetChatUserTouchToRuntime(
+      {
+        type: "user-touch",
+        triggerToken: "pet-click.body",
+        sourceWindow: "pet-chat",
+        targetPresence: "chatDocked",
+      },
+      {
+        availableActionTokens,
+        triggerBindings: {
+          ...defaultRuntimeTriggerBindings,
+          "pet-click.body": null,
+        },
+        dispatchRuntimeCommand: dispatch,
+      },
+    );
+
+    expect(result).toEqual({
+      status: "rejected",
+      triggerToken: "pet-click.body",
+      reason: "trigger-disabled",
+    });
+    expect(dispatch).not.toHaveBeenCalled();
+  });
+
   it.each([
     [null, "invalid-intent"],
     ["pet-action-suggested", "invalid-intent"],
