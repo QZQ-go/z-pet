@@ -177,6 +177,7 @@ pub(crate) fn set_pet_visibility_reason<R: Runtime>(
     reason: PetVisibilityReason,
 ) {
     manager.state::<PetVisibilityState>().set_reason(reason);
+    refresh_shell_presence_menu(manager);
 }
 
 pub(crate) fn get_pet_visibility_reason<R: Runtime>(
@@ -508,6 +509,16 @@ fn register_native_chat_handoff<R: Runtime>(
         Some((ready_id, failed_id));
 
     listener_ids
+}
+
+fn refresh_shell_presence_menu<R: Runtime>(manager: &impl Manager<R>) {
+    if let Err(error) = crate::platform::tray::refresh_system_presence_tray_menu(manager) {
+        crate::commands::diagnostics::append_native_diagnostic_event(
+            "system-presence-menu-refresh",
+            "warn",
+            &error.to_string(),
+        );
+    }
 }
 
 fn register_native_chat_window_destroyed_recovery<R: Runtime>(

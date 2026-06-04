@@ -104,7 +104,7 @@ AI 聊天窗口有一个 shell 级 handoff 例外：`src/shell/pet-chat-handoff.
 
 该入口的长期职责只包含少量全局窗口动作：
 
-- 显示 / 隐藏主桌宠窗口
+- 显示 / 隐藏主桌宠窗口；原生菜单按主窗口当前状态合并为单个 `显示桌宠` 或 `隐藏桌宠` 项，主窗口不可用时该项置灰
 - 打开 / 聚焦 AI 聊天窗口
 - 打开 / 聚焦控制台
 - 打开 / 聚焦控制台的 AI 设置分区
@@ -134,7 +134,7 @@ Rust 层注册前端可调用命令。与 Host Shell / Windowing 直接相关的
 
 此外，Rust `setup` 会在应用启动时读取主窗口坐标状态，并在主窗口显示前设置窗口位置。前端仍会把旧 `localAppState.petWindowPosition` 坐标迁移到该 shell 状态中，但启动恢复优先以 shell 状态为准。
 
-Rust `setup` 也是系统级常驻入口的注册位置。tray / menu item id 应使用稳定英文 id，例如 `show-pet`、`hide-pet`、`open-chat`、`open-console`、`open-ai-settings` 和 `quit`；这些 id 与用户可见中文菜单文案分离，避免后续 copy 调整影响动作分派。
+Rust `setup` 也是系统级常驻入口的注册位置。tray / menu item id 应使用稳定英文 id，例如 `show-pet`、`hide-pet`、`open-chat`、`open-console`、`open-ai-settings` 和 `quit`；这些 id 与用户可见中文菜单文案分离，避免后续 copy 调整影响动作分派。用户可见菜单中 `show-pet` 与 `hide-pet` 互斥显示：主窗口真实可见且 reason 为 `visible` 时显示 `隐藏桌宠`，主窗口隐藏或被聊天 handoff 接管时显示 `显示桌宠`，主窗口对象不可用时保留对应找回 / 隐藏语义但置灰。
 
 当前系统级入口实现落点是 `src-tauri/src/platform/tray.rs` 与 `src-tauri/src/platform/windowing.rs`：前者负责原生菜单注册、稳定 item id 解析和事件分派；后者负责主窗口显示 / 隐藏、`pet-chat` / `pet-console` 创建或聚焦、`pet-console:navigate-section` 事件以及可见性 reason。系统级入口打开或聚焦聊天窗口时，Rust 侧也会生成 `handoffId`、注册 companion stage ready / failed / closing 监听，并复用 `hidden-by-chat-handoff` 与 `hidden-by-user` 的恢复规则；如果聊天窗口创建或事件投递失败，必须清理已注册监听，避免 recovery surface 留下失效全局 listener。`src-tauri/src/commands/presence.rs` 只把可见性 reason 暴露给前端 handoff，不承接业务配置。
 

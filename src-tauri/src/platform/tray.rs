@@ -1,7 +1,10 @@
-use crate::platform::windowing::{dispatch_shell_presence_action, ShellPresenceAction};
+use crate::platform::windowing::{
+    dispatch_shell_presence_action, get_pet_visibility_reason, PetVisibilityReason,
+    ShellPresenceAction,
+};
 use tauri::{
     image::Image,
-    menu::{MenuBuilder, MenuId},
+    menu::{Menu, MenuBuilder, MenuId, MenuItemBuilder},
     tray::TrayIconBuilder,
     App, Manager, Runtime,
 };
@@ -14,9 +17,50 @@ pub(crate) const OPEN_CONSOLE_ID: &str = "open-console";
 pub(crate) const OPEN_AI_SETTINGS_ID: &str = "open-ai-settings";
 pub(crate) const QUIT_ID: &str = "quit";
 
-pub(crate) fn shell_presence_action_from_menu_id(
-    menu_id: &MenuId,
-) -> Option<ShellPresenceAction> {
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct PetVisibilityMenuAction {
+    pub(crate) id: &'static str,
+    pub(crate) text: &'static str,
+    pub(crate) enabled: bool,
+}
+
+pub(crate) fn pet_visibility_menu_action(
+    reason: PetVisibilityReason,
+    main_window_visible: Option<bool>,
+) -> PetVisibilityMenuAction {
+    let Some(main_window_visible) = main_window_visible else {
+        return match reason {
+            PetVisibilityReason::Visible => PetVisibilityMenuAction {
+                id: HIDE_PET_ID,
+                text: "隐藏桌宠",
+                enabled: false,
+            },
+            PetVisibilityReason::HiddenByUser | PetVisibilityReason::HiddenByChatHandoff => {
+                PetVisibilityMenuAction {
+                    id: SHOW_PET_ID,
+                    text: "显示桌宠",
+                    enabled: false,
+                }
+            }
+        };
+    };
+
+    if main_window_visible && reason == PetVisibilityReason::Visible {
+        PetVisibilityMenuAction {
+            id: HIDE_PET_ID,
+            text: "隐藏桌宠",
+            enabled: true,
+        }
+    } else {
+        PetVisibilityMenuAction {
+            id: SHOW_PET_ID,
+            text: "显示桌宠",
+            enabled: true,
+        }
+    }
+}
+
+pub(crate) fn shell_presence_action_from_menu_id(menu_id: &MenuId) -> Option<ShellPresenceAction> {
     match menu_id.0.as_str() {
         SHOW_PET_ID => Some(ShellPresenceAction::ShowPet),
         HIDE_PET_ID => Some(ShellPresenceAction::HidePet),
@@ -28,19 +72,45 @@ pub(crate) fn shell_presence_action_from_menu_id(
     }
 }
 
-pub(crate) fn setup_system_presence_tray<R: Runtime>(
+fn build_system_presence_menu<R: Runtime>(
     manager: &impl Manager<R>,
-    default_icon: Option<Image<'_>>,
-) -> tauri::Result<()> {
-    let menu = MenuBuilder::new(manager)
-        .text(SHOW_PET_ID, "显示桌宠")
-        .text(HIDE_PET_ID, "隐藏桌宠")
+    reason: PetVisibilityReason,
+) -> tauri::Result<Menu<R>> {
+    let main_window_visible = manager
+        .get_webview_window("main")
+        .map(|window| window.is_visible().unwrap_or(false));
+    let visibility_action = pet_visibility_menu_action(reason, main_window_visible);
+
+    MenuBuilder::new(manager)
+        .item(
+            &MenuItemBuilder::with_id(visibility_action.id, visibility_action.text)
+                .enabled(visibility_action.enabled)
+                .build(manager)?,
+        )
         .text(OPEN_CHAT_ID, "打开聊天")
         .text(OPEN_CONSOLE_ID, "打开控制台")
         .text(OPEN_AI_SETTINGS_ID, "打开 AI 设置")
         .separator()
         .text(QUIT_ID, "退出 z-pet")
-        .build()?;
+        .build()
+}
+
+pub(crate) fn refresh_system_presence_tray_menu<R: Runtime>(
+    manager: &impl Manager<R>,
+) -> tauri::Result<()> {
+    let Some(tray) = manager.app_handle().tray_by_id(TRAY_ID) else {
+        return Ok(());
+    };
+    let menu = build_system_presence_menu(manager, get_pet_visibility_reason(manager))?;
+    tray.set_menu(Some(menu))?;
+    Ok(())
+}
+
+pub(crate) fn setup_system_presence_tray<R: Runtime>(
+    manager: &impl Manager<R>,
+    default_icon: Option<Image<'_>>,
+) -> tauri::Result<()> {
+    let menu = build_system_presence_menu(manager, get_pet_visibility_reason(manager))?;
     let mut tray = TrayIconBuilder::with_id(TRAY_ID)
         .menu(&menu)
         .tooltip("z-pet")
@@ -117,6 +187,70 @@ mod tests {
         assert_eq!(
             shell_presence_action_from_menu_id(&menu_id("open-provider-form")),
             None,
+        );
+    }
+
+    #[test]
+    fn uses_hide_item_when_pet_is_visible() {
+        assert_eq!(
+            pet_visibility_menu_action(PetVisibilityReason::Visible, Some(true)),
+            PetVisibilityMenuAction {
+                id: HIDE_PET_ID,
+                text: "隐藏桌宠",
+                enabled: true,
+            },
+        );
+    }
+
+    #[test]
+    fn uses_show_item_when_pet_is_hidden() {
+        assert_eq!(
+            pet_visibility_menu_action(PetVisibilityReason::HiddenByUser, Some(false)),
+            PetVisibilityMenuAction {
+                id: SHOW_PET_ID,
+                text: "显示桌宠",
+                enabled: true,
+            },
+        );
+        assert_eq!(
+            pet_visibility_menu_action(PetVisibilityReason::HiddenByChatHandoff, Some(false)),
+            PetVisibilityMenuAction {
+                id: SHOW_PET_ID,
+                text: "显示桌宠",
+                enabled: true,
+            },
+        );
+    }
+
+    #[test]
+    fn uses_show_item_when_pet_intent_is_visible_but_window_is_still_hidden() {
+        assert_eq!(
+            pet_visibility_menu_action(PetVisibilityReason::Visible, Some(false)),
+            PetVisibilityMenuAction {
+                id: SHOW_PET_ID,
+                text: "显示桌宠",
+                enabled: true,
+            },
+        );
+    }
+
+    #[test]
+    fn disables_pet_visibility_item_when_main_window_is_unavailable() {
+        assert_eq!(
+            pet_visibility_menu_action(PetVisibilityReason::Visible, None),
+            PetVisibilityMenuAction {
+                id: HIDE_PET_ID,
+                text: "隐藏桌宠",
+                enabled: false,
+            },
+        );
+        assert_eq!(
+            pet_visibility_menu_action(PetVisibilityReason::HiddenByUser, None),
+            PetVisibilityMenuAction {
+                id: SHOW_PET_ID,
+                text: "显示桌宠",
+                enabled: false,
+            },
         );
     }
 }

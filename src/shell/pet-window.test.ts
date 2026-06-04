@@ -71,6 +71,7 @@ describe('pet-window', () => {
 
   it('shows the current tauri window when reveal is requested', async () => {
     const show = vi.fn(async () => undefined);
+    invokeMock.mockResolvedValue(undefined);
 
     getCurrentWindowMock.mockReturnValue({
       show,
@@ -88,10 +89,14 @@ describe('pet-window', () => {
     await controller.showWindow?.();
 
     expect(show).toHaveBeenCalledOnce();
+    expect(invokeMock).toHaveBeenCalledWith('write_pet_visibility_reason', {
+      reason: 'visible',
+    });
   });
 
   it('hides the current tauri window when visual handoff is requested', async () => {
     const hide = vi.fn(async () => undefined);
+    invokeMock.mockResolvedValue(undefined);
 
     getCurrentWindowMock.mockReturnValue({
       hide,
@@ -109,6 +114,9 @@ describe('pet-window', () => {
     await controller.hideWindow?.();
 
     expect(hide).toHaveBeenCalledOnce();
+    expect(invokeMock).toHaveBeenCalledWith('write_pet_visibility_reason', {
+      reason: 'hidden-by-user',
+    });
   });
 
   it('reads current tauri window visibility for recovery decisions', async () => {

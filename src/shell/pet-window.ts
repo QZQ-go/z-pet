@@ -187,6 +187,14 @@ export function createPetWindowController(): PetWindowController {
     }
   }
 
+  async function writeVisibilityReason(reason: 'visible' | 'hidden-by-user'): Promise<void> {
+    try {
+      await invoke('write_pet_visibility_reason', { reason });
+    } catch (error) {
+      logWindowControllerError('sync visibility reason', error);
+    }
+  }
+
   async function syncWindowFrameNatively(options: {
     position: LogicalPointValue;
     size: LogicalSizeValue;
@@ -305,6 +313,7 @@ export function createPetWindowController(): PetWindowController {
 
       try {
         await currentWindow.show();
+        await writeVisibilityReason('visible');
       } catch (error) {
         logWindowControllerError('show window', error);
       }
@@ -316,6 +325,7 @@ export function createPetWindowController(): PetWindowController {
 
       try {
         await currentWindow.hide();
+        await writeVisibilityReason('hidden-by-user');
       } catch (error) {
         logWindowControllerError('hide window', error);
       }
