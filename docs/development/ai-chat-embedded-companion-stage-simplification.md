@@ -167,6 +167,14 @@ npm run build
 
 ### Wave 2：舞台视觉减负与响应式 QA
 
+状态：done（2026-06-04 已完成桌面 / 窄屏视觉 QA）。
+
+进展：
+
+- 删除菜单后右侧 stage 保持纯陪伴区，不新增工具按钮、状态卡或第二控制面；
+- 已压缩窄屏 bottom stage 高度和桌宠缩放，修复 bottom stage 与 composer 重叠问题；
+- 已确认 1280x800 桌面和 680x820 窄屏下 stage 菜单 DOM 不存在，桌宠主体、floor / shadow 可见，composer 不被遮挡。
+
 目标：
 
 - 检查右侧 stage 删除菜单后的视觉重心；
