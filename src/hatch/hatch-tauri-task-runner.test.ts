@@ -1,11 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
 import {
+	HATCH_TAURI_CANCEL_COMMAND,
 	HATCH_TAURI_CLEANUP_COMMAND,
 	HATCH_TAURI_CREATE_COMMAND,
 	HATCH_TAURI_EXECUTE_COMMAND,
 	HATCH_TAURI_GET_STATUS_COMMAND,
 	HATCH_TAURI_RETRY_COMMAND,
 	assertLoadedHatchTaskStatus,
+	cancelHatchTask,
 	cleanupHatchTask,
 	createHatchTask,
 	createTauriHatchGenerationTaskRunner,
@@ -237,6 +239,52 @@ describe("hatch tauri task runner", () => {
 			taskId: "hatch-abc123",
 			retryKind: "retry-slot",
 			slotId: "working",
+		});
+	});
+
+	it("cancels a hatch task through the native cancel command", async () => {
+		const invoke = vi.fn<HatchTauriTaskInvoker>(async () =>
+			createToolSnapshot({
+				status: "cancelled",
+				phase: "cleanup",
+				artifact: {
+					kind: "zpet-package",
+					available: false,
+					hasPreview: false,
+				},
+			}),
+		);
+
+		const snapshot = await cancelHatchTask({
+			invoke,
+			taskId: "hatch-abc123",
+		});
+
+		expect(invoke).toHaveBeenCalledWith(HATCH_TAURI_CANCEL_COMMAND, {
+			taskId: "hatch-abc123",
+		});
+		expect(snapshot.status).toBe("cancelled");
+	});
+
+	it("wires cancelTask on the tauri runner", async () => {
+		const invoke = vi.fn<HatchTauriTaskInvoker>(async () =>
+			createToolSnapshot({
+				status: "cancelled",
+				phase: "cleanup",
+				artifact: {
+					kind: "zpet-package",
+					available: false,
+					hasPreview: false,
+				},
+			}),
+		);
+		const runner = createTauriHatchGenerationTaskRunner({ invoke });
+
+		const snapshot = await runner.cancelTask("hatch-abc123");
+
+		expect(snapshot.status).toBe("cancelled");
+		expect(invoke).toHaveBeenCalledWith(HATCH_TAURI_CANCEL_COMMAND, {
+			taskId: "hatch-abc123",
 		});
 	});
 

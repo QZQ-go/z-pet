@@ -13,6 +13,7 @@ export const HATCH_TAURI_EXECUTE_COMMAND = "hatch_task_execute";
 export const HATCH_TAURI_GET_STATUS_COMMAND = "hatch_task_get_status";
 export const HATCH_TAURI_CLEANUP_COMMAND = "hatch_task_cleanup";
 export const HATCH_TAURI_RETRY_COMMAND = "hatch_task_retry";
+export const HATCH_TAURI_CANCEL_COMMAND = "hatch_task_cancel";
 
 export type HatchTauriTaskInvoker = (
 	command: string,
@@ -50,8 +51,8 @@ export function createTauriHatchGenerationTaskRunner(
 				packageOutput: statusInput.packageOutput,
 			});
 		},
-		async cancelTask() {
-			throw new Error("Hatch task cancellation is not connected yet");
+		async cancelTask(taskId) {
+			return cancelHatchTask({ invoke, taskId });
 		},
 		async retryTask(taskId, options) {
 			return retryHatchTask({
@@ -125,6 +126,22 @@ export async function retryHatchTask({
 	const parsed = parseHatchGenerationTaskSnapshot(result);
 	if (parsed.status === "invalid") {
 		throw new Error(`Hatch task retry returned an invalid snapshot: ${parsed.reason}`);
+	}
+
+	return parsed.snapshot;
+}
+
+export async function cancelHatchTask({
+	invoke,
+	taskId,
+}: {
+	invoke: HatchTauriTaskInvoker;
+	taskId: string;
+}): Promise<HatchGenerationTaskSnapshot> {
+	const result = await invoke(HATCH_TAURI_CANCEL_COMMAND, { taskId });
+	const parsed = parseHatchGenerationTaskSnapshot(result);
+	if (parsed.status === "invalid") {
+		throw new Error(`Hatch task cancellation returned an invalid snapshot: ${parsed.reason}`);
 	}
 
 	return parsed.snapshot;

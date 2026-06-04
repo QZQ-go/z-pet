@@ -26,6 +26,7 @@ const DEFAULT_PROFILE_ID: &str = "single-image-suite";
 const HATCH_TASK_ROOT_DIRECTORY: &str = "hatch-tasks";
 const HATCH_TASK_PACKAGE_FILE_NAME: &str = "package.zpet";
 const HATCH_TASK_PACKAGE_MAX_BYTES: u64 = 100 * 1024 * 1024;
+const HATCH_TASK_CANCEL_FILE_NAME: &str = "cancel-request.json";
 const DEFAULT_HATCH_EXECUTOR_COMMAND: &str = "zpet-hatch";
 const PACKAGE_PREVIEW_RUN_PATH: &str = "qa/package-preview.webp";
 const HATCH_REFERENCE_DIRECTORY: &str = "reference";
@@ -199,6 +200,24 @@ pub(crate) fn hatch_task_open_package(
     result
 }
 
+#[tauri::command]
+pub(crate) fn hatch_task_cancel(
+    app_handle: tauri::AppHandle,
+    task_id: String,
+) -> Result<Value, String> {
+    let started_at = Instant::now();
+    let result: Result<Value, String> = (|| {
+        let task_dir = resolve_hatch_task_dir_for_task_id(&app_handle, &task_id)?;
+        cancel_hatch_task_from_resolved_task_dir(&task_dir)
+    })();
+
+    if let Err(error) = &result {
+        record_hatch_task_command_diagnostic("hatch_task_cancel", started_at, error);
+    }
+
+    result
+}
+
 #[derive(Clone, Copy)]
 enum CleanupSnapshotState {
     NotStarted,
@@ -363,9 +382,9 @@ fn create_hatch_task_in_root(root: &Path, request: &Value) -> Result<Value, Stri
 }
 
 fn execute_hatch_task_from_resolved_task_dir(
-    task_dir: &Path,
-    stage: &str,
-    executor: &dyn HatchTaskExecutor,
+	task_dir: &Path,
+	stage: &str,
+	executor: &dyn HatchTaskExecutor,
 ) -> Result<Value, String> {
     let task_dir = task_dir
         .canonicalize()
@@ -379,6 +398,13 @@ fn execute_hatch_task_from_resolved_task_dir(
     )?;
     if !run_dir.starts_with(&task_dir) {
         return Err("Hatch task run directory escaped the task directory".to_string());
+    }
+    if hatch_task_cancel_requested(&task_dir)? {
+        return load_task_snapshot_from_run(
+            &run_dir,
+            None,
+            CleanupSnapshotState::NotStarted,
+        );
     }
     let package_output = resolve_hatch_task_package_output(&task_dir)?;
 
@@ -541,7 +567,25 @@ fn open_hatch_task_package_from_resolved_task_dir(task_dir: &Path) -> Result<Val
     }))
 }
 
-fn build_task_snapshot_with_cleanup(
+fn cancel_hatch_task_from_resolved_task_dir(task_dir: &Path) -> Result<Value, String> {
+    let task_dir = task_dir
+        .canonicalize()
+        .map_err(|_| "Hatch task directory could not be resolved".to_string())?;
+    reject_symlink_path(&task_dir, "Hatch task directory must not be a symlink")?;
+    let run_dir = resolve_hatch_run_dir(
+        task_dir
+            .join("run")
+            .to_str()
+            .ok_or_else(|| "Invalid hatch task run directory".to_string())?,
+    )?;
+    if !run_dir.starts_with(&task_dir) {
+        return Err("Hatch task run directory escaped the task directory".to_string());
+    }
+    write_hatch_task_cancel_marker(&task_dir)?;
+    load_task_snapshot_from_run(&run_dir, None, CleanupSnapshotState::NotStarted)
+}
+
+fn build_task_snapshot_with_status_override(
     request: &Value,
     jobs: &[Value],
     coverage: Option<&Value>,
@@ -550,8 +594,10 @@ fn build_task_snapshot_with_cleanup(
     package_has_preview: bool,
     package_id: Option<&str>,
     cleanup_state: CleanupSnapshotState,
+    status_override: Option<(&'static str, &'static str)>,
 ) -> Value {
-    let (status, phase) = resolve_task_status_phase(jobs, coverage, summary, package_available);
+    let (status, phase) = status_override
+        .unwrap_or_else(|| resolve_task_status_phase(jobs, coverage, summary, package_available));
     let failure = if status == "failed" {
         build_task_failure(coverage, summary, jobs)
     } else {
@@ -1304,6 +1350,9 @@ fn load_task_snapshot_from_run(
     let run_dir = run_dir
         .canonicalize()
         .map_err(|_| "Hatch task run directory could not be resolved".to_string())?;
+    let task_dir = run_dir
+        .parent()
+        .ok_or_else(|| "Hatch task directory could not be resolved".to_string())?;
     let package_available = package_output.is_some();
     let package_id = package_output.and_then(package_artifact_id);
     let request = read_required_run_json(&run_dir, "zpet_request.json")?;
@@ -1316,8 +1365,13 @@ fn load_task_snapshot_from_run(
     let summary = read_optional_run_json(&run_dir, "qa/run-summary.json")?;
     let package_has_preview = package_available
         && resolve_optional_run_file(&run_dir, PACKAGE_PREVIEW_RUN_PATH)?.is_some();
+    let status_override = if hatch_task_cancel_requested(task_dir)? {
+        Some(("cancelled", "cleanup"))
+    } else {
+        None
+    };
 
-    Ok(build_task_snapshot_with_cleanup(
+    Ok(build_task_snapshot_with_status_override(
         &request,
         jobs,
         coverage.as_ref(),
@@ -1326,6 +1380,7 @@ fn load_task_snapshot_from_run(
         package_has_preview,
         package_id.as_deref(),
         cleanup_state,
+        status_override,
     ))
 }
 
@@ -1409,6 +1464,50 @@ fn cleanup_hatch_task_intermediates(run_dir: &Path) -> Result<(), String> {
     }
 
     Ok(())
+}
+
+fn hatch_task_cancel_requested(task_dir: &Path) -> Result<bool, String> {
+    let marker_path = task_dir.join(HATCH_TASK_CANCEL_FILE_NAME);
+    let metadata = match marker_path.symlink_metadata() {
+        Ok(metadata) => metadata,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(false),
+        Err(_) => return Err("Hatch task cancel marker could not be inspected".to_string()),
+    };
+    if metadata.file_type().is_symlink() {
+        return Err("Hatch task cancel marker must not be a symlink".to_string());
+    }
+    if !metadata.is_file() {
+        return Err("Hatch task cancel marker must be a file".to_string());
+    }
+    let canonical_task_dir = task_dir
+        .canonicalize()
+        .map_err(|_| "Hatch task directory could not be resolved".to_string())?;
+    let canonical_marker = marker_path
+        .canonicalize()
+        .map_err(|_| "Hatch task cancel marker could not be resolved".to_string())?;
+    if !canonical_marker.starts_with(&canonical_task_dir) {
+        return Err("Hatch task cancel marker escaped the task directory".to_string());
+    }
+
+    Ok(true)
+}
+
+fn write_hatch_task_cancel_marker(task_dir: &Path) -> Result<(), String> {
+    let marker_path = task_dir.join(HATCH_TASK_CANCEL_FILE_NAME);
+    if marker_path
+        .symlink_metadata()
+        .map(|metadata| metadata.file_type().is_symlink())
+        .unwrap_or(false)
+    {
+        return Err("Hatch task cancel marker must not be a symlink".to_string());
+    }
+    write_hatch_run_json(
+        &marker_path,
+        &json!({
+            "format": "z-pet-hatch-task-cancel-request",
+            "version": 1,
+        }),
+    )
 }
 
 fn read_optional_run_json(run_dir: &Path, relative_path: &str) -> Result<Option<Value>, String> {
@@ -2333,6 +2432,68 @@ mod tests {
             open_hatch_task_package_from_resolved_task_dir(&task_dir).unwrap_err(),
             "Hatch task package output payload is invalid"
         );
+
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn hatch_task_cancel_marks_task_without_paths() {
+        let root = create_test_root();
+        let created = create_hatch_task_in_root(
+            &root,
+            &json!({
+                "profileId": "single-image-suite",
+                "petName": "Hatch 小Z",
+            }),
+        )
+        .expect("task should be created");
+        let task_id = created["taskId"]
+            .as_str()
+            .expect("task id should be present");
+        let task_dir = root.join(task_id);
+
+        let snapshot = cancel_hatch_task_from_resolved_task_dir(&task_dir)
+            .expect("task should be cancelled");
+        let serialized = serde_json::to_string(&snapshot).expect("snapshot should serialize");
+
+        assert_eq!(snapshot["taskId"], task_id);
+        assert_eq!(snapshot["status"], "cancelled");
+        assert_eq!(snapshot["phase"], "cleanup");
+        assert!(task_dir.join(HATCH_TASK_CANCEL_FILE_NAME).exists());
+        assert!(!serialized.contains(root.to_str().expect("test path should be valid unicode")));
+        assert!(!serialized.contains(HATCH_TASK_CANCEL_FILE_NAME));
+
+        let refreshed = get_hatch_task_status_from_resolved_task_dir(&task_dir)
+            .expect("cancelled task status should load");
+        assert_eq!(refreshed["status"], "cancelled");
+        assert_eq!(refreshed["phase"], "cleanup");
+
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn hatch_task_execute_stops_when_cancel_was_requested() {
+        let root = create_test_root();
+        let created = create_hatch_task_in_root(
+            &root,
+            &json!({
+                "profileId": "single-image-suite",
+                "petName": "Hatch 小Z",
+            }),
+        )
+        .expect("task should be created");
+        let task_id = created["taskId"]
+            .as_str()
+            .expect("task id should be present");
+        let task_dir = root.join(task_id);
+        write_hatch_task_cancel_marker(&task_dir).expect("cancel marker should be written");
+        let executor = FakeHatchTaskExecutor::default();
+
+        let snapshot = execute_hatch_task_from_resolved_task_dir(&task_dir, "generate", &executor)
+            .expect("cancelled execute should return snapshot");
+
+        assert_eq!(snapshot["status"], "cancelled");
+        assert!(executor.calls.borrow().is_empty());
 
         let _ = fs::remove_dir_all(root);
     }

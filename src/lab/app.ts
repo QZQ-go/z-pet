@@ -488,24 +488,31 @@ export function mountPetLabApp(
 
 	taskStatus.addEventListener("click", (event) => {
 		const target = event.target;
-		if (!(target instanceof HTMLElement) || !currentSnapshot || isTaskActionPending) {
+		if (!(target instanceof HTMLElement) || !currentSnapshot) {
+			return;
+		}
+		const isCancelAction = Boolean(target.closest("[data-lab-cancel-task]"));
+		if (isTaskActionPending && !isCancelAction) {
 			return;
 		}
 		if (target.closest("[data-lab-refresh-task]")) {
 			const snapshot = currentSnapshot;
 			void runLabTaskAction({
-				message: "正在刷新任务状态…",
+				message: { tone: "info", text: "正在刷新任务状态…" },
 				action: () => taskRunner.getTaskStatus({ taskId: snapshot.taskId }),
 				onLoaded: updateTaskStatus,
 				setPending: setTaskActionPending,
-				taskStatus,
+				setMessage: (message) => {
+					packageStatusMessage = message;
+				},
+				syncTaskStatus,
 			});
 			return;
 		}
 		if (target.closest("[data-lab-run-task]")) {
 			const snapshot = currentSnapshot;
 			void runLabTaskAction({
-				message: "正在执行生成流程…",
+				message: { tone: "info", text: "正在执行生成流程…" },
 				action: () =>
 					runLabHatchPipeline({
 						taskRunner,
@@ -514,7 +521,27 @@ export function mountPetLabApp(
 					}),
 				onLoaded: updateTaskStatus,
 				setPending: setTaskActionPending,
-				taskStatus,
+				setMessage: (message) => {
+					packageStatusMessage = message;
+				},
+				syncTaskStatus,
+			});
+			return;
+		}
+		if (target.closest("[data-lab-cancel-task]")) {
+			const snapshot = currentSnapshot;
+			void runLabTaskAction({
+				message: { tone: "info", text: "正在取消生成任务…" },
+				action: async () => ({
+					status: "loaded",
+					snapshot: await taskRunner.cancelTask(snapshot.taskId),
+				}),
+				onLoaded: updateTaskStatus,
+				setPending: setTaskActionPending,
+				setMessage: (message) => {
+					packageStatusMessage = message;
+				},
+				syncTaskStatus,
 			});
 			return;
 		}
@@ -522,25 +549,31 @@ export function mountPetLabApp(
 			const snapshot = currentSnapshot;
 			const slotId = snapshot.failure?.retryScope?.slotId;
 			void runLabTaskAction({
-				message: "正在重试任务…",
+				message: { tone: "info", text: "正在重试任务…" },
 				action: async () => ({
 					status: "loaded",
 					snapshot: await taskRunner.retryTask(snapshot.taskId, { slotId }),
 				}),
 				onLoaded: updateTaskStatus,
 				setPending: setTaskActionPending,
-				taskStatus,
+				setMessage: (message) => {
+					packageStatusMessage = message;
+				},
+				syncTaskStatus,
 			});
 			return;
 		}
 		if (target.closest("[data-lab-cleanup-task]")) {
 			const snapshot = currentSnapshot;
 			void runLabTaskAction({
-				message: "正在清理可再生产物…",
+				message: { tone: "info", text: "正在清理可再生产物…" },
 				action: () => taskRunner.cleanupTask({ taskId: snapshot.taskId }),
 				onLoaded: updateTaskStatus,
 				setPending: setTaskActionPending,
-				taskStatus,
+				setMessage: (message) => {
+					packageStatusMessage = message;
+				},
+				syncTaskStatus,
 			});
 			return;
 		}
@@ -880,19 +913,21 @@ async function runLabTaskAction({
 	action,
 	onLoaded,
 	setPending,
-	taskStatus,
+	setMessage,
+	syncTaskStatus,
 }: {
-	message: string;
+	message: LabPackageStatusMessage;
 	action: () => Promise<
 		| { status: "loaded"; snapshot: HatchGenerationTaskSnapshot }
 		| { status: "failed"; reason: string }
 	>;
 	onLoaded: (snapshot: HatchGenerationTaskSnapshot) => void;
 	setPending: (pending: boolean) => void;
-	taskStatus: HTMLElement;
+	setMessage: (message: LabPackageStatusMessage | null) => void;
+	syncTaskStatus: () => void;
 }): Promise<void> {
+	setMessage(message);
 	setPending(true);
-	taskStatus.innerHTML = renderTaskPending(message);
 	try {
 		const result = await action();
 		setPending(false);
@@ -900,10 +935,12 @@ async function runLabTaskAction({
 			onLoaded(result.snapshot);
 			return;
 		}
-		taskStatus.innerHTML = renderTaskError("任务状态不可用，请稍后重试。");
+		setMessage({ tone: "error", text: "任务状态不可用，请稍后重试。" });
+		syncTaskStatus();
 	} catch {
 		setPending(false);
-		taskStatus.innerHTML = renderTaskError("任务操作失败，请稍后重试。");
+		setMessage({ tone: "error", text: "任务操作失败，请稍后重试。" });
+		syncTaskStatus();
 	}
 }
 
@@ -944,6 +981,9 @@ function renderTaskStatus(
 	const cleanupAction = actions.includes("cleanup")
 		? `<button class="pet-lab-button" type="button" data-lab-cleanup-task ${pending ? "disabled" : ""}>清理</button>`
 		: "";
+	const cancelAction = actions.includes("cancel")
+		? `<button class="pet-lab-button" type="button" data-lab-cancel-task ${packagePending ? "disabled" : ""}>取消生成</button>`
+		: "";
 	const reviewAction = snapshot.status === "needs-review" && snapshot.packageResult
 		? `<button class="pet-lab-button pet-lab-button--primary" type="button" data-lab-open-package-review ${pending ? "disabled" : ""}>审阅安装</button>`
 		: "";
@@ -972,6 +1012,7 @@ function renderTaskStatus(
 			${reviewAction}
 			${runAction}
 			<button class="pet-lab-button" type="button" data-lab-refresh-task ${pending ? "disabled" : ""}>刷新</button>
+			${cancelAction}
 			${retryAction}
 			${cleanupAction}
 		</div>

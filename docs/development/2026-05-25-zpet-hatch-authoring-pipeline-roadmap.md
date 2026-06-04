@@ -350,7 +350,10 @@ Manifest 应填充：
 - renderer 已新增 Hatch task package review opener，把 native 返回的私有包 bytes 复用现有 `.zpet` 安装前 review 解析逻辑，并继续要求 `single-image-suite` 的 required slots 覆盖完整；
 - Lab 的 `needs-review` task 结果已显示“审阅安装”动作，可打开生成包摘要、素材 / 图库项数量和 package id，用户确认后复用现有 `PetSuitePackageImporter.importOpenedSuitePackage` 安装为本机套组；
 - Lab 安装成功、重复、失败会映射到保守文案与状态提示；安装成功通过 preferences service 写回新套组，仍不自动切换当前桌宠，也不接触 run dir、package output、prompt 原文、provider payload 或 provider 凭据；
-- 该入口仍不直接理解 prompt、provider payload、背景移除算法、QA 规则、run folder 或 package 本机路径；剩余工作集中在后台任务 / sidecar 形态、生成中取消 / 细粒度进度。
+- native 已新增并注册 `hatch_task_cancel`，通过 opaque `taskId` 在 App 私有 task 目录写入低敏 cancel marker；status / execute 会把该 marker 解析为 `cancelled` snapshot，renderer 仍不持有 run dir；
+- `HatchGenerationTaskRunner.cancelTask` 已接入 Tauri cancel command，Lab 在 queued / running task 上显示“取消生成”，调用取消后继续通过同一 snapshot contract 展示 `cancelled` 状态；
+- 当前取消是同步 CLI 执行器之前的保守边界：它能阻止后续 stage 继续执行，并让后续 status 返回 cancelled，但还不能强杀已经进入 `Command.status()` 的当前子进程；
+- 该入口仍不直接理解 prompt、provider payload、背景移除算法、QA 规则、run folder 或 package 本机路径；剩余工作集中在后台任务 / sidecar 形态和细粒度进度。
 
 ### Phase 6：动画与 Atlas 探索
 
@@ -447,13 +450,14 @@ codex-style-atlas
 - `hatch_task_open_package` 已补齐 App 私有 task package 的读取边界：renderer 只用 opaque `taskId` 请求 package review，native 只回传 `hatch-package-*` id 与 bytes，不回传 `.zpet` 本机路径；
 - `src/hatch/hatch-task-package-review.ts` 已把 Hatch task package 转换为共享 `OpenedPetSuitePackageReview`，复用 `.zpet` 解析、required slot 校验和低敏诊断边界；
 - `src/lab/app.ts` 已把 needs-review package result 接到安装前 review / import：Lab 可展示生成包摘要并在用户确认后复用 `PetSuitePackageImporter.importOpenedSuitePackage` 写入本机 preferences；
-- Phase 5 的完整一键生成任务体验仍未全部稳定，因此暂不新增长期产品 / 设计文档；后续应优先补后台任务 / sidecar 形态、生成中取消与细粒度进度。
+- `hatch_task_cancel` / `HatchGenerationTaskRunner.cancelTask` / Lab “取消生成” 已落地同步执行器下的取消请求闭环；它不暴露路径或凭据，也不承诺能强杀当前运行中的 CLI 子进程；
+- Phase 5 的完整一键生成任务体验仍未全部稳定，因此暂不新增长期产品 / 设计文档；后续应优先补后台任务 / sidecar 形态与细粒度进度，并在后台化后把 cancel marker 接到子进程中断或 CLI cooperative cancellation。
 
 ## 当前建议
 
 Phase 1-4 的 CLI authoring package 闭环、工具侧 provider raw asset generate / bgremove 阶段，以及 Phase 5 中“导入 / 安装 Hatch 结果并在安装前审阅 contact sheet”的 App 消费闭环已经落地。Lab 也已经可以创建 queued task，通过既有 native execute boundary 顺序推进 `generate -> bgremove -> qa -> package`，并把 `needs-review` package result 打开为安装前 review，用户确认后复用现有 `.zpet` importer 安装为本机套组。Generate 阶段已经能从本机凭据文件的 Hatch 专用 refs 获取账号密码并只注入子进程 env，Lab 也能保存 / 清除这组 Hatch provider 凭据。
 
-下一步不宜继续把 prompt、QA 或 provider 细节塞进主应用。低敏 task snapshot v1、native create/status/execute/retry/open-package adapter、受限 cleanup adapter、native Hatch credential bridge、Lab 凭据配置、Lab 阶段编排和 Lab review-to-import 已经固定 App 生成任务创建 / 读取 / generate-bgremove-QA-package 执行 / 重试状态修复 / 安装确认 / 清理边界；更稳的下一阶段是补齐后台执行形态、生成中取消和细粒度进度：
+下一步不宜继续把 prompt、QA 或 provider 细节塞进主应用。低敏 task snapshot v1、native create/status/execute/retry/open-package/cancel adapter、受限 cleanup adapter、native Hatch credential bridge、Lab 凭据配置、Lab 阶段编排、Lab review-to-import 和同步执行器下的取消请求已经固定 App 生成任务创建 / 读取 / generate-bgremove-QA-package 执行 / 重试状态修复 / 安装确认 / 取消请求 / 清理边界；更稳的下一阶段是补齐后台执行形态和细粒度进度：
 
 ```text
 background task / sidecar execution shape

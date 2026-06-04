@@ -271,6 +271,88 @@ describe("pet lab app", () => {
 		expect(runner.cleanupTask).toHaveBeenCalledWith({ taskId: "hatch-abc123" });
 	});
 
+	it("cancels a running hatch task by opaque task id", async () => {
+		const root = document.createElement("div");
+		const runningSnapshot = createTaskSnapshot({
+			status: "running",
+			progress: {
+				stage: "generate",
+				completedSlots: 4,
+				totalSlots: 17,
+			},
+		});
+		const cancelledSnapshot = createTaskSnapshot({
+			status: "cancelled",
+			progress: {
+				stage: "cleanup",
+				completedSlots: 4,
+				totalSlots: 17,
+			},
+		});
+		const runner = createTaskRunner(runningSnapshot);
+		vi.mocked(runner.cancelTask).mockResolvedValue(cancelledSnapshot);
+
+		mountPetLabApp(root, { taskRunner: runner });
+		root.querySelector<HTMLInputElement>("[data-lab-pet-name]")!.value = "Hatch 小Z";
+		root.querySelector<HTMLButtonElement>("[data-lab-create-task]")?.click();
+		await flushLabPromises();
+
+		expect(root.textContent).toContain("取消生成");
+		root.querySelector<HTMLButtonElement>("[data-lab-cancel-task]")?.click();
+		await flushLabPromises();
+
+		expect(runner.cancelTask).toHaveBeenCalledWith("hatch-abc123");
+		expect(root.textContent).toContain("已取消");
+		expect(root.textContent).not.toContain("/Users/qzq");
+	});
+
+	it("keeps the cancel action available while a hatch pipeline stage is pending", async () => {
+		const root = document.createElement("div");
+		const runningSnapshot = createTaskSnapshot({
+			status: "running",
+			progress: {
+				stage: "generate",
+				completedSlots: 4,
+				totalSlots: 17,
+			},
+		});
+		const cancelledSnapshot = createTaskSnapshot({
+			status: "cancelled",
+			progress: {
+				stage: "cleanup",
+				completedSlots: 4,
+				totalSlots: 17,
+			},
+		});
+		let resolveExecute: (result: HatchGenerationTaskRunnerResult) => void = () => {};
+		const runner = createTaskRunner(runningSnapshot);
+		vi.mocked(runner.executeTask).mockImplementation(
+			() =>
+				new Promise<HatchGenerationTaskRunnerResult>((resolve) => {
+					resolveExecute = resolve;
+				}),
+		);
+		vi.mocked(runner.cancelTask).mockResolvedValue(cancelledSnapshot);
+
+		mountPetLabApp(root, { taskRunner: runner });
+		root.querySelector<HTMLInputElement>("[data-lab-pet-name]")!.value = "Hatch 小Z";
+		root.querySelector<HTMLButtonElement>("[data-lab-create-task]")?.click();
+		await flushLabPromises();
+
+		root.querySelector<HTMLButtonElement>("[data-lab-run-task]")?.click();
+		await flushLabPromises();
+		const cancelAction = root.querySelector<HTMLButtonElement>("[data-lab-cancel-task]");
+		expect(cancelAction?.disabled).toBe(false);
+
+		cancelAction?.click();
+		await flushLabPromises();
+
+		expect(runner.cancelTask).toHaveBeenCalledWith("hatch-abc123");
+		expect(root.textContent).toContain("已取消");
+		resolveExecute({ status: "loaded", snapshot: cancelledSnapshot });
+		await flushLabPromises();
+	});
+
 	it("runs the hatch task through generate, background removal, QA and package stages", async () => {
 		const root = document.createElement("div");
 		const queuedSnapshot = createTaskSnapshot();
