@@ -3,7 +3,7 @@
 > 状态：done
 > 维护人：qzq
 > 最后更新：2026-06-04
-> 更新触发：`zpet-hatch package` 开始把 QA contact sheet 作为可选 package preview 写入 `.zpet`，主应用 archive / bundle 层可保留该 preview payload
+> 更新触发：控制台 Hatch 安装入口开始在安装前展示 `.zpet` 包内 contact sheet preview，并在用户确认后才导入套组
 
 ## 职责
 
@@ -37,6 +37,8 @@ prepare run
 - `src/suite/pet-suite-package-bundle.ts`
 - `src/suite/pet-suite-package-archive.ts`
 - `src/suite/pet-suite-package-import.ts`
+- `src/console/suite-package-actions.ts`
+- `src/console/suite-panel.ts`
 
 ## Run Folder
 
@@ -185,7 +187,19 @@ Runtime、scheduler、orchestrator、image manager 和 renderer 不理解 hatch 
 
 当前已落地的是 CLI authoring pipeline，以及控制台桌宠套组面板中的“安装 Hatch 结果”入口。
 
-这个 App 入口只通过既有 `PetSuitePackageImporter` / `.zpet` 导入链路消费 `zpet-hatch package` 产物。它不读取 hatch run folder，不执行生成任务，也不直接调用 `tools/z-pet-tool`。导入链路会在低敏 summary 中标记包内是否包含 preview，Hatch 安装成功或重复安装反馈可提示“含预览图”；真正的安装前 contact sheet review 面板尚未接入。
+这个 App 入口只通过既有 `PetSuitePackageImporter` / `.zpet` 导入链路消费 `zpet-hatch package` 产物。它不读取 hatch run folder，不执行生成任务，也不直接调用 `tools/z-pet-tool`。
+
+Hatch 入口当前使用两阶段导入：
+
+```text
+open .zpet
+  -> parse package summary / required slot coverage / optional preview payload
+  -> render contact sheet review surface
+  -> user confirms
+  -> import package into asset store and suite library
+```
+
+安装前 review 只展示包内 `thumbnails/preview.webp` 派生出的临时 object URL 和低敏 summary。取消、确认安装或面板卸载时会释放 object URL；preview 不会安装进 asset store，也不会写入 runtime-facing suite refs。没有 preview 的旧包仍可展示 suite 名称、素材数量和图库项数量，并由用户确认后继续安装。
 
 后续如果继续接入控制台“生成桌宠”任务入口，应通过稳定任务接口、sidecar、本地服务或导入 `.zpet` 包来消费结果。App 层不应直接理解 prompt 细节、背景移除算法、QA 规则或 provider 私有协议。
 
@@ -195,7 +209,7 @@ Runtime、scheduler、orchestrator、image manager 和 renderer 不理解 hatch 
 
 - `uv run pytest`，覆盖 `tools/z-pet-tool` 全量测试。
 - `npx vitest run src/suite/pet-suite-package-manifest.test.ts src/suite/pet-suite-package-bundle.test.ts src/suite/pet-suite-package-archive.test.ts`，覆盖主应用 `.zpet` manifest / bundle / archive 契约。
-- `npx vitest run src/console/suite-panel.test.ts src/styles-console.test.ts`，覆盖控制台套组面板 Hatch 安装入口、重复安装反馈、跨入口 pending guard 和紧凑宽度样式契约。
+- `npx vitest run src/console/suite-panel.test.ts src/console/suite-package-actions.test.ts src/styles-console.test.ts`，覆盖控制台套组面板 Hatch 安装入口、安装前 contact sheet review、重复安装反馈、跨入口 pending guard 和紧凑宽度样式契约。
 - `npm run docs:check`、`npm test`、`npm run build`，覆盖文档健康、主应用全量测试与生产构建。
 - Browser 预览验证 `http://127.0.0.1:4175/?view=console&section=suite` 在 480px 宽度下没有水平溢出，Hatch 安装按钮可见并在套组 hero 内换行。
 - 使用临时 `.zpet` smoke，通过主应用 `parsePetSuitePackageArchive` 解析工具链生成的 package。
@@ -204,7 +218,7 @@ Runtime、scheduler、orchestrator、image manager 和 renderer 不理解 hatch 
 
 当前边界不包含：
 
-- App 内生成任务编排、进度 UI 或 contact sheet review 面板；
+- App 内生成任务编排或进度 UI；
 - runtime 直接调用生图 API；
 - 动画 spritesheet / atlas；
 - 多帧动作系统；
