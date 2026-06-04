@@ -38,6 +38,10 @@
     justify-content: flex-start;
   }
 
+  .pet-console-hatch-review {
+    grid-template-columns: 1fr;
+  }
+
   .pet-console-slider-grid,
   .pet-console-slider-grid[data-ai-settings-form],
   .pet-console-traits-detail,

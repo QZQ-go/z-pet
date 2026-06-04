@@ -5,7 +5,10 @@ import type { PetPreferencesService } from "../state/pet-preferences-service";
 import type { ImportedPetSuitePackageSummary } from "../suite/pet-suite-package-import";
 import { canShowSuiteDeleteAction, resolveActivePetSuite } from "./panels";
 import { projectPetSuitePolicy } from "../state/pet-preferences";
+import { escapeHtml } from "./rendering";
+import { PET_CONSOLE_UI_CLASSES } from "./ui-classes";
 import type {
+	OpenedPetSuitePackageReview,
 	PetSuitePackageImportFailureReason,
 	PetSuitePackageExporter,
 	PetSuitePackageImporter,
@@ -30,6 +33,33 @@ const HATCH_SINGLE_IMAGE_REQUIRED_APPEARANCE_SLOTS = [
 	"expression-smug",
 	"expression-confused",
 ] as const satisfies readonly PetVisualSlot[];
+
+interface HatchPackageReviewState {
+	openedPackage: OpenedPetSuitePackageReview;
+	previewUrl: string | null;
+}
+
+interface SuitePackageImportCopy {
+	failedTitle: string;
+	failedMessage: string;
+	failedOpenMessage: string;
+	failedArchiveMessage: string;
+	failedRequiredAppearanceMessage: string;
+	pendingAction: "import" | "hatch";
+	pendingActionLabel: string;
+	requiredAppearanceSlots?: readonly PetVisualSlot[];
+	duplicateTitle: string;
+	duplicateMessage: string;
+	duplicateMessageWithSummary: (
+		summary: ImportedPetSuitePackageSummary | undefined,
+	) => string;
+	successTitle: string;
+	successMessage: string;
+	successMessageWithSuiteName: (
+		suiteName: string,
+		summary: ImportedPetSuitePackageSummary | undefined,
+	) => string;
+}
 
 export interface MountSuitePanelInteractionsOptions {
 	root: HTMLElement;
@@ -104,6 +134,39 @@ export function mountSuitePanelInteractions({
 	setIsExportingSuitePackage,
 	refreshPreferences,
 }: MountSuitePanelInteractionsOptions): void {
+	let hatchPackageReview: HatchPackageReviewState | null = null;
+
+	const closeHatchPackageReview = (): void => {
+		if (hatchPackageReview?.previewUrl) {
+			URL.revokeObjectURL(hatchPackageReview.previewUrl);
+		}
+
+		hatchPackageReview = null;
+		root
+			.querySelector<HTMLElement>("[data-suite-hatch-review]")
+			?.remove();
+	};
+
+	const showHatchPackageReview = (
+		openedPackage: OpenedPetSuitePackageReview,
+	): void => {
+		closeHatchPackageReview();
+
+		const previewUrl = createHatchPackageReviewPreviewUrl(openedPackage);
+		hatchPackageReview = { openedPackage, previewUrl };
+
+		const review = document.createElement("section");
+		review.className = "pet-console-hatch-review";
+		review.dataset.suiteHatchReview = "true";
+		review.setAttribute("aria-label", "Hatch 安装前审阅");
+		review.innerHTML = renderHatchPackageReview(openedPackage, previewUrl);
+
+		root
+			.querySelector<HTMLElement>("[data-suite-library]")
+			?.insertAdjacentElement("afterend", review);
+		review.querySelector<HTMLElement>("[data-suite-hatch-confirm]")?.focus();
+	};
+
 	const syncSuiteMenuState = (): void => {
 		suiteMenuTriggers.forEach((trigger) => {
 			const targetId = trigger.dataset.suiteMenuTrigger;
@@ -183,27 +246,9 @@ export function mountSuitePanelInteractions({
 		});
 	});
 
-	const runSuitePackageImport = async (copy: {
-			failedTitle: string;
-			failedMessage: string;
-			failedOpenMessage: string;
-			failedArchiveMessage: string;
-			failedRequiredAppearanceMessage: string;
-			pendingAction: "import" | "hatch";
-			pendingActionLabel: string;
-			requiredAppearanceSlots?: readonly PetVisualSlot[];
-			duplicateTitle: string;
-			duplicateMessage: string;
-			duplicateMessageWithSummary: (
-				summary: ImportedPetSuitePackageSummary | undefined,
-			) => string;
-			successTitle: string;
-			successMessage: string;
-			successMessageWithSuiteName: (
-				suiteName: string,
-				summary: ImportedPetSuitePackageSummary | undefined,
-			) => string;
-		}): Promise<void> => {
+	const runSuitePackageImport = async (
+		copy: SuitePackageImportCopy,
+	): Promise<void> => {
 		if (getIsImportingSuitePackage()) {
 			return;
 		}
@@ -294,6 +339,103 @@ export function mountSuitePanelInteractions({
 		}
 	};
 
+	const runReviewedSuitePackageImport = async (
+		openedPackage: OpenedPetSuitePackageReview,
+		copy: SuitePackageImportCopy,
+	): Promise<void> => {
+		if (getIsImportingSuitePackage() || !suitePackageImporter.importOpenedSuitePackage) {
+			return;
+		}
+
+		setIsImportingSuitePackage(true);
+		setSuitePackageImportBusyState({
+			root,
+			importAction,
+			hatchImportAction,
+			pendingAction: copy.pendingAction,
+			pendingActionLabel: copy.pendingActionLabel,
+		});
+
+		try {
+			const preferencesBeforeImport = getPreferences();
+			const importResult = await suitePackageImporter.importOpenedSuitePackage(
+				preferencesBeforeImport,
+				openedPackage,
+				{
+					refreshPreferences,
+					requiredAppearanceSlots: copy.requiredAppearanceSlots,
+				},
+			);
+
+			if (importResult.status === "failed") {
+				toastController.show({
+					title: copy.failedTitle,
+					message: resolveSuitePackageImportFailureMessage(
+						importResult.reason,
+						copy,
+					),
+				});
+				return;
+			}
+
+			if (importResult.status === "duplicate") {
+				closeHatchPackageReview();
+				setOpenSuiteMenuId(null);
+				setPendingDeleteSuiteId(null);
+				syncMarkup();
+				toastController.show({
+					title: copy.duplicateTitle,
+					message: copy.duplicateMessageWithSummary(importResult.summary),
+				});
+				return;
+			}
+
+			if (importResult.status === "cancelled") {
+				return;
+			}
+
+			const importedSuite = resolveNewImportedSuite(
+				preferencesBeforeImport,
+				importResult.preferences,
+			);
+			closeHatchPackageReview();
+			applyLocalPreferenceUpdate(() =>
+				preferencesService.replacePreferences(importResult.preferences),
+			);
+			resetActionEditorPickerState();
+			clearGalleryMenu();
+			setOpenSuiteMenuId(null);
+			setPendingDeleteSuiteId(null);
+			setRecentlyImportedSuiteId(importedSuite?.id ?? null);
+			syncMarkup();
+			focusImportedSuiteSwitchAction(root, importedSuite?.id ?? null);
+			toastController.show({
+				title: copy.successTitle,
+				message: importedSuite
+					? copy.successMessageWithSuiteName(
+							importedSuite.name,
+							importResult.summary,
+						)
+					: copy.successMessage,
+				tone: "success",
+			});
+		} catch {
+			toastController.show({
+				title: copy.failedTitle,
+				message: copy.failedMessage,
+			});
+		} finally {
+			setIsImportingSuitePackage(false);
+			if (root.contains(importAction)) {
+				importAction.disabled = false;
+			}
+			if (root.contains(hatchImportAction)) {
+				hatchImportAction.disabled = false;
+			}
+			clearSuitePackageImportBusyState(root);
+		}
+	};
+
 	importAction.addEventListener("click", () => {
 		void runSuitePackageImport({
 			failedTitle: "导入失败",
@@ -324,7 +466,7 @@ export function mountSuitePanelInteractions({
 	});
 
 	hatchImportAction.addEventListener("click", () => {
-		void runSuitePackageImport({
+		const copy: SuitePackageImportCopy = {
 			failedTitle: "安装失败",
 			failedMessage: "生成结果无法安装，请确认 .zpet 文件完整后重试。",
 			failedOpenMessage: "无法读取 Hatch .zpet，请重新打包生成结果后重试。",
@@ -350,8 +492,128 @@ export function mountSuitePanelInteractions({
 					suiteName,
 					summary,
 				}),
+		};
+
+		if (
+			!suitePackageImporter.openSuitePackageForReview ||
+			!suitePackageImporter.importOpenedSuitePackage
+		) {
+			void runSuitePackageImport(copy);
+			return;
+		}
+
+		if (getIsImportingSuitePackage()) {
+			return;
+		}
+
+		setIsImportingSuitePackage(true);
+		setSuitePackageImportBusyState({
+			root,
+			importAction,
+			hatchImportAction,
+			pendingAction: "hatch",
+			pendingActionLabel: "读取中…",
 		});
+
+		void suitePackageImporter
+			.openSuitePackageForReview({
+				requiredAppearanceSlots: HATCH_SINGLE_IMAGE_REQUIRED_APPEARANCE_SLOTS,
+			})
+			.then((openResult) => {
+				if (openResult.status === "cancelled") {
+					return;
+				}
+
+				if (openResult.status === "failed") {
+					toastController.show({
+						title: copy.failedTitle,
+						message: resolveSuitePackageImportFailureMessage(
+							openResult.reason,
+							copy,
+						),
+					});
+					return;
+				}
+
+				setIsImportingSuitePackage(false);
+				if (root.contains(importAction)) {
+					importAction.disabled = false;
+				}
+				if (root.contains(hatchImportAction)) {
+					hatchImportAction.disabled = false;
+				}
+				clearSuitePackageImportBusyState(root);
+				showHatchPackageReview(openResult.package);
+			})
+			.catch(() => {
+				toastController.show({
+					title: copy.failedTitle,
+					message: copy.failedMessage,
+				});
+			})
+			.finally(() => {
+				setIsImportingSuitePackage(false);
+				if (root.contains(importAction)) {
+					importAction.disabled = false;
+				}
+				if (root.contains(hatchImportAction)) {
+					hatchImportAction.disabled = false;
+				}
+				clearSuitePackageImportBusyState(root);
+			});
 	});
+
+	root.addEventListener(
+		"click",
+		(event) => {
+			const target = event.target;
+			if (!(target instanceof Element)) {
+				return;
+			}
+
+			if (target.closest("[data-suite-hatch-cancel]")) {
+				closeHatchPackageReview();
+				hatchImportAction.focus();
+				return;
+			}
+
+			if (!target.closest("[data-suite-hatch-confirm]") || !hatchPackageReview) {
+				return;
+			}
+
+			void runReviewedSuitePackageImport(hatchPackageReview.openedPackage, {
+				failedTitle: "安装失败",
+				failedMessage: "生成结果无法安装，请确认 .zpet 文件完整后重试。",
+				failedOpenMessage: "无法读取 Hatch .zpet，请重新打包生成结果后重试。",
+				failedArchiveMessage:
+					"Hatch .zpet 内容无效，请重新运行 QA 和 package 后重试。",
+				failedRequiredAppearanceMessage:
+					"Hatch .zpet 缺少必需动作素材，请重新运行 QA 和 package 后重试。",
+				pendingAction: "hatch",
+				pendingActionLabel: "安装中…",
+				requiredAppearanceSlots: HATCH_SINGLE_IMAGE_REQUIRED_APPEARANCE_SLOTS,
+				duplicateTitle: "Hatch 桌宠已存在",
+				duplicateMessage: "没有重复安装，也没有修改当前桌宠。",
+				duplicateMessageWithSummary: (summary) =>
+					formatDuplicateSuitePackageMessage({
+						actionLabel: "Hatch 桌宠已存在",
+						fallbackMessage: "没有重复安装，也没有修改当前桌宠。",
+						summary,
+					}),
+				successTitle: "Hatch 桌宠已安装",
+				successMessage: "已安装生成结果，当前桌宠未切换。",
+				successMessageWithSuiteName: (suiteName, summary) =>
+					formatImportedSuiteSuccessMessage({
+						actionLabel: "已安装",
+						suiteName,
+						summary,
+					}),
+			});
+		},
+		{ signal },
+	);
+
+	signal.addEventListener("abort", closeHatchPackageReview, { once: true });
 
 	exportAction.addEventListener("click", async () => {
 		if (getIsExportingSuitePackage()) {
@@ -667,6 +929,48 @@ function formatImportedSuitePackageSummary(
 	const previewCopy = summary.hasPreview ? "、含预览图" : "";
 
 	return `含 ${summary.assetCount} 个素材、${summary.galleryItemCount} 个图库项${previewCopy}`;
+}
+
+function createHatchPackageReviewPreviewUrl(
+	openedPackage: OpenedPetSuitePackageReview,
+): string | null {
+	if (!openedPackage.preview) {
+		return null;
+	}
+
+	return URL.createObjectURL(
+		new Blob([openedPackage.preview.bytes], {
+			type: openedPackage.preview.mime,
+		}),
+	);
+}
+
+function renderHatchPackageReview(
+	openedPackage: OpenedPetSuitePackageReview,
+	previewUrl: string | null,
+): string {
+	const summary = openedPackage.summary;
+	const suiteName = summary.suiteName.trim() || "Hatch 桌宠";
+	const previewMarkup = previewUrl
+		? `<img class="pet-console-hatch-review__image" src="${escapeHtml(previewUrl)}" alt="${escapeHtml(suiteName)} 的 Hatch contact sheet" data-suite-hatch-preview />`
+		: `<div class="pet-console-hatch-review__empty" data-suite-hatch-preview-empty>这个 .zpet 没有携带 contact sheet 预览图。</div>`;
+
+	return `
+		<div class="pet-console-hatch-review__media">
+			${previewMarkup}
+		</div>
+		<div class="pet-console-hatch-review__body">
+			<div class="pet-console-hatch-review__copy">
+				<p class="pet-console-section__eyebrow">Hatch Review</p>
+				<h3>${escapeHtml(suiteName)}</h3>
+				<p data-suite-hatch-review-summary>${escapeHtml(formatImportedSuitePackageSummary(summary))}。确认后会安装为新的本地套组，当前桌宠不会自动切换。</p>
+			</div>
+			<div class="pet-console-hatch-review__actions">
+				<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-suite-hatch-cancel>取消</button>
+				<button class="${PET_CONSOLE_UI_CLASSES.buttonPrimary}" type="button" data-suite-hatch-confirm>确认安装</button>
+			</div>
+		</div>
+	`.trim();
 }
 
 function resolveSuitePackageImportFailureMessage(

@@ -315,8 +315,11 @@ Manifest 应填充：
 - 默认 `.zpet` importer 会为安装成功和重复安装记录低敏感 renderer 诊断，只包含 packageId、suite 名称、素材数量和图库项数量，不记录本机文件路径或 manifest 原文；
 - Hatch 安装入口会要求 `single-image-suite` 的 17 个 required active slot 都以 package asset ref 出现在 `appearanceRefs` 中；普通“导入套组”仍接受任意合法 `.zpet`；
 - Hatch 安装入口会把 required slot 覆盖缺失从普通“包内容无效”中区分出来，提示用户重新运行 QA 和 package，而不是继续安装不完整生成结果；
+- 默认 `.zpet` importer 已拆出安装前 review 能力：Hatch 入口会先打开并解析包摘要、required slot 覆盖与可选 `thumbnails/preview.webp`，用户确认后才继续安装；
+- 控制台套组面板已新增 Hatch contact sheet review surface，展示包内预览图、suite 名称、素材 / 图库项数量，支持取消不安装；没有 preview 的旧包仍可展示摘要并由用户确认安装；
+- 安装前 review 生成的 object URL 会在取消、确认安装或面板卸载时释放，preview 仍不进入 asset store 或 runtime 素材引用；
 - App 仍不直接理解 prompt、抠图、QA 规则、provider 私有协议或 `tools/z-pet-tool` run folder；
-- App 内任务状态、失败原因、contact sheet review、局部重试和临时文件清理尚未接入，后续应在稳定任务接口或 sidecar / 本地服务方案明确后继续推进。
+- App 内任务状态、生成过程失败原因、局部重试和临时文件清理尚未接入，后续应在稳定任务接口或 sidecar / 本地服务方案明确后继续推进。
 
 ### Phase 6：动画与 Atlas 探索
 

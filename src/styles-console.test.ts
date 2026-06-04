@@ -68,6 +68,27 @@ describe('console styles contract', () => {
 		expect(styles).toMatch(/@media\s*\(max-width:\s*780px\)\s*{[\s\S]*?\.pet-console-suite-hero__actions\s*{[\s\S]*?width:\s*100%;[\s\S]*?justify-content:\s*flex-start;/);
 	});
 
+	it('keeps the hatch package review as a preview-left confirmation surface', () => {
+		expectRuleContainsFrom(consoleStyles, '.pet-console-hatch-review', [
+			/display:\s*grid;/,
+			/grid-template-columns:\s*minmax\(240px,\s*0\.92fr\)\s+minmax\(260px,\s*1fr\);/,
+			/gap:\s*18px;/,
+			/border-radius:\s*18px;/,
+		]);
+		expectRuleContainsFrom(consoleStyles, '.pet-console-hatch-review__media', [
+			/display:\s*grid;/,
+			/place-items:\s*center;/,
+			/min-height:\s*220px;/,
+			/overflow:\s*hidden;/,
+		]);
+		expectRuleContainsFrom(consoleStyles, '.pet-console-hatch-review__image', [
+			/max-width:\s*100%;/,
+			/max-height:\s*360px;/,
+			/object-fit:\s*contain;/,
+		]);
+		expect(styles).toMatch(/@media\s*\(max-width:\s*780px\)\s*{[\s\S]*?\.pet-console-hatch-review\s*{[\s\S]*?grid-template-columns:\s*1fr;/);
+	});
+
 	it('styles the console as a quiet Apple-leaning settings surface', () => {
     expectRuleContains('.pet-console-shell', [
       /--pet-console-bg:\s*var\(--pet-ui-bg\);/,
