@@ -30,7 +30,7 @@ describe('shared UI styles contract', () => {
 		expect(styles).toMatch(/--pet-ui-shell-sidebar-width:\s*220px;/);
 		expect(styles).toMatch(/--pet-ui-shell-main-padding:\s*40px;/);
 		expect(styles).toMatch(/--pet-ui-shell-chat-sidebar-open-width:\s*clamp\(236px,\s*24vw,\s*268px\);/);
-		expect(styles).toMatch(/--pet-ui-shell-chat-sidebar-collapsed-width:\s*96px;/);
+		expect(styles).toMatch(/--pet-ui-shell-chat-sidebar-collapsed-width:\s*0px;/);
 		expect(styles).toMatch(/--pet-ui-shell-titlebar-safe-top:\s*54px;/);
 		expect(styles).toMatch(/--pet-ui-radius-control:\s*8px;/);
 		expect(styles).toMatch(/--pet-ui-motion-fast:\s*140ms\s+ease;/);
@@ -72,6 +72,7 @@ describe('shared UI styles contract', () => {
 			/--pet-chat-sidebar-open-width:\s*var\(--pet-ui-shell-chat-sidebar-open-width\);/,
 			/--pet-chat-sidebar-motion:\s*var\(--pet-ui-motion-sidebar\);/,
 			/--pet-chat-titlebar-safe-top:\s*var\(--pet-ui-shell-titlebar-safe-top\);/,
+			/--pet-chat-titlebar-toolbar-left:\s*132px;/,
 			/width:\s*100%;/,
 			/height:\s*100%;/,
 			/min-height:\s*100%;/,
@@ -90,6 +91,11 @@ describe('shared UI styles contract', () => {
 			/border-right:\s*1px\s+solid\s+var\(--pet-console-border\);/,
 			/background:\s*var\(--pet-console-sidebar-bg\);/,
 			/transition:\s*width\s+var\(--pet-chat-sidebar-motion\),\s*border-color\s+var\(--pet-chat-sidebar-motion\),\s*background-color\s+var\(--pet-chat-sidebar-motion\);/,
+		]);
+		expectRuleContainsFrom(appShellStyles, '.pet-chat-shell[data-chat-sidebar-collapsed="true"] .pet-chat-history', [
+			/border-right-color:\s*transparent;/,
+			/background:\s*transparent;/,
+			/pointer-events:\s*none;/,
 		]);
 		expectRuleContainsFrom(appShellStyles, '.pet-chat-workspace', [
 			/grid-template-rows:\s*auto\s+minmax\(0,\s*1fr\)\s+auto;/,
@@ -111,7 +117,7 @@ describe('shared UI styles contract', () => {
 		]);
 		expectRuleContainsFrom(appShellStyles, '.pet-chat-shell > .pet-shell-titlebar-drag-region', [
 			/right:\s*0;/,
-			/left:\s*var\(--pet-chat-sidebar-width\);/,
+			/left:\s*0;/,
 		]);
 		expectRuleContainsFrom(appShellStyles, /}\s*\.pet-lab-shell > \.pet-shell-titlebar-drag-region/, [
 			/right:\s*0;/,

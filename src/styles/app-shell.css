@@ -84,6 +84,7 @@
   --pet-chat-companion-stage-width: clamp(260px, 24vw, 340px);
   --pet-chat-sidebar-motion: var(--pet-ui-motion-sidebar);
   --pet-chat-titlebar-safe-top: var(--pet-ui-shell-titlebar-safe-top);
+  --pet-chat-titlebar-toolbar-left: 132px;
   width: 100%;
   height: 100%;
   min-height: 100%;
@@ -117,7 +118,7 @@
 
 .pet-chat-shell > .pet-shell-titlebar-drag-region {
   right: 0;
-  left: var(--pet-chat-sidebar-width);
+  left: 0;
 }
 
 .pet-lab-shell > .pet-shell-titlebar-drag-region {
@@ -148,6 +149,12 @@
   transition: width var(--pet-chat-sidebar-motion), border-color var(--pet-chat-sidebar-motion), background-color var(--pet-chat-sidebar-motion);
 }
 
+.pet-chat-shell[data-chat-sidebar-collapsed="true"] .pet-chat-history {
+  border-right-color: transparent;
+  background: transparent;
+  pointer-events: none;
+}
+
 .pet-chat-workspace {
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto;
@@ -157,6 +164,10 @@
   padding: 34px 40px 28px;
   background: var(--pet-console-bg);
   overflow: hidden;
+}
+
+.pet-chat-shell[data-chat-sidebar-collapsed="true"] .pet-chat-workspace {
+  padding-top: calc(var(--pet-chat-titlebar-safe-top) + 12px);
 }
 
 .pet-chat-companion-stage {
