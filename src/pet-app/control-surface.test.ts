@@ -72,8 +72,7 @@ function createElements() {
         </div>
         <div class="pet-context-menu__separator" role="separator" aria-hidden="true"></div>
         <div class="pet-context-menu__group" role="group" aria-label="Pet settings">
-          <button type="button" data-action="open-settings">设置</button>
-          <button type="button" data-action="open-ai-settings">AI 设置</button>
+          <button type="button" data-action="open-settings">打开控制台</button>
           <button type="button" data-action="resize">调整大小</button>
         </div>
         <div class="pet-context-menu__separator" role="separator" aria-hidden="true"></div>
@@ -123,7 +122,6 @@ function createElements() {
   const chatAction = document.body.querySelector<HTMLElement>('[data-action="open-chat"]');
   const resizeAction = document.body.querySelector<HTMLElement>('[data-action="resize"]');
   const settingsAction = document.body.querySelector<HTMLElement>('[data-action="open-settings"]');
-  const aiSettingsAction = document.body.querySelector<HTMLElement>('[data-action="open-ai-settings"]');
   const hidePetAction = document.body.querySelector<HTMLElement>('[data-action="hide-pet"]');
   const closeWindowAction = document.body.querySelector<HTMLElement>('[data-action="close-window"]');
   const resizeOverlay = document.body.querySelector<HTMLElement>('.pet-resize-overlay');
@@ -147,7 +145,6 @@ function createElements() {
     || !chatAction
     || !resizeAction
     || !settingsAction
-    || !aiSettingsAction
     || !hidePetAction
     || !closeWindowAction
     || !resizeOverlay
@@ -175,7 +172,6 @@ function createElements() {
     chatAction,
     resizeAction,
     settingsAction,
-    aiSettingsAction,
     hidePetAction,
     closeWindowAction,
     resizeOverlay,
@@ -806,7 +802,7 @@ describe('pet-control-surface', () => {
     }
   });
 
-  it('opens the management console from the context menu', () => {
+  it('opens the management console from the context menu', async () => {
     const elements = createElements();
     const openSettingsWindow = vi.fn();
 
@@ -829,14 +825,16 @@ describe('pet-control-surface', () => {
 
     elements.card.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 80, clientY: 120 }));
     elements.settingsAction.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    await Promise.resolve();
 
     expect(openSettingsWindow).toHaveBeenCalledOnce();
     expect(elements.contextMenu.hidden).toBe(true);
   });
 
-  it('opens AI settings from its dedicated context menu action', () => {
+  it('closes the management console from the context menu when it is already open', async () => {
     const elements = createElements();
-    const openAiSettingsWindow = vi.fn();
+    const openSettingsWindow = vi.fn(async () => undefined);
+    const closeSettingsWindow = vi.fn(async () => undefined);
 
     const controlSurface = createPetControlSurface({
       ...elements,
@@ -845,7 +843,9 @@ describe('pet-control-surface', () => {
       preferencesService: createPreferencesServiceStub(),
       windowController: createWindowControllerSpy(),
       applyPetScale() {},
-      openAiSettingsWindow,
+      openSettingsWindow,
+      closeSettingsWindow,
+      isSettingsWindowOpen: vi.fn(async () => true),
       dispatchRuntimeCommand() {},
     });
 
@@ -856,10 +856,14 @@ describe('pet-control-surface', () => {
     });
 
     elements.card.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 80, clientY: 120 }));
-    elements.aiSettingsAction.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    elements.settingsAction.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    await Promise.resolve();
+    await Promise.resolve();
 
-    expect(openAiSettingsWindow).toHaveBeenCalledOnce();
+    expect(openSettingsWindow).not.toHaveBeenCalled();
+    expect(closeSettingsWindow).toHaveBeenCalledOnce();
     expect(elements.contextMenu.hidden).toBe(true);
+    expect(elements.settingsAction.textContent).toBe('打开控制台');
   });
 
   it('opens the chat window from the context menu and closes the menu first', () => {
@@ -889,7 +893,7 @@ describe('pet-control-surface', () => {
     expect(elements.contextMenu.hidden).toBe(true);
   });
 
-  it('opens the console window from the context menu settings action even when a local settings panel exists', () => {
+  it('opens the console window from the context menu settings action even when a local settings panel exists', async () => {
     const elements = createElements();
     const openSettingsWindow = vi.fn();
 
@@ -905,6 +909,7 @@ describe('pet-control-surface', () => {
 
     controlSurface.attach();
     elements.settingsAction.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    await Promise.resolve();
 
     expect(openSettingsWindow).toHaveBeenCalledTimes(1);
     expect(elements.settingsPanel.hidden).toBe(true);

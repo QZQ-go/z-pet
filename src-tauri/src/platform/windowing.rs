@@ -71,19 +71,14 @@ pub(crate) enum ShellPresenceAction {
     OpenChat,
     CloseChat,
     OpenConsole,
-    OpenAiSettings,
+    CloseConsole,
     Quit,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum ToolWindowKind {
     Chat,
-    Console { section: Option<ConsoleSection> },
-}
-
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) enum ConsoleSection {
-    Ai,
+    Console,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -135,11 +130,11 @@ impl ToolWindowKind {
                 transparent: false,
                 focus: true,
             },
-            Self::Console { section } => ToolWindowConfig {
+            Self::Console => ToolWindowConfig {
                 label: PET_CONSOLE_WINDOW_LABEL,
                 view: "console",
                 handoff_id: None,
-                section: section.map(ConsoleSection::as_query_value),
+                section: None,
                 title: "z-pet Control Console",
                 default_width: PET_CONSOLE_WINDOW_DEFAULT_WIDTH,
                 default_height: PET_CONSOLE_WINDOW_DEFAULT_HEIGHT,
@@ -161,20 +156,16 @@ impl ToolWindowKind {
     }
 }
 
-impl ConsoleSection {
-    pub(crate) fn as_query_value(self) -> &'static str {
-        match self {
-            Self::Ai => "ai",
-        }
-    }
-}
-
 pub(crate) fn init_visibility_state<R: Runtime>(manager: &impl Manager<R>) {
     manager.manage(PetVisibilityState::default());
 }
 
 pub(crate) fn handle_window_event<R: Runtime>(window: &tauri::Window<R>, event: &WindowEvent) {
-    if window.label() == PET_CHAT_WINDOW_LABEL && matches!(event, WindowEvent::Destroyed) {
+    if matches!(
+        window.label(),
+        PET_CHAT_WINDOW_LABEL | PET_CONSOLE_WINDOW_LABEL
+    ) && matches!(event, WindowEvent::Destroyed)
+    {
         refresh_shell_presence_menu(window.app_handle());
     }
 }
@@ -197,6 +188,12 @@ pub(crate) fn is_pet_chat_window_open<R: Runtime>(manager: &impl Manager<R>) -> 
     manager.get_webview_window(PET_CHAT_WINDOW_LABEL).is_some()
 }
 
+pub(crate) fn is_pet_console_window_open<R: Runtime>(manager: &impl Manager<R>) -> bool {
+    manager
+        .get_webview_window(PET_CONSOLE_WINDOW_LABEL)
+        .is_some()
+}
+
 pub(crate) fn dispatch_shell_presence_action<R: Runtime>(
     manager: &impl Manager<R>,
     action: ShellPresenceAction,
@@ -207,14 +204,9 @@ pub(crate) fn dispatch_shell_presence_action<R: Runtime>(
         ShellPresenceAction::OpenChat => open_or_focus_tool_window(manager, ToolWindowKind::Chat),
         ShellPresenceAction::CloseChat => close_chat_window(manager),
         ShellPresenceAction::OpenConsole => {
-            open_or_focus_tool_window(manager, ToolWindowKind::Console { section: None })
+            open_or_focus_tool_window(manager, ToolWindowKind::Console)
         }
-        ShellPresenceAction::OpenAiSettings => open_or_focus_tool_window(
-            manager,
-            ToolWindowKind::Console {
-                section: Some(ConsoleSection::Ai),
-            },
-        ),
+        ShellPresenceAction::CloseConsole => close_console_window(manager),
         ShellPresenceAction::Quit => {
             manager.app_handle().exit(0);
             Ok(())
@@ -224,6 +216,16 @@ pub(crate) fn dispatch_shell_presence_action<R: Runtime>(
 
 pub(crate) fn close_chat_window<R: Runtime>(manager: &impl Manager<R>) -> Result<(), String> {
     let Some(window) = manager.get_webview_window(PET_CHAT_WINDOW_LABEL) else {
+        refresh_shell_presence_menu(manager);
+        return Ok(());
+    };
+
+    window.close().map_err(|error| error.to_string())?;
+    Ok(())
+}
+
+pub(crate) fn close_console_window<R: Runtime>(manager: &impl Manager<R>) -> Result<(), String> {
+    let Some(window) = manager.get_webview_window(PET_CONSOLE_WINDOW_LABEL) else {
         refresh_shell_presence_menu(manager);
         return Ok(());
     };
@@ -666,15 +668,12 @@ mod tests {
 
     #[test]
     fn console_window_config_matches_frontend_helper_contract() {
-        let config = ToolWindowKind::Console {
-            section: Some(ConsoleSection::Ai),
-        }
-        .config();
+        let config = ToolWindowKind::Console.config();
 
         assert_eq!(config.label, "pet-console");
         assert_eq!(config.view, "console");
         assert_eq!(config.handoff_id, None);
-        assert_eq!(config.section, Some("ai"));
+        assert_eq!(config.section, None);
         assert_eq!(config.title, "z-pet Control Console");
         assert_eq!(config.default_width, 1120);
         assert_eq!(config.default_height, 760);
@@ -725,15 +724,12 @@ mod tests {
     }
 
     #[test]
-    fn console_tool_window_url_keeps_section_query() {
-        let config = ToolWindowKind::Console {
-            section: Some(ConsoleSection::Ai),
-        }
-        .config();
+    fn console_tool_window_url_uses_console_view_query() {
+        let config = ToolWindowKind::Console.config();
 
         assert_eq!(
             tool_window_url(&config),
-            WebviewUrl::App("index.html?view=console&section=ai".into()),
+            WebviewUrl::App("index.html?view=console".into()),
         );
     }
 

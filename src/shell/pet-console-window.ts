@@ -1,4 +1,5 @@
 import { LogicalPosition } from '@tauri-apps/api/dpi';
+import { invoke } from '@tauri-apps/api/core';
 import { WebviewWindow } from '@tauri-apps/api/webviewWindow';
 import { recordRendererDiagnostic } from "../diagnostics/local-diagnostic-producer";
 import {
@@ -19,6 +20,24 @@ const PET_CONSOLE_WINDOW_HEIGHT_RATIO = 0.9;
 
 export interface OpenPetConsoleWindowOptions {
   section?: 'overview' | 'suite' | 'traits' | 'ai' | 'assets' | 'gallery' | 'divider';
+}
+
+async function refreshSystemPresenceMenu(): Promise<void> {
+  try {
+    await invoke("refresh_system_presence_menu");
+  } catch (error) {
+    recordRendererDiagnostic({
+      surface: "main",
+      category: "system-presence-menu-refresh",
+      severity: "warn",
+      message: "failed to refresh system presence menu",
+      error,
+      payload: {
+        label: PET_CONSOLE_WINDOW_LABEL,
+        view: "console",
+      },
+    });
+  }
 }
 
 function clampWindowDimension(value: number, min: number, max: number): number {
@@ -78,6 +97,7 @@ export async function openPetConsoleWindow(options: OpenPetConsoleWindowOptions 
       }
       await existingWindow.show();
       await existingWindow.setFocus();
+      await refreshSystemPresenceMenu();
       return;
     }
 
@@ -121,6 +141,7 @@ export async function openPetConsoleWindow(options: OpenPetConsoleWindowOptions 
         },
       });
     });
+    await refreshSystemPresenceMenu();
   } catch (error) {
     recordRendererDiagnostic({
       surface: 'main',
@@ -140,5 +161,39 @@ export async function openPetConsoleWindow(options: OpenPetConsoleWindowOptions 
       fallbackUrl.searchParams.set('section', options.section);
     }
     window.open(fallbackUrl.toString(), '_blank', 'noopener,noreferrer');
+  }
+}
+
+export async function isPetConsoleWindowOpen(): Promise<boolean> {
+  try {
+    return (await WebviewWindow.getByLabel(PET_CONSOLE_WINDOW_LABEL)) !== null;
+  } catch {
+    return false;
+  }
+}
+
+export async function closePetConsoleWindow(): Promise<void> {
+  try {
+    const existingWindow = await WebviewWindow.getByLabel(PET_CONSOLE_WINDOW_LABEL);
+
+    if (!existingWindow) {
+      await refreshSystemPresenceMenu();
+      return;
+    }
+
+    await existingWindow.close();
+    await refreshSystemPresenceMenu();
+  } catch (error) {
+    recordRendererDiagnostic({
+      surface: 'main',
+      category: 'window-close-fallback',
+      severity: 'warn',
+      message: 'console window close failed',
+      error,
+      payload: {
+        label: PET_CONSOLE_WINDOW_LABEL,
+        view: 'console',
+      },
+    });
   }
 }

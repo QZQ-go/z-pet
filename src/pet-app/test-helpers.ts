@@ -335,13 +335,6 @@ export function openSettingsConsole(root: HTMLElement): void {
 		?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
 }
 
-export function openAiSettingsConsole(root: HTMLElement): void {
-	openContextMenu(root);
-	root
-		.querySelector<HTMLElement>('[data-action="open-ai-settings"]')
-		?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-}
-
 export function openChatWindowFromMenu(root: HTMLElement): HTMLElement {
 	const menu = openContextMenu(root);
 	root

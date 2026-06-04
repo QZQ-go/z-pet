@@ -9,7 +9,6 @@ import {
 	createWindowControllerSpy,
 	enterResizeMode,
 	getLastItem,
-	openAiSettingsConsole,
 	openChatWindowFromMenu,
 	openContextMenu,
 	openLabWindowFromMenu,
@@ -18,16 +17,22 @@ import {
 
 const {
 	openPetConsoleWindowMock,
+	closePetConsoleWindowMock,
+	isPetConsoleWindowOpenMock,
 	openPetChatWindowMock,
 	openPetLabWindowMock,
 } = vi.hoisted(() => ({
 	openPetConsoleWindowMock: vi.fn(async () => undefined),
+	closePetConsoleWindowMock: vi.fn(async () => undefined),
+	isPetConsoleWindowOpenMock: vi.fn(async () => false),
 	openPetChatWindowMock: vi.fn(async () => undefined),
 	openPetLabWindowMock: vi.fn(async () => undefined),
 }));
 
 vi.mock("../shell/pet-console-window", () => ({
 	openPetConsoleWindow: openPetConsoleWindowMock,
+	closePetConsoleWindow: closePetConsoleWindowMock,
+	isPetConsoleWindowOpen: isPetConsoleWindowOpenMock,
 }));
 
 vi.mock("../shell/pet-chat-window", () => ({
@@ -42,6 +47,9 @@ describe("pet-app control surface", () => {
 	beforeEach(() => {
 		vi.useFakeTimers();
 		openPetConsoleWindowMock.mockClear();
+		closePetConsoleWindowMock.mockClear();
+		isPetConsoleWindowOpenMock.mockClear();
+		isPetConsoleWindowOpenMock.mockResolvedValue(false);
 		openPetChatWindowMock.mockClear();
 		openPetLabWindowMock.mockClear();
 	});
@@ -51,6 +59,8 @@ describe("pet-app control surface", () => {
 		vi.restoreAllMocks();
 		vi.unstubAllGlobals();
 		openPetConsoleWindowMock.mockClear();
+		closePetConsoleWindowMock.mockClear();
+		isPetConsoleWindowOpenMock.mockClear();
 		openPetChatWindowMock.mockClear();
 		openPetLabWindowMock.mockClear();
 	});
@@ -114,6 +124,7 @@ describe("pet-app control surface", () => {
 		});
 
 		openSettingsConsole(root);
+		await Promise.resolve();
 
 		expect(openPetConsoleWindowMock).toHaveBeenCalledTimes(1);
 		expect(openPetConsoleWindowMock).toHaveBeenCalledWith();
@@ -122,7 +133,7 @@ describe("pet-app control surface", () => {
 		).toBe(true);
 	});
 
-	it("opens the AI settings section from its dedicated custom menu action", async () => {
+	it("does not render a dedicated AI settings custom menu action", async () => {
 		const root = document.createElement("div");
 
 		await mountPetApp(root, {
@@ -131,10 +142,27 @@ describe("pet-app control surface", () => {
 			windowController: createWindowControllerSpy(),
 		});
 
-		openAiSettingsConsole(root);
+		openContextMenu(root);
 
-		expect(openPetConsoleWindowMock).toHaveBeenCalledTimes(1);
-		expect(openPetConsoleWindowMock).toHaveBeenCalledWith({ section: "ai" });
+		expect(root.querySelector('[data-action="open-ai-settings"]')).toBeNull();
+		expect(openPetConsoleWindowMock).not.toHaveBeenCalled();
+	});
+
+	it("closes the control console from the custom menu when it is already open", async () => {
+		const root = document.createElement("div");
+		isPetConsoleWindowOpenMock.mockResolvedValue(true);
+
+		await mountPetApp(root, {
+			appearance: createTestAppearance(),
+			storage: createStorageStub(),
+			windowController: createWindowControllerSpy(),
+		});
+
+		openSettingsConsole(root);
+		await Promise.resolve();
+
+		expect(openPetConsoleWindowMock).not.toHaveBeenCalled();
+		expect(closePetConsoleWindowMock).toHaveBeenCalledTimes(1);
 	});
 
 	it("opens the chat window from the custom menu chat action", async () => {

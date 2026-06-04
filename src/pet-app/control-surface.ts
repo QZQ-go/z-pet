@@ -15,7 +15,7 @@ import {
   type PetRuntimeRestConfig,
 } from '../runtime/pet-runtime-contract';
 import { openPetChatWindow } from '../shell/pet-chat-window';
-import { openPetConsoleWindow } from '../shell/pet-console-window';
+import { closePetConsoleWindow, isPetConsoleWindowOpen, openPetConsoleWindow } from '../shell/pet-console-window';
 import { openPetLabWindow } from '../shell/pet-lab-window';
 import type { PetWindowController } from '../shell/pet-window';
 import type { MountedPetAppElements } from "./mounted-elements";
@@ -69,7 +69,6 @@ interface PetControlSurfaceElements {
   labAction?: HTMLElement;
   resizeAction: HTMLElement;
   settingsAction?: HTMLElement;
-  aiSettingsAction?: HTMLElement;
   hidePetAction?: HTMLElement;
   closeWindowAction: HTMLElement;
   resizeOverlay: HTMLElement;
@@ -107,7 +106,8 @@ interface CreatePetControlSurfaceOptions extends PetControlSurfaceElements {
   openChatWindow?: () => void | Promise<void>;
   openLabWindow?: () => void | Promise<void>;
   openSettingsWindow?: () => void | Promise<void>;
-  openAiSettingsWindow?: () => void | Promise<void>;
+  closeSettingsWindow?: () => void | Promise<void>;
+  isSettingsWindowOpen?: () => boolean | Promise<boolean>;
   dispatchRuntimeCommand: (command: PetRuntimeCommand) => void | Promise<void>;
 }
 
@@ -223,7 +223,6 @@ export function createPetControlSurface({
   labAction,
   resizeAction,
   settingsAction,
-  aiSettingsAction,
   hidePetAction,
   closeWindowAction,
   resizeOverlay,
@@ -252,7 +251,8 @@ export function createPetControlSurface({
   openChatWindow,
   openLabWindow,
   openSettingsWindow,
-  openAiSettingsWindow,
+  closeSettingsWindow,
+  isSettingsWindowOpen,
   dispatchRuntimeCommand,
 }: CreatePetControlSurfaceOptions): PetControlSurface {
   let dragStartPosition: { x: number; y: number } | null = null;
@@ -279,6 +279,7 @@ export function createPetControlSurface({
   } | null = null;
   let isResizeScaleInputEditing = false;
   let resizeScaleLabelValue: HTMLElement | null = null;
+  let isSettingsWindowOpenCached = false;
 	const effectiveMaxPetScale = typeof maxPetScale === 'number'
 		? Math.min(MAX_PET_SCALE, Math.max(MIN_PET_SCALE, maxPetScale))
 		: MAX_PET_SCALE;
@@ -361,6 +362,10 @@ export function createPetControlSurface({
 			settings.getAppearancePreviewSources();
 
 		settingsPanel?.toggleAttribute('hidden', !isSettingsOpen);
+
+    if (settingsAction && openSettingsWindow) {
+      settingsAction.textContent = isSettingsWindowOpenCached ? '关闭控制台' : '打开控制台';
+    }
 
     if (idleRestDelayInput) {
       idleRestDelayInput.value = String(activeRestConfig.idleRestDelayMs);
@@ -730,26 +735,26 @@ export function createPetControlSurface({
     void dispatchRuntimeCommand({ type: 'refresh-rest-cycle' });
   }
 
-  function handleSettingsAction(): void {
+  async function handleSettingsAction(): Promise<void> {
     if (openSettingsWindow) {
       closeContextMenu();
-      void openSettingsWindow();
+      isSettingsWindowOpenCached = await (isSettingsWindowOpen?.() ?? isSettingsWindowOpenCached);
+      if (isSettingsWindowOpenCached) {
+        await closeSettingsWindow?.();
+        isSettingsWindowOpenCached = false;
+        void syncUi(captureUiState(), { syncWindow: false });
+        return;
+      }
+
+      await openSettingsWindow();
+      isSettingsWindowOpenCached = true;
+      void syncUi(captureUiState(), { syncWindow: false });
       return;
     }
 
     if (settingsPanel) {
       openLocalSettingsPanel();
     }
-  }
-
-  function handleAiSettingsAction(): void {
-    if (openAiSettingsWindow) {
-      closeContextMenu();
-      void openAiSettingsWindow();
-      return;
-    }
-
-    handleSettingsAction();
   }
 
   function handleChatAction(): void {
@@ -887,7 +892,17 @@ export function createPetControlSurface({
       return;
     }
 
+    void refreshSettingsWindowState();
     openContextMenuAt({ x: event.clientX, y: event.clientY });
+  }
+
+  async function refreshSettingsWindowState(): Promise<void> {
+    if (!isSettingsWindowOpen || !openSettingsWindow) {
+      return;
+    }
+
+    isSettingsWindowOpenCached = await isSettingsWindowOpen();
+    await syncUi(captureUiState(), { syncWindow: false });
   }
 
   function handleResizeHandleMouseDown(event: MouseEvent, handle: HTMLElement): void {
@@ -958,8 +973,9 @@ export function createPetControlSurface({
       chatAction?.addEventListener('click', handleChatAction);
       labAction?.addEventListener('click', handleLabAction);
       resizeAction.addEventListener('click', enterResizeEditing);
-      settingsAction?.addEventListener('click', handleSettingsAction);
-      aiSettingsAction?.addEventListener('click', handleAiSettingsAction);
+      settingsAction?.addEventListener('click', () => {
+        void handleSettingsAction();
+      });
       hidePetAction?.addEventListener('click', handleHidePet);
       closeWindowAction.addEventListener('click', handleCloseWindow);
       saveResizeAction.addEventListener('click', saveResizeEditing);
@@ -1084,7 +1100,6 @@ export function createMountedPetControlSurface({
 		labAction: elements.labAction,
 		resizeAction: elements.resizeAction,
 		settingsAction: elements.settingsAction,
-		aiSettingsAction: elements.aiSettingsAction,
 		hidePetAction: elements.hidePetAction,
 		closeWindowAction: elements.closeWindowAction,
 		resizeOverlay: elements.resizeOverlay,
@@ -1121,8 +1136,11 @@ export function createMountedPetControlSurface({
 		openSettingsWindow() {
 			return openPetConsoleWindow();
 		},
-		openAiSettingsWindow() {
-			return openPetConsoleWindow({ section: "ai" });
+		closeSettingsWindow() {
+			return closePetConsoleWindow();
+		},
+		isSettingsWindowOpen() {
+			return isPetConsoleWindowOpen();
 		},
 		dispatchRuntimeCommand,
 	});

@@ -7,6 +7,8 @@ const {
   emitMock,
   showMock,
   setFocusMock,
+  closeMock,
+  invokeMock,
   webviewWindowConstructorMock,
   webviewWindowInstances,
   recordRendererDiagnosticMock,
@@ -15,9 +17,15 @@ const {
   emitMock: vi.fn(async () => undefined),
   showMock: vi.fn(async () => undefined),
   setFocusMock: vi.fn(async () => undefined),
+  closeMock: vi.fn(async () => undefined),
+  invokeMock: vi.fn(async () => undefined),
   webviewWindowConstructorMock: vi.fn(),
   webviewWindowInstances: [] as Array<{ once: ReturnType<typeof vi.fn> }>,
   recordRendererDiagnosticMock: vi.fn(),
+}));
+
+vi.mock('@tauri-apps/api/core', () => ({
+  invoke: invokeMock,
 }));
 
 vi.mock('@tauri-apps/api/webviewWindow', () => ({
@@ -37,11 +45,13 @@ vi.mock('../diagnostics/local-diagnostic-producer', () => ({
 }));
 
 import { openPetConsoleWindow, PET_CONSOLE_WINDOW_LABEL } from './pet-console-window';
+import { closePetConsoleWindow, isPetConsoleWindowOpen } from './pet-console-window';
 
 describe('pet-console-window', () => {
   beforeEach(() => {
     vi.resetAllMocks();
     webviewWindowInstances.length = 0;
+    invokeMock.mockResolvedValue(undefined);
   });
 
   it('focuses an existing console window when one is already open', async () => {
@@ -49,6 +59,7 @@ describe('pet-console-window', () => {
       emit: emitMock,
       show: showMock,
       setFocus: setFocusMock,
+      close: closeMock,
     });
 
     await openPetConsoleWindow();
@@ -56,6 +67,7 @@ describe('pet-console-window', () => {
     expect(getByLabelMock).toHaveBeenCalledWith(PET_CONSOLE_WINDOW_LABEL);
     expect(showMock).toHaveBeenCalledOnce();
     expect(setFocusMock).toHaveBeenCalledOnce();
+    expect(invokeMock).toHaveBeenCalledWith('refresh_system_presence_menu');
     expect(webviewWindowConstructorMock).not.toHaveBeenCalled();
   });
 
@@ -64,6 +76,7 @@ describe('pet-console-window', () => {
       emit: emitMock,
       show: showMock,
       setFocus: setFocusMock,
+      close: closeMock,
     });
 
     await openPetConsoleWindow({ section: 'ai' });
@@ -225,6 +238,61 @@ describe('pet-console-window', () => {
         label: PET_CONSOLE_WINDOW_LABEL,
         view: 'console',
         section: 'suite',
+      },
+    });
+  });
+
+  it('reports whether the console window is open', async () => {
+    getByLabelMock.mockResolvedValue({
+      emit: emitMock,
+      show: showMock,
+      setFocus: setFocusMock,
+      close: closeMock,
+    });
+
+    await expect(isPetConsoleWindowOpen()).resolves.toBe(true);
+
+    getByLabelMock.mockResolvedValue(null);
+
+    await expect(isPetConsoleWindowOpen()).resolves.toBe(false);
+  });
+
+  it('closes an existing console window and refreshes the system presence menu', async () => {
+    getByLabelMock.mockResolvedValue({
+      emit: emitMock,
+      show: showMock,
+      setFocus: setFocusMock,
+      close: closeMock,
+    });
+
+    await closePetConsoleWindow();
+
+    expect(closeMock).toHaveBeenCalledOnce();
+    expect(invokeMock).toHaveBeenCalledWith('refresh_system_presence_menu');
+  });
+
+  it('records a low-sensitivity diagnostic when closing the console window fails', async () => {
+    const error = new Error('native close failed');
+    getByLabelMock.mockResolvedValue({
+      emit: emitMock,
+      show: showMock,
+      setFocus: setFocusMock,
+      close: vi.fn(async () => {
+        throw error;
+      }),
+    });
+
+    await closePetConsoleWindow();
+
+    expect(recordRendererDiagnosticMock).toHaveBeenCalledWith({
+      surface: 'main',
+      category: 'window-close-fallback',
+      severity: 'warn',
+      message: 'console window close failed',
+      error,
+      payload: {
+        label: PET_CONSOLE_WINDOW_LABEL,
+        view: 'console',
       },
     });
   });

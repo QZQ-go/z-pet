@@ -1,6 +1,6 @@
 use crate::platform::windowing::{
     dispatch_shell_presence_action, get_pet_visibility_reason, is_pet_chat_window_open,
-    PetVisibilityReason, ShellPresenceAction,
+    is_pet_console_window_open, PetVisibilityReason, ShellPresenceAction,
 };
 use tauri::{
     image::Image,
@@ -15,7 +15,7 @@ pub(crate) const HIDE_PET_ID: &str = "hide-pet";
 pub(crate) const OPEN_CHAT_ID: &str = "open-chat";
 pub(crate) const CLOSE_CHAT_ID: &str = "close-chat";
 pub(crate) const OPEN_CONSOLE_ID: &str = "open-console";
-pub(crate) const OPEN_AI_SETTINGS_ID: &str = "open-ai-settings";
+pub(crate) const CLOSE_CONSOLE_ID: &str = "close-console";
 pub(crate) const QUIT_ID: &str = "quit";
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -27,6 +27,12 @@ pub(crate) struct PetVisibilityMenuAction {
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct ChatMenuAction {
+    pub(crate) id: &'static str,
+    pub(crate) text: &'static str,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct ConsoleMenuAction {
     pub(crate) id: &'static str,
     pub(crate) text: &'static str,
 }
@@ -81,6 +87,20 @@ pub(crate) fn chat_menu_action(is_chat_open: bool) -> ChatMenuAction {
     }
 }
 
+pub(crate) fn console_menu_action(is_console_open: bool) -> ConsoleMenuAction {
+    if is_console_open {
+        ConsoleMenuAction {
+            id: CLOSE_CONSOLE_ID,
+            text: "关闭控制台",
+        }
+    } else {
+        ConsoleMenuAction {
+            id: OPEN_CONSOLE_ID,
+            text: "打开控制台",
+        }
+    }
+}
+
 pub(crate) fn shell_presence_action_from_menu_id(menu_id: &MenuId) -> Option<ShellPresenceAction> {
     match menu_id.0.as_str() {
         SHOW_PET_ID => Some(ShellPresenceAction::ShowPet),
@@ -88,7 +108,7 @@ pub(crate) fn shell_presence_action_from_menu_id(menu_id: &MenuId) -> Option<She
         OPEN_CHAT_ID => Some(ShellPresenceAction::OpenChat),
         CLOSE_CHAT_ID => Some(ShellPresenceAction::CloseChat),
         OPEN_CONSOLE_ID => Some(ShellPresenceAction::OpenConsole),
-        OPEN_AI_SETTINGS_ID => Some(ShellPresenceAction::OpenAiSettings),
+        CLOSE_CONSOLE_ID => Some(ShellPresenceAction::CloseConsole),
         QUIT_ID => Some(ShellPresenceAction::Quit),
         _ => None,
     }
@@ -103,6 +123,7 @@ fn build_system_presence_menu<R: Runtime>(
         .map(|window| window.is_visible().unwrap_or(false));
     let visibility_action = pet_visibility_menu_action(reason, main_window_visible);
     let chat_action = chat_menu_action(is_pet_chat_window_open(manager));
+    let console_action = console_menu_action(is_pet_console_window_open(manager));
 
     MenuBuilder::new(manager)
         .item(
@@ -111,8 +132,7 @@ fn build_system_presence_menu<R: Runtime>(
                 .build(manager)?,
         )
         .text(chat_action.id, chat_action.text)
-        .text(OPEN_CONSOLE_ID, "打开控制台")
-        .text(OPEN_AI_SETTINGS_ID, "打开 AI 设置")
+        .text(console_action.id, console_action.text)
         .separator()
         .text(QUIT_ID, "退出 z-pet")
         .build()
@@ -200,8 +220,8 @@ mod tests {
             Some(ShellPresenceAction::OpenConsole),
         );
         assert_eq!(
-            shell_presence_action_from_menu_id(&menu_id(OPEN_AI_SETTINGS_ID)),
-            Some(ShellPresenceAction::OpenAiSettings),
+            shell_presence_action_from_menu_id(&menu_id(CLOSE_CONSOLE_ID)),
+            Some(ShellPresenceAction::CloseConsole),
         );
         assert_eq!(
             shell_presence_action_from_menu_id(&menu_id(QUIT_ID)),
@@ -299,6 +319,28 @@ mod tests {
             ChatMenuAction {
                 id: CLOSE_CHAT_ID,
                 text: "关闭聊天",
+            },
+        );
+    }
+
+    #[test]
+    fn uses_open_console_item_when_console_window_is_missing() {
+        assert_eq!(
+            console_menu_action(false),
+            ConsoleMenuAction {
+                id: OPEN_CONSOLE_ID,
+                text: "打开控制台",
+            },
+        );
+    }
+
+    #[test]
+    fn uses_close_console_item_when_console_window_is_open() {
+        assert_eq!(
+            console_menu_action(true),
+            ConsoleMenuAction {
+                id: CLOSE_CONSOLE_ID,
+                text: "关闭控制台",
             },
         );
     }
