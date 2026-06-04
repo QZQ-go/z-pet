@@ -119,6 +119,14 @@ describe('chat styles contract', () => {
       /min-width:\s*0;/,
       /max-width:\s*100%;/,
     ]);
+    expectRuleContains('.pet-chat-companion-menu', [
+      /left:\s*min\(var\(--pet-chat-history-menu-x,\s*0px\),\s*calc\(100vw\s*-\s*168px\)\);/,
+      /top:\s*min\(var\(--pet-chat-history-menu-y,\s*0px\),\s*calc\(100vh\s*-\s*132px\)\);/,
+      /z-index:\s*48;/,
+    ]);
+    expect(chatStyles).toMatch(/@media\s*\(max-width:\s*720px\)\s*{[\s\S]*?\.pet-chat-shell\s*{[\s\S]*?grid-template-columns:\s*minmax\(0,\s*1fr\);[\s\S]*?grid-template-rows:\s*auto\s+minmax\(0,\s*1fr\)\s+minmax\(200px,\s*26vh\);/);
+    expect(chatStyles).toMatch(/@media\s*\(max-width:\s*720px\)\s*{[\s\S]*?\.pet-chat-companion-stage\s*{[\s\S]*?min-height:\s*200px;[\s\S]*?border-top:\s*1px\s+solid\s+var\(--pet-console-border\);/);
+    expect(chatStyles).toMatch(/@media\s*\(max-width:\s*720px\)\s*{[\s\S]*?\.pet-chat-companion-stage\s+\.pet-subject-frame\s*{[\s\S]*?transform:\s*scale\(0\.54\);[\s\S]*?transform-origin:\s*bottom\s+right;/);
     expectNoRule('.pet-chat-runtime-status');
     expectNoRule('.pet-chat-runtime-status__detail');
     expectRuleContains('.pet-chat-sidebar__top', [
